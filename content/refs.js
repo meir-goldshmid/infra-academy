@@ -1964,5 +1964,79 @@ INFRA.refs = {
     {"t":"Microsoft Learn: Active Directory Domain Services overview","u":"https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview"},
     {"t":"Microsoft Learn: Group Policy overview","u":"https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview"},
     {"t":"Microsoft Learn: Kerberos authentication overview","u":"https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview"}
+  ],
+"py-data-model": [
+    { t: "Python docs: Data model", u: "https://docs.python.org/3/reference/datamodel.html" },
+    { t: "Python wiki: TimeComplexity", u: "https://wiki.python.org/moin/TimeComplexity" },
+    { t: "Python docs: copy — Shallow and deep copy operations", u: "https://docs.python.org/3/library/copy.html" }
+  ],
+  "py-iterators-generators-decorators": [
+    { t: "Python docs: Functional Programming HOWTO (iterators and generators)", u: "https://docs.python.org/3/howto/functional.html" },
+    { t: "Python docs: functools — wraps, lru_cache, cache", u: "https://docs.python.org/3/library/functools.html" },
+    { t: "Python docs: contextlib — Utilities for with-statement contexts", u: "https://docs.python.org/3/library/contextlib.html" }
+  ],
+  "py-typing-validation": [
+    { t: "Python docs: typing — Support for type hints", u: "https://docs.python.org/3/library/typing.html" },
+    { t: "Pydantic docs: Models", u: "https://docs.pydantic.dev/latest/concepts/models/" },
+    { t: "mypy docs: Using mypy with an existing codebase", u: "https://mypy.readthedocs.io/en/stable/existing_code.html" }
+  ],
+  "py-packaging-envs": [
+    { t: "Python Packaging User Guide: Writing your pyproject.toml", u: "https://packaging.python.org/en/latest/guides/writing-pyproject-toml/" },
+    { t: "uv docs: Using uv in Docker", u: "https://docs.astral.sh/uv/guides/integration/docker/" },
+    { t: "Python Packaging User Guide: Platform compatibility tags", u: "https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/" }
+  ],
+  "py-stdlib-for-infra": [
+    { t: "Python docs: subprocess — Subprocess management", u: "https://docs.python.org/3/library/subprocess.html" },
+    { t: "Python docs: Logging HOWTO", u: "https://docs.python.org/3/howto/logging.html" },
+    { t: "Python docs: signal — Set handlers for asynchronous events", u: "https://docs.python.org/3/library/signal.html" }
+  ],
+"py-gil-free-threading": [
+    { t: "Python HOWTO: Python support for free threading", u: "https://docs.python.org/3/howto/free-threading-python.html" },
+    { t: "PEP 703 – Making the Global Interpreter Lock Optional in CPython", u: "https://peps.python.org/pep-0703/" },
+    { t: "Python docs: multiprocessing — Contexts and start methods", u: "https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods" }
+  ],
+  "py-asyncio-deep": [
+    { t: "Python docs: asyncio — Coroutines and Tasks", u: "https://docs.python.org/3/library/asyncio-task.html" },
+    { t: "Python docs: Developing with asyncio (debug mode, blocking code)", u: "https://docs.python.org/3/library/asyncio-dev.html" },
+    { t: "PEP 654 – Exception Groups and except*", u: "https://peps.python.org/pep-0654/" }
+  ],
+  "py-performance-memory": [
+    { t: "Python docs: tracemalloc — Trace memory allocations", u: "https://docs.python.org/3/library/tracemalloc.html" },
+    { t: "Python docs: gc — Garbage Collector interface", u: "https://docs.python.org/3/library/gc.html" },
+    { t: "py-spy: Sampling profiler for Python programs", u: "https://github.com/benfred/py-spy" }
+  ],
+  "py-production-services": [
+    { t: "Gunicorn docs: Settings", u: "https://gunicorn.org/reference/settings/" },
+    { t: "Celery docs: Optimizing (prefetch limits, acks_late)", u: "https://docs.celeryq.dev/en/stable/userguide/optimizing.html" },
+    { t: "Kubernetes docs: Container Lifecycle Hooks", u: "https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/" }
+  ],
+  "py-interview-toolkit": [
+    { t: "Python docs: collections — Container datatypes", u: "https://docs.python.org/3/library/collections.html" },
+    { t: "Python docs: heapq — Heap queue algorithm", u: "https://docs.python.org/3/library/heapq.html" },
+    { t: "Python Wiki: TimeComplexity", u: "https://wiki.python.org/moin/TimeComplexity" }
+  ],
+"sd-low-level-design": [
+    { t: "Python docs: abc — Abstract Base Classes", u: "https://docs.python.org/3/library/abc.html" },
+    { t: "Python docs: collections — OrderedDict", u: "https://docs.python.org/3/library/collections.html#collections.OrderedDict" },
+    { t: "PostgreSQL docs: SELECT — The Locking Clause (FOR UPDATE, SKIP LOCKED)", u: "https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" }
+  ],
+  "sd-replication-topologies": [
+    { t: "PostgreSQL docs: Synchronous Replication", u: "https://www.postgresql.org/docs/current/warm-standby.html#SYNCHRONOUS-REPLICATION" },
+    { t: "Apache Cassandra docs: Hints", u: "https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html" },
+    { t: "USENIX ATC 2022: Amazon DynamoDB — A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service", u: "https://www.usenix.org/conference/atc22/presentation/elhemali" }
+  ],
+  "sd-geospatial-indexing": [
+    { t: "Redis docs: GEOSEARCH", u: "https://redis.io/docs/latest/commands/geosearch/" },
+    { t: "PostGIS docs: ST_DWithin", u: "https://postgis.net/docs/ST_DWithin.html" },
+    { t: "H3 docs: Tables of Cell Statistics Across Resolutions", u: "https://h3geo.org/docs/core-library/restable/" }
+  ],
+  "sd-interview-deep-dives": [
+    { t: "Google SRE Book: Addressing Cascading Failures", u: "https://sre.google/sre-book/addressing-cascading-failures/" },
+    { t: "AWS Well-Architected Framework: Reliability Pillar", u: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html" }
+  ],
+  "sd-counters-and-hot-keys": [
+    { t: "Redis docs: HyperLogLog", u: "https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/" },
+    { t: "Firebase docs: Distributed counters (Cloud Firestore)", u: "https://firebase.google.com/docs/firestore/solutions/counters" },
+    { t: "Amazon DynamoDB docs: Using write sharding to distribute workloads evenly", u: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html" }
   ]
 };

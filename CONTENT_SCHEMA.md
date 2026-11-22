@@ -122,6 +122,7 @@ INFRA.scenarios.push({
 | flows | End-to-End Flows: one request followed hop by hop through every layer (lessons in this track must have a `flow`) |
 | principal | Principal Engineer Playbook: requirements & questions, sizing, testing, validation, DB kinds, scaling, CAP/PACELC, clusters, integration, idempotency, queues, rate limiters, 3rd-party deps, SOLID, design patterns, singletons, concurrency, event loop, async/await, GC, HTTP versions, email/SMS/realtime protocols |
 | ai | AI Infra & MLOps: LLM serving, AI gateways, agent runtimes & evals, RAG, GPUs, MLOps lifecycle (tracking, registry, training pipelines, serving, drift) |
+| python | Python for Engineers: data model, iterators/generators/decorators, typing & validation, packaging (uv, pyproject, wheels), GIL & free-threading, asyncio, memory & profiling, Python services in production, infra automation |
 
 ## Simulator ids (implemented in `js/sims.js`)
 

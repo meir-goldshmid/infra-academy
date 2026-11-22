@@ -12,7 +12,8 @@
   // then words joined by spaces / code punctuation, then optional trailing glued symbols (C++, C#, 50%, /var/log/).
   // → joins English terms ("kitten → sitting" stays one LTR run). Content rule (tools/bidi-arrows.js): in text that
   // contains Hebrew, sequence arrows are ← and are NOT joiners, so "SLO ← DR" lays out right-to-left with the sentence.
-  const RUN = /(?:(?<=^|[\s(\[{"'״׳])[./~$@#\-+*<>=:]+)?[A-Za-z0-9][A-Za-z0-9_]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?→⇒⟶]+[A-Za-z0-9][A-Za-z0-9_]*)*(?:[+#%/*]+|\(\))?/g;
+  // Leading underscores belong to the word (__init__, __enter__/__exit__) and × joins sizes (1280×720), so neither flips.
+  const RUN = /(?:(?<=^|[\s(\[{"'״׳])[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9][A-Za-z0-9_]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶]+_*[A-Za-z0-9][A-Za-z0-9_]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
   const rtl = () => document.documentElement.dir === "rtl";

@@ -1001,4 +1001,129 @@ INFRA.paths = INFRA.paths || [];
     ]
   });
 
+  // ------------------------------------------------------------------ Python Engineer
+  INFRA.paths.push({
+    id: "python-engineer", icon: "🐍", color: "#3776ab",
+    title: { en: "Python Engineer: From Scripts to Production", he: "Python Engineer: מסקריפטים ל-production" },
+    blurb: {
+      en: "Understand what Python really does under your code, package and ship it reproducibly, pick threads vs processes vs asyncio with numbers, profile memory and CPU in prod, and run Python services that survive Kubernetes.",
+      he: "להבין מה Python באמת עושה מתחת לקוד שלך, לארוז ולשלוח אותו בצורה שחוזרת על עצמה, לבחור בין threads, processes ו-asyncio לפי מספרים, לעשות profiling לזיכרון ול-CPU ב-production, ולהריץ שירותי Python ששורדים ב-Kubernetes."
+    },
+    audience: {
+      en: "Engineers who write Python every day (scripts, APIs, automation) but never learned how the interpreter, packaging and concurrency actually work. Also good prep for Python coding interviews.",
+      he: "מהנדסים שכותבים Python כל יום (סקריפטים, APIs, אוטומציה), אבל אף פעם לא למדו איך ה-interpreter, ה-packaging והמקביליות באמת עובדים. מתאים גם כהכנה לראיונות קוד ב-Python."
+    },
+    stages: [
+      st("Stage 1 · How Python really works", "שלב 1 · איך Python באמת עובד",
+        "Most Python bugs that surprise seniors come from the object model: shared references, mutable defaults, lazy iterators. Learn the rules once and the surprises stop.",
+        "רוב באגי ה-Python שמפתיעים גם מהנדסים בכירים מגיעים מה-object model: references משותפים, ערכי ברירת מחדל שמשתנים, iterators עצלים. לומדים את החוקים פעם אחת, וההפתעות נעלמות.",
+        [
+          s("py-data-model", "Names, objects, mutability and what dict and list cost.", "שמות, אובייקטים, mutability וכמה עולים dict ו-list."),
+          s("py-iterators-generators-decorators", "Generators, closures, decorators and context managers: the idioms every codebase uses.", "Generators, closures, decorators ו-context managers: הניבים שכל codebase משתמש בהם."),
+          s("py-typing-validation", "Type hints, Protocols and pydantic: catch bugs before runtime and validate at the boundary.", "Type hints, Protocols ו-pydantic: לתפוס באגים לפני runtime ולבדוק קלט בגבול המערכת.")
+        ]),
+      st("Stage 2 · Ship it the same way every time", "שלב 2 · לשלוח את זה אותו דבר בכל פעם",
+        "Code that only works on your laptop is not done. Lockfiles, wheels and a clean image make every deploy identical, and the stdlib covers most glue work without new dependencies.",
+        "קוד שעובד רק על הלפטופ שלך הוא לא קוד גמור. Lockfiles, wheels ו-image נקי הופכים כל deploy לזהה, וה-stdlib מכסה את רוב עבודת הדבק בלי dependencies חדשים.",
+        [
+          s("py-packaging-envs", "venv, pyproject.toml, uv and lockfiles: reproducible installs and images.", "venv, pyproject.toml, uv ו-lockfiles: התקנות ו-images שחוזרים על עצמם."),
+          s("py-stdlib-for-infra", "subprocess, pathlib, logging and signals done right.", "subprocess, pathlib, logging ו-signals בצורה הנכונה."),
+          s("python-infra-toolbox", "boto3, the Kubernetes client and typer: scripts that don't break on page two.", "boto3, ה-client של Kubernetes ו-typer: סקריפטים שלא נשברים בעמוד השני.")
+        ]),
+      st("Stage 3 · Concurrency without guessing", "שלב 3 · מקביליות בלי לנחש",
+        "The GIL, asyncio and multiprocessing each win in a different place. Learn the general model first, then the Python specifics, so you choose by workload and not by habit.",
+        "ה-GIL, asyncio ו-multiprocessing מנצחים כל אחד במקום אחר. לומדים קודם את המודל הכללי ואז את הפרטים של Python, כדי לבחור לפי ה-workload ולא מתוך הרגל.",
+        [
+          s("pr-concurrency-parallelism", "The general model: concurrency vs parallelism vs multiprocessing.", "המודל הכללי: concurrency מול parallelism מול multiprocessing."),
+          s("py-gil-free-threading", "The GIL, processes, free-threaded 3.14 and subinterpreters, with a decision table.", "ה-GIL, processes, free-threading ב-3.14 ו-subinterpreters, עם טבלת החלטה."),
+          s("pr-event-loop", "How one thread serves thousands of connections.", "איך thread אחד משרת אלפי חיבורים."),
+          s("py-asyncio-deep", "TaskGroup, cancellation, timeouts and the one blocking call that freezes everything.", "TaskGroup, cancellation, timeouts והקריאה החוסמת האחת שמקפיאה הכול.")
+        ]),
+      st("Stage 4 · Python in production", "שלב 4 · Python ב-production",
+        "Now run it for real: worker counts that match the container, graceful shutdown, and the profilers you attach to a live process when memory climbs at 3 AM.",
+        "עכשיו מריצים את זה באמת: מספר workers שמתאים לקונטיינר, graceful shutdown, וה-profilers שמחברים לתהליך חי כשהזיכרון מטפס בשלוש לפנות בוקר.",
+        [
+          s("python-web-frameworks", "Flask vs FastAPI vs Django and the servers under them.", "Flask מול FastAPI מול Django וה-servers שמתחתם."),
+          s("py-production-services", "gunicorn and uvicorn workers in Pods, preload, SIGTERM and Celery.", "Workers של gunicorn ו-uvicorn בתוך Pods, preload, SIGTERM ו-Celery."),
+          s("runtime-threads-in-containers", "Why the CPU count your code sees lies inside a container.", "למה מספר ה-CPU שהקוד רואה משקר בתוך קונטיינר."),
+          s("py-performance-memory", "Refcounting, GC, py-spy, tracemalloc and memray on a live service.", "Refcounting, GC, py-spy, tracemalloc ו-memray על שירות חי."),
+          s("data-wrangling-for-engineers", "pandas, Polars and DuckDB for the operational data you'll analyze.", "pandas, Polars ו-DuckDB לנתונים התפעוליים שתנתח.")
+        ]),
+      st("Stage 5 · Python in the interview", "שלב 5 · Python בראיון",
+        "Finish with the toolkit interviewers expect you to reach for without thinking, then practice it on the coding problems in the Interview section.",
+        "מסיימים עם ארגז הכלים שמראיינים מצפים שתשלוף בלי לחשוב, ואז מתרגלים אותו על בעיות הקוד באזור הראיונות.",
+        [
+          s("py-interview-toolkit", "collections, heapq, bisect, itertools and the templates for BFS, union-find and sliding window.", "collections, heapq, bisect, itertools והתבניות ל-BFS, union-find ו-sliding window."),
+          s("pr-unit-testing-craft", "pytest done well, so your solutions and services come with proof.", "pytest כמו שצריך, כדי שהפתרונות והשירותים שלך יגיעו עם הוכחה.")
+        ])
+    ]
+  });
+
+  // ------------------------------------------------------------------ System Design Interview
+  INFRA.paths.push({
+    id: "system-design-interview", icon: "🧩", color: "#d6336c",
+    title: { en: "System Design Interview", he: "ראיון System Design" },
+    blurb: {
+      en: "Run a 45-minute system design interview end to end: clarify and size, draw the building blocks, go deep on two bottlenecks with numbers, defend the trade-offs, and handle the low-level design round. Then practice on the design cases in the Interview section.",
+      he: "להוביל ראיון system design של 45 דקות מההתחלה עד הסוף: לברר דרישות ולהעריך גדלים, לשרטט את אבני הבניין, לצלול לשני צווארי בקבוק עם מספרים, להגן על ה-trade-offs ולעבור גם את סבב ה-low-level design. אחר כך מתרגלים על מקרי ה-design באזור הראיונות."
+    },
+    audience: {
+      en: "Mid-level and senior engineers preparing for system design loops. You should know what an API, a database and a cache are; the path fills in how they behave at scale.",
+      he: "מהנדסים ברמת mid ו-senior שמתכוננים לראיונות system design. צריך לדעת מה זה API, database ו-cache; המסלול משלים איך הם מתנהגים בסקייל."
+    },
+    stages: [
+      st("Stage 1 · Before you draw a box", "שלב 1 · לפני שמציירים קופסה",
+        "Interviewers score the first ten minutes heavily: the questions you ask and the numbers you estimate decide which design is even reasonable.",
+        "מראיינים נותנים משקל גבוה לעשר הדקות הראשונות: השאלות שאתה שואל והמספרים שאתה מעריך קובעים איזה design בכלל הגיוני.",
+        [
+          s("pr-architect-questions", "The clarifying questions that turn a vague prompt into requirements.", "שאלות הבירור שהופכות שאלה מעורפלת לדרישות."),
+          s("pr-sizing", "QPS, storage and server counts on a napkin.", "QPS, אחסון ומספר שרתים על מפית."),
+          s("pr-api-design", "Write the API before the boxes: it pins down what the system must do.", "כותבים את ה-API לפני הקופסאות: הוא קובע מה המערכת חייבת לעשות.")
+        ]),
+      st("Stage 2 · The building blocks", "שלב 2 · אבני הבניין",
+        "Almost every design is assembled from the same parts. Know what each one guarantees and where it breaks, so every box on your diagram has a reason.",
+        "כמעט כל design בנוי מאותם חלקים. צריך לדעת מה כל אחד מבטיח ואיפה הוא נשבר, כדי שלכל קופסה בשרטוט תהיה סיבה.",
+        [
+          s("net-load-balancing", "L4 vs L7, algorithms and health checks.", "L4 מול L7, אלגוריתמים ו-health checks."),
+          s("cdn-production", "Push static and cacheable traffic to the edge.", "לדחוף traffic סטטי ו-cacheable ל-edge."),
+          s("arch-caching", "Cache patterns, eviction and stampedes.", "דפוסי cache, eviction ו-stampedes."),
+          s("db-sql-vs-nosql", "Pick the store from the access pattern.", "בוחרים את ה-store לפי ה-access pattern."),
+          s("db-indexes", "Why a query is fast or slow.", "למה query מהיר או איטי."),
+          s("arch-queues", "Decouple with queues: acks, retries and DLQs.", "מפרידים עם תורים: acks, retries ו-DLQs."),
+          s("pr-ids-pagination", "IDs and cursors that work across shards.", "IDs ו-cursors שעובדים גם בין shards.")
+        ]),
+      st("Stage 3 · Scaling the data", "שלב 3 · להגדיל את הנתונים",
+        "Most deep dives end up in the data layer. Learn how data is split, copied and kept consistent, and which trade-off each choice buys.",
+        "רוב ה-deep dives נגמרים בשכבת הנתונים. לומדים איך מפצלים נתונים, משכפלים אותם ושומרים על עקביות, ואיזה trade-off כל בחירה קונה.",
+        [
+          s("db-sharding", "Partition keys, rebalancing and hot shards.", "Partition keys, rebalancing ו-hot shards."),
+          s("db-replication", "Primaries, replicas and replication lag.", "Primaries, replicas ו-replication lag."),
+          s("sd-replication-topologies", "Single-leader, multi-leader and leaderless quorums in depth.", "Single-leader, multi-leader ו-leaderless quorums לעומק."),
+          s("db-cap", "CAP and PACELC: what you give up during a partition and in normal times.", "CAP ו-PACELC: על מה מוותרים בזמן partition ובזמנים רגילים."),
+          s("sd-counters-and-hot-keys", "Counters, hot keys and approximate counting at scale.", "Counters, hot keys וספירה מקורבת בסקייל."),
+          s("sd-geospatial-indexing", "Geohash, S2 and H3 for every 'nearby' question.", "Geohash, S2 ו-H3 לכל שאלת 'מה בסביבה'.")
+        ]),
+      st("Stage 4 · Correct under failure", "שלב 4 · נכון גם כשדברים נופלים",
+        "Senior answers include the failure story: retries that don't double-charge, limits that protect the system, and overload that doesn't spiral.",
+        "תשובה של senior כוללת את סיפור הכשל: retries שלא מחייבים פעמיים, מגבלות שמגינות על המערכת ועומס שלא מסתחרר.",
+        [
+          s("pr-idempotency", "Make every retry safe.", "להפוך כל retry לבטוח."),
+          s("arch-event-driven", "Outbox, sagas and CQRS for workflows that span services.", "Outbox, sagas ו-CQRS ל-workflows שחוצים שירותים."),
+          s("pr-rate-limiters", "Rate limiting algorithms and where to put them.", "אלגוריתמי rate limiting ואיפה לשים אותם."),
+          s("arch-resilience", "Timeouts, retries with backoff, circuit breakers and bulkheads.", "Timeouts, retries עם backoff, circuit breakers ו-bulkheads."),
+          s("staff-queueing-tail-latency", "Little's Law and why p99 explodes near full utilization.", "Little's Law ולמה p99 מתפוצץ קרוב לניצולת מלאה."),
+          s("staff-multi-region-data", "Active-active vs active-passive when the interviewer says 'global'.", "Active-active מול active-passive כשהמראיין אומר 'גלובלי'.")
+        ]),
+      st("Stage 5 · In the room", "שלב 5 · בחדר הראיון",
+        "Put it together: drive the deep dives, handle the low-level design round, and know what separates a senior answer from a staff one.",
+        "מחברים הכול: מובילים את ה-deep dives, עוברים את סבב ה-low-level design, ויודעים מה מבדיל תשובה של senior מתשובה של staff.",
+        [
+          s("sd-patterns-catalog", "The patterns you will reach for, in one catalog.", "הדפוסים שתשלוף, בקטלוג אחד."),
+          s("sd-interview-deep-dives", "Bottleneck checklist, latency numbers and defending trade-offs.", "Checklist לצווארי בקבוק, מספרי latency והגנה על trade-offs."),
+          s("sd-low-level-design", "The object-oriented design round: parking lot, elevator, rate limiter.", "סבב ה-object-oriented design: חניון, מעלית, rate limiter."),
+          s("staff-interview-loop", "How senior, staff and principal answers are scored.", "איך מנקדים תשובות של senior, staff ו-principal.")
+        ])
+    ]
+  });
+
 })();

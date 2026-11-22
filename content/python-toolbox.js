@@ -401,8 +401,8 @@ const TABLE_PICK_HE = `<table>
 /* ================================================================== */
 INFRA.lessons.push({
   id: "python-infra-toolbox",
-  track: "cloud",
-  order: 85,
+  track: "python",
+  order: 11,
   icon: "🐍",
   level: 2,
   minutes: 16,
