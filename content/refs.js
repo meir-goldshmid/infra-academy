@@ -2219,4 +2219,49 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "Lambda quotas (timeout, payload, memory)", u: "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html" },
     { t: "Cloud Run: concurrency", u: "https://cloud.google.com/run/docs/about-concurrency" }
   ],
+  "agents-how-llms-work": [
+    { t: "Hugging Face LLM Course: How do Transformers work?", u: "https://huggingface.co/learn/llm-course/chapter1/4" },
+    { t: "Hugging Face Transformers: Tokenization algorithms", u: "https://huggingface.co/docs/transformers/tokenizer_summary" },
+    { t: "Hugging Face Hub: GGUF", u: "https://huggingface.co/docs/hub/gguf" }
+  ],
+  "agents-sampling-temperature": [
+    { t: "Holtzman et al.: The Curious Case of Neural Text Degeneration (nucleus sampling)", u: "https://arxiv.org/abs/1904.09751" },
+    { t: "Hugging Face Transformers: Generation (GenerationConfig: temperature, top_k, top_p, min_p)", u: "https://huggingface.co/docs/transformers/main_classes/text_generation" },
+    { t: "Claude API docs: Thinking (sampling parameters)", u: "https://platform.claude.com/docs/en/build-with-claude/thinking" }
+  ],
+  "agents-open-weights-local": [
+    { t: "Ollama docs: Modelfile reference", u: "https://docs.ollama.com/modelfile" },
+    { t: "llama.cpp: llama-server README", u: "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" },
+    { t: "vLLM docs: OpenAI-Compatible Server", u: "https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/" }
+  ],
+  "agents-prompting-by-example": [
+    { t: "Anthropic docs: Prompting best practices", u: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices" },
+    { t: "OpenAI docs: Structured Outputs", u: "https://developers.openai.com/api/docs/guides/structured-outputs" },
+    { t: "Ollama docs: Structured outputs", u: "https://docs.ollama.com/capabilities/structured-outputs" }
+  ],
+  "agents-what-is-an-agent": [
+    { t: "Anthropic: Building effective agents", u: "https://www.anthropic.com/engineering/building-effective-agents" },
+    { t: "Anthropic docs: Tool use with Claude", u: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview" },
+    { t: "Model Context Protocol: What is MCP?", u: "https://modelcontextprotocol.io/docs/getting-started/intro" }
+  ],
+  "agents-build-custom-bot": [
+    { t: "Slack docs: Events API", u: "https://docs.slack.dev/apis/events-api/" },
+    { t: "Telegram Bot API", u: "https://core.telegram.org/bots/api" },
+    { t: "OpenAI Help: Creating and editing GPTs", u: "https://help.openai.com/en/articles/8554397-creating-a-gpt" }
+  ],
+  "agents-personal-assistant": [
+    { t: "Gmail API: Choose Gmail API scopes", u: "https://developers.google.com/workspace/gmail/api/auth/scopes" },
+    { t: "Google Calendar API: Choose scopes", u: "https://developers.google.com/workspace/calendar/api/auth" },
+    { t: "OWASP GenAI: LLM06:2025 Excessive Agency", u: "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/" }
+  ],
+  "agents-managing-agents": [
+    { t: "AGENTS.md", u: "https://agents.md/" },
+    { t: "Claude Code docs: Subagents", u: "https://code.claude.com/docs/en/sub-agents" },
+    { t: "Git documentation: git-worktree", u: "https://git-scm.com/docs/git-worktree" }
+  ],
+  "agents-context-memory": [
+    { t: "Claude API docs: Prompt caching", u: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching" },
+    { t: "OpenAI API docs: Prompt caching", u: "https://developers.openai.com/api/docs/guides/prompt-caching" },
+    { t: "Lost in the Middle: How Language Models Use Long Contexts (Liu et al.)", u: "https://arxiv.org/abs/2307.03172" }
+  ]
 });

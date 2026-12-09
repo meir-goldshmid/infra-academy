@@ -40,9 +40,11 @@
     if (!s || s.length < 1 || !/[A-Za-z0-9]/.test(s)) return;
     const hasHeb = HEB.test(s);
     if (!hasHeb) {
-      // pure-English text node (e.g. <strong>Kafka</strong>): only isolate it when its edges hold neutrals that would get flipped
+      // pure-English text node (e.g. <strong>Kafka</strong>): only isolate it when its edges hold neutrals that would get flipped.
+      // A node that starts with a digit ("32.1 GB", "0 - 0.2", "8 KV heads") is isolated too: in an RTL line the number
+      // and the word after it are laid out right-to-left ("GB 32.1") unless they form one LTR unit.
       const tr = s.trim();
-      if (!tr || /^[A-Za-z0-9].*[A-Za-z0-9)]$/.test(tr) || tr.length === 1) return;
+      if (!tr || tr.length === 1 || (/^[A-Za-z].*[A-Za-z0-9)]$/.test(tr) && !/\s\d/.test(tr))) return;
     }
     if (skipped(node)) return;
     // a bare text node inside a flex/grid container is one anonymous item; splitting it would stack the pieces

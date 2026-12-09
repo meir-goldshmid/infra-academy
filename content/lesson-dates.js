@@ -2,6 +2,15 @@
 // The date each lesson's text last changed. The app shows it and flags lessons older than 12 months.
 window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 INFRA.lessonDates = {
+  "agents-build-custom-bot":"2026-12-09",
+  "agents-context-memory":"2026-12-09",
+  "agents-how-llms-work":"2026-12-09",
+  "agents-managing-agents":"2026-12-09",
+  "agents-open-weights-local":"2026-12-09",
+  "agents-personal-assistant":"2026-12-09",
+  "agents-prompting-by-example":"2026-12-09",
+  "agents-sampling-temperature":"2026-12-09",
+  "agents-what-is-an-agent":"2026-12-09",
   "ai-agent-evals":"2026-11-17",
   "ai-agent-infra-mcp":"2026-11-17",
   "ai-agent-runtime":"2026-11-17",

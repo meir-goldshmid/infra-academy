@@ -63,6 +63,8 @@ const TAGS = [
   ["realtime", "📡", "Real-time", "Real-time", /\b(websockets?|real.?time|sse|webrtc|mqtt|long polling|server.sent)\b/i],
   ["video-streaming", "🎬", "Video & audio streaming", "וידאו ואודיו", /\b(video|audio|hls|mpeg-dash|codecs?|live stream\w*|vod|bitrate|transcod\w*|ffmpeg)\b/i],
   ["ai-llm", "🤖", "AI & LLMs", "AI ו-LLM-ים", /\b(llms?|rag|prompts?|gpts?|claude|embeddings?|inference|agents?|generative|genai|ai|mcp)\b/i],
+  ["ai-agents", "🦾", "AI agents & assistants", "סוכני AI ועוזרים אישיים", /\b(agents?|agentic|assistants?|chatbots?|bots?|subagents?|tool calling|function calling|mcp)\b/i],
+  ["prompting", "💬", "Prompting & context", "Prompting ו-context", /\b(prompts?|prompting|few.shot|system prompt|context window|context engineering|temperature|top.p|sampling)\b/i],
   ["mlops", "🧪", "MLOps", "MLOps", /\b(mlops|model registr\w*|training|feature stores?|model serving|experiment tracking|drift)\b/i],
   ["gpu", "🎛️", "GPUs", "GPU-ים", /\b(gpus?|cuda|nvidia|accelerators?)\b/i],
   ["python", "🐍", "Python", "Python", /\b(python|pip|asyncio|pydantic|uv|pytest|fastapi|django)\b/i],
@@ -81,7 +83,7 @@ const TAGS = [
 // tags every lesson of a track gets (plus whatever its text earns)
 const TRACK_TAGS = {
   kubernetes: ["kubernetes"], containers: ["containers"], linux: ["linux"], git: ["git"], python: ["python"], web: ["javascript"],
-  media: ["video-streaming"], ai: ["ai-llm"], observability: ["observability"], reliability: ["reliability"], data: ["databases"],
+  media: ["video-streaming"], ai: ["ai-llm"], agents: ["ai-llm"], observability: ["observability"], reliability: ["reliability"], data: ["databases"],
   networking: ["networking"], flows: ["end-to-end"], mastery: ["mindset"], staff: ["leadership"], foundations: ["compute"]
 };
 const MAX = 7, MIN = 3;

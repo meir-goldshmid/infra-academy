@@ -32,6 +32,8 @@ INFRA.tracks = [
     blurb: { en: "How Python really works: the data model, generators and decorators, typing, packaging with uv, the GIL and free-threading, asyncio, memory and profiling, running Python services in production, and automating infra.", he: "איך Python באמת עובד: ה-data model, generators ו-decorators, typing, packaging עם uv, ה-GIL ו-free-threading, asyncio, זיכרון ו-profiling, הרצת שירותי Python ב-production ואוטומציה של תשתיות." } },
   { id: "ai",           icon: "🤖", color: "#0ca678", title: { en: "AI Infra & MLOps", he: "תשתיות AI ו-MLOps" },
     blurb: { en: "LLM serving, AI gateways, agent runtimes and evals, RAG, GPUs, and the MLOps lifecycle: tracking, registries, training pipelines, model serving and drift.", he: "הרצת LLM-ים, AI gateways, agent runtimes ו-evals, RAG ו-GPU-ים, ומחזור החיים של MLOps: tracking, model registry, training pipelines, model serving ו-drift." } },
+  { id: "agents",       icon: "🦾", color: "#7048e8", title: { en: "AI Agents & Assistants", he: "סוכני AI ועוזרים אישיים" },
+    blurb: { en: "How LLMs really work (tokens, weights, temperature), prompting by example, running open models locally, building custom bots and personal assistants, and managing agents safely.", he: "איך LLM-ים באמת עובדים (tokens, משקלים, temperature), prompting עם דוגמאות, הרצת מודלים פתוחים מקומית, בניית בוטים ועוזרים אישיים, וניהול סוכנים בבטחה." } },
   { id: "web",          icon: "🧩", color: "#f08c00", title: { en: "Web & JavaScript", he: "Web ו-JavaScript" },
     blurb: { en: "Modern JavaScript and what's new each year, how the browser runs your code, React and Angular in depth, and shipping frontends to production.", he: "JavaScript מודרני ומה חדש בכל שנה, איך הדפדפן מריץ את הקוד, React ו-Angular לעומק, ואיך מעלים frontend לפרודקשן." } },
   { id: "media",        icon: "🎬", color: "#d6336c", title: { en: "Video & Streaming", he: "וידאו ו-Streaming" },
@@ -48,8 +50,10 @@ INFRA.trackGroups = [
     tracks: ["foundations", "linux", "networking", "containers", "git"] },
   { id: "build", icon: "🛠️", title: { en: "Build", he: "לבנות" }, blurb: { en: "Code, data and the systems you design.", he: "קוד, דאטה והמערכות שאתה מתכנן." },
     tracks: ["web", "python", "architecture", "data", "media", "flows"] },
-  { id: "run",   icon: "🚀", title: { en: "Run", he: "להריץ" }, blurb: { en: "Production: clusters, clouds, signals, uptime, AI.", he: "פרודקשן: clusters, ענן, ניטור, זמינות ו-AI." },
-    tracks: ["kubernetes", "cloud", "observability", "reliability", "ai"] },
+  { id: "run",   icon: "🚀", title: { en: "Run", he: "להריץ" }, blurb: { en: "Production: clusters, clouds, signals and uptime.", he: "פרודקשן: clusters, ענן, ניטור וזמינות." },
+    tracks: ["kubernetes", "cloud", "observability", "reliability"] },
+  { id: "aiarea", icon: "🤖", title: { en: "AI", he: "AI" }, blurb: { en: "Use, build and run AI: agents, assistants, LLM basics and AI infrastructure.", he: "להשתמש, לבנות ולהריץ AI: סוכנים, עוזרים אישיים, יסודות LLM ותשתיות AI." },
+    tracks: ["agents", "ai"] },
   { id: "grow",  icon: "🧠", title: { en: "Grow", he: "לצמוח" }, blurb: { en: "Think like an expert, lead like a Staff+ engineer.", he: "לחשוב כמו מומחה, להוביל כמו מהנדס Staff+." },
     tracks: ["mastery", "staff", "principal"] }
 ];

@@ -1417,4 +1417,79 @@ Fix properly: raise memory request+limit (e.g. 512Mi) based on measured usage, o
       return () => clearInterval(tick);
     }
   };
+
+  // ---------------------------------------------------------------- next-token sampling: temperature, top-k, top-p, seed
+  I.sims.sampler = {
+    icon: "🎲", track: "agents",
+    title: { en: "Temperature & sampling: how the model picks the next word", he: "Temperature ו-sampling: איך המודל בוחר את המילה הבאה" },
+    desc: { en: "The model scores every candidate next token. Move temperature, top-k and top-p and watch the probabilities reshape; then sample with a seed and see why 0 is predictable and 1.5 gets creative (or wrong).", he: "המודל נותן ציון לכל token אפשרי שיבוא אחר כך. הזז את temperature, top-k ו-top-p ותראה איך ההסתברויות משתנות; אחר כך תדגום עם seed ותראה למה 0 צפוי ו-1.5 נהיה יצירתי (או טועה)." },
+    mount(el, H) {
+      const t = T(H);
+      const PROMPTS = {
+        fact: { p: "The capital of France is", c: [["Paris", 9], ["a", 5.6], ["the", 5.1], ["located", 4.2], ["known", 3.6], ["beautiful", 2.6], ["Lyon", 2.1], ["Marseille", 1.2]] },
+        open: { p: "My favorite weekend activity is", c: [["hiking", 4], ["reading", 3.8], ["sleeping", 3.6], ["cooking", 3.3], ["gaming", 3.1], ["running", 2.9], ["painting", 2.5], ["surfing", 2.2], ["chess", 1.8], ["knitting", 1.2]] },
+        cmd: { p: "kubectl get pods -n", c: [["kube-system", 6], ["default", 5.5], ["prod", 4.5], ["monitoring", 4], ["ingress-nginx", 3.5], ["staging", 3.2], ["argocd", 3], ["kube-sytem", 0.8]] }
+      };
+      el.innerHTML = `<div class="sim-controls">
+        <label>${t("Prompt", "Prompt")}<select id="pr">${Object.entries(PROMPTS).map(([k, v]) => `<option value="${k}">${esc(v.p)} …</option>`).join("")}</select></label>
+        ${slider("temp", "temperature", 0, 2, 0.05, 1)}
+        ${slider("topk", t("top-k (0 = off)", "top-k (0 = כבוי)"), 0, 10, 1, 0)}
+        ${slider("topp", "top-p", 0.05, 1, 0.05, 1)}
+        <label>seed<input type="number" id="seed" value="42" min="0" style="width:90px"></label>
+        <button class="btn primary" id="go">🎲 ${t("Sample 20 times", "דגום 20 פעמים")}</button>
+        <button class="btn small" id="clr">↺ ${t("Clear", "נקה")}</button></div>
+      <div class="sim-stage" style="direction:ltr;padding:10px"><div style="font-family:var(--mono,monospace);margin-bottom:8px" id="ptxt"></div><div id="bars"></div></div>
+      <div class="sim-out" id="out"></div>
+      <div id="samples" style="direction:ltr;font-family:var(--mono,monospace);font-size:.9em;margin-top:8px"></div>
+      <div class="sim-lesson" id="lesson"></div>`;
+      const $ = (s) => el.querySelector(s);
+      let counts = null, seq = [];
+      const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+      const dist = () => {
+        const P = PROMPTS[$("#pr").value], T0 = +$("#temp").value, k = +$("#topk").value, pp = +$("#topp").value;
+        let probs;
+        if (T0 === 0) { const mx = Math.max(...P.c.map(c => c[1])); probs = P.c.map(c => c[1] === mx ? 1 : 0); }
+        else { const e = P.c.map(c => Math.exp(c[1] / T0)), z = e.reduce((a, b) => a + b, 0); probs = e.map(x => x / z); }
+        const order = probs.map((p, i) => i).sort((a, b) => probs[b] - probs[a]);
+        const kept = new Set(); let cum = 0;
+        order.forEach((i, r) => { if (k && r >= k) return; if (cum >= pp - 1e-9 && kept.size) return; kept.add(i); cum += probs[i]; });
+        const zk = [...kept].reduce((a, i) => a + probs[i], 0);
+        const final = probs.map((p, i) => kept.has(i) ? p / zk : 0);
+        return { P, T0, k, pp, probs, final, kept, order };
+      };
+      const draw = () => {
+        const d = dist(), acc = css("--accent"), mut = css("--muted");
+        $("#ptxt").innerHTML = `${esc(d.P.p)} <b style="color:${acc}">▁</b>`;
+        $("#bars").innerHTML = d.order.map(i => { const [w] = d.P.c[i], on = d.kept.has(i), f = d.final[i];
+          return `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;opacity:${on ? 1 : .35}"><span style="width:110px;text-align:right">${esc(w)}</span>
+            <span style="flex:1;background:var(--surface-2,rgba(127,127,127,.12));border-radius:4px;height:16px;position:relative"><span style="position:absolute;inset:0 auto 0 0;width:${(f * 100).toFixed(1)}%;background:${on ? acc : mut};border-radius:4px"></span></span>
+            <span style="width:110px">${on ? (f * 100).toFixed(1) + "%" : t("cut", "נחתך")}${counts ? ` · ${counts[i] || 0}×` : ""}</span></div>`; }).join("");
+        const H2 = -d.final.reduce((a, p) => a + (p > 0 ? p * Math.log2(p) : 0), 0);
+        const top = Math.max(...d.final);
+        $("#out").innerHTML = metric(t("Tokens still possible", "tokens שעדיין אפשריים"), `${d.kept.size} / ${d.P.c.length}`) +
+          metric(t("Top choice probability", "ההסתברות של הבחירה המובילה"), `<bdi dir="ltr">${(top * 100).toFixed(1)}%</bdi>`, top > .9 ? "good" : top < .3 ? "warn" : "") +
+          metric(t("Randomness (entropy)", "אקראיות (entropy)"), `<bdi dir="ltr">${fmt(H2, 2)} bits</bdi>`, H2 > 2.5 ? "warn" : "");
+        $("#samples").innerHTML = seq.length ? `seed ${esc($("#seed").value)} → ${seq.map(w => esc(w)).join(" · ")}` : "";
+        let msg;
+        if (d.T0 === 0) msg = t("🧊 Temperature 0 = greedy: always the single most likely token. Great for extraction, classification and code. Sample again: the output never changes (in practice an API can still vary slightly, because of batching and floating-point order on the GPU).", "🧊 Temperature 0 = greedy: תמיד ה-token הכי סביר. מצוין לחילוץ מידע, סיווג וקוד. דגום שוב: התוצאה לא משתנה (בפועל API עדיין יכול להשתנות קצת, בגלל batching וסדר חישובי floating-point על ה-GPU).");
+        else if (d.T0 > 1.3 && d.kept.size > 4) msg = t("🔥 High temperature flattens the distribution: unlikely tokens (even the typo 'kube-sytem' or 'Marseille') get real chances. Fine for brainstorming, risky for facts and commands. Now lower top-p to 0.9 and see the tail get cut.", "🔥 כש-temperature גבוה, ההתפלגות נהיית שטוחה: tokens לא סבירים (אפילו שגיאת הכתיב kube-sytem או Marseille) מקבלים סיכוי אמיתי. טוב לסיעור מוחות, מסוכן לעובדות ולפקודות. עכשיו הורד את top-p ל-0.9 ותראה איך הזנב נחתך.");
+        else if (d.pp < 1 || d.k) msg = t("✂️ top-k keeps only the k best tokens; top-p keeps the smallest set whose probabilities add up to p. What's left is renormalized to 100%. They limit how wild the model can get, whatever the temperature. Usually you tune temperature OR top-p, not both.", "✂️ החיתוך עם top-k משאיר רק את k ה-tokens הטובים ביותר, והחיתוך עם top-p משאיר את הקבוצה הקטנה ביותר שההסתברויות שלה מסתכמות ב-p. מה שנשאר מנורמל מחדש ל-100%. הם מגבילים כמה פרוע המודל יכול להיות, בלי קשר ל-temperature. בדרך כלל מכוונים temperature או top-p, לא את שניהם.");
+        else if (d.P === PROMPTS.open) msg = t("🎨 An open question has many good answers, so the distribution is flat even at temperature 1. That's where temperature matters most. Compare with the France prompt, where one answer dominates.", "🎨 לשאלה פתוחה יש הרבה תשובות טובות, ולכן ההתפלגות שטוחה כבר ב-temperature 1. שם temperature הכי משפיע. השווה ל-prompt על צרפת, שבו תשובה אחת שולטת.");
+        else msg = t("💡 Temperature divides every score before softmax: below 1 sharpens toward the top choice, above 1 flattens. Press 🎲, then change the seed: same seed + same settings = same samples.", "💡 הערך של temperature מחלק כל ציון לפני ה-softmax: מתחת ל-1 מחדד לכיוון הבחירה המובילה, מעל 1 משטיח. לחץ 🎲 ואז שנה את ה-seed: אותו seed עם אותן הגדרות = אותן דגימות.");
+        $("#lesson").innerHTML = msg;
+      };
+      const sample = () => {
+        const d = dist(), r = rng(+$("#seed").value || 0);
+        counts = {}; seq = [];
+        for (let n = 0; n < 20; n++) { let x = r(), i = 0; for (const j of d.order) { if (!d.final[j]) continue; i = j; x -= d.final[j]; if (x <= 0) break; } counts[i] = (counts[i] || 0) + 1; seq.push(d.P.c[i][0]); }
+        draw();
+      };
+      const clear = () => { counts = null; seq = []; draw(); };
+      ["temp", "topk", "topp"].forEach(id => $("#" + id).oninput = () => { $("#" + id + "V").textContent = $("#" + id).value; clear(); });
+      $("#pr").onchange = clear; $("#seed").oninput = () => { if (counts) sample(); };
+      $("#go").onclick = sample; $("#clr").onclick = clear;
+      draw();
+      return () => {};
+    }
+  };
 })();

@@ -131,6 +131,7 @@ INFRA.scenarios.push({
 | web | Web & JavaScript: modern JS and yearly ECMAScript additions, the browser runtime, React, Angular, frontend in production |
 | media | Video & Streaming: upload vs download, VOD (HLS/DASH, ABR, codecs, CDN), synchronized live streams, playback tracking |
 | mastery | Expert Mindset: debugging method, monitoring that works, Kubernetes expert habits, mental models and judgment |
+| agents | AI Agents & Assistants: how LLMs work (tokens, weights, sampling), prompting, local open models, custom bots, personal assistants, managing agents |
 
 ## Simulator ids (implemented in `js/sims.js`)
 
@@ -139,7 +140,7 @@ INFRA.scenarios.push({
 `dr` (RPO/RTO & DR strategy), `cache` (cache hit ratio & latency), `scaling` (autoscaling vs traffic), `terminal` (fake shell), `eviction` (FIFO vs LRU vs LFU cache eviction side by side),
 `tcp` (TCP handshake, sliding window, loss & retransmission, FIN/TIME_WAIT vs UDP), `hashring` (consistent hashing ring & virtual nodes vs mod-N),
 `lsm` (B-tree vs LSM writes, compaction, write amplification, bloom filters), `partition` (CAP: network partition, CP quorum vs AP with LWW/conflicts),
-`livesync` (live stream vs video on demand: listeners joining at different times, shared live edge vs per-viewer progress, latency budget).
+`livesync` (live stream vs video on demand: listeners joining at different times, shared live edge vs per-viewer progress, latency budget), `sampler` (next-token sampling: temperature, top-k, top-p and seed reshaping a probability distribution).
 
 ## Interview prep — system design case (`INFRA.designs`)
 
