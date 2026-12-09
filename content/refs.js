@@ -2208,5 +2208,10 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "Google SRE Book: Accelerating SREs to On-Call and Beyond", u: "https://sre.google/sre-book/accelerating-sre-on-call/" },
     { t: "AWS Well-Architected: Conduct game days regularly", u: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" },
     { t: "Google SRE Workbook: Postmortem Culture", u: "https://sre.google/workbook/postmortem-culture/" }
+  ],
+  "sec-detection-platform": [
+    { t: "OCSF: Open Cybersecurity Schema Framework (schema browser)", u: "https://schema.ocsf.io/" },
+    { t: "Sigma docs: Rules", u: "https://sigmahq.io/docs/basics/rules.html" },
+    { t: "Apache Flink docs: Checkpointing", u: "https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/fault-tolerance/checkpointing/" }
   ]
 });

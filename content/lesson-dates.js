@@ -397,6 +397,7 @@ INFRA.lessonDates = {
   "sd-low-level-design":"2026-11-22",
   "sd-patterns-catalog":"2026-11-14",
   "sd-replication-topologies":"2026-11-22",
+  "sec-detection-platform":"2026-12-09",
   "sql-basics-joins":"2026-11-18",
   "sql-ctes-advanced":"2026-11-14",
   "sql-window-functions":"2026-11-14",

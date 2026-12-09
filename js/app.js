@@ -131,13 +131,13 @@
     const [route, arg] = hash.split("/");
     $$("#nav a, #tabbar a").forEach(a => {
       const r = a.dataset.route.replace("#/", "");
-      a.classList.toggle("active", r === route || (r === "learn" && (route === "track" || route === "lesson")) || (r === "" && route === ""));
+      a.classList.toggle("active", r === route || (r === "learn" && (route === "track" || route === "lesson" || route === "tag" || route === "tags")) || (r === "" && route === ""));
     });
     toggleRail(false);
     { const bar = document.querySelector(".topbar"); if (bar) bar.classList.remove("tb-hide"); }
     readBar(false); hideGloss();
     const app = $("#app");
-    const views = { "": home, paths: viewPaths, decide, learn, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
+    const views = { "": home, paths: viewPaths, decide, learn, tag: viewTag, tags: viewTag, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
     if (route === "cs" && window.CQ && CQ.render) { cleanup = CQ.render(app, hash.split("/").map(decodeURIComponent), ctx) || null; }
     else if (route === "interview" && I.interview) { cleanup = I.interview.render(app, hash.split("/").slice(1).map(decodeURIComponent), ctx) || null; }
     else (views[route] || home)(app, arg ? decodeURIComponent(arg) : undefined);
@@ -582,8 +582,38 @@
       ${n ? `<small class="ptile-n">▶ ${n.icon} ${esc(L(n.title))}</small>` : ""}</a>`;
   }
 
+  // ---------------- tags ----------------
+  const TAGDEFS = I.tagDefs || [];
+  const tagDef = Object.fromEntries(TAGDEFS.map(d => [d.id, d]));
+  const tagsOf = (l) => [...new Set([...((I.lessonTags || {})[l.id] || []), ...(l.tags || [])])].filter(id => tagDef[id]);
+  const tagLessons = {};
+  lessons.forEach(l => tagsOf(l).forEach(id => (tagLessons[id] = tagLessons[id] || []).push(l)));
+  const tagChip = (id, cls) => { const d = tagDef[id]; return d ? `<a class="tagchip ${cls || ""}" href="#/tag/${id}">${d.icon} ${esc(L(d.label))}</a>` : ""; };
+  function tagCloud() {
+    const ids = TAGDEFS.map(d => d.id).filter(id => tagLessons[id]);
+    return `<div class="tagcloud">${ids.map(id => `<a class="tagchip" href="#/tag/${id}">${tagDef[id].icon} ${esc(L(tagDef[id].label))} <small>${tagLessons[id].length}</small></a>`).join("")}</div>`;
+  }
+  function viewTag(app, id) {
+    const d = tagDef[id];
+    if (!d) { app.innerHTML = `<h1>🏷️ ${t("tagsTitle")}</h1><p class="muted">${t("tagsSub")}</p>${tagCloud()}`; return; }
+    const ls = (tagLessons[id] || []).slice().sort((a, b) => (a.level || 1) - (b.level || 1) || lessonIdx[a.id] - lessonIdx[b.id]);
+    const co = {}; ls.forEach(l => tagsOf(l).forEach(x => { if (x !== id) co[x] = (co[x] || 0) + 1; }));
+    const near = Object.entries(co).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([x]) => x);
+    const dn = ls.filter(l => S.done[l.id]).length; const nx = ls.find(l => !S.done[l.id]);
+    let lastLv = 0;
+    app.innerHTML = `<div class="crumbs"><a href="#/learn">${t("navTopics")}</a> › <a href="#/tags">🏷️ ${t("tagsTitle")}</a></div>
+      <div class="track-head"><span class="ticon">${d.icon}</span><div><h1 style="margin:0">${esc(L(d.label))}</h1><p class="muted" style="margin:0">${ls.length} ${t("lessons")} · ${dn} ✓</p></div></div>
+      ${nx ? `<div class="row" style="margin:12px 0"><a class="btn primary" href="#/lesson/${nx.id}">${t("startLesson")} ${nx.icon || ""} ${esc(L(nx.title))}</a></div>` : ""}
+      ${near.length ? `<div class="chips" style="margin:8px 0 16px"><span class="muted small">${t("tagsNear")}</span>${near.map(x => tagChip(x)).join("")}</div>` : ""}
+      <div class="lesson-list">${ls.map((l, i) => { const lv = l.level || 1; const h = lv !== lastLv ? `<h3 class="lv-head">${I.ui.level[S.lang][lv] || ""}</h3>` : ""; lastLv = lv; const tr = trackOf(l.track) || {};
+        return h + `<a class="card lesson-item" href="#/lesson/${l.id}"><span class="lnum">${i + 1}</span><span class="licon">${l.icon || "📄"}</span>
+          <span class="ltext"><b>${esc(L(l.title))}</b><span>${esc(L(l.tldr))}</span></span>
+          <span class="tag">${tr.icon || ""} ${esc(L(tr.title))}</span><span class="tag">${l.minutes || 5} ${t("min")}</span>
+          <span class="check ${S.done[l.id] ? "on" : ""}">${S.done[l.id] ? "✓" : ""}</span></a>`; }).join("")}</div>`;
+  }
+
   function learn(app) {
-    app.innerHTML = `<h1>📚 ${t("navTopics")}</h1>${topicGroups()}`;
+    app.innerHTML = `<h1>📚 ${t("navTopics")}</h1>${topicGroups()}<div class="sec-h"><h2>🏷️ ${t("tagsTitle")}</h2><a href="#/tags">${t("tagsAll")} ›</a></div><p class="muted sec-sub">${t("tagsSub")}</p>${tagCloud()}`;
   }
 
   function viewTrack(app, id) {
@@ -604,7 +634,7 @@
       <div class="lesson-list">${ls.length ? ls.map(l => { num++; const lv = l.level || 1; const head = lv !== lastLv ? `<h3 class="lv-head">${I.ui.level[S.lang][lv] || ""}</h3>` : ""; lastLv = lv; return head + `
         <a class="card lesson-item ${nx && nx.id === l.id ? "next" : ""}" href="#/lesson/${l.id}"><span class="lnum">${num}</span>
           <span class="licon">${l.icon || "📄"}</span>
-          <span class="ltext"><b>${esc(L(l.title))}</b><span>${esc(L(l.tldr))}</span></span>
+          <span class="ltext"><b>${esc(L(l.title))}</b><span>${esc(L(l.tldr))}</span>${tagsOf(l).length ? `<span class="ltags-mini">${tagsOf(l).slice(0, 4).map(x => "#" + esc(L(tagDef[x].label))).join(" ")}</span>` : ""}</span>
           <span class="tag">${I.ui.level[S.lang][l.level || 1] || ""}</span>
           <span class="tag">${l.minutes || 5} ${t("min")}</span>
           <span class="check ${S.done[l.id] ? "on" : ""}">${S.done[l.id] ? "✓" : ""}</span>
@@ -704,6 +734,7 @@
           <h1><span>${l.icon || "📄"}</span><span>${esc(L(l.title))}</span></h1>
           <div class="row lesson-meta"><span class="tag">${I.ui.level[S.lang][l.level || 1]}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span><span class="tag">👣 ${fmt("stepsN", n)}</span>${S.done[l.id] ? `<span class="tag" style="color:var(--good)">✓ ${t("done")}</span>` : ""}${upd ? `<span class="tag" title="${esc(upd)}">📅 ${t("updatedOn")} ${esc(fmtMonth(upd))}</span>` : ""}
             <span class="spacer"></span><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
+          ${tagsOf(l).length ? `<div class="ltags">${tagsOf(l).map(x => tagChip(x)).join("")}</div>` : ""}
           ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠️ ${t("maybeOutdated")}</div>` : ""}
           ${stepMode ? `<div class="stepper">${steps.map((st, i) => `<button class="dot" data-go="${i}" title="${esc(st.lb)}" aria-label="${esc(st.lb)}"></button>`).join("")}</div>
             <div class="stepper-cap"><span id="stCount"></span> · <b id="stLabel"></b></div>` : ""}
@@ -979,7 +1010,8 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const idx = [];
     const both = (o) => o ? (typeof o === "string" ? o : (o.en || "") + " " + (o.he || "")) : "";
     lessons.forEach(l => idx.push({ type: "📄", href: `#/lesson/${l.id}`, title: () => `${l.icon || ""} ${L(l.title)}`, sub: () => L(l.tldr),
-      hay: [both(l.title), l.id, both(l.tldr)].join(" ").toLowerCase(), body: strip([(l.sections || []).map(s => both(s.h) + " " + both(s.body)).join(" "), both(l.analogy), both(l.mnemonic)].join(" ")).toLowerCase() }));
+      hay: [both(l.title), l.id, both(l.tldr), tagsOf(l).map(x => x + " " + both(tagDef[x].label)).join(" ")].join(" ").toLowerCase(), body: strip([(l.sections || []).map(s => both(s.h) + " " + both(s.body)).join(" "), both(l.analogy), both(l.mnemonic)].join(" ")).toLowerCase() }));
+    TAGDEFS.filter(d => tagLessons[d.id]).forEach(d => idx.push({ type: "🏷️", href: `#/tag/${d.id}`, title: () => `${d.icon} ${L(d.label)}`, sub: () => `${tagLessons[d.id].length} ${t("lessons")}`, hay: (d.id + " " + both(d.label)).toLowerCase(), body: "" }));
     I.glossary.forEach(g => idx.push({ type: "📖", href: g.lesson ? `#/lesson/${g.lesson}` : "#/glossary", title: () => g.term, sub: () => L(g.def), hay: (g.term + " " + both(g.def)).toLowerCase(), body: "" }));
     lessons.forEach(l => (l.handsOn || []).forEach(h => idx.push({ type: "⌨️", href: `#/lesson/${l.id}`, title: () => h.cmd, sub: () => strip(L(h.what)), hay: (h.cmd + " " + strip(both(h.what))).toLowerCase(), body: "" })));
     I.scenarios.forEach(s => idx.push({ type: s.kind === "design" ? "🏛️" : "📟", href: `#/${s.kind === "design" ? "decide" : "oncall"}/${s.id}`, title: () => L(s.title), sub: () => t(s.kind === "design" ? "decideTitle" : "oncallTitle"), hay: both(s.title).toLowerCase(), body: "" }));
@@ -1068,6 +1100,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
         if (best.a.d > 0 && (!used[i] || best.a.d < used[i].d)) used[i] = used[i] || best.a;
       }
       if (e.type === "📄") sc += 3;
+      if (e.type === "🏷️") sc += 25; // a matching tag page is the best "show me everything on X" answer
       return { e, sc };
     }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 30);
     return { res, altsPer };

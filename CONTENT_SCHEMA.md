@@ -222,3 +222,11 @@ flow: {
 }
 ```
 12-20 steps per flow. `node tools/validate.js` checks indexes, bilingual fields and that `flows` lessons have a flow.
+
+## Tags
+
+Every lesson has 3-7 topic tags (`aws`, `dns`, `cost`, `debugging`…) that cut across tracks. They live in `content/tags.js`:
+`INFRA.tagDefs` (id, icon, label `{ en, he }`) and `INFRA.lessonTags` (`lessonId: [tagIds]`).
+Run `node tools/tags.js` after adding lessons: it tags new lessons from their title, tldr, headings, glossary and commands, and keeps
+existing (possibly hand-edited) lists. `--all` re-tags everything. A lesson may also set `tags: ["aws"]` itself; those are always added.
+To add a tag, add it to `TAGS` in `tools/tags.js` (id, icon, en, he, matching regex) and re-run.
