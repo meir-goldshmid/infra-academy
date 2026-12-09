@@ -32,8 +32,26 @@ INFRA.tracks = [
     blurb: { en: "How Python really works: the data model, generators and decorators, typing, packaging with uv, the GIL and free-threading, asyncio, memory and profiling, running Python services in production, and automating infra.", he: "איך Python באמת עובד: ה-data model, generators ו-decorators, typing, packaging עם uv, ה-GIL ו-free-threading, asyncio, זיכרון ו-profiling, הרצת שירותי Python ב-production ואוטומציה של תשתיות." } },
   { id: "ai",           icon: "🤖", color: "#0ca678", title: { en: "AI Infra & MLOps", he: "תשתיות AI ו-MLOps" },
     blurb: { en: "LLM serving, AI gateways, agent runtimes and evals, RAG, GPUs, and the MLOps lifecycle: tracking, registries, training pipelines, model serving and drift.", he: "הרצת LLM-ים, AI gateways, agent runtimes ו-evals, RAG ו-GPU-ים, ומחזור החיים של MLOps: tracking, model registry, training pipelines, model serving ו-drift." } },
+  { id: "web",          icon: "🧩", color: "#f08c00", title: { en: "Web & JavaScript", he: "Web ו-JavaScript" },
+    blurb: { en: "Modern JavaScript and what's new each year, how the browser runs your code, React and Angular in depth, and shipping frontends to production.", he: "JavaScript מודרני ומה חדש בכל שנה, איך הדפדפן מריץ את הקוד, React ו-Angular לעומק, ואיך מעלים frontend לפרודקשן." } },
+  { id: "media",        icon: "🎬", color: "#d6336c", title: { en: "Video & Streaming", he: "וידאו ו-Streaming" },
+    blurb: { en: "Upload vs download, video on demand (HLS/DASH, ABR, CDN), live streams where everyone hears the same second, and tracking who watched what.", he: "העלאה מול הורדה, וידאו לפי דרישה (HLS/DASH, ABR, CDN), שידור חי שבו כולם שומעים את אותה שנייה, ומעקב מי צפה במה." } },
+  { id: "mastery",      icon: "🥋", color: "#343a40", title: { en: "Expert Mindset", he: "החשיבה של מומחה" },
+    blurb: { en: "How experts actually think: a debugging method that always converges, monitoring that pages for the right things, Kubernetes secrets from people who run it at scale, and the mental models behind good calls.", he: "איך מומחים באמת חושבים: שיטת דיבאג שתמיד מתכנסת, ניטור שמעיר על הדברים הנכונים, סודות Kubernetes מאנשים שמריצים אותו בסקייל, והמודלים המחשבתיים מאחורי החלטות טובות." } },
   { id: "principal",    icon: "👑", color: "#5f3dc4", title: { en: "Principal Engineer Playbook", he: "ארגז הכלים של Principal" },
     blurb: { en: "The head knowledge: questions to ask, sizing, goals vs non-goals, DB kinds, scaling, CAP/PACELC, idempotency, queues, rate limiters, SOLID & patterns, event loop, GC, concurrency, HTTP/2/3, email/SMS — with analogies and examples.", he: "הידע שבראש: אילו שאלות לשאול, sizing, goals מול non-goals, סוגי DB, סקיילינג, CAP/PACELC, אידמפוטנטיות, תורים, rate limiters, SOLID ו-patterns, event loop, GC, מקביליות, HTTP/2/3, מייל/SMS — עם אנלוגיות ודוגמאות." } }
+];
+
+/* Topic areas: how tracks are grouped in the sidebar-era home and Learn pages. Every track id should appear once. */
+INFRA.trackGroups = [
+  { id: "base",  icon: "🧱", title: { en: "Foundations", he: "יסודות" }, blurb: { en: "How computers, Linux and networks really work.", he: "איך מחשבים, Linux ורשתות באמת עובדים." },
+    tracks: ["foundations", "linux", "networking", "containers", "git"] },
+  { id: "build", icon: "🛠️", title: { en: "Build", he: "לבנות" }, blurb: { en: "Code, data and the systems you design.", he: "קוד, דאטה והמערכות שאתה מתכנן." },
+    tracks: ["web", "python", "architecture", "data", "media", "flows"] },
+  { id: "run",   icon: "🚀", title: { en: "Run", he: "להריץ" }, blurb: { en: "Production: clusters, clouds, signals, uptime, AI.", he: "פרודקשן: clusters, ענן, ניטור, זמינות ו-AI." },
+    tracks: ["kubernetes", "cloud", "observability", "reliability", "ai"] },
+  { id: "grow",  icon: "🧠", title: { en: "Grow", he: "לצמוח" }, blurb: { en: "Think like an expert, lead like a Staff+ engineer.", he: "לחשוב כמו מומחה, להוביל כמו מהנדס Staff+." },
+    tracks: ["mastery", "staff", "principal"] }
 ];
 
 INFRA.ranks = [
@@ -48,6 +66,36 @@ INFRA.ranks = [
 
 INFRA.ui = {
   navHome: { en: "Home", he: "בית" },
+  navGroupLearn: { en: "Learn", he: "לימוד" },
+  navGroupPractice: { en: "Practice", he: "תרגול" },
+  navGroupRef: { en: "Reference", he: "עיון" },
+  navTopics: { en: "Topics", he: "נושאים" },
+  stepMode: { en: "👣 Step by step", he: "👣 צעד אחר צעד" },
+  readAll: { en: "📜 Read all on one page", he: "📜 הכול בעמוד אחד" },
+  stepOverview: { en: "Overview", he: "סקירה" },
+  stepAnalogy: { en: "The idea", he: "הרעיון" },
+  stepPicture: { en: "Picture it", he: "תרשים" },
+  stepTry: { en: "Try it", he: "נסה בעצמך" },
+  stepRemember: { en: "Remember & avoid", he: "לזכור ולהיזהר" },
+  stepInterview: { en: "Interview", he: "ראיון" },
+  stepCheck: { en: "Check yourself", he: "בדוק את עצמך" },
+  stepFinish: { en: "Finish", he: "סיום" },
+  stepContinue: { en: "Continue", he: "המשך" },
+  stepBack: { en: "Back", he: "חזרה" },
+  stepFinishBtn: { en: "Finish lesson ✓", he: "סיים את השיעור ✓" },
+  stepOfShort: { en: "{a}/{b}", he: "{a}/{b}" },
+  stepsN: { en: "{a} steps", he: "{a} צעדים" },
+  keysHint: { en: "Tip: use ← → keys to move between steps.", he: "טיפ: מקשי החיצים ← → עוברים בין הצעדים." },
+  whatYouLearn: { en: "In this lesson", he: "בשיעור הזה" },
+  nextUp: { en: "Next up", he: "הבא בתור" },
+  startLesson: { en: "Start ▶", he: "להתחיל ▶" },
+  resumeLesson: { en: "Resume ▶", he: "להמשיך ▶" },
+  homePaths: { en: "Learn step by step", he: "ללמוד צעד אחר צעד" },
+  homePathsSub: { en: "Pick a path. Each one goes from the basics to expert level, one lesson at a time, and tells you why each step comes now.", he: "בחר מסלול. כל מסלול מתקדם מהבסיס לרמת מומחה, שיעור אחד בכל פעם, ומסביר למה כל שלב בא עכשיו." },
+  homeTopics: { en: "All topics", he: "כל הנושאים" },
+  homeTools: { en: "Progress & backup", he: "התקדמות וגיבוי" },
+  newBadge: { en: "New", he: "חדש" },
+  allPaths: { en: "All paths", he: "כל המסלולים" },
   navLearn: { en: "Learn", he: "לימוד" },
   navPlay: { en: "Playground", he: "מגרש משחקים" },
   navOncall: { en: "On-call", he: "On-call" },

@@ -10,7 +10,7 @@
 
   // ---------------- state ----------------
   const KEY = "infra-academy-v1";
-  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null };
+  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false };
   let S;
   try { S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, defaults); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -98,14 +98,18 @@
     $("#langBtn").textContent = S.lang === "he" ? "EN" : "עב";
     $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
     $("#searchInput").placeholder = t("searchPlaceholder");
-    $("#nav").innerHTML = [
-      ["#/", "navHome"], ["#/paths", "navPaths"], ["#/learn", "navLearn"], ["#/play", "navPlay"], ["#/oncall", "navOncall"], ["#/decide", "navDecide"], ["#/interview", "navInterview"], ["#/cs", "navCS"],
-      ["#/cards", "navCards"], ["#/glossary", "navGlossary"], ["#/cookbook", "navCookbook"], ["#/ask", "navAsk"]
-    ].map(([h, k]) => `<a href="${h}" data-route="${h}">${t(k)}</a>`).join("");
-    // phone bottom tab bar: the 4 places you use most + search
-    $("#tabbar").innerHTML = [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navLearn"], ["#/interview", "🎯", "navInterview"]]
+    const navGroups = [
+      ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"]]],
+      ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖️", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
+      ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨️", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
+    ];
+    $("#nav").innerHTML = navGroups.map(([g, items]) => `<div class="nav-group"><div class="nav-h">${t(g)}</div>${items.map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span class="nav-i">${ic}</span><span>${t(k)}</span></a>`).join("")}</div>`).join("");
+    // phone bottom tab bar: the places you use most + search + the full menu
+    $("#tabbar").innerHTML = [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"]]
       .map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span>${ic}</span>${t(k)}</a>`).join("") +
-      `<button type="button" id="tabSearch"><span>🔎</span>${t("navSearch")}</button>`;
+      `<button type="button" id="tabSearch"><span>🔎</span>${t("navSearch")}</button>` +
+      `<button type="button" id="tabMenu"><span>☰</span>${t("navMore")}</button>`;
+    $("#tabMenu").onclick = () => toggleRail(true);
     $("#tabSearch").onclick = () => openSearch();
   }
   function applyTheme() {
@@ -113,6 +117,9 @@
     else document.documentElement.setAttribute("data-theme", S.theme);
     $("#themeBtn").textContent = S.theme === "dark" ? "☀️" : S.theme === "light" ? "🌙" : "🌓";
   }
+  function toggleRail(on) { document.body.classList.toggle("rail-open", on); }
+  $("#menuBtn").onclick = () => toggleRail(!document.body.classList.contains("rail-open"));
+  $("#railScrim").onclick = () => toggleRail(false);
   $("#langBtn").onclick = () => { S.lang = S.lang === "he" ? "en" : "he"; save(); searchIndex = null; applyLang(); render(); };
   $("#themeBtn").onclick = () => { S.theme = S.theme === "auto" ? "dark" : S.theme === "dark" ? "light" : "auto"; save(); applyTheme(); };
 
@@ -126,14 +133,8 @@
       const r = a.dataset.route.replace("#/", "");
       a.classList.toggle("active", r === route || (r === "learn" && (route === "track" || route === "lesson")) || (r === "" && route === ""));
     });
-    { // keep the active tab visible in the horizontally scrolling nav strip (phones/tablets), without moving the page
-      const nav = $("#nav"), act = $("#nav a.active");
-      if (nav && act && nav.scrollWidth > nav.clientWidth) {
-        const n = nav.getBoundingClientRect(), a = act.getBoundingClientRect();
-        nav.scrollLeft += (a.left + a.width / 2) - (n.left + n.width / 2);
-      }
-      const bar = document.querySelector(".topbar"); if (bar) bar.classList.remove("tb-hide");
-    }
+    toggleRail(false);
+    { const bar = document.querySelector(".topbar"); if (bar) bar.classList.remove("tb-hide"); }
     readBar(false); hideGloss();
     const app = $("#app");
     const views = { "": home, paths: viewPaths, decide, learn, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
@@ -491,54 +492,71 @@
 
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
+  const NEW_PATHS = ["network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
+  const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺️", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
+  function topicGroups() {
+    return GROUPS.map(g => {
+      const trs = g.tracks.map(trackOf).filter(Boolean);
+      return `<section class="tgroup"><div class="tgroup-h"><span class="tgroup-i">${g.icon}</span><div><h3>${esc(L(g.title))}</h3>${g.blurb ? `<p class="muted">${esc(L(g.blurb))}</p>` : ""}</div></div>
+        <div class="tgrid">${trs.map(topicTile).join("")}</div></section>`;
+    }).join("");
+  }
+  function topicTile(tr) {
+    const ls = trackLessons(tr.id); const d = ls.filter(l => S.done[l.id]).length;
+    const pct = ls.length ? Math.round(d / ls.length * 100) : 0;
+    const isNew = ["web", "media", "mastery"].includes(tr.id);
+    return `<a class="tile" href="#/track/${tr.id}" style="--tc:${tr.color}">
+      <span class="tile-i">${tr.icon}</span><span class="tile-t"><b>${esc(L(tr.title))}${isNew ? ` <span class="badge">${t("newBadge")}</span>` : ""}</b><small>${ls.length} ${t("lessons")}${d ? ` · ${d} ✓` : ""}</small></span>
+      <span class="ring" style="--p:${pct}"><i>${pct}%</i></span></a>`;
+  }
   function home(app) {
     const { r, next } = rankFor(S.xp);
     const pct = next ? Math.round((S.xp - r.xp) / (next.xp - r.xp) * 100) : 100;
     const doneCount = Object.keys(S.done).filter(k => byId[k]).length;
-    const ap = pathById[S.path]; const apn = ap && pathProgress(ap).next;
-    const nl = (apn && byId[apn.lesson]) || nextLesson();
+    const ap = pathById[S.path]; const apr = ap && pathProgress(ap); const apn = apr && apr.next;
+    const last = S.last && byId[S.last] && !S.done[S.last] ? byId[S.last] : null;
+    const nl = last || (apn && byId[apn.lesson]) || nextLesson();
     const rnd = seeded(today());
     const dl = lessons.length ? lessons[Math.floor(rnd() * lessons.length)] : null;
     const ql = lessons.filter(l => l.quiz && l.quiz.length);
     const qLesson = ql.length ? ql[Math.floor(rnd() * ql.length)] : null;
     const q = qLesson ? qLesson.quiz[Math.floor(rnd() * qLesson.quiz.length)] : null;
     const g = I.glossary.length ? I.glossary[Math.floor(rnd() * I.glossary.length)] : null;
+    const at = nl ? ((S.stepAt || {})[nl.id] || 0) : 0; const nSteps = nl ? lessonSteps(nl).length : 0;
+    let featured = [...PATHS.filter(p => p.id === S.path), ...NEW_PATHS.map(id => pathById[id]).filter(p => p && p.id !== S.path)];
+    if (featured.length < 4) featured = featured.concat(PATHS.filter(p => !featured.includes(p)).slice(0, 6 - featured.length));
+    const nltr = nl && trackOf(nl.track);
     app.innerHTML = `
-      ${flowRow()}
-      <section class="hero">
-        <div class="card hero-main">
-          <h1>${t("heroTitle")}</h1><p>${t("heroSub")}</p>
-          <div class="row">
-            ${nl ? `<a class="btn primary" href="#/lesson/${nl.id}">${doneCount ? t("continue") : t("start")}: ${nl.icon} ${esc(L(nl.title))}</a>` : ""}
-            <a class="btn" href="#/lesson/${lessons.length ? lessons[Math.floor(Math.random() * lessons.length)].id : ""}">${t("randomLesson")}</a>
-          </div>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0">${t("progress")}</h3>
-          <div class="row"><span style="font-size:2em">${r.icon}</span><div><b>${esc(L(r.title))}</b><br><span class="muted">${next ? `${next.xp - S.xp} XP ${t("nextRank")} ${esc(L(next.title))}` : "🏆"}</span></div></div>
+      ${!doneCount ? `<section class="hello"><h1>${t("heroTitle")}</h1><p class="muted">${t("heroSub")}</p></section>` : ""}
+      <section class="home-top">
+        ${nl ? `<a class="card nextup" href="#/lesson/${nl.id}" style="--tc:${(nltr && nltr.color) || "var(--accent)"}">
+          <span class="eyebrow">${t("nextUp")}${ap && apn && nl.id === apn.lesson ? ` · ${ap.icon} ${esc(L(ap.title))}` : nltr ? ` · ${nltr.icon} ${esc(L(nltr.title))}` : ""}</span>
+          <span class="nextup-main"><span class="nextup-i">${nl.icon || "📄"}</span><span><b class="nextup-t">${esc(L(nl.title))}</b><span class="nextup-d">${esc(L(nl.tldr))}</span></span></span>
+          <span class="nextup-meta"><span class="tag">⏱ ${nl.minutes || 5} ${t("min")}</span><span class="tag">👣 ${fmt("stepsN", nSteps)}</span>
+            ${at ? `<span class="mini-bar"><i style="width:${Math.round(at / Math.max(1, nSteps - 1) * 100)}%"></i></span>` : ""}
+            <span class="spacer"></span><span class="btn primary">${at ? t("resumeLesson") : t("startLesson")}</span></span>
+        </a>` : ""}
+        <div class="card me">
+          <div class="me-rank"><span class="me-i">${r.icon}</span><div><b>${esc(L(r.title))}</b><small class="muted">${next ? `${next.xp - S.xp} XP ${t("nextRank")} ${esc(L(next.title))}` : "🏆"}</small></div></div>
           <div class="rank-bar"><div style="width:${pct}%"></div></div>
-          <div class="stats">
-            <div class="stat"><b>${S.xp}</b>${t("xp")}</div>
-            <div class="stat"><b>🔥${streak()}</b>${t("streak")}</div>
-            <div class="stat"><b>${doneCount}/${lessons.length}</b>${t("learned")}</div>
-          </div>
-          <div class="row" style="margin-top:10px">
+          <div class="me-stats"><span><b>${S.xp}</b>${t("xp")}</span><span><b>🔥 ${streak()}</b>${t("streak")}</span><span><b>${doneCount}</b>${t("learned")}</span></div>
+          <details class="me-tools"><summary>⚙️ ${t("homeTools")}</summary><div class="row">
             <button class="btn small" id="expBtn">⬇️ ${t("exportProgress")}</button>
             <label class="btn small">⬆️ ${t("importProgress")}<input type="file" id="impFile" accept=".json" hidden></label>
-            <button class="btn small" id="resetBtn">🗑️ ${t("resetProgress")}</button>
-          </div>
+            <button class="btn small" id="resetBtn">🗑️ ${t("resetProgress")}</button></div></details>
         </div>
       </section>
-      ${dl ? `<section class="card">
-        <h2 style="margin-top:0">☀️ ${t("dailyTitle")} <span class="muted" style="font-size:.6em;font-weight:400">${t("dailySub")}</span></h2>
+      ${featured.length ? `<div class="sec-h"><h2>👣 ${t("homePaths")}</h2><a href="#/paths">${t("allPaths")} ›</a></div><p class="muted sec-sub">${t("homePathsSub")}</p>
+        <div class="path-row">${featured.map(p => pathTile(p, NEW_PATHS.includes(p.id))).join("")}</div>` : ""}
+      <div class="sec-h"><h2>🗺️ ${t("homeTopics")}</h2><span class="muted">${lessons.length} ${t("lessons")}</span></div>
+      ${topicGroups()}
+      ${dl ? `<section class="card daily-card">
+        <h3>☀️ ${t("dailyTitle")} <span class="muted">${t("dailySub")}</span></h3>
         <div class="daily">
           <div class="item">💡 <a href="#/lesson/${dl.id}"><b>${dl.icon} ${esc(L(dl.title))}</b></a> — ${esc(L(dl.tldr))}</div>
           ${q ? `<div class="item" id="dailyQuiz"></div>` : ""}
           ${g ? `<div class="item"><details><summary>🃏 <b>${esc(g.term)}</b> — ${S.lang === "he" ? "מה זה?" : "what is it?"}</summary><p style="margin:.4em 0 0">${esc(L(g.def))}</p></details></div>` : ""}
-        </div></section>` : ""}
-      ${PATHS.length ? `<h2>🧭 ${t("pathsTitle")}</h2><p class="muted" style="margin-top:-6px">${t("pathsSub")}</p><div class="grid">${PATHS.map(pathCard).join("")}</div>` : ""}
-      <h2>🗺️ ${t("path")}</h2>
-      <div class="grid">${I.tracks.map(trackCard).join("")}</div>`;
+        </div></section>` : ""}`;
     if (q) renderQuizQ($("#dailyQuiz"), q, "daily:" + today(), 15);
     $("#expBtn").onclick = () => {
       const a = document.createElement("a");
@@ -552,12 +570,20 @@
     let armed = false;
     $("#resetBtn").onclick = (e) => {
       if (!armed) { armed = true; e.target.textContent = t("resetConfirm"); return; }
-      const keep = { lang: S.lang, theme: S.theme }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [] }); save(); renderXP(); render();
+      const keep = { lang: S.lang, theme: S.theme }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [], stepAt: {} }); save(); renderXP(); render();
     };
+  }
+  function pathTile(p, isNew) {
+    const pr = pathProgress(p); const n = pr.next && byId[pr.next.lesson];
+    return `<a class="card ptile ${S.path === p.id ? "active" : ""}" href="#/paths/${p.id}" style="--tc:${p.color || "var(--accent)"}">
+      <span class="ptile-h"><span class="ptile-i">${p.icon}</span>${isNew ? `<span class="badge">${t("newBadge")}</span>` : ""}${S.path === p.id ? `<span class="badge on">★</span>` : ""}</span>
+      <b>${esc(L(p.title))}</b><span class="muted ptile-d">${esc(L(p.blurb))}</span>
+      <span class="ptile-f"><span class="mini-bar"><i style="width:${pr.pct}%"></i></span><small>${pr.done}/${pr.steps.length}</small></span>
+      ${n ? `<small class="ptile-n">▶ ${n.icon} ${esc(L(n.title))}</small>` : ""}</a>`;
   }
 
   function learn(app) {
-    app.innerHTML = `<h1>📚 ${t("navLearn")}</h1><div class="grid">${I.tracks.map(trackCard).join("")}</div>`;
+    app.innerHTML = `<h1>📚 ${t("navTopics")}</h1>${topicGroups()}`;
   }
 
   function viewTrack(app, id) {
@@ -603,75 +629,143 @@
     });
   }
 
+  // A lesson is a sequence of small steps: one idea per screen. "Read all" shows the same steps as one long page.
+  function lessonSteps(l) {
+    const st = [{ k: "start", ic: "⚡", lb: t("stepOverview") }];
+    if (l.analogy) st.push({ k: "analogy", ic: "🎭", lb: t("stepAnalogy") });
+    (l.sections || []).forEach((x, i) => st.push({ k: "s" + i, ic: String(i + 1), lb: strip(L(x.h)).trim(), sec: true }));
+    if (l.flow && l.flow.steps && l.flow.steps.length) st.push({ k: "flow", ic: "🔄", lb: t("flowTitle") });
+    if (l.diagram) st.push({ k: "diagram", ic: "🖼️", lb: t("stepPicture") });
+    if (l.playground && I.sims && I.sims[l.playground]) st.push({ k: "play", ic: "🎮", lb: t("playground") });
+    if (l.handsOn && l.handsOn.length) st.push({ k: "hands", ic: "⌨️", lb: t("stepTry") });
+    if (l.mnemonic || (l.pitfalls && l.pitfalls.length)) st.push({ k: "remember", ic: "🧠", lb: t("stepRemember") });
+    if (l.interview && l.interview.length) st.push({ k: "int", ic: "🎤", lb: t("stepInterview") });
+    if (l.quiz && l.quiz.length) st.push({ k: "quiz", ic: "📝", lb: t("stepCheck") });
+    st.push({ k: "finish", ic: "🏁", lb: t("stepFinish") });
+    return st;
+  }
+
   function viewLesson(app, id) {
     const l = byId[id];
     if (!l) { app.innerHTML = `<p>${t("lessonNotFound")}</p>`; return; }
-    S.last = id; save();
+    S.last = id; if (!S.stepAt || typeof S.stepAt !== "object") S.stepAt = {}; save();
     const pp = pathPos(l);
     const tr = trackOf(l.track) || { title: { en: "", he: "" }, icon: "" };
     const idx = lessons.indexOf(l); const prev = lessons[idx - 1]; const next = lessons[idx + 1];
+    const nextHref = pp && pp.next ? `#/lesson/${pp.next.lesson}` : next ? `#/lesson/${next.id}` : "#/";
     const upd = (I.lessonDates || {})[l.id];
     const stale = upd && (Date.now() - new Date(upd).getTime()) > 365 * 864e5;
-    const secs = [];
-    const sec = (key, title, html, cls) => { secs.push([key, title]); return `<section id="sec-${key}" class="${cls || ""}"><h2>${title}</h2>${html}</section>`; };
-    let body = "";
-    body += pathBar(l);
-    body += `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>`;
-    body += contextBox(l);
-    if (l.analogy) body += `<div class="card analogy" style="margin-top:16px"><div class="label">🎭 ${t("analogy")}</div><div>${L(l.analogy)}</div></div>`;
-    (l.sections || []).forEach((s, i) => { body += sec("s" + i, esc(L(s.h)), `<div class="section-body">${L(s.body)}</div>`); });
-    if (l.flow && l.flow.steps && l.flow.steps.length) body += sec("flow", "🔄 " + t("flowTitle"), `<div class="flowbox" id="flowBox"></div>`);
-    if (l.diagram) body += sec("diagram", "🖼️ " + t("diagram"), `<div class="diagram"><pre>${esc(l.diagram)}</pre></div>`);
-    if (l.playground && I.sims && I.sims[l.playground]) body += sec("play", "🎮 " + t("playground") + ` <a class="btn small" href="#/play/${l.playground}">${t("openFull")}</a>`, `<div id="lessonSim"></div>`);
-    if (l.handsOn && l.handsOn.length) body += sec("hands", "⌨️ " + t("handsOn"), l.handsOn.map(h => `<div class="cmd"><code>${esc(h.cmd)}</code><button class="btn small" data-copy="${esc(h.cmd)}">${t("copy")}</button><div class="what">${L(h.what)}</div></div>`).join(""));
-    if (l.mnemonic) body += `<div class="card mnemonic" style="margin-top:24px"><div class="label">🧠 ${t("mnemonic")}</div><div>${L(l.mnemonic)}</div></div>`;
-    if (l.pitfalls && l.pitfalls.length) body += sec("pit", "🕳️ " + t("pitfalls"), l.pitfalls.map(p => `<div class="pitfall">${L(p)}</div>`).join(""));
-    if (l.interview && l.interview.length) body += sec("int", "🎤 " + t("interview"), l.interview.map(q => `<details class="qa"><summary>${L(q.q)}</summary><div style="margin-top:8px">${L(q.a)}</div></details>`).join(""));
-    if (l.quiz && l.quiz.length) body += sec("quiz", "📝 " + t("quiz"), `<div id="quizBox"></div>`);
-    const refs = ((I.refs || {})[l.id] || []).filter(r => /^https:\/\//.test(r.u));
-    if (refs.length) body += sec("refs", "📚 " + t("goDeeper"), `<p class="muted" style="margin-top:0">${t("goDeeperSub")}</p><ul class="refs">${refs.map(r => `<li><a href="${esc(r.u)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.t)}</a> <small class="muted" dir="ltr">${esc(r.u.replace(/^https:\/\/(www\.)?/, "").split("/")[0])}</small></li>`).join("")}</ul>`);
-    body += sec("notes", "✍️ " + t("notes"), `<textarea class="notes" id="notes" placeholder="${esc(t("notesPh"))}">${esc(S.notes[l.id] || "")}</textarea>`);
-    body += `<div class="card ask-box" style="margin-top:20px"><b>🤖 ${t("askClaude")}</b><p class="muted" style="margin:.3em 0 .6em">${t("askClaudeSub")}</p>
-      <div class="row"><input id="askQ" type="text" style="flex:1;min-width:200px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit" placeholder="${S.lang === "he" ? "מה לא ברור? (אופציונלי)" : "What's unclear? (optional)"}"><button class="btn primary" id="askCopy">${t("copyPrompt")}</button></div></div>`;
-    if (l.related && l.related.length) {
-      const rel = l.related.filter(r => byId[r]);
-      if (rel.length) body += `<h2>🔗 ${t("related")}</h2><div class="chips">${rel.map(chip).join("")}</div>`;
+    const steps = lessonSteps(l);
+    const html = {};
+    const head = (st, title) => `<div class="stp-h"><span class="stp-n">${st.ic}</span><h2>${title}</h2></div>`;
+    for (const st of steps) {
+      let h = "";
+      if (st.k === "start") {
+        h = pathBar(l) + `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>` +
+          ((l.sections || []).length ? `<div class="card wyl"><div class="label">🗺️ ${t("whatYouLearn")}</div><ol>${(l.sections || []).map(x => `<li>${esc(strip(L(x.h)))}</li>`).join("")}</ol></div>` : "") +
+          contextBox(l);
+      } else if (st.k === "analogy") h = head(st, t("analogy")) + `<div class="card analogy"><div>${L(l.analogy)}</div></div>`;
+      else if (st.sec) { const x = l.sections[+st.k.slice(1)]; h = head(st, esc(L(x.h))) + `<div class="section-body">${L(x.body)}</div>`; }
+      else if (st.k === "flow") h = head(st, t("flowTitle")) + `<div class="flowbox" id="flowBox"></div>`;
+      else if (st.k === "diagram") h = head(st, t("diagram")) + `<div class="diagram"><pre>${esc(l.diagram)}</pre></div>`;
+      else if (st.k === "play") h = head(st, t("playground") + ` <a class="btn small" href="#/play/${l.playground}">${t("openFull")}</a>`) + `<div id="lessonSim"></div>`;
+      else if (st.k === "hands") h = head(st, t("handsOn")) + l.handsOn.map(x => `<div class="cmd"><code>${esc(x.cmd)}</code><button class="btn small" data-copy="${esc(x.cmd)}">${t("copy")}</button><div class="what">${L(x.what)}</div></div>`).join("");
+      else if (st.k === "remember") h = head(st, t("stepRemember")) +
+          (l.mnemonic ? `<div class="card mnemonic"><div class="label">🧠 ${t("mnemonic")}</div><div>${L(l.mnemonic)}</div></div>` : "") +
+          (l.pitfalls && l.pitfalls.length ? `<h3 class="sub-h">🕳️ ${t("pitfalls")}</h3>` + l.pitfalls.map(p => `<div class="pitfall">${L(p)}</div>`).join("") : "");
+      else if (st.k === "int") h = head(st, t("interview")) + l.interview.map(q => `<details class="qa"><summary>${L(q.q)}</summary><div style="margin-top:8px">${L(q.a)}</div></details>`).join("");
+      else if (st.k === "quiz") h = head(st, t("quiz")) + `<div id="quizBox"></div>`;
+      else if (st.k === "finish") {
+        const refs = ((I.refs || {})[l.id] || []).filter(r => /^https:\/\//.test(r.u));
+        const rel = (l.related || []).filter(r => byId[r]);
+        const bl = (backlinks[l.id] || []).filter(r => !(l.related || []).includes(r));
+        h = head(st, t("stepFinish")) +
+          `<div class="card finish-card"><div class="finish-mn">${l.mnemonic ? `🧠 ${L(l.mnemonic)}` : `⚡ ${esc(L(l.tldr))}`}</div>
+            <div class="row"><button class="btn ${S.done[l.id] ? "good" : "primary"} big" id="doneBtn">${S.done[l.id] ? t("done") : t("markDone")}</button>
+            ${pp && pp.next ? `<a class="btn big" href="#/lesson/${pp.next.lesson}">${t("nextStep")} ›</a>` : next ? `<a class="btn big" href="#/lesson/${next.id}">${t("next")}</a>` : ""}</div></div>` +
+          (refs.length ? `<h3 class="sub-h">📚 ${t("goDeeper")}</h3><p class="muted" style="margin-top:0">${t("goDeeperSub")}</p><ul class="refs">${refs.map(r => `<li><a href="${esc(r.u)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.t)}</a> <small class="muted" dir="ltr">${esc(r.u.replace(/^https:\/\/(www\.)?/, "").split("/")[0])}</small></li>`).join("")}</ul>` : "") +
+          `<h3 class="sub-h">✍️ ${t("notes")}</h3><textarea class="notes" id="notes" placeholder="${esc(t("notesPh"))}">${esc(S.notes[l.id] || "")}</textarea>` +
+          `<div class="card ask-box" style="margin-top:20px"><b>🤖 ${t("askClaude")}</b><p class="muted" style="margin:.3em 0 .6em">${t("askClaudeSub")}</p>
+            <div class="row"><input id="askQ" type="text" class="ask-in" placeholder="${S.lang === "he" ? "מה לא ברור? (אופציונלי)" : "What's unclear? (optional)"}"><button class="btn primary" id="askCopy">${t("copyPrompt")}</button></div></div>` +
+          (rel.length ? `<h3 class="sub-h">🔗 ${t("related")}</h3><div class="chips">${rel.map(chip).join("")}</div>` : "") +
+          (bl.length ? `<h3 class="sub-h">🔁 ${t("referencedBy")}</h3><div class="chips">${bl.slice(0, 12).map(chip).join("")}</div>` : "") +
+          `<div class="lesson-footer">${prev ? `<a class="btn" href="#/lesson/${prev.id}">${t("prev")}</a>` : ""}<span class="spacer"></span>${next ? `<a class="btn" href="#/lesson/${next.id}">${t("next")}</a>` : ""}</div>`;
+      }
+      html[st.k] = h;
     }
-    const bl = (backlinks[l.id] || []).filter(r => !(l.related || []).includes(r));
-    if (bl.length) body += `<h2>🔁 ${t("referencedBy")}</h2><div class="chips">${bl.slice(0, 12).map(chip).join("")}</div>`;
-    body += `<div class="lesson-footer">
-      ${prev ? `<a class="btn" href="#/lesson/${prev.id}">${t("prev")}</a>` : ""}
-      <span class="spacer"></span>
-      <button class="btn ${S.done[l.id] ? "good" : "primary"}" id="doneBtn">${S.done[l.id] ? t("done") : t("markDone")}</button>
-      ${pp && pp.next ? `<a class="btn" href="#/lesson/${pp.next.lesson}">${t("nextStep")} ›</a>` : next ? `<a class="btn" href="#/lesson/${next.id}">${t("next")}</a>` : ""}
-    </div>`;
+    const n = steps.length;
+    let cur = Math.min(Math.max(0, (S.stepAt[l.id] | 0)), n - 1);
+    const stepMode = !S.readAll;
+    const arrowFwd = S.lang === "he" ? "←" : "→", arrowBack = S.lang === "he" ? "→" : "←";
     app.innerHTML = `
-      <div class="crumbs"><a href="#/learn">${t("navLearn")}</a> › <a href="#/track/${l.track}">${tr.icon} ${esc(L(tr.title))}</a></div>
+      <div class="crumbs"><a href="#/learn">${t("navTopics")}</a> › <a href="#/track/${l.track}">${tr.icon} ${esc(L(tr.title))}</a></div>
       <div class="lesson-layout">
-        <article class="lesson">
+        <article class="lesson ${stepMode ? "stepmode" : "readall"}">
           <h1><span>${l.icon || "📄"}</span><span>${esc(L(l.title))}</span></h1>
-          <div class="row" style="margin-bottom:14px"><span class="tag">${I.ui.level[S.lang][l.level || 1]}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span>${S.done[l.id] ? `<span class="tag" style="color:var(--good)">✓ ${t("done")}</span>` : ""}${upd ? `<span class="tag" title="${esc(upd)}">📅 ${t("updatedOn")} ${esc(fmtMonth(upd))}</span>` : ""}</div>
+          <div class="row lesson-meta"><span class="tag">${I.ui.level[S.lang][l.level || 1]}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span><span class="tag">👣 ${fmt("stepsN", n)}</span>${S.done[l.id] ? `<span class="tag" style="color:var(--good)">✓ ${t("done")}</span>` : ""}${upd ? `<span class="tag" title="${esc(upd)}">📅 ${t("updatedOn")} ${esc(fmtMonth(upd))}</span>` : ""}
+            <span class="spacer"></span><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
           ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠️ ${t("maybeOutdated")}</div>` : ""}
-          <details class="toc-m"><summary>📑 ${t("onThisPage")}</summary>${secs.map(([k, ti]) => `<a href="javascript:void 0" data-sec="${k}">${ti.replace(/<[^>]+>.*$/, "")}</a>`).join("")}</details>
-          ${body}
+          ${stepMode ? `<div class="stepper">${steps.map((st, i) => `<button class="dot" data-go="${i}" title="${esc(st.lb)}" aria-label="${esc(st.lb)}"></button>`).join("")}</div>
+            <div class="stepper-cap"><span id="stCount"></span> · <b id="stLabel"></b></div>` : ""}
+          ${steps.map((st, i) => `<section class="stp" id="sec-${st.k}" data-i="${i}">${html[st.k]}</section>`).join("")}
+          ${stepMode ? `<div class="step-nav"><button class="btn" id="stBack">${arrowBack} ${t("stepBack")}</button>
+            <span class="step-hint muted small">${t("keysHint")}</span>
+            <button class="btn primary" id="stNext"></button></div>` : ""}
         </article>
-        <aside class="toc">${secs.map(([k, ti]) => `<a href="javascript:void 0" data-sec="${k}">${ti.replace(/<[^>]+>.*$/, "")}</a>`).join("")}</aside>
+        <aside class="toc">${steps.map((st, i) => `<a href="javascript:void 0" data-go="${i}"><span class="toc-n">${st.ic}</span><span>${esc(st.lb)}</span></a>`).join("")}</aside>
       </div>`;
+    const stops = []; cleanup = () => stops.forEach(f => { try { f(); } catch (e) {} });
     $$("[data-copy]", app).forEach(b => b.onclick = () => copy(b.dataset.copy));
-    $$("[data-sec]", app).forEach(a => a.onclick = () => { const s = $("#sec-" + a.dataset.sec); if (s) s.scrollIntoView({ behavior: "smooth" }); const d = a.closest(".toc-m"); if (d) d.open = false; });
     const cb = $("#ctxBox"); if (cb) cb.ontoggle = () => { S.ctxClosed = !cb.open; save(); };
-    if (l.flow && $("#flowBox")) { const stop = mountFlow($("#flowBox"), l.flow); const prev = cleanup; cleanup = () => { stop(); if (prev) prev(); }; }
+    if (l.flow && $("#flowBox")) stops.push(mountFlow($("#flowBox"), l.flow));
     linkGlossary($(".lesson", app), l.id);
-    readBar(true);
     if (l.quiz) { const qb = $("#quizBox"); l.quiz.forEach((q, i) => { const d = document.createElement("div"); qb.appendChild(d); renderQuizQ(d, q, l.id + ":" + i, 10); }); }
     const notes = $("#notes"); notes.oninput = () => { S.notes[l.id] = notes.value; save(); };
-    $("#doneBtn").onclick = () => {
+    const markDone = () => {
       if (S.done[l.id]) return;
       S.done[l.id] = today(); save(); addXP(50, "+50 XP 🎓"); confetti();
-      const b = $("#doneBtn"); b.textContent = t("done"); b.classList.remove("primary"); b.classList.add("good");
+      const b = $("#doneBtn"); if (b) { b.textContent = t("done"); b.classList.remove("primary"); b.classList.add("good"); }
     };
+    $("#doneBtn").onclick = markDone;
     $("#askCopy").onclick = () => copy(lessonPrompt(l, $("#askQ").value));
-    if (l.playground && I.sims && I.sims[l.playground]) { const sc = mountSim($("#lessonSim"), l.playground); const pc = cleanup; cleanup = () => { if (typeof sc === "function") sc(); if (pc) pc(); }; }
+    let simOn = false;
+    const mountLessonSim = () => {
+      if (simOn || !$("#lessonSim")) return; simOn = true;
+      const sc = mountSim($("#lessonSim"), l.playground); if (typeof sc === "function") stops.push(sc);
+    };
+    $("#modeBtn").onclick = () => { S.readAll = !S.readAll; save(); render(); };
+    const secs = $$(".stp", app), tocs = $$(".toc [data-go]", app), dots = $$(".stepper .dot", app);
+    if (!stepMode) {
+      readBar(true); mountLessonSim();
+      tocs.forEach(a => a.onclick = () => { const x = secs[+a.dataset.go]; if (x) x.scrollIntoView({ behavior: "smooth" }); });
+      return;
+    }
+    const go = (i, scroll) => {
+      cur = Math.max(0, Math.min(n - 1, i));
+      secs.forEach((x, k) => x.classList.toggle("on", k === cur));
+      dots.forEach((d, k) => { d.classList.toggle("on", k === cur); d.classList.toggle("seen", k < cur); });
+      tocs.forEach((a, k) => { a.classList.toggle("on", k === cur); a.classList.toggle("seen", k < cur); });
+      $("#stCount").textContent = `${cur + 1}/${n}`; $("#stLabel").textContent = steps[cur].lb;
+      $("#stBack").disabled = cur === 0;
+      $("#stNext").textContent = cur === n - 1 ? (S.done[l.id] ? t("next") : t("stepFinishBtn")) : `${t("stepContinue")}: ${steps[cur + 1].lb} ${arrowFwd}`;
+      if (steps[cur].k === "play") mountLessonSim();
+      S.stepAt[l.id] = cur; save();
+      const rb = $("#readbar"); if (rb) { rb.hidden = false; rb.style.width = (n > 1 ? cur / (n - 1) * 100 : 100) + "%"; }
+      if (scroll) { const top = $(".lesson", app).getBoundingClientRect().top + window.scrollY - 70; if (window.scrollY > top) window.scrollTo({ top, behavior: "smooth" }); }
+    };
+    const fwd = () => { if (cur < n - 1) go(cur + 1, true); else { markDone(); location.hash = nextHref; } };
+    $("#stNext").onclick = fwd;
+    $("#stBack").onclick = () => go(cur - 1, true);
+    [...dots, ...tocs].forEach(a => a.onclick = () => go(+a.dataset.go, true));
+    const onKey = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "") || !document.querySelector(".lesson.stepmode")) return;
+      if (!$("#searchModal").hidden) return;
+      const rtl = document.documentElement.dir === "rtl";
+      if (e.key === "ArrowRight") { e.preventDefault(); if (rtl) go(cur - 1, true); else fwd(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); if (rtl) fwd(); else go(cur - 1, true); }
+    };
+    document.addEventListener("keydown", onKey); stops.push(() => document.removeEventListener("keydown", onKey));
+    go(cur, false);
   }
 
   function lessonPrompt(l, question) {

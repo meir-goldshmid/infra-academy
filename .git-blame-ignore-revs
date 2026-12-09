@@ -1,0 +1,3 @@
+# Formatting-only commits that should not count as "lesson updated" (used by tools/lesson-dates.js)
+# Remove invisible bidi marks from older content files
+50a081a5a273398d3ea6d82df96aba7ef186d5a0

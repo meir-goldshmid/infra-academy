@@ -10,8 +10,8 @@ const files = process.argv.slice(2).length
   ? process.argv.slice(2)
   : fs.readdirSync(path.join(root, "content")).filter(f => f.endsWith(".js")).map(f => path.join("content", f));
 
-const TRACKS = ["foundations","linux","containers","kubernetes","networking","architecture","data","observability","reliability","cloud","git","staff","flows","principal","ai","python"];
-const SIMS = ["lb","resources","queue","slo","cidr","firewall","scheduler","dr","cache","scaling","terminal","eviction","tcp","hashring","lsm","partition"];
+const TRACKS = ["foundations","linux","containers","kubernetes","networking","architecture","data","observability","reliability","cloud","git","staff","flows","principal","ai","python","web","media","mastery"];
+const SIMS = ["lb","resources","queue","slo","cidr","firewall","scheduler","dr","cache","scaling","terminal","eviction","tcp","hashring","lsm","partition","livesync"];
 const errors = [];
 const sandbox = {}; sandbox.window = sandbox; // like a browser: window.INFRA and bare INFRA are the same
 vm.createContext(sandbox);
@@ -120,17 +120,11 @@ for (const pth of I.paths) {
   });
 }
 for (const l of I.lessons) (l.related||[]).forEach(r => { if (!allIds.has(r)) dangling.push(`${l.id} -> ${r}`); });
-// Invisible bidi control characters (LRM/RLM, embeddings, isolates): don't add new ones, js/bidi.js handles direction.
-// A lesson dense with RLM marks inside bidi.js's <bdi> wrappers made Chrome hang during layout. Older files still hold a few
-// (they render fine), so this reports counts; my-lessons.js, where new lessons go, must stay clean.
-{ const marked = [];
-  for (const f of files) {
-    const n = (fs.readFileSync(path.resolve(root, f), "utf8").match(/[‎‏‪-‮⁦-⁩]/g) || []).length;
-    if (!n) continue;
-    if (/my-lessons\.js$/.test(f)) errors.push(`${f}: ${n} invisible bidi control marks (LRM/RLM): remove them, js/bidi.js handles direction`);
-    else marked.push(`${path.basename(f)}:${n}`);
-  }
-  if (marked.length) console.log(`(info) invisible bidi marks in older files (don't add more): ${marked.join(", ")}`);
+// Invisible bidi control characters (LRM/RLM, embeddings, isolates) are banned in every content file: js/bidi.js handles direction.
+// A lesson dense with RLM marks inside bidi.js's <bdi> wrappers made Chrome hang during layout. (All older files were cleaned in Dec 2026.)
+for (const f of files) {
+  const n = (fs.readFileSync(path.resolve(root, f), "utf8").match(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g) || []).length;
+  if (n) errors.push(`${f}: ${n} invisible bidi control marks (LRM/RLM/isolates): remove them, js/bidi.js handles direction; rephrase if the order looks wrong`);
 }
 // Official sources (content/refs.js) and last-updated dates (content/lesson-dates.js), checked on full runs.
 if (files.length >= 5) {

@@ -323,7 +323,7 @@
       el.innerHTML = `<div class="sim-controls"><label>IP / prefix<input type="text" id="ip" value="10.0.0.0/16" style="direction:ltr;width:170px"></label>
         ${slider("split", t("Split into /", "פיצול ל- /"), 16, 28, 1, 24)}
         <span class="row">${["10.0.0.0/16", "192.168.1.10/24", "172.16.5.0/20", "10.0.1.0/28"].map(p => `<button class="btn small" data-p="${p}">${p}</button>`).join("")}</span></div>
-      <div class="sim-stage" id="res"></div><div id="subs"></div><div class="sim-lesson">${t("💡 Each +1 on the prefix halves the block. /16 = 65,536 · /24 = 256 · /28 = 16. In AWS every subnet loses 5 IPs (network, VPC router, DNS, future, broadcast). Private ranges: 10/8, 172.16/12, 192.168/16.", "💡 כל +1 ב-prefix חוצה את הבלוק. ‎/16 = 65,536 · ‎/24 = 256 · ‎/28 = 16. ב-AWS כל subnet מאבד 5 כתובות (רשת, ראוטר VPC, DNS, שמור, broadcast). טווחים פרטיים: 10/8, 172.16/12, 192.168/16.")}</div>`;
+      <div class="sim-stage" id="res"></div><div id="subs"></div><div class="sim-lesson">${t("💡 Each +1 on the prefix halves the block. /16 = 65,536 · /24 = 256 · /28 = 16. In AWS every subnet loses 5 IPs (network, VPC router, DNS, future, broadcast). Private ranges: 10/8, 172.16/12, 192.168/16.", "💡 כל +1 ב-prefix חוצה את הבלוק. /16 = 65,536 · /24 = 256 · /28 = 16. ב-AWS כל subnet מאבד 5 כתובות (רשת, ראוטר VPC, DNS, שמור, broadcast). טווחים פרטיים: 10/8, 172.16/12, 192.168/16.")}</div>`;
       const $ = (s) => el.querySelector(s);
       const toInt = (ip) => ip.split(".").reduce((a, o) => (a << 8 >>> 0) + (+o), 0) >>> 0;
       const toIp = (n) => [24, 16, 8, 0].map(s => (n >>> s) & 255).join(".");
@@ -1323,6 +1323,98 @@ Fix properly: raise memory request+limit (e.g. 512Mi) based on measured usage, o
       $("#res").onchange = draw; $("#skew").onchange = draw;
       reset();
       return null;
+    }
+  };
+  // =============== 17. Live stream vs video on demand ===============
+  I.sims.livesync = {
+    icon: "📻", track: "media",
+    title: { en: "Live radio vs video on demand", he: "רדיו חי מול וידאו לפי דרישה" },
+    desc: { en: "Add listeners at different times. In live mode everyone hears the same moment (minus the protocol's latency); in VOD mode each viewer has their own progress. Switch protocols and turn sync on to see the drift between listeners shrink.", he: "הוסף מאזינים בזמנים שונים. במצב live כולם שומעים את אותו רגע (פחות ה-latency של הפרוטוקול); במצב VOD לכל צופה יש התקדמות משלו. החלף פרוטוקול והפעל sync כדי לראות את הפער בין המאזינים מצטמצם." },
+    mount(el, H) {
+      const t = T(H);
+      const PROTO = {
+        icecast: { n: "Icecast / SHOUTcast", lo: 2, hi: 8, target: 4 },
+        hls: { n: "HLS (6s segments)", lo: 16, hi: 30, target: 20 },
+        llhls: { n: "LL-HLS / LL-DASH", lo: 2, hi: 5, target: 3 },
+        webrtc: { n: "WebRTC (WHEP)", lo: 0.2, hi: 0.8, target: 0.4 }
+      };
+      const SONGS = ["🎸 Song A", "🎹 Song B", "📰 News", "🎺 Song C", "🎻 Song D", "🎙️ Talk show"];
+      const SONG_LEN = 90;
+      el.innerHTML = `<div class="sim-controls">
+        <label>${t("Mode", "מצב")}<select id="mode"><option value="live">📻 ${t("Live (one shared timeline)", "Live (ציר זמן משותף אחד)")}</option><option value="vod">🎞️ ${t("Video on demand (own progress)", "VOD (התקדמות אישית)")}</option></select></label>
+        <label id="protoL">${t("Protocol", "פרוטוקול")}<select id="proto">${Object.entries(PROTO).map(([k, p]) => `<option value="${k}" ${k === "hls" ? "selected" : ""}>${p.n}</option>`).join("")}</select></label>
+        <label id="syncL"><span><input type="checkbox" id="sync"> ${t("Sync players to a latency target (program-date-time + playback-rate correction)", "סנכרן נגנים ליעד latency (program-date-time ותיקון מהירות ניגון)")}</span></label>
+        <label><span><input type="checkbox" id="fast" checked> ⏩ ${t("x10 speed", "מהירות x10")}</span></label>
+        <button class="btn primary" id="add">➕ ${t("Listener joins now", "מאזין מתחבר עכשיו")}</button>
+        <button class="btn small" id="reset">↺ ${t("Reset", "איפוס")}</button></div>
+      <div class="sim-stage" style="direction:ltr"><svg id="svg" viewBox="0 0 600 170" style="width:100%;height:auto;display:block"></svg></div>
+      <div class="sim-out" id="out"></div>
+      <div id="rows" style="font-size:.9em;margin-top:8px"></div>
+      <div class="sim-lesson" id="lesson"></div>`;
+      const $ = (s) => el.querySelector(s);
+      let S;
+      const clock = (sec) => { const s = Math.floor(36000 + sec); const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60; return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`; };
+      const what = (pos) => { if (pos < 0) return "—"; const i = Math.floor(pos / SONG_LEN) % SONGS.length; const into = pos % SONG_LEN; return `${SONGS[i]} · ${Math.floor(into / 60)}:${String(Math.floor(into % 60)).padStart(2, "0")}`; };
+      const reset = () => { S = { now: 55, people: [], n: 0 }; draw(); };
+      const proto = () => PROTO[$("#proto").value];
+      const add = () => {
+        const p = proto(), live = $("#mode").value === "live";
+        const lat = p.lo + Math.random() * (p.hi - p.lo);
+        S.n++; S.people.push({ id: S.n, join: S.now, lat, pos: live ? S.now - lat : 0, paused: false });
+        if (S.people.length > 6) S.people.shift();
+        draw();
+      };
+      const step = (dt) => {
+        S.now += dt; const live = $("#mode").value === "live", p = proto(), sync = $("#sync").checked;
+        S.people.forEach(x => {
+          if (live) {
+            if (sync) { const d = x.lat - p.target; x.rate = Math.abs(d) < 0.05 ? 1 : d > 0 ? 1.08 : 0.92; x.lat += (1 - x.rate) * dt; if (Math.abs(x.lat - p.target) < 0.05) x.lat = p.target; }
+            else x.rate = 1;
+            x.pos = S.now - x.lat;
+          } else if (!x.paused) x.pos += dt;
+        });
+        draw();
+      };
+      const draw = () => {
+        const live = $("#mode").value === "live", p = proto(), txt = css("--text"), bd = css("--border"), acc = css("--accent"), good = css("--good"), warn = css("--warn");
+        $("#protoL").style.display = live ? "" : "none"; $("#syncL").style.display = live ? "" : "none";
+        const colors = ["#4f46e5", "#e8590c", "#2b8a3e", "#d6336c", "#1971c2", "#f08c00"];
+        let svg = "";
+        if (live) {
+          const win = Math.max(40, p.hi + 10), x0 = 30, x1 = 560, X = (sec) => x0 + (x1 - x0) * (1 - (S.now - sec) / win);
+          for (let s = Math.ceil((S.now - win) / 10) * 10; s <= S.now; s += 10) svg += `<line x1="${X(s)}" y1="40" x2="${X(s)}" y2="150" stroke="${bd}"/><text x="${X(s)}" y="164" font-size="9" text-anchor="middle" fill="${txt}" opacity=".6">${clock(s)}</text>`;
+          for (let s = Math.floor((S.now - win) / SONG_LEN) * SONG_LEN; s < S.now; s += SONG_LEN) { const a = Math.max(x0, X(s)), b = Math.min(x1, X(s + SONG_LEN)); if (b > a) svg += `<rect x="${a}" y="18" width="${b - a}" height="16" rx="4" fill="${acc}" opacity=".15"/><text x="${(a + b) / 2}" y="30" font-size="10" text-anchor="middle" fill="${txt}">${SONGS[Math.floor(s / SONG_LEN) % SONGS.length]}</text>`; }
+          svg += `<line x1="${x1}" y1="12" x2="${x1}" y2="152" stroke="${css("--bad")}" stroke-width="2"/><text x="${x1 - 4}" y="12" font-size="10" text-anchor="end" fill="${css("--bad")}">LIVE ${clock(S.now)}</text>`;
+          S.people.forEach((x, i) => { const y = 50 + i * 17; const cx = Math.max(x0, X(x.pos)); svg += `<line x1="${cx}" y1="${y}" x2="${x1}" y2="${y}" stroke="${colors[i % 6]}" stroke-dasharray="3 3" opacity=".6"/><circle cx="${cx}" cy="${y}" r="6" fill="${colors[i % 6]}"/><text x="${cx - 9}" y="${y + 4}" font-size="10" text-anchor="end" fill="${txt}">#${x.id}</text>`; });
+        } else {
+          const max = Math.max(60, ...S.people.map(x => x.pos + 10)), x0 = 30, x1 = 570, X = (s) => x0 + (x1 - x0) * s / max;
+          svg += `<text x="${x0}" y="14" font-size="10" fill="${txt}">0:00</text><text x="${x1}" y="14" font-size="10" text-anchor="end" fill="${txt}">${Math.floor(max / 60)}:${String(Math.floor(max % 60)).padStart(2, "0")}</text><line x1="${x0}" y1="20" x2="${x1}" y2="20" stroke="${bd}" stroke-width="3"/>`;
+          S.people.forEach((x, i) => { const y = 40 + i * 19; svg += `<line x1="${x0}" y1="${y}" x2="${X(x.pos)}" y2="${y}" stroke="${colors[i % 6]}" stroke-width="5" stroke-linecap="round" opacity="${x.paused ? .4 : .9}"/><text x="${X(x.pos) + 6}" y="${y + 4}" font-size="10" fill="${txt}">#${x.id} ${x.paused ? "⏸" : "▶"} ${Math.floor(x.pos / 60)}:${String(Math.floor(x.pos % 60)).padStart(2, "0")}</text>`; });
+        }
+        $("#svg").innerHTML = svg;
+        const lats = S.people.map(x => S.now - x.pos);
+        const spread = S.people.length > 1 ? Math.max(...S.people.map(x => x.pos)) - Math.min(...S.people.map(x => x.pos)) : 0;
+        $("#out").innerHTML = metric(t("Wall clock", "שעון"), clock(S.now)) + metric(t("Listeners", "מאזינים"), S.people.length) +
+          (live ? metric(t("Avg behind live", "ממוצע מאחורי ה-live"), lats.length ? `<bdi dir="ltr">${fmt(lats.reduce((a, b) => a + b, 0) / lats.length, 1)} s</bdi>` : "—", "") +
+            metric(t("Spread between listeners", "פער בין מאזינים"), `<bdi dir="ltr">${fmt(spread, 1)} s</bdi>`, spread > 3 ? "bad" : spread > 1 ? "warn" : "good")
+          : metric(t("Spread between viewers", "פער בין צופים"), `<bdi dir="ltr">${fmt(spread, 0)} s</bdi>`, ""));
+        $("#rows").innerHTML = S.people.length ? `<table><tr><th>#</th><th>${t("Joined at", "התחבר ב-")}</th><th>${t("Hears now", "שומע עכשיו")}</th><th>${live ? t("Behind live", "מאחורי ה-live") : t("Own position", "מיקום אישי")}</th>${live ? "" : "<th></th>"}</tr>` +
+          S.people.map((x, i) => `<tr><td style="color:${colors[i % 6]};font-weight:700">#${x.id}</td><td dir="ltr">${clock(x.join)}</td><td>${what(x.pos)}</td><td dir="ltr">${live ? fmt(S.now - x.pos, 1) + " s" + (x.rate && x.rate !== 1 ? ` (${x.rate}x)` : "") : `${Math.floor(x.pos / 60)}:${String(Math.floor(x.pos % 60)).padStart(2, "0")}`}</td>${live ? "" : `<td><button class="btn small" data-p="${x.id}">${x.paused ? "▶" : "⏸"}</button> <button class="btn small" data-s="${x.id}">⏩ +30s</button></td>`}</tr>`).join("") + "</table>" : "";
+        el.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const x = S.people.find(y => y.id === +b.dataset.p); x.paused = !x.paused; draw(); });
+        el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const x = S.people.find(y => y.id === +b.dataset.s); x.pos += 30; draw(); });
+        let msg;
+        if (!S.people.length) msg = t("💡 Press ➕ a few times, a few seconds apart. Watch where each new listener starts.", "💡 לחץ ➕ כמה פעמים, בהפרש של כמה שניות. שים לב מאיפה כל מאזין חדש מתחיל.");
+        else if (!live) msg = t("🎞️ VOD: everyone who joins starts at 0:00 and moves on their own (pause, seek). The server just serves files; the 'where am I' state lives in each player, so you store it per user to resume later.", "🎞️ VOD: כל מי שמתחבר מתחיל מ-0:00 ומתקדם לבד (pause, seek). השרת רק מגיש קבצים; המידע 'איפה אני' חי בכל נגן, ולכן שומרים אותו לכל משתמש כדי להמשיך אחר כך.");
+        else if (spread > 1 && !$("#sync").checked) msg = t(`📻 Live: a listener who joined later did NOT start from the beginning; they jumped to the live edge. But each player buffers a different amount (${p.n}: ${p.lo}-${p.hi}s), so two people in the same room hear the goal ${fmt(spread, 1)}s apart. Turn on sync.`, `📻 Live: מאזין שהצטרף מאוחר יותר לא התחיל מההתחלה; הוא קפץ ל-live edge. אבל כל נגן מחזיק buffer אחר (${p.n}: ${p.lo}-${p.hi}s), אז שני אנשים באותו חדר שומעים את הגול בהפרש של ${fmt(spread, 1)}s. הפעל sync.`);
+        else if ($("#sync").checked) msg = t(`🎯 Synced: every player aims at the same target (${p.target}s behind live) and speeds up or slows down slightly (0.92x-1.08x) until it gets there. Everyone now hears the same second. Lower latency needs a different protocol, not a smaller buffer: try WebRTC.`, `🎯 מסונכרן: כל נגן מכוון לאותו יעד (${p.target}s מאחורי ה-live) ומאיץ או מאט קצת (0.92x-1.08x) עד שהוא מגיע. עכשיו כולם שומעים את אותה שנייה. כדי לרדת ב-latency צריך פרוטוקול אחר, לא buffer קטן יותר: נסה WebRTC.`);
+        else msg = t("📻 Live: there is one timeline, driven by the wall clock. Whoever joins at 10:01 hears what was broadcast at 10:01 (minus latency), exactly like the person who has been listening since 10:00.", "📻 Live: יש ציר זמן אחד, שמונע על ידי השעון. מי שמתחבר ב-10:01 שומע את מה ששודר ב-10:01 (פחות ה-latency), בדיוק כמו מי שמאזין מ-10:00.");
+        $("#lesson").innerHTML = msg;
+      };
+      $("#add").onclick = add; $("#reset").onclick = reset;
+      $("#mode").onchange = reset; $("#proto").onchange = reset; $("#sync").onchange = draw;
+      reset();
+      const tick = setInterval(() => step(($("#fast").checked ? 10 : 1) * 0.25), 250);
+      return () => clearInterval(tick);
     }
   };
 })();

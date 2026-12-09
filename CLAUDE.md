@@ -18,7 +18,7 @@ The user opens Claude Code in this folder **instead of** an AI chat or Google. W
 - `index.html` — shell; loads every `content/*.js` file via `<script>` tags (add new content files there).
 - `content/*.js` — all lessons, glossary terms and on-call scenarios. Format: `CONTENT_SCHEMA.md`.
 - `content/my-lessons.js` — lessons written on request (`/teach`). Add new lessons here unless they clearly belong to an existing file.
-- `js/i18n.js` — UI strings, tracks, ranks. `js/app.js` — router & views. `js/sims.js` — interactive simulators.
+- `js/i18n.js` — UI strings, tracks, topic areas (`INFRA.trackGroups`: every track id must be in one group), ranks. `js/app.js` — router & views (sidebar nav, step-by-step lesson player). `js/sims.js` — interactive simulators.
 - `content/cs/<id>.js` + `content/cs-he/<id>.js` — CS Degree units (step-based lessons: learn/mcq/tf/input/order/widget) in English and Hebrew with identical structure; player in `js/cs.js`, labs in `js/cs-widgets.js`. Validate with `node tools/validate-cs.js`.
 - `tools/validate.js` — **always run `node tools/validate.js` (and `node tools/validate-cs.js` for CS changes) after changing content**; both must print OK.
 - `content/refs.js` — 2-3 official sources per lesson ("Go deeper"); required by the validator. `node tools/check-refs.js [id]` checks the links.

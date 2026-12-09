@@ -13,8 +13,9 @@
 </head>
 <body>
   <header class="topbar">
+    <button class="icon-btn menu-btn" id="menuBtn" title="Menu" aria-label="Menu" aria-controls="rail">☰</button>
     <a href="#/" class="brand"><span class="brand-icon">🛰️</span><span class="brand-name">Infra Academy</span></a>
-    <nav class="nav" id="nav"></nav>
+    <span class="spacer"></span>
     <div class="top-actions">
       <button class="search-btn" id="searchBtn" title="Search ( / )"><span>🔎</span><span class="search-hint" data-i18n="searchHint"></span><kbd>/</kbd></button>
       <button class="icon-btn" id="langBtn" title="Language">EN</button>
@@ -23,7 +24,11 @@
     </div>
   </header>
 
-  <main id="app" class="app" tabindex="-1"></main>
+  <div class="shell">
+    <aside class="rail" id="rail"><nav class="nav" id="nav"></nav></aside>
+    <div class="rail-scrim" id="railScrim"></div>
+    <main id="app" class="app" tabindex="-1"></main>
+  </div>
   <nav class="tabbar" id="tabbar"></nav>
   <div class="readbar" id="readbar"></div>
   <div class="gl-pop" id="glPop" hidden></div>
@@ -138,6 +143,12 @@
   <script src="content/python-runtime.js"></script>
   <script src="content/system-design-core.js"></script>
   <script src="content/interview-design-more-5.js"></script>
+  <script src="content/net-isolation-steps.js"></script>
+  <script src="content/dns-traffic.js"></script>
+  <script src="content/web-js.js"></script>
+  <script src="content/media-streaming.js"></script>
+  <script src="content/iac-ai-ops.js"></script>
+  <script src="content/expert-mindset.js"></script>
   <script src="content/my-lessons.js"></script>
   <script src="content/glossary-extra.js"></script>
   <script src="content/product-infra-plan.js"></script>

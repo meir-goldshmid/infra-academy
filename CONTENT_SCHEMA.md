@@ -53,6 +53,11 @@ INFRA.lessons.push({
 });
 ```
 
+How a lesson is shown: by default the app plays it **step by step**, one screen per step: Overview (tldr + section list) → analogy →
+each section → flow / diagram / playground → hands-on → memory hook + pitfalls → interview → quiz → finish (sources, notes, related).
+A "Read all on one page" toggle shows the same steps as one page. So write each section as one self-contained idea with a clear
+heading (the heading becomes the step's name), lead with the point, and keep it to roughly one screen.
+
 Allowed HTML in `body`: `<p> <ul> <ol> <li> <strong> <em> <code> <pre> <table> <tr> <th> <td> <br> <blockquote>`.
 Use `<blockquote>` for "💡 Real world" / "⚠️ Production tip" callouts. Use `<pre>` for YAML/config snippets.
 Escape `<` and `>` inside `<pre>`/`<code>` as `&lt;` `&gt;`. Strings use JS double quotes or template literals — make sure the file parses (`node --check`).
@@ -123,6 +128,9 @@ INFRA.scenarios.push({
 | principal | Principal Engineer Playbook: requirements & questions, sizing, testing, validation, DB kinds, scaling, CAP/PACELC, clusters, integration, idempotency, queues, rate limiters, 3rd-party deps, SOLID, design patterns, singletons, concurrency, event loop, async/await, GC, HTTP versions, email/SMS/realtime protocols |
 | ai | AI Infra & MLOps: LLM serving, AI gateways, agent runtimes & evals, RAG, GPUs, MLOps lifecycle (tracking, registry, training pipelines, serving, drift) |
 | python | Python for Engineers: data model, iterators/generators/decorators, typing & validation, packaging (uv, pyproject, wheels), GIL & free-threading, asyncio, memory & profiling, Python services in production, infra automation |
+| web | Web & JavaScript: modern JS and yearly ECMAScript additions, the browser runtime, React, Angular, frontend in production |
+| media | Video & Streaming: upload vs download, VOD (HLS/DASH, ABR, codecs, CDN), synchronized live streams, playback tracking |
+| mastery | Expert Mindset: debugging method, monitoring that works, Kubernetes expert habits, mental models and judgment |
 
 ## Simulator ids (implemented in `js/sims.js`)
 
@@ -130,7 +138,8 @@ INFRA.scenarios.push({
 `slo` (error budget calculator), `cidr` (subnet calculator), `firewall` (ordered rule tester), `scheduler` (k8s scheduling & node failure),
 `dr` (RPO/RTO & DR strategy), `cache` (cache hit ratio & latency), `scaling` (autoscaling vs traffic), `terminal` (fake shell), `eviction` (FIFO vs LRU vs LFU cache eviction side by side),
 `tcp` (TCP handshake, sliding window, loss & retransmission, FIN/TIME_WAIT vs UDP), `hashring` (consistent hashing ring & virtual nodes vs mod-N),
-`lsm` (B-tree vs LSM writes, compaction, write amplification, bloom filters), `partition` (CAP: network partition, CP quorum vs AP with LWW/conflicts).
+`lsm` (B-tree vs LSM writes, compaction, write amplification, bloom filters), `partition` (CAP: network partition, CP quorum vs AP with LWW/conflicts),
+`livesync` (live stream vs video on demand: listeners joining at different times, shared live edge vs per-viewer progress, latency budget).
 
 ## Interview prep — system design case (`INFRA.designs`)
 

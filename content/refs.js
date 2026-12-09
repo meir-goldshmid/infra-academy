@@ -1,7 +1,7 @@
 // Official sources per lesson id, shown as "Go deeper: official sources".
 // Each list: 2-4 official docs / RFCs / man pages / project docs. Check with: node tools/check-refs.js [id]
 window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
-INFRA.refs = {
+INFRA.refs = Object.assign(INFRA.refs || {}, {
   "ai-agent-evals": [
     {"t":"Anthropic docs: Define success criteria and build evaluations","u":"https://docs.anthropic.com/en/docs/test-and-evaluate/develop-tests"},
     {"t":"Anthropic: Demystifying evals for AI agents","u":"https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"},
@@ -1790,7 +1790,7 @@ INFRA.refs = {
     {"t":"Raft paper","u":"https://raft.github.io/raft.pdf"},
     {"t":"etcd docs: Learning","u":"https://etcd.io/docs/latest/learning/"},
     {"t":"Kleppmann: How to do distributed locking","u":"https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"},
-    {"t":"ZooKeeper docs: Overview","u":"https://zookeeper.apache.org/doc/current/zookeeperOver.html"}
+    {"t":"ZooKeeper docs: Overview","u":"https://zookeeper.apache.org/doc/r3.9.4/zookeeperOver.html"}
   ],
   "staff-design-docs": [
     {"t":"ADR GitHub organization","u":"https://adr.github.io/"},
@@ -2038,5 +2038,175 @@ INFRA.refs = {
     { t: "Redis docs: HyperLogLog", u: "https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/" },
     { t: "Firebase docs: Distributed counters (Cloud Firestore)", u: "https://firebase.google.com/docs/firestore/solutions/counters" },
     { t: "Amazon DynamoDB docs: Using write sharding to distribute workloads evenly", u: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html" }
+  ],
+  "iso-0-map": [
+    { t: "NIST SP 800-207, Zero Trust Architecture", u: "https://csrc.nist.gov/pubs/sp/800/207/final" },
+    { t: "Security best practices for your VPC - Amazon VPC", u: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-best-practices.html" },
+    { t: "Architecture strategies for networking and connectivity - Azure Well-Architected Framework", u: "https://learn.microsoft.com/en-us/azure/well-architected/security/networking" }
+  ],
+  "iso-1-l2": [
+    { t: "RFC 7348 - Virtual eXtensible Local Area Network (VXLAN)", u: "https://datatracker.ietf.org/doc/html/rfc7348" },
+    { t: "RFC 5517 - Cisco Systems' Private VLANs", u: "https://datatracker.ietf.org/doc/html/rfc5517" },
+    { t: "Cilium docs: Routing (encapsulation and native routing)", u: "https://docs.cilium.io/en/stable/network/concepts/routing/" }
+  ],
+  "iso-2-l3-subnets-routing": [
+    { t: "Configure route tables - Amazon VPC", u: "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html" },
+    { t: "NAT gateways - Amazon VPC", u: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html" },
+    { t: "What is AWS Transit Gateway for Amazon VPC?", u: "https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html" }
+  ],
+  "iso-3-l4-firewalls": [
+    { t: "Control traffic to your AWS resources using security groups", u: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html" },
+    { t: "Control subnet traffic with network access control lists", u: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html" },
+    { t: "Azure network security groups overview", u: "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview" }
+  ],
+  "iso-4-k8s-networkpolicy": [
+    { t: "Kubernetes docs: Network Policies", u: "https://kubernetes.io/docs/concepts/services-networking/network-policies/" },
+    { t: "Cilium docs: Layer 7 Policies", u: "https://docs.cilium.io/en/stable/security/policy/layer7/" },
+    { t: "Calico docs: Enable a default deny policy for Kubernetes pods", u: "https://docs.tigera.io/calico/latest/network-policy/get-started/kubernetes-default-deny" }
+  ],
+  "iso-5-private-access": [
+    { t: "What is AWS PrivateLink?", u: "https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html" },
+    { t: "What is a private endpoint? - Azure Private Link", u: "https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview" },
+    { t: "Azure Private Endpoint private DNS zone values", u: "https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns" }
+  ],
+  "iso-6-l7-and-identity": [
+    { t: "Istio / Authorization Policy", u: "https://istio.io/latest/docs/reference/config/security/authorization-policy/" },
+    { t: "SPIFFE Overview", u: "https://spiffe.io/docs/latest/spiffe-about/overview/" },
+    { t: "Identity-Aware Proxy overview - Google Cloud", u: "https://cloud.google.com/iap/docs/concepts-overview" }
+  ],
+  "iso-7-egress": [
+    { t: "What is AWS Network Firewall?", u: "https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html" },
+    { t: "Using DNS Firewall to filter outbound DNS traffic - Amazon Route 53", u: "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall.html" },
+    { t: "Use the Instance Metadata Service to access instance metadata - Amazon EC2", u: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html" }
+  ],
+  "iso-8-prove-it": [
+    { t: "What is Reachability Analyzer? - Amazon VPC", u: "https://docs.aws.amazon.com/vpc/latest/reachability/what-is-reachability-analyzer.html" },
+    { t: "What is Network Access Analyzer? - Amazon VPC", u: "https://docs.aws.amazon.com/vpc/latest/network-access-analyzer/what-is-network-access-analyzer.html" },
+    { t: "Azure Network Watcher overview", u: "https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-overview" }
+  ],
+  "dns-records-resolution-lab": [
+    { t: "BIND 9 Manual Pages: dig - DNS lookup utility", u: "https://bind9.readthedocs.io/en/latest/manpages.html" },
+    { t: "RFC 2308: Negative Caching of DNS Queries (DNS NCACHE)", u: "https://www.rfc-editor.org/rfc/rfc2308" },
+    { t: "RFC 9460: Service Binding and Parameter Specification via the DNS (SVCB and HTTPS Resource Records)", u: "https://www.rfc-editor.org/rfc/rfc9460" }
+  ],
+  "traffic-managers-compared": [
+    { t: "Amazon Route 53: Choosing a routing policy", u: "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html" },
+    { t: "Azure Traffic Manager: Traffic Manager Routing Methods", u: "https://learn.microsoft.com/en-us/azure/traffic-manager/traffic-manager-routing-methods" },
+    { t: "Cloud DNS: Routing policies overview", u: "https://docs.cloud.google.com/dns/docs/routing-policies-overview" }
+  ],
+  "dns-failover-in-practice": [
+    { t: "Amazon Route 53: How Amazon Route 53 determines whether a health check is healthy", u: "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html" },
+    { t: "Azure Traffic Manager endpoint monitoring", u: "https://learn.microsoft.com/en-us/azure/traffic-manager/traffic-manager-monitoring" },
+    { t: "RFC 8767: Serving Stale Data to Improve DNS Resiliency", u: "https://www.rfc-editor.org/rfc/rfc8767" }
+  ],
+  "js-language-core": [
+    { t: "MDN: Closures", u: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures" },
+    { t: "MDN: Inheritance and the prototype chain", u: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Inheritance_and_the_prototype_chain" },
+    { t: "MDN: JavaScript modules", u: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules" }
+  ],
+  "js-runtime-browser": [
+    { t: "MDN: In depth: Microtasks and the JavaScript runtime environment", u: "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth" },
+    { t: "web.dev: Optimize long tasks", u: "https://web.dev/articles/optimize-long-tasks" },
+    { t: "web.dev: Web Vitals", u: "https://web.dev/articles/vitals" }
+  ],
+  "js-whats-new": [
+    { t: "TC39: Finished Proposals", u: "https://github.com/tc39/proposals/blob/main/finished-proposals.md" },
+    { t: "The TC39 Process", u: "https://tc39.es/process-document/" },
+    { t: "ECMAScript® 2026 Language Specification", u: "https://tc39.es/ecma262/2026/" }
+  ],
+  "react-deep": [
+    { t: "React: You Might Not Need an Effect", u: "https://react.dev/learn/you-might-not-need-an-effect" },
+    { t: "React v19", u: "https://react.dev/blog/2024/12/05/react-19" },
+    { t: "React: Server Components", u: "https://react.dev/reference/rsc/server-components" }
+  ],
+  "angular-deep": [
+    { t: "Angular: Signals overview", u: "https://angular.dev/guide/signals" },
+    { t: "Angular: Zoneless", u: "https://angular.dev/guide/zoneless" },
+    { t: "Angular: Versioning and releases", u: "https://angular.dev/reference/releases" }
+  ],
+  "frontend-production": [
+    { t: "MDN: Content Security Policy (CSP)", u: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" },
+    { t: "MDN: Cache-Control header", u: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control" },
+    { t: "Vite: Env Variables and Modes", u: "https://vite.dev/guide/env-and-mode" }
+  ],
+  "media-upload-vs-download": [
+    { t: "Amazon S3: Uploading and copying objects using multipart upload", u: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html" },
+    { t: "tus: Resumable upload protocol 1.0.x", u: "https://tus.io/protocols/resumable-upload" },
+    { t: "Google Cloud Storage: Resumable uploads", u: "https://cloud.google.com/storage/docs/resumable-uploads" }
+  ],
+  "media-video-basics": [
+    { t: "ffmpeg Documentation", u: "https://ffmpeg.org/ffmpeg.html" },
+    { t: "FFmpeg Wiki: Encode/H.264", u: "https://trac.ffmpeg.org/wiki/Encode/H.264" },
+    { t: "MDN: Web video codec guide", u: "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs" }
+  ],
+  "media-vod-streaming": [
+    { t: "RFC 8216: HTTP Live Streaming", u: "https://www.rfc-editor.org/rfc/rfc8216" },
+    { t: "Apple: HLS Authoring Specification for Apple Devices", u: "https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices" },
+    { t: "hls.js API documentation", u: "https://github.com/video-dev/hls.js/blob/master/docs/API.md" }
+  ],
+  "media-live-sync": [
+    { t: "Apple: Enabling Low-Latency HTTP Live Streaming (HLS)", u: "https://developer.apple.com/documentation/http-live-streaming/enabling-low-latency-http-live-streaming-hls" },
+    { t: "RFC 9725: WebRTC-HTTP Ingestion Protocol (WHIP)", u: "https://www.rfc-editor.org/rfc/rfc9725" },
+    { t: "Icecast Documentation", u: "https://icecast.org/docs/" }
+  ],
+  "media-playback-tracking": [
+    { t: "MDN: Navigator.sendBeacon()", u: "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon" },
+    { t: "MDN: Document visibilitychange event", u: "https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event" },
+    { t: "MDN: HTMLMediaElement timeupdate event", u: "https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/timeupdate_event" }
+  ],
+  "terraform-step-by-step": [
+    { t: "Import resources overview | Terraform", u: "https://developer.hashicorp.com/terraform/language/import" },
+    { t: "Refactor modules | Terraform", u: "https://developer.hashicorp.com/terraform/language/modules/develop/refactoring" },
+    { t: "Tests - Configuration Language | Terraform", u: "https://developer.hashicorp.com/terraform/language/tests" }
+  ],
+  "bicep-deep": [
+    { t: "Create and deploy Azure deployment stacks in Bicep", u: "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks" },
+    { t: "Create a parameters file for Bicep deployment", u: "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/parameter-files" },
+    { t: "Azure Verified Modules", u: "https://azure.github.io/Azure-Verified-Modules/" }
+  ],
+  "llmops-step-by-step": [
+    { t: "OpenTelemetry GenAI Semantic Conventions (repository)", u: "https://github.com/open-telemetry/semantic-conventions-genai" },
+    { t: "Google SRE Workbook: Canarying Releases", u: "https://sre.google/workbook/canarying-releases/" },
+    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/llm-top-10/" }
+  ],
+  "oncall-with-ai": [
+    { t: "Model Context Protocol: Security Best Practices", u: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" },
+    { t: "Google SRE Book: Postmortem Culture", u: "https://sre.google/sre-book/postmortem-culture/" },
+    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/llm-top-10/" }
+  ],
+  "k8s-with-ai": [
+    { t: "k8sgpt (GitHub)", u: "https://github.com/k8sgpt-ai/k8sgpt" },
+    { t: "Kubernetes MCP Server (GitHub)", u: "https://github.com/containers/kubernetes-mcp-server" },
+    { t: "Using RBAC Authorization | Kubernetes", u: "https://kubernetes.io/docs/reference/access-authn-authz/rbac/" }
+  ],
+  "mind-debugging-method": [
+    { t: "Google SRE Book: Effective Troubleshooting", u: "https://sre.google/sre-book/effective-troubleshooting/" },
+    { t: "Git: git-bisect documentation", u: "https://git-scm.com/docs/git-bisect" },
+    { t: "Brendan Gregg: Performance Analysis Methodology", u: "https://www.brendangregg.com/methodology.html" }
+  ],
+  "mind-debugging-toolbox": [
+    { t: "curl man page", u: "https://curl.se/docs/manpage.html" },
+    { t: "Kubernetes docs: Debug Running Pods", u: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" },
+    { t: "TCPDUMP man page", u: "https://www.tcpdump.org/manpages/tcpdump.1.html" }
+  ],
+  "mind-monitoring-that-works": [
+    { t: "Google SRE Workbook: Alerting on SLOs", u: "https://sre.google/workbook/alerting-on-slos/" },
+    { t: "Google SRE Book: Monitoring Distributed Systems", u: "https://sre.google/sre-book/monitoring-distributed-systems/" },
+    { t: "Prometheus docs: Alerting best practices", u: "https://prometheus.io/docs/practices/alerting/" }
+  ],
+  "mind-k8s-expert-secrets": [
+    { t: "Kubernetes docs: Pod Lifecycle (termination of Pods)", u: "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" },
+    { t: "Kubernetes docs: Pod Topology Spread Constraints", u: "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/" },
+    { t: "Kubernetes docs: DNS for Services and Pods", u: "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/" }
+  ],
+  "mind-expert-thinking": [
+    { t: "Google SRE Book: Managing Incidents", u: "https://sre.google/sre-book/managing-incidents/" },
+    { t: "AWS Well-Architected Reliability Pillar: Use fault isolation to protect your workload", u: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/use-fault-isolation-to-protect-your-workload.html" },
+    { t: "Google SRE Book: Postmortem Culture: Learning from Failure", u: "https://sre.google/sre-book/postmortem-culture/" }
+  ],
+  "mind-learning-like-expert": [
+    { t: "Google SRE Book: Accelerating SREs to On-Call and Beyond", u: "https://sre.google/sre-book/accelerating-sre-on-call/" },
+    { t: "AWS Well-Architected: Conduct game days regularly", u: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" },
+    { t: "Google SRE Workbook: Postmortem Culture", u: "https://sre.google/workbook/postmortem-culture/" }
   ]
-};
+});

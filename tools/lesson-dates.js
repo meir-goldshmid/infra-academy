@@ -25,7 +25,8 @@ for (const f of files) {
   // per-line commit date (uncommitted lines count as today)
   let lineDates = [];
   try {
-    const out = execFileSync("git", ["blame", "--line-porcelain", rel], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    const ignore = fs.existsSync(path.join(root, ".git-blame-ignore-revs")) ? ["--ignore-revs-file", ".git-blame-ignore-revs"] : []; // skip formatting-only commits
+    const out = execFileSync("git", ["blame", "--line-porcelain", ...ignore, rel], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     let cur = null;
     for (const ln of out.split("\n")) {
       if (/^[0-9a-f]{40} /.test(ln)) cur = { hash: ln.slice(0, 40) };
