@@ -501,6 +501,7 @@ INFRA.lessonTags = {
   "aws-detective-security": ["security","aws","leadership","iam","logging","networking","compliance"],
   "linux-patching-packages": ["linux","upgrades","kubernetes","security"],
   "rel-safe-config-changes": ["reliability","incidents","compliance","deployments"],
+  "compute-vm-vs-k8s-vs-serverless": ["serverless","kubernetes","vms","cost","aws","containers"],
   "plan-product-infra-blueprint": ["cost","end-to-end","networking","reliability"],
   "plan-cloud-selection": ["azure","gcp","aws","compliance","gpu","iam","cost"],
   "plan-environments-namespaces": ["isolation","iam","cost","containers","kubernetes","security","upgrades"],

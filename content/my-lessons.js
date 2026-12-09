@@ -3200,3 +3200,208 @@ INFRA.glossary.push(
   { term: "Policy as code", track: "reliability", aliases: ["conftest"], def: { en: "Organizational rules written as code (Rego with OPA/conftest, Kyverno) and run automatically against config in CI or at admission: no 0.0.0.0/0, timeouts under 30 s, owner labels required.", he: "חוקים ארגוניים שנכתבים כקוד (Rego עם OPA או conftest, Kyverno) ורצים אוטומטית מול config ב-CI או ב-admission: בלי 0.0.0.0/0, timeouts מתחת ל-30 שניות, label של בעלים חובה." }, lesson: "rel-safe-config-changes" },
   { term: "JSON Schema", track: "reliability", aliases: ["JSONSchema"], def: { en: "A standard vocabulary for describing the shape of JSON/YAML data — types, required fields, ranges, enums, minItems — used to validate config before it ships.", he: "שפה סטנדרטית לתיאור המבנה של דאטה ב-JSON או YAML — טיפוסים, שדות חובה, טווחים, enums, minItems — שמשמשת לבדוק config לפני שהוא יוצא." }, lesson: "rel-safe-config-changes" }
 );
+
+// ---------------------------------------------------------------------------
+// VM vs Kubernetes vs serverless: choosing where code runs
+INFRA.lessons.push({
+  id: "compute-vm-vs-k8s-vs-serverless",
+  track: "cloud",
+  order: 60,
+  icon: "⚖️",
+  level: 2,
+  minutes: 12,
+  title: {
+    en: "VM vs Kubernetes vs Serverless: Choosing Where Your Code Runs",
+    he: "VM מול Kubernetes מול Serverless: איפה הקוד שלך ירוץ"
+  },
+  tldr: {
+    en: "Spiky or event-driven load goes serverless, steady load goes on servers, and many services with a platform team go on Kubernetes. The real question is who pays the ops tax: you or the cloud.",
+    he: "עומס קופצני או מבוסס אירועים הולך ל-serverless, עומס יציב הולך לשרתים, והרבה שירותים עם צוות platform הולכים ל-Kubernetes. השאלה האמיתית היא מי משלם את מס התפעול: אתה או הענן."
+  },
+  analogy: {
+    en: "Getting around a city. A VM is owning a car: you choose it, insure it, fix it, and it sits in the parking lot costing money even when you don't drive. Kubernetes is running your own taxi company: many cars, dispatchers and a garage, great when you move a lot of people, overkill for one commute. Serverless is calling a taxi: you pay per ride, nothing when you stay home, but long trips get expensive and you can't choose the car.",
+    he: "להתנייד בעיר. VM זה רכב פרטי: אתה בוחר אותו, מבטח, מתקן, והוא עומד בחניה ועולה כסף גם כשאתה לא נוסע. Kubernetes זה להפעיל חברת מוניות משלך: הרבה רכבים, סדרנים ומוסך, מצוין כשמסיעים הרבה אנשים, מוגזם לנסיעה אחת לעבודה. Serverless זה להזמין מונית: משלמים לפי נסיעה, כלום כשנשארים בבית, אבל נסיעות ארוכות יוצאות יקרות ואי אפשר לבחור את הרכב."
+  },
+  sections: [
+    {
+      h: { en: "The spectrum: what you manage vs what the cloud manages", he: "הספקטרום: מה אתה מנהל ומה הענן מנהל" },
+      body: {
+        en: `<p>The options sit on one line. Moving right, the cloud takes more of the work, and you give up control and pay a different way.</p>
+<table><tr><th>Option</th><th>Examples</th><th>You manage</th><th>You pay for</th></tr>
+<tr><td>VM</td><td>EC2, Azure VM, Compute Engine</td><td>OS, patches, runtime, scaling, deploys</td><td>Every hour it runs</td></tr>
+<tr><td>Managed Kubernetes</td><td>EKS, AKS, GKE</td><td>Cluster upgrades, nodes (unless Autopilot/Karpenter), add-ons, manifests</td><td>Nodes + control plane (EKS ≈ $73/month per cluster)</td></tr>
+<tr><td>Serverless containers</td><td>Cloud Run, Azure Container Apps, ECS on Fargate</td><td>The container image and its settings</td><td>vCPU/memory while handling requests (or while running)</td></tr>
+<tr><td>Functions (FaaS)</td><td>Lambda, Azure Functions, Cloud Run functions</td><td>The function code</td><td>Per request + per GB-second</td></tr></table>
+<p>Serverless containers are the middle ground most teams forget: you ship a normal container, there is no cluster to run, and it scales to zero. See <a href="#/lesson/faas-vs-container-serverless">FaaS vs serverless containers</a>.</p>`,
+        he: `<p>האפשרויות יושבות על קו אחד. ככל שזזים ימינה, הענן לוקח יותר מהעבודה, ואתה מוותר על שליטה ומשלם בצורה אחרת.</p>
+<table><tr><th>אפשרות</th><th>דוגמאות</th><th>מה אתה מנהל</th><th>על מה משלמים</th></tr>
+<tr><td>VM</td><td>EC2, Azure VM, Compute Engine</td><td>מערכת הפעלה, עדכונים, runtime, scaling ו-deploy</td><td>כל שעה שהיא דולקת</td></tr>
+<tr><td>Kubernetes מנוהל</td><td>EKS, AKS, GKE</td><td>שדרוגי cluster, nodes (אלא אם יש Autopilot או Karpenter), add-ons ו-manifests</td><td>nodes ועוד control plane (ב-EKS בערך 73 דולר לחודש ל-cluster)</td></tr>
+<tr><td>Serverless containers</td><td>Cloud Run, Azure Container Apps, ECS על Fargate</td><td>ה-image של הקונטיינר וההגדרות שלו</td><td>vCPU וזיכרון בזמן טיפול בבקשות, או בזמן ריצה</td></tr>
+<tr><td>פונקציות (FaaS)</td><td>Lambda, Azure Functions, Cloud Run functions</td><td>הקוד של הפונקציה</td><td>לפי בקשה ולפי GB-second</td></tr></table>
+<p>האמצע שהרבה צוותים שוכחים הוא serverless containers: שולחים קונטיינר רגיל, אין cluster לתחזק, וזה יורד לאפס. ראה את השיעור <a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless containers</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Pros and cons, honestly", he: "יתרונות וחסרונות, בכנות" },
+      body: {
+        en: `<ul>
+<li><strong>VM.</strong> Pros: full control (kernel, GPUs, licensed software, odd ports), cheapest for steady load especially with reserved/savings plans, no execution limits, any legacy app runs. Cons: you patch the OS, you build scaling (autoscaling groups, images), slow scale-out (minutes), and you pay when idle.</li>
+<li><strong>Kubernetes.</strong> Pros: one platform for dozens of services, good bin-packing (many services share nodes), portable across clouds, a huge ecosystem (GitOps, autoscalers, service mesh), long-running and stateful workloads are fine. Cons: steep learning curve, an upgrade roughly every 4 months, someone must own the cluster, and the minimum cost and complexity are high for a few services.</li>
+<li><strong>Functions (FaaS).</strong> Pros: zero idle cost, scales per request in seconds, no servers or OS, native triggers (queues, storage events, schedules), great for glue code. Cons: cold starts, hard limits (Lambda: 15 minutes, 6 MB synchronous payload, 10 GB memory), expensive at steady high volume, harder local testing and debugging, and vendor lock-in through triggers and IAM.</li>
+<li><strong>Serverless containers.</strong> Pros: any language or binary in a container, one instance serves many concurrent requests (Cloud Run defaults to 80), scales to zero, portable image. Cons: still cold starts, request timeouts (Cloud Run up to 60 minutes), less control over networking than Kubernetes, and per-second pricing still loses to VMs at steady high load.</li>
+</ul>`,
+        he: `<ul>
+<li><strong>VM.</strong> יתרונות: שליטה מלאה (kernel, GPU, תוכנה עם רישיון, פורטים לא רגילים), הכי זול לעומס יציב בעיקר עם reserved או savings plans, אין מגבלות זמן ריצה, וכל אפליקציה ישנה רצה. חסרונות: אתה מעדכן את מערכת ההפעלה, אתה בונה את ה-scaling (autoscaling groups ו-images), scale-out איטי של דקות, ומשלמים גם כשהמכונה לא עובדת.</li>
+<li><strong>Kubernetes.</strong> יתרונות: פלטפורמה אחת לעשרות שירותים, bin-packing טוב (הרבה שירותים חולקים nodes), נייד בין עננים, אקוסיסטם ענק (GitOps, autoscalers, service mesh), ו-workloads ארוכים או עם state עובדים טוב. חסרונות: עקומת למידה תלולה, שדרוג בערך כל 4 חודשים, מישהו חייב להיות הבעלים של ה-cluster, והעלות והמורכבות המינימליות גבוהות כשיש רק כמה שירותים.</li>
+<li><strong>פונקציות (FaaS).</strong> יתרונות: אפס עלות כשאין עבודה, scaling לפי בקשה תוך שניות, בלי שרתים ובלי מערכת הפעלה, triggers מובנים (תורים, אירועי storage, תזמון), ומצוין לקוד שמחבר בין מערכות. חסרונות: cold starts, מגבלות קשיחות (ב-Lambda: 15 דקות, payload סינכרוני של 6 MB, 10 GB זיכרון), יקר בעומס גבוה ויציב, קשה יותר לבדוק ולדבג מקומית, ו-lock-in דרך ה-triggers וה-IAM.</li>
+<li><strong>Serverless containers.</strong> יתרונות: כל שפה או בינארי בתוך קונטיינר, instance אחד משרת הרבה בקשות במקביל (ב-Cloud Run ברירת המחדל היא 80), יורד לאפס, וה-image נייד. חסרונות: עדיין יש cold starts, יש timeout לבקשה (ב-Cloud Run עד 60 דקות), פחות שליטה ברשת מאשר ב-Kubernetes, ותמחור לפי שנייה עדיין מפסיד ל-VM בעומס גבוה ויציב.</li>
+</ul>`
+      }
+    },
+    {
+      h: { en: "The cost curve: where serverless stops being cheap", he: "עקומת העלות: איפה serverless מפסיק להיות זול" },
+      body: {
+        en: `<p>Serverless cost grows linearly with traffic. Servers cost a fixed amount until they are full. So there is a crossover point.</p>
+<p>Example on AWS (us-east-1 list prices, x86): a 512 MB Lambda that runs 100 ms per request costs about $0.20 per million requests plus 0.05 GB-s × $0.0000166667 ≈ $0.83 per million, so about <strong>$1.03 per million requests</strong>.</p>
+<ul>
+<li>1 million requests a month: about $1. A VM that sits idle all month costs more.</li>
+<li>A steady 100 requests/second is about 260 million requests a month, or about <strong>$270/month</strong> for Lambda alone. Put API Gateway in front: REST APIs cost $3.50 per million (about $900 more), HTTP APIs $1.00 per million.</li>
+<li>Two small instances behind a load balancer that handle the same load cost roughly $120/month plus the load balancer.</li>
+</ul>
+<p>Rule of thumb: when a function is busy more than about 20-30% of the time, around the clock, compare it with containers or VMs. Count the people cost too: a Kubernetes cluster that saves $500/month but needs half an engineer to run is not cheaper.</p>`,
+        he: `<p>העלות של serverless עולה באופן ליניארי עם הטראפיק. שרתים עולים סכום קבוע עד שהם מתמלאים. לכן יש נקודת חיתוך.</p>
+<p>דוגמה ב-AWS (מחירון us-east-1, x86): פונקציית Lambda עם 512 MB שרצה 100 ms לכל בקשה עולה בערך 0.20 דולר למיליון בקשות, ועוד 0.05 GB-s כפול 0.0000166667 דולר, כלומר בערך 0.83 דולר למיליון. ביחד בערך <strong>1.03 דולר למיליון בקשות</strong>.</p>
+<ul>
+<li>מיליון בקשות בחודש: בערך דולר אחד. VM שעומד בטל כל החודש עולה יותר.</li>
+<li>עומס קבוע של 100 בקשות בשנייה הוא בערך 260 מיליון בקשות בחודש, כלומר בערך <strong>270 דולר לחודש</strong> רק על Lambda. אם שמים API Gateway לפני: REST API עולה 3.50 דולר למיליון (בערך 900 דולר נוספים), ו-HTTP API עולה דולר אחד למיליון.</li>
+<li>שתי מכונות קטנות מאחורי load balancer שמטפלות באותו עומס עולות בערך 120 דולר לחודש, ועוד ה-load balancer.</li>
+</ul>
+<p>כלל אצבע: כשפונקציה עסוקה יותר מבערך 20-30% מהזמן, מסביב לשעון, כדאי להשוות לקונטיינרים או ל-VM. וצריך לספור גם את עלות האנשים: cluster של Kubernetes שחוסך 500 דולר בחודש אבל דורש חצי מהנדס כדי לתפעל אותו הוא לא באמת זול יותר.</p>`
+      }
+    },
+    {
+      h: { en: "A decision guide you can say out loud", he: "מדריך החלטה שאפשר להגיד בקול" },
+      body: {
+        en: `<ol>
+<li><strong>Is it event glue</strong> (a file landed, a message arrived, a cron job, a webhook)? Functions.</li>
+<li><strong>Is it an HTTP service with spiky or low traffic</strong>, or a small team with a few services? Serverless containers (Cloud Run, Container Apps, Fargate).</li>
+<li><strong>Do you run 10+ services</strong> with a team that can own a platform, need sidecars, operators, GPUs scheduling, or custom networking? Kubernetes.</li>
+<li><strong>Is it steady and heavy, needs special hardware, a licensed OS or software, or it's a legacy app that can't be containerized?</strong> VMs, built from images and run in autoscaling groups.</li>
+<li><strong>Stateful databases?</strong> Usually none of the above: use a managed database service.</li>
+</ol>
+<p>Most real systems mix them: an API on Kubernetes or Cloud Run, image processing in Lambda triggered by S3, a database as a managed service, and one VM for a legacy license server.</p>`,
+        he: `<ol>
+<li><strong>זה קוד שמחבר בין מערכות</strong> (קובץ נחת, הודעה הגיעה, cron, webhook)? פונקציות.</li>
+<li><strong>זה שירות HTTP עם טראפיק נמוך או קופצני</strong>, או צוות קטן עם כמה שירותים? Serverless containers (Cloud Run, Container Apps, Fargate).</li>
+<li><strong>יש לך יותר מ-10 שירותים</strong> וצוות שיכול להחזיק פלטפורמה, או שצריך sidecars, operators, תזמון של GPU או רשת מותאמת? Kubernetes.</li>
+<li><strong>העומס יציב וכבד, צריך חומרה מיוחדת, מערכת הפעלה או תוכנה עם רישיון, או שזו אפליקציה ישנה שאי אפשר להכניס לקונטיינר?</strong> VM, שנבנה מ-images ורץ ב-autoscaling groups.</li>
+<li><strong>מסד נתונים עם state?</strong> בדרך כלל אף אחד מאלה: שירות מסד נתונים מנוהל.</li>
+</ol>
+<p>רוב המערכות האמיתיות משלבות: API על Kubernetes או Cloud Run, עיבוד תמונות ב-Lambda שמופעל מ-S3, מסד נתונים כשירות מנוהל, ו-VM אחד לשרת רישיונות ישן.</p>`
+      }
+    },
+    {
+      h: { en: "Production traps per option", he: "המלכודות בפרודקשן לכל אפשרות" },
+      body: {
+        en: `<ul>
+<li><strong>Lambda + relational DB:</strong> 1,000 concurrent functions open 1,000 connections and Postgres falls over. Use RDS Proxy or a pooler, cap concurrency (<code>reserved-concurrent-executions</code>), or use serverless containers where many requests share one pool.</li>
+<li><strong>Cold starts on the user path:</strong> Java or .NET functions with big dependencies can take seconds. Use SnapStart, provisioned concurrency or <code>--min-instances=1</code>, or keep latency-critical paths on always-on compute.</li>
+<li><strong>Kubernetes for three services:</strong> the cluster becomes the product. Upgrades, CNI, ingress and certificates eat the team's time.</li>
+<li><strong>Snowflake VMs:</strong> hand-patched over SSH, nobody can rebuild them. Bake images (Packer), use autoscaling groups, and replace instead of fixing.</li>
+<li><strong>Hidden costs:</strong> NAT Gateway per-GB charges for functions in a VPC, API Gateway per request, cross-AZ traffic between Pods, and idle node capacity.</li>
+</ul>`,
+        he: `<ul>
+<li><strong>Lambda עם מסד נתונים רלציוני:</strong> 1,000 פונקציות במקביל פותחות 1,000 חיבורים, ו-Postgres נופל. משתמשים ב-RDS Proxy או ב-pooler, מגבילים concurrency (<code>reserved-concurrent-executions</code>), או עוברים ל-serverless containers שבהם הרבה בקשות חולקות pool אחד.</li>
+<li><strong>Cold starts בנתיב של המשתמש:</strong> פונקציות Java או .NET עם הרבה תלויות יכולות לקחת שניות. משתמשים ב-SnapStart, ב-provisioned concurrency או ב-<code>--min-instances=1</code>, או משאירים נתיבים רגישים ל-latency על compute שתמיד דולק.</li>
+<li><strong>Kubernetes לשלושה שירותים:</strong> ה-cluster הופך למוצר. שדרוגים, CNI, ingress ותעודות אוכלים את הזמן של הצוות.</li>
+<li><strong>VM-ים שכל אחד שונה:</strong> מעדכנים אותם ביד דרך SSH, ואף אחד לא יודע לבנות אותם מחדש. בונים images (Packer), משתמשים ב-autoscaling groups, ומחליפים במקום לתקן.</li>
+<li><strong>עלויות נסתרות:</strong> חיוב לפי GB ב-NAT Gateway לפונקציות בתוך VPC, API Gateway לפי בקשה, תעבורה בין AZ-ים בין Pods, ו-capacity של nodes שעומד בטל.</li>
+</ul>`
+      }
+    }
+  ],
+  diagram: `   control  <------------------------------------------------>  convenience
+   VM            Kubernetes           Serverless containers       Functions
+   (EC2,         (EKS, AKS, GKE)      (Cloud Run, Container       (Lambda,
+    Azure VM)                          Apps, Fargate)              Azure Functions)
+   pay per hour  pay per node         pay per vCPU-second         pay per request + GB-s
+   steady load   many services        spiky HTTP, small team      events, glue, cron`,
+  handsOn: [
+    { cmd: "aws lambda put-function-concurrency --function-name resize-images --reserved-concurrent-executions 20", what: { en: "Cap a function's concurrency so a burst can't open thousands of database connections.", he: "מגביל את ה-concurrency של פונקציה, כדי ש-burst לא יפתח אלפי חיבורים למסד הנתונים." } },
+    { cmd: "gcloud run deploy api --image=REGION-docker.pkg.dev/proj/repo/api:1.4.2 --concurrency=80 --min-instances=1 --max-instances=50", what: { en: "A serverless container: many requests per instance, one kept warm against cold starts, and a ceiling on cost.", he: "Serverless container: הרבה בקשות לכל instance, אחד נשאר חם נגד cold starts, ותקרה לעלות." } },
+    { cmd: "aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value=api --statistics Sum --period 86400 --start-time 2026-11-01T00:00:00Z --end-time 2026-12-01T00:00:00Z", what: { en: "Total execution time per day. Divide by 86,400 seconds to see how busy the function really is: near 1 or more means always-on compute is probably cheaper.", he: "זמן הריצה הכולל לכל יום. מחלקים ב-86,400 שניות ורואים כמה הפונקציה באמת עסוקה: קרוב ל-1 או יותר אומר ש-compute שתמיד דולק כנראה זול יותר." } },
+    { cmd: "kubectl top nodes && kubectl get pods -A --no-headers | wc -l", what: { en: "How full is your cluster? Low node usage with few Pods means you pay Kubernetes overhead without its bin-packing benefit.", he: "כמה ה-cluster שלך מלא? ניצול נמוך של nodes עם מעט Pods אומר שאתה משלם על התקורה של Kubernetes בלי להרוויח מה-bin-packing." } }
+  ],
+  mnemonic: {
+    en: "Spiky goes Serverless, Steady goes on Servers, Scores of services go to K8s. Then ask who pays the ops tax.",
+    he: "קופצני ← serverless, יציב ← שרתים, הרבה שירותים ← Kubernetes. ואז שואלים מי משלם את מס התפעול."
+  },
+  pitfalls: [
+    { en: "Assuming serverless is always cheaper. At steady high load it costs several times more than servers, and API Gateway and NAT charges can exceed the function bill.", he: "להניח ש-serverless תמיד זול יותר. בעומס גבוה ויציב הוא עולה פי כמה משרתים, והחיובים של API Gateway ו-NAT יכולים לעבור את החשבון של הפונקציות עצמן." },
+    { en: "Choosing Kubernetes for a handful of services because it's the industry standard. The upgrade and on-call cost is paid by people, not by the cloud bill.", he: "לבחור Kubernetes לכמה שירותים בודדים כי \"זה הסטנדרט\". את עלות השדרוגים וה-on-call משלמים האנשים, לא החשבון של הענן." },
+    { en: "Forgetting hard limits: a 'quick batch job' on Lambda dies at 15 minutes, and a file upload over 6 MB fails unless it goes straight to object storage with a presigned URL.", he: "לשכוח את המגבלות הקשיחות: \"job קטן\" ב-Lambda נהרג אחרי 15 דקות, והעלאת קובץ מעל 6 MB נכשלת אם היא לא עולה ישירות ל-object storage עם presigned URL." },
+    { en: "Comparing only compute prices. Count people time, idle capacity, data transfer and the cost of moving away later.", he: "להשוות רק את מחיר ה-compute. צריך לספור גם את הזמן של האנשים, capacity שעומד בטל, העברת נתונים, ואת העלות לעבור למקום אחר בהמשך." }
+  ],
+  interview: [
+    {
+      q: { en: "A webhook receiver gets about 200 calls a day, with bursts of 5,000 in one minute after marketing emails. Where do you run it?", he: "שירות שמקבל webhooks מקבל בערך 200 קריאות ביום, עם bursts של 5,000 בדקה אחרי מיילים שיווקיים. איפה תריץ אותו?" },
+      a: { en: "Serverless: a function or a serverless container. It costs almost nothing idle and absorbs the burst. Protect what's behind it: put a queue (SQS) between the receiver and the processing, cap concurrency on the consumer, and make processing idempotent because webhooks retry.", he: "Serverless: פונקציה או serverless container. כמעט לא עולה כלום כשאין עבודה, וסופג את ה-burst. צריך להגן על מה שמאחוריו: לשים תור (SQS) בין מקבל ה-webhook לבין העיבוד, להגביל concurrency בצד הצרכן, ולהפוך את העיבוד ל-idempotent כי webhooks נשלחים שוב." }
+    },
+    {
+      q: { en: "You run 35 microservices at a steady 60% utilization with a 4-person platform team. Why might Kubernetes be cheaper than Lambda overall?", he: "אתה מריץ 35 מיקרו-שירותים בניצול יציב של 60% עם צוות platform של 4 אנשים. למה Kubernetes יכול לצאת זול יותר מ-Lambda בסך הכל?" },
+      a: { en: "Steady load means you'd pay Lambda's per-request premium around the clock, while nodes at 60% are already well used and bin-packing shares them between 35 services. The fixed costs (control plane, upgrades, the platform team) are spread across all services, and the team already exists. Add Savings Plans or spot for the baseline and the gap grows.", he: "עומס יציב אומר שהיית משלם את הפרמיה של Lambda לכל בקשה מסביב לשעון, בעוד ש-nodes ב-60% כבר מנוצלים טוב, וה-bin-packing מחלק אותם בין 35 שירותים. העלויות הקבועות (control plane, שדרוגים, צוות ה-platform) מתחלקות על כל השירותים, והצוות כבר קיים. אם מוסיפים Savings Plans או spot ל-baseline, הפער גדל." }
+    },
+    {
+      q: { en: "When would you still pick plain VMs in 2026?", he: "מתי עדיין תבחר VM-ים רגילים ב-2026?" },
+      a: { en: "Licensed or legacy software that can't be containerized, special hardware or kernel needs, very steady heavy workloads with reserved pricing, and teams too small to run a cluster. Run them as immutable images in autoscaling groups, not as hand-managed pets.", he: "תוכנה עם רישיון או אפליקציה ישנה שאי אפשר להכניס לקונטיינר, דרישות מיוחדות של חומרה או kernel, עומסים כבדים ויציבים מאוד עם תמחור reserved, וצוותים קטנים מדי להחזיק cluster. מריצים אותם כ-images שלא משנים ב-autoscaling groups, לא כמכונות שמטפלים בהן ביד." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "Which workload fits functions (FaaS) best?", he: "איזה workload הכי מתאים לפונקציות (FaaS)?" },
+      options: [
+        { en: "A video transcoding job that takes 40 minutes", he: "job של המרת וידאו שלוקח 40 דקות" },
+        { en: "Creating a thumbnail when an image lands in a bucket", he: "יצירת thumbnail כשתמונה נוחתת ב-bucket" },
+        { en: "An API at a steady 2,000 requests/second", he: "API עם 2,000 בקשות בשנייה באופן קבוע" },
+        { en: "A PostgreSQL primary", he: "PostgreSQL primary" }
+      ],
+      answer: 1,
+      explain: { en: "Short, event-triggered and bursty is the sweet spot. 40 minutes breaks Lambda's 15-minute limit, steady high load is cheaper on servers, and databases belong on a managed service.", he: "קצר, מופעל מאירוע וקופצני זה בדיוק המקום שלו. 40 דקות שוברות את המגבלה של 15 דקות ב-Lambda, עומס גבוה ויציב זול יותר על שרתים, ומסד נתונים שייך לשירות מנוהל." }
+    },
+    {
+      q: { en: "1,000 concurrent Lambdas start failing with 'too many connections' on Postgres. Best fix?", he: "1,000 פונקציות Lambda במקביל מתחילות להיכשל עם too many connections ב-Postgres. מה התיקון הכי טוב?" },
+      options: [
+        { en: "Raise max_connections to 5,000", he: "להעלות את max_connections ל-5,000" },
+        { en: "Add RDS Proxy (or a pooler) and cap the function's concurrency", he: "להוסיף RDS Proxy (או pooler) ולהגביל את ה-concurrency של הפונקציה" },
+        { en: "Give the function more memory", he: "לתת לפונקציה יותר זיכרון" },
+        { en: "Move the database to a bigger instance", he: "להעביר את מסד הנתונים ל-instance גדול יותר" }
+      ],
+      answer: 1,
+      explain: { en: "Each function environment holds its own connection. A pooler multiplexes them, and a concurrency cap bounds the worst case. More max_connections just moves the crash to memory.", he: "כל סביבת פונקציה מחזיקה חיבור משלה. pooler מרכז אותם, והגבלת concurrency תוחמת את המקרה הגרוע. העלאת max_connections רק מעבירה את הקריסה לזיכרון." }
+    },
+    {
+      q: { en: "A team of 3 runs 4 HTTP services with low, uneven traffic. What usually fits best?", he: "צוות של 3 אנשים מריץ 4 שירותי HTTP עם טראפיק נמוך ולא אחיד. מה בדרך כלל הכי מתאים?" },
+      options: [
+        { en: "A self-managed Kubernetes cluster", he: "cluster של Kubernetes שהם מנהלים בעצמם" },
+        { en: "Serverless containers such as Cloud Run, Container Apps or Fargate", he: "Serverless containers כמו Cloud Run, Container Apps או Fargate" },
+        { en: "One large VM per service", he: "VM גדול לכל שירות" },
+        { en: "Bare metal servers", he: "שרתי bare metal" }
+      ],
+      answer: 1,
+      explain: { en: "They get containers and scale-to-zero without owning a cluster. Kubernetes overhead isn't worth it for 4 services, and idle VMs waste money.", he: "הם מקבלים קונטיינרים ו-scale to zero בלי להחזיק cluster. התקורה של Kubernetes לא שווה את זה ל-4 שירותים, ו-VM-ים שעומדים בטל מבזבזים כסף." }
+    },
+    {
+      q: { en: "Why does Kubernetes often get cheaper per service as you add services?", he: "למה Kubernetes הרבה פעמים נהיה זול יותר לכל שירות ככל שמוסיפים שירותים?" },
+      options: [
+        { en: "The control plane gets discounts", he: "ה-control plane מקבל הנחה" },
+        { en: "Fixed costs are shared, and bin-packing fills nodes with many services", he: "העלויות הקבועות מתחלקות, ו-bin-packing ממלא nodes בהרבה שירותים" },
+        { en: "Pods don't use CPU when idle", he: "Pods לא משתמשים ב-CPU כשהם לא עובדים" },
+        { en: "Kubernetes compresses memory", he: "Kubernetes דוחס זיכרון" }
+      ],
+      answer: 1,
+      explain: { en: "The cluster, its tooling and the team are fixed costs. Spread over many services, and with many Pods sharing nodes, the cost per service drops.", he: "ה-cluster, הכלים והצוות הם עלויות קבועות. כשהן מתחלקות על הרבה שירותים, והרבה Pods חולקים nodes, העלות לכל שירות יורדת." }
+    }
+  ],
+  related: ["cloud-serverless", "faas-vs-container-serverless", "k8s-cost", "cloud-finops", "plan-cloud-selection", "k8s-node-autoprovisioning"]
+});

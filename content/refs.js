@@ -2213,5 +2213,10 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "OCSF: Open Cybersecurity Schema Framework (schema browser)", u: "https://schema.ocsf.io/" },
     { t: "Sigma docs: Rules", u: "https://sigmahq.io/docs/basics/rules.html" },
     { t: "Apache Flink docs: Checkpointing", u: "https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/fault-tolerance/checkpointing/" }
-  ]
+  ],
+  "compute-vm-vs-k8s-vs-serverless": [
+    { t: "AWS Lambda pricing", u: "https://aws.amazon.com/lambda/pricing/" },
+    { t: "Lambda quotas (timeout, payload, memory)", u: "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html" },
+    { t: "Cloud Run: concurrency", u: "https://cloud.google.com/run/docs/about-concurrency" }
+  ],
 });
