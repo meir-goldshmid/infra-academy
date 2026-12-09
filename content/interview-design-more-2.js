@@ -5,14 +5,14 @@ window.INFRA.designs = window.INFRA.designs || [];
 /* ------------------------------------------------------------------ */
 INFRA.designs.push({
   id: "sd-typeahead", icon: "⌨️", level: 2,
-  title: { en: "Design typeahead / search autocomplete", he: "תכנון typeahead ‏/ autocomplete לחיפוש" },
+  title: { en: "Design typeahead / search autocomplete", he: "תכנון typeahead / autocomplete לחיפוש" },
   prompt: {
     en: "Design the autocomplete box of a large search engine: as the user types, show the 10 most relevant completions for the current prefix in under 100 ms, reflecting trending queries within minutes and never suggesting offensive terms.",
     he: "תתכנן את תיבת ה-autocomplete של מנוע חיפוש גדול: תוך כדי הקלדה מציגים את 10 ההשלמות הכי רלוונטיות ל-prefix הנוכחי בפחות מ-100ms, משקפים שאילתות טרנדיות תוך דקות, ולעולם לא מציעים מונחים פוגעניים."
   },
   clarify: [
     { en: "Scale: how many searches per day and how many keystrokes become requests? (assume 1B searches/day, ~4 suggest requests per search after debouncing)",
-      he: "Scale: כמה חיפושים ביום וכמה הקשות הופכות לבקשות? (נניח 1B חיפושים ביום, ‏~4 בקשות suggest לכל חיפוש אחרי debounce)" },
+      he: "Scale: כמה חיפושים ביום וכמה הקשות הופכות לבקשות? (נניח 1B חיפושים ביום, ~4 בקשות suggest לכל חיפוש אחרי debounce)" },
     { en: "What ranks a completion — global popularity only, or also recency, location, language and the user's own history?",
       he: "לפי מה מדרגים השלמה — רק פופולריות גלובלית, או גם עדכניות, מיקום, שפה וההיסטוריה של המשתמש עצמו?" },
     { en: "How fresh must it be? Is a daily rebuild OK, or must breaking news (\"earthquake tel aviv\") appear within minutes?",
@@ -54,12 +54,12 @@ INFRA.designs.push({
 <li><strong>Logs</strong>: 4B events/day × ~200 B ≈ <strong>800 GB/day</strong> into Kafka → hourly batch aggregation + 1-minute streaming counts.</li>
 </ul>`,
     he: `<ul>
-<li><strong>קצב בקשות</strong>: ‏1B חיפושים ביום × ~4 קריאות suggest ‏(debounce של 50-100ms, מדלגים כשהמשתמש מקליד מהר) = ‏4B ביום ≈ <strong>46K QPS</strong> בממוצע, ‏~פי 3 ב-peak ≈ <strong>150K QPS</strong>.</li>
-<li><strong>Edge cache</strong>: prefixes של 1-3 תווים הם כמה מאות אלפי מפתחות ומקבלים ~50% מהתנועה. עם TTL של 5-10 דקות ב-CDN, ‏~60-70% מהבקשות לא מגיעות ל-origin ← ה-origin רואה ~50K QPS ב-peak.</li>
-<li><strong>קורפוס</strong>: ‏~100M שאילתות שונות ביום; שומרים את ~20M שמופיעות לפחות N פעמים (פרטיות + איכות). שאילתה ממוצעת ~20 תווים ← עם prefixes משותפים, ‏~<strong>150-200M prefixes שונים</strong> (חותכים ב-30 תווים).</li>
-<li><strong>Top-K מחושב מראש</strong>: לכל prefix שומרים 10 מזהי הצעות (4B כל אחד) + scores ≈ ‏80B + מפתח + overhead ≈ <strong>~120B</strong>. ‏200M × 120B ≈ <strong>24GB</strong> — נכנס ל-RAM של node אחד memory-optimized; עושים 4 shards לפי hash של ה-prefix בשביל מרווח, ו-3 replicas בכל region.</li>
-<li><strong>קיבולת origin</strong>: lookup בזיכרון לוקח ~10-50µs; עם ה-overhead של HTTP, ‏node של 16 vCPU מגיש ~30-50K QPS ← ‏4 shards × 3 replicas בכל region זה יותר ממספיק.</li>
-<li><strong>Logs</strong>: ‏4B אירועים ביום × ~200B ≈ <strong>800GB ביום</strong> ל-Kafka ← אגרגציה שעתית ב-batch ועוד ספירות streaming של דקה.</li>
+<li><strong>קצב בקשות</strong>: 1B חיפושים ביום × ~4 קריאות suggest (debounce של 50-100ms, מדלגים כשהמשתמש מקליד מהר) = 4B ביום ≈ <strong>46K QPS</strong> בממוצע, ~פי 3 ב-peak ≈ <strong>150K QPS</strong>.</li>
+<li><strong>Edge cache</strong>: prefixes של 1-3 תווים הם כמה מאות אלפי מפתחות ומקבלים ~50% מהתנועה. עם TTL של 5-10 דקות ב-CDN, ~60-70% מהבקשות לא מגיעות ל-origin ← ה-origin רואה ~50K QPS ב-peak.</li>
+<li><strong>קורפוס</strong>: ~100M שאילתות שונות ביום; שומרים את ~20M שמופיעות לפחות N פעמים (פרטיות + איכות). שאילתה ממוצעת ~20 תווים ← עם prefixes משותפים, ~<strong>150-200M prefixes שונים</strong> (חותכים ב-30 תווים).</li>
+<li><strong>Top-K מחושב מראש</strong>: לכל prefix שומרים 10 מזהי הצעות (4B כל אחד) + scores ≈ 80B + מפתח + overhead ≈ <strong>~120B</strong>. 200M × 120B ≈ <strong>24GB</strong> — נכנס ל-RAM של node אחד memory-optimized; עושים 4 shards לפי hash של ה-prefix בשביל מרווח, ו-3 replicas בכל region.</li>
+<li><strong>קיבולת origin</strong>: lookup בזיכרון לוקח ~10-50µs; עם ה-overhead של HTTP, node של 16 vCPU מגיש ~30-50K QPS ← 4 shards × 3 replicas בכל region זה יותר ממספיק.</li>
+<li><strong>Logs</strong>: 4B אירועים ביום × ~200B ≈ <strong>800GB ביום</strong> ל-Kafka ← אגרגציה שעתית ב-batch ועוד ספירות streaming של דקה.</li>
 </ul>`
   },
   api: `GET /v1/suggest?q=how+to+ex&locale=he-IL&limit=10&session=s_9f2
@@ -128,7 +128,7 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
 <li><strong>תיקון 1: לשמור top-K בכל node.</strong> כל node מחזיק את 10 ההשלמות הכי טובות שלו, שמחושבות מלמטה למעלה בזמן ה-build. Lookup הופך ל-O(אורך ה-prefix) בלי לעבור על תת-העץ. הזיכרון גדל (10 מצביעים לכל node), אבל זה עדיין עשרות GB.</li>
 <li><strong>תיקון 2: לשטח.</strong> ברגע שכל node מחזיק top-K, בזמן serving בכלל לא צריך את העץ: <strong>hash map פשוט של prefix ← top-K</strong> (או KV ממוין כמו RocksDB) עושה אותה עבודה, מתחלק ל-shards בקלות לפי prefix, ויכול לשבת ב-Redis, ב-KV store או בשירות in-memory ייעודי.</li>
 <li><strong>Build מחוץ לנתיב</strong>: job של Spark סופר שאילתות עם דעיכה בזמן (score = Σ count × 0.5^(age/7d)), זורק שאילתות מתחת לסף מינימלי, ואז לכל שאילתה מוציא את כל ה-prefixes שלה (<code>"vim" → "v","vi","vim"</code>), מקבץ לפי prefix ושומר את ה-10 הטובים. כותב snapshot עם גרסה; ה-serving nodes טוענים אותו ומחליפים באופן אטומי.</li>
-<li><strong>להגביל אורך prefix</strong> (למשל 30 תווים): prefixes ארוכים נדירים; עבורם עושים fallback לשאילתת search engine ‏(<code>search_as_you_type</code> ב-Elasticsearch) או לא מחזירים כלום.</li>
+<li><strong>להגביל אורך prefix</strong> (למשל 30 תווים): prefixes ארוכים נדירים; עבורם עושים fallback לשאילתת search engine (<code>search_as_you_type</code> ב-Elasticsearch) או לא מחזירים כלום.</li>
 </ul>
 <p>סובלנות לשגיאות לא מתאימה ל-map של prefixes: מטפלים בה עם אינדקס fuzzy קטן (edit distance של 1 על prefixes מ-4 תווים ומעלה) שנשאל רק כשה-prefix המדויק מחזיר מעט מדי תוצאות.</p>`
       }
@@ -146,8 +146,8 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
         he: `<p>Rebuild של 200M prefixes לוקח ~20-40 דקות של Spark, אז שכבת ה-batch היא שעתית במקרה הטוב. Breaking news צריך דקות. זה <strong>פיצול lambda</strong> קלאסי:</p>
 <ul>
 <li><strong>שכבת batch</strong> (שעתית או יומית): פופולריות יציבה עם דעיכה ארוכה; רוב ההצעות.</li>
-<li><strong>שכבת speed</strong>: ‏Flink צורך את <code>search.queries</code>, סופר לכל (locale, query) בחלונות של דקה ומשווה ל-baseline של השאילתה. שאילתה שהקצב שלה קופץ פי 10 מעל ה-baseline ומעל סף מוחלט מינימלי היא "טרנדית"; ‏Flink כותב את ה-top-K של ה-prefixes שלה ל-Redis עם TTL של 1-2 שעות.</li>
-<li><strong>מיזוג בזמן השאילתה</strong>: ה-Suggest API מביא top-K גלובלי + top-K טרנדי (שני lookups בזיכרון, ‏~1ms), משלב ביניהם עם boost ל-trending, מסיר כפילויות, מסנן ומחזיר 10.</li>
+<li><strong>שכבת speed</strong>: Flink צורך את <code>search.queries</code>, סופר לכל (locale, query) בחלונות של דקה ומשווה ל-baseline של השאילתה. שאילתה שהקצב שלה קופץ פי 10 מעל ה-baseline ומעל סף מוחלט מינימלי היא "טרנדית"; Flink כותב את ה-top-K של ה-prefixes שלה ל-Redis עם TTL של 1-2 שעות.</li>
+<li><strong>מיזוג בזמן השאילתה</strong>: ה-Suggest API מביא top-K גלובלי + top-K טרנדי (שני lookups בזיכרון, ~1ms), משלב ביניהם עם boost ל-trending, מסיר כפילויות, מסנן ומחזיר 10.</li>
 <li><strong>ניצול לרעה</strong>: ה-trending הוא משטח התקיפה — bots מחפשים ביטוי 100K פעמים כדי לדחוף אותו להצעות. סופרים משתמשים ייחודיים (HyperLogLog לכל שאילתה) ולא חיפושים גולמיים, ודורשים פיזור על כמה regions ו-ASNs.</li>
 </ul>`
       }
@@ -163,10 +163,10 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
 <li><strong>Connection reuse</strong>: HTTP/2 or HTTP/3 to the edge so a keystroke doesn't pay TCP + TLS handshakes (that alone is 2-3 RTTs).</li>
 </ul>`,
         he: `<ul>
-<li><strong>Client</strong>: ‏debounce של ~50-100ms, ביטול בקשות שבדרך כשמגיעה הקשה חדשה (AbortController), ‏cache מקומי של תשובות לכל prefix, וכשהמשתמש ממשיך מ-"vi" ל-"vim" — סינון של הרשימה השמורה אם היא ארוכה מספיק.</li>
+<li><strong>Client</strong>: debounce של ~50-100ms, ביטול בקשות שבדרך כשמגיעה הקשה חדשה (AbortController), cache מקומי של תשובות לכל prefix, וכשהמשתמש ממשיך מ-"vi" ל-"vim" — סינון של הרשימה השמורה אם היא ארוכה מספיק.</li>
 <li><strong>Edge</strong>: תשובות אנונימיות ולא מותאמות אישית ל-prefixes קצרים זהות לכולם באותו locale ← שומרים אותן ב-CDN עם <code>Cache-Control: public, max-age=300</code> לפי (locale, prefix). PoP של CDN נמצא ~10-20ms ממך, לעומת 50-150ms ל-region רחוק.</li>
 <li><strong>התאמה אישית בלי להרוג את ה-cache</strong>: מביאים את הרשימה הגלובלית מה-edge ואת ההיסטוריה של המשתמש בנפרד (או שומרים את 100 החיפושים האחרונים בדפדפן) וממזגים בצד הלקוח.</li>
-<li><strong>Server</strong>: הכל בזיכרון של התהליך; לכל היותר hop רשת אחד (Redis ל-trending והיסטוריה באותו AZ, ‏~0.5ms). נמנעים מ-fan-out בין shards: מחלקים לפי hash של ה-prefix המלא כך שבקשה נוגעת ב-shard אחד.</li>
+<li><strong>Server</strong>: הכל בזיכרון של התהליך; לכל היותר hop רשת אחד (Redis ל-trending והיסטוריה באותו AZ, ~0.5ms). נמנעים מ-fan-out בין shards: מחלקים לפי hash של ה-prefix המלא כך שבקשה נוגעת ב-shard אחד.</li>
 <li><strong>שימוש חוזר בחיבורים</strong>: HTTP/2 או HTTP/3 מול ה-edge כדי שהקשה לא תשלם על TCP ו-TLS handshakes (רק זה 2-3 RTTs).</li>
 </ul>`
       }
@@ -183,7 +183,7 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
 <p>Keep an audit log of who blocked what and why (legal requests per country differ — a "right to be forgotten" removal may apply only to EU locales).</p>`,
         he: `<p>הצעה רעה אחת ליד שם של אדם היא כותרת בעיתון. מסננים ב<strong>שלושה מקומות</strong>:</p>
 <ul>
-<li><strong>בזמן ה-build</strong>: זורקים שאילתות שתואמות ל-blocklist (התאמה מדויקת, ברמת מילה, ובצורות מנורמלות: lowercase, ‏Unicode NFKC, ‏leetspeak כמו "pr0n", עברית בלי ניקוד) ועוד score של classifier לרעילות מעל סף. בנוסף זורקים שאילתות שחיפשו פחות מ-~50 משתמשים ייחודיים — זה לבד מסיר את רוב המידע האישי וההטרדות.</li>
+<li><strong>בזמן ה-build</strong>: זורקים שאילתות שתואמות ל-blocklist (התאמה מדויקת, ברמת מילה, ובצורות מנורמלות: lowercase, Unicode NFKC, leetspeak כמו "pr0n", עברית בלי ניקוד) ועוד score של classifier לרעילות מעל סף. בנוסף זורקים שאילתות שחיפשו פחות מ-~50 משתמשים ייחודיים — זה לבד מסיר את רוב המידע האישי וההטרדות.</li>
 <li><strong>בזמן ה-serving</strong>: בודקים כל הצעה שוב מול ה-blocklist העדכני, כי הסרה לא יכולה לחכות ל-rebuild השעתי הבא. ה-blocklist קטן (עשרות אלפי תבניות), מקומפל ל-automaton של Aho-Corasick ונדחף לכל ה-nodes תוך שניות.</li>
 <li><strong>Prefixes רגישים</strong>: לשם של אדם מחזירים רק תבניות השלמה מתוך allow-list, או כלום.</li>
 </ul>
@@ -193,7 +193,7 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
   ],
   tradeoffs: [
     { en: "Precomputed top-K per prefix: O(1) lookups and trivial sharding, but ~10× more memory than a bare trie and freshness limited by the rebuild.",
-      he: "Top-K מחושב מראש לכל prefix: ‏lookups ב-O(1) ו-sharding פשוט, אבל פי ~10 יותר זיכרון מ-trie חשוף וטריות שמוגבלת על ידי ה-rebuild." },
+      he: "Top-K מחושב מראש לכל prefix: lookups ב-O(1) ו-sharding פשוט, אבל פי ~10 יותר זיכרון מ-trie חשוף וטריות שמוגבלת על ידי ה-rebuild." },
     { en: "Edge caching cuts origin load by ~60-70% and latency by tens of ms, but delays takedowns by up to the TTL — keep TTL short (minutes) and purge on legal blocks.",
       he: "Cache ב-edge מוריד ~60-70% מהעומס על ה-origin ועשרות ms מה-latency, אבל מעכב הסרות עד אורך ה-TTL — שומרים TTL קצר (דקות) ועושים purge בחסימות משפטיות." },
     { en: "Personalization improves click-through but breaks shared caching and raises privacy questions; merging on the client keeps both.",
@@ -209,7 +209,7 @@ Blocklist (config DB -> pushed to all serving nodes in seconds):
     { q: { en: "The single prefix \"a\" is a hot key — does it melt one shard?",
            he: "ה-prefix \"a\" לבדו הוא hot key — הוא ממיס shard אחד?" },
       a: { en: "Mostly no: 1-2 character prefixes are cached at the CDN and in each Suggest API instance's local LRU (seconds of TTL), so the shard sees a trickle. As extra protection, replicate the hottest few thousand prefixes to every shard and route them to any replica.",
-           he: "בעיקר לא: prefixes של 1-2 תווים יושבים ב-cache של ה-CDN וב-LRU מקומי בכל instance של ה-Suggest API ‏(TTL של שניות), כך שה-shard רואה טפטוף. כהגנה נוספת, משכפלים את כמה אלפי ה-prefixes הכי חמים לכל ה-shards ומנתבים אותם לכל replica." } },
+           he: "בעיקר לא: prefixes של 1-2 תווים יושבים ב-cache של ה-CDN וב-LRU מקומי בכל instance של ה-Suggest API (TTL של שניות), כך שה-shard רואה טפטוף. כהגנה נוספת, משכפלים את כמה אלפי ה-prefixes הכי חמים לכל ה-shards ומנתבים אותם לכל replica." } },
     { q: { en: "How would you handle Hebrew typed on an English keyboard layout?",
            he: "איך היית מטפל בעברית שהוקלדה במקלדת באנגלית?" },
       a: { en: "Map the prefix through the keyboard layout (\"ahk\" → \"שלו\") when it yields no or poor results in the typed script, and query both; rank the converted results slightly lower unless the user's locale is he-IL. It is cheap: a fixed 1:1 character table and one extra lookup.",
@@ -230,7 +230,7 @@ INFRA.designs.push({
     { en: "Purpose: search indexing, archiving, or a focused crawl (e.g. only news or product pages)? That decides prioritization.",
       he: "מטרה: אינדוקס לחיפוש, ארכוב, או crawl ממוקד (למשל רק חדשות או דפי מוצר)? זה קובע את סדר העדיפויות." },
     { en: "Volume: 1B pages/month fetched, of which how many new vs recrawls? Total known URLs? (assume 10B known URLs)",
-      he: "נפח: ‏1B דפים בחודש, כמה מהם חדשים וכמה recrawl? כמה URLs ידועים בסך הכל? (נניח 10B URLs ידועים)" },
+      he: "נפח: 1B דפים בחודש, כמה מהם חדשים וכמה recrawl? כמה URLs ידועים בסך הכל? (נניח 10B URLs ידועים)" },
     { en: "Content types: HTML only, or also PDFs, images, JavaScript-rendered pages (needs a headless browser, ~10-50× costlier)?",
       he: "סוגי תוכן: רק HTML, או גם PDF, תמונות ודפים שמרונדרים ב-JavaScript (צריך headless browser, יקר פי ~10-50)?" },
     { en: "What do we store — raw HTML for re-processing, or only extracted text and links?",
@@ -242,7 +242,7 @@ INFRA.designs.push({
     { en: "Fetch pages starting from seed URLs, extract links, and add new URLs to the frontier.",
       he: "להוריד דפים החל מ-seed URLs, לחלץ לינקים ולהוסיף URLs חדשים ל-frontier." },
     { en: "Obey robots.txt (Disallow, Crawl-delay) and limit concurrency per host.",
-      he: "לציית ל-robots.txt ‏(Disallow, ‏Crawl-delay) ולהגביל מקביליות לכל host." },
+      he: "לציית ל-robots.txt (Disallow, Crawl-delay) ולהגביל מקביליות לכל host." },
     { en: "Skip already-seen URLs and near-duplicate content.",
       he: "לדלג על URLs שכבר נראו ועל תוכן כמעט-כפול." },
     { en: "Store raw pages + metadata and publish them for the indexing pipeline; schedule recrawls by change rate and importance.",
@@ -250,7 +250,7 @@ INFRA.designs.push({
   ],
   nonFunctional: [
     { en: "Throughput: ~400 pages/s sustained, ~1,000 pages/s peak, scaling horizontally.",
-      he: "Throughput: ‏~400 דפים בשנייה באופן רציף, ‏~1,000 ב-peak, עם scale אופקי." },
+      he: "Throughput: ~400 דפים בשנייה באופן רציף, ~1,000 ב-peak, עם scale אופקי." },
     { en: "Politeness is a hard requirement: never more than ~1 request/s to a host by default — getting blocked or causing an outage at a small site is a failure.",
       he: "Politeness היא דרישה קשיחה: כברירת מחדל לא יותר מ-~1 בקשה בשנייה ל-host — להיחסם או להפיל אתר קטן זה כישלון." },
     { en: "Robust to bad input: malformed HTML, infinite URL spaces, slow servers, huge files.",
@@ -268,12 +268,12 @@ INFRA.designs.push({
 <li><strong>Politeness limit</strong>: at 1 req/s per host, 1,000 pages/s needs ≥1,000 different hosts active at once — the frontier must interleave hosts, never drain one site.</li>
 </ul>`,
     he: `<ul>
-<li><strong>קצב הורדה</strong>: ‏1B דפים ÷ ‏(30 × 86,400 שניות) ≈ <strong>~400 דפים בשנייה</strong>; מתכננים ל-1,000 בשנייה ב-peak.</li>
-<li><strong>רוחב פס</strong>: דף HTML ממוצע ~100KB לא דחוס (~30KB על הקו עם gzip או br). ‏400 × 100KB = ‏40MB/s ≈ <strong>320Mbps</strong> אחרי פענוח, ‏~100Mbps על הקו. זול.</li>
-<li><strong>אחסון</strong>: ‏1B × 100KB = <strong>100TB בחודש</strong> גולמי; דחוס (~4:1) ≈ <strong>25TB בחודש</strong> ב-object storage. שומרים 2-3 גרסאות אחרונות ← ‏~75TB.</li>
-<li><strong>URL-seen set</strong>: ‏10B URLs. סט מדויק של fingerprints של 8 בייט = ‏80GB; ‏Bloom filter עם 1% false positives צריך ~9.6 ביט ל-URL ≈ <strong>12GB</strong> — נכנס ל-RAM, מחולק ל-shards לפי hash של ה-host.</li>
-<li><strong>מקביליות</strong>: כל הורדה לוקחת ~0.5-2 שניות (DNS + TCP + TLS + שרתים איטיים). ‏1,000 דפים בשנייה × ~1.5 שניות ≈ <strong>1,500 חיבורים פתוחים במקביל</strong>. עם async I/O, ‏worker אחד מחזיק ~500 ← מספיקים כמה fetchers; ‏parsing ‏(~5-10ms CPU לדף) צריך ~10 vCPU. מריצים ~20 workers בשביל מרווח ובידוד.</li>
-<li><strong>מגבלת politeness</strong>: ב-1 בקשה בשנייה ל-host, ‏1,000 דפים בשנייה דורשים לפחות 1,000 hosts שונים פעילים בו-זמנית — ה-frontier חייב לשזור hosts ולעולם לא לרוקן אתר אחד.</li>
+<li><strong>קצב הורדה</strong>: 1B דפים ÷ (30 × 86,400 שניות) ≈ <strong>~400 דפים בשנייה</strong>; מתכננים ל-1,000 בשנייה ב-peak.</li>
+<li><strong>רוחב פס</strong>: דף HTML ממוצע ~100KB לא דחוס (~30KB על הקו עם gzip או br). 400 × 100KB = 40MB/s ≈ <strong>320Mbps</strong> אחרי פענוח, ~100Mbps על הקו. זול.</li>
+<li><strong>אחסון</strong>: 1B × 100KB = <strong>100TB בחודש</strong> גולמי; דחוס (~4:1) ≈ <strong>25TB בחודש</strong> ב-object storage. שומרים 2-3 גרסאות אחרונות ← ~75TB.</li>
+<li><strong>URL-seen set</strong>: 10B URLs. סט מדויק של fingerprints של 8 בייט = 80GB; Bloom filter עם 1% false positives צריך ~9.6 ביט ל-URL ≈ <strong>12GB</strong> — נכנס ל-RAM, מחולק ל-shards לפי hash של ה-host.</li>
+<li><strong>מקביליות</strong>: כל הורדה לוקחת ~0.5-2 שניות (DNS + TCP + TLS + שרתים איטיים). 1,000 דפים בשנייה × ~1.5 שניות ≈ <strong>1,500 חיבורים פתוחים במקביל</strong>. עם async I/O, worker אחד מחזיק ~500 ← מספיקים כמה fetchers; parsing (~5-10ms CPU לדף) צריך ~10 vCPU. מריצים ~20 workers בשביל מרווח ובידוד.</li>
+<li><strong>מגבלת politeness</strong>: ב-1 בקשה בשנייה ל-host, 1,000 דפים בשנייה דורשים לפחות 1,000 hosts שונים פעילים בו-זמנית — ה-frontier חייב לשזור hosts ולעולם לא לרוקן אתר אחד.</li>
 </ul>`
   },
   api: `Internal services, no public API:
@@ -335,17 +335,17 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
 <li><strong>Distribute by host</strong>: partition the frontier by <code>hash(host)</code> so a host's politeness state lives on exactly one frontier shard; no cross-node coordination is needed for rate limiting. Consider grouping by IP too — thousands of hosts on one shared server should share a budget.</li>
 <li><strong>Persistence</strong>: the frontier holds billions of URLs; keep only the head of each queue in memory and spill the rest to disk/KV. Workers <strong>lease</strong> URLs (60 s); an unacknowledged lease returns to the queue, so a crashed worker loses nothing.</li>
 </ul>`,
-        he: `<p>Queue ‏FIFO אחד נכשל פעמיים: הוא עושה crawl לפי סדר הגילוי (ספאם לפני ויקיפדיה) והוא מפציץ host אחד, כי לינקים מתקבצים לפי אתר. <strong>תכנון Mercator</strong> הקלאסי מפצל את ה-frontier לשניים:</p>
+        he: `<p>Queue FIFO אחד נכשל פעמיים: הוא עושה crawl לפי סדר הגילוי (ספאם לפני ויקיפדיה) והוא מפציץ host אחד, כי לינקים מתקבצים לפי אתר. <strong>תכנון Mercator</strong> הקלאסי מפצל את ה-frontier לשניים:</p>
 <ul>
 <li><strong>Front queues = עדיפות.</strong> Prioritizer משייך כל URL לאחד מ-N queues לפי חשיבות (הערכת PageRank, איכות הדומיין, קצב שינוי, עומק). ה-workers מושכים מ-queues בעדיפות גבוהה לעתים קרובות יותר (רנדומלי משוקלל).</li>
 <li><strong>Back queues = politeness.</strong> כל back queue מחזיק URLs של <em>host אחד בדיוק</em>. Min-heap לפי <code>next_allowed_at</code> אומר איזה host מותר להוריד הבא. אחרי הורדה קובעים <code>next_allowed_at = now + max(crawl_delay, 10 × last_fetch_time)</code> — שרתים איטיים מקבלים אוטומטית פחות בקשות.</li>
 <li><strong>פיזור לפי host</strong>: מחלקים את ה-frontier לפי <code>hash(host)</code> כך שה-state של politeness של host יושב ב-shard אחד בדיוק; לא צריך תיאום בין nodes בשביל rate limiting. כדאי לקבץ גם לפי IP — אלפי hosts על שרת משותף אחד צריכים לחלוק תקציב.</li>
-<li><strong>שמירה</strong>: ה-frontier מחזיק מיליארדי URLs; שומרים בזיכרון רק את הראש של כל queue ואת השאר מעבירים לדיסק או ל-KV. ה-workers מקבלים <strong>lease</strong> על URLs ‏(60 שניות); ‏lease שלא אושר חוזר ל-queue, כך ש-worker שקרס לא מאבד כלום.</li>
+<li><strong>שמירה</strong>: ה-frontier מחזיק מיליארדי URLs; שומרים בזיכרון רק את הראש של כל queue ואת השאר מעבירים לדיסק או ל-KV. ה-workers מקבלים <strong>lease</strong> על URLs (60 שניות); lease שלא אושר חוזר ל-queue, כך ש-worker שקרס לא מאבד כלום.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Dedup: Bloom filter for URLs, SimHash for content", he: "Dedup: ‏Bloom filter ל-URLs, ‏SimHash לתוכן" },
+      h: { en: "Dedup: Bloom filter for URLs, SimHash for content", he: "Dedup: Bloom filter ל-URLs, SimHash לתוכן" },
       body: {
         en: `<ul>
 <li><strong>Normalize first</strong>: lowercase scheme and host, drop default ports and <code>#fragments</code>, resolve <code>../</code>, sort query params, strip tracking params (<code>utm_*</code>, <code>fbclid</code>), honor <code>&lt;link rel="canonical"&gt;</code>. Without this, one page appears under dozens of URLs.</li>
@@ -355,16 +355,16 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
 <li>304 Not Modified via <code>ETag</code>/<code>If-Modified-Since</code> saves the download entirely for unchanged pages.</li>
 </ul>`,
         he: `<ul>
-<li><strong>קודם לנרמל</strong>: lowercase ל-scheme ול-host, הסרת ports ברירת מחדל ו-<code>#fragments</code>, פתרון של <code>../</code>, מיון query params, הסרת פרמטרי מעקב (<code>utm_*</code>, ‏<code>fbclid</code>), וכיבוד של <code>&lt;link rel="canonical"&gt;</code>. בלי זה, דף אחד מופיע תחת עשרות URLs.</li>
-<li><strong>בדיקת URL-seen</strong>: ‏Bloom filter עונה "בטוח חדש" או "כנראה נראה" בלי false negatives. שיעור false positive של 1% אומר ש-1% מה-URLs החדשים באמת ידולגו — מקובל ל-crawl של חיפוש (כנראה יתגלו שוב דרך לינקים אחרים); לארכיון, מאמתים positives מול <code>url_state</code>.</li>
+<li><strong>קודם לנרמל</strong>: lowercase ל-scheme ול-host, הסרת ports ברירת מחדל ו-<code>#fragments</code>, פתרון של <code>../</code>, מיון query params, הסרת פרמטרי מעקב (<code>utm_*</code>, <code>fbclid</code>), וכיבוד של <code>&lt;link rel="canonical"&gt;</code>. בלי זה, דף אחד מופיע תחת עשרות URLs.</li>
+<li><strong>בדיקת URL-seen</strong>: Bloom filter עונה "בטוח חדש" או "כנראה נראה" בלי false negatives. שיעור false positive של 1% אומר ש-1% מה-URLs החדשים באמת ידולגו — מקובל ל-crawl של חיפוש (כנראה יתגלו שוב דרך לינקים אחרים); לארכיון, מאמתים positives מול <code>url_state</code>.</li>
 <li><strong>כפילות תוכן מדויקת</strong>: עושים hash ל-body המנורמל (SHA-256 או xxHash של 64 ביט); mirrors זהים מתאחדים ל-URL קנוני אחד.</li>
 <li><strong>כמעט-כפילות</strong>: דפים שנבדלים רק בתאריך, בבלוק פרסומות או ב-session ID. <strong>SimHash</strong> הופך את ה-shingles של הדף ל-fingerprint של 64 ביט שבו מסמכים דומים נבדלים במעט ביטים; הסף הקלאסי של Google הוא <strong>Hamming distance של עד 3</strong>. כדי למצוא מועמדים מהר מחלקים את 64 הביטים ל-4 רצועות של 16: שני fingerprints במרחק עד 3 חייבים להיות זהים לפחות ברצועה אחת (עקרון שובך היונים), אז מאנדקסים כל רצועה.</li>
-<li>‏304 Not Modified בעזרת <code>ETag</code> או <code>If-Modified-Since</code> חוסך את כל ההורדה לדפים שלא השתנו.</li>
+<li>304 Not Modified בעזרת <code>ETag</code> או <code>If-Modified-Since</code> חוסך את כל ההורדה לדפים שלא השתנו.</li>
 </ul>`
       }
     },
     {
-      h: { en: "robots.txt, DNS and the fetcher's survival kit", he: "robots.txt, ‏DNS וערכת ההישרדות של ה-fetcher" },
+      h: { en: "robots.txt, DNS and the fetcher's survival kit", he: "robots.txt, DNS וערכת ההישרדות של ה-fetcher" },
       body: {
         en: `<ul>
 <li><strong>robots.txt</strong>: fetch once per host, cache ~24 h, match the most specific User-agent group. A 4xx means "no restrictions"; a 5xx or timeout means "assume full disallow" for a while (RFC 9309). Respect <code>Crawl-delay</code> and sitemaps as URL sources.</li>
@@ -374,11 +374,11 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
 <li><strong>Identify yourself</strong>: a clear User-Agent with a contact URL, published IP ranges, and a reverse-DNS name so admins can verify you instead of blocking you.</li>
 </ul>`,
         he: `<ul>
-<li><strong>robots.txt</strong>: מורידים פעם אחת לכל host, שומרים ב-cache ל-~24 שעות, ומתאימים לקבוצת User-agent הכי ספציפית. 4xx אומר "אין הגבלות"; ‏5xx או timeout אומר "להניח Disallow מלא" לזמן מה (RFC 9309). מכבדים את <code>Crawl-delay</code> ומשתמשים ב-sitemaps כמקור ל-URLs.</li>
-<li><strong>DNS הוא צוואר בקבוק נסתר</strong>: ‏1,000 הורדות בשנייה על הרבה hosts זה מאות lookups בשנייה; resolvers ציבוריים יגבילו אותך וכל lookup מוסיף 20-200ms. מריצים caching resolver מקומי (Unbound) בכל worker node, מכבדים TTLs עם רצפה (~5 דקות), ועושים resolve מראש ל-hosts שה-queue שלהם עומד להגיע לתורו.</li>
-<li><strong>Timeouts ומגבלות</strong>: connect של 5 שניות, סה"כ 30 שניות, ‏body מקסימלי 10MB (חותכים), עד 5 redirects, ומקבלים רק <code>text/html</code> וסוגים מאושרים. ‏host איטי אחד לעולם לא מחזיק thread של worker — ‏async I/O בכל מקום.</li>
-<li><strong>Backoff לפי סימנים</strong>: ‏429 או 503 ← exponential backoff ל-host הזה וכיבוד של <code>Retry-After</code>; שיעור שגיאות עולה ← חוצים את המקביליות שלו.</li>
-<li><strong>להזדהות</strong>: ‏User-Agent ברור עם URL ליצירת קשר, טווחי IP מפורסמים ושם reverse-DNS, כדי שאדמינים יוכלו לאמת אותך במקום לחסום.</li>
+<li><strong>robots.txt</strong>: מורידים פעם אחת לכל host, שומרים ב-cache ל-~24 שעות, ומתאימים לקבוצת User-agent הכי ספציפית. 4xx אומר "אין הגבלות"; 5xx או timeout אומר "להניח Disallow מלא" לזמן מה (RFC 9309). מכבדים את <code>Crawl-delay</code> ומשתמשים ב-sitemaps כמקור ל-URLs.</li>
+<li><strong>DNS הוא צוואר בקבוק נסתר</strong>: 1,000 הורדות בשנייה על הרבה hosts זה מאות lookups בשנייה; resolvers ציבוריים יגבילו אותך וכל lookup מוסיף 20-200ms. מריצים caching resolver מקומי (Unbound) בכל worker node, מכבדים TTLs עם רצפה (~5 דקות), ועושים resolve מראש ל-hosts שה-queue שלהם עומד להגיע לתורו.</li>
+<li><strong>Timeouts ומגבלות</strong>: connect של 5 שניות, סה"כ 30 שניות, body מקסימלי 10MB (חותכים), עד 5 redirects, ומקבלים רק <code>text/html</code> וסוגים מאושרים. host איטי אחד לעולם לא מחזיק thread של worker — async I/O בכל מקום.</li>
+<li><strong>Backoff לפי סימנים</strong>: 429 או 503 ← exponential backoff ל-host הזה וכיבוד של <code>Retry-After</code>; שיעור שגיאות עולה ← חוצים את המקביליות שלו.</li>
+<li><strong>להזדהות</strong>: User-Agent ברור עם URL ליצירת קשר, טווחי IP מפורסמים ושם reverse-DNS, כדי שאדמינים יוכלו לאמת אותך במקום לחסום.</li>
 </ul>`
       }
     },
@@ -391,10 +391,10 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
 <li>Calendars (<code>/calendar?month=2026-12</code> → next → next… forever), faceted search combinations, session IDs in paths, <code>/a/b/a/b/a/b/</code> loops from relative links.</li>
 <li><strong>Defenses</strong>: max URL length (~2,000 chars), max path depth (~15), repeated path segments rule, per-host page budget scaled by host importance (e.g. 1,000 pages for an unknown domain), and stop expanding a host whose new pages are mostly near-duplicates by SimHash.</li>
 </ul>`,
-        he: `<p><strong>Recrawl</strong>: עם 10B URLs ידועים ו-1B הורדות בחודש אפשר לבקר מחדש רק ב-10% בחודש, אז משקיעים את התקציב איפה שזה חשוב. מעריכים לכל דף קצב שינוי λ מההיסטוריה (השתנה k מתוך n הביקורים האחרונים — מודל Poisson), וקובעים את המרווח הבא ≈ ‏1/λ, חתוך בין 5 דקות (דפי בית של חדשות) ל-6 חודשים, ומשוקלל לפי חשיבות. ‏Sitemaps עם <code>lastmod</code> ו-push signals ‏(IndexNow, ‏RSS או WebSub) עדיפים על ניחוש.</p>
+        he: `<p><strong>Recrawl</strong>: עם 10B URLs ידועים ו-1B הורדות בחודש אפשר לבקר מחדש רק ב-10% בחודש, אז משקיעים את התקציב איפה שזה חשוב. מעריכים לכל דף קצב שינוי λ מההיסטוריה (השתנה k מתוך n הביקורים האחרונים — מודל Poisson), וקובעים את המרווח הבא ≈ 1/λ, חתוך בין 5 דקות (דפי בית של חדשות) ל-6 חודשים, ומשוקלל לפי חשיבות. Sitemaps עם <code>lastmod</code> ו-push signals (IndexNow, RSS או WebSub) עדיפים על ניחוש.</p>
 <p><strong>מלכודות</strong> הן מרחבי URL אינסופיים, בטעות או בכוונה:</p>
 <ul>
-<li>לוחות שנה (<code>/calendar?month=2026-12</code> ← הבא ← הבא… לנצח), צירופים של faceted search, ‏session IDs בתוך ה-path, ולולאות <code>/a/b/a/b/a/b/</code> מלינקים יחסיים.</li>
+<li>לוחות שנה (<code>/calendar?month=2026-12</code> ← הבא ← הבא… לנצח), צירופים של faceted search, session IDs בתוך ה-path, ולולאות <code>/a/b/a/b/a/b/</code> מלינקים יחסיים.</li>
 <li><strong>הגנות</strong>: אורך URL מקסימלי (~2,000 תווים), עומק path מקסימלי (~15), חוק נגד segments חוזרים ב-path, תקציב דפים לכל host לפי חשיבות ה-host (למשל 1,000 דפים לדומיין לא מוכר), ועצירת התרחבות ב-host שרוב הדפים החדשים שלו הם כמעט-כפילויות לפי SimHash.</li>
 </ul>`
       }
@@ -402,7 +402,7 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
   ],
   tradeoffs: [
     { en: "Bloom filter vs exact URL store: 12 GB in RAM vs 80+ GB on disk lookups, at the cost of skipping ~1% of new URLs.",
-      he: "Bloom filter מול אחסון URLs מדויק: ‏12GB ב-RAM מול 80GB ומעלה עם lookups בדיסק, במחיר דילוג על ~1% מה-URLs החדשים." },
+      he: "Bloom filter מול אחסון URLs מדויק: 12GB ב-RAM מול 80GB ומעלה עם lookups בדיסק, במחיר דילוג על ~1% מה-URLs החדשים." },
     { en: "Breadth (discover new sites) vs freshness (recrawl known important pages): one fixed fetch budget split between the two.",
       he: "רוחב (לגלות אתרים חדשים) מול טריות (recrawl לדפים חשובים ידועים): תקציב הורדות קבוע אחד שמתחלק בין השניים." },
     { en: "Rendering JavaScript gets SPA content but costs ~10-50× more CPU per page; render only hosts whose raw HTML is near-empty.",
@@ -414,7 +414,7 @@ Raw pages: s3://crawl/2026/11/14/<shard>/<warc-file>.warc.gz   (WARC format, ~1 
     { q: { en: "A site owner complains you're overloading their server. What happened and what do you change?",
            he: "בעל אתר מתלונן שאתה מעמיס על השרת שלו. מה קרה ומה משנים?" },
       a: { en: "Usually many hostnames (shop.example.com, img.example.com, thousands of customer subdomains) resolve to the same IP, and politeness was enforced per hostname only. Enforce a second budget per IP / per registered domain (eTLD+1), adapt to response time (slower responses → longer delay), and offer a self-service crawl-rate setting. Short term: pause the domain immediately.",
-           he: "בדרך כלל הרבה hostnames ‏(shop.example.com, ‏img.example.com, אלפי subdomains של לקוחות) מצביעים לאותו IP, וה-politeness נאכף רק לפי hostname. אוכפים תקציב שני לכל IP או לכל דומיין רשום (eTLD+1), מתאימים לזמן התגובה (תגובות איטיות ← השהיה ארוכה יותר), ומציעים הגדרת קצב crawl בשירות עצמי. בטווח הקצר: עוצרים מיד את הדומיין." } },
+           he: "בדרך כלל הרבה hostnames (shop.example.com, img.example.com, אלפי subdomains של לקוחות) מצביעים לאותו IP, וה-politeness נאכף רק לפי hostname. אוכפים תקציב שני לכל IP או לכל דומיין רשום (eTLD+1), מתאימים לזמן התגובה (תגובות איטיות ← השהיה ארוכה יותר), ומציעים הגדרת קצב crawl בשירות עצמי. בטווח הקצר: עוצרים מיד את הדומיין." } },
     { q: { en: "How do you scale the URL-seen Bloom filter past one machine and survive restarts?",
            he: "איך מגדילים את ה-Bloom filter של URL-seen מעבר למכונה אחת ושורדים restarts?" },
       a: { en: "Shard it by hash(host) together with the frontier, so the check is local to the frontier node that will enqueue the URL. Snapshot each shard to disk periodically and replay URLs enqueued since the snapshot from the frontier log. When a shard nears its design capacity (false-positive rate climbing), add a new, larger filter layer (scalable Bloom filter) rather than rebuilding.",
@@ -439,13 +439,13 @@ INFRA.designs.push({
     { en: "Reserved seating (pick seat 14 in row F) or general admission (just a count per section)? It changes the contention model completely.",
       he: "מקומות מסומנים (בוחרים כיסא 14 בשורה F) או כניסה כללית (רק כמות לכל אזור)? זה משנה לגמרי את מודל ה-contention." },
     { en: "Peak: how many users at on-sale and how many seats? (assume 2M users in 10 minutes, 50K seats, max 6 tickets per order)",
-      he: "Peak: כמה משתמשים בפתיחת המכירה וכמה מקומות? (נניח 2M משתמשים ב-10 דקות, ‏50K מקומות, עד 6 כרטיסים להזמנה)" },
+      he: "Peak: כמה משתמשים בפתיחת המכירה וכמה מקומות? (נניח 2M משתמשים ב-10 דקות, 50K מקומות, עד 6 כרטיסים להזמנה)" },
     { en: "How long may a user hold seats while paying? (assume 8 minutes, then they're released)",
       he: "כמה זמן משתמש יכול להחזיק מקומות בזמן התשלום? (נניח 8 דקות, ואז הם משתחררים)" },
     { en: "Fairness: first-come-first-served, randomized queue for everyone who arrived before 10:00, presale codes, verified fans?",
-      he: "הוגנות: מי שבא ראשון, תור אקראי לכל מי שהגיע לפני 10:00, קודי presale, ‏verified fans?" },
+      he: "הוגנות: מי שבא ראשון, תור אקראי לכל מי שהגיע לפני 10:00, קודי presale, verified fans?" },
     { en: "Payment provider: external (Stripe/Adyen) with its own latency and failure modes? 3-D Secure redirects?",
-      he: "ספק תשלומים: חיצוני (Stripe או Adyen) עם latency ומצבי כשל משלו? ‏redirects של 3-D Secure?" },
+      he: "ספק תשלומים: חיצוני (Stripe או Adyen) עם latency ומצבי כשל משלו? redirects של 3-D Secure?" },
     { en: "Resale and dynamic pricing in scope, or only primary sales?",
       he: "Resale ו-dynamic pricing בתוך ה-scope, או רק מכירה ראשונית?" }
   ],
@@ -479,12 +479,12 @@ INFRA.designs.push({
 <li><strong>Queue state</strong>: 2M entries × ~100 B ≈ 200 MB — fits in a Redis sorted set; the waiting-room page itself is static and served from the CDN.</li>
 </ul>`,
     he: `<ul>
-<li><strong>הגעה</strong>: ‏2M משתמשים ב-~10 דקות ≈ <strong>3,300 משתמשים חדשים בשנייה</strong>, ובדקה הראשונה הרבה יותר (~20K בשנייה כשכולם עושים refresh ב-10:00:00).</li>
-<li><strong>ביקוש מול היצע</strong>: ‏50K מקומות ÷ ‏~3.5 כרטיסים להזמנה ≈ <strong>~14K הזמנות</strong> בלבד יכולות להצליח. ‏2M משתמשים שרודפים אחרי 14K הזמנות ← יותר מ-99% יצאו בידיים ריקות; התפקיד של המערכת הוא להגיד את זה מהר ובהוגנות, לא לתת ל-2M אנשים להפציץ את ה-DB של המקומות.</li>
+<li><strong>הגעה</strong>: 2M משתמשים ב-~10 דקות ≈ <strong>3,300 משתמשים חדשים בשנייה</strong>, ובדקה הראשונה הרבה יותר (~20K בשנייה כשכולם עושים refresh ב-10:00:00).</li>
+<li><strong>ביקוש מול היצע</strong>: 50K מקומות ÷ ~3.5 כרטיסים להזמנה ≈ <strong>~14K הזמנות</strong> בלבד יכולות להצליח. 2M משתמשים שרודפים אחרי 14K הזמנות ← יותר מ-99% יצאו בידיים ריקות; התפקיד של המערכת הוא להגיד את זה מהר ובהוגנות, לא לתת ל-2M אנשים להפציץ את ה-DB של המקומות.</li>
 <li><strong>קצב הכנסה</strong>: checkout לוקח ~3-5 דקות. כדי להחזיק ~5K משתמשים בשלב "בחירת מקומות" בו-זמנית, מכניסים ~<strong>1,000-2,000 משתמשים בדקה</strong>. האירוע נמכר בערך תוך 15-30 דקות; התור אומר לכל השאר את המיקום שלהם וזמן המתנה משוער.</li>
-<li><strong>קריאות של מפת המקומות</strong>: ‏5K משתמשים שהוכנסו ועושים refresh כל ~3 שניות ≈ ‏1.7K בקשות בשנייה למפה — זניח אם מגישים מ-bitmap זמינות ב-cache: ‏50K מקומות × 2 ביט (פנוי, מוחזק, נמכר) ≈ <strong>12.5KB לאירוע</strong>.</li>
-<li><strong>כתיבות hold</strong>: ‏~14K holds מוצלחים ועוד פי כמה התנגשויות ≈ <strong>~100-300 ניסיונות hold בשנייה</strong> ב-peak, מרוכזים באזורים הטובים — ה-hot spot הוא כמה אלפי שורות.</li>
-<li><strong>State של התור</strong>: ‏2M רשומות × ~100B ≈ ‏200MB — נכנס ל-sorted set של Redis; דף חדר ההמתנה עצמו סטטי ומוגש מה-CDN.</li>
+<li><strong>קריאות של מפת המקומות</strong>: 5K משתמשים שהוכנסו ועושים refresh כל ~3 שניות ≈ 1.7K בקשות בשנייה למפה — זניח אם מגישים מ-bitmap זמינות ב-cache: 50K מקומות × 2 ביט (פנוי, מוחזק, נמכר) ≈ <strong>12.5KB לאירוע</strong>.</li>
+<li><strong>כתיבות hold</strong>: ~14K holds מוצלחים ועוד פי כמה התנגשויות ≈ <strong>~100-300 ניסיונות hold בשנייה</strong> ב-peak, מרוכזים באזורים הטובים — ה-hot spot הוא כמה אלפי שורות.</li>
+<li><strong>State של התור</strong>: 2M רשומות × ~100B ≈ 200MB — נכנס ל-sorted set של Redis; דף חדר ההמתנה עצמו סטטי ומוגש מה-CDN.</li>
 </ul>`
   },
   api: `Waiting room (edge):
@@ -542,7 +542,7 @@ Redis:
              outbox -> Kafka -> ticket issuer, email, analytics, seat-map updater`,
   deepDives: [
     {
-      h: { en: "Overselling prevention: holds as conditional updates", he: "מניעת overselling: ‏holds כ-conditional updates" },
+      h: { en: "Overselling prevention: holds as conditional updates", he: "מניעת overselling: holds כ-conditional updates" },
       body: {
         en: `<p>The core invariant: a seat moves <code>available → held → sold</code>, and only one hold can win. Do it in the <strong>database, atomically</strong>, not with a read-then-write in application code (two requests both read "available" and both write "held" — the classic race).</p>
 <pre>BEGIN;
@@ -574,9 +574,9 @@ COMMIT;</pre>
 <ul>
 <li><strong>הכל או כלום</strong>: קבוצה של 4 מקומות צמודים או שכולם מוחזקים או שאף אחד — ה-rollback מבטיח את זה.</li>
 <li><strong>תפוגה עצלה</strong> בנויה לתוך ה-WHERE (hold שפג שווה למקום פנוי), כך שהנכונות לא תלויה ב-worker של התפוגה; ה-worker רק מעדכן את מפת המקומות מהר יותר.</li>
-<li><strong>אישור</strong> הוא עוד conditional update: <code>SET status='sold', order_id=$o WHERE hold_id=$hold AND status='held'</code>. אם ה-hold פג ומישהו אחר תפס את המקום, ‏0 שורות ← מחזירים את הכסף אוטומטית.</li>
+<li><strong>אישור</strong> הוא עוד conditional update: <code>SET status='sold', order_id=$o WHERE hold_id=$hold AND status='held'</code>. אם ה-hold פג ומישהו אחר תפס את המקום, 0 שורות ← מחזירים את הכסף אוטומטית.</li>
 <li><strong>למה לא רק locks ב-Redis?</strong> <code>SET seat NX PX 480000</code> מהיר וטוב כמסנן קדמי, אבל failover של Redis יכול לאבד כתיבות אחרונות; ה-conditional update ב-DB נשאר ה-source of truth. משתמשים ב-Redis כדי לדחות התנגשויות ברורות לפני שהן נוגעות ב-Postgres.</li>
-<li><strong>Contention</strong>: ‏~300 ניסיונות hold בשנייה על אירוע אחד זה נוח ל-primary יחיד של Postgres (ה-row locks הם לכל מקום, טרנזקציה לוקחת ~2-5ms). מחלקים לפי <code>event_id</code> כדי שמכירה ענקית אחת לא תפגע באירועים אחרים.</li>
+<li><strong>Contention</strong>: ~300 ניסיונות hold בשנייה על אירוע אחד זה נוח ל-primary יחיד של Postgres (ה-row locks הם לכל מקום, טרנזקציה לוקחת ~2-5ms). מחלקים לפי <code>event_id</code> כדי שמכירה ענקית אחת לא תפגע באירועים אחרים.</li>
 </ul>`
       }
     },
@@ -594,10 +594,10 @@ COMMIT;</pre>
         he: `<p>אי אפשר לעשות scale למלאי המקומות ל-2M משתמשים במקביל — וגם לא צריך, כי רק ~14K הזמנות יכולות להצליח. חדר ההמתנה הופך spike לזרימה מבוקרת:</p>
 <ul>
 <li><strong>לפני פתיחת המכירה</strong>: משתמשים שמגיעים מוקדם מקבלים queue token; ב-10:00 כולם מקבלים <strong>מיקום אקראי</strong> (הוגן יותר מ"מי עשה refresh ב-09:59:59.9", וזה מבטל את התמריץ להפציץ refresh). מאחרים נכנסים לסוף התור לפי סדר הגעה.</li>
-<li><strong>דף התור סטטי</strong> ‏(CDN), ועושה polling ל-<code>GET /queue/{token}</code> כל 15-30 שניות עם jitter. ‏2M משתמשים ÷ 20 שניות ≈ ‏100K בקשות בשנייה של lookups זעירים ב-Redis — או דוחפים עדכוני מיקום דרך SSE כדי לחסוך polling.</li>
-<li><strong>Admission control</strong>: controller מכניס N משתמשים בדקה ומתאים את N לפי הבריאות למטה (p99 של ההזמנות, CPU של ה-DB, ‏checkouts פעילים). משתמשים שהוכנסו מקבלים <strong>JWT חתום ומוגבל לאירוע</strong> לכ-15 דקות; ה-gateway דוחה קריאות הזמנה בלעדיו, כך שאי אפשר לעקוף את התור.</li>
+<li><strong>דף התור סטטי</strong> (CDN), ועושה polling ל-<code>GET /queue/{token}</code> כל 15-30 שניות עם jitter. 2M משתמשים ÷ 20 שניות ≈ 100K בקשות בשנייה של lookups זעירים ב-Redis — או דוחפים עדכוני מיקום דרך SSE כדי לחסוך polling.</li>
+<li><strong>Admission control</strong>: controller מכניס N משתמשים בדקה ומתאים את N לפי הבריאות למטה (p99 של ההזמנות, CPU של ה-DB, checkouts פעילים). משתמשים שהוכנסו מקבלים <strong>JWT חתום ומוגבל לאירוע</strong> לכ-15 דקות; ה-gateway דוחה קריאות הזמנה בלעדיו, כך שאי אפשר לעקוף את התור.</li>
 <li><strong>לעצור מוקדם</strong>: כשהמלאי שנשאר (כולל holds פעילים שעוד עלולים לפוג) מגיע לאפס, אומרים לתור "sold out — מקומות מוחזקים עשויים להשתחרר" במקום להשאיר 1.5M אנשים לחכות לשום דבר.</li>
-<li>קיימות אפשרויות managed: ‏Cloudflare Waiting Room, ‏Queue-it, ופתרון ה-virtual waiting room של AWS.</li>
+<li>קיימות אפשרויות managed: Cloudflare Waiting Room, Queue-it, ופתרון ה-virtual waiting room של AWS.</li>
 </ul>`
       }
     },
@@ -615,8 +615,8 @@ COMMIT;</pre>
 <li><strong>Idempotency keys מקצה לקצה</strong>: ה-client שולח <code>Idempotency-Key</code> ב-checkout; לשורת ההזמנה יש עליו UNIQUE constraint, ואותו מפתח עובר ל-Stripe או Adyen. דאבל-קליק או retry אחרי timeout מחזירים את אותה הזמנה ולעולם לא מחייבים פעמיים.</li>
 <li><strong>Authorize ואז capture</strong>: עושים authorize לכרטיס (שמירת הסכום), מאשרים את המקומות עם ה-conditional update, ואז capture. אם אישור המקום נכשל (ה-hold פג והמקום נתפס), מבטלים את ה-authorization — המשתמש לעולם לא מחויב על מקום שלא קיבל.</li>
 <li><strong>להאריך את ה-hold בתחילת התשלום</strong>: כשה-checkout מתחיל, מאריכים את <code>hold_expires_at</code> בכמה דקות (פעם אחת) כדי ש-flow איטי של 3-D Secure לא יפסיד ב-race. שמים תקרה קשיחה כדי שאי אפשר יהיה להחזיק holds לנצח.</li>
-<li><strong>ה-webhooks הם האמת</strong>: הדפדפן יכול להיסגר אחרי התשלום. ה-webhook של הספק (עם dedup לפי <code>provider_payment_id</code> UNIQUE) מקדם את ההזמנה ל-CONFIRMED; ‏job של reconciliation שואל את הספק על הזמנות שתקועות ב-PAYMENT_PENDING יותר מ-15 דקות.</li>
-<li><strong>Side effects דרך outbox</strong>: טרנזקציית האישור כותבת שורת outbox; ‏relay מפרסם "order confirmed" ל-Kafka בשביל הנפקת כרטיסים ומייל. אין "ה-DB עשה commit אבל המייל אבד" או "המייל נשלח אבל ה-DB עשה rollback".</li>
+<li><strong>ה-webhooks הם האמת</strong>: הדפדפן יכול להיסגר אחרי התשלום. ה-webhook של הספק (עם dedup לפי <code>provider_payment_id</code> UNIQUE) מקדם את ההזמנה ל-CONFIRMED; job של reconciliation שואל את הספק על הזמנות שתקועות ב-PAYMENT_PENDING יותר מ-15 דקות.</li>
+<li><strong>Side effects דרך outbox</strong>: טרנזקציית האישור כותבת שורת outbox; relay מפרסם "order confirmed" ל-Kafka בשביל הנפקת כרטיסים ומייל. אין "ה-DB עשה commit אבל המייל אבד" או "המייל נשלח אבל ה-DB עשה rollback".</li>
 </ul>`
       }
     },
@@ -632,9 +632,9 @@ COMMIT;</pre>
 </ul>`,
         he: `<p>באירועים חמים, רוב התנועה המוקדמת יכולה להיות bots. בונים שכבות הגנה, מהזולה ליקרה:</p>
 <ul>
-<li><strong>Edge</strong>: ‏WAF + bot management ‏(fingerprints של TLS או JA4, סדר headers, מוניטין IP, ‏ASNs של datacenters), ו-challenge ‏(CAPTCHA או Turnstile) בכניסה לתור — לא ב-checkout, שם הוא פוגע הכי הרבה במשתמשים אמיתיים.</li>
+<li><strong>Edge</strong>: WAF + bot management (fingerprints של TLS או JA4, סדר headers, מוניטין IP, ASNs של datacenters), ו-challenge (CAPTCHA או Turnstile) בכניסה לתור — לא ב-checkout, שם הוא פוגע הכי הרבה במשתמשים אמיתיים.</li>
 <li><strong>זהות</strong>: queue token אחד לכל חשבון מאומת (אימות טלפון, גיל החשבון, היסטוריית רכישות); הרשמת "verified fan" ל-presale ימים לפני, עם הזמנות בהגרלה.</li>
-<li><strong>מגבלות</strong>: עד 6 כרטיסים לחשבון ולכרטיס אשראי לכל אירוע; ‏rate limits לכל חשבון, מכשיר ו-BIN של כרטיס; זיהוי הרבה חשבונות שחולקים כרטיס או כתובת.</li>
+<li><strong>מגבלות</strong>: עד 6 כרטיסים לחשבון ולכרטיס אשראי לכל אירוע; rate limits לכל חשבון, מכשיר ו-BIN של כרטיס; זיהוי הרבה חשבונות שחולקים כרטיס או כתובת.</li>
 <li><strong>להפוך resale לפחות רווחי</strong>: כרטיסים לא ניתנים להעברה או כרטיסי מובייל מתחלפים (ה-QR משתנה כל 15-30 שניות), ו-resale רשמי עם תקרת מחיר.</li>
 </ul>`
       }
@@ -648,7 +648,7 @@ COMMIT;</pre>
 <li><strong>General admission</strong> is easier: a counter per section, decremented with <code>UPDATE sections SET remaining = remaining - $n WHERE remaining &gt;= $n</code>, or pre-split the count into several sub-counters to avoid one hot row.</li>
 </ul>`,
         he: `<ul>
-<li><strong>להוריד את נתיב הקריאה מה-DB</strong>: מחזיקים ב-Redis ‏bitmap של 2 ביט למקום עם מספר גרסה, שמתעדכן מה-stream של outbox או CDC ‏(~100ms מאחור). ה-clients מביאים את ה-bitmap ‏(12.5KB, ניתן ל-cache לשנייה-שתיים) ומחילים deltas שנדחפים דרך SSE או WebSocket. מפה לא עדכנית רק אומרת ש-hold יחזיר 409 — הנכונות נמצאת ב-DB.</li>
+<li><strong>להוריד את נתיב הקריאה מה-DB</strong>: מחזיקים ב-Redis bitmap של 2 ביט למקום עם מספר גרסה, שמתעדכן מה-stream של outbox או CDC (~100ms מאחור). ה-clients מביאים את ה-bitmap (12.5KB, ניתן ל-cache לשנייה-שתיים) ומחילים deltas שנדחפים דרך SSE או WebSocket. מפה לא עדכנית רק אומרת ש-hold יחזיר 409 — הנכונות נמצאת ב-DB.</li>
 <li><strong>אזורים חמים</strong>: כולם רוצים את השורות הראשונות, אז רוב ה-holds מתנגשים שם. בדקות הראשונות מציעים "best available" (השרת בוחר מקומות באזור) במקום בחירה חופשית — זה מפזר עומס ומקצר לולאות של 409. בוחרים מקומות עם <code>FOR UPDATE SKIP LOCKED</code> כדי שבקשות מקבילות ייקחו מקומות שונים במקום לחכות אחת לשנייה.</li>
 <li><strong>כניסה כללית</strong> קלה יותר: counter לכל אזור, שיורד עם <code>UPDATE sections SET remaining = remaining - $n WHERE remaining &gt;= $n</code>, או מפצלים מראש את הכמות לכמה sub-counters כדי להימנע משורה חמה אחת.</li>
 </ul>`
@@ -657,31 +657,31 @@ COMMIT;</pre>
   ],
   tradeoffs: [
     { en: "Pick-your-seat is what fans want but maximizes contention on the same rows; best-available spreads load and sells out faster with fewer failed holds.",
-      he: "בחירת מקום חופשית זה מה שמעריצים רוצים, אבל היא ממקסמת contention על אותן שורות; ‏best-available מפזר עומס ומוכר מהר יותר עם פחות holds שנכשלו." },
+      he: "בחירת מקום חופשית זה מה שמעריצים רוצים, אבל היא ממקסמת contention על אותן שורות; best-available מפזר עומס ומוכר מהר יותר עם פחות holds שנכשלו." },
     { en: "Longer hold TTL = fewer users losing seats mid-payment, but more seats locked by abandoned carts and by bots; 8 minutes plus one extension is a common middle.",
-      he: "TTL ארוך יותר ל-hold = פחות משתמשים שמאבדים מקומות באמצע תשלום, אבל יותר מקומות נעולים על ידי עגלות נטושות ו-bots; ‏8 דקות ועוד הארכה אחת זה אמצע נפוץ." },
+      he: "TTL ארוך יותר ל-hold = פחות משתמשים שמאבדים מקומות באמצע תשלום, אבל יותר מקומות נעולים על ידי עגלות נטושות ו-bots; 8 דקות ועוד הארכה אחת זה אמצע נפוץ." },
     { en: "Random queue positions are fair and stop refresh storms, but feel arbitrary to people who 'came first'; communicate the rule up front.",
       he: "מיקומים אקראיים בתור הוגנים ועוצרים סערות refresh, אבל מרגישים שרירותיים למי ש'הגיע ראשון'; מסבירים את החוק מראש." },
     { en: "Postgres conditional updates give simple, strong correctness at a few hundred writes/s per event; Redis-first holds go faster but need the DB as a backstop anyway.",
-      he: "Conditional updates ב-Postgres נותנים נכונות פשוטה וחזקה בכמה מאות כתיבות בשנייה לאירוע; ‏holds שמתחילים ב-Redis מהירים יותר אבל צריכים את ה-DB כגיבוי בכל מקרה." }
+      he: "Conditional updates ב-Postgres נותנים נכונות פשוטה וחזקה בכמה מאות כתיבות בשנייה לאירוע; holds שמתחילים ב-Redis מהירים יותר אבל צריכים את ה-DB כגיבוי בכל מקרה." }
   ],
   followUps: [
     { q: { en: "The payment succeeded at the provider but your service crashed before marking the order paid. What now?",
            he: "התשלום הצליח אצל הספק אבל השירות שלך קרס לפני שסימן את ההזמנה כשולמה. מה עכשיו?" },
       a: { en: "The provider's webhook arrives (and is retried for days until you return 2xx), keyed by provider_payment_id. The handler runs the same idempotent confirm: if the hold is still valid or the seat is still ours, mark sold and issue tickets; if the seat was resold after the hold expired, refund automatically and notify the user. A reconciliation job also polls the provider for PAYMENT_PENDING orders older than 15 minutes, so you don't rely on webhooks alone.",
-           he: "ה-webhook של הספק מגיע (ונשלח שוב במשך ימים עד שמחזירים 2xx), עם provider_payment_id כמפתח. ה-handler מריץ את אותו confirm אידמפוטנטי: אם ה-hold עדיין תקף או שהמקום עדיין שלנו, מסמנים sold ומנפיקים כרטיסים; אם המקום נמכר שוב אחרי שה-hold פג, מחזירים כסף אוטומטית ומודיעים למשתמש. בנוסף, ‏job של reconciliation שואל את הספק על הזמנות PAYMENT_PENDING ישנות מ-15 דקות, כך שלא סומכים רק על webhooks." } },
+           he: "ה-webhook של הספק מגיע (ונשלח שוב במשך ימים עד שמחזירים 2xx), עם provider_payment_id כמפתח. ה-handler מריץ את אותו confirm אידמפוטנטי: אם ה-hold עדיין תקף או שהמקום עדיין שלנו, מסמנים sold ומנפיקים כרטיסים; אם המקום נמכר שוב אחרי שה-hold פג, מחזירים כסף אוטומטית ומודיעים למשתמש. בנוסף, job של reconciliation שואל את הספק על הזמנות PAYMENT_PENDING ישנות מ-15 דקות, כך שלא סומכים רק על webhooks." } },
     { q: { en: "How do you load-test for an on-sale, and what do you watch during it?",
            he: "איך עושים load test לפתיחת מכירה, ומה מנטרים בזמן אמת?" },
       a: { en: "Replay a synthetic crowd (k6/Locust from many regions) against a staging copy with a real-size venue: 2M queue joins, admission at target rate, realistic seat-picking with collisions on hot rows, and a mocked payment provider with injected latency and failures. During the real on-sale watch admission rate vs booking p99, hold conflict rate, DB CPU and lock waits, active holds vs remaining seats, payment success rate, and queue polling QPS at the edge. The controller lowers admission automatically if booking p99 crosses its threshold.",
-           he: "מריצים קהל סינתטי (k6 או Locust מהרבה regions) מול עותק staging עם אולם בגודל אמיתי: ‏2M הצטרפויות לתור, הכנסה בקצב היעד, בחירת מקומות ריאליסטית עם התנגשויות על שורות חמות, וספק תשלומים מדומה עם latency ותקלות מוזרקות. בזמן המכירה האמיתית מנטרים קצב הכנסה מול p99 של ההזמנות, שיעור התנגשויות hold, ‏CPU ו-lock waits ב-DB, ‏holds פעילים מול מקומות שנשארו, שיעור הצלחת תשלומים, ו-QPS של polling לתור ב-edge. ה-controller מוריד את קצב ההכנסה אוטומטית אם ה-p99 של ההזמנות חוצה את הסף." } },
+           he: "מריצים קהל סינתטי (k6 או Locust מהרבה regions) מול עותק staging עם אולם בגודל אמיתי: 2M הצטרפויות לתור, הכנסה בקצב היעד, בחירת מקומות ריאליסטית עם התנגשויות על שורות חמות, וספק תשלומים מדומה עם latency ותקלות מוזרקות. בזמן המכירה האמיתית מנטרים קצב הכנסה מול p99 של ההזמנות, שיעור התנגשויות hold, CPU ו-lock waits ב-DB, holds פעילים מול מקומות שנשארו, שיעור הצלחת תשלומים, ו-QPS של polling לתור ב-edge. ה-controller מוריד את קצב ההכנסה אוטומטית אם ה-p99 של ההזמנות חוצה את הסף." } },
     { q: { en: "How would this work across two regions for availability?",
            he: "איך זה יעבוד על פני שני regions בשביל availability?" },
       a: { en: "Keep each event's inventory single-writer: the event shard has one primary region (usually closest to the venue), with a synchronous or semi-sync replica in another AZ and async replica in the second region. Booking requests from anywhere route to that home region — 100 ms extra RTT is fine for a hold. Multi-master inventory would need conflict resolution that can't avoid double-selling. On regional failure, promote the replica (accepting a few seconds of possibly lost holds, which expire anyway) after verifying no orders were confirmed past the replication point.",
-           he: "שומרים על כותב יחיד למלאי של כל אירוע: ל-shard של האירוע יש region ראשי אחד (בדרך כלל הכי קרוב לאולם), עם replica סינכרונית או semi-sync ב-AZ אחר ו-replica אסינכרונית ב-region השני. בקשות הזמנה מכל מקום מנותבות ל-home region הזה — ‏100ms RTT נוספים זה בסדר ל-hold. מלאי multi-master היה דורש conflict resolution שלא יכול למנוע מכירה כפולה. בכשל של region עושים promote ל-replica (ומקבלים כמה שניות של holds שאולי אבדו, שגם ככה פגים) אחרי שמוודאים שאף הזמנה לא אושרה אחרי נקודת השכפול." } },
+           he: "שומרים על כותב יחיד למלאי של כל אירוע: ל-shard של האירוע יש region ראשי אחד (בדרך כלל הכי קרוב לאולם), עם replica סינכרונית או semi-sync ב-AZ אחר ו-replica אסינכרונית ב-region השני. בקשות הזמנה מכל מקום מנותבות ל-home region הזה — 100ms RTT נוספים זה בסדר ל-hold. מלאי multi-master היה דורש conflict resolution שלא יכול למנוע מכירה כפולה. בכשל של region עושים promote ל-replica (ומקבלים כמה שניות של holds שאולי אבדו, שגם ככה פגים) אחרי שמוודאים שאף הזמנה לא אושרה אחרי נקודת השכפול." } },
     { q: { en: "Why not just use SELECT ... FOR UPDATE on the seat rows?",
            he: "למה לא פשוט להשתמש ב-SELECT ... FOR UPDATE על שורות המקומות?" },
       a: { en: "You can, but under heavy contention hundreds of transactions queue on the same hot rows, holding connections and causing lock-wait timeouts and connection-pool exhaustion. A single conditional UPDATE fails fast (0 rows → 409) with no waiting, and SKIP LOCKED for best-available picks free seats without queuing. Keep transactions short and never call the payment provider while holding a row lock.",
-           he: "אפשר, אבל תחת contention כבד מאות טרנזקציות עומדות בתור על אותן שורות חמות, מחזיקות connections וגורמות ל-lock-wait timeouts ולמיצוי ה-connection pool. ‏UPDATE מותנה יחיד נכשל מהר (0 שורות ← 409) בלי לחכות, ו-SKIP LOCKED ל-best-available בוחר מקומות פנויים בלי לעמוד בתור. שומרים על טרנזקציות קצרות ולעולם לא קוראים לספק התשלומים בזמן שמחזיקים row lock." } }
+           he: "אפשר, אבל תחת contention כבד מאות טרנזקציות עומדות בתור על אותן שורות חמות, מחזיקות connections וגורמות ל-lock-wait timeouts ולמיצוי ה-connection pool. UPDATE מותנה יחיד נכשל מהר (0 שורות ← 409) בלי לחכות, ו-SKIP LOCKED ל-best-available בוחר מקומות פנויים בלי לעמוד בתור. שומרים על טרנזקציות קצרות ולעולם לא קוראים לספק התשלומים בזמן שמחזיקים row lock." } }
   ],
   related: ["pr-idempotency", "db-transactions", "pr-race-deadlock", "pr-rate-limiters", "net-ddos-edge", "staff-overload-metastable", "redis-deep"]
 });
@@ -689,7 +689,7 @@ COMMIT;</pre>
 /* ------------------------------------------------------------------ */
 INFRA.designs.push({
   id: "sd-proximity-service", icon: "📍", level: 2,
-  title: { en: "Design a proximity service (Yelp nearby + Uber driver matching)", he: "תכנון proximity service ‏(Yelp בסביבה + התאמת נהגים של Uber)" },
+  title: { en: "Design a proximity service (Yelp nearby + Uber driver matching)", he: "תכנון proximity service (Yelp בסביבה + התאמת נהגים של Uber)" },
   prompt: {
     en: "Design two location features: (1) \"restaurants near me\" over 200M places, and (2) matching a rider to the nearest available driver among 1M online drivers who report their location every 4 seconds.",
     he: "תתכנן שני פיצ'רים מבוססי מיקום: (1) \"מסעדות לידי\" על 200M מקומות, ו-(2) התאמה של נוסע לנהג הזמין הקרוב ביותר מתוך 1M נהגים מחוברים שמדווחים מיקום כל 4 שניות."
@@ -700,7 +700,7 @@ INFRA.designs.push({
     { en: "How often do places change vs drivers move? (places: rarely, edits visible next day is fine; drivers: every 4 s, must be fresh)",
       he: "כמה מקומות משתנים לעומת כמה נהגים זזים? (מקומות: לעתים רחוקות, עדכון שמופיע מחר זה בסדר; נהגים: כל 4 שניות, חייב להיות טרי)" },
     { en: "Scale: place searches QPS and number of online drivers at peak? (assume 20K search QPS, 1M online drivers globally)",
-      he: "Scale: כמה QPS של חיפוש מקומות וכמה נהגים מחוברים ב-peak? (נניח 20K QPS של חיפוש, ‏1M נהגים מחוברים בעולם)" },
+      he: "Scale: כמה QPS של חיפוש מקומות וכמה נהגים מחוברים ב-peak? (נניח 20K QPS של חיפוש, 1M נהגים מחוברים בעולם)" },
     { en: "Is \"nearest\" straight-line distance or driving ETA? (for matching, ETA matters — a driver across a river is not close)",
       he: "\"הכי קרוב\" זה מרחק אווירי או ETA בנסיעה? (בהתאמה, ה-ETA קובע — נהג מעבר לנהר הוא לא קרוב)" },
     { en: "Global or per-city? Do trips cross region boundaries?",
@@ -718,11 +718,11 @@ INFRA.designs.push({
   ],
   nonFunctional: [
     { en: "Place search p99 under 200 ms; read-heavy, highly cacheable.",
-      he: "חיפוש מקומות ב-p99 מתחת ל-200ms; ‏read-heavy, ניתן מאוד ל-cache." },
+      he: "חיפוש מקומות ב-p99 מתחת ל-200ms; read-heavy, ניתן מאוד ל-cache." },
     { en: "Driver locations: ~250K writes/s, data at most a few seconds old; losing a few updates is fine (next one arrives in 4 s).",
-      he: "מיקומי נהגים: ‏~250K כתיבות בשנייה, מידע בן כמה שניות לכל היותר; לאבד כמה עדכונים זה בסדר (הבא מגיע בעוד 4 שניות)." },
+      he: "מיקומי נהגים: ~250K כתיבות בשנייה, מידע בן כמה שניות לכל היותר; לאבד כמה עדכונים זה בסדר (הבא מגיע בעוד 4 שניות)." },
     { en: "Matching decision under ~1-2 s; strong consistency only for the driver's assignment, not for location.",
-      he: "החלטת התאמה תוך ~1-2 שניות; ‏strong consistency רק לשיוך של הנהג, לא למיקום." },
+      he: "החלטת התאמה תוך ~1-2 שניות; strong consistency רק לשיוך של הנהג, לא למיקום." },
     { en: "A failure in one city must not affect others.",
       he: "תקלה בעיר אחת לא משפיעה על ערים אחרות." }
   ],
@@ -736,12 +736,12 @@ INFRA.designs.push({
 <li><strong>Ride requests</strong>: ~20M trips/day ≈ 230/s average, ~1-2K/s peak. Each triggers one nearby query + ETA calls for ~10-20 candidates.</li>
 </ul>`,
     he: `<ul>
-<li><strong>נתוני מקומות</strong>: ‏200M מקומות × ~1KB (שם, כתובת, שעות, קטגוריה, דירוג) ≈ <strong>200GB</strong> — ב-DB רגיל.</li>
-<li><strong>Geo index של מקומות</strong>: רק (place_id של 8B, ‏cell_id של 8B, ‏lat/lng של 8B) ≈ ‏24B ‏+ overhead ≈ ‏50B × 200M ≈ <strong>10GB</strong> — נכנס ל-RAM בכל replica. לא צריך sharding לאינדקס; משכפלים בשביל QPS.</li>
-<li><strong>עומס חיפוש מקומות</strong>: ‏100M DAU × 5 חיפושים ≈ ‏500M ביום ≈ ‏6K QPS בממוצע, <strong>~20K QPS</strong> ב-peak. כל שאילתה בודקת ~9 תאים ומחזירה ~20-50 מועמדים — כמה replicas מטפלים בזה; שומרים ב-cache אזורים פופולריים (מרכזי ערים) ל-1-5 דקות.</li>
-<li><strong>עדכוני נהגים</strong>: ‏1M נהגים מחוברים ÷ 4 שניות = <strong>250K כתיבות בשנייה</strong>. כל עדכון ~100B ← ‏25MB/s נכנסים. ה-state הנוכחי של כל הנהגים: ‏1M × ~100B ≈ <strong>100MB</strong> — זעיר. האתגר הוא קצב הכתיבה וה-churn של האינדקס, לא הגודל.</li>
-<li><strong>לפי עיר</strong>: עיר גדולה מגיעה ב-peak ל-~30-50K נהגים מחוברים ← ‏~10K כתיבות בשנייה, נכנס בנוחות ל-shard אחד של Redis ‏(~100K ops/s).</li>
-<li><strong>בקשות נסיעה</strong>: ‏~20M נסיעות ביום ≈ ‏230 בשנייה בממוצע, ‏~1-2K בשנייה ב-peak. כל אחת מפעילה שאילתת קרבה אחת + קריאות ETA ל-~10-20 מועמדים.</li>
+<li><strong>נתוני מקומות</strong>: 200M מקומות × ~1KB (שם, כתובת, שעות, קטגוריה, דירוג) ≈ <strong>200GB</strong> — ב-DB רגיל.</li>
+<li><strong>Geo index של מקומות</strong>: רק (place_id של 8B, cell_id של 8B, lat/lng של 8B) ≈ 24B + overhead ≈ 50B × 200M ≈ <strong>10GB</strong> — נכנס ל-RAM בכל replica. לא צריך sharding לאינדקס; משכפלים בשביל QPS.</li>
+<li><strong>עומס חיפוש מקומות</strong>: 100M DAU × 5 חיפושים ≈ 500M ביום ≈ 6K QPS בממוצע, <strong>~20K QPS</strong> ב-peak. כל שאילתה בודקת ~9 תאים ומחזירה ~20-50 מועמדים — כמה replicas מטפלים בזה; שומרים ב-cache אזורים פופולריים (מרכזי ערים) ל-1-5 דקות.</li>
+<li><strong>עדכוני נהגים</strong>: 1M נהגים מחוברים ÷ 4 שניות = <strong>250K כתיבות בשנייה</strong>. כל עדכון ~100B ← 25MB/s נכנסים. ה-state הנוכחי של כל הנהגים: 1M × ~100B ≈ <strong>100MB</strong> — זעיר. האתגר הוא קצב הכתיבה וה-churn של האינדקס, לא הגודל.</li>
+<li><strong>לפי עיר</strong>: עיר גדולה מגיעה ב-peak ל-~30-50K נהגים מחוברים ← ~10K כתיבות בשנייה, נכנס בנוחות ל-shard אחד של Redis (~100K ops/s).</li>
+<li><strong>בקשות נסיעה</strong>: ~20M נסיעות ביום ≈ 230 בשנייה בממוצע, ~1-2K בשנייה ב-peak. כל אחת מפעילה שאילתת קרבה אחת + קריאות ETA ל-~10-20 מועמדים.</li>
 </ul>`
   },
   api: `Places:
@@ -803,12 +803,12 @@ Trips (Postgres/Spanner, strongly consistent):
 <p>Interview default: <strong>geohash or PostGIS for places, H3/S2 or Redis GEO for drivers</strong> — and say why.</p>`,
         he: `<p>כולם הופכים "לידי" דו-ממדי ל-lookups על מפתח חד-ממדי או על קבוצה קטנה של תאים.</p>
 <ul>
-<li><strong>Geohash</strong>: משלבים את הביטים של קו רוחב וקו אורך למחרוזת base-32; ‏prefix משותף אומר קרוב. 5 תווים ≈ ‏4.9 × 4.9 ק"מ, 6 תווים ≈ ‏1.2 × 0.6 ק"מ. עובד עם כל store ממוין (range scan על B-tree; ‏Redis GEO משתמש ב-geohash של 52 ביט כ-score של ה-ZSET). מלכודות: שתי נקודות במרחק 10 מטר משני צדי גבול של תא יכולות לא לחלוק שום prefix, אז תמיד שואלים את התא <strong>ועוד 8 השכנים שלו</strong>; התאים מעוותים ליד הקטבים.</li>
+<li><strong>Geohash</strong>: משלבים את הביטים של קו רוחב וקו אורך למחרוזת base-32; prefix משותף אומר קרוב. 5 תווים ≈ 4.9 × 4.9 ק"מ, 6 תווים ≈ 1.2 × 0.6 ק"מ. עובד עם כל store ממוין (range scan על B-tree; Redis GEO משתמש ב-geohash של 52 ביט כ-score של ה-ZSET). מלכודות: שתי נקודות במרחק 10 מטר משני צדי גבול של תא יכולות לא לחלוק שום prefix, אז תמיד שואלים את התא <strong>ועוד 8 השכנים שלו</strong>; התאים מעוותים ליד הקטבים.</li>
 <li><strong>Quadtree</strong>: מפצלים ריבוע ל-4 באופן רקורסיבי עד שכל עלה מחזיק עד N מקומות (למשל 100). מסתגל לצפיפות — מנהטן מקבלת עלים קטנטנים, הסהרה עלה אחד גדול. מצוין לאינדקס סטטי בזיכרון (מקומות); מסורבל ל-250K תזוזות בשנייה כי נקודות מחליפות עלים כל הזמן.</li>
 <li><strong>S2 (Google)</strong>: מטיל את הכדור על קובייה ומשתמש ב-Hilbert curve, ונותן cell IDs של 64 ביט ב-30 רמות עם locality טוב ו-"region coverer" שמקרב כל עיגול או פוליגון עם כמה תאים. בשימוש ב-Google Maps, ב-Foursquare וב-MongoDB.</li>
-<li><strong>H3 (Uber)</strong>: רשת משושים ב-16 רזולוציות (res 7 ≈ ‏5.2 קמ"ר, ‏res 8 ≈ ‏0.74 קמ"ר, ‏res 9 ≈ ‏0.1 קמ"ר). למשושה יש 6 שכנים במרחק שווה, מה שהופך "k-ring סביבי", החלקה ואזורי surge pricing לנקיים. אידיאלי להתאמת נהגים ולאנליטיקה לפי אזור.</li>
+<li><strong>H3 (Uber)</strong>: רשת משושים ב-16 רזולוציות (res 7 ≈ 5.2 קמ"ר, res 8 ≈ 0.74 קמ"ר, res 9 ≈ 0.1 קמ"ר). למשושה יש 6 שכנים במרחק שווה, מה שהופך "k-ring סביבי", החלקה ואזורי surge pricing לנקיים. אידיאלי להתאמת נהגים ולאנליטיקה לפי אזור.</li>
 </ul>
-<p>ברירת מחדל בראיון: <strong>geohash או PostGIS למקומות, ‏H3 או S2 או Redis GEO לנהגים</strong> — ולהסביר למה.</p>`
+<p>ברירת מחדל בראיון: <strong>geohash או PostGIS למקומות, H3 או S2 או Redis GEO לנהגים</strong> — ולהסביר למה.</p>`
       }
     },
     {
@@ -823,7 +823,7 @@ Trips (Postgres/Spanner, strongly consistent):
 </ul>`,
         he: `<ul>
 <li><strong>שאילתה</strong>: מחשבים את התא של (lat, lng) ברזולוציה שמתאימה לרדיוס (1 ק"מ ← geohash 6 או H3 res 8), מביאים את התא + השכנים, ואז מחשבים מרחק haversine מדויק על ~50-500 מועמדים ומסננים וממיינים. אם יש מעט מדי תוצאות, מרחיבים לרמה הגסה הבאה.</li>
-<li><strong>קודם האפשרות הפשוטה</strong>: ‏200M שורות ב-Postgres עם PostGIS ואינדקס GIST, עם שאילתה <code>ST_DWithin(geog, ST_MakePoint(lng,lat)::geography, 1000)</code>, ועוד read replicas — מטפל באלפי QPS. ‏Elasticsearch עם <code>geo_distance</code> אם צריך גם חיפוש טקסט ו-facets.</li>
+<li><strong>קודם האפשרות הפשוטה</strong>: 200M שורות ב-Postgres עם PostGIS ואינדקס GIST, עם שאילתה <code>ST_DWithin(geog, ST_MakePoint(lng,lat)::geography, 1000)</code>, ועוד read replicas — מטפל באלפי QPS. Elasticsearch עם <code>geo_distance</code> אם צריך גם חיפוש טקסט ו-facets.</li>
 <li><strong>Scale לקריאות</strong>: האינדקס (~10GB) נכנס ל-RAM, אז <strong>משכפלים, לא עושים sharding</strong>: N replicas זהים ו-stateless מאחורי load balancer, כל אחד טוען snapshot לילי ועוד stream של CDC עם עריכות.</li>
 <li><strong>Cache</strong>: מעגלים את השאילתה לתא (ולא לקואורדינטה המדויקת) כדי ששכנים יחלקו רשומות cache: מפתח = (cell, radius, category, open_now). תאים פופולריים במרכז העיר מגיעים ל-80% hit ומעלה.</li>
 <li><strong>צפיפות</strong>: קילומטר אחד במרכז תל אביב יכול להכיל 2,000 מסעדות ובנגב אפס — מגבילים מועמדים לכל תא ומדרגים, ומרחיבים רדיוס באופן אדפטיבי באזורים דלילים.</li>
@@ -831,7 +831,7 @@ Trips (Postgres/Spanner, strongly consistent):
       }
     },
     {
-      h: { en: "Drivers: 250K location writes per second", he: "נהגים: ‏250K כתיבות מיקום בשנייה" },
+      h: { en: "Drivers: 250K location writes per second", he: "נהגים: 250K כתיבות מיקום בשנייה" },
       body: {
         en: `<ul>
 <li><strong>Ingest</strong>: drivers keep a WebSocket/gRPC stream to a location gateway (sticky by city). The gateway validates (speed sanity — 300 km/h jumps are GPS glitches or spoofing), then writes the latest location to the city's in-memory store and publishes to Kafka for analytics/ETA training.</li>
@@ -841,9 +841,9 @@ Trips (Postgres/Spanner, strongly consistent):
 <li><strong>Durability</strong>: none needed for current location — on a Redis failover you lose ≤ 4 s of state and it refills from the next updates.</li>
 </ul>`,
         he: `<ul>
-<li><strong>Ingest</strong>: נהגים מחזיקים stream של WebSocket או gRPC מול location gateway ‏(sticky לפי עיר). ה-gateway מוודא תקינות (סבירות מהירות — קפיצות של 300 קמ"ש הן תקלות GPS או זיוף), כותב את המיקום האחרון ל-store בזיכרון של העיר ומפרסם ל-Kafka בשביל אנליטיקה ואימון מודלי ETA.</li>
-<li><strong>Store של אחרון בלבד</strong>: בנתיב החם צריך מיקום נוכחי, לא היסטוריה. ‏Redis <code>GEOADD drivers:tlv:available</code> דורס במקום (O(log N)), ו-<code>GEOSEARCH ... BYRADIUS 2 km ASC COUNT 20</code> עונה על שאילתות קרבה. שינוי סטטוס (פנוי ← בנסיעה) מעביר את הנהג בין sets. ‏Hash של <code>driver:{id}</code> עם TTL של 30 שניות תופס נהגים שהאפליקציה שלהם מתה.</li>
-<li><strong>אלטרנטיבה</strong>: שירות בזיכרון לפי תא H3 ‏(map של תא ← set של נהגים); בעדכון, אם התא השתנה, מעבירים את הנהג (~5% מהעדכונים). בערך מה ש-Uber בנו (שירותים עם sharding של Ringpop).</li>
+<li><strong>Ingest</strong>: נהגים מחזיקים stream של WebSocket או gRPC מול location gateway (sticky לפי עיר). ה-gateway מוודא תקינות (סבירות מהירות — קפיצות של 300 קמ"ש הן תקלות GPS או זיוף), כותב את המיקום האחרון ל-store בזיכרון של העיר ומפרסם ל-Kafka בשביל אנליטיקה ואימון מודלי ETA.</li>
+<li><strong>Store של אחרון בלבד</strong>: בנתיב החם צריך מיקום נוכחי, לא היסטוריה. Redis <code>GEOADD drivers:tlv:available</code> דורס במקום (O(log N)), ו-<code>GEOSEARCH ... BYRADIUS 2 km ASC COUNT 20</code> עונה על שאילתות קרבה. שינוי סטטוס (פנוי ← בנסיעה) מעביר את הנהג בין sets. Hash של <code>driver:{id}</code> עם TTL של 30 שניות תופס נהגים שהאפליקציה שלהם מתה.</li>
+<li><strong>אלטרנטיבה</strong>: שירות בזיכרון לפי תא H3 (map של תא ← set של נהגים); בעדכון, אם התא השתנה, מעבירים את הנהג (~5% מהעדכונים). בערך מה ש-Uber בנו (שירותים עם sharding של Ringpop).</li>
 <li><strong>Sharding לפי עיר או region</strong>, לא לפי driver_id: שאילתת קרבה חייבת לפגוע ב-shard אחד. ערים גדולות מתפצלות לתתי-אזורים לפי תאי H3 ברזולוציה 4-5; שאילתות ליד גבול בודקות שני shards.</li>
 <li><strong>Durability</strong>: לא צריך למיקום נוכחי — ב-failover של Redis מאבדים עד 4 שניות של state והוא מתמלא מהעדכונים הבאים.</li>
 </ul>`
@@ -859,8 +859,8 @@ Trips (Postgres/Spanner, strongly consistent):
 <li><strong>Idempotency</strong>: the trip request carries an Idempotency-Key, so a rider double-tap doesn't create two trips searching for two drivers.</li>
 </ol>`,
         he: `<ol>
-<li><strong>מועמדים</strong>: ‏k-ring של תאי H3 סביב נקודת האיסוף (או GEOSEARCH של 3 ק"מ), סינון לפי סטטוס, סוג רכב ודירוג ← ‏~20 נהגים.</li>
-<li><strong>דירוג לפי ETA, לא מרחק</strong>: קוראים ל-routing engine ‏(גרף כבישים + תנועה חיה) עבור ~20 המועמדים בבקשה אחת ב-batch ‏(~20-50ms). אפשר גם batch matching: אוספים בקשות במשך ~2 שניות ופותרים בעיית שיבוץ על פני נוסעים ונהגים, מה שעדיף על greedy ב-peak.</li>
+<li><strong>מועמדים</strong>: k-ring של תאי H3 סביב נקודת האיסוף (או GEOSEARCH של 3 ק"מ), סינון לפי סטטוס, סוג רכב ודירוג ← ~20 נהגים.</li>
+<li><strong>דירוג לפי ETA, לא מרחק</strong>: קוראים ל-routing engine (גרף כבישים + תנועה חיה) עבור ~20 המועמדים בבקשה אחת ב-batch (~20-50ms). אפשר גם batch matching: אוספים בקשות במשך ~2 שניות ופותרים בעיית שיבוץ על פני נוסעים ונהגים, מה שעדיף על greedy ב-peak.</li>
 <li><strong>הצעה עם lease</strong>: תופסים את הנהג באופן אטומי: <code>INSERT INTO driver_assignment(driver_id, trip_id, lease_until) ... ON CONFLICT DO NOTHING</code> (או Redis <code>SET driver:lock:{id} trip NX EX 15</code> עם DB מאחור). רק המנצח שולח את ההצעה; לנהג יש 15 שניות לאשר, אחרת ה-lease פג ומנסים את המועמד הבא.</li>
 <li><strong>Idempotency</strong>: בקשת הנסיעה נושאת Idempotency-Key, כך שדאבל-טאפ של נוסע לא יוצר שתי נסיעות שמחפשות שני נהגים.</li>
 </ol>`
@@ -869,7 +869,7 @@ Trips (Postgres/Spanner, strongly consistent):
   ],
   tradeoffs: [
     { en: "Geohash in a generic sorted store is simple and portable, but boundary effects force neighbor queries; H3/S2 give better geometry at the cost of a library dependency.",
-      he: "Geohash ב-store ממוין גנרי פשוט ונייד, אבל אפקטי גבול מחייבים שאילתות שכנים; ‏H3 או S2 נותנים גיאומטריה טובה יותר במחיר תלות בספרייה." },
+      he: "Geohash ב-store ממוין גנרי פשוט ונייד, אבל אפקטי גבול מחייבים שאילתות שכנים; H3 או S2 נותנים גיאומטריה טובה יותר במחיר תלות בספרייה." },
     { en: "Places: replicate a small in-memory index everywhere (cheap reads, nightly freshness) vs query the DB live (always fresh, more load).",
       he: "מקומות: לשכפל אינדקס קטן בזיכרון לכל מקום (קריאות זולות, טריות לילית) מול שאילתות חיות ל-DB (תמיד טרי, יותר עומס)." },
     { en: "Update interval: 4 s balances freshness vs battery and 250K writes/s; 1 s would quadruple write load for little matching gain.",
@@ -881,11 +881,11 @@ Trips (Postgres/Spanner, strongly consistent):
     { q: { en: "A stadium concert ends and 40K riders request in one H3 cell. What breaks?",
            he: "הופעה באצטדיון נגמרת ו-40K נוסעים מזמינים בתא H3 אחד. מה נשבר?" },
       a: { en: "The hot cell's shard and the matching loop: everyone queries the same few hundred nearby drivers and races for the same leases. Mitigate with batch matching per area (one solver assigns all drivers in the zone instead of 40K racing requests), surge pricing to dampen demand and pull drivers in, designated pickup zones, and rate-limited polling for 'nearby cars'. Pre-scale the city shard when big events are on the calendar.",
-           he: "ה-shard של התא החם ולולאת ההתאמה: כולם שואלים את אותם כמה מאות נהגים קרובים ומתחרים על אותם leases. מקלים עם batch matching לפי אזור (solver אחד משבץ את כל הנהגים באזור במקום 40K בקשות מתחרות), ‏surge pricing כדי לרסן ביקוש ולמשוך נהגים, אזורי איסוף ייעודיים, ו-polling מוגבל קצב ל'מכוניות בסביבה'. עושים pre-scale ל-shard של העיר כשיש אירועים גדולים בלוח." } },
+           he: "ה-shard של התא החם ולולאת ההתאמה: כולם שואלים את אותם כמה מאות נהגים קרובים ומתחרים על אותם leases. מקלים עם batch matching לפי אזור (solver אחד משבץ את כל הנהגים באזור במקום 40K בקשות מתחרות), surge pricing כדי לרסן ביקוש ולמשוך נהגים, אזורי איסוף ייעודיים, ו-polling מוגבל קצב ל'מכוניות בסביבה'. עושים pre-scale ל-shard של העיר כשיש אירועים גדולים בלוח." } },
     { q: { en: "How do you return \"k nearest\" when the nearest place might be 30 km away?",
            he: "איך מחזירים \"k הקרובים\" כשהמקום הכי קרוב יכול להיות במרחק 30 ק\"מ?" },
       a: { en: "Expanding search: start at a fine level (cell + neighbors), and if fewer than k results, move one level coarser (or grow the H3 k-ring) until you have k candidates or hit a max radius. Then compute exact distances and return the top k — but only after covering a radius at least as large as the k-th distance, otherwise a closer point in an unvisited cell could be missed. PostGIS does this natively with ORDER BY geog &lt;-&gt; point LIMIT k (KNN on the GIST index).",
-           he: "חיפוש מתרחב: מתחילים ברמה עדינה (תא + שכנים), ואם יש פחות מ-k תוצאות, עולים רמה אחת גסה יותר (או מגדילים את ה-k-ring של H3) עד שיש k מועמדים או שמגיעים לרדיוס מקסימלי. ואז מחשבים מרחקים מדויקים ומחזירים את ה-k הראשונים — אבל רק אחרי שכיסית רדיוס לפחות כמו המרחק ה-k, אחרת נקודה קרובה יותר בתא שלא ביקרת בו עלולה להתפספס. ‏PostGIS עושה את זה באופן מובנה עם ORDER BY geog &lt;-&gt; point LIMIT k ‏(KNN על אינדקס GIST)." } },
+           he: "חיפוש מתרחב: מתחילים ברמה עדינה (תא + שכנים), ואם יש פחות מ-k תוצאות, עולים רמה אחת גסה יותר (או מגדילים את ה-k-ring של H3) עד שיש k מועמדים או שמגיעים לרדיוס מקסימלי. ואז מחשבים מרחקים מדויקים ומחזירים את ה-k הראשונים — אבל רק אחרי שכיסית רדיוס לפחות כמו המרחק ה-k, אחרת נקודה קרובה יותר בתא שלא ביקרת בו עלולה להתפספס. PostGIS עושה את זה באופן מובנה עם ORDER BY geog &lt;-&gt; point LIMIT k (KNN על אינדקס GIST)." } },
     { q: { en: "How do you protect driver privacy on the rider's 'cars nearby' map?",
            he: "איך מגינים על הפרטיות של נהגים במפת 'מכוניות בסביבה' של הנוסע?" },
       a: { en: "Never return driver IDs or exact positions before a match: return rotating anonymous IDs, positions snapped or jittered by ~100 m, a capped count, and rate-limit the endpoint per rider so it can't be used to track a specific driver over time. Exact location is shared only between matched rider and driver for the trip's duration.",
@@ -908,11 +908,11 @@ INFRA.designs.push({
     { en: "How many concurrent editors per document? (typical 1-5, hard cap ~100 editors, more as viewers)",
       he: "כמה עורכים במקביל למסמך? (בדרך כלל 1-5, תקרה קשיחה של ~100 עורכים, השאר כצופים)" },
     { en: "Scale: active users and documents open at peak? (assume 50M DAU, 3M concurrent editors, ~1M documents being edited at once)",
-      he: "Scale: כמה משתמשים פעילים וכמה מסמכים פתוחים ב-peak? (נניח 50M DAU, ‏3M עורכים במקביל, ‏~1M מסמכים בעריכה בו-זמנית)" },
+      he: "Scale: כמה משתמשים פעילים וכמה מסמכים פתוחים ב-peak? (נניח 50M DAU, 3M עורכים במקביל, ~1M מסמכים בעריכה בו-זמנית)" },
     { en: "Offline: minutes in a tunnel, or days on a plane with large divergent edits?",
       he: "Offline: כמה דקות במנהרה, או ימים בטיסה עם עריכות גדולות שמתפצלות?" },
     { en: "Permissions granularity: owner/editor/commenter/viewer per document? Link sharing? Enterprise data residency?",
-      he: "רמת הרשאות: owner, ‏editor, ‏commenter, ‏viewer לכל מסמך? שיתוף לפי לינק? דרישות data residency של ארגונים?" }
+      he: "רמת הרשאות: owner, editor, commenter, viewer לכל מסמך? שיתוף לפי לינק? דרישות data residency של ארגונים?" }
   ],
   functional: [
     { en: "Real-time concurrent editing; all replicas converge to the same document, preserving each user's intent.",
@@ -930,9 +930,9 @@ INFRA.designs.push({
     { en: "Local edits apply instantly (0 ms, optimistic); remote edits visible within ~200 ms p95 in the same region.",
       he: "עריכות מקומיות מוחלות מיד (0ms, אופטימי); עריכות של אחרים מופיעות תוך ~200ms ב-p95 באותו region." },
     { en: "Never lose an acknowledged edit (durable op log before ack).",
-      he: "לעולם לא לאבד עריכה שאושרה (op log ‏durable לפני ack)." },
+      he: "לעולם לא לאבד עריכה שאושרה (op log durable לפני ack)." },
     { en: "Convergence guaranteed despite reordering, retries and offline divergence.",
-      he: "התכנסות מובטחת למרות שינויי סדר, ‏retries והתפצלות offline." },
+      he: "התכנסות מובטחת למרות שינויי סדר, retries והתפצלות offline." },
     { en: "Millions of long-lived connections; a server failure reconnects users in seconds without data loss.",
       he: "מיליוני חיבורים ארוכים; נפילת שרת מחברת משתמשים מחדש תוך שניות בלי איבוד מידע." }
   ],
@@ -946,12 +946,12 @@ INFRA.designs.push({
 <li><strong>Fan-out</strong>: each op goes to the other N-1 editors of that doc; with avg 2-3 per doc, outbound ≈ 2× inbound ≈ 2M messages/s.</li>
 </ul>`,
     he: `<ul>
-<li><strong>חיבורים</strong>: ‏3M עורכים במקביל + צופים ≈ ‏4M WebSockets. ב-~50K חיבורים ל-gateway node ‏(זיכרון של ~20-40KB לכל אחד) ← ‏~80 nodes; מריצים <strong>~120</strong> על פני regions בשביל מרווח ו-failover.</li>
+<li><strong>חיבורים</strong>: 3M עורכים במקביל + צופים ≈ 4M WebSockets. ב-~50K חיבורים ל-gateway node (זיכרון של ~20-40KB לכל אחד) ← ~80 nodes; מריצים <strong>~120</strong> על פני regions בשביל מרווח ו-failover.</li>
 <li><strong>פעולות</strong>: משתמש שמקליד מייצר ~5 הקשות בשנייה, אבל ה-clients מקבצים לפעולה אחת כל ~100-200ms, ורוב הסשנים הפתוחים במנוחה ← ממוצע של ~0.3 פעולות בשנייה לעורך ← <strong>~1M פעולות בשנייה</strong> ב-peak על פני ~1M מסמכים פעילים (≈ פעולה אחת בשנייה למסמך; מסמך עמוס עם 20 מקלידים רואה ~100 פעולות בשנייה).</li>
-<li><strong>גודל פעולה</strong>: ‏~100-300B עם metadata ← ‏~200MB/s ל-op log ב-peak.</li>
-<li><strong>אחסון פעולות</strong>: ממוצע של ~300K פעולות בשנייה × 86,400 ≈ ‏26B פעולות ביום × 200B ≈ <strong>5TB ביום</strong> גולמי. עושים snapshot כל ~1,000 פעולות או 5 דקות; אחרי 30 יום דוחסים פעולות עדינות ישנות ל-checkpoints גסים יותר של היסטוריה ← הגדילה לטווח ארוך הרבה מתחת ל-1TB ביום.</li>
-<li><strong>מסמכים</strong>: ‏~5B מסמכים × ~10KB בממוצע אחרי דחיסה ≈ <strong>~50TB</strong> של snapshots נוכחיים (היסטוריה ו-op logs מוסיפים פי כמה) — ב-object storage, עם metadata ב-DB מחולק ל-shards. ה-hot set (מסמכים שנפתחו השבוע) הוא חלק קטנטן.</li>
-<li><strong>Fan-out</strong>: כל פעולה נשלחת ל-N-1 העורכים האחרים של המסמך; עם ממוצע של 2-3 למסמך, היוצא ≈ פי 2 מהנכנס ≈ ‏2M הודעות בשנייה.</li>
+<li><strong>גודל פעולה</strong>: ~100-300B עם metadata ← ~200MB/s ל-op log ב-peak.</li>
+<li><strong>אחסון פעולות</strong>: ממוצע של ~300K פעולות בשנייה × 86,400 ≈ 26B פעולות ביום × 200B ≈ <strong>5TB ביום</strong> גולמי. עושים snapshot כל ~1,000 פעולות או 5 דקות; אחרי 30 יום דוחסים פעולות עדינות ישנות ל-checkpoints גסים יותר של היסטוריה ← הגדילה לטווח ארוך הרבה מתחת ל-1TB ביום.</li>
+<li><strong>מסמכים</strong>: ~5B מסמכים × ~10KB בממוצע אחרי דחיסה ≈ <strong>~50TB</strong> של snapshots נוכחיים (היסטוריה ו-op logs מוסיפים פי כמה) — ב-object storage, עם metadata ב-DB מחולק ל-shards. ה-hot set (מסמכים שנפתחו השבוע) הוא חלק קטנטן.</li>
+<li><strong>Fan-out</strong>: כל פעולה נשלחת ל-N-1 העורכים האחרים של המסמך; עם ממוצע של 2-3 למסמך, היוצא ≈ פי 2 מהנכנס ≈ 2M הודעות בשנייה.</li>
 </ul>`
   },
   api: `REST:
@@ -1016,8 +1016,8 @@ Presence: in memory on the doc server only (lost on failover — that's fine)`,
 <p>Interview answer: <strong>server-authoritative OT</strong> (or a CRDT used through a central server) is the pragmatic choice for a Docs-like product with a server always in the loop; pick a CRDT when offline-first or P2P is a core requirement. Either way the server still assigns a revision order for history and permissions.</p>`,
         he: `<p>אליס מכניסה "X" במיקום 5 בזמן שבוב מוחק את מיקום 2. אם מחילים בתמימות בסדרים שונים, העותקים מתפצלים. שתי משפחות פותרות את זה:</p>
 <ul>
-<li><strong>Operational Transformation ‏(OT)</strong> — ‏Google Docs, ‏Etherpad. הפעולות מבוססות מיקום (<code>insert "X" @5</code>). <strong>שרת מרכזי</strong> מסדר את כל הפעולות; כשמגיעה פעולה שמבוססת על revision ישן, השרת <em>מבצע לה transform</em> מול הפעולות שהיא פספסה (המחיקה של בוב מזיזה את ההכנסה של אליס למיקום 4). ה-clients עושים transform לפעולות המקומיות שלהם שממתינות מול אלה שנכנסות. מידע פשוט, פעולות קטנות, אבל הנכונות תלויה בכך שהשרת עושה serialization לכל מסמך, ופונקציות transform ל-rich text ולטבלאות ידועות כמסובכות.</li>
-<li><strong>CRDTs</strong> — ‏Figma (בהשראת CRDT), ‏Yjs, ‏Automerge, ‏Apple Notes. כל תו מקבל מזהה ייחודי ומסודר (למשל (lamport, site_id)); הכנסות מפנות למזהים של השכנים, ומחיקות משאירות tombstones. המיזוגים קומוטטיביים ואידמפוטנטיים, אז <strong>כל סדר וכל מסלול</strong> מתכנסים — בלי צורך ב-sequencer מרכזי, מה שהופך offline ו-peer-to-peer לטבעיים. המחיר: metadata לכל תו (CRDTs מודרניים כמו Yjs דוחסים ל-~1-3 בייט overhead לתו בטקסט רגיל), ‏tombstones שצריכים garbage collection, וסמנטיקה קשה יותר ל-rich text.</li>
+<li><strong>Operational Transformation (OT)</strong> — Google Docs, Etherpad. הפעולות מבוססות מיקום (<code>insert "X" @5</code>). <strong>שרת מרכזי</strong> מסדר את כל הפעולות; כשמגיעה פעולה שמבוססת על revision ישן, השרת <em>מבצע לה transform</em> מול הפעולות שהיא פספסה (המחיקה של בוב מזיזה את ההכנסה של אליס למיקום 4). ה-clients עושים transform לפעולות המקומיות שלהם שממתינות מול אלה שנכנסות. מידע פשוט, פעולות קטנות, אבל הנכונות תלויה בכך שהשרת עושה serialization לכל מסמך, ופונקציות transform ל-rich text ולטבלאות ידועות כמסובכות.</li>
+<li><strong>CRDTs</strong> — Figma (בהשראת CRDT), Yjs, Automerge, Apple Notes. כל תו מקבל מזהה ייחודי ומסודר (למשל (lamport, site_id)); הכנסות מפנות למזהים של השכנים, ומחיקות משאירות tombstones. המיזוגים קומוטטיביים ואידמפוטנטיים, אז <strong>כל סדר וכל מסלול</strong> מתכנסים — בלי צורך ב-sequencer מרכזי, מה שהופך offline ו-peer-to-peer לטבעיים. המחיר: metadata לכל תו (CRDTs מודרניים כמו Yjs דוחסים ל-~1-3 בייט overhead לתו בטקסט רגיל), tombstones שצריכים garbage collection, וסמנטיקה קשה יותר ל-rich text.</li>
 </ul>
 <p>תשובה לראיון: <strong>OT עם שרת סמכותי</strong> (או CRDT שעובר דרך שרת מרכזי) זו הבחירה הפרגמטית למוצר בסגנון Docs שבו השרת תמיד בלולאה; בוחרים CRDT כש-offline-first או P2P הם דרישת ליבה. בכל מקרה השרת עדיין קובע סדר revisions בשביל היסטוריה והרשאות.</p>`
       }
@@ -1033,10 +1033,10 @@ Presence: in memory on the doc server only (lost on failover — that's fine)`,
 <li><strong>Gateways vs doc servers</strong>: splitting socket-holding gateways from doc owners lets you deploy/restart doc logic without dropping 4M sockets, and lets viewers be served from gateway-side caches.</li>
 </ul>`,
         he: `<ul>
-<li><strong>למה affinity</strong>: ‏OT צריך sequencer יחיד לכל מסמך. מנתבים כל סשן של מסמך 123 לאותו <strong>doc server</strong>, שמחזיק את המסמך בזיכרון, עושה transform ומסדר פעולות, ומשדר. העומס של מסמך אחד (עד ~100 פעולות בשנייה) נכנס בקלות ל-core אחד, ושרת אחד מחזיק אלפי מסמכים.</li>
-<li><strong>מי הבעלים של מסמך</strong>: הסשן הראשון שפותח אותו לוקח lease ב-etcd או ZooKeeper ‏(<code>doc_owner:123 → server-17, TTL 10 s</code>, מתחדש כל 3 שניות); האחרים מחפשים ומנתבים לשם. ‏Consistent hashing על doc_id זו ברירת מחדל טובה למיקום, וה-leases מונעים שני בעלים בזמן rebalancing.</li>
-<li><strong>הגנה מ-split-brain</strong>: ה-lease נושא fencing token ‏(epoch). כתיבות ל-op log מותנות בכך ש-<code>(doc_id, rev)</code> לא קיים — בעלים ישן שאיבד את ה-lease שלו נכשל בכתיבה הבאה במקום לפצל את ההיסטוריה.</li>
-<li><strong>Failover</strong>: אם server-17 מת, ה-leases שלו פגים תוך ~10 שניות; ה-reconnect הבא של client מעורר בעלים חדש, שטוען את ה-snapshot האחרון + הפעולות שאחריו מה-log ‏(~עשרות ms ל-1,000 פעולות). ה-clients שולחים מחדש פעולות שלא אושרו עם <code>(client_id, client_seq)</code>; ה-unique constraint זורק כפילויות. המשתמשים רואים "מתחבר מחדש…" קצר, בלי עריכות שאבדו.</li>
+<li><strong>למה affinity</strong>: OT צריך sequencer יחיד לכל מסמך. מנתבים כל סשן של מסמך 123 לאותו <strong>doc server</strong>, שמחזיק את המסמך בזיכרון, עושה transform ומסדר פעולות, ומשדר. העומס של מסמך אחד (עד ~100 פעולות בשנייה) נכנס בקלות ל-core אחד, ושרת אחד מחזיק אלפי מסמכים.</li>
+<li><strong>מי הבעלים של מסמך</strong>: הסשן הראשון שפותח אותו לוקח lease ב-etcd או ZooKeeper (<code>doc_owner:123 → server-17, TTL 10 s</code>, מתחדש כל 3 שניות); האחרים מחפשים ומנתבים לשם. Consistent hashing על doc_id זו ברירת מחדל טובה למיקום, וה-leases מונעים שני בעלים בזמן rebalancing.</li>
+<li><strong>הגנה מ-split-brain</strong>: ה-lease נושא fencing token (epoch). כתיבות ל-op log מותנות בכך ש-<code>(doc_id, rev)</code> לא קיים — בעלים ישן שאיבד את ה-lease שלו נכשל בכתיבה הבאה במקום לפצל את ההיסטוריה.</li>
+<li><strong>Failover</strong>: אם server-17 מת, ה-leases שלו פגים תוך ~10 שניות; ה-reconnect הבא של client מעורר בעלים חדש, שטוען את ה-snapshot האחרון + הפעולות שאחריו מה-log (~עשרות ms ל-1,000 פעולות). ה-clients שולחים מחדש פעולות שלא אושרו עם <code>(client_id, client_seq)</code>; ה-unique constraint זורק כפילויות. המשתמשים רואים "מתחבר מחדש…" קצר, בלי עריכות שאבדו.</li>
 <li><strong>Gateways מול doc servers</strong>: הפרדה בין gateways שמחזיקים sockets לבין בעלי המסמכים מאפשרת לעשות deploy ו-restart ללוגיקת המסמך בלי להפיל 4M sockets, ומאפשרת להגיש צופים מ-cache בצד ה-gateway.</li>
 </ul>`
       }
@@ -1052,8 +1052,8 @@ Presence: in memory on the doc server only (lost on failover — that's fine)`,
 <li><strong>Retention</strong>: after 30 days compact fine-grained ops into hourly checkpoints; keep named versions forever.</li>
 </ul>`,
         he: `<ul>
-<li><strong>Event sourcing</strong>: ה-op log הוא ה-source of truth; מסמך ב-revision R = ‏snapshot(S) + פעולות (S, R]. עושים snapshot כל ~1,000 פעולות או 5 דקות, כך שפתיחת מסמך מריצה replay של עד ~1,000 פעולות.</li>
-<li><strong>Ack רק אחרי append עמיד</strong>: ה-doc server כותב את הפעולה ל-log משוכפל (כתיבת quorum, ‏~5-10ms) לפני ack ושידור — אחרת קריסה יכולה לאבד עריכה שהמשתמש ראה כשמורה.</li>
+<li><strong>Event sourcing</strong>: ה-op log הוא ה-source of truth; מסמך ב-revision R = snapshot(S) + פעולות (S, R]. עושים snapshot כל ~1,000 פעולות או 5 דקות, כך שפתיחת מסמך מריצה replay של עד ~1,000 פעולות.</li>
+<li><strong>Ack רק אחרי append עמיד</strong>: ה-doc server כותב את הפעולה ל-log משוכפל (כתיבת quorum, ~5-10ms) לפני ack ושידור — אחרת קריסה יכולה לאבד עריכה שהמשתמש ראה כשמורה.</li>
 <li><strong>ממשק היסטוריית גרסאות</strong>: אף אחד לא רוצה 26B גרסאות של הקשות. מקבצים פעולות לסשנים (אותו כותב, הפסקות של פחות מ-~5 דקות) ומציגים אותם כגרסאות; גרסאות עם שם הן מצביעים ל-revision. <strong>שחזור</strong> לא משכתב היסטוריה: הוא מחשב את ההפך או את ה-diff ומוסיף אותו כ-revision חדש, כך שהשותפים פשוט מקבלים פעולות וההיסטוריה נשארת לינארית.</li>
 <li><strong>Offline</strong>: ה-client שומר את המסמך + queue של פעולות מקומיות ב-IndexedDB ומחיל אותן מקומית. בחיבור מחדש הוא שולח <code>resync from_rev</code>; השרת מחזיר את הפעולות שפוספסו, ה-client עושה transform ל-queue שלו מולן (OT) או פשוט ממזג (CRDT), ואז שולח. תקופות offline ארוכות אומרות transforms גדולים — מזהירים מעל סף, או נופלים ל-three-way merge עם ממשק התנגשויות לעריכות מבניות (טבלאות).</li>
 <li><strong>שמירה</strong>: אחרי 30 יום דוחסים פעולות עדינות ל-checkpoints שעתיים; גרסאות עם שם נשמרות לתמיד.</li>
@@ -1073,18 +1073,18 @@ Presence: in memory on the doc server only (lost on failover — that's fine)`,
 <li><strong>Presence הוא זמני</strong>: מיקומי סמנים נשלחים לכל היותר ~10 פעמים בשנייה למשתמש, עם throttle ואיחוד, ולעולם לא נכתבים ל-op log או ל-DB. הם חיים בזיכרון של ה-doc server ומשודרים לסשנים של המסמך; ב-failover הם פשוט נבנים מחדש כשה-clients מתחברים שוב.</li>
 <li><strong>סמנים חייבים לשרוד עריכות</strong>: שומרים סמן כמיקום יחסי למסמך (ב-OT: עושים לו transform כמו לפעולה; ב-CRDT: מעגנים אותו למזהה של תו) כדי שהכנסות של אחרים לא יגרמו לו לקפוץ.</li>
 <li><strong>קהלים גדולים</strong>: מסמך all-hands של חברה עם 2,000 צופים — מגבילים את ה-presence הגלוי (מציגים "+1,950 צופים"), עושים fan-out של פעולות לצופים דרך עצי broadcast ברמת ה-gateway, ומאפשרים רק ~100 עורכים במקביל.</li>
-<li><strong>הרשאות</strong>: בודקים ACL ב-connect של ה-WebSocket ‏(token מוגבל למסמך) <em>וגם</em> על כל סוג פעולה (commenter יכול לשלוח פעולות תגובה, לא פעולות טקסט). כשגישה נשללת, מפרסמים אירוע שינוי ACL; ה-doc server סוגר מיד את הסשנים של המשתמש. שומרים ACLs ב-cache של ה-doc server ומבטלים בשינוי — לא שואלים את ה-DB של ה-ACL מיליון פעמים בשנייה.</li>
+<li><strong>הרשאות</strong>: בודקים ACL ב-connect של ה-WebSocket (token מוגבל למסמך) <em>וגם</em> על כל סוג פעולה (commenter יכול לשלוח פעולות תגובה, לא פעולות טקסט). כשגישה נשללת, מפרסמים אירוע שינוי ACL; ה-doc server סוגר מיד את הסשנים של המשתמש. שומרים ACLs ב-cache של ה-doc server ומבטלים בשינוי — לא שואלים את ה-DB של ה-ACL מיליון פעמים בשנייה.</li>
 </ul>`
       }
     }
   ],
   tradeoffs: [
     { en: "OT: compact ops and a simple data model, but requires a central sequencer per document and hard transform logic; CRDT: decentralized and offline-friendly, but per-character metadata and tombstone GC.",
-      he: "OT: פעולות קומפקטיות ומודל נתונים פשוט, אבל דורש sequencer מרכזי לכל מסמך ולוגיקת transform קשה; ‏CRDT: מבוזר וידידותי ל-offline, אבל metadata לכל תו ו-GC ל-tombstones." },
+      he: "OT: פעולות קומפקטיות ומודל נתונים פשוט, אבל דורש sequencer מרכזי לכל מסמך ולוגיקת transform קשה; CRDT: מבוזר וידידותי ל-offline, אבל metadata לכל תו ו-GC ל-tombstones." },
     { en: "Single owner per doc makes ordering trivial but adds routing, leases and a few seconds of unavailability on failover for that doc.",
-      he: "בעלים יחיד לכל מסמך הופך את הסידור לטריוויאלי, אבל מוסיף ניתוב, ‏leases וכמה שניות של חוסר זמינות למסמך הזה ב-failover." },
+      he: "בעלים יחיד לכל מסמך הופך את הסידור לטריוויאלי, אבל מוסיף ניתוב, leases וכמה שניות של חוסר זמינות למסמך הזה ב-failover." },
     { en: "Frequent snapshots = fast loads and smaller replays, but more storage writes; rare snapshots = cheaper writes, slower opens.",
-      he: "Snapshots תכופים = טעינה מהירה ו-replays קטנים יותר, אבל יותר כתיבות לאחסון; ‏snapshots נדירים = כתיבות זולות יותר, פתיחה איטית יותר." },
+      he: "Snapshots תכופים = טעינה מהירה ו-replays קטנים יותר, אבל יותר כתיבות לאחסון; snapshots נדירים = כתיבות זולות יותר, פתיחה איטית יותר." },
     { en: "Pinning a doc to one region keeps ordering local and simple, but remote collaborators pay ~100-200 ms extra RTT per ack (local echo hides most of it).",
       he: "הצמדת מסמך ל-region אחד שומרת על סידור מקומי ופשוט, אבל שותפים מרוחקים משלמים ~100-200ms RTT נוסף לכל ack (ה-local echo מסתיר את רובו)." }
   ],
@@ -1092,11 +1092,11 @@ Presence: in memory on the doc server only (lost on failover — that's fine)`,
     { q: { en: "A user in Tokyo and one in Tel Aviv edit the same doc. Where does it live and what do they experience?",
            he: "משתמש בטוקיו ומשתמש בתל אביב עורכים את אותו מסמך. איפה הוא יושב ומה הם חווים?" },
       a: { en: "The doc's owner runs in one region (where it was opened first or its home region per data-residency rules). Both users apply their own edits locally instantly; the remote user's acks take one long RTT (~150-250 ms) and they see the other's changes after roughly that. If most activity moves to another region for a long time, migrate ownership: drain, hand off the lease, the new owner loads snapshot + tail. Multi-region active-active per doc is what CRDTs enable, at the cost of their complexity.",
-           he: "הבעלים של המסמך רץ ב-region אחד (איפה שנפתח ראשון, או ה-home region שלו לפי כללי data residency). שני המשתמשים מחילים את העריכות שלהם מקומית מיד; ה-acks של המשתמש המרוחק לוקחים RTT ארוך אחד (~150-250ms) והוא רואה את השינויים של השני אחרי זמן דומה. אם רוב הפעילות עוברת ל-region אחר לאורך זמן, מעבירים בעלות: drain, העברת ה-lease, והבעלים החדש טוען snapshot + זנב. ‏Active-active ב-multi-region לכל מסמך זה מה ש-CRDTs מאפשרים, במחיר המורכבות שלהם." } },
+           he: "הבעלים של המסמך רץ ב-region אחד (איפה שנפתח ראשון, או ה-home region שלו לפי כללי data residency). שני המשתמשים מחילים את העריכות שלהם מקומית מיד; ה-acks של המשתמש המרוחק לוקחים RTT ארוך אחד (~150-250ms) והוא רואה את השינויים של השני אחרי זמן דומה. אם רוב הפעילות עוברת ל-region אחר לאורך זמן, מעבירים בעלות: drain, העברת ה-lease, והבעלים החדש טוען snapshot + זנב. Active-active ב-multi-region לכל מסמך זה מה ש-CRDTs מאפשרים, במחיר המורכבות שלהם." } },
     { q: { en: "How do you test that your transform functions are correct?",
            he: "איך בודקים שפונקציות ה-transform שלך נכונות?" },
       a: { en: "Property-based / fuzz testing: generate random documents and random concurrent op pairs and sequences, apply them in all orders through the transform, and assert the convergence properties (TP1: apply(a, T(b,a)) == apply(b, T(a,b))) and intent preservation. Run randomized multi-client simulations with network reordering and drops against the real server, and compare every replica's final document hash. Production: clients periodically send a checksum of their document at revision R; mismatches trigger a resync and an alert.",
-           he: "Property-based ו-fuzz testing: מייצרים מסמכים אקראיים וזוגות ורצפים אקראיים של פעולות מקבילות, מחילים אותם בכל הסדרים דרך ה-transform, ומוודאים את תכונות ההתכנסות (TP1: ‏apply(a, T(b,a)) == apply(b, T(a,b))) ושמירת כוונה. מריצים סימולציות אקראיות של הרבה clients עם שינוי סדר ואיבוד הודעות ברשת מול השרת האמיתי, ומשווים את ה-hash של המסמך הסופי בכל עותק. ב-production: ה-clients שולחים מדי פעם checksum של המסמך שלהם ב-revision R; אי-התאמה מפעילה resync והתראה." } },
+           he: "Property-based ו-fuzz testing: מייצרים מסמכים אקראיים וזוגות ורצפים אקראיים של פעולות מקבילות, מחילים אותם בכל הסדרים דרך ה-transform, ומוודאים את תכונות ההתכנסות (TP1: apply(a, T(b,a)) == apply(b, T(a,b))) ושמירת כוונה. מריצים סימולציות אקראיות של הרבה clients עם שינוי סדר ואיבוד הודעות ברשת מול השרת האמיתי, ומשווים את ה-hash של המסמך הסופי בכל עותק. ב-production: ה-clients שולחים מדי פעם checksum של המסמך שלהם ב-revision R; אי-התאמה מפעילה resync והתראה." } },
     { q: { en: "Someone pastes a 5 MB document into a doc with 30 active editors. What happens?",
            he: "מישהו מדביק מסמך של 5MB לתוך מסמך עם 30 עורכים פעילים. מה קורה?" },
       a: { en: "One huge op: it must be size-limited and chunked (e.g. max 256 KB per message), images uploaded separately to object storage and referenced by ID, and the op appended as several revisions. Every other editor must transform pending ops against it and re-render — fine for text, but enforce a doc size cap (Google Docs caps around 1.02M characters) and take a snapshot right after so new joiners don't replay it.",

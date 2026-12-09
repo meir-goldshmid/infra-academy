@@ -26,8 +26,8 @@ INFRA.lessons.push({
         en: `<p>Your app doesn't just need your code. It needs a specific language runtime (Node 20, not 18), system libraries (<code>libssl</code>, <code>libpq</code>, ImageMagick), environment variables, the right timezone data, a particular locale. Your laptop has one combination, the CI runner another, the prod server a third — installed by hand 3 years ago by someone who left.</p>
 <p>The result: bugs that exist only in one environment, deploys that are 40-step wiki pages, and "dependency hell" when two apps on the same server need different versions of the same library. Classic tools (VMs, config management like Ansible) tried to fix this by making servers identical. Containers flipped it: <strong>ship the environment with the app</strong>, so the server only needs to know how to run containers.</p>
 <blockquote>💡 Real world: onboarding a new developer goes from "follow the 2-day setup doc" to <code>git clone &amp;&amp; docker compose up</code>. That alone sells containers to most teams.</blockquote>`,
-        he: `<p>האפליקציה שלך צריכה יותר מהקוד. היא צריכה runtime ספציפי (Node 20, לא 18), ספריות מערכת (<code>libssl</code>, ‏<code>libpq</code>, ‏ImageMagick), משתני סביבה, timezone data נכון, locale מסוים. על הלפטופ שלך יש שילוב אחד, על ה-CI runner שילוב אחר, ועל שרת הפרודקשן שילוב שלישי — שמישהו התקין ביד לפני 3 שנים ומאז עזב.</p>
-<p>התוצאה: באגים שקיימים רק בסביבה אחת, deploys שהם עמוד wiki של 40 צעדים, ו-"dependency hell" כששתי אפליקציות על אותו שרת צריכות גרסאות שונות של אותה ספרייה. כלים קלאסיים (VMs, ‏config management כמו Ansible) ניסו לפתור את זה ע"י זה שכל השרתים יהיו זהים. קונטיינרים הפכו את זה: <strong>שולחים את הסביבה יחד עם האפליקציה</strong>, והשרת רק צריך לדעת להריץ קונטיינרים.</p>
+        he: `<p>האפליקציה שלך צריכה יותר מהקוד. היא צריכה runtime ספציפי (Node 20, לא 18), ספריות מערכת (<code>libssl</code>, <code>libpq</code>, ImageMagick), משתני סביבה, timezone data נכון, locale מסוים. על הלפטופ שלך יש שילוב אחד, על ה-CI runner שילוב אחר, ועל שרת הפרודקשן שילוב שלישי — שמישהו התקין ביד לפני 3 שנים ומאז עזב.</p>
+<p>התוצאה: באגים שקיימים רק בסביבה אחת, deploys שהם עמוד wiki של 40 צעדים, ו-"dependency hell" כששתי אפליקציות על אותו שרת צריכות גרסאות שונות של אותה ספרייה. כלים קלאסיים (VMs, config management כמו Ansible) ניסו לפתור את זה ע"י זה שכל השרתים יהיו זהים. קונטיינרים הפכו את זה: <strong>שולחים את הסביבה יחד עם האפליקציה</strong>, והשרת רק צריך לדעת להריץ קונטיינרים.</p>
 <blockquote>💡 מהשטח: קליטת מפתח חדש עוברת מ"תעקוב אחרי מסמך ה-setup של יומיים" ל-<code>git clone &amp;&amp; docker compose up</code>. רק זה כבר משכנע את רוב הצוותים.</blockquote>`
       }
     },
@@ -42,14 +42,14 @@ docker run -d --name web2 nginx:1.27   # container #2, same image
 docker ps                       # running containers
 docker images                   # local images</pre>
 <p>Anything a container writes to its writable layer disappears when the container is removed. Containers are <strong>cattle, not pets</strong>: anything you want to keep goes to a volume or an external service (DB, S3).</p>`,
-        he: `<p><strong>Image</strong> הוא תבנית לקריאה בלבד: ערימה של שכבות filesystem (האפליקציה, התלויות, userland של מערכת הפעלה כמו Debian או Alpine) ועוד metadata (פקודת ברירת מחדל, משתני סביבה, פורטים). בונים אותו פעם אחת ושומרים אותו ב-<strong>registry</strong> ‏(Docker Hub, ‏ECR, ‏GHCR) תחת שם ו-tag כמו <code>myorg/api:1.4.2</code>.</p>
+        he: `<p><strong>Image</strong> הוא תבנית לקריאה בלבד: ערימה של שכבות filesystem (האפליקציה, התלויות, userland של מערכת הפעלה כמו Debian או Alpine) ועוד metadata (פקודת ברירת מחדל, משתני סביבה, פורטים). בונים אותו פעם אחת ושומרים אותו ב-<strong>registry</strong> (Docker Hub, ECR, GHCR) תחת שם ו-tag כמו <code>myorg/api:1.4.2</code>.</p>
 <p><strong>קונטיינר</strong> הוא מופע רץ (או עצור) של image: שכבות ה-image + שכבה דקה שאפשר לכתוב אליה מעליהן + תהליך מבודד. image אחד, הרבה קונטיינרים — כמו class ו-objects, או מתכון והמנות.</p>
 <pre>docker pull nginx:1.27          # download the image (the recipe)
 docker run -d --name web1 nginx:1.27   # container #1 (a dish)
 docker run -d --name web2 nginx:1.27   # container #2, same image
 docker ps                       # running containers
 docker images                   # local images</pre>
-<p>כל מה שקונטיינר כותב לשכבה הכתיבה שלו נעלם כשמוחקים אותו. קונטיינרים הם <strong>cattle, not pets</strong> — בקר, לא חיות מחמד: כל מה שרוצים לשמור הולך ל-volume או לשירות חיצוני (DB, ‏S3).</p>`
+<p>כל מה שקונטיינר כותב לשכבה הכתיבה שלו נעלם כשמוחקים אותו. קונטיינרים הם <strong>cattle, not pets</strong> — בקר, לא חיות מחמד: כל מה שרוצים לשמור הולך ל-volume או לשירות חיצוני (DB, S3).</p>`
       }
     },
     {
@@ -72,16 +72,16 @@ docker images                   # local images</pre>
       }
     },
     {
-      h: { en: "The ecosystem: Docker, OCI, containerd", he: "האקוסיסטם: Docker, ‏OCI, ‏containerd" },
+      h: { en: "The ecosystem: Docker, OCI, containerd", he: "האקוסיסטם: Docker, OCI, containerd" },
       body: {
         en: `<p>"Docker" is a brand, a CLI and a daemon. Under the hood the industry standardized on <strong>OCI</strong> (Open Container Initiative) specs: an <em>image format</em> and a <em>runtime spec</em>. That means an image built with Docker runs with Podman, containerd, CRI-O or Kubernetes — no lock-in.</p>
 <p>The stack: <code>docker</code> CLI → <code>dockerd</code> → <strong>containerd</strong> (manages images and container lifecycle) → <strong>runc</strong> (the low-level tool that actually calls the kernel to create namespaces and cgroups, then execs your process). Kubernetes talks to containerd directly through the CRI and skips dockerd entirely — that's what "Kubernetes removed Docker" (dockershim, v1.24) meant. Your Dockerfiles and images kept working unchanged.</p>
 <p>Alternatives worth knowing: <strong>Podman</strong> (daemonless, rootless by default, CLI-compatible: <code>alias docker=podman</code>), <strong>Buildah/BuildKit/Kaniko</strong> for building images, sometimes inside CI without a Docker daemon.</p>
 <blockquote>⚠️ Production tip: Docker Desktop requires a paid license for larger companies; Podman Desktop, Rancher Desktop, Colima or OrbStack are common alternatives.</blockquote>`,
-        he: `<p>"Docker" זה מותג, CLI ו-daemon. מתחת למכסה התעשייה התיישרה על התקנים של <strong>OCI</strong> ‏(Open Container Initiative): <em>פורמט image</em> ו-<em>runtime spec</em>. כלומר image שנבנה עם Docker רץ עם Podman, ‏containerd, ‏CRI-O או Kubernetes — בלי lock-in.</p>
-<p>ה-stack: ה-CLI ‏<code>docker</code> ← <code>dockerd</code> ← <strong>containerd</strong> (מנהל images ומחזור חיים של קונטיינרים) ← <strong>runc</strong> (הכלי הנמוך שבאמת קורא ל-kernel כדי ליצור namespaces ו-cgroups, ואז עושה exec לתהליך שלך). Kubernetes מדבר עם containerd ישירות דרך ה-CRI ומדלג על dockerd לגמרי — זה מה שהכותרת "Kubernetes הוריד את Docker" (dockershim, גרסה 1.24) אמרה בפועל. ה-Dockerfiles וה-images שלך המשיכו לעבוד בלי שינוי.</p>
-<p>חלופות שכדאי להכיר: <strong>Podman</strong> (בלי daemon, ‏rootless כברירת מחדל, CLI תואם: <code>alias docker=podman</code>), <strong>Buildah/BuildKit/Kaniko</strong> לבניית images, לפעמים בתוך CI בלי Docker daemon.</p>
-<blockquote>⚠️ טיפ לפרודקשן: Docker Desktop דורש רישיון בתשלום בחברות גדולות; Podman Desktop, ‏Rancher Desktop, ‏Colima או OrbStack הן חלופות נפוצות.</blockquote>`
+        he: `<p>"Docker" זה מותג, CLI ו-daemon. מתחת למכסה התעשייה התיישרה על התקנים של <strong>OCI</strong> (Open Container Initiative): <em>פורמט image</em> ו-<em>runtime spec</em>. כלומר image שנבנה עם Docker רץ עם Podman, containerd, CRI-O או Kubernetes — בלי lock-in.</p>
+<p>ה-stack: ה-CLI <code>docker</code> ← <code>dockerd</code> ← <strong>containerd</strong> (מנהל images ומחזור חיים של קונטיינרים) ← <strong>runc</strong> (הכלי הנמוך שבאמת קורא ל-kernel כדי ליצור namespaces ו-cgroups, ואז עושה exec לתהליך שלך). Kubernetes מדבר עם containerd ישירות דרך ה-CRI ומדלג על dockerd לגמרי — זה מה שהכותרת "Kubernetes הוריד את Docker" (dockershim, גרסה 1.24) אמרה בפועל. ה-Dockerfiles וה-images שלך המשיכו לעבוד בלי שינוי.</p>
+<p>חלופות שכדאי להכיר: <strong>Podman</strong> (בלי daemon, rootless כברירת מחדל, CLI תואם: <code>alias docker=podman</code>), <strong>Buildah/BuildKit/Kaniko</strong> לבניית images, לפעמים בתוך CI בלי Docker daemon.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Docker Desktop דורש רישיון בתשלום בחברות גדולות; Podman Desktop, Rancher Desktop, Colima או OrbStack הן חלופות נפוצות.</blockquote>`
       }
     }
   ],
@@ -94,7 +94,7 @@ docker images                   # local images</pre>
 
   docker CLI -> dockerd -> containerd -> runc -> kernel (namespaces + cgroups)`,
   handsOn: [
-    { cmd: "docker run --rm hello-world", what: { en: "The 'hello world' of containers: pull, create, run, print, exit, remove.", he: "ה-hello world של קונטיינרים: pull, ‏create, ‏run, הדפסה, יציאה, מחיקה." } },
+    { cmd: "docker run --rm hello-world", what: { en: "The 'hello world' of containers: pull, create, run, print, exit, remove.", he: "ה-hello world של קונטיינרים: pull, create, run, הדפסה, יציאה, מחיקה." } },
     { cmd: "docker run --rm -it python:3.12-slim python -c 'import sys; print(sys.version)'", what: { en: "Run a specific Python version without installing it on your machine.", he: "להריץ גרסת Python מסוימת בלי להתקין אותה על המחשב." } },
     { cmd: "docker run -d -p 8080:80 --name web nginx:1.27 && curl -s localhost:8080 | head -5", what: { en: "Start nginx in the background and hit it on localhost:8080.", he: "להרים nginx ברקע ולפנות אליו ב-localhost:8080." } },
     { cmd: "docker ps -a && docker images && docker rm -f web", what: { en: "List containers and images, then clean up.", he: "לראות קונטיינרים ו-images, ואז לנקות." } }
@@ -106,7 +106,7 @@ docker images                   # local images</pre>
   pitfalls: [
     { en: "Treating a container like a VM: SSHing in, installing packages by hand, storing data in its filesystem. It'll all vanish on the next deploy.", he: "להתייחס לקונטיינר כמו ל-VM: להיכנס ב-SSH, להתקין חבילות ביד, לשמור דאטה ב-filesystem שלו. הכל ייעלם ב-deploy הבא." },
     { en: "Assuming 'containerized' means 'secure'. Containers share the host kernel; they're isolation, not a sandbox.", he: "להניח ש'בקונטיינר' אומר 'מאובטח'. קונטיינרים חולקים את ה-kernel; זה בידוד, לא sandbox." },
-    { en: "Building an image on an ARM Mac and deploying it to x86 servers: 'exec format error'. Use docker buildx --platform linux/amd64 or multi-arch builds.", he: "לבנות image על Mac עם ARM ולפרוס אותו לשרתי x86: ‏'exec format error'. תשתמש ב-docker buildx --platform linux/amd64 או ב-build רב-ארכיטקטורות." }
+    { en: "Building an image on an ARM Mac and deploying it to x86 servers: 'exec format error'. Use docker buildx --platform linux/amd64 or multi-arch builds.", he: "לבנות image על Mac עם ARM ולפרוס אותו לשרתי x86: 'exec format error'. תשתמש ב-docker buildx --platform linux/amd64 או ב-build רב-ארכיטקטורות." }
   ],
   interview: [
     {
@@ -128,7 +128,7 @@ docker images                   # local images</pre>
         { en: "Containers are a type of Type 2 hypervisor", he: "קונטיינרים הם סוג של hypervisor מסוג 2" }
       ],
       answer: 1,
-      explain: { en: "No guest kernel — namespaces and cgroups isolate a normal process. That's why they start in milliseconds and need a matching kernel.", he: "אין guest kernel — ‏namespaces ו-cgroups מבודדים תהליך רגיל. בגלל זה הם עולים תוך מילישניות וצריכים kernel תואם." }
+      explain: { en: "No guest kernel — namespaces and cgroups isolate a normal process. That's why they start in milliseconds and need a matching kernel.", he: "אין guest kernel — namespaces ו-cgroups מבודדים תהליך רגיל. בגלל זה הם עולים תוך מילישניות וצריכים kernel תואם." }
     },
     {
       q: { en: "You write a file inside a running container, then 'docker rm' it and start a new one from the same image. Where's the file?", he: "כתבת קובץ בתוך קונטיינר רץ, ואז עשית לו docker rm והרמת חדש מאותו image. איפה הקובץ?" },
@@ -136,7 +136,7 @@ docker images                   # local images</pre>
         { en: "In the image, since containers write back to it", he: "ב-image, כי קונטיינרים כותבים אליו בחזרה" },
         { en: "In the registry", he: "ב-registry" },
         { en: "Gone — it lived in the removed container's writable layer", he: "נעלם — הוא חי בשכבה הכתיבה של הקונטיינר שנמחק" },
-        { en: "In /tmp on the host", he: "ב-‎/tmp על ה-host" }
+        { en: "In /tmp on the host", he: "ב-/tmp על ה-host" }
       ],
       answer: 2,
       explain: { en: "Images are read-only. Each container gets its own writable layer that is deleted with it. Persist data in volumes.", he: "Images הם לקריאה בלבד. לכל קונטיינר יש שכבה כתיבה משלו שנמחקת יחד איתו. דאטה שרוצים לשמור — ב-volumes." }
@@ -150,7 +150,7 @@ docker images                   # local images</pre>
         { en: "A low-level OCI runtime like runc, via kernel syscalls", he: "runtime נמוך של OCI כמו runc, דרך syscalls ל-kernel" }
       ],
       answer: 3,
-      explain: { en: "CLI → dockerd → containerd → runc → kernel. runc calls clone()/unshare() and writes cgroup files, then execs your process.", he: "CLI ← dockerd ← containerd ← runc ← kernel. ‏runc קורא ל-clone()/unshare() וכותב לקבצי cgroup, ואז עושה exec לתהליך שלך." }
+      explain: { en: "CLI → dockerd → containerd → runc → kernel. runc calls clone()/unshare() and writes cgroup files, then execs your process.", he: "CLI ← dockerd ← containerd ← runc ← kernel. runc קורא ל-clone()/unshare() וכותב לקבצי cgroup, ואז עושה exec לתהליך שלך." }
     }
   ],
   related: ["docker-images", "docker-run", "container-internals", "vms", "k8s-pods"]
@@ -189,16 +189,16 @@ INFRA.lessons.push({
 <li><code>ENTRYPOINT</code> / <code>CMD</code> — what runs when the container starts. Use the JSON (exec) form: <code>CMD ["node","server.js"]</code>. With both, CMD becomes default arguments to ENTRYPOINT.</li></ul>
 <p><code>COPY</code> vs <code>ADD</code>: prefer COPY. ADD also extracts tarballs and fetches URLs — surprising magic you rarely want.</p>`,
         he: `<ul><li><code>FROM node:20-slim</code> — ה-base image. תמיד לנעוץ גרסה, אף פעם לא <code>latest</code> ערום.</li>
-<li><code>WORKDIR /app</code> — ‏cd (ו-mkdir) להוראות הבאות.</li>
+<li><code>WORKDIR /app</code> — cd (ו-mkdir) להוראות הבאות.</li>
 <li><code>COPY package*.json ./</code> — להעתיק קבצים מה-build context לתוך ה-image.</li>
 <li><code>RUN npm ci</code> — להריץ פקודה בזמן <em>build</em>; התוצאה ב-filesystem הופכת לשכבה.</li>
 <li><code>ENV NODE_ENV=production</code> — משתנה סביבה שנאפה לתוך ה-image (אף פעם לא secrets!).</li>
-<li><code>ARG VERSION</code> — משתנה של זמן build ‏(<code>--build-arg</code>), לא קיים בזמן ריצה.</li>
+<li><code>ARG VERSION</code> — משתנה של זמן build (<code>--build-arg</code>), לא קיים בזמן ריצה.</li>
 <li><code>EXPOSE 3000</code> — תיעוד בלבד; הוא <em>לא</em> מפרסם את הפורט.</li>
 <li><code>USER node</code> — מכאן והלאה לרוץ כמשתמש שאינו root.</li>
 <li><code>HEALTHCHECK CMD curl -f http://localhost:3000/health || exit 1</code></li>
-<li><code>ENTRYPOINT</code> / <code>CMD</code> — מה רץ כשהקונטיינר עולה. משתמשים בצורת JSON ‏(exec): ‏<code>CMD ["node","server.js"]</code>. כשיש את שניהם, CMD הופך לארגומנטים דיפולטיים של ENTRYPOINT.</li></ul>
-<p><code>COPY</code> מול <code>ADD</code>: עדיף COPY. ‏ADD גם פותח tarballs ומוריד URLs — קסם מפתיע שכמעט אף פעם לא רוצים.</p>`
+<li><code>ENTRYPOINT</code> / <code>CMD</code> — מה רץ כשהקונטיינר עולה. משתמשים בצורת JSON (exec): <code>CMD ["node","server.js"]</code>. כשיש את שניהם, CMD הופך לארגומנטים דיפולטיים של ENTRYPOINT.</li></ul>
+<p><code>COPY</code> מול <code>ADD</code>: עדיף COPY. ADD גם פותח tarballs ומוריד URLs — קסם מפתיע שכמעט אף פעם לא רוצים.</p>`
       }
     },
     {
@@ -214,7 +214,7 @@ RUN npm ci
 COPY . .</pre>
 <p>Same trick for Python (<code>requirements.txt</code>), Go (<code>go.mod go.sum</code> then <code>go mod download</code>), Java (<code>pom.xml</code> then <code>mvn dependency:go-offline</code>). Also: layers are additive. <code>RUN apt-get install X</code> followed by <code>RUN rm -rf /var/lib/apt/lists/*</code> doesn't shrink the image — the files still exist in the earlier layer. Clean up in the <em>same</em> RUN with <code>&amp;&amp;</code>.</p>
 <blockquote>💡 Real world: with BuildKit, cache mounts (<code>RUN --mount=type=cache,target=/root/.npm npm ci</code>) keep the package manager's cache between builds without bloating the image.</blockquote>`,
-        he: `<p>כל <code>RUN</code>, ‏<code>COPY</code> ו-<code>ADD</code> יוצר שכבה, שמזוהה ע"י hash של הקלטים שלה. ב-rebuild, ‏Docker עובר על הקובץ מלמעלה: כל עוד הוראה והקלטים שלה לא השתנו, הוא משתמש שוב בשכבה מה-cache. <strong>ההוראה הראשונה שהשתנתה מבטלת את ה-cache לכל מה שאחריה.</strong></p>
+        he: `<p>כל <code>RUN</code>, <code>COPY</code> ו-<code>ADD</code> יוצר שכבה, שמזוהה ע"י hash של הקלטים שלה. ב-rebuild, Docker עובר על הקובץ מלמעלה: כל עוד הוראה והקלטים שלה לא השתנו, הוא משתמש שוב בשכבה מה-cache. <strong>ההוראה הראשונה שהשתנתה מבטלת את ה-cache לכל מה שאחריה.</strong></p>
 <p>הגרסה הרעה — כל שינוי קוד מתקין מחדש את כל התלויות (דקות):</p>
 <pre>COPY . .
 RUN npm ci</pre>
@@ -222,8 +222,8 @@ RUN npm ci</pre>
 <pre>COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .</pre>
-<p>אותו טריק לפייתון (<code>requirements.txt</code>), ל-Go ‏(<code>go.mod go.sum</code> ואז <code>go mod download</code>), ל-Java ‏(<code>pom.xml</code> ואז <code>mvn dependency:go-offline</code>). ועוד: שכבות רק מצטברות. <code>RUN apt-get install X</code> ואחריו <code>RUN rm -rf /var/lib/apt/lists/*</code> לא מקטין את ה-image — הקבצים עדיין קיימים בשכבה הקודמת. מנקים באותו RUN עם <code>&amp;&amp;</code>.</p>
-<blockquote>💡 מהשטח: עם BuildKit, ‏cache mounts ‏(<code>RUN --mount=type=cache,target=/root/.npm npm ci</code>) שומרים את ה-cache של מנהל החבילות בין builds בלי לנפח את ה-image.</blockquote>`
+<p>אותו טריק לפייתון (<code>requirements.txt</code>), ל-Go (<code>go.mod go.sum</code> ואז <code>go mod download</code>), ל-Java (<code>pom.xml</code> ואז <code>mvn dependency:go-offline</code>). ועוד: שכבות רק מצטברות. <code>RUN apt-get install X</code> ואחריו <code>RUN rm -rf /var/lib/apt/lists/*</code> לא מקטין את ה-image — הקבצים עדיין קיימים בשכבה הקודמת. מנקים באותו RUN עם <code>&amp;&amp;</code>.</p>
+<blockquote>💡 מהשטח: עם BuildKit, cache mounts (<code>RUN --mount=type=cache,target=/root/.npm npm ci</code>) שומרים את ה-cache של מנהל החבילות בין builds בלי לנפח את ה-image.</blockquote>`
       }
     },
     {
@@ -251,7 +251,7 @@ USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]</pre>
 <p>Typical result: ~1.1 GB build image → <strong>~200 MB</strong> runtime image. For Go it's even more dramatic: build with <code>golang:1.23</code>, then <code>COPY --from=build /out/app /app</code> into <code>gcr.io/distroless/static</code> or <code>scratch</code> — a <strong>~10–20 MB</strong> image containing a single static binary.</p>`,
-        he: `<p>כלי build (קומפיילרים, devDependencies, ‏TypeScript, ‏Maven) הם ענקיים וחסרי תועלת בזמן ריצה — וכל binary מיותר זה עוד attack surface. ‏multi-stage build משתמש ב-stage אחד כדי לבנות ומעתיק רק את התוצרים ל-stage סופי רזה:</p>
+        he: `<p>כלי build (קומפיילרים, devDependencies, TypeScript, Maven) הם ענקיים וחסרי תועלת בזמן ריצה — וכל binary מיותר זה עוד attack surface. multi-stage build משתמש ב-stage אחד כדי לבנות ומעתיק רק את התוצרים ל-stage סופי רזה:</p>
 <pre># syntax=docker/dockerfile:1
 # ---- build stage ----
 FROM node:20-bookworm AS build
@@ -300,8 +300,8 @@ coverage/</pre>
 <tr><td><code>node:20-slim</code></td><td>~200 MB</td><td>Debian בלי תוספות. ברירת מחדל בטוחה ל-runtime.</td></tr>
 <tr><td><code>node:20-alpine</code></td><td>~130 MB</td><td>musl libc במקום glibc — מודולים native ומוזרויות DNS יכולים לנשוך.</td></tr>
 <tr><td><code>distroless</code></td><td>~20 MB + runtime</td><td>בלי shell, בלי מנהל חבילות. מעולה לפרודקשן, קשה יותר לדבג.</td></tr>
-<tr><td><code>scratch</code></td><td>0 MB</td><td>ריק. רק ל-binaries סטטיים (Go, ‏Rust).</td></tr></table>
-<p>ה-<strong>build context</strong> הוא כל מה שנשלח ל-builder ‏(<code>docker build .</code> שולח את <code>.</code>). בלי <code>.dockerignore</code> אתה מעלה את <code>node_modules</code>, את <code>.git</code>, ואולי <code>.env</code> עם secrets — builds איטיים, cache שבור, credentials שדולפים.</p>
+<tr><td><code>scratch</code></td><td>0 MB</td><td>ריק. רק ל-binaries סטטיים (Go, Rust).</td></tr></table>
+<p>ה-<strong>build context</strong> הוא כל מה שנשלח ל-builder (<code>docker build .</code> שולח את <code>.</code>). בלי <code>.dockerignore</code> אתה מעלה את <code>node_modules</code>, את <code>.git</code>, ואולי <code>.env</code> עם secrets — builds איטיים, cache שבור, credentials שדולפים.</p>
 <pre># .dockerignore
 .git
 node_modules
@@ -335,15 +335,15 @@ coverage/</pre>
     he: "\"היציב למעלה בקובץ, ההפכפך למטה.\" מעתיקים lockfile, מתקינים, ורק אז מעתיקים קוד. ובנוסף: בונים שמן, שולחים רזה."
   },
   pitfalls: [
-    { en: "COPY . . before installing dependencies — every code change busts the cache and reinstalls everything.", he: "‏COPY . . לפני התקנת התלויות — כל שינוי קוד שובר את ה-cache ומתקין הכל מחדש." },
+    { en: "COPY . . before installing dependencies — every code change busts the cache and reinstalls everything.", he: "COPY . . לפני התקנת התלויות — כל שינוי קוד שובר את ה-cache ומתקין הכל מחדש." },
     { en: "Deleting files in a later RUN to 'shrink' the image. Earlier layers still contain them; clean up in the same RUN or use multi-stage.", he: "למחוק קבצים ב-RUN מאוחר יותר כדי 'להקטין' את ה-image. השכבות הקודמות עדיין מכילות אותם; מנקים באותו RUN או משתמשים ב-multi-stage." },
-    { en: "Missing .dockerignore: huge contexts, broken caching, and .env secrets baked into images.", he: "בלי .dockerignore: ‏context ענק, cache שבור, ו-secrets מ-.env שנאפים לתוך images." },
+    { en: "Missing .dockerignore: huge contexts, broken caching, and .env secrets baked into images.", he: "בלי .dockerignore: context ענק, cache שבור, ו-secrets מ-.env שנאפים לתוך images." },
     { en: "Using FROM image:latest — builds aren't reproducible and a base image update can break prod silently.", he: "להשתמש ב-FROM image:latest — ה-builds לא ניתנים לשחזור ועדכון של ה-base image יכול לשבור את הפרודקשן בשקט." }
   ],
   interview: [
     {
       q: { en: "How does Docker layer caching work, and how do you optimize a Dockerfile for it?", he: "איך עובד ה-layer caching של Docker, ואיך מבצעים אופטימיזציה ל-Dockerfile בשבילו?" },
-      a: { en: "Each instruction produces a layer keyed by the instruction and its inputs (for COPY, the file checksums). Docker reuses layers until the first change, then rebuilds everything after. So put rarely-changing steps first: base image, system packages, dependency manifests + install, and copy source code last.", he: "כל הוראה מייצרת שכבה שהמפתח שלה הוא ההוראה והקלטים שלה (ב-COPY, ה-checksums של הקבצים). ‏Docker משתמש שוב בשכבות עד השינוי הראשון, ואז בונה מחדש את כל מה שאחריו. אז שמים קודם את מה שכמעט לא משתנה: base image, חבילות מערכת, קבצי התלויות + התקנה, ואת הקוד מעתיקים בסוף." }
+      a: { en: "Each instruction produces a layer keyed by the instruction and its inputs (for COPY, the file checksums). Docker reuses layers until the first change, then rebuilds everything after. So put rarely-changing steps first: base image, system packages, dependency manifests + install, and copy source code last.", he: "כל הוראה מייצרת שכבה שהמפתח שלה הוא ההוראה והקלטים שלה (ב-COPY, ה-checksums של הקבצים). Docker משתמש שוב בשכבות עד השינוי הראשון, ואז בונה מחדש את כל מה שאחריו. אז שמים קודם את מה שכמעט לא משתנה: base image, חבילות מערכת, קבצי התלויות + התקנה, ואת הקוד מעתיקים בסוף." }
     },
     {
       q: { en: "Why use multi-stage builds?", he: "למה להשתמש ב-multi-stage builds?" },
@@ -355,7 +355,7 @@ coverage/</pre>
       q: { en: "Why does 'EXPOSE 8080' in a Dockerfile not make the app reachable from your laptop?", he: "למה 'EXPOSE 8080' ב-Dockerfile לא הופך את האפליקציה לנגישה מהלפטופ?" },
       options: [
         { en: "EXPOSE only works with docker compose", he: "EXPOSE עובד רק עם docker compose" },
-        { en: "EXPOSE is documentation; you must publish with -p 8080:8080", he: "EXPOSE זה תיעוד; צריך לפרסם עם ‎-p 8080:8080" },
+        { en: "EXPOSE is documentation; you must publish with -p 8080:8080", he: "EXPOSE זה תיעוד; צריך לפרסם עם -p 8080:8080" },
         { en: "Port 8080 is reserved by Docker", he: "פורט 8080 שמור ל-Docker" },
         { en: "EXPOSE requires a HEALTHCHECK", he: "EXPOSE דורש HEALTHCHECK" }
       ],
@@ -385,7 +385,7 @@ coverage/</pre>
       explain: { en: "Layers are append-only; a later delete adds a 'whiteout' but the bytes remain in history. Use one RUN with && or a multi-stage build.", he: "שכבות רק מצטברות; מחיקה מאוחרת מוסיפה 'whiteout' אבל הבייטים נשארים בהיסטוריה. משתמשים ב-RUN אחד עם && או ב-multi-stage." }
     },
     {
-      q: { en: "What's the main downside of a distroless runtime image?", he: "מה החיסרון העיקרי של image ‏distroless ל-runtime?" },
+      q: { en: "What's the main downside of a distroless runtime image?", he: "מה החיסרון העיקרי של image distroless ל-runtime?" },
       options: [
         { en: "It's larger than Debian slim", he: "הוא גדול יותר מ-Debian slim" },
         { en: "It can't run as non-root", he: "הוא לא יכול לרוץ כ-non-root" },
@@ -393,7 +393,7 @@ coverage/</pre>
         { en: "No shell or tools, so 'docker exec sh' debugging doesn't work", he: "אין shell או כלים, אז דיבוג עם 'docker exec sh' לא עובד" }
       ],
       answer: 3,
-      explain: { en: "That's the trade-off: tiny and secure, but you debug with ephemeral debug containers (kubectl debug) or :debug variants instead of a shell.", he: "זה ה-trade-off: קטנטן ומאובטח, אבל מדבגים עם debug containers זמניים (kubectl debug) או גרסאות ‎:debug במקום shell." }
+      explain: { en: "That's the trade-off: tiny and secure, but you debug with ephemeral debug containers (kubectl debug) or :debug variants instead of a shell.", he: "זה ה-trade-off: קטנטן ומאובטח, אבל מדבגים עם debug containers זמניים (kubectl debug) או גרסאות :debug במקום shell." }
     }
   ],
   related: ["docker-why", "docker-run", "container-security", "container-internals"]
@@ -410,11 +410,11 @@ INFRA.lessons.push({
   title: { en: "docker run: ports, volumes, networks & debugging", he: "docker run: פורטים, volumes, רשתות ודיבוג" },
   tldr: {
     en: "docker run turns an image into a running container; -p opens a door from the host, -v gives it persistent storage, networks let containers find each other by name, and logs/exec/inspect are your debugging trio.",
-    he: "docker run הופך image לקונטיינר רץ; ‎-p פותח דלת מה-host, ‎-v נותן אחסון קבוע, רשתות מאפשרות לקונטיינרים למצוא אחד את השני לפי שם, ו-logs/exec/inspect הם שלישיית הדיבוג."
+    he: "docker run הופך image לקונטיינר רץ; -p פותח דלת מה-host, -v נותן אחסון קבוע, רשתות מאפשרות לקונטיינרים למצוא אחד את השני לפי שם, ו-logs/exec/inspect הם שלישיית הדיבוג."
   },
   analogy: {
     en: "A container is a hotel room. -p is the reception forwarding calls from the hotel's public number (host port) to your room's extension (container port). A volume is a safe-deposit box in the hotel basement: check out, check into another room, your stuff is still there. A bind mount is bringing your own suitcase from home. A Docker network is the hotel's internal phone directory — you dial 'db' and it rings the right room.",
-    he: "קונטיינר זה חדר במלון. ‎-p זה הקבלה שמעבירה שיחות מהמספר הציבורי של המלון (פורט ב-host) לשלוחה של החדר שלך (פורט בקונטיינר). Volume זו כספת במרתף המלון: עושים check-out, נכנסים לחדר אחר, והדברים שלך עדיין שם. Bind mount זה להביא מזוודה מהבית. רשת של Docker זה ספר הטלפונים הפנימי של המלון — מחייגים 'db' וזה מצלצל בחדר הנכון."
+    he: "קונטיינר זה חדר במלון. -p זה הקבלה שמעבירה שיחות מהמספר הציבורי של המלון (פורט ב-host) לשלוחה של החדר שלך (פורט בקונטיינר). Volume זו כספת במרתף המלון: עושים check-out, נכנסים לחדר אחר, והדברים שלך עדיין שם. Bind mount זה להביא מזוודה מהבית. רשת של Docker זה ספר הטלפונים הפנימי של המלון — מחייגים 'db' וזה מצלצל בחדר הנכון."
   },
   sections: [
     {
@@ -445,17 +445,17 @@ INFRA.lessons.push({
   --network appnet \
   --restart unless-stopped \
   myorg/api:1.4.2</pre>
-<ul><li><code>-d</code> ‏detached (ברקע). בלעדיו אתה מחובר ל-stdout שלו.</li>
+<ul><li><code>-d</code> detached (ברקע). בלעדיו אתה מחובר ל-stdout שלו.</li>
 <li><code>--rm</code> למחוק את הקונטיינר כשהוא יוצא (מעולה לפקודות חד-פעמיות; לא משלבים עם <code>--restart</code>).</li>
-<li><code>-it</code> אינטראקטיבי + TTY, בשביל shells: ‏<code>docker run -it --rm ubuntu bash</code>.</li>
+<li><code>-it</code> אינטראקטיבי + TTY, בשביל shells: <code>docker run -it --rm ubuntu bash</code>.</li>
 <li><code>-e</code>/<code>--env-file</code> משתני סביבה — ככה אפליקציות 12-factor מקבלות config.</li>
-<li><code>--memory 512m</code> limit קשיח (עוברים אותו ← OOM kill, ‏exit 137). <code>--cpus 1.5</code> ‏CFS quota של 1.5 CPUs (עוברים ← throttling).</li>
-<li><code>--restart</code> ‏<code>no | on-failure | always | unless-stopped</code>.</li></ul>
+<li><code>--memory 512m</code> limit קשיח (עוברים אותו ← OOM kill, exit 137). <code>--cpus 1.5</code> CFS quota של 1.5 CPUs (עוברים ← throttling).</li>
+<li><code>--restart</code> <code>no | on-failure | always | unless-stopped</code>.</li></ul>
 <blockquote>⚠️ טיפ לפרודקשן: לעולם אל תריץ בלי <code>--memory</code> על host משותף. קונטיינר אחד עם דליפה יכול לדחוף את כל ה-host ל-OOM killer ולקחת איתו קונטיינרים שאין להם שום קשר.</blockquote>`
       }
     },
     {
-      h: { en: "Port mapping: -p HOST:CONTAINER", he: "Port mapping: ‏‎-p HOST:CONTAINER" },
+      h: { en: "Port mapping: -p HOST:CONTAINER", he: "Port mapping: -p HOST:CONTAINER" },
       body: {
         en: `<p>A container has its own network namespace: its own IP (e.g. <code>172.17.0.5</code>) and its own <code>localhost</code>. <code>-p 8080:3000</code> tells Docker to forward the host's port 8080 to the container's port 3000 (via iptables/nftables NAT rules). Left = outside, right = inside — "<strong>host first, then container</strong>".</p>
 <ul><li><code>-p 8080:3000</code> — binds on all host interfaces (0.0.0.0). Reachable from your LAN!</li>
@@ -464,12 +464,12 @@ INFRA.lessons.push({
 <li><code>-P</code> — publish every EXPOSEd port to random host ports.</li></ul>
 <p>Two classic bugs: (1) the app inside listens on <code>127.0.0.1:3000</code> — forwarded traffic arrives on the container's eth0, so nothing answers. Bind to <code>0.0.0.0</code>. (2) <code>bind: address already in use</code> — something on the host already owns 8080; <code>lsof -i :8080</code>.</p>
 <blockquote>⚠️ Production tip: Docker-published ports bypass UFW/firewalld rules on many Linux setups, because Docker inserts its own iptables rules first. A <code>-p 5432:5432</code> Postgres on a cloud VM can be exposed to the internet despite "the firewall".</blockquote>`,
-        he: `<p>לקונטיינר יש network namespace משלו: IP משלו (למשל <code>172.17.0.5</code>) ו-<code>localhost</code> משלו. ‏<code>-p 8080:3000</code> אומר ל-Docker להעביר את פורט 8080 של ה-host לפורט 3000 של הקונטיינר (דרך חוקי NAT של iptables/nftables). שמאל = בחוץ, ימין = בפנים — "<strong>קודם host, אחר כך קונטיינר</strong>".</p>
-<ul><li><code>-p 8080:3000</code> — מאזין על כל ה-interfaces של ה-host ‏(0.0.0.0). נגיש מכל הרשת המקומית!</li>
+        he: `<p>לקונטיינר יש network namespace משלו: IP משלו (למשל <code>172.17.0.5</code>) ו-<code>localhost</code> משלו. <code>-p 8080:3000</code> אומר ל-Docker להעביר את פורט 8080 של ה-host לפורט 3000 של הקונטיינר (דרך חוקי NAT של iptables/nftables). שמאל = בחוץ, ימין = בפנים — "<strong>קודם host, אחר כך קונטיינר</strong>".</p>
+<ul><li><code>-p 8080:3000</code> — מאזין על כל ה-interfaces של ה-host (0.0.0.0). נגיש מכל הרשת המקומית!</li>
 <li><code>-p 127.0.0.1:8080:3000</code> — רק מה-host עצמו. ככה מריצים DBs לוקאליים.</li>
 <li><code>-p 3000</code> — פורט רנדומלי ב-host; מוצאים אותו עם <code>docker port api</code>.</li>
 <li><code>-P</code> — לפרסם כל פורט שהוגדר ב-EXPOSE לפורטים רנדומליים ב-host.</li></ul>
-<p>שני באגים קלאסיים: (1) האפליקציה בפנים מאזינה ל-<code>127.0.0.1:3000</code> — ה-traffic שמועבר מגיע ל-eth0 של הקונטיינר, ואף אחד לא עונה. צריך להאזין ל-<code>0.0.0.0</code>. ‏(2) <code>bind: address already in use</code> — משהו על ה-host כבר תופס את 8080; ‏<code>lsof -i :8080</code>.</p>
+<p>שני באגים קלאסיים: (1) האפליקציה בפנים מאזינה ל-<code>127.0.0.1:3000</code> — ה-traffic שמועבר מגיע ל-eth0 של הקונטיינר, ואף אחד לא עונה. צריך להאזין ל-<code>0.0.0.0</code>. (2) <code>bind: address already in use</code> — משהו על ה-host כבר תופס את 8080; <code>lsof -i :8080</code>.</p>
 <blockquote>⚠️ טיפ לפרודקשן: פורטים ש-Docker מפרסם עוקפים חוקי UFW/firewalld בהרבה התקנות Linux, כי Docker מכניס חוקי iptables משלו לפני. Postgres עם <code>-p 5432:5432</code> על VM בענן יכול להיות חשוף לאינטרנט למרות "ה-firewall".</blockquote>`
       }
     },
@@ -481,9 +481,9 @@ INFRA.lessons.push({
 <p><strong>tmpfs</strong> — <code>--tmpfs /tmp</code>: in-memory scratch space, gone on stop.</p>
 <p>Rule of thumb: <em>volumes for data, bind mounts for dev and config</em>. Add <code>:ro</code> whenever the container only needs to read.</p>
 <blockquote>💡 Real world: <code>docker compose down -v</code> deletes named volumes too. Many developers have wiped their local DB with that one extra <code>-v</code>.</blockquote>`,
-        he: `<p><strong>Named volume</strong> — ‏<code>-v pgdata:/var/lib/postgresql/data</code>. ‏Docker מנהל את האחסון (תחת <code>/var/lib/docker/volumes/</code>). שורד מחיקה של הקונטיינר, נייד, והבחירה הנכונה ל-<strong>דאטה של דאטאבייס</strong> ולכל מה שהאפליקציה מחזיקה. <code>docker volume ls</code>, ‏<code>docker volume rm</code>.</p>
-<p><strong>Bind mount</strong> — ‏<code>-v "$PWD/src":/app/src</code> (או <code>--mount type=bind,src=...,dst=...</code>). ממפה נתיב ספציפי ב-host לתוך הקונטיינר. מושלם ל<strong>פיתוח לוקאלי</strong> (עורכים קוד ב-host, ‏hot-reload בקונטיינר) ולהזרקת קבצי config ‏(<code>-v ./nginx.conf:/etc/nginx/nginx.conf:ro</code>). חסרונות: תלוי בנתיבים של ה-host, אי-התאמות של הרשאות/UID, ואיטי על Mac/Windows (סנכרון קבצים דרך ה-VM).</p>
-<p><strong>tmpfs</strong> — ‏<code>--tmpfs /tmp</code>: מקום עבודה בזיכרון, נעלם כשעוצרים.</p>
+        he: `<p><strong>Named volume</strong> — <code>-v pgdata:/var/lib/postgresql/data</code>. Docker מנהל את האחסון (תחת <code>/var/lib/docker/volumes/</code>). שורד מחיקה של הקונטיינר, נייד, והבחירה הנכונה ל-<strong>דאטה של דאטאבייס</strong> ולכל מה שהאפליקציה מחזיקה. <code>docker volume ls</code>, <code>docker volume rm</code>.</p>
+<p><strong>Bind mount</strong> — <code>-v "$PWD/src":/app/src</code> (או <code>--mount type=bind,src=...,dst=...</code>). ממפה נתיב ספציפי ב-host לתוך הקונטיינר. מושלם ל<strong>פיתוח לוקאלי</strong> (עורכים קוד ב-host, hot-reload בקונטיינר) ולהזרקת קבצי config (<code>-v ./nginx.conf:/etc/nginx/nginx.conf:ro</code>). חסרונות: תלוי בנתיבים של ה-host, אי-התאמות של הרשאות/UID, ואיטי על Mac/Windows (סנכרון קבצים דרך ה-VM).</p>
+<p><strong>tmpfs</strong> — <code>--tmpfs /tmp</code>: מקום עבודה בזיכרון, נעלם כשעוצרים.</p>
 <p>כלל אצבע: <em>volumes לדאטה, bind mounts לפיתוח ול-config</em>. מוסיפים <code>:ro</code> בכל פעם שהקונטיינר רק צריך לקרוא.</p>
 <blockquote>💡 מהשטח: <code>docker compose down -v</code> מוחק גם את ה-named volumes. הרבה מפתחים מחקו את ה-DB הלוקאלי שלהם עם ה-<code>-v</code> המיותר הזה.</blockquote>`
       }
@@ -502,16 +502,16 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
 <li><code>docker exec -it api sh</code> — a shell inside the running container (if it has one). Check env, files, <code>wget -qO- localhost:3000/health</code>.</li>
 <li><code>docker inspect api</code> — the full truth as JSON: IP, mounts, env, restart count, exit code, OOMKilled. E.g. <code>docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' api</code>.</li></ul>
 <p>Plus <code>docker stats</code> for live CPU/memory per container.</p>`,
-        he: `<p>על רשת ה-<code>bridge</code> הדיפולטית קונטיינרים יכולים להגיע אחד לשני רק לפי IP. יוצרים <strong>user-defined network</strong> וה-DNS המובנה של Docker ‏(<code>127.0.0.11</code>) מתרגם <strong>שמות של קונטיינרים</strong>:</p>
+        he: `<p>על רשת ה-<code>bridge</code> הדיפולטית קונטיינרים יכולים להגיע אחד לשני רק לפי IP. יוצרים <strong>user-defined network</strong> וה-DNS המובנה של Docker (<code>127.0.0.11</code>) מתרגם <strong>שמות של קונטיינרים</strong>:</p>
 <pre>docker network create appnet
 docker run -d --name db --network appnet -e POSTGRES_PASSWORD=pw postgres:16
 docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
 # inside api: "db" resolves to the postgres container</pre>
-<p>שים לב: קונטיינרים מדברים אחד עם השני על <strong>הפורט של הקונטיינר</strong> (5432) — ‏<code>-p</code> רלוונטי רק ל-traffic מבחוץ. דרייברים אחרים: <code>host</code> (בלי בידוד, משתמש ב-network stack של ה-host — מהיר, רק ב-Linux), ‏<code>none</code>.</p>
+<p>שים לב: קונטיינרים מדברים אחד עם השני על <strong>הפורט של הקונטיינר</strong> (5432) — <code>-p</code> רלוונטי רק ל-traffic מבחוץ. דרייברים אחרים: <code>host</code> (בלי בידוד, משתמש ב-network stack של ה-host — מהיר, רק ב-Linux), <code>none</code>.</p>
 <p>שלישיית הדיבוג:</p>
-<ul><li><code>docker logs -f --tail 100 api</code> — ‏stdout/stderr. בקונטיינרים כותבים לוגים ל-stdout, לא לקבצים.</li>
-<li><code>docker exec -it api sh</code> — ‏shell בתוך הקונטיינר הרץ (אם יש לו). בודקים env, קבצים, <code>wget -qO- localhost:3000/health</code>.</li>
-<li><code>docker inspect api</code> — כל האמת ב-JSON: ‏IP, ‏mounts, ‏env, מספר restarts, ‏exit code, ‏OOMKilled. למשל <code>docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' api</code>.</li></ul>
+<ul><li><code>docker logs -f --tail 100 api</code> — stdout/stderr. בקונטיינרים כותבים לוגים ל-stdout, לא לקבצים.</li>
+<li><code>docker exec -it api sh</code> — shell בתוך הקונטיינר הרץ (אם יש לו). בודקים env, קבצים, <code>wget -qO- localhost:3000/health</code>.</li>
+<li><code>docker inspect api</code> — כל האמת ב-JSON: IP, mounts, env, מספר restarts, exit code, OOMKilled. למשל <code>docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' api</code>.</li></ul>
 <p>ועוד <code>docker stats</code> ל-CPU/זיכרון חי לכל קונטיינר.</p>`
       }
     }
@@ -530,13 +530,13 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
   ],
   mnemonic: {
     en: "\"-p is Outside:Inside\" — host on the left, container on the right. -v: Volumes Vault your data, Bind mounts Bring your own files.",
-    he: "\"‎-p זה בחוץ:בפנים\" — host משמאל, קונטיינר מימין. ‎-v: ‏volume זה כספת לדאטה, bind mount זה להביא את הקבצים מהבית."
+    he: "\"-p זה בחוץ:בפנים\" — host משמאל, קונטיינר מימין. -v: volume זה כספת לדאטה, bind mount זה להביא את הקבצים מהבית."
   },
   pitfalls: [
     { en: "Using 'localhost' to reach another container. Inside a container, localhost is itself — use the container/service name on a shared network.", he: "להשתמש ב-localhost כדי להגיע לקונטיינר אחר. בתוך קונטיינר localhost זה הוא עצמו — משתמשים בשם הקונטיינר/השירות על רשת משותפת." },
-    { en: "Publishing databases with -p 5432:5432 on a server — exposed on every interface, possibly bypassing the host firewall.", he: "לפרסם דאטאבייס עם ‎-p 5432:5432 על שרת — חשוף על כל ה-interfaces, ואולי עוקף את ה-firewall של ה-host." },
-    { en: "Storing DB data in the container's writable layer (no volume). docker rm = data gone.", he: "לשמור דאטה של DB בשכבה הכתיבה של הקונטיינר (בלי volume). ‏docker rm = הדאטה נעלם." },
-    { en: "Writing logs to files inside the container instead of stdout: docker logs shows nothing and the disk slowly fills.", he: "לכתוב לוגים לקבצים בתוך הקונטיינר במקום ל-stdout: ‏docker logs לא מראה כלום והדיסק מתמלא לאט." }
+    { en: "Publishing databases with -p 5432:5432 on a server — exposed on every interface, possibly bypassing the host firewall.", he: "לפרסם דאטאבייס עם -p 5432:5432 על שרת — חשוף על כל ה-interfaces, ואולי עוקף את ה-firewall של ה-host." },
+    { en: "Storing DB data in the container's writable layer (no volume). docker rm = data gone.", he: "לשמור דאטה של DB בשכבה הכתיבה של הקונטיינר (בלי volume). docker rm = הדאטה נעלם." },
+    { en: "Writing logs to files inside the container instead of stdout: docker logs shows nothing and the disk slowly fills.", he: "לכתוב לוגים לקבצים בתוך הקונטיינר במקום ל-stdout: docker logs לא מראה כלום והדיסק מתמלא לאט." }
   ],
   interview: [
     {
@@ -545,7 +545,7 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
     },
     {
       q: { en: "Two containers need to talk. How do you set that up?", he: "שני קונטיינרים צריכים לדבר. איך מגדירים את זה?" },
-      a: { en: "Put them on the same user-defined network (docker network create, or compose does it automatically). Docker's embedded DNS resolves container/service names, so one connects to the other at name:containerPort. No -p needed for internal traffic.", he: "שמים אותם על אותה user-defined network ‏(docker network create, או ש-compose עושה את זה אוטומטית). ה-DNS המובנה של Docker מתרגם שמות של קונטיינרים/שירותים, אז אחד מתחבר לשני ב-name:containerPort. לא צריך ‎-p ל-traffic פנימי." }
+      a: { en: "Put them on the same user-defined network (docker network create, or compose does it automatically). Docker's embedded DNS resolves container/service names, so one connects to the other at name:containerPort. No -p needed for internal traffic.", he: "שמים אותם על אותה user-defined network (docker network create, או ש-compose עושה את זה אוטומטית). ה-DNS המובנה של Docker מתרגם שמות של קונטיינרים/שירותים, אז אחד מתחבר לשני ב-name:containerPort. לא צריך -p ל-traffic פנימי." }
     }
   ],
   quiz: [
@@ -564,12 +564,12 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
       q: { en: "Your api container connects to 'localhost:5432' but Postgres runs in another container. What should it use?", he: "קונטיינר ה-api מתחבר ל-'localhost:5432' אבל Postgres רץ בקונטיינר אחר. במה הוא צריך להשתמש?" },
       options: [
         { en: "The host's public IP and the published port", he: "ה-IP הציבורי של ה-host והפורט המפורסם" },
-        { en: "127.0.0.1:5432 with --privileged", he: "‏127.0.0.1:5432 עם ‎--privileged" },
+        { en: "127.0.0.1:5432 with --privileged", he: "127.0.0.1:5432 עם --privileged" },
         { en: "The postgres container's name on a shared user-defined network, port 5432", he: "שם הקונטיינר של postgres על user-defined network משותפת, פורט 5432" },
         { en: "It's impossible without Kubernetes", he: "זה בלתי אפשרי בלי Kubernetes" }
       ],
       answer: 2,
-      explain: { en: "localhost inside the api container is the api container. Use Docker's DNS: db:5432 on the same network.", he: "localhost בתוך קונטיינר ה-api הוא קונטיינר ה-api. משתמשים ב-DNS של Docker: ‏db:5432 על אותה רשת." }
+      explain: { en: "localhost inside the api container is the api container. Use Docker's DNS: db:5432 on the same network.", he: "localhost בתוך קונטיינר ה-api הוא קונטיינר ה-api. משתמשים ב-DNS של Docker: db:5432 על אותה רשת." }
     },
     {
       q: { en: "Where should a production Postgres container keep its data?", he: "איפה קונטיינר Postgres בפרודקשן צריך לשמור את הדאטה?" },
@@ -580,7 +580,7 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
         { en: "Baked into the image at build time", he: "אפוי לתוך ה-image בזמן ה-build" }
       ],
       answer: 0,
-      explain: { en: "The writable layer and tmpfs die with the container; images are immutable. Volumes persist independently.", he: "השכבה הכתיבה ו-tmpfs מתים עם הקונטיינר; images לא משתנים. ‏Volumes שורדים באופן עצמאי." }
+      explain: { en: "The writable layer and tmpfs die with the container; images are immutable. Volumes persist independently.", he: "השכבה הכתיבה ו-tmpfs מתים עם הקונטיינר; images לא משתנים. Volumes שורדים באופן עצמאי." }
     }
   ],
   related: ["docker-images", "docker-compose", "container-internals", "memory"]
@@ -678,7 +678,7 @@ volumes:
 
 volumes:
   pgdata:</pre>
-<p><code>docker compose up -d --build</code> בונה את ה-api, יוצר רשת על שם הפרויקט, מרים את db, מחכה ש-<code>pg_isready</code> יעבור, ורק אז מרים את ה-api. שמות השירותים (<code>db</code>, ‏<code>cache</code>) הם שמות DNS על הרשת הזו.</p>`
+<p><code>docker compose up -d --build</code> בונה את ה-api, יוצר רשת על שם הפרויקט, מרים את db, מחכה ש-<code>pg_isready</code> יעבור, ורק אז מרים את ה-api. שמות השירותים (<code>db</code>, <code>cache</code>) הם שמות DNS על הרשת הזו.</p>`
       }
     },
     {
@@ -687,8 +687,8 @@ volumes:
         en: `<p>Plain <code>depends_on: [db]</code> only controls <strong>start order</strong>: Compose starts the db container, then immediately the api. But Postgres needs a few seconds to initialize — the api connects, gets <code>ECONNREFUSED</code>, and crashes. That's the #1 Compose bug.</p>
 <p>The fix is the long form with <code>condition: service_healthy</code>, which waits for the dependency's <strong>healthcheck</strong> to pass. Good healthchecks test real readiness: <code>pg_isready</code> for Postgres, <code>redis-cli ping</code> for Redis, <code>curl -f http://localhost:3000/health</code> for HTTP apps (the tool must exist in the image!). Other conditions: <code>service_started</code> and <code>service_completed_successfully</code> (perfect for a one-shot <code>migrate</code> service that runs DB migrations before the api starts).</p>
 <blockquote>⚠️ Production tip: healthchecks only help at startup. If the DB restarts later, your app must still <strong>retry connections with backoff</strong>. Never rely on startup ordering for resilience — Kubernetes doesn't even have depends_on.</blockquote>`,
-        he: `<p><code>depends_on: [db]</code> הפשוט שולט רק ב<strong>סדר העלייה</strong>: ‏Compose מרים את קונטיינר ה-db, ומיד אחריו את ה-api. אבל Postgres צריך כמה שניות לאתחול — ה-api מתחבר, מקבל <code>ECONNREFUSED</code>, וקורס. זה הבאג מספר 1 ב-Compose.</p>
-<p>הפתרון הוא הצורה המלאה עם <code>condition: service_healthy</code>, שמחכה שה-<strong>healthcheck</strong> של התלות יעבור. healthchecks טובים בודקים מוכנות אמיתית: <code>pg_isready</code> ל-Postgres, ‏<code>redis-cli ping</code> ל-Redis, ‏<code>curl -f http://localhost:3000/health</code> לאפליקציות HTTP (הכלי חייב להיות קיים ב-image!). תנאים נוספים: <code>service_started</code> ו-<code>service_completed_successfully</code> (מושלם לשירות <code>migrate</code> חד-פעמי שמריץ migrations ל-DB לפני שה-api עולה).</p>
+        he: `<p><code>depends_on: [db]</code> הפשוט שולט רק ב<strong>סדר העלייה</strong>: Compose מרים את קונטיינר ה-db, ומיד אחריו את ה-api. אבל Postgres צריך כמה שניות לאתחול — ה-api מתחבר, מקבל <code>ECONNREFUSED</code>, וקורס. זה הבאג מספר 1 ב-Compose.</p>
+<p>הפתרון הוא הצורה המלאה עם <code>condition: service_healthy</code>, שמחכה שה-<strong>healthcheck</strong> של התלות יעבור. healthchecks טובים בודקים מוכנות אמיתית: <code>pg_isready</code> ל-Postgres, <code>redis-cli ping</code> ל-Redis, <code>curl -f http://localhost:3000/health</code> לאפליקציות HTTP (הכלי חייב להיות קיים ב-image!). תנאים נוספים: <code>service_started</code> ו-<code>service_completed_successfully</code> (מושלם לשירות <code>migrate</code> חד-פעמי שמריץ migrations ל-DB לפני שה-api עולה).</p>
 <blockquote>⚠️ טיפ לפרודקשן: healthchecks עוזרים רק בעלייה. אם ה-DB עושה restart מאוחר יותר, האפליקציה עדיין חייבת <strong>לנסות להתחבר מחדש עם backoff</strong>. לעולם אל תסמוך על סדר עלייה בשביל חוסן — ב-Kubernetes אפילו אין depends_on.</blockquote>`
       }
     },
@@ -714,7 +714,7 @@ docker compose down              # stop + remove containers &amp; network
 docker compose down -v           # ...AND delete volumes (bye, data)</pre>
 <p>Compose ממזג אוטומטית את <code>compose.yaml</code> עם <code>compose.override.yaml</code> — הדפוס הקלאסי: קובץ בסיס = דומה לפרודקשן, override = נוחות לפיתוח (bind mount לקוד, פורטים לדיבאגר, hot reload). משתמשים ב-<code>-f</code> כדי לבנות stack מפורש: <code>docker compose -f compose.yaml -f compose.ci.yaml up</code>.</p>
 <p>Secrets וערכים אישיים של כל מפתח הולכים לקובץ <code>.env</code> ליד קובץ ה-compose (נטען אוטומטית להחלפת משתנים) — ו-<code>.env</code> נכנס ל-<code>.gitignore</code>. <strong>Profiles</strong> מאפשרים להשאיר שירותים אופציונליים (למשל Grafana או mail catcher) בקובץ, אבל להרים אותם רק עם <code>--profile tools</code>.</p>
-<blockquote>💡 מהשטח: Compose מעולה גם לבדיקות אינטגרציה ב-CI — מרימים Postgres ו-Redis אמיתיים לכל ריצת pipeline, מריצים בדיקות, ‏<code>down -v</code>. בלי DB בדיקות משותף, בלי mocks שמתנהגים מוזר.</blockquote>`
+<blockquote>💡 מהשטח: Compose מעולה גם לבדיקות אינטגרציה ב-CI — מרימים Postgres ו-Redis אמיתיים לכל ריצת pipeline, מריצים בדיקות, <code>down -v</code>. בלי DB בדיקות משותף, בלי mocks שמתנהגים מוזר.</blockquote>`
       }
     },
     {
@@ -732,11 +732,11 @@ docker compose down -v           # ...AND delete volumes (bye, data)</pre>
         he: `<table><tr><th></th><th>Compose</th><th>Kubernetes</th></tr>
 <tr><td>היקף</td><td>host אחד</td><td>cluster של הרבה nodes</td></tr>
 <tr><td>Self-healing</td><td>restart policy על אותו host</td><td>מתזמן Pods מחדש על nodes בריאים</td></tr>
-<tr><td>Scaling</td><td><code>--scale api=3</code>, ידני</td><td>HPA, ‏cluster autoscaler</td></tr>
+<tr><td>Scaling</td><td><code>--scale api=3</code>, ידני</td><td>HPA, cluster autoscaler</td></tr>
 <tr><td>Rolling updates</td><td>בסיסי / אין</td><td>מובנה, עם readiness gates</td></tr>
-<tr><td>Load balancing, ‏ingress, ‏secrets, ‏RBAC</td><td>תעשה לבד</td><td>מובנה</td></tr>
+<tr><td>Load balancing, ingress, secrets, RBAC</td><td>תעשה לבד</td><td>מובנה</td></tr>
 <tr><td>עקומת למידה</td><td>אחר צהריים</td><td>שבועות</td></tr></table>
-<p><strong>Compose</strong> לפיתוח לוקאלי, בדיקות אינטגרציה ב-CI, דמואים, ואפליקציות פרודקשן קטנות על VM אחד שבהן כמה שניות downtime ב-deploy זה בסדר. עוברים ל-<strong>Kubernetes</strong> (או לפלטפורמת קונטיינרים מנוהלת כמו ECS, ‏Cloud Run, ‏Azure Container Apps) כשצריך כמה nodes, ‏deploys בלי downtime, ‏autoscaling, או הרבה צוותים שחולקים תשתית.</p>
+<p><strong>Compose</strong> לפיתוח לוקאלי, בדיקות אינטגרציה ב-CI, דמואים, ואפליקציות פרודקשן קטנות על VM אחד שבהן כמה שניות downtime ב-deploy זה בסדר. עוברים ל-<strong>Kubernetes</strong> (או לפלטפורמת קונטיינרים מנוהלת כמו ECS, Cloud Run, Azure Container Apps) כשצריך כמה nodes, deploys בלי downtime, autoscaling, או הרבה צוותים שחולקים תשתית.</p>
 <blockquote>💡 מהשטח: לא מעט מוצרי SaaS רווחיים רצים על VM אחד חזק עם Compose וגיבוי לילי. אל תאמץ Kubernetes כי זה מגניב — תאמץ אותו כשה-host הבודד הוא הבעיה.</blockquote>`
       }
     }
@@ -758,22 +758,22 @@ docker compose down -v           # ...AND delete volumes (bye, data)</pre>
   ],
   mnemonic: {
     en: "\"Started is not Ready.\" depends_on orders, healthcheck confirms. Compose = one host, one file, one command.",
-    he: "\"עלה זה לא מוכן.\" depends_on קובע סדר, healthcheck מאשר. ‏Compose = ‏host אחד, קובץ אחד, פקודה אחת."
+    he: "\"עלה זה לא מוכן.\" depends_on קובע סדר, healthcheck מאשר. Compose = host אחד, קובץ אחד, פקודה אחת."
   },
   pitfalls: [
     { en: "Using short depends_on and expecting the DB to be ready. Use condition: service_healthy plus a real healthcheck, and retry in the app.", he: "להשתמש ב-depends_on הקצר ולצפות שה-DB יהיה מוכן. משתמשים ב-condition: service_healthy עם healthcheck אמיתי, ועושים retry באפליקציה." },
     { en: "Running 'docker compose down -v' out of habit and deleting your local database volume.", he: "להריץ 'docker compose down -v' מתוך הרגל ולמחוק את ה-volume של ה-DB הלוקאלי." },
     { en: "Committing real passwords in compose.yaml. Use .env (gitignored) or Docker secrets; keep 'app/app' strictly for local dev.", he: "לעשות commit לסיסמאות אמיתיות ב-compose.yaml. משתמשים ב-.env (ב-gitignore) או ב-Docker secrets; את 'app/app' משאירים רק לפיתוח לוקאלי." },
-    { en: "Publishing ports for db and redis 'just in case' — internal services don't need -p; only expose what you must, and bind to 127.0.0.1.", he: "לפרסם פורטים ל-db ול-redis 'ליתר ביטחון' — שירותים פנימיים לא צריכים ‎-p; חושפים רק מה שחייבים, ועל 127.0.0.1." }
+    { en: "Publishing ports for db and redis 'just in case' — internal services don't need -p; only expose what you must, and bind to 127.0.0.1.", he: "לפרסם פורטים ל-db ול-redis 'ליתר ביטחון' — שירותים פנימיים לא צריכים -p; חושפים רק מה שחייבים, ועל 127.0.0.1." }
   ],
   interview: [
     {
       q: { en: "Your API container crashes on 'docker compose up' with connection refused to Postgres, but works on restart. Why and how to fix?", he: "קונטיינר ה-API קורס ב-'docker compose up' עם connection refused ל-Postgres, אבל עובד אחרי restart. למה ואיך מתקנים?" },
-      a: { en: "depends_on only waits for the db container to start, not for Postgres to accept connections. Add a healthcheck (pg_isready) to db and depends_on with condition: service_healthy; additionally make the app retry DB connections with backoff.", he: "depends_on מחכה רק שהקונטיינר של ה-db יעלה, לא ש-Postgres יקבל חיבורים. מוסיפים healthcheck ‏(pg_isready) ל-db ו-depends_on עם condition: service_healthy; ובנוסף גורמים לאפליקציה לעשות retry לחיבור עם backoff." }
+      a: { en: "depends_on only waits for the db container to start, not for Postgres to accept connections. Add a healthcheck (pg_isready) to db and depends_on with condition: service_healthy; additionally make the app retry DB connections with backoff.", he: "depends_on מחכה רק שהקונטיינר של ה-db יעלה, לא ש-Postgres יקבל חיבורים. מוסיפים healthcheck (pg_isready) ל-db ו-depends_on עם condition: service_healthy; ובנוסף גורמים לאפליקציה לעשות retry לחיבור עם backoff." }
     },
     {
       q: { en: "When would you choose Compose over Kubernetes for production?", he: "מתי תבחר Compose על פני Kubernetes לפרודקשן?" },
-      a: { en: "Small apps on a single host with modest availability needs: internal tools, early-stage products, edge boxes. Compose is simpler to operate and reason about. Once you need multi-node HA, zero-downtime rolling deploys, autoscaling or multi-team tenancy, Kubernetes or a managed container service is worth its complexity.", he: "אפליקציות קטנות על host בודד עם דרישות זמינות צנועות: כלים פנימיים, מוצרים בשלב מוקדם, קופסאות edge. ‏Compose פשוט יותר לתפעול ולהבנה. ברגע שצריך HA על כמה nodes, ‏rolling deploys בלי downtime, ‏autoscaling או כמה צוותים על אותה תשתית — Kubernetes או שירות קונטיינרים מנוהל שווים את המורכבות." }
+      a: { en: "Small apps on a single host with modest availability needs: internal tools, early-stage products, edge boxes. Compose is simpler to operate and reason about. Once you need multi-node HA, zero-downtime rolling deploys, autoscaling or multi-team tenancy, Kubernetes or a managed container service is worth its complexity.", he: "אפליקציות קטנות על host בודד עם דרישות זמינות צנועות: כלים פנימיים, מוצרים בשלב מוקדם, קופסאות edge. Compose פשוט יותר לתפעול ולהבנה. ברגע שצריך HA על כמה nodes, rolling deploys בלי downtime, autoscaling או כמה צוותים על אותה תשתית — Kubernetes או שירות קונטיינרים מנוהל שווים את המורכבות." }
     }
   ],
   quiz: [
@@ -786,7 +786,7 @@ docker compose down -v           # ...AND delete volumes (bye, data)</pre>
         { en: "redis://172.17.0.1:6379", he: "redis://172.17.0.1:6379" }
       ],
       answer: 1,
-      explain: { en: "Compose puts services on a shared network where each service name is a DNS name. localhost would be the api container itself.", he: "Compose שם את השירותים על רשת משותפת שבה כל שם שירות הוא שם DNS. ‏localhost זה קונטיינר ה-api עצמו." }
+      explain: { en: "Compose puts services on a shared network where each service name is a DNS name. localhost would be the api container itself.", he: "Compose שם את השירותים על רשת משותפת שבה כל שם שירות הוא שם DNS. localhost זה קונטיינר ה-api עצמו." }
     },
     {
       q: { en: "What does 'depends_on: [db]' (short form) guarantee?", he: "מה 'depends_on: [db]' (הצורה הקצרה) מבטיח?" },
@@ -808,7 +808,7 @@ docker compose down -v           # ...AND delete volumes (bye, data)</pre>
         { en: "docker compose stop", he: "docker compose stop" }
       ],
       answer: 0,
-      explain: { en: "-v removes named volumes declared in the file. Plain down removes containers and the network but keeps volumes.", he: "‎-v מוחק את ה-named volumes שהוגדרו בקובץ. ‏down רגיל מוחק קונטיינרים ורשת אבל משאיר volumes." }
+      explain: { en: "-v removes named volumes declared in the file. Plain down removes containers and the network but keeps volumes.", he: "-v מוחק את ה-named volumes שהוגדרו בקובץ. down רגיל מוחק קונטיינרים ורשת אבל משאיר volumes." }
     }
   ],
   related: ["docker-run", "docker-images", "k8s-pods", "k8s-architecture"]
@@ -822,14 +822,14 @@ INFRA.lessons.push({
   icon: "🔬",
   level: 3,
   minutes: 11,
-  title: { en: "Container internals: namespaces, cgroups, overlayfs", he: "מאחורי הקלעים: namespaces, ‏cgroups, ‏overlayfs" },
+  title: { en: "Container internals: namespaces, cgroups, overlayfs", he: "מאחורי הקלעים: namespaces, cgroups, overlayfs" },
   tldr: {
     en: "A container is just a Linux process wearing three costumes: namespaces limit what it can SEE, cgroups limit what it can USE, and overlayfs gives it a layered filesystem — no magic, no VM.",
     he: "קונטיינר הוא פשוט תהליך Linux שלובש שלוש תחפושות: namespaces מגבילים מה הוא רואה, cgroups מגבילים במה הוא משתמש, ו-overlayfs נותן לו filesystem בשכבות — בלי קסמים, בלי VM."
   },
   analogy: {
     en: "Picture a process inside a VR headset. Namespaces are the headset: it sees its own little world — its own PID 1, its own network card, its own hostname, its own root folder — and has no idea 300 other processes share the room. Cgroups are the leash and the diet: it can only eat 512 MB and run 1.5 CPUs' worth. Overlayfs is a pile of transparent sheets: read-only drawings from the image underneath, and a fresh sheet on top where it can scribble.",
-    he: "תדמיין תהליך עם משקפי VR. ‏Namespaces הם המשקפיים: הוא רואה עולם קטן משלו — PID 1 משלו, כרטיס רשת משלו, hostname משלו, תיקיית root משלו — ואין לו מושג ש-300 תהליכים אחרים חולקים איתו את החדר. ‏Cgroups הם הרצועה והדיאטה: מותר לו לאכול רק 512 MB ולרוץ על 1.5 CPUs. ‏Overlayfs זו ערימה של שקפים: ציורים לקריאה בלבד מה-image למטה, ודף חדש למעלה שעליו מותר לו לשרבט."
+    he: "תדמיין תהליך עם משקפי VR. Namespaces הם המשקפיים: הוא רואה עולם קטן משלו — PID 1 משלו, כרטיס רשת משלו, hostname משלו, תיקיית root משלו — ואין לו מושג ש-300 תהליכים אחרים חולקים איתו את החדר. Cgroups הם הרצועה והדיאטה: מותר לו לאכול רק 512 MB ולרוץ על 1.5 CPUs. Overlayfs זו ערימה של שקפים: ציורים לקריאה בלבד מה-image למטה, ודף חדש למעלה שעליו מותר לו לשרבט."
   },
   sections: [
     {
@@ -851,7 +851,7 @@ root   48211  48188  0 10:02 ?   00:00:00 sleep 9999
 $ docker exec sleepy ps
 PID   USER     COMMAND
     1 root     sleep 9999</pre>
-<p>אותו תהליך, שתי זהויות: PID 48211 על ה-host, ‏PID 1 בפנים. אין מערכת הפעלה נסתרת, אין guest kernel. ה-kernel של ה-host מתזמן אותו כמו כל תהליך אחר, <code>top</code> על ה-host מראה אותו, ו-<code>kill 48211</code> מה-host הורג את ה"קונטיינר". מה שגורם לזה להרגיש כמו מכונה נפרדת זה קומץ פיצ'רים של ה-kernel שה-runtime ‏(runc) מפעיל ביצירה: <code>clone()</code> עם דגלי namespace, כתיבת limits לקבצי cgroup, ו-<code>pivot_root</code> לתוך overlay filesystem.</p>
+<p>אותו תהליך, שתי זהויות: PID 48211 על ה-host, PID 1 בפנים. אין מערכת הפעלה נסתרת, אין guest kernel. ה-kernel של ה-host מתזמן אותו כמו כל תהליך אחר, <code>top</code> על ה-host מראה אותו, ו-<code>kill 48211</code> מה-host הורג את ה"קונטיינר". מה שגורם לזה להרגיש כמו מכונה נפרדת זה קומץ פיצ'רים של ה-kernel שה-runtime (runc) מפעיל ביצירה: <code>clone()</code> עם דגלי namespace, כתיבת limits לקבצי cgroup, ו-<code>pivot_root</code> לתוך overlay filesystem.</p>
 <blockquote>💡 מהשטח: בגלל זה קונטיינר עולה תוך מילישניות — יצירת namespaces ו-cgroups זה כמה syscalls. ובגלל זה גם באג ב-kernel יכול לשבור את הבידוד: כולם חולקים kernel אחד.</blockquote>`
       }
     },
@@ -869,13 +869,13 @@ PID   USER     COMMAND
 <p>Namespaces can be <strong>shared</strong>. A Kubernetes Pod is exactly that: several containers sharing one net namespace (that's why they reach each other on <code>localhost</code>) and optionally IPC/PID. <code>docker run --network host</code> simply skips creating a net namespace. Try it raw, no Docker: <code>sudo unshare --pid --fork --mount-proc bash</code> then <code>ps</code> — you're PID 1 in a fresh PID namespace.</p>`,
         he: `<table><tr><th>Namespace</th><th>מה מבודד</th><th>האפקט בקונטיינר</th></tr>
 <tr><td><strong>pid</strong></td><td>מזהי תהליכים</td><td>האפליקציה היא PID 1 ורואה רק את התהליכים שלה</td></tr>
-<tr><td><strong>net</strong></td><td>ה-network stack</td><td>interfaces משלה (eth0, ‏lo), ‏IPs, טבלת ניתוב, פורטים, iptables</td></tr>
-<tr><td><strong>mnt</strong></td><td>נקודות mount</td><td>root filesystem משלה (ה-image), ‏mounts משלה</td></tr>
+<tr><td><strong>net</strong></td><td>ה-network stack</td><td>interfaces משלה (eth0, lo), IPs, טבלת ניתוב, פורטים, iptables</td></tr>
+<tr><td><strong>mnt</strong></td><td>נקודות mount</td><td>root filesystem משלה (ה-image), mounts משלה</td></tr>
 <tr><td><strong>uts</strong></td><td>Hostname</td><td><code>hostname</code> מחזיר את ה-container ID / שם ה-Pod</td></tr>
-<tr><td><strong>ipc</strong></td><td>SysV IPC, תורי הודעות POSIX, ‏shared memory</td><td>לא יכולה לגעת ב-shared memory של אפליקציות אחרות</td></tr>
+<tr><td><strong>ipc</strong></td><td>SysV IPC, תורי הודעות POSIX, shared memory</td><td>לא יכולה לגעת ב-shared memory של אפליקציות אחרות</td></tr>
 <tr><td><strong>user</strong></td><td>UIDs/GIDs</td><td>root בפנים יכול להיות ממופה ל-UID לא מורשה בחוץ (rootless containers)</td></tr>
 <tr><td><strong>cgroup</strong></td><td>התצוגה של cgroups</td><td>רואה את ה-cgroup שלה כשורש</td></tr></table>
-<p>אפשר <strong>לשתף</strong> namespaces. ‏Pod ב-Kubernetes זה בדיוק זה: כמה קונטיינרים שחולקים net namespace אחד (בגלל זה הם מגיעים אחד לשני ב-<code>localhost</code>) ואופציונלית גם IPC/PID. ‏<code>docker run --network host</code> פשוט מדלג על יצירת net namespace. נסה את זה גולמי, בלי Docker: <code>sudo unshare --pid --fork --mount-proc bash</code> ואז <code>ps</code> — אתה PID 1 ב-PID namespace חדש.</p>`
+<p>אפשר <strong>לשתף</strong> namespaces. Pod ב-Kubernetes זה בדיוק זה: כמה קונטיינרים שחולקים net namespace אחד (בגלל זה הם מגיעים אחד לשני ב-<code>localhost</code>) ואופציונלית גם IPC/PID. <code>docker run --network host</code> פשוט מדלג על יצירת net namespace. נסה את זה גולמי, בלי Docker: <code>sudo unshare --pid --fork --mount-proc bash</code> ואז <code>ps</code> — אתה PID 1 ב-PID namespace חדש.</p>`
       }
     },
     {
@@ -892,7 +892,7 @@ nr_throttled 340                # throttled in 28% of periods!
 throttled_usec 9120000</pre>
 <p><strong>Memory</strong> is incompressible: exceed <code>memory.max</code> and the kernel OOM-kills a process in that cgroup (exit 137). <strong>CPU</strong> is compressible: exceed the quota and you're throttled until the next period. Kubernetes <code>requests</code> map to <code>cpu.weight</code> (relative share under contention) and <code>limits</code> map to <code>cpu.max</code> / <code>memory.max</code>. cgroups also limit PIDs (<code>pids.max</code>, fork-bomb protection) and block IO (<code>io.max</code>).</p>
 <blockquote>⚠️ Production tip: apps that read <code>/proc/meminfo</code> or count CPUs naively see the <em>host's</em> resources, not the cgroup's. Use container-aware runtimes (JVM 10+, Go 1.25+ GOMAXPROCS, or set worker counts explicitly).</blockquote>`,
-        he: `<p><strong>Control groups</strong> מכניסים תהליכים להיררכיה ואוכפים מדידת משאבים ו-limits. הפצות מודרניות משתמשות ב-<strong>cgroup v2</strong>, עץ אחד תחת <code>/sys/fs/cgroup</code>. ‏<code>docker run --memory 256m --cpus 0.5</code> ממש כותב לקבצים:</p>
+        he: `<p><strong>Control groups</strong> מכניסים תהליכים להיררכיה ואוכפים מדידת משאבים ו-limits. הפצות מודרניות משתמשות ב-<strong>cgroup v2</strong>, עץ אחד תחת <code>/sys/fs/cgroup</code>. <code>docker run --memory 256m --cpus 0.5</code> ממש כותב לקבצים:</p>
 <pre>$ cat /sys/fs/cgroup/system.slice/docker-&lt;id&gt;.scope/memory.max
 268435456                       # 256 MiB, hard limit -&gt; OOM kill
 $ cat /sys/fs/cgroup/system.slice/docker-&lt;id&gt;.scope/cpu.max
@@ -901,8 +901,8 @@ $ cat .../cpu.stat
 nr_periods 1200
 nr_throttled 340                # throttled in 28% of periods!
 throttled_usec 9120000</pre>
-<p><strong>זיכרון</strong> הוא משאב שאי אפשר "לדחוס": עוברים את <code>memory.max</code> וה-kernel עושה OOM kill לתהליך ב-cgroup הזה (exit 137). <strong>CPU</strong> אפשר לדחוס: עוברים את ה-quota ומקבלים throttling עד ה-period הבא. ב-Kubernetes, ‏<code>requests</code> ממופים ל-<code>cpu.weight</code> (חלק יחסי כשיש תחרות) ו-<code>limits</code> ממופים ל-<code>cpu.max</code> / <code>memory.max</code>. ‏cgroups מגבילים גם PIDs ‏(<code>pids.max</code>, הגנה מ-fork bomb) ו-IO לדיסק (<code>io.max</code>).</p>
-<blockquote>⚠️ טיפ לפרודקשן: אפליקציות שקוראות את <code>/proc/meminfo</code> או סופרות CPUs בצורה נאיבית רואות את המשאבים של <em>ה-host</em>, לא של ה-cgroup. משתמשים ב-runtimes שמכירים קונטיינרים (JVM 10+, ‏GOMAXPROCS ב-Go 1.25+, או מגדירים מספר workers במפורש).</blockquote>`
+<p><strong>זיכרון</strong> הוא משאב שאי אפשר "לדחוס": עוברים את <code>memory.max</code> וה-kernel עושה OOM kill לתהליך ב-cgroup הזה (exit 137). <strong>CPU</strong> אפשר לדחוס: עוברים את ה-quota ומקבלים throttling עד ה-period הבא. ב-Kubernetes, <code>requests</code> ממופים ל-<code>cpu.weight</code> (חלק יחסי כשיש תחרות) ו-<code>limits</code> ממופים ל-<code>cpu.max</code> / <code>memory.max</code>. cgroups מגבילים גם PIDs (<code>pids.max</code>, הגנה מ-fork bomb) ו-IO לדיסק (<code>io.max</code>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: אפליקציות שקוראות את <code>/proc/meminfo</code> או סופרות CPUs בצורה נאיבית רואות את המשאבים של <em>ה-host</em>, לא של ה-cgroup. משתמשים ב-runtimes שמכירים קונטיינרים (JVM 10+, GOMAXPROCS ב-Go 1.25+, או מגדירים מספר workers במפורש).</blockquote>`
       }
     },
     {
@@ -927,7 +927,7 @@ throttled_usec 9120000</pre>
 {"LowerDir":"/var/lib/docker/overlay2/9c1.../diff:...",
  "UpperDir":"/var/lib/docker/overlay2/4fa.../diff",
  "MergedDir":"/var/lib/docker/overlay2/4fa.../merged"}</pre>
-<blockquote>💡 מהשטח: הנוסחה של קונטיינר היא <strong>namespaces + cgroups + root ב-overlayfs + ‏(seccomp, ‏capabilities, ‏AppArmor/SELinux)</strong>. האחרונים הם שכבת האבטחה — בשיעור הבא.</blockquote>`
+<blockquote>💡 מהשטח: הנוסחה של קונטיינר היא <strong>namespaces + cgroups + root ב-overlayfs + (seccomp, capabilities, AppArmor/SELinux)</strong>. האחרונים הם שכבת האבטחה — בשיעור הבא.</blockquote>`
       }
     }
   ],
@@ -941,24 +941,24 @@ throttled_usec 9120000</pre>
   +-----------------------------------------------------------+`,
   handsOn: [
     { cmd: "docker run -d --name sleepy alpine sleep 9999 && docker inspect -f '{{.State.Pid}}' sleepy", what: { en: "Get the container's real PID on the host.", he: "לקבל את ה-PID האמיתי של הקונטיינר על ה-host." } },
-    { cmd: "sudo ls -l /proc/$(docker inspect -f '{{.State.Pid}}' sleepy)/ns", what: { en: "See the namespace handles of the container process; compare with /proc/self/ns.", he: "לראות את ה-namespaces של תהליך הקונטיינר; להשוות ל-‎/proc/self/ns." } },
+    { cmd: "sudo ls -l /proc/$(docker inspect -f '{{.State.Pid}}' sleepy)/ns", what: { en: "See the namespace handles of the container process; compare with /proc/self/ns.", he: "לראות את ה-namespaces של תהליך הקונטיינר; להשוות ל-/proc/self/ns." } },
     { cmd: "sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' sleepy) -n ip addr", what: { en: "Enter only the container's network namespace with a host tool — debugging without a shell in the image.", he: "להיכנס רק ל-network namespace של הקונטיינר עם כלי מה-host — דיבוג בלי shell ב-image." } },
     { cmd: "docker run --rm --memory 64m --cpus 0.25 alpine sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max'", what: { en: "Read your own cgroup limits from inside a container (cgroup v2).", he: "לקרוא את ה-cgroup limits מתוך הקונטיינר עצמו (cgroup v2)." } },
-    { cmd: "sudo unshare --pid --fork --mount-proc --uts bash -c 'hostname box; hostname; ps'", what: { en: "Build a mini-container by hand: new PID + UTS namespaces, no Docker.", he: "לבנות מיני-קונטיינר ביד: ‏PID ו-UTS namespaces חדשים, בלי Docker." } }
+    { cmd: "sudo unshare --pid --fork --mount-proc --uts bash -c 'hostname box; hostname; ps'", what: { en: "Build a mini-container by hand: new PID + UTS namespaces, no Docker.", he: "לבנות מיני-קונטיינר ביד: PID ו-UTS namespaces חדשים, בלי Docker." } }
   ],
   mnemonic: {
     en: "\"Namespaces = what you SEE, cgroups = what you USE, overlay = what you STAND on.\" Namespaces: \"PNMUIU\" — Please Never Mount Unknown IPC Users (pid, net, mnt, uts, ipc, user).",
-    he: "\"Namespaces = מה רואים, cgroups = במה משתמשים, overlay = על מה עומדים.\" ושישת ה-namespaces באנגלית: \"Please Never Mount Unknown IPC Users\" — pid, ‏net, ‏mnt, ‏uts, ‏ipc, ‏user."
+    he: "\"Namespaces = מה רואים, cgroups = במה משתמשים, overlay = על מה עומדים.\" ושישת ה-namespaces באנגלית: \"Please Never Mount Unknown IPC Users\" — pid, net, mnt, uts, ipc, user."
   },
   pitfalls: [
     { en: "Believing containers are lightweight VMs with their own kernel — leads to wrong security and kernel-tuning assumptions (sysctls are often host-wide).", he: "להאמין שקונטיינרים הם VMs קלים עם kernel משלהם — מוביל להנחות שגויות על אבטחה ועל כיוונון kernel (הרבה sysctls הם ברמת ה-host)." },
     { en: "Heavy writes into the container filesystem (databases, big logs): copy-up and overlay overhead. Use volumes.", he: "כתיבות כבדות ל-filesystem של הקונטיינר (דאטאבייסים, לוגים גדולים): copy-up ו-overhead של overlay. משתמשים ב-volumes." },
-    { en: "Sizing thread pools or heap from host-wide /proc values inside a cgroup-limited container — instant OOM or throttling.", he: "לקבוע גודל thread pool או heap לפי ערכי ‎/proc של כל ה-host בתוך קונטיינר מוגבל ב-cgroup — OOM או throttling מיידי." }
+    { en: "Sizing thread pools or heap from host-wide /proc values inside a cgroup-limited container — instant OOM or throttling.", he: "לקבוע גודל thread pool או heap לפי ערכי /proc של כל ה-host בתוך קונטיינר מוגבל ב-cgroup — OOM או throttling מיידי." }
   ],
   interview: [
     {
       q: { en: "What is a container, at the Linux level?", he: "מה זה קונטיינר, ברמת Linux?" },
-      a: { en: "A normal process (or group) started with its own namespaces (pid, net, mnt, uts, ipc, user, cgroup) for isolation of what it sees, placed in a cgroup that limits CPU, memory, PIDs and IO, with an overlayfs root filesystem built from image layers, plus security filters like seccomp and dropped capabilities.", he: "תהליך רגיל (או קבוצה) שמופעל עם namespaces משלו (pid, ‏net, ‏mnt, ‏uts, ‏ipc, ‏user, ‏cgroup) לבידוד של מה שהוא רואה, בתוך cgroup שמגביל CPU, זיכרון, PIDs ו-IO, עם root filesystem ב-overlayfs שנבנה משכבות ה-image, ועוד מסנני אבטחה כמו seccomp ו-capabilities מוסרות." }
+      a: { en: "A normal process (or group) started with its own namespaces (pid, net, mnt, uts, ipc, user, cgroup) for isolation of what it sees, placed in a cgroup that limits CPU, memory, PIDs and IO, with an overlayfs root filesystem built from image layers, plus security filters like seccomp and dropped capabilities.", he: "תהליך רגיל (או קבוצה) שמופעל עם namespaces משלו (pid, net, mnt, uts, ipc, user, cgroup) לבידוד של מה שהוא רואה, בתוך cgroup שמגביל CPU, זיכרון, PIDs ו-IO, עם root filesystem ב-overlayfs שנבנה משכבות ה-image, ועוד מסנני אבטחה כמו seccomp ו-capabilities מוסרות." }
     },
     {
       q: { en: "How do containers in the same Kubernetes Pod talk over localhost?", he: "איך קונטיינרים באותו Pod ב-Kubernetes מדברים על localhost?" },
@@ -972,10 +972,10 @@ throttled_usec 9120000</pre>
         { en: "The mnt namespace", he: "ה-mnt namespace" },
         { en: "OverlayFS", he: "OverlayFS" },
         { en: "seccomp", he: "seccomp" },
-        { en: "cgroups (memory.max)", he: "cgroups ‏(memory.max)" }
+        { en: "cgroups (memory.max)", he: "cgroups (memory.max)" }
       ],
       answer: 3,
-      explain: { en: "Namespaces control visibility, cgroups control consumption. memory.max is the cgroup v2 hard limit.", he: "Namespaces שולטים בנראות, cgroups שולטים בצריכה. ‏memory.max הוא ה-limit הקשיח ב-cgroup v2." }
+      explain: { en: "Namespaces control visibility, cgroups control consumption. memory.max is the cgroup v2 hard limit.", he: "Namespaces שולטים בנראות, cgroups שולטים בצריכה. memory.max הוא ה-limit הקשיח ב-cgroup v2." }
     },
     {
       q: { en: "Two containers in one Pod reach each other on localhost because they share which namespace?", he: "שני קונטיינרים באותו Pod מגיעים אחד לשני ב-localhost כי הם חולקים איזה namespace?" },
@@ -986,7 +986,7 @@ throttled_usec 9120000</pre>
         { en: "uts", he: "uts" }
       ],
       answer: 1,
-      explain: { en: "A shared net namespace means a shared IP, interfaces and loopback. pid sharing is optional; mnt stays separate.", he: "net namespace משותף אומר IP, ‏interfaces ו-loopback משותפים. שיתוף pid הוא אופציונלי; mnt נשאר נפרד." }
+      explain: { en: "A shared net namespace means a shared IP, interfaces and loopback. pid sharing is optional; mnt stays separate.", he: "net namespace משותף אומר IP, interfaces ו-loopback משותפים. שיתוף pid הוא אופציונלי; mnt נשאר נפרד." }
     },
     {
       q: { en: "A container appends 10 MB to a 3 GB file that came from the image. What happens on overlayfs?", he: "קונטיינר מוסיף 10 MB לקובץ של 3 GB שהגיע מה-image. מה קורה ב-overlayfs?" },
@@ -1012,7 +1012,7 @@ INFRA.lessons.push({
   icon: "🛡️",
   level: 2,
   minutes: 10,
-  title: { en: "Container security: images, users & secrets", he: "אבטחת קונטיינרים: images, ‏users ו-secrets" },
+  title: { en: "Container security: images, users & secrets", he: "אבטחת קונטיינרים: images, users ו-secrets" },
   tldr: {
     en: "Pin images by digest, scan them, ship minimal bases, run as non-root on a read-only filesystem with dropped capabilities, and keep secrets out of images — every layer is readable by anyone who can pull it.",
     he: "נועצים images לפי digest, סורקים אותם, שולחים base מינימלי, מריצים כ-non-root על filesystem לקריאה בלבד עם capabilities מוסרות, ומחזיקים secrets מחוץ ל-images — כל שכבה קריאה לכל מי שיכול לעשות pull."
@@ -1023,7 +1023,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Registries, tags vs digests", he: "Registries, ‏tags מול digests" },
+      h: { en: "Registries, tags vs digests", he: "Registries, tags מול digests" },
       body: {
         en: `<p>A <strong>registry</strong> stores images: Docker Hub, GitHub Container Registry (ghcr.io), AWS ECR, Google Artifact Registry, Azure ACR, Harbor. Use a private registry for your images, and consider pull-through caches for public ones (Docker Hub rate-limits anonymous pulls).</p>
 <p>A <strong>tag</strong> (<code>nginx:1.27</code>, <code>api:latest</code>) is a <strong>mutable pointer</strong>: the publisher can move it to a different image tomorrow. A <strong>digest</strong> (<code>nginx@sha256:4c0f...</code>) is the SHA-256 of the image manifest — <strong>immutable</strong>, content-addressed. Same digest = byte-for-byte same image.</p>
@@ -1033,13 +1033,13 @@ Digest: sha256:4c0fdaa8b6341bfdeca5f18f7837462c80cff90527ee35ef185571e1c327beac
 image: nginx:1.27@sha256:4c0fdaa8b6341bfd...   # tag for humans, digest for machines</pre>
 <p>In CI, tag your own images with something unique and traceable — the git SHA (<code>api:3f9a2c1</code>) — never deploy <code>latest</code>. Enable <strong>tag immutability</strong> in ECR/ACR so a tag can't be overwritten.</p>
 <blockquote>⚠️ Production tip: "latest" in Kubernetes also defaults <code>imagePullPolicy: Always</code> and makes rollbacks meaningless — you can't roll back to a tag that now points to the broken image.</blockquote>`,
-        he: `<p><strong>Registry</strong> מאחסן images: ‏Docker Hub, ‏GitHub Container Registry ‏(ghcr.io), ‏AWS ECR, ‏Google Artifact Registry, ‏Azure ACR, ‏Harbor. משתמשים ב-registry פרטי ל-images שלך, ושוקלים pull-through cache לציבוריים (Docker Hub מגביל קצב pulls אנונימיים).</p>
-<p><strong>Tag</strong> ‏(<code>nginx:1.27</code>, ‏<code>api:latest</code>) הוא <strong>מצביע שאפשר להזיז</strong>: המפרסם יכול להעביר אותו מחר ל-image אחר. <strong>Digest</strong> ‏(<code>nginx@sha256:4c0f...</code>) הוא ה-SHA-256 של ה-manifest של ה-image — <strong>בלתי משתנה</strong>, מזוהה לפי התוכן. אותו digest = אותו image עד הבייט.</p>
+        he: `<p><strong>Registry</strong> מאחסן images: Docker Hub, GitHub Container Registry (ghcr.io), AWS ECR, Google Artifact Registry, Azure ACR, Harbor. משתמשים ב-registry פרטי ל-images שלך, ושוקלים pull-through cache לציבוריים (Docker Hub מגביל קצב pulls אנונימיים).</p>
+<p><strong>Tag</strong> (<code>nginx:1.27</code>, <code>api:latest</code>) הוא <strong>מצביע שאפשר להזיז</strong>: המפרסם יכול להעביר אותו מחר ל-image אחר. <strong>Digest</strong> (<code>nginx@sha256:4c0f...</code>) הוא ה-SHA-256 של ה-manifest של ה-image — <strong>בלתי משתנה</strong>, מזוהה לפי התוכן. אותו digest = אותו image עד הבייט.</p>
 <pre>$ docker pull nginx:1.27
 Digest: sha256:4c0fdaa8b6341bfdeca5f18f7837462c80cff90527ee35ef185571e1c327beac
 # pin in production manifests:
 image: nginx:1.27@sha256:4c0fdaa8b6341bfd...   # tag for humans, digest for machines</pre>
-<p>ב-CI, מתייגים images שלך במשהו ייחודי שאפשר לעקוב אחריו — ה-git SHA ‏(<code>api:3f9a2c1</code>) — ואף פעם לא עושים deploy ל-<code>latest</code>. מפעילים <strong>tag immutability</strong> ב-ECR/ACR כדי שאי אפשר יהיה לדרוס tag.</p>
+<p>ב-CI, מתייגים images שלך במשהו ייחודי שאפשר לעקוב אחריו — ה-git SHA (<code>api:3f9a2c1</code>) — ואף פעם לא עושים deploy ל-<code>latest</code>. מפעילים <strong>tag immutability</strong> ב-ECR/ACR כדי שאי אפשר יהיה לדרוס tag.</p>
 <blockquote>⚠️ טיפ לפרודקשן: "latest" ב-Kubernetes גם מגדיר כברירת מחדל <code>imagePullPolicy: Always</code> והופך rollbacks לחסרי משמעות — אי אפשר לחזור ל-tag שעכשיו מצביע על ה-image השבור.</blockquote>`
       }
     },
@@ -1054,18 +1054,18 @@ Total: 3 (HIGH: 2, CRITICAL: 1)
 <p>Run scans in CI and fail the build on fixable CRITICALs; rescan regularly, because new CVEs appear for old images. Generate an <strong>SBOM</strong> (<code>syft</code>, <code>docker buildx --sbom</code>) so you can answer "are we affected by the next log4shell?" in minutes.</p>
 <p>The best fix is fewer packages. A <code>node:20</code> full image may report hundreds of CVEs; <code>node:20-slim</code> a few dozen; a <strong>distroless</strong> image (no shell, no package manager, no coreutils) a handful. Fewer tools also means an attacker who gets code execution has no <code>curl</code>, <code>sh</code> or <code>apt</code> to work with.</p>
 <blockquote>💡 Real world: Chainguard and Google distroless images, plus rebuilding weekly from patched bases, will cut your scanner noise by an order of magnitude.</blockquote>`,
-        he: `<p>כל חבילה ב-image היא קוד פגיע פוטנציאלי. <strong>סורקי images</strong> ‏(Trivy, ‏Grype, ‏Docker Scout, ‏Snyk, הסריקה המובנית של ECR/ACR) משווים את חבילות מערכת ההפעלה והתלויות של השפה מול מאגרי CVE:</p>
+        he: `<p>כל חבילה ב-image היא קוד פגיע פוטנציאלי. <strong>סורקי images</strong> (Trivy, Grype, Docker Scout, Snyk, הסריקה המובנית של ECR/ACR) משווים את חבילות מערכת ההפעלה והתלויות של השפה מול מאגרי CVE:</p>
 <pre>$ trivy image --severity HIGH,CRITICAL myorg/api:3f9a2c1
 myorg/api:3f9a2c1 (debian 12.7)
 Total: 3 (HIGH: 2, CRITICAL: 1)
 | openssl | CVE-2024-XXXX | CRITICAL | 3.0.14-1 | 3.0.15-1 |</pre>
-<p>מריצים סריקות ב-CI ומכשילים את ה-build על CRITICAL שיש לו תיקון; סורקים שוב באופן קבוע, כי CVEs חדשים מתגלים ל-images ישנים. מייצרים <strong>SBOM</strong> ‏(<code>syft</code>, ‏<code>docker buildx --sbom</code>) כדי לענות על "אנחנו מושפעים מה-log4shell הבא?" תוך דקות.</p>
-<p>התיקון הכי טוב הוא פחות חבילות. image מלא של <code>node:20</code> יכול להראות מאות CVEs; ‏<code>node:20-slim</code> כמה עשרות; image ‏<strong>distroless</strong> (בלי shell, בלי מנהל חבילות, בלי coreutils) קומץ. פחות כלים גם אומר שתוקף שהשיג הרצת קוד לא מוצא <code>curl</code>, ‏<code>sh</code> או <code>apt</code> לעבוד איתם.</p>
+<p>מריצים סריקות ב-CI ומכשילים את ה-build על CRITICAL שיש לו תיקון; סורקים שוב באופן קבוע, כי CVEs חדשים מתגלים ל-images ישנים. מייצרים <strong>SBOM</strong> (<code>syft</code>, <code>docker buildx --sbom</code>) כדי לענות על "אנחנו מושפעים מה-log4shell הבא?" תוך דקות.</p>
+<p>התיקון הכי טוב הוא פחות חבילות. image מלא של <code>node:20</code> יכול להראות מאות CVEs; <code>node:20-slim</code> כמה עשרות; image <strong>distroless</strong> (בלי shell, בלי מנהל חבילות, בלי coreutils) קומץ. פחות כלים גם אומר שתוקף שהשיג הרצת קוד לא מוצא <code>curl</code>, <code>sh</code> או <code>apt</code> לעבוד איתם.</p>
 <blockquote>💡 מהשטח: images של Chainguard ו-distroless של Google, יחד עם build מחדש כל שבוע מ-base מעודכן, יורידו את הרעש מהסורק בסדר גודל.</blockquote>`
       }
     },
     {
-      h: { en: "Non-root, read-only, least privilege", he: "Non-root, ‏read-only, הרשאות מינימליות" },
+      h: { en: "Non-root, read-only, least privilege", he: "Non-root, read-only, הרשאות מינימליות" },
       body: {
         en: `<p>By default a container runs as <strong>root (UID 0)</strong> — the same UID 0 as the host kernel sees, just fenced by namespaces and capabilities. A container escape as root is game over; as UID 10001 it's a much smaller problem. Fix it in the image <em>and</em> enforce it at runtime:</p>
 <pre># Dockerfile
@@ -1084,7 +1084,7 @@ securityContext:
     type: RuntimeDefault</pre>
 <p><strong>Read-only root filesystem</strong> stops attackers from dropping binaries or modifying your code; mount an <code>emptyDir</code>/<code>--tmpfs /tmp</code> for scratch space. <strong>Drop all capabilities</strong> (Linux splits root's powers into ~40 capabilities like NET_ADMIN, SYS_ADMIN); add back only what's needed, e.g. <code>NET_BIND_SERVICE</code> to bind port 80 — or just listen on 8080.</p>
 <blockquote>⚠️ Production tip: <code>--privileged</code> and mounting <code>/var/run/docker.sock</code> into a container each equal <strong>root on the host</strong>. Treat them like handing out SSH root keys.</blockquote>`,
-        he: `<p>כברירת מחדל קונטיינר רץ כ-<strong>root ‏(UID 0)</strong> — אותו UID 0 שה-kernel של ה-host רואה, רק מגודר ע"י namespaces ו-capabilities. בריחה מקונטיינר כ-root זה game over; כ-UID 10001 זו בעיה הרבה יותר קטנה. מתקנים ב-image <em>וגם</em> אוכפים בזמן ריצה:</p>
+        he: `<p>כברירת מחדל קונטיינר רץ כ-<strong>root (UID 0)</strong> — אותו UID 0 שה-kernel של ה-host רואה, רק מגודר ע"י namespaces ו-capabilities. בריחה מקונטיינר כ-root זה game over; כ-UID 10001 זו בעיה הרבה יותר קטנה. מתקנים ב-image <em>וגם</em> אוכפים בזמן ריצה:</p>
 <pre># Dockerfile
 RUN useradd --uid 10001 --no-create-home app
 USER 10001
@@ -1099,7 +1099,7 @@ securityContext:
     drop: ["ALL"]
   seccompProfile:
     type: RuntimeDefault</pre>
-<p><strong>Root filesystem לקריאה בלבד</strong> מונע מתוקפים להוריד binaries או לשנות את הקוד שלך; עושים mount ל-<code>emptyDir</code>/<code>--tmpfs /tmp</code> בשביל מקום עבודה זמני. <strong>מורידים את כל ה-capabilities</strong> ‏(Linux מפצל את הכוחות של root לכ-40 capabilities כמו NET_ADMIN, ‏SYS_ADMIN); מחזירים רק את מה שצריך, למשל <code>NET_BIND_SERVICE</code> כדי להאזין לפורט 80 — או פשוט מאזינים ל-8080.</p>
+<p><strong>Root filesystem לקריאה בלבד</strong> מונע מתוקפים להוריד binaries או לשנות את הקוד שלך; עושים mount ל-<code>emptyDir</code>/<code>--tmpfs /tmp</code> בשביל מקום עבודה זמני. <strong>מורידים את כל ה-capabilities</strong> (Linux מפצל את הכוחות של root לכ-40 capabilities כמו NET_ADMIN, SYS_ADMIN); מחזירים רק את מה שצריך, למשל <code>NET_BIND_SERVICE</code> כדי להאזין לפורט 80 — או פשוט מאזינים ל-8080.</p>
 <blockquote>⚠️ טיפ לפרודקשן: <code>--privileged</code> ו-mount של <code>/var/run/docker.sock</code> לתוך קונטיינר — כל אחד מהם שווה <strong>root על ה-host</strong>. תתייחס אליהם כמו לחלוקת מפתחות SSH של root.</blockquote>`
       }
     },
@@ -1114,8 +1114,8 @@ securityContext:
 <blockquote>💡 Real world: secret scanners regularly find live AWS keys in public Docker Hub images. Assume any image may one day become public, and build accordingly.</blockquote>`,
         he: `<p>כל מי שיכול לעשות pull ל-image יכול לקרוא <strong>כל שכבה</strong> שלו: <code>docker history --no-trunc</code> מראה ערכי <code>ENV</code> ו-<code>ARG</code>, ו-<code>docker save</code> + פתיחת ה-tar חושפים כל קובץ — כולל קובץ ש"מחקת" בשכבה מאוחרת. לכן:</p>
 <ul><li>בלי <code>COPY .env</code>, בלי <code>ENV API_KEY=...</code>, בלי <code>ARG NPM_TOKEN</code> שמשמש ב-RUN רגיל.</li>
-<li>Secrets של זמן build ‏(registries פרטיים של npm/pip): ‏secret mounts של BuildKit — ‏<code>RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci</code> עם <code>docker build --secret id=npmrc,src=$HOME/.npmrc .</code>. ה-secret זמין רק בזמן ה-RUN הזה ואף פעם לא נכתב לשכבה.</li>
-<li>Secrets של זמן ריצה: מזריקים דרך משתני סביבה או קבצים ממופים מ-Kubernetes Secrets, ועדיף שיסונכרנו מ-secret manager אמיתי (Vault, ‏AWS Secrets Manager, ‏Azure Key Vault) עם External Secrets או CSI driver. עדיף קבצים על פני משתני סביבה — משתני סביבה דולפים ל-crash dumps, ל-<code>/proc/PID/environ</code> ול-debug endpoints.</li></ul>
+<li>Secrets של זמן build (registries פרטיים של npm/pip): secret mounts של BuildKit — <code>RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci</code> עם <code>docker build --secret id=npmrc,src=$HOME/.npmrc .</code>. ה-secret זמין רק בזמן ה-RUN הזה ואף פעם לא נכתב לשכבה.</li>
+<li>Secrets של זמן ריצה: מזריקים דרך משתני סביבה או קבצים ממופים מ-Kubernetes Secrets, ועדיף שיסונכרנו מ-secret manager אמיתי (Vault, AWS Secrets Manager, Azure Key Vault) עם External Secrets או CSI driver. עדיף קבצים על פני משתני סביבה — משתני סביבה דולפים ל-crash dumps, ל-<code>/proc/PID/environ</code> ול-debug endpoints.</li></ul>
 <p>וגם חותמים על מה ששולחים (<strong>cosign</strong>/Sigstore) ומגדירים שה-cluster יקבל רק images חתומים מה-registry שלך — כך ש-credential גנוב ל-registry לא יאפשר להשחיל image זדוני.</p>
 <blockquote>💡 מהשטח: סורקי secrets מוצאים באופן קבוע מפתחות AWS פעילים ב-images ציבוריים ב-Docker Hub. תניח שכל image עלול יום אחד להיות ציבורי, ותבנה בהתאם.</blockquote>`
       }
@@ -1129,7 +1129,7 @@ securityContext:
   handsOn: [
     { cmd: "docker buildx imagetools inspect nginx:1.27", what: { en: "See the digest(s) behind a tag (one per architecture).", he: "לראות את ה-digest(s) שמאחורי tag (אחד לכל ארכיטקטורה)." } },
     { cmd: "docker run --rm aquasec/trivy:latest image --severity HIGH,CRITICAL python:3.12", what: { en: "Scan a public image for high and critical CVEs; then compare with python:3.12-slim.", he: "לסרוק image ציבורי ל-CVEs ברמת HIGH ו-CRITICAL; ואז להשוות ל-python:3.12-slim." } },
-    { cmd: "docker run --rm --user 10001 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges alpine sh -c 'id; touch /x || echo read-only works'", what: { en: "Run a hardened container: non-root, read-only rootfs, no capabilities.", he: "להריץ קונטיינר מוקשח: non-root, ‏rootfs לקריאה בלבד, בלי capabilities." } },
+    { cmd: "docker run --rm --user 10001 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges alpine sh -c 'id; touch /x || echo read-only works'", what: { en: "Run a hardened container: non-root, read-only rootfs, no capabilities.", he: "להריץ קונטיינר מוקשח: non-root, rootfs לקריאה בלבד, בלי capabilities." } },
     { cmd: "docker history --no-trunc myorg/api:dev | grep -i -E 'key|token|secret|password'", what: { en: "Hunt for secrets leaked into image metadata/layers.", he: "לחפש secrets שדלפו ל-metadata או לשכבות של ה-image." } }
   ],
   mnemonic: {
@@ -1149,7 +1149,7 @@ securityContext:
     },
     {
       q: { en: "How would you harden a container running in Kubernetes?", he: "איך תקשיח קונטיינר שרץ ב-Kubernetes?" },
-      a: { en: "Minimal/distroless base, scanned in CI, signed and pulled by digest. securityContext: runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation false, drop ALL capabilities, seccomp RuntimeDefault. Resource limits. Secrets mounted from a secret manager, not baked in. NetworkPolicies to restrict traffic, and admission policies (Pod Security Standards 'restricted', Kyverno/Gatekeeper) to enforce it all.", he: "Base מינימלי/distroless, סרוק ב-CI, חתום ונמשך לפי digest. ‏securityContext: ‏runAsNonRoot, ‏readOnlyRootFilesystem, ‏allowPrivilegeEscalation false, הורדת כל ה-capabilities, ‏seccomp RuntimeDefault. ‏Resource limits. ‏Secrets שממופים מ-secret manager, לא אפויים פנימה. ‏NetworkPolicies להגבלת traffic, ו-admission policies ‏(Pod Security Standards ברמת restricted, ‏Kyverno/Gatekeeper) כדי לאכוף את כל זה." }
+      a: { en: "Minimal/distroless base, scanned in CI, signed and pulled by digest. securityContext: runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation false, drop ALL capabilities, seccomp RuntimeDefault. Resource limits. Secrets mounted from a secret manager, not baked in. NetworkPolicies to restrict traffic, and admission policies (Pod Security Standards 'restricted', Kyverno/Gatekeeper) to enforce it all.", he: "Base מינימלי/distroless, סרוק ב-CI, חתום ונמשך לפי digest. securityContext: runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation false, הורדת כל ה-capabilities, seccomp RuntimeDefault. Resource limits. Secrets שממופים מ-secret manager, לא אפויים פנימה. NetworkPolicies להגבלת traffic, ו-admission policies (Pod Security Standards ברמת restricted, Kyverno/Gatekeeper) כדי לאכוף את כל זה." }
     }
   ],
   quiz: [
@@ -1158,7 +1158,7 @@ securityContext:
       options: [
         { en: "Yes, the file is deleted before the image is finished", he: "כן, הקובץ נמחק לפני שה-image מסתיים" },
         { en: "Yes, if the image is pushed to a private registry", he: "כן, אם ה-image נדחף ל-registry פרטי" },
-        { en: "Only if you build with --no-cache", he: "רק אם בונים עם ‎--no-cache" },
+        { en: "Only if you build with --no-cache", he: "רק אם בונים עם --no-cache" },
         { en: "No — the COPY layer still contains .env and can be extracted", he: "לא — שכבת ה-COPY עדיין מכילה את .env ואפשר לחלץ אותו" }
       ],
       answer: 3,
@@ -1178,10 +1178,10 @@ securityContext:
     {
       q: { en: "Which runtime setting is effectively equivalent to giving the container root on the host?", he: "איזו הגדרת runtime שווה בפועל לתת לקונטיינר root על ה-host?" },
       options: [
-        { en: "Mounting /var/run/docker.sock into it", he: "לעשות לו mount ל-‎/var/run/docker.sock" },
-        { en: "--read-only", he: "‏--read-only" },
-        { en: "--cap-drop ALL", he: "‏--cap-drop ALL" },
-        { en: "--memory 512m", he: "‏--memory 512m" }
+        { en: "Mounting /var/run/docker.sock into it", he: "לעשות לו mount ל-/var/run/docker.sock" },
+        { en: "--read-only", he: "--read-only" },
+        { en: "--cap-drop ALL", he: "--cap-drop ALL" },
+        { en: "--memory 512m", he: "--memory 512m" }
       ],
       answer: 0,
       explain: { en: "With the Docker socket, the container can start a new privileged container that mounts the host's / — full takeover. The others reduce privilege.", he: "עם ה-socket של Docker, הקונטיינר יכול להרים קונטיינר privileged חדש שעושה mount ל-/ של ה-host — השתלטות מלאה. האחרים מורידים הרשאות." }
@@ -1192,24 +1192,24 @@ securityContext:
 
 /* ============================== GLOSSARY ============================== */
 [
-  { term: "Container", def: { en: "An isolated Linux process (namespaces + cgroups + overlay root fs) running from an image.", he: "תהליך Linux מבודד (namespaces + ‏cgroups + ‏root fs ב-overlay) שרץ מתוך image." }, lesson: "docker-why" },
+  { term: "Container", def: { en: "An isolated Linux process (namespaces + cgroups + overlay root fs) running from an image.", he: "תהליך Linux מבודד (namespaces + cgroups + root fs ב-overlay) שרץ מתוך image." }, lesson: "docker-why" },
   { term: "Image", def: { en: "Read-only, layered filesystem plus metadata used as the template for containers.", he: "Filesystem בשכבות לקריאה בלבד ועוד metadata, שמשמש כתבנית לקונטיינרים." }, lesson: "docker-why" },
-  { term: "OCI", def: { en: "Open Container Initiative: standard image and runtime specs, so images run on Docker, containerd, Podman, CRI-O.", he: "Open Container Initiative: תקנים ל-image ול-runtime, כך ש-images רצים על Docker, ‏containerd, ‏Podman, ‏CRI-O." }, lesson: "docker-why" },
-  { term: "containerd", def: { en: "Container runtime daemon that manages images and container lifecycle; used directly by Kubernetes via CRI.", he: "Daemon של container runtime שמנהל images ומחזור חיים של קונטיינרים; ‏Kubernetes משתמש בו ישירות דרך CRI." }, lesson: "docker-why" },
-  { term: "Dockerfile", def: { en: "Text recipe of instructions (FROM, RUN, COPY, CMD...) to build an image.", he: "מתכון טקסטואלי של הוראות (FROM, ‏RUN, ‏COPY, ‏CMD...) לבניית image." }, lesson: "docker-images" },
+  { term: "OCI", def: { en: "Open Container Initiative: standard image and runtime specs, so images run on Docker, containerd, Podman, CRI-O.", he: "Open Container Initiative: תקנים ל-image ול-runtime, כך ש-images רצים על Docker, containerd, Podman, CRI-O." }, lesson: "docker-why" },
+  { term: "containerd", def: { en: "Container runtime daemon that manages images and container lifecycle; used directly by Kubernetes via CRI.", he: "Daemon של container runtime שמנהל images ומחזור חיים של קונטיינרים; Kubernetes משתמש בו ישירות דרך CRI." }, lesson: "docker-why" },
+  { term: "Dockerfile", def: { en: "Text recipe of instructions (FROM, RUN, COPY, CMD...) to build an image.", he: "מתכון טקסטואלי של הוראות (FROM, RUN, COPY, CMD...) לבניית image." }, lesson: "docker-images" },
   { term: "Layer", def: { en: "A cached, immutable filesystem diff produced by a Dockerfile instruction.", he: "הפרש filesystem בלתי משתנה עם cache, שנוצר ע\"י הוראה ב-Dockerfile." }, lesson: "docker-images" },
   { term: "Multi-stage build", def: { en: "Dockerfile with several FROM stages; only artifacts are copied into the slim final image.", he: "Dockerfile עם כמה שלבי FROM; רק התוצרים מועתקים ל-image הסופי הרזה." }, lesson: "docker-images" },
-  { term: ".dockerignore", def: { en: "List of paths excluded from the build context (node_modules, .git, .env).", he: "רשימת נתיבים שלא נשלחים ל-build context ‏(node_modules, ‏.git, ‏.env)." }, lesson: "docker-images" },
+  { term: ".dockerignore", def: { en: "List of paths excluded from the build context (node_modules, .git, .env).", he: "רשימת נתיבים שלא נשלחים ל-build context (node_modules, .git, .env)." }, lesson: "docker-images" },
   { term: "Distroless", def: { en: "Minimal base images with only the runtime and app, no shell or package manager.", he: "Base images מינימליים עם runtime ואפליקציה בלבד, בלי shell ובלי מנהל חבילות." }, lesson: "docker-images" },
-  { term: "Port mapping", def: { en: "-p HOST:CONTAINER forwards a host port into a container's network namespace.", he: "‎-p HOST:CONTAINER מעביר פורט מה-host לתוך ה-network namespace של הקונטיינר." }, lesson: "docker-run" },
+  { term: "Port mapping", def: { en: "-p HOST:CONTAINER forwards a host port into a container's network namespace.", he: "-p HOST:CONTAINER מעביר פורט מה-host לתוך ה-network namespace של הקונטיינר." }, lesson: "docker-run" },
   { term: "Volume", def: { en: "Docker-managed persistent storage that survives container removal.", he: "אחסון קבוע ש-Docker מנהל ושורד מחיקה של הקונטיינר." }, lesson: "docker-run" },
   { term: "Bind mount", def: { en: "Mounting a specific host path into a container; common for dev and config files.", he: "Mount של נתיב ספציפי ב-host לתוך קונטיינר; נפוץ לפיתוח ולקבצי config." }, lesson: "docker-run" },
   { term: "Docker Compose", def: { en: "Tool to define and run multi-container apps on one host from a YAML file.", he: "כלי להגדרה ולהרצה של אפליקציות מרובות קונטיינרים על host אחד מקובץ YAML." }, lesson: "docker-compose" },
   { term: "Healthcheck", def: { en: "Command run periodically to decide whether a container is healthy/ready.", he: "פקודה שרצה מחזורית כדי לקבוע אם קונטיינר בריא/מוכן." }, lesson: "docker-compose" },
-  { term: "Namespace", def: { en: "Kernel feature isolating what a process sees: pid, net, mnt, uts, ipc, user, cgroup.", he: "פיצ'ר של ה-kernel שמבודד מה תהליך רואה: pid, ‏net, ‏mnt, ‏uts, ‏ipc, ‏user, ‏cgroup." }, lesson: "container-internals" },
+  { term: "Namespace", def: { en: "Kernel feature isolating what a process sees: pid, net, mnt, uts, ipc, user, cgroup.", he: "פיצ'ר של ה-kernel שמבודד מה תהליך רואה: pid, net, mnt, uts, ipc, user, cgroup." }, lesson: "container-internals" },
   { term: "cgroup", def: { en: "Kernel control group limiting and accounting CPU, memory, PIDs and IO for processes.", he: "Control group של ה-kernel שמגביל ומודד CPU, זיכרון, PIDs ו-IO לתהליכים." }, lesson: "container-internals" },
   { term: "OverlayFS", def: { en: "Union filesystem stacking read-only image layers under a writable container layer (copy-on-write).", he: "Union filesystem שמערים שכבות image לקריאה בלבד מתחת לשכבת כתיבה של הקונטיינר (copy-on-write)." }, lesson: "container-internals" },
-  { term: "Image digest", def: { en: "Immutable sha256 content hash identifying an exact image (name@sha256:...).", he: "Hash ‏sha256 בלתי משתנה של התוכן שמזהה image מדויק (name@sha256:...)." }, lesson: "container-security" },
-  { term: "Registry", def: { en: "Server storing and distributing images (Docker Hub, ECR, GHCR, ACR, Harbor).", he: "שרת שמאחסן ומפיץ images ‏(Docker Hub, ‏ECR, ‏GHCR, ‏ACR, ‏Harbor)." }, lesson: "container-security" },
-  { term: "Linux capabilities", def: { en: "Root's powers split into units (NET_ADMIN, SYS_ADMIN...); drop ALL and add back only what's needed.", he: "הכוחות של root מפוצלים ליחידות (NET_ADMIN, ‏SYS_ADMIN...); מורידים הכל ומחזירים רק מה שצריך." }, lesson: "container-security" }
+  { term: "Image digest", def: { en: "Immutable sha256 content hash identifying an exact image (name@sha256:...).", he: "Hash sha256 בלתי משתנה של התוכן שמזהה image מדויק (name@sha256:...)." }, lesson: "container-security" },
+  { term: "Registry", def: { en: "Server storing and distributing images (Docker Hub, ECR, GHCR, ACR, Harbor).", he: "שרת שמאחסן ומפיץ images (Docker Hub, ECR, GHCR, ACR, Harbor)." }, lesson: "container-security" },
+  { term: "Linux capabilities", def: { en: "Root's powers split into units (NET_ADMIN, SYS_ADMIN...); drop ALL and add back only what's needed.", he: "הכוחות של root מפוצלים ליחידות (NET_ADMIN, SYS_ADMIN...); מורידים הכל ומחזירים רק מה שצריך." }, lesson: "container-security" }
 ].forEach(g => INFRA.glossary.push(Object.assign({ track: "containers" }, g)));

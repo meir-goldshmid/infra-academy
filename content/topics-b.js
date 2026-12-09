@@ -169,7 +169,7 @@ $ patronictl edit-config pg-main   # change DCS-wide settings (ttl, postgresql.p
       }
     },
     {
-      h: { en: "Sync vs async, maximum_lag_on_failover and the RPO you actually get", he: "Sync מול async, ‏maximum_lag_on_failover וה-RPO שבאמת מקבלים" },
+      h: { en: "Sync vs async, maximum_lag_on_failover and the RPO you actually get", he: "Sync מול async, maximum_lag_on_failover וה-RPO שבאמת מקבלים" },
       body: {
         en: `<p>By default Patroni replicas are <strong>asynchronous</strong>: the primary commits locally and returns. On failover, whatever WAL had not reached the promoted replica is <em>gone</em>. Patroni bounds that loss with <code>maximum_lag_on_failover</code> (bytes, default 1 MiB): a replica further behind than that refuses to become leader. That is an RPO knob, but it is in bytes, not seconds — 1 MiB on a busy OLTP system can be a few hundred transactions.</p>
 <p><strong>synchronous_mode: true</strong> makes Patroni manage <code>synchronous_standby_names</code> for you: one replica (or N, via <code>synchronous_node_count</code>) must confirm each commit, and only a replica listed in the <code>/sync</code> key may be promoted automatically. That gives RPO = 0 for automatic failover.</p>
@@ -197,7 +197,7 @@ FROM pg_stat_replication;
 <tr><td><code>synchronous_mode: true</code></td><td>Patroni בוחר sync replica אחר, או יורד זמנית ל-async אם אין אף אחד בריא</td><td>RPO 0 רוב הזמן, הזמינות נשמרת</td></tr>
 <tr><td><code>synchronous_mode_strict: true</code></td><td>כתיבות <strong>נחסמות</strong> עד שיש שוב sync replica</td><td>אף פעם לא מאשר commit שקיים רק על node אחד; חייבים להריץ לפחות 3 node-ים</td></tr>
 </table>
-<p>ה-latency של commit עם sync replication = fsync מקומי + round trip אחד ברשת + flush של ה-WAL בצד השני. באותו AZ זה בערך 0.5-1 ms נוסף; בין AZ-ים באותו region ‏1-2 ms; בין regions (למשל RTT של 60 ms) זה בדרך כלל לא קביל ל-OLTP — תשאיר את ה-sync replica באותו region ותשתמש ב-async ל-replica של DR.</p>
+<p>ה-latency של commit עם sync replication = fsync מקומי + round trip אחד ברשת + flush של ה-WAL בצד השני. באותו AZ זה בערך 0.5-1 ms נוסף; בין AZ-ים באותו region 1-2 ms; בין regions (למשל RTT של 60 ms) זה בדרך כלל לא קביל ל-OLTP — תשאיר את ה-sync replica באותו region ותשתמש ב-async ל-replica של DR.</p>
 <pre># check from SQL on the primary
 SELECT application_name, state, sync_state,
        pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS replay_lag_bytes
@@ -210,7 +210,7 @@ FROM pg_stat_replication;
       }
     },
     {
-      h: { en: "Split-brain prevention: demote, fencing and the watchdog", he: "מניעת split brain: ‏demote, ‏fencing וה-watchdog" },
+      h: { en: "Split-brain prevention: demote, fencing and the watchdog", he: "מניעת split brain: demote, fencing וה-watchdog" },
       body: {
         en: `<p>Consensus guarantees only one node can <em>hold</em> the leader key. It does not stop an old primary that doesn't know it lost the key from accepting writes. Patroni closes that gap in layers:</p>
 <ul>
@@ -230,7 +230,7 @@ INFO: Software Watchdog activated with 25 second timeout, timing slack 15 second
         he: `<p>Consensus מבטיח שרק node אחד יכול <em>להחזיק</em> את ה-leader key. הוא לא עוצר primary ישן שלא יודע שאיבד את ה-key מלקבל כתיבות. Patroni סוגר את הפער הזה בשכבות:</p>
 <ul>
 <li><strong>Demote עצמי:</strong> אם ה-leader לא מצליח לחדש את ה-key שלו במשך <code>retry_timeout</code>, הוא מוריד את Postgres ל-read-only <em>לפני</em> שה-TTL פג. primary שמנותק מה-DCS מפסיק להיות primary בעצמו.</li>
-<li><strong>Watchdog:</strong> מה אם Patroni עצמו נתקע (Python תקוע, VM קפוא, OOM) בזמן ש-Postgres ממשיך לקבל כתיבות? עם <code>watchdog: mode: required</code>, ‏Patroni פותח את <code>/dev/watchdog</code> (מודול הקרנל <code>softdog</code> או watchdog בחומרה) ו"מלטף" אותו בכל loop. אם הוא מפסיק, הקרנל <strong>עושה reboot למכונה</strong> <code>safety_margin</code> שניות לפני שה-leader key פג — כך שה-primary הישן מת לפני שיכול להיות חדש.</li>
+<li><strong>Watchdog:</strong> מה אם Patroni עצמו נתקע (Python תקוע, VM קפוא, OOM) בזמן ש-Postgres ממשיך לקבל כתיבות? עם <code>watchdog: mode: required</code>, Patroni פותח את <code>/dev/watchdog</code> (מודול הקרנל <code>softdog</code> או watchdog בחומרה) ו"מלטף" אותו בכל loop. אם הוא מפסיק, הקרנל <strong>עושה reboot למכונה</strong> <code>safety_margin</code> שניות לפני שה-leader key פג — כך שה-primary הישן מת לפני שיכול להיות חדש.</li>
 <li><strong>Routing לפי תפקיד, לא לפי כתובת:</strong> HAProxy בודק health מול ה-REST API; node שעשה demote מפסיק להחזיר 200 על <code>/primary</code> תוך interval בדיקה אחד, ו-<code>on-marked-down shutdown-sessions</code> הורג את ה-connections הקיימים שלו.</li>
 <li><strong>pg_rewind בהצטרפות מחדש:</strong> ה-WAL שהתפצל ב-primary הישן נזרק במקום להיות משוחזר איפשהו.</li>
 </ul>
@@ -245,7 +245,7 @@ INFO: Software Watchdog activated with 25 second timeout, timing slack 15 second
       }
     },
     {
-      h: { en: "Routing: HAProxy, pgBouncer and the REST health endpoints", he: "Routing: ‏HAProxy, ‏pgBouncer וה-REST health endpoints" },
+      h: { en: "Routing: HAProxy, pgBouncer and the REST health endpoints", he: "Routing: HAProxy, pgBouncer וה-REST health endpoints" },
       body: {
         en: `<p>Clients should never hard-code the primary's IP. Patroni's REST API (port 8008) answers role questions with HTTP status codes, which any L4/L7 load balancer can use:</p>
 <table>
@@ -307,12 +307,12 @@ listen pg_ro
   server pg-1 10.0.1.11:5432 check port 8008
   server pg-2 10.0.1.12:5432 check port 8008
   server pg-3 10.0.1.13:5432 check port 8008</pre>
-<p>מבנה טיפוסי: אפליקציה ← pgBouncer (transaction pooling) ← HAProxy :5000 ← ה-primary הנוכחי. אחרי failover, ‏HAProxy מתהפך תוך <code>inter × fall</code> ≈ 9 שניות; ה-server connections של pgBouncer ל-primary הישן נשברים ונפתחים מחדש דרך HAProxy. חלופות: <strong>callbacks</strong> של Patroni ‏(<code>on_role_change</code>) שמזיזים VIP או מעדכנים DNS, ‏<code>vip-manager</code> (VIP שעוקב אחרי ה-leader key ב-etcd), או ב-Kubernetes ‏Service שה-Endpoints שלו מנוהלים ישירות על ידי Patroni (זה בדיוק מה ש-Spilo/Zalando עושה).</p>
+<p>מבנה טיפוסי: אפליקציה ← pgBouncer (transaction pooling) ← HAProxy :5000 ← ה-primary הנוכחי. אחרי failover, HAProxy מתהפך תוך <code>inter × fall</code> ≈ 9 שניות; ה-server connections של pgBouncer ל-primary הישן נשברים ונפתחים מחדש דרך HAProxy. חלופות: <strong>callbacks</strong> של Patroni (<code>on_role_change</code>) שמזיזים VIP או מעדכנים DNS, <code>vip-manager</code> (VIP שעוקב אחרי ה-leader key ב-etcd), או ב-Kubernetes Service שה-Endpoints שלו מנוהלים ישירות על ידי Patroni (זה בדיוק מה ש-Spilo/Zalando עושה).</p>
 <blockquote>💡 Real world: גם libpq יודע לעשות routing בצד הקליינט: <code>host=pg-1,pg-2,pg-3 target_session_attrs=read-write</code> מנסה כל host עד שהוא מוצא אחד שאפשר לכתוב אליו. פשוט ובלי hop נוסף, אבל כל קליינט חייב להתחבר מחדש ב-failover, ו-DNS ישן או connection pools יכולים להמשיך לכתוב ל-node שעשה demote לזמן מה (הוא ידחה כתיבות כ-read-only — וזה כשל בטוח).</blockquote>`
       }
     },
     {
-      h: { en: "On Kubernetes: operators, and the failures you'll actually see", he: "על Kubernetes: ‏operators, והתקלות שבאמת תראה" },
+      h: { en: "On Kubernetes: operators, and the failures you'll actually see", he: "על Kubernetes: operators, והתקלות שבאמת תראה" },
       body: {
         en: `<table>
 <tr><th>Operator</th><th>HA engine</th><th>Notes</th></tr>
@@ -342,8 +342,8 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
 <blockquote>⚠️ Production tip: rehearse a failover monthly (<code>patronictl switchover</code> in business hours) and measure the real write-unavailability from the app's point of view. A failover path that has not run in a year is a hypothesis, not HA.</blockquote>`,
         he: `<table>
 <tr><th>Operator</th><th>מנוע ה-HA</th><th>הערות</th></tr>
-<tr><td><strong>CloudNativePG</strong> (CNCF)</td><td>בלי Patroni: ה-instance manager שלו משתמש ב-API של Kubernetes ל-leader election ול-fencing</td><td>Pods ו-PVCs ישירות (בלי StatefulSet), גיבויים עם Barman Cloud ל-S3/GCS/Azure, ‏Services של <code>-rw</code>/<code>-ro</code>/<code>-r</code>, ה-plugin ‏<code>kubectl cnpg</code></td></tr>
-<tr><td><strong>Zalando postgres-operator</strong></td><td>Patroni בתוך ה-image של Spilo, ה-DCS הוא Endpoints/ConfigMaps של Kubernetes</td><td>נבדק בקרב בסקייל של Zalando, גיבויים עם WAL-G, ‏pgBouncer pooler מובנה</td></tr>
+<tr><td><strong>CloudNativePG</strong> (CNCF)</td><td>בלי Patroni: ה-instance manager שלו משתמש ב-API של Kubernetes ל-leader election ול-fencing</td><td>Pods ו-PVCs ישירות (בלי StatefulSet), גיבויים עם Barman Cloud ל-S3/GCS/Azure, Services של <code>-rw</code>/<code>-ro</code>/<code>-r</code>, ה-plugin <code>kubectl cnpg</code></td></tr>
+<tr><td><strong>Zalando postgres-operator</strong></td><td>Patroni בתוך ה-image של Spilo, ה-DCS הוא Endpoints/ConfigMaps של Kubernetes</td><td>נבדק בקרב בסקייל של Zalando, גיבויים עם WAL-G, pgBouncer pooler מובנה</td></tr>
 <tr><td><strong>Crunchy PGO</strong></td><td>Patroni, ה-DCS הוא Kubernetes</td><td>גיבויים עם pgBackRest, סיפור enterprise ותמיכה חזק</td></tr>
 <tr><td><strong>Percona Operator for PostgreSQL</strong></td><td>Patroni (מבוסס על PGO v5)</td><td>קוד פתוח מלא, pgBackRest</td></tr>
 </table>
@@ -358,12 +358,12 @@ Ready instances:    3
 $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
 <p><strong>התקלות שבאמת תפגוש:</strong></p>
 <ul>
-<li><strong>Failover-ים מרצדים</strong> כל כמה ימים: latency של ה-DCS ‏(etcd על דיסקים רועשים) או TTL צפוף מדי לרשת שלך. תבדוק את <code>etcd_disk_wal_fsync_duration_seconds</code> ואת הלוגים של Patroni לחיפוש <code>Failed to update leader lock</code>.</li>
+<li><strong>Failover-ים מרצדים</strong> כל כמה ימים: latency של ה-DCS (etcd על דיסקים רועשים) או TTL צפוף מדי לרשת שלך. תבדוק את <code>etcd_disk_wal_fsync_duration_seconds</code> ואת הלוגים של Patroni לחיפוש <code>Failed to update leader lock</code>.</li>
 <li><strong>"אין candidate ל-failover"</strong>: כל ה-replica-ים מעבר ל-<code>maximum_lag_on_failover</code> (batch job גדול, replica שנעצר בגלל query ארוך עם <code>max_standby_streaming_delay=-1</code>) או מסומנים <code>nofailover</code>. הקלאסטר נשאר למטה עד שאתה בוחר לאבד מידע עם <code>patronictl failover</code>.</li>
 <li><strong>ה-primary הישן לא מצליח להצטרף</strong>: pg_rewind נכשל (אין <code>wal_log_hints</code> או checksums, או שה-WAL הנדרש כבר מוחזר) ← <code>patronictl reinit</code>.</li>
 <li><strong>כתיבות תקועות אחרי שמת replica</strong>: <code>synchronous_mode_strict</code> עם שני node-ים בלבד.</li>
 <li><strong>כל הקלאסטר read-only</strong> בזמן upgrade של etcd: אין <code>failsafe_mode</code>.</li>
-<li><strong>שגיאות באפליקציה דקות אחרי failover של 30 שניות</strong>: connection pools בלי validation ו-TCP keepalives ארוכים; תגדיר <code>tcp_keepalives_idle</code>, ‏health checks ל-pool ו-<code>server_check_delay</code> קצר ב-pgBouncer.</li>
+<li><strong>שגיאות באפליקציה דקות אחרי failover של 30 שניות</strong>: connection pools בלי validation ו-TCP keepalives ארוכים; תגדיר <code>tcp_keepalives_idle</code>, health checks ל-pool ו-<code>server_check_delay</code> קצר ב-pgBouncer.</li>
 </ul>
 <blockquote>⚠️ Production tip: תתרגל failover פעם בחודש (<code>patronictl switchover</code> בשעות העבודה) ותמדוד את זמן חוסר הזמינות האמיתי לכתיבות מנקודת המבט של האפליקציה. מסלול failover שלא רץ שנה הוא השערה, לא HA.</blockquote>`
       }
@@ -372,10 +372,10 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
   diagram: "        app -> pgBouncer -> HAProxy :5000 (/primary)  :5001 (/replica)\n                               |   health checks :8008\n          +--------------------+--------------------+\n        pg-1 Leader          pg-2 Sync Standby    pg-3 Replica\n        [Patroni+PG]         [Patroni+PG]         [Patroni+PG]\n          |  renew leader key (TTL 30s) / watch\n          +---------> etcd x3 (3 AZs) <-------------+",
   handsOn: [
     { cmd: "patronictl -c /etc/patroni/patroni.yml list", what: { en: "See members, roles (Leader / Sync Standby / Replica), timeline and lag in MB.", he: "לראות את החברים, התפקידים (Leader / Sync Standby / Replica), ה-timeline והפיגור ב-MB." } },
-    { cmd: "curl -s -o /dev/null -w '%{http_code}\\n' http://10.0.1.12:8008/primary", what: { en: "Ask a node's REST API whether it is primary: 200 on the leader, 503 elsewhere — exactly what HAProxy checks.", he: "לשאול את ה-REST API של node אם הוא primary: ‏200 על ה-leader, ‏503 על השאר — בדיוק מה ש-HAProxy בודק." } },
+    { cmd: "curl -s -o /dev/null -w '%{http_code}\\n' http://10.0.1.12:8008/primary", what: { en: "Ask a node's REST API whether it is primary: 200 on the leader, 503 elsewhere — exactly what HAProxy checks.", he: "לשאול את ה-REST API של node אם הוא primary: 200 על ה-leader, 503 על השאר — בדיוק מה ש-HAProxy בודק." } },
     { cmd: "patronictl switchover pg-main --leader pg-1 --candidate pg-2 --scheduled now --force", what: { en: "Planned, zero-data-loss role change. Watch the TL column bump by one.", he: "החלפת תפקיד מתוכננת בלי איבוד מידע. תראה איך עמודת ה-TL עולה באחת." } },
     { cmd: "etcdctl get --prefix /service/pg-main/ --keys-only && etcdctl get /service/pg-main/leader", what: { en: "Look at Patroni's state directly in the DCS: leader key, members, config, sync.", he: "להסתכל על ה-state של Patroni ישירות ב-DCS: ה-leader key, החברים, הקונפיג וה-sync." } },
-    { cmd: "patronictl show-config pg-main", what: { en: "Print the dynamic DCS config (ttl, loop_wait, maximum_lag_on_failover, synchronous_mode).", he: "להדפיס את הקונפיג הדינמי ב-DCS ‏(ttl, ‏loop_wait, ‏maximum_lag_on_failover, ‏synchronous_mode)." } }
+    { cmd: "patronictl show-config pg-main", what: { en: "Print the dynamic DCS config (ttl, loop_wait, maximum_lag_on_failover, synchronous_mode).", he: "להדפיס את הקונפיג הדינמי ב-DCS (ttl, loop_wait, maximum_lag_on_failover, synchronous_mode)." } }
   ],
   mnemonic: {
     en: "One key, one king: hold the key or step down — and if you freeze, the watchdog shoots first.",
@@ -383,16 +383,16 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
   },
   pitfalls: [
     { en: "Running etcd for Patroni on the same overloaded disks as Postgres. WAL fsync stalls in etcd cause missed leader renewals and needless failovers.", he: "להריץ את ה-etcd של Patroni על אותם דיסקים עמוסים של Postgres. עיכובי fsync של ה-WAL ב-etcd גורמים לפספוס חידושי ה-leader ול-failover-ים מיותרים." },
-    { en: "Two-node clusters with synchronous_mode_strict: one replica restart blocks every write.", he: "קלאסטר של שני node-ים עם synchronous_mode_strict: ‏restart של replica אחד חוסם כל כתיבה." },
+    { en: "Two-node clusters with synchronous_mode_strict: one replica restart blocks every write.", he: "קלאסטר של שני node-ים עם synchronous_mode_strict: restart של replica אחד חוסם כל כתיבה." },
     { en: "Forgetting `patronictl resume` after maintenance: a paused cluster silently won't fail over.", he: "לשכוח `patronictl resume` אחרי תחזוקה: קלאסטר ב-pause פשוט לא יעשה failover, בלי להודיע." },
-    { en: "Leaving replication slots unmanaged: after failover, CDC connectors lose their slot and need a full re-snapshot. Declare permanent slots in Patroni.", he: "להשאיר replication slots בלי ניהול: אחרי failover, ‏CDC connectors מאבדים את ה-slot וצריכים snapshot מלא מחדש. תגדיר permanent slots ב-Patroni." }
+    { en: "Leaving replication slots unmanaged: after failover, CDC connectors lose their slot and need a full re-snapshot. Declare permanent slots in Patroni.", he: "להשאיר replication slots בלי ניהול: אחרי failover, CDC connectors מאבדים את ה-slot וצריכים snapshot מלא מחדש. תגדיר permanent slots ב-Patroni." }
   ],
   interview: [
     {
       q: { en: "How does Patroni prevent two primaries if the network partitions the old primary away from etcd?", he: "איך Patroni מונע שני primary-ים אם הרשת מנתקת את ה-primary הישן מ-etcd?" },
       a: {
         en: "The old primary can't renew its leader key, so after retry_timeout it demotes itself to read-only — before the 30 s TTL expires and someone else can win the CAS. If Patroni itself is hung, the watchdog reboots the host safety_margin seconds before the TTL. HAProxy only routes to whoever answers 200 on /primary, and pg_rewind discards any diverged WAL on rejoin. With failsafe_mode, a primary that lost etcd but can still reach every member keeps running.",
-        he: "ה-primary הישן לא מצליח לחדש את ה-leader key, אז אחרי retry_timeout הוא עושה לעצמו demote ל-read-only — לפני שה-TTL של 30 שניות פג ומישהו אחר יכול לנצח ב-CAS. אם Patroni עצמו תקוע, ה-watchdog עושה reboot ל-host ‏safety_margin שניות לפני ה-TTL. ‏HAProxy שולח רק למי שעונה 200 על /primary, ו-pg_rewind זורק כל WAL שהתפצל כשה-node מצטרף מחדש. עם failsafe_mode, ‏primary שאיבד את etcd אבל עדיין מגיע לכל החברים ממשיך לרוץ."
+        he: "ה-primary הישן לא מצליח לחדש את ה-leader key, אז אחרי retry_timeout הוא עושה לעצמו demote ל-read-only — לפני שה-TTL של 30 שניות פג ומישהו אחר יכול לנצח ב-CAS. אם Patroni עצמו תקוע, ה-watchdog עושה reboot ל-host safety_margin שניות לפני ה-TTL. HAProxy שולח רק למי שעונה 200 על /primary, ו-pg_rewind זורק כל WAL שהתפצל כשה-node מצטרף מחדש. עם failsafe_mode, primary שאיבד את etcd אבל עדיין מגיע לכל החברים ממשיך לרוץ."
       }
     },
     {
@@ -405,7 +405,7 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
   ],
   quiz: [
     {
-      q: { en: "With ttl: 30, loop_wait: 10, retry_timeout: 10, roughly how long does an unplanned failover take after the primary's host loses power?", he: "עם ttl: 30, ‏loop_wait: 10, ‏retry_timeout: 10, בערך כמה זמן לוקח failover לא מתוכנן אחרי שה-host של ה-primary מאבד חשמל?" },
+      q: { en: "With ttl: 30, loop_wait: 10, retry_timeout: 10, roughly how long does an unplanned failover take after the primary's host loses power?", he: "עם ttl: 30, loop_wait: 10, retry_timeout: 10, בערך כמה זמן לוקח failover לא מתוכנן אחרי שה-host של ה-primary מאבד חשמל?" },
       options: [
         { en: "Under 1 second", he: "פחות משנייה" },
         { en: "About 30-40 seconds", he: "בערך 30-40 שניות" },
@@ -419,9 +419,9 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
       q: { en: "Which HAProxy health check should the read-write pool use?", he: "באיזה health check צריך להשתמש ה-pool של read-write ב-HAProxy?" },
       options: [
         { en: "TCP check on port 5432", he: "בדיקת TCP על פורט 5432" },
-        { en: "HTTP check on :8008/health", he: "בדיקת HTTP על ‎:8008/health" },
-        { en: "HTTP check on :8008/primary expecting 200", he: "בדיקת HTTP על ‎:8008/primary שמצפה ל-200" },
-        { en: "HTTP check on :8008/replica expecting 503", he: "בדיקת HTTP על ‎:8008/replica שמצפה ל-503" }
+        { en: "HTTP check on :8008/health", he: "בדיקת HTTP על :8008/health" },
+        { en: "HTTP check on :8008/primary expecting 200", he: "בדיקת HTTP על :8008/primary שמצפה ל-200" },
+        { en: "HTTP check on :8008/replica expecting 503", he: "בדיקת HTTP על :8008/replica שמצפה ל-503" }
       ],
       answer: 2,
       explain: { en: "Every node accepts TCP on 5432 and /health is 200 on replicas too. Only /primary returns 200 exclusively on the current leader.", he: "כל node מקבל TCP על 5432, ו-/health מחזיר 200 גם על replica-ים. רק /primary מחזיר 200 אך ורק על ה-leader הנוכחי." }
@@ -446,7 +446,7 @@ $ kubectl cnpg promote pg-main pg-main-2      # switchover</pre>
         { en: "Patroni switches to synchronous mode automatically", he: "Patroni עובר אוטומטית ל-synchronous mode" }
       ],
       answer: 1,
-      explain: { en: "maximum_lag_on_failover is a hard gate: Patroni prefers no primary over silently losing more than the allowed data. A human can force it with patronictl failover, accepting the loss.", he: "maximum_lag_on_failover הוא שער קשיח: ‏Patroni מעדיף בלי primary על פני איבוד שקט של יותר מידע ממה שמותר. בן אדם יכול לכפות את זה עם patronictl failover, ולקבל את האיבוד." }
+      explain: { en: "maximum_lag_on_failover is a hard gate: Patroni prefers no primary over silently losing more than the allowed data. A human can force it with patronictl failover, accepting the loss.", he: "maximum_lag_on_failover הוא שער קשיח: Patroni מעדיף בלי primary על פני איבוד שקט של יותר מידע ממה שמותר. בן אדם יכול לכפות את זה עם patronictl failover, ולקבל את האיבוד." }
     }
   ],
   playground: "dr",
@@ -463,10 +463,10 @@ INFRA.lessons.push({
   icon: "🗄️",
   level: 3,
   minutes: 16,
-  title: { en: "etcd Operations & API Server Protection (APF)", he: "תפעול etcd והגנה על ה-API server ‏(APF)" },
+  title: { en: "etcd Operations & API Server Protection (APF)", he: "תפעול etcd והגנה על ה-API server (APF)" },
   tldr: {
     en: "etcd is a small, fsync-bound Raft database that holds every Kubernetes object: keep it on fast disks (WAL fsync p99 under 10 ms), on 3 or 5 members, under its space quota (2 GiB default, 8 GiB max suggested) via compaction and defrag, and back it up with snapshots. In front of it, API Priority and Fairness queues and sheds load so one noisy controller can't take the control plane down.",
-    he: "etcd הוא דאטהבייס Raft קטן שחסום על ידי fsync ומחזיק כל אובייקט של Kubernetes: תשאיר אותו על דיסקים מהירים (fsync של ה-WAL ב-p99 מתחת ל-10 ms), על 3 או 5 members, מתחת ל-quota (‏2 GiB ברירת מחדל, 8 GiB מקסימום מומלץ) בעזרת compaction ו-defrag, ותגבה אותו עם snapshots. לפניו, API Priority and Fairness עושה queueing ו-load shedding כדי ש-controller רועש אחד לא יפיל את ה-control plane."
+    he: "etcd הוא דאטהבייס Raft קטן שחסום על ידי fsync ומחזיק כל אובייקט של Kubernetes: תשאיר אותו על דיסקים מהירים (fsync של ה-WAL ב-p99 מתחת ל-10 ms), על 3 או 5 members, מתחת ל-quota (2 GiB ברירת מחדל, 8 GiB מקסימום מומלץ) בעזרת compaction ו-defrag, ותגבה אותו עם snapshots. לפניו, API Priority and Fairness עושה queueing ו-load shedding כדי ש-controller רועש אחד לא יפיל את ה-control plane."
   },
   analogy: {
     en: "etcd is the notary's ledger of the whole city: every deed is written in ink, countersigned by a majority of notaries, and old pages are never torn out — only crossed off (compaction) and later physically removed when you rebind the book (defrag). The API server is the front desk; Priority and Fairness is the queue system with separate windows for ambulances (system), regular citizens and the one guy who always shows up with 10,000 forms.",
@@ -511,7 +511,7 @@ $ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
 <ul>
 <li><strong>דיסק:</strong> <code>etcd_disk_wal_fsync_duration_seconds</code> ב-p99 מתחת ל-10 ms, ו-<code>etcd_disk_backend_commit_duration_seconds</code> ב-p99 מתחת ל-25 ms. תשתמש ב-NVMe מקומי או SSD עם provisioned IOPS (למשל gp3 עם 3000+ IOPS זה המינימום, io2 עדיף). HDD ברשת או volumes עם burst גורמים ל-leader elections תחת עומס.</li>
 <li><strong>רשת:</strong> ברירות המחדל <code>--heartbeat-interval=100</code> ms ו-<code>--election-timeout=1000</code> ms מניחות RTT של כמה ms בין ה-peers; תשאיר את ה-members באותו region.</li>
-<li><strong>גודל בקשה:</strong> <code>--max-request-bytes</code> ברירת מחדל 1.5 MiB — וזו הסיבה שאובייקט Kubernetes בודד (ConfigMap, ‏Secret, מופע של CRD) לא יכול לעבור ~1 MiB.</li>
+<li><strong>גודל בקשה:</strong> <code>--max-request-bytes</code> ברירת מחדל 1.5 MiB — וזו הסיבה שאובייקט Kubernetes בודד (ConfigMap, Secret, מופע של CRD) לא יכול לעבור ~1 MiB.</li>
 </ul>
 <pre># the standard disk test for etcd (mimics WAL writes: small, sequential, fdatasync each)
 $ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
@@ -519,11 +519,11 @@ $ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
   fsync/fdatasync/sync_file_range:
     sync percentiles (usec):
      | 99.00th=[ 2442], 99.90th=[ 4113]      &lt;- 2.4 ms p99: good. Above 10000 = trouble</pre>
-<blockquote>💡 Real world: שכן רועש על דיסק ה-etcd (job של גיבוי, log shipper, ‏compaction של ה-TSDB של Prometheus) מספיק כדי לדחוף את ה-fsync ב-p99 ל-50+ ms; ואז רואים את <code>etcd_server_leader_changes_seen_total</code> עולה ו-kubectl נתקע לשניות. תן ל-etcd דיסק ייעודי.</blockquote>`
+<blockquote>💡 Real world: שכן רועש על דיסק ה-etcd (job של גיבוי, log shipper, compaction של ה-TSDB של Prometheus) מספיק כדי לדחוף את ה-fsync ב-p99 ל-50+ ms; ואז רואים את <code>etcd_server_leader_changes_seen_total</code> עולה ו-kubectl נתקע לשניות. תן ל-etcd דיסק ייעודי.</blockquote>`
       }
     },
     {
-      h: { en: "Space quota, compaction and defrag", he: "Space quota, ‏compaction ו-defrag" },
+      h: { en: "Space quota, compaction and defrag", he: "Space quota, compaction ו-defrag" },
       body: {
         en: `<p>Because etcd keeps old revisions, its bbolt database only grows until history is <strong>compacted</strong>. kube-apiserver compacts automatically every 5 minutes (<code>--etcd-compaction-interval=5m</code>), discarding revisions older than that. But compaction only marks pages free <em>inside</em> the file — the file on disk stays the same size. <strong>Defragmentation</strong> rewrites the file and returns the space to the filesystem.</p>
 <p>The <code>--quota-backend-bytes</code> limit defaults to <strong>2 GiB</strong>; the etcd docs suggest a maximum of <strong>8 GiB</strong> (managed services like EKS run at 8 GiB). When the DB file exceeds the quota, etcd raises a cluster-wide <code>NOSPACE</code> alarm and becomes <strong>read-and-delete only</strong>: every create/update fails with <code>etcdserver: mvcc: database space exceeded</code>. Running Pods keep running, but nothing can be deployed, scaled, or even have its status updated.</p>
@@ -553,7 +553,7 @@ $ etcdctl endpoint status -w table    # DB SIZE now e.g. 640 MB</pre>
 <blockquote>⚠️ Production tip: defrag <strong>blocks</strong> the member (no reads or writes) while it runs — seconds for 1 GB, longer for 8 GB. Never use <code>defrag --cluster</code> on a busy production cluster: defrag members one by one and check health in between. Automate it (e.g. the <code>etcd-defrag</code> tool or a CronJob) when <code>etcd_mvcc_db_total_size_in_bytes</code> is much bigger than <code>etcd_mvcc_db_total_size_in_use_in_bytes</code>.</blockquote>
 <p>Compacting only fixes <em>history</em>. If the live data itself is big, find what is big: <code>apiserver_storage_objects</code> (count per resource) and, since 1.28, <code>apiserver_storage_size_bytes</code>. Usual suspects: hundreds of thousands of Events with a long <code>--event-ttl</code>, Helm release Secrets (each up to ~1 MB, ×history), an operator writing huge CR status, or a runaway controller creating objects in a loop.</p>`,
         he: `<p>מכיוון ש-etcd שומר revisions ישנים, הדאטהבייס שלו (bbolt) רק גדל עד שההיסטוריה עוברת <strong>compaction</strong>. ה-kube-apiserver עושה compaction אוטומטית כל 5 דקות (<code>--etcd-compaction-interval=5m</code>) וזורק revisions ישנים מזה. אבל compaction רק מסמן דפים כפנויים <em>בתוך</em> הקובץ — הקובץ על הדיסק נשאר באותו גודל. <strong>Defragmentation</strong> משכתב את הקובץ ומחזיר את המקום ל-filesystem.</p>
-<p>הגבול <code>--quota-backend-bytes</code> הוא כברירת מחדל <strong>2 GiB</strong>; התיעוד של etcd ממליץ על מקסימום <strong>8 GiB</strong> (שירותים מנוהלים כמו EKS רצים עם 8 GiB). כשקובץ ה-DB עובר את ה-quota, ‏etcd מרים alarm של <code>NOSPACE</code> לכל הקלאסטר ועובר למצב של <strong>קריאה ומחיקה בלבד</strong>: כל create/update נכשל עם <code>etcdserver: mvcc: database space exceeded</code>. Pods שרצים ממשיכים לרוץ, אבל אי אפשר לעשות deploy, ‏scale, ואפילו לא לעדכן status.</p>
+<p>הגבול <code>--quota-backend-bytes</code> הוא כברירת מחדל <strong>2 GiB</strong>; התיעוד של etcd ממליץ על מקסימום <strong>8 GiB</strong> (שירותים מנוהלים כמו EKS רצים עם 8 GiB). כשקובץ ה-DB עובר את ה-quota, etcd מרים alarm של <code>NOSPACE</code> לכל הקלאסטר ועובר למצב של <strong>קריאה ומחיקה בלבד</strong>: כל create/update נכשל עם <code>etcdserver: mvcc: database space exceeded</code>. Pods שרצים ממשיכים לרוץ, אבל אי אפשר לעשות deploy, scale, ואפילו לא לעדכן status.</p>
 <pre>$ export ETCDCTL_API=3 ETCDCTL_ENDPOINTS=https://10.0.0.5:2379,https://10.0.0.6:2379,https://10.0.0.7:2379 \
     ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
     ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key
@@ -577,8 +577,8 @@ $ etcdctl --endpoints=https://10.0.0.7:2379 defrag
 $ etcdctl --endpoints=https://10.0.0.5:2379 defrag      # leader last
 $ etcdctl alarm disarm
 $ etcdctl endpoint status -w table    # DB SIZE now e.g. 640 MB</pre>
-<blockquote>⚠️ Production tip: ‏defrag <strong>חוסם</strong> את ה-member (בלי קריאות וכתיבות) בזמן שהוא רץ — שניות ל-1 GB, יותר ל-8 GB. אף פעם אל תריץ <code>defrag --cluster</code> על קלאסטר production עמוס: תעשה defrag ל-members אחד אחד ותבדוק health ביניהם. תעשה לזה אוטומציה (למשל הכלי <code>etcd-defrag</code> או CronJob) כש-<code>etcd_mvcc_db_total_size_in_bytes</code> גדול בהרבה מ-<code>etcd_mvcc_db_total_size_in_use_in_bytes</code>.</blockquote>
-<p>Compaction מתקן רק <em>היסטוריה</em>. אם המידע החי עצמו גדול, תמצא מה גדול: <code>apiserver_storage_objects</code> (כמות לכל resource) ומגרסה 1.28 גם <code>apiserver_storage_size_bytes</code>. החשודים הרגילים: מאות אלפי Events עם <code>--event-ttl</code> ארוך, ‏Secrets של Helm releases (כל אחד עד ~1 MB, כפול ההיסטוריה), operator שכותב status ענק ל-CR, או controller שיצא משליטה ויוצר אובייקטים בלולאה.</p>`
+<blockquote>⚠️ Production tip: defrag <strong>חוסם</strong> את ה-member (בלי קריאות וכתיבות) בזמן שהוא רץ — שניות ל-1 GB, יותר ל-8 GB. אף פעם אל תריץ <code>defrag --cluster</code> על קלאסטר production עמוס: תעשה defrag ל-members אחד אחד ותבדוק health ביניהם. תעשה לזה אוטומציה (למשל הכלי <code>etcd-defrag</code> או CronJob) כש-<code>etcd_mvcc_db_total_size_in_bytes</code> גדול בהרבה מ-<code>etcd_mvcc_db_total_size_in_use_in_bytes</code>.</blockquote>
+<p>Compaction מתקן רק <em>היסטוריה</em>. אם המידע החי עצמו גדול, תמצא מה גדול: <code>apiserver_storage_objects</code> (כמות לכל resource) ומגרסה 1.28 גם <code>apiserver_storage_size_bytes</code>. החשודים הרגילים: מאות אלפי Events עם <code>--event-ttl</code> ארוך, Secrets של Helm releases (כל אחד עד ~1 MB, כפול ההיסטוריה), operator שכותב status ענק ל-CR, או controller שיצא משליטה ויוצר אובייקטים בלולאה.</p>`
       }
     },
     {
@@ -626,7 +626,7 @@ $ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \
     --initial-advertise-peer-urls https://10.0.0.5:2380
 # point etcd at the new data dir, start all members, then API servers, then restart
 # controllers/kubelets so they drop caches with now-"future" resourceVersions</pre>
-<p>‏<code>etcdctl snapshot restore</code> סומן deprecated בגרסה 3.5 והוסר ב-3.6 לטובת <code>etcdutl</code> (כלי offline שעובד על קבצים, בלי שרת). שחזור יוצר <strong>קלאסטר חדש</strong> (cluster ID חדש): אי אפשר לשחזר member אחד לתוך קלאסטר שרץ — כדי להחליף member בודד שמת משתמשים ב-<code>etcdctl member remove</code> ואז <code>member add</code>, ונותנים לו להסתנכרן.</p>
+<p><code>etcdctl snapshot restore</code> סומן deprecated בגרסה 3.5 והוסר ב-3.6 לטובת <code>etcdutl</code> (כלי offline שעובד על קבצים, בלי שרת). שחזור יוצר <strong>קלאסטר חדש</strong> (cluster ID חדש): אי אפשר לשחזר member אחד לתוך קלאסטר שרץ — כדי להחליף member בודד שמת משתמשים ב-<code>etcdctl member remove</code> ואז <code>member add</code>, ונותנים לו להסתנכרן.</p>
 <blockquote>⚠️ Production tip: snapshot מכיל כל Secret בקלאסטר (ב-base64, או מוצפן רק אם הפעלת KMS encryption at rest). תתייחס לקבצי הגיבוי כאל תכשיטי הכתר: תצפין אותם, תגביל את ה-bucket, ותבדוק שחזור לקלאסטר זמני פעם ברבעון — מסלול השחזור, עם כל הפרטים של ה-certificates וה-flags, הוא המקום שבו צוותים נכשלים ב-03:00.</blockquote>`
       }
     },
@@ -672,7 +672,7 @@ $ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \
       }
     },
     {
-      h: { en: "API Priority and Fairness: queueing instead of collapse", he: "API Priority and Fairness: ‏queueing במקום קריסה" },
+      h: { en: "API Priority and Fairness: queueing instead of collapse", he: "API Priority and Fairness: queueing במקום קריסה" },
       body: {
         en: `<p>The API server has a fixed concurrency budget: <code>--max-requests-inflight</code> (400) + <code>--max-mutating-requests-inflight</code> (200) = 600 <em>seats</em> by default. Before APF, one controller in a tight loop could eat all of them and starve kubelets and leader election — and when leader-election renewals fail, controller-managers restart and pile on more load. <strong>API Priority and Fairness</strong> (GA in 1.29, <code>flowcontrol.apiserver.k8s.io/v1</code>) fixes that:</p>
 <ul>
@@ -724,14 +724,14 @@ $ kubectl get --raw /metrics | grep apiserver_flowcontrol_rejected_requests_tota
 apiserver_flowcontrol_rejected_requests_total{flow_schema="velero-bulk",priority_level="bulk-readers",reason="queue-full"} 312
 $ kubectl get --raw /debug/api_priority_and_fairness/dump_priority_levels</pre>
 <p>Key metrics: <code>apiserver_flowcontrol_rejected_requests_total</code> (429s by reason: queue-full, time-out, concurrency-limit), <code>apiserver_flowcontrol_current_inqueue_requests</code>, <code>apiserver_flowcontrol_request_wait_duration_seconds</code>. Every response carries <code>X-Kubernetes-PF-FlowSchema-UID</code> / <code>X-Kubernetes-PF-PriorityLevel-UID</code> headers so you can see which lane a request used (<code>kubectl get pods -v=8</code>).</p>`,
-        he: `<p>ל-API server יש תקציב concurrency קבוע: <code>--max-requests-inflight</code> ‏(400) ועוד <code>--max-mutating-requests-inflight</code> ‏(200) = 600 <em>seats</em> כברירת מחדל. לפני APF, ‏controller אחד בלולאה צפופה יכול היה לאכול את כולם ולהרעיב את ה-kubelets ואת ה-leader election — וכשחידושי ה-leader election נכשלים, ה-controller-managers עושים restart ומוסיפים עוד עומס. <strong>API Priority and Fairness</strong> (GA ב-1.29, ‏<code>flowcontrol.apiserver.k8s.io/v1</code>) פותר את זה:</p>
+        he: `<p>ל-API server יש תקציב concurrency קבוע: <code>--max-requests-inflight</code> (400) ועוד <code>--max-mutating-requests-inflight</code> (200) = 600 <em>seats</em> כברירת מחדל. לפני APF, controller אחד בלולאה צפופה יכול היה לאכול את כולם ולהרעיב את ה-kubelets ואת ה-leader election — וכשחידושי ה-leader election נכשלים, ה-controller-managers עושים restart ומוסיפים עוד עומס. <strong>API Priority and Fairness</strong> (GA ב-1.29, <code>flowcontrol.apiserver.k8s.io/v1</code>) פותר את זה:</p>
 <ul>
-<li>כל בקשה מסווגת לפי ה-<strong>FlowSchema</strong> הראשון שמתאים (ה-<code>matchingPrecedence</code> הנמוך מנצח) לפי user/group/ServiceAccount, ‏verb ו-resource.</li>
-<li>ה-FlowSchema מצביע על <strong>PriorityLevelConfiguration</strong>, שמקבל נתח מ-600 ה-seats ‏(<code>nominalConcurrencyShares</code>) ויכול להשאיל או ללוות seats שלא בשימוש.</li>
+<li>כל בקשה מסווגת לפי ה-<strong>FlowSchema</strong> הראשון שמתאים (ה-<code>matchingPrecedence</code> הנמוך מנצח) לפי user/group/ServiceAccount, verb ו-resource.</li>
+<li>ה-FlowSchema מצביע על <strong>PriorityLevelConfiguration</strong>, שמקבל נתח מ-600 ה-seats (<code>nominalConcurrencyShares</code>) ויכול להשאיל או ללוות seats שלא בשימוש.</li>
 <li>בתוך priority level, הבקשות מתחלקות ל-<strong>flows</strong> (לפי user או namespace) ונכנסות לתורים עם <em>shuffle sharding</em> ו-fair queuing, כך שמשתמש רועש אחד ממלא רק את התורים שלו.</li>
-<li>כשהתורים מלאים, הבקשה נדחית עם <strong>HTTP 429</strong> ו-<code>Retry-After</code>; ‏client-go עושה retry עם backoff.</li>
+<li>כשהתורים מלאים, הבקשה נדחית עם <strong>HTTP 429</strong> ו-<code>Retry-After</code>; client-go עושה retry עם backoff.</li>
 </ul>
-<p>הרמות המובנות: <code>exempt</code> ‏(system:masters, אף פעם לא בתור), <code>system</code> ‏(nodes), <code>node-high</code>, <code>leader-election</code>, <code>workload-high</code> (ה-controllers ב-kube-controller-manager), <code>workload-low</code> (כל שאר ה-ServiceAccounts), <code>global-default</code> (בני אדם וכל השאר), <code>catch-all</code>. בקשות LIST עולות יותר seats, לפי הערכה של כמות האובייקטים.</p>
+<p>הרמות המובנות: <code>exempt</code> (system:masters, אף פעם לא בתור), <code>system</code> (nodes), <code>node-high</code>, <code>leader-election</code>, <code>workload-high</code> (ה-controllers ב-kube-controller-manager), <code>workload-low</code> (כל שאר ה-ServiceAccounts), <code>global-default</code> (בני אדם וכל השאר), <code>catch-all</code>. בקשות LIST עולות יותר seats, לפי הערכה של כמות האובייקטים.</p>
 <pre># fence a noisy backup tool into its own small lane
 apiVersion: flowcontrol.apiserver.k8s.io/v1
 kind: PriorityLevelConfiguration
@@ -773,7 +773,7 @@ velero-bulk          bulk-readers      900                  ByUser
 $ kubectl get --raw /metrics | grep apiserver_flowcontrol_rejected_requests_total
 apiserver_flowcontrol_rejected_requests_total{flow_schema="velero-bulk",priority_level="bulk-readers",reason="queue-full"} 312
 $ kubectl get --raw /debug/api_priority_and_fairness/dump_priority_levels</pre>
-<p>מטריקות מפתח: <code>apiserver_flowcontrol_rejected_requests_total</code> (ה-429-ים לפי סיבה: queue-full, ‏time-out, ‏concurrency-limit), <code>apiserver_flowcontrol_current_inqueue_requests</code>, <code>apiserver_flowcontrol_request_wait_duration_seconds</code>. כל תשובה מגיעה עם headers של <code>X-Kubernetes-PF-FlowSchema-UID</code> / <code>X-Kubernetes-PF-PriorityLevel-UID</code>, כך שאפשר לראות באיזה נתיב בקשה עברה (<code>kubectl get pods -v=8</code>).</p>`
+<p>מטריקות מפתח: <code>apiserver_flowcontrol_rejected_requests_total</code> (ה-429-ים לפי סיבה: queue-full, time-out, concurrency-limit), <code>apiserver_flowcontrol_current_inqueue_requests</code>, <code>apiserver_flowcontrol_request_wait_duration_seconds</code>. כל תשובה מגיעה עם headers של <code>X-Kubernetes-PF-FlowSchema-UID</code> / <code>X-Kubernetes-PF-PriorityLevel-UID</code>, כך שאפשר לראות באיזה נתיב בקשה עברה (<code>kubectl get pods -v=8</code>).</p>`
       }
     },
     {
@@ -803,7 +803,7 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
 <p>העומסים הקלאסיים:</p>
 <ul>
 <li><strong>DaemonSet agents שעושים LIST על כל הקלאסטר:</strong> 1,000 nodes כפול agent שעושה LIST לכל ה-Pods בעלייה = סערה בכל rollout. הפתרון: informers עם <code>fieldSelector=spec.nodeName=$NODE</code>, ו-restarts מדורגים.</li>
-<li><strong>Operators בלי informers:</strong> קוד שעושה polling עם <code>client.List()</code> כל כמה שניות במקום watch. הפתרון: shared informers או ה-cache של controller-runtime, ו-pagination ‏(<code>limit=500</code> + <code>continue</code>).</li>
+<li><strong>Operators בלי informers:</strong> קוד שעושה polling עם <code>client.List()</code> כל כמה שניות במקום watch. הפתרון: shared informers או ה-cache של controller-runtime, ו-pagination (<code>limit=500</code> + <code>continue</code>).</li>
 <li><strong>Reconnect המוני:</strong> restart ל-API server ← כל ה-watchers עושים re-LIST בבת אחת. הפתרון: ה-backoff עם jitter של client-go, ונתיבי APF כדי ש-kubelets ו-leader election עדיין יעברו.</li>
 <li><strong>Write amplification:</strong> controller שמעדכן <code>status</code> בכל reconcile גם כשכלום לא השתנה — כל כתיבה היא revision חדש ב-etcd ו-watch event לכל watcher.</li>
 </ul>
@@ -811,9 +811,9 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
 $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | sort -t' ' -k2 -nr | head
 # with audit logs in a log tool: group by user.username, verb, objectRef.resource; count over 5 min</pre>
 <table>
-<tr><th></th><th>מנוהל (EKS, ‏GKE, ‏AKS)</th><th>Self-managed (kubeadm, ‏kops, ‏on-prem)</th></tr>
+<tr><th></th><th>מנוהל (EKS, GKE, AKS)</th><th>Self-managed (kubeadm, kops, on-prem)</th></tr>
 <tr><td>דיסקים, sizing ו-quorum של etcd</td><td>האחריות של הספק</td><td>שלך</td></tr>
-<tr><td>Compaction/defrag, ‏NOSPACE</td><td>הספק עושה defrag; עדיין אפשר למלא אותו באובייקטים (ב-EKS ה-quota הוא 8 GiB)</td><td>שלך: alarms ו-runbook</td></tr>
+<tr><td>Compaction/defrag, NOSPACE</td><td>הספק עושה defrag; עדיין אפשר למלא אותו באובייקטים (ב-EKS ה-quota הוא 8 GiB)</td><td>שלך: alarms ו-runbook</td></tr>
 <tr><td>Snapshots של etcd</td><td>אין גישה: מגבים אובייקטים עם Velero או GitOps</td><td>שלך: cron, עותק off-site ושחזור שנבדק</td></tr>
 <tr><td>כיוונון APF</td><td>אפשר להוסיף FlowSchemas; הספק עשוי להגן על שלו</td><td>שליטה מלאה</td></tr>
 <tr><td>נראות</td><td><code>apiserver_storage_size_bytes</code>, מטריקות control plane (משתנה בין ספקים)</td><td>כל המטריקות של etcd</td></tr>
@@ -832,11 +832,11 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
   ],
   mnemonic: {
     en: "Fast disk, odd count, small DB: compact the history, defrag the file, snapshot the lot — and give the noisy neighbour its own queue.",
-    he: "דיסק מהיר, מספר אי-זוגי, DB קטן: ‏compact להיסטוריה, ‏defrag לקובץ, snapshot להכול — ולשכן הרועש תן תור משלו."
+    he: "דיסק מהיר, מספר אי-זוגי, DB קטן: compact להיסטוריה, defrag לקובץ, snapshot להכול — ולשכן הרועש תן תור משלו."
   },
   pitfalls: [
     { en: "Running `etcdctl defrag --cluster` on busy production: every member blocks at once and the API server times out. Defrag one member at a time, leader last.", he: "להריץ `etcdctl defrag --cluster` על production עמוס: כל ה-members נחסמים בבת אחת וה-API server עושה timeout. תעשה defrag ל-member אחד בכל פעם, ה-leader אחרון." },
-    { en: "Raising --quota-backend-bytes to 50 GB to 'fix' NOSPACE. Large DBs make snapshots, restarts, defrags and new-member syncs painfully slow; fix what is filling it.", he: "להעלות את --quota-backend-bytes ל-50 GB כדי 'לתקן' NOSPACE. ‏DB גדול הופך snapshots, ‏restarts, ‏defrags וסנכרון של members חדשים לאיטיים בטירוף; תתקן את מה שממלא אותו." },
+    { en: "Raising --quota-backend-bytes to 50 GB to 'fix' NOSPACE. Large DBs make snapshots, restarts, defrags and new-member syncs painfully slow; fix what is filling it.", he: "להעלות את --quota-backend-bytes ל-50 GB כדי 'לתקן' NOSPACE. DB גדול הופך snapshots, restarts, defrags וסנכרון של members חדשים לאיטיים בטירוף; תתקן את מה שממלא אותו." },
     { en: "Running 2 or 4 etcd members 'for redundancy': an even count adds failure points without adding tolerance.", he: "להריץ 2 או 4 members של etcd 'בשביל יתירות': מספר זוגי מוסיף נקודות כשל בלי להוסיף עמידות." },
     { en: "Never testing restore: snapshot files exist but nobody knows the etcdutl flags, cert paths, or that every member must restore from the same file.", he: "לא לבדוק אף פעם שחזור: קבצי ה-snapshot קיימים, אבל אף אחד לא מכיר את ה-flags של etcdutl, את הנתיבים של ה-certificates, או את זה שכל member חייב לשחזר מאותו קובץ." }
   ],
@@ -845,7 +845,7 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
       q: { en: "kubectl apply fails with 'etcdserver: mvcc: database space exceeded'. Walk me through the fix.", he: "kubectl apply נכשל עם 'etcdserver: mvcc: database space exceeded'. תעביר אותי דרך התיקון." },
       a: {
         en: "etcd hit its backend quota and raised NOSPACE, so it only accepts reads and deletes. Confirm with `etcdctl endpoint status` and `alarm list`. Get the current revision and `etcdctl compact` it to drop history, then `defrag` each member one at a time (followers first) to return space, then `etcdctl alarm disarm`. Afterwards find the root cause via apiserver_storage_objects — events, Helm secrets, a runaway CRD — fix it, and add an alert at 80% of quota.",
-        he: "etcd הגיע ל-quota של ה-backend והרים NOSPACE, אז הוא מקבל רק קריאות ומחיקות. מאמתים עם `etcdctl endpoint status` ו-`alarm list`. לוקחים את ה-revision הנוכחי ומריצים `etcdctl compact` כדי לזרוק היסטוריה, ואז `defrag` לכל member אחד אחד (followers קודם) כדי להחזיר מקום, ואז `etcdctl alarm disarm`. אחר כך מוצאים את ה-root cause דרך apiserver_storage_objects — events, ‏secrets של Helm, ‏CRD שיצא משליטה — מתקנים, ומוסיפים התראה ב-80% מה-quota."
+        he: "etcd הגיע ל-quota של ה-backend והרים NOSPACE, אז הוא מקבל רק קריאות ומחיקות. מאמתים עם `etcdctl endpoint status` ו-`alarm list`. לוקחים את ה-revision הנוכחי ומריצים `etcdctl compact` כדי לזרוק היסטוריה, ואז `defrag` לכל member אחד אחד (followers קודם) כדי להחזיר מקום, ואז `etcdctl alarm disarm`. אחר כך מוצאים את ה-root cause דרך apiserver_storage_objects — events, secrets של Helm, CRD שיצא משליטה — מתקנים, ומוסיפים התראה ב-80% מה-quota."
       }
     },
     {
@@ -860,13 +860,13 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
     {
       q: { en: "What is the default etcd backend quota, and what happens when it is exceeded?", he: "מה ה-quota ברירת המחדל של ה-backend של etcd, ומה קורה כשעוברים אותו?" },
       options: [
-        { en: "8 GiB; etcd deletes the oldest keys automatically", he: "8 GiB; ‏etcd מוחק אוטומטית את ה-keys הכי ישנים" },
-        { en: "2 GiB; a NOSPACE alarm makes etcd accept only reads and deletes", he: "2 GiB; ‏alarm של NOSPACE גורם ל-etcd לקבל רק קריאות ומחיקות" },
-        { en: "2 GiB; etcd crashes and loses quorum", he: "2 GiB; ‏etcd קורס ומאבד quorum" },
+        { en: "8 GiB; etcd deletes the oldest keys automatically", he: "8 GiB; etcd מוחק אוטומטית את ה-keys הכי ישנים" },
+        { en: "2 GiB; a NOSPACE alarm makes etcd accept only reads and deletes", he: "2 GiB; alarm של NOSPACE גורם ל-etcd לקבל רק קריאות ומחיקות" },
+        { en: "2 GiB; etcd crashes and loses quorum", he: "2 GiB; etcd קורס ומאבד quorum" },
         { en: "Unlimited; it grows until the disk is full", he: "בלי הגבלה; הוא גדל עד שהדיסק מתמלא" }
       ],
       answer: 1,
-      explain: { en: "--quota-backend-bytes defaults to 2 GiB. Over it, etcd raises a cluster-wide NOSPACE alarm; writes fail with 'mvcc: database space exceeded' until you compact, defrag and disarm.", he: "--quota-backend-bytes הוא 2 GiB כברירת מחדל. מעבר לזה, ‏etcd מרים alarm של NOSPACE לכל הקלאסטר; כתיבות נכשלות עם 'mvcc: database space exceeded' עד שעושים compact, ‏defrag ו-disarm." }
+      explain: { en: "--quota-backend-bytes defaults to 2 GiB. Over it, etcd raises a cluster-wide NOSPACE alarm; writes fail with 'mvcc: database space exceeded' until you compact, defrag and disarm.", he: "--quota-backend-bytes הוא 2 GiB כברירת מחדל. מעבר לזה, etcd מרים alarm של NOSPACE לכל הקלאסטר; כתיבות נכשלות עם 'mvcc: database space exceeded' עד שעושים compact, defrag ו-disarm." }
     },
     {
       q: { en: "After `etcdctl compact`, the DB SIZE column hasn't changed. Why?", he: "אחרי `etcdctl compact`, עמודת DB SIZE לא השתנתה. למה?" },
@@ -877,7 +877,7 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
         { en: "DB SIZE only updates once a day", he: "DB SIZE מתעדכן רק פעם ביום" }
       ],
       answer: 1,
-      explain: { en: "bbolt reuses freed pages internally but never shrinks the file. Defrag rewrites it compactly and returns the space — and blocks the member while it runs.", he: "bbolt משתמש מחדש בדפים פנויים בפנים אבל אף פעם לא מכווץ את הקובץ. ‏defrag משכתב אותו בצורה דחוסה ומחזיר את המקום — וחוסם את ה-member בזמן שהוא רץ." }
+      explain: { en: "bbolt reuses freed pages internally but never shrinks the file. Defrag rewrites it compactly and returns the space — and blocks the member while it runs.", he: "bbolt משתמש מחדש בדפים פנויים בפנים אבל אף פעם לא מכווץ את הקובץ. defrag משכתב אותו בצורה דחוסה ומחזיר את המקום — וחוסם את ה-member בזמן שהוא רץ." }
     },
     {
       q: { en: "Which metric best predicts etcd leader elections caused by storage?", he: "איזו מטריקה הכי טוב חוזה leader elections של etcd שנגרמים מהאחסון?" },
@@ -918,7 +918,7 @@ INFRA.lessons.push({
   title: { en: "AWS IAM Policy Evaluation in Depth", he: "הערכת policies ב-AWS IAM לעומק" },
   tldr: {
     en: "Every AWS request runs through the same pipeline: any explicit Deny ends it; RCPs and SCPs set the org's ceiling; then resource and identity policies grant, while permission boundaries and session policies can only shrink what was granted. Cross-account needs an Allow on both sides. Debug AccessDenied by reading which layer the error names, decoding the authorization message, and simulating — then right-size from CloudTrail.",
-    he: "כל בקשה ל-AWS עוברת באותו צינור: כל Deny מפורש סוגר אותה; ‏RCPs ו-SCPs קובעים את התקרה של הארגון; ואז resource ו-identity policies נותנים הרשאה, בזמן ש-permission boundaries ו-session policies יכולים רק לצמצם את מה שניתן. ב-cross-account צריך Allow בשני הצדדים. מדבגים AccessDenied בקריאה של איזו שכבה השגיאה מציינת, פענוח ה-authorization message וסימולציה — ואז מצמצמים לפי CloudTrail."
+    he: "כל בקשה ל-AWS עוברת באותו צינור: כל Deny מפורש סוגר אותה; RCPs ו-SCPs קובעים את התקרה של הארגון; ואז resource ו-identity policies נותנים הרשאה, בזמן ש-permission boundaries ו-session policies יכולים רק לצמצם את מה שניתן. ב-cross-account צריך Allow בשני הצדדים. מדבגים AccessDenied בקריאה של איזו שכבה השגיאה מציינת, פענוח ה-authorization message וסימולציה — ואז מצמצמים לפי CloudTrail."
   },
   analogy: {
     en: "Entering a secure building: the country's border law (SCP) and the building owner's house rules (RCP) cap everyone; the door's own guest list (resource policy) and your employee badge (identity policy) can let you in; your contractor contract (permission boundary) and today's visitor sticker (session policy) can only narrow where you may go. And one 'banned' notice anywhere (explicit deny) beats every badge.",
@@ -949,12 +949,12 @@ INFRA.lessons.push({
   Exceptions: KMS key policies and IAM role trust policies must ALWAYS allow
   explicitly - an identity policy alone is never enough for them.</pre>
 <blockquote>💡 Real world: the same-account "OR" is subtle. A bucket policy granting <code>arn:aws:iam::111122223333:role/app</code> works even if the role's identity policy says nothing about S3. But if the role has a permission boundary, a resource policy that names the <em>role ARN</em> is still filtered by the boundary; one that names the specific <em>session ARN</em> isn't. When in doubt, grant on both sides.</blockquote>`,
-        he: `<p>לכל בקשה AWS בונה את ה-<strong>request context</strong> (ה-principal, ה-action, ה-resource, וכל condition key: ‏IP מקור, ‏VPC endpoint, ‏tags, ‏MFA, ‏TLS…), אוסף כל policy רלוונטי, ומעריך בסדר הזה:</p>
+        he: `<p>לכל בקשה AWS בונה את ה-<strong>request context</strong> (ה-principal, ה-action, ה-resource, וכל condition key: IP מקור, VPC endpoint, tags, MFA, TLS…), אוסף כל policy רלוונטי, ומעריך בסדר הזה:</p>
 <ol>
 <li><strong>Deny מפורש בכל מקום</strong> (כל סוג policy) ← <strong>Deny</strong>. סופי.</li>
-<li><strong>RCPs</strong> ‏(Resource Control Policies, ב-Organizations, מנובמבר 2024): הרשאות מקסימליות על <em>resources</em> בחשבונות החברים (S3, ‏STS, ‏KMS, ‏SQS, ‏Secrets Manager ורשימה שגדלה). אין Allow בשרשרת ה-RCP ← Deny.</li>
+<li><strong>RCPs</strong> (Resource Control Policies, ב-Organizations, מנובמבר 2024): הרשאות מקסימליות על <em>resources</em> בחשבונות החברים (S3, STS, KMS, SQS, Secrets Manager ורשימה שגדלה). אין Allow בשרשרת ה-RCP ← Deny.</li>
 <li><strong>SCPs</strong>: הרשאות מקסימליות ל-<em>principals</em> בחשבונות החברים. חייב לאפשר בכל רמה מה-root OU ועד החשבון. (הם לא חלים על ה-management account ועל service-linked roles.)</li>
-<li><strong>Resource-based policy</strong> ‏(bucket policy, ‏KMS key policy, ‏trust policy של role, ‏policy של SQS/SNS/Lambda…): יכול לתת Allow.</li>
+<li><strong>Resource-based policy</strong> (bucket policy, KMS key policy, trust policy של role, policy של SQS/SNS/Lambda…): יכול לתת Allow.</li>
 <li><strong>Identity-based policy</strong> (מחובר ל-user/role/group): יכול לתת Allow.</li>
 <li><strong>Permission boundary</strong> (אם מוגדר על ה-user/role): חייב גם הוא לאפשר — הוא מסנן את מה שה-identity policy נתן.</li>
 <li><strong>Session policy</strong> (שמועבר ב-AssumeRole או federation): חייב גם הוא לאפשר — הוא מסנן את ה-session.</li>
@@ -969,11 +969,11 @@ INFRA.lessons.push({
 * same-account only: a resource policy that names the principal can grant on its own.
   Exceptions: KMS key policies and IAM role trust policies must ALWAYS allow
   explicitly - an identity policy alone is never enough for them.</pre>
-<blockquote>💡 Real world: ה-"OR" באותו חשבון הוא עדין. ‏bucket policy שנותן הרשאה ל-<code>arn:aws:iam::111122223333:role/app</code> עובד גם אם ה-identity policy של ה-role לא אומר כלום על S3. אבל אם ל-role יש permission boundary, ‏resource policy שמציין את ה-<em>ARN של ה-role</em> עדיין מסונן על ידי ה-boundary; אחד שמציין את ה-<em>ARN של ה-session</em> הספציפי — לא. בספק, תן הרשאה בשני הצדדים.</blockquote>`
+<blockquote>💡 Real world: ה-"OR" באותו חשבון הוא עדין. bucket policy שנותן הרשאה ל-<code>arn:aws:iam::111122223333:role/app</code> עובד גם אם ה-identity policy של ה-role לא אומר כלום על S3. אבל אם ל-role יש permission boundary, resource policy שמציין את ה-<em>ARN של ה-role</em> עדיין מסונן על ידי ה-boundary; אחד שמציין את ה-<em>ARN של ה-session</em> הספציפי — לא. בספק, תן הרשאה בשני הצדדים.</blockquote>`
       }
     },
     {
-      h: { en: "Cross-account access, roles and trust policies", he: "גישה cross-account, ‏roles ו-trust policies" },
+      h: { en: "Cross-account access, roles and trust policies", he: "גישה cross-account, roles ו-trust policies" },
       body: {
         en: `<p>Across accounts the rule is simple: <strong>both sides must Allow</strong>. The caller's account must grant the action in an identity policy (and its SCPs must permit it); the resource's account must grant it in a resource policy (and its RCPs must permit it). For services without resource policies (EC2, RDS APIs…), you cross accounts by <strong>assuming a role</strong> in the target account.</p>
 <pre># Trust policy on role "deployer" in account 222222222222 (prod)
@@ -1003,7 +1003,7 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
 <li><strong>Never</strong> trust <code>"Principal": {"AWS": "*"}</code> without a strong condition; Access Analyzer will flag it as public.</li>
 </ul>
 <blockquote>⚠️ Production tip: trusting an account root (<code>arn:aws:iam::111111111111:root</code>) means "any principal in that account <em>whose own identity policy allows it</em>" — not just the root user. It delegates the decision to that account's admins. Name the specific role ARN when you can.</blockquote>`,
-        he: `<p>בין חשבונות הכלל פשוט: <strong>שני הצדדים חייבים לאפשר</strong>. החשבון של הקורא חייב לתת את ה-action ב-identity policy (וה-SCPs שלו חייבים להתיר); החשבון של ה-resource חייב לתת אותו ב-resource policy (וה-RCPs שלו חייבים להתיר). לשירותים בלי resource policies ‏(APIs של EC2, ‏RDS…), עוברים בין חשבונות בעזרת <strong>assume role</strong> לחשבון היעד.</p>
+        he: `<p>בין חשבונות הכלל פשוט: <strong>שני הצדדים חייבים לאפשר</strong>. החשבון של הקורא חייב לתת את ה-action ב-identity policy (וה-SCPs שלו חייבים להתיר); החשבון של ה-resource חייב לתת אותו ב-resource policy (וה-RCPs שלו חייבים להתיר). לשירותים בלי resource policies (APIs של EC2, RDS…), עוברים בין חשבונות בעזרת <strong>assume role</strong> לחשבון היעד.</p>
 <pre># Trust policy on role "deployer" in account 222222222222 (prod)
 {
   "Version": "2012-10-17",
@@ -1026,15 +1026,15 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
   "AssumedRoleUser": { "Arn": "arn:aws:sts::222222222222:assumed-role/deployer/gh-run-8812" } }
 $ aws sts get-caller-identity      # always the first debugging command</pre>
 <ul>
-<li><strong>Role chaining</strong> ‏(session של role שעושה assume ל-role אחר) מגביל את ה-session ל-<strong>שעה אחת</strong>, בלי קשר ל-<code>MaxSessionDuration</code> של ה-role (עד 12 שעות). Session tags שמסומנים כ-transitive ו-<code>sts:SourceIdentity</code> שורדים את השרשרת — שימושי כדי לדעת איזה בן אדם עומד מאחורי <code>assumed-role/deployer</code>.</li>
+<li><strong>Role chaining</strong> (session של role שעושה assume ל-role אחר) מגביל את ה-session ל-<strong>שעה אחת</strong>, בלי קשר ל-<code>MaxSessionDuration</code> של ה-role (עד 12 שעות). Session tags שמסומנים כ-transitive ו-<code>sts:SourceIdentity</code> שורדים את השרשרת — שימושי כדי לדעת איזה בן אדם עומד מאחורי <code>assumed-role/deployer</code>.</li>
 <li><strong>צד שלישי</strong> (ספק SaaS שעושה assume ל-role בחשבון שלך) חייב לדרוש <code>sts:ExternalId</code> ב-trust policy — זו ההגנה הקלאסית מפני <em>confused deputy</em>. לשירותי AWS שפועלים בשמך, משתמשים ב-<code>aws:SourceArn</code> / <code>aws:SourceAccount</code>.</li>
-<li><strong>לעולם</strong> אל תסמוך על <code>"Principal": {"AWS": "*"}</code> בלי condition חזק; ‏Access Analyzer יסמן את זה כציבורי.</li>
+<li><strong>לעולם</strong> אל תסמוך על <code>"Principal": {"AWS": "*"}</code> בלי condition חזק; Access Analyzer יסמן את זה כציבורי.</li>
 </ul>
 <blockquote>⚠️ Production tip: לסמוך על ה-root של חשבון (<code>arn:aws:iam::111111111111:root</code>) אומר "כל principal בחשבון הזה <em>שה-identity policy שלו מאפשר את זה</em>" — לא רק ה-root user. זה מעביר את ההחלטה לאדמינים של החשבון ההוא. תציין את ה-ARN של ה-role הספציפי כשאפשר.</blockquote>`
       }
     },
     {
-      h: { en: "Conditions: org perimeter, network, TLS and ABAC", he: "Conditions: ‏perimeter ארגוני, רשת, TLS ו-ABAC" },
+      h: { en: "Conditions: org perimeter, network, TLS and ABAC", he: "Conditions: perimeter ארגוני, רשת, TLS ו-ABAC" },
       body: {
         en: `<p>Conditions are where real security lives. The most useful global keys:</p>
 <table>
@@ -1068,11 +1068,11 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
         he: `<p>ב-conditions נמצאת האבטחה האמיתית. ה-keys הגלובליים הכי שימושיים:</p>
 <table>
 <tr><th>Key</th><th>שימוש</th><th>מלכודת</th></tr>
-<tr><td><code>aws:PrincipalOrgID</code></td><td>"רק principals מהארגון שלי" ב-policies של bucket, ‏KMS או trust — ‏data perimeter בשורה אחת</td><td>לא מכסה service principals של AWS: לשלב עם <code>aws:PrincipalIsAWSService</code></td></tr>
+<tr><td><code>aws:PrincipalOrgID</code></td><td>"רק principals מהארגון שלי" ב-policies של bucket, KMS או trust — data perimeter בשורה אחת</td><td>לא מכסה service principals של AWS: לשלב עם <code>aws:PrincipalIsAWSService</code></td></tr>
 <tr><td><code>aws:SourceIp</code></td><td>להגביל ל-IPs של המשרד או ה-NAT</td><td>קריאות דרך VPC endpoint מגיעות עם IP פרטי: להשתמש ב-<code>aws:SourceVpce</code> / <code>aws:SourceVpc</code>. קריאות ששירותי AWS עושים בשמך נכשלות בבדיקה הזו — להוסיף <code>aws:ViaAWSService</code></td></tr>
 <tr><td><code>aws:SecureTransport</code></td><td>לחסום HTTP לא מוצפן ל-S3</td><td>להשתמש ב-Deny עם <code>"Bool": {"aws:SecureTransport": "false"}</code></td></tr>
 <tr><td><code>aws:MultiFactorAuthPresent</code></td><td>לדרוש MFA לפעולות רגישות</td><td>לא קיים ב-long-term keys: להשתמש ב-<code>BoolIfExists</code> בזהירות</td></tr>
-<tr><td><code>aws:RequestedRegion</code></td><td>allow-list של regions ב-SCPs</td><td>להחריג שירותים גלובליים (IAM, ‏CloudFront, ‏Route 53, ה-endpoint הגלובלי של STS)</td></tr>
+<tr><td><code>aws:RequestedRegion</code></td><td>allow-list של regions ב-SCPs</td><td>להחריג שירותים גלובליים (IAM, CloudFront, Route 53, ה-endpoint הגלובלי של STS)</td></tr>
 <tr><td><code>aws:PrincipalTag</code>, <code>aws:ResourceTag</code>, <code>aws:RequestTag</code>, <code>aws:TagKeys</code></td><td>ABAC</td><td>מי שיכול לשנות tags יכול לשנות גישה: להגן על ה-tag keys</td></tr>
 </table>
 <pre># Bucket policy: TLS-only and org-only (Deny statements, so they beat any Allow)
@@ -1088,12 +1088,12 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
                      "BoolIfExists": { "aws:PrincipalIsAWSService": "false" } } }
   ]
 }</pre>
-<p><strong>ABAC</strong> ‏(attribute-based access control) מחליף policy לכל צוות ב-policy אחד לכל הצוותים: הגישה מותרת כשה-tag של ה-principal תואם ל-tag של ה-resource.</p>
+<p><strong>ABAC</strong> (attribute-based access control) מחליף policy לכל צוות ב-policy אחד לכל הצוותים: הגישה מותרת כשה-tag של ה-principal תואם ל-tag של ה-resource.</p>
 <pre>{ "Effect": "Allow",
   "Action": ["ec2:StartInstances", "ec2:StopInstances", "ec2:RebootInstances"],
   "Resource": "*",
   "Condition": { "StringEquals": { "aws:ResourceTag/team": "\${aws:PrincipalTag/team}" } } }</pre>
-<blockquote>💡 Real world: ‏ABAC עובד מעולה בסקייל עם IAM Identity Center (ה-tag של הצוות מגיע מה-IdP כ-session tag), אבל הוא עובד רק אם צוותים לא יכולים לתייג מחדש resources או את עצמם. תוסיף Deny על <code>ec2:CreateTags</code>/<code>DeleteTags</code> ל-key ‏<code>team</code> אלא אם <code>aws:RequestTag/team</code> שווה ל-tag של הקורא עצמו, ותחסום את <code>iam:TagRole</code> באופן רחב.</blockquote>`
+<blockquote>💡 Real world: ABAC עובד מעולה בסקייל עם IAM Identity Center (ה-tag של הצוות מגיע מה-IdP כ-session tag), אבל הוא עובד רק אם צוותים לא יכולים לתייג מחדש resources או את עצמם. תוסיף Deny על <code>ec2:CreateTags</code>/<code>DeleteTags</code> ל-key <code>team</code> אלא אם <code>aws:RequestTag/team</code> שווה ל-tag של הקורא עצמו, ותחסום את <code>iam:TagRole</code> באופן רחב.</blockquote>`
       }
     },
     {
@@ -1154,7 +1154,7 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
 <tr><td>Permission boundary</td><td>user או role אחד</td><td>אדמינים של החשבון (נאכף דרך conditions)</td><td>לא — תקרה</td></tr>
 <tr><td>Session policy</td><td>session אחד</td><td>מי שקורא ל-AssumeRole</td><td>לא — תקרה</td></tr>
 </table>
-<blockquote>⚠️ Production tip: ‏<code>iam:PassRole</code> הוא ה-privilege escalation השקט. מי שיכול להעביר role חזק ל-EC2/Lambda/ECS/Glue יכול להריץ קוד עם ההרשאות שלו. תמיד תגביל את PassRole ל-ARNs ספציפיים של roles, ותשתמש ב-<code>iam:PassedToService</code> כדי לקבוע איזה שירות מותר לקבל אותו.</blockquote>`
+<blockquote>⚠️ Production tip: <code>iam:PassRole</code> הוא ה-privilege escalation השקט. מי שיכול להעביר role חזק ל-EC2/Lambda/ECS/Glue יכול להריץ קוד עם ההרשאות שלו. תמיד תגביל את PassRole ל-ARNs ספציפיים של roles, ותשתמש ב-<code>iam:PassedToService</code> כדי לקבוע איזה שירות מותר לקבל אותו.</blockquote>`
       }
     },
     {
@@ -1212,7 +1212,7 @@ with an explicit deny in a service control policy        &lt;- SCP: go to the or
 <p>הכלים לשלב הבא:</p>
 <ul>
 <li><strong>Policy simulator:</strong> <code>aws iam simulate-principal-policy --policy-source-arn &lt;role-arn&gt; --action-names s3:GetObject --resource-arns arn:aws:s3:::acme-data/x</code> ← <code>"EvalDecision": "implicitDeny"</code> ועוד ה-statements שהתאימו. הוא מכסה identity policies ו-boundaries (ואופציונלית resource policy שאתה מעביר); הוא <em>לא</em> מעריך את ה-SCPs/RCPs של הארגון האמיתי.</li>
-<li><strong>IAM Access Analyzer:</strong> ממצאי <em>external access</em> (כל מה שמשותף מחוץ ל-zone of trust שלך: הארגון או החשבון), ממצאי <em>unused access</em> ‏(roles, ‏keys והרשאות שלא בשימוש — בתשלום), <code>validate-policy</code> (lint עם 100+ בדיקות), <em>custom policy checks</em> ב-CI ‏(<code>check-no-new-access</code>, ‏<code>check-access-not-granted</code>, למשל "ה-PR הזה לא מורשה לתת <code>s3:DeleteBucket</code>"), ו-<strong>policy generation</strong> מתוך עד 90 ימים של CloudTrail.</li>
+<li><strong>IAM Access Analyzer:</strong> ממצאי <em>external access</em> (כל מה שמשותף מחוץ ל-zone of trust שלך: הארגון או החשבון), ממצאי <em>unused access</em> (roles, keys והרשאות שלא בשימוש — בתשלום), <code>validate-policy</code> (lint עם 100+ בדיקות), <em>custom policy checks</em> ב-CI (<code>check-no-new-access</code>, <code>check-access-not-granted</code>, למשל "ה-PR הזה לא מורשה לתת <code>s3:DeleteBucket</code>"), ו-<strong>policy generation</strong> מתוך עד 90 ימים של CloudTrail.</li>
 <li><strong>Last accessed:</strong> <code>aws iam generate-service-last-accessed-details --arn &lt;role&gt; --granularity ACTION_LEVEL</code> ואז <code>get-service-last-accessed-details --job-id …</code> — שירותים ו-actions שה-role אף פעם לא השתמש בהם בחלון המעקב (עד 400 ימים) בטוחים להסרה.</li>
 </ul>
 <pre># least privilege loop in CI (Terraform plan -&gt; JSON policy -&gt; checks)
@@ -1220,15 +1220,15 @@ $ aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-docu
 $ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
     --existing-policy-document file://main.json --new-policy-document file://pr.json
 { "result": "FAIL", "message": "The modified permissions grant new access compared to your existing policy." }</pre>
-<p><strong>עננים אחרים, בקצרה:</strong> <em>Azure RBAC</em> = ‏role assignment ‏(principal + role definition + scope: ‏management group ← subscription ← resource group ← resource), מצטבר ועובר בירושה כלפי מטה; deny assignments קיימים אבל אי אפשר לכתוב אותם באופן חופשי (Deployment Stacks או managed apps יוצרים אותם); ה-guardrails הם <em>Azure Policy</em>; הרשאות just-in-time דרך <em>PIM</em> של Entra. <em>GCP IAM</em> = ‏allow policies שמוצמדים ל-org/folder/project/resource ועוברים בירושה כלפי מטה, עם IAM Conditions ‏(CEL); ‏<em>IAM deny policies</em> ו-policies של <em>Principal Access Boundary</em> מוסיפים תקרות, ואילוצי <em>Organization Policy</em> ממלאים תפקיד דומה ל-SCP.</p>
-<blockquote>💡 Real world: ה-triage הכי מהיר ל-AccessDenied הוא שלוש פקודות — <code>aws sts get-caller-identity</code> (אני מי שאני חושב שאני?), לקרוא את הסיפא של השגיאה (איזו שכבה?), ואז CloudTrail עם <code>errorCode=AccessDenied</code> בשביל ה-request context המדויק. רוב "באגי ה-IAM" מתבררים כ-profile לא נכון, ‏region לא נכון, הרשאה חסרה ב-KMS key policy, או SCP.</blockquote>`
+<p><strong>עננים אחרים, בקצרה:</strong> <em>Azure RBAC</em> = role assignment (principal + role definition + scope: management group ← subscription ← resource group ← resource), מצטבר ועובר בירושה כלפי מטה; deny assignments קיימים אבל אי אפשר לכתוב אותם באופן חופשי (Deployment Stacks או managed apps יוצרים אותם); ה-guardrails הם <em>Azure Policy</em>; הרשאות just-in-time דרך <em>PIM</em> של Entra. <em>GCP IAM</em> = allow policies שמוצמדים ל-org/folder/project/resource ועוברים בירושה כלפי מטה, עם IAM Conditions (CEL); <em>IAM deny policies</em> ו-policies של <em>Principal Access Boundary</em> מוסיפים תקרות, ואילוצי <em>Organization Policy</em> ממלאים תפקיד דומה ל-SCP.</p>
+<blockquote>💡 Real world: ה-triage הכי מהיר ל-AccessDenied הוא שלוש פקודות — <code>aws sts get-caller-identity</code> (אני מי שאני חושב שאני?), לקרוא את הסיפא של השגיאה (איזו שכבה?), ואז CloudTrail עם <code>errorCode=AccessDenied</code> בשביל ה-request context המדויק. רוב "באגי ה-IAM" מתבררים כ-profile לא נכון, region לא נכון, הרשאה חסרה ב-KMS key policy, או SCP.</blockquote>`
       }
     }
   ],
   diagram: "request context (principal, action, resource, conditions)\n   |\n   v\n[any explicit Deny?] --yes--> DENY\n   | no\n[RCPs allow?] --no--> DENY      (resources, org ceiling)\n[SCPs allow?] --no--> DENY      (principals, org ceiling)\n   |\n[resource policy allows?] ---(same account)---> may ALLOW\n[identity policy allows?]\n   |\n[permission boundary allows?] --no--> DENY\n[session policy allows?]      --no--> DENY\n   |\n  ALLOW   (cross-account: identity side AND resource side must both allow)",
   handsOn: [
-    { cmd: "aws sts get-caller-identity", what: { en: "Who am I right now (user, role session, account)? Always step one.", he: "מי אני עכשיו (user, ‏session של role, חשבון)? תמיד הצעד הראשון." } },
-    { cmd: "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::111122223333:role/app-orders --action-names s3:GetObject --resource-arns arn:aws:s3:::acme-data/x", what: { en: "Ask IAM's evaluator directly: allowed, implicitDeny or explicitDeny, and which statement matched.", he: "לשאול ישירות את ה-evaluator של IAM: ‏allowed, ‏implicitDeny או explicitDeny, ואיזה statement התאים." } },
+    { cmd: "aws sts get-caller-identity", what: { en: "Who am I right now (user, role session, account)? Always step one.", he: "מי אני עכשיו (user, session של role, חשבון)? תמיד הצעד הראשון." } },
+    { cmd: "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::111122223333:role/app-orders --action-names s3:GetObject --resource-arns arn:aws:s3:::acme-data/x", what: { en: "Ask IAM's evaluator directly: allowed, implicitDeny or explicitDeny, and which statement matched.", he: "לשאול ישירות את ה-evaluator של IAM: allowed, implicitDeny או explicitDeny, ואיזה statement התאים." } },
     { cmd: "aws sts decode-authorization-message --encoded-message \"$MSG\" --query DecodedMessage --output text | jq .", what: { en: "Turn EC2's opaque 'Encoded authorization failure message' into the full request context.", he: "להפוך את ה-'Encoded authorization failure message' האטום של EC2 ל-request context מלא." } },
     { cmd: "aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://policy.json", what: { en: "Lint a policy: errors, security warnings (PassRole with *), and suggestions.", he: "לעשות lint ל-policy: שגיאות, אזהרות אבטחה (PassRole עם *) והצעות." } },
     { cmd: "aws iam generate-service-last-accessed-details --arn arn:aws:iam::111122223333:role/app-orders --granularity ACTION_LEVEL", what: { en: "Start a job showing which services/actions the role actually used; fetch with get-service-last-accessed-details.", he: "להתחיל job שמראה באילו שירותים ו-actions ה-role באמת השתמש; לשלוף עם get-service-last-accessed-details." } }
@@ -1248,14 +1248,14 @@ $ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
       q: { en: "A role in account A can't read a bucket in account B even though the bucket policy allows it. What do you check?", he: "role בחשבון A לא מצליח לקרוא bucket בחשבון B, למרות שה-bucket policy מאפשר. מה אתה בודק?" },
       a: {
         en: "Cross-account needs both sides: does the role's identity policy in A allow s3:GetObject on that ARN? Do A's SCPs and B's RCPs permit it? Any explicit Deny in the bucket policy (TLS, PrincipalOrgID, SourceVpce)? Is the object SSE-KMS encrypted with a key whose key policy doesn't grant account A kms:Decrypt? Object ownership: with ACLs enabled, objects uploaded by a third account may not be readable. The error's last clause usually names the layer.",
-        he: "Cross-account צריך את שני הצדדים: האם ה-identity policy של ה-role ב-A מאפשר s3:GetObject על ה-ARN הזה? האם ה-SCPs של A וה-RCPs של B מתירים? יש Deny מפורש ב-bucket policy ‏(TLS, ‏PrincipalOrgID, ‏SourceVpce)? האם האובייקט מוצפן ב-SSE-KMS עם key שה-key policy שלו לא נותן לחשבון A ‏kms:Decrypt? בעלות על אובייקטים: כש-ACLs מופעלים, אובייקטים שהועלו מחשבון שלישי אולי לא קריאים. הסיפא של השגיאה בדרך כלל מציינת את השכבה."
+        he: "Cross-account צריך את שני הצדדים: האם ה-identity policy של ה-role ב-A מאפשר s3:GetObject על ה-ARN הזה? האם ה-SCPs של A וה-RCPs של B מתירים? יש Deny מפורש ב-bucket policy (TLS, PrincipalOrgID, SourceVpce)? האם האובייקט מוצפן ב-SSE-KMS עם key שה-key policy שלו לא נותן לחשבון A kms:Decrypt? בעלות על אובייקטים: כש-ACLs מופעלים, אובייקטים שהועלו מחשבון שלישי אולי לא קריאים. הסיפא של השגיאה בדרך כלל מציינת את השכבה."
       }
     },
     {
       q: { en: "How do you let product teams create their own IAM roles without giving them a path to admin?", he: "איך נותנים לצוותי מוצר ליצור IAM roles בעצמם בלי לתת להם דרך לאדמין?" },
       a: {
         en: "Permission boundaries: allow iam:CreateRole/AttachRolePolicy only with a condition iam:PermissionsBoundary = the approved boundary ARN, restrict role names (app-*), deny editing/deleting the boundary or removing it from roles, and scope iam:PassRole to app-* roles with iam:PassedToService. SCPs keep the org-level ceiling, and Access Analyzer custom checks in CI catch new risky grants.",
-        he: "Permission boundaries: מתירים iam:CreateRole/AttachRolePolicy רק עם condition של iam:PermissionsBoundary שווה ל-ARN של ה-boundary המאושר, מגבילים שמות roles ‏(app-*), חוסמים עריכה או מחיקה של ה-boundary או הסרה שלו מ-roles, ומגבילים את iam:PassRole ל-roles של app-* עם iam:PassedToService. ה-SCPs שומרים על התקרה ברמת הארגון, ו-custom checks של Access Analyzer ב-CI תופסים הרשאות מסוכנות חדשות."
+        he: "Permission boundaries: מתירים iam:CreateRole/AttachRolePolicy רק עם condition של iam:PermissionsBoundary שווה ל-ARN של ה-boundary המאושר, מגבילים שמות roles (app-*), חוסמים עריכה או מחיקה של ה-boundary או הסרה שלו מ-roles, ומגבילים את iam:PassRole ל-roles של app-* עם iam:PassedToService. ה-SCPs שומרים על התקרה ברמת הארגון, ו-custom checks של Access Analyzer ב-CI תופסים הרשאות מסוכנות חדשות."
       }
     }
   ],
@@ -1264,7 +1264,7 @@ $ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
       q: { en: "An identity policy allows s3:*, the SCP allows s3:*, and the bucket policy has a Deny for requests without TLS. A request over HTTP arrives. Result?", he: "identity policy מאפשר s3:*, ה-SCP מאפשר s3:*, ול-bucket policy יש Deny לבקשות בלי TLS. מגיעה בקשה על HTTP. התוצאה?" },
       options: [
         { en: "Allowed: two Allows beat one Deny", he: "מותר: שני Allow מנצחים Deny אחד" },
-        { en: "Denied: an explicit Deny in any policy wins", he: "חסום: ‏Deny מפורש בכל policy מנצח" },
+        { en: "Denied: an explicit Deny in any policy wins", he: "חסום: Deny מפורש בכל policy מנצח" },
         { en: "Allowed, because identity policies are evaluated first", he: "מותר, כי identity policies מוערכים קודם" },
         { en: "Depends on which policy was attached last", he: "תלוי איזה policy חובר אחרון" }
       ],
@@ -1274,7 +1274,7 @@ $ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
     {
       q: { en: "A role has a permission boundary allowing only S3 and DynamoDB. Its identity policy is AdministratorAccess. Can it call ec2:RunInstances?", he: "ל-role יש permission boundary שמאפשר רק S3 ו-DynamoDB. ה-identity policy שלו הוא AdministratorAccess. הוא יכול לקרוא ל-ec2:RunInstances?" },
       options: [
-        { en: "Yes, AdministratorAccess overrides boundaries", he: "כן, ‏AdministratorAccess דורס boundaries" },
+        { en: "Yes, AdministratorAccess overrides boundaries", he: "כן, AdministratorAccess דורס boundaries" },
         { en: "No: effective permissions are the intersection of identity policy and boundary", he: "לא: ההרשאות האפקטיביות הן החיתוך בין ה-identity policy ל-boundary" },
         { en: "Yes, if the SCP allows EC2", he: "כן, אם ה-SCP מאפשר EC2" },
         { en: "Only with MFA", he: "רק עם MFA" }
@@ -1321,7 +1321,7 @@ INFRA.lessons.push({
   title: { en: "Compliance for Engineers", he: "Compliance למהנדסים" },
   tldr: {
     en: "SOC 2, ISO 27001, PCI DSS, HIPAA and GDPR ask the same core questions of infrastructure: who has access and who approved it, how changes reach production, is data encrypted, are logs kept, are backups restorable, are vulnerabilities fixed on time, and can you respond to incidents. Build those controls into pipelines and IaC, shrink scope aggressively, and let tools collect evidence continuously — then audits stop slowing engineering.",
-    he: "SOC 2, ‏ISO 27001, ‏PCI DSS, ‏HIPAA ו-GDPR שואלים את התשתית את אותן שאלות ליבה: למי יש גישה ומי אישר אותה, איך שינויים מגיעים ל-production, האם המידע מוצפן, האם הלוגים נשמרים, האם אפשר לשחזר גיבויים, האם חולשות מתוקנות בזמן, והאם אתה יודע להגיב לאירועים. תבנה את ה-controls האלה לתוך ה-pipelines וה-IaC, תצמצם scope באגרסיביות, ותן לכלים לאסוף ראיות ברציפות — ואז ה-audits מפסיקים להאט את ההנדסה."
+    he: "SOC 2, ISO 27001, PCI DSS, HIPAA ו-GDPR שואלים את התשתית את אותן שאלות ליבה: למי יש גישה ומי אישר אותה, איך שינויים מגיעים ל-production, האם המידע מוצפן, האם הלוגים נשמרים, האם אפשר לשחזר גיבויים, האם חולשות מתוקנות בזמן, והאם אתה יודע להגיב לאירועים. תבנה את ה-controls האלה לתוך ה-pipelines וה-IaC, תצמצם scope באגרסיביות, ותן לכלים לאסוף ראיות ברציפות — ואז ה-audits מפסיקים להאט את ההנדסה."
   },
   analogy: {
     en: "A restaurant health inspection. The inspector doesn't cook; he asks to see the fridge temperature log for the last six months, the cleaning schedule with signatures, and where the raw chicken is stored. A kitchen with a thermometer that logs automatically and a layout that keeps raw meat in one corner passes in an hour. A kitchen that 'always does it right' but wrote nothing down fails — and the one that stores raw chicken everywhere has to prove every shelf is safe.",
@@ -1342,13 +1342,13 @@ INFRA.lessons.push({
 <blockquote>💡 Real world: SOC 2 Type II is what B2B SaaS buyers ask for in the US; ISO 27001 is the equivalent ask in Europe and Israel. They overlap heavily: map your controls once to a common control set and reuse the same evidence for both. PCI and HIPAA are triggered by the data you touch, not by what customers ask for. For GDPR's data-handling side see <code>#/lesson/pr-privacy</code>.</blockquote>`,
         he: `<table>
 <tr><th>Framework</th><th>מה זה</th><th>תוצר</th><th>מה התשתית צריכה להראות</th></tr>
-<tr><td><strong>SOC 2</strong> ‏(AICPA)</td><td>Attestation מול ה-Trust Services Criteria: <em>Security</em> (חובה, ה-"common criteria" ‏CC1-CC9) ועוד Availability, ‏Processing Integrity, ‏Confidentiality, ‏Privacy כאופציה. אתה בוחר את ה-controls.</td><td>דוח של משרד CPA. <strong>Type I</strong>: ה-controls מתוכננים טוב בנקודת זמן. <strong>Type II</strong>: ה-controls <em>פעלו</em> בפועל לאורך תקופה (3-12 חודשים, בדרך כלל 12 אחרי הראשון).</td><td>גישה לוגית (CC6), ‏change management ‏(CC8), ניטור ו-incident response ‏(CC7), ניהול סיכונים וספקים</td></tr>
-<tr><td><strong>ISO/IEC 27001:2022</strong></td><td>מערכת ניהול (ISMS) שניתן להסמיך: risk assessment, ‏Statement of Applicability, ‏93 controls ב-Annex A בארבע קטגוריות (ארגוניים 37, אנשים 8, פיזיים 14, טכנולוגיים 34)</td><td>תעודה, מחזור של 3 שנים עם surveillance audit שנתי</td><td>אותם controls בליבה, ועוד טיפול בסיכונים מתועד ו-internal audits</td></tr>
-<tr><td><strong>PCI DSS v4.0.1</strong></td><td>12 דרישות לכל מה ששומר, מעבד או מעביר נתוני כרטיסי אשראי — ה-<strong>CDE</strong> וכל מה שמחובר אליו</td><td>ROC על ידי QSA ‏(Level 1: מעל 6 מיליון עסקאות כרטיס בשנה) או Self-Assessment Questionnaire ‏(SAQ A, ‏A-EP, ‏D…)</td><td>Network segmentation, ‏MFA לכניסה ל-CDE, שמירת לוגים 12 חודשים, סריקות ASV רבעוניות, pen test שנתי, ‏FIM</td></tr>
-<tr><td><strong>HIPAA</strong> (ארה"ב)</td><td>ה-Security Rule: אמצעי הגנה מנהליים, פיזיים וטכניים ל-ePHI. אין הסמכה רשמית.</td><td>Risk analysis; ‏BAA עם כל ספק שנוגע ב-PHI ‏(AWS/Azure/GCP חותמים, אבל רק לשירותים שמופיעים ברשימת ה-eligible)</td><td>הצפנה, בקרת גישה, audit logs, גיבוי ו-DR, תיעוד policies שנשמר 6 שנים</td></tr>
-<tr><td><strong>GDPR</strong> (האיחוד האירופי)</td><td>חוק, לא הסמכה. סעיף 32 "אמצעים טכניים וארגוניים מתאימים"; סעיף 33 דיווח על דליפה לרשות תוך <strong>72 שעות</strong></td><td>רישום פעולות עיבוד, ‏DPAs עם processors, ‏DPIAs</td><td>מיקום מידע והעברות (SCCs, ‏EU-US Data Privacy Framework), הצפנה, לוגי גישה, מחיקה כולל גיבויים, רשימת sub-processors</td></tr>
+<tr><td><strong>SOC 2</strong> (AICPA)</td><td>Attestation מול ה-Trust Services Criteria: <em>Security</em> (חובה, ה-"common criteria" CC1-CC9) ועוד Availability, Processing Integrity, Confidentiality, Privacy כאופציה. אתה בוחר את ה-controls.</td><td>דוח של משרד CPA. <strong>Type I</strong>: ה-controls מתוכננים טוב בנקודת זמן. <strong>Type II</strong>: ה-controls <em>פעלו</em> בפועל לאורך תקופה (3-12 חודשים, בדרך כלל 12 אחרי הראשון).</td><td>גישה לוגית (CC6), change management (CC8), ניטור ו-incident response (CC7), ניהול סיכונים וספקים</td></tr>
+<tr><td><strong>ISO/IEC 27001:2022</strong></td><td>מערכת ניהול (ISMS) שניתן להסמיך: risk assessment, Statement of Applicability, 93 controls ב-Annex A בארבע קטגוריות (ארגוניים 37, אנשים 8, פיזיים 14, טכנולוגיים 34)</td><td>תעודה, מחזור של 3 שנים עם surveillance audit שנתי</td><td>אותם controls בליבה, ועוד טיפול בסיכונים מתועד ו-internal audits</td></tr>
+<tr><td><strong>PCI DSS v4.0.1</strong></td><td>12 דרישות לכל מה ששומר, מעבד או מעביר נתוני כרטיסי אשראי — ה-<strong>CDE</strong> וכל מה שמחובר אליו</td><td>ROC על ידי QSA (Level 1: מעל 6 מיליון עסקאות כרטיס בשנה) או Self-Assessment Questionnaire (SAQ A, A-EP, D…)</td><td>Network segmentation, MFA לכניסה ל-CDE, שמירת לוגים 12 חודשים, סריקות ASV רבעוניות, pen test שנתי, FIM</td></tr>
+<tr><td><strong>HIPAA</strong> (ארה"ב)</td><td>ה-Security Rule: אמצעי הגנה מנהליים, פיזיים וטכניים ל-ePHI. אין הסמכה רשמית.</td><td>Risk analysis; BAA עם כל ספק שנוגע ב-PHI (AWS/Azure/GCP חותמים, אבל רק לשירותים שמופיעים ברשימת ה-eligible)</td><td>הצפנה, בקרת גישה, audit logs, גיבוי ו-DR, תיעוד policies שנשמר 6 שנים</td></tr>
+<tr><td><strong>GDPR</strong> (האיחוד האירופי)</td><td>חוק, לא הסמכה. סעיף 32 "אמצעים טכניים וארגוניים מתאימים"; סעיף 33 דיווח על דליפה לרשות תוך <strong>72 שעות</strong></td><td>רישום פעולות עיבוד, DPAs עם processors, DPIAs</td><td>מיקום מידע והעברות (SCCs, EU-US Data Privacy Framework), הצפנה, לוגי גישה, מחיקה כולל גיבויים, רשימת sub-processors</td></tr>
 </table>
-<blockquote>💡 Real world: ‏SOC 2 Type II הוא מה שקונים של B2B SaaS בארה"ב מבקשים; ‏ISO 27001 הוא הבקשה המקבילה באירופה ובישראל. יש ביניהם חפיפה גדולה: תמפה את ה-controls שלך פעם אחת ל-common control set ותשתמש באותן ראיות לשניהם. PCI ו-HIPAA מופעלים בגלל המידע שאתה נוגע בו, לא בגלל מה שלקוחות מבקשים. לצד הטיפול במידע של GDPR ראה <code>#/lesson/pr-privacy</code>.</blockquote>`
+<blockquote>💡 Real world: SOC 2 Type II הוא מה שקונים של B2B SaaS בארה"ב מבקשים; ISO 27001 הוא הבקשה המקבילה באירופה ובישראל. יש ביניהם חפיפה גדולה: תמפה את ה-controls שלך פעם אחת ל-common control set ותשתמש באותן ראיות לשניהם. PCI ו-HIPAA מופעלים בגלל המידע שאתה נוגע בו, לא בגלל מה שלקוחות מבקשים. לצד הטיפול במידע של GDPR ראה <code>#/lesson/pr-privacy</code>.</blockquote>`
       }
     },
     {
@@ -1383,12 +1383,12 @@ $ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \
 <tr><th>תחום</th><th>בקשה טיפוסית</th><th>ראיה טובה</th></tr>
 <tr><td>Access reviews</td><td>"סקירה רבעונית של מי שיש לו גישה ל-prod, לענן ול-DB, עם חתימה"</td><td>ייצוא מה-IdP ומה-assignments של AWS Identity Center, החלטה של הסוקר לכל משתמש, tickets להסרות</td></tr>
 <tr><td>Joiners/leavers</td><td>"כל העזיבות בתקופה; תראה שהגישה הוסרה בתוך ה-SLA (למשל 24 שעות)"</td><td>תאריך העזיבה ב-HRIS מול ה-timestamp של ההשבתה ב-IdP (כשזה מונע SCIM = אוטומטי)</td></tr>
-<tr><td>Change management</td><td>"כל השינויים ב-production; ל-25 מהם תראה אישור, בדיקות ומי עשה deploy"</td><td>PR עם review חובה, ‏CI ירוק, לוג deploy מה-pipeline, הגדרות branch protection</td></tr>
-<tr><td>הצפנה</td><td>"תוכיח שהמידע מוצפן at rest ו-in transit"</td><td>חוקי AWS Config ‏(<code>s3-bucket-server-side-encryption-enabled</code>, ‏<code>rds-storage-encrypted</code>, ‏<code>encrypted-volumes</code>), ‏TLS policy על ה-load balancers</td></tr>
-<tr><td>לוגים ו-retention</td><td>"Audit logs מופעלים, מוגנים ונשמרים (שנה; ב-PCI ‏12 חודשים, 3 זמינים מיידית)"</td><td>CloudTrail ארגוני לחשבון log-archive עם Object Lock, ‏lifecycle rules, הגדרות retention ב-SIEM</td></tr>
+<tr><td>Change management</td><td>"כל השינויים ב-production; ל-25 מהם תראה אישור, בדיקות ומי עשה deploy"</td><td>PR עם review חובה, CI ירוק, לוג deploy מה-pipeline, הגדרות branch protection</td></tr>
+<tr><td>הצפנה</td><td>"תוכיח שהמידע מוצפן at rest ו-in transit"</td><td>חוקי AWS Config (<code>s3-bucket-server-side-encryption-enabled</code>, <code>rds-storage-encrypted</code>, <code>encrypted-volumes</code>), TLS policy על ה-load balancers</td></tr>
+<tr><td>לוגים ו-retention</td><td>"Audit logs מופעלים, מוגנים ונשמרים (שנה; ב-PCI 12 חודשים, 3 זמינים מיידית)"</td><td>CloudTrail ארגוני לחשבון log-archive עם Object Lock, lifecycle rules, הגדרות retention ב-SIEM</td></tr>
 <tr><td>גיבויים</td><td>"הגיבויים רצים ושחזור <em>נבדק</em>"</td><td>דוחות jobs של AWS Backup ועוד תיעוד מתוארך של בדיקת שחזור עם אימות checksum או ספירת שורות</td></tr>
-<tr><td>Vulnerability management</td><td>"תוצאות סריקה והוכחה שקריטיות תוקנו בתוך ה-SLA"</td><td>ייצוא מהסורקים (Inspector, ‏Trivy, ‏Snyk), ‏tickets עם תאריכים; SLA טיפוסי: critical תוך 15-30 יום, high תוך 30-60</td></tr>
-<tr><td>Incident response</td><td>"תוכנית IR, בדיקה שנתית ותיעוד של אירועים אמיתיים"</td><td>סיכומי tabletop exercise, ‏postmortems, הגדרות on-call ו-escalation</td></tr>
+<tr><td>Vulnerability management</td><td>"תוצאות סריקה והוכחה שקריטיות תוקנו בתוך ה-SLA"</td><td>ייצוא מהסורקים (Inspector, Trivy, Snyk), tickets עם תאריכים; SLA טיפוסי: critical תוך 15-30 יום, high תוך 30-60</td></tr>
+<tr><td>Incident response</td><td>"תוכנית IR, בדיקה שנתית ותיעוד של אירועים אמיתיים"</td><td>סיכומי tabletop exercise, postmortems, הגדרות on-call ו-escalation</td></tr>
 <tr><td>BCP/DR</td><td>"תוכנית DR ותוצאות בדיקה שנתית מול RTO/RPO"</td><td>דוח game day עם RTO/RPO שנמדדו</td></tr>
 </table>
 <pre># evidence that change management is enforced, not just promised
@@ -1423,11 +1423,11 @@ $ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \
         he: `<p>כל מה ששומר, מעבד או מעביר נתוני כרטיס (PAN) נמצא ב-<strong>CDE</strong> — וכך גם כל מה שיכול להתחבר אליו: ה-bastion, ה-CI runner שעושה deploy לתוכו, ה-pipeline של הלוגים, קלאסטר ה-Kubernetes המשותף. מערכות ב-scope מקבלות את כל ~300 תתי-הדרישות. ה-control הכי זול ב-PCI הוא <strong>לא לגעת בנתוני כרטיס</strong>.</p>
 <table>
 <tr><th>ארכיטקטורה</th><th>מסלול נתוני הכרטיס</th><th>Validation טיפוסי</th></tr>
-<tr><td>Hosted payment page או redirect ‏(Stripe Checkout, ‏Adyen HPP)</td><td>אף פעם לא נוגע בשרתים שלך</td><td>SAQ A (~30 דרישות)</td></tr>
-<tr><td>Hosted fields או JS ששולח ישירות ל-processor ‏(Stripe Elements)</td><td>דפדפן ← processor; הדף שלך טוען את הסקריפט</td><td>SAQ A (אם השדות הם iframes של ה-processor) או SAQ A-EP; גרסה 4.0 מוסיפה דרישות integrity לסקריפטים (6.4.3, ‏11.6.1) בדף התשלום</td></tr>
+<tr><td>Hosted payment page או redirect (Stripe Checkout, Adyen HPP)</td><td>אף פעם לא נוגע בשרתים שלך</td><td>SAQ A (~30 דרישות)</td></tr>
+<tr><td>Hosted fields או JS ששולח ישירות ל-processor (Stripe Elements)</td><td>דפדפן ← processor; הדף שלך טוען את הסקריפט</td><td>SAQ A (אם השדות הם iframes של ה-processor) או SAQ A-EP; גרסה 4.0 מוסיפה דרישות integrity לסקריפטים (6.4.3, 11.6.1) בדף התשלום</td></tr>
 <tr><td>ה-API שלך מקבל PAN ואז עושה tokenization</td><td>עובר דרך ה-LB, האפליקציה, הלוגים…</td><td>SAQ D או ROC מלא: כל המסלול ב-scope</td></tr>
 </table>
-<p><strong>Tokenization</strong>: ה-processor (או vault כמו VGS, ‏Basis Theory) שומר את ה-PAN ונותן לך token ‏(<code>pm_1Q2w3E…</code>) שאין לו ערך מחוץ ל-processor הזה. ה-DB, הלוגים והאנליטיקה שלך מחזיקים רק tokens ← מחוץ ל-scope. אם אתה חייב להחזיק PANs, תבודד את ה-CDE: חשבון AWS נפרד (או כמה), ‏VPC משלו בלי peering ל-workloads כלליים, קלאסטר ייעודי, allow-list ל-egress, ‏MFA לכל גישה (דרישה 8.4.2), ו-<strong>segmentation testing</strong> שמוכיח שרשתות מחוץ ל-CDE לא מגיעות אליו (פעם בשנה ל-merchants, כל 6 חודשים ל-service providers).</p>
+<p><strong>Tokenization</strong>: ה-processor (או vault כמו VGS, Basis Theory) שומר את ה-PAN ונותן לך token (<code>pm_1Q2w3E…</code>) שאין לו ערך מחוץ ל-processor הזה. ה-DB, הלוגים והאנליטיקה שלך מחזיקים רק tokens ← מחוץ ל-scope. אם אתה חייב להחזיק PANs, תבודד את ה-CDE: חשבון AWS נפרד (או כמה), VPC משלו בלי peering ל-workloads כלליים, קלאסטר ייעודי, allow-list ל-egress, MFA לכל גישה (דרישה 8.4.2), ו-<strong>segmentation testing</strong> שמוכיח שרשתות מחוץ ל-CDE לא מגיעות אליו (פעם בשנה ל-merchants, כל 6 חודשים ל-service providers).</p>
 <pre># scope check you can automate: nothing outside the CDE account may reach it
 $ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \
     --query 'SecurityGroups[].IpPermissions[].IpRanges[].CidrIp' --output text | sort -u
@@ -1459,9 +1459,9 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
 <blockquote>⚠️ Production tip: a compliance tool is a mirror, not a fix. Teams that connect Vanta and then mark tests as "not applicable" to get green dashboards fail the Type II sample. Treat each failing test like a bug with an owner and SLA, and keep a documented exceptions register (risk accepted by whom, until when).</blockquote>`,
         he: `<p>הדרך הישנה: חודש של צילומי מסך לפני כל audit. הדרך המודרנית: ה-controls נאכפים על ידי קוד, והראיות נאספות ברציפות דרך APIs.</p>
 <ul>
-<li><strong>מניעה</strong> (guardrails): ‏SCPs/RCPs (חסימת כיבוי CloudTrail, חסימת אחסון לא מוצפן, allow-list של regions), בדיקות policy על IaC ב-CI ‏(Checkov, ‏tfsec/Trivy, ‏OPA/Conftest), ‏admission ב-Kubernetes ‏(Kyverno/Gatekeeper).</li>
-<li><strong>זיהוי</strong>: חוקים ו-conformance packs של <strong>AWS Config</strong> (למשל "Operational Best Practices for PCI DSS"), ה-standards של <strong>Security Hub</strong> ‏(AWS Foundational Security Best Practices, ‏CIS AWS Foundations Benchmark, ‏PCI DSS, ‏NIST SP 800-53) עם ממצאים שמרוכזים מכל הארגון; Azure Policy ו-Defender for Cloud ל-regulatory compliance; ‏GCP Security Command Center.</li>
-<li><strong>איסוף</strong>: פלטפורמות compliance automation ‏(Vanta, ‏Drata, ‏Secureframe, ‏Sprinto…) מתחברות read-only ל-AWS/GCP/Azure, ל-GitHub/GitLab, ל-IdP, ל-HRIS, ל-MDM ולמערכת ה-tickets, מריצות מאות בדיקות ברציפות ("כל ה-S3 buckets חוסמים גישה ציבורית", "MFA לכל המשתמשים", "offboarding תוך 24 שעות"), ונותנות למבקר portal. <strong>AWS Audit Manager</strong> עושה את המיפוי בצד של AWS באופן מובנה.</li>
+<li><strong>מניעה</strong> (guardrails): SCPs/RCPs (חסימת כיבוי CloudTrail, חסימת אחסון לא מוצפן, allow-list של regions), בדיקות policy על IaC ב-CI (Checkov, tfsec/Trivy, OPA/Conftest), admission ב-Kubernetes (Kyverno/Gatekeeper).</li>
+<li><strong>זיהוי</strong>: חוקים ו-conformance packs של <strong>AWS Config</strong> (למשל "Operational Best Practices for PCI DSS"), ה-standards של <strong>Security Hub</strong> (AWS Foundational Security Best Practices, CIS AWS Foundations Benchmark, PCI DSS, NIST SP 800-53) עם ממצאים שמרוכזים מכל הארגון; Azure Policy ו-Defender for Cloud ל-regulatory compliance; GCP Security Command Center.</li>
+<li><strong>איסוף</strong>: פלטפורמות compliance automation (Vanta, Drata, Secureframe, Sprinto…) מתחברות read-only ל-AWS/GCP/Azure, ל-GitHub/GitLab, ל-IdP, ל-HRIS, ל-MDM ולמערכת ה-tickets, מריצות מאות בדיקות ברציפות ("כל ה-S3 buckets חוסמים גישה ציבורית", "MFA לכל המשתמשים", "offboarding תוך 24 שעות"), ונותנות למבקר portal. <strong>AWS Audit Manager</strong> עושה את המיפוי בצד של AWS באופן מובנה.</li>
 </ul>
 <pre># CI: fail the PR if Terraform breaks a control (and the result is evidence)
 $ checkov -d infra/ --framework terraform --compact --quiet
@@ -1493,8 +1493,8 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
 <blockquote>💡 Real world: a mature SaaS company running SOC 2 + ISO 27001 + PCI SAQ A typically spends a few engineer-weeks per year on audits — not because the bar is low, but because 90% of controls are enforced in IaC and pipelines and evidence is pulled by tooling. The companies that suffer are those whose controls live in people's heads.</blockquote>`,
         he: `<ul>
 <li><strong>תהפוך את הדרך הסלולה לדרך שעומדת ב-compliance.</strong> אם מודול ה-Terraform של ה-golden path יוצר כברירת מחדל resources מוצפנים, עם לוגים, tags וגיבוי, כל צוות עומד בדרישות בלי לקרוא את רשימת ה-controls. ה-compliance הופך לפיצ'ר של הפלטפורמה.</li>
-<li><strong>תשתמש ב-controls שאתה ממילא צריך.</strong> Branch protection ועוד CI חובה = ‏change management. ‏SSO ועוד SCIM = ‏joiner/leaver. ‏CloudTrail ארגוני עם Object Lock = ‏audit logging. אל תמציא "ישיבת CAB" נפרדת כשה-PR <em>הוא</em> רשומת השינוי.</li>
-<li><strong>תצמצם scope.</strong> חשבונות נפרדים למידע מפוקח, ‏tokenization לכרטיסים, קבוצה קטנה של שירותים שנוגעים ב-PHI. עשרה שירותים ב-scope אפשר לבקר; שלוש מאות הם שנה של כאב.</li>
+<li><strong>תשתמש ב-controls שאתה ממילא צריך.</strong> Branch protection ועוד CI חובה = change management. SSO ועוד SCIM = joiner/leaver. CloudTrail ארגוני עם Object Lock = audit logging. אל תמציא "ישיבת CAB" נפרדת כשה-PR <em>הוא</em> רשומת השינוי.</li>
+<li><strong>תצמצם scope.</strong> חשבונות נפרדים למידע מפוקח, tokenization לכרטיסים, קבוצה קטנה של שירותים שנוגעים ב-PHI. עשרה שירותים ב-scope אפשר לבקר; שלוש מאות הם שנה של כאב.</li>
 <li><strong>תעשה אוטומציה לראיות, לא צילומי מסך.</strong> לכל control צריכה להיות שאילתה או קריאת API שמפיקה את הראיה לכל טווח תאריכים.</li>
 <li><strong>תכתוב את ה-controls שאתה באמת עושה.</strong> Policies שמבטיחים "כל הגישות נסקרות כל חודש" כשאתה עושה את זה כל רבעון יוצרים ממצאים. מבקרים בודקים את מה שכתבת.</li>
 <li><strong>תשים את ה-security reviews איפה שמקבלים החלטות.</strong> שלב של threat model וסיווג מידע בתבנית של ה-design doc עולה 30 דקות; להוסיף הצפנה או data residency בדיעבד אחרי launch עולה רבעון.</li>
@@ -1508,7 +1508,7 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
   handsOn: [
     { cmd: "gh api repos/OWNER/REPO/branches/main/protection --jq '.required_pull_request_reviews, .required_status_checks.contexts'", what: { en: "Pull change-management evidence directly from branch protection settings.", he: "לשלוף ראיות של change management ישירות מהגדרות ה-branch protection." } },
     { cmd: "aws iam generate-credential-report && aws iam get-credential-report --query Content --output text | base64 -d | head", what: { en: "Population for an access review: every IAM user, password/MFA status, key ages and last use.", he: "Population ל-access review: כל IAM user, מצב סיסמה ו-MFA, גיל ה-keys ושימוש אחרון." } },
-    { cmd: "aws configservice describe-compliance-by-config-rule --compliance-types NON_COMPLIANT", what: { en: "Which Config rules (encryption, logging, public access) currently fail.", he: "אילו חוקי Config ‏(הצפנה, לוגים, גישה ציבורית) נכשלים כרגע." } },
+    { cmd: "aws configservice describe-compliance-by-config-rule --compliance-types NON_COMPLIANT", what: { en: "Which Config rules (encryption, logging, public access) currently fail.", he: "אילו חוקי Config (הצפנה, לוגים, גישה ציבורית) נכשלים כרגע." } },
     { cmd: "checkov -d infra/ --framework terraform --compact", what: { en: "Run IaC policy checks locally the same way CI does; failures map to control IDs.", he: "להריץ בדיקות policy על ה-IaC מקומית, כמו ש-CI עושה; כישלונות ממופים ל-IDs של controls." } }
   ],
   mnemonic: {
@@ -1516,7 +1516,7 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
     he: "מבקרים אומרים 'תראה לי', לא 'תספר לי': גישה, שינויים, הצפנה, לוגים, גיבויים, חולשות, אירועים — נאכף בקוד, מוכח דרך API, וה-scope נשאר קטן."
   },
   pitfalls: [
-    { en: "Writing aspirational policies ('monthly access reviews', '7-day critical patching') you don't follow. Type II tests what you wrote; every miss is a finding.", he: "לכתוב policies שאפתניים ('access reviews כל חודש', 'patching לקריטיות תוך 7 ימים') שאתה לא עומד בהם. ‏Type II בודק את מה שכתבת; כל פספוס הוא ממצא." },
+    { en: "Writing aspirational policies ('monthly access reviews', '7-day critical patching') you don't follow. Type II tests what you wrote; every miss is a finding.", he: "לכתוב policies שאפתניים ('access reviews כל חודש', 'patching לקריטיות תוך 7 ימים') שאתה לא עומד בהם. Type II בודק את מה שכתבת; כל פספוס הוא ממצא." },
     { en: "Letting card data or PHI leak into logs, analytics or a shared cluster, silently pulling those systems into scope.", he: "לתת לנתוני כרטיסים או ל-PHI לדלוף ללוגים, לאנליטיקה או לקלאסטר משותף, ובשקט להכניס את המערכות האלה ל-scope." },
     { en: "Treating 'backups enabled' as 'backups tested'. Auditors (and reality) want a dated restore with verification.", he: "להתייחס ל-'גיבויים מופעלים' כאילו זה 'גיבויים נבדקו'. מבקרים (והמציאות) רוצים שחזור מתוארך עם אימות." },
     { en: "Bypassing branch protection for emergencies with no logged break-glass process — every hotfix becomes an audit exception.", he: "לעקוף branch protection במקרי חירום בלי תהליך break-glass מתועד — כל hotfix הופך ל-exception ב-audit." }
@@ -1526,14 +1526,14 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
       q: { en: "What's the difference between SOC 2 Type I and Type II, and why does it matter to engineering?", he: "מה ההבדל בין SOC 2 Type I ל-Type II, ולמה זה משנה להנדסה?" },
       a: {
         en: "Type I says your controls are suitably designed at one date; Type II says they operated effectively over a period, usually 6-12 months, tested by sampling. For engineering, Type II means controls must run every single time — every prod change reviewed, every leaver offboarded within SLA — and leave evidence. That pushes you to enforce controls in code (branch protection, SCIM, IaC guardrails) rather than relying on people remembering.",
-        he: "Type I אומר שה-controls שלך מתוכננים כראוי בתאריך אחד; Type II אומר שהם פעלו ביעילות לאורך תקופה, בדרך כלל 6-12 חודשים, ונבדקים בדגימה. להנדסה, Type II אומר שה-controls חייבים לרוץ כל פעם מחדש — כל שינוי ב-prod עבר review, כל עוזב עבר offboarding בתוך ה-SLA — ולהשאיר ראיות. זה דוחף לאכוף controls בקוד (branch protection, ‏SCIM, ‏guardrails ב-IaC) במקום לסמוך על זה שאנשים יזכרו."
+        he: "Type I אומר שה-controls שלך מתוכננים כראוי בתאריך אחד; Type II אומר שהם פעלו ביעילות לאורך תקופה, בדרך כלל 6-12 חודשים, ונבדקים בדגימה. להנדסה, Type II אומר שה-controls חייבים לרוץ כל פעם מחדש — כל שינוי ב-prod עבר review, כל עוזב עבר offboarding בתוך ה-SLA — ולהשאיר ראיות. זה דוחף לאכוף controls בקוד (branch protection, SCIM, guardrails ב-IaC) במקום לסמוך על זה שאנשים יזכרו."
       }
     },
     {
       q: { en: "Your company is about to start accepting card payments. How do you keep PCI from swallowing the platform?", he: "החברה שלך עומדת להתחיל לקבל תשלומים בכרטיס אשראי. איך מונעים מ-PCI לבלוע את הפלטפורמה?" },
       a: {
         en: "Never let PAN reach our systems: use the processor's hosted payment page or iframe-hosted fields so the browser sends card data straight to the processor and we only store tokens. That typically means SAQ A. Add payment-page script integrity controls for v4.0, scan logs for PANs, and if we ever must handle PAN, isolate it in a separate account/VPC/cluster with segmentation testing so the rest of the platform stays out of scope.",
-        he: "לא לתת ל-PAN להגיע למערכות שלנו: להשתמש ב-hosted payment page של ה-processor או בשדות שמתארחים ב-iframe, כך שהדפדפן שולח את נתוני הכרטיס ישירות ל-processor ואנחנו שומרים רק tokens. זה בדרך כלל אומר SAQ A. להוסיף controls של integrity לסקריפטים בדף התשלום בשביל גרסה 4.0, לסרוק לוגים לחיפוש PANs, ואם אי פעם נצטרך לטפל ב-PAN, לבודד אותו בחשבון, ‏VPC וקלאסטר נפרדים עם segmentation testing כדי ששאר הפלטפורמה תישאר מחוץ ל-scope."
+        he: "לא לתת ל-PAN להגיע למערכות שלנו: להשתמש ב-hosted payment page של ה-processor או בשדות שמתארחים ב-iframe, כך שהדפדפן שולח את נתוני הכרטיס ישירות ל-processor ואנחנו שומרים רק tokens. זה בדרך כלל אומר SAQ A. להוסיף controls של integrity לסקריפטים בדף התשלום בשביל גרסה 4.0, לסרוק לוגים לחיפוש PANs, ואם אי פעם נצטרך לטפל ב-PAN, לבודד אותו בחשבון, VPC וקלאסטר נפרדים עם segmentation testing כדי ששאר הפלטפורמה תישאר מחוץ ל-scope."
       }
     }
   ],
@@ -1565,7 +1565,7 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
       options: [
         { en: "A written policy saying all changes are reviewed", he: "policy כתוב שאומר שכל השינויים עוברים review" },
         { en: "Screenshots of a few PRs taken the week before the audit", he: "צילומי מסך של כמה PRs שצולמו שבוע לפני ה-audit" },
-        { en: "Enforced branch protection plus, for sampled deploys, the PR approval, green CI and pipeline deploy log", he: "Branch protection שנאכף, ועבור ה-deploys שנדגמו: אישור ה-PR, ‏CI ירוק ולוג ה-deploy מה-pipeline" },
+        { en: "Enforced branch protection plus, for sampled deploys, the PR approval, green CI and pipeline deploy log", he: "Branch protection שנאכף, ועבור ה-deploys שנדגמו: אישור ה-PR, CI ירוק ולוג ה-deploy מה-pipeline" },
         { en: "A statement from the CTO", he: "הצהרה של ה-CTO" }
       ],
       answer: 2,
@@ -1590,16 +1590,16 @@ $ aws configservice get-compliance-summary-by-config-rule</pre>
 // Glossary
 // ---------------------------------------------------------------------------
 INFRA.glossary.push(
-  { term: "Patroni", track: "data", def: { en: "HA manager for PostgreSQL: an agent on each node that uses a leader key with a TTL in etcd/Consul/Kubernetes to decide the single primary and drive promotion, demotion and rejoin.", he: "מנהל HA ל-PostgreSQL: ‏agent על כל node שמשתמש ב-leader key עם TTL ב-etcd/Consul/Kubernetes כדי לקבוע primary יחיד ולנהל promotion, ‏demote והצטרפות מחדש." }, lesson: "db-postgres-ha-patroni" },
-  { term: "DCS (Distributed Configuration Store)", track: "data", def: { en: "The consensus-backed key-value store (etcd, Consul, ZooKeeper, Kubernetes API) where Patroni keeps the leader key, member list and cluster config.", he: "ה-key-value store מבוסס ה-consensus ‏(etcd, ‏Consul, ‏ZooKeeper, ה-API של Kubernetes) שבו Patroni שומר את ה-leader key, רשימת החברים וקונפיג הקלאסטר." }, lesson: "db-postgres-ha-patroni" },
+  { term: "Patroni", track: "data", def: { en: "HA manager for PostgreSQL: an agent on each node that uses a leader key with a TTL in etcd/Consul/Kubernetes to decide the single primary and drive promotion, demotion and rejoin.", he: "מנהל HA ל-PostgreSQL: agent על כל node שמשתמש ב-leader key עם TTL ב-etcd/Consul/Kubernetes כדי לקבוע primary יחיד ולנהל promotion, demote והצטרפות מחדש." }, lesson: "db-postgres-ha-patroni" },
+  { term: "DCS (Distributed Configuration Store)", track: "data", def: { en: "The consensus-backed key-value store (etcd, Consul, ZooKeeper, Kubernetes API) where Patroni keeps the leader key, member list and cluster config.", he: "ה-key-value store מבוסס ה-consensus (etcd, Consul, ZooKeeper, ה-API של Kubernetes) שבו Patroni שומר את ה-leader key, רשימת החברים וקונפיג הקלאסטר." }, lesson: "db-postgres-ha-patroni" },
   { term: "Switchover", track: "data", def: { en: "A planned, controlled change of primary to a healthy replica with no data loss — unlike a failover, which reacts to a failure.", he: "החלפה מתוכננת ומבוקרת של ה-primary ל-replica בריא בלי איבוד מידע — בניגוד ל-failover, שמגיב לכשל." }, lesson: "db-postgres-ha-patroni" },
   { term: "etcd defragmentation", track: "kubernetes", def: { en: "Rewriting etcd's bbolt file to return space freed by compaction to the filesystem; blocks the member while running, so done one member at a time.", he: "שכתוב קובץ ה-bbolt של etcd כדי להחזיר ל-filesystem את המקום שהתפנה ב-compaction; חוסם את ה-member בזמן הריצה, ולכן עושים את זה member אחד בכל פעם." }, lesson: "k8s-etcd-apf" },
   { term: "API Priority and Fairness (APF)", track: "kubernetes", def: { en: "kube-apiserver feature that classifies requests (FlowSchema) into priority levels with guaranteed concurrency shares and fair queues, returning 429 instead of letting one client starve the rest.", he: "פיצ'ר של kube-apiserver שמסווג בקשות (FlowSchema) ל-priority levels עם נתחי concurrency מובטחים ותורים הוגנים, ומחזיר 429 במקום לתת ל-client אחד להרעיב את כל השאר." }, lesson: "k8s-etcd-apf" },
-  { term: "FlowSchema", track: "kubernetes", def: { en: "APF object that matches requests by user/group/ServiceAccount, verb and resource and assigns them to a PriorityLevelConfiguration.", he: "אובייקט של APF שמתאים בקשות לפי user/group/ServiceAccount, ‏verb ו-resource ומשייך אותן ל-PriorityLevelConfiguration." }, lesson: "k8s-etcd-apf" },
+  { term: "FlowSchema", track: "kubernetes", def: { en: "APF object that matches requests by user/group/ServiceAccount, verb and resource and assigns them to a PriorityLevelConfiguration.", he: "אובייקט של APF שמתאים בקשות לפי user/group/ServiceAccount, verb ו-resource ומשייך אותן ל-PriorityLevelConfiguration." }, lesson: "k8s-etcd-apf" },
   { term: "Permission boundary", track: "cloud", def: { en: "An AWS managed policy attached to a user or role as the maximum permissions it can ever have; it never grants anything by itself and enables safe delegation of IAM.", he: "managed policy ב-AWS שמחובר ל-user או role כהרשאות המקסימליות שיהיו לו אי פעם; הוא אף פעם לא נותן הרשאה בעצמו ומאפשר האצלה בטוחה של IAM." }, lesson: "cloud-aws-iam-deep" },
-  { term: "Trust policy", track: "cloud", def: { en: "The resource-based policy on an IAM role that says which principals may assume it (sts:AssumeRole), often with conditions like ExternalId or PrincipalOrgID.", he: "ה-resource-based policy על IAM role שקובע אילו principals יכולים לעשות לו assume ‏(sts:AssumeRole), לרוב עם conditions כמו ExternalId או PrincipalOrgID." }, lesson: "cloud-aws-iam-deep" },
+  { term: "Trust policy", track: "cloud", def: { en: "The resource-based policy on an IAM role that says which principals may assume it (sts:AssumeRole), often with conditions like ExternalId or PrincipalOrgID.", he: "ה-resource-based policy על IAM role שקובע אילו principals יכולים לעשות לו assume (sts:AssumeRole), לרוב עם conditions כמו ExternalId או PrincipalOrgID." }, lesson: "cloud-aws-iam-deep" },
   { term: "ABAC (Attribute-Based Access Control)", track: "cloud", def: { en: "Granting access by matching attributes (tags) of the principal and the resource, e.g. aws:ResourceTag/team equals aws:PrincipalTag/team, instead of one policy per team.", he: "מתן גישה לפי התאמה בין מאפיינים (tags) של ה-principal ושל ה-resource, למשל aws:ResourceTag/team שווה ל-aws:PrincipalTag/team, במקום policy לכל צוות." }, lesson: "cloud-aws-iam-deep" },
-  { term: "SOC 2", track: "staff", def: { en: "AICPA attestation report on controls against the Trust Services Criteria (Security plus optional Availability, Confidentiality, Processing Integrity, Privacy); Type I = design at a date, Type II = operation over a period.", he: "דוח attestation של AICPA על controls מול ה-Trust Services Criteria ‏(Security ועוד Availability, ‏Confidentiality, ‏Processing Integrity, ‏Privacy כאופציה); ‏Type I = תכנון בתאריך, ‏Type II = תפעול לאורך תקופה." }, lesson: "compliance-for-engineers" },
+  { term: "SOC 2", track: "staff", def: { en: "AICPA attestation report on controls against the Trust Services Criteria (Security plus optional Availability, Confidentiality, Processing Integrity, Privacy); Type I = design at a date, Type II = operation over a period.", he: "דוח attestation של AICPA על controls מול ה-Trust Services Criteria (Security ועוד Availability, Confidentiality, Processing Integrity, Privacy כאופציה); Type I = תכנון בתאריך, Type II = תפעול לאורך תקופה." }, lesson: "compliance-for-engineers" },
   { term: "PCI DSS", track: "staff", def: { en: "Card industry security standard (v4.0.1) with 12 requirements for systems that store, process or transmit cardholder data and anything connected to them (the CDE).", he: "תקן האבטחה של תעשיית הכרטיסים (גרסה 4.0.1) עם 12 דרישות למערכות ששומרות, מעבדות או מעבירות נתוני כרטיס ולכל מה שמחובר אליהן (ה-CDE)." }, lesson: "compliance-for-engineers" },
   { term: "ISO 27001", track: "staff", def: { en: "International certifiable standard for an information security management system (ISMS): risk-based, with 93 Annex A controls in the 2022 version and a 3-year certification cycle.", he: "תקן בינלאומי שניתן להסמיך למערכת ניהול אבטחת מידע (ISMS): מבוסס סיכונים, עם 93 controls ב-Annex A בגרסת 2022 ומחזור הסמכה של 3 שנים." }, lesson: "compliance-for-engineers" }
 );
@@ -1616,14 +1616,14 @@ INFRA.scenarios.push({
     s1: {
       text: {
         en: "14:20. Deploys are failing across the company. Argo CD shows every sync as 'Failed'. HPAs aren't scaling. Running Pods are still serving traffic. You run a quick apply on the self-managed cluster (kubeadm, 3 control-plane nodes).",
-        he: "14:20. ה-deploys נכשלים בכל החברה. Argo CD מראה כל sync כ-'Failed'. ה-HPAs לא עושים scale. ה-Pods שרצים עדיין משרתים תעבורה. אתה מריץ apply מהיר על הקלאסטר ה-self-managed ‏(kubeadm, ‏3 control-plane nodes)."
+        he: "14:20. ה-deploys נכשלים בכל החברה. Argo CD מראה כל sync כ-'Failed'. ה-HPAs לא עושים scale. ה-Pods שרצים עדיין משרתים תעבורה. אתה מריץ apply מהיר על הקלאסטר ה-self-managed (kubeadm, 3 control-plane nodes)."
       },
       data: "$ kubectl apply -f configmap.yaml\nError from server: error when creating \"configmap.yaml\": etcdserver: mvcc: database space exceeded\n\n$ kubectl get pods -n checkout\nNAME                        READY   STATUS    RESTARTS   AGE\ncheckout-7d9f8b6c5-2xkqp    1/1     Running   0          3d",
       choices: [
         { label: { en: "Check etcd status and alarms on all members", he: "לבדוק את ה-status וה-alarms של etcd על כל ה-members" }, next: "s2", score: 10,
           feedback: { en: "Right: the error comes straight from etcd. Confirm DB size vs quota and whether a NOSPACE alarm is raised.", he: "נכון: השגיאה מגיעה ישירות מ-etcd. תאמת את גודל ה-DB מול ה-quota ואם יש alarm של NOSPACE." } },
         { label: { en: "Restart all kube-apiserver static pods", he: "לעשות restart לכל ה-static pods של kube-apiserver" }, next: "s2", score: -10,
-          feedback: { en: "The API server is fine; etcd refuses writes. The restart caused every controller and kubelet to re-LIST at once, adding load to an already stuck etcd. You lost 10 minutes.", he: "ה-API server תקין; ‏etcd מסרב לכתיבות. ה-restart גרם לכל controller ו-kubelet לעשות re-LIST בבת אחת, והוסיף עומס ל-etcd שכבר תקוע. הפסדת 10 דקות." } },
+          feedback: { en: "The API server is fine; etcd refuses writes. The restart caused every controller and kubelet to re-LIST at once, adding load to an already stuck etcd. You lost 10 minutes.", he: "ה-API server תקין; etcd מסרב לכתיבות. ה-restart גרם לכל controller ו-kubelet לעשות re-LIST בבת אחת, והוסיף עומס ל-etcd שכבר תקוע. הפסדת 10 דקות." } },
         { label: { en: "Delete /var/lib/etcd/member/wal on one node to free space", he: "למחוק את /var/lib/etcd/member/wal על node אחד כדי לפנות מקום" }, next: "lose", score: -30,
           feedback: { en: "Deleting WAL files corrupts that member and is not even the problem — the quota is on the logical DB size, not free disk.", he: "מחיקת קבצי WAL משחיתה את ה-member הזה, וזו אפילו לא הבעיה — ה-quota הוא על הגודל הלוגי של ה-DB, לא על המקום הפנוי בדיסק." } }
       ]
@@ -1631,27 +1631,27 @@ INFRA.scenarios.push({
     s2: {
       text: {
         en: "All three members report the same DB size, right at the default quota, and a NOSPACE alarm. etcd is now read-and-delete only.",
-        he: "כל שלושת ה-members מדווחים על אותו גודל DB, בדיוק ב-quota ברירת המחדל, ועל alarm של NOSPACE. ‏etcd עכשיו במצב קריאה ומחיקה בלבד."
+        he: "כל שלושת ה-members מדווחים על אותו גודל DB, בדיוק ב-quota ברירת המחדל, ועל alarm של NOSPACE. etcd עכשיו במצב קריאה ומחיקה בלבד."
       },
       data: "$ etcdctl endpoint status -w table\n| ENDPOINT              | DB SIZE | IS LEADER | RAFT TERM |\n| https://10.0.0.5:2379 |  2.1 GB |      true |        41 |\n| https://10.0.0.6:2379 |  2.1 GB |     false |        41 |\n| https://10.0.0.7:2379 |  2.1 GB |     false |        41 |\n\n$ etcdctl alarm list\nmemberID:10276657743932975437 alarm:NOSPACE\n\n# Prometheus, last 6h\netcd_mvcc_db_total_size_in_use_in_bytes   ~ 1.2 GB -> 2.0 GB",
       choices: [
         { label: { en: "Find what is filling etcd before cleaning up", he: "למצוא מה ממלא את etcd לפני שמנקים" }, next: "s3", score: 10,
           feedback: { en: "Good: 'in use' grew too, so it isn't only history. If you compact and defrag without stopping the source, you'll be back here in an hour.", he: "טוב: גם ה-'in use' גדל, אז זו לא רק היסטוריה. אם תעשה compact ו-defrag בלי לעצור את המקור, תחזור לפה בעוד שעה." } },
         { label: { en: "Raise --quota-backend-bytes to 64 GB and restart etcd", he: "להעלות את --quota-backend-bytes ל-64 GB ולעשות restart ל-etcd" }, next: "s3", score: -10,
-          feedback: { en: "Way beyond the 8 GiB suggested max; restarts of a huge DB are slow and you haven't found the cause. A rolling restart with a modest bump (e.g. 4-8 GiB) can be a bridge, but not 64 GB, and not first.", he: "הרבה מעבר למקסימום המומלץ של 8 GiB; ‏restarts של DB ענק איטיים ועוד לא מצאת את הסיבה. ‏rolling restart עם הגדלה צנועה (למשל 4-8 GiB) יכול להיות גשר, אבל לא 64 GB, ולא כצעד ראשון." } },
+          feedback: { en: "Way beyond the 8 GiB suggested max; restarts of a huge DB are slow and you haven't found the cause. A rolling restart with a modest bump (e.g. 4-8 GiB) can be a bridge, but not 64 GB, and not first.", he: "הרבה מעבר למקסימום המומלץ של 8 GiB; restarts של DB ענק איטיים ועוד לא מצאת את הסיבה. rolling restart עם הגדלה צנועה (למשל 4-8 GiB) יכול להיות גשר, אבל לא 64 GB, ולא כצעד ראשון." } },
         { label: { en: "Restore last night's etcd snapshot", he: "לשחזר את ה-snapshot של etcd מאתמול בלילה" }, next: "lose", score: -30,
-          feedback: { en: "Restoring rolls the whole cluster back hours: deployments, secrets, leases, PVC bindings. It's a disaster-recovery tool, not a cleanup tool — and the culprit would refill it anyway.", he: "שחזור מחזיר את כל הקלאסטר אחורה בשעות: deployments, ‏secrets, ‏leases, קישורי PVC. זה כלי ל-disaster recovery, לא כלי ניקוי — והגורם היה ממלא אותו שוב בכל מקרה." } }
+          feedback: { en: "Restoring rolls the whole cluster back hours: deployments, secrets, leases, PVC bindings. It's a disaster-recovery tool, not a cleanup tool — and the culprit would refill it anyway.", he: "שחזור מחזיר את כל הקלאסטר אחורה בשעות: deployments, secrets, leases, קישורי PVC. זה כלי ל-disaster recovery, לא כלי ניקוי — והגורם היה ממלא אותו שוב בכל מקרה." } }
       ]
     },
     s3: {
       text: {
         en: "apiserver_storage_objects shows one CRD exploding. A new 'reportjobs' operator, deployed this morning, creates a ReportRun object every few seconds and never deletes them.",
-        he: "apiserver_storage_objects מראה CRD אחד שמתפוצץ. ‏operator חדש של 'reportjobs', שעלה הבוקר, יוצר אובייקט ReportRun כל כמה שניות ואף פעם לא מוחק אותם."
+        he: "apiserver_storage_objects מראה CRD אחד שמתפוצץ. operator חדש של 'reportjobs', שעלה הבוקר, יוצר אובייקט ReportRun כל כמה שניות ואף פעם לא מוחק אותם."
       },
       data: "$ kubectl get --raw /metrics | grep apiserver_storage_objects | sort -k2 -nr | head -4\napiserver_storage_objects{resource=\"reportruns.reports.acme.io\"} 412883\napiserver_storage_objects{resource=\"events\"} 48211\napiserver_storage_objects{resource=\"pods\"} 6120\napiserver_storage_objects{resource=\"secrets\"} 3904",
       choices: [
         { label: { en: "Scale the reportjobs operator to 0, then bulk-delete old ReportRuns (deletes are allowed)", he: "לעשות scale ל-0 ל-operator של reportjobs, ואז מחיקה המונית של ReportRuns ישנים (מחיקות מותרות)" }, next: "s4", score: 15,
-          feedback: { en: "Stop the bleeding first. Scale is a write and may fail under NOSPACE — if so, stop it at the source (remove its RBAC binding or kill the process on the node). Deletes work even with the alarm and free logical space.", he: "קודם עוצרים את הדימום. ‏scale הוא כתיבה ועלול להיכשל תחת NOSPACE — אם כן, תעצור אותו במקור (להסיר את ה-RBAC binding שלו או להרוג את התהליך על ה-node). מחיקות עובדות גם עם ה-alarm ומפנות מקום לוגי." } },
+          feedback: { en: "Stop the bleeding first. Scale is a write and may fail under NOSPACE — if so, stop it at the source (remove its RBAC binding or kill the process on the node). Deletes work even with the alarm and free logical space.", he: "קודם עוצרים את הדימום. scale הוא כתיבה ועלול להיכשל תחת NOSPACE — אם כן, תעצור אותו במקור (להסיר את ה-RBAC binding שלו או להרוג את התהליך על ה-node). מחיקות עובדות גם עם ה-alarm ומפנות מקום לוגי." } },
         { label: { en: "Delete the whole CRD to remove everything at once", he: "למחוק את כל ה-CRD כדי להסיר הכול בבת אחת" }, next: "s4", score: -5,
           feedback: { en: "It works, but you also deleted the operator's API and every legitimate report config, and the team now has to restore their CRs from Git. A sledgehammer when a scalpel was available.", he: "זה עובד, אבל מחקת גם את ה-API של ה-operator וכל קונפיג דוחות לגיטימי, והצוות צריך עכשיו לשחזר את ה-CRs שלו מ-Git. פטיש כשהיה זמין אזמל." } }
       ]
@@ -1659,20 +1659,20 @@ INFRA.scenarios.push({
     s4: {
       text: {
         en: "The operator is stopped and 400k ReportRuns are deleted. But etcd still reports 2.1 GB and the alarm is still active: deletes only add tombstones and free pages inside the file.",
-        he: "ה-operator עצור ו-400k ‏ReportRuns נמחקו. אבל etcd עדיין מדווח 2.1 GB וה-alarm עדיין פעיל: מחיקות רק מוסיפות tombstones ומפנות דפים בתוך הקובץ."
+        he: "ה-operator עצור ו-400k ReportRuns נמחקו. אבל etcd עדיין מדווח 2.1 GB וה-alarm עדיין פעיל: מחיקות רק מוסיפות tombstones ומפנות דפים בתוך הקובץ."
       },
       data: "$ etcdctl endpoint status --write-out=json | grep -o '\"revision\":[0-9]*' | head -1\n\"revision\":184220931\n$ etcdctl alarm list\nmemberID:10276657743932975437 alarm:NOSPACE",
       choices: [
         { label: { en: "etcdctl compact 184220931, then defrag each member one at a time (followers first, leader last)", he: "etcdctl compact 184220931, ואז defrag לכל member אחד אחד (followers קודם, ה-leader אחרון)" }, next: "s5", score: 15,
-          feedback: { en: "Compaction drops old revisions; defrag returns the space. One member at a time keeps quorum and the API responsive.", he: "Compaction זורק revisions ישנים; ‏defrag מחזיר את המקום. member אחד בכל פעם שומר על quorum ועל API שמגיב." } },
+          feedback: { en: "Compaction drops old revisions; defrag returns the space. One member at a time keeps quorum and the API responsive.", he: "Compaction זורק revisions ישנים; defrag מחזיר את המקום. member אחד בכל פעם שומר על quorum ועל API שמגיב." } },
         { label: { en: "etcdctl defrag --cluster right away", he: "etcdctl defrag --cluster מיד" }, next: "s5", score: -10,
-          feedback: { en: "Without compaction first, there's little to reclaim — and --cluster blocks all members at once. The API server timed out for 40 seconds and leader election in kube-controller-manager flapped.", he: "בלי compaction קודם, אין הרבה מה להחזיר — ו-‎--cluster חוסם את כל ה-members בבת אחת. ה-API server עשה timeout ל-40 שניות וה-leader election של kube-controller-manager התחיל לרצד." } }
+          feedback: { en: "Without compaction first, there's little to reclaim — and --cluster blocks all members at once. The API server timed out for 40 seconds and leader election in kube-controller-manager flapped.", he: "בלי compaction קודם, אין הרבה מה להחזיר — ו---cluster חוסם את כל ה-members בבת אחת. ה-API server עשה timeout ל-40 שניות וה-leader election של kube-controller-manager התחיל לרצד." } }
       ]
     },
     s5: {
       text: {
         en: "DB size is down to 610 MB on all members. kubectl apply still fails with the same error.",
-        he: "גודל ה-DB ירד ל-610 MB על כל ה-members. ‏kubectl apply עדיין נכשל עם אותה שגיאה."
+        he: "גודל ה-DB ירד ל-610 MB על כל ה-members. kubectl apply עדיין נכשל עם אותה שגיאה."
       },
       data: "$ etcdctl endpoint status -w table\n| https://10.0.0.5:2379 | 610 MB | true  |\n| https://10.0.0.6:2379 | 608 MB | false |\n| https://10.0.0.7:2379 | 609 MB | false |\n$ kubectl apply -f configmap.yaml\nError from server: etcdserver: mvcc: database space exceeded",
       choices: [
@@ -1688,7 +1688,7 @@ INFRA.scenarios.push({
         he: "כתיבות עובדות, Argo CD עושה sync, ה-HPAs עושים scale שוב. הגיע הזמן לוודא שזה לעולם לא יעיר אף אחד שוב. מה נכנס ל-action items של ה-postmortem?"
       },
       choices: [
-        { label: { en: "Alert at 80% of quota, a ResourceQuota on count/reportruns.reports.acme.io, a TTL/cleanup in the operator, and an APF lane for it", he: "התראה ב-80% מה-quota, ‏ResourceQuota על count/reportruns.reports.acme.io, ‏TTL או ניקוי ב-operator, ונתיב APF משלו" }, next: "win", score: 15,
+        { label: { en: "Alert at 80% of quota, a ResourceQuota on count/reportruns.reports.acme.io, a TTL/cleanup in the operator, and an APF lane for it", he: "התראה ב-80% מה-quota, ResourceQuota על count/reportruns.reports.acme.io, TTL או ניקוי ב-operator, ונתיב APF משלו" }, next: "win", score: 15,
           feedback: { en: "Detect early, cap object counts per namespace, fix the leak at the source, and fence the controller so it can't overload the API server either.", he: "לזהות מוקדם, להגביל כמות אובייקטים ל-namespace, לתקן את הדליפה במקור, ולגדר את ה-controller כדי שגם לא יוכל להעמיס על ה-API server." } },
         { label: { en: "Set the quota to 8 GiB and move on", he: "לקבוע את ה-quota ל-8 GiB ולהמשיך הלאה" }, next: "lose", score: -10,
           feedback: { en: "A bigger tank with the same leak just means a bigger, slower outage next time — and no alert to warn you.", he: "מיכל גדול יותר עם אותה דליפה רק אומר תקלה גדולה ואיטית יותר בפעם הבאה — ובלי התראה שתזהיר אותך." } }
@@ -1697,14 +1697,14 @@ INFRA.scenarios.push({
     win: {
       text: {
         en: "Resolved in 48 minutes with no data loss and no rollback. The postmortem adds an etcd quota alert, object-count ResourceQuotas for CRDs, a weekly automated defrag, and an operator review checklist item: 'what deletes the objects you create?'",
-        he: "נפתר תוך 48 דקות, בלי איבוד מידע ובלי rollback. ה-postmortem מוסיף התראה על ה-quota של etcd, ‏ResourceQuotas על כמות אובייקטים ל-CRDs, ‏defrag אוטומטי שבועי, ושאלה בצ'קליסט של review ל-operators: 'מה מוחק את האובייקטים שאתה יוצר?'"
+        he: "נפתר תוך 48 דקות, בלי איבוד מידע ובלי rollback. ה-postmortem מוסיף התראה על ה-quota של etcd, ResourceQuotas על כמות אובייקטים ל-CRDs, defrag אוטומטי שבועי, ושאלה בצ'קליסט של review ל-operators: 'מה מוחק את האובייקטים שאתה יוצר?'"
       },
       end: "win"
     },
     lose: {
       text: {
         en: "The cluster is worse than when you started: either a corrupted member, a control plane rolled back hours, or the same outage waiting to recur. Remember the sequence: find and stop the source → delete → compact → defrag one member at a time → alarm disarm → alert and quota.",
-        he: "הקלאסטר במצב גרוע יותר ממה שהיה כשהתחלת: או member מושחת, או control plane שחזר שעות אחורה, או אותה תקלה שמחכה לחזור. תזכור את הסדר: למצוא ולעצור את המקור ← למחוק ← compact ← ‏defrag ל-member אחד בכל פעם ← alarm disarm ← התראה ו-quota."
+        he: "הקלאסטר במצב גרוע יותר ממה שהיה כשהתחלת: או member מושחת, או control plane שחזר שעות אחורה, או אותה תקלה שמחכה לחזור. תזכור את הסדר: למצוא ולעצור את המקור ← למחוק ← compact ← defrag ל-member אחד בכל פעם ← alarm disarm ← התראה ו-quota."
       },
       end: "lose"
     }

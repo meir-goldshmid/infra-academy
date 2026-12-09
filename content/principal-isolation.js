@@ -559,7 +559,7 @@ spec:
 </table>
 <p>Run this <strong>connectivity matrix</strong> as a CI/CD job after every network change (and nightly), using tools like AWS Reachability Analyzer / Network Access Analyzer, Azure Network Watcher, Cilium's <code>cilium connectivity test</code>, or a simple Job that runs the table and fails on any unexpected success.</p>`,
         he: `<p><strong>Zero trust</strong> (BeyondCorp של Google, NIST SP 800-207): אין גישה בגלל מיקום ברשת. כל בקשה מאומתת (משתמש + מצב המכשיר), מאושרת לכל משאב בנפרד ומוצפנת — עובדים מגיעים לאפליקציות פנימיות דרך identity-aware proxy (Google IAP, Cloudflare Access, Zscaler ZPA), לא דרך VPN שמפיל אותם לרשת שטוחה. <strong>Microsegmentation</strong> מיישם את אותו רעיון בין workloads.</p>
-<p><strong>תנועה רוחבית</strong> (lateral movement) היא מה שרשתות שטוחות מאפשרות. Target ‏(2013): התוקפים נכנסו עם ה-credentials של ספק מיזוג אוויר, עברו מפורטל הספקים למערכות הקופות, וגנבו 40 מיליון כרטיסים. NotPetya ‏(2017) התפשט ברשת ה-Windows השטוחה של Maersk תוך דקות. הלקח: מניחים שמכונה אחת <em>תיפרץ</em> ובונים את הקירות כך שזה יישאר מכונה אחת.</p>
+<p><strong>תנועה רוחבית</strong> (lateral movement) היא מה שרשתות שטוחות מאפשרות. Target (2013): התוקפים נכנסו עם ה-credentials של ספק מיזוג אוויר, עברו מפורטל הספקים למערכות הקופות, וגנבו 40 מיליון כרטיסים. NotPetya (2017) התפשט ברשת ה-Windows השטוחה של Maersk תוך דקות. הלקח: מניחים שמכונה אחת <em>תיפרץ</em> ובונים את הקירות כך שזה יישאר מכונה אחת.</p>
 <p><strong>מוכיחים — בידוד שלא בודקים הוא שמועה:</strong></p>
 <table>
 <tr><th>מ ← אל</th><th>צפוי</th><th>בדיקה</th></tr>
@@ -758,7 +758,7 @@ COMMIT;</pre>
 <tr><td>האפליקציה מתחברת כ-superuser / בעלים של הטבלה</td><td>Superusers ו-roles עם BYPASSRLS מדלגים על policies; בעלים מדלגים אלא אם יש FORCE</td><td>role ייעודי עם NOBYPASSRLS + FORCE RLS</td></tr>
 <tr><td><code>SET</code> במקום <code>SET LOCAL</code> עם pool</td><td>ההגדרה שורדת על ה-connection ב-pool ← הבקשה הבאה רצה בתור ה-tenant הקודם</td><td><code>SET LOCAL</code> בתוך טרנזקציה (או <code>set_config(..., true)</code>); איפוס ב-checkout</td></tr>
 <tr><td>ההגדרה חסרה</td><td><code>current_setting(..., true)</code> מחזיר NULL ← ה-policy לא מתאים לכלום (בטוח) — אבל זורק שגיאה אם משמיטים את ה-<code>true</code></td><td>שומרים על ברירת המחדל הבטוחה; מתריעים על queries בלי tenant</td></tr>
-<tr><td>Views / פונקציות SECURITY DEFINER</td><td>רצות עם ההרשאות של הבעלים ← יכולות לעקוף RLS</td><td><code>security_invoker = true</code> על views ‏(PG15+)</td></tr>
+<tr><td>Views / פונקציות SECURITY DEFINER</td><td>רצות עם ההרשאות של הבעלים ← יכולות לעקוף RLS</td><td><code>security_invoker = true</code> על views (PG15+)</td></tr>
 <tr><td>Migrations, אנליטיקה, backfills</td><td>רצים כ-role עם הרשאות ורואים הכול</td><td>role נפרד עם audit, שאף פעם לא נגיש מהאפליקציה</td></tr>
 </table>
 <blockquote>⚠️ טיפ לפרודקשן: PgBouncer במצב transaction + <code>SET LOCAL</code> זה בטוח; <code>SET</code> ברמת session עם transaction pooling הוא דליפה בין tenants שמחכה לקרות. שים בדיקה ב-CI שמריצה שני tenants במקביל דרך ה-pool האמיתי.</blockquote>`
@@ -839,7 +839,7 @@ handler: runsc     # pods set runtimeClassName: gvisor</pre>
 <tr><td>vCluster (control plane וירטואלי)</td><td>ה-nodes של ה-host; API server משלהם</td><td>$$$</td><td>tenants שצריכים CRDs/admin משלהם</td></tr>
 <tr><td>Cluster / account ייעודי (silo)</td><td>שום דבר חוץ מהספק</td><td>$$$$</td><td>לקוחות רגולטוריים / הכי גדולים</td></tr>
 </table>
-<p>הרצת קוד שהלקוח מספק (CI jobs, functions, AI agents שמריצים tools) על kernels משותפים היא המקרה המסוכן: container escape הופך לפריצה בין tenants. AWS Lambda ו-Fargate מריצים כל tenant ב-microVMs של Firecracker (‏~125 ms לאתחול, ~5 MB overhead) בדיוק מהסיבה הזו.</p>
+<p>הרצת קוד שהלקוח מספק (CI jobs, functions, AI agents שמריצים tools) על kernels משותפים היא המקרה המסוכן: container escape הופך לפריצה בין tenants. AWS Lambda ו-Fargate מריצים כל tenant ב-microVMs של Firecracker (~125 ms לאתחול, ~5 MB overhead) בדיוק מהסיבה הזו.</p>
 <pre>apiVersion: v1
 kind: ResourceQuota
 metadata: { name: tenant-quota, namespace: t-6f1c }
@@ -941,7 +941,7 @@ def test_list_never_mixes(tenant_a, tenant_b):
   ],
   interview: [
     { q: { en: "You're moving a single-tenant app to a pooled multi-tenant SaaS. What are your isolation guardrails?", he: "אתה מעביר אפליקציה single-tenant ל-SaaS מרובה tenants במודל pool. מה מעקות הבידוד שלך?" },
-      a: { en: "Tenant from the verified token only, set once in middleware and propagated via context (including queue envelopes). tenant_id column on every tenant table with Postgres RLS (FORCE, NOBYPASSRLS app role, SET LOCAL per transaction). Tenant prefix enforced by wrappers for cache keys, object paths with ABAC session-tagged roles, filtered search aliases. Per-tenant KEKs for crypto-shredding. Gateway rate limits per tenant and fair queuing in workers. A generated cross-tenant test per route, a DB test that fails on tables without RLS, canary tenants in prod, and tenant_id on every log/audit line. Offer silo (own DB/cluster) as a paid tier for regulated customers.", he: "Tenant רק מה-token המאומת, נקבע פעם אחת ב-middleware ומועבר דרך context (כולל מעטפות של תורים). עמודת tenant_id בכל טבלת tenant עם RLS ב-Postgres ‏(FORCE, role של האפליקציה עם NOBYPASSRLS, SET LOCAL בכל טרנזקציה). prefix של tenant נאכף ע\"י wrappers למפתחות cache, נתיבי אובייקטים עם roles מתויגים ב-ABAC, ו-filtered aliases בחיפוש. KEKs פר-tenant בשביל crypto-shredding. rate limits פר-tenant ב-gateway ו-fair queuing ב-workers. בדיקת cross-tenant שנוצרת לכל route, בדיקת DB שנכשלת על טבלאות בלי RLS, canary tenants בפרודקשן, ו-tenant_id על כל שורת לוג/audit. מציעים silo ‏(DB/cluster משלהם) כ-tier בתשלום ללקוחות רגולטוריים." } },
+      a: { en: "Tenant from the verified token only, set once in middleware and propagated via context (including queue envelopes). tenant_id column on every tenant table with Postgres RLS (FORCE, NOBYPASSRLS app role, SET LOCAL per transaction). Tenant prefix enforced by wrappers for cache keys, object paths with ABAC session-tagged roles, filtered search aliases. Per-tenant KEKs for crypto-shredding. Gateway rate limits per tenant and fair queuing in workers. A generated cross-tenant test per route, a DB test that fails on tables without RLS, canary tenants in prod, and tenant_id on every log/audit line. Offer silo (own DB/cluster) as a paid tier for regulated customers.", he: "Tenant רק מה-token המאומת, נקבע פעם אחת ב-middleware ומועבר דרך context (כולל מעטפות של תורים). עמודת tenant_id בכל טבלת tenant עם RLS ב-Postgres (FORCE, role של האפליקציה עם NOBYPASSRLS, SET LOCAL בכל טרנזקציה). prefix של tenant נאכף ע\"י wrappers למפתחות cache, נתיבי אובייקטים עם roles מתויגים ב-ABAC, ו-filtered aliases בחיפוש. KEKs פר-tenant בשביל crypto-shredding. rate limits פר-tenant ב-gateway ו-fair queuing ב-workers. בדיקת cross-tenant שנוצרת לכל route, בדיקת DB שנכשלת על טבלאות בלי RLS, canary tenants בפרודקשן, ו-tenant_id על כל שורת לוג/audit. מציעים silo (DB/cluster משלהם) כ-tier בתשלום ללקוחות רגולטוריים." } },
     { q: { en: "When would you choose gVisor or Firecracker over plain containers?", he: "מתי תבחר ב-gVisor או Firecracker על פני קונטיינרים רגילים?" },
       a: { en: "When the code running is not yours: customer-supplied functions, CI jobs, notebooks, plugins, LLM agents executing tools. Plain containers share the host kernel, so one kernel exploit is a cross-tenant breach. gVisor intercepts syscalls in a user-space kernel (some I/O overhead, easy RuntimeClass switch); Firecracker/Kata give each workload its own lightweight VM with a hardware boundary. For first-party, trusted services the overhead usually isn't worth it.", he: "כשהקוד שרץ הוא לא שלך: functions שהלקוח מספק, CI jobs, notebooks, plugins, LLM agents שמריצים tools. קונטיינרים רגילים חולקים את ה-kernel של ה-host, אז exploit אחד ב-kernel הוא פריצה בין tenants. gVisor מיירט syscalls ב-kernel שרץ ב-user-space (קצת overhead ב-I/O, החלפה קלה דרך RuntimeClass); Firecracker/Kata נותנים לכל workload VM קל משלו עם גבול חומרה. לשירותים פנימיים ומהימנים בדרך כלל ה-overhead לא שווה את זה." } }
   ],
@@ -950,7 +950,7 @@ def test_list_never_mixes(tenant_a, tenant_b):
       options: [
         { en: "A query parameter, for flexibility", he: "מ-query parameter, בשביל גמישות" },
         { en: "The verified token or authenticated session", he: "מה-token המאומת או מה-session המאומת" },
-        { en: "The X-Tenant header the client sends", he: "מה-header ‏X-Tenant שהלקוח שולח" },
+        { en: "The X-Tenant header the client sends", he: "מה-header X-Tenant שהלקוח שולח" },
         { en: "The request body", he: "מה-body של הבקשה" }
       ], answer: 1,
       explain: { en: "Anything the client controls can be changed by the client. The tenant is an authorization fact, so it comes from the credential.", he: "כל מה שהלקוח שולט בו הלקוח יכול לשנות. ה-tenant הוא עובדת הרשאה, אז הוא מגיע מה-credential." } },
@@ -1046,9 +1046,9 @@ email_bidx  = hmac_sha256(bidx_key, "dana@acme.io")[:16]
 <tr><td>TLS in transit (בפנים mTLS)</td><td>האזנה, MITM ברשת</td><td>endpoint פרוץ</td></tr>
 <tr><td>Application / field-level</td><td>DBAs, dumps של DB, SQLi על עמודות אחרות, עותקים לאנליטיקה</td><td>process של אפליקציה פרוצה שמחזיק את המפתח</td></tr>
 <tr><td>Client-side / end-to-end</td><td>ספק השירות עצמו</td><td>חיפוש/עיבוד בצד השרת (אי אפשר לעשות עליו query)</td></tr>
-<tr><td>Confidential computing ‏(Nitro Enclaves, AMD SEV-SNP, Intel TDX)</td><td>מפעיל ה-host, ה-hypervisor, memory dumps</td><td>באגים בקוד שבתוך ה-enclave</td></tr>
+<tr><td>Confidential computing (Nitro Enclaves, AMD SEV-SNP, Intel TDX)</td><td>מפעיל ה-host, ה-hypervisor, memory dumps</td><td>באגים בקוד שבתוך ה-enclave</td></tr>
 </table>
-<p>בחירות בהצפנה ברמת שדה: <strong>randomized</strong> ‏(AES-GCM, ciphertext שונה בכל פעם, אי אפשר לעשות query) מול <strong>deterministic</strong> ‏(AES-SIV, אותו קלט ← אותו פלט, מאפשר חיפוש לפי שוויון אבל מדליף תדירויות). הדרך האמצעית הנפוצה היא הצפנה randomized ועוד <strong>blind index</strong> נפרד (HMAC של הערך המנורמל עם מפתח משלו) לחיפושים:</p>
+<p>בחירות בהצפנה ברמת שדה: <strong>randomized</strong> (AES-GCM, ciphertext שונה בכל פעם, אי אפשר לעשות query) מול <strong>deterministic</strong> (AES-SIV, אותו קלט ← אותו פלט, מאפשר חיפוש לפי שוויון אבל מדליף תדירויות). הדרך האמצעית הנפוצה היא הצפנה randomized ועוד <strong>blind index</strong> נפרד (HMAC של הערך המנורמל עם מפתח משלו) לחיפושים:</p>
 <pre>email_ct    = aes_gcm(dek, nonce, "dana@acme.io")  # randomized
 email_bidx  = hmac_sha256(bidx_key, "dana@acme.io")[:16]
 -- lookup:  WHERE email_bidx = :hmac_of_input
@@ -1102,7 +1102,7 @@ REVOKE ALL ON users FROM support_role;</pre>`
       }
     },
     {
-      h: { en: "Access governance: least privilege, JIT, break-glass, monitoring", he: "ניהול גישה: least privilege, ‏JIT, ‏break-glass, ניטור" },
+      h: { en: "Access governance: least privilege, JIT, break-glass, monitoring", he: "ניהול גישה: least privilege, JIT, break-glass, ניטור" },
       body: {
         en: `<ul>
 <li><strong>No standing access to restricted data.</strong> Engineers get read access to prod data through <strong>just-in-time</strong> requests: ticket + reason → approval (peer or owner) → time-boxed grant (1–8 h) → auto-revoke → recorded session. Tools: AWS IAM Identity Center + TEAM, Azure PIM, GCP PAM, Teleport, StrongDM, Indent.</li>
@@ -1122,7 +1122,7 @@ pgaudit.role = 'auditor'   # object-level audit via grants
 </ul>
 <blockquote>⚠️ Production tip: Review access quarterly with owners (SOC 2 / ISO 27001 will ask). Every grant should have an owner, a reason and an expiry — "temporary" admin rights granted in an incident two years ago are how many breaches escalate.</blockquote>`,
         he: `<ul>
-<li><strong>אין גישה קבועה למידע restricted.</strong> מהנדסים מקבלים גישת קריאה לנתוני prod דרך בקשות <strong>just-in-time</strong>: טיקט + סיבה ← אישור (עמית או בעלים) ← הרשאה מוגבלת בזמן (1–8 שעות) ← שלילה אוטומטית ← session מוקלט. כלים: AWS IAM Identity Center + TEAM, ‏Azure PIM, ‏GCP PAM, ‏Teleport, ‏StrongDM, ‏Indent.</li>
+<li><strong>אין גישה קבועה למידע restricted.</strong> מהנדסים מקבלים גישת קריאה לנתוני prod דרך בקשות <strong>just-in-time</strong>: טיקט + סיבה ← אישור (עמית או בעלים) ← הרשאה מוגבלת בזמן (1–8 שעות) ← שלילה אוטומטית ← session מוקלט. כלים: AWS IAM Identity Center + TEAM, Azure PIM, GCP PAM, Teleport, StrongDM, Indent.</li>
 <li><strong>Break-glass</strong>: role חירום חתום שאפשר להשתמש בו בלי אישור בזמן SEV1, שמקפיץ את צוות האבטחה ברגע השימוש, מקליט הכול ודורש review תוך 24 שעות.</li>
 <li><strong>Database activity monitoring</strong>: רושמים מי קרא מה. דוגמה ל-Postgres:</li>
 </ul>
@@ -1134,7 +1134,7 @@ pgaudit.role = 'auditor'   # object-level audit via grants
 -- ship to SIEM; alert on: SELECT * FROM users by a human,
 -- &gt;10k rows exported, access outside business hours</pre>
 <ul>
-<li><strong>DLP</strong> ‏(data loss prevention): סורקים ערוצי יציאה — מייל, Slack, העלאות ל-domains לא מוכרים, buckets ב-S3 שהפכו לציבוריים — בחיפוש אחרי מספרי כרטיס, תעודות זהות וסודות; חוסמים או מתריעים.</li>
+<li><strong>DLP</strong> (data loss prevention): סורקים ערוצי יציאה — מייל, Slack, העלאות ל-domains לא מוכרים, buckets ב-S3 שהפכו לציבוריים — בחיפוש אחרי מספרי כרטיס, תעודות זהות וסודות; חוסמים או מתריעים.</li>
 <li><strong>גישת שירותים</strong>: לכל שירות role משלו ב-DB עם ההרשאות המינימליות; רק שירות התשלומים יכול לעשות detokenize; האנליטיקה קוראת מ-replica שהוסר ממנה מידע מזהה.</li>
 </ul>
 <blockquote>⚠️ טיפ לפרודקשן: עוברים על ההרשאות כל רבעון עם הבעלים (SOC 2 / ISO 27001 ישאלו). לכל הרשאה צריכים להיות בעלים, סיבה ותאריך תפוגה — הרשאות admin "זמניות" שניתנו בתקלה לפני שנתיים הן הדרך שבה הרבה פריצות מסלימות.</blockquote>`
@@ -1164,11 +1164,11 @@ pgaudit.role = 'auditor'   # object-level audit via grants
 <tr><th>מידע</th><th>שמירה</th><th>מנגנון</th></tr>
 <tr><td>Access logs גולמיים עם IPs</td><td>30 יום</td><td>ILM באינדקס הלוגים / lifecycle rule ב-bucket</td></tr>
 <tr><td>טיקטים של support</td><td>שנתיים אחרי סגירה</td><td>job לילי, מוחק + רשומת audit</td></tr>
-<tr><td>חשבוניות</td><td>7 שנים (חוק המס)</td><td>אחסון WORM ‏(Object Lock במצב compliance)</td></tr>
+<tr><td>חשבוניות</td><td>7 שנים (חוק המס)</td><td>אחסון WORM (Object Lock במצב compliance)</td></tr>
 <tr><td>PII של חשבון סגור</td><td>30 יום, ואז מחיקה</td><td>workflow של מחיקה + shredding למפתח פר-משתמש/tenant</td></tr>
-<tr><td>גיבויים</td><td>35 יום PITR + ‏12 חודשיים</td><td>מוצפנים, account נפרד, פג תוקף אוטומטית</td></tr>
+<tr><td>גיבויים</td><td>35 יום PITR + 12 חודשיים</td><td>מוצפנים, account נפרד, פג תוקף אוטומטית</td></tr>
 </table>
-<p>מחיקה חייבת להגיע ל<strong>כל עותק</strong>: ה-DB הראשי, replicas, caches, אינדקסי חיפוש, ה-data warehouse, event streams ‏(tombstones עם compaction), לוגים, ML features, ספקים (שולחים בקשות מחיקה ל-subprocessors) וגיבויים. בגיבויים בדרך כלל מטפלים בכך שנותנים להם לפוג בתוך חלון זמן מתועד, או ב-crypto-shredding של המפתח פר-משתמש/tenant כך שהעותקים בגיבויים ישנים לא קריאים.</p>
+<p>מחיקה חייבת להגיע ל<strong>כל עותק</strong>: ה-DB הראשי, replicas, caches, אינדקסי חיפוש, ה-data warehouse, event streams (tombstones עם compaction), לוגים, ML features, ספקים (שולחים בקשות מחיקה ל-subprocessors) וגיבויים. בגיבויים בדרך כלל מטפלים בכך שנותנים להם לפוג בתוך חלון זמן מתועד, או ב-crypto-shredding של המפתח פר-משתמש/tenant כך שהעותקים בגיבויים ישנים לא קריאים.</p>
 <pre>-- S3 lifecycle: raw logs expire after 30 days
 { "Rules": [{ "ID": "raw-logs-30d", "Status": "Enabled",
   "Filter": { "Prefix": "raw/" },
@@ -1195,7 +1195,7 @@ pgaudit.role = 'auditor'   # object-level audit via grants
   handsOn: [
     { cmd: "psql -c \"SELECT table_name, column_name FROM information_schema.columns WHERE column_name ~* '(ssn|passport|card|iban|dob|phone|email)';\"", what: { en: "First pass at discovery: find columns whose names suggest personal or restricted data, then classify and tag them.", he: "מעבר ראשון של גילוי: מוצאים עמודות שהשמות שלהן מרמזים על מידע אישי או restricted, ואז מסווגים ומתייגים." } },
     { cmd: "aws s3api get-bucket-encryption --bucket my-bucket && aws s3api get-public-access-block --bucket my-bucket", what: { en: "Check default encryption (and whether it's SSE-KMS with your key) and that public access is blocked.", he: "בודקים הצפנת ברירת מחדל (והאם זה SSE-KMS עם המפתח שלך) ושגישה ציבורית חסומה." } },
-    { cmd: "aws macie2 create-classification-job --job-type ONE_TIME --name pii-scan --s3-job-definition '{\"bucketDefinitions\":[{\"accountId\":\"111122223333\",\"buckets\":[\"my-bucket\"]}]}'", what: { en: "Run an automated PII scan over a bucket (Amazon Macie) — the fastest way to learn where restricted data actually lives.", he: "מריצים סריקת PII אוטומטית על bucket ‏(Amazon Macie) — הדרך המהירה ביותר ללמוד איפה מידע restricted באמת יושב." } },
+    { cmd: "aws macie2 create-classification-job --job-type ONE_TIME --name pii-scan --s3-job-definition '{\"bucketDefinitions\":[{\"accountId\":\"111122223333\",\"buckets\":[\"my-bucket\"]}]}'", what: { en: "Run an automated PII scan over a bucket (Amazon Macie) — the fastest way to learn where restricted data actually lives.", he: "מריצים סריקת PII אוטומטית על bucket (Amazon Macie) — הדרך המהירה ביותר ללמוד איפה מידע restricted באמת יושב." } },
     { cmd: "aws s3api get-bucket-lifecycle-configuration --bucket my-logs", what: { en: "Verify that the retention you wrote in the policy is actually enforced on the bucket.", he: "מוודאים שמדיניות השמירה שכתבת באמת נאכפת על ה-bucket." } }
   ],
   mnemonic: {
@@ -1210,7 +1210,7 @@ pgaudit.role = 'auditor'   # object-level audit via grants
   ],
   interview: [
     { q: { en: "We store national ID numbers and need to search by them. How do you protect them?", he: "אנחנו שומרים מספרי תעודת זהות וצריכים לחפש לפיהם. איך אתה מגן עליהם?" },
-      a: { en: "First question whether we need the full number at all (maybe last 4 + a verification step). If yes: classify as restricted, encrypt at the application layer with envelope encryption and AAD bound to the record, add a blind index (HMAC with a separate key, normalized input) for exact-match search, restrict detokenize/decrypt to one service role, keep it out of logs and non-prod, pgaudit + alerts on bulk reads, JIT for humans, and a per-user/tenant key so erasure can crypto-shred. Document retention.", he: "קודם שואלים אם בכלל צריך את המספר המלא (אולי 4 ספרות אחרונות + שלב אימות). אם כן: מסווגים כ-restricted, מצפינים ברמת האפליקציה עם envelope encryption ו-AAD שקשור לרשומה, מוסיפים blind index ‏(HMAC עם מפתח נפרד, קלט מנורמל) לחיפוש התאמה מדויקת, מגבילים פענוח ל-role של שירות אחד, מוציאים מלוגים ומסביבות שאינן prod, pgaudit + התראות על קריאות בכמות, JIT לבני אדם, ומפתח פר-משתמש/tenant כך שמחיקה יכולה לעשות crypto-shredding. מתעדים את משך השמירה." } },
+      a: { en: "First question whether we need the full number at all (maybe last 4 + a verification step). If yes: classify as restricted, encrypt at the application layer with envelope encryption and AAD bound to the record, add a blind index (HMAC with a separate key, normalized input) for exact-match search, restrict detokenize/decrypt to one service role, keep it out of logs and non-prod, pgaudit + alerts on bulk reads, JIT for humans, and a per-user/tenant key so erasure can crypto-shred. Document retention.", he: "קודם שואלים אם בכלל צריך את המספר המלא (אולי 4 ספרות אחרונות + שלב אימות). אם כן: מסווגים כ-restricted, מצפינים ברמת האפליקציה עם envelope encryption ו-AAD שקשור לרשומה, מוסיפים blind index (HMAC עם מפתח נפרד, קלט מנורמל) לחיפוש התאמה מדויקת, מגבילים פענוח ל-role של שירות אחד, מוציאים מלוגים ומסביבות שאינן prod, pgaudit + התראות על קריאות בכמות, JIT לבני אדם, ומפתח פר-משתמש/tenant כך שמחיקה יכולה לעשות crypto-shredding. מתעדים את משך השמירה." } },
     { q: { en: "Tokenization vs encryption — when do you choose which?", he: "טוקניזציה מול הצפנה — מתי בוחרים מה?" },
       a: { en: "Tokenize when most systems only need a reference to the value (orders, refunds, analytics on last4) and you want those systems out of compliance scope — PCI is the classic case. Encrypt when the owning service must use the value itself frequently, or when the vault would become a latency/availability bottleneck. Often both: the vault encrypts internally, and everything else holds tokens.", he: "עושים טוקניזציה כשרוב המערכות צריכות רק הפניה לערך (הזמנות, החזרים, אנליטיקה על 4 ספרות אחרונות) ורוצים להוציא אותן מה-scope של ה-compliance — PCI הוא המקרה הקלאסי. מצפינים כשהשירות שמחזיק את המידע חייב להשתמש בערך עצמו לעתים קרובות, או כשה-vault היה הופך לצוואר בקבוק של latency/זמינות. לעתים קרובות גם וגם: ה-vault מצפין בפנים, וכל השאר מחזיקים tokens." } }
   ],
@@ -1242,7 +1242,7 @@ pgaudit.role = 'auditor'   # object-level audit via grants
     { q: { en: "A user requests erasure. Which store is most often forgotten?", he: "משתמש מבקש מחיקה. איזה store הכי הרבה פעמים נשכח?" },
       options: [
         { en: "The primary OLTP database", he: "ה-database הראשי של ה-OLTP" },
-        { en: "Secondary copies: search index, warehouse, event topics, logs, vendors and backups", he: "עותקים משניים: אינדקס חיפוש, warehouse, ‏event topics, לוגים, ספקים וגיבויים" },
+        { en: "Secondary copies: search index, warehouse, event topics, logs, vendors and backups", he: "עותקים משניים: אינדקס חיפוש, warehouse, event topics, לוגים, ספקים וגיבויים" },
         { en: "The user's browser", he: "הדפדפן של המשתמש" },
         { en: "DNS", he: "DNS" }
       ], answer: 1,
@@ -1253,10 +1253,10 @@ pgaudit.role = 'auditor'   # object-level audit via grants
 
 /* ------------------------------------------------------------------ */
 INFRA.glossary.push(
-  { term: "Envelope encryption", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Encrypt data locally with a per-object data key (DEK), and store that DEK wrapped by a key-encryption key (KEK) that never leaves the KMS/HSM.", he: "מצפינים נתונים מקומית עם data key ‏(DEK) לכל אובייקט, ושומרים את ה-DEK עטוף ב-key-encryption key ‏(KEK) שאף פעם לא יוצא מה-KMS/HSM." } },
+  { term: "Envelope encryption", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Encrypt data locally with a per-object data key (DEK), and store that DEK wrapped by a key-encryption key (KEK) that never leaves the KMS/HSM.", he: "מצפינים נתונים מקומית עם data key (DEK) לכל אובייקט, ושומרים את ה-DEK עטוף ב-key-encryption key (KEK) שאף פעם לא יוצא מה-KMS/HSM." } },
   { term: "Forward secrecy", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Session keys come from ephemeral key exchange (ECDHE), so stealing a server's long-term key later can't decrypt past recorded sessions.", he: "מפתחות הסשן נגזרים מ-key exchange זמני (ECDHE), כך שגניבת המפתח ארוך-הטווח של השרת בעתיד לא מאפשרת לפענח סשנים קודמים שהוקלטו." } },
   { term: "Certificate chain", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Leaf certificate → intermediate CA(s) → trusted root. Servers must send the leaf plus intermediates; clients trust only roots.", he: "תעודת leaf ← CA ביניים ← root מהימן. שרתים חייבים לשלוח את ה-leaf ועוד ה-intermediates; לקוחות סומכים רק על roots." } },
-  { term: "ACME", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Automated Certificate Management Environment (RFC 8555): the protocol Let's Encrypt and cert-manager use to prove domain control and issue/renew certificates automatically.", he: "Automated Certificate Management Environment ‏(RFC 8555): הפרוטוקול ש-Let's Encrypt ו-cert-manager משתמשים בו כדי להוכיח שליטה ב-domain ולהנפיק/לחדש תעודות אוטומטית." } },
+  { term: "ACME", track: "principal", lesson: "pr-applied-crypto-pki", def: { en: "Automated Certificate Management Environment (RFC 8555): the protocol Let's Encrypt and cert-manager use to prove domain control and issue/renew certificates automatically.", he: "Automated Certificate Management Environment (RFC 8555): הפרוטוקול ש-Let's Encrypt ו-cert-manager משתמשים בו כדי להוכיח שליטה ב-domain ולהנפיק/לחדש תעודות אוטומטית." } },
   { term: "IMDSv2", track: "principal", lesson: "pr-network-isolation-deep", def: { en: "AWS instance metadata service v2: requires a session token obtained by PUT, and with hop limit 1 blocks containers and SSRF from stealing instance credentials.", he: "גרסה 2 של שירות ה-metadata של AWS: דורשת session token שמתקבל ב-PUT, ועם hop limit 1 חוסמת מקונטיינרים ומ-SSRF לגנוב את ה-credentials של ה-instance." } },
   { term: "Lateral movement", track: "principal", lesson: "pr-network-isolation-deep", def: { en: "An attacker pivoting from the first compromised host to other systems inside the network; flat networks make it easy, segmentation and identity-based policy stop it.", he: "תוקף שקופץ מהמכונה הראשונה שנפרצה למערכות אחרות בתוך הרשת; רשתות שטוחות מקלות על זה, סגמנטציה ומדיניות מבוססת זהות עוצרות את זה." } },
   { term: "Microsegmentation", track: "principal", lesson: "pr-network-isolation-deep", def: { en: "Fine-grained, per-workload network policy (allow only declared flows between specific services) instead of broad trusted zones.", he: "מדיניות רשת מפורטת לכל workload (רק זרימות מוצהרות בין שירותים ספציפיים) במקום אזורים מהימנים רחבים." } },

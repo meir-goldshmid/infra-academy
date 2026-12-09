@@ -255,7 +255,7 @@ client.set_registered_model_alias("fraud", "champion", version=14)   # rollback 
       options: [
         { en: "The table name and the date the job ran", he: "שם הטבלה והתאריך שבו ה-job רץ" },
         { en: "A lakeFS commit, Iceberg snapshot id or DVC content hash logged on the run", he: "Commit של lakeFS, snapshot id של Iceberg או hash של DVC שנרשם על ה-run" },
-        { en: "The container image tag :latest", he: "ה-tag ‏:latest של ה-image" },
+        { en: "The container image tag :latest", he: "ה-tag :latest של ה-image" },
         { en: "The random seed", he: "ה-random seed" }
       ], answer: 1,
       explain: { en: "Only an immutable snapshot identifier pins the bytes. A table name plus date still reads whatever the table holds today.", he: "רק מזהה snapshot שאי אפשר לשנות נועץ את ה-bytes. שם טבלה ותאריך עדיין קוראים את מה שיש בטבלה היום." } }

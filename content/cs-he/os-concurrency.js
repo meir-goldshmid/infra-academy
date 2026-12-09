@@ -75,9 +75,9 @@ nonvoluntary_ctxt_switches:  88411  # preempted: time slice ran out</code></pre>
 <tr><td>FCFS</td><td>A, B, C</td><td>0, 24, 27</td><td>17 ms</td></tr>
 <tr><td>SJF</td><td>B, C, A</td><td>0, 3, 6</td><td>3 ms</td></tr></table>` },
         { type: 'input', q: 'jobs מגיעים בזמן 0 בסדר A=9, B=3, C=3 (ms). ב-FCFS, מה זמן ההמתנה הממוצע ב-ms?', answer: ['7'], placeholder: 'ms',
-          explain: 'A מחכה 0, B מחכה 9, C מחכה 9 + 3 = 12. ‏(0 + 9 + 12) / 3 = 7 ms.' },
+          explain: 'A מחכה 0, B מחכה 9, C מחכה 9 + 3 = 12. (0 + 9 + 12) / 3 = 7 ms.' },
         { type: 'input', q: 'אותם jobs (A=9, B=3, C=3), הפעם עם SJF. מה זמן ההמתנה הממוצע ב-ms?', answer: ['3'], placeholder: 'ms',
-          explain: 'SJF מריץ B, C, A. המתנות: 0, 3, 6. ‏(0 + 3 + 6) / 3 = 3 ms. אותה עבודה, פחות מחצי המתנה, רק משינוי הסדר.' },
+          explain: 'SJF מריץ B, C, A. המתנות: 0, 3, 6. (0 + 3 + 6) / 3 = 3 ms. אותה עבודה, פחות מחצי המתנה, רק משינוי הסדר.' },
         { type: 'learn', title: 'Round robin, עדיפויות ו-preemption', html: `
 <p><b>Round robin</b> נותן לכל task מוכן <b>time quantum</b> (נגיד 10 ms). כשה-quantum נגמר, timer interrupt עושה לו <b>preemption</b> (מפקיע ממנו את ה-CPU) ושולח אותו לסוף התור.</p>
 <ul><li>quantum קטן מדי: ה-CPU מבזבז את הזמן על context switches.</li>
@@ -94,7 +94,7 @@ nonvoluntary_ctxt_switches:  88411  # preempted: time slice ran out</code></pre>
 <p>מאז kernel 6.6 (2023), <b>EEVDF</b> מחליף את לוגיקת הבחירה של CFS: כל task מקבל חלק הוגן ועוד <b>virtual deadline</b>, וה-task הזכאי עם ה-deadline המוקדם ביותר רץ. אותו רעיון של הוגנות, latency טוב יותר ל-tasks קצרים ומתפרצים.</p>
 <p>Kubernetes ממופה ישירות על זה:</p>
 <ul><li><code>requests.cpu</code> → <code>cpu.weight</code> (חלק יחסי כשיש תחרות).</li>
-<li><code>limits.cpu</code> → <b>bandwidth quota</b> של CFS: ‏<code>cpu.max = "50000 100000"</code> אומר 50 ms של CPU לכל period של 100 ms. גמרת אותו מוקדם? ה-cgroup עובר <b>throttling</b> עד ה-period הבא.</li></ul>
+<li><code>limits.cpu</code> → <b>bandwidth quota</b> של CFS: <code>cpu.max = "50000 100000"</code> אומר 50 ms של CPU לכל period של 100 ms. גמרת אותו מוקדם? ה-cgroup עובר <b>throttling</b> עד ה-period הבא.</li></ul>
 <pre><code>$ cat /sys/fs/cgroup/cpu.stat
 nr_periods 12000
 nr_throttled 4100        # throttled in ~34% of periods!
@@ -103,7 +103,7 @@ throttled_usec 98000000</code></pre>` },
           explain: 'vruntime הכי קטן = ה-task שקיבל הכי מעט CPU (משוקלל) עד עכשיו, כלומר זה ש"חייבים לו" הכי הרבה. הכלל הפשוט הזה נותן הוגנות.' },
         { type: 'mcq', q: 'ל-Pod יש limits.cpu: 500m והוא מריץ 8 threads עמוסים. צריכת ה-CPU הממוצעת רק 30%, אבל ב-p99 latency יש קפיצות של בערך 80 ms. מה הסיבה הסבירה?',
           choices: ['ה-node עושה swapping', 'Throttling של CFS quota: שמונה threads שורפים את ה-quota של 50 ms תוך בערך 6 ms, ואז ה-cgroup מחכה ל-period הבא של 100 ms', 'יותר מדי page faults', 'Deadlock באפליקציה'], answer: 1,
-          explain: 'ה-quota הוא זמן CPU מצטבר של כל ה-threads. ‏8 threads × ~6 ms = 50 ms, ואז כל ה-cgroup קפוא עד סוף ה-period. הממוצעים נראים מצוין, ה-tail latency לא. בדוק nr_throttled ב-cpu.stat. הפתרון: להעלות או להוריד את ה-limit, או להתאים את מספר ה-threads ל-limit.' }
+          explain: 'ה-quota הוא זמן CPU מצטבר של כל ה-threads. 8 threads × ~6 ms = 50 ms, ואז כל ה-cgroup קפוא עד סוף ה-period. הממוצעים נראים מצוין, ה-tail latency לא. בדוק nr_throttled ב-cpu.stat. הפתרון: להעלות או להוריד את ה-limit, או להתאים את מספר ה-threads ל-limit.' }
       ]
     },
     // ------------------------------------------------------------------
@@ -125,7 +125,7 @@ throttled_usec 98000000</code></pre>` },
 <p>הליכה מלאה בעץ עולה 4 קריאות זיכרון לכל גישה. איטי מדי. אז ה-CPU שומר תרגומים אחרונים ב-<b>TLB</b> (Translation Lookaside Buffer): cache קטנטן של כמה אלפי רשומות לכל היותר.</p>
 <ul><li>TLB hit: תרגום בערך במחזור שעון אחד.</li>
 <li>TLB miss: הליכה בעץ (page walk), עשרות עד מאות מחזורים.</li></ul>
-<p><b>Huge pages</b> (‏2 MiB או 1 GiB) מאפשרים לרשומה אחת ב-TLB לכסות הרבה יותר זיכרון.</p>
+<p><b>Huge pages</b> (2 MiB או 1 GiB) מאפשרים לרשומה אחת ב-TLB לכסות הרבה יותר זיכרון.</p>
 <div class="dev">בגלל זה ב-Postgres יש <code>huge_pages = on</code>, ב-JVM יש <code>-XX:+UseLargePages</code>, ו-Kubernetes מאפשר לבקש <code>hugepages-2Mi</code> כ-resource. buffer pool של 64 GB צריך 16 מיליון רשומות עם דפים של 4 KiB, אבל רק 32,768 רשומות עם דפים של 2 MiB.</div>` },
         { type: 'input', q: 'עם דפים של 4 KiB (0x1000 bytes), מה מספר הדף של הכתובת הווירטואלית 0x3A7F? (ענה כמספר רגיל.)', answer: ['3', '0x3'], placeholder: 'מספר דף',
           explain: '0x3A7F / 0x1000 = 3, עם שארית 0xA7F. ב-hex זה קל: 3 הספרות הנמוכות (12 ביטים) הן ה-offset, וכל מה שמעליהן הוא מספר הדף.' },
@@ -137,7 +137,7 @@ throttled_usec 98000000</code></pre>` },
 <ul><li><b>Minor fault:</b> הדאטה כבר ב-RAM, ה-kernel רק ממפה אותו. נגיעה ראשונה בדף חדש של <code>malloc</code>, copy-on-write אחרי <code>fork()</code>, קובץ שכבר יושב ב-page cache. מיקרו-שניות.</li>
 <li><b>Major fault:</b> צריך לקרוא את הדאטה מהדיסק (swap, או <code>mmap</code> של קובץ שלא ב-cache). מילישניות על דיסק.</li>
 <li><b>גישה לא חוקית:</b> אין מיפוי בכלל, או כתיבה לזיכרון read-only ← <code>SIGSEGV</code>.</li></ul>
-<p><b>Thrashing</b>: כשסך ה-working set של כל התהליכים גדול מה-RAM, המערכת מבלה את הזמן בהעברת דפים אל ה-swap וממנו. ה-CPU נראה פנוי (<code>iowait</code> גבוה), ‏<code>si</code>/<code>so</code> ב-<code>vmstat</code> גבוהים, והכול זוחל.</p>
+<p><b>Thrashing</b>: כשסך ה-working set של כל התהליכים גדול מה-RAM, המערכת מבלה את הזמן בהעברת דפים אל ה-swap וממנו. ה-CPU נראה פנוי (<code>iowait</code> גבוה), <code>si</code>/<code>so</code> ב-<code>vmstat</code> גבוהים, והכול זוחל.</p>
 <div class="dev">היסטורית Kubernetes דרש swap כבוי, אז לחץ זיכרון נגמר אחרת: כשקונטיינר עובר את ה-<code>limits.memory</code> שלו, ה-OOM killer של ה-cgroup שולח <code>SIGKILL</code> וה-Pod מציג <code>OOMKilled</code>. ה-exit code הוא 128 + מספר ה-signal.</div>` },
         { type: 'mcq', q: 'תהליך קורא קובץ גדול דרך mmap בפעם הראשונה, והדאטה לא ב-page cache. איזה סוג fault קורה?',
           choices: ['Minor page fault', 'Major page fault', 'Segmentation fault', 'רק TLB miss, בלי fault'], answer: 1,
@@ -145,7 +145,7 @@ throttled_usec 98000000</code></pre>` },
         { type: 'tf', q: 'כל page fault אומר שיש באג בתוכנית והיא עומדת לקרוס.', answer: false,
           explain: 'Page faults הם דבר רגיל וקבוע: demand paging, copy-on-write וקבצים ממופים בזיכרון כולם נשענים עליהם. רק גישה לא חוקית הופכת ל-SIGSEGV.' },
         { type: 'input', q: 'קונטיינר נהרג על ידי ה-OOM killer עם SIGKILL (signal 9). איזה exit code יראה Kubernetes?', answer: ['137'], placeholder: 'exit code',
-          explain: '128 + 9 = 137. כשאתה רואה exit code 137 עם reason של OOMKilled, הקונטיינר עבר את ה-memory limit שלו. ‏143 (128 + 15) הוא SIGTERM, בדרך כלל כיבוי רגיל.' }
+          explain: '128 + 9 = 137. כשאתה רואה exit code 137 עם reason של OOMKilled, הקונטיינר עבר את ה-memory limit שלו. 143 (128 + 15) הוא SIGTERM, בדרך כלל כיבוי רגיל.' }
       ]
     },
     // ------------------------------------------------------------------
@@ -174,15 +174,15 @@ STORE [counter], r1   ; write</code></pre>
 <ul><li><b>Mutual exclusion:</b> לכל היותר thread אחד בפנים בכל רגע.</li>
 <li><b>Progress:</b> אם אף אחד לא בפנים, מי שרוצה להיכנס נכנס.</li>
 <li><b>Bounded waiting:</b> אף אחד לא מחכה לנצח.</li></ul>
-<p>פעולה היא <b>atomic</b> אם אף אחד לא יכול לראות אותה באמצע. ל-CPU יש פקודות אטומיות כמו <code>LOCK XADD</code> (חיבור אטומי) ו-<b>compare-and-swap</b> (CAS): "קבע את x לערך החדש רק אם x עדיין שווה לישן". ‏<code>atomic.AddInt64</code> של Go ו-<code>AtomicLong</code> של Java בנויים עליהן.</p>
+<p>פעולה היא <b>atomic</b> אם אף אחד לא יכול לראות אותה באמצע. ל-CPU יש פקודות אטומיות כמו <code>LOCK XADD</code> (חיבור אטומי) ו-<b>compare-and-swap</b> (CAS): "קבע את x לערך החדש רק אם x עדיין שווה לישן". <code>atomic.AddInt64</code> של Go ו-<code>AtomicLong</code> של Java בנויים עליהן.</p>
 <div class="callout">חלקים אטומיים לא הופכים רצף לאטומי. <code>if (!map.contains(k)) map.put(k, v)</code> הוא racy גם אם כל קריאה בנפרד thread-safe: thread אחר יכול להשתחל בין הבדיקה לפעולה.</div>` },
         { type: 'tf', q: 'Race conditions לא יכולים לקרות במכונה עם ליבה אחת, כי רק thread אחד רץ בכל רגע.', answer: false,
           explain: 'ה-scheduler יכול לעשות preemption ל-thread בין ה-LOAD ל-STORE ולהריץ thread אחר על אותה ליבה. מה שגורם ל-races זו השזירה, לא המקביליות.' },
-        { type: 'input', q: 'x = 0. ‏Thread A מריץ x = x + 1 ו-thread B מריץ x = x * 2, כל אחד כ-load, חישוב, store, בלי locks. כמה ערכים סופיים שונים של x אפשריים?', answer: ['3', 'three', 'שלושה', 'שלוש'], placeholder: 'כמות',
-          explain: 'A ואז B: ‏(0+1)×2 = 2. ‏B ואז A: ‏0×2+1 = 1. שניהם קוראים 0 ו-A כותב אחרון: 1. שניהם קוראים 0 ו-B כותב אחרון: 0. התוצאות האפשריות: {0, 1, 2}, כלומר 3 ערכים שונים.' },
+        { type: 'input', q: 'x = 0. Thread A מריץ x = x + 1 ו-thread B מריץ x = x * 2, כל אחד כ-load, חישוב, store, בלי locks. כמה ערכים סופיים שונים של x אפשריים?', answer: ['3', 'three', 'שלושה', 'שלוש'], placeholder: 'כמות',
+          explain: 'A ואז B: (0+1)×2 = 2. B ואז A: 0×2+1 = 1. שניהם קוראים 0 ו-A כותב אחרון: 1. שניהם קוראים 0 ו-B כותב אחרון: 0. התוצאות האפשריות: {0, 1, 2}, כלומר 3 ערכים שונים.' },
         { type: 'mcq', q: 'באיזה קטע קוד יש race מסוג TOCTOU (time-of-check to time-of-use) כששני תהליכים מריצים אותו במקביל?',
           choices: ['open(path, O_CREAT | O_EXCL)', 'if not os.path.exists(lock): open(lock, "w")', 'atomic.AddInt64(&n, 1)', 'mkdir lockdir (נכשל אם כבר קיים)'], answer: 1,
-          explain: 'שני התהליכים יכולים לראות "לא קיים" לפני שמישהו מהם יוצר את הקובץ, ושניהם בטוחים שה-lock שלהם. ‏O_EXCL ו-mkdir עושים את הבדיקה והיצירה בפעולת kernel אטומית אחת.' },
+          explain: 'שני התהליכים יכולים לראות "לא קיים" לפני שמישהו מהם יוצר את הקובץ, ושניהם בטוחים שה-lock שלהם. O_EXCL ו-mkdir עושים את הבדיקה והיצירה בפעולת kernel אטומית אחת.' },
         { type: 'learn', title: 'Races בתשתיות', html: `
 <p>Races הם לא רק עניין של threads. כל read-modify-write על state משותף יכול לאבד עדכונים:</p>
 <ul><li><b>Terraform:</b> שני pipelines מריצים <code>apply</code> על אותו state. בגלל זה ה-backends עושים <b>state locking</b> (טבלת lock ב-DynamoDB, או lockfile ב-S3).</li>
@@ -213,16 +213,16 @@ UPDATE stock SET qty = qty - 1 WHERE id = 7 AND qty &gt; 0;</code></pre>
 <pre><code>mu.Lock()
 balance += amount     // critical section
 mu.Unlock()</code></pre>
-<p>כללי אצבע: תשמור על ה-critical section <b>קצר</b>, אף פעם אל תעשה קריאות רשת בזמן שאתה מחזיק lock, ותמיד תשחרר בכל מסלול (<code>defer mu.Unlock()</code> ב-Go, ‏<code>try/finally</code> או <code>with lock:</code> בשפות אחרות).</p>` },
-        { type: 'mcq', q: 'Thread A מחזיק mutex (מסוג שמרדים). ‏Thread B קורא עליו ל-lock(). מה קורה ל-B?',
+<p>כללי אצבע: תשמור על ה-critical section <b>קצר</b>, אף פעם אל תעשה קריאות רשת בזמן שאתה מחזיק lock, ותמיד תשחרר בכל מסלול (<code>defer mu.Unlock()</code> ב-Go, <code>try/finally</code> או <code>with lock:</code> בשפות אחרות).</p>` },
+        { type: 'mcq', q: 'Thread A מחזיק mutex (מסוג שמרדים). Thread B קורא עליו ל-lock(). מה קורה ל-B?',
           choices: ['B מקבל שגיאה וממשיך', 'B נחסם: ה-kernel מרדים אותו עד שה-mutex משתחרר', 'A ו-B נכנסים שניהם ל-critical section', 'B לוקח בכוח את ה-mutex מ-A'], answer: 1,
           explain: 'B יורד מה-CPU לתור ההמתנה של ה-mutex. כש-A משחרר, B (או ממתין אחר) מתעורר. זה mutual exclusion בלי לבזבז CPU על המתנה.' },
         { type: 'learn', title: 'Semaphores: מונה עם חדר המתנה', html: `
 <p><b>Semaphore</b> הוא מספר שלם עם שתי פעולות אטומיות (Dijkstra, 1965):</p>
-<ul><li><code>wait()</code> ‏(P, acquire): אם הערך &gt; 0, מורידים אותו ב-1 וממשיכים. אם הוא 0, נחסמים.</li>
-<li><code>signal()</code> ‏(V, release): מעלים ב-1, ומעירים ממתין אחד אם יש.</li></ul>
+<ul><li><code>wait()</code> (P, acquire): אם הערך &gt; 0, מורידים אותו ב-1 וממשיכים. אם הוא 0, נחסמים.</li>
+<li><code>signal()</code> (V, release): מעלים ב-1, ומעירים ממתין אחד אם יש.</li></ul>
 <p><b>Counting semaphore</b> שמתחיל ב-N אומר "יש N מקומות פנויים". <b>Binary semaphore</b> מקבל רק 0 או 1. הוא נראה כמו mutex, אבל <b>אין לו owner</b>: כל thread יכול לעשות לו signal. זה הופך אותו לטוב לאיתות ("הדאטה מוכן"), אבל חלש יותר כ-lock (אין priority inheritance, אין בדיקה של "שוחרר על ידי ה-thread הלא נכון").</p>
-<div class="dev">אתה כבר מכיר את זה: <b>DB connection pool</b> עם <code>max=10</code> הוא counting semaphore של 10. בקשה מספר 11 נחסמת עד שמישהו מחזיר חיבור. ‏<code>maxUnavailable</code> ב-rolling update של Kubernetes ותקרת המקביליות של rate limiter הם אותו רעיון.</div>` },
+<div class="dev">אתה כבר מכיר את זה: <b>DB connection pool</b> עם <code>max=10</code> הוא counting semaphore של 10. בקשה מספר 11 נחסמת עד שמישהו מחזיר חיבור. <code>maxUnavailable</code> ב-rolling update של Kubernetes ותקרת המקביליות של rate limiter הם אותו רעיון.</div>` },
         { type: 'input', q: 'Counting semaphore מתחיל ב-5. שבעה threads קוראים כל אחד ל-wait(), ואף אחד לא קורא ל-signal(). כמה threads חסומים?', answer: ['2', 'two', 'שניים', 'שתיים'], placeholder: 'threads',
           explain: 'חמש הקריאות הראשונות ל-wait() מורידות את הערך מ-5 ל-0 ועוברות. threads מספר 6 ו-7 מוצאים 0 ונחסמים.' },
         { type: 'tf', q: 'Binary semaphore ו-mutex זהים לגמרי מכל בחינה.', answer: false,
@@ -238,7 +238,7 @@ mu.unlock()
 # producer side
 mu.lock(); queue.push(x); cv.signal(); mu.unlock()</code></pre>
 <p>תמיד תבדוק שוב את התנאי בתוך <b><code>while</code></b>, לא <code>if</code>: יש התעוררויות סתמיות (spurious wakeups), ו-consumer אחר אולי כבר חטף את הפריט.</p>
-<p><b>Monitor</b> אורז mutex וה-condition variables שלו יחד עם הדאטה שהם מגינים עליו. ‏<code>synchronized</code> עם <code>wait()</code>/<code>notify()</code> ב-Java הוא monitor. ב-Go בדרך כלל תשתמש ב-channel, שהוא בדיוק הדפוס הזה ארוז מראש.</p>` },
+<p><b>Monitor</b> אורז mutex וה-condition variables שלו יחד עם הדאטה שהם מגינים עליו. <code>synchronized</code> עם <code>wait()</code>/<code>notify()</code> ב-Java הוא monitor. ב-Go בדרך כלל תשתמש ב-channel, שהוא בדיוק הדפוס הזה ארוז מראש.</p>` },
         { type: 'order', q: 'סדר את השלבים של consumer נכון שמחכה על condition variable',
           items: ['lock(mu)', 'while queue is empty: cv.wait(mu)', 'item = queue.pop()', 'unlock(mu)'],
           explain: 'לוקחים את ה-lock, בודקים את התנאי בלולאה (wait משחרר את ה-lock בזמן השינה ותופס אותו מחדש כשמתעוררים), עושים את העבודה כשה-lock עדיין אצלך, ואז משחררים.' },
@@ -270,15 +270,15 @@ Thread 2: lock(B) ... lock(A)    # holds B, waits for A</code></pre>
 <ol><li><b>Mutual exclusion:</b> משאב יכול להיות מוחזק רק על ידי thread אחד.</li>
 <li><b>Hold and wait:</b> thread מחזיק משאב אחד בזמן שהוא מחכה לאחר.</li>
 <li><b>No preemption:</b> אי אפשר לקחת משאבים בכוח. רק המחזיק משחרר.</li>
-<li><b>Circular wait:</b> מעגל של "מחכה ל-": ‏T1 ← T2 ← ... ← T1.</li></ol>
+<li><b>Circular wait:</b> מעגל של "מחכה ל-": T1 ← T2 ← ... ← T1.</li></ol>
 <p>תשבור <b>אחד מהם</b>, ו-deadlock הופך לבלתי אפשרי.</p>` },
         { type: 'mcq', q: 'מה מהבאים הוא לא אחד מארבעת תנאי Coffman ל-deadlock?',
           choices: ['Mutual exclusion', 'Hold and wait', 'No preemption', 'Circular wait', 'Starvation'], answer: 4,
           explain: 'Starvation היא בעיה אחרת: thread מחכה בלי סוף בזמן שאחרים ממשיכים להתקדם. ב-deadlock אף אחד במעגל לא מתקדם.' },
         { type: 'learn', title: 'גרף הקצאת משאבים', html: `
 <p>מציירים threads כעיגולים ומשאבים כריבועים:</p>
-<ul><li><b>Request edge</b> ‏T ← R: ‏T מחכה ל-R.</li>
-<li><b>Assignment edge</b> ‏R ← T: ‏R מוחזק על ידי T.</li></ul>
+<ul><li><b>Request edge</b> T ← R: T מחכה ל-R.</li>
+<li><b>Assignment edge</b> R ← T: R מוחזק על ידי T.</li></ul>
 <p>T1 ← B ← T2 ← A ← T1 הוא מעגל, ולכן זה deadlock.</p>
 <ul><li>אם לכל משאב יש <b>מופע אחד</b>, מעגל אומר deadlock. נקודה.</li>
 <li>אם למשאבים יש <b>כמה מופעים</b> (נגיד 3 חיבורים ב-pool), מעגל הוא תנאי <i>הכרחי אבל לא מספיק</i>: thread מחוץ למעגל יכול לשחרר מופע ולשבור אותו.</li></ul>
@@ -299,8 +299,8 @@ HINT:   See server log for query details.</code></pre>
         { type: 'mcq', q: 'transfer(from, to) נועל את from ואז את to. קריאות מקבילות של transfer(A, B) ו-transfer(B, A) נתקעות לפעמים לנצח. מה התיקון הפשוט והחסין ביותר?',
           choices: ['להוסיף sleep בין שני ה-locks', 'תמיד לנעול קודם את החשבון עם ה-ID הקטן, בלי קשר לכיוון', 'להגדיל את ה-thread pool', 'לעשות retry להעברה כשהיא איטית'], answer: 1,
           explain: 'סדר נעילה גלובלי מעלים את ה-circular wait: שתי ההעברות נועלות עכשיו קודם את A, אז אחת פשוט מחכה לשנייה. אותו טריק עובד ב-SQL: לעדכן שורות בסדר עקבי (למשל ORDER BY id) כדי להימנע מ-deadlocks ב-DB.' },
-        { type: 'input', q: 'אלגוריתם הבנקאי: 12 יחידות בסך הכול. ‏P1 מחזיק 5 (מקסימום 10), ‏P2 מחזיק 2 (מקסימום 4), ‏P3 מחזיק 2 (מקסימום 9). כמה יחידות פנויות כרגע?', answer: ['3', 'three', 'שלוש', 'שלושה'], placeholder: 'יחידות',
-          explain: '12 − (5 + 2 + 2) = 3. הצרכים שנשארו: P1 צריך 5, ‏P2 צריך 2, ‏P3 צריך 7.' },
+        { type: 'input', q: 'אלגוריתם הבנקאי: 12 יחידות בסך הכול. P1 מחזיק 5 (מקסימום 10), P2 מחזיק 2 (מקסימום 4), P3 מחזיק 2 (מקסימום 9). כמה יחידות פנויות כרגע?', answer: ['3', 'three', 'שלוש', 'שלושה'], placeholder: 'יחידות',
+          explain: '12 − (5 + 2 + 2) = 3. הצרכים שנשארו: P1 צריך 5, P2 צריך 2, P3 צריך 7.' },
         { type: 'order', q: 'אותו מצב (3 פנויות; צרכים: P1=5, P2=2, P3=7). סדר את התהליכים ב-safe sequence',
           items: ['P2', 'P1', 'P3'],
           explain: 'רק P2 נכנס ב-3. הוא מסיים ומחזיר את ה-4 שלו ← 5 פנויות. עכשיו P1 (צריך 5) יכול לסיים ומחזיר 10 ← 10 פנויות. ואז P3 (צריך 7) מסיים. קיים safe sequence, אז המצב בטוח.' },
@@ -327,18 +327,18 @@ consumer:  full.wait();  mutex.lock(); x = buf.take(); mutex.unlock(); empty.sig
 <div class="dev">אתה משתמש בזה בכל מקום: buffered channel ב-Go (<code>make(chan Job, 100)</code>), טופיק ב-Kafka עם consumer lag, ה-<b>workqueue</b> של controller ב-Kubernetes (ה-informers מייצרים מפתחות של אובייקטים, ו-worker goroutines צורכים אותם), log shippers עם buffer בזיכרון.</div>` },
         { type: 'mcq', q: 'החלפת תור חסום בתור לא חסום "כדי שה-producers אף פעם לא ייחסמו". ה-consumers איטיים מה-producers. מה קורה?',
           choices: ['ה-throughput עולה לנצח', 'התור גדל בלי גבול עד שלתהליך נגמר הזיכרון, וה-latency גדל יחד איתו', 'ה-consumers מאיצים אוטומטית', 'שום דבר לא משתנה'], answer: 1,
-          explain: 'תור לא חסום לא מעלים את העומס, הוא רק מסתיר אותו. הזיכרון וזמן ההמתנה בתור גדלים עד שמשהו חוטף OOMKilled. ‏buffer חסום הופך עומס יתר ל-backpressure שהקוראים יכולים לראות.' },
+          explain: 'תור לא חסום לא מעלים את העומס, הוא רק מסתיר אותו. הזיכרון וזמן ההמתנה בתור גדלים עד שמשהו חוטף OOMKilled. buffer חסום הופך עומס יתר ל-backpressure שהקוראים יכולים לראות.' },
         { type: 'input', q: 'Bounded buffer בקיבולת 10 משתמש ב-semaphores בשם empty ו-full. כרגע יש בו 4 פריטים ואף אחד לא באמצע פעולה. מה הערך של empty?', answer: ['6', 'six', 'שש', 'שישה'], placeholder: 'ערך',
-          explain: 'empty סופר מקומות פנויים: 10 − 4 = 6. ‏full סופר מקומות תפוסים: 4. האינווריאנטה: empty + full = קיבולת (כשאין פעולה באמצע).' },
+          explain: 'empty סופר מקומות פנויים: 10 − 4 = 6. full סופר מקומות תפוסים: 4. האינווריאנטה: empty + full = קיבולת (כשאין פעולה באמצע).' },
         { type: 'learn', title: 'Readers / writers', html: `
-<p>הרבה threads יכולים <b>לקרוא</b> במקביל, אבל <b>writer</b> צריך את הדאטה לעצמו. ‏<b>Read-write lock</b> (<code>sync.RWMutex</code>, ‏<code>pthread_rwlock_t</code>) עושה בדיוק את זה.</p>
+<p>הרבה threads יכולים <b>לקרוא</b> במקביל, אבל <b>writer</b> צריך את הדאטה לעצמו. <b>Read-write lock</b> (<code>sync.RWMutex</code>, <code>pthread_rwlock_t</code>) עושה בדיוק את זה.</p>
 <ul><li><b>העדפת readers:</b> readers חדשים מצטרפים כל עוד אחרים קוראים. זרם קבוע של readers יכול <b>להרעיב את ה-writer</b>.</li>
 <li><b>העדפת writers:</b> ברגע ש-writer מחכה, readers חדשים עומדים מאחוריו בתור. ה-writers לא מורעבים, אבל ה-readers מחכים יותר.</li></ul>
 <p>Databases עוקפים חלק גדול מזה עם <b>MVCC</b>: ב-Postgres ה-readers רואים snapshot ולא חוסמים writers בכלל. אבל שינויי schema עדיין צריכים locks חזקים.</p>
 <div class="dev">התקלה הקלאסית ב-Postgres: <code>SELECT</code> ארוך של אנליטיקה רץ. מיגרציה מריצה <code>ALTER TABLE</code> ומחכה ל-lock מסוג <code>ACCESS EXCLUSIVE</code>. עכשיו כל <code>SELECT</code> חדש על הטבלה עומד בתור <b>מאחורי ה-ALTER שמחכה</b>, והאתר נופל. הפתרון: <code>SET lock_timeout = '3s'</code> במיגרציות, ו-retry.</div>` },
         { type: 'mcq', q: 'בתקלה הזו, למה SELECTs פשוטים וחדשים נחסמים, למרות שה-ALTER TABLE עוד לא קיבל את ה-lock שלו?',
           choices: ['SELECT תמיד צריך lock בלעדי', 'בקשות lock עומדות בתור לפי הסדר: ה-SELECTs החדשים מתנגשים עם בקשת ה-ACCESS EXCLUSIVE שמחכה, אז הם עומדים מאחוריה', 'ה-SELECT הארוך הפיל את השרת', 'MVCC כבוי בזמן מיגרציות'], answer: 1,
-          explain: 'Postgres מחלק locks בהוגנות. ה-lock של ה-SELECT החדש מסתדר עם ה-SELECT שרץ, אבל לא עם ה-ALTER שמחכה לפניו בתור, אז הוא מחכה. ‏writer אחד שמחכה הופך ל-outage מלא. ‏lock_timeout גורם ל-ALTER לוותר במקום זה.' },
+          explain: 'Postgres מחלק locks בהוגנות. ה-lock של ה-SELECT החדש מסתדר עם ה-SELECT שרץ, אבל לא עם ה-ALTER שמחכה לפניו בתור, אז הוא מחכה. writer אחד שמחכה הופך ל-outage מלא. lock_timeout גורם ל-ALTER לוותר במקום זה.' },
         { type: 'learn', title: 'הפילוסופים הסועדים', html: `
 <p>חמישה פילוסופים יושבים סביב שולחן עגול, עם מזלג אחד בין כל שניים. כדי לאכול, פילוסוף צריך את <b>שני</b> המזלגות שלידו. אם כולם מרימים את המזלג השמאלי באותו רגע, כולם מחכים למזלג הימני לנצח: <b>deadlock</b> (כל ארבעת תנאי Coffman מתקיימים).</p>
 <p>פתרונות, כל אחד שובר תנאי אחד:</p>

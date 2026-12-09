@@ -147,10 +147,10 @@ $ echo "test" &gt; /dev/null       # the black hole</pre>
   diagram: "/\n├── etc/        config (nginx/, ssh/, fstab, hosts)\n├── var/\n│   ├── log/    logs  ← 'why did it crash?'\n│   └── lib/    app state (docker/, postgresql/) ← 'why is disk full?'\n├── proc/       live process & kernel info (virtual)\n├── tmp/        scratch, wiped on reboot\n├── home/       users\n├── opt/        self-contained 3rd-party apps\n├── usr/bin/    binaries (usr/local/bin = yours)\n└── dev/        devices (sda, null, urandom)",
   handsOn: [
     { cmd: "ls -lahtr /var/log", what: { en: "Long listing incl. hidden files, human sizes, oldest first — the newest log lands right above your prompt.", he: "רשימה מלאה כולל קבצים נסתרים, גדלים קריאים, מהישן לחדש — הלוג הכי חדש נוחת ממש מעל ה-prompt." } },
-    { cmd: "find / -xdev -type f -size +500M -exec ls -lh {} + 2>/dev/null", what: { en: "Find files over 500MB on the root filesystem only (-xdev skips other mounts), with sizes.", he: "מוצא קבצים מעל 500MB רק ב-filesystem של / (‏-xdev מדלג על mounts אחרים), עם הגדלים." } },
+    { cmd: "find / -xdev -type f -size +500M -exec ls -lh {} + 2>/dev/null", what: { en: "Find files over 500MB on the root filesystem only (-xdev skips other mounts), with sizes.", he: "מוצא קבצים מעל 500MB רק ב-filesystem של / (-xdev מדלג על mounts אחרים), עם הגדלים." } },
     { cmd: "find /var/log -name '*.gz' -mtime +30 -delete", what: { en: "Delete compressed logs older than 30 days. Run it without -delete first to preview.", he: "מוחק לוגים דחוסים ישנים מ-30 יום. תריץ קודם בלי -delete כדי לראות מה ייפול." } },
     { cmd: "find . -type f -mmin -15", what: { en: "Which files changed in the last 15 minutes? Great for 'what did that deploy touch?'", he: "אילו קבצים השתנו ב-15 הדקות האחרונות? מעולה לשאלה 'מה ה-deploy הזה נגע?'" } },
-    { cmd: "ln -sfn /opt/app/releases/v43 /opt/app/current", what: { en: "Atomically repoint the 'current' symlink to a new release (-n treats an existing link-to-dir as a file).", he: "מעביר את ה-symlink של current לגרסה חדשה באופן אטומי (‏-n מתייחס ל-link קיים לתיקייה כקובץ)." } },
+    { cmd: "ln -sfn /opt/app/releases/v43 /opt/app/current", what: { en: "Atomically repoint the 'current' symlink to a new release (-n treats an existing link-to-dir as a file).", he: "מעביר את ה-symlink של current לגרסה חדשה באופן אטומי (-n מתייחס ל-link קיים לתיקייה כקובץ)." } },
     { cmd: "stat -c '%n %s bytes, inode %i, modified %y' /etc/nginx/nginx.conf", what: { en: "Show exact size, inode and last-modified time of a file in a custom format.", he: "מציג גודל מדויק, inode וזמן שינוי אחרון של קובץ בפורמט מותאם." } },
     { cmd: "tree -L 2 -d /etc/nginx", what: { en: "Draw only the directory structure, two levels deep.", he: "מצייר רק את מבנה התיקיות, שתי רמות לעומק." } },
     { cmd: "cp -a /etc/nginx /etc/nginx.bak-$(date +%F)", what: { en: "Back up a config dir with perms and timestamps preserved, dated suffix (e.g. nginx.bak-2026-11-12).", he: "גיבוי של תיקיית קונפיג עם שמירת הרשאות ו-timestamps, עם תאריך בשם (למשל nginx.bak-2026-11-12)." } },
@@ -158,7 +158,7 @@ $ echo "test" &gt; /dev/null       # the black hole</pre>
   ],
   mnemonic: {
     en: "\"Every Valuable Process Talks Home Often\": /Etc config, /Var logs, /Proc live, /Tmp trash, /Home users, /Opt apps. And find's age: +N = older than N days (plus = past), -N = newer.",
-    he: "\"אֶתֶר־וַר־פְּרוֹק\": /etc = הוראות, /var = מה שמשתנה (לוגים), /proc = מה שקורה עכשיו. ולגבי find: ‎+N = ותיק מ-N ימים (פלוס = עבר), ‎-N = חדש מ-N."
+    he: "\"אֶתֶר־וַר־פְּרוֹק\": /etc = הוראות, /var = מה שמשתנה (לוגים), /proc = מה שקורה עכשיו. ולגבי find: +N = ותיק מ-N ימים (פלוס = עבר), -N = חדש מ-N."
   },
   pitfalls: [
     { en: "rm -rf with an unset variable or a stray space (rm -rf / tmp/x) — always preview with ls and use ${VAR:?} in scripts.", he: "rm -rf עם משתנה ריק או רווח מיותר (rm -rf / tmp/x) — תמיד תבדוק קודם עם ls ותשתמש ב-${VAR:?} בסקריפטים." },
@@ -172,15 +172,15 @@ $ echo "test" &gt; /dev/null       # the black hole</pre>
     { q: { en: "What does 'everything is a file' mean in Linux? Give examples.", he: "מה המשמעות של 'הכל זה קובץ' ב-Linux? תן דוגמאות." },
       a: { en: "Devices, processes, kernel tunables, sockets and pipes are exposed through the file API: /dev/sda is a disk, /proc/PID/ shows a process's fds and memory, /sys exposes hardware, /proc/sys/net/... are tunables you can echo into. So the same tools (cat, ls, echo >) work on all of them.", he: "devices, תהליכים, פרמטרים של ה-kernel, sockets ו-pipes חשופים דרך ה-API של קבצים: /dev/sda זה דיסק, /proc/PID/ מראה fds וזיכרון של תהליך, /sys חושף חומרה, ו-/proc/sys/net/... זה tunables שאפשר לעשות להם echo. אז אותם כלים (cat, ls, echo >) עובדים על כולם." } },
     { q: { en: "How would you find all files larger than 1GB modified in the last day?", he: "איך תמצא את כל הקבצים מעל 1GB ששונו ביום האחרון?" },
-      a: { en: "find / -xdev -type f -size +1G -mtime -1 -exec ls -lh {} + 2>/dev/null. -xdev keeps it on one filesystem, -mtime -1 means less than 1 day old, and {} + batches the ls calls.", he: "find / -xdev -type f -size +1G -mtime -1 -exec ls -lh {} + 2>/dev/null. ‏-xdev משאיר אותו על filesystem אחד, ‏-mtime -1 זה פחות מיום, ו-{} + מקבץ את קריאות ה-ls." } }
+      a: { en: "find / -xdev -type f -size +1G -mtime -1 -exec ls -lh {} + 2>/dev/null. -xdev keeps it on one filesystem, -mtime -1 means less than 1 day old, and {} + batches the ls calls.", he: "find / -xdev -type f -size +1G -mtime -1 -exec ls -lh {} + 2>/dev/null. -xdev משאיר אותו על filesystem אחד, -mtime -1 זה פחות מיום, ו-{} + מקבץ את קריאות ה-ls." } }
   ],
   quiz: [
     { q: { en: "Where would you look first for nginx's configuration?", he: "איפה תחפש קודם את הקונפיגורציה של nginx?" },
       options: [ { en: "/var/lib/nginx", he: "/var/lib/nginx" }, { en: "/etc/nginx", he: "/etc/nginx" }, { en: "/usr/bin/nginx", he: "/usr/bin/nginx" }, { en: "/proc/nginx", he: "/proc/nginx" } ],
-      answer: 1, explain: { en: "/etc holds system-wide configuration. /var/lib is state, /usr/bin is the binary, /proc is per-PID, not per-name.", he: "‏/etc מחזיק קונפיגורציה של המערכת. ‏/var/lib זה state, ‏/usr/bin זה הבינארי, ו-/proc מסודר לפי PID ולא לפי שם." } },
+      answer: 1, explain: { en: "/etc holds system-wide configuration. /var/lib is state, /usr/bin is the binary, /proc is per-PID, not per-name.", he: "/etc מחזיק קונפיגורציה של המערכת. /var/lib זה state, /usr/bin זה הבינארי, ו-/proc מסודר לפי PID ולא לפי שם." } },
     { q: { en: "What does find /var/log -mtime +7 match?", he: "מה find /var/log -mtime +7 מוצא?" },
       options: [ { en: "Files modified in the last 7 days", he: "קבצים ששונו ב-7 הימים האחרונים" }, { en: "Files modified more than 7 days ago", he: "קבצים ששונו לפני יותר מ-7 ימים" }, { en: "Files larger than 7 blocks", he: "קבצים גדולים מ-7 בלוקים" }, { en: "Files accessed exactly 7 days ago", he: "קבצים שנקראו בדיוק לפני 7 ימים" } ],
-      answer: 1, explain: { en: "+N means 'more than N days ago' (older); -N means newer than N days.", he: "‏+N אומר 'לפני יותר מ-N ימים' (ישן יותר); ‏-N אומר חדש מ-N ימים." } },
+      answer: 1, explain: { en: "+N means 'more than N days ago' (older); -N means newer than N days.", he: "+N אומר 'לפני יותר מ-N ימים' (ישן יותר); -N אומר חדש מ-N ימים." } },
     { q: { en: "Why is '-exec cmd {} +' usually faster than '-exec cmd {} \\;'?", he: "למה '-exec cmd {} +' בדרך כלל מהיר יותר מ-'-exec cmd {} \\;'?" },
       options: [ { en: "It runs commands in parallel threads", he: "הוא מריץ פקודות ב-threads מקבילים" }, { en: "It passes many files to a single invocation instead of one process per file", he: "הוא מעביר הרבה קבצים להרצה אחת במקום תהליך לכל קובץ" }, { en: "It skips files it can't read", he: "הוא מדלג על קבצים שהוא לא יכול לקרוא" }, { en: "It caches results in locate's database", he: "הוא שומר תוצאות ב-DB של locate" } ],
       answer: 1, explain: { en: "Spawning a process per file is expensive; + appends as many paths as fit on one command line, like xargs.", he: "להרים תהליך לכל קובץ זה יקר; + מצרף כמה שיותר נתיבים לשורת פקודה אחת, כמו xargs." } },
@@ -252,7 +252,7 @@ $ umask
 <tr><th>Mode</th><th>מחרוזת</th><th>שימוש נפוץ</th></tr>
 <tr><td>755</td><td>rwxr-xr-x</td><td>סקריפטים, בינאריים, תיקיות</td></tr>
 <tr><td>644</td><td>rw-r--r--</td><td>קבצים רגילים, קונפיגים</td></tr>
-<tr><td>600</td><td>rw-------</td><td>מפתחות פרטיים, secrets, ‏.env</td></tr>
+<tr><td>600</td><td>rw-------</td><td>מפתחות פרטיים, secrets, .env</td></tr>
 <tr><td>700</td><td>rwx------</td><td>התיקייה <code>~/.ssh</code></td></tr>
 </table>
 <pre>$ chmod 600 ~/.ssh/id_ed25519
@@ -316,7 +316,7 @@ drwx------ deploy deploy app        &lt;-- here: no x for others
 drwxr-xr-x deploy deploy config
 -rw-r--r-- deploy deploy db.yml</pre>
 <p><code>namei -l</code> הולך על הנתיב ומראה הרשאות בכל רמה — בדרך כלל האשם הוא תיקיית אב. אם ההרשאות נראות תקינות וזה עדיין נכשל, תחשוד ב-SELinux/AppArmor (<code>ls -Z</code>, <code>ausearch -m avc</code>) או ב-mount שהוא read-only/noexec.</p>
-<p>SSH פרנואידי בכוונה: אם המפתח הפרטי שלך קריא לאחרים, <code>ssh</code> מסרב להשתמש בו עם <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. בצד השרת, <code>sshd</code> מתעלם מ-<code>authorized_keys</code> אם <code>~</code>, ‏<code>~/.ssh</code> או הקובץ עצמו writable ל-group/world (‏StrictModes). התיקון: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
+<p>SSH פרנואידי בכוונה: אם המפתח הפרטי שלך קריא לאחרים, <code>ssh</code> מסרב להשתמש בו עם <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. בצד השרת, <code>sshd</code> מתעלם מ-<code>authorized_keys</code> אם <code>~</code>, <code>~/.ssh</code> או הקובץ עצמו writable ל-group/world (StrictModes). התיקון: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
 <blockquote>⚠️ טיפ לפרודקשן: <code>chmod -R 777</code> "כדי שיעבוד" אף פעם לא התיקון. זה מסתיר את הבעיה האמיתית והופך תיקיית קונפיג למשהו שכל תהליך פרוץ יכול לשכתב.</blockquote>`
       }
     }
@@ -402,7 +402,7 @@ user_id=4411
 user_id=93
 $ grep -B 5 -A 20 "OutOfMemoryError" app.log   # 5 lines before, 20 after</pre>
 <p><code>-o</code> prints only the match (perfect for feeding into <code>sort | uniq -c</code>), <code>-l</code> prints only filenames, <code>-w</code> matches whole words. <code>zgrep</code> searches <code>.gz</code> logs without unpacking.</p>`,
-        he: `<p><code>cat</code> לקבצים קטנים, <code>less</code> לגדולים (<code>/pattern</code> חיפוש, <code>n</code> הבא, <code>G</code> לסוף, <code>F</code> מעקב כמו tail -f). <code>head -n 20</code> / <code>tail -n 50</code> לקצוות, ו-<code>tail -F</code> כדי לעקוב אחרי לוג <em>גם אחרי rotation</em> (‏<code>-f</code> קטן ממשיך להסתכל על הקובץ הישן ששינה שם).</p>
+        he: `<p><code>cat</code> לקבצים קטנים, <code>less</code> לגדולים (<code>/pattern</code> חיפוש, <code>n</code> הבא, <code>G</code> לסוף, <code>F</code> מעקב כמו tail -f). <code>head -n 20</code> / <code>tail -n 50</code> לקצוות, ו-<code>tail -F</code> כדי לעקוב אחרי לוג <em>גם אחרי rotation</em> (<code>-f</code> קטן ממשיך להסתכל על הקובץ הישן ששינה שם).</p>
 <pre>$ grep -i "error" app.log              # case-insensitive
 $ grep -rn "DB_HOST" /etc/myapp/        # recursive, with line numbers
 $ grep -v "healthcheck" access.log      # invert: hide noise
@@ -414,11 +414,11 @@ user_id=4411
 user_id=4411
 user_id=93
 $ grep -B 5 -A 20 "OutOfMemoryError" app.log   # 5 lines before, 20 after</pre>
-<p><code>-o</code> מדפיס רק את ההתאמה (מושלם להזנה ל-<code>sort | uniq -c</code>), ‏<code>-l</code> רק שמות קבצים, ‏<code>-w</code> מילים שלמות. <code>zgrep</code> מחפש בלוגים <code>.gz</code> בלי לפתוח אותם.</p>`
+<p><code>-o</code> מדפיס רק את ההתאמה (מושלם להזנה ל-<code>sort | uniq -c</code>), <code>-l</code> רק שמות קבצים, <code>-w</code> מילים שלמות. <code>zgrep</code> מחפש בלוגים <code>.gz</code> בלי לפתוח אותם.</p>`
       }
     },
     {
-      h: { en: "Pipes & redirection: >, >>, 2>&1, /dev/null, tee", he: "Pipes ו-redirection: ‏>, ‏>>, ‏2>&1, ‏/dev/null, tee" },
+      h: { en: "Pipes & redirection: >, >>, 2>&1, /dev/null, tee", he: "Pipes ו-redirection: >, >>, 2>&1, /dev/null, tee" },
       body: {
         en: `<p>Every process has three streams: <strong>0 stdin</strong>, <strong>1 stdout</strong>, <strong>2 stderr</strong>. <code>|</code> connects stdout of the left to stdin of the right.</p>
 <pre>$ cmd &gt; out.txt            # stdout to file (truncate!)
@@ -432,7 +432,7 @@ $ ./deploy.sh | tee deploy.log   # see it AND save it
 $ echo "10.0.0.5 db" | sudo tee -a /etc/hosts</pre>
 <p>Order matters: <code>2&gt;&amp;1 &gt; file</code> sends stderr to the <em>terminal</em> (where stdout pointed at that moment) and only stdout to the file. Read <code>2&gt;&amp;1</code> as "make fd 2 a copy of fd 1 <em>as it is right now</em>".</p>
 <blockquote>⚠️ Production tip: <code>&gt; file</code> truncates first. <code>sort file &gt; file</code> gives you an empty file. Write to a temp file and <code>mv</code>, or use <code>sponge</code> from moreutils.</blockquote>`,
-        he: `<p>לכל תהליך יש שלושה streams: ‏<strong>0 stdin</strong>, ‏<strong>1 stdout</strong>, ‏<strong>2 stderr</strong>. ה-<code>|</code> מחבר את ה-stdout של השמאלי ל-stdin של הימני.</p>
+        he: `<p>לכל תהליך יש שלושה streams: <strong>0 stdin</strong>, <strong>1 stdout</strong>, <strong>2 stderr</strong>. ה-<code>|</code> מחבר את ה-stdout של השמאלי ל-stdin של הימני.</p>
 <pre>$ cmd &gt; out.txt            # stdout to file (truncate!)
 $ cmd &gt;&gt; out.txt           # append
 $ cmd 2&gt; err.txt           # only stderr
@@ -503,7 +503,7 @@ $ awk '{sum += $10} END {print sum/1024/1024 " MB"}' access.log
 18342.7 MB
 $ awk -F: '$3 &gt;= 1000 {print $1}' /etc/passwd         # human users
 $ awk '{c[$9]++} END {for (s in c) print s, c[s]}' access.log</pre>
-<p><strong>xargs</strong> הופך שורות מ-stdin לארגומנטים: <code>-n1</code> אחד לכל קריאה, <code>-P8</code> שמונה במקביל, <code>-I{}</code> placeholder, ‏<code>-0</code> הולך יחד עם <code>find -print0</code> לשמות קבצים עם רווחים.</p>
+<p><strong>xargs</strong> הופך שורות מ-stdin לארגומנטים: <code>-n1</code> אחד לכל קריאה, <code>-P8</code> שמונה במקביל, <code>-I{}</code> placeholder, <code>-0</code> הולך יחד עם <code>find -print0</code> לשמות קבצים עם רווחים.</p>
 <pre>$ cat hosts.txt | xargs -P10 -I{} ssh {} uptime
 $ find . -name "*.log" -print0 | xargs -0 gzip</pre>
 <p><strong>jq</strong> זה awk ל-JSON:</p>
@@ -529,7 +529,7 @@ $ awk '{print $7}' access.log | cut -d'?' -f1 | sort | uniq -c | sort -rn | head
 $ tail -F access.log | awk '$9 &gt;= 500 {print $9, $7}'                  # live 5xx stream</pre>
 <p>The 5xx-per-minute trick works without sorting because log lines are already time-ordered, so equal minutes are adjacent.</p>
 <blockquote>💡 Real world: during an incident, the top-IPs one-liner answers "are we being scraped/attacked or is it real traffic?" in 3 seconds — long before the dashboard finishes loading.</blockquote>`,
-        he: `<p>פורמט combined: ‏<code>$1</code> IP, ‏<code>$4</code> <code>[12/Nov/2026:14:03:22</code>, ‏<code>$7</code> path, ‏<code>$9</code> status, ‏<code>$10</code> bytes.</p>
+        he: `<p>פורמט combined: <code>$1</code> IP, <code>$4</code> <code>[12/Nov/2026:14:03:22</code>, <code>$7</code> path, <code>$9</code> status, <code>$10</code> bytes.</p>
 <pre>$ awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10   # top 10 IPs
   48211 203.0.113.77
    9120 198.51.100.4
@@ -571,7 +571,7 @@ $ tail -F access.log | awk '$9 &gt;= 500 {print $9, $7}'                  # live
   ],
   interview: [
     { q: { en: "Find the top 10 IPs hitting a server from its nginx access log.", he: "מצא את 10 ה-IPs שהכי פונים לשרת מתוך ה-access log של nginx." },
-      a: { en: "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10. awk extracts the IP column, sort groups identical IPs, uniq -c counts them, sort -rn orders by count descending, head keeps the top 10. On huge files, awk '{c[$1]++} END {for (i in c) print c[i], i}' | sort -rn | head avoids sorting every line.", he: "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10. ‏awk שולף את עמודת ה-IP, ‏sort מקבץ IPs זהים, ‏uniq -c סופר, ‏sort -rn מסדר לפי ספירה בסדר יורד, ו-head משאיר 10. בקבצים ענקיים, awk '{c[$1]++} END {for (i in c) print c[i], i}' | sort -rn | head חוסך למיין כל שורה." } },
+      a: { en: "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10. awk extracts the IP column, sort groups identical IPs, uniq -c counts them, sort -rn orders by count descending, head keeps the top 10. On huge files, awk '{c[$1]++} END {for (i in c) print c[i], i}' | sort -rn | head avoids sorting every line.", he: "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10. awk שולף את עמודת ה-IP, sort מקבץ IPs זהים, uniq -c סופר, sort -rn מסדר לפי ספירה בסדר יורד, ו-head משאיר 10. בקבצים ענקיים, awk '{c[$1]++} END {for (i in c) print c[i], i}' | sort -rn | head חוסך למיין כל שורה." } },
     { q: { en: "What does 2>&1 do and why does its position matter?", he: "מה 2>&1 עושה ולמה המיקום שלו חשוב?" },
       a: { en: "It duplicates file descriptor 2 (stderr) onto whatever fd 1 (stdout) points to at that moment. Redirections are processed left to right, so > file 2>&1 sends both to the file, while 2>&1 > file points stderr at the terminal and only then moves stdout to the file.", he: "הוא משכפל את file descriptor 2 (stderr) למה ש-fd 1 (stdout) מצביע עליו באותו רגע. ה-redirects מעובדים משמאל לימין, אז > file 2>&1 שולח את שניהם לקובץ, ואילו 2>&1 > file מכוון את stderr לטרמינל ורק אז מעביר את stdout לקובץ." } },
     { q: { en: "When would you use awk over cut?", he: "מתי תעדיף awk על cut?" },
@@ -580,13 +580,13 @@ $ tail -F access.log | awk '$9 &gt;= 500 {print $9, $7}'                  # live
   quiz: [
     { q: { en: "Which pipeline correctly counts occurrences of each status code (field 9)?", he: "איזה pipeline סופר נכון את המופעים של כל status code (שדה 9)?" },
       options: [ { en: "awk '{print $9}' log | uniq -c", he: "awk '{print $9}' log | uniq -c" }, { en: "awk '{print $9}' log | sort | uniq -c", he: "awk '{print $9}' log | sort | uniq -c" }, { en: "cut -f9 log | wc -l", he: "cut -f9 log | wc -l" }, { en: "grep -c '$9' log", he: "grep -c '$9' log" } ],
-      answer: 1, explain: { en: "uniq only merges adjacent duplicates, so sort first. cut -f9 uses TAB by default and wc -l just counts lines.", he: "uniq מאחד רק כפילויות צמודות, אז קודם sort. ‏cut -f9 משתמש ב-TAB כברירת מחדל ו-wc -l רק סופר שורות." } },
+      answer: 1, explain: { en: "uniq only merges adjacent duplicates, so sort first. cut -f9 uses TAB by default and wc -l just counts lines.", he: "uniq מאחד רק כפילויות צמודות, אז קודם sort. cut -f9 משתמש ב-TAB כברירת מחדל ו-wc -l רק סופר שורות." } },
     { q: { en: "You want both stdout and stderr of a cron job discarded. Which is correct?", he: "אתה רוצה לזרוק גם stdout וגם stderr של cron job. מה נכון?" },
       options: [ { en: "job 2>&1 > /dev/null", he: "job 2>&1 > /dev/null" }, { en: "job > /dev/null 2>&1", he: "job > /dev/null 2>&1" }, { en: "job | /dev/null", he: "job | /dev/null" }, { en: "job 1>2 /dev/null", he: "job 1>2 /dev/null" } ],
       answer: 1, explain: { en: "First point stdout at /dev/null, then make stderr a copy of it. The first option leaves stderr on the original stdout (cron mail).", he: "קודם מכוונים את stdout ל-/dev/null, ואז עושים את stderr עותק שלו. האופציה הראשונה משאירה את stderr על ה-stdout המקורי (מייל מ-cron)." } },
     { q: { en: "What does grep -v healthcheck access.log do?", he: "מה grep -v healthcheck access.log עושה?" },
       options: [ { en: "Shows verbose matches for healthcheck", he: "מציג התאמות מפורטות ל-healthcheck" }, { en: "Prints lines that do NOT contain 'healthcheck'", he: "מדפיס שורות שלא מכילות 'healthcheck'" }, { en: "Prints grep's version", he: "מדפיס את הגרסה של grep" }, { en: "Counts healthcheck lines", he: "סופר שורות healthcheck" } ],
-      answer: 1, explain: { en: "-v inverts the match — the go-to way to strip noise from logs.", he: "‏-v הופך את ההתאמה — הדרך הקלאסית לנקות רעש מלוגים." } },
+      answer: 1, explain: { en: "-v inverts the match — the go-to way to strip noise from logs.", he: "-v הופך את ההתאמה — הדרך הקלאסית לנקות רעש מלוגים." } },
     { q: { en: "After 'sort data.txt > data.txt', what's in data.txt?", he: "אחרי 'sort data.txt > data.txt', מה יש ב-data.txt?" },
       options: [ { en: "The sorted data", he: "הדאטה ממוין" }, { en: "Nothing — the shell truncated it before sort read it", he: "כלום — ה-shell רוקן אותו לפני ש-sort קרא" }, { en: "The original data unchanged", he: "הדאטה המקורי בלי שינוי" }, { en: "An error is printed and the file is untouched", he: "מודפסת שגיאה והקובץ לא נגעו בו" } ],
       answer: 1, explain: { en: "The shell opens and truncates the output file before running sort. Use sort -o data.txt data.txt or a temp file.", he: "ה-shell פותח ומרוקן את קובץ הפלט לפני שהוא מריץ את sort. תשתמש ב-sort -o data.txt data.txt או בקובץ זמני." } }
@@ -606,7 +606,7 @@ INFRA.lessons.push({
   title: { en: "Processes: ps, kill, signals, jobs, /proc, strace", he: "תהליכים: ps, kill, signals, jobs, /proc, strace" },
   tldr: {
     en: "Find it with ps/pgrep, ask it nicely with SIGTERM, force it with SIGKILL only as a last resort, and when it's misbehaving silently, look inside with /proc, lsof and strace.",
-    he: "מוצאים עם ps/pgrep, מבקשים יפה עם SIGTERM, מכריחים עם SIGKILL רק כמוצא אחרון, וכשמשהו מתנהג מוזר בשקט — מציצים פנימה עם ‎/proc, ‏lsof ו-strace."
+    he: "מוצאים עם ps/pgrep, מבקשים יפה עם SIGTERM, מכריחים עם SIGKILL רק כמוצא אחרון, וכשמשהו מתנהג מוזר בשקט — מציצים פנימה עם /proc, lsof ו-strace."
   },
   analogy: {
     en: "Processes are employees. ps is the staff directory. SIGTERM is your manager saying 'please wrap up and go home' — they save their work and close the door. SIGKILL is security physically removing them from the building mid-sentence: fast, but whatever was half-written stays half-written. A zombie is an employee who already left but whose desk nobody cleared because their manager (parent) never signed the exit form.",
@@ -640,12 +640,12 @@ www-data  1502  1501  0 Nov10 ?  00:02:11  \\_ nginx: worker process
 $ pgrep -a -f "api.jar"
 4121 java -Xmx4g -jar api.jar
 $ ps -o pid,ppid,stat,etime,cmd -p 4121</pre>
-<p><code>ps aux</code> (סגנון BSD) מראה %CPU/%MEM/RSS; ‏<code>ps -ef</code> (סגנון System V) מראה PPID — ככה רואים מי הוליד את מי. <strong>RSS</strong> = זיכרון RAM אמיתי; <strong>VSZ</strong> = וירטואלי, ברוב המקרים לא רלוונטי. <strong>STAT</strong>: ‏<code>R</code> רץ, ‏<code>S</code> ישן, ‏<code>D</code> uninterruptible (בדרך כלל תקוע על דיסק/NFS — אי אפשר אפילו להרוג), ‏<code>Z</code> zombie, ‏<code>T</code> stopped.</p>
+<p><code>ps aux</code> (סגנון BSD) מראה %CPU/%MEM/RSS; <code>ps -ef</code> (סגנון System V) מראה PPID — ככה רואים מי הוליד את מי. <strong>RSS</strong> = זיכרון RAM אמיתי; <strong>VSZ</strong> = וירטואלי, ברוב המקרים לא רלוונטי. <strong>STAT</strong>: <code>R</code> רץ, <code>S</code> ישן, <code>D</code> uninterruptible (בדרך כלל תקוע על דיסק/NFS — אי אפשר אפילו להרוג), <code>Z</code> zombie, <code>T</code> stopped.</p>
 <p>הטריק <code>[n]ginx</code> מונע מ-grep למצוא את עצמו. יותר טוב: פשוט <code>pgrep -af</code>.</p>`
       }
     },
     {
-      h: { en: "Signals: -15 vs -9, -HUP for reload", he: "Signals: ‏‎-15 מול ‎-9, ו-HUP ל-reload" },
+      h: { en: "Signals: -15 vs -9, -HUP for reload", he: "Signals: -15 מול -9, ו-HUP ל-reload" },
       body: {
         en: `<table>
 <tr><th>Signal</th><th>#</th><th>Meaning</th></tr>
@@ -680,7 +680,7 @@ $ kill -HUP $(cat /run/nginx.pid)
 $ pkill -f "celery worker"  # by command-line pattern
 $ killall -USR1 dd          # dd prints progress on USR1</pre>
 <p><code>kill -0</code> לא שולח כלום — רק בודק שהתהליך קיים ושמותר לך לשלוח לו signal.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד TERM ← לחכות ← KILL. לקפוץ ישר ל-<code>-9</code> יכול להשאיר קבצים מושחתים, lock/PID files ישנים ו-buffers שלא נכתבו. זה בדיוק מה ש-Kubernetes עושה: SIGTERM, אחר כך <code>terminationGracePeriodSeconds</code> (‏30 שניות), ואז SIGKILL.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: תמיד TERM ← לחכות ← KILL. לקפוץ ישר ל-<code>-9</code> יכול להשאיר קבצים מושחתים, lock/PID files ישנים ו-buffers שלא נכתבו. זה בדיוק מה ש-Kubernetes עושה: SIGTERM, אחר כך <code>terminationGracePeriodSeconds</code> (30 שניות), ואז SIGKILL.</blockquote>`
       }
     },
     {
@@ -717,7 +717,7 @@ $ disown -h %2               # detach an already-running job from the shell
 $ nice -n 19 tar czf /backup/www.tgz /var/www   # lowest CPU priority
 $ renice -n 10 -p 4121       # lower priority of a running process
 $ ionice -c3 -p 4121         # idle IO class: only touch disk when nobody else wants it</pre>
-<p>כשה-session של SSH מת, ה-shell שולח SIGHUP ל-jobs שלו והם מתים. <code>nohup</code>/<code>disown</code> מונעים את זה; לכל דבר אינטראקטיבי או ארוך, <code>tmux</code> זו התשובה הנכונה (ראה שיעור SSH). niceness נע בין ‎-20 (חמדן) ל-19 (מנומס); רק root יכול לרדת מתחת ל-0.</p>`
+<p>כשה-session של SSH מת, ה-shell שולח SIGHUP ל-jobs שלו והם מתים. <code>nohup</code>/<code>disown</code> מונעים את זה; לכל דבר אינטראקטיבי או ארוך, <code>tmux</code> זו התשובה הנכונה (ראה שיעור SSH). niceness נע בין -20 (חמדן) ל-19 (מנומס); רק root יכול לרדת מתחת ל-0.</p>`
       }
     },
     {
@@ -735,11 +735,11 @@ $ ls /nope; echo $?
 2
 $ kill -9 $!; wait $!; echo $?
 137        # 128 + 9 → killed by SIGKILL (hello, OOMKilled!)</pre>`,
-        he: `<p>כשתהליך יוצא, הוא הופך ל-<strong>zombie</strong> (‏<code>Z</code>, ‏<code>&lt;defunct&gt;</code>) עד שה-parent קורא ל-<code>wait()</code> כדי לקרוא את ה-exit code. zombies לא צורכים CPU או זיכרון — רק תופסים PID. אלפים מהם = parent עם באג שלא אוסף את הילדים; אי אפשר להרוג zombie (הוא כבר מת), הורגים או מתקנים את ה-<em>parent</em>.</p>
+        he: `<p>כשתהליך יוצא, הוא הופך ל-<strong>zombie</strong> (<code>Z</code>, <code>&lt;defunct&gt;</code>) עד שה-parent קורא ל-<code>wait()</code> כדי לקרוא את ה-exit code. zombies לא צורכים CPU או זיכרון — רק תופסים PID. אלפים מהם = parent עם באג שלא אוסף את הילדים; אי אפשר להרוג zombie (הוא כבר מת), הורגים או מתקנים את ה-<em>parent</em>.</p>
 <pre>$ ps -eo pid,ppid,stat,cmd | awk '$3 ~ /Z/'
  9911  4121 Z    [python] &lt;defunct&gt;
 $ ps -o pid,cmd -p 4121       # meet the negligent parent</pre>
-<p><strong>orphan</strong> זה תהליך חי שה-parent שלו מת; הוא עובר לאימוץ של PID 1 (‏systemd), שאוסף אותו כמו שצריך. בקונטיינרים האפליקציה שלך לרוב <em>היא</em> PID 1 ולא אוספת ילדים — בגלל זה קיימים <code>tini</code> / ‏<code>docker run --init</code>.</p>
+<p><strong>orphan</strong> זה תהליך חי שה-parent שלו מת; הוא עובר לאימוץ של PID 1 (systemd), שאוסף אותו כמו שצריך. בקונטיינרים האפליקציה שלך לרוב <em>היא</em> PID 1 ולא אוספת ילדים — בגלל זה קיימים <code>tini</code> / <code>docker run --init</code>.</p>
 <p>כל תהליך יוצא עם קוד: <code>0</code> = הצלחה, כל דבר אחר = כישלון. <code>$?</code> מחזיק את האחרון.</p>
 <pre>$ grep -q root /etc/passwd; echo $?
 0
@@ -750,7 +750,7 @@ $ kill -9 $!; wait $!; echo $?
       }
     },
     {
-      h: { en: "Looking inside: /proc/PID, lsof, strace", he: "להציץ פנימה: ‎/proc/PID, ‏lsof, ‏strace" },
+      h: { en: "Looking inside: /proc/PID, lsof, strace", he: "להציץ פנימה: /proc/PID, lsof, strace" },
       body: {
         en: `<pre>$ cat /proc/4121/status | grep -E "State|VmRSS|Threads"
 State:  S (sleeping)
@@ -791,7 +791,7 @@ $ strace -c -p 4121           # Ctrl+C after 10s → syscall summary</pre>
   ],
   diagram: "kill PID ──SIGTERM(15)──▶ app: drain, flush, exit(0)   ✔ graceful\n             │ still alive after grace period?\n             ▼\nkill -9 ──SIGKILL(9)──▶ kernel removes it  ✖ no cleanup → exit 137\n\nchild exits ─▶ ZOMBIE ─(parent wait())─▶ reaped\nparent dies ─▶ ORPHAN ─▶ adopted by PID 1",
   handsOn: [
-    { cmd: "ps aux --sort=-%cpu | head -10", what: { en: "Top 10 processes by CPU usage (use -%mem for memory).", he: "10 התהליכים שהכי צורכים CPU (‏-%mem לזיכרון)." } },
+    { cmd: "ps aux --sort=-%cpu | head -10", what: { en: "Top 10 processes by CPU usage (use -%mem for memory).", he: "10 התהליכים שהכי צורכים CPU (-%mem לזיכרון)." } },
     { cmd: "ps -ef --forest", what: { en: "Full process tree with PPIDs — see who spawned whom.", he: "עץ תהליכים מלא עם PPID — רואים מי הוליד את מי." } },
     { cmd: "pgrep -af java", what: { en: "Find PIDs and full command lines matching a pattern (no grep-matching-itself problem).", he: "מוצא PIDs ושורות פקודה מלאות לפי תבנית (בלי הבעיה של grep שמוצא את עצמו)." } },
     { cmd: "kill -TERM 4121; sleep 15; kill -0 4121 2>/dev/null && kill -KILL 4121", what: { en: "Graceful stop with a 15s grace period, then force-kill only if it's still alive.", he: "עצירה עדינה עם 15 שניות חסד, ו-kill -9 רק אם הוא עדיין חי." } },
@@ -804,31 +804,31 @@ $ strace -c -p 4121           # Ctrl+C after 10s → syscall summary</pre>
   ],
   mnemonic: {
     en: "\"15 asks, 9 axes, 1 refreshes\" — TERM asks politely, KILL takes the axe, HUP reloads. Exit code 128+N = killed by signal N (137 = 9, 143 = 15).",
-    he: "\"15 מבקש, 9 שוחט, 1 מרענן\" — TERM מבקש יפה, KILL בלי שאלות, HUP טוען מחדש. exit code של 128+N = נהרג מ-signal מספר N (‏137 = 9, ‏143 = 15)."
+    he: "\"15 מבקש, 9 שוחט, 1 מרענן\" — TERM מבקש יפה, KILL בלי שאלות, HUP טוען מחדש. exit code של 128+N = נהרג מ-signal מספר N (137 = 9, 143 = 15)."
   },
   pitfalls: [
     { en: "Defaulting to kill -9: no graceful shutdown, possible data corruption and stale locks. TERM first, always.", he: "kill -9 כברירת מחדל: אין כיבוי מסודר, אפשרות להשחתת דאטה ו-locks תקועים. תמיד TERM קודם." },
-    { en: "Trying to kill a zombie or a D-state process: zombies are already dead (fix the parent), D-state waits on I/O (fix the disk/NFS).", he: "לנסות להרוג zombie או תהליך במצב D: zombie כבר מת (תתקן את ה-parent), ‏D מחכה ל-I/O (תתקן את הדיסק/NFS)." },
+    { en: "Trying to kill a zombie or a D-state process: zombies are already dead (fix the parent), D-state waits on I/O (fix the disk/NFS).", he: "לנסות להרוג zombie או תהליך במצב D: zombie כבר מת (תתקן את ה-parent), D מחכה ל-I/O (תתקן את הדיסק/NFS)." },
     { en: "pkill -f with a loose pattern ('python') kills far more than you intended. Preview with pgrep -af first.", he: "pkill -f עם תבנית רחבה ('python') הורג הרבה יותר ממה שהתכוונת. תבדוק קודם עם pgrep -af." },
-    { en: "Running a long job with & and logging out — it receives SIGHUP and dies. Use nohup, disown, tmux or a systemd unit.", he: "להריץ job ארוך עם & ולהתנתק — הוא מקבל SIGHUP ומת. תשתמש ב-nohup, ‏disown, ‏tmux או unit של systemd." }
+    { en: "Running a long job with & and logging out — it receives SIGHUP and dies. Use nohup, disown, tmux or a systemd unit.", he: "להריץ job ארוך עם & ולהתנתק — הוא מקבל SIGHUP ומת. תשתמש ב-nohup, disown, tmux או unit של systemd." }
   ],
   interview: [
     { q: { en: "What's the difference between SIGTERM and SIGKILL?", he: "מה ההבדל בין SIGTERM ל-SIGKILL?" },
-      a: { en: "SIGTERM (15) is a request: the process can catch it, finish in-flight work, flush and exit cleanly — or even ignore it. SIGKILL (9) is handled by the kernel; the process can't catch or ignore it and gets no chance to clean up. Best practice is TERM, wait a grace period, then KILL — what systemd and Kubernetes both do.", he: "SIGTERM (‏15) זו בקשה: התהליך יכול לתפוס אותה, לסיים עבודה שבאמצע, לעשות flush ולצאת נקי — או אפילו להתעלם. SIGKILL (‏9) מטופל ע\"י ה-kernel; התהליך לא יכול לתפוס או להתעלם ולא מקבל הזדמנות לנקות. הנוהל הנכון: TERM, לחכות grace period, ואז KILL — מה ש-systemd ו-Kubernetes עושים." } },
+      a: { en: "SIGTERM (15) is a request: the process can catch it, finish in-flight work, flush and exit cleanly — or even ignore it. SIGKILL (9) is handled by the kernel; the process can't catch or ignore it and gets no chance to clean up. Best practice is TERM, wait a grace period, then KILL — what systemd and Kubernetes both do.", he: "SIGTERM (15) זו בקשה: התהליך יכול לתפוס אותה, לסיים עבודה שבאמצע, לעשות flush ולצאת נקי — או אפילו להתעלם. SIGKILL (9) מטופל ע\"י ה-kernel; התהליך לא יכול לתפוס או להתעלם ולא מקבל הזדמנות לנקות. הנוהל הנכון: TERM, לחכות grace period, ואז KILL — מה ש-systemd ו-Kubernetes עושים." } },
     { q: { en: "What is a zombie process and how do you get rid of it?", he: "מה זה zombie process ואיך נפטרים ממנו?" },
       a: { en: "A process that has exited but whose parent hasn't called wait() to collect its exit status. It holds only a PID table entry. You can't kill it; you make the parent reap it (send SIGCHLD, fix the bug) or kill the parent so PID 1 adopts and reaps it.", he: "תהליך שיצא אבל ה-parent שלו לא קרא ל-wait() כדי לאסוף את ה-exit status. הוא תופס רק רשומה בטבלת ה-PIDs. אי אפשר להרוג אותו; גורמים ל-parent לאסוף אותו (SIGCHLD, תיקון הבאג) או הורגים את ה-parent ואז PID 1 מאמץ ואוסף." } },
     { q: { en: "A process seems hung. How do you find out what it's doing?", he: "תהליך נראה תקוע. איך מבינים מה הוא עושה?" },
-      a: { en: "Check its state in ps (D = blocked on I/O, S = sleeping), look at /proc/PID/stack and wchan, list open files and sockets with lsof -p, then strace -p PID to see the syscall it's blocked on (e.g. a connect() timing out, a futex wait, a read on a socket). For JVMs, a thread dump (jstack) complements this.", he: "בודקים את ה-state ב-ps (‏D = חסום על I/O, ‏S = ישן), מסתכלים על /proc/PID/stack ו-wchan, מציגים קבצים ו-sockets פתוחים עם lsof -p, ואז strace -p PID כדי לראות על איזה syscall הוא חסום (למשל connect() שעושה timeout, ‏futex, ‏read על socket). ב-JVM משלימים עם thread dump (‏jstack)." } }
+      a: { en: "Check its state in ps (D = blocked on I/O, S = sleeping), look at /proc/PID/stack and wchan, list open files and sockets with lsof -p, then strace -p PID to see the syscall it's blocked on (e.g. a connect() timing out, a futex wait, a read on a socket). For JVMs, a thread dump (jstack) complements this.", he: "בודקים את ה-state ב-ps (D = חסום על I/O, S = ישן), מסתכלים על /proc/PID/stack ו-wchan, מציגים קבצים ו-sockets פתוחים עם lsof -p, ואז strace -p PID כדי לראות על איזה syscall הוא חסום (למשל connect() שעושה timeout, futex, read על socket). ב-JVM משלימים עם thread dump (jstack)." } }
   ],
   quiz: [
     { q: { en: "A container exits with code 137. What most likely happened?", he: "קונטיינר יוצא עם קוד 137. מה כנראה קרה?" },
       options: [ { en: "It exited normally", he: "הוא יצא כרגיל" }, { en: "It was killed with SIGKILL (e.g. OOM killer)", he: "הוא נהרג עם SIGKILL (למשל OOM killer)" }, { en: "A file was not found", he: "קובץ לא נמצא" }, { en: "It received SIGHUP", he: "הוא קיבל SIGHUP" } ],
-      answer: 1, explain: { en: "128 + 9 = 137 → SIGKILL. SIGTERM would give 143, SIGHUP 129.", he: "‏128 + 9 = 137 ← SIGKILL. ‏SIGTERM היה נותן 143, ‏SIGHUP ‏129." } },
+      answer: 1, explain: { en: "128 + 9 = 137 → SIGKILL. SIGTERM would give 143, SIGHUP 129.", he: "128 + 9 = 137 ← SIGKILL. SIGTERM היה נותן 143, SIGHUP 129." } },
     { q: { en: "Which signal makes nginx reload its configuration?", he: "איזה signal גורם ל-nginx לטעון קונפיג מחדש?" },
       options: [ { en: "SIGKILL", he: "SIGKILL" }, { en: "SIGHUP", he: "SIGHUP" }, { en: "SIGSTOP", he: "SIGSTOP" }, { en: "SIGINT", he: "SIGINT" } ],
       answer: 1, explain: { en: "HUP is the conventional reload signal for daemons; nginx starts new workers with the new config and gracefully retires the old ones.", he: "HUP הוא ה-signal המקובל ל-reload ב-daemons; nginx מרים workers חדשים עם הקונפיג החדש ומוריד את הישנים בעדינות." } },
     { q: { en: "You see 2,000 processes in state Z. What do you do?", he: "אתה רואה 2,000 תהליכים במצב Z. מה עושים?" },
-      options: [ { en: "kill -9 each zombie", he: "kill -9 לכל zombie" }, { en: "Find their parent (PPID) and fix/restart it", he: "למצוא את ה-parent (‏PPID) ולתקן/לאתחל אותו" }, { en: "Reboot is the only option", he: "reboot זו האופציה היחידה" }, { en: "Increase RAM", he: "להגדיל RAM" } ],
+      options: [ { en: "kill -9 each zombie", he: "kill -9 לכל zombie" }, { en: "Find their parent (PPID) and fix/restart it", he: "למצוא את ה-parent (PPID) ולתקן/לאתחל אותו" }, { en: "Reboot is the only option", he: "reboot זו האופציה היחידה" }, { en: "Increase RAM", he: "להגדיל RAM" } ],
       answer: 1, explain: { en: "Zombies are already dead; only their parent can reap them. Kill/restart the parent and PID 1 reaps the leftovers.", he: "zombies כבר מתים; רק ה-parent יכול לאסוף אותם. הורגים/מאתחלים את ה-parent ו-PID 1 אוסף את השאריות." } },
     { q: { en: "What does 'kill -0 PID' do?", he: "מה 'kill -0 PID' עושה?" },
       options: [ { en: "Kills the process with the highest priority", he: "הורג את התהליך עם העדיפות הכי גבוהה" }, { en: "Checks whether the process exists and can be signaled, without sending anything", he: "בודק שהתהליך קיים ושאפשר לשלוח לו signal, בלי לשלוח כלום" }, { en: "Sends SIGTERM", he: "שולח SIGTERM" }, { en: "Kills the whole process group", he: "הורג את כל קבוצת התהליכים" } ],
@@ -846,14 +846,14 @@ INFRA.lessons.push({
   icon: "🛎️",
   level: 2,
   minutes: 12,
-  title: { en: "systemd, journalctl, logs & cron", he: "systemd, ‏journalctl, לוגים ו-cron" },
+  title: { en: "systemd, journalctl, logs & cron", he: "systemd, journalctl, לוגים ו-cron" },
   tldr: {
     en: "systemd starts, restarts and supervises your services; journalctl is where their stdout goes; cron and timers run things on a schedule — learn the five verbs and you can run anything as a proper service.",
     he: "systemd מרים, מאתחל ומשגיח על השירותים שלך; journalctl זה לאן שה-stdout שלהם הולך; cron ו-timers מריצים דברים לפי לוח זמנים — תלמד את חמשת הפעלים ותוכל להריץ כל דבר כשירות אמיתי."
   },
   analogy: {
     en: "systemd is the building's facilities manager. Each service has a job card (unit file) saying how to start it, who it runs as, and what to do if it collapses (Restart=on-failure). The journal is the manager's logbook where everything any worker shouts gets written down with a timestamp. cron is the alarm clock on the wall; systemd timers are the same alarm clock, but the manager also writes down whether the job actually succeeded.",
-    he: "systemd הוא אב הבית של הבניין. לכל שירות יש כרטיס עבודה (unit file) שאומר איך מרימים אותו, תחת איזה משתמש הוא רץ, ומה עושים אם הוא קורס (Restart=on-failure). ה-journal הוא היומן של אב הבית, שבו כל מה שעובד צועק נרשם עם timestamp. ‏cron זה השעון המעורר על הקיר; systemd timers זה אותו שעון, רק שאב הבית גם רושם אם המשימה באמת הצליחה."
+    he: "systemd הוא אב הבית של הבניין. לכל שירות יש כרטיס עבודה (unit file) שאומר איך מרימים אותו, תחת איזה משתמש הוא רץ, ומה עושים אם הוא קורס (Restart=on-failure). ה-journal הוא היומן של אב הבית, שבו כל מה שעובד צועק נרשם עם timestamp. cron זה השעון המעורר על הקיר; systemd timers זה אותו שעון, רק שאב הבית גם רושם אם המשימה באמת הצליחה."
   },
   sections: [
     {
@@ -900,7 +900,7 @@ $ systemctl is-active api; systemctl is-enabled api
 $ systemctl --failed                # every failed unit on the box
 $ systemctl list-units --type=service --state=running
 $ sudo systemctl daemon-reload      # after editing ANY unit file</pre>
-<p><strong>enable</strong> ≠ <strong>start</strong>: ‏enable זה על ה-boot, ‏start זה על עכשיו. שכחת enable = השירות נעלם אחרי ה-reboot הבא.</p>`
+<p><strong>enable</strong> ≠ <strong>start</strong>: enable זה על ה-boot, start זה על עכשיו. שכחת enable = השירות נעלם אחרי ה-reboot הבא.</p>`
       }
     },
     {
@@ -988,7 +988,7 @@ $ journalctl -u api -o json-pretty -n 1      # structured fields
 $ journalctl --disk-usage
 Archived and active journals take 3.9G in the file system.
 $ sudo journalctl --vacuum-size=500M</pre>
-<p>הקבצים הקלאסיים ב-<code>/var/log</code>: ‏<code>syslog</code> (Debian/Ubuntu) או <code>messages</code> (RHEL), ‏<code>auth.log</code>/<code>secure</code> (התחברויות, sudo), ‏<code>kern.log</code>, ועוד תיקיות של אפליקציות כמו <code>nginx/</code>. הרבה אפליקציות עדיין כותבות לקבצים משלהן, ופה נכנס <strong>logrotate</strong>:</p>
+<p>הקבצים הקלאסיים ב-<code>/var/log</code>: <code>syslog</code> (Debian/Ubuntu) או <code>messages</code> (RHEL), <code>auth.log</code>/<code>secure</code> (התחברויות, sudo), <code>kern.log</code>, ועוד תיקיות של אפליקציות כמו <code>nginx/</code>. הרבה אפליקציות עדיין כותבות לקבצים משלהן, ופה נכנס <strong>logrotate</strong>:</p>
 <pre>/var/log/api/*.log {
     daily
     rotate 14
@@ -998,7 +998,7 @@ $ sudo journalctl --vacuum-size=500M</pre>
     notifempty
     copytruncate        # or: postrotate → systemctl kill -s HUP api
 }</pre>
-<p>בודקים עם <code>logrotate -d /etc/logrotate.d/api</code> (‏dry run) ו-<code>-f</code> כדי לכפות. <code>copytruncate</code> מיועד לאפליקציות שלא יודעות לפתוח מחדש את קובץ הלוג; הוא עלול לאבד כמה שורות בזמן ההעתקה.</p>`
+<p>בודקים עם <code>logrotate -d /etc/logrotate.d/api</code> (dry run) ו-<code>-f</code> כדי לכפות. <code>copytruncate</code> מיועד לאפליקציות שלא יודעות לפתוח מחדש את קובץ הלוג; הוא עלול לאבד כמה שורות בזמן ההעתקה.</p>`
       }
     },
     {
@@ -1027,9 +1027,9 @@ $ sudo journalctl --vacuum-size=500M</pre>
   30 2 * * *   /opt/bin/backup.sh                 # 02:30 every day
   0 9 * * 1-5  /opt/bin/report.sh                 # 09:00 on weekdays
   0 0 1 * *    /opt/bin/monthly.sh                # midnight on the 1st</pre>
-<p><code>crontab -e</code> עורך את הטבלה של המשתמש שלך, ‏<code>crontab -l</code> מציג אותה, ו-jobs של המערכת יושבים ב-<code>/etc/cron.d/</code> (עם עמודת <em>user</em> נוספת). cron רץ עם <code>PATH</code> מינימלי ובלי profile — הסיבה מספר 1 ל"זה עובד אצלי ב-shell אבל לא ב-cron". תשתמש בנתיבים מלאים ותפנה את הפלט ללוג.</p>
-<p><strong>systemd timers</strong> עושים את אותו דבר עם זוג <code>.timer</code> + <code>.service</code>: ‏<code>OnCalendar=*-*-* 02:30:00</code>, ‏<code>Persistent=true</code> (מריץ jobs שפוספסו בזמן שהשרת היה למטה), ‏<code>RandomizedDelaySec=</code> (נגד thundering herd), והלוגים נוחתים ב-journal. <code>systemctl list-timers</code> מראה ריצה אחרונה והבאה.</p>
-<blockquote>💡 מהשטח: <code>*/5</code> על 500 שרתים — כולם יורים ב-‎:00, ‏‎:05… ומפציצים את אותו API. timers עם <code>RandomizedDelaySec=60</code> מפזרים אותם בחינם.</blockquote>`
+<p><code>crontab -e</code> עורך את הטבלה של המשתמש שלך, <code>crontab -l</code> מציג אותה, ו-jobs של המערכת יושבים ב-<code>/etc/cron.d/</code> (עם עמודת <em>user</em> נוספת). cron רץ עם <code>PATH</code> מינימלי ובלי profile — הסיבה מספר 1 ל"זה עובד אצלי ב-shell אבל לא ב-cron". תשתמש בנתיבים מלאים ותפנה את הפלט ללוג.</p>
+<p><strong>systemd timers</strong> עושים את אותו דבר עם זוג <code>.timer</code> + <code>.service</code>: <code>OnCalendar=*-*-* 02:30:00</code>, <code>Persistent=true</code> (מריץ jobs שפוספסו בזמן שהשרת היה למטה), <code>RandomizedDelaySec=</code> (נגד thundering herd), והלוגים נוחתים ב-journal. <code>systemctl list-timers</code> מראה ריצה אחרונה והבאה.</p>
+<blockquote>💡 מהשטח: <code>*/5</code> על 500 שרתים — כולם יורים ב-:00, :05… ומפציצים את אותו API. timers עם <code>RandomizedDelaySec=60</code> מפזרים אותם בחינם.</blockquote>`
       }
     }
   ],
@@ -1052,17 +1052,17 @@ $ sudo journalctl --vacuum-size=500M</pre>
   },
   pitfalls: [
     { en: "Editing a unit file and forgetting daemon-reload — systemd keeps running the old definition (and warns you in status).", he: "לערוך unit file ולשכוח daemon-reload — systemd ממשיך להריץ את ההגדרה הישנה (ומזהיר על זה ב-status)." },
-    { en: "ExecStart that daemonizes (forks into the background): systemd thinks it exited and restarts it in a loop. Run in the foreground or use Type=forking with PIDFile.", he: "ExecStart שעושה daemonize (‏fork לרקע): systemd חושב שהוא יצא ומאתחל אותו בלולאה. תריץ ב-foreground או תשתמש ב-Type=forking עם PIDFile." },
-    { en: "cron jobs relying on PATH, aliases or env vars from .bashrc — cron has none of them. Use absolute paths and set variables in the crontab.", he: "cron jobs שמסתמכים על PATH, ‏aliases או משתני סביבה מ-‎.bashrc — ל-cron אין אף אחד מהם. תשתמש בנתיבים מלאים ותגדיר משתנים ב-crontab." },
-    { en: "% in a crontab line is special (newline) — date +%F must be escaped as date +\\%F.", he: "‏% בשורת crontab הוא תו מיוחד (שורה חדשה) — date +%F צריך להיכתב date +\\%F." }
+    { en: "ExecStart that daemonizes (forks into the background): systemd thinks it exited and restarts it in a loop. Run in the foreground or use Type=forking with PIDFile.", he: "ExecStart שעושה daemonize (fork לרקע): systemd חושב שהוא יצא ומאתחל אותו בלולאה. תריץ ב-foreground או תשתמש ב-Type=forking עם PIDFile." },
+    { en: "cron jobs relying on PATH, aliases or env vars from .bashrc — cron has none of them. Use absolute paths and set variables in the crontab.", he: "cron jobs שמסתמכים על PATH, aliases או משתני סביבה מ-.bashrc — ל-cron אין אף אחד מהם. תשתמש בנתיבים מלאים ותגדיר משתנים ב-crontab." },
+    { en: "% in a crontab line is special (newline) — date +%F must be escaped as date +\\%F.", he: "% בשורת crontab הוא תו מיוחד (שורה חדשה) — date +%F צריך להיכתב date +\\%F." }
   ],
   interview: [
     { q: { en: "What's the difference between systemctl enable and systemctl start?", he: "מה ההבדל בין systemctl enable ל-systemctl start?" },
-      a: { en: "start runs the unit now; enable creates symlinks so it starts automatically at boot (per its [Install] WantedBy target). They're independent; enable --now does both. A service can be running but disabled (gone after reboot) or enabled but stopped.", he: "start מריץ את ה-unit עכשיו; ‏enable יוצר symlinks כדי שיעלה אוטומטית ב-boot (לפי ה-WantedBy ב-[Install]). הם בלתי תלויים; ‏enable --now עושה את שניהם. שירות יכול לרוץ אבל להיות disabled (ייעלם אחרי reboot) או להיות enabled אבל עצור." } },
+      a: { en: "start runs the unit now; enable creates symlinks so it starts automatically at boot (per its [Install] WantedBy target). They're independent; enable --now does both. A service can be running but disabled (gone after reboot) or enabled but stopped.", he: "start מריץ את ה-unit עכשיו; enable יוצר symlinks כדי שיעלה אוטומטית ב-boot (לפי ה-WantedBy ב-[Install]). הם בלתי תלויים; enable --now עושה את שניהם. שירות יכול לרוץ אבל להיות disabled (ייעלם אחרי reboot) או להיות enabled אבל עצור." } },
     { q: { en: "A service keeps crashing. Walk me through debugging it.", he: "שירות ממשיך לקרוס. תעביר אותי בדיבאג." },
-      a: { en: "systemctl status to see exit code/signal and restart count; journalctl -u svc -n 200 --no-pager for the actual error; check if it's OOM (journalctl -k | grep -i oom, exit 137); run the ExecStart command manually as the same User with the same EnvironmentFile; check file/port permissions and limits (LimitNOFILE); finally systemctl show svc for effective settings.", he: "systemctl status לראות exit code/signal וכמה restarts היו; ‏journalctl -u svc -n 200 --no-pager לשגיאה האמיתית; לבדוק אם זה OOM (‏journalctl -k | grep -i oom, ‏exit 137); להריץ את פקודת ה-ExecStart ידנית עם אותו User ואותו EnvironmentFile; לבדוק הרשאות לקבצים/פורטים ומגבלות (LimitNOFILE); ולבסוף systemctl show svc להגדרות האפקטיביות." } },
+      a: { en: "systemctl status to see exit code/signal and restart count; journalctl -u svc -n 200 --no-pager for the actual error; check if it's OOM (journalctl -k | grep -i oom, exit 137); run the ExecStart command manually as the same User with the same EnvironmentFile; check file/port permissions and limits (LimitNOFILE); finally systemctl show svc for effective settings.", he: "systemctl status לראות exit code/signal וכמה restarts היו; journalctl -u svc -n 200 --no-pager לשגיאה האמיתית; לבדוק אם זה OOM (journalctl -k | grep -i oom, exit 137); להריץ את פקודת ה-ExecStart ידנית עם אותו User ואותו EnvironmentFile; לבדוק הרשאות לקבצים/פורטים ומגבלות (LimitNOFILE); ולבסוף systemctl show svc להגדרות האפקטיביות." } },
     { q: { en: "Why might you choose a systemd timer over cron?", he: "למה לבחור systemd timer על פני cron?" },
-      a: { en: "Logs and exit status go to the journal automatically, Persistent=true catches up on missed runs, RandomizedDelaySec spreads load, the job gets cgroup resource limits and dependency ordering, and you can trigger it manually with systemctl start. cron is simpler and universal.", he: "הלוגים וה-exit status נכנסים ל-journal אוטומטית, ‏Persistent=true משלים ריצות שפוספסו, ‏RandomizedDelaySec מפזר עומס, ה-job מקבל מגבלות משאבים של cgroup וסדר תלויות, ואפשר להפעיל ידנית עם systemctl start. ‏cron פשוט יותר וקיים בכל מקום." } }
+      a: { en: "Logs and exit status go to the journal automatically, Persistent=true catches up on missed runs, RandomizedDelaySec spreads load, the job gets cgroup resource limits and dependency ordering, and you can trigger it manually with systemctl start. cron is simpler and universal.", he: "הלוגים וה-exit status נכנסים ל-journal אוטומטית, Persistent=true משלים ריצות שפוספסו, RandomizedDelaySec מפזר עומס, ה-job מקבל מגבלות משאבים של cgroup וסדר תלויות, ואפשר להפעיל ידנית עם systemctl start. cron פשוט יותר וקיים בכל מקום." } }
   ],
   quiz: [
     { q: { en: "When does '0 3 * * 0' run?", he: "מתי '0 3 * * 0' רץ?" },
@@ -1070,13 +1070,13 @@ $ sudo journalctl --vacuum-size=500M</pre>
       answer: 1, explain: { en: "minute=0, hour=3, any day-of-month, any month, weekday 0 = Sunday.", he: "דקה=0, שעה=3, כל יום בחודש, כל חודש, יום בשבוע 0 = ראשון." } },
     { q: { en: "You edited /etc/systemd/system/api.service. What must you run before restarting?", he: "ערכת את /etc/systemd/system/api.service. מה חייבים להריץ לפני restart?" },
       options: [ { en: "systemctl enable api", he: "systemctl enable api" }, { en: "systemctl daemon-reload", he: "systemctl daemon-reload" }, { en: "journalctl --vacuum-size", he: "journalctl --vacuum-size" }, { en: "Nothing, systemd watches the file", he: "כלום, systemd עוקב אחרי הקובץ" } ],
-      answer: 1, explain: { en: "systemd caches unit definitions; daemon-reload re-reads them.", he: "systemd שומר את הגדרות ה-units בזיכרון; ‏daemon-reload קורא אותן מחדש." } },
+      answer: 1, explain: { en: "systemd caches unit definitions; daemon-reload re-reads them.", he: "systemd שומר את הגדרות ה-units בזיכרון; daemon-reload קורא אותן מחדש." } },
     { q: { en: "Which journalctl command shows only errors for the 'api' unit since the current boot?", he: "איזו פקודת journalctl מציגה רק errors של ה-unit 'api' מה-boot הנוכחי?" },
       options: [ { en: "journalctl api --errors", he: "journalctl api --errors" }, { en: "journalctl -u api -p err -b", he: "journalctl -u api -p err -b" }, { en: "journalctl -f api | grep error", he: "journalctl -f api | grep error" }, { en: "journalctl -k -u api", he: "journalctl -k -u api" } ],
-      answer: 1, explain: { en: "-u selects the unit, -p err filters priority err and above, -b limits to this boot.", he: "‏-u בוחר את ה-unit, ‏-p err מסנן עדיפות err ומעלה, ו-‎-b מגביל ל-boot הנוכחי." } },
+      answer: 1, explain: { en: "-u selects the unit, -p err filters priority err and above, -b limits to this boot.", he: "-u בוחר את ה-unit, -p err מסנן עדיפות err ומעלה, ו--b מגביל ל-boot הנוכחי." } },
     { q: { en: "With Restart=on-failure, which event does NOT trigger a restart?", he: "עם Restart=on-failure, איזה אירוע לא יגרום ל-restart?" },
       options: [ { en: "Process exits with code 1", he: "התהליך יוצא עם קוד 1" }, { en: "Process is killed by SIGSEGV", he: "התהליך נהרג מ-SIGSEGV" }, { en: "systemctl stop api", he: "systemctl stop api" }, { en: "Watchdog timeout", he: "timeout של watchdog" } ],
-      answer: 2, explain: { en: "A manual stop is a clean, intended stop. on-failure covers non-zero exits, crash signals, timeouts and watchdog failures.", he: "stop ידני זו עצירה נקייה ומכוונת. ‏on-failure מכסה exit שאינו 0, ‏signals של קריסה, ‏timeouts וכישלונות watchdog." } }
+      answer: 2, explain: { en: "A manual stop is a clean, intended stop. on-failure covers non-zero exits, crash signals, timeouts and watchdog failures.", he: "stop ידני זו עצירה נקייה ומכוונת. on-failure מכסה exit שאינו 0, signals של קריסה, timeouts וכישלונות watchdog." } }
   ],
   playground: "terminal",
   related: ["linux-processes", "obs-logs", "linux-disks-storage"]
@@ -1093,7 +1093,7 @@ INFRA.lessons.push({
   title: { en: "Networking commands: ip, ss, dig, curl, nc, tcpdump", he: "פקודות רשת: ip, ss, dig, curl, nc, tcpdump" },
   tldr: {
     en: "Debug the network bottom-up: do I have an IP and route (ip), is anything listening (ss), does the name resolve (dig), can I reach the port (nc), does the app answer (curl) — and when all else fails, look at the packets (tcpdump).",
-    he: "מדבגים רשת מלמטה למעלה: יש לי IP ו-route (‏ip), משהו מאזין (‏ss), השם מתורגם (‏dig), אני מגיע לפורט (‏nc), האפליקציה עונה (‏curl) — וכשכלום לא עוזר, מסתכלים על הפקטות (‏tcpdump)."
+    he: "מדבגים רשת מלמטה למעלה: יש לי IP ו-route (ip), משהו מאזין (ss), השם מתורגם (dig), אני מגיע לפורט (nc), האפליקציה עונה (curl) — וכשכלום לא עוזר, מסתכלים על הפקטות (tcpdump)."
   },
   analogy: {
     en: "Sending a request is mailing a letter. ip a checks that your house has an address; ip r checks you know which post office to use; dig looks up the recipient's address in the phone book; nc knocks on their door to see if anyone's home; curl actually hands over the letter and reads the reply; tcpdump is the CCTV footage of the mailman to prove what really happened.",
@@ -1137,12 +1137,12 @@ tcp   LISTEN 127.0.0.1:5432      0.0.0.0:*         users:(("postgres",pid=1203,f
 tcp   LISTEN 0.0.0.0:80          0.0.0.0:*         users:(("nginx",pid=1501,fd=8))
 tcp   LISTEN *:8080              *:*               users:(("java",pid=4121,fd=41))
 udp   UNCONN 127.0.0.53%lo:53    0.0.0.0:*         users:(("systemd-resolve",pid=601,fd=13))</pre>
-<p><code>ss -tulpn</code> = ‏<strong>t</strong>cp, ‏<strong>u</strong>dp, ‏<strong>l</strong>istening, ‏<strong>p</strong>rocess, ‏<strong>n</strong>umeric. כתובת ה-bind היא המלכודת מספר 1: <code>127.0.0.1:5432</code> נגיש רק מהשרת עצמו; <code>0.0.0.0</code>/<code>*</code> זה כל הממשקים. "עובד על השרת, connection refused מבחוץ" ← קודם כל לבדוק את העמודה הזו.</p>
-<p><code>ss -tan state established | wc -l</code> סופר חיבורים; ‏<code>ss -s</code> נותן סיכום כולל TIME-WAIT. ‏<code>ifconfig</code>/<code>netstat</code> deprecated אבל עדיין בכל מקום — אותו מידע.</p>`
+<p><code>ss -tulpn</code> = <strong>t</strong>cp, <strong>u</strong>dp, <strong>l</strong>istening, <strong>p</strong>rocess, <strong>n</strong>umeric. כתובת ה-bind היא המלכודת מספר 1: <code>127.0.0.1:5432</code> נגיש רק מהשרת עצמו; <code>0.0.0.0</code>/<code>*</code> זה כל הממשקים. "עובד על השרת, connection refused מבחוץ" ← קודם כל לבדוק את העמודה הזו.</p>
+<p><code>ss -tan state established | wc -l</code> סופר חיבורים; <code>ss -s</code> נותן סיכום כולל TIME-WAIT. <code>ifconfig</code>/<code>netstat</code> deprecated אבל עדיין בכל מקום — אותו מידע.</p>`
       }
     },
     {
-      h: { en: "Reachability & DNS: ping, mtr, dig, /etc/hosts", he: "נגישות ו-DNS: ping, mtr, dig, ‏/etc/hosts" },
+      h: { en: "Reachability & DNS: ping, mtr, dig, /etc/hosts", he: "נגישות ו-DNS: ping, mtr, dig, /etc/hosts" },
       body: {
         en: `<pre>$ ping -c 3 10.0.3.12
 64 bytes from 10.0.3.12: icmp_seq=1 ttl=64 time=0.412 ms
@@ -1180,8 +1180,8 @@ search svc.cluster.local cluster.local
 options ndots:5
 $ getent hosts db.internal           # resolve the way apps do (hosts file + DNS)
 10.0.3.12       db.internal</pre>
-<p>ping שנכשל לא אומר שהשרת למטה — ICMP הרבה פעמים חסום ב-security groups. ‏<code>dig</code> מדבר DNS ישירות ו<em>מתעלם</em> מ-<code>/etc/hosts</code>; ‏<code>getent hosts</code> הולך לפי <code>/etc/nsswitch.conf</code> בדיוק כמו האפליקציה. אז אם <code>dig</code> והאפליקציה לא מסכימים — תבדוק את <code>/etc/hosts</code>.</p>
-<blockquote>💡 מהשטח: ב-Kubernetes, ‏<code>ndots:5</code> יחד עם <code>search</code> domains גורמים לכל lookup חיצוני לנסות 4-5 סיומות קודם. נקודה בסוף (<code>api.example.com.</code>) מדלגת עליהן — שיפור latency בחינם.</blockquote>`
+<p>ping שנכשל לא אומר שהשרת למטה — ICMP הרבה פעמים חסום ב-security groups. <code>dig</code> מדבר DNS ישירות ו<em>מתעלם</em> מ-<code>/etc/hosts</code>; <code>getent hosts</code> הולך לפי <code>/etc/nsswitch.conf</code> בדיוק כמו האפליקציה. אז אם <code>dig</code> והאפליקציה לא מסכימים — תבדוק את <code>/etc/hosts</code>.</p>
+<blockquote>💡 מהשטח: ב-Kubernetes, <code>ndots:5</code> יחד עם <code>search</code> domains גורמים לכל lookup חיצוני לנסות 4-5 סיומות קודם. נקודה בסוף (<code>api.example.com.</code>) מדלגת עליהן — שיפור latency בחינם.</blockquote>`
       }
     },
     {
@@ -1220,7 +1220,7 @@ $ nc -zv db.internal 5432
 Connection to db.internal (10.0.3.12) 5432 port [tcp/postgresql] succeeded!
 $ nc -zv -w 3 10.0.3.12 6379
 nc: connect to 10.0.3.12 port 6379 (tcp) timed out: Operation now in progress</pre>
-<p>שורת ה-timing של <code>-w</code> שווה זהב: פה ה-TTFB (‏0.91 שניות) מגמד את DNS/TCP/TLS, אז האיטיות היא ב<em>אפליקציה</em>, לא ברשת. <strong>Refused</strong> = השרת נגיש, אף אחד לא מאזין (או חוק REJECT). <strong>Timed out</strong> = הפקטות נזרקות: firewall / security group / routing.</p>`
+<p>שורת ה-timing של <code>-w</code> שווה זהב: פה ה-TTFB (0.91 שניות) מגמד את DNS/TCP/TLS, אז האיטיות היא ב<em>אפליקציה</em>, לא ברשת. <strong>Refused</strong> = השרת נגיש, אף אחד לא מאזין (או חוק REJECT). <strong>Timed out</strong> = הפקטות נזרקות: firewall / security group / routing.</p>`
       }
     },
     {
@@ -1248,7 +1248,7 @@ $ sudo nft list ruleset           # modern distros: iptables is often a wrapper 
 $ sudo tcpdump -i any -nn host 10.0.3.12 and tcp port 443
 $ sudo tcpdump -i eth0 -nn -A 'tcp port 80 and (tcp[tcpflags] &amp; tcp-push != 0)'   # HTTP payloads
 $ sudo tcpdump -i eth0 -w /tmp/cap.pcap port 53     # save, open later in Wireshark</pre>
-<p>לקרוא flags: ‏<code>[S]</code> SYN, ‏<code>[S.]</code> SYN-ACK, ‏<code>[.]</code> ACK, ‏<code>[P.]</code> דאטה, ‏<code>[F.]</code> FIN, ‏<code>[R]</code> reset. ‏SYNs בלי SYN-ACK = משהו זורק אותם. ‏<code>[R]</code> מיידי = פורט סגור או firewall שדוחה.</p>
+<p>לקרוא flags: <code>[S]</code> SYN, <code>[S.]</code> SYN-ACK, <code>[.]</code> ACK, <code>[P.]</code> דאטה, <code>[F.]</code> FIN, <code>[R]</code> reset. SYNs בלי SYN-ACK = משהו זורק אותם. <code>[R]</code> מיידי = פורט סגור או firewall שדוחה.</p>
 <pre>$ sudo iptables -L -n -v --line-numbers | head -20
 Chain INPUT (policy DROP 1840 packets, 110K bytes)
 num  pkts bytes target  prot opt in  out source     destination
@@ -1257,7 +1257,7 @@ num  pkts bytes target  prot opt in  out source     destination
 3     412 24720 ACCEPT  tcp  --  *   *   0.0.0.0/0  0.0.0.0/0  tcp dpt:22
 $ sudo ufw status verbose
 $ sudo nft list ruleset           # modern distros: iptables is often a wrapper over nftables</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד <code>-nn</code> (בלי תרגום DNS ושמות פורטים — אחרת tcpdump מייצר תעבורת DNS משלו) ופילטר + ‏<code>-c</code> על שרתים עמוסים. ולפני שנוגעים בחוקי firewall דרך SSH, מתזמנים rollback: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: תמיד <code>-nn</code> (בלי תרגום DNS ושמות פורטים — אחרת tcpdump מייצר תעבורת DNS משלו) ופילטר + <code>-c</code> על שרתים עמוסים. ולפני שנוגעים בחוקי firewall דרך SSH, מתזמנים rollback: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>`
       }
     }
   ],
@@ -1266,17 +1266,17 @@ $ sudo nft list ruleset           # modern distros: iptables is often a wrapper 
     { cmd: "sudo ss -tulpn", what: { en: "Every listening TCP/UDP socket with the owning process and bind address.", he: "כל socket מאזין ב-TCP/UDP עם התהליך שמחזיק אותו וכתובת ה-bind." } },
     { cmd: "ip -br a && ip r", what: { en: "Brief view of interfaces/IPs, then the routing table (look for the default route).", he: "תצוגה מקוצרת של ממשקים ו-IPs, ואז טבלת הניתוב (לחפש את ה-default route)." } },
     { cmd: "nc -zv -w 3 db.internal 5432", what: { en: "Check if a TCP port is open with a 3s timeout — refused vs timed out tells you a lot.", he: "בודק אם פורט TCP פתוח עם timeout של 3 שניות — refused מול timed out אומר המון." } },
-    { cmd: "curl -s -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n' https://example.com", what: { en: "Break an HTTP request's latency into DNS, TCP, TLS, time-to-first-byte and total.", he: "מפרק את ה-latency של בקשת HTTP ל-DNS, ‏TCP, ‏TLS, ‏time-to-first-byte וסה\"כ." } },
+    { cmd: "curl -s -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n' https://example.com", what: { en: "Break an HTTP request's latency into DNS, TCP, TLS, time-to-first-byte and total.", he: "מפרק את ה-latency של בקשת HTTP ל-DNS, TCP, TLS, time-to-first-byte וסה\"כ." } },
     { cmd: "curl -sv --resolve api.example.com:443:10.0.1.50 https://api.example.com/health", what: { en: "Send a request to one specific backend IP while keeping the right Host/SNI — bypass the LB/DNS.", he: "שולח בקשה ל-IP של backend ספציפי עם ה-Host/SNI הנכונים — עוקף את ה-LB וה-DNS." } },
     { cmd: "dig +short api.example.com @1.1.1.1", what: { en: "Resolve a name via a specific public resolver — compare with your local resolver to spot DNS issues.", he: "מתרגם שם דרך resolver ציבורי מסוים — משווים ל-resolver המקומי כדי לזהות בעיות DNS." } },
     { cmd: "getent hosts db.internal", what: { en: "Resolve exactly like applications do (honors /etc/hosts and nsswitch).", he: "מתרגם בדיוק כמו שאפליקציות עושות (כולל /etc/hosts ו-nsswitch)." } },
     { cmd: "mtr -rwc 100 api.example.com", what: { en: "Per-hop loss and latency report over 100 probes — find where packets get lost.", he: "דוח איבוד פקטות ו-latency לכל hop על 100 בדיקות — למצוא איפה פקטות הולכות לאיבוד." } },
-    { cmd: "sudo tcpdump -i any -nn -c 50 host 10.0.3.12 and port 5432", what: { en: "Capture 50 packets to/from a DB host on port 5432 — see SYNs, resets, retransmits.", he: "לוכד 50 פקטות מ/אל שרת DB בפורט 5432 — רואים SYNs, ‏resets ו-retransmits." } },
-    { cmd: "ss -tan | awk 'NR>1 {print $1}' | sort | uniq -c | sort -rn", what: { en: "Count TCP connections by state (ESTAB, TIME-WAIT, CLOSE-WAIT...). Lots of CLOSE-WAIT = app not closing sockets.", he: "סופר חיבורי TCP לפי state (‏ESTAB, ‏TIME-WAIT, ‏CLOSE-WAIT...). הרבה CLOSE-WAIT = האפליקציה לא סוגרת sockets." } }
+    { cmd: "sudo tcpdump -i any -nn -c 50 host 10.0.3.12 and port 5432", what: { en: "Capture 50 packets to/from a DB host on port 5432 — see SYNs, resets, retransmits.", he: "לוכד 50 פקטות מ/אל שרת DB בפורט 5432 — רואים SYNs, resets ו-retransmits." } },
+    { cmd: "ss -tan | awk 'NR>1 {print $1}' | sort | uniq -c | sort -rn", what: { en: "Count TCP connections by state (ESTAB, TIME-WAIT, CLOSE-WAIT...). Lots of CLOSE-WAIT = app not closing sockets.", he: "סופר חיבורי TCP לפי state (ESTAB, TIME-WAIT, CLOSE-WAIT...). הרבה CLOSE-WAIT = האפליקציה לא סוגרת sockets." } }
   ],
   mnemonic: {
     en: "\"ss -tulpn\" reads like 'tulip-n' 🌷 — Tcp, Udp, Listening, Process, Numeric. Debug order bottom-up: \"I Really Do Need Coffee Today\" — Ip, Route, Dig, Nc, Curl, Tcpdump.",
-    he: "‏ss -tulpn = \"טוליפ-N\" 🌷. וסדר הדיבאג מלמטה למעלה: IP ← route ← DNS ← פורט ← אפליקציה ← פקטות. \"אני רוצה דואר, נו, כבר, תכף\" — ip, ‏route, ‏dig, ‏nc, ‏curl, ‏tcpdump."
+    he: "ss -tulpn = \"טוליפ-N\" 🌷. וסדר הדיבאג מלמטה למעלה: IP ← route ← DNS ← פורט ← אפליקציה ← פקטות. \"אני רוצה דואר, נו, כבר, תכף\" — ip, route, dig, nc, curl, tcpdump."
   },
   pitfalls: [
     { en: "Concluding a host is down because ping fails — ICMP is commonly blocked. Test the actual port with nc or curl.", he: "להסיק שהשרת למטה כי ping נכשל — ICMP חסום הרבה פעמים. תבדוק את הפורט עצמו עם nc או curl." },
@@ -1286,20 +1286,20 @@ $ sudo nft list ruleset           # modern distros: iptables is often a wrapper 
   ],
   interview: [
     { q: { en: "An app can't connect to a database. How do you troubleshoot from the app host?", he: "אפליקציה לא מצליחה להתחבר ל-DB. איך מדבגים מהשרת של האפליקציה?" },
-      a: { en: "Resolve the DB name (getent hosts / dig) and verify the IP; nc -zv host port: 'refused' means reachable but nothing listening (check ss -tlnp on the DB and its bind address), 'timeout' means filtered (security groups, NACLs, iptables, routing — ip r get). If TCP works, test auth/TLS with the real client (psql) and check DB logs and max_connections. tcpdump confirms whether SYNs get answered.", he: "מתרגמים את שם ה-DB (‏getent hosts / dig) ומוודאים את ה-IP; ‏nc -zv host port: ‏'refused' = נגיש אבל אף אחד לא מאזין (לבדוק ss -tlnp על ה-DB ואת כתובת ה-bind), ‏'timeout' = מסונן (security groups, ‏NACLs, ‏iptables, ‏routing — ‏ip r get). אם TCP עובד, בודקים auth/TLS עם ה-client האמיתי (‏psql) ומסתכלים בלוגים של ה-DB וב-max_connections. ‏tcpdump מאשר אם ה-SYNs מקבלים תשובה." } },
+      a: { en: "Resolve the DB name (getent hosts / dig) and verify the IP; nc -zv host port: 'refused' means reachable but nothing listening (check ss -tlnp on the DB and its bind address), 'timeout' means filtered (security groups, NACLs, iptables, routing — ip r get). If TCP works, test auth/TLS with the real client (psql) and check DB logs and max_connections. tcpdump confirms whether SYNs get answered.", he: "מתרגמים את שם ה-DB (getent hosts / dig) ומוודאים את ה-IP; nc -zv host port: 'refused' = נגיש אבל אף אחד לא מאזין (לבדוק ss -tlnp על ה-DB ואת כתובת ה-bind), 'timeout' = מסונן (security groups, NACLs, iptables, routing — ip r get). אם TCP עובד, בודקים auth/TLS עם ה-client האמיתי (psql) ומסתכלים בלוגים של ה-DB וב-max_connections. tcpdump מאשר אם ה-SYNs מקבלים תשובה." } },
     { q: { en: "What's the difference between 'connection refused' and 'connection timed out'?", he: "מה ההבדל בין 'connection refused' ל-'connection timed out'?" },
-      a: { en: "Refused: the target host answered with a TCP RST — it's reachable but no process listens on that port (or a firewall REJECTs). Timed out: no answer at all — packets are dropped by a firewall/security group, routing is broken or the host is down.", he: "Refused: השרת ענה עם TCP RST — הוא נגיש אבל אף תהליך לא מאזין על הפורט (או firewall עם REJECT). ‏Timed out: אין תשובה בכלל — הפקטות נזרקות ע\"י firewall/security group, ה-routing שבור או שהשרת למטה." } },
+      a: { en: "Refused: the target host answered with a TCP RST — it's reachable but no process listens on that port (or a firewall REJECTs). Timed out: no answer at all — packets are dropped by a firewall/security group, routing is broken or the host is down.", he: "Refused: השרת ענה עם TCP RST — הוא נגיש אבל אף תהליך לא מאזין על הפורט (או firewall עם REJECT). Timed out: אין תשובה בכלל — הפקטות נזרקות ע\"י firewall/security group, ה-routing שבור או שהשרת למטה." } },
     { q: { en: "A request is slow. How do you tell if it's the network or the server?", he: "בקשה איטית. איך יודעים אם זו הרשת או השרת?" },
-      a: { en: "curl -w with time_namelookup, time_connect, time_appconnect and time_starttransfer. If DNS/connect/TLS are small and TTFB is large, the server is slow to produce the response. If connect is large, it's network latency or SYN backlog/packet loss (check mtr). Compare from a host closer to the server.", he: "curl -w עם time_namelookup, ‏time_connect, ‏time_appconnect ו-time_starttransfer. אם DNS/connect/TLS קטנים ו-TTFB גדול — השרת איטי בייצור התשובה. אם connect גדול — latency ברשת או backlog של SYN/איבוד פקטות (לבדוק עם mtr). משווים מול שרת שקרוב יותר." } }
+      a: { en: "curl -w with time_namelookup, time_connect, time_appconnect and time_starttransfer. If DNS/connect/TLS are small and TTFB is large, the server is slow to produce the response. If connect is large, it's network latency or SYN backlog/packet loss (check mtr). Compare from a host closer to the server.", he: "curl -w עם time_namelookup, time_connect, time_appconnect ו-time_starttransfer. אם DNS/connect/TLS קטנים ו-TTFB גדול — השרת איטי בייצור התשובה. אם connect גדול — latency ברשת או backlog של SYN/איבוד פקטות (לבדוק עם mtr). משווים מול שרת שקרוב יותר." } }
   ],
   quiz: [
-    { q: { en: "ss shows 'LISTEN 127.0.0.1:6379'. A remote client gets 'connection refused'. Why?", he: "ss מראה 'LISTEN 127.0.0.1:6379'. ‏client מרוחק מקבל 'connection refused'. למה?" },
+    { q: { en: "ss shows 'LISTEN 127.0.0.1:6379'. A remote client gets 'connection refused'. Why?", he: "ss מראה 'LISTEN 127.0.0.1:6379'. client מרוחק מקבל 'connection refused'. למה?" },
       options: [ { en: "Redis is down", he: "Redis למטה" }, { en: "Redis listens only on loopback, so the external interface has no listener on 6379", he: "Redis מאזין רק על loopback, אז בממשק החיצוני אין מאזין על 6379" }, { en: "DNS is broken", he: "DNS שבור" }, { en: "The security group drops the packets", he: "ה-security group זורק את הפקטות" } ],
       answer: 1, explain: { en: "Bound to 127.0.0.1 = only local connections. A dropping firewall would cause a timeout, not a refusal.", he: "bind ל-127.0.0.1 = רק חיבורים מקומיים. firewall שזורק היה גורם ל-timeout, לא ל-refused." } },
     { q: { en: "Which command resolves a hostname the same way applications do, including /etc/hosts?", he: "איזו פקודה מתרגמת hostname בדיוק כמו אפליקציות, כולל /etc/hosts?" },
       options: [ { en: "dig", he: "dig" }, { en: "getent hosts", he: "getent hosts" }, { en: "nslookup", he: "nslookup" }, { en: "host", he: "host" } ],
-      answer: 1, explain: { en: "dig, host and nslookup query DNS servers directly. getent uses the system resolver (nsswitch: files, then dns).", he: "‏dig, ‏host ו-nslookup שואלים שרתי DNS ישירות. ‏getent משתמש ב-resolver של המערכת (‏nsswitch: קודם files, אחר כך dns)." } },
-    { q: { en: "curl timing shows connect=0.02s, tls=0.05s, ttfb=2.8s. Where is the bottleneck?", he: "ה-timing של curl מראה connect=0.02s, ‏tls=0.05s, ‏ttfb=2.8s. איפה צוואר הבקבוק?" },
+      answer: 1, explain: { en: "dig, host and nslookup query DNS servers directly. getent uses the system resolver (nsswitch: files, then dns).", he: "dig, host ו-nslookup שואלים שרתי DNS ישירות. getent משתמש ב-resolver של המערכת (nsswitch: קודם files, אחר כך dns)." } },
+    { q: { en: "curl timing shows connect=0.02s, tls=0.05s, ttfb=2.8s. Where is the bottleneck?", he: "ה-timing של curl מראה connect=0.02s, tls=0.05s, ttfb=2.8s. איפה צוואר הבקבוק?" },
       options: [ { en: "DNS", he: "DNS" }, { en: "Network latency", he: "latency ברשת" }, { en: "Server-side processing", he: "עיבוד בצד השרת" }, { en: "TLS handshake", he: "ה-TLS handshake" } ],
       answer: 2, explain: { en: "Connection and TLS were fast; the server took ~2.7s after the request was sent to return the first byte.", he: "החיבור וה-TLS היו מהירים; השרת לקח בערך 2.7 שניות מרגע שליחת הבקשה עד הבייט הראשון." } },
     { q: { en: "tcpdump shows repeated [S] packets to port 5432 with no reply. Most likely?", he: "tcpdump מראה פקטות [S] חוזרות לפורט 5432 בלי תשובה. מה הכי סביר?" },
@@ -1325,7 +1325,7 @@ INFRA.lessons.push({
   },
   analogy: {
     en: "df is the parking garage's sign at the entrance: 'FULL'. du is walking every floor counting cars. Sometimes the sign says full but you count empty spots — because some cars were 'deleted' from the registry yet are still physically parked, their drivers (processes) still holding the keys. Until the driver leaves, the spot isn't free. Inodes are the number of parking tickets: you can run out of tickets while spots are still free.",
-    he: "df זה השלט בכניסה לחניון: 'מלא'. du זה ללכת בכל קומה ולספור מכוניות. לפעמים השלט אומר מלא אבל אתה סופר מקומות פנויים — כי חלק מהמכוניות 'נמחקו' מהרישום אבל עדיין חונות פיזית, והנהגים שלהן (תהליכים) עדיין מחזיקים את המפתחות. עד שהנהג יוצא, המקום לא מתפנה. ‏inodes זה מספר כרטיסי החניה: אפשר שייגמרו הכרטיסים כשיש עוד מקום."
+    he: "df זה השלט בכניסה לחניון: 'מלא'. du זה ללכת בכל קומה ולספור מכוניות. לפעמים השלט אומר מלא אבל אתה סופר מקומות פנויים — כי חלק מהמכוניות 'נמחקו' מהרישום אבל עדיין חונות פיזית, והנהגים שלהן (תהליכים) עדיין מחזיקים את המפתחות. עד שהנהג יוצא, המקום לא מתפנה. inodes זה מספר כרטיסי החניה: אפשר שייגמרו הכרטיסים כשיש עוד מקום."
   },
   sections: [
     {
@@ -1357,7 +1357,7 @@ $ sudo du -sh /var/* 2&gt;/dev/null | sort -h | tail -5
 29G     /var/log
 $ sudo du -xh --max-depth=1 / 2&gt;/dev/null | sort -h | tail
 $ sudo ncdu -x /                 # interactive: arrows to drill down, d to delete</pre>
-<p><code>df</code> שואל את ה-<em>filesystem</em> כמה בלוקים בשימוש — מיידי. ‏<code>du</code> עובר על תיקיות וסוכם גדלי קבצים — איטי בעצים גדולים. ‏<code>-x</code> משאיר את du על filesystem אחד (אחרת הוא סופר גם <code>/proc</code>, דיסקים אחרים ו-NFS). ‏<code>sort -h</code> מבין <code>K/M/G</code>.</p>
+<p><code>df</code> שואל את ה-<em>filesystem</em> כמה בלוקים בשימוש — מיידי. <code>du</code> עובר על תיקיות וסוכם גדלי קבצים — איטי בעצים גדולים. <code>-x</code> משאיר את du על filesystem אחד (אחרת הוא סופר גם <code>/proc</code>, דיסקים אחרים ו-NFS). <code>sort -h</code> מבין <code>K/M/G</code>.</p>
 <p>ext4 שומר כברירת מחדל בערך 5% ל-root, ולכן <code>Used + Avail</code> לא מסתכם ל-<code>Size</code>, ולכן root עדיין יכול לכתוב כשמשתמשים רגילים מקבלים "No space left on device".</p>`
       }
     },
@@ -1375,7 +1375,7 @@ $ df -h /
 /dev/nvme0n1p1   50G   28G   22G  56% /</pre>
 <p><code>lsof +L1</code> lists open files with link count &lt; 1 — i.e. deleted. Fix: restart/reload the process (it reopens a new file) or truncate via <code>/proc/PID/fd/N</code>.</p>
 <blockquote>⚠️ Production tip: to empty a live log, <strong>truncate, don't delete</strong>: <code>: &gt; /var/log/api/app.log</code> or <code>truncate -s 0 file</code>. The process keeps its fd, the space is freed immediately, and nobody gets paged twice.</blockquote>`,
-        he: `<p>עשית <code>rm</code> ללוג של 20GB. ‏<code>du</code> ירד ב-20GB, ‏<code>df</code> לא זז. למה? <code>rm</code> מוחק את ה<em>שם</em>; ה-inode והבלוקים שלו משתחררים רק כשאף תהליך לא מחזיק את הקובץ פתוח. ה-nginx/java עדיין מחזיק אותו וממשיך לכתוב אליו.</p>
+        he: `<p>עשית <code>rm</code> ללוג של 20GB. <code>du</code> ירד ב-20GB, <code>df</code> לא זז. למה? <code>rm</code> מוחק את ה<em>שם</em>; ה-inode והבלוקים שלו משתחררים רק כשאף תהליך לא מחזיק את הקובץ פתוח. ה-nginx/java עדיין מחזיק אותו וממשיך לכתוב אליו.</p>
 <pre>$ sudo lsof +L1
 COMMAND  PID     USER  FD  TYPE DEVICE    SIZE/OFF NLINK  NODE NAME
 java    4121      app  7w   REG  259,1 21474836480     0 39321 /var/log/api/app.log (deleted)
@@ -1385,11 +1385,11 @@ $ sudo truncate -s 0 /proc/4121/fd/7     # free the space WITHOUT restarting
 $ df -h /
 /dev/nvme0n1p1   50G   28G   22G  56% /</pre>
 <p><code>lsof +L1</code> מציג קבצים פתוחים עם link count קטן מ-1 — כלומר מחוקים. התיקון: restart/reload לתהליך (הוא פותח קובץ חדש) או truncate דרך <code>/proc/PID/fd/N</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: כדי לרוקן לוג חי — <strong>truncate, לא delete</strong>: ‏<code>: &gt; /var/log/api/app.log</code> או <code>truncate -s 0 file</code>. התהליך שומר את ה-fd שלו, המקום מתפנה מיד, ואף אחד לא מקבל page פעמיים.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כדי לרוקן לוג חי — <strong>truncate, לא delete</strong>: <code>: &gt; /var/log/api/app.log</code> או <code>truncate -s 0 file</code>. התהליך שומר את ה-fd שלו, המקום מתפנה מיד, ואף אחד לא מקבל page פעמיים.</blockquote>`
       }
     },
     {
-      h: { en: "Block devices, mount and /etc/fstab", he: "Block devices, ‏mount ו-/etc/fstab" },
+      h: { en: "Block devices, mount and /etc/fstab", he: "Block devices, mount ו-/etc/fstab" },
       body: {
         en: `<pre>$ lsblk -f
 NAME        FSTYPE LABEL UUID                                 MOUNTPOINTS
@@ -1416,7 +1416,7 @@ $ sudo blkid /dev/nvme2n1
 /dev/nvme2n1: UUID="5e7a...-c901" TYPE="xfs"
 $ echo 'UUID=5e7a...-c901  /data  xfs  defaults,nofail,noatime  0 2' | sudo tee -a /etc/fstab
 $ sudo umount /data &amp;&amp; sudo mount -a &amp;&amp; findmnt /data   # TEST fstab before rebooting!</pre>
-<p>שדות ה-fstab: <code>device mountpoint fstype options dump fsck-order</code>. תשתמש ב-<strong>UUID</strong>, לא ב-<code>/dev/nvme2n1</code> — שמות devices יכולים להשתנות בין boots, במיוחד בענן. ‏<code>nofail</code> מאפשר למכונה לעלות גם אם ה-volume חסר (אחרת היא נופלת ל-emergency mode ותצטרך serial console). ‏<code>mount | column -t</code> או <code>findmnt</code> מראים מה mounted ועם אילו options (‏<code>ro</code>, ‏<code>noexec</code>…).</p>`
+<p>שדות ה-fstab: <code>device mountpoint fstype options dump fsck-order</code>. תשתמש ב-<strong>UUID</strong>, לא ב-<code>/dev/nvme2n1</code> — שמות devices יכולים להשתנות בין boots, במיוחד בענן. <code>nofail</code> מאפשר למכונה לעלות גם אם ה-volume חסר (אחרת היא נופלת ל-emergency mode ותצטרך serial console). <code>mount | column -t</code> או <code>findmnt</code> מראים מה mounted ועם אילו options (<code>ro</code>, <code>noexec</code>…).</p>`
       }
     },
     {
@@ -1456,8 +1456,8 @@ $ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | hea
 <li><code>du -xh --max-depth=1 / | sort -h</code>, ולצלול פנימה (או <code>ncdu -x /</code>).</li>
 <li><code>find / -xdev -type f -size +1G -exec ls -lh {} +</code> בשביל השמנים.</li>
 <li>לבדוק <code>lsof +L1</code> לקבצים מחוקים-אבל-פתוחים.</li>
-<li>ניצחונות מהירים: <code>journalctl --vacuum-size=500M</code>, ‏<code>docker system prune</code>, ‏<code>apt-get clean</code>, ‏truncate ללוגים שהשתוללו.</li>
-<li>לתקן את הסיבה: קונפיג של logrotate, ‏log level, ‏retention — ולהוסיף alert על דיסק ב-80%.</li>
+<li>ניצחונות מהירים: <code>journalctl --vacuum-size=500M</code>, <code>docker system prune</code>, <code>apt-get clean</code>, truncate ללוגים שהשתוללו.</li>
+<li>לתקן את הסיבה: קונפיג של logrotate, log level, retention — ולהוסיף alert על דיסק ב-80%.</li>
 </ol>
 <blockquote>💡 מהשטח: דיסק מלא כמעט אף פעם לא נראה כמו "דיסק מלא". הוא נראה כמו Postgres שמסרב לכתוב, Docker שנכשל ב-pull, או login ב-SSH שנתקע כי bash לא מצליח לכתוב history. תבדוק <code>df -h</code> מוקדם בכל תקלה מוזרה.</blockquote>`
       }
@@ -1470,7 +1470,7 @@ $ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | hea
     { cmd: "sudo find / -xdev -type f -size +1G -exec ls -lh {} + 2>/dev/null | sort -k5 -h", what: { en: "Every file over 1GB on the root filesystem, smallest to largest.", he: "כל קובץ מעל 1GB ב-filesystem של /, מהקטן לגדול." } },
     { cmd: "sudo lsof +L1", what: { en: "Deleted files still held open by processes — the reason df and du disagree.", he: "קבצים מחוקים שתהליכים עדיין מחזיקים פתוחים — הסיבה ש-df ו-du לא מסכימים." } },
     { cmd: "sudo truncate -s 0 /var/log/app/huge.log", what: { en: "Empty a live log file in place without breaking the writer's file descriptor.", he: "מרוקן קובץ לוג חי במקום, בלי לשבור את ה-file descriptor של מי שכותב אליו." } },
-    { cmd: "lsblk -f", what: { en: "All block devices and partitions with filesystem type, UUID and mount point — spot the new unmounted volume.", he: "כל ה-block devices והמחיצות עם סוג filesystem, ‏UUID ונקודת mount — לזהות volume חדש שלא mounted." } },
+    { cmd: "lsblk -f", what: { en: "All block devices and partitions with filesystem type, UUID and mount point — spot the new unmounted volume.", he: "כל ה-block devices והמחיצות עם סוג filesystem, UUID ונקודת mount — לזהות volume חדש שלא mounted." } },
     { cmd: "sudo mount -a && findmnt --verify", what: { en: "Apply /etc/fstab and validate it — do this BEFORE rebooting after editing fstab.", he: "מחיל את /etc/fstab ומוודא אותו — לעשות את זה לפני reboot אחרי עריכת fstab." } },
     { cmd: "sudo ncdu -x /var", what: { en: "Interactive disk-usage browser for /var, staying on one filesystem.", he: "דפדפן אינטראקטיבי לשימוש בדיסק ב-/var, נשאר על filesystem אחד." } },
     { cmd: "sudo journalctl --vacuum-size=500M && sudo docker system prune -f", what: { en: "Two quick space wins: cap the systemd journal and remove unused Docker data.", he: "שני ניצחונות מהירים: להגביל את ה-journal ולמחוק דאטה לא בשימוש של Docker." } }
@@ -1489,23 +1489,23 @@ $ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | hea
     { q: { en: "df says the disk is 100% full but du only finds 50% used. What's going on?", he: "df אומר שהדיסק מלא ב-100% אבל du מוצא רק 50% בשימוש. מה קורה?" },
       a: { en: "Most likely deleted files still held open by a running process: the name is gone (du can't see it) but the blocks aren't freed (df counts them). Find them with lsof +L1, then restart/reload the process or truncate through /proc/PID/fd/N. Other causes: files hidden under a mount point, or du not run as root.", he: "כנראה קבצים מחוקים שתהליך רץ עדיין מחזיק פתוחים: השם נעלם (du לא רואה) אבל הבלוקים לא שוחררו (df סופר אותם). מוצאים עם lsof +L1, ואז restart/reload לתהליך או truncate דרך /proc/PID/fd/N. סיבות נוספות: קבצים שמוסתרים מתחת ל-mount point, או du שלא רץ כ-root." } },
     { q: { en: "What is an inode and how can you run out of them?", he: "מה זה inode ואיך אפשר שייגמרו?" },
-      a: { en: "An inode is the on-disk structure holding a file's metadata (type, perms, owner, timestamps, size, pointers to data blocks) — everything except its name. ext4 allocates a fixed number at mkfs time; millions of small files can consume all inodes while blocks remain free, giving 'No space left on device'. Check with df -i.", he: "inode זה מבנה על הדיסק שמחזיק את המטא-דאטה של קובץ (סוג, הרשאות, owner, ‏timestamps, גודל, מצביעים לבלוקים) — הכל חוץ מהשם. ‏ext4 מקצה מספר קבוע ב-mkfs; מיליוני קבצים קטנים יכולים לגמור את כל ה-inodes כשעדיין יש בלוקים פנויים, ואז מקבלים 'No space left on device'. בודקים עם df -i." } },
+      a: { en: "An inode is the on-disk structure holding a file's metadata (type, perms, owner, timestamps, size, pointers to data blocks) — everything except its name. ext4 allocates a fixed number at mkfs time; millions of small files can consume all inodes while blocks remain free, giving 'No space left on device'. Check with df -i.", he: "inode זה מבנה על הדיסק שמחזיק את המטא-דאטה של קובץ (סוג, הרשאות, owner, timestamps, גודל, מצביעים לבלוקים) — הכל חוץ מהשם. ext4 מקצה מספר קבוע ב-mkfs; מיליוני קבצים קטנים יכולים לגמור את כל ה-inodes כשעדיין יש בלוקים פנויים, ואז מקבלים 'No space left on device'. בודקים עם df -i." } },
     { q: { en: "How do you safely add a new data disk so it survives reboots?", he: "איך מוסיפים דיסק דאטה חדש בצורה בטוחה כך שישרוד reboot?" },
       a: { en: "Identify it with lsblk, mkfs it, mount it to test, get its UUID with blkid, add a UUID= line with nofail to /etc/fstab, then umount and mount -a (or findmnt --verify) to validate before any reboot.", he: "מזהים עם lsblk, עושים mkfs, עושים mount לבדיקה, לוקחים UUID עם blkid, מוסיפים שורת UUID= עם nofail ל-/etc/fstab, ואז umount ו-mount -a (או findmnt --verify) כדי לוודא לפני reboot." } }
   ],
   quiz: [
     { q: { en: "You deleted a 10GB log but df shows no change. What's the most likely reason?", he: "מחקת לוג של 10GB אבל df לא השתנה. מה הסיבה הכי סבירה?" },
       options: [ { en: "df caches results for an hour", he: "df שומר תוצאות בזיכרון לשעה" }, { en: "A process still has the file open", he: "תהליך עדיין מחזיק את הקובץ פתוח" }, { en: "The file went to the trash", he: "הקובץ עבר לסל המחזור" }, { en: "You need to run sync", he: "צריך להריץ sync" } ],
-      answer: 1, explain: { en: "Blocks are freed only when the last link AND the last open fd are gone. lsof +L1 shows the culprit.", he: "בלוקים משתחררים רק כשה-link האחרון וגם ה-fd הפתוח האחרון נעלמים. ‏lsof +L1 מראה את האשם." } },
+      answer: 1, explain: { en: "Blocks are freed only when the last link AND the last open fd are gone. lsof +L1 shows the culprit.", he: "בלוקים משתחררים רק כשה-link האחרון וגם ה-fd הפתוח האחרון נעלמים. lsof +L1 מראה את האשם." } },
     { q: { en: "'No space left on device' but df -h shows 40% used. What do you check next?", he: "'No space left on device' אבל df -h מראה 40% בשימוש. מה בודקים?" },
       options: [ { en: "free -m", he: "free -m" }, { en: "df -i", he: "df -i" }, { en: "lsblk", he: "lsblk" }, { en: "ulimit -n", he: "ulimit -n" } ],
       answer: 1, explain: { en: "Inode exhaustion produces the same error while blocks are still free.", he: "כשנגמרים ה-inodes מקבלים את אותה שגיאה למרות שיש בלוקים פנויים." } },
     { q: { en: "Why use UUID= instead of /dev/nvme1n1 in /etc/fstab?", he: "למה להשתמש ב-UUID= ולא ב-/dev/nvme1n1 ב-/etc/fstab?" },
-      options: [ { en: "UUIDs mount faster", he: "UUID עושה mount מהר יותר" }, { en: "Device names can change between boots; UUIDs are stable", he: "שמות devices יכולים להשתנות בין boots; ‏UUID יציב" }, { en: "fstab doesn't support /dev paths", he: "fstab לא תומך בנתיבי /dev" }, { en: "UUIDs enable encryption", he: "UUID מאפשר הצפנה" } ],
+      options: [ { en: "UUIDs mount faster", he: "UUID עושה mount מהר יותר" }, { en: "Device names can change between boots; UUIDs are stable", he: "שמות devices יכולים להשתנות בין boots; UUID יציב" }, { en: "fstab doesn't support /dev paths", he: "fstab לא תומך בנתיבי /dev" }, { en: "UUIDs enable encryption", he: "UUID מאפשר הצפנה" } ],
       answer: 1, explain: { en: "Enumeration order isn't guaranteed (especially with NVMe/EBS); the filesystem UUID always identifies the same volume.", he: "סדר הזיהוי לא מובטח (במיוחד עם NVMe/EBS); ה-UUID של ה-filesystem תמיד מזהה את אותו volume." } },
     { q: { en: "Best way to free space from a 30GB log that nginx is actively writing?", he: "מה הדרך הכי טובה לפנות מקום מלוג של 30GB ש-nginx כותב אליו כרגע?" },
       options: [ { en: "rm the file", he: "rm לקובץ" }, { en: "truncate -s 0 the file (then fix logrotate)", he: "truncate -s 0 לקובץ (ואז לתקן logrotate)" }, { en: "mv it to /tmp", he: "mv ל-/tmp" }, { en: "chmod 000 the file", he: "chmod 000 לקובץ" } ],
-      answer: 1, explain: { en: "rm and mv (on the same FS) keep the space held by nginx's open fd. Truncate frees it immediately.", he: "rm ו-mv (באותו FS) משאירים את המקום תפוס דרך ה-fd הפתוח של nginx. ‏truncate משחרר מיד." } }
+      answer: 1, explain: { en: "rm and mv (on the same FS) keep the space held by nginx's open fd. Truncate frees it immediately.", he: "rm ו-mv (באותו FS) משאירים את המקום תפוס דרך ה-fd הפתוח של nginx. truncate משחרר מיד." } }
   ],
   playground: "terminal",
   related: ["storage-io", "linux-files-navigation", "linux-systemd-logs", "linux-performance-60s"]
@@ -1519,18 +1519,18 @@ INFRA.lessons.push({
   icon: "🔑",
   level: 2,
   minutes: 12,
-  title: { en: "SSH & remote work: keys, config, rsync, tunnels, tmux", he: "SSH ועבודה מרחוק: מפתחות, config, ‏rsync, מנהרות, tmux" },
+  title: { en: "SSH & remote work: keys, config, rsync, tunnels, tmux", he: "SSH ועבודה מרחוק: מפתחות, config, rsync, מנהרות, tmux" },
   tldr: {
     en: "Use ed25519 keys and a ~/.ssh/config so every server is one short word away, move files with rsync, reach private services with -L/-J tunnels, and always work inside tmux so a dropped Wi-Fi doesn't kill a migration.",
-    he: "משתמשים במפתחות ed25519 וב-‎~/.ssh/config כך שכל שרת במרחק מילה אחת, מעבירים קבצים עם rsync, מגיעים לשירותים פרטיים עם מנהרות ‎-L/-J, ותמיד עובדים בתוך tmux כדי ש-WiFi שנפל לא יהרוג migration באמצע."
+    he: "משתמשים במפתחות ed25519 וב-~/.ssh/config כך שכל שרת במרחק מילה אחת, מעבירים קבצים עם rsync, מגיעים לשירותים פרטיים עם מנהרות -L/-J, ותמיד עובדים בתוך tmux כדי ש-WiFi שנפל לא יהרוג migration באמצע."
   },
   analogy: {
     en: "Your SSH key pair is a padlock and its only key. You hand out copies of the padlock (public key) to every server — they bolt it on the door (authorized_keys). The key (private key) never leaves your pocket. A jump host is the building lobby you must pass through to reach the offices; port forwarding is a pneumatic tube through the lobby wall straight to one office's desk. tmux is leaving your desk with all papers open — when you come back, everything is exactly where you left it.",
-    he: "זוג מפתחות SSH זה מנעול והמפתח היחיד שלו. אתה מחלק עותקים של המנעול (המפתח הציבורי) לכל שרת — הם מבריגים אותו על הדלת (authorized_keys). המפתח עצמו (הפרטי) לא יוצא לך מהכיס. ‏jump host זה הלובי של הבניין שחייבים לעבור דרכו כדי להגיע למשרדים; ‏port forwarding זה צינור דואר פנאומטי דרך הקיר של הלובי ישר לשולחן במשרד אחד. ‏tmux זה לעזוב את השולחן עם כל הניירות פתוחים — כשאתה חוזר, הכל בדיוק איפה שהשארת."
+    he: "זוג מפתחות SSH זה מנעול והמפתח היחיד שלו. אתה מחלק עותקים של המנעול (המפתח הציבורי) לכל שרת — הם מבריגים אותו על הדלת (authorized_keys). המפתח עצמו (הפרטי) לא יוצא לך מהכיס. jump host זה הלובי של הבניין שחייבים לעבור דרכו כדי להגיע למשרדים; port forwarding זה צינור דואר פנאומטי דרך הקיר של הלובי ישר לשולחן במשרד אחד. tmux זה לעזוב את השולחן עם כל הניירות פתוחים — כשאתה חוזר, הכל בדיוק איפה שהשארת."
   },
   sections: [
     {
-      h: { en: "Keys: ssh-keygen, ssh-copy-id, agent", he: "מפתחות: ssh-keygen, ‏ssh-copy-id, ‏agent" },
+      h: { en: "Keys: ssh-keygen, ssh-copy-id, agent", he: "מפתחות: ssh-keygen, ssh-copy-id, agent" },
       body: {
         en: `<pre>$ ssh-keygen -t ed25519 -C "dev@laptop-2026" -f ~/.ssh/id_ed25519
 Generating public/private ed25519 key pair.
@@ -1554,12 +1554,12 @@ $ eval "$(ssh-agent -s)" &amp;&amp; ssh-add ~/.ssh/id_ed25519   # type the passp
 $ ssh-add -l
 256 SHA256:Xq3v...9ZQ dev@laptop-2026 (ED25519)
 $ ssh -v ubuntu@10.0.1.23 2&gt;&amp;1 | grep -E "Offering|Authenticated|denied"</pre>
-<p>מפתחות <strong>ed25519</strong> קצרים, מהירים ומאובטחים — עדיף אותם על RSA (אם חייבים RSA, אז 4096 ביט). תמיד לשים passphrase על מפתחות בלפטופ ולתת ל-<code>ssh-agent</code> (או ל-Keychain ב-macOS) לזכור אותו. ‏<code>ssh-copy-id</code> מוסיף את ה-<code>.pub</code> ל-<code>~/.ssh/authorized_keys</code> בשרת עם הרשאות נכונות. בלעדיו: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
-<p>כשה-login נכשל, ‏<code>ssh -v</code> (עד <code>-vvv</code>) מראה אילו מפתחות הוצעו ולמה נדחו; בצד השרת, <code>journalctl -u ssh</code> או <code>/var/log/auth.log</code> מספרים את החצי השני (הרבה פעמים "bad ownership or modes").</p>`
+<p>מפתחות <strong>ed25519</strong> קצרים, מהירים ומאובטחים — עדיף אותם על RSA (אם חייבים RSA, אז 4096 ביט). תמיד לשים passphrase על מפתחות בלפטופ ולתת ל-<code>ssh-agent</code> (או ל-Keychain ב-macOS) לזכור אותו. <code>ssh-copy-id</code> מוסיף את ה-<code>.pub</code> ל-<code>~/.ssh/authorized_keys</code> בשרת עם הרשאות נכונות. בלעדיו: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
+<p>כשה-login נכשל, <code>ssh -v</code> (עד <code>-vvv</code>) מראה אילו מפתחות הוצעו ולמה נדחו; בצד השרת, <code>journalctl -u ssh</code> או <code>/var/log/auth.log</code> מספרים את החצי השני (הרבה פעמים "bad ownership or modes").</p>`
       }
     },
     {
-      h: { en: "~/.ssh/config, jump hosts and agent-forwarding risks", he: "‏‎~/.ssh/config, ‏jump hosts והסכנות של agent forwarding" },
+      h: { en: "~/.ssh/config, jump hosts and agent-forwarding risks", he: "~/.ssh/config, jump hosts והסכנות של agent forwarding" },
       body: {
         en: `<pre>$ cat ~/.ssh/config
 Host bastion
@@ -1603,8 +1603,8 @@ Host *
     AddKeysToAgent yes
 $ ssh prod-db1                     # → hops through bastion automatically
 $ ssh -J dev@bastion.prod.example.com ubuntu@10.0.3.12   # same, ad hoc</pre>
-<p><code>ProxyJump</code> / ‏<code>-J</code> פותח מנהרת TCP <em>דרך</em> ה-bastion; המפתח הפרטי שלך לא נוגע בו. לעומת זאת, <strong>agent forwarding</strong> (‏<code>ssh -A</code>, ‏<code>ForwardAgent yes</code>) חושף את ה-socket של ה-agent שלך בשרת המרוחק, וכל מי שיש לו root שם יכול להשתמש במפתחות שלך כדי להתחבר למקומות אחרים <em>בתור אתה</em> כל עוד אתה מחובר.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לשים <code>ForwardAgent yes</code> תחת <code>Host *</code>. לקפיצות משתמשים ב-<code>ProxyJump</code>; אם באמת צריך forwarding (למשל git pull על שרת), מפעילים per-host ורק לשרתים שסומכים עליהם. ‏<code>ServerAliveInterval</code> מונע מ-sessions שקטים להיחתך ע"י timeouts של NAT/firewall.</blockquote>`
+<p><code>ProxyJump</code> / <code>-J</code> פותח מנהרת TCP <em>דרך</em> ה-bastion; המפתח הפרטי שלך לא נוגע בו. לעומת זאת, <strong>agent forwarding</strong> (<code>ssh -A</code>, <code>ForwardAgent yes</code>) חושף את ה-socket של ה-agent שלך בשרת המרוחק, וכל מי שיש לו root שם יכול להשתמש במפתחות שלך כדי להתחבר למקומות אחרים <em>בתור אתה</em> כל עוד אתה מחובר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לשים <code>ForwardAgent yes</code> תחת <code>Host *</code>. לקפיצות משתמשים ב-<code>ProxyJump</code>; אם באמת צריך forwarding (למשל git pull על שרת), מפעילים per-host ורק לשרתים שסומכים עליהם. <code>ServerAliveInterval</code> מונע מ-sessions שקטים להיחתך ע"י timeouts של NAT/firewall.</blockquote>`
       }
     },
     {
@@ -1634,12 +1634,12 @@ assets/main.4f1c.js
 sent 412,118 bytes  received 1,204 bytes  total size 48,221,903  speedup is 116.67
 $ rsync -avz --delete --dry-run ./build/ prod-web1:/var/www/app/   # preview deletions!
 $ rsync -avzP -e "ssh -J bastion" bigdump.sql.gz db1:/backup/    # -P = --partial --progress</pre>
-<p><code>-a</code> archive (רקורסיבי + הרשאות, זמנים, symlinks, ‏owners), ‏<code>-v</code> verbose, ‏<code>-z</code> דחיסה בהעברה, ‏<code>--progress</code> התקדמות לכל קובץ. ‏rsync שולח רק <em>הבדלים</em> (השורה של "speedup is 116"), אז הרצה חוזרת זולה, והעברה שנקטעה ממשיכה מאיפה שעצרה עם <code>-P</code>.</p>
-<p>ה-slash בסוף חשוב: <code>build/</code> = "התוכן של build", ‏<code>build</code> = "התיקייה build עצמה" (תקבל <code>app/build/</code>). ‏<code>--delete</code> הופך את היעד למראה מדויקת — ביחד עם נתיב שגוי זה <code>rm -rf</code> עם צעדים נוספים. תמיד <code>--dry-run</code> קודם.</p>`
+<p><code>-a</code> archive (רקורסיבי + הרשאות, זמנים, symlinks, owners), <code>-v</code> verbose, <code>-z</code> דחיסה בהעברה, <code>--progress</code> התקדמות לכל קובץ. rsync שולח רק <em>הבדלים</em> (השורה של "speedup is 116"), אז הרצה חוזרת זולה, והעברה שנקטעה ממשיכה מאיפה שעצרה עם <code>-P</code>.</p>
+<p>ה-slash בסוף חשוב: <code>build/</code> = "התוכן של build", <code>build</code> = "התיקייה build עצמה" (תקבל <code>app/build/</code>). <code>--delete</code> הופך את היעד למראה מדויקת — ביחד עם נתיב שגוי זה <code>rm -rf</code> עם צעדים נוספים. תמיד <code>--dry-run</code> קודם.</p>`
       }
     },
     {
-      h: { en: "Tunnels: -L and -R, plus tmux to survive disconnects", he: "מנהרות: ‎-L ו-‎-R, ו-tmux כדי לשרוד ניתוקים" },
+      h: { en: "Tunnels: -L and -R, plus tmux to survive disconnects", he: "מנהרות: -L ו--R, ו-tmux כדי לשרוד ניתוקים" },
       body: {
         en: `<pre>$ ssh -N -L 5433:prod-db.internal:5432 bastion     # local 5433 → DB via bastion
 $ psql -h localhost -p 5433 -U readonly orders
@@ -1657,12 +1657,12 @@ $ psql -h localhost -p 5433 -U readonly orders
 $ ssh -N -L 8080:localhost:9090 prod-mon1           # reach Prometheus UI bound to localhost
 $ ssh -N -R 9000:localhost:3000 dev-box             # remote 9000 → my laptop's :3000
 $ ssh -f -N -D 1080 bastion                         # SOCKS proxy for your browser</pre>
-<p>תקרא את <code>-L LOCALPORT:TARGET:TARGETPORT</code> בתור "תפתח LOCALPORT על המכונה <em>שלי</em>; התעבורה עוברת דרך שרת ה-SSH אל TARGET:TARGETPORT" — ה-TARGET מתורגם <em>מצד שרת ה-SSH</em>. ‏<code>-R</code> זו תמונת המראה: פורט בצד המרוחק שחוזר אליך. ‏<code>-N</code> = בלי shell, ‏<code>-f</code> = ברקע.</p>
+<p>תקרא את <code>-L LOCALPORT:TARGET:TARGETPORT</code> בתור "תפתח LOCALPORT על המכונה <em>שלי</em>; התעבורה עוברת דרך שרת ה-SSH אל TARGET:TARGETPORT" — ה-TARGET מתורגם <em>מצד שרת ה-SSH</em>. <code>-R</code> זו תמונת המראה: פורט בצד המרוחק שחוזר אליך. <code>-N</code> = בלי shell, <code>-f</code> = ברקע.</p>
 <pre>$ tmux new -s migrate          # start a named session
 $ ./run-migration.sh           # ...Wi-Fi drops, laptop sleeps...
 $ ssh prod-db1 &amp;&amp; tmux attach -t migrate   # still running, output intact
 # Ctrl-b d  detach | Ctrl-b c  new window | Ctrl-b %  split | tmux ls  list sessions</pre>
-<blockquote>💡 מהשטח: חוק מספר 1 בעבודה על פרודקשן — כל דבר שלוקח יותר מקפה (migrations, ‏rsync גדול, ‏reindex) רץ בתוך <code>tmux</code> (או <code>screen -S name</code> / ‏<code>screen -r</code> בשרתים ישנים). חיבור SSH שנפל שולח SIGHUP והורג כל מה שלא היה בפנים.</blockquote>`
+<blockquote>💡 מהשטח: חוק מספר 1 בעבודה על פרודקשן — כל דבר שלוקח יותר מקפה (migrations, rsync גדול, reindex) רץ בתוך <code>tmux</code> (או <code>screen -S name</code> / <code>screen -r</code> בשרתים ישנים). חיבור SSH שנפל שולח SIGHUP והורג כל מה שלא היה בפנים.</blockquote>`
       }
     }
   ],
@@ -1680,26 +1680,26 @@ $ ssh prod-db1 &amp;&amp; tmux attach -t migrate   # still running, output intac
   ],
   mnemonic: {
     en: "\"-L brings it Local, -R sends it Remote.\" And rsync: 'slash = contents, no slash = the folder itself'. Jump with -J, never -A.",
-    he: "\"‎-L מביא את זה ל-Local, ‏‎-R שולח את זה ל-Remote.\" ב-rsync: 'עם slash = התוכן, בלי slash = התיקייה עצמה'. קופצים עם ‎-J, אף פעם לא עם ‎-A."
+    he: "\"-L מביא את זה ל-Local, -R שולח את זה ל-Remote.\" ב-rsync: 'עם slash = התוכן, בלי slash = התיקייה עצמה'. קופצים עם -J, אף פעם לא עם -A."
   },
   pitfalls: [
     { en: "Enabling ForwardAgent globally — root on any host you visit can use your keys while you're logged in. Use ProxyJump.", he: "להפעיל ForwardAgent גלובלית — root בכל שרת שאתה נכנס אליו יכול להשתמש במפתחות שלך כל עוד אתה מחובר. תשתמש ב-ProxyJump." },
     { en: "rsync --delete with a missing trailing slash or wrong destination — it happily deletes the mismatch. Always --dry-run first.", he: "rsync --delete עם slash חסר או יעד שגוי — הוא ימחק בשמחה את כל מה שלא תואם. תמיד --dry-run קודם." },
     { en: "Running a long migration directly in an SSH session — a network blip sends SIGHUP and kills it halfway. Use tmux/screen.", he: "להריץ migration ארוך ישירות ב-session של SSH — הפרעה ברשת שולחת SIGHUP והורגת אותו באמצע. תשתמש ב-tmux/screen." },
-    { en: "Private key or ~/.ssh with loose permissions — ssh refuses the key / sshd ignores authorized_keys. 700 for the dir, 600 for keys.", he: "מפתח פרטי או ‎~/.ssh עם הרשאות פתוחות — ssh מסרב למפתח / sshd מתעלם מ-authorized_keys. ‏700 לתיקייה, 600 למפתחות." }
+    { en: "Private key or ~/.ssh with loose permissions — ssh refuses the key / sshd ignores authorized_keys. 700 for the dir, 600 for keys.", he: "מפתח פרטי או ~/.ssh עם הרשאות פתוחות — ssh מסרב למפתח / sshd מתעלם מ-authorized_keys. 700 לתיקייה, 600 למפתחות." }
   ],
   interview: [
     { q: { en: "How does SSH public-key authentication work?", he: "איך עובד אימות SSH עם מפתח ציבורי?" },
-      a: { en: "The server has your public key in authorized_keys. During login the client proves possession of the matching private key by signing session-specific data; the server verifies the signature with the public key. The private key never leaves the client, and the session is encrypted with keys from a Diffie-Hellman exchange; the server's host key (known_hosts) protects you from MITM.", he: "בשרת יש את המפתח הציבורי שלך ב-authorized_keys. בזמן ההתחברות ה-client מוכיח שיש לו את המפתח הפרטי התואם ע\"י חתימה על דאטה ייחודי ל-session; השרת מאמת את החתימה עם המפתח הציבורי. המפתח הפרטי לא עוזב את ה-client, וה-session מוצפן עם מפתחות מ-Diffie-Hellman; ה-host key של השרת (‏known_hosts) מגן מפני MITM." } },
+      a: { en: "The server has your public key in authorized_keys. During login the client proves possession of the matching private key by signing session-specific data; the server verifies the signature with the public key. The private key never leaves the client, and the session is encrypted with keys from a Diffie-Hellman exchange; the server's host key (known_hosts) protects you from MITM.", he: "בשרת יש את המפתח הציבורי שלך ב-authorized_keys. בזמן ההתחברות ה-client מוכיח שיש לו את המפתח הפרטי התואם ע\"י חתימה על דאטה ייחודי ל-session; השרת מאמת את החתימה עם המפתח הציבורי. המפתח הפרטי לא עוזב את ה-client, וה-session מוצפן עם מפתחות מ-Diffie-Hellman; ה-host key של השרת (known_hosts) מגן מפני MITM." } },
     { q: { en: "How do you reach a database in a private subnet from your laptop?", he: "איך מגיעים מהלפטופ ל-DB ב-subnet פרטי?" },
-      a: { en: "Through a bastion with a local port forward: ssh -N -L 5433:db.internal:5432 bastion, then connect the client to localhost:5433. Alternatives: SSM Session Manager port forwarding (no open port 22), a VPN, or ProxyJump for shell access.", he: "דרך bastion עם local port forward: ‏ssh -N -L 5433:db.internal:5432 bastion, ואז מחברים את ה-client ל-localhost:5433. חלופות: port forwarding של SSM Session Manager (בלי פורט 22 פתוח), ‏VPN, או ProxyJump לגישת shell." } },
+      a: { en: "Through a bastion with a local port forward: ssh -N -L 5433:db.internal:5432 bastion, then connect the client to localhost:5433. Alternatives: SSM Session Manager port forwarding (no open port 22), a VPN, or ProxyJump for shell access.", he: "דרך bastion עם local port forward: ssh -N -L 5433:db.internal:5432 bastion, ואז מחברים את ה-client ל-localhost:5433. חלופות: port forwarding של SSM Session Manager (בלי פורט 22 פתוח), VPN, או ProxyJump לגישת shell." } },
     { q: { en: "Why is rsync usually better than scp?", he: "למה rsync בדרך כלל עדיף על scp?" },
-      a: { en: "rsync transfers only changed parts (delta algorithm), can resume (--partial), preserves metadata with -a, supports --delete for mirroring, --dry-run for previews, excludes, and bandwidth limits. scp is fine for a quick single file.", he: "rsync מעביר רק חלקים שהשתנו (אלגוריתם delta), יכול להמשיך העברה (‏--partial), שומר מטא-דאטה עם -a, תומך ב-‎--delete למראה, ‏--dry-run לתצוגה מקדימה, ‏excludes והגבלת רוחב פס. ‏scp מספיק לקובץ בודד מהיר." } }
+      a: { en: "rsync transfers only changed parts (delta algorithm), can resume (--partial), preserves metadata with -a, supports --delete for mirroring, --dry-run for previews, excludes, and bandwidth limits. scp is fine for a quick single file.", he: "rsync מעביר רק חלקים שהשתנו (אלגוריתם delta), יכול להמשיך העברה (--partial), שומר מטא-דאטה עם -a, תומך ב---delete למראה, --dry-run לתצוגה מקדימה, excludes והגבלת רוחב פס. scp מספיק לקובץ בודד מהיר." } }
   ],
   quiz: [
     { q: { en: "What does 'ssh -L 8080:localhost:9090 mon1' do?", he: "מה 'ssh -L 8080:localhost:9090 mon1' עושה?" },
       options: [ { en: "Exposes your laptop's port 9090 on mon1:8080", he: "חושף את פורט 9090 של הלפטופ ב-mon1:8080" }, { en: "Opens port 8080 on your laptop forwarding to port 9090 on mon1 itself", he: "פותח פורט 8080 בלפטופ שמעביר לפורט 9090 על mon1 עצמו" }, { en: "Forwards 8080 to 9090 on your laptop", he: "מעביר 8080 ל-9090 בלפטופ שלך" }, { en: "Creates a SOCKS proxy", he: "יוצר SOCKS proxy" } ],
-      answer: 1, explain: { en: "With -L, 'localhost' is resolved from the SSH server's point of view — so it's mon1's own 9090.", he: "עם ‎-L, ה-'localhost' מתורגם מנקודת המבט של שרת ה-SSH — כלומר ה-9090 של mon1 עצמו." } },
+      answer: 1, explain: { en: "With -L, 'localhost' is resolved from the SSH server's point of view — so it's mon1's own 9090.", he: "עם -L, ה-'localhost' מתורגם מנקודת המבט של שרת ה-SSH — כלומר ה-9090 של mon1 עצמו." } },
     { q: { en: "Which is the safest way to SSH into a private host via a bastion?", he: "מה הדרך הכי בטוחה להתחבר לשרת פרטי דרך bastion?" },
       options: [ { en: "Copy your private key to the bastion", he: "להעתיק את המפתח הפרטי ל-bastion" }, { en: "ssh -A bastion, then ssh from there", he: "ssh -A ל-bastion, ומשם ssh" }, { en: "ssh -J bastion target", he: "ssh -J bastion target" }, { en: "Use password auth on the target", he: "להשתמש בסיסמה על השרת" } ],
       answer: 2, explain: { en: "ProxyJump tunnels through the bastion; your key and agent never live there.", he: "ProxyJump עושה מנהרה דרך ה-bastion; המפתח וה-agent שלך אף פעם לא נמצאים שם." } },
@@ -1719,14 +1719,14 @@ INFRA.lessons.push({
   icon: "📜",
   level: 2,
   minutes: 14,
-  title: { en: "Bash scripting that doesn't bite: quoting, set -euo pipefail, retries", he: "Bash scripting שלא נושך: quoting, ‏set -euo pipefail, ‏retries" },
+  title: { en: "Bash scripting that doesn't bite: quoting, set -euo pipefail, retries", he: "Bash scripting שלא נושך: quoting, set -euo pipefail, retries" },
   tldr: {
     en: "Start every script with #!/usr/bin/env bash and set -euo pipefail, quote every variable, check exit codes, and run shellcheck — that's 90% of the difference between a script that works and one that deletes the wrong thing at 3am.",
-    he: "כל סקריפט מתחיל ב-‎#!/usr/bin/env bash וב-set -euo pipefail, עוטפים כל משתנה במרכאות, בודקים exit codes ומריצים shellcheck — זה 90% מההבדל בין סקריפט שעובד לסקריפט שמוחק את הדבר הלא נכון ב-3 בלילה."
+    he: "כל סקריפט מתחיל ב-#!/usr/bin/env bash וב-set -euo pipefail, עוטפים כל משתנה במרכאות, בודקים exit codes ומריצים shellcheck — זה 90% מההבדל בין סקריפט שעובד לסקריפט שמוחק את הדבר הלא נכון ב-3 בלילה."
   },
   analogy: {
     en: "A bash script without set -euo pipefail is an intern who, when one step fails, shrugs and keeps going with the next instruction — 'couldn't cd into the build dir? No worries, I'll just run rm -rf * right here.' set -e is teaching the intern to stop and call you when something breaks; quoting is teaching them that 'John Smith' is one person, not two.",
-    he: "סקריפט bash בלי set -euo pipefail זה מתמחה שכשצעד אחד נכשל, מושך בכתפיים וממשיך להוראה הבאה — 'לא הצלחתי לעשות cd לתיקיית ה-build? לא נורא, אריץ rm -rf * פה איפה שאני עומד.' ‏set -e זה ללמד את המתמחה לעצור ולהתקשר אליך כשמשהו נשבר; quoting זה ללמד אותו ש-'John Smith' זה בן אדם אחד, לא שניים."
+    he: "סקריפט bash בלי set -euo pipefail זה מתמחה שכשצעד אחד נכשל, מושך בכתפיים וממשיך להוראה הבאה — 'לא הצלחתי לעשות cd לתיקיית ה-build? לא נורא, אריץ rm -rf * פה איפה שאני עומד.' set -e זה ללמד את המתמחה לעצור ולהתקשר אליך כשמשהו נשבר; quoting זה ללמד אותו ש-'John Smith' זה בן אדם אחד, לא שניים."
   },
   sections: [
     {
@@ -1759,9 +1759,9 @@ FILES=("a b.txt" "c.txt")         # array
 echo "Deploying $NAME to $ENV at $TS"
 echo "Second file: \${FILES[1]}, count: \${#FILES[@]}"
 cp "$SRC" "$DST"                  # ALWAYS quote</pre>
-<p>ה-shebang בוחר את ה-interpreter; ‏<code>/usr/bin/env bash</code> מוצא את bash ב-PATH (‏macOS, ‏NixOS). ‏<code>chmod +x</code> ומריצים עם <code>./script.sh</code>, או <code>bash script.sh</code>.</p>
-<p><strong>חוקי quoting</strong>: <code>"כפולות"</code> מרחיבות <code>$vars</code> ו-<code>$(cmds)</code> אבל משאירות את התוצאה כמילה אחת; <code>'בודדות'</code> הן מילוליות לגמרי. ‏<code>$FILE</code> בלי מרכאות שמכיל <code>my report.pdf</code> הופך ל<em>שני</em> ארגומנטים, ו-<code>*</code> בלי מרכאות מתרחב לכל קובץ בתיקייה. משתמשים בסוגריים <code>\${VAR}</code> כשמדביקים טקסט: <code>"\${NAME}_backup"</code> (בלי סוגריים bash יחפש משתנה בשם <code>NAME_backup</code>).</p>
-<p>משתנים מיוחדים: <code>$1..$9</code> ארגומנטים, ‏<code>$#</code> כמה, ‏<code>"$@"</code> כל הארגומנטים כמילים נפרדות (תמיד במרכאות), ‏<code>$?</code> ה-exit code האחרון, ‏<code>$$</code> ה-PID הנוכחי, ‏<code>$!</code> ה-PID האחרון ברקע.</p>`
+<p>ה-shebang בוחר את ה-interpreter; <code>/usr/bin/env bash</code> מוצא את bash ב-PATH (macOS, NixOS). <code>chmod +x</code> ומריצים עם <code>./script.sh</code>, או <code>bash script.sh</code>.</p>
+<p><strong>חוקי quoting</strong>: <code>"כפולות"</code> מרחיבות <code>$vars</code> ו-<code>$(cmds)</code> אבל משאירות את התוצאה כמילה אחת; <code>'בודדות'</code> הן מילוליות לגמרי. <code>$FILE</code> בלי מרכאות שמכיל <code>my report.pdf</code> הופך ל<em>שני</em> ארגומנטים, ו-<code>*</code> בלי מרכאות מתרחב לכל קובץ בתיקייה. משתמשים בסוגריים <code>\${VAR}</code> כשמדביקים טקסט: <code>"\${NAME}_backup"</code> (בלי סוגריים bash יחפש משתנה בשם <code>NAME_backup</code>).</p>
+<p>משתנים מיוחדים: <code>$1..$9</code> ארגומנטים, <code>$#</code> כמה, <code>"$@"</code> כל הארגומנטים כמילים נפרדות (תמיד במרכאות), <code>$?</code> ה-exit code האחרון, <code>$$</code> ה-PID הנוכחי, <code>$!</code> ה-PID האחרון ברקע.</p>`
       }
     },
     {
@@ -1797,7 +1797,7 @@ grep -q "ready" status.txt &amp;&amp; echo "ready" || echo "not ready"
 count=$(grep -c ERROR app.log || true)   # grep exits 1 on no match — don't let -e kill us
 trap 'echo "failed at line $LINENO" &gt;&amp;2' ERR
 trap 'rm -f "$TMP"' EXIT                 # cleanup no matter how we exit</pre>
-<p>מוסכמות: exit <code>0</code> = תקין, ‏<code>1</code> = שגיאה כללית, ‏<code>2</code> = שימוש שגוי. מדפיסים שגיאות ל-<strong>stderr</strong> (‏<code>&gt;&amp;2</code>) כדי שמי שקורא לסקריפט יוכל לתפוס stdout נקי. ‏<code>curl -f</code> הופך HTTP 4xx/5xx ל-exit code שאינו 0 — בלעדיו, דף 500 נחשב הצלחה.</p>
+<p>מוסכמות: exit <code>0</code> = תקין, <code>1</code> = שגיאה כללית, <code>2</code> = שימוש שגוי. מדפיסים שגיאות ל-<strong>stderr</strong> (<code>&gt;&amp;2</code>) כדי שמי שקורא לסקריפט יוכל לתפוס stdout נקי. <code>curl -f</code> הופך HTTP 4xx/5xx ל-exit code שאינו 0 — בלעדיו, דף 500 נחשב הצלחה.</p>
 <blockquote>⚠️ טיפ לפרודקשן: ל-<code>set -e</code> יש מוזרויות — הוא לא פועל בתוך תנאי <code>if</code>, בשרשראות <code>&amp;&amp;</code>/<code>||</code>, ובפונקציות שנקראות מהן. אל תתייחס אליו כתחליף לבדיקות מפורשות על הפקודות שחשובות.</blockquote>`
       }
     },
@@ -1851,7 +1851,7 @@ generated: $TS
 EOF
 cat &lt;&lt;'EOF'                # quoted delimiter = no expansion: $HOME stays literal
 EOF</pre>
-<p>ב-bash עדיף <code>[[ ]]</code> על <code>[ ]</code>: בלי הפתעות של word-splitting, תומך ב-<code>&amp;&amp;</code>, ב-globs עם <code>==</code> וב-regex עם <code>=~</code>. בדיקות נפוצות: <code>-f</code> קובץ, ‏<code>-d</code> תיקייה, ‏<code>-z</code> מחרוזת ריקה, ‏<code>-n</code> לא ריקה. ‏<code>while read -r</code> זו הדרך הנכונה לעבור על שורות (‏<code>for line in $(cat f)</code> מפצל לפי רווחים, לא לפי שורות).</p>`
+<p>ב-bash עדיף <code>[[ ]]</code> על <code>[ ]</code>: בלי הפתעות של word-splitting, תומך ב-<code>&amp;&amp;</code>, ב-globs עם <code>==</code> וב-regex עם <code>=~</code>. בדיקות נפוצות: <code>-f</code> קובץ, <code>-d</code> תיקייה, <code>-z</code> מחרוזת ריקה, <code>-n</code> לא ריקה. <code>while read -r</code> זו הדרך הנכונה לעבור על שורות (<code>for line in $(cat f)</code> מפצל לפי רווחים, לא לפי שורות).</p>`
       }
     },
     {
@@ -1918,7 +1918,7 @@ $ shellcheck deploy.sh
 In deploy.sh line 12:
 rm -rf $BUILD_DIR/*
        ^--------^ SC2086: Double quote to prevent globbing and word splitting.</pre>
-<blockquote>💡 מהשטח: התבנית הזו בדיוק משמשת כ-gate ל-deploys ב-CI ("עושים rollout, ואז wait-healthy, אחרת rollback"). תריץ <code>shellcheck</code> ב-CI על כל <code>*.sh</code> — הוא תופס משתנים בלי מרכאות, ‏cat מיותרים ומלכודות של <code>set -e</code> לפני שהפרודקשן תופס. וכשסקריפט עובר ~100 שורות או צריך לוגיקה של JSON/HTTP — תעבור ל-Python או Go.</blockquote>`
+<blockquote>💡 מהשטח: התבנית הזו בדיוק משמשת כ-gate ל-deploys ב-CI ("עושים rollout, ואז wait-healthy, אחרת rollback"). תריץ <code>shellcheck</code> ב-CI על כל <code>*.sh</code> — הוא תופס משתנים בלי מרכאות, cat מיותרים ומלכודות של <code>set -e</code> לפני שהפרודקשן תופס. וכשסקריפט עובר ~100 שורות או צריך לוגיקה של JSON/HTTP — תעבור ל-Python או Go.</blockquote>`
       }
     }
   ],
@@ -1935,21 +1935,21 @@ rm -rf $BUILD_DIR/*
   ],
   mnemonic: {
     en: "\"EUP — Every Unquoted Pipe hurts\": set -e, -u, -o pipefail. And 'Quote it unless you can explain why not.'",
-    he: "\"EUP\" — ‏set -e, ‏-u, ‏-o pipefail בראש כל סקריפט. וכלל הזהב: 'שים מרכאות, אלא אם אתה יכול להסביר למה לא.'"
+    he: "\"EUP\" — set -e, -u, -o pipefail בראש כל סקריפט. וכלל הזהב: 'שים מרכאות, אלא אם אתה יכול להסביר למה לא.'"
   },
   pitfalls: [
     { en: "Unquoted variables: a filename with a space becomes two arguments, an empty var disappears entirely (rm -rf $DIR/ → rm -rf /).", he: "משתנים בלי מרכאות: שם קובץ עם רווח הופך לשני ארגומנטים, ומשתנה ריק פשוט נעלם (rm -rf $DIR/ ← rm -rf /)." },
-    { en: "Pipelines without pipefail: curl fails, jq happily parses nothing, the script reports success.", he: "pipelines בלי pipefail: ‏curl נכשל, ‏jq מפענח בשמחה כלום, והסקריפט מדווח הצלחה." },
+    { en: "Pipelines without pipefail: curl fails, jq happily parses nothing, the script reports success.", he: "pipelines בלי pipefail: curl נכשל, jq מפענח בשמחה כלום, והסקריפט מדווח הצלחה." },
     { en: "Spaces around = in assignments (VAR = x) — bash runs a command named VAR. No spaces: VAR=x.", he: "רווחים סביב = בהשמה (VAR = x) — bash מנסה להריץ פקודה בשם VAR. בלי רווחים: VAR=x." },
     { en: "grep/diff returning 1 for 'no match/different' under set -e kills the script. Append || true or test explicitly.", he: "grep/diff שמחזירים 1 על 'אין התאמה/שונה' תחת set -e הורגים את הסקריפט. תוסיף || true או תבדוק במפורש." }
   ],
   interview: [
     { q: { en: "What does set -euo pipefail do and why use it?", he: "מה set -euo pipefail עושה ולמה להשתמש בו?" },
-      a: { en: "-e exits on the first failing command, -u treats unset variables as errors, -o pipefail makes a pipeline's status the last non-zero exit of any stage. Together they turn silent failures into loud ones, preventing a script from continuing in a broken state (e.g. after a failed cd).", he: "‏-e יוצא בפקודה הראשונה שנכשלת, ‏-u מתייחס למשתנים לא מוגדרים כשגיאה, ‏-o pipefail גורם לסטטוס של pipeline להיות ה-exit האחרון שאינו 0 מכל שלב. ביחד הם הופכים כישלונות שקטים לרועשים, ומונעים מסקריפט להמשיך במצב שבור (למשל אחרי cd שנכשל)." } },
+      a: { en: "-e exits on the first failing command, -u treats unset variables as errors, -o pipefail makes a pipeline's status the last non-zero exit of any stage. Together they turn silent failures into loud ones, preventing a script from continuing in a broken state (e.g. after a failed cd).", he: "-e יוצא בפקודה הראשונה שנכשלת, -u מתייחס למשתנים לא מוגדרים כשגיאה, -o pipefail גורם לסטטוס של pipeline להיות ה-exit האחרון שאינו 0 מכל שלב. ביחד הם הופכים כישלונות שקטים לרועשים, ומונעים מסקריפט להמשיך במצב שבור (למשל אחרי cd שנכשל)." } },
     { q: { en: "What's the difference between \"$@\" and $*?", he: "מה ההבדל בין \"$@\" ל-$*?" },
-      a: { en: "\"$@\" expands to each positional argument as a separate, intact word — the right way to pass arguments through. $* (unquoted) re-splits everything on whitespace; \"$*\" joins all args into one string. Use \"$@\" almost always.", he: "\"$@\" מתרחב לכל ארגומנט כמילה נפרדת ושלמה — הדרך הנכונה להעביר ארגומנטים הלאה. ‏$* (בלי מרכאות) מפצל הכל מחדש לפי רווחים; \"$*\" מחבר את כולם למחרוזת אחת. כמעט תמיד משתמשים ב-\"$@\"." } },
+      a: { en: "\"$@\" expands to each positional argument as a separate, intact word — the right way to pass arguments through. $* (unquoted) re-splits everything on whitespace; \"$*\" joins all args into one string. Use \"$@\" almost always.", he: "\"$@\" מתרחב לכל ארגומנט כמילה נפרדת ושלמה — הדרך הנכונה להעביר ארגומנטים הלאה. $* (בלי מרכאות) מפצל הכל מחדש לפי רווחים; \"$*\" מחבר את כולם למחרוזת אחת. כמעט תמיד משתמשים ב-\"$@\"." } },
     { q: { en: "How would you write a retry with backoff in bash?", he: "איך תכתוב retry עם backoff ב-bash?" },
-      a: { en: "A for loop up to N attempts; run the command inside if (so set -e doesn't abort), exit 0 on success, otherwise log to stderr, sleep $delay and double it with a cap (delay=$((delay*2))). After the loop, exit non-zero. Add timeouts on the command itself (curl --max-time) so one attempt can't hang forever.", he: "לולאת for עד N ניסיונות; מריצים את הפקודה בתוך if (כדי ש-set -e לא יעצור), ‏exit 0 בהצלחה, אחרת לוג ל-stderr, ‏sleep $delay ומכפילים עם תקרה (delay=$((delay*2))). אחרי הלולאה — exit שאינו 0. מוסיפים timeout לפקודה עצמה (‏curl --max-time) כדי שניסיון אחד לא ייתקע לנצח." } }
+      a: { en: "A for loop up to N attempts; run the command inside if (so set -e doesn't abort), exit 0 on success, otherwise log to stderr, sleep $delay and double it with a cap (delay=$((delay*2))). After the loop, exit non-zero. Add timeouts on the command itself (curl --max-time) so one attempt can't hang forever.", he: "לולאת for עד N ניסיונות; מריצים את הפקודה בתוך if (כדי ש-set -e לא יעצור), exit 0 בהצלחה, אחרת לוג ל-stderr, sleep $delay ומכפילים עם תקרה (delay=$((delay*2))). אחרי הלולאה — exit שאינו 0. מוסיפים timeout לפקודה עצמה (curl --max-time) כדי שניסיון אחד לא ייתקע לנצח." } }
   ],
   quiz: [
     { q: { en: "FILE='my report.pdf'; rm $FILE — what happens?", he: "FILE='my report.pdf'; rm $FILE — מה קורה?" },
@@ -1960,8 +1960,8 @@ rm -rf $BUILD_DIR/*
       answer: 1, explain: { en: "Without pipefail, only the last stage counts, so failures earlier in the pipe are hidden.", he: "בלי pipefail רק השלב האחרון נחשב, אז כישלונות מוקדמים ב-pipe מוסתרים." } },
     { q: { en: "What does ${1:?missing arg} do?", he: "מה ${1:?missing arg} עושה?" },
       options: [ { en: "Defaults $1 to 'missing arg'", he: "נותן ל-$1 ערך ברירת מחדל 'missing arg'" }, { en: "Aborts with 'missing arg' if $1 is unset or empty", he: "עוצר עם 'missing arg' אם $1 לא מוגדר או ריק" }, { en: "Checks if $1 is a file", he: "בודק אם $1 הוא קובץ" }, { en: "Prints $1 with a question mark", he: "מדפיס את $1 עם סימן שאלה" } ],
-      answer: 1, explain: { en: ":- gives a default, :? fails with a message — perfect for required arguments.", he: "‏:- נותן ברירת מחדל, ‏:? נכשל עם הודעה — מושלם לארגומנטים חובה." } },
-    { q: { en: "In a here-doc, what's the effect of quoting the delimiter (<<'EOF')?", he: "ב-here-doc, מה ההשפעה של מרכאות סביב ה-delimiter (‏<<'EOF')?" },
+      answer: 1, explain: { en: ":- gives a default, :? fails with a message — perfect for required arguments.", he: ":- נותן ברירת מחדל, :? נכשל עם הודעה — מושלם לארגומנטים חובה." } },
+    { q: { en: "In a here-doc, what's the effect of quoting the delimiter (<<'EOF')?", he: "ב-here-doc, מה ההשפעה של מרכאות סביב ה-delimiter (<<'EOF')?" },
       options: [ { en: "The body is executed as a command", he: "התוכן מורץ כפקודה" }, { en: "Variables and $(...) inside are NOT expanded", he: "משתנים ו-$(...) בפנים לא מורחבים" }, { en: "Leading tabs are stripped", he: "tabs בתחילת שורה מוסרים" }, { en: "It appends instead of overwriting", he: "זה מוסיף במקום לדרוס" } ],
       answer: 1, explain: { en: "A quoted delimiter makes the body literal. Tab stripping is <<-, appending is >>.", he: "delimiter במרכאות הופך את התוכן למילולי. הסרת tabs זה <<-, הוספה זה >>." } }
   ],
@@ -1980,7 +1980,7 @@ INFRA.lessons.push({
   title: { en: "Linux performance analysis in 60 seconds", he: "ניתוח ביצועים ב-Linux ב-60 שניות" },
   tldr: {
     en: "Ten commands, one minute, in a fixed order: uptime, dmesg, vmstat, mpstat, pidstat, iostat, free, sar DEV, sar TCP, top — and you'll know whether the box is starved for CPU, memory, disk or network before anyone opens a dashboard.",
-    he: "עשר פקודות, דקה אחת, בסדר קבוע: uptime, ‏dmesg, ‏vmstat, ‏mpstat, ‏pidstat, ‏iostat, ‏free, ‏sar DEV, ‏sar TCP, ‏top — ותדע אם לשרת חסר CPU, זיכרון, דיסק או רשת עוד לפני שמישהו פתח דשבורד."
+    he: "עשר פקודות, דקה אחת, בסדר קבוע: uptime, dmesg, vmstat, mpstat, pidstat, iostat, free, sar DEV, sar TCP, top — ותדע אם לשרת חסר CPU, זיכרון, דיסק או רשת עוד לפני שמישהו פתח דשבורד."
   },
   analogy: {
     en: "It's an ER triage. You don't start with an MRI; you check pulse, breathing, blood pressure and temperature in a fixed order, in a minute, and the numbers tell you which specialist to call. uptime is the pulse, dmesg is 'any recent trauma?', vmstat is the full vitals monitor, and iostat/sar are the specialists' quick tests. This checklist comes from Brendan Gregg's Netflix team — it's how they triage a sick instance.",
@@ -1988,7 +1988,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "1-2: uptime and dmesg — the first glance", he: "1-2: ‏uptime ו-dmesg — המבט הראשון" },
+      h: { en: "1-2: uptime and dmesg — the first glance", he: "1-2: uptime ו-dmesg — המבט הראשון" },
       body: {
         en: `<pre>$ uptime
  14:31:02 up 41 days,  3:12,  2 users,  load average: 30.02, 26.43, 19.02
@@ -2009,13 +2009,13 @@ $ dmesg -T | tail
 [Thu Nov 12 14:29:51 2026] Out of memory: Killed process 4121 (java) total-vm:9123412kB, anon-rss:7340032kB
 [Thu Nov 12 14:30:02 2026] TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies.
 [Thu Nov 12 14:30:40 2026] blk_update_request: I/O error, dev nvme1n1, sector 2097152</pre>
-<p><strong>Load average</strong> = הממוצע של כמה tasks רצים <em>או מחכים</em> (ל-CPU, וב-Linux גם במצב D של uninterruptible, כלומר I/O לדיסק) על פני 1, 5 ו-15 דקות. משווים ל-<code>nproc</code>: ‏load 30 על 8 CPUs = תור כבד. שלושת המספרים מראים את ה<em>מגמה</em>: ‏30 ← 26 ← 19 אומר שזה מחמיר.</p>
-<p><code>dmesg</code> מציג הודעות kernel — הדברים שאפליקציות אף פעם לא כותבות ללוג: <strong>OOM kills</strong>, שגיאות I/O בדיסק, ‏SYN floods, ‏resets של כרטיס רשת, ‏segfaults. עשר שניות פה יכולות לפתור את כל התקלה.</p>
+<p><strong>Load average</strong> = הממוצע של כמה tasks רצים <em>או מחכים</em> (ל-CPU, וב-Linux גם במצב D של uninterruptible, כלומר I/O לדיסק) על פני 1, 5 ו-15 דקות. משווים ל-<code>nproc</code>: load 30 על 8 CPUs = תור כבד. שלושת המספרים מראים את ה<em>מגמה</em>: 30 ← 26 ← 19 אומר שזה מחמיר.</p>
+<p><code>dmesg</code> מציג הודעות kernel — הדברים שאפליקציות אף פעם לא כותבות ללוג: <strong>OOM kills</strong>, שגיאות I/O בדיסק, SYN floods, resets של כרטיס רשת, segfaults. עשר שניות פה יכולות לפתור את כל התקלה.</p>
 <blockquote>💡 מהשטח: load גבוה עם שימוש CPU <em>נמוך</em> כמעט תמיד אומר תהליכים תקועים במצב D על storage איטי או NFS — בעיית דיסק שמתחפשת לבעיית CPU. בגלל זה load לבד אף פעם לא אומר לך מה צוואר הבקבוק.</blockquote>`
       }
     },
     {
-      h: { en: "3-5: vmstat, mpstat, pidstat — CPU and run queue", he: "3-5: ‏vmstat, ‏mpstat, ‏pidstat — CPU ותור הריצה" },
+      h: { en: "3-5: vmstat, mpstat, pidstat — CPU and run queue", he: "3-5: vmstat, mpstat, pidstat — CPU ותור הריצה" },
       body: {
         en: `<pre>$ vmstat 1
 procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
@@ -2047,12 +2047,12 @@ $ pidstat 1
 UID   PID    %usr %system  %guest   %CPU   CPU  Command
 1000  4121  765.00    3.00    0.00  768.00    2  java
 1000  9902   12.00    1.00    0.00   13.00    5  node</pre>
-<p>עמודות לקרוא ב-<strong>vmstat</strong>: ‏<code>r</code> = tasks שמחכים לרוץ (אם &gt; מספר ה-CPUs ← רוויית CPU), ‏<code>b</code> = חסומים על I/O, ‏<code>si/so</code> = swap in/out (לא אפס = לחץ זיכרון), ‏<code>us/sy/id/wa/st</code> = ‏user, ‏system, ‏idle, ‏<strong>iowait</strong>, ‏<strong>steal</strong> (שכן רועש, או credits של instance מסוג burstable שנגמרים). מתעלמים מהשורה הראשונה (ממוצעים מאז ה-boot).</p>
-<p><strong>mpstat -P ALL</strong> מראה איזון בין ה-CPUs: ליבה אחת ב-100% והשאר idle = צוואר בקבוק single-threaded (או IRQ חם אחד). ‏<strong>pidstat</strong> זה top מתגלגל שלא מנקה את המסך — פה <code>java</code> משתמש ב-768% = בערך 7.7 ליבות: הנה האשם.</p>`
+<p>עמודות לקרוא ב-<strong>vmstat</strong>: <code>r</code> = tasks שמחכים לרוץ (אם &gt; מספר ה-CPUs ← רוויית CPU), <code>b</code> = חסומים על I/O, <code>si/so</code> = swap in/out (לא אפס = לחץ זיכרון), <code>us/sy/id/wa/st</code> = user, system, idle, <strong>iowait</strong>, <strong>steal</strong> (שכן רועש, או credits של instance מסוג burstable שנגמרים). מתעלמים מהשורה הראשונה (ממוצעים מאז ה-boot).</p>
+<p><strong>mpstat -P ALL</strong> מראה איזון בין ה-CPUs: ליבה אחת ב-100% והשאר idle = צוואר בקבוק single-threaded (או IRQ חם אחד). <strong>pidstat</strong> זה top מתגלגל שלא מנקה את המסך — פה <code>java</code> משתמש ב-768% = בערך 7.7 ליבות: הנה האשם.</p>`
       }
     },
     {
-      h: { en: "6-7: iostat and free — disk and memory", he: "6-7: ‏iostat ו-free — דיסק וזיכרון" },
+      h: { en: "6-7: iostat and free — disk and memory", he: "6-7: iostat ו-free — דיסק וזיכרון" },
       body: {
         en: `<pre>$ iostat -xz 1
 Device   r/s     w/s   rkB/s    wkB/s  r_await w_await aqu-sz  %util
@@ -2072,12 +2072,12 @@ $ free -m
                total        used        free      shared  buff/cache   available
 Mem:           15883       14921         211          44         750         612
 Swap:           2047        1980          67</pre>
-<p><strong>iostat -xz</strong>: ‏<code>-x</code> סטטיסטיקות מורחבות, ‏<code>-z</code> מסתיר devices שלא עושים כלום. קוראים את <code>r_await/w_await</code> (מילישניות לכל I/O כולל זמן בתור — ב-SSD/NVMe עשרות ms זה רע), ‏<code>aqu-sz</code> (אורך תור ממוצע; מעל 1 אומר שבקשות מחכות) ו-<code>%util</code> (זמן עסוק — ~100% על דיסק מסתובב בודד = רווי; ב-NVMe/RAID זה יכול להטעות כי הם משרתים בקשות במקביל). פה <code>nvme1n1</code> הוא בבירור צוואר הבקבוק.</p>
-<p><strong>free -m</strong>: מתעלמים מ-<code>free</code>, קוראים את <strong>available</strong> — Linux משתמש ב-RAM פנוי כ-page cache ומחזיר אותו לפי דרישה, אז "free" נמוך זה נורמלי ובריא. פה available הוא 612MB מתוך 15.8GB <em>וגם</em> ה-swap כמעט מלא: לחץ זיכרון אמיתי. צפה ל-swapping (‏<code>si/so</code> ב-vmstat) ובקרוב ל-OOM kill ב-dmesg.</p>`
+<p><strong>iostat -xz</strong>: <code>-x</code> סטטיסטיקות מורחבות, <code>-z</code> מסתיר devices שלא עושים כלום. קוראים את <code>r_await/w_await</code> (מילישניות לכל I/O כולל זמן בתור — ב-SSD/NVMe עשרות ms זה רע), <code>aqu-sz</code> (אורך תור ממוצע; מעל 1 אומר שבקשות מחכות) ו-<code>%util</code> (זמן עסוק — ~100% על דיסק מסתובב בודד = רווי; ב-NVMe/RAID זה יכול להטעות כי הם משרתים בקשות במקביל). פה <code>nvme1n1</code> הוא בבירור צוואר הבקבוק.</p>
+<p><strong>free -m</strong>: מתעלמים מ-<code>free</code>, קוראים את <strong>available</strong> — Linux משתמש ב-RAM פנוי כ-page cache ומחזיר אותו לפי דרישה, אז "free" נמוך זה נורמלי ובריא. פה available הוא 612MB מתוך 15.8GB <em>וגם</em> ה-swap כמעט מלא: לחץ זיכרון אמיתי. צפה ל-swapping (<code>si/so</code> ב-vmstat) ובקרוב ל-OOM kill ב-dmesg.</p>`
       }
     },
     {
-      h: { en: "8-10: sar -n DEV, sar -n TCP,ETCP, top", he: "8-10: ‏sar -n DEV, ‏sar -n TCP,ETCP, ‏top" },
+      h: { en: "8-10: sar -n DEV, sar -n TCP,ETCP, top", he: "8-10: sar -n DEV, sar -n TCP,ETCP, top" },
       body: {
         en: `<pre>$ sar -n DEV 1
 IFACE   rxpck/s  txpck/s    rxkB/s    txkB/s  %ifutil
@@ -2102,9 +2102,9 @@ active/s passive/s    iseg/s    oseg/s
 atmptf/s  estres/s retrans/s isegerr/s   orsts/s
     0.00      3.00    214.00      0.00     51.00
 $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H = threads</pre>
-<p><strong>sar -n DEV</strong>: תפוקה לכל ממשק. משווים את <code>rxkB/s + txkB/s</code> למגבלה של הכרטיס/ה-instance — ~120MB/s ≈ 1 Gbit/s, אז <code>%ifutil</code> של 96.7 אומר שצינור הרשת מלא. ‏<strong>sar -n TCP,ETCP</strong>: ‏<code>active/s</code> = חיבורים יוצאים שנפתחו, ‏<code>passive/s</code> = חיבורים נכנסים שהתקבלו (מדד לעומס), ‏<code>retrans/s</code> = retransmits — יחס גבוה ביחס ל-<code>oseg/s</code> אומר איבוד פקטות או צד שני עמוס.</p>
-<p><strong>top</strong> בסוף, כדי לאשר את מה שכבר ראית ולתפוס משהו שפספסת. בודקים <code>%wa</code>, ‏<code>st</code>, שורת ה-load והתהליכים בראש.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תתקין <code>sysstat</code> (‏mpstat, ‏pidstat, ‏iostat, ‏sar) על <em>כל</em> base image <em>לפני</em> שאתה צריך אותו — באמצע תקלה עם דיסק מלא או mirror של חבילות תקוע, אי אפשר לעשות apt-get. תפעיל את ה-collector שלו, ו-<code>sar -u -f /var/log/sysstat/saXX</code> ייתן לך גם את ההיסטוריה של 3 בלילה אתמול.</blockquote>`
+<p><strong>sar -n DEV</strong>: תפוקה לכל ממשק. משווים את <code>rxkB/s + txkB/s</code> למגבלה של הכרטיס/ה-instance — ~120MB/s ≈ 1 Gbit/s, אז <code>%ifutil</code> של 96.7 אומר שצינור הרשת מלא. <strong>sar -n TCP,ETCP</strong>: <code>active/s</code> = חיבורים יוצאים שנפתחו, <code>passive/s</code> = חיבורים נכנסים שהתקבלו (מדד לעומס), <code>retrans/s</code> = retransmits — יחס גבוה ביחס ל-<code>oseg/s</code> אומר איבוד פקטות או צד שני עמוס.</p>
+<p><strong>top</strong> בסוף, כדי לאשר את מה שכבר ראית ולתפוס משהו שפספסת. בודקים <code>%wa</code>, <code>st</code>, שורת ה-load והתהליכים בראש.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תתקין <code>sysstat</code> (mpstat, pidstat, iostat, sar) על <em>כל</em> base image <em>לפני</em> שאתה צריך אותו — באמצע תקלה עם דיסק מלא או mirror של חבילות תקוע, אי אפשר לעשות apt-get. תפעיל את ה-collector שלו, ו-<code>sar -u -f /var/log/sysstat/saXX</code> ייתן לך גם את ההיסטוריה של 3 בלילה אתמול.</blockquote>`
       }
     },
     {
@@ -2122,25 +2122,25 @@ $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H =
 <p>This is Brendan Gregg's <strong>USE method</strong> in practice: for every resource check <strong>U</strong>tilization, <strong>S</strong>aturation (queueing) and <strong>E</strong>rrors. The 60-second checklist hits all three for CPU, memory, disk and network.</p>`,
         he: `<table>
 <tr><th>מה רואים</th><th>מה זה אומר</th><th>הצעד הבא</th></tr>
-<tr><td>vmstat <code>r</code> &gt; nproc, ‏<code>us</code> ~100%</td><td>רוויית CPU</td><td>pidstat ← profile לתהליך החם (perf top), ‏scale out</td></tr>
-<tr><td><code>sy</code> גבוה</td><td>זמן kernel: ‏syscalls, ‏context switches</td><td>strace -c, לבדוק את עמודת <code>cs</code>, ‏lock contention</td></tr>
-<tr><td><code>wa</code> גבוה, ‏<code>b</code> &gt; 0, ‏load גבוה + CPU פנוי</td><td>מחכים לדיסק</td><td>iostat -xz ← איזה device; ‏iotop/pidstat -d ← איזה תהליך</td></tr>
+<tr><td>vmstat <code>r</code> &gt; nproc, <code>us</code> ~100%</td><td>רוויית CPU</td><td>pidstat ← profile לתהליך החם (perf top), scale out</td></tr>
+<tr><td><code>sy</code> גבוה</td><td>זמן kernel: syscalls, context switches</td><td>strace -c, לבדוק את עמודת <code>cs</code>, lock contention</td></tr>
+<tr><td><code>wa</code> גבוה, <code>b</code> &gt; 0, load גבוה + CPU פנוי</td><td>מחכים לדיסק</td><td>iostat -xz ← איזה device; iotop/pidstat -d ← איזה תהליך</td></tr>
 <tr><td><code>st</code> &gt; 5-10%</td><td>ה-hypervisor גונב CPU</td><td>instance גדול יותר / לא burstable, לבדוק CPU credits</td></tr>
-<tr><td><code>available</code> נמוך, ‏<code>si/so</code> &gt; 0, ‏OOM ב-dmesg</td><td>לחץ זיכרון</td><td>ps --sort=-rss, לתקן leak / להעלות limits</td></tr>
-<tr><td>%ifutil ~100, ‏retrans/s גבוה</td><td>רוויית רשת או איבוד פקטות</td><td>ss -ti, ‏mtr, לבדוק מגבלות רוחב פס של ה-instance</td></tr>
+<tr><td><code>available</code> נמוך, <code>si/so</code> &gt; 0, OOM ב-dmesg</td><td>לחץ זיכרון</td><td>ps --sort=-rss, לתקן leak / להעלות limits</td></tr>
+<tr><td>%ifutil ~100, retrans/s גבוה</td><td>רוויית רשת או איבוד פקטות</td><td>ss -ti, mtr, לבדוק מגבלות רוחב פס של ה-instance</td></tr>
 </table>
-<p>זו <strong>שיטת USE</strong> של Brendan Gregg בפועל: לכל משאב בודקים <strong>U</strong>tilization (ניצולת), ‏<strong>S</strong>aturation (תור) ו-<strong>E</strong>rrors (שגיאות). הצ'קליסט של 60 השניות מכסה את שלושתם ל-CPU, זיכרון, דיסק ורשת.</p>`
+<p>זו <strong>שיטת USE</strong> של Brendan Gregg בפועל: לכל משאב בודקים <strong>U</strong>tilization (ניצולת), <strong>S</strong>aturation (תור) ו-<strong>E</strong>rrors (שגיאות). הצ'קליסט של 60 השניות מכסה את שלושתם ל-CPU, זיכרון, דיסק ורשת.</p>`
       }
     }
   ],
   diagram: "  1 uptime          load trend vs nproc\n  2 dmesg -T|tail   OOM, I/O errors, SYN flood\n  3 vmstat 1        r, b, si/so, us sy id wa st\n  4 mpstat -P ALL 1 per-CPU imbalance\n  5 pidstat 1       which process eats CPU\n  6 iostat -xz 1    await, aqu-sz, %util per disk\n  7 free -m         'available', swap\n  8 sar -n DEV 1    NIC throughput vs limit\n  9 sar -n TCP,ETCP 1  conn rate, retransmits\n 10 top             confirm\n\n CPU ─┐  Memory ─┐  Disk ─┐  Network ─┐   → Utilization? Saturation? Errors?",
   handsOn: [
-    { cmd: "uptime; nproc", what: { en: "Load averages (1/5/15 min) next to the CPU count — is work queueing, and is it getting worse?", he: "load averages (‏1/5/15 דקות) ליד מספר ה-CPUs — יש תור, והוא מחמיר?" } },
-    { cmd: "dmesg -T | tail -20", what: { en: "Recent kernel messages with human timestamps: OOM kills, disk errors, network drops.", he: "הודעות kernel אחרונות עם זמנים קריאים: ‏OOM kills, שגיאות דיסק, נפילות רשת." } },
-    { cmd: "vmstat 1 5", what: { en: "Five 1-second samples of run queue, swap, I/O and CPU split (us/sy/id/wa/st). Ignore line 1.", he: "חמש דגימות של שנייה: תור ריצה, ‏swap, ‏I/O וחלוקת CPU (‏us/sy/id/wa/st). מתעלמים משורה 1." } },
+    { cmd: "uptime; nproc", what: { en: "Load averages (1/5/15 min) next to the CPU count — is work queueing, and is it getting worse?", he: "load averages (1/5/15 דקות) ליד מספר ה-CPUs — יש תור, והוא מחמיר?" } },
+    { cmd: "dmesg -T | tail -20", what: { en: "Recent kernel messages with human timestamps: OOM kills, disk errors, network drops.", he: "הודעות kernel אחרונות עם זמנים קריאים: OOM kills, שגיאות דיסק, נפילות רשת." } },
+    { cmd: "vmstat 1 5", what: { en: "Five 1-second samples of run queue, swap, I/O and CPU split (us/sy/id/wa/st). Ignore line 1.", he: "חמש דגימות של שנייה: תור ריצה, swap, I/O וחלוקת CPU (us/sy/id/wa/st). מתעלמים משורה 1." } },
     { cmd: "mpstat -P ALL 1 3", what: { en: "Per-CPU utilization — spot a single pegged core (single-threaded bottleneck or IRQ).", he: "ניצולת לכל CPU — לזהות ליבה אחת תקועה ב-100% (צוואר בקבוק single-threaded או IRQ)." } },
     { cmd: "pidstat 1 5", what: { en: "Per-process CPU usage over time, without top's screen clearing.", he: "שימוש CPU לכל תהליך לאורך זמן, בלי שהמסך מתנקה כמו ב-top." } },
-    { cmd: "iostat -xz 1 5", what: { en: "Extended per-disk stats, hiding idle devices: latency (await), queue (aqu-sz), %util.", he: "סטטיסטיקות מורחבות לכל דיסק בלי devices רדומים: ‏latency (‏await), תור (‏aqu-sz), ‏%util." } },
+    { cmd: "iostat -xz 1 5", what: { en: "Extended per-disk stats, hiding idle devices: latency (await), queue (aqu-sz), %util.", he: "סטטיסטיקות מורחבות לכל דיסק בלי devices רדומים: latency (await), תור (aqu-sz), %util." } },
     { cmd: "free -m", what: { en: "Memory in MB — look at 'available' (not 'free') and whether swap is in use.", he: "זיכרון ב-MB — מסתכלים על 'available' (לא 'free') והאם ה-swap בשימוש." } },
     { cmd: "sar -n DEV 1 5", what: { en: "Network throughput per interface (packets and kB/s) — compare against the instance bandwidth.", he: "תפוקת רשת לכל ממשק (פקטות ו-kB/s) — להשוות למגבלת רוחב הפס של ה-instance." } },
     { cmd: "sar -n TCP,ETCP 1 5", what: { en: "TCP connection rates and retransmits per second — new-connection storms and packet loss.", he: "קצב חיבורי TCP ו-retransmits לשנייה — סערות חיבורים חדשים ואיבוד פקטות." } },
@@ -2158,25 +2158,25 @@ $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H =
   ],
   interview: [
     { q: { en: "You SSH into a slow server. What do you run in the first minute?", he: "נכנסת ב-SSH לשרת איטי. מה אתה מריץ בדקה הראשונה?" },
-      a: { en: "uptime (load trend vs nproc), dmesg -T | tail (OOM, disk errors), vmstat 1 (run queue, swap, us/sy/wa/st), mpstat -P ALL 1 (per-CPU imbalance), pidstat 1 (top CPU consumers), iostat -xz 1 (disk latency/queue), free -m (available memory), sar -n DEV 1 and sar -n TCP,ETCP 1 (network throughput, retransmits), then top. That classifies the bottleneck as CPU, memory, disk or network before deeper profiling.", he: "uptime (מגמת load מול nproc), ‏dmesg -T | tail (‏OOM, שגיאות דיסק), ‏vmstat 1 (תור ריצה, swap, ‏us/sy/wa/st), ‏mpstat -P ALL 1 (חוסר איזון בין CPUs), ‏pidstat 1 (מי אוכל CPU), ‏iostat -xz 1 (‏latency ותור בדיסק), ‏free -m (זיכרון available), ‏sar -n DEV 1 ו-sar -n TCP,ETCP 1 (תפוקת רשת, ‏retransmits), ואז top. ככה מסווגים את צוואר הבקבוק ל-CPU, זיכרון, דיסק או רשת לפני profiling עמוק." } },
-    { q: { en: "Load average is 40 on a 16-core box but CPU is 70% idle. What's happening?", he: "load average הוא 40 על שרת עם 16 ליבות אבל ה-CPU ‏70% idle. מה קורה?" },
-      a: { en: "Linux load counts tasks in uninterruptible sleep (D-state), typically blocked on disk or NFS I/O. Confirm with vmstat (b column, wa), ps -eo stat,pid,cmd | grep '^D', and iostat -xz for a device with high await/queue. The fix is on the storage side, not more CPU.", he: "ה-load ב-Linux סופר tasks ב-uninterruptible sleep (מצב D), בדרך כלל חסומים על I/O לדיסק או NFS. מאשרים עם vmstat (עמודת b, ‏wa), ‏ps -eo stat,pid,cmd | grep '^D', ו-iostat -xz כדי למצוא device עם await/תור גבוהים. התיקון בצד ה-storage, לא עוד CPU." } },
+      a: { en: "uptime (load trend vs nproc), dmesg -T | tail (OOM, disk errors), vmstat 1 (run queue, swap, us/sy/wa/st), mpstat -P ALL 1 (per-CPU imbalance), pidstat 1 (top CPU consumers), iostat -xz 1 (disk latency/queue), free -m (available memory), sar -n DEV 1 and sar -n TCP,ETCP 1 (network throughput, retransmits), then top. That classifies the bottleneck as CPU, memory, disk or network before deeper profiling.", he: "uptime (מגמת load מול nproc), dmesg -T | tail (OOM, שגיאות דיסק), vmstat 1 (תור ריצה, swap, us/sy/wa/st), mpstat -P ALL 1 (חוסר איזון בין CPUs), pidstat 1 (מי אוכל CPU), iostat -xz 1 (latency ותור בדיסק), free -m (זיכרון available), sar -n DEV 1 ו-sar -n TCP,ETCP 1 (תפוקת רשת, retransmits), ואז top. ככה מסווגים את צוואר הבקבוק ל-CPU, זיכרון, דיסק או רשת לפני profiling עמוק." } },
+    { q: { en: "Load average is 40 on a 16-core box but CPU is 70% idle. What's happening?", he: "load average הוא 40 על שרת עם 16 ליבות אבל ה-CPU 70% idle. מה קורה?" },
+      a: { en: "Linux load counts tasks in uninterruptible sleep (D-state), typically blocked on disk or NFS I/O. Confirm with vmstat (b column, wa), ps -eo stat,pid,cmd | grep '^D', and iostat -xz for a device with high await/queue. The fix is on the storage side, not more CPU.", he: "ה-load ב-Linux סופר tasks ב-uninterruptible sleep (מצב D), בדרך כלל חסומים על I/O לדיסק או NFS. מאשרים עם vmstat (עמודת b, wa), ps -eo stat,pid,cmd | grep '^D', ו-iostat -xz כדי למצוא device עם await/תור גבוהים. התיקון בצד ה-storage, לא עוד CPU." } },
     { q: { en: "What is CPU steal time and when does it matter?", he: "מה זה CPU steal time ומתי זה משנה?" },
-      a: { en: "The percentage of time a virtual CPU wanted to run but the hypervisor was serving another guest. Sustained steal above ~5-10% means noisy neighbors or exhausted burst credits (e.g. AWS t3). Your app slows down while its own CPU% looks moderate. Fix: larger or dedicated/non-burstable instance types.", he: "אחוז הזמן שה-vCPU רצה לרוץ אבל ה-hypervisor שירת guest אחר. ‏steal קבוע מעל ~5-10% אומר שכנים רועשים או credits של burst שנגמרו (למשל t3 ב-AWS). האפליקציה מאטה בזמן שה-CPU% שלה נראה סביר. התיקון: instance גדול יותר או dedicated/לא burstable." } }
+      a: { en: "The percentage of time a virtual CPU wanted to run but the hypervisor was serving another guest. Sustained steal above ~5-10% means noisy neighbors or exhausted burst credits (e.g. AWS t3). Your app slows down while its own CPU% looks moderate. Fix: larger or dedicated/non-burstable instance types.", he: "אחוז הזמן שה-vCPU רצה לרוץ אבל ה-hypervisor שירת guest אחר. steal קבוע מעל ~5-10% אומר שכנים רועשים או credits של burst שנגמרו (למשל t3 ב-AWS). האפליקציה מאטה בזמן שה-CPU% שלה נראה סביר. התיקון: instance גדול יותר או dedicated/לא burstable." } }
   ],
   quiz: [
-    { q: { en: "vmstat shows r=2, b=12, wa=55, us=5 on an 8-CPU box. What's the bottleneck?", he: "vmstat מראה r=2, ‏b=12, ‏wa=55, ‏us=5 על שרת עם 8 CPUs. מה צוואר הבקבוק?" },
+    { q: { en: "vmstat shows r=2, b=12, wa=55, us=5 on an 8-CPU box. What's the bottleneck?", he: "vmstat מראה r=2, b=12, wa=55, us=5 על שרת עם 8 CPUs. מה צוואר הבקבוק?" },
       options: [ { en: "CPU", he: "CPU" }, { en: "Disk I/O", he: "I/O לדיסק" }, { en: "Network", he: "רשת" }, { en: "Nothing, the box is idle", he: "כלום, השרת idle" } ],
-      answer: 1, explain: { en: "Many tasks blocked (b) and high iowait with little user CPU = waiting on storage. Next: iostat -xz 1.", he: "הרבה tasks חסומים (‏b) ו-iowait גבוה עם מעט user CPU = מחכים ל-storage. הצעד הבא: iostat -xz 1." } },
-    { q: { en: "free -m shows free=180MB, available=9800MB of 16GB, swap unused. Is memory a problem?", he: "free -m מראה free=180MB, ‏available=9800MB מתוך 16GB, ‏swap לא בשימוש. יש בעיית זיכרון?" },
+      answer: 1, explain: { en: "Many tasks blocked (b) and high iowait with little user CPU = waiting on storage. Next: iostat -xz 1.", he: "הרבה tasks חסומים (b) ו-iowait גבוה עם מעט user CPU = מחכים ל-storage. הצעד הבא: iostat -xz 1." } },
+    { q: { en: "free -m shows free=180MB, available=9800MB of 16GB, swap unused. Is memory a problem?", he: "free -m מראה free=180MB, available=9800MB מתוך 16GB, swap לא בשימוש. יש בעיית זיכרון?" },
       options: [ { en: "Yes, only 180MB free", he: "כן, רק 180MB פנויים" }, { en: "No — most RAM is reclaimable page cache", he: "לא — רוב ה-RAM הוא page cache שאפשר לשחרר" }, { en: "Yes, swap should be in use", he: "כן, ה-swap אמור להיות בשימוש" }, { en: "Can't tell without a reboot", he: "אי אפשר לדעת בלי reboot" } ],
-      answer: 1, explain: { en: "'available' estimates memory usable without swapping. ~9.8GB available is healthy.", he: "'available' מעריך כמה זיכרון אפשר להשתמש בלי swap. ‏~9.8GB זמינים זה בריא." } },
+      answer: 1, explain: { en: "'available' estimates memory usable without swapping. ~9.8GB available is healthy.", he: "'available' מעריך כמה זיכרון אפשר להשתמש בלי swap. ~9.8GB זמינים זה בריא." } },
     { q: { en: "Which command best reveals one CPU core pegged at 100% while others idle?", he: "איזו פקודה הכי טובה לגלות ליבה אחת ב-100% כשהשאר idle?" },
       options: [ { en: "uptime", he: "uptime" }, { en: "mpstat -P ALL 1", he: "mpstat -P ALL 1" }, { en: "free -m", he: "free -m" }, { en: "iostat -xz 1", he: "iostat -xz 1" } ],
       answer: 1, explain: { en: "mpstat -P ALL breaks utilization down per CPU; aggregate tools hide imbalance (1 of 16 cores = ~6%).", he: "mpstat -P ALL מפרק ניצולת לכל CPU; כלים מצרפיים מסתירים חוסר איזון (ליבה 1 מ-16 = ~6%)." } },
     { q: { en: "dmesg shows 'Out of memory: Killed process 4121 (java)'. Which exit code did java likely report?", he: "dmesg מראה 'Out of memory: Killed process 4121 (java)'. איזה exit code כנראה דווח ל-java?" },
       options: [ { en: "0", he: "0" }, { en: "1", he: "1" }, { en: "137", he: "137" }, { en: "143", he: "143" } ],
-      answer: 2, explain: { en: "The OOM killer sends SIGKILL (9): 128 + 9 = 137. 143 would be SIGTERM.", he: "ה-OOM killer שולח SIGKILL (‏9): ‏128 + 9 = 137. ‏143 זה SIGTERM." } }
+      answer: 2, explain: { en: "The OOM killer sends SIGKILL (9): 128 + 9 = 137. 143 would be SIGTERM.", he: "ה-OOM killer שולח SIGKILL (9): 128 + 9 = 137. 143 זה SIGTERM." } }
   ],
   playground: "terminal",
   related: ["cpu", "memory", "storage-io", "linux-processes", "linux-disks-storage", "net-troubleshooting"]
@@ -2187,35 +2187,35 @@ $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H =
   ["inode", "The on-disk record holding a file's metadata (type, owner, permissions, timestamps, size, block pointers) — everything except its name. Check usage with df -i.", "הרשומה על הדיסק שמחזיקה את המטא-דאטה של קובץ (סוג, owner, הרשאות, timestamps, גודל, מצביעים לבלוקים) — הכל חוץ מהשם. בודקים שימוש עם df -i.", "linux-disks-storage"],
   ["Symlink", "A special file containing a path to another file or directory (ln -s). Can cross filesystems; dangles if the target is removed.", "קובץ מיוחד שמכיל נתיב לקובץ או תיקייה אחרים (ln -s). יכול לחצות filesystems; נשאר תלוי באוויר אם היעד נמחק.", "linux-files-navigation"],
   ["/proc", "A virtual filesystem exposing live kernel and per-process information (/proc/PID/fd, /proc/loadavg, /proc/meminfo). Nothing is stored on disk.", "filesystem וירטואלי שחושף מידע חי מה-kernel ועל כל תהליך (/proc/PID/fd, /proc/loadavg, /proc/meminfo). שום דבר לא שמור על הדיסק.", "linux-files-navigation"],
-  ["Permission bits (rwx)", "Read/write/execute flags for user, group and other; numeric r=4, w=2, x=1 (e.g. 755, 644, 600). On directories x means 'may traverse'.", "דגלי קריאה/כתיבה/הרצה ל-user, ‏group ו-other; במספרים r=4, ‏w=2, ‏x=1 (למשל 755, ‏644, ‏600). על תיקייה x אומר 'מותר לעבור דרכה'.", "linux-permissions-users"],
-  ["umask", "A mask of permission bits removed from newly created files and dirs. umask 022 → files 644, dirs 755; 077 → private by default.", "מסכה של ביטי הרשאות שמורדים מקבצים ותיקיות חדשים. ‏umask 022 ← קבצים 644, תיקיות 755; ‏077 ← פרטי כברירת מחדל.", "linux-permissions-users"],
+  ["Permission bits (rwx)", "Read/write/execute flags for user, group and other; numeric r=4, w=2, x=1 (e.g. 755, 644, 600). On directories x means 'may traverse'.", "דגלי קריאה/כתיבה/הרצה ל-user, group ו-other; במספרים r=4, w=2, x=1 (למשל 755, 644, 600). על תיקייה x אומר 'מותר לעבור דרכה'.", "linux-permissions-users"],
+  ["umask", "A mask of permission bits removed from newly created files and dirs. umask 022 → files 644, dirs 755; 077 → private by default.", "מסכה של ביטי הרשאות שמורדים מקבצים ותיקיות חדשים. umask 022 ← קבצים 644, תיקיות 755; 077 ← פרטי כברירת מחדל.", "linux-permissions-users"],
   ["sudo", "Runs a single command as root (or another user) per rules in /etc/sudoers, logging every use. Edit rules only with visudo.", "מריץ פקודה אחת כ-root (או כמשתמש אחר) לפי חוקים ב-/etc/sudoers, ומתעד כל שימוש. עורכים חוקים רק עם visudo.", "linux-permissions-users"],
-  ["setuid", "A permission bit (rwsr-xr-x) that makes an executable run with its owner's privileges, e.g. passwd. A common privilege-escalation target.", "ביט הרשאה (‏rwsr-xr-x) שגורם לבינארי לרוץ עם ההרשאות של הבעלים שלו, למשל passwd. מטרה נפוצה ל-privilege escalation.", "linux-permissions-users"],
-  ["stdin / stdout / stderr", "The three standard streams every process starts with: fd 0 input, fd 1 normal output, fd 2 errors and diagnostics.", "שלושת ה-streams הסטנדרטיים שכל תהליך מתחיל איתם: ‏fd 0 קלט, ‏fd 1 פלט רגיל, ‏fd 2 שגיאות ואבחון.", "linux-text-processing"],
+  ["setuid", "A permission bit (rwsr-xr-x) that makes an executable run with its owner's privileges, e.g. passwd. A common privilege-escalation target.", "ביט הרשאה (rwsr-xr-x) שגורם לבינארי לרוץ עם ההרשאות של הבעלים שלו, למשל passwd. מטרה נפוצה ל-privilege escalation.", "linux-permissions-users"],
+  ["stdin / stdout / stderr", "The three standard streams every process starts with: fd 0 input, fd 1 normal output, fd 2 errors and diagnostics.", "שלושת ה-streams הסטנדרטיים שכל תהליך מתחיל איתם: fd 0 קלט, fd 1 פלט רגיל, fd 2 שגיאות ואבחון.", "linux-text-processing"],
   ["Pipe", "The | operator connecting one process's stdout to the next one's stdin, so small tools compose into pipelines.", "האופרטור | שמחבר את ה-stdout של תהליך אחד ל-stdin של הבא, כך שכלים קטנים מתחברים ל-pipelines.", "linux-text-processing"],
-  ["File descriptor", "A small integer a process uses to refer to an open file, socket or pipe (0,1,2 are the std streams). Listed in /proc/PID/fd; limited by ulimit -n.", "מספר קטן שתהליך משתמש בו כדי להתייחס לקובץ, socket או pipe פתוח (‏0,1,2 הם ה-streams הסטנדרטיים). מופיעים ב-/proc/PID/fd; מוגבלים ע\"י ulimit -n.", "linux-processes"],
-  ["PID", "Process ID: the unique number the kernel assigns to each running process. PID 1 is init (systemd) and adopts orphans.", "Process ID: המספר הייחודי שה-kernel נותן לכל תהליך רץ. ‏PID 1 הוא ה-init (‏systemd) והוא מאמץ orphans.", "linux-processes"],
-  ["Signal", "An asynchronous notification sent to a process (kill -SIGNAL PID), e.g. TERM to stop, HUP to reload, KILL to force-terminate.", "הודעה אסינכרונית שנשלחת לתהליך (‏kill -SIGNAL PID), למשל TERM לעצירה, ‏HUP ל-reload, ‏KILL להריגה בכוח.", "linux-processes"],
-  ["SIGTERM", "Signal 15, the default of kill: a polite request to exit that the process can catch to shut down gracefully. Exit code 143 if unhandled.", "signal 15, ברירת המחדל של kill: בקשה מנומסת לצאת שהתהליך יכול לתפוס כדי לכבות בצורה מסודרת. ‏exit code 143 אם לא טופל.", "linux-processes"],
-  ["SIGKILL", "Signal 9: the kernel terminates the process immediately; it can't be caught or ignored, so there's no cleanup. Exit code 137 (also what OOM kills give).", "signal 9: ה-kernel מסיים את התהליך מיד; אי אפשר לתפוס או להתעלם, אז אין ניקוי. ‏exit code 137 (גם מה ש-OOM kill נותן).", "linux-processes"],
+  ["File descriptor", "A small integer a process uses to refer to an open file, socket or pipe (0,1,2 are the std streams). Listed in /proc/PID/fd; limited by ulimit -n.", "מספר קטן שתהליך משתמש בו כדי להתייחס לקובץ, socket או pipe פתוח (0,1,2 הם ה-streams הסטנדרטיים). מופיעים ב-/proc/PID/fd; מוגבלים ע\"י ulimit -n.", "linux-processes"],
+  ["PID", "Process ID: the unique number the kernel assigns to each running process. PID 1 is init (systemd) and adopts orphans.", "Process ID: המספר הייחודי שה-kernel נותן לכל תהליך רץ. PID 1 הוא ה-init (systemd) והוא מאמץ orphans.", "linux-processes"],
+  ["Signal", "An asynchronous notification sent to a process (kill -SIGNAL PID), e.g. TERM to stop, HUP to reload, KILL to force-terminate.", "הודעה אסינכרונית שנשלחת לתהליך (kill -SIGNAL PID), למשל TERM לעצירה, HUP ל-reload, KILL להריגה בכוח.", "linux-processes"],
+  ["SIGTERM", "Signal 15, the default of kill: a polite request to exit that the process can catch to shut down gracefully. Exit code 143 if unhandled.", "signal 15, ברירת המחדל של kill: בקשה מנומסת לצאת שהתהליך יכול לתפוס כדי לכבות בצורה מסודרת. exit code 143 אם לא טופל.", "linux-processes"],
+  ["SIGKILL", "Signal 9: the kernel terminates the process immediately; it can't be caught or ignored, so there's no cleanup. Exit code 137 (also what OOM kills give).", "signal 9: ה-kernel מסיים את התהליך מיד; אי אפשר לתפוס או להתעלם, אז אין ניקוי. exit code 137 (גם מה ש-OOM kill נותן).", "linux-processes"],
   ["SIGHUP", "Signal 1: originally 'terminal hung up' (kills jobs on logout); by convention daemons like nginx reload their config on it.", "signal 1: במקור 'הטרמינל נותק' (הורג jobs ביציאה); במוסכמה, daemons כמו nginx טוענים קונפיג מחדש כשהם מקבלים אותו.", "linux-processes"],
   ["Zombie process", "A process that has exited but whose parent hasn't wait()ed for its exit status. Uses only a PID slot; fixed by reaping or killing the parent.", "תהליך שיצא אבל ה-parent שלו לא עשה wait() לסטטוס היציאה. תופס רק PID; מתקנים ע\"י איסוף או הריגת ה-parent.", "linux-processes"],
   ["Orphan process", "A running process whose parent died; it's re-parented to PID 1 (or a subreaper), which reaps it when it exits.", "תהליך רץ שה-parent שלו מת; הוא מאומץ ע\"י PID 1 (או subreaper), שאוסף אותו כשהוא יוצא.", "linux-processes"],
-  ["Exit code", "The 0-255 status a process returns: 0 success, non-zero failure, 126 not executable, 127 not found, 128+N killed by signal N. Read via $?.", "הסטטוס 0-255 שתהליך מחזיר: 0 הצלחה, אחר = כישלון, 126 לא executable, ‏127 לא נמצא, 128+N נהרג מ-signal N. קוראים עם $?.", "linux-bash-scripting"],
-  ["systemd unit", "A config file (.service, .timer, .socket, .mount) describing something systemd manages: how to start it, as whom, dependencies and restart policy.", "קובץ קונפיג (‏.service, ‏.timer, ‏.socket, ‏.mount) שמתאר משהו ש-systemd מנהל: איך להרים, תחת איזה משתמש, תלויות ומדיניות restart.", "linux-systemd-logs"],
-  ["journald / journalctl", "systemd's logging service, capturing stdout/stderr of units and kernel messages in a structured journal; journalctl queries it (-u, -f, --since, -p).", "שירות הלוגים של systemd, שתופס stdout/stderr של units והודעות kernel ב-journal מובנה; ‏journalctl מתשאל אותו (‏-u, ‏-f, ‏--since, ‏-p).", "linux-systemd-logs"],
+  ["Exit code", "The 0-255 status a process returns: 0 success, non-zero failure, 126 not executable, 127 not found, 128+N killed by signal N. Read via $?.", "הסטטוס 0-255 שתהליך מחזיר: 0 הצלחה, אחר = כישלון, 126 לא executable, 127 לא נמצא, 128+N נהרג מ-signal N. קוראים עם $?.", "linux-bash-scripting"],
+  ["systemd unit", "A config file (.service, .timer, .socket, .mount) describing something systemd manages: how to start it, as whom, dependencies and restart policy.", "קובץ קונפיג (.service, .timer, .socket, .mount) שמתאר משהו ש-systemd מנהל: איך להרים, תחת איזה משתמש, תלויות ומדיניות restart.", "linux-systemd-logs"],
+  ["journald / journalctl", "systemd's logging service, capturing stdout/stderr of units and kernel messages in a structured journal; journalctl queries it (-u, -f, --since, -p).", "שירות הלוגים של systemd, שתופס stdout/stderr של units והודעות kernel ב-journal מובנה; journalctl מתשאל אותו (-u, -f, --since, -p).", "linux-systemd-logs"],
   ["cron", "The classic time-based job scheduler; each crontab line has 5 fields (minute hour day-of-month month day-of-week) and a command.", "מתזמן המשימות הקלאסי לפי זמן; בכל שורת crontab יש 5 שדות (דקה, שעה, יום בחודש, חודש, יום בשבוע) ופקודה.", "linux-systemd-logs"],
   ["logrotate", "A tool that rotates, compresses and deletes old log files on a schedule so logs don't fill the disk.", "כלי שמסובב, דוחס ומוחק קבצי לוג ישנים לפי לוח זמנים, כדי שהלוגים לא ימלאו את הדיסק.", "linux-systemd-logs"],
-  ["Socket", "An endpoint for network or inter-process communication, identified by IP:port (or a file path for Unix sockets). ss -tulpn lists listening sockets.", "נקודת קצה לתקשורת רשת או בין תהליכים, מזוהה ע\"י IP:port (או נתיב קובץ ב-Unix sockets). ‏ss -tulpn מציג sockets מאזינים.", "linux-networking-commands"],
+  ["Socket", "An endpoint for network or inter-process communication, identified by IP:port (or a file path for Unix sockets). ss -tulpn lists listening sockets.", "נקודת קצה לתקשורת רשת או בין תהליכים, מזוהה ע\"י IP:port (או נתיב קובץ ב-Unix sockets). ss -tulpn מציג sockets מאזינים.", "linux-networking-commands"],
   ["Deleted-but-open file", "A file removed with rm while a process still holds it open: its space stays used until the fd closes. Find with lsof +L1.", "קובץ שנמחק עם rm בזמן שתהליך עדיין מחזיק אותו פתוח: המקום נשאר תפוס עד שה-fd נסגר. מוצאים עם lsof +L1.", "linux-disks-storage"],
-  ["SSH key pair", "A private key (kept secret, mode 600) and public key (placed in the server's authorized_keys) used for passwordless, cryptographic login. Prefer ed25519.", "מפתח פרטי (נשמר בסוד, ‏mode 600) ומפתח ציבורי (נכנס ל-authorized_keys בשרת) לכניסה קריפטוגרפית בלי סיסמה. עדיף ed25519.", "linux-ssh-remote"],
-  ["Bastion / jump host", "A hardened, internet-facing host used as the single entry point to private servers; reached through with ssh -J / ProxyJump.", "שרת מוקשח שפונה לאינטרנט ומשמש נקודת כניסה יחידה לשרתים פרטיים; עוברים דרכו עם ssh -J / ‏ProxyJump.", "linux-ssh-remote"],
-  ["Port forwarding (SSH tunnel)", "Carrying a TCP port through an SSH connection: -L exposes a remote service on a local port, -R exposes a local service on the remote side.", "העברת פורט TCP דרך חיבור SSH: ‏-L חושף שירות מרוחק על פורט מקומי, ‏-R חושף שירות מקומי בצד המרוחק.", "linux-ssh-remote"],
-  ["tmux", "A terminal multiplexer: sessions keep running on the server after you disconnect and can be re-attached (tmux attach).", "terminal multiplexer: ה-sessions ממשיכים לרוץ על השרת אחרי שהתנתקת ואפשר להתחבר אליהם מחדש (‏tmux attach).", "linux-ssh-remote"],
-  ["set -euo pipefail", "Bash strict mode: exit on error (-e), fail on unset variables (-u), and make pipelines fail if any stage fails (pipefail).", "strict mode של bash: יציאה בשגיאה (‏-e), כישלון על משתנה לא מוגדר (‏-u), ו-pipeline נכשל אם שלב כלשהו נכשל (‏pipefail).", "linux-bash-scripting"],
+  ["SSH key pair", "A private key (kept secret, mode 600) and public key (placed in the server's authorized_keys) used for passwordless, cryptographic login. Prefer ed25519.", "מפתח פרטי (נשמר בסוד, mode 600) ומפתח ציבורי (נכנס ל-authorized_keys בשרת) לכניסה קריפטוגרפית בלי סיסמה. עדיף ed25519.", "linux-ssh-remote"],
+  ["Bastion / jump host", "A hardened, internet-facing host used as the single entry point to private servers; reached through with ssh -J / ProxyJump.", "שרת מוקשח שפונה לאינטרנט ומשמש נקודת כניסה יחידה לשרתים פרטיים; עוברים דרכו עם ssh -J / ProxyJump.", "linux-ssh-remote"],
+  ["Port forwarding (SSH tunnel)", "Carrying a TCP port through an SSH connection: -L exposes a remote service on a local port, -R exposes a local service on the remote side.", "העברת פורט TCP דרך חיבור SSH: -L חושף שירות מרוחק על פורט מקומי, -R חושף שירות מקומי בצד המרוחק.", "linux-ssh-remote"],
+  ["tmux", "A terminal multiplexer: sessions keep running on the server after you disconnect and can be re-attached (tmux attach).", "terminal multiplexer: ה-sessions ממשיכים לרוץ על השרת אחרי שהתנתקת ואפשר להתחבר אליהם מחדש (tmux attach).", "linux-ssh-remote"],
+  ["set -euo pipefail", "Bash strict mode: exit on error (-e), fail on unset variables (-u), and make pipelines fail if any stage fails (pipefail).", "strict mode של bash: יציאה בשגיאה (-e), כישלון על משתנה לא מוגדר (-u), ו-pipeline נכשל אם שלב כלשהו נכשל (pipefail).", "linux-bash-scripting"],
   ["Load average", "Average number of tasks running or waiting (CPU run queue plus uninterruptible I/O on Linux) over 1, 5 and 15 minutes; compare to nproc.", "הממוצע של מספר ה-tasks שרצים או מחכים (תור ה-CPU ועוד I/O מסוג uninterruptible ב-Linux) על פני 1, 5 ו-15 דקות; משווים ל-nproc.", "linux-performance-60s"],
-  ["iowait", "CPU time spent idle while there was outstanding disk I/O (the wa column). High iowait points to storage, not CPU, as the bottleneck.", "זמן CPU שעבר ב-idle בזמן שהיה I/O לדיסק שעוד לא הסתיים (עמודת wa). ‏iowait גבוה מצביע על ה-storage, לא ה-CPU, כצוואר הבקבוק.", "linux-performance-60s"],
+  ["iowait", "CPU time spent idle while there was outstanding disk I/O (the wa column). High iowait points to storage, not CPU, as the bottleneck.", "זמן CPU שעבר ב-idle בזמן שהיה I/O לדיסק שעוד לא הסתיים (עמודת wa). iowait גבוה מצביע על ה-storage, לא ה-CPU, כצוואר הבקבוק.", "linux-performance-60s"],
   ["CPU steal time", "Time a virtual CPU was ready to run but the hypervisor ran someone else (st column). Sustained >5-10% = noisy neighbors or exhausted burst credits.", "זמן שבו ה-vCPU היה מוכן לרוץ אבל ה-hypervisor הריץ מישהו אחר (עמודת st). מעל 5-10% לאורך זמן = שכנים רועשים או credits של burst שנגמרו.", "linux-performance-60s"],
   ["OOM killer", "The kernel mechanism that SIGKILLs a process when memory is exhausted; logged in dmesg as 'Out of memory: Killed process'.", "המנגנון ב-kernel ששולח SIGKILL לתהליך כשהזיכרון נגמר; מתועד ב-dmesg בתור 'Out of memory: Killed process'.", "linux-performance-60s"],
-  ["USE method", "Brendan Gregg's checklist: for every resource (CPU, memory, disk, network) check Utilization, Saturation and Errors.", "הצ'קליסט של Brendan Gregg: לכל משאב (CPU, זיכרון, דיסק, רשת) בודקים Utilization, ‏Saturation ו-Errors.", "linux-performance-60s"]
+  ["USE method", "Brendan Gregg's checklist: for every resource (CPU, memory, disk, network) check Utilization, Saturation and Errors.", "הצ'קליסט של Brendan Gregg: לכל משאב (CPU, זיכרון, דיסק, רשת) בודקים Utilization, Saturation ו-Errors.", "linux-performance-60s"]
 ].forEach(([term, en, he, lesson]) => INFRA.glossary.push({ term, track: "linux", def: { en, he }, lesson }));

@@ -177,7 +177,7 @@ threads = 8 * 0.8 * (1 + 90/10) = 64
 
 CPU-bound (wait ~ 0):  threads ≈ N_cpu (+1)</pre>
 <p>ואז בודקים את ה-<em>downstream</em>: 64 threads × 20 pods = 1,280 שאילתות DB במקביל — וה-Postgres שלך עם <code>max_connections=200</code> לא מסכים. גודלי pools הם תקציב <strong>של כל המערכת</strong> (Little's Law: concurrency = throughput × latency).</p>
-<p><strong>חוק Amdahl</strong>: אם חלק <em>p</em> מהעבודה ניתן למקבול, ההאצה המקסימלית על N ליבות היא <code>1 / ((1 - p) + p/N)</code>. עם p = 0.95, ‏16 ליבות ← פי 9.1, ואינסוף ליבות ← רק פי 20. ה-5% הסדרתיים (lock גלובלי, writer יחיד ל-DB, coordinator) תוקעים אותך. <strong>חוק Gustafson</strong> הוא הצד האופטימי: עם יותר ליבות בדרך כלל מעבדים בעיות <em>גדולות יותר</em>, לא את אותה בעיה מהר יותר.</p>
+<p><strong>חוק Amdahl</strong>: אם חלק <em>p</em> מהעבודה ניתן למקבול, ההאצה המקסימלית על N ליבות היא <code>1 / ((1 - p) + p/N)</code>. עם p = 0.95, 16 ליבות ← פי 9.1, ואינסוף ליבות ← רק פי 20. ה-5% הסדרתיים (lock גלובלי, writer יחיד ל-DB, coordinator) תוקעים אותך. <strong>חוק Gustafson</strong> הוא הצד האופטימי: עם יותר ליבות בדרך כלל מעבדים בעיות <em>גדולות יותר</em>, לא את אותה בעיה מהר יותר.</p>
 <blockquote>💡 מהשטח: "הכפלנו את ה-pods וה-throughput לא זז" — Amdahl קלאסי. מחפשים את החלק הסדרתי: partition חם אחד ב-Kafka, row lock על counter, Redis עם thread יחיד שמריץ <code>KEYS *</code> איטי, mutex סביב cache משותף. סקיילינג הוא ציד אחרי החלק הסדרתי.</blockquote>`
       }
     }
@@ -204,7 +204,7 @@ async (1 thread, waits overlap):                core2: [CCCCCCC]
   },
   pitfalls: [
     { en: "Adding threads to a CPU-bound Python service and expecting speedup — the GIL serializes it. Use processes (or a free-threaded build, or move the hot loop to NumPy/Rust).", he: "להוסיף threads לשירות Python שהוא CPU-bound ולצפות להאצה — ה-GIL הופך אותו לסדרתי. להשתמש ב-processes (או build free-threaded, או להעביר את הלולאה החמה ל-NumPy/Rust)." },
-    { en: "Sizing a pool per pod without multiplying by replicas — 30 pods × 50 connections = 1,500 connections to a DB that allows 300.", he: "לקבוע pool לכל pod בלי להכפיל במספר ה-replicas — ‏30 pods × ‏50 connections = 1,500 connections ל-DB שמאפשר 300." },
+    { en: "Sizing a pool per pod without multiplying by replicas — 30 pods × 50 connections = 1,500 connections to a DB that allows 300.", he: "לקבוע pool לכל pod בלי להכפיל במספר ה-replicas — 30 pods × 50 connections = 1,500 connections ל-DB שמאפשר 300." },
     { en: "Taking two locks in different orders in different code paths (transfer A→B locks A then B, transfer B→A locks B then A) — a deadlock waiting for traffic.", he: "לקחת שני locks בסדר שונה בנתיבי קוד שונים (העברה A←B נועלת A ואז B, והעברה B←A נועלת B ואז A) — deadlock שמחכה לטראפיק." },
     { en: "Thinking async makes CPU work faster. Async overlaps waiting; it does nothing for computation.", he: "לחשוב ש-async מאיץ עבודת CPU. Async חופף המתנות; הוא לא עושה כלום לחישוב." }
   ],
@@ -221,12 +221,12 @@ async (1 thread, waits overlap):                core2: [CCCCCCC]
     { q: { en: "Which Coffman condition do you usually break with a global lock ordering?", he: "איזה תנאי Coffman בדרך כלל שוברים עם סדר נעילה גלובלי?" },
       options: [ { en: "Mutual exclusion", he: "Mutual exclusion" }, { en: "No preemption", he: "No preemption" }, { en: "Circular wait", he: "Circular wait" }, { en: "Hold and wait", he: "Hold and wait" } ],
       answer: 2, explain: { en: "If everyone acquires locks in the same order, no cycle can form.", he: "אם כולם נועלים באותו סדר, לא יכול להיווצר מעגל." } },
-    { q: { en: "8 cores, each request = 20 ms CPU + 80 ms waiting, target 100% CPU. Thread pool size?", he: "8 ליבות, כל בקשה = 20 ms CPU + ‏80 ms המתנה, יעד 100% CPU. גודל ה-thread pool?" },
+    { q: { en: "8 cores, each request = 20 ms CPU + 80 ms waiting, target 100% CPU. Thread pool size?", he: "8 ליבות, כל בקשה = 20 ms CPU + 80 ms המתנה, יעד 100% CPU. גודל ה-thread pool?" },
       options: [ { en: "8", he: "8" }, { en: "16", he: "16" }, { en: "40", he: "40" }, { en: "800", he: "800" } ],
       answer: 2, explain: { en: "8 × 1 × (1 + 80/20) = 40.", he: "8 × 1 × (1 + 80/20) = 40." } },
     { q: { en: "95% of a job is parallelizable. Max speedup with unlimited cores?", he: "95% מה-job ניתן למקבול. מה ההאצה המקסימלית עם אינסוף ליבות?" },
       options: [ { en: "95×", he: "פי 95" }, { en: "20×", he: "פי 20" }, { en: "Unlimited", he: "בלתי מוגבלת" }, { en: "2×", he: "פי 2" } ],
-      answer: 1, explain: { en: "Amdahl: 1 / 0.05 = 20. The serial part caps you.", he: "Amdahl: ‏1 / 0.05 = 20. החלק הסדרתי תוקע אותך." } }
+      answer: 1, explain: { en: "Amdahl: 1 / 0.05 = 20. The serial part caps you.", he: "Amdahl: 1 / 0.05 = 20. החלק הסדרתי תוקע אותך." } }
   ],
   related: ["cpu", "processes-linux", "pr-event-loop", "pr-async-await", "pr-garbage-collection", "pr-sizing", "staff-queueing-tail-latency"]
 });
@@ -302,7 +302,7 @@ for (;;) {
 <li><strong>close callbacks</strong> — <code>socket.on('close')</code>.</li>
 </ol>
 <p><strong>בין כל callback ל-callback</strong> Node מרוקן שני תורים בעדיפות גבוהה יותר: קודם <code>process.nextTick</code>, ואז <strong>microtasks</strong> (תגובות של Promise, <code>queueMicrotask</code>, ההמשך אחרי <code>await</code>).</p>
-<p>לא כל IO הוא אסינכרוני ב-kernel. פעולות file system, ‏<code>dns.lookup</code> (getaddrinfo), ‏<code>crypto.pbkdf2</code>/<code>scrypt</code> ו-<code>zlib</code> רצים על <strong>ה-thread pool של libuv</strong> — ברירת מחדל <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, מקסימום 1024). ארבעה bcrypt איטיים וה-<code>fs.readFile</code> החמישי שלך עומד בתור מאחוריהם.</p>
+<p>לא כל IO הוא אסינכרוני ב-kernel. פעולות file system, <code>dns.lookup</code> (getaddrinfo), <code>crypto.pbkdf2</code>/<code>scrypt</code> ו-<code>zlib</code> רצים על <strong>ה-thread pool של libuv</strong> — ברירת מחדל <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, מקסימום 1024). ארבעה bcrypt איטיים וה-<code>fs.readFile</code> החמישי שלך עומד בתור מאחוריהם.</p>
 <blockquote>⚠️ טיפ לפרודקשן: שירות שעושה הרבה <code>dns.lookup</code> (כל קריאת HTTP יוצאת בלי keep-alive!) ועוד <code>fs</code> ועוד <code>crypto</code> יכול לרוות את 4 ה-threads ולהיראות כמו "latency רנדומלי". לקבוע <code>UV_THREADPOOL_SIZE=16</code> (לפני ש-Node עולה), לעשות שימוש חוזר ב-connections עם keep-alive agents, ולשמור DNS ב-cache.</blockquote>`
       }
     },
@@ -342,7 +342,7 @@ console.log('2 sync');
 // 6 immediate     &lt;-  from the main module; inside an IO callback, immediate always wins)</pre>
 <p>כללים לזכור: <strong>קוד סינכרוני רץ עד הסוף</strong> (שום דבר לא קוטע אותו). אחר כך <strong>כל</strong> ה-microtasks מתרוקנים — כולל microtasks שנוספו ע"י microtasks. רק אז ה-macrotask הבא (timer, IO, immediate).</p>
 <p>ההשלכה: <code>Promise.resolve().then(loop)</code> רקורסיבי או <code>process.nextTick(loop)</code> <em>מרעיבים את ה-loop</em> — IO ו-timers אף פעם לא רצים, למרות שכל צעד "אסינכרוני". <code>setImmediate(loop)</code> מוותר כמו שצריך.</p>
-<blockquote>💡 מהשטח: ה-loop בדפדפן הוא אותו רעיון: task אחד (click handler, timer) ← ריקון microtasks ← אולי render (~כל 16.7 ms ב-60 fps, עם <code>requestAnimationFrame</code> ממש לפני הציור). handler של 200 ms = ‏12 frames שנפלו = דף מקרטע; Chrome מסמן אותו כ-"long task" וזה פוגע ב-INP (Interaction to Next Paint).</blockquote>`
+<blockquote>💡 מהשטח: ה-loop בדפדפן הוא אותו רעיון: task אחד (click handler, timer) ← ריקון microtasks ← אולי render (~כל 16.7 ms ב-60 fps, עם <code>requestAnimationFrame</code> ממש לפני הציור). handler של 200 ms = 12 frames שנפלו = דף מקרטע; Chrome מסמן אותו כ-"long task" וזה פוגע ב-INP (Interaction to Next Paint).</blockquote>`
       }
     },
     {
@@ -372,7 +372,7 @@ setInterval(() =&gt; {
 <li><strong>Backtracking קטסטרופלי ב-regex (ReDoS)</strong>: <code>/^(a+)+$/</code> על <code>"aaaaaaaaaaaaaaaaaaaaaaaaaaaa!"</code> לוקח שניות — ה-outage הגלובלי של Cloudflare ב-2.7.2019 היה regex אחד ששרף CPU.</li>
 <li>לולאות סינכרוניות גדולות: מיון של מיליון פריטים, בניית דוח ענק, רינדור templates.</li>
 </ul>
-<p><strong>לזהות</strong>: מודדים <em>event loop lag</em> (באיחור של כמה timer של 0 ms קופץ) ו-<em>Event Loop Utilization</em> (ELU, ‏0..1).</p>
+<p><strong>לזהות</strong>: מודדים <em>event loop lag</em> (באיחור של כמה timer של 0 ms קופץ) ו-<em>Event Loop Utilization</em> (ELU, 0..1).</p>
 <pre>const { monitorEventLoopDelay, performance } = require('node:perf_hooks');
 const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
 setInterval(() =&gt; {
@@ -381,7 +381,7 @@ setInterval(() =&gt; {
   h.reset();
 }, 5000);
 // healthy: p99 lag &lt; 10-20 ms, ELU &lt; 0.7. Alert on p99 lag &gt; 100 ms.</pre>
-<p><strong>לתקן</strong>: (1) להעביר עבודת CPU ל-<code>worker_threads</code> (pool של Piscina) או לשירות נפרד דרך תור; (2) לחלק לחתיכות — לעבד 1,000 פריטים, ואז <code>setImmediate</code> כדי לוותר על התור; (3) streaming במקום buffering (parsers של JSON בסטרימינג); (4) להשתמש ב-APIs אסינכרוניים; (5) להגביל גודל קלט ולהשתמש במנועי regex בטוחים (RE2). כלים: <code>clinic doctor</code>/<code>clinic flame</code>, ‏<code>node --cpu-prof</code>, ‏<code>0x</code>.</p>`
+<p><strong>לתקן</strong>: (1) להעביר עבודת CPU ל-<code>worker_threads</code> (pool של Piscina) או לשירות נפרד דרך תור; (2) לחלק לחתיכות — לעבד 1,000 פריטים, ואז <code>setImmediate</code> כדי לוותר על התור; (3) streaming במקום buffering (parsers של JSON בסטרימינג); (4) להשתמש ב-APIs אסינכרוניים; (5) להגביל גודל קלט ולהשתמש במנועי regex בטוחים (RE2). כלים: <code>clinic doctor</code>/<code>clinic flame</code>, <code>node --cpu-prof</code>, <code>0x</code>.</p>`
       }
     },
     {
@@ -401,7 +401,7 @@ async def main():
 asyncio.run(main(), debug=True)   # debug mode logs callbacks slower than 100 ms</pre>
 <p>The universal rule for <em>every</em> event loop (Node, asyncio, Netty, Vert.x, tokio, Redis, nginx modules): <strong>never block the loop thread</strong>. IO → async APIs; CPU → a worker pool; unknown library → assume it's blocking until proven otherwise.</p>
 <blockquote>⚠️ Production tip: FastAPI runs <code>async def</code> endpoints on the loop and plain <code>def</code> endpoints in a thread pool. Writing <code>async def</code> and then calling a sync DB driver inside is the #1 FastAPI performance bug — it serializes your whole worker.</blockquote>`,
-        he: `<p>asyncio הוא אותה מכונה: thread אחד, selector (epoll), ותור מוכנים של coroutines. כל <code>await</code> על IO מחזיר שליטה ל-loop. כל קריאה סינכרונית — <code>requests.get</code>, ‏<code>time.sleep</code>, שאילתה ב-psycopg2, טרנספורמציה של 2 שניות ב-pandas — מקפיאה את כל ה-coroutines.</p>
+        he: `<p>asyncio הוא אותה מכונה: thread אחד, selector (epoll), ותור מוכנים של coroutines. כל <code>await</code> על IO מחזיר שליטה ל-loop. כל קריאה סינכרונית — <code>requests.get</code>, <code>time.sleep</code>, שאילתה ב-psycopg2, טרנספורמציה של 2 שניות ב-pandas — מקפיאה את כל ה-coroutines.</p>
 <pre>import asyncio, time
 async def bad():  time.sleep(1)            # blocks the whole loop
 async def good(): await asyncio.sleep(1)   # yields
@@ -447,9 +447,9 @@ asyncio.run(main(), debug=True)   # debug mode logs callbacks slower than 100 ms
   ],
   interview: [
     { q: { en: "How can single-threaded Node.js handle thousands of concurrent requests?", he: "איך Node.js עם thread אחד מטפל באלפי בקשות במקביל?" },
-      a: { en: "Because most of a request's life is waiting on IO. libuv registers sockets with epoll and the single JS thread only runs short callbacks when data is ready, so thousands of requests are in progress while the thread is busy only for microseconds each. Filesystem, DNS lookup and some crypto go to a 4-thread pool. It breaks down for CPU-heavy work, which is why you run a process per core and offload CPU to worker threads or other services.", he: "כי רוב החיים של בקשה הם המתנה ל-IO. libuv רושם את ה-sockets ב-epoll וה-thread היחיד של JS מריץ רק callbacks קצרים כשיש מידע מוכן, כך שאלפי בקשות בתהליך בזמן שה-thread עסוק רק מיקרו-שניות בכל אחת. File system, ‏DNS lookup וחלק מהקריפטו הולכים ל-pool של 4 threads. זה נשבר לעבודה כבדה ב-CPU, ולכן מריצים process לכל ליבה ומעבירים CPU ל-worker threads או לשירותים אחרים." } },
+      a: { en: "Because most of a request's life is waiting on IO. libuv registers sockets with epoll and the single JS thread only runs short callbacks when data is ready, so thousands of requests are in progress while the thread is busy only for microseconds each. Filesystem, DNS lookup and some crypto go to a 4-thread pool. It breaks down for CPU-heavy work, which is why you run a process per core and offload CPU to worker threads or other services.", he: "כי רוב החיים של בקשה הם המתנה ל-IO. libuv רושם את ה-sockets ב-epoll וה-thread היחיד של JS מריץ רק callbacks קצרים כשיש מידע מוכן, כך שאלפי בקשות בתהליך בזמן שה-thread עסוק רק מיקרו-שניות בכל אחת. File system, DNS lookup וחלק מהקריפטו הולכים ל-pool של 4 threads. זה נשבר לעבודה כבדה ב-CPU, ולכן מריצים process לכל ליבה ומעבירים CPU ל-worker threads או לשירותים אחרים." } },
     { q: { en: "p99 latency of a Node API spikes every few minutes, CPU is 40%. What do you check?", he: "ה-p99 latency של API ב-Node קופץ כל כמה דקות, ה-CPU על 40%. מה אתה בודק?" },
-      a: { en: "Event loop lag and ELU first — 40% average can hide 800 ms bursts on one core. Then a CPU profile during a spike (--cpu-prof, clinic flame) for sync work: a big JSON serialization, a periodic report, a regex. Also GC pauses (--trace-gc) and libuv pool saturation (dns.lookup without keep-alive). Fix by offloading, chunking or streaming, and add an alert on loop lag p99.", he: "קודם event loop lag ו-ELU — ממוצע של 40% יכול להסתיר פרצים של 800 ms על ליבה אחת. אחר כך CPU profile בזמן קפיצה (--cpu-prof, clinic flame) כדי למצוא עבודה סינכרונית: סריאליזציה של JSON גדול, דוח תקופתי, regex. גם עצירות GC (‏--trace-gc) ורוויה של ה-pool של libuv (‏dns.lookup בלי keep-alive). מתקנים ע\"י offloading, חלוקה לחתיכות או streaming, ומוסיפים התראה על p99 של loop lag." } }
+      a: { en: "Event loop lag and ELU first — 40% average can hide 800 ms bursts on one core. Then a CPU profile during a spike (--cpu-prof, clinic flame) for sync work: a big JSON serialization, a periodic report, a regex. Also GC pauses (--trace-gc) and libuv pool saturation (dns.lookup without keep-alive). Fix by offloading, chunking or streaming, and add an alert on loop lag p99.", he: "קודם event loop lag ו-ELU — ממוצע של 40% יכול להסתיר פרצים של 800 ms על ליבה אחת. אחר כך CPU profile בזמן קפיצה (--cpu-prof, clinic flame) כדי למצוא עבודה סינכרונית: סריאליזציה של JSON גדול, דוח תקופתי, regex. גם עצירות GC (--trace-gc) ורוויה של ה-pool של libuv (dns.lookup בלי keep-alive). מתקנים ע\"י offloading, חלוקה לחתיכות או streaming, ומוסיפים התראה על p99 של loop lag." } }
   ],
   quiz: [
     { q: { en: "What prints first: a resolved Promise's .then or process.nextTick?", he: "מה מודפס קודם: ה-.then של Promise פתור או process.nextTick?" },
@@ -457,7 +457,7 @@ asyncio.run(main(), debug=True)   # debug mode logs callbacks slower than 100 ms
       answer: 1, explain: { en: "Node drains the nextTick queue before the Promise microtask queue.", he: "Node מרוקן את תור ה-nextTick לפני תור ה-microtasks של Promise." } },
     { q: { en: "Which Node operation runs on the libuv thread pool?", he: "איזו פעולה ב-Node רצה על ה-thread pool של libuv?" },
       options: [ { en: "Reading from a TCP socket", he: "קריאה מ-TCP socket" }, { en: "fs.readFile", he: "fs.readFile" }, { en: "setTimeout", he: "setTimeout" }, { en: "Promise.resolve", he: "Promise.resolve" } ],
-      answer: 1, explain: { en: "Network IO uses epoll on the loop; file system ops, dns.lookup, crypto and zlib use the pool.", he: "IO רשתי משתמש ב-epoll על ה-loop; פעולות file system, ‏dns.lookup, קריפטו ו-zlib משתמשים ב-pool." } },
+      answer: 1, explain: { en: "Network IO uses epoll on the loop; file system ops, dns.lookup, crypto and zlib use the pool.", he: "IO רשתי משתמש ב-epoll על ה-loop; פעולות file system, dns.lookup, קריפטו ו-zlib משתמשים ב-pool." } },
     { q: { en: "Why does one KEYS * command hurt all Redis clients?", he: "למה פקודת KEYS * אחת פוגעת בכל הלקוחות של Redis?" },
       options: [ { en: "It locks the disk", he: "היא נועלת את הדיסק" }, { en: "Redis executes commands on a single event loop thread", he: "Redis מריץ פקודות על thread יחיד של event loop" }, { en: "It flushes the cache", he: "היא מרוקנת את ה-cache" }, { en: "It triggers replication", he: "היא מפעילה replication" } ],
       answer: 1, explain: { en: "O(N) work on the one command thread blocks everyone. Use SCAN.", he: "עבודה של O(N) על thread הפקודות היחיד חוסמת את כולם. להשתמש ב-SCAN." } },
@@ -517,7 +517,7 @@ async function page(id) {
   catch (e) { handle(e); }
 }</pre>
 <p><strong>מה await עושה באמת</strong>: הקומפיילר הופך את הפונקציה האסינכרונית ל-<em>state machine</em>. בכל <code>await</code> הוא שומר את המשתנים המקומיים ואת "נקודת ההמשך" על ה-heap, מחזיר Promise ממתין לקורא, ומשחרר את ה-thread. כשה-Promise שחיכינו לו מסתיים, ההמשך מתוזמן (כ-microtask ב-JS) והפונקציה ממשיכה ב-state הבא. שום thread לא חונה בזמן ההמתנה — זה כל הרווח.</p>
-<blockquote>💡 מהשטח: C# הציגה async/await ב-2012; ‏JS (‏ES2017), ‏Python 3.5, ‏Rust, ‏Kotlin (‏suspend) ו-Swift הלכו בעקבותיה. Go בכוונה לא: goroutines זולים מספיק כדי לכתוב קוד שנראה חוסם, וה-runtime מחנה את ה-goroutine. ה-<em>virtual threads</em> של Java 21 הלכו בדרך של Go — קוד JDBC/HTTP חוסם רגיל שעושה scale כמו async.</blockquote>`
+<blockquote>💡 מהשטח: C# הציגה async/await ב-2012; JS (ES2017), Python 3.5, Rust, Kotlin (suspend) ו-Swift הלכו בעקבותיה. Go בכוונה לא: goroutines זולים מספיק כדי לכתוב קוד שנראה חוסם, וה-runtime מחנה את ה-goroutine. ה-<em>virtual threads</em> של Java 21 הלכו בדרך של Go — קוד JDBC/HTTP חוסם רגיל שעושה scale כמו async.</blockquote>`
       }
     },
     {
@@ -583,11 +583,11 @@ await Task.WhenAll(userT, feedT);</pre>
 public string Get() =&gt; GetAsync().Result;            // ❌
 public async Task&lt;string&gt; Get() =&gt; await GetAsync(); // ✅</pre>`,
         he: `<ul>
-<li><strong>await שנשכח</strong>: <code>saveAudit(evt);</code> בלי await — fire-and-forget; שגיאות נעלמות, הבקשה חוזרת לפני הכתיבה, וטסטים עוברים באופן לא יציב. לתפוס עם lint: <code>@typescript-eslint/no-floating-promises</code>; ‏Python מזהיר "coroutine was never awaited".</li>
+<li><strong>await שנשכח</strong>: <code>saveAudit(evt);</code> בלי await — fire-and-forget; שגיאות נעלמות, הבקשה חוזרת לפני הכתיבה, וטסטים עוברים באופן לא יציב. לתפוס עם lint: <code>@typescript-eslint/no-floating-promises</code>; Python מזהיר "coroutine was never awaited".</li>
 <li><strong>async בתוך forEach</strong>: <code>items.forEach(async i =&gt; await save(i))</code> לא מחכה לכלום. להשתמש ב-<code>for (const i of items) await save(i)</code> (סדרתי) או <code>await Promise.all(items.map(save))</code> (מקבילי, אבל ראה מגבלות למטה).</li>
 <li><strong>Rejections לא מטופלים</strong>: מאז Node 15 הם <em>מפילים את ה-process</em> כברירת מחדל. לכל promise צריך בעלים שעושה לו await או catch.</li>
-<li><strong>חסימה בתוך async</strong>: <code>time.sleep</code>, ‏drivers סינכרוניים ל-DB, ‏<code>fs.readFileSync</code>, ‏CPU כבד — הפונקציה "אסינכרונית" אבל ה-loop קפוא (ראה את השיעור על ה-event loop).</li>
-<li><strong>Deadlock של sync-over-async (C#)</strong>: לקרוא ל-<code>.Result</code> או <code>.Wait()</code> על Task בקונטקסט עם SynchronizationContext (‏ASP.NET הקלאסי, ה-UI thread של WinForms/WPF). ה-thread נחסם ומחכה ל-task; ההמשך של ה-task צריך את אותו thread בדיוק ← deadlock. התיקון: "async all the way down"; בספריות להשתמש ב-<code>ConfigureAwait(false)</code>. ב-ASP.NET Core אין context, אבל <code>.Result</code> עדיין גורם ל-<strong>thread-pool starvation</strong> תחת עומס.</li>
+<li><strong>חסימה בתוך async</strong>: <code>time.sleep</code>, drivers סינכרוניים ל-DB, <code>fs.readFileSync</code>, CPU כבד — הפונקציה "אסינכרונית" אבל ה-loop קפוא (ראה את השיעור על ה-event loop).</li>
+<li><strong>Deadlock של sync-over-async (C#)</strong>: לקרוא ל-<code>.Result</code> או <code>.Wait()</code> על Task בקונטקסט עם SynchronizationContext (ASP.NET הקלאסי, ה-UI thread של WinForms/WPF). ה-thread נחסם ומחכה ל-task; ההמשך של ה-task צריך את אותו thread בדיוק ← deadlock. התיקון: "async all the way down"; בספריות להשתמש ב-<code>ConfigureAwait(false)</code>. ב-ASP.NET Core אין context, אבל <code>.Result</code> עדיין גורם ל-<strong>thread-pool starvation</strong> תחת עומס.</li>
 </ul>
 <pre>// C# — deadlocks on a UI thread / classic ASP.NET
 public string Get() =&gt; GetAsync().Result;            // ❌
@@ -631,8 +631,8 @@ await asyncio.gather(*(fetch_one(u) for u in urls))
 // Go: buffered channel as a semaphore
 sem := make(chan struct{}, 20)
 for _, u := range urls { sem &lt;- struct{}{}; go func(u string){ defer func(){ &lt;-sem }(); get(u) }(u) }</pre>
-<p><strong>Backpressure</strong> זה ה-consumer שאומר ל-producer "תאט". Streams עושים את זה מובנה (‏<code>stream.pipeline</code> ו-<code>highWaterMark</code> ב-Node; ‏<code>request(n)</code> ב-Reactive Streams; ‏flow control ב-gRPC; ‏Kafka consumers מושכים). בלי זה, תור לא מוגבל בזיכרון בין producer מהיר ל-consumer איטי גדל עד OOM. בוחרים: לחסום את ה-producer, לזרוק (load shedding), או לעשות buffer לאחסון עמיד (תור אמיתי).</p>
-<blockquote>⚠️ טיפ לפרודקשן: קובעים את המגבלה לפי התקציב של ה-downstream, לא לפי התיאבון שלך: אם ה-API מאפשר 50 req/s עם latency של 200 ms, ‏Little's Law אומר ש-~10 בקשות באוויר זה ה-concurrency המקסימלי שמועיל.</blockquote>`
+<p><strong>Backpressure</strong> זה ה-consumer שאומר ל-producer "תאט". Streams עושים את זה מובנה (<code>stream.pipeline</code> ו-<code>highWaterMark</code> ב-Node; <code>request(n)</code> ב-Reactive Streams; flow control ב-gRPC; Kafka consumers מושכים). בלי זה, תור לא מוגבל בזיכרון בין producer מהיר ל-consumer איטי גדל עד OOM. בוחרים: לחסום את ה-producer, לזרוק (load shedding), או לעשות buffer לאחסון עמיד (תור אמיתי).</p>
+<blockquote>⚠️ טיפ לפרודקשן: קובעים את המגבלה לפי התקציב של ה-downstream, לא לפי התיאבון שלך: אם ה-API מאפשר 50 req/s עם latency של 200 ms, Little's Law אומר ש-~10 בקשות באוויר זה ה-concurrency המקסימלי שמועיל.</blockquote>`
       }
     },
     {
@@ -671,7 +671,7 @@ await db.QueryAsync(sql, cancellationToken: cts.Token);
 // Go: context.Context — the gold standard
 ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second); defer cancel()
 row := db.QueryRowContext(ctx, q)</pre>
-<p><strong>מעבירים deadlines הלאה</strong>, לא מאפסים אותם: אם לקורא נשארו 800 ms, הקריאות שלך ל-downstream מקבלות לכל היותר ~800 ms פחות העבודה שלך (‏gRPC עושה את זה עם ה-header <code>grpc-timeout</code>). <strong>Structured concurrency</strong> (‏TaskGroup ב-Python, ‏coroutineScope ב-Kotlin, ‏StructuredTaskScope ב-Java, ‏errgroup ב-Go) קושר tasks ילדים ל-scope: כשה-scope נגמר או שילד אחד נכשל, השאר מבוטלים — אין tasks יתומים שממשיכים לעבוד.</p>`
+<p><strong>מעבירים deadlines הלאה</strong>, לא מאפסים אותם: אם לקורא נשארו 800 ms, הקריאות שלך ל-downstream מקבלות לכל היותר ~800 ms פחות העבודה שלך (gRPC עושה את זה עם ה-header <code>grpc-timeout</code>). <strong>Structured concurrency</strong> (TaskGroup ב-Python, coroutineScope ב-Kotlin, StructuredTaskScope ב-Java, errgroup ב-Go) קושר tasks ילדים ל-scope: כשה-scope נגמר או שילד אחד נכשל, השאר מבוטלים — אין tasks יתומים שממשיכים לעבוד.</p>`
       }
     }
   ],
@@ -688,7 +688,7 @@ f():    state0 ──await──── (locals + resume point saved on heap) ─
   handsOn: [
     { cmd: "node -e \"const s=ms=>new Promise(r=>setTimeout(r,ms));(async()=>{console.time('seq');await s(300);await s(300);console.timeEnd('seq');console.time('all');await Promise.all([s(300),s(300)]);console.timeEnd('all')})()\"", what: { en: "Measure sequential awaits (~600 ms) vs Promise.all (~300 ms).", he: "למדוד awaits סדרתיים (~600 ms) מול Promise.all (~300 ms)." } },
     { cmd: "python -c \"import asyncio,time;exec('async def m():\\n t=time.time()\\n await asyncio.gather(*[asyncio.sleep(1) for _ in range(10000)])\\n print(round(time.time()-t,2),\\\"s for 10k tasks\\\")');asyncio.run(m())\"", what: { en: "10,000 concurrent coroutines finish in ~1 s on one thread.", he: "10,000 coroutines במקביל מסתיימים תוך ~שנייה על thread אחד." } },
-    { cmd: "node -e \"Promise.reject(new Error('nobody caught me'))\"; echo exit=$?", what: { en: "See an unhandled rejection crash Node (exit code 1).", he: "לראות rejection לא מטופל מפיל את Node (‏exit code 1)." } },
+    { cmd: "node -e \"Promise.reject(new Error('nobody caught me'))\"; echo exit=$?", what: { en: "See an unhandled rejection crash Node (exit code 1).", he: "לראות rejection לא מטופל מפיל את Node (exit code 1)." } },
     { cmd: "python -X dev -c \"import asyncio;exec('async def f(): pass\\nasync def m(): f()');asyncio.run(m())\"", what: { en: "Python warns 'coroutine was never awaited' — the forgotten-await bug.", he: "Python מזהיר 'coroutine was never awaited' — הבאג של await שנשכח." } }
   ],
   mnemonic: {
@@ -697,15 +697,15 @@ f():    state0 ──await──── (locals + resume point saved on heap) ─
   },
   pitfalls: [
     { en: "Awaiting independent calls one by one — latency becomes the sum instead of the max.", he: "לעשות await לקריאות בלתי תלויות אחת אחרי השנייה — ה-latency הופך לסכום במקום למקסימום." },
-    { en: "Unbounded Promise.all over a big list — thousands of sockets, rate limits, OOM. Always cap concurrency.", he: "Promise.all לא מוגבל על רשימה גדולה — אלפי sockets, ‏rate limits, ‏OOM. תמיד להגביל concurrency." },
+    { en: "Unbounded Promise.all over a big list — thousands of sockets, rate limits, OOM. Always cap concurrency.", he: "Promise.all לא מוגבל על רשימה גדולה — אלפי sockets, rate limits, OOM. תמיד להגביל concurrency." },
     { en: "Calling .Result/.Wait() on Tasks in C# — deadlocks with a sync context, thread-pool starvation without one.", he: "לקרוא ל-.Result/.Wait() על Tasks ב-C# — deadlock עם sync context, ו-thread-pool starvation בלעדיו." },
     { en: "No timeouts/cancellation — abandoned requests keep consuming DB and downstream capacity during an incident, making it worse.", he: "בלי timeouts/ביטול — בקשות נטושות ממשיכות לצרוך DB ו-downstream בזמן תקלה ומחמירות אותה." }
   ],
   interview: [
     { q: { en: "Does async/await make code run in parallel?", he: "האם async/await גורם לקוד לרוץ במקביל?" },
-      a: { en: "No. It makes waiting non-blocking: at each await the function suspends and the thread serves other work. Concurrency comes from starting several operations before awaiting them (Promise.all, gather, WhenAll). True CPU parallelism still needs multiple threads or processes; in JS/Python, async usually runs on a single thread.", he: "לא. הוא הופך המתנה ללא-חוסמת: בכל await הפונקציה מושהית וה-thread משרת עבודה אחרת. Concurrency מגיע מלהתחיל כמה פעולות לפני שעושים להן await (‏Promise.all, ‏gather, ‏WhenAll). Parallelism אמיתי של CPU עדיין דורש כמה threads או processes; ב-JS/Python, ‏async בדרך כלל רץ על thread אחד." } },
+      a: { en: "No. It makes waiting non-blocking: at each await the function suspends and the thread serves other work. Concurrency comes from starting several operations before awaiting them (Promise.all, gather, WhenAll). True CPU parallelism still needs multiple threads or processes; in JS/Python, async usually runs on a single thread.", he: "לא. הוא הופך המתנה ללא-חוסמת: בכל await הפונקציה מושהית וה-thread משרת עבודה אחרת. Concurrency מגיע מלהתחיל כמה פעולות לפני שעושים להן await (Promise.all, gather, WhenAll). Parallelism אמיתי של CPU עדיין דורש כמה threads או processes; ב-JS/Python, async בדרך כלל רץ על thread אחד." } },
     { q: { en: "You need to call an external API for 50,000 records. How do you write it?", he: "צריך לקרוא ל-API חיצוני עבור 50,000 רשומות. איך תכתוב את זה?" },
-      a: { en: "Bounded concurrency (semaphore/p-limit/worker pool) sized from the API's rate limit and latency; a per-call timeout and retries with backoff+jitter on retryable errors only; idempotent requests so retries are safe; allSettled-style collection of failures into a retry list or DLQ; checkpointed progress so a crash resumes instead of restarting; and if it recurs, push the records to a queue and let workers consume at a controlled rate.", he: "concurrency מוגבל (‏semaphore/p-limit/worker pool) לפי ה-rate limit וה-latency של ה-API; ‏timeout לכל קריאה ו-retries עם backoff+jitter רק על שגיאות שמותר לנסות שוב; בקשות אידמפוטנטיות כדי ש-retries יהיו בטוחים; איסוף כשלונות בסגנון allSettled לרשימת retry או DLQ; ‏checkpoint של התקדמות כדי שקריסה תמשיך ולא תתחיל מחדש; ואם זה חוזר, לדחוף את הרשומות לתור ולתת ל-workers לצרוך בקצב מבוקר." } }
+      a: { en: "Bounded concurrency (semaphore/p-limit/worker pool) sized from the API's rate limit and latency; a per-call timeout and retries with backoff+jitter on retryable errors only; idempotent requests so retries are safe; allSettled-style collection of failures into a retry list or DLQ; checkpointed progress so a crash resumes instead of restarting; and if it recurs, push the records to a queue and let workers consume at a controlled rate.", he: "concurrency מוגבל (semaphore/p-limit/worker pool) לפי ה-rate limit וה-latency של ה-API; timeout לכל קריאה ו-retries עם backoff+jitter רק על שגיאות שמותר לנסות שוב; בקשות אידמפוטנטיות כדי ש-retries יהיו בטוחים; איסוף כשלונות בסגנון allSettled לרשימת retry או DLQ; checkpoint של התקדמות כדי שקריסה תמשיך ולא תתחיל מחדש; ואם זה חוזר, לדחוף את הרשומות לתור ולתת ל-workers לצרוך בקצב מבוקר." } }
   ],
   quiz: [
     { q: { en: "Three independent 200 ms calls awaited one after another take about:", he: "שלוש קריאות בלתי תלויות של 200 ms עם await אחת אחרי השנייה לוקחות בערך:" },
@@ -756,16 +756,16 @@ INFRA.lessons.push({
         he: `<p>ה-<strong>stack</strong> מחזיק frames של פונקציות: משתנים מקומיים, כתובות חזרה. הקצאה היא הזזת pointer, השחרור אוטומטי ב-return, לכל thread בנפרד, קטן (ברירת מחדל ~1-8 MB). ה-<strong>heap</strong> מחזיק כל מה שחי יותר מקריאה אחת או שגודלו דינמי — ומישהו צריך לשחרר אותו.</p>
 <table>
 <tr><th>אסטרטגיה</th><th>שפות</th><th>יתרונות</th><th>חסרונות</th></tr>
-<tr><td>ידני <code>malloc/free</code></td><td>C</td><td>שליטה מלאה, אפס runtime</td><td>Leaks, ‏double free, ‏use-after-free (~70% מה-CVEs של Chrome/Microsoft הם באגי memory safety)</td></tr>
-<tr><td>Ownership / RAII</td><td>Rust, ‏C++ (‏smart pointers)</td><td>דטרמיניסטי, בלי עצירות, משוחרר בסוף ה-scope</td><td>עקומת למידה (‏borrow checker), מעגלים דורשים זהירות עם Weak/Rc</td></tr>
-<tr><td>Reference counting</td><td>Python (‏CPython), ‏Swift/ObjC (‏ARC), ‏PHP</td><td>שחרור מיידי וצפוי</td><td>מעגלים דולפים (‏Python מוסיף cycle collector), עדכוני counters עולים CPU/cache</td></tr>
-<tr><td>Tracing GC</td><td>Java, ‏C#, ‏Go, ‏JS, ‏Ruby, ‏Erlang</td><td>מטפל במעגלים, הקצאה מהירה, בטוח</td><td>עצירות, תקורת CPU, צריך מרווח זיכרון (לרוב פי 2-3 מהמידע החי)</td></tr>
+<tr><td>ידני <code>malloc/free</code></td><td>C</td><td>שליטה מלאה, אפס runtime</td><td>Leaks, double free, use-after-free (~70% מה-CVEs של Chrome/Microsoft הם באגי memory safety)</td></tr>
+<tr><td>Ownership / RAII</td><td>Rust, C++ (smart pointers)</td><td>דטרמיניסטי, בלי עצירות, משוחרר בסוף ה-scope</td><td>עקומת למידה (borrow checker), מעגלים דורשים זהירות עם Weak/Rc</td></tr>
+<tr><td>Reference counting</td><td>Python (CPython), Swift/ObjC (ARC), PHP</td><td>שחרור מיידי וצפוי</td><td>מעגלים דולפים (Python מוסיף cycle collector), עדכוני counters עולים CPU/cache</td></tr>
+<tr><td>Tracing GC</td><td>Java, C#, Go, JS, Ruby, Erlang</td><td>מטפל במעגלים, הקצאה מהירה, בטוח</td><td>עצירות, תקורת CPU, צריך מרווח זיכרון (לרוב פי 2-3 מהמידע החי)</td></tr>
 </table>
-<p>Escape analysis מטשטש את הגבול: Go וה-JVM שמים אובייקטים על ה-stack כשהם מוכיחים שה-pointer לא בורח מהפונקציה — אפס עלות GC. ‏<code>go build -gcflags=-m</code> מראה מה בורח.</p>`
+<p>Escape analysis מטשטש את הגבול: Go וה-JVM שמים אובייקטים על ה-stack כשהם מוכיחים שה-pointer לא בורח מהפונקציה — אפס עלות GC. <code>go build -gcflags=-m</code> מראה מה בורח.</p>`
       }
     },
     {
-      h: { en: "How tracing GC works: mark, sweep, compact, generations", he: "איך tracing GC עובד: mark, ‏sweep, ‏compact, דורות" },
+      h: { en: "How tracing GC works: mark, sweep, compact, generations", he: "איך tracing GC עובד: mark, sweep, compact, דורות" },
       body: {
         en: `<ul>
 <li><strong>Roots</strong>: thread stacks, registers, static/global variables. Everything reachable from roots is alive; everything else is garbage — regardless of cycles.</li>
@@ -781,10 +781,10 @@ INFRA.lessons.push({
 <li><strong>Mark-sweep</strong>: מסמנים אובייקטים נגישים, ואז מטאטאים (משחררים) את מי שלא סומן. משאיר חורים ← פרגמנטציה.</li>
 <li><strong>Mark-compact</strong>: אחרי הסימון, מזיזים את האובייקטים החיים צמוד. אין פרגמנטציה, הקצאה הופכת להזזת pointer, אבל הזזת אובייקטים אומרת לעדכן כל הפניה.</li>
 <li><strong>Copying</strong>: מעתיקים אובייקטים חיים מ-"from-space" ל-"to-space". העלות פרופורציונלית לאובייקטים <em>החיים</em>, לא לזבל — מושלם כשכמעט הכול מת.</li>
-<li><strong>ההשערה הדורית</strong>: רוב האובייקטים מתים צעירים (‏DTOs של בקשה, strings, רשימות זמניות). לכן: <em>דור צעיר</em> קטן שנאסף לעתים קרובות עם copying (‏minor GC, ~1-10 ms), מי ששורד מקודם ל-<em>דור הוותיק</em>, שנאסף לעתים רחוקות (‏major/full GC). ‏<em>Write barrier</em> עוקב אחרי pointers מוותיק לצעיר כדי ש-minor GC לא יסרוק את כל הדור הוותיק.</li>
-<li><strong>Concurrent / tri-color marking</strong>: אובייקטים לבנים (לא בוקרו), אפורים (בוקרו, ילדים ממתינים), שחורים (גמור). ה-GC מסמן בזמן שהאפליקציה ("mutator") ממשיכה לרוץ; ‏write barriers תופסים שינויי pointers כדי שאובייקט חי לא יישאר לבן. ככה ZGC, ‏Shenandoah, ‏Go ו-V8 שומרים על עצירות של מילישניות בודדות.</li>
+<li><strong>ההשערה הדורית</strong>: רוב האובייקטים מתים צעירים (DTOs של בקשה, strings, רשימות זמניות). לכן: <em>דור צעיר</em> קטן שנאסף לעתים קרובות עם copying (minor GC, ~1-10 ms), מי ששורד מקודם ל-<em>דור הוותיק</em>, שנאסף לעתים רחוקות (major/full GC). <em>Write barrier</em> עוקב אחרי pointers מוותיק לצעיר כדי ש-minor GC לא יסרוק את כל הדור הוותיק.</li>
+<li><strong>Concurrent / tri-color marking</strong>: אובייקטים לבנים (לא בוקרו), אפורים (בוקרו, ילדים ממתינים), שחורים (גמור). ה-GC מסמן בזמן שהאפליקציה ("mutator") ממשיכה לרוץ; write barriers תופסים שינויי pointers כדי שאובייקט חי לא יישאר לבן. ככה ZGC, Shenandoah, Go ו-V8 שומרים על עצירות של מילישניות בודדות.</li>
 </ul>
-<blockquote>💡 מהשטח: לעלות של GC יש שלושה כפתורים שמחליפים ביניהם: <strong>throughput</strong> (‏% CPU באפליקציה מול ב-GC), ‏<strong>latency</strong> (אורך עצירה), ‏<strong>footprint</strong> (מרווח heap). בוחרים שניים. Batch jobs רוצים throughput (‏Parallel GC); ‏APIs רוצים latency (‏G1/ZGC); קונטיינרים קטנים רוצים footprint (‏Serial, ‏GOGC נמוך יותר).</blockquote>`
+<blockquote>💡 מהשטח: לעלות של GC יש שלושה כפתורים שמחליפים ביניהם: <strong>throughput</strong> (% CPU באפליקציה מול ב-GC), <strong>latency</strong> (אורך עצירה), <strong>footprint</strong> (מרווח heap). בוחרים שניים. Batch jobs רוצים throughput (Parallel GC); APIs רוצים latency (G1/ZGC); קונטיינרים קטנים רוצים footprint (Serial, GOGC נמוך יותר).</blockquote>`
       }
     },
     {
@@ -807,11 +807,11 @@ gc 14 @3.2s 2%: 0.021+1.8+0.015 ms clock, ... 48-&gt;49-&gt;24 MB, 50 MB goal, 8
 #      ^time ^% CPU in GC  ^STW+concurrent+STW      heap before-&gt;after-&gt;live</pre>`,
         he: `<table>
 <tr><th>Runtime</th><th>Collectors / מודל</th><th>כפתורים חשובים</th></tr>
-<tr><td><strong>JVM</strong></td><td>Serial (‏CPU אחד/heaps קטנים), ‏Parallel (‏throughput), ‏<strong>G1</strong> (ברירת מחדל מאז 9, מבוסס regions, יעד עצירה), ‏<strong>ZGC</strong> (דורי מאז 21, עצירות מתחת למילישנייה, heaps של TB), ‏Shenandoah</td><td><code>-XX:+UseZGC -XX:+ZGenerational</code>, ‏<code>-XX:MaxGCPauseMillis=200</code>, ‏<code>-Xmx</code>/<code>-XX:MaxRAMPercentage=75</code>, ‏<code>-Xlog:gc*</code></td></tr>
-<tr><td><strong>.NET</strong></td><td>דורי gen0/gen1/gen2 + ‏<strong>LOH</strong> (אובייקטים ≥ 85 KB, נאספים עם gen2); ‏Workstation מול <strong>Server GC</strong> (‏heap לכל ליבה); ‏background GC</td><td><code>DOTNET_gcServer=1</code>, ‏<code>DOTNET_GCHeapHardLimit</code>, ‏<code>GCHeapAffinitizeMask</code>, ‏<code>DOTNET_GCConserveMemory</code></td></tr>
-<tr><td><strong>Go</strong></td><td>Mark-sweep tri-color מקבילי, לא מזיז, לא דורי; עצירות בדרך כלל &lt; 1 ms</td><td><code>GOGC=100</code> (‏GC כשה-heap גדל ב-100% מעל החי), ‏<code>GOMEMLIMIT=900MiB</code> (מגבלה רכה, ‏Go 1.19+)</td></tr>
-<tr><td><strong>V8 (‏Node/Chrome)</strong></td><td>דור צעיר "Scavenger" (‏copying מקבילי), דור ותיק Mark-Compact עם סימון מקבילי/אינקרמנטלי (‏Orinoco)</td><td><code>--max-old-space-size=1536</code> (‏MB), ‏<code>--max-semi-space-size</code>, ‏<code>--trace-gc</code></td></tr>
-<tr><td><strong>CPython</strong></td><td>Reference counting + ‏cycle collector דורי (מודול <code>gc</code>)</td><td><code>gc.freeze()</code> לפני fork (הטריק של Instagram ל-copy-on-write), ‏<code>gc.set_threshold</code></td></tr>
+<tr><td><strong>JVM</strong></td><td>Serial (CPU אחד/heaps קטנים), Parallel (throughput), <strong>G1</strong> (ברירת מחדל מאז 9, מבוסס regions, יעד עצירה), <strong>ZGC</strong> (דורי מאז 21, עצירות מתחת למילישנייה, heaps של TB), Shenandoah</td><td><code>-XX:+UseZGC -XX:+ZGenerational</code>, <code>-XX:MaxGCPauseMillis=200</code>, <code>-Xmx</code>/<code>-XX:MaxRAMPercentage=75</code>, <code>-Xlog:gc*</code></td></tr>
+<tr><td><strong>.NET</strong></td><td>דורי gen0/gen1/gen2 + <strong>LOH</strong> (אובייקטים ≥ 85 KB, נאספים עם gen2); Workstation מול <strong>Server GC</strong> (heap לכל ליבה); background GC</td><td><code>DOTNET_gcServer=1</code>, <code>DOTNET_GCHeapHardLimit</code>, <code>GCHeapAffinitizeMask</code>, <code>DOTNET_GCConserveMemory</code></td></tr>
+<tr><td><strong>Go</strong></td><td>Mark-sweep tri-color מקבילי, לא מזיז, לא דורי; עצירות בדרך כלל &lt; 1 ms</td><td><code>GOGC=100</code> (GC כשה-heap גדל ב-100% מעל החי), <code>GOMEMLIMIT=900MiB</code> (מגבלה רכה, Go 1.19+)</td></tr>
+<tr><td><strong>V8 (Node/Chrome)</strong></td><td>דור צעיר "Scavenger" (copying מקבילי), דור ותיק Mark-Compact עם סימון מקבילי/אינקרמנטלי (Orinoco)</td><td><code>--max-old-space-size=1536</code> (MB), <code>--max-semi-space-size</code>, <code>--trace-gc</code></td></tr>
+<tr><td><strong>CPython</strong></td><td>Reference counting + cycle collector דורי (מודול <code>gc</code>)</td><td><code>gc.freeze()</code> לפני fork (הטריק של Instagram ל-copy-on-write), <code>gc.set_threshold</code></td></tr>
 </table>
 <pre># JVM GC log line (G1) — read it like this:
 [12.345s][info][gc] GC(87) Pause Young (Normal) (G1 Evacuation Pause) 812M-&gt;214M(1024M) 9.871ms
@@ -836,7 +836,7 @@ NODE_OPTIONS="--max-old-space-size=1536"
 # .NET (Core 3+ is container-aware): default heap hard limit = 75% of the cgroup limit</pre>
 <p>Rule of thumb: heap ≈ <strong>70-80%</strong> of the container limit, keep requests = limits for memory, and alert on <em>both</em> heap-after-GC (live set) and container working set. A heap that's 95% full after every full GC is a leak or an undersized pod — and the GC will spend more and more CPU trying (the "GC death spiral": 98% of time in GC, <code>GC overhead limit exceeded</code>).</p>
 <blockquote>⚠️ Production tip: CPU limits matter too. The JVM sizes its GC and JIT thread pools from visible CPUs; a pod with <code>limits.cpu: 1</code> gets 1 GC thread and Serial GC may be picked automatically. Throttled GC threads = longer pauses. Check with <code>java -XX:+PrintFlagsFinal -version | grep -E "UseSerialGC|UseG1GC|ParallelGCThreads"</code> inside the pod.</blockquote>`,
-        he: `<p>מגבלת הזיכרון של ה-cgroup ב-kernel סופרת <strong>הכול</strong> שה-process משתמש בו: heap + ‏metaspace/code cache + ‏stacks של threads + ‏buffers ישירים/off-heap + ספריות native + ה-runtime עצמו. ה-GC מנהל רק את ה-heap. אם <code>-Xmx</code> שווה למגבלת הקונטיינר, ה-JVM גדל בשמחה עד המגבלה, הזיכרון ה-native דוחף אותו מעבר, וה-kernel עושה <strong>OOMKill</strong> ל-pod (‏exit 137) — בלי OutOfMemoryError, בלי heap dump, כלום בלוג של האפליקציה.</p>
+        he: `<p>מגבלת הזיכרון של ה-cgroup ב-kernel סופרת <strong>הכול</strong> שה-process משתמש בו: heap + metaspace/code cache + stacks של threads + buffers ישירים/off-heap + ספריות native + ה-runtime עצמו. ה-GC מנהל רק את ה-heap. אם <code>-Xmx</code> שווה למגבלת הקונטיינר, ה-JVM גדל בשמחה עד המגבלה, הזיכרון ה-native דוחף אותו מעבר, וה-kernel עושה <strong>OOMKill</strong> ל-pod (exit 137) — בלי OutOfMemoryError, בלי heap dump, כלום בלוג של האפליקציה.</p>
 <pre># Kubernetes: limit 2Gi
 # JVM (container-aware since 8u191/10): size heap as a % of the cgroup limit
 JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError"
@@ -845,7 +845,7 @@ GOMEMLIMIT=1800MiB
 # Node: V8 doesn't read cgroups in older versions — set it explicitly (~75% of limit)
 NODE_OPTIONS="--max-old-space-size=1536"
 # .NET (Core 3+ is container-aware): default heap hard limit = 75% of the cgroup limit</pre>
-<p>כלל אצבע: heap ≈ <strong>70-80%</strong> ממגבלת הקונטיינר, לשמור requests = limits לזיכרון, ולהתריע על <em>שניהם</em>: heap אחרי GC (ה-live set) ו-working set של הקונטיינר. Heap שמלא ב-95% אחרי כל full GC הוא leak או pod קטן מדי — וה-GC יבזבז עוד ועוד CPU בניסיון (ה-"GC death spiral": ‏98% מהזמן ב-GC, ‏<code>GC overhead limit exceeded</code>).</p>
+<p>כלל אצבע: heap ≈ <strong>70-80%</strong> ממגבלת הקונטיינר, לשמור requests = limits לזיכרון, ולהתריע על <em>שניהם</em>: heap אחרי GC (ה-live set) ו-working set של הקונטיינר. Heap שמלא ב-95% אחרי כל full GC הוא leak או pod קטן מדי — וה-GC יבזבז עוד ועוד CPU בניסיון (ה-"GC death spiral": 98% מהזמן ב-GC, <code>GC overhead limit exceeded</code>).</p>
 <blockquote>⚠️ טיפ לפרודקשן: גם מגבלות CPU חשובות. ה-JVM קובע את גודל ה-pools של GC ו-JIT לפי ה-CPUs שהוא רואה; pod עם <code>limits.cpu: 1</code> מקבל thread GC אחד ו-Serial GC עלול להיבחר אוטומטית. threads של GC שעוברים throttling = עצירות ארוכות יותר. בודקים עם <code>java -XX:+PrintFlagsFinal -version | grep -E "UseSerialGC|UseG1GC|ParallelGCThreads"</code> בתוך ה-pod.</blockquote>`
       }
     },
@@ -867,13 +867,13 @@ dotnet-gcdump collect -p &lt;pid&gt;              # .NET -&gt; open in VS / Perf
 node --inspect app.js                        # Chrome DevTools -&gt; Memory -&gt; Heap snapshot -&gt; Comparison
 go tool pprof http://localhost:6060/debug/pprof/heap   # Go: top, list, web (inuse_space)</pre>
 <blockquote>💡 Real world: Tuning order that actually works — (1) reduce allocation (pooling, avoid boxing, streaming instead of loading whole files), (2) size the heap and container correctly, (3) pick the right collector for the goal, (4) only then touch exotic flags. Most "GC problems" are allocation problems or leaks.</blockquote>`,
-        he: `<p>GC משחרר זיכרון <em>לא נגיש</em>. ‏Leak ב-Java/C#/JS/Go הוא זיכרון <strong>שעדיין נגיש אבל כבר לא נחוץ</strong>. החשודים הרגילים:</p>
+        he: `<p>GC משחרר זיכרון <em>לא נגיש</em>. Leak ב-Java/C#/JS/Go הוא זיכרון <strong>שעדיין נגיש אבל כבר לא נחוץ</strong>. החשודים הרגילים:</p>
 <ul>
-<li><strong>Caches לא מוגבלים / maps סטטיים</strong>: <code>static Map&lt;String, Session&gt;</code> שרק גדל. להשתמש ב-caches מוגבלים עם TTL (‏Caffeine, ‏<code>lru-cache</code>, ‏<code>MemoryCache</code> עם מגבלת גודל).</li>
-<li><strong>Listeners/subscriptions שלא מוסרים</strong>: <code>emitter.on('data', ...)</code> בכל בקשה (‏Node מזהיר: <code>MaxListenersExceededWarning</code>), ‏events ב-C#, ‏subscriptions של RxJS.</li>
+<li><strong>Caches לא מוגבלים / maps סטטיים</strong>: <code>static Map&lt;String, Session&gt;</code> שרק גדל. להשתמש ב-caches מוגבלים עם TTL (Caffeine, <code>lru-cache</code>, <code>MemoryCache</code> עם מגבלת גודל).</li>
+<li><strong>Listeners/subscriptions שלא מוסרים</strong>: <code>emitter.on('data', ...)</code> בכל בקשה (Node מזהיר: <code>MaxListenersExceededWarning</code>), events ב-C#, subscriptions של RxJS.</li>
 <li><strong>Closures שתופסים אובייקטים גדולים</strong>: callback של timer שמפנה לכל ה-request.</li>
 <li><strong>Goroutine leaks</strong>: goroutines שתקועים לנצח על channel שאף אחד לא כותב אליו — כל אחד מחזיק את ה-stack שלו וכל מה שהוא מפנה אליו. לעקוב אחרי <code>go_goroutines</code>.</li>
-<li><strong>ThreadLocals ב-thread pools</strong>, משאבים שלא נסגרו (‏streams, ‏connections), פרגמנטציה של LOH ב-.NET.</li>
+<li><strong>ThreadLocals ב-thread pools</strong>, משאבים שלא נסגרו (streams, connections), פרגמנטציה של LOH ב-.NET.</li>
 </ul>
 <p><strong>השיטה</strong>: (1) לאשר שזה leak — ה-heap החי אחרי full GC עולה לאורך שעות/ימים (שן מסור שהרצפה שלה עולה); (2) לקחת שני heap snapshots בהפרש זמן; (3) לעשות diff לפי retained size ולעקוב אחרי ה-<em>retainer path</em> עד ה-GC root שמחזיק אותו בחיים.</p>
 <pre>jcmd &lt;pid&gt; GC.heap_dump /tmp/h.hprof       # Java -&gt; open in Eclipse MAT ("Leak Suspects")
@@ -881,7 +881,7 @@ jcmd &lt;pid&gt; GC.class_histogram | head -20    # quick: which classes grow
 dotnet-gcdump collect -p &lt;pid&gt;              # .NET -&gt; open in VS / PerfView
 node --inspect app.js                        # Chrome DevTools -&gt; Memory -&gt; Heap snapshot -&gt; Comparison
 go tool pprof http://localhost:6060/debug/pprof/heap   # Go: top, list, web (inuse_space)</pre>
-<blockquote>💡 מהשטח: סדר הכיוונון שבאמת עובד — (1) להקטין הקצאות (‏pooling, להימנע מ-boxing, ‏streaming במקום לטעון קבצים שלמים), (2) לקבוע נכון גודל heap וקונטיינר, (3) לבחור את ה-collector הנכון למטרה, (4) רק אז לגעת בדגלים אקזוטיים. רוב "בעיות ה-GC" הן בעיות הקצאה או leaks.</blockquote>`
+<blockquote>💡 מהשטח: סדר הכיוונון שבאמת עובד — (1) להקטין הקצאות (pooling, להימנע מ-boxing, streaming במקום לטעון קבצים שלמים), (2) לקבוע נכון גודל heap וקונטיינר, (3) לבחור את ה-collector הנכון למטרה, (4) רק אז לגעת בדגלים אקזוטיים. רוב "בעיות ה-GC" הן בעיות הקצאה או leaks.</blockquote>`
       }
     }
   ],
@@ -901,10 +901,10 @@ heap usage over time
 container limit 2Gi: [ heap 1.5G (MaxRAMPercentage=75) | metaspace | stacks | off-heap ]`,
   handsOn: [
     { cmd: "java -Xlog:gc -Xmx256m -XX:+UseG1GC -version", what: { en: "See GC logging format and which collector is used (run your app instead of -version to watch pauses).", he: "לראות את פורמט לוג ה-GC ואיזה collector נבחר (להריץ את האפליקציה במקום -version כדי לראות עצירות)." } },
-    { cmd: "GODEBUG=gctrace=1 go run main.go", what: { en: "Go prints one line per GC cycle: % CPU in GC, pause times, heap before/after/live and the goal.", he: "Go מדפיס שורה לכל מחזור GC: ‏% CPU ב-GC, זמני עצירה, heap לפני/אחרי/חי והיעד." } },
+    { cmd: "GODEBUG=gctrace=1 go run main.go", what: { en: "Go prints one line per GC cycle: % CPU in GC, pause times, heap before/after/live and the goal.", he: "Go מדפיס שורה לכל מחזור GC: % CPU ב-GC, זמני עצירה, heap לפני/אחרי/חי והיעד." } },
     { cmd: "node --trace-gc --max-old-space-size=64 -e \"const a=[];setInterval(()=>{for(let i=0;i<1e5;i++)a.push({i})},50)\"", what: { en: "Watch Scavenge vs Mark-Compact lines, pauses growing, and finally 'JavaScript heap out of memory' — a leak in 1 line.", he: "לראות שורות Scavenge מול Mark-Compact, עצירות שמתארכות, ובסוף 'JavaScript heap out of memory' — leak בשורה אחת." } },
     { cmd: "python -c \"import gc,sys;a=[];b=[a];a.append(b);print(sys.getrefcount(a));del a,b;print('collected',gc.collect())\"", what: { en: "A reference cycle refcounting can't free; the cycle collector does.", he: "מעגל הפניות ש-reference counting לא משחרר; ה-cycle collector כן." } },
-    { cmd: "kubectl describe pod <pod> | grep -A3 'Last State'", what: { en: "OOMKilled + exit 137 = cgroup kill, not a GC error. Compare the heap limit to the container limit.", he: "OOMKilled + ‏exit 137 = הריגה של ה-cgroup, לא שגיאת GC. להשוות את מגבלת ה-heap למגבלת הקונטיינר." } }
+    { cmd: "kubectl describe pod <pod> | grep -A3 'Last State'", what: { en: "OOMKilled + exit 137 = cgroup kill, not a GC error. Compare the heap limit to the container limit.", he: "OOMKilled + exit 137 = הריגה של ה-cgroup, לא שגיאת GC. להשוות את מגבלת ה-heap למגבלת הקונטיינר." } }
   ],
   mnemonic: {
     en: "Roots → reach → keep; the rest is sweep. Young die fast, old live long. Heap at 75%, or the kernel ends the song.",
@@ -913,23 +913,23 @@ container limit 2Gi: [ heap 1.5G (MaxRAMPercentage=75) | metaspace | stacks | of
   pitfalls: [
     { en: "Setting -Xmx (or --max-old-space-size) equal to the container memory limit — native memory pushes you over and the pod is OOMKilled silently.", he: "לקבוע -Xmx (או --max-old-space-size) שווה למגבלת הזיכרון של הקונטיינר — הזיכרון ה-native דוחף מעבר וה-pod עובר OOMKill בשקט." },
     { en: "Calling System.gc()/GC.Collect() 'to help' — it triggers full, stop-the-world collections and usually hurts.", he: "לקרוא ל-System.gc()/GC.Collect() 'כדי לעזור' — זה מפעיל איסוף מלא עם stop-the-world ובדרך כלל מזיק." },
-    { en: "Judging memory by RSS or average heap — look at heap after full GC (live set) over days to spot leaks.", he: "לשפוט זיכרון לפי RSS או heap ממוצע — צריך להסתכל על heap אחרי full GC (‏live set) לאורך ימים כדי לזהות leaks." },
+    { en: "Judging memory by RSS or average heap — look at heap after full GC (live set) over days to spot leaks.", he: "לשפוט זיכרון לפי RSS או heap ממוצע — צריך להסתכל על heap אחרי full GC (live set) לאורך ימים כדי לזהות leaks." },
     { en: "Blaming p99 latency on the network when it's GC pauses — always correlate latency spikes with GC logs/metrics.", he: "להאשים את הרשת ב-p99 latency כשזה עצירות GC — תמיד להצליב קפיצות latency עם לוגים/מטריקות של GC." }
   ],
   interview: [
     { q: { en: "Explain generational garbage collection and why it works.", he: "תסביר garbage collection דורי ולמה הוא עובד." },
-      a: { en: "Based on the weak generational hypothesis — most objects die young. The heap is split into a small young generation, collected frequently by copying only the few survivors (cheap, since cost is proportional to live objects), and an old generation collected rarely with mark-compact. Survivors of a few minor GCs are promoted. A write barrier/card table records old-to-young references so minor GCs don't scan the old gen. Result: high throughput and short frequent pauses; the expensive full GC is rare.", he: "מבוסס על ההשערה הדורית — רוב האובייקטים מתים צעירים. ה-heap מחולק לדור צעיר קטן שנאסף לעתים קרובות ע\"י העתקה של השורדים המעטים בלבד (זול, כי העלות פרופורציונלית לאובייקטים חיים), ולדור ותיק שנאסף לעתים רחוקות עם mark-compact. מי ששורד כמה minor GCs מקודם. ‏Write barrier/card table רושם הפניות מוותיק לצעיר כדי ש-minor GC לא יסרוק את הדור הוותיק. התוצאה: throughput גבוה ועצירות קצרות ותכופות; ה-full GC היקר נדיר." } },
+      a: { en: "Based on the weak generational hypothesis — most objects die young. The heap is split into a small young generation, collected frequently by copying only the few survivors (cheap, since cost is proportional to live objects), and an old generation collected rarely with mark-compact. Survivors of a few minor GCs are promoted. A write barrier/card table records old-to-young references so minor GCs don't scan the old gen. Result: high throughput and short frequent pauses; the expensive full GC is rare.", he: "מבוסס על ההשערה הדורית — רוב האובייקטים מתים צעירים. ה-heap מחולק לדור צעיר קטן שנאסף לעתים קרובות ע\"י העתקה של השורדים המעטים בלבד (זול, כי העלות פרופורציונלית לאובייקטים חיים), ולדור ותיק שנאסף לעתים רחוקות עם mark-compact. מי ששורד כמה minor GCs מקודם. Write barrier/card table רושם הפניות מוותיק לצעיר כדי ש-minor GC לא יסרוק את הדור הוותיק. התוצאה: throughput גבוה ועצירות קצרות ותכופות; ה-full GC היקר נדיר." } },
     { q: { en: "A Java pod restarts every ~6 hours with exit code 137. How do you investigate?", he: "pod של Java עושה restart כל ~6 שעות עם exit code 137. איך אתה חוקר?" },
-      a: { en: "137 = SIGKILL, almost always the cgroup OOM killer, not a Java OOM. Compare -Xmx/MaxRAMPercentage with the container limit and account for non-heap (metaspace, threads × stack, direct buffers, Netty off-heap) via Native Memory Tracking (-XX:NativeMemoryTracking=summary, jcmd VM.native_memory). Check whether heap-after-GC trends up (a real leak → heap dumps diffed in MAT) or whether off-heap grows. Fix: heap at ~75% of the limit, cap direct memory, fix the leak, and add alerts on container working set and live heap.", he: "137 = ‏SIGKILL, כמעט תמיד ה-OOM killer של ה-cgroup, לא OOM של Java. משווים את -Xmx/MaxRAMPercentage למגבלת הקונטיינר ומחשבים את מה שמחוץ ל-heap (‏metaspace, ‏threads × stack, ‏direct buffers, ‏off-heap של Netty) עם Native Memory Tracking (‏-XX:NativeMemoryTracking=summary, ‏jcmd VM.native_memory). בודקים אם ה-heap אחרי GC עולה (‏leak אמיתי ← heap dumps ו-diff ב-MAT) או שה-off-heap גדל. תיקון: heap על ~75% מהמגבלה, להגביל direct memory, לתקן את ה-leak, ולהוסיף התראות על working set של הקונטיינר ועל ה-heap החי." } },
+      a: { en: "137 = SIGKILL, almost always the cgroup OOM killer, not a Java OOM. Compare -Xmx/MaxRAMPercentage with the container limit and account for non-heap (metaspace, threads × stack, direct buffers, Netty off-heap) via Native Memory Tracking (-XX:NativeMemoryTracking=summary, jcmd VM.native_memory). Check whether heap-after-GC trends up (a real leak → heap dumps diffed in MAT) or whether off-heap grows. Fix: heap at ~75% of the limit, cap direct memory, fix the leak, and add alerts on container working set and live heap.", he: "137 = SIGKILL, כמעט תמיד ה-OOM killer של ה-cgroup, לא OOM של Java. משווים את -Xmx/MaxRAMPercentage למגבלת הקונטיינר ומחשבים את מה שמחוץ ל-heap (metaspace, threads × stack, direct buffers, off-heap של Netty) עם Native Memory Tracking (-XX:NativeMemoryTracking=summary, jcmd VM.native_memory). בודקים אם ה-heap אחרי GC עולה (leak אמיתי ← heap dumps ו-diff ב-MAT) או שה-off-heap גדל. תיקון: heap על ~75% מהמגבלה, להגביל direct memory, לתקן את ה-leak, ולהוסיף התראות על working set של הקונטיינר ועל ה-heap החי." } },
     { q: { en: "When would you choose ZGC over G1, or Go's GOMEMLIMIT?", he: "מתי תבחר ZGC על פני G1, או GOMEMLIMIT ב-Go?" },
-      a: { en: "ZGC when tail latency matters and heaps are large (tens of GB): pauses stay sub-millisecond regardless of heap size, at the cost of some throughput and memory overhead. G1 is the balanced default. In Go, GOMEMLIMIT lets the GC run lazily (high GOGC or GOGC=off) while staying under the container limit — fewer GC cycles normally, more aggressive collection only near the limit.", he: "ZGC כש-tail latency חשוב וה-heaps גדולים (עשרות GB): העצירות נשארות מתחת למילישנייה בלי קשר לגודל ה-heap, במחיר של קצת throughput ותקורת זיכרון. G1 הוא ברירת המחדל המאוזנת. ב-Go, ‏GOMEMLIMIT מאפשר ל-GC לרוץ בעצלות (‏GOGC גבוה או GOGC=off) ועדיין להישאר מתחת למגבלת הקונטיינר — פחות מחזורי GC בדרך כלל, ואיסוף אגרסיבי רק ליד המגבלה." } }
+      a: { en: "ZGC when tail latency matters and heaps are large (tens of GB): pauses stay sub-millisecond regardless of heap size, at the cost of some throughput and memory overhead. G1 is the balanced default. In Go, GOMEMLIMIT lets the GC run lazily (high GOGC or GOGC=off) while staying under the container limit — fewer GC cycles normally, more aggressive collection only near the limit.", he: "ZGC כש-tail latency חשוב וה-heaps גדולים (עשרות GB): העצירות נשארות מתחת למילישנייה בלי קשר לגודל ה-heap, במחיר של קצת throughput ותקורת זיכרון. G1 הוא ברירת המחדל המאוזנת. ב-Go, GOMEMLIMIT מאפשר ל-GC לרוץ בעצלות (GOGC גבוה או GOGC=off) ועדיין להישאר מתחת למגבלת הקונטיינר — פחות מחזורי GC בדרך כלל, ואיסוף אגרסיבי רק ליד המגבלה." } }
   ],
   quiz: [
     { q: { en: "Why can't pure reference counting free two objects that point to each other?", he: "למה reference counting טהור לא יכול לשחרר שני אובייקטים שמצביעים אחד על השני?" },
       options: [ { en: "They're on the stack", he: "הם על ה-stack" }, { en: "Each keeps the other's count above zero", he: "כל אחד שומר את ה-count של השני מעל אפס" }, { en: "Counts overflow", he: "ה-counts גולשים" }, { en: "They are in the old generation", he: "הם בדור הוותיק" } ],
       answer: 1, explain: { en: "Cycles keep counts ≥ 1 even when unreachable; tracing (or a cycle collector) is needed.", he: "מעגלים שומרים counts ≥ 1 גם כשהם לא נגישים; צריך tracing (או cycle collector)." } },
     { q: { en: "A pod with a 2 GiB limit runs Java with -Xmx2g. Most likely outcome under load?", he: "pod עם מגבלה של 2 GiB מריץ Java עם -Xmx2g. מה התוצאה הסבירה תחת עומס?" },
-      options: [ { en: "OutOfMemoryError with a heap dump", he: "OutOfMemoryError עם heap dump" }, { en: "OOMKilled (exit 137) by the kernel", he: "OOMKilled (‏exit 137) ע\"י ה-kernel" }, { en: "The JVM shrinks the heap automatically", he: "ה-JVM מקטין את ה-heap אוטומטית" }, { en: "Nothing, heap is the only memory", he: "כלום, ה-heap הוא הזיכרון היחיד" } ],
+      options: [ { en: "OutOfMemoryError with a heap dump", he: "OutOfMemoryError עם heap dump" }, { en: "OOMKilled (exit 137) by the kernel", he: "OOMKilled (exit 137) ע\"י ה-kernel" }, { en: "The JVM shrinks the heap automatically", he: "ה-JVM מקטין את ה-heap אוטומטית" }, { en: "Nothing, heap is the only memory", he: "כלום, ה-heap הוא הזיכרון היחיד" } ],
       answer: 1, explain: { en: "Heap + native memory exceeds the cgroup limit; the kernel kills the process.", he: "Heap + זיכרון native עוברים את מגבלת ה-cgroup; ה-kernel הורג את ה-process." } },
     { q: { en: "Which signal best indicates a memory leak in a GC language?", he: "איזה סימן הכי מעיד על memory leak בשפה עם GC?" },
       options: [ { en: "High RSS right after startup", he: "RSS גבוה מיד אחרי עלייה" }, { en: "Frequent minor GCs", he: "minor GCs תכופים" }, { en: "Live heap after full GC rising steadily over hours", he: "Heap חי אחרי full GC שעולה בהתמדה לאורך שעות" }, { en: "One long GC pause", he: "עצירת GC ארוכה אחת" } ],
@@ -947,10 +947,10 @@ INFRA.glossary.push(
   { term: "Parallelism", track: "principal", def: { en: "Executing multiple computations at the same instant on multiple cores or machines.", he: "ביצוע כמה חישובים באותו רגע ממש על כמה ליבות או מכונות." }, lesson: "pr-concurrency-parallelism" },
   { term: "GIL", track: "principal", def: { en: "CPython's Global Interpreter Lock: one thread runs Python bytecode at a time per process; use processes for CPU-bound parallelism.", he: "ה-Global Interpreter Lock של CPython: רק thread אחד מריץ bytecode של Python בכל רגע בכל process; ל-parallelism של CPU משתמשים ב-processes." }, lesson: "pr-concurrency-parallelism" },
   { term: "Amdahl's Law", track: "principal", def: { en: "Max speedup = 1 / ((1-p) + p/N); the serial fraction caps how much more cores can help.", he: "האצה מקסימלית = 1 / ((1-p) + p/N); החלק הסדרתי מגביל כמה עוד ליבות יכולות לעזור." }, lesson: "pr-concurrency-parallelism" },
-  { term: "Deadlock", track: "principal", def: { en: "Threads waiting on each other forever; requires mutual exclusion, hold-and-wait, no preemption and circular wait (Coffman).", he: "Threads שמחכים אחד לשני לנצח; דורש mutual exclusion, ‏hold-and-wait, ‏no preemption ו-circular wait (‏Coffman)." }, lesson: "pr-concurrency-parallelism" },
-  { term: "Event loop", track: "principal", def: { en: "A single thread that waits for ready IO events (epoll/kqueue/IOCP) and runs short callbacks; must never be blocked.", he: "Thread יחיד שמחכה ל-events מוכנים של IO (‏epoll/kqueue/IOCP) ומריץ callbacks קצרים; אסור לחסום אותו לעולם." }, lesson: "pr-event-loop" },
-  { term: "Microtask", track: "principal", def: { en: "High-priority callback (Promise reaction, await continuation) drained completely before the next macrotask (timer, IO).", he: "Callback בעדיפות גבוהה (תגובת Promise, המשך של await) שמתרוקן לגמרי לפני ה-macrotask הבא (‏timer, ‏IO)." }, lesson: "pr-event-loop" },
-  { term: "Structured concurrency", track: "principal", def: { en: "Child tasks are bound to a scope; if one fails or the scope ends, the others are cancelled (TaskGroup, errgroup, StructuredTaskScope).", he: "Tasks ילדים קשורים ל-scope; אם אחד נכשל או ה-scope נגמר, השאר מבוטלים (‏TaskGroup, ‏errgroup, ‏StructuredTaskScope)." }, lesson: "pr-async-await" },
+  { term: "Deadlock", track: "principal", def: { en: "Threads waiting on each other forever; requires mutual exclusion, hold-and-wait, no preemption and circular wait (Coffman).", he: "Threads שמחכים אחד לשני לנצח; דורש mutual exclusion, hold-and-wait, no preemption ו-circular wait (Coffman)." }, lesson: "pr-concurrency-parallelism" },
+  { term: "Event loop", track: "principal", def: { en: "A single thread that waits for ready IO events (epoll/kqueue/IOCP) and runs short callbacks; must never be blocked.", he: "Thread יחיד שמחכה ל-events מוכנים של IO (epoll/kqueue/IOCP) ומריץ callbacks קצרים; אסור לחסום אותו לעולם." }, lesson: "pr-event-loop" },
+  { term: "Microtask", track: "principal", def: { en: "High-priority callback (Promise reaction, await continuation) drained completely before the next macrotask (timer, IO).", he: "Callback בעדיפות גבוהה (תגובת Promise, המשך של await) שמתרוקן לגמרי לפני ה-macrotask הבא (timer, IO)." }, lesson: "pr-event-loop" },
+  { term: "Structured concurrency", track: "principal", def: { en: "Child tasks are bound to a scope; if one fails or the scope ends, the others are cancelled (TaskGroup, errgroup, StructuredTaskScope).", he: "Tasks ילדים קשורים ל-scope; אם אחד נכשל או ה-scope נגמר, השאר מבוטלים (TaskGroup, errgroup, StructuredTaskScope)." }, lesson: "pr-async-await" },
   { term: "Generational GC", track: "principal", def: { en: "Heap split into young (collected often, cheaply) and old (collected rarely) generations, because most objects die young.", he: "Heap מחולק לדור צעיר (נאסף לעתים קרובות ובזול) ולדור ותיק (נאסף לעתים רחוקות), כי רוב האובייקטים מתים צעירים." }, lesson: "pr-garbage-collection" },
   { term: "Stop-the-world (STW)", track: "principal", def: { en: "A GC phase where all application threads are paused; its length shows up directly in tail latency.", he: "שלב של GC שבו כל ה-threads של האפליקציה עוצרים; האורך שלו מופיע ישירות ב-tail latency." }, lesson: "pr-garbage-collection" }
 );

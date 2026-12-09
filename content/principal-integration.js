@@ -227,13 +227,13 @@ def create_payment(body, max_attempts=5, base=0.2, cap=5.0):
                   201 {payment_id}   ✖ response lost ─▶ client retries with SAME K`,
   handsOn: [
     { cmd: `curl -X POST https://api.stripe.com/v1/payment_intents -u sk_test_xxx: -H "Idempotency-Key: 3f0c6e5a-2d7b-4f7e-9a51-1b2c3d4e5f60" -d amount=2000 -d currency=usd`,
-      what: { en: "Run it twice with the same key against Stripe's test mode: the second response is identical (same id) and carries the header Idempotent-Replayed: true.", he: "הרץ פעמיים עם אותו key מול ה-test mode של Stripe: התשובה השנייה זהה (אותו id) ומגיעה עם header ‏Idempotent-Replayed: true." } },
+      what: { en: "Run it twice with the same key against Stripe's test mode: the second response is identical (same id) and carries the header Idempotent-Replayed: true.", he: "הרץ פעמיים עם אותו key מול ה-test mode של Stripe: התשובה השנייה זהה (אותו id) ומגיעה עם header Idempotent-Replayed: true." } },
     { cmd: `psql -c "INSERT INTO idempotency_keys(account_id,idem_key,request_hash,status) VALUES (1,'k1','h','in_progress') ON CONFLICT DO NOTHING RETURNING idem_key;"`,
       what: { en: "Run twice: first returns the row (you own it), second returns 0 rows (duplicate). That one line is the heart of the pattern.", he: "הרץ פעמיים: הראשונה מחזירה את השורה (היא שלך), השנייה מחזירה 0 שורות (כפילות). השורה הזאת היא לב התבנית." } },
     { cmd: `redis-cli SET idem:acct1:k1 in_progress NX EX 86400`,
-      what: { en: "Redis variant: SET NX returns OK only for the first caller, (nil) for duplicates; EX gives a 24h TTL. Good for dedupe, but not transactional with your DB write.", he: "גרסת Redis: ‏SET NX מחזיר OK רק לקורא הראשון, ו-(nil) לכפילויות; EX נותן TTL של 24 שעות. טוב ל-dedupe, אבל לא טרנזקציוני יחד עם הכתיבה ל-DB." } },
+      what: { en: "Redis variant: SET NX returns OK only for the first caller, (nil) for duplicates; EX gives a 24h TTL. Good for dedupe, but not transactional with your DB write.", he: "גרסת Redis: SET NX מחזיר OK רק לקורא הראשון, ו-(nil) לכפילויות; EX נותן TTL של 24 שעות. טוב ל-dedupe, אבל לא טרנזקציוני יחד עם הכתיבה ל-DB." } },
     { cmd: `curl -i -X PUT https://httpbin.org/put -H 'If-Match: "v7"' -d '{"status":"SHIPPED"}'`,
-      what: { en: "Shape of a conditional write: real APIs (S3, GCS, Kubernetes resourceVersion, Azure Blob) return 412 if the ETag changed — optimistic concurrency.", he: "הצורה של conditional write: APIs אמיתיים (S3, GCS, ‏resourceVersion של Kubernetes, Azure Blob) מחזירים 412 אם ה-ETag השתנה — optimistic concurrency." } }
+      what: { en: "Shape of a conditional write: real APIs (S3, GCS, Kubernetes resourceVersion, Azure Blob) return 412 if the ETag changed — optimistic concurrency.", he: "הצורה של conditional write: APIs אמיתיים (S3, GCS, resourceVersion של Kubernetes, Azure Blob) מחזירים 412 אם ה-ETag השתנה — optimistic concurrency." } }
   ],
   mnemonic: { en: "\"Same key, same effect, same answer\" — and the key is born with the intent, not with the attempt.", he: "\"אותו key, אותה השפעה, אותה תשובה\" — וה-key נולד עם הכוונה, לא עם הניסיון." },
   pitfalls: [
@@ -244,7 +244,7 @@ def create_payment(body, max_attempts=5, base=0.2, cap=5.0):
   ],
   interview: [
     { q: { en: "Design the idempotency layer for a payments API.", he: "תכנן את שכבת האידמפוטנטיות ל-API של תשלומים." },
-      a: { en: "Client sends Idempotency-Key per logical payment. Table keyed by (account_id, key) with request hash, status, stored response, lock expiry, 24h TTL. INSERT ON CONFLICT to claim; on conflict replay completed, 409 in-progress, 422 on body mismatch, take over expired locks. Business write + key completion in one transaction. Pass the key to the PSP. Don't persist 5xx as final. Plus a unique constraint on order_id as defense in depth, and reconciliation against the PSP's settlement file nightly.", he: "ה-client שולח Idempotency-Key לכל תשלום לוגי. טבלה לפי (account_id, key) עם hash של הבקשה, סטטוס, תשובה שמורה, תוקף lock ו-TTL של 24 שעות. ‏INSERT ON CONFLICT כדי לתפוס; ב-conflict — replay אם completed, ‏409 אם in-progress, ‏422 אם ה-body שונה, השתלטות על locks שפגו. הכתיבה העסקית וסגירת ה-key בטרנזקציה אחת. מעבירים את ה-key ל-PSP. לא שומרים 5xx כסופי. בנוסף unique constraint על order_id כהגנה נוספת, ו-reconciliation לילי מול קובץ ה-settlement של ה-PSP." } },
+      a: { en: "Client sends Idempotency-Key per logical payment. Table keyed by (account_id, key) with request hash, status, stored response, lock expiry, 24h TTL. INSERT ON CONFLICT to claim; on conflict replay completed, 409 in-progress, 422 on body mismatch, take over expired locks. Business write + key completion in one transaction. Pass the key to the PSP. Don't persist 5xx as final. Plus a unique constraint on order_id as defense in depth, and reconciliation against the PSP's settlement file nightly.", he: "ה-client שולח Idempotency-Key לכל תשלום לוגי. טבלה לפי (account_id, key) עם hash של הבקשה, סטטוס, תשובה שמורה, תוקף lock ו-TTL של 24 שעות. INSERT ON CONFLICT כדי לתפוס; ב-conflict — replay אם completed, 409 אם in-progress, 422 אם ה-body שונה, השתלטות על locks שפגו. הכתיבה העסקית וסגירת ה-key בטרנזקציה אחת. מעבירים את ה-key ל-PSP. לא שומרים 5xx כסופי. בנוסף unique constraint על order_id כהגנה נוספת, ו-reconciliation לילי מול קובץ ה-settlement של ה-PSP." } },
     { q: { en: "Is DELETE idempotent if the second call returns 404?", he: "האם DELETE אידמפוטנטי אם הקריאה השנייה מחזירה 404?" },
       a: { en: "Yes. Idempotency is about server state, not the response code. After one or many DELETEs, the resource is gone. Many APIs return 204 for both to make client logic simpler.", he: "כן. אידמפוטנטיות מתייחסת ל-state בשרת, לא לקוד התשובה. אחרי DELETE אחד או הרבה — המשאב לא קיים. הרבה APIs מחזירים 204 בשני המקרים כדי לפשט את הלוגיקה אצל ה-client." } },
     { q: { en: "Your Kafka consumer sends emails. How do you avoid duplicates after rebalances?", he: "ה-Kafka consumer שלך שולח מיילים. איך נמנעים מכפילויות אחרי rebalance?" },
@@ -305,7 +305,7 @@ INFRA.lessons.push({
 <tr><td>חוזה</td><td>OpenAPI (אופציונלי, לרוב מתיישן)</td><td><code>.proto</code> (חובה, codegen)</td><td>Schema SDL (חובה, introspectable)</td></tr>
 <tr><td>Payload</td><td>JSON טקסטואלי, מנופח</td><td>בינארי, קטן פי 3–10, parse מהיר</td><td>JSON, בדיוק השדות שביקשו</td></tr>
 <tr><td>Streaming</td><td>לא (משתמשים ב-SSE/WebSockets)</td><td>streams של client, server ו-bidi</td><td>Subscriptions (על WS)</td></tr>
-<tr><td>Caching</td><td>HTTP caching / CDN מובנה</td><td>קשה</td><td>קשה (endpoint ‏POST יחיד)</td></tr>
+<tr><td>Caching</td><td>HTTP caching / CDN מובנה</td><td>קשה</td><td>קשה (endpoint POST יחיד)</td></tr>
 <tr><td>דפדפן</td><td>מובנה</td><td>צריך proxy של gRPC-Web</td><td>מובנה</td></tr>
 <tr><td>מלכודות</td><td>Over/under-fetching, הרבה קריאות</td><td>לא קריא על הרשת, LB חייב L7 (multiplexing של HTTP/2)</td><td>N+1 ב-resolvers, queries יקרות ← צריך מגבלות depth/cost</td></tr>
 </table>
@@ -340,7 +340,7 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
         he: `<ul>
 <li><strong>Polling</strong>: <code>GET /jobs/42</code> כל 5 שניות. פשוט, ידידותי ל-firewalls, אבל 99% מהקריאות מחזירות "אין חדש" וה-latency הוא בממוצע חצי מהאינטרוול. משתמשים ב-<code>ETag</code>/<code>If-None-Match</code> → <code>304</code> כדי שיהיה זול, וב-<code>?since=cursor</code> ל-change feeds.</li>
 <li><strong>Long polling</strong>: השרת מחזיק את הבקשה פתוחה (למשל 30 שניות) עד שיש מידע. כמעט real-time על HTTP רגיל; משמש ב-SQS עם <code>WaitTimeSeconds=20</code>, ב-blocking queries של Consul וב-<code>watch</code> של Kubernetes.</li>
-<li><strong>Webhooks</strong>: הספק קורא ל-URL <em>שלך</em> כשמשהו קורה (Stripe ‏<code>payment_intent.succeeded</code>, GitHub ‏<code>push</code>). Real-time ויעיל, אבל עכשיו אתה מריץ endpoint ציבורי שחייב להיות מאובטח, מהיר ואידמפוטנטי.</li>
+<li><strong>Webhooks</strong>: הספק קורא ל-URL <em>שלך</em> כשמשהו קורה (Stripe <code>payment_intent.succeeded</code>, GitHub <code>push</code>). Real-time ויעיל, אבל עכשיו אתה מריץ endpoint ציבורי שחייב להיות מאובטח, מהיר ואידמפוטנטי.</li>
 </ul>
 <p>צ'קליסט למקבל webhooks:</p>
 <pre># verify an HMAC-SHA256 signature over "timestamp.body"
@@ -385,7 +385,7 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
     "plugin.name": "pgoutput", "slot.name": "debezium_orders",
     "table.include.list": "public.orders,public.outbox",
     "topic.prefix": "orders" } }</pre>
-<p><strong>העברת קבצים/batch</strong> (SFTP, ‏"drop zones" ב-S3, ‏CSV/Parquet לילי) זו עדיין הדרך שבה בנקים, חברות ביטוח, ממשלות והרבה שותפים מתממשקים. עושים את זה נכון: כותבים לשם זמני ואז rename אטומי (או סמן <code>_SUCCESS</code>), מצרפים manifest עם ספירת שורות + checksums, טעינה אידמפוטנטית לפי שם הקובץ, והתראה על "הקובץ לא הגיע עד 06:00".</p>
+<p><strong>העברת קבצים/batch</strong> (SFTP, "drop zones" ב-S3, CSV/Parquet לילי) זו עדיין הדרך שבה בנקים, חברות ביטוח, ממשלות והרבה שותפים מתממשקים. עושים את זה נכון: כותבים לשם זמני ואז rename אטומי (או סמן <code>_SUCCESS</code>), מצרפים manifest עם ספירת שורות + checksums, טעינה אידמפוטנטית לפי שם הקובץ, והתראה על "הקובץ לא הגיע עד 06:00".</p>
 <blockquote>⚠️ טיפ לפרודקשן: events גולמיים של CDC חושפים את ה-schema הפנימי שלך בדיוק כמו DB משותף. לצרכנים מחוץ לצוות — עדיף CDC של טבלת <strong>outbox</strong> (events מנוהלים עם גרסאות); CDC על טבלאות גולמיות מתאים ל-stores נגזרים שלך.</blockquote>`
       }
     },
@@ -403,7 +403,7 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
 </table>
 <p><strong>Deprecation</strong> is a process: announce, add <code>Deprecation</code>/<code>Sunset</code> headers, measure who still calls the old version (per-client metrics!), contact them, brown-out (fail 1% of calls for an hour) before turning it off. Expand → migrate → contract: ship the new field alongside the old, move consumers, then remove.</p>
 <blockquote>💡 Real world: Google's API guide (AIP) and Stripe's versioning are the best public references. Internally, "you can't avoid breaking consumers you don't know about" — so every client must identify itself (service name header / mTLS identity).</blockquote>`,
-        he: `<p>אינטגרציה היא <strong>חוזה</strong>: OpenAPI, ‏<code>.proto</code>, ‏GraphQL SDL, ‏Avro/JSON Schema ל-events. כותבים אותו קודם (contract-first), מייצרים ממנו clients, ובודקים אותו ב-CI (consumer-driven contract tests עם Pact; ‏<code>buf breaking</code> ל-protobuf; בדיקות תאימות ב-schema registry ל-events).</p>
+        he: `<p>אינטגרציה היא <strong>חוזה</strong>: OpenAPI, <code>.proto</code>, GraphQL SDL, Avro/JSON Schema ל-events. כותבים אותו קודם (contract-first), מייצרים ממנו clients, ובודקים אותו ב-CI (consumer-driven contract tests עם Pact; <code>buf breaking</code> ל-protobuf; בדיקות תאימות ב-schema registry ל-events).</p>
 <p><strong>תואם לאחור (בטוח)</strong>: להוסיף שדה אופציונלי, להוסיף endpoint, להוסיף ערך ל-enum <em>אם ה-clients סובלניים לערכים לא מוכרים</em>, להרחיב קלט מותר. <strong>שובר</strong>: להסיר/לשנות שם של שדה, לשנות טיפוס או משמעות, להפוך שדה אופציונלי לחובה, לשנות defaults, לשנות קודי שגיאה, להחמיר ולידציה. ה-clients חייבים להיות "tolerant readers": להתעלם משדות לא מוכרים.</p>
 <table>
 <tr><th>סגנון גרסאות</th><th>דוגמה</th><th>הערות</th></tr>
@@ -413,11 +413,11 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
 <tr><td>Protobuf</td><td>package <code>orders.v1</code></td><td>אף פעם לא ממחזרים מספרי שדות; <code>reserved 4;</code> לשדות שהוסרו</td></tr>
 </table>
 <p><strong>Deprecation</strong> הוא תהליך: מכריזים, מוסיפים headers של <code>Deprecation</code>/<code>Sunset</code>, מודדים מי עוד קורא לגרסה הישנה (metrics לפי client!), פונים אליהם, עושים brown-out (מכשילים 1% מהקריאות לשעה) לפני שמכבים. Expand ← migrate ← contract: משחררים את השדה החדש לצד הישן, מעבירים את הצרכנים, ואז מסירים.</p>
-<blockquote>💡 מהשטח: מדריך ה-API של Google ‏(AIP) וה-versioning של Stripe הם המקורות הציבוריים הכי טובים. בפנים, "אי אפשר להימנע משבירת צרכנים שאתה לא מכיר" — לכן כל client חייב להזדהות (header עם שם השירות / זהות mTLS).</blockquote>`
+<blockquote>💡 מהשטח: מדריך ה-API של Google (AIP) וה-versioning של Stripe הם המקורות הציבוריים הכי טובים. בפנים, "אי אפשר להימנע משבירת צרכנים שאתה לא מכיר" — לכן כל client חייב להזדהות (header עם שם השירות / זהות mTLS).</blockquote>`
       }
     },
     {
-      h: { en: "Gateways, BFFs, anti-corruption layers — and how to choose", he: "Gateways, ‏BFFs, ‏anti-corruption layers — ואיך בוחרים" },
+      h: { en: "Gateways, BFFs, anti-corruption layers — and how to choose", he: "Gateways, BFFs, anti-corruption layers — ואיך בוחרים" },
       body: {
         en: `<ul>
 <li><strong>API gateway</strong>: one front door for auth, rate limits, routing, TLS, request ids (see <code>#/lesson/arch-api-gateway</code>).</li>
@@ -436,9 +436,9 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
 </table>
 <blockquote>💡 Real world: the question a principal asks is not "REST or Kafka?" but "what happens to <em>my</em> system when <em>theirs</em> is down for an hour, slow for a day, or changes its schema next quarter?" — the answer picks the integration style for you.</blockquote>`,
         he: `<ul>
-<li><strong>API gateway</strong>: דלת כניסה אחת ל-auth, ‏rate limits, ‏routing, ‏TLS ו-request ids (ראה <code>#/lesson/arch-api-gateway</code>).</li>
+<li><strong>API gateway</strong>: דלת כניסה אחת ל-auth, rate limits, routing, TLS ו-request ids (ראה <code>#/lesson/arch-api-gateway</code>).</li>
 <li><strong>BFF (Backend for Frontend)</strong>: שירות דק לכל סוג client (web, iOS, שותף) שמרכז קריאות פנימיות ומעצב תשובות למסך הספציפי. בבעלות צוות ה-frontend; חוסך מהמובייל 12 קריאות על חיבור 3G.</li>
-<li><strong>Anti-corruption layer (ACL)</strong>: מתורגמן בין המודל הנקי שלך למודל legacy/של ספק (SOAP, ‏COBOL copybooks ב-mainframe, ‏IDocs של SAP). המושגים המוזרים שלהם (<code>CUST_STAT_CD='Q'</code>) לא דולפים לדומיין שלך — רק ה-ACL מכיר אותם, כך שהחלפת ספק נוגעת במקום אחד.</li>
+<li><strong>Anti-corruption layer (ACL)</strong>: מתורגמן בין המודל הנקי שלך למודל legacy/של ספק (SOAP, COBOL copybooks ב-mainframe, IDocs של SAP). המושגים המוזרים שלהם (<code>CUST_STAT_CD='Q'</code>) לא דולפים לדומיין שלך — רק ה-ACL מכיר אותם, כך שהחלפת ספק נוגעת במקום אחד.</li>
 </ul>
 <table>
 <tr><th>צורך</th><th>בחירה</th><th>צימוד</th></tr>
@@ -480,9 +480,9 @@ def verify(secret: bytes, body: bytes, header_sig: str, ts: int) -&gt; bool:
   ],
   interview: [
     { q: { en: "When would you choose gRPC over REST, and what infrastructure changes does it require?", he: "מתי תבחר gRPC על פני REST, ואילו שינויי תשתית זה דורש?" },
-      a: { en: "Internal, high-QPS, latency-sensitive service-to-service calls, polyglot codegen, streaming. Needs L7 load balancing that understands HTTP/2 (long-lived connections defeat L4 LBs — one pod gets all traffic), gRPC health checks, a proto registry with breaking-change checks, gRPC-Web or a REST transcoding gateway for browsers, and tooling like grpcurl for debugging.", he: "קריאות פנימיות service-to-service עם QPS גבוה ורגישות ל-latency, codegen לכמה שפות, streaming. דורש load balancing ב-L7 שמבין HTTP/2 (חיבורים ארוכים שוברים LB ב-L4 — pod אחד מקבל את כל התעבורה), health checks של gRPC, ‏proto registry עם בדיקות breaking-change, ‏gRPC-Web או gateway שמתרגם ל-REST לדפדפנים, וכלים כמו grpcurl לדיבאג." } },
+      a: { en: "Internal, high-QPS, latency-sensitive service-to-service calls, polyglot codegen, streaming. Needs L7 load balancing that understands HTTP/2 (long-lived connections defeat L4 LBs — one pod gets all traffic), gRPC health checks, a proto registry with breaking-change checks, gRPC-Web or a REST transcoding gateway for browsers, and tooling like grpcurl for debugging.", he: "קריאות פנימיות service-to-service עם QPS גבוה ורגישות ל-latency, codegen לכמה שפות, streaming. דורש load balancing ב-L7 שמבין HTTP/2 (חיבורים ארוכים שוברים LB ב-L4 — pod אחד מקבל את כל התעבורה), health checks של gRPC, proto registry עם בדיקות breaking-change, gRPC-Web או gateway שמתרגם ל-REST לדפדפנים, וכלים כמו grpcurl לדיבאג." } },
     { q: { en: "A team wants to read your service's tables directly for analytics. What do you offer instead?", he: "צוות רוצה לקרוא ישירות את הטבלאות של השירות שלך לאנליטיקה. מה תציע במקום?" },
-      a: { en: "A published data contract: CDC (Debezium) or outbox events into Kafka/the warehouse, or a versioned read-only view on a replica. They get fresh data, I keep the freedom to change my schema, and their heavy queries never touch my primary.", he: "חוזה נתונים מפורסם: CDC ‏(Debezium) או outbox events ל-Kafka/ל-warehouse, או view קריאה-בלבד עם גרסה על replica. הם מקבלים נתונים טריים, אני שומר על החופש לשנות את ה-schema, וה-queries הכבדות שלהם לא נוגעות ב-primary שלי." } },
+      a: { en: "A published data contract: CDC (Debezium) or outbox events into Kafka/the warehouse, or a versioned read-only view on a replica. They get fresh data, I keep the freedom to change my schema, and their heavy queries never touch my primary.", he: "חוזה נתונים מפורסם: CDC (Debezium) או outbox events ל-Kafka/ל-warehouse, או view קריאה-בלבד עם גרסה על replica. הם מקבלים נתונים טריים, אני שומר על החופש לשנות את ה-schema, וה-queries הכבדות שלהם לא נוגעות ב-primary שלי." } },
     { q: { en: "How do you remove a field from a public API used by hundreds of customers?", he: "איך מסירים שדה מ-API ציבורי שמשמש מאות לקוחות?" },
       a: { en: "Expand-migrate-contract: introduce the replacement, mark the old field deprecated in docs and with Deprecation/Sunset headers, measure usage per API key, contact the remaining callers, brown-out, then remove it in a new version (or date-version) while old pinned versions keep working via response transformation.", he: "Expand-migrate-contract: מוסיפים תחליף, מסמנים את השדה הישן כ-deprecated בתיעוד וב-headers של Deprecation/Sunset, מודדים שימוש לפי API key, פונים למי שנשאר, עושים brown-out, ומסירים בגרסה חדשה (או גרסת תאריך) כשגרסאות ישנות מקובעות ממשיכות לעבוד דרך המרת התשובות." } }
   ],
@@ -510,7 +510,7 @@ INFRA.lessons.push({
   icon: "📬",
   level: 3,
   minutes: 16,
-  title: { en: "Kinds of Queues: Work Queues, Pub/Sub, Logs, Priority, Delay, FIFO & DLQ", he: "סוגי תורים: work queues, ‏pub/sub, לוגים, עדיפות, השהיה, FIFO ו-DLQ" },
+  title: { en: "Kinds of Queues: Work Queues, Pub/Sub, Logs, Priority, Delay, FIFO & DLQ", he: "סוגי תורים: work queues, pub/sub, לוגים, עדיפות, השהיה, FIFO ו-DLQ" },
   tldr: {
     en: "\"Queue\" is six different tools: a to-do list (work queue), a megaphone (pub/sub), a tape recorder (log/stream), a triage desk (priority), an alarm clock (delay) and a hospital for sick messages (DLQ) — pick by delivery, ordering, replay and fan-out needs.",
     he: "\"תור\" זה שישה כלים שונים: רשימת משימות (work queue), רמקול (pub/sub), טייפ מקליט (log/stream), עמדת מיון (priority), שעון מעורר (delay) ובית חולים להודעות חולות (DLQ) — בוחרים לפי צורכי delivery, סדר, replay ו-fan-out."
@@ -533,12 +533,12 @@ INFRA.lessons.push({
 <blockquote>💡 Real world: the deciding question is "do I need to <strong>re-read history</strong>?" — rebuilding a search index, onboarding a new consumer that needs the last 7 days, reprocessing after a bug fix. If yes → a log. If messages are tasks to be done once → a work queue. See <code>#/lesson/arch-brokers</code> for broker internals.</blockquote>`,
         he: `<table>
 <tr><th>צורה</th><th>מי מקבל הודעה</th><th>אחרי צריכה</th><th>Replay?</th><th>דוגמאות</th></tr>
-<tr><td><strong>Work queue</strong> (point-to-point)</td><td>בדיוק אחד מתוך N consumers מתחרים</td><td>נמחקת ב-ack</td><td>לא</td><td>SQS, תור RabbitMQ, ‏Celery, ‏Sidekiq, תור Azure Service Bus</td></tr>
-<tr><td><strong>Pub/sub</strong> (fan-out)</td><td>כל subscription מקבלת עותק</td><td>העותק של כל subscription נמחק ב-ack</td><td>לא (רק מעכשיו)</td><td>SNS, ‏fanout/topic exchange ב-RabbitMQ, ‏Google Pub/Sub, ‏topics ב-Service Bus, ‏Redis PUB/SUB (שגר ושכח!)</td></tr>
-<tr><td><strong>Log / stream</strong></td><td>כל consumer <em>group</em> קורא הכול; בתוך group, ה-partitions מחלקים את העבודה</td><td>נשמר לפי retention (7 ימים, לנצח)</td><td>כן — מאפסים offsets</td><td>Kafka, ‏Kinesis, ‏Redis Streams, ‏Pulsar, ‏Event Hubs, ‏NATS JetStream</td></tr>
+<tr><td><strong>Work queue</strong> (point-to-point)</td><td>בדיוק אחד מתוך N consumers מתחרים</td><td>נמחקת ב-ack</td><td>לא</td><td>SQS, תור RabbitMQ, Celery, Sidekiq, תור Azure Service Bus</td></tr>
+<tr><td><strong>Pub/sub</strong> (fan-out)</td><td>כל subscription מקבלת עותק</td><td>העותק של כל subscription נמחק ב-ack</td><td>לא (רק מעכשיו)</td><td>SNS, fanout/topic exchange ב-RabbitMQ, Google Pub/Sub, topics ב-Service Bus, Redis PUB/SUB (שגר ושכח!)</td></tr>
+<tr><td><strong>Log / stream</strong></td><td>כל consumer <em>group</em> קורא הכול; בתוך group, ה-partitions מחלקים את העבודה</td><td>נשמר לפי retention (7 ימים, לנצח)</td><td>כן — מאפסים offsets</td><td>Kafka, Kinesis, Redis Streams, Pulsar, Event Hubs, NATS JetStream</td></tr>
 </table>
 <p>שילובים הם סטנדרט: <strong>SNS → N × SQS</strong> = fan-out עמיד, לכל subscriber תור עבודה משלו עם retries ו-DLQ. ב-Kafka, topic אחד + consumer groups נותן את שניהם: fan-out בין groups, חלוקת עבודה בתוך group (מקביליות מקסימלית = מספר ה-partitions).</p>
-<blockquote>💡 מהשטח: השאלה המכריעה היא "האם אני צריך <strong>לקרוא שוב היסטוריה</strong>?" — בנייה מחדש של search index, ‏consumer חדש שצריך את 7 הימים האחרונים, עיבוד מחדש אחרי תיקון באג. אם כן ← log. אם ההודעות הן משימות שצריך לבצע פעם אחת ← work queue. ראה <code>#/lesson/arch-brokers</code> לפנים של ה-brokers.</blockquote>`
+<blockquote>💡 מהשטח: השאלה המכריעה היא "האם אני צריך <strong>לקרוא שוב היסטוריה</strong>?" — בנייה מחדש של search index, consumer חדש שצריך את 7 הימים האחרונים, עיבוד מחדש אחרי תיקון באג. אם כן ← log. אם ההודעות הן משימות שצריך לבצע פעם אחת ← work queue. ראה <code>#/lesson/arch-brokers</code> לפנים של ה-brokers.</blockquote>`
       }
     },
     {
@@ -559,9 +559,9 @@ order-99:{"type":"Created"}    # may interleave freely with order-81</pre>
 <blockquote>⚠️ Production tip: ordering + retries fight each other. If message 2 for a key fails and you move on to message 3, you've broken order; if you block, one poison message stalls the whole partition. Decide per use-case: block-and-alert, or park the key's messages in a retry topic together.</blockquote>`,
         he: `<ul>
 <li><strong>Priority queue</strong>: הודעות בעדיפות גבוהה עוקפות. RabbitMQ תומך ב-<code>x-max-priority</code> (תשאיר ≤ 10 רמות). SQS/Kafka לא — משתמשים ב-<strong>תורים נפרדים לכל עדיפות</strong> ונותנים לתור הדחוף יותר consumers או קוראים ממנו קודם (שים לב ל-starvation של התור הנמוך). דוגמה: מיילים לאיפוס סיסמה מול ניוזלטר שיווקי.</li>
-<li><strong>Delay / scheduled queue</strong>: למסור לא לפני T. ב-SQS ‏<code>DelaySeconds</code> (עד 15 דקות) להודעה; ב-RabbitMQ ה-delayed-message plugin או טריק TTL + dead-letter; ב-Azure Service Bus ‏<code>ScheduledEnqueueTimeUtc</code>; ב-Redis ‏sorted set עם score = זמן היעד (<code>ZADD</code> + poll עם <code>ZRANGEBYSCORE</code>). לשעות/ימים — scheduler/טיימר עמיד (Temporal, ‏EventBridge Scheduler).</li>
-<li><strong>FIFO מול standard</strong>: SQS standard = throughput כמעט בלי הגבלה, at-least-once, סדר best-effort. SQS FIFO = סדר קשיח לכל <code>MessageGroupId</code>, חלון dedup של 5 דקות לפי <code>MessageDeduplicationId</code>, ‏300 הודעות/שנייה (3,000 עם batching; יותר ב-high-throughput mode). סדר גלובלי קשיח הורג throughput — כמעט תמיד רוצים סדר <em>לכל key</em> (לקוח, הזמנה).</li>
-<li><strong>Request-reply על תורים</strong>: הבקשה נושאת <code>reply_to</code> + ‏<code>correlation_id</code>; המגיב מפרסם לתור התשובה. משמש ל-RPC על RabbitMQ או כשחוצים אזורי רשת; שים לב ל-timeouts ולתשובות יתומות.</li>
+<li><strong>Delay / scheduled queue</strong>: למסור לא לפני T. ב-SQS <code>DelaySeconds</code> (עד 15 דקות) להודעה; ב-RabbitMQ ה-delayed-message plugin או טריק TTL + dead-letter; ב-Azure Service Bus <code>ScheduledEnqueueTimeUtc</code>; ב-Redis sorted set עם score = זמן היעד (<code>ZADD</code> + poll עם <code>ZRANGEBYSCORE</code>). לשעות/ימים — scheduler/טיימר עמיד (Temporal, EventBridge Scheduler).</li>
+<li><strong>FIFO מול standard</strong>: SQS standard = throughput כמעט בלי הגבלה, at-least-once, סדר best-effort. SQS FIFO = סדר קשיח לכל <code>MessageGroupId</code>, חלון dedup של 5 דקות לפי <code>MessageDeduplicationId</code>, 300 הודעות/שנייה (3,000 עם batching; יותר ב-high-throughput mode). סדר גלובלי קשיח הורג throughput — כמעט תמיד רוצים סדר <em>לכל key</em> (לקוח, הזמנה).</li>
+<li><strong>Request-reply על תורים</strong>: הבקשה נושאת <code>reply_to</code> + <code>correlation_id</code>; המגיב מפרסם לתור התשובה. משמש ל-RPC על RabbitMQ או כשחוצים אזורי רשת; שים לב ל-timeouts ולתשובות יתומות.</li>
 </ul>
 <pre># per-key ordering in Kafka: same key -&gt; same partition -&gt; ordered
 kafka-console-producer --bootstrap-server localhost:9092 --topic orders \
@@ -573,7 +573,7 @@ order-99:{"type":"Created"}    # may interleave freely with order-81</pre>
       }
     },
     {
-      h: { en: "Delivery mechanics: ack modes, visibility timeout, push vs pull, DLQ", he: "מכניקת delivery: ‏ack modes, ‏visibility timeout, ‏push מול pull, ‏DLQ" },
+      h: { en: "Delivery mechanics: ack modes, visibility timeout, push vs pull, DLQ", he: "מכניקת delivery: ack modes, visibility timeout, push מול pull, DLQ" },
       body: {
         en: `<ul>
 <li><strong>Ack modes</strong>: auto-ack on receive = <em>at-most-once</em> (crash mid-processing loses it). Ack after processing = <em>at-least-once</em> (crash before ack redelivers → duplicates → be idempotent, see <code>#/lesson/pr-idempotency</code>). Kafka: commit offsets after processing.</li>
@@ -594,8 +594,8 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:123456789012:
         he: `<ul>
 <li><strong>Ack modes</strong>: auto-ack בקבלה = <em>at-most-once</em> (קריסה באמצע העיבוד מאבדת את ההודעה). ack אחרי עיבוד = <em>at-least-once</em> (קריסה לפני ack ← מסירה חוזרת ← כפילויות ← להיות אידמפוטנטיים, ראה <code>#/lesson/pr-idempotency</code>). ב-Kafka: commit ל-offsets אחרי העיבוד.</li>
 <li><strong>Visibility timeout / lease</strong> (ב-SQS ברירת מחדל 30 שניות, מקסימום 12 שעות): הודעה שהתקבלה מוסתרת מאחרים; אם לא נמחקה בזמן — היא חוזרת. קובעים בערך פי 6 מזמן העיבוד ב-p99, ומאריכים (<code>ChangeMessageVisibility</code>) ל-jobs ארוכים, אחרת תעבד את אותה הודעה פעמיים <em>במקביל</em>.</li>
-<li><strong>Push מול pull</strong>: push (‏basic.consume ב-RabbitMQ, ‏Pub/Sub push ל-HTTPS) מוסר מהר אבל צריך <code>prefetch</code>/flow control כדי לא להציף consumers; pull (‏SQS, ‏Kafka) נותן ל-consumers לקחת כמה שהם מסוגלים — backpressure טבעי.</li>
-<li><strong>DLQ והודעות poison</strong>: אחרי N ניסיונות כושלים (ב-SQS ‏<code>maxReceiveCount</code>, ב-RabbitMQ ‏<code>x-dead-letter-exchange</code>, ב-Service Bus ‏<code>MaxDeliveryCount</code>=10) מעבירים את ההודעה הצידה כדי שתפסיק לחסום/לשרוף CPU. DLQ בלי התראה ובלי נוהל <strong>redrive</strong> הוא פח שקט לאובדן נתונים.</li>
+<li><strong>Push מול pull</strong>: push (basic.consume ב-RabbitMQ, Pub/Sub push ל-HTTPS) מוסר מהר אבל צריך <code>prefetch</code>/flow control כדי לא להציף consumers; pull (SQS, Kafka) נותן ל-consumers לקחת כמה שהם מסוגלים — backpressure טבעי.</li>
+<li><strong>DLQ והודעות poison</strong>: אחרי N ניסיונות כושלים (ב-SQS <code>maxReceiveCount</code>, ב-RabbitMQ <code>x-dead-letter-exchange</code>, ב-Service Bus <code>MaxDeliveryCount</code>=10) מעבירים את ההודעה הצידה כדי שתפסיק לחסום/לשרוף CPU. DLQ בלי התראה ובלי נוהל <strong>redrive</strong> הוא פח שקט לאובדן נתונים.</li>
 </ul>
 <pre># SQS: main queue with DLQ after 5 receives
 aws sqs create-queue --queue-name orders-dlq
@@ -606,7 +606,7 @@ aws sqs create-queue --queue-name orders --attributes '{
 }'
 # after fixing the bug: move messages back
 aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:123456789012:orders-dlq</pre>
-<p><strong>Backpressure</strong>: התור סופג פיקים, אבל אם בממוצע ה-consumers איטיים מה-producers, ה-backlog גדל לנצח. עוקבים אחרי <em>הגיל של ההודעה הכי ישנה</em> (לא רק עומק), עושים autoscale ל-consumers לפי lag (KEDA, ‏<code>#/lesson/k8s-keda</code>), ומגבילים את התור או עושים load shedding אצל ה-producer לפני שמגיעים לפיגור של שעות.</p>`
+<p><strong>Backpressure</strong>: התור סופג פיקים, אבל אם בממוצע ה-consumers איטיים מה-producers, ה-backlog גדל לנצח. עוקבים אחרי <em>הגיל של ההודעה הכי ישנה</em> (לא רק עומק), עושים autoscale ל-consumers לפי lag (KEDA, <code>#/lesson/k8s-keda</code>), ומגבילים את התור או עושים load shedding אצל ה-producer לפני שמגיעים לפיגור של שעות.</p>`
       }
     },
     {
@@ -628,9 +628,9 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:123456789012:
 <tr><th>מוצר</th><th>מודל</th><th>סדר</th><th>Replay</th><th>הכי מתאים ל</th><th>שים לב</th></tr>
 <tr><td>AWS SQS</td><td>Work queue (pull)</td><td>Standard: אין; FIFO: לכל group</td><td>לא</td><td>תורי משימות בלי תפעול ב-AWS</td><td>הודעה עד 256KB, השהיה עד 15 דקות, אין fan-out לבד</td></tr>
 <tr><td>AWS SNS</td><td>Pub/sub (push)</td><td>FIFO topics לכל group</td><td>לא (archive ב-FIFO)</td><td>Fan-out ל-SQS/Lambda/HTTP/SMS/email</td><td>לא עמיד ל-subscribers איטיים ← לצרף SQS</td></tr>
-<tr><td>RabbitMQ</td><td>Exchanges → queues ‏(push), ‏streams</td><td>לכל תור</td><td>רק streams</td><td>Routing גמיש, עדיפויות, RPC, ‏on-prem</td><td>Backlogs גדולים מזיקים; quorum queues ל-HA</td></tr>
-<tr><td>Apache Kafka</td><td>Log עם partitions ‏(pull)</td><td>לכל partition ‏(key)</td><td>כן, לפי retention</td><td>Event streaming, ‏CDC, ‏throughput גבוה, הרבה consumers</td><td>כבד לתפעול; partitions מגבילים מקביליות; אין ack/delay להודעה בודדת</td></tr>
-<tr><td>NATS / JetStream</td><td>Pub/sub בליבה + streams עמידים</td><td>לכל stream/subject</td><td>ב-JetStream כן</td><td>Latency נמוך, ‏edge/IoT, קל משקל, ‏request-reply</td><td>Core NATS הוא at-most-once</td></tr>
+<tr><td>RabbitMQ</td><td>Exchanges → queues (push), streams</td><td>לכל תור</td><td>רק streams</td><td>Routing גמיש, עדיפויות, RPC, on-prem</td><td>Backlogs גדולים מזיקים; quorum queues ל-HA</td></tr>
+<tr><td>Apache Kafka</td><td>Log עם partitions (pull)</td><td>לכל partition (key)</td><td>כן, לפי retention</td><td>Event streaming, CDC, throughput גבוה, הרבה consumers</td><td>כבד לתפעול; partitions מגבילים מקביליות; אין ack/delay להודעה בודדת</td></tr>
+<tr><td>NATS / JetStream</td><td>Pub/sub בליבה + streams עמידים</td><td>לכל stream/subject</td><td>ב-JetStream כן</td><td>Latency נמוך, edge/IoT, קל משקל, request-reply</td><td>Core NATS הוא at-most-once</td></tr>
 <tr><td>Redis Streams</td><td>Log + consumer groups</td><td>לכל stream</td><td>כן (מוגבל בזיכרון)</td><td>כבר יש Redis, נפח צנוע</td><td>זיכרון = retention; הסתייגויות persistence/HA</td></tr>
 <tr><td>Google Pub/Sub</td><td>Pub/sub עם subscriptions</td><td>Ordering keys (opt-in)</td><td>Seek לזמן/snapshot</td><td>Fan-out גלובלי serverless ב-GCP</td><td>At-least-once כברירת מחדל</td></tr>
 <tr><td>Azure Service Bus</td><td>Queues + topics/subscriptions</td><td>Sessions (לכל key)</td><td>לא</td><td>Messaging ארגוני: sessions, תזמון, DLQ, טרנזקציות</td><td>Premium tier לביצועים צפויים</td></tr>
@@ -653,11 +653,11 @@ producer              publisher                  producer ─▶ [p0|0 1 2 3 4 5
     { cmd: "kafka-consumer-groups --bootstrap-server localhost:9092 --group search --reset-offsets --to-datetime 2026-11-12T00:00:00.000 --topic orders --execute",
       what: { en: "Replay: rewind a consumer group to yesterday midnight — the superpower a work queue doesn't have (stop the group first).", he: "Replay: מחזירים consumer group לחצות של אתמול — כוח-על שאין ל-work queue (קודם עוצרים את ה-group)." } },
     { cmd: "aws sqs get-queue-attributes --queue-url $QURL --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible",
-      what: { en: "Depth vs in-flight. Pair with the CloudWatch metric ApproximateAgeOfOldestMessage — the real SLO signal for a queue.", he: "עומק מול in-flight. משלבים עם ה-metric ‏ApproximateAgeOfOldestMessage ב-CloudWatch — סיגנל ה-SLO האמיתי של תור." } },
+      what: { en: "Depth vs in-flight. Pair with the CloudWatch metric ApproximateAgeOfOldestMessage — the real SLO signal for a queue.", he: "עומק מול in-flight. משלבים עם ה-metric ApproximateAgeOfOldestMessage ב-CloudWatch — סיגנל ה-SLO האמיתי של תור." } },
     { cmd: "redis-cli ZADD delayed 1763035200 job:42 && redis-cli ZRANGEBYSCORE delayed -inf $(date +%s) LIMIT 0 100",
       what: { en: "A delay queue in two commands: score = due time; a poller moves due items to the work queue (use a Lua script to pop atomically).", he: "Delay queue בשתי פקודות: score = זמן היעד; poller מעביר פריטים שהגיע זמנם לתור העבודה (Lua script כדי לשלוף אטומית)." } }
   ],
-  mnemonic: { en: "\"One gets it, all get it, or all can rewind it\" — work queue, pub/sub, log. Then add: priority jumps, delay waits, FIFO orders per key, DLQ quarantines.", he: "\"אחד מקבל, כולם מקבלים, או כולם יכולים להריץ אחורה\" — work queue, ‏pub/sub, ‏log. ואז: priority עוקף, delay מחכה, FIFO מסדר לפי key, ‏DLQ מבודד." },
+  mnemonic: { en: "\"One gets it, all get it, or all can rewind it\" — work queue, pub/sub, log. Then add: priority jumps, delay waits, FIFO orders per key, DLQ quarantines.", he: "\"אחד מקבל, כולם מקבלים, או כולם יכולים להריץ אחורה\" — work queue, pub/sub, log. ואז: priority עוקף, delay מחכה, FIFO מסדר לפי key, DLQ מבודד." },
   pitfalls: [
     { en: "Using Redis PUB/SUB (or core NATS) for events that must not be lost — subscribers that are down or slow simply miss them.", he: "להשתמש ב-Redis PUB/SUB (או core NATS) ל-events שאסור לאבד — subscribers שלמטה או איטיים פשוט מפספסים אותם." },
     { en: "Visibility timeout shorter than processing time: the message reappears and a second worker processes it while the first is still running.", he: "Visibility timeout קצר מזמן העיבוד: ההודעה חוזרת ו-worker שני מעבד אותה בזמן שהראשון עוד רץ." },
@@ -668,17 +668,17 @@ producer              publisher                  producer ─▶ [p0|0 1 2 3 4 5
     { q: { en: "SQS or Kafka for a new order-processing pipeline? Walk through the decision.", he: "SQS או Kafka ל-pipeline חדש של עיבוד הזמנות? עבור על ההחלטה." },
       a: { en: "Ask: how many independent consumers now and later? Need replay/backfill? Throughput? Per-message delay/retry/DLQ? Team ops capacity? If it's tasks with 1–3 consumers, per-message retries and no replay → SNS+SQS (zero ops, DLQ built in). If many teams will consume the same order events, need replay for new projections/CDC, or 100k+ msg/s → Kafka (managed), keyed by order_id for per-order ordering, with retry topics and DLQ built by hand.", he: "שואלים: כמה consumers עצמאיים עכשיו ובעתיד? צריך replay/backfill? throughput? השהיה/retry/DLQ לכל הודעה? יכולת תפעול של הצוות? אם אלה משימות עם 1–3 consumers, retries לכל הודעה ובלי replay ← SNS+SQS (בלי תפעול, DLQ מובנה). אם הרבה צוותים יצרכו את אותם events, צריך replay ל-projections חדשים/CDC, או 100k+ הודעות בשנייה ← Kafka (מנוהל), עם key לפי order_id לסדר לכל הזמנה, ו-retry topics ו-DLQ שבונים לבד." } },
     { q: { en: "How do you implement retries with delay in Kafka, which has no per-message delay?", he: "איך מממשים retries עם השהיה ב-Kafka, שאין בו delay להודעה?" },
-      a: { en: "Retry topics: on failure publish to orders.retry.1m (then .10m, .1h) with attempt count in headers; a consumer on each retry topic pauses until the message's due time before processing; after the last tier → orders.dlq. Commit the original offset so the main partition isn't blocked. (Spring Kafka and Uber's pattern work this way.) Note it breaks per-key ordering.", he: "Retry topics: בכשל מפרסמים ל-orders.retry.1m (ואחר כך ‎.10m, ‎.1h) עם מספר הניסיון ב-headers; consumer על כל retry topic ממתין עד זמן היעד של ההודעה לפני העיבוד; אחרי השלב האחרון ← orders.dlq. עושים commit ל-offset המקורי כדי שה-partition הראשי לא ייחסם. (Spring Kafka והתבנית של Uber עובדים ככה.) שים לב שזה שובר סדר לכל key." } }
+      a: { en: "Retry topics: on failure publish to orders.retry.1m (then .10m, .1h) with attempt count in headers; a consumer on each retry topic pauses until the message's due time before processing; after the last tier → orders.dlq. Commit the original offset so the main partition isn't blocked. (Spring Kafka and Uber's pattern work this way.) Note it breaks per-key ordering.", he: "Retry topics: בכשל מפרסמים ל-orders.retry.1m (ואחר כך .10m, .1h) עם מספר הניסיון ב-headers; consumer על כל retry topic ממתין עד זמן היעד של ההודעה לפני העיבוד; אחרי השלב האחרון ← orders.dlq. עושים commit ל-offset המקורי כדי שה-partition הראשי לא ייחסם. (Spring Kafka והתבנית של Uber עובדים ככה.) שים לב שזה שובר סדר לכל key." } }
   ],
   quiz: [
     { q: { en: "You need a new analytics service to process the last 7 days of order events. Which kind fits?", he: "צריך ששירות אנליטיקה חדש יעבד את 7 הימים האחרונים של events הזמנות. איזה סוג מתאים?" },
-      options: [ { en: "Work queue (SQS standard)", he: "Work queue ‏(SQS standard)" }, { en: "Log/stream with retention (Kafka)", he: "Log/stream עם retention ‏(Kafka)" }, { en: "Redis PUB/SUB", he: "Redis PUB/SUB" }, { en: "Priority queue", he: "Priority queue" } ],
+      options: [ { en: "Work queue (SQS standard)", he: "Work queue (SQS standard)" }, { en: "Log/stream with retention (Kafka)", he: "Log/stream עם retention (Kafka)" }, { en: "Redis PUB/SUB", he: "Redis PUB/SUB" }, { en: "Priority queue", he: "Priority queue" } ],
       answer: 1, explain: { en: "Only a retained log lets a new consumer group start from an older offset/time.", he: "רק log עם retention מאפשר ל-consumer group חדש להתחיל מ-offset/זמן ישן." } },
     { q: { en: "What happens if an SQS consumer takes longer than the visibility timeout?", he: "מה קורה אם consumer של SQS לוקח יותר זמן מה-visibility timeout?" },
       options: [ { en: "The message is deleted", he: "ההודעה נמחקת" }, { en: "The message becomes visible again and may be processed concurrently by another consumer", he: "ההודעה חוזרת להיות גלויה ועלולה להיות מעובדת במקביל ע\"י consumer אחר" }, { en: "SQS extends it automatically", he: "SQS מאריך אוטומטית" }, { en: "It goes straight to the DLQ", he: "היא עוברת ישר ל-DLQ" } ],
       answer: 1, explain: { en: "SQS doesn't know you're still working; extend visibility or size the timeout to ~6× p99.", he: "SQS לא יודע שאתה עוד עובד; מאריכים את ה-visibility או קובעים timeout של בערך פי 6 מ-p99." } },
     { q: { en: "How do you get strict ordering for each customer while keeping high parallelism?", he: "איך מקבלים סדר קשיח לכל לקוח ועדיין מקביליות גבוהה?" },
-      options: [ { en: "Single partition / single consumer", he: "Partition אחד / consumer אחד" }, { en: "Use customer_id as the partition key / MessageGroupId", he: "להשתמש ב-customer_id כ-partition key / ‏MessageGroupId" }, { en: "Random keys", he: "Keys אקראיים" }, { en: "Priority queue", he: "Priority queue" } ],
+      options: [ { en: "Single partition / single consumer", he: "Partition אחד / consumer אחד" }, { en: "Use customer_id as the partition key / MessageGroupId", he: "להשתמש ב-customer_id כ-partition key / MessageGroupId" }, { en: "Random keys", he: "Keys אקראיים" }, { en: "Priority queue", he: "Priority queue" } ],
       answer: 1, explain: { en: "Same key → same partition/group → ordered; different customers spread across partitions in parallel.", he: "אותו key ← אותו partition/group ← מסודר; לקוחות שונים מתפזרים על partitions במקביל." } },
     { q: { en: "Which is the most important metric to alert on for a work queue?", he: "על איזה metric הכי חשוב להתריע בתור עבודה?" },
       options: [ { en: "Number of producers", he: "מספר ה-producers" }, { en: "Age of the oldest message (plus DLQ depth > 0)", he: "הגיל של ההודעה הכי ישנה (ועוד DLQ depth > 0)" }, { en: "Message size", he: "גודל ההודעה" }, { en: "Broker CPU only", he: "רק CPU של ה-broker" } ],
@@ -720,12 +720,12 @@ INFRA.lessons.push({
         he: `<ul>
 <li><strong>הגנה על קיבולת</strong>: ה-DB מחזיק 5,000 QPS; לולאה באגית של client ששולחת 50,000 לא אמורה להפיל את כולם.</li>
 <li><strong>הוגנות / noisy neighbors</strong>: במערכות multi-tenant, ה-import של לקוח A לא אמור להרעיב את התעבורה האינטראקטיבית של לקוח B.</li>
-<li><strong>שליטה בעלויות</strong>: כל קריאה ל-LLM, ‏SMS (≈$0.008–0.05 כל אחד) או שאילתת מפות עולה כסף; מגבלה היא תקציב.</li>
-<li><strong>ניצול לרעה ואבטחה</strong>: credential stuffing (הגבלת ניסיונות login לפי IP <em>וגם</em> לפי שם משתמש), scraping, הונאת OTP/SMS pumping, ‏enumeration.</li>
+<li><strong>שליטה בעלויות</strong>: כל קריאה ל-LLM, SMS (≈$0.008–0.05 כל אחד) או שאילתת מפות עולה כסף; מגבלה היא תקציב.</li>
+<li><strong>ניצול לרעה ואבטחה</strong>: credential stuffing (הגבלת ניסיונות login לפי IP <em>וגם</em> לפי שם משתמש), scraping, הונאת OTP/SMS pumping, enumeration.</li>
 <li><strong>Tiers מסחריים</strong>: חינם = 60 בקשות לדקה, pro = 1,000 — ה-limiter הוא חלק מהמוצר.</li>
 </ul>
-<p>מחליטים על ה-<strong>key</strong> (API key, ‏user id, ‏tenant, ‏IP, ‏IP+route, גלובלי), על ה-<strong>יחידה</strong> (בקשות, tokens, bytes, נקודות עלות — GraphQL של GitHub גובה נקודות לפי מורכבות ה-query; ‏APIs של LLM מגבילים tokens לדקה), ועל ה-<strong>חלון</strong>. Quota (10,000 ליום, חיוב) ו-throttle (20 לשנייה, הגנה) הן מגבלות שונות ובדרך כלל יש את שתיהן.</p>
-<blockquote>💡 מהשטח: GitHub REST = 5,000 בקשות לשעה ל-token; ‏Stripe ≈ 100 קריאה + 100 כתיבה בשנייה ב-live mode; ‏OpenAI/Anthropic מגבילים גם בקשות לדקה וגם tokens לדקה לכל tier. קרא את המגבלות של הספקים לפני שאתה מתכנן, ופרסם את שלך.</blockquote>`
+<p>מחליטים על ה-<strong>key</strong> (API key, user id, tenant, IP, IP+route, גלובלי), על ה-<strong>יחידה</strong> (בקשות, tokens, bytes, נקודות עלות — GraphQL של GitHub גובה נקודות לפי מורכבות ה-query; APIs של LLM מגבילים tokens לדקה), ועל ה-<strong>חלון</strong>. Quota (10,000 ליום, חיוב) ו-throttle (20 לשנייה, הגנה) הן מגבלות שונות ובדרך כלל יש את שתיהן.</p>
+<blockquote>💡 מהשטח: GitHub REST = 5,000 בקשות לשעה ל-token; Stripe ≈ 100 קריאה + 100 כתיבה בשנייה ב-live mode; OpenAI/Anthropic מגבילים גם בקשות לדקה וגם tokens לדקה לכל tier. קרא את המגבלות של הספקים לפני שאתה מתכנן, ופרסם את שלך.</blockquote>`
       }
     },
     {
@@ -788,7 +788,7 @@ class TokenBucket:
 def sliding_allowed(prev_count, curr_count, elapsed_in_window, window, limit):
     est = prev_count * (1 - elapsed_in_window / window) + curr_count
     return est &lt; limit</pre>
-<blockquote>💡 מהשטח: AWS API Gateway ורוב ה-APIs בענן משתמשים ב-token bucket ‏("rate" + "burst"); ‏<code>limit_req</code> של NGINX הוא leaky bucket (ו-<code>burst=</code> עם <code>nodelay</code> הופכים אותו לדומה ל-token bucket); ‏Redis-cell וה-limiter של Stripe משתמשים ב-GCRA/token bucket; ‏Cloudflare משתמשים ב-sliding window counters בקצה.</blockquote>`
+<blockquote>💡 מהשטח: AWS API Gateway ורוב ה-APIs בענן משתמשים ב-token bucket ("rate" + "burst"); <code>limit_req</code> של NGINX הוא leaky bucket (ו-<code>burst=</code> עם <code>nodelay</code> הופכים אותו לדומה ל-token bucket); Redis-cell וה-limiter של Stripe משתמשים ב-GCRA/token bucket; Cloudflare משתמשים ב-sliding window counters בקצה.</blockquote>`
       }
     },
     {
@@ -812,7 +812,7 @@ return { allowed, math.floor(tokens) }</pre>
 2) (integer) 19     # tokens left</pre>
 <p>Design decisions: use the <strong>server's</strong> clock consistently (or Redis <code>TIME</code>), shard keys across a Redis Cluster (hash tags if one script touches several keys), and decide the <strong>failure mode</strong>: if Redis is down, fail-open (serve, risk overload) for normal APIs, fail-closed for login/SMS/payments where abuse is costly.</p>
 <blockquote>⚠️ Production tip: a hot key (one giant tenant) can make a single Redis shard the bottleneck. Mitigate with local pre-filtering, splitting the key into sub-buckets, or a per-pod local cache of "this key is currently blocked until T".</blockquote>`,
-        he: `<p>עם 30 pods של API, ‏limiter בזיכרון של כל pod עם 100 לשנייה אומר שהמגבלה האמיתית היא 3,000 לשנייה ומשתנה עם ה-autoscaling. אפשרויות: (1) <strong>store מרכזי</strong> — Redis, אטומי דרך Lua (סבב אחד, ~0.3ms באותו region); (2) <strong>limiter מקומי עם limit/N</strong> — זול, מקורב, מתעדכן כשה-pods משתנים; (3) <strong>היברידי</strong> — מנות tokens מקומיות שמוחכרות משירות מרכזי (Envoy global rate limit service, ה-ratelimit של Lyft).</p>
+        he: `<p>עם 30 pods של API, limiter בזיכרון של כל pod עם 100 לשנייה אומר שהמגבלה האמיתית היא 3,000 לשנייה ומשתנה עם ה-autoscaling. אפשרויות: (1) <strong>store מרכזי</strong> — Redis, אטומי דרך Lua (סבב אחד, ~0.3ms באותו region); (2) <strong>limiter מקומי עם limit/N</strong> — זול, מקורב, מתעדכן כשה-pods משתנים; (3) <strong>היברידי</strong> — מנות tokens מקומיות שמוחכרות משירות מרכזי (Envoy global rate limit service, ה-ratelimit של Lyft).</p>
 <pre>-- token_bucket.lua  KEYS[1]=bucket  ARGV: rate_per_s, capacity, now_ms, cost
 local rate, cap = tonumber(ARGV[1]), tonumber(ARGV[2])
 local now, cost = tonumber(ARGV[3]), tonumber(ARGV[4])
@@ -861,8 +861,8 @@ server {
 }</pre>`,
         he: `<table>
 <tr><th>שכבה</th><th>מה מגבילים</th><th>דוגמה</th></tr>
-<tr><td>Edge / CDN / WAF</td><td>הצפות לפי IP, בוטים, DDoS ב-L7</td><td>Cloudflare rate limiting rules, ‏AWS WAF rate-based rule (לכל 5 דקות)</td></tr>
-<tr><td>API gateway / ingress</td><td>לפי API key / tenant / תוכנית</td><td>Kong, ‏Apigee, ‏usage plans ב-AWS API Gateway, ‏NGINX ‏<code>limit_req</code></td></tr>
+<tr><td>Edge / CDN / WAF</td><td>הצפות לפי IP, בוטים, DDoS ב-L7</td><td>Cloudflare rate limiting rules, AWS WAF rate-based rule (לכל 5 דקות)</td></tr>
+<tr><td>API gateway / ingress</td><td>לפי API key / tenant / תוכנית</td><td>Kong, Apigee, usage plans ב-AWS API Gateway, NGINX <code>limit_req</code></td></tr>
 <tr><td>Service</td><td>חוקים עסקיים למשתמש, endpoints יקרים, concurrency</td><td>"5 איפוסי סיסמה לשעה", "מקסימום 2 exports במקביל ל-tenant"</td></tr>
 <tr><td>לפני כל תלות</td><td>הגנה על DB / downstream / quotas של ספקים</td><td>Limiter בצד ה-client כדי להישאר מתחת ל-100 הודעות לשנייה של Twilio</td></tr>
 </table>
@@ -874,7 +874,7 @@ Content-Type: application/problem+json
 
 {"type":"https://api.example.com/errors/rate-limited","title":"Too many requests",
  "detail":"Limit 100 requests per 60s for key ak_...c123. Retry in 12s."}</pre>
-<p>(ה-headers של IETF ‏<code>RateLimit</code>/<code>RateLimit-Policy</code> מחליפים את השלישייה הישנה <code>X-RateLimit-Limit/Remaining/Reset</code> ש-GitHub ורבים אחרים עדיין שולחים.) משתמשים ב-<strong>429</strong> כש-client חורג מהמגבלה שלו; ‏<strong>503</strong> + Retry-After כש<em>אתה</em> בעומס בלי קשר ל-client.</p>
+<p>(ה-headers של IETF <code>RateLimit</code>/<code>RateLimit-Policy</code> מחליפים את השלישייה הישנה <code>X-RateLimit-Limit/Remaining/Reset</code> ש-GitHub ורבים אחרים עדיין שולחים.) משתמשים ב-<strong>429</strong> כש-client חורג מהמגבלה שלו; <strong>503</strong> + Retry-After כש<em>אתה</em> בעומס בלי קשר ל-client.</p>
 <pre># NGINX: 10 r/s per IP, burst 20 served immediately, excess -&gt; 429
 limit_req_zone $binary_remote_addr zone=perip:10m rate=10r/s;
 server {
@@ -896,9 +896,9 @@ server {
 </ul>
 <p><strong>Being a good client</strong> of someone else's limit: read their headers, pace yourself proactively with your own token bucket set slightly below their limit, back off with jitter on 429, honor Retry-After, batch requests, cache responses, and spread scheduled jobs (don't fire everything at :00).</p>
 <blockquote>💡 Real world: Google SRE's "client-side throttling" has clients track their own accept ratio and locally reject with probability max(0, (requests − K×accepts)/(requests+1)) — overloaded backends stop receiving traffic that would be rejected anyway. See <code>#/lesson/staff-overload-metastable</code>.</blockquote>`,
-        he: `<p>קצב (בקשות לשנייה) הוא יחידה שגויה כשעלות הבקשות משתנה: 100 בקשות לשנייה של lookups של 5ms זה קל, 100 לשנייה של דוחות של 3 שניות ממיס אותך. <strong>Concurrency limiting</strong> מגביל עבודה in-flight (semaphore / bulkhead): לפי חוק Little, ‏in-flight = throughput × latency, כך שאם ה-latency עולה, ה-limiter אוטומטית מקבל פחות בקשות לשנייה.</p>
+        he: `<p>קצב (בקשות לשנייה) הוא יחידה שגויה כשעלות הבקשות משתנה: 100 בקשות לשנייה של lookups של 5ms זה קל, 100 לשנייה של דוחות של 3 שניות ממיס אותך. <strong>Concurrency limiting</strong> מגביל עבודה in-flight (semaphore / bulkhead): לפי חוק Little, in-flight = throughput × latency, כך שאם ה-latency עולה, ה-limiter אוטומטית מקבל פחות בקשות לשנייה.</p>
 <ul>
-<li><strong>Adaptive concurrency</strong> (‏<code>concurrency-limits</code> של Netflix, ה-adaptive concurrency filter של Envoy): מודדים latency, מגדילים את המגבלה כל עוד ה-latency קרוב למינימום (בסגנון TCP-Vegas/AIMD), ומקטינים כשתורים נבנים. בלי מספר קסם שמכוונים ידנית.</li>
+<li><strong>Adaptive concurrency</strong> (<code>concurrency-limits</code> של Netflix, ה-adaptive concurrency filter של Envoy): מודדים latency, מגדילים את המגבלה כל עוד ה-latency קרוב למינימום (בסגנון TCP-Vegas/AIMD), ומקטינים כשתורים נבנים. בלי מספר קסם שמכוונים ידנית.</li>
 <li><strong>Load shedding לפי עדיפות</strong>: בעומס, זורקים קודם את התעבורה הכי פחות חשובה — סנכרון ברקע &lt; prefetch &lt; גלישה &lt; checkout &lt; health checks. דוחים מוקדם (בקצה) ובזול; בקשה שנדחתה צריכה לעלות ~1% מבקשה שקיבלה שירות.</li>
 <li><strong>Deadline propagation</strong>: זורקים עבודה שה-caller שלה כבר ויתר (gRPC deadlines) — זה בזבוז טהור בזמן עומס.</li>
 </ul>
@@ -920,7 +920,7 @@ server {
     { cmd: "for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code} ' http://localhost:8080/api/; done",
       what: { en: "Hammer an NGINX endpoint with limit_req configured: watch 200s turn into 429s once the burst is used up.", he: "מפציצים endpoint של NGINX עם limit_req: רואים איך 200 הופכים ל-429 אחרי שה-burst נגמר." } },
     { cmd: "curl -sI https://api.github.com/rate_limit | grep -i ratelimit",
-      what: { en: "See a real provider's limit headers: x-ratelimit-limit, -remaining, -used, -reset (epoch seconds).", he: "רואים את ה-headers של ספק אמיתי: x-ratelimit-limit, ‏-remaining, ‏-used, ‏-reset (שניות epoch)." } },
+      what: { en: "See a real provider's limit headers: x-ratelimit-limit, -remaining, -used, -reset (epoch seconds).", he: "רואים את ה-headers של ספק אמיתי: x-ratelimit-limit, -remaining, -used, -reset (שניות epoch)." } },
     { cmd: "redis-cli --eval token_bucket.lua rl:apikey:abc123 , 10 20 $(date +%s%3N) 1",
       what: { en: "Run the Lua token bucket repeatedly; tokens drop by 1 per call and refill at 10/s. Try cost=5 for an expensive endpoint.", he: "מריצים את ה-token bucket ב-Lua שוב ושוב; ה-tokens יורדים ב-1 בכל קריאה ומתמלאים ב-10 לשנייה. נסה cost=5 ל-endpoint יקר." } },
     { cmd: "hey -z 20s -q 50 -c 10 http://localhost:8080/api/orders",
@@ -935,7 +935,7 @@ server {
   ],
   interview: [
     { q: { en: "Design a rate limiter for a public API with free and paid tiers across 3 regions.", he: "תכנן rate limiter ל-API ציבורי עם tiers חינמי ובתשלום על פני 3 regions." },
-      a: { en: "Key = API key; policy from the plan (cached config). Token bucket per key in a regional Redis cluster via Lua (sub-ms), enforced at the gateway. Per-region limits = global/3 or dynamic shares synced every few seconds — exact global counting across regions costs 50–150 ms per request, not worth it. Fail-open on Redis errors with a local fallback limiter. Return 429 + Retry-After + RateLimit headers. Separate daily quotas counted async for billing. Edge WAF per-IP limits against floods, and metrics on rejections per key to spot abuse or customers who need an upgrade.", he: "Key = API key; ה-policy מהתוכנית (config ב-cache). ‏Token bucket לכל key ב-Redis cluster אזורי דרך Lua (פחות ממילישנייה), נאכף ב-gateway. מגבלה לכל region = גלובלי/3 או נתחים דינמיים שמסונכרנים כל כמה שניות — ספירה גלובלית מדויקת בין regions עולה 50–150ms לבקשה, לא שווה. Fail-open בשגיאות Redis עם limiter מקומי כגיבוי. מחזירים 429 + Retry-After + RateLimit headers. Quotas יומיות נפרדות שנספרות async לחיוב. מגבלות WAF לפי IP בקצה נגד הצפות, ו-metrics על דחיות לפי key כדי לזהות ניצול לרעה או לקוחות שצריכים שדרוג." } },
+      a: { en: "Key = API key; policy from the plan (cached config). Token bucket per key in a regional Redis cluster via Lua (sub-ms), enforced at the gateway. Per-region limits = global/3 or dynamic shares synced every few seconds — exact global counting across regions costs 50–150 ms per request, not worth it. Fail-open on Redis errors with a local fallback limiter. Return 429 + Retry-After + RateLimit headers. Separate daily quotas counted async for billing. Edge WAF per-IP limits against floods, and metrics on rejections per key to spot abuse or customers who need an upgrade.", he: "Key = API key; ה-policy מהתוכנית (config ב-cache). Token bucket לכל key ב-Redis cluster אזורי דרך Lua (פחות ממילישנייה), נאכף ב-gateway. מגבלה לכל region = גלובלי/3 או נתחים דינמיים שמסונכרנים כל כמה שניות — ספירה גלובלית מדויקת בין regions עולה 50–150ms לבקשה, לא שווה. Fail-open בשגיאות Redis עם limiter מקומי כגיבוי. מחזירים 429 + Retry-After + RateLimit headers. Quotas יומיות נפרדות שנספרות async לחיוב. מגבלות WAF לפי IP בקצה נגד הצפות, ו-metrics על דחיות לפי key כדי לזהות ניצול לרעה או לקוחות שצריכים שדרוג." } },
     { q: { en: "Token bucket vs leaky bucket — when would you choose each?", he: "Token bucket מול leaky bucket — מתי תבחר כל אחד?" },
       a: { en: "Token bucket when you want to allow short bursts but cap the average (APIs, user actions). Leaky bucket when the downstream needs a smooth constant rate and you'd rather queue than reject (sending to an SMS provider at exactly 100/s, network traffic shaping).", he: "Token bucket כשרוצים לאפשר פיקים קצרים אבל להגביל את הממוצע (APIs, פעולות משתמש). Leaky bucket כשה-downstream צריך קצב קבוע וחלק ועדיף להכניס לתור מאשר לדחות (שליחה לספק SMS בדיוק 100 לשנייה, traffic shaping ברשת)." } }
   ],
@@ -948,7 +948,7 @@ server {
       answer: 1, explain: { en: "GCRA tracks a theoretical arrival time — minimal state, token-bucket semantics.", he: "GCRA עוקב אחרי זמן הגעה תאורטי — state מינימלי, סמנטיקה של token bucket." } },
     { q: { en: "Your Redis used by the limiter is down. What should the login endpoint do?", he: "ה-Redis של ה-limiter נפל. מה ה-endpoint של login צריך לעשות?" },
       options: [ { en: "Fail-open: allow everything", he: "Fail-open: לאשר הכול" }, { en: "Fail-closed or use a strict local fallback limit — abuse here is costly", he: "Fail-closed או מגבלה מקומית קשוחה כגיבוי — ניצול לרעה כאן יקר" }, { en: "Restart the pods", he: "להפעיל מחדש את ה-pods" }, { en: "Disable TLS", he: "לבטל TLS" } ],
-      answer: 1, explain: { en: "Security-sensitive endpoints (login, OTP/SMS, payments) should not become unlimited during a limiter outage.", he: "Endpoints רגישים לאבטחה (login, ‏OTP/SMS, תשלומים) לא אמורים להפוך לבלתי מוגבלים בזמן תקלה ב-limiter." } },
+      answer: 1, explain: { en: "Security-sensitive endpoints (login, OTP/SMS, payments) should not become unlimited during a limiter outage.", he: "Endpoints רגישים לאבטחה (login, OTP/SMS, תשלומים) לא אמורים להפוך לבלתי מוגבלים בזמן תקלה ב-limiter." } },
     { q: { en: "Why are concurrency limits better than rate limits for an endpoint whose latency varies from 10 ms to 10 s?", he: "למה concurrency limits עדיפים על rate limits ל-endpoint שה-latency שלו נע בין 10ms ל-10 שניות?" },
       options: [ { en: "They are easier to implement in CSS", he: "קל יותר לממש אותם ב-CSS" }, { en: "They cap in-flight work, so admitted throughput automatically drops when latency rises (Little's law)", he: "הם מגבילים עבודה in-flight, אז ה-throughput המתקבל יורד אוטומטית כשה-latency עולה (חוק Little)" }, { en: "They never reject requests", he: "הם אף פעם לא דוחים בקשות" }, { en: "They don't need any state", he: "הם לא צריכים state" } ],
       answer: 1, explain: { en: "In-flight = throughput × latency; capping in-flight bounds resource use regardless of per-request cost.", he: "In-flight = throughput × latency; הגבלת ה-in-flight חוסמת את צריכת המשאבים בלי קשר לעלות של כל בקשה." } }
@@ -963,10 +963,10 @@ INFRA.lessons.push({
   icon: "🧩",
   level: 3,
   minutes: 17,
-  title: { en: "Depending on Third-Party Providers: Timeouts, Breakers, Fallbacks & SLA Math", he: "תלות בספקים חיצוניים: timeouts, ‏circuit breakers, ‏fallbacks וחשבון SLA" },
+  title: { en: "Depending on Third-Party Providers: Timeouts, Breakers, Fallbacks & SLA Math", he: "תלות בספקים חיצוניים: timeouts, circuit breakers, fallbacks וחשבון SLA" },
   tldr: {
     en: "Every external provider (payments, SMS, email, maps, LLMs, auth) is a part of your system you don't control: bound how long you wait, how much you retry and how far its failure spreads, decide in advance what you do without it, and do the availability math before you promise an SLA.",
-    he: "כל ספק חיצוני (תשלומים, SMS, מייל, מפות, LLMs, ‏auth) הוא חלק מהמערכת שלך שאתה לא שולט בו: מגבילים כמה זמן מחכים, כמה עושים retry ועד כמה הכשל שלו מתפשט, מחליטים מראש מה עושים בלעדיו, ועושים את חשבון הזמינות לפני שמבטיחים SLA."
+    he: "כל ספק חיצוני (תשלומים, SMS, מייל, מפות, LLMs, auth) הוא חלק מהמערכת שלך שאתה לא שולט בו: מגבילים כמה זמן מחכים, כמה עושים retry ועד כמה הכשל שלו מתפשט, מחליטים מראש מה עושים בלעדיו, ועושים את חשבון הזמינות לפני שמבטיחים SLA."
   },
   analogy: {
     en: "A restaurant that depends on suppliers. You don't wait at the door all night for the fish truck (timeout). If the fish supplier failed the last 5 deliveries, you stop calling them for a while and take fish off the menu (circuit breaker + graceful degradation). You keep two vegetable suppliers so one strike doesn't close you (multi-provider). Fish and vegetables come through separate doors, so a fish-truck jam doesn't block the vegetables (bulkhead). And before promising guests 'open every day', you check how reliable all your suppliers are together — because you're only as open as the weakest link.",
@@ -986,15 +986,15 @@ INFRA.lessons.push({
 </table>
 <p>Lessons: (1) you cannot promise a higher SLA than your <em>synchronous critical path</em> allows; (2) the cheapest availability boost is <strong>removing dependencies from the critical path</strong> (async, cache, optional); (3) redundancy only helps if failures are independent — two "different" providers on the same cloud region, or both resold from the same SMS aggregator, fail together.</p>
 <blockquote>💡 Real world: vendor SLAs are <em>refund policies</em>, not engineering guarantees: "99.9% or 10% service credit". Their status page is often green while your calls fail from your region. Measure the provider yourself (per-dependency SLIs) and design for the reality you observe.</blockquote>`,
-        he: `<p><strong>בטור</strong> (כולם חייבים לעבוד): A = A₁ × A₂ × … × Aₙ. ‏<strong>במקביל</strong> (מספיק אחד, כשלים בלתי תלויים): A = 1 − (1 − A₁)(1 − A₂)…</p>
+        he: `<p><strong>בטור</strong> (כולם חייבים לעבוד): A = A₁ × A₂ × … × Aₙ. <strong>במקביל</strong> (מספיק אחד, כשלים בלתי תלויים): A = 1 − (1 − A₁)(1 − A₂)…</p>
 <table>
 <tr><th>תצורה</th><th>חישוב</th><th>זמינות</th><th>Downtime לחודש</th></tr>
 <tr><td>השירות שלך לבד</td><td>0.9995</td><td>99.95%</td><td>~22 דק'</td></tr>
-<tr><td>+ PSP לתשלומים (99.95%), ‏SMS ‏(99.9%), מפות (99.9%) כולם סינכרוניים ב-checkout</td><td>0.9995 × 0.9995 × 0.999 × 0.999</td><td>≈ 99.70%</td><td>~2.2 שעות</td></tr>
+<tr><td>+ PSP לתשלומים (99.95%), SMS (99.9%), מפות (99.9%) כולם סינכרוניים ב-checkout</td><td>0.9995 × 0.9995 × 0.999 × 0.999</td><td>≈ 99.70%</td><td>~2.2 שעות</td></tr>
 <tr><td>אותו דבר, אבל SMS ומפות async/אופציונליים</td><td>0.9995 × 0.9995</td><td>≈ 99.90%</td><td>~43 דק'</td></tr>
 <tr><td>שני PSPs עם failover (99.95% כל אחד)</td><td>1 − 0.0005²</td><td>≈ 99.99997% (בתיאוריה)</td><td>שניות — אם ה-failover עובד והכשלים בלתי תלויים</td></tr>
 </table>
-<p>מסקנות: (1) אי אפשר להבטיח SLA גבוה ממה שה-<em>critical path הסינכרוני</em> מאפשר; (2) השיפור הכי זול בזמינות הוא <strong>להוציא תלויות מה-critical path</strong> (async, ‏cache, אופציונלי); (3) redundancy עוזר רק אם הכשלים בלתי תלויים — שני ספקים "שונים" על אותו region בענן, או ששניהם מוכרים מחדש את אותו SMS aggregator, נופלים יחד.</p>
+<p>מסקנות: (1) אי אפשר להבטיח SLA גבוה ממה שה-<em>critical path הסינכרוני</em> מאפשר; (2) השיפור הכי זול בזמינות הוא <strong>להוציא תלויות מה-critical path</strong> (async, cache, אופציונלי); (3) redundancy עוזר רק אם הכשלים בלתי תלויים — שני ספקים "שונים" על אותו region בענן, או ששניהם מוכרים מחדש את אותו SMS aggregator, נופלים יחד.</p>
 <blockquote>💡 מהשטח: SLAs של ספקים הם <em>מדיניות החזרים</em>, לא הבטחה הנדסית: "99.9% או 10% זיכוי". דף הסטטוס שלהם לעתים קרובות ירוק בזמן שהקריאות שלך נכשלות מה-region שלך. מודדים את הספק בעצמך (SLIs לכל תלות) ומתכננים לפי המציאות שרואים.</blockquote>`
       }
     },
@@ -1016,10 +1016,10 @@ psp = httpx.Client(
     limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
 )</pre>
 <blockquote>⚠️ Production tip: payment authorizations are the exception to "short timeouts" — a timed-out charge is in an <em>unknown</em> state. Use a generous timeout, an idempotency key, and a status-check/reconciliation path ("GET payment by my reference") rather than blindly retrying or assuming failure.</blockquote>`,
-        he: `<p>ה-timeout ברירת המחדל של הרבה HTTP clients הוא <strong>אינסופי</strong> (‏<code>requests</code> בפייתון, ‏<code>http.Client{}</code> ב-Go) או ארוך מאוד (ב-Java לרוב 0 = לנצח). ספק שנתקע בלי להיכשל ימצה את ה-threads/connections שלך ויפיל אותך — תלות איטית גרועה מתלות מתה.</p>
+        he: `<p>ה-timeout ברירת המחדל של הרבה HTTP clients הוא <strong>אינסופי</strong> (<code>requests</code> בפייתון, <code>http.Client{}</code> ב-Go) או ארוך מאוד (ב-Java לרוב 0 = לנצח). ספק שנתקע בלי להיכשל ימצה את ה-threads/connections שלך ויפיל אותך — תלות איטית גרועה מתלות מתה.</p>
 <ul>
 <li><strong>Connect timeout</strong> קצר (0.5–2 שניות): endpoint בריא מקבל TCP+TLS מהר.</li>
-<li><strong>Read/response timeout</strong> לפי ה-p99 שנמדד אצל הספק + מרווח (למשל p99 = 800ms ← ‏2 שניות), לא לפי תקווה.</li>
+<li><strong>Read/response timeout</strong> לפי ה-p99 שנמדד אצל הספק + מרווח (למשל p99 = 800ms ← 2 שניות), לא לפי תקווה.</li>
 <li><strong>Deadline / budget כולל</strong>: לבקשת המשתמש יש 3 שניות בסך הכול; אם עברו 2.5 — לא מתחילים קריאה של 2 שניות, נכשלים מהר או עושים degrade. מעבירים deadlines הלאה.</li>
 <li><strong>Retries</strong>: רק לפעולות אידמפוטנטיות (או עם idempotency key — ראה <code>#/lesson/pr-idempotency</code>), מקסימום 2–3, exponential backoff + jitter, לכבד 429/Retry-After, ו-retry budget. Hedged requests (לשלוח עותק שני אחרי p95) רק לקריאות אידמפוטנטיות.</li>
 </ul>
@@ -1030,7 +1030,7 @@ psp = httpx.Client(
     timeout=httpx.Timeout(connect=1.0, read=2.5, write=2.0, pool=0.5),
     limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
 )</pre>
-<blockquote>⚠️ טיפ לפרודקשן: אישורי תשלום הם היוצא מן הכלל ל-"timeouts קצרים" — חיוב שהגיע ל-timeout נמצא במצב <em>לא ידוע</em>. משתמשים ב-timeout נדיב, ‏idempotency key, ונתיב בדיקת סטטוס/reconciliation ‏("GET payment by my reference") במקום retry עיוור או הנחה שזה נכשל.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אישורי תשלום הם היוצא מן הכלל ל-"timeouts קצרים" — חיוב שהגיע ל-timeout נמצא במצב <em>לא ידוע</em>. משתמשים ב-timeout נדיב, idempotency key, ונתיב בדיקת סטטוס/reconciliation ("GET payment by my reference") במקום retry עיוור או הנחה שזה נכשל.</blockquote>`
       }
     },
     {
@@ -1093,11 +1093,11 @@ var pipeline = new ResiliencePipelineBuilder&lt;HttpResponseMessage&gt;()
     .AddTimeout(TimeSpan.FromSeconds(2))
     .Build();</pre>
 <p><strong>Bulkhead</strong> נותן לכל תלות pool מוגבל משלה (threads, connections, semaphore), כך ש-API מפות תקוע יכול לצרוך רק את 20 המקומות שלו — לקריאות ה-PSP של ה-checkout עדיין יש את שלהן. ב-Kubernetes אפשר ללכת רחוק יותר ולהריץ את האינטגרציה ב-deployment נפרד עם משאבים משלו.</p>
-<blockquote>💡 מהשטח: Hystrix של Netflix הפך breaker + bulkhead + fallback לכל תלות לפופולרי; היום זה חי ב-resilience4j ‏(Java), ‏Polly ‏(.NET), ו-outlier detection ו-circuit breaking של Envoy/Istio (ברמת ה-mesh, בלי תלות בשפה). ראה <code>#/lesson/arch-resilience</code> ו-<code>#/lesson/staff-service-mesh</code>.</blockquote>`
+<blockquote>💡 מהשטח: Hystrix של Netflix הפך breaker + bulkhead + fallback לכל תלות לפופולרי; היום זה חי ב-resilience4j (Java), Polly (.NET), ו-outlier detection ו-circuit breaking של Envoy/Istio (ברמת ה-mesh, בלי תלות בשפה). ראה <code>#/lesson/arch-resilience</code> ו-<code>#/lesson/staff-service-mesh</code>.</blockquote>`
       }
     },
     {
-      h: { en: "Fallbacks, degradation, async and multi-provider", he: "Fallbacks, ‏degradation, ‏async ו-multi-provider" },
+      h: { en: "Fallbacks, degradation, async and multi-provider", he: "Fallbacks, degradation, async ו-multi-provider" },
       body: {
         en: `<p>Decide the fallback <strong>per dependency, at design time</strong>, with the product owner — it's a business decision:</p>
 <table>
@@ -1136,7 +1136,7 @@ var pipeline = new ResiliencePipelineBuilder&lt;HttpResponseMessage&gt;()
       }
     },
     {
-      h: { en: "Operating a dependency: quotas, secrets, testing, monitoring, exit", he: "תפעול תלות: quotas, ‏secrets, בדיקות, ניטור ויציאה" },
+      h: { en: "Operating a dependency: quotas, secrets, testing, monitoring, exit", he: "תפעול תלות: quotas, secrets, בדיקות, ניטור ויציאה" },
       body: {
         en: `<ul>
 <li><strong>Quotas &amp; limits</strong>: know them (req/s, tokens/min, daily caps, message size) and enforce a client-side limiter slightly below; alert at 70–80% of quota; request increases <em>before</em> Black Friday — they can take days.</li>
@@ -1153,9 +1153,9 @@ sum by (dependency) (rate(http_client_requests_total[5m]))</pre>
 <blockquote>💡 Real world: when a major cloud or CDN provider has an outage, half the internet fails at once — those whose designs survived had decided "what do we do without X?" long before, and had practiced it.</blockquote>`,
         he: `<ul>
 <li><strong>Quotas ומגבלות</strong>: להכיר אותן (בקשות לשנייה, tokens לדקה, תקרות יומיות, גודל הודעה) ולאכוף limiter בצד ה-client מעט מתחת; התראה ב-70–80% מה-quota; לבקש הגדלה <em>לפני</em> Black Friday — זה יכול לקחת ימים.</li>
-<li><strong>Secrets</strong>: API keys ב-secret manager ‏(Vault, ‏AWS Secrets Manager, ‏Key Vault), אף פעם לא בקוד או ב-images; key אחד לכל סביבה ולכל שירות; תמיכה בשני keys פעילים כדי לעשות <strong>rotation</strong> בלי downtime; הגבלת keys לפי IP/scope כשהספק מאפשר.</li>
-<li><strong>בדיקות</strong>: unit tests מול fake/ממשק adapter; ‏contract tests ‏(Pact, או fixtures מוקלטים שמאומתים מול ה-OpenAPI של הספק) כדי לתפוס שינויי schema; ‏integration tests מול ה-sandbox של הספק ב-CI (לילי — sandboxes לא יציבים); ‏WireMock/Toxiproxy כדי להזריק latency, ‏500s ו-resets.</li>
-<li><strong>ניטור</strong>: RED metrics לכל תלות (קצב, שגיאות לפי קוד, latency ‏p50/p99) עם labels של ספק ו-endpoint; מצב ה-breaker כ-metric; ‏synthetic checks מכל region; הרשמה ל-status feeds של הספקים לערוץ התקלות; שורה בדשבורד לכל תלות כדי שה-on-call יוכל להגיד "זה Twilio" תוך 30 שניות.</li>
+<li><strong>Secrets</strong>: API keys ב-secret manager (Vault, AWS Secrets Manager, Key Vault), אף פעם לא בקוד או ב-images; key אחד לכל סביבה ולכל שירות; תמיכה בשני keys פעילים כדי לעשות <strong>rotation</strong> בלי downtime; הגבלת keys לפי IP/scope כשהספק מאפשר.</li>
+<li><strong>בדיקות</strong>: unit tests מול fake/ממשק adapter; contract tests (Pact, או fixtures מוקלטים שמאומתים מול ה-OpenAPI של הספק) כדי לתפוס שינויי schema; integration tests מול ה-sandbox של הספק ב-CI (לילי — sandboxes לא יציבים); WireMock/Toxiproxy כדי להזריק latency, 500s ו-resets.</li>
+<li><strong>ניטור</strong>: RED metrics לכל תלות (קצב, שגיאות לפי קוד, latency p50/p99) עם labels של ספק ו-endpoint; מצב ה-breaker כ-metric; synthetic checks מכל region; הרשמה ל-status feeds של הספקים לערוץ התקלות; שורה בדשבורד לכל תלות כדי שה-on-call יוכל להגיד "זה Twilio" תוך 30 שניות.</li>
 <li><strong>Lock-in ואסטרטגיית יציאה</strong>: להחזיק את קריאות ה-SDK של הספק מאחורי ממשק שלך, לשמור את הנתונים הקנוניים ב-DB שלך (לא רק אצל הספק), להכיר את נתיב ה-export ואת תנאי הסיום בחוזה. Lock-in הוא לא רע — הוא מחיר; דע מה אתה משלם.</li>
 <li><strong>Build מול buy</strong>: קונים את מה שלא מבדל אותך (שליחת מיילים, תשלומים, auth), אלא אם בסקייל החשבון גדול מצוות, רגולציה אוסרת, או שהמגבלות של הספק חוסמות את המוצר.</li>
 </ul>
@@ -1184,7 +1184,7 @@ sum by (dependency) (rate(http_client_requests_total[5m]))</pre>
     { cmd: "aws secretsmanager rotate-secret --secret-id prod/sms/api-key",
       what: { en: "Trigger rotation of a provider key (with a rotation Lambda that creates the new key at the vendor, then retires the old one after clients pick it up).", he: "מפעילים rotation ל-key של ספק (עם Lambda של rotation שיוצרת key חדש אצל הספק, ומבטלת את הישן אחרי שה-clients עברו)." } }
   ],
-  mnemonic: { en: "\"TRBF-M\": Timeout, Retry (bounded), Breaker, Fallback — then Measure it yourself. And: you're only as available as your synchronous path.", he: "\"TRBF-M\": ‏Timeout, ‏Retry (מוגבל), ‏Breaker, ‏Fallback — ואז Measure בעצמך. וגם: אתה זמין רק כמו הנתיב הסינכרוני שלך." },
+  mnemonic: { en: "\"TRBF-M\": Timeout, Retry (bounded), Breaker, Fallback — then Measure it yourself. And: you're only as available as your synchronous path.", he: "\"TRBF-M\": Timeout, Retry (מוגבל), Breaker, Fallback — ואז Measure בעצמך. וגם: אתה זמין רק כמו הנתיב הסינכרוני שלך." },
   pitfalls: [
     { en: "Default (infinite) HTTP client timeouts: one hanging provider exhausts every worker thread and your whole service stops — not just the feature.", he: "Timeouts ברירת מחדל (אינסופיים) ב-HTTP client: ספק אחד שנתקע ממצה את כל ה-worker threads וכל השירות נעצר — לא רק הפיצ'ר." },
     { en: "Promising customers 99.99% while checkout synchronously calls four 99.9% vendors — the math caps you near 99.6%.", he: "להבטיח ללקוחות 99.99% כשה-checkout קורא באופן סינכרוני לארבעה ספקים של 99.9% — החשבון מגביל אותך לסביבות 99.6%." },
@@ -1193,9 +1193,9 @@ sum by (dependency) (rate(http_client_requests_total[5m]))</pre>
   ],
   interview: [
     { q: { en: "Your checkout depends on a payment provider that had three outages this quarter. What do you do?", he: "ה-checkout שלך תלוי בספק תשלומים שהיו לו שלוש תקלות ברבעון. מה תעשה?" },
-      a: { en: "First measure: our own SLI per dependency, failure modes (timeouts vs 5xx vs declines), duration, regions. Short term: correct timeouts, idempotency keys, breaker with clear fallback ('pending payment' + reconciliation), alerting on PSP error ratio. Medium term: a payment abstraction with a second PSP, routing 5–10% steadily to keep it warm, normalized webhooks via an ACL, and token portability (network tokens / vault) so cards work on both. Weigh cost (fees, engineering, PCI scope) against lost revenue per outage hour, and escalate with the vendor using our data.", he: "קודם מודדים: SLI משלנו לכל תלות, סוגי כשלים (timeouts מול 5xx מול declines), משך, regions. בטווח הקצר: timeouts נכונים, idempotency keys, ‏breaker עם fallback ברור ('ממתין לתשלום' + reconciliation), התראה על יחס השגיאות של ה-PSP. בטווח הבינוני: הפשטת תשלומים עם PSP שני, ניתוב קבוע של 5–10% כדי לשמור אותו חם, ‏webhooks מנורמלים דרך ACL, וניידות tokens ‏(network tokens / vault) כדי שכרטיסים יעבדו בשניהם. שוקלים עלות (עמלות, פיתוח, היקף PCI) מול הכנסה שאבדה בכל שעת תקלה, ומסלימים מול הספק עם הנתונים שלנו." } },
+      a: { en: "First measure: our own SLI per dependency, failure modes (timeouts vs 5xx vs declines), duration, regions. Short term: correct timeouts, idempotency keys, breaker with clear fallback ('pending payment' + reconciliation), alerting on PSP error ratio. Medium term: a payment abstraction with a second PSP, routing 5–10% steadily to keep it warm, normalized webhooks via an ACL, and token portability (network tokens / vault) so cards work on both. Weigh cost (fees, engineering, PCI scope) against lost revenue per outage hour, and escalate with the vendor using our data.", he: "קודם מודדים: SLI משלנו לכל תלות, סוגי כשלים (timeouts מול 5xx מול declines), משך, regions. בטווח הקצר: timeouts נכונים, idempotency keys, breaker עם fallback ברור ('ממתין לתשלום' + reconciliation), התראה על יחס השגיאות של ה-PSP. בטווח הבינוני: הפשטת תשלומים עם PSP שני, ניתוב קבוע של 5–10% כדי לשמור אותו חם, webhooks מנורמלים דרך ACL, וניידות tokens (network tokens / vault) כדי שכרטיסים יעבדו בשניהם. שוקלים עלות (עמלות, פיתוח, היקף PCI) מול הכנסה שאבדה בכל שעת תקלה, ומסלימים מול הספק עם הנתונים שלנו." } },
     { q: { en: "Explain the three circuit-breaker states and what you'd tune.", he: "הסבר את שלושת המצבים של circuit breaker ומה היית מכוון." },
-      a: { en: "Closed (normal, counting failures), Open (fail fast + fallback for a cool-down), Half-open (a few probe calls decide). Tune: window size and minimum calls (avoid opening on 2 failures at night), failure-rate and slow-call thresholds, open duration, number of half-open probes, and what counts as failure (timeouts and 5xx yes; 4xx client errors no). Breakers are per dependency (and often per endpoint), and their state must be a metric.", he: "Closed (רגיל, סופר כשלים), ‏Open (נכשל מהר + fallback לזמן צינון), ‏Half-open (כמה קריאות בדיקה מכריעות). מכוונים: גודל החלון ומינימום קריאות (לא לפתוח על 2 כשלים בלילה), ספי כשל וקריאות איטיות, משך ה-open, מספר קריאות ה-half-open, ומה נחשב כשל (timeouts ו-5xx כן; שגיאות 4xx של ה-client לא). Breakers הם לכל תלות (ולרוב לכל endpoint), והמצב שלהם חייב להיות metric." } }
+      a: { en: "Closed (normal, counting failures), Open (fail fast + fallback for a cool-down), Half-open (a few probe calls decide). Tune: window size and minimum calls (avoid opening on 2 failures at night), failure-rate and slow-call thresholds, open duration, number of half-open probes, and what counts as failure (timeouts and 5xx yes; 4xx client errors no). Breakers are per dependency (and often per endpoint), and their state must be a metric.", he: "Closed (רגיל, סופר כשלים), Open (נכשל מהר + fallback לזמן צינון), Half-open (כמה קריאות בדיקה מכריעות). מכוונים: גודל החלון ומינימום קריאות (לא לפתוח על 2 כשלים בלילה), ספי כשל וקריאות איטיות, משך ה-open, מספר קריאות ה-half-open, ומה נחשב כשל (timeouts ו-5xx כן; שגיאות 4xx של ה-client לא). Breakers הם לכל תלות (ולרוב לכל endpoint), והמצב שלהם חייב להיות metric." } }
   ],
   quiz: [
     { q: { en: "Your service (99.95%) synchronously calls two providers at 99.9% each. Max availability?", he: "השירות שלך (99.95%) קורא באופן סינכרוני לשני ספקים של 99.9% כל אחד. מה הזמינות המקסימלית?" },
@@ -1215,7 +1215,7 @@ sum by (dependency) (rate(http_client_requests_total[5m]))</pre>
 });
 
 INFRA.glossary.push(
-  { term: "Idempotency key", track: "principal", def: { en: "A client-generated unique id sent with a non-idempotent request (e.g. Idempotency-Key header) so the server executes it once and replays the stored result on retries.", he: "מזהה ייחודי שה-client מייצר ושולח עם בקשה לא אידמפוטנטית (למשל header ‏Idempotency-Key) כדי שהשרת יבצע אותה פעם אחת ויחזיר את התוצאה השמורה ב-retries." }, lesson: "pr-idempotency" },
+  { term: "Idempotency key", track: "principal", def: { en: "A client-generated unique id sent with a non-idempotent request (e.g. Idempotency-Key header) so the server executes it once and replays the stored result on retries.", he: "מזהה ייחודי שה-client מייצר ושולח עם בקשה לא אידמפוטנטית (למשל header Idempotency-Key) כדי שהשרת יבצע אותה פעם אחת ויחזיר את התוצאה השמורה ב-retries." }, lesson: "pr-idempotency" },
   { term: "Effectively-once", track: "principal", def: { en: "At-least-once delivery combined with idempotent processing, so duplicates have no extra effect.", he: "מסירה at-least-once בשילוב עיבוד אידמפוטנטי, כך שלכפילויות אין השפעה נוספת." }, lesson: "pr-idempotency" },
   { term: "Full jitter", track: "principal", def: { en: "Backoff strategy that sleeps a random time between 0 and the exponential cap, spreading retries so clients don't retry in lockstep.", he: "אסטרטגיית backoff שישנה זמן אקראי בין 0 לתקרה האקספוננציאלית, כדי לפזר retries ושה-clients לא ינסו שוב באותו רגע." }, lesson: "pr-idempotency" },
   { term: "Webhook signature (HMAC)", track: "principal", def: { en: "A hash of the raw request body and timestamp keyed by a shared secret, letting a receiver verify a webhook's origin and reject replays.", he: "Hash של ה-body הגולמי וה-timestamp עם סוד משותף, שמאפשר למקבל לאמת את מקור ה-webhook ולדחות replays." }, lesson: "pr-integration-styles" },
@@ -1223,7 +1223,7 @@ INFRA.glossary.push(
   { term: "BFF (Backend for Frontend)", track: "principal", def: { en: "A thin backend per client type (web, mobile) that aggregates internal APIs and shapes responses for that UI.", he: "Backend דק לכל סוג client (web, מובייל) שמרכז APIs פנימיים ומעצב תשובות ל-UI הספציפי." }, lesson: "pr-integration-styles" },
   { term: "Visibility timeout", track: "principal", def: { en: "How long a received queue message stays hidden from other consumers; if not deleted in time, it is redelivered.", he: "כמה זמן הודעה שהתקבלה מתור נשארת מוסתרת מ-consumers אחרים; אם לא נמחקה בזמן — היא נמסרת שוב." }, lesson: "pr-queue-kinds" },
   { term: "Poison message", track: "principal", def: { en: "A message that fails processing every time; after N attempts it should go to a DLQ so it stops blocking or burning resources.", he: "הודעה שנכשלת בעיבוד בכל פעם; אחרי N ניסיונות היא צריכה לעבור ל-DLQ כדי שתפסיק לחסום או לשרוף משאבים." }, lesson: "pr-queue-kinds" },
-  { term: "GCRA", track: "principal", def: { en: "Generic Cell Rate Algorithm: a rate limiter storing one theoretical arrival time per key, equivalent to a token bucket.", he: "Generic Cell Rate Algorithm: ‏rate limiter ששומר זמן הגעה תאורטי אחד לכל key, שקול ל-token bucket." }, lesson: "pr-rate-limiters" },
+  { term: "GCRA", track: "principal", def: { en: "Generic Cell Rate Algorithm: a rate limiter storing one theoretical arrival time per key, equivalent to a token bucket.", he: "Generic Cell Rate Algorithm: rate limiter ששומר זמן הגעה תאורטי אחד לכל key, שקול ל-token bucket." }, lesson: "pr-rate-limiters" },
   { term: "Load shedding", track: "principal", def: { en: "Deliberately rejecting lower-priority work early and cheaply during overload so critical traffic still succeeds.", he: "דחייה מכוונת, מוקדמת וזולה של עבודה בעדיפות נמוכה בזמן עומס כדי שתעבורה קריטית עדיין תצליח." }, lesson: "pr-rate-limiters" },
-  { term: "Bulkhead", track: "principal", def: { en: "Isolating resources (threads, connections, pods) per dependency so one failing dependency can't exhaust everything.", he: "בידוד משאבים (threads, ‏connections, ‏pods) לכל תלות כך שתלות אחת שנכשלת לא תמצה הכול." }, lesson: "pr-third-party-deps" }
+  { term: "Bulkhead", track: "principal", def: { en: "Isolating resources (threads, connections, pods) per dependency so one failing dependency can't exhaust everything.", he: "בידוד משאבים (threads, connections, pods) לכל תלות כך שתלות אחת שנכשלת לא תמצה הכול." }, lesson: "pr-third-party-deps" }
 );

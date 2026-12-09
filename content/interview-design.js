@@ -24,7 +24,7 @@ window.INFRA.designs.push({
     { en: "Consistency vs availability: is it OK if a user sees stale data for a few seconds? Is losing a write ever acceptable?",
       he: "Consistency מול availability: זה בסדר שמשתמש יראה מידע לא עדכני לכמה שניות? מותר אי פעם לאבד כתיבה?" },
     { en: "Latency and availability targets: e.g. p99 &lt; 200 ms, 99.9% vs 99.99% — and single region or global?",
-      he: "יעדי latency ו-availability: למשל p99 &lt; 200ms, ‏99.9% מול 99.99% — ואזור אחד או גלובלי?" },
+      he: "יעדי latency ו-availability: למשל p99 &lt; 200ms, 99.9% מול 99.99% — ואזור אחד או גלובלי?" },
     { en: "What is explicitly out of scope? (auth, billing, analytics, admin UI) — saying it out loud saves 10 minutes.",
       he: "מה במפורש מחוץ ל-scope? (auth, billing, analytics, ממשק admin) — להגיד את זה בקול חוסך 10 דקות." }
   ],
@@ -34,15 +34,15 @@ window.INFRA.designs.push({
     { en: "Mark which ones you will design deeply and which are \"nice to have\" you will only mention.",
       he: "תסמן אילו מהם תתכנן לעומק ואילו הם nice-to-have שרק תזכיר." },
     { en: "Prefer verbs that map to API calls (create, get, list, update, subscribe) — the API section then writes itself.",
-      he: "תעדיף פעלים שמתורגמים ישר ל-API calls ‏(create, get, list, update, subscribe) — ככה חלק ה-API כותב את עצמו." }
+      he: "תעדיף פעלים שמתורגמים ישר ל-API calls (create, get, list, update, subscribe) — ככה חלק ה-API כותב את עצמו." }
   ],
   nonFunctional: [
     { en: "Scale: concrete numbers (100M DAU, 10K writes/s) — never \"a lot\".",
-      he: "Scale: מספרים קונקרטיים (100M DAU, ‏10K writes/s) — אף פעם לא \"הרבה\"." },
+      he: "Scale: מספרים קונקרטיים (100M DAU, 10K writes/s) — אף פעם לא \"הרבה\"." },
     { en: "Latency: name a percentile (p50/p99), not an average.",
       he: "Latency: תנקוב באחוזון (p50/p99), לא בממוצע." },
     { en: "Availability: nines translate to downtime — 99.9% ≈ 43 min/month, 99.99% ≈ 4.3 min/month.",
-      he: "Availability: ה-nines מתורגמים ל-downtime — ‏99.9% ≈ 43 דקות בחודש, 99.99% ≈ 4.3 דקות בחודש." },
+      he: "Availability: ה-nines מתורגמים ל-downtime — 99.9% ≈ 43 דקות בחודש, 99.99% ≈ 4.3 דקות בחודש." },
     { en: "Consistency model per data type: strong for money/inventory, eventual for likes/feeds/counters.",
       he: "מודל consistency לכל סוג מידע: strong לכסף ומלאי, eventual ללייקים, פידים ו-counters." },
     { en: "Durability, security/privacy, and cost — mention them; seniors are expected to.",
@@ -96,12 +96,12 @@ window.INFRA.designs.push({
 <ul>
 <li><strong>שניות ביום</strong> = 86,400 ≈ <strong>10^5</strong>. שניות בחודש ≈ 2.5 × 10^6. שניות בשנה ≈ 3 × 10^7.</li>
 <li><strong>QPS מ-DAU</strong>: מיליון בקשות ביום ≈ 12 QPS. אז 100M DAU × 10 בקשות ביום = 10^9 / 10^5 = <strong>10K QPS בממוצע</strong>; peak ≈ פי 2-3 ← בערך 25K QPS.</li>
-<li><strong>אחסון</strong>: פריטים ליום × גודל × retention. ‏10M כתיבות ביום × 1KB = ‏10GB ביום ← × 365 × 5 ≈ 18TB ב-5 שנים (× 3 replicas ≈ 55TB).</li>
-<li><strong>Bandwidth</strong>: QPS × גודל payload. ‏10K QPS × 100KB = ‏1GB/s ≈ 8Gbps של egress.</li>
+<li><strong>אחסון</strong>: פריטים ליום × גודל × retention. 10M כתיבות ביום × 1KB = 10GB ביום ← × 365 × 5 ≈ 18TB ב-5 שנים (× 3 replicas ≈ 55TB).</li>
+<li><strong>Bandwidth</strong>: QPS × גודל payload. 10K QPS × 100KB = 1GB/s ≈ 8Gbps של egress.</li>
 </ul>
 <table>
 <tr><th>Throughput טיפוסי (שרת אחד, בערך)</th><th>סדר גודל</th></tr>
-<tr><td>שרת web/API stateless ‏(Go/Java, לוגיקה פשוטה)</td><td>1K-10K QPS</td></tr>
+<tr><td>שרת web/API stateless (Go/Java, לוגיקה פשוטה)</td><td>1K-10K QPS</td></tr>
 <tr><td>Postgres/MySQL עם primary יחיד</td><td>~5K-10K כתיבות פשוטות לשנייה, 10K-50K קריאות עם אינדקס</td></tr>
 <tr><td>Redis node יחיד</td><td>~100K ops/s</td></tr>
 <tr><td>Kafka broker</td><td>~100MB/s ומעלה ל-broker, מיליוני הודעות לשנייה ל-cluster</td></tr>
@@ -115,10 +115,10 @@ window.INFRA.designs.push({
 <tr><td>Round trip בתוך datacenter / AZ</td><td>~0.5ms</td></tr>
 <tr><td>קריאת 1MB רציף מ-SSD</td><td>~1ms</td></tr>
 <tr><td>Seek בדיסק HDD</td><td>~10ms</td></tr>
-<tr><td>Round trip בין regions ‏(US East ↔ West)</td><td>~60-80ms</td></tr>
+<tr><td>Round trip בין regions (US East ↔ West)</td><td>~60-80ms</td></tr>
 <tr><td>Round trip טרנס-אטלנטי</td><td>~80-150ms</td></tr>
 </table>
-<blockquote>💡 תגיד את החשבון בקול: "100M DAU, עשר בקשות כל אחד, זה 10^9 ביום, חלקי 10^5 שניות, 10K QPS, ב-peak ‏30K — אז DB אחד לא יחזיק את הכתיבות, צריך caching או sharding." המסקנה היא מה שמקבל ציון.</blockquote>`
+<blockquote>💡 תגיד את החשבון בקול: "100M DAU, עשר בקשות כל אחד, זה 10^9 ביום, חלקי 10^5 שניות, 10K QPS, ב-peak 30K — אז DB אחד לא יחזיק את הכתיבות, צריך caching או sharding." המסקנה היא מה שמקבל ציון.</blockquote>`
   },
   api: `The framework's "API" = the 45-minute timing plan:
 
@@ -240,7 +240,7 @@ For each table write: name(PK, key fields, index) + "access pattern: get by X, l
 <li><strong>בחירה + trade-off</strong> — "sharding לפי user_id עם consistent hashing; מאבדים joins בין משתמשים, וזה בסדר כי…"</li>
 <li><strong>Failure mode</strong> — מה נשבר ואיך תזהה את זה (metric/alert).</li>
 </ol>
-<blockquote>⚠️ נושאי deep dive שכדאי לתרגל מראש: caching ‏(cache-aside, TTL, stampede), sharding ו-hot keys, replication lag, סמנטיקה של queues ‏(at-least-once + idempotency), rate limiting, multi-region, observability ו-SLOs.</blockquote>`
+<blockquote>⚠️ נושאי deep dive שכדאי לתרגל מראש: caching (cache-aside, TTL, stampede), sharding ו-hot keys, replication lag, סמנטיקה של queues (at-least-once + idempotency), rate limiting, multi-region, observability ו-SLOs.</blockquote>`
       }
     },
     {
@@ -257,9 +257,9 @@ For each table write: name(PK, key fields, index) + "access pattern: get by X, l
 <blockquote>💡 Ending with "here is how I'd know it's healthy in production" is the single strongest signal for DevOps/SRE roles.</blockquote>`,
         he: `<p>תשאיר את 3-5 הדקות האחרונות. סיכום חזק כולל:</p>
 <ul>
-<li><strong>Recap בנשימה אחת</strong>: "כתיבות עוברות דרך ה-API ל-Postgres עם sharding לפי user_id, ‏95% מהקריאות מוגשות מ-Redis, מדיה מ-S3 מאחורי CDN."</li>
+<li><strong>Recap בנשימה אחת</strong>: "כתיבות עוברות דרך ה-API ל-Postgres עם sharding לפי user_id, 95% מהקריאות מוגשות מ-Redis, מדיה מ-S3 מאחורי CDN."</li>
 <li><strong>צווארי בקבוק והצעדים הבאים</strong>: "בפי 10 scale ה-fan-out workers יהיו צוואר הבקבוק; הייתי עובר למודל היברידי push/pull."</li>
-<li><strong>Monitoring</strong>: ה-3-4 SLIs שהיית שם על dashboard ‏(availability, ‏p99 latency, ‏queue lag, ‏cache hit ratio) וה-SLO שעליו תתריע.</li>
+<li><strong>Monitoring</strong>: ה-3-4 SLIs שהיית שם על dashboard (availability, p99 latency, queue lag, cache hit ratio) וה-SLO שעליו תתריע.</li>
 <li><strong>תפעול</strong>: איך עושים deploy בבטחה (canary), backups ו-DR, ומה ה-page הכי סביר בשלוש בלילה.</li>
 <li><strong>Trade-offs שלקחת במודע</strong>, למשל eventual consistency על counters.</li>
 </ul>
@@ -273,7 +273,7 @@ For each table write: name(PK, key fields, index) + "access pattern: get by X, l
     { en: "SQL vs NoSQL: choose by access pattern and consistency needs, not hype. \"Postgres until proven otherwise\" is a defensible default.",
       he: "SQL מול NoSQL: בוחרים לפי access pattern ודרישות consistency, לא לפי הייפ. \"Postgres עד שיוכח אחרת\" זו ברירת מחדל שאפשר להגן עליה." },
     { en: "Consistency vs latency/availability (CAP/PACELC): be explicit per data type which side you pick.",
-      he: "Consistency מול latency/availability ‏(CAP/PACELC): תגיד במפורש לכל סוג מידע לאיזה צד הלכת." },
+      he: "Consistency מול latency/availability (CAP/PACELC): תגיד במפורש לכל סוג מידע לאיזה צד הלכת." },
     { en: "Sync vs async: queues add resilience and smooth spikes but add eventual consistency, ordering and duplicate-handling work.",
       he: "Sync מול async: queues מוסיפים resilience ומחליקים spikes, אבל מביאים איתם eventual consistency, בעיות סדר וטיפול בכפילויות." },
     { en: "Build vs buy: managed services (SQS, DynamoDB, RDS) cut ops cost; self-hosting gives control and sometimes lower unit cost at scale.",
@@ -305,7 +305,7 @@ For each table write: name(PK, key fields, index) + "access pattern: get by X, l
 /* ------------------------------------------------------------------ */
 window.INFRA.designs.push({
   id: "sd-url-shortener", icon: "🔗", level: 1,
-  title: { en: "Design a URL shortener (bit.ly)", he: "תכנון URL shortener ‏(bit.ly)" },
+  title: { en: "Design a URL shortener (bit.ly)", he: "תכנון URL shortener (bit.ly)" },
   prompt: {
     en: "Design a service like bit.ly: users submit a long URL and get a short link; anyone opening the short link is redirected to the original URL.",
     he: "תתכנן שירות כמו bit.ly: משתמש שולח URL ארוך ומקבל לינק קצר; כל מי שפותח את הלינק הקצר מופנה ל-URL המקורי."
@@ -338,7 +338,7 @@ window.INFRA.designs.push({
     { en: "Redirect latency p99 &lt; 50 ms server-side; it's on the critical path of every click.",
       he: "Latency של redirect ב-p99 מתחת ל-50ms בצד השרת; זה על המסלול הקריטי של כל קליק." },
     { en: "High availability for redirects (99.99%) — a dead link breaks every place it was shared.",
-      he: "Availability גבוה ל-redirects ‏(99.99%) — לינק מת שובר כל מקום שבו הוא שותף." },
+      he: "Availability גבוה ל-redirects (99.99%) — לינק מת שובר כל מקום שבו הוא שותף." },
     { en: "Codes must be unique and not easily guessable/enumerable.",
       he: "הקודים חייבים להיות ייחודיים ולא קלים לניחוש או enumeration." },
     { en: "Durable: a created link must never be lost for its lifetime (years).",
@@ -355,12 +355,12 @@ window.INFRA.designs.push({
 </ul>
 <blockquote>💡 Conclusion: the problem is read QPS and latency, not storage complexity. Design = cache-first redirect path + a simple unique-ID generator on writes.</blockquote>`,
     he: `<ul>
-<li><strong>כתיבות</strong>: ‏100M URLs חדשים ביום ÷ 10^5 שניות ≈ <strong>1,200 writes/s</strong> בממוצע, ~3K/s ב-peak.</li>
-<li><strong>קריאות</strong>: ‏100:1 ← ‏10^10 redirects ביום ÷ 10^5 ≈ <strong>115K redirects/s</strong> בממוצע, ~300K/s ב-peak.</li>
+<li><strong>כתיבות</strong>: 100M URLs חדשים ביום ÷ 10^5 שניות ≈ <strong>1,200 writes/s</strong> בממוצע, ~3K/s ב-peak.</li>
+<li><strong>קריאות</strong>: 100:1 ← 10^10 redirects ביום ÷ 10^5 ≈ <strong>115K redirects/s</strong> בממוצע, ~300K/s ב-peak.</li>
 <li><strong>אחסון</strong>: ~500 בייט לרשומה (URL ארוך ~200B + metadata) × 100M ביום = 50GB ביום ← × 365 × 5 ≈ <strong>90TB</strong> ב-5 שנים (לפני replication). גדול מדי ל-node אחד, מצוין ל-KV store עם sharding.</li>
-<li><strong>אורך הקוד</strong>: סך הלינקים ב-5 שנים = 100M × 365 × 5 ≈ 1.8 × 10^11. ‏Base62 עם 7 תווים = 62^7 ≈ 3.5 × 10^12 ← ‏7 תווים מספיקים עם מרווח של בערך פי 20.</li>
-<li><strong>Cache</strong>: התעבורה Zipfian — ‏~20% מהלינקים מקבלים ~80% מהקליקים. בפועל כמה מאות GB של Redis (למשל 10 nodes של 64GB) נותנים hit ratio מעל 90%.</li>
-<li><strong>Bandwidth</strong>: תשובת redirect היא ~500B ← ‏115K × 500B ≈ 60MB/s. זניח.</li>
+<li><strong>אורך הקוד</strong>: סך הלינקים ב-5 שנים = 100M × 365 × 5 ≈ 1.8 × 10^11. Base62 עם 7 תווים = 62^7 ≈ 3.5 × 10^12 ← 7 תווים מספיקים עם מרווח של בערך פי 20.</li>
+<li><strong>Cache</strong>: התעבורה Zipfian — ~20% מהלינקים מקבלים ~80% מהקליקים. בפועל כמה מאות GB של Redis (למשל 10 nodes של 64GB) נותנים hit ratio מעל 90%.</li>
+<li><strong>Bandwidth</strong>: תשובת redirect היא ~500B ← 115K × 500B ≈ 60MB/s. זניח.</li>
 </ul>
 <blockquote>💡 המסקנה: הבעיה היא read QPS ו-latency, לא מורכבות אחסון. ה-design = מסלול redirect שמתחיל מ-cache + מחולל ID ייחודי ופשוט לכתיבות.</blockquote>`
   },
@@ -425,12 +425,12 @@ clicks (Kafka topic -> ClickHouse / BigQuery for analytics)
 <p>My pick: <strong>range allocation + bijective scramble</strong>, or random + conditional put (DynamoDB <code>attribute_not_exists(code)</code>) if simplicity matters more.</p>`,
         he: `<table>
 <tr><th>גישה</th><th>איך</th><th>יתרונות / חסרונות</th></tr>
-<tr><td>Hash ‏(MD5/SHA של ה-URL), לוקחים 7 תווים</td><td>base62(md5(url))[0:7]</td><td>דטרמיניסטי (dedup בחינם), אבל חייבים לבדוק ולפתור collisions (להוסיף salt ולנסות שוב). עוד קריאה בכל כתיבה.</td></tr>
+<tr><td>Hash (MD5/SHA של ה-URL), לוקחים 7 תווים</td><td>base62(md5(url))[0:7]</td><td>דטרמיניסטי (dedup בחינם), אבל חייבים לבדוק ולפתור collisions (להוסיף salt ולנסות שוב). עוד קריאה בכל כתיבה.</td></tr>
 <tr><td>Counter גלובלי ← base62</td><td>Sequence אחד ב-DB</td><td>אין collisions, אבל נקודת contention אחת והקודים רציפים (אפשר לעשות enumeration).</td></tr>
 <tr><td><strong>הקצאת טווחים</strong></td><td>כל שרת אפליקציה "שוכר" בלוק של מיליון IDs מ-etcd/Postgres ומחלק מהזיכרון</td><td>אין תיאום בכל בקשה, אין collisions. ב-crash מאבדים לכל היותר בלוק שלא נוצל. עושים shuffle לביטים (Feistel cipher / ערבוב bijective) כדי שהקודים לא יהיו רציפים.</td></tr>
 <tr><td>7 תווים רנדומליים</td><td>crypto random + insert-if-not-exists</td><td>פשוט, לא ניתן לניחוש; ההסתברות ל-collision נמוכה כל עוד המרחב דליל (1.8e11 / 3.5e12 ≈ 5%), ו-conditional write מטפל בזה.</td></tr>
 </table>
-<p>הבחירה שלי: <strong>הקצאת טווחים + ערבוב bijective</strong>, או random + conditional put ‏(DynamoDB <code>attribute_not_exists(code)</code>) אם פשטות חשובה יותר.</p>`
+<p>הבחירה שלי: <strong>הקצאת טווחים + ערבוב bijective</strong>, או random + conditional put (DynamoDB <code>attribute_not_exists(code)</code>) אם פשטות חשובה יותר.</p>`
       }
     },
     {
@@ -444,14 +444,14 @@ clicks (Kafka topic -> ClickHouse / BigQuery for analytics)
 <li>Optionally serve redirects from the <strong>CDN edge</strong> with <code>Cache-Control: max-age=300</code> — but then clicks are not counted unless you use edge logs.</li>
 </ul>
 <blockquote>💡 With a 95% cache hit ratio, the KV store sees only 5% × 300K = 15K reads/s — comfortable for a 6-node Cassandra or DynamoDB on-demand.</blockquote>`,
-        he: `<p>שירות ה-redirect הוא stateless; עושים לו scale אופקי מאחורי ה-LB. בכל בקשה: מחפשים את ה-<code>code</code> ב-Redis ‏(cache-aside). ב-miss קוראים מה-KV store ומכניסים ל-Redis עם TTL (למשל 24 שעות). המיפויים בפועל immutable, אז invalidation נדרש רק במחיקה או השבתה — מפרסמים delete event ועושים <code>DEL</code> למפתח.</p>
+        he: `<p>שירות ה-redirect הוא stateless; עושים לו scale אופקי מאחורי ה-LB. בכל בקשה: מחפשים את ה-<code>code</code> ב-Redis (cache-aside). ב-miss קוראים מה-KV store ומכניסים ל-Redis עם TTL (למשל 24 שעות). המיפויים בפועל immutable, אז invalidation נדרש רק במחיקה או השבתה — מפרסמים delete event ועושים <code>DEL</code> למפתח.</p>
 <ul>
-<li><strong>Redis Cluster</strong> עם sharding לפי מפתח; ~100K ops/s ל-node ← ‏4-6 primaries ל-300K ב-peak, עם replicas בשביל HA.</li>
+<li><strong>Redis Cluster</strong> עם sharding לפי מפתח; ~100K ops/s ל-node ← 4-6 primaries ל-300K ב-peak, עם replicas בשביל HA.</li>
 <li>להוסיף <strong>LRU בתוך התהליך</strong> (למשל 100K רשומות לכל pod) ללינקים הכי חמים — חוסך network hop וסופג spikes ויראליים על מפתח בודד.</li>
 <li><strong>Negative caching</strong>: לשמור "לא נמצא" ל-60 שניות כדי שבוטים שסורקים קודים רנדומליים לא יפציצו את ה-DB.</li>
 <li>אפשר גם להגיש redirects מה-<strong>CDN edge</strong> עם <code>Cache-Control: max-age=300</code> — אבל אז הקליקים לא נספרים, אלא אם משתמשים ב-edge logs.</li>
 </ul>
-<blockquote>💡 עם hit ratio של 95%, ה-KV store רואה רק 5% × 300K = ‏15K reads/s — בנוח ל-Cassandra של 6 nodes או ל-DynamoDB on-demand.</blockquote>`
+<blockquote>💡 עם hit ratio של 95%, ה-KV store רואה רק 5% × 300K = 15K reads/s — בנוח ל-Cassandra של 6 nodes או ל-DynamoDB on-demand.</blockquote>`
       }
     },
     {
@@ -461,8 +461,8 @@ clicks (Kafka topic -> ClickHouse / BigQuery for analytics)
 <p>Postgres can work too: shard by <code>hash(code) % N</code> with Citus or app-level routing; 90 TB ÷ 2 TB per shard ≈ 45 shards. Fine, but more operational burden than DynamoDB for this shape.</p>
 <p>Why not shard by <code>owner_id</code>? Because the hot path (redirect) only knows the code. "List my links" is served by a secondary table <code>owner_links(owner_id, created_at, code)</code> — denormalization is fine here.</p>
 <blockquote>⚠️ Expiry: use native TTL (DynamoDB TTL / Cassandra TTL) rather than a cron that deletes billions of rows. Check <code>expires_at</code> on read too, since TTL deletion is lazy.</blockquote>`,
-        he: `<p>ה-access pattern הוא lookup נקי לפי <code>code</code>, בלי joins, ~90TB ב-5 שנים, קצב קריאה גבוה. זה בדיוק המקרה ל-<strong>wide-column / KV store</strong>: ‏DynamoDB (מנוהל, auto-partitioning, TTL מובנה) או Cassandra ‏(partition key = code, ‏RF=3, קריאות וכתיבות ב-<code>LOCAL_QUORUM</code>).</p>
-<p>גם Postgres יכול לעבוד: sharding לפי <code>hash(code) % N</code> עם Citus או routing ברמת האפליקציה; ‏90TB ÷ 2TB ל-shard ≈ 45 shards. אפשרי, אבל יותר עבודה תפעולית מ-DynamoDB לצורה כזאת.</p>
+        he: `<p>ה-access pattern הוא lookup נקי לפי <code>code</code>, בלי joins, ~90TB ב-5 שנים, קצב קריאה גבוה. זה בדיוק המקרה ל-<strong>wide-column / KV store</strong>: DynamoDB (מנוהל, auto-partitioning, TTL מובנה) או Cassandra (partition key = code, RF=3, קריאות וכתיבות ב-<code>LOCAL_QUORUM</code>).</p>
+<p>גם Postgres יכול לעבוד: sharding לפי <code>hash(code) % N</code> עם Citus או routing ברמת האפליקציה; 90TB ÷ 2TB ל-shard ≈ 45 shards. אפשרי, אבל יותר עבודה תפעולית מ-DynamoDB לצורה כזאת.</p>
 <p>למה לא sharding לפי <code>owner_id</code>? כי המסלול החם (redirect) מכיר רק את הקוד. "תראה לי את הלינקים שלי" מוגש מטבלה משנית <code>owner_links(owner_id, created_at, code)</code> — denormalization זה לגיטימי פה.</p>
 <blockquote>⚠️ תוקף: להשתמש ב-TTL מובנה (DynamoDB TTL / Cassandra TTL) ולא ב-cron שמוחק מיליארדי שורות. לבדוק <code>expires_at</code> גם בקריאה, כי מחיקת TTL היא lazy.</blockquote>`
       }
@@ -477,19 +477,19 @@ clicks (Kafka topic -> ClickHouse / BigQuery for analytics)
 <li>Bot filtering and unique-visitor estimates (HyperLogLog) happen in the stream job.</li>
 </ul>
 <p>This is also why <strong>302 vs 301</strong> matters: 301 is cached by browsers, so repeat clicks never reach you — cheaper but undercounted. Products that sell analytics (bit.ly) use 302.</p>`,
-        he: `<p>אף פעם לא כותבים counter ל-DB באופן סינכרוני בכל קליק — ‏115K increments בשנייה על שורות חמות זה אסון של contention. במקום זה, שירות ה-redirect שולח click event <strong>אסינכרונית</strong> (fire-and-forget ל-buffer מקומי ← Kafka). אם Kafka איטי — מפילים או עושים sampling ל-event; ה-redirect לא מחכה.</p>
+        he: `<p>אף פעם לא כותבים counter ל-DB באופן סינכרוני בכל קליק — 115K increments בשנייה על שורות חמות זה אסון של contention. במקום זה, שירות ה-redirect שולח click event <strong>אסינכרונית</strong> (fire-and-forget ל-buffer מקומי ← Kafka). אם Kafka איטי — מפילים או עושים sampling ל-event; ה-redirect לא מחכה.</p>
 <ul>
-<li>Kafka topic עם partitions לפי <code>code</code>; ‏~115K הודעות בשנייה × 200B ≈ 23MB/s — cluster קטן.</li>
-<li>Consumers ‏(Flink / Kafka Streams) מאגרגים לכל קוד לכל דקה וכותבים ל-<strong>ClickHouse</strong> או BigQuery; ה-API של הסטטיסטיקות קורא אגרגציות.</li>
+<li>Kafka topic עם partitions לפי <code>code</code>; ~115K הודעות בשנייה × 200B ≈ 23MB/s — cluster קטן.</li>
+<li>Consumers (Flink / Kafka Streams) מאגרגים לכל קוד לכל דקה וכותבים ל-<strong>ClickHouse</strong> או BigQuery; ה-API של הסטטיסטיקות קורא אגרגציות.</li>
 <li>סינון בוטים והערכת מבקרים ייחודיים (HyperLogLog) קורים ב-stream job.</li>
 </ul>
-<p>בגלל זה גם <strong>302 מול 301</strong> חשוב: 301 נשמר ב-cache של הדפדפן, אז קליקים חוזרים לא מגיעים אליך — זול יותר אבל ספירה חסרה. מוצרים שמוכרים analytics ‏(bit.ly) משתמשים ב-302.</p>`
+<p>בגלל זה גם <strong>302 מול 301</strong> חשוב: 301 נשמר ב-cache של הדפדפן, אז קליקים חוזרים לא מגיעים אליך — זול יותר אבל ספירה חסרה. מוצרים שמוכרים analytics (bit.ly) משתמשים ב-302.</p>`
       }
     }
   ],
   tradeoffs: [
     { en: "301 vs 302: 301 reduces load and latency for repeat visitors; 302 keeps every click visible for analytics and lets you change/disable the target.",
-      he: "301 מול 302: ‏301 מוריד עומס ו-latency למבקרים חוזרים; 302 משאיר כל קליק גלוי ל-analytics ומאפשר לשנות או להשבית את היעד." },
+      he: "301 מול 302: 301 מוריד עומס ו-latency למבקרים חוזרים; 302 משאיר כל קליק גלוי ל-analytics ומאפשר לשנות או להשבית את היעד." },
     { en: "Dedup identical long URLs: saves storage but needs an extra index (hash(long_url) → code) and leaks that someone else shortened the same URL. Usually skip it per user.",
       he: "Dedup ל-URLs ארוכים זהים: חוסך אחסון אבל דורש אינדקס נוסף (hash(long_url) ← code) ומדליף שמישהו אחר קיצר את אותו URL. בדרך כלל מוותרים, או עושים רק per-user." },
     { en: "Sequential IDs are simple but enumerable; scrambling or random codes cost a little complexity but prevent scraping all links.",
@@ -513,7 +513,7 @@ clicks (Kafka topic -> ClickHouse / BigQuery for analytics)
     { q: { en: "What would you monitor and alert on?",
            he: "מה היית מנטר ועל מה היית מתריע?" },
       a: { en: "SLIs: redirect success rate (non-5xx, excluding legit 404) and redirect p99 latency, measured at the LB. SLO e.g. 99.99% / p99 &lt; 50 ms with burn-rate alerts. Supporting: Redis hit ratio (a drop predicts DB overload), KV store throttling/latency, ID-range allocator health, Kafka producer error rate, and a synthetic probe clicking a known link every minute from several regions.",
-           he: "SLIs: אחוז redirects מוצלחים (בלי 5xx, לא כולל 404 לגיטימי) ו-p99 latency של redirect, נמדד ב-LB. ‏SLO למשל 99.99% ו-p99 &lt; 50ms עם burn-rate alerts. בנוסף: hit ratio של Redis (ירידה חוזה עומס על ה-DB), throttling ו-latency של ה-KV store, בריאות מקצה ה-ID ranges, error rate של ה-Kafka producer, ו-synthetic probe שלוחץ על לינק ידוע כל דקה מכמה regions." } }
+           he: "SLIs: אחוז redirects מוצלחים (בלי 5xx, לא כולל 404 לגיטימי) ו-p99 latency של redirect, נמדד ב-LB. SLO למשל 99.99% ו-p99 &lt; 50ms עם burn-rate alerts. בנוסף: hit ratio של Redis (ירידה חוזה עומס על ה-DB), throttling ו-latency של ה-KV store, בריאות מקצה ה-ID ranges, error rate של ה-Kafka producer, ו-synthetic probe שלוחץ על לינק ידוע כל דקה מכמה regions." } }
   ],
   related: ["arch-caching", "db-sharding", "db-sql-vs-nosql", "net-proxies-cdn", "net-load-balancing"]
 });
@@ -530,13 +530,13 @@ window.INFRA.designs.push({
   },
   clarify: [
     { en: "What do we limit by — API key, user ID, IP, endpoint, or combinations? Different tiers per plan?",
-      he: "לפי מה מגבילים — API key, ‏user ID, ‏IP, ‏endpoint או שילובים? Tiers שונים לפי תוכנית?" },
+      he: "לפי מה מגבילים — API key, user ID, IP, endpoint או שילובים? Tiers שונים לפי תוכנית?" },
     { en: "How precise must it be? Is allowing 1,010 instead of 1,000 in a burst acceptable?",
       he: "כמה מדויק זה צריך להיות? זה בסדר לאפשר 1,010 במקום 1,000 ב-burst?" },
     { en: "Do we allow bursts (token bucket) or require a smooth rate?",
-      he: "מאפשרים bursts ‏(token bucket) או דורשים קצב חלק?" },
+      he: "מאפשרים bursts (token bucket) או דורשים קצב חלק?" },
     { en: "Scale: total QPS and number of distinct keys? (assume 500K QPS, 10M keys)",
-      he: "Scale: כמה QPS בסך הכל וכמה מפתחות שונים? (נניח 500K QPS, ‏10M מפתחות)" },
+      he: "Scale: כמה QPS בסך הכל וכמה מפתחות שונים? (נניח 500K QPS, 10M מפתחות)" },
     { en: "If the limiter's datastore is down — fail open (allow) or fail closed (reject)?",
       he: "אם ה-datastore של ה-limiter נופל — fail open (לאפשר) או fail closed (לחסום)?" },
     { en: "Single region or global limits across regions?",
@@ -544,9 +544,9 @@ window.INFRA.designs.push({
   ],
   functional: [
     { en: "Enforce configurable limits per key/rule (e.g. 1,000/min per API key, 10/s per IP on /login).",
-      he: "אכיפה של limits ניתנים להגדרה לכל מפתח/חוק (למשל 1,000 בדקה ל-API key, ‏10 בשנייה ל-IP על /login)." },
+      he: "אכיפה של limits ניתנים להגדרה לכל מפתח/חוק (למשל 1,000 בדקה ל-API key, 10 בשנייה ל-IP על /login)." },
     { en: "Return 429 with Retry-After and X-RateLimit-Limit/Remaining/Reset headers.",
-      he: "להחזיר 429 עם Retry-After וה-headers ‏X-RateLimit-Limit/Remaining/Reset." },
+      he: "להחזיר 429 עם Retry-After וה-headers X-RateLimit-Limit/Remaining/Reset." },
     { en: "Rules can be changed without redeploying the gateway.",
       he: "אפשר לשנות חוקים בלי לעשות redeploy ל-gateway." },
     { en: "Expose metrics on throttled requests per key/rule.",
@@ -571,10 +571,10 @@ window.INFRA.designs.push({
 <li><strong>Rule config</strong>: maybe thousands of rules, a few MB — cached in each gateway's memory, refreshed every 10-30 s.</li>
 </ul>`,
     he: `<ul>
-<li><strong>בדיקות</strong>: ‏500K QPS ← ‏500K פעולות Redis בשנייה (קריאה אחת ל-Lua script לכל בקשה). ב-~100K ops/s ל-node של Redis ← <strong>~6-10 shards</strong> ב-Redis Cluster, ועוד replicas.</li>
-<li><strong>זיכרון (token bucket)</strong>: לכל מפתח שומרים tokens + last_refill ≈ שני שדות; עם שם המפתח וה-overhead של Redis ≈ <strong>~100 בייט</strong>. ‏10M מפתחות × 100B = <strong>1GB</strong>. קטן מאוד.</li>
-<li><strong>זיכרון (sliding window log)</strong>: שומר כל timestamp. מפתח של 1,000 בקשות בדקה מחזיק עד 1,000 רשומות × ~30B ב-sorted set ≈ ‏30KB למפתח. ‏10M מפתחות × 30KB = <strong>300GB</strong>. בגלל זה כמעט לא משתמשים בגרסת ה-log ב-scale.</li>
-<li><strong>תקציב latency</strong>: Redis באותו AZ ≈ ‏0.3-0.5ms RTT + ~50µs ל-script ← בערך 1ms ב-p99. נכנס בתקציב; Redis ב-region אחר (60ms) לא היה נכנס.</li>
+<li><strong>בדיקות</strong>: 500K QPS ← 500K פעולות Redis בשנייה (קריאה אחת ל-Lua script לכל בקשה). ב-~100K ops/s ל-node של Redis ← <strong>~6-10 shards</strong> ב-Redis Cluster, ועוד replicas.</li>
+<li><strong>זיכרון (token bucket)</strong>: לכל מפתח שומרים tokens + last_refill ≈ שני שדות; עם שם המפתח וה-overhead של Redis ≈ <strong>~100 בייט</strong>. 10M מפתחות × 100B = <strong>1GB</strong>. קטן מאוד.</li>
+<li><strong>זיכרון (sliding window log)</strong>: שומר כל timestamp. מפתח של 1,000 בקשות בדקה מחזיק עד 1,000 רשומות × ~30B ב-sorted set ≈ 30KB למפתח. 10M מפתחות × 30KB = <strong>300GB</strong>. בגלל זה כמעט לא משתמשים בגרסת ה-log ב-scale.</li>
+<li><strong>תקציב latency</strong>: Redis באותו AZ ≈ 0.3-0.5ms RTT + ~50µs ל-script ← בערך 1ms ב-p99. נכנס בתקציב; Redis ב-region אחר (60ms) לא היה נכנס.</li>
 <li><strong>קונפיגורציית חוקים</strong>: אולי אלפי חוקים, כמה MB — נשמרים בזיכרון של כל gateway ומתרעננים כל 10-30 שניות.</li>
 </ul>`
   },
@@ -645,7 +645,7 @@ Counters (Redis Cluster, in-memory, TTL'd):
 <tr><td>Fixed window counter</td><td>int אחד</td><td>פשוט: <code>INCR</code>+<code>EXPIRE</code>. החיסרון: burst כפול בגבול החלון (1,000 ב-0:59 ועוד 1,000 ב-1:00).</td></tr>
 <tr><td>Sliding window log</td><td>N timestamps</td><td>מדויק, אבל הזיכרון פרופורציונלי ל-limit. טוב רק ל-limits קטנים (למשל 5 התחברויות בדקה).</td></tr>
 <tr><td>Sliding window counter</td><td>שני ints</td><td>הערכה = נוכחי + קודם × (חלק החפיפה). שגיאה של ~1%, זול. Cloudflare משתמשים בזה.</td></tr>
-<tr><td><strong>Token bucket</strong></td><td>שני מספרים</td><td>דלי בקיבולת B שמתמלא בקצב r. מאפשר bursts מבוקרים עד B, וקצב ממוצע r. בשימוש ב-AWS API Gateway, ‏Stripe, ‏Envoy.</td></tr>
+<tr><td><strong>Token bucket</strong></td><td>שני מספרים</td><td>דלי בקיבולת B שמתמלא בקצב r. מאפשר bursts מבוקרים עד B, וקצב ממוצע r. בשימוש ב-AWS API Gateway, Stripe, Envoy.</td></tr>
 <tr><td>Leaky bucket</td><td>queue</td><td>מחליק את היציאה לקצב קבוע; טוב ל-shaping מול downstream שביר, מוסיף השהיית תור.</td></tr>
 </table>
 <p>ל-API ציבורי הייתי בוחר <strong>token bucket</strong>: הלקוחות מקבלים ממוצע צפוי עם סובלנות ל-bursts, הזיכרון O(1), וה-refill מחושב lazily בכל בקשה (<code>tokens = min(B, tokens + (now - ts) × r)</code>) — בלי job רקע שממלא.</p>`
@@ -685,7 +685,7 @@ redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate) * 2)
 return {allowed, tokens}</pre>
 <ul>
 <li>טוענים פעם אחת עם <code>SCRIPT LOAD</code> וקוראים עם <code>EVALSHA</code> — round trip אחד.</li>
-<li>משתמשים בזמן של שרת Redis ‏(<code>TIME</code>) או סובלים clock skew קטן בין gateways; skew רק מזיז קצת את ה-refill.</li>
+<li>משתמשים בזמן של שרת Redis (<code>TIME</code>) או סובלים clock skew קטן בין gateways; skew רק מזיז קצת את ה-refill.</li>
 <li>ה-<code>PEXPIRE</code> גורם למפתחות לא פעילים להיעלם — הזיכרון גדל רק לפי מפתחות <em>פעילים</em>.</li>
 </ul>`
       }
@@ -703,9 +703,9 @@ return {allowed, tokens}</pre>
 <blockquote>💡 Distinguish <strong>rate limiting</strong> (fairness/quotas per client) from <strong>load shedding</strong> (protecting the system when overloaded regardless of who's calling). Seniors mention both.</blockquote>`,
         he: `<p>Rate limiting בנוי בשכבות, וכל שכבה מגינה מפני משהו אחר:</p>
 <ol>
-<li><strong>Edge ‏(CDN/WAF — Cloudflare, ‏AWS WAF)</strong>: limits גסים לפי IP והגנת DDoS. עוצר הצפות לפני שהן עולות לך ב-compute.</li>
-<li><strong>API gateway ‏(Envoy global rate limit service, ‏Kong, ‏NGINX + Redis)</strong>: ה-limits העסקיים העיקריים — לפי API key, לפי tier של התוכנית, לפי route. מקום אחד, headers עקביים, חוקים מנוהלים מרכזית.</li>
-<li><strong>ברמת השירות / in-process</strong>: concurrency limits ו-load shedding כדי להגן על downstream ספציפי (למשל מקסימום 200 שאילתות DB במקביל), adaptive limits ‏(Netflix concurrency-limits).</li>
+<li><strong>Edge (CDN/WAF — Cloudflare, AWS WAF)</strong>: limits גסים לפי IP והגנת DDoS. עוצר הצפות לפני שהן עולות לך ב-compute.</li>
+<li><strong>API gateway (Envoy global rate limit service, Kong, NGINX + Redis)</strong>: ה-limits העסקיים העיקריים — לפי API key, לפי tier של התוכנית, לפי route. מקום אחד, headers עקביים, חוקים מנוהלים מרכזית.</li>
+<li><strong>ברמת השירות / in-process</strong>: concurrency limits ו-load shedding כדי להגן על downstream ספציפי (למשל מקסימום 200 שאילתות DB במקביל), adaptive limits (Netflix concurrency-limits).</li>
 </ol>
 <p>לשים limits עסקיים בתוך כל microservice משכפל לוגיקה ויוצר headers לא עקביים; לשים הכל ב-edge מאבד את ההיכרות עם API keys ותוכניות. ה-gateway הוא ה-sweet spot.</p>
 <blockquote>💡 תבחין בין <strong>rate limiting</strong> (הוגנות ומכסות לכל לקוח) לבין <strong>load shedding</strong> (הגנה על המערכת בעומס, בלי קשר למי קורא). סניורים מזכירים את שניהם.</blockquote>`
@@ -721,7 +721,7 @@ return {allowed, tokens}</pre>
 <li><strong>Network cost</strong>: if 1 ms per request is too much, use an <strong>async/approximate</strong> mode: gateways count locally and sync deltas to Redis every 100 ms; trade up to ~10% overshoot for zero hot-path latency.</li>
 </ul>`,
         he: `<ul>
-<li><strong>Redis למטה או איטי</strong>: עוטפים את הקריאה ב-timeout הדוק (למשל 5ms) וב-circuit breaker. ברירת מחדל ל-API כללי היא <strong>fail open</strong> (זמינות המוצר חשובה יותר ממכסות מושלמות), אבל מחזיקים <strong>limiter מקומי בזיכרון</strong> בכל gateway כ-fallback ‏(limit ÷ מספר ה-gateways), כך שה-abuse עדיין חסום. ‏Fail closed רק ל-limits רגישים לאבטחה כמו ניסיונות login או שליחת OTP.</li>
+<li><strong>Redis למטה או איטי</strong>: עוטפים את הקריאה ב-timeout הדוק (למשל 5ms) וב-circuit breaker. ברירת מחדל ל-API כללי היא <strong>fail open</strong> (זמינות המוצר חשובה יותר ממכסות מושלמות), אבל מחזיקים <strong>limiter מקומי בזיכרון</strong> בכל gateway כ-fallback (limit ÷ מספר ה-gateways), כך שה-abuse עדיין חסום. Fail closed רק ל-limits רגישים לאבטחה כמו ניסיונות login או שליחת OTP.</li>
 <li><strong>Failover של Redis</strong>: קידום replica עלול לאבד כמה מאות ms של עדכוני counters — מקובל; counters הם soft state.</li>
 <li><strong>Hot key</strong>: לקוח ענק אחד ב-50K בקשות בשנייה נוחת על shard אחד. אפשרויות: pre-fetch מקומי של tokens (כל gateway לוקח batch של 100 tokens ומוציא אותם מקומית — פחות קריאות ל-Redis, קצת אי-דיוק), או פיצול המפתח ל-N sub-buckets כל אחד עם limit/N.</li>
 <li><strong>עלות רשת</strong>: אם 1ms לבקשה זה יותר מדי, עוברים למצב <strong>אסינכרוני/משוער</strong>: ה-gateways סופרים מקומית ומסנכרנים deltas ל-Redis כל 100ms; משלמים ב-overshoot של עד ~10% ומקבלים אפס latency במסלול החם.</li>
@@ -733,9 +733,9 @@ return {allowed, tokens}</pre>
     { en: "Accuracy vs latency: centralized Redis check is accurate (~1 ms); local counters with periodic sync are free on the hot path but overshoot.",
       he: "דיוק מול latency: בדיקה מרכזית ב-Redis מדויקת (~1ms); counters מקומיים עם סנכרון תקופתי חינמיים במסלול החם אבל עושים overshoot." },
     { en: "Fail open vs fail closed: open protects availability, closed protects backends and security. Choose per rule.",
-      he: "Fail open מול fail closed: ‏open מגן על availability, ‏closed מגן על ה-backends ועל אבטחה. בוחרים לכל חוק בנפרד." },
+      he: "Fail open מול fail closed: open מגן על availability, closed מגן על ה-backends ועל אבטחה. בוחרים לכל חוק בנפרד." },
     { en: "Token bucket allows bursts (friendly to clients, harder on backends); leaky bucket / sliding window gives smoother load.",
-      he: "Token bucket מאפשר bursts (ידידותי ללקוחות, קשה יותר על ה-backends); ‏leaky bucket או sliding window נותנים עומס חלק יותר." },
+      he: "Token bucket מאפשר bursts (ידידותי ללקוחות, קשה יותר על ה-backends); leaky bucket או sliding window נותנים עומס חלק יותר." },
     { en: "Global limits across regions need cross-region coordination (slow); usually split the quota per region (e.g. 60/40) and accept imprecision.",
       he: "Limits גלובליים בין regions דורשים תיאום חוצה regions (איטי); בדרך כלל מחלקים את המכסה לכל region (למשל 60/40) ומקבלים אי-דיוק." }
   ],
@@ -743,11 +743,11 @@ return {allowed, tokens}</pre>
     { q: { en: "How would you enforce a global limit for a customer hitting both US and EU regions?",
            he: "איך היית אוכף limit גלובלי ללקוח שפונה גם ל-US וגם ל-EU?" },
       a: { en: "Synchronous cross-region checks add ~80 ms — unacceptable. Options: (1) static split of the quota per region based on historical traffic; (2) each region enforces locally and asynchronously gossips its consumption to the others every ~1s, adjusting local allowances (eventually consistent, small overshoot); (3) pin the customer's API key to a home region. Most real systems do (1) or (2).",
-           he: "בדיקה סינכרונית בין regions מוסיפה ~80ms — לא מקובל. אפשרויות: (1) חלוקה סטטית של המכסה בין regions לפי תעבורה היסטורית; (2) כל region אוכף מקומית ומפיץ אסינכרונית את הצריכה שלו לאחרים כל ~שנייה, ומתאים את ההקצאה המקומית (eventually consistent, ‏overshoot קטן); (3) לקבע את ה-API key של הלקוח ל-home region. רוב המערכות האמיתיות עושות (1) או (2)." } },
+           he: "בדיקה סינכרונית בין regions מוסיפה ~80ms — לא מקובל. אפשרויות: (1) חלוקה סטטית של המכסה בין regions לפי תעבורה היסטורית; (2) כל region אוכף מקומית ומפיץ אסינכרונית את הצריכה שלו לאחרים כל ~שנייה, ומתאים את ההקצאה המקומית (eventually consistent, overshoot קטן); (3) לקבע את ה-API key של הלקוח ל-home region. רוב המערכות האמיתיות עושות (1) או (2)." } },
     { q: { en: "A client complains they got 429s while staying under 1,000/min. Why might that happen?",
            he: "לקוח מתלונן שהוא קיבל 429 למרות שהוא מתחת ל-1,000 בדקה. למה זה יכול לקרות?" },
       a: { en: "Their requests were bursty: token bucket with burst capacity 200 refuses a 500-request spike even if the minute total is under 1,000. Or several rules matched (per-route limit stricter than per-key), retries from their SDK doubled traffic, or clock/window alignment differs from how they count. Fix: return which rule fired in a header, document burst, expose X-RateLimit-Remaining so clients can pace.",
-           he: "הבקשות שלהם הגיעו ב-bursts: ‏token bucket עם קיבולת burst של 200 דוחה spike של 500 בקשות גם אם הסך לדקה מתחת ל-1,000. או שכמה חוקים תפסו (limit לפי route מחמיר יותר מלפי key), retries מה-SDK שלהם הכפילו תעבורה, או שיישור החלונות שונה מאיך שהם סופרים. הפתרון: להחזיר ב-header איזה חוק הופעל, לתעד את ה-burst ולחשוף X-RateLimit-Remaining כדי שהלקוחות יוכלו לווסת." } },
+           he: "הבקשות שלהם הגיעו ב-bursts: token bucket עם קיבולת burst של 200 דוחה spike של 500 בקשות גם אם הסך לדקה מתחת ל-1,000. או שכמה חוקים תפסו (limit לפי route מחמיר יותר מלפי key), retries מה-SDK שלהם הכפילו תעבורה, או שיישור החלונות שונה מאיך שהם סופרים. הפתרון: להחזיר ב-header איזה חוק הופעל, לתעד את ה-burst ולחשוף X-RateLimit-Remaining כדי שהלקוחות יוכלו לווסת." } },
     { q: { en: "Why not just use the rate-limit plugin of NGINX with local counters?",
            he: "למה לא פשוט להשתמש ב-plugin של rate limit ב-NGINX עם counters מקומיים?" },
       a: { en: "NGINX limit_req keeps state per instance. With 100 gateways and a round-robin LB, a client effectively gets 100× the limit (or limit/100 if you divide), and autoscaling changes the math constantly. It's fine as a coarse per-IP protection layer, not for accurate per-customer quotas. For those you need shared state (Redis) or consistent-hash routing of each key to one gateway.",

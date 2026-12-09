@@ -286,7 +286,7 @@ cd /app || exit 1           # bail out if cd fails</code></pre>
 <li><b>∃x P(x)</b>: "<b>קיים</b> x כך ש-P(x)" (E הפוכה, מ-Exists)</li></ul>` },
         { type: 'mcq', q: 'התחום: הפודים בקלאסטר שלך. Ready(p) = "הפוד p מוכן". איך כותבים "כל הפודים מוכנים"?',
           choices: ['∃p Ready(p)', '∀p Ready(p)', '∀p ¬Ready(p)', '¬∃p Ready(p)'], answer: 1,
-          explain: `"כל" זה ∀. ‏∃p Ready(p) היה אומר "לפחות פוד אחד מוכן", רף הרבה יותר נמוך.` },
+          explain: `"כל" זה ∀. ∃p Ready(p) היה אומר "לפחות פוד אחד מוכן", רף הרבה יותר נמוך.` },
         { type: 'learn', title: 'אתה משתמש בכמתים כל יום', html: `
 <table><tr><th>לוגיקה</th><th>JS</th><th>Python</th></tr>
 <tr><td>∀x P(x)</td><td><code>xs.every(P)</code></td><td><code>all(...)</code></td></tr>
@@ -312,9 +312,9 @@ cd /app || exit 1           # bail out if cd fails</code></pre>
 <div class="callout">החלפה בין ∀ ל-∃ משנה את המשמעות. קוראים משמאל לימין: כל כמת נבחר בידיעת הכמתים שלפניו.</div>` },
         { type: 'mcq', q: 'איזו נוסחה אומרת "מהנדס אחד ויחיד מטפל בכל התקלות"?',
           choices: ['∀i ∃e H(e, i)', '∃e ∀i H(e, i)', '∀e ∀i H(e, i)', '∃i ∃e H(e, i)'], answer: 1,
-          explain: `‏∃e קודם בוחר מהנדס ספציפי אחד, ואז ∀i אומר שאותו מהנדס מטפל בכל התקלות.` },
+          explain: `∃e קודם בוחר מהנדס ספציפי אחד, ואז ∀i אומר שאותו מהנדס מטפל בכל התקלות.` },
         { type: 'input', q: 'מה מחזיר [1, 2, 3].some(x => x > 2)?', answer: ['true', 'אמת'], placeholder: 'true או false',
-          explain: `‏∃x (x > 2) מתקיים כי 3 > 2. עד אחד מספיק.` }
+          explain: `∃x (x > 2) מתקיים כי 3 > 2. עד אחד מספיק.` }
       ]
     }
   ]

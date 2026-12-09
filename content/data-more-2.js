@@ -175,8 +175,8 @@ where o.updated_at &gt; (select max(updated_at) from {{ this }})
 bq query --use_legacy_sql=false --maximum_bytes_billed=100000000000 'SELECT ...'</pre>
 <blockquote>⚠️ Production tip: set per-user/per-project custom quotas in BigQuery (e.g. 10 TiB/day) and a billing alert on day one. The classic incident is a Looker explore or a scheduled notebook doing full scans every few minutes over a weekend.</blockquote>`,
         he: `<ul><li><strong><code>SELECT *</code> ב-BigQuery</strong>: משלמים על כל עמודה בכל partition שנסרק. על טבלה של 50 TiB זה בערך $312 לריצה — ו-<strong><code>LIMIT 10</code> לא מקטין את כמות הבייטים שנסרקים</strong>. תשתמש ב-preview של הטבלה, תבחר עמודות בשמן, ותסנן על עמודת ה-partition.</li>
-<li><strong>Dashboard שמתרענן כל דקה</strong> עם query on-demand שסורק 200 GB = ‏288 TB ביום ≈ $1,750 ביום. תעשה pre-aggregation (materialized views, marts של dbt) או תשתמש ב-BI Engine / ב-cache של תוצאות.</li>
-<li><strong>Warehouses ב-Snowflake שאף פעם לא נכבים</strong>: Large (‏8 קרדיטים לשעה) שרץ 24/7 בערך ב-$3 לקרדיט ≈ $17,500 בחודש. תגדיר <code>AUTO_SUSPEND</code> ו-resource monitors.</li>
+<li><strong>Dashboard שמתרענן כל דקה</strong> עם query on-demand שסורק 200 GB = 288 TB ביום ≈ $1,750 ביום. תעשה pre-aggregation (materialized views, marts של dbt) או תשתמש ב-BI Engine / ב-cache של תוצאות.</li>
+<li><strong>Warehouses ב-Snowflake שאף פעם לא נכבים</strong>: Large (8 קרדיטים לשעה) שרץ 24/7 בערך ב-$3 לקרדיט ≈ $17,500 בחודש. תגדיר <code>AUTO_SUSPEND</code> ו-resource monitors.</li>
 <li><strong>פונקציות על עמודת ה-partition</strong> (<code>WHERE FORMAT_DATE('%Y', ts) = '2025'</code>) יכולות לבטל את ה-pruning. תסנן על העמודה עצמה עם טווח.</li></ul>
 <pre>-- BigQuery guardrail: fail the query instead of billing a surprise
 bq query --use_legacy_sql=false --maximum_bytes_billed=100000000000 'SELECT ...'</pre>
@@ -341,7 +341,7 @@ Provisioned at ~$0.00065 per WCU-hour: 1,500 x 730 h -&gt; ~$712/month (before a
 <ul><li><strong>GSI</strong> — any partition/sort key, created anytime, eventually consistent only, own capacity (20 per table by default). If a GSI throttles, <em>writes to the base table throttle too</em> (back-pressure). A low-cardinality GSI key (e.g. <code>status</code>) is a hot partition waiting to happen.</li>
 <li><strong>LSI</strong> — same partition key, different sort key, must be defined at table creation, supports strong reads, max 5, and caps each item collection at 10 GB.</li></ul>
 <p><strong>DynamoDB Streams</strong>: an ordered (per item) change log kept 24 hours — trigger Lambda for outbox/event publishing, maintain aggregates, replicate to OpenSearch, or feed Global Tables.</p>`,
-        he: `<p><strong>RCU/WCU</strong>: ‏1 WCU = כתיבה אחת בשנייה של עד 1 KB. ‏1 RCU = קריאה strongly consistent אחת בשנייה של עד 4 KB, או שתי קריאות eventually consistent. קריאות/כתיבות טרנזקציוניות עולות פי 2. הגדלים מעוגלים כלפי מעלה.</p>
+        he: `<p><strong>RCU/WCU</strong>: 1 WCU = כתיבה אחת בשנייה של עד 1 KB. 1 RCU = קריאה strongly consistent אחת בשנייה של עד 4 KB, או שתי קריאות eventually consistent. קריאות/כתיבות טרנזקציוניות עולות פי 2. הגדלים מעוגלים כלפי מעלה.</p>
 <pre>500 writes/s of 2.5 KB items      -&gt; 500 x ceil(2.5/1) = 1,500 WCU
 2,000 eventually-consistent reads/s of 6 KB -&gt; 2,000 x ceil(6/4) / 2 = 2,000 RCU
 On-demand (us-east-1, ~$0.625 per million WRU / ~$0.125 per million RRU):
@@ -378,7 +378,7 @@ Provisioned at ~$0.00065 per WCU-hour: 1,500 x 730 h -&gt; ~$712/month (before a
 <tr><td>QUORUM</td><td>⌊ΣRF/2⌋+1 על פני כל ה-DCs (4 מתוך 6)</td><td>חזק, אבל משלם latency בין DCs</td></tr>
 <tr><td>LOCAL_QUORUM</td><td>2 מתוך 3 ב-DC המקומי</td><td>ברירת המחדל בפרודקשן ל-multi-DC</td></tr>
 <tr><td>ALL</td><td>3</td><td>node אחד למטה = כישלון. להימנע.</td></tr></table>
-<p>הכלל: אם <strong>R + W &gt; N</strong>, מובטח שקריאה תחפוף לכתיבה האחרונה שאושרה. עם RF=3, קריאות LOCAL_QUORUM וכתיבות LOCAL_QUORUM נותנות 2 + 2 &gt; 3, ואתה שורד node אחד למטה בכל DC. כתיבה ב-ONE וקריאה ב-ONE (‏1 + 1 ≤ 3) זה eventually consistent.</p>
+<p>הכלל: אם <strong>R + W &gt; N</strong>, מובטח שקריאה תחפוף לכתיבה האחרונה שאושרה. עם RF=3, קריאות LOCAL_QUORUM וכתיבות LOCAL_QUORUM נותנות 2 + 2 &gt; 3, ואתה שורד node אחד למטה בכל DC. כתיבה ב-ONE וקריאה ב-ONE (1 + 1 ≤ 3) זה eventually consistent.</p>
 <p>כש-replica למטה, ה-coordinator שומר <strong>hints</strong> (ברירת מחדל <code>max_hint_window</code> של 3 שעות) ומריץ אותם כשהוא חוזר; read repair מתקן פערים שמתגלים בזמן קריאה. כל השאר דורש <strong>anti-entropy repair</strong>.</p>`
       }
     },
@@ -420,12 +420,12 @@ DN  10.0.3.13   398 GiB   16      33.4%  c2d1...   1c   &lt;- Down/Normal</pre>
   handsOn: [
     { cmd: "aws dynamodb query --table-name shop --key-condition-expression \"PK = :pk AND begins_with(SK, :o)\" --expression-attribute-values '{\":pk\":{\"S\":\"CUST#c1\"},\":o\":{\"S\":\"ORDER#\"}}' --no-scan-index-forward --return-consumed-capacity TOTAL", what: { en: "Query a customer's orders newest-first and see how many RCUs it consumed.", he: "Query על ההזמנות של לקוח מהחדשה לישנה, ולראות כמה RCUs זה צרך." } },
     { cmd: "aws dynamodb update-contributor-insights --table-name shop --contributor-insights-action ENABLE", what: { en: "Turn on Contributor Insights to see the most accessed and most throttled partition keys.", he: "מפעילים Contributor Insights כדי לראות את ה-partition keys הכי נגישים והכי מקבלים throttle." } },
-    { cmd: "nodetool status && nodetool tablestats shop.orders | grep -Ei 'partition maximum|tombstones'", what: { en: "Cassandra: node states (UN/DN), max partition size and tombstones per read slice.", he: "Cassandra: מצב ה-nodes (‏UN/DN), גודל ה-partition המקסימלי ו-tombstones לכל קריאה." } },
+    { cmd: "nodetool status && nodetool tablestats shop.orders | grep -Ei 'partition maximum|tombstones'", what: { en: "Cassandra: node states (UN/DN), max partition size and tombstones per read slice.", he: "Cassandra: מצב ה-nodes (UN/DN), גודל ה-partition המקסימלי ו-tombstones לכל קריאה." } },
     { cmd: "cqlsh -e \"CONSISTENCY LOCAL_QUORUM; TRACING ON; SELECT * FROM shop.orders_by_customer WHERE customer_id = 42 LIMIT 20;\"", what: { en: "Run a query with LOCAL_QUORUM and tracing to see which replicas answered and how long each step took.", he: "מריצים query עם LOCAL_QUORUM ו-tracing כדי לראות אילו replicas ענו וכמה זמן לקח כל שלב." } }
   ],
   mnemonic: {
     en: "\"Patterns before tables, keys before code.\" For Cassandra: \"R + W > N, or you'll read it again.\" And \"Repair before ten\" — repair within gc_grace (10 days) or the dead come back.",
-    he: "\"Patterns לפני טבלאות, מפתחות לפני קוד.\" ל-Cassandra: \"R + W > N, אחרת תקרא ישן.\" ו-\"Repair לפני עשר\" — repair בתוך gc_grace (‏10 ימים), אחרת המתים חוזרים."
+    he: "\"Patterns לפני טבלאות, מפתחות לפני קוד.\" ל-Cassandra: \"R + W > N, אחרת תקרא ישן.\" ו-\"Repair לפני עשר\" — repair בתוך gc_grace (10 ימים), אחרת המתים חוזרים."
   },
   pitfalls: [
     { en: "Low-cardinality partition keys (date, status, country, a single tenant that's 80% of traffic) — all traffic lands on a few partitions and throttles despite plenty of table capacity.", he: "Partition keys עם cardinality נמוך (תאריך, status, מדינה, tenant אחד שהוא 80% מהתעבורה) — כל התעבורה נוחתת על כמה partitions ומקבלת throttle למרות שיש המון capacity בטבלה." },
@@ -438,7 +438,7 @@ DN  10.0.3.13   398 GiB   16      33.4%  c2d1...   1c   &lt;- Down/Normal</pre>
       q: { en: "How would you model a 'like counter' for a viral post that gets 20,000 likes per second in DynamoDB?", he: "איך תמדל ב-DynamoDB 'מונה לייקים' לפוסט ויראלי שמקבל 20,000 לייקים בשנייה?" },
       a: {
         en: "A single item caps at 1,000 WCU, so shard the counter: N items like POST#p1#COUNT#0..49 (50 × 1,000 > 20k, with headroom), increment a random shard with UpdateItem ADD, and read by BatchGetItem-ing all shards and summing (cache the total for a few seconds). Alternatively buffer in a stream/queue and apply aggregated increments every second. Dedupe who-liked separately in a PK=POST#p1, SK=USER#u item with a conditional put.",
-        he: "item בודד מוגבל ל-1,000 WCU, אז עושים sharding למונה: N items כמו POST#p1#COUNT#0..49 (‏50 × 1,000 > 20k, עם מרווח), מעלים shard אקראי עם UpdateItem ADD, וקוראים עם BatchGetItem על כל ה-shards ומסכמים (עם cache לסכום לכמה שניות). חלופה: לאגור ב-stream/queue ולהחיל increments מסוכמים כל שנייה. את ה-dedupe של מי עשה לייק שומרים בנפרד ב-item של PK=POST#p1, SK=USER#u עם conditional put."
+        he: "item בודד מוגבל ל-1,000 WCU, אז עושים sharding למונה: N items כמו POST#p1#COUNT#0..49 (50 × 1,000 > 20k, עם מרווח), מעלים shard אקראי עם UpdateItem ADD, וקוראים עם BatchGetItem על כל ה-shards ומסכמים (עם cache לסכום לכמה שניות). חלופה: לאגור ב-stream/queue ולהחיל increments מסוכמים כל שנייה. את ה-dedupe של מי עשה לייק שומרים בנפרד ב-item של PK=POST#p1, SK=USER#u עם conditional put."
       }
     },
     {
@@ -473,7 +473,7 @@ DN  10.0.3.13   398 GiB   16      33.4%  c2d1...   1c   &lt;- Down/Normal</pre>
       explain: { en: "Each write rounds up to 1 KB units: ceil(3.5) = 4 WCU per write × 300 = 1,200 WCU. Transactional would be 2,400.", he: "כל כתיבה מעוגלת ליחידות של 1 KB: ceil(3.5) = 4 WCU לכתיבה × 300 = 1,200 WCU. טרנזקציוני היה 2,400." }
     },
     {
-      q: { en: "Cassandra, RF=3. Which combination guarantees reads see the latest acknowledged write?", he: "Cassandra, ‏RF=3. איזה שילוב מבטיח שקריאות יראו את הכתיבה האחרונה שאושרה?" },
+      q: { en: "Cassandra, RF=3. Which combination guarantees reads see the latest acknowledged write?", he: "Cassandra, RF=3. איזה שילוב מבטיח שקריאות יראו את הכתיבה האחרונה שאושרה?" },
       options: [
         { en: "Write ONE, read ONE", he: "כתיבה ב-ONE, קריאה ב-ONE" },
         { en: "Write ONE, read QUORUM", he: "כתיבה ב-ONE, קריאה ב-QUORUM" },
@@ -481,7 +481,7 @@ DN  10.0.3.13   398 GiB   16      33.4%  c2d1...   1c   &lt;- Down/Normal</pre>
         { en: "Write ANY, read ONE", he: "כתיבה ב-ANY, קריאה ב-ONE" }
       ],
       answer: 2,
-      explain: { en: "R + W > N: 2 + 2 = 4 > 3, so the read set always overlaps the write set. ONE + QUORUM = 1 + 2 = 3, not > 3.", he: "R + W > N: ‏2 + 2 = 4 > 3, כך שקבוצת הקריאה תמיד חופפת לקבוצת הכתיבה. ONE + QUORUM = 1 + 2 = 3, לא גדול מ-3." }
+      explain: { en: "R + W > N: 2 + 2 = 4 > 3, so the read set always overlaps the write set. ONE + QUORUM = 1 + 2 = 3, not > 3.", he: "R + W > N: 2 + 2 = 4 > 3, כך שקבוצת הקריאה תמיד חופפת לקבוצת הכתיבה. ONE + QUORUM = 1 + 2 = 3, לא גדול מ-3." }
     },
     {
       q: { en: "Why must Cassandra repair complete within gc_grace_seconds?", he: "למה repair ב-Cassandra חייב להסתיים בתוך gc_grace_seconds?" },
@@ -526,17 +526,17 @@ INFRA.lessons.push({
 <li><strong>L2 / Euclidean</strong>: straight-line distance. Common for image models and some classic ML.</li></ul>
 <p>Vectors from <strong>different models are not comparable</strong> — not even two versions of the same model. A query embedded with model B against documents embedded with model A returns garbage, silently.</p>
 <blockquote>💡 Real world: most "vector DB" workloads are RAG — chunk documents (e.g. 300-800 tokens with overlap), embed chunks, store vector + text + metadata, then at query time embed the question, retrieve top-k (5-20), optionally rerank, and send to the LLM.</blockquote>`,
-        he: `<p><strong>מודל embedding</strong> ממפה קלט (משפט, קטע קוד, תמונה) לוקטור באורך קבוע של מספרים — למשל 1536 ממדים ב-<code>text-embedding-3-small</code> של OpenAI, ‏1024 בהרבה מודלים פתוחים (BGE, E5), ‏384 ב-<code>all-MiniLM-L6-v2</code>. המודל מאומן כך שקלטים דומים במשמעות נוחתים קרוב: "איך אני מקבל את הכסף בחזרה" נוחת ליד "מדיניות החזרים" גם בלי אף מילה משותפת.</p>
+        he: `<p><strong>מודל embedding</strong> ממפה קלט (משפט, קטע קוד, תמונה) לוקטור באורך קבוע של מספרים — למשל 1536 ממדים ב-<code>text-embedding-3-small</code> של OpenAI, 1024 בהרבה מודלים פתוחים (BGE, E5), 384 ב-<code>all-MiniLM-L6-v2</code>. המודל מאומן כך שקלטים דומים במשמעות נוחתים קרוב: "איך אני מקבל את הכסף בחזרה" נוחת ליד "מדיניות החזרים" גם בלי אף מילה משותפת.</p>
 <p>"קרוב" צריך מדד — תשתמש בזה שהמודל אומן עליו:</p>
 <ul><li><strong>Cosine similarity</strong>: הזווית בין הוקטורים, מתעלם מהאורך. ברירת המחדל למודלי טקסט.</li>
 <li><strong>Dot product</strong> (inner product): זווית × אורכים. על וקטורים <em>מנורמלים</em> (אורך 1) הוא שווה ל-cosine וזול יותר — הרבה ספקים מחזירים וקטורים מנורמלים.</li>
 <li><strong>L2 / Euclidean</strong>: מרחק בקו ישר. נפוץ במודלי תמונה ובחלק מה-ML הקלאסי.</li></ul>
 <p>וקטורים <strong>ממודלים שונים לא ברי השוואה</strong> — אפילו לא שתי גרסאות של אותו מודל. query שעבר embedding במודל B מול מסמכים שעברו embedding במודל A מחזיר זבל, בשקט.</p>
-<blockquote>💡 מהשטח: רוב העומסים של "vector DB" הם RAG — מחלקים מסמכים ל-chunks (למשל 300-800 tokens עם חפיפה), עושים embedding ל-chunks, שומרים וקטור + טקסט + metadata, ובזמן query עושים embedding לשאלה, שולפים top-k ‏(5-20), אולי עושים rerank, ושולחים ל-LLM.</blockquote>`
+<blockquote>💡 מהשטח: רוב העומסים של "vector DB" הם RAG — מחלקים מסמכים ל-chunks (למשל 300-800 tokens עם חפיפה), עושים embedding ל-chunks, שומרים וקטור + טקסט + metadata, ובזמן query עושים embedding לשאלה, שולפים top-k (5-20), אולי עושים rerank, ושולחים ל-LLM.</blockquote>`
       }
     },
     {
-      h: { en: "Exact kNN vs ANN: HNSW and IVF/PQ", he: "kNN מדויק מול ANN: ‏HNSW ו-IVF/PQ" },
+      h: { en: "Exact kNN vs ANN: HNSW and IVF/PQ", he: "kNN מדויק מול ANN: HNSW ו-IVF/PQ" },
       body: {
         en: `<p><strong>Exact kNN</strong> compares the query to every vector: 1M × 1536 multiply-adds ≈ 1.5 GFLOP per query — fine at 50k vectors, too slow at 10M with hundreds of QPS. So we use <strong>ANN</strong> (approximate nearest neighbor) indexes that return "almost" the true top-k, measured by <strong>recall@k</strong> (fraction of the true top-k returned; 0.95-0.99 is a typical target).</p>
 <p><strong>HNSW</strong> (Hierarchical Navigable Small World) — a multi-layer proximity graph. Top layers are sparse "highways", bottom layer contains every vector. Search greedily walks from the top down toward the query. Parameters:</p>
@@ -549,13 +549,13 @@ INFRA.lessons.push({
  exact scan          recall 1.00   ~100-500 ms
  HNSW ef_search=40   recall ~0.95  ~1-3 ms
  HNSW ef_search=200  recall ~0.99  ~5-10 ms</pre>`,
-        he: `<p><strong>kNN מדויק</strong> משווה את ה-query לכל וקטור: מיליון × 1536 פעולות כפל-חיבור ≈ ‏1.5 GFLOP ל-query — בסדר ב-50k וקטורים, איטי מדי ב-10M עם מאות QPS. לכן משתמשים ב-indexes של <strong>ANN</strong> (approximate nearest neighbor) שמחזירים "כמעט" את ה-top-k האמיתי, ומודדים אותם ב-<strong>recall@k</strong> (החלק מה-top-k האמיתי שהוחזר; ‏0.95-0.99 הוא יעד נפוץ).</p>
+        he: `<p><strong>kNN מדויק</strong> משווה את ה-query לכל וקטור: מיליון × 1536 פעולות כפל-חיבור ≈ 1.5 GFLOP ל-query — בסדר ב-50k וקטורים, איטי מדי ב-10M עם מאות QPS. לכן משתמשים ב-indexes של <strong>ANN</strong> (approximate nearest neighbor) שמחזירים "כמעט" את ה-top-k האמיתי, ומודדים אותם ב-<strong>recall@k</strong> (החלק מה-top-k האמיתי שהוחזר; 0.95-0.99 הוא יעד נפוץ).</p>
 <p><strong>HNSW</strong> (Hierarchical Navigable Small World) — גרף קרבה רב-שכבתי. השכבות העליונות הן "כבישים מהירים" דלילים, והשכבה התחתונה מכילה כל וקטור. החיפוש הולך בצורה greedy מלמעלה למטה לכיוון ה-query. פרמטרים:</p>
 <ul><li><code>M</code> — מספר קישורים לכל node (בדרך כלל 16-64). גבוה יותר = recall טוב יותר, יותר זיכרון.</li>
 <li><code>ef_construction</code> — גודל רשימת המועמדים בזמן הבנייה (בדרך כלל 64-400). גבוה יותר = גרף טוב יותר, בנייה איטית יותר.</li>
 <li><code>ef_search</code> — גודל רשימת המועמדים בזמן query (לפחות k, בדרך כלל 40-200). זה <strong>הכפתור בזמן ריצה</strong> בין recall ל-latency.</li></ul>
 <p>HNSW נותן את היחס הכי טוב בין recall ל-latency, אבל יושב ב-RAM, נבנה לאט ומתמודד לא טוב עם מחיקות.</p>
-<p><strong>IVF</strong> (inverted file) מחלק את הוקטורים ל-<code>nlist</code> דליים (k-means); query סורק רק את <code>nprobe</code> הדליים הקרובים. מהיר יותר לבנייה, פחות זיכרון, recall נמוך יותר באותה מהירות. <strong>PQ</strong> (product quantization) דוחס כל וקטור, למשל 1536 floats ‏(6 KB) ← ‏96 בייט, כך שמיליארדים נכנסים ל-RAM, במחיר של recall (שבדרך כלל מתקנים עם re-scoring של המועמדים המובילים עם הוקטורים המלאים). יש גם scalar quantization ‏(float32 ← int8, פי 4 קטן יותר) ו-binary quantization (פי 32).</p>
+<p><strong>IVF</strong> (inverted file) מחלק את הוקטורים ל-<code>nlist</code> דליים (k-means); query סורק רק את <code>nprobe</code> הדליים הקרובים. מהיר יותר לבנייה, פחות זיכרון, recall נמוך יותר באותה מהירות. <strong>PQ</strong> (product quantization) דוחס כל וקטור, למשל 1536 floats (6 KB) ← 96 בייט, כך שמיליארדים נכנסים ל-RAM, במחיר של recall (שבדרך כלל מתקנים עם re-scoring של המועמדים המובילים עם הוקטורים המלאים). יש גם scalar quantization (float32 ← int8, פי 4 קטן יותר) ו-binary quantization (פי 32).</p>
 <pre>Typical shape (1M vectors, 768-1536 dims, one node):
  exact scan          recall 1.00   ~100-500 ms
  HNSW ef_search=40   recall ~0.95  ~1-3 ms
@@ -617,7 +617,7 @@ FROM doc_chunks
 WHERE tenant_id = 42
 ORDER BY embedding &lt;=&gt; $1
 LIMIT 10;</pre>
-<p>אופרטורים: <code>&lt;-&gt;</code> מרחק L2, ‏<code>&lt;=&gt;</code> מרחק cosine, ‏<code>&lt;#&gt;</code> inner product שלילי. ה-<code>ORDER BY</code> חייב להשתמש באותו אופרטור כמו ה-opclass של ה-index, עם <code>LIMIT</code>, אחרת ה-planner לא ישתמש ב-index. חלופות: <code>ivfflat</code> (<code>WITH (lists = 1000)</code>, מגדירים <code>ivfflat.probes</code>; בונים אותו <em>אחרי</em> טעינת ה-data), ו-<code>halfvec</code> ‏(float16) כדי לחצות את הזיכרון — הטיפוס <code>vector</code> מאפשר index עד 2,000 ממדים, ו-<code>halfvec</code> עד 4,000.</p>
+<p>אופרטורים: <code>&lt;-&gt;</code> מרחק L2, <code>&lt;=&gt;</code> מרחק cosine, <code>&lt;#&gt;</code> inner product שלילי. ה-<code>ORDER BY</code> חייב להשתמש באותו אופרטור כמו ה-opclass של ה-index, עם <code>LIMIT</code>, אחרת ה-planner לא ישתמש ב-index. חלופות: <code>ivfflat</code> (<code>WITH (lists = 1000)</code>, מגדירים <code>ivfflat.probes</code>; בונים אותו <em>אחרי</em> טעינת ה-data), ו-<code>halfvec</code> (float16) כדי לחצות את הזיכרון — הטיפוס <code>vector</code> מאפשר index עד 2,000 ממדים, ו-<code>halfvec</code> עד 4,000.</p>
 <blockquote>⚠️ טיפ לפרודקשן: תבדוק ש-<code>EXPLAIN ANALYZE</code> מראה <code>Index Scan using doc_chunks_emb_hnsw</code>. Postgres עובד טוב עד בערך עשרות מיליוני וקטורים ל-node; מעבר לזה, או ב-QPS גבוה מאוד, מנועים ייעודיים עם quantization ו-sharding מתחילים להוביל.</blockquote>`
       }
     },
@@ -661,7 +661,7 @@ LIMIT 10;</pre>
 <ol><li>שומרים <code>model</code> (שם + גרסה) על כל שורה, וגם את טקסט המקור, כדי שאפשר יהיה לעשות re-embedding בלי לסרוק הכל מחדש.</li>
 <li>מוסיפים עמודה/collection חדשה (<code>embedding_v2 vector(1024)</code>), עושים backfill ב-batches בהתאם ל-rate limits של הספק (10M chunks × 500 tokens = 5B tokens — בערך $0.02 למיליון tokens זה בערך $100, אבל ב-מיליון tokens לדקה זה בערך 3.5 ימים).</li>
 <li>בונים את ה-index, מעריכים recall ואיכות תשובות offline על golden set, ואז מעבירים את הקריאות עם flag, משאירים את ה-index הישן ל-rollback, ובסוף מוחקים אותו.</li></ol>
-<p><strong>Hybrid search</strong>: חיפוש וקטורי טהור חלש ב-tokens מדויקים — קודי שגיאה (<code>ERR_7781</code>), מק"טים, שמות, ראשי תיבות נדירים. חיפוש מילולי (BM25) תופס אותם אבל מפספס ניסוחים אחרים. מריצים את שניהם וממזגים את הרשימות המדורגות, לרוב עם <strong>Reciprocal Rank Fusion</strong>: <code>score(d) = Σ 1 / (60 + rank_i(d))</code>. ואז אפשר להפעיל <strong>reranker</strong> מסוג cross-encoder על 50 המובילים כדי לבחור את 5-10 הסופיים. OpenSearch, Elasticsearch, Weaviate, Qdrant ו-Postgres ‏(tsvector + pgvector) תומכים בזה.</p>
+<p><strong>Hybrid search</strong>: חיפוש וקטורי טהור חלש ב-tokens מדויקים — קודי שגיאה (<code>ERR_7781</code>), מק"טים, שמות, ראשי תיבות נדירים. חיפוש מילולי (BM25) תופס אותם אבל מפספס ניסוחים אחרים. מריצים את שניהם וממזגים את הרשימות המדורגות, לרוב עם <strong>Reciprocal Rank Fusion</strong>: <code>score(d) = Σ 1 / (60 + rank_i(d))</code>. ואז אפשר להפעיל <strong>reranker</strong> מסוג cross-encoder על 50 המובילים כדי לבחור את 5-10 הסופיים. OpenSearch, Elasticsearch, Weaviate, Qdrant ו-Postgres (tsvector + pgvector) תומכים בזה.</p>
 <blockquote>💡 מהשטח: ברוב מערכות ה-RAG, chunking טוב יותר, hybrid retrieval ו-reranker משפרים את איכות התשובות הרבה יותר ממעבר ל-vector database אחר.</blockquote>`
       }
     }
@@ -695,7 +695,7 @@ HNSW layers:   L2:  A ---------------- F            (few nodes, long jumps)
       q: { en: "How would you size and choose infrastructure for 50M document chunks with 1024-dim embeddings at 200 QPS?", he: "איך תחשב ותבחר תשתית ל-50M chunks עם embeddings של 1024 ממדים ב-200 QPS?" },
       a: {
         en: "Raw: 50M × 1024 × 4 B ≈ 205 GB, plus HNSW graph (~10-15 GB at M=16) and payloads. That's beyond a comfortable single Postgres node, so either a dedicated engine (Qdrant/Milvus/OpenSearch) sharded across 3-4 nodes with replicas, or quantization (int8 ≈ 51 GB, or binary + rescoring). Benchmark recall@10 vs p99 on real queries while tuning ef_search; design tenant filtering up front (namespaces or filter-aware HNSW); store model version for future re-embedding.",
-        he: "גולמי: 50M × 1024 × 4 בייט ≈ ‏205 GB, ועוד גרף HNSW (בערך 10-15 GB ב-M=16) ו-payloads. זה מעבר ל-node בודד ונוח של Postgres, אז או מנוע ייעודי (Qdrant/Milvus/OpenSearch) עם sharding על 3-4 nodes ו-replicas, או quantization ‏(int8 ≈ ‏51 GB, או binary + rescoring). מריצים benchmark של recall@10 מול p99 על queries אמיתיים תוך כדי כיוונון ef_search; מתכננים מראש סינון לפי tenant (namespaces או HNSW שמודע לסינון); ושומרים את גרסת המודל בשביל re-embedding עתידי."
+        he: "גולמי: 50M × 1024 × 4 בייט ≈ 205 GB, ועוד גרף HNSW (בערך 10-15 GB ב-M=16) ו-payloads. זה מעבר ל-node בודד ונוח של Postgres, אז או מנוע ייעודי (Qdrant/Milvus/OpenSearch) עם sharding על 3-4 nodes ו-replicas, או quantization (int8 ≈ 51 GB, או binary + rescoring). מריצים benchmark של recall@10 מול p99 על queries אמיתיים תוך כדי כיוונון ef_search; מתכננים מראש סינון לפי tenant (namespaces או HNSW שמודע לסינון); ושומרים את גרסת המודל בשביל re-embedding עתידי."
       }
     },
     {
@@ -716,7 +716,7 @@ HNSW layers:   L2:  A ---------------- F            (few nodes, long jumps)
         { en: "~600 MB", he: "בערך 600 MB" }
       ],
       answer: 1,
-      explain: { en: "1,000,000 × 1536 × 4 bytes = 6.14 GB, before index graph overhead and payloads.", he: "1,000,000 × 1536 × 4 בייט = ‏6.14 GB, לפני ה-overhead של גרף ה-index וה-payloads." }
+      explain: { en: "1,000,000 × 1536 × 4 bytes = 6.14 GB, before index graph overhead and payloads.", he: "1,000,000 × 1536 × 4 בייט = 6.14 GB, לפני ה-overhead של גרף ה-index וה-payloads." }
     },
     {
       q: { en: "Which HNSW parameter can you tune per query to trade latency for recall?", he: "איזה פרמטר של HNSW אפשר לכוונן לכל query כדי להחליף latency ב-recall?" },
@@ -727,7 +727,7 @@ HNSW layers:   L2:  A ---------------- F            (few nodes, long jumps)
         { en: "The vector dimension", he: "ממד הוקטור" }
       ],
       answer: 2,
-      explain: { en: "M and ef_construction are fixed at build time. ef_search (hnsw.ef_search in pgvector, hnsw_ef in Qdrant) controls the candidate list at query time.", he: "M ו-ef_construction נקבעים בזמן הבנייה. ef_search ‏(hnsw.ef_search ב-pgvector, ‏hnsw_ef ב-Qdrant) שולט ברשימת המועמדים בזמן ה-query." }
+      explain: { en: "M and ef_construction are fixed at build time. ef_search (hnsw.ef_search in pgvector, hnsw_ef in Qdrant) controls the candidate list at query time.", he: "M ו-ef_construction נקבעים בזמן הבנייה. ef_search (hnsw.ef_search ב-pgvector, hnsw_ef ב-Qdrant) שולט ברשימת המועמדים בזמן ה-query." }
     },
     {
       q: { en: "A filtered vector query (WHERE tenant_id = 42) returns only 2 results instead of 10. Most likely reason?", he: "query וקטורי עם סינון (WHERE tenant_id = 42) מחזיר רק 2 תוצאות במקום 10. מה הסיבה הסבירה ביותר?" },
@@ -738,7 +738,7 @@ HNSW layers:   L2:  A ---------------- F            (few nodes, long jumps)
         { en: "The table needs VACUUM", he: "הטבלה צריכה VACUUM" }
       ],
       answer: 1,
-      explain: { en: "The index finds ~ef_search nearest candidates globally, then the filter removes non-matching rows. Use filter-aware search, iterative scans (pgvector 0.8+), or per-tenant partitions/indexes.", he: "ה-index מוצא בערך ef_search מועמדים קרובים באופן גלובלי, ואז הסינון מוחק את השורות שלא מתאימות. השתמש בחיפוש שמודע לסינון, ב-iterative scans ‏(pgvector 0.8+), או ב-partitions/indexes לכל tenant." }
+      explain: { en: "The index finds ~ef_search nearest candidates globally, then the filter removes non-matching rows. Use filter-aware search, iterative scans (pgvector 0.8+), or per-tenant partitions/indexes.", he: "ה-index מוצא בערך ef_search מועמדים קרובים באופן גלובלי, ואז הסינון מוחק את השורות שלא מתאימות. השתמש בחיפוש שמודע לסינון, ב-iterative scans (pgvector 0.8+), או ב-partitions/indexes לכל tenant." }
     },
     {
       q: { en: "You upgrade from embedding model v1 to v2. What must happen to existing vectors?", he: "שדרגת ממודל embedding גרסה 1 לגרסה 2. מה חייב לקרות לוקטורים הקיימים?" },
@@ -766,7 +766,7 @@ INFRA.lessons.push({
   title: { en: "MongoDB in Production", he: "MongoDB בפרודקשן" },
   tldr: {
     en: "MongoDB stores JSON-like documents shaped around how your app reads them; in production you live by replica sets (elections, oplog window), write/read concerns, explain() and indexes, bounded document design, and a shard key you can't easily take back.",
-    he: "MongoDB שומר מסמכים דמויי JSON בצורה שמתאימה לאיך שהאפליקציה קוראת אותם; בפרודקשן אתה חי לפי replica sets (בחירות, oplog window), write/read concerns, ‏explain() ו-indexes, תכנון מסמכים חסומים בגודל, ו-shard key שקשה מאוד לחזור ממנו."
+    he: "MongoDB שומר מסמכים דמויי JSON בצורה שמתאימה לאיך שהאפליקציה קוראת אותם; בפרודקשן אתה חי לפי replica sets (בחירות, oplog window), write/read concerns, explain() ו-indexes, תכנון מסמכים חסומים בגודל, ו-shard key שקשה מאוד לחזור ממנו."
   },
   analogy: {
     en: "A relational database is IKEA: every part in its own labeled bin, and you assemble the furniture (JOIN) every time someone wants to sit. MongoDB ships the chair already assembled — great when people always want the whole chair, painful when someone asks 'give me every left leg in the warehouse' or the chair keeps growing new legs forever.",
@@ -817,8 +817,8 @@ source: mongo-2:27017
   syncedTo: Fri Nov 14 2025 21:48:29
   1 secs (0 hrs) behind the primary</pre>
 <blockquote>⚠️ Production tip: keep the oplog window comfortably longer than your longest maintenance (24-72 h is common). A bulk migration that rewrites millions of docs can shrink a 2-day window to 2 hours. Resize online with <code>db.adminCommand({replSetResizeOplog: 1, size: 102400})</code> (MB).</blockquote>`,
-        he: `<p>MongoDB בפרודקשן הוא <strong>replica set</strong>: primary אחד מקבל את כל הכתיבות, ו-secondaries משכפלים (בדרך כלל 3 חברים עם data על פני 3 AZs). כל כתיבה נרשמת ב-<strong>oplog</strong> (<code>local.oplog.rs</code>, ‏capped collection) וה-secondaries קוראים אותו ומחילים.</p>
-<p><strong>בחירות</strong>: החברים שולחים heartbeat כל 2 שניות; אם ה-primary לא זמין במשך <code>electionTimeoutMillis</code> (‏10 שניות כברירת מחדל), secondary יוזם בחירות בסגנון Raft וצריך <strong>רוב</strong> של החברים המצביעים. failover טיפוסי: בערך 10-15 שניות, שבמהלכן כתיבות נכשלות — drivers עם <code>retryWrites=true</code> (ברירת המחדל) מנסים שוב פעם אחת על ה-primary החדש. עם 2 nodes של data צריך arbiter (או עדיף, node שלישי עם data); עם חלוקה זוגית בין 2 data centers, נפילה של הגדול מביניהם אומרת שאין primary.</p>
+        he: `<p>MongoDB בפרודקשן הוא <strong>replica set</strong>: primary אחד מקבל את כל הכתיבות, ו-secondaries משכפלים (בדרך כלל 3 חברים עם data על פני 3 AZs). כל כתיבה נרשמת ב-<strong>oplog</strong> (<code>local.oplog.rs</code>, capped collection) וה-secondaries קוראים אותו ומחילים.</p>
+<p><strong>בחירות</strong>: החברים שולחים heartbeat כל 2 שניות; אם ה-primary לא זמין במשך <code>electionTimeoutMillis</code> (10 שניות כברירת מחדל), secondary יוזם בחירות בסגנון Raft וצריך <strong>רוב</strong> של החברים המצביעים. failover טיפוסי: בערך 10-15 שניות, שבמהלכן כתיבות נכשלות — drivers עם <code>retryWrites=true</code> (ברירת המחדל) מנסים שוב פעם אחת על ה-primary החדש. עם 2 nodes של data צריך arbiter (או עדיף, node שלישי עם data); עם חלוקה זוגית בין 2 data centers, נפילה של הגדול מביניהם אומרת שאין primary.</p>
 <p>ה-<strong>oplog window</strong> הוא כמה זמן ה-oplog המוגבל מכסה. אם secondary מנותק (או מפגר) יותר זמן מה-window, הרשומות שהוא צריך כבר נמחקו והוא חייב לעשות <strong>initial sync</strong> מלא — העתקה של כל ה-data, שעות כשמדובר ב-TBs.</p>
 <pre>rs0:PRIMARY&gt; rs.printReplicationInfo()
 configured oplog size:   51200 MB
@@ -834,7 +834,7 @@ source: mongo-2:27017
       }
     },
     {
-      h: { en: "Write concern, read concern, read preference", he: "Write concern, ‏read concern, ‏read preference" },
+      h: { en: "Write concern, read concern, read preference", he: "Write concern, read concern, read preference" },
       body: {
         en: `<p>Three dials decide durability and consistency — per operation, per collection or in the connection string:</p>
 <ul><li><strong>Write concern</strong> — when is a write acknowledged? <code>w:1</code> = primary has it in memory (lost if the primary dies before replicating — it gets <em>rolled back</em> on rejoin). <code>w:"majority"</code> = a majority of members have it, survives failover; default since 5.0. <code>j:true</code> = journaled to disk. <code>wtimeout</code> bounds the wait.</li>
@@ -855,7 +855,7 @@ source: mongo-2:27017
       }
     },
     {
-      h: { en: "Indexes, explain() and schema design", he: "Indexes, ‏explain() ותכנון schema" },
+      h: { en: "Indexes, explain() and schema design", he: "Indexes, explain() ותכנון schema" },
       body: {
         en: `<p>Without an index, a query is a <strong>COLLSCAN</strong> — every document read. The tool is <code>explain("executionStats")</code>: compare <code>nReturned</code> with <code>totalKeysExamined</code> and <code>totalDocsExamined</code>. Ideal ratio ≈ 1:1:1.</p>
 <pre>db.orders.find({ customerId: 4521, status: "PAID" })
@@ -869,14 +869,14 @@ db.orders.createIndex({ customerId: 1, status: 1, createdAt: -1 })
 <ul><li><strong>Embed</strong> when data is read together, owned by the parent and bounded (order lines, addresses).</li>
 <li><strong>Reference</strong> when it's shared, large, independently updated, or unbounded (comments on a viral post, events of a device).</li>
 <li>Hard limit: <strong>16 MB per document</strong>. Long before that, <strong>unbounded arrays</strong> hurt: every push rewrites a growing document, multikey indexes explode, and the working set bloats. Use the <em>bucket pattern</em> (one doc per device per hour with ≤ 200 readings) or a separate collection.</li></ul>`,
-        he: `<p>בלי index, query הוא <strong>COLLSCAN</strong> — כל מסמך נקרא. הכלי הוא <code>explain("executionStats")</code>: משווים את <code>nReturned</code> ל-<code>totalKeysExamined</code> ול-<code>totalDocsExamined</code>. היחס האידיאלי ≈ ‏1:1:1.</p>
+        he: `<p>בלי index, query הוא <strong>COLLSCAN</strong> — כל מסמך נקרא. הכלי הוא <code>explain("executionStats")</code>: משווים את <code>nReturned</code> ל-<code>totalKeysExamined</code> ול-<code>totalDocsExamined</code>. היחס האידיאלי ≈ 1:1:1.</p>
 <pre>db.orders.find({ customerId: 4521, status: "PAID" })
          .sort({ createdAt: -1 }).limit(20)
          .explain("executionStats")
 // before: stage COLLSCAN, totalDocsExamined: 8,412,330, nReturned: 20, 6,900 ms
 db.orders.createIndex({ customerId: 1, status: 1, createdAt: -1 })
 // after:  stage IXSCAN -&gt; FETCH, totalKeysExamined: 20, totalDocsExamined: 20, 1 ms</pre>
-<p>סדר השדות ב-compound index לפי <strong>כלל ESR</strong>: קודם שדות <strong>E</strong>quality, אחר כך שדות <strong>S</strong>ort, ובסוף שדות <strong>R</strong>ange. שים לב לשלבי <code>SORT</code> בזיכרון (מגבלה של 100 MB לפני spill/כישלון). כל index עולה RAM ‏(WiredTiger cache, ברירת מחדל 50% מ-(RAM פחות 1 GB)) ו-write amplification — תמחק indexes שלא בשימוש (<code>$indexStats</code>).</p>
+<p>סדר השדות ב-compound index לפי <strong>כלל ESR</strong>: קודם שדות <strong>E</strong>quality, אחר כך שדות <strong>S</strong>ort, ובסוף שדות <strong>R</strong>ange. שים לב לשלבי <code>SORT</code> בזיכרון (מגבלה של 100 MB לפני spill/כישלון). כל index עולה RAM (WiredTiger cache, ברירת מחדל 50% מ-(RAM פחות 1 GB)) ו-write amplification — תמחק indexes שלא בשימוש (<code>$indexStats</code>).</p>
 <p><strong>Embed מול reference</strong>:</p>
 <ul><li><strong>Embed</strong> כשה-data נקרא ביחד, שייך להורה וחסום בגודל (שורות הזמנה, כתובות).</li>
 <li><strong>Reference</strong> כשהוא משותף, גדול, מתעדכן בנפרד או לא חסום (תגובות על פוסט ויראלי, events של מכשיר).</li>
@@ -884,7 +884,7 @@ db.orders.createIndex({ customerId: 1, status: 1, createdAt: -1 })
       }
     },
     {
-      h: { en: "Sharding: shard keys, chunks and the balancer", he: "Sharding: ‏shard keys, ‏chunks וה-balancer" },
+      h: { en: "Sharding: shard keys, chunks and the balancer", he: "Sharding: shard keys, chunks וה-balancer" },
       body: {
         en: `<p>A sharded cluster = <strong>mongos</strong> routers + a <strong>config server</strong> replica set (metadata) + N <strong>shards</strong> (each a replica set). Data is split by the <strong>shard key</strong> into <strong>chunks</strong> (ranges; default max 128 MB since 6.0), and the <strong>balancer</strong> moves chunks between shards to even them out.</p>
 <pre>sh.enableSharding("shop")
@@ -894,7 +894,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
 <p>A good shard key has <strong>high cardinality</strong>, <strong>even frequency</strong>, is <strong>not monotonically increasing</strong> (an <code>ObjectId</code> or timestamp alone sends every insert to the "last" chunk on one shard), and appears in most queries so mongos can <em>target</em> one shard instead of <strong>scatter-gather</strong> to all.</p>
 <p><strong>Jumbo chunks</strong>: if one shard key value (e.g. <code>tenantId: "acme"</code> with 40% of data) exceeds the chunk size, the chunk can't be split and the balancer can't move it — that shard fills up. Fix by refining the key with a suffix (<code>refineCollectionShardKey</code> to <code>{tenantId: 1, orderId: 1}</code>, 4.4+) or <code>reshardCollection</code> (5.0+, online but heavy: needs ~1.2× collection size free and takes hours).</p>
 <blockquote>💡 Real world: shard later than you think. A single replica set on good NVMe handles several TB and tens of thousands of ops/s. When you do shard, pick the key from your top 3 queries — changing it later is a multi-hour, I/O-heavy operation.</blockquote>`,
-        he: `<p>Sharded cluster = נתבי <strong>mongos</strong> + replica set של <strong>config servers</strong> (metadata) + ‏N <strong>shards</strong> (כל אחד replica set). ה-data מחולק לפי ה-<strong>shard key</strong> ל-<strong>chunks</strong> (טווחים; מקסימום 128 MB כברירת מחדל מ-6.0), וה-<strong>balancer</strong> מזיז chunks בין shards כדי לאזן.</p>
+        he: `<p>Sharded cluster = נתבי <strong>mongos</strong> + replica set של <strong>config servers</strong> (metadata) + N <strong>shards</strong> (כל אחד replica set). ה-data מחולק לפי ה-<strong>shard key</strong> ל-<strong>chunks</strong> (טווחים; מקסימום 128 MB כברירת מחדל מ-6.0), וה-<strong>balancer</strong> מזיז chunks בין shards כדי לאזן.</p>
 <pre>sh.enableSharding("shop")
 sh.shardCollection("shop.orders", { customerId: "hashed" })   // even writes, no range scans on key
 // or ranged compound:
@@ -914,8 +914,8 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
 <li><strong>Elections during deploys/maintenance</strong>: apps without retryable writes or with stale drivers throw errors for 10-15 s. Use <code>rs.stepDown()</code> for planned switchovers and test that clients ride through.</li>
 <li><strong>Long-running <code>$regex</code>/<code>$where</code> queries</strong> — kill with <code>db.currentOp()</code> + <code>db.killOp(opid)</code>; set <code>maxTimeMS</code> on application queries.</li></ul>`,
         he: `<ul><li><strong>Index חסר אחרי השקת פיצ'ר</strong>: CPU על 100%, ה-slow query log מלא ב-<code>COLLSCAN</code>. מוצאים עם ה-profiler (<code>db.setProfilingLevel(1, { slowms: 100 })</code>) או עם Performance Advisor של Atlas; בונים indexes (לא חוסם מ-4.2, אבל עדיין כבד ב-I/O — מחוץ לשעות שיא).</li>
-<li><strong>Working set גדול מה-RAM</strong>: eviction מה-cache של WiredTiger, קריאות דיסק קופצות, ה-latency קופץ מ-2 ms ל-200 ms. בודקים את <code>db.serverStatus().wiredTiger.cache</code> ‏("bytes currently in the cache" מול המקסימום, pages read into cache).</li>
-<li><strong>סערת connections</strong>: ‏200 pods × <code>maxPoolSize=100</code> = ‏20,000 connections, בערך 1 MB כל אחד בשרת. מגבילים את גודל ה-pool לכל pod; ל-tiers של Atlas יש מגבלות connections קשיחות.</li>
+<li><strong>Working set גדול מה-RAM</strong>: eviction מה-cache של WiredTiger, קריאות דיסק קופצות, ה-latency קופץ מ-2 ms ל-200 ms. בודקים את <code>db.serverStatus().wiredTiger.cache</code> ("bytes currently in the cache" מול המקסימום, pages read into cache).</li>
+<li><strong>סערת connections</strong>: 200 pods × <code>maxPoolSize=100</code> = 20,000 connections, בערך 1 MB כל אחד בשרת. מגבילים את גודל ה-pool לכל pod; ל-tiers של Atlas יש מגבלות connections קשיחות.</li>
 <li><strong>Replication lag</strong> בגלל כתיבות bulk או דיסק איטי ב-secondary — עם <code>w:"majority"</code> זה נראה ככתיבות איטיות; עם <code>w:1</code> כקריאות ישנות מ-secondaries וסיכון ל-rollback.</li>
 <li><strong>בחירות בזמן deploys/תחזוקה</strong>: אפליקציות בלי retryable writes או עם drivers ישנים זורקות שגיאות במשך 10-15 שניות. השתמש ב-<code>rs.stepDown()</code> ל-switchover מתוכנן ותבדוק שה-clients עוברים את זה בשלום.</li>
 <li><strong>Queries ארוכים של <code>$regex</code>/<code>$where</code></strong> — הורגים עם <code>db.currentOp()</code> ו-<code>db.killOp(opid)</code>; מגדירים <code>maxTimeMS</code> על ה-queries של האפליקציה.</li></ul>`
@@ -932,7 +932,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
         oplog window = time covered by the capped oplog            balancer moves chunks; jumbo can't move`,
   handsOn: [
     { cmd: "mongosh --eval 'rs.status().members.map(m => ({name: m.name, state: m.stateStr, health: m.health, lagSec: m.optimeDate ? Math.round((new Date() - m.optimeDate)/1000) : null}))'", what: { en: "See every replica set member, its state (PRIMARY/SECONDARY) and roughly how far behind it is.", he: "רואים כל חבר ב-replica set, את המצב שלו (PRIMARY/SECONDARY) ובערך כמה הוא מפגר." } },
-    { cmd: "mongosh --eval 'rs.printReplicationInfo()'", what: { en: "Check the oplog size and window ('log length start to end').", he: "בודקים את הגודל וה-window של ה-oplog ‏('log length start to end')." } },
+    { cmd: "mongosh --eval 'rs.printReplicationInfo()'", what: { en: "Check the oplog size and window ('log length start to end').", he: "בודקים את הגודל וה-window של ה-oplog ('log length start to end')." } },
     { cmd: "mongosh shop --eval 'db.orders.find({customerId: 4521}).sort({createdAt: -1}).limit(20).explain(\"executionStats\").executionStats'", what: { en: "Compare nReturned vs totalKeysExamined vs totalDocsExamined; look for COLLSCAN.", he: "משווים nReturned מול totalKeysExamined מול totalDocsExamined; מחפשים COLLSCAN." } },
     { cmd: "mongosh --eval 'sh.status(); db.getSiblingDB(\"shop\").orders.getShardDistribution()'", what: { en: "On mongos: see chunk distribution per shard, balancer state and jumbo chunks.", he: "על mongos: רואים את חלוקת ה-chunks לכל shard, מצב ה-balancer ו-jumbo chunks." } }
   ],
@@ -958,7 +958,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
       q: { en: "How do you choose a shard key for a multi-tenant SaaS 'events' collection?", he: "איך תבחר shard key ל-collection של 'events' ב-SaaS מרובה tenants?" },
       a: {
         en: "Start from the queries: almost all filter by tenant and time range. {tenantId: 1, ts: 1} targets one shard per tenant query, but a huge tenant or the monotonically increasing ts within a tenant can create hot/jumbo chunks. Better: {tenantId: 1, bucket/hashed suffix or eventId: 1} for even distribution while keeping tenant targeting, or hashed tenantId if tenants are similar size. Validate with cardinality/frequency analysis (analyzeShardKey in 7.0+) before committing.",
-        he: "מתחילים מה-queries: כמעט כולם מסננים לפי tenant וטווח זמן. ‏{tenantId: 1, ts: 1} מכוון ל-shard אחד לכל query של tenant, אבל tenant ענק או ts שעולה מונוטונית בתוך tenant יכולים ליצור chunks חמים/jumbo. עדיף: ‏{tenantId: 1, bucket/סיומת hashed או eventId: 1} לפיזור אחיד תוך שמירה על כיוון לפי tenant, או tenantId מסוג hashed אם ה-tenants בגודל דומה. מאמתים עם ניתוח cardinality ותדירות (analyzeShardKey מ-7.0) לפני שמתחייבים."
+        he: "מתחילים מה-queries: כמעט כולם מסננים לפי tenant וטווח זמן. {tenantId: 1, ts: 1} מכוון ל-shard אחד לכל query של tenant, אבל tenant ענק או ts שעולה מונוטונית בתוך tenant יכולים ליצור chunks חמים/jumbo. עדיף: {tenantId: 1, bucket/סיומת hashed או eventId: 1} לפיזור אחיד תוך שמירה על כיוון לפי tenant, או tenantId מסוג hashed אם ה-tenants בגודל דומה. מאמתים עם ניתוח cardinality ותדירות (analyzeShardKey מ-7.0) לפני שמתחייבים."
       }
     }
   ],
@@ -972,7 +972,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
         { en: "It rolls back the primary", he: "הוא עושה rollback ל-primary" }
       ],
       answer: 2,
-      explain: { en: "The oplog window (9 h) is shorter than the outage (20 h), so the secondary is 'too stale' and must resync all data. Size the oplog for your longest expected outage.", he: "ה-oplog window ‏(9 שעות) קצר מזמן הנפילה (20 שעות), אז ה-secondary 'ישן מדי' וחייב לסנכרן את כל ה-data מחדש. תגדיר את ה-oplog לפי הנפילה הארוכה ביותר שאתה מצפה לה." }
+      explain: { en: "The oplog window (9 h) is shorter than the outage (20 h), so the secondary is 'too stale' and must resync all data. Size the oplog for your longest expected outage.", he: "ה-oplog window (9 שעות) קצר מזמן הנפילה (20 שעות), אז ה-secondary 'ישן מדי' וחייב לסנכרן את כל ה-data מחדש. תגדיר את ה-oplog לפי הנפילה הארוכה ביותר שאתה מצפה לה." }
     },
     {
       q: { en: "Which write concern guarantees an acknowledged write survives a primary failover?", he: "איזה write concern מבטיח שכתיבה שאושרה תשרוד failover של ה-primary?" },
@@ -986,7 +986,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
       explain: { en: "Only a majority-acknowledged write is guaranteed to be on any member that can win an election.", he: "רק כתיבה שאושרה ע\"י רוב מובטחת להימצא על כל חבר שיכול לנצח בבחירות." }
     },
     {
-      q: { en: "Query: find({status: 'PAID', customerId: 7}).sort({createdAt: -1}) plus a range on total. Best compound index by ESR?", he: "Query: ‏find({status: 'PAID', customerId: 7}).sort({createdAt: -1}) ועוד טווח על total. מה ה-compound index הכי טוב לפי ESR?" },
+      q: { en: "Query: find({status: 'PAID', customerId: 7}).sort({createdAt: -1}) plus a range on total. Best compound index by ESR?", he: "Query: find({status: 'PAID', customerId: 7}).sort({createdAt: -1}) ועוד טווח על total. מה ה-compound index הכי טוב לפי ESR?" },
       options: [
         { en: "{ total: 1, createdAt: -1, customerId: 1, status: 1 }", he: "{ total: 1, createdAt: -1, customerId: 1, status: 1 }" },
         { en: "{ customerId: 1, status: 1, createdAt: -1, total: 1 }", he: "{ customerId: 1, status: 1, createdAt: -1, total: 1 }" },
@@ -994,7 +994,7 @@ sh.shardCollection("shop.events", { tenantId: 1, ts: 1 })     // targeted per-te
         { en: "{ total: 1 }", he: "{ total: 1 }" }
       ],
       answer: 1,
-      explain: { en: "Equality fields (customerId, status) first, then the Sort field (createdAt), then the Range field (total) — avoids an in-memory sort and keeps the scan tight.", he: "קודם שדות ה-Equality ‏(customerId, status), אחר כך שדה ה-Sort ‏(createdAt), ובסוף שדה ה-Range ‏(total) — נמנעים מ-sort בזיכרון ושומרים על סריקה הדוקה." }
+      explain: { en: "Equality fields (customerId, status) first, then the Sort field (createdAt), then the Range field (total) — avoids an in-memory sort and keeps the scan tight.", he: "קודם שדות ה-Equality (customerId, status), אחר כך שדה ה-Sort (createdAt), ובסוף שדה ה-Range (total) — נמנעים מ-sort בזיכרון ושומרים על סריקה הדוקה." }
     },
     {
       q: { en: "Why is sharding on { createdAt: 1 } a bad idea for a write-heavy collection?", he: "למה sharding על { createdAt: 1 } הוא רעיון רע ל-collection עם הרבה כתיבות?" },
@@ -1016,10 +1016,10 @@ INFRA.glossary.push(
   { term: "OLAP", track: "data", def: { en: "Online Analytical Processing: workloads that scan and aggregate large volumes of data (dashboards, reports), served by columnar warehouses.", he: "Online Analytical Processing: עומסים שסורקים ומסכמים כמויות גדולות של data (dashboards, דוחות), ומשורתים ע\"י warehouses עמודתיים." }, lesson: "db-olap-columnar" },
   { term: "MergeTree", track: "data", def: { en: "ClickHouse's core table engine: immutable sorted parts merged in the background, with a sparse primary index defined by ORDER BY.", he: "מנוע הטבלאות המרכזי של ClickHouse: parts ממוינים שלא משתנים ומתמזגים ברקע, עם sparse primary index שמוגדר ע\"י ORDER BY." }, lesson: "db-olap-columnar" },
   { term: "Star schema", track: "data", def: { en: "Warehouse model with a central fact table of measures joined to surrounding dimension tables of descriptive attributes.", he: "מודל warehouse עם טבלת fact מרכזית של מדדים שמתחברת לטבלאות dimension מסביב עם מאפיינים תיאוריים." }, lesson: "db-olap-columnar" },
-  { term: "Hot partition", track: "data", def: { en: "A partition key receiving a disproportionate share of traffic, hitting per-partition limits (DynamoDB: 1,000 WCU / 3,000 RCU) while the rest of the cluster is idle.", he: "Partition key שמקבל חלק לא פרופורציונלי מהתעבורה ונתקע במגבלות ל-partition (ב-DynamoDB: ‏1,000 WCU / 3,000 RCU) בזמן ששאר ה-cluster בטל." }, lesson: "db-wide-column-kv" },
+  { term: "Hot partition", track: "data", def: { en: "A partition key receiving a disproportionate share of traffic, hitting per-partition limits (DynamoDB: 1,000 WCU / 3,000 RCU) while the rest of the cluster is idle.", he: "Partition key שמקבל חלק לא פרופורציונלי מהתעבורה ונתקע במגבלות ל-partition (ב-DynamoDB: 1,000 WCU / 3,000 RCU) בזמן ששאר ה-cluster בטל." }, lesson: "db-wide-column-kv" },
   { term: "Tombstone", track: "data", def: { en: "A deletion marker in LSM-based stores like Cassandra; purged only after gc_grace_seconds, and expensive to read past in large numbers.", he: "סימון מחיקה במערכות מבוססות LSM כמו Cassandra; נמחק רק אחרי gc_grace_seconds, ויקר לקרוא דרך הרבה כאלה." }, lesson: "db-wide-column-kv" },
   { term: "GSI (Global Secondary Index)", track: "data", def: { en: "A DynamoDB index with its own partition/sort key and capacity, eventually consistent; if it throttles, base-table writes throttle too.", he: "Index ב-DynamoDB עם partition/sort key ו-capacity משלו, eventually consistent; אם הוא מקבל throttle, גם הכתיבות לטבלת הבסיס מקבלות throttle." }, lesson: "db-wide-column-kv" },
-  { term: "HNSW", track: "data", def: { en: "Hierarchical Navigable Small World: a layered graph index for approximate nearest-neighbor vector search, tuned with M, ef_construction and ef_search.", he: "Hierarchical Navigable Small World: index מבוסס גרף רב-שכבתי לחיפוש וקטורי approximate nearest-neighbor, מכוונן עם M, ‏ef_construction ו-ef_search." }, lesson: "db-vector" },
+  { term: "HNSW", track: "data", def: { en: "Hierarchical Navigable Small World: a layered graph index for approximate nearest-neighbor vector search, tuned with M, ef_construction and ef_search.", he: "Hierarchical Navigable Small World: index מבוסס גרף רב-שכבתי לחיפוש וקטורי approximate nearest-neighbor, מכוונן עם M, ef_construction ו-ef_search." }, lesson: "db-vector" },
   { term: "ANN (Approximate Nearest Neighbor)", track: "data", def: { en: "Vector search that returns almost the true nearest neighbors, trading a bit of recall for orders-of-magnitude lower latency than exact kNN.", he: "חיפוש וקטורי שמחזיר כמעט את השכנים הקרובים האמיתיים, ומוותר על קצת recall בשביל latency נמוך בסדרי גודל לעומת kNN מדויק." }, lesson: "db-vector" },
   { term: "Recall@k", track: "data", def: { en: "The fraction of the true top-k results that a search returns in its top k; the main quality metric for ANN indexes and retrieval.", he: "החלק מתוך ה-top-k האמיתי שהחיפוש מחזיר ב-k התוצאות שלו; מדד האיכות המרכזי ל-indexes של ANN ול-retrieval." }, lesson: "db-vector" },
   { term: "Oplog", track: "data", def: { en: "MongoDB's capped operations log on the primary that secondaries tail to replicate; its time span is the oplog window.", he: "ה-log המוגבל בגודל של פעולות ב-primary של MongoDB, שה-secondaries קוראים כדי לשכפל; טווח הזמן שהוא מכסה הוא ה-oplog window." }, lesson: "db-mongodb" },
@@ -1037,12 +1037,12 @@ INFRA.glossary.push(
   INFRA.scenarios.push({
     id: "dynamodb-hot-partition",
     icon: "🌡️",
-    title: t("Black Friday: DynamoDB throttles with capacity to spare", "Black Friday: ‏DynamoDB עושה throttle כשיש capacity בשפע"),
+    title: t("Black Friday: DynamoDB throttles with capacity to spare", "Black Friday: DynamoDB עושה throttle כשיש capacity בשפע"),
     start: "s1",
     steps: {
       s1: {
         text: t("Black Friday, 10:03. PagerDuty: 'order-service 5xx &gt; 8%'. Logs are full of ProvisionedThroughputExceededException from the orders table. Someone in Slack says 'just bump the WCU'. You open CloudWatch.",
-                "Black Friday, ‏10:03. PagerDuty: 'order-service 5xx &gt; 8%'. הלוגים מלאים ב-ProvisionedThroughputExceededException מטבלת orders. מישהו ב-Slack כותב 'פשוט תעלו WCU'. אתה פותח את CloudWatch."),
+                "Black Friday, 10:03. PagerDuty: 'order-service 5xx &gt; 8%'. הלוגים מלאים ב-ProvisionedThroughputExceededException מטבלת orders. מישהו ב-Slack כותב 'פשוט תעלו WCU'. אתה פותח את CloudWatch."),
         data: `Table: orders   (provisioned, autoscaling target 70%)
 Metric (1-min)                    10:00    10:01    10:02    10:03
 ProvisionedWriteCapacityUnits     10,000   10,000   10,000   10,000
@@ -1055,7 +1055,7 @@ SuccessfulRequestLatency PutItem   6 ms     9 ms     11 ms    12 ms`,
             "הטבלה משתמשת ב-12% מה-capacity שלה ועדיין מקבלת throttle. עוד capacity לטבלה לא יעזור ל-partition בודד שעמוס — וזה עולה כסף."),
           c("Consumed is ~12% of provisioned yet throttling — suspect a hot partition and look at Contributor Insights", "Consumed הוא בערך 12% מה-provisioned ועדיין יש throttle — לחשוד ב-hot partition ולהסתכל ב-Contributor Insights", "s2", 15,
             "Exactly. Throttling far below table capacity is the signature of a hot key: ~1,000-1,200 WCU is right at the per-partition limit.",
-            "בדיוק. Throttle הרבה מתחת ל-capacity של הטבלה הוא החתימה של מפתח חם: ‏1,000-1,200 WCU זה בדיוק המגבלה ל-partition."),
+            "בדיוק. Throttle הרבה מתחת ל-capacity של הטבלה הוא החתימה של מפתח חם: 1,000-1,200 WCU זה בדיוק המגבלה ל-partition."),
           c("Restart the order-service pods", "לעשות restart לפודים של order-service", "s2b", -10,
             "The pods are healthy; DynamoDB is rejecting their writes. Restarting drops in-flight orders and changes nothing.",
             "הפודים בריאים; DynamoDB דוחה את הכתיבות שלהם. restart מפיל הזמנות באמצע ולא משנה כלום.")
@@ -1079,16 +1079,16 @@ order-service: "ProvisionedThroughputExceededException: Throughput exceeds the c
       },
       s2: {
         text: t("Contributor Insights shows the top partition keys for writes. The table key design is PK = ORDERDAY#&lt;date&gt;, SK = &lt;orderId&gt; — chosen so the ops team could 'list today's orders' with one Query.",
-                "Contributor Insights מראה את ה-partition keys המובילים בכתיבות. תכנון המפתח של הטבלה הוא PK = ORDERDAY#&lt;date&gt;, ‏SK = &lt;orderId&gt; — נבחר כדי שצוות ה-ops יוכל 'להציג את ההזמנות של היום' עם Query אחד."),
+                "Contributor Insights מראה את ה-partition keys המובילים בכתיבות. תכנון המפתח של הטבלה הוא PK = ORDERDAY#&lt;date&gt;, SK = &lt;orderId&gt; — נבחר כדי שצוות ה-ops יוכל 'להציג את ההזמנות של היום' עם Query אחד."),
         data: `Contributor Insights — DynamoDBContributorInsights-PKC-orders (throttled + consumed writes)
 Rank  Partition key              Share of writes   Throttled
 1     ORDERDAY#2026-11-27        96.8%             7,744 /min
 2     ORDERDAY#2026-11-26         2.1%                 0
 3     ORDERDAY#2026-11-25         0.4%                 0`,
         choices: [
-          c("Write-shard the key: PK = ORDERDAY#&lt;date&gt;#&lt;0..19&gt; chosen by hash(orderId) % 20; reads query all 20 shards in parallel", "לעשות write sharding למפתח: ‏PK = ORDERDAY#&lt;date&gt;#&lt;0..19&gt; לפי hash(orderId) % 20; קריאות עושות Query על כל 20 ה-shards במקביל", "s3", 15,
+          c("Write-shard the key: PK = ORDERDAY#&lt;date&gt;#&lt;0..19&gt; chosen by hash(orderId) % 20; reads query all 20 shards in parallel", "לעשות write sharding למפתח: PK = ORDERDAY#&lt;date&gt;#&lt;0..19&gt; לפי hash(orderId) % 20; קריאות עושות Query על כל 20 ה-shards במקביל", "s3", 15,
             "Right fix. 20 shards × 1,000 WCU = up to 20,000 WCU of headroom for the day. Deterministic suffix from orderId lets you still GetItem by order.",
-            "הפתרון הנכון. ‏20 shards × 1,000 WCU = עד 20,000 WCU של מרווח ליום. סיומת דטרמיניסטית מ-orderId מאפשרת עדיין GetItem לפי הזמנה."),
+            "הפתרון הנכון. 20 shards × 1,000 WCU = עד 20,000 WCU של מרווח ליום. סיומת דטרמיניסטית מ-orderId מאפשרת עדיין GetItem לפי הזמנה."),
           c("Put a Redis cache in front of DynamoDB", "לשים Redis cache לפני DynamoDB", "s2c", -5,
             "A cache helps reads. This is a write hot spot — every order still has to be written.",
             "Cache עוזר לקריאות. זה hot spot של כתיבות — כל הזמנה עדיין חייבת להיכתב."),
@@ -1118,7 +1118,7 @@ GSI by-status  ConsumedWriteCapacityUnits     998    1,004    1,001      999
 GSI by-status  WriteThrottleEvents          4,100    6,900    7,400    7,950
 GSI key: GSI1PK = status   (values: PENDING | PAID | SHIPPED)`,
         choices: [
-          c("The GSI keyed on status is a 3-value hot partition and back-pressures base writes — shard the GSI key too (STATUS#PAID#&lt;0..19&gt;)", "ה-GSI שממופתח לפי status הוא hot partition עם 3 ערכים ועושה back-pressure לכתיבות לבסיס — לעשות sharding גם למפתח ה-GSI ‏(STATUS#PAID#&lt;0..19&gt;)", "s4", 15,
+          c("The GSI keyed on status is a 3-value hot partition and back-pressures base writes — shard the GSI key too (STATUS#PAID#&lt;0..19&gt;)", "ה-GSI שממופתח לפי status הוא hot partition עם 3 ערכים ועושה back-pressure לכתיבות לבסיס — לעשות sharding גם למפתח ה-GSI (STATUS#PAID#&lt;0..19&gt;)", "s4", 15,
             "Spot on. A throttled GSI throttles base-table writes. A low-cardinality GSI key is the same bug in another place.",
             "בול. GSI שמקבל throttle עושה throttle לכתיבות של טבלת הבסיס. מפתח GSI עם cardinality נמוך הוא אותו באג במקום אחר."),
           c("Increase the GSI's provisioned WCU", "להעלות את ה-WCU של ה-GSI", "s3b", 0,
@@ -1163,7 +1163,7 @@ Top partition key share (Contributor Insights): 5.3% (ORDERDAY#2026-11-27#14)`,
       },
       lose: {
         text: t("Orders kept failing through the peak hour. Lesson: per-partition limits (1,000 WCU / 3,000 RCU) apply in both provisioned and on-demand modes, and to GSIs too. Throttling with spare table capacity means a hot key — fix the key design, not the capacity number.",
-                "הזמנות המשיכו להיכשל לאורך שעת השיא. הלקח: המגבלות ל-partition ‏(1,000 WCU / 3,000 RCU) חלות גם ב-provisioned וגם ב-on-demand, וגם על GSIs. Throttle כשיש capacity פנוי בטבלה אומר מפתח חם — מתקנים את תכנון המפתח, לא את מספר ה-capacity."),
+                "הזמנות המשיכו להיכשל לאורך שעת השיא. הלקח: המגבלות ל-partition (1,000 WCU / 3,000 RCU) חלות גם ב-provisioned וגם ב-on-demand, וגם על GSIs. Throttle כשיש capacity פנוי בטבלה אומר מפתח חם — מתקנים את תכנון המפתח, לא את מספר ה-capacity."),
         end: "lose"
       }
     },

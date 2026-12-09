@@ -1513,10 +1513,10 @@ INFRA.lessons.push({
 <blockquote>💡 Real world: the worksheet usually shows that 80% of entities are small, relational and read-heavy (users, orgs, billing, settings) and 1-3 entities are the real scale problem (messages, events, blobs). Spend the specialised-store budget only on those.</blockquote>`,
         he: `<p>הטעות הכי נפוצה בארכיטקטורת דאטה היא לבחור את ה-DB בפגישה הראשונה ("אנחנו shop של Mongo", "בוא ניקח DynamoDB, הוא עושה scale"). ההחלטה מתקבלת <em>לכל ישות</em>, לפי איך קוראים וכותבים אותה. ממלאים שורה לכל ישות לפני שמזכירים מוצר כלשהו:</p>
 <table><tr><th>שאלה</th><th>למה היא מכריעה</th><th>תשובות לדוגמה</th></tr>
-<tr><td>יחס read:write ו-QPS בשיא</td><td>הרבה קריאות ← replicas ו-cache פותרים; הרבה כתיבות ← צריך scale-out לכתיבה (partitioning, מנועי LSM)</td><td>פרופיל 1000:1, ‏2k QPS; הודעות צ'אט 1:1, ‏400k כתיבות בשנייה</td></tr>
+<tr><td>יחס read:write ו-QPS בשיא</td><td>הרבה קריאות ← replicas ו-cache פותרים; הרבה כתיבות ← צריך scale-out לכתיבה (partitioning, מנועי LSM)</td><td>פרופיל 1000:1, 2k QPS; הודעות צ'אט 1:1, 400k כתיבות בשנייה</td></tr>
 <tr><td>צורת השאילתה</td><td>שליפה לפי key, טווח בתוך partition, joins אד-הוק, full-text, אגרגציה על מיליארדי שורות: כל אחד מתאים למנוע אחר</td><td>"50 ההודעות האחרונות בשיחה X" = טווח בתוך partition אחד</td></tr>
 <tr><td>צורך ב-consistency</td><td>כסף, מלאי ו-ACLs צריכים טרנזקציות ו-read-your-writes; מונים ו-feeds סובלים eventual</td><td>"שיתוף שהוסר חייב להפסיק לעבוד עכשיו" = strong</td></tr>
-<tr><td>גודל וקצב גדילה</td><td>‏200GB נכנס ל-Postgres אחד לשנים; ‏2PB בשנה לא נכנס לשום node בודד</td><td>מטא-דאטה 5TB, ‏+2TB בשנה; קבצים 40PB, ‏+15PB בשנה</td></tr>
+<tr><td>גודל וקצב גדילה</td><td>200GB נכנס ל-Postgres אחד לשנים; 2PB בשנה לא נכנס לשום node בודד</td><td>מטא-דאטה 5TB, +2TB בשנה; קבצים 40PB, +15PB בשנה</td></tr>
 <tr><td>יעד latency (p99)</td><td>פחות ממילישנייה דורש זיכרון; 5-20ms זה כל OLTP store טוב; שניות זה בסדר ל-analytics</td><td>בדיקת presence מתחת ל-1ms; דוח 10 שניות</td></tr>
 <tr><td>Multi-region</td><td>קריאה מקומית בלבד? כתיבה מקומית בכל region? זו השאלה היקרה (ראה <code>staff-multi-region-data</code>)</td><td>משתמשים באירופה ובארה"ב, כתיבות משני הצדדים</td></tr>
 <tr><td>Retention ומחיקה</td><td>TTL, legal hold, מחיקה לפי GDPR ו-tiering לאחסון קר משנים את ה-store ואת העלות</td><td>לוגים 30 יום; חשבוניות 7 שנים; הודעות עד שהמשתמש מוחק</td></tr></table>
@@ -1590,18 +1590,18 @@ INFRA.lessons.push({
 <tr><td>חיפוש (שמות, תוכן)</td><td>Full-text, סינון לפי משתמש</td><td>OpenSearch שמוזן מ-CDC או events</td><td>נגזר; יכול לפגר בשניות; אפשר לבנות מחדש</td></tr></table>
 <p><strong>בסגנון WhatsApp (הודעות)</strong></p>
 <table><tr><th>ישות</th><th>דפוס</th><th>Store</th><th>למה / מה ישנה את ההחלטה</th></tr>
-<tr><td>הודעות</td><td>יחס read:write של בערך 1:1, append, "N האחרונות בשיחה"</td><td>Cassandra/ScyllaDB, ‏partition key של (conversation_id, time_bucket), clustering לפי message id בסדר יורד</td><td>LSM בולע כתיבות; ה-bucketing שומר partitions מתחת ל-100MB (ב-Discord השתמשו בפומבי בדיוק בצורה הזו, ועברו מ-Cassandra ל-ScyllaDB). אם הודעות נמחקות אחרי מסירה, ה-store הוא בעיקר תור</td></tr>
-<tr><td>תור מסירה ל-offline</td><td>Inbox לכל מכשיר, מחיקה ב-ack</td><td>Wide-column לכל מכשיר, או Kafka עם pointer לכל מכשיר</td><td>ה-tombstones מהמחיקות דורשים כיוונון compaction ‏(TWCS)</td></tr>
+<tr><td>הודעות</td><td>יחס read:write של בערך 1:1, append, "N האחרונות בשיחה"</td><td>Cassandra/ScyllaDB, partition key של (conversation_id, time_bucket), clustering לפי message id בסדר יורד</td><td>LSM בולע כתיבות; ה-bucketing שומר partitions מתחת ל-100MB (ב-Discord השתמשו בפומבי בדיוק בצורה הזו, ועברו מ-Cassandra ל-ScyllaDB). אם הודעות נמחקות אחרי מסירה, ה-store הוא בעיקר תור</td></tr>
+<tr><td>תור מסירה ל-offline</td><td>Inbox לכל מכשיר, מחיקה ב-ack</td><td>Wide-column לכל מכשיר, או Kafka עם pointer לכל מכשיר</td><td>ה-tombstones מהמחיקות דורשים כיוונון compaction (TWCS)</td></tr>
 <tr><td>Presence, sessions, "איזה gateway מחזיק את משתמש X"</td><td>פחות ממילישנייה, churn גבוה, מותר לאבד</td><td>Redis cluster עם heartbeats ו-TTL</td><td>נבנה מחדש מ-reconnects; לא שווה לשלם על עמידות</td></tr>
-<tr><td>מדיה (תמונות, הקלטות)</td><td>עולה פעם אחת, יורד כמה פעמים</td><td>Object storage + CDN, ‏lifecycle ל-tier קר</td><td>Blobs מוצפנים E2E: השרת לא יכול לעשות dedup בין משתמשים</td></tr>
+<tr><td>מדיה (תמונות, הקלטות)</td><td>עולה פעם אחת, יורד כמה פעמים</td><td>Object storage + CDN, lifecycle ל-tier קר</td><td>Blobs מוצפנים E2E: השרת לא יכול לעשות dedup בין משתמשים</td></tr>
 <tr><td>משתמשים, אנשי קשר, קבוצות</td><td>די רלציוני, scale בינוני</td><td>MySQL/Postgres מפוצל, או אותו store של wide-column</td><td>חברות בקבוצה עם 1024 משתתפים נכנסת ל-partition אחד</td></tr></table>
 <p><strong>בסגנון Netflix (סטרימינג)</strong></p>
 <table><tr><th>ישות</th><th>דפוס</th><th>Store</th><th>למה / מה ישנה את ההחלטה</th></tr>
 <tr><td>קטלוג / מטא-דאטה של תכנים</td><td>קריאה קיצונית, נכתב מכלים פנימיים</td><td>מקור האמת ב-store רלציוני או document, מוגש מ-caches בזיכרון ומ-snapshots שמתפרסמים</td><td>מסלול הקריאה אף פעם לא פוגע ב-DB ישירות</td></tr>
-<tr><td>היסטוריית צפייה, bookmarks</td><td>נפח כתיבות עצום (heartbeat כל כמה שניות של צפייה), קריאות לפי מנוי</td><td>Cassandra, ‏multi-region, מחולק לפי מנוי</td><td>Eventual consistency בסדר; זמינות בין regions לא נתונה למשא ומתן</td></tr>
+<tr><td>היסטוריית צפייה, bookmarks</td><td>נפח כתיבות עצום (heartbeat כל כמה שניות של צפייה), קריאות לפי מנוי</td><td>Cassandra, multi-region, מחולק לפי מנוי</td><td>Eventual consistency בסדר; זמינות בין regions לא נתונה למשא ומתן</td></tr>
 <tr><td>שליפות חמות (תוצאות פרסונליזציה, sessions)</td><td>מיליוני קריאות בשנייה, latency של ms</td><td>EVCache (מבוסס Memcached, משוכפל בין zones)</td><td>Cache כשכבה מדרגה ראשונה, לא מחשבה שנייה</td></tr>
 <tr><td>קבצי וידאו</td><td>PB, נקראים במילוי ה-CDN</td><td>S3 כמקור, ושרתי Open Connect אצל ספקי האינטרנט מגישים את הבייטים</td><td>ה-CDN, לא ה-DB, הוא סיפור ה-scale</td></tr>
-<tr><td>Events, analytics, ML</td><td>טריליוני events ביום</td><td>Kafka → stream processing → data lake ‏(S3 + Iceberg) → Spark/Trino</td><td>מנותק ממסלול המוצר; אפשר לעשות replay</td></tr></table>`
+<tr><td>Events, analytics, ML</td><td>טריליוני events ביום</td><td>Kafka → stream processing → data lake (S3 + Iceberg) → Spark/Trino</td><td>מנותק ממסלול המוצר; אפשר לעשות replay</td></tr></table>`
       }
     },
     {
@@ -1621,18 +1621,18 @@ INFRA.lessons.push({
 <tr><td>Portability / sovereignty</td><td>Single cloud is acceptable</td><td>Multi-cloud, on-prem or air-gapped is a hard requirement</td></tr></table>
 <blockquote>💡 The boring default: start with <strong>Postgres (managed) + object storage + Redis</strong>. Postgres also covers JSONB documents, full-text for small data, queues (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>), time-series (TimescaleDB) and vectors (pgvector) until a measured need says otherwise. Add a specialised store when a metric proves it: write throughput, p99 latency, storage size, or a query the current store can't serve.</blockquote>`,
         he: `<p>כל מנוע שאתה מוסיף הוא מנוי קבוע, שמשלמים עליו באנשים. לפני שמוסיפים, מתמחרים:</p>
-<ul><li><strong>On-call</strong>: מישהו חייב לדעת איך הוא נופל (repairs ו-tombstones ב-Cassandra, ‏split-brain ו-heap ב-Elasticsearch, ‏ISR שמתכווץ ב-Kafka). בלי שני אנשים שמכירים אותו, יש לך single point of failure בתוך הצוות.</li>
+<ul><li><strong>On-call</strong>: מישהו חייב לדעת איך הוא נופל (repairs ו-tombstones ב-Cassandra, split-brain ו-heap ב-Elasticsearch, ISR שמתכווץ ב-Kafka). בלי שני אנשים שמכירים אותו, יש לך single point of failure בתוך הצוות.</li>
 <li><strong>גיבויים ותרגילי שחזור</strong>: לכל מנוע יש כלים משלו ו-"שחזור שלוקח יותר זמן ממה שחשבת" משלו.</li>
 <li><strong>שדרוגים ו-security patches</strong>: גרסת major כל שנה-שנתיים, CVEs, תאימות של client libraries.</li>
-<li><strong>Observability, ‏IaC, הרשאות, DR</strong>: דשבורדים, alerts, מודולי Terraform, IAM, הצפנה, replication בין regions, הכול מחדש.</li>
+<li><strong>Observability, IaC, הרשאות, DR</strong>: דשבורדים, alerts, מודולי Terraform, IAM, הצפנה, replication בין regions, הכול מחדש.</li>
 <li><strong>עקביות בין stores</strong>: ברגע שדאטה חי בשני מקומות, צריך CDC או outbox ו-reconciliation.</li></ul>
 <p>כלל אצבע שימושי: מנוע stateful בניהול עצמי בפרודקשן עולה בערך 0.5-1 מהנדס של תשומת לב שוטפת; מנוע managed בערך 0.1-0.3. זה הרבה פעמים יותר מחשבון התשתית.</p>
 <table><tr><th>שיקול</th><th>נוטה ל-managed (RDS/Aurora, Cloud SQL, DynamoDB, Keyspaces, Atlas, MemoryDB, MSK/Confluent)</th><th>נוטה ל-self-hosted (על K8s או VMs)</th></tr>
 <tr><td>גודל הצוות</td><td>אין צוות DB או platform ייעודי</td><td>יש צוות שכבר מריץ את המנוע הזה טוב</td></tr>
 <tr><td>Scale ועלות</td><td>מקטן ועד גדול; הפרמיה זולה יותר מאנשים</td><td>ציים גדולים מאוד ויציבים, שבהם תוספת של פי 2-3 על managed היא מיליונים בשנה</td></tr>
 <tr><td>פיצ'רים</td><td>לגרסה המנוהלת יש את מה שצריך</td><td>צריך extension, גרסה, כיוונון kernel או דיסקים, או טופולוגיה שהשירות לא מאפשר</td></tr>
-<tr><td>ניידות / ריבונות</td><td>ענן אחד זה מקובל</td><td>Multi-cloud, ‏on-prem או air-gapped זו דרישה קשיחה</td></tr></table>
-<blockquote>💡 ברירת המחדל המשעממת: מתחילים עם <strong>Postgres (managed) + object storage + Redis</strong>. Postgres מכסה גם מסמכי JSONB, ‏full-text לדאטה קטן, תורים (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>), ‏time-series ‏(TimescaleDB) ווקטורים (pgvector), עד שצורך שנמדד אומר אחרת. מוסיפים store מיוחד כשמטריקה מוכיחה את זה: throughput של כתיבות, p99 latency, גודל אחסון, או שאילתה שה-store הנוכחי לא מסוגל להגיש.</blockquote>`
+<tr><td>ניידות / ריבונות</td><td>ענן אחד זה מקובל</td><td>Multi-cloud, on-prem או air-gapped זו דרישה קשיחה</td></tr></table>
+<blockquote>💡 ברירת המחדל המשעממת: מתחילים עם <strong>Postgres (managed) + object storage + Redis</strong>. Postgres מכסה גם מסמכי JSONB, full-text לדאטה קטן, תורים (<code>SELECT ... FOR UPDATE SKIP LOCKED</code>), time-series (TimescaleDB) ווקטורים (pgvector), עד שצורך שנמדד אומר אחרת. מוסיפים store מיוחד כשמטריקה מוכיחה את זה: throughput של כתיבות, p99 latency, גודל אחסון, או שאילתה שה-store הנוכחי לא מסוגל להגיש.</blockquote>`
       }
     },
     {
@@ -1655,7 +1655,7 @@ INFRA.lessons.push({
 <p><strong>Signals that you really outgrew it</strong> (measured, not felt): primary CPU &gt; 70% sustained after tuning, write IOPS at the volume ceiling, replica lag over your staleness budget, storage heading past ~10-20 TB on one node with restore times breaking the RTO, or vacuum/compaction never catching up.</p>
 <blockquote>⚠️ The irreversible part is the <strong>partition key</strong>. In Cassandra, DynamoDB or a sharded SQL, changing it means rewriting all data. Spend a full design review on it; simulate the hottest tenant/conversation/celebrity before committing.</blockquote>`,
         he: `<p>קודם מטפסים על השלבים הזולים; כל אחד קונה חודשים או שנים:</p>
-<ol><li><strong>לתקן את השאילתות</strong>: אינדקסים, <code>pg_stat_statements</code>, ‏N+1. הרבה פעמים פי 10 בחינם.</li>
+<ol><li><strong>לתקן את השאילתות</strong>: אינדקסים, <code>pg_stat_statements</code>, N+1. הרבה פעמים פי 10 בחינם.</li>
 <li><strong>Scale up</strong>: instance גדול יותר ואחסון מהיר יותר (IOPS) זה משעמם ועובד עד מכונות גדולות מאוד.</li>
 <li><strong>Read replicas ו-cache</strong>: מורידים קריאות מה-primary; שמים עין על replica lag ועל באגים של קריאה ישנה.</li>
 <li><strong>להקטין את ה-hot set</strong>: לארכב שורות ישנות ל-object storage, לחלק טבלאות לפי זמן, להוציא blobs מה-DB.</li>
@@ -1668,7 +1668,7 @@ INFRA.lessons.push({
 4. Cut reads    flip reads to new behind a flag, per tenant / percentage
 5. Cut writes   new becomes source of truth; old fed by CDC for rollback
 6. Decommission after a rollback window (weeks), then delete old data</pre>
-<p><strong>סימנים שבאמת גדלת מעבר לו</strong> (שנמדדו, לא שהרגשת): CPU של ה-primary מעל 70% לאורך זמן אחרי כיוונון, IOPS של כתיבה בתקרה של ה-volume, ‏replica lag מעבר לתקציב ה-staleness, אחסון שמתקרב ל-10-20TB על node אחד עם זמני שחזור ששוברים את ה-RTO, או vacuum/compaction שאף פעם לא מדביקים את הקצב.</p>
+<p><strong>סימנים שבאמת גדלת מעבר לו</strong> (שנמדדו, לא שהרגשת): CPU של ה-primary מעל 70% לאורך זמן אחרי כיוונון, IOPS של כתיבה בתקרה של ה-volume, replica lag מעבר לתקציב ה-staleness, אחסון שמתקרב ל-10-20TB על node אחד עם זמני שחזור ששוברים את ה-RTO, או vacuum/compaction שאף פעם לא מדביקים את הקצב.</p>
 <blockquote>⚠️ החלק הבלתי הפיך הוא ה-<strong>partition key</strong>. ב-Cassandra, ב-DynamoDB או ב-SQL מפוצל, לשנות אותו זה לשכתב את כל הדאטה. תקדיש לו design review שלם; תסמלץ את ה-tenant, השיחה או הסלב הכי חמים לפני שמתחייבים.</blockquote>`
       }
     }
@@ -1709,22 +1709,22 @@ INFRA.lessons.push({
   ],
   mnemonic: {
     en: "\"Patterns before products, boring before bespoke.\" Worksheet columns: R-Q-C-S-L-M-R: Ratio, Query shape, Consistency, Size, Latency, Multi-region, Retention.",
-    he: "\"דפוסים לפני מוצרים, משעמם לפני מיוחד.\" עמודות הגיליון: R-Q-C-S-L-M-R: ‏Ratio, ‏Query shape, ‏Consistency, ‏Size, ‏Latency, ‏Multi-region, ‏Retention."
+    he: "\"דפוסים לפני מוצרים, משעמם לפני מיוחד.\" עמודות הגיליון: R-Q-C-S-L-M-R: Ratio, Query shape, Consistency, Size, Latency, Multi-region, Retention."
   },
   pitfalls: [
     { en: "Choosing the store by brand or résumé ('we use Mongo for everything') instead of per-entity access patterns, then discovering the one query that needs a join across 40M documents.", he: "לבחור store לפי מותג או לפי קורות חיים ('אצלנו הכול Mongo') במקום לפי access patterns לכל ישות, ואז לגלות את השאילתה האחת שצריכה join על 40 מיליון מסמכים." },
-    { en: "Adding a fifth database for a 5% gain. Each engine adds on-call, backups, upgrades, IAM and DR forever; a team of 6 cannot be experts in Postgres, Mongo, Cassandra, Elastic and Kafka at once.", he: "להוסיף DB חמישי בשביל שיפור של 5%. כל מנוע מוסיף on-call, גיבויים, שדרוגים, IAM ו-DR לתמיד; צוות של 6 אנשים לא יכול להיות מומחה ב-Postgres, ‏Mongo, ‏Cassandra, ‏Elastic ו-Kafka בבת אחת." },
-    { en: "Making a derived store (search index, cache) the source of truth. When it loses data or needs a reindex, you have nothing to rebuild from.", he: "להפוך store נגזר (search index, ‏cache) למקור האמת. כשהוא מאבד דאטה או צריך reindex, אין לך ממה לבנות מחדש." },
+    { en: "Adding a fifth database for a 5% gain. Each engine adds on-call, backups, upgrades, IAM and DR forever; a team of 6 cannot be experts in Postgres, Mongo, Cassandra, Elastic and Kafka at once.", he: "להוסיף DB חמישי בשביל שיפור של 5%. כל מנוע מוסיף on-call, גיבויים, שדרוגים, IAM ו-DR לתמיד; צוות של 6 אנשים לא יכול להיות מומחה ב-Postgres, Mongo, Cassandra, Elastic ו-Kafka בבת אחת." },
+    { en: "Making a derived store (search index, cache) the source of truth. When it loses data or needs a reindex, you have nothing to rebuild from.", he: "להפוך store נגזר (search index, cache) למקור האמת. כשהוא מאבד דאטה או צריך reindex, אין לך ממה לבנות מחדש." },
     { en: "Picking a partition key without modelling the hot key: one celebrity, one huge group chat or one tenant concentrates traffic on one partition and caps the whole system.", he: "לבחור partition key בלי למדל את ה-hot key: סלב אחד, קבוצת צ'אט ענקית אחת או tenant אחד מרכזים טראפיק על partition אחד וחוסמים את כל המערכת." }
   ],
   interview: [
     {
       q: { en: "Design the data layer for a Google Drive clone. Which stores and why?", he: "תתכנן את שכבת הדאטה לשכפול של Google Drive. אילו stores ולמה?" },
-      a: { en: "Split by entity. Metadata (tree, versions, ACLs) needs transactions and strong consistency, because a move or a revoked share must be atomic and immediate, so a relational store sharded by namespace, or Spanner if we need global strong consistency. Content goes to object storage as content-addressed chunks (~4 MB, SHA-256), which gives dedup and resumable uploads; a KV store maps hash to location and refcount for GC. Search is OpenSearch fed by CDC, explicitly derived. Redis caches hot metadata and ACL checks with short TTLs. I'd start with managed Postgres and only shard when one primary's write rate or size is measured as the limit.", he: "מפצלים לפי ישות. מטא-דאטה (עץ, גרסאות, ACLs) צריך טרנזקציות ו-strong consistency, כי move או ביטול שיתוף חייבים להיות אטומיים ומיידיים, אז store רלציוני עם sharding לפי namespace, או Spanner אם צריך strong consistency גלובלי. התוכן הולך ל-object storage כ-chunks לפי תוכן (בערך 4MB, ‏SHA-256), מה שנותן dedup ו-upload שאפשר לחדש; store של KV ממפה hash למיקום ול-refcount בשביל GC. חיפוש ב-OpenSearch שמוזן מ-CDC, ומוגדר במפורש כנגזר. Redis עושה cache למטא-דאטה חם ולבדיקות ACL עם TTL קצר. הייתי מתחיל עם Postgres מנוהל ועושה sharding רק כשנמדד שקצב הכתיבה או הגודל של primary אחד הם המגבלה." }
+      a: { en: "Split by entity. Metadata (tree, versions, ACLs) needs transactions and strong consistency, because a move or a revoked share must be atomic and immediate, so a relational store sharded by namespace, or Spanner if we need global strong consistency. Content goes to object storage as content-addressed chunks (~4 MB, SHA-256), which gives dedup and resumable uploads; a KV store maps hash to location and refcount for GC. Search is OpenSearch fed by CDC, explicitly derived. Redis caches hot metadata and ACL checks with short TTLs. I'd start with managed Postgres and only shard when one primary's write rate or size is measured as the limit.", he: "מפצלים לפי ישות. מטא-דאטה (עץ, גרסאות, ACLs) צריך טרנזקציות ו-strong consistency, כי move או ביטול שיתוף חייבים להיות אטומיים ומיידיים, אז store רלציוני עם sharding לפי namespace, או Spanner אם צריך strong consistency גלובלי. התוכן הולך ל-object storage כ-chunks לפי תוכן (בערך 4MB, SHA-256), מה שנותן dedup ו-upload שאפשר לחדש; store של KV ממפה hash למיקום ול-refcount בשביל GC. חיפוש ב-OpenSearch שמוזן מ-CDC, ומוגדר במפורש כנגזר. Redis עושה cache למטא-דאטה חם ולבדיקות ACL עם TTL קצר. הייתי מתחיל עם Postgres מנוהל ועושה sharding רק כשנמדד שקצב הכתיבה או הגודל של primary אחד הם המגבלה." }
     },
     {
       q: { en: "Your team wants to add Cassandra next to Postgres. How do you decide?", he: "הצוות רוצה להוסיף Cassandra ליד Postgres. איך אתה מחליט?" },
-      a: { en: "Ask for the measured need: which entity, what write rate, what growth, which query. If it's 50k writes/s of append-only events with 'latest N by key' reads and multi-region availability, Cassandra fits. Then price it: who is on-call, how are repairs, backups and restores done, can we use a managed flavour (Keyspaces, Astra) or ScyllaDB Cloud, and how do we keep it consistent with Postgres (outbox/CDC). Alternatives to rule out first: Postgres partitioning plus a bigger instance, DynamoDB if we're on AWS and want zero ops. Decide in a short design doc with the numbers and a rollback path.", he: "מבקש את הצורך שנמדד: איזו ישות, איזה קצב כתיבה, איזו גדילה, איזו שאילתה. אם זה 50k כתיבות בשנייה של events שרק מתווספים, עם קריאות של 'N האחרונים לפי key' וזמינות multi-region, ‏Cassandra מתאים. אחר כך מתמחר: מי ב-on-call, איך עושים repairs, גיבויים ושחזורים, אפשר לקחת גרסה מנוהלת (Keyspaces, ‏Astra) או ScyllaDB Cloud, ואיך שומרים עקביות מול Postgres (outbox או CDC). חלופות שצריך לפסול קודם: partitioning ב-Postgres ו-instance גדול יותר, או DynamoDB אם אנחנו על AWS ורוצים אפס תפעול. מחליטים ב-design doc קצר עם המספרים ועם מסלול rollback." }
+      a: { en: "Ask for the measured need: which entity, what write rate, what growth, which query. If it's 50k writes/s of append-only events with 'latest N by key' reads and multi-region availability, Cassandra fits. Then price it: who is on-call, how are repairs, backups and restores done, can we use a managed flavour (Keyspaces, Astra) or ScyllaDB Cloud, and how do we keep it consistent with Postgres (outbox/CDC). Alternatives to rule out first: Postgres partitioning plus a bigger instance, DynamoDB if we're on AWS and want zero ops. Decide in a short design doc with the numbers and a rollback path.", he: "מבקש את הצורך שנמדד: איזו ישות, איזה קצב כתיבה, איזו גדילה, איזו שאילתה. אם זה 50k כתיבות בשנייה של events שרק מתווספים, עם קריאות של 'N האחרונים לפי key' וזמינות multi-region, Cassandra מתאים. אחר כך מתמחר: מי ב-on-call, איך עושים repairs, גיבויים ושחזורים, אפשר לקחת גרסה מנוהלת (Keyspaces, Astra) או ScyllaDB Cloud, ואיך שומרים עקביות מול Postgres (outbox או CDC). חלופות שצריך לפסול קודם: partitioning ב-Postgres ו-instance גדול יותר, או DynamoDB אם אנחנו על AWS ורוצים אפס תפעול. מחליטים ב-design doc קצר עם המספרים ועם מסלול rollback." }
     }
   ],
   quiz: [
@@ -1732,7 +1732,7 @@ INFRA.lessons.push({
       q: { en: "What is the FIRST step when choosing data stores for a new product?", he: "מה הצעד הראשון כשבוחרים data stores למוצר חדש?" },
       options: [
         { en: "Pick the database the team knows best and model everything in it", he: "לבחור את ה-DB שהצוות מכיר הכי טוב ולמדל בו הכול" },
-        { en: "List each entity's access pattern: ratio, query shape, consistency, size, latency, multi-region, retention", he: "לרשום לכל ישות את ה-access pattern: יחס, צורת שאילתה, consistency, גודל, latency, ‏multi-region, ‏retention" },
+        { en: "List each entity's access pattern: ratio, query shape, consistency, size, latency, multi-region, retention", he: "לרשום לכל ישות את ה-access pattern: יחס, צורת שאילתה, consistency, גודל, latency, multi-region, retention" },
         { en: "Benchmark five NoSQL databases on synthetic data", he: "להריץ benchmark על חמישה DBs של NoSQL עם דאטה סינתטי" },
         { en: "Choose the store that scales the most so you never need to migrate", he: "לבחור את ה-store שעושה הכי הרבה scale כדי שלא תצטרך מיגרציה אף פעם" }
       ],
@@ -1744,7 +1744,7 @@ INFRA.lessons.push({
       options: [
         { en: "A single Postgres primary with read replicas", he: "Primary אחד של Postgres עם read replicas" },
         { en: "Elasticsearch as the primary store", he: "Elasticsearch כ-store הראשי" },
-        { en: "Wide-column (Cassandra/ScyllaDB) with partition key (conversation_id, time_bucket)", he: "Wide-column ‏(Cassandra/ScyllaDB) עם partition key של (conversation_id, time_bucket)" },
+        { en: "Wide-column (Cassandra/ScyllaDB) with partition key (conversation_id, time_bucket)", he: "Wide-column (Cassandra/ScyllaDB) עם partition key של (conversation_id, time_bucket)" },
         { en: "Object storage with one object per message", he: "Object storage עם אובייקט לכל הודעה" }
       ],
       answer: 2,
@@ -1766,7 +1766,7 @@ INFRA.lessons.push({
       options: [
         { en: "Stop writes, export, import, switch the connection string", he: "לעצור כתיבות, לייצא, לייבא, להחליף connection string" },
         { en: "Cut writes to the new store first, then backfill history", he: "להעביר קודם את הכתיבות ל-store החדש, ואז למלא היסטוריה" },
-        { en: "Dual-write, backfill, shadow-read and compare, cut reads, cut writes, decommission after a rollback window", he: "Dual-write, ‏backfill, ‏shadow-read והשוואה, העברת קריאות, העברת כתיבות, פירוק אחרי חלון rollback" },
+        { en: "Dual-write, backfill, shadow-read and compare, cut reads, cut writes, decommission after a rollback window", he: "Dual-write, backfill, shadow-read והשוואה, העברת קריאות, העברת כתיבות, פירוק אחרי חלון rollback" },
         { en: "Rewrite the service against the new store and deploy it in one release", he: "לשכתב את השירות מול ה-store החדש ולפרוס ב-release אחד" }
       ],
       answer: 2,
@@ -1787,7 +1787,7 @@ INFRA.lessons.push({
   title: { en: "Global Traffic Management: Reaching the Right Region and Failing Over", he: "ניהול טראפיק גלובלי: להגיע ל-region הנכון ולעשות failover" },
   tldr: {
     en: "Users reach your regions through layers: DNS (GeoDNS), an anycast edge (global L7 LB / accelerator), a CDN, then a regional LB and mesh. DNS steering is cheap and protocol-agnostic but fails over in minutes because resolvers cache; anycast edges fail over in seconds and add WAF and L7 features but cost more and are mostly HTTP. Pick per traffic type, prove health checks detect real failure, and drill the failover.",
-    he: "משתמשים מגיעים ל-regions שלך דרך שכבות: DNS ‏(GeoDNS), ‏edge של anycast (L7 LB גלובלי או accelerator), ‏CDN, ואז LB אזורי ו-mesh. ניתוב ב-DNS זול ולא תלוי פרוטוקול, אבל ה-failover שלו לוקח דקות כי resolvers עושים cache; edge של anycast עושה failover בשניות ומוסיף WAF ופיצ'רים של L7, אבל עולה יותר ורובו HTTP. בוחרים לפי סוג הטראפיק, מוכיחים שה-health checks מזהים כשל אמיתי, ומתרגלים את ה-failover."
+    he: "משתמשים מגיעים ל-regions שלך דרך שכבות: DNS (GeoDNS), edge של anycast (L7 LB גלובלי או accelerator), CDN, ואז LB אזורי ו-mesh. ניתוב ב-DNS זול ולא תלוי פרוטוקול, אבל ה-failover שלו לוקח דקות כי resolvers עושים cache; edge של anycast עושה failover בשניות ומוסיף WAF ופיצ'רים של L7, אבל עולה יותר ורובו HTTP. בוחרים לפי סוג הטראפיק, מוכיחים שה-health checks מזהים כשל אמיתי, ומתרגלים את ה-failover."
   },
   analogy: {
     en: "Getting fans to the right stadium gate. DNS is the printed map you mailed last week: cheap, works for everyone, but if a gate closes, people holding old maps still walk there. Anycast is a steward at every highway exit who points each car to an open gate right now. The CDN is selling drinks in the parking lot so most people never need to enter. And for season-ticket holders who sit all game (long-lived connections), closing a gate means politely moving them, not shoving everyone out at once.",
@@ -1806,11 +1806,11 @@ INFRA.lessons.push({
 <p>The key mental model: <strong>the higher the layer, the coarser and slower the decision</strong>. DNS steers a whole ISP resolver for minutes; the mesh steers one RPC in milliseconds. Good designs make the coarse layers stable (rarely change) and let the fast layers absorb failures. Each layer must fail <em>independently</em>: if your DNS provider and your anycast edge are the same vendor, a vendor outage takes both.</p>
 <blockquote>💡 Why DNS failover is slower than the TTL says: recursive resolvers cache for the TTL (some enforce a minimum like 30-300 s), browsers and OSes cache again, JVMs historically cached forever (<code>networkaddress.cache.ttl</code>), and long-lived connections never re-resolve at all. Plan for "most clients in 2-5 minutes, a tail for much longer" with a 60 s TTL.</blockquote>`,
         he: `<table><tr><th>שכבה</th><th>מחליטה</th><th>רזולוציה</th><th>מהירות failover</th><th>דוגמאות</th></tr>
-<tr><td>DNS / GeoDNS</td><td>לאיזה IP ‏(region או edge) ה-client יגיע</td><td>לכל resolver (לא לכל משתמש, אלא אם יש ECS)</td><td>TTL ועוד caching של resolvers: בפועל 1-10 דקות ויותר</td><td>Route 53, Azure Traffic Manager, Azure DNS, Cloud DNS, NS1, Cloudflare DNS</td></tr>
+<tr><td>DNS / GeoDNS</td><td>לאיזה IP (region או edge) ה-client יגיע</td><td>לכל resolver (לא לכל משתמש, אלא אם יש ECS)</td><td>TTL ועוד caching של resolvers: בפועל 1-10 דקות ויותר</td><td>Route 53, Azure Traffic Manager, Azure DNS, Cloud DNS, NS1, Cloudflare DNS</td></tr>
 <tr><td>Edge של anycast / LB גלובלי</td><td>איזה region בריא מקבל כל חיבור או בקשה</td><td>לכל חיבור / בקשה</td><td>שניות</td><td>GCP global external ALB, Azure Front Door, AWS Global Accelerator, Cloudflare LB</td></tr>
 <tr><td>CDN</td><td>להגיש מה-cache, או מאיזה origin להביא</td><td>לכל אובייקט / בקשה</td><td>לכל בקשה (origin failover)</td><td>CloudFront, Cloud CDN, Front Door, Akamai, Fastly, Cloudflare</td></tr>
-<tr><td>L7 LB אזורי / ingress</td><td>איזה zone, ‏cluster ושירות</td><td>לכל בקשה</td><td>שניות (בריאות ה-targets)</td><td>ALB, Application Gateway, LB אזורי של GCP, ‏ingress של NGINX/Envoy, ‏Gateway API</td></tr>
-<tr><td>Service mesh</td><td>איזה Pod או endpoint, ‏retries, ‏locality failover בין zones</td><td>לכל RPC</td><td>פחות משנייה (outlier detection)</td><td>Istio, Linkerd, Cilium</td></tr></table>
+<tr><td>L7 LB אזורי / ingress</td><td>איזה zone, cluster ושירות</td><td>לכל בקשה</td><td>שניות (בריאות ה-targets)</td><td>ALB, Application Gateway, LB אזורי של GCP, ingress של NGINX/Envoy, Gateway API</td></tr>
+<tr><td>Service mesh</td><td>איזה Pod או endpoint, retries, locality failover בין zones</td><td>לכל RPC</td><td>פחות משנייה (outlier detection)</td><td>Istio, Linkerd, Cilium</td></tr></table>
 <p>המודל המנטלי החשוב: <strong>ככל שהשכבה גבוהה יותר, ההחלטה גסה ואיטית יותר</strong>. DNS מנתב resolver שלם של ספק אינטרנט לדקות; ה-mesh מנתב RPC בודד במילישניות. בעיצוב טוב השכבות הגסות יציבות (משתנות לעיתים רחוקות), והשכבות המהירות בולעות את הכשלים. כל שכבה צריכה ליפול <em>בנפרד</em>: אם ספק ה-DNS וה-edge של ה-anycast הם אותו vendor, תקלה אצלו מפילה את שניהם.</p>
 <blockquote>💡 למה failover ב-DNS איטי יותר ממה שה-TTL אומר: resolvers רקורסיביים שומרים ב-cache לפי ה-TTL (חלקם אוכפים מינימום, נגיד 30-300 שניות), דפדפנים ומערכות הפעלה שומרים שוב, JVMs היסטורית שמרו לתמיד (<code>networkaddress.cache.ttl</code>), וחיבורים ארוכים לא עושים resolve מחדש בכלל. עם TTL של 60 שניות, תתכנן ל-"רוב ה-clients תוך 2-5 דקות, וזנב שלוקח הרבה יותר".</blockquote>`
       }
@@ -1834,17 +1834,17 @@ INFRA.lessons.push({
 <li><strong>Multi-cloud / vendor independence</strong>: a cloud-native global LB only steers to its own cloud (Front Door and Cloudflare can front any origin).</li></ol>`,
         he: `<table><tr><th>שירות</th><th>מנגנון</th><th>Failover</th><th>L7 / WAF</th><th>לא HTTP</th><th>בוחרים כש…</th></tr>
 <tr><td>Route 53 routing policies</td><td>DNS אוטוריטטיבי + health checks</td><td>Health check (מרווח 10 או 30 שניות × סף) + TTL + caching ≈ דקות</td><td>אין</td><td>כן, כל פרוטוקול</td><td>ניתוב multi-region זול ופשוט; פרוטוקולים שאינם HTTP; מקבלים RTO של דקות</td></tr>
-<tr><td>Azure Traffic Manager</td><td>DNS (priority, weighted, performance, geographic, multivalue, subnet)</td><td>Probes (10 או 30 שניות) + TTL ≈ דקות</td><td>אין</td><td>כן</td><td>Azure, ‏endpoints שאינם HTTP, או כשכבה חיצונית זולה מעל Front Door / App Gateway</td></tr>
-<tr><td>Azure Front Door (Std/Premium)</td><td>Edge של anycast ב-L7, ‏split TCP/TLS, ‏CDN מובנה</td><td>שניות (health probes לכל origin group, לפי latency)</td><td>L7 מלא, rules engine, ‏WAF (ב-Premium: managed rules ו-bot), ‏origins דרך Private Link</td><td>רק HTTP(S) ו-WebSockets</td><td>אפליקציות HTTP ציבוריות על Azure שצריכות failover גלובלי + WAF + caching במקום אחד</td></tr>
-<tr><td>GCP global external Application LB</td><td>IP אחד של anycast על ה-edge של Google ‏(GFE), ‏backends בהרבה regions</td><td>שניות; עושה spillover לפי קיבולת (RATE/UTILIZATION), לא רק בכשל</td><td>URL maps, Cloud Armor, Cloud CDN, IAP</td><td>HTTP(S), gRPC, WebSockets; ‏TCP דרך global proxy Network LB</td><td>IP גלובלי יחיד עם spillover אמיתי בין regions לפי קיבולת</td></tr>
-<tr><td>AWS Global Accelerator</td><td>שני IPs סטטיים של anycast, ‏proxy ב-L4 על ה-backbone של AWS</td><td>שניות (בערך 30 שניות או פחות), ‏traffic dial לכל region</td><td>אין (L4)</td><td>TCP ו-UDP</td><td>גיימינג, VoIP, ‏MQTT, ‏TCP מותאם; IPs סטטיים ל-allow-lists; ‏failover מהיר בלי DNS</td></tr>
-<tr><td>CloudFront</td><td>CDN עם בערך 600 PoPs, ‏origin groups</td><td>Origin failover לכל בקשה על 5xx או timeout (GET/HEAD)</td><td>Behaviors, Functions/Lambda@Edge, AWS WAF, Shield</td><td>HTTP(S), WebSockets</td><td>תוכן סטטי שאפשר לעשות לו cache; שער כניסה ל-API על AWS</td></tr>
-<tr><td>Cloudflare / NS1 / Akamai</td><td>DNS של anycast + edge proxy ‏(Cloudflare LB, ו-Spectrum ל-TCP/UDP); ‏NS1 עם filter chains וניתוב לפי RUM</td><td>שניות (כשעובר דרך ה-proxy) או TTL ‏(DNS בלבד)</td><td>WAF, ‏bot ו-DDoS חזקים</td><td>Cloudflare Spectrum: כן</td><td>Multi-cloud או hybrid: ניתוב שלא תלוי בענן אחד</td></tr></table>
+<tr><td>Azure Traffic Manager</td><td>DNS (priority, weighted, performance, geographic, multivalue, subnet)</td><td>Probes (10 או 30 שניות) + TTL ≈ דקות</td><td>אין</td><td>כן</td><td>Azure, endpoints שאינם HTTP, או כשכבה חיצונית זולה מעל Front Door / App Gateway</td></tr>
+<tr><td>Azure Front Door (Std/Premium)</td><td>Edge של anycast ב-L7, split TCP/TLS, CDN מובנה</td><td>שניות (health probes לכל origin group, לפי latency)</td><td>L7 מלא, rules engine, WAF (ב-Premium: managed rules ו-bot), origins דרך Private Link</td><td>רק HTTP(S) ו-WebSockets</td><td>אפליקציות HTTP ציבוריות על Azure שצריכות failover גלובלי + WAF + caching במקום אחד</td></tr>
+<tr><td>GCP global external Application LB</td><td>IP אחד של anycast על ה-edge של Google (GFE), backends בהרבה regions</td><td>שניות; עושה spillover לפי קיבולת (RATE/UTILIZATION), לא רק בכשל</td><td>URL maps, Cloud Armor, Cloud CDN, IAP</td><td>HTTP(S), gRPC, WebSockets; TCP דרך global proxy Network LB</td><td>IP גלובלי יחיד עם spillover אמיתי בין regions לפי קיבולת</td></tr>
+<tr><td>AWS Global Accelerator</td><td>שני IPs סטטיים של anycast, proxy ב-L4 על ה-backbone של AWS</td><td>שניות (בערך 30 שניות או פחות), traffic dial לכל region</td><td>אין (L4)</td><td>TCP ו-UDP</td><td>גיימינג, VoIP, MQTT, TCP מותאם; IPs סטטיים ל-allow-lists; failover מהיר בלי DNS</td></tr>
+<tr><td>CloudFront</td><td>CDN עם בערך 600 PoPs, origin groups</td><td>Origin failover לכל בקשה על 5xx או timeout (GET/HEAD)</td><td>Behaviors, Functions/Lambda@Edge, AWS WAF, Shield</td><td>HTTP(S), WebSockets</td><td>תוכן סטטי שאפשר לעשות לו cache; שער כניסה ל-API על AWS</td></tr>
+<tr><td>Cloudflare / NS1 / Akamai</td><td>DNS של anycast + edge proxy (Cloudflare LB, ו-Spectrum ל-TCP/UDP); NS1 עם filter chains וניתוב לפי RUM</td><td>שניות (כשעובר דרך ה-proxy) או TTL (DNS בלבד)</td><td>WAF, bot ו-DDoS חזקים</td><td>Cloudflare Spectrum: כן</td><td>Multi-cloud או hybrid: ניתוב שלא תלוי בענן אחד</td></tr></table>
 <p><strong>קריטריוני ההחלטה, בסדר שבו שואלים אותם:</strong></p>
-<ol><li><strong>פרוטוקול</strong>: HTTP(S) רגיל? ‏WebSockets ארוכים? ‏TCP/UDP גולמי (XMPP, ‏MQTT, משחקים, VoIP)? פרוטוקול שאינו HTTP פוסל את רוב ה-edges של L7, ונשארים DNS, ‏Global Accelerator, ‏proxy NLB של GCP או Cloudflare Spectrum.</li>
+<ol><li><strong>פרוטוקול</strong>: HTTP(S) רגיל? WebSockets ארוכים? TCP/UDP גולמי (XMPP, MQTT, משחקים, VoIP)? פרוטוקול שאינו HTTP פוסל את רוב ה-edges של L7, ונשארים DNS, Global Accelerator, proxy NLB של GCP או Cloudflare Spectrum.</li>
 <li><strong>RTO של failover</strong>: דקות זה בסדר ← DNS. צריך שניות ← anycast.</li>
-<li><strong>פיצ'רים של L7 ב-edge</strong>: WAF, ‏caching, ניתוב לפי headers, סיום TLS קרוב למשתמש (חוסך 1-2 RTTs, לרוב 50-150ms למשתמשים מיבשת אחרת).</li>
-<li><strong>עלות</strong>: DNS עולה סנטים למיליון שאילתות ועוד בערך 0.50-0.75 דולר ל-health check בחודש; ‏edges של anycast גובים לפי שעה או חוק ועוד לפי GB ‏(Global Accelerator מוסיף פרמיה על data transfer מעבר ל-egress; ‏Front Door Premium מתחיל מכמה מאות דולרים בחודש בסיס).</li>
+<li><strong>פיצ'רים של L7 ב-edge</strong>: WAF, caching, ניתוב לפי headers, סיום TLS קרוב למשתמש (חוסך 1-2 RTTs, לרוב 50-150ms למשתמשים מיבשת אחרת).</li>
+<li><strong>עלות</strong>: DNS עולה סנטים למיליון שאילתות ועוד בערך 0.50-0.75 דולר ל-health check בחודש; edges של anycast גובים לפי שעה או חוק ועוד לפי GB (Global Accelerator מוסיף פרמיה על data transfer מעבר ל-egress; Front Door Premium מתחיל מכמה מאות דולרים בחודש בסיס).</li>
 <li><strong>Multi-cloud ועצמאות מ-vendor</strong>: LB גלובלי של ענן מנתב רק לענן שלו (Front Door ו-Cloudflare יכולים לעמוד מול כל origin).</li></ol>`
       }
     },
@@ -1982,9 +1982,9 @@ gcloud compute backend-services add-backend api-global --global \\
 <tr><td>בריאות region (עמוקה, מצטברת)</td><td>בקשה סינתטית אמיתית: login, קריאה וכתיבה דרך המסלול הקריטי, או "error rate מתחת ל-X% ו-p99 מתחת ל-Y לאורך דקה"</td><td>Failover גלובלי ב-DNS או ב-anycast</td></tr></table>
 <p>חוקים ששומרים על זה בטוח:</p>
 <ul><li>מעריכים בריאות region <strong>מכמה נקודות מבט</strong> (Route 53 מסמן בריא אם יותר מבערך 18% מה-checkers מסכימים; GCP ו-Front Door בודקים מהרבה מיקומי edge).</li>
-<li><strong>Fail open</strong>: אם <em>כל</em> ה-regions נראים לא בריאים, ממשיכים לנתב לכולם (Route 53, ‏GCP ו-Front Door עושים את זה). תקלה ב-checker לא יכולה להפוך לתקלה במוצר.</li>
+<li><strong>Fail open</strong>: אם <em>כל</em> ה-regions נראים לא בריאים, ממשיכים לנתב לכולם (Route 53, GCP ו-Front Door עושים את זה). תקלה ב-checker לא יכולה להפוך לתקלה במוצר.</li>
 <li><strong>Hysteresis</strong>: למשל 3 כשלונות כדי להפוך ל-unhealthy, ויותר הצלחות כדי לחזור, כדי למנוע flapping.</li>
-<li>תשאיר <strong>override ידני</strong>: משקל או מתג "force unhealthy" ‏(routing controls של Route 53 ARC, ‏inverted health checks, ‏disable ל-origin ב-Front Door), כך שבן אדם יכול לפנות region בפקודה אחת כשהמטריקות לא חד-משמעיות.</li></ul>
+<li>תשאיר <strong>override ידני</strong>: משקל או מתג "force unhealthy" (routing controls של Route 53 ARC, inverted health checks, disable ל-origin ב-Front Door), כך שבן אדם יכול לפנות region בפקודה אחת כשהמטריקות לא חד-משמעיות.</li></ul>
 <pre># Azure Front Door: origin group with a real probe and latency-based routing
 az afd origin-group create -g rg-edge --profile-name fd-prod \\
   --origin-group-name api --probe-request-type GET --probe-protocol Https \\
@@ -2003,7 +2003,7 @@ gcloud compute backend-services add-backend api-global --global \\
       }
     },
     {
-      h: { en: "Active-active vs active-passive, stickiness and long-lived connections", he: "Active-active מול active-passive, ‏stickiness וחיבורים ארוכים" },
+      h: { en: "Active-active vs active-passive, stickiness and long-lived connections", he: "Active-active מול active-passive, stickiness וחיבורים ארוכים" },
       body: {
         en: `<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
 <tr><td>Traffic shape</td><td>Every region serves its nearby users all the time</td><td>One region serves; the other is warm and idle (or serves read-only)</td></tr>
@@ -2019,20 +2019,20 @@ gcloud compute backend-services add-backend api-global --global \\
 <li><strong>Connection counts are capacity</strong>: a gateway may hold 500k-1M+ idle connections but the TLS handshakes during a reconnect storm are CPU-bound. Size for the storm, not the steady state.</li></ul>`,
         he: `<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
 <tr><td>צורת הטראפיק</td><td>כל region מגיש למשתמשים הקרובים אליו כל הזמן</td><td>Region אחד מגיש; השני חם ומחכה (או מגיש רק קריאות)</td></tr>
-<tr><td>כלל הקיבולת</td><td>כל region חייב לבלוע את העומס של region שנפל: עם 2 regions כל אחד רץ עד 50% מהקיבולת, עם 3 עד 66%</td><td>ה-passive חייב לעלות ל-100% מהר (quotas, ‏warm pools)</td></tr>
-<tr><td>דאטה</td><td>קשה: כתיבות multi-region, ‏home region לכל משתמש, או טיפול בקונפליקטים</td><td>קל יותר: replication אסינכרוני, ‏promote ב-failover (RPO = ה-lag)</td></tr>
+<tr><td>כלל הקיבולת</td><td>כל region חייב לבלוע את העומס של region שנפל: עם 2 regions כל אחד רץ עד 50% מהקיבולת, עם 3 עד 66%</td><td>ה-passive חייב לעלות ל-100% מהר (quotas, warm pools)</td></tr>
+<tr><td>דאטה</td><td>קשה: כתיבות multi-region, home region לכל משתמש, או טיפול בקונפליקטים</td><td>קל יותר: replication אסינכרוני, promote ב-failover (RPO = ה-lag)</td></tr>
 <tr><td>ביטחון</td><td>גבוה: שני המסלולים עובדים כל יום</td><td>נמוך אם לא מתרגלים: ה-passive נרקב בשקט</td></tr>
 <tr><td>עלות</td><td>בערך פי 2 ומעלה, ועוד egress של replication בין regions</td><td>בערך פי 1.2-1.6, תלוי כמה הוא חם</td></tr></table>
 <p><strong>Stickiness</strong>: עדיף לא להזדקק לה. שמים את ה-session state ב-token או ב-store משותף, כך שכל region יכול להגיש כל בקשה. כשלדאטה יש home region (ההודעות של המשתמש יושבות ב-EU), מנתבים לפי משתמש (cookie או claim ב-token שנקרא ב-edge, או lookup של "home region") ולא לפי latency, אחרת כל בקשה הופכת לקפיצה בין regions.</p>
-<p><strong>חיבורים ארוכים</strong> (WebSockets, ‏MQTT, ‏XMPP, ‏gRPC streams) שוברים את הסיפור של "failover בשניות": חיבורים קיימים נשארים צמודים ל-region הישן עד שהם נופלים. מתכננים לזה:</p>
-<ul><li><strong>מרוקנים, לא חותכים</strong>: בפינוי, קודם עוצרים חיבורים חדשים (weight ← 0), ואז סוגרים את הקיימים בהדרגה לאורך דקות (deregistration delay ב-ALB, ‏drain ב-Envoy, ‏GOAWAY של HTTP/2, הודעת "reconnect" ברמת האפליקציה).</li>
+<p><strong>חיבורים ארוכים</strong> (WebSockets, MQTT, XMPP, gRPC streams) שוברים את הסיפור של "failover בשניות": חיבורים קיימים נשארים צמודים ל-region הישן עד שהם נופלים. מתכננים לזה:</p>
+<ul><li><strong>מרוקנים, לא חותכים</strong>: בפינוי, קודם עוצרים חיבורים חדשים (weight ← 0), ואז סוגרים את הקיימים בהדרגה לאורך דקות (deregistration delay ב-ALB, drain ב-Envoy, GOAWAY של HTTP/2, הודעת "reconnect" ברמת האפליקציה).</li>
 <li><strong>Reconnect עם jitter</strong> בצד ה-clients (exponential backoff ועוד jitter אקראי). 10 מיליון clients שמתחברים מחדש באותה שנייה זה DDoS שעשית לעצמך על ה-region ששורד (thundering herd).</li>
 <li><strong>Sessions שאפשר לחדש</strong>: ב-reconnect ה-client מציג token ואת ה-id של ההודעה האחרונה שראה, כך ששום state לא הולך לאיבוד.</li>
 <li><strong>מספר החיבורים הוא קיבולת</strong>: gateway יכול להחזיק 500k עד מיליון ויותר חיבורים שקטים, אבל ה-TLS handshakes בזמן סערת reconnect חוסמים על CPU. תתכנן את הגודל לסערה, לא למצב היציב.</li></ul>`
       }
     },
     {
-      h: { en: "Worked decisions: WhatsApp-like, Netflix-like, Drive-like", he: "החלטות לדוגמה: בסגנון WhatsApp, ‏Netflix ו-Drive" },
+      h: { en: "Worked decisions: WhatsApp-like, Netflix-like, Drive-like", he: "החלטות לדוגמה: בסגנון WhatsApp, Netflix ו-Drive" },
       body: {
         en: `<table><tr><th>Product</th><th>Dominant traffic</th><th>Decision</th><th>Why / what would change it</th></tr>
 <tr><td>WhatsApp-like</td><td>Hundreds of millions of persistent, mostly idle TCP/TLS connections (XMPP-derived or MQTT-like), small messages, plus media</td><td>Anycast or GeoDNS to <strong>regional edge gateways</strong> that terminate TCP/TLS close to users (L4: Global Accelerator, GCP proxy NLB, or own edge PoPs with BGP anycast); a "user → gateway" registry (Redis) routes messages between gateways; media via CDN + object storage</td><td>L7 HTTP edges don't fit raw long-lived TCP. If the client protocol were WebSockets over 443, Front Door/Cloudflare become options. Failover = clients reconnect with jitter to the next-nearest edge</td></tr>
@@ -2040,9 +2040,9 @@ gcloud compute backend-services add-backend api-global --global \\
 <tr><td>Drive-like</td><td>API calls (list, metadata, share) + large uploads/downloads</td><td>API through a <strong>global L7 LB</strong> (anycast, WAF, TLS at the edge) to the user's home region; uploads go <strong>directly to regional object storage</strong> with resumable, chunked signed URLs (S3 multipart, GCS resumable); downloads via signed URLs behind a CDN</td><td>Keeping GBs of upload off the API tier saves cost and compute. Data residency (EU tenants) turns latency routing into geo or home-region routing</td></tr></table>
 <blockquote>⚠️ Production tip: write down, per traffic class, <em>what steers it, what detects failure, how long failover takes and who can trigger it manually</em>. If you can't fill those four cells, you don't have global failover yet, you have multiple regions.</blockquote>`,
         he: `<table><tr><th>מוצר</th><th>הטראפיק הדומיננטי</th><th>החלטה</th><th>למה / מה ישנה את ההחלטה</th></tr>
-<tr><td>בסגנון WhatsApp</td><td>מאות מיליוני חיבורי TCP/TLS קבועים ושקטים ברובם (נגזר מ-XMPP או דמוי MQTT), הודעות קטנות, ועוד מדיה</td><td>Anycast או GeoDNS ל-<strong>gateways אזוריים ב-edge</strong> שמסיימים TCP/TLS קרוב למשתמשים (L4: ‏Global Accelerator, ‏proxy NLB של GCP, או PoPs משלך עם BGP anycast); ‏registry של "משתמש ← gateway" ‏(Redis) מנתב הודעות בין gateways; מדיה דרך CDN ו-object storage</td><td>Edges של HTTP ב-L7 לא מתאימים ל-TCP גולמי וארוך. אם פרוטוקול ה-client היה WebSockets על 443, אז Front Door או Cloudflare נכנסים לתמונה. Failover = ה-clients מתחברים מחדש עם jitter ל-edge הקרוב הבא</td></tr>
-<tr><td>בסגנון Netflix</td><td>בייטים של וידאו: ה-CDN נושא יותר מ-95% מכל הבייטים; ה-control plane (גלישה, אישור ניגון, רישיון DRM) קטן אבל קריטי</td><td>וידאו: שרתי CDN משלך בתוך ספקי האינטרנט (Open Connect), שה-control plane בוחר לכל בקשת ניגון את השרת הכי טוב ל-client הזה. Control plane: כמה regions בענן ב-active-active, עם ניתוב ב-DNS ופינוי region כפעולה שגרתית</td><td>בנפח בייטים כזה החשבון של CDN מסחרי מצדיק לבנות אחד משלך; שירות קטן יותר לוקח CloudFront, ‏Akamai או Fastly. ה-control plane הוא המקום שבו failover גלובלי חשוב</td></tr>
-<tr><td>בסגנון Drive</td><td>קריאות API (רשימה, מטא-דאטה, שיתוף) ועוד uploads ו-downloads גדולים</td><td>ה-API עובר דרך <strong>LB גלובלי ב-L7</strong> ‏(anycast, ‏WAF, ‏TLS ב-edge) ל-home region של המשתמש; ה-uploads הולכים <strong>ישר ל-object storage האזורי</strong> עם signed URLs מחולקים ל-chunks שאפשר לחדש (S3 multipart, ‏GCS resumable); ה-downloads דרך signed URLs מאחורי CDN</td><td>להוריד ג'יגות של upload משכבת ה-API חוסך עלות ו-compute. Data residency (tenants ב-EU) הופך ניתוב לפי latency לניתוב לפי geo או home region</td></tr></table>
+<tr><td>בסגנון WhatsApp</td><td>מאות מיליוני חיבורי TCP/TLS קבועים ושקטים ברובם (נגזר מ-XMPP או דמוי MQTT), הודעות קטנות, ועוד מדיה</td><td>Anycast או GeoDNS ל-<strong>gateways אזוריים ב-edge</strong> שמסיימים TCP/TLS קרוב למשתמשים (L4: Global Accelerator, proxy NLB של GCP, או PoPs משלך עם BGP anycast); registry של "משתמש ← gateway" (Redis) מנתב הודעות בין gateways; מדיה דרך CDN ו-object storage</td><td>Edges של HTTP ב-L7 לא מתאימים ל-TCP גולמי וארוך. אם פרוטוקול ה-client היה WebSockets על 443, אז Front Door או Cloudflare נכנסים לתמונה. Failover = ה-clients מתחברים מחדש עם jitter ל-edge הקרוב הבא</td></tr>
+<tr><td>בסגנון Netflix</td><td>בייטים של וידאו: ה-CDN נושא יותר מ-95% מכל הבייטים; ה-control plane (גלישה, אישור ניגון, רישיון DRM) קטן אבל קריטי</td><td>וידאו: שרתי CDN משלך בתוך ספקי האינטרנט (Open Connect), שה-control plane בוחר לכל בקשת ניגון את השרת הכי טוב ל-client הזה. Control plane: כמה regions בענן ב-active-active, עם ניתוב ב-DNS ופינוי region כפעולה שגרתית</td><td>בנפח בייטים כזה החשבון של CDN מסחרי מצדיק לבנות אחד משלך; שירות קטן יותר לוקח CloudFront, Akamai או Fastly. ה-control plane הוא המקום שבו failover גלובלי חשוב</td></tr>
+<tr><td>בסגנון Drive</td><td>קריאות API (רשימה, מטא-דאטה, שיתוף) ועוד uploads ו-downloads גדולים</td><td>ה-API עובר דרך <strong>LB גלובלי ב-L7</strong> (anycast, WAF, TLS ב-edge) ל-home region של המשתמש; ה-uploads הולכים <strong>ישר ל-object storage האזורי</strong> עם signed URLs מחולקים ל-chunks שאפשר לחדש (S3 multipart, GCS resumable); ה-downloads דרך signed URLs מאחורי CDN</td><td>להוריד ג'יגות של upload משכבת ה-API חוסך עלות ו-compute. Data residency (tenants ב-EU) הופך ניתוב לפי latency לניתוב לפי geo או home region</td></tr></table>
 <blockquote>⚠️ טיפ לפרודקשן: תכתוב, לכל סוג טראפיק, <em>מה מנתב אותו, מה מזהה כשל, כמה זמן לוקח ה-failover ומי יכול להפעיל אותו ידנית</em>. אם אתה לא מצליח למלא את ארבעת התאים האלה, עדיין אין לך failover גלובלי, יש לך כמה regions.</blockquote>`
       }
     }
@@ -2073,7 +2073,7 @@ gcloud compute backend-services add-backend api-global --global \\
     },
     {
       cmd: "curl -so /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} ip=%{remote_ip}\\n' https://api.example.com/healthz",
-      what: { en: "Break a request into DNS, TCP, TLS and first-byte time and see which IP you hit. Compare a direct regional endpoint vs the anycast edge: edge TLS termination usually cuts tls/ttfb for far users.", he: "מפרק בקשה לזמני DNS, ‏TCP, ‏TLS ו-first byte ומראה לאיזה IP הגעת. תשווה endpoint אזורי ישיר מול ה-edge של ה-anycast: סיום TLS ב-edge בדרך כלל מקצר את tls ואת ttfb למשתמשים רחוקים." }
+      what: { en: "Break a request into DNS, TCP, TLS and first-byte time and see which IP you hit. Compare a direct regional endpoint vs the anycast edge: edge TLS termination usually cuts tls/ttfb for far users.", he: "מפרק בקשה לזמני DNS, TCP, TLS ו-first byte ומראה לאיזה IP הגעת. תשווה endpoint אזורי ישיר מול ה-edge של ה-anycast: סיום TLS ב-edge בדרך כלל מקצר את tls ואת ttfb למשתמשים רחוקים." }
     },
     {
       cmd: "aws route53 get-health-check-status --health-check-id abcd-1234-health --query 'HealthCheckObservations[].[Region,StatusReport.Status]' --output table",
@@ -2086,22 +2086,22 @@ gcloud compute backend-services add-backend api-global --global \\
   ],
   mnemonic: {
     en: "\"DNS is a map, anycast is a steward.\" Maps are cheap and slow to reprint; stewards redirect in seconds. And: Protocol → RTO → L7 needs → Cost → Vendor independence (PRL-CV).",
-    he: "\"DNS זו מפה, anycast זה סדרן.\" מפות זולות ולוקח זמן להדפיס אותן מחדש; סדרנים מפנים בשניות. והסדר: Protocol ← RTO ← צורכי L7 ← Cost ← עצמאות מ-Vendor ‏(PRL-CV)."
+    he: "\"DNS זו מפה, anycast זה סדרן.\" מפות זולות ולוקח זמן להדפיס אותן מחדש; סדרנים מפנים בשניות. והסדר: Protocol ← RTO ← צורכי L7 ← Cost ← עצמאות מ-Vendor (PRL-CV)."
   },
   pitfalls: [
-    { en: "Promising 'failover in 60 seconds' because the TTL is 60. Resolver minimums, OS/JVM caches and long-lived connections mean minutes, with a tail of clients that never re-resolve until restart.", he: "להבטיח 'failover תוך 60 שניות' כי ה-TTL הוא 60. מינימום של resolvers, ‏caches של מערכת הפעלה ו-JVM, וחיבורים ארוכים אומרים דקות, עם זנב של clients שלא עושים resolve מחדש עד restart." },
-    { en: "Using one deep health check everywhere: a shared dependency hiccup marks every region unhealthy at once. Separate liveness, readiness and region health, and make the global layer fail open.", he: "להשתמש ב-health check עמוק אחד בכל מקום: גמגום בתלות משותפת מסמן את כל ה-regions כלא בריאים בבת אחת. תפריד בין liveness, ‏readiness ובריאות region, ותגרום לשכבה הגלובלית לעשות fail open." },
+    { en: "Promising 'failover in 60 seconds' because the TTL is 60. Resolver minimums, OS/JVM caches and long-lived connections mean minutes, with a tail of clients that never re-resolve until restart.", he: "להבטיח 'failover תוך 60 שניות' כי ה-TTL הוא 60. מינימום של resolvers, caches של מערכת הפעלה ו-JVM, וחיבורים ארוכים אומרים דקות, עם זנב של clients שלא עושים resolve מחדש עד restart." },
+    { en: "Using one deep health check everywhere: a shared dependency hiccup marks every region unhealthy at once. Separate liveness, readiness and region health, and make the global layer fail open.", he: "להשתמש ב-health check עמוק אחד בכל מקום: גמגום בתלות משותפת מסמן את כל ה-regions כלא בריאים בבת אחת. תפריד בין liveness, readiness ובריאות region, ותגרום לשכבה הגלובלית לעשות fail open." },
     { en: "Active-active with each region at 80% utilisation. When one fails, the survivor gets 160% and falls over too: run N regions at most at (N-1)/N of capacity.", he: "Active-active כשכל region ב-80% ניצולת. כשאחד נופל, השורד מקבל 160% ונופל גם הוא: N regions צריכים לרוץ לכל היותר ב-(N-1)/N מהקיבולת." },
     { en: "Evacuating a region with millions of WebSocket/MQTT clients by cutting connections at once. Without drain and jittered reconnect, the reconnect storm takes down the healthy region.", he: "לפנות region עם מיליוני clients של WebSocket או MQTT על ידי חיתוך כל החיבורים בבת אחת. בלי drain ו-reconnect עם jitter, סערת ה-reconnect מפילה את ה-region הבריא." }
   ],
   interview: [
     {
       q: { en: "We run in two AWS regions with Route 53 failover. Leadership asks for sub-minute regional failover. What do you change?", he: "אנחנו רצים בשני regions של AWS עם failover ב-Route 53. ההנהלה מבקשת failover אזורי של פחות מדקה. מה אתה משנה?" },
-      a: { en: "DNS can't reliably give sub-minute because of resolver and client caching, so I'd move the steering to anycast: Global Accelerator if we have non-HTTP or need static IPs, or CloudFront in front of regional ALBs for HTTP. Health checks become a region-level synthetic check with hysteresis, plus a manual evacuation switch (traffic dial to 0, or ARC routing controls). Then capacity: both regions must carry 100% alone, so each runs at ≤ 50%. Data: decide RPO for the secondary's DB promotion; sub-minute traffic failover is pointless if DB promotion takes 10 minutes. Prove it with a drill and report the measured RTO.", he: "DNS לא יכול לתת בצורה אמינה פחות מדקה בגלל caching של resolvers ו-clients, אז הייתי מעביר את הניתוב ל-anycast: ‏Global Accelerator אם יש פרוטוקולים שאינם HTTP או שצריך IPs סטטיים, או CloudFront מול ALBs אזוריים ל-HTTP. ה-health checks הופכים לבדיקה סינתטית ברמת region עם hysteresis, ועוד מתג פינוי ידני (traffic dial ל-0, או routing controls של ARC). אחר כך קיבולת: כל region חייב לשאת 100% לבד, אז כל אחד רץ עד 50%. דאטה: להחליט על RPO ל-promotion של ה-DB ב-secondary; ‏failover טראפיק של פחות מדקה לא שווה כלום אם ה-promotion של ה-DB לוקח 10 דקות. מוכיחים בתרגיל ומדווחים את ה-RTO שנמדד." }
+      a: { en: "DNS can't reliably give sub-minute because of resolver and client caching, so I'd move the steering to anycast: Global Accelerator if we have non-HTTP or need static IPs, or CloudFront in front of regional ALBs for HTTP. Health checks become a region-level synthetic check with hysteresis, plus a manual evacuation switch (traffic dial to 0, or ARC routing controls). Then capacity: both regions must carry 100% alone, so each runs at ≤ 50%. Data: decide RPO for the secondary's DB promotion; sub-minute traffic failover is pointless if DB promotion takes 10 minutes. Prove it with a drill and report the measured RTO.", he: "DNS לא יכול לתת בצורה אמינה פחות מדקה בגלל caching של resolvers ו-clients, אז הייתי מעביר את הניתוב ל-anycast: Global Accelerator אם יש פרוטוקולים שאינם HTTP או שצריך IPs סטטיים, או CloudFront מול ALBs אזוריים ל-HTTP. ה-health checks הופכים לבדיקה סינתטית ברמת region עם hysteresis, ועוד מתג פינוי ידני (traffic dial ל-0, או routing controls של ARC). אחר כך קיבולת: כל region חייב לשאת 100% לבד, אז כל אחד רץ עד 50%. דאטה: להחליט על RPO ל-promotion של ה-DB ב-secondary; failover טראפיק של פחות מדקה לא שווה כלום אם ה-promotion של ה-DB לוקח 10 דקות. מוכיחים בתרגיל ומדווחים את ה-RTO שנמדד." }
     },
     {
       q: { en: "How would you route traffic for a chat app with 50M concurrent persistent connections across 4 regions?", he: "איך היית מנתב טראפיק לאפליקציית צ'אט עם 50 מיליון חיבורים קבועים במקביל על פני 4 regions?" },
-      a: { en: "It's L4 long-lived traffic, so not an HTTP edge: GeoDNS or anycast (Global Accelerator / own BGP anycast PoPs) to regional gateway fleets that terminate TLS. A Redis registry maps user to gateway so messages route between gateways. Each region sized so 3 can absorb the 4th (≤ 75% steady, and CPU headroom for TLS handshakes in a reconnect storm). Failover is client-driven: on disconnect, reconnect with exponential backoff and jitter to the next endpoint, resuming with a token and last message id. Evacuation is a drain: stop new connections, then close existing ones over 10-15 minutes.", he: "זה טראפיק L4 ארוך, אז לא edge של HTTP: ‏GeoDNS או anycast ‏(Global Accelerator או PoPs משלך עם BGP anycast) לציי gateways אזוריים שמסיימים TLS. ‏Registry ב-Redis ממפה משתמש ל-gateway כדי לנתב הודעות בין gateways. כל region בגודל כזה ש-3 יכולים לבלוע את הרביעי (עד 75% במצב יציב, ועוד מרווח CPU ל-TLS handshakes בסערת reconnect). ה-failover מונע מה-client: בניתוק, מתחבר מחדש עם exponential backoff ו-jitter ל-endpoint הבא, וממשיך עם token ו-id של ההודעה האחרונה. פינוי הוא drain: עוצרים חיבורים חדשים, ואז סוגרים את הקיימים לאורך 10-15 דקות." }
+      a: { en: "It's L4 long-lived traffic, so not an HTTP edge: GeoDNS or anycast (Global Accelerator / own BGP anycast PoPs) to regional gateway fleets that terminate TLS. A Redis registry maps user to gateway so messages route between gateways. Each region sized so 3 can absorb the 4th (≤ 75% steady, and CPU headroom for TLS handshakes in a reconnect storm). Failover is client-driven: on disconnect, reconnect with exponential backoff and jitter to the next endpoint, resuming with a token and last message id. Evacuation is a drain: stop new connections, then close existing ones over 10-15 minutes.", he: "זה טראפיק L4 ארוך, אז לא edge של HTTP: GeoDNS או anycast (Global Accelerator או PoPs משלך עם BGP anycast) לציי gateways אזוריים שמסיימים TLS. Registry ב-Redis ממפה משתמש ל-gateway כדי לנתב הודעות בין gateways. כל region בגודל כזה ש-3 יכולים לבלוע את הרביעי (עד 75% במצב יציב, ועוד מרווח CPU ל-TLS handshakes בסערת reconnect). ה-failover מונע מה-client: בניתוק, מתחבר מחדש עם exponential backoff ו-jitter ל-endpoint הבא, וממשיך עם token ו-id של ההודעה האחרונה. פינוי הוא drain: עוצרים חיבורים חדשים, ואז סוגרים את הקיימים לאורך 10-15 דקות." }
     }
   ],
   quiz: [
@@ -2109,7 +2109,7 @@ gcloud compute backend-services add-backend api-global --global \\
       q: { en: "Route 53 failover record with TTL 60 s and a 10 s × 3 health check. Why do many users still hit the dead region 5 minutes later?", he: "רשומת failover ב-Route 53 עם TTL של 60 שניות ו-health check של 10 שניות × 3. למה הרבה משתמשים עדיין מגיעים ל-region המת אחרי 5 דקות?" },
       options: [
         { en: "Route 53 only updates records once every 5 minutes", he: "Route 53 מעדכן רשומות רק פעם ב-5 דקות" },
-        { en: "Resolver minimum TTLs, OS/JVM DNS caches and existing long-lived connections that never re-resolve", he: "מינימום TTL של resolvers, ‏caches של DNS במערכת ההפעלה וב-JVM, וחיבורים ארוכים קיימים שלא עושים resolve מחדש" },
+        { en: "Resolver minimum TTLs, OS/JVM DNS caches and existing long-lived connections that never re-resolve", he: "מינימום TTL של resolvers, caches של DNS במערכת ההפעלה וב-JVM, וחיבורים ארוכים קיימים שלא עושים resolve מחדש" },
         { en: "Health checks only run from one AWS region", he: "Health checks רצים רק מ-region אחד של AWS" },
         { en: "Alias records ignore health checks", he: "Alias records מתעלמים מ-health checks" }
       ],
@@ -2125,7 +2125,7 @@ gcloud compute backend-services add-backend api-global --global \\
         { en: "Route 53 weighted records with TTL 300", he: "רשומות weighted ב-Route 53 עם TTL של 300" }
       ],
       answer: 2,
-      explain: { en: "Global Accelerator is L4 (TCP/UDP), gives two static anycast IPs and fails over in seconds. CloudFront and Front Door are HTTP edges; DNS with TTL 300 is slow and has no static IPs.", he: "Global Accelerator עובד ב-L4 ‏(TCP/UDP), נותן שני IPs סטטיים של anycast ועושה failover בשניות. CloudFront ו-Front Door הם edges של HTTP; ‏DNS עם TTL של 300 איטי ואין בו IPs סטטיים." }
+      explain: { en: "Global Accelerator is L4 (TCP/UDP), gives two static anycast IPs and fails over in seconds. CloudFront and Front Door are HTTP edges; DNS with TTL 300 is slow and has no static IPs.", he: "Global Accelerator עובד ב-L4 (TCP/UDP), נותן שני IPs סטטיים של anycast ועושה failover בשניות. CloudFront ו-Front Door הם edges של HTTP; DNS עם TTL של 300 איטי ואין בו IPs סטטיים." }
     },
     {
       q: { en: "Every region's global health check calls the shared auth service. Auth slows down. What happens, and what's the fix?", he: "ה-health check הגלובלי של כל region קורא לשירות ה-auth המשותף. ה-auth מאט. מה קורה, ומה התיקון?" },
@@ -2147,7 +2147,7 @@ gcloud compute backend-services add-backend api-global --global \\
         { en: "100%, autoscaling will handle it", he: "100%, ה-autoscaling יטפל בזה" }
       ],
       answer: 1,
-      explain: { en: "With N regions, each must stay at or below (N-1)/N: 3 regions → 2/3 ≈ 66%, so the two survivors can absorb the third's load. In practice leave extra headroom for reconnect storms and the time autoscaling takes.", he: "עם N regions, כל אחד צריך להישאר ב-(N-1)/N או פחות: 3 regions ← ‏2/3 ≈ 66%, כך ששני השורדים יכולים לבלוע את העומס של השלישי. בפועל משאירים עוד מרווח לסערות reconnect ולזמן שלוקח ל-autoscaling." }
+      explain: { en: "With N regions, each must stay at or below (N-1)/N: 3 regions → 2/3 ≈ 66%, so the two survivors can absorb the third's load. In practice leave extra headroom for reconnect storms and the time autoscaling takes.", he: "עם N regions, כל אחד צריך להישאר ב-(N-1)/N או פחות: 3 regions ← 2/3 ≈ 66%, כך ששני השורדים יכולים לבלוע את העומס של השלישי. בפועל משאירים עוד מרווח לסערות reconnect ולזמן שלוקח ל-autoscaling." }
     }
   ],
   playground: "lb",

@@ -1165,7 +1165,7 @@ aws eks update-kubeconfig --name prod --profile prod-sre</pre></li>
 <li><strong>GKE</strong>: IAM + <code>gke-gcloud-auth-plugin</code>; Google Groups ל-RBAC.</li>
 <li><strong>מנוהל לבד</strong>: OIDC ב-kube-apiserver (<code>--oidc-issuer-url</code> או ה-<code>AuthenticationConfiguration</code> המובנה) עם ה-plugin <code>kubectl oidc-login</code>; ממפים groups מה-IdP ל-RoleBindings.</li>
 </ul>
-<blockquote>⚠️ Production tip: תקשור RBAC של Kubernetes ל-<strong>groups</strong>, אף פעם לא למשתמשים בודדים. ככה הצטרפות או עזיבה של ה-group ‏"sre-oncall" ב-IdP היא השינוי היחיד שצריך — ו-access review הוא דוח חברות ב-group.</blockquote>`)
+<blockquote>⚠️ Production tip: תקשור RBAC של Kubernetes ל-<strong>groups</strong>, אף פעם לא למשתמשים בודדים. ככה הצטרפות או עזיבה של ה-group "sre-oncall" ב-IdP היא השינוי היחיד שצריך — ו-access review הוא דוח חברות ב-group.</blockquote>`)
     },
     {
       h: t("Just-in-time privileged access, Teleport and Boundary", "גישה מוגברת just-in-time, Teleport ו-Boundary"),

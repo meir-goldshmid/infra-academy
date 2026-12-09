@@ -309,7 +309,7 @@
     app.innerHTML = `<h1>🎯 ${t("navInterview")}</h1>
       <div class="hero"><div class="card hero-main"><h2 style="margin-top:0">${T("Your readiness", "רמת המוכנות שלך")}: ${readiness}%</h2>
         <div class="rank-bar"><div style="width:${readiness}%"></div></div>
-        <p>${T("Weighted: lessons learned 40% · system design 20% · coding 20% · last mock interview 20%.", "משוקלל: שיעורים שנלמדו 40% · System design ‏20% · קוד 20% · ראיון מדומה אחרון 20%.")}</p></div>
+        <p>${T("Weighted: lessons learned 40% · system design 20% · coding 20% · last mock interview 20%.", "משוקלל: שיעורים שנלמדו 40% · System design 20% · קוד 20% · ראיון מדומה אחרון 20%.")}</p></div>
         <div class="card"><h3 style="margin-top:0">🗓️ ${T("A 4-week plan", "תוכנית ל-4 שבועות")}</h3><ol style="margin:0;padding-inline-start:20px">
           <li>${T("Week 1: Foundations, Linux, Networking + 1 easy problem/day", "שבוע 1: יסודות, Linux, רשתות + בעיה easy ביום")}</li>
           <li>${T("Week 2: Containers, Kubernetes + design framework + 2 classic designs", "שבוע 2: קונטיינרים, Kubernetes + מסגרת design + 2 תרגילים קלאסיים")}</li>

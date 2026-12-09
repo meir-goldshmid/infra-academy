@@ -270,12 +270,12 @@ ${UUID_LAYOUT}
 <tr><td></td><td>0-7</td><td>Ancient NCS variant — or a string that isn't a real UUID</td></tr></table>
 <p>So <code>0193247e-8a3c-<strong>7</strong>b12-<strong>9</strong>f4d-…</code> is a v7, RFC variant. A "UUID" with a <code>4</code> in position 13 but a <code>c</code> in position 17 was likely made by a homegrown generator — a hint to go check how.</p>
 ${UUID_DECODE}`,
-        he: `<p>השיעור הזה צולל עמוק יותר מ-<strong>IDs &amp; Pagination</strong> ‏(pr-ids-pagination), שהשווה בין אסטרטגיות של מזהים. כאן פותחים את הקופסה. UUID מוגדר ב-RFC 9562 (מאי 2024, החליף את RFC 4122): 128 bits שנכתבים כ-32 ספרות hex בקבוצות של 8-4-4-4-12. בכל UUID מודרני יש שני שדות קבועים, ואפשר לקרוא אותם בעין:</p>
+        he: `<p>השיעור הזה צולל עמוק יותר מ-<strong>IDs &amp; Pagination</strong> (pr-ids-pagination), שהשווה בין אסטרטגיות של מזהים. כאן פותחים את הקופסה. UUID מוגדר ב-RFC 9562 (מאי 2024, החליף את RFC 4122): 128 bits שנכתבים כ-32 ספרות hex בקבוצות של 8-4-4-4-12. בכל UUID מודרני יש שני שדות קבועים, ואפשר לקרוא אותם בעין:</p>
 ${UUID_LAYOUT}
 <table><tr><th>איפה להסתכל</th><th>ערך</th><th>משמעות</th></tr>
 <tr><td>ספרת ה-hex ה-13 (ראשונה בקבוצה 3)</td><td>1-8</td><td>Version: איך נוצרו שאר ה-bits</td></tr>
 <tr><td>ספרת ה-hex ה-17 (ראשונה בקבוצה 4)</td><td>8, 9, a, b</td><td>ה-variant של ה-RFC (bits <code>10xx</code>)</td></tr>
-<tr><td></td><td>c, d</td><td>ה-variant הישן של GUID של Microsoft ‏(<code>110x</code>)</td></tr>
+<tr><td></td><td>c, d</td><td>ה-variant הישן של GUID של Microsoft (<code>110x</code>)</td></tr>
 <tr><td></td><td>0-7</td><td>ה-variant העתיק של NCS, או מחרוזת שבכלל לא UUID אמיתי</td></tr></table>
 <p>כלומר <code>0193247e-8a3c-<strong>7</strong>b12-<strong>9</strong>f4d-…</code> הוא v7 עם variant של RFC. אם אתה רואה "UUID" עם <code>4</code> במקום ה-13 אבל <code>c</code> במקום ה-17, כנראה מישהו כתב generator בעצמו. סימן ללכת לבדוק איך.</p>
 ${UUID_DECODE}`
@@ -299,8 +299,8 @@ ${UUID7_CODE}
 <p>RFC 9562 allows using the 12-bit <code>rand_a</code> as a sub-millisecond fraction or counter to stay monotonic inside one generator. PostgreSQL 18's <code>uuidv7()</code> does exactly that within a session. Across many app servers there is no global order anyway — clocks drift, so treat v7 order as "roughly by creation time", not as an event log.</p>`,
         he: `<table><tr><th>Ver</th><th>ממה הוא בנוי</th><th>ניתן למיון</th><th>שורה תחתונה</th></tr>
 <tr><td>v1</td><td>Timestamp של 60 bits (יחידות של 100 ns מאז 15.10.1582) + clock sequence של 14 bits + node של 48 bits (כתובת MAC)</td><td>לא (שדות הזמן נשמרים מהחלק הנמוך)</td><td>להימנע: חושף את ה-MAC של המכונה ואת זמן היצירה</td></tr>
-<tr><td>v2</td><td>DCE Security ‏(UID/GID של POSIX בתוך שדה הזמן)</td><td>-</td><td>כמעט אף אחד לא משתמש</td></tr>
-<tr><td>v3 / v5</td><td>UUID של namespace + שם, עם hash של MD5 ‏(v3) או SHA-1 שנחתך ל-122 bits ‏(v5)</td><td>לא</td><td>v5 כשצריך מזהה <em>דטרמיניסטי</em></td></tr>
+<tr><td>v2</td><td>DCE Security (UID/GID של POSIX בתוך שדה הזמן)</td><td>-</td><td>כמעט אף אחד לא משתמש</td></tr>
+<tr><td>v3 / v5</td><td>UUID של namespace + שם, עם hash של MD5 (v3) או SHA-1 שנחתך ל-122 bits (v5)</td><td>לא</td><td>v5 כשצריך מזהה <em>דטרמיניסטי</em></td></tr>
 <tr><td>v4</td><td>122 bits אקראיים</td><td>לא</td><td>ברירת מחדל טובה כשהסדר לא משנה</td></tr>
 <tr><td>v6</td><td>v1 עם ה-timestamp מסודר מהחלק הגבוה</td><td>כן</td><td>רק להגירה ממערכות v1. ה-RFC ממליץ על v7</td></tr>
 <tr><td>v7</td><td>Unix ms של 48 bits + 74 bits אקראיים (או counter)</td><td>כן, לפי ms</td><td>ברירת המחדל הכי טובה ל-keys בדאטהבייס</td></tr>
@@ -332,7 +332,7 @@ ${COLLISION_CODE}
 <tr><td>מיליארד בשנייה במשך שנה (3.2 × 10<sup>16</sup>)</td><td>9.4 × 10<sup>-5</sup></td></tr>
 <tr><td>2.71 × 10<sup>18</sup> (מיליארד בשנייה במשך ~86 שנה)</td><td>50%</td></tr></table>
 <p>ב-v7 מתחרים רק 74 ה-bits האקראיים בתוך <em>אותה מילישנייה</em>: צריך בערך 1.6 × 10<sup>11</sup> מזהים ב-ms אחת כדי להגיע ל-50%. במיליון מזהים ל-ms הסיכוי הוא 2.65 × 10<sup>-11</sup> לכל ms. מספיק לכל מערכת אמיתית.</p>
-<blockquote>💡 מהשטח: כל postmortem של "התנגשות UUID" שאני מכיר היה <strong>באג באקראיות</strong>, לא מתמטיקה: polyfill שבנוי על <code>Math.random()</code>, image של VM ששוכפל עם מצב ה-RNG של userspace בפנים, workers אחרי fork שחולקים PRNG אחד עם אותו seed, או מישהו ש"קיצר" UUID-ים ל-8 תווי hex ‏(32 bits ⇐ סיכוי של 50% להתנגשות אחרי ~77,000 מזהים בלבד). המתמטיקה מחזיקה רק אם 122 ה-bits מגיעים מ-CSPRNG. ראה <strong>random-numbers</strong>.</blockquote>`
+<blockquote>💡 מהשטח: כל postmortem של "התנגשות UUID" שאני מכיר היה <strong>באג באקראיות</strong>, לא מתמטיקה: polyfill שבנוי על <code>Math.random()</code>, image של VM ששוכפל עם מצב ה-RNG של userspace בפנים, workers אחרי fork שחולקים PRNG אחד עם אותו seed, או מישהו ש"קיצר" UUID-ים ל-8 תווי hex (32 bits ⇐ סיכוי של 50% להתנגשות אחרי ~77,000 מזהים בלבד). המתמטיקה מחזיקה רק אם 122 ה-bits מגיעים מ-CSPRNG. ראה <strong>random-numbers</strong>.</blockquote>`
       }
     },
     {
@@ -351,13 +351,13 @@ ${STORAGE_SQL}
 <p>In InnoDB the primary key is copied into <em>every secondary index</em>, so a <code>CHAR(36)</code> PK on a table with 5 secondary indexes pays the 20+ extra bytes six times per row. At 500M rows that's tens of GB of RAM your buffer pool now can't use for data.</p>`,
         he: `<p><strong>GUID</strong> הוא השם של Microsoft לאותו דבר של 128 bits, ופורמט המחרוזת זהה. המלכודת היא בייצוג ה<em>בינארי</em>: Windows ו-.NET שומרים את שלוש הקבוצות הראשונות ב-little-endian.</p>
 ${GUID_BYTES}
-<p>איך זה נראה בפרודקשן: שירות ב-C# כותב <code>ToByteArray()</code> לעמודת <code>BINARY(16)</code>, שירות ב-Go או Java קורא אותה וקיבל UUID "אחר". או שצוות עובר ל-<code>Guid.CreateVersion7()</code> ‏(.NET 9) ומצפה ל-inserts רציפים ל-clustered index ב-SQL Server, ולא רואה שום שיפור, כי SQL Server ממיין קודם לפי הקבוצה האחרונה.</p>
+<p>איך זה נראה בפרודקשן: שירות ב-C# כותב <code>ToByteArray()</code> לעמודת <code>BINARY(16)</code>, שירות ב-Go או Java קורא אותה וקיבל UUID "אחר". או שצוות עובר ל-<code>Guid.CreateVersion7()</code> (.NET 9) ומצפה ל-inserts רציפים ל-clustered index ב-SQL Server, ולא רואה שום שיפור, כי SQL Server ממיין קודם לפי הקבוצה האחרונה.</p>
 <p><strong>אחסון: 16 bytes, לא 36.</strong></p>
 <table><tr><th>עמודה</th><th>גודל לערך</th><th>הערות</th></tr>
 <tr><td><code>uuid</code> ב-Postgres</td><td>16 B</td><td>בינארי, השוואת memcmp מהירה, בודק פורמט</td></tr>
 <tr><td><code>BINARY(16)</code> ב-MySQL</td><td>16 B</td><td>עם <code>UUID_TO_BIN</code>/<code>BIN_TO_UUID</code></td></tr>
 <tr><td><code>uniqueidentifier</code> ב-SQL Server</td><td>16 B</td><td>סדר מיון מוזר (למעלה)</td></tr>
-<tr><td><code>CHAR(36)</code> / <code>text</code></td><td>36-37 B ‏(InnoDB עם utf8mb4 עלול לשריין עד 144 B)</td><td>השוואות מחרוזת לפי collation. פי 2.25 ויותר בכל אינדקס</td></tr></table>
+<tr><td><code>CHAR(36)</code> / <code>text</code></td><td>36-37 B (InnoDB עם utf8mb4 עלול לשריין עד 144 B)</td><td>השוואות מחרוזת לפי collation. פי 2.25 ויותר בכל אינדקס</td></tr></table>
 ${STORAGE_SQL}
 <p>ב-InnoDB ה-primary key מועתק ל<em>כל secondary index</em>, אז PK מסוג <code>CHAR(36)</code> בטבלה עם 5 secondary indexes משלם את ה-20+ bytes העודפים שש פעמים לכל שורה. ב-500M שורות זה עשרות GB של RAM שה-buffer pool כבר לא יכול לנצל לדאטה.</p>`
       }
@@ -375,16 +375,16 @@ ${BENCH}
 </ul>
 <blockquote>⚠️ Production tip: Moving an existing table from v4 to v7 helps only new inserts. The old part of the index stays fragmented until you rebuild it: <code>REINDEX INDEX CONCURRENTLY orders_pkey;</code> in Postgres, or <code>ALTER TABLE orders ENGINE=InnoDB;</code> / <code>OPTIMIZE TABLE</code> (online rebuild) in MySQL. Check before and after with <code>pgstattuple</code>'s <code>pgstatindex('orders_pkey')</code> → <code>avg_leaf_density</code>.</blockquote>
 <p>Lesson db-index-kinds explains clustered (InnoDB) vs heap (Postgres) tables; the damage is biggest on clustered tables, where the random key reorders the <em>rows themselves</em>.</p>`,
-        he: `<p>B-tree שומר keys ממוינים בדפים בגודל קבוע (8 KB ב-Postgres, ‏16 KB ב-InnoDB). מפתח שמסודר לפי זמן תמיד נוחת בעלה הימני ביותר: דף חם אחד ב-cache, פיצולים רק בקצה, ודפים שנשארים מלאים בערך 90-100%. מפתח v4 נוחת בעלה <em>אקראי</em>: כל האינדקס הופך ל-working set, דפים מלאים מתפצלים באמצע, וה-fill היציב יורד לבערך <strong>69% (ln 2)</strong>, התוצאה הקלאסית ל-inserts אקראיים ל-B-tree. מדידה על לפטופ:</p>
+        he: `<p>B-tree שומר keys ממוינים בדפים בגודל קבוע (8 KB ב-Postgres, 16 KB ב-InnoDB). מפתח שמסודר לפי זמן תמיד נוחת בעלה הימני ביותר: דף חם אחד ב-cache, פיצולים רק בקצה, ודפים שנשארים מלאים בערך 90-100%. מפתח v4 נוחת בעלה <em>אקראי</em>: כל האינדקס הופך ל-working set, דפים מלאים מתפצלים באמצע, וה-fill היציב יורד לבערך <strong>69% (ln 2)</strong>, התוצאה הקלאסית ל-inserts אקראיים ל-B-tree. מדידה על לפטופ:</p>
 ${BENCH}
 <p>כמה זה עולה בדאטהבייס אמיתי:</p>
 <ul>
 <li><strong>Misses ב-buffer pool וב-shared_buffers.</strong> עם v7 רק כמה דפי עלים אחרונים חמים. עם v4 כל insert צריך דף אקראי, וברגע שהאינדקס גדול מה-RAM כל insert הופך לקריאה מהדיסק.</li>
-<li><strong>יותר WAL ב-Postgres.</strong> השינוי הראשון בדף אחרי כל checkpoint כותב את כל תמונת הדף של 8 KB ‏(<code>full_page_writes</code>). מפתחות אקראיים נוגעים באלפי דפים שונים בכל checkpoint, אז נפח ה-WAL, ה-replication lag וגודל הגיבוי גדלים, לפעמים יותר מהאינדקס עצמו.</li>
+<li><strong>יותר WAL ב-Postgres.</strong> השינוי הראשון בדף אחרי כל checkpoint כותב את כל תמונת הדף של 8 KB (<code>full_page_writes</code>). מפתחות אקראיים נוגעים באלפי דפים שונים בכל checkpoint, אז נפח ה-WAL, ה-replication lag וגודל הגיבוי גדלים, לפעמים יותר מהאינדקס עצמו.</li>
 <li><strong>אינדקסים גדולים וריקים יותר</strong> (~30% מקום מבוזבז), שמאטים גם כל scan וכל <code>VACUUM</code>.</li>
 </ul>
 <blockquote>⚠️ טיפ לפרודקשן: מעבר של טבלה קיימת מ-v4 ל-v7 עוזר רק ל-inserts חדשים. החלק הישן של האינדקס נשאר מפוצל עד שבונים אותו מחדש: <code>REINDEX INDEX CONCURRENTLY orders_pkey;</code> ב-Postgres, או <code>ALTER TABLE orders ENGINE=InnoDB;</code> / <code>OPTIMIZE TABLE</code> (rebuild אונליין) ב-MySQL. תבדוק לפני ואחרי עם <code>pgstatindex('orders_pkey')</code> של <code>pgstattuple</code> ותסתכל על <code>avg_leaf_density</code>.</blockquote>
-<p>השיעור db-index-kinds מסביר טבלאות clustered ‏(InnoDB) מול heap ‏(Postgres). הנזק הכי גדול בטבלאות clustered, שבהן המפתח האקראי מסדר מחדש את <em>השורות עצמן</em>.</p>`
+<p>השיעור db-index-kinds מסביר טבלאות clustered (InnoDB) מול heap (Postgres). הנזק הכי גדול בטבלאות clustered, שבהן המפתח האקראי מסדר מחדש את <em>השורות עצמן</em>.</p>`
       }
     },
     {
@@ -411,14 +411,14 @@ ${GEN_CODE}`,
 <tr><td>Sequence בדאטהבייס (BIGSERIAL / IDENTITY)</td><td>64 / עד 19 ספרות</td><td>counter</td><td>כן</td><td>הדאטהבייס (כותב אחד)</td><td>PK פנימי, הכי קטן ו-joins הכי מהירים</td></tr>
 <tr><td>UUID v4</td><td>128 / 36</td><td>122 אקראיים</td><td>לא</td><td>אין</td><td>מזהים אטומים כלפי חוץ, טבלאות קטנות</td></tr>
 <tr><td>UUID v7</td><td>128 / 36</td><td>48 ms + 74 אקראיים</td><td>לפי ms</td><td>אין</td><td>ברירת המחדל ל-PK מבוזר</td></tr>
-<tr><td>ULID</td><td>128 / 26 ‏(Crockford Base32)</td><td>48 ms + 80 אקראיים</td><td>לפי ms (עד שנת 10889)</td><td>אין</td><td>אותו רעיון כמו v7 עם טקסט קצר יותר. לא RFC</td></tr>
-<tr><td>KSUID</td><td>160 / 27 ‏(Base62)</td><td>32 bits של שניות (epoch של 2014, ~136 שנה) + 128 אקראיים</td><td>לפי שנייה</td><td>אין</td><td>חלק אקראי ענק. הפורמט של Segment</td></tr>
-<tr><td>Snowflake</td><td>64 / עד 19 ספרות</td><td>41 ms (~69.7 שנים) + 10 worker + 12 seq</td><td>לפי ms</td><td>worker id ייחודי</td><td>נכנס ב-BIGINT. ‏X/Twitter, ‏Discord, וריאנט של Instagram</td></tr>
-<tr><td>TSID</td><td>64 / 13 ‏(Crockford)</td><td>42 ms + 22 של node/counter/random</td><td>לפי ms</td><td>node id אופציונלי</td><td>כמו Snowflake ב-BIGINT, בעולם של Java/Hibernate</td></tr>
-<tr><td>Nano ID</td><td>~126 / 21 ‏(A-Za-z0-9_-)</td><td>הכל אקראי</td><td>לא</td><td>אין</td><td>טוקנים קצרים ו-URL-safe כלפי חוץ</td></tr></table>
+<tr><td>ULID</td><td>128 / 26 (Crockford Base32)</td><td>48 ms + 80 אקראיים</td><td>לפי ms (עד שנת 10889)</td><td>אין</td><td>אותו רעיון כמו v7 עם טקסט קצר יותר. לא RFC</td></tr>
+<tr><td>KSUID</td><td>160 / 27 (Base62)</td><td>32 bits של שניות (epoch של 2014, ~136 שנה) + 128 אקראיים</td><td>לפי שנייה</td><td>אין</td><td>חלק אקראי ענק. הפורמט של Segment</td></tr>
+<tr><td>Snowflake</td><td>64 / עד 19 ספרות</td><td>41 ms (~69.7 שנים) + 10 worker + 12 seq</td><td>לפי ms</td><td>worker id ייחודי</td><td>נכנס ב-BIGINT. X/Twitter, Discord, וריאנט של Instagram</td></tr>
+<tr><td>TSID</td><td>64 / 13 (Crockford)</td><td>42 ms + 22 של node/counter/random</td><td>לפי ms</td><td>node id אופציונלי</td><td>כמו Snowflake ב-BIGINT, בעולם של Java/Hibernate</td></tr>
+<tr><td>Nano ID</td><td>~126 / 21 (A-Za-z0-9_-)</td><td>הכל אקראי</td><td>לא</td><td>אין</td><td>טוקנים קצרים ו-URL-safe כלפי חוץ</td></tr></table>
 <p><strong>חשיפת מזהים החוצה:</strong></p>
 <ul>
-<li><strong>מזהים רציפים</strong> מזמינים enumeration ‏(<code>/invoices/1043</code> ← מנסים 1044: חולשת IDOR אם חסרה בדיקת הרשאה) וחושפים נפח. שתי חשבוניות בהפרש שבוע מגלות את המכירות השבועיות שלך.</li>
+<li><strong>מזהים רציפים</strong> מזמינים enumeration (<code>/invoices/1043</code> ← מנסים 1044: חולשת IDOR אם חסרה בדיקת הרשאה) וחושפים נפח. שתי חשבוניות בהפרש שבוע מגלות את המכירות השבועיות שלך.</li>
 <li><strong>v7, ULID ו-Snowflake חושפים את זמן היצירה</strong> ברמת מילישנייה (<code>uuid_extract_timestamp()</code> למעלה). בדרך כלל לא מזיק, אבל לא בסדר כש"מתי נפתח החשבון או המסמך" זה מידע רגיש, למשל רשומות רפואיות או פניות של חושפי שחיתויות.</li>
 <li><strong>v1 חושף את כתובת ה-MAC</strong>, ואת v5 יכול לחשב מחדש כל מי שיודע את השם.</li>
 <li><strong>מזהה שאי אפשר לנחש הוא לא הרשאה.</strong> ל-v4 יש 122 bits של אנטרופיה, אבל מזהים מגיעים ללוגים, ל-referrers ולצילומי מסך. בודקים הרשאה בכל בקשה, ולשיתוף של "כל מי שיש לו את הלינק" משתמשים בטוקן CSPRNG נפרד (<code>secrets.token_urlsafe(32)</code>).</li>
@@ -441,17 +441,17 @@ ${GEN_CODE}`
   pitfalls: [
     { en: "Storing UUIDs as CHAR(36)/VARCHAR: 2.25x+ bigger in every index (and copied into every InnoDB secondary index), slower collation-aware comparisons. Use uuid / BINARY(16).", he: "לשמור UUID כ-CHAR(36) או VARCHAR: פי 2.25 ויותר בכל אינדקס (ומועתק לכל secondary index ב-InnoDB), והשוואות לפי collation איטיות יותר. תשתמש ב-uuid או ב-BINARY(16)." },
     { en: "Using random v4 as the clustered primary key of a large, insert-heavy table: page splits, ~69% full pages, cache misses and WAL bloat. Use v7 (or a bigint) and keep v4 for opaque public tokens if needed.", he: "להשתמש ב-v4 אקראי כ-clustered primary key בטבלה גדולה עם הרבה inserts: page splits, דפים מלאים רק ~69%, cache misses ו-WAL מנופח. תשתמש ב-v7 (או bigint), ותשאיר v4 לטוקנים אטומים כלפי חוץ אם צריך." },
-    { en: "Mixing .NET Guid.ToByteArray() with big-endian readers (Java, Go, Postgres): the first 3 groups come out byte-swapped. And SQL Server's uniqueidentifier sorts by the last 6 bytes first, so v7 doesn't help a clustered index there.", he: "לערבב Guid.ToByteArray() של .NET עם קוראים שעובדים ב-big-endian ‏(Java, Go, Postgres): שלוש הקבוצות הראשונות יוצאות עם bytes הפוכים. ו-uniqueidentifier של SQL Server ממיין קודם לפי 6 ה-bytes האחרונים, אז v7 לא עוזר שם ל-clustered index." },
+    { en: "Mixing .NET Guid.ToByteArray() with big-endian readers (Java, Go, Postgres): the first 3 groups come out byte-swapped. And SQL Server's uniqueidentifier sorts by the last 6 bytes first, so v7 doesn't help a clustered index there.", he: "לערבב Guid.ToByteArray() של .NET עם קוראים שעובדים ב-big-endian (Java, Go, Postgres): שלוש הקבוצות הראשונות יוצאות עם bytes הפוכים. ו-uniqueidentifier של SQL Server ממיין קודם לפי 6 ה-bytes האחרונים, אז v7 לא עוזר שם ל-clustered index." },
     { en: "Treating a UUID as a secret or as authorization. v1/v5/v7 are partly or fully predictable, and even v4 leaks into logs. Authorize every request; use a dedicated CSPRNG token for capability links.", he: "להתייחס ל-UUID כסוד או כהרשאה. v1, v5 ו-v7 צפויים חלקית או לגמרי, וגם v4 דולף ללוגים. בודקים הרשאה בכל בקשה, ולינקים של capability מקבלים טוקן CSPRNG ייעודי." }
   ],
   interview: [
     {
       q: { en: "Your team wants UUIDs instead of BIGSERIAL for a 2-billion-row orders table. What do you recommend?", he: "הצוות רוצה UUID במקום BIGSERIAL לטבלת orders של 2 מיליארד שורות. מה אתה ממליץ?" },
-      a: { en: "UUID v7 stored in a native 16-byte type (uuid / BINARY(16)), not v4 and not text. v7 keeps inserts at the right edge of the B-tree, so fill stays high, the hot set stays small and WAL doesn't explode; v4 would scatter inserts, drop leaf fill to ~69% and make every insert a random page once the index outgrows RAM. Generate in the app if you need the id before the insert (outbox, idempotency). If the IDs go public, accept that v7 leaks creation time — or keep a bigint/v7 internal key and a separate random public id. Collision risk is irrelevant (2.7e18 IDs for 50% with v4; v7 only competes within a ms) as long as the generator uses a CSPRNG.", he: "UUID v7 שנשמר בטיפוס native של 16 bytes ‏(uuid או BINARY(16)), לא v4 ולא טקסט. v7 שומר את ה-inserts בקצה הימני של ה-B-tree, כך שה-fill נשאר גבוה, ה-hot set קטן וה-WAL לא מתפוצץ. v4 היה מפזר inserts, מוריד את מילוי העלים ל-~69% והופך כל insert לדף אקראי ברגע שהאינדקס גדול מה-RAM. מייצרים באפליקציה אם צריך את ה-id לפני ה-insert (outbox, idempotency). אם המזהים נחשפים החוצה, צריך לקבל ש-v7 חושף זמן יצירה, או להחזיק key פנימי של bigint או v7 ומזהה ציבורי אקראי נפרד. סיכון ההתנגשות לא רלוונטי (2.7e18 מזהים ל-50% ב-v4, וב-v7 התחרות היא רק בתוך ms) כל עוד ה-generator משתמש ב-CSPRNG." }
+      a: { en: "UUID v7 stored in a native 16-byte type (uuid / BINARY(16)), not v4 and not text. v7 keeps inserts at the right edge of the B-tree, so fill stays high, the hot set stays small and WAL doesn't explode; v4 would scatter inserts, drop leaf fill to ~69% and make every insert a random page once the index outgrows RAM. Generate in the app if you need the id before the insert (outbox, idempotency). If the IDs go public, accept that v7 leaks creation time — or keep a bigint/v7 internal key and a separate random public id. Collision risk is irrelevant (2.7e18 IDs for 50% with v4; v7 only competes within a ms) as long as the generator uses a CSPRNG.", he: "UUID v7 שנשמר בטיפוס native של 16 bytes (uuid או BINARY(16)), לא v4 ולא טקסט. v7 שומר את ה-inserts בקצה הימני של ה-B-tree, כך שה-fill נשאר גבוה, ה-hot set קטן וה-WAL לא מתפוצץ. v4 היה מפזר inserts, מוריד את מילוי העלים ל-~69% והופך כל insert לדף אקראי ברגע שהאינדקס גדול מה-RAM. מייצרים באפליקציה אם צריך את ה-id לפני ה-insert (outbox, idempotency). אם המזהים נחשפים החוצה, צריך לקבל ש-v7 חושף זמן יצירה, או להחזיק key פנימי של bigint או v7 ומזהה ציבורי אקראי נפרד. סיכון ההתנגשות לא רלוונטי (2.7e18 מזהים ל-50% ב-v4, וב-v7 התחרות היא רק בתוך ms) כל עוד ה-generator משתמש ב-CSPRNG." }
     },
     {
       q: { en: "How do you tell a UUID's version from its string, and what does each tell an attacker?", he: "איך מזהים את ה-version של UUID מהמחרוזת, ומה כל אחד מספר לתוקף?" },
-      a: { en: "The 13th hex digit (first of the third group) is the version; the 17th (8/9/a/b) marks the RFC variant. v1 reveals a 100-ns timestamp and the generating machine's MAC; v7 (and ULID/Snowflake) reveal creation time to the ms; v3/v5 can be recomputed by anyone who knows the namespace and name; v4 reveals nothing if it came from a CSPRNG. None of them replace an authorization check.", he: "ספרת ה-hex ה-13 (ראשונה בקבוצה השלישית) היא ה-version, וה-17 ‏(8/9/a/b) מסמנת את ה-variant של ה-RFC. v1 חושף timestamp ברזולוציה של 100 ns ואת ה-MAC של המכונה שיצרה אותו. v7 (וגם ULID ו-Snowflake) חושפים זמן יצירה ברמת ms. את v3/v5 יכול לחשב מחדש כל מי שיודע את ה-namespace ואת השם. v4 לא חושף כלום אם הגיע מ-CSPRNG. אף אחד מהם לא מחליף בדיקת הרשאה." }
+      a: { en: "The 13th hex digit (first of the third group) is the version; the 17th (8/9/a/b) marks the RFC variant. v1 reveals a 100-ns timestamp and the generating machine's MAC; v7 (and ULID/Snowflake) reveal creation time to the ms; v3/v5 can be recomputed by anyone who knows the namespace and name; v4 reveals nothing if it came from a CSPRNG. None of them replace an authorization check.", he: "ספרת ה-hex ה-13 (ראשונה בקבוצה השלישית) היא ה-version, וה-17 (8/9/a/b) מסמנת את ה-variant של ה-RFC. v1 חושף timestamp ברזולוציה של 100 ns ואת ה-MAC של המכונה שיצרה אותו. v7 (וגם ULID ו-Snowflake) חושפים זמן יצירה ברמת ms. את v3/v5 יכול לחשב מחדש כל מי שיודע את ה-namespace ואת השם. v4 לא חושף כלום אם הגיע מ-CSPRNG. אף אחד מהם לא מחליף בדיקת הרשאה." }
     }
   ],
   quiz: [
@@ -464,7 +464,7 @@ ${GEN_CODE}`
         { en: "v8, NCS variant", he: "v8, ה-variant של NCS" }
       ],
       answer: 1,
-      explain: { en: "The 13th hex digit (first of group 3, '11d1') is 1 → time-based v1. The 17th ('80b4') is 8 → binary 10xx → RFC variant. This is the famous NAMESPACE_DNS UUID used as input for v3/v5.", he: "ספרת ה-hex ה-13 (ראשונה בקבוצה 3, ‏'11d1') היא 1 ← v1 מבוסס זמן. ה-17 ‏('80b4') היא 8 ← בינארי 10xx ← ה-variant של RFC. זה ה-UUID המפורסם NAMESPACE_DNS, שמשמש כקלט ל-v3/v5." }
+      explain: { en: "The 13th hex digit (first of group 3, '11d1') is 1 → time-based v1. The 17th ('80b4') is 8 → binary 10xx → RFC variant. This is the famous NAMESPACE_DNS UUID used as input for v3/v5.", he: "ספרת ה-hex ה-13 (ראשונה בקבוצה 3, '11d1') היא 1 ← v1 מבוסס זמן. ה-17 ('80b4') היא 8 ← בינארי 10xx ← ה-variant של RFC. זה ה-UUID המפורסם NAMESPACE_DNS, שמשמש כקלט ל-v3/v5." }
     },
     {
       q: { en: "Roughly how many v4 UUIDs must you generate for a 50% chance of a single collision?", he: "בערך כמה UUID v4 צריך לייצר כדי להגיע לסיכוי של 50% להתנגשות אחת?" },
@@ -475,7 +475,7 @@ ${GEN_CODE}`
         { en: "2^122 ≈ 5.3 × 10^36", he: "2^122 ≈ 5.3 × 10^36" }
       ],
       answer: 2,
-      explain: { en: "Birthday bound: n ≈ sqrt(2 · ln2 · 2^122) ≈ 2.71 × 10^18. 77,000 is the 50% point for a 32-bit ID (e.g. a UUID cut to 8 hex chars); 2^122 is the size of the space, not the collision point.", he: "חסם יום ההולדת: n ≈ sqrt(2 · ln2 · 2^122) ≈ 2.71 × 10^18. ‏77,000 זו נקודת ה-50% למזהה של 32 bits (למשל UUID שנחתך ל-8 תווי hex), ו-2^122 הוא גודל המרחב, לא נקודת ההתנגשות." }
+      explain: { en: "Birthday bound: n ≈ sqrt(2 · ln2 · 2^122) ≈ 2.71 × 10^18. 77,000 is the 50% point for a 32-bit ID (e.g. a UUID cut to 8 hex chars); 2^122 is the size of the space, not the collision point.", he: "חסם יום ההולדת: n ≈ sqrt(2 · ln2 · 2^122) ≈ 2.71 × 10^18. 77,000 זו נקודת ה-50% למזהה של 32 bits (למשל UUID שנחתך ל-8 תווי hex), ו-2^122 הוא גודל המרחב, לא נקודת ההתנגשות." }
     },
     {
       q: { en: "Inserts into a large MySQL table with a UUID v4 primary key got 5x slower as it grew past RAM. The best fix for new rows?", he: "ה-inserts לטבלת MySQL גדולה עם primary key של UUID v4 נהיו איטיים פי 5 כשהיא עברה את גודל ה-RAM. מה התיקון הכי טוב לשורות חדשות?" },
@@ -486,13 +486,13 @@ ${GEN_CODE}`
         { en: "Add a secondary index on the UUID", he: "להוסיף secondary index על ה-UUID" }
       ],
       answer: 0,
-      explain: { en: "Random keys hit a random leaf page per insert (page splits, ~69% fill, buffer pool misses). Time-ordered v7 appends to the hot right-most page. CHAR(36) makes it bigger, v5 output is hash-random too, and another index adds work.", he: "מפתחות אקראיים פוגעים בדף עלה אקראי בכל insert (page splits, ‏fill של ~69%, ‏misses ב-buffer pool). v7, שמסודר לפי זמן, מתווסף לדף הימני החם. CHAR(36) רק מגדיל, הפלט של v5 אקראי בדיוק כמו hash, ועוד אינדקס רק מוסיף עבודה." }
+      explain: { en: "Random keys hit a random leaf page per insert (page splits, ~69% fill, buffer pool misses). Time-ordered v7 appends to the hot right-most page. CHAR(36) makes it bigger, v5 output is hash-random too, and another index adds work.", he: "מפתחות אקראיים פוגעים בדף עלה אקראי בכל insert (page splits, fill של ~69%, misses ב-buffer pool). v7, שמסודר לפי זמן, מתווסף לדף הימני החם. CHAR(36) רק מגדיל, הפלט של v5 אקראי בדיוק כמו hash, ועוד אינדקס רק מוסיף עבודה." }
     },
     {
       q: { en: "A C# service writes Guid.ToByteArray() into a BINARY(16) column; a Go service reads 00112233-4455-... as 33221100-5544-.... Why?", he: "שירות ב-C# כותב Guid.ToByteArray() לעמודת BINARY(16), ושירות ב-Go קורא את 00112233-4455-... כ-33221100-5544-.... למה?" },
       options: [
         { en: "The Go uuid library has a bug", he: "יש באג בספריית ה-uuid של Go" },
-        { en: ".NET stores the first three groups little-endian (mixed-endian); Go expects RFC big-endian bytes", he: ".NET שומר את שלוש הקבוצות הראשונות ב-little-endian ‏(mixed-endian), ו-Go מצפה ל-bytes ב-big-endian לפי ה-RFC" },
+        { en: ".NET stores the first three groups little-endian (mixed-endian); Go expects RFC big-endian bytes", he: ".NET שומר את שלוש הקבוצות הראשונות ב-little-endian (mixed-endian), ו-Go מצפה ל-bytes ב-big-endian לפי ה-RFC" },
         { en: "MySQL reverses BINARY columns on read", he: "MySQL הופך עמודות BINARY בקריאה" },
         { en: "The GUID was version 2", he: "ה-GUID היה version 2" }
       ],
@@ -514,7 +514,7 @@ INFRA.lessons.push({
   title: { en: "Random Numbers for Engineers", he: "מספרים אקראיים למהנדסים" },
   tldr: {
     en: "Anything an attacker must not guess (tokens, keys, reset codes, session ids) comes from the OS CSPRNG via secrets / crypto.randomBytes / SecureRandom / crypto/rand; fast seeded PRNGs are for jitter, sampling, shuffling and tests — and they're fully predictable from their output.",
-    he: "כל דבר שאסור לתוקף לנחש (טוקנים, מפתחות, קודי איפוס, session ids) מגיע מה-CSPRNG של מערכת ההפעלה דרך secrets, ‏crypto.randomBytes, ‏SecureRandom או crypto/rand. PRNG מהיר עם seed מתאים ל-jitter, ‏sampling, ערבוב ובדיקות, והוא צפוי לגמרי מתוך הפלט שלו."
+    he: "כל דבר שאסור לתוקף לנחש (טוקנים, מפתחות, קודי איפוס, session ids) מגיע מה-CSPRNG של מערכת ההפעלה דרך secrets, crypto.randomBytes, SecureRandom או crypto/rand. PRNG מהיר עם seed מתאים ל-jitter, sampling, ערבוב ובדיקות, והוא צפוי לגמרי מתוך הפלט שלו."
   },
   analogy: {
     en: "A PRNG is a deck of cards shuffled once at the factory: it looks random, but anyone who sees enough cards can work out the factory order and call every next card. A CSPRNG is a dealer who keeps throwing fresh noise into the deck and never lets the cards you see reveal the order. True randomness is the dice themselves — physical noise — which the OS collects and uses to seed the dealer.",
@@ -534,13 +534,13 @@ INFRA.lessons.push({
 <tr><td>Use for</td><td>Seeding the CSPRNG (the OS does this)</td><td>Simulations, games, jitter, sampling, tests</td><td>Tokens, keys, nonces, salts, passwords, UUID v4</td></tr></table>
 <p>Engineers almost never touch a TRNG directly. The rule is binary: <strong>does it matter if someone predicts it?</strong> Yes ⇒ CSPRNG. No ⇒ any fast PRNG is fine, and a seedable one is a feature.</p>`,
         he: `<p>השיעורים crypto-hashing-practice ו-crypto-encryption-practice חוזרים על "salt אקראי", "nonce ייחודי", "מפתח טרי". השיעור הזה עוסק בשאלה מאיפה ה-bytes האלה מגיעים.</p>
-<table><tr><th></th><th>True RNG ‏(TRNG)</th><th>PRNG</th><th>CSPRNG</th></tr>
-<tr><td>מקור</td><td>רעש פיזיקלי: רעש תרמי ו-jitter, ‏<code>RDSEED</code>/<code>RDRAND</code> של המעבד, TPM, קיר מנורות הלבה של Cloudflare</td><td>פונקציה דטרמיניסטית של seed</td><td>דטרמיניסטי, עם מפתח מאנטרופיה אמיתית ו-reseed קבוע</td></tr>
+<table><tr><th></th><th>True RNG (TRNG)</th><th>PRNG</th><th>CSPRNG</th></tr>
+<tr><td>מקור</td><td>רעש פיזיקלי: רעש תרמי ו-jitter, <code>RDSEED</code>/<code>RDRAND</code> של המעבד, TPM, קיר מנורות הלבה של Cloudflare</td><td>פונקציה דטרמיניסטית של seed</td><td>דטרמיניסטי, עם מפתח מאנטרופיה אמיתית ו-reseed קבוע</td></tr>
 <tr><td>ניתן לחזות מהפלט?</td><td>לא</td><td><strong>כן</strong> (אפשר לשחזר את ה-state)</td><td>לא (בלתי אפשרי חישובית)</td></tr>
 <tr><td>ניתן לשחזר עם seed?</td><td>לא</td><td>כן</td><td>לא, בכוונה</td></tr>
 <tr><td>מהירות</td><td>איטי ומוגבל</td><td>מהיר מאוד (ננו-שניות)</td><td>מהיר (GB/s עם ChaCha20 או AES-CTR)</td></tr>
-<tr><td>דוגמאות</td><td>חומרה, <code>/dev/hwrng</code></td><td>Mersenne Twister, ‏LCG, ‏xorshift128+, ‏PCG, ‏ChaCha8 ‏(math/rand/v2 של Go)</td><td><code>getrandom()</code> של Linux, ‏<code>BCryptGenRandom</code> של Windows, ‏<code>arc4random</code> של macOS</td></tr>
-<tr><td>משמש ל-</td><td>Seed ל-CSPRNG (מערכת ההפעלה עושה את זה)</td><td>סימולציות, משחקים, jitter, ‏sampling, בדיקות</td><td>טוקנים, מפתחות, nonces, ‏salts, סיסמאות, UUID v4</td></tr></table>
+<tr><td>דוגמאות</td><td>חומרה, <code>/dev/hwrng</code></td><td>Mersenne Twister, LCG, xorshift128+, PCG, ChaCha8 (math/rand/v2 של Go)</td><td><code>getrandom()</code> של Linux, <code>BCryptGenRandom</code> של Windows, <code>arc4random</code> של macOS</td></tr>
+<tr><td>משמש ל-</td><td>Seed ל-CSPRNG (מערכת ההפעלה עושה את זה)</td><td>סימולציות, משחקים, jitter, sampling, בדיקות</td><td>טוקנים, מפתחות, nonces, salts, סיסמאות, UUID v4</td></tr></table>
 <p>מהנדסים כמעט אף פעם לא נוגעים ב-TRNG ישירות. הכלל בינארי: <strong>האם משנה אם מישהו יחזה את זה?</strong> כן ⇐ CSPRNG. לא ⇐ כל PRNG מהיר בסדר, ו-PRNG שאפשר לתת לו seed הוא אפילו יתרון.</p>`
       }
     },
@@ -560,15 +560,15 @@ ${MT_CODE}
 <blockquote>💡 Real world: "I Forgot Your Password: Randomness Attacks Against PHP Applications" (USENIX Security 2012) took over accounts in real apps by recovering <code>mt_rand()</code> state from tokens the app showed publicly, then predicting the password-reset token generated for the victim. The seed itself was only 32 bits, so tools like <code>php_mt_seed</code> brute-force it in minutes on a CPU.</blockquote>`,
         he: `<p>כל PRNG הוא <code>seed → state → (next state, output)</code>. אותו seed, אותו רצף, לנצח. הכי פשוט הוא LCG:</p>
 ${LCG_CODE}
-<p><strong>Mersenne Twister</strong> ‏(MT19937: ‏<code>random</code> של Python, ‏<code>mt_rand</code> של PHP, ‏<code>rand</code> של Ruby, ‏<code>std::mt19937</code> של C++) הוא בעל מחזור של 2<sup>19937</sup>−1 ועובר מבחנים סטטיסטיים בהצטיינות, ועדיין צפוי בקלות. הפלט שלו הוא "tempering" הפיך של מילת state אחת של 32 bits, אז 624 פלטים רצופים נותנים לך את כל ה-state. נבדק:</p>
+<p><strong>Mersenne Twister</strong> (MT19937: <code>random</code> של Python, <code>mt_rand</code> של PHP, <code>rand</code> של Ruby, <code>std::mt19937</code> של C++) הוא בעל מחזור של 2<sup>19937</sup>−1 ועובר מבחנים סטטיסטיים בהצטיינות, ועדיין צפוי בקלות. הפלט שלו הוא "tempering" הפיך של מילת state אחת של 32 bits, אז 624 פלטים רצופים נותנים לך את כל ה-state. נבדק:</p>
 ${MT_CODE}
 <p>עוד generators נפוצים:</p>
 <ul>
-<li><strong><code>java.util.Random</code> של Java</strong>: ‏LCG של 48 bits שמוציא את 32 ה-bits העליונים. משני ערכי <code>nextInt()</code> רצופים עושים brute-force ל-16 ה-bits החסרים (65,536 ניסיונות, מילישניות) ויודעים כל ערך עתידי.</li>
-<li><strong><code>Math.random()</code> של V8</strong> ‏(Chrome, Node): ‏xorshift128+ מאז 2015. קומץ פלטים יחד עם SMT solver ‏(z3) משחזרים את ה-state של 128 bits.</li>
-<li><strong><code>math/rand/v2</code> של Go</strong>: ‏ChaCha8 ו-PCG. מתוכנן הרבה יותר טוב, והפונקציות ברמה העליונה מקבלות seed אקראי. ובכל זאת, התיעוד של Go עצמו אומר להשתמש ב-<code>crypto/rand</code> לכל דבר רגיש אבטחתית.</li>
+<li><strong><code>java.util.Random</code> של Java</strong>: LCG של 48 bits שמוציא את 32 ה-bits העליונים. משני ערכי <code>nextInt()</code> רצופים עושים brute-force ל-16 ה-bits החסרים (65,536 ניסיונות, מילישניות) ויודעים כל ערך עתידי.</li>
+<li><strong><code>Math.random()</code> של V8</strong> (Chrome, Node): xorshift128+ מאז 2015. קומץ פלטים יחד עם SMT solver (z3) משחזרים את ה-state של 128 bits.</li>
+<li><strong><code>math/rand/v2</code> של Go</strong>: ChaCha8 ו-PCG. מתוכנן הרבה יותר טוב, והפונקציות ברמה העליונה מקבלות seed אקראי. ובכל זאת, התיעוד של Go עצמו אומר להשתמש ב-<code>crypto/rand</code> לכל דבר רגיש אבטחתית.</li>
 </ul>
-<blockquote>💡 מהשטח: המחקר "I Forgot Your Password: Randomness Attacks Against PHP Applications" ‏(USENIX Security 2012) השתלט על חשבונות באפליקציות אמיתיות: שחזרו את ה-state של <code>mt_rand()</code> מטוקנים שהאפליקציה הציגה בפומבי, ואז חזו את טוקן איפוס הסיסמה שנוצר לקורבן. ה-seed עצמו היה רק 32 bits, אז כלים כמו <code>php_mt_seed</code> עושים לו brute-force בדקות על CPU.</blockquote>`
+<blockquote>💡 מהשטח: המחקר "I Forgot Your Password: Randomness Attacks Against PHP Applications" (USENIX Security 2012) השתלט על חשבונות באפליקציות אמיתיות: שחזרו את ה-state של <code>mt_rand()</code> מטוקנים שהאפליקציה הציגה בפומבי, ואז חזו את טוקן איפוס הסיסמה שנוצר לקורבן. ה-seed עצמו היה רק 32 bits, אז כלים כמו <code>php_mt_seed</code> עושים לו brute-force בדקות על CPU.</blockquote>`
       }
     },
     {
@@ -583,12 +583,12 @@ ${LINUX_RNG}
 <tr><td>Containers</td><td>None special: they share the host kernel's CSPRNG</td><td>Don't mount fake <code>/dev/random</code>; avoid baking seeds into images</td></tr>
 <tr><td><code>fork()</code> with a userspace PRNG</td><td>Parent and child share state ⇒ identical sequences</td><td>Reseed after fork, or read from the kernel each time</td></tr></table>
 <blockquote>💡 Real world: the classic fork bug — PyTorch <code>DataLoader</code> workers inherited the same NumPy random state, so every worker applied the <em>same</em> "random" augmentations for years in countless projects until it was widely publicized in 2021. Same class of bug as old OpenSSL child processes producing identical bytes.</blockquote>`,
-        he: `<p>Linux אוסף אנטרופיה מתזמון של interrupts, אירועי דיסק ורשת, jitter של המעבד ו-<code>RDRAND</code>/<code>RDSEED</code>, מערבב אותה (BLAKE2s מאז 5.17), ומשתמש בה כמפתח ל-generator מבוסס ChaCha20 (מאז 4.8). ב-userspace קוראים ממנו דרך <code>getrandom(2)</code> ‏(Linux 3.17 ומעלה), ‏<code>/dev/urandom</code> או <code>/dev/random</code>.</p>
+        he: `<p>Linux אוסף אנטרופיה מתזמון של interrupts, אירועי דיסק ורשת, jitter של המעבד ו-<code>RDRAND</code>/<code>RDSEED</code>, מערבב אותה (BLAKE2s מאז 5.17), ומשתמש בה כמפתח ל-generator מבוסס ChaCha20 (מאז 4.8). ב-userspace קוראים ממנו דרך <code>getrandom(2)</code> (Linux 3.17 ומעלה), <code>/dev/urandom</code> או <code>/dev/random</code>.</p>
 ${LINUX_RNG}
-<p><strong>מיתוס החסימה.</strong> במשך שנים <code>/dev/random</code> "צרך" הערכת אנטרופיה ונחסם, והפולקלור אמר שהוא "יותר אקראי". לא נכון: ברגע שה-CSPRNG קיבל seed של ~256 bits, הפלט שלו לא נגמר. ב-Linux 5.6 ‏(2020) ‏<code>/dev/random</code> הפסיק להיחסם אחרי האתחול, וב-5.18 שני ההתקנים נהיו זהים. חלון הסכנה האמיתי היחיד הוא <strong>תחילת ה-boot, לפני "crng init done"</strong>: שם <code>getrandom()</code> נחסם בצדק, בזמן שקריאות ישנות מ-<code>/dev/urandom</code> החזירו bytes חלשים.</p>
+<p><strong>מיתוס החסימה.</strong> במשך שנים <code>/dev/random</code> "צרך" הערכת אנטרופיה ונחסם, והפולקלור אמר שהוא "יותר אקראי". לא נכון: ברגע שה-CSPRNG קיבל seed של ~256 bits, הפלט שלו לא נגמר. ב-Linux 5.6 (2020) <code>/dev/random</code> הפסיק להיחסם אחרי האתחול, וב-5.18 שני ההתקנים נהיו זהים. חלון הסכנה האמיתי היחיד הוא <strong>תחילת ה-boot, לפני "crng init done"</strong>: שם <code>getrandom()</code> נחסם בצדק, בזמן שקריאות ישנות מ-<code>/dev/urandom</code> החזירו bytes חלשים.</p>
 <table><tr><th>מצב</th><th>סיכון</th><th>מה עושים</th></tr>
 <tr><td>VM או instance חדש בענן בזמן boot</td><td>מעט אירועי אנטרופיה, ושירותים שמייצרים SSH host keys או מפתחות TLS בשניות הראשונות</td><td>התקן virtio-rng (ברירת מחדל ברוב העננים), <code>RDRAND</code> של המעבד, ולהשתמש ב-<code>getrandom()</code></td></tr>
-<tr><td>Snapshot של VM ששוחזר או שוכפל</td><td>שתי מכונות ממשיכות מאותו state של RNG ⇐ אותו פלט "אקראי"</td><td><strong>VM Generation ID</strong> של ה-hypervisor. ‏Linux 5.18 ומעלה עושה עליו reseed. גם PRNG-ים של userspace בתוך אפליקציות צריכים reseed</td></tr>
+<tr><td>Snapshot של VM ששוחזר או שוכפל</td><td>שתי מכונות ממשיכות מאותו state של RNG ⇐ אותו פלט "אקראי"</td><td><strong>VM Generation ID</strong> של ה-hypervisor. Linux 5.18 ומעלה עושה עליו reseed. גם PRNG-ים של userspace בתוך אפליקציות צריכים reseed</td></tr>
 <tr><td>קונטיינרים</td><td>שום דבר מיוחד: הם חולקים את ה-CSPRNG של ה-kernel של ה-host</td><td>לא לעשות mount ל-<code>/dev/random</code> מזויף, ולא לאפות seeds לתוך images</td></tr>
 <tr><td><code>fork()</code> עם PRNG של userspace</td><td>האב והבן חולקים state ⇐ רצפים זהים</td><td>Reseed אחרי fork, או לקרוא מה-kernel בכל פעם</td></tr></table>
 <blockquote>💡 מהשטח: באג ה-fork הקלאסי: ה-workers של <code>DataLoader</code> ב-PyTorch ירשו את אותו random state של NumPy, אז כל worker הפעיל את <em>אותן</em> augmentations "אקראיות" במשך שנים באינספור פרויקטים, עד שזה התפרסם בהרחבה ב-2021. אותה משפחה של באגים כמו תהליכי בן ב-OpenSSL הישן שהוציאו bytes זהים.</blockquote>`
@@ -605,11 +605,11 @@ ${LINUX_RNG}
 <tr><td>Android SecureRandom, 2013</td><td>The Java Cryptography Architecture's PRNG was not seeded properly; Bitcoin wallet apps reused ECDSA nonces and coins were stolen</td><td>A signature nonce must be unique and secret — or use deterministic signatures (RFC 6979, Ed25519)</td></tr>
 <tr><td>Weak keys on the internet (2012 "Mining your Ps and Qs")</td><td>Routers and embedded devices generated RSA keys at first boot with almost no entropy; researchers factored ~0.5% of TLS hosts' keys via shared primes</td><td>Boot-time entropy is real; <code>getrandom()</code> blocks for a reason</td></tr></table>`,
         he: `${LANG_CODE}
-<p>כמה גדול? 128 bits ‏(16 bytes) זה המינימום לכל דבר שאפשר לנחש אונליין, ו-256 bits ‏(32 bytes) זו הבחירה הרגילה ל-API keys ולטוקנים של איפוס. ל-OTP של 6 ספרות יש רק 10<sup>6</sup> ערכים, אז הוא בטוח <em>רק</em> עם תוקף קצר והגבלת ניסיונות קשוחה (למשל 5 ניסיונות ואז ביטול).</p>
+<p>כמה גדול? 128 bits (16 bytes) זה המינימום לכל דבר שאפשר לנחש אונליין, ו-256 bits (32 bytes) זו הבחירה הרגילה ל-API keys ולטוקנים של איפוס. ל-OTP של 6 ספרות יש רק 10<sup>6</sup> ערכים, אז הוא בטוח <em>רק</em> עם תוקף קצר והגבלת ניסיונות קשוחה (למשל 5 ניסיונות ואז ביטול).</p>
 <table><tr><th>אירוע</th><th>מה השתבש</th><th>הלקח</th></tr>
-<tr><td>OpenSSL של Debian, ‏CVE-2008-0166</td><td>Patch מ-2006 שנועד להשתיק אזהרה של Valgrind הוריד את ערבוב האנטרופיה. ה-seed היחיד שנשאר היה ה-process ID (מקסימום 32,768). כל מפתח SSH או TLS שנוצר ב-Debian/Ubuntu במשך ~שנתיים הגיע מסט של ~32 אלף לכל סוג וגודל מפתח</td><td>לא "מתקנים" קוד קריפטו שלא מבינים. אחרי זה באו החלפת מפתחות המונית ו-blocklists</td></tr>
-<tr><td>טוקני איפוס צפויים (מחקר PHP מ-2012, ואינספור bug bounties מאז)</td><td>טוקנים מ-<code>mt_rand()</code>, ‏<code>Math.random()</code>, ‏<code>random.randint()</code> או <code>md5(time())</code></td><td>טוקנים מה-CSPRNG, שמורים כ-hash, עם TTL קצר ושימוש חד-פעמי</td></tr>
-<tr><td>SecureRandom באנדרואיד, 2013</td><td>ה-PRNG של Java Cryptography Architecture לא קיבל seed כמו שצריך. אפליקציות ארנק Bitcoin חזרו על nonces של ECDSA ומטבעות נגנבו</td><td>Nonce של חתימה חייב להיות ייחודי וסודי, או להשתמש בחתימות דטרמיניסטיות (RFC 6979, ‏Ed25519)</td></tr>
+<tr><td>OpenSSL של Debian, CVE-2008-0166</td><td>Patch מ-2006 שנועד להשתיק אזהרה של Valgrind הוריד את ערבוב האנטרופיה. ה-seed היחיד שנשאר היה ה-process ID (מקסימום 32,768). כל מפתח SSH או TLS שנוצר ב-Debian/Ubuntu במשך ~שנתיים הגיע מסט של ~32 אלף לכל סוג וגודל מפתח</td><td>לא "מתקנים" קוד קריפטו שלא מבינים. אחרי זה באו החלפת מפתחות המונית ו-blocklists</td></tr>
+<tr><td>טוקני איפוס צפויים (מחקר PHP מ-2012, ואינספור bug bounties מאז)</td><td>טוקנים מ-<code>mt_rand()</code>, <code>Math.random()</code>, <code>random.randint()</code> או <code>md5(time())</code></td><td>טוקנים מה-CSPRNG, שמורים כ-hash, עם TTL קצר ושימוש חד-פעמי</td></tr>
+<tr><td>SecureRandom באנדרואיד, 2013</td><td>ה-PRNG של Java Cryptography Architecture לא קיבל seed כמו שצריך. אפליקציות ארנק Bitcoin חזרו על nonces של ECDSA ומטבעות נגנבו</td><td>Nonce של חתימה חייב להיות ייחודי וסודי, או להשתמש בחתימות דטרמיניסטיות (RFC 6979, Ed25519)</td></tr>
 <tr><td>מפתחות חלשים באינטרנט (המחקר "Mining your Ps and Qs" מ-2012)</td><td>נתבים והתקנים משובצים ייצרו מפתחות RSA ב-boot הראשון כמעט בלי אנטרופיה. החוקרים פירקו את המפתחות של ~0.5% משרתי ה-TLS דרך ראשוניים משותפים</td><td>אנטרופיה בזמן boot היא בעיה אמיתית. <code>getrandom()</code> נחסם מסיבה טובה</td></tr></table>`
       }
     },
@@ -631,19 +631,19 @@ ${P2C_SIM}
         he: `<p>רוב האקראיות בתשתיות היא <em>לא</em> אבטחה. היא נועדה לשבור סנכרון ולפזר עומס, ופה PRNG מהיר הוא הבחירה הנכונה.</p>
 ${JITTER_CODE}
 <ul>
-<li><strong>Jitter ל-retries, ל-timers ול-cron.</strong> 10,000 לקוחות שכולם עושים retry בדיוק אחרי 1s, ‏2s, ‏4s פוגעים בשירות שמתאושש בגלים מסונכרנים (retry-storm-metastable). Full jitter מפזר אותם באופן אחיד. אותו דבר ל-TTL של cache ‏(<code>ttl = 300 + rand(0, 60)</code>) כדי שמפתחות לא יפוגו יחד, ול-cron על כל ה-fleet ‏(<code>RandomizedDelaySec=</code> ב-timers של systemd).</li>
+<li><strong>Jitter ל-retries, ל-timers ול-cron.</strong> 10,000 לקוחות שכולם עושים retry בדיוק אחרי 1s, 2s, 4s פוגעים בשירות שמתאושש בגלים מסונכרנים (retry-storm-metastable). Full jitter מפזר אותם באופן אחיד. אותו דבר ל-TTL של cache (<code>ttl = 300 + rand(0, 60)</code>) כדי שמפתחות לא יפוגו יחד, ול-cron על כל ה-fleet (<code>RandomizedDelaySec=</code> ב-timers של systemd).</li>
 <li><strong>Power of two random choices.</strong> בחירה של backend אחד אקראי נותנת עומס מקסימלי לא אחיד באופן מפתיע. בחירה של שניים ושליחה לפחות עמוס טובה יותר באופן אקספוננציאלי, בלי state גלובלי. ה-policy <code>LEAST_REQUEST</code> של Envoy (שעובד ב-P2C כברירת מחדל) וה-<code>random two least_conn</code> של NGINX משתמשים בזה.</li>
 </ul>
 ${P2C_SIM}
 <ul>
-<li><strong>Sampling.</strong> ב-50,000 בקשות לשנייה, שמירה של 1% מה-traces = ‏500 traces לשנייה. מחליטים לפי <em>hash של ה-trace id</em> ‏(<code>TraceIdRatioBased</code> של OpenTelemetry), לא לפי הטלת מטבע נפרדת בכל שירות, כדי שכל השירותים ישמרו או יזרקו את אותו trace. בלוגים: עושים sampling לשורות INFO הרועשות, אף פעם לא לשגיאות.</li>
+<li><strong>Sampling.</strong> ב-50,000 בקשות לשנייה, שמירה של 1% מה-traces = 500 traces לשנייה. מחליטים לפי <em>hash של ה-trace id</em> (<code>TraceIdRatioBased</code> של OpenTelemetry), לא לפי הטלת מטבע נפרדת בכל שירות, כדי שכל השירותים ישמרו או יזרקו את אותו trace. בלוגים: עושים sampling לשורות INFO הרועשות, אף פעם לא לשגיאות.</li>
 <li><strong>Shuffle sharding.</strong> כל tenant מקבל תת-קבוצה אקראית של workers: עם 8 workers ו-2 לכל tenant יש C(8,2) = 28 צירופים, ועם 100 workers ו-5 לכל tenant יש 75,287,520. Tenant רעיל מפיל רק את ה-shard שלו, והסיכוי שעוד tenant חולק איתו את כל ה-5 זעיר (Route 53 ועוד הרבה שירותים של AWS משתמשים בזה).</li>
-<li><strong>Chaos engineering</strong> ‏(rel-chaos-engineering): להרוג pod אקראי, להוסיף latency ל-5% אקראיים מהבקשות. בחירה אקראית מוצאת את התלויות שאף אחד לא כתב.</li>
+<li><strong>Chaos engineering</strong> (rel-chaos-engineering): להרוג pod אקראי, להוסיף latency ל-5% אקראיים מהבקשות. בחירה אקראית מוצאת את התלויות שאף אחד לא כתב.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Shuffling, modulo bias, seeds and distributions", he: "ערבוב, modulo bias, ‏seeds והתפלגויות" },
+      h: { en: "Shuffling, modulo bias, seeds and distributions", he: "ערבוב, modulo bias, seeds והתפלגויות" },
       body: {
         en: `<p>Two classic bugs turn a perfect random source into a biased result:</p>
 ${SHUFFLE_CODE}
@@ -657,20 +657,20 @@ ${SEED_CODE}
 <blockquote>⚠️ Production tip: load-test tools that send requests at fixed intervals ("closed model", one every 10 ms) hide queueing. Real traffic at 100 req/s has exponential gaps: about 5% of gaps are longer than 30 ms and many are under 1 ms, so bursts happen. Use an open, Poisson-arrival model (k6 <code>constant-arrival-rate</code>, wrk2, Gatling's open injection) to see real tail latency.</blockquote>`,
         he: `<p>שני באגים קלאסיים הופכים מקור אקראי מושלם לתוצאה מוטה:</p>
 ${SHUFFLE_CODE}
-<p>Modulo bias משמעותי בעיקר כשהטווח קרוב לגודל המקור (למשל <code>rand16() % 50000</code> הופך את 15,536 הערכים הנמוכים לסבירים פי 2 משאר הערכים), וכשהפלט רגיש אבטחתית (קודי OTP, תווים של סיסמה). ‏<code>secrets.randbelow</code>, ‏<code>crypto.randomInt</code>, ‏<code>nextInt(bound)</code> של Java ו-<code>rand.IntN</code> של Go עושים rejection sampling בשבילך. תעדיף אותם על <code>% n</code>.</p>
+<p>Modulo bias משמעותי בעיקר כשהטווח קרוב לגודל המקור (למשל <code>rand16() % 50000</code> הופך את 15,536 הערכים הנמוכים לסבירים פי 2 משאר הערכים), וכשהפלט רגיש אבטחתית (קודי OTP, תווים של סיסמה). <code>secrets.randbelow</code>, <code>crypto.randomInt</code>, <code>nextInt(bound)</code> של Java ו-<code>rand.IntN</code> של Go עושים rejection sampling בשבילך. תעדיף אותם על <code>% n</code>.</p>
 <p><strong>אקראיות שאפשר לשחזר</strong> היא יתרון בבדיקות, בסימולציות וב-load generators: בדיקת property-based או ריצת chaos שנכשלה ניתנות לדיבאג רק אם אפשר להריץ אותן שוב בדיוק.</p>
 ${SEED_CODE}
 <table><tr><th>התפלגות</th><th>צורה</th><th>שימוש בתשתיות</th></tr>
-<tr><td>אחידה (Uniform)</td><td>כל ערך ב-[a, b] סביר באותה מידה</td><td>Jitter, ‏sampling, בחירת backend</td></tr>
+<tr><td>אחידה (Uniform)</td><td>כל ערך ב-[a, b] סביר באותה מידה</td><td>Jitter, sampling, בחירת backend</td></tr>
 <tr><td>נורמלית (Gaussian)</td><td>פעמון סביב ממוצע</td><td>רעש מדידה. מודל גרוע ל-latency (latency אמיתי מוטה ימינה עם זנב ארוך, אז מסתכלים על p99 ולא על ממוצע ± σ)</td></tr>
 <tr><td>מעריכית (Exponential)</td><td>הרבה מרווחים קצרים, מעט ארוכים</td><td>הזמן בין הגעות בלתי תלויות (תהליך Poisson): load tests מציאותיים ומודלים של תורים</td></tr></table>
-<blockquote>⚠️ טיפ לפרודקשן: כלי load test ששולחים בקשות במרווחים קבועים ("closed model", אחת כל 10 ms) מסתירים תורים. תעבורה אמיתית של 100 בקשות לשנייה מגיעה במרווחים מעריכיים: בערך 5% מהמרווחים ארוכים מ-30 ms והרבה קצרים מ-1 ms, אז נוצרים bursts. תשתמש במודל פתוח עם הגעות Poisson ‏(<code>constant-arrival-rate</code> של k6, ‏wrk2, ה-open injection של Gatling) כדי לראות את ה-tail latency האמיתי.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כלי load test ששולחים בקשות במרווחים קבועים ("closed model", אחת כל 10 ms) מסתירים תורים. תעבורה אמיתית של 100 בקשות לשנייה מגיעה במרווחים מעריכיים: בערך 5% מהמרווחים ארוכים מ-30 ms והרבה קצרים מ-1 ms, אז נוצרים bursts. תשתמש במודל פתוח עם הגעות Poisson (<code>constant-arrival-rate</code> של k6, wrk2, ה-open injection של Gatling) כדי לראות את ה-tail latency האמיתי.</blockquote>`
       }
     }
   ],
   diagram: "physical noise (IRQ timing, RDSEED, virtio-rng) --> kernel entropy pool (BLAKE2s)\n        --> ChaCha20 CRNG --> getrandom() / /dev/urandom --> secrets, crypto.randomBytes, SecureRandom, crypto/rand\n\nseed --> PRNG state --> output, output, output ...   (624 MT outputs = full state = every future output)",
   handsOn: [
-    { cmd: "python3 -c \"import secrets; print(secrets.token_urlsafe(32), secrets.randbelow(10**6))\"", what: { en: "A 256-bit URL-safe token (43 chars) and an unbiased 6-digit code from the OS CSPRNG.", he: "טוקן URL-safe של 256 bits ‏(43 תווים) וקוד של 6 ספרות בלי הטיה, מה-CSPRNG של מערכת ההפעלה." } },
+    { cmd: "python3 -c \"import secrets; print(secrets.token_urlsafe(32), secrets.randbelow(10**6))\"", what: { en: "A 256-bit URL-safe token (43 chars) and an unbiased 6-digit code from the OS CSPRNG.", he: "טוקן URL-safe של 256 bits (43 תווים) וקוד של 6 ספרות בלי הטיה, מה-CSPRNG של מערכת ההפעלה." } },
     { cmd: "python3 -c \"import random; random.seed(7); print([random.randint(1,100) for _ in range(5)])\"", what: { en: "Run it twice: identical output. A seeded PRNG is perfectly reproducible — great for tests, fatal for tokens.", he: "תריץ פעמיים: פלט זהה. PRNG עם seed משתחזר בדיוק, מצוין לבדיקות וקטלני לטוקנים." } },
     { cmd: "dmesg | grep -i 'crng init'; cat /proc/sys/kernel/random/entropy_avail", what: { en: "See when the kernel CSPRNG finished seeding at boot, and the (constant 256 on 5.18+) entropy counter.", he: "תראה מתי ה-CSPRNG של ה-kernel סיים לקבל seed ב-boot, ואת מונה האנטרופיה (קבוע על 256 ב-5.18 ומעלה)." } },
     { cmd: "grep -rnE 'Math\\.random|random\\.(randint|random|choice)|new Random\\(|math/rand' --include='*.{js,ts,py,java,go}' src/ | grep -iE 'token|secret|password|reset|otp|key'", what: { en: "Audit a codebase for non-crypto randomness near security words (Bandit B311 and Semgrep rules do this in CI).", he: "סריקה של codebase לאקראיות לא קריפטוגרפית ליד מילים רגישות (הכללים B311 של Bandit ו-Semgrep עושים את זה ב-CI)." } }
@@ -680,7 +680,7 @@ ${SEED_CODE}
     he: "\"אם ניחוש יכאב, תבקש מה-kernel. אם שחזור יעזור, תן seed.\""
   },
   pitfalls: [
-    { en: "Generating tokens, reset codes, invite links or API keys with Math.random / random.randint / java.util.Random. They pass every 'looks random' test and are predictable from a few outputs. Use secrets / crypto.randomBytes / SecureRandom / crypto/rand.", he: "לייצר טוקנים, קודי איפוס, לינקי הזמנה או API keys עם Math.random, ‏random.randint או java.util.Random. הם עוברים כל בדיקת 'נראה אקראי' וצפויים מתוך כמה פלטים. תשתמש ב-secrets, ‏crypto.randomBytes, ‏SecureRandom או crypto/rand." },
+    { en: "Generating tokens, reset codes, invite links or API keys with Math.random / random.randint / java.util.Random. They pass every 'looks random' test and are predictable from a few outputs. Use secrets / crypto.randomBytes / SecureRandom / crypto/rand.", he: "לייצר טוקנים, קודי איפוס, לינקי הזמנה או API keys עם Math.random, random.randint או java.util.Random. הם עוברים כל בדיקת 'נראה אקראי' וצפויים מתוך כמה פלטים. תשתמש ב-secrets, crypto.randomBytes, SecureRandom או crypto/rand." },
     { en: "Using rand() % n for security-relevant ranges (modulo bias) or a home-made shuffle (swap with any index). Use randbelow/randomInt and Fisher-Yates.", he: "להשתמש ב-rand() % n לטווחים רגישים אבטחתית (modulo bias) או בערבוב שכתבת לבד (החלפה עם כל אינדקס). תשתמש ב-randbelow או randomInt וב-Fisher-Yates." },
     { en: "Seeding a PRNG with time (seed(time.time())) or the PID: an attacker who knows roughly when it started brute-forces the seed in seconds.", he: "לתת ל-PRNG seed מהזמן (seed(time.time())) או מה-PID: תוקף שיודע בערך מתי הוא התחיל עושה brute-force ל-seed בשניות." },
     { en: "Forked workers or cloned VMs sharing one userspace RNG state, so 'random' IDs or nonces repeat. Reseed after fork, rely on the kernel CSPRNG, and use hypervisors that support VM Generation ID.", he: "Workers אחרי fork או VMs משוכפלים שחולקים state אחד של RNG ב-userspace, כך שמזהים או nonces 'אקראיים' חוזרים. Reseed אחרי fork, להסתמך על ה-CSPRNG של ה-kernel, ולהשתמש ב-hypervisors שתומכים ב-VM Generation ID." }
@@ -688,15 +688,15 @@ ${SEED_CODE}
   interview: [
     {
       q: { en: "Is /dev/urandom safe for generating cryptographic keys, or do you need /dev/random?", he: "האם /dev/urandom בטוח לייצור מפתחות קריפטוגרפיים, או שצריך /dev/random?" },
-      a: { en: "/dev/urandom (better: getrandom()) is the right source. Both feed from the same ChaCha20-based CSPRNG; once it's seeded with ~256 bits its output doesn't 'run out'. Since Linux 5.6 /dev/random no longer blocks after init, and since 5.18 they're identical. The one real risk is very early boot before 'crng init done' — getrandom() blocks until then, which is exactly what you want for SSH host keys on a fresh VM.", he: "‏/dev/urandom (ועדיף getrandom()) הוא המקור הנכון. שניהם ניזונים מאותו CSPRNG מבוסס ChaCha20, וברגע שקיבל seed של ~256 bits הפלט שלו לא 'נגמר'. מאז Linux 5.6 ‏/dev/random כבר לא נחסם אחרי האתחול, ומאז 5.18 הם זהים. הסיכון האמיתי היחיד הוא תחילת ה-boot לפני 'crng init done'. ‏getrandom() נחסם עד אז, וזה בדיוק מה שאתה רוצה בשביל SSH host keys על VM חדש." }
+      a: { en: "/dev/urandom (better: getrandom()) is the right source. Both feed from the same ChaCha20-based CSPRNG; once it's seeded with ~256 bits its output doesn't 'run out'. Since Linux 5.6 /dev/random no longer blocks after init, and since 5.18 they're identical. The one real risk is very early boot before 'crng init done' — getrandom() blocks until then, which is exactly what you want for SSH host keys on a fresh VM.", he: "/dev/urandom (ועדיף getrandom()) הוא המקור הנכון. שניהם ניזונים מאותו CSPRNG מבוסס ChaCha20, וברגע שקיבל seed של ~256 bits הפלט שלו לא 'נגמר'. מאז Linux 5.6 /dev/random כבר לא נחסם אחרי האתחול, ומאז 5.18 הם זהים. הסיכון האמיתי היחיד הוא תחילת ה-boot לפני 'crng init done'. getrandom() נחסם עד אז, וזה בדיוק מה שאתה רוצה בשביל SSH host keys על VM חדש." }
     },
     {
       q: { en: "Why add jitter to retries, and why is a non-crypto RNG fine there?", he: "למה מוסיפים jitter ל-retries, ולמה RNG לא קריפטוגרפי בסדר שם?" },
-      a: { en: "Without jitter, clients that failed together retry together: exponential backoff only spaces the waves out, each wave still hits the recovering service at once and can keep it in a metastable failure. Full jitter (sleep = uniform(0, min(cap, base·2^n))) spreads the retries evenly across the window. Nobody gains anything by predicting your retry timing, so a fast PRNG is the right tool; what matters is that each client's generator is seeded differently (don't seed every pod with the same constant).", he: "בלי jitter, לקוחות שנכשלו יחד עושים retry יחד: exponential backoff רק מרווח בין הגלים, וכל גל עדיין פוגע בשירות שמתאושש בבת אחת ויכול להשאיר אותו בכשל metastable. ‏Full jitter ‏(sleep = uniform(0, min(cap, base·2^n))) מפזר את ה-retries באופן אחיד על פני החלון. אף אחד לא מרוויח כלום מלחזות את תזמון ה-retry שלך, אז PRNG מהיר הוא הכלי הנכון. מה שחשוב הוא שה-generator של כל לקוח יקבל seed שונה (לא לתת לכל pod אותו קבוע)." }
+      a: { en: "Without jitter, clients that failed together retry together: exponential backoff only spaces the waves out, each wave still hits the recovering service at once and can keep it in a metastable failure. Full jitter (sleep = uniform(0, min(cap, base·2^n))) spreads the retries evenly across the window. Nobody gains anything by predicting your retry timing, so a fast PRNG is the right tool; what matters is that each client's generator is seeded differently (don't seed every pod with the same constant).", he: "בלי jitter, לקוחות שנכשלו יחד עושים retry יחד: exponential backoff רק מרווח בין הגלים, וכל גל עדיין פוגע בשירות שמתאושש בבת אחת ויכול להשאיר אותו בכשל metastable. Full jitter (sleep = uniform(0, min(cap, base·2^n))) מפזר את ה-retries באופן אחיד על פני החלון. אף אחד לא מרוויח כלום מלחזות את תזמון ה-retry שלך, אז PRNG מהיר הוא הכלי הנכון. מה שחשוב הוא שה-generator של כל לקוח יקבל seed שונה (לא לתת לכל pod אותו קבוע)." }
     },
     {
       q: { en: "Your test suite has a flaky property-based test that uses random inputs. How do you make failures debuggable without losing randomness?", he: "בחבילת הבדיקות יש בדיקת property-based לא יציבה שמשתמשת בקלטים אקראיים. איך הופכים כשלונות לניתנים לדיבאג בלי לוותר על אקראיות?" },
-      a: { en: "Pick a fresh seed per run (from the OS), print it, and drive a private PRNG instance from it; allow overriding it via an env var. A failure in CI then comes with 'TEST_SEED=…', which replays the exact inputs locally. Hypothesis, QuickCheck and Go's testing/quick-style tools do this and also shrink the failing input.", he: "בוחרים seed חדש בכל ריצה (ממערכת ההפעלה), מדפיסים אותו, ומפעילים ממנו instance פרטי של PRNG, עם אפשרות לדרוס אותו דרך env var. כשל ב-CI מגיע אז עם 'TEST_SEED=…' שמשחזר מקומית את אותם קלטים בדיוק. ‏Hypothesis, ‏QuickCheck וכלים בסגנון testing/quick של Go עושים את זה וגם מקטינים את הקלט שנכשל." }
+      a: { en: "Pick a fresh seed per run (from the OS), print it, and drive a private PRNG instance from it; allow overriding it via an env var. A failure in CI then comes with 'TEST_SEED=…', which replays the exact inputs locally. Hypothesis, QuickCheck and Go's testing/quick-style tools do this and also shrink the failing input.", he: "בוחרים seed חדש בכל ריצה (ממערכת ההפעלה), מדפיסים אותו, ומפעילים ממנו instance פרטי של PRNG, עם אפשרות לדרוס אותו דרך env var. כשל ב-CI מגיע אז עם 'TEST_SEED=…' שמשחזר מקומית את אותם קלטים בדיוק. Hypothesis, QuickCheck וכלים בסגנון testing/quick של Go עושים את זה וגם מקטינים את הקלט שנכשל." }
     }
   ],
   quiz: [
@@ -709,7 +709,7 @@ ${SEED_CODE}
         { en: "Java new Random().nextLong()", he: "new Random().nextLong() של Java" }
       ],
       answer: 2,
-      explain: { en: "Only crypto.randomBytes reads the OS CSPRNG. Seeding Mersenne Twister well doesn't help — 624 outputs reveal its state. md5 of guessable inputs is guessable, and java.util.Random is a 48-bit LCG.", he: "רק crypto.randomBytes קורא מה-CSPRNG של מערכת ההפעלה. seed טוב ל-Mersenne Twister לא עוזר, כי 624 פלטים חושפים את ה-state שלו. ‏md5 של קלטים שאפשר לנחש אפשר לנחש, ו-java.util.Random הוא LCG של 48 bits." }
+      explain: { en: "Only crypto.randomBytes reads the OS CSPRNG. Seeding Mersenne Twister well doesn't help — 624 outputs reveal its state. md5 of guessable inputs is guessable, and java.util.Random is a 48-bit LCG.", he: "רק crypto.randomBytes קורא מה-CSPRNG של מערכת ההפעלה. seed טוב ל-Mersenne Twister לא עוזר, כי 624 פלטים חושפים את ה-state שלו. md5 של קלטים שאפשר לנחש אפשר לנחש, ו-java.util.Random הוא LCG של 48 bits." }
     },
     {
       q: { en: "You take one random byte (0-255) and compute b % 10 for a digit. What's wrong?", he: "לוקחים byte אקראי אחד (0-255) ומחשבים b % 10 כדי לקבל ספרה. מה הבעיה?" },
@@ -725,13 +725,13 @@ ${SEED_CODE}
     {
       q: { en: "Since Linux 5.6/5.18, what's true about /dev/random vs /dev/urandom?", he: "מאז Linux 5.6 ו-5.18, מה נכון לגבי /dev/random מול /dev/urandom?" },
       options: [
-        { en: "/dev/random is truly random hardware noise; /dev/urandom is a weak PRNG", he: "‏/dev/random הוא רעש חומרה אקראי באמת, ו-/dev/urandom הוא PRNG חלש" },
-        { en: "/dev/urandom blocks when entropy runs low", he: "‏/dev/urandom נחסם כשהאנטרופיה נגמרת" },
+        { en: "/dev/random is truly random hardware noise; /dev/urandom is a weak PRNG", he: "/dev/random הוא רעש חומרה אקראי באמת, ו-/dev/urandom הוא PRNG חלש" },
+        { en: "/dev/urandom blocks when entropy runs low", he: "/dev/urandom נחסם כשהאנטרופיה נגמרת" },
         { en: "Both come from the same CSPRNG and don't block once it's initialized at boot", he: "שניהם מגיעים מאותו CSPRNG ולא נחסמים אחרי שהוא אותחל ב-boot" },
         { en: "Containers get a separate entropy pool per container", he: "כל קונטיינר מקבל מאגר אנטרופיה נפרד" }
       ],
       answer: 2,
-      explain: { en: "5.6 stopped /dev/random blocking after init and 5.18 made them identical (ChaCha20 CRNG keyed from a BLAKE2s-mixed pool). Containers share the host kernel's generator.", he: "‏5.6 הפסיק את החסימה של /dev/random אחרי האתחול, ו-5.18 הפך אותם לזהים (CRNG של ChaCha20 עם מפתח ממאגר שמעורבב ב-BLAKE2s). קונטיינרים חולקים את ה-generator של ה-kernel של ה-host." }
+      explain: { en: "5.6 stopped /dev/random blocking after init and 5.18 made them identical (ChaCha20 CRNG keyed from a BLAKE2s-mixed pool). Containers share the host kernel's generator.", he: "5.6 הפסיק את החסימה של /dev/random אחרי האתחול, ו-5.18 הפך אותם לזהים (CRNG של ChaCha20 עם מפתח ממאגר שמעורבב ב-BLAKE2s). קונטיינרים חולקים את ה-generator של ה-kernel של ה-host." }
     },
     {
       q: { en: "Why does 'power of two random choices' beat picking one random backend?", he: "למה 'power of two random choices' עדיף על בחירה של backend אקראי אחד?" },
@@ -752,10 +752,10 @@ ${SEED_CODE}
 INFRA.glossary.push(
   { term: "UUID v4", track: "foundations", def: { en: "A UUID with 122 random bits (plus 4 version and 2 variant bits); unordered, so it fragments B-tree indexes when used as a primary key. 50% collision chance only after ~2.7 × 10^18 IDs.", he: "UUID עם 122 bits אקראיים (ועוד 4 bits של version ו-2 של variant). לא ממוין, ולכן מפצל אינדקסים של B-tree כשמשתמשים בו כ-primary key. סיכוי של 50% להתנגשות רק אחרי ~2.7 × 10^18 מזהים." }, lesson: "uuid-guid-deep" },
   { term: "GUID", track: "foundations", def: { en: "Microsoft's name for a UUID. Same text format, but .NET's binary form stores the first three groups little-endian, and SQL Server sorts uniqueidentifier by the last 6 bytes first.", he: "השם של Microsoft ל-UUID. אותו פורמט טקסט, אבל הייצוג הבינארי של .NET שומר את שלוש הקבוצות הראשונות ב-little-endian, ו-SQL Server ממיין uniqueidentifier קודם לפי 6 ה-bytes האחרונים." }, lesson: "uuid-guid-deep" },
-  { term: "ULID", track: "foundations", def: { en: "Universally Unique Lexicographically Sortable Identifier: 48-bit ms timestamp + 80 random bits, written as 26 Crockford Base32 chars. Same idea as UUID v7, not an RFC.", he: "Universally Unique Lexicographically Sortable Identifier: ‏timestamp של 48 bits במילישניות + 80 bits אקראיים, נכתב כ-26 תווי Crockford Base32. אותו רעיון כמו UUID v7, אבל לא RFC." }, lesson: "uuid-guid-deep" },
-  { term: "CSPRNG", track: "foundations", def: { en: "Cryptographically Secure Pseudo-Random Number Generator: output can't be predicted even after seeing previous outputs. Use it (getrandom, secrets, crypto.randomBytes, SecureRandom, crypto/rand) for tokens, keys and nonces.", he: "Cryptographically Secure Pseudo-Random Number Generator: אי אפשר לחזות את הפלט גם אחרי שראית פלטים קודמים. משתמשים בו (getrandom, ‏secrets, ‏crypto.randomBytes, ‏SecureRandom, ‏crypto/rand) לטוקנים, מפתחות ו-nonces." }, lesson: "random-numbers" },
-  { term: "Modulo bias", track: "foundations", def: { en: "The skew from mapping random numbers into a range with % n when the source range isn't a multiple of n (byte % 10 favors 0-5). Fixed by rejection sampling.", he: "ההטיה שנוצרת כשממפים מספרים אקראיים לטווח עם % n וטווח המקור לא מתחלק ב-n ‏(byte % 10 מעדיף את 0-5). מתקנים עם rejection sampling." }, lesson: "random-numbers" },
-  { term: "Power of two choices", track: "foundations", def: { en: "Load-balancing trick: pick two random backends and send to the less loaded one. Max load drops exponentially compared with one random pick, with no global state (Envoy LEAST_REQUEST, NGINX random two).", he: "טריק של load balancing: בוחרים שני backends אקראיים ושולחים לפחות עמוס. העומס המקסימלי יורד באופן אקספוננציאלי לעומת בחירה אקראית אחת, בלי state גלובלי (LEAST_REQUEST של Envoy, ‏random two של NGINX)." }, lesson: "random-numbers" }
+  { term: "ULID", track: "foundations", def: { en: "Universally Unique Lexicographically Sortable Identifier: 48-bit ms timestamp + 80 random bits, written as 26 Crockford Base32 chars. Same idea as UUID v7, not an RFC.", he: "Universally Unique Lexicographically Sortable Identifier: timestamp של 48 bits במילישניות + 80 bits אקראיים, נכתב כ-26 תווי Crockford Base32. אותו רעיון כמו UUID v7, אבל לא RFC." }, lesson: "uuid-guid-deep" },
+  { term: "CSPRNG", track: "foundations", def: { en: "Cryptographically Secure Pseudo-Random Number Generator: output can't be predicted even after seeing previous outputs. Use it (getrandom, secrets, crypto.randomBytes, SecureRandom, crypto/rand) for tokens, keys and nonces.", he: "Cryptographically Secure Pseudo-Random Number Generator: אי אפשר לחזות את הפלט גם אחרי שראית פלטים קודמים. משתמשים בו (getrandom, secrets, crypto.randomBytes, SecureRandom, crypto/rand) לטוקנים, מפתחות ו-nonces." }, lesson: "random-numbers" },
+  { term: "Modulo bias", track: "foundations", def: { en: "The skew from mapping random numbers into a range with % n when the source range isn't a multiple of n (byte % 10 favors 0-5). Fixed by rejection sampling.", he: "ההטיה שנוצרת כשממפים מספרים אקראיים לטווח עם % n וטווח המקור לא מתחלק ב-n (byte % 10 מעדיף את 0-5). מתקנים עם rejection sampling." }, lesson: "random-numbers" },
+  { term: "Power of two choices", track: "foundations", def: { en: "Load-balancing trick: pick two random backends and send to the less loaded one. Max load drops exponentially compared with one random pick, with no global state (Envoy LEAST_REQUEST, NGINX random two).", he: "טריק של load balancing: בוחרים שני backends אקראיים ושולחים לפחות עמוס. העומס המקסימלי יורד באופן אקספוננציאלי לעומת בחירה אקראית אחת, בלי state גלובלי (LEAST_REQUEST של Envoy, random two של NGINX)." }, lesson: "random-numbers" }
 );
 
 // ======================= Scenario =======================
@@ -825,7 +825,7 @@ def make_reset_token(user):
     s3: {
       text: {
         en: "10:30. Root cause confirmed in staging: 624 observed outputs reproduce the generator exactly. Even without that, a 6-digit code valid for 24 hours with no attempt limit is brute-forceable (10^6 values). How do you fix token generation?",
-        he: "10:30. שורש הבעיה אושר ב-staging: 624 פלטים שנצפו משחזרים את ה-generator במדויק. וגם בלי זה, קוד של 6 ספרות שתקף 24 שעות בלי הגבלת ניסיונות אפשר לפרוץ ב-brute-force ‏(10^6 ערכים). איך מתקנים את יצירת הטוקן?"
+        he: "10:30. שורש הבעיה אושר ב-staging: 624 פלטים שנצפו משחזרים את ה-generator במדויק. וגם בלי זה, קוד של 6 ספרות שתקף 24 שעות בלי הגבלת ניסיונות אפשר לפרוץ ב-brute-force (10^6 ערכים). איך מתקנים את יצירת הטוקן?"
       },
       choices: [
         { label: { en: "secrets.token_urlsafe(32) in the link, store only its SHA-256, 15-minute TTL, single use, invalidate on password change, rate-limit confirm attempts", he: "secrets.token_urlsafe(32) בלינק, לשמור רק את ה-SHA-256 שלו, TTL של 15 דקות, שימוש חד-פעמי, ביטול בשינוי סיסמה, ו-rate limit לניסיונות confirm" }, next: "s4", score: 15,
@@ -846,7 +846,7 @@ auth/reset.py:14:        (fixed)
 invites/links.py:9:    code = ''.join(random.choice(ALPHABET) for _ in range(10))
 api/keys.py:22:    return 'sk_' + hex(random.getrandbits(128))[2:]`,
       choices: [
-        { label: { en: "Fix invites and API keys too and rotate every API key made with random; revoke sessions of the 21 affected accounts, notify them; add Bandit B311 to CI; blameless postmortem", he: "לתקן גם את ההזמנות ואת ה-API keys ולסובב כל API key שנוצר עם random. לבטל את ה-sessions של 21 החשבונות שנפגעו ולהודיע להם. להוסיף את Bandit B311 ל-CI. ‏Postmortem בלי האשמות" }, next: "win", score: 15,
+        { label: { en: "Fix invites and API keys too and rotate every API key made with random; revoke sessions of the 21 affected accounts, notify them; add Bandit B311 to CI; blameless postmortem", he: "לתקן גם את ההזמנות ואת ה-API keys ולסובב כל API key שנוצר עם random. לבטל את ה-sessions של 21 החשבונות שנפגעו ולהודיע להם. להוסיף את Bandit B311 ל-CI. Postmortem בלי האשמות" }, next: "win", score: 15,
           feedback: { en: "Same bug class, same fix. Existing API keys are predictable forever until rotated, and a CI rule keeps the bug from coming back.", he: "אותה משפחת באגים, אותו תיקון. API keys קיימים נשארים צפויים לנצח עד שמסובבים אותם, וכלל ב-CI מונע מהבאג לחזור." } },
         { label: { en: "Close it: the reset flow is fixed", he: "לסגור: תהליך האיפוס תוקן" }, next: "lose", score: -10,
           feedback: { en: "API keys from the same Mersenne Twister are still live, and the victims' attacker sessions are still logged in.", he: "API keys מאותו Mersenne Twister עדיין חיים, וה-sessions של התוקף בחשבונות הקורבנות עדיין מחוברים." } }
@@ -862,7 +862,7 @@ api/keys.py:22:    return 'sk_' + hex(random.getrandbits(128))[2:]`,
     lose: {
       text: {
         en: "Takeovers continue or come back through another predictable token. The lesson: anything an attacker must not guess comes from the OS CSPRNG (secrets, crypto.randomBytes, SecureRandom, crypto/rand), with enough bits, short TTLs, single use and attempt limits.",
-        he: "ההשתלטויות ממשיכות או חוזרות דרך טוקן צפוי אחר. הלקח: כל דבר שאסור לתוקף לנחש מגיע מה-CSPRNG של מערכת ההפעלה (secrets, ‏crypto.randomBytes, ‏SecureRandom, ‏crypto/rand), עם מספיק bits, ‏TTL קצר, שימוש חד-פעמי והגבלת ניסיונות."
+        he: "ההשתלטויות ממשיכות או חוזרות דרך טוקן צפוי אחר. הלקח: כל דבר שאסור לתוקף לנחש מגיע מה-CSPRNG של מערכת ההפעלה (secrets, crypto.randomBytes, SecureRandom, crypto/rand), עם מספיק bits, TTL קצר, שימוש חד-פעמי והגבלת ניסיונות."
       },
       end: "lose"
     }

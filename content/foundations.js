@@ -139,7 +139,7 @@ $ nproc
         { en: "It gets killed if it exceeds 200m", he: "הוא נהרג אם הוא עובר את ה-200m" }
       ],
       answer: 2,
-      explain: { en: "CFS quota: 0.2 × 100 ms = 20 ms per period. Exceeding it means waiting (throttling), never being killed — killing is what memory limits do.", he: "CFS quota: ‏0.2 × 100 ms = 20 ms לכל period. מעבר לזה — מחכים (throttling), לא נהרגים. להרוג זה מה ש-memory limit עושה." }
+      explain: { en: "CFS quota: 0.2 × 100 ms = 20 ms per period. Exceeding it means waiting (throttling), never being killed — killing is what memory limits do.", he: "CFS quota: 0.2 × 100 ms = 20 ms לכל period. מעבר לזה — מחכים (throttling), לא נהרגים. להרוג זה מה ש-memory limit עושה." }
     },
     {
       q: { en: "Your API handler spends 4 ms on CPU and 120 ms waiting for the database. What helps most?", he: "ה-handler שלך מבלה 4 ms על CPU ו-120 ms בהמתנה לדאטאבייס. מה יעזור הכי הרבה?" },
@@ -150,7 +150,7 @@ $ nproc
         { en: "Fixing the slow query / adding an index or cache", he: "לתקן את ה-query האיטי / להוסיף index או cache" }
       ],
       answer: 3,
-      explain: { en: "It's IO-bound: 97% of the time is waiting. Faster CPUs shave a fraction of 4 ms; fixing the DB call attacks the 120 ms.", he: "זה IO-bound: ‏97% מהזמן זו המתנה. CPU מהיר יותר יחסוך חלק מ-4 ms; תיקון הקריאה לדאטאבייס תוקף את ה-120 ms." }
+      explain: { en: "It's IO-bound: 97% of the time is waiting. Faster CPUs shave a fraction of 4 ms; fixing the DB call attacks the 120 ms.", he: "זה IO-bound: 97% מהזמן זו המתנה. CPU מהיר יותר יחסוך חלק מ-4 ms; תיקון הקריאה לדאטאבייס תוקף את ה-120 ms." }
     }
   ],
   playground: "resources",
@@ -229,7 +229,7 @@ Swap:          2.0Gi     0B   2.0Gi</pre>
   total-vm:9876544kB, anon-rss:7340032kB, oom_score_adj:0</pre>
 <p>A <strong>memory leak</strong> shows up as RSS climbing in a sawtooth that never returns to baseline: up, OOM, restart, up again. Common culprits: unbounded in-memory caches/maps, listeners never removed, growing global lists. Fix with heap profiling (pprof, heap dumps, <code>--inspect</code>), not by doubling the limit.</p>
 <blockquote>💡 Real world: JVMs before container-awareness sized the heap from the <em>host's</em> RAM and got OOMKilled instantly. Modern JVMs respect cgroup limits; use <code>-XX:MaxRAMPercentage=75</code>.</blockquote>`,
-        he: `<p>כשה-kernel לא מצליח לפנות מספיק זיכרון (ה-cache נזרק, swap מלא או לא קיים), הוא מפעיל את ה-<strong>OOM killer</strong>. הוא נותן ציון לתהליכים (<code>/proc/PID/oom_score</code>, בעיקר לפי גודל זיכרון, ואפשר להזיז עם <code>oom_score_adj</code> מ-‎-1000 עד 1000) ושולח <strong>SIGKILL</strong> לזוכה. בלי cleanup, בלי graceful shutdown. בקונטיינר שמגיע ל-memory limit של ה-cgroup שלו, ה-OOM kill קורה רק בתוך ה-cgroup הזה — תראה <strong>exit code 137</strong> ו-Kubernetes ידווח <code>OOMKilled</code>.</p>
+        he: `<p>כשה-kernel לא מצליח לפנות מספיק זיכרון (ה-cache נזרק, swap מלא או לא קיים), הוא מפעיל את ה-<strong>OOM killer</strong>. הוא נותן ציון לתהליכים (<code>/proc/PID/oom_score</code>, בעיקר לפי גודל זיכרון, ואפשר להזיז עם <code>oom_score_adj</code> מ--1000 עד 1000) ושולח <strong>SIGKILL</strong> לזוכה. בלי cleanup, בלי graceful shutdown. בקונטיינר שמגיע ל-memory limit של ה-cgroup שלו, ה-OOM kill קורה רק בתוך ה-cgroup הזה — תראה <strong>exit code 137</strong> ו-Kubernetes ידווח <code>OOMKilled</code>.</p>
 <pre>$ dmesg -T | grep -i -A2 'out of memory'
 [Tue Nov 11 03:12:44] Out of memory: Killed process 4121 (java)
   total-vm:9876544kB, anon-rss:7340032kB, oom_score_adj:0</pre>
@@ -294,7 +294,7 @@ Swap:          2.0Gi     0B   2.0Gi</pre>
         { en: "The CPU limit was exceeded", he: "הוא עבר את ה-CPU limit" }
       ],
       answer: 0,
-      explain: { en: "Exit codes above 128 mean 'killed by signal (code - 128)'. 137 - 128 = 9 = SIGKILL. CPU limits throttle, they never kill. SIGTERM would be 143.", he: "קוד יציאה מעל 128 אומר 'נהרג ע\"י signal מספר (קוד פחות 128)'. ‏137 פחות 128 = 9 = SIGKILL. CPU limit עושה throttling, לא הורג. SIGTERM היה נותן 143." }
+      explain: { en: "Exit codes above 128 mean 'killed by signal (code - 128)'. 137 - 128 = 9 = SIGKILL. CPU limits throttle, they never kill. SIGTERM would be 143.", he: "קוד יציאה מעל 128 אומר 'נהרג ע\"י signal מספר (קוד פחות 128)'. 137 פחות 128 = 9 = SIGKILL. CPU limit עושה throttling, לא הורג. SIGTERM היה נותן 143." }
     },
     {
       q: { en: "Which metric best reflects real memory pressure from a single process?", he: "איזו מטריקה משקפת הכי טוב לחץ זיכרון אמיתי של תהליך בודד?" },
@@ -320,7 +320,7 @@ INFRA.lessons.push({
   icon: "💾",
   level: 1,
   minutes: 9,
-  title: { en: "Storage & IO: IOPS, throughput, latency", he: "Storage ו-IO: ‏IOPS, throughput ו-latency" },
+  title: { en: "Storage & IO: IOPS, throughput, latency", he: "Storage ו-IO: IOPS, throughput ו-latency" },
   tldr: {
     en: "Disks are judged on three different axes — IOPS (how many ops), throughput (how many MB/s) and latency (how long each op takes) — and the cloud bills and throttles you on all three.",
     he: "דיסקים נמדדים בשלושה צירים שונים — IOPS (כמה פעולות), throughput (כמה MB/s) ו-latency (כמה זמן כל פעולה) — והענן מחייב ומגביל אותך על שלושתם."
@@ -341,7 +341,7 @@ INFRA.lessons.push({
 <tr><td>NVMe SSD</td><td>~500K–1M</td><td>3–7 GB/s</td><td>~20–100 µs</td></tr></table>
 <blockquote>💡 Real world: a single NVMe drive can outrun the network card in front of it. Moving a DB from HDD to NVMe can turn a 2-second query into 20 ms without touching SQL.</blockquote>`,
         he: `<p><strong>HDD</strong> זה פלטות מסתובבות עם זרוע שזזה. כל גישה רנדומלית משלמת <strong>seek</strong> (~4–10 ms) — וזה מגביל אותו לבערך 100–200 IOPS רנדומליים, אם כי ה-throughput הסדרתי סביר (~150–250 MB/s). זול לכל TB; מצוין לגיבויים וארכיון.</p>
-<p><strong>SATA SSD</strong> בלי חלקים זזים: latency של ~0.1 ms, עשרות אלפי IOPS, אבל צוואר הבקבוק הוא ממשק SATA הישן ב-~550 MB/s. <strong>NVMe SSD</strong> מדבר ישירות על PCIe עם הרבה תורים מקבילים: <strong>500K עד מיליון+ IOPS</strong>, ‏3–7 GB/s, ו-latency של ~20–100 µs.</p>
+<p><strong>SATA SSD</strong> בלי חלקים זזים: latency של ~0.1 ms, עשרות אלפי IOPS, אבל צוואר הבקבוק הוא ממשק SATA הישן ב-~550 MB/s. <strong>NVMe SSD</strong> מדבר ישירות על PCIe עם הרבה תורים מקבילים: <strong>500K עד מיליון+ IOPS</strong>, 3–7 GB/s, ו-latency של ~20–100 µs.</p>
 <table><tr><th>סוג</th><th>Random IOPS</th><th>Throughput</th><th>Latency</th></tr>
 <tr><td>HDD 7200rpm</td><td>~150</td><td>~200 MB/s</td><td>~5–10 ms</td></tr>
 <tr><td>SATA SSD</td><td>~50–90K</td><td>~550 MB/s</td><td>~100 µs</td></tr>
@@ -358,11 +358,11 @@ INFRA.lessons.push({
 <li><strong>fsync-heavy workloads</strong> (DB commits, Kafka with strict durability): every commit waits for the disk → write latency is king.</li></ul>
 <p>Cloud volumes enforce caps on each axis. AWS <strong>gp3</strong> gives a baseline of <strong>3,000 IOPS and 125 MB/s</strong> regardless of size, and you pay extra for more (up to 16,000 IOPS / 1,000 MB/s). Hit the cap and requests queue: latency climbs from 1 ms to 50 ms while the disk "isn't even busy".</p>
 <blockquote>⚠️ Production tip: when a cloud DB suddenly slows down, check the volume's IOPS/throughput graphs against its provisioned limits — and burst-credit balance on older gp2 volumes — before blaming the code.</blockquote>`,
-        he: `<p>הם מחוברים בנוסחה אחת: <strong>throughput = IOPS × block size</strong>. ‏10,000 IOPS של 4 KB = ‏40 MB/s; ‏1,000 IOPS של 1 MB = ‏1 GB/s. אז "דיסק מהיר" תלוי בעומס:</p>
+        he: `<p>הם מחוברים בנוסחה אחת: <strong>throughput = IOPS × block size</strong>. 10,000 IOPS של 4 KB = 40 MB/s; 1,000 IOPS של 1 MB = 1 GB/s. אז "דיסק מהיר" תלוי בעומס:</p>
 <ul><li><strong>דאטאבייסים OLTP</strong>: קריאות/כתיבות רנדומליות זעירות (דפים של 8–16 KB) ← IOPS ו-latency הם מה שחשוב.</li>
 <li><strong>Log ingestion, וידאו, גיבויים, סריקות analytics</strong>: זרמים סדרתיים גדולים ← throughput הוא מה שחשוב.</li>
 <li><strong>עומסים עם הרבה fsync</strong> (commits של DB, Kafka עם durability קשיח): כל commit מחכה לדיסק ← write latency הוא המלך.</li></ul>
-<p>Volumes בענן אוכפים תקרה על כל ציר. ב-AWS, ‏<strong>gp3</strong> נותן בסיס של <strong>3,000 IOPS ו-125 MB/s</strong> בלי קשר לגודל, ומשלמים בנפרד על יותר (עד 16,000 IOPS / ‏1,000 MB/s). פוגעים בתקרה — והבקשות נכנסות לתור: ה-latency עולה מ-1 ms ל-50 ms בזמן שהדיסק "אפילו לא עסוק".</p>
+<p>Volumes בענן אוכפים תקרה על כל ציר. ב-AWS, <strong>gp3</strong> נותן בסיס של <strong>3,000 IOPS ו-125 MB/s</strong> בלי קשר לגודל, ומשלמים בנפרד על יותר (עד 16,000 IOPS / 1,000 MB/s). פוגעים בתקרה — והבקשות נכנסות לתור: ה-latency עולה מ-1 ms ל-50 ms בזמן שהדיסק "אפילו לא עסוק".</p>
 <blockquote>⚠️ טיפ לפרודקשן: כש-DB בענן פתאום מאט, תבדוק את גרפי ה-IOPS/throughput של ה-volume מול ה-limits שהוקצו — ואת יתרת ה-burst credits ב-gp2 ישנים — לפני שמאשימים את הקוד.</blockquote>`
       }
     },
@@ -373,9 +373,9 @@ INFRA.lessons.push({
 <p><strong>File storage</strong> (NFS, EFS, Azure Files, SMB) is a shared filesystem over the network: many machines mount the same directory. Convenient (shared uploads, legacy apps), but every operation is a network round trip, and metadata-heavy work (millions of small files, <code>ls</code> on huge dirs) gets slow.</p>
 <p><strong>Object storage</strong> (S3, GCS, Azure Blob) is a giant key → blob store over HTTP: <code>PUT /bucket/photos/cat.jpg</code>. No in-place edits, no real directories, latency in tens of ms per request — but effectively infinite, 11 nines durable, cheap (~$0.023/GB-month for S3 Standard) and massively parallel.</p>
 <blockquote>💡 Real world: the default cloud-native pattern is stateless app containers + a managed DB on block storage + user uploads and backups in object storage. NFS is the "we have a legacy app" choice.</blockquote>`,
-        he: `<p><strong>Block storage</strong> ‏(EBS, Azure Disk, NVMe מקומי) הוא דיסק וירטואלי גולמי: מערכת ההפעלה מפרמטת אותו עם filesystem ומחזיקה בו. ה-latency הכי נמוך, ובדרך כלל מחובר ל<strong>מכונה אחת בכל פעם</strong>. מתאים לדאטאבייסים ולכל מה שצריך POSIX filesystem אמיתי.</p>
-<p><strong>File storage</strong> ‏(NFS, EFS, Azure Files, SMB) הוא filesystem משותף על הרשת: הרבה מכונות עושות mount לאותה תיקייה. נוח (uploads משותפים, אפליקציות legacy), אבל כל פעולה היא round trip ברשת, ועבודה כבדה על metadata (מיליוני קבצים קטנים, <code>ls</code> על תיקיות ענק) נהיית איטית.</p>
-<p><strong>Object storage</strong> ‏(S3, GCS, Azure Blob) הוא store ענק של key ← blob על HTTP: <code>PUT /bucket/photos/cat.jpg</code>. אין עריכה במקום, אין באמת תיקיות, latency של עשרות ms לבקשה — אבל בפועל אינסופי, durability של 11 תשיעיות, זול (~$0.023 ל-GB לחודש ב-S3 Standard) ומקבילי בטירוף.</p>
+        he: `<p><strong>Block storage</strong> (EBS, Azure Disk, NVMe מקומי) הוא דיסק וירטואלי גולמי: מערכת ההפעלה מפרמטת אותו עם filesystem ומחזיקה בו. ה-latency הכי נמוך, ובדרך כלל מחובר ל<strong>מכונה אחת בכל פעם</strong>. מתאים לדאטאבייסים ולכל מה שצריך POSIX filesystem אמיתי.</p>
+<p><strong>File storage</strong> (NFS, EFS, Azure Files, SMB) הוא filesystem משותף על הרשת: הרבה מכונות עושות mount לאותה תיקייה. נוח (uploads משותפים, אפליקציות legacy), אבל כל פעולה היא round trip ברשת, ועבודה כבדה על metadata (מיליוני קבצים קטנים, <code>ls</code> על תיקיות ענק) נהיית איטית.</p>
+<p><strong>Object storage</strong> (S3, GCS, Azure Blob) הוא store ענק של key ← blob על HTTP: <code>PUT /bucket/photos/cat.jpg</code>. אין עריכה במקום, אין באמת תיקיות, latency של עשרות ms לבקשה — אבל בפועל אינסופי, durability של 11 תשיעיות, זול (~$0.023 ל-GB לחודש ב-S3 Standard) ומקבילי בטירוף.</p>
 <blockquote>💡 מהשטח: הדפוס ה-cloud-native הדיפולטי הוא קונטיינרים stateless לאפליקציה + DB מנוהל על block storage + uploads של משתמשים וגיבויים ב-object storage. NFS זו הבחירה של "יש לנו אפליקציית legacy".</blockquote>`
       }
     },
@@ -388,7 +388,7 @@ INFRA.lessons.push({
 Device   r/s    w/s   rkB/s   wkB/s  r_await w_await aqu-sz %util
 nvme0n1  12.0 2950.0   96.0 23600.0    0.4    38.2   112.7  99.8</pre>
 <p>Here writes wait 38 ms and the queue is ~113 deep — the volume is maxed (likely at its 3,000 IOPS cap).</p>`,
-        he: `<p><strong>Filesystem</strong> ‏(ext4, XFS, btrfs, ZFS) הופך block device לקבצים ותיקיות, עוקב אחרי מקום פנוי, ומשתמש ב-<strong>journal</strong> כדי שקריסה לא תשחית את ה-metadata. ext4 זה הדיפולט הבטוח; XFS מבריק עם קבצים גדולים ו-IO מקבילי (הדיפולט ב-RHEL). שני פחים קלאסיים: נגמרים ה-<strong>inodes</strong> (מיליוני קבצים קטנטנים — <code>df -i</code>) בזמן ש-<code>df -h</code> מראה 40% פנוי, וקבצים שנמחקו אבל עדיין פתוחים ומחזיקים מקום (<code>lsof +L1</code>).</p>
+        he: `<p><strong>Filesystem</strong> (ext4, XFS, btrfs, ZFS) הופך block device לקבצים ותיקיות, עוקב אחרי מקום פנוי, ומשתמש ב-<strong>journal</strong> כדי שקריסה לא תשחית את ה-metadata. ext4 זה הדיפולט הבטוח; XFS מבריק עם קבצים גדולים ו-IO מקבילי (הדיפולט ב-RHEL). שני פחים קלאסיים: נגמרים ה-<strong>inodes</strong> (מיליוני קבצים קטנטנים — <code>df -i</code>) בזמן ש-<code>df -h</code> מראה 40% פנוי, וקבצים שנמחקו אבל עדיין פתוחים ומחזיקים מקום (<code>lsof +L1</code>).</p>
 <p><strong>iowait</strong> (<code>wa</code> ב-top/vmstat) הוא אחוז הזמן שה-CPU היה idle <em>בזמן</em> שהיה IO פתוח לדיסק. iowait גבוה אומר "ה-CPUs משועממים ומחכים לדיסק". מאמתים עם <code>iostat -x 1</code>: מסתכלים על <code>r_await</code>/<code>w_await</code> (ms לבקשה), <code>aqu-sz</code> (עומק תור) ו-<code>%util</code>.</p>
 <pre>$ iostat -x 1
 Device   r/s    w/s   rkB/s   wkB/s  r_await w_await aqu-sz %util
@@ -406,27 +406,27 @@ nvme0n1  12.0 2950.0   96.0 23600.0    0.4    38.2   112.7  99.8</pre>
   handsOn: [
     { cmd: "lsblk -o NAME,SIZE,ROTA,TYPE,MOUNTPOINT", what: { en: "List disks; ROTA=1 means a spinning HDD, 0 means SSD/NVMe.", he: "לראות דיסקים; ROTA=1 זה HDD מסתובב, 0 זה SSD/NVMe." } },
     { cmd: "df -h && df -i", what: { en: "Check free space AND free inodes — both can run out.", he: "לבדוק מקום פנוי וגם inodes פנויים — שניהם יכולים להיגמר." } },
-    { cmd: "iostat -x 1 5", what: { en: "Per-device IOPS, await (latency) and %util. (Package: sysstat.)", he: "IOPS, ‏await ‏(latency) ו-%util לכל דיסק. (חבילה: sysstat.)" } },
+    { cmd: "iostat -x 1 5", what: { en: "Per-device IOPS, await (latency) and %util. (Package: sysstat.)", he: "IOPS, await (latency) ו-%util לכל דיסק. (חבילה: sysstat.)" } },
     { cmd: "fio --name=randread --rw=randread --bs=4k --size=512M --iodepth=32 --ioengine=libaio --direct=1 --runtime=20", what: { en: "Benchmark random 4K read IOPS and latency, bypassing the page cache.", he: "benchmark ל-IOPS ול-latency של קריאות random בגודל 4K, בלי page cache." } }
   ],
   mnemonic: {
     en: "\"How MANY, how MUCH, how LONG\" — IOPS, throughput, latency. And: Block = a disk, File = a shared folder, Object = a URL.",
-    he: "\"כמה פעמים, כמה כמות, כמה זמן\" — IOPS, ‏throughput, ‏latency. ובנוסף: Block = דיסק, File = תיקייה משותפת, Object = URL."
+    he: "\"כמה פעמים, כמה כמות, כמה זמן\" — IOPS, throughput, latency. ובנוסף: Block = דיסק, File = תיקייה משותפת, Object = URL."
   },
   pitfalls: [
-    { en: "Benchmarking with dd or cp and getting amazing numbers — you measured the page cache, not the disk. Use fio with --direct=1.", he: "לעשות benchmark עם dd או cp ולקבל מספרים מדהימים — מדדת את ה-page cache, לא את הדיסק. תשתמש ב-fio עם ‎--direct=1." },
+    { en: "Benchmarking with dd or cp and getting amazing numbers — you measured the page cache, not the disk. Use fio with --direct=1.", he: "לעשות benchmark עם dd או cp ולקבל מספרים מדהימים — מדדת את ה-page cache, לא את הדיסק. תשתמש ב-fio עם --direct=1." },
     { en: "Buying a bigger volume for a throughput problem on gp3 — size doesn't raise gp3 IOPS/throughput; you provision them separately.", he: "לקנות volume גדול יותר בשביל בעיית throughput ב-gp3 — הגודל לא מעלה IOPS/throughput ב-gp3; מקצים אותם בנפרד." },
     { en: "Running a database on NFS/EFS. Network latency per op and weak locking semantics make it slow at best and corrupt at worst.", he: "להריץ דאטאבייס על NFS/EFS. ה-latency של הרשת לכל פעולה וסמנטיקת locking חלשה הופכים את זה לאיטי במקרה הטוב ולמושחת במקרה הרע." },
-    { en: "Treating object storage like a filesystem (appending to files, renaming 'directories'). A rename in S3 is copy + delete of every object.", he: "להתייחס ל-object storage כמו ל-filesystem (append לקבצים, rename ל'תיקיות'). ‏rename ב-S3 זה copy + delete של כל אובייקט." }
+    { en: "Treating object storage like a filesystem (appending to files, renaming 'directories'). A rename in S3 is copy + delete of every object.", he: "להתייחס ל-object storage כמו ל-filesystem (append לקבצים, rename ל'תיקיות'). rename ב-S3 זה copy + delete של כל אובייקט." }
   ],
   interview: [
     {
       q: { en: "What's the relationship between IOPS and throughput?", he: "מה הקשר בין IOPS ל-throughput?" },
-      a: { en: "Throughput = IOPS × IO size. Small random IO (databases) exhausts IOPS long before bandwidth; large sequential IO (backups, streaming) exhausts bandwidth with few ops. You size storage on whichever the workload hits first, and latency tells you whether requests are queueing.", he: "Throughput = IOPS × גודל IO. ‏IO רנדומלי קטן (דאטאבייסים) גומר את ה-IOPS הרבה לפני רוחב הפס; IO סדרתי גדול (גיבויים, streaming) גומר את רוחב הפס עם מעט פעולות. מתכננים storage לפי מה שהעומס פוגע בו קודם, וה-latency אומר אם בקשות עומדות בתור." }
+      a: { en: "Throughput = IOPS × IO size. Small random IO (databases) exhausts IOPS long before bandwidth; large sequential IO (backups, streaming) exhausts bandwidth with few ops. You size storage on whichever the workload hits first, and latency tells you whether requests are queueing.", he: "Throughput = IOPS × גודל IO. IO רנדומלי קטן (דאטאבייסים) גומר את ה-IOPS הרבה לפני רוחב הפס; IO סדרתי גדול (גיבויים, streaming) גומר את רוחב הפס עם מעט פעולות. מתכננים storage לפי מה שהעומס פוגע בו קודם, וה-latency אומר אם בקשות עומדות בתור." }
     },
     {
-      q: { en: "When would you choose block vs file vs object storage?", he: "מתי תבחר block, ‏file או object storage?" },
-      a: { en: "Block for single-host low-latency needs like databases. File (NFS/EFS) when several hosts need a shared POSIX directory. Object (S3) for large amounts of unstructured data accessed over HTTP — media, backups, data lakes, static assets — where scale, durability and cost beat latency.", he: "Block לצרכים של host בודד עם latency נמוך, כמו דאטאבייס. File ‏(NFS/EFS) כשכמה hosts צריכים תיקיית POSIX משותפת. Object ‏(S3) לכמויות גדולות של דאטה לא מובנה שניגשים אליו ב-HTTP — מדיה, גיבויים, data lakes, קבצים סטטיים — כשסקייל, durability ועלות חשובים יותר מ-latency." }
+      q: { en: "When would you choose block vs file vs object storage?", he: "מתי תבחר block, file או object storage?" },
+      a: { en: "Block for single-host low-latency needs like databases. File (NFS/EFS) when several hosts need a shared POSIX directory. Object (S3) for large amounts of unstructured data accessed over HTTP — media, backups, data lakes, static assets — where scale, durability and cost beat latency.", he: "Block לצרכים של host בודד עם latency נמוך, כמו דאטאבייס. File (NFS/EFS) כשכמה hosts צריכים תיקיית POSIX משותפת. Object (S3) לכמויות גדולות של דאטה לא מובנה שניגשים אליו ב-HTTP — מדיה, גיבויים, data lakes, קבצים סטטיים — כשסקייל, durability ועלות חשובים יותר מ-latency." }
     }
   ],
   quiz: [
@@ -439,7 +439,7 @@ nvme0n1  12.0 2950.0   96.0 23600.0    0.4    38.2   112.7  99.8</pre>
         { en: "~1 GB/s", he: "~1 GB/s" }
       ],
       answer: 1,
-      explain: { en: "2,000 × 64 KB = 128,000 KB/s ≈ 128 MB/s — right around gp3's default 125 MB/s cap.", he: "‏2,000 × 64 KB = ‏128,000 KB/s ≈ ‏128 MB/s — בדיוק ליד התקרה הדיפולטית של gp3 ב-125 MB/s." }
+      explain: { en: "2,000 × 64 KB = 128,000 KB/s ≈ 128 MB/s — right around gp3's default 125 MB/s cap.", he: "2,000 × 64 KB = 128,000 KB/s ≈ 128 MB/s — בדיוק ליד התקרה הדיפולטית של gp3 ב-125 MB/s." }
     },
     {
       q: { en: "df -h shows 40% free but writes fail with 'No space left on device'. Most likely?", he: "df -h מראה 40% פנוי אבל כתיבות נכשלות עם 'No space left on device'. מה הכי סביר?" },
@@ -450,10 +450,10 @@ nvme0n1  12.0 2950.0   96.0 23600.0    0.4    38.2   112.7  99.8</pre>
         { en: "The filesystem ran out of inodes (too many small files)", he: "נגמרו ל-filesystem ה-inodes (יותר מדי קבצים קטנים)" }
       ],
       answer: 3,
-      explain: { en: "Every file needs an inode. Millions of tiny files (sessions, cache entries) can exhaust them while bytes remain. Check df -i.", he: "כל קובץ צריך inode. מיליוני קבצים קטנטנים (sessions, ‏cache) יכולים לגמור אותם כשעוד יש בייטים. תבדוק df -i." }
+      explain: { en: "Every file needs an inode. Millions of tiny files (sessions, cache entries) can exhaust them while bytes remain. Check df -i.", he: "כל קובץ צריך inode. מיליוני קבצים קטנטנים (sessions, cache) יכולים לגמור אותם כשעוד יש בייטים. תבדוק df -i." }
     },
     {
-      q: { en: "Which workload is most sensitive to write latency (fsync time)?", he: "איזה עומס הכי רגיש ל-write latency ‏(זמן fsync)?" },
+      q: { en: "Which workload is most sensitive to write latency (fsync time)?", he: "איזה עומס הכי רגיש ל-write latency (זמן fsync)?" },
       options: [
         { en: "A transactional database committing every order", he: "דאטאבייס טרנזקציוני שעושה commit לכל הזמנה" },
         { en: "Nightly backup copying a 500 GB file", he: "גיבוי לילי שמעתיק קובץ של 500 GB" },
@@ -491,13 +491,13 @@ INFRA.lessons.push({
         en: `<p>A <strong>process</strong> is an instance of a program: its own virtual memory, PID, open file descriptors, environment and user. Processes are isolated — one crashing doesn't corrupt another. Creating one (<code>fork()</code> + <code>exec()</code>) costs more, and sharing data between them needs IPC: pipes, sockets, shared memory.</p>
 <p>A <strong>thread</strong> is an execution path <em>inside</em> a process. Threads share the heap and file descriptors, each with its own stack (typically 1–8 MB reserved) and registers. Cheap to create, fast to share data — and a data race or segfault in one takes down all of them. To Linux, a thread is just a "task" that shares memory with its siblings; <code>ps -eLf</code> or <code>top -H</code> shows them individually.</p>
 <p>Language mapping: Python and Node run one thread executing your code per process (GIL / event loop), so you scale with <strong>multiple processes</strong> (gunicorn workers, Node cluster, or more Pods). Go and Java use many threads in one process. Nginx: one master + a worker process per core.</p>`,
-        he: `<p><strong>תהליך</strong> הוא מופע של תוכנית: זיכרון וירטואלי משלו, PID, ‏file descriptors פתוחים, environment ו-user. תהליכים מבודדים — אחד שקורס לא משחית את השני. ליצור אחד (<code>fork()</code> + <code>exec()</code>) עולה יותר, ושיתוף דאטה ביניהם דורש IPC: ‏pipes, ‏sockets, ‏shared memory.</p>
+        he: `<p><strong>תהליך</strong> הוא מופע של תוכנית: זיכרון וירטואלי משלו, PID, file descriptors פתוחים, environment ו-user. תהליכים מבודדים — אחד שקורס לא משחית את השני. ליצור אחד (<code>fork()</code> + <code>exec()</code>) עולה יותר, ושיתוף דאטה ביניהם דורש IPC: pipes, sockets, shared memory.</p>
 <p><strong>Thread</strong> הוא מסלול ריצה <em>בתוך</em> תהליך. Threads חולקים את ה-heap ואת ה-file descriptors, ולכל אחד stack משלו (בדרך כלל 1–8 MB שמורים) ו-registers. זולים ליצירה, מהירים בשיתוף דאטה — ו-data race או segfault באחד מפיל את כולם. מבחינת Linux, thread הוא סתם "task" שחולק זיכרון עם האחים שלו; <code>ps -eLf</code> או <code>top -H</code> מראים אותם בנפרד.</p>
-<p>מיפוי לשפות: Python ו-Node מריצים thread אחד שמריץ את הקוד שלך לכל תהליך (GIL / event loop), אז עושים scale עם <strong>כמה תהליכים</strong> (gunicorn workers, ‏Node cluster, או עוד Pods). Go ו-Java משתמשים בהרבה threads בתהליך אחד. Nginx: ‏master אחד + worker process לכל core.</p>`
+<p>מיפוי לשפות: Python ו-Node מריצים thread אחד שמריץ את הקוד שלך לכל תהליך (GIL / event loop), אז עושים scale עם <strong>כמה תהליכים</strong> (gunicorn workers, Node cluster, או עוד Pods). Go ו-Java משתמשים בהרבה threads בתהליך אחד. Nginx: master אחד + worker process לכל core.</p>`
       }
     },
     {
-      h: { en: "Signals: SIGTERM vs SIGKILL and graceful shutdown", he: "Signals: ‏SIGTERM מול SIGKILL ו-graceful shutdown" },
+      h: { en: "Signals: SIGTERM vs SIGKILL and graceful shutdown", he: "Signals: SIGTERM מול SIGKILL ו-graceful shutdown" },
       body: {
         en: `<p>Signals are tiny async messages to a process. The ones you must know: <code>SIGTERM (15)</code> "please stop" — catchable, the polite default of <code>kill</code>, <code>docker stop</code> and Kubernetes. <code>SIGKILL (9)</code> "die now" — can't be caught or ignored, the kernel just removes you. <code>SIGINT (2)</code> is Ctrl+C. <code>SIGHUP (1)</code> is often "reload config" (nginx).</p>
 <p>Kubernetes Pod termination: Pod marked Terminating and removed from Service endpoints → <code>preStop</code> hook → SIGTERM → wait <code>terminationGracePeriodSeconds</code> (default <strong>30s</strong>) → SIGKILL. A graceful app on SIGTERM: stop accepting new connections, finish in-flight requests, flush buffers, close DB pools, exit 0.</p>
@@ -518,7 +518,7 @@ process.on('SIGTERM', () =&gt; {
       }
     },
     {
-      h: { en: "PID 1, zombies and exit codes", he: "PID 1, ‏zombies ו-exit codes" },
+      h: { en: "PID 1, zombies and exit codes", he: "PID 1, zombies ו-exit codes" },
       body: {
         en: `<p><strong>PID 1</strong> is special. On a host it's <code>systemd</code>. Inside a container it's <em>your app</em>, and that has two consequences: (1) the kernel doesn't apply default signal handlers to PID 1, so if your app doesn't explicitly handle SIGTERM, it <strong>ignores it</strong> — and gets SIGKILLed after the grace period; (2) PID 1 must <strong>reap zombies</strong>: dead children whose exit status nobody collected. Fixes: handle signals properly, use <code>docker run --init</code> or <code>tini</code>, and use the exec form <code>CMD ["node","server.js"]</code> — the shell form <code>CMD node server.js</code> makes <code>/bin/sh</code> PID 1, which won't forward SIGTERM.</p>
 <p><strong>Exit codes</strong>: 0 = success, 1–125 = app-defined error, 126 = not executable, 127 = command not found, <strong>128+N = killed by signal N</strong>.</p>
@@ -526,12 +526,12 @@ process.on('SIGTERM', () =&gt; {
 <tr><td>137</td><td>128+9 SIGKILL — OOMKilled or grace period expired</td></tr>
 <tr><td>143</td><td>128+15 SIGTERM — stopped, didn't exit cleanly by itself</td></tr>
 <tr><td>139</td><td>128+11 SIGSEGV — segmentation fault</td></tr></table>`,
-        he: `<p><strong>PID 1</strong> הוא מיוחד. על host זה <code>systemd</code>. בתוך קונטיינר זו <em>האפליקציה שלך</em>, ויש לזה שתי השלכות: (1) ה-kernel לא מפעיל handlers דיפולטיים של signals על PID 1, אז אם האפליקציה לא מטפלת ב-SIGTERM במפורש, היא <strong>מתעלמת ממנו</strong> — וחוטפת SIGKILL בסוף ה-grace period; (2) ‏PID 1 חייב <strong>לאסוף zombies</strong>: ילדים מתים שאף אחד לא אסף את ה-exit status שלהם. פתרונות: לטפל ב-signals כמו שצריך, להשתמש ב-<code>docker run --init</code> או ב-<code>tini</code>, ולהשתמש ב-exec form ‏<code>CMD ["node","server.js"]</code> — ה-shell form ‏<code>CMD node server.js</code> הופך את <code>/bin/sh</code> ל-PID 1, והוא לא מעביר SIGTERM הלאה.</p>
-<p><strong>Exit codes</strong>: ‏0 = הצלחה, 1–125 = שגיאה שהאפליקציה הגדירה, 126 = לא executable, ‏127 = פקודה לא נמצאה, <strong>128+N = נהרג ע"י signal מספר N</strong>.</p>
+        he: `<p><strong>PID 1</strong> הוא מיוחד. על host זה <code>systemd</code>. בתוך קונטיינר זו <em>האפליקציה שלך</em>, ויש לזה שתי השלכות: (1) ה-kernel לא מפעיל handlers דיפולטיים של signals על PID 1, אז אם האפליקציה לא מטפלת ב-SIGTERM במפורש, היא <strong>מתעלמת ממנו</strong> — וחוטפת SIGKILL בסוף ה-grace period; (2) PID 1 חייב <strong>לאסוף zombies</strong>: ילדים מתים שאף אחד לא אסף את ה-exit status שלהם. פתרונות: לטפל ב-signals כמו שצריך, להשתמש ב-<code>docker run --init</code> או ב-<code>tini</code>, ולהשתמש ב-exec form <code>CMD ["node","server.js"]</code> — ה-shell form <code>CMD node server.js</code> הופך את <code>/bin/sh</code> ל-PID 1, והוא לא מעביר SIGTERM הלאה.</p>
+<p><strong>Exit codes</strong>: 0 = הצלחה, 1–125 = שגיאה שהאפליקציה הגדירה, 126 = לא executable, 127 = פקודה לא נמצאה, <strong>128+N = נהרג ע"י signal מספר N</strong>.</p>
 <table><tr><th>קוד</th><th>משמעות</th></tr>
-<tr><td>137</td><td>128+9 SIGKILL — ‏OOMKilled או שנגמר ה-grace period</td></tr>
+<tr><td>137</td><td>128+9 SIGKILL — OOMKilled או שנגמר ה-grace period</td></tr>
 <tr><td>143</td><td>128+15 SIGTERM — נעצר, לא יצא נקי בעצמו</td></tr>
-<tr><td>139</td><td>128+11 SIGSEGV — ‏segmentation fault</td></tr></table>`
+<tr><td>139</td><td>128+11 SIGSEGV — segmentation fault</td></tr></table>`
       }
     },
     {
@@ -546,7 +546,7 @@ User=myapi
 LimitNOFILE=65536
 MemoryMax=1G</pre>
 <p>Then <code>systemctl daemon-reload &amp;&amp; systemctl enable --now myapi</code> and <code>journalctl -u myapi -f</code> to tail its logs. In containers, the orchestrator plays systemd's role.</p>`,
-        he: `<p>ב-Unix "הכל הוא קובץ": קבצים פתוחים, sockets, ‏pipes, אפילו handles של epoll הם <strong>file descriptors</strong> ‏(FDs) — מספרים קטנים לכל תהליך (0 = stdin, ‏1 = stdout, ‏2 = stderr). לכל תהליך יש limit (<code>ulimit -n</code>, לרוב 1024 כברירת מחדל). שרת שמחזיק 5,000 חיבורי לקוחות צריך 5,000+ FDs; עוברים את ה-limit ומקבלים <code>EMFILE: Too many open files</code>. מספר FDs שמטפס לאט (<code>ls /proc/PID/fd | wc -l</code>) זו <strong>דליפת sockets/קבצים</strong> — ‏<code>close()</code> שנשכח או חיבורי HTTP שלא הוחזרו ל-pool.</p>
+        he: `<p>ב-Unix "הכל הוא קובץ": קבצים פתוחים, sockets, pipes, אפילו handles של epoll הם <strong>file descriptors</strong> (FDs) — מספרים קטנים לכל תהליך (0 = stdin, 1 = stdout, 2 = stderr). לכל תהליך יש limit (<code>ulimit -n</code>, לרוב 1024 כברירת מחדל). שרת שמחזיק 5,000 חיבורי לקוחות צריך 5,000+ FDs; עוברים את ה-limit ומקבלים <code>EMFILE: Too many open files</code>. מספר FDs שמטפס לאט (<code>ls /proc/PID/fd | wc -l</code>) זו <strong>דליפת sockets/קבצים</strong> — <code>close()</code> שנשכח או חיבורי HTTP שלא הוחזרו ל-pool.</p>
 <p><strong>systemd</strong> היא מערכת ה-init ברוב ההפצות של Linux: מעלה שירותים, עושה להם restart כשהם נופלים, אוספת לוגים ל-journal ומגדירה limits.</p>
 <pre>[Service]
 ExecStart=/usr/local/bin/myapi --port 8080
@@ -570,17 +570,17 @@ MemoryMax=1G</pre>
      v
   still alive?  --> SIGKILL  --> exit 137`,
   handsOn: [
-    { cmd: "ps -eo pid,ppid,stat,nlwp,rss,cmd --sort=-rss | head", what: { en: "PIDs, parent PIDs, state (Z = zombie, D = IO wait), thread count (nlwp) and RSS.", he: "PIDs, ‏PID של ההורה, מצב (Z = zombie, ‏D = מחכה ל-IO), מספר threads ‏(nlwp) ו-RSS." } },
-    { cmd: "sleep 300 & kill -TERM $! ; wait $!; echo exit=$?", what: { en: "Send SIGTERM to a process and see exit code 143 (128+15).", he: "לשלוח SIGTERM לתהליך ולראות exit code 143 ‏(128+15)." } },
+    { cmd: "ps -eo pid,ppid,stat,nlwp,rss,cmd --sort=-rss | head", what: { en: "PIDs, parent PIDs, state (Z = zombie, D = IO wait), thread count (nlwp) and RSS.", he: "PIDs, PID של ההורה, מצב (Z = zombie, D = מחכה ל-IO), מספר threads (nlwp) ו-RSS." } },
+    { cmd: "sleep 300 & kill -TERM $! ; wait $!; echo exit=$?", what: { en: "Send SIGTERM to a process and see exit code 143 (128+15).", he: "לשלוח SIGTERM לתהליך ולראות exit code 143 (128+15)." } },
     { cmd: "ls /proc/self/fd && ulimit -n", what: { en: "See the FDs of your shell and the per-process FD limit.", he: "לראות את ה-FDs של ה-shell שלך ואת ה-limit לתהליך." } },
-    { cmd: "docker run --rm --name t -d alpine sleep 1000 && time docker stop t", what: { en: "sleep as PID 1 ignores SIGTERM, so docker stop waits the full 10s before SIGKILL. Retry with --init.", he: "‏sleep בתור PID 1 מתעלם מ-SIGTERM, אז docker stop מחכה 10 שניות מלאות לפני SIGKILL. תנסה שוב עם ‎--init." } }
+    { cmd: "docker run --rm --name t -d alpine sleep 1000 && time docker stop t", what: { en: "sleep as PID 1 ignores SIGTERM, so docker stop waits the full 10s before SIGKILL. Retry with --init.", he: "sleep בתור PID 1 מתעלם מ-SIGTERM, אז docker stop מחכה 10 שניות מלאות לפני SIGKILL. תנסה שוב עם --init." } }
   ],
   mnemonic: {
     en: "\"TERM asks, KILL takes.\" 15 is polite, 9 is final. Exit code = 128 + the signal that got you.",
-    he: "\"TERM מבקש, KILL לוקח.\" 15 מנומס, 9 סופי. exit code = ‏128 ועוד ה-signal שהרג אותך."
+    he: "\"TERM מבקש, KILL לוקח.\" 15 מנומס, 9 סופי. exit code = 128 ועוד ה-signal שהרג אותך."
   },
   pitfalls: [
-    { en: "Using the shell form CMD in a Dockerfile: /bin/sh becomes PID 1, doesn't forward SIGTERM, and every deploy waits 30s then SIGKILLs your app.", he: "להשתמש ב-shell form של CMD ב-Dockerfile: ‏/bin/sh הופך ל-PID 1, לא מעביר SIGTERM, וכל deploy מחכה 30 שניות ואז עושה SIGKILL לאפליקציה." },
+    { en: "Using the shell form CMD in a Dockerfile: /bin/sh becomes PID 1, doesn't forward SIGTERM, and every deploy waits 30s then SIGKILLs your app.", he: "להשתמש ב-shell form של CMD ב-Dockerfile: /bin/sh הופך ל-PID 1, לא מעביר SIGTERM, וכל deploy מחכה 30 שניות ואז עושה SIGKILL לאפליקציה." },
     { en: "No SIGTERM handler: in-flight requests get 502s on every rolling update.", he: "אין handler ל-SIGTERM: בקשות שבטיפול מקבלות 502 בכל rolling update." },
     { en: "Using kill -9 as the first move. The app can't flush data or release locks; you may leave corrupted files or stale lock rows.", he: "להשתמש ב-kill -9 כצעד ראשון. האפליקציה לא יכולה לעשות flush לדאטה או לשחרר locks; אתה עלול להשאיר קבצים מושחתים או שורות lock תקועות." },
     { en: "Leaving the default 1024 FD limit on a busy proxy or websocket server — it'll fall over at exactly ~1000 connections.", he: "להשאיר את ה-limit הדיפולטי של 1024 FDs על proxy עמוס או שרת websocket — הוא ייפול בדיוק בסביבות 1000 חיבורים." }
@@ -588,11 +588,11 @@ MemoryMax=1G</pre>
   interview: [
     {
       q: { en: "Walk me through what happens when Kubernetes terminates a Pod.", he: "תסביר מה קורה כש-Kubernetes עושה terminate ל-Pod." },
-      a: { en: "The Pod is set to Terminating and removed from Service endpoints (asynchronously); the preStop hook runs; the container's PID 1 gets SIGTERM; Kubernetes waits up to terminationGracePeriodSeconds (30s default); if the process is still running it gets SIGKILL. The app should drain in-flight work on SIGTERM and exit.", he: "ה-Pod עובר ל-Terminating ומוסר מה-endpoints של ה-Service (אסינכרונית); ה-hook של preStop רץ; ה-PID 1 של הקונטיינר מקבל SIGTERM; ‏Kubernetes מחכה עד terminationGracePeriodSeconds ‏(30 שניות כברירת מחדל); אם התהליך עדיין חי — SIGKILL. האפליקציה צריכה לסיים עבודה שבטיפול ב-SIGTERM ולצאת." }
+      a: { en: "The Pod is set to Terminating and removed from Service endpoints (asynchronously); the preStop hook runs; the container's PID 1 gets SIGTERM; Kubernetes waits up to terminationGracePeriodSeconds (30s default); if the process is still running it gets SIGKILL. The app should drain in-flight work on SIGTERM and exit.", he: "ה-Pod עובר ל-Terminating ומוסר מה-endpoints של ה-Service (אסינכרונית); ה-hook של preStop רץ; ה-PID 1 של הקונטיינר מקבל SIGTERM; Kubernetes מחכה עד terminationGracePeriodSeconds (30 שניות כברירת מחדל); אם התהליך עדיין חי — SIGKILL. האפליקציה צריכה לסיים עבודה שבטיפול ב-SIGTERM ולצאת." }
     },
     {
       q: { en: "Why is PID 1 inside a container special?", he: "למה PID 1 בתוך קונטיינר מיוחד?" },
-      a: { en: "The kernel doesn't install default signal actions for PID 1 in a namespace, so unhandled SIGTERM is ignored. PID 1 also inherits orphaned processes and must reap them, otherwise zombies accumulate. Use an init like tini (docker --init) or make sure the app handles signals and is started with exec-form CMD.", he: "ה-kernel לא מתקין פעולות signal דיפולטיות ל-PID 1 ב-namespace, אז SIGTERM שלא מטופל פשוט נבלע. ‏PID 1 גם יורש תהליכים יתומים וחייב לאסוף אותם, אחרת מצטברים zombies. משתמשים ב-init כמו tini ‏(docker --init) או מוודאים שהאפליקציה מטפלת ב-signals ומופעלת עם exec-form CMD." }
+      a: { en: "The kernel doesn't install default signal actions for PID 1 in a namespace, so unhandled SIGTERM is ignored. PID 1 also inherits orphaned processes and must reap them, otherwise zombies accumulate. Use an init like tini (docker --init) or make sure the app handles signals and is started with exec-form CMD.", he: "ה-kernel לא מתקין פעולות signal דיפולטיות ל-PID 1 ב-namespace, אז SIGTERM שלא מטופל פשוט נבלע. PID 1 גם יורש תהליכים יתומים וחייב לאסוף אותם, אחרת מצטברים zombies. משתמשים ב-init כמו tini (docker --init) או מוודאים שהאפליקציה מטפלת ב-signals ומופעלת עם exec-form CMD." }
     }
   ],
   quiz: [
@@ -600,19 +600,19 @@ MemoryMax=1G</pre>
       q: { en: "Your Pod shows exit code 143. What happened?", he: "ה-Pod שלך מראה exit code 143. מה קרה?" },
       options: [
         { en: "It was OOMKilled", he: "הוא חטף OOMKilled" },
-        { en: "It was terminated by SIGTERM (128+15)", he: "הוא נעצר ע\"י SIGTERM ‏(128+15)" },
+        { en: "It was terminated by SIGTERM (128+15)", he: "הוא נעצר ע\"י SIGTERM (128+15)" },
         { en: "The command was not found", he: "הפקודה לא נמצאה" },
         { en: "It segfaulted", he: "היה segfault" }
       ],
       answer: 1,
-      explain: { en: "143 - 128 = 15 = SIGTERM. OOM is 137 (SIGKILL), segfault is 139, command not found is 127.", he: "‏143 פחות 128 = 15 = SIGTERM. ‏OOM זה 137 ‏(SIGKILL), ‏segfault זה 139, פקודה לא נמצאה זה 127." }
+      explain: { en: "143 - 128 = 15 = SIGTERM. OOM is 137 (SIGKILL), segfault is 139, command not found is 127.", he: "143 פחות 128 = 15 = SIGTERM. OOM זה 137 (SIGKILL), segfault זה 139, פקודה לא נמצאה זה 127." }
     },
     {
       q: { en: "Every 'docker stop' on your container takes exactly 10 seconds. Most likely cause?", he: "כל 'docker stop' לקונטיינר שלך לוקח בדיוק 10 שניות. מה הסיבה הסבירה?" },
       options: [
         { en: "The disk is slow to unmount", he: "הדיסק איטי ב-unmount" },
         { en: "The container has a CPU limit", he: "לקונטיינר יש CPU limit" },
-        { en: "PID 1 doesn't handle SIGTERM, so Docker waits its 10s timeout and sends SIGKILL", he: "‏PID 1 לא מטפל ב-SIGTERM, אז Docker מחכה את ה-timeout של 10 שניות ושולח SIGKILL" },
+        { en: "PID 1 doesn't handle SIGTERM, so Docker waits its 10s timeout and sends SIGKILL", he: "PID 1 לא מטפל ב-SIGTERM, אז Docker מחכה את ה-timeout של 10 שניות ושולח SIGKILL" },
         { en: "Docker always waits 10 seconds for safety", he: "Docker תמיד מחכה 10 שניות ליתר ביטחון" }
       ],
       answer: 2,
@@ -644,15 +644,15 @@ INFRA.lessons.push({
   title: { en: "The Linux toolkit: a doctor's checkup for servers", he: "ארגז הכלים של Linux: בדיקה רפואית לשרת" },
   tldr: {
     en: "When a box is 'slow', check vitals in a fixed order — load & CPU, memory, disk, network, then the logs — using top, free, df, iostat, vmstat, ss, lsof, strace, journalctl and dmesg.",
-    he: "כששרת 'איטי', בודקים סימנים חיוניים בסדר קבוע — load ו-CPU, זיכרון, דיסק, רשת, ואז לוגים — עם top, ‏free, ‏df, ‏iostat, ‏vmstat, ‏ss, ‏lsof, ‏strace, ‏journalctl ו-dmesg."
+    he: "כששרת 'איטי', בודקים סימנים חיוניים בסדר קבוע — load ו-CPU, זיכרון, דיסק, רשת, ואז לוגים — עם top, free, df, iostat, vmstat, ss, lsof, strace, journalctl ו-dmesg."
   },
   analogy: {
     en: "You're an ER doctor. You don't start with an MRI; you take pulse (uptime/top), blood pressure (free), check the lungs (df, iostat), listen to the heart (ss), and read the patient's chart (journalctl, dmesg). Only if the vitals don't explain it do you order the expensive scan (strace, perf). Same order every time, so you never skip the obvious thing at 3 AM.",
-    he: "אתה רופא במיון. לא מתחילים עם MRI; מודדים דופק (uptime/top), לחץ דם (free), בודקים ריאות (df, ‏iostat), מקשיבים ללב (ss), וקוראים את התיק הרפואי (journalctl, ‏dmesg). רק אם הסימנים החיוניים לא מסבירים את זה — מזמינים סריקה יקרה (strace, ‏perf). אותו סדר כל פעם, כדי שב-3 בלילה לא תפספס את הדבר הכי ברור."
+    he: "אתה רופא במיון. לא מתחילים עם MRI; מודדים דופק (uptime/top), לחץ דם (free), בודקים ריאות (df, iostat), מקשיבים ללב (ss), וקוראים את התיק הרפואי (journalctl, dmesg). רק אם הסימנים החיוניים לא מסבירים את זה — מזמינים סריקה יקרה (strace, perf). אותו סדר כל פעם, כדי שב-3 בלילה לא תפספס את הדבר הכי ברור."
   },
   sections: [
     {
-      h: { en: "Step 1 — Pulse: uptime, top/htop, vmstat", he: "שלב 1 — דופק: uptime, ‏top/htop, ‏vmstat" },
+      h: { en: "Step 1 — Pulse: uptime, top/htop, vmstat", he: "שלב 1 — דופק: uptime, top/htop, vmstat" },
       body: {
         en: `<p><code>uptime</code> gives load averages (compare to <code>nproc</code>). <code>top</code> (or the friendlier <code>htop</code>) shows the CPU breakdown line — read it like this:</p>
 <pre>%Cpu(s): 12.0 us, 3.1 sy, 0.0 ni, 40.2 id, 44.5 wa, 0.0 hi, 0.2 si, 0.0 st</pre>
@@ -667,11 +667,11 @@ INFRA.lessons.push({
 <li><code>sy</code> ה-kernel — גבוה = סערת syscalls, המון networking או context switches.</li>
 <li><code>wa</code> iowait — גבוה = צוואר בקבוק בדיסק (לך לשלב 3). פה 44.5% צועק.</li>
 <li><code>st</code> steal — ה-hypervisor נתן את ה-vCPU שלך ל-VM אחר (noisy neighbour).</li></ul>
-<p>ב-<code>top</code>: ‏<code>P</code> מיון לפי CPU, ‏<code>M</code> לפי זיכרון, ‏<code>1</code> תצוגה לכל core, ‏<code>H</code> threads. ‏<code>vmstat 1</code> מדפיס שורה כל שנייה: <code>r</code> תור ריצה, <code>b</code> חסומים על IO, ‏<code>si/so</code> swap, ‏<code>cs</code> context switches. תתעלם מהשורה הראשונה (ממוצע מאז ה-boot).</p>`
+<p>ב-<code>top</code>: <code>P</code> מיון לפי CPU, <code>M</code> לפי זיכרון, <code>1</code> תצוגה לכל core, <code>H</code> threads. <code>vmstat 1</code> מדפיס שורה כל שנייה: <code>r</code> תור ריצה, <code>b</code> חסומים על IO, <code>si/so</code> swap, <code>cs</code> context switches. תתעלם מהשורה הראשונה (ממוצע מאז ה-boot).</p>`
       }
     },
     {
-      h: { en: "Step 2-3 — Memory and disk: free, df, du, iostat", he: "שלבים 2-3 — זיכרון ודיסק: free, ‏df, ‏du, ‏iostat" },
+      h: { en: "Step 2-3 — Memory and disk: free, df, du, iostat", he: "שלבים 2-3 — זיכרון ודיסק: free, df, du, iostat" },
       body: {
         en: `<p><code>free -h</code>: look at <strong>available</strong> and whether swap is used. <code>df -h</code>: any filesystem at 100%? A full <code>/</code> or <code>/var</code> breaks everything in weird ways (DBs refuse writes, logs stop, Docker can't pull). Also <code>df -i</code> for inodes.</p>
 <p>Found a full disk? Find the culprit with <code>du</code>:</p>
@@ -683,7 +683,7 @@ INFRA.lessons.push({
 <p>Disk full but <code>du</code> totals don't add up? A process holds a deleted file open (classic: logrotate deleted a log that's still being written). <code>lsof +L1</code> finds it; restarting that process frees the space.</p>
 <p><code>iostat -x 1</code> tells you if the disk is the bottleneck: <code>%util</code> near 100 and <code>await</code> in tens of ms on an SSD = saturated.</p>
 <blockquote>💡 Real world: <code>docker system df</code> then <code>docker system prune</code> has rescued more full CI runners than any other command in history.</blockquote>`,
-        he: `<p><code>free -h</code>: להסתכל על <strong>available</strong> ואם יש שימוש ב-swap. ‏<code>df -h</code>: יש filesystem ב-100%? ‏<code>/</code> או <code>/var</code> מלאים שוברים הכל בדרכים מוזרות (DB מסרב לכתוב, לוגים נעצרים, Docker לא מצליח לעשות pull). וגם <code>df -i</code> בשביל inodes.</p>
+        he: `<p><code>free -h</code>: להסתכל על <strong>available</strong> ואם יש שימוש ב-swap. <code>df -h</code>: יש filesystem ב-100%? <code>/</code> או <code>/var</code> מלאים שוברים הכל בדרכים מוזרות (DB מסרב לכתוב, לוגים נעצרים, Docker לא מצליח לעשות pull). וגם <code>df -i</code> בשביל inodes.</p>
 <p>מצאת דיסק מלא? מוצאים את האשם עם <code>du</code>:</p>
 <pre>$ sudo du -xh --max-depth=1 /var | sort -h | tail -5
 1.2G  /var/cache
@@ -696,7 +696,7 @@ INFRA.lessons.push({
       }
     },
     {
-      h: { en: "Step 4 — Network & files: ss, lsof", he: "שלב 4 — רשת וקבצים: ss, ‏lsof" },
+      h: { en: "Step 4 — Network & files: ss, lsof", he: "שלב 4 — רשת וקבצים: ss, lsof" },
       body: {
         en: `<p><code>ss</code> is the modern <code>netstat</code>. The questions it answers fast:</p>
 <ul><li>Is my app actually listening, on which interface? <code>ss -tlnp</code> — <code>0.0.0.0:8080</code> = all interfaces; <code>127.0.0.1:8080</code> = localhost only (the classic "works locally, unreachable in Docker" bug).</li>
@@ -705,7 +705,7 @@ INFRA.lessons.push({
 <p><code>lsof</code> lists open files per process: <code>lsof -p 4121</code> (everything one process holds), <code>lsof -i :8080</code> (who owns this port — "address already in use" solved), <code>lsof +L1</code> (deleted-but-open files).</p>
 <blockquote>⚠️ Production tip: lots of <code>CLOSE-WAIT</code> sockets means <em>your</em> app received a FIN and never called close() — that's a bug in your code, not the network.</blockquote>`,
         he: `<p><code>ss</code> הוא ה-<code>netstat</code> המודרני. השאלות שהוא עונה עליהן מהר:</p>
-<ul><li>האפליקציה בכלל מאזינה, ועל איזה interface? <code>ss -tlnp</code> — ‏<code>0.0.0.0:8080</code> = כל ה-interfaces; ‏<code>127.0.0.1:8080</code> = רק localhost (הבאג הקלאסי של "עובד לוקאלית, לא נגיש ב-Docker").</li>
+<ul><li>האפליקציה בכלל מאזינה, ועל איזה interface? <code>ss -tlnp</code> — <code>0.0.0.0:8080</code> = כל ה-interfaces; <code>127.0.0.1:8080</code> = רק localhost (הבאג הקלאסי של "עובד לוקאלית, לא נגיש ב-Docker").</li>
 <li>כמה חיבורים ובאיזה מצב? <code>ss -s</code>, או <code>ss -tan state time-wait | wc -l</code>. עשרות אלפי <code>TIME-WAIT</code> = אתה פותח חיבור חדש לכל בקשה; תשתמש ב-keep-alive/pooling.</li>
 <li>מי מחובר ל-Postgres? <code>ss -tnp dst :5432</code>.</li></ul>
 <p><code>lsof</code> מציג קבצים פתוחים לפי תהליך: <code>lsof -p 4121</code> (כל מה שתהליך מחזיק), <code>lsof -i :8080</code> (מי תופס את הפורט — נפתר ה-"address already in use"), <code>lsof +L1</code> (קבצים מחוקים שעדיין פתוחים).</p>
@@ -713,16 +713,16 @@ INFRA.lessons.push({
       }
     },
     {
-      h: { en: "Step 5 — The chart: journalctl, dmesg, strace", he: "שלב 5 — התיק הרפואי: journalctl, ‏dmesg, ‏strace" },
+      h: { en: "Step 5 — The chart: journalctl, dmesg, strace", he: "שלב 5 — התיק הרפואי: journalctl, dmesg, strace" },
       body: {
         en: `<p><code>journalctl</code> reads systemd's logs: <code>journalctl -u nginx --since "10 min ago"</code>, <code>-f</code> to follow, <code>-p err</code> for errors only, <code>-b -1</code> for the previous boot (what happened before that reboot?).</p>
 <p><code>dmesg -T</code> is the kernel's own log — where the things your app can't log end up: OOM kills, disk errors (<code>I/O error, dev nvme0n1</code>), NIC resets, segfaults, conntrack tables full. If a process "just vanished", check here first.</p>
 <p><code>strace</code> is the MRI: it shows every syscall a process makes. <code>strace -f -tt -p PID</code> on a hung process often reveals it instantly — stuck in <code>connect()</code> to an unreachable IP, or <code>futex()</code> (waiting on a lock), or reading a config file that doesn't exist. <code>strace -c -p PID</code> gives a syscall summary. It slows the process significantly, so use briefly in prod.</p>
 <blockquote>💡 Real world: Brendan Gregg's "Linux performance analysis in 60 seconds" — uptime, dmesg | tail, vmstat 1, mpstat -P ALL 1, pidstat 1, iostat -xz 1, free -m, sar -n DEV 1, sar -n TCP,ETCP 1, top — is exactly this checkup. Memorize it.</blockquote>`,
-        he: `<p><code>journalctl</code> קורא את הלוגים של systemd: <code>journalctl -u nginx --since "10 min ago"</code>, ‏<code>-f</code> כדי לעקוב, <code>-p err</code> רק שגיאות, <code>-b -1</code> ה-boot הקודם (מה קרה לפני ה-reboot הזה?).</p>
-<p><code>dmesg -T</code> הוא הלוג של ה-kernel עצמו — לשם מגיעים הדברים שהאפליקציה לא יכולה לכתוב ללוג: OOM kills, שגיאות דיסק (<code>I/O error, dev nvme0n1</code>), ‏resets של כרטיס רשת, segfaults, טבלאות conntrack מלאות. אם תהליך "פשוט נעלם", תבדוק פה קודם.</p>
+        he: `<p><code>journalctl</code> קורא את הלוגים של systemd: <code>journalctl -u nginx --since "10 min ago"</code>, <code>-f</code> כדי לעקוב, <code>-p err</code> רק שגיאות, <code>-b -1</code> ה-boot הקודם (מה קרה לפני ה-reboot הזה?).</p>
+<p><code>dmesg -T</code> הוא הלוג של ה-kernel עצמו — לשם מגיעים הדברים שהאפליקציה לא יכולה לכתוב ללוג: OOM kills, שגיאות דיסק (<code>I/O error, dev nvme0n1</code>), resets של כרטיס רשת, segfaults, טבלאות conntrack מלאות. אם תהליך "פשוט נעלם", תבדוק פה קודם.</p>
 <p><code>strace</code> הוא ה-MRI: מראה כל syscall שהתהליך עושה. <code>strace -f -tt -p PID</code> על תהליך תקוע הרבה פעמים חושף מיד את הבעיה — תקוע ב-<code>connect()</code> ל-IP לא נגיש, או ב-<code>futex()</code> (מחכה ל-lock), או קורא קובץ config שלא קיים. <code>strace -c -p PID</code> נותן סיכום syscalls. הוא מאט את התהליך משמעותית, אז בפרודקשן — רק לרגע.</p>
-<blockquote>💡 מהשטח: "Linux performance analysis in 60 seconds" של Brendan Gregg — ‏uptime, ‏dmesg | tail, ‏vmstat 1, ‏mpstat -P ALL 1, ‏pidstat 1, ‏iostat -xz 1, ‏free -m, ‏sar -n DEV 1, ‏sar -n TCP,ETCP 1, ‏top — זו בדיוק הבדיקה הזו. תשנן אותה.</blockquote>`
+<blockquote>💡 מהשטח: "Linux performance analysis in 60 seconds" של Brendan Gregg — uptime, dmesg | tail, vmstat 1, mpstat -P ALL 1, pidstat 1, iostat -xz 1, free -m, sar -n DEV 1, sar -n TCP,ETCP 1, top — זו בדיוק הבדיקה הזו. תשנן אותה.</blockquote>`
       }
     }
   ],
@@ -735,7 +735,7 @@ INFRA.lessons.push({
   5 CHART     journalctl -u X, dmesg -T        OOM? IO errors? crashes?
   6 MRI       strace -p PID                    what is it stuck on?`,
   handsOn: [
-    { cmd: "uptime; nproc; vmstat 1 5", what: { en: "Pulse: load vs cores, run queue, swap, iowait.", he: "דופק: load מול ליבות, תור ריצה, swap, ‏iowait." } },
+    { cmd: "uptime; nproc; vmstat 1 5", what: { en: "Pulse: load vs cores, run queue, swap, iowait.", he: "דופק: load מול ליבות, תור ריצה, swap, iowait." } },
     { cmd: "free -h; df -h; df -i", what: { en: "Memory availability, disk space and inodes in one go.", he: "זמינות זיכרון, מקום בדיסק ו-inodes בבת אחת." } },
     { cmd: "sudo ss -tlnp; ss -s", what: { en: "Listening ports with owning processes, plus connection state summary.", he: "פורטים מאזינים עם התהליך שמחזיק אותם, וסיכום מצבי חיבורים." } },
     { cmd: "journalctl -p err -b --no-pager | tail -20; sudo dmesg -T | tail -20", what: { en: "Recent errors from services and from the kernel.", he: "שגיאות אחרונות מהשירותים ומה-kernel." } },
@@ -743,18 +743,18 @@ INFRA.lessons.push({
   ],
   mnemonic: {
     en: "\"Pulse, Blood, Lungs, Heart, Chart, MRI\" → top, free, df/iostat, ss, journalctl/dmesg, strace.",
-    he: "\"דופק, דם, ריאות, לב, תיק, MRI\" ← top, ‏free, ‏df/iostat, ‏ss, ‏journalctl/dmesg, ‏strace."
+    he: "\"דופק, דם, ריאות, לב, תיק, MRI\" ← top, free, df/iostat, ss, journalctl/dmesg, strace."
   },
   pitfalls: [
     { en: "Jumping straight to strace or restarting the service before checking basic vitals — you destroy the evidence and maybe miss a full disk.", he: "לקפוץ ישר ל-strace או לעשות restart לשירות לפני בדיקת סימנים חיוניים — אתה הורס ראיות ואולי מפספס דיסק מלא." },
     { en: "Reading the first line of vmstat/iostat as 'current'. It's the average since boot; read lines 2+.", he: "לקרוא את השורה הראשונה של vmstat/iostat כ'עכשיו'. זה ממוצע מאז ה-boot; תקרא משורה 2 והלאה." },
-    { en: "Deleting a huge log file that's still open and wondering why df doesn't change. Truncate it (: > file) or restart the writer.", he: "למחוק קובץ לוג ענק שעדיין פתוח ולתהות למה df לא משתנה. תעשה לו truncate ‏(‎: > file) או restart למי שכותב אליו." },
-    { en: "Forgetting 'st' (steal) on cloud VMs: your code didn't get slower, the neighbour got louder.", he: "לשכוח את st ‏(steal) על VMs בענן: הקוד שלך לא נהיה איטי, השכן נהיה רועש." }
+    { en: "Deleting a huge log file that's still open and wondering why df doesn't change. Truncate it (: > file) or restart the writer.", he: "למחוק קובץ לוג ענק שעדיין פתוח ולתהות למה df לא משתנה. תעשה לו truncate (: > file) או restart למי שכותב אליו." },
+    { en: "Forgetting 'st' (steal) on cloud VMs: your code didn't get slower, the neighbour got louder.", he: "לשכוח את st (steal) על VMs בענן: הקוד שלך לא נהיה איטי, השכן נהיה רועש." }
   ],
   interview: [
     {
       q: { en: "You SSH into a 'slow' Linux server. What do you run in the first 60 seconds?", he: "נכנסת ב-SSH לשרת Linux 'איטי'. מה אתה מריץ ב-60 השניות הראשונות?" },
-      a: { en: "uptime (load trend), dmesg -T | tail (OOM, IO errors), vmstat 1 (run queue, swap, iowait), top (top consumers, us/sy/wa/st), free -h (available, swap), df -h (full disks), iostat -x 1 (disk saturation), ss -s (connection counts). That narrows it to CPU, memory, disk or network before any deep dive.", he: "uptime (מגמת load), ‏dmesg -T | tail ‏(OOM, שגיאות IO), ‏vmstat 1 (תור ריצה, swap, ‏iowait), ‏top (צרכנים מובילים, us/sy/wa/st), ‏free -h ‏(available, ‏swap), ‏df -h (דיסקים מלאים), ‏iostat -x 1 (רוויית דיסק), ‏ss -s (מספר חיבורים). זה מצמצם ל-CPU, זיכרון, דיסק או רשת לפני כל צלילה לעומק." }
+      a: { en: "uptime (load trend), dmesg -T | tail (OOM, IO errors), vmstat 1 (run queue, swap, iowait), top (top consumers, us/sy/wa/st), free -h (available, swap), df -h (full disks), iostat -x 1 (disk saturation), ss -s (connection counts). That narrows it to CPU, memory, disk or network before any deep dive.", he: "uptime (מגמת load), dmesg -T | tail (OOM, שגיאות IO), vmstat 1 (תור ריצה, swap, iowait), top (צרכנים מובילים, us/sy/wa/st), free -h (available, swap), df -h (דיסקים מלאים), iostat -x 1 (רוויית דיסק), ss -s (מספר חיבורים). זה מצמצם ל-CPU, זיכרון, דיסק או רשת לפני כל צלילה לעומק." }
     },
     {
       q: { en: "df says the disk is 100% full but du only finds 30% used. Why?", he: "df אומר שהדיסק מלא ב-100% אבל du מוצא רק 30% בשימוש. למה?" },
@@ -763,34 +763,34 @@ INFRA.lessons.push({
   ],
   quiz: [
     {
-      q: { en: "top shows: 5 us, 2 sy, 45 id, 48 wa. Where do you look next?", he: "top מראה: 5 us, ‏2 sy, ‏45 id, ‏48 wa. לאן מסתכלים עכשיו?" },
+      q: { en: "top shows: 5 us, 2 sy, 45 id, 48 wa. Where do you look next?", he: "top מראה: 5 us, 2 sy, 45 id, 48 wa. לאן מסתכלים עכשיו?" },
       options: [
         { en: "Profile the app's CPU hot paths", he: "לעשות profiling ל-hot paths של ה-CPU באפליקציה" },
-        { en: "iostat -x to see which disk is saturated", he: "‏iostat -x כדי לראות איזה דיסק רווי" },
-        { en: "ss -s to count TCP connections", he: "‏ss -s כדי לספור חיבורי TCP" },
+        { en: "iostat -x to see which disk is saturated", he: "iostat -x כדי לראות איזה דיסק רווי" },
+        { en: "ss -s to count TCP connections", he: "ss -s כדי לספור חיבורי TCP" },
         { en: "Nothing, 45% idle means the box is healthy", he: "כלום, 45% idle אומר שהשרת בריא" }
       ],
       answer: 1,
-      explain: { en: "48% iowait means CPUs are idle waiting on disk IO. iostat -x shows per-device await and %util.", he: "‏48% iowait אומר שה-CPUs יושבים ומחכים ל-IO של הדיסק. ‏iostat -x מראה await ו-%util לכל דיסק." }
+      explain: { en: "48% iowait means CPUs are idle waiting on disk IO. iostat -x shows per-device await and %util.", he: "48% iowait אומר שה-CPUs יושבים ומחכים ל-IO של הדיסק. iostat -x מראה await ו-%util לכל דיסק." }
     },
     {
-      q: { en: "Your app runs in Docker but you can't reach it. ss -tlnp inside shows 127.0.0.1:3000. What's wrong?", he: "האפליקציה רצה ב-Docker ואי אפשר להגיע אליה. ‏ss -tlnp בפנים מראה ‎127.0.0.1:3000. מה הבעיה?" },
+      q: { en: "Your app runs in Docker but you can't reach it. ss -tlnp inside shows 127.0.0.1:3000. What's wrong?", he: "האפליקציה רצה ב-Docker ואי אפשר להגיע אליה. ss -tlnp בפנים מראה 127.0.0.1:3000. מה הבעיה?" },
       options: [
-        { en: "The port mapping is missing -p", he: "חסר port mapping עם ‎-p" },
+        { en: "The port mapping is missing -p", he: "חסר port mapping עם -p" },
         { en: "The firewall blocks port 3000", he: "ה-firewall חוסם את פורט 3000" },
         { en: "The app binds only to localhost inside the container; it must listen on 0.0.0.0", he: "האפליקציה מאזינה רק ל-localhost בתוך הקונטיינר; היא חייבת להאזין ל-0.0.0.0" },
         { en: "DNS is misconfigured", he: "ה-DNS מוגדר לא נכון" }
       ],
       answer: 2,
-      explain: { en: "Inside a container, 127.0.0.1 is the container's own loopback; traffic forwarded via -p arrives on its eth0. Bind to 0.0.0.0.", he: "בתוך קונטיינר, 127.0.0.1 הוא ה-loopback של הקונטיינר עצמו; traffic שמגיע דרך ‎-p נכנס דרך eth0 שלו. צריך להאזין על 0.0.0.0." }
+      explain: { en: "Inside a container, 127.0.0.1 is the container's own loopback; traffic forwarded via -p arrives on its eth0. Bind to 0.0.0.0.", he: "בתוך קונטיינר, 127.0.0.1 הוא ה-loopback של הקונטיינר עצמו; traffic שמגיע דרך -p נכנס דרך eth0 שלו. צריך להאזין על 0.0.0.0." }
     },
     {
       q: { en: "A process silently disappeared overnight with no app logs. Best first command?", he: "תהליך נעלם בלילה בשקט בלי לוגים באפליקציה. מה הפקודה הראשונה הכי טובה?" },
       options: [
-        { en: "strace -p on the dead PID", he: "‏strace -p על ה-PID המת" },
-        { en: "df -h", he: "‏df -h" },
-        { en: "ss -tlnp", he: "‏ss -tlnp" },
-        { en: "dmesg -T | grep -i -E 'killed|oom|segfault'", he: "‏dmesg -T | grep -i -E 'killed|oom|segfault'" }
+        { en: "strace -p on the dead PID", he: "strace -p על ה-PID המת" },
+        { en: "df -h", he: "df -h" },
+        { en: "ss -tlnp", he: "ss -tlnp" },
+        { en: "dmesg -T | grep -i -E 'killed|oom|segfault'", he: "dmesg -T | grep -i -E 'killed|oom|segfault'" }
       ],
       answer: 3,
       explain: { en: "If the kernel killed it (OOM) or it segfaulted, the app couldn't log anything — but the kernel did. You can't strace a dead process.", he: "אם ה-kernel הרג אותו (OOM) או שהיה segfault, האפליקציה לא הספיקה לכתוב כלום — אבל ה-kernel כן. ואי אפשר לעשות strace לתהליך מת." }
@@ -826,11 +826,11 @@ INFRA.lessons.push({
 <li><strong>Type 2 (hosted)</strong>: an app on top of a normal OS. VirtualBox, VMware Workstation, Parallels. Great for laptops and labs, extra overhead, not for production.</li></ul>
 <p>Overhead on a modern Type 1 hypervisor: typically a few % CPU. Storage and network IO used to be the expensive part; paravirtualized drivers (virtio) and dedicated hardware (AWS Nitro cards) offload most of it.</p>
 <blockquote>💡 Real world: Docker Desktop on Mac/Windows secretly runs a small Linux VM — containers need a Linux kernel, so on your laptop there's a hypervisor underneath (Apple Virtualization framework / WSL2 on Hyper-V).</blockquote>`,
-        he: `<p><strong>Hypervisor</strong> יוצר ומריץ VMs, ונותן לכל אחת CPUs וירטואליים, RAM, דיסקים וכרטיסי רשת. מעבדים מודרניים עוזרים עם הרחבות חומרה (Intel VT-x, ‏AMD-V), כך שקוד ה-guest רץ native כמעט במהירות מלאה; רק פעולות privileged נתפסות ומטופלות ע"י ה-hypervisor.</p>
-<ul><li><strong>Type 1 ‏(bare-metal)</strong>: רץ ישירות על החומרה. VMware ESXi, ‏Microsoft Hyper-V, ‏Xen, ו-<strong>KVM</strong> (מודול של ה-kernel של Linux שהופך את Linux עצמו ל-hypervisor). ‏Nitro של AWS מבוסס KVM; גם GCP משתמש ב-KVM. זה מה שמריץ את הענן.</li>
-<li><strong>Type 2 ‏(hosted)</strong>: אפליקציה מעל מערכת הפעלה רגילה. VirtualBox, ‏VMware Workstation, ‏Parallels. מעולה ללפטופים ולמעבדות, overhead נוסף, לא לפרודקשן.</li></ul>
-<p>ה-overhead על hypervisor מודרני מסוג 1: בדרך כלל כמה אחוזי CPU. IO של storage ורשת היה פעם החלק היקר; דרייברים paravirtualized ‏(virtio) וחומרה ייעודית (כרטיסי Nitro של AWS) מורידים את רוב העומס.</p>
-<blockquote>💡 מהשטח: Docker Desktop על Mac/Windows מריץ בסתר VM קטן של Linux — קונטיינרים צריכים kernel של Linux, אז על הלפטופ שלך יש hypervisor מתחת (Apple Virtualization framework / ‏WSL2 על Hyper-V).</blockquote>`
+        he: `<p><strong>Hypervisor</strong> יוצר ומריץ VMs, ונותן לכל אחת CPUs וירטואליים, RAM, דיסקים וכרטיסי רשת. מעבדים מודרניים עוזרים עם הרחבות חומרה (Intel VT-x, AMD-V), כך שקוד ה-guest רץ native כמעט במהירות מלאה; רק פעולות privileged נתפסות ומטופלות ע"י ה-hypervisor.</p>
+<ul><li><strong>Type 1 (bare-metal)</strong>: רץ ישירות על החומרה. VMware ESXi, Microsoft Hyper-V, Xen, ו-<strong>KVM</strong> (מודול של ה-kernel של Linux שהופך את Linux עצמו ל-hypervisor). Nitro של AWS מבוסס KVM; גם GCP משתמש ב-KVM. זה מה שמריץ את הענן.</li>
+<li><strong>Type 2 (hosted)</strong>: אפליקציה מעל מערכת הפעלה רגילה. VirtualBox, VMware Workstation, Parallels. מעולה ללפטופים ולמעבדות, overhead נוסף, לא לפרודקשן.</li></ul>
+<p>ה-overhead על hypervisor מודרני מסוג 1: בדרך כלל כמה אחוזי CPU. IO של storage ורשת היה פעם החלק היקר; דרייברים paravirtualized (virtio) וחומרה ייעודית (כרטיסי Nitro של AWS) מורידים את רוב העומס.</p>
+<blockquote>💡 מהשטח: Docker Desktop על Mac/Windows מריץ בסתר VM קטן של Linux — קונטיינרים צריכים kernel של Linux, אז על הלפטופ שלך יש hypervisor מתחת (Apple Virtualization framework / WSL2 על Hyper-V).</blockquote>`
       }
     },
     {
@@ -849,23 +849,23 @@ INFRA.lessons.push({
 <tr><td>Kernel</td><td>kernel משלה (guest)</td><td>חולק את ה-kernel של ה-host</td></tr>
 <tr><td>זמן עלייה</td><td>~30 שניות עד דקות</td><td>~100 ms עד שניות</td></tr>
 <tr><td>גודל</td><td>GBs (מערכת הפעלה מלאה)</td><td>MBs (אפליקציה + ספריות)</td></tr>
-<tr><td>בידוד</td><td>נאכף בחומרה, חזק</td><td>פיצ'רים של ה-kernel ‏(namespaces/cgroups), חלש יותר</td></tr>
+<tr><td>בידוד</td><td>נאכף בחומרה, חזק</td><td>פיצ'רים של ה-kernel (namespaces/cgroups), חלש יותר</td></tr>
 <tr><td>צפיפות</td><td>עשרות ל-host</td><td>מאות ל-host</td></tr>
 <tr><td>מערכת הפעלה אחרת?</td><td>כן (Windows על host של Linux)</td><td>לא — קונטיינרים של Linux צריכים kernel של Linux</td></tr></table>
-<p>הם לא מתחרים; הם <strong>נערמים</strong> אחד על השני. ה-nodes של Kubernetes שלך הם VMs ‏(EC2, ‏GCE), והקונטיינרים רצים בתוכם. ה-VM נותן לספק הענן קיר קשיח בין לקוחות; הקונטיינר נותן לך אריזה מהירה וצפופה של אפליקציות. exploit ב-kernel מתוך קונטיינר יכול להגיע ל-host; לברוח מ-VM דורש באג ב-hypervisor, שזה הרבה יותר נדיר.</p>
+<p>הם לא מתחרים; הם <strong>נערמים</strong> אחד על השני. ה-nodes של Kubernetes שלך הם VMs (EC2, GCE), והקונטיינרים רצים בתוכם. ה-VM נותן לספק הענן קיר קשיח בין לקוחות; הקונטיינר נותן לך אריזה מהירה וצפופה של אפליקציות. exploit ב-kernel מתוך קונטיינר יכול להגיע ל-host; לברוח מ-VM דורש באג ב-hypervisor, שזה הרבה יותר נדיר.</p>
 <blockquote>💡 מהשטח: AWS Lambda ו-Fargate מריצים את הקוד של כל לקוח ב-<strong>Firecracker microVMs</strong> — VMs שעולות תוך ~125 ms עם overhead של ~5 MB. הטוב משני העולמות: מהירות של קונטיינר, בידוד של VM.</blockquote>`
       }
     },
     {
-      h: { en: "vCPUs, overcommit and noisy neighbours", he: "vCPUs, ‏overcommit ו-noisy neighbours" },
+      h: { en: "vCPUs, overcommit and noisy neighbours", he: "vCPUs, overcommit ו-noisy neighbours" },
       body: {
         en: `<p>A <strong>vCPU</strong> is a thread the hypervisor schedules onto a physical core (usually one hyperthread). Hypervisors can <strong>overcommit</strong>: sell 64 vCPUs on a host with 32 hyperthreads, betting most VMs idle most of the time. Same for RAM (with ballooning and page sharing). Great for utilization, risky for performance.</p>
 <p>When everyone gets busy, you get <strong>noisy neighbours</strong>: your VM wants CPU but the physical core is serving someone else. Linux reports this as <strong>steal time</strong> (<code>st</code> in top). Steal above ~5–10% sustained = you're paying for CPU you're not getting. Shared disks and NICs have their own noisy-neighbour effects.</p>
 <p>Cloud flavours: <strong>burstable</strong> instances (AWS t3/t4g) give a baseline (e.g. 20%) plus CPU credits — run hot for too long and you're throttled to baseline. Dedicated/compute-optimized families (c7i, m7i) don't overcommit CPU. "Dedicated hosts" give you the whole box.</p>
 <blockquote>⚠️ Production tip: never run a latency-critical DB on a t3 "because it's cheap". When the credits run out at 2 PM on launch day, it drops to 20% of a vCPU.</blockquote>`,
         he: `<p><strong>vCPU</strong> הוא thread שה-hypervisor מתזמן על core פיזית (בדרך כלל hyperthread אחד). Hypervisors יכולים לעשות <strong>overcommit</strong>: למכור 64 vCPUs על host עם 32 hyperthreads, בהימור שרוב ה-VMs רוב הזמן לא עושות כלום. אותו דבר עם RAM (עם ballooning ו-page sharing). מצוין לניצולת, מסוכן לביצועים.</p>
-<p>כשכולם נהיים עסוקים, מקבלים <strong>noisy neighbours</strong>: ה-VM שלך רוצה CPU אבל ה-core הפיזית משרתת מישהו אחר. Linux מדווח על זה כ-<strong>steal time</strong> ‏(<code>st</code> ב-top). steal מעל ~5–10% לאורך זמן = אתה משלם על CPU שאתה לא מקבל. גם לדיסקים ולכרטיסי רשת משותפים יש אפקטים של שכן רועש.</p>
-<p>טעמים בענן: מכונות <strong>burstable</strong> ‏(t3/t4g ב-AWS) נותנות baseline (נגיד 20%) ועוד CPU credits — תרוץ חם יותר מדי זמן ותורד ל-baseline. משפחות dedicated/compute-optimized ‏(c7i, ‏m7i) לא עושות overcommit ל-CPU. "Dedicated hosts" נותנים לך את כל המכונה.</p>
+<p>כשכולם נהיים עסוקים, מקבלים <strong>noisy neighbours</strong>: ה-VM שלך רוצה CPU אבל ה-core הפיזית משרתת מישהו אחר. Linux מדווח על זה כ-<strong>steal time</strong> (<code>st</code> ב-top). steal מעל ~5–10% לאורך זמן = אתה משלם על CPU שאתה לא מקבל. גם לדיסקים ולכרטיסי רשת משותפים יש אפקטים של שכן רועש.</p>
+<p>טעמים בענן: מכונות <strong>burstable</strong> (t3/t4g ב-AWS) נותנות baseline (נגיד 20%) ועוד CPU credits — תרוץ חם יותר מדי זמן ותורד ל-baseline. משפחות dedicated/compute-optimized (c7i, m7i) לא עושות overcommit ל-CPU. "Dedicated hosts" נותנים לך את כל המכונה.</p>
 <blockquote>⚠️ טיפ לפרודקשן: לעולם אל תריץ DB קריטי ל-latency על t3 "כי זה זול". כשה-credits נגמרים ב-14:00 ביום ההשקה, הוא יורד ל-20% של vCPU.</blockquote>`
       }
     },
@@ -879,12 +879,12 @@ INFRA.lessons.push({
 <li><strong>Stateful, long-lived, special snowflakes</strong> — a big database on dedicated NVMe, licensed software tied to a machine, legacy apps nobody dares to containerize.</li>
 <li><strong>Hardware-level features</strong> — GPUs passthrough, SR-IOV networking, compliance requirements that demand VM boundaries.</li></ul>
 <p>Even in a fully containerized shop, you still manage VMs: they're the nodes. Know how to read their steal time and pick their instance family.</p>`,
-        he: `<p><strong>VM image</strong> ‏(AMI ב-AWS, קובץ qcow2/VMDK) הוא snapshot של דיסק שלם: מערכת הפעלה, חבילות, config. צוותים "אופים" images עם <strong>Packer</strong> כדי ש-VMs חדשות יעלו מוכנות לשרת ("golden images"), ומשתמשים ב-<strong>cloud-init</strong> ל-config ספציפי לכל instance ב-boot הראשון (hostname, מפתחות SSH, סקריפט הצטרפות ל-cluster). ‏Autoscaling groups מרימות עותקים מה-image הזה.</p>
+        he: `<p><strong>VM image</strong> (AMI ב-AWS, קובץ qcow2/VMDK) הוא snapshot של דיסק שלם: מערכת הפעלה, חבילות, config. צוותים "אופים" images עם <strong>Packer</strong> כדי ש-VMs חדשות יעלו מוכנות לשרת ("golden images"), ומשתמשים ב-<strong>cloud-init</strong> ל-config ספציפי לכל instance ב-boot הראשון (hostname, מפתחות SSH, סקריפט הצטרפות ל-cluster). Autoscaling groups מרימות עותקים מה-image הזה.</p>
 <p>VMs עדיין מנצחות כשצריך:</p>
 <ul><li><strong>בידוד multi-tenant חזק</strong> — הרצת קוד לא אמין של לקוחות שונים.</li>
 <li><strong>kernel או מערכת הפעלה אחרת</strong> — עומסי Windows, מודולי kernel מותאמים, גרסת kernel ספציפית.</li>
 <li><strong>מכונות stateful, ארוכות חיים ו"מיוחדות"</strong> — DB גדול על NVMe ייעודי, תוכנה עם רישיון שקשור למכונה, אפליקציות legacy שאף אחד לא מעז להכניס לקונטיינר.</li>
-<li><strong>פיצ'רים ברמת החומרה</strong> — GPU passthrough, ‏SR-IOV לרשת, דרישות compliance שמחייבות גבולות של VM.</li></ul>
+<li><strong>פיצ'רים ברמת החומרה</strong> — GPU passthrough, SR-IOV לרשת, דרישות compliance שמחייבות גבולות של VM.</li></ul>
 <p>גם בארגון שכולו קונטיינרים, אתה עדיין מנהל VMs: הן ה-nodes. תדע לקרוא את ה-steal time שלהן ולבחור instance family.</p>`
       }
     }
@@ -899,19 +899,19 @@ INFRA.lessons.push({
   |   Hypervisor (KVM)  |          +-----------------------+
   |   Hardware          |          | (usually itself a VM!) |`,
   handsOn: [
-    { cmd: "systemd-detect-virt", what: { en: "Are you on a VM (kvm, amazon, microsoft), in a container (docker), or on bare metal (none)?", he: "אתה על VM ‏(kvm, ‏amazon, ‏microsoft), בתוך קונטיינר (docker), או על bare metal ‏(none)?" } },
+    { cmd: "systemd-detect-virt", what: { en: "Are you on a VM (kvm, amazon, microsoft), in a container (docker), or on bare metal (none)?", he: "אתה על VM (kvm, amazon, microsoft), בתוך קונטיינר (docker), או על bare metal (none)?" } },
     { cmd: "grep -E -c 'vmx|svm' /proc/cpuinfo", what: { en: "Non-zero = the CPU exposes hardware virtualization (needed to run VMs/KVM).", he: "לא אפס = ה-CPU חושף virtualization בחומרה (נדרש כדי להריץ VMs/KVM)." } },
     { cmd: "top -bn1 | grep Cpu", what: { en: "Look at 'st' — steal time stolen by the hypervisor for other VMs.", he: "להסתכל על st — זמן שה-hypervisor 'גנב' בשביל VMs אחרות." } },
     { cmd: "multipass launch --name lab 22.04 && multipass shell lab", what: { en: "Spin up a real Ubuntu VM on your laptop in under a minute (Canonical Multipass).", he: "להרים VM אמיתית של Ubuntu על הלפטופ בפחות מדקה (Canonical Multipass)." } }
   ],
   mnemonic: {
     en: "\"VMs fake the HARDWARE, containers fake the OS.\" Type 1 sits on the metal, Type 2 sits on your desktop.",
-    he: "\"VM מזייפת את החומרה, קונטיינר מזייף את מערכת ההפעלה.\" ‏Type 1 יושב על הברזל, Type 2 יושב על הדסקטופ."
+    he: "\"VM מזייפת את החומרה, קונטיינר מזייף את מערכת ההפעלה.\" Type 1 יושב על הברזל, Type 2 יושב על הדסקטופ."
   },
   pitfalls: [
-    { en: "Assuming containers give VM-level isolation. They share the kernel; for hostile multi-tenancy use VMs, gVisor or Kata/Firecracker.", he: "להניח שקונטיינרים נותנים בידוד ברמת VM. הם חולקים kernel; ל-multi-tenancy עוין משתמשים ב-VMs, ‏gVisor או Kata/Firecracker." },
+    { en: "Assuming containers give VM-level isolation. They share the kernel; for hostile multi-tenancy use VMs, gVisor or Kata/Firecracker.", he: "להניח שקונטיינרים נותנים בידוד ברמת VM. הם חולקים kernel; ל-multi-tenancy עוין משתמשים ב-VMs, gVisor או Kata/Firecracker." },
     { en: "Running sustained workloads on burstable instances and blaming the code when CPU credits run out.", he: "להריץ עומסים קבועים על מכונות burstable ולהאשים את הקוד כשה-CPU credits נגמרים." },
-    { en: "Hand-configuring VMs via SSH (snowflake servers). Bake images or use config management so any VM can be replaced in minutes.", he: "להגדיר VMs ידנית דרך SSH ‏(snowflake servers). ‏'אופים' images או משתמשים ב-config management כדי שכל VM תהיה ניתנת להחלפה תוך דקות." }
+    { en: "Hand-configuring VMs via SSH (snowflake servers). Bake images or use config management so any VM can be replaced in minutes.", he: "להגדיר VMs ידנית דרך SSH (snowflake servers). 'אופים' images או משתמשים ב-config management כדי שכל VM תהיה ניתנת להחלפה תוך דקות." }
   ],
   interview: [
     {
@@ -933,7 +933,7 @@ INFRA.lessons.push({
         { en: "VMware Workstation", he: "VMware Workstation" }
       ],
       answer: 2,
-      explain: { en: "KVM turns the Linux kernel itself into a bare-metal hypervisor (it powers AWS Nitro and GCP). VirtualBox and Workstation are Type 2; Docker isn't a hypervisor at all.", he: "KVM הופך את ה-kernel של Linux עצמו ל-hypervisor על הברזל (הוא מריץ את AWS Nitro ו-GCP). ‏VirtualBox ו-Workstation הם Type 2; ‏Docker הוא בכלל לא hypervisor." }
+      explain: { en: "KVM turns the Linux kernel itself into a bare-metal hypervisor (it powers AWS Nitro and GCP). VirtualBox and Workstation are Type 2; Docker isn't a hypervisor at all.", he: "KVM הופך את ה-kernel של Linux עצמו ל-hypervisor על הברזל (הוא מריץ את AWS Nitro ו-GCP). VirtualBox ו-Workstation הם Type 2; Docker הוא בכלל לא hypervisor." }
     },
     {
       q: { en: "You need to run untrusted code from many customers on shared hardware. Safest choice?", he: "צריך להריץ קוד לא אמין מהרבה לקוחות על חומרה משותפת. מה הבחירה הכי בטוחה?" },
@@ -949,13 +949,13 @@ INFRA.lessons.push({
     {
       q: { en: "top on a cloud VM shows 'st' at 25%. What does it mean?", he: "top על VM בענן מראה st של 25%. מה זה אומר?" },
       options: [
-        { en: "25% of the time your vCPU wanted to run but the hypervisor gave the core to others", he: "‏25% מהזמן ה-vCPU שלך רצה לרוץ אבל ה-hypervisor נתן את ה-core לאחרים" },
-        { en: "25% of CPU is spent on storage IO", he: "‏25% מה-CPU הולך על IO של storage" },
+        { en: "25% of the time your vCPU wanted to run but the hypervisor gave the core to others", he: "25% מהזמן ה-vCPU שלך רצה לרוץ אבל ה-hypervisor נתן את ה-core לאחרים" },
+        { en: "25% of CPU is spent on storage IO", he: "25% מה-CPU הולך על IO של storage" },
         { en: "A process is stealing memory", he: "תהליך גונב זיכרון" },
-        { en: "25% of CPU is in kernel mode", he: "‏25% מה-CPU במצב kernel" }
+        { en: "25% of CPU is in kernel mode", he: "25% מה-CPU במצב kernel" }
       ],
       answer: 0,
-      explain: { en: "Steal time = CPU time taken away by the hypervisor. 25% is severe: noisy neighbours or exhausted burst credits. Kernel time is 'sy', IO wait is 'wa'.", he: "Steal time = זמן CPU שה-hypervisor לקח ממך. ‏25% זה חמור: שכנים רועשים או burst credits שנגמרו. זמן kernel זה sy, המתנה ל-IO זה wa." }
+      explain: { en: "Steal time = CPU time taken away by the hypervisor. 25% is severe: noisy neighbours or exhausted burst credits. Kernel time is 'sy', IO wait is 'wa'.", he: "Steal time = זמן CPU שה-hypervisor לקח ממך. 25% זה חמור: שכנים רועשים או burst credits שנגמרו. זמן kernel זה sy, המתנה ל-IO זה wa." }
     }
   ],
   related: ["cpu", "docker-why", "container-internals", "k8s-architecture"]
@@ -972,7 +972,7 @@ INFRA.lessons.push({
   title: { en: "Latency numbers every engineer should know", he: "מספרי latency שכל מהנדס חייב להכיר" },
   tldr: {
     en: "RAM is ~100x slower than L1 cache, SSD ~1,000x slower than RAM, and a cross-ocean round trip is ~150 ms of pure physics — design by these orders of magnitude, not by vibes.",
-    he: "RAM איטי פי ~100 מ-L1 cache, ‏SSD איטי פי ~1,000 מ-RAM, ו-round trip מעבר לאוקיינוס זה ~150 ms של פיזיקה טהורה — מתכננים לפי סדרי הגודל האלה, לא לפי תחושות בטן."
+    he: "RAM איטי פי ~100 מ-L1 cache, SSD איטי פי ~1,000 מ-RAM, ו-round trip מעבר לאוקיינוס זה ~150 ms של פיזיקה טהורה — מתכננים לפי סדרי הגודל האלה, לא לפי תחושות בטן."
   },
   analogy: {
     en: "Imagine your CPU is a chef who needs an ingredient. L1 cache: it's already in hand. RAM: walk to the fridge across the kitchen. SSD: drive to the supermarket. Disk seek: order it from abroad. A cross-continent network call: send a letter by ship and wait for the reply. If you knew the chef would ship letters across the ocean for every egg, you'd redesign the recipe — that's what caching and batching are.",
@@ -1047,8 +1047,8 @@ INFRA.lessons.push({
 <li><strong>מזרח ארה"ב ↔ אירופה</strong>: ~2.7 שנים — תואר שלם.</li>
 <li><strong>Round trip לצד השני של העולם (150 ms)</strong>: ~4.8 שנים.</li>
 <li><strong>Reboot לשרת (~דקה)</strong>: ~1,900 שנה — מאז האימפריה הרומית.</li></ul>
-<p>עכשיו ברור למה דפוס N+1 queries ‏(500 round trips ל-DB × ‏0.5 ms = ‏250 ms) כואב הרבה יותר מלולאה "איטית" על מיליון איברים בזיכרון (~מילישניות). ה-CPU שלך מבלה <em>שבוע עבודה</em> בהמתנה לכל קריאת רשת בודדת.</p>
-<blockquote>💡 מהשטח: מהירות האור בסיב אופטי היא ~200,000 ק"מ לשנייה, כלומר 1,000 ק"מ עולים ~10 ms round trip <em>לכל הפחות</em>. שום הנדסה לא מנצחת פיזיקה — רק להזיז את הדאטה קרוב יותר (CDN, ‏edge, replicas אזוריים).</blockquote>`
+<p>עכשיו ברור למה דפוס N+1 queries (500 round trips ל-DB × 0.5 ms = 250 ms) כואב הרבה יותר מלולאה "איטית" על מיליון איברים בזיכרון (~מילישניות). ה-CPU שלך מבלה <em>שבוע עבודה</em> בהמתנה לכל קריאת רשת בודדת.</p>
+<blockquote>💡 מהשטח: מהירות האור בסיב אופטי היא ~200,000 ק"מ לשנייה, כלומר 1,000 ק"מ עולים ~10 ms round trip <em>לכל הפחות</em>. שום הנדסה לא מנצחת פיזיקה — רק להזיז את הדאטה קרוב יותר (CDN, edge, replicas אזוריים).</blockquote>`
       }
     },
     {
@@ -1062,8 +1062,8 @@ INFRA.lessons.push({
 <li><strong>Latency budgets.</strong> If your SLO is p99 &lt; 200 ms, and the user is 150 ms away, you have ~50 ms for everything else — put a region or CDN closer.</li></ul>
 <blockquote>⚠️ Production tip: cross-AZ traffic is not only slower (~1–2 ms) but also <strong>billed</strong> (~$0.01/GB each way on AWS). Chatty services spread across AZs can cost real money.</blockquote>`,
         he: `<p>המספרים האלה הופכים ויכוחי ארכיטקטורה לחשבון. כללים פרקטיים שיוצאים מהם:</p>
-<ul><li><strong>תאחד קריאות רשת (batching).</strong> query אחד שמחזיר 500 שורות מנצח 500 queries. אותו דבר ב-Redis: ‏<code>MGET</code>/pipelining במקום 500 פקודות <code>GET</code>.</li>
-<li><strong>Cache קרוב לצרכן.</strong> cache בתוך התהליך (~100 ns) &gt; ‏Redis באותו AZ ‏(~0.5 ms) &gt; ‏DB עם קריאות דיסק (ms) &gt; ‏cross-region (עשרות ms).</li>
+<ul><li><strong>תאחד קריאות רשת (batching).</strong> query אחד שמחזיר 500 שורות מנצח 500 queries. אותו דבר ב-Redis: <code>MGET</code>/pipelining במקום 500 פקודות <code>GET</code>.</li>
+<li><strong>Cache קרוב לצרכן.</strong> cache בתוך התהליך (~100 ns) &gt; Redis באותו AZ (~0.5 ms) &gt; DB עם קריאות דיסק (ms) &gt; cross-region (עשרות ms).</li>
 <li><strong>Microservices פטפטניים מכפילים latency.</strong> בקשה שעוברת ברצף דרך 6 שירותים ב-2 ms כל אחד מבלה 12 ms רק על hops, לפני שעשתה עבודה כלשהי. תריץ במקביל קריאות בלתי תלויות.</li>
 <li><strong>קריאות סינכרוניות — בתוך region אחד.</strong> קריאה סינכרונית cross-region ב-hot path מוסיפה 70–150 ms לכל בקשה של משתמש. עדיף לשכפל דאטה אסינכרונית.</li>
 <li><strong>Latency budgets.</strong> אם ה-SLO שלך הוא p99 &lt; 200 ms, והמשתמש נמצא 150 ms ממך, נשארו לך ~50 ms לכל השאר — תשים region או CDN קרוב יותר.</li></ul>
@@ -1083,26 +1083,26 @@ INFRA.lessons.push({
   150ms antipodal |##########`,
   handsOn: [
     { cmd: "ping -c 5 1.1.1.1", what: { en: "Measure your round trip to a nearby anycast edge (often single-digit ms).", he: "למדוד round trip ל-edge קרוב עם anycast (לרוב ms בודדים)." } },
-    { cmd: "curl -o /dev/null -s -w 'dns:%{time_namelookup} connect:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}\\n' https://example.com", what: { en: "Break a request into DNS, TCP connect, TLS handshake and time-to-first-byte.", he: "לפרק בקשה ל-DNS, ‏TCP connect, ‏TLS handshake ו-time-to-first-byte." } },
+    { cmd: "curl -o /dev/null -s -w 'dns:%{time_namelookup} connect:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}\\n' https://example.com", what: { en: "Break a request into DNS, TCP connect, TLS handshake and time-to-first-byte.", he: "לפרק בקשה ל-DNS, TCP connect, TLS handshake ו-time-to-first-byte." } },
     { cmd: "redis-cli --latency -h localhost", what: { en: "See sub-millisecond latency to a local Redis; compare with a remote one.", he: "לראות latency של פחות ממילישנייה ל-Redis מקומי; להשוות ל-Redis מרוחק." } }
   ],
   mnemonic: {
     en: "\"1, 100, 100K, 500K, 150M\" (ns): L1, RAM, SSD, same-DC, other side of the planet. Or: heartbeat, coffee, delivery, work week, a degree.",
-    he: "\"1, 100, 100K, 500K, 150M\" (ns): ‏L1, ‏RAM, ‏SSD, אותו DC, הצד השני של העולם. או: פעימת לב, נס קפה, משלוח, שבוע עבודה, תואר."
+    he: "\"1, 100, 100K, 500K, 150M\" (ns): L1, RAM, SSD, אותו DC, הצד השני של העולם. או: פעימת לב, נס קפה, משלוח, שבוע עבודה, תואר."
   },
   pitfalls: [
-    { en: "N+1 queries: looping over 1,000 items and calling the DB for each. 1,000 × 0.5 ms = 500 ms of pure waiting.", he: "N+1 queries: לולאה על 1,000 איברים וקריאה ל-DB לכל אחד. ‏1,000 × ‏0.5 ms = ‏500 ms של המתנה טהורה." },
+    { en: "N+1 queries: looping over 1,000 items and calling the DB for each. 1,000 × 0.5 ms = 500 ms of pure waiting.", he: "N+1 queries: לולאה על 1,000 איברים וקריאה ל-DB לכל אחד. 1,000 × 0.5 ms = 500 ms של המתנה טהורה." },
     { en: "Putting the app in one region and its database in another 'for now'. Every query pays a 60-150 ms round trip.", he: "לשים את האפליקציה ב-region אחד ואת הדאטאבייס באחר 'בינתיים'. כל query משלם round trip של 60-150 ms." },
     { en: "Micro-optimizing CPU code while the request spends 95% of its time in network hops.", he: "לעשות micro-optimization לקוד CPU כשהבקשה מבלה 95% מהזמן ב-hops ברשת." }
   ],
   interview: [
     {
       q: { en: "Roughly how much slower is a same-datacenter network round trip than a RAM access?", he: "בערך פי כמה round trip ברשת באותו datacenter איטי יותר מגישה ל-RAM?" },
-      a: { en: "About 5,000x: ~100 ns for RAM vs ~0.5 ms for a network round trip. That's why in-process caches and batching matter so much, and why chatty service-to-service calls dominate latency.", he: "בערך פי 5,000: ‏~100 ns ל-RAM מול ~0.5 ms ל-round trip ברשת. בגלל זה cache בתוך התהליך ו-batching חשובים כל כך, ובגלל זה קריאות פטפטניות בין שירותים שולטות ב-latency." }
+      a: { en: "About 5,000x: ~100 ns for RAM vs ~0.5 ms for a network round trip. That's why in-process caches and batching matter so much, and why chatty service-to-service calls dominate latency.", he: "בערך פי 5,000: ~100 ns ל-RAM מול ~0.5 ms ל-round trip ברשת. בגלל זה cache בתוך התהליך ו-batching חשובים כל כך, ובגלל זה קריאות פטפטניות בין שירותים שולטות ב-latency." }
     },
     {
       q: { en: "Users in Israel complain your US-West-hosted app is slow even though server time is 20 ms. Why, and what do you do?", he: "משתמשים בישראל מתלוננים שהאפליקציה שמאוחסנת ב-US-West איטית, למרות שזמן השרת הוא 20 ms. למה, ומה עושים?" },
-      a: { en: "Physics: ~150 ms per round trip, and a fresh HTTPS page load needs several (TCP, TLS, request, assets). Serve static content via a CDN, terminate TLS at the edge, keep connections alive, and for dynamic data consider a closer region (e.g. Europe or il-central-1) with replicated data.", he: "פיזיקה: ~150 ms לכל round trip, וטעינת עמוד HTTPS חדש דורשת כמה כאלה (TCP, ‏TLS, הבקשה, ה-assets). להגיש תוכן סטטי מ-CDN, לסיים TLS ב-edge, לשמור חיבורים פתוחים (keep-alive), ולדאטה דינמי לשקול region קרוב יותר (אירופה או il-central-1) עם דאטה משוכפל." }
+      a: { en: "Physics: ~150 ms per round trip, and a fresh HTTPS page load needs several (TCP, TLS, request, assets). Serve static content via a CDN, terminate TLS at the edge, keep connections alive, and for dynamic data consider a closer region (e.g. Europe or il-central-1) with replicated data.", he: "פיזיקה: ~150 ms לכל round trip, וטעינת עמוד HTTPS חדש דורשת כמה כאלה (TCP, TLS, הבקשה, ה-assets). להגיש תוכן סטטי מ-CDN, לסיים TLS ב-edge, לשמור חיבורים פתוחים (keep-alive), ולדאטה דינמי לשקול region קרוב יותר (אירופה או il-central-1) עם דאטה משוכפל." }
     }
   ],
   quiz: [
@@ -1115,7 +1115,7 @@ INFRA.lessons.push({
         { en: "1 year", he: "שנה" }
       ],
       answer: 1,
-      explain: { en: "RAM ≈ 100 ns ≈ 100x L1. 100 seconds ≈ 1.5 minutes. A day is closer to an NVMe read.", he: "RAM ≈ ‏100 ns ≈ פי 100 מ-L1. ‏100 שניות ≈ דקה וחצי. יום זה יותר קרוב לקריאה מ-NVMe." }
+      explain: { en: "RAM ≈ 100 ns ≈ 100x L1. 100 seconds ≈ 1.5 minutes. A day is closer to an NVMe read.", he: "RAM ≈ 100 ns ≈ פי 100 מ-L1. 100 שניות ≈ דקה וחצי. יום זה יותר קרוב לקריאה מ-NVMe." }
     },
     {
       q: { en: "A page makes 200 sequential DB queries at 0.5 ms each plus 10 ms of rendering. What's the biggest win?", he: "עמוד מבצע 200 queries רצופים ל-DB ב-0.5 ms כל אחד ועוד 10 ms של רינדור. מה השיפור הכי גדול?" },
@@ -1126,7 +1126,7 @@ INFRA.lessons.push({
         { en: "Enabling HTTP/2", he: "להפעיל HTTP/2" }
       ],
       answer: 2,
-      explain: { en: "200 × 0.5 ms = 100 ms of network waiting vs 10 ms rendering. Removing round trips cuts ~100 ms; nothing else comes close.", he: "‏200 × ‏0.5 ms = ‏100 ms של המתנה לרשת מול 10 ms רינדור. ביטול ה-round trips חוסך ~100 ms; שום דבר אחר לא מתקרב." }
+      explain: { en: "200 × 0.5 ms = 100 ms of network waiting vs 10 ms rendering. Removing round trips cuts ~100 ms; nothing else comes close.", he: "200 × 0.5 ms = 100 ms של המתנה לרשת מול 10 ms רינדור. ביטול ה-round trips חוסך ~100 ms; שום דבר אחר לא מתקרב." }
     },
     {
       q: { en: "What's the theoretical minimum round trip over fiber between two points 3,000 km apart?", he: "מה ה-round trip המינימלי התאורטי בסיב אופטי בין שתי נקודות במרחק 3,000 ק\"מ?" },
@@ -1137,7 +1137,7 @@ INFRA.lessons.push({
         { en: "~300 ms", he: "~300 ms" }
       ],
       answer: 0,
-      explain: { en: "Light in fiber ≈ 200,000 km/s → 6,000 km round trip ≈ 30 ms. Real routes add more (non-straight paths, routers).", he: "אור בסיב ≈ ‏200,000 ק\"מ לשנייה ← round trip של 6,000 ק\"מ ≈ ‏30 ms. מסלולים אמיתיים מוסיפים עוד (לא בקו ישר, נתבים)." }
+      explain: { en: "Light in fiber ≈ 200,000 km/s → 6,000 km round trip ≈ 30 ms. Real routes add more (non-straight paths, routers).", he: "אור בסיב ≈ 200,000 ק\"מ לשנייה ← round trip של 6,000 ק\"מ ≈ 30 ms. מסלולים אמיתיים מוסיפים עוד (לא בקו ישר, נתבים)." }
     }
   ],
   related: ["storage-io", "memory", "net-osi-tcpip"]
@@ -1149,7 +1149,7 @@ INFRA.lessons.push({
   { term: "Hyperthreading (SMT)", def: { en: "Exposes one physical core as two logical CPUs sharing execution units; ~15-30% extra throughput, not 2x.", he: "חושף core פיזית אחת כשני CPUs לוגיים שחולקים יחידות ביצוע; ~15-30% throughput נוסף, לא פי 2." }, lesson: "cpu" },
   { term: "Context switch", def: { en: "The kernel saving one thread's state and loading another's on a CPU; costs microseconds plus cache pollution.", he: "ה-kernel שומר מצב של thread אחד וטוען של אחר על CPU; עולה מיקרו-שניות ועוד 'זיהום' של ה-cache." }, lesson: "cpu" },
   { term: "Load average", def: { en: "Average number of runnable + uninterruptible (IO-blocked) tasks over 1/5/15 minutes; compare to core count.", he: "ממוצע מספר המשימות שמוכנות לרוץ + חסומות על IO, על פני 1/5/15 דקות; משווים למספר הליבות." }, lesson: "cpu" },
-  { term: "Millicore", def: { en: "1/1000 of a CPU; Kubernetes CPU unit (500m = half a CPU).", he: "‏1/1000 של CPU; יחידת ה-CPU של Kubernetes ‏(500m = חצי CPU)." }, lesson: "cpu" },
+  { term: "Millicore", def: { en: "1/1000 of a CPU; Kubernetes CPU unit (500m = half a CPU).", he: "1/1000 של CPU; יחידת ה-CPU של Kubernetes (500m = חצי CPU)." }, lesson: "cpu" },
   { term: "CPU throttling", def: { en: "CFS quota pausing a cgroup that used its CPU budget for the current 100 ms period; causes latency spikes.", he: "ה-CFS quota עוצר cgroup שגמר את תקציב ה-CPU שלו ל-period הנוכחי של 100 ms; גורם לקפיצות latency." }, lesson: "cpu" },
   { term: "RSS", def: { en: "Resident Set Size: memory of a process physically in RAM right now.", he: "Resident Set Size: הזיכרון של תהליך שנמצא פיזית ב-RAM כרגע." }, lesson: "memory" },
   { term: "Page cache", def: { en: "Kernel cache of file contents in otherwise-free RAM; reclaimable on demand.", he: "cache של ה-kernel לתוכן קבצים ב-RAM שאחרת היה פנוי; משתחרר לפי דרישה." }, lesson: "memory" },
@@ -1157,12 +1157,12 @@ INFRA.lessons.push({
   { term: "OOM killer", def: { en: "Kernel mechanism that SIGKILLs a process when memory (host or cgroup) is exhausted; shows as exit 137.", he: "מנגנון של ה-kernel ששולח SIGKILL לתהליך כשנגמר הזיכרון (ב-host או ב-cgroup); מופיע כ-exit 137." }, lesson: "memory" },
   { term: "IOPS", def: { en: "Input/output operations per second a storage device can serve.", he: "מספר פעולות קלט/פלט בשנייה שמכשיר storage יכול לשרת." }, lesson: "storage-io" },
   { term: "iowait", def: { en: "% of time CPUs sat idle while disk IO was outstanding; high = disk bottleneck.", he: "אחוז הזמן שה-CPUs היו idle בזמן שהיה IO פתוח לדיסק; גבוה = צוואר בקבוק בדיסק." }, lesson: "storage-io" },
-  { term: "Object storage", def: { en: "Flat key-to-blob storage over HTTP (S3, GCS, Azure Blob): huge, durable, cheap, higher latency.", he: "אחסון שטוח של key ל-blob על HTTP ‏(S3, ‏GCS, ‏Azure Blob): ענק, עמיד, זול, latency גבוה יותר." }, lesson: "storage-io" },
+  { term: "Object storage", def: { en: "Flat key-to-blob storage over HTTP (S3, GCS, Azure Blob): huge, durable, cheap, higher latency.", he: "אחסון שטוח של key ל-blob על HTTP (S3, GCS, Azure Blob): ענק, עמיד, זול, latency גבוה יותר." }, lesson: "storage-io" },
   { term: "SIGTERM", def: { en: "Signal 15: polite, catchable request to shut down; sent by docker stop and Kubernetes.", he: "Signal 15: בקשה מנומסת לסגירה שאפשר לתפוס; נשלח ע\"י docker stop ו-Kubernetes." }, lesson: "processes-linux" },
   { term: "SIGKILL", def: { en: "Signal 9: immediate, uncatchable kill by the kernel; exit code 137.", he: "Signal 9: הריגה מיידית ע\"י ה-kernel שאי אפשר לתפוס; exit code 137." }, lesson: "processes-linux" },
   { term: "File descriptor", def: { en: "Per-process integer handle to an open file, socket or pipe; limited by ulimit -n.", he: "מספר שמזהה קובץ, socket או pipe פתוח בתהליך; מוגבל ע\"י ulimit -n." }, lesson: "processes-linux" },
-  { term: "Hypervisor", def: { en: "Software that runs VMs; Type 1 on bare metal (KVM, ESXi), Type 2 on a host OS (VirtualBox).", he: "תוכנה שמריצה VMs; ‏Type 1 על הברזל (KVM, ‏ESXi), ‏Type 2 מעל מערכת הפעלה (VirtualBox)." }, lesson: "vms" },
+  { term: "Hypervisor", def: { en: "Software that runs VMs; Type 1 on bare metal (KVM, ESXi), Type 2 on a host OS (VirtualBox).", he: "תוכנה שמריצה VMs; Type 1 על הברזל (KVM, ESXi), Type 2 מעל מערכת הפעלה (VirtualBox)." }, lesson: "vms" },
   { term: "Steal time", def: { en: "CPU time a VM wanted but the hypervisor gave to other guests ('st' in top).", he: "זמן CPU שה-VM רצתה אבל ה-hypervisor נתן ל-guests אחרים (st ב-top)." }, lesson: "vms" },
   { term: "strace", def: { en: "Linux tool that traces every system call a process makes; the 'MRI' for stuck processes.", he: "כלי Linux שעוקב אחרי כל system call שתהליך עושה; ה-MRI לתהליכים תקועים." }, lesson: "linux-toolkit" },
-  { term: "Round-trip time (RTT)", def: { en: "Time for a packet to go to a destination and back; ~0.5 ms in a DC, ~80 ms US-Europe.", he: "הזמן שלוקח לפקטה להגיע ליעד ולחזור; ~0.5 ms בתוך DC, ‏~80 ms ארה\"ב-אירופה." }, lesson: "latency-numbers" }
+  { term: "Round-trip time (RTT)", def: { en: "Time for a packet to go to a destination and back; ~0.5 ms in a DC, ~80 ms US-Europe.", he: "הזמן שלוקח לפקטה להגיע ליעד ולחזור; ~0.5 ms בתוך DC, ~80 ms ארה\"ב-אירופה." }, lesson: "latency-numbers" }
 ].forEach(g => INFRA.glossary.push(Object.assign({ track: "foundations" }, g)));

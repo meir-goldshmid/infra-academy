@@ -175,7 +175,7 @@ Thread start order: [B, C, A]
 Output: "firstsecondthird"`,
   hints: [
     { en: "Each step is a one-time \"gate\": second() must wait until first() finished, third() until second() finished. You need two gates.", he: "כל שלב הוא \"שער\" חד-פעמי: second() מחכה עד ש-first() סיים, ו-third() עד ש-second() סיים. צריך שני שערים." },
-    { en: "A gate that opens once and stays open is an Event (Python), a CountDownLatch(1) (Java), or a closed channel (Go). A Semaphore(0) also works: release() opens it once.", he: "שער שנפתח פעם אחת ונשאר פתוח הוא Event ב-Python, ‏CountDownLatch(1) ב-Java, או channel סגור ב-Go. גם Semaphore(0) עובד: release() פותח אותו פעם אחת." },
+    { en: "A gate that opens once and stays open is an Event (Python), a CountDownLatch(1) (Java), or a closed channel (Go). A Semaphore(0) also works: release() opens it once.", he: "שער שנפתח פעם אחת ונשאר פתוח הוא Event ב-Python, CountDownLatch(1) ב-Java, או channel סגור ב-Go. גם Semaphore(0) עובד: release() פותח אותו פעם אחת." },
     { en: "Why not a plain boolean flag? Busy-waiting burns a core, and in Java/Go a non-volatile, non-atomic flag has no happens-before edge: the waiter may never see the write.", he: "למה לא flag בוליאני רגיל? Busy-waiting שורף core, וב-Java או Go ל-flag שהוא לא volatile ולא atomic אין happens-before: ה-thread שמחכה אולי אף פעם לא יראה את הכתיבה." }
   ],
   solution: String.raw`import threading
@@ -245,7 +245,7 @@ class Foo:
 <ul>
 <li><strong>Event / CountDownLatch(1) / channel סגור</strong>: נפתח פעם אחת ונשאר פתוח. thread שמגיע <em>אחרי</em> שהשער נפתח עובר ישר. לכן אין בעיה של signal שהלך לאיבוד, גם אם C מתחיל אחרון.</li>
 <li><strong>Semaphore(0)</strong>: <code>release()</code> ב-first, ו-<code>acquire()</code> ב-second. נכון כאן, אבל semaphore הוא מונה, לא latch: אם שני thread-ים היו מחכים על אותה קשת, רק אחד היה עובר. תבחר primitive שהמשמעות שלו מתאימה לבעיה.</li>
-<li><strong>Memory visibility</strong> הוא החצי הנסתר של השאלה. ה-primitives האלה יוצרים קשת <em>happens-before</em>: כל מה ש-thread A כתב לפני <code>set()</code>/<code>countDown()</code>/<code>close()</code> נראה ל-thread B אחרי ש-<code>wait()</code>/<code>await()</code>/<code>&lt;-ch</code> חוזר. ל-boolean רגיל אין הבטחה כזאת ב-Java או ב-Go: הקומפיילר יכול להוציא את הקריאה מהלולאה, והלולאה תסתובב לנצח. ב-Java, ‏<code>volatile</code> פותר את ה-visibility, אבל busy-waiting עדיין מבזבז core.</li>
+<li><strong>Memory visibility</strong> הוא החצי הנסתר של השאלה. ה-primitives האלה יוצרים קשת <em>happens-before</em>: כל מה ש-thread A כתב לפני <code>set()</code>/<code>countDown()</code>/<code>close()</code> נראה ל-thread B אחרי ש-<code>wait()</code>/<code>await()</code>/<code>&lt;-ch</code> חוזר. ל-boolean רגיל אין הבטחה כזאת ב-Java או ב-Go: הקומפיילר יכול להוציא את הקריאה מהלולאה, והלולאה תסתובב לנצח. ב-Java, <code>volatile</code> פותר את ה-visibility, אבל busy-waiting עדיין מבזבז core.</li>
 </ul>
 <p>תזכיר גם מה <em>לא</em> לעשות: <code>sleep(0.1)</code> "ליתר ביטחון" הוא flaky test שמחכה לקרות. ו-<code>join()</code> עובד רק אם thread אחד שולט באחרים, והבעיה לא מאפשרת את זה. רקע: <a href="#/lesson/pr-concurrency-parallelism">concurrency מול parallelism</a>.</p>`
   },
@@ -543,7 +543,7 @@ class Solution:
 <ul>
 <li><strong>מקביליות חסומה.</strong> thread לכל URL היה פותח אלפי sockets, ומביא עליך rate limiting או OOM kill. ב-Python: <code>ThreadPoolExecutor(max_workers=16)</code>. ב-Go: goroutines זולים, אז מריצים בחופשיות אבל חוסמים את ה-<em>fetch</em> עם channel עם buffer שמשמש כ-semaphore.</li>
 <li><strong>סריקה בדיוק פעם אחת.</strong> <code>if url not in visited: visited.add(url)</code> הוא check-then-act. עם הרבה כותבים הוא חייב להיות תחת mutex (גרסת ה-Go), או <code>ConcurrentHashMap.newKeySet().add(url)</code> ב-Java, שערך ההחזרה שלו אומר באופן אטומי אם ניצחת. גרסת ה-Python עוקפת את הבעיה בתכנון: ה-workers רק סורקים, וה-thread המתאם הוא <strong>הכותב היחיד</strong> של <code>visited</code>. מסמנים בזמן התזמון, לא בסיום. אחרת דף שמקושר מ-10 דפים ייסרק 10 פעמים.</li>
-<li><strong>זיהוי סיום.</strong> תור ריק לא אומר שסיימנו: worker שנמצא באמצע <code>getUrls</code> אולי עומד להוסיף 50 URLs. צריך מונה של משימות פתוחות. ב-Python: ה-set בשם <code>pending</code> של futures. כשהוא ריק, שום דבר כבר לא יכול לייצר עוד עבודה. ב-Go: ‏<code>WaitGroup</code>, והפרט הקריטי הוא לקרוא ל-<code>wg.Add(1)</code> בשביל הילד <em>לפני</em> שה-<code>Done()</code> של האב רץ, כך שהמונה אף פעם לא נוגע באפס כשעוד יש עבודה.</li>
+<li><strong>זיהוי סיום.</strong> תור ריק לא אומר שסיימנו: worker שנמצא באמצע <code>getUrls</code> אולי עומד להוסיף 50 URLs. צריך מונה של משימות פתוחות. ב-Python: ה-set בשם <code>pending</code> של futures. כשהוא ריק, שום דבר כבר לא יכול לייצר עוד עבודה. ב-Go: <code>WaitGroup</code>, והפרט הקריטי הוא לקרוא ל-<code>wg.Add(1)</code> בשביל הילד <em>לפני</em> שה-<code>Done()</code> של האב רץ, כך שהמונה אף פעם לא נוגע באפס כשעוד יש עבודה.</li>
 </ul>
 <p>בדיקת hostname: משווים את <code>urlsplit(u).hostname</code>, לא prefix של מחרוזת. <code>http://news.example.org.evil.com</code> מתחיל באותו prefix.</p>`
   },
@@ -589,7 +589,7 @@ Deadlock with naive code:
   every philosopher runs  lock(left); lock(right)
   all 5 grab their left fork at once -> everyone waits for the right one forever`,
   hints: [
-    { en: "A deadlock needs all four Coffman conditions at once: mutual exclusion, hold-and-wait, no preemption, circular wait. Which one is easiest to break here?", he: "Deadlock צריך את ארבעת תנאי Coffman בבת אחת: mutual exclusion, ‏hold-and-wait, ‏no preemption, ‏circular wait. איזה מהם הכי קל לשבור כאן?" },
+    { en: "A deadlock needs all four Coffman conditions at once: mutual exclusion, hold-and-wait, no preemption, circular wait. Which one is easiest to break here?", he: "Deadlock צריך את ארבעת תנאי Coffman בבת אחת: mutual exclusion, hold-and-wait, no preemption, circular wait. איזה מהם הכי קל לשבור כאן?" },
     { en: "Circular wait: give every fork a global number and always lock the lower-numbered fork first. A cycle in the wait-for graph becomes impossible.", he: "Circular wait: תן לכל מזלג מספר גלובלי ותמיד תנעל קודם את המזלג עם המספר הנמוך. מעגל בגרף ההמתנה הופך לבלתי אפשרי." },
     { en: "Alternatives: a semaphore that lets at most 4 philosophers reach for forks at the same time, or one global lock (correct but only one philosopher eats at a time).", he: "חלופות: semaphore שנותן רק ל-4 פילוסופים לכל היותר לנסות לקחת מזלגות בו זמנית, או lock גלובלי אחד (נכון, אבל רק פילוסוף אחד אוכל בכל רגע)." }
   ],
@@ -670,7 +670,7 @@ class DiningPhilosophers:
 <li><strong>Mutual exclusion</strong>: מזלג מוחזק על ידי פילוסוף אחד בכל רגע. (כאן זה מובנה בבעיה.)</li>
 <li><strong>Hold and wait</strong>: פילוסוף מחזיק מזלג אחד ומחכה לשני.</li>
 <li><strong>No preemption</strong>: אי אפשר לקחת מזלג ממי שמחזיק בו.</li>
-<li><strong>Circular wait</strong>: ‏P0 מחכה ל-P1, שמחכה ל-P2, וכן הלאה, עד מישהו שמחכה ל-P0.</li>
+<li><strong>Circular wait</strong>: P0 מחכה ל-P1, שמחכה ל-P2, וכן הלאה, עד מישהו שמחכה ל-P0.</li>
 </ol>
 <p>שובר אחד מהם, ו-deadlock הופך לבלתי אפשרי. הכי נקי זה <strong>lock ordering</strong>, ששובר את ה-circular wait: ממספרים כל lock ותמיד נועלים בסדר עולה. פילוסופים 0 עד 3 לוקחים קודם את המזלג השמאלי; פילוסוף 4 (מזלגות 4 ו-0) לוקח קודם את מזלג 0. מעגל היה דורש שמישהו יחזיק מזלג עם מספר גבוה ויחכה לנמוך, והכלל אוסר את זה.</p>
 <ul>
@@ -683,7 +683,7 @@ class DiningPhilosophers:
   complexity: "Time O(1) per call (plus waiting); Space O(1) (5 locks)",
   whyInfra: {
     en: "Every system that takes more than one lock faces this. Databases: two transactions updating rows A and B in opposite orders deadlock; PostgreSQL and InnoDB detect the cycle and kill one (<code>ERROR: deadlock detected</code>), and the standard fix is to update rows in a consistent order (e.g. by primary key). The Linux kernel documents lock ordering rules and checks them at runtime with <code>lockdep</code>. Money transfers between two accounts lock both accounts in id order. In Go, <code>fatal error: all goroutines are asleep - deadlock!</code> is the runtime telling you that you built the dining philosophers.",
-    he: "כל מערכת שלוקחת יותר מ-lock אחד פוגשת את זה. בבסיסי נתונים: שתי טרנזקציות שמעדכנות שורות A ו-B בסדר הפוך נתקעות ב-deadlock. PostgreSQL ו-InnoDB מזהים את המעגל והורגים אחת מהן (<code>ERROR: deadlock detected</code>), והתיקון הסטנדרטי הוא לעדכן שורות בסדר עקבי (למשל לפי primary key). ה-kernel של לינוקס מתעד כללי lock ordering ובודק אותם בזמן ריצה עם <code>lockdep</code>. העברת כסף בין שני חשבונות נועלת את שניהם לפי סדר ה-id. וב-Go, ‏<code>fatal error: all goroutines are asleep - deadlock!</code> זה ה-runtime שאומר לך שבנית את בעיית הפילוסופים."
+    he: "כל מערכת שלוקחת יותר מ-lock אחד פוגשת את זה. בבסיסי נתונים: שתי טרנזקציות שמעדכנות שורות A ו-B בסדר הפוך נתקעות ב-deadlock. PostgreSQL ו-InnoDB מזהים את המעגל והורגים אחת מהן (<code>ERROR: deadlock detected</code>), והתיקון הסטנדרטי הוא לעדכן שורות בסדר עקבי (למשל לפי primary key). ה-kernel של לינוקס מתעד כללי lock ordering ובודק אותם בזמן ריצה עם <code>lockdep</code>. העברת כסף בין שני חשבונות נועלת את שניהם לפי סדר ה-id. וב-Go, <code>fatal error: all goroutines are asleep - deadlock!</code> זה ה-runtime שאומר לך שבנית את בעיית הפילוסופים."
   },
   followUps: [
     { q: { en: "Your service deadlocks in production once a week. How do you find which locks?", he: "השירות שלך נכנס ל-deadlock ב-production פעם בשבוע. איך מוצאים אילו locks?" },
@@ -713,7 +713,7 @@ INFRA.problems.push({
 <ol>
 <li>קודם תן את הגרסה הנכונה הכי פשוטה.</li>
 <li>אחר כך תגרום לה לגדול: תסביר למה read-write lock <em>לא</em> עוזר ל-LRU קלאסי, ותבנה גרסה שבה thread-ים שנוגעים במפתחות שונים לא מתחרים זה בזה.</li>
-<li>תדון בקירובים (CLOCK, ‏sampled LRU) ובמה מוותרים.</li>
+<li>תדון בקירובים (CLOCK, sampled LRU) ובמה מוותרים.</li>
 </ol>`
   },
   examples: `cache = ShardedLRUCache(capacity=4, shards=2)
@@ -725,7 +725,7 @@ put(e)          # e's shard is full -> evicts that shard's LRU
 # never block each other.`,
   hints: [
     { en: "Simplest correct answer: an ordinary LRU (hashmap + doubly linked list, or OrderedDict) with one mutex around every operation. Now count: what fraction of operations are writes to shared state?", he: "התשובה הנכונה הכי פשוטה: LRU רגיל (hashmap ועוד doubly linked list, או OrderedDict) עם mutex אחד סביב כל פעולה. עכשיו תספור: איזה חלק מהפעולות הן כתיבות ל-state משותף?" },
-    { en: "All of them. A get() moves the node to the head of the list: a hit is a write. So a read lock on get() is a data race, and a RW lock degrades to an exclusive lock.", he: "כולן. ‏get() מזיז את ה-node לראש הרשימה: hit הוא כתיבה. לכן read lock על get() הוא data race, ו-RW lock מתדרדר ל-lock בלעדי." },
+    { en: "All of them. A get() moves the node to the head of the list: a hit is a write. So a read lock on get() is a data race, and a RW lock degrades to an exclusive lock.", he: "כולן. get() מזיז את ה-node לראש הרשימה: hit הוא כתיבה. לכן read lock על get() הוא data race, ו-RW lock מתדרדר ל-lock בלעדי." },
     { en: "Split the cache into N independent shards by hash(key) % N, each with its own lock and its own LRU list (lock striping). Or make a hit cheaper than list surgery: just set a \"referenced\" bit (CLOCK).", he: "תחלק את ה-cache ל-N shards עצמאיים לפי hash(key) % N, לכל אחד lock משלו ורשימת LRU משלו (lock striping). או תהפוך hit לזול יותר מניתוח של רשימה: רק מדליקים bit של \"referenced\" (CLOCK)." }
   ],
   solution: String.raw`import threading
@@ -829,20 +829,20 @@ class ClockCache:
 </ul>
 <p>The insight to say out loud: <strong>exact LRU is a global total order updated on every read; that is fundamentally a serialization point.</strong> Every scalable cache trades a bit of eviction accuracy for parallel reads. Also keep the expensive part out of the lock: on a miss, load from the DB <em>outside</em> the lock and deduplicate concurrent misses for the same key (single-flight).</p>`,
     he: `<p><strong>שלב 1: lock גלובלי אחד.</strong> LRU רגיל (ראה <a href="#/interview/code/lru-cache">LRU Cache</a>) עם mutex סביב <code>get</code> ו-<code>put</code> הוא נכון, וכל critical section הוא O(1). לכמה thread-ים זה בסדר. במיליון פעולות לשנייה על 64 thread-ים, כל פעולה עוברת דרך cache line אחד, וה-lock הופך לצוואר הבקבוק.</p>
-<p><strong>למה read-write lock לא עוזר.</strong> RW locks משתלמים כשקריאות לא משנות כלום. ב-LRU, ‏<code>get</code> מזיז את ה-node לראש הרשימה: hit הוא כתיבה. אם מריצים <code>get</code> תחת read lock, שני קוראים משנים את אותה linked list באותו זמן ומשחיתים אותה: nodes הולכים לאיבוד, נוצרים מעגלים, וה-cache גדל מעבר ל-capacity. ‏<code>LinkedHashMap(accessOrder=true)</code> של Java מבהיר בדיוק את המלכודת הזאת: ה-<code>get()</code> שלו הוא שינוי מבני. כשכל פעולה צריכה את ה-write lock, ‏RW lock הוא סתם mutex איטי יותר.</p>
+<p><strong>למה read-write lock לא עוזר.</strong> RW locks משתלמים כשקריאות לא משנות כלום. ב-LRU, <code>get</code> מזיז את ה-node לראש הרשימה: hit הוא כתיבה. אם מריצים <code>get</code> תחת read lock, שני קוראים משנים את אותה linked list באותו זמן ומשחיתים אותה: nodes הולכים לאיבוד, נוצרים מעגלים, וה-cache גדל מעבר ל-capacity. <code>LinkedHashMap(accessOrder=true)</code> של Java מבהיר בדיוק את המלכודת הזאת: ה-<code>get()</code> שלו הוא שינוי מבני. כשכל פעולה צריכה את ה-write lock, RW lock הוא סתם mutex איטי יותר.</p>
 <p><strong>שלב 2: lock striping (חלוקה ל-shards).</strong> מחלקים את ה-cache ל-N LRUs עצמאיים לפי <code>hash(key) % N</code>, לכל אחד lock משלו. שני thread-ים מתחרים רק כשהמפתחות שלהם נופלים לאותו shard, אז עם 16 עד 64 shards ה-contention יורד בערך פי N. המחיר: ה-eviction הוא LRU <em>לכל shard</em>. מפתח קצת פחות טרי ב-shard קר יכול לשרוד, בזמן שמפתח טרי יותר ב-shard חם מפונה. עם hash טוב והרבה מפתחות, ההבדל ב-hit rate בדרך כלל זניח. ככה עובדים ה-cache של Guava (segments, כמו ה-<code>ConcurrentHashMap</code> הישן של Java 7) ו-Memcached (LRU לכל slab class, עם lock משלו).</p>
 <p><strong>שלב 3: לגרום ל-hit לעלות פחות מניתוח של רשימה.</strong></p>
 <ul>
-<li><strong>CLOCK</strong> (second chance): הרשומות יושבות במערך מעגלי עם bit של \"referenced\". ‏hit רק מדליק את ה-bit (ב-Java, ב-Go או ב-C++, זו כתיבה אטומית relaxed: בלי lock במסלול החם). ה-eviction מזיז \"מחוג\": bit דלוק מכובה (הזדמנות שנייה), וה-bit הכבוי הראשון הוא הקורבן. ה-buffer pool של PostgreSQL (clock sweep עם מונה שימוש קטן) וה-page cache של לינוקס (רשימות active/inactive) משתמשים בגרסאות של זה.</li>
-<li><strong>Sampled LRU</strong> (Redis): אין רשימה בכלל. כל מפתח שומר שעון גישה אחרונה של 24 bits. ב-eviction דוגמים <code>maxmemory-samples</code> מפתחות אקראיים (ברירת מחדל 5) ומפנים את הישן ביותר, עם pool קטן של מועמדים טובים בין סבבים. אפס pointers למפתח, ‏O(samples) לכל פינוי.</li>
-<li><strong>Buffered recency</strong> (Caffeine ב-Java): קריאות נרשמות ל-ring buffers מחולקים שמותר להם לאבד רשומות, ומשוחזרות על רשימת ה-LRU ב-batches תחת tryLock. ‏Hits אף פעם לא מחכים ל-lock של ה-eviction; אם buffer מלא, עדכון recency פשוט נזרק.</li>
+<li><strong>CLOCK</strong> (second chance): הרשומות יושבות במערך מעגלי עם bit של \"referenced\". hit רק מדליק את ה-bit (ב-Java, ב-Go או ב-C++, זו כתיבה אטומית relaxed: בלי lock במסלול החם). ה-eviction מזיז \"מחוג\": bit דלוק מכובה (הזדמנות שנייה), וה-bit הכבוי הראשון הוא הקורבן. ה-buffer pool של PostgreSQL (clock sweep עם מונה שימוש קטן) וה-page cache של לינוקס (רשימות active/inactive) משתמשים בגרסאות של זה.</li>
+<li><strong>Sampled LRU</strong> (Redis): אין רשימה בכלל. כל מפתח שומר שעון גישה אחרונה של 24 bits. ב-eviction דוגמים <code>maxmemory-samples</code> מפתחות אקראיים (ברירת מחדל 5) ומפנים את הישן ביותר, עם pool קטן של מועמדים טובים בין סבבים. אפס pointers למפתח, O(samples) לכל פינוי.</li>
+<li><strong>Buffered recency</strong> (Caffeine ב-Java): קריאות נרשמות ל-ring buffers מחולקים שמותר להם לאבד רשומות, ומשוחזרות על רשימת ה-LRU ב-batches תחת tryLock. Hits אף פעם לא מחכים ל-lock של ה-eviction; אם buffer מלא, עדכון recency פשוט נזרק.</li>
 </ul>
 <p>התובנה שכדאי להגיד בקול: <strong>LRU מדויק הוא סדר מלא וגלובלי שמתעדכן בכל קריאה, ולכן הוא בהגדרה נקודת סריאליזציה.</strong> כל cache שגדל טוב מוותר על קצת דיוק ב-eviction בשביל קריאות במקביל. ועוד דבר: את החלק היקר מוציאים מה-lock. ב-miss טוענים מה-DB <em>מחוץ</em> ל-lock, ומאחדים misses מקבילים לאותו מפתח (single-flight).</p>`
   },
   complexity: "Time O(1) per op for sharded LRU; CLOCK get O(1), put O(1) amortized (one lap worst case); Space O(capacity)",
   whyInfra: {
     en: "Cache servers live and die by this trade-off. Redis avoids locks entirely by being single-threaded for commands and uses sampled LRU to avoid per-key pointers. Memcached is multithreaded with segmented LRUs per slab class and, to cut lock traffic, bumps an item to the head at most once every 60 seconds. Kernel and database buffer pools (Linux page cache, PostgreSQL <code>shared_buffers</code>) use CLOCK variants because a hit must cost almost nothing. Inside services, Caffeine, Guava and Go's <code>ristretto</code> (sampled TinyLFU with lossy buffers) exist because a <code>synchronized</code> LinkedHashMap falls over at high QPS, showing up as high p99 latency with low CPU and threads <code>BLOCKED</code> on one monitor.",
-    he: "שרתי cache חיים ומתים לפי ה-trade-off הזה. Redis נמנע מ-locks לגמרי כי הוא single-threaded בהרצת פקודות, ומשתמש ב-sampled LRU כדי לחסוך pointers לכל מפתח. Memcached הוא multithreaded עם LRUs מחולקים לכל slab class, וכדי להוריד את התנועה על ה-locks הוא מקדם item לראש הרשימה לכל היותר פעם ב-60 שניות. Buffer pools של kernel ושל בסיסי נתונים (ה-page cache של לינוקס, ‏<code>shared_buffers</code> של PostgreSQL) משתמשים בגרסאות של CLOCK, כי hit חייב לעלות כמעט כלום. בתוך שירותים, Caffeine, ‏Guava ו-<code>ristretto</code> של Go (sampled TinyLFU עם buffers שמותר להם לאבד) קיימים כי LinkedHashMap עם <code>synchronized</code> קורס ב-QPS גבוה. זה נראה כמו p99 latency גבוה עם CPU נמוך ו-thread-ים במצב <code>BLOCKED</code> על monitor אחד."
+    he: "שרתי cache חיים ומתים לפי ה-trade-off הזה. Redis נמנע מ-locks לגמרי כי הוא single-threaded בהרצת פקודות, ומשתמש ב-sampled LRU כדי לחסוך pointers לכל מפתח. Memcached הוא multithreaded עם LRUs מחולקים לכל slab class, וכדי להוריד את התנועה על ה-locks הוא מקדם item לראש הרשימה לכל היותר פעם ב-60 שניות. Buffer pools של kernel ושל בסיסי נתונים (ה-page cache של לינוקס, <code>shared_buffers</code> של PostgreSQL) משתמשים בגרסאות של CLOCK, כי hit חייב לעלות כמעט כלום. בתוך שירותים, Caffeine, Guava ו-<code>ristretto</code> של Go (sampled TinyLFU עם buffers שמותר להם לאבד) קיימים כי LinkedHashMap עם <code>synchronized</code> קורס ב-QPS גבוה. זה נראה כמו p99 latency גבוה עם CPU נמוך ו-thread-ים במצב <code>BLOCKED</code> על monitor אחד."
   },
   followUps: [
     { q: { en: "1,000 threads miss on the same hot key at once. What happens and how do you fix it?", he: "1,000 thread-ים מקבלים miss על אותו מפתח חם בבת אחת. מה קורה ואיך מתקנים?" },

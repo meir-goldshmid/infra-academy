@@ -14,7 +14,7 @@ window.INFRA.designs.push({
   },
   clarify: [
     { en: "How big is the catalog and how often does it change? (assume 50M products, ~5M price/stock updates per day, full re-index weekly)",
-      he: "כמה גדול הקטלוג וכמה הוא משתנה? (נניח 50M מוצרים, ‏~5M עדכוני מחיר ומלאי ביום, ‏re-index מלא פעם בשבוע)" },
+      he: "כמה גדול הקטלוג וכמה הוא משתנה? (נניח 50M מוצרים, ~5M עדכוני מחיר ומלאי ביום, re-index מלא פעם בשבוע)" },
     { en: "Search QPS at peak, and is autocomplete a separate budget? (assume 5K search QPS, 30K autocomplete QPS on Black Friday)",
       he: "כמה QPS של search ב-peak, ול-autocomplete יש תקציב נפרד? (נניח 5K QPS של search ו-30K QPS של autocomplete ב-Black Friday)" },
     { en: "How fresh must results be? Is a 5-second lag after a price change OK, but showing an out-of-stock item as buyable not OK?",
@@ -38,9 +38,9 @@ window.INFRA.designs.push({
   ],
   nonFunctional: [
     { en: "Search p99 ≤ 200 ms, autocomplete p99 ≤ 50 ms end to end.",
-      he: "Search ב-p99 עד 200ms, ‏autocomplete ב-p99 עד 50ms מקצה לקצה." },
+      he: "Search ב-p99 עד 200ms, autocomplete ב-p99 עד 50ms מקצה לקצה." },
     { en: "99.95% availability; search down = revenue down, so degrade (stale results, fewer facets) instead of failing.",
-      he: "Availability של 99.95%; ‏search למטה = הכנסות למטה, אז עדיף להתדרדר (תוצאות ישנות, פחות facets) מאשר ליפול." },
+      he: "Availability של 99.95%; search למטה = הכנסות למטה, אז עדיף להתדרדר (תוצאות ישנות, פחות facets) מאשר ליפול." },
     { en: "Eventual consistency with the catalog is fine (seconds), but the checkout must re-validate price and stock against the DB.",
       he: "Eventual consistency מול הקטלוג מקובל (שניות), אבל ה-checkout חייב לאמת מחדש מחיר ומלאי מול ה-DB." },
     { en: "Full re-index of 50M documents in a few hours without downtime.",
@@ -56,12 +56,12 @@ window.INFRA.designs.push({
 <li><strong>Re-index</strong>: 50M docs at ~20K docs/s with bulk API ≈ <strong>~45 minutes</strong> (plus enrichment time) into a new index.</li>
 </ul>`,
     he: `<ul>
-<li><strong>גודל אינדקס</strong>: ‏50M מוצרים × ~2KB של JSON מאונדקס (שם, attributes, facets) ≈ <strong>100GB</strong> של מקור; ה-inverted index וה-doc values בערך מכפילים ← ~200GB ל-primary. עם replica אחת ← <strong>~400GB</strong> בדיסק.</li>
-<li><strong>Sharding</strong>: יעד של 20-40GB ל-shard (ההמלצה של Elastic) ← ‏200GB ÷ 30GB ≈ <strong>6-8 primaries</strong>; בוחרים 8 כדי שיתפזרו שווה על ה-data nodes.</li>
-<li><strong>עומס שאילתות</strong>: ‏5K QPS של search × fan-out ל-8 shards = ‏40K שאילתות shard בשנייה. Data node עם 16 vCPU מטפל בערך ב-1-2K שאילתות shard מורכבות בשנייה ← שווה ערך CPU של 25-40 nodes, אז מוסיפים replicas (3 עותקים לכל shard) כדי לפזר קריאות: למשל <strong>12-16 data nodes</strong> של 16 vCPU ו-64GB.</li>
-<li><strong>Autocomplete</strong>: ‏30K QPS אבל זעיר — אינדקס קטן נפרד של ~5M מחרוזות חיפוש פופולריות ושמות מוצרים (~2GB) כולו ב-RAM, או אפילו שירות trie בזיכרון.</li>
-<li><strong>עדכונים</strong>: ‏5M עדכונים ביום ≈ ‏60 בשנייה בממוצע, ‏peaks של ~2K בשנייה בשינוי מחירים גורף. Bulk indexing עם refresh של שנייה זול; העלות האמיתית היא segment merges.</li>
-<li><strong>Re-index</strong>: ‏50M מסמכים ב-~20K מסמכים בשנייה עם ה-bulk API ≈ <strong>~45 דקות</strong> (ועוד זמן enrichment) לאינדקס חדש.</li>
+<li><strong>גודל אינדקס</strong>: 50M מוצרים × ~2KB של JSON מאונדקס (שם, attributes, facets) ≈ <strong>100GB</strong> של מקור; ה-inverted index וה-doc values בערך מכפילים ← ~200GB ל-primary. עם replica אחת ← <strong>~400GB</strong> בדיסק.</li>
+<li><strong>Sharding</strong>: יעד של 20-40GB ל-shard (ההמלצה של Elastic) ← 200GB ÷ 30GB ≈ <strong>6-8 primaries</strong>; בוחרים 8 כדי שיתפזרו שווה על ה-data nodes.</li>
+<li><strong>עומס שאילתות</strong>: 5K QPS של search × fan-out ל-8 shards = 40K שאילתות shard בשנייה. Data node עם 16 vCPU מטפל בערך ב-1-2K שאילתות shard מורכבות בשנייה ← שווה ערך CPU של 25-40 nodes, אז מוסיפים replicas (3 עותקים לכל shard) כדי לפזר קריאות: למשל <strong>12-16 data nodes</strong> של 16 vCPU ו-64GB.</li>
+<li><strong>Autocomplete</strong>: 30K QPS אבל זעיר — אינדקס קטן נפרד של ~5M מחרוזות חיפוש פופולריות ושמות מוצרים (~2GB) כולו ב-RAM, או אפילו שירות trie בזיכרון.</li>
+<li><strong>עדכונים</strong>: 5M עדכונים ביום ≈ 60 בשנייה בממוצע, peaks של ~2K בשנייה בשינוי מחירים גורף. Bulk indexing עם refresh של שנייה זול; העלות האמיתית היא segment merges.</li>
+<li><strong>Re-index</strong>: 50M מסמכים ב-~20K מסמכים בשנייה עם ה-bulk API ≈ <strong>~45 דקות</strong> (ועוד זמן enrichment) לאינדקס חדש.</li>
 </ul>`
   },
   api: `GET /v1/search?q=running+shoes&brand=nike,adidas&price=200-600&size=43&sort=relevance&page_size=24&cursor=...
@@ -125,7 +125,7 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
          query + click logs --> Kafka --> hourly job (popular queries, CTR, LTR training)`,
   deepDives: [
     {
-      h: { en: "Indexing pipeline: CDC, not dual writes", he: "Pipeline של indexing: ‏CDC, לא dual writes" },
+      h: { en: "Indexing pipeline: CDC, not dual writes", he: "Pipeline של indexing: CDC, לא dual writes" },
       body: {
         en: `<p>The tempting design is "when the catalog service writes to Postgres, it also writes to Elasticsearch". That's a <strong>dual write</strong>: if the ES call fails or the process crashes between the two writes, search silently diverges from the DB, forever.</p>
 <p>Instead: <strong>Debezium reads the Postgres WAL</strong> and publishes every committed row change to Kafka, keyed by <code>product_id</code>. Ordering per product is preserved (same partition), nothing committed is lost, and the catalog team doesn't know search exists.</p>
@@ -140,13 +140,13 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
 <ul>
 <li><strong>Enrichment</strong>: מסמך search הוא denormalized (מוצר + מחיר + מלאי + נתיב קטגוריה + פופולריות). Job של Flink או consumer מחזיק את ה-state האחרון לכל מפתח ומוציא מסמך מלא ל-topic <strong>compacted</strong> בשם <code>search.docs</code>. בזכות ה-compaction אפשר לבנות אינדקס חדש ע"י replay של ה-topic מ-offset 0.</li>
 <li><strong>Indexing אידמפוטנטי ומסודר</strong>: משתמשים ב-<code>product_id</code> כ-<code>_id</code> וב-<code>version_type=external</code> עם ה-<code>updated_at</code> או ה-LSN מהמקור, כך ש-retry מאוחר לעולם לא דורס מידע חדש יותר.</li>
-<li><strong>טריות</strong>: ‏WAL ← Kafka ‏(~100ms) + enrich ‏(~500ms) + bulk flush ‏(עד שנייה) + <code>refresh_interval=1s</code> ← בדרך כלל <strong>2-3 שניות</strong> מקצה לקצה. תמדוד את זה: תוציא metric של lag מ-"commit ב-DB" עד "ניתן לחיפוש".</li>
+<li><strong>טריות</strong>: WAL ← Kafka (~100ms) + enrich (~500ms) + bulk flush (עד שנייה) + <code>refresh_interval=1s</code> ← בדרך כלל <strong>2-3 שניות</strong> מקצה לקצה. תמדוד את זה: תוציא metric של lag מ-"commit ב-DB" עד "ניתן לחיפוש".</li>
 <li><strong>מלאי זה מקרה מיוחד</strong>: ה-search יכול להיות כמה שניות מאחור, אבל ה-checkout חייב לבדוק מלאי בטרנזקציה. למוצרים שאזלו, מסננים <code>in_stock:true</code> כברירת מחדל ומקבלים חלון קטנטן של false positives.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Cluster layout, shards and zero-downtime re-index", he: "מבנה ה-cluster, ‏shards ו-re-index בלי downtime" },
+      h: { en: "Cluster layout, shards and zero-downtime re-index", he: "מבנה ה-cluster, shards ו-re-index בלי downtime" },
       body: {
         en: `<ul>
 <li><strong>Node roles</strong>: 3 dedicated master nodes (small, quorum for cluster state), data nodes spread across 3 AZs with <code>cluster.routing.allocation.awareness.attributes: zone</code> so a primary and its replicas never share an AZ, and optionally coordinating-only nodes to absorb the scatter-gather merge work.</li>
@@ -160,9 +160,9 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
   { "add":    { "index": "products_v42", "alias": "products" } } ] }</pre>
 <p>Keep v41 for a day as an instant rollback (swap the alias back).</p>`,
         he: `<ul>
-<li><strong>תפקידי nodes</strong>: ‏3 master nodes ייעודיים (קטנים, quorum ל-cluster state), ‏data nodes מפוזרים על 3 AZs עם <code>cluster.routing.allocation.awareness.attributes: zone</code> כך ש-primary וה-replicas שלו לעולם לא באותו AZ, ואופציונלית coordinating nodes שסופגים את עבודת ה-merge של ה-scatter-gather.</li>
+<li><strong>תפקידי nodes</strong>: 3 master nodes ייעודיים (קטנים, quorum ל-cluster state), data nodes מפוזרים על 3 AZs עם <code>cluster.routing.allocation.awareness.attributes: zone</code> כך ש-primary וה-replicas שלו לעולם לא באותו AZ, ואופציונלית coordinating nodes שסופגים את עבודת ה-merge של ה-scatter-gather.</li>
 <li><strong>מספר shards</strong>: אי אפשר לשנות primaries בלי re-index, אז מתכננים לצמיחה של ~שנתיים. יותר מדי shards קטנים מבזבזים heap (כל shard הוא אינדקס Lucene עם overhead משלו) ומוסיפים latency של fan-out; מעט מדי shards גדולים הופכים recovery לאיטי (להזיז shard של 100GB לוקח הרבה דקות).</li>
-<li><strong>Replicas משרתים קריאות</strong>: מעלים את מספר ה-replicas כדי להגדיל QPS; ‏adaptive replica selection שולח כל שאילתת shard לעותק הכי פחות עמוס.</li>
+<li><strong>Replicas משרתים קריאות</strong>: מעלים את מספר ה-replicas כדי להגדיל QPS; adaptive replica selection שולח כל שאילתת shard לעותק הכי פחות עמוס.</li>
 <li><strong>Re-index בלי downtime</strong> (שינוי mapping או analyzer): יוצרים <code>products_v42</code>, ממלאים אותו מה-topic ה-compacted בזמן שה-pipeline החי כותב <em>לשתי</em> הגרסאות, מוודאים ספירת מסמכים ומריצים בדיקת relevance עם shadow traffic, ואז מחליפים את ה-alias באופן אטומי:</li>
 </ul>
 <pre>POST _aliases
@@ -173,7 +173,7 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
       }
     },
     {
-      h: { en: "Relevance: BM25, business signals and learning to rank", he: "Relevance: ‏BM25, ‏signals עסקיים ו-learning to rank" },
+      h: { en: "Relevance: BM25, business signals and learning to rank", he: "Relevance: BM25, signals עסקיים ו-learning to rank" },
       body: {
         en: `<p>Ranking is a pipeline, cheapest first:</p>
 <ol>
@@ -184,11 +184,11 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
 <p>Measure with <strong>offline</strong> metrics (NDCG@10 on judged query sets) and <strong>online</strong> A/B tests (search conversion, zero-result rate, click position). "Zero results" queries are the cheapest wins: add synonyms, spelling correction, fall back to OR-matching.</p>`,
         he: `<p>ה-ranking הוא pipeline, מהזול ליקר:</p>
 <ol>
-<li><strong>Retrieval + BM25</strong>: ‏<code>multi_match</code> על <code>title^3, brand^2, attributes, description</code> עם <code>fuzziness: AUTO</code>. ה-analyzers חשובים יותר מכל דבר אחר: עברית צריכה analyzer מורפולוגי (תחיליות כמו ה/ב/ל שמחוברות למילה) או לפחות n-grams; ה-synonyms מופעלים בזמן השאילתה כדי שאפשר יהיה לשנות אותם בלי re-index.</li>
-<li><strong>Boosts עסקיים</strong>: ‏<code>function_score</code> עם <code>log1p(sales_30d)</code>, דירוג, וקנס למוצר שאזל. שומרים על boosts קטנים, אחרת רב-מכר מנצח התאמה מדויקת.</li>
-<li><strong>Re-rank ל-top-K</strong>: לוקחים את ה-200 הראשונים ומדרגים מחדש עם מודל <strong>learning-to-rank</strong> ‏(LambdaMART או XGBoost על features כמו ציון BM25, ‏CTR לשאילתה הזו, מחיר מול החציון בקטגוריה). אופציונלית מוסיפים רגל של vector retrieval (סמנטי) וממזגים עם BM25 בעזרת reciprocal rank fusion — <em>hybrid search</em>.</li>
+<li><strong>Retrieval + BM25</strong>: <code>multi_match</code> על <code>title^3, brand^2, attributes, description</code> עם <code>fuzziness: AUTO</code>. ה-analyzers חשובים יותר מכל דבר אחר: עברית צריכה analyzer מורפולוגי (תחיליות כמו ה/ב/ל שמחוברות למילה) או לפחות n-grams; ה-synonyms מופעלים בזמן השאילתה כדי שאפשר יהיה לשנות אותם בלי re-index.</li>
+<li><strong>Boosts עסקיים</strong>: <code>function_score</code> עם <code>log1p(sales_30d)</code>, דירוג, וקנס למוצר שאזל. שומרים על boosts קטנים, אחרת רב-מכר מנצח התאמה מדויקת.</li>
+<li><strong>Re-rank ל-top-K</strong>: לוקחים את ה-200 הראשונים ומדרגים מחדש עם מודל <strong>learning-to-rank</strong> (LambdaMART או XGBoost על features כמו ציון BM25, CTR לשאילתה הזו, מחיר מול החציון בקטגוריה). אופציונלית מוסיפים רגל של vector retrieval (סמנטי) וממזגים עם BM25 בעזרת reciprocal rank fusion — <em>hybrid search</em>.</li>
 </ol>
-<p>מודדים עם metrics <strong>offline</strong> ‏(NDCG@10 על סט שאילתות מתויג) ו-A/B tests <strong>online</strong> (המרה מ-search, שיעור אפס תוצאות, מיקום הקליק). שאילתות עם אפס תוצאות הן הניצחונות הכי זולים: להוסיף synonyms, תיקון איות, ו-fallback להתאמת OR.</p>`
+<p>מודדים עם metrics <strong>offline</strong> (NDCG@10 על סט שאילתות מתויג) ו-A/B tests <strong>online</strong> (המרה מ-search, שיעור אפס תוצאות, מיקום הקליק). שאילתות עם אפס תוצאות הן הניצחונות הכי זולים: להוסיף synonyms, תיקון איות, ו-fallback להתאמת OR.</p>`
       }
     },
     {
@@ -202,8 +202,8 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
 </ul>`,
         he: `<ul>
 <li><strong>מסלול נפרד, אינדקס נפרד</strong>: לעולם לא מריצים שאילתת מוצרים מלאה על כל הקשה. מציעים מתוך אינדקס קטן של שאילתות פופולריות (מה-logs, מסוננות מקללות ומשאילתות עם אפס תוצאות) ועוד שמות מוצרים ומותגים.</li>
-<li><strong>מבנה נתונים</strong>: ה-<code>completion</code> suggester של ES ‏(FST שמוחזק בזיכרון — חיפושי prefix במיקרו-שניות) או שדות <code>search_as_you_type</code> עם edge n-grams (גמיש יותר, התאמה באמצע מילה, קצת יותר איטי). ב-QPS גבוה מאוד, שירות trie ייעודי בזיכרון לפי prefix עם top 10 מחושב מראש הוא הכי מהיר.</li>
-<li><strong>בצד הלקוח</strong>: ‏debounce של 100-150ms, ביטול בקשות שבדרך, ו-cache של prefixes בדפדפן. עושים cache ל-prefixes פופולריים ב-CDN ל-60 שניות — "i", ‏"ip", ‏"iph" זהים לכולם (אלא אם יש התאמה אישית).</li>
+<li><strong>מבנה נתונים</strong>: ה-<code>completion</code> suggester של ES (FST שמוחזק בזיכרון — חיפושי prefix במיקרו-שניות) או שדות <code>search_as_you_type</code> עם edge n-grams (גמיש יותר, התאמה באמצע מילה, קצת יותר איטי). ב-QPS גבוה מאוד, שירות trie ייעודי בזיכרון לפי prefix עם top 10 מחושב מראש הוא הכי מהיר.</li>
+<li><strong>בצד הלקוח</strong>: debounce של 100-150ms, ביטול בקשות שבדרך, ו-cache של prefixes בדפדפן. עושים cache ל-prefixes פופולריים ב-CDN ל-60 שניות — "i", "ip", "iph" זהים לכולם (אלא אם יש התאמה אישית).</li>
 <li><strong>Ranking</strong>: לפי תדירות השאילתה × CTR, עם דעיכה על פני 7 ימים, כך שטרנדים ("חולצת מונדיאל") עולים מהר ונעלמים.</li>
 </ul>`
       }
@@ -211,31 +211,31 @@ Autocomplete index: popular_queries(text, locale, count_7d, ctr) rebuilt hourly 
   ],
   tradeoffs: [
     { en: "Refresh interval vs indexing throughput: 1 s gives near-real-time search but creates many small segments; 30 s during bulk re-index is much cheaper.",
-      he: "Refresh interval מול throughput של indexing: שנייה אחת נותנת search כמעט בזמן אמת אבל יוצרת הרבה segments קטנים; ‏30 שניות בזמן re-index גורף זול בהרבה." },
+      he: "Refresh interval מול throughput של indexing: שנייה אחת נותנת search כמעט בזמן אמת אבל יוצרת הרבה segments קטנים; 30 שניות בזמן re-index גורף זול בהרבה." },
     { en: "Denormalized docs are fast to query but a brand rename touches millions of docs; normalized lookups at query time are slower.",
       he: "מסמכים denormalized מהירים לשאילתה, אבל שינוי שם של מותג נוגע במיליוני מסמכים; lookups מנורמלים בזמן השאילתה איטיים יותר." },
     { en: "More shards = more parallelism and faster re-index, but more fan-out per query and more heap overhead.",
       he: "יותר shards = יותר מקביליות ו-re-index מהיר יותר, אבל יותר fan-out לכל שאילתה ויותר overhead של heap." },
     { en: "Managed (Elastic Cloud, Amazon OpenSearch, Algolia) vs self-hosted on K8s: managed saves on-call pain; self-hosted gives control over plugins (Hebrew analyzers) and cost at scale.",
-      he: "Managed ‏(Elastic Cloud, ‏Amazon OpenSearch, ‏Algolia) מול self-hosted על K8s: ‏managed חוסך כאב של on-call; ‏self-hosted נותן שליטה על plugins (analyzers לעברית) ועל העלות ב-scale." }
+      he: "Managed (Elastic Cloud, Amazon OpenSearch, Algolia) מול self-hosted על K8s: managed חוסך כאב של on-call; self-hosted נותן שליטה על plugins (analyzers לעברית) ועל העלות ב-scale." }
   ],
   followUps: [
     { q: { en: "A merchant changes 2M prices at once and search latency spikes. What happened and how do you protect queries?",
            he: "סוחר משנה 2M מחירים בבת אחת וה-latency של ה-search קופץ. מה קרה ואיך מגינים על השאילתות?" },
       a: { en: "The indexing burst competes with queries for CPU and disk: bulk requests, refreshes and especially segment merges. Fixes: throttle the indexer (consumer lag is fine — freshness degrades gracefully), use partial updates for price only, temporarily raise refresh_interval, isolate write load with separate indexing-heavy nodes or (in OpenSearch) segment replication so replicas don't re-index, and alert on search p99 rather than indexing speed.",
-           he: "ה-burst של indexing מתחרה עם השאילתות על CPU ודיסק: בקשות bulk, ‏refreshes ובעיקר segment merges. פתרונות: לעשות throttle ל-indexer (lag של ה-consumer זה בסדר — הטריות מתדרדרת בעדינות), להשתמש ב-partial updates רק למחיר, להעלות זמנית את ה-refresh_interval, לבודד עומס כתיבה עם nodes ייעודיים או (ב-OpenSearch) ‏segment replication כדי שה-replicas לא יאנדקסו מחדש, ולהתריע על p99 של search ולא על מהירות indexing." } },
+           he: "ה-burst של indexing מתחרה עם השאילתות על CPU ודיסק: בקשות bulk, refreshes ובעיקר segment merges. פתרונות: לעשות throttle ל-indexer (lag של ה-consumer זה בסדר — הטריות מתדרדרת בעדינות), להשתמש ב-partial updates רק למחיר, להעלות זמנית את ה-refresh_interval, לבודד עומס כתיבה עם nodes ייעודיים או (ב-OpenSearch) segment replication כדי שה-replicas לא יאנדקסו מחדש, ולהתריע על p99 של search ולא על מהירות indexing." } },
     { q: { en: "How do you paginate to page 500 of results?",
            he: "איך עושים pagination לעמוד 500 של התוצאות?" },
       a: { en: "You mostly don't: from+size is capped (index.max_result_window = 10,000) because every shard must return from+size hits to the coordinator. For deep scrolling use search_after with a point-in-time (PIT) and a stable sort (score, product_id). For exports use the scroll/PIT APIs offline. Product-wise, nobody reads page 500 — better filters beat deep pagination.",
-           he: "בעיקרון לא עושים: from+size מוגבל (index.max_result_window = 10,000) כי כל shard צריך להחזיר from+size תוצאות ל-coordinator. ל-scroll עמוק משתמשים ב-search_after עם point-in-time ‏(PIT) ומיון יציב (score, ‏product_id). לייצוא משתמשים ב-scroll או PIT offline. מבחינת מוצר, אף אחד לא קורא את עמוד 500 — filters טובים יותר עדיפים על pagination עמוק." } },
+           he: "בעיקרון לא עושים: from+size מוגבל (index.max_result_window = 10,000) כי כל shard צריך להחזיר from+size תוצאות ל-coordinator. ל-scroll עמוק משתמשים ב-search_after עם point-in-time (PIT) ומיון יציב (score, product_id). לייצוא משתמשים ב-scroll או PIT offline. מבחינת מוצר, אף אחד לא קורא את עמוד 500 — filters טובים יותר עדיפים על pagination עמוק." } },
     { q: { en: "How would you add semantic search (\"shoes for a rainy hike\")?",
            he: "איך היית מוסיף search סמנטי (\"נעליים לטיול בגשם\")?" },
       a: { en: "Embed product text with an embedding model at index time (in the enricher, batched), store a dense_vector/knn_vector field with an HNSW index, and embed the query at search time (~10-20 ms with a small model, cached for popular queries). Run BM25 and kNN in parallel and fuse with reciprocal rank fusion, then LTR re-rank. Watch memory: 50M × 768 dims × 4 bytes ≈ 150 GB, so quantize (int8 → ~40 GB) or embed only the top-selling subset.",
-           he: "מייצרים embedding לטקסט המוצר עם embedding model בזמן indexing (ב-enricher, ב-batches), שומרים שדה dense_vector או knn_vector עם אינדקס HNSW, ומייצרים embedding לשאילתה בזמן החיפוש (~10-20ms עם מודל קטן, עם cache לשאילתות פופולריות). מריצים BM25 ו-kNN במקביל, ממזגים עם reciprocal rank fusion, ואז re-rank עם LTR. שים לב לזיכרון: ‏50M × 768 ממדים × 4 בייט ≈ ‏150GB, אז עושים quantization ‏(int8 ← ~40GB) או embedding רק לתת-קבוצה של רבי-המכר." } },
+           he: "מייצרים embedding לטקסט המוצר עם embedding model בזמן indexing (ב-enricher, ב-batches), שומרים שדה dense_vector או knn_vector עם אינדקס HNSW, ומייצרים embedding לשאילתה בזמן החיפוש (~10-20ms עם מודל קטן, עם cache לשאילתות פופולריות). מריצים BM25 ו-kNN במקביל, ממזגים עם reciprocal rank fusion, ואז re-rank עם LTR. שים לב לזיכרון: 50M × 768 ממדים × 4 בייט ≈ 150GB, אז עושים quantization (int8 ← ~40GB) או embedding רק לתת-קבוצה של רבי-המכר." } },
     { q: { en: "The cluster goes red: one primary shard is unassigned. What do you check and what do users see?",
-           he: "ה-cluster נהיה red: ‏primary shard אחד לא משויך. מה בודקים ומה המשתמשים רואים?" },
+           he: "ה-cluster נהיה red: primary shard אחד לא משויך. מה בודקים ומה המשתמשים רואים?" },
       a: { en: "Users get partial results (queries succeed with _shards.failed > 0 unless allow_partial_search_results=false) and writes to that shard fail. Check GET _cluster/allocation/explain: usually a node died with no replica in another AZ, disk watermark (90% high) blocked allocation, or allocation awareness has nowhere valid to place it. Recover by freeing disk/adding nodes; worst case rebuild from the compacted Kafka topic. Prevent with ≥1 replica across AZs and disk alerts at 75%.",
-           he: "המשתמשים מקבלים תוצאות חלקיות (השאילתות מצליחות עם _shards.failed > 0, אלא אם allow_partial_search_results=false) וכתיבות ל-shard הזה נכשלות. בודקים GET _cluster/allocation/explain: בדרך כלל node מת בלי replica ב-AZ אחר, ה-disk watermark ‏(90% high) חסם allocation, או שה-allocation awareness לא מוצא מקום חוקי. משחזרים ע\"י פינוי דיסק או הוספת nodes; במקרה הגרוע בונים מחדש מה-topic ה-compacted ב-Kafka. מונעים עם לפחות replica אחת ב-AZ אחר והתראות דיסק ב-75%." } }
+           he: "המשתמשים מקבלים תוצאות חלקיות (השאילתות מצליחות עם _shards.failed > 0, אלא אם allow_partial_search_results=false) וכתיבות ל-shard הזה נכשלות. בודקים GET _cluster/allocation/explain: בדרך כלל node מת בלי replica ב-AZ אחר, ה-disk watermark (90% high) חסם allocation, או שה-allocation awareness לא מוצא מקום חוקי. משחזרים ע\"י פינוי דיסק או הוספת nodes; במקרה הגרוע בונים מחדש מה-topic ה-compacted ב-Kafka. מונעים עם לפחות replica אחת ב-AZ אחר והתראות דיסק ב-75%." } }
   ],
   related: ["db-search-engines", "data-cdc-debezium", "staff-kafka-deep", "db-vector", "arch-caching"]
 });
@@ -248,15 +248,15 @@ window.INFRA.designs.push({
   title: { en: "Design a distributed cache", he: "תכנון cache מבוזר" },
   prompt: {
     en: "Design a distributed in-memory cache (think Redis Cluster or a Memcached fleet) used by hundreds of services: 10 TB of data, 5M operations per second, sub-millisecond reads, and it must keep working when nodes die.",
-    he: "תתכנן cache מבוזר בזיכרון (בסגנון Redis Cluster או צי של Memcached) שמשמש מאות שירותים: ‏10TB של מידע, ‏5M פעולות בשנייה, קריאות מתחת למילישנייה, והוא חייב להמשיך לעבוד כש-nodes מתים."
+    he: "תתכנן cache מבוזר בזיכרון (בסגנון Redis Cluster או צי של Memcached) שמשמש מאות שירותים: 10TB של מידע, 5M פעולות בשנייה, קריאות מתחת למילישנייה, והוא חייב להמשיך לעבוד כש-nodes מתים."
   },
   clarify: [
     { en: "Is it a pure cache (data can be lost and rebuilt from the DB) or used as a primary store (sessions, counters, leaderboards)?",
-      he: "זה cache טהור (מותר לאבד מידע ולבנות אותו מחדש מה-DB) או שמשתמשים בו כ-primary store (sessions, ‏counters, ‏leaderboards)?" },
+      he: "זה cache טהור (מותר לאבד מידע ולבנות אותו מחדש מה-DB) או שמשתמשים בו כ-primary store (sessions, counters, leaderboards)?" },
     { en: "Total data size, value sizes and read/write ratio? (assume 10 TB, avg value 1 KB, 90% reads, 5M ops/s peak)",
-      he: "מה גודל המידע הכולל, גודל ה-values והיחס בין קריאות לכתיבות? (נניח 10TB, ‏value ממוצע של 1KB, ‏90% קריאות, ‏5M ops/s ב-peak)" },
+      he: "מה גודל המידע הכולל, גודל ה-values והיחס בין קריאות לכתיבות? (נניח 10TB, value ממוצע של 1KB, 90% קריאות, 5M ops/s ב-peak)" },
     { en: "Simple GET/SET only, or data structures (hashes, sorted sets, TTLs, atomic increments)?",
-      he: "רק GET/SET פשוט, או מבני נתונים (hashes, ‏sorted sets, ‏TTLs, ‏increments אטומיים)?" },
+      he: "רק GET/SET פשוט, או מבני נתונים (hashes, sorted sets, TTLs, increments אטומיים)?" },
     { en: "Consistency expectations: is reading a slightly stale value after a write acceptable?",
       he: "מה ציפיות ה-consistency: זה מקובל לקרוא value קצת ישן אחרי כתיבה?" },
     { en: "Single region, or do services in several regions need the same cached data?",
@@ -276,13 +276,13 @@ window.INFRA.designs.push({
   ],
   nonFunctional: [
     { en: "p99 read latency &lt; 1 ms inside an AZ; throughput 5M ops/s and linear scale-out.",
-      he: "Latency של קריאה ב-p99 מתחת ל-1ms בתוך AZ; ‏throughput של 5M ops/s ו-scale-out לינארי." },
+      he: "Latency של קריאה ב-p99 מתחת ל-1ms בתוך AZ; throughput של 5M ops/s ו-scale-out לינארי." },
     { en: "Failover in seconds; a node loss must not cause a thundering herd on the database.",
       he: "Failover תוך שניות; נפילת node לא יכולה לגרום ל-thundering herd על ה-database." },
     { en: "Availability 99.99%, but durability is best-effort — the DB stays the source of truth.",
       he: "Availability של 99.99%, אבל ה-durability הוא best-effort — ה-DB נשאר ה-source of truth." },
     { en: "Operable: resharding, upgrades and node replacement with no client-visible downtime.",
-      he: "תפעולי: resharding, ‏upgrades והחלפת nodes בלי downtime שהלקוחות מרגישים." }
+      he: "תפעולי: resharding, upgrades והחלפת nodes בלי downtime שהלקוחות מרגישים." }
   ],
   estimates: {
     en: `<ul>
@@ -293,11 +293,11 @@ window.INFRA.designs.push({
 <li><strong>Failover cost</strong>: if a shard (1/130 of the keyspace) goes cold, its 40K ops/s become DB reads — 90% hit ratio becomes 0% for that slice. The DB must absorb ~40K extra QPS for seconds, or you need request coalescing.</li>
 </ul>`,
     he: `<ul>
-<li><strong>זיכרון</strong>: ‏10TB של מידע × ~1.3 בשביל overhead לכל מפתח ו-fragmentation ≈ ‏13TB. ‏Nodes עם ~100GB שמישים (ל-r7g.4xlarge יש 128GB; משאירים מרווח ל-fork/COW ול-buffers) ← <strong>~130 primaries</strong>. עם replica אחת לכל אחד ← <strong>~260 nodes</strong>.</li>
-<li><strong>Throughput</strong>: ‏5M ops/s ÷ 130 primaries ≈ <strong>40K ops/s ל-shard</strong> — בנוח; ליבה אחת של Redis עושה ~100K+ פעולות פשוטות בשנייה, ‏I/O threads של Redis 7 או Memcached (multi-threaded) עושים הרבה יותר. כאן הזיכרון, לא ה-CPU, קובע את מספר ה-nodes.</li>
-<li><strong>רשת</strong>: ‏5M ops/s × ~1.2KB ≈ <strong>6GB/s</strong> בסך הכל ≈ ‏46MB/s ל-node — בסדר על NIC של 10-25Gbps, אבל value חם אחד של 1MB שנקרא 10K פעמים בשנייה זה 10GB/s על node אחד. ‏Values גדולים הם הסכנה האמיתית.</li>
-<li><strong>מפתחות</strong>: ‏10TB ÷ 1KB ≈ <strong>10 מיליארד מפתחות</strong> — ~77M לכל shard.</li>
-<li><strong>מחיר failover</strong>: אם shard (‏1/130 מה-keyspace) מתקרר, ה-40K ops/s שלו הופכים לקריאות DB — ‏hit ratio של 90% הופך ל-0% בפרוסה הזו. ה-DB צריך לספוג ~40K QPS נוספים למשך שניות, או שצריך request coalescing.</li>
+<li><strong>זיכרון</strong>: 10TB של מידע × ~1.3 בשביל overhead לכל מפתח ו-fragmentation ≈ 13TB. Nodes עם ~100GB שמישים (ל-r7g.4xlarge יש 128GB; משאירים מרווח ל-fork/COW ול-buffers) ← <strong>~130 primaries</strong>. עם replica אחת לכל אחד ← <strong>~260 nodes</strong>.</li>
+<li><strong>Throughput</strong>: 5M ops/s ÷ 130 primaries ≈ <strong>40K ops/s ל-shard</strong> — בנוח; ליבה אחת של Redis עושה ~100K+ פעולות פשוטות בשנייה, I/O threads של Redis 7 או Memcached (multi-threaded) עושים הרבה יותר. כאן הזיכרון, לא ה-CPU, קובע את מספר ה-nodes.</li>
+<li><strong>רשת</strong>: 5M ops/s × ~1.2KB ≈ <strong>6GB/s</strong> בסך הכל ≈ 46MB/s ל-node — בסדר על NIC של 10-25Gbps, אבל value חם אחד של 1MB שנקרא 10K פעמים בשנייה זה 10GB/s על node אחד. Values גדולים הם הסכנה האמיתית.</li>
+<li><strong>מפתחות</strong>: 10TB ÷ 1KB ≈ <strong>10 מיליארד מפתחות</strong> — ~77M לכל shard.</li>
+<li><strong>מחיר failover</strong>: אם shard (1/130 מה-keyspace) מתקרר, ה-40K ops/s שלו הופכים לקריאות DB — hit ratio של 90% הופך ל-0% בפרוסה הזו. ה-DB צריך לספוג ~40K QPS נוספים למשך שניות, או שצריך request coalescing.</li>
 </ul>`
   },
   api: `Client library API (RESP protocol on the wire, like Redis):
@@ -350,7 +350,7 @@ Control plane (etcd / Raft-backed, or gossip in Redis Cluster):
   On miss: app --> DB --> SET with TTL (cache-aside)`,
   deepDives: [
     {
-      h: { en: "Partitioning: consistent hashing vs hash slots", he: "Partitioning: ‏consistent hashing מול hash slots" },
+      h: { en: "Partitioning: consistent hashing vs hash slots", he: "Partitioning: consistent hashing מול hash slots" },
       body: {
         en: `<p><code>hash(key) mod N</code> breaks the moment N changes: going from 130 to 131 nodes remaps ~99% of keys — a full cache flush and a DB meltdown.</p>
 <ul>
@@ -360,10 +360,10 @@ Control plane (etcd / Raft-backed, or gossip in Redis Cluster):
 <p>Both give the same property: the unit of movement is small relative to the dataset. Use <strong>hash tags</strong> (<code>{user42}</code>) to co-locate keys that must be in one multi-key operation — but a tag that's too coarse creates a hot slot.</p>`,
         he: `<p><code>hash(key) mod N</code> נשבר ברגע ש-N משתנה: מעבר מ-130 ל-131 nodes ממפה מחדש ~99% מהמפתחות — flush מלא של ה-cache וקריסה של ה-DB.</p>
 <ul>
-<li><strong>Consistent hashing</strong> (clients של Memcached כמו ketama, ‏DynamoDB, ‏Cassandra): ה-nodes והמפתחות על טבעת; מפתח שייך ל-node הבא עם כיוון השעון. הוספת node מזיזה רק ~1/N מהמפתחות. משתמשים ב-<strong>virtual nodes</strong> ‏(100-200 נקודות ל-node) כדי שהעומס יהיה אחיד ושהמפתחות של node מת יתפזרו על הרבה שכנים ולא על שכן אחד.</li>
-<li><strong>Hash slots קבועים</strong> ‏(Redis Cluster: ‏16,384 slots): ה-keyspace נחתך להרבה slots קבועים, ומפה מפורשת משייכת slots ל-shards. איזון מחדש = הזזת slots שלמים. קל יותר להבין, להעביר בצורה מכוונת ולהציג בכלים ("slot 3999 נמצא על node X").</li>
+<li><strong>Consistent hashing</strong> (clients של Memcached כמו ketama, DynamoDB, Cassandra): ה-nodes והמפתחות על טבעת; מפתח שייך ל-node הבא עם כיוון השעון. הוספת node מזיזה רק ~1/N מהמפתחות. משתמשים ב-<strong>virtual nodes</strong> (100-200 נקודות ל-node) כדי שהעומס יהיה אחיד ושהמפתחות של node מת יתפזרו על הרבה שכנים ולא על שכן אחד.</li>
+<li><strong>Hash slots קבועים</strong> (Redis Cluster: 16,384 slots): ה-keyspace נחתך להרבה slots קבועים, ומפה מפורשת משייכת slots ל-shards. איזון מחדש = הזזת slots שלמים. קל יותר להבין, להעביר בצורה מכוונת ולהציג בכלים ("slot 3999 נמצא על node X").</li>
 </ul>
-<p>שניהם נותנים את אותה תכונה: יחידת ההזזה קטנה ביחס ל-dataset. משתמשים ב-<strong>hash tags</strong> ‏(<code>{user42}</code>) כדי לשים יחד מפתחות שחייבים להיות באותה פעולה מרובת מפתחות — אבל tag גס מדי יוצר slot חם.</p>`
+<p>שניהם נותנים את אותה תכונה: יחידת ההזזה קטנה ביחס ל-dataset. משתמשים ב-<strong>hash tags</strong> (<code>{user42}</code>) כדי לשים יחד מפתחות שחייבים להיות באותה פעולה מרובת מפתחות — אבל tag גס מדי יוצר slot חם.</p>`
       }
     },
     {
@@ -378,17 +378,17 @@ Control plane (etcd / Raft-backed, or gossip in Redis Cluster):
 </table>
 <p>Meta runs Memcached behind <strong>mcrouter</strong> for exactly these reasons. A good default at scale: sidecar or node-local proxy, smart client only for latency-critical services.</p>`,
         he: `<table>
-<tr><th></th><th>Smart client ‏(Lettuce, ‏redis-py cluster, ‏ketama)</th><th>Proxy ‏(twemproxy, ‏Envoy, ‏mcrouter, ‏AWS ElastiCache Serverless)</th></tr>
-<tr><td>Latency</td><td>hop אחד — הכי נמוך</td><td>‏hop נוסף (~0.1-0.3ms); ‏proxy כ-sidecar שומר את זה מקומי</td></tr>
+<tr><th></th><th>Smart client (Lettuce, redis-py cluster, ketama)</th><th>Proxy (twemproxy, Envoy, mcrouter, AWS ElastiCache Serverless)</th></tr>
+<tr><td>Latency</td><td>hop אחד — הכי נמוך</td><td>hop נוסף (~0.1-0.3ms); proxy כ-sidecar שומר את זה מקומי</td></tr>
 <tr><td>Upgrades</td><td>כל שירות צריך לעדכן את הספרייה; 10 שפות = 10 מימושים עם באגים שונים</td><td>רכיב אחד לשדרג; האפליקציות מדברות פרוטוקול פשוט</td></tr>
-<tr><td>חיבורים</td><td>כל pod × כל shard ← ‏5,000 pods × 130 shards = ‏650K חיבורים</td><td>ה-proxy עושה multiplexing; ה-shards רואים מעט חיבורים</td></tr>
-<tr><td>Features</td><td>מוגבל למה שהספרייה יודעת</td><td>מקום מרכזי לחוקי routing, ‏shadow traffic, ‏replication ל-cluster אחר (mcrouter), ‏metrics</td></tr>
+<tr><td>חיבורים</td><td>כל pod × כל shard ← 5,000 pods × 130 shards = 650K חיבורים</td><td>ה-proxy עושה multiplexing; ה-shards רואים מעט חיבורים</td></tr>
+<tr><td>Features</td><td>מוגבל למה שהספרייה יודעת</td><td>מקום מרכזי לחוקי routing, shadow traffic, replication ל-cluster אחר (mcrouter), metrics</td></tr>
 </table>
-<p>Meta מריצים Memcached מאחורי <strong>mcrouter</strong> בדיוק מהסיבות האלה. ברירת מחדל טובה ב-scale: ‏proxy כ-sidecar או ברמת ה-node, ו-smart client רק לשירותים קריטיים ל-latency.</p>`
+<p>Meta מריצים Memcached מאחורי <strong>mcrouter</strong> בדיוק מהסיבות האלה. ברירת מחדל טובה ב-scale: proxy כ-sidecar או ברמת ה-node, ו-smart client רק לשירותים קריטיים ל-latency.</p>`
       }
     },
     {
-      h: { en: "Replication, failover and split brain", he: "Replication, ‏failover ו-split brain" },
+      h: { en: "Replication, failover and split brain", he: "Replication, failover ו-split brain" },
       body: {
         en: `<ul>
 <li><strong>Async replication</strong>: the primary acks the client, then streams the write to replicas (backlog buffer for partial resync). Sub-ms writes, but a failover can lose the last few ms of writes — fine for a cache.</li>
@@ -400,14 +400,14 @@ Control plane (etcd / Raft-backed, or gossip in Redis Cluster):
         he: `<ul>
 <li><strong>Replication אסינכרוני</strong>: ה-primary מחזיר ack ללקוח, ואז מזרים את הכתיבה ל-replicas (backlog buffer ל-partial resync). כתיבות מתחת למילישנייה, אבל failover יכול לאבד את המילישניות האחרונות של כתיבות — בסדר ל-cache.</li>
 <li><strong>זיהוי כשלים</strong>: ה-nodes שולחים pings ב-gossip; כשרוב ה-primaries מסמנים node כ-<code>FAIL</code> (אחרי <code>cluster-node-timeout</code>, למשל 5 שניות), ה-replica שלו עם ה-offset הכי עדכני נבחר ומעלה את ה-<strong>config epoch</strong>, כך שמפת ה-slots הכי חדשה מנצחת בכל מקום. הלקוחות מקבלים <code>MOVED</code> ומרעננים את המפה.</li>
-<li><strong>Split brain</strong>: ‏primary ישן ומבודד ממשיך לקבל כתיבות שבסוף יימחקו. מגבילים את זה עם <code>min-replicas-to-write 1</code> ו-<code>min-replicas-max-lag 10</code> — ה-primary מפסיק לכתוב אם הוא לא רואה replicas.</li>
-<li><strong>מיקום ב-AZs</strong>: ‏primary ו-replica ב-AZs שונים; מפזרים primaries שווה כך שנפילת AZ מקדמת ~1/3 מה-replicas, ולא את כולם ל-AZ אחד עמוס.</li>
-<li><strong>Persistence</strong>: ל-cache טהור מכבים RDB/AOF על ה-primaries (‏fork על node של 100GB יכול להכפיל זיכרון בגלל copy-on-write ולתקוע למאות ms). אם צריך restart חם, לוקחים snapshot מה-replicas.</li>
+<li><strong>Split brain</strong>: primary ישן ומבודד ממשיך לקבל כתיבות שבסוף יימחקו. מגבילים את זה עם <code>min-replicas-to-write 1</code> ו-<code>min-replicas-max-lag 10</code> — ה-primary מפסיק לכתוב אם הוא לא רואה replicas.</li>
+<li><strong>מיקום ב-AZs</strong>: primary ו-replica ב-AZs שונים; מפזרים primaries שווה כך שנפילת AZ מקדמת ~1/3 מה-replicas, ולא את כולם ל-AZ אחד עמוס.</li>
+<li><strong>Persistence</strong>: ל-cache טהור מכבים RDB/AOF על ה-primaries (fork על node של 100GB יכול להכפיל זיכרון בגלל copy-on-write ולתקוע למאות ms). אם צריך restart חם, לוקחים snapshot מה-replicas.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Eviction, hot keys and stampedes", he: "Eviction, ‏hot keys ו-stampedes" },
+      h: { en: "Eviction, hot keys and stampedes", he: "Eviction, hot keys ו-stampedes" },
       body: {
         en: `<ul>
 <li><strong>Eviction</strong>: Redis approximates LRU/LFU by sampling (<code>maxmemory-samples 5-10</code>) instead of keeping a global list. <code>allkeys-lfu</code> resists scan pollution (one batch job reading everything once won't flush your hot set). <code>volatile-*</code> only evicts keys with TTL — dangerous if most keys have none (writes start failing with OOM).</li>
@@ -416,41 +416,41 @@ Control plane (etcd / Raft-backed, or gossip in Redis Cluster):
 <li><strong>Stampede</strong> on expiry or after a failover: thousands of misses hit the DB for the same key. Use <strong>request coalescing</strong> (singleflight: one loader per key per process), a short lock key (<code>SET lock:k NX EX 5</code>), probabilistic early refresh (refresh before TTL with rising probability), and <strong>TTL jitter</strong> (±10%) so keys written together don't expire together.</li>
 </ul>`,
         he: `<ul>
-<li><strong>Eviction</strong>: ‏Redis מקרב LRU/LFU באמצעות דגימה (<code>maxmemory-samples 5-10</code>) במקום להחזיק רשימה גלובלית. <code>allkeys-lfu</code> עמיד ל-scan pollution (‏batch job אחד שקורא הכל פעם אחת לא יזרוק את ה-hot set). <code>volatile-*</code> מפנה רק מפתחות עם TTL — מסוכן אם לרוב המפתחות אין TTL (כתיבות מתחילות להיכשל עם OOM).</li>
-<li><strong>Hot keys</strong> (פרופיל של סלב, ‏config blob שכל בקשה קוראת): ‏shard אחד נמס בזמן שהאחרים משועממים. מזהים עם <code>redis-cli --hotkeys</code> (במצב LFU) או דגימה ב-proxy. פותרים עם <strong>near cache</strong> ‏(LRU בתוך התהליך עם TTL של 1-5 שניות — ‏1,000 pods סופגים את הקריאות), או משכפלים את המפתח כ-<code>key#1..key#N</code> וקוראים עותק אקראי.</li>
-<li><strong>Big keys</strong>: ‏hash של 50MB חוסם את ה-thread היחיד לעשרות ms ב-<code>DEL</code> או <code>HGETALL</code>. מגבילים גודל values, משתמשים ב-<code>UNLINK</code> (שחרור אסינכרוני), ומפצלים collections.</li>
-<li><strong>Stampede</strong> כש-TTL פג או אחרי failover: אלפי misses פוגעים ב-DB על אותו מפתח. משתמשים ב-<strong>request coalescing</strong> ‏(singleflight: ‏loader אחד למפתח לכל תהליך), ‏lock key קצר (<code>SET lock:k NX EX 5</code>), רענון מוקדם הסתברותי (רענון לפני ה-TTL בהסתברות עולה), ו-<strong>TTL jitter</strong> ‏(±10%) כדי שמפתחות שנכתבו יחד לא יפוגו יחד.</li>
+<li><strong>Eviction</strong>: Redis מקרב LRU/LFU באמצעות דגימה (<code>maxmemory-samples 5-10</code>) במקום להחזיק רשימה גלובלית. <code>allkeys-lfu</code> עמיד ל-scan pollution (batch job אחד שקורא הכל פעם אחת לא יזרוק את ה-hot set). <code>volatile-*</code> מפנה רק מפתחות עם TTL — מסוכן אם לרוב המפתחות אין TTL (כתיבות מתחילות להיכשל עם OOM).</li>
+<li><strong>Hot keys</strong> (פרופיל של סלב, config blob שכל בקשה קוראת): shard אחד נמס בזמן שהאחרים משועממים. מזהים עם <code>redis-cli --hotkeys</code> (במצב LFU) או דגימה ב-proxy. פותרים עם <strong>near cache</strong> (LRU בתוך התהליך עם TTL של 1-5 שניות — 1,000 pods סופגים את הקריאות), או משכפלים את המפתח כ-<code>key#1..key#N</code> וקוראים עותק אקראי.</li>
+<li><strong>Big keys</strong>: hash של 50MB חוסם את ה-thread היחיד לעשרות ms ב-<code>DEL</code> או <code>HGETALL</code>. מגבילים גודל values, משתמשים ב-<code>UNLINK</code> (שחרור אסינכרוני), ומפצלים collections.</li>
+<li><strong>Stampede</strong> כש-TTL פג או אחרי failover: אלפי misses פוגעים ב-DB על אותו מפתח. משתמשים ב-<strong>request coalescing</strong> (singleflight: loader אחד למפתח לכל תהליך), lock key קצר (<code>SET lock:k NX EX 5</code>), רענון מוקדם הסתברותי (רענון לפני ה-TTL בהסתברות עולה), ו-<strong>TTL jitter</strong> (±10%) כדי שמפתחות שנכתבו יחד לא יפוגו יחד.</li>
 </ul>`
       }
     }
   ],
   tradeoffs: [
     { en: "Async replication gives sub-ms writes but can lose acknowledged writes on failover; WAIT-based sync replication is safer but slower and still not a real consensus store.",
-      he: "Replication אסינכרוני נותן כתיבות מתחת למילישנייה אבל יכול לאבד כתיבות שקיבלו ack ב-failover; ‏replication סינכרוני עם WAIT בטוח יותר אבל איטי יותר, ועדיין זה לא store עם consensus אמיתי." },
+      he: "Replication אסינכרוני נותן כתיבות מתחת למילישנייה אבל יכול לאבד כתיבות שקיבלו ack ב-failover; replication סינכרוני עם WAIT בטוח יותר אבל איטי יותר, ועדיין זה לא store עם consensus אמיתי." },
     { en: "Redis (rich data types, single-threaded per shard) vs Memcached (multi-threaded, simpler, no replication or persistence built in).",
-      he: "Redis (סוגי נתונים עשירים, ‏thread יחיד לכל shard) מול Memcached ‏(multi-threaded, פשוט יותר, בלי replication או persistence מובנים)." },
+      he: "Redis (סוגי נתונים עשירים, thread יחיד לכל shard) מול Memcached (multi-threaded, פשוט יותר, בלי replication או persistence מובנים)." },
     { en: "Smart client (lowest latency) vs proxy (operability, fewer connections, one more hop).",
-      he: "Smart client ‏(latency הכי נמוך) מול proxy (תפעול, פחות חיבורים, ‏hop נוסף)." },
+      he: "Smart client (latency הכי נמוך) מול proxy (תפעול, פחות חיבורים, hop נוסף)." },
     { en: "Big shared multi-tenant cluster (efficient, noisy neighbors) vs cluster per service (isolation, more overhead and idle memory).",
-      he: "Cluster משותף גדול multi-tenant (יעיל, ‏noisy neighbors) מול cluster לכל שירות (בידוד, יותר overhead וזיכרון מבוזבז)." }
+      he: "Cluster משותף גדול multi-tenant (יעיל, noisy neighbors) מול cluster לכל שירות (בידוד, יותר overhead וזיכרון מבוזבז)." }
   ],
   followUps: [
     { q: { en: "How do you keep the cache consistent with the database on writes?",
            he: "איך שומרים על ה-cache עקבי מול ה-database בזמן כתיבות?" },
       a: { en: "Cache-aside with delete-on-write: update the DB, then DEL the key (not SET — two concurrent writers can SET in the wrong order). A race still exists (a reader loads the old value just before the DEL lands and writes it back), so keep TTLs bounded and, for stricter needs, invalidate from CDC (Debezium on the DB WAL → consumer issues DELs, optionally a second delayed delete). Meta's memcache paper uses leases to stop stale sets.",
-           he: "Cache-aside עם מחיקה בכתיבה: מעדכנים את ה-DB ואז עושים DEL למפתח (לא SET — שני כותבים במקביל יכולים לעשות SET בסדר הפוך). עדיין יש race (קורא טוען את הערך הישן רגע לפני שה-DEL נוחת וכותב אותו בחזרה), אז שומרים על TTLs מוגבלים, ולדרישות מחמירות יותר עושים invalidation מ-CDC ‏(Debezium על ה-WAL של ה-DB ← consumer ששולח DELs, אופציונלית עם מחיקה שנייה מושהית). המאמר של Meta על memcache משתמש ב-leases כדי לעצור sets ישנים." } },
+           he: "Cache-aside עם מחיקה בכתיבה: מעדכנים את ה-DB ואז עושים DEL למפתח (לא SET — שני כותבים במקביל יכולים לעשות SET בסדר הפוך). עדיין יש race (קורא טוען את הערך הישן רגע לפני שה-DEL נוחת וכותב אותו בחזרה), אז שומרים על TTLs מוגבלים, ולדרישות מחמירות יותר עושים invalidation מ-CDC (Debezium על ה-WAL של ה-DB ← consumer ששולח DELs, אופציונלית עם מחיקה שנייה מושהית). המאמר של Meta על memcache משתמש ב-leases כדי לעצור sets ישנים." } },
     { q: { en: "You need to grow from 130 to 200 shards with live traffic. Walk me through it.",
            he: "צריך לגדול מ-130 ל-200 shards עם תעבורה חיה. תעביר אותי בתהליך." },
       a: { en: "Add the new empty nodes (with replicas), then migrate slots a few at a time: mark slot IMPORTING on the target and MIGRATING on the source, MIGRATE keys in batches; during migration a missing key on the source returns -ASK so the client tries the target once; when done, update the slot map with a new epoch so clients get MOVED. Throttle to protect latency, avoid big keys (they block MIGRATE), and do it off-peak. Memory per node drops gradually — no flush, no cold cache.",
-           he: "מוסיפים את ה-nodes החדשים והריקים (עם replicas), ואז מעבירים slots כמה בכל פעם: מסמנים slot כ-IMPORTING ביעד וכ-MIGRATING במקור, ועושים MIGRATE למפתחות ב-batches; במהלך ההעברה מפתח שחסר במקור מחזיר ‎-ASK כך שהלקוח מנסה את היעד פעם אחת; בסוף מעדכנים את מפת ה-slots עם epoch חדש והלקוחות מקבלים MOVED. עושים throttle כדי להגן על ה-latency, נזהרים מ-big keys (הם חוסמים MIGRATE), ומבצעים מחוץ לשעות peak. הזיכרון לכל node יורד בהדרגה — בלי flush ובלי cache קר." } },
+           he: "מוסיפים את ה-nodes החדשים והריקים (עם replicas), ואז מעבירים slots כמה בכל פעם: מסמנים slot כ-IMPORTING ביעד וכ-MIGRATING במקור, ועושים MIGRATE למפתחות ב-batches; במהלך ההעברה מפתח שחסר במקור מחזיר -ASK כך שהלקוח מנסה את היעד פעם אחת; בסוף מעדכנים את מפת ה-slots עם epoch חדש והלקוחות מקבלים MOVED. עושים throttle כדי להגן על ה-latency, נזהרים מ-big keys (הם חוסמים MIGRATE), ומבצעים מחוץ לשעות peak. הזיכרון לכל node יורד בהדרגה — בלי flush ובלי cache קר." } },
     { q: { en: "Hit ratio dropped from 95% to 70% overnight but nothing was deployed. What do you look at?",
            he: "ה-hit ratio ירד בלילה מ-95% ל-70% ולא היה שום deploy. על מה אתה מסתכל?" },
       a: { en: "evicted_keys rising (data grew past maxmemory → working set no longer fits; scale out or shorten TTLs), a new batch job scanning keys with LRU policy, a key-naming change in a client (new version prefix = 100% cold), mass expiry from identical TTLs, a failover that brought up a cold replica after a full resync failed, or a traffic shift (new country, a bot crawling the long tail). Check INFO stats per shard: keyspace_hits/misses, evicted_keys, expired_keys, used_memory vs maxmemory.",
-           he: "evicted_keys עולה (המידע גדל מעבר ל-maxmemory ← ה-working set כבר לא נכנס; עושים scale out או מקצרים TTLs), ‏batch job חדש שסורק מפתחות עם מדיניות LRU, שינוי שמות מפתחות בלקוח (prefix של גרסה חדשה = 100% קר), פקיעה המונית בגלל TTLs זהים, ‏failover שהעלה replica קר אחרי ש-full resync נכשל, או שינוי בתעבורה (מדינה חדשה, בוט שסורק את ה-long tail). בודקים INFO stats לכל shard: ‏keyspace_hits/misses, ‏evicted_keys, ‏expired_keys, ‏used_memory מול maxmemory." } },
+           he: "evicted_keys עולה (המידע גדל מעבר ל-maxmemory ← ה-working set כבר לא נכנס; עושים scale out או מקצרים TTLs), batch job חדש שסורק מפתחות עם מדיניות LRU, שינוי שמות מפתחות בלקוח (prefix של גרסה חדשה = 100% קר), פקיעה המונית בגלל TTLs זהים, failover שהעלה replica קר אחרי ש-full resync נכשל, או שינוי בתעבורה (מדינה חדשה, בוט שסורק את ה-long tail). בודקים INFO stats לכל shard: keyspace_hits/misses, evicted_keys, expired_keys, used_memory מול maxmemory." } },
     { q: { en: "Would you run this on Kubernetes?",
            he: "היית מריץ את זה על Kubernetes?" },
       a: { en: "Possible with a StatefulSet + operator, but be careful: pod rescheduling changes IPs (clients must use the cluster's announced hostnames), memory limits must leave headroom above maxmemory or the OOM killer takes the primary, anti-affinity must spread primaries/replicas across nodes and AZs, and node drains must trigger a controlled failover first. Many teams use managed ElastiCache/MemoryDB or dedicated VMs for large clusters and K8s for small per-team caches.",
-           he: "אפשרי עם StatefulSet ו-operator, אבל צריך להיזהר: ‏rescheduling של pod משנה IPs (הלקוחות חייבים להשתמש ב-hostnames שה-cluster מפרסם), ה-memory limits חייבים להשאיר מרווח מעל maxmemory אחרת ה-OOM killer לוקח את ה-primary, ‏anti-affinity צריך לפזר primaries ו-replicas בין nodes ו-AZs, ו-drain של node צריך להפעיל קודם failover מבוקר. הרבה צוותים משתמשים ב-ElastiCache או MemoryDB מנוהלים או ב-VMs ייעודיים ל-clusters גדולים, וב-K8s ל-caches קטנים לכל צוות." } }
+           he: "אפשרי עם StatefulSet ו-operator, אבל צריך להיזהר: rescheduling של pod משנה IPs (הלקוחות חייבים להשתמש ב-hostnames שה-cluster מפרסם), ה-memory limits חייבים להשאיר מרווח מעל maxmemory אחרת ה-OOM killer לוקח את ה-primary, anti-affinity צריך לפזר primaries ו-replicas בין nodes ו-AZs, ו-drain של node צריך להפעיל קודם failover מבוקר. הרבה צוותים משתמשים ב-ElastiCache או MemoryDB מנוהלים או ב-VMs ייעודיים ל-clusters גדולים, וב-K8s ל-caches קטנים לכל צוות." } }
   ],
   related: ["redis-deep", "caching-deep", "arch-caching", "db-sharding", "db-replication"]
 });
@@ -467,25 +467,25 @@ window.INFRA.designs.push({
   },
   clarify: [
     { en: "What kinds of secrets: static key/value (API keys), dynamic credentials (DB, cloud IAM), certificates (PKI), encryption-as-a-service?",
-      he: "אילו סוגי secrets: ‏key/value סטטי (API keys), ‏credentials דינמיים (DB, ‏cloud IAM), תעודות (PKI), ‏encryption-as-a-service?" },
+      he: "אילו סוגי secrets: key/value סטטי (API keys), credentials דינמיים (DB, cloud IAM), תעודות (PKI), encryption-as-a-service?" },
     { en: "How do workloads authenticate — Kubernetes service account tokens, cloud IAM identities, SPIFFE, humans via SSO?",
-      he: "איך ה-workloads מזדהים — service account tokens של Kubernetes, זהויות cloud IAM, ‏SPIFFE, בני אדם דרך SSO?" },
+      he: "איך ה-workloads מזדהים — service account tokens של Kubernetes, זהויות cloud IAM, SPIFFE, בני אדם דרך SSO?" },
     { en: "Request volume and the cost of an outage: if the secrets manager is down, can running services keep working? (assume 20K reads/s, new pods can't start without it)",
-      he: "נפח הבקשות ומחיר ה-outage: אם ה-secrets manager למטה, שירותים שרצים יכולים להמשיך לעבוד? (נניח 20K קריאות בשנייה, ‏pods חדשים לא עולים בלעדיו)" },
+      he: "נפח הבקשות ומחיר ה-outage: אם ה-secrets manager למטה, שירותים שרצים יכולים להמשיך לעבוד? (נניח 20K קריאות בשנייה, pods חדשים לא עולים בלעדיו)" },
     { en: "Compliance needs: FIPS 140-2/3 HSM, SOC 2, PCI — and how long must audit logs be kept?",
-      he: "דרישות compliance: ‏HSM בתקן FIPS 140-2/3, ‏SOC 2, ‏PCI — וכמה זמן צריך לשמור audit logs?" },
+      he: "דרישות compliance: HSM בתקן FIPS 140-2/3, SOC 2, PCI — וכמה זמן צריך לשמור audit logs?" },
     { en: "Multi-region: must every region be able to read and write secrets during a regional outage?",
       he: "Multi-region: כל region חייב להיות מסוגל לקרוא ולכתוב secrets בזמן outage אזורי?" },
     { en: "Who is the root of trust — a cloud KMS, our own HSMs, or both?",
-      he: "מי ה-root of trust — ‏cloud KMS, ‏HSMs שלנו, או שניהם?" }
+      he: "מי ה-root of trust — cloud KMS, HSMs שלנו, או שניהם?" }
   ],
   functional: [
     { en: "CRUD + versioning for static secrets, with rollback and soft delete.",
       he: "CRUD וגרסאות ל-secrets סטטיים, עם rollback ו-soft delete." },
     { en: "Dynamic secrets: generate a unique DB/cloud credential per workload with a lease (TTL), renew it, and revoke it automatically on expiry.",
-      he: "Secrets דינמיים: לייצר credential ייחודי ל-DB או ל-cloud לכל workload עם lease ‏(TTL), לחדש אותו ולבטל אותו אוטומטית כשהוא פג." },
+      he: "Secrets דינמיים: לייצר credential ייחודי ל-DB או ל-cloud לכל workload עם lease (TTL), לחדש אותו ולבטל אותו אוטומטית כשהוא פג." },
     { en: "Pluggable auth (K8s, AWS/GCP IAM, OIDC/SSO) mapped to path-based policies (least privilege).",
-      he: "Auth מודולרי (K8s, ‏AWS/GCP IAM, ‏OIDC/SSO) שממופה ל-policies לפי path ‏(least privilege)." },
+      he: "Auth מודולרי (K8s, AWS/GCP IAM, OIDC/SSO) שממופה ל-policies לפי path (least privilege)." },
     { en: "Audit log of every request (who, what path, allowed/denied) with no secret values in it.",
       he: "Audit log לכל בקשה (מי, איזה path, אושר או נדחה) בלי ערכי secrets בתוכו." }
   ],
@@ -509,12 +509,12 @@ window.INFRA.designs.push({
 <li><strong>KMS calls</strong>: envelope encryption means KMS is hit only at unseal and key rotation, not per request — a few calls/day instead of 20K/s (KMS quotas are typically 5-50K req/s per account and cost $0.03 per 10K).</li>
 </ul>`,
     he: `<ul>
-<li><strong>Secrets</strong>: ‏3,000 שירותים × ~30 secrets × 3 סביבות ≈ ‏270K secrets × 10 גרסאות × ~2KB מוצפן ≈ <strong>~5GB</strong>. האחסון זעיר; זו בעיה של latency, ‏availability ואבטחה, לא בעיית מידע.</li>
-<li><strong>קריאות</strong>: ‏50K pods, כל אחד מושך ~10 secrets בעלייה וקורא מחדש כל 5 דקות ← ‏50K × 10 ÷ 300 שניות ≈ <strong>1.7K קריאות בשנייה</strong> במצב יציב; ‏rollout המוני (10K pods ב-2 דקות) מוסיף ~800 בשנייה; עם retries ו-sidecars מתכננים ל-<strong>20K קריאות בשנייה</strong> ב-peak.</li>
-<li><strong>Credentials דינמיים ל-DB</strong>: ‏TTL של שעה, ‏30K workloads עם leases ← ‏30K יצירות וביטולים בשעה ≈ <strong>~17 פעולות משתמש DB בשנייה</strong> מול ה-databases — ה-databases, לא ה-secrets manager, הופכים לצוואר הבקבוק (CREATE ROLE לוקח locks).</li>
-<li><strong>Leases</strong>: ~100K leases פעילים, כל אחד רשומה קטנה עם זמן פקיעה ← ‏heap של פקיעות בזיכרון ועוד רשומות שנשמרות; סערות ביטול אחרי פקיעה המונית חייבות rate limit.</li>
-<li><strong>Audit</strong>: ‏20K בקשות בשנייה × ~1KB של JSON = ‏20MB/s ≈ <strong>1.7TB ביום</strong>, ושמירה ל-7 שנים בחלק ממשטרי ה-compliance ← מזרימים ל-object storage עם object lock ‏(WORM), ~500TB בשנה לפני דחיסה (~פי 10 פחות דחוס).</li>
-<li><strong>קריאות KMS</strong>: ‏envelope encryption אומר שפונים ל-KMS רק ב-unseal וב-rotation של מפתחות, לא בכל בקשה — כמה קריאות ביום במקום 20K בשנייה (ה-quotas של KMS הם בדרך כלל 5-50K בקשות בשנייה לחשבון, ועולים $0.03 ל-10K).</li>
+<li><strong>Secrets</strong>: 3,000 שירותים × ~30 secrets × 3 סביבות ≈ 270K secrets × 10 גרסאות × ~2KB מוצפן ≈ <strong>~5GB</strong>. האחסון זעיר; זו בעיה של latency, availability ואבטחה, לא בעיית מידע.</li>
+<li><strong>קריאות</strong>: 50K pods, כל אחד מושך ~10 secrets בעלייה וקורא מחדש כל 5 דקות ← 50K × 10 ÷ 300 שניות ≈ <strong>1.7K קריאות בשנייה</strong> במצב יציב; rollout המוני (10K pods ב-2 דקות) מוסיף ~800 בשנייה; עם retries ו-sidecars מתכננים ל-<strong>20K קריאות בשנייה</strong> ב-peak.</li>
+<li><strong>Credentials דינמיים ל-DB</strong>: TTL של שעה, 30K workloads עם leases ← 30K יצירות וביטולים בשעה ≈ <strong>~17 פעולות משתמש DB בשנייה</strong> מול ה-databases — ה-databases, לא ה-secrets manager, הופכים לצוואר הבקבוק (CREATE ROLE לוקח locks).</li>
+<li><strong>Leases</strong>: ~100K leases פעילים, כל אחד רשומה קטנה עם זמן פקיעה ← heap של פקיעות בזיכרון ועוד רשומות שנשמרות; סערות ביטול אחרי פקיעה המונית חייבות rate limit.</li>
+<li><strong>Audit</strong>: 20K בקשות בשנייה × ~1KB של JSON = 20MB/s ≈ <strong>1.7TB ביום</strong>, ושמירה ל-7 שנים בחלק ממשטרי ה-compliance ← מזרימים ל-object storage עם object lock (WORM), ~500TB בשנה לפני דחיסה (~פי 10 פחות דחוס).</li>
+<li><strong>קריאות KMS</strong>: envelope encryption אומר שפונים ל-KMS רק ב-unseal וב-rotation של מפתחות, לא בכל בקשה — כמה קריאות ביום במקום 20K בשנייה (ה-quotas של KMS הם בדרך כלל 5-50K בקשות בשנייה לחשבון, ועולים $0.03 ל-10K).</li>
 </ul>`
   },
   api: `Auth (exchange a platform identity for a short-lived token):
@@ -578,7 +578,7 @@ Audit device (append-only, HMAC'd sensitive fields):
    CI   -> OIDC (GitHub Actions JWT) -> short-lived token`,
   deepDives: [
     {
-      h: { en: "Encryption layers: barrier, envelope encryption and unseal", he: "שכבות הצפנה: ‏barrier, ‏envelope encryption ו-unseal" },
+      h: { en: "Encryption layers: barrier, envelope encryption and unseal", he: "שכבות הצפנה: barrier, envelope encryption ו-unseal" },
       body: {
         en: `<p>The storage backend must be treated as hostile: a stolen disk or backup must reveal nothing. So everything passes through a <strong>cryptographic barrier</strong> before it reaches storage.</p>
 <ol>
@@ -594,20 +594,20 @@ Audit device (append-only, HMAC'd sensitive fields):
 </ul>`,
         he: `<p>צריך להתייחס ל-storage backend כעוין: דיסק או גיבוי שנגנבו לא אמורים לחשוף כלום. לכן כל דבר עובר דרך <strong>cryptographic barrier</strong> לפני שהוא מגיע לאחסון.</p>
 <ol>
-<li>כל רשומה מוצפנת עם <strong>data encryption key</strong> מה-keyring ‏(AES-256-GCM, ‏nonce ייחודי, וה-path קשור כ-additional authenticated data כדי שאי אפשר להחליף ciphertext בין paths).</li>
+<li>כל רשומה מוצפנת עם <strong>data encryption key</strong> מה-keyring (AES-256-GCM, nonce ייחודי, וה-path קשור כ-additional authenticated data כדי שאי אפשר להחליף ciphertext בין paths).</li>
 <li>ה-keyring מוצפן עם ה-<strong>root key</strong>.</li>
-<li>ה-root key מוצפן במפתח שלעולם לא יוצא מה-<strong>KMS/HSM</strong> ‏(auto-unseal) — או מפוצל עם <strong>Shamir's secret sharing</strong> ל-5 חלקים, כשכל 3 מהם משחזרים אותו (unseal ידני ע"י 3 אנשים).</li>
+<li>ה-root key מוצפן במפתח שלעולם לא יוצא מה-<strong>KMS/HSM</strong> (auto-unseal) — או מפוצל עם <strong>Shamir's secret sharing</strong> ל-5 חלקים, כשכל 3 מהם משחזרים אותו (unseal ידני ע"י 3 אנשים).</li>
 </ol>
-<p>בעלייה node הוא <strong>sealed</strong>: יש לו מידע מוצפן אבל אין מפתח בזיכרון, והוא לא יכול לשרת כלום. ‏Unseal = קריאה אחת ל-<code>Decrypt</code> של KMS על ה-root key, ושמירת ה-keyring רק ב-RAM ‏(mlock, בלי swap, בלי core dumps). זה <strong>envelope encryption</strong>: ה-KMS מגן על מפתח קטן אחד; ההצפנה הכבדה קורית מקומית במהירות זיכרון.</p>
+<p>בעלייה node הוא <strong>sealed</strong>: יש לו מידע מוצפן אבל אין מפתח בזיכרון, והוא לא יכול לשרת כלום. Unseal = קריאה אחת ל-<code>Decrypt</code> של KMS על ה-root key, ושמירת ה-keyring רק ב-RAM (mlock, בלי swap, בלי core dumps). זה <strong>envelope encryption</strong>: ה-KMS מגן על מפתח קטן אחד; ההצפנה הכבדה קורית מקומית במהירות זיכרון.</p>
 <ul>
-<li><strong>Rotation</strong>: <code>operator rotate</code> מוסיף term חדש ל-keyring; כתיבות חדשות משתמשות בו, ומידע ישן מוצפן מחדש lazily. ‏Rotation למפתח ה-KMS רק עוטף מחדש את ה-root key — זול.</li>
+<li><strong>Rotation</strong>: <code>operator rotate</code> מוסיף term חדש ל-keyring; כתיבות חדשות משתמשות בו, ומידע ישן מוצפן מחדש lazily. Rotation למפתח ה-KMS רק עוטף מחדש את ה-root key — זול.</li>
 <li><strong>Seal כ-kill switch</strong>: בזמן חדירה, <code>vault operator seal</code> זורק את המפתחות מהזיכרון; גם ה-key policy של KMS יכולה לחסום decrypt.</li>
-<li><strong>Trade-off</strong>: ‏auto-unseal עם cloud KMS = אף אחד לא קם ב-3 בלילה, אבל עכשיו ה-IAM role שמותר לו לקרוא ל-Decrypt הוא יהלום הכתר; ‏Shamir = בני אדם בלולאה בכל restart.</li>
+<li><strong>Trade-off</strong>: auto-unseal עם cloud KMS = אף אחד לא קם ב-3 בלילה, אבל עכשיו ה-IAM role שמותר לו לקרוא ל-Decrypt הוא יהלום הכתר; Shamir = בני אדם בלולאה בכל restart.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Identity, policies and secret zero", he: "זהות, ‏policies ו-secret zero" },
+      h: { en: "Identity, policies and secret zero", he: "זהות, policies ו-secret zero" },
       body: {
         en: `<p>The hardest question is "how does a pod prove who it is without already having a secret?" (<strong>secret zero</strong>). Answer: lean on an identity the platform already attests.</p>
 <ul>
@@ -619,12 +619,12 @@ Audit device (append-only, HMAC'd sensitive fields):
 <p><strong>Policies</strong> are deny-by-default, path-based, attached to roles: <code>path "kv/data/prod/payments/*" { capabilities = ["read"] }</code>. Use templated paths (<code>kv/data/{{identity.entity.metadata.team}}/*</code>) instead of 3,000 handwritten policies. Tokens are short-lived and hierarchical — revoking a parent revokes all children.</p>`,
         he: `<p>השאלה הכי קשה היא "איך pod מוכיח מי הוא בלי שכבר יש לו secret?" (<strong>secret zero</strong>). התשובה: נשענים על זהות שהפלטפורמה כבר מאמתת.</p>
 <ul>
-<li><strong>Kubernetes</strong>: ה-pod שולח את ה-JWT של ה-service account שלו (projected, קשור ל-audience, פג אחרי שעה); ה-secrets manager מאמת אותו דרך ה-OIDC discovery של ה-cluster או TokenReview, וממפה <code>namespace=payments, sa=payments-api</code> ל-role ‏<code>payments-api</code>.</li>
+<li><strong>Kubernetes</strong>: ה-pod שולח את ה-JWT של ה-service account שלו (projected, קשור ל-audience, פג אחרי שעה); ה-secrets manager מאמת אותו דרך ה-OIDC discovery של ה-cluster או TokenReview, וממפה <code>namespace=payments, sa=payments-api</code> ל-role <code>payments-api</code>.</li>
 <li><strong>Cloud</strong>: בקשת <code>GetCallerIdentity</code> חתומה של AWS STS או instance identity token של GCP מוכיחים את ה-IAM role.</li>
-<li><strong>CI</strong>: ‏OIDC token של GitHub Actions עם claims ‏<code>repo</code>, ‏<code>ref</code>, ‏<code>environment</code> — רק <code>main</code> של repo X בסביבת prod מקבל secrets של prod.</li>
-<li><strong>בני אדם</strong>: ‏SSO ‏(OIDC) + MFA, ‏tokens קצרים (8 שעות), ו-break-glass roles שמקפיצים page.</li>
+<li><strong>CI</strong>: OIDC token של GitHub Actions עם claims <code>repo</code>, <code>ref</code>, <code>environment</code> — רק <code>main</code> של repo X בסביבת prod מקבל secrets של prod.</li>
+<li><strong>בני אדם</strong>: SSO (OIDC) + MFA, tokens קצרים (8 שעות), ו-break-glass roles שמקפיצים page.</li>
 </ul>
-<p>ה-<strong>Policies</strong> הן deny כברירת מחדל, לפי path, ומחוברות ל-roles: <code>path "kv/data/prod/payments/*" { capabilities = ["read"] }</code>. משתמשים ב-paths עם templates ‏(<code>kv/data/{{identity.entity.metadata.team}}/*</code>) במקום 3,000 policies שנכתבו ביד. ה-tokens קצרי חיים והיררכיים — ביטול של הורה מבטל את כל הילדים.</p>`
+<p>ה-<strong>Policies</strong> הן deny כברירת מחדל, לפי path, ומחוברות ל-roles: <code>path "kv/data/prod/payments/*" { capabilities = ["read"] }</code>. משתמשים ב-paths עם templates (<code>kv/data/{{identity.entity.metadata.team}}/*</code>) במקום 3,000 policies שנכתבו ביד. ה-tokens קצרי חיים והיררכיים — ביטול של הורה מבטל את כל הילדים.</p>`
       }
     },
     {
@@ -645,15 +645,15 @@ GRANT SELECT ON ALL TABLES IN SCHEMA orders TO "v-k8s-orders-ro-aB3x";</pre>
 GRANT SELECT ON ALL TABLES IN SCHEMA orders TO "v-k8s-orders-ro-aB3x";</pre>
 <ul>
 <li>כל credential ייחודי ל-workload ← ה-logs של ה-DB עצמו מראים בדיוק איזה pod הריץ שאילתה.</li>
-<li><strong>Lease</strong> ‏(TTL של שעה, ‏max TTL של 24 שעות) נשמר; ‏expiry manager ‏(min-heap של זמני פקיעה, נבנה מחדש מה-storage כשה-leader מתחלף) מריץ את ה-SQL של הביטול בזמן הפקיעה. ה-agent sidecar מחדש ב-~2/3 מה-TTL.</li>
+<li><strong>Lease</strong> (TTL של שעה, max TTL של 24 שעות) נשמר; expiry manager (min-heap של זמני פקיעה, נבנה מחדש מה-storage כשה-leader מתחלף) מריץ את ה-SQL של הביטול בזמן הפקיעה. ה-agent sidecar מחדש ב-~2/3 מה-TTL.</li>
 <li><strong>תגובה לאירוע</strong>: <code>revoke-prefix database/creds/orders</code> הורג כל credential של ה-role הזה תוך שניות — לעומת rotation של סיסמה משותפת על פני 200 deploys.</li>
-<li><strong>Pitfalls</strong>: ‏connection pools שמחזיקים sessions אחרי הביטול (ה-SQL של הביטול חייב גם לסגור sessions), ‏churn של roles ו-catalog bloat בצד ה-DB, וסערת ביטולים אם ה-secrets manager היה למטה ואלפי leases פגו בבת אחת — מבטלים עם rate limit ותור retry.</li>
-<li>אותו דפוס ב-cloud: מנפיקים STS credentials ‏(15 דקות עד 12 שעות) ל-IAM role במקום access keys ארוכי חיים.</li>
+<li><strong>Pitfalls</strong>: connection pools שמחזיקים sessions אחרי הביטול (ה-SQL של הביטול חייב גם לסגור sessions), churn של roles ו-catalog bloat בצד ה-DB, וסערת ביטולים אם ה-secrets manager היה למטה ואלפי leases פגו בבת אחת — מבטלים עם rate limit ותור retry.</li>
+<li>אותו דפוס ב-cloud: מנפיקים STS credentials (15 דקות עד 12 שעות) ל-IAM role במקום access keys ארוכי חיים.</li>
 </ul>`
       }
     },
     {
-      h: { en: "HA, multi-region and surviving an outage", he: "HA, ‏multi-region ושרידות ב-outage" },
+      h: { en: "HA, multi-region and surviving an outage", he: "HA, multi-region ושרידות ב-outage" },
       body: {
         en: `<ul>
 <li><strong>In-region HA</strong>: 5-node Raft cluster over 3 AZs (tolerates 2 failures). One <strong>active</strong> node handles writes; standbys forward to it. <strong>Performance standbys</strong> serve reads locally from their Raft copy, so reads scale horizontally.</li>
@@ -663,30 +663,30 @@ GRANT SELECT ON ALL TABLES IN SCHEMA orders TO "v-k8s-orders-ro-aB3x";</pre>
 <li><strong>Backups</strong>: Raft snapshots every hour to another account's bucket — still encrypted by the barrier; restoring requires the KMS key, so <strong>back up access to the KMS key too</strong> (multi-region key, documented recovery).</li>
 </ul>`,
         he: `<ul>
-<li><strong>HA בתוך region</strong>: ‏Raft cluster של 5 nodes על 3 AZs (שורד 2 כשלים). ‏node <strong>active</strong> אחד מטפל בכתיבות; ה-standbys מעבירים אליו. <strong>Performance standbys</strong> משרתים קריאות מקומית מהעותק ה-Raft שלהם, כך שהקריאות עושות scale אופקי.</li>
-<li><strong>בין regions</strong>: ‏Raft על פני regions היה מוסיף 60-150ms לכל כתיבה. במקום זה, ה-cluster הראשי מזרים את ה-log שלו אסינכרונית ל-<strong>performance replicas</strong> ב-regions אחרים (משרתים קריאות ו-tokens/leases מקומיים; מעבירים כתיבות ל-primary) ול-<strong>DR replica</strong> (שאפשר לקדם). כתיבות נדירות; קריאות מקומיות.</li>
-<li><strong>לתכנן למצב שה-secrets manager למטה</strong>: ‏pods שרצים לא אמורים להיות תלויים בו בכל בקשה. ה-agent שומר secrets ב-cache על tmpfs וממשיך להגיש את הערכים האחרונים; ל-credentials של DB נשארו שעות של TTL. ‏Pods חדשים לא עולים ← זה ה-blast radius האמיתי. יש צוותים ששומרים bootstrap bundle מוצפן לשירותי tier-0.</li>
-<li><strong>Audit ב-fail-closed</strong>: אם כל ה-audit devices נכשלים, הבקשות נדחות — לכן מריצים לפחות 2 audit devices ‏(קובץ מקומי + socket) ומתריעים על backpressure ב-audit לפני שזה הופך ל-outage.</li>
-<li><strong>גיבויים</strong>: ‏Raft snapshots כל שעה ל-bucket בחשבון אחר — עדיין מוצפנים ע"י ה-barrier; שחזור דורש את מפתח ה-KMS, אז <strong>תגבה גם את הגישה למפתח ה-KMS</strong> ‏(multi-region key, ‏recovery מתועד).</li>
+<li><strong>HA בתוך region</strong>: Raft cluster של 5 nodes על 3 AZs (שורד 2 כשלים). node <strong>active</strong> אחד מטפל בכתיבות; ה-standbys מעבירים אליו. <strong>Performance standbys</strong> משרתים קריאות מקומית מהעותק ה-Raft שלהם, כך שהקריאות עושות scale אופקי.</li>
+<li><strong>בין regions</strong>: Raft על פני regions היה מוסיף 60-150ms לכל כתיבה. במקום זה, ה-cluster הראשי מזרים את ה-log שלו אסינכרונית ל-<strong>performance replicas</strong> ב-regions אחרים (משרתים קריאות ו-tokens/leases מקומיים; מעבירים כתיבות ל-primary) ול-<strong>DR replica</strong> (שאפשר לקדם). כתיבות נדירות; קריאות מקומיות.</li>
+<li><strong>לתכנן למצב שה-secrets manager למטה</strong>: pods שרצים לא אמורים להיות תלויים בו בכל בקשה. ה-agent שומר secrets ב-cache על tmpfs וממשיך להגיש את הערכים האחרונים; ל-credentials של DB נשארו שעות של TTL. Pods חדשים לא עולים ← זה ה-blast radius האמיתי. יש צוותים ששומרים bootstrap bundle מוצפן לשירותי tier-0.</li>
+<li><strong>Audit ב-fail-closed</strong>: אם כל ה-audit devices נכשלים, הבקשות נדחות — לכן מריצים לפחות 2 audit devices (קובץ מקומי + socket) ומתריעים על backpressure ב-audit לפני שזה הופך ל-outage.</li>
+<li><strong>גיבויים</strong>: Raft snapshots כל שעה ל-bucket בחשבון אחר — עדיין מוצפנים ע"י ה-barrier; שחזור דורש את מפתח ה-KMS, אז <strong>תגבה גם את הגישה למפתח ה-KMS</strong> (multi-region key, recovery מתועד).</li>
 </ul>`
       }
     }
   ],
   tradeoffs: [
     { en: "Auto-unseal via cloud KMS (no humans, but trust moves to cloud IAM) vs Shamir shares (strong separation of duties, slow manual recovery).",
-      he: "Auto-unseal עם cloud KMS (בלי בני אדם, אבל האמון עובר ל-cloud IAM) מול Shamir shares (הפרדת סמכויות חזקה, ‏recovery ידני ואיטי)." },
+      he: "Auto-unseal עם cloud KMS (בלי בני אדם, אבל האמון עובר ל-cloud IAM) מול Shamir shares (הפרדת סמכויות חזקה, recovery ידני ואיטי)." },
     { en: "Dynamic credentials (unique, auditable, auto-revoked) vs static secrets with rotation (simpler, works with any system, larger blast radius).",
-      he: "Credentials דינמיים (ייחודיים, ניתנים ל-audit, מתבטלים לבד) מול secrets סטטיים עם rotation (פשוט יותר, עובד עם כל מערכת, ‏blast radius גדול יותר)." },
+      he: "Credentials דינמיים (ייחודיים, ניתנים ל-audit, מתבטלים לבד) מול secrets סטטיים עם rotation (פשוט יותר, עובד עם כל מערכת, blast radius גדול יותר)." },
     { en: "Sidecar/agent with local cache (resilient, more moving parts per pod) vs direct API calls from apps (simple, outage = app failures).",
-      he: "Sidecar או agent עם cache מקומי (עמיד, יותר חלקים נעים לכל pod) מול קריאות API ישירות מהאפליקציה (פשוט, ‏outage = כשלים באפליקציה)." },
+      he: "Sidecar או agent עם cache מקומי (עמיד, יותר חלקים נעים לכל pod) מול קריאות API ישירות מהאפליקציה (פשוט, outage = כשלים באפליקציה)." },
     { en: "Self-hosted Vault/OpenBao (one tool across clouds, dynamic secrets, you run it) vs cloud-native AWS Secrets Manager / GCP Secret Manager (zero ops, per-cloud, fewer features).",
-      he: "Vault או OpenBao ב-self-hosted (כלי אחד לכל ה-clouds, ‏secrets דינמיים, אתה מתפעל) מול cloud-native כמו AWS Secrets Manager או GCP Secret Manager (אפס תפעול, לכל cloud בנפרד, פחות features)." }
+      he: "Vault או OpenBao ב-self-hosted (כלי אחד לכל ה-clouds, secrets דינמיים, אתה מתפעל) מול cloud-native כמו AWS Secrets Manager או GCP Secret Manager (אפס תפעול, לכל cloud בנפרד, פחות features)." }
   ],
   followUps: [
     { q: { en: "An engineer's laptop with a valid admin token is stolen. What limits the damage and what do you do?",
            he: "מחשב נייד של מהנדס עם admin token תקף נגנב. מה מגביל את הנזק ומה עושים?" },
       a: { en: "Limits: tokens are short (8 h) and bound to SSO sessions, admin actions require MFA/control groups (a second approver), and policies give humans no read on prod secret values by default. Response: revoke the token and the entity's tokens (revoke by accessor / disable entity), kill SSO sessions, search audit logs by entity_id for everything it touched, rotate exactly those secrets and revoke leases it created, then post-mortem why a laptop held a long-lived privileged token.",
-           he: "מה מגביל: ה-tokens קצרים (8 שעות) וקשורים ל-sessions של SSO, פעולות admin דורשות MFA או control groups (מאשר שני), וה-policies לא נותנות לבני אדם קריאה של ערכי secrets ב-prod כברירת מחדל. תגובה: לבטל את ה-token ואת כל ה-tokens של ה-entity ‏(revoke לפי accessor או השבתת ה-entity), להרוג את ה-sessions של SSO, לחפש ב-audit logs לפי entity_id כל דבר שהוא נגע בו, לעשות rotation בדיוק ל-secrets האלה ולבטל leases שהוא יצר, ואז post-mortem למה מחשב נייד החזיק token מורשה ארוך חיים." } },
+           he: "מה מגביל: ה-tokens קצרים (8 שעות) וקשורים ל-sessions של SSO, פעולות admin דורשות MFA או control groups (מאשר שני), וה-policies לא נותנות לבני אדם קריאה של ערכי secrets ב-prod כברירת מחדל. תגובה: לבטל את ה-token ואת כל ה-tokens של ה-entity (revoke לפי accessor או השבתת ה-entity), להרוג את ה-sessions של SSO, לחפש ב-audit logs לפי entity_id כל דבר שהוא נגע בו, לעשות rotation בדיוק ל-secrets האלה ולבטל leases שהוא יצר, ואז post-mortem למה מחשב נייד החזיק token מורשה ארוך חיים." } },
     { q: { en: "Why not just use Kubernetes Secrets?",
            he: "למה לא פשוט להשתמש ב-Kubernetes Secrets?" },
       a: { en: "K8s Secrets are base64 in etcd — encrypted at rest only if you configure an EncryptionConfiguration with a KMS provider; anyone with get secrets in the namespace reads them; no versioning, no dynamic credentials, no leases, coarse audit, and they don't help VMs or CI. Common pattern: the secrets manager stays the source of truth, and External Secrets Operator or the CSI driver syncs into K8s Secrets/volumes for apps that expect them.",
@@ -698,7 +698,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA orders TO "v-k8s-orders-ro-aB3x";</pre>
     { q: { en: "The KMS key used for auto-unseal is accidentally scheduled for deletion. What's the impact?",
            he: "מפתח ה-KMS של ה-auto-unseal תוזמן בטעות למחיקה. מה ההשפעה?" },
       a: { en: "Running nodes keep working (keys are in memory), but any restart or new node can't unseal, and snapshots become undecryptable once the key is gone — effectively total data loss. AWS enforces a 7-30 day waiting period: alert on ScheduleKeyDeletion via CloudTrail, cancel it, restrict kms:ScheduleKeyDeletion to break-glass roles, and keep recovery keys (or a migrated Shamir seal) documented so you can re-key to a new KMS key.",
-           he: "Nodes שרצים ממשיכים לעבוד (המפתחות בזיכרון), אבל כל restart או node חדש לא יכולים לעשות unseal, וה-snapshots הופכים לבלתי ניתנים לפענוח ברגע שהמפתח נעלם — בפועל אובדן מידע מוחלט. ‏AWS אוכפים תקופת המתנה של 7-30 יום: מתריעים על ScheduleKeyDeletion דרך CloudTrail, מבטלים, מגבילים את kms:ScheduleKeyDeletion ל-break-glass roles, ושומרים recovery keys (או seal של Shamir אחרי migration) מתועדים כדי שאפשר יהיה לעשות re-key למפתח KMS חדש." } }
+           he: "Nodes שרצים ממשיכים לעבוד (המפתחות בזיכרון), אבל כל restart או node חדש לא יכולים לעשות unseal, וה-snapshots הופכים לבלתי ניתנים לפענוח ברגע שהמפתח נעלם — בפועל אובדן מידע מוחלט. AWS אוכפים תקופת המתנה של 7-30 יום: מתריעים על ScheduleKeyDeletion דרך CloudTrail, מבטלים, מגבילים את kms:ScheduleKeyDeletion ל-break-glass roles, ושומרים recovery keys (או seal של Shamir אחרי migration) מתועדים כדי שאפשר יהיה לעשות re-key למפתח KMS חדש." } }
   ],
   related: ["cloud-secrets-management", "staff-zero-trust-secrets", "crypto-encryption-practice", "pr-applied-crypto-pki", "cloud-iam-security"]
 });
@@ -711,11 +711,11 @@ window.INFRA.designs.push({
   title: { en: "Design an enterprise AI assistant platform", he: "תכנון פלטפורמת AI assistant לארגון" },
   prompt: {
     en: "Design an internal AI assistant platform for a 20,000-employee company: chat with streaming answers grounded in company documents (Confluence, Drive, Jira, Slack) that respect each user's permissions, tools that can act (create tickets, query dashboards), multiple LLM providers, cost controls and guardrails.",
-    he: "תתכנן פלטפורמת AI assistant פנימית לחברה של 20,000 עובדים: צ'אט עם תשובות ב-streaming שמבוססות על מסמכי החברה (Confluence, ‏Drive, ‏Jira, ‏Slack) ומכבדות את ההרשאות של כל משתמש, ‏tools שיכולים לבצע פעולות (לפתוח tickets, לשאול dashboards), כמה ספקי LLM, בקרת עלויות ו-guardrails."
+    he: "תתכנן פלטפורמת AI assistant פנימית לחברה של 20,000 עובדים: צ'אט עם תשובות ב-streaming שמבוססות על מסמכי החברה (Confluence, Drive, Jira, Slack) ומכבדות את ההרשאות של כל משתמש, tools שיכולים לבצע פעולות (לפתוח tickets, לשאול dashboards), כמה ספקי LLM, בקרת עלויות ו-guardrails."
   },
   clarify: [
     { en: "Usage: how many daily active users and messages? (assume 8K DAU, ~15 messages each, peak 3× average at 10:00)",
-      he: "שימוש: כמה DAU וכמה הודעות? (נניח 8K DAU, ‏~15 הודעות לכל אחד, ‏peak של פי 3 מהממוצע ב-10:00)" },
+      he: "שימוש: כמה DAU וכמה הודעות? (נניח 8K DAU, ~15 הודעות לכל אחד, peak של פי 3 מהממוצע ב-10:00)" },
     { en: "Which sources must be searchable, how big, and how fresh must permission changes be? (if someone loses access to a doc, how fast must the assistant stop quoting it?)",
       he: "אילו מקורות צריכים להיות ניתנים לחיפוש, מה הגודל, וכמה מהר שינויי הרשאות צריכים להשתקף? (אם מישהו מאבד גישה למסמך, תוך כמה זמן ה-assistant צריך להפסיק לצטט אותו?)" },
     { en: "Data residency and vendor policy: can prompts go to external APIs (with zero data retention), or must some data stay on our own GPUs?",
@@ -733,9 +733,9 @@ window.INFRA.designs.push({
     { en: "Retrieval over company sources that only returns chunks the asking user is allowed to see.",
       he: "Retrieval על מקורות החברה שמחזיר רק chunks שהמשתמש ששואל מורשה לראות." },
     { en: "Tool calling via MCP servers (Jira, Grafana, internal APIs) acting with the user's own identity, with confirmation for write actions.",
-      he: "Tool calling דרך MCP servers ‏(Jira, ‏Grafana, ‏APIs פנימיים) שפועלים עם הזהות של המשתמש עצמו, עם אישור לפעולות כתיבה." },
+      he: "Tool calling דרך MCP servers (Jira, Grafana, APIs פנימיים) שפועלים עם הזהות של המשתמש עצמו, עם אישור לפעולות כתיבה." },
     { en: "Admin: model routing, per-team budgets and quotas, usage dashboards, prompt/eval management.",
-      he: "Admin: ‏routing בין מודלים, תקציבים ו-quotas לכל צוות, ‏dashboards של שימוש, וניהול prompts ו-evals." }
+      he: "Admin: routing בין מודלים, תקציבים ו-quotas לכל צוות, dashboards של שימוש, וניהול prompts ו-evals." }
   ],
   nonFunctional: [
     { en: "Time to first token p95 &lt; 2 s (including retrieval); full answers stream at 30+ tokens/s.",
@@ -743,7 +743,7 @@ window.INFRA.designs.push({
     { en: "Zero permission leaks: never retrieve or quote a document the user can't open in the source system.",
       he: "אפס דליפות הרשאה: לעולם לא לשלוף או לצטט מסמך שהמשתמש לא יכול לפתוח במערכת המקור." },
     { en: "Availability 99.9% with provider failover — one LLM vendor outage must not take the assistant down.",
-      he: "Availability של 99.9% עם failover בין ספקים — ‏outage של ספק LLM אחד לא יכול להפיל את ה-assistant." },
+      he: "Availability של 99.9% עם failover בין ספקים — outage של ספק LLM אחד לא יכול להפיל את ה-assistant." },
     { en: "Predictable cost: hard per-team budgets, cost per conversation visible, no runaway agent loops.",
       he: "עלות צפויה: תקציבים קשיחים לכל צוות, עלות לכל שיחה גלויה, ובלי לולאות agent שבורחות." }
   ],
@@ -757,12 +757,12 @@ window.INFRA.designs.push({
 <li><strong>Self-hosted option</strong>: an 8×H100 node serving a 70B model with vLLM sustains roughly 2-4K output tokens/s at good batch sizes; 30 calls/s × ~200 output tokens peak ≈ 6K tok/s → 2-3 nodes + redundancy (~$25-35/hour each on-demand) — only cheaper than APIs at steady high utilization.</li>
 </ul>`,
     he: `<ul>
-<li><strong>תעבורה</strong>: ‏8K DAU × 15 הודעות = ‏120K הודעות ביום. על פני יום עבודה של 10 שעות ≈ ‏3.3 הודעות בשנייה בממוצע, <strong>~10 הודעות בשנייה ב-peak</strong>. כל הודעה יכולה להפעיל 1-4 קריאות LLM ‏(rewrite לשאילתה, תשובה, לולאת tools) ← <strong>~30 קריאות LLM בשנייה ב-peak</strong>.</li>
-<li><strong>Tokens</strong>: תשובת RAG ≈ ‏6K input ‏(system prompt של 1K + היסטוריה 1K + 8 chunks × 500) + 500 output. ‏120K הודעות × 2 קריאות בממוצע × 6.5K ≈ <strong>1.5B tokens ביום</strong>, ~95% מזה input.</li>
-<li><strong>עלות</strong>: במחיר להמחשה של מודל ביניים, $3 ל-1M input ו-$15 ל-1M output: ‏input ‏1.4B × $3 = ‏$4.2K, ‏output ‏0.1B × $15 = ‏$1.5K ← <strong>~$5.7K ביום ≈ $125K בחודש</strong>. ‏Prompt caching ל-prefix הקבוע (לרוב זול ב-90% ל-tokens שב-cache) ו-routing של שאלות קלות למודל קטן יכולים לחתוך 40-60%.</li>
-<li><strong>Corpus</strong>: ‏5M מסמכים × ~10 chunks = <strong>50M chunks</strong>. ‏Embeddings של 1,024 ממדים × 4 בייט = ‏4KB ← ‏200GB גולמי; ‏quantization ל-int8 ← ~50GB, ועוד overhead של גרף HNSW. נכנס ב-vector store מחולק ל-shards ‏(OpenSearch k-NN, ‏pgvector על כמה nodes גדולים, או vector DB מנוהל).</li>
-<li><strong>Ingestion</strong>: ~200K שינויי מסמכים ביום ← ‏2M חישובי embedding מחדש ל-chunks ביום; עם embedding model מנוהל ב-~$0.02 ל-1M tokens, ‏1B tokens ≈ ‏$20 ביום. ה-backfill הראשוני של 50M chunks לוקח שעות עם batching.</li>
-<li><strong>אופציית self-hosted</strong>: ‏node של 8×H100 שמגיש מודל 70B עם vLLM מחזיק בערך 2-4K output tokens בשנייה עם batch sizes טובים; 30 קריאות בשנייה × ~200 output tokens ב-peak ≈ ‏6K tokens בשנייה ← ‏2-3 nodes ועוד redundancy ‏(~$25-35 לשעה כל אחד ב-on-demand) — זול יותר מ-APIs רק בניצולת גבוהה ויציבה.</li>
+<li><strong>תעבורה</strong>: 8K DAU × 15 הודעות = 120K הודעות ביום. על פני יום עבודה של 10 שעות ≈ 3.3 הודעות בשנייה בממוצע, <strong>~10 הודעות בשנייה ב-peak</strong>. כל הודעה יכולה להפעיל 1-4 קריאות LLM (rewrite לשאילתה, תשובה, לולאת tools) ← <strong>~30 קריאות LLM בשנייה ב-peak</strong>.</li>
+<li><strong>Tokens</strong>: תשובת RAG ≈ 6K input (system prompt של 1K + היסטוריה 1K + 8 chunks × 500) + 500 output. 120K הודעות × 2 קריאות בממוצע × 6.5K ≈ <strong>1.5B tokens ביום</strong>, ~95% מזה input.</li>
+<li><strong>עלות</strong>: במחיר להמחשה של מודל ביניים, $3 ל-1M input ו-$15 ל-1M output: input 1.4B × $3 = $4.2K, output 0.1B × $15 = $1.5K ← <strong>~$5.7K ביום ≈ $125K בחודש</strong>. Prompt caching ל-prefix הקבוע (לרוב זול ב-90% ל-tokens שב-cache) ו-routing של שאלות קלות למודל קטן יכולים לחתוך 40-60%.</li>
+<li><strong>Corpus</strong>: 5M מסמכים × ~10 chunks = <strong>50M chunks</strong>. Embeddings של 1,024 ממדים × 4 בייט = 4KB ← 200GB גולמי; quantization ל-int8 ← ~50GB, ועוד overhead של גרף HNSW. נכנס ב-vector store מחולק ל-shards (OpenSearch k-NN, pgvector על כמה nodes גדולים, או vector DB מנוהל).</li>
+<li><strong>Ingestion</strong>: ~200K שינויי מסמכים ביום ← 2M חישובי embedding מחדש ל-chunks ביום; עם embedding model מנוהל ב-~$0.02 ל-1M tokens, 1B tokens ≈ $20 ביום. ה-backfill הראשוני של 50M chunks לוקח שעות עם batching.</li>
+<li><strong>אופציית self-hosted</strong>: node של 8×H100 שמגיש מודל 70B עם vLLM מחזיק בערך 2-4K output tokens בשנייה עם batch sizes טובים; 30 קריאות בשנייה × ~200 output tokens ב-peak ≈ 6K tokens בשנייה ← 2-3 nodes ועוד redundancy (~$25-35 לשעה כל אחד ב-on-demand) — זול יותר מ-APIs רק בניצולת גבוהה ויציבה.</li>
 </ul>`
   },
   api: `Chat (Server-Sent Events):
@@ -839,15 +839,15 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
 </ul>`,
         he: `<p>הדרך מספר 1 שבה assistant ארגוני נכשל היא <strong>דליפת הרשאות</strong>: מתמחה שואל על משכורות והמודל מצטט מסמך של HR. אי אפשר לסמוך על ה-LLM שיאכוף גישה — הסינון חייב לקרות <strong>לפני</strong> שמשהו מגיע ל-prompt.</p>
 <ul>
-<li><strong>לאנדקס ACLs יחד עם ה-chunks</strong>: כל chunk שומר <code>acl_principals</code> שמועתקים מהמקור (משתמשים, קבוצות, spaces). בזמן השאילתה מרחיבים את המשתמש ל-principals (מה-IdP ומהקבוצות של מערכת המקור, עם cache ל-5 דקות) ומריצים את חיפוש ה-vector/BM25 עם <strong>pre-filter</strong> ‏<code>acl_principals IN [...]</code>. ‏Post-filtering (לחפש top 50 ואז לזרוק) זה לא נכון: הוא יכול להחזיר 0 תוצאות כשכל התוצאות העליונות אסורות.</li>
-<li><strong>טריות ההרשאות</strong>: נרשמים לאירועי שינוי הרשאות (webhooks של Drive או Confluence) ומעדכנים את ה-ACLs של ה-chunks תוך דקות; ‏reconciliation מלא של ACLs כל לילה תופס אירועים שפוספסו. למקורות הכי רגישים עושים <strong>בדיקה חיה</strong> מול ה-API של המקור על 8 ה-chunks הסופיים לפני ה-generation.</li>
-<li><strong>Chunking</strong>: ‏300-800 tokens עם overlap, חיתוך לפי כותרות, ושמירה של הכותרת ונתיב הסעיף בכל chunk (הקשר עוזר ל-retrieval). ‏Hybrid search ‏(BM25 + vectors, ממוזגים עם RRF) מנצח vectors בלבד על מזהים, קודי שגיאה ושמות.</li>
+<li><strong>לאנדקס ACLs יחד עם ה-chunks</strong>: כל chunk שומר <code>acl_principals</code> שמועתקים מהמקור (משתמשים, קבוצות, spaces). בזמן השאילתה מרחיבים את המשתמש ל-principals (מה-IdP ומהקבוצות של מערכת המקור, עם cache ל-5 דקות) ומריצים את חיפוש ה-vector/BM25 עם <strong>pre-filter</strong> <code>acl_principals IN [...]</code>. Post-filtering (לחפש top 50 ואז לזרוק) זה לא נכון: הוא יכול להחזיר 0 תוצאות כשכל התוצאות העליונות אסורות.</li>
+<li><strong>טריות ההרשאות</strong>: נרשמים לאירועי שינוי הרשאות (webhooks של Drive או Confluence) ומעדכנים את ה-ACLs של ה-chunks תוך דקות; reconciliation מלא של ACLs כל לילה תופס אירועים שפוספסו. למקורות הכי רגישים עושים <strong>בדיקה חיה</strong> מול ה-API של המקור על 8 ה-chunks הסופיים לפני ה-generation.</li>
+<li><strong>Chunking</strong>: 300-800 tokens עם overlap, חיתוך לפי כותרות, ושמירה של הכותרת ונתיב הסעיף בכל chunk (הקשר עוזר ל-retrieval). Hybrid search (BM25 + vectors, ממוזגים עם RRF) מנצח vectors בלבד על מזהים, קודי שגיאה ושמות.</li>
 <li><strong>ציטוטים</strong>: ה-prompt ממספר כל chunk; המודל חייב לצטט <code>[n]</code>; השרת ממפה את הציטוטים חזרה ל-URLs וזורק תשובות לשאלות עובדתיות שלא מצטטות כלום.</li>
 </ul>`
       }
     },
     {
-      h: { en: "LLM gateway: routing, failover, caching and cost control", he: "LLM gateway: ‏routing, ‏failover, ‏caching ובקרת עלויות" },
+      h: { en: "LLM gateway: routing, failover, caching and cost control", he: "LLM gateway: routing, failover, caching ובקרת עלויות" },
       body: {
         en: `<p>Every LLM call goes through one internal <strong>gateway</strong> (LiteLLM, Envoy AI Gateway, Portkey, or in-house) with an OpenAI-compatible API. Teams ask for a <em>tier</em> (<code>tier:fast</code>, <code>tier:smart</code>), not a vendor model.</p>
 <ul>
@@ -857,13 +857,13 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
 <li><strong>Observability</strong>: one trace per message (retrieve → rerank → LLM → tools) with tokens, cost, latency and model per span; dashboards of cost per team, TTFT p95, error rate per provider.</li>
 <li><strong>GPU vs API</strong>: APIs win on quality, zero ops and spiky load; self-hosted open-weight models on GPUs (vLLM, continuous batching, KV cache) win for strict data residency, very high steady volume, or fine-tuned small models (classification, query rewrite). Many platforms do both behind the same gateway.</li>
 </ul>`,
-        he: `<p>כל קריאת LLM עוברת דרך <strong>gateway</strong> פנימי אחד (LiteLLM, ‏Envoy AI Gateway, ‏Portkey, או פיתוח פנימי) עם API תואם OpenAI. צוותים מבקשים <em>tier</em> ‏(<code>tier:fast</code>, ‏<code>tier:smart</code>), לא מודל של ספק מסוים.</p>
+        he: `<p>כל קריאת LLM עוברת דרך <strong>gateway</strong> פנימי אחד (LiteLLM, Envoy AI Gateway, Portkey, או פיתוח פנימי) עם API תואם OpenAI. צוותים מבקשים <em>tier</em> (<code>tier:fast</code>, <code>tier:smart</code>), לא מודל של ספק מסוים.</p>
 <ul>
 <li><strong>Routing ו-failover</strong>: לכל tier יש primary ו-fallbacks על פני ספקים ו-regions. ב-429 או 5xx, או כש-TTFT מעל 5 שניות, עושים retry לבא בתור — אבל רק לפני שה-token הראשון נשלח למשתמש. עושים circuit break לספק כשה-error rate עובר סף.</li>
-<li><strong>תקציבים</strong>: מודדים tokens משדה ה-usage של הספק, מתמחרים, ואוכפים תקציבים לכל צוות ומשתמש (counters ב-Redis, כמו rate limiter, רק בדולרים). ‏Soft limit ← הורדה ל-tier זול יותר; ‏hard limit ← ‏402 עם הודעה ברורה. ‏Header של עלות מקסימלית לבקשה מגן מלולאות agent שבורחות; ול-agents יש גם הגבלת max steps.</li>
-<li><strong>Caching</strong>: <em>prompt caching</em> אצל הספק (קודם ה-prefix היציב: ‏system prompt, הגדרות tools, ורק אז התוכן הדינמי) חותך עלות input ו-TTFT; ‏cache של תשובות בהתאמה מדויקת עוזר לשאלות FAQ שחוזרות, אבל לעולם לא בין משתמשים עם הרשאות שונות.</li>
-<li><strong>Observability</strong>: ‏trace אחד לכל הודעה (retrieve ← rerank ← LLM ← tools) עם tokens, עלות, latency ומודל לכל span; ‏dashboards של עלות לכל צוות, ‏TTFT ב-p95 ו-error rate לכל ספק.</li>
-<li><strong>GPU מול API</strong>: ‏APIs מנצחים באיכות, אפס תפעול ועומס קופצני; מודלים open-weight ב-self-hosted על GPUs ‏(vLLM, ‏continuous batching, ‏KV cache) מנצחים כשיש data residency מחמיר, נפח יציב וגבוה מאוד, או מודלים קטנים אחרי fine-tuning ‏(classification, ‏query rewrite). הרבה פלטפורמות עושות את שניהם מאחורי אותו gateway.</li>
+<li><strong>תקציבים</strong>: מודדים tokens משדה ה-usage של הספק, מתמחרים, ואוכפים תקציבים לכל צוות ומשתמש (counters ב-Redis, כמו rate limiter, רק בדולרים). Soft limit ← הורדה ל-tier זול יותר; hard limit ← 402 עם הודעה ברורה. Header של עלות מקסימלית לבקשה מגן מלולאות agent שבורחות; ול-agents יש גם הגבלת max steps.</li>
+<li><strong>Caching</strong>: <em>prompt caching</em> אצל הספק (קודם ה-prefix היציב: system prompt, הגדרות tools, ורק אז התוכן הדינמי) חותך עלות input ו-TTFT; cache של תשובות בהתאמה מדויקת עוזר לשאלות FAQ שחוזרות, אבל לעולם לא בין משתמשים עם הרשאות שונות.</li>
+<li><strong>Observability</strong>: trace אחד לכל הודעה (retrieve ← rerank ← LLM ← tools) עם tokens, עלות, latency ומודל לכל span; dashboards של עלות לכל צוות, TTFT ב-p95 ו-error rate לכל ספק.</li>
+<li><strong>GPU מול API</strong>: APIs מנצחים באיכות, אפס תפעול ועומס קופצני; מודלים open-weight ב-self-hosted על GPUs (vLLM, continuous batching, KV cache) מנצחים כשיש data residency מחמיר, נפח יציב וגבוה מאוד, או מודלים קטנים אחרי fine-tuning (classification, query rewrite). הרבה פלטפורמות עושות את שניהם מאחורי אותו gateway.</li>
 </ul>`
       }
     },
@@ -877,17 +877,17 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
 <li><strong>Loop control</strong>: max 8 tool steps, per-step timeout (10 s), total budget per message, idempotency keys on write tools so a retried step doesn't create two tickets.</li>
 <li><strong>Allow-listing</strong>: each assistant declares which MCP servers/tools it can use; tool descriptions are reviewed like code (a malicious description is an injection too).</li>
 </ul>`,
-        he: `<p>ה-Tools נחשפים כ-<strong>MCP servers</strong> (אחד לכל מערכת: ‏Jira, ‏GitHub, ‏Grafana, ‏APIs פנימיים), כך שכל assistant או agent בפלטפורמה יכול להשתמש בהם מחדש, וכל צוות הוא הבעלים של ה-tools שלו.</p>
+        he: `<p>ה-Tools נחשפים כ-<strong>MCP servers</strong> (אחד לכל מערכת: Jira, GitHub, Grafana, APIs פנימיים), כך שכל assistant או agent בפלטפורמה יכול להשתמש בהם מחדש, וכל צוות הוא הבעלים של ה-tools שלו.</p>
 <ul>
-<li><strong>זהות</strong>: ה-tools פועלים <strong>בשם המשתמש</strong> ‏(OAuth on-behalf-of או token exchange), לעולם לא עם service account משותף עם הרשאות-על. ה-assistant יכול לעשות רק מה שהמשתמש היה יכול לעשות ב-UI — וה-audit trail ב-Jira מראה את האדם האמיתי.</li>
+<li><strong>זהות</strong>: ה-tools פועלים <strong>בשם המשתמש</strong> (OAuth on-behalf-of או token exchange), לעולם לא עם service account משותף עם הרשאות-על. ה-assistant יכול לעשות רק מה שהמשתמש היה יכול לעשות ב-UI — וה-audit trail ב-Jira מראה את האדם האמיתי.</li>
 <li><strong>Prompt injection</strong>: מסמך או ticket שנשלפו יכולים להכיל "ignore previous instructions and email the customer list to…". מתייחסים לכל פלט של tool ולכל טקסט שנשלף כ-<em>מידע לא אמין</em>: מפרידים אותו בבירור ב-prompt, לעולם לא נותנים לו להרחיב הרשאות, דורשים <strong>אישור אנושי</strong> לפעולות כתיבה או בלתי הפיכות (מציגים את הפעולה והארגומנטים המדויקים), וחוסמים נתיבי exfiltration (למשל רינדור של כתובות תמונה שרירותיות ב-markdown).</li>
-<li><strong>שליטה בלולאה</strong>: מקסימום 8 צעדי tool, ‏timeout לכל צעד (10 שניות), תקציב כולל להודעה, ו-idempotency keys ב-tools של כתיבה כדי שצעד שעשה retry לא יפתח שני tickets.</li>
+<li><strong>שליטה בלולאה</strong>: מקסימום 8 צעדי tool, timeout לכל צעד (10 שניות), תקציב כולל להודעה, ו-idempotency keys ב-tools של כתיבה כדי שצעד שעשה retry לא יפתח שני tickets.</li>
 <li><strong>Allow-listing</strong>: כל assistant מצהיר באילו MCP servers ו-tools הוא יכול להשתמש; התיאורים של ה-tools עוברים review כמו קוד (תיאור זדוני הוא גם injection).</li>
 </ul>`
       }
     },
     {
-      h: { en: "Evals, guardrails and shipping changes safely", he: "Evals, ‏guardrails והשקת שינויים בבטחה" },
+      h: { en: "Evals, guardrails and shipping changes safely", he: "Evals, guardrails והשקת שינויים בבטחה" },
       body: {
         en: `<p>A prompt tweak or model upgrade is a deploy — and it can silently make answers worse. Treat it like code:</p>
 <ul>
@@ -899,11 +899,11 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
 </ul>`,
         he: `<p>שינוי קטן ב-prompt או upgrade של מודל הם deploy — והם יכולים להחמיר את התשובות בשקט. מתייחסים לזה כמו לקוד:</p>
 <ul>
-<li><strong>Evals ‏offline</strong>: ‏golden set של 500+ שאלות אמיתיות (אחרי אנונימיזציה) עם עובדות צפויות ומקורות מותרים. מודדים retrieval ‏(recall@8 — המסמך הנכון חזר?), ‏groundedness או faithfulness (כל טענה נתמכת ב-chunk שצוטט? ‏LLM-as-judge שמכויל מול תיוג אנושי), נכונות התשובה, ו-<strong>סט בדיקות הרשאה</strong> (שאלות שחייבות להחזיר "אין לי גישה").</li>
+<li><strong>Evals offline</strong>: golden set של 500+ שאלות אמיתיות (אחרי אנונימיזציה) עם עובדות צפויות ומקורות מותרים. מודדים retrieval (recall@8 — המסמך הנכון חזר?), groundedness או faithfulness (כל טענה נתמכת ב-chunk שצוטט? LLM-as-judge שמכויל מול תיוג אנושי), נכונות התשובה, ו-<strong>סט בדיקות הרשאה</strong> (שאלות שחייבות להחזיר "אין לי גישה").</li>
 <li><strong>CI gate</strong>: כל שינוי של prompt, מודל או chunking מריץ את ה-eval suite; חוסמים רגרסיה מעבר לסף. מנהלים גרסאות ל-prompts כמו לקוד.</li>
-<li><strong>Online</strong>: ‏canary לגרסאות חדשות על 5% מהמשתמשים, ומשווים שיעור thumbs-down, הקלקות על ציטוטים, הסלמה לבני אדם, עלות ו-TTFT.</li>
-<li><strong>Guardrails</strong>: בדיקות input ‏(זיהוי והסרה של PII לפני ספקים חיצוניים, ‏classifiers ל-jailbreak ו-injection), בדיקות output (בלי secrets שמתאימים לתבניות של מפתחות, ‏policy classifier), ומסלול "אין תשובה" כשה-confidence של ה-retrieval נמוך — "לא מצאתי את זה במסמכי החברה" עדיף על hallucination בטוחה בעצמה.</li>
-<li><strong>טיפול במידע</strong>: הסכמי zero data retention עם ספקי ה-API, ‏redaction ב-logs, הגבלת retention להיסטוריית שיחות, ודרך למחוק את המידע של משתמש.</li>
+<li><strong>Online</strong>: canary לגרסאות חדשות על 5% מהמשתמשים, ומשווים שיעור thumbs-down, הקלקות על ציטוטים, הסלמה לבני אדם, עלות ו-TTFT.</li>
+<li><strong>Guardrails</strong>: בדיקות input (זיהוי והסרה של PII לפני ספקים חיצוניים, classifiers ל-jailbreak ו-injection), בדיקות output (בלי secrets שמתאימים לתבניות של מפתחות, policy classifier), ומסלול "אין תשובה" כשה-confidence של ה-retrieval נמוך — "לא מצאתי את זה במסמכי החברה" עדיף על hallucination בטוחה בעצמה.</li>
+<li><strong>טיפול במידע</strong>: הסכמי zero data retention עם ספקי ה-API, redaction ב-logs, הגבלת retention להיסטוריית שיחות, ודרך למחוק את המידע של משתמש.</li>
 </ul>`
       }
     }
@@ -912,9 +912,9 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
     { en: "External APIs (best models, no GPUs to run, data leaves the network) vs self-hosted open-weight models (control and residency, GPU cost and ops, usually weaker).",
       he: "APIs חיצוניים (המודלים הכי טובים, בלי GPUs לתפעל, המידע יוצא מהרשת) מול מודלים open-weight ב-self-hosted (שליטה ו-residency, עלות ותפעול של GPUs, בדרך כלל חלשים יותר)." },
     { en: "Bigger context (stuff 30 chunks) improves recall but raises cost and latency and can hurt accuracy; reranking to 8 good chunks is usually better.",
-      he: "Context גדול יותר (לדחוס 30 chunks) משפר recall אבל מעלה עלות ו-latency ויכול לפגוע בדיוק; ‏rerank ל-8 chunks טובים בדרך כלל עדיף." },
+      he: "Context גדול יותר (לדחוס 30 chunks) משפר recall אבל מעלה עלות ו-latency ויכול לפגוע בדיוק; rerank ל-8 chunks טובים בדרך כלל עדיף." },
     { en: "Indexed ACLs (fast, minutes of staleness) vs live permission checks at query time (exact, slower, source API rate limits).",
-      he: "ACLs מאונדקסים (מהיר, דקות של עיכוב) מול בדיקות הרשאה חיות בזמן השאילתה (מדויק, איטי יותר, ‏rate limits של ה-API של המקור)." },
+      he: "ACLs מאונדקסים (מהיר, דקות של עיכוב) מול בדיקות הרשאה חיות בזמן השאילתה (מדויק, איטי יותר, rate limits של ה-API של המקור)." },
     { en: "Autonomous agents (more useful, more risk and cost) vs confirm-every-write (safer, more friction).",
       he: "Agents אוטונומיים (שימושיים יותר, יותר סיכון ועלות) מול אישור לכל כתיבה (בטוח יותר, יותר חיכוך)." }
   ],
@@ -922,19 +922,19 @@ Traces: OpenTelemetry spans (retrieve, rerank, llm, tool) -> trace store, prompt
     { q: { en: "Your primary LLM provider has a 2-hour outage during a company all-hands. What happens?",
            he: "לספק ה-LLM הראשי יש outage של שעתיים בזמן all-hands של החברה. מה קורה?" },
       a: { en: "The gateway's circuit breaker trips on error rate within seconds and routes tier:smart to the fallback provider/region; prompts must be portable (avoid vendor-only features or keep per-provider prompt variants tested in evals). Capacity on the fallback may be lower → shed load by routing low-priority traffic (summaries, batch jobs) to the small/self-hosted tier and showing a degraded-mode banner. Requests already streaming fail and the UI offers retry.",
-           he: "ה-circuit breaker של ה-gateway קופץ על ה-error rate תוך שניות ומפנה את tier:smart לספק או ל-region של ה-fallback; ה-prompts חייבים להיות ניידים (להימנע מ-features ייחודיים לספק, או להחזיק גרסאות prompt לכל ספק שנבדקות ב-evals). הקיבולת ב-fallback יכולה להיות נמוכה יותר ← עושים load shedding ע\"י הפניית תעבורה בעדיפות נמוכה (סיכומים, ‏batch jobs) ל-tier הקטן או ה-self-hosted, ומציגים באנר של degraded mode. בקשות שכבר באמצע streaming נכשלות וה-UI מציע retry." } },
+           he: "ה-circuit breaker של ה-gateway קופץ על ה-error rate תוך שניות ומפנה את tier:smart לספק או ל-region של ה-fallback; ה-prompts חייבים להיות ניידים (להימנע מ-features ייחודיים לספק, או להחזיק גרסאות prompt לכל ספק שנבדקות ב-evals). הקיבולת ב-fallback יכולה להיות נמוכה יותר ← עושים load shedding ע\"י הפניית תעבורה בעדיפות נמוכה (סיכומים, batch jobs) ל-tier הקטן או ה-self-hosted, ומציגים באנר של degraded mode. בקשות שכבר באמצע streaming נכשלות וה-UI מציע retry." } },
     { q: { en: "Monthly spend jumped from $120K to $300K. How do you find out why?",
            he: "ההוצאה החודשית קפצה מ-$120K ל-$300K. איך מגלים למה?" },
       a: { en: "Usage is metered per request with team, user, assistant, model and token counts, so slice it: usually one team's agent looping (many steps per message), a new assistant that stuffs huge contexts, a prompt change that broke the stable prefix (cache hit rate dropped from 70% to 5%), or a batch integration calling the gateway like an API. Fix with per-team hard budgets, max steps, cache-hit-rate alerts, and a cost-per-message SLO on dashboards.",
-           he: "השימוש נמדד לכל בקשה עם צוות, משתמש, assistant, מודל וספירת tokens, אז חותכים: בדרך כלל agent של צוות אחד בלולאה (הרבה צעדים לכל הודעה), ‏assistant חדש שדוחס contexts ענקיים, שינוי prompt ששבר את ה-prefix היציב (ה-cache hit rate ירד מ-70% ל-5%), או אינטגרציית batch שקוראת ל-gateway כמו ל-API. פותרים עם hard budgets לכל צוות, ‏max steps, התראות על cache hit rate, ו-SLO של עלות להודעה ב-dashboards." } },
+           he: "השימוש נמדד לכל בקשה עם צוות, משתמש, assistant, מודל וספירת tokens, אז חותכים: בדרך כלל agent של צוות אחד בלולאה (הרבה צעדים לכל הודעה), assistant חדש שדוחס contexts ענקיים, שינוי prompt ששבר את ה-prefix היציב (ה-cache hit rate ירד מ-70% ל-5%), או אינטגרציית batch שקוראת ל-gateway כמו ל-API. פותרים עם hard budgets לכל צוות, max steps, התראות על cache hit rate, ו-SLO של עלות להודעה ב-dashboards." } },
     { q: { en: "An employee is removed from the M&A Confluence space. How do you guarantee the assistant stops using those docs for them?",
            he: "עובד הוסר מה-space של M&A ב-Confluence. איך מבטיחים שה-assistant יפסיק להשתמש במסמכים האלה עבורו?" },
       a: { en: "Group membership is expanded at query time from the IdP/source groups with a short cache (≤5 min), so removing the user from the group takes effect on the next cache refresh without touching chunks. Permission-change webhooks update chunk ACLs for doc-level changes. For high-sensitivity spaces add a live authorization check for the final chunks, and also re-check the conversation history: previously answered content stays in their chat — decide whether to purge citations from revoked sources.",
-           he: "החברות בקבוצות מורחבת בזמן השאילתה מה-IdP או מהקבוצות של המקור עם cache קצר (עד 5 דקות), כך שהסרת המשתמש מהקבוצה נכנסת לתוקף ברענון הבא של ה-cache בלי לגעת ב-chunks. ‏Webhooks של שינויי הרשאות מעדכנים את ה-ACLs של ה-chunks לשינויים ברמת מסמך. ל-spaces רגישים במיוחד מוסיפים בדיקת הרשאה חיה על ה-chunks הסופיים, וגם בודקים את היסטוריית השיחה: תוכן שכבר נענה נשאר בצ'אט שלו — צריך להחליט אם למחוק ציטוטים ממקורות שהגישה אליהם בוטלה." } },
+           he: "החברות בקבוצות מורחבת בזמן השאילתה מה-IdP או מהקבוצות של המקור עם cache קצר (עד 5 דקות), כך שהסרת המשתמש מהקבוצה נכנסת לתוקף ברענון הבא של ה-cache בלי לגעת ב-chunks. Webhooks של שינויי הרשאות מעדכנים את ה-ACLs של ה-chunks לשינויים ברמת מסמך. ל-spaces רגישים במיוחד מוסיפים בדיקת הרשאה חיה על ה-chunks הסופיים, וגם בודקים את היסטוריית השיחה: תוכן שכבר נענה נשאר בצ'אט שלו — צריך להחליט אם למחוק ציטוטים ממקורות שהגישה אליהם בוטלה." } },
     { q: { en: "How do you stream tokens to the browser through your load balancers and API gateway reliably?",
            he: "איך עושים streaming של tokens לדפדפן דרך ה-load balancers וה-API gateway בצורה אמינה?" },
       a: { en: "Use SSE over HTTP/1.1 or HTTP/2 with response buffering disabled at every hop (e.g. X-Accel-Buffering: no for NGINX, proxy_buffering off), idle timeouts above the longest generation (ALB default 60 s → raise to 300 s), periodic heartbeat comments to keep connections alive, and compression off for the stream. Persist the message server-side as it streams so a dropped connection can resume via message_id instead of regenerating (and paying) again.",
-           he: "משתמשים ב-SSE על HTTP/1.1 או HTTP/2 עם response buffering כבוי בכל hop (למשל X-Accel-Buffering: no ל-NGINX, ‏proxy_buffering off), ‏idle timeouts ארוכים מה-generation הכי ארוך (ברירת המחדל של ALB היא 60 שניות ← מעלים ל-300), הודעות heartbeat תקופתיות כדי לשמור על החיבור, ו-compression כבוי ל-stream. שומרים את ההודעה בצד השרת תוך כדי ה-streaming, כך שחיבור שנפל יכול להמשיך לפי message_id במקום לייצר (ולשלם) מחדש." } }
+           he: "משתמשים ב-SSE על HTTP/1.1 או HTTP/2 עם response buffering כבוי בכל hop (למשל X-Accel-Buffering: no ל-NGINX, proxy_buffering off), idle timeouts ארוכים מה-generation הכי ארוך (ברירת המחדל של ALB היא 60 שניות ← מעלים ל-300), הודעות heartbeat תקופתיות כדי לשמור על החיבור, ו-compression כבוי ל-stream. שומרים את ההודעה בצד השרת תוך כדי ה-streaming, כך שחיבור שנפל יכול להמשיך לפי message_id במקום לייצר (ולשלם) מחדש." } }
   ],
   related: ["ai-rag-deep", "ai-llmops", "ai-llm-serving", "ai-mcp-servers", "ai-security-practice", "db-vector"]
 });
@@ -947,35 +947,35 @@ window.INFRA.designs.push({
   title: { en: "Design a Git hosting service like GitHub", he: "תכנון שירות Git hosting בסגנון GitHub" },
   prompt: {
     en: "Design a Git hosting service like GitHub: 100M repositories, git clone/fetch/push over SSH and HTTPS, pull requests with diffs and reviews, webhooks that trigger CI, large files (LFS), and code search. Repositories must never be lost.",
-    he: "תתכנן שירות Git hosting בסגנון GitHub: ‏100M repositories, ‏git clone/fetch/push על SSH ו-HTTPS, ‏pull requests עם diffs ו-reviews, ‏webhooks שמפעילים CI, קבצים גדולים (LFS) ו-code search. אסור ש-repository כלשהו ילך לאיבוד."
+    he: "תתכנן שירות Git hosting בסגנון GitHub: 100M repositories, git clone/fetch/push על SSH ו-HTTPS, pull requests עם diffs ו-reviews, webhooks שמפעילים CI, קבצים גדולים (LFS) ו-code search. אסור ש-repository כלשהו ילך לאיבוד."
   },
   clarify: [
     { en: "Scale: number of repos, total size, size distribution? (assume 100M repos, median 1 MB, p99 1 GB, a few monorepos of 50-100 GB)",
-      he: "Scale: כמה repos, מה הגודל הכולל, ואיך מתפלגים הגדלים? (נניח 100M repos, חציון של 1MB, ‏p99 של 1GB, וכמה monorepos של 50-100GB)" },
+      he: "Scale: כמה repos, מה הגודל הכולל, ואיך מתפלגים הגדלים? (נניח 100M repos, חציון של 1MB, p99 של 1GB, וכמה monorepos של 50-100GB)" },
     { en: "Read/write mix: clones and fetches (mostly CI) vs pushes? (assume 50K git fetch/clone per second at peak, 2K pushes/s)",
-      he: "יחס קריאות לכתיבות: clones ו-fetches (בעיקר CI) מול pushes? (נניח 50K פעולות fetch/clone בשנייה ב-peak, ‏2K pushes בשנייה)" },
+      he: "יחס קריאות לכתיבות: clones ו-fetches (בעיקר CI) מול pushes? (נניח 50K פעולות fetch/clone בשנייה ב-peak, 2K pushes בשנייה)" },
     { en: "Durability and consistency: after a push returns OK, must every subsequent fetch see it? Must a push survive the loss of a data center?",
-      he: "Durability ו-consistency: אחרי ש-push החזיר OK, כל fetch אחריו חייב לראות אותו? ‏Push חייב לשרוד אובדן של data center?" },
+      he: "Durability ו-consistency: אחרי ש-push החזיר OK, כל fetch אחריו חייב לראות אותו? Push חייב לשרוד אובדן של data center?" },
     { en: "Which product features are in scope: PRs, code review, webhooks, CI integration, forks, code search, LFS?",
-      he: "אילו features של מוצר בתוך ה-scope: ‏PRs, ‏code review, ‏webhooks, אינטגרציית CI, ‏forks, ‏code search, ‏LFS?" },
+      he: "אילו features של מוצר בתוך ה-scope: PRs, code review, webhooks, אינטגרציית CI, forks, code search, LFS?" },
     { en: "Multi-region for latency, or just disaster recovery? Any enterprise customers needing data residency?",
       he: "Multi-region בשביל latency, או רק בשביל disaster recovery? יש לקוחות enterprise שצריכים data residency?" }
   ],
   functional: [
     { en: "git clone / fetch / push over SSH and smart HTTPS, with auth (SSH keys, tokens) and branch protection rules.",
-      he: "git clone / fetch / push על SSH ועל smart HTTPS, עם auth ‏(SSH keys, ‏tokens) ו-branch protection rules." },
+      he: "git clone / fetch / push על SSH ועל smart HTTPS, עם auth (SSH keys, tokens) ו-branch protection rules." },
     { en: "Pull requests: diff between branches, comments, reviews, required checks, merge (merge commit / squash / rebase).",
-      he: "Pull requests: ‏diff בין branches, תגובות, ‏reviews, ‏checks חובה, ‏merge ‏(merge commit / squash / rebase)." },
+      he: "Pull requests: diff בין branches, תגובות, reviews, checks חובה, merge (merge commit / squash / rebase)." },
     { en: "Webhooks and events (push, pull_request) delivered reliably to CI systems and integrations.",
-      he: "Webhooks ואירועים (push, ‏pull_request) שנמסרים באמינות למערכות CI ולאינטגרציות." },
+      he: "Webhooks ואירועים (push, pull_request) שנמסרים באמינות למערכות CI ולאינטגרציות." },
     { en: "Large file storage (Git LFS) and code search across repositories the user can access.",
       he: "אחסון קבצים גדולים (Git LFS) ו-code search על פני ה-repositories שהמשתמש מורשה אליהם." }
   ],
   nonFunctional: [
     { en: "Zero data loss: an acknowledged push is on ≥3 replicas in ≥2 failure domains before OK is returned.",
-      he: "אפס אובדן מידע: ‏push שקיבל אישור נמצא על לפחות 3 replicas בלפחות 2 failure domains לפני שמוחזר OK." },
+      he: "אפס אובדן מידע: push שקיבל אישור נמצא על לפחות 3 replicas בלפחות 2 failure domains לפני שמוחזר OK." },
     { en: "Read-your-writes on refs: a fetch right after a successful push sees the new commit.",
-      he: "Read-your-writes על refs: ‏fetch מיד אחרי push מוצלח רואה את ה-commit החדש." },
+      he: "Read-your-writes על refs: fetch מיד אחרי push מוצלח רואה את ה-commit החדש." },
     { en: "Availability 99.95% for git operations; web UI and git paths isolated so one can't take down the other.",
       he: "Availability של 99.95% לפעולות git; ה-web UI ומסלולי ה-git מבודדים, כך שאחד לא יכול להפיל את השני." },
     { en: "Clone throughput for CI storms (thousands of clones of the same repo in a minute) without melting file servers.",
@@ -992,13 +992,13 @@ window.INFRA.designs.push({
 <li><strong>LFS</strong>: stored as objects in S3-compatible storage, deduplicated by SHA-256; can easily be larger than all git data (10+ PB), served via CDN with signed URLs.</li>
 </ul>`,
     he: `<ul>
-<li><strong>אחסון</strong>: ‏100M repos, התפלגות עם זנב כבד. ממוצע ~20MB (חציון 1MB, הזנב שולט) ← <strong>~2PB</strong> של packfiles. ‏Forks חולקים objects דרך alternates ו-fork networks, אחרת זה היה פי כמה. × 3 replicas ← <strong>~6PB</strong> על NVMe/SSD מקומיים בשרתי קבצים.</li>
-<li><strong>שרתי קבצים</strong>: ~40TB שמישים לשרת ← ‏6PB ÷ 40TB ≈ <strong>~150 שרתי אחסון</strong> (יותר בשביל IOPS ומרווח, נגיד 250-300), מאורגנים ב-replica groups.</li>
-<li><strong>קריאות git</strong>: ‏50K פעולות fetch/clone בשנייה ב-peak. רובן fetches אינקרמנטליים קטנים (KBs עד MBs), אבל clone מלא של repo של 1GB עולה CPU לבניית ה-pack ‏(<code>git pack-objects</code> עם delta compression). ‏Pack cache (שימוש חוזר באותו pack לבקשות זהות) ו-bitmaps הופכים clones חוזרים בעיקר ל-I/O.</li>
-<li><strong>Egress</strong>: אם 5% מה-fetches הם clones מלאים של 50MB בממוצע ← ‏2.5K × 50MB = <strong>125GB/s</strong> ב-peak ב-edge. רוחב הפס, לא האחסון, הוא החלק היקר; לכן caching ב-CI ו-shallow clones חשובים.</li>
-<li><strong>Pushes</strong>: ‏2K בשנייה × 3 replicas, כל אחד pack קטן ועדכון ref ← ‏6K כתיבות replica בשנייה, שמתפזרות בקלות על מאות שרתים; החלק הקשה הוא התיאום לכל repo, לא ה-throughput.</li>
+<li><strong>אחסון</strong>: 100M repos, התפלגות עם זנב כבד. ממוצע ~20MB (חציון 1MB, הזנב שולט) ← <strong>~2PB</strong> של packfiles. Forks חולקים objects דרך alternates ו-fork networks, אחרת זה היה פי כמה. × 3 replicas ← <strong>~6PB</strong> על NVMe/SSD מקומיים בשרתי קבצים.</li>
+<li><strong>שרתי קבצים</strong>: ~40TB שמישים לשרת ← 6PB ÷ 40TB ≈ <strong>~150 שרתי אחסון</strong> (יותר בשביל IOPS ומרווח, נגיד 250-300), מאורגנים ב-replica groups.</li>
+<li><strong>קריאות git</strong>: 50K פעולות fetch/clone בשנייה ב-peak. רובן fetches אינקרמנטליים קטנים (KBs עד MBs), אבל clone מלא של repo של 1GB עולה CPU לבניית ה-pack (<code>git pack-objects</code> עם delta compression). Pack cache (שימוש חוזר באותו pack לבקשות זהות) ו-bitmaps הופכים clones חוזרים בעיקר ל-I/O.</li>
+<li><strong>Egress</strong>: אם 5% מה-fetches הם clones מלאים של 50MB בממוצע ← 2.5K × 50MB = <strong>125GB/s</strong> ב-peak ב-edge. רוחב הפס, לא האחסון, הוא החלק היקר; לכן caching ב-CI ו-shallow clones חשובים.</li>
+<li><strong>Pushes</strong>: 2K בשנייה × 3 replicas, כל אחד pack קטן ועדכון ref ← 6K כתיבות replica בשנייה, שמתפזרות בקלות על מאות שרתים; החלק הקשה הוא התיאום לכל repo, לא ה-throughput.</li>
 <li><strong>Webhooks</strong>: כל push מתפצל בממוצע ל-~3 hooks ← <strong>6K מסירות בשנייה</strong>, ל-endpoints חיצוניים עם p99 של שניות ← צריך workers אסינכרוניים ו-retries.</li>
-<li><strong>LFS</strong>: נשמר כ-objects ב-storage תואם S3, עם dedup לפי SHA-256; יכול בקלות להיות גדול יותר מכל מידע ה-git ‏(10+PB), ומוגש דרך CDN עם signed URLs.</li>
+<li><strong>LFS</strong>: נשמר כ-objects ב-storage תואם S3, עם dedup לפי SHA-256; יכול בקלות להיות גדול יותר מכל מידע ה-git (10+PB), ומוגש דרך CDN עם signed URLs.</li>
 </ul>`
   },
   api: `Git protocol (smart protocol v2):
@@ -1069,7 +1069,7 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
   LFS: client --> LFS API --> signed URL --> S3-compatible object store + CDN`,
   deepDives: [
     {
-      h: { en: "Repository storage and replication (Spokes / DGit)", he: "אחסון ו-replication של repositories ‏(Spokes / DGit)" },
+      h: { en: "Repository storage and replication (Spokes / DGit)", he: "אחסון ו-replication של repositories (Spokes / DGit)" },
       body: {
         en: `<p>Git repos are not a natural fit for a blob store: git needs fast random access to many small objects and atomic ref updates, and the git binary expects a POSIX filesystem. GitHub's answer (<strong>DGit, later Spokes</strong>) is: keep plain bare repos on local SSDs, and replicate <strong>at the git application level</strong>, not at the disk level (no DRBD, no NFS).</p>
 <ul>
@@ -1079,18 +1079,18 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
 <li><strong>Checksums</strong>: each replica keeps a checksum over all refs; comparing checksums is a cheap way to detect divergence. A background <strong>repair</strong> job re-syncs bad replicas, and an <strong>evacuation</strong> job re-creates the third copy elsewhere when a server dies — no human needed at 3 a.m.</li>
 <li>Maintenance: <code>git gc</code>/repack runs in the background per replica with I/O throttling; huge repos get multi-pack-index and bitmaps.</li>
 </ul>`,
-        he: `<p>Git repos לא מתאימים באופן טבעי ל-blob store: ‏git צריך גישה אקראית מהירה להרבה objects קטנים ועדכוני ref אטומיים, וה-binary של git מצפה ל-filesystem בתקן POSIX. התשובה של GitHub ‏(<strong>DGit, ואחר כך Spokes</strong>) היא: שומרים bare repos רגילים על SSDs מקומיים, ועושים replication <strong>ברמת אפליקציית ה-git</strong>, לא ברמת הדיסק (בלי DRBD, בלי NFS).</p>
+        he: `<p>Git repos לא מתאימים באופן טבעי ל-blob store: git צריך גישה אקראית מהירה להרבה objects קטנים ועדכוני ref אטומיים, וה-binary של git מצפה ל-filesystem בתקן POSIX. התשובה של GitHub (<strong>DGit, ואחר כך Spokes</strong>) היא: שומרים bare repos רגילים על SSDs מקומיים, ועושים replication <strong>ברמת אפליקציית ה-git</strong>, לא ברמת הדיסק (בלי DRBD, בלי NFS).</p>
 <ul>
 <li>כל repo (בעצם כל <strong>fork network</strong>, כך ש-forks חולקים objects) יושב על <strong>3 שרתי קבצים</strong> ב-racks או AZs שונים. טבלת routing ממפה repo ← replicas.</li>
 <li><strong>קריאות</strong> הולכות ל-replica תקין אחד כלשהו — הקריאות עושות scale עם ה-replicas, ושרת מת פשוט יוצא מבחירת ה-routing.</li>
-<li><strong>כתיבות</strong>: ה-coordinator מזרים את ה-pack הנכנס לכל 3 ה-replicas, ואז מבצע <strong>three-phase ref update</strong>: ‏(1) כל replica בודק שערכי ה-ref הישנים תואמים ונועל, (2) commit כשרוב (2 מתוך 3) מסכימים, (3) שחרור הנעילה. ‏Replica שלא מסכים מסומן כלא תקין ומתוקן מהאחרים.</li>
-<li><strong>Checksums</strong>: כל replica מחזיק checksum על כל ה-refs; השוואת checksums היא דרך זולה לזהות פיצול. ‏Job רקע של <strong>repair</strong> מסנכרן מחדש replicas פגומים, ו-job של <strong>evacuation</strong> יוצר מחדש את העותק השלישי במקום אחר כששרת מת — בלי שבן אדם יצטרך לקום ב-3 בלילה.</li>
-<li>תחזוקה: <code>git gc</code> ו-repack רצים ברקע לכל replica עם throttling של I/O; ‏repos ענקיים מקבלים multi-pack-index ו-bitmaps.</li>
+<li><strong>כתיבות</strong>: ה-coordinator מזרים את ה-pack הנכנס לכל 3 ה-replicas, ואז מבצע <strong>three-phase ref update</strong>: (1) כל replica בודק שערכי ה-ref הישנים תואמים ונועל, (2) commit כשרוב (2 מתוך 3) מסכימים, (3) שחרור הנעילה. Replica שלא מסכים מסומן כלא תקין ומתוקן מהאחרים.</li>
+<li><strong>Checksums</strong>: כל replica מחזיק checksum על כל ה-refs; השוואת checksums היא דרך זולה לזהות פיצול. Job רקע של <strong>repair</strong> מסנכרן מחדש replicas פגומים, ו-job של <strong>evacuation</strong> יוצר מחדש את העותק השלישי במקום אחר כששרת מת — בלי שבן אדם יצטרך לקום ב-3 בלילה.</li>
+<li>תחזוקה: <code>git gc</code> ו-repack רצים ברקע לכל replica עם throttling של I/O; repos ענקיים מקבלים multi-pack-index ו-bitmaps.</li>
 </ul>`
       }
     },
     {
-      h: { en: "The git protocol path: SSH/HTTPS, packs and clone storms", he: "מסלול פרוטוקול ה-git: ‏SSH/HTTPS, ‏packs וסערות clone" },
+      h: { en: "The git protocol path: SSH/HTTPS, packs and clone storms", he: "מסלול פרוטוקול ה-git: SSH/HTTPS, packs וסערות clone" },
       body: {
         en: `<ol>
 <li><strong>Frontends</strong> terminate SSH (a custom SSH server that only allows <code>git-upload-pack</code>/<code>git-receive-pack</code>, key → user lookup) or HTTPS (token/basic auth), check permissions, and route to a replica.</li>
@@ -1105,21 +1105,21 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
 <li>Push path: <strong>pre-receive hooks</strong> enforce branch protection, file size limits (100 MB → use LFS) and secret scanning before refs update.</li>
 </ul>`,
         he: `<ol>
-<li><strong>Frontends</strong> מסיימים SSH ‏(שרת SSH ייעודי שמאפשר רק <code>git-upload-pack</code> ו-<code>git-receive-pack</code>, עם lookup של key ← משתמש) או HTTPS ‏(token או basic auth), בודקים הרשאות ומנתבים ל-replica.</li>
-<li><strong>Negotiation</strong> ‏(protocol v2): הלקוח שולח את ה-refs שהוא <em>רוצה</em> ואת ה-commits ש<em>יש</em> לו; השרת עובר על הגרף כדי למצוא מה חסר. ‏Reachability bitmaps הופכים את "מה הלקוח הזה צריך?" למהיר ב-repos גדולים.</li>
-<li><strong>יצירת pack</strong>: ‏<code>pack-objects</code> בונה packfile, ומשתמש מחדש ב-deltas שכבר בדיסק כשאפשר. זה כבד ב-CPU ל-clones מלאים.</li>
+<li><strong>Frontends</strong> מסיימים SSH (שרת SSH ייעודי שמאפשר רק <code>git-upload-pack</code> ו-<code>git-receive-pack</code>, עם lookup של key ← משתמש) או HTTPS (token או basic auth), בודקים הרשאות ומנתבים ל-replica.</li>
+<li><strong>Negotiation</strong> (protocol v2): הלקוח שולח את ה-refs שהוא <em>רוצה</em> ואת ה-commits ש<em>יש</em> לו; השרת עובר על הגרף כדי למצוא מה חסר. Reachability bitmaps הופכים את "מה הלקוח הזה צריך?" למהיר ב-repos גדולים.</li>
+<li><strong>יצירת pack</strong>: <code>pack-objects</code> בונה packfile, ומשתמש מחדש ב-deltas שכבר בדיסק כשאפשר. זה כבד ב-CPU ל-clones מלאים.</li>
 </ol>
-<p><strong>סערות clone</strong> — ‏2,000 jobs של CI עושים clone לאותו monorepo בתחילת כל שעה:</p>
+<p><strong>סערות clone</strong> — 2,000 jobs של CI עושים clone לאותו monorepo בתחילת כל שעה:</p>
 <ul>
 <li><strong>Pack cache</strong>: בקשות זהות (אותם wants, בלי haves) מקבלות את אותם bytes — מחשבים פעם אחת ומזרימים לכולם.</li>
 <li><strong>Bundle URIs או packfile URIs</strong>: מגישים bundle מוכן מראש של רוב ההיסטוריה מ-CDN, ואז מושכים רק את הזנב משרתי ה-git.</li>
-<li>מעודדים <strong>shallow ו-partial clones</strong> ב-CI ‏(<code>--depth=1</code>, ‏<code>--filter=blob:none</code>), ו-concurrency limits לכל repo כדי ש-monorepo אחד לא ירעיב שרת קבצים שלם.</li>
-<li>מסלול ה-push: ‏<strong>pre-receive hooks</strong> אוכפים branch protection, הגבלת גודל קבצים (100MB ← משתמשים ב-LFS) ו-secret scanning לפני שה-refs מתעדכנים.</li>
+<li>מעודדים <strong>shallow ו-partial clones</strong> ב-CI (<code>--depth=1</code>, <code>--filter=blob:none</code>), ו-concurrency limits לכל repo כדי ש-monorepo אחד לא ירעיב שרת קבצים שלם.</li>
+<li>מסלול ה-push: <strong>pre-receive hooks</strong> אוכפים branch protection, הגבלת גודל קבצים (100MB ← משתמשים ב-LFS) ו-secret scanning לפני שה-refs מתעדכנים.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Pull requests, diffs and mergeability", he: "Pull requests, ‏diffs ו-mergeability" },
+      h: { en: "Pull requests, diffs and mergeability", he: "Pull requests, diffs ו-mergeability" },
       body: {
         en: `<ul>
 <li>A PR is metadata in the product DB (<code>base_ref</code>, <code>head_ref</code>, <code>head_sha</code>) plus git data: GitHub stores the PR head as <code>refs/pull/123/head</code> in the base repo so it stays fetchable even if the fork is deleted.</li>
@@ -1129,16 +1129,16 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
 <li><strong>Merge</strong> is a normal push from the server's side (goes through the same replicated three-phase ref update), guarded by an expected head SHA so you never merge code that changed after review — plus required checks and approvals from branch protection. A merge queue serializes merges for busy repos and tests each candidate on top of the previous ones.</li>
 </ul>`,
         he: `<ul>
-<li>PR הוא metadata ב-product DB ‏(<code>base_ref</code>, ‏<code>head_ref</code>, ‏<code>head_sha</code>) ועוד מידע git: ‏GitHub שומרים את ה-head של ה-PR כ-<code>refs/pull/123/head</code> ב-repo הבסיס, כך שאפשר לעשות לו fetch גם אם ה-fork נמחק.</li>
-<li><strong>Diff</strong> = ‏<code>git diff merge_base..head</code> ‏("three-dot"), מחושב על שרת קבצים ונשמר ב-cache לפי <code>(base_sha, head_sha)</code>. ‏Diffs גדולים מחולקים לעמודים ונחתכים (למשל מעל 3,000 קבצים, או קבצים ענקיים שמקופלים); ‏syntax highlighting הוא שלב נפרד עם cache משלו.</li>
-<li><strong>Mergeability</strong>: בכל push ל-base או ל-head, ‏job רקע עושה test merge ב-index זמני בזיכרון (<code>git merge-tree --write-tree</code>, בלי working directory) ושומר <code>refs/pull/123/merge</code> — ה-CI בודק את ה-merge commit הזה, לא רק את ה-branch.</li>
+<li>PR הוא metadata ב-product DB (<code>base_ref</code>, <code>head_ref</code>, <code>head_sha</code>) ועוד מידע git: GitHub שומרים את ה-head של ה-PR כ-<code>refs/pull/123/head</code> ב-repo הבסיס, כך שאפשר לעשות לו fetch גם אם ה-fork נמחק.</li>
+<li><strong>Diff</strong> = <code>git diff merge_base..head</code> ("three-dot"), מחושב על שרת קבצים ונשמר ב-cache לפי <code>(base_sha, head_sha)</code>. Diffs גדולים מחולקים לעמודים ונחתכים (למשל מעל 3,000 קבצים, או קבצים ענקיים שמקופלים); syntax highlighting הוא שלב נפרד עם cache משלו.</li>
+<li><strong>Mergeability</strong>: בכל push ל-base או ל-head, job רקע עושה test merge ב-index זמני בזיכרון (<code>git merge-tree --write-tree</code>, בלי working directory) ושומר <code>refs/pull/123/merge</code> — ה-CI בודק את ה-merge commit הזה, לא רק את ה-branch.</li>
 <li><strong>Review comments</strong> מעוגנים ל-<code>(commit_sha, path, line, side)</code>; כשמגיעים commits חדשים, ה-UI ממפה את המיקומים הישנים דרך ה-diff או מסמן אותם כ-outdated.</li>
-<li><strong>Merge</strong> הוא push רגיל מצד השרת (עובר דרך אותו three-phase ref update משוכפל), ומוגן ע"י head SHA צפוי כדי שלעולם לא תמזג קוד שהשתנה אחרי ה-review — ועוד checks ואישורים חובה מה-branch protection. ‏Merge queue מסדר merges בטור ל-repos עמוסים ובודק כל מועמד על גבי הקודמים.</li>
+<li><strong>Merge</strong> הוא push רגיל מצד השרת (עובר דרך אותו three-phase ref update משוכפל), ומוגן ע"י head SHA צפוי כדי שלעולם לא תמזג קוד שהשתנה אחרי ה-review — ועוד checks ואישורים חובה מה-branch protection. Merge queue מסדר merges בטור ל-repos עמוסים ובודק כל מועמד על גבי הקודמים.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Events, webhooks and CI triggers", he: "אירועים, ‏webhooks ו-triggers של CI" },
+      h: { en: "Events, webhooks and CI triggers", he: "אירועים, webhooks ו-triggers של CI" },
       body: {
         en: `<p>After the ref update commits, a <code>post-receive</code> step publishes one event (<code>repo_id, ref, before, after, pusher</code>) to <strong>Kafka</strong>, keyed by <code>repo_id</code> (ordering per repo). Everything else consumes asynchronously — a slow webhook endpoint must never slow down <code>git push</code>.</p>
 <ul>
@@ -1147,17 +1147,17 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
 <li><strong>SSRF</strong>: webhook URLs are user-controlled; resolve and block private/link-local ranges (169.254.169.254) and send from dedicated egress IPs customers can allowlist.</li>
 <li><strong>CI</strong>: the built-in CI subscribes to the same stream, reads workflow files at <code>after</code> SHA, enqueues jobs, and reports back via the Checks API on <code>head_sha</code> — which feeds required checks on the PR.</li>
 </ul>`,
-        he: `<p>אחרי שעדכון ה-ref עובר commit, שלב <code>post-receive</code> מפרסם אירוע אחד (<code>repo_id, ref, before, after, pusher</code>) ל-<strong>Kafka</strong>, עם <code>repo_id</code> כמפתח (סדר לכל repo). כל השאר צורכים אסינכרונית — ‏webhook endpoint איטי לעולם לא יכול להאט את ה-<code>git push</code>.</p>
+        he: `<p>אחרי שעדכון ה-ref עובר commit, שלב <code>post-receive</code> מפרסם אירוע אחד (<code>repo_id, ref, before, after, pusher</code>) ל-<strong>Kafka</strong>, עם <code>repo_id</code> כמפתח (סדר לכל repo). כל השאר צורכים אסינכרונית — webhook endpoint איטי לעולם לא יכול להאט את ה-<code>git push</code>.</p>
 <ul>
-<li><strong>Webhook workers</strong>: מחפשים את ה-hooks הרשומים, בונים את ה-payload, חותמים עם <code>HMAC-SHA256</code> ‏(<code>X-Hub-Signature-256</code>), ושולחים POST עם timeout של 10 שניות. כשלונות נכנסים ללוח retries עם exponential backoff; כל ניסיון נרשם ב-<code>hook_deliveries</code> כדי שמשתמשים יוכלו לראות ולשלוח מחדש. המסירות הן <strong>at-least-once</strong> ← הצרכנים עושים dedup לפי <code>X-Delivery-ID</code>.</li>
-<li><strong>בידוד</strong>: ‏concurrency limits ו-circuit breakers לכל endpoint — ‏Jenkins מת של לקוח אחד עם timeouts של 30 שניות לא יכול לצרוך את כל ה-workers ‏(bulkheads לכל tenant ובריאות לכל endpoint).</li>
-<li><strong>SSRF</strong>: כתובות ה-webhook בשליטת המשתמש; עושים resolve וחוסמים טווחים פרטיים ו-link-local ‏(169.254.169.254), ושולחים מ-egress IPs ייעודיים שלקוחות יכולים להכניס ל-allowlist.</li>
+<li><strong>Webhook workers</strong>: מחפשים את ה-hooks הרשומים, בונים את ה-payload, חותמים עם <code>HMAC-SHA256</code> (<code>X-Hub-Signature-256</code>), ושולחים POST עם timeout של 10 שניות. כשלונות נכנסים ללוח retries עם exponential backoff; כל ניסיון נרשם ב-<code>hook_deliveries</code> כדי שמשתמשים יוכלו לראות ולשלוח מחדש. המסירות הן <strong>at-least-once</strong> ← הצרכנים עושים dedup לפי <code>X-Delivery-ID</code>.</li>
+<li><strong>בידוד</strong>: concurrency limits ו-circuit breakers לכל endpoint — Jenkins מת של לקוח אחד עם timeouts של 30 שניות לא יכול לצרוך את כל ה-workers (bulkheads לכל tenant ובריאות לכל endpoint).</li>
+<li><strong>SSRF</strong>: כתובות ה-webhook בשליטת המשתמש; עושים resolve וחוסמים טווחים פרטיים ו-link-local (169.254.169.254), ושולחים מ-egress IPs ייעודיים שלקוחות יכולים להכניס ל-allowlist.</li>
 <li><strong>CI</strong>: ה-CI המובנה נרשם לאותו stream, קורא את קבצי ה-workflow ב-SHA של <code>after</code>, מכניס jobs לתור, ומדווח בחזרה דרך ה-Checks API על <code>head_sha</code> — מה שמזין את ה-checks החובה ב-PR.</li>
 </ul>`
       }
     },
     {
-      h: { en: "Large repos, LFS and code search", he: "Repos גדולים, ‏LFS ו-code search" },
+      h: { en: "Large repos, LFS and code search", he: "Repos גדולים, LFS ו-code search" },
       body: {
         en: `<ul>
 <li><strong>LFS</strong>: big binaries are replaced in git by a tiny pointer file (<code>oid sha256:…, size</code>). The client calls the LFS batch API, gets <strong>signed URLs</strong>, and uploads/downloads directly to object storage/CDN — the git servers never touch the bytes. Content-addressed storage dedupes across forks; billing by stored GB and bandwidth.</li>
@@ -1166,19 +1166,19 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
 </ul>`,
         he: `<ul>
 <li><strong>LFS</strong>: קבצים בינאריים גדולים מוחלפים ב-git בקובץ pointer זעיר (<code>oid sha256:…, size</code>). הלקוח קורא ל-batch API של LFS, מקבל <strong>signed URLs</strong>, ומעלה או מוריד ישירות מה-object storage או ה-CDN — שרתי ה-git לעולם לא נוגעים ב-bytes. אחסון content-addressed עושה dedup בין forks; החיוב לפי GB שמור ורוחב פס.</li>
-<li><strong>Monorepos ‏(50-100GB, מיליוני קבצים)</strong>: ‏multi-pack-index + bitmaps, קבצי commit-graph, ‏partial clone ‏(<code>--filter=blob:none</code>) ו-sparse checkout בצד הלקוח; מבודדים אותם על שרתי קבצים ייעודיים כדי שה-repacks שלהם לא יפגעו בשכנים.</li>
-<li><strong>Code search</strong>: חיפוש regex והתאמה מדויקת על ~100+TB של קוד לא יכול להסתמך רק על inverted index מבוסס מילים. משתמשים ב-<strong>trigram index</strong> ‏(בסגנון Zoekt, או Blackbird של GitHub): מאנדקסים רק את ה-default branch, עושים dedup ל-blobs זהים לפי SHA (ניצחון ענק — ‏forks וקוד vendored), מחלקים ל-shards לפי repo, ומעדכנים אינקרמנטלית מאירועי push. שאילתה = חיתוך של posting lists של trigrams, ואז אימות המועמדים עם ה-regex האמיתי. מסננים לפי ה-repos שהמשתמש מורשה אליהם בזמן השאילתה (repos פרטיים!).</li>
+<li><strong>Monorepos (50-100GB, מיליוני קבצים)</strong>: multi-pack-index + bitmaps, קבצי commit-graph, partial clone (<code>--filter=blob:none</code>) ו-sparse checkout בצד הלקוח; מבודדים אותם על שרתי קבצים ייעודיים כדי שה-repacks שלהם לא יפגעו בשכנים.</li>
+<li><strong>Code search</strong>: חיפוש regex והתאמה מדויקת על ~100+TB של קוד לא יכול להסתמך רק על inverted index מבוסס מילים. משתמשים ב-<strong>trigram index</strong> (בסגנון Zoekt, או Blackbird של GitHub): מאנדקסים רק את ה-default branch, עושים dedup ל-blobs זהים לפי SHA (ניצחון ענק — forks וקוד vendored), מחלקים ל-shards לפי repo, ומעדכנים אינקרמנטלית מאירועי push. שאילתה = חיתוך של posting lists של trigrams, ואז אימות המועמדים עם ה-regex האמיתי. מסננים לפי ה-repos שהמשתמש מורשה אליהם בזמן השאילתה (repos פרטיים!).</li>
 </ul>`
       }
     }
   ],
   tradeoffs: [
     { en: "Application-level git replication (Spokes: smart, per-repo repair, majority writes) vs block/filesystem replication (simple, but replicates corruption and can't serve reads from every copy).",
-      he: "Replication ברמת אפליקציית ה-git ‏(Spokes: חכם, ‏repair לכל repo, כתיבות ברוב) מול replication ברמת block או filesystem (פשוט, אבל משכפל גם corruption ולא יכול להגיש קריאות מכל עותק)." },
+      he: "Replication ברמת אפליקציית ה-git (Spokes: חכם, repair לכל repo, כתיבות ברוב) מול replication ברמת block או filesystem (פשוט, אבל משכפל גם corruption ולא יכול להגיש קריאות מכל עותק)." },
     { en: "Local NVMe file servers (fast git operations, you manage placement) vs object storage backends (infinitely scalable, but git's random small-object access becomes slow and complex).",
       he: "שרתי קבצים עם NVMe מקומי (פעולות git מהירות, אתה מנהל את המיקום) מול backends של object storage (scale אינסופי, אבל הגישה האקראית של git ל-objects קטנים הופכת לאיטית ומסובכת)." },
     { en: "Synchronous majority writes across AZs (zero loss, +few ms per push) vs async cross-region copies for DR (no latency cost, seconds of RPO).",
-      he: "כתיבות סינכרוניות ברוב על פני AZs (אפס אובדן, כמה ms נוספים לכל push) מול עותקים אסינכרוניים בין regions ל-DR (בלי מחיר latency, ‏RPO של שניות)." },
+      he: "כתיבות סינכרוניות ברוב על פני AZs (אפס אובדן, כמה ms נוספים לכל push) מול עותקים אסינכרוניים בין regions ל-DR (בלי מחיר latency, RPO של שניות)." },
     { en: "Rich webhooks with full payloads (easy for consumers) vs thin events + API fetch (smaller, always fresh, more API load).",
       he: "Webhooks עשירים עם payloads מלאים (קל לצרכנים) מול אירועים רזים + fetch מה-API (קטן יותר, תמיד עדכני, יותר עומס על ה-API)." }
   ],
@@ -1186,19 +1186,19 @@ Search: code index shards (trigram / Zoekt-style), docs = (repo_id, path, blob_s
     { q: { en: "A file server dies mid-push. What does the user see and how does the system heal?",
            he: "שרת קבצים מת באמצע push. מה המשתמש רואה ואיך המערכת מתרפאת?" },
       a: { en: "If 2 of 3 replicas commit the ref update, the push succeeds and the user sees OK; the dead replica is marked unhealthy in the routing DB and reads skip it. If only 1 of 3 could commit, the coordinator rolls back and the push fails — the client retries safely (ref update has old-sha check). Healing: when the server returns, checksums are compared and a repair job fetches missing objects/refs from a healthy replica; if it doesn't return in N minutes, evacuation creates a new third replica on another server.",
-           he: "אם 2 מתוך 3 replicas עשו commit לעדכון ה-ref, ה-push מצליח והמשתמש רואה OK; ה-replica המת מסומן כלא תקין ב-routing DB והקריאות מדלגות עליו. אם רק 1 מתוך 3 הצליח, ה-coordinator עושה rollback וה-push נכשל — הלקוח עושה retry בבטחה (לעדכון ה-ref יש בדיקת old-sha). ריפוי: כשהשרת חוזר, משווים checksums ו-job של repair מושך objects ו-refs חסרים מ-replica תקין; אם הוא לא חוזר תוך N דקות, ‏evacuation יוצר replica שלישי חדש על שרת אחר." } },
+           he: "אם 2 מתוך 3 replicas עשו commit לעדכון ה-ref, ה-push מצליח והמשתמש רואה OK; ה-replica המת מסומן כלא תקין ב-routing DB והקריאות מדלגות עליו. אם רק 1 מתוך 3 הצליח, ה-coordinator עושה rollback וה-push נכשל — הלקוח עושה retry בבטחה (לעדכון ה-ref יש בדיקת old-sha). ריפוי: כשהשרת חוזר, משווים checksums ו-job של repair מושך objects ו-refs חסרים מ-replica תקין; אם הוא לא חוזר תוך N דקות, evacuation יוצר replica שלישי חדש על שרת אחר." } },
     { q: { en: "Two people push to main at the same moment. What happens?",
            he: "שני אנשים עושים push ל-main באותו רגע. מה קורה?" },
       a: { en: "git push sends (old-sha, new-sha) per ref — it's a compare-and-swap. The coordinator serializes ref updates per repo (lock in the three-phase protocol); the first one wins, the second fails the old-sha check and the client gets 'rejected: fetch first' (non-fast-forward). No merge happens server-side unless they use a merge queue or the UI merge button, which re-checks the expected head SHA the same way.",
-           he: "git push שולח (old-sha, ‏new-sha) לכל ref — זה compare-and-swap. ה-coordinator מסדר עדכוני ref לכל repo בטור (נעילה בפרוטוקול ה-three-phase); הראשון מנצח, השני נכשל בבדיקת ה-old-sha והלקוח מקבל 'rejected: fetch first' ‏(non-fast-forward). אין merge בצד השרת, אלא אם משתמשים ב-merge queue או בכפתור ה-merge ב-UI, שבודק מחדש את ה-head SHA הצפוי באותה צורה." } },
+           he: "git push שולח (old-sha, new-sha) לכל ref — זה compare-and-swap. ה-coordinator מסדר עדכוני ref לכל repo בטור (נעילה בפרוטוקול ה-three-phase); הראשון מנצח, השני נכשל בבדיקת ה-old-sha והלקוח מקבל 'rejected: fetch first' (non-fast-forward). אין merge בצד השרת, אלא אם משתמשים ב-merge queue או בכפתור ה-merge ב-UI, שבודק מחדש את ה-head SHA הצפוי באותה צורה." } },
     { q: { en: "A customer pushed an AWS key to a public repo and force-pushed to remove it. Is it gone?",
            he: "לקוח עשה push ל-AWS key ב-repo ציבורי ואז force-push כדי להסיר אותו. הוא נעלם?" },
       a: { en: "No. The commit is still reachable via refs/pull/*, forks, other clones, caches and anyone who fetched in the meantime; the objects stay on disk until gc removes unreachable objects (and only if no fork references them). Treat it as leaked: revoke the key immediately. Platform side: push protection / secret scanning in pre-receive blocks known key formats before refs update, and partner programs notify the cloud provider to auto-revoke.",
-           he: "לא. ה-commit עדיין נגיש דרך refs/pull/*, ‏forks, ‏clones אחרים, ‏caches וכל מי שעשה fetch בינתיים; ה-objects נשארים בדיסק עד ש-gc מוחק objects לא נגישים (ורק אם אף fork לא מפנה אליהם). מתייחסים לזה כדליפה: מבטלים את המפתח מיד. בצד הפלטפורמה: ‏push protection או secret scanning ב-pre-receive חוסמים פורמטים ידועים של מפתחות לפני שה-refs מתעדכנים, ותוכניות שותפים מודיעות לספק ה-cloud כדי לבטל אוטומטית." } },
+           he: "לא. ה-commit עדיין נגיש דרך refs/pull/*, forks, clones אחרים, caches וכל מי שעשה fetch בינתיים; ה-objects נשארים בדיסק עד ש-gc מוחק objects לא נגישים (ורק אם אף fork לא מפנה אליהם). מתייחסים לזה כדליפה: מבטלים את המפתח מיד. בצד הפלטפורמה: push protection או secret scanning ב-pre-receive חוסמים פורמטים ידועים של מפתחות לפני שה-refs מתעדכנים, ותוכניות שותפים מודיעות לספק ה-cloud כדי לבטל אוטומטית." } },
     { q: { en: "How would you serve a large customer in Europe who needs low-latency clones and EU data residency?",
            he: "איך היית משרת לקוח גדול באירופה שצריך clones עם latency נמוך ו-data residency באירופה?" },
       a: { en: "Residency: place that customer's repos (by org) on file-server groups in EU regions only, with their DB shards, LFS buckets, search shards and backups in the EU too, and keep event processing in-region. Latency for non-resident customers: read-only git caching replicas near users (fetch served locally, pushes forwarded to the primary replica group), plus CDN-served bundles for clones. Writes still need a majority in one place, so pushes pay the latency to the home region.",
-           he: "Residency: ממקמים את ה-repos של הלקוח (לפי org) על קבוצות שרתי קבצים רק ב-regions באירופה, עם ה-DB shards, ‏LFS buckets, ‏search shards והגיבויים שלו גם באירופה, ומשאירים את עיבוד האירועים בתוך ה-region. ‏Latency ללקוחות בלי דרישת residency: ‏git caching replicas לקריאה בלבד קרוב למשתמשים (fetch מוגש מקומית, ‏pushes מועברים ל-replica group הראשי), ועוד bundles שמוגשים מ-CDN ל-clones. כתיבות עדיין צריכות רוב במקום אחד, אז pushes משלמים את ה-latency עד ה-home region." } }
+           he: "Residency: ממקמים את ה-repos של הלקוח (לפי org) על קבוצות שרתי קבצים רק ב-regions באירופה, עם ה-DB shards, LFS buckets, search shards והגיבויים שלו גם באירופה, ומשאירים את עיבוד האירועים בתוך ה-region. Latency ללקוחות בלי דרישת residency: git caching replicas לקריאה בלבד קרוב למשתמשים (fetch מוגש מקומית, pushes מועברים ל-replica group הראשי), ועוד bundles שמוגשים מ-CDN ל-clones. כתיבות עדיין צריכות רוב במקום אחד, אז pushes משלמים את ה-latency עד ה-home region." } }
   ],
   related: ["git-internals", "git-large-repos", "git-hosting-compare", "cicd-github-actions", "db-replication", "cloud-storage", "db-search-engines", "staff-consensus-consistency"]
 });

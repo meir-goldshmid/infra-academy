@@ -12,7 +12,7 @@ INFRA.lessons.push({
   title: { en: "Flask vs FastAPI vs Django in Production", he: "Flask מול FastAPI מול Django ב-production" },
   tldr: {
     en: "The framework is the easy choice; what decides production behavior is the server around it (WSGI vs ASGI, gunicorn/uvicorn/granian), how many workers you run, and whether anything blocks the event loop.",
-    he: "בחירת ה-framework היא החלק הקל; מה שקובע איך השירות יתנהג ב-production זה השרת שעוטף אותו (WSGI מול ASGI, ‏gunicorn/uvicorn/granian), כמה worker-ים אתה מריץ, והאם משהו חוסם את ה-event loop."
+    he: "בחירת ה-framework היא החלק הקל; מה שקובע איך השירות יתנהג ב-production זה השרת שעוטף אותו (WSGI מול ASGI, gunicorn/uvicorn/granian), כמה worker-ים אתה מריץ, והאם משהו חוסם את ה-event loop."
   },
   analogy: {
     en: "The framework is the recipe; the server is the kitchen staff. Flask and Django are classic kitchens where each cook (sync worker) handles one dish start to finish — simple, but ten cooks means at most ten dishes at once. FastAPI is one very fast cook juggling many pans (async) — brilliant while dishes simmer (IO), but if he stops to knead dough by hand (a blocking call), every pan burns.",
@@ -106,14 +106,14 @@ def get_user(request, uid):
 <tr><td>ממשק</td><td>WSGI (sync)</td><td>ASGI (async + sync)</td><td>WSGI או ASGI (async views מאז 3.1)</td></tr>
 <tr><td>פילוסופיה</td><td>מיקרו, אתה בוחר ספריות</td><td>APIs עם types, תיעוד OpenAPI ב-<code>/docs</code></td><td>הכול כלול: ORM, admin, auth, migrations</td></tr>
 <tr><td>Validation</td><td>תוסף (marshmallow, pydantic)</td><td>Pydantic מובנה (422 על קלט לא תקין)</td><td>Forms / serializers של DRF</td></tr>
-<tr><td>שרת ל-prod</td><td>gunicorn (sync/gthread)</td><td>uvicorn / gunicorn עם uvicorn workers / granian</td><td>gunicorn ‏(WSGI) או uvicorn ‏(ASGI)</td></tr>
+<tr><td>שרת ל-prod</td><td>gunicorn (sync/gthread)</td><td>uvicorn / gunicorn עם uvicorn workers / granian</td><td>gunicorn (WSGI) או uvicorn (ASGI)</td></tr>
 <tr><td>איפה הוא מצטיין</td><td>שירותים קטנים, glue</td><td>JSON APIs עתירי IO, הגשת מודלים של ML</td><td>מוצרי CRUD, back-office, תוכן</td></tr>
 </table>
 <blockquote>💡 Real world: אינסטגרם מריצה את אחד מה-deployments הגדולים בעולם של Django; הרבה צוותי ML חושפים מודלים דרך FastAPI. אף אחד מהם לא מוכיח שה-framework "מהיר" — שניהם מוכיחים שארכיטקטורה ו-ops חשובים יותר מ-benchmarks של frameworks.</blockquote>`
       }
     },
     {
-      h: { en: "WSGI vs ASGI and the server zoo: gunicorn, uvicorn, granian", he: "WSGI מול ASGI וגן החיות של השרתים: gunicorn, ‏uvicorn, ‏granian" },
+      h: { en: "WSGI vs ASGI and the server zoo: gunicorn, uvicorn, granian", he: "WSGI מול ASGI וגן החיות של השרתים: gunicorn, uvicorn, granian" },
       body: {
         en: `<p>Python frameworks don't listen on sockets in production — a <strong>server</strong> does, and calls your app through a standard interface. <strong>WSGI</strong> (PEP 3333) is a sync function call: one request occupies one worker thread until it returns. <strong>ASGI</strong> is the async successor: an <code>async</code> callable that also supports WebSockets, long-polling and HTTP/2 streams.</p>
 <table>
@@ -136,16 +136,16 @@ gunicorn app:app -k gthread -w 3 --threads 8      # 24 in-flight requests
 uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2</pre>
 <p>In Kubernetes, prefer <strong>fewer workers per Pod and more Pods</strong>: 1-2 vCPU per Pod, workers sized to the Pod's CPU <em>limit</em> (not the node's core count — <code>os.cpu_count()</code> returns the node's 64 cores and gunicorn happily spawns 129 workers that OOM the Pod).</p>
 <blockquote>⚠️ Production tip: memory is per process. A Django worker is typically 80-200 MB RSS; 5 workers = up to 1 GB before any traffic. Use <code>--preload</code> to load the app once and share pages copy-on-write, and <code>--max-requests 1000 --max-requests-jitter 100</code> to recycle workers that leak.</blockquote>`,
-        he: `<p>ב-production, frameworks של Python לא מאזינים על sockets בעצמם — <strong>שרת</strong> עושה את זה וקורא לאפליקציה דרך ממשק סטנדרטי. <strong>WSGI</strong> ‏(PEP 3333) הוא קריאת פונקציה סינכרונית: בקשה אחת תופסת thread של worker אחד עד שהיא חוזרת. <strong>ASGI</strong> הוא היורש ה-async: callable מסוג <code>async</code> שתומך גם ב-WebSockets, ב-long-polling וב-streams של HTTP/2.</p>
+        he: `<p>ב-production, frameworks של Python לא מאזינים על sockets בעצמם — <strong>שרת</strong> עושה את זה וקורא לאפליקציה דרך ממשק סטנדרטי. <strong>WSGI</strong> (PEP 3333) הוא קריאת פונקציה סינכרונית: בקשה אחת תופסת thread של worker אחד עד שהיא חוזרת. <strong>ASGI</strong> הוא היורש ה-async: callable מסוג <code>async</code> שתומך גם ב-WebSockets, ב-long-polling וב-streams של HTTP/2.</p>
 <table>
 <tr><th>שרת</th><th>מדבר</th><th>מודל</th><th>מתי</th></tr>
 <tr><td>gunicorn <code>-k sync</code> (ברירת מחדל)</td><td>WSGI</td><td>pre-fork processes, בקשה אחת לכל worker</td><td>Flask/Django, אפליקציות פשוטות או CPU-יות</td></tr>
 <tr><td>gunicorn <code>-k gthread --threads 4</code></td><td>WSGI</td><td>processes × threads</td><td>Flask/Django שמחכים ל-DB/HTTP</td></tr>
 <tr><td>gunicorn <code>-k uvicorn_worker.UvicornWorker</code></td><td>ASGI</td><td>gunicorn מנהל processes, בכל אחד רץ asyncio loop</td><td>FastAPI עם ניהול ה-processes של gunicorn</td></tr>
-<tr><td>uvicorn <code>--workers N</code></td><td>ASGI</td><td>N processes, ‏asyncio + uvloop + httptools</td><td>FastAPI/Starlette, process אחד לכל container ב-k8s</td></tr>
-<tr><td>granian</td><td>WSGI + ASGI + RSGI</td><td>ליבת HTTP ב-Rust ‏(hyper/tokio)</td><td>throughput גבוה יותר, HTTP/2, בינארי אחד לשני העולמות</td></tr>
+<tr><td>uvicorn <code>--workers N</code></td><td>ASGI</td><td>N processes, asyncio + uvloop + httptools</td><td>FastAPI/Starlette, process אחד לכל container ב-k8s</td></tr>
+<tr><td>granian</td><td>WSGI + ASGI + RSGI</td><td>ליבת HTTP ב-Rust (hyper/tokio)</td><td>throughput גבוה יותר, HTTP/2, בינארי אחד לשני העולמות</td></tr>
 </table>
-<p><strong>לעולם</strong> אל תריץ <code>flask run</code>, ‏<code>app.run()</code> או <code>manage.py runserver</code> ב-production. הם אומרים את זה בעצמם: <code>WARNING: This is a development server. Do not use it in a production deployment.</code> הם process יחיד, בלי פיקוח על worker-ים, בלי timeouts, עם auto-reload, ובמצב debug — עם ה-debugger של Werkzeug, שזה בפועל remote code execution אם הוא חשוף.</p>
+<p><strong>לעולם</strong> אל תריץ <code>flask run</code>, <code>app.run()</code> או <code>manage.py runserver</code> ב-production. הם אומרים את זה בעצמם: <code>WARNING: This is a development server. Do not use it in a production deployment.</code> הם process יחיד, בלי פיקוח על worker-ים, בלי timeouts, עם auto-reload, ובמצב debug — עם ה-debugger של Werkzeug, שזה בפועל remote code execution אם הוא חשוף.</p>
 <p><strong>כמה worker-ים?</strong></p>
 <pre># sync workers (gunicorn docs' starting point)
 workers = (2 x CPU) + 1          # 2 vCPU -&gt; 5 workers -&gt; max 5 concurrent requests
@@ -155,12 +155,12 @@ gunicorn app:app -k gthread -w 3 --threads 8      # 24 in-flight requests
 
 # async (uvicorn): 1 worker per core is enough; each holds 1000s of idle connections
 uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2</pre>
-<p>ב-Kubernetes עדיף <strong>פחות worker-ים בכל Pod ויותר Pod-ים</strong>: ‏1-2 vCPU ל-Pod, ומספר ה-worker-ים לפי ה-CPU <em>limit</em> של ה-Pod (לא לפי מספר הליבות של ה-node — <code>os.cpu_count()</code> מחזיר את 64 הליבות של ה-node, ו-gunicorn מרים בשמחה 129 worker-ים שמפילים את ה-Pod על OOM).</p>
+<p>ב-Kubernetes עדיף <strong>פחות worker-ים בכל Pod ויותר Pod-ים</strong>: 1-2 vCPU ל-Pod, ומספר ה-worker-ים לפי ה-CPU <em>limit</em> של ה-Pod (לא לפי מספר הליבות של ה-node — <code>os.cpu_count()</code> מחזיר את 64 הליבות של ה-node, ו-gunicorn מרים בשמחה 129 worker-ים שמפילים את ה-Pod על OOM).</p>
 <blockquote>⚠️ Production tip: זיכרון הוא לכל process. worker של Django תופס בדרך כלל 80-200 MB RSS; חמישה worker-ים = עד 1 GB עוד לפני תעבורה. השתמש ב-<code>--preload</code> כדי לטעון את האפליקציה פעם אחת ולשתף דפים ב-copy-on-write, וב-<code>--max-requests 1000 --max-requests-jitter 100</code> כדי למחזר worker-ים שדולפים.</blockquote>`
       }
     },
     {
-      h: { en: "The GIL, free-threaded Python, and the #1 FastAPI mistake", he: "ה-GIL, ‏Python בלי GIL, והטעות מספר 1 ב-FastAPI" },
+      h: { en: "The GIL, free-threaded Python, and the #1 FastAPI mistake", he: "ה-GIL, Python בלי GIL, והטעות מספר 1 ב-FastAPI" },
       body: {
         en: `<p>CPython's <strong>GIL</strong> lets only one thread execute Python bytecode at a time per process. Threads still help for IO (the GIL is released while waiting on sockets), but CPU-bound code needs <em>processes</em> — which is exactly why gunicorn/uvicorn fork workers. <strong>Free-threaded Python</strong> (PEP 703) shipped as an experimental build in 3.13 (<code>python3.13t</code>) and became officially supported — but still optional, not the default — in 3.14. Single-thread overhead dropped from roughly 40% in 3.13 to around 5-10% in 3.14, and C extensions must declare support. For web services in 2026: keep the process model; treat free-threading as something to benchmark, not to bet on.</p>
 <p><strong>The #1 FastAPI mistake: blocking inside <code>async def</code>.</strong> FastAPI runs <code>async def</code> endpoints directly on the event loop, and plain <code>def</code> endpoints in a thread pool (AnyIO, 40 threads by default). So a sync call inside <code>async def</code> freezes <em>every</em> request in that worker:</p>
@@ -189,8 +189,8 @@ async def cpu():
     return await asyncio.to_thread(resize_image)      # offload blocking work</pre>
 <p>Symptoms in production: p99 latency jumps for <em>all</em> endpoints (even <code>/healthz</code>), CPU looks low, and liveness probes time out — so kubelet restarts healthy-but-stuck Pods. Same traps: <code>psycopg2</code> / sync SQLAlchemy sessions, <code>boto3</code>, <code>pandas</code> work inside <code>async def</code>. Use <code>asyncpg</code>/<code>psycopg</code> 3 async, <code>aioboto3</code>, or just write a plain <code>def</code>.</p>
 <blockquote>💡 Real world: enable asyncio debug mode in staging (<code>PYTHONASYNCIODEBUG=1</code>) — it logs <code>Executing &lt;Task ...&gt; took 0.512 seconds</code> for every callback that blocks the loop longer than 100 ms.</blockquote>`,
-        he: `<p>ה-<strong>GIL</strong> של CPython מאפשר רק ל-thread אחד בכל process להריץ bytecode של Python בכל רגע. threads עדיין עוזרים ל-IO (ה-GIL משתחרר בזמן המתנה ל-sockets), אבל קוד CPU-bound צריך <em>processes</em> — ובדיוק בגלל זה gunicorn ו-uvicorn עושים fork ל-worker-ים. <strong>Python בלי GIL</strong> ‏(free-threaded, ‏PEP 703) יצא כ-build ניסיוני ב-3.13 ‏(<code>python3.13t</code>) והפך לנתמך רשמית — אבל עדיין אופציונלי ולא ברירת המחדל — ב-3.14. התקורה ב-thread יחיד ירדה מבערך 40% ב-3.13 לבערך 5-10% ב-3.14, ו-C extensions צריכים להצהיר על תמיכה. לשירותי web ב-2026: תישאר עם מודל ה-processes; free-threading זה משהו למדוד ב-benchmark, לא להמר עליו.</p>
-<p><strong>הטעות מספר 1 ב-FastAPI: קריאה חוסמת בתוך <code>async def</code>.</strong> ‏FastAPI מריץ endpoints של <code>async def</code> ישירות על ה-event loop, ו-endpoints של <code>def</code> רגיל ב-thread pool ‏(AnyIO, ‏40 threads כברירת מחדל). לכן קריאה סינכרונית בתוך <code>async def</code> מקפיאה <em>כל</em> בקשה באותו worker:</p>
+        he: `<p>ה-<strong>GIL</strong> של CPython מאפשר רק ל-thread אחד בכל process להריץ bytecode של Python בכל רגע. threads עדיין עוזרים ל-IO (ה-GIL משתחרר בזמן המתנה ל-sockets), אבל קוד CPU-bound צריך <em>processes</em> — ובדיוק בגלל זה gunicorn ו-uvicorn עושים fork ל-worker-ים. <strong>Python בלי GIL</strong> (free-threaded, PEP 703) יצא כ-build ניסיוני ב-3.13 (<code>python3.13t</code>) והפך לנתמך רשמית — אבל עדיין אופציונלי ולא ברירת המחדל — ב-3.14. התקורה ב-thread יחיד ירדה מבערך 40% ב-3.13 לבערך 5-10% ב-3.14, ו-C extensions צריכים להצהיר על תמיכה. לשירותי web ב-2026: תישאר עם מודל ה-processes; free-threading זה משהו למדוד ב-benchmark, לא להמר עליו.</p>
+<p><strong>הטעות מספר 1 ב-FastAPI: קריאה חוסמת בתוך <code>async def</code>.</strong> FastAPI מריץ endpoints של <code>async def</code> ישירות על ה-event loop, ו-endpoints של <code>def</code> רגיל ב-thread pool (AnyIO, 40 threads כברירת מחדל). לכן קריאה סינכרונית בתוך <code>async def</code> מקפיאה <em>כל</em> בקשה באותו worker:</p>
 <pre>import time, requests, httpx, asyncio
 
 @app.get("/bad")
@@ -214,12 +214,12 @@ async def good():
 @app.get("/cpu")
 async def cpu():
     return await asyncio.to_thread(resize_image)      # offload blocking work</pre>
-<p>הסימפטומים ב-production: ה-p99 latency קופץ ל-<em>כל</em> ה-endpoints (גם <code>/healthz</code>), ה-CPU נראה נמוך, וה-liveness probes עושים timeout — אז ה-kubelet מאתחל Pod-ים שהם תקינים אבל תקועים. אותן מלכודות: ‏<code>psycopg2</code> או sessions סינכרוניים של SQLAlchemy, ‏<code>boto3</code>, ועבודת <code>pandas</code> בתוך <code>async def</code>. השתמש ב-<code>asyncpg</code> או ב-<code>psycopg</code> 3 במצב async, ב-<code>aioboto3</code>, או פשוט כתוב <code>def</code> רגיל.</p>
-<blockquote>💡 Real world: תפעיל את ה-debug mode של asyncio ב-staging ‏(<code>PYTHONASYNCIODEBUG=1</code>) — הוא כותב ללוג <code>Executing &lt;Task ...&gt; took 0.512 seconds</code> על כל callback שחוסם את ה-loop יותר מ-100 ms.</blockquote>`
+<p>הסימפטומים ב-production: ה-p99 latency קופץ ל-<em>כל</em> ה-endpoints (גם <code>/healthz</code>), ה-CPU נראה נמוך, וה-liveness probes עושים timeout — אז ה-kubelet מאתחל Pod-ים שהם תקינים אבל תקועים. אותן מלכודות: <code>psycopg2</code> או sessions סינכרוניים של SQLAlchemy, <code>boto3</code>, ועבודת <code>pandas</code> בתוך <code>async def</code>. השתמש ב-<code>asyncpg</code> או ב-<code>psycopg</code> 3 במצב async, ב-<code>aioboto3</code>, או פשוט כתוב <code>def</code> רגיל.</p>
+<blockquote>💡 Real world: תפעיל את ה-debug mode של asyncio ב-staging (<code>PYTHONASYNCIODEBUG=1</code>) — הוא כותב ללוג <code>Executing &lt;Task ...&gt; took 0.512 seconds</code> על כל callback שחוסם את ה-loop יותר מ-100 ms.</blockquote>`
       }
     },
     {
-      h: { en: "Django in production: ORM, migrations, admin, connections, Celery", he: "Django ב-production: ‏ORM, ‏migrations, ‏admin, חיבורים ו-Celery" },
+      h: { en: "Django in production: ORM, migrations, admin, connections, Celery", he: "Django ב-production: ORM, migrations, admin, חיבורים ו-Celery" },
       body: {
         en: `<ul>
 <li><strong>ORM &amp; N+1</strong>: <code>for o in Order.objects.all(): o.customer.name</code> runs 1 + N queries. Use <code>select_related("customer")</code> (JOIN) / <code>prefetch_related</code>, and watch query counts with django-debug-toolbar or <code>assertNumQueries</code> in tests.</li>
@@ -240,11 +240,11 @@ DATABASES = {"default": {
 STATIC_ROOT = "/app/static"                     # collectstatic at build, serve via CDN/whitenoise</pre>
 <blockquote>⚠️ Production tip: a <code>/healthz</code> (liveness) should only prove the worker answers; a <code>/readyz</code> may check the DB with a 1-second timeout. Never put a Celery broker or third-party API check in liveness — see the k8s probes lesson.</blockquote>`,
         he: `<ul>
-<li><strong>ORM ו-N+1</strong>: ‏<code>for o in Order.objects.all(): o.customer.name</code> מריץ 1 + N שאילתות. השתמש ב-<code>select_related("customer")</code> ‏(JOIN) או ב-<code>prefetch_related</code>, ותעקוב אחרי מספר השאילתות עם django-debug-toolbar או <code>assertNumQueries</code> בטסטים.</li>
-<li><strong>Migrations</strong>: ‏<code>makemigrations</code> בפיתוח (ועושים commit לקבצים), ו-<code>migrate</code> פעם אחת בכל deploy — כ-Job של Kubernetes או כ-pre-upgrade hook של Helm, <em>לא</em> ב-entrypoint של כל Pod (עשרה replicas שמתחרים על אותו <code>ALTER TABLE</code>). השתמש ב-<code>sqlmigrate</code> כדי לראות את ה-SQL לפני שמריצים אותו על טבלה של 200 מיליון שורות.</li>
-<li><strong>Admin</strong>: ‏back-office בחינם — וגם מטרה לתוקפים. תזיז אותו מ-<code>/admin/</code>, תשים אותו מאחורי SSO או VPN, ואל תחשוף אותו ב-ingress הציבורי.</li>
-<li><strong>חיבורי DB</strong>: ‏<code>CONN_MAX_AGE</code> הוא <code>0</code> כברירת מחדל — חיבור Postgres חדש (TCP + TLS + auth, בערך 5-20 ms) לכל בקשה. תגדיר <code>CONN_MAX_AGE=60</code> עם <code>CONN_HEALTH_CHECKS=True</code>, או תשתמש ב-pool המובנה של psycopg מ-Django 5.1 ‏(<code>"OPTIONS": {"pool": True}</code>), או ב-PgBouncer. התקציב: Pod-ים × worker-ים × גודל pool חייב להישאר מתחת ל-<code>max_connections</code> של Postgres (ברירת מחדל 100).</li>
-<li><strong>עבודת רקע ← Celery</strong>: אף פעם לא שולחים מיילים או מרנדרים PDF בתוך הבקשה. ‏<code>send_receipt.delay(order_id)</code> שם task על Redis או RabbitMQ; ‏Pod-ים נפרדים של worker מריצים <code>celery -A proj worker --concurrency=4</code>. תעשה את ה-tasks אידמפוטנטיים ותגדיר <code>acks_late=True</code>, כדי ש-task של worker שנהרג יישלח מחדש.</li>
+<li><strong>ORM ו-N+1</strong>: <code>for o in Order.objects.all(): o.customer.name</code> מריץ 1 + N שאילתות. השתמש ב-<code>select_related("customer")</code> (JOIN) או ב-<code>prefetch_related</code>, ותעקוב אחרי מספר השאילתות עם django-debug-toolbar או <code>assertNumQueries</code> בטסטים.</li>
+<li><strong>Migrations</strong>: <code>makemigrations</code> בפיתוח (ועושים commit לקבצים), ו-<code>migrate</code> פעם אחת בכל deploy — כ-Job של Kubernetes או כ-pre-upgrade hook של Helm, <em>לא</em> ב-entrypoint של כל Pod (עשרה replicas שמתחרים על אותו <code>ALTER TABLE</code>). השתמש ב-<code>sqlmigrate</code> כדי לראות את ה-SQL לפני שמריצים אותו על טבלה של 200 מיליון שורות.</li>
+<li><strong>Admin</strong>: back-office בחינם — וגם מטרה לתוקפים. תזיז אותו מ-<code>/admin/</code>, תשים אותו מאחורי SSO או VPN, ואל תחשוף אותו ב-ingress הציבורי.</li>
+<li><strong>חיבורי DB</strong>: <code>CONN_MAX_AGE</code> הוא <code>0</code> כברירת מחדל — חיבור Postgres חדש (TCP + TLS + auth, בערך 5-20 ms) לכל בקשה. תגדיר <code>CONN_MAX_AGE=60</code> עם <code>CONN_HEALTH_CHECKS=True</code>, או תשתמש ב-pool המובנה של psycopg מ-Django 5.1 (<code>"OPTIONS": {"pool": True}</code>), או ב-PgBouncer. התקציב: Pod-ים × worker-ים × גודל pool חייב להישאר מתחת ל-<code>max_connections</code> של Postgres (ברירת מחדל 100).</li>
+<li><strong>עבודת רקע ← Celery</strong>: אף פעם לא שולחים מיילים או מרנדרים PDF בתוך הבקשה. <code>send_receipt.delay(order_id)</code> שם task על Redis או RabbitMQ; Pod-ים נפרדים של worker מריצים <code>celery -A proj worker --concurrency=4</code>. תעשה את ה-tasks אידמפוטנטיים ותגדיר <code>acks_late=True</code>, כדי ש-task של worker שנהרג יישלח מחדש.</li>
 </ul>
 <pre># settings.py (production bits)
 DEBUG = False                                   # True leaks settings + stack traces
@@ -256,11 +256,11 @@ DATABASES = {"default": {
     "OPTIONS": {"options": "-c statement_timeout=5000"},   # 5 s per query
 }}
 STATIC_ROOT = "/app/static"                     # collectstatic at build, serve via CDN/whitenoise</pre>
-<blockquote>⚠️ Production tip: ‏<code>/healthz</code> ‏(liveness) צריך רק להוכיח שה-worker עונה; ‏<code>/readyz</code> יכול לבדוק את ה-DB עם timeout של שנייה. אף פעם אל תכניס בדיקה של broker של Celery או של API חיצוני ל-liveness — ראה את השיעור על probes ב-k8s.</blockquote>`
+<blockquote>⚠️ Production tip: <code>/healthz</code> (liveness) צריך רק להוכיח שה-worker עונה; <code>/readyz</code> יכול לבדוק את ה-DB עם timeout של שנייה. אף פעם אל תכניס בדיקה של broker של Celery או של API חיצוני ל-liveness — ראה את השיעור על probes ב-k8s.</blockquote>`
       }
     },
     {
-      h: { en: "Dockerfiles, timeouts and the gunicorn-vs-LB trap", he: "Dockerfiles, ‏timeouts והמלכודת של gunicorn מול ה-LB" },
+      h: { en: "Dockerfiles, timeouts and the gunicorn-vs-LB trap", he: "Dockerfiles, timeouts והמלכודת של gunicorn מול ה-LB" },
       body: {
         en: `<pre># Dockerfile — Flask/Django on gunicorn
 FROM python:3.13-slim
@@ -321,22 +321,22 @@ USER 1000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000",
      "--timeout-keep-alive", "75", "--timeout-graceful-shutdown", "25",
      "--proxy-headers", "--forwarded-allow-ips", "*"]</pre>
-<p>תשתמש ב-exec form ‏(<code>CMD ["..."]</code>) כדי ש-gunicorn או uvicorn יהיו PID 1 ויקבלו את ה-SIGTERM — CMD ב-shell form עוטף אותם ב-<code>/bin/sh -c</code>, שלא מעביר signals הלאה.</p>
+<p>תשתמש ב-exec form (<code>CMD ["..."]</code>) כדי ש-gunicorn או uvicorn יהיו PID 1 ויקבלו את ה-SIGTERM — CMD ב-shell form עוטף אותם ב-<code>/bin/sh -c</code>, שלא מעביר signals הלאה.</p>
 <table>
 <tr><th>הגדרה</th><th>ברירת מחדל</th><th>מה היא באמת עושה</th></tr>
-<tr><td>gunicorn <code>--timeout</code></td><td>30 s</td><td>ה-arbiter הורג worker ששותק כל כך הרבה זמן (ב-sync: בקשה אחת איטית מדי ← <code>[CRITICAL] WORKER TIMEOUT</code>, ‏SIGKILL, והלקוח מקבל 502 מה-LB)</td></tr>
-<tr><td>gunicorn <code>--graceful-timeout</code></td><td>30 s</td><td>הזמן שיש ל-worker-ים לסיים בקשות פתוחות אחרי SIGTERM; תשאיר אותו מתחת ל-<code>terminationGracePeriodSeconds</code> של ה-Pod ‏(30 s)</td></tr>
+<tr><td>gunicorn <code>--timeout</code></td><td>30 s</td><td>ה-arbiter הורג worker ששותק כל כך הרבה זמן (ב-sync: בקשה אחת איטית מדי ← <code>[CRITICAL] WORKER TIMEOUT</code>, SIGKILL, והלקוח מקבל 502 מה-LB)</td></tr>
+<tr><td>gunicorn <code>--graceful-timeout</code></td><td>30 s</td><td>הזמן שיש ל-worker-ים לסיים בקשות פתוחות אחרי SIGTERM; תשאיר אותו מתחת ל-<code>terminationGracePeriodSeconds</code> של ה-Pod (30 s)</td></tr>
 <tr><td>gunicorn <code>--keep-alive</code></td><td>2 s</td><td>זמן idle של keep-alive (רק ל-workers שאינם sync). מאחורי LB עם idle timeout של 60 s ← להעלות מעליו</td></tr>
-<tr><td>uvicorn <code>--timeout-keep-alive</code></td><td>5 s</td><td>אותה מלכודת כמו ה-5 s של Node: קצר מה-idle timeout של 60 s ב-ALB ← ‏502 ספורדיים</td></tr>
+<tr><td>uvicorn <code>--timeout-keep-alive</code></td><td>5 s</td><td>אותה מלכודת כמו ה-5 s של Node: קצר מה-idle timeout של 60 s ב-ALB ← 502 ספורדיים</td></tr>
 </table>
-<blockquote>⚠️ Production tip: ה-request timeouts חייבים <em>להיות מקוננים</em>: ה-<code>statement_timeout</code> של ה-DB ‏(5 s) קטן מה-<code>--timeout</code> של gunicorn ‏(30 s), שקטן מה-request timeout של ה-LB ‏(60 s) — כך השכבה הפנימית נכשלת ראשונה עם שגיאה נקייה, במקום שה-LB יחזיר 504 ריק. ה-keep-alive timeout הולך <em>הפוך</em>: ה-idle timeout של האפליקציה גדול מזה של ה-LB, כדי שה-LB תמיד יסגור חיבורים idle ראשון.</blockquote>`
+<blockquote>⚠️ Production tip: ה-request timeouts חייבים <em>להיות מקוננים</em>: ה-<code>statement_timeout</code> של ה-DB (5 s) קטן מה-<code>--timeout</code> של gunicorn (30 s), שקטן מה-request timeout של ה-LB (60 s) — כך השכבה הפנימית נכשלת ראשונה עם שגיאה נקייה, במקום שה-LB יחזיר 504 ריק. ה-keep-alive timeout הולך <em>הפוך</em>: ה-idle timeout של האפליקציה גדול מזה של ה-LB, כדי שה-LB תמיד יסגור חיבורים idle ראשון.</blockquote>`
       }
     }
   ],
   diagram: "client -> ALB (idle 60s) -> Pod: gunicorn arbiter (PID 1)\n                                   |-- worker 1 (sync | gthread x4 | uvicorn loop)\n                                   |-- worker 2\n                                   `-- worker N = (2 x CPU limit) + 1\n         each worker -> DB pool (Pods x workers x pool < max_connections)\n         slow work -> Redis/RabbitMQ -> Celery worker Pods",
   handsOn: [
     { cmd: "pip install fastapi uvicorn[standard] && uvicorn main:app --workers 2 --timeout-keep-alive 75", what: { en: "Run FastAPI the production way: multiple processes, keep-alive above the LB idle timeout.", he: "להריץ FastAPI כמו ב-production: כמה processes, ו-keep-alive מעל ה-idle timeout של ה-LB." } },
-    { cmd: "gunicorn app:app -k gthread -w 3 --threads 8 --timeout 30 --access-logfile -", what: { en: "Serve Flask with 3 processes × 8 threads = 24 concurrent requests, logs to stdout.", he: "להגיש Flask עם 3 processes × ‏8 threads = ‏24 בקשות במקביל, עם לוגים ל-stdout." } },
+    { cmd: "gunicorn app:app -k gthread -w 3 --threads 8 --timeout 30 --access-logfile -", what: { en: "Serve Flask with 3 processes × 8 threads = 24 concurrent requests, logs to stdout.", he: "להגיש Flask עם 3 processes × 8 threads = 24 בקשות במקביל, עם לוגים ל-stdout." } },
     { cmd: "hey -n 200 -c 50 http://localhost:8000/bad & curl -w '%{time_total}\\n' -s -o /dev/null localhost:8000/healthz", what: { en: "Prove the async trap: while /bad blocks the loop with time.sleep, even /healthz takes seconds.", he: "להוכיח את המלכודת: בזמן ש-/bad חוסם את ה-loop עם time.sleep, אפילו /healthz לוקח שניות." } },
     { cmd: "python manage.py sqlmigrate orders 0042 && python manage.py migrate --plan", what: { en: "See the exact SQL and the plan before a migration runs against production.", he: "לראות את ה-SQL המדויק ואת התוכנית לפני ש-migration רץ מול production." } }
   ],
@@ -352,9 +352,9 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000",
   ],
   interview: [
     { q: { en: "Your FastAPI service's p99 jumps to 3 s under load, but CPU is at 20%. What do you suspect?", he: "ה-p99 של שירות FastAPI קופץ ל-3 s תחת עומס, אבל ה-CPU על 20%. מה החשד שלך?" },
-      a: { en: "A blocking call inside an async def endpoint (sync DB driver, requests, time.sleep, heavy pandas). It freezes the event loop, so all requests queue behind it while CPU stays low. Confirm with asyncio debug mode or py-spy dump; fix with async drivers, asyncio.to_thread, or converting the endpoint to plain def so it runs in the thread pool.", he: "קריאה חוסמת בתוך endpoint של async def (driver סינכרוני ל-DB, ‏requests, ‏time.sleep, ‏pandas כבד). היא מקפיאה את ה-event loop, אז כל הבקשות נעמדות בתור מאחוריה בזמן שה-CPU נשאר נמוך. מאמתים עם ה-debug mode של asyncio או עם py-spy dump; מתקנים עם drivers אסינכרוניים, ‏asyncio.to_thread, או הפיכת ה-endpoint ל-def רגיל כדי שירוץ ב-thread pool." } },
+      a: { en: "A blocking call inside an async def endpoint (sync DB driver, requests, time.sleep, heavy pandas). It freezes the event loop, so all requests queue behind it while CPU stays low. Confirm with asyncio debug mode or py-spy dump; fix with async drivers, asyncio.to_thread, or converting the endpoint to plain def so it runs in the thread pool.", he: "קריאה חוסמת בתוך endpoint של async def (driver סינכרוני ל-DB, requests, time.sleep, pandas כבד). היא מקפיאה את ה-event loop, אז כל הבקשות נעמדות בתור מאחוריה בזמן שה-CPU נשאר נמוך. מאמתים עם ה-debug mode של asyncio או עם py-spy dump; מתקנים עם drivers אסינכרוניים, asyncio.to_thread, או הפיכת ה-endpoint ל-def רגיל כדי שירוץ ב-thread pool." } },
     { q: { en: "How do you size gunicorn for a Django app on a 2-vCPU Pod that mostly waits on Postgres?", he: "איך תקבע את gunicorn לאפליקציית Django על Pod של 2 vCPU שבעיקר מחכה ל-Postgres?" },
-      a: { en: "Start with gthread: (2×2)+1 = 5 workers or fewer processes with threads (e.g. 3 × 8 = 24 concurrent), check RSS per worker against the memory limit, and make sure Pods × workers × DB connections stays under max_connections (or put PgBouncer in front). Then load test and adjust; keep --timeout below the LB timeout and --graceful-timeout below terminationGracePeriodSeconds.", he: "מתחילים עם gthread: ‏(2×2)+1 = ‏5 worker-ים, או פחות processes עם threads (למשל 3 × 8 = ‏24 במקביל), בודקים RSS לכל worker מול ה-memory limit, ומוודאים ש-Pod-ים × worker-ים × חיבורי DB נשאר מתחת ל-max_connections (או שמים PgBouncer לפני). אחר כך load test וכיוונון; ה-<code>--timeout</code> מתחת ל-timeout של ה-LB, וה-<code>--graceful-timeout</code> מתחת ל-terminationGracePeriodSeconds." } }
+      a: { en: "Start with gthread: (2×2)+1 = 5 workers or fewer processes with threads (e.g. 3 × 8 = 24 concurrent), check RSS per worker against the memory limit, and make sure Pods × workers × DB connections stays under max_connections (or put PgBouncer in front). Then load test and adjust; keep --timeout below the LB timeout and --graceful-timeout below terminationGracePeriodSeconds.", he: "מתחילים עם gthread: (2×2)+1 = 5 worker-ים, או פחות processes עם threads (למשל 3 × 8 = 24 במקביל), בודקים RSS לכל worker מול ה-memory limit, ומוודאים ש-Pod-ים × worker-ים × חיבורי DB נשאר מתחת ל-max_connections (או שמים PgBouncer לפני). אחר כך load test וכיוונון; ה-<code>--timeout</code> מתחת ל-timeout של ה-LB, וה-<code>--graceful-timeout</code> מתחת ל-terminationGracePeriodSeconds." } }
   ],
   quiz: [
     { q: { en: "In FastAPI, where does a plain def (non-async) endpoint run?", he: "ב-FastAPI, איפה רץ endpoint שמוגדר עם def רגיל (לא async)?" },
@@ -364,12 +364,12 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000",
         { en: "In a new process per request", he: "ב-process חדש לכל בקשה" },
         { en: "It's not allowed — FastAPI requires async def", he: "זה אסור — FastAPI מחייב async def" }
       ], answer: 1,
-      explain: { en: "FastAPI/Starlette offloads sync endpoints to an AnyIO thread pool (40 threads by default). async def endpoints run on the loop itself — which is why blocking calls there are so harmful.", he: "‏FastAPI/Starlette מעבירים endpoints סינכרוניים ל-thread pool של AnyIO ‏(40 threads כברירת מחדל). endpoints של async def רצים על ה-loop עצמו — ולכן קריאות חוסמות שם מזיקות כל כך." } },
+      explain: { en: "FastAPI/Starlette offloads sync endpoints to an AnyIO thread pool (40 threads by default). async def endpoints run on the loop itself — which is why blocking calls there are so harmful.", he: "FastAPI/Starlette מעבירים endpoints סינכרוניים ל-thread pool של AnyIO (40 threads כברירת מחדל). endpoints של async def רצים על ה-loop עצמו — ולכן קריאות חוסמות שם מזיקות כל כך." } },
     { q: { en: "A sync gunicorn worker handles a 45 s report request with default settings. What happens?", he: "worker סינכרוני של gunicorn מטפל בבקשת דוח של 45 s עם הגדרות ברירת מחדל. מה קורה?" },
       options: [
         { en: "It completes normally", he: "היא מסתיימת כרגיל" },
-        { en: "gunicorn logs WORKER TIMEOUT after 30 s and kills the worker; the client gets an error", he: "‏gunicorn כותב WORKER TIMEOUT אחרי 30 s והורג את ה-worker; הלקוח מקבל שגיאה" },
-        { en: "gunicorn queues it for a background thread", he: "‏gunicorn מעביר אותה ל-thread ברקע" },
+        { en: "gunicorn logs WORKER TIMEOUT after 30 s and kills the worker; the client gets an error", he: "gunicorn כותב WORKER TIMEOUT אחרי 30 s והורג את ה-worker; הלקוח מקבל שגיאה" },
+        { en: "gunicorn queues it for a background thread", he: "gunicorn מעביר אותה ל-thread ברקע" },
         { en: "The LB automatically retries on another Pod and succeeds", he: "ה-LB מנסה שוב אוטומטית על Pod אחר ומצליח" }
       ], answer: 1,
       explain: { en: "The default --timeout is 30 s. Long work belongs in a background job (Celery) with polling or a callback — not in the request.", he: "ברירת המחדל של <code>--timeout</code> היא 30 s. עבודה ארוכה שייכת ל-job ברקע (Celery) עם polling או callback — לא לבקשה." } },
@@ -380,10 +380,10 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000",
         { en: "It counts only physical cores, ignoring hyperthreads", he: "הוא סופר רק ליבות פיזיות ומתעלם מ-hyperthreads" },
         { en: "It is slow to call", he: "הוא איטי לקריאה" }
       ], answer: 1,
-      explain: { en: "On a 64-core node, (2×64)+1 = 129 workers in a Pod limited to 2 CPU and 1 GiB → throttling and OOMKill. Set workers explicitly (env var) from the Pod's limit.", he: "על node של 64 ליבות, ‏(2×64)+1 = ‏129 worker-ים בתוך Pod שמוגבל ל-2 CPU ו-1 GiB ← ‏throttling ו-OOMKill. קובעים את מספר ה-worker-ים במפורש (משתנה סביבה) לפי ה-limit של ה-Pod." } },
+      explain: { en: "On a 64-core node, (2×64)+1 = 129 workers in a Pod limited to 2 CPU and 1 GiB → throttling and OOMKill. Set workers explicitly (env var) from the Pod's limit.", he: "על node של 64 ליבות, (2×64)+1 = 129 worker-ים בתוך Pod שמוגבל ל-2 CPU ו-1 GiB ← throttling ו-OOMKill. קובעים את מספר ה-worker-ים במפורש (משתנה סביבה) לפי ה-limit של ה-Pod." } },
     { q: { en: "Which ordering of timeouts is correct for a request path?", he: "איזה סדר של timeouts נכון למסלול של בקשה?" },
       options: [
-        { en: "DB statement_timeout < app request timeout < LB timeout", he: "‏statement_timeout של ה-DB < ה-timeout של האפליקציה < ה-timeout של ה-LB" },
+        { en: "DB statement_timeout < app request timeout < LB timeout", he: "statement_timeout של ה-DB < ה-timeout של האפליקציה < ה-timeout של ה-LB" },
         { en: "LB timeout < app timeout < DB timeout", he: "ה-timeout של ה-LB < ה-timeout של האפליקציה < ה-timeout של ה-DB" },
         { en: "All equal, so they fail together", he: "כולם שווים, כדי שייכשלו ביחד" },
         { en: "Only the LB needs a timeout", he: "רק ל-LB צריך timeout" }
@@ -395,9 +395,9 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000",
 });
 
 INFRA.glossary.push(
-  { term: "WSGI", track: "architecture", def: { en: "Web Server Gateway Interface (PEP 3333): the synchronous standard between Python web servers (gunicorn, uWSGI) and apps (Flask, Django); one request occupies one worker thread.", he: "‏Web Server Gateway Interface ‏(PEP 3333): הסטנדרט הסינכרוני בין שרתי web של Python ‏(gunicorn, ‏uWSGI) לאפליקציות (Flask, ‏Django); בקשה אחת תופסת thread אחד של worker." }, lesson: "python-web-frameworks" },
-  { term: "ASGI", track: "architecture", def: { en: "Asynchronous Server Gateway Interface: the async successor to WSGI, used by FastAPI/Starlette/Django async with servers like uvicorn, hypercorn and granian; supports WebSockets and long-lived connections.", he: "‏Asynchronous Server Gateway Interface: היורש האסינכרוני של WSGI, שמשמש את FastAPI, ‏Starlette ו-Django במצב async עם שרתים כמו uvicorn, ‏hypercorn ו-granian; תומך ב-WebSockets ובחיבורים ארוכים." }, lesson: "python-web-frameworks" },
-  { term: "Gunicorn", track: "architecture", def: { en: "Pre-fork Python WSGI server: an arbiter process supervises N workers (sync, gthread, or uvicorn ASGI workers), restarts dead ones and kills workers silent longer than --timeout (30 s default).", he: "שרת WSGI של Python במודל pre-fork: תהליך arbiter מפקח על N worker-ים (sync, ‏gthread או uvicorn workers של ASGI), מרים מחדש worker-ים שמתו והורג worker-ים ששותקים יותר מ-<code>--timeout</code> ‏(30 s כברירת מחדל)." }, lesson: "python-web-frameworks" }
+  { term: "WSGI", track: "architecture", def: { en: "Web Server Gateway Interface (PEP 3333): the synchronous standard between Python web servers (gunicorn, uWSGI) and apps (Flask, Django); one request occupies one worker thread.", he: "Web Server Gateway Interface (PEP 3333): הסטנדרט הסינכרוני בין שרתי web של Python (gunicorn, uWSGI) לאפליקציות (Flask, Django); בקשה אחת תופסת thread אחד של worker." }, lesson: "python-web-frameworks" },
+  { term: "ASGI", track: "architecture", def: { en: "Asynchronous Server Gateway Interface: the async successor to WSGI, used by FastAPI/Starlette/Django async with servers like uvicorn, hypercorn and granian; supports WebSockets and long-lived connections.", he: "Asynchronous Server Gateway Interface: היורש האסינכרוני של WSGI, שמשמש את FastAPI, Starlette ו-Django במצב async עם שרתים כמו uvicorn, hypercorn ו-granian; תומך ב-WebSockets ובחיבורים ארוכים." }, lesson: "python-web-frameworks" },
+  { term: "Gunicorn", track: "architecture", def: { en: "Pre-fork Python WSGI server: an arbiter process supervises N workers (sync, gthread, or uvicorn ASGI workers), restarts dead ones and kills workers silent longer than --timeout (30 s default).", he: "שרת WSGI של Python במודל pre-fork: תהליך arbiter מפקח על N worker-ים (sync, gthread או uvicorn workers של ASGI), מרים מחדש worker-ים שמתו והורג worker-ים ששותקים יותר מ-<code>--timeout</code> (30 s כברירת מחדל)." }, lesson: "python-web-frameworks" }
 );
 
 INFRA.lessons.push({
@@ -410,15 +410,15 @@ INFRA.lessons.push({
   title: { en: "Express vs Fastify vs NestJS (and Hono) in Production", he: "Express מול Fastify מול NestJS (ו-Hono) ב-production" },
   tldr: {
     en: "Every Node framework sits on the same single-threaded event loop and the same http.Server — so production issues are the same everywhere: never block the loop, one process per container, keepAliveTimeout above the LB idle timeout, and a real SIGTERM handler.",
-    he: "כל ה-frameworks של Node יושבים על אותו event loop חד-תהליכוני ועל אותו http.Server — אז הבעיות ב-production זהות בכולם: לא חוסמים את ה-loop, ‏process אחד לכל container, ‏keepAliveTimeout מעל ה-idle timeout של ה-LB, ו-handler אמיתי ל-SIGTERM."
+    he: "כל ה-frameworks של Node יושבים על אותו event loop חד-תהליכוני ועל אותו http.Server — אז הבעיות ב-production זהות בכולם: לא חוסמים את ה-loop, process אחד לכל container, keepAliveTimeout מעל ה-idle timeout של ה-LB, ו-handler אמיתי ל-SIGTERM."
   },
   analogy: {
     en: "Express, Fastify and NestJS are different uniforms on the same single receptionist. Express is a T-shirt (wear anything), Fastify is running gear (fast, strict schemas), NestJS is a full suit with a badge and org chart (modules, DI, decorators). Whatever he wears, there's still one receptionist — if he stops to do long math by hand, the whole lobby waits; and if he hangs up idle phones after 5 seconds while the switchboard (the LB) thinks lines stay open for 60, some callers hear a dial tone (502).",
-    he: "‏Express, ‏Fastify ו-NestJS הם מדים שונים על אותו פקיד קבלה יחיד. Express זה טי-שירט (תלבש מה שבא לך), Fastify זה בגדי ריצה (מהיר, schemas קשוחים), ו-NestJS זה חליפה מלאה עם תג ועץ ארגוני (modules, ‏DI, ‏decorators). לא משנה מה הוא לובש, עדיין יש פקיד אחד — אם הוא עוצר לעשות חישוב ארוך בראש, כל הלובי מחכה; ואם הוא מנתק קווים שקטים אחרי 5 שניות בזמן שהמרכזייה (ה-LB) חושבת שהם פתוחים 60, חלק מהמתקשרים שומעים צליל חיוג (502)."
+    he: "Express, Fastify ו-NestJS הם מדים שונים על אותו פקיד קבלה יחיד. Express זה טי-שירט (תלבש מה שבא לך), Fastify זה בגדי ריצה (מהיר, schemas קשוחים), ו-NestJS זה חליפה מלאה עם תג ועץ ארגוני (modules, DI, decorators). לא משנה מה הוא לובש, עדיין יש פקיד אחד — אם הוא עוצר לעשות חישוב ארוך בראש, כל הלובי מחכה; ואם הוא מנתק קווים שקטים אחרי 5 שניות בזמן שהמרכזייה (ה-LB) חושבת שהם פתוחים 60, חלק מהמתקשרים שומעים צליל חיוג (502)."
   },
   sections: [
     {
-      h: { en: "Four frameworks, one endpoint", he: "ארבעה frameworks, ‏endpoint אחד" },
+      h: { en: "Four frameworks, one endpoint", he: "ארבעה frameworks, endpoint אחד" },
       body: {
         en: `<pre>// Express 5 — minimal, huge middleware ecosystem; async errors now reach the error handler
 import express from "express";
@@ -493,11 +493,11 @@ serve({ fetch: app.fetch, port: 3000 });</pre>
 <tr><th></th><th>Express</th><th>Fastify</th><th>NestJS</th><th>Hono</th></tr>
 <tr><td>סגנון</td><td>מינימלי, שרשרת middleware</td><td>Plugins + schemas</td><td>ארכיטקטורה דעתנית</td><td>זעיר, edge-first</td></tr>
 <tr><td>req/s בערך (hello JSON, ליבה אחת)</td><td>~15-20k</td><td>~45-70k</td><td>בערך כמו ה-adapter שלו, פחות תקורת DI</td><td>~40-60k על Node</td></tr>
-<tr><td>Validation</td><td>מוסיפים zod/joi/celebrate</td><td>JSON Schema ‏(ajv) מובנה</td><td>pipes של class-validator</td><td>middleware של zod</td></tr>
+<tr><td>Validation</td><td>מוסיפים zod/joi/celebrate</td><td>JSON Schema (ajv) מובנה</td><td>pipes של class-validator</td><td>middleware של zod</td></tr>
 <tr><td>keepAliveTimeout ברירת מחדל</td><td>5 s (של Node)</td><td>72 s</td><td>של ה-adapter</td><td>5 s (של Node)</td></tr>
 <tr><td>מתי לבחור</td><td>Legacy, מקסימום ecosystem</td><td>APIs חדשים רגישי ביצועים</td><td>צוותים גדולים, מבנה enterprise</td><td>Edge/serverless, כמה runtimes</td></tr>
 </table>
-<blockquote>💡 Real world: ה-framework כמעט אף פעם לא צוואר הבקבוק — הקריאות ל-DB כן. היתרון האמיתי של Fastify ב-production הוא serialization מבוסס schema ‏(JSON.stringify מהיר יותר, והוא לא ידליף שדות שלא הצהרת עליהם) ולוגים של pino כברירת מחדל.</blockquote>`
+<blockquote>💡 Real world: ה-framework כמעט אף פעם לא צוואר הבקבוק — הקריאות ל-DB כן. היתרון האמיתי של Fastify ב-production הוא serialization מבוסס schema (JSON.stringify מהיר יותר, והוא לא ידליף שדות שלא הצהרת עליהם) ולוגים של pino כברירת מחדל.</blockquote>`
       }
     },
     {
@@ -520,23 +520,23 @@ serve({ fetch: app.fetch, port: 3000 });</pre>
 <blockquote>⚠️ Production tip: <code>-i max</code> and <code>os.cpus().length</code> see the <em>node's</em> 64 cores, not the Pod's limit — same trap as gunicorn. If you must cluster, use <code>os.availableParallelism()</code> plus an explicit env var. PM2 is fine on plain VMs; on k8s it duplicates what the orchestrator already does.</blockquote>`,
         he: `<p>כל ה-frameworks שלמעלה מריצים את ה-handlers שלך על thread <strong>אחד</strong> של JS (המנגנון מוסבר בשיעור על ה-event loop). ההשלכות ב-production:</p>
 <ul>
-<li><strong>עבודה סינכרונית חוסמת את כולם</strong>: ‏<code>crypto.pbkdf2Sync</code> או <code>bcrypt.hashSync</code> (בערך 100 ms כל אחד), ‏<code>JSON.parse</code> על body של 20 MB (בערך 200 ms), ‏<code>zlib.gzipSync</code>, ‏regex קטסטרופלי (ReDoS). עם 100 ms סינכרוני לבקשה, process אחד מוגבל ל-10 req/s. התיקונים: גרסאות async ‏(<code>crypto.pbkdf2</code> רץ על ה-pool של libuv, ‏4 threads כברירת מחדל — <code>UV_THREADPOOL_SIZE</code>), הגבלת גודל body, ‏parsers של streaming, ו-<code>worker_threads</code> ‏(piscina) לעבודת CPU אמיתית.</li>
-<li><strong>תמדוד lag של ה-loop</strong>: ‏<code>perf_hooks.monitorEventLoopDelay()</code> או ה-metric הדיפולטי של prom-client ‏<code>nodejs_eventloop_lag_seconds</code>. התראה כשה-p99 של ה-lag מעל 100 ms.</li>
+<li><strong>עבודה סינכרונית חוסמת את כולם</strong>: <code>crypto.pbkdf2Sync</code> או <code>bcrypt.hashSync</code> (בערך 100 ms כל אחד), <code>JSON.parse</code> על body של 20 MB (בערך 200 ms), <code>zlib.gzipSync</code>, regex קטסטרופלי (ReDoS). עם 100 ms סינכרוני לבקשה, process אחד מוגבל ל-10 req/s. התיקונים: גרסאות async (<code>crypto.pbkdf2</code> רץ על ה-pool של libuv, 4 threads כברירת מחדל — <code>UV_THREADPOOL_SIZE</code>), הגבלת גודל body, parsers של streaming, ו-<code>worker_threads</code> (piscina) לעבודת CPU אמיתית.</li>
+<li><strong>תמדוד lag של ה-loop</strong>: <code>perf_hooks.monitorEventLoopDelay()</code> או ה-metric הדיפולטי של prom-client <code>nodejs_eventloop_lag_seconds</code>. התראה כשה-p99 של ה-lag מעל 100 ms.</li>
 </ul>
-<p><strong>שימוש ביותר ליבות</strong>: על VM היית משתמש ב-<code>node:cluster</code> או ב-<code>pm2 start app.js -i max</code> ‏(primary שעושה fork ל-N worker-ים שחולקים את ה-port). ב-Kubernetes הכלל הוא <strong>process אחד של Node לכל container</strong>, בערך 1 vCPU ל-Pod, ו-scale עם replicas ו-HPA:</p>
+<p><strong>שימוש ביותר ליבות</strong>: על VM היית משתמש ב-<code>node:cluster</code> או ב-<code>pm2 start app.js -i max</code> (primary שעושה fork ל-N worker-ים שחולקים את ה-port). ב-Kubernetes הכלל הוא <strong>process אחד של Node לכל container</strong>, בערך 1 vCPU ל-Pod, ו-scale עם replicas ו-HPA:</p>
 <table>
-<tr><th></th><th>PM2 או cluster בתוך container אחד</th><th>process אחד לכל Pod ‏(k8s)</th></tr>
-<tr><td>Restart אחרי קריסה</td><td>‏PM2 מרים את ה-worker מחדש</td><td>ה-kubelet מרים את ה-container מחדש</td></tr>
+<tr><th></th><th>PM2 או cluster בתוך container אחד</th><th>process אחד לכל Pod (k8s)</th></tr>
+<tr><td>Restart אחרי קריסה</td><td>PM2 מרים את ה-worker מחדש</td><td>ה-kubelet מרים את ה-container מחדש</td></tr>
 <tr><td>Health / readiness</td><td>מוסתר: ה-Pod נראה תקין בזמן שה-workers קורסים וקמים</td><td>לכל process, גלוי ל-probes ול-LB</td></tr>
-<tr><td>Metrics ולוגים</td><td>צריך לאגרגט בין worker-ים</td><td>process אחד = סדרה אחת, ‏stdout אחד</td></tr>
+<tr><td>Metrics ולוגים</td><td>צריך לאגרגט בין worker-ים</td><td>process אחד = סדרה אחת, stdout אחד</td></tr>
 <tr><td>Memory limit</td><td>N heaps חולקים cgroup אחד — OOM אחד הורג את כולם</td><td>כל Pod מתוכנן ל-heap אחד</td></tr>
-<tr><td>Signals</td><td>‏PM2 חייב להעביר SIGTERM נכון</td><td>‏Node מקבל SIGTERM ישירות</td></tr>
+<tr><td>Signals</td><td>PM2 חייב להעביר SIGTERM נכון</td><td>Node מקבל SIGTERM ישירות</td></tr>
 </table>
-<blockquote>⚠️ Production tip: ‏<code>-i max</code> ו-<code>os.cpus().length</code> רואים את 64 הליבות של ה-<em>node</em>, לא את ה-limit של ה-Pod — אותה מלכודת כמו ב-gunicorn. אם חייבים cluster, השתמש ב-<code>os.availableParallelism()</code> יחד עם משתנה סביבה מפורש. ‏PM2 בסדר על VMs רגילים; ב-k8s הוא משכפל את מה שה-orchestrator כבר עושה.</blockquote>`
+<blockquote>⚠️ Production tip: <code>-i max</code> ו-<code>os.cpus().length</code> רואים את 64 הליבות של ה-<em>node</em>, לא את ה-limit של ה-Pod — אותה מלכודת כמו ב-gunicorn. אם חייבים cluster, השתמש ב-<code>os.availableParallelism()</code> יחד עם משתנה סביבה מפורש. PM2 בסדר על VMs רגילים; ב-k8s הוא משכפל את מה שה-orchestrator כבר עושה.</blockquote>`
       }
     },
     {
-      h: { en: "The 502 bug: keepAliveTimeout vs the LB idle timeout", he: "באג ה-502: ‏keepAliveTimeout מול ה-idle timeout של ה-LB" },
+      h: { en: "The 502 bug: keepAliveTimeout vs the LB idle timeout", he: "באג ה-502: keepAliveTimeout מול ה-idle timeout של ה-LB" },
       body: {
         en: `<p>An ALB (and most L7 LBs, nginx upstream keepalive, Envoy) reuses TCP connections to your Pods. AWS ALB's default <strong>idle timeout is 60 s</strong>. Node's <code>http.Server</code> default <code>keepAliveTimeout</code> is <strong>5 s</strong>. So after 5 idle seconds Node sends FIN — but the ALB believes the connection is good for 55 more seconds. If the ALB sends a request on that connection at the same instant Node closes it, the request hits a closed socket, and the client gets a <strong>502</strong> generated by the ALB — no app log, no error in your APM, ~0.01-0.5% of requests, worse at low/medium traffic when connections sit idle.</p>
 <pre>// Fix: the server must keep idle connections LONGER than the LB does
@@ -557,7 +557,7 @@ server.headersTimeout   = 66_000;   // keep &gt; keepAliveTimeout (old Node bug 
 <tr><td>uvicorn / gunicorn keep-alive</td><td>5 s / 2 s</td></tr>
 </table>
 <blockquote>💡 Real world: the signature in CloudWatch is <code>HTTPCode_ELB_502_Count</code> rising while <code>HTTPCode_Target_5XX_Count</code> stays at 0; in ALB access logs the line shows <code>elb_status_code=502</code>, <code>target_status_code=-</code> and <code>-1</code> processing times. See the on-call scenario "node-keepalive-502s".</blockquote>`,
-        he: `<p>‏ALB (ורוב ה-LBs של L7, ‏upstream keepalive של nginx, ‏Envoy) עושה שימוש חוזר בחיבורי TCP ל-Pod-ים שלך. ה-<strong>idle timeout</strong> הדיפולטי של AWS ALB הוא <strong>60 s</strong>. ה-<code>keepAliveTimeout</code> הדיפולטי של <code>http.Server</code> ב-Node הוא <strong>5 s</strong>. אז אחרי 5 שניות של שקט Node שולח FIN — אבל ה-ALB בטוח שהחיבור תקין עוד 55 שניות. אם ה-ALB שולח בקשה על החיבור הזה בדיוק ברגע ש-Node סוגר אותו, הבקשה פוגעת ב-socket סגור והלקוח מקבל <strong>502</strong> שה-ALB ייצר — בלי לוג באפליקציה, בלי שגיאה ב-APM, בערך 0.01-0.5% מהבקשות, וגרוע יותר בתעבורה נמוכה-בינונית, כשחיבורים יושבים idle.</p>
+        he: `<p>ALB (ורוב ה-LBs של L7, upstream keepalive של nginx, Envoy) עושה שימוש חוזר בחיבורי TCP ל-Pod-ים שלך. ה-<strong>idle timeout</strong> הדיפולטי של AWS ALB הוא <strong>60 s</strong>. ה-<code>keepAliveTimeout</code> הדיפולטי של <code>http.Server</code> ב-Node הוא <strong>5 s</strong>. אז אחרי 5 שניות של שקט Node שולח FIN — אבל ה-ALB בטוח שהחיבור תקין עוד 55 שניות. אם ה-ALB שולח בקשה על החיבור הזה בדיוק ברגע ש-Node סוגר אותו, הבקשה פוגעת ב-socket סגור והלקוח מקבל <strong>502</strong> שה-ALB ייצר — בלי לוג באפליקציה, בלי שגיאה ב-APM, בערך 0.01-0.5% מהבקשות, וגרוע יותר בתעבורה נמוכה-בינונית, כשחיבורים יושבים idle.</p>
 <pre>// Fix: the server must keep idle connections LONGER than the LB does
 const server = app.listen(3000);
 server.keepAliveTimeout = 65_000;   // &gt; ALB idle timeout (60 s)
@@ -575,7 +575,7 @@ server.headersTimeout   = 66_000;   // keep &gt; keepAliveTimeout (old Node bug 
 <tr><td>Fastify <code>keepAliveTimeout</code></td><td>72 s</td></tr>
 <tr><td>uvicorn / gunicorn keep-alive</td><td>5 s / 2 s</td></tr>
 </table>
-<blockquote>💡 Real world: החתימה ב-CloudWatch היא <code>HTTPCode_ELB_502_Count</code> שעולה בזמן ש-<code>HTTPCode_Target_5XX_Count</code> נשאר על 0; ב-access logs של ה-ALB השורה מראה <code>elb_status_code=502</code>, ‏<code>target_status_code=-</code> וזמני עיבוד של <code>-1</code>. ראה את תרחיש ה-on-call ‏"node-keepalive-502s".</blockquote>`
+<blockquote>💡 Real world: החתימה ב-CloudWatch היא <code>HTTPCode_ELB_502_Count</code> שעולה בזמן ש-<code>HTTPCode_Target_5XX_Count</code> נשאר על 0; ב-access logs של ה-ALB השורה מראה <code>elb_status_code=502</code>, <code>target_status_code=-</code> וזמני עיבוד של <code>-1</code>. ראה את תרחיש ה-on-call "node-keepalive-502s".</blockquote>`
       }
     },
     {
@@ -624,9 +624,9 @@ process.on("SIGTERM", async () =&gt; {
   setTimeout(() =&gt; process.exit(1), 20000).unref();   // 5. hard stop before the 30 s SIGKILL
 });</pre>
 <ul>
-<li><strong>PID 1</strong>: ‏<code>CMD ["node", "server.js"]</code> ולא <code>npm start</code> — העטיפות של npm ו-yarn לא מעבירות SIGTERM בצורה אמינה. ל-Node כ-PID 1 אין פעולת ברירת מחדל ל-SIGTERM: בלי handler הוא מתעלם ממנו ומת רק ב-SIGKILL אחרי 30 s. ‏<code>docker run --init</code> או tini גם אוספים zombies.</li>
-<li><strong>לוגים</strong>: ‏<code>console.log</code> סינכרוני כשהוא כותב ל-pipe או לקובץ, ולא מובנה. תשתמש ב-<strong>pino</strong> (מובנה ב-Fastify, בערך פי 5 מהיר מ-winston): שורות JSON ל-stdout, ‏<code>pino-http</code> ללוג לכל בקשה עם request id, ו-<code>redact: ["req.headers.authorization"]</code>. הדפסה יפה רק בפיתוח (<code>pino-pretty</code>).</li>
-<li><strong>זיכרון</strong>: ה-heap limit של V8 ‏(<code>--max-old-space-size</code>) נגזר מהזיכרון של המכונה, ותלוי בגרסת Node — הוא לא בהכרח מתאים ל-limit של ה-container. תגדיר אותו במפורש לבערך 75% מה-limit, ותשאיר מקום ל-buffers, ל-native addons ול-stacks של threads: ‏limit של 1 GiB ← <code>NODE_OPTIONS=--max-old-space-size=768</code>. גבוה מדי ← הקרנל עושה OOMKill ‏(exit 137) לפני ש-V8 מספיק לעשות GC; נמוך מדי ← <code>FATAL ERROR: Reached heap limit</code>.</li>
+<li><strong>PID 1</strong>: <code>CMD ["node", "server.js"]</code> ולא <code>npm start</code> — העטיפות של npm ו-yarn לא מעבירות SIGTERM בצורה אמינה. ל-Node כ-PID 1 אין פעולת ברירת מחדל ל-SIGTERM: בלי handler הוא מתעלם ממנו ומת רק ב-SIGKILL אחרי 30 s. <code>docker run --init</code> או tini גם אוספים zombies.</li>
+<li><strong>לוגים</strong>: <code>console.log</code> סינכרוני כשהוא כותב ל-pipe או לקובץ, ולא מובנה. תשתמש ב-<strong>pino</strong> (מובנה ב-Fastify, בערך פי 5 מהיר מ-winston): שורות JSON ל-stdout, <code>pino-http</code> ללוג לכל בקשה עם request id, ו-<code>redact: ["req.headers.authorization"]</code>. הדפסה יפה רק בפיתוח (<code>pino-pretty</code>).</li>
+<li><strong>זיכרון</strong>: ה-heap limit של V8 (<code>--max-old-space-size</code>) נגזר מהזיכרון של המכונה, ותלוי בגרסת Node — הוא לא בהכרח מתאים ל-limit של ה-container. תגדיר אותו במפורש לבערך 75% מה-limit, ותשאיר מקום ל-buffers, ל-native addons ול-stacks של threads: limit של 1 GiB ← <code>NODE_OPTIONS=--max-old-space-size=768</code>. גבוה מדי ← הקרנל עושה OOMKill (exit 137) לפני ש-V8 מספיק לעשות GC; נמוך מדי ← <code>FATAL ERROR: Reached heap limit</code>.</li>
 </ul>
 <pre>FROM node:22-slim
 ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=768
@@ -636,32 +636,32 @@ RUN npm ci --omit=dev
 COPY . .
 USER node
 CMD ["node", "server.js"]</pre>
-<p><strong>Bun ו-Deno</strong>: ‏Bun ‏(JavaScriptCore, ‏Zig) מריץ את רוב הקוד של Node, ‏Express ו-Hono עם startup מהיר יותר ו-<code>Bun.serve</code> מובנה; ‏Deno 2 מוסיף תאימות ל-npm, ‏sandbox של הרשאות ו-<code>Deno.serve</code>. שניהם בשלים ל-production בשירותים חדשים, אבל כל כלל תפעולי כאן (loop אחד, ‏timeouts, ‏SIGTERM, ‏memory limit) עדיין תקף — תבדוק תמיכה ב-native addons וב-agent של ה-APM לפני שעוברים.</p>`
+<p><strong>Bun ו-Deno</strong>: Bun (JavaScriptCore, Zig) מריץ את רוב הקוד של Node, Express ו-Hono עם startup מהיר יותר ו-<code>Bun.serve</code> מובנה; Deno 2 מוסיף תאימות ל-npm, sandbox של הרשאות ו-<code>Deno.serve</code>. שניהם בשלים ל-production בשירותים חדשים, אבל כל כלל תפעולי כאן (loop אחד, timeouts, SIGTERM, memory limit) עדיין תקף — תבדוק תמיכה ב-native addons וב-agent של ה-APM לפני שעוברים.</p>`
       }
     }
   ],
   diagram: "client --(keep-alive)--> ALB  [idle timeout 60 s]\n                           |   reuses pooled TCP connections\n                           v\n                 Pod: node server.js (PID 1, 1 event loop)\n                      keepAliveTimeout 65 s  > 60 s   OK\n                      keepAliveTimeout  5 s  < 60 s   -> FIN races next request -> ELB 502",
   handsOn: [
     { cmd: "node -e \"const s=require('http').createServer((q,r)=>r.end('ok')).listen(3000);console.log(s.keepAliveTimeout, s.headersTimeout, s.requestTimeout)\"", what: { en: "Print Node's real defaults on your version: 5000 60000 300000.", he: "להדפיס את ברירות המחדל האמיתיות של Node בגרסה שלך: 5000 60000 300000." } },
-    { cmd: "curl -sv http://localhost:3000/ http://localhost:3000/ 2>&1 | grep -iE 're-using|connected|keep-alive'", what: { en: "Watch connection reuse and the Keep-Alive: timeout=5 response header.", he: "לראות שימוש חוזר בחיבור ואת ה-header ‏Keep-Alive: timeout=5 בתשובה." } },
-    { cmd: "node --cpu-prof server.js  # then load test and open the .cpuprofile in Chrome DevTools", what: { en: "Find what blocks the event loop: long sync frames (JSON.parse, pbkdf2Sync, regex) stand out.", he: "למצוא מה חוסם את ה-event loop: frames סינכרוניים ארוכים (JSON.parse, ‏pbkdf2Sync, ‏regex) בולטים מיד." } },
+    { cmd: "curl -sv http://localhost:3000/ http://localhost:3000/ 2>&1 | grep -iE 're-using|connected|keep-alive'", what: { en: "Watch connection reuse and the Keep-Alive: timeout=5 response header.", he: "לראות שימוש חוזר בחיבור ואת ה-header Keep-Alive: timeout=5 בתשובה." } },
+    { cmd: "node --cpu-prof server.js  # then load test and open the .cpuprofile in Chrome DevTools", what: { en: "Find what blocks the event loop: long sync frames (JSON.parse, pbkdf2Sync, regex) stand out.", he: "למצוא מה חוסם את ה-event loop: frames סינכרוניים ארוכים (JSON.parse, pbkdf2Sync, regex) בולטים מיד." } },
     { cmd: "kubectl exec deploy/api -- node -e \"console.log(require('v8').getHeapStatistics().heap_size_limit/1048576)\"", what: { en: "Check the actual heap limit (MiB) inside the Pod versus its memory limit.", he: "לבדוק את ה-heap limit האמיתי (MiB) בתוך ה-Pod מול ה-memory limit שלו." } }
   ],
   mnemonic: {
     en: "\"One loop, one process, one Pod — and keep-alive outlives the LB.\"",
-    he: "\"loop אחד, ‏process אחד, ‏Pod אחד — וה-keep-alive חי יותר מה-LB.\""
+    he: "\"loop אחד, process אחד, Pod אחד — וה-keep-alive חי יותר מה-LB.\""
   },
   pitfalls: [
-    { en: "Leaving Node's 5 s keepAliveTimeout behind a 60 s ALB — intermittent ELB-generated 502s with nothing in app logs.", he: "להשאיר את ה-keepAliveTimeout של 5 s ב-Node מאחורי ALB של 60 s — ‏502 לסירוגין שה-ELB מייצר, בלי שום דבר בלוגים של האפליקציה." },
-    { en: "CMD [\"npm\", \"start\"] — SIGTERM may never reach Node, so every deploy waits 30 s and SIGKILLs in-flight requests.", he: "‏CMD [\"npm\", \"start\"] — ה-SIGTERM אולי לא יגיע ל-Node, אז כל deploy מחכה 30 s ועושה SIGKILL לבקשות באמצע." },
-    { en: "Running PM2 -i max inside a Pod — N heaps in one memory limit, crashes hidden from probes, and the node's core count instead of the Pod's.", he: "להריץ PM2 -i max בתוך Pod — ‏N heaps בתוך memory limit אחד, קריסות מוסתרות מה-probes, ומספר הליבות של ה-node במקום של ה-Pod." },
-    { en: "No --max-old-space-size in a container — V8 sizes the heap from host memory, and the cgroup OOMKills with exit 137 before GC kicks in.", he: "בלי <code>--max-old-space-size</code> ב-container — ‏V8 קובע את ה-heap לפי הזיכרון של המכונה, וה-cgroup עושה OOMKill עם exit 137 לפני שה-GC נכנס לפעולה." }
+    { en: "Leaving Node's 5 s keepAliveTimeout behind a 60 s ALB — intermittent ELB-generated 502s with nothing in app logs.", he: "להשאיר את ה-keepAliveTimeout של 5 s ב-Node מאחורי ALB של 60 s — 502 לסירוגין שה-ELB מייצר, בלי שום דבר בלוגים של האפליקציה." },
+    { en: "CMD [\"npm\", \"start\"] — SIGTERM may never reach Node, so every deploy waits 30 s and SIGKILLs in-flight requests.", he: "CMD [\"npm\", \"start\"] — ה-SIGTERM אולי לא יגיע ל-Node, אז כל deploy מחכה 30 s ועושה SIGKILL לבקשות באמצע." },
+    { en: "Running PM2 -i max inside a Pod — N heaps in one memory limit, crashes hidden from probes, and the node's core count instead of the Pod's.", he: "להריץ PM2 -i max בתוך Pod — N heaps בתוך memory limit אחד, קריסות מוסתרות מה-probes, ומספר הליבות של ה-node במקום של ה-Pod." },
+    { en: "No --max-old-space-size in a container — V8 sizes the heap from host memory, and the cgroup OOMKills with exit 137 before GC kicks in.", he: "בלי <code>--max-old-space-size</code> ב-container — V8 קובע את ה-heap לפי הזיכרון של המכונה, וה-cgroup עושה OOMKill עם exit 137 לפני שה-GC נכנס לפעולה." }
   ],
   interview: [
     { q: { en: "Behind an ALB you see 0.2% 502s, nothing in app logs, and Target_5XX at zero. Walk me through it.", he: "מאחורי ALB אתה רואה 0.2% של 502, כלום בלוגים של האפליקציה, ו-Target_5XX על אפס. תוביל אותי." },
-      a: { en: "ELB-generated 502 with no target status means the target closed or reset the connection. Classic cause: app keep-alive (Node 5 s) shorter than ALB idle (60 s), so Node FINs a connection the ALB just reused. Confirm in access logs (target_status_code '-', -1 processing times) and correlate with idle gaps; fix by setting keepAliveTimeout to 65 s and headersTimeout to 66 s, then watch HTTPCode_ELB_502_Count drop.", he: "‏502 שה-ELB ייצר בלי סטטוס מה-target אומר שה-target סגר או עשה reset לחיבור. הסיבה הקלאסית: ה-keep-alive של האפליקציה (5 s ב-Node) קצר מה-idle של ה-ALB ‏(60 s), אז Node שולח FIN על חיבור שה-ALB בדיוק עשה בו שימוש חוזר. מאמתים ב-access logs ‏(target_status_code '-', זמני עיבוד של -1) ומצליבים עם פערי idle; מתקנים עם keepAliveTimeout של 65 s ו-headersTimeout של 66 s, ובודקים ש-HTTPCode_ELB_502_Count יורד." } },
-    { q: { en: "Cluster module or more Pods for a Node API on Kubernetes?", he: "‏cluster module או עוד Pod-ים ל-API של Node על Kubernetes?" },
-      a: { en: "More Pods: one process per container, ~1 vCPU each, scaled by HPA. Kubernetes already restarts, load-balances and health-checks processes; clustering inside a Pod hides crashes from probes, shares one memory limit across heaps and complicates metrics and signals. Use worker_threads only for CPU-heavy work inside a request.", he: "עוד Pod-ים: ‏process אחד לכל container, בערך 1 vCPU לכל אחד, עם scale של HPA. ‏Kubernetes כבר עושה restart, ‏load balancing ו-health checks ל-processes; ‏cluster בתוך Pod מסתיר קריסות מה-probes, מחלק memory limit אחד בין כמה heaps ומסבך metrics ו-signals. ‏worker_threads רק לעבודת CPU כבדה בתוך בקשה." } }
+      a: { en: "ELB-generated 502 with no target status means the target closed or reset the connection. Classic cause: app keep-alive (Node 5 s) shorter than ALB idle (60 s), so Node FINs a connection the ALB just reused. Confirm in access logs (target_status_code '-', -1 processing times) and correlate with idle gaps; fix by setting keepAliveTimeout to 65 s and headersTimeout to 66 s, then watch HTTPCode_ELB_502_Count drop.", he: "502 שה-ELB ייצר בלי סטטוס מה-target אומר שה-target סגר או עשה reset לחיבור. הסיבה הקלאסית: ה-keep-alive של האפליקציה (5 s ב-Node) קצר מה-idle של ה-ALB (60 s), אז Node שולח FIN על חיבור שה-ALB בדיוק עשה בו שימוש חוזר. מאמתים ב-access logs (target_status_code '-', זמני עיבוד של -1) ומצליבים עם פערי idle; מתקנים עם keepAliveTimeout של 65 s ו-headersTimeout של 66 s, ובודקים ש-HTTPCode_ELB_502_Count יורד." } },
+    { q: { en: "Cluster module or more Pods for a Node API on Kubernetes?", he: "cluster module או עוד Pod-ים ל-API של Node על Kubernetes?" },
+      a: { en: "More Pods: one process per container, ~1 vCPU each, scaled by HPA. Kubernetes already restarts, load-balances and health-checks processes; clustering inside a Pod hides crashes from probes, shares one memory limit across heaps and complicates metrics and signals. Use worker_threads only for CPU-heavy work inside a request.", he: "עוד Pod-ים: process אחד לכל container, בערך 1 vCPU לכל אחד, עם scale של HPA. Kubernetes כבר עושה restart, load balancing ו-health checks ל-processes; cluster בתוך Pod מסתיר קריסות מה-probes, מחלק memory limit אחד בין כמה heaps ומסבך metrics ו-signals. worker_threads רק לעבודת CPU כבדה בתוך בקשה." } }
   ],
   quiz: [
     { q: { en: "What is Node's default http.Server keepAliveTimeout?", he: "מה ה-keepAliveTimeout הדיפולטי של http.Server ב-Node?" },
@@ -671,39 +671,39 @@ CMD ["node", "server.js"]</pre>
         { en: "75 seconds", he: "75 שניות" },
         { en: "Unlimited", he: "ללא הגבלה" }
       ], answer: 0,
-      explain: { en: "5000 ms. ALB's idle timeout defaults to 60 s, so the server must be raised above it (e.g. 65 s) to avoid the keep-alive race. Fastify defaults to 72 s for exactly this reason.", he: "‏5000 ms. ה-idle timeout של ALB הוא 60 s כברירת מחדל, אז צריך להעלות את השרת מעליו (למשל 65 s) כדי למנוע את מרוץ ה-keep-alive. ‏Fastify בוחר 72 s כברירת מחדל בדיוק בגלל זה." } },
-    { q: { en: "A handler calls crypto.pbkdf2Sync (100 ms). What's the max throughput of that single Node process for this endpoint?", he: "handler קורא ל-crypto.pbkdf2Sync ‏(100 ms). מה ה-throughput המקסימלי של process יחיד של Node ל-endpoint הזה?" },
+      explain: { en: "5000 ms. ALB's idle timeout defaults to 60 s, so the server must be raised above it (e.g. 65 s) to avoid the keep-alive race. Fastify defaults to 72 s for exactly this reason.", he: "5000 ms. ה-idle timeout של ALB הוא 60 s כברירת מחדל, אז צריך להעלות את השרת מעליו (למשל 65 s) כדי למנוע את מרוץ ה-keep-alive. Fastify בוחר 72 s כברירת מחדל בדיוק בגלל זה." } },
+    { q: { en: "A handler calls crypto.pbkdf2Sync (100 ms). What's the max throughput of that single Node process for this endpoint?", he: "handler קורא ל-crypto.pbkdf2Sync (100 ms). מה ה-throughput המקסימלי של process יחיד של Node ל-endpoint הזה?" },
       options: [
         { en: "~10 req/s — and every other endpoint stalls meanwhile", he: "בערך 10 req/s — וכל שאר ה-endpoints נתקעים בינתיים" },
         { en: "~40 req/s thanks to the 4-thread libuv pool", he: "בערך 40 req/s בזכות ה-pool של libuv עם 4 threads" },
-        { en: "Unlimited, Node is async", he: "ללא הגבלה, ‏Node הוא async" },
+        { en: "Unlimited, Node is async", he: "ללא הגבלה, Node הוא async" },
         { en: "~1000 req/s", he: "בערך 1000 req/s" }
       ], answer: 0,
-      explain: { en: "The Sync variant runs on the main thread: 1 s / 100 ms = 10 req/s total. The async crypto.pbkdf2 runs on the libuv pool (4 threads by default), freeing the loop.", he: "גרסת ה-Sync רצה על ה-main thread: ‏1 s / 100 ms = ‏10 req/s בסך הכול. ה-crypto.pbkdf2 האסינכרוני רץ על ה-pool של libuv ‏(4 threads כברירת מחדל) ומשחרר את ה-loop." } },
+      explain: { en: "The Sync variant runs on the main thread: 1 s / 100 ms = 10 req/s total. The async crypto.pbkdf2 runs on the libuv pool (4 threads by default), freeing the loop.", he: "גרסת ה-Sync רצה על ה-main thread: 1 s / 100 ms = 10 req/s בסך הכול. ה-crypto.pbkdf2 האסינכרוני רץ על ה-pool של libuv (4 threads כברירת מחדל) ומשחרר את ה-loop." } },
     { q: { en: "Your Pod has a 1 GiB memory limit. Which NODE_OPTIONS is sensible?", he: "ל-Pod שלך יש memory limit של 1 GiB. איזה NODE_OPTIONS הגיוני?" },
       options: [
-        { en: "--max-old-space-size=1024", he: "‏--max-old-space-size=1024" },
-        { en: "--max-old-space-size=768", he: "‏--max-old-space-size=768" },
-        { en: "--max-old-space-size=4096", he: "‏--max-old-space-size=4096" },
-        { en: "None — V8 always reads cgroup limits", he: "כלום — ‏V8 תמיד קורא את ה-cgroup limits" }
+        { en: "--max-old-space-size=1024", he: "--max-old-space-size=1024" },
+        { en: "--max-old-space-size=768", he: "--max-old-space-size=768" },
+        { en: "--max-old-space-size=4096", he: "--max-old-space-size=4096" },
+        { en: "None — V8 always reads cgroup limits", he: "כלום — V8 תמיד קורא את ה-cgroup limits" }
       ], answer: 1,
-      explain: { en: "~75% of the limit leaves headroom for off-heap memory (buffers, native code, stacks). Setting it equal to the limit lets the kernel OOMKill the process before V8 tries hard to GC.", he: "בערך 75% מה-limit משאיר מרווח לזיכרון מחוץ ל-heap ‏(buffers, קוד native, ‏stacks). אם קובעים אותו שווה ל-limit, הקרנל יעשה OOMKill לפני ש-V8 ינסה ברצינות לעשות GC." } },
+      explain: { en: "~75% of the limit leaves headroom for off-heap memory (buffers, native code, stacks). Setting it equal to the limit lets the kernel OOMKill the process before V8 tries hard to GC.", he: "בערך 75% מה-limit משאיר מרווח לזיכרון מחוץ ל-heap (buffers, קוד native, stacks). אם קובעים אותו שווה ל-limit, הקרנל יעשה OOMKill לפני ש-V8 ינסה ברצינות לעשות GC." } },
     { q: { en: "Why is CMD [\"npm\", \"start\"] a problem in Kubernetes?", he: "למה CMD [\"npm\", \"start\"] הוא בעיה ב-Kubernetes?" },
       options: [
-        { en: "npm is too slow to start", he: "‏npm איטי מדי בעלייה" },
+        { en: "npm is too slow to start", he: "npm איטי מדי בעלייה" },
         { en: "SIGTERM may not be forwarded to Node, so graceful shutdown never runs and the Pod is SIGKILLed", he: "ה-SIGTERM אולי לא יועבר ל-Node, אז ה-graceful shutdown לא רץ וה-Pod מקבל SIGKILL" },
-        { en: "npm can't read environment variables", he: "‏npm לא יכול לקרוא משתני סביבה" },
+        { en: "npm can't read environment variables", he: "npm לא יכול לקרוא משתני סביבה" },
         { en: "It disables keep-alive", he: "זה מבטל keep-alive" }
       ], answer: 1,
-      explain: { en: "Run node directly as PID 1 (exec form) and handle SIGTERM yourself; add --init/tini if you spawn child processes.", he: "תריץ את node ישירות כ-PID 1 ‏(exec form) ותטפל ב-SIGTERM בעצמך; תוסיף --init או tini אם אתה מריץ child processes." } }
+      explain: { en: "Run node directly as PID 1 (exec form) and handle SIGTERM yourself; add --init/tini if you spawn child processes.", he: "תריץ את node ישירות כ-PID 1 (exec form) ותטפל ב-SIGTERM בעצמך; תוסיף --init או tini אם אתה מריץ child processes." } }
   ],
   playground: "lb",
   related: ["pr-event-loop", "pr-platforms", "pr-async-await", "k8s-probes", "processes-linux", "net-load-balancing", "python-web-frameworks"]
 });
 
 INFRA.glossary.push(
-  { term: "keepAliveTimeout (Node.js)", track: "architecture", def: { en: "How long Node's http.Server keeps an idle keep-alive connection open (default 5 s). Must exceed the load balancer's idle timeout (ALB: 60 s) or the server closes connections the LB reuses, causing 502s.", he: "כמה זמן ה-http.Server של Node משאיר חיבור keep-alive פתוח כשהוא idle (ברירת מחדל 5 s). חייב להיות גדול מה-idle timeout של ה-LB ‏(ALB: ‏60 s), אחרת השרת סוגר חיבורים שה-LB משתמש בהם שוב, וזה נגמר ב-502." }, lesson: "node-web-frameworks" },
-  { term: "PM2", track: "architecture", def: { en: "A Node.js process manager: restarts crashed apps, runs cluster mode (-i max) and manages logs on VMs; on Kubernetes it duplicates the orchestrator, so one node process per container is preferred.", he: "‏process manager ל-Node.js: מרים מחדש אפליקציות שקרסו, מריץ cluster mode ‏(-i max) ומנהל לוגים על VMs; ב-Kubernetes הוא משכפל את ה-orchestrator, ולכן עדיף process אחד של node לכל container." }, lesson: "node-web-frameworks" }
+  { term: "keepAliveTimeout (Node.js)", track: "architecture", def: { en: "How long Node's http.Server keeps an idle keep-alive connection open (default 5 s). Must exceed the load balancer's idle timeout (ALB: 60 s) or the server closes connections the LB reuses, causing 502s.", he: "כמה זמן ה-http.Server של Node משאיר חיבור keep-alive פתוח כשהוא idle (ברירת מחדל 5 s). חייב להיות גדול מה-idle timeout של ה-LB (ALB: 60 s), אחרת השרת סוגר חיבורים שה-LB משתמש בהם שוב, וזה נגמר ב-502." }, lesson: "node-web-frameworks" },
+  { term: "PM2", track: "architecture", def: { en: "A Node.js process manager: restarts crashed apps, runs cluster mode (-i max) and manages logs on VMs; on Kubernetes it duplicates the orchestrator, so one node process per container is preferred.", he: "process manager ל-Node.js: מרים מחדש אפליקציות שקרסו, מריץ cluster mode (-i max) ומנהל לוגים על VMs; ב-Kubernetes הוא משכפל את ה-orchestrator, ולכן עדיף process אחד של node לכל container." }, lesson: "node-web-frameworks" }
 );
 
 INFRA.lessons.push({
@@ -713,14 +713,14 @@ INFRA.lessons.push({
   icon: "☕",
   level: 3,
   minutes: 17,
-  title: { en: "Spring Boot, ASP.NET Core, Go & Rust Web Services in Production", he: "Spring Boot, ‏ASP.NET Core, ‏Go ו-Rust: שירותי web ב-production" },
+  title: { en: "Spring Boot, ASP.NET Core, Go & Rust Web Services in Production", he: "Spring Boot, ASP.NET Core, Go ו-Rust: שירותי web ב-production" },
   tldr: {
     en: "Compiled/JIT stacks give you real multi-core concurrency out of the box — but each has one default that bites in containers: the JVM's 25% heap, Go's zero timeouts, .NET's generous Kestrel limits, and a DB pool far smaller than your thread count.",
-    he: "‏stacks מקומפלים או עם JIT נותנים מקביליות אמיתית על כמה ליבות מהקופסה — אבל לכל אחד יש ברירת מחדל אחת שנושכת ב-containers: ה-heap של 25% ב-JVM, ה-timeouts של אפס ב-Go, ה-limits הנדיבים של Kestrel ב-.NET, ו-pool של DB שקטן בהרבה ממספר ה-threads."
+    he: "stacks מקומפלים או עם JIT נותנים מקביליות אמיתית על כמה ליבות מהקופסה — אבל לכל אחד יש ברירת מחדל אחת שנושכת ב-containers: ה-heap של 25% ב-JVM, ה-timeouts של אפס ב-Go, ה-limits הנדיבים של Kestrel ב-.NET, ו-pool של DB שקטן בהרבה ממספר ה-threads."
   },
   analogy: {
     en: "Spring Boot is a big hotel kitchen: slow to open in the morning, then industrial-grade. ASP.NET Core is the same hotel run by a very tidy manager with a checklist for everything. Go is a food truck that opens in a second — but ships with the doors unlocked (no timeouts) unless you lock them. Rust (Axum) is a Formula-1 pit crew: fastest and leanest, but you need trained people. And whichever kitchen you pick, there are only ten stoves (the DB pool): hiring a thousand cooks (virtual threads, goroutines) just makes a longer queue at the stoves.",
-    he: "‏Spring Boot זה מטבח של מלון גדול: לוקח זמן להיפתח בבוקר, ואז עובד ברמה תעשייתית. ‏ASP.NET Core זה אותו מלון בניהול של מנהל מסודר מאוד עם checklist לכל דבר. ‏Go זה food truck שנפתח תוך שנייה — אבל יוצא לדרך עם דלתות לא נעולות (בלי timeouts) אלא אם אתה נועל אותן. ‏Rust ‏(Axum) זה צוות pit של פורמולה 1: הכי מהיר והכי רזה, אבל צריך אנשים מיומנים. ולא משנה איזה מטבח תבחר, יש רק עשר כיריים (ה-pool של ה-DB): להעסיק אלף טבחים (virtual threads, ‏goroutines) רק יוצר תור ארוך יותר ליד הכיריים."
+    he: "Spring Boot זה מטבח של מלון גדול: לוקח זמן להיפתח בבוקר, ואז עובד ברמה תעשייתית. ASP.NET Core זה אותו מלון בניהול של מנהל מסודר מאוד עם checklist לכל דבר. Go זה food truck שנפתח תוך שנייה — אבל יוצא לדרך עם דלתות לא נעולות (בלי timeouts) אלא אם אתה נועל אותן. Rust (Axum) זה צוות pit של פורמולה 1: הכי מהיר והכי רזה, אבל צריך אנשים מיומנים. ולא משנה איזה מטבח תבחר, יש רק עשר כיריים (ה-pool של ה-DB): להעסיק אלף טבחים (virtual threads, goroutines) רק יוצר תור ארוך יותר ליד הכיריים."
   },
   sections: [
     {
@@ -813,17 +813,17 @@ let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
 axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;</pre>
 <table>
 <tr><th>Stack</th><th>מקביליות לבקשה</th><th>מה מגביל אותך ראשון</th></tr>
-<tr><td>Spring MVC (קלאסי)</td><td>thread לכל בקשה, ‏<code>threads.max</code> של Tomcat = ‏200</td><td>‏200 threads חסומים ← בקשות נכנסות לתור (accept-count 100), ואז נדחות</td></tr>
-<tr><td>Spring עם virtual threads ‏(Java 21+)</td><td>virtual thread זול אחד לכל בקשה</td><td>ה-pool של ה-DB ‏(HikariCP, ברירת מחדל 10) והמגבלות של ה-downstream</td></tr>
-<tr><td>Spring WebFlux</td><td>event loop ‏(Netty), טיפוסים ריאקטיביים</td><td>כל קריאה חוסמת על ה-loop; עקומת למידה תלולה</td></tr>
-<tr><td>ASP.NET Core</td><td>thread pool עם async/await על Kestrel</td><td>‏sync-over-async ‏(<code>.Result</code>) ← הרעבה של ה-thread pool</td></tr>
+<tr><td>Spring MVC (קלאסי)</td><td>thread לכל בקשה, <code>threads.max</code> של Tomcat = 200</td><td>200 threads חסומים ← בקשות נכנסות לתור (accept-count 100), ואז נדחות</td></tr>
+<tr><td>Spring עם virtual threads (Java 21+)</td><td>virtual thread זול אחד לכל בקשה</td><td>ה-pool של ה-DB (HikariCP, ברירת מחדל 10) והמגבלות של ה-downstream</td></tr>
+<tr><td>Spring WebFlux</td><td>event loop (Netty), טיפוסים ריאקטיביים</td><td>כל קריאה חוסמת על ה-loop; עקומת למידה תלולה</td></tr>
+<tr><td>ASP.NET Core</td><td>thread pool עם async/await על Kestrel</td><td>sync-over-async (<code>.Result</code>) ← הרעבה של ה-thread pool</td></tr>
 <tr><td>Go</td><td>goroutine אחד לכל חיבור (stack של 2-8 KB)</td><td>timeouts חסרים, goroutines בלי גבול, ה-pool של ה-DB</td></tr>
-<tr><td>Rust ‏(Axum/tokio)</td><td>async tasks על runtime עם work-stealing</td><td>קריאות חוסמות בתוך async (משתמשים ב-<code>spawn_blocking</code>)</td></tr>
+<tr><td>Rust (Axum/tokio)</td><td>async tasks על runtime עם work-stealing</td><td>קריאות חוסמות בתוך async (משתמשים ב-<code>spawn_blocking</code>)</td></tr>
 </table>`
       }
     },
     {
-      h: { en: "Spring Boot: Actuator, JVM container settings, startup", he: "Spring Boot: ‏Actuator, הגדרות JVM ל-containers, ו-startup" },
+      h: { en: "Spring Boot: Actuator, JVM container settings, startup", he: "Spring Boot: Actuator, הגדרות JVM ל-containers, ו-startup" },
       body: {
         en: `<pre># application.yml — production essentials
 management:
@@ -859,20 +859,20 @@ spring:
     maximum-pool-size: 10                             # default 10
     connection-timeout: 2000                          # default 30000 ms: fail fast instead
     max-lifetime: 1740000                             # default 30 min; keep below DB/proxy idle kill</pre>
-<p>‏Kubernetes עושה probe ל-<code>/actuator/health/liveness</code> (רק המצב הפנימי של האפליקציה) ול-<code>/actuator/health/readiness</code> (מצב + DB). ‏Micrometer חושף ב-<code>/actuator/prometheus</code> את <code>http_server_requests_seconds</code>, ‏<code>jvm_memory_used_bytes</code> ו-<code>hikaricp_connections_pending</code> — האחרון הוא המקום הראשון להסתכל בו כש-latency קופץ.</p>
+<p>Kubernetes עושה probe ל-<code>/actuator/health/liveness</code> (רק המצב הפנימי של האפליקציה) ול-<code>/actuator/health/readiness</code> (מצב + DB). Micrometer חושף ב-<code>/actuator/prometheus</code> את <code>http_server_requests_seconds</code>, <code>jvm_memory_used_bytes</code> ו-<code>hikaricp_connections_pending</code> — האחרון הוא המקום הראשון להסתכל בו כש-latency קופץ.</p>
 <p><strong>JVM בתוך container</strong> (מודע ל-containers מאז JDK 10 / 8u191):</p>
 <ul>
-<li>‏<code>-XX:MaxRAMPercentage</code> הוא <strong>25%</strong> כברירת מחדל — Pod של 2 GiB מקבל heap של 512 MB. תגדיר <code>-XX:MaxRAMPercentage=75</code>; השאר הולך ל-metaspace, ל-stacks של threads, ל-direct buffers ול-code cache.</li>
-<li>CPU: ‏<code>availableProcessors()</code> הולך לפי ה-CPU <em>limit</em> ‏(JDK 19+ מתעלם מ-CPU shares/requests). עם פחות מ-2 CPU או פחות מ-1792 MB ה-JVM בוחר בשקט <strong>SerialGC</strong> — תן לו 2 CPU או תגדיר <code>-XX:+UseG1GC</code> במפורש; אפשר לדרוס עם <code>-XX:ActiveProcessorCount=N</code>.</li>
-<li>Startup: אפליקציית Spring Boot טיפוסית עולה תוך 3-8 s, עם JIT שצריך דקות של תעבורה כדי להתחמם. האפשרויות: AppCDS או ה-AOT cache של JDK 24+ ‏(Project Leyden, ‏startup מהיר בבערך 30-50%), ‏Spring AOT עם <strong>GraalVM native image</strong> (עלייה תוך 50-100 ms, בערך 50-100 MB RSS, ‏builds איטיים יותר, הגדרות reflection), או snapshots של CRaC. לאפליקציות שעולות לאט תן <code>startupProbe</code>, לא delay ארוך ל-liveness.</li>
+<li><code>-XX:MaxRAMPercentage</code> הוא <strong>25%</strong> כברירת מחדל — Pod של 2 GiB מקבל heap של 512 MB. תגדיר <code>-XX:MaxRAMPercentage=75</code>; השאר הולך ל-metaspace, ל-stacks של threads, ל-direct buffers ול-code cache.</li>
+<li>CPU: <code>availableProcessors()</code> הולך לפי ה-CPU <em>limit</em> (JDK 19+ מתעלם מ-CPU shares/requests). עם פחות מ-2 CPU או פחות מ-1792 MB ה-JVM בוחר בשקט <strong>SerialGC</strong> — תן לו 2 CPU או תגדיר <code>-XX:+UseG1GC</code> במפורש; אפשר לדרוס עם <code>-XX:ActiveProcessorCount=N</code>.</li>
+<li>Startup: אפליקציית Spring Boot טיפוסית עולה תוך 3-8 s, עם JIT שצריך דקות של תעבורה כדי להתחמם. האפשרויות: AppCDS או ה-AOT cache של JDK 24+ (Project Leyden, startup מהיר בבערך 30-50%), Spring AOT עם <strong>GraalVM native image</strong> (עלייה תוך 50-100 ms, בערך 50-100 MB RSS, builds איטיים יותר, הגדרות reflection), או snapshots של CRaC. לאפליקציות שעולות לאט תן <code>startupProbe</code>, לא delay ארוך ל-liveness.</li>
 </ul>
 <pre>ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
 # ExitOnOutOfMemoryError: crash and get restarted instead of limping on in a broken state</pre>
-<blockquote>⚠️ Production tip: ‏virtual threads מורידים את התקרה של 200 threads — ולכן התקרה <em>הבאה</em> (10 חיבורים של Hikari) מכה חזק יותר: ‏5,000 virtual threads מחכים עד <code>connection-timeout</code> לחיבור. תשאיר את ה-pool קטן (המדריך של HikariCP: חיבורים ≈ ‏(ליבות × 2) + דיסקים אפקטיביים), תוסיף bulkhead או semaphore סביב ה-DB, ותיכשל מהר. לפני JDK 24, בלוקים של <code>synchronized</code> גם עשו pinning ל-virtual threads על ה-carriers (תוקן ב-JEP 491).</blockquote>`
+<blockquote>⚠️ Production tip: virtual threads מורידים את התקרה של 200 threads — ולכן התקרה <em>הבאה</em> (10 חיבורים של Hikari) מכה חזק יותר: 5,000 virtual threads מחכים עד <code>connection-timeout</code> לחיבור. תשאיר את ה-pool קטן (המדריך של HikariCP: חיבורים ≈ (ליבות × 2) + דיסקים אפקטיביים), תוסיף bulkhead או semaphore סביב ה-DB, ותיכשל מהר. לפני JDK 24, בלוקים של <code>synchronized</code> גם עשו pinning ל-virtual threads על ה-carriers (תוקן ב-JEP 491).</blockquote>`
       }
     },
     {
-      h: { en: "ASP.NET Core: health checks, Kestrel limits, GC in containers", he: "ASP.NET Core: ‏health checks, ה-limits של Kestrel, ו-GC ב-containers" },
+      h: { en: "ASP.NET Core: health checks, Kestrel limits, GC in containers", he: "ASP.NET Core: health checks, ה-limits של Kestrel, ו-GC ב-containers" },
       body: {
         en: `<pre>// Program.cs — liveness vs readiness with tags
 builder.Services.AddHealthChecks()
@@ -910,9 +910,9 @@ builder.WebHost.ConfigureKestrel(o =&gt; {
 });
 builder.Services.Configure&lt;HostOptions&gt;(o =&gt; o.ShutdownTimeout = TimeSpan.FromSeconds(25)); // default 30 s (.NET 8+)</pre>
 <ul>
-<li><strong>Containers</strong>: ה-images הרשמיים של .NET 8+ מאזינים על <strong>8080</strong> ‏(<code>ASPNETCORE_HTTP_PORTS</code>) ומגיעים עם משתמש <code>app</code> שאינו root. ה-GC מכבד את ה-limit של ה-cgroup ומגביל את ה-heap ל-75% ממנו כברירת מחדל (<code>DOTNET_GCHeapHardLimitPercent</code>); ‏Server GC יוצר heap לכל CPU — בסדר ל-2 CPU ומעלה, ו-.NET 9+ מפעיל DATAS כדי לצמצם זיכרון ב-Pod-ים קטנים.</li>
-<li><strong>הרעבה של ה-thread pool</strong>: ‏<code>.Result</code> או <code>.Wait()</code> על קריאות async חוסמים threads של ה-pool; ה-pool גדל רק בבערך 1-2 threads לשנייה, אז burst גורם ל-latency של כמה שניות עם CPU נמוך. מאבחנים עם <code>dotnet-counters monitor System.Runtime</code> (מסתכלים על <em>ThreadPool Queue Length</em>).</li>
-<li><strong>Startup</strong>: בערך 0.3-1 s עם JIT; ‏Native AOT ‏(.NET 8+) ל-minimal APIs מגיע לבערך 50 ms ול-images קטנים יותר, עם מגבלות של trimming (בלי ספריות שנשענות על reflection בזמן ריצה).</li>
+<li><strong>Containers</strong>: ה-images הרשמיים של .NET 8+ מאזינים על <strong>8080</strong> (<code>ASPNETCORE_HTTP_PORTS</code>) ומגיעים עם משתמש <code>app</code> שאינו root. ה-GC מכבד את ה-limit של ה-cgroup ומגביל את ה-heap ל-75% ממנו כברירת מחדל (<code>DOTNET_GCHeapHardLimitPercent</code>); Server GC יוצר heap לכל CPU — בסדר ל-2 CPU ומעלה, ו-.NET 9+ מפעיל DATAS כדי לצמצם זיכרון ב-Pod-ים קטנים.</li>
+<li><strong>הרעבה של ה-thread pool</strong>: <code>.Result</code> או <code>.Wait()</code> על קריאות async חוסמים threads של ה-pool; ה-pool גדל רק בבערך 1-2 threads לשנייה, אז burst גורם ל-latency של כמה שניות עם CPU נמוך. מאבחנים עם <code>dotnet-counters monitor System.Runtime</code> (מסתכלים על <em>ThreadPool Queue Length</em>).</li>
+<li><strong>Startup</strong>: בערך 0.3-1 s עם JIT; Native AOT (.NET 8+) ל-minimal APIs מגיע לבערך 50 ms ול-images קטנים יותר, עם מגבלות של trimming (בלי ספריות שנשענות על reflection בזמן ריצה).</li>
 </ul>`
       }
     },
@@ -949,7 +949,7 @@ client := &amp;http.Client{Timeout: 3 * time.Second}  // never use http.DefaultC
 <li><strong>Frameworks</strong>: since Go 1.22 the stdlib mux does methods and <code>{id}</code> params, so many teams use plain <code>net/http</code> + Chi for middleware. Gin (largest community) and Echo add binding/validation; none of them sets server timeouts for you.</li>
 <li><strong>Rust/Axum</strong>: add <code>tower_http::timeout::TimeoutLayer</code> and a body limit layer (Axum's default body limit is 2 MB), call <code>.with_graceful_shutdown(...)</code>, and wrap blocking work in <code>tokio::task::spawn_blocking</code>. Idle memory 5-10 MB, no GC pauses — at the cost of hiring and compile times.</li>
 </ul>`,
-        he: `<p>ב-Go, ערכי אפס אומרים <strong>"בלי timeout"</strong>. ‏<code>http.ListenAndServe(":8080", mux)</code> בונה שרת בלי read, ‏write או idle timeout — לקוח Slowloris אחד ששולח byte של header כל 10 s מחזיק goroutine ו-FD לנצח (gosec מסמן את זה כ-G112). אותו דבר בצד הלקוח: ל-<code>http.DefaultClient</code> יש <code>Timeout: 0</code>, אז dependency תקוע תוקע את ה-handler שלך לנצח.</p>
+        he: `<p>ב-Go, ערכי אפס אומרים <strong>"בלי timeout"</strong>. <code>http.ListenAndServe(":8080", mux)</code> בונה שרת בלי read, write או idle timeout — לקוח Slowloris אחד ששולח byte של header כל 10 s מחזיק goroutine ו-FD לנצח (gosec מסמן את זה כ-G112). אותו דבר בצד הלקוח: ל-<code>http.DefaultClient</code> יש <code>Timeout: 0</code>, אז dependency תקוע תוקע את ה-handler שלך לנצח.</p>
 <pre>srv := &amp;http.Server{
     Addr:              ":8080",
     Handler:           http.TimeoutHandler(mux, 10*time.Second, "timeout"), // per-request budget -&gt; 503
@@ -975,8 +975,8 @@ db.Close()
 
 client := &amp;http.Client{Timeout: 3 * time.Second}  // never use http.DefaultClient for outbound calls</pre>
 <ul>
-<li><strong>ה-runtime ב-containers</strong>: ‏Go 1.25+ קובע את <code>GOMAXPROCS</code> אוטומטית לפי ה-CPU limit של ה-cgroup; בגרסאות ישנות יותר תעשה import ל-<code>go.uber.org/automaxprocs</code>, אחרת Pod של 2 CPU על node של 64 ליבות מריץ 64 Ps ומקבל throttling. תגדיר <code>GOMEMLIMIT</code> (בערך 90% מה-memory limit) כדי שה-GC יעבוד קשה יותר לפני שה-OOM killer מגיע.</li>
-<li><strong>Frameworks</strong>: מאז Go 1.22 ה-mux של ה-stdlib תומך ב-methods ובפרמטרים של <code>{id}</code>, אז הרבה צוותים משתמשים ב-<code>net/http</code> נקי עם Chi בשביל middleware. ‏Gin (הקהילה הכי גדולה) ו-Echo מוסיפים binding ו-validation; אף אחד מהם לא מגדיר בשבילך timeouts לשרת.</li>
+<li><strong>ה-runtime ב-containers</strong>: Go 1.25+ קובע את <code>GOMAXPROCS</code> אוטומטית לפי ה-CPU limit של ה-cgroup; בגרסאות ישנות יותר תעשה import ל-<code>go.uber.org/automaxprocs</code>, אחרת Pod של 2 CPU על node של 64 ליבות מריץ 64 Ps ומקבל throttling. תגדיר <code>GOMEMLIMIT</code> (בערך 90% מה-memory limit) כדי שה-GC יעבוד קשה יותר לפני שה-OOM killer מגיע.</li>
+<li><strong>Frameworks</strong>: מאז Go 1.22 ה-mux של ה-stdlib תומך ב-methods ובפרמטרים של <code>{id}</code>, אז הרבה צוותים משתמשים ב-<code>net/http</code> נקי עם Chi בשביל middleware. Gin (הקהילה הכי גדולה) ו-Echo מוסיפים binding ו-validation; אף אחד מהם לא מגדיר בשבילך timeouts לשרת.</li>
 <li><strong>Rust/Axum</strong>: מוסיפים <code>tower_http::timeout::TimeoutLayer</code> ו-layer של body limit (ה-body limit הדיפולטי של Axum הוא 2 MB), קוראים ל-<code>.with_graceful_shutdown(...)</code>, ועוטפים עבודה חוסמת ב-<code>tokio::task::spawn_blocking</code>. זיכרון idle של 5-10 MB, בלי GC pauses — במחיר של גיוס וזמני קומפילציה.</li>
 </ul>`
       }
@@ -995,72 +995,72 @@ client := &amp;http.Client{Timeout: 3 * time.Second}  // never use http.DefaultC
 </table>
 <blockquote>💡 Real world: autoscaling cares about startup. A Spring Boot Pod that needs 40 s to become ready (boot + warm caches) means HPA reacts to a spike almost a minute late — teams either over-provision, add a CDS/AOT cache, or move bursty endpoints to Go. For steady, heavy traffic, warmed-up JVMs are as fast as anything.</blockquote>`,
         he: `<table>
-<tr><th></th><th>Spring Boot ‏(JIT)</th><th>Spring native</th><th>ASP.NET Core</th><th>Go</th><th>Rust ‏(Axum)</th></tr>
-<tr><td>Startup</td><td>3-8 s + warm-up</td><td>50-100 ms</td><td>0.3-1 s ‏(AOT בערך 50 ms)</td><td>בערך 10-50 ms</td><td>בערך 5-20 ms</td></tr>
+<tr><th></th><th>Spring Boot (JIT)</th><th>Spring native</th><th>ASP.NET Core</th><th>Go</th><th>Rust (Axum)</th></tr>
+<tr><td>Startup</td><td>3-8 s + warm-up</td><td>50-100 ms</td><td>0.3-1 s (AOT בערך 50 ms)</td><td>בערך 10-50 ms</td><td>בערך 5-20 ms</td></tr>
 <tr><td>Idle RSS</td><td>250-500 MB</td><td>50-100 MB</td><td>60-150 MB</td><td>10-30 MB</td><td>5-15 MB</td></tr>
 <tr><td>פרופיל throughput</td><td>מצוין אחרי חימום</td><td>טוב, peak נמוך יותר מ-JIT</td><td>מצוין (בראש TechEmpower)</td><td>טוב מאוד, latency יציב</td><td>הכי טוב, בלי GC pauses</td></tr>
-<tr><td>הגדרת container מרכזית</td><td>MaxRAMPercentage=75</td><td>-Xmx מפורש</td><td>ברירות המחדל בסדר (heap של 75%)</td><td>Timeouts, ‏GOMEMLIMIT</td><td>layers של timeout ו-body</td></tr>
+<tr><td>הגדרת container מרכזית</td><td>MaxRAMPercentage=75</td><td>-Xmx מפורש</td><td>ברירות המחדל בסדר (heap של 75%)</td><td>Timeouts, GOMEMLIMIT</td><td>layers של timeout ו-body</td></tr>
 <tr><td>Ecosystem / גיוס</td><td>ענק, enterprise</td><td>אותו דבר, פחות ספריות תואמות</td><td>גדול, ארגוני Microsoft</td><td>גדול בעולם ה-infra/cloud</td><td>קטן יותר, בעיקר seniors</td></tr>
-<tr><td>מתאים ל-</td><td>domains גדולים, שירותים ארוכי חיים</td><td>Serverless, ‏scale-to-zero</td><td>Enterprise, ‏Azure, מורשת Windows</td><td>Infra, ‏proxies, ‏APIs עם fan-out גבוה</td><td>Hot paths, ‏proxies, ‏edge</td></tr>
+<tr><td>מתאים ל-</td><td>domains גדולים, שירותים ארוכי חיים</td><td>Serverless, scale-to-zero</td><td>Enterprise, Azure, מורשת Windows</td><td>Infra, proxies, APIs עם fan-out גבוה</td><td>Hot paths, proxies, edge</td></tr>
 </table>
-<blockquote>💡 Real world: ל-autoscaling אכפת מ-startup. ‏Pod של Spring Boot שצריך 40 s כדי להיות ready ‏(boot + חימום caches) אומר שה-HPA מגיב ל-spike באיחור של כמעט דקה — צוותים או עושים over-provisioning, או מוסיפים CDS/AOT cache, או מעבירים endpoints עם bursts ל-Go. בתעבורה יציבה וכבדה, JVM מחומם מהיר כמו כל דבר אחר.</blockquote>`
+<blockquote>💡 Real world: ל-autoscaling אכפת מ-startup. Pod של Spring Boot שצריך 40 s כדי להיות ready (boot + חימום caches) אומר שה-HPA מגיב ל-spike באיחור של כמעט דקה — צוותים או עושים over-provisioning, או מוסיפים CDS/AOT cache, או מעבירים endpoints עם bursts ל-Go. בתעבורה יציבה וכבדה, JVM מחומם מהיר כמו כל דבר אחר.</blockquote>`
       }
     }
   ],
   diagram: "requests --> [Tomcat 200 threads | virtual threads | Kestrel pool | goroutines | tokio tasks]\n                                   \\        all of them        /\n                                    v                        v\n                          HikariCP / DB pool  (default 10 connections)\n                                    v\n                          Postgres max_connections (default 100)\n   => total concurrency to the DB = Pods x pool size, NOT thread count",
   handsOn: [
-    { cmd: "docker run --rm -m 2g eclipse-temurin:21 java -XX:+PrintFlagsFinal -version | grep -E 'MaxHeapSize|MaxRAMPercentage|UseSerialGC|UseG1GC'", what: { en: "See the JVM pick a 512 MB heap (25%) in a 2 GiB container, and which GC it chose.", he: "לראות את ה-JVM בוחר heap של 512 MB ‏(25%) ב-container של 2 GiB, ואיזה GC הוא בחר." } },
-    { cmd: "curl -s localhost:8081/actuator/health/readiness && curl -s localhost:8081/actuator/prometheus | grep hikaricp_connections", what: { en: "Check Spring readiness and live HikariCP pool metrics (active, idle, pending).", he: "לבדוק את ה-readiness של Spring ואת ה-metrics החיים של ה-pool של HikariCP ‏(active, ‏idle, ‏pending)." } },
+    { cmd: "docker run --rm -m 2g eclipse-temurin:21 java -XX:+PrintFlagsFinal -version | grep -E 'MaxHeapSize|MaxRAMPercentage|UseSerialGC|UseG1GC'", what: { en: "See the JVM pick a 512 MB heap (25%) in a 2 GiB container, and which GC it chose.", he: "לראות את ה-JVM בוחר heap של 512 MB (25%) ב-container של 2 GiB, ואיזה GC הוא בחר." } },
+    { cmd: "curl -s localhost:8081/actuator/health/readiness && curl -s localhost:8081/actuator/prometheus | grep hikaricp_connections", what: { en: "Check Spring readiness and live HikariCP pool metrics (active, idle, pending).", he: "לבדוק את ה-readiness של Spring ואת ה-metrics החיים של ה-pool של HikariCP (active, idle, pending)." } },
     { cmd: "dotnet-counters monitor --process-id 1 System.Runtime", what: { en: "Watch .NET thread-pool queue length, GC heap size and exception rate live inside the container.", he: "לראות בזמן אמת את אורך התור של ה-thread pool, גודל ה-heap של ה-GC וקצב ה-exceptions בתוך ה-container." } },
-    { cmd: "gosec -include=G112,G107 ./...", what: { en: "Find Go servers without ReadHeaderTimeout (Slowloris) and risky outbound HTTP calls.", he: "למצוא שרתי Go בלי ReadHeaderTimeout ‏(Slowloris) וקריאות HTTP יוצאות מסוכנות." } }
+    { cmd: "gosec -include=G112,G107 ./...", what: { en: "Find Go servers without ReadHeaderTimeout (Slowloris) and risky outbound HTTP calls.", he: "למצוא שרתי Go בלי ReadHeaderTimeout (Slowloris) וקריאות HTTP יוצאות מסוכנות." } }
   ],
   mnemonic: {
     en: "\"JVM: 75 not 25. Go: zero means forever. .NET: never .Result. Everyone: the pool is the real limit.\"",
-    he: "\"‏JVM: ‏75 ולא 25. ‏Go: אפס זה לנצח. ‏.NET: אף פעם לא .Result. כולם: ה-pool הוא הגבול האמיתי.\""
+    he: "\"JVM: 75 ולא 25. Go: אפס זה לנצח. .NET: אף פעם לא .Result. כולם: ה-pool הוא הגבול האמיתי.\""
   },
   pitfalls: [
-    { en: "Running the JVM with default MaxRAMPercentage (25%) — a 4 GiB Pod uses a 1 GiB heap, GC thrashes while 3 GiB sit idle.", he: "להריץ JVM עם MaxRAMPercentage דיפולטי (25%) — ‏Pod של 4 GiB משתמש ב-heap של 1 GiB, וה-GC עובד בלי הפסקה בזמן ש-3 GiB לא בשימוש." },
-    { en: "Go http.ListenAndServe / http.DefaultClient in production — zero timeouts mean Slowloris exposure and handlers stuck forever on a hung dependency.", he: "‏http.ListenAndServe או http.DefaultClient של Go ב-production — ‏timeouts של אפס אומרים חשיפה ל-Slowloris ו-handlers שתקועים לנצח על dependency שנתקע." },
-    { en: "Turning on virtual threads and expecting 10× throughput — the DB pool (10) is now the bottleneck and requests wait 30 s for a connection.", he: "להדליק virtual threads ולצפות לפי 10 ב-throughput — ה-pool של ה-DB ‏(10) הופך לצוואר הבקבוק, ובקשות מחכות 30 s לחיבור." },
-    { en: "Sync-over-async in .NET (.Result, .Wait()) — thread-pool starvation: seconds of latency at low CPU under bursts.", he: "‏sync-over-async ב-.NET ‏(.Result, ‏.Wait()) — הרעבה של ה-thread pool: שניות של latency עם CPU נמוך בזמן bursts." }
+    { en: "Running the JVM with default MaxRAMPercentage (25%) — a 4 GiB Pod uses a 1 GiB heap, GC thrashes while 3 GiB sit idle.", he: "להריץ JVM עם MaxRAMPercentage דיפולטי (25%) — Pod של 4 GiB משתמש ב-heap של 1 GiB, וה-GC עובד בלי הפסקה בזמן ש-3 GiB לא בשימוש." },
+    { en: "Go http.ListenAndServe / http.DefaultClient in production — zero timeouts mean Slowloris exposure and handlers stuck forever on a hung dependency.", he: "http.ListenAndServe או http.DefaultClient של Go ב-production — timeouts של אפס אומרים חשיפה ל-Slowloris ו-handlers שתקועים לנצח על dependency שנתקע." },
+    { en: "Turning on virtual threads and expecting 10× throughput — the DB pool (10) is now the bottleneck and requests wait 30 s for a connection.", he: "להדליק virtual threads ולצפות לפי 10 ב-throughput — ה-pool של ה-DB (10) הופך לצוואר הבקבוק, ובקשות מחכות 30 s לחיבור." },
+    { en: "Sync-over-async in .NET (.Result, .Wait()) — thread-pool starvation: seconds of latency at low CPU under bursts.", he: "sync-over-async ב-.NET (.Result, .Wait()) — הרעבה של ה-thread pool: שניות של latency עם CPU נמוך בזמן bursts." }
   ],
   interview: [
     { q: { en: "You enabled virtual threads in Spring Boot and p99 got worse. Why?", he: "הפעלת virtual threads ב-Spring Boot וה-p99 נהיה גרוע יותר. למה?" },
-      a: { en: "The 200-thread Tomcat limit used to act as natural back-pressure. With virtual threads thousands of requests run concurrently and all contend for the 10-connection HikariCP pool, so they queue on getConnection (hikaricp_connections_pending spikes) and some hit connection-timeout. Fix: keep the pool sized to what the DB can handle, add a semaphore/bulkhead or rate limit, set a short connection-timeout to fail fast, and check for pinning (synchronized on JDK < 24).", he: "המגבלה של 200 threads ב-Tomcat שימשה בעבר כ-back-pressure טבעי. עם virtual threads אלפי בקשות רצות במקביל וכולן מתחרות על pool של 10 חיבורים ב-HikariCP, אז הן נעמדות בתור על getConnection ‏(hikaricp_connections_pending קופץ) וחלקן מגיעות ל-connection-timeout. התיקון: לשמור את ה-pool בגודל שה-DB מסוגל לו, להוסיף semaphore/bulkhead או rate limit, ‏connection-timeout קצר כדי להיכשל מהר, ולבדוק pinning ‏(synchronized ב-JDK מתחת ל-24)." } },
+      a: { en: "The 200-thread Tomcat limit used to act as natural back-pressure. With virtual threads thousands of requests run concurrently and all contend for the 10-connection HikariCP pool, so they queue on getConnection (hikaricp_connections_pending spikes) and some hit connection-timeout. Fix: keep the pool sized to what the DB can handle, add a semaphore/bulkhead or rate limit, set a short connection-timeout to fail fast, and check for pinning (synchronized on JDK < 24).", he: "המגבלה של 200 threads ב-Tomcat שימשה בעבר כ-back-pressure טבעי. עם virtual threads אלפי בקשות רצות במקביל וכולן מתחרות על pool של 10 חיבורים ב-HikariCP, אז הן נעמדות בתור על getConnection (hikaricp_connections_pending קופץ) וחלקן מגיעות ל-connection-timeout. התיקון: לשמור את ה-pool בגודל שה-DB מסוגל לו, להוסיף semaphore/bulkhead או rate limit, connection-timeout קצר כדי להיכשל מהר, ולבדוק pinning (synchronized ב-JDK מתחת ל-24)." } },
     { q: { en: "What timeouts would you set on a Go http.Server behind an ALB, and why?", he: "אילו timeouts תגדיר ל-http.Server של Go מאחורי ALB, ולמה?" },
-      a: { en: "ReadHeaderTimeout ~5 s (Slowloris), ReadTimeout and WriteTimeout sized to the largest legitimate request/response (e.g. 15/20 s), a per-request budget via http.TimeoutHandler or context deadlines below the ALB's 60 s, and IdleTimeout above the ALB's 60 s idle timeout (e.g. 75 s) so the ALB closes idle connections first. Plus outbound http.Client timeouts and graceful Shutdown on SIGTERM.", he: "‏ReadHeaderTimeout של בערך 5 s ‏(Slowloris), ‏ReadTimeout ו-WriteTimeout לפי הבקשה/התשובה הלגיטימית הגדולה ביותר (למשל 15/20 s), תקציב לכל בקשה עם http.TimeoutHandler או context deadlines מתחת ל-60 s של ה-ALB, ו-IdleTimeout מעל ה-idle timeout של ה-ALB ‏(60 s), למשל 75 s, כדי שה-ALB יסגור חיבורים idle ראשון. ובנוסף timeouts ל-http.Client היוצא ו-Shutdown מסודר על SIGTERM." } }
+      a: { en: "ReadHeaderTimeout ~5 s (Slowloris), ReadTimeout and WriteTimeout sized to the largest legitimate request/response (e.g. 15/20 s), a per-request budget via http.TimeoutHandler or context deadlines below the ALB's 60 s, and IdleTimeout above the ALB's 60 s idle timeout (e.g. 75 s) so the ALB closes idle connections first. Plus outbound http.Client timeouts and graceful Shutdown on SIGTERM.", he: "ReadHeaderTimeout של בערך 5 s (Slowloris), ReadTimeout ו-WriteTimeout לפי הבקשה/התשובה הלגיטימית הגדולה ביותר (למשל 15/20 s), תקציב לכל בקשה עם http.TimeoutHandler או context deadlines מתחת ל-60 s של ה-ALB, ו-IdleTimeout מעל ה-idle timeout של ה-ALB (60 s), למשל 75 s, כדי שה-ALB יסגור חיבורים idle ראשון. ובנוסף timeouts ל-http.Client היוצא ו-Shutdown מסודר על SIGTERM." } }
   ],
   quiz: [
-    { q: { en: "A JVM in a 2 GiB container with no heap flags gets roughly what max heap?", he: "‏JVM ב-container של 2 GiB בלי דגלי heap מקבל בערך איזה heap מקסימלי?" },
+    { q: { en: "A JVM in a 2 GiB container with no heap flags gets roughly what max heap?", he: "JVM ב-container של 2 GiB בלי דגלי heap מקבל בערך איזה heap מקסימלי?" },
       options: [
         { en: "2 GiB", he: "2 GiB" },
         { en: "1.5 GiB", he: "1.5 GiB" },
-        { en: "512 MB (25%)", he: "512 MB ‏(25%)" },
+        { en: "512 MB (25%)", he: "512 MB (25%)" },
         { en: "The host's total RAM / 4", he: "רבע מה-RAM של המכונה" }
       ], answer: 2,
-      explain: { en: "Container-aware JVMs read the cgroup limit, but MaxRAMPercentage defaults to 25%. Set -XX:MaxRAMPercentage=75 for services.", he: "‏JVMs שמודעים ל-containers קוראים את ה-limit של ה-cgroup, אבל MaxRAMPercentage הוא 25% כברירת מחדל. לשירותים מגדירים <code>-XX:MaxRAMPercentage=75</code>." } },
-    { q: { en: "What timeouts does http.ListenAndServe(\":8080\", mux) configure in Go?", he: "אילו timeouts ‏http.ListenAndServe(\":8080\", mux) מגדיר ב-Go?" },
+      explain: { en: "Container-aware JVMs read the cgroup limit, but MaxRAMPercentage defaults to 25%. Set -XX:MaxRAMPercentage=75 for services.", he: "JVMs שמודעים ל-containers קוראים את ה-limit של ה-cgroup, אבל MaxRAMPercentage הוא 25% כברירת מחדל. לשירותים מגדירים <code>-XX:MaxRAMPercentage=75</code>." } },
+    { q: { en: "What timeouts does http.ListenAndServe(\":8080\", mux) configure in Go?", he: "אילו timeouts http.ListenAndServe(\":8080\", mux) מגדיר ב-Go?" },
       options: [
-        { en: "30 s read, 30 s write", he: "30 s ל-read, ‏30 s ל-write" },
+        { en: "30 s read, 30 s write", he: "30 s ל-read, 30 s ל-write" },
         { en: "None — all zero, meaning no timeout", he: "אף אחד — כולם אפס, כלומר בלי timeout" },
         { en: "Only a 5 s ReadHeaderTimeout", he: "רק ReadHeaderTimeout של 5 s" },
         { en: "Whatever GOMAXPROCS is", he: "מה שה-GOMAXPROCS קובע" }
       ], answer: 1,
-      explain: { en: "Zero values mean unlimited. Build an explicit http.Server with ReadHeaderTimeout, ReadTimeout, WriteTimeout and IdleTimeout.", he: "ערכי אפס אומרים בלי הגבלה. בונים http.Server מפורש עם ReadHeaderTimeout, ‏ReadTimeout, ‏WriteTimeout ו-IdleTimeout." } },
-    { q: { en: "Spring Boot uses HikariCP's defaults. How many DB connections can one Pod use, regardless of thread count?", he: "‏Spring Boot משתמש בברירות המחדל של HikariCP. כמה חיבורי DB ‏Pod אחד יכול להשתמש בהם, בלי קשר למספר ה-threads?" },
+      explain: { en: "Zero values mean unlimited. Build an explicit http.Server with ReadHeaderTimeout, ReadTimeout, WriteTimeout and IdleTimeout.", he: "ערכי אפס אומרים בלי הגבלה. בונים http.Server מפורש עם ReadHeaderTimeout, ReadTimeout, WriteTimeout ו-IdleTimeout." } },
+    { q: { en: "Spring Boot uses HikariCP's defaults. How many DB connections can one Pod use, regardless of thread count?", he: "Spring Boot משתמש בברירות המחדל של HikariCP. כמה חיבורי DB Pod אחד יכול להשתמש בהם, בלי קשר למספר ה-threads?" },
       options: [
-        { en: "200, matching Tomcat threads", he: "‏200, כמו ה-threads של Tomcat" },
+        { en: "200, matching Tomcat threads", he: "200, כמו ה-threads של Tomcat" },
         { en: "10", he: "10" },
-        { en: "100, matching Postgres max_connections", he: "‏100, כמו max_connections של Postgres" },
+        { en: "100, matching Postgres max_connections", he: "100, כמו max_connections של Postgres" },
         { en: "Unlimited", he: "ללא הגבלה" }
       ], answer: 1,
-      explain: { en: "maximumPoolSize defaults to 10. 20 Pods × 10 = 200 connections — already twice Postgres' default max_connections (100), so plan pool size × replicas (or use PgBouncer / RDS Proxy).", he: "‏maximumPoolSize הוא 10 כברירת מחדל. ‏20 Pod-ים × 10 = ‏200 חיבורים — כבר פי שניים מה-max_connections הדיפולטי של Postgres ‏(100), אז מתכננים גודל pool × replicas (או משתמשים ב-PgBouncer או ב-RDS Proxy)." } },
-    { q: { en: "Which Kestrel default protects you from the keep-alive 502 race behind an ALB (60 s idle)?", he: "איזו ברירת מחדל של Kestrel מגינה עליך ממרוץ ה-keep-alive שמייצר 502 מאחורי ALB ‏(idle של 60 s)?" },
+      explain: { en: "maximumPoolSize defaults to 10. 20 Pods × 10 = 200 connections — already twice Postgres' default max_connections (100), so plan pool size × replicas (or use PgBouncer / RDS Proxy).", he: "maximumPoolSize הוא 10 כברירת מחדל. 20 Pod-ים × 10 = 200 חיבורים — כבר פי שניים מה-max_connections הדיפולטי של Postgres (100), אז מתכננים גודל pool × replicas (או משתמשים ב-PgBouncer או ב-RDS Proxy)." } },
+    { q: { en: "Which Kestrel default protects you from the keep-alive 502 race behind an ALB (60 s idle)?", he: "איזו ברירת מחדל של Kestrel מגינה עליך ממרוץ ה-keep-alive שמייצר 502 מאחורי ALB (idle של 60 s)?" },
       options: [
-        { en: "MaxRequestBodySize = 30 MB", he: "‏MaxRequestBodySize = ‏30 MB" },
-        { en: "KeepAliveTimeout = 130 s, longer than the ALB idle timeout", he: "‏KeepAliveTimeout = ‏130 s, ארוך מה-idle timeout של ה-ALB" },
-        { en: "RequestHeadersTimeout = 30 s", he: "‏RequestHeadersTimeout = ‏30 s" },
-        { en: "MaxConcurrentConnections = unlimited", he: "‏MaxConcurrentConnections = ללא הגבלה" }
+        { en: "MaxRequestBodySize = 30 MB", he: "MaxRequestBodySize = 30 MB" },
+        { en: "KeepAliveTimeout = 130 s, longer than the ALB idle timeout", he: "KeepAliveTimeout = 130 s, ארוך מה-idle timeout של ה-ALB" },
+        { en: "RequestHeadersTimeout = 30 s", he: "RequestHeadersTimeout = 30 s" },
+        { en: "MaxConcurrentConnections = unlimited", he: "MaxConcurrentConnections = ללא הגבלה" }
       ], answer: 1,
       explain: { en: "The server must keep idle connections longer than the LB so the LB always closes first. Kestrel's 130 s does; Node's 5 s and uvicorn's 5 s don't.", he: "השרת צריך להחזיק חיבורים idle יותר זמן מה-LB, כדי שה-LB תמיד יסגור ראשון. ה-130 s של Kestrel עושים את זה; ה-5 s של Node ושל uvicorn לא." } }
   ],
@@ -1068,9 +1068,9 @@ client := &amp;http.Client{Timeout: 3 * time.Second}  // never use http.DefaultC
 });
 
 INFRA.glossary.push(
-  { term: "Spring Boot Actuator", track: "architecture", def: { en: "Spring Boot's production endpoints: /actuator/health with liveness and readiness groups for Kubernetes probes, /actuator/prometheus metrics via Micrometer, info and more; only health is exposed over HTTP by default.", he: "ה-endpoints של Spring Boot ל-production: ‏/actuator/health עם קבוצות liveness ו-readiness ל-probes של Kubernetes, ‏metrics ב-/actuator/prometheus דרך Micrometer, ‏info ועוד; כברירת מחדל רק health חשוף ב-HTTP." }, lesson: "jvm-dotnet-go-web" },
-  { term: "HikariCP", track: "architecture", def: { en: "The default JDBC connection pool in Spring Boot: maximumPoolSize 10 and connectionTimeout 30 s by default; the pool, not the thread count, caps how many queries a Pod runs at once.", he: "ה-connection pool הדיפולטי של JDBC ב-Spring Boot: ‏maximumPoolSize של 10 ו-connectionTimeout של 30 s כברירת מחדל; ה-pool, ולא מספר ה-threads, קובע כמה שאילתות Pod מריץ במקביל." }, lesson: "jvm-dotnet-go-web" },
-  { term: "Kestrel", track: "architecture", def: { en: "ASP.NET Core's built-in cross-platform web server; defaults include KeepAliveTimeout 130 s, RequestHeadersTimeout 30 s and MaxRequestBodySize ~30 MB, tuned via KestrelServerOptions.Limits.", he: "שרת ה-web המובנה וחוצה-הפלטפורמות של ASP.NET Core; ברירות המחדל כוללות KeepAliveTimeout של 130 s, ‏RequestHeadersTimeout של 30 s ו-MaxRequestBodySize של בערך 30 MB, ומכווננים אותן דרך KestrelServerOptions.Limits." }, lesson: "jvm-dotnet-go-web" }
+  { term: "Spring Boot Actuator", track: "architecture", def: { en: "Spring Boot's production endpoints: /actuator/health with liveness and readiness groups for Kubernetes probes, /actuator/prometheus metrics via Micrometer, info and more; only health is exposed over HTTP by default.", he: "ה-endpoints של Spring Boot ל-production: /actuator/health עם קבוצות liveness ו-readiness ל-probes של Kubernetes, metrics ב-/actuator/prometheus דרך Micrometer, info ועוד; כברירת מחדל רק health חשוף ב-HTTP." }, lesson: "jvm-dotnet-go-web" },
+  { term: "HikariCP", track: "architecture", def: { en: "The default JDBC connection pool in Spring Boot: maximumPoolSize 10 and connectionTimeout 30 s by default; the pool, not the thread count, caps how many queries a Pod runs at once.", he: "ה-connection pool הדיפולטי של JDBC ב-Spring Boot: maximumPoolSize של 10 ו-connectionTimeout של 30 s כברירת מחדל; ה-pool, ולא מספר ה-threads, קובע כמה שאילתות Pod מריץ במקביל." }, lesson: "jvm-dotnet-go-web" },
+  { term: "Kestrel", track: "architecture", def: { en: "ASP.NET Core's built-in cross-platform web server; defaults include KeepAliveTimeout 130 s, RequestHeadersTimeout 30 s and MaxRequestBodySize ~30 MB, tuned via KestrelServerOptions.Limits.", he: "שרת ה-web המובנה וחוצה-הפלטפורמות של ASP.NET Core; ברירות המחדל כוללות KeepAliveTimeout של 130 s, RequestHeadersTimeout של 30 s ו-MaxRequestBodySize של בערך 30 MB, ומכווננים אותן דרך KestrelServerOptions.Limits." }, lesson: "jvm-dotnet-go-web" }
 );
 
 INFRA.lessons.push({
@@ -1083,15 +1083,15 @@ INFRA.lessons.push({
   title: { en: "Any Framework, Production-Ready: The Web Service Checklist", he: "כל framework, מוכן ל-production: ה-checklist לשירות web" },
   tldr: {
     en: "Production-readiness is framework-agnostic: health and readiness, graceful draining, nested timeouts, bounded pools, structured logs with request IDs, OpenTelemetry, env config, limits and safe errors, migrations as a deploy step, a lean image — and a load test before launch.",
-    he: "מוכנות ל-production לא תלויה ב-framework: ‏health ו-readiness, ‏draining מסודר, ‏timeouts מקוננים, ‏pools מוגבלים, לוגים מובנים עם request IDs, ‏OpenTelemetry, קונפיגורציה מ-env, מגבלות ושגיאות בטוחות, ‏migrations כשלב ב-deploy, ‏image רזה — ו-load test לפני ההשקה."
+    he: "מוכנות ל-production לא תלויה ב-framework: health ו-readiness, draining מסודר, timeouts מקוננים, pools מוגבלים, לוגים מובנים עם request IDs, OpenTelemetry, קונפיגורציה מ-env, מגבלות ושגיאות בטוחות, migrations כשלב ב-deploy, image רזה — ו-load test לפני ההשקה."
   },
   analogy: {
     en: "A pre-flight checklist: a Boeing and a Cessna fly differently, but every pilot checks fuel, flaps, instruments and doors before takeoff — not because they're bad pilots, but because the one item they skip is the one that crashes the plane. Frameworks are the aircraft models; this list is the pre-flight.",
-    he: "‏checklist לפני טיסה: בואינג וססנה טסים אחרת, אבל כל טייס בודק דלק, מדפים, מכשירים ודלתות לפני ההמראה — לא כי הוא טייס גרוע, אלא כי הסעיף האחד שהוא מדלג עליו הוא זה שמפיל את המטוס. ה-frameworks הם דגמי המטוסים; הרשימה הזו היא הבדיקה לפני הטיסה."
+    he: "checklist לפני טיסה: בואינג וססנה טסים אחרת, אבל כל טייס בודק דלק, מדפים, מכשירים ודלתות לפני ההמראה — לא כי הוא טייס גרוע, אלא כי הסעיף האחד שהוא מדלג עליו הוא זה שמפיל את המטוס. ה-frameworks הם דגמי המטוסים; הרשימה הזו היא הבדיקה לפני הטיסה."
   },
   sections: [
     {
-      h: { en: "1. Health, readiness and graceful shutdown", he: "1. ‏Health, ‏readiness ו-graceful shutdown" },
+      h: { en: "1. Health, readiness and graceful shutdown", he: "1. Health, readiness ו-graceful shutdown" },
       body: {
         en: `<ul>
 <li><strong>Liveness</strong> (<code>/healthz</code>): "is this process able to answer?" — no dependencies. <strong>Readiness</strong> (<code>/readyz</code>): "should I get traffic?" — may check the DB with a 1 s timeout, and returns 503 while starting or draining. <strong>Startup probe</strong> for slow boots (JVM).</li>
@@ -1113,13 +1113,13 @@ terminationGracePeriodSeconds: 30        # must exceed preStop + app drain time
 readinessProbe: { httpGet: { path: /readyz, port: 8080 }, periodSeconds: 5, failureThreshold: 2 }
 livenessProbe:  { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10, failureThreshold: 3, timeoutSeconds: 2 }</pre>`,
         he: `<ul>
-<li><strong>Liveness</strong> ‏(<code>/healthz</code>): "האם ה-process מסוגל לענות?" — בלי תלויות. <strong>Readiness</strong> ‏(<code>/readyz</code>): "האם לשלוח לי תעבורה?" — יכול לבדוק את ה-DB עם timeout של שנייה, ומחזיר 503 בזמן עלייה או draining. <strong>Startup probe</strong> לאפליקציות שעולות לאט (JVM).</li>
-<li><strong>Drain על SIGTERM</strong>: מכשילים readiness ← מחכים בערך 5-10 s שה-endpoints וה-LB יתעדכנו ← מפסיקים לקבל חיבורים ← מסיימים בקשות פתוחות ← סוגרים pools ← יוצאים לפני <code>terminationGracePeriodSeconds</code> ‏(30 s). ‏CMD ב-exec form, כדי שה-process שלך יהיה PID 1 ובאמת יקבל את ה-signal.</li>
+<li><strong>Liveness</strong> (<code>/healthz</code>): "האם ה-process מסוגל לענות?" — בלי תלויות. <strong>Readiness</strong> (<code>/readyz</code>): "האם לשלוח לי תעבורה?" — יכול לבדוק את ה-DB עם timeout של שנייה, ומחזיר 503 בזמן עלייה או draining. <strong>Startup probe</strong> לאפליקציות שעולות לאט (JVM).</li>
+<li><strong>Drain על SIGTERM</strong>: מכשילים readiness ← מחכים בערך 5-10 s שה-endpoints וה-LB יתעדכנו ← מפסיקים לקבל חיבורים ← מסיימים בקשות פתוחות ← סוגרים pools ← יוצאים לפני <code>terminationGracePeriodSeconds</code> (30 s). CMD ב-exec form, כדי שה-process שלך יהיה PID 1 ובאמת יקבל את ה-signal.</li>
 </ul>
 <table>
 <tr><th>Framework</th><th>Health</th><th>Graceful shutdown</th></tr>
-<tr><td>Spring Boot</td><td>Actuator <code>/actuator/health/{liveness,readiness}</code></td><td><code>server.shutdown=graceful</code> (ברירת מחדל מ-3.4), ‏<code>timeout-per-shutdown-phase</code></td></tr>
-<tr><td>ASP.NET Core</td><td><code>AddHealthChecks()</code> עם tags</td><td>מובנה; ‏<code>HostOptions.ShutdownTimeout</code> ‏(30 s)</td></tr>
+<tr><td>Spring Boot</td><td>Actuator <code>/actuator/health/{liveness,readiness}</code></td><td><code>server.shutdown=graceful</code> (ברירת מחדל מ-3.4), <code>timeout-per-shutdown-phase</code></td></tr>
+<tr><td>ASP.NET Core</td><td><code>AddHealthChecks()</code> עם tags</td><td>מובנה; <code>HostOptions.ShutdownTimeout</code> (30 s)</td></tr>
 <tr><td>Express / Hono</td><td>route שכותבים לבד</td><td><code>server.close()</code> + <code>closeIdleConnections()</code></td></tr>
 <tr><td>Fastify / NestJS</td><td>route או <code>@nestjs/terminus</code></td><td><code>app.close()</code> או <code>enableShutdownHooks()</code></td></tr>
 <tr><td>gunicorn / uvicorn</td><td>route שכותבים לבד</td><td><code>--graceful-timeout</code> או <code>--timeout-graceful-shutdown</code></td></tr>
@@ -1134,7 +1134,7 @@ livenessProbe:  { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10, fa
       }
     },
     {
-      h: { en: "2. Timeouts at every layer, and bounded pools", he: "2. ‏Timeouts בכל שכבה, ו-pools מוגבלים" },
+      h: { en: "2. Timeouts at every layer, and bounded pools", he: "2. Timeouts בכל שכבה, ו-pools מוגבלים" },
       body: {
         en: `<p>Two different rules, often confused:</p>
 <ul>
@@ -1168,18 +1168,18 @@ client / mobile app   timeout 15 s              ALB idle timeout           60 s
       outbound HTTP    3 s  x max 1 retry          uvicorn --timeout-keep-alive 75)
       DB pool acquire  1 s
       DB statement     2 s (statement_timeout)</pre>
-<p><strong>Pools הם מגבלות המקביליות האמיתיות</strong>: ‏pool של DB, ‏pool של HTTP client, ‏thread pool. קובעים את הגודל שלהם בכוונה וחושפים את ה-metrics שלהם.</p>
+<p><strong>Pools הם מגבלות המקביליות האמיתיות</strong>: pool של DB, pool של HTTP client, thread pool. קובעים את הגודל שלהם בכוונה וחושפים את ה-metrics שלהם.</p>
 <table>
 <tr><th>Pool</th><th>כלל אצבע</th><th>מה לנטר</th></tr>
-<tr><td>חיבורי DB</td><td>קטן (10-20 ל-Pod); ‏Pod-ים × pool קטן מ-max_connections של ה-DB; מעבר לזה PgBouncer או RDS Proxy</td><td>pending וזמן המתנה (<code>hikaricp_connections_pending</code>)</td></tr>
-<tr><td>HTTP יוצא</td><td>client אחד משותף לכל process ‏(keep-alive לחיבורים); אף פעם לא client חדש לכל בקשה</td><td>זמן connect, כמות TIME_WAIT</td></tr>
-<tr><td>Worker threads</td><td>‏Little's Law: בקשות בטיפול = RPS × latency ‏(200 RPS × 0.1 s = ‏20)</td><td>אורך תור, רוויה</td></tr>
+<tr><td>חיבורי DB</td><td>קטן (10-20 ל-Pod); Pod-ים × pool קטן מ-max_connections של ה-DB; מעבר לזה PgBouncer או RDS Proxy</td><td>pending וזמן המתנה (<code>hikaricp_connections_pending</code>)</td></tr>
+<tr><td>HTTP יוצא</td><td>client אחד משותף לכל process (keep-alive לחיבורים); אף פעם לא client חדש לכל בקשה</td><td>זמן connect, כמות TIME_WAIT</td></tr>
+<tr><td>Worker threads</td><td>Little's Law: בקשות בטיפול = RPS × latency (200 RPS × 0.1 s = 20)</td><td>אורך תור, רוויה</td></tr>
 </table>
-<blockquote>⚠️ Production tip: ‏retries מכפילים עומס — 3 שכבות שכל אחת עושה 3 retries = עד 27 קריאות לשירות התחתון. עושים retry בשכבה אחת, רק לקריאות אידמפוטנטיות, עם exponential backoff ו-jitter ועם retry budget; ומעבירים הלאה את ה-deadline שנשאר (deadlines של gRPC, ‏<code>context</code> ב-Go, ‏<code>AbortSignal.timeout</code> ב-Node).</blockquote>`
+<blockquote>⚠️ Production tip: retries מכפילים עומס — 3 שכבות שכל אחת עושה 3 retries = עד 27 קריאות לשירות התחתון. עושים retry בשכבה אחת, רק לקריאות אידמפוטנטיות, עם exponential backoff ו-jitter ועם retry budget; ומעבירים הלאה את ה-deadline שנשאר (deadlines של gRPC, <code>context</code> ב-Go, <code>AbortSignal.timeout</code> ב-Node).</blockquote>`
       }
     },
     {
-      h: { en: "3. Logs, request IDs and OpenTelemetry", he: "3. לוגים, ‏request IDs ו-OpenTelemetry" },
+      h: { en: "3. Logs, request IDs and OpenTelemetry", he: "3. לוגים, request IDs ו-OpenTelemetry" },
       body: {
         en: `<ul>
 <li><strong>Structured JSON to stdout</strong>, one line per event, never to local files: pino (Node), structlog / python-json-logger, Logback JSON encoder or Spring Boot 3.4+ <code>logging.structured.format.console=ecs</code>, Serilog / built-in JSON console (.NET), <code>log/slog</code> (Go 1.21+).</li>
@@ -1205,17 +1205,17 @@ env:
   - { name: OTEL_TRACES_SAMPLER_ARG, value: "0.1" }           # 10% head sampling</pre>
 <p>Minimum dashboard per service: RED metrics (rate, errors, duration p50/p99) per route, saturation (CPU throttling, memory vs limit, pool waits, event-loop lag / thread-pool queue), and dependency latency.</p>`,
         he: `<ul>
-<li><strong>JSON מובנה ל-stdout</strong>, שורה אחת לכל אירוע, אף פעם לא לקבצים מקומיים: ‏pino ‏(Node), ‏structlog או python-json-logger, ‏encoder של JSON ב-Logback או <code>logging.structured.format.console=ecs</code> ב-Spring Boot 3.4+, ‏Serilog או ה-JSON console המובנה (.NET), ‏<code>log/slog</code> ‏(Go 1.21+).</li>
-<li><strong>Request ID</strong>: מקבלים <code>X-Request-ID</code> (או מייצרים UUID), שמים אותו בכל שורת לוג, מחזירים אותו בתשובה ומעבירים הלאה. עדיף: ה-header ‏<code>traceparent</code> של W3C מ-OpenTelemetry, כך שלוגים ו-traces מתחברים לפי <code>trace_id</code>.</li>
-<li>אף פעם לא כותבים ללוג secrets, ‏tokens, מספרי כרטיס מלאים או bodies גולמיים עם PII — משתמשים ברשימות redaction.</li>
+<li><strong>JSON מובנה ל-stdout</strong>, שורה אחת לכל אירוע, אף פעם לא לקבצים מקומיים: pino (Node), structlog או python-json-logger, encoder של JSON ב-Logback או <code>logging.structured.format.console=ecs</code> ב-Spring Boot 3.4+, Serilog או ה-JSON console המובנה (.NET), <code>log/slog</code> (Go 1.21+).</li>
+<li><strong>Request ID</strong>: מקבלים <code>X-Request-ID</code> (או מייצרים UUID), שמים אותו בכל שורת לוג, מחזירים אותו בתשובה ומעבירים הלאה. עדיף: ה-header <code>traceparent</code> של W3C מ-OpenTelemetry, כך שלוגים ו-traces מתחברים לפי <code>trace_id</code>.</li>
+<li>אף פעם לא כותבים ללוג secrets, tokens, מספרי כרטיס מלאים או bodies גולמיים עם PII — משתמשים ברשימות redaction.</li>
 </ul>
 <table>
 <tr><th>שפה</th><th>Auto-instrumentation של OpenTelemetry</th></tr>
-<tr><td>Java</td><td><code>-javaagent:/otel/opentelemetry-javaagent.jar</code> ‏(Spring MVC, ‏JDBC, ‏Kafka, ‏HTTP clients — בלי שורת קוד)</td></tr>
+<tr><td>Java</td><td><code>-javaagent:/otel/opentelemetry-javaagent.jar</code> (Spring MVC, JDBC, Kafka, HTTP clients — בלי שורת קוד)</td></tr>
 <tr><td>Python</td><td><code>opentelemetry-bootstrap -a install</code> ואז <code>opentelemetry-instrument uvicorn main:app</code></td></tr>
 <tr><td>Node.js</td><td><code>node --require @opentelemetry/auto-instrumentations-node/register server.js</code></td></tr>
 <tr><td>.NET</td><td>ה-automatic instrumentation של OpenTelemetry .NET, או <code>AddOpenTelemetry().WithTracing(t =&gt; t.AddAspNetCoreInstrumentation())</code></td></tr>
-<tr><td>Go</td><td>אין agent בזמן ריצה: עוטפים עם <code>otelhttp.NewHandler(mux, "api")</code> או otelgrpc, או instrumentation מבוסס eBPF ‏(OBI)</td></tr>
+<tr><td>Go</td><td>אין agent בזמן ריצה: עוטפים עם <code>otelhttp.NewHandler(mux, "api")</code> או otelgrpc, או instrumentation מבוסס eBPF (OBI)</td></tr>
 </table>
 <pre># Kubernetes: the OpenTelemetry Operator injects the agent for you
 metadata:
@@ -1226,11 +1226,11 @@ env:
   - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4317" }
   - { name: OTEL_TRACES_SAMPLER, value: parentbased_traceidratio }
   - { name: OTEL_TRACES_SAMPLER_ARG, value: "0.1" }           # 10% head sampling</pre>
-<p>דשבורד מינימלי לכל שירות: ‏RED metrics ‏(rate, ‏errors, ‏duration p50/p99) לכל route, רוויה (CPU throttling, זיכרון מול limit, המתנה ל-pool, ‏lag של event loop או תור של thread pool), ו-latency של dependencies.</p>`
+<p>דשבורד מינימלי לכל שירות: RED metrics (rate, errors, duration p50/p99) לכל route, רוויה (CPU throttling, זיכרון מול limit, המתנה ל-pool, lag של event loop או תור של thread pool), ו-latency של dependencies.</p>`
       }
     },
     {
-      h: { en: "4. Config, secrets, limits and safe errors", he: "4. קונפיגורציה, ‏secrets, מגבלות ושגיאות בטוחות" },
+      h: { en: "4. Config, secrets, limits and safe errors", he: "4. קונפיגורציה, secrets, מגבלות ושגיאות בטוחות" },
       body: {
         en: `<ul>
 <li><strong>Config via environment (12-factor)</strong>: the same image runs in dev, staging and prod; only env vars / mounted files differ. Validate config at startup and crash early on a missing value (pydantic-settings, <code>@ConfigurationProperties</code> + <code>@Validated</code>, zod on <code>process.env</code>, <code>IOptions</code> with <code>ValidateOnStart()</code>).</li>
@@ -1252,28 +1252,28 @@ env:
 <tr><td>nginx <code>client_max_body_size</code></td><td>1 MB (413 above it)</td></tr>
 </table>`,
         he: `<ul>
-<li><strong>קונפיגורציה דרך environment ‏(12-factor)</strong>: אותו image רץ ב-dev, ב-staging וב-prod; רק משתני הסביבה או הקבצים המותקנים משתנים. בודקים את הקונפיגורציה בעלייה וקורסים מוקדם כשחסר ערך (pydantic-settings, ‏<code>@ConfigurationProperties</code> עם <code>@Validated</code>, ‏zod על <code>process.env</code>, ‏<code>IOptions</code> עם <code>ValidateOnStart()</code>).</li>
-<li><strong>Secrets</strong>: מ-secret manager ‏(External Secrets, ‏CSI driver או SDK של הענן), אף פעם לא אפויים ב-image, אף פעם לא ב-Git, אף פעם לא בלוג. עדיף workload identity ‏(IRSA, ‏Workload Identity) על פני מפתחות ענן סטטיים.</li>
-<li><strong>Rate limits</strong> ב-edge ‏(gateway/WAF) לכל לקוח או API key, ועוד הגנה ברמת האפליקציה ל-routes יקרים: ‏express-rate-limit, ‏slowapi, ‏Bucket4j, ‏<code>AddRateLimiter</code> של ASP.NET Core ‏(.NET 7+), ‏<code>golang.org/x/time/rate</code>. מחזירים 429 עם <code>Retry-After</code>.</li>
-<li><strong>Security headers ו-CORS</strong>: ‏HSTS, ‏<code>X-Content-Type-Options: nosniff</code>, ‏CSP ‏(<code>default-src 'none'; frame-ancestors 'none'</code> ל-API נקי). ‏helmet או @fastify/helmet, ‏<code>SecurityMiddleware</code> של Django, ברירות המחדל של Spring Security, ‏<code>app.UseHsts()</code>. ‏CORS: רשימת origins מדויקת; אף פעם לא לשקף כל Origin יחד עם credentials.</li>
-<li><strong>שגיאות</strong>: המשתמש מקבל מבנה קבוע (problem+json לפי RFC 9457) ו-request ID; ‏stack traces הולכים רק ללוגים. מכבים <code>DEBUG=True</code> ‏(Django), את ה-debug של Flask ואת <code>UseDeveloperExceptionPage</code>; מריצים Node עם <code>NODE_ENV=production</code>.</li>
+<li><strong>קונפיגורציה דרך environment (12-factor)</strong>: אותו image רץ ב-dev, ב-staging וב-prod; רק משתני הסביבה או הקבצים המותקנים משתנים. בודקים את הקונפיגורציה בעלייה וקורסים מוקדם כשחסר ערך (pydantic-settings, <code>@ConfigurationProperties</code> עם <code>@Validated</code>, zod על <code>process.env</code>, <code>IOptions</code> עם <code>ValidateOnStart()</code>).</li>
+<li><strong>Secrets</strong>: מ-secret manager (External Secrets, CSI driver או SDK של הענן), אף פעם לא אפויים ב-image, אף פעם לא ב-Git, אף פעם לא בלוג. עדיף workload identity (IRSA, Workload Identity) על פני מפתחות ענן סטטיים.</li>
+<li><strong>Rate limits</strong> ב-edge (gateway/WAF) לכל לקוח או API key, ועוד הגנה ברמת האפליקציה ל-routes יקרים: express-rate-limit, slowapi, Bucket4j, <code>AddRateLimiter</code> של ASP.NET Core (.NET 7+), <code>golang.org/x/time/rate</code>. מחזירים 429 עם <code>Retry-After</code>.</li>
+<li><strong>Security headers ו-CORS</strong>: HSTS, <code>X-Content-Type-Options: nosniff</code>, CSP (<code>default-src 'none'; frame-ancestors 'none'</code> ל-API נקי). helmet או @fastify/helmet, <code>SecurityMiddleware</code> של Django, ברירות המחדל של Spring Security, <code>app.UseHsts()</code>. CORS: רשימת origins מדויקת; אף פעם לא לשקף כל Origin יחד עם credentials.</li>
+<li><strong>שגיאות</strong>: המשתמש מקבל מבנה קבוע (problem+json לפי RFC 9457) ו-request ID; stack traces הולכים רק ללוגים. מכבים <code>DEBUG=True</code> (Django), את ה-debug של Flask ואת <code>UseDeveloperExceptionPage</code>; מריצים Node עם <code>NODE_ENV=production</code>.</li>
 </ul>
 <table>
 <tr><th>Stack</th><th>גודל body מקסימלי כברירת מחדל</th></tr>
 <tr><td>Express <code>express.json()</code></td><td>100 KB</td></tr>
-<tr><td>Fastify</td><td>1 MiB ‏(<code>bodyLimit</code>)</td></tr>
-<tr><td>Django</td><td>2.5 MB ‏(<code>DATA_UPLOAD_MAX_MEMORY_SIZE</code>, נתונים שאינם קבצים)</td></tr>
+<tr><td>Fastify</td><td>1 MiB (<code>bodyLimit</code>)</td></tr>
+<tr><td>Django</td><td>2.5 MB (<code>DATA_UPLOAD_MAX_MEMORY_SIZE</code>, נתונים שאינם קבצים)</td></tr>
 <tr><td>Flask / FastAPI</td><td>אין הגבלה כברירת מחדל (מגדירים <code>MAX_CONTENT_LENGTH</code> או ב-proxy)</td></tr>
 <tr><td>Spring Boot multipart</td><td>1 MB לקובץ, 10 MB לבקשה</td></tr>
 <tr><td>Kestrel</td><td>30,000,000 bytes (בערך 28.6 MB)</td></tr>
 <tr><td>Go net/http</td><td>אין הגבלה (עוטפים עם <code>http.MaxBytesReader</code>)</td></tr>
 <tr><td>Axum</td><td>2 MB</td></tr>
-<tr><td>nginx <code>client_max_body_size</code></td><td>1 MB ‏(413 מעל זה)</td></tr>
+<tr><td>nginx <code>client_max_body_size</code></td><td>1 MB (413 מעל זה)</td></tr>
 </table>`
       }
     },
     {
-      h: { en: "5. Static files, migrations, images and load tests", he: "5. קבצים סטטיים, ‏migrations, ‏images ו-load tests" },
+      h: { en: "5. Static files, migrations, images and load tests", he: "5. קבצים סטטיים, migrations, images ו-load tests" },
       body: {
         en: `<ul>
 <li><strong>Static files via CDN</strong>: build hashed assets (<code>app.3f9a1c.js</code>), upload to object storage, serve through a CDN with <code>Cache-Control: public, max-age=31536000, immutable</code>. Your app workers should never spend a request slot streaming a 2 MB bundle.</li>
@@ -1294,9 +1294,9 @@ export default function () {
 <p>Load test goals: find the first saturated resource (CPU throttling? pool waits? event-loop lag? DB CPU?), verify autoscaling reacts in time, run a soak test (hours) for leaks, and kill Pods mid-test to prove graceful shutdown drops zero requests.</p>
 <blockquote>💡 Real world: the launch-day outages teams remember are rarely "the framework was slow". They're a DB pool of 10, a missing timeout on a payment API, a migration that locked a table, or debug mode left on. Every item on this list is one of those incidents.</blockquote>`,
         he: `<ul>
-<li><strong>קבצים סטטיים דרך CDN</strong>: בונים assets עם hash ‏(<code>app.3f9a1c.js</code>), מעלים ל-object storage, ומגישים דרך CDN עם <code>Cache-Control: public, max-age=31536000, immutable</code>. ה-workers של האפליקציה לא צריכים לבזבז slot של בקשה על stream של bundle של 2 MB.</li>
-<li><strong>Migrations הם שלב ב-deploy</strong>, רצים פעם אחת לפני הגרסה החדשה: ‏Job של Kubernetes, ‏hook מסוג <code>pre-upgrade</code> של Helm או <code>PreSync</code> של Argo CD, עם Flyway/Liquibase, ‏Alembic, ‏Django migrate, ‏migration bundles של EF Core, ‏<code>migrate deploy</code> של Prisma או golang-migrate. עובדים ב-expand ← migrate ← contract כדי שגם ה-Pod-ים הישנים וגם החדשים יעבדו בזמן ה-rollout; מגדירים <code>lock_timeout</code> כדי ש-DDL לא ייתקע בתור מאחורי טרנזקציה ארוכה ויחסום כל שאילתה.</li>
-<li><strong>Container image</strong>: ‏multi-stage build, ‏base רזה או distroless, נעוץ לפי digest, ‏<code>USER</code> שאינו root, ‏root filesystem לקריאה בלבד, ‏<code>.dockerignore</code>, בלי secrets ב-layers, ‏<code>CMD</code> ב-exec form, ‏process אחד לכל container, וסריקת CVE ב-CI.</li>
+<li><strong>קבצים סטטיים דרך CDN</strong>: בונים assets עם hash (<code>app.3f9a1c.js</code>), מעלים ל-object storage, ומגישים דרך CDN עם <code>Cache-Control: public, max-age=31536000, immutable</code>. ה-workers של האפליקציה לא צריכים לבזבז slot של בקשה על stream של bundle של 2 MB.</li>
+<li><strong>Migrations הם שלב ב-deploy</strong>, רצים פעם אחת לפני הגרסה החדשה: Job של Kubernetes, hook מסוג <code>pre-upgrade</code> של Helm או <code>PreSync</code> של Argo CD, עם Flyway/Liquibase, Alembic, Django migrate, migration bundles של EF Core, <code>migrate deploy</code> של Prisma או golang-migrate. עובדים ב-expand ← migrate ← contract כדי שגם ה-Pod-ים הישנים וגם החדשים יעבדו בזמן ה-rollout; מגדירים <code>lock_timeout</code> כדי ש-DDL לא ייתקע בתור מאחורי טרנזקציה ארוכה ויחסום כל שאילתה.</li>
+<li><strong>Container image</strong>: multi-stage build, base רזה או distroless, נעוץ לפי digest, <code>USER</code> שאינו root, root filesystem לקריאה בלבד, <code>.dockerignore</code>, בלי secrets ב-layers, <code>CMD</code> ב-exec form, process אחד לכל container, וסריקת CVE ב-CI.</li>
 </ul>
 <pre>// k6 load test — run against staging before launch: k6 run load.js
 import http from "k6/http";
@@ -1309,8 +1309,8 @@ export default function () {
   const r = http.get("https://staging.api.shop.com/products?page=1");
   check(r, { "status 200": (res) =&gt; res.status === 200 });
 }</pre>
-<p>המטרות של load test: למצוא את המשאב הראשון שנחנק (CPU throttling? המתנה ל-pool? ‏lag של event loop? ‏CPU של ה-DB?), לוודא שה-autoscaling מגיב בזמן, להריץ soak test (שעות) כדי לתפוס דליפות, ולהרוג Pod-ים באמצע הבדיקה כדי להוכיח שה-graceful shutdown לא מפיל אף בקשה.</p>
-<blockquote>💡 Real world: התקלות של יום ההשקה שצוותים זוכרים הן כמעט אף פעם לא "ה-framework היה איטי". הן pool של DB בגודל 10, ‏timeout חסר מול API של תשלומים, ‏migration שנעל טבלה, או debug mode שנשאר דלוק. כל סעיף ברשימה הזו הוא אחת מהתקלות האלה.</blockquote>`
+<p>המטרות של load test: למצוא את המשאב הראשון שנחנק (CPU throttling? המתנה ל-pool? lag של event loop? CPU של ה-DB?), לוודא שה-autoscaling מגיב בזמן, להריץ soak test (שעות) כדי לתפוס דליפות, ולהרוג Pod-ים באמצע הבדיקה כדי להוכיח שה-graceful shutdown לא מפיל אף בקשה.</p>
+<blockquote>💡 Real world: התקלות של יום ההשקה שצוותים זוכרים הן כמעט אף פעם לא "ה-framework היה איטי". הן pool של DB בגודל 10, timeout חסר מול API של תשלומים, migration שנעל טבלה, או debug mode שנשאר דלוק. כל סעיף ברשימה הזו הוא אחת מהתקלות האלה.</blockquote>`
       }
     }
   ],
@@ -1323,19 +1323,19 @@ export default function () {
   ],
   mnemonic: {
     en: "\"H-T-P-L-C-L-M-I-L\": Health, Timeouts, Pools, Logs/traces, Config/secrets, Limits, Migrations, Image, Load test.",
-    he: "\"H-T-P-L-C-L-M-I-L\": ‏Health, ‏Timeouts, ‏Pools, ‏Logs/traces, ‏Config/secrets, ‏Limits, ‏Migrations, ‏Image, ‏Load test."
+    he: "\"H-T-P-L-C-L-M-I-L\": Health, Timeouts, Pools, Logs/traces, Config/secrets, Limits, Migrations, Image, Load test."
   },
   pitfalls: [
     { en: "Setting the app's request timeout longer than the LB's — the LB returns a bare 504 while the app keeps burning DB time for nobody.", he: "לקבוע request timeout באפליקציה ארוך מזה של ה-LB — ה-LB מחזיר 504 ריק בזמן שהאפליקציה ממשיכה לשרוף זמן DB בשביל אף אחד." },
     { en: "Retrying at every layer — 3 layers × 3 retries = 27× load on a struggling dependency (retry storm).", he: "לעשות retry בכל שכבה — 3 שכבות × 3 retries = פי 27 עומס על dependency שכבר מתקשה (retry storm)." },
-    { en: "Creating an HTTP or DB client per request — no connection reuse, TLS handshakes on every call, thousands of sockets in TIME_WAIT.", he: "ליצור HTTP client או DB client לכל בקשה — בלי שימוש חוזר בחיבורים, ‏TLS handshake בכל קריאה, ואלפי sockets ב-TIME_WAIT." },
-    { en: "Running migrations from every Pod on startup — concurrent DDL, long locks, and a rollout that blocks the database.", he: "להריץ migrations מכל Pod בעלייה — ‏DDL במקביל, ‏locks ארוכים, ו-rollout שחוסם את ה-DB." }
+    { en: "Creating an HTTP or DB client per request — no connection reuse, TLS handshakes on every call, thousands of sockets in TIME_WAIT.", he: "ליצור HTTP client או DB client לכל בקשה — בלי שימוש חוזר בחיבורים, TLS handshake בכל קריאה, ואלפי sockets ב-TIME_WAIT." },
+    { en: "Running migrations from every Pod on startup — concurrent DDL, long locks, and a rollout that blocks the database.", he: "להריץ migrations מכל Pod בעלייה — DDL במקביל, locks ארוכים, ו-rollout שחוסם את ה-DB." }
   ],
   interview: [
     { q: { en: "Give me your production-readiness review for a new service in two minutes.", he: "תן לי סקירת production-readiness לשירות חדש בשתי דקות." },
-      a: { en: "Health: separate liveness and readiness, startup probe if slow. Shutdown: SIGTERM drain with preStop, PID 1 handles signals. Timeouts: nested request budgets, idle keep-alive above the LB, outbound clients with timeouts and one retry layer. Pools sized against DB max_connections. Observability: JSON logs with trace IDs, OTel traces, RED + saturation dashboards and SLO alerts. Config from env, secrets from a manager. Limits: body size, rate limits, CORS allowlist, security headers, no stack traces. Delivery: migrations as a Job with expand/contract, slim non-root image. Then a load and kill test in staging.", he: "‏Health: ‏liveness ו-readiness נפרדים, ‏startup probe אם עולה לאט. ‏Shutdown: ‏drain על SIGTERM עם preStop, ‏PID 1 שמטפל ב-signals. ‏Timeouts: תקציבי בקשה מקוננים, ‏keep-alive idle מעל ה-LB, ‏clients יוצאים עם timeouts ושכבת retry אחת. ‏Pools בגודל שמתאים ל-max_connections של ה-DB. ‏Observability: לוגי JSON עם trace IDs, ‏traces של OTel, דשבורדים של RED ורוויה והתראות SLO. קונפיגורציה מ-env, ‏secrets מ-manager. מגבלות: גודל body, ‏rate limits, רשימת CORS, ‏security headers, בלי stack traces. ‏Delivery: ‏migrations כ-Job עם expand/contract, ‏image רזה בלי root. ואז load test ו-kill test ב-staging." } },
-    { q: { en: "How should timeouts relate between client, LB, app and DB?", he: "איך ה-timeouts צריכים להתייחס זה לזה בין client, ‏LB, אפליקציה ו-DB?" },
-      a: { en: "Request timeouts shrink inward: client > LB > app request budget > outbound calls > DB statement timeout, so the innermost failure is reported with context and work stops early; propagate the remaining deadline downstream. Idle keep-alive timeouts grow inward: the app server's idle timeout must exceed the LB's (e.g. 65 s vs 60 s) so the LB always closes idle connections first.", he: "‏Request timeouts מתקצרים פנימה: ‏client > ‏LB > תקציב הבקשה של האפליקציה > קריאות יוצאות > ‏statement timeout של ה-DB, כך שהכישלון הפנימי מדווח עם הקשר והעבודה נעצרת מוקדם; ומעבירים את ה-deadline שנשאר הלאה. ‏Idle keep-alive timeouts מתארכים פנימה: ה-idle timeout של שרת האפליקציה חייב להיות גדול מזה של ה-LB (למשל 65 s מול 60 s), כדי שה-LB תמיד יסגור חיבורים idle ראשון." } }
+      a: { en: "Health: separate liveness and readiness, startup probe if slow. Shutdown: SIGTERM drain with preStop, PID 1 handles signals. Timeouts: nested request budgets, idle keep-alive above the LB, outbound clients with timeouts and one retry layer. Pools sized against DB max_connections. Observability: JSON logs with trace IDs, OTel traces, RED + saturation dashboards and SLO alerts. Config from env, secrets from a manager. Limits: body size, rate limits, CORS allowlist, security headers, no stack traces. Delivery: migrations as a Job with expand/contract, slim non-root image. Then a load and kill test in staging.", he: "Health: liveness ו-readiness נפרדים, startup probe אם עולה לאט. Shutdown: drain על SIGTERM עם preStop, PID 1 שמטפל ב-signals. Timeouts: תקציבי בקשה מקוננים, keep-alive idle מעל ה-LB, clients יוצאים עם timeouts ושכבת retry אחת. Pools בגודל שמתאים ל-max_connections של ה-DB. Observability: לוגי JSON עם trace IDs, traces של OTel, דשבורדים של RED ורוויה והתראות SLO. קונפיגורציה מ-env, secrets מ-manager. מגבלות: גודל body, rate limits, רשימת CORS, security headers, בלי stack traces. Delivery: migrations כ-Job עם expand/contract, image רזה בלי root. ואז load test ו-kill test ב-staging." } },
+    { q: { en: "How should timeouts relate between client, LB, app and DB?", he: "איך ה-timeouts צריכים להתייחס זה לזה בין client, LB, אפליקציה ו-DB?" },
+      a: { en: "Request timeouts shrink inward: client > LB > app request budget > outbound calls > DB statement timeout, so the innermost failure is reported with context and work stops early; propagate the remaining deadline downstream. Idle keep-alive timeouts grow inward: the app server's idle timeout must exceed the LB's (e.g. 65 s vs 60 s) so the LB always closes idle connections first.", he: "Request timeouts מתקצרים פנימה: client > LB > תקציב הבקשה של האפליקציה > קריאות יוצאות > statement timeout של ה-DB, כך שהכישלון הפנימי מדווח עם הקשר והעבודה נעצרת מוקדם; ומעבירים את ה-deadline שנשאר הלאה. Idle keep-alive timeouts מתארכים פנימה: ה-idle timeout של שרת האפליקציה חייב להיות גדול מזה של ה-LB (למשל 65 s מול 60 s), כדי שה-LB תמיד יסגור חיבורים idle ראשון." } }
   ],
   quiz: [
     { q: { en: "Which belongs in a liveness probe?", he: "מה שייך ל-liveness probe?" },
@@ -1343,12 +1343,12 @@ export default function () {
         { en: "A query to the primary database", he: "שאילתה ל-DB הראשי" },
         { en: "A call to the payment provider", he: "קריאה לספק התשלומים" },
         { en: "Only proof that the process can answer (no dependencies)", he: "רק הוכחה שה-process מסוגל לענות (בלי תלויות)" },
-        { en: "A full end-to-end checkout", he: "‏checkout מלא מקצה לקצה" }
+        { en: "A full end-to-end checkout", he: "checkout מלא מקצה לקצה" }
       ], answer: 2,
       explain: { en: "If liveness checks dependencies, a DB blip restarts every Pod at once. Dependencies belong (carefully) in readiness.", he: "אם liveness בודק תלויות, תקלה קטנה ב-DB מאתחלת את כל ה-Pod-ים בבת אחת. תלויות שייכות (בזהירות) ל-readiness." } },
     { q: { en: "ALB idle timeout is 60 s. What should the app server's keep-alive idle timeout be?", he: "ה-idle timeout של ה-ALB הוא 60 s. מה צריך להיות ה-keep-alive idle timeout של שרת האפליקציה?" },
       options: [
-        { en: "5 s, to free sockets quickly", he: "‏5 s, כדי לשחרר sockets מהר" },
+        { en: "5 s, to free sockets quickly", he: "5 s, כדי לשחרר sockets מהר" },
         { en: "Exactly 60 s", he: "בדיוק 60 s" },
         { en: "Longer than 60 s, e.g. 65-75 s", he: "יותר מ-60 s, למשל 65-75 s" },
         { en: "It doesn't matter", he: "זה לא משנה" }
@@ -1361,22 +1361,22 @@ export default function () {
         { en: "Manually from a laptop after the rollout", he: "ידנית מהלפטופ אחרי ה-rollout" },
         { en: "In the liveness probe", he: "ב-liveness probe" }
       ], answer: 1,
-      explain: { en: "One controlled run avoids concurrent DDL; expand/contract keeps both old and new versions working during the rollout.", he: "הרצה אחת מבוקרת מונעת DDL במקביל; ‏expand/contract שומר על כך שגם הגרסה הישנה וגם החדשה עובדות בזמן ה-rollout." } },
+      explain: { en: "One controlled run avoids concurrent DDL; expand/contract keeps both old and new versions working during the rollout.", he: "הרצה אחת מבוקרת מונעת DDL במקביל; expand/contract שומר על כך שגם הגרסה הישנה וגם החדשה עובדות בזמן ה-rollout." } },
     { q: { en: "Three service layers each retry failed calls 3 times. Worst case, how many calls reach the bottom service per user request?", he: "שלוש שכבות שירות, וכל אחת עושה 3 retries לקריאות שנכשלו. במקרה הגרוע, כמה קריאות מגיעות לשירות התחתון לכל בקשת משתמש?" },
       options: [
         { en: "3", he: "3" },
         { en: "9", he: "9" },
-        { en: "27 (or 64 counting the original attempts)", he: "‏27 (או 64 אם סופרים גם את הניסיונות המקוריים)" },
+        { en: "27 (or 64 counting the original attempts)", he: "27 (או 64 אם סופרים גם את הניסיונות המקוריים)" },
         { en: "1", he: "1" }
       ], answer: 2,
-      explain: { en: "Retries multiply per layer: 3×3×3 = 27 retried attempts (4×4×4 = 64 total with originals). Retry at one layer, with backoff, jitter and a retry budget.", he: "‏retries מוכפלים בכל שכבה: ‏3×3×3 = ‏27 ניסיונות חוזרים (4×4×4 = ‏64 כולל המקוריים). עושים retry בשכבה אחת, עם backoff, ‏jitter ו-retry budget." } }
+      explain: { en: "Retries multiply per layer: 3×3×3 = 27 retried attempts (4×4×4 = 64 total with originals). Retry at one layer, with backoff, jitter and a retry budget.", he: "retries מוכפלים בכל שכבה: 3×3×3 = 27 ניסיונות חוזרים (4×4×4 = 64 כולל המקוריים). עושים retry בשכבה אחת, עם backoff, jitter ו-retry budget." } }
   ],
   playground: "scaling",
   related: ["k8s-probes", "processes-linux", "arch-resilience", "obs-otel-collector", "cloud-secrets-management", "container-slim-images", "staff-zero-downtime-migrations", "pr-rate-limiters", "net-proxies-cdn", "pr-security-owasp", "db-operations", "python-web-frameworks", "node-web-frameworks", "jvm-dotnet-go-web"]
 });
 
 INFRA.glossary.push(
-  { term: "Twelve-Factor App", track: "architecture", def: { en: "A methodology for cloud services: config in environment variables, stateless processes, backing services as attached resources, logs as event streams to stdout, disposability (fast start, graceful SIGTERM), dev/prod parity.", he: "מתודולוגיה לשירותי ענן: קונפיגורציה במשתני סביבה, ‏processes בלי state, שירותי גיבוי כמשאבים מחוברים, לוגים כזרם אירועים ל-stdout, ‏disposability (עלייה מהירה, ‏SIGTERM מסודר) ודמיון בין dev ל-prod." }, lesson: "web-service-production-checklist" },
+  { term: "Twelve-Factor App", track: "architecture", def: { en: "A methodology for cloud services: config in environment variables, stateless processes, backing services as attached resources, logs as event streams to stdout, disposability (fast start, graceful SIGTERM), dev/prod parity.", he: "מתודולוגיה לשירותי ענן: קונפיגורציה במשתני סביבה, processes בלי state, שירותי גיבוי כמשאבים מחוברים, לוגים כזרם אירועים ל-stdout, disposability (עלייה מהירה, SIGTERM מסודר) ודמיון בין dev ל-prod." }, lesson: "web-service-production-checklist" },
   { term: "Request ID", track: "architecture", def: { en: "A unique ID (X-Request-ID or the W3C traceparent trace ID) attached to every log line, returned to the caller and propagated downstream, so one request can be followed across services.", he: "מזהה ייחודי (X-Request-ID או ה-trace ID של traceparent לפי W3C) שמוצמד לכל שורת לוג, מוחזר ללקוח ומועבר הלאה, כדי שאפשר יהיה לעקוב אחרי בקשה אחת בין שירותים." }, lesson: "web-service-production-checklist" },
   { term: "Graceful shutdown", track: "architecture", def: { en: "On SIGTERM: fail readiness, wait for the LB to stop sending traffic, stop accepting connections, finish in-flight requests, close pools and exit before the grace period ends — so deploys drop zero requests.", he: "על SIGTERM: מכשילים readiness, מחכים שה-LB יפסיק לשלוח תעבורה, מפסיקים לקבל חיבורים, מסיימים בקשות פתוחות, סוגרים pools ויוצאים לפני שתקופת החסד נגמרת — כדי ש-deploys לא יפילו אף בקשה." }, lesson: "web-service-production-checklist" }
 );
@@ -1384,16 +1384,16 @@ INFRA.glossary.push(
 INFRA.scenarios.push({
   id: "node-keepalive-502s",
   icon: "🔌",
-  title: { en: "Intermittent 502s behind the ALB — and the app says everything is fine", he: "‏502 לסירוגין מאחורי ה-ALB — והאפליקציה טוענת שהכול בסדר" },
+  title: { en: "Intermittent 502s behind the ALB — and the app says everything is fine", he: "502 לסירוגין מאחורי ה-ALB — והאפליקציה טוענת שהכול בסדר" },
   start: "s1",
   steps: {
     s1: {
-      text: { en: "Tuesday 14:10. Support forwards complaints: \"checkout randomly fails, retry works\". The SLO dashboard shows a 0.3% error rate on the Node.js checkout-api behind an AWS ALB — all 502s. No deploy in 3 days, CPU 25%, memory flat, app error logs are empty. What do you do first?", he: "יום שלישי, 14:10. התמיכה מעבירה תלונות: \"ה-checkout נכשל באקראי, ניסיון חוזר עובד\". דשבורד ה-SLO מראה 0.3% שגיאות ב-checkout-api ‏(Node.js) מאחורי AWS ALB — כולן 502. אין deploy כבר 3 ימים, ‏CPU על 25%, זיכרון שטוח, הלוגים של שגיאות באפליקציה ריקים. מה אתה עושה קודם?" },
+      text: { en: "Tuesday 14:10. Support forwards complaints: \"checkout randomly fails, retry works\". The SLO dashboard shows a 0.3% error rate on the Node.js checkout-api behind an AWS ALB — all 502s. No deploy in 3 days, CPU 25%, memory flat, app error logs are empty. What do you do first?", he: "יום שלישי, 14:10. התמיכה מעבירה תלונות: \"ה-checkout נכשל באקראי, ניסיון חוזר עובד\". דשבורד ה-SLO מראה 0.3% שגיאות ב-checkout-api (Node.js) מאחורי AWS ALB — כולן 502. אין deploy כבר 3 ימים, CPU על 25%, זיכרון שטוח, הלוגים של שגיאות באפליקציה ריקים. מה אתה עושה קודם?" },
       data: "CloudWatch (5 min):  RequestCount 182,400   HTTPCode_ELB_502_Count 547\n                     HTTPCode_Target_5XX_Count 0   TargetResponseTime p99 180 ms\nkubectl get pods -l app=checkout-api  ->  6/6 Running, 0 restarts",
       choices: [
-        { label: { en: "Check whether the 502s come from the ALB or from the targets, and pull ALB access logs", he: "לבדוק אם ה-502 מגיעים מה-ALB או מה-targets, ולשלוף את ה-access logs של ה-ALB" }, next: "s2", score: 10, feedback: { en: "Right split: ELB_502 > 0 while Target_5XX = 0 means the ALB generated them — the app never answered with an error.", he: "החלוקה הנכונה: ‏ELB_502 גדול מאפס בזמן ש-Target_5XX = ‏0 אומר שה-ALB ייצר אותן — האפליקציה אף פעם לא ענתה בשגיאה." } },
+        { label: { en: "Check whether the 502s come from the ALB or from the targets, and pull ALB access logs", he: "לבדוק אם ה-502 מגיעים מה-ALB או מה-targets, ולשלוף את ה-access logs של ה-ALB" }, next: "s2", score: 10, feedback: { en: "Right split: ELB_502 > 0 while Target_5XX = 0 means the ALB generated them — the app never answered with an error.", he: "החלוקה הנכונה: ELB_502 גדול מאפס בזמן ש-Target_5XX = 0 אומר שה-ALB ייצר אותן — האפליקציה אף פעם לא ענתה בשגיאה." } },
         { label: { en: "Scale checkout-api from 6 to 12 replicas", he: "להגדיל את checkout-api מ-6 ל-12 replicas" }, next: "s1b", score: 0, feedback: { en: "CPU is 25% and latency is fine — this isn't a capacity problem. More Pods can even mean more idle connections and more 502s.", he: "ה-CPU על 25% וה-latency תקין — זו לא בעיית קיבולת. יותר Pod-ים יכולים אפילו להוביל ליותר חיבורים idle ויותר 502." } },
-        { label: { en: "Roll back to last week's image", he: "לעשות rollback ל-image של שבוע שעבר" }, next: "s1b", score: 0, feedback: { en: "Nothing changed for 3 days and the error existed before. Rolling back blind costs time and risk.", he: "שום דבר לא השתנה 3 ימים והשגיאה הייתה גם קודם. ‏rollback עיוור עולה זמן וסיכון." } }
+        { label: { en: "Roll back to last week's image", he: "לעשות rollback ל-image של שבוע שעבר" }, next: "s1b", score: 0, feedback: { en: "Nothing changed for 3 days and the error existed before. Rolling back blind costs time and risk.", he: "שום דבר לא השתנה 3 ימים והשגיאה הייתה גם קודם. rollback עיוור עולה זמן וסיכון." } }
       ]
     },
     s1b: {
@@ -1406,29 +1406,29 @@ INFRA.scenarios.push({
       text: { en: "You query the ALB access logs in Athena for the 502 lines. What stands out?", he: "אתה מריץ שאילתה ב-Athena על ה-access logs של ה-ALB עבור שורות ה-502. מה בולט?" },
       data: "type time                        elb  client:port        target:port       req_t  target_t  resp_t  elb_status target_status\nhttps 2026-11-10T14:12:07.913Z app/prod 203.0.113.7:51544 10.0.42.17:3000  0.000  -1        -1      502        -\nhttps 2026-11-10T14:12:31.004Z app/prod 198.51.100.9:6021 10.0.43.88:3000  0.001  -1        -1      502        -\nhttps 2026-11-10T14:13:02.551Z app/prod 192.0.2.44:40210  10.0.41.5:3000   0.000  -1        -1      502        -\n-- 502s spread evenly across all 6 targets; 0 rows with target_status_code = 5xx",
       choices: [
-        { label: { en: "target_status '-' and -1 processing times: the target closed the connection before answering. Check connection timeouts on both sides", he: "‏target_status '-' וזמני עיבוד של -1: ה-target סגר את החיבור לפני שענה. לבדוק את ה-timeouts של החיבור בשני הצדדים" }, next: "s3", score: 10, feedback: { en: "Exactly. AWS documents this pattern as the target closing (FIN/RST) a connection the ALB had an outstanding request on.", he: "בדיוק. ‏AWS מתעדים את הדפוס הזה כ-target שסוגר (FIN/RST) חיבור שעליו ל-ALB הייתה בקשה פתוחה." } },
-        { label: { en: "One target must be bad — drain 10.0.42.17", he: "‏target אחד כנראה תקול — לעשות drain ל-10.0.42.17" }, next: "s3", score: 0, feedback: { en: "You drain it and 502s continue on the other five at the same rate — they were spread evenly across all targets. It's systemic: the connection fails, not one Pod.", he: "עשית drain וה-502 ממשיכים על החמישה האחרים באותו קצב — הם היו מפוזרים באופן שווה על כל ה-targets. זה מערכתי: החיבור נכשל, לא Pod אחד." } }
+        { label: { en: "target_status '-' and -1 processing times: the target closed the connection before answering. Check connection timeouts on both sides", he: "target_status '-' וזמני עיבוד של -1: ה-target סגר את החיבור לפני שענה. לבדוק את ה-timeouts של החיבור בשני הצדדים" }, next: "s3", score: 10, feedback: { en: "Exactly. AWS documents this pattern as the target closing (FIN/RST) a connection the ALB had an outstanding request on.", he: "בדיוק. AWS מתעדים את הדפוס הזה כ-target שסוגר (FIN/RST) חיבור שעליו ל-ALB הייתה בקשה פתוחה." } },
+        { label: { en: "One target must be bad — drain 10.0.42.17", he: "target אחד כנראה תקול — לעשות drain ל-10.0.42.17" }, next: "s3", score: 0, feedback: { en: "You drain it and 502s continue on the other five at the same rate — they were spread evenly across all targets. It's systemic: the connection fails, not one Pod.", he: "עשית drain וה-502 ממשיכים על החמישה האחרים באותו קצב — הם היו מפוזרים באופן שווה על כל ה-targets. זה מערכתי: החיבור נכשל, לא Pod אחד." } }
       ]
     },
     s3: {
       text: { en: "You compare timeouts. The ALB's idle timeout and the Node server's settings:", he: "אתה משווה timeouts. ה-idle timeout של ה-ALB וההגדרות של שרת ה-Node:" },
       data: "$ aws elbv2 describe-load-balancer-attributes --load-balancer-arn $ALB \\\n    --query \"Attributes[?Key=='idle_timeout.timeout_seconds']\"\n[ { \"Key\": \"idle_timeout.timeout_seconds\", \"Value\": \"60\" } ]\n\n$ kubectl exec deploy/checkout-api -- node -e \"const s=require('http').createServer();console.log(s.keepAliveTimeout)\"\n5000\n\n$ grep -n keepAlive src/server.ts\n(no results)   # Express 5 app.listen(3000), Node defaults",
       choices: [
-        { label: { en: "Node closes idle connections after 5 s, the ALB reuses them for up to 60 s → race. Raise keepAliveTimeout to 65 s and headersTimeout to 66 s", he: "‏Node סוגר חיבורים idle אחרי 5 s, וה-ALB משתמש בהם עד 60 s ← מרוץ. להעלות keepAliveTimeout ל-65 s ו-headersTimeout ל-66 s" }, next: "s4", score: 10, feedback: { en: "That's the root cause: the upstream must keep idle connections longer than the proxy.", he: "זה ה-root cause: ה-upstream חייב להחזיק חיבורים idle יותר זמן מה-proxy." } },
+        { label: { en: "Node closes idle connections after 5 s, the ALB reuses them for up to 60 s → race. Raise keepAliveTimeout to 65 s and headersTimeout to 66 s", he: "Node סוגר חיבורים idle אחרי 5 s, וה-ALB משתמש בהם עד 60 s ← מרוץ. להעלות keepAliveTimeout ל-65 s ו-headersTimeout ל-66 s" }, next: "s4", score: 10, feedback: { en: "That's the root cause: the upstream must keep idle connections longer than the proxy.", he: "זה ה-root cause: ה-upstream חייב להחזיק חיבורים idle יותר זמן מה-proxy." } },
         { label: { en: "Lower the ALB idle timeout to 4 s so the ALB always closes first", he: "להוריד את ה-idle timeout של ה-ALB ל-4 s כדי שה-ALB תמיד יסגור ראשון" }, next: "s4", score: 5, feedback: { en: "It technically fixes the race, but also cuts client keep-alive and kills long requests/WebSockets idle > 4 s. Fix the server instead.", he: "טכנית זה פותר את המרוץ, אבל גם מקצר את ה-keep-alive מול הלקוחות והורג בקשות ארוכות או WebSockets שהם idle יותר מ-4 s. עדיף לתקן את השרת." } },
-        { label: { en: "Add client-side retries on 502 and close the ticket", he: "להוסיף retries בצד הלקוח על 502 ולסגור את הטיקט" }, next: "lose", score: 0, feedback: { en: "Retrying a non-idempotent checkout POST can double-charge, and the root cause stays.", he: "‏retry ל-POST של checkout שאינו אידמפוטנטי יכול לחייב פעמיים, וה-root cause נשאר." } }
+        { label: { en: "Add client-side retries on 502 and close the ticket", he: "להוסיף retries בצד הלקוח על 502 ולסגור את הטיקט" }, next: "lose", score: 0, feedback: { en: "Retrying a non-idempotent checkout POST can double-charge, and the root cause stays.", he: "retry ל-POST של checkout שאינו אידמפוטנטי יכול לחייב פעמיים, וה-root cause נשאר." } }
       ]
     },
     s4: {
       text: { en: "You ship the fix behind a normal rollout. During the rollout itself you notice a short burst of 502s again. Why, and what do you check?", he: "אתה מעלה את התיקון ב-rollout רגיל. בזמן ה-rollout עצמו אתה רואה שוב פרץ קצר של 502. למה, ומה אתה בודק?" },
       data: "server.keepAliveTimeout = 65_000;\nserver.headersTimeout   = 66_000;\n\nrollout 14:52-14:55: HTTPCode_ELB_502_Count  31 (all at Pod terminations)\nDockerfile: CMD [\"npm\", \"start\"]",
       choices: [
-        { label: { en: "Pods die without draining: npm doesn't forward SIGTERM. Switch to CMD [\"node\",\"dist/server.js\"], add a SIGTERM handler (fail readiness, wait, server.close) and a preStop sleep", he: "ה-Pod-ים מתים בלי drain: ‏npm לא מעביר SIGTERM. לעבור ל-CMD [\"node\",\"dist/server.js\"], להוסיף handler ל-SIGTERM (להכשיל readiness, לחכות, ‏server.close) ו-preStop sleep" }, next: "win", score: 10, feedback: { en: "Now both 502 sources are gone: idle-close races and connections cut during termination.", he: "עכשיו שני מקורות ה-502 נעלמו: מרוצי סגירת idle וחיבורים שנחתכים בזמן termination." } },
-        { label: { en: "Ignore it — rollouts always drop a few requests", he: "להתעלם — ‏rollouts תמיד מפילים כמה בקשות" }, next: "lose", score: 0, feedback: { en: "They don't have to. Every deploy will keep paging someone for a fixable reason.", he: "זה לא חייב להיות ככה. כל deploy ימשיך להעיר מישהו בגלל סיבה שאפשר לתקן." } }
+        { label: { en: "Pods die without draining: npm doesn't forward SIGTERM. Switch to CMD [\"node\",\"dist/server.js\"], add a SIGTERM handler (fail readiness, wait, server.close) and a preStop sleep", he: "ה-Pod-ים מתים בלי drain: npm לא מעביר SIGTERM. לעבור ל-CMD [\"node\",\"dist/server.js\"], להוסיף handler ל-SIGTERM (להכשיל readiness, לחכות, server.close) ו-preStop sleep" }, next: "win", score: 10, feedback: { en: "Now both 502 sources are gone: idle-close races and connections cut during termination.", he: "עכשיו שני מקורות ה-502 נעלמו: מרוצי סגירת idle וחיבורים שנחתכים בזמן termination." } },
+        { label: { en: "Ignore it — rollouts always drop a few requests", he: "להתעלם — rollouts תמיד מפילים כמה בקשות" }, next: "lose", score: 0, feedback: { en: "They don't have to. Every deploy will keep paging someone for a fixable reason.", he: "זה לא חייב להיות ככה. כל deploy ימשיך להעיר מישהו בגלל סיבה שאפשר לתקן." } }
       ]
     },
     win: {
-      text: { en: "24 hours later: HTTPCode_ELB_502_Count = 0, including through two deploys. You write the postmortem: root cause = Node's 5 s keepAliveTimeout below the ALB's 60 s idle timeout; contributing = npm as PID 1 swallowing SIGTERM. Action items: a shared server bootstrap that sets keep-alive and shutdown for every Node service, an alert on ELB_502 vs Target_5XX divergence, and a checklist item for uvicorn/gunicorn services too.", he: "אחרי 24 שעות: ‏HTTPCode_ELB_502_Count = ‏0, כולל במהלך שני deploys. אתה כותב postmortem: ‏root cause = ה-keepAliveTimeout של 5 s ב-Node מתחת ל-idle timeout של 60 s ב-ALB; גורם תורם = ‏npm כ-PID 1 שבולע את ה-SIGTERM. משימות המשך: ‏bootstrap משותף לשרת שמגדיר keep-alive ו-shutdown לכל שירותי ה-Node, התראה על פער בין ELB_502 ל-Target_5XX, וסעיף ב-checklist גם לשירותי uvicorn ו-gunicorn." },
+      text: { en: "24 hours later: HTTPCode_ELB_502_Count = 0, including through two deploys. You write the postmortem: root cause = Node's 5 s keepAliveTimeout below the ALB's 60 s idle timeout; contributing = npm as PID 1 swallowing SIGTERM. Action items: a shared server bootstrap that sets keep-alive and shutdown for every Node service, an alert on ELB_502 vs Target_5XX divergence, and a checklist item for uvicorn/gunicorn services too.", he: "אחרי 24 שעות: HTTPCode_ELB_502_Count = 0, כולל במהלך שני deploys. אתה כותב postmortem: root cause = ה-keepAliveTimeout של 5 s ב-Node מתחת ל-idle timeout של 60 s ב-ALB; גורם תורם = npm כ-PID 1 שבולע את ה-SIGTERM. משימות המשך: bootstrap משותף לשרת שמגדיר keep-alive ו-shutdown לכל שירותי ה-Node, התראה על פער בין ELB_502 ל-Target_5XX, וסעיף ב-checklist גם לשירותי uvicorn ו-gunicorn." },
       end: "win"
     },
     lose: {

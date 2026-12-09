@@ -285,12 +285,12 @@ export do='--dry-run=client -o yaml'   # k create deploy x --image=nginx $do</pr
     { en: "Relying on the current context in scripts — a script written for dev silently runs against prod after someone switched contexts. Always pass --context and -n.", he: "להסתמך על ה-current context בסקריפטים – סקריפט שנכתב ל-dev רץ בשקט מול prod אחרי שמישהו החליף context. תעביר תמיד --context ו-n-." },
     { en: "Using kubectl edit / rollout undo in a GitOps-managed cluster — the controller reverts it minutes later and you think the fix 'didn't work'.", he: "להשתמש ב-kubectl edit / rollout undo ב-cluster שמנוהל ב-GitOps – ה-controller דורס את זה אחרי כמה דקות ואתה חושב שהתיקון 'לא עבד'." },
     { en: "Leaving node-debugger pods behind — they are privileged with the host filesystem mounted, a juicy target.", he: "להשאיר pods של node-debugger – הם privileged עם ה-filesystem של ה-host מחובר, מטרה מושלמת לתוקף." },
-    { en: "--field-selector only supports a few fields per resource (metadata.name, metadata.namespace, status.phase, spec.nodeName for pods...). For anything else use -l or jq.", he: "‏--field-selector תומך רק בכמה שדות לכל resource (metadata.name, metadata.namespace, status.phase, spec.nodeName ל-pods...). לכל השאר תשתמש ב-l- או ב-jq." }
+    { en: "--field-selector only supports a few fields per resource (metadata.name, metadata.namespace, status.phase, spec.nodeName for pods...). For anything else use -l or jq.", he: "--field-selector תומך רק בכמה שדות לכל resource (metadata.name, metadata.namespace, status.phase, spec.nodeName ל-pods...). לכל השאר תשתמש ב-l- או ב-jq." }
   ],
   interview: [
     {
       q: { en: "How do you debug a crashing pod whose image has no shell?", he: "איך מתחקרים pod שקורס כשאין ב-image שלו shell?" },
-      a: { en: "First logs --previous and describe (exit code, last state, events). Then kubectl debug: an ephemeral container with --target shares the process and network namespaces of the running container; if it crashes too fast, --copy-to creates a copy with a different command (e.g. sleep) so I can inspect files and config. For node-level issues, kubectl debug node/... gives a shell with the host fs at /host.", he: "קודם logs --previous ו-describe (exit code, last state, events). אחר כך kubectl debug: ephemeral container עם --target חולק את ה-process namespace וה-network namespace של ה-container שרץ; אם הוא קורס מהר מדי, --copy-to יוצר עותק עם פקודה אחרת (למשל sleep) כדי שאוכל לבדוק קבצים ו-config. לבעיות ברמת node, ‏kubectl debug node/... נותן shell עם ה-fs של ה-host ב-/host." }
+      a: { en: "First logs --previous and describe (exit code, last state, events). Then kubectl debug: an ephemeral container with --target shares the process and network namespaces of the running container; if it crashes too fast, --copy-to creates a copy with a different command (e.g. sleep) so I can inspect files and config. For node-level issues, kubectl debug node/... gives a shell with the host fs at /host.", he: "קודם logs --previous ו-describe (exit code, last state, events). אחר כך kubectl debug: ephemeral container עם --target חולק את ה-process namespace וה-network namespace של ה-container שרץ; אם הוא קורס מהר מדי, --copy-to יוצר עותק עם פקודה אחרת (למשל sleep) כדי שאוכל לבדוק קבצים ו-config. לבעיות ברמת node, kubectl debug node/... נותן shell עם ה-fs של ה-host ב-/host." }
     },
     {
       q: { en: "What's the difference between --dry-run=client and --dry-run=server?", he: "מה ההבדל בין --dry-run=client ל---dry-run=server?" },
@@ -324,12 +324,12 @@ export do='--dry-run=client -o yaml'   # k create deploy x --image=nginx $do</pr
       q: { en: "What does <code>kubectl debug -it pod/x --image=busybox --target=app</code> give you?", he: "מה נותן לך <code>kubectl debug -it pod/x --image=busybox --target=app</code>?" },
       options: [
         { en: "A new pod on another node", he: "pod חדש על node אחר" },
-        { en: "A restart of container app with busybox", he: "restart ל-container ‏app עם busybox" },
+        { en: "A restart of container app with busybox", he: "restart ל-container app עם busybox" },
         { en: "An ephemeral container inside pod x sharing app's process namespace and the pod network", he: "ephemeral container בתוך pod x שחולק את ה-process namespace של app ואת הרשת של ה-pod" },
         { en: "A shell on the node", he: "shell על ה-node" }
       ],
       answer: 2,
-      explain: { en: "Ephemeral containers are added to the running pod (without restarting it). --target joins the target container's process namespace so you can see its processes.", he: "Ephemeral containers מתווספים ל-pod שרץ (בלי restart). ‏--target מצטרף ל-process namespace של ה-container המטרה כך שאתה רואה את ה-processes שלו." }
+      explain: { en: "Ephemeral containers are added to the running pod (without restarting it). --target joins the target container's process namespace so you can see its processes.", he: "Ephemeral containers מתווספים ל-pod שרץ (בלי restart). --target מצטרף ל-process namespace של ה-container המטרה כך שאתה רואה את ה-processes שלו." }
     },
     {
       q: { en: "Your team uses Argo CD with self-heal. You run <code>kubectl rollout undo deploy/api</code>. What happens?", he: "הצוות שלך משתמש ב-Argo CD עם self-heal. אתה מריץ <code>kubectl rollout undo deploy/api</code>. מה קורה?" },
@@ -399,7 +399,7 @@ LAST SEEN   TYPE      REASON             OBJECT                         MESSAGE
 <p>השדות החשובים: <strong>type</strong> (<code>Normal</code> / <code>Warning</code>), <strong>reason</strong> (CamelCase שמכונה יכולה לקרוא), <strong>involvedObject</strong> (<code>regarding</code> ב-<code>events.k8s.io/v1</code>), <strong>message</strong>, <strong>source/reportingController</strong>, ו-<strong>count</strong> + timestamp ראשון/אחרון – events שחוזרים עוברים deduplication, ולכן אתה רואה <code>(x14)</code>.</p>
 <p>Events נשמרים ב-etcd עם TTL שנקבע ב-kube-apiserver לפי <code>--event-ttl</code>, <strong>ברירת מחדל שעה</strong>. זה שומר על etcd קטן (cluster עמוס מייצר אלפי events בדקה) אבל אומר שהראיות מהאינסידנט של 03:00 כבר נעלמו עד ה-postmortem של 09:00. ב-clusters מנוהלים אי אפשר לשנות את הדגל – אז <strong>מייצאים</strong> אותם:</p>
 <ul>
-<li><strong>kubernetes-event-exporter</strong> (מתוחזק על ידי Resmo, fork של Opsgenie): עושה watch ל-events ומנתב אותם לפי חוקים ל-Elasticsearch/OpenSearch, ‏Loki, ‏Kafka, ‏Slack, webhooks, stdout.</li>
+<li><strong>kubernetes-event-exporter</strong> (מתוחזק על ידי Resmo, fork של Opsgenie): עושה watch ל-events ומנתב אותם לפי חוקים ל-Elasticsearch/OpenSearch, Loki, Kafka, Slack, webhooks, stdout.</li>
 <li><strong>Eventrouter</strong> (ותיק יותר, של Heptio): כותב events ל-stdout כדי שה-log pipeline שלך (Fluent Bit, Vector) ישלח אותם.</li>
 <li>אפשרויות מנוהלות: GKE שולח events ל-Cloud Logging אוטומטית; ב-EKS/AKS משתמשים ב-exporter או באיסוף events של ה-agent שלך (Datadog, Grafana Alloy).</li>
 </ul>
@@ -434,7 +434,7 @@ route:
 <tr><td><code>FailedMount</code> / <code>FailedAttachVolume</code></td><td>kubelet / attach-detach controller</td><td><code>MountVolume.SetUp failed for volume "creds": secret "db" not found</code>; <code>Multi-Attach error for volume "pvc-..." Volume is already exclusively attached to one node</code> (דיסק EBS מסוג RWO עדיין מחובר ל-node הישן).</td></tr>
 <tr><td><code>Evicted</code></td><td>kubelet</td><td>eviction בגלל לחץ על ה-node: <code>The node was low on resource: memory. Container app was using 1.9Gi, request is 512Mi</code>. Pods שצורכים מעל ה-request שלהם הולכים ראשונים.</td></tr>
 <tr><td><code>OOMKilling</code> / <code>SystemOOM</code></td><td>node-problem-detector / kubelet (על ה-Node)</td><td>ה-OOM killer של ה-kernel הופעל על ה-node. ל-container שהגיע ל-limit שלו, תסתכל ב-describe על <code>Last State: Terminated, Reason: OOMKilled, Exit Code: 137</code>.</td></tr>
-<tr><td><code>NodeNotReady</code></td><td>node controller</td><td>ה-kubelet הפסיק לשלוח heartbeat (grace של כ-40s). ה-pods מקבלים taint ‏<code>node.kubernetes.io/unreachable</code> ועוברים eviction אחרי ה-toleration הדיפולטי של 300s.</td></tr>
+<tr><td><code>NodeNotReady</code></td><td>node controller</td><td>ה-kubelet הפסיק לשלוח heartbeat (grace של כ-40s). ה-pods מקבלים taint <code>node.kubernetes.io/unreachable</code> ועוברים eviction אחרי ה-toleration הדיפולטי של 300s.</td></tr>
 <tr><td><code>FailedCreatePodSandBox</code></td><td>kubelet</td><td>ה-CNI לא הצליח להקים את הרשת של ה-pod: <code>plugin type="aws-cni" ... failed to assign an IP address to container</code> ← נגמרו IPs ב-subnet או שה-CNI למטה.</td></tr>
 <tr><td><code>FailedCreate</code></td><td>ReplicaSet / Job controller</td><td>לא הצליח ליצור pods בכלל: <code>exceeded quota</code>, או <code>admission webhook "validate.kyverno.svc" denied the request</code>. ה-Deployment פשוט מראה פחות replicas.</td></tr>
 </table>
@@ -477,7 +477,7 @@ rules:
         he: `<p>ה-API server יכול לכתוב <strong>audit event</strong> על כל בקשה. מה נרשם נקבע לפי <strong>audit policy</strong>: חוקים שנבדקים מלמעלה למטה, <strong>הראשון שמתאים מנצח</strong>. כל חוק קובע רמה:</p>
 <table>
 <tr><th>רמה</th><th>מה נרשם</th><th>מתי משתמשים</th></tr>
-<tr><td><code>None</code></td><td>כלום</td><td>קריאות רועשות: health checks, ‏watches של <code>system:kube-proxy</code>, events</td></tr>
+<tr><td><code>None</code></td><td>כלום</td><td>קריאות רועשות: health checks, watches של <code>system:kube-proxy</code>, events</td></tr>
 <tr><td><code>Metadata</code></td><td>user, groups, verb, resource, namespace/name, source IP, user agent, response code – בלי bodies</td><td>Secrets/ConfigMaps (אף פעם לא לרשום את התוכן שלהם!), ה-catch-all הדיפולטי</td></tr>
 <tr><td><code>Request</code></td><td>metadata + request body</td><td>כתיבות ל-workloads, שינויי RBAC</td></tr>
 <tr><td><code>RequestResponse</code></td><td>+ response body</td><td>אובייקטים נדירים ובעלי ערך גבוה; יקר מאוד בנפח</td></tr>
@@ -534,9 +534,9 @@ rules:
         he: `<p>ב-Kubernetes מנוהל אתה לא שולט ב-policy – אתה מדליק את ה-audit stream של הספק:</p>
 <table>
 <tr><th>ספק</th><th>איך</th><th>איפה מחפשים</th></tr>
-<tr><td>EKS</td><td>Control plane logging ← להדליק <code>audit</code> (כבוי כברירת מחדל; מחויב כ-ingestion של CloudWatch)</td><td>CloudWatch Logs group ‏<code>/aws/eks/&lt;cluster&gt;/cluster</code>, stream ‏<code>kube-apiserver-audit-*</code>, ‏Logs Insights</td></tr>
+<tr><td>EKS</td><td>Control plane logging ← להדליק <code>audit</code> (כבוי כברירת מחדל; מחויב כ-ingestion של CloudWatch)</td><td>CloudWatch Logs group <code>/aws/eks/&lt;cluster&gt;/cluster</code>, stream <code>kube-apiserver-audit-*</code>, Logs Insights</td></tr>
 <tr><td>AKS</td><td>Diagnostic setting ← קטגוריה <code>kube-audit-admin</code> (רק כתיבות, הרבה יותר זול) או <code>kube-audit</code> (הכל)</td><td>Log Analytics, טבלה <code>AKSAuditAdmin</code> / <code>AKSAudit</code> (ב-resource-specific mode)</td></tr>
-<tr><td>GKE</td><td>Admin Activity audit logs תמיד דולקים ובחינם; Data Access (קריאות) רק אם מדליקים</td><td>Cloud Logging, ‏<code>resource.type="k8s_cluster"</code></td></tr>
+<tr><td>GKE</td><td>Admin Activity audit logs תמיד דולקים ובחינם; Data Access (קריאות) רק אם מדליקים</td><td>Cloud Logging, <code>resource.type="k8s_cluster"</code></td></tr>
 </table>
 <p>הציד אחרי מחיקה ב-EKS (Logs Insights):</p>
 <pre>fields @timestamp, user.username, sourceIPs.0, userAgent, responseStatus.code
@@ -546,13 +546,13 @@ rules:
 
 @timestamp               user.username                                                userAgent                 code
 2026-11-12 03:14:07.221  system:serviceaccount:argocd:argocd-application-controller   argocd-controller/v2.13   200</pre>
-<p>ב-GKE: ‏<code>protoPayload.methodName="io.k8s.apps.v1.deployments.delete" protoPayload.resourceName:"namespaces/shop/deployments/checkout"</code>. ב-AKS ‏(KQL): ‏<code>AKSAuditAdmin | where Verb == "delete" and ObjectRef.resource == "deployments"</code>.</p>
+<p>ב-GKE: <code>protoPayload.methodName="io.k8s.apps.v1.deployments.delete" protoPayload.resourceName:"namespaces/shop/deployments/checkout"</code>. ב-AKS (KQL): <code>AKSAuditAdmin | where Verb == "delete" and ObjectRef.resource == "deployments"</code>.</p>
 <p>איך לקרוא את התשובה:</p>
 <ul>
 <li><strong>בן אדם</strong> (<code>alice@corp.com</code>, ARN של assumed-role) ← איזה role/SSO session; תבדוק <code>sourceIPs</code> ו-<code>userAgent</code> (<code>kubectl/v1.31</code> מול Lens מול Terraform).</li>
-<li><strong>Service account</strong> ← עוקבים אחרי השרשרת: Argo CD עשה לו prune (מישהו הוריד אותו מ-Git ← <code>git log</code>), ‏helm uninstall, מחיקת namespace שהתגלגלה למטה (<code>system:serviceaccount:kube-system:namespace-controller</code>), או garbage collection כי ה-owner שלו נמחק (<code>generic-garbage-collector</code>).</li>
+<li><strong>Service account</strong> ← עוקבים אחרי השרשרת: Argo CD עשה לו prune (מישהו הוריד אותו מ-Git ← <code>git log</code>), helm uninstall, מחיקת namespace שהתגלגלה למטה (<code>system:serviceaccount:kube-system:namespace-controller</code>), או garbage collection כי ה-owner שלו נמחק (<code>generic-garbage-collector</code>).</li>
 </ul>
-<blockquote>💡 מהשטח: חצי מהחקירות של "מי מחק?" נגמרות ב-GitOps controller. ה-audit log מצביע על הרובוט; ההיסטוריה ב-Git מצביעה על הבן אדם. תשמור את שניהם לפחות 90 יום – compliance ‏(SOC 2, ISO 27001) דורש לא פעם שנה.</blockquote>`
+<blockquote>💡 מהשטח: חצי מהחקירות של "מי מחק?" נגמרות ב-GitOps controller. ה-audit log מצביע על הרובוט; ההיסטוריה ב-Git מצביעה על הבן אדם. תשמור את שניהם לפחות 90 יום – compliance (SOC 2, ISO 27001) דורש לא פעם שנה.</blockquote>`
       }
     }
   ],
@@ -576,7 +576,7 @@ rules:
   interview: [
     {
       q: { en: "A Deployment disappeared from prod overnight. Walk me through finding out who did it.", he: "Deployment נעלם מפרודקשן בלילה. תסביר לי איך מגלים מי עשה את זה." },
-      a: { en: "Query the API audit log (CloudWatch on EKS, Log Analytics on AKS, Cloud Logging on GKE) for verb=delete on that resource/namespace/name. It gives username, groups, source IP, user agent and timestamp. If it's a human, trace the SSO role; if it's a controller SA (Argo CD, namespace-controller, garbage collector), follow the chain — Git history, a Helm uninstall, a deleted namespace or owner. Then fix the process: least-privilege RBAC, Argo CD prune protection (Prune=false sync option on critical resources), and alerts on deletes in prod.", he: "מחפשים ב-audit log של ה-API ‏(CloudWatch ב-EKS, ‏Log Analytics ב-AKS, ‏Cloud Logging ב-GKE) את verb=delete על ה-resource/namespace/name האלה. מקבלים username, groups, source IP, user agent ו-timestamp. אם זה בן אדם – עוקבים אחרי ה-SSO role; אם זה SA של controller ‏(Argo CD, namespace-controller, garbage collector) – עוקבים אחרי השרשרת: היסטוריית Git, ‏helm uninstall, namespace או owner שנמחקו. ואז מתקנים את התהליך: RBAC עם least privilege, הגנת prune ב-Argo CD ‏(sync option של Prune=false על משאבים קריטיים), והתראות על מחיקות בפרודקשן." }
+      a: { en: "Query the API audit log (CloudWatch on EKS, Log Analytics on AKS, Cloud Logging on GKE) for verb=delete on that resource/namespace/name. It gives username, groups, source IP, user agent and timestamp. If it's a human, trace the SSO role; if it's a controller SA (Argo CD, namespace-controller, garbage collector), follow the chain — Git history, a Helm uninstall, a deleted namespace or owner. Then fix the process: least-privilege RBAC, Argo CD prune protection (Prune=false sync option on critical resources), and alerts on deletes in prod.", he: "מחפשים ב-audit log של ה-API (CloudWatch ב-EKS, Log Analytics ב-AKS, Cloud Logging ב-GKE) את verb=delete על ה-resource/namespace/name האלה. מקבלים username, groups, source IP, user agent ו-timestamp. אם זה בן אדם – עוקבים אחרי ה-SSO role; אם זה SA של controller (Argo CD, namespace-controller, garbage collector) – עוקבים אחרי השרשרת: היסטוריית Git, helm uninstall, namespace או owner שנמחקו. ואז מתקנים את התהליך: RBAC עם least privilege, הגנת prune ב-Argo CD (sync option של Prune=false על משאבים קריטיים), והתראות על מחיקות בפרודקשן." }
     },
     {
       q: { en: "Why not just raise --event-ttl to 7 days?", he: "למה לא פשוט להעלות את --event-ttl ל-7 ימים?" },
@@ -588,12 +588,12 @@ rules:
       q: { en: "A Deployment shows 2/5 ready and there are no Pending pods. Where is the explanatory event most likely?", he: "Deployment מראה 2/5 ready, ואין pods ב-Pending. איפה סביר שנמצא ה-event שמסביר את זה?" },
       options: [
         { en: "On the Node", he: "על ה-Node" },
-        { en: "On the ReplicaSet (FailedCreate: quota or admission webhook denial)", he: "על ה-ReplicaSet ‏(FailedCreate: quota או דחייה של admission webhook)" },
+        { en: "On the ReplicaSet (FailedCreate: quota or admission webhook denial)", he: "על ה-ReplicaSet (FailedCreate: quota או דחייה של admission webhook)" },
         { en: "On the Service", he: "על ה-Service" },
         { en: "In CoreDNS logs", he: "בלוגים של CoreDNS" }
       ],
       answer: 1,
-      explain: { en: "If the ReplicaSet controller can't create pods (ResourceQuota exceeded, webhook denied), no pod object exists — the FailedCreate event is attached to the ReplicaSet.", he: "אם ה-ReplicaSet controller לא מצליח ליצור pods ‏(ResourceQuota חרג, webhook דחה), אין בכלל אובייקט pod – ה-event של FailedCreate מוצמד ל-ReplicaSet." }
+      explain: { en: "If the ReplicaSet controller can't create pods (ResourceQuota exceeded, webhook denied), no pod object exists — the FailedCreate event is attached to the ReplicaSet.", he: "אם ה-ReplicaSet controller לא מצליח ליצור pods (ResourceQuota חרג, webhook דחה), אין בכלל אובייקט pod – ה-event של FailedCreate מוצמד ל-ReplicaSet." }
     },
     {
       q: { en: "Which audit level should Secrets get?", he: "איזו רמת audit צריכים לקבל Secrets?" },
@@ -607,7 +607,7 @@ rules:
       explain: { en: "Request/RequestResponse would copy secret values into the log pipeline. Metadata still records who read/changed which secret and when.", he: "Request/RequestResponse היו מעתיקים ערכים סודיים לתוך ה-log pipeline. Metadata עדיין רושם מי קרא/שינה איזה secret ומתי." }
     },
     {
-      q: { en: "Pods fail with FailedCreatePodSandBox: 'failed to assign an IP address to container' on EKS. Most likely cause?", he: "Pods נכשלים עם FailedCreatePodSandBox: ‏'failed to assign an IP address to container' ב-EKS. מה הסיבה הכי סבירה?" },
+      q: { en: "Pods fail with FailedCreatePodSandBox: 'failed to assign an IP address to container' on EKS. Most likely cause?", he: "Pods נכשלים עם FailedCreatePodSandBox: 'failed to assign an IP address to container' ב-EKS. מה הסיבה הכי סבירה?" },
       options: [
         { en: "The image doesn't exist", he: "ה-image לא קיים" },
         { en: "Liveness probe misconfigured", he: "liveness probe מוגדר לא נכון" },
@@ -645,7 +645,7 @@ window.INFRA.lessons.push({
   title: { en: "Jobs & CronJobs Done Right", he: "Jobs ו-CronJobs כמו שצריך" },
   tldr: {
     en: "A Job runs pods until N succeed; a CronJob creates Jobs on a schedule. Bound every Job (backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished), make the work idempotent because runs can be duplicated or skipped, and alert on 'last success too old', not just on failure.",
-    he: "Job מריץ pods עד ש-N מהם מצליחים; CronJob יוצר Jobs לפי לוח זמנים. תגביל כל Job ‏(backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished), תעשה את העבודה idempotent כי ריצות יכולות להיות כפולות או לדלג, ותתריע על 'ההצלחה האחרונה ישנה מדי', לא רק על כישלון."
+    he: "Job מריץ pods עד ש-N מהם מצליחים; CronJob יוצר Jobs לפי לוח זמנים. תגביל כל Job (backoffLimit, activeDeadlineSeconds, ttlSecondsAfterFinished), תעשה את העבודה idempotent כי ריצות יכולות להיות כפולות או לדלג, ותתריע על 'ההצלחה האחרונה ישנה מדי', לא רק על כישלון."
   },
   analogy: {
     en: "A Deployment is a shop that must stay open; a Job is a delivery that must be completed. The courier (pod) may get a flat tire and a new one is sent (backoffLimit), but there's a deadline after which you give up (activeDeadlineSeconds), and the paperwork is shredded after a week (ttlSecondsAfterFinished). A CronJob is the recurring delivery order — and because the dispatcher sometimes double-books or misses a slot, the package must be safe to deliver twice.",
@@ -703,8 +703,8 @@ spec:
             limits:   { memory: 2Gi }</pre>
 <table>
 <tr><th>שדה</th><th>מה הוא עושה</th><th>מלכודת</th></tr>
-<tr><td><code>backoffLimit</code></td><td>כמה pods שנכשלו (או restarts של container עם OnFailure) לפני שה-Job מסומן Failed ‏(<code>BackoffLimitExceeded</code>). הניסיונות החוזרים מחכים 10s, 20s, 40s… עם תקרה של 6 דקות.</td><td>דיפולט של 6 + השהיה אקספוננציאלית = Job שבור יכול לקחת 10+ דקות עד שהוא נכשל.</td></tr>
-<tr><td><code>activeDeadlineSeconds</code></td><td>הורג את כל ה-pods ומכשיל את ה-Job ‏(<code>DeadlineExceeded</code>) כשהזמן נגמר</td><td>גובר על backoffLimit. בלעדיו pod תקוע (מחכה ל-lock) רץ לנצח.</td></tr>
+<tr><td><code>backoffLimit</code></td><td>כמה pods שנכשלו (או restarts של container עם OnFailure) לפני שה-Job מסומן Failed (<code>BackoffLimitExceeded</code>). הניסיונות החוזרים מחכים 10s, 20s, 40s… עם תקרה של 6 דקות.</td><td>דיפולט של 6 + השהיה אקספוננציאלית = Job שבור יכול לקחת 10+ דקות עד שהוא נכשל.</td></tr>
+<tr><td><code>activeDeadlineSeconds</code></td><td>הורג את כל ה-pods ומכשיל את ה-Job (<code>DeadlineExceeded</code>) כשהזמן נגמר</td><td>גובר על backoffLimit. בלעדיו pod תקוע (מחכה ל-lock) רץ לנצח.</td></tr>
 <tr><td><code>ttlSecondsAfterFinished</code></td><td>ה-TTL controller מוחק את ה-Job שהסתיים ואת ה-pods שלו</td><td>בלעדיו אלפי Jobs שהסתיימו נערמים ב-etcd. תשלח את הלוגים החוצה קודם – הם נמחקים יחד עם ה-pods.</td></tr>
 <tr><td><code>restartPolicy</code></td><td><code>Never</code>: pod חדש על כל כישלון (שומר pods שנכשלו בשביל הלוגים). <code>OnFailure</code>: restart במקום.</td><td>עם OnFailure הלוגים של ה-container שנכשל זמינים רק restart אחד אחורה.</td></tr>
 </table>
@@ -742,7 +742,7 @@ spec:
         onPodConditions:           # retry without counting against backoffLimit
           - type: DisruptionTarget</pre>
 <p>Actions: <code>FailJob</code>, <code>FailIndex</code> (with per-index backoff), <code>Ignore</code>, <code>Count</code> (the default behavior). This is what makes batch on <strong>spot instances</strong> sane: reclaims don't exhaust the retry budget, while real bugs fail fast instead of retrying 6 times.</p>`,
-        he: `<p><strong>Indexed Jobs</strong> ‏(<code>completionMode: Indexed</code>) נותנים לכל pod אינדקס יציב 0..completions-1 במשתנה הסביבה <code>JOB_COMPLETION_INDEX</code> (וגם ב-hostname, למשל <code>shard-job-3-xk2p9</code>). מושלם ל-sharding סטטי: "תעבד את partition 3 מתוך 10". עם <code>backoffLimitPerIndex</code> shard אחד גרוע לא שורף את תקציב הניסיונות של האחרים.</p>
+        he: `<p><strong>Indexed Jobs</strong> (<code>completionMode: Indexed</code>) נותנים לכל pod אינדקס יציב 0..completions-1 במשתנה הסביבה <code>JOB_COMPLETION_INDEX</code> (וגם ב-hostname, למשל <code>shard-job-3-xk2p9</code>). מושלם ל-sharding סטטי: "תעבד את partition 3 מתוך 10". עם <code>backoffLimitPerIndex</code> shard אחד גרוע לא שורף את תקציב הניסיונות של האחרים.</p>
 <pre>spec:
   completionMode: Indexed
   completions: 10
@@ -769,7 +769,7 @@ spec:
       - action: Ignore             # node drained / spot reclaimed / preempted:
         onPodConditions:           # retry without counting against backoffLimit
           - type: DisruptionTarget</pre>
-<p>Actions: ‏<code>FailJob</code>, ‏<code>FailIndex</code> (עם backoff לכל אינדקס), ‏<code>Ignore</code>, ‏<code>Count</code> (ההתנהגות הדיפולטית). זה מה שהופך batch על <strong>spot instances</strong> לשפוי: reclaims לא מכלים את תקציב הניסיונות, ובאגים אמיתיים נכשלים מהר במקום לנסות 6 פעמים.</p>`
+<p>Actions: <code>FailJob</code>, <code>FailIndex</code> (עם backoff לכל אינדקס), <code>Ignore</code>, <code>Count</code> (ההתנהגות הדיפולטית). זה מה שהופך batch על <strong>spot instances</strong> לשפוי: reclaims לא מכלים את תקציב הניסיונות, ובאגים אמיתיים נכשלים מהר במקום לנסות 6 פעמים.</p>`
       }
     },
     {
@@ -827,10 +827,10 @@ spec:
             - name: billing
               image: registry/billing-batch:7.1</pre>
 <ul>
-<li><strong>concurrencyPolicy</strong>: ‏<code>Allow</code> מאפשר לריצות לחפוף (ריצה איטית של 02:30 + הריצה הבאה = שני jobs שמחייבים לקוחות פעמיים). <code>Forbid</code> מדלג על הריצה החדשה כל עוד הישנה פעילה. <code>Replace</code> הורג את הריצה הישנה ומתחיל את החדשה – מתאים ל-syncs של "הנתון האחרון מנצח".</li>
-<li><strong>startingDeadlineSeconds</strong>: כמה באיחור ריצה יכולה להתחיל (controller למטה, שדרוג cluster, ‏Forbid שחוסם). איחור מעבר לזה ← נספר כפספוס ומדולג.</li>
+<li><strong>concurrencyPolicy</strong>: <code>Allow</code> מאפשר לריצות לחפוף (ריצה איטית של 02:30 + הריצה הבאה = שני jobs שמחייבים לקוחות פעמיים). <code>Forbid</code> מדלג על הריצה החדשה כל עוד הישנה פעילה. <code>Replace</code> הורג את הריצה הישנה ומתחיל את החדשה – מתאים ל-syncs של "הנתון האחרון מנצח".</li>
+<li><strong>startingDeadlineSeconds</strong>: כמה באיחור ריצה יכולה להתחיל (controller למטה, שדרוג cluster, Forbid שחוסם). איחור מעבר לזה ← נספר כפספוס ומדולג.</li>
 <li><strong>יותר מדי פספוסים</strong>: אם ה-controller רואה יותר מ-<strong>100</strong> זמני התחלה שפוספסו, הוא עוצר וכותב <code>Cannot determine if job needs to be started. Too many missed start times (&gt; 100)</code>. CronJob של <code>*/1</code> שהיה ב-suspend שעתיים נתקל בזה. הגדרת <code>startingDeadlineSeconds</code> מגבילה כמה אחורה הוא סופר.</li>
-<li><strong>אזורי זמן</strong>: בלי <code>timeZone</code>, ‏"02:30" זה לפי אזור הזמן של ה-controller – ומעברי שעון קיץ/חורף יכולים לגרום לריצה לקרות פעמיים או לא לקרות בכלל בשעון המקומי. אל תשתמש ב-<code>CRON_TZ=</code> בתוך ה-schedule – הוא נדחה; תשתמש בשדה.</li>
+<li><strong>אזורי זמן</strong>: בלי <code>timeZone</code>, "02:30" זה לפי אזור הזמן של ה-controller – ומעברי שעון קיץ/חורף יכולים לגרום לריצה לקרות פעמיים או לא לקרות בכלל בשעון המקומי. אל תשתמש ב-<code>CRON_TZ=</code> בתוך ה-schedule – הוא נדחה; תשתמש בשדה.</li>
 </ul>
 <p>ה-CronJob controller מבטיח "<em>בערך</em> פעם אחת": הדוקומנטציה אומרת במפורש שבמקרים נדירים Job יכול להיווצר פעמיים, או לא להיווצר בכלל. לכן העבודה חייבת להיות <strong>idempotent</strong>: upserts במקום inserts, מפתח ריצה כמו <code>billing-2026-11-14</code> שנשמר ב-DB עם unique constraint, "תעבד רשומות שבהן status = pending" במקום "תעבד את 24 השעות האחרונות".</p>`
       }
@@ -855,7 +855,7 @@ spec:
           command: ["./migrate", "up"]</pre>
 <p>Istio supports this (<code>ENABLE_NATIVE_SIDECARS=true</code>, default in recent releases), as do Linkerd and the Cloud SQL / Vault agent injectors.</p>`,
         he: `<p>הכאב הישן: pod של Job עם sidecar של <code>istio-proxy</code> או log-shipper. ה-container הראשי יוצא עם 0, ה-sidecar ממשיך לרוץ, ה-pod אף פעם לא מסתיים, וה-Job תקוע עד <code>activeDeadlineSeconds</code>. ה-workarounds היו מכוערים (<code>curl -X POST localhost:15020/quitquitquit</code> בסוף הסקריפט, קבצי "done" על volume משותף).</p>
-<p><strong>Native sidecars</strong> (דלוק כברירת מחדל מ-1.29, ‏GA ב-1.33) פותרים את זה: מגדירים את ה-sidecar כ-<strong>init container עם <code>restartPolicy: Always</code></strong>. הוא עולה לפני ה-containers הראשיים (ומחכים שיעלה/יהיה ready), ממשיך לרוץ לצידם, ו-<strong>נסגר אוטומטית אחרי שכל ה-containers הרגילים מסתיימים</strong> – כך שה-pod מגיע ל-Succeeded.</p>
+<p><strong>Native sidecars</strong> (דלוק כברירת מחדל מ-1.29, GA ב-1.33) פותרים את זה: מגדירים את ה-sidecar כ-<strong>init container עם <code>restartPolicy: Always</code></strong>. הוא עולה לפני ה-containers הראשיים (ומחכים שיעלה/יהיה ready), ממשיך לרוץ לצידם, ו-<strong>נסגר אוטומטית אחרי שכל ה-containers הרגילים מסתיימים</strong> – כך שה-pod מגיע ל-Succeeded.</p>
 <pre>spec:
   template:
     spec:
@@ -901,19 +901,19 @@ time() - kube_cronjob_status_last_successful_time{cronjob="nightly-billing"} &gt
 <p><strong>מתי CronJob + Job לא מספיקים:</strong></p>
 <table>
 <tr><th>צורך</th><th>במה להשתמש</th></tr>
-<tr><td>DAG רב-שלבי (extract ← transform ×50 במקביל ← load), artifacts בין שלבים, retries לכל שלב, UI</td><td><strong>Argo Workflows</strong> ‏(K8s-native, כל שלב pod) – או Airflow לצוותי דאטה</td></tr>
-<tr><td>תהליכים עסקיים ארוכים עם state, המתנות של ימים, אישורים אנושיים, סמנטיקה של כמעט exactly-once בקוד</td><td><strong>Temporal</strong> ‏(durable execution)</td></tr>
+<tr><td>DAG רב-שלבי (extract ← transform ×50 במקביל ← load), artifacts בין שלבים, retries לכל שלב, UI</td><td><strong>Argo Workflows</strong> (K8s-native, כל שלב pod) – או Airflow לצוותי דאטה</td></tr>
+<tr><td>תהליכים עסקיים ארוכים עם state, המתנות של ימים, אישורים אנושיים, סמנטיקה של כמעט exactly-once בקוד</td><td><strong>Temporal</strong> (durable execution)</td></tr>
 <tr><td>עבודה מבוססת queue שגדלה עם ה-backlog</td><td>Deployment של workers + <strong>KEDA</strong> (או KEDA ScaledJob)</td></tr>
-<tr><td>אלפי batch Jobs שמתחרים על quota/GPUs</td><td><strong>Kueue</strong> ‏(job queueing, fair sharing, quotas)</td></tr>
+<tr><td>אלפי batch Jobs שמתחרים על quota/GPUs</td><td><strong>Kueue</strong> (job queueing, fair sharing, quotas)</td></tr>
 </table>
 <blockquote>💡 מהשטח: ריח נפוץ הוא סקריפט bash של 600 שורות בתוך CronJob שעושה 8 שלבים ומתחיל מאפס בכל כישלון. ברגע שאתה צריך "להמשיך משלב 5", יצאת מהליגה של CronJobs.</blockquote>`
       }
     }
   ],
   handsOn: [
-    { cmd: "kubectl create job pi --image=perl:5.40 --dry-run=client -o yaml -- perl -Mbignum=bpi -wle 'print bpi(2000)'", what: { en: "Generate a Job manifest, then add backoffLimit, activeDeadlineSeconds and ttlSecondsAfterFinished yourself.", he: "תייצר manifest של Job, ואז תוסיף בעצמך backoffLimit, ‏activeDeadlineSeconds ו-ttlSecondsAfterFinished." } },
+    { cmd: "kubectl create job pi --image=perl:5.40 --dry-run=client -o yaml -- perl -Mbignum=bpi -wle 'print bpi(2000)'", what: { en: "Generate a Job manifest, then add backoffLimit, activeDeadlineSeconds and ttlSecondsAfterFinished yourself.", he: "תייצר manifest של Job, ואז תוסיף בעצמך backoffLimit, activeDeadlineSeconds ו-ttlSecondsAfterFinished." } },
     { cmd: "kubectl create job manual-billing-run --from=cronjob/nightly-billing -n billing", what: { en: "Trigger a CronJob now (e.g. to re-run a failed night) with the exact same template.", he: "להפעיל CronJob עכשיו (למשל להריץ מחדש לילה שנכשל) עם אותו template בדיוק." } },
-    { cmd: "kubectl get cronjobs -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,SCHED:.spec.schedule,TZ:.spec.timeZone,LAST-OK:.status.lastSuccessfulTime", what: { en: "Audit all CronJobs: schedule, time zone and when each last succeeded.", he: "לעבור על כל ה-CronJobs: ‏schedule, אזור זמן ומתי כל אחד הצליח בפעם האחרונה." } },
+    { cmd: "kubectl get cronjobs -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,SCHED:.spec.schedule,TZ:.spec.timeZone,LAST-OK:.status.lastSuccessfulTime", what: { en: "Audit all CronJobs: schedule, time zone and when each last succeeded.", he: "לעבור על כל ה-CronJobs: schedule, אזור זמן ומתי כל אחד הצליח בפעם האחרונה." } },
     { cmd: "kubectl wait --for=condition=complete job/migrate -n shop --timeout=10m || kubectl logs job/migrate -n shop", what: { en: "Block a pipeline on Job completion and dump logs if it fails.", he: "לחסום pipeline עד שה-Job מסתיים ולהציג לוגים אם הוא נכשל." } }
   ],
   mnemonic: {
@@ -922,18 +922,18 @@ time() - kube_cronjob_status_last_successful_time{cronjob="nightly-billing"} &gt
   },
   pitfalls: [
     { en: "Leaving concurrencyPolicy at Allow for non-idempotent jobs — a slow run overlaps the next one and work is done twice (double billing, duplicate emails).", he: "להשאיר concurrencyPolicy על Allow ב-jobs שאינם idempotent – ריצה איטית חופפת לבאה והעבודה נעשית פעמיים (חיוב כפול, מיילים כפולים)." },
-    { en: "No timeZone field — the job runs at 02:30 UTC (04:30/05:30 in Israel depending on DST), and DST changes shift it twice a year.", he: "בלי שדה timeZone – ה-job רץ ב-02:30 UTC ‏(04:30/05:30 בישראל, תלוי בשעון קיץ), ומעברי שעון מזיזים אותו פעמיים בשנה." },
+    { en: "No timeZone field — the job runs at 02:30 UTC (04:30/05:30 in Israel depending on DST), and DST changes shift it twice a year.", he: "בלי שדה timeZone – ה-job רץ ב-02:30 UTC (04:30/05:30 בישראל, תלוי בשעון קיץ), ומעברי שעון מזיזים אותו פעמיים בשנה." },
     { en: "Only alerting on failure — a suspended CronJob, a 'too many missed start times' controller error or a run that never started produce no failure at all.", he: "להתריע רק על כישלון – CronJob ב-suspend, שגיאת 'too many missed start times' של ה-controller או ריצה שלא התחילה לא מייצרים שום כישלון." },
-    { en: "Running a Job with an old-style mesh sidecar — the pod never completes and the Job hangs until its deadline. Use native sidecars (init container with restartPolicy: Always).", he: "להריץ Job עם sidecar של mesh בסגנון הישן – ה-pod אף פעם לא מסתיים וה-Job תקוע עד ה-deadline. תשתמש ב-native sidecars ‏(init container עם restartPolicy: Always)." }
+    { en: "Running a Job with an old-style mesh sidecar — the pod never completes and the Job hangs until its deadline. Use native sidecars (init container with restartPolicy: Always).", he: "להריץ Job עם sidecar של mesh בסגנון הישן – ה-pod אף פעם לא מסתיים וה-Job תקוע עד ה-deadline. תשתמש ב-native sidecars (init container עם restartPolicy: Always)." }
   ],
   interview: [
     {
       q: { en: "Your nightly CronJob sometimes runs twice and sometimes not at all. Why, and what do you do?", he: "ה-CronJob הלילי שלך לפעמים רץ פעמיים ולפעמים לא רץ בכלל. למה, ומה אתה עושה?" },
-      a: { en: "CronJob is 'about once' by design: controller restarts, leader election or clock issues can create duplicates, and downtime beyond startingDeadlineSeconds (or >100 missed schedules) skips runs; DST without timeZone also shifts or doubles runs. I make the job idempotent (run key with a unique constraint, upserts, process-by-status), set concurrencyPolicy Forbid, timeZone, a sensible startingDeadlineSeconds, and alert on time since last success plus a dead man's switch.", he: "CronJob הוא 'בערך פעם אחת' מעצם התכנון: restarts של ה-controller, ‏leader election או בעיות שעון יכולים ליצור כפילויות, ו-downtime מעבר ל-startingDeadlineSeconds (או יותר מ-100 פספוסים) מדלג על ריצות; שעון קיץ בלי timeZone גם מזיז או מכפיל ריצות. אני עושה את ה-job ל-idempotent (מפתח ריצה עם unique constraint, ‏upserts, עיבוד לפי status), מגדיר concurrencyPolicy Forbid, ‏timeZone, ‏startingDeadlineSeconds הגיוני, ומתריע על הזמן מאז ההצלחה האחרונה ועל dead man's switch." }
+      a: { en: "CronJob is 'about once' by design: controller restarts, leader election or clock issues can create duplicates, and downtime beyond startingDeadlineSeconds (or >100 missed schedules) skips runs; DST without timeZone also shifts or doubles runs. I make the job idempotent (run key with a unique constraint, upserts, process-by-status), set concurrencyPolicy Forbid, timeZone, a sensible startingDeadlineSeconds, and alert on time since last success plus a dead man's switch.", he: "CronJob הוא 'בערך פעם אחת' מעצם התכנון: restarts של ה-controller, leader election או בעיות שעון יכולים ליצור כפילויות, ו-downtime מעבר ל-startingDeadlineSeconds (או יותר מ-100 פספוסים) מדלג על ריצות; שעון קיץ בלי timeZone גם מזיז או מכפיל ריצות. אני עושה את ה-job ל-idempotent (מפתח ריצה עם unique constraint, upserts, עיבוד לפי status), מגדיר concurrencyPolicy Forbid, timeZone, startingDeadlineSeconds הגיוני, ומתריע על הזמן מאז ההצלחה האחרונה ועל dead man's switch." }
     },
     {
       q: { en: "How do you run a batch on spot instances without spot reclaims failing the Job?", he: "איך מריצים batch על spot instances בלי ש-reclaims של spot יכשילו את ה-Job?" },
-      a: { en: "podFailurePolicy with an Ignore rule on the DisruptionTarget pod condition, so evictions/preemptions retry without consuming backoffLimit, plus a FailJob rule for known non-retryable exit codes. Use Indexed Jobs with backoffLimitPerIndex so one shard's failures don't affect others, checkpoint progress so a retried shard resumes, and set activeDeadlineSeconds as the overall bound.", he: "podFailurePolicy עם חוק Ignore על ה-pod condition ‏DisruptionTarget, כך ש-evictions/preemptions מנסים שוב בלי לצרוך את backoffLimit, ועוד חוק FailJob ל-exit codes ידועים שלא שווה לנסות שוב. Indexed Jobs עם backoffLimitPerIndex כדי שכישלונות של shard אחד לא ישפיעו על האחרים, checkpoint להתקדמות כדי ש-shard שמנסה שוב ימשיך מאיפה שעצר, ו-activeDeadlineSeconds כגבול כללי." }
+      a: { en: "podFailurePolicy with an Ignore rule on the DisruptionTarget pod condition, so evictions/preemptions retry without consuming backoffLimit, plus a FailJob rule for known non-retryable exit codes. Use Indexed Jobs with backoffLimitPerIndex so one shard's failures don't affect others, checkpoint progress so a retried shard resumes, and set activeDeadlineSeconds as the overall bound.", he: "podFailurePolicy עם חוק Ignore על ה-pod condition DisruptionTarget, כך ש-evictions/preemptions מנסים שוב בלי לצרוך את backoffLimit, ועוד חוק FailJob ל-exit codes ידועים שלא שווה לנסות שוב. Indexed Jobs עם backoffLimitPerIndex כדי שכישלונות של shard אחד לא ישפיעו על האחרים, checkpoint להתקדמות כדי ש-shard שמנסה שוב ימשיך מאיפה שעצר, ו-activeDeadlineSeconds כגבול כללי." }
     }
   ],
   quiz: [
@@ -963,7 +963,7 @@ time() - kube_cronjob_status_last_successful_time{cronjob="nightly-billing"} &gt
       q: { en: "How do you make a log-shipper sidecar not block Job completion on a modern cluster?", he: "איך גורמים ל-sidecar של log-shipper לא לחסום את סיום ה-Job ב-cluster מודרני?" },
       options: [
         { en: "Set the Job's restartPolicy to Always", he: "להגדיר את ה-restartPolicy של ה-Job ל-Always" },
-        { en: "Declare it as an init container with restartPolicy: Always (native sidecar)", he: "להגדיר אותו כ-init container עם restartPolicy: Always ‏(native sidecar)" },
+        { en: "Declare it as an init container with restartPolicy: Always (native sidecar)", he: "להגדיר אותו כ-init container עם restartPolicy: Always (native sidecar)" },
         { en: "Give it a lower memory limit", he: "לתת לו memory limit נמוך יותר" },
         { en: "Set backoffLimit: 0", he: "להגדיר backoffLimit: 0" }
       ],
@@ -998,7 +998,7 @@ window.INFRA.lessons.push({
   title: { en: "Multi-Cluster Kubernetes", he: "Kubernetes ב-Multi-Cluster" },
   tldr: {
     en: "Run several clusters to shrink blast radius, serve regions, meet compliance and upgrade safely — then pay for it with fleet tooling (ApplicationSets, Cluster API, fleet managers), cross-cluster traffic (MCS, ClusterMesh, mesh, global LB), consistent policy, and per-cluster overhead.",
-    he: "מריצים כמה clusters כדי לצמצם blast radius, לשרת regions, לעמוד ב-compliance ולשדרג בבטחה – ומשלמים על זה בכלים לניהול fleet ‏(ApplicationSets, Cluster API, fleet managers), תעבורה בין clusters ‏(MCS, ClusterMesh, mesh, global LB), policy אחיד, ו-overhead לכל cluster."
+    he: "מריצים כמה clusters כדי לצמצם blast radius, לשרת regions, לעמוד ב-compliance ולשדרג בבטחה – ומשלמים על זה בכלים לניהול fleet (ApplicationSets, Cluster API, fleet managers), תעבורה בין clusters (MCS, ClusterMesh, mesh, global LB), policy אחיד, ו-overhead לכל cluster."
   },
   analogy: {
     en: "One giant cluster is a single huge cruise ship: efficient, but one fire or one engine upgrade affects everyone aboard. Multi-cluster is a fleet of smaller ships: a fire stays on one ship, you can refit ships one at a time, and you can station ships near different ports (regions). But now you need a fleet admiral (fleet management), radio between ships (cross-cluster networking), the same rulebook on every deck (policy) — and each ship needs its own captain and engine crew (control plane and add-on cost).",
@@ -1035,11 +1035,11 @@ window.INFRA.lessons.push({
 <table>
 <tr><th>מודל</th><th>יתרונות</th><th>חסרונות</th></tr>
 <tr><td>לפי סביבה (dev / staging / prod)</td><td>המינימום שלכל אחד צריך להיות; שינויים ל-prod נבדקים קודם במקום אחר</td><td>prod עדיין blast radius אחד גדול</td></tr>
-<tr><td>לפי region ‏(prod-eu, prod-us)</td><td>latency, residency, DR אזורי</td><td>רפליקציה של דאטה וניתוב גלובלי הופכים לבעיה שלך</td></tr>
-<tr><td>לפי צוות / tenant</td><td>בידוד חזק, אוטונומיה לצוותים, ייחוס עלויות נקי</td><td>Cluster sprawl: ‏40 clusters, ‏40 שדרוגים, ניצולת נמוכה</td></tr>
-<tr><td>Cell-based ‏(N clusters זהים בפרודקשן, לקוחות מחולקים ביניהם)</td><td>blast radius מוגבל בסקייל, גדלים על ידי הוספת cells</td><td>צריך שכבת ניתוב ואוטומציה בשלה</td></tr>
+<tr><td>לפי region (prod-eu, prod-us)</td><td>latency, residency, DR אזורי</td><td>רפליקציה של דאטה וניתוב גלובלי הופכים לבעיה שלך</td></tr>
+<tr><td>לפי צוות / tenant</td><td>בידוד חזק, אוטונומיה לצוותים, ייחוס עלויות נקי</td><td>Cluster sprawl: 40 clusters, 40 שדרוגים, ניצולת נמוכה</td></tr>
+<tr><td>Cell-based (N clusters זהים בפרודקשן, לקוחות מחולקים ביניהם)</td><td>blast radius מוגבל בסקייל, גדלים על ידי הוספת cells</td><td>צריך שכבת ניתוב ואוטומציה בשלה</td></tr>
 </table>
-<blockquote>💡 מהשטח: נקודת נחיתה נפוצה לחברה בינונית היא סביבה × region: ‏<code>dev-eu</code>, ‏<code>staging-eu</code>, ‏<code>prod-eu</code>, ‏<code>prod-us</code>, ועוד cluster קטן של <code>mgmt</code> שמריץ Argo CD, את ה-backends של ה-observability ו-Cluster API.</blockquote>`
+<blockquote>💡 מהשטח: נקודת נחיתה נפוצה לחברה בינונית היא סביבה × region: <code>dev-eu</code>, <code>staging-eu</code>, <code>prod-eu</code>, <code>prod-us</code>, ועוד cluster קטן של <code>mgmt</code> שמריץ Argo CD, את ה-backends של ה-observability ו-Cluster API.</blockquote>`
       }
     },
     {
@@ -1078,12 +1078,12 @@ spec:
         he: `<p>שתי בעיות נפרדות: <strong>lifecycle</strong> (ליצור/לשדרג/למחוק clusters) ו-<strong>delivery</strong> (לשים את אותם add-ons ואפליקציות על כל אחד).</p>
 <table>
 <tr><th>כלי</th><th>מה הוא עושה</th></tr>
-<tr><td>Terraform / OpenTofu</td><td>הכי נפוץ ל-lifecycle של clusters ב-EKS/AKS/GKE – module אחד, ‏workspace לכל cluster</td></tr>
-<tr><td><strong>Cluster API ‏(CAPI)</strong></td><td>Clusters כאובייקטים של Kubernetes ‏(<code>Cluster</code>, ‏<code>MachineDeployment</code>, ‏<code>ClusterClass</code>) שעוברים reconcile על ידי management cluster; providers ל-AWS, ‏Azure, ‏GCP, ‏vSphere, ‏bare metal. שדרוג = לשנות את <code>spec.topology.version</code>.</td></tr>
-<tr><td>Rancher</td><td>UI + API להקמה ולייבוא של clusters, ‏auth/RBAC מרכזי, ‏Fleet בשביל GitOps בסקייל; פופולרי ב-on-prem / hybrid</td></tr>
-<tr><td>GKE Fleet</td><td>מקבץ clusters של GKE (ו-attached): ‏Config Sync, ‏Policy Controller, ‏Multi-cluster Ingress/Gateway, ‏multi-cluster Services, שדרוגים לכל ה-fleet עם rollout sequencing</td></tr>
-<tr><td>Azure Kubernetes Fleet Manager</td><td>Update runs על פני clusters של AKS ב-stages/groups עם זמן soak; ‏<code>ClusterResourcePlacement</code> להפצת resources ל-member clusters</td></tr>
-<tr><td><strong>Argo CD ApplicationSet</strong></td><td>template שמייצר Application לכל cluster (או לכל cluster × app) מ-generators: ‏labels של clusters, תיקיות ב-Git, ‏matrix</td></tr>
+<tr><td>Terraform / OpenTofu</td><td>הכי נפוץ ל-lifecycle של clusters ב-EKS/AKS/GKE – module אחד, workspace לכל cluster</td></tr>
+<tr><td><strong>Cluster API (CAPI)</strong></td><td>Clusters כאובייקטים של Kubernetes (<code>Cluster</code>, <code>MachineDeployment</code>, <code>ClusterClass</code>) שעוברים reconcile על ידי management cluster; providers ל-AWS, Azure, GCP, vSphere, bare metal. שדרוג = לשנות את <code>spec.topology.version</code>.</td></tr>
+<tr><td>Rancher</td><td>UI + API להקמה ולייבוא של clusters, auth/RBAC מרכזי, Fleet בשביל GitOps בסקייל; פופולרי ב-on-prem / hybrid</td></tr>
+<tr><td>GKE Fleet</td><td>מקבץ clusters של GKE (ו-attached): Config Sync, Policy Controller, Multi-cluster Ingress/Gateway, multi-cluster Services, שדרוגים לכל ה-fleet עם rollout sequencing</td></tr>
+<tr><td>Azure Kubernetes Fleet Manager</td><td>Update runs על פני clusters של AKS ב-stages/groups עם זמן soak; <code>ClusterResourcePlacement</code> להפצת resources ל-member clusters</td></tr>
+<tr><td><strong>Argo CD ApplicationSet</strong></td><td>template שמייצר Application לכל cluster (או לכל cluster × app) מ-generators: labels של clusters, תיקיות ב-Git, matrix</td></tr>
 </table>
 <pre>apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -1108,7 +1108,7 @@ spec:
       }
     },
     {
-      h: { en: "Cross-cluster traffic: MCS, ClusterMesh, Istio, global LB", he: "תעבורה בין clusters: ‏MCS, ‏ClusterMesh, ‏Istio, ‏global LB" },
+      h: { en: "Cross-cluster traffic: MCS, ClusterMesh, Istio, global LB", he: "תעבורה בין clusters: MCS, ClusterMesh, Istio, global LB" },
       body: {
         en: `<table>
 <tr><th>Layer</th><th>Option</th><th>How it works</th></tr>
@@ -1128,10 +1128,10 @@ curl http://payments.billing.svc.clusterset.local:8080/healthz</pre>
 <p>Also remember the data: stateless services fail over easily; the database behind them doesn't. Multi-region active-active needs a data strategy (regional primaries, global DBs like Spanner/Cosmos DB/Aurora Global, or accepting a regional write leader).</p>`,
         he: `<table>
 <tr><th>שכבה</th><th>אפשרות</th><th>איך זה עובד</th></tr>
-<tr><td>North-south (משתמשים ← cluster)</td><td><strong>Global load balancer</strong>: רשומות latency/failover ב-Route 53, ‏Azure Front Door, ‏GCP global external LB / Multi-cluster Gateway, ‏Cloudflare</td><td>עושה health-check ל-ingress של כל cluster ומנתב משתמשים לקרוב והבריא. החלק הכי פשוט והכי חשוב.</td></tr>
-<tr><td>East-west, ‏K8s-native</td><td><strong>Multi-Cluster Services ‏(MCS API)</strong></td><td>מייצאים Service עם <code>ServiceExport</code>; ‏clusters אחרים ב-<em>ClusterSet</em> מקבלים <code>ServiceImport</code> שזמין ב-<code>payments.billing.svc.clusterset.local</code>. ממומש ב-GKE, ‏Submariner, ‏Cilium, וב-AWS Cloud Map MCS controller.</td></tr>
-<tr><td>East-west, ברמת ה-CNI</td><td><strong>Cilium ClusterMesh</strong></td><td>ה-clusters חולקים state של services וזהויות; Service עם annotation ‏<code>service.cilium.io/global: "true"</code> עושה load-balancing על endpoints מכל ה-clusters, ו-NetworkPolicy עובד בין clusters. דורש pod CIDRs שלא חופפים.</td></tr>
-<tr><td>East-west, ברמת ה-mesh</td><td><strong>Istio multi-primary</strong> (או primary-remote)</td><td>כל cluster מריץ istiod משלו, כולם סומכים על <strong>root CA משותף</strong>, והתעבורה עוברת דרך east-west gateways עם mTLS. ‏failover מודע-מיקום: קודם אותו zone, אחר כך אותו region, ואז remote.</td></tr>
+<tr><td>North-south (משתמשים ← cluster)</td><td><strong>Global load balancer</strong>: רשומות latency/failover ב-Route 53, Azure Front Door, GCP global external LB / Multi-cluster Gateway, Cloudflare</td><td>עושה health-check ל-ingress של כל cluster ומנתב משתמשים לקרוב והבריא. החלק הכי פשוט והכי חשוב.</td></tr>
+<tr><td>East-west, K8s-native</td><td><strong>Multi-Cluster Services (MCS API)</strong></td><td>מייצאים Service עם <code>ServiceExport</code>; clusters אחרים ב-<em>ClusterSet</em> מקבלים <code>ServiceImport</code> שזמין ב-<code>payments.billing.svc.clusterset.local</code>. ממומש ב-GKE, Submariner, Cilium, וב-AWS Cloud Map MCS controller.</td></tr>
+<tr><td>East-west, ברמת ה-CNI</td><td><strong>Cilium ClusterMesh</strong></td><td>ה-clusters חולקים state של services וזהויות; Service עם annotation <code>service.cilium.io/global: "true"</code> עושה load-balancing על endpoints מכל ה-clusters, ו-NetworkPolicy עובד בין clusters. דורש pod CIDRs שלא חופפים.</td></tr>
+<tr><td>East-west, ברמת ה-mesh</td><td><strong>Istio multi-primary</strong> (או primary-remote)</td><td>כל cluster מריץ istiod משלו, כולם סומכים על <strong>root CA משותף</strong>, והתעבורה עוברת דרך east-west gateways עם mTLS. failover מודע-מיקום: קודם אותו zone, אחר כך אותו region, ואז remote.</td></tr>
 </table>
 <pre># MCS: export from cluster A
 apiVersion: multicluster.x-k8s.io/v1alpha1
@@ -1140,8 +1140,8 @@ metadata: { name: payments, namespace: billing }
 
 # from cluster B
 curl http://payments.billing.svc.clusterset.local:8080/healthz</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תתכנן <strong>pod CIDRs ו-service CIDRs שלא חופפים</strong> לכל cluster מהיום הראשון (למשל pods ב-<code>10.100.0.0/16</code>, ‏<code>10.101.0.0/16</code>, ...). טווחים חופפים הופכים קישוריות שטוחה של ClusterMesh/routing לבלתי אפשרית בהמשך, ולשנות מספור ל-cluster חי אומר לבנות אותו מחדש.</blockquote>
-<p>ותזכור את הדאטה: שירותים stateless עושים failover בקלות; ה-database שמאחוריהם לא. Active-active ב-multi-region דורש אסטרטגיית דאטה (primaries אזוריים, ‏DBs גלובליים כמו Spanner/Cosmos DB/Aurora Global, או לקבל write leader אזורי).</p>`
+<blockquote>⚠️ טיפ לפרודקשן: תתכנן <strong>pod CIDRs ו-service CIDRs שלא חופפים</strong> לכל cluster מהיום הראשון (למשל pods ב-<code>10.100.0.0/16</code>, <code>10.101.0.0/16</code>, ...). טווחים חופפים הופכים קישוריות שטוחה של ClusterMesh/routing לבלתי אפשרית בהמשך, ולשנות מספור ל-cluster חי אומר לבנות אותו מחדש.</blockquote>
+<p>ותזכור את הדאטה: שירותים stateless עושים failover בקלות; ה-database שמאחוריהם לא. Active-active ב-multi-region דורש אסטרטגיית דאטה (primaries אזוריים, DBs גלובליים כמו Spanner/Cosmos DB/Aurora Global, או לקבל write leader אזורי).</p>`
       }
     },
     {
@@ -1165,7 +1165,7 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
 <tr><td>People: upgrades, incidents, on-call per cluster</td><td>the biggest line</td></tr>
 </table>
 <blockquote>💡 Real world: teams that went "a cluster per team" often consolidate back to fewer, shared clusters with namespaces + policies once they count 30+ clusters at 15% utilization. Pick the fewest clusters that satisfy blast radius, region and compliance needs — then automate so adding one is cheap.</blockquote>`,
-        he: `<p><strong>אחידות של config ו-policy</strong>: drift בין clusters הוא הרוצח השקט ("זה עובד ב-prod-eu אבל לא ב-prod-us"). תחזיק מקור אחד ב-Git עם base + overlays לכל cluster ‏(Kustomize / Helm values), תחיל דרך ApplicationSets, ותאכוף guardrails בכל מקום עם אותן policies של Kyverno/Gatekeeper. תרכז את הזהויות (SSO ← קבוצות RBAC) ותשלח metrics/logs מכל ה-clusters ל-backend אחד עם label של <code>cluster</code> על כל סדרה.</p>
+        he: `<p><strong>אחידות של config ו-policy</strong>: drift בין clusters הוא הרוצח השקט ("זה עובד ב-prod-eu אבל לא ב-prod-us"). תחזיק מקור אחד ב-Git עם base + overlays לכל cluster (Kustomize / Helm values), תחיל דרך ApplicationSets, ותאכוף guardrails בכל מקום עם אותן policies של Kyverno/Gatekeeper. תרכז את הזהויות (SSO ← קבוצות RBAC) ותשלח metrics/logs מכל ה-clusters ל-backend אחד עם label של <code>cluster</code> על כל סדרה.</p>
 <p><strong>שדרוגים ב-cohorts</strong> (rings): אף פעם לא משדרגים את כל ה-fleet בבת אחת.</p>
 <pre>Ring 0: dev-*            → soak 2-3 days
 Ring 1: staging-*        → run e2e + load tests, soak 2 days
@@ -1176,13 +1176,13 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
 <p><strong>Overhead של עלות לכל cluster</strong> (בערך, מחירון):</p>
 <table>
 <tr><th>פריט</th><th>לכל cluster / חודש</th></tr>
-<tr><td>Control plane: ‏EKS ‏$0.10/h, ‏GKE ‏$0.10/h (קרדיט ל-cluster zonal/Autopilot אחד בחינם), ‏AKS Standard tier ‏$0.10/h</td><td>~$73</td></tr>
-<tr><td>System nodes ל-add-ons ‏(CoreDNS, ingress, Argo agent, monitoring agents, Karpenter...), למשל 3 × m6i.large</td><td>~$210</td></tr>
-<tr><td>Load balancers, ‏NAT gateways לכל AZ (כ-$32 כל אחד + דאטה), ingestion של logs/metrics</td><td>$100–$1,000+</td></tr>
+<tr><td>Control plane: EKS $0.10/h, GKE $0.10/h (קרדיט ל-cluster zonal/Autopilot אחד בחינם), AKS Standard tier $0.10/h</td><td>~$73</td></tr>
+<tr><td>System nodes ל-add-ons (CoreDNS, ingress, Argo agent, monitoring agents, Karpenter...), למשל 3 × m6i.large</td><td>~$210</td></tr>
+<tr><td>Load balancers, NAT gateways לכל AZ (כ-$32 כל אחד + דאטה), ingestion של logs/metrics</td><td>$100–$1,000+</td></tr>
 <tr><td>bin-packing פחות טוב (headroom ריק בכל cluster)</td><td>10–30% מה-compute</td></tr>
 <tr><td>אנשים: שדרוגים, אינסידנטים, on-call לכל cluster</td><td>השורה הכי גדולה</td></tr>
 </table>
-<blockquote>💡 מהשטח: צוותים שהלכו על "cluster לכל צוות" הרבה פעמים מאחדים חזרה לפחות clusters משותפים עם namespaces + policies ברגע שהם סופרים 30+ clusters בניצולת של 15%. תבחר את המספר הכי קטן של clusters שעונה על צורכי blast radius, ‏region ו-compliance – ואז תעשה אוטומציה כך שהוספת cluster תהיה זולה.</blockquote>`
+<blockquote>💡 מהשטח: צוותים שהלכו על "cluster לכל צוות" הרבה פעמים מאחדים חזרה לפחות clusters משותפים עם namespaces + policies ברגע שהם סופרים 30+ clusters בניצולת של 15%. תבחר את המספר הכי קטן של clusters שעונה על צורכי blast radius, region ו-compliance – ואז תעשה אוטומציה כך שהוספת cluster תהיה זולה.</blockquote>`
       }
     }
   ],
@@ -1195,7 +1195,7 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
   ],
   mnemonic: {
     en: "\"BRUCe\" — Blast radius, Regions, Upgrades, Compliance: the four reasons to add a cluster. If none apply, add a namespace instead.",
-    he: "\"BRUCe\" – ‏Blast radius, ‏Regions, ‏Upgrades, ‏Compliance: ארבע הסיבות להוסיף cluster. אם אף אחת לא מתקיימת – תוסיף namespace במקום."
+    he: "\"BRUCe\" – Blast radius, Regions, Upgrades, Compliance: ארבע הסיבות להוסיף cluster. אם אף אחת לא מתקיימת – תוסיף namespace במקום."
   },
   pitfalls: [
     { en: "Overlapping pod/service CIDRs across clusters — blocks ClusterMesh and routed connectivity forever, short of rebuilding clusters.", he: "pod/service CIDRs חופפים בין clusters – חוסם ClusterMesh וקישוריות routed לתמיד, אלא אם בונים את ה-clusters מחדש." },
@@ -1206,16 +1206,16 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
   interview: [
     {
       q: { en: "How would you decide between one big shared cluster and many clusters?", he: "איך היית מחליט בין cluster משותף אחד גדול להרבה clusters?" },
-      a: { en: "Start from requirements: blast radius tolerance, regions/residency, compliance isolation, upgrade risk, scale limits. Shared clusters win on utilization and ops cost; multiple clusters win on isolation and safer change. A typical answer is env × region plus a mgmt cluster, namespaces + policies for team isolation inside, and dedicated clusters only for PCI/residency or noisy-neighbor workloads like big GPU training — with everything automated (Terraform/CAPI + ApplicationSets) so cluster count is a choice, not a burden.", he: "מתחילים מהדרישות: סבילות ל-blast radius, ‏regions/residency, בידוד של compliance, סיכון בשדרוגים, מגבלות סקייל. clusters משותפים מנצחים בניצולת ובעלות תפעול; הרבה clusters מנצחים בבידוד ובשינויים בטוחים יותר. תשובה טיפוסית: סביבה × region ועוד mgmt cluster, ‏namespaces + policies לבידוד צוותים בתוכם, ו-clusters ייעודיים רק ל-PCI/residency או ל-workloads של noisy-neighbor כמו אימון GPU גדול – עם הכל באוטומציה (Terraform/CAPI + ApplicationSets) כך שמספר ה-clusters הוא בחירה ולא נטל." }
+      a: { en: "Start from requirements: blast radius tolerance, regions/residency, compliance isolation, upgrade risk, scale limits. Shared clusters win on utilization and ops cost; multiple clusters win on isolation and safer change. A typical answer is env × region plus a mgmt cluster, namespaces + policies for team isolation inside, and dedicated clusters only for PCI/residency or noisy-neighbor workloads like big GPU training — with everything automated (Terraform/CAPI + ApplicationSets) so cluster count is a choice, not a burden.", he: "מתחילים מהדרישות: סבילות ל-blast radius, regions/residency, בידוד של compliance, סיכון בשדרוגים, מגבלות סקייל. clusters משותפים מנצחים בניצולת ובעלות תפעול; הרבה clusters מנצחים בבידוד ובשינויים בטוחים יותר. תשובה טיפוסית: סביבה × region ועוד mgmt cluster, namespaces + policies לבידוד צוותים בתוכם, ו-clusters ייעודיים רק ל-PCI/residency או ל-workloads של noisy-neighbor כמו אימון GPU גדול – עם הכל באוטומציה (Terraform/CAPI + ApplicationSets) כך שמספר ה-clusters הוא בחירה ולא נטל." }
     },
     {
       q: { en: "Service A in cluster 1 must call service B in cluster 2. What are your options?", he: "Service A ב-cluster 1 צריך לקרוא ל-service B ב-cluster 2. מה האפשרויות שלך?" },
-      a: { en: "Simplest: expose B through an internal load balancer / private DNS name and call it like any external dependency. K8s-native: MCS API (ServiceExport/ServiceImport, clusterset.local DNS). CNI: Cilium ClusterMesh global services with cross-cluster NetworkPolicy. Mesh: Istio multi-primary with shared root CA and east-west gateways, giving mTLS and locality failover. Choice depends on existing CNI/mesh, need for transparent failover, and non-overlapping CIDRs.", he: "הכי פשוט: לחשוף את B דרך internal load balancer / שם DNS פרטי ולקרוא לו כמו לכל dependency חיצוני. K8s-native: ‏MCS API ‏(ServiceExport/ServiceImport, DNS של clusterset.local). ‏CNI: ‏global services של Cilium ClusterMesh עם NetworkPolicy בין clusters. ‏Mesh: ‏Istio multi-primary עם root CA משותף ו-east-west gateways, שנותן mTLS ו-failover לפי מיקום. הבחירה תלויה ב-CNI/mesh הקיים, בצורך ב-failover שקוף וב-CIDRs שלא חופפים." }
+      a: { en: "Simplest: expose B through an internal load balancer / private DNS name and call it like any external dependency. K8s-native: MCS API (ServiceExport/ServiceImport, clusterset.local DNS). CNI: Cilium ClusterMesh global services with cross-cluster NetworkPolicy. Mesh: Istio multi-primary with shared root CA and east-west gateways, giving mTLS and locality failover. Choice depends on existing CNI/mesh, need for transparent failover, and non-overlapping CIDRs.", he: "הכי פשוט: לחשוף את B דרך internal load balancer / שם DNS פרטי ולקרוא לו כמו לכל dependency חיצוני. K8s-native: MCS API (ServiceExport/ServiceImport, DNS של clusterset.local). CNI: global services של Cilium ClusterMesh עם NetworkPolicy בין clusters. Mesh: Istio multi-primary עם root CA משותף ו-east-west gateways, שנותן mTLS ו-failover לפי מיקום. הבחירה תלויה ב-CNI/mesh הקיים, בצורך ב-failover שקוף וב-CIDRs שלא חופפים." }
     }
   ],
   quiz: [
     {
-      q: { en: "Which Argo CD feature deploys the same add-ons to every cluster labeled tier=prod automatically?", he: "איזו יכולת של Argo CD פורסת את אותם add-ons לכל cluster עם label ‏tier=prod באופן אוטומטי?" },
+      q: { en: "Which Argo CD feature deploys the same add-ons to every cluster labeled tier=prod automatically?", he: "איזו יכולת של Argo CD פורסת את אותם add-ons לכל cluster עם label tier=prod באופן אוטומטי?" },
       options: [
         { en: "Sync waves", he: "Sync waves" },
         { en: "ApplicationSet with a cluster generator", he: "ApplicationSet עם cluster generator" },
@@ -1226,7 +1226,7 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
       explain: { en: "The cluster generator iterates over registered clusters matching a label selector and renders one Application per cluster.", he: "ה-cluster generator עובר על ה-clusters הרשומים שמתאימים ל-label selector ומרנדר Application אחד לכל cluster." }
     },
     {
-      q: { en: "With the MCS API, what DNS name reaches an exported Service payments in namespace billing from another cluster in the ClusterSet?", he: "עם MCS API, איזה שם DNS מגיע ל-Service מיוצא בשם payments ב-namespace ‏billing מ-cluster אחר ב-ClusterSet?" },
+      q: { en: "With the MCS API, what DNS name reaches an exported Service payments in namespace billing from another cluster in the ClusterSet?", he: "עם MCS API, איזה שם DNS מגיע ל-Service מיוצא בשם payments ב-namespace billing מ-cluster אחר ב-ClusterSet?" },
       options: [
         { en: "payments.billing.svc.cluster.local", he: "payments.billing.svc.cluster.local" },
         { en: "payments.billing.svc.clusterset.local", he: "payments.billing.svc.clusterset.local" },
@@ -1234,7 +1234,7 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
         { en: "billing.payments.mesh", he: "billing.payments.mesh" }
       ],
       answer: 1,
-      explain: { en: "cluster.local stays local to each cluster; MCS defines clusterset.local for ServiceImports spanning the ClusterSet.", he: "cluster.local נשאר מקומי לכל cluster; ‏MCS מגדיר clusterset.local בשביל ServiceImports שמתפרסים על ה-ClusterSet." }
+      explain: { en: "cluster.local stays local to each cluster; MCS defines clusterset.local for ServiceImports spanning the ClusterSet.", he: "cluster.local נשאר מקומי לכל cluster; MCS מגדיר clusterset.local בשביל ServiceImports שמתפרסים על ה-ClusterSet." }
     },
     {
       q: { en: "What's the main risk of upgrading prod-eu and prod-us on the same evening?", he: "מה הסיכון המרכזי בשדרוג prod-eu ו-prod-us באותו ערב?" },
@@ -1269,29 +1269,29 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
   { term: "kubectx", track: "kubernetes", lesson: "k8s-kubectl-power-tips",
     def: { en: "CLI (with its sibling kubens) to switch kubeconfig contexts and default namespaces in one word, with fuzzy search.", he: "CLI (יחד עם האח שלו kubens) להחלפת contexts של kubeconfig ו-namespace דיפולטי במילה אחת, עם fuzzy search." } },
   { term: "krew", track: "kubernetes", lesson: "k8s-kubectl-power-tips",
-    def: { en: "The kubectl plugin manager: kubectl krew install neat tree stern ctx ns.", he: "ה-plugin manager של kubectl: ‏kubectl krew install neat tree stern ctx ns." } },
+    def: { en: "The kubectl plugin manager: kubectl krew install neat tree stern ctx ns.", he: "ה-plugin manager של kubectl: kubectl krew install neat tree stern ctx ns." } },
   { term: "Kubernetes Event", track: "kubernetes", lesson: "k8s-events-audit",
     def: { en: "An API object recording something that happened to another object (reason, type Normal/Warning, count); kept only ~1h by default (--event-ttl), so export it.", he: "אובייקט API שמתעד משהו שקרה לאובייקט אחר (reason, סוג Normal/Warning, count); נשמר רק כשעה כברירת מחדל (--event-ttl), אז מייצאים אותו." } },
   { term: "Audit policy", track: "kubernetes", lesson: "k8s-events-audit",
-    def: { en: "Ordered rules (first match wins) telling kube-apiserver what to record per request: None, Metadata, Request or RequestResponse.", he: "חוקים מסודרים (הראשון שמתאים מנצח) שאומרים ל-kube-apiserver מה לרשום על כל בקשה: None, ‏Metadata, ‏Request או RequestResponse." } },
+    def: { en: "Ordered rules (first match wins) telling kube-apiserver what to record per request: None, Metadata, Request or RequestResponse.", he: "חוקים מסודרים (הראשון שמתאים מנצח) שאומרים ל-kube-apiserver מה לרשום על כל בקשה: None, Metadata, Request או RequestResponse." } },
   { term: "CNI", track: "kubernetes", lesson: "k8s-networking-cni",
-    def: { en: "Container Network Interface: the plugin contract kubelet/runtime call to give each pod a network namespace, an IP and routes (AWS VPC CNI, Azure CNI, Calico, Cilium).", he: "Container Network Interface: החוזה של ה-plugin שה-kubelet/runtime קוראים לו כדי לתת לכל pod ‏network namespace, ‏IP ו-routes ‏(AWS VPC CNI, Azure CNI, Calico, Cilium)." } },
+    def: { en: "Container Network Interface: the plugin contract kubelet/runtime call to give each pod a network namespace, an IP and routes (AWS VPC CNI, Azure CNI, Calico, Cilium).", he: "Container Network Interface: החוזה של ה-plugin שה-kubelet/runtime קוראים לו כדי לתת לכל pod network namespace, IP ו-routes (AWS VPC CNI, Azure CNI, Calico, Cilium)." } },
   { term: "NodeLocal DNSCache", track: "kubernetes", lesson: "k8s-networking-cni",
-    def: { en: "A DaemonSet DNS cache on each node (169.254.20.10) that bypasses conntrack and uses TCP to CoreDNS, removing the 5s DNS timeout race and cutting CoreDNS load.", he: "DaemonSet של DNS cache על כל node ‏(169.254.20.10) שעוקף את conntrack ומשתמש ב-TCP מול CoreDNS, מעלים את ה-race של timeout של 5s ב-DNS ומוריד עומס מ-CoreDNS." } },
+    def: { en: "A DaemonSet DNS cache on each node (169.254.20.10) that bypasses conntrack and uses TCP to CoreDNS, removing the 5s DNS timeout race and cutting CoreDNS load.", he: "DaemonSet של DNS cache על כל node (169.254.20.10) שעוקף את conntrack ומשתמש ב-TCP מול CoreDNS, מעלים את ה-race של timeout של 5s ב-DNS ומוריד עומס מ-CoreDNS." } },
   { term: "Prefix delegation", track: "kubernetes", lesson: "k8s-networking-cni",
-    def: { en: "AWS VPC CNI mode that assigns /28 prefixes (16 IPs) to ENI slots instead of single IPs, raising max pods per node (e.g. m5.large 29 → 110).", he: "מצב של AWS VPC CNI שמקצה prefixes של ‎/28 ‏(16 IPs) ל-slots של ENI במקום IPs בודדים, ומעלה את max pods לכל node (למשל m5.large מ-29 ל-110)." } },
+    def: { en: "AWS VPC CNI mode that assigns /28 prefixes (16 IPs) to ENI slots instead of single IPs, raising max pods per node (e.g. m5.large 29 → 110).", he: "מצב של AWS VPC CNI שמקצה prefixes של /28 (16 IPs) ל-slots של ENI במקום IPs בודדים, ומעלה את max pods לכל node (למשל m5.large מ-29 ל-110)." } },
   { term: "Indexed Job", track: "kubernetes", lesson: "k8s-jobs-cronjobs",
     def: { en: "A Job with completionMode: Indexed: each pod gets a stable JOB_COMPLETION_INDEX for static sharding, with optional per-index retry limits.", he: "Job עם completionMode: Indexed: כל pod מקבל JOB_COMPLETION_INDEX יציב בשביל sharding סטטי, עם אפשרות למגבלת ניסיונות לכל אינדקס." } },
   { term: "podFailurePolicy", track: "kubernetes", lesson: "k8s-jobs-cronjobs",
-    def: { en: "Job rules that decide per failure (exit code or pod condition) whether to FailJob, FailIndex, Ignore or Count it against backoffLimit.", he: "חוקים ב-Job שמחליטים לכל כישלון (exit code או pod condition) אם לעשות FailJob, ‏FailIndex, ‏Ignore או לספור אותו מול backoffLimit." } },
+    def: { en: "Job rules that decide per failure (exit code or pod condition) whether to FailJob, FailIndex, Ignore or Count it against backoffLimit.", he: "חוקים ב-Job שמחליטים לכל כישלון (exit code או pod condition) אם לעשות FailJob, FailIndex, Ignore או לספור אותו מול backoffLimit." } },
   { term: "Native sidecar", track: "kubernetes", lesson: "k8s-jobs-cronjobs",
     def: { en: "An init container with restartPolicy: Always: starts before the app, runs alongside it, and is stopped after the main containers exit — so Jobs can complete.", he: "init container עם restartPolicy: Always: עולה לפני האפליקציה, רץ לצידה, ונעצר אחרי שה-containers הראשיים יוצאים – כך ש-Jobs יכולים להסתיים." } },
   { term: "Cluster API", track: "kubernetes", lesson: "k8s-multi-cluster",
     def: { en: "Kubernetes sub-project that manages cluster lifecycle declaratively: clusters and machines are CRDs reconciled by a management cluster.", he: "תת-פרויקט של Kubernetes שמנהל את ה-lifecycle של clusters באופן דקלרטיבי: clusters ו-machines הם CRDs שעוברים reconcile על ידי management cluster." } },
   { term: "Multi-Cluster Services (MCS)", track: "kubernetes", lesson: "k8s-multi-cluster",
-    def: { en: "Kubernetes API (ServiceExport / ServiceImport) to share a Service across a ClusterSet, reachable at SERVICE.NAMESPACE.svc.clusterset.local.", he: "API של Kubernetes ‏(ServiceExport / ServiceImport) לשיתוף Service על פני ClusterSet, זמין ב-SERVICE.NAMESPACE.svc.clusterset.local." } },
+    def: { en: "Kubernetes API (ServiceExport / ServiceImport) to share a Service across a ClusterSet, reachable at SERVICE.NAMESPACE.svc.clusterset.local.", he: "API של Kubernetes (ServiceExport / ServiceImport) לשיתוף Service על פני ClusterSet, זמין ב-SERVICE.NAMESPACE.svc.clusterset.local." } },
   { term: "ClusterMesh", track: "kubernetes", lesson: "k8s-multi-cluster",
-    def: { en: "Cilium feature connecting clusters' networks: global services load-balanced across clusters and NetworkPolicy by identity across them. Needs non-overlapping pod CIDRs.", he: "יכולת של Cilium שמחברת את הרשתות של clusters: ‏global services עם load-balancing בין clusters ו-NetworkPolicy לפי זהות ביניהם. דורש pod CIDRs שלא חופפים." } }
+    def: { en: "Cilium feature connecting clusters' networks: global services load-balanced across clusters and NetworkPolicy by identity across them. Needs non-overlapping pod CIDRs.", he: "יכולת של Cilium שמחברת את הרשתות של clusters: global services עם load-balancing בין clusters ו-NetworkPolicy לפי זהות ביניהם. דורש pod CIDRs שלא חופפים." } }
 ].forEach(function (g) { window.INFRA.glossary.push(g); });
 
 // ---------------------------------------------------------------------------
@@ -1311,7 +1311,7 @@ Gate between rings: no SLO burn, no new Warning event types, add-on versions com
     steps: {
       s1: {
         text: t("Black Friday week, 11:20. PagerDuty: 'checkout p99 latency 5.3s (SLO 800ms)'. p50 is a healthy 120ms. CPU and memory of the checkout pods look normal. Checkout calls the payment provider (api.payments-psp.com) and two internal services on every order.",
-                "שבוע הבלאק פריידי, 11:20. PagerDuty: ‏'checkout p99 latency 5.3s (SLO 800ms)'. ה-p50 בריא – 120ms. ה-CPU וה-memory של ה-pods של checkout נראים תקינים. ‏checkout קורא לספק התשלומים (api.payments-psp.com) ולשני שירותים פנימיים בכל הזמנה."),
+                "שבוע הבלאק פריידי, 11:20. PagerDuty: 'checkout p99 latency 5.3s (SLO 800ms)'. ה-p50 בריא – 120ms. ה-CPU וה-memory של ה-pods של checkout נראים תקינים. checkout קורא לספק התשלומים (api.payments-psp.com) ולשני שירותים פנימיים בכל הזמנה."),
         data: `checkout latency (last 30m)        p50    p90    p99
 11:00                              118ms  240ms  690ms
 11:10                              121ms  310ms  5.1s
@@ -1357,7 +1357,7 @@ checkout-6b8f9d7c5-9wzlm    430m         715Mi`,
         choices: [
           c("A gap before connect, exactly 5s — check DNS resolution", "פער לפני connect, בדיוק 5s – לבדוק DNS resolution", "s3", 20,
             "Yes. 5 seconds is the default resolver timeout in glibc (options timeout:5). Something before connect() = name resolution.",
-            "כן. 5 שניות זה ה-timeout הדיפולטי של ה-resolver ב-glibc ‏(options timeout:5). משהו לפני connect() = פענוח שם."),
+            "כן. 5 שניות זה ה-timeout הדיפולטי של ה-resolver ב-glibc (options timeout:5). משהו לפני connect() = פענוח שם."),
           c("Increase the HTTP client timeout to 10s", "להעלות את ה-timeout של ה-HTTP client ל-10s", "s1b", 0,
             "The requests don't fail, they're slow. A bigger timeout hides nothing and fixes nothing.",
             "הבקשות לא נכשלות, הן איטיות. timeout גדול יותר לא מסתיר כלום ולא מתקן כלום.")
@@ -1389,7 +1389,7 @@ coredns pod CPU: 1.9 / 2 cores (limit)  ← throttled`,
         text: t("11:50. The CoreDNS restart caused a cluster-wide error spike, and after it, the same 5s latency returns. The IC is not happy.",
                 "11:50. ה-restart של CoreDNS גרם לקפיצת שגיאות בכל ה-cluster, ואחריו אותו latency של 5s חוזר. ה-IC לא מרוצה."),
         choices: [
-          c("Go back to the data: resolv.conf, NXDOMAIN rate, conntrack", "לחזור לדאטה: resolv.conf, קצב NXDOMAIN, ‏conntrack", "s4", 5,
+          c("Go back to the data: resolv.conf, NXDOMAIN rate, conntrack", "לחזור לדאטה: resolv.conf, קצב NXDOMAIN, conntrack", "s4", 5,
             "Recovering — now investigate instead of restarting.",
             "מתאושש – עכשיו לחקור במקום לעשות restart."),
           c("Restart the nodes one by one", "לעשות restart ל-nodes אחד אחד", "lose", 0,
@@ -1399,7 +1399,7 @@ coredns pod CPU: 1.9 / 2 cores (limit)  ← throttled`,
       },
       s4: {
         text: t("On a node running checkout pods you check conntrack. insert_failed is climbing. The checkout image is based on Debian (glibc), which sends A and AAAA queries in parallel from the same socket.",
-                "על node שמריץ pods של checkout אתה בודק conntrack. ‏insert_failed מטפס. ה-image של checkout מבוסס על Debian ‏(glibc), ששולח שאילתות A ו-AAAA במקביל מאותו socket."),
+                "על node שמריץ pods של checkout אתה בודק conntrack. insert_failed מטפס. ה-image של checkout מבוסס על Debian (glibc), ששולח שאילתות A ו-AAAA במקביל מאותו socket."),
         data: `$ kubectl debug node/ip-10-0-11-87.eu-west-1.compute.internal -it --image=nicolaka/netshoot -- conntrack -S
 cpu=0  found=0 invalid=412  insert=0 insert_failed=1873 drop=1873 early_drop=0 error=0
 cpu=1  found=0 invalid=398  insert=0 insert_failed=1911 drop=1911 early_drop=0 error=0
@@ -1408,7 +1408,7 @@ cpu=1  found=0 invalid=398  insert=0 insert_failed=1911 drop=1911 early_drop=0 e
         choices: [
           c("Mitigate now: set ndots:2 on checkout + scale CoreDNS; then roll out NodeLocal DNSCache", "למתן עכשיו: ndots:2 ל-checkout + להגדיל את CoreDNS; אחר כך לפרוס NodeLocal DNSCache", "s5", 25,
             "Correct layering: ndots cuts query volume ~5× immediately, more CoreDNS replicas remove throttling, and NodeLocal DNSCache removes the conntrack race for good (NOTRACK + TCP upstream).",
-            "שכבות נכונות: ndots מוריד את נפח השאילתות בערך פי 5 מיד, יותר replicas של CoreDNS מורידים את ה-throttling, ו-NodeLocal DNSCache מעלים את ה-conntrack race לתמיד (NOTRACK + ‏TCP כלפי מעלה)."),
+            "שכבות נכונות: ndots מוריד את נפח השאילתות בערך פי 5 מיד, יותר replicas של CoreDNS מורידים את ה-throttling, ו-NodeLocal DNSCache מעלים את ה-conntrack race לתמיד (NOTRACK + TCP כלפי מעלה)."),
           c("Raise nf_conntrack_max on all nodes", "להעלות את nf_conntrack_max על כל ה-nodes", "s4b", 5,
             "The table isn't full (no 'table full' in dmesg) — insert_failed here is the A/AAAA race, not capacity. It doesn't help much.",
             "הטבלה לא מלאה (אין 'table full' ב-dmesg) – ה-insert_failed כאן הוא ה-race של A/AAAA, לא קיבולת. זה לא עוזר הרבה.")
@@ -1418,7 +1418,7 @@ cpu=1  found=0 invalid=398  insert=0 insert_failed=1911 drop=1911 early_drop=0 e
         text: t("12:10. The p99 barely moved (5.2s). conntrack count is at 18% of max — capacity was never the issue.",
                 "12:10. ה-p99 כמעט לא זז (5.2s). ה-conntrack count על 18% מהמקסימום – הקיבולת אף פעם לא הייתה הבעיה."),
         choices: [
-          c("Cut the query volume and remove the race: ndots:2, scale CoreDNS, NodeLocal DNSCache", "להוריד את נפח השאילתות ולהעלים את ה-race: ‏ndots:2, להגדיל את CoreDNS, ‏NodeLocal DNSCache", "s5", 10,
+          c("Cut the query volume and remove the race: ndots:2, scale CoreDNS, NodeLocal DNSCache", "להוריד את נפח השאילתות ולהעלים את ה-race: ndots:2, להגדיל את CoreDNS, NodeLocal DNSCache", "s5", 10,
             "Now you're fixing the cause.",
             "עכשיו אתה מתקן את הסיבה."),
           c("Switch the checkout image to Alpine to change the resolver", "להחליף את ה-image של checkout ל-Alpine כדי לשנות את ה-resolver", "lose", 0,
@@ -1428,7 +1428,7 @@ cpu=1  found=0 invalid=398  insert=0 insert_failed=1911 drop=1911 early_drop=0 e
       },
       s5: {
         text: t("12:15. You patch checkout with dnsConfig ndots:2 and scale CoreDNS to 6 replicas. p99 drops to 640ms within 5 minutes; CoreDNS NXDOMAIN rate falls by 75%. NodeLocal DNSCache is rolled out to one node pool as a canary that afternoon. What do you put in the postmortem?",
-                "12:15. אתה עושה patch ל-checkout עם dnsConfig של ndots:2 ומגדיל את CoreDNS ל-6 replicas. ה-p99 יורד ל-640ms תוך 5 דקות; קצב ה-NXDOMAIN ב-CoreDNS יורד ב-75%. ‏NodeLocal DNSCache נפרס על node pool אחד כ-canary באותו אחר צהריים. מה אתה כותב ב-postmortem?"),
+                "12:15. אתה עושה patch ל-checkout עם dnsConfig של ndots:2 ומגדיל את CoreDNS ל-6 replicas. ה-p99 יורד ל-640ms תוך 5 דקות; קצב ה-NXDOMAIN ב-CoreDNS יורד ב-75%. NodeLocal DNSCache נפרס על node pool אחד כ-canary באותו אחר צהריים. מה אתה כותב ב-postmortem?"),
         data: `spec:
   template:
     spec:
@@ -1438,7 +1438,7 @@ cpu=1  found=0 invalid=398  insert=0 insert_failed=1911 drop=1911 early_drop=0 e
             value: "2"
 checkout p99: 5.3s → 640ms   CoreDNS NXDOMAIN: 32.9k/s → 8.1k/s`,
         choices: [
-          c("Action items: NodeLocal DNSCache fleet-wide, CoreDNS autoscaling (proportional), default ndots:2 via a platform policy, alerts on CoreDNS NXDOMAIN ratio and conntrack insert_failed, DNS spans in traces", "Action items: ‏NodeLocal DNSCache בכל ה-fleet, ‏autoscaling ל-CoreDNS ‏(proportional), ‏ndots:2 דיפולטי דרך policy של הפלטפורמה, התראות על יחס NXDOMAIN ב-CoreDNS ועל conntrack insert_failed, ‏spans של DNS ב-traces", "win", 20,
+          c("Action items: NodeLocal DNSCache fleet-wide, CoreDNS autoscaling (proportional), default ndots:2 via a platform policy, alerts on CoreDNS NXDOMAIN ratio and conntrack insert_failed, DNS spans in traces", "Action items: NodeLocal DNSCache בכל ה-fleet, autoscaling ל-CoreDNS (proportional), ndots:2 דיפולטי דרך policy של הפלטפורמה, התראות על יחס NXDOMAIN ב-CoreDNS ועל conntrack insert_failed, spans של DNS ב-traces", "win", 20,
             "Systemic fixes plus detection — the next team that adds an external API won't rediscover this.",
             "תיקונים מערכתיים ועוד זיהוי – הצוות הבא שיוסיף API חיצוני לא יגלה את זה מחדש."),
           c("'Root cause: DNS. Fixed.' and close it", "'Root cause: DNS. תוקן.' ולסגור", "lose", 0,
@@ -1448,12 +1448,12 @@ checkout p99: 5.3s → 640ms   CoreDNS NXDOMAIN: 32.9k/s → 8.1k/s`,
       },
       win: {
         text: t("Resolved in under an hour with a clear causal chain: ndots:5 multiplied lookups, CoreDNS got CPU-throttled, and parallel A/AAAA UDP queries lost the conntrack insert race — each loss cost the 5s resolver timeout. You fixed it in layers and made it impossible to repeat.",
-                "נפתר בפחות משעה עם שרשרת סיבתית ברורה: ‏ndots:5 הכפיל lookups, ‏CoreDNS קיבל CPU throttling, ושאילתות UDP מקבילות של A/AAAA הפסידו במרוץ ה-insert של conntrack – כל הפסד עלה timeout של 5s של ה-resolver. תיקנת בשכבות ודאגת שזה לא יחזור."),
+                "נפתר בפחות משעה עם שרשרת סיבתית ברורה: ndots:5 הכפיל lookups, CoreDNS קיבל CPU throttling, ושאילתות UDP מקבילות של A/AAAA הפסידו במרוץ ה-insert של conntrack – כל הפסד עלה timeout של 5s של ה-resolver. תיקנת בשכבות ודאגת שזה לא יחזור."),
         end: "win"
       },
       lose: {
         text: t("The incident ran for hours. The lesson: a p99 stuck at exactly 5s with a healthy p50 is a timeout fingerprint — and in Kubernetes the first suspect is DNS (ndots:5, CoreDNS throttling, the conntrack race). Trace first, then fix the cause, not the symptoms.",
-                "האינסידנט נמשך שעות. הלקח: ‏p99 שתקוע על בדיוק 5s עם p50 בריא זו טביעת אצבע של timeout – וב-Kubernetes החשוד הראשון הוא DNS ‏(ndots:5, ‏throttling ב-CoreDNS, ה-conntrack race). קודם trace, אחר כך לתקן את הסיבה, לא את הסימפטומים."),
+                "האינסידנט נמשך שעות. הלקח: p99 שתקוע על בדיוק 5s עם p50 בריא זו טביעת אצבע של timeout – וב-Kubernetes החשוד הראשון הוא DNS (ndots:5, throttling ב-CoreDNS, ה-conntrack race). קודם trace, אחר כך לתקן את הסיבה, לא את הסימפטומים."),
         end: "lose"
       }
     },
@@ -1474,7 +1474,7 @@ window.INFRA.lessons.push({
   title: { en: "Pod Networking & CNI", he: "רשת של Pods ו-CNI" },
   tldr: {
     en: "Every pod gets its own IP and can reach every other pod without NAT; the CNI plugin decides HOW (VPC IPs, overlay, BGP, eBPF). Most 'network' incidents are really IP exhaustion, DNS (ndots:5 + conntrack), MTU or a NetworkPolicy.",
-    he: "כל pod מקבל IP משלו ויכול להגיע לכל pod אחר בלי NAT; ה-CNI plugin מחליט איך (IPs מה-VPC, overlay, BGP, eBPF). רוב אינסידנטי ה'רשת' הם בעצם IPs שנגמרו, DNS ‏(ndots:5 + conntrack), ‏MTU או NetworkPolicy."
+    he: "כל pod מקבל IP משלו ויכול להגיע לכל pod אחר בלי NAT; ה-CNI plugin מחליט איך (IPs מה-VPC, overlay, BGP, eBPF). רוב אינסידנטי ה'רשת' הם בעצם IPs שנגמרו, DNS (ndots:5 + conntrack), MTU או NetworkPolicy."
   },
   analogy: {
     en: "Think of the cluster as an office campus. Kubernetes' rule: every employee (pod) has a direct phone extension and can dial anyone else directly — no switchboard operator rewriting numbers (no NAT). The CNI is the phone company that wires it: some give every desk a real city number (AWS VPC CNI), some run an internal PBX tunnelled over the city lines (overlay), some use smart routing at every desk (Cilium eBPF). And DNS is the company directory — if looking up a name takes 5 tries before the right one, every call starts with a long wait.",
@@ -1505,19 +1505,19 @@ window.INFRA.lessons.push({
 <li>Pods יכולים להגיע לכל pod אחר על כל node <strong>בלי NAT</strong> – ה-source IP שהצד המקבל רואה הוא ה-IP של ה-pod ששלח.</li>
 <li>Agents על node (kubelet, system daemons) יכולים להגיע לכל ה-pods על אותו node.</li>
 </ol>
-<p>כשה-kubelet יוצר pod sandbox, ה-container runtime קורא לבינארי של ה-<strong>CNI plugin</strong> (<code>/opt/cni/bin/</code>, הקונפיג ב-<code>/etc/cni/net.d/</code>) עם ADD: יוצר network namespace, זוג veth (צד אחד הוא <code>eth0</code> בתוך ה-pod, השני יושב על ה-host), מקצה IP ‏(IPAM), ומתכנת routes כדי שה-nodes האחרים יגיעו אליו. אם זה נכשל אתה מקבל <code>FailedCreatePodSandBox</code> וה-pod תקוע ב-<code>ContainerCreating</code>.</p>
+<p>כשה-kubelet יוצר pod sandbox, ה-container runtime קורא לבינארי של ה-<strong>CNI plugin</strong> (<code>/opt/cni/bin/</code>, הקונפיג ב-<code>/etc/cni/net.d/</code>) עם ADD: יוצר network namespace, זוג veth (צד אחד הוא <code>eth0</code> בתוך ה-pod, השני יושב על ה-host), מקצה IP (IPAM), ומתכנת routes כדי שה-nodes האחרים יגיעו אליו. אם זה נכשל אתה מקבל <code>FailedCreatePodSandBox</code> וה-pod תקוע ב-<code>ContainerCreating</code>.</p>
 <p><strong>Overlay מול native routing:</strong></p>
 <table>
-<tr><th></th><th>Overlay ‏(VXLAN / Geneve / IPIP)</th><th>Native / routed ‏(IPs מה-VPC, ‏BGP)</th></tr>
+<tr><th></th><th>Overlay (VXLAN / Geneve / IPIP)</th><th>Native / routed (IPs מה-VPC, BGP)</th></tr>
 <tr><td>IPs של Pods</td><td>מ-pod CIDR פרטי (למשל <code>10.244.0.0/16</code>) שהרשת שמתחת לא מכירה</td><td>ניתנים לניתוב ברשת שמתחת</td></tr>
-<tr><td>איך packets עוברים בין nodes</td><td>עטופים ב-UDP בין ה-IPs של ה-nodes ‏(VXLAN בפורט 8472/4789)</td><td>נשלחים כמו שהם; routes ב-VPC או BGP יודעים איפה כל pod יושב</td></tr>
+<tr><td>איך packets עוברים בין nodes</td><td>עטופים ב-UDP בין ה-IPs של ה-nodes (VXLAN בפורט 8472/4789)</td><td>נשלחים כמו שהם; routes ב-VPC או BGP יודעים איפה כל pod יושב</td></tr>
 <tr><td>מחיר</td><td>כ-50 bytes של overhead לכל packet ← MTU נמוך יותר, קצת CPU</td><td>צורך IPs אמיתיים מהרשת, דורש שיתוף פעולה מהרשת</td></tr>
 <tr><td>גישה מחוץ ל-cluster</td><td>אי אפשר להגיע ל-pods ישירות (egress עובר SNAT ל-IP של ה-node)</td><td>אפשר להגיע ל-pods ישירות מה-VPC / מה-on-prem</td></tr>
 </table>`
       }
     },
     {
-      h: { en: "The CNIs you'll meet: AWS VPC CNI, Azure CNI Overlay, Calico, Cilium", he: "ה-CNIs שתפגוש: AWS VPC CNI, ‏Azure CNI Overlay, ‏Calico, ‏Cilium" },
+      h: { en: "The CNIs you'll meet: AWS VPC CNI, Azure CNI Overlay, Calico, Cilium", he: "ה-CNIs שתפגוש: AWS VPC CNI, Azure CNI Overlay, Calico, Cilium" },
       body: {
         en: `<p><strong>AWS VPC CNI</strong> (EKS default): each pod gets a real VPC IP, as a secondary IP on an ENI attached to the node. Max pods is bounded by ENIs × IPs per ENI:</p>
 <pre>max pods = ENIs × (IPs per ENI − 1) + 2
@@ -1532,10 +1532,10 @@ m5.xlarge: 4 × (15 − 1) + 2 = 58</pre>
 <pre>max pods = ENIs × (IPs per ENI − 1) + 2
 m5.large:  3 × (10 − 1) + 2 = 29
 m5.xlarge: 4 × (15 − 1) + 2 = 58</pre>
-<p>שתי בעיות קלאסיות: (1) <strong>subnet exhaustion</strong> – ב-subnet של ‎/24 יש 251 IPs שמישים, וה-CNI גם שומר IPs "חמים" לכל node, אז קומץ nodes יכול לרוקן אותו; (2) instances קטנים מוגבלים לכ-29 pods. פתרונות: <strong>prefix delegation</strong> ‏(<code>ENABLE_PREFIX_DELEGATION=true</code>: כל slot ב-ENI מקבל ‎/28 = 16 IPs, כך ש-m5.large יכול להריץ 110 pods – אבל ה-subnet צריך בלוקים פנויים <em>רציפים</em> של ‎/28), <strong>custom networking</strong> עם secondary CIDR ל-VPC מתוך <code>100.64.0.0/10</code> רק בשביל pods, וכיוונון של <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code>.</p>
-<p><strong>Azure CNI</strong>: מצב "flat" נותן ל-pods IPs מה-VNet (אותה בעיית exhaustion). <strong>Azure CNI Overlay</strong> (ההמלצה הנוכחית) נותן ל-pods IPs מ-pod CIDR פרטי (למשל <code>192.168.0.0/16</code>, ‏‎/24 לכל node) שלא צורך מקום ב-VNet; תעבורה שיוצאת מה-cluster עוברת SNAT ל-IP של ה-node. ‏Kubenet בדרך לפרישה – תעבור ל-overlay. ‏Azure CNI Powered by Cilium מוסיף מעל את ה-dataplane של Cilium מבוסס eBPF.</p>
+<p>שתי בעיות קלאסיות: (1) <strong>subnet exhaustion</strong> – ב-subnet של /24 יש 251 IPs שמישים, וה-CNI גם שומר IPs "חמים" לכל node, אז קומץ nodes יכול לרוקן אותו; (2) instances קטנים מוגבלים לכ-29 pods. פתרונות: <strong>prefix delegation</strong> (<code>ENABLE_PREFIX_DELEGATION=true</code>: כל slot ב-ENI מקבל /28 = 16 IPs, כך ש-m5.large יכול להריץ 110 pods – אבל ה-subnet צריך בלוקים פנויים <em>רציפים</em> של /28), <strong>custom networking</strong> עם secondary CIDR ל-VPC מתוך <code>100.64.0.0/10</code> רק בשביל pods, וכיוונון של <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code>.</p>
+<p><strong>Azure CNI</strong>: מצב "flat" נותן ל-pods IPs מה-VNet (אותה בעיית exhaustion). <strong>Azure CNI Overlay</strong> (ההמלצה הנוכחית) נותן ל-pods IPs מ-pod CIDR פרטי (למשל <code>192.168.0.0/16</code>, /24 לכל node) שלא צורך מקום ב-VNet; תעבורה שיוצאת מה-cluster עוברת SNAT ל-IP של ה-node. Kubenet בדרך לפרישה – תעבור ל-overlay. Azure CNI Powered by Cilium מוסיף מעל את ה-dataplane של Cilium מבוסס eBPF.</p>
 <p><strong>Calico</strong>: native routing עם BGP (עושה peering לראוטרים ב-on-prem) או overlay של IPIP/VXLAN בעננים; מפורסם בזכות NetworkPolicy עשיר (כולל global ו-deny policies). הרבה פעמים משתמשים בו רק כ-policy engine מעל ה-VPC CNI.</p>
-<p><strong>Cilium</strong>: dataplane מבוסס eBPF. מחליף את kube-proxy, אוכף NetworkPolicy ב-L3–L7 ‏(HTTP paths, שמות DNS), נותן נראות של flows עם <strong>Hubble</strong> ‏(<code>hubble observe --verdict DROPPED</code>), תומך בהצפנה שקופה (WireGuard) וב-ClusterMesh. הוא המנוע שמאחורי GKE Dataplane V2.</p>
+<p><strong>Cilium</strong>: dataplane מבוסס eBPF. מחליף את kube-proxy, אוכף NetworkPolicy ב-L3–L7 (HTTP paths, שמות DNS), נותן נראות של flows עם <strong>Hubble</strong> (<code>hubble observe --verdict DROPPED</code>), תומך בהצפנה שקופה (WireGuard) וב-ClusterMesh. הוא המנוע שמאחורי GKE Dataplane V2.</p>
 <blockquote>💡 מהשטח: "pods תקועים ב-ContainerCreating רק ב-eu-west-1b" ב-EKS כמעט תמיד אומר שנגמרו ה-IPs ב-subnet של אותו AZ. בדיקה: <code>aws ec2 describe-subnets --query 'Subnets[].[SubnetId,AvailabilityZone,AvailableIpAddressCount]'</code>.</blockquote>`
       }
     },
@@ -1557,13 +1557,13 @@ KUBE-SEP-AAA    all   0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.
 KUBE-SEP-BBB    all   0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.50000
 KUBE-SEP-CCC    all   0.0.0.0/0  0.0.0.0/0</pre>
 <p>All NAT-based modes rely on <strong>conntrack</strong>: each connection takes a slot in the node's conntrack table (<code>nf_conntrack_max</code>, often 131072–262144). When it fills, the kernel drops new packets: <code>nf_conntrack: table full, dropping packet</code> in <code>dmesg</code>. Check <code>conntrack -S</code> for <code>insert_failed</code> and <code>drop</code>.</p>`,
-        he: `<p>ClusterIP לא קיים על אף interface – הוא חוק. ‏kube-proxy ‏(DaemonSet) עושה watch ל-Services ול-EndpointSlices ומתכנת כל node:</p>
+        he: `<p>ClusterIP לא קיים על אף interface – הוא חוק. kube-proxy (DaemonSet) עושה watch ל-Services ול-EndpointSlices ומתכנת כל node:</p>
 <table>
 <tr><th>מצב</th><th>איך</th><th>בסקייל</th></tr>
-<tr><td><code>iptables</code> (דיפולט)</td><td>שרשראות NAT: ‏<code>KUBE-SERVICES</code> → <code>KUBE-SVC-*</code> ← בחירה אקראית עם <code>--probability</code> → <code>KUBE-SEP-*</code> עם DNAT ל-IP של pod</td><td>מספר החוקים גדל עם services × endpoints; שכתוב מלא של הטבלה נהיה איטי בסביבות 10k+ services, וההתאמה לכל packet היא סדרתית.</td></tr>
+<tr><td><code>iptables</code> (דיפולט)</td><td>שרשראות NAT: <code>KUBE-SERVICES</code> → <code>KUBE-SVC-*</code> ← בחירה אקראית עם <code>--probability</code> → <code>KUBE-SEP-*</code> עם DNAT ל-IP של pod</td><td>מספר החוקים גדל עם services × endpoints; שכתוב מלא של הטבלה נהיה איטי בסביבות 10k+ services, וההתאמה לכל packet היא סדרתית.</td></tr>
 <tr><td><code>ipvs</code></td><td>load balancer של L4 בתוך ה-kernel עם hash tables; אלגוריתמים rr, lc, sh</td><td>lookup ב-O(1), אבל הוא בתהליך deprecation לטובת nftables</td></tr>
-<tr><td><code>nftables</code></td><td>היורש המודרני של מצב iptables ‏(GA ב-1.33), משתמש ב-verdict maps</td><td>עדכונים ו-lookups הרבה יותר מהירים מ-iptables</td></tr>
-<tr><td>החלפה ב-eBPF ‏(Cilium עם <code>kubeProxyReplacement=true</code>)</td><td>load balancing ברמת ה-socket: מתרגם את ה-ClusterIP בזמן <code>connect()</code>, בלי NAT לכל packet</td><td>בלי kube-proxy בכלל; הביצועים והנראות הכי טובים</td></tr>
+<tr><td><code>nftables</code></td><td>היורש המודרני של מצב iptables (GA ב-1.33), משתמש ב-verdict maps</td><td>עדכונים ו-lookups הרבה יותר מהירים מ-iptables</td></tr>
+<tr><td>החלפה ב-eBPF (Cilium עם <code>kubeProxyReplacement=true</code>)</td><td>load balancing ברמת ה-socket: מתרגם את ה-ClusterIP בזמן <code>connect()</code>, בלי NAT לכל packet</td><td>בלי kube-proxy בכלל; הביצועים והנראות הכי טובים</td></tr>
 </table>
 <pre># see what kube-proxy built for a service (iptables mode)
 sudo iptables -t nat -L KUBE-SVC-ABCDEF123 -n
@@ -1571,11 +1571,11 @@ target          prot  source     destination
 KUBE-SEP-AAA    all   0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.33333
 KUBE-SEP-BBB    all   0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.50000
 KUBE-SEP-CCC    all   0.0.0.0/0  0.0.0.0/0</pre>
-<p>כל המצבים מבוססי ה-NAT נשענים על <strong>conntrack</strong>: כל connection תופס slot בטבלת ה-conntrack של ה-node ‏(<code>nf_conntrack_max</code>, בדרך כלל 131072–262144). כשהיא מתמלאת, ה-kernel זורק packets חדשים: <code>nf_conntrack: table full, dropping packet</code> ב-<code>dmesg</code>. תבדוק <code>conntrack -S</code> לחיפוש <code>insert_failed</code> ו-<code>drop</code>.</p>`
+<p>כל המצבים מבוססי ה-NAT נשענים על <strong>conntrack</strong>: כל connection תופס slot בטבלת ה-conntrack של ה-node (<code>nf_conntrack_max</code>, בדרך כלל 131072–262144). כשהיא מתמלאת, ה-kernel זורק packets חדשים: <code>nf_conntrack: table full, dropping packet</code> ב-<code>dmesg</code>. תבדוק <code>conntrack -S</code> לחיפוש <code>insert_failed</code> ו-<code>drop</code>.</p>`
       }
     },
     {
-      h: { en: "CoreDNS, ndots:5 and NodeLocal DNSCache", he: "CoreDNS, ‏ndots:5 ו-NodeLocal DNSCache" },
+      h: { en: "CoreDNS, ndots:5 and NodeLocal DNSCache", he: "CoreDNS, ndots:5 ו-NodeLocal DNSCache" },
       body: {
         en: `<p>Every pod's <code>/etc/resolv.conf</code> looks like this:</p>
 <pre>nameserver 172.20.0.10          # the kube-dns Service (CoreDNS)
@@ -1613,7 +1613,7 @@ api.stripe.com.cluster.local               A + AAAA  → NXDOMAIN
 api.stripe.com.eu-west-1.compute.internal  A + AAAA  → NXDOMAIN (forwarded upstream!)
 api.stripe.com                             A + AAAA  → answer
 = 10 queries instead of 2</pre>
-<p>זה קיים כדי ששמות קצרים כמו <code>payments</code> או <code>payments.billing</code> ייפתרו. אבל כל קריאה חיצונית משלמת פי 5 עומס DNS, ו-CoreDNS מעביר את שאילתות הזבל שהוא לא authoritative עליהן ל-resolver של ה-VPC ‏(AWS מגביל אותו ל-<strong>1024 packets/s לכל ENI</strong>). פתרונות, מהזול ליקר:</p>
+<p>זה קיים כדי ששמות קצרים כמו <code>payments</code> או <code>payments.billing</code> ייפתרו. אבל כל קריאה חיצונית משלמת פי 5 עומס DNS, ו-CoreDNS מעביר את שאילתות הזבל שהוא לא authoritative עליהן ל-resolver של ה-VPC (AWS מגביל אותו ל-<strong>1024 packets/s לכל ENI</strong>). פתרונות, מהזול ליקר:</p>
 <ul>
 <li>להשתמש ב-FQDN עם נקודה בסוף להוסטים חיצוניים: <code>api.stripe.com.</code> – בלי search list בכלל.</li>
 <li>להוריד את ndots לכל workload:
@@ -1623,10 +1623,10 @@ api.stripe.com                             A + AAAA  → answer
       - name: ndots
         value: "2"</pre>
 (שמות פנימיים עדיין עובדים כ-<code>payments</code> או <code>payments.billing.svc.cluster.local</code>).</li>
-<li>להגדיל את CoreDNS ‏(cluster-proportional-autoscaler) ולהשאיר את ה-plugin של <code>cache</code> דלוק (דיפולט 30s).</li>
-<li><strong>NodeLocal DNSCache</strong>: ‏DaemonSet שמאזין על IP מסוג link-local ‏(<code>169.254.20.10</code>) על כל node; ה-pods שואלים את ה-cache המקומי, ו-misses הולכים ל-CoreDNS ב-<strong>TCP</strong>. הוא עוקף את conntrack ל-DNS ‏(חוקי NOTRACK) – וזה הורג את ה-<strong>conntrack race</strong> הידוע: ‏glibc שולח A ו-AAAA במקביל מאותו UDP socket, אחד ה-inserts ל-conntrack מפסיד במרוץ, ה-packet נזרק וה-resolver מחכה ל-<strong>timeout של 5 שניות</strong>. זו החתימה הקלאסית של "latency אקראי של 5s". ‏(workaround שעובד רק ב-glibc הוא <code>options single-request-reopen</code>; ‏musl/Alpine מתעלם ממנו.)</li>
+<li>להגדיל את CoreDNS (cluster-proportional-autoscaler) ולהשאיר את ה-plugin של <code>cache</code> דלוק (דיפולט 30s).</li>
+<li><strong>NodeLocal DNSCache</strong>: DaemonSet שמאזין על IP מסוג link-local (<code>169.254.20.10</code>) על כל node; ה-pods שואלים את ה-cache המקומי, ו-misses הולכים ל-CoreDNS ב-<strong>TCP</strong>. הוא עוקף את conntrack ל-DNS (חוקי NOTRACK) – וזה הורג את ה-<strong>conntrack race</strong> הידוע: glibc שולח A ו-AAAA במקביל מאותו UDP socket, אחד ה-inserts ל-conntrack מפסיד במרוץ, ה-packet נזרק וה-resolver מחכה ל-<strong>timeout של 5 שניות</strong>. זו החתימה הקלאסית של "latency אקראי של 5s". (workaround שעובד רק ב-glibc הוא <code>options single-request-reopen</code>; musl/Alpine מתעלם ממנו.)</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: אם ב-p99 latency יש קפיצות חשודות של בדיוק +5s או +10s – תחשוב על DNS timeouts לפני שאתה חושב על האפליקציה. תבדוק את המטריקות של CoreDNS: ‏<code>coredns_dns_responses_total{rcode="NXDOMAIN"}</code> שגדול בהרבה מ-NOERROR זו טביעת האצבע של ndots.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אם ב-p99 latency יש קפיצות חשודות של בדיוק +5s או +10s – תחשוב על DNS timeouts לפני שאתה חושב על האפליקציה. תבדוק את המטריקות של CoreDNS: <code>coredns_dns_responses_total{rcode="NXDOMAIN"}</code> שגדול בהרבה מ-NOERROR זו טביעת האצבע של ndots.</blockquote>`
       }
     },
     {
@@ -1653,7 +1653,7 @@ kubectl debug node/ip-10-0-11-87... -it --image=nicolaka/netshoot -- tcpdump -ni
 # 7. CNI health
 kubectl get pods -n kube-system -l k8s-app=aws-node     # or cilium / calico-node</pre>
 <blockquote>💡 Real world: "works from my pod, times out from theirs" is almost always a NetworkPolicy. Once ANY policy selects a pod for ingress, everything not explicitly allowed is denied — including traffic from the ingress controller and Prometheus.</blockquote>`,
-        he: `<p><strong>MTU:</strong> ‏VXLAN מוסיף 50 bytes, אז ברשת של 1500 bytes ה-MTU של ה-pod חייב להיות 1450 ‏(WireGuard: בערך 1420). אם ה-MTU של ה-CNI לא נכון, packets קטנים עוברים וגדולים מתים בשקט: health checks עוברים, <code>curl</code> לעמוד קטן עובד, אבל TLS handshakes עם cert chains גדולים או תשובות API גדולות נתקעים. AWS תומך ב-9001 ‏(jumbo frames) בתוך VPC, אבל מסלולים דרך האינטרנט, VPN או חלק מה-peering הם 1500. בודקים עם "don't fragment":</p>
+        he: `<p><strong>MTU:</strong> VXLAN מוסיף 50 bytes, אז ברשת של 1500 bytes ה-MTU של ה-pod חייב להיות 1450 (WireGuard: בערך 1420). אם ה-MTU של ה-CNI לא נכון, packets קטנים עוברים וגדולים מתים בשקט: health checks עוברים, <code>curl</code> לעמוד קטן עובד, אבל TLS handshakes עם cert chains גדולים או תשובות API גדולות נתקעים. AWS תומך ב-9001 (jumbo frames) בתוך VPC, אבל מסלולים דרך האינטרנט, VPN או חלק מה-peering הם 1500. בודקים עם "don't fragment":</p>
 <pre>ping -M do -s 1422 10.0.42.17     # 1422 + 28 header = 1450
 ping: local error: message too long, mtu=1450   # shows the real limit</pre>
 <p><strong>סולם התחקור</strong> – תרים pod של ארגז כלים (<code>nicolaka/netshoot</code> כולל dig, curl, tcpdump, mtr, iperf3) ותטפס שלב אחד בכל פעם:</p>
@@ -1683,31 +1683,31 @@ kubectl get pods -n kube-system -l k8s-app=aws-node     # or cilium / calico-nod
     { cmd: "kubectl run tmp --rm -it --image=nicolaka/netshoot -- dig +search +showsearch google.com", what: { en: "Watch every search-suffix query fail before the real one succeeds.", he: "תראה כל שאילתה עם search suffix נכשלת לפני שהאמיתית מצליחה." } },
     { cmd: "kubectl get endpointslices -A -l kubernetes.io/service-name=<svc>", what: { en: "Confirm a Service has ready endpoints before blaming the network.", he: "תוודא של-Service יש endpoints מוכנים לפני שאתה מאשים את הרשת." } },
     { cmd: "kubectl get nodes -o custom-columns=NAME:.metadata.name,MAXPODS:.status.allocatable.pods", what: { en: "See max pods per node — on EKS without prefix delegation it's the ENI formula.", he: "תראה max pods לכל node – ב-EKS בלי prefix delegation זו נוסחת ה-ENI." } },
-    { cmd: "kubectl -n kube-system get configmap coredns -o yaml", what: { en: "Read the Corefile: cache, forward, health and any stub domains.", he: "תקרא את ה-Corefile: ‏cache, ‏forward, ‏health ו-stub domains אם יש." } }
+    { cmd: "kubectl -n kube-system get configmap coredns -o yaml", what: { en: "Read the Corefile: cache, forward, health and any stub domains.", he: "תקרא את ה-Corefile: cache, forward, health ו-stub domains אם יש." } }
   ],
   mnemonic: {
     en: "\"IP, DNS, MTU, Policy\" — the four usual suspects, in that order: out of IPs, ndots/conntrack DNS, packets too big, a NetworkPolicy denying it.",
-    he: "\"IP, DNS, MTU, Policy\" – ארבעת החשודים הקבועים, לפי הסדר: נגמרו IPs, ‏DNS עם ndots/conntrack, ‏packets גדולים מדי, NetworkPolicy שחוסם."
+    he: "\"IP, DNS, MTU, Policy\" – ארבעת החשודים הקבועים, לפי הסדר: נגמרו IPs, DNS עם ndots/conntrack, packets גדולים מדי, NetworkPolicy שחוסם."
   },
   pitfalls: [
-    { en: "Sizing EKS node subnets as /24 with the VPC CNI — you run out of IPs long before CPU. Plan /19 or larger per AZ for pods, or use prefix delegation / a 100.64.0.0/10 secondary CIDR.", he: "לתכנן subnets של nodes ב-EKS כ-‎/24 עם ה-VPC CNI – ה-IPs נגמרים הרבה לפני ה-CPU. תתכנן ‎/19 ומעלה לכל AZ בשביל pods, או תשתמש ב-prefix delegation / ב-secondary CIDR מתוך 100.64.0.0/10." },
+    { en: "Sizing EKS node subnets as /24 with the VPC CNI — you run out of IPs long before CPU. Plan /19 or larger per AZ for pods, or use prefix delegation / a 100.64.0.0/10 secondary CIDR.", he: "לתכנן subnets של nodes ב-EKS כ-/24 עם ה-VPC CNI – ה-IPs נגמרים הרבה לפני ה-CPU. תתכנן /19 ומעלה לכל AZ בשביל pods, או תשתמש ב-prefix delegation / ב-secondary CIDR מתוך 100.64.0.0/10." },
     { en: "Ignoring ndots:5 for chatty services calling external APIs — 5× DNS load, NXDOMAIN storms and upstream resolver throttling.", he: "להתעלם מ-ndots:5 בשירותים פטפטנים שקוראים ל-APIs חיצוניים – פי 5 עומס DNS, סערות NXDOMAIN ו-throttling ב-resolver שמעל." },
-    { en: "Using Alpine (musl) and expecting resolv.conf tweaks like single-request-reopen to work — musl ignores them; use NodeLocal DNSCache instead.", he: "להשתמש ב-Alpine ‏(musl) ולצפות ש-tweaks כמו single-request-reopen יעבדו – musl מתעלם מהם; תשתמש ב-NodeLocal DNSCache במקום." },
+    { en: "Using Alpine (musl) and expecting resolv.conf tweaks like single-request-reopen to work — musl ignores them; use NodeLocal DNSCache instead.", he: "להשתמש ב-Alpine (musl) ולצפות ש-tweaks כמו single-request-reopen יעבדו – musl מתעלם מהם; תשתמש ב-NodeLocal DNSCache במקום." },
     { en: "Adding a default-deny NetworkPolicy without allowing DNS egress to kube-system on UDP/TCP 53 — every pod in the namespace instantly 'loses the network'.", he: "להוסיף NetworkPolicy של default-deny בלי לאפשר egress של DNS ל-kube-system על UDP/TCP 53 – כל pod ב-namespace 'מאבד את הרשת' מיד." }
   ],
   interview: [
     {
       q: { en: "Users see random +5s latency on calls to an external API from Kubernetes. What do you suspect and how do you prove it?", he: "משתמשים רואים latency אקראי של +5s בקריאות ל-API חיצוני מתוך Kubernetes. במה אתה חושד ואיך אתה מוכיח?" },
-      a: { en: "DNS: ndots:5 turns each lookup into ~10 queries, and parallel A/AAAA queries over one UDP socket hit a conntrack insert race — a dropped packet means waiting out the resolver's 5s timeout. Proof: traces show the gap before connect; the CoreDNS NXDOMAIN rate is far above NOERROR; conntrack -S shows insert_failed rising on nodes. Fix: ndots 2 or trailing-dot FQDNs, NodeLocal DNSCache (no conntrack, TCP upstream), scale CoreDNS, and connection reuse in the client.", he: "DNS: ‏ndots:5 הופך כל lookup לכ-10 שאילתות, ושאילתות A/AAAA מקבילות על אותו UDP socket נתקלות ב-conntrack insert race – packet שנזרק אומר לחכות ל-timeout של 5s של ה-resolver. הוכחה: traces מראים את הפער לפני ה-connect; קצב ה-NXDOMAIN ב-CoreDNS הרבה מעל NOERROR; ‏conntrack -S מראה insert_failed עולה על ה-nodes. תיקון: ndots 2 או FQDN עם נקודה בסוף, ‏NodeLocal DNSCache ‏(בלי conntrack, ‏TCP כלפי מעלה), להגדיל את CoreDNS, ו-connection reuse בצד ה-client." }
+      a: { en: "DNS: ndots:5 turns each lookup into ~10 queries, and parallel A/AAAA queries over one UDP socket hit a conntrack insert race — a dropped packet means waiting out the resolver's 5s timeout. Proof: traces show the gap before connect; the CoreDNS NXDOMAIN rate is far above NOERROR; conntrack -S shows insert_failed rising on nodes. Fix: ndots 2 or trailing-dot FQDNs, NodeLocal DNSCache (no conntrack, TCP upstream), scale CoreDNS, and connection reuse in the client.", he: "DNS: ndots:5 הופך כל lookup לכ-10 שאילתות, ושאילתות A/AAAA מקבילות על אותו UDP socket נתקלות ב-conntrack insert race – packet שנזרק אומר לחכות ל-timeout של 5s של ה-resolver. הוכחה: traces מראים את הפער לפני ה-connect; קצב ה-NXDOMAIN ב-CoreDNS הרבה מעל NOERROR; conntrack -S מראה insert_failed עולה על ה-nodes. תיקון: ndots 2 או FQDN עם נקודה בסוף, NodeLocal DNSCache (בלי conntrack, TCP כלפי מעלה), להגדיל את CoreDNS, ו-connection reuse בצד ה-client." }
     },
     {
       q: { en: "Overlay vs native routing — when would you pick each?", he: "Overlay מול native routing – מתי תבחר בכל אחד?" },
-      a: { en: "Native (AWS VPC CNI, Azure CNI flat, Calico BGP) when pods must be reachable from the VPC/on-prem, for best performance and simple debugging — but it consumes routable IPs, so you need big subnets or prefix delegation. Overlay (Azure CNI Overlay, Cilium/Calico VXLAN) when IP space is scarce or the network team can't route pod CIDRs — the cost is ~50B of overhead (lower MTU) and SNAT on egress, so external systems see node IPs.", he: "Native ‏(AWS VPC CNI, Azure CNI flat, Calico BGP) כשצריך להגיע ל-pods מה-VPC/on-prem, בשביל הביצועים הכי טובים ו-debugging פשוט – אבל זה צורך IPs שניתנים לניתוב, אז צריך subnets גדולים או prefix delegation. ‏Overlay ‏(Azure CNI Overlay, Cilium/Calico VXLAN) כשמרחב ה-IPs דל או שצוות הרשת לא יכול לנתב pod CIDRs – המחיר הוא כ-50B של overhead ‏(MTU נמוך יותר) ו-SNAT ב-egress, כך שמערכות חיצוניות רואות IPs של nodes." }
+      a: { en: "Native (AWS VPC CNI, Azure CNI flat, Calico BGP) when pods must be reachable from the VPC/on-prem, for best performance and simple debugging — but it consumes routable IPs, so you need big subnets or prefix delegation. Overlay (Azure CNI Overlay, Cilium/Calico VXLAN) when IP space is scarce or the network team can't route pod CIDRs — the cost is ~50B of overhead (lower MTU) and SNAT on egress, so external systems see node IPs.", he: "Native (AWS VPC CNI, Azure CNI flat, Calico BGP) כשצריך להגיע ל-pods מה-VPC/on-prem, בשביל הביצועים הכי טובים ו-debugging פשוט – אבל זה צורך IPs שניתנים לניתוב, אז צריך subnets גדולים או prefix delegation. Overlay (Azure CNI Overlay, Cilium/Calico VXLAN) כשמרחב ה-IPs דל או שצוות הרשת לא יכול לנתב pod CIDRs – המחיר הוא כ-50B של overhead (MTU נמוך יותר) ו-SNAT ב-egress, כך שמערכות חיצוניות רואות IPs של nodes." }
     }
   ],
   quiz: [
     {
-      q: { en: "With ndots:5 and 4 search domains, how many DNS queries can a single lookup of api.stripe.com cause (A + AAAA)?", he: "עם ndots:5 ו-4 search domains, כמה שאילתות DNS יכול לגרום lookup אחד של api.stripe.com ‏(A + AAAA)?" },
+      q: { en: "With ndots:5 and 4 search domains, how many DNS queries can a single lookup of api.stripe.com cause (A + AAAA)?", he: "עם ndots:5 ו-4 search domains, כמה שאילתות DNS יכול לגרום lookup אחד של api.stripe.com (A + AAAA)?" },
       options: [
         { en: "2", he: "2" },
         { en: "4", he: "4" },
@@ -1718,7 +1718,7 @@ kubectl get pods -n kube-system -l k8s-app=aws-node     # or cilium / calico-nod
       explain: { en: "2 dots < 5, so each of the 4 search suffixes is tried first (4 × 2 = 8 NXDOMAIN queries), then the absolute name (2 more) = 10.", he: "2 נקודות < 5, אז כל אחד מ-4 ה-search suffixes מנוסה קודם (4 × 2 = 8 שאילתות NXDOMAIN), ואז השם המוחלט (עוד 2) = 10." }
     },
     {
-      q: { en: "On EKS with the default VPC CNI, how many pods can an m5.large (3 ENIs, 10 IPs each) run without prefix delegation?", he: "ב-EKS עם ה-VPC CNI הדיפולטי, כמה pods יכול להריץ m5.large ‏(3 ENIs, ‏10 IPs לכל אחד) בלי prefix delegation?" },
+      q: { en: "On EKS with the default VPC CNI, how many pods can an m5.large (3 ENIs, 10 IPs each) run without prefix delegation?", he: "ב-EKS עם ה-VPC CNI הדיפולטי, כמה pods יכול להריץ m5.large (3 ENIs, 10 IPs לכל אחד) בלי prefix delegation?" },
       options: [
         { en: "110", he: "110" },
         { en: "30", he: "30" },
@@ -1748,7 +1748,7 @@ kubectl get pods -n kube-system -l k8s-app=aws-node     # or cilium / calico-nod
         { en: "It disables AAAA queries", he: "הוא מבטל שאילתות AAAA" }
       ],
       answer: 1,
-      explain: { en: "Pods talk to a local IP covered by NOTRACK rules, so parallel A/AAAA packets don't race in conntrack; misses go upstream over TCP. It also caches, cutting CoreDNS load.", he: "ה-pods מדברים עם IP מקומי שמכוסה בחוקי NOTRACK, כך ש-packets מקבילים של A/AAAA לא מתחרים ב-conntrack; ‏misses הולכים למעלה ב-TCP. הוא גם עושה cache, מה שמוריד עומס מ-CoreDNS." }
+      explain: { en: "Pods talk to a local IP covered by NOTRACK rules, so parallel A/AAAA packets don't race in conntrack; misses go upstream over TCP. It also caches, cutting CoreDNS load.", he: "ה-pods מדברים עם IP מקומי שמכוסה בחוקי NOTRACK, כך ש-packets מקבילים של A/AAAA לא מתחרים ב-conntrack; misses הולכים למעלה ב-TCP. הוא גם עושה cache, מה שמוריד עומס מ-CoreDNS." }
     }
   ],
   related: ["k8s-services", "net-dns", "k8s-security-policy", "staff-ebpf-cilium", "net-troubleshooting", "net-vpc"]

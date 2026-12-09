@@ -22,7 +22,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Schema, resolvers, and where GraphQL fits next to REST and gRPC", he: "Schema, ‏resolver-ים, ואיפה GraphQL עומד ליד REST ו-gRPC" },
+      h: { en: "Schema, resolvers, and where GraphQL fits next to REST and gRPC", he: "Schema, resolver-ים, ואיפה GraphQL עומד ליד REST ו-gRPC" },
       body: {
         en: `<p>A GraphQL server is two things: a <strong>schema</strong> (SDL — the typed contract) and <strong>resolvers</strong> (one function per field that knows how to fetch it). The executor walks the query tree and calls a resolver for every field of every object — that per-field execution is the source of both its flexibility and its production problems.</p>
 <pre>type Query {
@@ -50,7 +50,7 @@ const resolvers = {
 <tr><td>Status codes</td><td>meaningful</td><td>mostly 200 + <code>errors[]</code></td><td>rich status codes</td></tr>
 <tr><td>Best at</td><td>public APIs, CRUD, caching</td><td>many UI clients aggregating many services</td><td>service-to-service, streaming, low latency</td></tr></table>
 <blockquote>💡 Real world: the classic production shape is gRPC or REST <em>between</em> services and a single GraphQL layer (a BFF or a federated gateway) <em>at the edge</em>, facing web and mobile clients. GraphQL is a client-facing aggregation layer, not a replacement for your internal RPC.</blockquote>`,
-        he: `<p>שרת GraphQL הוא שני דברים: <strong>schema</strong> (‏SDL — החוזה עם הטיפוסים) ו-<strong>resolver-ים</strong> (פונקציה לכל שדה שיודעת להביא אותו). ה-executor עובר על עץ ה-query וקורא ל-resolver עבור כל שדה של כל אובייקט — וההרצה הזאת ברמת השדה היא המקור גם לגמישות וגם לבעיות בפרודקשן.</p>
+        he: `<p>שרת GraphQL הוא שני דברים: <strong>schema</strong> (SDL — החוזה עם הטיפוסים) ו-<strong>resolver-ים</strong> (פונקציה לכל שדה שיודעת להביא אותו). ה-executor עובר על עץ ה-query וקורא ל-resolver עבור כל שדה של כל אובייקט — וההרצה הזאת ברמת השדה היא המקור גם לגמישות וגם לבעיות בפרודקשן.</p>
 <pre>type Query {
   order(id: ID!): Order
   orders(first: Int = 20, after: String): OrderConnection!
@@ -70,11 +70,11 @@ const resolvers = {
 };</pre>
 <table><tr><th></th><th>REST</th><th>GraphQL</th><th>gRPC</th></tr>
 <tr><td>חוזה</td><td>OpenAPI (אופציונלי)</td><td>SDL schema (חובה, עם introspection)</td><td>.proto (חובה)</td></tr>
-<tr><td>Transport</td><td>HTTP verbs ו-URLs</td><td>בדרך כלל <code>POST /graphql</code> אחד</td><td>HTTP/2, ‏protobuf בינארי</td></tr>
+<tr><td>Transport</td><td>HTTP verbs ו-URLs</td><td>בדרך כלל <code>POST /graphql</code> אחד</td><td>HTTP/2, protobuf בינארי</td></tr>
 <tr><td>צורת התשובה</td><td>השרת מחליט</td><td>הלקוח מחליט בכל query</td><td>השרת מחליט</td></tr>
-<tr><td>HTTP caching</td><td>מובנה (GET, ‏ETag, ‏CDN)</td><td>קשה (צריך GET ו-persisted queries)</td><td>אין</td></tr>
+<tr><td>HTTP caching</td><td>מובנה (GET, ETag, CDN)</td><td>קשה (צריך GET ו-persisted queries)</td><td>אין</td></tr>
 <tr><td>Status codes</td><td>בעלי משמעות</td><td>בעיקר 200 ו-<code>errors[]</code></td><td>status codes עשירים</td></tr>
-<tr><td>הכי טוב ל</td><td>API ציבורי, CRUD, caching</td><td>הרבה לקוחות UI שמאגדים הרבה services</td><td>service-to-service, ‏streaming, ‏latency נמוך</td></tr></table>
+<tr><td>הכי טוב ל</td><td>API ציבורי, CRUD, caching</td><td>הרבה לקוחות UI שמאגדים הרבה services</td><td>service-to-service, streaming, latency נמוך</td></tr></table>
 <blockquote>💡 מהשטח: הצורה הקלאסית בפרודקשן היא gRPC או REST <em>בין</em> ה-services, ושכבת GraphQL אחת (BFF או gateway מפודרל) <em>בקצה</em>, מול לקוחות web ומובייל. GraphQL הוא שכבת אגרגציה מול הלקוח, לא תחליף ל-RPC הפנימי שלך.</blockquote>`
       }
     },
@@ -114,7 +114,7 @@ function createLoaders(db) {
   };
 }</pre>
 <p>התוצאה: 50 הזמנות עם לקוחות = 2 queries במקום 51. שני כללים בחוזה שוברים אנשים: פונקציית ה-batch חייבת להחזיר מערך <strong>באותו אורך ובאותו סדר</strong> כמו המפתחות (להחזיר <code>null</code> או Error לחסרים), וה-loader-ים חייבים להיות <strong>לכל request</strong> — DataLoader גלובלי שומר ב-cache את ה-data של משתמש A ומגיש אותו למשתמש B.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-traces, ‏N+1 נראה כמו מדרגות של 50 spans זהים וקצרים של DB תחת operation אחד של GraphQL. תוסיף בדיקה ב-CI שמריצה את 20 ה-operations המובילים מול DB של טסטים ונכשלת אם מספר ה-SQL statements עולה — היא תופסת את ה-resolver שמישהו הוסיף בלי loader.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ב-traces, N+1 נראה כמו מדרגות של 50 spans זהים וקצרים של DB תחת operation אחד של GraphQL. תוסיף בדיקה ב-CI שמריצה את 20 ה-operations המובילים מול DB של טסטים ונכשלת אם מספר ה-SQL statements עולה — היא תופסת את ה-resolver שמישהו הוסיף בלי loader.</blockquote>`
       }
     },
     {
@@ -146,7 +146,7 @@ const armor = new ApolloArmor({
 <ul><li><strong>Depth limit</strong>: לדחות queries עמוקים מ-10-15 רמות בערך. זול וגס.</li>
 <li><strong>ניתוח cost / complexity</strong>: לפני ההרצה מחשבים עלות מה-AST — כל שדה אובייקט עולה 1, שדות רשימה מוכפלים בארגומנט <code>first</code>/<code>limit</code> — ודוחים מעל תקציב (למשל 1,000 נקודות). ה-API של GitHub עושה את זה: מגבלה של 500,000 nodes לקריאה ו-5,000 נקודות לשעה. ה-Admin API של Shopify משתמש ב-calculated cost עם leaky bucket ומחזיר אותו ב-<code>extensions.cost</code>.</li>
 <li><strong>Pagination חובה</strong>: כל שדה רשימה דורש <code>first</code> עם מקסימום (למשל 100). אין רשימות בלי גבול.</li>
-<li><strong>Persisted queries / allowlist</strong>: בזמן ה-build מחלצים את ה-queries של הלקוח ורושמים אותם לפי hash; בפרודקשן השרת מקבל רק hash-ים מוכרים. Queries שרירותיים הופכים לבלתי אפשריים לאפליקציות שלך. (APQ — ‏Automatic Persisted Queries — היא אופטימיזציה של <em>caching</em>, לא אבטחה: היא רושמת כל query בפעם הראשונה שהיא רואה אותו.)</li>
+<li><strong>Persisted queries / allowlist</strong>: בזמן ה-build מחלצים את ה-queries של הלקוח ורושמים אותם לפי hash; בפרודקשן השרת מקבל רק hash-ים מוכרים. Queries שרירותיים הופכים לבלתי אפשריים לאפליקציות שלך. (APQ — Automatic Persisted Queries — היא אופטימיזציה של <em>caching</em>, לא אבטחה: היא רושמת כל query בפעם הראשונה שהיא רואה אותו.)</li>
 <li><strong>Timeouts ומגבלות</strong>: timeout ל-request (למשל 10 שניות), מקסימום aliases (batching דרך aliases כמו <code>a1: login(...) a2: login(...)</code> עוקף rate limits), מקסימום tokens, לבטל מערכים של batch, ולכבות introspection בפרודקשן ל-API פרטי.</li></ul>
 <pre>// GraphQL Armor (Envelop / Apollo / Yoga plugin) — typical prod config
 const armor = new ApolloArmor({
@@ -157,7 +157,7 @@ const armor = new ApolloArmor({
   maxDirectives: { n: 50 },
   blockFieldSuggestion: { enabled: true }   // no "Did you mean ...?" schema leaks
 });</pre>
-<blockquote>💡 מהשטח: תעשה rate limit לפי <em>עלות</em>, לא לפי מספר requests. ‏100 requests לדקה לא אומר כלום כשבקשה אחת שווה נקודה אחת ואחרת 50,000.</blockquote>`
+<blockquote>💡 מהשטח: תעשה rate limit לפי <em>עלות</em>, לא לפי מספר requests. 100 requests לדקה לא אומר כלום כשבקשה אחת שווה נקודה אחת ואחרת 50,000.</blockquote>`
       }
     },
     {
@@ -178,7 +178,7 @@ const armor = new ApolloArmor({
 <p>Consequences: your load balancer's 5xx rate says nothing about GraphQL health — you must count <code>errors[]</code> by <code>extensions.code</code>. Many teams also model expected business errors as types in the schema (<code>union PlaceOrderResult = Order | OutOfStock | PaymentDeclined</code>) and keep <code>errors[]</code> for unexpected failures. The GraphQL-over-HTTP spec allows 4xx/5xx with <code>application/graphql-response+json</code> when the whole request fails (parse/validation errors → 400).</p>
 <blockquote>⚠️ Production tip: never put raw exception messages or stack traces in <code>errors[].message</code> — mask unexpected errors to "Internal error" plus a request id, and log the details server-side.</blockquote>`,
         he: `<p><strong>למה HTTP caching נשבר:</strong> כל operation הוא <code>POST /graphql</code> עם ה-query ב-body — CDN-ים ודפדפנים לא שומרים POST ב-cache, וה-URL זהה לכל query. שלוש שכבות פותרות את זה בדרכים שונות:</p>
-<ul><li><strong>Cache מנורמל בצד הלקוח</strong> (Apollo Client, ‏Relay, ‏urql Graphcache): מפרק תשובות לאובייקטים לפי מפתח <code>__typename:id</code>, כך שעדכון של <code>Order:42</code> ב-query אחד מעדכן כל מסך שמציג אותו. דורש שכל type יחשוף <code>id</code> יציב.</li>
+<ul><li><strong>Cache מנורמל בצד הלקוח</strong> (Apollo Client, Relay, urql Graphcache): מפרק תשובות לאובייקטים לפי מפתח <code>__typename:id</code>, כך שעדכון של <code>Order:42</code> ב-query אחד מעדכן כל מסך שמציג אותו. דורש שכל type יחשוף <code>id</code> יציב.</li>
 <li><strong>Caching ב-CDN עם GET ו-persisted queries</strong>: שולחים <code>GET /graphql?extensions={"persistedQuery":{"version":1,"sha256Hash":"ecf4..."}}&amp;variables={"id":"42"}</code>. עכשיו ה-URL קצר ויציב, ה-CDN יכול להשתמש בו כמפתח, והשרת קובע <code>Cache-Control</code> — בדרך כלל ה-<code>maxAge</code> המינימלי מכל השדות בתשובה (ב-Apollo זה <code>@cacheControl(maxAge: 60)</code>; כל שדה שמסומן <code>scope: PRIVATE</code> הופך את כל התשובה ל-private).</li>
 <li><strong>בצד השרת</strong>: DataLoader לכל request, ועוד cache משותף (Redis) ברמת ה-resolver או ה-data source לישויות חמות.</li></ul>
 <p><strong>מודל השגיאות:</strong> תשובת GraphQL היא בדרך כלל <code>HTTP 200</code> גם כשחלקים נכשלו. הצלחה חלקית היא פיצ'ר — שדה אחד שבור לא אמור להשאיר את כל המסך ריק:</p>
@@ -189,7 +189,7 @@ const armor = new ApolloArmor({
                 "path": ["order", "customer"],
                 "extensions": { "code": "UPSTREAM_UNAVAILABLE", "retryable": true } } ]
 }</pre>
-<p>ההשלכות: שיעור ה-5xx של ה-load balancer לא אומר כלום על הבריאות של GraphQL — אתה חייב לספור את <code>errors[]</code> לפי <code>extensions.code</code>. הרבה צוותים גם ממדלים שגיאות עסקיות צפויות כ-types ב-schema ‏(<code>union PlaceOrderResult = Order | OutOfStock | PaymentDeclined</code>) ומשאירים את <code>errors[]</code> לכישלונות לא צפויים. ה-spec של GraphQL-over-HTTP מאפשר 4xx/5xx עם <code>application/graphql-response+json</code> כשכל ה-request נכשל (שגיאות parse או validation מחזירות 400).</p>
+<p>ההשלכות: שיעור ה-5xx של ה-load balancer לא אומר כלום על הבריאות של GraphQL — אתה חייב לספור את <code>errors[]</code> לפי <code>extensions.code</code>. הרבה צוותים גם ממדלים שגיאות עסקיות צפויות כ-types ב-schema (<code>union PlaceOrderResult = Order | OutOfStock | PaymentDeclined</code>) ומשאירים את <code>errors[]</code> לכישלונות לא צפויים. ה-spec של GraphQL-over-HTTP מאפשר 4xx/5xx עם <code>application/graphql-response+json</code> כשכל ה-request נכשל (שגיאות parse או validation מחזירות 400).</p>
 <blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תכניס הודעות exception גולמיות או stack traces ל-<code>errors[].message</code> — תמסך שגיאות לא צפויות ל-"Internal error" יחד עם request id, ותכתוב את הפרטים ללוג בצד השרת.</blockquote>`
       }
     },
@@ -211,7 +211,7 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
 <p><strong>Auth per field:</strong> authenticate once at the gateway (JWT → context), but authorize <em>in the graph</em>, because the same <code>Customer.email</code> is reachable from <code>order.customer</code>, <code>search</code>, <code>node(id:)</code>... Put the check on the field or the type (a directive like <code>@auth(requires: SUPPORT)</code> or <code>@requiresScopes</code> in Federation 2.5+), or better in the data layer the resolver calls, so every path is covered.</p>
 <p><strong>Observability:</strong> a single <code>POST /graphql</code> p99 is useless — it mixes a 5 ms <code>viewer</code> query with a 3 s report. Label metrics by <strong>operation name</strong> (require clients to name operations, reject anonymous ones), record per-resolver timings (Apollo usage reporting, OpenTelemetry spans for resolvers above a threshold — a span for every scalar field adds massive overhead), and track <code>errors[]</code> by code and path.</p>
 <blockquote>💡 Real world: the most useful single dashboard for a GraphQL gateway is "top operations by total time (count × p50)" — it tells you which query to optimize first, and it is impossible to build from HTTP-level metrics.</blockquote>`,
-        he: `<p><strong>Federation</strong> מפצל graph אחד בין צוותים. כל service מחזיק <em>subgraph</em>; שלב composition בונה את ה-schema של ה-<em>supergraph</em>; ו-router ‏(Apollo Router שכתוב ב-Rust, או חלופות פתוחות כמו Cosmo Router או Hive Gateway) מתכנן כל query ומפזר אותו ל-subgraph-ים.</p>
+        he: `<p><strong>Federation</strong> מפצל graph אחד בין צוותים. כל service מחזיק <em>subgraph</em>; שלב composition בונה את ה-schema של ה-<em>supergraph</em>; ו-router (Apollo Router שכתוב ב-Rust, או חלופות פתוחות כמו Cosmo Router או Hive Gateway) מתכנן כל query ומפזר אותו ל-subgraph-ים.</p>
 <pre># orders subgraph                         # customers subgraph
 type Order @key(fields: "id") {           type Customer @key(fields: "id") {
   id: ID!                                   id: ID!
@@ -223,8 +223,8 @@ type Customer @key(fields: "id") {        # the router calls
 <pre>rover supergraph compose --config supergraph.yaml &gt; supergraph.graphql
 rover subgraph check my-graph@prod --name orders --schema orders.graphql   # breaking-change check vs real traffic</pre>
 <p>הערך האמיתי הוא schema checks מול operations שהוקלטו: ה-CI נכשל אם שדה שאתה רוצה להסיר שימש לקוח כלשהו ב-7 הימים האחרונים.</p>
-<p><strong>הרשאות לכל שדה:</strong> עושים authentication פעם אחת ב-gateway ‏(JWT לתוך ה-context), אבל authorization עושים <em>בתוך ה-graph</em>, כי לאותו <code>Customer.email</code> אפשר להגיע מ-<code>order.customer</code>, מ-<code>search</code>, מ-<code>node(id:)</code>... שים את הבדיקה על השדה או על ה-type (directive כמו <code>@auth(requires: SUPPORT)</code> או <code>@requiresScopes</code> ב-Federation 2.5 ומעלה), או עדיף בשכבת ה-data שה-resolver קורא לה, כך שכל מסלול מכוסה.</p>
-<p><strong>Observability:</strong> ‏p99 אחד של <code>POST /graphql</code> חסר תועלת — הוא מערבב query של <code>viewer</code> ב-5 ms עם דוח של 3 שניות. תתייג metrics לפי <strong>operation name</strong> (תחייב לקוחות לתת שם ל-operations ותדחה אנונימיים), תמדוד זמנים לכל resolver ‏(Apollo usage reporting, או spans של OpenTelemetry ל-resolver-ים מעל סף — span לכל שדה scalar מוסיף overhead עצום), ותספור את <code>errors[]</code> לפי code ו-path.</p>
+<p><strong>הרשאות לכל שדה:</strong> עושים authentication פעם אחת ב-gateway (JWT לתוך ה-context), אבל authorization עושים <em>בתוך ה-graph</em>, כי לאותו <code>Customer.email</code> אפשר להגיע מ-<code>order.customer</code>, מ-<code>search</code>, מ-<code>node(id:)</code>... שים את הבדיקה על השדה או על ה-type (directive כמו <code>@auth(requires: SUPPORT)</code> או <code>@requiresScopes</code> ב-Federation 2.5 ומעלה), או עדיף בשכבת ה-data שה-resolver קורא לה, כך שכל מסלול מכוסה.</p>
+<p><strong>Observability:</strong> p99 אחד של <code>POST /graphql</code> חסר תועלת — הוא מערבב query של <code>viewer</code> ב-5 ms עם דוח של 3 שניות. תתייג metrics לפי <strong>operation name</strong> (תחייב לקוחות לתת שם ל-operations ותדחה אנונימיים), תמדוד זמנים לכל resolver (Apollo usage reporting, או spans של OpenTelemetry ל-resolver-ים מעל סף — span לכל שדה scalar מוסיף overhead עצום), ותספור את <code>errors[]</code> לפי code ו-path.</p>
 <blockquote>💡 מהשטח: ה-dashboard הבודד הכי שימושי ל-gateway של GraphQL הוא "ה-operations המובילים לפי זמן כולל (count × p50)" — הוא אומר לך איזה query לייעל קודם, ואי אפשר לבנות אותו מ-metrics ברמת HTTP.</blockquote>`
       }
     },
@@ -237,12 +237,12 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
 <li><strong>File upload/download and big binary payloads</strong>: use pre-signed URLs; multipart uploads over GraphQL are a CSRF and complexity headache.</li>
 <li><strong>Bulk exports / analytics</strong>: a 2 M-row export doesn't belong in a JSON response tree; return a job id and a file.</li></ul>
 <p>GraphQL earns its cost when you have <strong>many clients</strong> (web, iOS, Android, partners) with different data needs over <strong>many backend services</strong>, and a team willing to own the gateway as a product.</p>`,
-        he: `<ul><li><strong>קריאות service-to-service</strong>: אתה שולט בשני הצדדים; gRPC נותן deadlines, ‏streaming, קידוד בינארי ותפעול פשוט יותר.</li>
-<li><strong>API ציבורי שרובו קריאות ו-cache</strong> (קטלוגים, תוכן): ‏REST עם CDN ו-ETag פשוט יותר ומקבל caching בחינם.</li>
-<li><strong>לקוח אחד וכמה מסכים</strong>: BFF קטן עם endpoints של REST שתפורים למסכים האלה עולה פחות מ-schema, ‏gateway, ניתוח עלות וכלים ל-persisted queries.</li>
+        he: `<ul><li><strong>קריאות service-to-service</strong>: אתה שולט בשני הצדדים; gRPC נותן deadlines, streaming, קידוד בינארי ותפעול פשוט יותר.</li>
+<li><strong>API ציבורי שרובו קריאות ו-cache</strong> (קטלוגים, תוכן): REST עם CDN ו-ETag פשוט יותר ומקבל caching בחינם.</li>
+<li><strong>לקוח אחד וכמה מסכים</strong>: BFF קטן עם endpoints של REST שתפורים למסכים האלה עולה פחות מ-schema, gateway, ניתוח עלות וכלים ל-persisted queries.</li>
 <li><strong>העלאה והורדה של קבצים ו-payloads בינאריים גדולים</strong>: תשתמש ב-pre-signed URLs; העלאות multipart דרך GraphQL הן כאב ראש של CSRF ומורכבות.</li>
 <li><strong>Exports גדולים ואנליטיקה</strong>: export של 2 מיליון שורות לא שייך לעץ תשובה של JSON; תחזיר job id וקובץ.</li></ul>
-<p>GraphQL מצדיק את המחיר שלו כשיש לך <strong>הרבה לקוחות</strong> (web, ‏iOS, ‏Android, שותפים) עם צרכי data שונים מעל <strong>הרבה services</strong> בבקאנד, וצוות שמוכן להחזיק את ה-gateway כמוצר.</p>`
+<p>GraphQL מצדיק את המחיר שלו כשיש לך <strong>הרבה לקוחות</strong> (web, iOS, Android, שותפים) עם צרכי data שונים מעל <strong>הרבה services</strong> בבקאנד, וצוות שמוכן להחזיק את ה-gateway כמוצר.</p>`
       }
     }
   ],
@@ -261,7 +261,7 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
      Postgres            gRPC svc           Redis / ES`,
   handsOn: [
     { cmd: `curl -s https://api.example.com/graphql -H 'content-type: application/json' -d '{"query":"query OrderPage($id: ID!){ order(id:$id){ id status } }","variables":{"id":"42"},"operationName":"OrderPage"}'`,
-      what: { en: "A raw GraphQL call: one POST with query, variables and an operation name. Look at the 200 + data/errors shape.", he: "קריאת GraphQL גולמית: ‏POST אחד עם query, ‏variables ו-operation name. תסתכל על הצורה של 200 עם data ו-errors." } },
+      what: { en: "A raw GraphQL call: one POST with query, variables and an operation name. Look at the 200 + data/errors shape.", he: "קריאת GraphQL גולמית: POST אחד עם query, variables ו-operation name. תסתכל על הצורה של 200 עם data ו-errors." } },
     { cmd: `curl -s -X POST https://api.example.com/graphql -H 'content-type: application/json' -d '{"query":"{ __schema { types { name } } }"}' | jq '.data.__schema.types | length'`,
       what: { en: "Check whether introspection is open in production. For a private API it should be disabled.", he: "תבדוק אם introspection פתוח בפרודקשן. ל-API פרטי הוא צריך להיות כבוי." } },
     { cmd: `curl -sG https://api.example.com/graphql --data-urlencode 'extensions={"persistedQuery":{"version":1,"sha256Hash":"<sha256 of query>"}}' --data-urlencode 'variables={"id":"42"}' -D - -o /dev/null | grep -i -E 'cache-control|age|x-cache'`,
@@ -271,19 +271,19 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
   ],
   mnemonic: {
     en: "\"LCD-FAO\": Loaders per request, Cost limits, Don't trust POST caching (persist + GET), Federate by team, Authorize per field, Observe per operation.",
-    he: "\"LCD-FAO\": ‏Loaders לכל request, ‏Cost limits, ‏Don't trust POST caching (persist + GET), ‏Federate לפי צוות, ‏Authorize לכל שדה, ‏Observe לפי operation."
+    he: "\"LCD-FAO\": Loaders לכל request, Cost limits, Don't trust POST caching (persist + GET), Federate לפי צוות, Authorize לכל שדה, Observe לפי operation."
   },
   pitfalls: [
     { en: "A global (shared) DataLoader instance: it caches across requests and leaks one user's data to another. Create loaders in the per-request context.", he: "מופע DataLoader גלובלי ומשותף: הוא שומר cache בין requests ומדליף data של משתמש אחד לאחר. תיצור loader-ים ב-context של כל request." },
-    { en: "Only a depth limit: a depth-3 query with first: 1000 on each list is still a billion objects. You need cost analysis that multiplies by list sizes.", he: "רק depth limit: ‏query בעומק 3 עם first: 1000 על כל רשימה זה עדיין מיליארד אובייקטים. צריך ניתוח עלות שמכפיל בגודל הרשימות." },
+    { en: "Only a depth limit: a depth-3 query with first: 1000 on each list is still a billion objects. You need cost analysis that multiplies by list sizes.", he: "רק depth limit: query בעומק 3 עם first: 1000 על כל רשימה זה עדיין מיליארד אובייקטים. צריך ניתוח עלות שמכפיל בגודל הרשימות." },
     { en: "Alerting on HTTP 5xx: GraphQL failures come back as 200 with errors[]. Alert on errors by extensions.code and operation name.", he: "התראות על HTTP 5xx: כישלונות של GraphQL חוזרים כ-200 עם errors[]. תתריע על שגיאות לפי extensions.code ו-operation name." },
-    { en: "Authorizing only in the resolver of the top-level query: the same sensitive field is reachable through other paths (node(id:), search, nested objects).", he: "Authorization רק ב-resolver של ה-query העליון: לאותו שדה רגיש אפשר להגיע דרך מסלולים אחרים (node(id:), ‏search, אובייקטים מקוננים)." }
+    { en: "Authorizing only in the resolver of the top-level query: the same sensitive field is reachable through other paths (node(id:), search, nested objects).", he: "Authorization רק ב-resolver של ה-query העליון: לאותו שדה רגיש אפשר להגיע דרך מסלולים אחרים (node(id:), search, אובייקטים מקוננים)." }
   ],
   interview: [
     { q: { en: "How do you stop a malicious client from sending an expensive GraphQL query?", he: "איך אתה מונע מלקוח זדוני לשלוח query יקר ב-GraphQL?" },
-      a: { en: "Layers: persisted-query allowlist for first-party clients (arbitrary queries rejected), static cost analysis multiplying list sizes with a per-request budget and per-client cost-based rate limit, depth/alias/token limits, mandatory pagination with max page size, request timeouts and DB statement timeouts, and per-operation monitoring to spot new expensive shapes.", he: "שכבות: allowlist של persisted queries ללקוחות שלך (queries שרירותיים נדחים), ניתוח עלות סטטי שמכפיל בגודל רשימות עם תקציב לכל request ו-rate limit לפי עלות לכל לקוח, מגבלות על עומק, ‏aliases ו-tokens, ‏pagination חובה עם גודל עמוד מקסימלי, ‏timeouts ל-request ו-statement timeout ב-DB, ומוניטורינג לפי operation כדי לזהות צורות יקרות חדשות." } },
+      a: { en: "Layers: persisted-query allowlist for first-party clients (arbitrary queries rejected), static cost analysis multiplying list sizes with a per-request budget and per-client cost-based rate limit, depth/alias/token limits, mandatory pagination with max page size, request timeouts and DB statement timeouts, and per-operation monitoring to spot new expensive shapes.", he: "שכבות: allowlist של persisted queries ללקוחות שלך (queries שרירותיים נדחים), ניתוח עלות סטטי שמכפיל בגודל רשימות עם תקציב לכל request ו-rate limit לפי עלות לכל לקוח, מגבלות על עומק, aliases ו-tokens, pagination חובה עם גודל עמוד מקסימלי, timeouts ל-request ו-statement timeout ב-DB, ומוניטורינג לפי operation כדי לזהות צורות יקרות חדשות." } },
     { q: { en: "Why is caching harder in GraphQL than REST, and how do you get CDN caching anyway?", he: "למה caching קשה יותר ב-GraphQL מאשר ב-REST, ואיך בכל זאת מקבלים caching ב-CDN?" },
-      a: { en: "Queries go as POST to one URL, so URL-keyed HTTP caches can't help, and a response mixes fields with different freshness. Fix: persisted queries sent as GET (short stable URL = hash + variables), with the server computing Cache-Control as the minimum maxAge across fields and marking responses private if any field is user-specific. On the client, a normalized cache keyed by __typename:id.", he: "ה-queries נשלחים כ-POST ל-URL אחד, אז caches שממפתחים לפי URL לא עוזרים, ותשובה מערבבת שדות עם רעננות שונה. הפתרון: persisted queries שנשלחים כ-GET ‏(URL קצר ויציב = hash ועוד variables), כשהשרת מחשב Cache-Control כ-maxAge המינימלי מכל השדות ומסמן private אם שדה כלשהו ספציפי למשתמש. בצד הלקוח: cache מנורמל לפי __typename:id." } }
+      a: { en: "Queries go as POST to one URL, so URL-keyed HTTP caches can't help, and a response mixes fields with different freshness. Fix: persisted queries sent as GET (short stable URL = hash + variables), with the server computing Cache-Control as the minimum maxAge across fields and marking responses private if any field is user-specific. On the client, a normalized cache keyed by __typename:id.", he: "ה-queries נשלחים כ-POST ל-URL אחד, אז caches שממפתחים לפי URL לא עוזרים, ותשובה מערבבת שדות עם רעננות שונה. הפתרון: persisted queries שנשלחים כ-GET (URL קצר ויציב = hash ועוד variables), כשהשרת מחשב Cache-Control כ-maxAge המינימלי מכל השדות ומסמן private אם שדה כלשהו ספציפי למשתמש. בצד הלקוח: cache מנורמל לפי __typename:id." } }
   ],
   quiz: [
     { q: { en: "A query for 100 posts with their authors issues 101 SQL queries. What is the standard GraphQL fix?", he: "Query של 100 פוסטים עם הכותבים שלהם מריץ 101 שאילתות SQL. מה הפתרון הסטנדרטי ב-GraphQL?" },
@@ -293,7 +293,7 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
         { en: "A depth limit of 2", he: "Depth limit של 2" },
         { en: "Switch the endpoint to GET", he: "להעביר את ה-endpoint ל-GET" }
       ], answer: 1,
-      explain: { en: "The cost is 100 round trips, not a missing index. DataLoader collects all load() calls in the same tick and issues one batch, turning 101 queries into 2.", he: "המחיר הוא 100 הלוך-חזור, לא index חסר. ‏DataLoader אוסף את כל קריאות ה-load() באותו tick ושולח batch אחד, כך ש-101 queries הופכים ל-2." } },
+      explain: { en: "The cost is 100 round trips, not a missing index. DataLoader collects all load() calls in the same tick and issues one batch, turning 101 queries into 2.", he: "המחיר הוא 100 הלוך-חזור, לא index חסר. DataLoader אוסף את כל קריאות ה-load() באותו tick ושולח batch אחד, כך ש-101 queries הופכים ל-2." } },
     { q: { en: "Your GraphQL gateway shows 0.01% HTTP 5xx, but users report broken screens. Most likely why?", he: "ה-gateway של GraphQL מראה 0.01% של HTTP 5xx, אבל משתמשים מדווחים על מסכים שבורים. מה הסיבה הסבירה?" },
       options: [
         { en: "The CDN is hiding errors", he: "ה-CDN מסתיר שגיאות" },
@@ -301,10 +301,10 @@ rover subgraph check my-graph@prod --name orders --schema orders.graphql   # bre
         { en: "DataLoader is swallowing exceptions", he: "ה-DataLoader בולע exceptions" },
         { en: "Introspection is disabled", he: "Introspection כבוי" }
       ], answer: 1,
-      explain: { en: "GraphQL's error model returns 200 with data plus errors[]. Health must be measured by counting errors by code/path/operation, not by HTTP status.", he: "מודל השגיאות של GraphQL מחזיר 200 עם data ועוד errors[]. צריך למדוד בריאות לפי ספירת שגיאות לפי code, ‏path ו-operation, לא לפי HTTP status." } },
+      explain: { en: "GraphQL's error model returns 200 with data plus errors[]. Health must be measured by counting errors by code/path/operation, not by HTTP status.", he: "מודל השגיאות של GraphQL מחזיר 200 עם data ועוד errors[]. צריך למדוד בריאות לפי ספירת שגיאות לפי code, path ו-operation, לא לפי HTTP status." } },
     { q: { en: "Which control actually prevents arbitrary queries from your own mobile app's API?", he: "איזה מנגנון באמת מונע queries שרירותיים מה-API של אפליקציית המובייל שלך?" },
       options: [
-        { en: "Automatic Persisted Queries (APQ)", he: "Automatic Persisted Queries ‏(APQ)" },
+        { en: "Automatic Persisted Queries (APQ)", he: "Automatic Persisted Queries (APQ)" },
         { en: "Disabling introspection", he: "לכבות introspection" },
         { en: "A persisted-query allowlist registered at build time, rejecting unknown hashes", he: "Allowlist של persisted queries שנרשם בזמן build ודוחה hash-ים לא מוכרים" },
         { en: "A normalized client cache", he: "Cache מנורמל בצד הלקוח" }
@@ -343,7 +343,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What Wasm is: sandboxed bytecode, WASI and the component model", he: "מה זה Wasm: ‏bytecode מבודד, ‏WASI וה-component model" },
+      h: { en: "What Wasm is: sandboxed bytecode, WASI and the component model", he: "מה זה Wasm: bytecode מבודד, WASI וה-component model" },
       body: {
         en: `<p><strong>WebAssembly</strong> is a compact binary instruction format for a stack-based virtual machine. You compile Rust, C/C++, Go (TinyGo or Go 1.21+ <code>GOOS=wasip1</code>), Zig or C# to a <code>.wasm</code> module; a runtime (V8, Wasmtime, WasmEdge, Wasmer) validates it and JIT/AOT-compiles it to native code.</p>
 <p>Its security model is what makes it interesting for infra:</p>
@@ -364,12 +364,12 @@ world auth-plugin {
   export verifier;
 }</pre>
 <blockquote>💡 Real world: Solomon Hykes (Docker co-founder) tweeted in 2019 that if Wasm+WASI had existed in 2008, they wouldn't have needed to create Docker. It's not a container replacement yet — but for small, untrusted, fast-starting code, it's the better sandbox.</blockquote>`,
-        he: `<p><strong>WebAssembly</strong> הוא פורמט הוראות בינארי קומפקטי למכונה וירטואלית מבוססת stack. מקמפלים Rust, ‏C/C++, ‏Go ‏(TinyGo או Go 1.21 ומעלה עם <code>GOOS=wasip1</code>), ‏Zig או C# למודול <code>.wasm</code>; ‏runtime ‏(V8, ‏Wasmtime, ‏WasmEdge, ‏Wasmer) מאמת אותו ומקמפל אותו ב-JIT או AOT לקוד native.</p>
+        he: `<p><strong>WebAssembly</strong> הוא פורמט הוראות בינארי קומפקטי למכונה וירטואלית מבוססת stack. מקמפלים Rust, C/C++, Go (TinyGo או Go 1.21 ומעלה עם <code>GOOS=wasip1</code>), Zig או C# למודול <code>.wasm</code>; runtime (V8, Wasmtime, WasmEdge, Wasmer) מאמת אותו ומקמפל אותו ב-JIT או AOT לקוד native.</p>
 <p>מודל האבטחה הוא מה שהופך אותו למעניין בתשתיות:</p>
 <ul><li><strong>Linear memory</strong>: מודול רואה רק מערך בתים משלו עם בדיקת גבולות. הוא לא יכול לקרוא את הזיכרון של ה-host או של instance אחר.</li>
 <li><strong>אין הרשאות ברירת מחדל</strong>: למודול אין syscalls בכלל. הוא יכול לקרוא רק לפונקציות שה-host עושה להן <em>import</em> במפורש — בלי קבצים, sockets או שעון אלא אם נתנו לו (אבטחה מבוססת capabilities).</li>
 <li><strong>Validation דטרמיניסטי</strong>: ה-control flow מובנה, אז ה-runtime מאמת את כל המודול לפני שהוא מריץ הוראה אחת.</li></ul>
-<p><strong>WASI</strong> הוא סט סטנדרטי של ממשקי מערכת ל-Wasm מחוץ לדפדפן. ‏WASI Preview 1 ‏(<code>wasip1</code>) היה דומה ל-POSIX (קבצים, שעונים, random). ‏<strong>WASI 0.2</strong> ‏(Preview 2, שוחרר בינואר 2024) בנוי על ה-<strong>component model</strong>: מודולים שמתוארים בממשקים עם טיפוסים ב-<strong>WIT</strong>, כך ש-component ב-Rust ו-component ב-Python יכולים לקרוא אחד לשני עם טיפוסים עשירים (strings, ‏records, ‏lists) בלי לשתף זיכרון.</p>
+<p><strong>WASI</strong> הוא סט סטנדרטי של ממשקי מערכת ל-Wasm מחוץ לדפדפן. WASI Preview 1 (<code>wasip1</code>) היה דומה ל-POSIX (קבצים, שעונים, random). <strong>WASI 0.2</strong> (Preview 2, שוחרר בינואר 2024) בנוי על ה-<strong>component model</strong>: מודולים שמתוארים בממשקים עם טיפוסים ב-<strong>WIT</strong>, כך ש-component ב-Rust ו-component ב-Python יכולים לקרוא אחד לשני עם טיפוסים עשירים (strings, records, lists) בלי לשתף זיכרון.</p>
 <pre>// world.wit — the contract a component exports/imports
 package acme:auth@1.0.0;
 
@@ -382,11 +382,11 @@ world auth-plugin {
   import wasi:clocks/wall-clock@0.2.0;   // the only capability granted
   export verifier;
 }</pre>
-<blockquote>💡 מהשטח: ‏Solomon Hykes (ממייסדי Docker) צייץ ב-2019 שאם Wasm ו-WASI היו קיימים ב-2008, לא היו צריכים להמציא את Docker. זה עדיין לא תחליף ל-containers — אבל לקוד קטן, לא אמין ושעולה מהר, זה ה-sandbox הטוב יותר.</blockquote>`
+<blockquote>💡 מהשטח: Solomon Hykes (ממייסדי Docker) צייץ ב-2019 שאם Wasm ו-WASI היו קיימים ב-2008, לא היו צריכים להמציא את Docker. זה עדיין לא תחליף ל-containers — אבל לקוד קטן, לא אמין ושעולה מהר, זה ה-sandbox הטוב יותר.</blockquote>`
       }
     },
     {
-      h: { en: "Server-side Wasm: Wasmtime, Spin, wasmCloud", he: "Wasm בצד השרת: ‏Wasmtime, ‏Spin, ‏wasmCloud" },
+      h: { en: "Server-side Wasm: Wasmtime, Spin, wasmCloud", he: "Wasm בצד השרת: Wasmtime, Spin, wasmCloud" },
       body: {
         en: `<p><strong>Wasmtime</strong> (Bytecode Alliance) is the reference runtime: Cranelift compiler, WASI 0.2, used inside Fastly, Spin, and many plugin hosts. Instantiating a pre-compiled module takes on the order of <strong>microseconds</strong> — so you can create a fresh, isolated instance <em>per request</em> and throw it away afterward. No warm pool, no state leaking between requests.</p>
 <p><strong>Spin</strong> (Fermyon, a CNCF sandbox project) is a framework for HTTP/event-driven Wasm microservices:</p>
@@ -412,8 +412,8 @@ key_value_stores = ["default"]</pre>
 <tr><td>Isolation</td><td>kernel namespaces/cgroups (shared kernel)</td><td>language VM sandbox + capabilities</td></tr>
 <tr><td>Portability</td><td>per CPU arch (amd64/arm64 images)</td><td>one binary for any arch</td></tr>
 <tr><td>Ecosystem</td><td>everything runs</td><td>no threads in most runtimes yet, limited libraries, no fork/exec</td></tr></table>`,
-        he: `<p><strong>Wasmtime</strong> ‏(Bytecode Alliance) הוא ה-runtime המרכזי: קומפיילר Cranelift, ‏WASI 0.2, ומשמש בתוך Fastly, ‏Spin והרבה plugin hosts. יצירת instance ממודול שכבר קומפל לוקחת סדר גודל של <strong>מיקרו-שניות</strong> — אז אפשר ליצור instance טרי ומבודד <em>לכל request</em> ולזרוק אותו אחר כך. בלי warm pool, בלי state שדולף בין requests.</p>
-<p><strong>Spin</strong> ‏(Fermyon, פרויקט sandbox ב-CNCF) הוא framework ל-microservices של Wasm מבוססי HTTP ו-events:</p>
+        he: `<p><strong>Wasmtime</strong> (Bytecode Alliance) הוא ה-runtime המרכזי: קומפיילר Cranelift, WASI 0.2, ומשמש בתוך Fastly, Spin והרבה plugin hosts. יצירת instance ממודול שכבר קומפל לוקחת סדר גודל של <strong>מיקרו-שניות</strong> — אז אפשר ליצור instance טרי ומבודד <em>לכל request</em> ולזרוק אותו אחר כך. בלי warm pool, בלי state שדולף בין requests.</p>
+<p><strong>Spin</strong> (Fermyon, פרויקט sandbox ב-CNCF) הוא framework ל-microservices של Wasm מבוססי HTTP ו-events:</p>
 <pre>$ spin new -t http-rust hello &amp;&amp; cd hello
 $ spin build          # cargo build --target wasm32-wasip1 → ~2 MB .wasm
 $ spin up             # Serving http://127.0.0.1:3000
@@ -429,7 +429,7 @@ component = "hello"
 source = "target/wasm32-wasip1/release/hello.wasm"
 allowed_outbound_hosts = ["https://api.stripe.com"]   # capability: nothing else is reachable
 key_value_stores = ["default"]</pre>
-<p><strong>wasmCloud</strong> ‏(CNCF incubating) לוקח זווית אחרת: components מצהירים <em>מה</em> הם צריכים (key-value store, ‏HTTP, ‏messaging) דרך ממשקי WIT, ו-<em>providers</em> שמחוברים בזמן ה-deploy מחליטים <em>איך</em> ‏(Redis או NATS KV), על פני lattice של hosts בעננים וב-edge שונים.</p>
+<p><strong>wasmCloud</strong> (CNCF incubating) לוקח זווית אחרת: components מצהירים <em>מה</em> הם צריכים (key-value store, HTTP, messaging) דרך ממשקי WIT, ו-<em>providers</em> שמחוברים בזמן ה-deploy מחליטים <em>איך</em> (Redis או NATS KV), על פני lattice של hosts בעננים וב-edge שונים.</p>
 <table><tr><th></th><th>Linux container</th><th>Wasm component</th></tr>
 <tr><td>גודל artifact</td><td>image של 20-500 MB</td><td>0.5-10 MB</td></tr>
 <tr><td>Cold start</td><td>~100 ms עד שניות</td><td>מיקרו-שניות עד מילישניות בודדות</td></tr>
@@ -439,7 +439,7 @@ key_value_stores = ["default"]</pre>
       }
     },
     {
-      h: { en: "Edge platforms compared: isolates, Wasm, and Lambda@Edge", he: "השוואת פלטפורמות edge: ‏isolates, ‏Wasm ו-Lambda@Edge" },
+      h: { en: "Edge platforms compared: isolates, Wasm, and Lambda@Edge", he: "השוואת פלטפורמות edge: isolates, Wasm ו-Lambda@Edge" },
       body: {
         en: `<p><strong>V8 isolates</strong> (Cloudflare Workers, Deno Deploy, Vercel's edge runtime) run thousands of tenants inside one process: each isolate has its own heap and globals, but they share the engine. Creating one takes ~5 ms and a few MB, versus a container or microVM per function. Cloudflare also pre-warms the isolate during the TLS handshake, using the SNI, so the cold start is often hidden entirely.</p>
 <table><tr><th>Platform</th><th>Runtime</th><th>Where it runs</th><th>Key limits (typical, check current docs)</th></tr>
@@ -450,15 +450,15 @@ key_value_stores = ["default"]</pre>
 <tr><td>Deno Deploy / Vercel edge</td><td>V8 isolates</td><td>global PoPs</td><td>web-standard APIs only (fetch, Request/Response, crypto.subtle)</td></tr></table>
 <p>Rule of thumb on AWS: header rewrites, redirects, cache-key normalization and simple JWT checks → <strong>CloudFront Functions</strong> (about 1/6 the price of Lambda@Edge). Anything that calls the network, needs a body, or needs more than a millisecond → <strong>Lambda@Edge</strong>.</p>
 <blockquote>⚠️ Production tip: "edge" doesn't mean "near your data". A Worker in Frankfurt that makes 5 sequential queries to a database in us-east-1 pays 5 × ~90 ms RTT. Either keep edge logic data-free (auth, routing, A/B), use edge-replicated data (KV, read replicas, D1/Turso), or use placement features (Cloudflare Smart Placement) that run the code near the backend instead.</blockquote>`,
-        he: `<p><strong>V8 isolates</strong> ‏(Cloudflare Workers, ‏Deno Deploy, ה-edge runtime של Vercel) מריצים אלפי tenants בתוך process אחד: לכל isolate יש heap ו-globals משלו, אבל הם חולקים את המנוע. יצירת isolate לוקחת ~5 ms וכמה MB, לעומת container או microVM לכל פונקציה. ‏Cloudflare גם מחממת את ה-isolate מראש בזמן ה-TLS handshake לפי ה-SNI, כך שה-cold start הרבה פעמים מוסתר לגמרי.</p>
+        he: `<p><strong>V8 isolates</strong> (Cloudflare Workers, Deno Deploy, ה-edge runtime של Vercel) מריצים אלפי tenants בתוך process אחד: לכל isolate יש heap ו-globals משלו, אבל הם חולקים את המנוע. יצירת isolate לוקחת ~5 ms וכמה MB, לעומת container או microVM לכל פונקציה. Cloudflare גם מחממת את ה-isolate מראש בזמן ה-TLS handshake לפי ה-SNI, כך שה-cold start הרבה פעמים מוסתר לגמרי.</p>
 <table><tr><th>פלטפורמה</th><th>Runtime</th><th>איפה רץ</th><th>מגבלות עיקריות (טיפוסי, תבדוק בתיעוד העדכני)</th></tr>
-<tr><td>Cloudflare Workers</td><td>V8 isolates ‏(JS/TS, ‏Wasm, ‏Python)</td><td>כל PoP של Cloudflare ‏(330+ ערים)</td><td>‏128 MB זיכרון ל-isolate; ‏CPU time של 10 ms ‏(free) / ‏30 שניות כברירת מחדל ועד 5 דקות (בתשלום); זמן המתנה ל-I/O לא נספר כ-CPU</td></tr>
+<tr><td>Cloudflare Workers</td><td>V8 isolates (JS/TS, Wasm, Python)</td><td>כל PoP של Cloudflare (330+ ערים)</td><td>128 MB זיכרון ל-isolate; CPU time של 10 ms (free) / 30 שניות כברירת מחדל ועד 5 דקות (בתשלום); זמן המתנה ל-I/O לא נספר כ-CPU</td></tr>
 <tr><td>Fastly Compute</td><td>Wasm על Wasmtime</td><td>כל PoP של Fastly</td><td>instance טרי לכל request (עלייה של עשרות מיקרו-שניות); מגבלות CPU, זיכרון ו-heap לכל request</td></tr>
-<tr><td>CloudFront Functions</td><td>runtime מוגבל של JS</td><td>כל ה-edge locations של CloudFront ‏(600+)</td><td>רק viewer request/response; תקציב הרצה של פחות ממילישנייה; ‏2 MB זיכרון; ‏10 KB קוד; בלי קריאות רשת</td></tr>
-<tr><td>Lambda@Edge</td><td>Node.js / Python ‏(Firecracker)</td><td>regional edge caches (~13)</td><td>viewer triggers: ‏128 MB, ‏5 שניות; ‏origin triggers: עד 10 GB, ‏30 שניות; cold starts אמיתיים (מאות ms)</td></tr>
-<tr><td>Deno Deploy / Vercel edge</td><td>V8 isolates</td><td>PoP-ים גלובליים</td><td>רק web-standard APIs ‏(fetch, ‏Request/Response, ‏crypto.subtle)</td></tr></table>
-<p>כלל אצבע ב-AWS: שכתוב headers, ‏redirects, נרמול של cache key ובדיקות JWT פשוטות הולכים ל-<strong>CloudFront Functions</strong> (בערך שישית מהמחיר של Lambda@Edge). כל דבר שקורא לרשת, צריך body או צריך יותר ממילישנייה הולך ל-<strong>Lambda@Edge</strong>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "edge" לא אומר "קרוב ל-data שלך". ‏Worker בפרנקפורט שעושה 5 queries סדרתיים ל-DB ב-us-east-1 משלם 5 × ~90 ms של RTT. או שתשאיר את הלוגיקה ב-edge בלי data (auth, ‏routing, ‏A/B), או שתשתמש ב-data משוכפל ל-edge ‏(KV, ‏read replicas, ‏D1/Turso), או בפיצ'רים של placement ‏(Cloudflare Smart Placement) שמריצים את הקוד דווקא ליד ה-backend.</blockquote>`
+<tr><td>CloudFront Functions</td><td>runtime מוגבל של JS</td><td>כל ה-edge locations של CloudFront (600+)</td><td>רק viewer request/response; תקציב הרצה של פחות ממילישנייה; 2 MB זיכרון; 10 KB קוד; בלי קריאות רשת</td></tr>
+<tr><td>Lambda@Edge</td><td>Node.js / Python (Firecracker)</td><td>regional edge caches (~13)</td><td>viewer triggers: 128 MB, 5 שניות; origin triggers: עד 10 GB, 30 שניות; cold starts אמיתיים (מאות ms)</td></tr>
+<tr><td>Deno Deploy / Vercel edge</td><td>V8 isolates</td><td>PoP-ים גלובליים</td><td>רק web-standard APIs (fetch, Request/Response, crypto.subtle)</td></tr></table>
+<p>כלל אצבע ב-AWS: שכתוב headers, redirects, נרמול של cache key ובדיקות JWT פשוטות הולכים ל-<strong>CloudFront Functions</strong> (בערך שישית מהמחיר של Lambda@Edge). כל דבר שקורא לרשת, צריך body או צריך יותר ממילישנייה הולך ל-<strong>Lambda@Edge</strong>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "edge" לא אומר "קרוב ל-data שלך". Worker בפרנקפורט שעושה 5 queries סדרתיים ל-DB ב-us-east-1 משלם 5 × ~90 ms של RTT. או שתשאיר את הלוגיקה ב-edge בלי data (auth, routing, A/B), או שתשתמש ב-data משוכפל ל-edge (KV, read replicas, D1/Turso), או בפיצ'רים של placement (Cloudflare Smart Placement) שמריצים את הקוד דווקא ליד ה-backend.</blockquote>`
       }
     },
     {
@@ -498,8 +498,8 @@ export default {
         he: `<p>על מה מוותרים ב-edge:</p>
 <ul><li><strong>CPU time</strong> נמדד במילישניות; שינוי גודל של תמונה ב-200 ms או טרנספורמציה של JSON גדול יכולים לפוצץ את התקציב.</li>
 <li><strong>זיכרון</strong> של ~128 MB ל-isolate; אין טעינה של מודל ML של 1 GB.</li>
-<li><strong>אין raw sockets ואין ports שמאזינים</strong>: מטפלים ב-request דרך handler של <code>fetch</code>. יציאה החוצה היא בעיקר HTTP ‏<code>fetch</code> ‏(Workers הוסיפו API של TCP ‏<code>connect()</code>, ודרייברים של Postgres עובדים דרכו או דרך HTTP proxies כמו Hyperdrive), בלי UDP.</li>
-<li><strong>אין דיסק מקומי ואין state גלובלי ארוך-טווח</strong>: משתנה גלובלי חי כל עוד ה-isolate חי, והוא יכול להיזרק בכל רגע ולא משותף בין PoP-ים. ‏State הולך ל-KV ‏(eventually consistent, הפצה של ~60 שניות), ל-Durable Objects ‏(single-writer, ‏strongly consistent), או ל-DB ב-origin.</li>
+<li><strong>אין raw sockets ואין ports שמאזינים</strong>: מטפלים ב-request דרך handler של <code>fetch</code>. יציאה החוצה היא בעיקר HTTP <code>fetch</code> (Workers הוסיפו API של TCP <code>connect()</code>, ודרייברים של Postgres עובדים דרכו או דרך HTTP proxies כמו Hyperdrive), בלי UDP.</li>
+<li><strong>אין דיסק מקומי ואין state גלובלי ארוך-טווח</strong>: משתנה גלובלי חי כל עוד ה-isolate חי, והוא יכול להיזרק בכל רגע ולא משותף בין PoP-ים. State הולך ל-KV (eventually consistent, הפצה של ~60 שניות), ל-Durable Objects (single-writer, strongly consistent), או ל-DB ב-origin.</li>
 <li><strong>ה-APIs של Node.js חלקיים</strong>: קודם web-standard APIs; דגלי Node compatibility מכסים הרבה חבילות, אבל לא את כולן.</li></ul>
 <p>Use cases שמתאימים בול — קטנים, stateless, רגישים ל-latency, רצים על כל request:</p>
 <pre>// Cloudflare Worker: JWT check + A/B bucketing before the cache/origin
@@ -525,7 +525,7 @@ export default {
 <li><strong>בדיקות A/B ו-feature flags</strong> בלי הבהוב בצד הלקוח.</li>
 <li><strong>Personalization</strong> של HTML שנמצא ב-cache: גיאוגרפיה (<code>request.cf.country</code>), שפה, מחובר מול אנונימי — תופרים fragments קטנים לתוך דף מה-cache.</li>
 <li><strong>טרנספורמציות של תמונות</strong>: שינוי גודל ובחירת פורמט (AVIF/WebP לפי <code>Accept</code>) ב-edge, עם התוצאות ב-cache.</li>
-<li><strong>Redirects, ‏rewrites, סינון bots ו-headers של אבטחה</strong> ‏(CSP, ‏HSTS) בסקייל.</li></ul>`
+<li><strong>Redirects, rewrites, סינון bots ו-headers של אבטחה</strong> (CSP, HSTS) בסקייל.</li></ul>`
       }
     },
     {
@@ -556,7 +556,7 @@ spec:
 <p><strong>SpinKube</strong> (CNCF sandbox) packages this: an operator with a <code>SpinApp</code> CRD, the runtime-class-manager that installs shims on nodes, and the containerd shim. Density is the selling point — hundreds of Wasm apps per node, scale-to-zero with near-instant scale-up.</p>
 <p><strong>Proxies</strong>: Envoy supports the <strong>proxy-wasm</strong> ABI — filters written in Rust/Go/C++ compiled to Wasm, loaded at runtime without rebuilding Envoy. Istio exposes it as a <code>WasmPlugin</code> resource (e.g. custom auth headers, request signing). Cost: a Wasm filter adds tens of µs per request and copies headers/bodies across the sandbox boundary — fine for headers, expensive for large bodies.</p>
 <p><strong>Plugin systems</strong> are the quiet killer use case: run customer- or third-party-supplied code safely inside your product. Shopify Functions (merchant discount logic in Wasm, with a strict instruction-count limit), Redpanda data transforms, Envoy/Istio filters, Zellij plugins, Extism as a general plugin framework. The sandbox plus fuel/instruction metering means a buggy plugin can't crash or hang the host.</p>`,
-        he: `<p><strong>Kubernetes</strong>: ‏<code>runwasi</code> (פרויקט של containerd) מספק shims כמו <code>containerd-shim-spin-v2</code> ו-<code>containerd-shim-wasmtime-v1</code>. ה-kubelet עדיין מדבר CRI עם containerd; ‏containerd מעביר את ה-"container" ‏(OCI artifact שמכיל <code>.wasm</code>) ל-shim של Wasm במקום ל-runc. בוחרים בו עם <strong>RuntimeClass</strong>:</p>
+        he: `<p><strong>Kubernetes</strong>: <code>runwasi</code> (פרויקט של containerd) מספק shims כמו <code>containerd-shim-spin-v2</code> ו-<code>containerd-shim-wasmtime-v1</code>. ה-kubelet עדיין מדבר CRI עם containerd; containerd מעביר את ה-"container" (OCI artifact שמכיל <code>.wasm</code>) ל-shim של Wasm במקום ל-runc. בוחרים בו עם <strong>RuntimeClass</strong>:</p>
 <pre>apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata: { name: wasmtime-spin-v2 }
@@ -578,9 +578,9 @@ spec:
       - name: hello
         image: ghcr.io/acme/hello-spin:1.0.0     # OCI artifact with the .wasm
         command: ["/"]</pre>
-<p><strong>SpinKube</strong> ‏(CNCF sandbox) אורז את זה: operator עם CRD של <code>SpinApp</code>, ה-runtime-class-manager שמתקין shims על ה-nodes, וה-shim של containerd. נקודת המכירה היא צפיפות — מאות אפליקציות Wasm ל-node, ‏scale-to-zero עם scale-up כמעט מיידי.</p>
-<p><strong>Proxies</strong>: ‏Envoy תומך ב-ABI של <strong>proxy-wasm</strong> — filters שכתובים ב-Rust, ‏Go או C++ ומקומפלים ל-Wasm, ונטענים בזמן ריצה בלי לבנות מחדש את Envoy. ‏Istio חושף את זה כמשאב <code>WasmPlugin</code> (למשל headers מותאמים ל-auth, חתימה של requests). המחיר: filter של Wasm מוסיף עשרות מיקרו-שניות ל-request ומעתיק headers ו-bodies דרך גבול ה-sandbox — בסדר ל-headers, יקר ל-bodies גדולים.</p>
-<p><strong>מערכות plugins</strong> הן ה-use case השקט והחזק: להריץ בבטחה קוד שלקוחות או צד שלישי סיפקו, בתוך המוצר שלך. ‏Shopify Functions (לוגיקת הנחות של סוחרים ב-Wasm, עם מגבלה קשיחה על מספר הוראות), ‏data transforms של Redpanda, ‏filters של Envoy/Istio, ‏plugins של Zellij, ו-Extism כ-framework כללי ל-plugins. ה-sandbox יחד עם fuel או מדידת הוראות אומר ש-plugin באגי לא יכול להפיל או לתקוע את ה-host.</p>`
+<p><strong>SpinKube</strong> (CNCF sandbox) אורז את זה: operator עם CRD של <code>SpinApp</code>, ה-runtime-class-manager שמתקין shims על ה-nodes, וה-shim של containerd. נקודת המכירה היא צפיפות — מאות אפליקציות Wasm ל-node, scale-to-zero עם scale-up כמעט מיידי.</p>
+<p><strong>Proxies</strong>: Envoy תומך ב-ABI של <strong>proxy-wasm</strong> — filters שכתובים ב-Rust, Go או C++ ומקומפלים ל-Wasm, ונטענים בזמן ריצה בלי לבנות מחדש את Envoy. Istio חושף את זה כמשאב <code>WasmPlugin</code> (למשל headers מותאמים ל-auth, חתימה של requests). המחיר: filter של Wasm מוסיף עשרות מיקרו-שניות ל-request ומעתיק headers ו-bodies דרך גבול ה-sandbox — בסדר ל-headers, יקר ל-bodies גדולים.</p>
+<p><strong>מערכות plugins</strong> הן ה-use case השקט והחזק: להריץ בבטחה קוד שלקוחות או צד שלישי סיפקו, בתוך המוצר שלך. Shopify Functions (לוגיקת הנחות של סוחרים ב-Wasm, עם מגבלה קשיחה על מספר הוראות), data transforms של Redpanda, filters של Envoy/Istio, plugins של Zellij, ו-Extism כ-framework כללי ל-plugins. ה-sandbox יחד עם fuel או מדידת הוראות אומר ש-plugin באגי לא יכול להפיל או לתקוע את ה-host.</p>`
       }
     }
   ],
@@ -595,7 +595,7 @@ spec:
                    k8s: runc pods  +  RuntimeClass=spin (runwasi shim)`,
   handsOn: [
     { cmd: "npm create cloudflare@latest edge-ab -- --type hello-world && cd edge-ab && npx wrangler dev",
-      what: { en: "Scaffold a Worker and run it locally in workerd (the open-source Workers runtime).", he: "תיצור Worker ותריץ אותו מקומית ב-workerd ‏(ה-runtime של Workers בקוד פתוח)." } },
+      what: { en: "Scaffold a Worker and run it locally in workerd (the open-source Workers runtime).", he: "תיצור Worker ותריץ אותו מקומית ב-workerd (ה-runtime של Workers בקוד פתוח)." } },
     { cmd: "spin new -t http-rust hello && cd hello && spin build && spin up",
       what: { en: "Build a Spin HTTP component to wasm32-wasip1 and serve it on localhost:3000. Check the .wasm size.", he: "תבנה component של HTTP ב-Spin ל-wasm32-wasip1 ותגיש אותו ב-localhost:3000. תבדוק את גודל ה-.wasm." } },
     { cmd: "wasmtime run --dir=. app.wasm && wasmtime run app.wasm   # second run: no file access",
@@ -609,15 +609,15 @@ spec:
   },
   pitfalls: [
     { en: "Moving data-heavy logic to the edge: several sequential calls to a single-region DB make edge code slower than running it in that region.", he: "להעביר לוגיקה כבדת data ל-edge: כמה קריאות סדרתיות ל-DB באזור אחד הופכות את קוד ה-edge לאיטי יותר מאשר להריץ אותו באותו region." },
-    { en: "Relying on global variables as a cache or counter: isolates are evicted at any time and each PoP (and often each machine) has its own copy.", he: "להסתמך על משתנים גלובליים כ-cache או מונה: ‏isolates נזרקים בכל רגע, ולכל PoP (והרבה פעמים לכל מכונה) יש עותק משלו." },
+    { en: "Relying on global variables as a cache or counter: isolates are evicted at any time and each PoP (and often each machine) has its own copy.", he: "להסתמך על משתנים גלובליים כ-cache או מונה: isolates נזרקים בכל רגע, ולכל PoP (והרבה פעמים לכל מכונה) יש עותק משלו." },
     { en: "Choosing Lambda@Edge for a header rewrite: you pay cold starts and ~6x the price of CloudFront Functions for something that needs microseconds.", he: "לבחור Lambda@Edge לשכתוב header: אתה משלם cold starts ופי ~6 מהמחיר של CloudFront Functions על משהו שצריך מיקרו-שניות." },
-    { en: "Assuming any library compiles to Wasm: threads, sockets, fork/exec and native extensions often don't; check the WASI support before you commit.", he: "להניח שכל ספרייה מתקמפלת ל-Wasm: ‏threads, ‏sockets, ‏fork/exec ו-native extensions הרבה פעמים לא; תבדוק את התמיכה ב-WASI לפני שאתה מתחייב." }
+    { en: "Assuming any library compiles to Wasm: threads, sockets, fork/exec and native extensions often don't; check the WASI support before you commit.", he: "להניח שכל ספרייה מתקמפלת ל-Wasm: threads, sockets, fork/exec ו-native extensions הרבה פעמים לא; תבדוק את התמיכה ב-WASI לפני שאתה מתחייב." }
   ],
   interview: [
     { q: { en: "Why do Cloudflare Workers have near-zero cold starts while Lambda has noticeable ones?", he: "למה ל-Cloudflare Workers כמעט אין cold starts ול-Lambda יש cold starts מורגשים?" },
-      a: { en: "Workers run as V8 isolates inside an already-running process: creating one is allocating a heap and compiling a script (~5 ms), and it can be started during the TLS handshake. Lambda boots a Firecracker microVM with a language runtime and your package (100 ms to seconds). The price: isolates impose CPU/memory limits, web APIs only, and a shared-process security model hardened by V8 sandboxing.", he: "Workers רצים כ-V8 isolates בתוך process שכבר פועל: יצירה של isolate היא הקצאת heap וקימפול של script (~5 ms), ואפשר להתחיל אותה כבר בזמן ה-TLS handshake. ‏Lambda מעלה microVM של Firecracker עם runtime של שפה וה-package שלך (100 ms עד שניות). המחיר: ‏isolates מטילים מגבלות CPU וזיכרון, רק web APIs, ומודל אבטחה של process משותף שמוקשח על ידי ה-sandbox של V8." } },
+      a: { en: "Workers run as V8 isolates inside an already-running process: creating one is allocating a heap and compiling a script (~5 ms), and it can be started during the TLS handshake. Lambda boots a Firecracker microVM with a language runtime and your package (100 ms to seconds). The price: isolates impose CPU/memory limits, web APIs only, and a shared-process security model hardened by V8 sandboxing.", he: "Workers רצים כ-V8 isolates בתוך process שכבר פועל: יצירה של isolate היא הקצאת heap וקימפול של script (~5 ms), ואפשר להתחיל אותה כבר בזמן ה-TLS handshake. Lambda מעלה microVM של Firecracker עם runtime של שפה וה-package שלך (100 ms עד שניות). המחיר: isolates מטילים מגבלות CPU וזיכרון, רק web APIs, ומודל אבטחה של process משותף שמוקשח על ידי ה-sandbox של V8." } },
     { q: { en: "How would you let customers upload custom logic to run inside your SaaS safely?", he: "איך היית מאפשר ללקוחות להעלות לוגיקה מותאמת שתרוץ בתוך ה-SaaS שלך בבטחה?" },
-      a: { en: "Compile to Wasm components with a WIT interface defining exactly what they can call; run them in Wasmtime with fuel/epoch interruption for CPU limits, a memory cap, no WASI filesystem or network unless granted, a fresh instance per invocation, and a timeout. Validate and AOT-compile at upload time, version the interface, and log/meter per tenant.", he: "לקמפל ל-Wasm components עם ממשק WIT שמגדיר בדיוק למה הם יכולים לקרוא; להריץ ב-Wasmtime עם fuel או epoch interruption כמגבלת CPU, תקרת זיכרון, בלי filesystem או רשת של WASI אלא אם הוענקו, ‏instance טרי לכל הפעלה ו-timeout. לאמת ולקמפל AOT בזמן ההעלאה, לנהל גרסאות לממשק, ולעשות לוג ומדידה לכל tenant." } }
+      a: { en: "Compile to Wasm components with a WIT interface defining exactly what they can call; run them in Wasmtime with fuel/epoch interruption for CPU limits, a memory cap, no WASI filesystem or network unless granted, a fresh instance per invocation, and a timeout. Validate and AOT-compile at upload time, version the interface, and log/meter per tenant.", he: "לקמפל ל-Wasm components עם ממשק WIT שמגדיר בדיוק למה הם יכולים לקרוא; להריץ ב-Wasmtime עם fuel או epoch interruption כמגבלת CPU, תקרת זיכרון, בלי filesystem או רשת של WASI אלא אם הוענקו, instance טרי לכל הפעלה ו-timeout. לאמת ולקמפל AOT בזמן ההעלאה, לנהל גרסאות לממשק, ולעשות לוג ומדידה לכל tenant." } }
   ],
   quiz: [
     { q: { en: "What makes a Wasm module unable to read files on the host by default?", he: "מה גורם לכך שמודול Wasm לא יכול לקרוא קבצים ב-host כברירת מחדל?" },
@@ -639,7 +639,7 @@ spec:
     { q: { en: "How does a Kubernetes Pod end up running a Wasm app with runwasi?", he: "איך Pod ב-Kubernetes מגיע להריץ אפליקציית Wasm עם runwasi?" },
       options: [
         { en: "The kubelet executes the .wasm directly", he: "ה-kubelet מריץ את ה-.wasm ישירות" },
-        { en: "The Pod sets runtimeClassName; containerd uses the matching Wasm shim instead of runc", he: "ה-Pod מגדיר runtimeClassName; ‏containerd משתמש ב-shim המתאים של Wasm במקום ב-runc" },
+        { en: "The Pod sets runtimeClassName; containerd uses the matching Wasm shim instead of runc", he: "ה-Pod מגדיר runtimeClassName; containerd משתמש ב-shim המתאים של Wasm במקום ב-runc" },
         { en: "A sidecar container compiles Wasm to x86 at startup", he: "Sidecar מקמפל Wasm ל-x86 בזמן העלייה" },
         { en: "Wasm needs a separate scheduler", he: "Wasm צריך scheduler נפרד" }
       ], answer: 1,
@@ -647,11 +647,11 @@ spec:
     { q: { en: "A Worker in Europe makes 4 sequential queries to a Postgres in us-east-1 per request. What's the best fix?", he: "Worker באירופה עושה 4 queries סדרתיים ל-Postgres ב-us-east-1 בכל request. מה התיקון הכי טוב?" },
       options: [
         { en: "Increase the Worker's CPU limit", he: "להגדיל את מגבלת ה-CPU של ה-Worker" },
-        { en: "Run the logic near the database (smart placement / regional backend) or replicate the data to the edge", he: "להריץ את הלוגיקה ליד ה-DB ‏(smart placement או backend אזורי) או לשכפל את ה-data ל-edge" },
+        { en: "Run the logic near the database (smart placement / regional backend) or replicate the data to the edge", he: "להריץ את הלוגיקה ליד ה-DB (smart placement או backend אזורי) או לשכפל את ה-data ל-edge" },
         { en: "Store results in a global variable", he: "לשמור את התוצאות במשתנה גלובלי" },
         { en: "Switch to Lambda@Edge", he: "לעבור ל-Lambda@Edge" }
       ], answer: 1,
-      explain: { en: "The cost is 4 × transatlantic RTT (~90 ms each). Edge compute only helps when the work doesn't depend on far-away data; otherwise move compute to the data or the data to the edge.", he: "המחיר הוא 4 פעמים RTT טרנס-אטלנטי (~90 ms כל אחד). ‏Edge compute עוזר רק כשהעבודה לא תלויה ב-data רחוק; אחרת מעבירים את ה-compute ל-data או את ה-data ל-edge." } }
+      explain: { en: "The cost is 4 × transatlantic RTT (~90 ms each). Edge compute only helps when the work doesn't depend on far-away data; otherwise move compute to the data or the data to the edge.", he: "המחיר הוא 4 פעמים RTT טרנס-אטלנטי (~90 ms כל אחד). Edge compute עוזר רק כשהעבודה לא תלויה ב-data רחוק; אחרת מעבירים את ה-compute ל-data או את ה-data ל-edge." } }
   ],
   related: ["cloud-serverless", "net-proxies-cdn", "net-ddos-edge", "staff-service-mesh", "arch-api-gateway"]
 });
@@ -673,7 +673,7 @@ INFRA.lessons.push({
   },
   analogy: {
     en: "A relational DB is a phone book: to find your friend's friends you look up every friend's name in the index, one by one. A graph DB is everyone holding hands: from you, you just follow the arms. Following arms is fast no matter how big the city is — until you reach the mayor, who is holding two million hands.",
-    he: "DB רלציוני זה ספר טלפונים: כדי למצוא את החברים של החבר שלך אתה מחפש כל שם באינדקס, אחד אחד. ‏Graph DB זה כולם מחזיקים ידיים: ממך פשוט הולכים לאורך הזרועות. ללכת לאורך זרועות זה מהיר לא משנה כמה העיר גדולה — עד שמגיעים לראש העיר, שמחזיק שני מיליון ידיים."
+    he: "DB רלציוני זה ספר טלפונים: כדי למצוא את החברים של החבר שלך אתה מחפש כל שם באינדקס, אחד אחד. Graph DB זה כולם מחזיקים ידיים: ממך פשוט הולכים לאורך הזרועות. ללכת לאורך זרועות זה מהיר לא משנה כמה העיר גדולה — עד שמגיעים לראש העיר, שמחזיק שני מיליון ידיים."
   },
   sections: [
     {
@@ -691,16 +691,16 @@ INFRA.lessons.push({
 <li><strong>Memgraph</strong>: in-memory, Cypher-compatible, built for low-latency streaming graph analytics (Kafka in, real-time fraud scores out). Your data must fit in RAM.</li></ul>
 <p>Also worth knowing: SQL:2023 added <strong>SQL/PGQ</strong> (property graph queries over relational tables with <code>GRAPH_TABLE(... MATCH ...)</code>), and Oracle and DuckDB extensions already implement it — the line between "graph DB" and "SQL DB" is getting thinner.</p>`,
         he: `<p>שני מודלים של data שולטים:</p>
-<table><tr><th></th><th>Property graph</th><th>RDF ‏(triple store)</th></tr>
-<tr><td>יחידה</td><td>nodes ו-relationships, לשניהם labels ו-properties של key/value</td><td>triples: ‏subject ← predicate ← object, מזוהים לפי URIs</td></tr>
-<tr><td>שפת שאילתות</td><td>Cypher / openCypher, ‏Gremlin, ‏<strong>GQL</strong> של ISO (פורסם ב-2024)</td><td>SPARQL</td></tr>
-<tr><td>Properties על קשתות</td><td>מובנה (<code>[:PAID {amount: 120, at: ...}]</code>)</td><td>מסורבל (reification, ‏RDF-star)</td></tr>
+<table><tr><th></th><th>Property graph</th><th>RDF (triple store)</th></tr>
+<tr><td>יחידה</td><td>nodes ו-relationships, לשניהם labels ו-properties של key/value</td><td>triples: subject ← predicate ← object, מזוהים לפי URIs</td></tr>
+<tr><td>שפת שאילתות</td><td>Cypher / openCypher, Gremlin, <strong>GQL</strong> של ISO (פורסם ב-2024)</td><td>SPARQL</td></tr>
+<tr><td>Properties על קשתות</td><td>מובנה (<code>[:PAID {amount: 120, at: ...}]</code>)</td><td>מסורבל (reification, RDF-star)</td></tr>
 <tr><td>חוזקה</td><td>data של אפליקציות, ביצועי traversal</td><td>אונטולוגיות, linked open data, הסקה ו-reasoning, אינטגרציית data</td></tr>
-<tr><td>מנועים</td><td>Neo4j, ‏Memgraph, ‏Neptune, ‏TigerGraph, ‏JanusGraph</td><td>Neptune, ‏GraphDB, ‏Stardog, ‏Virtuoso</td></tr></table>
-<ul><li><strong>Neo4j</strong>: ה-property graph DB הכי נפוץ; אחסון native, ‏Cypher, ‏causal clustering ‏(Raft) עם writer אחד לכל database ו-read replicas. ‏AuraDB הוא השירות המנוהל שלו.</li>
-<li><strong>Amazon Neptune</strong>: מנוהל, תומך בשני המודלים (Gremlin/openCypher <em>וגם</em> SPARQL), ‏writer אחד ועד 15 read replicas מעל storage משותף, כמו Aurora. ‏Neptune Analytics מוסיף אלגוריתמים של graph בזיכרון ו-vector search.</li>
+<tr><td>מנועים</td><td>Neo4j, Memgraph, Neptune, TigerGraph, JanusGraph</td><td>Neptune, GraphDB, Stardog, Virtuoso</td></tr></table>
+<ul><li><strong>Neo4j</strong>: ה-property graph DB הכי נפוץ; אחסון native, Cypher, causal clustering (Raft) עם writer אחד לכל database ו-read replicas. AuraDB הוא השירות המנוהל שלו.</li>
+<li><strong>Amazon Neptune</strong>: מנוהל, תומך בשני המודלים (Gremlin/openCypher <em>וגם</em> SPARQL), writer אחד ועד 15 read replicas מעל storage משותף, כמו Aurora. Neptune Analytics מוסיף אלגוריתמים של graph בזיכרון ו-vector search.</li>
 <li><strong>Memgraph</strong>: בזיכרון, תואם Cypher, בנוי ל-analytics של graph ב-streaming עם latency נמוך (Kafka נכנס, ציוני fraud בזמן אמת יוצאים). ה-data חייב להיכנס ל-RAM.</li></ul>
-<p>שווה לדעת גם: ‏SQL:2023 הוסיף את <strong>SQL/PGQ</strong> (שאילתות property graph מעל טבלאות רלציוניות עם <code>GRAPH_TABLE(... MATCH ...)</code>), ו-Oracle והרחבות של DuckDB כבר מממשים אותו — הקו בין "graph DB" ל-"SQL DB" הולך ונהיה דק.</p>`
+<p>שווה לדעת גם: SQL:2023 הוסיף את <strong>SQL/PGQ</strong> (שאילתות property graph מעל טבלאות רלציוניות עם <code>GRAPH_TABLE(... MATCH ...)</code>), ו-Oracle והרחבות של DuckDB כבר מממשים אותו — הקו בין "graph DB" ל-"SQL DB" הולך ונהיה דק.</p>`
       }
     },
     {
@@ -729,7 +729,7 @@ MATCH p = shortestPath((a:Account {id: "A1"})-[*..6]-(b:Account {id: "Z9"}))
 RETURN [n IN nodes(p) | coalesce(n.id, n.fp)] AS hops;</pre>
 <p>Always bound variable-length patterns (<code>*1..4</code>, not <code>*</code>) and always start from an indexed node. <code>PROFILE</code> before a query shows the plan with <strong>db hits</strong> per operator — the graph equivalent of <code>EXPLAIN ANALYZE</code>.</p>
 <blockquote>⚠️ Production tip: an unbounded <code>[*]</code> on a dense graph explores paths, not nodes — the number of paths grows exponentially with depth. One such query can pin a CPU core and fill the heap of a Neo4j instance. Set <code>db.transaction.timeout</code> (e.g. 30s) and <code>dbms.memory.transaction.total.max</code>.</blockquote>`,
-        he: `<p>Cypher מצייר את הדפוס שאתה מחפש עם ASCII art: ‏<code>(node)</code>, ‏<code>-[:REL]-&gt;</code>.</p>
+        he: `<p>Cypher מצייר את הדפוס שאתה מחפש עם ASCII art: <code>(node)</code>, <code>-[:REL]-&gt;</code>.</p>
 <pre>// create data
 CREATE (a:Account {id: "A1", name: "Dana"})-[:USES]-&gt;(d:Device {fp: "ab12"}),
        (b:Account {id: "A2", name: "Yossi"})-[:USES]-&gt;(d);
@@ -750,8 +750,8 @@ RETURN u.email, length(p) ORDER BY length(p);
 // shortest path between two accounts
 MATCH p = shortestPath((a:Account {id: "A1"})-[*..6]-(b:Account {id: "Z9"}))
 RETURN [n IN nodes(p) | coalesce(n.id, n.fp)] AS hops;</pre>
-<p>תמיד תגביל דפוסים באורך משתנה (<code>*1..4</code>, לא <code>*</code>) ותמיד תתחיל מ-node עם index. ‏<code>PROFILE</code> לפני query מראה את ה-plan עם <strong>db hits</strong> לכל operator — המקבילה של <code>EXPLAIN ANALYZE</code> בעולם ה-graph.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ‏<code>[*]</code> בלי גבול על graph צפוף חוקר מסלולים, לא nodes — מספר המסלולים גדל אקספוננציאלית עם העומק. ‏Query אחד כזה יכול לתפוס core של CPU ולמלא את ה-heap של instance של Neo4j. תגדיר <code>db.transaction.timeout</code> (למשל 30s) ו-<code>dbms.memory.transaction.total.max</code>.</blockquote>`
+<p>תמיד תגביל דפוסים באורך משתנה (<code>*1..4</code>, לא <code>*</code>) ותמיד תתחיל מ-node עם index. <code>PROFILE</code> לפני query מראה את ה-plan עם <strong>db hits</strong> לכל operator — המקבילה של <code>EXPLAIN ANALYZE</code> בעולם ה-graph.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>[*]</code> בלי גבול על graph צפוף חוקר מסלולים, לא nodes — מספר המסלולים גדל אקספוננציאלית עם העומק. Query אחד כזה יכול לתפוס core של CPU ולמלא את ה-heap של instance של Neo4j. תגדיר <code>db.transaction.timeout</code> (למשל 30s) ו-<code>dbms.memory.transaction.total.max</code>.</blockquote>`
       }
     },
     {
@@ -786,17 +786,17 @@ WITH RECURSIVE reach(node, depth, path) AS (
 )
 SELECT node, min(depth) FROM reach GROUP BY node;
 -- Postgres 14+: CYCLE node SET is_cycle USING path  does the cycle check for you</pre>
-<p>כל hop הוא JOIN: לכל node בחזית, חיפוש ב-B-tree של ה-index של edges — ‏O(log E) לכל קשת, עם I/O אקראי כשה-index גדל מעבר ל-RAM. גם ה-planner לא יודע להעריך טוב עומק רקורסיבי.</p>
-<p><strong>Index-free adjacency</strong> (האחסון ה-native של Neo4j) אומר שכל רשומת node מצביעה ישירות לרשומת ה-relationship הראשונה שלה, ורשומות ה-relationships יוצרות רשימות מקושרות לכל node. מעבר על קשת הוא dereference של pointer לרשומה בגודל קבוע ב-offset שאפשר לחשב — ‏O(1) לכל hop, בלי קשר לגודל ה-graph הכולל. המחיר של traversal תלוי בחלק של ה-graph שנגעת בו, לא בכמה ה-graph גדול.</p>
-<table><tr><th>Query ‏(graph חברתי, ~מיליון משתמשים, ~50 חברים לכל אחד)</th><th>רלציוני (JOINs)</th><th>Graph native</th></tr>
+<p>כל hop הוא JOIN: לכל node בחזית, חיפוש ב-B-tree של ה-index של edges — O(log E) לכל קשת, עם I/O אקראי כשה-index גדל מעבר ל-RAM. גם ה-planner לא יודע להעריך טוב עומק רקורסיבי.</p>
+<p><strong>Index-free adjacency</strong> (האחסון ה-native של Neo4j) אומר שכל רשומת node מצביעה ישירות לרשומת ה-relationship הראשונה שלה, ורשומות ה-relationships יוצרות רשימות מקושרות לכל node. מעבר על קשת הוא dereference של pointer לרשומה בגודל קבוע ב-offset שאפשר לחשב — O(1) לכל hop, בלי קשר לגודל ה-graph הכולל. המחיר של traversal תלוי בחלק של ה-graph שנגעת בו, לא בכמה ה-graph גדול.</p>
+<table><tr><th>Query (graph חברתי, ~מיליון משתמשים, ~50 חברים לכל אחד)</th><th>רלציוני (JOINs)</th><th>Graph native</th></tr>
 <tr><td>חברים (עומק 1)</td><td>ms</td><td>ms</td></tr>
 <tr><td>חברים של חברים (עומק 2, ~2,500 nodes)</td><td>עשרות ms</td><td>ms</td></tr>
 <tr><td>עומק 4-5 (~מיליוני מסלולים)</td><td>שניות עד דקות</td><td>פחות משנייה עד שניות</td></tr></table>
-<p>(סדרי גודל מה-benchmark הקלאסי של הספר "Graph Databases"; התוצאות שלך ישתנו לפי צורת ה-data וה-caching. בעומק 1-2, ‏Postgres עם index טוב זה בסדר גמור.)</p>`
+<p>(סדרי גודל מה-benchmark הקלאסי של הספר "Graph Databases"; התוצאות שלך ישתנו לפי צורת ה-data וה-caching. בעומק 1-2, Postgres עם index טוב זה בסדר גמור.)</p>`
       }
     },
     {
-      h: { en: "Use cases: fraud rings, recommendations, Zanzibar, GraphRAG", he: "Use cases: ‏fraud rings, המלצות, ‏Zanzibar, ‏GraphRAG" },
+      h: { en: "Use cases: fraud rings, recommendations, Zanzibar, GraphRAG", he: "Use cases: fraud rings, המלצות, Zanzibar, GraphRAG" },
       body: {
         en: `<p><strong>Fraud rings</strong>: individual accounts look clean; the ring is visible only in shared attributes. Model accounts, devices, cards, phones, addresses and IPs as nodes, then look for connected components:</p>
 <pre>// accounts sharing a device or card with an account already flagged, within 3 hops
@@ -833,8 +833,8 @@ RETURN other.id, count(*) AS links ORDER BY links DESC LIMIT 50;
 
 // or offline, with Graph Data Science: weakly connected components
 CALL gds.wcc.stream('fraud-graph') YIELD nodeId, componentId ...</pre>
-<p><strong>המלצות</strong>: "מי שקנה X קנה גם Y" זה traversal של 2 hops ‏<code>(me)-[:BOUGHT]-&gt;(p)&lt;-[:BOUGHT]-(other)-[:BOUGHT]-&gt;(rec)</code>; בפרודקשן הרבה פעמים מחשבים את זה מראש offline ומגישים מ-KV store.</p>
-<p><strong>Graphs של הרשאות (ReBAC)</strong>: המאמר של גוגל על <strong>Zanzibar</strong> ‏(2019) שומר הרשאות כ-relation tuples ‏(<code>doc:readme#viewer@group:eng#member</code>) ועונה על "האם משתמש U יכול לראות מסמך D?" על ידי הליכה על ה-graph — עבור Google Drive, ‏YouTube, ‏Cloud IAM, במיליוני בדיקות בשנייה עם p95 מתחת ל-10 ms. מימושים פתוחים: <strong>SpiceDB</strong> ‏(AuthZed), ‏OpenFGA ‏(CNCF), ‏Ory Keto.</p>
+<p><strong>המלצות</strong>: "מי שקנה X קנה גם Y" זה traversal של 2 hops <code>(me)-[:BOUGHT]-&gt;(p)&lt;-[:BOUGHT]-(other)-[:BOUGHT]-&gt;(rec)</code>; בפרודקשן הרבה פעמים מחשבים את זה מראש offline ומגישים מ-KV store.</p>
+<p><strong>Graphs של הרשאות (ReBAC)</strong>: המאמר של גוגל על <strong>Zanzibar</strong> (2019) שומר הרשאות כ-relation tuples (<code>doc:readme#viewer@group:eng#member</code>) ועונה על "האם משתמש U יכול לראות מסמך D?" על ידי הליכה על ה-graph — עבור Google Drive, YouTube, Cloud IAM, במיליוני בדיקות בשנייה עם p95 מתחת ל-10 ms. מימושים פתוחים: <strong>SpiceDB</strong> (AuthZed), OpenFGA (CNCF), Ory Keto.</p>
 <pre>// SpiceDB schema
 definition user {}
 definition team { relation member: user | team#member }
@@ -850,12 +850,12 @@ definition document {
 }
 
 $ zed permission check document:roadmap view user:dana   →   true</pre>
-<p>מערכות בסגנון Zanzibar הן לא graph DB כללי: הן מתמחות בבדיקות הרשאה, עם <strong>zookies</strong> ‏(tokens של עקביות) כדי להימנע מבעיית ה-"new enemy" — בדיקה שמחושבת מול snapshot ישן יותר משינוי ה-ACL שהוציא מישהו.</p>
+<p>מערכות בסגנון Zanzibar הן לא graph DB כללי: הן מתמחות בבדיקות הרשאה, עם <strong>zookies</strong> (tokens של עקביות) כדי להימנע מבעיית ה-"new enemy" — בדיקה שמחושבת מול snapshot ישן יותר משינוי ה-ACL שהוציא מישהו.</p>
 <p><strong>Knowledge graphs ו-GraphRAG</strong>: מחלצים ישויות וקשרים ממסמכים עם LLM לתוך graph, ואז עונים על שאלות על ידי שליפה של subgraphs מחוברים או סיכומי communities, במקום רק top-k של chunks דומים. זה עוזר לשאלות "גלובליות" ("מה הנושאים המרכזיים ב-10,000 הטיקטים האלה?") ולשאלות multi-hop; וזה עולה הרבה קריאות LLM כדי לבנות ולשמור עדכני.</p>`
       }
     },
     {
-      h: { en: "Supernodes, sharding, and when Postgres is enough", he: "Supernodes, ‏sharding, ומתי Postgres מספיק" },
+      h: { en: "Supernodes, sharding, and when Postgres is enough", he: "Supernodes, sharding, ומתי Postgres מספיק" },
       body: {
         en: `<p><strong>Supernodes</strong> (dense nodes): real graphs follow a power law. A celebrity with 30 M followers, the "USA" country node, a shared office Wi-Fi IP, a default device fingerprint. Any traversal that passes through one explodes: depth-2 from a supernode touches tens of millions of edges, and writes to it contend on one record chain. Mitigations:</p>
 <ul><li>Filter by <strong>relationship type and direction</strong> early — Neo4j groups a dense node's relationships by type/direction, so <code>-[:LIVES_IN]-&gt;</code> doesn't scan <code>&lt;-[:FOLLOWS]-</code>.</li>
@@ -867,16 +867,16 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
 <li><strong>Composite/Fabric</strong> (Neo4j): split by a natural boundary (tenant, region) and query across databases explicitly.</li></ul>
 <p><strong>When Postgres is enough:</strong> fixed shallow depth (1-3 hops), hierarchies (org charts, categories — consider <code>ltree</code> or a closure table), a graph that's a side feature of an otherwise relational app, and teams that don't want another stateful system to back up, patch and page on. Extensions like <strong>Apache AGE</strong> even add openCypher to Postgres. Reach for a native graph DB when depth is variable/deep, traversals are the main workload, or you need graph algorithms (PageRank, community detection, shortest paths) online.</p>
 <blockquote>💡 Real world: many "we need a graph DB" projects end up as Postgres with an <code>edges</code> table plus an offline job (Spark GraphFrames, Neo4j GDS, NetworkX) for the heavy algorithms. Prove the traversal is your bottleneck before adding a new database to your on-call.</blockquote>`,
-        he: `<p><strong>Supernodes</strong> ‏(nodes צפופים): graphs אמיתיים מתנהגים לפי power law. סלבריטי עם 30 מיליון עוקבים, ה-node של המדינה "USA", ‏IP של Wi-Fi משותף במשרד, ‏device fingerprint דיפולטי. כל traversal שעובר דרך אחד כזה מתפוצץ: עומק 2 מ-supernode נוגע בעשרות מיליוני קשתות, וכתיבות אליו מתחרות על שרשרת רשומות אחת. דרכי התמודדות:</p>
-<ul><li>לסנן לפי <strong>סוג relationship וכיוון</strong> מוקדם — ‏Neo4j מקבץ את ה-relationships של node צפוף לפי סוג וכיוון, כך ש-<code>-[:LIVES_IN]-&gt;</code> לא סורק את <code>&lt;-[:FOLLOWS]-</code>.</li>
-<li><strong>למדל מסביב</strong>: להחליף <code>(user)-[:IN]-&gt;(country)</code> ב-property; לחלק קשתות ל-buckets ‏(<code>(celebrity)&lt;-[:FOLLOWS]-(bucket_2026_11)</code>); להוציא ערכי hub ידועים (IPs של NAT משותף, מכשיר "unknown") ב-graphs של fraud.</li>
-<li><strong>להגביל traversals</strong>: שמירה על degree בסגנון <code>WHERE COUNT { (n)--() } &lt; 10000</code>, ‏LIMIT לכל hop, ‏timeouts.</li></ul>
+        he: `<p><strong>Supernodes</strong> (nodes צפופים): graphs אמיתיים מתנהגים לפי power law. סלבריטי עם 30 מיליון עוקבים, ה-node של המדינה "USA", IP של Wi-Fi משותף במשרד, device fingerprint דיפולטי. כל traversal שעובר דרך אחד כזה מתפוצץ: עומק 2 מ-supernode נוגע בעשרות מיליוני קשתות, וכתיבות אליו מתחרות על שרשרת רשומות אחת. דרכי התמודדות:</p>
+<ul><li>לסנן לפי <strong>סוג relationship וכיוון</strong> מוקדם — Neo4j מקבץ את ה-relationships של node צפוף לפי סוג וכיוון, כך ש-<code>-[:LIVES_IN]-&gt;</code> לא סורק את <code>&lt;-[:FOLLOWS]-</code>.</li>
+<li><strong>למדל מסביב</strong>: להחליף <code>(user)-[:IN]-&gt;(country)</code> ב-property; לחלק קשתות ל-buckets (<code>(celebrity)&lt;-[:FOLLOWS]-(bucket_2026_11)</code>); להוציא ערכי hub ידועים (IPs של NAT משותף, מכשיר "unknown") ב-graphs של fraud.</li>
+<li><strong>להגביל traversals</strong>: שמירה על degree בסגנון <code>WHERE COUNT { (n)--() } &lt; 10000</code>, LIMIT לכל hop, timeouts.</li></ul>
 <p><strong>ה-scaling הוא החלק הקשה.</strong> לעשות sharding ל-graph אומר לחתוך קשתות; כל traversal שחוצה חתך הופך ל-hop ברשת, ול-graphs אמיתיים (חברתיים, fraud) אין חלוקה נקייה. לכן הצורות הטיפוסיות:</p>
-<ul><li><strong>Scale up ו-read replicas</strong>: ‏writer אחד שמחזיק את כל ה-graph ‏(cluster של Neo4j, ‏Neptune), ו-replicas ל-throughput של קריאה. רוב ה-graphs בפרודקשן הרבה מתחת לכמה מיליארדי קשתות ונכנסים למכונה גדולה אחת.</li>
-<li><strong>Graph DBs מבוזרים</strong> ‏(JanusGraph על Cassandra/HBase, ‏Dgraph, ‏TigerGraph, ‏NebulaGraph): אחסון שעושה scale-out, אבל queries של כמה hops משלמים latency של רשת לכל hop בין shards.</li>
-<li><strong>Composite/Fabric</strong> ‏(Neo4j): לפצל לפי גבול טבעי (tenant, ‏region) ולשאול על פני databases במפורש.</li></ul>
-<p><strong>מתי Postgres מספיק:</strong> עומק קבוע ורדוד (1-3 hops), היררכיות (מבנה ארגוני, קטגוריות — שקול <code>ltree</code> או closure table), ‏graph שהוא פיצ'ר צדדי באפליקציה שבעיקרה רלציונית, וצוותים שלא רוצים עוד מערכת stateful לגבות, לעדכן ולקבל עליה page. הרחבות כמו <strong>Apache AGE</strong> אפילו מוסיפות openCypher ל-Postgres. תלך ל-graph DB native כשהעומק משתנה או עמוק, כשה-traversals הם ה-workload המרכזי, או כשאתה צריך אלגוריתמים של graph ‏(PageRank, ‏community detection, ‏shortest paths) אונליין.</p>
-<blockquote>💡 מהשטח: הרבה פרויקטים של "אנחנו צריכים graph DB" נגמרים כ-Postgres עם טבלת <code>edges</code> ועוד job אופליין ‏(Spark GraphFrames, ‏Neo4j GDS, ‏NetworkX) לאלגוריתמים הכבדים. תוכיח שה-traversal הוא צוואר הבקבוק לפני שאתה מוסיף DB חדש ל-on-call שלך.</blockquote>`
+<ul><li><strong>Scale up ו-read replicas</strong>: writer אחד שמחזיק את כל ה-graph (cluster של Neo4j, Neptune), ו-replicas ל-throughput של קריאה. רוב ה-graphs בפרודקשן הרבה מתחת לכמה מיליארדי קשתות ונכנסים למכונה גדולה אחת.</li>
+<li><strong>Graph DBs מבוזרים</strong> (JanusGraph על Cassandra/HBase, Dgraph, TigerGraph, NebulaGraph): אחסון שעושה scale-out, אבל queries של כמה hops משלמים latency של רשת לכל hop בין shards.</li>
+<li><strong>Composite/Fabric</strong> (Neo4j): לפצל לפי גבול טבעי (tenant, region) ולשאול על פני databases במפורש.</li></ul>
+<p><strong>מתי Postgres מספיק:</strong> עומק קבוע ורדוד (1-3 hops), היררכיות (מבנה ארגוני, קטגוריות — שקול <code>ltree</code> או closure table), graph שהוא פיצ'ר צדדי באפליקציה שבעיקרה רלציונית, וצוותים שלא רוצים עוד מערכת stateful לגבות, לעדכן ולקבל עליה page. הרחבות כמו <strong>Apache AGE</strong> אפילו מוסיפות openCypher ל-Postgres. תלך ל-graph DB native כשהעומק משתנה או עמוק, כשה-traversals הם ה-workload המרכזי, או כשאתה צריך אלגוריתמים של graph (PageRank, community detection, shortest paths) אונליין.</p>
+<blockquote>💡 מהשטח: הרבה פרויקטים של "אנחנו צריכים graph DB" נגמרים כ-Postgres עם טבלת <code>edges</code> ועוד job אופליין (Spark GraphFrames, Neo4j GDS, NetworkX) לאלגוריתמים הכבדים. תוכיח שה-traversal הוא צוואר הבקבוק לפני שאתה מוסיף DB חדש ל-on-call שלך.</blockquote>`
       }
     }
   ],
@@ -902,7 +902,7 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
   ],
   mnemonic: {
     en: "\"Graph DBs pay per hop, SQL pays per table.\" Deep and variable → graph. Shallow and fixed → Postgres. Watch the mayor holding two million hands (supernodes).",
-    he: "\"Graph DB משלם לפי hop, ‏SQL משלם לפי טבלה.\" עמוק ומשתנה ← graph. רדוד וקבוע ← Postgres. ותיזהר מראש העיר שמחזיק שני מיליון ידיים (supernodes)."
+    he: "\"Graph DB משלם לפי hop, SQL משלם לפי טבלה.\" עמוק ומשתנה ← graph. רדוד וקבוע ← Postgres. ותיזהר מראש העיר שמחזיק שני מיליון ידיים (supernodes)."
   },
   pitfalls: [
     { en: "Unbounded variable-length patterns ([*]) on a dense graph: path count grows exponentially and one query can exhaust heap. Always bound depth and set transaction timeouts.", he: "דפוסים באורך משתנה בלי גבול ([*]) על graph צפוף: מספר המסלולים גדל אקספוננציאלית ו-query אחד יכול לגמור את ה-heap. תמיד תגביל עומק ותגדיר transaction timeouts." },
@@ -912,9 +912,9 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
   ],
   interview: [
     { q: { en: "Why are graph databases faster than SQL for deep traversals, and when is that advantage irrelevant?", he: "למה graph databases מהירים יותר מ-SQL ב-traversals עמוקים, ומתי היתרון הזה לא רלוונטי?" },
-      a: { en: "Native graph stores use index-free adjacency: each node links directly to its relationships, so a hop is a pointer chase (O(1)) and traversal cost scales with the subgraph touched. SQL does an index lookup + JOIN per hop (O(log E) per edge, random I/O), and the planner handles recursion poorly. For 1-2 fixed hops with good indexes the difference is negligible, and operational cost dominates.", he: "אחסון graph native משתמש ב-index-free adjacency: כל node מקושר ישירות ל-relationships שלו, אז hop הוא מעקב אחרי pointer ‏(O(1)) והמחיר של traversal גדל לפי ה-subgraph שנגעת בו. ‏SQL עושה חיפוש ב-index ועוד JOIN לכל hop ‏(O(log E) לכל קשת, ‏I/O אקראי), וה-planner מתמודד גרוע עם רקורסיה. ב-1-2 hops קבועים עם indexes טובים ההבדל זניח, והעלות התפעולית היא מה שקובע." } },
+      a: { en: "Native graph stores use index-free adjacency: each node links directly to its relationships, so a hop is a pointer chase (O(1)) and traversal cost scales with the subgraph touched. SQL does an index lookup + JOIN per hop (O(log E) per edge, random I/O), and the planner handles recursion poorly. For 1-2 fixed hops with good indexes the difference is negligible, and operational cost dominates.", he: "אחסון graph native משתמש ב-index-free adjacency: כל node מקושר ישירות ל-relationships שלו, אז hop הוא מעקב אחרי pointer (O(1)) והמחיר של traversal גדל לפי ה-subgraph שנגעת בו. SQL עושה חיפוש ב-index ועוד JOIN לכל hop (O(log E) לכל קשת, I/O אקראי), וה-planner מתמודד גרוע עם רקורסיה. ב-1-2 hops קבועים עם indexes טובים ההבדל זניח, והעלות התפעולית היא מה שקובע." } },
     { q: { en: "How would you design authorization for a Google-Drive-like product with nested folders and shared groups?", he: "איך היית מתכנן authorization למוצר בסגנון Google Drive עם תיקיות מקוננות וקבוצות משותפות?" },
-      a: { en: "ReBAC à la Zanzibar: store relation tuples (doc#parent@folder, folder#viewer@team#member), define permissions as set expressions (view = viewer + owner + parent->view), and evaluate checks by graph walk in a dedicated service (SpiceDB/OpenFGA). Cache aggressively, use consistency tokens (zookies) so a check is never evaluated against a snapshot older than a revocation, and add a ListObjects/lookup path for 'what can user X see'.", he: "ReBAC בסגנון Zanzibar: לשמור relation tuples ‏(doc#parent@folder, ‏folder#viewer@team#member), להגדיר הרשאות כביטויי קבוצות (view = viewer + owner + parent->view), ולחשב בדיקות בהליכה על graph ב-service ייעודי ‏(SpiceDB/OpenFGA). לעשות caching אגרסיבי, להשתמש ב-tokens של עקביות (zookies) כדי שבדיקה לא תחושב מול snapshot ישן יותר מביטול הרשאה, ולהוסיף מסלול ListObjects/lookup ל-'מה משתמש X יכול לראות'." } }
+      a: { en: "ReBAC à la Zanzibar: store relation tuples (doc#parent@folder, folder#viewer@team#member), define permissions as set expressions (view = viewer + owner + parent->view), and evaluate checks by graph walk in a dedicated service (SpiceDB/OpenFGA). Cache aggressively, use consistency tokens (zookies) so a check is never evaluated against a snapshot older than a revocation, and add a ListObjects/lookup path for 'what can user X see'.", he: "ReBAC בסגנון Zanzibar: לשמור relation tuples (doc#parent@folder, folder#viewer@team#member), להגדיר הרשאות כביטויי קבוצות (view = viewer + owner + parent->view), ולחשב בדיקות בהליכה על graph ב-service ייעודי (SpiceDB/OpenFGA). לעשות caching אגרסיבי, להשתמש ב-tokens של עקביות (zookies) כדי שבדיקה לא תחושב מול snapshot ישן יותר מביטול הרשאה, ולהוסיף מסלול ListObjects/lookup ל-'מה משתמש X יכול לראות'." } }
   ],
   quiz: [
     { q: { en: "What does 'index-free adjacency' mean?", he: "מה המשמעות של 'index-free adjacency'?" },
@@ -924,7 +924,7 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
         { en: "Edges are stored in a hash index", he: "הקשתות נשמרות ב-hash index" },
         { en: "Queries never need a starting node", he: "Queries אף פעם לא צריכים node התחלתי" }
       ], answer: 1,
-      explain: { en: "You still use an index to find the starting node; after that, each hop follows stored pointers (O(1)) instead of an index lookup per edge.", he: "עדיין משתמשים ב-index כדי למצוא את ה-node ההתחלתי; אחרי זה, כל hop הולך לפי pointers שמורים ‏(O(1)) במקום חיפוש ב-index לכל קשת." } },
+      explain: { en: "You still use an index to find the starting node; after that, each hop follows stored pointers (O(1)) instead of an index lookup per edge.", he: "עדיין משתמשים ב-index כדי למצוא את ה-node ההתחלתי; אחרי זה, כל hop הולך לפי pointers שמורים (O(1)) במקום חיפוש ב-index לכל קשת." } },
     { q: { en: "A fraud-graph query that used to take 50 ms now times out. It traverses through Device nodes. What's the most likely cause?", he: "Query על graph של fraud שלקח 50 ms עכשיו נכנס ל-timeout. הוא עובר דרך nodes של Device. מה הסיבה הסבירה?" },
       options: [
         { en: "The index on Account.id was dropped", he: "ה-index על Account.id נמחק" },
@@ -932,7 +932,7 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
         { en: "Cypher doesn't support 3 hops", he: "Cypher לא תומך ב-3 hops" },
         { en: "Too many read replicas", he: "יותר מדי read replicas" }
       ], answer: 1,
-      explain: { en: "Hub values (shared NAT IPs, 'unknown' fingerprints) create dense nodes; any traversal through them explodes. Exclude hub values or cap degree.", he: "ערכי hub ‏(IPs של NAT משותף, ‏fingerprints של 'unknown') יוצרים nodes צפופים; כל traversal דרכם מתפוצץ. תוציא ערכי hub או תגביל degree." } },
+      explain: { en: "Hub values (shared NAT IPs, 'unknown' fingerprints) create dense nodes; any traversal through them explodes. Exclude hub values or cap degree.", he: "ערכי hub (IPs של NAT משותף, fingerprints של 'unknown') יוצרים nodes צפופים; כל traversal דרכם מתפוצץ. תוציא ערכי hub או תגביל degree." } },
     { q: { en: "Which system is purpose-built for 'can user U do action A on resource R' over nested groups and folders?", he: "איזו מערכת בנויה במיוחד ל-'האם משתמש U יכול לעשות פעולה A על משאב R' מעל קבוצות ותיקיות מקוננות?" },
       options: [
         { en: "Memgraph", he: "Memgraph" },
@@ -948,7 +948,7 @@ $ zed permission check document:roadmap view user:dana   →   true</pre>
         { en: "A distributed graph DB on Cassandra", he: "Graph DB מבוזר על Cassandra" },
         { en: "GraphRAG", he: "GraphRAG" }
       ], answer: 1,
-      explain: { en: "A shallow hierarchy (depth ~10) over 20k rows is trivial for Postgres. A new graph DB adds operational cost for no benefit.", he: "היררכיה רדודה (עומק ~10) מעל 20 אלף שורות היא טריוויאלית ל-Postgres. ‏Graph DB חדש מוסיף עלות תפעולית בלי שום תועלת." } }
+      explain: { en: "A shallow hierarchy (depth ~10) over 20k rows is trivial for Postgres. A new graph DB adds operational cost for no benefit.", he: "היררכיה רדודה (עומק ~10) מעל 20 אלף שורות היא טריוויאלית ל-Postgres. Graph DB חדש מוסיף עלות תפעולית בלי שום תועלת." } }
   ],
   related: ["pr-db-landscape", "db-indexes", "db-sql-vs-nosql", "pr-auth", "ai-rag-deep", "db-vector"]
 });
@@ -966,15 +966,15 @@ INFRA.lessons.push({
   title: { en: "SLOs as Code", he: "SLOs as Code" },
   tldr: {
     en: "Write each SLO once as a reviewed YAML spec (good events / total events, target, window), and let a generator (Sloth, Pyrra, OpenSLO tooling) produce the recording rules, multi-window multi-burn-rate alerts and dashboards — so SLOs are versioned, consistent and reviewed like code.",
-    he: "כותבים כל SLO פעם אחת כ-spec של YAML שעובר review ‏(good events חלקי total events, יעד, חלון), ונותנים ל-generator ‏(Sloth, ‏Pyrra, כלים של OpenSLO) לייצר את ה-recording rules, ההתראות מסוג multi-window multi-burn-rate וה-dashboards — כך שה-SLOs מנוהלים בגרסאות, עקביים ועוברים review כמו קוד."
+    he: "כותבים כל SLO פעם אחת כ-spec של YAML שעובר review (good events חלקי total events, יעד, חלון), ונותנים ל-generator (Sloth, Pyrra, כלים של OpenSLO) לייצר את ה-recording rules, ההתראות מסוג multi-window multi-burn-rate וה-dashboards — כך שה-SLOs מנוהלים בגרסאות, עקביים ועוברים review כמו קוד."
   },
   analogy: {
     en: "Hand-written SLO alerts are like every chef in a chain writing their own version of the recipe on a napkin: each kitchen's 'medium-rare' is different and nobody knows which napkin is current. SLOs as code is the central recipe book: one card per dish, reviewed by the head chef, and the kitchen machines (rules, alerts, dashboards) are programmed straight from the card.",
-    he: "התראות SLO שנכתבות ביד הן כמו שכל שף ברשת כותב גרסה משלו של המתכון על מפית: ה-'מדיום-רייר' שונה בכל מטבח ואף אחד לא יודע איזו מפית עדכנית. ‏SLOs as code זה ספר המתכונים המרכזי: כרטיס אחד לכל מנה, שהשף הראשי עבר עליו, ומכונות המטבח (rules, התראות, dashboards) מתוכנתות ישר מהכרטיס."
+    he: "התראות SLO שנכתבות ביד הן כמו שכל שף ברשת כותב גרסה משלו של המתכון על מפית: ה-'מדיום-רייר' שונה בכל מטבח ואף אחד לא יודע איזו מפית עדכנית. SLOs as code זה ספר המתכונים המרכזי: כרטיס אחד לכל מנה, שהשף הראשי עבר עליו, ומכונות המטבח (rules, התראות, dashboards) מתוכנתות ישר מהכרטיס."
   },
   sections: [
     {
-      h: { en: "SLIs in PromQL: good over total", he: "SLI ב-PromQL: ‏good חלקי total" },
+      h: { en: "SLIs in PromQL: good over total", he: "SLI ב-PromQL: good חלקי total" },
       body: {
         en: `<p>Every SLI is a ratio of <strong>good events / valid events</strong> over a window. In Prometheus that means two counters and <code>rate()</code>:</p>
 <pre># Availability: non-5xx responses / all responses (exclude health checks)
@@ -1001,11 +1001,11 @@ sum(rate(http_request_duration_seconds_bucket{job="checkout", le="0.3"}[5m]))
 sum(rate(http_request_duration_seconds_count{job="checkout"}[5m]))</pre>
 <p>למה ה-bucket ולא <code>histogram_quantile()</code>? כי את "p99 מתחת ל-300 ms" אי אפשר לסכום ל-error budget, אבל את "99% מהבקשות מתחת ל-300 ms" אפשר: כל בקשה היא טובה או רעה, ובקשות רעות צורכות budget. ה-counter של ה-bucket עם <code>le</code> הוא <em>בדיוק</em> מספר הבקשות שלקחו 0.3 שניות או פחות — בלי שגיאת אינטרפולציה.</p>
 <p>הקאץ': <strong>הסף חייב להיות גבול של bucket</strong>. ה-buckets הדיפולטיים ב-client הם <code>.005 .01 .025 .05 .1 .25 .5 1 2.5 5 10</code> — אין 0.3. או שתגדיר buckets שכוללים את ספי ה-SLO שלך (<code>buckets=[0.05, 0.1, 0.3, 0.5, 1, 2]</code>), או שתשתמש ב-native histograms, שבהם <code>histogram_fraction(0, 0.3, rate(http_request_duration_seconds[5m]))</code> מעריך את זה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תחליט איפה אתה מודד. ‏Metrics בצד השרת מפספסים בקשות שמתו ב-load balancer או שלא הגיעו בכלל. הרבה צוותים לוקחים את ה-SLI של availability מה-LB או ה-ingress (למשל <code>nginx_ingress_controller_requests</code> או metrics של ALB) — הכי קרוב למה שהמשתמש מרגיש — ומשאירים את ה-metrics של ה-service ל-debugging.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: תחליט איפה אתה מודד. Metrics בצד השרת מפספסים בקשות שמתו ב-load balancer או שלא הגיעו בכלל. הרבה צוותים לוקחים את ה-SLI של availability מה-LB או ה-ingress (למשל <code>nginx_ingress_controller_requests</code> או metrics של ALB) — הכי קרוב למה שהמשתמש מרגיש — ומשאירים את ה-metrics של ה-service ל-debugging.</blockquote>`
       }
     },
     {
-      h: { en: "The spec: OpenSLO and Sloth YAML", he: "ה-spec: ‏YAML של OpenSLO ו-Sloth" },
+      h: { en: "The spec: OpenSLO and Sloth YAML", he: "ה-spec: YAML של OpenSLO ו-Sloth" },
       body: {
         en: `<p><strong>OpenSLO</strong> is a vendor-neutral spec (Kubernetes-style YAML) for services, SLIs, SLOs, alert policies. Nobl9 implements it natively; tools convert it to Prometheus rules or vendor configs.</p>
 <pre>apiVersion: openslo/v1
@@ -1056,7 +1056,7 @@ slos:
       ticket_alert: { labels: { severity: warning,  team: payments } }</pre>
 <pre>$ sloth validate -i ./slos
 $ sloth generate -i ./slos/checkout.yaml -o ./rules/checkout.rules.yaml</pre>`,
-        he: `<p><strong>OpenSLO</strong> הוא spec ניטרלי לספקים (YAML בסגנון Kubernetes) ל-services, ‏SLIs, ‏SLOs ו-alert policies. ‏Nobl9 מממש אותו באופן native; כלים ממירים אותו ל-rules של Prometheus או לקונפיג של ספקים.</p>
+        he: `<p><strong>OpenSLO</strong> הוא spec ניטרלי לספקים (YAML בסגנון Kubernetes) ל-services, SLIs, SLOs ו-alert policies. Nobl9 מממש אותו באופן native; כלים ממירים אותו ל-rules של Prometheus או לקונפיג של ספקים.</p>
 <pre>apiVersion: openslo/v1
 kind: SLO
 metadata:
@@ -1085,7 +1085,7 @@ spec:
   objectives:
     - displayName: good
       target: 0.999</pre>
-<p><strong>Sloth</strong> משתמש ב-spec קצר יותר שספציפי ל-Prometheus; ‏<code>{{.window}}</code> מוחלף בכל חלון שהוא צריך (5m, ‏30m, ‏1h, ‏2h, ‏6h, ‏1d, ‏3d, ‏30d):</p>
+<p><strong>Sloth</strong> משתמש ב-spec קצר יותר שספציפי ל-Prometheus; <code>{{.window}}</code> מוחלף בכל חלון שהוא צריך (5m, 30m, 1h, 2h, 6h, 1d, 3d, 30d):</p>
 <pre># slos/checkout.yaml
 version: "prometheus/v1"
 service: "checkout"
@@ -1108,7 +1108,7 @@ $ sloth generate -i ./slos/checkout.yaml -o ./rules/checkout.rules.yaml</pre>`
       }
     },
     {
-      h: { en: "What the generator produces: recording rules and burn-rate alerts", he: "מה ה-generator מייצר: ‏recording rules והתראות burn-rate" },
+      h: { en: "What the generator produces: recording rules and burn-rate alerts", he: "מה ה-generator מייצר: recording rules והתראות burn-rate" },
       body: {
         en: `<p>From those ~20 lines Sloth emits ~3 rule groups (abridged):</p>
 <pre>groups:
@@ -1215,7 +1215,7 @@ spec:
     expr: |   # ticket: 3x over 2h AND 1d,  or  1x over 6h AND 3d
       ...
     labels: { sloth_severity: ticket, severity: warning, team: payments }</pre>
-<p>איך קוראים את התראת ה-page: burn של <strong>פי 14.4</strong> על פני <strong>שעה</strong> = ‏2% מ-budget של 30 יום נעלמו בשעה (ה-budget ייגמר תוך ~יומיים); החלון הקצר של <strong>5 דקות</strong> גורם להתראה להיסגר תוך דקות מההתאוששות. <strong>פי 6</strong> על פני 6 שעות = ‏5% נעלמו. התראות ה-ticket ‏(פי 3 על פני יום = ‏10%, פי 1 על פני 3 ימים = ‏10%) תופסות דליפות איטיות. אלה המספרים מה-SRE Workbook של גוגל — ולכתוב אותם ביד ל-40 SLOs זו הדרך שבה typos מגיעים לפרודקשן. זו כל הנקודה בלייצר אותם.</p>
+<p>איך קוראים את התראת ה-page: burn של <strong>פי 14.4</strong> על פני <strong>שעה</strong> = 2% מ-budget של 30 יום נעלמו בשעה (ה-budget ייגמר תוך ~יומיים); החלון הקצר של <strong>5 דקות</strong> גורם להתראה להיסגר תוך דקות מההתאוששות. <strong>פי 6</strong> על פני 6 שעות = 5% נעלמו. התראות ה-ticket (פי 3 על פני יום = 10%, פי 1 על פני 3 ימים = 10%) תופסות דליפות איטיות. אלה המספרים מה-SRE Workbook של גוגל — ולכתוב אותם ביד ל-40 SLOs זו הדרך שבה typos מגיעים לפרודקשן. זו כל הנקודה בלייצר אותם.</p>
 <p><strong>Pyrra</strong> עושה את אותו הדבר כ-CRD של Kubernetes, ועוד UI מובנה שמציג כל SLO עם ה-budget שנשאר:</p>
 <pre>apiVersion: pyrra.dev/v1alpha1
 kind: ServiceLevelObjective
@@ -1231,7 +1231,7 @@ spec:
     latency:
       success: { metric: http_request_duration_seconds_bucket{job="checkout",le="0.3"} }
       total:   { metric: http_request_duration_seconds_count{job="checkout"} }</pre>
-<p>ה-operator של Pyrra כותב לידו <code>PrometheusRule</code> ‏(recording rules כמו <code>http_request_duration_seconds:burnrate5m</code> והתראות burn-rate), ש-prometheus-operator טוען.</p>`
+<p>ה-operator של Pyrra כותב לידו <code>PrometheusRule</code> (recording rules כמו <code>http_request_duration_seconds:burnrate5m</code> והתראות burn-rate), ש-prometheus-operator טוען.</p>`
       }
     },
     {
@@ -1246,17 +1246,17 @@ spec:
 <p>For freshness-style SLIs use a <strong>timeslice</strong> budget (OpenSLO <code>budgetingMethod: Timeslices</code>): each minute is good or bad, so a 99% monthly target allows ~7.2 hours of stale data. Make the batch job push its last-success timestamp (Pushgateway or a textfile collector) — and alert on <code>absent()</code> too, because a job that never runs emits no failures.</p>
 <blockquote>💡 Real world: the classic pipeline incident is silent — the job "succeeded" but processed 0 rows because an upstream export was empty. Add a correctness/volume SLI (rows processed vs a 7-day baseline), not just "exit code 0".</blockquote>`,
         he: `<p>SLIs של request/response לא מתאימים ל-job לילי של חיובים או ל-consumer של Kafka. תבחר במקום זה את התכונה שהמשתמש רואה:</p>
-<table><tr><th>Workload</th><th>SLI ‏(good / total)</th><th>דוגמה ל-PromQL או לסיגנל</th></tr>
+<table><tr><th>Workload</th><th>SLI (good / total)</th><th>דוגמה ל-PromQL או לסיגנל</th></tr>
 <tr><td>Batch job</td><td>ריצות שהסתיימו בהצלחה <em>לפני ה-deadline</em> / ריצות מתוזמנות</td><td><code>increase(job_runs_total{job="billing",result="success",on_time="true"}[30d]) / increase(job_runs_total{job="billing"}[30d])</code></td></tr>
 <tr><td>רעננות data</td><td>דקות שבהן ה-data רענן מ-X / כל הדקות (timeslice)</td><td><code>time() - max(pipeline_last_success_timestamp_seconds{pipeline="orders_dwh"}) &lt; 3600</code></td></tr>
 <tr><td>Queue consumer</td><td>הודעות שעובדו תוך 5 דקות מרגע שנוצרו / הודעות שעובדו</td><td>histogram של latency מקצה לקצה עם <code>le="300"</code>, או <code>kafka_consumergroup_lag</code> שהומר לשניות</td></tr>
 <tr><td>נכונות</td><td>רשומות שעברו validation / רשומות שעובדו</td><td>בדיקות data quality שמוציאות counters של good/bad</td></tr></table>
-<p>ל-SLIs בסגנון רעננות תשתמש ב-budget של <strong>timeslice</strong> ‏(ב-OpenSLO זה <code>budgetingMethod: Timeslices</code>): כל דקה היא טובה או רעה, אז יעד חודשי של 99% מאפשר ~7.2 שעות של data לא עדכני. תגרום ל-batch job לדחוף את ה-timestamp של ההצלחה האחרונה (Pushgateway או textfile collector) — ותתריע גם על <code>absent()</code>, כי job שלא רץ בכלל לא מוציא כישלונות.</p>
+<p>ל-SLIs בסגנון רעננות תשתמש ב-budget של <strong>timeslice</strong> (ב-OpenSLO זה <code>budgetingMethod: Timeslices</code>): כל דקה היא טובה או רעה, אז יעד חודשי של 99% מאפשר ~7.2 שעות של data לא עדכני. תגרום ל-batch job לדחוף את ה-timestamp של ההצלחה האחרונה (Pushgateway או textfile collector) — ותתריע גם על <code>absent()</code>, כי job שלא רץ בכלל לא מוציא כישלונות.</p>
 <blockquote>💡 מהשטח: התקלה הקלאסית של pipeline היא שקטה — ה-job "הצליח" אבל עיבד 0 שורות כי ה-export מלמעלה היה ריק. תוסיף SLI של נכונות או נפח (שורות שעובדו מול baseline של 7 ימים), לא רק "exit code 0".</blockquote>`
       }
     },
     {
-      h: { en: "Living with SLOs: repo layout, dashboards, policy and quarterly review", he: "לחיות עם SLOs: מבנה repo, ‏dashboards, ‏policy וסקירה רבעונית" },
+      h: { en: "Living with SLOs: repo layout, dashboards, policy and quarterly review", he: "לחיות עם SLOs: מבנה repo, dashboards, policy וסקירה רבעונית" },
       body: {
         en: `<p>A typical layout — SLO specs live next to the service (or in a central <code>slos</code> repo) and CI does the rest:</p>
 <pre>checkout/
@@ -1313,13 +1313,13 @@ levels:
   - when: "single incident &gt; 20% of budget"
     actions: ["mandatory postmortem with P0 action item"]
 review: quarterly</pre>
-<p><strong>Dashboards</strong>: שורה לכל SLO — ה-SLI הנוכחי מול היעד, ה-budget שנשאר (30 יום), ‏burn rate ‏(1h/6h), וקו burn-down של ה-budget. נוצרים מאותו spec ‏(Sloth ו-Pyrra מגיעים עם dashboards של Grafana לפי ה-labels של <code>sloth_*</code> או של Pyrra), כך ש-SLO חדש מופיע בלי שמישהו יערוך JSON.</p>
+<p><strong>Dashboards</strong>: שורה לכל SLO — ה-SLI הנוכחי מול היעד, ה-budget שנשאר (30 יום), burn rate (1h/6h), וקו burn-down של ה-budget. נוצרים מאותו spec (Sloth ו-Pyrra מגיעים עם dashboards של Grafana לפי ה-labels של <code>sloth_*</code> או של Pyrra), כך ש-SLO חדש מופיע בלי שמישהו יערוך JSON.</p>
 <p><strong>סקירה רבעונית</strong> (30 דקות ל-service): עמדנו ביעד? קיבלנו page כשמשתמשים נפגעו — ו<em>רק</em> אז? היה אירוע שמשתמשים הרגישו וה-SLO פספס (SLI שגוי)? היעד עדיין נכון (עומדים ב-100% כבר שנה = רופף מדי או שה-budget מתבזבז; נשבר כל הזמן = הדוק מדי או שאין מספיק השקעה)? משנים את ה-YAML ב-PR — וההיסטוריה של שינויי SLO נהיית ניתנת לביקורת.</p>
 <p><strong>אפשרויות מנוהלות</strong> אם אתה לא רוצה להריץ את זה בעצמך:</p>
-<ul><li><strong>Datadog SLOs</strong>: מבוססי metric ‏(queries של good/total), מבוססי monitor ‏(uptime של monitors) ו-SLOs של time-slice; התראות burn-rate מובנות; ניהול דרך Terraform ‏(<code>datadog_service_level_objective</code>).</li>
-<li><strong>Grafana SLO</strong> ‏(Grafana Cloud): wizard או API/Terraform; מייצר בשבילך את ה-recording rules של Prometheus, התראות burn-rate עם כמה חלונות ו-dashboards.</li>
-<li><strong>Nobl9</strong>: native ל-OpenSLO, מושך SLIs מהרבה מקורות (Prometheus, ‏Datadog, ‏CloudWatch, ‏Splunk...), ‏<code>sloctl apply -f slo.yaml</code>, ודוחות חזקים ל-error-budget policies על פני הרבה צוותים.</li>
-<li>Cloud-native: ‏SLOs של Google Cloud Monitoring, ‏SLOs של AWS CloudWatch Application Signals, ‏Dynatrace, ‏service levels של New Relic.</li></ul>`
+<ul><li><strong>Datadog SLOs</strong>: מבוססי metric (queries של good/total), מבוססי monitor (uptime של monitors) ו-SLOs של time-slice; התראות burn-rate מובנות; ניהול דרך Terraform (<code>datadog_service_level_objective</code>).</li>
+<li><strong>Grafana SLO</strong> (Grafana Cloud): wizard או API/Terraform; מייצר בשבילך את ה-recording rules של Prometheus, התראות burn-rate עם כמה חלונות ו-dashboards.</li>
+<li><strong>Nobl9</strong>: native ל-OpenSLO, מושך SLIs מהרבה מקורות (Prometheus, Datadog, CloudWatch, Splunk...), <code>sloctl apply -f slo.yaml</code>, ודוחות חזקים ל-error-budget policies על פני הרבה צוותים.</li>
+<li>Cloud-native: SLOs של Google Cloud Monitoring, SLOs של AWS CloudWatch Application Signals, Dynatrace, service levels של New Relic.</li></ul>`
       }
     }
   ],
@@ -1344,19 +1344,19 @@ review: quarterly</pre>
   ],
   mnemonic: {
     en: "\"Spec once, generate everything\": one reviewed YAML → rules, alerts, dashboard. And the magic numbers: 14.4 / 6 page, 3 / 1 ticket.",
-    he: "\"Spec פעם אחת, לייצר הכל\": ‏YAML אחד שעבר review ← rules, התראות, dashboard. והמספרים הקסומים: 14.4 / 6 ל-page, ‏3 / 1 ל-ticket."
+    he: "\"Spec פעם אחת, לייצר הכל\": YAML אחד שעבר review ← rules, התראות, dashboard. והמספרים הקסומים: 14.4 / 6 ל-page, 3 / 1 ל-ticket."
   },
   pitfalls: [
-    { en: "Latency SLO threshold that isn't a histogram bucket boundary (300 ms with default buckets): the le=\"0.3\" series doesn't exist, so the SLI silently returns nothing. Align buckets with SLO thresholds.", he: "סף של latency SLO שהוא לא גבול של bucket ב-histogram ‏(300 ms עם buckets דיפולטיים): הסדרה le=\"0.3\" לא קיימת, אז ה-SLI מחזיר בשקט כלום. תיישר את ה-buckets לספי ה-SLO." },
+    { en: "Latency SLO threshold that isn't a histogram bucket boundary (300 ms with default buckets): the le=\"0.3\" series doesn't exist, so the SLI silently returns nothing. Align buckets with SLO thresholds.", he: "סף של latency SLO שהוא לא גבול של bucket ב-histogram (300 ms עם buckets דיפולטיים): הסדרה le=\"0.3\" לא קיימת, אז ה-SLI מחזיר בשקט כלום. תיישר את ה-buckets לספי ה-SLO." },
     { en: "No traffic = no data = no alert: a ratio of 0/0 is NaN, not an error. Add absent()/low-traffic alerts and synthetic probes for low-volume services.", he: "אין טראפיק = אין data = אין התראה: יחס של 0/0 הוא NaN, לא שגיאה. תוסיף התראות absent() ו-low-traffic ו-probes סינתטיים ל-services עם נפח נמוך." },
     { en: "Hand-editing generated rules: the next generate overwrites them. Change the spec and regenerate in CI.", he: "לערוך ביד rules שנוצרו: ה-generate הבא דורס אותם. תשנה את ה-spec ותייצר מחדש ב-CI." },
     { en: "Defining SLOs nobody owns or reviews: targets drift away from user experience. Put owners in the spec and review quarterly.", he: "להגדיר SLOs שאף אחד לא אחראי עליהם ולא עובר עליהם: היעדים מתרחקים מחוויית המשתמש. תכניס owners ל-spec ותעשה סקירה רבעונית." }
   ],
   interview: [
     { q: { en: "Why define latency SLOs as 'fraction of requests under X ms' rather than 'p99 under X ms'?", he: "למה להגדיר latency SLO כ-'אחוז הבקשות מתחת ל-X ms' ולא כ-'p99 מתחת ל-X ms'?" },
-      a: { en: "Because a fraction of good events composes into an error budget and burn rate — every slow request consumes budget, and you can aggregate across instances and windows exactly by summing bucket counters. Percentiles can't be averaged or summed, histogram_quantile interpolates, and 'p99 over 5m' doesn't tell you how much budget you've spent this month.", he: "כי אחוז של good events מתחבר ל-error budget ול-burn rate — כל בקשה איטית צורכת budget, ואפשר לאגד בדיוק על פני instances וחלונות על ידי סכימה של counters של buckets. אי אפשר למצע או לסכום percentiles, ‏histogram_quantile עושה אינטרפולציה, ו-'p99 על 5 דקות' לא אומר לך כמה budget הוצאת החודש." } },
+      a: { en: "Because a fraction of good events composes into an error budget and burn rate — every slow request consumes budget, and you can aggregate across instances and windows exactly by summing bucket counters. Percentiles can't be averaged or summed, histogram_quantile interpolates, and 'p99 over 5m' doesn't tell you how much budget you've spent this month.", he: "כי אחוז של good events מתחבר ל-error budget ול-burn rate — כל בקשה איטית צורכת budget, ואפשר לאגד בדיוק על פני instances וחלונות על ידי סכימה של counters של buckets. אי אפשר למצע או לסכום percentiles, histogram_quantile עושה אינטרפולציה, ו-'p99 על 5 דקות' לא אומר לך כמה budget הוצאת החודש." } },
     { q: { en: "Explain the multi-window multi-burn-rate alert and why each window exists.", he: "תסביר את ההתראה מסוג multi-window multi-burn-rate ולמה כל חלון קיים." },
-      a: { en: "Page if the error ratio exceeds 14.4× budget over both 1h and 5m (2% of a 30-day budget per hour), or 6× over 6h and 30m (5%); ticket at 3× over 1d+2h and 1× over 3d+6h. The long window gives significance (no paging on a blip); the short window confirms it's still happening, so the alert resolves quickly after recovery. Multiple rates catch both fast outages and slow leaks.", he: "Page אם יחס השגיאות עובר פי 14.4 מה-budget גם על שעה וגם על 5 דקות (2% מ-budget של 30 יום בשעה), או פי 6 על 6 שעות ו-30 דקות (5%); ‏ticket בפי 3 על יום ו-2 שעות ובפי 1 על 3 ימים ו-6 שעות. החלון הארוך נותן מובהקות (לא מעירים על קפיצה רגעית); החלון הקצר מאשר שזה עדיין קורה, כך שההתראה נסגרת מהר אחרי ההתאוששות. כמה קצבים תופסים גם השבתות מהירות וגם דליפות איטיות." } }
+      a: { en: "Page if the error ratio exceeds 14.4× budget over both 1h and 5m (2% of a 30-day budget per hour), or 6× over 6h and 30m (5%); ticket at 3× over 1d+2h and 1× over 3d+6h. The long window gives significance (no paging on a blip); the short window confirms it's still happening, so the alert resolves quickly after recovery. Multiple rates catch both fast outages and slow leaks.", he: "Page אם יחס השגיאות עובר פי 14.4 מה-budget גם על שעה וגם על 5 דקות (2% מ-budget של 30 יום בשעה), או פי 6 על 6 שעות ו-30 דקות (5%); ticket בפי 3 על יום ו-2 שעות ובפי 1 על 3 ימים ו-6 שעות. החלון הארוך נותן מובהקות (לא מעירים על קפיצה רגעית); החלון הקצר מאשר שזה עדיין קורה, כך שההתראה נסגרת מהר אחרי ההתאוששות. כמה קצבים תופסים גם השבתות מהירות וגם דליפות איטיות." } }
   ],
   quiz: [
     { q: { en: "Your latency SLO is '99% of requests under 300 ms', but your histogram uses default buckets. What happens?", he: "ה-latency SLO שלך הוא '99% מהבקשות מתחת ל-300 ms', אבל ה-histogram משתמש ב-buckets דיפולטיים. מה קורה?" },
@@ -1366,7 +1366,7 @@ review: quarterly</pre>
         { en: "It works but is 10% less accurate", he: "זה עובד אבל פחות מדויק ב-10%" },
         { en: "Sloth rounds it to 0.25", he: "Sloth מעגל את זה ל-0.25" }
       ], answer: 1,
-      explain: { en: "Default buckets are .005…10 without 0.3. A selector on a non-existent le value matches nothing. Define buckets at your SLO thresholds.", he: "ה-buckets הדיפולטיים הם .005 עד 10 בלי 0.3. ‏Selector על ערך le שלא קיים לא תופס כלום. תגדיר buckets בספי ה-SLO שלך." } },
+      explain: { en: "Default buckets are .005…10 without 0.3. A selector on a non-existent le value matches nothing. Define buckets at your SLO thresholds.", he: "ה-buckets הדיפולטיים הם .005 עד 10 בלי 0.3. Selector על ערך le שלא קיים לא תופס כלום. תגדיר buckets בספי ה-SLO שלך." } },
     { q: { en: "In the generated page alert, why AND the 1h window with a 5m window?", he: "בהתראת ה-page שנוצרה, למה עושים AND בין חלון של שעה לחלון של 5 דקות?" },
       options: [
         { en: "To page faster", he: "כדי להעיר מהר יותר" },
@@ -1383,14 +1383,14 @@ review: quarterly</pre>
         { en: "p99 of the job's duration", he: "p99 של משך ה-job" }
       ], answer: 2,
       explain: { en: "Users care that fresh, correct data is there on time. Count on-time successful runs, and add freshness and row-volume checks to catch silent empty runs.", he: "למשתמשים אכפת ש-data רענן ונכון יהיה שם בזמן. סופרים ריצות מוצלחות בזמן, ומוסיפים בדיקות רעננות ונפח שורות כדי לתפוס ריצות ריקות שקטות." } },
-    { q: { en: "What is the main advantage of generating SLO rules (Sloth/Pyrra) over writing them by hand?", he: "מה היתרון העיקרי בלייצר rules של SLO ‏(Sloth/Pyrra) לעומת לכתוב אותם ביד?" },
+    { q: { en: "What is the main advantage of generating SLO rules (Sloth/Pyrra) over writing them by hand?", he: "מה היתרון העיקרי בלייצר rules של SLO (Sloth/Pyrra) לעומת לכתוב אותם ביד?" },
       options: [
         { en: "Generated rules use less CPU", he: "Rules שנוצרו צורכים פחות CPU" },
         { en: "One reviewed spec produces consistent recording rules, burn-rate alerts and dashboards for every SLO, without copy-paste errors", he: "Spec אחד שעבר review מייצר recording rules, התראות burn-rate ו-dashboards עקביים לכל SLO, בלי טעויות של copy-paste" },
         { en: "They remove the need for Prometheus", he: "הם מבטלים את הצורך ב-Prometheus" },
         { en: "They guarantee meeting the SLO", he: "הם מבטיחים עמידה ב-SLO" }
       ], answer: 1,
-      explain: { en: "Each SLO needs ~8 windowed recording rules, meta rules and 4 burn-rate conditions. Generating them from a spec in CI keeps them correct and uniform across dozens of services.", he: "כל SLO צריך ~8 recording rules לפי חלונות, ‏meta rules ו-4 תנאי burn-rate. ייצור שלהם מ-spec ב-CI שומר עליהם נכונים ואחידים על פני עשרות services." } }
+      explain: { en: "Each SLO needs ~8 windowed recording rules, meta rules and 4 burn-rate conditions. Generating them from a spec in CI keeps them correct and uniform across dozens of services.", he: "כל SLO צריך ~8 recording rules לפי חלונות, meta rules ו-4 תנאי burn-rate. ייצור שלהם מ-spec ב-CI שומר עליהם נכונים ואחידים על פני עשרות services." } }
   ],
   playground: "slo",
   related: ["rel-sli-slo-sla", "rel-error-budgets", "obs-prometheus-deep", "obs-alerting", "obs-metrics"]
@@ -1402,15 +1402,15 @@ review: quarterly</pre>
 [
   ["DataLoader", "architecture", "A per-request batching and memoization utility for GraphQL resolvers: collects load(id) calls in one tick and issues a single batch query, fixing N+1.", "כלי batching ו-memoization לכל request עבור resolver-ים ב-GraphQL: אוסף קריאות load(id) באותו tick ושולח query אחד של batch, וכך פותר N+1.", "arch-graphql-production"],
   ["Persisted query", "architecture", "A GraphQL query registered on the server by hash so clients send only the hash (often via GET); as a build-time allowlist it blocks arbitrary queries and enables CDN caching.", "Query של GraphQL שנרשם בשרת לפי hash כך שהלקוח שולח רק את ה-hash (הרבה פעמים ב-GET); כ-allowlist מזמן ה-build הוא חוסם queries שרירותיים ומאפשר caching ב-CDN.", "arch-graphql-production"],
-  ["GraphQL Federation", "architecture", "Splitting one GraphQL graph into team-owned subgraphs composed into a supergraph; a router plans each query and fetches entities across subgraphs by @key.", "פיצול graph אחד של GraphQL ל-subgraph-ים שבבעלות צוותים, שמורכבים ל-supergraph; ‏router מתכנן כל query ומביא ישויות בין subgraph-ים לפי @key.", "arch-graphql-production"],
+  ["GraphQL Federation", "architecture", "Splitting one GraphQL graph into team-owned subgraphs composed into a supergraph; a router plans each query and fetches entities across subgraphs by @key.", "פיצול graph אחד של GraphQL ל-subgraph-ים שבבעלות צוותים, שמורכבים ל-supergraph; router מתכנן כל query ומביא ישויות בין subgraph-ים לפי @key.", "arch-graphql-production"],
   ["WebAssembly (Wasm)", "architecture", "A portable, sandboxed binary bytecode format: modules get only linear memory and host functions explicitly imported, and start in microseconds.", "פורמט bytecode בינארי, נייד ומבודד: מודולים מקבלים רק linear memory ופונקציות host שהועברו להם במפורש, ועולים במיקרו-שניות.", "arch-wasm-edge"],
-  ["WASI", "architecture", "WebAssembly System Interface: standard, capability-based APIs (files, clocks, sockets, HTTP) for Wasm outside the browser; WASI 0.2 is built on the component model and WIT.", "WebAssembly System Interface: ממשקים סטנדרטיים מבוססי capabilities ‏(קבצים, שעונים, sockets, ‏HTTP) ל-Wasm מחוץ לדפדפן; ‏WASI 0.2 בנוי על ה-component model ועל WIT.", "arch-wasm-edge"],
+  ["WASI", "architecture", "WebAssembly System Interface: standard, capability-based APIs (files, clocks, sockets, HTTP) for Wasm outside the browser; WASI 0.2 is built on the component model and WIT.", "WebAssembly System Interface: ממשקים סטנדרטיים מבוססי capabilities (קבצים, שעונים, sockets, HTTP) ל-Wasm מחוץ לדפדפן; WASI 0.2 בנוי על ה-component model ועל WIT.", "arch-wasm-edge"],
   ["V8 isolate", "architecture", "A lightweight sandbox inside one V8 process with its own heap; edge platforms like Cloudflare Workers run thousands per process and create one in ~5 ms, avoiding container cold starts.", "Sandbox קל בתוך process אחד של V8 עם heap משלו; פלטפורמות edge כמו Cloudflare Workers מריצות אלפים כאלה ב-process ויוצרות אחד תוך ~5 ms, בלי cold start של container.", "arch-wasm-edge"],
-  ["Index-free adjacency", "data", "Native graph storage where each node points directly to its relationships, so each traversal hop is a pointer chase (O(1)) independent of total graph size.", "אחסון graph native שבו כל node מצביע ישירות על ה-relationships שלו, כך שכל hop ב-traversal הוא מעקב אחרי pointer ‏(O(1)) שלא תלוי בגודל ה-graph הכולל.", "db-graph"],
-  ["Supernode", "data", "A graph node with a huge number of edges (celebrity, shared IP, default device); traversals through it explode and writes to it contend.", "Node ב-graph עם מספר עצום של קשתות (סלבריטי, ‏IP משותף, מכשיר דיפולטי); ‏traversals שעוברים דרכו מתפוצצים וכתיבות אליו מתחרות.", "db-graph"],
-  ["Cypher", "data", "Declarative query language for property graphs (Neo4j, Memgraph, Neptune openCypher) that draws patterns as ASCII art: (a)-[:REL]->(b). Basis for ISO GQL.", "שפת שאילתות דקלרטיבית ל-property graphs ‏(Neo4j, ‏Memgraph, ‏openCypher ב-Neptune) שמציירת דפוסים כ-ASCII art: ‏(a)-[:REL]->(b). הבסיס ל-GQL של ISO.", "db-graph"],
-  ["OpenSLO", "observability", "A vendor-neutral YAML specification for SLIs, SLOs and alert policies, so SLOs can be versioned in git and translated to Prometheus rules or vendor tools.", "Specification ניטרלי לספקים ב-YAML ל-SLIs, ‏SLOs ו-alert policies, כך שאפשר לנהל SLOs ב-git ולתרגם אותם ל-rules של Prometheus או לכלים של ספקים.", "obs-slo-as-code"],
-  ["Sloth", "observability", "Open-source generator that turns a short SLO spec into Prometheus recording rules (slo:sli_error:ratio_rate*) and multi-window multi-burn-rate alerts.", "Generator בקוד פתוח שהופך spec קצר של SLO ל-recording rules של Prometheus ‏(slo:sli_error:ratio_rate*) ולהתראות multi-window multi-burn-rate.", "obs-slo-as-code"],
+  ["Index-free adjacency", "data", "Native graph storage where each node points directly to its relationships, so each traversal hop is a pointer chase (O(1)) independent of total graph size.", "אחסון graph native שבו כל node מצביע ישירות על ה-relationships שלו, כך שכל hop ב-traversal הוא מעקב אחרי pointer (O(1)) שלא תלוי בגודל ה-graph הכולל.", "db-graph"],
+  ["Supernode", "data", "A graph node with a huge number of edges (celebrity, shared IP, default device); traversals through it explode and writes to it contend.", "Node ב-graph עם מספר עצום של קשתות (סלבריטי, IP משותף, מכשיר דיפולטי); traversals שעוברים דרכו מתפוצצים וכתיבות אליו מתחרות.", "db-graph"],
+  ["Cypher", "data", "Declarative query language for property graphs (Neo4j, Memgraph, Neptune openCypher) that draws patterns as ASCII art: (a)-[:REL]->(b). Basis for ISO GQL.", "שפת שאילתות דקלרטיבית ל-property graphs (Neo4j, Memgraph, openCypher ב-Neptune) שמציירת דפוסים כ-ASCII art: (a)-[:REL]->(b). הבסיס ל-GQL של ISO.", "db-graph"],
+  ["OpenSLO", "observability", "A vendor-neutral YAML specification for SLIs, SLOs and alert policies, so SLOs can be versioned in git and translated to Prometheus rules or vendor tools.", "Specification ניטרלי לספקים ב-YAML ל-SLIs, SLOs ו-alert policies, כך שאפשר לנהל SLOs ב-git ולתרגם אותם ל-rules של Prometheus או לכלים של ספקים.", "obs-slo-as-code"],
+  ["Sloth", "observability", "Open-source generator that turns a short SLO spec into Prometheus recording rules (slo:sli_error:ratio_rate*) and multi-window multi-burn-rate alerts.", "Generator בקוד פתוח שהופך spec קצר של SLO ל-recording rules של Prometheus (slo:sli_error:ratio_rate*) ולהתראות multi-window multi-burn-rate.", "obs-slo-as-code"],
   ["Multi-window multi-burn-rate alert", "observability", "SLO alert that fires when the error ratio exceeds a burn-rate factor over both a long and a short window (e.g. 14.4x over 1h and 5m to page), balancing speed, precision and fast reset.", "התראת SLO שיורה כשיחס השגיאות עובר מקדם burn-rate גם בחלון ארוך וגם בחלון קצר (למשל פי 14.4 על שעה ו-5 דקות ל-page), ומאזנת בין מהירות, דיוק ואיפוס מהיר.", "obs-slo-as-code"]
 ].forEach(([term, track, en, he, lesson]) => INFRA.glossary.push({ term, track, def: { en, he }, lesson }));
 
@@ -1426,17 +1426,17 @@ INFRA.scenarios.push({
     s1: {
       text: {
         en: "02:40. PagerDuty: 'CheckoutHighErrorRate — burn rate 22x'. Postgres primary CPU is at 100%, the GraphQL gateway's p99 went from 180 ms to 9 s, and the HTTP 5xx graph is... almost flat. What do you look at first?",
-        he: "02:40. ‏PagerDuty: ‏'CheckoutHighErrorRate — burn rate 22x'. ה-CPU של ה-primary של Postgres על 100%, ה-p99 של ה-gateway של GraphQL קפץ מ-180 ms ל-9 שניות, והגרף של HTTP 5xx... כמעט שטוח. על מה אתה מסתכל קודם?"
+        he: "02:40. PagerDuty: 'CheckoutHighErrorRate — burn rate 22x'. ה-CPU של ה-primary של Postgres על 100%, ה-p99 של ה-gateway של GraphQL קפץ מ-180 ms ל-9 שניות, והגרף של HTTP 5xx... כמעט שטוח. על מה אתה מסתכל קודם?"
       },
       data: `gateway  http_5xx_ratio          0.3%
 gateway  graphql_errors_ratio    31%   (code=TIMEOUT, DB_POOL_EXHAUSTED)
 postgres cpu                      100%  active connections 200/200
 deploys in last 24h               none`,
       choices: [
-        { label: { en: "Top queries in Postgres (pg_stat_activity) and the gateway's top operations by total time", he: "ה-queries המובילים ב-Postgres ‏(pg_stat_activity) וה-operations המובילים ב-gateway לפי זמן כולל" }, next: "s2", score: 10,
+        { label: { en: "Top queries in Postgres (pg_stat_activity) and the gateway's top operations by total time", he: "ה-queries המובילים ב-Postgres (pg_stat_activity) וה-operations המובילים ב-gateway לפי זמן כולל" }, next: "s2", score: 10,
           feedback: { en: "Right: correlate the DB symptom with the GraphQL operation causing it.", he: "נכון: לחבר בין הסימפטום ב-DB ל-operation של GraphQL שגורם לו." } },
         { label: { en: "Restart the gateway Pods, they look stuck", he: "לעשות restart ל-Pod-ים של ה-gateway, הם נראים תקועים" }, next: "s1b", score: -5,
-          feedback: { en: "The gateway is waiting on the DB. Restarting it drops in-flight requests and fixes nothing.", he: "ה-gateway מחכה ל-DB. ‏Restart מפיל requests באמצע ולא מתקן כלום." } },
+          feedback: { en: "The gateway is waiting on the DB. Restarting it drops in-flight requests and fixes nothing.", he: "ה-gateway מחכה ל-DB. Restart מפיל requests באמצע ולא מתקן כלום." } },
         { label: { en: "Scale the DB to a bigger instance class right away", he: "להגדיל מיד את ה-DB ל-instance class גדול יותר" }, next: "s1b", score: -5,
           feedback: { en: "A resize means a failover and minutes of downtime, before you even know what's eating the CPU.", he: "Resize אומר failover ודקות של downtime, עוד לפני שאתה יודע מה אוכל את ה-CPU." } }
       ]
@@ -1470,7 +1470,7 @@ query {
 # depth 9; worst case 500 × 100 × ~5 × 100 × 100 ≈ 2.5 billion nodes`,
       choices: [
         { label: { en: "Block that client key / operation at the gateway (or WAF) immediately, and tell the partner", he: "לחסום מיד את ה-client key או ה-operation ב-gateway (או ב-WAF), ולעדכן את השותף" }, next: "s3", score: 10,
-          feedback: { en: "Stop the bleeding with the smallest blast radius: one key, not all traffic.", he: "עוצרים את הדימום עם רדיוס פגיעה הכי קטן: ‏key אחד, לא כל הטראפיק." } },
+          feedback: { en: "Stop the bleeding with the smallest blast radius: one key, not all traffic.", he: "עוצרים את הדימום עם רדיוס פגיעה הכי קטן: key אחד, לא כל הטראפיק." } },
         { label: { en: "Add a missing index on orders.customer_id first", he: "קודם להוסיף index חסר על orders.customer_id" }, next: "s2b", score: -5,
           feedback: { en: "The index exists. The problem is billions of potential objects per request, not one slow lookup.", he: "ה-index קיים. הבעיה היא מיליארדי אובייקטים פוטנציאליים לכל request, לא חיפוש איטי אחד." } },
         { label: { en: "Turn off the whole GraphQL endpoint until morning", he: "לכבות את כל ה-endpoint של GraphQL עד הבוקר" }, next: "s2b", score: -10,
@@ -1499,7 +1499,7 @@ FROM pg_stat_activity WHERE state = 'active' AND now() - query_start > interval 
         { label: { en: "pg_cancel_backend() the long-running ones, and set statement_timeout for the gateway's DB role", he: "לעשות pg_cancel_backend() לאלה שרצים הרבה זמן, ולהגדיר statement_timeout ל-role של ה-gateway ב-DB" }, next: "s4", score: 10,
           feedback: { en: "Cancel the orphans and make sure the DB never runs a query longer than the client would wait.", he: "מבטלים את היתומים ומוודאים שה-DB אף פעם לא מריץ query יותר זמן ממה שהלקוח יחכה." } },
         { label: { en: "Leave them; they'll finish eventually", he: "להשאיר אותם; הם ייגמרו בסוף" }, next: "s4", score: 0,
-          feedback: { en: "They hold connections and I/O for minutes after their clients gave up. A statement_timeout would have killed them.", he: "הם מחזיקים connections ו-I/O לדקות אחרי שהלקוחות שלהם כבר ויתרו. ‏statement_timeout היה הורג אותם." } }
+          feedback: { en: "They hold connections and I/O for minutes after their clients gave up. A statement_timeout would have killed them.", he: "הם מחזיקים connections ו-I/O לדקות אחרי שהלקוחות שלהם כבר ויתרו. statement_timeout היה הורג אותם." } }
       ]
     },
     s4: {
@@ -1511,7 +1511,7 @@ FROM pg_stat_activity WHERE state = 'active' AND now() - query_start > interval 
         { label: { en: "Static cost analysis with a budget per request + cost-based rate limits per key, max depth/aliases, mandatory pagination caps, persisted-query allowlist for first-party apps", he: "ניתוח עלות סטטי עם תקציב לכל request ו-rate limit לפי עלות לכל key, מקסימום עומק ו-aliases, תקרות pagination חובה, ו-allowlist של persisted queries לאפליקציות שלך" }, next: "s5", score: 10,
           feedback: { en: "Defense in depth: the server decides what a query may cost before executing it.", he: "הגנה בשכבות: השרת מחליט כמה query יכול לעלות לפני שהוא מריץ אותו." } },
         { label: { en: "A request-count rate limit of 10 req/s per key", he: "Rate limit לפי מספר בקשות של 10 בשנייה לכל key" }, next: "lose", score: -5,
-          feedback: { en: "Ten requests of 2.5 billion nodes each still melt the DB. Rate limits must be cost-based.", he: "עשר בקשות של 2.5 מיליארד nodes כל אחת עדיין ממיסות את ה-DB. ‏Rate limits חייבים להיות לפי עלות." } },
+          feedback: { en: "Ten requests of 2.5 billion nodes each still melt the DB. Rate limits must be cost-based.", he: "עשר בקשות של 2.5 מיליארד nodes כל אחת עדיין ממיסות את ה-DB. Rate limits חייבים להיות לפי עלות." } },
         { label: { en: "Disable introspection so partners can't discover the nested fields", he: "לכבות introspection כדי ששותפים לא יגלו את השדות המקוננים" }, next: "lose", score: -5,
           feedback: { en: "Obscurity: the partner already knows the schema from your docs. Introspection off doesn't limit cost.", he: "Security through obscurity: השותף כבר מכיר את ה-schema מהתיעוד שלך. כיבוי introspection לא מגביל עלות." } }
       ]
@@ -1543,7 +1543,7 @@ FROM pg_stat_activity WHERE state = 'active' AND now() - query_start > interval 
     lose: {
       text: {
         en: "The fix didn't hold. Two weeks later a different client sends a deep query and the DB melts again — or you broke legitimate clients. GraphQL needs cost-based limits rolled out carefully, plus monitoring on errors[] and per operation.",
-        he: "התיקון לא החזיק. שבועיים אחר כך לקוח אחר שולח query עמוק וה-DB נמס שוב — או ששברת לקוחות לגיטימיים. ‏GraphQL צריך מגבלות לפי עלות שמוצאות בזהירות, ועוד מוניטורינג על errors[] ולפי operation."
+        he: "התיקון לא החזיק. שבועיים אחר כך לקוח אחר שולח query עמוק וה-DB נמס שוב — או ששברת לקוחות לגיטימיים. GraphQL צריך מגבלות לפי עלות שמוצאות בזהירות, ועוד מוניטורינג על errors[] ולפי operation."
       },
       end: "lose"
     }

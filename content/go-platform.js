@@ -733,7 +733,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "CLIs: cobra, viper and config precedence", he: "CLIs: ‏cobra, viper וסדר העדיפויות של הקונפיגורציה" },
+      h: { en: "CLIs: cobra, viper and config precedence", he: "CLIs: cobra, viper וסדר העדיפויות של הקונפיגורציה" },
       body: {
         en: `<p><strong>cobra</strong> gives you subcommands (<code>fleetctl upgrade --parallel 16</code>), help, shell completion and POSIX flags via <strong>pflag</strong>. <strong>viper</strong> merges flags, environment variables and config files into one view. For a small tool, pflag alone plus <code>os.Getenv</code> is fine; reach for viper when users need config files and profiles.</p>
 <pre>${COBRA_CODE}</pre>
@@ -760,7 +760,7 @@ INFRA.lessons.push({
       }
     },
     {
-      h: { en: "client-go: clientsets, the dynamic client, and why you never poll", he: "client-go: ‏clientsets, ה-dynamic client, ולמה אף פעם לא עושים polling" },
+      h: { en: "client-go: clientsets, the dynamic client, and why you never poll", he: "client-go: clientsets, ה-dynamic client, ולמה אף פעם לא עושים polling" },
       body: {
         en: `<pre>${CLIENT_CODE}</pre>
 <p>Use the <strong>typed clientset</strong> for built-in resources and your own CRDs with generated types; use the <strong>dynamic client</strong> (or controller-runtime's <code>unstructured</code> support) for tools that must handle arbitrary CRDs. The default QPS 5 / Burst 10 throttles fleet tools: the log line <code>Waited for 1.2s due to client-side throttling, not priority and fairness</code> means your own client is the bottleneck, not the server.</p>
@@ -808,7 +808,7 @@ INFRA.lessons.push({
       }
     },
     {
-      h: { en: "controller-runtime: a minimal, correct reconciler", he: "controller-runtime: ‏reconciler מינימלי ונכון" },
+      h: { en: "controller-runtime: a minimal, correct reconciler", he: "controller-runtime: reconciler מינימלי ונכון" },
       body: {
         en: `<p>controller-runtime (what kubebuilder and the Operator SDK generate) wraps all of the above: a cached client, shared informers, a workqueue per controller, and a <code>Reconcile(ctx, req)</code> you implement. The concepts of CRDs and finalizers are in <code>k8s-operators-crds</code>; here is what the Go looks like:</p>
 <pre>${RECONCILE_CODE}</pre>
@@ -871,8 +871,8 @@ INFRA.lessons.push({
 <li><strong>goreleaser</strong>: for CLIs users install: cross-compiles for linux/darwin/windows × amd64/arm64, produces archives, checksums, Homebrew/Scoop/krew manifests, container images and cosign signatures from one git tag.</li>
 </ul>`,
         he: `<p><strong>Metrics בחינם</strong>: ה-manager חושף metrics של Prometheus, ביניהם <code>controller_runtime_reconcile_total{result="error|requeue|requeue_after|success"}</code>, <code>controller_runtime_reconcile_errors_total</code>, <code>controller_runtime_reconcile_time_seconds</code>, <code>controller_runtime_active_workers</code>, כל המשפחה של <code>workqueue_*</code>, ו-<code>rest_client_requests_total</code> לפי status code, ובנוסף metrics של ה-runtime של Go (<code>go_goroutines</code>, <code>go_memstats_*</code>). את שלך רושמים עם <code>metrics.Registry.MustRegister</code>. שמים alert על שיעור שגיאות ועל זמן בתור, לא על כישלון בודד.</p>
-<p><strong>לוגים</strong>: controller-runtime כותב לוגים דרך <code>logr</code> (ה-<code>logf.FromContext(ctx)</code> כבר כולל controller, אובייקט ו-reconcileID). מאחוריו אפשר לשים zap (<code>ctrl.SetLogger(zap.New())</code>) או את הספרייה הסטנדרטית: <code>logr.FromSlogHandler(slog.NewJSONHandler(os.Stderr, nil))</code>. ‏client-go כותב דרך <code>klog/v2</code>. תפנה גם אותו לאותו logger עם <code>klog.SetLogger</code>, כדי שלא יהיו שני פורמטים. ב-CLIs מספיק <code>log/slog</code>.</p>
-<p><strong>Profiling</strong>: ‏<code>PprofBindAddress</code> ב-manager (על localhost, ומגיעים אליו עם <code>kubectl port-forward</code>) נותן profiles של heap, CPU ו-goroutines. Caches גדולים של informers הם סיפור הזיכרון הרגיל: תגדיר <code>GOMEMLIMIT</code> לכ-90% מה-memory limit של הקונטיינר, כדי שה-GC יעבוד קשה יותר לפני שה-OOM killer נכנס לפעולה.</p>
+<p><strong>לוגים</strong>: controller-runtime כותב לוגים דרך <code>logr</code> (ה-<code>logf.FromContext(ctx)</code> כבר כולל controller, אובייקט ו-reconcileID). מאחוריו אפשר לשים zap (<code>ctrl.SetLogger(zap.New())</code>) או את הספרייה הסטנדרטית: <code>logr.FromSlogHandler(slog.NewJSONHandler(os.Stderr, nil))</code>. client-go כותב דרך <code>klog/v2</code>. תפנה גם אותו לאותו logger עם <code>klog.SetLogger</code>, כדי שלא יהיו שני פורמטים. ב-CLIs מספיק <code>log/slog</code>.</p>
+<p><strong>Profiling</strong>: <code>PprofBindAddress</code> ב-manager (על localhost, ומגיעים אליו עם <code>kubectl port-forward</code>) נותן profiles של heap, CPU ו-goroutines. Caches גדולים של informers הם סיפור הזיכרון הרגיל: תגדיר <code>GOMEMLIMIT</code> לכ-90% מה-memory limit של הקונטיינר, כדי שה-GC יעבוד קשה יותר לפני שה-OOM killer נכנס לפעולה.</p>
 <pre>${SHIP_CODE}</pre>
 <ul>
 <li><strong>בינארי סטטי</strong> (<code>CGO_ENABLED=0</code>): רץ על <code>scratch</code> או distroless בלי בעיות התאמה של glibc. שים לב: בלי cgo משתמשים ב-DNS resolver שכתוב ב-Go טהור, ובדרך כלל זה מה שרוצים ב-Kubernetes.</li>
@@ -939,7 +939,7 @@ INFRA.lessons.push({
       explain: { en: "Informers go through the API server like any client, and events can be coalesced or replayed, which is why reconcilers must be level-triggered and idempotent.", he: "Informers עוברים דרך ה-API server כמו כל client, ו-events יכולים להתמזג או להישלח שוב. בגלל זה reconcilers חייבים להיות level-triggered ואידמפוטנטיים." }
     },
     {
-      q: { en: "A user sets --parallel=4 on the command line, FLEETCTL_PARALLEL=16 in the environment, and parallel: 32 in the config file. With viper and bound flags, what value is used?", he: "משתמש מעביר ‎--parallel=4 בשורת הפקודה, FLEETCTL_PARALLEL=16 בסביבה, ו-parallel: 32 בקובץ ה-config. עם viper ו-flags קשורים, איזה ערך ייבחר?" },
+      q: { en: "A user sets --parallel=4 on the command line, FLEETCTL_PARALLEL=16 in the environment, and parallel: 32 in the config file. With viper and bound flags, what value is used?", he: "משתמש מעביר --parallel=4 בשורת הפקודה, FLEETCTL_PARALLEL=16 בסביבה, ו-parallel: 32 בקובץ ה-config. עם viper ו-flags קשורים, איזה ערך ייבחר?" },
       options: [
         { en: "32, the config file wins", he: "32, קובץ ה-config מנצח" },
         { en: "16, environment always wins", he: "16, משתנה הסביבה תמיד מנצח" },

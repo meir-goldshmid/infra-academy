@@ -659,7 +659,7 @@ INFRA.paths = INFRA.paths || [];
           s("filesystems-compared", "ext4, XFS, ZFS and friends: journaling and copy-on-write decide what survives a crash.", "ext4, XFS, ZFS והחברים: journaling ו-copy-on-write קובעים מה שורד קריסה."),
           s("fs-filesystems-raid", "LVM and RAID in practice: grow a volume and survive a dead disk.", "LVM ו-RAID בפועל: להגדיל volume ולשרוד דיסק מת."),
           s("raid-levels-deep", "The URE math shows why RAID 5 on big disks is a gamble.", "חישוב ה-URE מראה למה RAID 5 על דיסקים גדולים הוא הימור."),
-          s("storage-kinds-map", "Disks vs storage services: block, file, object and archive, and which one each workload needs.", "דיסקים מול שירותי storage: ‏block, קבצים, object וארכיון, ומה כל workload צריך.")
+          s("storage-kinds-map", "Disks vs storage services: block, file, object and archive, and which one each workload needs.", "דיסקים מול שירותי storage: block, קבצים, object וארכיון, ומה כל workload צריך.")
         ]),
       st("Stage 2 · Inside the database engine", "שלב 2 · בתוך מנוע ה-database",
         "With the hardware understood, see how a database turns it into tables. B-trees vs LSM decide the read/write trade-off, the right index kind decides query speed, and partitioning keeps huge tables manageable.",
