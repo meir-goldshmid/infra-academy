@@ -799,7 +799,7 @@ INFRA.lessons.push({
 <tr><td>Fits</td><td>Banks, gov, regulated, huge tenants</td><td>SMB SaaS, freemium</td><td>"Enterprise tier" on top of pool</td></tr>
 </table>
 <p>Most mature SaaS ends up <strong>tiered</strong>: free/pro tenants in the pool, enterprise tenants on dedicated databases or dedicated cells — same codebase, plus a tenant→placement routing table.</p>
-<blockquote>💡 Real world: Slack, Atlassian and Salesforce all use cell/pod architectures: a tenant is pinned to one cell (a full copy of the stack), so a bad deploy or a noisy tenant hurts only that cell's customers.</blockquote>`,
+<blockquote>💡 Real world: Salesforce pins each customer org to one instance/pod (a full copy of the stack), so a bad deploy or a noisy tenant hurts only that pod's customers. (Slack's "cells", by contrast, are availability zones, not groups of tenants.)</blockquote>`,
         he: `<table>
 <tr><th></th><th>Silo</th><th>Pool</th><th>Bridge (היברידי)</th></tr>
 <tr><td>תשתית</td><td>Stack לכל tenant</td><td>Stack משותף</td><td>Compute משותף, מידע לכל tenant (או הפוך)</td></tr>
@@ -809,7 +809,7 @@ INFRA.lessons.push({
 <tr><td>מתאים ל-</td><td>בנקים, ממשלה, רגולציה, tenants ענקיים</td><td>SaaS ל-SMB, freemium</td><td>"Enterprise tier" מעל pool</td></tr>
 </table>
 <p>רוב ה-SaaS הבוגרים מגיעים ל-<strong>מדרג</strong>: tenants של free/pro ב-pool, tenants של enterprise על DB ייעודי או cell ייעודי — אותו קוד, ועוד טבלת ניתוב tenant←placement.</p>
-<blockquote>💡 מהשטח: Slack, Atlassian ו-Salesforce משתמשים כולם בארכיטקטורת cells/pods: tenant מוצמד ל-cell אחד (עותק מלא של ה-stack), אז deploy גרוע או tenant רועש פוגעים רק בלקוחות של אותו cell.</blockquote>`
+<blockquote>💡 מהשטח: Salesforce מצמידה כל org של לקוח ל-instance/pod אחד (עותק מלא של ה-stack), אז deploy גרוע או tenant רועש פוגעים רק בלקוחות של אותו pod. (ה-cells של Slack, לעומת זאת, הם availability zones ולא קבוצות של tenants.)</blockquote>`
       }
     },
     {
@@ -830,7 +830,7 @@ CREATE POLICY tenant_isolation ON invoices
 SET LOCAL app.tenant_id = '0193...';
 SELECT * FROM invoices;  -- only this tenant's rows</pre>
 <p>Put <code>tenant_id</code> first in composite indexes and in the primary key (<code>(tenant_id, id)</code>); it also becomes your natural shard key later (Citus distributes by it).</p>
-<blockquote>⚠️ Production tip: The app's DB role must not be the table owner or a superuser — they bypass RLS. Add a CI test that runs a query as tenant A and asserts zero rows from tenant B.</blockquote>`,
+<blockquote>⚠️ Production tip: The app's DB role must not be a superuser or have BYPASSRLS (they always bypass RLS), and should not own the tables (owners bypass RLS unless FORCE is set). Add a CI test that runs a query as tenant A and asserts zero rows from tenant B.</blockquote>`,
         he: `<ul>
 <li><strong>DB לכל tenant</strong>: קל לגבות/לשחזר/למחוק לכל tenant, הצפנה ו-region לכל tenant; כואב ב-10,000 tenants (connections, מיגרציות ×10,000).</li>
 <li><strong>Schema לכל tenant</strong>: דרך ביניים; ה-catalog של Postgres מתנפח מעבר לכמה אלפי schemas.</li>
@@ -846,7 +846,7 @@ CREATE POLICY tenant_isolation ON invoices
 SET LOCAL app.tenant_id = '0193...';
 SELECT * FROM invoices;  -- only this tenant's rows</pre>
 <p>שמים את <code>tenant_id</code> ראשון באינדקסים מורכבים וב-primary key (<code>(tenant_id, id)</code>); הוא גם הופך בהמשך ל-shard key הטבעי (Citus מפזר לפיו).</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-role של האפליקציה ב-DB לא יכול להיות הבעלים של הטבלה או superuser — הם עוקפים RLS. מוסיפים בדיקה ב-CI שמריצה query כ-tenant A ומוודאת אפס שורות של tenant B.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ה-role של האפליקציה ב-DB לא יכול להיות superuser או בעל BYPASSRLS (הם תמיד עוקפים RLS), וגם לא כדאי שיהיה הבעלים של הטבלאות (בעלים עוקפים RLS אלא אם יש FORCE). מוסיפים בדיקה ב-CI שמריצה query כ-tenant A ומוודאת אפס שורות של tenant B.</blockquote>`
       }
     },
     {
@@ -884,14 +884,14 @@ workers=100, size=5 -&gt; 75 million combinations.</pre>`
         en: `<ul>
 <li><strong>Tenant resolution</strong>: from subdomain (<code>acme.app.com</code>), a token claim (<code>tid</code>) or the API key — resolve once at the edge, then propagate in context; never trust a tenant id from the request body.</li>
 <li><strong>Placement directory</strong>: a small, highly available table <code>tenant_id → cell/shard/region</code>, cached at the router. It enables moving tenants between shards and data residency (EU tenants stay in the EU).</li>
-<li><strong>Per-tenant keys (BYOK)</strong>: envelope encryption with a KMS key per tenant; deleting the key = crypto-shredding the tenant's data, even in backups.</li>
+<li><strong>Per-tenant keys (and BYOK)</strong>: envelope encryption with a KMS key per tenant; deleting the key = crypto-shredding the tenant's data, even in backups — but only data the app encrypted with that tenant's key (a shared DB's disk encryption doesn't count).</li>
 <li><strong>Onboarding/offboarding</strong>: automated provisioning (IaC for silo tenants) and a tested deletion pipeline with a grace period — it's a contract and GDPR obligation.</li>
 <li><strong>Cost attribution</strong>: emit usage with <code>tenant_id</code> (requests, CPU-seconds, GB stored) to find unprofitable tenants. Beware: <code>tenant_id</code> as a Prometheus label is high-cardinality — send it to logs/usage pipelines instead.</li>
 </ul>`,
         he: `<ul>
 <li><strong>זיהוי ה-tenant</strong>: מתת-דומיין (<code>acme.app.com</code>), claim ב-token (<code>tid</code>) או מה-API key — מזהים פעם אחת בקצה ומעבירים הלאה ב-context; אף פעם לא סומכים על tenant id מגוף הבקשה.</li>
 <li><strong>Placement directory</strong>: טבלה קטנה וזמינה מאוד <code>tenant_id → cell/shard/region</code>, ב-cache ב-router. היא מאפשרת להעביר tenants בין shards ולעמוד ב-data residency (tenants מאירופה נשארים באירופה).</li>
-<li><strong>מפתחות לכל tenant (BYOK)</strong>: envelope encryption עם מפתח KMS לכל tenant; מחיקת המפתח = crypto-shredding של כל המידע שלו, גם בגיבויים.</li>
+<li><strong>מפתחות לכל tenant (וגם BYOK)</strong>: envelope encryption עם מפתח KMS לכל tenant; מחיקת המפתח = crypto-shredding של כל המידע שלו, גם בגיבויים — אבל רק של מידע שהאפליקציה הצפינה עם המפתח של ה-tenant (הצפנת הדיסק של DB משותף לא נחשבת).</li>
 <li><strong>Onboarding/offboarding</strong>: הקמה אוטומטית (IaC ל-tenants ב-silo) ותהליך מחיקה בדוק עם תקופת חסד — זו התחייבות חוזית ו-GDPR.</li>
 <li><strong>שיוך עלויות</strong>: מוציאים מדדי שימוש עם <code>tenant_id</code> (בקשות, CPU-seconds, GB) כדי למצוא tenants לא רווחיים. זהירות: <code>tenant_id</code> כ-label ב-Prometheus זה cardinality גבוה — שולחים אותו ללוגים/צינור usage.</li>
 </ul>`

@@ -1669,7 +1669,7 @@ INFRA.lessons.push({
 <tr><th></th><th>Site-to-Site VPN</th><th>Direct Connect (DX)</th></tr>
 <tr><td>Path</td><td>IPsec over the public internet</td><td>Private fiber from your router to an AWS DX location</td></tr>
 <tr><td>Time to set up</td><td>Minutes</td><td>Weeks to months (cross-connect, carrier)</td></tr>
-<tr><td>Bandwidth</td><td>Up to ~1.25 Gbps per tunnel (2 tunnels per connection); more with ECMP over Transit Gateway</td><td>Dedicated 1, 10, 100, 400 Gbps; hosted 50 Mbps to 25 Gbps via partners</td></tr>
+<tr><td>Bandwidth</td><td>Up to ~1.25 Gbps per standard tunnel, or 5 Gbps with large-bandwidth tunnels on Transit Gateway/Cloud WAN (2 tunnels per connection); more with ECMP over Transit Gateway</td><td>Dedicated 1, 10, 100, 400 Gbps; hosted 50 Mbps to 25 Gbps via partners</td></tr>
 <tr><td>Latency</td><td>Variable, internet-dependent</td><td>Consistent, predictable</td></tr>
 <tr><td>Encryption</td><td>Yes, IPsec</td><td>Not by default: add MACsec (on supported dedicated ports) or run a VPN over DX</td></tr>
 <tr><td>Cost model</td><td>Hourly per connection + normal egress</td><td>Port-hours + lower per-GB egress rate</td></tr>
@@ -1679,7 +1679,7 @@ INFRA.lessons.push({
 <tr><th></th><th>Site-to-Site VPN</th><th>Direct Connect (DX)</th></tr>
 <tr><td>מסלול</td><td>IPsec על האינטרנט הציבורי</td><td>סיב פרטי מה-router שלך לנקודת DX של AWS</td></tr>
 <tr><td>זמן הקמה</td><td>דקות</td><td>שבועות עד חודשים (cross-connect, ספק תקשורת)</td></tr>
-<tr><td>Bandwidth</td><td>עד כ-1.25 Gbps ל-tunnel (שני tunnels לכל חיבור); יותר עם ECMP דרך Transit Gateway</td><td>חיבור ייעודי של 1, 10, 100 או 400 Gbps; חיבור hosted מ-50 Mbps עד 25 Gbps דרך שותפים</td></tr>
+<tr><td>Bandwidth</td><td>עד כ-1.25 Gbps ל-tunnel רגיל, או 5 Gbps עם large-bandwidth tunnels ב-Transit Gateway או Cloud WAN (שני tunnels לכל חיבור); יותר עם ECMP דרך Transit Gateway</td><td>חיבור ייעודי של 1, 10, 100 או 400 Gbps; חיבור hosted מ-50 Mbps עד 25 Gbps דרך שותפים</td></tr>
 <tr><td>Latency</td><td>משתנה, תלוי באינטרנט</td><td>יציב וצפוי</td></tr>
 <tr><td>הצפנה</td><td>כן, IPsec</td><td>לא כברירת מחדל: מוסיפים MACsec (בפורטים ייעודיים שתומכים בזה) או מריצים VPN מעל ה-DX</td></tr>
 <tr><td>מודל עלות</td><td>תשלום לשעה לחיבור ועוד egress רגיל</td><td>תשלום לשעת port ומחיר egress נמוך יותר ל-GB</td></tr>
@@ -1836,7 +1836,7 @@ INFRA.lessons.push({
         { en: "It's limited to 1.25 Gbps per connection", he: "הוא מוגבל ל-1.25 Gbps לחיבור" }
       ],
       answer: 2,
-      explain: { en: "DX is private fiber, takes weeks to provision, and offers 1-400 Gbps dedicated. 1.25 Gbps per tunnel and IPsec-by-default describe Site-to-Site VPN.", he: "DX הוא סיב פרטי, ההקמה שלו לוקחת שבועות, והוא מציע חיבור ייעודי של 1 עד 400 Gbps. 1.25 Gbps ל-tunnel והצפנת IPsec כברירת מחדל מתארים את Site-to-Site VPN." }
+      explain: { en: "DX is private fiber, takes weeks to provision, and offers 1-400 Gbps dedicated. 1.25 Gbps per (standard) tunnel and IPsec-by-default describe Site-to-Site VPN.", he: "DX הוא סיב פרטי, ההקמה שלו לוקחת שבועות, והוא מציע חיבור ייעודי של 1 עד 400 Gbps. 1.25 Gbps ל-tunnel רגיל והצפנת IPsec כברירת מחדל מתארים את Site-to-Site VPN." }
     },
     {
       q: { en: "A multiplayer game needs single-digit ms latency for players in Los Angeles; the nearest region is ~15-20 ms away. Best fit?", he: "משחק multiplayer צריך latency של ms בודדים לשחקנים בלוס אנג'לס; ה-region הקרוב נמצא במרחק של כ-15-20 ms. מה הכי מתאים?" },

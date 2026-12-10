@@ -732,7 +732,7 @@ COMMIT;</pre>
 <tr><th>Pitfall</th><th>What happens</th><th>Fix</th></tr>
 <tr><td>App connects as superuser / table owner</td><td>Superusers and BYPASSRLS roles skip policies; owners skip unless FORCE</td><td>Dedicated NOBYPASSRLS role + FORCE RLS</td></tr>
 <tr><td><code>SET</code> instead of <code>SET LOCAL</code> with a pool</td><td>The setting survives on the pooled connection → next request runs as the previous tenant</td><td><code>SET LOCAL</code> inside a transaction (or <code>set_config(..., true)</code>); reset on checkout</td></tr>
-<tr><td>Missing setting</td><td><code>current_setting(..., true)</code> returns NULL → policy matches nothing (safe) — but errors if you omit <code>true</code></td><td>Keep the safe default; alert on queries with no tenant</td></tr>
+<tr><td>Missing setting</td><td><code>current_setting(..., true)</code> returns NULL → policy matches nothing (safe) — but errors if you omit <code>true</code>. On a pooled connection where it was set before, it returns <code>''</code> and the <code>::uuid</code> cast errors (still fails closed)</td><td>Keep the safe default; alert on queries with no tenant</td></tr>
 <tr><td>Views / SECURITY DEFINER functions</td><td>Run with the owner's rights → can bypass RLS</td><td><code>security_invoker = true</code> on views (PG15+)</td></tr>
 <tr><td>Migrations, analytics, backfills</td><td>Run as a privileged role and see everything</td><td>Separate audited role, never reachable from the app</td></tr>
 </table>
@@ -757,7 +757,7 @@ COMMIT;</pre>
 <tr><th>מלכודת</th><th>מה קורה</th><th>תיקון</th></tr>
 <tr><td>האפליקציה מתחברת כ-superuser / בעלים של הטבלה</td><td>Superusers ו-roles עם BYPASSRLS מדלגים על policies; בעלים מדלגים אלא אם יש FORCE</td><td>role ייעודי עם NOBYPASSRLS + FORCE RLS</td></tr>
 <tr><td><code>SET</code> במקום <code>SET LOCAL</code> עם pool</td><td>ההגדרה שורדת על ה-connection ב-pool ← הבקשה הבאה רצה בתור ה-tenant הקודם</td><td><code>SET LOCAL</code> בתוך טרנזקציה (או <code>set_config(..., true)</code>); איפוס ב-checkout</td></tr>
-<tr><td>ההגדרה חסרה</td><td><code>current_setting(..., true)</code> מחזיר NULL ← ה-policy לא מתאים לכלום (בטוח) — אבל זורק שגיאה אם משמיטים את ה-<code>true</code></td><td>שומרים על ברירת המחדל הבטוחה; מתריעים על queries בלי tenant</td></tr>
+<tr><td>ההגדרה חסרה</td><td><code>current_setting(..., true)</code> מחזיר NULL ← ה-policy לא מתאים לכלום (בטוח) — אבל זורק שגיאה אם משמיטים את ה-<code>true</code>. על connection מה-pool שההגדרה כבר נקבעה בו בעבר, הוא מחזיר <code>''</code> וה-cast ל-<code>::uuid</code> נכשל (כלומר עדיין fail closed)</td><td>שומרים על ברירת המחדל הבטוחה; מתריעים על queries בלי tenant</td></tr>
 <tr><td>Views / פונקציות SECURITY DEFINER</td><td>רצות עם ההרשאות של הבעלים ← יכולות לעקוף RLS</td><td><code>security_invoker = true</code> על views (PG15+)</td></tr>
 <tr><td>Migrations, אנליטיקה, backfills</td><td>רצים כ-role עם הרשאות ורואים הכול</td><td>role נפרד עם audit, שאף פעם לא נגיש מהאפליקציה</td></tr>
 </table>
@@ -783,7 +783,7 @@ COMMIT;</pre>
    "arn:aws:s3:::docs/tenant=\${aws:PrincipalTag/tenant}/*" }
 # sts:AssumeRole ... --tags Key=tenant,Value=6f1c
 # a bug that builds the wrong prefix gets AccessDenied</pre>
-<blockquote>💡 Real world: AWS's SaaS Lens calls this "tenant isolation through scoped credentials": even if the application code is wrong, the credential it holds physically can't read another tenant's objects. It's the storage equivalent of RLS.</blockquote>`,
+<blockquote>💡 Real world: AWS's SaaS tenant isolation guidance does this with tenant-scoped credentials (issued by a "token vending machine" or via ABAC session tags): even if the application code is wrong, the credential it holds physically can't read another tenant's objects. It's the storage equivalent of RLS.</blockquote>`,
         he: `<table>
 <tr><th>Store</th><th>טכניקת בידוד</th><th>דוגמה</th></tr>
 <tr><td>Cache (Redis)</td><td>tenant בכל מפתח (דרך wrapper, לא ביד); מגבלות זיכרון פר-tenant ל-tenants גדולים</td><td><code>t:6f1c:invoice:42</code></td></tr>
@@ -800,7 +800,7 @@ COMMIT;</pre>
    "arn:aws:s3:::docs/tenant=\${aws:PrincipalTag/tenant}/*" }
 # sts:AssumeRole ... --tags Key=tenant,Value=6f1c
 # a bug that builds the wrong prefix gets AccessDenied</pre>
-<blockquote>💡 מהשטח: ה-SaaS Lens של AWS קורא לזה "tenant isolation through scoped credentials": גם אם קוד האפליקציה שגוי, ה-credential שהוא מחזיק פיזית לא יכול לקרוא אובייקטים של tenant אחר. זה המקבילה של RLS בעולם האחסון.</blockquote>`
+<blockquote>💡 מהשטח: ההנחיות של AWS לבידוד tenants ב-SaaS עושות את זה עם credentials מוגבלים ל-tenant (שמנפיק "token vending machine" או דרך session tags של ABAC): גם אם קוד האפליקציה שגוי, ה-credential שהוא מחזיק פיזית לא יכול לקרוא אובייקטים של tenant אחר. זה המקבילה של RLS בעולם האחסון.</blockquote>`
       }
     },
     {

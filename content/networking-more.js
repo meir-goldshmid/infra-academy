@@ -803,7 +803,7 @@ window.INFRA.lessons.push({
         en: `<p><strong>VPC peering</strong> (AWS, GCP) / <strong>VNet peering</strong> (Azure) routes traffic directly over the provider backbone. No gateway, no bandwidth cap, no hourly fee - you pay normal data transfer (AWS: same-AZ free, cross-AZ ~$0.01/GB each way, cross-region inter-region rates). The catch: it's <strong>non-transitive</strong>. A↔B and B↔C does not give A↔C, and you can't use a peer's NAT gateway, VPN or Direct Connect. N VPCs in full mesh = N(N-1)/2 peerings: 20 VPCs = 190.</p>
 <p><strong>Hub-and-spoke</strong> solves this:</p>
 <ul>
-<li><strong>AWS Transit Gateway</strong>: regional router, ~$0.05/hour per attachment + ~$0.02/GB processed, up to 50 Gbps per VPC attachment. Multiple route tables let you isolate prod from dev while both reach shared services and on-prem. TGWs in different regions peer with each other.</li>
+<li><strong>AWS Transit Gateway</strong>: regional router, ~$0.05/hour per attachment + ~$0.02/GB processed, up to 100 Gbps per VPC attachment per AZ. Multiple route tables let you isolate prod from dev while both reach shared services and on-prem. TGWs in different regions peer with each other.</li>
 <li><strong>Azure Virtual WAN</strong> (managed hub) or a self-built hub VNet with Azure Firewall/NVA and user-defined routes.</li>
 <li><strong>GCP</strong>: Shared VPC (one network, many projects) is often the answer; Network Connectivity Center for hub-and-spoke.</li>
 </ul>
@@ -815,7 +815,7 @@ window.INFRA.lessons.push({
         he: `<p><strong>VPC peering</strong> (ב-AWS וב-GCP) / <strong>VNet peering</strong> (ב-Azure) מנתב תעבורה ישירות על ה-backbone של הספק. אין gateway, אין תקרת bandwidth, אין תשלום שעתי - משלמים data transfer רגיל (ב-AWS: באותו AZ חינם, בין AZs כ-$0.01 ל-GB לכל כיוון, בין regions לפי תעריף inter-region). המלכודת: הוא <strong>לא טרנזיטיבי</strong>. A↔B ו-B↔C לא נותנים A↔C, ואי אפשר להשתמש ב-NAT gateway, ב-VPN או ב-Direct Connect של ה-peer. N VPCs ב-full mesh = N(N-1)/2 peerings: ל-20 VPCs זה 190.</p>
 <p><strong>Hub-and-spoke</strong> פותר את זה:</p>
 <ul>
-<li><strong>AWS Transit Gateway</strong>: router אזורי, כ-$0.05 לשעה לכל attachment ועוד כ-$0.02 ל-GB, עד 50Gbps לכל VPC attachment. כמה route tables מאפשרים לבודד את prod מ-dev כששניהם מגיעים ל-shared services ול-on-prem. TGWs ב-regions שונים עושים peering ביניהם.</li>
+<li><strong>AWS Transit Gateway</strong>: router אזורי, כ-$0.05 לשעה לכל attachment ועוד כ-$0.02 ל-GB, עד 100 Gbps לכל VPC attachment בכל AZ. כמה route tables מאפשרים לבודד את prod מ-dev כששניהם מגיעים ל-shared services ול-on-prem. TGWs ב-regions שונים עושים peering ביניהם.</li>
 <li><strong>Azure Virtual WAN</strong> (hub מנוהל) או hub VNet שבונים לבד עם Azure Firewall/NVA ו-user-defined routes.</li>
 <li><strong>GCP</strong>: Shared VPC (רשת אחת, הרבה projects) הוא הרבה פעמים התשובה; Network Connectivity Center ל-hub-and-spoke.</li>
 </ul>
@@ -852,8 +852,8 @@ window.INFRA.lessons.push({
       body: {
         en: `<table>
 <tr><th>Option</th><th>Throughput</th><th>Setup time</th><th>Notes</th></tr>
-<tr><td><strong>AWS Site-to-Site VPN</strong> (IPsec)</td><td>~1.25 Gbps per tunnel; ECMP over several connections on a TGW for more</td><td>Hours</td><td>~$0.05/hour per connection; 2 tunnels to 2 AWS endpoints - configure both. BGP (dynamic) for automatic failover.</td></tr>
-<tr><td><strong>Azure VPN Gateway</strong> / <strong>GCP HA VPN</strong></td><td>Depends on SKU (Azure up to ~10 Gbps aggregate); GCP ~3 Gbps per tunnel</td><td>Hours</td><td>GCP HA VPN gives a 99.99% SLA with 2 interfaces / 4 tunnels.</td></tr>
+<tr><td><strong>AWS Site-to-Site VPN</strong> (IPsec)</td><td>~1.25 Gbps per standard tunnel; up to 5 Gbps with large-bandwidth tunnels (TGW/Cloud WAN only, not a VGW); ECMP over several connections on a TGW for more</td><td>Hours</td><td>~$0.05/hour per connection; 2 tunnels to 2 AWS endpoints - configure both. BGP (dynamic) for automatic failover.</td></tr>
+<tr><td><strong>Azure VPN Gateway</strong> / <strong>GCP HA VPN</strong></td><td>Depends on SKU (Azure up to ~10 Gbps aggregate); GCP ~3 Gbps per tunnel</td><td>Hours</td><td>GCP HA VPN gives a 99.99% SLA when both of its 2 interfaces have a tunnel to the peer (2 tunnels minimum).</td></tr>
 <tr><td><strong>Direct Connect / ExpressRoute / Interconnect</strong></td><td>Dedicated 1, 10, 100 (400) Gbps; hosted 50 Mbps-25 Gbps via partners</td><td>Weeks (cross-connect at a colo)</td><td>Private, predictable latency, lower per-GB egress. <strong>Not encrypted by default</strong> - use MACsec or IPsec over it. Two links in two locations for resilience.</td></tr>
 <tr><td><strong>WireGuard</strong></td><td>Multi-Gbps on modern CPUs</td><td>Minutes</td><td>UDP (default 51820), ~4,000 lines of code, in the Linux kernel since 5.6. Base of Tailscale and many mesh VPNs.</td></tr>
 <tr><td><strong>Client VPN</strong> (AWS Client VPN, OpenVPN, ZTNA)</td><td>Per user</td><td>Hours</td><td>For people, not sites. Modern setups prefer identity-aware access (ZTNA) over flat network access.</td></tr>
@@ -870,8 +870,8 @@ PersistentKeepalive = 25          # keep NAT mappings alive</pre>
 <blockquote>💡 Real world: the standard enterprise design is <strong>Direct Connect primary + Site-to-Site VPN backup</strong>, both advertising the same prefixes via BGP. AWS prefers DX routes for the same prefix, so the VPN carries traffic only when DX is down.</blockquote>`,
         he: `<table>
 <tr><th>אפשרות</th><th>Throughput</th><th>זמן הקמה</th><th>הערות</th></tr>
-<tr><td><strong>AWS Site-to-Site VPN</strong> (IPsec)</td><td>כ-1.25Gbps ל-tunnel; ECMP על כמה חיבורים ב-TGW בשביל יותר</td><td>שעות</td><td>כ-$0.05 לשעה לחיבור; 2 tunnels ל-2 endpoints של AWS - להגדיר את שניהם. BGP (dynamic) בשביל failover אוטומטי.</td></tr>
-<tr><td><strong>Azure VPN Gateway</strong> / <strong>GCP HA VPN</strong></td><td>תלוי ב-SKU (ב-Azure עד כ-10Gbps מצטבר); ב-GCP כ-3Gbps ל-tunnel</td><td>שעות</td><td>HA VPN של GCP נותן SLA של 99.99% עם 2 interfaces ו-4 tunnels.</td></tr>
+<tr><td><strong>AWS Site-to-Site VPN</strong> (IPsec)</td><td>כ-1.25 Gbps ל-tunnel רגיל; עד 5 Gbps עם large-bandwidth tunnels (רק ב-TGW או Cloud WAN, לא ב-VGW); ECMP על כמה חיבורים ב-TGW בשביל יותר</td><td>שעות</td><td>כ-$0.05 לשעה לחיבור; 2 tunnels ל-2 endpoints של AWS - להגדיר את שניהם. BGP (dynamic) בשביל failover אוטומטי.</td></tr>
+<tr><td><strong>Azure VPN Gateway</strong> / <strong>GCP HA VPN</strong></td><td>תלוי ב-SKU (ב-Azure עד כ-10Gbps מצטבר); ב-GCP כ-3Gbps ל-tunnel</td><td>שעות</td><td>HA VPN של GCP נותן SLA של 99.99% כשלכל אחד משני ה-interfaces שלו יש tunnel ל-peer (לפחות 2 tunnels).</td></tr>
 <tr><td><strong>Direct Connect / ExpressRoute / Interconnect</strong></td><td>ייעודי: 1, 10, 100 (400) Gbps; hosted: 50Mbps עד 25Gbps דרך שותפים</td><td>שבועות (cross-connect ב-colo)</td><td>פרטי, latency צפוי, egress זול יותר ל-GB. <strong>לא מוצפן כברירת מחדל</strong> - משתמשים ב-MACsec או IPsec מעליו. שני קווים בשני מיקומים בשביל שרידות.</td></tr>
 <tr><td><strong>WireGuard</strong></td><td>כמה Gbps על מעבדים מודרניים</td><td>דקות</td><td>UDP (ברירת מחדל 51820), כ-4,000 שורות קוד, ב-kernel של Linux מגרסה 5.6. הבסיס של Tailscale ושל הרבה mesh VPNs.</td></tr>
 <tr><td><strong>Client VPN</strong> (AWS Client VPN, OpenVPN, ZTNA)</td><td>לכל משתמש</td><td>שעות</td><td>לאנשים, לא לאתרים. הקמות מודרניות מעדיפות גישה מבוססת זהות (ZTNA) על פני גישה שטוחה לרשת.</td></tr>
@@ -930,7 +930,7 @@ PersistentKeepalive = 25          # keep NAT mappings alive</pre>
 <tr><td>10+ VPCs, many accounts, on-prem, central inspection</td><td>Transit Gateway / Virtual WAN</td><td>Peering is non-transitive; mesh explodes</td></tr>
 <tr><td>Expose one service to other teams/customers, maybe overlapping CIDRs</td><td>PrivateLink / Private Endpoint</td><td>Peering exposes whole networks and needs unique CIDRs</td></tr>
 <tr><td>Office/DC to cloud, quickly, modest bandwidth</td><td>Site-to-Site VPN (IPsec, BGP)</td><td>Direct Connect takes weeks</td></tr>
-<tr><td>Steady multi-Gbps, predictable latency, big egress bill</td><td>Direct Connect / ExpressRoute + VPN backup</td><td>VPN tops out ~1.25 Gbps/tunnel over the Internet</td></tr>
+<tr><td>Steady multi-Gbps, predictable latency, big egress bill</td><td>Direct Connect / ExpressRoute + VPN backup</td><td>VPN tops out at ~1.25 Gbps per standard tunnel (5 Gbps large-bandwidth) over the Internet, with variable latency</td></tr>
 <tr><td>Engineers reaching private resources</td><td>ZTNA / client VPN / SSM Session Manager</td><td>Site links give flat network access to everyone</td></tr>
 <tr><td>Small team, servers anywhere, simple mesh</td><td>WireGuard (or Tailscale)</td><td>Cloud-managed VPNs are per-region and per-cloud</td></tr>
 </table>
@@ -941,7 +941,7 @@ PersistentKeepalive = 25          # keep NAT mappings alive</pre>
 <tr><td>10+ VPCs, הרבה accounts, on-prem, inspection מרכזי</td><td>Transit Gateway / Virtual WAN</td><td>Peering לא טרנזיטיבי; ה-mesh מתפוצץ</td></tr>
 <tr><td>לחשוף שירות אחד לצוותים/לקוחות אחרים, אולי עם CIDRs חופפים</td><td>PrivateLink / Private Endpoint</td><td>Peering חושף רשתות שלמות ודורש CIDRs ייחודיים</td></tr>
 <tr><td>משרד/DC לענן, מהר, bandwidth צנוע</td><td>Site-to-Site VPN (IPsec, BGP)</td><td>Direct Connect לוקח שבועות</td></tr>
-<tr><td>כמה Gbps קבועים, latency צפוי, חשבון egress גדול</td><td>Direct Connect / ExpressRoute + VPN כגיבוי</td><td>VPN מגיע לתקרה של כ-1.25Gbps ל-tunnel על האינטרנט</td></tr>
+<tr><td>כמה Gbps קבועים, latency צפוי, חשבון egress גדול</td><td>Direct Connect / ExpressRoute + VPN כגיבוי</td><td>VPN מגיע לתקרה של כ-1.25 Gbps ל-tunnel רגיל (5 Gbps ב-large-bandwidth) על האינטרנט, עם latency משתנה</td></tr>
 <tr><td>מהנדסים שצריכים להגיע למשאבים פרטיים</td><td>ZTNA / client VPN / SSM Session Manager</td><td>חיבורי אתרים נותנים גישה שטוחה לרשת לכולם</td></tr>
 <tr><td>צוות קטן, שרתים בכל מקום, mesh פשוט</td><td>WireGuard (או Tailscale)</td><td>VPNs מנוהלים בענן הם לכל region ולכל ענן</td></tr>
 </table>
@@ -1010,7 +1010,7 @@ PersistentKeepalive = 25          # keep NAT mappings alive</pre>
         { en: "PrivateLink", he: "PrivateLink" }
       ],
       answer: 0,
-      explain: { en: "One AWS VPN tunnel is ~1.25 Gbps over the Internet. Peering and PrivateLink are VPC-side constructs, not on-prem links. DX gives dedicated bandwidth; VPN covers DX outages.", he: "tunnel אחד של VPN ב-AWS הוא כ-1.25Gbps על האינטרנט. Peering ו-PrivateLink הם מבנים בצד ה-VPC, לא חיבורים ל-on-prem. DX נותן bandwidth ייעודי; ה-VPN מכסה נפילות של DX." }
+      explain: { en: "A standard AWS VPN tunnel is ~1.25 Gbps (large-bandwidth tunnels on a TGW reach 5 Gbps, but with no headroom) and runs over the Internet with variable latency. Peering and PrivateLink are VPC-side constructs, not on-prem links. DX gives dedicated bandwidth; VPN covers DX outages.", he: "tunnel רגיל של VPN ב-AWS הוא כ-1.25 Gbps (large-bandwidth tunnels ב-TGW מגיעים ל-5 Gbps, אבל בלי שום מרווח), והוא עובר על האינטרנט עם latency משתנה. Peering ו-PrivateLink הם מבנים בצד ה-VPC, לא חיבורים ל-on-prem. DX נותן bandwidth ייעודי; ה-VPN מכסה נפילות של DX." }
     },
     {
       q: { en: "You created an interface endpoint for Secrets Manager. From the VPC it works; from on-prem over VPN, traffic still goes to the public endpoint. Why?", he: "יצרת interface endpoint ל-Secrets Manager. מתוך ה-VPC זה עובד; מה-on-prem דרך VPN, התעבורה עדיין הולכת ל-endpoint הציבורי. למה?" },
@@ -1051,8 +1051,8 @@ window.INFRA.glossary.push(
   { term: "Autonomous System (ASN)", track: "networking", def: { en: "A network under a single routing policy, identified by an AS number (e.g. Cloudflare AS13335); private ASNs 64512-65534 are used internally.", he: "רשת תחת מדיניות routing אחת, שמזוהה במספר AS (למשל Cloudflare זה AS13335); ASNs פרטיים 64512-65534 משמשים בתוך הארגון." }, lesson: "net-bgp-anycast" },
   { term: "RPKI", track: "networking", def: { en: "Resource Public Key Infrastructure: signed ROAs that state which AS may originate a prefix and its max length, so networks can drop hijacked or leaked announcements.", he: "Resource Public Key Infrastructure: ROAs חתומים שקובעים איזה AS רשאי להכריז על prefix ומה ה-max length, כך שרשתות יכולות לזרוק הכרזות חטופות או שדלפו." }, lesson: "net-bgp-anycast" },
   { term: "VPC peering", track: "networking", def: { en: "A direct, non-transitive private link between two VPCs/VNets over the provider backbone; no hourly fee, but CIDRs must not overlap.", he: "חיבור פרטי ישיר ולא טרנזיטיבי בין שני VPCs/VNets על ה-backbone של הספק; בלי תשלום שעתי, אבל ה-CIDRs אסור שיחפפו." }, lesson: "net-hybrid-connectivity" },
-  { term: "Site-to-Site VPN", track: "networking", def: { en: "Encrypted IPsec tunnels over the Internet between an on-prem router and a cloud gateway; quick to set up, ~1.25 Gbps per tunnel on AWS.", he: "Tunnels מוצפנים של IPsec מעל האינטרנט בין router ב-on-prem ל-gateway בענן; מהיר להקמה, כ-1.25Gbps ל-tunnel ב-AWS." }, lesson: "net-hybrid-connectivity" },
-  { term: "Direct Connect", track: "networking", def: { en: "AWS's dedicated private circuit from your data center to AWS (Azure ExpressRoute, GCP Interconnect); 1-100+ Gbps, BGP-routed, not encrypted by default.", he: "הקו הפרטי הייעודי של AWS מה-data center שלך ל-AWS (ב-Azure זה ExpressRoute, ב-GCP זה Interconnect); 1-100+ Gbps, מנותב ב-BGP, לא מוצפן כברירת מחדל." }, lesson: "net-hybrid-connectivity" }
+  { term: "Site-to-Site VPN", track: "networking", def: { en: "Encrypted IPsec tunnels over the Internet between an on-prem router and a cloud gateway; quick to set up, ~1.25 Gbps per standard tunnel on AWS (up to 5 Gbps with large-bandwidth tunnels on a TGW/Cloud WAN).", he: "Tunnels מוצפנים של IPsec מעל האינטרנט בין router ב-on-prem ל-gateway בענן; מהיר להקמה, כ-1.25 Gbps ל-tunnel רגיל ב-AWS (עד 5 Gbps עם large-bandwidth tunnels ב-TGW או Cloud WAN)." }, lesson: "net-hybrid-connectivity" },
+  { term: "Direct Connect", track: "networking", def: { en: "AWS's dedicated private circuit from your data center to AWS (Azure ExpressRoute, GCP Interconnect); 1-400 Gbps dedicated, BGP-routed, not encrypted by default.", he: "הקו הפרטי הייעודי של AWS מה-data center שלך ל-AWS (ב-Azure זה ExpressRoute, ב-GCP זה Interconnect); ייעודי של 1 עד 400 Gbps, מנותב ב-BGP, לא מוצפן כברירת מחדל." }, lesson: "net-hybrid-connectivity" }
 );
 
 /* ----------------------------------------------------------- Scenario */

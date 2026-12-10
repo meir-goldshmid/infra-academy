@@ -521,7 +521,7 @@ fields @timestamp, error_code | filter level="error" | stats count() by error_co
       body: {
         en: `<ol>
 <li><strong>Emit</strong>: app writes JSON to stdout. The container runtime writes it to <code>/var/log/containers/*.log</code> on the node.</li>
-<li><strong>Agent</strong> (DaemonSet, one per node): Fluent Bit, Vector, Promtail/Grafana Alloy, OTel Collector, Datadog Agent. Tails files, adds Kubernetes metadata (pod, namespace, labels), buffers.</li>
+<li><strong>Agent</strong> (DaemonSet, one per node): Fluent Bit, Vector, Grafana Alloy (it replaced Promtail, which reached end of life on March 2, 2026), OTel Collector, Datadog Agent. Tails files, adds Kubernetes metadata (pod, namespace, labels), buffers.</li>
 <li><strong>Collector / aggregator</strong> (optional): Logstash, Vector, OTel Collector, Kafka as a buffer. Parses, redacts PII, drops noise, samples, routes (errors to hot storage, debug to S3).</li>
 <li><strong>Storage</strong>: Elasticsearch/OpenSearch (full-text inverted index — fast search, expensive), Loki (indexes only labels, stores chunks in object storage — cheap, slower for needle-in-haystack), CloudWatch Logs, Azure Log Analytics.</li>
 <li><strong>Query</strong>: Kibana / OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>
@@ -529,7 +529,7 @@ fields @timestamp, error_code | filter level="error" | stats count() by error_co
 <blockquote>⚠️ Production tip: the agent must have a disk buffer and backpressure. When the backend is down for 20 minutes, a memory-only agent either drops logs or gets OOMKilled — exactly during the incident when you need them most.</blockquote>`,
         he: `<ol>
 <li><strong>Emit</strong>: האפליקציה כותבת JSON ל-stdout. ה-container runtime כותב אותו ל-<code>/var/log/containers/*.log</code> על ה-node.</li>
-<li><strong>Agent</strong> (DaemonSet, אחד לכל node): Fluent Bit, Vector, Promtail/Grafana Alloy, OTel Collector, Datadog Agent. עושה tail לקבצים, מוסיף metadata של Kubernetes (pod, namespace, labels), עושה buffering.</li>
+<li><strong>Agent</strong> (DaemonSet, אחד לכל node): Fluent Bit, Vector, Grafana Alloy (שהחליף את Promtail, שהגיע ל-end of life ב-2 במרץ 2026), OTel Collector, Datadog Agent. עושה tail לקבצים, מוסיף metadata של Kubernetes (pod, namespace, labels), עושה buffering.</li>
 <li><strong>Collector / aggregator</strong> (אופציונלי): Logstash, Vector, OTel Collector, Kafka כבאפר. עושה parsing, מסיר PII, זורק רעש, עושה sampling, מנתב (errors ל-hot storage, debug ל-S3).</li>
 <li><strong>Storage</strong>: Elasticsearch/OpenSearch (אינדקס הפוך full-text – חיפוש מהיר, יקר), Loki (מאנדקס רק labels, שומר chunks ב-object storage – זול, איטי יותר בחיפוש מחט בערימת שחת), CloudWatch Logs, Azure Log Analytics.</li>
 <li><strong>Query</strong>: Kibana / OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>

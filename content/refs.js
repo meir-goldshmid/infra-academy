@@ -2298,3 +2298,39 @@ INFRA.refs["aks-ingress-egress-ips"] = [
   {"t":"Microsoft Learn: Use a static public IP address and DNS label with the AKS load balancer","u":"https://learn.microsoft.com/en-us/azure/aks/static-ip"},
   {"t":"Microsoft Learn: Configure Static Egress Gateway in AKS","u":"https://learn.microsoft.com/en-us/azure/aks/configure-static-egress-gateway"}
 ];
+INFRA.refs["cloud-cross-tenant"] = [
+  {"t":"Azure Lighthouse: Cross-tenant management experiences","u":"https://learn.microsoft.com/en-us/azure/lighthouse/concepts/cross-tenant-management-experience"},
+  {"t":"Microsoft identity platform: Admin consent protocols","u":"https://learn.microsoft.com/en-us/entra/identity-platform/v2-admin-consent"},
+  {"t":"AWS IAM User Guide: The confused deputy problem","u":"https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"},
+  {"t":"Multitenant organization capabilities in Microsoft Entra ID","u":"https://learn.microsoft.com/en-us/entra/identity/multi-tenant-organizations/overview"}
+];
+INFRA.refs["saas-private-connectivity"] = [
+  {"t":"AWS PrivateLink: Share your services through AWS PrivateLink","u":"https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html"},
+  {"t":"Elastic Load Balancing: Network Load Balancer target group attributes (Proxy protocol)","u":"https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html"},
+  {"t":"What is Azure Private Link service?","u":"https://learn.microsoft.com/en-us/azure/private-link/private-link-service-overview"},
+  {"t":"Google Cloud: About published services (Private Service Connect)","u":"https://docs.cloud.google.com/vpc/docs/about-vpc-hosted-services"}
+];
+INFRA.refs["azure-hybrid-onprem"] = [
+  {"t":"Azure VPN Gateway: About gateway SKUs","u":"https://learn.microsoft.com/en-us/azure/vpn-gateway/about-gateway-skus"},
+  {"t":"Azure ExpressRoute FAQ","u":"https://learn.microsoft.com/en-us/azure/expressroute/expressroute-faqs"},
+  {"t":"Azure DNS Private Resolver: Resolve Azure and on-premises domains","u":"https://learn.microsoft.com/en-us/azure/dns/private-resolver-hybrid-dns"},
+  {"t":"Configure ExpressRoute and S2S VPN coexisting connections","u":"https://learn.microsoft.com/en-us/azure/expressroute/expressroute-howto-coexist-resource-manager"}
+];
+INFRA.refs["k8s-taints-deep"] = [
+  {"t":"Kubernetes docs: Taints and Tolerations","u":"https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/"},
+  {"t":"Kubernetes docs: Pod Priority and Preemption","u":"https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/"},
+  {"t":"kubernetes-sigs/descheduler","u":"https://github.com/kubernetes-sigs/descheduler"},
+  {"t":"AKS docs: Add an Azure Spot node pool","u":"https://learn.microsoft.com/en-us/azure/aks/spot-node-pool"}
+];
+INFRA.refs["obs-landscape"] = [
+  {"t":"Grafana Loki docs: Promtail agent (EOL notice)","u":"https://grafana.com/docs/loki/latest/send-data/promtail/"},
+  {"t":"OpenTelemetry blog: OpenTelemetry Profiles Enters Public Alpha","u":"https://opentelemetry.io/blog/2026/profiles-alpha/"},
+  {"t":"OpenTelemetry blog: OpenTelemetry eBPF Instrumentation reaches v1.0.0","u":"https://opentelemetry.io/blog/2026/obi-v1-release/"},
+  {"t":"Jaeger: Download (v2 based on the OpenTelemetry Collector)","u":"https://www.jaegertracing.io/download/"}
+];
+INFRA.refs["k8s-tools-landscape"] = [
+  {"t":"Ingress NGINX Retirement: What You Need to Know","u":"https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/"},
+  {"t":"Gateway API","u":"https://gateway-api.sigs.k8s.io/"},
+  {"t":"Kubernetes docs: Validating Admission Policy","u":"https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"},
+  {"t":"AKS: Overview of node auto-provisioning (NAP)","u":"https://learn.microsoft.com/en-us/azure/aks/node-auto-provisioning"}
+];
