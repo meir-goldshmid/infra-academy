@@ -2265,3 +2265,31 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "Lost in the Middle: How Language Models Use Long Contexts (Liu et al.)", u: "https://arxiv.org/abs/2307.03172" }
   ]
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "azure-iot-hub-vs-event-hubs-vs-event-grid": [
+    {"t":"Azure docs: Compare Azure messaging services (Event Grid, Event Hubs, Service Bus)","u":"https://learn.microsoft.com/en-us/azure/service-bus-messaging/compare-messaging-services"},
+    {"t":"Azure IoT Hub: Choose the right IoT Hub tier and size","u":"https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-scaling"},
+    {"t":"Azure Event Hubs: Quotas and limits","u":"https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas"}
+  ],
+  "confusing-pairs-cheatsheet": [
+    {"t":"The Go Blog: Concurrency is not parallelism","u":"https://go.dev/blog/waza-talk"},
+    {"t":"Google SRE book: Service Level Objectives","u":"https://sre.google/sre-book/service-level-objectives/"},
+    {"t":"AWS Well-Architected Reliability Pillar: Disaster recovery objectives (RTO and RPO)","u":"https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html"}
+  ],
+  "db-native-queues-service-broker": [
+    {"t":"Microsoft Learn: SQL Server Service Broker","u":"https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/sql-server-service-broker"},
+    {"t":"PostgreSQL docs: SELECT, The Locking Clause","u":"https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE"},
+    {"t":"PostgreSQL docs: NOTIFY","u":"https://www.postgresql.org/docs/current/sql-notify.html"}
+  ],
+  "db-workers-threads-pools": [
+    {"t":"PostgreSQL docs: Resource Consumption (connections, workers, parallel query, I/O)","u":"https://www.postgresql.org/docs/current/runtime-config-resource.html"},
+    {"t":"Microsoft Learn: Server configuration: max worker threads","u":"https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/configure-the-max-worker-threads-server-configuration-option"},
+    {"t":"Microsoft Learn: Thread and task architecture guide","u":"https://learn.microsoft.com/en-us/sql/relational-databases/thread-and-task-architecture-guide"}
+  ],
+  "perf-throughput-capacity-latency": [
+    {"t":"Google SRE Book: Handling Overload","u":"https://sre.google/sre-book/handling-overload/"},
+    {"t":"Google SRE Book: Addressing Cascading Failures","u":"https://sre.google/sre-book/addressing-cascading-failures/"},
+    {"t":"AWS Well-Architected Framework: Performance Efficiency Pillar","u":"https://docs.aws.amazon.com/wellarchitected/latest/performance-efficiency-pillar/welcome.html"}
+  ]
+});

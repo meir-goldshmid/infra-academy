@@ -3405,3 +3405,1495 @@ INFRA.lessons.push({
   ],
   related: ["cloud-serverless", "faas-vs-container-serverless", "k8s-cost", "cloud-finops", "plan-cloud-selection", "k8s-node-autoprovisioning"]
 });
+
+// ---------------------------------------------------------------------------
+// Throughput vs capacity vs latency vs bandwidth: the performance vocabulary
+INFRA.lessons.push({
+  id: "perf-throughput-capacity-latency",
+  track: "foundations",
+  order: 63,
+  icon: "🛣️",
+  level: 1,
+  minutes: 11,
+  title: {
+    en: "Throughput vs Capacity vs Latency vs Bandwidth: the Performance Words, Untangled",
+    he: "Throughput מול capacity מול latency מול bandwidth: מילות הביצועים, בלי בלבול"
+  },
+  tldr: {
+    en: "Bandwidth is the theoretical max, capacity is the most you can carry while still meeting your SLO, throughput is what you carry right now, latency is how long one item takes, and Little's Law ties them together: in-flight = throughput × latency.",
+    he: "Bandwidth הוא המקסימום התיאורטי, capacity הוא הכי הרבה שאפשר להעביר ועדיין לעמוד ב-SLO, throughput הוא מה שעובר עכשיו, ו-latency הוא כמה זמן לוקח פריט אחד. חוק Little מחבר ביניהם: כמה בדרך = throughput כפול latency."
+  },
+  analogy: {
+    en: "Picture a highway. Bandwidth is lanes × speed limit: the number on the sign. Capacity is the most cars per hour it carries before it jams. Throughput is how many cars pass the toll booth this hour. Latency is how long your trip takes. Utilization is how full the road is compared to its capacity. Concurrency is how many cars are on the road right now. Every performance question is one of these six.",
+    he: "תחשוב על כביש מהיר. Bandwidth זה מספר הנתיבים כפול המהירות המותרת: המספר שעל השלט. Capacity זה הכי הרבה מכוניות בשעה שהכביש מעביר לפני שנוצר פקק. Throughput זה כמה מכוניות עוברות במחסום האגרה בשעה הזאת. Latency זה כמה זמן הנסיעה שלך לוקחת. Utilization זה כמה הכביש מלא ביחס ל-capacity שלו. Concurrency זה כמה מכוניות נמצאות על הכביש ברגע זה. כל שאלת ביצועים היא אחת מהשש האלה."
+  },
+  sections: [
+    {
+      h: { en: "Six words, one picture", he: "שש מילים, תמונה אחת" },
+      body: {
+        en: `<p>Most performance confusion comes from using these words as if they mean the same thing. They don't. Each answers a different question.</p>
+<table><tr><th>Word</th><th>Question it answers</th><th>Unit</th><th>On the highway</th><th>On a server</th></tr>
+<tr><td><strong>Bandwidth</strong></td><td>What is the theoretical maximum?</td><td>bits/s, MB/s</td><td>Lanes × speed limit</td><td>A 10 Gbps NIC, a disk rated 1,000 MB/s</td></tr>
+<tr><td><strong>Capacity</strong></td><td>How much can it carry while still healthy?</td><td>req/s at an SLO</td><td>Cars per hour before the jam</td><td>400 req/s per Pod at p99 &lt; 200 ms</td></tr>
+<tr><td><strong>Throughput</strong></td><td>How much is it carrying now?</td><td>req/s, msg/s, MB/s</td><td>Cars passing the toll this hour</td><td>The API is serving 1,200 req/s</td></tr>
+<tr><td><strong>Latency</strong></td><td>How long does one item take?</td><td>ms (p50, p99)</td><td>Your trip time</td><td>p99 = 180 ms</td></tr>
+<tr><td><strong>Utilization</strong></td><td>How full is it?</td><td>%</td><td>Throughput ÷ capacity</td><td>CPU at 65%</td></tr>
+<tr><td><strong>Concurrency</strong></td><td>How many are in progress right now?</td><td>count</td><td>Cars on the road now</td><td>200 requests in flight</td></tr></table>
+<p>One sentence to remember the difference between the top three: <em>bandwidth is the sign, capacity is what the road really handles, throughput is today's traffic.</em> Throughput can never be higher than capacity for long, and capacity is always lower than bandwidth.</p>`,
+        he: `<p>רוב הבלבול סביב ביצועים מגיע מזה שמשתמשים במילים האלה כאילו הן אותו דבר. הן לא. כל אחת עונה על שאלה אחרת.</p>
+<table><tr><th>מילה</th><th>על איזו שאלה היא עונה</th><th>יחידה</th><th>בכביש</th><th>בשרת</th></tr>
+<tr><td><strong>Bandwidth</strong></td><td>מה המקסימום התיאורטי?</td><td>bits/s, MB/s</td><td>נתיבים כפול מהירות מותרת</td><td>כרטיס רשת של 10 Gbps, דיסק שמדורג ל-1,000 MB/s</td></tr>
+<tr><td><strong>Capacity</strong></td><td>כמה הוא מעביר ועדיין בריא?</td><td>req/s ב-SLO מסוים</td><td>מכוניות בשעה לפני הפקק</td><td>400 req/s ל-Pod ב-p99 מתחת ל-200 ms</td></tr>
+<tr><td><strong>Throughput</strong></td><td>כמה הוא מעביר עכשיו?</td><td>req/s, msg/s, MB/s</td><td>מכוניות שעוברות באגרה בשעה הזאת</td><td>ה-API משרת 1,200 req/s</td></tr>
+<tr><td><strong>Latency</strong></td><td>כמה זמן לוקח פריט אחד?</td><td>ms (p50, p99)</td><td>זמן הנסיעה שלך</td><td>p99 של 180 ms</td></tr>
+<tr><td><strong>Utilization</strong></td><td>כמה הוא מלא?</td><td>%</td><td>throughput חלקי capacity</td><td>CPU ב-65%</td></tr>
+<tr><td><strong>Concurrency</strong></td><td>כמה פריטים בטיפול ברגע זה?</td><td>מספר</td><td>מכוניות על הכביש עכשיו</td><td>200 בקשות בדרך</td></tr></table>
+<p>משפט אחד כדי לזכור את ההבדל בין שלוש הראשונות: <em>bandwidth זה השלט, capacity זה מה שהכביש באמת מעביר, ו-throughput זה התנועה של היום.</em> Throughput לא יכול להיות גבוה מה-capacity לאורך זמן, ו-capacity תמיד נמוך מה-bandwidth.</p>`
+      }
+    },
+    {
+      h: { en: "Little's Law: the one formula that connects them", he: "חוק Little: הנוסחה אחת שמחברת ביניהם" },
+      body: {
+        en: `<p><strong>In-flight = throughput × latency</strong> (written L = λ × W). On the highway: if 3,600 cars enter per hour (1 per second) and each trip takes 600 seconds, there are 600 cars on the road at any moment. It holds for any stable system, with no assumptions about the traffic pattern.</p>
+<p><strong>Forward use, sizing Pods:</strong> an API serves 2,000 req/s at 100 ms average latency.</p>
+<pre>in-flight = 2,000 req/s × 0.1 s = 200 concurrent requests
+each Pod handles 50 concurrent  -> 200 / 50 = 4 Pods minimum
+add headroom (run at ~65%)      -> 4 / 0.65 ≈ 7 Pods</pre>
+<p><strong>Reverse use, finding a ceiling:</strong> a database connection pool has 20 connections and each query holds one for 50 ms.</p>
+<pre>max throughput = in-flight / latency = 20 / 0.05 s = 400 queries/s</pre>
+<p>That pool can never do more than 400 queries/s, no matter how many CPUs the app has. If queries slow down to 100 ms, the ceiling drops to 200/s. This is why a slow database suddenly "runs out of connections": latency went up, so the same throughput needs more in-flight slots.</p>`,
+        he: `<p><strong>כמה בדרך = throughput כפול latency</strong> (בכתיב מקובל L = λ × W). בכביש: אם 3,600 מכוניות נכנסות בשעה (אחת בשנייה) וכל נסיעה לוקחת 600 שניות, יש על הכביש 600 מכוניות בכל רגע. זה נכון לכל מערכת יציבה, בלי שום הנחה על צורת התנועה.</p>
+<p><strong>שימוש קדימה, חישוב כמות Pods:</strong> API משרת 2,000 req/s עם latency ממוצע של 100 ms.</p>
+<pre>in-flight = 2,000 req/s × 0.1 s = 200 concurrent requests
+each Pod handles 50 concurrent  -> 200 / 50 = 4 Pods minimum
+add headroom (run at ~65%)      -> 4 / 0.65 ≈ 7 Pods</pre>
+<p><strong>שימוש הפוך, מציאת תקרה:</strong> ל-pool של חיבורים למסד נתונים יש 20 חיבורים, וכל שאילתה מחזיקה חיבור למשך 50 ms.</p>
+<pre>max throughput = in-flight / latency = 20 / 0.05 s = 400 queries/s</pre>
+<p>ה-pool הזה לעולם לא יעבור 400 שאילתות בשנייה, לא משנה כמה CPU יש לאפליקציה. אם השאילתות מאטות ל-100 ms, התקרה יורדת ל-200 בשנייה. זו הסיבה שמסד נתונים איטי פתאום "נגמרים לו החיבורים": ה-latency עלה, ולכן אותו throughput צריך יותר מקומות בו-זמנית.</p>`
+      }
+    },
+    {
+      h: { en: "Throughput and latency are not the same thing", he: "Throughput ו-latency הם לא אותו דבר" },
+      body: {
+        en: `<p>A cargo ship carries 20,000 containers across the ocean: enormous throughput, latency of weeks. A motorbike courier carries one envelope across town in 20 minutes: tiny throughput, great latency. "Fast" means nothing until you say which one.</p>
+<ul>
+<li><strong>Batching trades latency for throughput.</strong> Kafka producers wait up to <code>linger.ms</code> to fill a batch: fewer, bigger requests and much higher throughput, but each message waits a few extra milliseconds. Databases do the same with group commit.</li>
+<li><strong>Disks have both.</strong> IOPS counts small operations per second (latency-bound), MB/s counts bulk bytes (bandwidth-bound). A disk can do 1,000 MB/s on sequential reads and still struggle at 4 KB random writes. See <a href="#/lesson/storage-io">Storage &amp; IO</a>.</li>
+<li><strong>Networks: bits, not bytes.</strong> 1 Gbps = 125 MB/s of bandwidth. Real <em>goodput</em> (useful bytes your app receives) is lower: TCP/IP headers, TLS, retransmits and protocol chatter take a share, so expect roughly 110-118 MB/s on a clean 1 Gbps link.</li>
+<li><strong>More bandwidth doesn't fix latency.</strong> A 100 ms round trip from Europe to the US stays 100 ms on a 100 Gbps link. Only distance, fewer round trips or caching fix that.</li>
+</ul>`,
+        he: `<p>ספינת משא מעבירה 20,000 מכולות על פני האוקיינוס: throughput עצום, latency של שבועות. שליח על אופנוע מעביר מעטפה אחת בתוך העיר תוך 20 דקות: throughput קטן, latency מצוין. "מהיר" לא אומר כלום עד שאומרים איזה מהשניים.</p>
+<ul>
+<li><strong>Batching מחליף latency ב-throughput.</strong> Producer של Kafka מחכה עד <code>linger.ms</code> כדי למלא batch: פחות בקשות, גדולות יותר, ו-throughput הרבה יותר גבוה, אבל כל הודעה מחכה עוד כמה מילישניות. מסדי נתונים עושים את אותו דבר עם group commit.</li>
+<li><strong>לדיסקים יש את שניהם.</strong> IOPS סופר פעולות קטנות בשנייה (מוגבל ב-latency), ו-MB/s סופר בייטים בכמות גדולה (מוגבל ב-bandwidth). דיסק יכול לעשות 1,000 MB/s בקריאה רציפה ועדיין להתקשות בכתיבות אקראיות של 4 KB. ראה את השיעור <a href="#/lesson/storage-io">Storage ו-IO</a>.</li>
+<li><strong>ברשת סופרים ביטים, לא בייטים.</strong> 1 Gbps זה 125 MB/s של bandwidth. ה-<em>goodput</em> בפועל (הבייטים השימושיים שהאפליקציה מקבלת) נמוך יותר: headers של TCP/IP, TLS, שליחות חוזרות ודיבור של הפרוטוקול לוקחים חלק, אז בקו נקי של 1 Gbps צפוי בערך 110-118 MB/s.</li>
+<li><strong>יותר bandwidth לא מתקן latency.</strong> Round trip של 100 ms מאירופה לארה"ב נשאר 100 ms גם בקו של 100 Gbps. רק מרחק קצר יותר, פחות round trips או caching מתקנים את זה.</li>
+</ul>`
+      }
+    },
+    {
+      h: { en: "Capacity and the utilization cliff", he: "Capacity והצוק של ה-utilization" },
+      body: {
+        en: `<p>An empty highway and a half-full highway have the same trip time. At 90% full, one driver brakes and everyone waits. Servers behave the same way: latency stays flat for a long time, then shoots up near saturation.</p>
+<p>The simplest queueing model (M/M/1, one server, random arrivals) gives the intuition: time spent <em>waiting in the queue</em> grows like <code>ρ / (1 − ρ)</code>, where ρ is utilization, measured in units of the service time:</p>
+<table><tr><th>Utilization</th><th>Queue wait (× service time)</th></tr>
+<tr><td>50%</td><td>1×</td></tr><tr><td>80%</td><td>4×</td></tr><tr><td>90%</td><td>9×</td></tr><tr><td>95%</td><td>19×</td></tr></table>
+<p>Going from 80% to 95% busy nearly <strong>quintuples</strong> the wait. That's why latency-sensitive services target about 60-70% utilization, while batch jobs can happily run at 90%+.</p>
+<p>So <strong>capacity is only meaningful with an SLO attached</strong>: not "a Pod does 600 req/s" (that may be the point where p99 is 3 seconds), but "a Pod does <strong>400 req/s at p99 &lt; 200 ms</strong>". You find that number with a load test: raise the load step by step and watch p99; the knee of the curve is your capacity.</p>`,
+        he: `<p>בכביש ריק ובכביש חצי מלא זמן הנסיעה זהה. ב-90% תפוסה, נהג אחד בולם וכולם מחכים. שרתים מתנהגים אותו דבר: ה-latency נשאר שטוח הרבה זמן, ואז מזנק כשמתקרבים לרוויה.</p>
+<p>מודל התורים הכי פשוט (M/M/1, שרת אחד והגעות אקראיות) נותן את האינטואיציה: הזמן <em>שמחכים בתור</em> גדל כמו <code>ρ / (1 − ρ)</code>, כאשר ρ הוא ה-utilization, ביחידות של זמן השירות:</p>
+<table><tr><th>Utilization</th><th>המתנה בתור (כפול זמן השירות)</th></tr>
+<tr><td>50%</td><td>פי 1</td></tr><tr><td>80%</td><td>פי 4</td></tr><tr><td>90%</td><td>פי 9</td></tr><tr><td>95%</td><td>פי 19</td></tr></table>
+<p>מעבר מ-80% ל-95% עומס מגדיל את ההמתנה כמעט <strong>פי חמישה</strong>. לכן שירותים רגישים ל-latency מכוונים ל-utilization של בערך 60-70%, בזמן ש-batch jobs יכולים לרוץ בשקט מעל 90%.</p>
+<p>לכן <strong>ל-capacity יש משמעות רק כשמצמידים לו SLO</strong>: לא "Pod עושה 600 req/s" (אולי שם ה-p99 כבר 3 שניות), אלא "Pod עושה <strong>400 req/s ב-p99 מתחת ל-200 ms</strong>". את המספר הזה מוצאים ב-load test: מעלים את העומס בשלבים ומסתכלים על ה-p99. נקודת השבירה של העקומה היא ה-capacity שלך.</p>`
+      }
+    },
+    {
+      h: { en: "Capacity planning in five lines", he: "Capacity planning בחמש שורות" },
+      body: {
+        en: `<ol>
+<li><strong>Measure capacity per unit</strong> with a load test: "one Pod = 400 req/s at p99 &lt; 200 ms".</li>
+<li><strong>Forecast peak, not average:</strong> today's peak × expected growth (e.g. 3,000 req/s × 1.5 for next year's season = 4,500 req/s).</li>
+<li><strong>Add headroom and N+1:</strong> run at ~65% and survive losing a zone. Normal day: 4,500 / 400 ≈ 12 Pods at full capacity, / 0.65 ≈ 19 Pods. Zone down: the 2 surviving zones must still hold at least 12, so at least 6 per zone. 7 per zone (21 total) covers both.</li>
+<li><strong>Check every bottleneck on the path,</strong> not just the Pods: database connections (Little's Law again), NAT gateway and load balancer limits, cloud API quotas, third-party rate limits, Kafka partitions.</li>
+<li><strong>Re-test after big changes</strong> and before peak season. Capacity silently shrinks when code gets slower.</li>
+</ol>
+<p>Deeper: <a href="#/lesson/rel-capacity-planning">Capacity Planning &amp; Load Testing</a> and <a href="#/lesson/staff-queueing-tail-latency">Queueing &amp; Tail Latency</a>.</p>`,
+        he: `<ol>
+<li><strong>מודדים capacity ליחידה</strong> עם load test: "Pod אחד = 400 req/s ב-p99 מתחת ל-200 ms".</li>
+<li><strong>חוזים את השיא, לא את הממוצע:</strong> השיא של היום כפול הצמיחה הצפויה (למשל 3,000 req/s כפול 1.5 לעונה של השנה הבאה = 4,500 req/s).</li>
+<li><strong>מוסיפים headroom ו-N+1:</strong> רצים בבערך 65% ושורדים נפילה של zone. ביום רגיל: 4,500 חלקי 400 זה בערך 12 Pods ב-capacity מלא, וחלקי 0.65 זה בערך 19 Pods. כש-zone נופל: שני ה-zones שנשארים חייבים להחזיק לפחות 12, כלומר לפחות 6 בכל zone. 7 בכל zone (21 בסך הכל) מכסים את שני המצבים.</li>
+<li><strong>בודקים כל צוואר בקבוק בדרך,</strong> לא רק את ה-Pods: חיבורים למסד הנתונים (שוב חוק Little), מגבלות של NAT gateway ושל load balancer, quotas של ה-API של הענן, rate limits של צד שלישי, ו-partitions ב-Kafka.</li>
+<li><strong>בודקים שוב אחרי שינויים גדולים</strong> ולפני עונת שיא. ה-capacity מתכווץ בשקט כשהקוד נהיה איטי יותר.</li>
+</ol>
+<p>להעמקה: <a href="#/lesson/rel-capacity-planning">Capacity planning ו-load testing</a> ו-<a href="#/lesson/staff-queueing-tail-latency">תורים ו-tail latency</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Quick pairs interviewers love", he: "זוגות מהירים שמראיינים אוהבים" },
+      body: {
+        en: `<ul>
+<li><strong>Throughput vs capacity:</strong> what flows now vs the most that can flow while still meeting the SLO.</li>
+<li><strong>Latency vs bandwidth:</strong> how long one item takes vs how much can move per second. A wider pipe doesn't make the water arrive sooner.</li>
+<li><strong>Latency vs response time:</strong> often used as synonyms. Strictly, response time is what the client sees (queue wait + service time + network); latency is sometimes only the wait or only the network part. Say which one you mean.</li>
+<li><strong>Scale up vs scale out:</strong> a bigger machine vs more machines. Up is simple but has a ceiling and a single point of failure; out needs a stateless design or sharding.</li>
+<li><strong>Average vs p99:</strong> the average hides the slow tail. If p50 is 40 ms and p99 is 2 s, 1 in 100 users waits 2 seconds, and a page that calls 50 services hits that tail most of the time.</li>
+<li><strong>Concurrency vs parallelism:</strong> dealing with many things at once (interleaving) vs doing many things at the same instant (multiple cores). See <a href="#/lesson/pr-concurrency-parallelism">Concurrency vs Parallelism</a>.</li>
+</ul>`,
+        he: `<ul>
+<li><strong>Throughput מול capacity:</strong> מה שעובר עכשיו, מול הכי הרבה שיכול לעבור ועדיין לעמוד ב-SLO.</li>
+<li><strong>Latency מול bandwidth:</strong> כמה זמן לוקח פריט אחד, מול כמה אפשר להעביר בשנייה. צינור רחב יותר לא גורם למים להגיע מהר יותר.</li>
+<li><strong>Latency מול response time:</strong> הרבה פעמים משתמשים בהם כמילים נרדפות. בדיוק, response time הוא מה שהלקוח רואה (המתנה בתור, זמן שירות ורשת), ו-latency הוא לפעמים רק ההמתנה או רק החלק של הרשת. תגיד לאיזה מהם אתה מתכוון.</li>
+<li><strong>Scale up מול scale out:</strong> מכונה גדולה יותר מול יותר מכונות. Up פשוט, אבל יש לו תקרה ונקודת כשל אחת. Out דורש תכנון stateless או sharding.</li>
+<li><strong>ממוצע מול p99:</strong> הממוצע מסתיר את הזנב האיטי. אם ה-p50 הוא 40 ms וה-p99 הוא 2 s, משתמש אחד מכל 100 מחכה 2 שניות, ודף שקורא ל-50 שירותים נתקל בזנב הזה ברוב הפעמים.</li>
+<li><strong>Concurrency מול parallelism:</strong> לטפל בהרבה דברים באותה תקופה (לסירוגין), מול לעשות הרבה דברים באותו רגע ממש (כמה cores). ראה את השיעור <a href="#/lesson/pr-concurrency-parallelism">Concurrency מול parallelism</a>.</li>
+</ul>`
+      }
+    }
+  ],
+  diagram: `  latency (p99)
+     |                                         *
+     |                                        *
+     |                                      *
+     |                                   *      <- the cliff: queues explode
+     |                              *
+     |                      *   <- the knee = your capacity at this SLO
+     |  *  *  *  *  *  *
+     +----+----+----+----+----+----+----+----+----+---> utilization
+          10   20   30   40   50   60   70   80   90  100 %
+                              [ target 60-70% ]
+
+  Little's Law:  in-flight = throughput x latency
+                 200       = 2,000 req/s x 0.1 s`,
+  handsOn: [
+    { cmd: "hey -z 30s -c 50 https://api.internal.test/health", what: { en: "Load test for 30 seconds with 50 concurrent workers. Read the req/s (throughput) and the latency distribution; repeat with -c 100, 200 and watch where p99 bends up.", he: "Load test של 30 שניות עם 50 workers במקביל. קרא את ה-req/s (ה-throughput) ואת התפלגות ה-latency, ואז חזור עם -c 100 ו-200 ותראה איפה ה-p99 מתחיל לעלות." } },
+    { cmd: "wrk -t4 -c100 -d30s --latency http://localhost:8080/", what: { en: "Same idea with wrk: 4 threads, 100 open connections, and a percentile table at the end. Concurrency ÷ latency should roughly equal the req/s it reports (Little's Law).", he: "אותו רעיון עם wrk: 4 threads, 100 חיבורים פתוחים, וטבלת אחוזונים בסוף. Concurrency חלקי latency אמור לצאת בערך כמו ה-req/s שהוא מדווח (חוק Little)." } },
+    { cmd: "iperf3 -c 10.0.1.20 -t 10", what: { en: "Measure real network throughput to another host (run iperf3 -s there first). Compare the result in Gbits/sec with the NIC's rated bandwidth.", he: "מודד throughput אמיתי של הרשת מול מכונה אחרת (קודם מריצים שם iperf3 -s). השווה את התוצאה ב-Gbits/sec ל-bandwidth שהכרטיס מדורג אליו." } },
+    { cmd: "fio --name=randread --rw=randread --bs=4k --iodepth=32 --runtime=30 --time_based --filename=/tmp/fio.test --size=1G", what: { en: "Random 4 KB reads: look at IOPS and completion latency (clat). Rerun with --rw=read --bs=1M to see MB/s instead: same disk, very different numbers.", he: "קריאות אקראיות של 4 KB: תסתכל על IOPS ועל ה-latency של השלמה (clat). הרץ שוב עם --rw=read --bs=1M ותראה MB/s במקום: אותו דיסק, מספרים שונים לגמרי." } },
+    { cmd: "kubectl top pods -n api --sort-by=cpu", what: { en: "Utilization per Pod right now. Compare it with the requests and with the capacity you measured in the load test.", he: "ה-utilization של כל Pod ברגע זה. השווה אותו ל-requests ול-capacity שמדדת ב-load test." } }
+  ],
+  mnemonic: {
+    en: "Sign, road, traffic, trip: bandwidth is the sign, capacity is what the road really carries, throughput is today's traffic, latency is your trip. Cars on the road = cars per second × trip time.",
+    he: "שלט, כביש, תנועה, נסיעה: bandwidth זה השלט, capacity זה מה שהכביש באמת מעביר, throughput זה התנועה של היום, ו-latency זה הנסיעה שלך. מכוניות על הכביש = מכוניות לשנייה כפול זמן הנסיעה."
+  },
+  pitfalls: [
+    { en: "Averaging latency. A 50 ms average can hide a 3 s p99. Track percentiles (p50, p95, p99) and never average percentiles across hosts.", he: "לעשות ממוצע ל-latency. ממוצע של 50 ms יכול להסתיר p99 של 3 שניות. עוקבים אחרי אחוזונים (p50, p95, p99), ולעולם לא עושים ממוצע של אחוזונים בין מכונות." },
+    { en: "Quoting capacity without an SLO. '600 req/s per Pod' is meaningless if p99 is 3 seconds there. Capacity is the max throughput at which you still meet the latency and error targets.", he: "לצטט capacity בלי SLO. \"600 req/s ל-Pod\" לא אומר כלום אם ה-p99 שם הוא 3 שניות. Capacity הוא ה-throughput המקסימלי שבו אתה עדיין עומד ביעדי ה-latency והשגיאות." },
+    { en: "Mixing bits and bytes. A '1 Gbps' link moves 125 MB/s at best, not 1 GB/s. A 100 GB copy takes at least 13-14 minutes, not 100 seconds.", he: "לבלבל בין ביטים לבייטים. קו של 1 Gbps מעביר לכל היותר 125 MB/s, לא 1 GB/s. העתקה של 100 GB לוקחת לפחות 13-14 דקות, לא 100 שניות." },
+    { en: "Scaling the wrong bottleneck. Adding Pods when the database pool is the limit only adds waiting: by Little's Law, 20 connections × 50 ms caps you at 400 queries/s whatever you add in front.", he: "להגדיל את צוואר הבקבוק הלא נכון. להוסיף Pods כשה-pool של מסד הנתונים הוא המגבלה רק מוסיף המתנה: לפי חוק Little, 20 חיבורים כפול 50 ms מגבילים אותך ל-400 שאילתות בשנייה, לא משנה כמה תוסיף לפני." }
+  ],
+  interview: [
+    {
+      q: { en: "What's the difference between throughput and capacity?", he: "מה ההבדל בין throughput ל-capacity?" },
+      a: { en: "Throughput is the rate you're actually processing now, for example 1,200 req/s. Capacity is the highest rate the system can sustain while still meeting its SLO, for example 2,000 req/s at p99 under 200 ms, found with a load test. Their ratio is utilization; I keep latency-sensitive services around 60-70% because queueing delay grows sharply above that.", he: "Throughput הוא הקצב שאתה באמת מעבד עכשיו, למשל 1,200 req/s. Capacity הוא הקצב הכי גבוה שהמערכת מחזיקה לאורך זמן ועדיין עומדת ב-SLO, למשל 2,000 req/s ב-p99 מתחת ל-200 ms, ומוצאים אותו ב-load test. היחס ביניהם הוא ה-utilization. שירותים רגישים ל-latency אני מחזיק סביב 60-70%, כי מעל זה ההמתנה בתור גדלה בחדות." }
+    },
+    {
+      q: { en: "A service gets 3,000 req/s with 200 ms latency. Each instance can handle 100 concurrent requests. How many instances?", he: "שירות מקבל 3,000 req/s עם latency של 200 ms. כל instance מטפל ב-100 בקשות במקביל. כמה instances צריך?" },
+      a: { en: "Little's Law: in-flight = 3,000 × 0.2 = 600 concurrent requests. 600 / 100 = 6 instances at 100% busy. With a 65% target that's about 10, and if I must survive losing one of 3 zones, I'd run 5 per zone (15) so the remaining 10 still hold the load. Then I'd confirm the per-instance number with a load test, and check the database pool can take the same in-flight count.", he: "חוק Little: בקשות בדרך = 3,000 כפול 0.2 = 600 בקשות במקביל. 600 חלקי 100 = 6 instances בעומס של 100%. עם יעד של 65% זה בערך 10, ואם צריך לשרוד נפילה של אחד משלושה zones, הייתי מריץ 5 בכל zone (15), כך שה-10 שנשארים עדיין מחזיקים את העומס. אחר כך הייתי מוודא את המספר ל-instance ב-load test, ובודק שה-pool של מסד הנתונים יכול לקבל אותה כמות בקשות בדרך." }
+    },
+    {
+      q: { en: "CPU is at 85% and the team says 'we still have 15% left'. What do you say?", he: "ה-CPU על 85% והצוות אומר \"נשארו לנו עוד 15%\". מה אתה עונה?" },
+      a: { en: "That the last 15% isn't usable for a latency-sensitive service. Queueing delay grows like ρ/(1−ρ): at 85% the queue wait is already about 6× the service time, at 95% about 19×. A small burst or a lost node pushes us over the cliff. I'd scale out to bring it to 60-70%, and look at p99 latency and saturation signals (run queue, throttling) rather than average CPU.", he: "שאת ה-15% האחרונים אי אפשר באמת לנצל בשירות רגיש ל-latency. ההמתנה בתור גדלה כמו ρ/(1−ρ): ב-85% ההמתנה כבר בערך פי 6 מזמן השירות, וב-95% בערך פי 19. Burst קטן או node שנפל דוחפים אותנו מעבר לצוק. הייתי עושה scale out כדי לרדת ל-60-70%, ומסתכל על ה-p99 ועל סימני רוויה (run queue, throttling) ולא על ממוצע ה-CPU." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "A link is rated 1 Gbps. What is the most you can copy per second?", he: "קו מדורג ל-1 Gbps. מה הכי הרבה שאפשר להעתיק בשנייה?" },
+      options: [
+        { en: "1 GB", he: "1 GB" },
+        { en: "About 125 MB, a bit less in practice", he: "בערך 125 MB, ובפועל קצת פחות" },
+        { en: "8 GB", he: "8 GB" },
+        { en: "It depends only on latency", he: "זה תלוי רק ב-latency" }
+      ],
+      answer: 1,
+      explain: { en: "1 Gbps ÷ 8 bits per byte = 125 MB/s of bandwidth. Headers, TLS and retransmits make the real goodput a little lower.", he: "1 Gbps חלקי 8 ביטים לבייט = 125 MB/s של bandwidth. Headers, TLS ושליחות חוזרות מורידים קצת את ה-goodput בפועל." }
+    },
+    {
+      q: { en: "A connection pool has 10 connections and each query takes 20 ms. What is the max query rate?", he: "ל-pool יש 10 חיבורים וכל שאילתה לוקחת 20 ms. מה קצב השאילתות המקסימלי?" },
+      options: [
+        { en: "50 queries/s", he: "50 שאילתות בשנייה" },
+        { en: "200 queries/s", he: "200 שאילתות בשנייה" },
+        { en: "500 queries/s", he: "500 שאילתות בשנייה" },
+        { en: "Unlimited if the app has enough CPU", he: "אין הגבלה אם יש לאפליקציה מספיק CPU" }
+      ],
+      answer: 2,
+      explain: { en: "Little's Law reversed: throughput = in-flight ÷ latency = 10 ÷ 0.02 s = 500 queries/s. App CPU doesn't change that ceiling.", he: "חוק Little הפוך: throughput = בקשות בדרך חלקי latency = 10 חלקי 0.02 s = 500 שאילתות בשנייה. ה-CPU של האפליקציה לא משנה את התקרה הזאת." }
+    },
+    {
+      q: { en: "Which statement about capacity is the most correct?", he: "איזו טענה על capacity הכי נכונה?" },
+      options: [
+        { en: "Capacity is the NIC or disk rating", he: "Capacity הוא הדירוג של כרטיס הרשת או הדיסק" },
+        { en: "Capacity is the current requests per second", he: "Capacity הוא מספר הבקשות בשנייה כרגע" },
+        { en: "Capacity is the max throughput while still meeting the SLO, found by load testing", he: "Capacity הוא ה-throughput המקסימלי שבו עדיין עומדים ב-SLO, ומוצאים אותו ב-load test" },
+        { en: "Capacity is the throughput at 100% CPU", he: "Capacity הוא ה-throughput ב-100% CPU" }
+      ],
+      answer: 2,
+      explain: { en: "The rating is bandwidth, the current rate is throughput, and at 100% CPU latency has already exploded. Capacity is the highest rate that is still healthy.", he: "הדירוג הוא bandwidth, הקצב הנוכחי הוא throughput, וב-100% CPU ה-latency כבר התפוצץ. Capacity הוא הקצב הכי גבוה שעדיין בריא." }
+    },
+    {
+      q: { en: "Turning on producer batching (higher linger.ms) in Kafka usually...", he: "הפעלת batching ב-producer של Kafka (linger.ms גבוה יותר) בדרך כלל..." },
+      options: [
+        { en: "Raises throughput and adds a little latency per message", he: "מעלה את ה-throughput ומוסיפה קצת latency לכל הודעה" },
+        { en: "Lowers both throughput and latency", he: "מורידה גם את ה-throughput וגם את ה-latency" },
+        { en: "Raises bandwidth of the network link", he: "מעלה את ה-bandwidth של הקו" },
+        { en: "Has no effect on performance", he: "לא משפיעה על הביצועים" }
+      ],
+      answer: 0,
+      explain: { en: "Batching sends fewer, bigger requests, so more messages per second, but each message waits up to linger.ms for its batch. The classic throughput-for-latency trade.", he: "Batching שולח פחות בקשות וגדולות יותר, אז יותר הודעות בשנייה, אבל כל הודעה מחכה עד linger.ms ל-batch שלה. ההחלפה הקלאסית של latency ב-throughput." }
+    }
+  ],
+  playground: "scaling",
+  related: ["storage-io", "rel-capacity-planning", "staff-queueing-tail-latency", "bits-bytes-units", "cpu", "latency-numbers", "pr-concurrency-parallelism", "obs-golden-signals"]
+});
+
+INFRA.glossary.push(
+  { term: "Throughput", track: "foundations", def: { en: "The rate of work actually being done right now: requests, messages or bytes per second.", he: "קצב העבודה שבאמת נעשית עכשיו: בקשות, הודעות או בייטים בשנייה." }, lesson: "perf-throughput-capacity-latency" },
+  { term: "Capacity", track: "foundations", def: { en: "The highest throughput a system can sustain while still meeting its SLO (e.g. 400 req/s per Pod at p99 < 200 ms), found with a load test.", he: "ה-throughput הכי גבוה שמערכת מחזיקה לאורך זמן ועדיין עומדת ב-SLO (למשל 400 req/s ל-Pod ב-p99 מתחת ל-200 ms). מוצאים אותו ב-load test." }, lesson: "perf-throughput-capacity-latency" },
+  { term: "Utilization", track: "foundations", def: { en: "How busy a resource is: throughput divided by capacity. Queueing delay rises sharply above roughly 70-80%.", he: "כמה משאב עסוק: throughput חלקי capacity. ההמתנה בתור עולה בחדות מעל בערך 70-80%." }, lesson: "perf-throughput-capacity-latency" },
+  { term: "Goodput", track: "foundations", def: { en: "The useful data rate an application actually receives, after protocol headers, retransmits and overhead are removed. Always below bandwidth.", he: "קצב הדאטה השימושי שהאפליקציה באמת מקבלת, אחרי שמורידים headers של פרוטוקולים, שליחות חוזרות ותקורה. תמיד נמוך מה-bandwidth." }, lesson: "perf-throughput-capacity-latency" }
+);
+
+// ---------------------------------------------------------------------------
+// Azure messaging family: IoT Hub vs Event Hubs vs Event Grid vs Service Bus
+INFRA.lessons.push({
+  id: "azure-iot-hub-vs-event-hubs-vs-event-grid",
+  track: "cloud",
+  order: 142,
+  icon: "📮",
+  level: 2,
+  minutes: 12,
+  title: {
+    en: "IoT Hub vs Event Hubs vs Event Grid vs Service Bus: Azure's Messaging Family Made Simple",
+    he: "IoT Hub מול Event Hubs מול Event Grid מול Service Bus: משפחת ה-messaging של Azure בפשטות"
+  },
+  tldr: {
+    en: "IoT Hub talks to devices (both ways, one identity per device). Event Hubs swallows huge telemetry streams you can replay. Event Grid pushes small 'something happened' notifications to whoever subscribed. Service Bus delivers business commands reliably, in order, exactly to one worker.",
+    he: "IoT Hub מדבר עם מכשירים (בשני הכיוונים, זהות לכל מכשיר). Event Hubs בולע זרמי טלמטריה ענקיים שאפשר לקרוא שוב. Event Grid דוחף הודעות קטנות של \"משהו קרה\" למי שנרשם. Service Bus מעביר פקודות עסקיות באמינות, בסדר, ל-worker אחד בדיוק."
+  },
+  analogy: {
+    en: "Think of a busy airport. IoT Hub is passport control: every traveler (device) has their own passport, gets checked in, and the airport can also call a specific traveler back to the desk. Event Hubs is the baggage conveyor belt: a firehose of suitcases on parallel belts, and the belt keeps recording everything for days so you can rewind it. Event Grid is the PA system: 'Flight 302 has landed' is announced once and everyone who cares reacts. Service Bus is the courier desk: a sealed package with a signature, delivered once to one person, in order, and if nobody can take it, it goes to the lost-and-found (the dead-letter queue).",
+    he: "תחשוב על נמל תעופה עמוס. IoT Hub הוא ביקורת הדרכונים: לכל נוסע (מכשיר) יש דרכון משלו, הוא נבדק בכניסה, ושדה התעופה גם יכול לקרוא לנוסע מסוים לחזור לדלפק. Event Hubs הוא מסוע המזוודות: זרם אדיר של מזוודות על כמה מסועים במקביל, והמסוע מקליט הכל לכמה ימים כדי שאפשר יהיה להריץ אחורה. Event Grid הוא מערכת הכריזה: \"טיסה 302 נחתה\" נאמר פעם אחת, וכל מי שזה רלוונטי לו מגיב. Service Bus הוא דלפק השליחויות: חבילה חתומה, נמסרת פעם אחת לאדם אחד, לפי הסדר, ואם אף אחד לא יכול לקבל אותה היא הולכת לאבדות ומציאות (ה-dead-letter queue)."
+  },
+  sections: [
+    {
+      h: { en: "Start with the question: message, event, or event stream?", he: "מתחילים בשאלה: הודעה, אירוע או זרם אירועים?" },
+      body: {
+        en: `<p>Microsoft's own guidance splits the family by what the sender expects. Answer this first and the service almost picks itself:</p>
+<ul>
+<li><strong>Message (a command):</strong> "Charge this card", "Resize this image". The sender <em>expects someone to do the work</em> and cares that it happens exactly once. → <strong>Service Bus</strong> (or Storage Queues for simple cases).</li>
+<li><strong>Discrete event (a notification):</strong> "A blob was created", "Device 17 connected". The sender doesn't care who reacts, or whether anyone does. It's small and it's a fact. → <strong>Event Grid</strong>.</li>
+<li><strong>Event stream (telemetry):</strong> millions of readings per second, where the value is in the series, not in one reading. → <strong>Event Hubs</strong>.</li>
+<li><strong>Devices:</strong> the stream comes from physical things that need their own identity, and you also need to talk back to them. → <strong>IoT Hub</strong> in front, which feeds the other three.</li>
+</ul>
+<p>The general theory of queue vs pub/sub vs log is in <a href="#/lesson/arch-brokers">Message Brokers</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>; the cross-cloud map is in <a href="#/lesson/cloud-event-services">Cloud Eventing Services</a>. This lesson zooms into Azure, where people mix these four up most.</p>`,
+        he: `<p>ההנחיה של Microsoft עצמה מחלקת את המשפחה לפי מה שהשולח מצפה. עונים על זה קודם, והשירות כמעט בוחר את עצמו:</p>
+<ul>
+<li><strong>הודעה (פקודה):</strong> "תחייב את הכרטיס", "תקטין את התמונה". השולח <em>מצפה שמישהו יעשה את העבודה</em>, וחשוב לו שהיא תקרה פעם אחת בדיוק. השירות: <strong>Service Bus</strong> (או Storage Queues למקרים פשוטים).</li>
+<li><strong>אירוע בודד (התראה):</strong> "נוצר blob", "מכשיר 17 התחבר". לשולח לא אכפת מי מגיב, או אם בכלל מישהו מגיב. זה קטן, וזו עובדה. השירות: <strong>Event Grid</strong>.</li>
+<li><strong>זרם אירועים (טלמטריה):</strong> מיליוני מדידות בשנייה, והערך הוא ברצף ולא במדידה בודדת. השירות: <strong>Event Hubs</strong>.</li>
+<li><strong>מכשירים:</strong> הזרם מגיע מדברים פיזיים שצריכים זהות משלהם, וצריך גם לדבר איתם בחזרה. השירות: <strong>IoT Hub</strong> בכניסה, והוא מזין את שלושת האחרים.</li>
+</ul>
+<p>התאוריה הכללית של תור מול pub/sub מול log נמצאת בשיעור <a href="#/lesson/arch-brokers">Message Brokers</a> ובשיעור <a href="#/lesson/pr-queue-kinds">סוגי תורים</a>, והמפה בין העננים בשיעור <a href="#/lesson/cloud-event-services">שירותי Eventing בענן</a>. השיעור הזה מתמקד ב-Azure, שם הכי קל לבלבל בין הארבעה.</p>`
+      }
+    },
+    {
+      h: { en: "IoT Hub: the front door for devices", he: "IoT Hub: דלת הכניסה למכשירים" },
+      body: {
+        en: `<p>IoT Hub is not "a queue for IoT". It is a <strong>device gateway</strong>: it knows every device by name and lets you talk in both directions.</p>
+<ul>
+<li><strong>Per-device identity:</strong> every device is registered with its own key or X.509 certificate. You can disable one stolen device without touching the rest. New devices enroll at scale through <strong>DPS</strong> (Device Provisioning Service).</li>
+<li><strong>Device-to-cloud (D2C):</strong> telemetry over MQTT, AMQP or HTTPS. Max message size is <strong>256 KB</strong>, and billing meters messages in <strong>4 KB chunks</strong> (a 9 KB message counts as 3).</li>
+<li><strong>Cloud-to-device:</strong> C2D messages (queued per device), <strong>direct methods</strong> (a synchronous call: "reboot now", with a response), and <strong>device twins</strong> (a JSON document with <code>desired</code> and <code>reported</code> properties: you set <code>desired.firmware = 2.1</code>, the device reports back when it got there).</li>
+<li><strong>Capacity by units:</strong> Standard tiers are sold per unit: S1 ≈ 400,000 messages/day, S2 ≈ 6 million, S3 ≈ 300 million per unit. The <strong>Basic</strong> tier is D2C only: no C2D, no twins, no direct methods.</li>
+<li><strong>Where the data goes:</strong> every hub has a <strong>built-in Event Hub-compatible endpoint</strong>, so any Event Hubs reader (Stream Analytics, Functions, a Kafka-style consumer) can read the telemetry. <strong>Message routing</strong> sends selected messages to Event Hubs, Service Bus queues/topics or Storage, and device lifecycle events ("connected", "created") flow to Event Grid.</li>
+</ul>
+<p>Fleet concerns (identity rotation, OTA firmware rollouts, shadows) are covered in <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>.</p>`,
+        he: `<p>IoT Hub הוא לא "תור ל-IoT". הוא <strong>gateway למכשירים</strong>: הוא מכיר כל מכשיר בשם ומאפשר לדבר בשני הכיוונים.</p>
+<ul>
+<li><strong>זהות לכל מכשיר:</strong> כל מכשיר רשום עם מפתח או תעודת X.509 משלו. אפשר לחסום מכשיר אחד שנגנב בלי לגעת בשאר. מכשירים חדשים נרשמים בכמויות דרך <strong>DPS</strong> (Device Provisioning Service).</li>
+<li><strong>מהמכשיר לענן (D2C):</strong> טלמטריה ב-MQTT, AMQP או HTTPS. הגודל המקסימלי של הודעה הוא <strong>256 KB</strong>, והחיוב סופר הודעות ביחידות של <strong>4 KB</strong> (הודעה של 9 KB נספרת כ-3).</li>
+<li><strong>מהענן למכשיר:</strong> הודעות C2D (בתור נפרד לכל מכשיר), <strong>direct methods</strong> (קריאה סינכרונית כמו "תעשה reboot עכשיו", עם תשובה), ו-<strong>device twins</strong> (מסמך JSON עם מאפייני <code>desired</code> ו-<code>reported</code>: אתה קובע <code>desired.firmware = 2.1</code>, והמכשיר מדווח כשהוא הגיע לשם).</li>
+<li><strong>קיבולת לפי יחידות:</strong> השכבות הסטנדרטיות נמכרות לפי unit. ב-S1 בערך 400,000 הודעות ביום, ב-S2 בערך 6 מיליון, וב-S3 בערך 300 מיליון לכל unit. שכבת <strong>Basic</strong> היא D2C בלבד: בלי C2D, בלי twins ובלי direct methods.</li>
+<li><strong>לאן הדאטה הולך:</strong> לכל hub יש <strong>endpoint מובנה שתואם ל-Event Hubs</strong>, כך שכל מי שיודע לקרוא מ-Event Hubs (Stream Analytics, Functions, צרכן בסגנון Kafka) יכול לקרוא את הטלמטריה. <strong>Message routing</strong> שולח הודעות נבחרות ל-Event Hubs, לתורים או topics של Service Bus או ל-Storage, ואירועי מחזור החיים של מכשיר ("התחבר", "נוצר") עוברים ל-Event Grid.</li>
+</ul>
+<p>נושאים של fleet (החלפת זהויות, עדכוני firmware בגלים, shadows) מוסברים בשיעור <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Event Hubs: the firehose you can rewind", he: "Event Hubs: צינור ענק שאפשר להריץ אחורה" },
+      body: {
+        en: `<p>Event Hubs is a <strong>partitioned, append-only log</strong>, the same idea as Kafka (it even speaks the Kafka protocol, so most Kafka clients connect by changing the connection string). Readers don't delete events: each reader keeps its own position (offset/checkpoint) and can go back.</p>
+<ul>
+<li><strong>Partitions</strong> are the unit of parallelism and ordering. Events with the same partition key land in the same partition, in order. One consumer group can have at most one active reader per partition, so <em>partitions = your max parallel readers</em>.</li>
+<li><strong>Consumer groups</strong> are independent views of the stream: the analytics job, the archiver and the alerting service each read everything at their own pace.</li>
+<li><strong>Throughput units (Standard tier):</strong> 1 TU = up to <strong>1 MB/s or 1,000 events/s in</strong>, and <strong>2 MB/s or 4,096 events/s out</strong>. Go over and you get throttled (<code>ServerBusy</code>). Auto-inflate can raise TUs automatically, but it does not lower them.</li>
+<li><strong>Retention:</strong> up to <strong>7 days</strong> on Standard, up to <strong>90 days</strong> on Premium and Dedicated. For longer, turn on <strong>Capture</strong>, which writes the stream as Avro/Parquet files to Blob Storage or ADLS.</li>
+<li>Max event size: <strong>1 MB</strong>.</li>
+</ul>
+<p>What it does <em>not</em> do: no per-message ack, no dead-letter queue, no per-message delivery to one worker. A "bad" event stays in the stream; your consumer must skip it and record it somewhere. Kafka mechanics (lag, rebalancing, ordering) are in <a href="#/lesson/staff-kafka-deep">Kafka Deep Dive</a>.</p>`,
+        he: `<p>Event Hubs הוא <strong>log מחולק ל-partitions שרק מוסיפים לו</strong>, אותו רעיון כמו Kafka (הוא אפילו מדבר בפרוטוקול של Kafka, כך שרוב ה-clients של Kafka מתחברים רק עם שינוי של connection string). הקוראים לא מוחקים אירועים: כל קורא שומר את המיקום שלו (offset או checkpoint) ויכול לחזור אחורה.</p>
+<ul>
+<li><strong>Partitions</strong> הם יחידת המקביליות והסדר. אירועים עם אותו partition key נוחתים באותו partition, לפי הסדר. ב-consumer group אחד יש לכל היותר קורא פעיל אחד לכל partition, ולכן <em>מספר ה-partitions הוא מספר הקוראים המקבילים המקסימלי שלך</em>.</li>
+<li><strong>Consumer groups</strong> הם מבטים עצמאיים על אותו זרם: ה-job של האנליטיקה, הארכיון ושירות ההתראות קוראים כל אחד את הכל, כל אחד בקצב שלו.</li>
+<li><strong>Throughput units (שכבת Standard):</strong> TU אחד נותן עד <strong>1 MB או 1,000 אירועים בשנייה בכניסה</strong>, ועד <strong>2 MB או 4,096 אירועים בשנייה ביציאה</strong>. מי שעובר את זה מקבל throttling (שגיאת <code>ServerBusy</code>). Auto-inflate יכול להעלות TUs אוטומטית, אבל הוא לא מוריד אותם.</li>
+<li><strong>Retention:</strong> עד <strong>7 ימים</strong> ב-Standard, ועד <strong>90 ימים</strong> ב-Premium וב-Dedicated. לתקופה ארוכה יותר מפעילים <strong>Capture</strong>, שכותב את הזרם כקבצי Avro או Parquet ל-Blob Storage או ל-ADLS.</li>
+<li>גודל מקסימלי לאירוע: <strong>1 MB</strong>.</li>
+</ul>
+<p>מה הוא <em>לא</em> עושה: אין ack לכל הודעה, אין dead-letter queue, ואין מסירה של הודעה ל-worker אחד. אירוע "רע" נשאר בזרם, והצרכן שלך צריך לדלג עליו ולרשום אותו בצד. המכניקה של Kafka (lag, rebalancing, סדר) מוסברת בשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Event Grid: the PA system that pushes notifications", he: "Event Grid: מערכת כריזה שדוחפת התראות" },
+      body: {
+        en: `<p>Event Grid is a <strong>router</strong>, not a buffer. Something publishes a small fact ("blob created", "resource deleted", "device connected"), Event Grid matches it against subscriptions and <strong>pushes</strong> it to each handler: an Azure Function, a webhook, a Service Bus queue, an Event Hub or a Storage queue.</p>
+<ul>
+<li><strong>Built-in sources:</strong> most Azure services publish system events with zero code (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry...). You can also create custom topics for your own events.</li>
+<li><strong>Filtering:</strong> by event type, subject prefix/suffix (<code>/blobServices/default/containers/uploads/</code>, <code>.jpg</code>) and advanced filters on data fields, so a handler only gets what it needs.</li>
+<li><strong>Delivery:</strong> at-least-once. If the handler fails, Event Grid retries with exponential backoff; the default policy is up to <strong>30 attempts within 24 hours</strong>. After that the event is dropped unless you configured <strong>dead-lettering to a blob container</strong>.</li>
+<li><strong>Size:</strong> up to <strong>1 MB</strong> per event, billed per 64 KB. Events should be small notifications that point at the data ("blob X was created"), not carry the data.</li>
+<li><strong>Schema:</strong> the Event Grid schema or the vendor-neutral <strong>CloudEvents 1.0</strong> schema (prefer CloudEvents for new work).</li>
+<li><strong>Namespaces</strong> (the newer flavor) add <strong>pull delivery</strong> (consumers fetch and ack, like a queue) and a built-in <strong>MQTT broker</strong>, which overlaps with IoT Hub for simple device pub/sub but has no twins or direct methods.</li>
+</ul>`,
+        he: `<p>Event Grid הוא <strong>נתב</strong>, לא buffer. משהו מפרסם עובדה קטנה ("נוצר blob", "משאב נמחק", "מכשיר התחבר"), ה-Event Grid מתאים אותה ל-subscriptions <strong>ודוחף</strong> אותה לכל handler: Azure Function, webhook, תור של Service Bus, Event Hub או תור של Storage.</p>
+<ul>
+<li><strong>מקורות מובנים:</strong> רוב שירותי Azure מפרסמים system events בלי שורת קוד (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry ועוד). אפשר גם ליצור custom topics לאירועים שלך.</li>
+<li><strong>סינון:</strong> לפי סוג אירוע, לפי תחילת או סוף ה-subject (<code>/blobServices/default/containers/uploads/</code>, <code>.jpg</code>), ולפי advanced filters על שדות בדאטה, כך שכל handler מקבל רק מה שהוא צריך.</li>
+<li><strong>מסירה:</strong> at-least-once. אם ה-handler נכשל, Event Grid מנסה שוב עם exponential backoff. מדיניות ברירת המחדל היא עד <strong>30 ניסיונות בתוך 24 שעות</strong>. אחרי זה האירוע נזרק, אלא אם הגדרת <strong>dead-lettering ל-container של blob</strong>.</li>
+<li><strong>גודל:</strong> עד <strong>1 MB</strong> לאירוע, עם חיוב לכל 64 KB. אירועים צריכים להיות התראות קטנות שמצביעות על הדאטה ("נוצר blob X"), ולא לשאת את הדאטה עצמו.</li>
+<li><strong>סכמה:</strong> הסכמה של Event Grid או הסכמה הניטרלית <strong>CloudEvents 1.0</strong> (בעבודה חדשה עדיף CloudEvents).</li>
+<li><strong>Namespaces</strong> (הגרסה החדשה יותר) מוסיפים <strong>pull delivery</strong> (צרכנים מושכים ועושים ack, כמו בתור) ו-<strong>MQTT broker</strong> מובנה. זה חופף ל-IoT Hub בתרחישי pub/sub פשוטים של מכשירים, אבל בלי twins ובלי direct methods.</li>
+</ul>`
+      }
+    },
+    {
+      h: { en: "Service Bus (and Storage Queues): the reliable courier", he: "Service Bus (ו-Storage Queues): השליח האמין" },
+      body: {
+        en: `<p>Service Bus is the <strong>enterprise message broker</strong>: each message is a unit of work that must be processed once, carefully.</p>
+<ul>
+<li><strong>Queues</strong> (one consumer gets each message) and <strong>topics with subscriptions</strong> (each subscription gets a copy, with SQL-like filters).</li>
+<li><strong>Peek-lock:</strong> the consumer locks a message, processes it, then completes it. Crash, and the lock expires and the message comes back. After too many failed deliveries (<code>MaxDeliveryCount</code>, default 10) it moves to the <strong>dead-letter queue</strong>.</li>
+<li><strong>Sessions:</strong> group messages by <code>SessionId</code> (an order ID, a customer ID) to get strict FIFO per session, handled by one consumer at a time.</li>
+<li><strong>Duplicate detection</strong> on <code>MessageId</code> within a time window, <strong>scheduled messages</strong> ("deliver at 09:00"), and <strong>transactions</strong> (receive from one queue and send to another atomically).</li>
+<li><strong>Size:</strong> up to <strong>256 KB</strong> per message on Standard, up to <strong>100 MB</strong> on Premium. Premium also gives dedicated capacity and private networking.</li>
+</ul>
+<p><strong>Storage Queues</strong> are the budget option: part of a Storage account, messages up to <strong>64 KB</strong>, huge queue size, very cheap, but no topics, no sessions/FIFO, no built-in DLQ. Fine for simple background jobs; pick Service Bus when ordering, dead-lettering or transactions matter.</p>`,
+        he: `<p>Service Bus הוא <strong>message broker ארגוני</strong>: כל הודעה היא יחידת עבודה שצריך לעבד פעם אחת, בזהירות.</p>
+<ul>
+<li><strong>Queues</strong> (כל הודעה מגיעה לצרכן אחד) ו-<strong>topics עם subscriptions</strong> (כל subscription מקבל עותק, עם פילטרים בסגנון SQL).</li>
+<li><strong>Peek-lock:</strong> הצרכן נועל הודעה, מעבד אותה, ואז מסמן אותה כ-complete. אם הוא קורס, הנעילה פגה וההודעה חוזרת. אחרי יותר מדי ניסיונות כושלים (<code>MaxDeliveryCount</code>, ברירת מחדל 10) היא עוברת ל-<strong>dead-letter queue</strong>.</li>
+<li><strong>Sessions:</strong> מקבצים הודעות לפי <code>SessionId</code> (מספר הזמנה, מזהה לקוח) ומקבלים FIFO קשיח לכל session, שמטופל על ידי צרכן אחד בכל רגע.</li>
+<li><strong>Duplicate detection</strong> לפי <code>MessageId</code> בתוך חלון זמן, <strong>הודעות מתוזמנות</strong> ("תמסור ב-09:00"), ו-<strong>טרנזקציות</strong> (לקבל מתור אחד ולשלוח לתור אחר באופן אטומי).</li>
+<li><strong>גודל:</strong> עד <strong>256 KB</strong> להודעה ב-Standard, ועד <strong>100 MB</strong> ב-Premium. Premium נותן גם קיבולת ייעודית ורשת פרטית.</li>
+</ul>
+<p><strong>Storage Queues</strong> הן האפשרות החסכונית: חלק מ-Storage account, הודעות עד <strong>64 KB</strong>, תור ענק, זול מאוד, אבל בלי topics, בלי sessions או FIFO ובלי DLQ מובנה. מתאים ל-jobs פשוטים ברקע. בוחרים Service Bus כשחשובים סדר, dead-lettering או טרנזקציות.</p>`
+      }
+    },
+    {
+      h: { en: "Side by side: the one table to remember", he: "זה לצד זה: הטבלה אחת שצריך לזכור" },
+      body: {
+        en: `<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
+<tr><td>Shape</td><td>Device gateway</td><td>Partitioned log (stream)</td><td>Push router (pub/sub)</td><td>Broker: queues + topics</td></tr>
+<tr><td>Carries</td><td>Device telemetry + commands</td><td>High-volume event streams</td><td>Small "X happened" notifications</td><td>Business commands / work items</td></tr>
+<tr><td>Direction</td><td>Both ways (D2C and C2D)</td><td>In, then many readers pull</td><td>Push to subscribers</td><td>Consumers pull (peek-lock)</td></tr>
+<tr><td>Identity</td><td>Per device</td><td>Per app / namespace</td><td>Per topic / subscription</td><td>Per app / namespace</td></tr>
+<tr><td>Max size</td><td>256 KB (D2C)</td><td>1 MB</td><td>1 MB</td><td>256 KB Std / 100 MB Premium</td></tr>
+<tr><td>Replay</td><td>Via built-in endpoint retention</td><td>Yes: up to 7 days (Std), 90 (Premium/Dedicated)</td><td>No</td><td>No (deleted on complete)</td></tr>
+<tr><td>Ordering</td><td>Per device, best effort</td><td>Per partition</td><td>None guaranteed</td><td>FIFO per session</td></tr>
+<tr><td>Failed messages</td><td>Routing fallback</td><td>Consumer's problem</td><td>Retries 24 h, then DLQ to blob</td><td>DLQ after MaxDeliveryCount</td></tr>
+<tr><td>Scale knob</td><td>Units (S1/S2/S3)</td><td>TUs / PUs / CUs + partitions</td><td>Mostly automatic</td><td>Messaging units (Premium)</td></tr>
+<tr><td>Kafka-ish?</td><td>No</td><td>Yes (Kafka endpoint)</td><td>No</td><td>No (AMQP)</td></tr></table>`,
+        he: `<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
+<tr><td>מה זה</td><td>Gateway למכשירים</td><td>Log מחולק ל-partitions (זרם)</td><td>נתב שדוחף (pub/sub)</td><td>Broker: תורים ו-topics</td></tr>
+<tr><td>מה עובר בו</td><td>טלמטריה מהמכשיר ופקודות אליו</td><td>זרמי אירועים בנפח גבוה</td><td>התראות קטנות של "משהו קרה"</td><td>פקודות עסקיות ויחידות עבודה</td></tr>
+<tr><td>כיוון</td><td>שני הכיוונים (D2C ו-C2D)</td><td>נכנס, והרבה קוראים מושכים</td><td>דחיפה למנויים</td><td>צרכנים מושכים (peek-lock)</td></tr>
+<tr><td>זהות</td><td>לכל מכשיר</td><td>לכל אפליקציה או namespace</td><td>לכל topic או subscription</td><td>לכל אפליקציה או namespace</td></tr>
+<tr><td>גודל מקסימלי</td><td>256 KB ב-D2C</td><td>1 MB</td><td>1 MB</td><td>256 KB ב-Standard, עד 100 MB ב-Premium</td></tr>
+<tr><td>קריאה חוזרת</td><td>דרך ה-retention של ה-endpoint המובנה</td><td>כן: עד 7 ימים ב-Standard, עד 90 ב-Premium או Dedicated</td><td>לא</td><td>לא (נמחק אחרי complete)</td></tr>
+<tr><td>סדר</td><td>לכל מכשיר, best effort</td><td>לכל partition</td><td>אין הבטחה</td><td>FIFO לכל session</td></tr>
+<tr><td>הודעות שנכשלו</td><td>Fallback route</td><td>באחריות הצרכן</td><td>ניסיונות במשך 24 שעות, ואז DLQ ל-blob</td><td>DLQ אחרי MaxDeliveryCount</td></tr>
+<tr><td>איך מגדילים</td><td>Units (S1, S2, S3)</td><td>TUs, PUs או CUs, ועוד partitions</td><td>בעיקר אוטומטי</td><td>Messaging units (ב-Premium)</td></tr>
+<tr><td>דומה ל-Kafka?</td><td>לא</td><td>כן (Kafka endpoint)</td><td>לא</td><td>לא (AMQP)</td></tr></table>`
+      }
+    },
+    {
+      h: { en: "Decision guide and the AWS / GCP equivalents", he: "מדריך החלטה והמקבילות ב-AWS וב-GCP" },
+      body: {
+        en: `<ol>
+<li><strong>Do the senders have their own identity, and do you need to talk back to them</strong> (commands, config, firmware)? IoT Hub (or Event Grid's MQTT broker for simple pub/sub without twins).</li>
+<li><strong>Is it a firehose</strong> (thousands to millions of events/s) that several consumers read, and you may need to replay? Event Hubs.</li>
+<li><strong>Is it "something changed, whoever cares, react"</strong>, especially from Azure resources? Event Grid.</li>
+<li><strong>Is it a job that must be done exactly once, maybe in order, with retries and a DLQ?</strong> Service Bus. Simple and cheap with no ordering needs? Storage Queues.</li>
+</ol>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th></tr>
+<tr><td>IoT Hub (+ DPS)</td><td>AWS IoT Core (+ fleet provisioning)</td><td>No first-party service today: MQTT brokers or partner platforms feeding Pub/Sub</td></tr>
+<tr><td>Event Hubs</td><td>Kinesis Data Streams, or Amazon MSK for real Kafka</td><td>Pub/Sub (or Managed Service for Apache Kafka)</td></tr>
+<tr><td>Event Grid</td><td>EventBridge (and SNS for simple fan-out)</td><td>Eventarc (on top of Pub/Sub)</td></tr>
+<tr><td>Service Bus</td><td>SQS (queues) + SNS (topics), or Amazon MQ</td><td>Pub/Sub (pull subscriptions) or Cloud Tasks</td></tr>
+<tr><td>Storage Queues</td><td>SQS Standard</td><td>Cloud Tasks / Pub/Sub</td></tr></table>
+<p>Translation tables for the rest of the cloud are in <a href="#/lesson/aws-for-azure-engineers">AWS for Azure Engineers</a> and <a href="#/lesson/cloud-provider-map">The Rosetta Stone</a>.</p>`,
+        he: `<ol>
+<li><strong>לשולחים יש זהות משלהם, וצריך לדבר איתם בחזרה</strong> (פקודות, config, firmware)? IoT Hub (או ה-MQTT broker של Event Grid ל-pub/sub פשוט בלי twins).</li>
+<li><strong>זה צינור ענק</strong> (אלפים עד מיליוני אירועים בשנייה) שכמה צרכנים קוראים, ואולי תצטרך לקרוא שוב? Event Hubs.</li>
+<li><strong>זה "משהו השתנה, מי שאכפת לו שיגיב"</strong>, בעיקר ממשאבים של Azure? Event Grid.</li>
+<li><strong>זו עבודה שחייבת לקרות פעם אחת בדיוק, אולי לפי סדר, עם retries ו-DLQ?</strong> Service Bus. פשוט וזול בלי דרישת סדר? Storage Queues.</li>
+</ol>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th></tr>
+<tr><td>IoT Hub (ו-DPS)</td><td>AWS IoT Core (ו-fleet provisioning)</td><td>אין היום שירות של Google עצמה: MQTT brokers או פלטפורמות של שותפים שמזינים את Pub/Sub</td></tr>
+<tr><td>Event Hubs</td><td>Kinesis Data Streams, או Amazon MSK ל-Kafka אמיתי</td><td>Pub/Sub (או Managed Service for Apache Kafka)</td></tr>
+<tr><td>Event Grid</td><td>EventBridge (ו-SNS ל-fan-out פשוט)</td><td>Eventarc (מעל Pub/Sub)</td></tr>
+<tr><td>Service Bus</td><td>SQS (תורים) ו-SNS (topics), או Amazon MQ</td><td>Pub/Sub (pull subscriptions) או Cloud Tasks</td></tr>
+<tr><td>Storage Queues</td><td>SQS Standard</td><td>Cloud Tasks או Pub/Sub</td></tr></table>
+<p>טבלאות תרגום לשאר הענן נמצאות בשיעור <a href="#/lesson/aws-for-azure-engineers">AWS למהנדסי Azure</a> ובשיעור <a href="#/lesson/cloud-provider-map">אבן הרוזטה</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Production example: one fleet, all four services", he: "דוגמה מפרודקשן: fleet אחד, כל ארבעת השירותים" },
+      body: {
+        en: `<p>A company runs 50,000 smart meters. Each sends a 1 KB reading every 60 seconds, so about 833 messages/s and about <strong>72 million messages/day</strong>. Here is how the four services split the job:</p>
+<ol>
+<li><strong>IoT Hub</strong> (S2, 12 units = 72 million/day; pick 13-14 units for headroom, since a 1 KB message is one 4 KB chunk). Each meter has an X.509 identity enrolled through DPS.</li>
+<li><strong>Routing → Event Hubs</strong> for telemetry: 16 partitions keyed by meter ID, 2 TUs (≈ 0.8 MB/s in). Consumer groups: Stream Analytics for anomaly detection, a billing aggregator, and Capture writing Parquet to ADLS for the data team.</li>
+<li><strong>Event Grid</strong> gets <code>DeviceConnected</code>/<code>DeviceDisconnected</code> from IoT Hub and pushes them to a Function that updates the "meter offline" dashboard and opens a ticket after 30 minutes.</li>
+<li><strong>Service Bus</strong> carries work that must happen once: "send a technician to meter 4411" and "apply tariff change" messages, in sessions per customer so changes apply in order, with a DLQ that pages the on-call when it's not empty.</li>
+<li><strong>Back to the devices:</strong> a firmware rollout sets <code>desired.firmwareVersion</code> in the device twins of 1% of meters first; a job watches <code>reported</code> properties before widening the wave.</li>
+</ol>
+<p>The mistake this design avoids: pushing all 72 million readings through Event Grid (wrong tool: per-event pricing and push to handlers) or through Service Bus (no replay, and you'd pay for a broker to do a log's job).</p>`,
+        he: `<p>חברה מפעילה 50,000 מוני חשמל חכמים. כל מונה שולח מדידה של 1 KB כל 60 שניות, כלומר בערך 833 הודעות בשנייה ובערך <strong>72 מיליון הודעות ביום</strong>. כך ארבעת השירותים מחלקים את העבודה:</p>
+<ol>
+<li><strong>IoT Hub</strong> (S2, 12 units נותנים 72 מיליון ביום, בוחרים 13-14 בשביל מרווח, כי הודעה של 1 KB היא יחידה אחת של 4 KB). לכל מונה יש זהות X.509 שנרשמה דרך DPS.</li>
+<li><strong>Routing ל-Event Hubs</strong> בשביל הטלמטריה: 16 partitions לפי מזהה מונה, 2 TUs (בערך 0.8 MB בשנייה בכניסה). Consumer groups: Stream Analytics לזיהוי חריגות, מאגרגטור לחיוב, ו-Capture שכותב Parquet ל-ADLS בשביל צוות הדאטה.</li>
+<li><strong>Event Grid</strong> מקבל את <code>DeviceConnected</code> ו-<code>DeviceDisconnected</code> מה-IoT Hub ודוחף אותם ל-Function שמעדכנת את הדשבורד של "מונה לא מחובר" ופותחת קריאה אחרי 30 דקות.</li>
+<li><strong>Service Bus</strong> נושא עבודה שחייבת לקרות פעם אחת: הודעות כמו "לשלוח טכנאי למונה 4411" ו"להחיל שינוי תעריף", ב-sessions לפי לקוח כדי שהשינויים יחולו לפי הסדר, עם DLQ שמקפיץ את ה-on-call כשהוא לא ריק.</li>
+<li><strong>בחזרה למכשירים:</strong> עדכון firmware קובע <code>desired.firmwareVersion</code> ב-device twins של 1% מהמונים קודם. job עוקב אחרי מאפייני ה-<code>reported</code> לפני שמרחיבים את הגל.</li>
+</ol>
+<p>הטעות שהתכנון הזה חוסך: להעביר את כל 72 מיליון המדידות דרך Event Grid (כלי לא נכון: תמחור לפי אירוע ודחיפה ל-handlers) או דרך Service Bus (אין קריאה חוזרת, ומשלמים על broker שעושה עבודה של log).</p>`
+      }
+    }
+  ],
+  diagram: `  devices (MQTT/AMQP, X.509 per device)
+        |  D2C telemetry            ^  C2D / direct methods / twins
+        v                           |
+  +------------------- IoT Hub (S1/S2/S3 units, DPS) -------------------+
+  |  message routing                       device lifecycle events      |
+  +------+-------------------------+--------------------+---------------+
+         |                         |                    |
+         v                         v                    v
+   Event Hubs                Service Bus           Event Grid
+   (partitions, TUs,         (queues/topics,       (push, filters,
+    replay 7-90 days)         sessions, DLQ)        retry 24h, DLQ blob)
+     |   |   |                    |                     |
+  analytics billing Capture   workers (once,        Functions / webhooks
+  (consumer groups)  -> ADLS   in order)            ("device offline")`,
+  handsOn: [
+    { cmd: "az iot hub create --resource-group rg-iot --name meters-hub --sku S1 --unit 2", what: { en: "Create an IoT Hub with two S1 units (about 800,000 messages/day). The Basic SKUs (B1-B3) would drop C2D, twins and direct methods.", he: "יוצר IoT Hub עם שני units של S1 (בערך 800,000 הודעות ביום). ה-SKUs של Basic (B1 עד B3) היו מורידים את C2D, twins ו-direct methods." } },
+    { cmd: "az eventhubs eventhub create --resource-group rg-iot --namespace-name meters-ns --name telemetry --partition-count 16 --cleanup-policy Delete --retention-time-in-hours 168", what: { en: "An event hub with 16 partitions (your max parallel readers per consumer group) and 7 days of retention. Plan partitions up front: on Standard you can't change the count later.", he: "Event hub עם 16 partitions (המספר המקסימלי של קוראים מקבילים לכל consumer group) ו-retention של 7 ימים. מתכננים את ה-partitions מראש: ב-Standard אי אפשר לשנות את המספר אחר כך." } },
+    { cmd: "az eventgrid event-subscription create --name device-offline --source-resource-id $HUB_ID --endpoint-type azurefunction --endpoint $FUNC_ID --included-event-types Microsoft.Devices.DeviceDisconnected --max-delivery-attempts 30 --event-ttl 1440 --deadletter-endpoint $BLOB_CONTAINER_ID", what: { en: "Push only DeviceDisconnected events from the hub to a Function, with the retry policy spelled out and a dead-letter container so nothing silently disappears after 24 hours.", he: "דוחף רק אירועי DeviceDisconnected מה-hub ל-Function, עם מדיניות retry מפורשת ו-container ל-dead-letter, כדי ששום דבר לא ייעלם בשקט אחרי 24 שעות." } },
+    { cmd: "az servicebus queue create --resource-group rg-iot --namespace-name meters-sb --name tariff-changes --enable-session true --max-delivery-count 10 --enable-dead-lettering-on-message-expiration true", what: { en: "A session-enabled queue: FIFO per SessionId (one customer's changes apply in order), and messages go to the DLQ after 10 failed deliveries or when they expire.", he: "תור עם sessions: FIFO לכל SessionId (השינויים של לקוח אחד חלים לפי הסדר), והודעות עוברות ל-DLQ אחרי 10 ניסיונות כושלים או כשהן פגות." } },
+    { cmd: "az iot hub monitor-events --hub-name meters-hub --device-id meter-4411", what: { en: "Watch live D2C telemetry from one device (needs the azure-iot CLI extension). The fastest way to check that a device really sends.", he: "מציג בזמן אמת טלמטריה ממכשיר אחד (צריך את ה-extension בשם azure-iot ל-CLI). הדרך הכי מהירה לבדוק שמכשיר באמת שולח." } }
+  ],
+  mnemonic: {
+    en: "Hub talks to Things, Hubs stores the Stream, Grid shouts the News, Bus delivers the Job. Message = do this; event = this happened; stream = lots of this happening.",
+    he: "IoT Hub מדבר עם מכשירים, Event Hubs שומר את הזרם, Event Grid מכריז על חדשות, Service Bus מוסר את העבודה. הודעה = תעשה את זה, אירוע = זה קרה, זרם = הרבה מזה קורה."
+  },
+  pitfalls: [
+    { en: "Using Event Grid as a queue for work. It retries for 24 hours by default and then drops the event unless dead-lettering is configured. If the work must happen, route the event into a Service Bus queue and process it from there.", he: "להשתמש ב-Event Grid כתור לעבודה. כברירת מחדל הוא מנסה במשך 24 שעות ואז זורק את האירוע, אלא אם הוגדר dead-lettering. אם העבודה חייבת לקרות, מנתבים את האירוע לתור של Service Bus ומעבדים משם." },
+    { en: "Under-sizing Event Hubs partitions. Partitions cap consumer parallelism and on Standard the count is fixed after creation, so a hub created with 2 partitions can't use 20 consumers later.", he: "לתת ל-Event Hubs מעט מדי partitions. ה-partitions מגבילים את המקביליות של הצרכנים, וב-Standard המספר קבוע אחרי היצירה, כך ש-hub שנוצר עם 2 partitions לא יוכל לנצל 20 צרכנים אחר כך." },
+    { en: "Forgetting the 4 KB metering in IoT Hub. Devices that send a 20 KB payload consume 5 messages of the daily quota each, and the hub starts throttling long before the 'message count' you planned.", he: "לשכוח את החיוב ביחידות של 4 KB ב-IoT Hub. מכשירים ששולחים payload של 20 KB צורכים 5 הודעות מהמכסה היומית כל אחד, וה-hub מתחיל לעשות throttling הרבה לפני מספר ההודעות שתכננת." },
+    { en: "Choosing IoT Hub Basic to save money, then discovering you can't push config or call a reboot. Twins, direct methods and C2D need Standard.", he: "לבחור IoT Hub ברמת Basic כדי לחסוך, ואז לגלות שאי אפשר לדחוף config או לקרוא ל-reboot. Twins, direct methods ו-C2D דורשים Standard." }
+  ],
+  interview: [
+    {
+      q: { en: "What's the difference between Event Hubs and Event Grid? They sound the same.", he: "מה ההבדל בין Event Hubs ל-Event Grid? השמות נשמעים אותו דבר." },
+      a: { en: "Event Hubs is a partitioned log for high-volume streams: consumers pull at their own pace, each consumer group reads everything, and you can replay up to 7 days on Standard. Event Grid is a push router for discrete events: it delivers each small notification to matching subscribers with retries, and keeps nothing to replay. Telemetry goes to Event Hubs; 'blob created' or 'device disconnected' goes to Event Grid.", he: "Event Hubs הוא log מחולק ל-partitions לזרמים בנפח גבוה: הצרכנים מושכים בקצב שלהם, כל consumer group קורא הכל, ואפשר לקרוא שוב עד 7 ימים ב-Standard. Event Grid הוא נתב שדוחף אירועים בודדים: הוא מוסר כל התראה קטנה למנויים שמתאימים, עם retries, ולא שומר כלום לקריאה חוזרת. טלמטריה הולכת ל-Event Hubs, ו\"נוצר blob\" או \"מכשיר התנתק\" הולכים ל-Event Grid." }
+    },
+    {
+      q: { en: "Why use IoT Hub at all if Event Hubs can ingest millions of events per second?", he: "למה בכלל להשתמש ב-IoT Hub אם Event Hubs יכול לקלוט מיליוני אירועים בשנייה?" },
+      a: { en: "Because devices need more than ingestion. IoT Hub gives a per-device identity you can revoke, DPS for zero-touch enrollment, cloud-to-device messages, direct methods and device twins for config and firmware. Event Hubs only knows applications with a shared access policy. The common pattern is both: IoT Hub at the edge of the fleet, routing telemetry into Event Hubs (or reading its built-in Event Hub-compatible endpoint).", he: "כי מכשירים צריכים יותר מקליטה. IoT Hub נותן זהות לכל מכשיר שאפשר לבטל, DPS לרישום בלי מגע יד, הודעות מהענן למכשיר, direct methods ו-device twins ל-config ול-firmware. Event Hubs מכיר רק אפליקציות עם shared access policy. הדפוס הנפוץ הוא שניהם: IoT Hub בקצה של ה-fleet, שמנתב טלמטריה ל-Event Hubs (או שקוראים מה-endpoint המובנה שלו שתואם ל-Event Hubs)." }
+    },
+    {
+      q: { en: "Orders must be processed exactly once and in order per customer. Event Hubs or Service Bus?", he: "הזמנות צריכות להיות מעובדות פעם אחת ולפי הסדר לכל לקוח. Event Hubs או Service Bus?" },
+      a: { en: "Service Bus: sessions keyed by customer ID give FIFO per customer, peek-lock plus MaxDeliveryCount gives retries and a DLQ, and duplicate detection on MessageId removes producer retries. Event Hubs would give per-partition ordering but no per-message ack or DLQ, so one poison order blocks the partition or gets skipped silently. Either way, keep the handler idempotent, because delivery is at-least-once.", he: "Service Bus: sessions לפי מזהה לקוח נותנים FIFO לכל לקוח, peek-lock עם MaxDeliveryCount נותנים retries ו-DLQ, ו-duplicate detection לפי MessageId מנטרל שליחות חוזרות של ה-producer. Event Hubs היה נותן סדר לכל partition, אבל בלי ack לכל הודעה ובלי DLQ, כך שהזמנה רעה אחת חוסמת את ה-partition או שמדלגים עליה בשקט. בכל מקרה, ה-handler צריך להיות idempotent, כי המסירה היא at-least-once." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "You must send a 'reboot now' command to one specific device and get its answer. Which service?", he: "צריך לשלוח פקודת \"reboot עכשיו\" למכשיר מסוים ולקבל ממנו תשובה. איזה שירות?" },
+      options: [
+        { en: "Event Grid", he: "Event Grid" },
+        { en: "IoT Hub direct method", he: "Direct method ב-IoT Hub" },
+        { en: "Event Hubs", he: "Event Hubs" },
+        { en: "Storage Queues", he: "Storage Queues" }
+      ],
+      answer: 1,
+      explain: { en: "Direct methods are synchronous calls to one device with a response, and they need IoT Hub Standard. The others don't know devices or don't talk back.", he: "Direct methods הם קריאות סינכרוניות למכשיר אחד עם תשובה, והם דורשים IoT Hub ברמת Standard. השירותים האחרים לא מכירים מכשירים או לא מדברים בחזרה." }
+    },
+    {
+      q: { en: "An Event Hub on Standard ingests 3 MB/s. How many throughput units do you need at minimum?", he: "Event Hub ב-Standard קולט 3 MB בשנייה. כמה throughput units צריך לפחות?" },
+      options: [
+        { en: "1", he: "1" },
+        { en: "2", he: "2" },
+        { en: "3", he: "3" },
+        { en: "6", he: "6" }
+      ],
+      answer: 2,
+      explain: { en: "One TU allows 1 MB/s (or 1,000 events/s) of ingress, so 3 MB/s needs 3 TUs, and more if the events are small and you hit the 1,000 events/s per TU limit first. Egress is 2 MB/s per TU.", he: "TU אחד מאפשר 1 MB בשנייה (או 1,000 אירועים בשנייה) בכניסה, ולכן 3 MB בשנייה דורשים 3 TUs, ויותר אם האירועים קטנים ומגיעים קודם למגבלה של 1,000 אירועים בשנייה לכל TU. ביציאה זה 2 MB בשנייה לכל TU." }
+    },
+    {
+      q: { en: "A handler behind Event Grid was down for two days. What happened to the events?", he: "Handler שעומד מאחורי Event Grid היה למטה יומיים. מה קרה לאירועים?" },
+      options: [
+        { en: "They wait in Event Grid until the handler is back", he: "הם מחכים ב-Event Grid עד שה-handler חוזר" },
+        { en: "After the retry window (24 h by default) they were dropped, or written to the dead-letter blob container if one was configured", he: "אחרי חלון ה-retries (24 שעות כברירת מחדל) הם נזרקו, או נכתבו ל-container של dead-letter אם הוגדר כזה" },
+        { en: "They were moved to Event Hubs automatically", he: "הם הועברו אוטומטית ל-Event Hubs" },
+        { en: "They are retried forever", he: "מנסים לשלוח אותם לנצח" }
+      ],
+      answer: 1,
+      explain: { en: "Event Grid is a router, not storage. Configure dead-lettering, or deliver into a Service Bus queue that holds messages until a consumer is back.", he: "Event Grid הוא נתב, לא אחסון. מגדירים dead-lettering, או מוסרים לתור של Service Bus שמחזיק את ההודעות עד שהצרכן חוזר." }
+    },
+    {
+      q: { en: "Which need points to Service Bus rather than Event Hubs?", he: "איזה צורך מצביע על Service Bus ולא על Event Hubs?" },
+      options: [
+        { en: "Three teams read the same 200,000 events/s stream", he: "שלושה צוותים קוראים את אותו זרם של 200,000 אירועים בשנייה" },
+        { en: "Replay yesterday's data after a bug fix", he: "לקרוא שוב את הדאטה של אתמול אחרי תיקון באג" },
+        { en: "Per-message retries, a dead-letter queue and FIFO per customer", he: "Retries לכל הודעה, dead-letter queue ו-FIFO לכל לקוח" },
+        { en: "Write the stream to Parquet files in ADLS", he: "לכתוב את הזרם לקבצי Parquet ב-ADLS" }
+      ],
+      answer: 2,
+      explain: { en: "Per-message lock, DLQ and sessions are broker features. Multiple readers, replay and Capture to ADLS are log features, which is Event Hubs.", he: "נעילה לכל הודעה, DLQ ו-sessions הם יכולות של broker. כמה קוראים, קריאה חוזרת ו-Capture ל-ADLS הם יכולות של log, כלומר Event Hubs." }
+    }
+  ],
+  playground: "queue",
+  related: ["cloud-event-services", "arch-brokers", "pr-queue-kinds", "iot-fleets-ota", "staff-kafka-deep", "arch-event-driven", "aws-for-azure-engineers", "pr-idempotency"]
+});
+
+INFRA.glossary.push(
+  { term: "IoT Hub", track: "cloud", aliases: ["Azure IoT Hub"], def: { en: "Azure's managed device gateway: per-device identity, device-to-cloud telemetry, cloud-to-device messages, direct methods and device twins, with routing to Event Hubs, Service Bus and Storage.", he: "ה-gateway המנוהל של Azure למכשירים: זהות לכל מכשיר, טלמטריה מהמכשיר לענן, הודעות מהענן למכשיר, direct methods ו-device twins, עם ניתוב ל-Event Hubs, ל-Service Bus ול-Storage." }, lesson: "azure-iot-hub-vs-event-hubs-vs-event-grid" },
+  { term: "Event Hubs", track: "cloud", aliases: ["Azure Event Hubs", "Event Hub"], def: { en: "Azure's partitioned event-streaming log (Kafka-compatible): high-volume ingestion, consumer groups that read independently, and replay within the retention window.", he: "ה-log של Azure להזרמת אירועים, מחולק ל-partitions ותואם ל-Kafka: קליטה בנפח גבוה, consumer groups שקוראים באופן עצמאי, וקריאה חוזרת בתוך חלון ה-retention." }, lesson: "azure-iot-hub-vs-event-hubs-vs-event-grid" },
+  { term: "Event Grid", track: "cloud", aliases: ["Azure Event Grid"], def: { en: "Azure's push-based event router: matches small discrete events (blob created, device connected) to subscriptions and delivers them with retries and optional dead-lettering.", he: "נתב האירועים של Azure שעובד בדחיפה: מתאים אירועים קטנים ובודדים (נוצר blob, מכשיר התחבר) ל-subscriptions ומוסר אותם עם retries ועם dead-lettering אופציונלי." }, lesson: "azure-iot-hub-vs-event-hubs-vs-event-grid" },
+  { term: "Service Bus", track: "cloud", aliases: ["Azure Service Bus"], def: { en: "Azure's enterprise message broker: queues and topics with peek-lock, dead-letter queues, sessions for FIFO, duplicate detection, scheduled messages and transactions.", he: "ה-message broker הארגוני של Azure: תורים ו-topics עם peek-lock, dead-letter queues, sessions ל-FIFO, duplicate detection, הודעות מתוזמנות וטרנזקציות." }, lesson: "azure-iot-hub-vs-event-hubs-vs-event-grid" }
+);
+
+// ---------------------------------------------------------------------------
+// Queues inside the database: SQL Server Service Broker, Postgres SKIP LOCKED, pgmq vs a real broker
+INFRA.lessons.push({
+  id: "db-native-queues-service-broker",
+  track: "data",
+  order: 91,
+  icon: "📮",
+  level: 2,
+  minutes: 13,
+  title: {
+    en: "Queues Inside the Database: SQL Server Service Broker vs Postgres SKIP LOCKED vs a Real Broker",
+    he: "תורים בתוך מסד הנתונים: Service Broker של SQL Server, SKIP LOCKED ב-Postgres, או broker אמיתי"
+  },
+  tldr: {
+    en: "A queue inside the database lets you save the data and the 'do this next' message in ONE transaction, so they can never disagree. It's great up to a few thousand jobs per second; past that, or when you need fan-out and replay, use a real broker fed by an outbox.",
+    he: "תור בתוך מסד הנתונים מאפשר לשמור את הנתונים ואת ההודעה \"מה עושים הלאה\" בטרנזקציה אחת, כך שהם אף פעם לא סותרים זה את זה. זה מצוין עד כמה אלפי jobs בשנייה. מעבר לזה, או כשצריך fan-out ו-replay, עוברים ל-broker אמיתי שמוזן מ-outbox."
+  },
+  analogy: {
+    en: "A restaurant can pass orders to the kitchen in two ways. The waiter can write the order in the bill book AND shout it to the kitchen: if he gets distracted after writing, the customer pays for food nobody cooks. Or the bill book itself has a tear-off kitchen slip: one pen stroke writes both, so they always match. A database queue is the tear-off slip. A separate broker is a fast, loud kitchen radio: great for a busy chain with many kitchens, but now you need a way to make sure what's on the bill and what's on the radio agree.",
+    he: "מסעדה יכולה להעביר הזמנות למטבח בשתי דרכים. המלצר כותב את ההזמנה בפנקס החשבונות וגם צועק אותה למטבח: אם הוא מתבלבל אחרי שכתב, הלקוח משלם על אוכל שאף אחד לא מבשל. או שלפנקס יש ספח שנתלש למטבח: משיכת עט אחת כותבת את שניהם, ולכן הם תמיד תואמים. תור בתוך מסד הנתונים הוא הספח. broker נפרד הוא קשר רדיו מהיר למטבח: מעולה לרשת עמוסה עם הרבה מטבחים, אבל עכשיו צריך דרך לוודא שמה שכתוב בחשבון ומה שנאמר ברדיו מסכימים."
+  },
+  sections: [
+    {
+      h: { en: "Why put a queue in the database at all", he: "למה בכלל לשים תור בתוך מסד הנתונים" },
+      body: {
+        en: `<p>The classic bug is the <strong>dual write</strong>: your code saves an order to the database, then publishes "order created" to a broker. If the process dies between the two, the order exists but nobody ships it. Flip the order and you can publish a message about an order that was rolled back.</p>
+<pre>BEGIN; INSERT INTO orders ...; COMMIT;   -- succeeds
+publish("order.created", 42)              -- process crashes here = lost message</pre>
+<p>A queue that lives in the same database fixes this by construction: the business row and the message row commit together or not at all. That is the whole point. Bonus: no new system to run, back up, secure or page someone about.</p>
+<p>The price: the database is now also your message system, so its CPU, connections, locks and vacuum are shared with your real traffic. Keep that trade-off in mind for the rest of the lesson. The generic queue ideas (acks, retries, DLQs) are in <a href="#/lesson/arch-queues">Queues: delivery, acks and DLQs</a>.</p>`,
+        he: `<p>הבאג הקלאסי הוא <strong>dual write</strong>: הקוד שומר הזמנה במסד הנתונים, ואחר כך שולח את ההודעה "order created" ל-broker. אם התהליך נופל בין שתי הפעולות, ההזמנה קיימת אבל אף אחד לא שולח אותה. אם הופכים את הסדר, אפשר לשלוח הודעה על הזמנה שעשתה rollback.</p>
+<pre>BEGIN; INSERT INTO orders ...; COMMIT;   -- succeeds
+publish("order.created", 42)              -- process crashes here = lost message</pre>
+<p>תור שגר באותו מסד נתונים פותר את זה מעצם המבנה: השורה העסקית ושורת ההודעה נשמרות ביחד או בכלל לא. זה כל העניין. בונוס: אין מערכת חדשה להריץ, לגבות, לאבטח או להעיר בגללה מישהו בלילה.</p>
+<p>המחיר: מסד הנתונים הוא עכשיו גם מערכת ההודעות שלך, ולכן ה-CPU, החיבורים, ה-locks וה-vacuum שלו משותפים עם הטראפיק האמיתי. כדאי לזכור את ה-trade-off הזה לאורך כל השיעור. הרעיונות הכלליים של תורים (acks, ניסיונות חוזרים, DLQ) נמצאים בשיעור <a href="#/lesson/arch-queues">תורים: מסירה, acks ו-DLQ</a>.</p>`
+      }
+    },
+    {
+      h: { en: "SQL Server Service Broker in plain words", he: "Service Broker של SQL Server במילים פשוטות" },
+      body: {
+        en: `<p>Service Broker has been built into SQL Server since 2005. It has a lot of nouns, but each one is simple:</p>
+<table><tr><th>Object</th><th>Plain meaning</th></tr>
+<tr><td>Message type</td><td>A named kind of message, optionally validated (e.g. well-formed XML).</td></tr>
+<tr><td>Contract</td><td>Which message types each side may send in a conversation.</td></tr>
+<tr><td>Queue</td><td>A hidden table that stores incoming messages. You read it with <code>RECEIVE</code>, not <code>SELECT</code>.</td></tr>
+<tr><td>Service</td><td>An address (a name) bound to one queue. You send to a service, not to a queue.</td></tr>
+<tr><td>Dialog (conversation)</td><td>A two-way, long-lived channel between two services. Messages in it arrive exactly once and in order.</td></tr>
+<tr><td>Conversation group</td><td>Related conversations that get locked together, so only one reader processes, say, all messages of order 42 at a time.</td></tr></table>
+<pre>-- one-time setup
+ALTER DATABASE Shop SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE;
+CREATE MESSAGE TYPE [//shop/ResizeImage] VALIDATION = WELL_FORMED_XML;
+CREATE CONTRACT [//shop/ResizeContract] ([//shop/ResizeImage] SENT BY INITIATOR);
+CREATE QUEUE dbo.SenderQueue;
+CREATE QUEUE dbo.ResizeQueue;
+CREATE SERVICE [//shop/SenderService] ON QUEUE dbo.SenderQueue;
+CREATE SERVICE [//shop/ResizeService] ON QUEUE dbo.ResizeQueue ([//shop/ResizeContract]);
+
+-- sender: business row + message in ONE transaction
+DECLARE @h UNIQUEIDENTIFIER;
+BEGIN TRANSACTION;
+  INSERT INTO dbo.Images (Id, Path) VALUES (42, N'/up/42.png');
+  BEGIN DIALOG CONVERSATION @h
+    FROM SERVICE [//shop/SenderService]
+    TO SERVICE '//shop/ResizeService'
+    ON CONTRACT [//shop/ResizeContract]
+    WITH ENCRYPTION = OFF;
+  SEND ON CONVERSATION @h MESSAGE TYPE [//shop/ResizeImage] (N'&lt;img id="42"/&gt;');
+COMMIT;
+
+-- receiver: wait up to 5 s for a message, do the work, end the dialog
+DECLARE @rh UNIQUEIDENTIFIER, @type SYSNAME, @body XML;
+BEGIN TRANSACTION;
+  WAITFOR (
+    RECEIVE TOP (1) @rh = conversation_handle,
+                    @type = message_type_name,
+                    @body = CAST(message_body AS XML)
+    FROM dbo.ResizeQueue
+  ), TIMEOUT 5000;
+  IF @rh IS NOT NULL
+  BEGIN
+    IF @type = N'//shop/ResizeImage'
+      EXEC dbo.DoResize @body;   -- the real work
+    END CONVERSATION @rh;
+  END
+COMMIT;</pre>
+<p>If the receiver's transaction rolls back, the message goes back on the queue. If the sender's transaction rolls back, the message was never sent. That is the transactional guarantee.</p>`,
+        he: `<p>Service Broker מובנה ב-SQL Server מאז 2005. יש בו הרבה מושגים, אבל כל אחד מהם פשוט:</p>
+<table><tr><th>אובייקט</th><th>מה זה אומר</th></tr>
+<tr><td>Message type</td><td>סוג הודעה עם שם, ואפשר גם לבדוק אותו (למשל XML תקין).</td></tr>
+<tr><td>Contract</td><td>אילו סוגי הודעות כל צד רשאי לשלוח בשיחה.</td></tr>
+<tr><td>Queue</td><td>טבלה נסתרת ששומרת הודעות נכנסות. קוראים ממנה עם <code>RECEIVE</code>, לא עם <code>SELECT</code>.</td></tr>
+<tr><td>Service</td><td>כתובת (שם) שמחוברת לתור אחד. שולחים ל-service, לא לתור.</td></tr>
+<tr><td>Dialog (שיחה)</td><td>ערוץ דו-כיווני וארוך טווח בין שני services. ההודעות בו מגיעות פעם אחת בדיוק ובסדר הנכון.</td></tr>
+<tr><td>Conversation group</td><td>שיחות קשורות שננעלות יחד, כך שרק קורא אחד מטפל, למשל, בכל ההודעות של הזמנה 42 באותו רגע.</td></tr></table>
+<pre>-- one-time setup
+ALTER DATABASE Shop SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE;
+CREATE MESSAGE TYPE [//shop/ResizeImage] VALIDATION = WELL_FORMED_XML;
+CREATE CONTRACT [//shop/ResizeContract] ([//shop/ResizeImage] SENT BY INITIATOR);
+CREATE QUEUE dbo.SenderQueue;
+CREATE QUEUE dbo.ResizeQueue;
+CREATE SERVICE [//shop/SenderService] ON QUEUE dbo.SenderQueue;
+CREATE SERVICE [//shop/ResizeService] ON QUEUE dbo.ResizeQueue ([//shop/ResizeContract]);
+
+-- sender: business row + message in ONE transaction
+DECLARE @h UNIQUEIDENTIFIER;
+BEGIN TRANSACTION;
+  INSERT INTO dbo.Images (Id, Path) VALUES (42, N'/up/42.png');
+  BEGIN DIALOG CONVERSATION @h
+    FROM SERVICE [//shop/SenderService]
+    TO SERVICE '//shop/ResizeService'
+    ON CONTRACT [//shop/ResizeContract]
+    WITH ENCRYPTION = OFF;
+  SEND ON CONVERSATION @h MESSAGE TYPE [//shop/ResizeImage] (N'&lt;img id="42"/&gt;');
+COMMIT;
+
+-- receiver: wait up to 5 s for a message, do the work, end the dialog
+DECLARE @rh UNIQUEIDENTIFIER, @type SYSNAME, @body XML;
+BEGIN TRANSACTION;
+  WAITFOR (
+    RECEIVE TOP (1) @rh = conversation_handle,
+                    @type = message_type_name,
+                    @body = CAST(message_body AS XML)
+    FROM dbo.ResizeQueue
+  ), TIMEOUT 5000;
+  IF @rh IS NOT NULL
+  BEGIN
+    IF @type = N'//shop/ResizeImage'
+      EXEC dbo.DoResize @body;   -- the real work
+    END CONVERSATION @rh;
+  END
+COMMIT;</pre>
+<p>אם הטרנזקציה של הקורא עושה rollback, ההודעה חוזרת לתור. אם הטרנזקציה של השולח עושה rollback, ההודעה אף פעם לא נשלחה. זו ההבטחה הטרנזקציונית.</p>`
+      }
+    },
+    {
+      h: { en: "Activation (the workers), poison messages and where it runs", he: "Activation (ה-workers), הודעות רעל ואיפה זה רץ" },
+      body: {
+        en: `<p><strong>Internal activation</strong> is Service Broker's built-in worker pool. You attach a stored procedure to the queue; when messages arrive, SQL Server starts it for you. If messages keep arriving faster than they are processed, it starts more copies, up to <code>MAX_QUEUE_READERS</code>. Each copy loops on <code>WAITFOR (RECEIVE ...)</code> and exits when the queue stays empty.</p>
+<pre>ALTER QUEUE dbo.ResizeQueue WITH ACTIVATION (
+  STATUS = ON,
+  PROCEDURE_NAME = dbo.ProcessResizeQueue,
+  MAX_QUEUE_READERS = 4,
+  EXECUTE AS OWNER);</pre>
+<p><strong>External activation</strong> is for work that doesn't belong in T-SQL (calling an API, resizing an image in .NET): SQL Server raises an event, and an outside service (the External Activator, or your own app) wakes up and reads the queue.</p>
+<p><strong>Poison messages:</strong> if a <code>RECEIVE</code> transaction rolls back <strong>5 times in a row</strong>, SQL Server disables the queue (<code>is_receive_enabled = 0</code>) and every message behind it stops. Don't let a bad message roll back forever: catch the error, commit the receive, write the message to your own error table (your DLQ), then <code>END CONVERSATION</code>. Re-enable with <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code>.</p>
+<p><strong>Where it runs:</strong></p>
+<ul>
+<li>SQL Server (on a VM or on-prem): full support, including other databases and other instances through <code>CREATE ROUTE</code> and a Service Broker endpoint (TCP 4022 by default).</li>
+<li>Azure SQL Managed Instance: supported, including cross-instance.</li>
+<li>Azure SQL Database: only inside the same database. No cross-database messaging.</li>
+</ul>
+<p>You may already use it without knowing: <code>SqlDependency</code> and query notifications ("tell my app when this query's result changes") run on Service Broker.</p>`,
+        he: `<p><strong>Internal activation</strong> הוא ה-worker pool המובנה של Service Broker. מחברים stored procedure לתור, וכשהודעות מגיעות, SQL Server מפעיל אותה לבד. אם ההודעות ממשיכות להגיע מהר יותר ממה שמעבדים אותן, הוא מפעיל עוד עותקים, עד <code>MAX_QUEUE_READERS</code>. כל עותק רץ בלולאה על <code>WAITFOR (RECEIVE ...)</code> ויוצא כשהתור נשאר ריק.</p>
+<pre>ALTER QUEUE dbo.ResizeQueue WITH ACTIVATION (
+  STATUS = ON,
+  PROCEDURE_NAME = dbo.ProcessResizeQueue,
+  MAX_QUEUE_READERS = 4,
+  EXECUTE AS OWNER);</pre>
+<p><strong>External activation</strong> מיועד לעבודה שלא שייכת ל-T-SQL (קריאה ל-API, עיבוד תמונה ב-.NET): SQL Server מעלה אירוע, ושירות חיצוני (ה-External Activator או האפליקציה שלך) מתעורר וקורא מהתור.</p>
+<p><strong>הודעות רעל (poison messages):</strong> אם טרנזקציה של <code>RECEIVE</code> עושה rollback <strong>5 פעמים ברצף</strong>, SQL Server מכבה את התור (<code>is_receive_enabled = 0</code>) וכל ההודעות שמאחוריה נתקעות. אל תיתן להודעה רעה לעשות rollback לנצח: תופסים את השגיאה, עושים commit ל-receive, כותבים את ההודעה לטבלת שגיאות משלך (ה-DLQ שלך), ואז <code>END CONVERSATION</code>. מדליקים מחדש עם <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code></p>
+<p><strong>איפה זה רץ:</strong></p>
+<ul>
+<li>SQL Server על VM או on-prem: תמיכה מלאה, כולל מסדי נתונים אחרים ו-instances אחרים דרך <code>CREATE ROUTE</code> ו-endpoint של Service Broker (ברירת המחדל היא TCP 4022).</li>
+<li>Azure SQL Managed Instance: נתמך, כולל בין instances.</li>
+<li>Azure SQL Database: רק בתוך אותו מסד נתונים. אין הודעות בין מסדי נתונים.</li>
+</ul>
+<p>יכול להיות שאתה כבר משתמש בזה בלי לדעת: <code>SqlDependency</code> ו-query notifications ("תודיע לאפליקציה כשהתוצאה של השאילתה משתנה") רצים על Service Broker.</p>`
+      }
+    },
+    {
+      h: { en: "The Postgres way: a jobs table, SKIP LOCKED, LISTEN/NOTIFY and pgmq", he: "הדרך של Postgres: טבלת jobs, SKIP LOCKED, LISTEN/NOTIFY ו-pgmq" },
+      body: {
+        en: `<p>Postgres has no Service Broker. Instead you build a queue from a plain table, and one clause makes it work with many workers: <code>FOR UPDATE SKIP LOCKED</code> ("lock the rows I pick, and skip rows another worker already locked"). Workers never wait on each other and never take the same job.</p>
+<pre>CREATE TABLE jobs (
+  id         bigserial PRIMARY KEY,
+  kind       text NOT NULL,
+  payload    jsonb NOT NULL,
+  status     text NOT NULL DEFAULT 'queued',
+  run_at     timestamptz NOT NULL DEFAULT now(),
+  attempts   int NOT NULL DEFAULT 0,
+  locked_at  timestamptz
+);
+CREATE INDEX jobs_ready ON jobs (run_at) WHERE status = 'queued';
+
+-- enqueue together with the business write
+BEGIN;
+INSERT INTO images (id, path) VALUES (42, '/up/42.png');
+INSERT INTO jobs (kind, payload) VALUES ('resize', '{"image_id": 42}');
+COMMIT;
+
+-- worker: claim up to 10 jobs without blocking other workers
+WITH next AS (
+  SELECT id FROM jobs
+  WHERE status = 'queued' AND run_at &lt;= now()
+  ORDER BY run_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT 10
+)
+UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
+FROM next WHERE jobs.id = next.id
+RETURNING jobs.id, jobs.kind, jobs.payload;</pre>
+<p>Two ways to run the worker:</p>
+<ul>
+<li><strong>Claim and commit</strong> (above): mark the job <code>running</code>, commit, do the work, then mark it done. You need a reaper that re-queues jobs whose <code>locked_at</code> is too old (the worker died). This is SQS's visibility timeout, built by hand.</li>
+<li><strong>Hold the transaction</strong>: select with <code>SKIP LOCKED</code>, do the work, <code>DELETE</code>, commit. A crash rolls back and the job is free again automatically, but a long job keeps a transaction open, holding locks and blocking vacuum. Only for short jobs.</li>
+</ul>
+<p><strong>LISTEN/NOTIFY</strong> lets workers sleep instead of polling: the producer runs <code>NOTIFY jobs_ready</code> in its transaction, and the notification is delivered only on commit. It is not durable (a worker that isn't connected misses it) and the payload must be under 8000 bytes, so treat it as a doorbell and still poll every few seconds as a safety net.</p>
+<p><strong>pgmq</strong> is an extension that packages all of this as an SQS-like API: <code>pgmq.send</code>, <code>pgmq.read</code> with a visibility timeout, <code>pgmq.delete</code> and <code>pgmq.archive</code>.</p>
+<p>Many job libraries are built on a jobs table like this: Solid Queue (the Rails 8 default), River (Go), Oban (Elixir) and graphile-worker (Node) claim rows with SKIP LOCKED; GoodJob (Ruby) uses Postgres advisory locks for the same job; and on SQL Server, Hangfire uses plain tables too. Oracle has queues built in: Advanced Queuing and its newer successor, Transactional Event Queues.</p>`,
+        he: `<p>ל-Postgres אין Service Broker. במקום זה בונים תור מטבלה רגילה, ופסוקית אחת גורמת לזה לעבוד עם הרבה workers: <code>FOR UPDATE SKIP LOCKED</code> ("תנעל את השורות שבחרתי, ותדלג על שורות ש-worker אחר כבר נעל"). ה-workers אף פעם לא מחכים זה לזה ואף פעם לא לוקחים את אותו job.</p>
+<pre>CREATE TABLE jobs (
+  id         bigserial PRIMARY KEY,
+  kind       text NOT NULL,
+  payload    jsonb NOT NULL,
+  status     text NOT NULL DEFAULT 'queued',
+  run_at     timestamptz NOT NULL DEFAULT now(),
+  attempts   int NOT NULL DEFAULT 0,
+  locked_at  timestamptz
+);
+CREATE INDEX jobs_ready ON jobs (run_at) WHERE status = 'queued';
+
+-- enqueue together with the business write
+BEGIN;
+INSERT INTO images (id, path) VALUES (42, '/up/42.png');
+INSERT INTO jobs (kind, payload) VALUES ('resize', '{"image_id": 42}');
+COMMIT;
+
+-- worker: claim up to 10 jobs without blocking other workers
+WITH next AS (
+  SELECT id FROM jobs
+  WHERE status = 'queued' AND run_at &lt;= now()
+  ORDER BY run_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT 10
+)
+UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
+FROM next WHERE jobs.id = next.id
+RETURNING jobs.id, jobs.kind, jobs.payload;</pre>
+<p>יש שתי דרכים להריץ את ה-worker:</p>
+<ul>
+<li><strong>לתפוס ולעשות commit</strong> (כמו למעלה): מסמנים את ה-job כ-<code>running</code>, עושים commit, מבצעים את העבודה ואז מסמנים שהסתיים. צריך תהליך ניקוי שמחזיר לתור jobs שה-<code>locked_at</code> שלהם ישן מדי (ה-worker מת). זה ה-visibility timeout של SQS, בנוי ביד.</li>
+<li><strong>להחזיק את הטרנזקציה פתוחה</strong>: בוחרים עם <code>SKIP LOCKED</code>, מבצעים את העבודה, מוחקים עם <code>DELETE</code> ועושים commit. קריסה גורמת ל-rollback וה-job משתחרר לבד, אבל job ארוך משאיר טרנזקציה פתוחה, מחזיק locks וחוסם את ה-vacuum. מתאים רק ל-jobs קצרים.</li>
+</ul>
+<p><strong>LISTEN/NOTIFY</strong> מאפשר ל-workers לישון במקום לעשות polling: מי ששולח מריץ <code>NOTIFY jobs_ready</code> בתוך הטרנזקציה שלו, וההתראה נמסרת רק אחרי commit. היא לא נשמרת (worker שלא מחובר מפספס אותה) וה-payload חייב להיות קטן מ-8000 בתים. לכן מתייחסים אליה כמו לפעמון דלת, וממשיכים לעשות polling כל כמה שניות כרשת ביטחון.</p>
+<p><strong>pgmq</strong> הוא extension שאורז את כל זה ב-API שדומה ל-SQS: <code>pgmq.send</code>, <code>pgmq.read</code> עם visibility timeout, <code>pgmq.delete</code> ו-<code>pgmq.archive</code>.</p>
+<p>הרבה ספריות jobs בנויות על טבלת jobs כזו: Solid Queue (ברירת המחדל ב-Rails 8), River ב-Go, Oban ב-Elixir ו-graphile-worker ב-Node תופסות שורות עם SKIP LOCKED. GoodJob ב-Ruby עושה את אותו הדבר עם advisory locks של Postgres. גם Hangfire ב-SQL Server משתמש בטבלאות רגילות. ב-Oracle יש תורים מובנים: Advanced Queuing, והגרסה החדשה שלו, Transactional Event Queues.</p>`
+      }
+    },
+    {
+      h: { en: "DB queue vs a real broker, and the outbox bridge", he: "תור במסד הנתונים מול broker אמיתי, וה-outbox שמחבר ביניהם" },
+      body: {
+        en: `<table><tr><th></th><th>Service Broker</th><th>Postgres SKIP LOCKED / pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS / Service Bus</th></tr>
+<tr><td>Same transaction as your data</td><td>Yes, native</td><td>Yes</td><td>No (needs outbox)</td><td>No (needs outbox)</td><td>No (needs outbox)</td></tr>
+<tr><td>Rough throughput</td><td>Hundreds to low thousands msg/s, bounded by the DB</td><td>Hundreds to low thousands jobs/s on one primary</td><td>Tens of thousands msg/s per node</td><td>Millions msg/s per cluster</td><td>Very high, managed</td></tr>
+<tr><td>Fan-out to many consumers</td><td>One dialog per target</td><td>Build it yourself</td><td>Exchanges</td><td>Consumer groups</td><td>SNS / topics</td></tr>
+<tr><td>Replay old messages</td><td>No</td><td>Only if you keep the rows</td><td>Streams only</td><td>Yes, by offset</td><td>No</td></tr>
+<tr><td>Extra ops</td><td>None, but DBA skills</td><td>None</td><td>A cluster</td><td>A cluster (or managed)</td><td>None, managed</td></tr>
+<tr><td>Who knows it</td><td>Few people, mostly SQL Server DBAs</td><td>Most backend engineers</td><td>Common</td><td>Common</td><td>Common</td></tr></table>
+<p><strong>The outbox is the bridge.</strong> When you need Kafka or RabbitMQ but still want the "one transaction" guarantee, write an <code>outbox</code> row in the same transaction as the business row, and let a relay (a poller, or CDC such as Debezium reading the WAL) publish it to the broker. That is a database queue whose only consumer is the publisher. Details in <a href="#/lesson/staff-exactly-once">Exactly-once in practice</a> and <a href="#/lesson/arch-event-driven">Event-driven architecture</a>.</p>
+<p><strong>Decision guide:</strong></p>
+<ol>
+<li>Background jobs for one app, hundreds to low thousands per second, and they must match the data? A database queue. No new infrastructure.</li>
+<li>Already deep in SQL Server and want in-database workers with ordering per entity? Service Broker works, but document it well: few engineers will recognize it, and hiring or on-call handover gets harder.</li>
+<li>Many teams consuming the same events, fan-out, replay, or tens of thousands of messages per second? A real broker (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka or a cloud broker</a>), fed by an outbox.</li>
+</ol>`,
+        he: `<table><tr><th></th><th>Service Broker</th><th>Postgres עם SKIP LOCKED או pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS או Service Bus</th></tr>
+<tr><td>אותה טרנזקציה כמו הנתונים</td><td>כן, מובנה</td><td>כן</td><td>לא (צריך outbox)</td><td>לא (צריך outbox)</td><td>לא (צריך outbox)</td></tr>
+<tr><td>throughput בערך</td><td>מאות עד כמה אלפי הודעות בשנייה, מוגבל על ידי מסד הנתונים</td><td>מאות עד כמה אלפי jobs בשנייה על primary אחד</td><td>עשרות אלפי הודעות בשנייה לכל node</td><td>מיליוני הודעות בשנייה לכל cluster</td><td>גבוה מאוד, מנוהל</td></tr>
+<tr><td>fan-out להרבה צרכנים</td><td>dialog אחד לכל יעד</td><td>בונים לבד</td><td>Exchanges</td><td>Consumer groups</td><td>SNS או topics</td></tr>
+<tr><td>replay של הודעות ישנות</td><td>לא</td><td>רק אם שומרים את השורות</td><td>רק ב-Streams</td><td>כן, לפי offset</td><td>לא</td></tr>
+<tr><td>תפעול נוסף</td><td>אין, אבל צריך ידע של DBA</td><td>אין</td><td>cluster</td><td>cluster (או מנוהל)</td><td>אין, מנוהל</td></tr>
+<tr><td>מי מכיר את זה</td><td>מעטים, בעיקר DBA-ים של SQL Server</td><td>רוב מהנדסי ה-backend</td><td>נפוץ</td><td>נפוץ</td><td>נפוץ</td></tr></table>
+<p><strong>ה-outbox הוא הגשר.</strong> כשצריך Kafka או RabbitMQ אבל עדיין רוצים את ההבטחה של "טרנזקציה אחת", כותבים שורת <code>outbox</code> באותה טרנזקציה של השורה העסקית, ונותנים לתהליך מעביר (poller, או CDC כמו Debezium שקורא את ה-WAL) לפרסם אותה ל-broker. זה בעצם תור במסד הנתונים שהצרכן היחיד שלו הוא מי שמפרסם. הפרטים בשיעורים <a href="#/lesson/staff-exactly-once">Exactly-once בפועל</a> ו-<a href="#/lesson/arch-event-driven">ארכיטקטורה מבוססת אירועים</a>.</p>
+<p><strong>מדריך החלטה:</strong></p>
+<ol>
+<li>jobs ברקע לאפליקציה אחת, מאות עד כמה אלפים בשנייה, והם חייבים להתאים לנתונים? תור במסד הנתונים. בלי תשתית חדשה.</li>
+<li>אתה כבר עמוק ב-SQL Server ורוצה workers בתוך מסד הנתונים עם סדר לכל ישות? Service Broker עובד, אבל תתעד אותו היטב: מעט מהנדסים יזהו אותו, וגיוס או העברת on-call נהיים קשים יותר.</li>
+<li>הרבה צוותים צורכים את אותם אירועים, צריך fan-out, replay או עשרות אלפי הודעות בשנייה? broker אמיתי (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka או broker של ענן</a>) שמוזן מ-outbox.</li>
+</ol>`
+      }
+    },
+    {
+      h: { en: "Production traps", he: "המלכודות בפרודקשן" },
+      body: {
+        en: `<ul>
+<li><strong>Postgres bloat:</strong> a queue table is all inserts, updates and deletes, so it fills with dead tuples. Tune autovacuum on that table (<code>autovacuum_vacuum_scale_factor</code> low), keep it small (move finished jobs out or delete in batches), and watch <code>n_dead_tup</code>. See <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>.</li>
+<li><strong>Long transactions:</strong> a worker that holds a transaction during a 5-minute job blocks vacuum for the whole database and holds row locks. Claim and commit, then work.</li>
+<li><strong>Polling that hammers the database:</strong> 200 workers polling every 100 ms is 2,000 queries per second of nothing. Use LISTEN/NOTIFY or <code>WAITFOR (RECEIVE)</code>, back off when empty, and keep the partial index so an empty poll is cheap.</li>
+<li><strong>Service Broker conversation leaks:</strong> "fire and forget" (the target ends the dialog but the sender never ends its side) leaves rows piling up in <code>sys.conversation_endpoints</code>. The sender must also <code>END CONVERSATION</code> when it receives the EndDialog message.</li>
+<li><strong>Restored database, silent broker:</strong> a restored, attached or copied database often comes back with <code>is_broker_enabled = 0</code>. Messages are accepted and go nowhere until you run <code>ENABLE_BROKER</code> (or <code>NEW_BROKER</code> for a copy).</li>
+<li><strong>Sharing the database:</strong> the queue competes with OLTP for connections, workers, locks and IO. A job storm can slow checkout. Cap worker concurrency and watch it like any other database load.</li>
+</ul>`,
+        he: `<ul>
+<li><strong>Bloat ב-Postgres:</strong> טבלת תור היא רק inserts, updates ו-deletes, ולכן היא מתמלאת ב-dead tuples. מכווננים autovacuum על הטבלה הזו (<code>autovacuum_vacuum_scale_factor</code> נמוך), שומרים אותה קטנה (מוציאים jobs שהסתיימו או מוחקים ב-batches), ועוקבים אחרי <code>n_dead_tup</code>. ראה <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>.</li>
+<li><strong>טרנזקציות ארוכות:</strong> worker שמחזיק טרנזקציה פתוחה במשך job של 5 דקות חוסם את ה-vacuum לכל מסד הנתונים ומחזיק locks על שורות. תופסים, עושים commit, ורק אז עובדים.</li>
+<li><strong>polling שמפציץ את מסד הנתונים:</strong> 200 workers שעושים polling כל 100 ms הם 2,000 שאילתות בשנייה על כלום. משתמשים ב-LISTEN/NOTIFY או ב-<code>WAITFOR (RECEIVE)</code>, מאטים כשהתור ריק, ושומרים את ה-partial index כדי ש-poll ריק יהיה זול.</li>
+<li><strong>שיחות שנשארות פתוחות ב-Service Broker:</strong> "שלח ושכח" (היעד סוגר את ה-dialog אבל השולח אף פעם לא סוגר את הצד שלו) משאיר שורות שמצטברות ב-<code>sys.conversation_endpoints</code>. גם השולח חייב להריץ <code>END CONVERSATION</code> כשמגיעה אליו הודעת EndDialog.</li>
+<li><strong>מסד נתונים משוחזר, broker שקט:</strong> מסד נתונים ששוחזר, צורף או הועתק חוזר הרבה פעמים עם <code>is_broker_enabled = 0</code>. הודעות מתקבלות ולא מגיעות לשום מקום עד שמריצים <code>ENABLE_BROKER</code> (או <code>NEW_BROKER</code> בעותק).</li>
+<li><strong>מסד נתונים משותף:</strong> התור מתחרה עם ה-OLTP על חיבורים, workers, locks ו-IO. סערת jobs יכולה להאט את ה-checkout. מגבילים את ה-concurrency של ה-workers ועוקבים אחרי זה כמו אחרי כל עומס אחר על מסד הנתונים.</li>
+</ul>`
+      }
+    }
+  ],
+  diagram: `  app transaction                         workers
+  +-----------------------------+
+  | INSERT business row         |         SQL Server: activation starts
+  | INSERT job / SEND message   |  --->   up to MAX_QUEUE_READERS procs
+  | COMMIT (both or neither)    |         Postgres: N workers,
+  +-----------------------------+         SELECT ... FOR UPDATE SKIP LOCKED
+                |
+                | (need fan-out / replay / 10k+ msg/s?)
+                v
+     outbox row --> relay or CDC --> Kafka / RabbitMQ --> many consumers`,
+  handsOn: [
+    { cmd: 'sqlcmd -S localhost -d Shop -Q "SELECT name, is_receive_enabled, is_activation_enabled, max_readers, activation_procedure FROM sys.service_queues;"', what: { en: "List Service Broker queues: is receive on (a poison message turns it off), is activation on, and how many readers it may start.", he: "מציג את התורים של Service Broker: האם receive דלוק (הודעת רעל מכבה אותו), האם activation דלוק, וכמה קוראים מותר להפעיל." } },
+    { cmd: 'sqlcmd -S localhost -d Shop -Q "SELECT to_service_name, enqueue_time, transmission_status FROM sys.transmission_queue;"', what: { en: "Messages that were sent but not delivered yet. transmission_status tells you why (missing route, disabled broker, permissions).", he: "הודעות שנשלחו ועוד לא נמסרו. העמודה transmission_status אומרת למה (חסר route, broker כבוי, הרשאות)." } },
+    { cmd: 'sqlcmd -S localhost -Q "SELECT * FROM sys.dm_broker_activated_tasks; SELECT name, is_broker_enabled FROM sys.databases;"', what: { en: "Which activated procedures are running right now, and which databases have the broker enabled (check this after every restore).", he: "אילו procedures שהופעלו רצות עכשיו, ובאילו מסדי נתונים ה-broker דלוק (לבדוק אחרי כל שחזור)." } },
+    { cmd: 'psql -d shop -c "BEGIN; SELECT id FROM jobs WHERE status = \'queued\' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;"  # run in two terminals, without COMMIT', what: { en: "Open two psql sessions and run the claim in both inside an open transaction: each gets a different job, and neither waits.", he: "פותחים שתי sessions של psql ומריצים את התפיסה בשתיהן בתוך טרנזקציה פתוחה: כל אחת מקבלת job אחר, ואף אחת לא מחכה." } },
+    { cmd: 'psql -d shop -c "SELECT n_live_tup, n_dead_tup, last_autovacuum FROM pg_stat_user_tables WHERE relname = \'jobs\';"', what: { en: "Check the queue table for bloat. Dead tuples growing faster than autovacuum clears them means the table needs its own vacuum settings.", he: "בודק bloat בטבלת התור. אם ה-dead tuples גדלים מהר יותר ממה ש-autovacuum מנקה, הטבלה צריכה הגדרות vacuum משלה." } }
+  ],
+  mnemonic: {
+    en: "Same transaction? Same database. Same event for many teams? Real broker, fed by an outbox.",
+    he: "צריך אותה טרנזקציה? אותו מסד נתונים. אותו אירוע להרבה צוותים? broker אמיתי שמוזן מ-outbox."
+  },
+  pitfalls: [
+    { en: "Letting a bad message roll back forever. In Service Broker, 5 rollbacks in a row disable the whole queue; in Postgres it loops and burns a worker. Count attempts and move failures to an error table.", he: "לתת להודעה רעה לעשות rollback לנצח. ב-Service Broker חמישה rollbacks ברצף מכבים את כל התור. ב-Postgres היא חוזרת בלולאה ושורפת worker. סופרים ניסיונות ומעבירים כישלונות לטבלת שגיאות." },
+    { en: "Using a plain SELECT ... FOR UPDATE without SKIP LOCKED: every worker waits on the first worker's locked row, so 20 workers process one job at a time.", he: "להשתמש ב-SELECT ... FOR UPDATE בלי SKIP LOCKED: כל ה-workers מחכים לשורה שה-worker הראשון נעל, ולכן 20 workers מעבדים job אחד בכל פעם." },
+    { en: "Growing a database queue into an event bus for ten teams. Fan-out, replay and independent consumer speeds are what brokers are for; use an outbox to feed one.", he: "להפוך תור במסד הנתונים ל-event bus של עשרה צוותים. fan-out, replay וצרכנים בקצב שונה זה בדיוק התפקיד של broker. משתמשים ב-outbox כדי להזין אותו." },
+    { en: "Forgetting the queue after a restore or failover test: Service Broker comes back disabled, and LISTEN connections drop on failover, so workers sit idle until they reconnect.", he: "לשכוח את התור אחרי שחזור או בדיקת failover: Service Broker חוזר כבוי, וחיבורי LISTEN נופלים ב-failover, ולכן ה-workers יושבים בטל עד שהם מתחברים מחדש." }
+  ],
+  interview: [
+    {
+      q: { en: "Why would you ever put a queue inside the database instead of using Kafka or RabbitMQ?", he: "למה שתשים תור בתוך מסד הנתונים במקום להשתמש ב-Kafka או RabbitMQ?" },
+      a: { en: "To avoid the dual write. The job is inserted in the same transaction as the business data, so either both exist or neither does, with no broker to run. It's the right call for one application's background jobs up to a few thousand per second. When I need fan-out to many teams, replay or much higher throughput, I keep the transactional part as an outbox table and relay it to a broker.", he: "כדי להימנע מ-dual write. ה-job נכנס באותה טרנזקציה עם הנתונים העסקיים, אז או ששניהם קיימים או ששניהם לא, ואין broker להריץ. זו ההחלטה הנכונה ל-jobs ברקע של אפליקציה אחת, עד כמה אלפים בשנייה. כשצריך fan-out להרבה צוותים, replay או throughput הרבה יותר גבוה, אני משאיר את החלק הטרנזקציוני כטבלת outbox ומעביר אותה ל-broker." }
+    },
+    {
+      q: { en: "A SQL Server Service Broker queue suddenly stopped processing and messages are piling up. What do you check?", he: "תור של Service Broker ב-SQL Server הפסיק פתאום לעבד, והודעות מצטברות. מה אתה בודק?" },
+      a: { en: "First sys.service_queues: if is_receive_enabled is 0, poison message handling disabled it after 5 consecutive rollbacks. Find the failing message, fix the activation procedure to catch errors and park bad messages in an error table, then ALTER QUEUE ... WITH STATUS = ON. If receive is on, check is_activation_enabled and sys.dm_broker_activated_tasks, the SQL error log for activation errors, sys.transmission_queue for messages stuck in sending, and is_broker_enabled if the database was restored recently.", he: "קודם sys.service_queues: אם is_receive_enabled הוא 0, מנגנון ה-poison message כיבה אותו אחרי 5 rollbacks ברצף. מוצאים את ההודעה שנכשלת, מתקנים את ה-procedure כך שיתפוס שגיאות ויחנה הודעות רעות בטבלת שגיאות, ואז ALTER QUEUE ... WITH STATUS = ON. אם receive דלוק, בודקים את is_activation_enabled ואת sys.dm_broker_activated_tasks, את ה-error log של SQL Server בשביל שגיאות activation, את sys.transmission_queue בשביל הודעות שנתקעו בשליחה, ואת is_broker_enabled אם מסד הנתונים שוחזר לאחרונה." }
+    },
+    {
+      q: { en: "How do 20 workers pull jobs from one Postgres table without taking the same job or waiting on each other?", he: "איך 20 workers מושכים jobs מטבלה אחת ב-Postgres בלי לקחת את אותו job ובלי לחכות זה לזה?" },
+      a: { en: "SELECT the next N ready rows with FOR UPDATE SKIP LOCKED inside a CTE and UPDATE them to running with RETURNING, then commit. SKIP LOCKED skips rows other workers locked, so there's no waiting and no double pick. A reaper re-queues jobs stuck in running too long, a partial index on queued rows keeps polling cheap, and LISTEN/NOTIFY wakes workers so they don't poll constantly. Jobs must be idempotent, because a crash after the work but before marking done runs it again.", he: "בוחרים את N השורות המוכנות הבאות עם FOR UPDATE SKIP LOCKED בתוך CTE, מעדכנים אותן ל-running עם RETURNING, ועושים commit. SKIP LOCKED מדלג על שורות ש-workers אחרים נעלו, ולכן אין המתנה ואין בחירה כפולה. תהליך ניקוי מחזיר לתור jobs שתקועים ב-running יותר מדי זמן, partial index על שורות ב-queued שומר את ה-polling זול, ו-LISTEN/NOTIFY מעיר את ה-workers כדי שלא יעשו polling כל הזמן. ה-jobs חייבים להיות idempotent, כי קריסה אחרי העבודה ולפני הסימון כגמור תריץ אותם שוב." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "What is the main advantage of a queue inside the database?", he: "מה היתרון המרכזי של תור בתוך מסד הנתונים?" },
+      options: [
+        { en: "Higher throughput than Kafka", he: "throughput גבוה יותר מ-Kafka" },
+        { en: "The message commits in the same transaction as the business data", he: "ההודעה נשמרת באותה טרנזקציה עם הנתונים העסקיים" },
+        { en: "Built-in replay of old messages", he: "replay מובנה של הודעות ישנות" },
+        { en: "Unlimited fan-out to consumers", he: "fan-out בלי הגבלה לצרכנים" }
+      ],
+      answer: 1,
+      explain: { en: "It removes the dual write: both rows commit or neither does. Throughput, replay and fan-out are where real brokers win.", he: "זה מבטל את ה-dual write: שתי השורות נשמרות או ששתיהן לא. throughput, replay ו-fan-out זה בדיוק איפה ש-brokers אמיתיים מנצחים." }
+    },
+    {
+      q: { en: "In Service Broker, what launches more copies of your processing procedure when messages pile up?", he: "ב-Service Broker, מה מפעיל עוד עותקים של ה-procedure שמעבד הודעות כשהן מצטברות?" },
+      options: [
+        { en: "SQL Server Agent jobs", he: "jobs של SQL Server Agent" },
+        { en: "Internal activation, up to MAX_QUEUE_READERS", he: "Internal activation, עד MAX_QUEUE_READERS" },
+        { en: "The conversation group", he: "ה-conversation group" },
+        { en: "Query notifications", he: "Query notifications" }
+      ],
+      answer: 1,
+      explain: { en: "Activation starts the procedure when messages arrive and adds readers while the queue grows, capped by MAX_QUEUE_READERS.", he: "Activation מפעיל את ה-procedure כשהודעות מגיעות ומוסיף קוראים כל עוד התור גדל, עד התקרה של MAX_QUEUE_READERS." }
+    },
+    {
+      q: { en: "A Service Broker queue shows is_receive_enabled = 0. Most likely cause?", he: "תור של Service Broker מראה is_receive_enabled = 0. מה הסיבה הסבירה ביותר?" },
+      options: [
+        { en: "The queue is full", he: "התור מלא" },
+        { en: "A message caused 5 consecutive rollbacks, so poison message handling disabled the queue", he: "הודעה גרמה ל-5 rollbacks ברצף, ולכן מנגנון ה-poison message כיבה את התור" },
+        { en: "The database is in read-only mode", he: "מסד הנתונים במצב read-only" },
+        { en: "MAX_QUEUE_READERS is set to 0", he: "MAX_QUEUE_READERS מוגדר ל-0" }
+      ],
+      answer: 1,
+      explain: { en: "Five rollbacks in a row of a RECEIVE transaction disable the queue. Catch errors in the procedure, park bad messages, then re-enable with ALTER QUEUE ... WITH STATUS = ON.", he: "חמישה rollbacks ברצף של טרנזקציית RECEIVE מכבים את התור. תופסים שגיאות ב-procedure, מחנים הודעות רעות בצד, ומדליקים מחדש עם ALTER QUEUE ... WITH STATUS = ON." }
+    },
+    {
+      q: { en: "Why is LISTEN/NOTIFY alone not enough to build a reliable Postgres job queue?", he: "למה LISTEN/NOTIFY לבד לא מספיק כדי לבנות תור jobs אמין ב-Postgres?" },
+      options: [
+        { en: "Notifications are sent before commit", he: "ההתראות נשלחות לפני commit" },
+        { en: "Notifications are not stored, so a worker that isn't connected misses them", he: "ההתראות לא נשמרות, ולכן worker שלא מחובר מפספס אותן" },
+        { en: "It only works with SKIP LOCKED disabled", he: "זה עובד רק כש-SKIP LOCKED כבוי" },
+        { en: "It requires the pgmq extension", he: "זה דורש את ה-extension בשם pgmq" }
+      ],
+      answer: 1,
+      explain: { en: "NOTIFY is a doorbell, not a mailbox: delivered on commit to whoever is listening right now. The jobs table is the durable queue, and workers still poll occasionally as a safety net.", he: "NOTIFY הוא פעמון, לא תיבת דואר: הוא נמסר אחרי commit למי שמאזין באותו רגע. טבלת ה-jobs היא התור שנשמר, וה-workers עדיין עושים polling מדי פעם כרשת ביטחון." }
+    }
+  ],
+  playground: "queue",
+  related: ["arch-queues", "arch-brokers", "pr-queue-kinds", "db-transactions", "staff-postgres-at-scale", "staff-exactly-once", "arch-event-driven", "pr-idempotency"]
+});
+
+INFRA.glossary.push(
+  { term: "Service Broker", track: "data", def: { en: "SQL Server's built-in transactional messaging: services send messages over dialogs into queues stored in the database, with exactly-once in-order delivery per conversation and activation procedures as workers.", he: "מערכת ההודעות הטרנזקציונית המובנית של SQL Server: services שולחים הודעות דרך dialogs לתורים שנשמרים בתוך מסד הנתונים, עם מסירה של פעם אחת בדיוק ובסדר לכל שיחה, ו-procedures של activation בתור workers." }, lesson: "db-native-queues-service-broker" },
+  { term: "SKIP LOCKED", track: "data", aliases: ["FOR UPDATE SKIP LOCKED"], def: { en: "A row-locking option (Postgres, MySQL 8, Oracle) that skips rows already locked by another transaction instead of waiting, letting many workers claim different jobs from one table.", he: "אפשרות נעילה של שורות (Postgres, MySQL 8, Oracle) שמדלגת על שורות שטרנזקציה אחרת כבר נעלה במקום לחכות, וכך הרבה workers תופסים jobs שונים מאותה טבלה." }, lesson: "db-native-queues-service-broker" },
+  { term: "pgmq", track: "data", def: { en: "A Postgres extension that provides an SQS-like queue inside the database: send, read with a visibility timeout, delete and archive.", he: "extension של Postgres שנותן תור בסגנון SQS בתוך מסד הנתונים: send, read עם visibility timeout, delete ו-archive." }, lesson: "db-native-queues-service-broker" }
+);
+
+// ---------------------------------------------------------------------------
+// Workers inside databases: processes, threads, schedulers and connection math
+INFRA.lessons.push({
+  id: "db-workers-threads-pools",
+  track: "data",
+  order: 92,
+  icon: "👩‍🍳",
+  level: 2,
+  minutes: 13,
+  title: {
+    en: "Workers Inside Databases: Processes, Threads, Schedulers and Why More Connections Is Slower",
+    he: "Workers בתוך מסדי נתונים: תהליכים, threads, schedulers ולמה יותר חיבורים זה יותר איטי"
+  },
+  tldr: {
+    en: "A connection is an order, a worker is a cook, a CPU core is a burner. A database only does as much work at once as it has cores, so past roughly 2-4 active queries per core more connections just add waiting, context switches and lock contention.",
+    he: "חיבור הוא הזמנה, worker הוא טבח, וליבת CPU היא להבה בכיריים. מסד נתונים עושה במקביל רק כמה עבודה שיש לו ליבות, ולכן מעבר לבערך 2-4 שאילתות פעילות לכל ליבה, עוד חיבורים רק מוסיפים המתנה, context switches ותחרות על נעילות."
+  },
+  analogy: {
+    en: "A restaurant kitchen has 8 burners (cores). Each cook (worker) needs a burner to actually cook. Orders (connections) come in from waiters. Hiring 200 cooks for 8 burners doesn't make food faster: they bump into each other, fight over the same pans (locks) and wait for a burner. A good kitchen keeps a short line of orders at the door (a pool) and about as many busy cooks as burners, plus a few extra for the moments one waits for the oven (disk).",
+    he: "במטבח של מסעדה יש 8 להבות (ליבות). כל טבח (worker) צריך להבה כדי באמת לבשל. ההזמנות (חיבורים) מגיעות מהמלצרים. אם תגייס 200 טבחים ל-8 להבות, האוכל לא ייצא מהר יותר: הם נתקלים אחד בשני, רבים על אותם סירים (נעילות) ומחכים ללהבה. מטבח טוב מחזיק תור קצר של הזמנות בכניסה (pool), ובערך כמה טבחים עסוקים כמו שיש להבות, ועוד כמה למקרה שמישהו מחכה לתנור (הדיסק)."
+  },
+  sections: [
+    {
+      h: { en: "Connections, workers and cores are three different numbers", he: "חיבורים, workers וליבות הם שלושה מספרים שונים" },
+      body: {
+        en: `<ul>
+<li><strong>Connection:</strong> a client session (TCP socket, login, session state). Most of the time it sits idle between queries.</li>
+<li><strong>Worker:</strong> the thing inside the database that executes a query: an OS process in PostgreSQL, a thread in SQL Server and MySQL.</li>
+<li><strong>Core:</strong> the only place work actually happens. 16 cores run at most 16 things at the same instant.</li>
+</ul>
+<p>Throughput grows as you add active queries until the cores (or the disk) are busy. After that, each extra query only adds waiting: the OS switches between them, they compete for the same latches, locks and buffer pages, and the CPU caches go cold. Throughput flattens or drops, and latency climbs.</p>
+<p>A good starting point from the HikariCP pool documentation: <code>connections = (cores × 2) + effective_spindle_count</code>. On an 8-core database with SSDs that's around 10-20 active connections for the whole application, not 500. Measure and adjust from there.</p>
+<blockquote>💡 Real world: dropping a pool from 400 to 40 connections often lowers p99 latency, because queries stop fighting each other and wait in a cheap queue in the app instead of an expensive one in the database.</blockquote>`,
+        he: `<ul>
+<li><strong>חיבור (connection):</strong> session של לקוח (socket של TCP, התחברות, state של ה-session). רוב הזמן הוא סתם מחכה בין שאילתות.</li>
+<li><strong>Worker:</strong> מה שמריץ את השאילתה בתוך מסד הנתונים: תהליך של מערכת ההפעלה ב-PostgreSQL, ו-thread ב-SQL Server וב-MySQL.</li>
+<li><strong>ליבה (core):</strong> המקום היחיד שבו עבודה באמת קורית. 16 ליבות מריצות לכל היותר 16 דברים באותו רגע.</li>
+</ul>
+<p>ה-throughput עולה כשמוסיפים שאילתות פעילות, עד שהליבות (או הדיסק) עסוקות. מאותו רגע כל שאילתה נוספת רק מוסיפה המתנה: מערכת ההפעלה מחליפה ביניהן, הן מתחרות על אותם latches, נעילות ודפים ב-buffer, וה-cache של ה-CPU מתקרר. ה-throughput נשאר שטוח או יורד, וה-latency עולה.</p>
+<p>נקודת התחלה טובה מהתיעוד של HikariCP היא <code>connections = (cores × 2) + effective_spindle_count</code>. במסד נתונים עם 8 ליבות ודיסקי SSD זה בערך 10-20 חיבורים פעילים לכל האפליקציה, לא 500. מודדים ומכווננים משם.</p>
+<blockquote>💡 מהשטח: להוריד pool מ-400 ל-40 חיבורים הרבה פעמים מוריד את ה-p99, כי השאילתות מפסיקות להילחם אחת בשנייה ומחכות בתור זול באפליקציה במקום בתור יקר בתוך מסד הנתונים.</blockquote>`
+      }
+    },
+    {
+      h: { en: "PostgreSQL: a process per connection, plus helpers", he: "PostgreSQL: תהליך לכל חיבור, ועוד עוזרים" },
+      body: {
+        en: `<p>The <strong>postmaster</strong> listens on port 5432 and forks a new <strong>backend process</strong> for every connection. Each backend costs a few MB at rest and much more while sorting or hashing (every sort or hash step may use up to <code>work_mem</code>). That's why <code>max_connections</code> defaults to only <strong>100</strong>, and why raising it to 5,000 usually just moves the crash to memory.</p>
+<p>Around the backends run <strong>background processes</strong>: checkpointer, background writer, WAL writer, autovacuum launcher plus up to <code>autovacuum_max_workers</code> (default 3) vacuum workers, WAL senders for replicas, logical replication workers and more. Extensions and parallel query draw from a shared budget: <code>max_worker_processes</code> (default 8).</p>
+<p><strong>Parallel query:</strong> one big query can split a scan across helper processes. <code>max_parallel_workers_per_gather</code> (default 2) caps helpers per query, <code>max_parallel_workers</code> (default 8) caps them for the whole server. In <code>EXPLAIN ANALYZE</code> you see a <code>Gather</code> node with <code>Workers Planned: 2</code> and <code>Workers Launched: 2</code>. Launched lower than planned means the pool was busy.</p>
+<p><strong>PostgreSQL 18</strong> added asynchronous I/O: with <code>io_method = worker</code> (the default) a few <code>io_workers</code> (default 3) read pages ahead for the backends.</p>
+<p>The fix for too many connections is a <strong>pooler</strong>: PgBouncer in transaction mode or RDS Proxy keeps a few hundred client connections on a few dozen real backends.</p>`,
+        he: `<p>ה-<strong>postmaster</strong> מאזין בפורט 5432 ועושה fork ל-<strong>backend process</strong> חדש לכל חיבור. כל backend עולה כמה MB במנוחה והרבה יותר בזמן מיון או hash (כל שלב כזה יכול לקחת עד <code>work_mem</code>). בגלל זה ברירת המחדל של <code>max_connections</code> היא רק <strong>100</strong>, ולכן העלאה ל-5,000 בדרך כלל רק מעבירה את הקריסה לזיכרון.</p>
+<p>מסביב ל-backends רצים <strong>תהליכי רקע</strong>: checkpointer, background writer, WAL writer, ה-launcher של autovacuum ועד <code>autovacuum_max_workers</code> (ברירת מחדל 3) תהליכי vacuum, WAL senders בשביל replicas, workers של logical replication ועוד. הרחבות ו-parallel query לוקחים מתקציב משותף: <code>max_worker_processes</code> (ברירת מחדל 8).</p>
+<p><strong>Parallel query:</strong> שאילתה גדולה אחת יכולה לפצל סריקה בין תהליכי עזר. <code>max_parallel_workers_per_gather</code> (ברירת מחדל 2) מגביל עוזרים לשאילתה, ו-<code>max_parallel_workers</code> (ברירת מחדל 8) מגביל אותם לכל השרת. ב-<code>EXPLAIN ANALYZE</code> רואים צומת <code>Gather</code> עם <code>Workers Planned: 2</code> ו-<code>Workers Launched: 2</code>. אם הופעלו פחות ממה שתוכנן, ה-pool היה עסוק.</p>
+<p>ב-<strong>PostgreSQL 18</strong> נוסף I/O אסינכרוני: עם <code>io_method = worker</code> (ברירת המחדל) כמה <code>io_workers</code> (ברירת מחדל 3) קוראים דפים מראש בשביל ה-backends.</p>
+<p>הפתרון לעודף חיבורים הוא <strong>pooler</strong>: PgBouncer במצב transaction או RDS Proxy מחזיקים כמה מאות חיבורי לקוח על כמה עשרות backends אמיתיים.</p>`
+      }
+    },
+    {
+      h: { en: "SQL Server: SQLOS schedulers and worker threads", he: "SQL Server: ה-schedulers של SQLOS ו-worker threads" },
+      body: {
+        en: `<p>SQL Server runs its own mini operating system, <strong>SQLOS</strong>. It creates <strong>one scheduler per logical CPU</strong>. Every request becomes one or more <strong>tasks</strong>, and each task is bound to a <strong>worker thread</strong> that runs on a scheduler, cooperatively yielding every few milliseconds.</p>
+<p><strong>max worker threads</strong> defaults to 0 = automatic. On 64-bit SQL Server 2016 and later the documented formula is: 512 workers for up to 4 logical CPUs, then <code>512 + (CPUs − 4) × 16</code> up to 64 CPUs, and <code>512 + (CPUs − 4) × 32</code> above that. A 16-CPU server gets 704.</p>
+<p>When every worker is busy, new tasks wait in the scheduler's work queue and you see the <strong>THREADPOOL</strong> wait. New logins can time out and the server looks dead while CPU is low. The usual causes are not "too few threads" but a long blocking chain (hundreds of sessions waiting on one lock, each holding a worker) or wide parallel plans eating many workers per query.</p>
+<p><strong>Parallelism:</strong> <code>MAXDOP</code> caps how many schedulers one query may use, and <code>cost threshold for parallelism</code> (default 5, commonly raised to around 50) decides which queries go parallel at all. Parallel waits show up as <code>CXPACKET</code> and <code>CXCONSUMER</code>. Watch the DMVs: <code>sys.dm_os_schedulers</code> (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>) and <code>sys.dm_os_wait_stats</code>.</p>
+<blockquote>⚠️ Production tip: raising max worker threads to fix THREADPOOL usually makes it worse (more memory per thread, more contention). Find the head blocker first.</blockquote>`,
+        he: `<p>ל-SQL Server יש מערכת הפעלה קטנה משלו, <strong>SQLOS</strong>. היא יוצרת <strong>scheduler אחד לכל CPU לוגי</strong>. כל בקשה הופכת ל-<strong>task</strong> אחד או יותר, וכל task נקשר ל-<strong>worker thread</strong> שרץ על scheduler ומוותר על התור מרצונו כל כמה מילי-שניות.</p>
+<p>ברירת המחדל של <strong>max worker threads</strong> היא 0, כלומר אוטומטי. ב-SQL Server של 64 ביט מגרסה 2016 והלאה הנוסחה המתועדת היא: 512 workers עד 4 מעבדים לוגיים, אחר כך <code>512 + (CPUs − 4) × 16</code> עד 64 מעבדים, ו-<code>512 + (CPUs − 4) × 32</code> מעל זה. שרת עם 16 מעבדים מקבל 704.</p>
+<p>כשכל ה-workers עסוקים, tasks חדשים מחכים בתור של ה-scheduler ורואים את ה-wait בשם <strong>THREADPOOL</strong>. התחברויות חדשות נכשלות ב-timeout, והשרת נראה מת בזמן שה-CPU נמוך. הסיבה הרגילה היא לא "מעט מדי threads", אלא שרשרת חסימות ארוכה (מאות sessions מחכים לנעילה אחת, וכל אחד מחזיק worker) או תוכניות parallel רחבות שאוכלות הרבה workers לכל שאילתה.</p>
+<p><strong>מקביליות:</strong> <code>MAXDOP</code> מגביל על כמה schedulers שאילתה אחת יכולה לרוץ, ו-<code>cost threshold for parallelism</code> (ברירת מחדל 5, ובדרך כלל מעלים לבערך 50) קובע אילו שאילתות בכלל ירוצו במקביל. המתנות של מקביליות מופיעות כ-<code>CXPACKET</code> ו-<code>CXCONSUMER</code>. עוקבים דרך ה-DMVs: <code>sys.dm_os_schedulers</code> (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>) ו-<code>sys.dm_os_wait_stats</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: להעלות את max worker threads כדי לתקן THREADPOOL בדרך כלל מחמיר את המצב (יותר זיכרון לכל thread, יותר תחרות). קודם מוצאים את ה-head blocker.</blockquote>`
+      }
+    },
+    {
+      h: { en: "MySQL and Redis, and the side-by-side table", he: "MySQL ו-Redis, וטבלת ההשוואה" },
+      body: {
+        en: `<p><strong>MySQL</strong> uses one thread per connection by default. The thread pool (MySQL Enterprise, Percona Server, MariaDB with <code>thread_handling=pool-of-threads</code>) puts many connections on a few groups of threads, which keeps throughput steady at thousands of connections. InnoDB has its own background threads: purge, page cleaners, read and write I/O threads. <code>innodb_thread_concurrency</code> (default 0 = unlimited) can cap threads inside InnoDB.</p>
+<p><strong>Redis</strong> runs every command on one main thread, so one slow command (<code>KEYS *</code>, a huge <code>LRANGE</code>) stalls everyone. <code>io-threads</code> only parallelize reading and writing sockets, not command execution. See <a href="#/lesson/redis-deep">Redis in depth</a>.</p>
+<table><tr><th></th><th>PostgreSQL</th><th>SQL Server</th><th>MySQL</th><th>Redis</th></tr>
+<tr><td>Unit of execution</td><td>Process per connection</td><td>Worker thread per task, on SQLOS schedulers</td><td>Thread per connection (or thread pool)</td><td>One main thread</td></tr>
+<tr><td>Default limit</td><td><code>max_connections</code> 100</td><td>max worker threads auto (512+)</td><td><code>max_connections</code> 151</td><td><code>maxclients</code> 10000</td></tr>
+<tr><td>Parallel query</td><td>Parallel workers, 2 per Gather by default</td><td>MAXDOP + cost threshold</td><td>Limited (some parallel reads in InnoDB)</td><td>No</td></tr>
+<tr><td>How to see it</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code>, wait stats</td><td><code>SHOW PROCESSLIST</code>, <code>Threads_running</code></td><td><code>INFO clients</code>, <code>SLOWLOG</code></td></tr></table>`,
+        he: `<p><strong>MySQL</strong> משתמש כברירת מחדל ב-thread אחד לכל חיבור. ה-thread pool (ב-MySQL Enterprise, ב-Percona Server וב-MariaDB עם <code>thread_handling=pool-of-threads</code>) מושיב הרבה חיבורים על כמה קבוצות קטנות של threads, וכך ה-throughput נשאר יציב גם באלפי חיבורים. ל-InnoDB יש threads רקע משלו: purge, page cleaners ו-threads של קריאה וכתיבה לדיסק. <code>innodb_thread_concurrency</code> (ברירת מחדל 0, כלומר בלי הגבלה) יכול להגביל threads בתוך InnoDB.</p>
+<p><strong>Redis</strong> מריץ כל פקודה על thread ראשי אחד, ולכן פקודה איטית אחת (<code>KEYS *</code>, או <code>LRANGE</code> ענק) עוצרת את כולם. <code>io-threads</code> מקבילים רק קריאה וכתיבה של sockets, לא את הרצת הפקודות. ראה <a href="#/lesson/redis-deep">Redis לעומק</a>.</p>
+<table><tr><th></th><th>PostgreSQL</th><th>SQL Server</th><th>MySQL</th><th>Redis</th></tr>
+<tr><td>יחידת הריצה</td><td>תהליך לכל חיבור</td><td>worker thread לכל task, על schedulers של SQLOS</td><td>thread לכל חיבור (או thread pool)</td><td>thread ראשי אחד</td></tr>
+<tr><td>מגבלת ברירת מחדל</td><td><code>max_connections</code> 100</td><td>max worker threads אוטומטי (512 ומעלה)</td><td><code>max_connections</code> 151</td><td><code>maxclients</code> 10000</td></tr>
+<tr><td>שאילתות במקביל</td><td>parallel workers, ברירת מחדל 2 לכל Gather</td><td>MAXDOP ו-cost threshold</td><td>מוגבל (חלק מהקריאות ב-InnoDB)</td><td>אין</td></tr>
+<tr><td>איך רואים את זה</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code> ו-wait stats</td><td><code>SHOW PROCESSLIST</code> ו-<code>Threads_running</code></td><td><code>INFO clients</code> ו-<code>SLOWLOG</code></td></tr></table>`
+      }
+    },
+    {
+      h: { en: "App workers multiply: the connection budget", he: "ה-workers של האפליקציה מוכפלים: תקציב החיבורים" },
+      body: {
+        en: `<p>The most common production incident here is plain multiplication. Each app process has its own pool, and they add up:</p>
+<pre>20 Pods × 4 gunicorn workers × pool_size 10 = 800 possible connections
+PostgreSQL max_connections                  = 100
+HPA scales to 40 Pods during a spike        = 1,600
+-&gt; FATAL: sorry, too many clients already
+-&gt; FATAL: remaining connection slots are reserved for ...</pre>
+<p>It usually appears during a deploy (old and new Pods both hold pools) or an autoscale event, exactly when you need the database most. Fixes, in order:</p>
+<ol>
+<li><strong>Write the budget down:</strong> max Pods × processes per Pod × pool size ≤ the database limit minus a reserve for admins, replication and migrations.</li>
+<li><strong>Shrink pools:</strong> a web process that serves 4 requests at a time doesn't need 10 connections.</li>
+<li><strong>Put a pooler in the middle:</strong> PgBouncer in transaction mode or RDS Proxy, so app connections are cheap and real backends stay near the "cores × 2" target.</li>
+<li><strong>Queue the work:</strong> heavy jobs go through a queue with a fixed number of consumers, so concurrency on the database is a number you choose, not an accident of scaling.</li>
+</ol>
+<p>Thread pools inside the app follow the same logic: see <a href="#/lesson/runtime-threads-in-containers">threads and pools inside containers</a> and <a href="#/lesson/pr-concurrency-parallelism">concurrency vs parallelism</a>.</p>`,
+        he: `<p>האירוע הכי נפוץ בפרודקשן בנושא הזה הוא כפל פשוט. לכל תהליך של האפליקציה יש pool משלו, והם מצטברים:</p>
+<pre>20 Pods × 4 gunicorn workers × pool_size 10 = 800 possible connections
+PostgreSQL max_connections                  = 100
+HPA scales to 40 Pods during a spike        = 1,600
+-&gt; FATAL: sorry, too many clients already
+-&gt; FATAL: remaining connection slots are reserved for ...</pre>
+<p>זה בדרך כלל קורה בזמן deploy (גם ה-Pods הישנים וגם החדשים מחזיקים pools) או ב-autoscale, בדיוק כשהכי צריך את מסד הנתונים. התיקונים, לפי הסדר:</p>
+<ol>
+<li><strong>לכתוב את התקציב:</strong> מקסימום Pods כפול תהליכים לכל Pod כפול גודל ה-pool, קטן או שווה למגבלה של מסד הנתונים פחות רזרבה לאדמינים, replication ו-migrations.</li>
+<li><strong>להקטין pools:</strong> תהליך web שמשרת 4 בקשות במקביל לא צריך 10 חיבורים.</li>
+<li><strong>לשים pooler באמצע:</strong> PgBouncer במצב transaction או RDS Proxy, כך שחיבורים מהאפליקציה זולים, וה-backends האמיתיים נשארים קרוב ליעד של "ליבות כפול 2".</li>
+<li><strong>להעביר עבודה לתור:</strong> עבודות כבדות עוברות דרך תור עם מספר קבוע של צרכנים, וכך ה-concurrency על מסד הנתונים הוא מספר שאתה בוחר, לא תוצאה מקרית של scaling.</li>
+</ol>
+<p>thread pools בתוך האפליקציה עובדים באותו היגיון: ראה <a href="#/lesson/runtime-threads-in-containers">threads ו-pools בתוך קונטיינרים</a> ו-<a href="#/lesson/pr-concurrency-parallelism">concurrency מול parallelism</a>.</p>`
+      }
+    },
+    {
+      h: { en: "Debugging: is it the workers or the work?", he: "דיבאג: הבעיה ב-workers או בעבודה?" },
+      body: {
+        en: `<p>When a database "is slow", check in this order:</p>
+<ol>
+<li><strong>How many are active, not connected?</strong> PostgreSQL: count <code>state = 'active'</code> in <code>pg_stat_activity</code>. MySQL: <code>Threads_running</code>, not <code>Threads_connected</code>. Active far above cores means queueing inside the database.</li>
+<li><strong>What are they waiting on?</strong> PostgreSQL <code>wait_event_type</code> (Lock, LWLock, IO, Client). SQL Server wait stats: THREADPOOL (no workers), LCK_M_* (blocking), CXPACKET (parallelism), PAGEIOLATCH (disk).</li>
+<li><strong>Is one session blocking many?</strong> Find the head blocker (<code>pg_blocking_pids()</code>, <code>sys.dm_exec_requests.blocking_session_id</code>). One idle-in-transaction session can pin hundreds of workers.</li>
+<li><strong>Is it one bad query?</strong> A missing index turns a 2 ms query into a 2 s query, and suddenly you need 1,000× the workers. See <a href="#/lesson/db-query-debugging">debugging slow queries and locks</a>.</li>
+</ol>
+<p>More PostgreSQL depth on pooling and vacuum lives in <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>, and the CPU side in <a href="#/lesson/cpu">CPU: cores and threads</a>.</p>`,
+        he: `<p>כשמסד הנתונים "איטי", בודקים לפי הסדר הזה:</p>
+<ol>
+<li><strong>כמה פעילים, לא כמה מחוברים?</strong> ב-PostgreSQL: סופרים <code>state = 'active'</code> ב-<code>pg_stat_activity</code>. ב-MySQL: <code>Threads_running</code>, לא <code>Threads_connected</code>. הרבה יותר פעילים מליבות אומר שיש תור בתוך מסד הנתונים.</li>
+<li><strong>על מה הם מחכים?</strong> ב-PostgreSQL העמודה <code>wait_event_type</code> (Lock, LWLock, IO, Client). ב-SQL Server ה-wait stats: THREADPOOL (אין workers), LCK_M_* (חסימות), CXPACKET (מקביליות), PAGEIOLATCH (דיסק).</li>
+<li><strong>האם session אחד חוסם הרבה אחרים?</strong> מוצאים את ה-head blocker (<code>pg_blocking_pids()</code>, <code>sys.dm_exec_requests.blocking_session_id</code>). session אחד במצב idle in transaction יכול לתקוע מאות workers.</li>
+<li><strong>האם זו שאילתה רעה אחת?</strong> אינדקס חסר הופך שאילתה של 2 ms לשאילתה של 2 שניות, ופתאום צריך פי 1,000 workers. ראה <a href="#/lesson/db-query-debugging">דיבאג של שאילתות איטיות ונעילות</a>.</li>
+</ol>
+<p>עוד עומק על pooling ו-vacuum ב-PostgreSQL יש בשיעור <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>, ואת הצד של ה-CPU בשיעור <a href="#/lesson/cpu">CPU: ליבות ו-threads</a>.</p>`
+      }
+    }
+  ],
+  diagram: `  app Pods (20 x 4 workers x pool 10 = 800 conns)
+        |   |   |   |
+        v   v   v   v
+   +-----------------------+
+   | pooler (PgBouncer)    |   800 cheap client conns
+   +-----------------------+
+              |  ~20 real server conns
+              v
+   +-----------------------------------------------+
+   | database                                      |
+   |  workers (processes / threads)  ~ cores x 2   |
+   |  [w][w][w][w][w][w] ... queue: [ ][ ][ ]      |
+   |  background: checkpointer, WAL, autovacuum    |
+   |  CPU cores: [c1][c2][c3][c4][c5][c6][c7][c8]  |
+   +-----------------------------------------------+`,
+  handsOn: [
+    { cmd: "psql -c \"SELECT backend_type, state, count(*) FROM pg_stat_activity GROUP BY 1, 2 ORDER BY 3 DESC;\"", what: { en: "See every PostgreSQL process by type: client backends (active vs idle), autovacuum workers, WAL senders, checkpointer, parallel workers.", he: "רואים כל תהליך של PostgreSQL לפי סוג: client backends (פעילים מול idle), workers של autovacuum, WAL senders, checkpointer ו-parallel workers." } },
+    { cmd: "psql -c \"SHOW max_connections;\" -c \"SHOW max_worker_processes;\" -c \"SHOW max_parallel_workers_per_gather;\"", what: { en: "The three limits that shape PostgreSQL concurrency. Compare max_connections with your app's connection budget.", he: "שלוש המגבלות שקובעות את ה-concurrency ב-PostgreSQL. משווים את max_connections לתקציב החיבורים של האפליקציה." } },
+    { cmd: "psql -c \"EXPLAIN (ANALYZE) SELECT count(*) FROM big_table;\"", what: { en: "On a large table look for a Gather node with 'Workers Planned' and 'Workers Launched'. Fewer launched than planned means the parallel worker pool was busy.", he: "בטבלה גדולה מחפשים צומת Gather עם Workers Planned ו-Workers Launched. אם הופעלו פחות ממה שתוכנן, ה-pool של parallel workers היה עסוק." } },
+    { cmd: "sqlcmd -Q \"SELECT scheduler_id, current_workers_count, active_workers_count, runnable_tasks_count, work_queue_count FROM sys.dm_os_schedulers WHERE status = 'VISIBLE ONLINE';\"", what: { en: "SQL Server: one row per scheduler (logical CPU). A non-zero work_queue_count means tasks are waiting for a worker thread.", he: "ב-SQL Server: שורה לכל scheduler (CPU לוגי). work_queue_count שאינו אפס אומר ש-tasks מחכים ל-worker thread." } },
+    { cmd: "sqlcmd -Q \"SELECT wait_type, waiting_tasks_count, wait_time_ms FROM sys.dm_os_wait_stats WHERE wait_type IN ('THREADPOOL','CXPACKET','CXCONSUMER');\"  # MySQL: SHOW STATUS LIKE 'Threads_%';", what: { en: "Worker starvation and parallelism waits in SQL Server. In MySQL compare Threads_running (doing work) with Threads_connected (just connected).", he: "המתנות של חוסר ב-workers ושל מקביליות ב-SQL Server. ב-MySQL משווים את Threads_running (עובדים) ל-Threads_connected (רק מחוברים)." } }
+  ],
+  mnemonic: {
+    en: "Orders, cooks, burners: connections, workers, cores. More cooks than burners only adds elbows. Pool at the door, about two cooks per burner.",
+    he: "הזמנות, טבחים, להבות: חיבורים, workers, ליבות. יותר טבחים מלהבות רק מוסיף מרפקים. תור בכניסה, ובערך שני טבחים לכל להבה."
+  },
+  pitfalls: [
+    { en: "Raising max_connections (PostgreSQL) or max worker threads (SQL Server) to fix connection errors. It adds memory per process or thread and more contention; fix the budget, add a pooler, or find the blocker.", he: "להעלות את max_connections (ב-PostgreSQL) או את max worker threads (ב-SQL Server) כדי לתקן שגיאות חיבור. זה מוסיף זיכרון לכל תהליך או thread ועוד תחרות. מתקנים את התקציב, מוסיפים pooler, או מוצאים את החוסם." },
+    { en: "Sizing pools per Pod without multiplying by replicas and processes. HPA and rolling deploys double the count exactly at peak.", he: "לקבוע גודל pool לכל Pod בלי להכפיל במספר ה-replicas והתהליכים. HPA ו-rolling deploy מכפילים את המספר בדיוק בשיא." },
+    { en: "Leaving cost threshold for parallelism at 5 on a busy OLTP SQL Server: small queries go parallel, each grabs several workers, and you get CXPACKET storms and THREADPOOL waits.", he: "להשאיר את cost threshold for parallelism על 5 ב-SQL Server עמוס של OLTP: שאילתות קטנות רצות במקביל, כל אחת תופסת כמה workers, ומקבלים סערות CXPACKET והמתנות THREADPOOL." },
+    { en: "Using PgBouncer transaction mode with session features (prepared statements on old drivers, SET, advisory locks, LISTEN). The next transaction may run on a different backend.", he: "להשתמש ב-PgBouncer במצב transaction עם יכולות של session (prepared statements בדרייברים ישנים, SET, advisory locks, LISTEN). הטרנזקציה הבאה יכולה לרוץ על backend אחר." }
+  ],
+  interview: [
+    {
+      q: { en: "Our 16-core PostgreSQL has 600 connections and p99 is bad, but CPU is only 60%. Would you raise max_connections?", he: "יש לנו PostgreSQL עם 16 ליבות, 600 חיבורים ו-p99 גרוע, אבל ה-CPU רק ב-60%. היית מעלה את max_connections?" },
+      a: { en: "No. First count active sessions and their wait events: CPU at 60% with high latency usually means waiting on locks, LWLocks or I/O, not lack of slots. Then put PgBouncer in transaction mode in front, target roughly 30-50 server connections (cores × 2-3), and let the app queue cheaply. Fix the worst queries and any idle-in-transaction sessions. Expect p99 to drop as contention drops.", he: "לא. קודם סופרים sessions פעילים וה-wait events שלהם: CPU ב-60% עם latency גבוה בדרך כלל אומר המתנה לנעילות, LWLocks או I/O, לא חוסר במקומות. אחר כך שמים PgBouncer במצב transaction לפני מסד הנתונים, מכוונים לבערך 30-50 חיבורי שרת (ליבות כפול 2-3), ונותנים לאפליקציה לחכות בתור זול. מתקנים את השאילתות הגרועות ו-sessions במצב idle in transaction. ה-p99 אמור לרדת כשהתחרות יורדת." }
+    },
+    {
+      q: { en: "SQL Server stops accepting logins, CPU is at 15%, and you see THREADPOOL waits. What happened and what do you do?", he: "SQL Server מפסיק לקבל התחברויות, ה-CPU ב-15%, ורואים המתנות THREADPOOL. מה קרה ומה עושים?" },
+      a: { en: "All worker threads are taken, usually by sessions blocked behind one head blocker or by many parallel queries. Connect through the Dedicated Admin Connection (DAC), find the head blocker in sys.dm_exec_requests / blocking_session_id and kill or fix it. Then prevent it: shorter transactions, proper indexes, sensible MAXDOP and a higher cost threshold for parallelism. Raising max worker threads only hides it.", he: "כל ה-worker threads תפוסים, בדרך כלל על ידי sessions שחסומים מאחורי head blocker אחד, או על ידי הרבה שאילתות parallel. מתחברים דרך ה-Dedicated Admin Connection (DAC), מוצאים את ה-head blocker ב-sys.dm_exec_requests לפי blocking_session_id, והורגים או מתקנים אותו. ואז מונעים: טרנזקציות קצרות יותר, אינדקסים נכונים, MAXDOP הגיוני ו-cost threshold for parallelism גבוה יותר. להעלות את max worker threads רק מסתיר את הבעיה." }
+    },
+    {
+      q: { en: "Why does PostgreSQL need a pooler more than MySQL or SQL Server?", he: "למה PostgreSQL צריך pooler יותר מ-MySQL או SQL Server?" },
+      a: { en: "PostgreSQL forks a full OS process per connection, which is expensive to create and holds its own memory and caches. Thousands of mostly idle connections waste RAM and slow snapshot handling. MySQL and SQL Server use threads (and thread pools or SQLOS scheduling), which are cheaper. So PostgreSQL is usually run with PgBouncer, RDS Proxy or a built-in cloud pooler.", he: "PostgreSQL עושה fork לתהליך שלם של מערכת ההפעלה לכל חיבור. זה יקר ליצירה, ולכל תהליך יש זיכרון ו-cache משלו. אלפי חיבורים שרובם idle מבזבזים RAM ומאטים את הטיפול ב-snapshots. MySQL ו-SQL Server משתמשים ב-threads (וב-thread pools או בתזמון של SQLOS), שהם זולים יותר. לכן PostgreSQL בדרך כלל רץ עם PgBouncer, RDS Proxy או pooler מובנה של הענן." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "An 8-core database with SSDs. Roughly how many active connections is a good starting point?", he: "מסד נתונים עם 8 ליבות ו-SSD. בערך כמה חיבורים פעילים הם נקודת התחלה טובה?" },
+      options: [
+        { en: "About 16-20", he: "בערך 16-20" },
+        { en: "About 500", he: "בערך 500" },
+        { en: "Exactly 8", he: "בדיוק 8" },
+        { en: "As many as the app opens", he: "כמה שהאפליקציה פותחת" }
+      ],
+      answer: 0,
+      explain: { en: "cores × 2 plus a little for I/O waits. A few more than cores keeps them busy while some wait on disk; hundreds just add contention.", he: "ליבות כפול 2 ועוד קצת להמתנות I/O. קצת יותר מהליבות שומר אותן עסוקות כשחלק מחכים לדיסק. מאות רק מוסיפים תחרות." }
+    },
+    {
+      q: { en: "What does the THREADPOOL wait in SQL Server mean?", he: "מה אומרת ההמתנה THREADPOOL ב-SQL Server?" },
+      options: [
+        { en: "The disk is slow", he: "הדיסק איטי" },
+        { en: "Tasks are waiting because no worker thread is free", he: "tasks מחכים כי אין worker thread פנוי" },
+        { en: "A parallel query is waiting for its siblings", he: "שאילתה parallel מחכה לאחיות שלה" },
+        { en: "The transaction log is full", he: "ה-transaction log מלא" }
+      ],
+      answer: 1,
+      explain: { en: "Worker starvation. Usually caused by blocking chains or heavy parallelism, not by too few threads. CXPACKET is the parallelism wait, PAGEIOLATCH is disk.", he: "חוסר ב-workers. בדרך כלל נגרם משרשראות חסימה או ממקביליות כבדה, לא ממעט מדי threads. CXPACKET היא ההמתנה של מקביליות, ו-PAGEIOLATCH היא של הדיסק." }
+    },
+    {
+      q: { en: "20 Pods × 4 worker processes × pool of 10, against max_connections = 100. What happens at peak?", he: "20 Pods כפול 4 תהליכי worker כפול pool של 10, מול max_connections = 100. מה קורה בשיא?" },
+      options: [
+        { en: "Nothing, pools are lazy", he: "כלום, ה-pools עצלים" },
+        { en: "PostgreSQL queues the extra connections", he: "PostgreSQL מכניס את החיבורים העודפים לתור" },
+        { en: "Up to 800 connections try to open and new ones fail with 'too many clients'", he: "עד 800 חיבורים מנסים להיפתח, וחדשים נכשלים עם too many clients" },
+        { en: "PostgreSQL adds more cores", he: "PostgreSQL מוסיף ליבות" }
+      ],
+      answer: 2,
+      explain: { en: "PostgreSQL does not queue connections; it rejects them past the limit. Fix the budget, add a pooler, or shrink pools.", he: "PostgreSQL לא מכניס חיבורים לתור, הוא דוחה אותם מעבר למגבלה. מתקנים את התקציב, מוסיפים pooler או מקטינים pools." }
+    },
+    {
+      q: { en: "EXPLAIN ANALYZE shows 'Workers Planned: 4, Workers Launched: 1'. Why?", he: "EXPLAIN ANALYZE מראה Workers Planned: 4 ו-Workers Launched: 1. למה?" },
+      options: [
+        { en: "The table is too small", he: "הטבלה קטנה מדי" },
+        { en: "The parallel worker budget (max_parallel_workers / max_worker_processes) was mostly in use", he: "התקציב של parallel workers (max_parallel_workers או max_worker_processes) היה ברובו בשימוש" },
+        { en: "The query had a syntax error", he: "הייתה שגיאת syntax בשאילתה" },
+        { en: "work_mem is too high", he: "work_mem גבוה מדי" }
+      ],
+      answer: 1,
+      explain: { en: "The planner asked for 4, but at run time only 1 slot was free in the shared pool. The query still runs, just with less parallelism.", he: "ה-planner ביקש 4, אבל בזמן הריצה היה רק מקום אחד פנוי ב-pool המשותף. השאילתה עדיין רצה, רק עם פחות מקביליות." }
+    }
+  ],
+  related: ["staff-postgres-at-scale", "db-query-debugging", "runtime-threads-in-containers", "pr-concurrency-parallelism", "cpu", "redis-deep", "db-managed-cloud"]
+});
+
+INFRA.glossary.push(
+  { term: "SQLOS", track: "data", def: { en: "SQL Server's internal operating-system layer: one scheduler per logical CPU, worker threads bound to tasks, cooperative scheduling, memory and wait tracking.", he: "שכבת מערכת ההפעלה הפנימית של SQL Server: scheduler אחד לכל CPU לוגי, worker threads שנקשרים ל-tasks, תזמון שיתופי, וניהול זיכרון והמתנות." }, lesson: "db-workers-threads-pools" },
+  { term: "THREADPOOL wait", track: "data", aliases: ["THREADPOOL"], def: { en: "A SQL Server wait meaning tasks are queued because every worker thread is busy. Usually caused by blocking chains or heavy parallelism; new logins can time out while CPU is low.", he: "המתנה ב-SQL Server שאומרת ש-tasks בתור כי כל ה-worker threads עסוקים. בדרך כלל נגרמת משרשראות חסימה או ממקביליות כבדה. התחברויות חדשות נכשלות ב-timeout בזמן שה-CPU נמוך." }, lesson: "db-workers-threads-pools" },
+  { term: "MAXDOP", track: "data", def: { en: "Max degree of parallelism in SQL Server: how many schedulers (CPUs) one query may use. Set per server, database or query, together with cost threshold for parallelism.", he: "Max degree of parallelism ב-SQL Server: על כמה schedulers (מעבדים) שאילתה אחת יכולה לרוץ. מוגדר לשרת, למסד נתונים או לשאילתה, יחד עם cost threshold for parallelism." }, lesson: "db-workers-threads-pools" },
+  { term: "max_worker_processes", track: "data", def: { en: "PostgreSQL setting (default 8) that caps all background worker processes, including parallel query workers and extension workers.", he: "הגדרה של PostgreSQL (ברירת מחדל 8) שמגבילה את כל תהליכי ה-background worker, כולל parallel query workers ו-workers של הרחבות." }, lesson: "db-workers-threads-pools" }
+);
+
+// ---------------------------------------------------------------------------
+// X vs Y: confusing pairs, one line each
+INFRA.lessons.push({
+  id: "confusing-pairs-cheatsheet",
+  track: "principal",
+  order: 186,
+  icon: "🔀",
+  level: 1,
+  minutes: 14,
+  title: {
+    en: "X vs Y: 40 Confusing Pairs Explained in One Line Each",
+    he: "X מול Y: 40 זוגות מבלבלים, כל אחד בשורה אחת"
+  },
+  tldr: {
+    en: "Most \"what's the difference between…\" questions have a one-line answer: name the single axis the two differ on, give a picture, then say when you'd pick each. This page is that one line for 40 pairs, with a link to the deep lesson for each.",
+    he: "לרוב השאלות מסוג \"מה ההבדל בין…\" יש תשובה של שורה אחת: מציינים את הציר האחד שבו הם שונים, נותנים תמונה, ואז אומרים מתי בוחרים כל אחד. העמוד הזה הוא השורה הזאת ל-40 זוגות, עם קישור לשיעור המעמיק של כל אחד."
+  },
+  analogy: {
+    en: "Twins in a class photo. You can't tell them apart by staring at the whole picture, but once someone tells you \"the one with the scar on the chin\", you never mix them up again. Every confusing pair has its scar: one detail that separates them. Learn the scar, not the whole face.",
+    he: "תאומים בתמונת מחזור. אם מסתכלים על כל התמונה אי אפשר להבדיל ביניהם, אבל ברגע שמישהו אומר לך \"זה עם הצלקת בסנטר\", אתה לא מתבלבל יותר אף פעם. לכל זוג מבלבל יש צלקת כזאת: פרט אחד שמפריד ביניהם. לומדים את הצלקת, לא את כל הפנים."
+  },
+  sections: [
+    {
+      h: { en: "Running code: how work gets done", he: "הרצת קוד: איך העבודה מתבצעת" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>Concurrency vs parallelism</strong></td><td>Concurrency = many tasks <em>in progress</em> at once (interleaved). Parallelism = many tasks <em>executing</em> at the same instant (needs several cores).</td><td>One cook juggling 3 pans vs 3 cooks each at a pan</td><td><a href="#/lesson/pr-concurrency-parallelism">Concurrency vs parallelism</a></td></tr>
+<tr><td><strong>Process vs thread</strong></td><td>A process has its own memory; threads share their process's memory. A crash or leak in one thread hits all of them.</td><td>Separate apartments vs roommates sharing one kitchen</td><td><a href="#/lesson/processes-linux">Processes &amp; signals</a></td></tr>
+<tr><td><strong>Sync vs async</strong></td><td>Sync: the caller waits for the answer. Async: the caller moves on and gets the answer later (callback, future, queue).</td><td>A phone call vs a text message</td><td><a href="#/lesson/arch-sync-vs-async">Sync vs async</a></td></tr>
+<tr><td><strong>Blocking vs non-blocking</strong></td><td>About one call: blocking parks the thread until I/O is done; non-blocking returns at once ("not ready yet") so the thread can do other work.</td><td>Waiting at the counter vs taking a buzzer and sitting down</td><td><a href="#/lesson/linux-epoll-iouring">epoll &amp; io_uring</a></td></tr>
+<tr><td><strong>CPU-bound vs I/O-bound</strong></td><td>CPU-bound is limited by computing (more cores help). I/O-bound is limited by waiting on disk/network (more concurrency helps).</td><td>A chef chopping vs a chef waiting for the oven</td><td><a href="#/lesson/cpu">CPU</a></td></tr>
+<tr><td><strong>Multithreading vs multiprocessing</strong></td><td>Threads share memory and are cheap; processes are isolated and get around Python's GIL for CPU work.</td><td>One team in one room vs several teams in separate buildings</td><td><a href="#/lesson/py-gil-free-threading">GIL &amp; multiprocessing</a></td></tr>
+<tr><td><strong>Event loop vs thread pool</strong></td><td>Event loop: one thread juggles thousands of waiting I/O tasks. Thread pool: N threads, each runs one task at a time.</td><td>One waiter for many tables vs one waiter per table</td><td><a href="#/lesson/pr-event-loop">The event loop</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>Concurrency מול parallelism</strong></td><td>Concurrency אומר הרבה משימות <em>בתהליך</em> באותו זמן, לסירוגין. Parallelism אומר הרבה משימות <em>רצות</em> באותו רגע ממש, וזה דורש כמה ליבות.</td><td>טבח אחד שמתמרן בין 3 מחבתות, מול 3 טבחים שכל אחד ליד מחבת</td><td><a href="#/lesson/pr-concurrency-parallelism">Concurrency מול parallelism</a></td></tr>
+<tr><td><strong>Process מול thread</strong></td><td>ל-process יש זיכרון משלו. Threads חולקים את הזיכרון של ה-process שלהם, אז קריסה או דליפה ב-thread אחד פוגעת בכולם.</td><td>דירות נפרדות מול שותפים שחולקים מטבח אחד</td><td><a href="#/lesson/processes-linux">Processes ו-signals</a></td></tr>
+<tr><td><strong>Sync מול async</strong></td><td>ב-sync מי שקורא מחכה לתשובה. ב-async הוא ממשיך הלאה ומקבל את התשובה אחר כך (callback, future או תור).</td><td>שיחת טלפון מול הודעת טקסט</td><td><a href="#/lesson/arch-sync-vs-async">Sync מול async</a></td></tr>
+<tr><td><strong>Blocking מול non-blocking</strong></td><td>מדובר בקריאה אחת: blocking עוצר את ה-thread עד שה-I/O נגמר. Non-blocking חוזר מיד עם \"עוד לא מוכן\", וה-thread חופשי לעבודה אחרת.</td><td>לחכות ליד הדלפק מול לקחת זמזם ולשבת</td><td><a href="#/lesson/linux-epoll-iouring">epoll ו-io_uring</a></td></tr>
+<tr><td><strong>CPU-bound מול I/O-bound</strong></td><td>CPU-bound מוגבל בחישוב, ועוד ליבות עוזרות. I/O-bound מוגבל בהמתנה לדיסק או לרשת, ועוד concurrency עוזר.</td><td>טבח שחותך מול טבח שמחכה לתנור</td><td><a href="#/lesson/cpu">CPU</a></td></tr>
+<tr><td><strong>Multithreading מול multiprocessing</strong></td><td>Threads חולקים זיכרון וזולים. Processes מבודדים, ועוקפים את ה-GIL של Python בעבודת CPU.</td><td>צוות אחד בחדר אחד מול כמה צוותים בבניינים נפרדים</td><td><a href="#/lesson/py-gil-free-threading">GIL ו-multiprocessing</a></td></tr>
+<tr><td><strong>Event loop מול thread pool</strong></td><td>Event loop: thread אחד מתמרן אלפי משימות שמחכות ל-I/O. Thread pool: N threads, וכל אחד מריץ משימה אחת בכל פעם.</td><td>מלצר אחד להרבה שולחנות מול מלצר לכל שולחן</td><td><a href="#/lesson/pr-event-loop">ה-event loop</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "Performance: how fast, how much, how full", he: "ביצועים: כמה מהר, כמה הרבה, כמה מלא" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>Throughput vs capacity</strong></td><td>Throughput = work actually done per second right now. Capacity = the most it can do per second while still meeting its SLO.</td><td>Cars passing per hour today vs the most the road carries before jamming</td><td><a href="#/lesson/perf-throughput-capacity-latency">Throughput, capacity, latency</a></td></tr>
+<tr><td><strong>Latency vs bandwidth</strong></td><td>Latency = how long one item takes to arrive. Bandwidth = how many items fit through per second. A fat pipe can still be slow.</td><td>Length of the highway vs number of lanes</td><td><a href="#/lesson/latency-numbers">Latency numbers</a></td></tr>
+<tr><td><strong>Average vs p99</strong></td><td>The average hides the slow tail; p99 = the time 99% of requests beat. Users feel the tail.</td><td>"Average commute 20 min" vs "1 day in 100 it takes 2 hours"</td><td><a href="#/lesson/staff-queueing-tail-latency">Tail latency</a></td></tr>
+<tr><td><strong>Scale up vs scale out</strong></td><td>Up (vertical) = a bigger machine. Out (horizontal) = more machines. Up is simple but has a ceiling; out needs stateless design.</td><td>A bigger truck vs more trucks</td><td><a href="#/lesson/arch-scaling">Scaling</a></td></tr>
+<tr><td><strong>Utilization vs saturation</strong></td><td>Utilization = % of time the resource is busy. Saturation = work waiting in line because it is busy. Saturation is what hurts latency.</td><td>The cashier is busy vs the line behind the cashier</td><td><a href="#/lesson/obs-golden-signals">Golden signals &amp; USE</a></td></tr>
+<tr><td><strong>Cold vs warm cache</strong></td><td>Cold = empty after a restart or deploy, so every request misses and hits the DB. Warm = filled with the hot keys.</td><td>An empty fridge after a trip vs a stocked one</td><td><a href="#/lesson/arch-caching">Caching</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>Throughput מול capacity</strong></td><td>Throughput הוא כמה עבודה באמת נעשית בשנייה עכשיו. Capacity הוא המקסימום בשנייה שהמערכת עושה ועדיין עומדת ב-SLO.</td><td>כמה מכוניות עוברות בשעה היום, מול כמה הכביש מעביר לפני שנוצר פקק</td><td><a href="#/lesson/perf-throughput-capacity-latency">Throughput, capacity ו-latency</a></td></tr>
+<tr><td><strong>Latency מול bandwidth</strong></td><td>Latency הוא כמה זמן לוקח לפריט אחד להגיע. Bandwidth הוא כמה פריטים עוברים בשנייה. גם צינור רחב יכול להיות איטי.</td><td>האורך של הכביש מול מספר הנתיבים</td><td><a href="#/lesson/latency-numbers">מספרי latency</a></td></tr>
+<tr><td><strong>ממוצע מול p99</strong></td><td>הממוצע מסתיר את הזנב האיטי. p99 הוא הזמן ש-99% מהבקשות מהירות ממנו, והמשתמשים מרגישים את הזנב.</td><td>\"נסיעה ממוצעת של 20 דקות\" מול \"פעם ב-100 ימים זה לוקח שעתיים\"</td><td><a href="#/lesson/staff-queueing-tail-latency">Tail latency</a></td></tr>
+<tr><td><strong>Scale up מול scale out</strong></td><td>Up (אנכי) זה מכונה גדולה יותר. Out (אופקי) זה יותר מכונות. Up פשוט אבל יש לו תקרה, ו-out דורש תכנון stateless.</td><td>משאית גדולה יותר מול עוד משאיות</td><td><a href="#/lesson/arch-scaling">Scaling</a></td></tr>
+<tr><td><strong>Utilization מול saturation</strong></td><td>Utilization הוא אחוז הזמן שהמשאב עסוק. Saturation הוא העבודה שמחכה בתור כי הוא עסוק, וזה מה שפוגע ב-latency.</td><td>הקופאי עסוק, מול התור שמאחורי הקופאי</td><td><a href="#/lesson/obs-golden-signals">Golden signals ו-USE</a></td></tr>
+<tr><td><strong>Cache קר מול cache חם</strong></td><td>קר הוא ריק אחרי restart או deploy, אז כל בקשה מפספסת ופוגעת ב-DB. חם כבר מלא במפתחות הפופולריים.</td><td>מקרר ריק אחרי חופשה מול מקרר מלא</td><td><a href="#/lesson/arch-caching">Caching</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "Messaging: queues, topics, streams and Azure's four services", he: "הודעות: תורים, topics, streams וארבעת השירותים של Azure" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>Queue vs topic vs stream</strong></td><td>Queue: each message goes to one worker, then is deleted. Topic (pub/sub): every subscriber gets a copy. Stream (log): messages are kept, each reader tracks its own position and can replay.</td><td>A to-do pile vs a newsletter vs a recorded TV channel</td><td><a href="#/lesson/pr-queue-kinds">Kinds of queues</a></td></tr>
+<tr><td><strong>RabbitMQ vs Kafka</strong></td><td>RabbitMQ: a smart broker that routes messages to queues and deletes them on ack. Kafka: a partitioned log that keeps messages for days so many groups can read and replay them.</td><td>A post office sorting letters vs a library keeping every newspaper</td><td><a href="#/lesson/arch-brokers">Brokers</a></td></tr>
+<tr><td><strong>Message vs event vs command</strong></td><td>Command: "do this" (one handler, may be refused). Event: "this happened" (any number of listeners, a fact). Message: the envelope that carries either.</td><td>"Please pay the bill" vs "The bill was paid" vs the envelope</td><td><a href="#/lesson/cloud-event-services">Cloud eventing</a></td></tr>
+<tr><td><strong>Push vs pull</strong></td><td>Push: the broker sends to the consumer (fast, but can overwhelm it). Pull: the consumer asks when it's ready (natural backpressure).</td><td>Mail through the slot vs picking up at the post office</td><td><a href="#/lesson/pr-queue-kinds">Kinds of queues</a></td></tr>
+<tr><td><strong>At-most / at-least / exactly-once</strong></td><td>At-most: may lose, never duplicates. At-least: never loses, may duplicate. Exactly-once in practice = at-least-once + idempotent processing.</td><td>Shout once vs repeat until you hear "got it" vs repeat, and the listener ignores repeats</td><td><a href="#/lesson/staff-exactly-once">Exactly-once</a></td></tr>
+<tr><td><strong>Service Bus vs Event Grid vs Event Hubs vs IoT Hub</strong></td><td>Service Bus: enterprise queue for commands. Event Grid: push router for "something happened" notifications. Event Hubs: high-volume stream (Kafka-like). IoT Hub: Event Hubs plus device identity and cloud-to-device control.</td><td>Registered mail vs a doorbell vs a conveyor belt vs a conveyor belt with a badge reader and a walkie-talkie</td><td><a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure messaging compared</a></td></tr>
+<tr><td><strong>Broker queue vs a queue table in the DB</strong></td><td>A DB queue (SQL Server Service Broker, Postgres <code>SKIP LOCKED</code>) commits in the same transaction as your data, with no new infra. A broker scales further and supports fan-out and replay.</td><td>A notes tray on your own desk vs a central mail room</td><td><a href="#/lesson/db-native-queues-service-broker">Queues inside the DB</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>Queue מול topic מול stream</strong></td><td>Queue: כל הודעה הולכת ל-worker אחד ונמחקת. Topic (pub/sub): כל מנוי מקבל עותק. Stream (log): ההודעות נשמרות, כל קורא זוכר איפה הוא, ואפשר לקרוא שוב.</td><td>ערימת משימות מול ניוזלטר מול ערוץ טלוויזיה מוקלט</td><td><a href="#/lesson/pr-queue-kinds">סוגי תורים</a></td></tr>
+<tr><td><strong>RabbitMQ מול Kafka</strong></td><td>RabbitMQ הוא broker חכם שמנתב הודעות לתורים ומוחק אותן אחרי ack. Kafka הוא log מחולק ל-partitions ששומר הודעות ימים, כך שהרבה קבוצות קוראות ויכולות לקרוא שוב.</td><td>סניף דואר שממיין מכתבים מול ספרייה ששומרת כל עיתון</td><td><a href="#/lesson/arch-brokers">Brokers</a></td></tr>
+<tr><td><strong>Message מול event מול command</strong></td><td>Command: \"תעשה את זה\", יש handler אחד והוא יכול לסרב. Event: \"זה קרה\", עובדה שכל מספר של מאזינים מקבל. Message: המעטפה שנושאת כל אחד מהם.</td><td>\"תשלם בבקשה את החשבון\" מול \"החשבון שולם\" מול המעטפה</td><td><a href="#/lesson/cloud-event-services">שירותי אירועים בענן</a></td></tr>
+<tr><td><strong>Push מול pull</strong></td><td>Push: ה-broker שולח לצרכן, מהיר אבל יכול להציף אותו. Pull: הצרכן מבקש כשהוא מוכן, וזה backpressure טבעי.</td><td>דואר שנכנס דרך החריץ בדלת מול איסוף מסניף הדואר</td><td><a href="#/lesson/pr-queue-kinds">סוגי תורים</a></td></tr>
+<tr><td><strong>At-most, at-least ו-exactly-once</strong></td><td>At-most: יכול לאבד, אף פעם לא כפול. At-least: אף פעם לא מאבד, יכול להכפיל. Exactly-once בפועל הוא at-least-once ועוד עיבוד idempotent.</td><td>לצעוק פעם אחת, מול לחזור עד ששומעים \"קיבלתי\", מול לחזור והשומע מתעלם מחזרות</td><td><a href="#/lesson/staff-exactly-once">Exactly-once</a></td></tr>
+<tr><td><strong>Service Bus, Event Grid, Event Hubs ו-IoT Hub</strong></td><td>Service Bus: תור ארגוני לפקודות. Event Grid: נתב push להתראות \"משהו קרה\". Event Hubs: stream בנפח גבוה, בסגנון Kafka. IoT Hub: כמו Event Hubs ועוד זהות לכל מכשיר ושליטה מהענן למכשיר.</td><td>דואר רשום, פעמון בדלת, מסוע, ומסוע עם קורא תגים ומכשיר קשר</td><td><a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">השוואת שירותי ההודעות של Azure</a></td></tr>
+<tr><td><strong>תור ב-broker מול טבלת תור ב-DB</strong></td><td>תור בתוך ה-DB (Service Broker של SQL Server, או <code>SKIP LOCKED</code> ב-Postgres) נכנס לאותה טרנזקציה עם הדאטה שלך, בלי תשתית חדשה. Broker גדל רחוק יותר ותומך ב-fan-out וב-replay.</td><td>מגש פתקים על השולחן שלך מול חדר דואר מרכזי</td><td><a href="#/lesson/db-native-queues-service-broker">תורים בתוך ה-DB</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "Data: copies, splits, locks and the two meanings of \"consistency\"", he: "דאטה: עותקים, חלוקות, נעילות ושתי המשמעויות של consistency" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>Replication vs backup</strong></td><td>Replication copies every change live, including your mistakes (a <code>DROP TABLE</code> reaches the replica in milliseconds). A backup is a frozen point in time you can go back to.</td><td>A mirror vs a photo album</td><td><a href="#/lesson/db-backups">Backups &amp; PITR</a></td></tr>
+<tr><td><strong>Sharding vs partitioning vs replication</strong></td><td>Partitioning splits one table into pieces on one server. Sharding splits data across servers (each holds a different part). Replication puts the <em>same</em> data on several servers.</td><td>Folders in one drawer vs drawers in different rooms vs photocopies of the same drawer</td><td><a href="#/lesson/db-partitioning">Partitioning vs sharding</a></td></tr>
+<tr><td><strong>Optimistic vs pessimistic locking</strong></td><td>Pessimistic: lock first, then change (<code>SELECT … FOR UPDATE</code>). Optimistic: change, and at commit check nobody else did (version column, CAS); retry on conflict.</td><td>Locking the bathroom door vs knocking and hoping it's free</td><td><a href="#/lesson/atomics-optimistic-concurrency">Optimistic concurrency</a></td></tr>
+<tr><td><strong>OLTP vs OLAP</strong></td><td>OLTP: many tiny reads/writes of single rows (orders, logins), row storage. OLAP: few huge scans over many rows (reports), columnar storage.</td><td>A cash register vs the year-end accountant</td><td><a href="#/lesson/db-olap-columnar">OLAP &amp; columnar</a></td></tr>
+<tr><td><strong>ACID vs BASE</strong></td><td>ACID: every transaction is all-or-nothing and immediately consistent. BASE: basically available, the replicas agree <em>eventually</em>.</td><td>A bank transfer vs a social-media like counter</td><td><a href="#/lesson/db-transactions">Transactions</a></td></tr>
+<tr><td><strong>"C" in CAP vs "C" in ACID</strong></td><td>CAP's C = every replica returns the latest write (linearizability). ACID's C = a transaction never breaks your rules (constraints, foreign keys). Different words, same letter.</td><td>"Everyone sees the same scoreboard" vs "nobody scores an illegal goal"</td><td><a href="#/lesson/pr-cap-pacelc">CAP &amp; PACELC</a></td></tr>
+<tr><td><strong>DB connection vs DB worker</strong></td><td>A connection is a client session (often idle). A worker is the process/thread that actually executes a query. 1,000 connections can share 50 busy workers.</td><td>Customers in the restaurant vs cooks in the kitchen</td><td><a href="#/lesson/db-workers-threads-pools">Workers inside databases</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>Replication מול backup</strong></td><td>Replication מעתיק כל שינוי בזמן אמת, כולל הטעויות שלך: <code>DROP TABLE</code> מגיע ל-replica תוך מילישניות. Backup הוא נקודה קפואה בזמן שאפשר לחזור אליה.</td><td>מראה מול אלבום תמונות</td><td><a href="#/lesson/db-backups">Backups ו-PITR</a></td></tr>
+<tr><td><strong>Sharding, partitioning ו-replication</strong></td><td>Partitioning מחלק טבלה אחת לחלקים על שרת אחד. Sharding מחלק את הדאטה בין שרתים, וכל אחד מחזיק חלק אחר. Replication שם את <em>אותו</em> דאטה על כמה שרתים.</td><td>תיקיות במגירה אחת, מול מגירות בחדרים שונים, מול צילומים של אותה מגירה</td><td><a href="#/lesson/db-partitioning">Partitioning מול sharding</a></td></tr>
+<tr><td><strong>נעילה אופטימית מול פסימית</strong></td><td>פסימית: קודם נועלים ואז משנים (<code>SELECT … FOR UPDATE</code>). אופטימית: משנים, וב-commit בודקים שאף אחד אחר לא שינה (עמודת version או CAS), ובהתנגשות מנסים שוב.</td><td>לנעול את דלת השירותים מול לדפוק ולקוות שפנוי</td><td><a href="#/lesson/atomics-optimistic-concurrency">Optimistic concurrency</a></td></tr>
+<tr><td><strong>OLTP מול OLAP</strong></td><td>OLTP: הרבה קריאות וכתיבות קטנות של שורה בודדת (הזמנות, התחברויות), אחסון לפי שורות. OLAP: מעט סריקות ענקיות על הרבה שורות (דוחות), אחסון לפי עמודות.</td><td>קופה רושמת מול רואה החשבון בסוף השנה</td><td><a href="#/lesson/db-olap-columnar">OLAP ואחסון עמודות</a></td></tr>
+<tr><td><strong>ACID מול BASE</strong></td><td>ACID: כל טרנזקציה היא הכל או כלום, ועקבית מיד. BASE: זמין כמעט תמיד, וה-replicas מסכימים <em>בסוף</em>.</td><td>העברה בנקאית מול מונה לייקים ברשת חברתית</td><td><a href="#/lesson/db-transactions">טרנזקציות</a></td></tr>
+<tr><td><strong>ה-C של CAP מול ה-C של ACID</strong></td><td>ב-CAP זה אומר שכל replica מחזיר את הכתיבה האחרונה (linearizability). ב-ACID זה אומר שטרנזקציה אף פעם לא שוברת את החוקים שלך (constraints, foreign keys). אותה אות, מילים שונות.</td><td>\"כולם רואים את אותו לוח תוצאות\" מול \"אף אחד לא מבקיע גול לא חוקי\"</td><td><a href="#/lesson/pr-cap-pacelc">CAP ו-PACELC</a></td></tr>
+<tr><td><strong>חיבור ל-DB מול worker של DB</strong></td><td>חיבור הוא session של לקוח, והרבה פעמים הוא בטל. Worker הוא ה-process או ה-thread שבאמת מריץ query. 1,000 חיבורים יכולים לחלוק 50 workers עסוקים.</td><td>הסועדים במסעדה מול הטבחים במטבח</td><td><a href="#/lesson/db-workers-threads-pools">Workers בתוך מסדי נתונים</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "Reliability: staying up and coming back", he: "אמינות: להישאר למעלה ולחזור" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>HA vs DR</strong></td><td>High availability survives a small failure (a node, an AZ) automatically, in seconds. Disaster recovery brings you back after a big one (a region, ransomware, a deleted DB), in minutes to hours.</td><td>A spare tire vs a tow truck and a rental car</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
+<tr><td><strong>RPO vs RTO</strong></td><td>RPO = how much data you may lose (time since the last good copy). RTO = how long you may be down. One looks back, the other forward.</td><td>"How many pages of my essay are gone?" vs "How long until I can type again?"</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
+<tr><td><strong>SLI vs SLO vs SLA</strong></td><td>SLI: the measurement (% requests under 300 ms). SLO: your internal target (99.9% over 28 days). SLA: the contract with a penalty, set looser than the SLO.</td><td>The speedometer vs your own speed rule vs the speeding ticket</td><td><a href="#/lesson/rel-sli-slo-sla">SLI vs SLO vs SLA</a></td></tr>
+<tr><td><strong>Failover vs failback</strong></td><td>Failover moves traffic to the standby when the primary fails. Failback moves it back once the primary is healthy and re-synced, a planned and often riskier step.</td><td>Taking the detour vs returning to the fixed road</td><td><a href="#/lesson/dns-failover-in-practice">DNS failover</a></td></tr>
+<tr><td><strong>Retries vs idempotency</strong></td><td>Retries resend after a failure. Idempotency makes it safe to receive the same request twice. Retries without idempotency create double charges.</td><td>Pressing the elevator button again vs the elevator not coming twice</td><td><a href="#/lesson/pr-idempotency">Idempotency</a></td></tr>
+<tr><td><strong>Circuit breaker vs rate limiter</strong></td><td>A circuit breaker protects <em>you</em> from a sick dependency (stop calling it for a while). A rate limiter protects <em>a service</em> from too many callers (reject above N/s).</td><td>The fuse in your house vs the bouncer at the club door</td><td><a href="#/lesson/arch-resilience">Resilience patterns</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>HA מול DR</strong></td><td>High availability שורד תקלה קטנה (node או AZ) אוטומטית, תוך שניות. Disaster recovery מחזיר אותך אחרי תקלה גדולה (region, ransomware, DB שנמחק), תוך דקות עד שעות.</td><td>גלגל רזרבי מול גרר ורכב שכור</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
+<tr><td><strong>RPO מול RTO</strong></td><td>RPO הוא כמה דאטה מותר לאבד, כלומר הזמן מאז העותק הטוב האחרון. RTO הוא כמה זמן מותר להיות למטה. אחד מסתכל אחורה, השני קדימה.</td><td>\"כמה עמודים מהעבודה שלי נמחקו?\" מול \"עוד כמה זמן אני חוזר להקליד?\"</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
+<tr><td><strong>SLI, SLO ו-SLA</strong></td><td>SLI הוא המדידה (אחוז הבקשות מתחת ל-300 ms). SLO הוא היעד הפנימי שלך (99.9% ב-28 יום). SLA הוא החוזה עם קנס, והוא מוגדר רופף יותר מה-SLO.</td><td>מד המהירות, מול הכלל שקבעת לעצמך, מול הדו\"ח על מהירות</td><td><a href="#/lesson/rel-sli-slo-sla">SLI, SLO ו-SLA</a></td></tr>
+<tr><td><strong>Failover מול failback</strong></td><td>Failover מעביר את התעבורה ל-standby כשה-primary נופל. Failback מחזיר אותה כשה-primary בריא ומסונכרן שוב, וזה צעד מתוכנן שהרבה פעמים מסוכן יותר.</td><td>לנסוע בעקיפה מול לחזור לכביש אחרי שתוקן</td><td><a href="#/lesson/dns-failover-in-practice">DNS failover</a></td></tr>
+<tr><td><strong>Retries מול idempotency</strong></td><td>Retries שולחים שוב אחרי כישלון. Idempotency הופך את זה לבטוח לקבל את אותה בקשה פעמיים. Retries בלי idempotency יוצרים חיוב כפול.</td><td>ללחוץ שוב על כפתור המעלית, מול מעלית שלא מגיעה פעמיים</td><td><a href="#/lesson/pr-idempotency">Idempotency</a></td></tr>
+<tr><td><strong>Circuit breaker מול rate limiter</strong></td><td>Circuit breaker מגן <em>עליך</em> מתלות חולה: מפסיקים לקרוא לה לזמן מה. Rate limiter מגן על <em>שירות</em> מיותר מדי קוראים: דוחים מעל N בשנייה.</td><td>הפקק החשמלי בבית מול הסלקטור בכניסה למועדון</td><td><a href="#/lesson/arch-resilience">Resilience patterns</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "Network & security: who talks to whom, and who is allowed", he: "רשת ואבטחה: מי מדבר עם מי, ולמי מותר" },
+      body: {
+        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+<tr><td><strong>L4 vs L7 load balancer</strong></td><td>L4 forwards TCP/UDP by IP and port, without reading the content. L7 reads HTTP and routes by path, header or host, and can run a WAF.</td><td>A mail sorter reading only the zip code vs one who opens the letter</td><td><a href="#/lesson/net-load-balancing">Load balancing</a></td></tr>
+<tr><td><strong>Forward vs reverse proxy</strong></td><td>A forward proxy acts for the <em>clients</em> (corporate egress, hides who browses). A reverse proxy acts for the <em>servers</em> (nginx, CDN, hides the backends).</td><td>Your personal assistant vs a company's receptionist</td><td><a href="#/lesson/net-proxies-cdn">Proxies &amp; CDNs</a></td></tr>
+<tr><td><strong>Authentication vs authorization</strong></td><td>AuthN = who are you (password, token, certificate). AuthZ = what may you do (roles, policies). 401 vs 403.</td><td>Showing your ID at the door vs the wristband saying which rooms you may enter</td><td><a href="#/lesson/pr-auth">AuthN &amp; AuthZ</a></td></tr>
+<tr><td><strong>Encryption at rest vs in transit</strong></td><td>At rest protects stored data (disks, backups, S3) with keys in a KMS. In transit protects data on the wire (TLS). You need both.</td><td>A safe in the bank vs an armored truck</td><td><a href="#/lesson/crypto-encryption-practice">Encryption in practice</a></td></tr>
+<tr><td><strong>TLS vs mTLS</strong></td><td>TLS: only the server proves who it is. mTLS: the client presents a certificate too, so both sides are verified (service-to-service, B2B).</td><td>The shop shows its license vs both the shop and the customer show ID</td><td><a href="#/lesson/net-http-tls">HTTP &amp; TLS</a></td></tr>
+<tr><td><strong>Stateful vs stateless firewall</strong></td><td>Stateful (AWS Security Group) remembers a connection, so replies are allowed automatically. Stateless (NACL) checks each packet alone, so you must open the return ports too.</td><td>A guard who remembers who went out vs one who checks every person both ways</td><td><a href="#/lesson/net-firewalls">Firewalls</a></td></tr>
+<tr><td><strong>NAT gateway vs internet gateway</strong></td><td>Internet gateway: two-way internet for resources with public IPs. NAT gateway: private resources can go <em>out</em>, but nobody can start a connection <em>in</em>.</td><td>The building's front door vs a one-way exit turnstile</td><td><a href="#/lesson/net-vpc">VPC</a></td></tr>
+</table>`,
+        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+<tr><td><strong>Load balancer ב-L4 מול L7</strong></td><td>L4 מעביר TCP או UDP לפי IP ופורט, בלי לקרוא את התוכן. L7 קורא HTTP, מנתב לפי path, header או host, ויכול להפעיל WAF.</td><td>ממיין דואר שקורא רק את המיקוד, מול אחד שפותח את המכתב</td><td><a href="#/lesson/net-load-balancing">Load balancing</a></td></tr>
+<tr><td><strong>Forward proxy מול reverse proxy</strong></td><td>Forward proxy פועל בשם <em>הלקוחות</em>: יציאה ארגונית לאינטרנט, מסתיר מי גולש. Reverse proxy פועל בשם <em>השרתים</em>: nginx או CDN, מסתיר את ה-backends.</td><td>העוזר האישי שלך מול פקידת הקבלה של חברה</td><td><a href="#/lesson/net-proxies-cdn">Proxies ו-CDN</a></td></tr>
+<tr><td><strong>Authentication מול authorization</strong></td><td>AuthN הוא מי אתה (סיסמה, token, תעודה). AuthZ הוא מה מותר לך לעשות (roles, policies). זה ההבדל בין 401 ל-403.</td><td>להראות תעודה בכניסה, מול הצמיד שאומר לאילו חדרים מותר לך להיכנס</td><td><a href="#/lesson/pr-auth">AuthN ו-AuthZ</a></td></tr>
+<tr><td><strong>הצפנה at rest מול in transit</strong></td><td>At rest מגנה על דאטה שמור (דיסקים, backups, S3) עם מפתחות ב-KMS. In transit מגנה על דאטה בדרך, ברשת (TLS). צריך את שניהם.</td><td>כספת בבנק מול רכב משוריין</td><td><a href="#/lesson/crypto-encryption-practice">הצפנה בפועל</a></td></tr>
+<tr><td><strong>TLS מול mTLS</strong></td><td>ב-TLS רק השרת מוכיח מי הוא. ב-mTLS גם הלקוח מציג תעודה, כך ששני הצדדים מאומתים (בין שירותים, B2B).</td><td>החנות מציגה רישיון, מול החנות והלקוח שניהם מציגים תעודה</td><td><a href="#/lesson/net-http-tls">HTTP ו-TLS</a></td></tr>
+<tr><td><strong>Firewall עם state מול בלי state</strong></td><td>עם state (Security Group ב-AWS) זוכר את החיבור, אז התשובות מותרות אוטומטית. בלי state (NACL) בודק כל packet לבד, אז צריך לפתוח גם את הפורטים של התשובה.</td><td>שומר שזוכר מי יצא, מול שומר שבודק כל אדם בשני הכיוונים</td><td><a href="#/lesson/net-firewalls">Firewalls</a></td></tr>
+<tr><td><strong>NAT gateway מול internet gateway</strong></td><td>Internet gateway: אינטרנט דו-כיווני למשאבים עם IP ציבורי. NAT gateway: משאבים פרטיים יכולים לצאת <em>החוצה</em>, אבל אף אחד לא יכול לפתוח חיבור <em>פנימה</em>.</td><td>הדלת הראשית של הבניין מול קרוסלת יציאה חד-כיוונית</td><td><a href="#/lesson/net-vpc">VPC</a></td></tr>
+</table>`
+      }
+    },
+    {
+      h: { en: "How to answer any \"X vs Y\" question", he: "איך עונים על כל שאלה של X מול Y" },
+      body: {
+        en: `<p>Use the same four steps every time. They take about 60 seconds and sound senior.</p>
+<ol>
+<li><strong>Define each in one line.</strong> No history, no jargon chains.</li>
+<li><strong>Name the axis they differ on.</strong> "The difference is <em>where</em> / <em>when</em> / <em>who</em> / <em>how many</em>…". This is the scar on the twin's chin.</li>
+<li><strong>Say when you'd pick each.</strong> Interviewers want judgment, not a dictionary.</li>
+<li><strong>Give one production example</strong>, ideally with a number or a failure you've seen.</li>
+</ol>
+<blockquote>💡 <strong>Worked example: "Concurrency vs parallelism?"</strong><br>
+(1) Concurrency means structuring a program so many tasks are in progress at once; parallelism means actually running several at the same instant on different cores.<br>
+(2) The axis is <em>dealing with</em> many things vs <em>doing</em> many things: concurrency is about design, parallelism is about hardware. You can have concurrency on one core (an event loop) and parallelism without much concurrency (one big matrix split across 8 cores).<br>
+(3) For I/O-bound work, like an API that mostly waits on a database, concurrency is what matters: async or a thread pool keeps thousands of requests in flight. For CPU-bound work, like image resizing, you need parallelism: more cores, processes, or more Pods.<br>
+(4) Example: a Python API pinned at 100% of one core while the node has 8. It was concurrent (asyncio) but not parallel because of the GIL. Running 4 worker processes per Pod (or more Pods) used the other cores and cut p99 latency.</blockquote>`,
+        he: `<p>משתמשים באותם ארבעה צעדים בכל פעם. זה לוקח בערך דקה ונשמע בכיר.</p>
+<ol>
+<li><strong>מגדירים כל אחד בשורה אחת.</strong> בלי היסטוריה ובלי שרשראות של מונחים.</li>
+<li><strong>מציינים את הציר שבו הם שונים.</strong> \"ההבדל הוא <em>איפה</em>, <em>מתי</em>, <em>מי</em> או <em>כמה</em>\". זאת הצלקת בסנטר של התאום.</li>
+<li><strong>אומרים מתי בוחרים כל אחד.</strong> המראיין רוצה שיקול דעת, לא מילון.</li>
+<li><strong>נותנים דוגמה אחת מפרודקשן</strong>, רצוי עם מספר או תקלה שראית.</li>
+</ol>
+<blockquote>💡 <strong>דוגמה מלאה: \"מה ההבדל בין concurrency ל-parallelism?\"</strong><br>
+(1) Concurrency אומר לבנות תוכנית כך שהרבה משימות נמצאות בתהליך באותו זמן. Parallelism אומר באמת להריץ כמה מהן באותו רגע על ליבות שונות.<br>
+(2) הציר הוא <em>להתמודד</em> עם הרבה דברים מול <em>לעשות</em> הרבה דברים: concurrency קשור לתכנון, parallelism קשור לחומרה. אפשר concurrency על ליבה אחת (event loop), ואפשר parallelism כמעט בלי concurrency (מטריצה אחת גדולה שמחולקת על 8 ליבות).<br>
+(3) בעבודה I/O-bound, כמו API שרוב הזמן מחכה ל-DB, מה שחשוב זה concurrency: async או thread pool מחזיקים אלפי בקשות באוויר. בעבודה CPU-bound, כמו הקטנת תמונות, צריך parallelism: עוד ליבות, processes או עוד Pods.<br>
+(4) דוגמה: API ב-Python שתקוע על 100% של ליבה אחת, כשב-node יש 8. הוא היה concurrent (asyncio) אבל לא מקבילי בגלל ה-GIL. הרצה של 4 worker processes בכל Pod (או עוד Pods) ניצלה את שאר הליבות והורידה את ה-p99.</blockquote>`
+      }
+    }
+  ],
+  diagram: `  Any "X vs Y" answer, 60 seconds:
+
+  [1] X = ...      Y = ...          one line each
+        |
+  [2] differ on:  WHERE / WHEN / WHO / HOW MANY / WHAT IS KEPT
+        |
+  [3] pick X when ...   pick Y when ...
+        |
+  [4] production example (a number or an incident)
+
+  concurrency:  core1  A--B--A--C--B--A      (interleaved, one core)
+  parallelism:  core1  A--A--A--A
+                core2  B--B--B--B            (same instant, many cores)
+                core3  C--C--C--C`,
+  handsOn: [
+    { cmd: "python3 -c \"import time,concurrent.futures as f\nn=[3*10**6]*4\nw=lambda x: sum(i*i for i in range(x))\nfor E in (f.ThreadPoolExecutor,f.ProcessPoolExecutor):\n  t=time.time()\n  with E(4) as ex: list(ex.map(w,n))\n  print(E.__name__, round(time.time()-t,2),'s')\"", what: { en: "CPU-bound work with 4 threads vs 4 processes. On standard CPython the thread version is about as slow as running serially (the GIL), the process version is roughly 4x faster on a 4+ core machine. Concurrency vs parallelism in 5 seconds.", he: "עבודת CPU עם 4 threads מול 4 processes. ב-CPython רגיל הגרסה עם threads איטית בערך כמו ריצה סדרתית (בגלל ה-GIL), והגרסה עם processes מהירה בערך פי 4 על מכונה עם 4 ליבות או יותר. Concurrency מול parallelism בחמש שניות." } },
+    { cmd: "nproc && uptime", what: { en: "How many cores you have (the parallelism ceiling) and the load average (runnable + waiting tasks). Load above nproc = saturation: work is queuing.", he: "כמה ליבות יש לך (התקרה של parallelism) ומה ה-load average (משימות שרצות או מחכות). Load מעל nproc אומר saturation: עבודה עומדת בתור." } },
+    { cmd: "top -H -p $(pgrep -n python3)", what: { en: "Show the threads of a process. Many threads but only one near 100% CPU usually means a lock or the GIL: concurrency without parallelism.", he: "מציג את ה-threads של process. הרבה threads אבל רק אחד קרוב ל-100% CPU בדרך כלל אומר נעילה או GIL: concurrency בלי parallelism." } }
+  ],
+  mnemonic: {
+    en: "Find the scar: one axis (where, when, who, how many, what is kept). Define, differ, decide, demo.",
+    he: "מוצאים את הצלקת: ציר אחד (איפה, מתי, מי, כמה, מה נשמר). מגדירים, מבדילים, מחליטים, מדגימים."
+  },
+  pitfalls: [
+    { en: "Answering with two definitions and stopping. The interviewer already knows the definitions; they want the axis and when you'd pick each.", he: "לענות עם שתי הגדרות ולעצור. המראיין כבר מכיר את ההגדרות. הוא רוצה את הציר ומתי בוחרים כל אחד." },
+    { en: "Treating replication as a backup. A replica faithfully copies the bad DELETE or the ransomware encryption; only point-in-time backups let you go back.", he: "להתייחס ל-replication כאל backup. ה-replica מעתיק בנאמנות גם את ה-DELETE השגוי או את ההצפנה של ה-ransomware. רק backups לנקודת זמן מאפשרים לחזור אחורה." },
+    { en: "Mixing the two consistencies. Saying \"Postgres is ACID so it's CP\" confuses constraint consistency with replica consistency; a Postgres with async replicas can serve stale reads.", he: "לערבב בין שני סוגי ה-consistency. להגיד \"Postgres הוא ACID ולכן CP\" מערבב בין עקביות של constraints לבין עקביות בין replicas. Postgres עם replicas אסינכרוניים יכול להחזיר קריאות ישנות." }
+  ],
+  interview: [
+    {
+      q: { en: "What's the difference between throughput and capacity, and why does it matter for on-call?", he: "מה ההבדל בין throughput ל-capacity, ולמה זה חשוב ב-on-call?" },
+      a: { en: "Throughput is what the system is doing now, say 3,000 requests/s. Capacity is the most it can do while still meeting its SLO, say 5,000 requests/s at p99 under 300 ms. The gap is your headroom (40% here). On-call cares because latency explodes as you approach capacity, not linearly: at 90% utilization queues grow fast, so you alert and scale on headroom, not on errors.", he: "Throughput הוא מה שהמערכת עושה עכשיו, נגיד 3,000 בקשות בשנייה. Capacity הוא המקסימום שהיא עושה ועדיין עומדת ב-SLO, נגיד 5,000 בקשות בשנייה עם p99 מתחת ל-300 ms. הפער הוא ה-headroom שלך, כאן 40%. ב-on-call זה חשוב כי ה-latency מתפוצץ כשמתקרבים ל-capacity, ולא באופן ליניארי: ב-90% ניצול התורים גדלים מהר, ולכן מתריעים ועושים scaling לפי headroom, לא לפי שגיאות." }
+    },
+    {
+      q: { en: "RabbitMQ or Kafka for sending password-reset emails? And for clickstream analytics?", he: "RabbitMQ או Kafka לשליחת מיילים של איפוס סיסמה? ומה לגבי clickstream לאנליטיקה?" },
+      a: { en: "Emails are commands: one worker should send each one once, and nobody needs to replay them, so a work queue (RabbitMQ, SQS, Service Bus) fits, with retries and a DLQ. Clickstream is a high-volume stream of events that several teams read independently and may want to reprocess, so Kafka (or Kinesis/Event Hubs) fits: partitions for throughput, retention for replay, a consumer group per team.", he: "מיילים הם commands: worker אחד צריך לשלוח כל אחד פעם אחת, ואף אחד לא צריך לקרוא אותם שוב, אז מתאים work queue (RabbitMQ, SQS, Service Bus) עם retries ו-DLQ. Clickstream הוא stream של אירועים בנפח גבוה שכמה צוותים קוראים בנפרד ואולי ירצו לעבד מחדש, אז מתאים Kafka (או Kinesis, Event Hubs): partitions בשביל throughput, retention בשביל replay, ו-consumer group לכל צוות." }
+    },
+    {
+      q: { en: "You have read replicas in another region. Do you still need backups?", he: "יש לך read replicas ב-region אחר. עדיין צריך backups?" },
+      a: { en: "Yes. Replicas cover HA and part of DR (a region outage), but they replicate logical damage instantly: a bad migration, a DELETE without WHERE, or ransomware. Backups with point-in-time recovery cover that, ideally immutable and in a separate account, and restored regularly so you know the RTO is real.", he: "כן. Replicas מכסים HA וחלק מ-DR (נפילה של region), אבל הם משכפלים נזק לוגי מיד: migration שגויה, DELETE בלי WHERE, או ransomware. Backups עם point-in-time recovery מכסים את זה, רצוי immutable ובחשבון נפרד, ומשחזרים מהם באופן קבוע כדי לדעת שה-RTO אמיתי." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "A Node.js server handles 10,000 open connections on a single core. This is an example of…", he: "שרת Node.js מטפל ב-10,000 חיבורים פתוחים על ליבה אחת. זאת דוגמה ל…" },
+      options: [
+        { en: "Parallelism", he: "Parallelism" },
+        { en: "Concurrency without parallelism", he: "Concurrency בלי parallelism" },
+        { en: "Multiprocessing", he: "Multiprocessing" },
+        { en: "Scale out", he: "Scale out" }
+      ],
+      answer: 1,
+      explain: { en: "One thread interleaves many waiting tasks through an event loop: many things in progress, but only one executes at any instant.", he: "Thread אחד מתמרן בין הרבה משימות שמחכות, דרך event loop: הרבה דברים בתהליך, אבל רק אחד רץ בכל רגע." }
+    },
+    {
+      q: { en: "Your SLO is 99.9% availability; the contract promises customers 99.5% with credits. Which is the SLA?", he: "ה-SLO שלך הוא 99.9% זמינות, והחוזה מבטיח ללקוחות 99.5% עם זיכוי. מה מהם ה-SLA?" },
+      options: [
+        { en: "99.9%, because it's the stricter one", he: "99.9%, כי הוא המחמיר" },
+        { en: "99.5%, the contractual promise with a penalty", he: "99.5%, ההבטחה החוזית עם הקנס" },
+        { en: "Neither; the SLA is the measured success rate", he: "אף אחד מהם. ה-SLA הוא אחוז ההצלחה שנמדד" },
+        { en: "Both are SLAs", he: "שניהם SLA" }
+      ],
+      answer: 1,
+      explain: { en: "The SLA is the external contract and is set looser than the internal SLO, so you get warned before you owe money. The measured rate is the SLI.", he: "ה-SLA הוא החוזה החיצוני, והוא מוגדר רופף יותר מה-SLO הפנימי, כדי שתקבל אזהרה לפני שאתה חייב כסף. האחוז שנמדד הוא ה-SLI." }
+    },
+    {
+      q: { en: "Private EC2 instances must download OS updates but must never accept inbound connections from the internet. What do they route through?", he: "מכונות EC2 פרטיות צריכות להוריד עדכוני מערכת הפעלה, אבל אסור שיקבלו חיבורים נכנסים מהאינטרנט. דרך מה הן מנתבות?" },
+      options: [
+        { en: "An internet gateway with public IPs", he: "Internet gateway עם IP ציבורי" },
+        { en: "A NAT gateway", he: "NAT gateway" },
+        { en: "A reverse proxy", he: "Reverse proxy" },
+        { en: "A stateless NACL only", he: "רק NACL בלי state" }
+      ],
+      answer: 1,
+      explain: { en: "NAT lets private resources start outbound connections and get replies, while nothing on the internet can open a connection to them.", he: "NAT מאפשר למשאבים פרטיים לפתוח חיבורים החוצה ולקבל תשובות, בזמן שאף אחד באינטרנט לא יכול לפתוח אליהם חיבור." }
+    },
+    {
+      q: { en: "Payments are retried after timeouts and some customers are charged twice. What's missing?", he: "תשלומים נשלחים שוב אחרי timeouts, וחלק מהלקוחות מחויבים פעמיים. מה חסר?" },
+      options: [
+        { en: "A circuit breaker", he: "Circuit breaker" },
+        { en: "Idempotency (an idempotency key checked by the server)", he: "Idempotency (מפתח idempotency שהשרת בודק)" },
+        { en: "A higher timeout", he: "Timeout גבוה יותר" },
+        { en: "A rate limiter", he: "Rate limiter" }
+      ],
+      answer: 1,
+      explain: { en: "Retries are fine and necessary; the server must recognize a repeated request and return the first result instead of charging again.", he: "Retries הם בסדר ונחוצים. השרת צריך לזהות בקשה שחוזרת ולהחזיר את התוצאה הראשונה במקום לחייב שוב." }
+    }
+  ],
+  related: ["pr-concurrency-parallelism", "pr-queue-kinds", "arch-brokers", "rel-bcdr", "rel-sli-slo-sla", "pr-cap-pacelc", "net-firewalls", "staff-queueing-tail-latency"]
+});

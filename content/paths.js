@@ -310,6 +310,7 @@ INFRA.paths = INFRA.paths || [];
         [
           s("pr-integration-styles", "Sync, async, webhooks, CDC: pick by coupling and failure mode.", "Sync, async, webhooks, CDC: בוחרים לפי צימוד ומצב כשל."),
           s("pr-queue-kinds", "Work queues, pub/sub and logs are different tools.", "Work queues, pub/sub ו-logs הם כלים שונים."),
+          s("db-native-queues-service-broker", "A queue inside the database: Service Broker, SKIP LOCKED and when to graduate to a broker.", "תור בתוך מסד הנתונים: Service Broker, SKIP LOCKED ומתי לעבור ל-broker אמיתי."),
           s("staff-kafka-deep", "The log that runs half the industry, in depth.", "ה-log שמריץ חצי מהתעשייה, לעומק."),
           s("pr-idempotency", "At-least-once plus idempotency equals effectively once.", "At-least-once ועוד אידמפוטנטיות שווה effectively once."),
           s("staff-exactly-once", "Outbox, CDC and sagas vs 2PC: the full correctness story.", "Outbox, CDC ו-sagas מול 2PC: כל סיפור הנכונות."),
@@ -335,6 +336,7 @@ INFRA.paths = INFRA.paths || [];
           s("pr-event-loop", "How one thread serves 10,000 clients, and how to block it by accident.", "איך thread אחד משרת 10,000 לקוחות, ואיך חוסמים אותו בטעות."),
           s("pr-async-await", "async/await across languages and its traps.", "async/await בשפות שונות והמלכודות שלו."),
           s("pr-race-deadlock", "Races and deadlocks in code and in the database.", "Race conditions ו-deadlocks בקוד וב-database."),
+          s("db-workers-threads-pools", "Workers, threads and pools inside the database: why more connections can be slower.", "Workers, threads ו-pools בתוך מסד הנתונים: למה יותר חיבורים יכולים להיות איטיים יותר."),
           s("pr-garbage-collection", "GC pauses explain p99 spikes that dashboards can't.", "הפסקות GC מסבירות קפיצות p99 שדשבורדים לא מסבירים."),
           s("pr-platforms", "With the internals clear, compare Node, JVM, Go, .NET, Python and Rust fairly.", "כשהקרביים ברורים, משווים בהגינות בין Node, JVM, Go, .NET, Python ו-Rust.")
         ]),
@@ -1078,6 +1080,7 @@ INFRA.paths = INFRA.paths || [];
         [
           s("pr-architect-questions", "The clarifying questions that turn a vague prompt into requirements.", "שאלות הבירור שהופכות שאלה מעורפלת לדרישות."),
           s("pr-sizing", "QPS, storage and server counts on a napkin.", "QPS, אחסון ומספר שרתים על מפית."),
+          s("perf-throughput-capacity-latency", "Throughput, capacity, latency and bandwidth: the words every sizing answer uses.", "Throughput, capacity, latency ו-bandwidth: המילים שכל תשובת sizing משתמשת בהן."),
           s("pr-api-design", "Write the API before the boxes: it pins down what the system must do.", "כותבים את ה-API לפני הקופסאות: הוא קובע מה המערכת חייבת לעשות.")
         ]),
       st("Stage 2 · The building blocks", "שלב 2 · אבני הבניין",
@@ -1121,6 +1124,7 @@ INFRA.paths = INFRA.paths || [];
           s("sd-patterns-catalog", "The patterns you will reach for, in one catalog.", "הדפוסים שתשלוף, בקטלוג אחד."),
           s("sd-interview-deep-dives", "Bottleneck checklist, latency numbers and defending trade-offs.", "Checklist לצווארי בקבוק, מספרי latency והגנה על trade-offs."),
           s("sd-low-level-design", "The object-oriented design round: parking lot, elevator, rate limiter.", "סבב ה-object-oriented design: חניון, מעלית, rate limiter."),
+          s("confusing-pairs-cheatsheet", "40 X-vs-Y questions answered in one line each, with a template for any new one.", "40 שאלות של X מול Y בשורה אחת כל אחת, ותבנית לכל שאלה חדשה."),
           s("staff-interview-loop", "How senior, staff and principal answers are scored.", "איך מנקדים תשובות של senior, staff ו-principal.")
         ])
     ]
