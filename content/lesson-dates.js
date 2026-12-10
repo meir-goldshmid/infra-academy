@@ -26,6 +26,7 @@ INFRA.lessonDates = {
   "ai-platform-paved-road":"2026-11-17",
   "ai-rag-deep":"2026-11-17",
   "ai-security-practice":"2026-11-17",
+  "aks-ingress-egress-ips":"2026-12-10",
   "algo-edit-distance":"2026-11-18",
   "algo-search-ranking":"2026-11-18",
   "algo-similarity-dedup":"2026-11-18",

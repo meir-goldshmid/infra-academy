@@ -4897,3 +4897,291 @@ INFRA.lessons.push({
   ],
   related: ["pr-concurrency-parallelism", "pr-queue-kinds", "arch-brokers", "rel-bcdr", "rel-sli-slo-sla", "pr-cap-pacelc", "net-firewalls", "staff-queueing-tail-latency"]
 });
+
+// ───────────────────────────── AKS IPs in and out ─────────────────────────────
+INFRA.lessons.push({
+  id: "aks-ingress-egress-ips",
+  track: "networking",
+  order: 149,
+  icon: "🚪",
+  level: 2,
+  minutes: 13,
+  title: {
+    en: "AKS IPs In and Out: One Static Inbound IP, Controlled Egress IPs",
+    he: "IP-ים ב-AKS, בכניסה וביציאה: IP סטטי אחד פנימה, IP-ים מבוקרים החוצה"
+  },
+  tldr: {
+    en: "Inbound: one LoadBalancer Service for the Gateway, pinned to a pre-created static IP, and host/path routing behind it. Outbound: the cluster's outboundType decides the IP partners must allowlist: load balancer SNAT, a NAT Gateway, or a firewall via UDR. The inbound IP and the egress IP are almost never the same.",
+    he: "בכניסה: Service אחד מסוג LoadBalancer ל-Gateway, נעוץ ל-IP סטטי שיצרת מראש, ומאחוריו ניתוב לפי host ו-path. ביציאה: ה-outboundType של הקלאסטר קובע איזה IP השותפים צריכים להכניס ל-allowlist: SNAT של ה-Load Balancer, NAT Gateway, או Firewall דרך UDR. ה-IP של הכניסה וה-IP של היציאה כמעט אף פעם לא אותו IP."
+  },
+  analogy: {
+    en: "An office building. Visitors come in through one main entrance with a fixed street address, and the receptionist sends each one to the right floor (that's the Gateway). Mail going out leaves through the mailroom, and the outside world sees the mailroom's return address, not the desk that wrote the letter (that's egress SNAT). A partner who only accepts letters from 'your address' needs the mailroom's address, not the front door's. If one department needs its own return address, it gets its own mailroom.",
+    he: "בניין משרדים. אורחים נכנסים דרך כניסה ראשית אחת עם כתובת קבועה, ופקידת הקבלה שולחת כל אחד לקומה הנכונה: זה ה-Gateway. דואר יוצא עובר דרך חדר הדואר, והעולם רואה את כתובת השולח של חדר הדואר, לא של השולחן שכתב את המכתב: זה SNAT ביציאה. שותף שמקבל מכתבים רק מ\"הכתובת שלכם\" צריך את הכתובת של חדר הדואר, לא של הכניסה הראשית. ומחלקה שצריכה כתובת שולח משלה מקבלת חדר דואר משלה."
+  },
+  sections: [
+    {
+      h: { en: "Inbound: many apps behind one static IP", he: "כניסה: הרבה אפליקציות מאחורי IP סטטי אחד" },
+      body: {
+        en: `<p>Every Service of <code>type: LoadBalancer</code> makes the Azure cloud provider add a frontend IP to the cluster's Azure Load Balancer. Ten apps that way means ten IPs, ten DNS records, ten TLS setups. The pattern that scales:</p>
+<ol>
+<li><strong>One</strong> LoadBalancer Service, only for the Gateway (or Ingress) controller.</li>
+<li>A <strong>static public IP created up front</strong> (Standard SKU), so deleting and recreating the Service doesn't change the address.</li>
+<li>A wildcard DNS record (<code>*.example.com</code>) pointing at that IP.</li>
+<li>Routing by host and path in <code>HTTPRoute</code> objects, TLS terminated at the Gateway.</li>
+</ol>
+<pre>az network public-ip create -g rg-network -n gw-public-ip \\
+  --sku Standard --allocation-method static
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-lb
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gw-public-ip
+    service.beta.kubernetes.io/azure-load-balancer-resource-group: rg-network
+    # internal-only entry instead:
+    # service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local</pre>
+<p><code>spec.loadBalancerIP</code> is deprecated; use the annotations. If the IP lives outside the node resource group, the cluster identity needs permissions on that resource group (Network Contributor is the usual choice), otherwise the Service is stuck with "user supplied IP address was not found".</p>`,
+        he: `<p>כל Service מסוג <code>type: LoadBalancer</code> גורם ל-cloud provider של Azure להוסיף frontend IP ל-Azure Load Balancer של הקלאסטר. עשר אפליקציות כאלה הן עשרה IP-ים, עשר רשומות DNS ועשר הגדרות TLS. התבנית שעובדת בגדול:</p>
+<ol>
+<li>Service <strong>אחד</strong> מסוג LoadBalancer, רק ל-controller של ה-Gateway או ה-Ingress.</li>
+<li><strong>IP ציבורי סטטי שיוצרים מראש</strong> (Standard SKU), כדי שמחיקה ויצירה מחדש של ה-Service לא ישנו את הכתובת.</li>
+<li>רשומת DNS מסוג wildcard (<code>*.example.com</code>) שמצביעה על ה-IP.</li>
+<li>ניתוב לפי host ו-path באובייקטים של <code>HTTPRoute</code>, ו-TLS שמסתיים ב-Gateway.</li>
+</ol>
+<pre>az network public-ip create -g rg-network -n gw-public-ip \\
+  --sku Standard --allocation-method static
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-lb
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gw-public-ip
+    service.beta.kubernetes.io/azure-load-balancer-resource-group: rg-network
+    # internal-only entry instead:
+    # service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local</pre>
+<p>השדה <code>spec.loadBalancerIP</code> הוא deprecated, משתמשים ב-annotations. אם ה-IP נמצא מחוץ ל-node resource group, הזהות של הקלאסטר צריכה הרשאות על ה-resource group הזה (בדרך כלל Network Contributor). בלי זה ה-Service נתקע עם השגיאה <code>user supplied IP address was not found</code>.</p>`
+      }
+    },
+    {
+      h: { en: "externalTrafficPolicy: Cluster vs Local", he: "externalTrafficPolicy: מצב Cluster מול מצב Local" },
+      body: {
+        en: `<table><tr><th></th><th>Cluster (default)</th><th>Local</th></tr>
+<tr><td>Who answers the LB health probe</td><td>Every node</td><td>Only nodes running a Gateway Pod (probe on <code>healthCheckNodePort</code>)</td></tr>
+<tr><td>Client source IP</td><td>Lost: kube-proxy SNATs to the node IP</td><td>Preserved</td></tr>
+<tr><td>Extra hop</td><td>Possible (node without the Pod forwards)</td><td>None</td></tr>
+<tr><td>Spread</td><td>Even across Pods</td><td>Per node, so uneven if Pods are unevenly placed</td></tr></table>
+<p>For a Gateway you almost always want <strong>Local</strong>: rate limiting, WAF rules, geo-blocking and audit logs all need the real client IP. Spread the Gateway Pods with <code>topologySpreadConstraints</code> or anti-affinity so the imbalance stays small.</p>
+<blockquote>💡 Real world: for global traffic, Azure Front Door (with WAF) sits in front and points at the Gateway IP in each region. Then the client IP arrives in <code>X-Forwarded-For</code>, and the Gateway's NSG should only accept the <code>AzureFrontDoor.Backend</code> service tag.</blockquote>`,
+        he: `<table><tr><th></th><th>Cluster (ברירת מחדל)</th><th>Local</th></tr>
+<tr><td>מי עונה ל-health probe של ה-LB</td><td>כל Node</td><td>רק Nodes שרץ עליהם Pod של ה-Gateway (ה-probe על <code>healthCheckNodePort</code>)</td></tr>
+<tr><td>ה-IP של הלקוח</td><td>הולך לאיבוד: kube-proxy עושה SNAT ל-IP של ה-Node</td><td>נשמר</td></tr>
+<tr><td>קפיצה נוספת</td><td>אפשרית (Node בלי ה-Pod מעביר הלאה)</td><td>אין</td></tr>
+<tr><td>פיזור</td><td>שווה בין ה-Pod-ים</td><td>לפי Node, כך שהוא לא שווה אם ה-Pod-ים מפוזרים לא שווה</td></tr></table>
+<p>ל-Gateway כמעט תמיד תרצה <strong>Local</strong>: rate limiting, חוקי WAF, חסימה גיאוגרפית ולוגים של audit צריכים את ה-IP האמיתי של הלקוח. פזר את ה-Pod-ים של ה-Gateway עם <code>topologySpreadConstraints</code> או anti-affinity כדי שחוסר האיזון יישאר קטן.</p>
+<blockquote>💡 מהשטח: בתעבורה גלובלית שמים מלפנים Azure Front Door (עם WAF) שמפנה ל-IP של ה-Gateway בכל region. אז ה-IP של הלקוח מגיע ב-<code>X-Forwarded-For</code>, וה-NSG של ה-Gateway צריך לקבל רק את ה-service tag בשם <code>AzureFrontDoor.Backend</code>.</blockquote>`
+      }
+    },
+    {
+      h: { en: "Egress: outboundType decides your IP", he: "יציאה: ה-outboundType קובע את ה-IP שלך" },
+      body: {
+        en: `<p>A partner says "give us your IP and we'll allowlist it". In AKS the answer comes from the cluster's <code>outboundType</code>:</p>
+<table><tr><th>outboundType</th><th>How Pods reach the internet</th><th>When</th></tr>
+<tr><td><code>loadBalancer</code> (default)</td><td>SNAT through outbound rules of the Standard Load Balancer. Managed IPs or your own IPs / prefix.</td><td>Small clusters. Ports are pre-allocated per node, so heavy egress hits SNAT exhaustion.</td></tr>
+<tr><td><code>managedNATGateway</code> / <code>userAssignedNATGateway</code></td><td>NAT Gateway on the node subnet. 1-16 IPs, 64,512 ports per IP, allocated on demand.</td><td>The common production choice: stable IP, few SNAT problems.</td></tr>
+<tr><td><code>userDefinedRouting</code></td><td>Route table sends <code>0.0.0.0/0</code> to Azure Firewall or an NVA. You egress with the firewall's IP.</td><td>Hub-and-spoke, FQDN filtering, central logging.</td></tr>
+<tr><td><code>none</code> / <code>block</code></td><td>No outbound path set up by AKS (network-isolated clusters; <code>block</code> is preview).</td><td>Air-gapped / private registries only.</td></tr></table>
+<pre>az aks create -g rg-aks -n prod --outbound-type managedNATGateway \\
+  --nat-gateway-managed-outbound-ip-count 1
+
+az aks show -g rg-aks -n prod --query networkProfile.outboundType</pre>
+<p><code>outboundType</code> can now be changed with <code>az aks update --outbound-type</code> for many combinations, but Microsoft warns it changes the egress IP and drops existing connections. Treat it as a maintenance-window change and tell every partner first.</p>
+<blockquote>⚠️ Production tip: with <code>userDefinedRouting</code> and a <em>public</em> Load Balancer for inbound, replies to inbound traffic follow the default route to the firewall and get dropped (asymmetric routing). Either bring inbound through the firewall too (DNAT), or add a route for the firewall's public IP with next hop Internet, as the AKS firewall guide shows.</blockquote>`,
+        he: `<p>שותף אומר "תנו לנו IP ונכניס אותו ל-allowlist". ב-AKS התשובה מגיעה מה-<code>outboundType</code> של הקלאסטר:</p>
+<table><tr><th>outboundType</th><th>איך ה-Pod-ים יוצאים לאינטרנט</th><th>מתי</th></tr>
+<tr><td><code>loadBalancer</code> (ברירת מחדל)</td><td>SNAT דרך outbound rules של ה-Standard Load Balancer. IP-ים מנוהלים, או IP-ים ו-prefix משלך.</td><td>קלאסטרים קטנים. הפורטים מוקצים מראש לכל Node, אז בעומס יציאה גבוה מגיעים ל-SNAT exhaustion.</td></tr>
+<tr><td><code>managedNATGateway</code> / <code>userAssignedNATGateway</code></td><td>NAT Gateway על ה-subnet של ה-Nodes. בין 1 ל-16 IP-ים, 64,512 פורטים לכל IP, בהקצאה לפי צורך.</td><td>הבחירה הנפוצה לפרודקשן: IP יציב ומעט בעיות SNAT.</td></tr>
+<tr><td><code>userDefinedRouting</code></td><td>Route table ששולח <code>0.0.0.0/0</code> ל-Azure Firewall או ל-NVA. יוצאים עם ה-IP של ה-Firewall.</td><td>Hub and spoke, סינון לפי FQDN, לוגים מרכזיים.</td></tr>
+<tr><td><code>none</code> / <code>block</code></td><td>AKS לא מקים שום נתיב יציאה (קלאסטרים מבודדים מהרשת, ו-<code>block</code> עדיין ב-preview).</td><td>רק עם registries פרטיים ובלי אינטרנט.</td></tr></table>
+<pre>az aks create -g rg-aks -n prod --outbound-type managedNATGateway \\
+  --nat-gateway-managed-outbound-ip-count 1
+
+az aks show -g rg-aks -n prod --query networkProfile.outboundType</pre>
+<p>היום אפשר לשנות את ה-<code>outboundType</code> עם <code>az aks update --outbound-type</code> בהרבה צירופים, אבל Microsoft מזהירים שזה משנה את ה-IP של היציאה ומנתק חיבורים קיימים. תתייחס לזה כשינוי בחלון תחזוקה, ותעדכן את כל השותפים לפני.</p>
+<blockquote>⚠️ טיפ לפרודקשן: עם <code>userDefinedRouting</code> ועם Load Balancer <em>ציבורי</em> לכניסה, התשובות לתעבורה הנכנסת הולכות לפי ה-default route ל-Firewall ונזרקות (asymmetric routing). או שמכניסים גם את הכניסה דרך ה-Firewall עם DNAT, או שמוסיפים route ל-IP הציבורי של ה-Firewall עם next hop של Internet, כמו במדריך ה-Firewall של AKS.</blockquote>`
+      }
+    },
+    {
+      h: { en: "One IP, several IPs, or an IP per app", he: "IP אחד, כמה IP-ים, או IP לכל אפליקציה" },
+      body: {
+        en: `<ul>
+<li><strong>Whole cluster, one IP:</strong> NAT Gateway with one public IP, or the firewall. Simple, and enough for about 64K concurrent flows per destination.</li>
+<li><strong>Several IPs:</strong> more IPs mean more ports, but <em>any</em> connection can leave from <em>any</em> of them. The partner must allowlist all of them, so hand over a <strong>public IP prefix</strong> (e.g. a /30 = 4 addresses) instead of loose IPs.</li>
+<li><strong>An IP per app, with node pools:</strong> put a node pool in its own subnet with its own NAT Gateway, and pin the app there with <code>nodeSelector</code> + taints. Works everywhere, but wastes nodes.</li>
+<li><strong>An IP per app, with Static Egress Gateway:</strong> enable it on the cluster, add a node pool in <code>gateway</code> mode, and describe the egress in a <code>StaticGatewayConfiguration</code>. Annotated Pods leave through that pool over a WireGuard tunnel, with the configured prefix as their source IP.</li>
+</ul>
+<pre>az aks update -g rg-aks -n prod --enable-static-egress-gateway
+az aks nodepool add -g rg-aks --cluster-name prod -n egresspay \\
+  --mode gateway --node-count 2 --gateway-prefix-size 30
+
+apiVersion: egressgateway.kubernetes.azure.com/v1alpha1
+kind: StaticGatewayConfiguration
+metadata:
+  name: payments-egress
+  namespace: payments        # Pods must be in the same namespace
+spec:
+  gatewayNodepoolName: egresspay
+  excludeCidrs: [10.0.0.0/8] # in-VNet traffic does not use the gateway
+---
+# in the Deployment's Pod template
+metadata:
+  annotations:
+    kubernetes.azure.com/static-gateway-configuration: payments-egress</pre>
+<p>Limits worth knowing: prefix size /28 to /31 (and as many gateway nodes as IPs), no cluster autoscaler on the gateway pool, not with Azure CNI Pod Subnet or dual-stack, and Kubernetes NetworkPolicies don't apply to traffic routed through the gateway. Existing Pods need a restart to pick up the annotation.</p>`,
+        he: `<ul>
+<li><strong>כל הקלאסטר, IP אחד:</strong> NAT Gateway עם IP ציבורי אחד, או ה-Firewall. פשוט, ומספיק לבערך 64 אלף חיבורים במקביל לכל יעד.</li>
+<li><strong>כמה IP-ים:</strong> יותר IP-ים זה יותר פורטים, אבל <em>כל</em> חיבור יכול לצאת מ<em>כל</em> אחד מהם. השותף צריך להכניס את כולם ל-allowlist, אז תן לו <strong>public IP prefix</strong> (למשל /30, כלומר 4 כתובות) במקום IP-ים בודדים.</li>
+<li><strong>IP לכל אפליקציה, עם node pools:</strong> שמים node pool ב-subnet משלו עם NAT Gateway משלו, ומצמידים אליו את האפליקציה עם <code>nodeSelector</code> ו-taints. עובד בכל מקום, אבל מבזבז Nodes.</li>
+<li><strong>IP לכל אפליקציה, עם Static Egress Gateway:</strong> מפעילים את זה בקלאסטר, מוסיפים node pool במצב <code>gateway</code>, ומתארים את היציאה ב-<code>StaticGatewayConfiguration</code>. Pod-ים עם ה-annotation יוצאים דרך ה-pool הזה במנהרת WireGuard, וה-IP שלהם בחוץ הוא מתוך ה-prefix שהוגדר.</li>
+</ul>
+<pre>az aks update -g rg-aks -n prod --enable-static-egress-gateway
+az aks nodepool add -g rg-aks --cluster-name prod -n egresspay \\
+  --mode gateway --node-count 2 --gateway-prefix-size 30
+
+apiVersion: egressgateway.kubernetes.azure.com/v1alpha1
+kind: StaticGatewayConfiguration
+metadata:
+  name: payments-egress
+  namespace: payments        # Pods must be in the same namespace
+spec:
+  gatewayNodepoolName: egresspay
+  excludeCidrs: [10.0.0.0/8] # in-VNet traffic does not use the gateway
+---
+# in the Deployment's Pod template
+metadata:
+  annotations:
+    kubernetes.azure.com/static-gateway-configuration: payments-egress</pre>
+<p>מגבלות שכדאי להכיר: גודל ה-prefix בין /28 ל-/31 (ומספר Nodes ב-gateway pool כמספר ה-IP-ים לכל היותר), אין cluster autoscaler על ה-pool הזה, לא עובד עם Azure CNI Pod Subnet ולא עם dual-stack, ו-NetworkPolicies של Kubernetes לא חלות על תעבורה שעוברת דרך ה-gateway. Pod-ים קיימים צריכים restart כדי לקבל את ה-annotation.</p>`
+      }
+    },
+    {
+      h: { en: "SNAT exhaustion: the outage everyone meets", he: "SNAT exhaustion: התקלה שכולם פוגשים" },
+      body: {
+        en: `<p><strong>Symptom:</strong> intermittent timeouts or connection failures to <em>external</em> services, mostly under load, while the remote service looks healthy and internal calls are fine.</p>
+<p><strong>Why:</strong> each outbound connection to the same destination IP and port needs its own source port on the egress IP. With <code>outboundType: loadBalancer</code>, AKS pre-allocates a fixed number of ports per node (by default it depends on the backend pool size, as low as 1,024 or fewer per node), so one chatty node runs out while others sit idle. Apps that open a new HTTPS connection per request burn through ports fast, and closed ports stay reserved for a while.</p>
+<p><strong>Fix, in order:</strong></p>
+<ol>
+<li>Connection pooling and keep-alive in the app (one <code>HttpClient</code>, not one per request).</li>
+<li>Move to a NAT Gateway (dynamic allocation, 64,512 ports per IP).</li>
+<li>Add IPs or set <code>--load-balancer-outbound-ports</code> / <code>--load-balancer-managed-outbound-ip-count</code> explicitly.</li>
+</ol>
+<p><strong>Diagnose:</strong> Azure Monitor metrics <em>SNAT Connection Count</em> (failed state) and <em>Used SNAT Ports</em> on the Load Balancer, or <em>SNAT Connection Count</em> / <em>Total SNAT connections</em> on the NAT Gateway. In AKS "Diagnose and solve problems" there is a SNAT port exhaustion detector.</p>`,
+        he: `<p><strong>הסימפטום:</strong> timeouts או כשלי חיבור לסירוגין לשירותים <em>חיצוניים</em>, בעיקר בעומס, בזמן שהשירות בצד השני נראה בריא וקריאות פנימיות עובדות.</p>
+<p><strong>למה:</strong> כל חיבור יוצא לאותו IP ואותו פורט ביעד צריך source port משלו על ה-IP של היציאה. עם <code>outboundType: loadBalancer</code>, ה-AKS מקצה מראש מספר קבוע של פורטים לכל Node (כברירת מחדל זה תלוי בגודל ה-backend pool, ויכול לרדת ל-1,024 ופחות לכל Node), אז Node אחד פטפטן נגמר לו בזמן שאחרים לא מנצלים כלום. אפליקציות שפותחות חיבור HTTPS חדש לכל בקשה שורפות פורטים מהר, ופורטים שנסגרו נשארים תפוסים עוד זמן מה.</p>
+<p><strong>התיקון, לפי הסדר:</strong></p>
+<ol>
+<li>Connection pooling ו-keep-alive באפליקציה (<code>HttpClient</code> אחד, לא אחד לכל בקשה).</li>
+<li>מעבר ל-NAT Gateway (הקצאה דינמית, 64,512 פורטים לכל IP).</li>
+<li>להוסיף IP-ים, או לקבוע במפורש <code>--load-balancer-outbound-ports</code> ו-<code>--load-balancer-managed-outbound-ip-count</code>.</li>
+</ol>
+<p><strong>אבחון:</strong> המטריקות של Azure Monitor בשם <em>SNAT Connection Count</em> (במצב failed) ו-<em>Used SNAT Ports</em> על ה-Load Balancer, או <em>SNAT Connection Count</em> ו-<em>Total SNAT connections</em> על ה-NAT Gateway. ב-AKS, תחת "Diagnose and solve problems", יש גלאי ייעודי ל-SNAT port exhaustion.</p>`
+      }
+    }
+  ],
+  diagram: `INBOUND                                   OUTBOUND
+client -> *.example.com (DNS)              Pod -> node subnet
+       -> static public IP                     -> outboundType:
+       -> Azure LB (1 frontend)                   loadBalancer      -> LB outbound IP(s)
+       -> Gateway Pods (eTP: Local)               NAT Gateway       -> 1-16 IPs / prefix
+       -> HTTPRoute host/path                     userDefinedRouting-> Azure Firewall IP
+       -> Service -> Pods                      annotated Pod -> gateway pool -> own prefix`,
+  handsOn: [
+    { cmd: "kubectl run egress-test --rm -it --restart=Never --image=curlimages/curl -- curl -s https://ifconfig.me", what: { en: "See which public IP your Pods actually leave from. This is the IP partners must allowlist.", he: "לראות מאיזה IP ציבורי ה-Pod-ים שלך באמת יוצאים. זה ה-IP שהשותפים צריכים להכניס ל-allowlist." } },
+    { cmd: "az aks show -g rg-aks -n prod --query \"networkProfile.{type:outboundType, lb:loadBalancerProfile.effectiveOutboundIPs, nat:natGatewayProfile}\"", what: { en: "Read the cluster's outbound type and the IP resources behind it.", he: "לקרוא את ה-outboundType של הקלאסטר ואת משאבי ה-IP שמאחוריו." } },
+    { cmd: "kubectl get svc -A --field-selector spec.type=LoadBalancer", what: { en: "Count your LoadBalancer Services. More than one or two usually means IP sprawl that a Gateway should absorb.", he: "לספור את ה-Service-ים מסוג LoadBalancer. יותר מאחד או שניים זה בדרך כלל ריבוי IP-ים שה-Gateway אמור לאחד." } },
+    { cmd: "kubectl get staticgatewayconfiguration -n payments payments-egress -o jsonpath='{.status.egressIpPrefix}'", what: { en: "With Static Egress Gateway: the prefix that annotated Pods egress from (empty until provisioning finishes).", he: "עם Static Egress Gateway: ה-prefix שממנו יוצאים ה-Pod-ים עם ה-annotation (ריק עד שההקמה מסתיימת)." } }
+  ],
+  mnemonic: {
+    en: "Front door ≠ mailroom: in through one static IP and a Gateway, out through whatever outboundType says. Allowlists always want the mailroom.",
+    he: "הכניסה הראשית היא לא חדר הדואר: נכנסים דרך IP סטטי אחד ו-Gateway, ויוצאים דרך מה שה-outboundType קובע. Allowlist תמיד רוצה את חדר הדואר."
+  },
+  pitfalls: [
+    { en: "Giving a partner the inbound (Gateway) IP for their allowlist. Outbound traffic leaves from the egress IP, so every call is rejected.", he: "לתת לשותף את ה-IP של הכניסה (ה-Gateway) בשביל ה-allowlist. התעבורה היוצאת יוצאת מ-IP היציאה, אז כל קריאה נדחית." },
+    { en: "Letting AKS allocate the Gateway's IP dynamically. Delete the Service or rebuild the cluster and DNS points at nothing; always pre-create the IP and reference it by annotation.", he: "לתת ל-AKS להקצות את ה-IP של ה-Gateway באופן דינמי. מוחקים את ה-Service או בונים מחדש את הקלאסטר, וה-DNS מצביע על כלום. תמיד ליצור את ה-IP מראש ולהפנות אליו ב-annotation." },
+    { en: "Adding egress IPs to the NAT Gateway without telling partners. New connections start leaving from the new IP and fail at random, which looks like a flaky network.", he: "להוסיף IP-ים ל-NAT Gateway בלי לעדכן את השותפים. חיבורים חדשים מתחילים לצאת מה-IP החדש ונכשלים באקראי, וזה נראה כמו רשת לא יציבה." },
+    { en: "Changing outboundType in production during business hours. The egress IP changes and existing connections drop.", he: "לשנות outboundType בפרודקשן באמצע יום עבודה. ה-IP של היציאה משתנה וחיבורים קיימים נופלים." }
+  ],
+  interview: [
+    {
+      q: { en: "We run 15 web apps on AKS and a bank must allowlist us. Design inbound and outbound.", he: "יש לנו 15 אפליקציות web על AKS, ובנק צריך להכניס אותנו ל-allowlist. תכנן כניסה ויציאה." },
+      a: { en: "Inbound: one Gateway (Gateway API) behind a single LoadBalancer Service pinned to a pre-created static IP, externalTrafficPolicy Local, wildcard DNS, HTTPRoutes per app, TLS via cert-manager or Key Vault. Outbound: outboundType NAT Gateway with a small public IP prefix, so the bank allowlists one stable range; if only the payments app should be allowed, give it its own egress IP via Static Egress Gateway (or a dedicated node pool + subnet + NAT Gateway). Verify with curl ifconfig.me from a Pod, and watch SNAT metrics.", he: "כניסה: Gateway אחד (Gateway API) מאחורי Service יחיד מסוג LoadBalancer שנעוץ ל-IP סטטי שנוצר מראש, עם externalTrafficPolicy במצב Local, DNS מסוג wildcard, HTTPRoute לכל אפליקציה ו-TLS דרך cert-manager או Key Vault. יציאה: outboundType של NAT Gateway עם public IP prefix קטן, כך שהבנק מכניס טווח אחד ויציב. אם רק אפליקציית התשלומים צריכה גישה, נותנים לה IP יציאה משלה עם Static Egress Gateway (או node pool, subnet ו-NAT Gateway ייעודיים). מאמתים עם curl ל-ifconfig.me מתוך Pod, ומנטרים את מטריקות ה-SNAT." }
+    },
+    {
+      q: { en: "Calls to a third-party API time out randomly at peak, but their status page is green. What do you check?", he: "קריאות ל-API של צד שלישי נופלות ב-timeout באקראי בשעות שיא, אבל דף הסטטוס שלהם ירוק. מה אתה בודק?" },
+      a: { en: "SNAT port exhaustion. Check the outboundType; if it's loadBalancer, look at Used SNAT Ports and failed SNAT connections per node. Check whether the client reuses connections. Fix with pooling and keep-alive first, then move egress to a NAT Gateway or add IPs and ports.", he: "SNAT port exhaustion. בודק מה ה-outboundType; אם זה loadBalancer, מסתכל על Used SNAT Ports ועל חיבורי SNAT שנכשלו לכל Node. בודק אם ה-client משתמש מחדש בחיבורים. מתקן קודם עם pooling ו-keep-alive, ואז מעביר את היציאה ל-NAT Gateway או מוסיף IP-ים ופורטים." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "A partner allowlisted your Gateway's public IP, yet your Pods' calls to them are rejected. Why?", he: "שותף הכניס ל-allowlist את ה-IP הציבורי של ה-Gateway שלך, ובכל זאת הקריאות של ה-Pod-ים אליו נדחות. למה?" },
+      options: [
+        { en: "The Gateway needs externalTrafficPolicy: Cluster", he: "ה-Gateway צריך externalTrafficPolicy במצב Cluster" },
+        { en: "Outbound traffic leaves from the egress IP set by outboundType, not the inbound IP", he: "תעבורה יוצאת יוצאת מ-IP היציאה שה-outboundType קובע, לא מ-IP הכניסה" },
+        { en: "Azure blocks outbound traffic from AKS by default", he: "Azure חוסם כברירת מחדל תעבורה יוצאת מ-AKS" },
+        { en: "The static IP must be Basic SKU", he: "ה-IP הסטטי חייב להיות Basic SKU" }
+      ],
+      answer: 1,
+      explain: { en: "Inbound and outbound IPs are separate. The partner needs the load balancer outbound IP, NAT Gateway IP(s) or firewall IP.", he: "IP הכניסה ו-IP היציאה נפרדים. השותף צריך את ה-IP היוצא של ה-Load Balancer, את ה-IP-ים של ה-NAT Gateway או את ה-IP של ה-Firewall." }
+    },
+    {
+      q: { en: "Why set externalTrafficPolicy: Local on the Gateway's LoadBalancer Service?", he: "למה להגדיר externalTrafficPolicy במצב Local על ה-Service מסוג LoadBalancer של ה-Gateway?" },
+      options: [
+        { en: "It makes the IP static", he: "זה הופך את ה-IP לסטטי" },
+        { en: "It spreads traffic more evenly across Pods", he: "זה מפזר את התעבורה בצורה שווה יותר בין ה-Pod-ים" },
+        { en: "It preserves the client source IP and removes the extra node hop", he: "זה שומר את ה-IP של הלקוח ומבטל את הקפיצה הנוספת בין Nodes" },
+        { en: "It is required for HTTPRoute to work", he: "זה חובה כדי ש-HTTPRoute יעבוד" }
+      ],
+      answer: 2,
+      explain: { en: "With Local, only nodes running a Gateway Pod pass the LB probe, so there's no second hop and no SNAT, at the cost of per-node (possibly uneven) spread.", he: "במצב Local רק Nodes שרץ עליהם Pod של ה-Gateway עוברים את ה-probe של ה-LB, אז אין קפיצה שנייה ואין SNAT. המחיר הוא פיזור לפי Node, שעלול לא להיות שווה." }
+    },
+    {
+      q: { en: "Your NAT Gateway has 4 public IPs. What must the partner allowlist?", he: "ל-NAT Gateway שלך יש 4 IP-ים ציבוריים. מה השותף צריך להכניס ל-allowlist?" },
+      options: [
+        { en: "Only the first IP; the others are standby", he: "רק את ה-IP הראשון, השאר בהמתנה" },
+        { en: "All four, because any connection can leave from any of them", he: "את כל הארבעה, כי כל חיבור יכול לצאת מכל אחד מהם" },
+        { en: "Whichever IP is attached to the node the Pod runs on", he: "את ה-IP שמחובר ל-Node שה-Pod רץ עליו" },
+        { en: "None: NAT Gateway preserves Pod IPs", he: "אף אחד, NAT Gateway שומר את ה-IP של ה-Pod" }
+      ],
+      answer: 1,
+      explain: { en: "NAT Gateway uses all its IPs as one pool. Hand over a public IP prefix to keep the allowlist to one entry.", he: "NAT Gateway משתמש בכל ה-IP-ים שלו כמאגר אחד. תן public IP prefix כדי שה-allowlist יהיה רשומה אחת." }
+    },
+    {
+      q: { en: "Only the payments Deployment should egress from a dedicated IP, without a dedicated user node pool. What fits?", he: "רק ה-Deployment של התשלומים צריך לצאת מ-IP ייעודי, בלי node pool ייעודי לאפליקציה. מה מתאים?" },
+      options: [
+        { en: "A second LoadBalancer Service for payments", he: "Service נוסף מסוג LoadBalancer לתשלומים" },
+        { en: "externalTrafficPolicy: Local on the payments Service", he: "externalTrafficPolicy במצב Local על ה-Service של התשלומים" },
+        { en: "Static Egress Gateway: a gateway-mode pool, a StaticGatewayConfiguration in the payments namespace and the Pod annotation", he: "Static Egress Gateway: pool במצב gateway, אובייקט StaticGatewayConfiguration ב-namespace של התשלומים, ו-annotation על ה-Pod" },
+        { en: "A NetworkPolicy with an egress rule", he: "NetworkPolicy עם חוק egress" }
+      ],
+      answer: 2,
+      explain: { en: "LoadBalancer Services and externalTrafficPolicy affect inbound only, and NetworkPolicy filters traffic but doesn't change its source IP. Static Egress Gateway routes annotated Pods out through a gateway pool with its own prefix.", he: "Service מסוג LoadBalancer ו-externalTrafficPolicy משפיעים רק על הכניסה, ו-NetworkPolicy מסנן תעבורה אבל לא משנה את ה-IP שלה. Static Egress Gateway מוציא Pod-ים עם annotation דרך gateway pool עם prefix משלו." }
+    }
+  ],
+  related: ["k8s-services", "k8s-ingress-certs-dns", "net-nat-conntrack", "iso-2-l3-subnets-routing", "cloud-managed-k8s-compare", "cloud-data-transfer-costs", "k8s-networking-cni"]
+});
+
+INFRA.glossary.push(
+  { term: "outboundType", track: "networking", def: { en: "AKS cluster setting that decides how Pods reach the internet and so which IP they egress from: loadBalancer, managedNATGateway, userAssignedNATGateway, userDefinedRouting, none or block.", he: "הגדרה של קלאסטר AKS שקובעת איך ה-Pod-ים יוצאים לאינטרנט, ולכן מאיזה IP: loadBalancer, managedNATGateway, userAssignedNATGateway, userDefinedRouting, none או block." }, lesson: "aks-ingress-egress-ips" },
+  { term: "Static Egress Gateway", track: "networking", aliases: ["StaticGatewayConfiguration"], def: { en: "AKS feature that sends annotated Pods' outbound traffic through a gateway-mode node pool, so they egress from a dedicated IP prefix instead of the cluster's shared egress IP.", he: "יכולת של AKS ששולחת את התעבורה היוצאת של Pod-ים עם annotation דרך node pool במצב gateway, כך שהם יוצאים מ-IP prefix ייעודי ולא מה-IP המשותף של הקלאסטר." }, lesson: "aks-ingress-egress-ips" },
+  { term: "SNAT port exhaustion", track: "networking", aliases: ["SNAT exhaustion"], def: { en: "Running out of source ports on an egress IP, so new outbound connections fail or time out. Common with load balancer outbound rules and apps that don't reuse connections.", he: "מצב שבו נגמרים ה-source ports על IP היציאה, וחיבורים יוצאים חדשים נכשלים או נופלים ב-timeout. נפוץ עם outbound rules של Load Balancer ועם אפליקציות שלא משתמשות מחדש בחיבורים." }, lesson: "aks-ingress-egress-ips" },
+  { term: "externalTrafficPolicy", track: "networking", def: { en: "Service field: Cluster (default) lets any node accept and forward traffic but hides the client IP; Local only uses nodes with a ready Pod and preserves the client IP.", he: "שדה של Service: במצב Cluster (ברירת מחדל) כל Node מקבל ומעביר תעבורה אבל ה-IP של הלקוח מוסתר. במצב Local רק Nodes עם Pod מוכן מקבלים תעבורה, וה-IP של הלקוח נשמר." }, lesson: "aks-ingress-egress-ips" },
+  { term: "Public IP prefix", track: "networking", def: { en: "A contiguous, reserved block of public IPs in Azure (e.g. a /30). Lets a partner allowlist one range instead of several loose IPs.", he: "בלוק רציף ושמור של IP-ים ציבוריים ב-Azure (למשל /30). מאפשר לשותף להכניס ל-allowlist טווח אחד במקום כמה IP-ים בודדים." }, lesson: "aks-ingress-egress-ips" },
+  { term: "UDR", track: "networking", aliases: ["user-defined route", "userDefinedRouting"], def: { en: "User-defined route: an Azure route table entry that overrides system routes, e.g. sending 0.0.0.0/0 to Azure Firewall so all egress is inspected.", he: "User-defined route: רשומה ב-route table של Azure שדורסת את ה-routes של המערכת, למשל שליחת 0.0.0.0/0 ל-Azure Firewall כדי שכל היציאה תיבדק." }, lesson: "aks-ingress-egress-ips" }
+);

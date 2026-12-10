@@ -518,6 +518,7 @@ INFRA.lessonTags = {
   "db-native-queues-service-broker": ["databases","queues-streaming","postgres","windows"],
   "db-workers-threads-pools": ["databases","concurrency","postgres","compute"],
   "confusing-pairs-cheatsheet": ["interview","performance","reliability","queues-streaming","networking","concurrency"],
+  "aks-ingress-egress-ips": ["networking","azure","kubernetes","load-balancing","isolation"],
   "plan-product-infra-blueprint": ["cost","end-to-end","networking","reliability"],
   "plan-cloud-selection": ["azure","gcp","aws","compliance","gpu","iam","cost"],
   "plan-environments-namespaces": ["isolation","iam","cost","containers","kubernetes","security","upgrades"],

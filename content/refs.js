@@ -2293,3 +2293,8 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"AWS Well-Architected Framework: Performance Efficiency Pillar","u":"https://docs.aws.amazon.com/wellarchitected/latest/performance-efficiency-pillar/welcome.html"}
   ]
 });
+INFRA.refs["aks-ingress-egress-ips"] = [
+  {"t":"Microsoft Learn: Customize cluster egress with outbound types in AKS","u":"https://learn.microsoft.com/en-us/azure/aks/egress-outboundtype"},
+  {"t":"Microsoft Learn: Use a static public IP address and DNS label with the AKS load balancer","u":"https://learn.microsoft.com/en-us/azure/aks/static-ip"},
+  {"t":"Microsoft Learn: Configure Static Egress Gateway in AKS","u":"https://learn.microsoft.com/en-us/azure/aks/configure-static-egress-gateway"}
+];
