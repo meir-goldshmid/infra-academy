@@ -319,7 +319,7 @@ aws cloudfront create-invalidation --distribution-id E1ABCDEF2GHIJ --paths "/ind
       options: [{ en: "In the bucket's region", he: "ב-region של ה-bucket" }, { en: "us-east-1", he: "us-east-1" }, { en: "Any region", he: "בכל region" }, { en: "eu-west-1", he: "eu-west-1" }], answer: 1,
       explain: { en: "CloudFront is a global service whose control plane reads certificates from us-east-1 only.", he: "CloudFront הוא שירות גלובלי, וה-control plane שלו קורא תעודות רק מ-us-east-1." } }
   ],
-  related: ["cdn-production", "net-proxies-cdn", "s3-deep", "storage-kinds-map", "aws-networking-edge"]
+  related: ["cdn-production", "net-proxies-cdn", "s3-deep", "storage-kinds-map", "aws-networking-edge", "gh-pages-deep", "cloudflare-pages-deep", "static-platforms-compare", "cloudflare-r2-deep"]
 });
 
 // ---------------------------------------------------------------------------

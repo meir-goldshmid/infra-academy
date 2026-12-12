@@ -2468,3 +2468,34 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
 });
+
+// Dec 2026: static hosting (GitHub Pages, Cloudflare Pages, hosts compared), Cloudflare R2 and Workers
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "gh-pages-deep": [
+      { t: "GitHub Docs: Using custom workflows with GitHub Pages", u: "https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages" },
+      { t: "GitHub Docs: Managing a custom domain for your GitHub Pages site", u: "https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site" },
+      { t: "GitHub Docs: GitHub Pages limits", u: "https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits" }
+    ],
+    "cloudflare-pages-deep": [
+      { t: "Cloudflare Workers docs: Migrate from Pages to Workers", u: "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/" },
+      { t: "Cloudflare Pages docs: Headers", u: "https://developers.cloudflare.com/pages/configuration/headers/" },
+      { t: "Cloudflare Pages docs: Limits", u: "https://developers.cloudflare.com/pages/platform/limits/" }
+    ],
+    "static-platforms-compare": [
+      { t: "Cloudflare Workers docs: Static assets billing and limitations", u: "https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/" },
+      { t: "Vercel docs: Hobby plan", u: "https://vercel.com/docs/plans/hobby" },
+      { t: "Microsoft Learn: Azure Static Web Apps hosting plans", u: "https://learn.microsoft.com/en-us/azure/static-web-apps/plans" }
+    ],
+
+  "cloudflare-r2-deep": [
+    { t: "Cloudflare R2: S3 API compatibility", u: "https://developers.cloudflare.com/r2/api/s3/api/" },
+    { t: "Cloudflare R2: Pricing", u: "https://developers.cloudflare.com/r2/pricing/" },
+    { t: "Cloudflare R2: Public buckets", u: "https://developers.cloudflare.com/r2/buckets/public-buckets/" }
+  ],
+  "cloudflare-workers-edge-stack": [
+    { t: "Cloudflare Workers: Limits", u: "https://developers.cloudflare.com/workers/platform/limits/" },
+    { t: "Workers KV: How KV works", u: "https://developers.cloudflare.com/kv/concepts/how-kv-works/" },
+    { t: "Cloudflare D1: Global read replication", u: "https://developers.cloudflare.com/d1/best-practices/read-replication/" }
+  ],
+
+});

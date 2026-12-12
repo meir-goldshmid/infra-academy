@@ -558,5 +558,10 @@ INFRA.lessonTags = {
   "plan-infra-roadmap": ["leadership","system-design","cost","kubernetes"],
   "isolation-tests-as-code": ["networking","isolation","kubernetes","testing","cicd","aws","azure","gcp"],
   "arm-templates-deep": ["azure","iac","deployments"],
-  "iac-native-tools-compare": ["iac","terraform","azure","aws","gcp","deployments"]
+  "iac-native-tools-compare": ["iac","terraform","azure","aws","gcp","deployments"],
+  "gh-pages-deep": ["git","dns","tls","cdn","frontend","cicd","deployments"],
+  "cloudflare-pages-deep": ["cdn","frontend","serverless","deployments","git"],
+  "static-platforms-compare": ["cdn","frontend","serverless","cost","aws","azure","gcp"],
+  "cloudflare-r2-deep": ["storage","cost","cdn","aws","security"],
+  "cloudflare-workers-edge-stack": ["serverless","cdn","databases","caching","distributed-systems","javascript","deployments"]
 };
