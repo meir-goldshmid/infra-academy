@@ -294,7 +294,7 @@ $ curl -s -o /dev/null -w '%{http_code}\\n' https://example.com/settings/billing
         answer: 3,
         explain: T("The body is your app but the status line says 404. Hash routing or a host with a real 200 fallback avoids it.", "התוכן הוא האפליקציה שלך, אבל שורת הסטטוס אומרת 404. Hash routing או host עם fallback אמיתי של 200 פותרים את זה.") }
     ],
-    related: ["static-site-hosting", "cicd-github-actions", "net-dns", "dns-records-resolution-lab", "net-http-caching", "rel-cert-operations"]
+    related: ["static-site-hosting", "cicd-github-actions", "net-dns", "dns-records-resolution-lab", "net-http-caching", "rel-cert-operations", "cloudflare-front-door"]
   });
 
   // ------------------------------------------------------------------ 2. Cloudflare Pages in depth
@@ -821,7 +821,7 @@ curl -sI https://www.example.com/ | grep -iE 'content-security-policy|strict-tra
         answer: 3,
         explain: T("When the host only receives files, moving means swapping the deploy command (plus generating its header/redirect file).", "כשה-host רק מקבל קבצים, מעבר זה החלפה של פקודת ה-deploy (ועוד יצירה של קובץ ה-headers וה-redirects שלו).") }
     ],
-    related: ["static-site-hosting", "gh-pages-deep", "cloudflare-pages-deep", "net-proxies-cdn", "cdn-production", "cicd-platforms-compare"]
+    related: ["static-site-hosting", "gh-pages-deep", "cloudflare-pages-deep", "net-proxies-cdn", "cdn-production", "cicd-platforms-compare", "netlify-deep", "vercel-deep", "azure-static-web-apps-deep", "s3-cloudfront-static-site", "cloudflare-front-door"]
   });
 
   // ------------------------------------------------------------------ glossary

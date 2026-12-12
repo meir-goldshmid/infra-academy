@@ -2499,3 +2499,37 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   ],
 
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "cloudflare-front-door": [
+      { t: "Cloudflare docs: SSL/TLS encryption modes", u: "https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/" },
+      { t: "Cloudflare docs: Proxy status (proxied vs DNS-only records)", u: "https://developers.cloudflare.com/dns/proxy-status/" },
+      { t: "Cloudflare docs: Default cache behavior", u: "https://developers.cloudflare.com/cache/concepts/default-cache-behavior/" }
+    ],
+    "cloudflare-tunnel-access": [
+      { t: "Cloudflare docs: Cloudflare Tunnel", u: "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/" },
+      { t: "Cloudflare docs: Validate the Access JWT", u: "https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/" },
+      { t: "Cloudflare docs: Service tokens", u: "https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/" }
+    ],
+    "netlify-deep": [
+      { t: "Netlify Docs: File-based configuration (netlify.toml)", u: "https://docs.netlify.com/build/configure-builds/file-based-configuration/" },
+      { t: "Netlify Docs: Redirects and rewrites", u: "https://docs.netlify.com/manage/routing/redirects/overview/" },
+      { t: "Netlify Docs: Credit-based pricing plans", u: "https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/" }
+    ],
+    "vercel-deep": [
+      { t: "Vercel Docs: Static configuration with vercel.json", u: "https://vercel.com/docs/project-configuration/vercel-json" },
+      { t: "Vercel Docs: Performing an Instant Rollback on a Deployment", u: "https://vercel.com/docs/instant-rollback" },
+      { t: "Vercel Docs: Vercel Functions Limits", u: "https://vercel.com/docs/functions/limitations" }
+    ],
+    "azure-static-web-apps-deep": [
+      { t: "Microsoft Learn: Configure Azure Static Web Apps (staticwebapp.config.json)", u: "https://learn.microsoft.com/en-us/azure/static-web-apps/configuration" },
+      { t: "Microsoft Learn: Azure Static Web Apps hosting plans", u: "https://learn.microsoft.com/en-us/azure/static-web-apps/plans" },
+      { t: "Microsoft Learn: Build configuration for Azure Static Web Apps", u: "https://learn.microsoft.com/en-us/azure/static-web-apps/build-configuration" }
+    ],
+    "s3-cloudfront-static-site": [
+      { t: "CloudFront docs: Restrict access to an Amazon S3 origin (OAC)", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html" },
+      { t: "CloudFront docs: Use managed cache policies", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html" },
+      { t: "CloudFront docs: Add index.html to request URLs without a file name (CloudFront Functions)", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/example_cloudfront_functions_url_rewrite_single_page_apps_section.html" }
+    ],
+
+});

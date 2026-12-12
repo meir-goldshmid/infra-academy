@@ -563,5 +563,11 @@ INFRA.lessonTags = {
   "cloudflare-pages-deep": ["cdn","frontend","serverless","deployments","git"],
   "static-platforms-compare": ["cdn","frontend","serverless","cost","aws","azure","gcp"],
   "cloudflare-r2-deep": ["storage","cost","cdn","aws","security"],
-  "cloudflare-workers-edge-stack": ["serverless","cdn","databases","caching","distributed-systems","javascript","deployments"]
+  "cloudflare-workers-edge-stack": ["serverless","cdn","databases","caching","distributed-systems","javascript","deployments"],
+  "cloudflare-front-door": ["networking","cdn","dns","tls","caching","security"],
+  "cloudflare-tunnel-access": ["security","networking","iam","isolation","kubernetes"],
+  "netlify-deep": ["deployments","cdn","serverless","frontend","cicd"],
+  "vercel-deep": ["deployments","cdn","serverless","frontend","caching"],
+  "azure-static-web-apps-deep": ["azure","deployments","cicd","frontend","serverless","iac"],
+  "s3-cloudfront-static-site": ["aws","cdn","caching","tls","iam","terraform","deployments"]
 };
