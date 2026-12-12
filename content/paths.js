@@ -1130,4 +1130,107 @@ INFRA.paths = INFRA.paths || [];
     ]
   });
 
+  // ------------------------------------------------------------------ Defend: SecOps & AI security
+  INFRA.paths.push({
+    id: "defend-secops-ai", icon: "🚔", color: "#c92a2a",
+    title: { en: "Defend: SecOps, EDR, SOC & AI Security", he: "הגנה: SecOps, EDR, SOC ואבטחת AI" },
+    blurb: {
+      en: "How defenders really work: the agent on every host, the SOC that reads its alerts, the rules that drive them, the patch queue that never ends, and the new attack surface that AI adds.",
+      he: "איך צוותי הגנה עובדים באמת: ה-agent שיושב על כל שרת, ה-SOC שקורא את ההתראות שלו, החוקים שמפעילים אותן, תור ה-patches שלא נגמר, ומשטח התקיפה החדש ש-AI מוסיף."
+    },
+    audience: {
+      en: "Infra, SRE and platform engineers who work next to a security team, and anyone who ships AI features and must answer 'is it secure?'.",
+      he: "מהנדסי תשתיות, SRE ופלטפורמה שעובדים ליד צוות אבטחה, וכל מי שמעלה פיצ'רים של AI וצריך לענות על השאלה 'זה מאובטח?'."
+    },
+    stages: [
+      st("Stage 1 · Eyes on every host", "שלב 1 · עיניים על כל שרת",
+        "Start where the telemetry starts: the endpoint agent, what it sees, and why its updates need the same care as your own deploys.",
+        "מתחילים מאיפה שה-telemetry מתחיל: ה-agent על ה-endpoint, מה הוא רואה, ולמה העדכונים שלו צריכים את אותה זהירות כמו ה-deploys שלך.",
+        [
+          s("sec-edr-deep", "Sensors, telemetry, response, and the 2024 lesson about content updates.", "Sensors, telemetry, תגובה, והלקח של 2024 על עדכוני content."),
+          s("sec-detection-platform", "How the telemetry is collected and stored at scale.", "איך אוספים ושומרים את ה-telemetry בקנה מידה."),
+          s("ops-noc-soc-sre", "Who watches what: NOC, SOC, SRE and help desk, and who calls whom.", "מי מסתכל על מה: NOC, SOC, SRE ו-help desk, ומי מתקשר למי.")
+        ]),
+      st("Stage 2 · The SOC and its rules", "שלב 2 · ה-SOC והחוקים שלו",
+        "Alerts are only as good as the rules behind them and the people triaging them. Learn both sides, then the queue of vulnerabilities that feeds them.",
+        "התראות טובות רק כמו החוקים שמאחוריהן והאנשים שעושים להן triage. לומדים את שני הצדדים, ואחר כך את תור הפגיעויות שמזין אותם.",
+        [
+          s("sec-soc-operations", "Tiers, SIEM, SOAR and the metrics a SOC lives by.", "Tiers, SIEM, SOAR וה-metrics שה-SOC חי לפיהם."),
+          s("sec-detection-engineering", "Detections as code: ATT&CK, Sigma, atomic tests and CI.", "Detections as code: ATT&CK, Sigma, atomic tests ו-CI."),
+          s("sec-vuln-management", "CVSS, EPSS and KEV: patch what is actually exploited first.", "CVSS, EPSS ו-KEV: קודם מתקנים את מה שבאמת מנוצל."),
+          s("aws-detective-security", "The managed detection services on AWS, as a concrete example.", "שירותי ה-detection המנוהלים ב-AWS, כדוגמה מוחשית.")
+        ]),
+      st("Stage 3 · Security for AI", "שלב 3 · אבטחה למערכות AI",
+        "An LLM app is a new kind of system: untrusted text becomes instructions, and models are code you download. Threat-model it, lock the supply chain, attack it yourself.",
+        "אפליקציית LLM היא סוג חדש של מערכת: טקסט לא אמין הופך להוראות, ומודלים הם קוד שאתה מוריד. עושים לה threat model, נועלים את שרשרת האספקה ותוקפים אותה בעצמך.",
+        [
+          s("aisec-threat-model", "Trust boundaries, OWASP for LLMs and MITRE ATLAS on one diagram.", "Trust boundaries, OWASP ל-LLM-ים ו-MITRE ATLAS על דיאגרמה אחת."),
+          s("ai-security-practice", "The concrete controls: injection, exfiltration, sandboxes, tenant isolation.", "הבקרות המעשיות: injection, exfiltration, sandboxes ובידוד בין tenants."),
+          s("aisec-model-supply-chain", "Pickle vs safetensors, scanning, signing and AI-BOMs.", "Pickle מול safetensors, סריקה, חתימה ו-AI-BOM."),
+          s("aisec-red-teaming", "Attack corpora and a CI gate that fails when defenses regress.", "מאגרי תקיפות ו-gate ב-CI שנכשל כשההגנות נחלשות."),
+          s("agents-prod-operations", "Agents with their own identity, permission tiers and a kill switch.", "סוכנים עם זהות משלהם, רמות הרשאה ו-kill switch.")
+        ]),
+      st("Stage 4 · AI for defenders, rules for everyone", "שלב 4 · AI למגינים, כללים לכולם",
+        "Finally, use AI on your side of the fight, and put a governance layer in place so the whole company can use AI without leaking data.",
+        "לבסוף, משתמשים ב-AI בצד שלך של המאבק, ושמים שכבת governance כדי שכל החברה תוכל להשתמש ב-AI בלי לדלוף דאטה.",
+        [
+          s("ai-for-security", "LLM triage in the SOC, with guardrails and honest evaluation.", "Triage עם LLM ב-SOC, עם guardrails ומדידה כנה."),
+          s("aisec-governance", "Shadow AI, data rules, gateways, NIST AI RMF, ISO 42001 and the EU AI Act.", "Shadow AI, כללי דאטה, gateways, NIST AI RMF, ISO 42001 וה-EU AI Act.")
+        ])
+    ]
+  });
+
+  // ------------------------------------------------------------------ Ship safely: plan, deliver, measure
+  INFRA.paths.push({
+    id: "ship-safely", icon: "🛟", color: "#0b7285",
+    title: { en: "Ship Safely: Plan, Deliver, Measure (with AI in the Loop)", he: "לשחרר בבטחה: לתכנן, לספק, למדוד (עם AI בתהליך)" },
+    blurb: {
+      en: "From the infrastructure plan to the metric that proves it worked: IaC on any cloud, fast and trustworthy CI/CD, changes that never break old clients, regressions caught before users see them, and AI used across the process and in production.",
+      he: "מתוכנית התשתית ועד ה-metric שמוכיח שזה עבד: IaC בכל ענן, CI/CD מהיר ואמין, שינויים שלא שוברים לקוחות ישנים, regressions שנתפסים לפני שהמשתמשים רואים אותם, ו-AI שמשולב בתהליך ובפרודקשן."
+    },
+    audience: {
+      en: "DevOps, platform and senior engineers who own the path from commit to production and have to show it is getting better.",
+      he: "מהנדסי DevOps, פלטפורמה ו-senior שאחראים על הדרך מ-commit לפרודקשן וצריכים להראות שהיא משתפרת."
+    },
+    stages: [
+      st("Stage 1 · Plan and measure", "שלב 1 · לתכנן ולמדוד",
+        "Decide what to build and how you will know it worked, before writing any code. The measurement lesson gives you the numbers every later stage reports into.",
+        "מחליטים מה לבנות ואיך תדע שזה עבד, לפני שכותבים שורת קוד. שיעור המדידה נותן לך את המספרים שכל שלב בהמשך מדווח אליהם.",
+        [
+          s("plan-infra-roadmap", "From intake to a quarterly roadmap with forecasts, ADRs and risks.", "מבקשה ועד roadmap רבעוני עם תחזיות, ADR-ים וסיכונים."),
+          s("measure-infra-platform", "A metrics tree, unit economics and scorecards that resist gaming.", "עץ metrics, unit economics ו-scorecards שקשה לרמות."),
+          s("dora-metrics", "The four delivery metrics, as one input among several.", "ארבעת מדדי ה-delivery, כקלט אחד מתוך כמה.")
+        ]),
+      st("Stage 2 · Infrastructure as code, any cloud", "שלב 2 · Infrastructure as Code בכל ענן",
+        "Learn the native tools next to Terraform. Open the IaC explorer playground in the last lesson and read the same resource in every tool.",
+        "לומדים את הכלים המקוריים של כל ענן לצד Terraform. בשיעור האחרון פותחים את ה-playground של IaC explorer וקוראים את אותו משאב בכל כלי.",
+        [
+          s("terraform-step-by-step", "Terraform from the first resource to confident refactors.", "Terraform מהמשאב הראשון ועד refactors בביטחון."),
+          s("arm-templates-deep", "The JSON under Bicep: structure, functions, scopes and deployment modes.", "ה-JSON שמתחת ל-Bicep: מבנה, פונקציות, scopes ו-deployment modes."),
+          s("bicep-deep", "The language most Azure teams write today.", "השפה שרוב צוותי Azure כותבים בה היום."),
+          s("iac-native-tools-compare", "CloudFormation, ARM/Bicep, Infrastructure Manager and Terraform side by side.", "CloudFormation, ARM/Bicep, Infrastructure Manager ו-Terraform זה לצד זה.")
+        ]),
+      st("Stage 3 · Fast, safe delivery", "שלב 3 · Delivery מהיר ובטוח",
+        "A pipeline people trust, changes that old clients survive, schema changes without downtime, and gates that stop regressions.",
+        "Pipeline שאנשים סומכים עליו, שינויים שלקוחות ישנים שורדים, שינויי schema בלי downtime, ו-gates שעוצרים regressions.",
+        [
+          s("cicd-platforms-compare", "One pipeline in GitHub Actions, GitLab CI, Azure Pipelines and Jenkins.", "Pipeline אחד ב-GitHub Actions, GitLab CI, Azure Pipelines ו-Jenkins."),
+          s("cicd-fast-reliable", "Caching, sharding, affected builds, flaky tests and merge queues.", "Caching, sharding, affected builds, flaky tests ו-merge queues."),
+          s("backward-compat-deep", "Version skew, tolerant readers, protobuf rules and deprecation.", "Version skew, tolerant readers, כללי protobuf ו-deprecation."),
+          s("db-migrations-zero-downtime", "Expand/contract with real SQL, locks and where migrations run.", "Expand/contract עם SQL אמיתי, נעילות ואיפה מריצים migrations."),
+          s("regression-prevention", "The cheapest gate for every kind of regression.", "ה-gate הזול ביותר לכל סוג של regression."),
+          s("isolation-tests-as-code", "Prove network isolation on every change with a connectivity-matrix suite.", "להוכיח בידוד רשת בכל שינוי עם חבילת בדיקות של connectivity matrix.")
+        ]),
+      st("Stage 4 · AI in the process and in production", "שלב 4 · AI בתהליך ובפרודקשן",
+        "Roll AI out across the engineering process, let agents work inside CI safely, and design AI features that degrade gracefully instead of failing loudly.",
+        "מכניסים AI לכל תהליך ההנדסה, נותנים לסוכנים לעבוד בתוך ה-CI בבטחה, ומתכננים פיצ'רים של AI שיורדים ברמה בהדרגה במקום ליפול ברעש.",
+        [
+          s("ai-process-rollout", "Where AI helps at each stage, a 90-day rollout and honest measurement.", "איפה AI עוזר בכל שלב, rollout של 90 יום ומדידה כנה."),
+          s("ai-agents-in-ci", "Review bots and fix agents with least privilege and injection-safe inputs.", "בוטים ל-review וסוכני תיקון עם least privilege וקלט שמוגן מ-injection."),
+          s("ai-prod-failure-modes", "The failure catalog and the degradation ladder.", "קטלוג הכשלים וסולם ההידרדרות."),
+          s("agents-multi-agent-systems", "When several agents beat one, and when they only multiply cost.", "מתי כמה סוכנים עדיפים על אחד, ומתי הם רק מכפילים את העלות.")
+        ])
+    ]
+  });
+
 })();

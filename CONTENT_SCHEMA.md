@@ -132,6 +132,7 @@ INFRA.scenarios.push({
 | media | Video & Streaming: upload vs download, VOD (HLS/DASH, ABR, codecs, CDN), synchronized live streams, playback tracking |
 | mastery | Expert Mindset: debugging method, monitoring that works, Kubernetes expert habits, mental models and judgment |
 | agents | AI Agents & Assistants: how LLMs work (tokens, weights, sampling), prompting, local open models, custom bots, personal assistants, managing agents |
+| security | Security & SecOps: EDR, SOC, SIEM/SOAR, detection engineering, vulnerability management, security for AI and AI for security |
 
 ## Simulator ids (implemented in `js/sims.js`)
 
@@ -141,6 +142,7 @@ INFRA.scenarios.push({
 `tcp` (TCP handshake, sliding window, loss & retransmission, FIN/TIME_WAIT vs UDP), `hashring` (consistent hashing ring & virtual nodes vs mod-N),
 `lsm` (B-tree vs LSM writes, compaction, write amplification, bloom filters), `partition` (CAP: network partition, CP quorum vs AP with LWW/conflicts),
 `livesync` (live stream vs video on demand: listeners joining at different times, shared live edge vs per-viewer progress, latency budget), `sampler` (next-token sampling: temperature, top-k, top-p and seed reshaping a probability distribution).
+`iac` (IaC explorer: the same resource in Terraform, Bicep, ARM JSON, CloudFormation and Pulumi across AWS/Azure/GCP, with a cross-cloud service map and the deploy lifecycle of each tool).
 
 ## Interview prep — system design case (`INFRA.designs`)
 

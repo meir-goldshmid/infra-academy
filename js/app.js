@@ -492,7 +492,7 @@
 
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
-  const NEW_PATHS = ["ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
+  const NEW_PATHS = ["defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
   const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺️", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
   function topicGroups() {
     return GROUPS.map(g => {
@@ -504,7 +504,7 @@
   function topicTile(tr) {
     const ls = trackLessons(tr.id); const d = ls.filter(l => S.done[l.id]).length;
     const pct = ls.length ? Math.round(d / ls.length * 100) : 0;
-    const isNew = ["web", "media", "mastery"].includes(tr.id);
+    const isNew = ["security", "agents"].includes(tr.id);
     return `<a class="tile" href="#/track/${tr.id}" style="--tc:${tr.color}">
       <span class="tile-i">${tr.icon}</span><span class="tile-t"><b>${esc(L(tr.title))}${isNew ? ` <span class="badge">${t("newBadge")}</span>` : ""}</b><small>${ls.length} ${t("lessons")}${d ? ` · ${d} ✓` : ""}</small></span>
       <span class="ring" style="--p:${pct}"><i>${pct}%</i></span></a>`;

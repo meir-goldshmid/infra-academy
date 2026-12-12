@@ -2334,3 +2334,137 @@ INFRA.refs["k8s-tools-landscape"] = [
   {"t":"Kubernetes docs: Validating Admission Policy","u":"https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/"},
   {"t":"AKS: Overview of node auto-provisioning (NAP)","u":"https://learn.microsoft.com/en-us/azure/aks/node-auto-provisioning"}
 ];
+
+// Dec 2026: SecOps, AI security, delivery quality, AI in production, planning & IaC
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "sec-edr-deep": [
+      { t: "Microsoft Defender for Endpoint overview", u: "https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-endpoint" },
+      { t: "CrowdStrike: Channel File 291 Incident Root Cause Analysis", u: "https://www.crowdstrike.com/wp-content/uploads/2024/08/Channel-File-291-Incident-Root-Cause-Analysis-08.06.2024.pdf" },
+      { t: "Falco documentation", u: "https://falco.org/docs/" }
+    ],
+    "sec-soc-operations": [
+      { t: "NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management", u: "https://csrc.nist.gov/pubs/sp/800/61/r3/final" },
+      { t: "Microsoft Sentinel: automation in Microsoft Sentinel (SOAR)", u: "https://learn.microsoft.com/en-us/azure/sentinel/automation/automation" },
+      { t: "What is Microsoft Sentinel?", u: "https://learn.microsoft.com/en-us/azure/sentinel/overview" }
+    ],
+    "sec-detection-engineering": [
+      { t: "MITRE ATT&CK", u: "https://attack.mitre.org/" },
+      { t: "Sigma: rules basics", u: "https://sigmahq.io/docs/basics/rules.html" },
+      { t: "Atomic Red Team (Red Canary)", u: "https://github.com/redcanaryco/atomic-red-team" }
+    ],
+    "sec-vuln-management": [
+      { t: "FIRST: CVSS v4.0 Specification Document", u: "https://www.first.org/cvss/v4.0/specification-document" },
+      { t: "FIRST: Exploit Prediction Scoring System (EPSS)", u: "https://www.first.org/epss/" },
+      { t: "NIST SP 800-40 Rev. 4: Guide to Enterprise Patch Management Planning", u: "https://csrc.nist.gov/pubs/sp/800/40/r4/final" }
+    ],
+    "ops-noc-soc-sre": [
+      { t: "Google SRE book: Introduction", u: "https://sre.google/sre-book/introduction/" },
+      { t: "Google SRE book: Managing Incidents", u: "https://sre.google/sre-book/managing-incidents/" },
+      { t: "NIST SP 800-61 Rev. 3: Incident Response Recommendations", u: "https://csrc.nist.gov/pubs/sp/800/61/r3/final" }
+    ],
+
+    "aisec-threat-model": [
+      { t: "OWASP Top 10 for LLM Applications 2025", u: "https://genai.owasp.org/llm-top-10/" },
+      { t: "MITRE ATLAS (Adversarial Threat Landscape for AI Systems)", u: "https://atlas.mitre.org/" },
+      { t: "OWASP GenAI: Agentic AI - Threats and Mitigations", u: "https://genai.owasp.org/resource/agentic-ai-threats-and-mitigations/" }
+    ],
+    "aisec-model-supply-chain": [
+      { t: "Hugging Face Hub docs: Pickle Scanning", u: "https://huggingface.co/docs/hub/security-pickle" },
+      { t: "Sigstore model-transparency (OpenSSF Model Signing)", u: "https://github.com/sigstore/model-transparency" },
+      { t: "CycloneDX: Machine Learning Bill of Materials (ML-BOM)", u: "https://cyclonedx.org/capabilities/mlbom/" }
+    ],
+    "aisec-red-teaming": [
+      { t: "NVIDIA garak: LLM vulnerability scanner", u: "https://github.com/NVIDIA/garak" },
+      { t: "Microsoft PyRIT (Python Risk Identification Tool)", u: "https://github.com/Azure/PyRIT" },
+      { t: "promptfoo docs: LLM red teaming", u: "https://www.promptfoo.dev/docs/red-team/" }
+    ],
+    "ai-for-security": [
+      { t: "Microsoft Learn: What is Microsoft Security Copilot?", u: "https://learn.microsoft.com/en-us/copilot/security/microsoft-security-copilot" },
+      { t: "Microsoft Learn: Microsoft Security Copilot agents overview", u: "https://learn.microsoft.com/en-us/copilot/security/agents-overview" },
+      { t: "Sigma Detection Format: Rules", u: "https://sigmahq.io/docs/basics/rules.html" }
+    ],
+    "aisec-governance": [
+      { t: "NIST AI Risk Management Framework", u: "https://www.nist.gov/itl/ai-risk-management-framework" },
+      { t: "NIST AI 600-1: AI RMF Generative Artificial Intelligence Profile", u: "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence" },
+      { t: "European Commission: AI Act (regulatory framework for AI)", u: "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai" }
+    ],
+
+    "regression-prevention": [
+      { t: "Grafana k6 docs: Thresholds", u: "https://grafana.com/docs/k6/latest/using-k6/thresholds/" },
+      { t: "Git documentation: git-bisect", u: "https://git-scm.com/docs/git-bisect" },
+      { t: "Argo Rollouts: Analysis & Progressive Delivery", u: "https://argo-rollouts.readthedocs.io/en/stable/features/analysis/" }
+    ],
+    "backward-compat-deep": [
+      { t: "Protocol Buffers: Proto Best Practices (dos and don'ts)", u: "https://protobuf.dev/programming-guides/dos-donts/" },
+      { t: "Confluent docs: Schema Evolution and Compatibility", u: "https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html" },
+      { t: "RFC 9745: The Deprecation HTTP Response Header Field", u: "https://www.rfc-editor.org/rfc/rfc9745.html" }
+    ],
+    "db-migrations-zero-downtime": [
+      { t: "PostgreSQL docs: Explicit Locking", u: "https://www.postgresql.org/docs/current/explicit-locking.html" },
+      { t: "PostgreSQL docs: ALTER TABLE", u: "https://www.postgresql.org/docs/current/sql-altertable.html" },
+      { t: "MySQL 8.0 Reference: Online DDL Operations", u: "https://dev.mysql.com/doc/refman/8.0/en/innodb-online-ddl-operations.html" }
+    ],
+    "cicd-fast-reliable": [
+      { t: "GitHub Docs: Managing a merge queue", u: "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue" },
+      { t: "GitLab Docs: Merge trains", u: "https://docs.gitlab.com/ci/pipelines/merge_trains/" },
+      { t: "Docker Docs: Cache storage backends", u: "https://docs.docker.com/build/cache/backends/" }
+    ],
+    "cicd-platforms-compare": [
+      { t: "Jenkins User Handbook: Pipeline Syntax", u: "https://www.jenkins.io/doc/book/pipeline/syntax/" },
+      { t: "GitLab Docs: CI/CD YAML syntax reference", u: "https://docs.gitlab.com/ci/yaml/" },
+      { t: "Azure Pipelines: Define approvals and checks", u: "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals" }
+    ],
+
+    "ai-process-rollout": [
+      { t: "METR: Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity", u: "https://arxiv.org/abs/2507.09089" },
+      { t: "DORA's software delivery metrics: the four keys", u: "https://dora.dev/guides/dora-metrics-four-keys/" },
+      { t: "AGENTS.md: a simple, open format for guiding coding agents", u: "https://agents.md/" }
+    ],
+    "ai-agents-in-ci": [
+      { t: "GitHub Docs: Automatic token authentication (GITHUB_TOKEN permissions)", u: "https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication" },
+      { t: "GitHub Docs: Security hardening for GitHub Actions", u: "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions" },
+      { t: "OWASP GenAI Security Project: LLM01 Prompt Injection", u: "https://genai.owasp.org/llmrisk/llm01-prompt-injection/" }
+    ],
+    "ai-prod-failure-modes": [
+      { t: "Google SRE Book: Handling Overload", u: "https://sre.google/sre-book/handling-overload/" },
+      { t: "Claude Docs: Rate limits", u: "https://docs.claude.com/en/api/rate-limits" },
+      { t: "Claude Docs: Models overview (model IDs, snapshots and aliases)", u: "https://docs.claude.com/en/docs/about-claude/models/overview" }
+    ],
+    "agents-prod-operations": [
+      { t: "OpenTelemetry: Semantic conventions for generative AI systems", u: "https://opentelemetry.io/docs/specs/semconv/gen-ai/" },
+      { t: "Model Context Protocol specification: Authorization", u: "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization" },
+      { t: "OWASP Non-Human Identities Top 10", u: "https://owasp.org/www-project-non-human-identities-top-10/" }
+    ],
+    "agents-multi-agent-systems": [
+      { t: "Agent2Agent (A2A) Protocol documentation", u: "https://a2a-protocol.org/latest/" },
+      { t: "Anthropic Engineering: How we built our multi-agent research system", u: "https://www.anthropic.com/engineering/multi-agent-research-system" },
+      { t: "Model Context Protocol specification", u: "https://modelcontextprotocol.io/specification/latest" }
+    ],
+
+    "measure-infra-platform": [
+      { t: "Google SRE book: Monitoring Distributed Systems (the four golden signals)", u: "https://sre.google/sre-book/monitoring-distributed-systems/" },
+      { t: "Google SRE book: Eliminating Toil", u: "https://sre.google/sre-book/eliminating-toil/" },
+      { t: "FinOps Foundation: Unit Economics capability", u: "https://www.finops.org/framework/capabilities/unit-economics/" }
+    ],
+    "plan-infra-roadmap": [
+      { t: "Microsoft Cloud Adoption Framework: Plan", u: "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/plan/" },
+      { t: "Google SRE book: Introduction (demand forecasting and capacity planning)", u: "https://sre.google/sre-book/introduction/" },
+      { t: "Architectural Decision Records (ADR)", u: "https://adr.github.io/" }
+    ],
+    "isolation-tests-as-code": [
+      { t: "Kubernetes docs: Network Policies", u: "https://kubernetes.io/docs/concepts/services-networking/network-policies/" },
+      { t: "kubernetes-sigs/network-policy-api: Policy Assistant", u: "https://github.com/kubernetes-sigs/network-policy-api/tree/main/cmd/policy-assistant" },
+      { t: "AWS: Getting started with Reachability Analyzer using the AWS CLI", u: "https://docs.aws.amazon.com/vpc/latest/reachability/getting-started-cli.html" }
+    ],
+    "arm-templates-deep": [
+      { t: "Azure Resource Manager: Template structure and syntax", u: "https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/syntax" },
+      { t: "Azure Resource Manager: Deployment modes", u: "https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-modes" },
+      { t: "Azure Resource Manager: Create and deploy template specs", u: "https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/template-specs" }
+    ],
+    "iac-native-tools-compare": [
+      { t: "AWS CloudFormation: Update stacks using change sets", u: "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html" },
+      { t: "Google Cloud: Infrastructure Manager overview", u: "https://cloud.google.com/infrastructure-manager/docs/overview" },
+      { t: "Google Cloud: Deployment Manager deprecation", u: "https://cloud.google.com/deployment-manager/docs/deprecations" }
+    ],
+
+});
