@@ -133,6 +133,7 @@ INFRA.scenarios.push({
 | mastery | Expert Mindset: debugging method, monitoring that works, Kubernetes expert habits, mental models and judgment |
 | agents | AI Agents & Assistants: how LLMs work (tokens, weights, sampling), prompting, local open models, custom bots, personal assistants, managing agents |
 | security | Security & SecOps: EDR, SOC, SIEM/SOAR, detection engineering, vulnerability management, security for AI and AI for security |
+| math | Everyday Infra Math: napkin estimation, growth forecasting, cost arithmetic, availability math, probability and statistics for ops, sorting in practice, scaling laws, storage and bandwidth math |
 
 ## Simulator ids (implemented in `js/sims.js`)
 

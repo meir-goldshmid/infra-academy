@@ -4,6 +4,8 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 INFRA.tracks = [
   { id: "foundations",  icon: "🧠", color: "#7c5cff", title: { en: "Compute Foundations", he: "יסודות המחשוב" },
     blurb: { en: "CPU, memory, disk, processes, Linux, VMs — what everything else is built on.", he: "CPU, זיכרון, דיסק, תהליכים, Linux ו-VMs — הבסיס שעליו הכול בנוי." } },
+  { id: "math",         icon: "🧮", color: "#0c8599", title: { en: "Everyday Infra Math", he: "מתמטיקה ליום-יום בתשתיות" },
+    blurb: { en: "The math you actually use at work: napkin estimates, growth and capacity forecasts, cost, availability, probability, metrics statistics, sorting big data, scaling laws and bandwidth.", he: "המתמטיקה שבאמת משתמשים בה בעבודה: הערכות על גב מפית, תחזיות גדילה וקיבולת, עלויות, זמינות, הסתברות, סטטיסטיקה של מטריקות, מיון של הרבה דאטה, חוקי סקיילינג ורוחב פס." } },
   { id: "linux",        icon: "🐧", color: "#495057", title: { en: "Linux Command Line", he: "שורת הפקודה של Linux" },
     blurb: { en: "Files, permissions, grep/awk/sed pipelines, processes, systemd, networking, disks, SSH, bash.", he: "קבצים, הרשאות, צינורות grep/awk/sed, תהליכים, systemd, רשת, דיסקים, SSH ו-bash." } },
   { id: "containers",   icon: "🐳", color: "#1d9bf0", title: { en: "Docker & Containers", he: "Docker וקונטיינרים" },
@@ -49,7 +51,7 @@ INFRA.tracks = [
 /* Topic areas: how tracks are grouped in the sidebar-era home and Learn pages. Every track id should appear once. */
 INFRA.trackGroups = [
   { id: "base",  icon: "🧱", title: { en: "Foundations", he: "יסודות" }, blurb: { en: "How computers, Linux and networks really work.", he: "איך מחשבים, Linux ורשתות באמת עובדים." },
-    tracks: ["foundations", "linux", "networking", "containers", "git"] },
+    tracks: ["foundations", "math", "linux", "networking", "containers", "git"] },
   { id: "build", icon: "🛠️", title: { en: "Build", he: "לבנות" }, blurb: { en: "Code, data and the systems you design.", he: "קוד, דאטה והמערכות שאתה מתכנן." },
     tracks: ["web", "python", "architecture", "data", "media", "flows"] },
   { id: "run",   icon: "🚀", title: { en: "Run", he: "להריץ" }, blurb: { en: "Production: clusters, clouds, signals and uptime.", he: "פרודקשן: clusters, ענן, ניטור וזמינות." },

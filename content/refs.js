@@ -2643,5 +2643,49 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
       { t: "Amazon SES: Using the account-level suppression list", u: "https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html" },
       { t: "RFC 8058: Signaling One-Click Functionality for List Email Headers", u: "https://www.rfc-editor.org/rfc/rfc8058" }
     ],
-
+"math-napkin-estimation": [
+    { t: "The Site Reliability Workbook: Non-Abstract Large System Design", u: "https://sre.google/workbook/non-abstract-design/" },
+    { t: "Site Reliability Engineering: Software Engineering in SRE (Auxon capacity planning)", u: "https://sre.google/sre-book/software-engineering-in-sre/" },
+    { t: "Site Reliability Engineering: Handling Overload", u: "https://sre.google/sre-book/handling-overload/" }
+  ],
+  "math-growth-forecasting": [
+    { t: "Prometheus docs: Query functions (predict_linear, deriv)", u: "https://prometheus.io/docs/prometheus/latest/querying/functions/" },
+    { t: "Python docs: statistics (linear_regression)", u: "https://docs.python.org/3/library/statistics.html" },
+    { t: "Site Reliability Engineering: Software Engineering in SRE (Auxon capacity planning)", u: "https://sre.google/sre-book/software-engineering-in-sre/" }
+  ],
+  "math-cost-arithmetic": [
+    { t: "AWS Lambda pricing", u: "https://aws.amazon.com/lambda/pricing/" },
+    { t: "AWS docs: What are Savings Plans?", u: "https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html" },
+    { t: "Amazon EC2 docs: Spot Instance interruptions", u: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-interruptions.html" }
+  ],
+"math-availability-nines": [
+    { t: "Google SRE book: Availability Table (Appendix A)", u: "https://sre.google/sre-book/availability-table/" },
+    { t: "Google SRE book: Embracing Risk", u: "https://sre.google/sre-book/embracing-risk/" },
+    { t: "Google SRE workbook: Alerting on SLOs", u: "https://sre.google/workbook/alerting-on-slos/" }
+  ],
+  "math-probability-for-ops": [
+    { t: "Google SRE book: Handling Overload (retry budgets)", u: "https://sre.google/sre-book/handling-overload/" },
+    { t: "Dean & Barroso: The Tail at Scale (Google Research)", u: "https://research.google/pubs/the-tail-at-scale/" },
+    { t: "Amazon Builders' Library: Timeouts, retries and backoff with jitter", u: "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" }
+  ],
+  "math-statistics-for-metrics": [
+    { t: "Prometheus docs: Histograms and summaries", u: "https://prometheus.io/docs/practices/histograms/" },
+    { t: "Prometheus docs: Query functions (histogram_quantile)", u: "https://prometheus.io/docs/prometheus/latest/querying/functions/" },
+    { t: "Google SRE book: Monitoring Distributed Systems", u: "https://sre.google/sre-book/monitoring-distributed-systems/" }
+  ],
+"math-sorting-in-practice": [
+    { t: "GNU Coreutils manual: sort invocation", u: "https://www.gnu.org/software/coreutils/manual/html_node/sort-invocation.html" },
+    { t: "PostgreSQL docs: Indexes and ORDER BY", u: "https://www.postgresql.org/docs/current/indexes-ordering.html" },
+    { t: "Python docs: heapq, heap queue algorithm", u: "https://docs.python.org/3/library/heapq.html" }
+  ],
+  "math-scaling-laws": [
+    { t: "Gunther: A General Theory of Computational Scalability Based on Rational Functions (arXiv)", u: "https://arxiv.org/abs/0808.1431" },
+    { t: "Amdahl (1967): Validity of the single processor approach to achieving large scale computing capabilities", u: "https://doi.org/10.1145/1465482.1465560" },
+    { t: "Gustafson (1988): Reevaluating Amdahl's law", u: "https://doi.org/10.1145/42411.42415" }
+  ],
+  "math-storage-bandwidth": [
+    { t: "AWS docs: Amazon EBS General Purpose SSD volumes (gp3)", u: "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html" },
+    { t: "AWS docs: Amazon EBS I/O characteristics and monitoring", u: "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-io-characteristics.html" },
+    { t: "RFC 7323: TCP Extensions for High Performance (window scaling)", u: "https://www.rfc-editor.org/rfc/rfc7323" }
+  ]
 });

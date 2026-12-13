@@ -1323,4 +1323,55 @@ INFRA.paths = INFRA.paths || [];
     ]
   });
 
+  // ------------------------------------------------------------------ Everyday infra math
+  INFRA.paths.push({
+    id: "infra-math", icon: "🧮", color: "#0c8599",
+    title: { en: "Everyday Infra Math: Estimate, Forecast, Decide", he: "מתמטיקה ליום-יום בתשתיות: להעריך, לחזות, להחליט" },
+    blurb: {
+      en: "The handful of formulas behind most infra decisions: napkin sizing, when the disk fills, what a feature costs, how many nines you can promise, why p99 can't be averaged, how to sort 50 GB, and why the 17th Pod doesn't help.",
+      he: "קומץ הנוסחאות שמאחורי רוב ההחלטות בתשתיות: sizing על גב מפית, מתי הדיסק יתמלא, כמה פיצ'ר עולה, כמה nines אפשר להבטיח, למה אי אפשר למצע p99, איך ממיינים 50 GB, ולמה ה-Pod ה-17 כבר לא עוזר."
+    },
+    audience: {
+      en: "DevOps, SRE and backend engineers who want to answer 'how much / how long / how many' with numbers instead of guesses.",
+      he: "מהנדסי DevOps, SRE ו-backend שרוצים לענות על 'כמה / כמה זמן / כמה מכונות' עם מספרים במקום ניחושים."
+    },
+    stages: [
+      st("Stage 1 · Numbers you carry in your head", "שלב 1 · המספרים שאתה סוחב בראש",
+        "Every estimate starts from a few constants: units, latencies and the seconds in a day. Learn them once and the rest is multiplication.",
+        "כל הערכה מתחילה מכמה קבועים: יחידות, latency ומספר השניות ביום. לומדים אותם פעם אחת, והשאר זה כפל.",
+        [
+          s("bits-bytes-units", "Bits vs bytes and GiB vs GB, so your units never lie.", "Bits מול bytes ו-GiB מול GB, כדי שהיחידות לא ישקרו לך."),
+          s("latency-numbers", "Orders of magnitude for memory, disk and network.", "סדרי גודל של זיכרון, דיסק ורשת."),
+          s("math-napkin-estimation", "Turn a vague requirement into req/s, Pods, storage and dollars.", "להפוך דרישה עמומה ל-req/s, Pods, אחסון ודולרים.")
+        ]),
+      st("Stage 2 · Plan capacity and money", "שלב 2 · לתכנן קיבולת וכסף",
+        "Now apply the numbers over time: how load and cost grow, and when you must act before you run out.",
+        "עכשיו מפעילים את המספרים לאורך זמן: איך עומס ועלות גדלים, ומתי חייבים לפעול לפני שנגמר המקום.",
+        [
+          s("perf-throughput-capacity-latency", "Little's Law and the utilization cliff tie throughput to latency.", "Little's Law וצוק הניצולת מחברים בין throughput ל-latency."),
+          s("math-growth-forecasting", "Linear vs compound growth and time-to-full alerts.", "גדילה לינארית מול מעריכית והתראות על זמן עד שהדיסק מתמלא."),
+          s("math-cost-arithmetic", "Cost per request, reservation break-even and the serverless crossover.", "עלות לבקשה, נקודת האיזון של reservations ונקודת המעבר ל-serverless."),
+          s("math-storage-bandwidth", "How long a copy takes, IOPS × block size and retention sizing.", "כמה זמן לוקחת העתקה, IOPS כפול block size ו-sizing של retention."),
+          s("rel-capacity-planning", "Headroom and load tests: check the math against reality.", "Headroom ובדיקות עומס: לבדוק את החישוב מול המציאות.")
+        ]),
+      st("Stage 3 · Reliability by the numbers", "שלב 3 · אמינות במספרים",
+        "Availability, probability and statistics: the math of on-call, SLOs and dashboards that don't mislead you.",
+        "זמינות, הסתברות וסטטיסטיקה: המתמטיקה של on-call, של SLO-ים ושל דשבורדים שלא מטעים אותך.",
+        [
+          s("math-availability-nines", "Nines, dependency chains, redundancy and burn rates.", "Nines, שרשראות תלות, יתירות ו-burn rate."),
+          s("math-probability-for-ops", "Fan-out, retry amplification, ID collisions and correlated failures.", "Fan-out, הגברת retries, התנגשויות ID וכשלים מתואמים."),
+          s("math-statistics-for-metrics", "Why averages lie and percentiles can't be averaged.", "למה ממוצעים משקרים ולמה אי אפשר למצע אחוזונים."),
+          s("staff-queueing-tail-latency", "Queueing and tail latency at Staff depth.", "תורים ו-tail latency ברמת Staff.")
+        ]),
+      st("Stage 4 · Make it faster", "שלב 4 · להאיץ",
+        "Algorithms and scaling laws you meet every week: sorting big data and knowing when more machines stop helping.",
+        "אלגוריתמים וחוקי סקיילינג שפוגשים כל שבוע: מיון של הרבה דאטה, ולדעת מתי עוד מכונות כבר לא עוזרות.",
+        [
+          s("math-sorting-in-practice", "Faster sorts, fewer sorts: count first, sort second, merge what's already sorted.", "מיונים מהירים יותר ופחות מיונים: קודם סופרים, אחר כך ממיינים, וממזגים את מה שכבר ממוין."),
+          s("math-scaling-laws", "Amdahl and the Universal Scalability Law predict where scaling peaks.", "Amdahl וה-Universal Scalability Law חוזים איפה הסקיילינג מגיע לשיא."),
+          s("db-sharding", "Shard to remove the serial bottleneck; consistent hashing moves 1/N of the keys when a node joins, not all of them.", "Sharding מסיר את צוואר הבקבוק הטורי; consistent hashing מזיז רק 1/N מהמפתחות כשמצטרף node, לא את כולם.")
+        ])
+    ]
+  });
+
 })();

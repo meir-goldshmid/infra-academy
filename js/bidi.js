@@ -13,7 +13,9 @@
   // → joins English terms ("kitten → sitting" stays one LTR run). Content rule (tools/bidi-arrows.js): in text that
   // contains Hebrew, sequence arrows are ← and are NOT joiners, so "SLO ← DR" lays out right-to-left with the sentence.
   // Leading underscores belong to the word (__init__, __enter__/__exit__) and × joins sizes (1280×720), so neither flips.
-  const RUN = /(?:(?<=^|[\s(\[{"'״׳])[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9][A-Za-z0-9_]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶]+_*[A-Za-z0-9][A-Za-z0-9_]*)*(?:[+#%/*]+|\(\))?/g;
+  // Math joiners (≈ ^ − ÷ $ ≤ ≥) keep inline arithmetic in one LTR unit: "2^10 ≈ 10^3", "$0.20 × 730 = $146";
+  // Greek letters, ² ³ and √ count as word characters so "α = 0.04", "N²" and "√2" don't flip.
+  const RUN = /(?:(?<=^|[\s(\[{"'״׳])[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
   const rtl = () => document.documentElement.dir === "rtl";
@@ -37,7 +39,7 @@
 
   function fixText(node) {
     const s = node.nodeValue;
-    if (!s || s.length < 1 || !/[A-Za-z0-9]/.test(s)) return;
+    if (!s || s.length < 1 || !/[A-Za-z0-9α-ωΑ-Ω]/.test(s)) return;
     const hasHeb = HEB.test(s);
     if (!hasHeb) {
       // pure-English text node (e.g. <strong>Kafka</strong>): only isolate it when its edges hold neutrals that would get flipped.
