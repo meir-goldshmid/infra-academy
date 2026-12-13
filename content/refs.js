@@ -2687,5 +2687,169 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "AWS docs: Amazon EBS General Purpose SSD volumes (gp3)", u: "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html" },
     { t: "AWS docs: Amazon EBS I/O characteristics and monitoring", u: "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-io-characteristics.html" },
     { t: "RFC 7323: TCP Extensions for High Performance (window scaling)", u: "https://www.rfc-editor.org/rfc/rfc7323" }
+  ],
+"math-caching-math": [
+    { t: "AWS: Caching Best Practices", u: "https://aws.amazon.com/caching/best-practices/" },
+    { t: "Redis docs: Memory optimization", u: "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/" },
+    { t: "Amazon CloudFront Developer Guide: Increase the proportion of requests that are served directly from the CloudFront caches (cache hit ratio)", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html" }
+  ],
+  "math-worker-pool-sizing": [
+    { t: "Mor Harchol-Balter (CMU): Performance Modeling and Design of Computer Systems: Queueing Theory in Action", u: "https://www.cs.cmu.edu/~harchol/PerformanceModeling/book.html" },
+    { t: "Google SRE book: Addressing Cascading Failures", u: "https://sre.google/sre-book/addressing-cascading-failures/" }
+  ],
+"math-durability": [
+    { t: "Amazon S3 User Guide: Data protection in Amazon S3 (durability)", u: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html" },
+    { t: "Ceph docs: Erasure code", u: "https://docs.ceph.com/en/latest/rados/operations/erasure-code/" },
+    { t: "Availability in Globally Distributed Storage Systems (Google, OSDI 2010)", u: "https://research.google/pubs/availability-in-globally-distributed-storage-systems/" }
+  ],
+  "math-retries-timeouts-limits": [
+    { t: "Amazon Builders' Library: Timeouts, retries, and backoff with jitter", u: "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" },
+    { t: "gRPC: Deadlines", u: "https://grpc.io/docs/guides/deadlines/" },
+    { t: "gRPC: Retry (retry throttling)", u: "https://grpc.io/docs/guides/retry/" }
+  ],
+"math-sketches-sizing": [
+    { t: "Redis docs: Bloom filter (sizing, EXPANSION, NONSCALING)", u: "https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/" },
+    { t: "Redis docs: HyperLogLog", u: "https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/" },
+    { t: "Redis docs: Count-min sketch (sizing error and probability)", u: "https://redis.io/docs/latest/develop/data-types/probabilistic/count-min-sketch/" }
+  ],
+  "math-canary-ab-decisions": [
+    { t: "NIST/SEMATECH e-Handbook: Comparing two proportions (7.3.3)", u: "https://www.itl.nist.gov/div898/handbook/prc/section3/prc33.htm" },
+    { t: "Google SRE Workbook: Canarying Releases", u: "https://sre.google/workbook/canarying-releases/" },
+    { t: "Spinnaker docs: How canary judgment works (Kayenta)", u: "https://spinnaker.io/docs/guides/user/canary/judge/" }
+  ],
+"azure-storage-account": [
+    { t: "Microsoft Learn: Storage account overview", u: "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview" },
+    { t: "Microsoft Learn: Scalability and performance targets for Blob storage accounts", u: "https://learn.microsoft.com/en-us/azure/storage/common/scalability-targets-standard-account" },
+    { t: "Microsoft Learn: Azure Storage redundancy", u: "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy" }
+  ],
+  "azure-key-vault": [
+    { t: "Microsoft Learn: Azure RBAC vs. access policies (Key Vault)", u: "https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-access-policy" },
+    { t: "Microsoft Learn: Azure Key Vault soft-delete", u: "https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview" },
+    { t: "Microsoft Learn: Azure Key Vault service limits", u: "https://learn.microsoft.com/en-us/azure/key-vault/general/service-limits" }
+  ],
+  "azure-cosmos-db": [
+    { t: "Microsoft Learn: Request Units in Azure Cosmos DB", u: "https://learn.microsoft.com/en-us/azure/cosmos-db/request-units" },
+    { t: "Microsoft Learn: Azure Cosmos DB service quotas and default limits", u: "https://learn.microsoft.com/en-us/azure/cosmos-db/concepts-limits" },
+    { t: "Microsoft Learn: Consistency levels in Azure Cosmos DB", u: "https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels" }
+  ],
+"azure-event-hubs": [
+    { t: "Microsoft Learn: Azure Event Hubs quotas and limits", u: "https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-quotas" },
+    { t: "Microsoft Learn: Scaling with Event Hubs (throughput units, processing units, partitions)", u: "https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-scalability" },
+    { t: "Microsoft Learn: Azure Event Hubs geo-replication", u: "https://learn.microsoft.com/en-us/azure/event-hubs/geo-replication" }
+  ],
+  "azure-event-grid": [
+    { t: "Microsoft Learn: Introduction to Azure Event Grid", u: "https://learn.microsoft.com/en-us/azure/event-grid/overview" },
+    { t: "Microsoft Learn: Azure Event Grid quotas and limits", u: "https://learn.microsoft.com/en-us/azure/event-grid/quotas-limits" },
+    { t: "Microsoft Learn: Event Grid message delivery and retry", u: "https://learn.microsoft.com/en-us/azure/event-grid/delivery-and-retry" }
+  ],
+  "azure-service-bus": [
+    { t: "Microsoft Learn: What is Azure Service Bus?", u: "https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-messaging-overview" },
+    { t: "Microsoft Learn: Azure Service Bus quotas and limits", u: "https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-quotas" },
+    { t: "Microsoft Learn: Message transfers, locks, and settlement", u: "https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-transfers-locks-settlement" }
+  ],
+"azure-iot-hub": [
+    { t: "Microsoft Learn: Azure IoT Hub scaling (tiers, units, editions)", u: "https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-scaling" },
+    { t: "Microsoft Learn: Understand Azure IoT Hub quotas and throttling", u: "https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-devguide-quotas-throttling" },
+    { t: "Microsoft Learn: Understand Azure IoT Hub message routing", u: "https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-devguide-messages-d2c" }
+  ],
+  "azure-functions-app-service": [
+    { t: "Microsoft Learn: Azure Functions scale and hosting", u: "https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale" },
+    { t: "Microsoft Learn: Azure App Service plans", u: "https://learn.microsoft.com/en-us/azure/app-service/overview-hosting-plans" },
+    { t: "Microsoft Learn: Set up staging environments (deployment slots) in Azure App Service", u: "https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots" }
+  ],
+  "azure-monitor-log-analytics": [
+    { t: "Microsoft Learn: Azure Monitor Logs (table plans)", u: "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-platform-logs" },
+    { t: "Microsoft Learn: Manage data retention in a Log Analytics workspace", u: "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure" },
+    { t: "Microsoft Learn: What is Azure Data Explorer?", u: "https://learn.microsoft.com/en-us/azure/data-explorer/data-explorer-overview" }
+  ],
+"aws-dynamodb": [
+    { t: "Amazon DynamoDB Developer Guide: Quotas", u: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html" },
+    { t: "Amazon DynamoDB: Best practices for designing and using partition keys", u: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html" },
+    { t: "Amazon DynamoDB: How global tables work (MREC and MRSC)", u: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html" }
+  ],
+  "aws-sqs-sns": [
+    { t: "Amazon SQS Developer Guide: Message quotas", u: "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html" },
+    { t: "AWS General Reference: Amazon SNS endpoints and quotas", u: "https://docs.aws.amazon.com/general/latest/gr/sns.html" },
+    { t: "AWS Lambda Developer Guide: Configuring scaling behavior for SQS event source mappings", u: "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html" }
+  ],
+  "aws-kinesis": [
+    { t: "Amazon Kinesis Data Streams: Quotas and limits", u: "https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html" },
+    { t: "Amazon Kinesis Data Streams: Choose the right capacity mode", u: "https://docs.aws.amazon.com/streams/latest/dev/how-do-i-size-a-stream.html" },
+    { t: "Amazon Data Firehose: Quotas", u: "https://docs.aws.amazon.com/firehose/latest/dev/limits.html" }
+  ],
+"aws-eventbridge": [
+    { t: "Amazon EventBridge User Guide: What is Amazon EventBridge?", u: "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html" },
+    { t: "Amazon EventBridge User Guide: Amazon EventBridge quotas", u: "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html" },
+    { t: "Amazon EventBridge User Guide: Using dead-letter queues to process undelivered events", u: "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html" }
+  ],
+  "aws-lambda": [
+    { t: "AWS Lambda Developer Guide: Lambda quotas", u: "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html" },
+    { t: "AWS Lambda Developer Guide: Event Function scaling behavior", u: "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html" },
+    { t: "AWS Lambda Developer Guide: Improving startup performance with Lambda SnapStart", u: "https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html" }
+  ],
+  "aws-kms-secrets-manager": [
+    { t: "AWS KMS Developer Guide: Request quotas", u: "https://docs.aws.amazon.com/kms/latest/developerguide/requests-per-second.html" },
+    { t: "AWS Secrets Manager User Guide: AWS Secrets Manager quotas", u: "https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_limits.html" },
+    { t: "AWS Systems Manager User Guide: Choosing parameter tiers in Parameter Store", u: "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html" }
+  ],
+"aws-rds-aurora": [
+    { t: "Amazon RDS User Guide: Multi-AZ DB cluster deployments", u: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html" },
+    { t: "Amazon Aurora User Guide: How Aurora Serverless works", u: "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html" },
+    { t: "Amazon Aurora User Guide: Using Amazon Aurora Global Database", u: "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html" }
+  ],
+  "aws-iot-core": [
+    { t: "AWS IoT Core Developer Guide: MQTT", u: "https://docs.aws.amazon.com/iot/latest/developerguide/mqtt.html" },
+    { t: "AWS General Reference: AWS IoT Core endpoints and quotas", u: "https://docs.aws.amazon.com/general/latest/gr/iot-core.html" },
+    { t: "AWS IoT Core pricing", u: "https://aws.amazon.com/iot-core/pricing/" }
+  ],
+  "aws-cloudwatch": [
+    { t: "Amazon CloudWatch User Guide: Metrics concepts", u: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html" },
+    { t: "Amazon CloudWatch Logs User Guide: Log classes", u: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html" },
+    { t: "Amazon CloudWatch pricing", u: "https://aws.amazon.com/cloudwatch/pricing/" }
+  ],
+"gcp-pubsub": [
+    { t: "Google Cloud docs: Pub/Sub overview", u: "https://cloud.google.com/pubsub/docs/overview" },
+    { t: "Google Cloud docs: Pub/Sub quotas and limits", u: "https://cloud.google.com/pubsub/quotas" },
+    { t: "Google Cloud docs: Pub/Sub exactly-once delivery", u: "https://cloud.google.com/pubsub/docs/exactly-once-delivery" }
+  ],
+  "gcp-cloud-storage": [
+    { t: "Google Cloud docs: Cloud Storage storage classes", u: "https://cloud.google.com/storage/docs/storage-classes" },
+    { t: "Google Cloud docs: Cloud Storage soft delete", u: "https://cloud.google.com/storage/docs/soft-delete" },
+    { t: "Google Cloud docs: Cloud Storage request rate and access distribution guidelines", u: "https://cloud.google.com/storage/docs/request-rate" }
+  ],
+  "gcp-bigquery": [
+    { t: "Google Cloud docs: BigQuery pricing", u: "https://cloud.google.com/bigquery/pricing" },
+    { t: "Google Cloud docs: BigQuery best practices for controlling costs", u: "https://cloud.google.com/bigquery/docs/best-practices-costs" },
+    { t: "Google Cloud docs: BigQuery time travel and fail-safe", u: "https://cloud.google.com/bigquery/docs/time-travel" }
+  ],
+"gcp-spanner": [
+    { t: "Spanner docs: Editions overview", u: "https://docs.cloud.google.com/spanner/docs/editions-overview" },
+    { t: "Spanner docs: Quotas and limits", u: "https://docs.cloud.google.com/spanner/quotas" },
+    { t: "Spanner docs: Schema design best practices", u: "https://docs.cloud.google.com/spanner/docs/schema-design" }
+  ],
+  "gcp-firestore": [
+    { t: "Firestore docs: Best practices", u: "https://docs.cloud.google.com/firestore/docs/best-practices" },
+    { t: "Firestore docs: Quotas and limits", u: "https://docs.cloud.google.com/firestore/quotas" },
+    { t: "Firestore docs: Editions overview", u: "https://docs.cloud.google.com/firestore/docs/editions-overview" }
+  ],
+  "gcp-bigtable": [
+    { t: "Bigtable docs: Schema design best practices", u: "https://docs.cloud.google.com/bigtable/docs/schema-design" },
+    { t: "Bigtable docs: Understand performance", u: "https://docs.cloud.google.com/bigtable/docs/performance" },
+    { t: "Bigtable docs: App profiles overview", u: "https://docs.cloud.google.com/bigtable/docs/app-profiles" }
+  ],
+"gcp-cloud-run": [
+    { t: "Google Cloud: What is Cloud Run", u: "https://cloud.google.com/run/docs/overview/what-is-cloud-run" },
+    { t: "Google Cloud: Cloud Run quotas and limits", u: "https://cloud.google.com/run/quotas" },
+    { t: "Google Cloud: Cloud Run pricing", u: "https://cloud.google.com/run/pricing" }
+  ],
+  "gcp-secret-manager-kms": [
+    { t: "Google Cloud: Secret Manager overview", u: "https://cloud.google.com/secret-manager/docs/overview" },
+    { t: "Google Cloud: Cloud Key Management Service overview", u: "https://cloud.google.com/kms/docs/key-management-service" },
+    { t: "Google Cloud: Workload Identity Federation", u: "https://cloud.google.com/iam/docs/workload-identity-federation" }
+  ],
+  "gcp-cloud-sql": [
+    { t: "Google Cloud: Cloud SQL editions overview (PostgreSQL)", u: "https://cloud.google.com/sql/docs/postgres/editions-intro" },
+    { t: "Google Cloud: Cloud SQL for PostgreSQL, about high availability", u: "https://cloud.google.com/sql/docs/postgres/high-availability" },
+    { t: "Google Cloud: Cloud SQL for PostgreSQL quotas and limits", u: "https://cloud.google.com/sql/docs/postgres/quotas" }
   ]
 });

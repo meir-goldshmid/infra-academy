@@ -1370,6 +1370,18 @@ INFRA.paths = INFRA.paths || [];
           s("math-sorting-in-practice", "Faster sorts, fewer sorts: count first, sort second, merge what's already sorted.", "מיונים מהירים יותר ופחות מיונים: קודם סופרים, אחר כך ממיינים, וממזגים את מה שכבר ממוין."),
           s("math-scaling-laws", "Amdahl and the Universal Scalability Law predict where scaling peaks.", "Amdahl וה-Universal Scalability Law חוזים איפה הסקיילינג מגיע לשיא."),
           s("db-sharding", "Shard to remove the serial bottleneck; consistent hashing moves 1/N of the keys when a node joins, not all of them.", "Sharding מסיר את צוואר הבקבוק הטורי; consistent hashing מזיז רק 1/N מהמפתחות כשמצטרף node, לא את כולם.")
+        ,
+          s("math-caching-math", "Hit ratio, origin load and working sets: the miss ratio is what your database feels.", "Hit ratio, עומס על ה-origin ו-working set: ה-miss ratio הוא מה שה-DB מרגיש."),
+          s("math-worker-pool-sizing", "Erlang C turns arrival rate and service time into the number of workers you need.", "Erlang C הופך קצב הגעה וזמן שירות למספר ה-workers שצריך.")
+        ]),
+      st("Stage 5 · Safe changes and durable data", "שלב 5 · שינויים בטוחים ודאטה שלא נעלם",
+        "The math behind the decisions that wake people up: how long to wait before retrying, whether a canary is really worse, how big a sketch must be and how many copies keep data safe.",
+        "המתמטיקה מאחורי ההחלטות שמעירות אנשים בלילה: כמה לחכות לפני retry, האם ה-canary באמת גרוע יותר, כמה גדול צריך להיות sketch, וכמה עותקים שומרים על הדאטה.",
+        [
+          s("math-retries-timeouts-limits", "Backoff with jitter, retry budgets, deadline chains and token buckets.", "Backoff עם jitter, retry budget, שרשרת deadlines ו-token bucket."),
+          s("math-canary-ab-decisions", "When an error-rate difference is real, and how long a canary must run.", "מתי הבדל ב-error rate הוא אמיתי, וכמה זמן canary צריך לרוץ."),
+          s("math-sketches-sizing", "Bloom filter, HyperLogLog and Count-Min sizing in bytes.", "Sizing של Bloom filter, HyperLogLog ו-Count-Min ב-bytes."),
+          s("math-durability", "Replicas vs erasure coding, the repair window and what 11 nines really means.", "Replicas מול erasure coding, חלון התיקון ומה באמת אומר 11 nines.")
         ])
     ]
   });

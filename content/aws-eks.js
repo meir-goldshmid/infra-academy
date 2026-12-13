@@ -5,8 +5,8 @@ window.INFRA.scenarios = window.INFRA.scenarios || [];
 /* ------------------------------------------------------------------ */
 INFRA.lessons.push({
   id: "aws-for-azure-engineers",
-  track: "cloud",
-  order: 80,
+  track: "aws",
+  order: 0,
   icon: "🔁",
   level: 2,
   minutes: 18,
@@ -855,8 +855,8 @@ spec:
 /* ------------------------------------------------------------------ */
 INFRA.lessons.push({
   id: "aws-networking-edge",
-  track: "networking",
-  order: 60,
+  track: "aws",
+  order: 22,
   icon: "🌐",
   level: 3,
   minutes: 22,

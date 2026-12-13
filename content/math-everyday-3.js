@@ -628,6 +628,7 @@ USL     500   950  1690  2750  3580  3670  3450  2490   (measured up to 16, fitt
       explain: { en: "Little's Law: throughput = concurrency / time = 40 / 0.008 s = 5,000 req/s. Past that, more Pods just wait longer in the pooler's queue.", he: "לפי Little's Law: throughput = concurrency / time = 40 / 0.008 s = 5,000 req/s. מעבר לזה, עוד Pod-ים רק מחכים יותר זמן בתור של ה-pooler." }
     }
   ],
+  playground: "mathcalc",
   related: ["perf-throughput-capacity-latency", "staff-queueing-tail-latency", "arch-scaling", "pr-scaling-kinds", "k8s-autoscaling", "db-sharding", "load-testing-deep", "math-napkin-estimation"]
 });
 
@@ -903,5 +904,6 @@ offline appliance: order + ship + copy locally + ship back + ingest  ≈ 1-3 wee
       explain: { en: "1 / 5 = 0.2 TB/day × 3 = 0.6 × 14 = 8.4 TB of data ÷ 0.7 = 12 TB. 8.4 TB forgets headroom; 42 and 60 forget compression.", he: "החשבון: 1 / 5 = 0.2 TB ליום, כפול 3 זה 0.6, כפול 14 זה 8.4 TB של דאטה, וחלקי 0.7 זה 12 TB. התשובה 8.4 TB שוכחת את המרווח, ו-42 או 60 שוכחות את הדחיסה." }
     }
   ],
+  playground: "mathcalc",
   related: ["bits-bytes-units", "storage-io", "raid-levels-deep", "latency-numbers", "net-tcp-deep", "cloud-data-transfer-costs", "pr-backups-strategy", "math-napkin-estimation"]
 });

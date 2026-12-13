@@ -573,8 +573,8 @@ Success! 2 passed, 0 failed.</pre>
 /* ------------------------------------------------------------------ 2 */
 INFRA.lessons.push({
   id: "bicep-deep",
-  track: "cloud",
-  order: 141,
+  track: "azure",
+  order: 20,
   icon: "💪",
   level: 2,
   minutes: 24,

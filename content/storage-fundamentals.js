@@ -1035,8 +1035,8 @@ write hole:  write D' to disk1 ... POWER CUT ... (P' never written)  -> parity s
 /* ---------------------------------------------------------------------- */
 INFRA.lessons.push({
   id: "s3-deep",
-  track: "cloud",
-  order: 80,
+  track: "aws",
+  order: 19,
   icon: "🪣",
   level: 3,
   minutes: 18,

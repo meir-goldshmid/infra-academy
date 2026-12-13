@@ -1624,8 +1624,8 @@ INFRA.lessons.push({
 
 INFRA.lessons.push({
   id: "cloud-hybrid-edge",
-  track: "cloud",
-  order: 61,
+  track: "aws",
+  order: 24,
   icon: "🛰️",
   level: 2,
   minutes: 13,
@@ -1871,8 +1871,8 @@ INFRA.glossary.push(
 // --- w3.js (syllabus gap) ---
 INFRA.lessons.push({
   id: "aws-ec2-auto-scaling",
-  track: "cloud",
-  order: 62,
+  track: "aws",
+  order: 21,
   icon: "📈",
   level: 2,
   minutes: 14,
@@ -2173,8 +2173,8 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
 
 INFRA.lessons.push({
   id: "aws-detective-security",
-  track: "cloud",
-  order: 63,
+  track: "aws",
+  order: 23,
   icon: "🕵️",
   level: 2,
   minutes: 15,
@@ -3248,13 +3248,13 @@ INFRA.lessons.push({
         en: `<ul>
 <li><strong>VM.</strong> Pros: full control (kernel, GPUs, licensed software, odd ports), cheapest for steady load especially with reserved/savings plans, no execution limits, any legacy app runs. Cons: you patch the OS, you build scaling (autoscaling groups, images), slow scale-out (minutes), and you pay when idle.</li>
 <li><strong>Kubernetes.</strong> Pros: one platform for dozens of services, good bin-packing (many services share nodes), portable across clouds, a huge ecosystem (GitOps, autoscalers, service mesh), long-running and stateful workloads are fine. Cons: steep learning curve, an upgrade roughly every 4 months, someone must own the cluster, and the minimum cost and complexity are high for a few services.</li>
-<li><strong>Functions (FaaS).</strong> Pros: zero idle cost, scales per request in seconds, no servers or OS, native triggers (queues, storage events, schedules), great for glue code. Cons: cold starts, hard limits (Lambda: 15 minutes, 6 MB synchronous payload, 10 GB memory), expensive at steady high volume, harder local testing and debugging, and vendor lock-in through triggers and IAM.</li>
+<li><strong>Functions (FaaS).</strong> Pros: zero idle cost, scales per request in seconds, no servers or OS, native triggers (queues, storage events, schedules), great for glue code. Cons: cold starts, hard limits (Lambda: 30 minutes, 6 MB synchronous payload, 10 GB memory), expensive at steady high volume, harder local testing and debugging, and vendor lock-in through triggers and IAM.</li>
 <li><strong>Serverless containers.</strong> Pros: any language or binary in a container, one instance serves many concurrent requests (Cloud Run defaults to 80), scales to zero, portable image. Cons: still cold starts, request timeouts (Cloud Run up to 60 minutes), less control over networking than Kubernetes, and per-second pricing still loses to VMs at steady high load.</li>
 </ul>`,
         he: `<ul>
 <li><strong>VM.</strong> יתרונות: שליטה מלאה (kernel, GPU, תוכנה עם רישיון, פורטים לא רגילים), הכי זול לעומס יציב בעיקר עם reserved או savings plans, אין מגבלות זמן ריצה, וכל אפליקציה ישנה רצה. חסרונות: אתה מעדכן את מערכת ההפעלה, אתה בונה את ה-scaling (autoscaling groups ו-images), scale-out איטי של דקות, ומשלמים גם כשהמכונה לא עובדת.</li>
 <li><strong>Kubernetes.</strong> יתרונות: פלטפורמה אחת לעשרות שירותים, bin-packing טוב (הרבה שירותים חולקים nodes), נייד בין עננים, אקוסיסטם ענק (GitOps, autoscalers, service mesh), ו-workloads ארוכים או עם state עובדים טוב. חסרונות: עקומת למידה תלולה, שדרוג בערך כל 4 חודשים, מישהו חייב להיות הבעלים של ה-cluster, והעלות והמורכבות המינימליות גבוהות כשיש רק כמה שירותים.</li>
-<li><strong>פונקציות (FaaS).</strong> יתרונות: אפס עלות כשאין עבודה, scaling לפי בקשה תוך שניות, בלי שרתים ובלי מערכת הפעלה, triggers מובנים (תורים, אירועי storage, תזמון), ומצוין לקוד שמחבר בין מערכות. חסרונות: cold starts, מגבלות קשיחות (ב-Lambda: 15 דקות, payload סינכרוני של 6 MB, 10 GB זיכרון), יקר בעומס גבוה ויציב, קשה יותר לבדוק ולדבג מקומית, ו-lock-in דרך ה-triggers וה-IAM.</li>
+<li><strong>פונקציות (FaaS).</strong> יתרונות: אפס עלות כשאין עבודה, scaling לפי בקשה תוך שניות, בלי שרתים ובלי מערכת הפעלה, triggers מובנים (תורים, אירועי storage, תזמון), ומצוין לקוד שמחבר בין מערכות. חסרונות: cold starts, מגבלות קשיחות (ב-Lambda: 30 דקות, payload סינכרוני של 6 MB, 10 GB זיכרון), יקר בעומס גבוה ויציב, קשה יותר לבדוק ולדבג מקומית, ו-lock-in דרך ה-triggers וה-IAM.</li>
 <li><strong>Serverless containers.</strong> יתרונות: כל שפה או בינארי בתוך קונטיינר, instance אחד משרת הרבה בקשות במקביל (ב-Cloud Run ברירת המחדל היא 80), יורד לאפס, וה-image נייד. חסרונות: עדיין יש cold starts, יש timeout לבקשה (ב-Cloud Run עד 60 דקות), פחות שליטה ברשת מאשר ב-Kubernetes, ותמחור לפי שנייה עדיין מפסיד ל-VM בעומס גבוה ויציב.</li>
 </ul>`
       }
@@ -3340,7 +3340,7 @@ INFRA.lessons.push({
   pitfalls: [
     { en: "Assuming serverless is always cheaper. At steady high load it costs several times more than servers, and API Gateway and NAT charges can exceed the function bill.", he: "להניח ש-serverless תמיד זול יותר. בעומס גבוה ויציב הוא עולה פי כמה משרתים, והחיובים של API Gateway ו-NAT יכולים לעבור את החשבון של הפונקציות עצמן." },
     { en: "Choosing Kubernetes for a handful of services because it's the industry standard. The upgrade and on-call cost is paid by people, not by the cloud bill.", he: "לבחור Kubernetes לכמה שירותים בודדים כי \"זה הסטנדרט\". את עלות השדרוגים וה-on-call משלמים האנשים, לא החשבון של הענן." },
-    { en: "Forgetting hard limits: a 'quick batch job' on Lambda dies at 15 minutes, and a file upload over 6 MB fails unless it goes straight to object storage with a presigned URL.", he: "לשכוח את המגבלות הקשיחות: \"job קטן\" ב-Lambda נהרג אחרי 15 דקות, והעלאת קובץ מעל 6 MB נכשלת אם היא לא עולה ישירות ל-object storage עם presigned URL." },
+    { en: "Forgetting hard limits: a 'quick batch job' on Lambda dies at 30 minutes, and a file upload over 6 MB fails unless it goes straight to object storage with a presigned URL.", he: "לשכוח את המגבלות הקשיחות: \"job קטן\" ב-Lambda נהרג אחרי 30 דקות, והעלאת קובץ מעל 6 MB נכשלת אם היא לא עולה ישירות ל-object storage עם presigned URL." },
     { en: "Comparing only compute prices. Count people time, idle capacity, data transfer and the cost of moving away later.", he: "להשוות רק את מחיר ה-compute. צריך לספור גם את הזמן של האנשים, capacity שעומד בטל, העברת נתונים, ואת העלות לעבור למקום אחר בהמשך." }
   ],
   interview: [
@@ -3367,7 +3367,7 @@ INFRA.lessons.push({
         { en: "A PostgreSQL primary", he: "PostgreSQL primary" }
       ],
       answer: 1,
-      explain: { en: "Short, event-triggered and bursty is the sweet spot. 40 minutes breaks Lambda's 15-minute limit, steady high load is cheaper on servers, and databases belong on a managed service.", he: "קצר, מופעל מאירוע וקופצני זה בדיוק המקום שלו. 40 דקות שוברות את המגבלה של 15 דקות ב-Lambda, עומס גבוה ויציב זול יותר על שרתים, ומסד נתונים שייך לשירות מנוהל." }
+      explain: { en: "Short, event-triggered and bursty is the sweet spot. 40 minutes breaks Lambda's 30-minute limit, steady high load is cheaper on servers, and databases belong on a managed service.", he: "קצר, מופעל מאירוע וקופצני זה בדיוק המקום שלו. 40 דקות שוברות את המגבלה של 30 דקות ב-Lambda, עומס גבוה ויציב זול יותר על שרתים, ומסד נתונים שייך לשירות מנוהל." }
     },
     {
       q: { en: "1,000 concurrent Lambdas start failing with 'too many connections' on Postgres. Best fix?", he: "1,000 פונקציות Lambda במקביל מתחילות להיכשל עם too many connections ב-Postgres. מה התיקון הכי טוב?" },
@@ -3657,8 +3657,8 @@ INFRA.glossary.push(
 // Azure messaging family: IoT Hub vs Event Hubs vs Event Grid vs Service Bus
 INFRA.lessons.push({
   id: "azure-iot-hub-vs-event-hubs-vs-event-grid",
-  track: "cloud",
-  order: 142,
+  track: "azure",
+  order: 10,
   icon: "📮",
   level: 2,
   minutes: 12,

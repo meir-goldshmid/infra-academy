@@ -1207,7 +1207,7 @@ window.INFRA.lessons.push({
 <table>
 <tr><th></th><th>AWS Lambda</th><th>Azure Functions</th><th>Google Cloud Run</th></tr>
 <tr><td>Unit</td><td>Function (zip or container image)</td><td>Function</td><td>Any container listening on $PORT</td></tr>
-<tr><td>Max duration</td><td>15 min</td><td>5-10 min (Consumption), unlimited on Premium</td><td>60 min per request (jobs: up to 7 days)</td></tr>
+<tr><td>Max duration</td><td>30 min</td><td>5-10 min (Consumption), unlimited on Premium</td><td>60 min per request (jobs: up to 7 days)</td></tr>
 <tr><td>Memory</td><td>128 MB - 10 GB (CPU scales with memory)</td><td>1.5 GB (Consumption) / up to 14 GB Premium</td><td>up to 32 GiB</td></tr>
 <tr><td>Concurrency per instance</td><td>1 request</td><td>Multiple</td><td>Up to 1000 (default 80)</td></tr>
 </table>
@@ -1216,7 +1216,7 @@ window.INFRA.lessons.push({
 <table>
 <tr><th></th><th>AWS Lambda</th><th>Azure Functions</th><th>Google Cloud Run</th></tr>
 <tr><td>יחידה</td><td>פונקציה (zip או container image)</td><td>פונקציה</td><td>כל קונטיינר שמאזין ל-$PORT</td></tr>
-<tr><td>זמן ריצה מקסימלי</td><td>15 דקות</td><td>5-10 דקות (Consumption), ללא הגבלה ב-Premium</td><td>60 דקות לבקשה (jobs: עד 7 ימים)</td></tr>
+<tr><td>זמן ריצה מקסימלי</td><td>30 דקות</td><td>5-10 דקות (Consumption), ללא הגבלה ב-Premium</td><td>60 דקות לבקשה (jobs: עד 7 ימים)</td></tr>
 <tr><td>זיכרון</td><td>128 MB - 10 GB (ה-CPU גדל עם הזיכרון)</td><td>1.5 GB (Consumption) / עד 14 GB ב-Premium</td><td>עד 32 GiB</td></tr>
 <tr><td>Concurrency ל-instance</td><td>בקשה אחת</td><td>כמה</td><td>עד 1000 (ברירת מחדל 80)</td></tr>
 </table>
@@ -1310,7 +1310,7 @@ window.INFRA.lessons.push({
   pitfalls: [
     { en: "Opening a new DB connection per invocation with 1,000 concurrent Lambdas — instant 'too many connections'. Use RDS Proxy or a connection-friendly data store, and cap concurrency.", he: "לפתוח חיבור DB חדש בכל הפעלה עם 1,000 Lambdas במקביל — מיד 'too many connections'. משתמשים ב-RDS Proxy או ב-data store שמתאים לזה, ומגבילים concurrency." },
     { en: "Non-idempotent handlers: an SQS retry charges the customer twice.", he: "Handlers לא idempotent: retry של SQS מחייב את הלקוח פעמיים." },
-    { en: "Using functions for long, steady, CPU-heavy work (video transcoding all day) — both the 15-min limit and the bill will hurt.", he: "להשתמש בפונקציות לעבודה ארוכה, קבועה וכבדת CPU (טרנסקודינג וידאו כל היום) — גם מגבלת 15 הדקות וגם החשבון יכאיבו." }
+    { en: "Using functions for long, steady, CPU-heavy work (video transcoding all day) — both the 30-min limit and the bill will hurt.", he: "להשתמש בפונקציות לעבודה ארוכה, קבועה וכבדת CPU (טרנסקודינג וידאו כל היום) — גם מגבלת 30 הדקות וגם החשבון יכאיבו." }
   ],
   interview: [
     {

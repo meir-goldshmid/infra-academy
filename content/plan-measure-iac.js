@@ -1160,8 +1160,8 @@ jobs:
   // ------------------------------------------------------------------ 4. arm-templates-deep
   INFRA.lessons.push({
     id: "arm-templates-deep",
-    track: "cloud",
-    order: 150,
+    track: "azure",
+    order: 21,
     icon: "📜",
     level: 2,
     minutes: 15,

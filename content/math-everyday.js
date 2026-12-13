@@ -267,6 +267,7 @@ storage      = bytes/day × retention days × replicas ÷ compression</pre>
       explain: { en: "Two independent paths that disagree by more than ~3× mean an assumption is wrong. Often it is a CDN absorbing most bytes or compressed responses. Find the factor; don't average.", he: "שתי דרכים בלתי תלויות שלא מסכימות ביותר מפי 3 בערך אומרות שהנחה כלשהי שגויה. הרבה פעמים זה CDN שסופג את רוב הבייטים, או תשובות דחוסות. מוצאים את הגורם, לא עושים ממוצע." }
     }
   ],
+  playground: "mathcalc",
   related: ["latency-numbers", "bits-bytes-units", "perf-throughput-capacity-latency", "rel-capacity-planning", "math-growth-forecasting", "math-cost-arithmetic"]
 });
 
@@ -531,6 +532,7 @@ print(f'{g*100:.2f}%/day, {(math.exp(r.slope*30)-1)*100:.1f}%/month')"</pre>
       explain: { en: "It fits a least-squares line to the 6h range and evaluates it 14,400 s ahead. <code>deriv()</code> is the rate; seconds-to-full needs a division.", he: "היא מתאימה קו least squares לחלון של 6 שעות ומחשבת אותו 14,400 שניות קדימה. הקצב זה <code>deriv()</code>, ושניות עד מלא דורשות חילוק." }
     }
   ],
+  playground: "mathcalc",
   related: ["rel-capacity-planning", "math-napkin-estimation", "math-cost-arithmetic"]
 });
 
@@ -800,5 +802,6 @@ waste = 280 × $0.048 × 730 ≈ $9,800/month</pre>
       explain: { en: "Nodes are paid per hour whether busy or idle, and the scheduler needs room for every request. 280 idle requested vCPU × ~$0.048 × 730 ≈ $9,800/month.", he: "על nodes משלמים לפי שעה, עמוסים או לא, וה-scheduler צריך מקום לכל request. 280 vCPU שבוקשו ועומדים בטלים × ~$0.048 × 730 ≈ $9,800 בחודש." }
     }
   ],
+  playground: "mathcalc",
   related: ["cloud-data-transfer-costs", "k8s-cost", "math-napkin-estimation", "math-growth-forecasting"]
 });

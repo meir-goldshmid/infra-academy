@@ -1653,7 +1653,7 @@ INFRA.lessons.push({
 <table>
 <tr><th></th><th>AWS</th><th>Azure Container Apps</th><th>Google Cloud Run</th></tr>
 <tr><td>Main option</td><td>ECS on Fargate; <strong>ECS Express Mode</strong> as the simple path. App Runner closed to new customers on 30 April 2026 (existing users keep it, no new features)</td><td>Container Apps (consumption or dedicated workload profiles)</td><td>Cloud Run services and jobs</td></tr>
-<tr><td>Scale to zero</td><td>Not for an ECS service by default (you pay for running tasks); Lambda (container images up to 10 GB, 15-minute limit) does</td><td>Yes, KEDA-based rules (HTTP, queue length, cron...)</td><td>Yes, request-driven; concurrency per instance (default 80, max 1000)</td></tr>
+<tr><td>Scale to zero</td><td>Not for an ECS service by default (you pay for running tasks); Lambda (container images up to 10 GB, 30-minute limit) does</td><td>Yes, KEDA-based rules (HTTP, queue length, cron...)</td><td>Yes, request-driven; concurrency per instance (default 80, max 1000)</td></tr>
 <tr><td>Strength</td><td>Deep VPC/IAM integration, any long-running workload, Spot capacity</td><td>Dapr, revisions with traffic split, event-driven scaling from Service Bus/Event Hubs</td><td>Fastest from container to HTTPS URL; GPUs; per-request billing</td></tr>
 </table>
 <p>A rule of thumb: spiky HTTP or event-driven work with idle time leans Cloud Run or Container Apps; steady, long-running services with tight VPC and IAM needs lean ECS/Fargate or EKS.</p>`,
@@ -1661,7 +1661,7 @@ INFRA.lessons.push({
 <table>
 <tr><th></th><th>AWS</th><th>Azure Container Apps</th><th>Google Cloud Run</th></tr>
 <tr><td>האפשרות המרכזית</td><td>ECS על Fargate; <strong>ECS Express Mode</strong> כמסלול הפשוט. App Runner נסגר ללקוחות חדשים ב-30 באפריל 2026 (לקוחות קיימים ממשיכים, בלי פיצ'רים חדשים)</td><td>Container Apps (consumption או workload profiles ייעודיים)</td><td>Cloud Run services ו-jobs</td></tr>
-<tr><td>Scale to zero</td><td>לא ב-service של ECS כברירת מחדל (משלמים על tasks שרצים); Lambda כן (container images עד 10 GB, מגבלה של 15 דקות)</td><td>כן, חוקים מבוססי KEDA (HTTP, אורך תור, cron...)</td><td>כן, לפי בקשות; concurrency לכל instance (ברירת מחדל 80, מקסימום 1000)</td></tr>
+<tr><td>Scale to zero</td><td>לא ב-service של ECS כברירת מחדל (משלמים על tasks שרצים); Lambda כן (container images עד 10 GB, מגבלה של 30 דקות)</td><td>כן, חוקים מבוססי KEDA (HTTP, אורך תור, cron...)</td><td>כן, לפי בקשות; concurrency לכל instance (ברירת מחדל 80, מקסימום 1000)</td></tr>
 <tr><td>החוזקה</td><td>אינטגרציה עמוקה ל-VPC ול-IAM, כל workload ארוך, קיבולת Spot</td><td>Dapr, revisions עם פיצול תעבורה, scaling מבוסס אירועים מ-Service Bus או Event Hubs</td><td>הדרך הכי מהירה מ-container ל-URL עם HTTPS; GPUs; חיוב לפי בקשה</td></tr>
 </table>
 <p>כלל אצבע: עבודה קופצנית ב-HTTP או מבוססת אירועים, עם זמן מת, נוטה ל-Cloud Run או ל-Container Apps. שירותים יציבים וארוכים עם דרישות הדוקות של VPC ו-IAM נוטים ל-ECS/Fargate או ל-EKS.</p>`

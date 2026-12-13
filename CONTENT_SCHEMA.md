@@ -134,6 +134,9 @@ INFRA.scenarios.push({
 | agents | AI Agents & Assistants: how LLMs work (tokens, weights, sampling), prompting, local open models, custom bots, personal assistants, managing agents |
 | security | Security & SecOps: EDR, SOC, SIEM/SOAR, detection engineering, vulnerability management, security for AI and AI for security |
 | math | Everyday Infra Math: napkin estimation, growth forecasting, cost arithmetic, availability math, probability and statistics for ops, sorting in practice, scaling laws, storage and bandwidth math |
+| azure | Azure Resources: one lesson per Azure resource (Storage Account, Key Vault, Cosmos DB, Event Hubs, Event Grid, Service Bus, IoT Hub, Functions/App Service, Monitor/Data Explorer...) |
+| aws | AWS Resources: one lesson per AWS service (DynamoDB, SQS/SNS, Kinesis, EventBridge, Lambda, KMS/Secrets Manager, RDS/Aurora, IoT Core, CloudWatch, S3, IAM...) |
+| gcp | Google Cloud Resources: one lesson per GCP service (Pub/Sub, Cloud Storage, BigQuery, Spanner, Firestore, Bigtable, Cloud Run, Secret Manager/KMS, Cloud SQL...) |
 
 ## Simulator ids (implemented in `js/sims.js`)
 
@@ -146,6 +149,7 @@ INFRA.scenarios.push({
 `iac` (IaC explorer: the same resource in Terraform, Bicep, ARM JSON, CloudFormation and Pulumi across AWS/Azure/GCP, with a cross-cloud service map and the deploy lifecycle of each tool).
 `hostcfg` (static-hosting config translator: one goal such as SPA fallback, redirects, www→apex, security headers, caching, /api proxy, 404, clean URLs or protected previews, written for GitHub Pages, Cloudflare Pages/Workers, Netlify, Vercel, Azure Static Web Apps, Firebase Hosting and S3 + CloudFront side by side, with each host's gotchas and a "which host?" quiz),
 `codes` (status & error code explorer: search HTTP, vendor HTTP, gRPC, HTTP/2, WebSocket, TCP states, errno, ICMP, DNS RCODE/EDE, Chrome net::ERR, SMTP and TLS alerts; a "which hop?" symptom guide and the same failure translated across layers).
+`mathcalc` (everyday infra math calculators, in `js/sims-math.js`: napkin sizing, copy time & BDP, growth runway, commitment break-even and serverless crossover, USL scaling curve, Erlang C worker-pool sizing).
 
 ## Interview prep — system design case (`INFRA.designs`)
 

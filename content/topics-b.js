@@ -910,8 +910,8 @@ $ kubectl get --raw /metrics | grep 'apiserver_request_total{.*verb="LIST"' | so
 // ---------------------------------------------------------------------------
 INFRA.lessons.push({
   id: "cloud-aws-iam-deep",
-  track: "cloud",
-  order: 81,
+  track: "aws",
+  order: 20,
   icon: "🔐",
   level: 3,
   minutes: 17,

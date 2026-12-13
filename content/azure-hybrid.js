@@ -2,8 +2,8 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 
 INFRA.lessons.push({
   id: "azure-hybrid-onprem",
-  track: "networking",
-  order: 24,
+  track: "azure",
+  order: 22,
   icon: "🔗",
   level: 3,
   minutes: 25,
