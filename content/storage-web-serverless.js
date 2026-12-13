@@ -403,7 +403,7 @@ INFRA.lessons.push({
 <li><strong>Performance features</strong>: HTTP/3, Brotli compression, image resizing and WebP/AVIF conversion on the fly.</li>
 <li><strong>Edge compute</strong>, from lightest to heaviest:
 <table><tr><th>Runtime</th><th>Good for</th><th>Limits</th></tr>
-<tr><td>CloudFront Functions</td><td>Header rewrites, redirects, URL normalization, simple auth checks</td><td>JavaScript, viewer events only, sub-millisecond budget, no network calls</td></tr>
+<tr><td>CloudFront Functions</td><td>Header rewrites, redirects, URL normalization, simple auth checks</td><td>JavaScript, viewer events only, sub-millisecond budget, at most one network call (to an origin of the same distribution)</td></tr>
 <tr><td>Cloudflare Workers / Fastly Compute</td><td>A/B routing, auth, personalization, small APIs</td><td>V8 isolates or Wasm, near-zero cold start, tight CPU and memory limits</td></tr>
 <tr><td>Lambda@Edge</td><td>Origin-side logic, calls to other services</td><td>Node.js or Python, created in us-east-1, up to 5 s on viewer events and 30 s on origin events, real cold starts</td></tr></table></li></ul>`,
         he: `<ul><li><strong>תוכן פרטי</strong>: signed URLs או signed cookies (key groups ב-CloudFront, טוקנים ב-Cloudflare וב-Akamai) מאפשרים ל-CDN להגיש סרטונים בתשלום או חשבוניות רק למי שמחזיק חתימה תקפה עם תפוגה. ה-origin נשאר פרטי.</li>
@@ -411,7 +411,7 @@ INFRA.lessons.push({
 <li><strong>ביצועים</strong>: HTTP/3, דחיסת Brotli, שינוי גודל תמונות והמרה ל-WebP/AVIF בזמן אמת.</li>
 <li><strong>Edge compute</strong>, מהקל לכבד:
 <table><tr><th>Runtime</th><th>מתאים ל</th><th>מגבלות</th></tr>
-<tr><td>CloudFront Functions</td><td>שכתוב headers, redirects, נרמול URL, בדיקות auth פשוטות</td><td>JavaScript, רק viewer events, תקציב של פחות ממילישנייה, בלי קריאות רשת</td></tr>
+<tr><td>CloudFront Functions</td><td>שכתוב headers, redirects, נרמול URL, בדיקות auth פשוטות</td><td>JavaScript, רק viewer events, תקציב של פחות ממילישנייה, לכל היותר קריאת רשת אחת (ל-origin של אותו distribution)</td></tr>
 <tr><td>Cloudflare Workers / Fastly Compute</td><td>ניתוב A/B, auth, התאמה אישית, APIs קטנים</td><td>V8 isolates או Wasm, cold start כמעט אפסי, מגבלות הדוקות של CPU וזיכרון</td></tr>
 <tr><td>Lambda@Edge</td><td>לוגיקה בצד ה-origin, קריאות לשירותים אחרים</td><td>Node.js או Python, נוצר ב-us-east-1, עד 5 שניות ב-viewer events ו-30 שניות ב-origin events, cold starts אמיתיים</td></tr></table></li></ul>`
       }
@@ -850,7 +850,7 @@ INFRA.glossary.push(
   { term: "stale-if-error", track: "networking", def: { en: "Cache-Control directive that lets caches keep serving an expired copy when the origin returns 5xx or times out.", he: "Directive ב-Cache-Control שמאפשר ל-caches להמשיך להגיש עותק שפג תוקפו כשה-origin מחזיר 5xx או עושה timeout." }, lesson: "cdn-production" },
   { term: "Request collapsing", track: "networking", aliases: ["request coalescing"], def: { en: "A cache merging many simultaneous misses for the same object into one origin request, then answering all waiters from it.", he: "Cache שמאחד הרבה misses בו-זמניים לאותו object ל-request אחד ל-origin, ואז עונה ממנו לכל מי שחיכה." }, lesson: "cdn-production" },
   { term: "Origin offload", track: "networking", aliases: ["byte hit ratio"], def: { en: "The share of bytes served from the CDN cache instead of the origin; often more telling than the request hit ratio.", he: "החלק של ה-bytes שמוגש מה-cache של ה-CDN ולא מה-origin. הרבה פעמים אומר יותר מה-request hit ratio." }, lesson: "cdn-production" },
-  { term: "CloudFront Functions", track: "networking", def: { en: "Lightweight JavaScript on CloudFront viewer events (rewrites, redirects, headers) with a sub-millisecond budget and no network calls.", he: "JavaScript קליל על viewer events ב-CloudFront (rewrites, redirects, headers), עם תקציב של פחות ממילישנייה ובלי קריאות רשת." }, lesson: "cdn-production" },
+  { term: "CloudFront Functions", track: "networking", def: { en: "Lightweight JavaScript on CloudFront viewer events (rewrites, redirects, headers) with a sub-millisecond budget and at most one network call, to an origin of the same distribution.", he: "JavaScript קליל על viewer events ב-CloudFront (rewrites, redirects, headers), עם תקציב של פחות ממילישנייה ולכל היותר קריאת רשת אחת, ל-origin של אותו distribution." }, lesson: "cdn-production" },
   { term: "Lambda@Edge", track: "networking", def: { en: "Lambda functions (Node.js/Python) attached to CloudFront events; heavier than CloudFront Functions, can call other services, deployed from us-east-1.", he: "פונקציות Lambda (Node.js/Python) שמחוברות ל-events של CloudFront. כבדות יותר מ-CloudFront Functions, יכולות לקרוא לשירותים אחרים, ונפרסות מ-us-east-1." }, lesson: "cdn-production" },
   { term: "Cloudflare Workers", track: "networking", def: { en: "Cloudflare's edge compute on V8 isolates: code runs in hundreds of cities with near-zero cold starts and tight CPU limits.", he: "ה-edge compute של Cloudflare על V8 isolates: קוד שרץ במאות ערים עם cold start כמעט אפסי ומגבלות CPU הדוקות." }, lesson: "cdn-production" },
   // serverless

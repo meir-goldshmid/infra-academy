@@ -492,7 +492,7 @@
 
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
-  const NEW_PATHS = ["defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
+  const NEW_PATHS = ["ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
   const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺️", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
   function topicGroups() {
     return GROUPS.map(g => {

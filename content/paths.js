@@ -1233,4 +1233,94 @@ INFRA.paths = INFRA.paths || [];
     ]
   });
 
+  INFRA.paths.push({
+    id: "ship-a-website", icon: "🌐", color: "#1971c2",
+    title: { en: "Ship a Website End to End: Domain, DNS, Certificates, Host, CDN, Speed", he: "להעלות אתר מקצה לקצה: דומיין, DNS, תעודות, host, CDN ומהירות" },
+    blurb: {
+      en: "Everything between buying a domain and a fast, safe site in production: who owns what in DNS, how certificates are issued and renewed, picking a host and configuring it, putting a CDN in front, and making it fast.",
+      he: "כל מה שבין קניית דומיין לאתר מהיר ובטוח בפרודקשן: מי אחראי על מה ב-DNS, איך תעודות מונפקות ומתחדשות, איך בוחרים host ומגדירים אותו, איך שמים CDN מקדימה, ואיך עושים את זה מהיר."
+    },
+    audience: {
+      en: "Developers and DevOps engineers who publish sites and docs, and anyone moving a site between hosts.",
+      he: "מפתחים ומהנדסי DevOps שמעלים אתרים ותיעוד, וכל מי שמעביר אתר בין hosts."
+    },
+    stages: [
+      st("Stage 1 · The domain and its DNS", "שלב 1 · הדומיין וה-DNS שלו",
+        "Start with ownership: who holds the domain, who answers DNS for it, and how to move either one without an outage.",
+        "מתחילים מהבעלות: מי מחזיק בדומיין, מי עונה עליו ב-DNS, ואיך מעבירים כל אחד מהם בלי השבתה.",
+        [
+          s("net-dns", "How a name becomes an IP, and where caching hides.", "איך שם הופך ל-IP, ואיפה ה-caching מתחבא."),
+          s("dns-records-resolution-lab", "Every record type, hands-on with dig.", "כל סוגי הרשומות, בידיים עם dig."),
+          s("domains-registrar-dns-hosting", "Registrar vs DNS host, transfers, expiry and DNSSEC moves.", "Registrar מול DNS host, העברות, פקיעה והעברות עם DNSSEC.")
+        ]),
+      st("Stage 2 · Certificates and email records", "שלב 2 · תעודות ורשומות דואר",
+        "HTTPS that renews itself, and a domain that others can't spoof in email.",
+        "HTTPS שמתחדש לבד, ודומיין שאחרים לא יכולים לזייף ממנו מיילים.",
+        [
+          s("tls-certs-acme-caa", "ACME challenges, CAA, CT logs and shrinking lifetimes.", "אתגרי ACME, CAA, יומני CT ותוקף שהולך ומתקצר."),
+          s("rel-cert-operations", "Running certificates in production without surprise expiries.", "ניהול תעודות בפרודקשן בלי פקיעות מפתיעות."),
+          s("email-dns-spf-dkim-dmarc", "SPF, DKIM, DMARC and locking down parked domains.", "SPF, DKIM, DMARC ונעילת דומיינים שלא שולחים מייל.")
+        ]),
+      st("Stage 3 · Choose and configure a host", "שלב 3 · לבחור host ולהגדיר אותו",
+        "Compare the hosts, then read the one you picked in depth. The last lesson opens the hosting config translator: the same goal written for every host.",
+        "משווים בין ה-hosts ואז קוראים לעומק את זה שבחרת. השיעור האחרון פותח את מתרגם ההגדרות: אותה מטרה כתובה לכל host.",
+        [
+          s("static-site-hosting", "What a static site is and the main ways to host one.", "מה זה אתר סטטי והדרכים העיקריות לארח אותו."),
+          s("gh-pages-deep", "GitHub Pages: branch vs Actions, custom domains, SPA routing.", "GitHub Pages: branch מול Actions, דומיין מותאם, ניתוב SPA."),
+          s("cloudflare-pages-deep", "Cloudflare Pages and Workers static assets.", "Cloudflare Pages ו-static assets ב-Workers."),
+          s("s3-cloudfront-static-site", "The AWS way, with Terraform.", "הדרך של AWS, עם Terraform."),
+          s("static-platforms-compare", "Pick a host on cost, limits and lock-in.", "בוחרים host לפי עלות, מגבלות ו-lock-in.")
+        ]),
+      st("Stage 4 · CDN, edge and speed", "שלב 4 · CDN, edge ומהירות",
+        "Put a CDN in front, decide what code belongs at the edge, and make pages and images fast.",
+        "שמים CDN מקדימה, מחליטים איזה קוד שייך ל-edge, ועושים את הדפים והתמונות מהירים.",
+        [
+          s("cloudflare-front-door", "Proxy, SSL modes, cache rules and WAF in front of any host.", "Proxy, מצבי SSL, cache rules ו-WAF מול כל host."),
+          s("net-http-caching", "Cache-Control, ETags and what each layer keeps.", "Cache-Control, ETag-ים ומה כל שכבה שומרת."),
+          s("edge-compute-compare", "Workers, CloudFront Functions, Lambda@Edge and the rest.", "Workers, CloudFront Functions, Lambda@Edge וכל השאר."),
+          s("image-compression", "JPEG, WebP, AVIF and serving the right one.", "JPEG, WebP, AVIF ואיך מגישים את הנכון."),
+          s("web-perf-static-sites", "Core Web Vitals and what infra controls.", "Core Web Vitals ומה התשתית שולטת בו.")
+        ])
+    ]
+  });
+
+  INFRA.paths.push({
+    id: "read-any-error", icon: "🩻", color: "#862e9c",
+    title: { en: "Read Any Error: From a Status Code to the Layer That Failed", he: "לקרוא כל שגיאה: מקוד סטטוס ועד השכבה שנכשלה" },
+    blurb: {
+      en: "Every error string is a clue about which hop and which layer said no. Learn the codes of HTTP, gRPC, TCP, DNS and TLS, then practice finding the hop. The first lesson opens the code explorer.",
+      he: "כל הודעת שגיאה היא רמז לאיזה hop ואיזו שכבה אמרו לא. לומדים את הקודים של HTTP, gRPC, TCP, DNS ו-TLS, ואז מתרגלים למצוא את ה-hop. השיעור הראשון פותח את סייר הקודים."
+    },
+    audience: {
+      en: "On-call engineers, SREs and developers who debug production traffic.",
+      he: "מהנדסי on-call, SRE ומפתחים שמדבגים traffic בפרודקשן."
+    },
+    stages: [
+      st("Stage 1 · The codes", "שלב 1 · הקודים",
+        "Learn the vocabulary: what each code means and who usually sends it.",
+        "לומדים את אוצר המילים: מה כל קוד אומר ומי בדרך כלל שולח אותו.",
+        [
+          s("http-status-codes-complete", "Every HTTP status code, including nginx, ALB and Cloudflare.", "כל קודי ה-HTTP, כולל nginx, ALB ו-Cloudflare."),
+          s("grpc-http2-websocket-codes", "gRPC, HTTP/2, HTTP/3, WebSocket and SMTP codes.", "קודים של gRPC, HTTP/2, HTTP/3, WebSocket ו-SMTP."),
+          s("network-status-catalog", "TCP states, errno, ICMP, DNS RCODE and browser errors.", "מצבי TCP, errno, ICMP, DNS RCODE ושגיאות דפדפן.")
+        ]),
+      st("Stage 2 · Find the layer and the hop", "שלב 2 · למצוא את השכבה ואת ה-hop",
+        "Turn a code into a diagnosis: which layer failed, and which hop produced the answer.",
+        "הופכים קוד לאבחנה: איזו שכבה נכשלה, ואיזה hop ייצר את התשובה.",
+        [
+          s("net-errors-by-layer", "Refused, timed out, unreachable, reset: the decision flow.", "Refused, timed out, unreachable, reset: תהליך ההחלטה."),
+          s("http-status-errors", "500, 502, 503, 504 and which hop sent them.", "500, 502, 503, 504 ואיזה hop שלח אותם."),
+          s("net-https-errors", "TLS trust and negotiation errors in three commands.", "שגיאות אמון ומשא ומתן ב-TLS בשלוש פקודות.")
+        ]),
+      st("Stage 3 · Go deeper", "שלב 3 · להעמיק",
+        "The mechanisms underneath the most common confusing errors.",
+        "המנגנונים שמתחת לשגיאות המבלבלות הנפוצות ביותר.",
+        [
+          s("net-tcp-deep", "Handshakes, resets, TIME_WAIT and keep-alive.", "Handshakes, resets, TIME_WAIT ו-keep-alive."),
+          s("net-dns-operations", "Running DNS in production and its failure modes.", "הפעלת DNS בפרודקשן ומצבי הכשל שלו."),
+          s("compression-in-infra", "Content-Encoding problems, including double compression.", "בעיות Content-Encoding, כולל דחיסה כפולה.")
+        ])
+    ]
+  });
+
 })();

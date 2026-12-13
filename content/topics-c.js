@@ -445,19 +445,19 @@ key_value_stores = ["default"]</pre>
 <table><tr><th>Platform</th><th>Runtime</th><th>Where it runs</th><th>Key limits (typical, check current docs)</th></tr>
 <tr><td>Cloudflare Workers</td><td>V8 isolates (JS/TS, Wasm, Python)</td><td>every Cloudflare PoP (330+ cities)</td><td>128 MB memory/isolate; CPU time 10 ms (free) / 30 s default, up to 5 min (paid); wall time while waiting on I/O doesn't count as CPU</td></tr>
 <tr><td>Fastly Compute</td><td>Wasm on Wasmtime</td><td>every Fastly PoP</td><td>fresh instance per request (~tens of µs startup); per-request CPU/memory/heap limits</td></tr>
-<tr><td>CloudFront Functions</td><td>restricted JS runtime</td><td>all CloudFront edge locations (600+)</td><td>viewer request/response only; sub-millisecond execution budget; 2 MB memory; 10 KB code; no network calls</td></tr>
+<tr><td>CloudFront Functions</td><td>restricted JS runtime</td><td>all CloudFront edge locations (600+)</td><td>viewer request/response only; sub-millisecond execution budget; 2 MB memory; 10 KB code; at most one network call, to an origin of the same distribution</td></tr>
 <tr><td>Lambda@Edge</td><td>Node.js / Python (Firecracker)</td><td>regional edge caches (~13)</td><td>viewer triggers: 128 MB, 5 s; origin triggers: up to 10 GB, 30 s; real cold starts (100s of ms)</td></tr>
 <tr><td>Deno Deploy / Vercel edge</td><td>V8 isolates</td><td>global PoPs</td><td>web-standard APIs only (fetch, Request/Response, crypto.subtle)</td></tr></table>
-<p>Rule of thumb on AWS: header rewrites, redirects, cache-key normalization and simple JWT checks → <strong>CloudFront Functions</strong> (about 1/6 the price of Lambda@Edge). Anything that calls the network, needs a body, or needs more than a millisecond → <strong>Lambda@Edge</strong>.</p>
+<p>Rule of thumb on AWS: header rewrites, redirects, cache-key normalization and simple JWT checks → <strong>CloudFront Functions</strong> (about 1/6 the price of Lambda@Edge). Anything that calls arbitrary services, needs a body, or needs more than a millisecond → <strong>Lambda@Edge</strong>.</p>
 <blockquote>⚠️ Production tip: "edge" doesn't mean "near your data". A Worker in Frankfurt that makes 5 sequential queries to a database in us-east-1 pays 5 × ~90 ms RTT. Either keep edge logic data-free (auth, routing, A/B), use edge-replicated data (KV, read replicas, D1/Turso), or use placement features (Cloudflare Smart Placement) that run the code near the backend instead.</blockquote>`,
         he: `<p><strong>V8 isolates</strong> (Cloudflare Workers, Deno Deploy, ה-edge runtime של Vercel) מריצים אלפי tenants בתוך process אחד: לכל isolate יש heap ו-globals משלו, אבל הם חולקים את המנוע. יצירת isolate לוקחת ~5 ms וכמה MB, לעומת container או microVM לכל פונקציה. Cloudflare גם מחממת את ה-isolate מראש בזמן ה-TLS handshake לפי ה-SNI, כך שה-cold start הרבה פעמים מוסתר לגמרי.</p>
 <table><tr><th>פלטפורמה</th><th>Runtime</th><th>איפה רץ</th><th>מגבלות עיקריות (טיפוסי, תבדוק בתיעוד העדכני)</th></tr>
 <tr><td>Cloudflare Workers</td><td>V8 isolates (JS/TS, Wasm, Python)</td><td>כל PoP של Cloudflare (330+ ערים)</td><td>128 MB זיכרון ל-isolate; CPU time של 10 ms (free) / 30 שניות כברירת מחדל ועד 5 דקות (בתשלום); זמן המתנה ל-I/O לא נספר כ-CPU</td></tr>
 <tr><td>Fastly Compute</td><td>Wasm על Wasmtime</td><td>כל PoP של Fastly</td><td>instance טרי לכל request (עלייה של עשרות מיקרו-שניות); מגבלות CPU, זיכרון ו-heap לכל request</td></tr>
-<tr><td>CloudFront Functions</td><td>runtime מוגבל של JS</td><td>כל ה-edge locations של CloudFront (600+)</td><td>רק viewer request/response; תקציב הרצה של פחות ממילישנייה; 2 MB זיכרון; 10 KB קוד; בלי קריאות רשת</td></tr>
+<tr><td>CloudFront Functions</td><td>runtime מוגבל של JS</td><td>כל ה-edge locations של CloudFront (600+)</td><td>רק viewer request/response; תקציב הרצה של פחות ממילישנייה; 2 MB זיכרון; 10 KB קוד; לכל היותר קריאת רשת אחת, ל-origin של אותו distribution</td></tr>
 <tr><td>Lambda@Edge</td><td>Node.js / Python (Firecracker)</td><td>regional edge caches (~13)</td><td>viewer triggers: 128 MB, 5 שניות; origin triggers: עד 10 GB, 30 שניות; cold starts אמיתיים (מאות ms)</td></tr>
 <tr><td>Deno Deploy / Vercel edge</td><td>V8 isolates</td><td>PoP-ים גלובליים</td><td>רק web-standard APIs (fetch, Request/Response, crypto.subtle)</td></tr></table>
-<p>כלל אצבע ב-AWS: שכתוב headers, redirects, נרמול של cache key ובדיקות JWT פשוטות הולכים ל-<strong>CloudFront Functions</strong> (בערך שישית מהמחיר של Lambda@Edge). כל דבר שקורא לרשת, צריך body או צריך יותר ממילישנייה הולך ל-<strong>Lambda@Edge</strong>.</p>
+<p>כלל אצבע ב-AWS: שכתוב headers, redirects, נרמול של cache key ובדיקות JWT פשוטות הולכים ל-<strong>CloudFront Functions</strong> (בערך שישית מהמחיר של Lambda@Edge). כל דבר שקורא לשירותים אחרים ברשת, צריך body או צריך יותר ממילישנייה הולך ל-<strong>Lambda@Edge</strong>.</p>
 <blockquote>⚠️ טיפ לפרודקשן: "edge" לא אומר "קרוב ל-data שלך". Worker בפרנקפורט שעושה 5 queries סדרתיים ל-DB ב-us-east-1 משלם 5 × ~90 ms של RTT. או שתשאיר את הלוגיקה ב-edge בלי data (auth, routing, A/B), או שתשתמש ב-data משוכפל ל-edge (KV, read replicas, D1/Turso), או בפיצ'רים של placement (Cloudflare Smart Placement) שמריצים את הקוד דווקא ליד ה-backend.</blockquote>`
       }
     },
@@ -635,7 +635,7 @@ spec:
         { en: "A Lambda behind API Gateway", he: "Lambda מאחורי API Gateway" },
         { en: "An ECS service in every region", he: "Service של ECS בכל region" }
       ], answer: 1,
-      explain: { en: "CloudFront Functions run in all edge locations with sub-ms execution and no network — perfect for header/cache-key manipulation, and much cheaper than Lambda@Edge.", he: "CloudFront Functions רצות בכל ה-edge locations עם הרצה של פחות ממילישנייה ובלי רשת — מושלם לשינוי headers ו-cache key, והרבה יותר זול מ-Lambda@Edge." } },
+      explain: { en: "CloudFront Functions run in all edge locations with sub-ms execution and at most one network call to their own origin — perfect for header/cache-key manipulation, and much cheaper than Lambda@Edge.", he: "CloudFront Functions רצות בכל ה-edge locations עם הרצה של פחות ממילישנייה ולכל היותר קריאת רשת אחת ל-origin שלהם — מושלם לשינוי headers ו-cache key, והרבה יותר זול מ-Lambda@Edge." } },
     { q: { en: "How does a Kubernetes Pod end up running a Wasm app with runwasi?", he: "איך Pod ב-Kubernetes מגיע להריץ אפליקציית Wasm עם runwasi?" },
       options: [
         { en: "The kubelet executes the .wasm directly", he: "ה-kubelet מריץ את ה-.wasm ישירות" },
