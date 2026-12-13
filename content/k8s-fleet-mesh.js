@@ -1594,7 +1594,7 @@ terminationGracePeriodSeconds: 60      # &gt; LB deregistration delay + longest 
       explain: { en: "The role-oriented split is a core design goal of Gateway API: infrastructure (GatewayClass), cluster operators (Gateway), application developers (Routes).", he: "חלוקת התפקידים היא מטרה מרכזית בתכנון של Gateway API: תשתית (GatewayClass), מפעילי cluster (Gateway) ומפתחי אפליקציות (Routes)." }
     }
   ],
-  related: ["arch-api-gateway", "pr-rate-limiters", "istio-in-production", "k8s-ingress-certs-dns", "net-http-tls", "staff-service-mesh"]
+  related: ["arch-api-gateway", "pr-rate-limiters", "istio-in-production", "k8s-ingress-certs-dns", "net-http-tls", "staff-service-mesh", "api-gateways-compare"]
 });
 
 /* ------------------------------------------------------------------ */

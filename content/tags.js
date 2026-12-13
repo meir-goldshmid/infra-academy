@@ -583,5 +583,10 @@ INFRA.lessonTags = {
   "image-compression": ["frontend","performance","cdn","video-streaming"],
   "http-status-codes-complete": ["networking","debugging","api-design","load-balancing","cdn"],
   "grpc-http2-websocket-codes": ["networking","api-design","debugging","realtime"],
-  "network-status-catalog": ["networking","debugging","linux","dns"]
+  "network-status-catalog": ["networking","debugging","linux","dns"],
+  "load-testing-deep": ["reliability","performance","testing","autoscaling","cicd"],
+  "feature-flags-operations": ["deployments","reliability","architecture","testing"],
+  "api-gateways-compare": ["networking","api-design","aws","azure","gcp","kubernetes","cost"],
+  "service-discovery-deep": ["networking","dns","kubernetes","service-mesh","distributed-systems"],
+  "email-sending-infra": ["dns","api-design","aws","queues-streaming","alerting"]
 };

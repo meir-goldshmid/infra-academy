@@ -807,7 +807,7 @@ def is_on(flag_key, user_id, percent):
 <li>Test the two states that matter: all flags at their current prod values, and each new flag flipped. Avoid flags that depend on other flags.</li>
 <li>Removing a flag is a deploy: delete the old branch of code, not just the flag in the UI.</li>
 </ul>
-<blockquote>💡 Real world: Knight Capital, 1 August 2012. A new order router reused an old flag that once enabled "Power Peg", a test algorithm dead since 2003. The deploy reached 7 of 8 servers; on the 8th, the flag switched on the dead code, which bought high and sold low in a loop. <strong>$440 million lost in 45 minutes</strong>; the firm was sold within months. Lessons: never repurpose a flag, delete dead code behind old flags, verify deploys across all hosts, and have a kill switch that actually stops trading.</blockquote>`,
+<blockquote>💡 Real world: Knight Capital, 1 August 2012. A new order router reused an old flag that once enabled "Power Peg", an old order-routing function unused since 2003. The deploy reached 7 of 8 servers; on the 8th, the flag switched on the dead code, which bought high and sold low in a loop. <strong>over $460 million lost in about 45 minutes</strong> (figures from the SEC order); the firm was sold within months. Lessons: never repurpose a flag, delete dead code behind old flags, verify deploys across all hosts, and have a kill switch that actually stops trading.</blockquote>`,
         he: `<ul>
 <li><strong>LaunchDarkly</strong>: SaaS, SDKs עם streaming בכ-30 שפות, relay proxy לסביבות air-gapped/edge, experimentation, audit log, code references.</li>
 <li><strong>Unleash</strong>: קוד פתוח (self-host או cloud), אסטרטגיות (gradual rollout, user IDs, IPs), Unleash Edge ל-scale.</li>
@@ -822,7 +822,7 @@ def is_on(flag_key, user_id, percent):
 <li>בודקים את שני המצבים שחשובים: כל ה-flags בערכי ה-prod הנוכחיים, וכל flag חדש הפוך. נמנעים מ-flags שתלויים ב-flags אחרים.</li>
 <li>הסרת flag היא deploy: מוחקים את הענף הישן בקוד, לא רק את ה-flag ב-UI.</li>
 </ul>
-<blockquote>💡 Real world: Knight Capital, 1 באוגוסט 2012. order router חדש עשה שימוש חוזר ב-flag ישן שפעם הדליק את "Power Peg", אלגוריתם בדיקות מת מ-2003. ה-deploy הגיע ל-7 מתוך 8 שרתים; בשמיני, ה-flag הדליק את הקוד המת, שקנה ביוקר ומכר בזול בלולאה. <strong>440 מיליון דולר הפסד ב-45 דקות</strong>; החברה נמכרה תוך חודשים. הלקחים: לעולם לא למחזר flag, למחוק קוד מת מאחורי flags ישנים, לוודא deploy על כל השרתים, ולהחזיק kill switch שבאמת עוצר את המסחר.</blockquote>`
+<blockquote>💡 Real world: Knight Capital, 1 באוגוסט 2012. order router חדש עשה שימוש חוזר ב-flag ישן שפעם הדליק את "Power Peg", פונקציית ניתוב הוראות ישנה שלא היה בה שימוש מאז 2003. ה-deploy הגיע ל-7 מתוך 8 שרתים; בשמיני, ה-flag הדליק את הקוד המת, שקנה ביוקר ומכר בזול בלולאה. <strong>יותר מ-460 מיליון דולר הפסד בכ-45 דקות</strong> (לפי צו ה-SEC); החברה נמכרה תוך חודשים. הלקחים: לעולם לא למחזר flag, למחוק קוד מת מאחורי flags ישנים, לוודא deploy על כל השרתים, ולהחזיק kill switch שבאמת עוצר את המסחר.</blockquote>`
       }
     }
   ],
@@ -885,7 +885,7 @@ def is_on(flag_key, user_id, percent):
         { en: "Too many kill switches", he: "יותר מדי kill switches" }
       ],
       answer: 1,
-      explain: { en: "Reused flag + incomplete deploy (7 of 8 servers) + dead code left behind = $440M lost in 45 minutes.", he: "Flag ממוחזר + deploy חלקי (7 מתוך 8 שרתים) + קוד מת שנשאר = 440 מיליון דולר ב-45 דקות." }
+      explain: { en: "Reused flag + incomplete deploy (7 of 8 servers) + dead code left behind = over $460M lost in about 45 minutes.", he: "Flag ממוחזר + deploy חלקי (7 מתוך 8 שרתים) + קוד מת שנשאר = יותר מ-460 מיליון דולר בכ-45 דקות." }
     },
     {
       q: { en: "Which flag type is SUPPOSED to be long-lived?", he: "איזה סוג flag אמור לחיות לאורך זמן?" },
@@ -899,7 +899,7 @@ def is_on(flag_key, user_id, percent):
       explain: { en: "Kill switches are permanent safety valves for graceful degradation. Release and experiment flags should be deleted once rolled out or decided.", he: "Kill switches הם שסתומי ביטחון קבועים להתדרדרות מבוקרת. Release ו-experiment flags צריכים להימחק אחרי שה-rollout הסתיים או שהתקבלה החלטה." }
     }
   ],
-  related: ["rel-deployments", "k8s-argo-rollouts", "cloud-cicd", "rel-incident-management", "arch-resilience"]
+  related: ["rel-deployments", "k8s-argo-rollouts", "cloud-cicd", "rel-incident-management", "arch-resilience", "feature-flags-operations"]
 });
 
 window.INFRA.lessons.push({
@@ -1177,7 +1177,7 @@ ENDPOINT          STATUS      OUTLIER CHECK   CLUSTER
     }
   ],
   playground: "lb",
-  related: ["k8s-services", "net-dns", "net-load-balancing", "staff-service-mesh", "k8s-probes", "arch-resilience"]
+  related: ["k8s-services", "net-dns", "net-load-balancing", "staff-service-mesh", "k8s-probes", "arch-resilience", "service-discovery-deep"]
 });
 
 /* ---------------- Glossary ---------------- */

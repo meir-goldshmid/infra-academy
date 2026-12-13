@@ -383,7 +383,7 @@ spec:
       explain: { en: "A BFF turns 3 slow mobile round-trips into 1, doing the fan-out over the fast datacenter network (~1 ms hops).", he: "BFF הופך 3 round-trips איטיים מהמובייל לאחד, ועושה את ה-fan-out ברשת המהירה של ה-datacenter (hops של ~1 ms)." }
     }
   ],
-  related: ["net-load-balancing", "arch-resilience", "arch-monolith-vs-microservices", "obs-traces"]
+  related: ["net-load-balancing", "arch-resilience", "arch-monolith-vs-microservices", "obs-traces", "api-gateways-compare"]
 });
 
 

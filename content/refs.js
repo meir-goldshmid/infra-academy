@@ -2614,3 +2614,34 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "load-testing-deep": [
+      { t: "Grafana k6 docs: Open and closed models", u: "https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/" },
+      { t: "Grafana k6 docs: Running distributed tests (k6 operator)", u: "https://grafana.com/docs/k6/latest/testing-guides/running-distributed-tests/" },
+      { t: "Locust docs: Distributed load generation", u: "https://docs.locust.io/en/stable/running-distributed.html" }
+    ],
+    "feature-flags-operations": [
+      { t: "OpenFeature Specification", u: "https://openfeature.dev/specification/" },
+      { t: "flagd docs: Flag definitions", u: "https://flagd.dev/reference/flag-definitions/" },
+      { t: "flagd docs: Fractional operation (bucketing)", u: "https://flagd.dev/reference/custom-operations/fractional-operation/" }
+    ],
+
+    "api-gateways-compare": [
+      { t: "Amazon API Gateway: Quotas for configuring and running a REST API", u: "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html" },
+      { t: "Azure API Management: Feature-based comparison of tiers", u: "https://learn.microsoft.com/en-us/azure/api-management/api-management-features" },
+      { t: "Kubernetes Gateway API: Implementations", u: "https://gateway-api.sigs.k8s.io/implementations/" }
+    ],
+    "service-discovery-deep": [
+      { t: "Kubernetes docs: Virtual IPs and Service Proxies", u: "https://kubernetes.io/docs/reference/networking/virtual-ips/" },
+      { t: "Kubernetes docs: DNS for Services and Pods", u: "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/" },
+      { t: "Kubernetes SIG Multicluster: Multicluster Services API", u: "https://multicluster.sigs.k8s.io/concepts/multicluster-services-api/" }
+    ],
+
+    "email-sending-infra": [
+      { t: "Amazon SES: Sending review process FAQs (bounce and complaint rate thresholds)", u: "https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html" },
+      { t: "Amazon SES: Using the account-level suppression list", u: "https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html" },
+      { t: "RFC 8058: Signaling One-Click Functionality for List Email Headers", u: "https://www.rfc-editor.org/rfc/rfc8058" }
+    ],
+
+});

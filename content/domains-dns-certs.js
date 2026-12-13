@@ -908,7 +908,7 @@ _dmarc.example.org.      TXT "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; ru
         answer: 3,
         explain: t("Microsoft applies bulk-sender authentication rules to its consumer domains and rejects non-compliant mail with 550 5.7.515.", "Microsoft מחילים כללי אימות ל-bulk senders על הדומיינים הצרכניים שלהם, ודוחים מייל שלא עומד בהם עם 550 5.7.515.") }
     ],
-    related: ["pr-email-sms", "net-dns-operations", "dns-records-resolution-lab", "domains-registrar-dns-hosting", "tls-certs-acme-caa"]
+    related: ["pr-email-sms", "net-dns-operations", "dns-records-resolution-lab", "domains-registrar-dns-hosting", "tls-certs-acme-caa", "email-sending-infra"]
   });
 
   /* ------------------------------------------------ glossary */

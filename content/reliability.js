@@ -1643,7 +1643,7 @@ INFRA.lessons.push({
     }
   ],
   playground: "scaling",
-  related: ["rel-ha", "obs-golden-signals", "rel-chaos-engineering"]
+  related: ["rel-ha", "obs-golden-signals", "rel-chaos-engineering", "load-testing-deep"]
 });
 
 /* ---------------- Glossary ---------------- */
