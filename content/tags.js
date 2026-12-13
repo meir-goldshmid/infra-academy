@@ -569,5 +569,19 @@ INFRA.lessonTags = {
   "netlify-deep": ["deployments","cdn","serverless","frontend","cicd"],
   "vercel-deep": ["deployments","cdn","serverless","frontend","caching"],
   "azure-static-web-apps-deep": ["azure","deployments","cicd","frontend","serverless","iac"],
-  "s3-cloudfront-static-site": ["aws","cdn","caching","tls","iam","terraform","deployments"]
+  "s3-cloudfront-static-site": ["aws","cdn","caching","tls","iam","terraform","deployments"],
+  "edge-compute-compare": ["cdn","serverless","compute","architecture","performance","aws"],
+  "web-perf-static-sites": ["performance","frontend","cdn","caching","javascript"],
+  "domains-registrar-dns-hosting": ["dns","networking","security"],
+  "tls-certs-acme-caa": ["tls","dns","security","networking"],
+  "email-dns-spf-dkim-dmarc": ["dns","security","networking"],
+  "firebase-hosting-deep": ["gcp","deployments","frontend","cdn","serverless"],
+  "amplify-hosting-deep": ["aws","deployments","frontend","cdn","cost"],
+  "gitlab-pages-deep": ["git","deployments","cicd","tls","frontend"],
+  "compression-fundamentals": ["algorithms","performance","storage"],
+  "compression-in-infra": ["performance","storage","cost","queues-streaming","databases","backup-dr"],
+  "image-compression": ["frontend","performance","cdn","video-streaming"],
+  "http-status-codes-complete": ["networking","debugging","api-design","load-balancing","cdn"],
+  "grpc-http2-websocket-codes": ["networking","api-design","debugging","realtime"],
+  "network-status-catalog": ["networking","debugging","linux","dns"]
 };

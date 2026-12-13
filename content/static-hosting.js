@@ -617,6 +617,7 @@ my-site.pages.dev.   300  IN  A      172.66.47.xx</pre>
     track: "cloud",
     order: 162,
     icon: "🧭",
+    playground: "hostcfg",
     level: 2,
     minutes: 13,
     title: T("Choosing a static/frontend host: GitHub Pages, Cloudflare, Netlify, Vercel, Azure SWA, Firebase, Amplify, S3+CloudFront",
@@ -821,7 +822,7 @@ curl -sI https://www.example.com/ | grep -iE 'content-security-policy|strict-tra
         answer: 3,
         explain: T("When the host only receives files, moving means swapping the deploy command (plus generating its header/redirect file).", "כשה-host רק מקבל קבצים, מעבר זה החלפה של פקודת ה-deploy (ועוד יצירה של קובץ ה-headers וה-redirects שלו).") }
     ],
-    related: ["static-site-hosting", "gh-pages-deep", "cloudflare-pages-deep", "net-proxies-cdn", "cdn-production", "cicd-platforms-compare", "netlify-deep", "vercel-deep", "azure-static-web-apps-deep", "s3-cloudfront-static-site", "cloudflare-front-door"]
+    related: ["static-site-hosting", "gh-pages-deep", "cloudflare-pages-deep", "net-proxies-cdn", "cdn-production", "cicd-platforms-compare", "netlify-deep", "vercel-deep", "azure-static-web-apps-deep", "s3-cloudfront-static-site", "cloudflare-front-door", "firebase-hosting-deep", "amplify-hosting-deep", "gitlab-pages-deep", "edge-compute-compare"]
   });
 
   // ------------------------------------------------------------------ glossary

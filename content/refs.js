@@ -2533,3 +2533,84 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "edge-compute-compare": [
+      { t: "Cloudflare Workers: Limits", u: "https://developers.cloudflare.com/workers/platform/limits/" },
+      { t: "Amazon CloudFront: Differences between CloudFront Functions and Lambda@Edge", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/edge-functions-choosing.html" },
+      { t: "Fastly: Compute resource limits", u: "https://docs.fastly.com/products/compute-resource-limits" }
+    ],
+    "web-perf-static-sites": [
+      { t: "web.dev: Web Vitals", u: "https://web.dev/articles/vitals" },
+      { t: "Chrome for Developers: CrUX API", u: "https://developer.chrome.com/docs/crux/api" },
+      { t: "Lighthouse CI: Configuration", u: "https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md" }
+    ],
+
+  "domains-registrar-dns-hosting": [
+    { t: "ICANN: EPP Status Codes - What Do They Mean, and Why Should I Know?", u: "https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en" },
+    { t: "ICANN: Transfer Policy", u: "https://www.icann.org/resources/pages/transfer-policy-2016-06-01-en" },
+    { t: "RFC 9364: DNS Security Extensions (DNSSEC)", u: "https://www.rfc-editor.org/rfc/rfc9364" }
+  ],
+  "tls-certs-acme-caa": [
+    { t: "RFC 8555: Automatic Certificate Management Environment (ACME)", u: "https://www.rfc-editor.org/rfc/rfc8555" },
+    { t: "RFC 8659: DNS Certification Authority Authorization (CAA) Resource Record", u: "https://www.rfc-editor.org/rfc/rfc8659" },
+    { t: "Let's Encrypt: Challenge Types", u: "https://letsencrypt.org/docs/challenge-types/" }
+  ],
+  "email-dns-spf-dkim-dmarc": [
+    { t: "RFC 7208: Sender Policy Framework (SPF)", u: "https://www.rfc-editor.org/rfc/rfc7208" },
+    { t: "RFC 9989: Domain-Based Message Authentication, Reporting, and Conformance (DMARC)", u: "https://www.rfc-editor.org/rfc/rfc9989" },
+    { t: "Google Workspace Admin Help: Email sender guidelines", u: "https://support.google.com/a/answer/81126?hl=en" }
+  ],
+
+    "firebase-hosting-deep": [
+      { t: "Firebase docs: Configure Hosting behavior (firebase.json)", u: "https://firebase.google.com/docs/hosting/full-config" },
+      { t: "Firebase docs: Test locally, then share changes via preview channels and deploy", u: "https://firebase.google.com/docs/hosting/test-preview-deploy" },
+      { t: "Firebase docs: Compare App Hosting and Firebase Hosting", u: "https://firebase.google.com/docs/app-hosting/product-comparison" }
+    ],
+    "amplify-hosting-deep": [
+      { t: "Amplify Hosting User Guide: Redirects and rewrites example reference", u: "https://docs.aws.amazon.com/amplify/hosting/userguide/redirect-rewrite-examples.html" },
+      { t: "Amplify Hosting User Guide: Build specification reference", u: "https://docs.aws.amazon.com/amplify/hosting/userguide/yml-specification-syntax.html" },
+      { t: "AWS Amplify User Guide: AWS Amplify (Amplify Gen 3) and Amplify Hosting compared", u: "https://docs.aws.amazon.com/amplify/latest/userguide/amplify-gen3-vs-amplify-hosting.html" }
+    ],
+    "gitlab-pages-deep": [
+      { t: "GitLab docs: GitLab Pages", u: "https://docs.gitlab.com/user/project/pages/" },
+      { t: "GitLab docs: CI/CD YAML syntax reference (pages keyword)", u: "https://docs.gitlab.com/ci/yaml/#pages" },
+      { t: "GitLab docs: GitLab Pages parallel deployments", u: "https://docs.gitlab.com/user/project/pages/parallel_deployments/" }
+    ],
+
+    "compression-fundamentals": [
+      { t: "RFC 1951: DEFLATE Compressed Data Format Specification", u: "https://www.rfc-editor.org/rfc/rfc1951" },
+      { t: "RFC 8878: Zstandard Compression and the application/zstd Media Type", u: "https://www.rfc-editor.org/rfc/rfc8878" },
+      { t: "Zstandard: Fast real-time compression algorithm (project page and benchmarks)", u: "https://facebook.github.io/zstd/" }
+    ],
+    "compression-in-infra": [
+      { t: "MDN: Content-Encoding", u: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Encoding" },
+      { t: "Amazon CloudFront: Serve compressed files", u: "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html" },
+      { t: "PostgreSQL docs: TOAST", u: "https://www.postgresql.org/docs/current/storage-toast.html" }
+    ],
+    "image-compression": [
+      { t: "MDN: Image file type and format guide", u: "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Image_types" },
+      { t: "ITU-T T.81: JPEG digital compression of continuous-tone still images", u: "https://www.w3.org/Graphics/JPEG/itu-t81.pdf" },
+      { t: "MDN: Responsive images", u: "https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Responsive_images" }
+    ],
+
+});
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+    "http-status-codes-complete": [
+      { t: "RFC 9110: HTTP Semantics (Status Codes)", u: "https://www.rfc-editor.org/rfc/rfc9110.html" },
+      { t: "IANA: HTTP Status Code Registry", u: "https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml" },
+      { t: "AWS: Troubleshoot your Application Load Balancers (HTTP 460, 463, 464, 561, 562)", u: "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html" }
+    ],
+    "grpc-http2-websocket-codes": [
+      { t: "gRPC: Status Codes", u: "https://grpc.io/docs/guides/status-codes/" },
+      { t: "RFC 9113: HTTP/2 (Error Codes, RST_STREAM, GOAWAY)", u: "https://www.rfc-editor.org/rfc/rfc9113.html" },
+      { t: "IANA: WebSocket Protocol Registries (Close Code Number Registry)", u: "https://www.iana.org/assignments/websocket/websocket.xhtml" }
+    ],
+    "network-status-catalog": [
+      { t: "errno(3) - Linux manual page", u: "https://man7.org/linux/man-pages/man3/errno.3.html" },
+      { t: "IANA: ICMP Type Numbers and Codes", u: "https://www.iana.org/assignments/icmp-parameters/icmp-parameters.xhtml" },
+      { t: "RFC 8914: Extended DNS Errors", u: "https://www.rfc-editor.org/rfc/rfc8914.html" }
+    ],
+
+});

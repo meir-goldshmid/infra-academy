@@ -370,7 +370,7 @@ DNS: NXDOMAIN (name wrong) | SERVFAIL/timeout (resolver/infra wrong)`,
     }
   ],
   playground: "firewall",
-  related: ["net-troubleshooting", "net-osi-tcpip", "net-tcp-deep", "net-dns", "net-nat-conntrack", "net-firewalls", "net-https-errors", "http-status-errors"]
+  related: ["net-troubleshooting", "net-osi-tcpip", "net-tcp-deep", "net-dns", "net-nat-conntrack", "net-firewalls", "net-https-errors", "http-status-errors", "network-status-catalog"]
 });
 
 /* ------------------------------------------------------------------ 2 */
@@ -1069,7 +1069,7 @@ who? -> Server header, x-envoy-upstream-service-time, cf-ray, elb vs target stat
       explain: { en: "499 is nginx's log-only code for 'client gave up' — a direct symptom of slow responses.", he: "499 הוא קוד לוג בלבד של nginx ל-'הקליינט ויתר' — סימפטום ישיר של תשובות איטיות." }
     }
   ],
-  related: ["net-http-tls", "net-load-balancing", "net-proxies-cdn", "net-errors-by-layer", "pr-idempotency", "pr-rate-limiters", "pr-error-handling", "arch-resilience"]
+  related: ["net-http-tls", "net-load-balancing", "net-proxies-cdn", "net-errors-by-layer", "pr-idempotency", "pr-rate-limiters", "pr-error-handling", "arch-resilience", "http-status-codes-complete", "grpc-http2-websocket-codes"]
 });
 
 /* ------------------------------------------------------------------ 4 */
