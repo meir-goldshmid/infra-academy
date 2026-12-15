@@ -10,7 +10,7 @@
 
   // ---------------- state ----------------
   const KEY = "infra-academy-v1";
-  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false };
+  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false, lists: [], list: null };
   let S;
   try { S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, defaults); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -90,7 +90,9 @@
   }
   I.helpers = { L, t, esc, addXP, toast, copy, get lang() { return S.lang; } };
   // context handed to js/interview.js
-  const ctx = { L, t, esc, addXP, toast, copy, confetti, strip, save: () => save(), get S() { return S; }, get lessons() { return lessons; }, get byId() { return byId; }, trackOf };
+  const ctx = { L, t, esc, addXP, toast, copy, confetti, strip, save: () => save(), get S() { return S; }, get lessons() { return lessons; }, get byId() { return byId; }, trackOf, render: () => render() };
+  if (!Array.isArray(S.lists)) S.lists = [];
+  if (I.lists) I.lists.init(ctx);
 
   // ---------------- shell ----------------
   function applyLang() {
@@ -99,7 +101,7 @@
     $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
     $("#searchInput").placeholder = t("searchPlaceholder");
     const navGroups = [
-      ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"]]],
+      ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
       ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖️", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
       ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨️", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
     ];
@@ -139,8 +141,16 @@
     const app = $("#app");
     const views = { "": home, paths: viewPaths, decide, learn, tag: viewTag, tags: viewTag, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
     if (route === "cs" && window.CQ && CQ.render) { cleanup = CQ.render(app, hash.split("/").map(decodeURIComponent), ctx) || null; }
+    else if (route === "lists" && I.lists) I.lists.render(app, hash.split("/").slice(1).map(decodeURIComponent));
     else if (route === "interview" && I.interview) { cleanup = I.interview.render(app, hash.split("/").slice(1).map(decodeURIComponent), ctx) || null; }
-    else (views[route] || home)(app, arg ? decodeURIComponent(arg) : undefined);
+    else {
+      // #/lesson/<id>/<n> opens the lesson at its n-th section (reading lists and shared links use it)
+      const at = route === "lesson" && arg && parseInt(hash.split("/")[2], 10), al = at && byId[decodeURIComponent(arg)];
+      if (al) { const k = lessonSteps(al).findIndex(x => x.k === "s" + (at - 1)); if (k >= 0) { if (!S.stepAt || typeof S.stepAt !== "object") S.stepAt = {}; S.stepAt[al.id] = k; } }
+      (views[route] || home)(app, arg ? decodeURIComponent(arg) : undefined);
+      if (al && S.readAll) { const el = $("#sec-s" + (at - 1)); if (el) setTimeout(() => el.scrollIntoView(), 0); }
+    }
+    if (I.lists) I.lists.bar(hash);
     if (!location.hash.includes("#sec-")) window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", render);
@@ -492,7 +502,7 @@
 
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
-  const NEW_PATHS = ["ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
+  const NEW_PATHS = ["languages-operators-scaling", "ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
   const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺️", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
   function topicGroups() {
     return GROUPS.map(g => {
@@ -504,7 +514,7 @@
   function topicTile(tr) {
     const ls = trackLessons(tr.id); const d = ls.filter(l => S.done[l.id]).length;
     const pct = ls.length ? Math.round(d / ls.length * 100) : 0;
-    const isNew = ["security", "agents"].includes(tr.id);
+    const isNew = ["languages", "security", "agents"].includes(tr.id);
     return `<a class="tile" href="#/track/${tr.id}" style="--tc:${tr.color}">
       <span class="tile-i">${tr.icon}</span><span class="tile-t"><b>${esc(L(tr.title))}${isNew ? ` <span class="badge">${t("newBadge")}</span>` : ""}</b><small>${ls.length} ${t("lessons")}${d ? ` · ${d} ✓` : ""}</small></span>
       <span class="ring" style="--p:${pct}"><i>${pct}%</i></span></a>`;
@@ -546,6 +556,7 @@
             <button class="btn small" id="resetBtn">🗑️ ${t("resetProgress")}</button></div></details>
         </div>
       </section>
+      ${I.lists ? I.lists.homeCard() : ""}
       ${featured.length ? `<div class="sec-h"><h2>👣 ${t("homePaths")}</h2><a href="#/paths">${t("allPaths")} ›</a></div><p class="muted sec-sub">${t("homePathsSub")}</p>
         <div class="path-row">${featured.map(p => pathTile(p, NEW_PATHS.includes(p.id))).join("")}</div>` : ""}
       <div class="sec-h"><h2>🗺️ ${t("homeTopics")}</h2><span class="muted">${lessons.length} ${t("lessons")}</span></div>
@@ -570,7 +581,7 @@
     let armed = false;
     $("#resetBtn").onclick = (e) => {
       if (!armed) { armed = true; e.target.textContent = t("resetConfirm"); return; }
-      const keep = { lang: S.lang, theme: S.theme }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [], stepAt: {} }); save(); renderXP(); render();
+      const keep = { lang: S.lang, theme: S.theme, lists: S.lists.map(x => Object.assign({}, x, { items: x.items.map(it => { const c = Object.assign({}, it); delete c.d; return c; }) })) }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [], stepAt: {} }); save(); renderXP(); render();
     };
   }
   function pathTile(p, isNew) {
@@ -682,7 +693,8 @@
     const pp = pathPos(l);
     const tr = trackOf(l.track) || { title: { en: "", he: "" }, icon: "" };
     const idx = lessons.indexOf(l); const prev = lessons[idx - 1]; const next = lessons[idx + 1];
-    const nextHref = pp && pp.next ? `#/lesson/${pp.next.lesson}` : next ? `#/lesson/${next.id}` : "#/";
+    const lp = I.lists && I.lists.position(location.hash.replace(/^#\/?/, ""));
+    const nextHref = lp && lp.next ? I.lists.hrefOf(lp.next) : lp ? `#/lists/${lp.ls.id}` : pp && pp.next ? `#/lesson/${pp.next.lesson}` : next ? `#/lesson/${next.id}` : "#/";
     const upd = (I.lessonDates || {})[l.id];
     const stale = upd && (Date.now() - new Date(upd).getTime()) > 365 * 864e5;
     const steps = lessonSteps(l);
@@ -712,7 +724,7 @@
         h = head(st, t("stepFinish")) +
           `<div class="card finish-card"><div class="finish-mn">${l.mnemonic ? `🧠 ${L(l.mnemonic)}` : `⚡ ${esc(L(l.tldr))}`}</div>
             <div class="row"><button class="btn ${S.done[l.id] ? "good" : "primary"} big" id="doneBtn">${S.done[l.id] ? t("done") : t("markDone")}</button>
-            ${pp && pp.next ? `<a class="btn big" href="#/lesson/${pp.next.lesson}">${t("nextStep")} ›</a>` : next ? `<a class="btn big" href="#/lesson/${next.id}">${t("next")}</a>` : ""}</div></div>` +
+            ${lp ? `<a class="btn big" href="${nextHref}">${lp.next ? t("listNext") : t("listEnd")} ›</a>` : pp && pp.next ? `<a class="btn big" href="#/lesson/${pp.next.lesson}">${t("nextStep")} ›</a>` : next ? `<a class="btn big" href="#/lesson/${next.id}">${t("next")}</a>` : ""}</div></div>` +
           (refs.length ? `<h3 class="sub-h">📚 ${t("goDeeper")}</h3><p class="muted" style="margin-top:0">${t("goDeeperSub")}</p><ul class="refs">${refs.map(r => `<li><a href="${esc(r.u)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.t)}</a> <small class="muted" dir="ltr">${esc(r.u.replace(/^https:\/\/(www\.)?/, "").split("/")[0])}</small></li>`).join("")}</ul>` : "") +
           `<h3 class="sub-h">✍️ ${t("notes")}</h3><textarea class="notes" id="notes" placeholder="${esc(t("notesPh"))}">${esc(S.notes[l.id] || "")}</textarea>` +
           `<div class="card ask-box" style="margin-top:20px"><b>🤖 ${t("askClaude")}</b><p class="muted" style="margin:.3em 0 .6em">${t("askClaudeSub")}</p>
@@ -733,7 +745,7 @@
         <article class="lesson ${stepMode ? "stepmode" : "readall"}">
           <h1><span>${l.icon || "📄"}</span><span>${esc(L(l.title))}</span></h1>
           <div class="row lesson-meta"><span class="tag">${I.ui.level[S.lang][l.level || 1]}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span><span class="tag">👣 ${fmt("stepsN", n)}</span>${S.done[l.id] ? `<span class="tag" style="color:var(--good)">✓ ${t("done")}</span>` : ""}${upd ? `<span class="tag" title="${esc(upd)}">📅 ${t("updatedOn")} ${esc(fmtMonth(upd))}</span>` : ""}
-            <span class="spacer"></span><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
+            <span class="spacer"></span><button class="btn small" id="saveBtn" type="button"></button><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
           ${tagsOf(l).length ? `<div class="ltags">${tagsOf(l).map(x => tagChip(x)).join("")}</div>` : ""}
           ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠️ ${t("maybeOutdated")}</div>` : ""}
           ${stepMode ? `<div class="stepper">${steps.map((st, i) => `<button class="dot" data-go="${i}" title="${esc(st.lb)}" aria-label="${esc(st.lb)}"></button>`).join("")}</div>
@@ -747,6 +759,7 @@
       </div>`;
     const stops = []; cleanup = () => stops.forEach(f => { try { f(); } catch (e) {} });
     $$("[data-copy]", app).forEach(b => b.onclick = () => copy(b.dataset.copy));
+    const saver = I.lists && I.lists.mountSave($("#saveBtn"), l, () => stepMode && steps[cur].sec ? +steps[cur].k.slice(1) + 1 : 0);
     const cb = $("#ctxBox"); if (cb) cb.ontoggle = () => { S.ctxClosed = !cb.open; save(); };
     if (l.flow && $("#flowBox")) stops.push(mountFlow($("#flowBox"), l.flow));
     linkGlossary($(".lesson", app), l.id);
@@ -780,7 +793,7 @@
       $("#stBack").disabled = cur === 0;
       $("#stNext").textContent = cur === n - 1 ? (S.done[l.id] ? t("next") : t("stepFinishBtn")) : `${t("stepContinue")}: ${steps[cur + 1].lb} ${arrowFwd}`;
       if (steps[cur].k === "play") mountLessonSim();
-      S.stepAt[l.id] = cur; save();
+      S.stepAt[l.id] = cur; save(); if (saver) saver.refresh();
       const rb = $("#readbar"); if (rb) { rb.hidden = false; rb.style.width = (n > 1 ? cur / (n - 1) * 100 : 100) + "%"; }
       if (scroll) { const top = $(".lesson", app).getBoundingClientRect().top + window.scrollY - 70; if (window.scrollY > top) window.scrollTo({ top, behavior: "smooth" }); }
     };

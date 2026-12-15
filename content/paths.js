@@ -1386,4 +1386,49 @@ INFRA.paths = INFRA.paths || [];
     ]
   });
 
+  INFRA.paths.push({
+    id: "languages-operators-scaling", icon: "🧩", color: "#00838f",
+    title: { en: "Operators, Languages & Kubernetes Scaling", he: "Operators, שפות ו-scaling ב-Kubernetes" },
+    blurb: { en: "Explain how every Kubernetes scaler works with the others, read and write a Go operator, and reason about services in Go, JavaScript, Java, C# and Scala.", he: "להסביר איך כל מנגנוני ה-scaling של Kubernetes עובדים יחד, לקרוא ולכתוב operator ב-Go, ולהבין שירותים ב-Go, JavaScript, Java, C# ו-Scala." },
+    audience: { en: "Engineers who run services on Kubernetes and want to build for it. You should know what a Pod and a Deployment are.", he: "מהנדסים שמריצים שירותים על Kubernetes ורוצים לבנות בשבילו. צריך לדעת מה זה Pod ומה זה Deployment." },
+    stages: [
+      st("Stage 1 · Resources and scaling", "שלב 1 · משאבים ו-scaling",
+        "Everything in this path rests on one number, the request. Get it clear first, then see who reads it.",
+        "כל המסלול נשען על מספר אחד, ה-request. קודם מבינים אותו, ואז רואים מי קורא אותו.",
+        [
+          s("k8s-resources", "Requests, limits, throttling and OOM: the vocabulary for everything after.", "Requests, limits, throttling ו-OOM: אוצר המילים לכל מה שבא אחר כך."),
+          s("k8s-scaling-together", "The whole chain with numbers, from a busy pod to a new node.", "כל השרשרת עם מספרים, מ-pod עמוס ועד node חדש."),
+          s("k8s-node-autoprovisioning", "How Karpenter chooses machines and removes them.", "איך Karpenter בוחר מכונות ומוריד אותן."),
+          s("k8s-keda", "Scaling on work that is waiting, down to zero.", "scaling לפי עבודה שמחכה, עד אפס."),
+          s("k8s-autoscaler-vs-gitops", "What happens when a controller and Git both want the same field.", "מה קורה כשגם controller וגם Git רוצים את אותו שדה.")
+        ]),
+      st("Stage 2 · Go and operators", "שלב 2 · Go ו-operators",
+        "Enough Go to read a controller, and then the controller itself.",
+        "מספיק Go כדי לקרוא controller, ואז ה-controller עצמו.",
+        [
+          s("lang-go-basics", "Errors, pointers, interfaces and context: what controller code is made of.", "שגיאות, מצביעים, interfaces ו-context: ממה קוד של controller בנוי."),
+          s("k8s-operators-crds", "What CRDs and operators are, and how to debug one.", "מה הם CRDs ו-operators, ואיך מדבגים אחד."),
+          s("k8s-operator-build", "A full Reconcile, line by line.", "Reconcile שלם, שורה אחרי שורה."),
+          s("go-concurrency", "Goroutines and channels without leaks.", "Goroutines ו-channels בלי דליפות."),
+          s("go-platform-toolbox", "client-go, tests and shipping the binary.", "הספרייה client-go, טסטים והפצת ה-binary.")
+        ]),
+      st("Stage 3 · The other languages on your cluster", "שלב 3 · שאר השפות ב-cluster שלך",
+        "Each runtime treats CPU and memory differently, so the right request depends on the language.",
+        "כל runtime מתייחס אחרת ל-CPU ולזיכרון, ולכן ה-request הנכון תלוי בשפה.",
+        [
+          s("lang-js-ts-backend", "One thread, and what blocks it.", "thread אחד, ומה חוסם אותו."),
+          s("lang-java-essentials", "Warm-up and a heap that is fixed at startup.", "חימום, ו-heap שנקבע בעלייה."),
+          s("lang-csharp-essentials", "async/await and thread pool starvation.", "async/await ו-thread pool starvation."),
+          s("lang-scala-essentials", "Reading Scala, and running Spark executors.", "לקרוא Scala, ולהריץ executors של Spark."),
+          s("lang-compare", "All five on one map.", "כל החמש במפה אחת.")
+        ]),
+      st("Stage 4 · Batch and GPUs", "שלב 4 · Batch ו-GPU",
+        "The same questions, with machines that cost far more.",
+        "אותן שאלות, עם מכונות שעולות הרבה יותר.",
+        [
+          s("k8s-kueue-gpu-sharing", "Who may start, and how to share one card.", "מי יכול להתחיל, ואיך מחלקים כרטיס אחד."),
+          s("k8s-gpu-inference", "Serving models on the cluster.", "הרצת מודלים על ה-cluster.")
+        ])
+    ]
+  });
 })();

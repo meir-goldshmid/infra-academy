@@ -42,6 +42,7 @@ code, pre, kbd, .mono { font-family: var(--mono); font-size: .9em; }
 :not(pre) > code { background: var(--surface-2); padding: .1em .35em; border-radius: 5px; direction: ltr; unicode-bidi: isolate; }
 /* Hebrew: keep an inline command in one box, so a wrapped "aws autoscaling suspend-processes …" doesn't end up split across both ends of a line */
 html[dir="rtl"] :not(pre):not(.cmd) > code { display: inline-block; max-width: 100%; }
+:not(pre):not(.cmd) > code { overflow-wrap: anywhere; }
 pre { background: var(--code-bg); color: var(--code-text); padding: 14px 16px; border-radius: 10px; overflow-x: auto; direction: ltr; text-align: left; line-height: 1.5; }
 table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .93em; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: start; vertical-align: top; }
@@ -660,3 +661,29 @@ html, body { overflow-x: clip; }
 .tagchip small { color: var(--muted); font-size: .9em; }
 .tagcloud { display: flex; flex-wrap: wrap; gap: 8px; }
 .ltags-mini { display: block !important; margin-top: 2px; font-size: .78em; color: var(--accent) !important; opacity: .85; }
+
+/* ---------- reading lists (js/lists.js) ---------- */
+.listbar { border: 1px solid var(--accent); border-inline-start-width: 5px; border-radius: 12px; background: var(--surface); padding: 10px 12px; margin-bottom: 16px; }
+.lb-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lb-main .btn { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.lb-note { margin-top: 8px; }
+.save-panel { margin: 0 0 14px; padding: 14px; display: grid; gap: 8px; }
+.sv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sv-new { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.sv-new .ask-in { flex: 1 1 200px; min-width: 0; }
+.list-form { display: grid; gap: 12px; }
+.list-form[hidden] { display: none; }
+.list-form label { display: grid; gap: 4px; font-weight: 600; }
+.list-form textarea { font-family: var(--mono); font-size: .9em; font-weight: 400; width: 100%; }
+.rl { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; }
+.rl-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.rl-c { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); background: none; color: var(--muted); font: inherit; font-weight: 800; display: grid; place-items: center; }
+.rl-item.done .rl-c { background: var(--good); border-color: var(--good); color: var(--surface); }
+.rl-t { flex: 1; min-width: 0; color: var(--text); display: grid; gap: 4px; justify-items: start; }
+.rl-n { color: var(--muted); font-size: .92em; }
+.rl-b { display: flex; gap: 4px; flex: none; }
+@media (max-width: 700px) {
+  .rl-item { flex-wrap: wrap; gap: 8px 12px; }
+  .rl-t { flex-basis: calc(100% - 60px); }
+  .lb-main #lbNext { flex: 1 1 100%; justify-content: center; order: 9; }
+}

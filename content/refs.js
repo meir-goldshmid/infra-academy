@@ -2851,5 +2851,57 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "Google Cloud: Cloud SQL editions overview (PostgreSQL)", u: "https://cloud.google.com/sql/docs/postgres/editions-intro" },
     { t: "Google Cloud: Cloud SQL for PostgreSQL, about high availability", u: "https://cloud.google.com/sql/docs/postgres/high-availability" },
     { t: "Google Cloud: Cloud SQL for PostgreSQL quotas and limits", u: "https://cloud.google.com/sql/docs/postgres/quotas" }
+  ],
+  "lang-go-basics": [
+    { t: "A Tour of Go", u: "https://go.dev/tour/welcome/1" },
+    { t: "Effective Go", u: "https://go.dev/doc/effective_go" },
+    { t: "Go blog: Working with Errors in Go 1.13", u: "https://go.dev/blog/go1.13-errors" }
+  ],
+  "lang-js-ts-backend": [
+    { t: "Node.js docs: The Node.js Event Loop", u: "https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick" },
+    { t: "TypeScript Handbook: Narrowing", u: "https://www.typescriptlang.org/docs/handbook/2/narrowing.html" },
+    { t: "MDN: Promise.allSettled()", u: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled" }
+  ],
+  "lang-java-essentials": [
+    { t: "JEP 444: Virtual Threads", u: "https://openjdk.org/jeps/444" },
+    { t: "JEP 491: Synchronize Virtual Threads without Pinning", u: "https://openjdk.org/jeps/491" },
+    { t: "JEP 441: Pattern Matching for switch", u: "https://openjdk.org/jeps/441" }
+  ],
+  "lang-csharp-essentials": [
+    { t: "Microsoft Learn: What's new in C# 15", u: "https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15" },
+    { t: "Microsoft Learn: Debug ThreadPool starvation", u: "https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-threadpool-starvation" },
+    { t: "Microsoft Learn: Garbage collector config settings", u: "https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector" }
+  ],
+  "lang-scala-essentials": [
+    { t: "Scala 3 Book", u: "https://docs.scala-lang.org/scala3/book/introduction.html" },
+    { t: "Scala 3.9 release announcement", u: "https://scala-lang.org/news/3.9/" },
+    { t: "Spark docs: Running Spark on Kubernetes", u: "https://spark.apache.org/docs/latest/running-on-kubernetes.html" }
+  ],
+  "lang-compare": [
+    { t: "Go docs: A Guide to the Go Garbage Collector", u: "https://go.dev/doc/gc-guide" },
+    { t: "Node.js docs: Don't Block the Event Loop", u: "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop" },
+    { t: "Microsoft Learn: Cancellation in managed threads", u: "https://learn.microsoft.com/en-us/dotnet/standard/threading/cancellation-in-managed-threads" }
+  ],
+  "k8s-operator-build": [
+    { t: "Kubebuilder Book: Quick Start", u: "https://book.kubebuilder.io/quick-start" },
+    { t: "Kubernetes docs: Finalizers", u: "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/" },
+    { t: "Kubernetes docs: Owners and Dependents", u: "https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/" }
+  ],
+  "k8s-scaling-together": [
+    { t: "Kubernetes docs: Resource Management for Pods and Containers", u: "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/" },
+    { t: "Kubernetes docs: Horizontal Pod Autoscaling", u: "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/" },
+    { t: "Kubernetes docs: Vertical Pod Autoscaling", u: "https://kubernetes.io/docs/concepts/workloads/autoscaling/vertical-pod-autoscale/" },
+    { t: "Karpenter docs: Disruption", u: "https://karpenter.sh/docs/concepts/disruption/" }
+  ],
+  "k8s-autoscaler-vs-gitops": [
+    { t: "Argo CD docs: Diff Customization", u: "https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/" },
+    { t: "Kubernetes docs: Server-Side Apply", u: "https://kubernetes.io/docs/reference/using-api/server-side-apply/" },
+    { t: "Kubernetes docs: Resize CPU and Memory Resources assigned to Containers", u: "https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/" },
+    { t: "Helm 4 Overview", u: "https://helm.sh/docs/overview/" }
+  ],
+  "k8s-kueue-gpu-sharing": [
+    { t: "Kueue docs: Cluster Queue", u: "https://kueue.sigs.k8s.io/docs/concepts/cluster_queue/" },
+    { t: "NVIDIA GPU Operator: Time-Slicing GPUs in Kubernetes", u: "https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html" },
+    { t: "vLLM docs: Optimization and Tuning", u: "https://docs.vllm.ai/en/stable/configuration/optimization/" }
   ]
 });

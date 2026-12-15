@@ -15,7 +15,8 @@
   // Leading underscores belong to the word (__init__, __enter__/__exit__) and × joins sizes (1280×720), so neither flips.
   // Math joiners (≈ ^ − ÷ $ ≤ ≥) keep inline arithmetic in one LTR unit: "2^10 ≈ 10^3", "$0.20 × 730 = $146";
   // Greek letters, ² ³ and √ count as word characters so "α = 0.04", "N²" and "√2" don't flip.
-  const RUN = /(?:(?<=^|[\s(\[{"'״׳])[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*)*(?:[+#%/*]+|\(\))?/g;
+  // The leading neutrals may also follow a Hebrew prefix and its hyphen: "ו-.NET", "ב-/etc".
+  const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
   const rtl = () => document.documentElement.dir === "rtl";
