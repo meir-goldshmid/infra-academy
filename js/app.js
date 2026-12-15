@@ -398,9 +398,8 @@
       // In Hebrew text a link splits an English phrase ("S3, SQS, Kinesis") into several nodes, and bidi.js then can't
       // isolate it, so the commas and brackets get reordered. Wrap the whole LTR run around each link in one <bdi dir="ltr">.
       let spans = hits.map(h => ({ s: h.s, e: h.e, hits: [h], bdi: false }));
-      if (BIDI && BIDI.RUN && BIDI.HEB.test(text)) {
-        const runs = []; let r; BIDI.RUN.lastIndex = 0;
-        while ((r = BIDI.RUN.exec(text))) { if (!r[0]) { BIDI.RUN.lastIndex++; continue; } runs.push({ s: r.index, e: r.index + r[0].length }); }
+      if (BIDI && BIDI.runs && BIDI.HEB.test(text)) {
+        const runs = BIDI.runs(text).map(([s, e]) => ({ s, e }));
         spans = [];
         hits.forEach(h => {
           const run = runs.find(x => x.s <= h.s && x.e >= h.e) || { s: h.s, e: h.e };
@@ -504,7 +503,7 @@
 
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
-  const NEW_PATHS = ["languages-operators-scaling", "ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
+  const NEW_PATHS = ["security-ops-steps", "web-app-connections", "big-data-platform", "high-availability-steps", "languages-operators-scaling", "ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
   const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
   function topicGroups() {
     return GROUPS.map(g => {

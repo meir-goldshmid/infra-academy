@@ -19,6 +19,34 @@
   const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
+  // Two places where a run must be cut, or its parts swap sides in a Hebrew line:
+  // 1. a sentence that ends in English followed by one that starts in English ("… idempotency. owner reference …"),
+  //    unless the whole run is an English quote or parenthesis;
+  // 2. a count with a Hebrew unit after an English word ("RTO 30 דקות", "Karpenter 13 דק'"): the number belongs to the unit.
+  //    Names that include a number ("PID 1", "Java 21") have no unit after them and stay whole; so do equations ("20,000 × 43,200 = 864 מיליון").
+  const SENT = /(?<!\.)[.?!]\s+/g, ABBR = /(?:^|[^A-Za-z])(?:vs|e\.g|i\.e|etc|cf|approx|no|dr|mr|ms|st)\.$/i;
+  const UNIT = "(?:דק(?:ות|['׳])|דקה|שני(?:ות|יה|ה)|שנ['׳]|שע(?:ות|ה)|ימים|יום|שבוע(?:ות)?|חודש(?:ים)?|שנים|אלף|אלפי|מיליון|מיליארד|אחוז(?:ים)?|פעמים|שיעורים|צעדים|בקשות|שאלות|נקודות|מילים|תווים)(?![א-ת])";
+  const COUNT_START = new RegExp("^\\s*[~<>≈]?\\d[\\d.,:\\-–]*\\s+" + UNIT);
+  const UNIT_NEXT = new RegExp("^\\s+" + UNIT);
+  function runs(s) { // [start, end] of every LTR run in a text with Hebrew
+    const out = []; let m; RUN.lastIndex = 0;
+    while ((m = RUN.exec(s))) {
+      if (!m[0]) { RUN.lastIndex++; continue; }
+      const end = m.index + m[0].length; let a = m.index;
+      if (!(/["'“(\[]/.test(s[a - 1] || "") && /^[.?!]?["'”)\]]/.test(s.slice(end)))) {
+        let x; SENT.lastIndex = 0;
+        while ((x = SENT.exec(m[0]))) {
+          if (ABBR.test(m[0].slice(0, x.index + 1))) continue;
+          out.push([a, m.index + x.index]); a = m.index + x.index + x[0].length;
+        }
+      }
+      const n = UNIT_NEXT.test(s.slice(end)) && /(?<![=≈×x*+÷−\-/<>~^→])\s([~<>≈]?\d[\d.,:\-–]*)$/.exec(s.slice(a, end));
+      if (n) { const at = end - n[1].length; out.push([a, a + s.slice(a, at).trimEnd().length], [at, end]); }
+      else out.push([a, end]);
+    }
+    return out;
+  }
+
   const rtl = () => document.documentElement.dir === "rtl";
 
   function skipped(node) {
@@ -53,8 +81,7 @@
     // a bare text node inside a flex/grid container is one anonymous item; splitting it would stack the pieces
     const pd = node.parentNode && node.parentNode.nodeType === 1 ? getComputedStyle(node.parentNode).display : "";
     if (/flex|grid/.test(pd)) return;
-    RUN.lastIndex = 0;
-    const parts = []; let last = 0, m, changed = false;
+    const parts = []; let last = 0, changed = false;
     // a list marker at the start of Hebrew text ("B. Active-active…", "2. Schema…") is its own unit: without this it joins the
     // English run that follows and the letter lands in the middle of the line instead of at the right edge
     const lead = hasHeb && /^\s*(?:[A-Za-z]|\d{1,3})[.)](?=\s)/.exec(s);
@@ -62,17 +89,18 @@
       const ws = lead[0].length - lead[0].trimStart().length;
       if (ws) parts.push(document.createTextNode(s.slice(0, ws)));
       const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = lead[0].slice(ws);
-      parts.push(b); last = RUN.lastIndex = lead[0].length; changed = true;
+      parts.push(b); last = lead[0].length; changed = true;
     }
-    while ((m = RUN.exec(s))) {
-      if (!m[0]) { RUN.lastIndex++; continue; }
-      const start = m.index, end = start + m[0].length;
+    let list;
+    if (hasHeb) list = runs(s).filter(x => x[0] >= last);
+    else { list = []; let m; RUN.lastIndex = 0; while ((m = RUN.exec(s))) { if (!m[0]) RUN.lastIndex++; else list.push([m.index, m.index + m[0].length]); } }
+    for (const [start, end] of list) {
       // keep an English phrase that continues across an element edge (<strong>Kafka</strong> topic) merged, as before
       const atStart = !s.slice(0, start).trim(), atEnd = !s.slice(end).trim();
-      if (hasHeb && ((atStart && LATIN_END.test(neighbourText(node, -1).trimEnd())) ||
+      if (hasHeb && ((atStart && !COUNT_START.test(s) && LATIN_END.test(neighbourText(node, -1).trimEnd())) ||
                      (atEnd && LATIN_START.test(neighbourText(node, 1).trimStart())))) continue;
       if (start > last) parts.push(document.createTextNode(s.slice(last, start)));
-      const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = m[0];
+      const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = s.slice(start, end);
       parts.push(b); last = end; changed = true;
     }
     if (!changed) return;
@@ -115,5 +143,5 @@
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
-  window.INFRA_BIDI = { walk, fixText, RUN, HEB };
+  window.INFRA_BIDI = { walk, fixText, runs, RUN, HEB };
 })();
