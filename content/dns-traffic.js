@@ -1108,7 +1108,7 @@ api.shop.example.  3600  IN  A  3.120.55.7       # TTL 3600 ?!`,
 /* ------------------------------------------------ official sources */
 /* ------------------------------------------------ learning path */
 INFRA.paths.push({
-  id: "dns-traffic-steps", icon: "🧭", color: "#1971c2",
+  id: "dns-traffic-steps", icon: "🧭", color: "#0072bc",
   title: { en: "DNS and Traffic Management, Step by Step", he: "DNS וניהול traffic, צעד אחר צעד" },
   blurb: {
     en: "Go from 'what happens when I type a name' to designing and drilling global traffic steering: read any dig output, run DNS in production, choose between DNS traffic managers and anycast front doors, and predict and measure real failover time.",

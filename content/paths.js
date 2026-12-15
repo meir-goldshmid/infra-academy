@@ -7,7 +7,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 1. Zero to Ops
   INFRA.paths.push({
-    id: "zero-to-ops", icon: "🌱", color: "#2f9e44",
+    id: "zero-to-ops", icon: "🌱", color: "#2b7a2f",
     title: { en: "Zero to Ops: How It All Works", he: "מאפס ל-Ops: איך הכול עובד" },
     blurb: {
       en: "Understand what really happens inside a server, a Linux box, a network and a container, so you can read any architecture diagram and debug the basics on your own.",
@@ -69,7 +69,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 2. Backend -> Senior
   INFRA.paths.push({
-    id: "backend-senior", icon: "🏗️", color: "#e8590c",
+    id: "backend-senior", icon: "🏗️", color: "#c74600",
     title: { en: "Backend Engineer → Senior", he: "Backend Engineer → Senior" },
     blurb: {
       en: "Design and run a backend service end to end: APIs, data modeling, caching, queues, failure handling and the observability to prove it works.",
@@ -138,7 +138,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 3. SRE / on-call
   INFRA.paths.push({
-    id: "sre-oncall", icon: "🚒", color: "#c92a2a",
+    id: "sre-oncall", icon: "🚒", color: "#c4262e",
     title: { en: "SRE: On-Call Ready", he: "SRE: מוכנים לתורנות" },
     blurb: {
       en: "Carry the pager with confidence: know what to measure, when to wake someone up, how to debug a live incident, and how to recover from a disaster.",
@@ -204,7 +204,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 4. Kubernetes platform engineer
   INFRA.paths.push({
-    id: "k8s-platform", icon: "☸️", color: "#326ce5",
+    id: "k8s-platform", icon: "☸️", color: "#1257c7",
     title: { en: "Kubernetes Platform Engineer", he: "Kubernetes Platform Engineer" },
     blurb: {
       en: "Go from deploying a pod to running a multi-tenant Kubernetes platform: scheduling, autoscaling, GitOps, security, upgrades and cost.",
@@ -269,7 +269,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 5. Path to Principal
   INFRA.paths.push({
-    id: "principal", icon: "👑", color: "#5f3dc4",
+    id: "principal", icon: "👑", color: "#7a2e8e",
     title: { en: "Path to Principal", he: "הדרך ל-Principal" },
     blurb: {
       en: "Build the head knowledge of a principal engineer: ask the right questions, size and design systems, choose data stores and integration styles, know the runtime underneath, and lead decisions in writing.",
@@ -429,7 +429,7 @@ INFRA.paths = INFRA.paths || [];
   });
   // ------------------------------------------------------------------ 6. Security
   INFRA.paths.push({
-    id: "security", icon: "🛡️", color: "#862e9c",
+    id: "security", icon: "🛡️", color: "#7a2e8e",
     title: { en: "Security for Senior & Principal Engineers", he: "אבטחה ל-Senior ו-Principal" },
     blurb: {
       en: "Design systems that are hard to break and quick to recover: threat models, OWASP 2025, identity, crypto, network and tenant isolation, secure delivery and incident response.",
@@ -484,7 +484,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 7. End-to-end flows
   INFRA.paths.push({
-    id: "e2e-flows", icon: "🔄", color: "#0b7285",
+    id: "e2e-flows", icon: "🔄", color: "#006f8a",
     title: { en: "End-to-End: Follow the Request", he: "מקצה לקצה: לעקוב אחרי הבקשה" },
     blurb: {
       en: "Step through ten real flows hop by hop, with latency, failure modes and what to monitor at each hop, until you can narrate any system from the first click to the database and back.",
@@ -520,7 +520,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 8. Git & Delivery
   INFRA.paths.push({
-    id: "git-and-delivery", icon: "🌿", color: "#e67700",
+    id: "git-and-delivery", icon: "🌿", color: "#b85a00",
     title: { en: "Git & Delivery: From Commit to Production", he: "Git ו-Delivery: מ-commit ועד פרודקשן" },
     blurb: {
       en: "Use Git like the people who wrote it, turn source into trusted artifacts, run pipelines and releases that make shipping boring, measure delivery with DORA and manage infrastructure as code.",
@@ -584,7 +584,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 9. Debugging & Errors
   INFRA.paths.push({
-    id: "debugging-and-errors", icon: "🩺", color: "#a61e4d",
+    id: "debugging-and-errors", icon: "🩺", color: "#9c1f4a",
     title: { en: "Debugging & Errors: Read the Symptom, Find the Layer", he: "דיבאג ושגיאות: לקרוא את הסימפטום ולמצוא את השכבה" },
     blurb: {
       en: "Turn any error message into a location: which layer, which host, which process, which query. Read network, TLS and HTTP errors, trace a sick Linux box, hunt leaks and locks, and debug a cluster from its events.",
@@ -640,7 +640,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 10. Storage & Data from the metal up
   INFRA.paths.push({
-    id: "storage-and-data", icon: "🗄️", color: "#8d6e3f",
+    id: "storage-and-data", icon: "🗄️", color: "#7a5a2b",
     title: { en: "Storage & Data from the Metal Up", he: "Storage ונתונים מהברזל ומעלה" },
     blurb: {
       en: "Follow a byte from the disk platter to the lakehouse: hardware, filesystems and RAID, storage engines and indexes, replication and restores, search and analytics, and the streaming pipelines that move data between them.",
@@ -709,7 +709,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 11. AI Infra 2026
   INFRA.paths.push({
-    id: "ai-infra-2026", icon: "🤖", color: "#0ca678",
+    id: "ai-infra-2026", icon: "🤖", color: "#007f78",
     title: { en: "AI Infra 2026", he: "תשתיות AI ב-2026" },
     blurb: {
       en: "Build and run AI features as real infrastructure: retrieval and vector search, model serving and GPUs, agents and MCP servers, AI security, LLMOps, and using AI to run your own engineering and on-call.",
@@ -769,7 +769,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 12. Cloud Done Right: cost & security
   INFRA.paths.push({
-    id: "cloud-cost-and-security", icon: "🔐", color: "#364fc7",
+    id: "cloud-cost-and-security", icon: "🔐", color: "#1257c7",
     title: { en: "Cloud Done Right: Security & Cost", he: "ענן כמו שצריך: אבטחה ועלויות" },
     blurb: {
       en: "Set up a cloud estate that is secure by default and cheap by design: landing zones, IAM, production access, secrets, encryption and certificates, compliance, and the pricing levers that cut the bill without cutting reliability.",
@@ -820,7 +820,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 13. Production Engineering on AWS
   INFRA.paths.push({
-    id: "prod-eng-aws", icon: "🚀", color: "#e8590c",
+    id: "prod-eng-aws", icon: "🚀", color: "#c74600",
     title: { en: "Production Engineering on AWS & EKS", he: "Production Engineering על AWS ו-EKS" },
     blurb: {
       en: "Run a multi-region EKS fleet as one platform: AWS foundations and edge, cluster lifecycle and fleet upgrades, a service mesh and gateways, GitOps and IaC, observability and AI-assisted operations.",
@@ -886,7 +886,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ 14. AI Platform Engineer
   INFRA.paths.push({
-    id: "ai-platform-engineer", icon: "🧩", color: "#5f3dc4",
+    id: "ai-platform-engineer", icon: "🧩", color: "#7a2e8e",
     title: { en: "AI Platform Engineer", he: "AI Platform Engineer" },
     blurb: {
       en: "Build the platform that lets a hundred engineers ship AI features safely: solid TypeScript services, an AI gateway, agent runtimes and evals, and the AWS delivery and observability underneath.",
@@ -940,7 +940,7 @@ INFRA.paths = INFRA.paths || [];
   });
   // ------------------------------------------------------------------ 15. Plan a product's infrastructure
   INFRA.paths.push({
-    id: "product-infra-plan", icon: "🗺️", color: "#0b7285",
+    id: "product-infra-plan", icon: "🗺️", color: "#006f8a",
     title: { en: "Plan a Product's Infrastructure End to End", he: "לתכנן תשתית למוצר מקצה לקצה" },
     blurb: {
       en: "Plan the infrastructure of a Drive-, WhatsApp- or Netflix-like product on your own: turn requirements into numbers, choose the cloud, environments, namespaces, data stores, global traffic, monitoring and DR, and know for each choice what the trade-off is and what would change your mind.",
@@ -1005,7 +1005,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ Python Engineer
   INFRA.paths.push({
-    id: "python-engineer", icon: "🐍", color: "#3776ab",
+    id: "python-engineer", icon: "🐍", color: "#1f66a8",
     title: { en: "Python Engineer: From Scripts to Production", he: "Python Engineer: מסקריפטים ל-production" },
     blurb: {
       en: "Understand what Python really does under your code, package and ship it reproducibly, pick threads vs processes vs asyncio with numbers, profile memory and CPU in prod, and run Python services that survive Kubernetes.",
@@ -1063,7 +1063,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ System Design Interview
   INFRA.paths.push({
-    id: "system-design-interview", icon: "🧩", color: "#d6336c",
+    id: "system-design-interview", icon: "🧩", color: "#c2185b",
     title: { en: "System Design Interview", he: "ראיון System Design" },
     blurb: {
       en: "Run a 45-minute system design interview end to end: clarify and size, draw the building blocks, go deep on two bottlenecks with numbers, defend the trade-offs, and handle the low-level design round. Then practice on the design cases in the Interview section.",
@@ -1132,7 +1132,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ Defend: SecOps & AI security
   INFRA.paths.push({
-    id: "defend-secops-ai", icon: "🚔", color: "#c92a2a",
+    id: "defend-secops-ai", icon: "🚔", color: "#c4262e",
     title: { en: "Defend: SecOps, EDR, SOC & AI Security", he: "הגנה: SecOps, EDR, SOC ואבטחת AI" },
     blurb: {
       en: "How defenders really work: the agent on every host, the SOC that reads its alerts, the rules that drive them, the patch queue that never ends, and the new attack surface that AI adds.",
@@ -1182,7 +1182,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ Ship safely: plan, deliver, measure
   INFRA.paths.push({
-    id: "ship-safely", icon: "🛟", color: "#0b7285",
+    id: "ship-safely", icon: "🛟", color: "#006f8a",
     title: { en: "Ship Safely: Plan, Deliver, Measure (with AI in the Loop)", he: "לשחרר בבטחה: לתכנן, לספק, למדוד (עם AI בתהליך)" },
     blurb: {
       en: "From the infrastructure plan to the metric that proves it worked: IaC on any cloud, fast and trustworthy CI/CD, changes that never break old clients, regressions caught before users see them, and AI used across the process and in production.",
@@ -1234,7 +1234,7 @@ INFRA.paths = INFRA.paths || [];
   });
 
   INFRA.paths.push({
-    id: "ship-a-website", icon: "🌐", color: "#1971c2",
+    id: "ship-a-website", icon: "🌐", color: "#0072bc",
     title: { en: "Ship a Website End to End: Domain, DNS, Certificates, Host, CDN, Speed", he: "להעלות אתר מקצה לקצה: דומיין, DNS, תעודות, host, CDN ומהירות" },
     blurb: {
       en: "Everything between buying a domain and a fast, safe site in production: who owns what in DNS, how certificates are issued and renewed, picking a host and configuring it, putting a CDN in front, and making it fast.",
@@ -1285,7 +1285,7 @@ INFRA.paths = INFRA.paths || [];
   });
 
   INFRA.paths.push({
-    id: "read-any-error", icon: "🩻", color: "#862e9c",
+    id: "read-any-error", icon: "🩻", color: "#7a2e8e",
     title: { en: "Read Any Error: From a Status Code to the Layer That Failed", he: "לקרוא כל שגיאה: מקוד סטטוס ועד השכבה שנכשלה" },
     blurb: {
       en: "Every error string is a clue about which hop and which layer said no. Learn the codes of HTTP, gRPC, TCP, DNS and TLS, then practice finding the hop. The first lesson opens the code explorer.",
@@ -1325,7 +1325,7 @@ INFRA.paths = INFRA.paths || [];
 
   // ------------------------------------------------------------------ Everyday infra math
   INFRA.paths.push({
-    id: "infra-math", icon: "🧮", color: "#0c8599",
+    id: "infra-math", icon: "🧮", color: "#00788c",
     title: { en: "Everyday Infra Math: Estimate, Forecast, Decide", he: "מתמטיקה ליום-יום בתשתיות: להעריך, לחזות, להחליט" },
     blurb: {
       en: "The handful of formulas behind most infra decisions: napkin sizing, when the disk fills, what a feature costs, how many nines you can promise, why p99 can't be averaged, how to sort 50 GB, and why the 17th Pod doesn't help.",
@@ -1387,7 +1387,7 @@ INFRA.paths = INFRA.paths || [];
   });
 
   INFRA.paths.push({
-    id: "languages-operators-scaling", icon: "🧩", color: "#00838f",
+    id: "languages-operators-scaling", icon: "🧩", color: "#00788c",
     title: { en: "Operators, Languages & Kubernetes Scaling", he: "Operators, שפות ו-scaling ב-Kubernetes" },
     blurb: { en: "Explain how every Kubernetes scaler works with the others, read and write a Go operator, and reason about services in Go, JavaScript, Java, C# and Scala.", he: "להסביר איך כל מנגנוני ה-scaling של Kubernetes עובדים יחד, לקרוא ולכתוב operator ב-Go, ולהבין שירותים ב-Go, JavaScript, Java, C# ו-Scala." },
     audience: { en: "Engineers who run services on Kubernetes and want to build for it. You should know what a Pod and a Deployment are.", he: "מהנדסים שמריצים שירותים על Kubernetes ורוצים לבנות בשבילו. צריך לדעת מה זה Pod ומה זה Deployment." },

@@ -1360,7 +1360,7 @@ INFRA.glossary.push(
 // Learning path
 // ---------------------------------------------------------------------------
 INFRA.paths.push({
-  id: "media-streaming-steps", icon: "🎬", color: "#d6336c",
+  id: "media-streaming-steps", icon: "🎬", color: "#c2185b",
   title: { en: "Video & Streaming, step by step", he: "וידאו ו-streaming, צעד אחר צעד" },
   blurb: {
     en: "Design an upload pipeline, a VOD service, a synchronized live stream and its viewing analytics, with the numbers to back each choice.",

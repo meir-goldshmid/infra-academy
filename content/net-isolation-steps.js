@@ -2474,7 +2474,7 @@ shop/checkout-7f9c:48810 -> 10.20.64.15:5432  Policy denied DROPPED (TCP Flags: 
   const s = (lesson, en, he) => ({ lesson, why: T(en, he) });
   const st = (tEn, tHe, iEn, iHe, steps) => ({ title: T(tEn, tHe), intro: T(iEn, iHe), steps });
   INFRA.paths.push({
-    id: "network-isolation-steps", icon: "🧱", color: "#c92a2a",
+    id: "network-isolation-steps", icon: "🧱", color: "#c4262e",
     title: T("Network isolation, layer by layer", "בידוד רשת, שכבה אחרי שכבה"),
     blurb: T(
       "Design and prove isolation at every layer: VLANs, subnets and routes, firewalls, Kubernetes NetworkPolicy, private endpoints, mTLS and identity, egress control, and continuous tests that show each wall really blocks.",

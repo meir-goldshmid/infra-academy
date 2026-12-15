@@ -1021,7 +1021,7 @@ INFRA.scenarios.push({
   const s = (lesson, en, he) => ({ lesson, why: { en, he } });
   const st = (titleEn, titleHe, introEn, introHe, steps) => ({ title: { en: titleEn, he: titleHe }, intro: { en: introEn, he: introHe }, steps });
   INFRA.paths.push({
-    id: "ai-agents-steps", icon: "🦾", color: "#7048e8",
+    id: "ai-agents-steps", icon: "🦾", color: "#8a2f7c",
     title: { en: "AI Agents & Assistants, Step by Step", he: "AI agents ועוזרים, צעד אחר צעד" },
     blurb: {
       en: "Understand what an LLM really does with your prompt, run open models yourself, write prompts that work, build bots and personal assistants with real tools, and run agents safely with budgets, isolation and review.",

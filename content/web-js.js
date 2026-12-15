@@ -1953,7 +1953,7 @@ INFRA.scenarios.push({
 INFRA.paths.push({
   id: "web-js-steps",
   icon: "🧩",
-  color: "#f08c00",
+  color: "#b85a00",
   title: { en: "Web & JavaScript, Step by Step", he: "Web ו-JavaScript, צעד אחרי צעד" },
   blurb: {
     en: "From JavaScript's sharp edges to running React or Angular frontends in production: you'll reason about the event loop and Core Web Vitals, use modern ECMAScript confidently, and ship, cache, monitor and secure a frontend like a backend service.",

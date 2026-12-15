@@ -1574,7 +1574,7 @@ INFRA.scenarios.push({
   const s = (lesson, en, he) => ({ lesson, why: { en, he } });
   const st = (titleEn, titleHe, introEn, introHe, steps) => ({ title: { en: titleEn, he: titleHe }, intro: { en: introEn, he: introHe }, steps });
   INFRA.paths.push({
-    id: "expert-mindset-steps", icon: "🥋", color: "#343a40",
+    id: "expert-mindset-steps", icon: "🥋", color: "#33424a",
     title: { en: "Think Like an Expert: Debugging, Monitoring, Judgment", he: "לחשוב כמו מומחה: דיבאג, monitoring ושיקול דעת" },
     blurb: {
       en: "Debug any system with a method that converges, build monitoring that pages only when it matters, run Kubernetes with the habits experts use, and make calm, reversible decisions under pressure.",
