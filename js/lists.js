@@ -21,7 +21,7 @@
     const [, kind, id] = String(it.r).match(/^(.*)\/([^/]+)$/) || [];
     if (kind === "lesson") { const l = C.byId[id]; return l && { icon: l.icon || "📄", title: C.L(l.title), min: l.minutes || 5, lesson: l }; }
     if (kind === "oncall" || kind === "decide") { const s = I.scenarios.find(x => x.id === id && (x.kind === "design") === (kind === "decide")); return s && { icon: s.icon || "📟", title: C.L(s.title), min: 8 }; }
-    if (kind === "interview/design") { const d = (I.designs || []).find(x => x.id === id); return d && { icon: d.icon || "🏛️", title: C.L(d.title), min: 15 }; }
+    if (kind === "interview/design") { const d = (I.designs || []).find(x => x.id === id); return d && { icon: d.icon || "🏛", title: C.L(d.title), min: 15 }; }
     if (kind === "interview/code") { const p = (I.problems || []).find(x => x.id === id); return p && { icon: p.icon || "🧩", title: C.L(p.title), min: 15 }; }
     return null;
   }
@@ -130,7 +130,7 @@
   const FORMAT_HELP = () => `<p class="muted small">${T("One item per line: a lesson id, a link or an exact title.", "פריט אחד בכל שורה: מזהה שיעור, קישור או כותרת מדויקת.")}
     ${T("Add <code>#2</code> for only the second section, and <code>| note</code> for a note.", "הוספת <code>#2</code> שומרת רק את הסעיף השני, והוספת <code>| note</code> שומרת הערה.")}</p>`;
   const EXAMPLE = "k8s-resources\nk8s-hpa-deep#1 | the formula\noncall/oom-crashloop";
-  const badBox = (bad) => bad.length ? `<div class="card" role="status" style="border-color:var(--warn)"><b>⚠️ ${T("Not found, so not added:", "לא נמצאו, ולכן לא נוספו:")}</b><ul>${bad.map(x => `<li><bdi>${esc(x)}</bdi></li>`).join("")}</ul></div>` : "";
+  const badBox = (bad) => bad.length ? `<div class="card" role="status" style="border-color:var(--warn)"><b>⚠ ${T("Not found, so not added:", "לא נמצאו, ולכן לא נוספו:")}</b><ul>${bad.map(x => `<li><bdi>${esc(x)}</bdi></li>`).join("")}</ul></div>` : "";
 
   function viewAll(app) {
     app.innerHTML = `<h1>🔖 ${T("My reading lists", "רשימות הקריאה שלי")}</h1><p class="muted">${T("Save lessons or single steps, put them in order, and read them one after another. Saved only in this browser.", "שומרים שיעורים או צעדים בודדים, מסדרים אותם, וקוראים אחד אחרי השני. נשמר רק בדפדפן הזה.")}</p>
@@ -176,7 +176,7 @@
       <div class="row"><span class="tag">${s.d}/${ls.items.length} ✓</span>${s.left ? `<span class="tag">⏱ ${T("left", "נשארו")} ${s.left} ${C.t("min")}</span>` : ""}</div>
       <div class="pb-bar" style="margin:10px 0"><div style="width:${s.pct}%"></div></div>
       <div class="row" style="margin:12px 0">${ls.items.length ? `<button class="btn primary big" id="lsGo">${s.d && i >= 0 ? T("Continue reading", "להמשיך לקרוא") : i < 0 ? T("Read again", "לקרוא שוב") : T("Start reading", "להתחיל לקרוא")}</button>` : ""}
-        <button class="btn" id="lsShare">🔗 ${T("Copy link", "העתקת קישור")}</button><button class="btn" id="lsEdit" aria-expanded="false">✏️ ${T("Edit as text", "עריכה כטקסט")}</button><button class="btn" id="lsDel">🗑️ ${T("Delete list", "מחיקת הרשימה")}</button></div>
+        <button class="btn" id="lsShare">🔗 ${T("Copy link", "העתקת קישור")}</button><button class="btn" id="lsEdit" aria-expanded="false">✏ ${T("Edit as text", "עריכה כטקסט")}</button><button class="btn" id="lsDel">🗑 ${T("Delete list", "מחיקת הרשימה")}</button></div>
       <form class="card list-form" id="edForm" hidden><label>${T("Name", "שם")}<input type="text" class="ask-in" id="edTitle" maxlength="80"></label><label>${T("Items, one per line", "פריטים, אחד בכל שורה")}<textarea class="notes" id="edText" dir="ltr" rows="10"></textarea></label>${FORMAT_HELP()}<div class="row"><button class="btn primary">${T("Save changes", "לשמור שינויים")}</button></div></form>
       <div id="lsBad">${badBox(bad)}</div>
       ${ls.items.length ? `<ol class="rl">${ls.items.map((it, k) => row(it, k, true)).join("")}</ol>` : `<p class="muted">${T("This list is empty. Add a line below, or press 🔖 Save inside a lesson.", "הרשימה ריקה. אפשר להוסיף שורה למטה, או ללחוץ על 🔖 שמירה בתוך שיעור.")}</p>`}

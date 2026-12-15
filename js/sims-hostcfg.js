@@ -118,7 +118,7 @@ function_association {
           "default_root_object מכסה רק את /. עדיף לא למפות שגיאות 403/404 לנתיב /index.html: המיפוי חל על כל ה-distribution, והופך chunks חסרים ושגיאות API ל-HTML עם 200.")
       } },
 
-    { id: "redirect", icon: "↪️", name: B("301 redirect: old path to new", "הפניית 301 מנתיב ישן לחדש"),
+    { id: "redirect", icon: "↪", name: B("301 redirect: old path to new", "הפניית 301 מנתיב ישן לחדש"),
       what: B("/old-pricing moved to /pricing for good. A permanent redirect keeps bookmarks and search ranking.",
         "הדף /old-pricing עבר לתמיד לכתובת /pricing. הפניה קבועה שומרת על סימניות ועל הדירוג בחיפוש."),
       cells: {
@@ -255,7 +255,7 @@ function handler(event) {
           "הקוד הזה מוריד את ה-query string; אם צריך, הוסף אותו מ-req.querystring. רשומות alias ב-Route 53 (A ו-AAAA) לשני השמות מצביעות על ה-distribution.")
       } },
 
-    { id: "headers", icon: "🛡️", name: B("Security headers (HSTS, CSP, nosniff, frame-ancestors)", "הוספת security headers (כמו HSTS, CSP, nosniff ו-frame-ancestors)"),
+    { id: "headers", icon: "🛡", name: B("Security headers (HSTS, CSP, nosniff, frame-ancestors)", "הוספת security headers (כמו HSTS, CSP, nosniff ו-frame-ancestors)"),
       what: B("Send Strict-Transport-Security, Content-Security-Policy with frame-ancestors, X-Content-Type-Options and Referrer-Policy on every page.",
         "לשלוח Strict-Transport-Security, Content-Security-Policy עם frame-ancestors, X-Content-Type-Options ו-Referrer-Policy בכל דף."),
       cells: {
@@ -830,7 +830,7 @@ function handler(event) {
     mount(el, H) {
       const t = T(H), L = (o) => (typeof o === "string" ? o : o[H.lang] || o.en);
       const st = { tab: "tr", goal: "spa", a: "netlify", b: "vercel", all: false, gh: "all", ans: {} };
-      const tabs = [["tr", "🔁", t("Translate", "תרגום")], ["gotchas", "⚠️", t("Gotchas", "מלכודות")], ["pick", "🧭", t("Which host?", "איזה host?")]];
+      const tabs = [["tr", "🔁", t("Translate", "תרגום")], ["gotchas", "⚠", t("Gotchas", "מלכודות")], ["pick", "🧭", t("Which host?", "איזה host?")]];
       el.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tabs.map(([k, ic, lb]) => `<button class="btn small" data-tab="${k}">${ic} ${esc(lb)}</button>`).join("")}</div><div id="hcBody"></div>`;
       const $ = (s) => el.querySelector(s), body = $("#hcBody");
       const goalOf = (id) => GOALS.find(g => g.id === id) || GOALS[0];
@@ -860,7 +860,7 @@ function handler(event) {
             </div>
             <div class="sim-lesson" style="margin-bottom:10px">${g.icon} ${esc(L(g.what))}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${st.all ? 300 : 320}px,1fr));gap:12px">${shown.map(h => cellCard(g, h)).join("")}</div>
-            <h4 style="margin:16px 0 6px">🗺️ ${t("Every goal × every host (click a row)", "כל מטרה מול כל host (לחץ על שורה)")}</h4>
+            <h4 style="margin:16px 0 6px">🗺 ${t("Every goal × every host (click a row)", "כל מטרה מול כל host (לחץ על שורה)")}</h4>
             <div style="overflow-x:auto"><table style="width:100%"><tr><th>${t("Goal", "מטרה")}</th>${HOST_IDS.map(h => `<th dir="ltr" title="${esc(HOSTS[h].name)}">${HOSTS[h].icon} ${esc(HOSTS[h].name.split(" (")[0])}</th>`).join("")}</tr>
               ${GOALS.map(x => `<tr data-goal="${x.id}" style="cursor:pointer;${x.id === g.id ? "font-weight:600" : ""}"><td>${x.icon} ${esc(L(x.name))}</td>${HOST_IDS.map(h => `<td style="text-align:center" title="${esc(L(STATUS[x.cells[h].s].l))}">${STATUS[x.cells[h].s].ic}</td>`).join("")}</tr>`).join("")}</table></div>
             <p class="muted small">${Object.values(STATUS).map(s => `${s.ic} ${esc(L(s.l))}`).join(" · ")} · 🔎 ${t("a detail worth checking in the vendor docs", "פרט שכדאי לאמת בתיעוד של הספק")}. ${t("As of late 2026.", "נכון לסוף 2026.")}</p>`;
@@ -899,7 +899,7 @@ function handler(event) {
                 <span class="tag">${score[h]}</span></div>`).join("")}</div>
               <div class="sim-lesson"><b dir="ltr">${HOSTS[top].icon} ${esc(HOSTS[top].name)}</b>: ${esc(L(WHY[top]))}
                 ${reasons(top, 1).length ? `<div style="margin-top:6px">✔ ${t("Matched your answers", "התאים לתשובות שלך")}: ${reasons(top, 1).map(esc).join(" · ")}</div>` : ""}
-                ${reasons(top, -1).length ? `<div style="margin-top:4px">⚠️ ${t("Counted against it", "נספר נגדו")}: ${reasons(top, -1).map(esc).join(" · ")}</div>` : ""}
+                ${reasons(top, -1).length ? `<div style="margin-top:4px">⚠ ${t("Counted against it", "נספר נגדו")}: ${reasons(top, -1).map(esc).join(" · ")}</div>` : ""}
                 <div style="margin-top:6px">${lessonLink(top)} · <a href="#/lesson/static-platforms-compare">🧭 ${t("Compare all hosts", "השוואה בין כל ה-hosts")}</a></div></div>
               <div class="row" style="margin-top:8px"><button class="btn small" id="hcReset">↺ ${t("Start over", "להתחיל מחדש")}</button></div>` : ""}`;
           body.querySelectorAll("button[data-q]").forEach(b => b.onclick = () => { st.ans[+b.dataset.q] = +b.dataset.o; render(); });

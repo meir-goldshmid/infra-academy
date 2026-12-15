@@ -58,9 +58,9 @@
       const d = I.designs.find(x => x.id === id); if (!d) { location.hash = "#/interview"; return; }
       const list = (arr) => `<ul>${(arr || []).map(x => `<li>${L(x)}</li>`).join("")}</ul>`;
       const step = (n, title, html, open) => `<details class="qa" ${open ? "open" : ""}><summary>${n}. ${title}</summary><div style="margin-top:8px">${html}</div></details>`;
-      app.innerHTML = `${crumbs}<h1>${d.icon || "🏛️"} ${esc(L(d.title))}</h1>
+      app.innerHTML = `${crumbs}<h1>${d.icon || "🏛"} ${esc(L(d.title))}</h1>
         <div class="tldr">🎤 ${L(d.prompt)}</div>
-        <div class="card" style="margin-top:14px"><b>⏱️ ${T("Try it yourself first", "נסה קודם לבד")}</b>
+        <div class="card" style="margin-top:14px"><b>⏱ ${T("Try it yourself first", "נסה קודם לבד")}</b>
           <p class="muted" style="margin:.3em 0">${T("Set a timer, sketch on paper (or in the box below) and talk out loud. Then open the steps one by one and compare.", "הפעל טיימר, שרטט על דף (או בתיבה למטה) ודבר בקול. אחר כך פתח את השלבים אחד-אחד והשווה.")}</p>
           <div class="row"><button class="btn" data-min="45">45:00</button><button class="btn" data-min="20">20:00</button><span id="timer" class="tag" style="font-size:1.1em"></span></div>
           <textarea class="notes" id="att" style="margin-top:10px" placeholder="${T("Your answer: requirements, numbers, components…", "התשובה שלך: דרישות, מספרים, רכיבים…")}">${esc(iv.attempts["d:" + d.id] || "")}</textarea></div>
@@ -77,11 +77,11 @@
         ${(d.related || []).filter(r => C.byId[r]).length ? `<h2>📚 ${T("Brush up", "לרענן")}</h2><div class="row">${d.related.filter(r => C.byId[r]).map(r => `<a class="btn small" href="#/lesson/${r}">${C.byId[r].icon} ${esc(L(C.byId[r].title))}</a>`).join("")}</div>` : ""}
         <div class="lesson-footer"><span class="spacer"></span><button class="btn ${iv.design[d.id] ? "good" : "primary"}" id="doneD">${iv.design[d.id] ? T("Practiced ✓", "תורגל ✓") : T("I practiced this ✓", "תרגלתי את זה ✓")}</button></div>`;
       const att = $("#att"); att.oninput = () => { iv.attempts["d:" + d.id] = att.value; C.save(); };
-      $("#doneD").onclick = () => { if (iv.design[d.id]) return; iv.design[d.id] = new Date().toISOString().slice(0, 10); C.save(); C.addXP(80, "+80 XP 🏛️"); C.confetti(); render(app, parts, C); };
+      $("#doneD").onclick = () => { if (iv.design[d.id]) return; iv.design[d.id] = new Date().toISOString().slice(0, 10); C.save(); C.addXP(80, "+80 XP 🏛"); C.confetti(); render(app, parts, C); };
       let timer = null;
       $$("[data-min]").forEach(b => b.onclick = () => {
         clearInterval(timer); let left = +b.dataset.min * 60;
-        const show = () => { $("#timer").textContent = `⏱️ ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`; };
+        const show = () => { $("#timer").textContent = `⏱ ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`; };
         show(); timer = setInterval(() => { left--; show(); if (left <= 0) { clearInterval(timer); C.toast(T("⏰ Time! Now compare with the model answer.", "⏰ נגמר הזמן! עכשיו השווה לתשובה לדוגמה.")); } }, 1000);
       });
       return () => clearInterval(timer);
@@ -95,13 +95,13 @@
         <div class="row" style="margin-bottom:12px"><span class="tag" style="color:${diffColor[p.difficulty]}">${p.difficulty}</span>${p.leetcode ? `<span class="tag">LeetCode ${esc(p.leetcode)}</span>` : ""}${(p.tags || []).map(x => `<span class="tag">${esc(x)}</span>`).join("")}</div>
         <div class="card">${L(p.statement)}${p.examples ? `<pre>${esc(p.examples)}</pre>` : ""}</div>
         <div class="card analogy" style="margin-top:14px"><div class="label">🏭 ${T("Where this lives in real infra", "איפה זה חי בתשתיות אמיתיות")}</div><div>${L(p.whyInfra)}</div></div>
-        <h2>✍️ ${T("Your solution", "הפתרון שלך")}</h2>
+        <h2>✍ ${T("Your solution", "הפתרון שלך")}</h2>
         <textarea class="notes mono" id="att" spellcheck="false" style="min-height:220px;direction:ltr;text-align:left" placeholder="def solve(...):">${esc(iv.attempts["c:" + p.id] || "")}</textarea>
         <p class="muted" style="font-size:.88em">${T("Say your approach out loud before typing. Saved locally.", "אמרו את הגישה בקול לפני שמקלידים. נשמר מקומית.")}</p>
         <h2>💡 ${T("Hints", "רמזים")}</h2><div id="hints"></div><button class="btn small" id="hintBtn">${T("Next hint", "הרמז הבא")}</button>
         <h2>✅ ${T("Solution", "פתרון")}</h2>
         <details class="qa"><summary>${T("Reveal solution (try first!)", "הצג פתרון (לנסות קודם!)")}</summary>
-          <div style="margin-top:8px"><div class="row" style="justify-content:flex-end"><button class="btn small" id="copySol">${t("copy")}</button></div><pre>${esc(p.solution)}</pre>${L(p.explain)}<p><b>⏱️ ${esc(p.complexity || "")}</b></p></div></details>
+          <div style="margin-top:8px"><div class="row" style="justify-content:flex-end"><button class="btn small" id="copySol">${t("copy")}</button></div><pre>${esc(p.solution)}</pre>${L(p.explain)}<p><b>⏱ ${esc(p.complexity || "")}</b></p></div></details>
         ${(p.followUps || []).length ? `<h2>🔥 ${T("Follow-ups", "שאלות המשך")}</h2>${p.followUps.map(f => `<details class="qa"><summary>${L(f.q)}</summary><div style="margin-top:8px">${L(f.a)}</div></details>`).join("")}` : ""}
         <div class="lesson-footer"><span class="spacer"></span><button class="btn ${iv.code[p.id] ? "good" : "primary"}" id="doneC">${iv.code[p.id] ? T("Solved ✓", "נפתר ✓") : T("I solved it ✓", "פתרתי ✓")}</button></div>`;
       let h = 0; const hints = p.hints || [];
@@ -116,7 +116,7 @@
 
     // ---------- lists ----------
     if (sub === "design") {
-      app.innerHTML = `${crumbs}<h1>🏛️ ${T("System design", "System Design")}</h1><div class="grid">${I.designs.map(d => `<a class="card track-card" href="#/interview/design/${d.id}" style="--tc:var(--accent)"><span class="ticon">${d.icon || "🏛️"}</span><h3>${esc(L(d.title))}</h3><p>${esc(C.strip(L(d.prompt))).slice(0, 140)}</p><div class="row"><span class="tag">${"⭐".repeat(d.level || 1)}</span>${iv.design[d.id] ? `<span class="tag" style="color:var(--good)">✓</span>` : ""}</div></a>`).join("") || `<p class="muted">${t("comingSoon")}</p>`}</div>`;
+      app.innerHTML = `${crumbs}<h1>🏛 ${T("System design", "System Design")}</h1><div class="grid">${I.designs.map(d => `<a class="card track-card" href="#/interview/design/${d.id}" style="--tc:var(--accent)"><span class="ticon">${d.icon || "🏛"}</span><h3>${esc(L(d.title))}</h3><p>${esc(C.strip(L(d.prompt))).slice(0, 140)}</p><div class="row"><span class="tag">${"⭐".repeat(d.level || 1)}</span>${iv.design[d.id] ? `<span class="tag" style="color:var(--good)">✓</span>` : ""}</div></a>`).join("") || `<p class="muted">${t("comingSoon")}</p>`}</div>`;
       return null;
     }
     if (sub === "coding") {
@@ -137,7 +137,7 @@
       return null;
     }
     if (sub === "bank") {
-      app.innerHTML = `${crumbs}<h1>🗂️ ${T("Question bank", "מאגר שאלות")}</h1><p class="muted">${T("Every interview question from every lesson.", "כל שאלות הראיון מכל השיעורים.")}</p>
+      app.innerHTML = `${crumbs}<h1>🗂 ${T("Question bank", "מאגר שאלות")}</h1><p class="muted">${T("Every interview question from every lesson.", "כל שאלות הראיון מכל השיעורים.")}</p>
         <input id="bf" type="text" class="btn" style="width:100%;font-weight:400" placeholder="${t("filter")}"><div id="bl"></div>`;
       const draw = () => {
         const q = $("#bf").value.trim().toLowerCase();
@@ -152,7 +152,7 @@
     if (sub === "top") {
       const TQ = I.topQuestions || [];
       iv.top = iv.top || {};
-      const cats = { design: ["🏛️", T("System design", "System design")], coding: ["🧩", T("Coding", "קוד")], infra: ["🛠️", T("Infra / SRE deep dive", "תשתיות / SRE לעומק")], behavioral: ["🗣️", T("Behavioral", "התנהגותי")], leadership: ["🧭", T("Staff+ leadership", "מנהיגות Staff+")] };
+      const cats = { design: ["🏛", T("System design", "System design")], coding: ["🧩", T("Coding", "קוד")], infra: ["🛠", T("Infra / SRE deep dive", "תשתיות / SRE לעומק")], behavioral: ["🗣", T("Behavioral", "התנהגותי")], leadership: ["🧭", T("Staff+ leadership", "מנהיגות Staff+")] };
       const lvls = { senior: "Senior", staff: "Staff", principal: "Principal" };
       const lvlOrder = { senior: 1, staff: 2, principal: 3 };
       const companies = [...new Set(TQ.flatMap(q => q.companies || []))].sort();
@@ -171,10 +171,10 @@
       const linkLabel = (h) => {
         const [, kind, a, b] = h.split("/");
         if (kind === "lesson") { const l = C.lessons.find(x => x.id === a); return l ? "📚 " + esc(L(l.title)) : null; }
-        if (kind === "interview" && a === "design") { const d = I.designs.find(x => x.id === b); return d ? "🏛️ " + esc(L(d.title)) : null; }
+        if (kind === "interview" && a === "design") { const d = I.designs.find(x => x.id === b); return d ? "🏛 " + esc(L(d.title)) : null; }
         if (kind === "interview" && a === "code") { const p = I.problems.find(x => x.id === b); return p ? "🧩 " + esc(L(p.title)) : null; }
         if (kind === "oncall") { const s = (I.scenarios || []).find(x => x.id === a); return s ? "📟 " + esc(L(s.title)) : null; }
-        if (kind === "interview" && a === "behavioral") return "🗣️ " + T("Behavioral prep", "הכנה התנהגותית");
+        if (kind === "interview" && a === "behavioral") return "🗣 " + T("Behavioral prep", "הכנה התנהגותית");
         return null;
       };
       const item = (q, n) => {
@@ -230,7 +230,7 @@
       return null;
     }
     if (sub === "behavioral") {
-      app.innerHTML = `${crumbs}<h1>🗣️ ${T("Behavioral & scenario questions", "שאלות התנהגותיות ותרחישים")}</h1>
+      app.innerHTML = `${crumbs}<h1>🗣 ${T("Behavioral & scenario questions", "שאלות התנהגותיות ותרחישים")}</h1>
         <p class="muted">${T("Infra interviews always include 'tell me about a time…' and 'walk me through…'. Practice out loud.", "ראיונות תשתיות תמיד כוללים 'ספר על פעם ש…' ו'תעבור איתי על…'. מתרגלים בקול.")}</p>
         ${behavioral.map(b => `<details class="qa"><summary>${L(b.q)}</summary><div style="margin-top:8px">💡 ${L(b.tip)}</div></details>`).join("")}
         <h2>✅ ${T("Interview-week checklist", "צ'קליסט לשבוע הראיון")}</h2><div class="card">${checklist.map((c, i) => `<label style="display:block;padding:4px 0"><input type="checkbox" data-ck="${i}" ${iv["ck" + i] ? "checked" : ""}> ${L(c)}</label>`).join("")}</div>`;
@@ -248,9 +248,9 @@
         return out.sort(() => Math.random() - .5);
       };
       const setup = () => {
-        app.innerHTML = `${crumbs}<h1>🎙️ ${T("Mock interview", "ראיון מדומה")}</h1>
+        app.innerHTML = `${crumbs}<h1>🎙 ${T("Mock interview", "ראיון מדומה")}</h1>
           <p class="muted">${T("Random questions, a timer per question, you answer (out loud or typed), then compare with the model answer and grade yourself honestly.", "שאלות אקראיות, טיימר לכל שאלה, אתה עונה (בקול או בכתב), משווה לתשובה לדוגמה ומדרג את עצמך בכנות.")}</p>
-          <div class="card"><b>${T("Topics", "נושאים")}</b><div class="row" style="margin:8px 0">${I.tracks.map(tr => `<label class="tag" style="font-size:.9em;padding:4px 10px"><input type="checkbox" data-tr="${tr.id}" checked> ${tr.icon} ${esc(L(tr.title))}</label>`).join("")}${I.designs.length ? `<label class="tag" style="font-size:.9em;padding:4px 10px"><input type="checkbox" data-tr="design" checked> 🏛️ System design</label>` : ""}</div>
+          <div class="card"><b>${T("Topics", "נושאים")}</b><div class="row" style="margin:8px 0">${I.tracks.map(tr => `<label class="tag" style="font-size:.9em;padding:4px 10px"><input type="checkbox" data-tr="${tr.id}" checked> ${tr.icon} ${esc(L(tr.title))}</label>`).join("")}${I.designs.length ? `<label class="tag" style="font-size:.9em;padding:4px 10px"><input type="checkbox" data-tr="design" checked> 🏛 System design</label>` : ""}</div>
           <div class="row"><label>${T("Questions", "שאלות")} <select id="cnt" class="btn"><option>5</option><option selected>8</option><option>12</option></select></label>
           <label>${T("Minutes per question", "דקות לשאלה")} <select id="mpq" class="btn"><option>2</option><option selected>3</option><option>5</option></select></label>
           <button class="btn primary" id="go">🎬 ${T("Start", "התחלה")}</button></div></div>
@@ -270,7 +270,7 @@
           <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🎤 ${L(q.q)}</h2>
           <textarea class="notes" id="ans" placeholder="${T("Answer out loud, or type key points…", "ענה בקול, או הקלד נקודות עיקריות…")}"></textarea>
           <div class="row" style="margin-top:10px"><button class="btn primary" id="rev">${t("reveal")}</button></div><div id="model"></div></div>`;
-        const tm = $("#tm"); const show = () => tm.textContent = `⏱️ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; show();
+        const tm = $("#tm"); const show = () => tm.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; show();
         timer = setInterval(() => { left--; show(); if (left <= 0) { clearInterval(timer); tm.style.color = "var(--bad)"; } }, 1000);
         $("#rev").onclick = () => {
           clearInterval(timer); $("#rev").remove();
@@ -282,9 +282,9 @@
       };
       const finish = () => {
         const total = scores.reduce((a, x) => a + x.s, 0), pct = Math.round(total / (scores.length * 2) * 100);
-        iv.mocks.push({ date: new Date().toISOString().slice(0, 10), pct, n: scores.length }); C.save(); C.addXP(10 * scores.length, `+${10 * scores.length} XP 🎙️`);
+        iv.mocks.push({ date: new Date().toISOString().slice(0, 10), pct, n: scores.length }); C.save(); C.addXP(10 * scores.length, `+${10 * scores.length} XP 🎙`);
         const weak = {}; scores.filter(x => x.s < 2).forEach(x => weak[x.q.track] = (weak[x.q.track] || 0) + 1);
-        const weakList = Object.entries(weak).sort((a, b) => b[1] - a[1]).map(([k]) => k === "design" ? `<a class="btn small" href="#/interview/design">🏛️ System design</a>` : `<a class="btn small" href="#/track/${k}">${C.trackOf(k).icon} ${esc(L(C.trackOf(k).title))}</a>`).join(" ");
+        const weakList = Object.entries(weak).sort((a, b) => b[1] - a[1]).map(([k]) => k === "design" ? `<a class="btn small" href="#/interview/design">🏛 System design</a>` : `<a class="btn small" href="#/track/${k}">${C.trackOf(k).icon} ${esc(L(C.trackOf(k).title))}</a>`).join(" ");
         app.innerHTML = `${crumbs}<div class="card" style="text-align:center"><h1>${pct >= 80 ? "🏆" : pct >= 50 ? "👍" : "📚"} ${pct}%</h1><p>${pct >= 80 ? T("Interview-ready on these topics.", "מוכן לראיון בנושאים האלה.") : pct >= 50 ? T("Solid base — close the gaps below.", "בסיס טוב — לסגור את הפערים למטה.") : T("Good that you found this now and not in the interview 😉", "טוב שגילית את זה עכשיו ולא בראיון 😉")}</p>
           ${weakList ? `<p>${T("Review:", "לחזור על:")} ${weakList}</p>` : ""}<button class="btn primary" id="again">${t("restart")}</button></div>
           <h2>${T("Your answers", "התשובות שלך")}</h2>${scores.map(x => `<details class="qa"><summary>${["😬", "🤏", "💪"][x.s]} ${L(x.q.q)}</summary><div style="margin-top:8px">${L(x.q.a)}</div></details>`).join("")}`;
@@ -310,18 +310,18 @@
       <div class="hero"><div class="card hero-main"><h2 style="margin-top:0">${T("Your readiness", "רמת המוכנות שלך")}: ${readiness}%</h2>
         <div class="rank-bar"><div style="width:${readiness}%"></div></div>
         <p>${T("Weighted: lessons learned 40% · system design 20% · coding 20% · last mock interview 20%.", "משוקלל: שיעורים שנלמדו 40% · System design 20% · קוד 20% · ראיון מדומה אחרון 20%.")}</p></div>
-        <div class="card"><h3 style="margin-top:0">🗓️ ${T("A 4-week plan", "תוכנית ל-4 שבועות")}</h3><ol style="margin:0;padding-inline-start:20px">
+        <div class="card"><h3 style="margin-top:0">🗓 ${T("A 4-week plan", "תוכנית ל-4 שבועות")}</h3><ol style="margin:0;padding-inline-start:20px">
           <li>${T("Week 1: Foundations, Linux, Networking + 1 easy problem/day", "שבוע 1: יסודות, Linux, רשתות + בעיה easy ביום")}</li>
           <li>${T("Week 2: Containers, Kubernetes + design framework + 2 classic designs", "שבוע 2: קונטיינרים, Kubernetes + מסגרת design + 2 תרגילים קלאסיים")}</li>
           <li>${T("Week 3: Architecture, Data, Observability + medium problems", "שבוע 3: ארכיטקטורה, מידע, Observability + בעיות medium")}</li>
           <li>${T("Week 4: Reliability, Cloud, senior designs, 3 mock interviews, behavioral stories", "שבוע 4: אמינות, ענן, designs לבכירים, 3 ראיונות מדומים, סיפורים התנהגותיים")}</li></ol></div></div>
       <div class="grid">
         ${card("#/interview/top", "🏆", T("Top 50 @ Big Tech", "Top 50 בחברות הגדולות"), T("The most-reported Senior → Principal questions at Google, Amazon, Meta, Microsoft, Netflix, Nvidia & co — with what they test and an answer outline.", "השאלות הנפוצות ביותר לרמות Senior עד Principal ב-Google, Amazon, Meta, Microsoft, Netflix, Nvidia ודומות — מה בודקים ושלד תשובה."), I.topQuestions ? `${Object.keys(iv.top || {}).length}/${I.topQuestions.length} ✓` : "")}
-        ${card("#/interview/design", "🏛️", "System design", T("Case studies with clarifying questions, real estimates, diagrams, deep dives and follow-ups.", "תרגילים עם שאלות הבהרה, הערכות אמיתיות, דיאגרמות, צלילות לעומק ושאלות המשך."), `${dDone}/${I.designs.length} ✓`)}
+        ${card("#/interview/design", "🏛", "System design", T("Case studies with clarifying questions, real estimates, diagrams, deep dives and follow-ups.", "תרגילים עם שאלות הבהרה, הערכות אמיתיות, דיאגרמות, צלילות לעומק ושאלות המשך."), `${dDone}/${I.designs.length} ✓`)}
         ${card("#/interview/coding", "🧩", T("Coding (LeetCode-style)", "קוד (בסגנון LeetCode)"), T("Problems that matter for infra: LRU, rate limiters, consistent hashing, topo sort, heaps, intervals.", "בעיות שרלוונטיות לתשתיות: LRU, rate limiters, consistent hashing, topo sort, heaps, intervals."), `${cDone}/${I.problems.length} ✓`)}
-        ${card("#/interview/mock", "🎙️", T("Mock interview", "ראיון מדומה"), T("Timed random questions from everything you learned. Self-graded, tracks your weak spots.", "שאלות אקראיות עם טיימר מכל מה שלמדת. דירוג עצמי, מזהה נקודות חולשה."), lastMock != null ? `${T("last", "אחרון")}: ${lastMock}%` : "")}
-        ${card("#/interview/bank", "🗂️", T("Question bank", "מאגר שאלות"), T("All interview Q&A from all lessons, searchable.", "כל שאלות ותשובות הראיון מכל השיעורים, עם חיפוש."), `${bankCount}`)}
-        ${card("#/interview/behavioral", "🗣️", T("Behavioral & scenarios", "התנהגותי ותרחישים"), T("'Tell me about an outage', 'what happens when you type a URL', STAR stories, interview-week checklist.", "'ספר על תקלה', 'מה קורה כשמקלידים URL', סיפורי STAR, צ'קליסט לשבוע הראיון."), "")}
+        ${card("#/interview/mock", "🎙", T("Mock interview", "ראיון מדומה"), T("Timed random questions from everything you learned. Self-graded, tracks your weak spots.", "שאלות אקראיות עם טיימר מכל מה שלמדת. דירוג עצמי, מזהה נקודות חולשה."), lastMock != null ? `${T("last", "אחרון")}: ${lastMock}%` : "")}
+        ${card("#/interview/bank", "🗂", T("Question bank", "מאגר שאלות"), T("All interview Q&A from all lessons, searchable.", "כל שאלות ותשובות הראיון מכל השיעורים, עם חיפוש."), `${bankCount}`)}
+        ${card("#/interview/behavioral", "🗣", T("Behavioral & scenarios", "התנהגותי ותרחישים"), T("'Tell me about an outage', 'what happens when you type a URL', STAR stories, interview-week checklist.", "'ספר על תקלה', 'מה קורה כשמקלידים URL', סיפורי STAR, צ'קליסט לשבוע הראיון."), "")}
         ${card("#/oncall", "📟", T("Live troubleshooting", "דיבאג חי"), T("On-call scenarios = the 'debug this with me' round.", "תרחישי תורנות = סבב ה'בוא נדבג את זה יחד'."), "")}
       </div>`;
     return null;

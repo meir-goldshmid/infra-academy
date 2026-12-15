@@ -48,7 +48,7 @@
       const next = u.lessons.find(l => !lessonDone(u, l)) || u.lessons[0];
       app.innerHTML = `${crumbs}<div class="track-head"><span class="ticon">${u.emoji}</span><div><h1 style="margin:0">${esc(u.title)}</h1><p class="muted" style="margin:0">${esc(u.tagline)}</p></div></div>
         ${!CQ.he[u.id] && he ? `<p class="tag">🇬🇧 ${"היחידה הזו עדיין באנגלית — התרגום בדרך"}</p>` : ""}
-        <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/cs/lesson/${u.id}/${next.id}">▶ ${esc(next.emoji)} ${esc(next.title)}</a></div>
+        <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/cs/lesson/${u.id}/${next.id}">${esc(next.emoji)} ${esc(next.title)}</a></div>
         <div class="lesson-list">${u.lessons.map((l, i) => { const d = lessonDone(u, l); const qn = l.steps.filter(s => QT.includes(s.type)).length;
           return `<a class="card lesson-item" href="#/cs/lesson/${u.id}/${l.id}"><span class="licon">${l.emoji}</span><span class="ltext"><b>${i + 1}. ${esc(l.title)}</b><span>${l.steps.length} ${T("steps", "שלבים")} · ${qn} ${T("questions", "שאלות")}${d ? ` · 🎯 ${Math.round(d.acc * 100)}%` : ""}</span></span><span class="check ${d ? "on" : ""}">${d ? "✓" : ""}</span></a>`; }).join("")}</div>`;
       return null;
@@ -162,7 +162,7 @@
     const nextL = nextU.lessons.find(l => !lessonDone(nextU, l)) || nextU.lessons[0];
     app.innerHTML = `<h1>🎓 ${T("The CS degree you never took", "התואר במדעי המחשב שלא עשית")}</h1>
       <p class="muted">${T("Logic, bits, proofs, logs, Big-O, probability, data structures, algorithms, graphs, calculus, linear algebra and theory of computation — in 5-minute lessons, every concept tied back to Kubernetes, Postgres, Redis and incidents.", "לוגיקה, ביטים, הוכחות, לוגריתמים, Big-O, הסתברות, מבני נתונים, אלגוריתמים, גרפים, חדו\"א, אלגברה לינארית ותורת החישוביות — בשיעורים של 5 דקות, וכל מושג מחובר ל-Kubernetes, Postgres, Redis ותקלות.")}</p>
-      <div class="row" style="margin-bottom:16px"><a class="btn primary" href="#/cs/lesson/${nextU.id}/${nextL.id}">▶ ${nextU.emoji} ${esc(nextL.title)}</a>
+      <div class="row" style="margin-bottom:16px"><a class="btn primary" href="#/cs/lesson/${nextU.id}/${nextL.id}">${nextU.emoji} ${esc(nextL.title)}</a>
         <a class="btn" href="#/cs/review">🔁 ${T("Review mistakes", "חזרה על טעויות")} <span class="tag">${missedCount}</span></a>
         <a class="btn" href="#/interview/coding">🧩 ${T("Practice coding problems", "תרגול בעיות קוד")}</a>
         <span class="tag">${doneLessons}/${totalLessons} ${T("lessons", "שיעורים")}</span></div>

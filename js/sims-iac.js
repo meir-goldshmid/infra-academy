@@ -40,8 +40,8 @@
   const RES = {
     bucket: { icon: "🪣", name: B("Object storage bucket", "Bucket לאחסון אובייקטים") },
     network: { icon: "🌐", name: B("Network + subnet + firewall rule", "רשת + subnet + חוק firewall") },
-    vm: { icon: "🖥️", name: B("Linux VM (private, no public IP)", "VM של Linux (פרטי, בלי IP ציבורי)") },
-    k8s: { icon: "☸️", name: B("Managed Kubernetes cluster", "Cluster של Kubernetes מנוהל") }
+    vm: { icon: "🖥", name: B("Linux VM (private, no public IP)", "VM של Linux (פרטי, בלי IP ציבורי)") },
+    k8s: { icon: "☸", name: B("Managed Kubernetes cluster", "Cluster של Kubernetes מנוהל") }
   };
   const CLOUDS = { aws: "AWS", azure: "Azure", gcp: "Google Cloud" };
 
@@ -1097,7 +1097,7 @@ gcloud container clusters create prod --region=europe-west1 \\
       const t = T(H), L = (o) => (typeof o === "string" ? o : o[H.lang] || o.en);
       const st = { tab: "code", res: "bucket", cloud: "azure", left: "bicep", right: "arm", rq: "", cat: "all", life: 0 };
       const toolsFor = (c) => Object.keys(TOOLS).filter(id => TOOLS[id].clouds.includes(c));
-      const tabs = [["code", "🧾", t("Same resource, two tools", "אותו משאב, שני כלים")], ["rosetta", "🔤", t("Syntax Rosetta", "מילון תחביר")], ["life", "🔄", t("What happens when…", "מה קורה כש…")], ["map", "🗺️", t("Cloud service map", "מפת שירותים בין עננים")]];
+      const tabs = [["code", "🧾", t("Same resource, two tools", "אותו משאב, שני כלים")], ["rosetta", "🔤", t("Syntax Rosetta", "מילון תחביר")], ["life", "🔄", t("What happens when…", "מה קורה כש…")], ["map", "🗺", t("Cloud service map", "מפת שירותים בין עננים")]];
       el.innerHTML = `<div class="row" id="iacTabs" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tabs.map(([k, ic, lb]) => `<button class="btn small" data-tab="${k}">${ic} ${lb}</button>`).join("")}</div><div id="iacBody"></div>`;
       const $ = (s) => el.querySelector(s), body = $("#iacBody");
 
@@ -1141,7 +1141,7 @@ gcloud container clusters create prod --region=europe-west1 \\
             </div>
             <div class="sim-lesson" style="margin-bottom:10px">${insight()}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">${toolCol("left")}${toolCol("right")}</div>
-            <h4 style="margin:14px 0 6px">☁️ ${t("How this resource differs across clouds", "במה המשאב הזה שונה בין העננים")}</h4>
+            <h4 style="margin:14px 0 6px">☁ ${t("How this resource differs across clouds", "במה המשאב הזה שונה בין העננים")}</h4>
             <ul>${NOTES[st.res].map(n => `<li>${esc(L(n))}</li>`).join("")}</ul>`;
           $("#res").onchange = (e) => { st.res = e.target.value; render(); };
           $("#cloud").onchange = (e) => { st.cloud = e.target.value; render(); };

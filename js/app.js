@@ -10,6 +10,8 @@
 
   // ---------------- state ----------------
   const KEY = "infra-academy-v1";
+  // Icons are one-colour pictograms (Noto Emoji font): drop the "draw in colour" marker U+FE0F
+  [I.lessons, I.tracks, I.paths, I.scenarios, I.designs, I.problems, I.tagDefs, I.ranks, I.trackGroups].forEach(xs => (xs || []).forEach(x => { if (x.icon) x.icon = x.icon.replace(/\uFE0F/g, ""); }));
   const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false, lists: [], list: null };
   let S;
   try { S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, defaults); }
@@ -71,7 +73,7 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, 1800);
   }
   function confetti() {
-    const em = ["🎉", "✨", "🚀", "☸️", "🐳", "🛰️"];
+    const em = ["🎉", "✨", "🚀", "☸", "🐳", "🛰"];
     for (let i = 0; i < 18; i++) {
       const s = document.createElement("div"); s.className = "confetti";
       s.textContent = em[i % em.length]; s.style.left = Math.random() * 100 + "vw";
@@ -102,8 +104,8 @@
     $("#searchInput").placeholder = t("searchPlaceholder");
     const navGroups = [
       ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
-      ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖️", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
-      ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨️", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
+      ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
+      ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
     ];
     $("#nav").innerHTML = navGroups.map(([g, items]) => `<div class="nav-group"><div class="nav-h">${t(g)}</div>${items.map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span class="nav-i">${ic}</span><span>${t(k)}</span></a>`).join("")}</div>`).join("");
     // phone bottom tab bar: the places you use most + search + the full menu
@@ -117,7 +119,7 @@
   function applyTheme() {
     if (S.theme === "auto") document.documentElement.removeAttribute("data-theme");
     else document.documentElement.setAttribute("data-theme", S.theme);
-    $("#themeBtn").textContent = S.theme === "dark" ? "☀️" : S.theme === "light" ? "🌙" : "🌓";
+    $("#themeBtn").textContent = S.theme === "dark" ? "☀" : S.theme === "light" ? "🌙" : "🌓";
   }
   function toggleRail(on) { document.body.classList.toggle("rail-open", on); }
   $("#menuBtn").onclick = () => toggleRail(!document.body.classList.contains("rail-open"));
@@ -254,7 +256,7 @@
           return `<li class="${S.done[x.lesson] ? "done" : ""} ${isNext ? "next" : ""}"><a href="#/lesson/${l.id}" data-pathstep>
             <span class="num">${S.done[x.lesson] ? "✓" : n}</span>
             <span class="st-text"><b>${l.icon || "📄"} ${esc(L(l.title))}</b><span class="why">${esc(L(x.why))}</span>
-            <span class="row" style="gap:6px"><span class="tag">${I.ui.level[S.lang][l.level || 1] || ""}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span>${isNext ? `<span class="tag on">▶ ${t("nextStep")}</span>` : ""}</span></span></a></li>`; }).join("")}</ol>
+            <span class="row" style="gap:6px"><span class="tag">${I.ui.level[S.lang][l.level || 1] || ""}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span>${isNext ? `<span class="tag on">${t("nextStep")}</span>` : ""}</span></span></a></li>`; }).join("")}</ol>
       </section>`;
     }).join("");
     const nextL = pr.next && byId[pr.next.lesson];
@@ -311,7 +313,7 @@
       $(".fl-count", box).textContent = fmt("flowStep", i + 1, steps.length);
       $(".fl-bar > div", box).style.width = ((i + 1) / steps.length * 100) + "%";
       $('[data-fl="prev"]', box).disabled = i === 0; $('[data-fl="next"]', box).disabled = i === steps.length - 1;
-      play.textContent = timer ? "⏸ " + t("flowPause") : "▶ " + t("flowPlay");
+      play.textContent = timer ? "⏸ " + t("flowPause") : "" + t("flowPlay");
     }
     const stopPlay = () => { if (timer) { clearInterval(timer); timer = null; } };
     $('[data-fl="prev"]', box).onclick = () => { stopPlay(); if (i > 0) { i--; show(); } };
@@ -484,8 +486,8 @@
     if (!nx && !last) return "";
     return `<section class="flow-row">
       ${nx ? `<a class="card flow-card" href="#/lesson/${nx.id}" style="--tc:${ap.color || "var(--accent)"}"><span class="ctx-h">★ ${t("yourPath")} · ${ap.icon} ${esc(L(ap.title))}</span>
-        <b>▶ ${nx.icon} ${esc(L(nx.title))}</b><span class="muted">${esc(L(pr.next.why))}</span><div class="pb-bar"><div style="width:${pr.pct}%"></div></div><span class="muted small">${pr.done}/${pr.steps.length} ✓</span></a>` : ""}
-      ${last ? `<a class="card flow-card" href="#/lesson/${last.id}"><span class="ctx-h">↩️ ${t("continueWhere")}</span><b>${last.icon} ${esc(L(last.title))}</b><span class="muted">${esc(L(last.tldr))}</span></a>` : ""}
+        <b>${nx.icon} ${esc(L(nx.title))}</b><span class="muted">${esc(L(pr.next.why))}</span><div class="pb-bar"><div style="width:${pr.pct}%"></div></div><span class="muted small">${pr.done}/${pr.steps.length} ✓</span></a>` : ""}
+      ${last ? `<a class="card flow-card" href="#/lesson/${last.id}"><span class="ctx-h">↩ ${t("continueWhere")}</span><b>${last.icon} ${esc(L(last.title))}</b><span class="muted">${esc(L(last.tldr))}</span></a>` : ""}
     </section>`;
   }
 
@@ -503,7 +505,7 @@
   function seeded(seed) { let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
 
   const NEW_PATHS = ["languages-operators-scaling", "ship-a-website", "read-any-error", "defend-secops-ai", "ship-safely", "ai-agents-steps", "network-isolation-steps", "dns-traffic-steps", "web-js-steps", "media-streaming-steps", "iac-ai-ops-steps", "expert-mindset-steps"];
-  const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺️", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
+  const GROUPS = (I.trackGroups && I.trackGroups.length) ? I.trackGroups : [{ id: "all", icon: "🗺", title: { en: "Tracks", he: "מסלולים" }, tracks: I.tracks.map(x => x.id) }];
   function topicGroups() {
     return GROUPS.map(g => {
       const trs = g.tracks.map(trackOf).filter(Boolean);
@@ -519,6 +521,13 @@
       <span class="tile-i">${tr.icon}</span><span class="tile-t"><b>${esc(L(tr.title))}${isNew ? ` <span class="badge">${t("newBadge")}</span>` : ""}</b><small>${ls.length} ${t("lessons")}${d ? ` · ${d} ✓` : ""}</small></span>
       <span class="ring" style="--p:${pct}"><i>${pct}%</i></span></a>`;
   }
+  // The lessons around the next one, drawn as stations on the topic's (or path's) line
+  function lineMap(nl, ap, tr) {
+    const all = ap ? pathSteps(ap).map(x => byId[x.lesson]).filter(Boolean) : trackLessons(nl.track);
+    const i = Math.max(0, Math.min(all.indexOf(nl) - 1, all.length - 5));
+    return `<nav class="line" style="--tc:${(ap || tr || {}).color || "var(--accent)"}" aria-label="${t("nextUp")}"><ol>${all.slice(i, i + 5).map(l =>
+      `<li class="${S.done[l.id] ? "done" : ""} ${l === nl ? "now" : ""}"><a href="#/lesson/${l.id}">${esc(L(l.title))}</a></li>`).join("")}</ol></nav>`;
+  }
   function home(app) {
     const { r, next } = rankFor(S.xp);
     const pct = next ? Math.round((S.xp - r.xp) / (next.xp - r.xp) * 100) : 100;
@@ -533,7 +542,7 @@
     const q = qLesson ? qLesson.quiz[Math.floor(rnd() * qLesson.quiz.length)] : null;
     const g = I.glossary.length ? I.glossary[Math.floor(rnd() * I.glossary.length)] : null;
     const at = nl ? ((S.stepAt || {})[nl.id] || 0) : 0; const nSteps = nl ? lessonSteps(nl).length : 0;
-    let featured = [...PATHS.filter(p => p.id === S.path), ...NEW_PATHS.map(id => pathById[id]).filter(p => p && p.id !== S.path)];
+    let featured = [...PATHS.filter(p => p.id === S.path), ...NEW_PATHS.map(id => pathById[id]).filter(p => p && p.id !== S.path)].slice(0, 6);
     if (featured.length < 4) featured = featured.concat(PATHS.filter(p => !featured.includes(p)).slice(0, 6 - featured.length));
     const nltr = nl && trackOf(nl.track);
     app.innerHTML = `
@@ -550,19 +559,20 @@
           <div class="me-rank"><span class="me-i">${r.icon}</span><div><b>${esc(L(r.title))}</b><small class="muted">${next ? `${next.xp - S.xp} XP ${t("nextRank")} ${esc(L(next.title))}` : "🏆"}</small></div></div>
           <div class="rank-bar"><div style="width:${pct}%"></div></div>
           <div class="me-stats"><span><b>${S.xp}</b>${t("xp")}</span><span><b>🔥 ${streak()}</b>${t("streak")}</span><span><b>${doneCount}</b>${t("learned")}</span></div>
-          <details class="me-tools"><summary>⚙️ ${t("homeTools")}</summary><div class="row">
-            <button class="btn small" id="expBtn">⬇️ ${t("exportProgress")}</button>
-            <label class="btn small">⬆️ ${t("importProgress")}<input type="file" id="impFile" accept=".json" hidden></label>
-            <button class="btn small" id="resetBtn">🗑️ ${t("resetProgress")}</button></div></details>
+          <details class="me-tools"><summary>⚙ ${t("homeTools")}</summary><div class="row">
+            <button class="btn small" id="expBtn">⬇ ${t("exportProgress")}</button>
+            <label class="btn small">⬆ ${t("importProgress")}<input type="file" id="impFile" accept=".json" hidden></label>
+            <button class="btn small" id="resetBtn">🗑 ${t("resetProgress")}</button></div></details>
         </div>
+        ${nl ? lineMap(nl, ap && apn && nl.id === apn.lesson ? ap : null, nltr) : ""}
       </section>
       ${I.lists ? I.lists.homeCard() : ""}
-      ${featured.length ? `<div class="sec-h"><h2>👣 ${t("homePaths")}</h2><a href="#/paths">${t("allPaths")} ›</a></div><p class="muted sec-sub">${t("homePathsSub")}</p>
-        <div class="path-row">${featured.map(p => pathTile(p, NEW_PATHS.includes(p.id))).join("")}</div>` : ""}
-      <div class="sec-h"><h2>🗺️ ${t("homeTopics")}</h2><span class="muted">${lessons.length} ${t("lessons")}</span></div>
+      ${featured.length ? `<div class="sec-h"><h2>${t("homePaths")}</h2><a href="#/paths">${t("allPaths")} ›</a></div><p class="muted sec-sub">${t("homePathsSub")}</p>
+        <div class="path-row">${featured.map(p => pathTile(p, NEW_PATHS.indexOf(p.id) === 0)).join("")}</div>` : ""}
+      <div class="sec-h"><h2>${t("homeTopics")}</h2><span class="muted">${lessons.length} ${t("lessons")}</span></div>
       ${topicGroups()}
       ${dl ? `<section class="card daily-card">
-        <h3>☀️ ${t("dailyTitle")} <span class="muted">${t("dailySub")}</span></h3>
+        <h3>☀ ${t("dailyTitle")} <span class="muted">${t("dailySub")}</span></h3>
         <div class="daily">
           <div class="item">💡 <a href="#/lesson/${dl.id}"><b>${dl.icon} ${esc(L(dl.title))}</b></a> — ${esc(L(dl.tldr))}</div>
           ${q ? `<div class="item" id="dailyQuiz"></div>` : ""}
@@ -590,7 +600,7 @@
       <span class="ptile-h"><span class="ptile-i">${p.icon}</span>${isNew ? `<span class="badge">${t("newBadge")}</span>` : ""}${S.path === p.id ? `<span class="badge on">★</span>` : ""}</span>
       <b>${esc(L(p.title))}</b><span class="muted ptile-d">${esc(L(p.blurb))}</span>
       <span class="ptile-f"><span class="mini-bar"><i style="width:${pr.pct}%"></i></span><small>${pr.done}/${pr.steps.length}</small></span>
-      ${n ? `<small class="ptile-n">▶ ${n.icon} ${esc(L(n.title))}</small>` : ""}</a>`;
+      ${n ? `<small class="ptile-n">${n.icon} ${esc(L(n.title))}</small>` : ""}</a>`;
   }
 
   // ---------------- tags ----------------
@@ -606,13 +616,13 @@
   }
   function viewTag(app, id) {
     const d = tagDef[id];
-    if (!d) { app.innerHTML = `<h1>🏷️ ${t("tagsTitle")}</h1><p class="muted">${t("tagsSub")}</p>${tagCloud()}`; return; }
+    if (!d) { app.innerHTML = `<h1>🏷 ${t("tagsTitle")}</h1><p class="muted">${t("tagsSub")}</p>${tagCloud()}`; return; }
     const ls = (tagLessons[id] || []).slice().sort((a, b) => (a.level || 1) - (b.level || 1) || lessonIdx[a.id] - lessonIdx[b.id]);
     const co = {}; ls.forEach(l => tagsOf(l).forEach(x => { if (x !== id) co[x] = (co[x] || 0) + 1; }));
     const near = Object.entries(co).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([x]) => x);
     const dn = ls.filter(l => S.done[l.id]).length; const nx = ls.find(l => !S.done[l.id]);
     let lastLv = 0;
-    app.innerHTML = `<div class="crumbs"><a href="#/learn">${t("navTopics")}</a> › <a href="#/tags">🏷️ ${t("tagsTitle")}</a></div>
+    app.innerHTML = `<div class="crumbs"><a href="#/learn">${t("navTopics")}</a> › <a href="#/tags">🏷 ${t("tagsTitle")}</a></div>
       <div class="track-head"><span class="ticon">${d.icon}</span><div><h1 style="margin:0">${esc(L(d.label))}</h1><p class="muted" style="margin:0">${ls.length} ${t("lessons")} · ${dn} ✓</p></div></div>
       ${nx ? `<div class="row" style="margin:12px 0"><a class="btn primary" href="#/lesson/${nx.id}">${t("startLesson")} ${nx.icon || ""} ${esc(L(nx.title))}</a></div>` : ""}
       ${near.length ? `<div class="chips" style="margin:8px 0 16px"><span class="muted small">${t("tagsNear")}</span>${near.map(x => tagChip(x)).join("")}</div>` : ""}
@@ -624,7 +634,7 @@
   }
 
   function learn(app) {
-    app.innerHTML = `<h1>📚 ${t("navTopics")}</h1>${topicGroups()}<div class="sec-h"><h2>🏷️ ${t("tagsTitle")}</h2><a href="#/tags">${t("tagsAll")} ›</a></div><p class="muted sec-sub">${t("tagsSub")}</p>${tagCloud()}`;
+    app.innerHTML = `<h1>📚 ${t("navTopics")}</h1>${topicGroups()}<div class="sec-h"><h2>🏷 ${t("tagsTitle")}</h2><a href="#/tags">${t("tagsAll")} ›</a></div><p class="muted sec-sub">${t("tagsSub")}</p>${tagCloud()}`;
   }
 
   function viewTrack(app, id) {
@@ -676,9 +686,9 @@
     if (l.analogy) st.push({ k: "analogy", ic: "🎭", lb: t("stepAnalogy") });
     (l.sections || []).forEach((x, i) => st.push({ k: "s" + i, ic: String(i + 1), lb: strip(L(x.h)).trim(), sec: true }));
     if (l.flow && l.flow.steps && l.flow.steps.length) st.push({ k: "flow", ic: "🔄", lb: t("flowTitle") });
-    if (l.diagram) st.push({ k: "diagram", ic: "🖼️", lb: t("stepPicture") });
+    if (l.diagram) st.push({ k: "diagram", ic: "🖼", lb: t("stepPicture") });
     if (l.playground && I.sims && I.sims[l.playground]) st.push({ k: "play", ic: "🎮", lb: t("playground") });
-    if (l.handsOn && l.handsOn.length) st.push({ k: "hands", ic: "⌨️", lb: t("stepTry") });
+    if (l.handsOn && l.handsOn.length) st.push({ k: "hands", ic: "⌨", lb: t("stepTry") });
     if (l.mnemonic || (l.pitfalls && l.pitfalls.length)) st.push({ k: "remember", ic: "🧠", lb: t("stepRemember") });
     if (l.interview && l.interview.length) st.push({ k: "int", ic: "🎤", lb: t("stepInterview") });
     if (l.quiz && l.quiz.length) st.push({ k: "quiz", ic: "📝", lb: t("stepCheck") });
@@ -704,7 +714,7 @@
       let h = "";
       if (st.k === "start") {
         h = pathBar(l) + `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>` +
-          ((l.sections || []).length ? `<div class="card wyl"><div class="label">🗺️ ${t("whatYouLearn")}</div><ol>${(l.sections || []).map(x => `<li>${esc(strip(L(x.h)))}</li>`).join("")}</ol></div>` : "") +
+          ((l.sections || []).length ? `<div class="card wyl"><div class="label">🗺 ${t("whatYouLearn")}</div><ol>${(l.sections || []).map(x => `<li>${esc(strip(L(x.h)))}</li>`).join("")}</ol></div>` : "") +
           contextBox(l);
       } else if (st.k === "analogy") h = head(st, t("analogy")) + `<div class="card analogy"><div>${L(l.analogy)}</div></div>`;
       else if (st.sec) { const x = l.sections[+st.k.slice(1)]; h = head(st, esc(L(x.h))) + `<div class="section-body">${L(x.body)}</div>`; }
@@ -714,7 +724,7 @@
       else if (st.k === "hands") h = head(st, t("handsOn")) + l.handsOn.map(x => `<div class="cmd"><code>${esc(x.cmd)}</code><button class="btn small" data-copy="${esc(x.cmd)}">${t("copy")}</button><div class="what">${L(x.what)}</div></div>`).join("");
       else if (st.k === "remember") h = head(st, t("stepRemember")) +
           (l.mnemonic ? `<div class="card mnemonic"><div class="label">🧠 ${t("mnemonic")}</div><div>${L(l.mnemonic)}</div></div>` : "") +
-          (l.pitfalls && l.pitfalls.length ? `<h3 class="sub-h">🕳️ ${t("pitfalls")}</h3>` + l.pitfalls.map(p => `<div class="pitfall">${L(p)}</div>`).join("") : "");
+          (l.pitfalls && l.pitfalls.length ? `<h3 class="sub-h">🕳 ${t("pitfalls")}</h3>` + l.pitfalls.map(p => `<div class="pitfall">${L(p)}</div>`).join("") : "");
       else if (st.k === "int") h = head(st, t("interview")) + l.interview.map(q => `<details class="qa"><summary>${L(q.q)}</summary><div style="margin-top:8px">${L(q.a)}</div></details>`).join("");
       else if (st.k === "quiz") h = head(st, t("quiz")) + `<div id="quizBox"></div>`;
       else if (st.k === "finish") {
@@ -726,7 +736,7 @@
             <div class="row"><button class="btn ${S.done[l.id] ? "good" : "primary"} big" id="doneBtn">${S.done[l.id] ? t("done") : t("markDone")}</button>
             ${lp ? `<a class="btn big" href="${nextHref}">${lp.next ? t("listNext") : t("listEnd")} ›</a>` : pp && pp.next ? `<a class="btn big" href="#/lesson/${pp.next.lesson}">${t("nextStep")} ›</a>` : next ? `<a class="btn big" href="#/lesson/${next.id}">${t("next")}</a>` : ""}</div></div>` +
           (refs.length ? `<h3 class="sub-h">📚 ${t("goDeeper")}</h3><p class="muted" style="margin-top:0">${t("goDeeperSub")}</p><ul class="refs">${refs.map(r => `<li><a href="${esc(r.u)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(r.t)}</a> <small class="muted" dir="ltr">${esc(r.u.replace(/^https:\/\/(www\.)?/, "").split("/")[0])}</small></li>`).join("")}</ul>` : "") +
-          `<h3 class="sub-h">✍️ ${t("notes")}</h3><textarea class="notes" id="notes" placeholder="${esc(t("notesPh"))}">${esc(S.notes[l.id] || "")}</textarea>` +
+          `<h3 class="sub-h">✍ ${t("notes")}</h3><textarea class="notes" id="notes" placeholder="${esc(t("notesPh"))}">${esc(S.notes[l.id] || "")}</textarea>` +
           `<div class="card ask-box" style="margin-top:20px"><b>🤖 ${t("askClaude")}</b><p class="muted" style="margin:.3em 0 .6em">${t("askClaudeSub")}</p>
             <div class="row"><input id="askQ" type="text" class="ask-in" placeholder="${S.lang === "he" ? "מה לא ברור? (אופציונלי)" : "What's unclear? (optional)"}"><button class="btn primary" id="askCopy">${t("copyPrompt")}</button></div></div>` +
           (rel.length ? `<h3 class="sub-h">🔗 ${t("related")}</h3><div class="chips">${rel.map(chip).join("")}</div>` : "") +
@@ -747,7 +757,7 @@
           <div class="row lesson-meta"><span class="tag">${I.ui.level[S.lang][l.level || 1]}</span><span class="tag">⏱ ${l.minutes || 5} ${t("min")}</span><span class="tag">👣 ${fmt("stepsN", n)}</span>${S.done[l.id] ? `<span class="tag" style="color:var(--good)">✓ ${t("done")}</span>` : ""}${upd ? `<span class="tag" title="${esc(upd)}">📅 ${t("updatedOn")} ${esc(fmtMonth(upd))}</span>` : ""}
             <span class="spacer"></span><button class="btn small" id="saveBtn" type="button"></button><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
           ${tagsOf(l).length ? `<div class="ltags">${tagsOf(l).map(x => tagChip(x)).join("")}</div>` : ""}
-          ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠️ ${t("maybeOutdated")}</div>` : ""}
+          ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠ ${t("maybeOutdated")}</div>` : ""}
           ${stepMode ? `<div class="stepper">${steps.map((st, i) => `<button class="dot" data-go="${i}" title="${esc(st.lb)}" aria-label="${esc(st.lb)}"></button>`).join("")}</div>
             <div class="stepper-cap"><span id="stCount"></span> · <b id="stLabel"></b></div>` : ""}
           ${steps.map((st, i) => `<section class="stp" id="sec-${st.k}" data-i="${i}">${html[st.k]}</section>`).join("")}
@@ -853,7 +863,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const list = I.scenarios.filter(s => (s.kind === "design") === isDesign);
     const sc = list.find(s => s.id === id);
     if (!sc) {
-      app.innerHTML = `<h1>${isDesign ? "🏛️ " + t("decideTitle") : "📟 " + t("oncallTitle")}</h1><p class="muted">${t(isDesign ? "decideSub" : "oncallSub")}</p>
+      app.innerHTML = `<h1>${isDesign ? "🏛 " + t("decideTitle") : "📟 " + t("oncallTitle")}</h1><p class="muted">${t(isDesign ? "decideSub" : "oncallSub")}</p>
         <div class="grid">${list.map(s => `<a class="card track-card" href="#/${base}/${s.id}" style="--tc:${isDesign ? "var(--accent)" : "var(--bad)"}"><span class="ticon">${s.icon || "🔥"}</span><h3>${esc(L(s.title))}</h3>
         <p>${S.scen[s.id] != null ? `🏅 ${t("score")}: ${S.scen[s.id]}` : ""}</p></a>`).join("")}</div>`;
       return;
@@ -946,7 +956,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
 
   // ---------------- cookbook ----------------
   function cookbook(app) {
-    app.innerHTML = `<h1>⌨️ ${t("cookbookTitle")}</h1><p class="muted">${t("cookbookSub")}</p><input id="cf" type="text" class="btn" style="width:100%;font-weight:400" placeholder="${t("filter")} (kubectl, docker, dig, curl…)"><div id="cb"></div>`;
+    app.innerHTML = `<h1>⌨ ${t("cookbookTitle")}</h1><p class="muted">${t("cookbookSub")}</p><input id="cf" type="text" class="btn" style="width:100%;font-weight:400" placeholder="${t("filter")} (kubectl, docker, dig, curl…)"><div id="cb"></div>`;
     const draw = () => {
       const q = $("#cf").value.trim().toLowerCase();
       $("#cb").innerHTML = I.tracks.map(tr => {
@@ -966,11 +976,11 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const folder = "path/to/infra-academy";
     app.innerHTML = `<h1>🤖 ${t("askTitle")}</h1>
       <p class="muted">${he ? "שלוש דרכים לקבל תשובה בלי לפתוח צ'אט או גוגל — מהמהירה לעמוקה." : "Three ways to get answers without opening a chat or Google — from fastest to deepest."}</p>
-      <div class="card"><h3 style="margin-top:0">1️⃣ ${he ? "חיפוש בבסיס הידע (מיידי)" : "Search the knowledge base (instant)"}</h3>
+      <div class="card"><h3 style="margin-top:0">1⃣ ${he ? "חיפוש בבסיס הידע (מיידי)" : "Search the knowledge base (instant)"}</h3>
         <p>${he ? "כל שיעור, מונח, פקודה ותרחיש. לחץ <kbd>/</kbd> בכל מקום." : "Every lesson, term, command and scenario. Press <kbd>/</kbd> anywhere."}</p>
         <button class="btn primary" id="askSearch">🔎 ${t("searchHint")}</button></div>
       <div class="card" style="margin-top:14px" id="missCard"></div>
-      <div class="card" style="margin-top:14px"><h3 style="margin-top:0">2️⃣ ${he ? "Claude Code בתיקיית הפרויקט — המורה הפרטי שלך" : "Claude Code in this project — your private tutor"}</h3>
+      <div class="card" style="margin-top:14px"><h3 style="margin-top:0">2⃣ ${he ? "Claude Code בתיקיית הפרויקט — המורה הפרטי שלך" : "Claude Code in this project — your private tutor"}</h3>
         <p>${he ? "הפרויקט מגיע עם קובץ CLAUDE.md ו-skills ש\"מלמדים\" את Claude להיות מורה תשתיות. כל תשובה טובה יכולה להפוך לשיעור קבוע באפליקציה — כך הידע נצבר אצלך ולא נעלם בהיסטוריית צ'אט." : "The project ships a CLAUDE.md and skills that turn Claude into an infra tutor. Any good answer can become a permanent lesson in this app — knowledge accumulates here instead of vanishing in chat history."}</p>
         <div class="cmd"><code>cd "${folder}" &amp;&amp; claude</code><button class="btn small" data-copy='cd "${folder}" && claude'>${t("copy")}</button><div class="what">${he ? "פותחים את Claude Code בתיקייה" : "Open Claude Code in the folder"}</div></div>
         <div class="cmd"><code>/teach service mesh</code><button class="btn small" data-copy="/teach service mesh">${t("copy")}</button><div class="what">${he ? "כותב שיעור דו-לשוני חדש (עם אנלוגיה, פקודות ובוחן) לתוך content/my-lessons.js" : "Writes a new bilingual lesson (analogy, commands, quiz) into content/my-lessons.js"}</div></div>
@@ -978,7 +988,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
         <div class="cmd"><code>/quiz-me kubernetes</code><button class="btn small" data-copy="/quiz-me kubernetes">${t("copy")}</button><div class="what">${he ? "ראיון טכני אינטראקטיבי על מסלול, לפי מה שכבר למדת" : "An interactive mock interview on a track, based on what you've learned"}</div></div>
         <div class="cmd"><code>/publish</code><button class="btn small" data-copy="/publish">${t("copy")}</button><div class="what">${he ? "מאמת את התוכן, עושה commit ו-push — והאתר ב-GitHub Pages מתעדכן" : "Validates content, commits and pushes — your GitHub Pages site updates"}</div></div>
       </div>
-      <div class="card" style="margin-top:14px"><h3 style="margin-top:0">3️⃣ ${he ? "בונה פרומפטים (לכל Claude)" : "Prompt builder (for any Claude)"}</h3>
+      <div class="card" style="margin-top:14px"><h3 style="margin-top:0">3⃣ ${he ? "בונה פרומפטים (לכל Claude)" : "Prompt builder (for any Claude)"}</h3>
         <p class="muted">${he ? "כתוב שאלה, בחר סגנון — ומקבלים פרומפט שמחזיר תשובה בפורמט של האקדמיה." : "Type a question, pick a style — get a prompt that returns an Academy-format answer."}</p>
         <textarea class="notes" id="pbQ" placeholder="${he ? "למשל: מה ההבדל בין Kafka ל-RabbitMQ ומתי לבחור כל אחד?" : "e.g. What's the difference between Kafka and RabbitMQ and when do I pick each?"}"></textarea>
         <div class="row" style="margin-top:8px">
@@ -994,7 +1004,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     $("#askSearch").onclick = openSearch;
     const drawMisses = () => {
       const ms = S.misses || [];
-      $("#missCard").innerHTML = `<h3 style="margin-top:0">🕳️ ${t("missesTitle")}</h3><p class="muted">${t("missesSub")}</p>` +
+      $("#missCard").innerHTML = `<h3 style="margin-top:0">🕳 ${t("missesTitle")}</h3><p class="muted">${t("missesSub")}</p>` +
         (ms.length ? `<div class="chips" style="margin-bottom:10px">${ms.map(m => `<span class="tag" dir="auto" title="${esc(m.at)}">${esc(m.q)}</span>`).join(" ")}</div>
           <div class="row"><button class="btn primary" id="missAll">📋 ${t("copyAllTeach")}</button><button class="btn" id="missClear">${t("clearList")}</button></div>`
           : `<p class="muted" style="margin:0">${t("missesNone")}</p>`);
@@ -1024,12 +1034,12 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const both = (o) => o ? (typeof o === "string" ? o : (o.en || "") + " " + (o.he || "")) : "";
     lessons.forEach(l => idx.push({ type: "📄", href: `#/lesson/${l.id}`, title: () => `${l.icon || ""} ${L(l.title)}`, sub: () => L(l.tldr),
       hay: [both(l.title), l.id, both(l.tldr), tagsOf(l).map(x => x + " " + both(tagDef[x].label)).join(" ")].join(" ").toLowerCase(), body: strip([(l.sections || []).map(s => both(s.h) + " " + both(s.body)).join(" "), both(l.analogy), both(l.mnemonic)].join(" ")).toLowerCase() }));
-    TAGDEFS.filter(d => tagLessons[d.id]).forEach(d => idx.push({ type: "🏷️", href: `#/tag/${d.id}`, title: () => `${d.icon} ${L(d.label)}`, sub: () => `${tagLessons[d.id].length} ${t("lessons")}`, hay: (d.id + " " + both(d.label)).toLowerCase(), body: "" }));
+    TAGDEFS.filter(d => tagLessons[d.id]).forEach(d => idx.push({ type: "🏷", href: `#/tag/${d.id}`, title: () => `${d.icon} ${L(d.label)}`, sub: () => `${tagLessons[d.id].length} ${t("lessons")}`, hay: (d.id + " " + both(d.label)).toLowerCase(), body: "" }));
     I.glossary.forEach(g => idx.push({ type: "📖", href: g.lesson ? `#/lesson/${g.lesson}` : "#/glossary", title: () => g.term, sub: () => L(g.def), hay: (g.term + " " + both(g.def)).toLowerCase(), body: "" }));
-    lessons.forEach(l => (l.handsOn || []).forEach(h => idx.push({ type: "⌨️", href: `#/lesson/${l.id}`, title: () => h.cmd, sub: () => strip(L(h.what)), hay: (h.cmd + " " + strip(both(h.what))).toLowerCase(), body: "" })));
-    I.scenarios.forEach(s => idx.push({ type: s.kind === "design" ? "🏛️" : "📟", href: `#/${s.kind === "design" ? "decide" : "oncall"}/${s.id}`, title: () => L(s.title), sub: () => t(s.kind === "design" ? "decideTitle" : "oncallTitle"), hay: both(s.title).toLowerCase(), body: "" }));
+    lessons.forEach(l => (l.handsOn || []).forEach(h => idx.push({ type: "⌨", href: `#/lesson/${l.id}`, title: () => h.cmd, sub: () => strip(L(h.what)), hay: (h.cmd + " " + strip(both(h.what))).toLowerCase(), body: "" })));
+    I.scenarios.forEach(s => idx.push({ type: s.kind === "design" ? "🏛" : "📟", href: `#/${s.kind === "design" ? "decide" : "oncall"}/${s.id}`, title: () => L(s.title), sub: () => t(s.kind === "design" ? "decideTitle" : "oncallTitle"), hay: both(s.title).toLowerCase(), body: "" }));
     (I.topQuestions || []).forEach(q => idx.push({ type: "🏆", href: `#/interview/top/${q.id}`, title: () => strip(L(q.q)), sub: () => (q.companies || []).join(" · "), hay: (both(q.q) + " " + (q.companies || []).join(" ")).toLowerCase(), body: strip(both(q.signal) + " " + both(q.outline)).toLowerCase() }));
-    (I.designs || []).forEach(d => idx.push({ type: "🏛️", href: `#/interview/design/${d.id}`, title: () => `${d.icon || ""} ${L(d.title)}`, sub: () => strip(L(d.prompt)), hay: (both(d.title) + " " + both(d.prompt) + " " + d.id).toLowerCase(), body: strip((d.deepDives || []).map(x => both(x.h) + " " + both(x.body)).join(" ")).toLowerCase() }));
+    (I.designs || []).forEach(d => idx.push({ type: "🏛", href: `#/interview/design/${d.id}`, title: () => `${d.icon || ""} ${L(d.title)}`, sub: () => strip(L(d.prompt)), hay: (both(d.title) + " " + both(d.prompt) + " " + d.id).toLowerCase(), body: strip((d.deepDives || []).map(x => both(x.h) + " " + both(x.body)).join(" ")).toLowerCase() }));
     (I.problems || []).forEach(p => idx.push({ type: "🧩", href: `#/interview/code/${p.id}`, title: () => `${p.icon || ""} ${L(p.title)}${p.leetcode ? " (LC " + p.leetcode + ")" : ""}`, sub: () => (p.tags || []).join(", "), hay: (both(p.title) + " " + (p.tags || []).join(" ") + " " + p.id + " lc" + (p.leetcode || "") + " " + (p.leetcode || "")).toLowerCase(), body: strip(both(p.statement)).toLowerCase() }));
     if (window.CQ && CQ.searchItems) CQ.searchItems(S.lang).forEach(({ u, l, text }) => idx.push({ type: "🎓", href: `#/cs/lesson/${u.id}/${l.id}`, title: () => `${l.emoji} ${l.title}`, sub: () => `${u.emoji} ${u.title}`, hay: (l.title + " " + u.title).toLowerCase(), body: strip(text).toLowerCase() }));
     Object.entries(I.sims || {}).forEach(([id, s]) => idx.push({ type: "🎮", href: `#/play/${id}`, title: () => L(s.title), sub: () => L(s.desc), hay: (both(s.title) + " " + both(s.desc)).toLowerCase(), body: "" }));
@@ -1113,7 +1123,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
         if (best.a.d > 0 && (!used[i] || best.a.d < used[i].d)) used[i] = used[i] || best.a;
       }
       if (e.type === "📄") sc += 3;
-      if (e.type === "🏷️") sc += 25; // a matching tag page is the best "show me everything on X" answer
+      if (e.type === "🏷") sc += 25; // a matching tag page is the best "show me everything on X" answer
       return { e, sc };
     }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 30);
     return { res, altsPer };
@@ -1128,7 +1138,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const he = S.lang === "he";
     if (!res.length || (res.length < 3 && altsPer.every(a => a.length === 1 && !searchIndex.some(e => e.hay.includes(a[0].w))))) {
       const swapped = normQ(swapLayout(q)).split(/\s+/).filter(Boolean), r2 = rank(swapped);
-      if (r2.res.length > res.length) { res = r2.res; altsPer = r2.altsPer; terms = swapped; note = (he ? "⌨️ נראה שהמקלדת הייתה בשפה הלא נכונה — מחפש: " : "⌨️ Looks like the wrong keyboard layout — searching: ") + `<b>${esc(swapped.join(" "))}</b>`; }
+      if (r2.res.length > res.length) { res = r2.res; altsPer = r2.altsPer; terms = swapped; note = (he ? "⌨ נראה שהמקלדת הייתה בשפה הלא נכונה — מחפש: " : "⌨ Looks like the wrong keyboard layout — searching: ") + `<b>${esc(swapped.join(" "))}</b>`; }
     }
     // "did you mean": a term that only matched through a typo correction
     if (!note && res.length) {

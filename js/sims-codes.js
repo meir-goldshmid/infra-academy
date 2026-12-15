@@ -544,13 +544,13 @@
         return `<div class="card" style="padding:12px;min-width:0">
           <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">
             <b dir="ltr" style="font-family:var(--mono,monospace);font-size:1.15em">${esc(e.code)}</b><b dir="ltr">${esc(e.name)}</b>
-            <span class="tag">${esc(L(FAMS[e.f]))}</span>${e.verify ? `<span class="tag" title="${esc(L(e.verify))}">⚠️ ${t("verify", "לאמת")}</span>` : ""}</div>
+            <span class="tag">${esc(L(FAMS[e.f]))}</span>${e.verify ? `<span class="tag" title="${esc(L(e.verify))}">⚠ ${t("verify", "לאמת")}</span>` : ""}</div>
           <p style="margin:6px 0">${esc(L(e.mean))}</p>
           <div class="small" style="margin:3px 0"><b>${t("Who usually sends it", "מי שולח בדרך כלל")}:</b> ${e.who.map(w => `<span class="tag">${esc(L(WHO[w] || B(w, w)))}</span>`).join(" ")}</div>
           <div class="small" style="margin:3px 0"><b>${t("Retry?", "לעשות retry?")}</b> <span style="color:${rc};border:1px solid ${rc};border-radius:8px;padding:0 6px;font-weight:600">${esc(L(rl))}</span> ${esc(L(e.why))}</div>
           <div class="small" style="margin:3px 0"><b>${t("First thing to check", "מה לבדוק קודם")}:</b> ${esc(L(e.check))}</div>
           ${e.cmd ? `<pre style="font-size:.78em;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">${esc(e.cmd)}</pre>` : ""}
-          ${e.verify ? `<div class="muted small">⚠️ ${esc(L(e.verify))}</div>` : ""}
+          ${e.verify ? `<div class="muted small">⚠ ${esc(L(e.verify))}</div>` : ""}
           <div class="small" style="margin-top:6px">${lessonLink(e.lesson)}</div></div>`;
       };
       const views = {
