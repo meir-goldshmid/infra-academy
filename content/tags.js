@@ -666,5 +666,14 @@ INFRA.lessonTags = {
   "cilium-datapath": ["kubernetes","networking","linux"],
   "cilium-network-policy": ["kubernetes","iam","dns","networking","compliance"],
   "cilium-edge-multicluster": ["kubernetes","networking","load-balancing","cdn"],
-  "cilium-operations": ["kubernetes","upgrades","debugging","linux"]
+  "cilium-operations": ["kubernetes","upgrades","debugging","linux"],
+  "k8s-node-pools": ["kubernetes","compute","autoscaling","upgrades"],
+  "k8s-cluster-rightsizing": ["kubernetes","compute","cost"],
+  "cloud-quota-capacity": ["cost","compute","azure","aws","gcp"],
+  "k8s-pod-capacity": ["kubernetes","autoscaling","performance"],
+  "k8s-rightsizing-tools": ["kubernetes","cost","autoscaling","security"],
+  "net-service-vs-private-endpoint": ["networking","isolation","aws","azure","gcp","dns"],
+  "k8s-pdb": ["kubernetes","upgrades","reliability"],
+  "obs-telemetry-paths": ["observability","logging","metrics","tracing","kubernetes"],
+  "k8s-controller-hard-cases": ["kubernetes","reliability","python","dotnet","javascript"]
 };

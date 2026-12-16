@@ -125,6 +125,7 @@ for (const [id, list] of Object.entries(I.visuals || {})) {
       if (!Array.isArray(v.steps) || v.steps.length < 3) errors.push(`${w}: needs >=3 steps`);
       (v.steps || []).forEach((s, i) => {
         const k = `${w}.steps[${i}]`; bi(s.say, `${k}.say`);
+        if (s.pkt != null && typeof s.pkt !== "string") errors.push(`${k}.pkt must be a plain string`);
         [].concat(s.go || []).forEach(p => p.split(">").forEach(x => known(x, k)));
         [...(s.hot || []), ...(s.dead || []), ...Object.keys(s.set || {})].forEach(x => known(x, k));
       });

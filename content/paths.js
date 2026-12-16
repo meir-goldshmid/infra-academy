@@ -241,8 +241,12 @@ INFRA.paths = INFRA.paths || [];
           s("k8s-autoscaling", "The overview of every autoscaler and how they interact.", "סקירה של כל ה-autoscalers ואיך הם משפיעים זה על זה."),
           s("k8s-hpa-deep", "The HPA formula, custom metrics and behavior tuning.", "הנוסחה של HPA, custom metrics וכיוונון behavior."),
           s("k8s-keda", "Scale on queue depth and to zero.", "סקייל לפי עומק תור ועד אפס."),
+          s("k8s-pod-capacity", "How much one Pod handles, and when to add another.", "כמה Pod אחד מחזיק, ומתי מוסיפים עוד אחד."),
+          s("k8s-node-pools", "Groups of machines, and when to split them.", "קבוצות של מכונות, ומתי לפצל אותן."),
           s("k8s-node-autoprovisioning", "Karpenter and friends: nodes that appear when pods need them.", "Karpenter וחברים: nodes שמופיעים כש-pods צריכים אותם."),
-          s("k8s-cost", "Rightsizing and idle capacity: make the platform affordable.", "Rightsizing וקיבולת מבוזבזת: להפוך את הפלטפורמה למשתלמת.")
+          s("k8s-cost", "Rightsizing and idle capacity: make the platform affordable.", "Rightsizing וקיבולת מבוזבזת: להפוך את הפלטפורמה למשתלמת."),
+          s("k8s-cluster-rightsizing", "Choose the node size, shape and count.", "לבחור גודל, צורה וכמות של nodes."),
+          s("k8s-rightsizing-tools", "What automatic tools do, and what they send out.", "מה כלים אוטומטיים עושים, ומה הם שולחים החוצה.")
         ]),
       st("Stage 4 · Delivery and traffic", "שלב 4 · Delivery ותעבורה",
         "A platform is judged by how easily teams ship. GitOps makes the cluster match Git; progressive delivery makes releases boring; ingress and certs get traffic in safely.",
@@ -260,6 +264,7 @@ INFRA.paths = INFRA.paths || [];
           s("k8s-namespaces-rbac", "Namespaces, RBAC and NetworkPolicy: the tenancy basics.", "Namespaces, RBAC ו-NetworkPolicy: יסודות ה-tenancy."),
           s("k8s-security-policy", "Pod security, admission policy and supply chain in production.", "Pod security, admission policy ו-supply chain בפרודקשן."),
           s("k8s-cluster-observability", "Watch the platform, not just the apps on it.", "לנטר את הפלטפורמה, לא רק את האפליקציות שעליה."),
+          s("k8s-pdb", "How many Pods may be down during a drain.", "כמה Pods מותר להוריד בזמן drain."),
           s("k8s-day2-upgrades", "Upgrades, PDBs, backups and DR for the cluster.", "שדרוגים, PDBs, גיבויים ו-DR ל-cluster."),
           s("k8s-operators-crds", "Teach Kubernetes new tricks with CRDs and operators.", "ללמד את Kubernetes טריקים חדשים עם CRDs ו-operators."),
           s("staff-platform-engineering", "Zoom out: golden paths and the internal developer platform.", "מתרחקים: golden paths ו-internal developer platform.")
@@ -1409,6 +1414,7 @@ INFRA.paths = INFRA.paths || [];
           s("lang-go-basics", "Errors, pointers, interfaces and context: what controller code is made of.", "שגיאות, מצביעים, interfaces ו-context: ממה קוד של controller בנוי."),
           s("k8s-operators-crds", "What CRDs and operators are, and how to debug one.", "מה הם CRDs ו-operators, ואיך מדבגים אחד."),
           s("k8s-operator-build", "A full Reconcile, line by line.", "Reconcile שלם, שורה אחרי שורה."),
+          s("k8s-controller-hard-cases", "Crashes, loops and conflicts, and the Python version.", "קריסות, לולאות והתנגשויות, והגרסה ב-Python."),
           s("go-concurrency", "Goroutines and channels without leaks.", "Goroutines ו-channels בלי דליפות."),
           s("go-platform-toolbox", "client-go, tests and shipping the binary.", "הספרייה client-go, טסטים והפצת ה-binary.")
         ]),

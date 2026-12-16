@@ -792,6 +792,56 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Kubernetes docs: Secrets","u":"https://kubernetes.io/docs/concepts/configuration/secret/"},
     {"t":"Kubernetes docs: Encrypting Secret Data at Rest","u":"https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/"}
   ],
+  "k8s-controller-hard-cases": [
+    {"t":"Kubernetes docs: Controllers","u":"https://kubernetes.io/docs/concepts/architecture/controller/"},
+    {"t":"Kubernetes docs: Finalizers","u":"https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/"},
+    {"t":"Kopf docs: Handlers","u":"https://docs.kopf.dev/en/stable/handlers/"},
+    {"t":"Kubernetes docs: Versions in CustomResourceDefinitions","u":"https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/"}
+  ],
+  "k8s-node-pools": [
+    {"t":"AKS docs: Create node pools","u":"https://learn.microsoft.com/en-us/azure/aks/create-node-pools"},
+    {"t":"AKS docs: Use system node pools","u":"https://learn.microsoft.com/en-us/azure/aks/use-system-pools"},
+    {"t":"EKS docs: Managed node groups","u":"https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html"},
+    {"t":"Karpenter docs: NodePools","u":"https://karpenter.sh/docs/concepts/nodepools/"}
+  ],
+  "k8s-cluster-rightsizing": [
+    {"t":"Kubernetes docs: Reserve Compute Resources for System Daemons","u":"https://kubernetes.io/docs/tasks/administer-cluster/reserve-compute-resources/"},
+    {"t":"GKE docs: Plan node sizes","u":"https://docs.cloud.google.com/kubernetes-engine/docs/concepts/plan-node-sizes"},
+    {"t":"Karpenter docs: Disruption","u":"https://karpenter.sh/docs/concepts/disruption/"},
+    {"t":"Kubernetes docs: Resize CPU and Memory Resources assigned to Containers","u":"https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/"}
+  ],
+  "cloud-quota-capacity": [
+    {"t":"Azure docs: vCPU quotas","u":"https://learn.microsoft.com/en-us/azure/virtual-machines/quotas"},
+    {"t":"Azure docs: On-demand capacity reservation","u":"https://learn.microsoft.com/en-us/azure/virtual-machines/capacity-reservation-overview"},
+    {"t":"AWS docs: On-Demand Capacity Reservations","u":"https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html"},
+    {"t":"Google Cloud docs: Reservations overview","u":"https://docs.cloud.google.com/compute/docs/instances/reservations-overview"}
+  ],
+  "k8s-pod-capacity": [
+    {"t":"Kubernetes docs: Horizontal Pod Autoscaling","u":"https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/"},
+    {"t":"Artillery docs: Test script reference","u":"https://www.artillery.io/docs/reference/test-script"},
+    {"t":"Grafana k6 docs: Open and closed models","u":"https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/"}
+  ],
+  "k8s-rightsizing-tools": [
+    {"t":"Kubernetes autoscaler: VPA components","u":"https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/components.md"},
+    {"t":"Kubernetes autoscaler: VPA flags","u":"https://github.com/kubernetes/autoscaler/blob/master/vertical-pod-autoscaler/docs/flags.md"},
+    {"t":"Kubernetes docs: Dynamic Admission Control","u":"https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"}
+  ],
+  "net-service-vs-private-endpoint": [
+    {"t":"Azure docs: Virtual network service endpoints","u":"https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoints-overview"},
+    {"t":"Azure docs: What is a private endpoint?","u":"https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview"},
+    {"t":"AWS docs: Gateway endpoints","u":"https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"},
+    {"t":"Google Cloud docs: Private Service Connect","u":"https://docs.cloud.google.com/vpc/docs/private-service-connect"}
+  ],
+  "k8s-pdb": [
+    {"t":"Kubernetes docs: Disruptions","u":"https://kubernetes.io/docs/concepts/workloads/pods/disruptions/"},
+    {"t":"Kubernetes docs: Specifying a Disruption Budget","u":"https://kubernetes.io/docs/tasks/run-application/configure-pdb/"},
+    {"t":"Kubernetes docs: API-initiated Eviction","u":"https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/"}
+  ],
+  "obs-telemetry-paths": [
+    {"t":"OpenTelemetry docs: Collector deployment","u":"https://opentelemetry.io/docs/collector/deployment/"},
+    {"t":"OpenTelemetry docs: Resiliency","u":"https://opentelemetry.io/docs/collector/resiliency/"},
+    {"t":"Kubernetes docs: Logging Architecture","u":"https://kubernetes.io/docs/concepts/cluster-administration/logging/"}
+  ],
   "k8s-cost": [
     {"t":"OpenCost docs","u":"https://opencost.io/docs/"},
     {"t":"FinOps Foundation: Framework","u":"https://www.finops.org/framework/"},
