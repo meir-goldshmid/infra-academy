@@ -11,7 +11,7 @@ const files = process.argv.slice(2).length
   : fs.readdirSync(path.join(root, "content")).filter(f => f.endsWith(".js")).map(f => path.join("content", f));
 
 const TRACKS = ["foundations","linux","containers","kubernetes","networking","architecture","data","observability","reliability","cloud","git","staff","flows","principal","ai","python","languages","web","media","mastery","agents","security","math","azure","aws","gcp"];
-const SIMS = ["lb","resources","queue","slo","cidr","firewall","scheduler","dr","cache","scaling","terminal","eviction","tcp","hashring","lsm","partition","livesync","sampler","iac","hostcfg","codes","mathcalc"];
+const SIMS = ["lb","resources","queue","slo","cidr","firewall","scheduler","dr","cache","scaling","terminal","eviction","tcp","hashring","lsm","partition","livesync","sampler","iac","hostcfg","codes","mathcalc","netpol"];
 const errors = [];
 const sandbox = {}; sandbox.window = sandbox; // like a browser: window.INFRA and bare INFRA are the same
 vm.createContext(sandbox);
@@ -101,6 +101,41 @@ for (const q of I.topQuestions) {
   if (files.length >= 5) (q.links||[]).forEach(h => { if (!linkOk(h)) errors.push(`${w}: broken link ${h}`); });
 }
 const allIds = new Set(I.lessons.map(l => l.id));
+// Visual explainers (content/visuals*.js, drawn by js/visuals.js)
+const opt = (o, w) => { if (o != null && typeof o !== "string") bi(o, w); };
+for (const [id, list] of Object.entries(I.visuals || {})) {
+  const les = I.lessons.find(l => l.id === id);
+  if (files.length >= 5 && !les) errors.push(`visuals: unknown lesson id ${id}`);
+  list.forEach((v, vi) => {
+    const w = `visual ${id}[${vi}]`; bi(v.t, `${w}.t`); opt(v.intro, `${w}.intro`); opt(v.note, `${w}.note`);
+    if (v.after && les && v.after > les.sections.length) errors.push(`${w}: after ${v.after}, but the lesson has ${les.sections.length} sections`);
+    if (v.kind === "scene") {
+      const N = v.nodes || {}, W = v.w || 720, H = v.h || 340, known = (x, k) => { if (!N[x]) errors.push(`${k}: unknown node "${x}"`); };
+      const size = (n) => [(n[4] && n[4].w) || 124, (n[4] && n[4].h) || 50];
+      const len = (o) => o == null ? 0 : typeof o === "string" ? o.length : Math.max(o.en.length, o.he.length);
+      for (const [k, n] of Object.entries(N)) {
+        const [nw, nh] = size(n);
+        if (n[0] - nw / 2 < 0 || n[0] + nw / 2 > W || n[1] - nh / 2 < 0 || n[1] + nh / 2 > H) errors.push(`${w}: node ${k} is outside the ${W}x${H} canvas`);
+        for (const [k2, m] of Object.entries(N)) if (k2 > k && Math.abs(n[0] - m[0]) < (nw + size(m)[0]) / 2 && Math.abs(n[1] - m[1]) < (nh + size(m)[1]) / 2) errors.push(`${w}: nodes ${k} and ${k2} overlap`);
+        opt(n[2], `${w}.nodes.${k}`); opt(n[3], `${w}.nodes.${k}.sub`);
+        // rough text width: 14px bold label about 8px a character, 12px sub about 6.6px
+        if (len(n[2]) * 8 > nw || [n[3], ...(v.steps || []).map(s => (s.set || {})[k])].some(s => len(s) * 6.6 > nw)) errors.push(`${w}: text of node ${k} is too long for its width (${nw})`);
+      }
+      (v.links || []).forEach(l => l.forEach(x => known(x, `${w}.links`)));
+      if (!Array.isArray(v.steps) || v.steps.length < 3) errors.push(`${w}: needs >=3 steps`);
+      (v.steps || []).forEach((s, i) => {
+        const k = `${w}.steps[${i}]`; bi(s.say, `${k}.say`);
+        [].concat(s.go || []).forEach(p => p.split(">").forEach(x => known(x, k)));
+        [...(s.hot || []), ...(s.dead || []), ...Object.keys(s.set || {})].forEach(x => known(x, k));
+      });
+    } else if (v.kind === "line") {
+      if (!v.x || !v.y || !(v.series || []).length || v.series.some(s => typeof s.f !== "function")) errors.push(`${w}: line needs x, y and series with f()`);
+      else { opt(v.x.label, `${w}.x`); opt(v.y.label, `${w}.y`); v.series.forEach(s => opt(s.n, `${w}.series`)); }
+    } else if (v.kind === "lanes") { if (typeof v.data !== "function" || !v.legend) errors.push(`${w}: lanes needs data() and legend`); }
+    else if (v.kind === "bars") { if (!(v.rows || []).length) errors.push(`${w}: bars needs rows`); }
+    else errors.push(`${w}: unknown kind ${v.kind}`);
+  });
+}
 const dangling = [];
 // learning paths (content/paths.js): every step must point at a real lesson
 I.paths = I.paths || [];

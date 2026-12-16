@@ -96,6 +96,8 @@ INFRA.ui = {
   stepOverview: { en: "Overview", he: "סקירה" },
   stepAnalogy: { en: "The idea", he: "הרעיון" },
   stepPicture: { en: "Picture it", he: "תרשים" },
+  vizTitle: { en: "Animated diagrams and charts", he: "תרשימים מונפשים וגרפים" },
+  vizSub: { en: "Each one opens inside its lesson.", he: "כל תרשים נפתח בתוך השיעור שלו." },
   stepTry: { en: "Try it", he: "נסה בעצמך" },
   stepRemember: { en: "Remember & avoid", he: "לזכור ולהיזהר" },
   stepInterview: { en: "Interview", he: "ראיון" },

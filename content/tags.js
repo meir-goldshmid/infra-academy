@@ -662,5 +662,9 @@ INFRA.lessonTags = {
   "db-three-ways": ["databases","postgres","performance"],
   "work-tickets-product": ["leadership","mindset"],
   "pwa-how-it-works": ["frontend","javascript","caching"],
-  "pwa-offline-sync-updates": ["frontend","javascript","caching","realtime"]
+  "pwa-offline-sync-updates": ["frontend","javascript","caching","realtime"],
+  "cilium-datapath": ["kubernetes","networking","linux"],
+  "cilium-network-policy": ["kubernetes","iam","dns","networking","compliance"],
+  "cilium-edge-multicluster": ["kubernetes","networking","load-balancing","cdn"],
+  "cilium-operations": ["kubernetes","upgrades","debugging","linux"]
 };

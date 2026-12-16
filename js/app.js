@@ -683,7 +683,11 @@
   function lessonSteps(l) {
     const st = [{ k: "start", ic: "⚡", lb: t("stepOverview") }];
     if (l.analogy) st.push({ k: "analogy", ic: "🎭", lb: t("stepAnalogy") });
-    (l.sections || []).forEach((x, i) => st.push({ k: "s" + i, ic: String(i + 1), lb: strip(L(x.h)).trim(), sec: true }));
+    // Visual explainers (content/visuals*.js): after the idea, or after section N when the visual says `after: N` (1-based)
+    const viz = (I.visuals || {})[l.id] || [];
+    const addViz = (at) => viz.forEach((v, i) => { if ((v.after || 0) === at) st.push({ k: "v" + i, ic: "👁", lb: strip(L(v.t)).trim(), viz: v }); });
+    addViz(0);
+    (l.sections || []).forEach((x, i) => { st.push({ k: "s" + i, ic: String(i + 1), lb: strip(L(x.h)).trim(), sec: true }); addViz(i + 1); });
     if (l.flow && l.flow.steps && l.flow.steps.length) st.push({ k: "flow", ic: "🔄", lb: t("flowTitle") });
     if (l.diagram) st.push({ k: "diagram", ic: "🖼", lb: t("stepPicture") });
     if (l.playground && I.sims && I.sims[l.playground]) st.push({ k: "play", ic: "🎮", lb: t("playground") });
@@ -717,6 +721,7 @@
           contextBox(l);
       } else if (st.k === "analogy") h = head(st, t("analogy")) + `<div class="card analogy"><div>${L(l.analogy)}</div></div>`;
       else if (st.sec) { const x = l.sections[+st.k.slice(1)]; h = head(st, esc(L(x.h))) + `<div class="section-body">${L(x.body)}</div>`; }
+      else if (st.viz) h = `<div data-viz="${st.k}"></div>`;
       else if (st.k === "flow") h = head(st, t("flowTitle")) + `<div class="flowbox" id="flowBox"></div>`;
       else if (st.k === "diagram") h = head(st, t("diagram")) + `<div class="diagram"><pre>${esc(l.diagram)}</pre></div>`;
       else if (st.k === "play") h = head(st, t("playground") + ` <a class="btn small" href="#/play/${l.playground}">${t("openFull")}</a>`) + `<div id="lessonSim"></div>`;
@@ -771,6 +776,11 @@
     const saver = I.lists && I.lists.mountSave($("#saveBtn"), l, () => stepMode && steps[cur].sec ? +steps[cur].k.slice(1) + 1 : 0);
     const cb = $("#ctxBox"); if (cb) cb.ontoggle = () => { S.ctxClosed = !cb.open; save(); };
     if (l.flow && $("#flowBox")) stops.push(mountFlow($("#flowBox"), l.flow));
+    const unmount = {}, mountViz = (st) => { // one at a time in step mode, so an animation never plays off-screen
+      const el = st.viz && $(`[data-viz="${st.k}"]`, app); if (!el) return;
+      const f = I.mountVisual(el, st.viz, S.lang); if (f) unmount[st.k] = f;
+    };
+    stops.push(() => Object.values(unmount).forEach(f => f()));
     linkGlossary($(".lesson", app), l.id);
     if (l.quiz) { const qb = $("#quizBox"); l.quiz.forEach((q, i) => { const d = document.createElement("div"); qb.appendChild(d); renderQuizQ(d, q, l.id + ":" + i, 10); }); }
     const notes = $("#notes"); notes.oninput = () => { S.notes[l.id] = notes.value; save(); };
@@ -789,7 +799,7 @@
     $("#modeBtn").onclick = () => { S.readAll = !S.readAll; save(); render(); };
     const secs = $$(".stp", app), tocs = $$(".toc [data-go]", app), dots = $$(".stepper .dot", app);
     if (!stepMode) {
-      readBar(true); mountLessonSim();
+      readBar(true); mountLessonSim(); steps.forEach(mountViz);
       tocs.forEach(a => a.onclick = () => { const x = secs[+a.dataset.go]; if (x) x.scrollIntoView({ behavior: "smooth" }); });
       return;
     }
@@ -802,6 +812,7 @@
       $("#stBack").disabled = cur === 0;
       $("#stNext").textContent = cur === n - 1 ? (S.done[l.id] ? t("next") : t("stepFinishBtn")) : `${t("stepContinue")}: ${steps[cur + 1].lb} ${arrowFwd}`;
       if (steps[cur].k === "play") mountLessonSim();
+      Object.keys(unmount).forEach(k => { unmount[k](); delete unmount[k]; }); mountViz(steps[cur]);
       S.stepAt[l.id] = cur; save(); if (saver) saver.refresh();
       const rb = $("#readbar"); if (rb) { rb.hidden = false; rb.style.width = (n > 1 ? cur / (n - 1) * 100 : 100) + "%"; }
       if (scroll) { const top = $(".lesson", app).getBoundingClientRect().top + window.scrollY - 70; if (window.scrollY > top) window.scrollTo({ top, behavior: "smooth" }); }
@@ -852,7 +863,11 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
       if (!S.daily["sim:" + id]) { S.daily["sim:" + id] = 1; addXP(15, "+15 XP 🎮"); }
       return;
     }
-    app.innerHTML = `<h1>🎮 ${t("playTitle")}</h1><p class="muted">${t("playSub")}</p><div class="grid">${Object.entries(I.sims || {}).map(([sid, s]) => simCard(sid, s)).join("")}</div>`;
+    const viz = Object.entries(I.visuals || {}).filter(([lid]) => byId[lid]).flatMap(([lid, vs]) => vs.map((v, i) => ({ l: byId[lid], v, k: "v" + i })));
+    app.innerHTML = `<h1>🎮 ${t("playTitle")}</h1><p class="muted">${t("playSub")}</p><div class="grid">${Object.entries(I.sims || {}).map(([sid, s]) => simCard(sid, s)).join("")}</div>
+      ${viz.length ? `<h2>👁 ${t("vizTitle")}</h2><p class="muted">${t("vizSub")}</p><div class="viz-list">${viz.map(x => `<a href="#/lesson/${x.l.id}" data-vl="${x.l.id}" data-vk="${x.k}"><b>${esc(L(x.v.t))}</b><span class="muted small">${x.l.icon || ""} ${esc(L(x.l.title))}</span></a>`).join("")}</div>` : ""}`;
+    // open the lesson at the visual itself
+    $$("[data-vl]", app).forEach(a => a.onclick = () => { if (!S.stepAt || typeof S.stepAt !== "object") S.stepAt = {}; S.stepAt[a.dataset.vl] = Math.max(0, lessonSteps(byId[a.dataset.vl]).findIndex(s => s.k === a.dataset.vk)); save(); });
   }
 
   // ---------------- on-call ----------------

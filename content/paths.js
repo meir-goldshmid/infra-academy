@@ -1431,4 +1431,51 @@ INFRA.paths = INFRA.paths || [];
         ])
     ]
   });
+
+  // ------------------------------------------------------------------ eBPF & Cilium
+  INFRA.paths.push({
+    id: "ebpf-cilium", icon: "🐝", color: "#8a5a00",
+    title: { en: "eBPF & Cilium: From Kernel Hook to Production", he: "eBPF ו-Cilium: מה-hook ב-kernel ועד ייצור" },
+    blurb: {
+      en: "Explain what happens to a packet in a Cilium cluster, write policies that don't cause an outage, and debug, upgrade and extend the network with confidence.",
+      he: "להסביר מה קורה ל-packet ב-cluster עם Cilium, לכתוב policies בלי לגרום להשבתה, ולדבג, לשדרג ולהרחיב את הרשת בביטחון."
+    },
+    audience: {
+      en: "Engineers who run Kubernetes. You should know Pods, Services and basic IP networking.",
+      he: "מהנדסים שמפעילים Kubernetes. צריך להכיר Pods, Services ורשתות IP ברמה בסיסית."
+    },
+    stages: [
+      st("Stage 1 · The ground it stands on", "שלב 1 · הבסיס",
+        "Cilium replaces parts of the Linux and Kubernetes network. You have to know what it replaces before its advantages make sense.",
+        "Cilium מחליף חלקים מהרשת של Linux ושל Kubernetes. צריך לדעת מה הוא מחליף כדי שהיתרונות שלו יהיו ברורים.",
+        [
+          s("k8s-services", "How a ClusterIP works without Cilium.", "איך ClusterIP עובד בלי Cilium."),
+          s("k8s-networking-cni", "What a CNI has to do, and what an overlay is.", "מה CNI צריך לעשות, ומה זה overlay."),
+          s("net-nat-conntrack", "Connection tracking and NAT return in every later stage.", "connection tracking ו-NAT חוזרים בכל השלבים הבאים.")
+        ]),
+      st("Stage 2 · eBPF itself", "שלב 2 · ה-eBPF עצמו",
+        "Programs, the verifier, hooks and maps: four ideas that explain every tool built on eBPF.",
+        "תוכניות, verifier, hooks ו-maps: ארבעה רעיונות שמסבירים כל כלי שבנוי על eBPF.",
+        [
+          s("ebpf-fundamentals", "How a program gets into the kernel safely.", "איך תוכנית נכנסת ל-kernel בבטחה."),
+          s("ebpf-ecosystem", "Which tool uses which hook, and for what.", "איזה כלי משתמש באיזה hook, ובשביל מה."),
+          s("staff-ebpf-cilium", "The wide view: networking, security and tracing with eBPF.", "המבט הרחב: רשת, אבטחה ו-tracing עם eBPF.")
+        ]),
+      st("Stage 3 · Cilium in depth", "שלב 3 · Cilium לעומק",
+        "First follow a packet, then decide who may talk, then open the cluster to the world.",
+        "קודם עוקבים אחרי packet, אחר כך מחליטים מי מדבר עם מי, ואז פותחים את ה-cluster לעולם.",
+        [
+          s("cilium-datapath", "The socket, the Pod's device, the NIC, and the maps between them.", "ה-socket, ההתקן של ה-Pod, כרטיס הרשת וה-maps שביניהם."),
+          s("cilium-network-policy", "Identity, default deny, L7 and DNS rules, with a lab.", "identity, default deny, חוקי L7 ו-DNS, עם מעבדה."),
+          s("cilium-edge-multicluster", "Fixed egress IPs, BGP, Gateway API and Cluster Mesh.", "כתובות יציאה קבועות, BGP, Gateway API ו-Cluster Mesh.")
+        ]),
+      st("Stage 4 · Keep it running", "שלב 4 · לשמור שזה ירוץ",
+        "The network is the one component whose failure takes everything else with it.",
+        "הרשת היא הרכיב שהנפילה שלו לוקחת איתה את כל השאר.",
+        [
+          s("cilium-operations", "Triage, alerts, upgrades and migration.", "אבחון, alerts, שדרוגים ו-migration."),
+          s("staff-service-mesh", "Do you still need a separate mesh?", "האם אתה עדיין צריך mesh נפרד?")
+        ])
+    ]
+  });
 })();

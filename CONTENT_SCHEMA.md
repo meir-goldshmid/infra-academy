@@ -150,6 +150,7 @@ INFRA.scenarios.push({
 `iac` (IaC explorer: the same resource in Terraform, Bicep, ARM JSON, CloudFormation and Pulumi across AWS/Azure/GCP, with a cross-cloud service map and the deploy lifecycle of each tool).
 `hostcfg` (static-hosting config translator: one goal such as SPA fallback, redirects, www→apex, security headers, caching, /api proxy, 404, clean URLs or protected previews, written for GitHub Pages, Cloudflare Pages/Workers, Netlify, Vercel, Azure Static Web Apps, Firebase Hosting and S3 + CloudFront side by side, with each host's gotchas and a "which host?" quiz),
 `codes` (status & error code explorer: search HTTP, vendor HTTP, gRPC, HTTP/2, WebSocket, TCP states, errno, ICMP, DNS RCODE/EDE, Chrome net::ERR, SMTP and TLS alerts; a "which hop?" symptom guide and the same failure translated across layers).
+`netpol` (Cilium network policy lab in `js/sims-netpol.js`: switch policies on and see which flows pass, time out or get 403).
 `mathcalc` (everyday infra math calculators, in `js/sims-math.js`: napkin sizing, copy time & BDP, growth runway, commitment break-even and serverless crossover, USL scaling curve, Erlang C worker-pool sizing).
 
 ## Interview prep — system design case (`INFRA.designs`)
@@ -233,6 +234,33 @@ flow: {
 }
 ```
 12-20 steps per flow. `node tools/validate.js` checks indexes, bilingual fields and that `flows` lessons have a flow.
+
+## Visual explainer (`INFRA.visuals`, in `content/visuals*.js`)
+
+Animated diagrams and interactive charts, drawn by `js/visuals.js`. They attach to a lesson by id, so adding one never touches the lesson file.
+Each visual is its own step, right after the analogy, or after section N with `after: N` (1-based). All are listed on the Playground page.
+Use one when the idea is a movement, a state change or a curve. Don't use one for a list.
+
+```js
+INFRA.visuals["k8s-services"] = [{
+  kind: "scene", h: 330,                         // canvas is 720 wide; keep 20px between nodes
+  t: { en, he }, intro: { en, he }, note: { en, he },          // intro, note and after are optional
+  boxes: [[x, y, w, h, "Node 1"]],               // grouping frames
+  nodes: { c: [x, y, "Client", "sub line", { w: 140, h: 50 }] },  // x, y = centre. Label and sub: string or { en, he }
+  links: [["c", "k"]],                           // thin static lines
+  steps: [{ go: "c>k>p",                         // the packet's path; an array sends several packets
+            say: { en, he },                     // one or two sentences, HTML allowed
+            pkt: "dst 10.96.0.42:80",            // optional code line, always LTR
+            drop: true, dead: ["p"], hot: ["e"], // red packet, crossed-out nodes, highlighted nodes (this step only)
+            set: { e: "A, B" } }]                // new sub line of a node, kept for the next steps
+}];
+```
+
+- `kind: "line"`: `x`, `y` = `{ label, min, max, ticks, log, fmt }`, `series: [{ n, f: (x, p) => y }]` (at most 3), `params` = sliders `{ id, label, min, max, step, val }`, `refs: [{ x | y, label }]`, `table: [x values]`. One y axis only. Real formulas only: name the model in `note`.
+- `kind: "lanes"`: who does what over time. `data(p)` returns `{ rows: [{ n, s: [[from, to, cls, tooltip?]] }], max, ticks, say }`; `legend: [[cls, label]]`, cls is `run`, `stop`, `wait`, `warm` or `alt`.
+- `kind: "bars"`: `rows: [[label, value, note, valueText]]`. `log: true` draws dots on a log line.
+
+The validator checks node names, overlaps, canvas edges and text that is too long for its node. Still look at it in both languages and on a narrow screen.
 
 ## Tags
 
