@@ -2676,6 +2676,11 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "RFC 8659: DNS Certification Authority Authorization (CAA) Resource Record", u: "https://www.rfc-editor.org/rfc/rfc8659" },
     { t: "Let's Encrypt: Challenge Types", u: "https://letsencrypt.org/docs/challenge-types/" }
   ],
+  "subdomains-wildcard-certs": [
+    { t: "RFC 4592: The Role of Wildcards in the Domain Name System", u: "https://www.rfc-editor.org/rfc/rfc4592" },
+    { t: "RFC 9525: Service Identity in TLS", u: "https://www.rfc-editor.org/rfc/rfc9525" },
+    { t: "Let's Encrypt: Rate Limits", u: "https://letsencrypt.org/docs/rate-limits/" }
+  ],
   "email-dns-spf-dkim-dmarc": [
     { t: "RFC 7208: Sender Policy Framework (SPF)", u: "https://www.rfc-editor.org/rfc/rfc7208" },
     { t: "RFC 9989: Domain-Based Message Authentication, Reporting, and Conformance (DMARC)", u: "https://www.rfc-editor.org/rfc/rfc9989" },

@@ -688,5 +688,6 @@ INFRA.lessonTags = {
   "push-notifications-deep": ["frontend","realtime","queues-streaming","javascript"],
   "ai-llm-in-the-company": ["ai-llm","gpu","metrics"],
   "ai-mcp-across-the-org": ["ai-llm","ai-agents","iam","logging"],
-  "obs-victoriametrics-run": ["observability","reliability","metrics","backup-dr","storage","compute"]
+  "obs-victoriametrics-run": ["observability","reliability","metrics","backup-dr","storage","compute"],
+  "subdomains-wildcard-certs": ["networking","tls","dns"]
 };

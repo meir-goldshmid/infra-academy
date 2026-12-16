@@ -14,7 +14,7 @@
     t("linux", "base", "🐧", "Linux", "Linux", "Servers, containers and cloud machines run it, and that's where you'll look when something breaks.", "שרתים, containers ומכונות ענן רצים עליו, ושם תחפש כשמשהו נשבר.",
       "linux-files-navigation linux-permissions-users linux-text-processing linux-processes linux-systemd-logs linux-networking-commands", "linux-ssh-remote linux-bash-scripting linux-disks-storage linux-performance-60s linux-cgroups-v2 linux-boot-rescue linux-hardening"),
     t("networking", "base", "🌐", "Networking basics", "יסודות רשתות", "Most \"it doesn't work\" tickets are DNS, a route, a firewall or a certificate.", "רוב הפניות של \"זה לא עובד\" הן DNS, ניתוב, firewall או תעודה.",
-      "net-osi-tcpip net-ip-cidr net-dns net-http-tls net-load-balancing net-troubleshooting", "net-tcp-vs-udp net-firewalls net-proxies-cdn http-status-codes-complete net-tcp-deep tls-certs-acme-caa"),
+      "net-osi-tcpip net-ip-cidr net-dns net-http-tls net-load-balancing net-troubleshooting", "net-tcp-vs-udp net-firewalls net-proxies-cdn http-status-codes-complete net-tcp-deep tls-certs-acme-caa subdomains-wildcard-certs"),
     t("git", "base", "🌿", "Git", "Git", "Code, infrastructure and deploys all start from a commit.", "קוד, תשתית ו-deploys מתחילים כולם מ-commit.",
       "git-workflow git-undo-rescue git-internals", "git-debugging regex-for-engineers git-hosting-compare git-repo-security"),
     t("debugging", "base", "🔍", "Debugging and reading errors", "דיבאג וקריאת שגיאות", "A method beats luck, and it works in every role.", "שיטה עדיפה על מזל, והיא עובדת בכל תפקיד.",

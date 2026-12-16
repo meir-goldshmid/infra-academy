@@ -1267,6 +1267,7 @@ INFRA.paths = INFRA.paths || [];
         "HTTPS שמתחדש לבד, ודומיין שאחרים לא יכולים לזייף ממנו מיילים.",
         [
           s("tls-certs-acme-caa", "ACME challenges, CAA, CT logs and shrinking lifetimes.", "אתגרי ACME, CAA, יומני CT ותוקף שהולך ומתקצר."),
+          s("subdomains-wildcard-certs", "How deep names, delegation and wildcard certificates fit together.", "איך שמות עמוקים, delegation ותעודות wildcard מתחברים."),
           s("rel-cert-operations", "Running certificates in production without surprise expiries.", "ניהול תעודות בפרודקשן בלי פקיעות מפתיעות."),
           s("email-dns-spf-dkim-dmarc", "SPF, DKIM, DMARC and locking down parked domains.", "SPF, DKIM, DMARC ונעילת דומיינים שלא שולחים מייל.")
         ]),

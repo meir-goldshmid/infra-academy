@@ -306,7 +306,7 @@ $ for h in $(cat hostnames.txt); do
         answer: 3,
         explain: t("After expiry the registrar must interrupt resolution (ERRP), usually by pointing NS to its parking servers. RDAP shows the expiry date and status in seconds.", "אחרי תפוגה ה-registrar חייב לשבור את ה-resolution (ERRP), בדרך כלל על ידי הפניית ה-NS לשרתי החניה שלו. RDAP מראה את תאריך התפוגה ואת הסטטוס תוך שניות.") }
     ],
-    related: ["net-dns-operations", "net-dns", "dns-records-resolution-lab", "cloudflare-front-door", "gh-pages-deep", "tls-certs-acme-caa"]
+    related: ["net-dns-operations", "net-dns", "dns-records-resolution-lab", "cloudflare-front-door", "gh-pages-deep", "tls-certs-acme-caa", "subdomains-wildcard-certs"]
   });
 
   /* ------------------------------------------------ tls-certs-acme-caa */
@@ -612,7 +612,7 @@ $ for h in example.com www.example.com api.example.com; do
         answer: 1,
         explain: t("ARI gives each certificate a suggested renewal window that the CA can move, so clients don't rely on fixed day counts.", "ARI נותן לכל תעודה חלון חידוש מומלץ שה-CA יכול להזיז, כך ש-clients לא תלויים במספר ימים קבוע.") }
     ],
-    related: ["rel-cert-operations", "k8s-ingress-certs-dns", "net-http-tls", "net-dns-operations", "pr-applied-crypto-pki", "domains-registrar-dns-hosting"]
+    related: ["rel-cert-operations", "k8s-ingress-certs-dns", "net-http-tls", "net-dns-operations", "pr-applied-crypto-pki", "domains-registrar-dns-hosting", "subdomains-wildcard-certs"]
   });
 
   /* ------------------------------------------------ email-dns-spf-dkim-dmarc */
