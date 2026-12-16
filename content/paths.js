@@ -451,6 +451,8 @@ INFRA.paths = INFRA.paths || [];
         [
           s("pr-threat-modeling", "Draw the data flow, mark trust boundaries, apply STRIDE.", "מציירים את זרימת המידע, מסמנים trust boundaries ומפעילים STRIDE."),
           s("pr-owasp-2025", "The current top 10 web risks with vulnerable and fixed code.", "10 הסיכונים המובילים היום, עם קוד פגיע וקוד מתוקן."),
+          s("sec-captcha-not-a-robot", "What the checkbox really checks, and the server side of it.", "מה התיבה באמת בודקת, ומה קורה בצד השרת."),
+          s("sec-bot-management", "Scrapers, credential stuffing and AI crawlers.", "scrapers, credential stuffing ו-crawlers של AI."),
           s("pr-security-owasp", "The fundamentals behind the list: injection, XSS, SSRF, IDOR.", "היסודות שמאחורי הרשימה: injection, XSS, SSRF, IDOR."),
           s("pr-owasp-api-llm", "APIs and LLM agents: BOLA, prompt injection, excessive agency.", "APIs ו-LLM agents: BOLA, prompt injection, excessive agency.")
         ]),

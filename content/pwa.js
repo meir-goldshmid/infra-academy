@@ -218,6 +218,7 @@ INFRA.paths.push({
     st("Stage 3 · Live and offline", "שלב 3 · חי ו-offline", "Updates at once, and work without a network.", "עדכונים מיידיים, ועבודה בלי רשת.", [
       s("pr-realtime-protocols", "SSE, WebSocket and the others.", "SSE, WebSocket והאחרים."),
       s("pwa-how-it-works", "How a site becomes an app.", "איך אתר הופך לאפליקציה."),
+      s("push-notifications-deep", "Reach the user when the app is closed.", "להגיע למשתמש כשהאפליקציה סגורה."),
       s("pwa-offline-sync-updates", "Sync, conflicts and new versions.", "סנכרון, התנגשויות וגרסאות חדשות."),
       s("pr-idempotency", "Make repeats safe on the server.", "לעשות חזרות בטוחות בצד השרת.")])
   ]

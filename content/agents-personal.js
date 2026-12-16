@@ -1036,8 +1036,14 @@ INFRA.scenarios.push({
         "Everything else makes more sense once you know what tokens, weights and sampling are. Start with the machine, then run one yourself.",
         "כל השאר מובן יותר כשיודעים מה הם tokens, משקלים ו-sampling. מתחילים מהמכונה, ואז מריצים אחת בעצמך.",
         [
+          s("ai-how-models-learn", "Loss, overfitting and honest metrics: what \"training\" means.", "Loss, overfitting ומדדים כנים: מה זה בעצם \"אימון\"."),
           s("agents-how-llms-work", "Tokens, weights, context windows and why models hallucinate: the mental model for everything after.", "Tokens, משקלים, context windows ולמה מודלים הוזים: המודל המנטלי לכל מה שבא אחר כך."),
+          s("ai-transformer-inside", "Attention, layers and Mixture of Experts, with the numbers.", "Attention, שכבות ו-Mixture of Experts, עם המספרים."),
           s("agents-sampling-temperature", "Temperature, top-p and friends: the knobs that turn probabilities into text.", "Temperature, top-p והחברים שלהם: הכפתורים שהופכים הסתברויות לטקסט."),
+          s("ai-choosing-a-model", "Your own tasks decide, not a leaderboard.", "המשימות שלך מחליטות, לא טבלת דירוג."),
+          s("ai-images-voice-multimodal", "Images, diffusion and voice.", "תמונות, diffusion וקול."),
+          s("ai-image-detection", "Find objects in pictures, from TensorFlow to a camera.", "למצוא עצמים בתמונות, מ-TensorFlow ועד מצלמה."),
+          s("ai-ocr-documents", "From a scanned invoice to data you can trust.", "מחשבונית סרוקה לנתונים שאפשר לסמוך עליהם."),
           s("agents-open-weights-local", "Run a model on your own machine and see the memory math for real.", "מריצים מודל על המחשב שלך ורואים את חישובי הזיכרון באמת."),
           s("ai-finetune-vs-rag", "When to change the prompt, the data, or the weights.", "מתי משנים את ה-prompt, את הנתונים או את המשקלים.")
         ]),

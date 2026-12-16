@@ -675,5 +675,15 @@ INFRA.lessonTags = {
   "net-service-vs-private-endpoint": ["networking","isolation","aws","azure","gcp","dns"],
   "k8s-pdb": ["kubernetes","upgrades","reliability"],
   "obs-telemetry-paths": ["observability","logging","metrics","tracing","kubernetes"],
-  "k8s-controller-hard-cases": ["kubernetes","reliability","python","dotnet","javascript"]
+  "k8s-controller-hard-cases": ["kubernetes","reliability","python","dotnet","javascript"],
+  "sec-captcha-not-a-robot": ["security","frontend","api-design"],
+  "sec-bot-management": ["security","networking","cdn","ai-agents"],
+  "ai-how-models-learn": ["ai-llm","mlops","algorithms","python"],
+  "ai-transformer-inside": ["ai-llm","algorithms","gpu"],
+  "ai-choosing-a-model": ["ai-llm","testing","cost"],
+  "ai-images-voice-multimodal": ["ai-llm","gpu","realtime"],
+  "ai-image-detection": ["ai-llm","mlops","python","gpu"],
+  "ai-ocr-documents": ["ai-llm","data-pipelines","queues-streaming"],
+  "nfc-how-it-works": ["networking","security"],
+  "push-notifications-deep": ["frontend","realtime","queues-streaming","javascript"]
 };

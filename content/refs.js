@@ -842,6 +842,60 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"OpenTelemetry docs: Resiliency","u":"https://opentelemetry.io/docs/collector/resiliency/"},
     {"t":"Kubernetes docs: Logging Architecture","u":"https://kubernetes.io/docs/concepts/cluster-administration/logging/"}
   ],
+  "sec-captcha-not-a-robot": [
+    {"t":"Cloudflare Turnstile docs: Server-side validation","u":"https://developers.cloudflare.com/turnstile/get-started/server-side-validation/"},
+    {"t":"Google reCAPTCHA docs: v3","u":"https://developers.google.com/recaptcha/docs/v3"},
+    {"t":"W3C: Inaccessibility of CAPTCHA","u":"https://www.w3.org/TR/turingtest/"}
+  ],
+  "sec-bot-management": [
+    {"t":"RFC 9309: Robots Exclusion Protocol","u":"https://www.rfc-editor.org/rfc/rfc9309.html"},
+    {"t":"Cloudflare docs: Web Bot Auth","u":"https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/"},
+    {"t":"AWS WAF docs: Bot Control rule group","u":"https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-bot.html"},
+    {"t":"Google docs: Verify Google's crawlers","u":"https://developers.google.com/search/docs/crawling-indexing/verifying-googlebot"}
+  ],
+  "ai-how-models-learn": [
+    {"t":"Google: Machine Learning Crash Course","u":"https://developers.google.com/machine-learning/crash-course"},
+    {"t":"scikit-learn docs: Cross-validation","u":"https://scikit-learn.org/stable/modules/cross_validation.html"},
+    {"t":"scikit-learn docs: Common pitfalls","u":"https://scikit-learn.org/stable/common_pitfalls.html"}
+  ],
+  "ai-transformer-inside": [
+    {"t":"Vaswani et al.: Attention Is All You Need","u":"https://arxiv.org/abs/1706.03762"},
+    {"t":"Su et al.: RoFormer, rotary position embedding","u":"https://arxiv.org/abs/2104.09864"},
+    {"t":"Fedus et al.: Switch Transformers (Mixture of Experts)","u":"https://arxiv.org/abs/2101.03961"}
+  ],
+  "ai-choosing-a-model": [
+    {"t":"Wei et al.: Chain-of-Thought Prompting","u":"https://arxiv.org/abs/2201.11903"},
+    {"t":"Chen et al.: FrugalGPT (model cascades)","u":"https://arxiv.org/abs/2305.05176"},
+    {"t":"promptfoo docs: Getting started","u":"https://www.promptfoo.dev/docs/getting-started/"}
+  ],
+  "ai-images-voice-multimodal": [
+    {"t":"Dosovitskiy et al.: An Image is Worth 16x16 Words","u":"https://arxiv.org/abs/2010.11929"},
+    {"t":"Rombach et al.: Latent Diffusion Models","u":"https://arxiv.org/abs/2112.10752"},
+    {"t":"OpenAI Whisper","u":"https://github.com/openai/whisper"},
+    {"t":"C2PA specification","u":"https://spec.c2pa.org/"}
+  ],
+  "ai-image-detection": [
+    {"t":"TensorFlow tutorial: Transfer learning and fine-tuning","u":"https://www.tensorflow.org/tutorials/images/transfer_learning"},
+    {"t":"Ultralytics docs: Object detection","u":"https://docs.ultralytics.com/tasks/detect/"},
+    {"t":"ONNX Runtime docs","u":"https://onnxruntime.ai/docs/"}
+  ],
+  "ai-ocr-documents": [
+    {"t":"Tesseract docs: Improving the quality of the output","u":"https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html"},
+    {"t":"Amazon Textract docs","u":"https://docs.aws.amazon.com/textract/latest/dg/what-is.html"},
+    {"t":"Azure Document Intelligence docs","u":"https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/overview"}
+  ],
+  "nfc-how-it-works": [
+    {"t":"Android docs: Near field communication overview","u":"https://developer.android.com/develop/connectivity/nfc"},
+    {"t":"Android docs: Host-based card emulation","u":"https://developer.android.com/develop/connectivity/nfc/hce"},
+    {"t":"NFC Forum: NFC technology","u":"https://nfc-forum.org/learn/nfc-technology/"},
+    {"t":"MDN: Web NFC API","u":"https://developer.mozilla.org/en-US/docs/Web/API/Web_NFC_API"}
+  ],
+  "push-notifications-deep": [
+    {"t":"Firebase docs: Manage registration tokens","u":"https://firebase.google.com/docs/cloud-messaging/manage-tokens"},
+    {"t":"Apple docs: Sending notification requests to APNs","u":"https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns"},
+    {"t":"RFC 8030: HTTP Web Push","u":"https://www.rfc-editor.org/rfc/rfc8030.html"},
+    {"t":"MDN: Push API","u":"https://developer.mozilla.org/en-US/docs/Web/API/Push_API"}
+  ],
   "k8s-cost": [
     {"t":"OpenCost docs","u":"https://opencost.io/docs/"},
     {"t":"FinOps Foundation: Framework","u":"https://www.finops.org/framework/"},
