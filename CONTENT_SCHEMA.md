@@ -151,6 +151,7 @@ INFRA.scenarios.push({
 `hostcfg` (static-hosting config translator: one goal such as SPA fallback, redirects, www→apex, security headers, caching, /api proxy, 404, clean URLs or protected previews, written for GitHub Pages, Cloudflare Pages/Workers, Netlify, Vercel, Azure Static Web Apps, Firebase Hosting and S3 + CloudFront side by side, with each host's gotchas and a "which host?" quiz),
 `codes` (status & error code explorer: search HTTP, vendor HTTP, gRPC, HTTP/2, WebSocket, TCP states, errno, ICMP, DNS RCODE/EDE, Chrome net::ERR, SMTP and TLS alerts; a "which hop?" symptom guide and the same failure translated across layers).
 `netpol` (Cilium network policy lab in `js/sims-netpol.js`: switch policies on and see which flows pass, time out or get 403).
+`hidden` (hidden text scanner in `js/sims-hidden.js`: paste text or HTML, see what a person sees, what a model receives and what was hidden).
 `mathcalc` (everyday infra math calculators, in `js/sims-math.js`: napkin sizing, copy time & BDP, growth runway, commitment break-even and serverless crossover, USL scaling curve, Erlang C worker-pool sizing).
 
 ## Interview prep — system design case (`INFRA.designs`)

@@ -689,5 +689,7 @@ INFRA.lessonTags = {
   "ai-llm-in-the-company": ["ai-llm","gpu","metrics"],
   "ai-mcp-across-the-org": ["ai-llm","ai-agents","iam","logging"],
   "obs-victoriametrics-run": ["observability","reliability","metrics","backup-dr","storage","compute"],
-  "subdomains-wildcard-certs": ["networking","tls","dns"]
+  "subdomains-wildcard-certs": ["networking","tls","dns"],
+  "aisec-hidden-text": ["ai-llm","prompting","security"],
+  "aisec-safe-document-intake": ["ai-llm","security","ai-agents"]
 };

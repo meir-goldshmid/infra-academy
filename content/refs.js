@@ -2493,6 +2493,16 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
       { t: "Sigstore model-transparency (OpenSSF Model Signing)", u: "https://github.com/sigstore/model-transparency" },
       { t: "CycloneDX: Machine Learning Bill of Materials (ML-BOM)", u: "https://cyclonedx.org/capabilities/mlbom/" }
     ],
+    "aisec-hidden-text": [
+      { t: "OWASP Gen AI Security: LLM01 Prompt Injection", u: "https://genai.owasp.org/llmrisk/llm01-prompt-injection/" },
+      { t: "AWS Security Blog: Defending LLM applications against Unicode character smuggling", u: "https://aws.amazon.com/blogs/security/defending-llm-applications-against-unicode-character-smuggling/" },
+      { t: "Unicode UTS #39: Unicode Security Mechanisms", u: "https://www.unicode.org/reports/tr39/" }
+    ],
+    "aisec-safe-document-intake": [
+      { t: "Design Patterns for Securing LLM Agents against Prompt Injections (paper)", u: "https://arxiv.org/abs/2506.08837" },
+      { t: "Microsoft Learn: Prompt Shields, user prompt and document attacks", u: "https://learn.microsoft.com/en-us/azure/ai-services/content-safety/concepts/jailbreak-detection" },
+      { t: "The Attacker Moves Second: adaptive attacks against injection defenses (paper)", u: "https://arxiv.org/abs/2510.09023" }
+    ],
     "aisec-red-teaming": [
       { t: "NVIDIA garak: LLM vulnerability scanner", u: "https://github.com/NVIDIA/garak" },
       { t: "Microsoft PyRIT (Python Risk Identification Tool)", u: "https://github.com/Azure/PyRIT" },

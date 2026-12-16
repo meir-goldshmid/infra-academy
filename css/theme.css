@@ -285,3 +285,10 @@ blockquote { background: var(--surface-2); padding: 14px 18px; }
 .viz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
 .viz-list a { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); color: var(--text); text-decoration: none; }
 .viz-list a:hover { border-color: var(--line-strong); }
+/* Hidden text scanner */
+.hid-l { font-size: .88em; color: var(--muted); margin: 0 0 4px; display: block; }
+.hid-in { width: 100%; box-sizing: border-box; padding: 10px; font: inherit; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); resize: vertical; }
+.hid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; } @media (max-width: 640px) { .hid-2 { grid-template-columns: 1fr; } }
+.hid-box { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 72px; padding: 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+.hid-box mark { background: var(--hi); color: #1a1a1a; padding: 0 3px; border-radius: 2px; }
+.hid-f { margin: 0; padding-inline-start: 20px; } .hid-f code { overflow-wrap: anywhere; }

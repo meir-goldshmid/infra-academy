@@ -1176,6 +1176,8 @@ INFRA.paths = INFRA.paths || [];
           s("aisec-threat-model", "Trust boundaries, OWASP for LLMs and MITRE ATLAS on one diagram.", "Trust boundaries, OWASP ל-LLM-ים ו-MITRE ATLAS על דיאגרמה אחת."),
           s("ai-security-practice", "The concrete controls: injection, exfiltration, sandboxes, tenant isolation.", "הבקרות המעשיות: injection, exfiltration, sandboxes ובידוד בין tenants."),
           s("aisec-model-supply-chain", "Pickle vs safetensors, scanning, signing and AI-BOMs.", "Pickle מול safetensors, סריקה, חתימה ו-AI-BOM."),
+          s("aisec-hidden-text", "How a prompt hides in an email, a CV or a PDF, and how to find it.", "איך prompt מתחבא במייל, בקורות חיים או ב-PDF, ואיך מוצאים אותו."),
+          s("aisec-safe-document-intake", "Design an AI that reads outsiders' text so a fooled model does no damage.", "לתכנן AI שקורא טקסט של זרים, כך שמודל שטעה לא גורם נזק."),
           s("aisec-red-teaming", "Attack corpora and a CI gate that fails when defenses regress.", "מאגרי תקיפות ו-gate ב-CI שנכשל כשההגנות נחלשות."),
           s("agents-prod-operations", "Agents with their own identity, permission tiers and a kill switch.", "סוכנים עם זהות משלהם, רמות הרשאה ו-kill switch.")
         ]),
