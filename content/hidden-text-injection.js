@@ -319,8 +319,8 @@ ${PY_PDF}
         what: t("Hide a sentence in tag characters, see that the screen shows nothing, then decode it.", "הסתר משפט בתווי tag, ראה שהמסך לא מראה כלום, ואז פענח אותו.") },
       { cmd: "grep -nP '[\\x{200B}\\x{2060}\\x{FEFF}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}\\x{E0000}-\\x{E007F}]' -r . --include='*.md' --include='*.txt'",
         what: t("Find invisible characters in a repo, including rule files for coding agents. Needs GNU grep and a UTF-8 locale.", "מצא תווים בלתי נראים ב-repo, כולל קובצי חוקים של coding agents. צריך GNU grep ו-locale של UTF-8.") },
-      { cmd: "pdftotext -layout cv.pdf extracted.txt\npdftoppm -r 200 -png cv.pdf page && tesseract page-1.png visible\ndiff <(tr -s '[:space:]' '\\n' < visible.txt | sort -u) <(tr -s '[:space:]' '\\n' < extracted.txt | sort -u)",
-        what: t("The strong check for a one-page PDF: words that were extracted but can't be seen. Uses poppler and tesseract.", "הבדיקה החזקה ל-PDF של עמוד אחד: מילים שחולצו אבל לא רואים אותן. משתמש ב-poppler וב-tesseract.") },
+      { cmd: "pdftotext -layout cv.pdf extracted.txt\npdftoppm -r 200 -png cv.pdf page && tesseract page-1.png visible\ntr -s '[:space:]' '\\n' < visible.txt > seen.txt\ntr -s '[:space:]' '\\n' < extracted.txt | grep -vxFf seen.txt | paste -sd' '",
+        what: t("The strong check for a one-page PDF: prints words that were extracted but can't be seen. A word or two is usually an OCR mistake, a whole sentence is hidden text. Uses poppler and tesseract.", "הבדיקה החזקה ל-PDF של עמוד אחד: מדפיסה מילים שחולצו אבל לא רואים אותן. מילה או שתיים הן בדרך כלל טעות של OCR, ומשפט שלם הוא טקסט מוסתר. צריך להתקין poppler ו-tesseract.") },
       { cmd: "unzip -p cv.docx word/document.xml | grep -oE '<w:vanish/>|w:val=\"FFFFFF\"|<w:sz w:val=\"[1-5]\"/>' | sort | uniq -c",
         what: t("Count hidden, white and tiny text runs in a Word file.", "ספור קטעי טקסט מוסתרים, לבנים וזעירים בקובץ Word.") }
     ],
@@ -536,7 +536,7 @@ ${TXT_TWIN}
       { cmd: "python3 - message.eml <<'EOF'\nimport sys, email, email.policy\nm = email.message_from_binary_file(open(sys.argv[1], 'rb'), policy=email.policy.default)\nfor kind in ('plain', 'html'):\n    b = m.get_body((kind,))\n    print('==', kind, '\\n', b.get_content()[:800] if b else 'missing')\nEOF",
         what: t("Print the text part and the HTML part of one email. They should tell the same story.", "הדפס את חלק הטקסט ואת חלק ה-HTML של מייל אחד. הם צריכים לספר אותו סיפור.") },
       { cmd: "npx promptfoo@latest redteam init",
-        what: t("Create a red-team setup for your own app, then add your hidden and visible payloads to it.", "צור תצורת red-team לאפליקציה שלך, ואז הוסף אליה את המטענים המוסתרים והגלויים שלך.") }
+        what: t("Create a red-team setup for your own app, then add your hidden and visible payloads to it. It opens a setup page in the browser; add <code>--no-gui</code> to stay in the terminal.", "צור תצורת red-team לאפליקציה שלך, ואז הוסף אליה את המטענים המוסתרים והגלויים שלך. הפקודה פותחת דף הגדרות בדפדפן. כדי להישאר בטרמינל, הוסף <code>--no-gui</code>.") }
     ],
     mnemonic: t(
       "\"The one who reads can't act. The one who acts doesn't read.\"",
