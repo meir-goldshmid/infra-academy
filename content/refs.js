@@ -863,6 +863,22 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Su et al.: RoFormer, rotary position embedding","u":"https://arxiv.org/abs/2104.09864"},
     {"t":"Fedus et al.: Switch Transformers (Mixture of Experts)","u":"https://arxiv.org/abs/2101.03961"}
   ],
+  "ai-llm-in-the-company": [
+    {"t":"vLLM docs: OpenAI-compatible server","u":"https://docs.vllm.ai/en/latest/serving/openai_compatible_server/"},
+    {"t":"LiteLLM docs: Virtual keys","u":"https://docs.litellm.ai/docs/proxy/virtual_keys"},
+    {"t":"Open WebUI docs: License","u":"https://docs.openwebui.com/license"}
+  ],
+  "ai-mcp-across-the-org": [
+    {"t":"MCP specification 2026-07-28: Key changes","u":"https://modelcontextprotocol.io/specification/2026-07-28/changelog"},
+    {"t":"MCP docs: Enterprise-Managed Authorization","u":"https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization"},
+    {"t":"MCP docs: The MCP Registry","u":"https://modelcontextprotocol.io/registry/about"}
+  ],
+  "obs-victoriametrics-run": [
+    {"t":"VictoriaMetrics docs: Single-node version","u":"https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/"},
+    {"t":"VictoriaMetrics docs: Cluster version","u":"https://docs.victoriametrics.com/victoriametrics/cluster-victoriametrics/"},
+    {"t":"VictoriaMetrics docs: vmagent","u":"https://docs.victoriametrics.com/victoriametrics/vmagent/"},
+    {"t":"VictoriaMetrics docs: vmbackup","u":"https://docs.victoriametrics.com/victoriametrics/vmbackup/"}
+  ],
   "ai-choosing-a-model": [
     {"t":"Wei et al.: Chain-of-Thought Prompting","u":"https://arxiv.org/abs/2201.11903"},
     {"t":"Chen et al.: FrugalGPT (model cascades)","u":"https://arxiv.org/abs/2305.05176"},

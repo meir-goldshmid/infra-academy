@@ -685,5 +685,8 @@ INFRA.lessonTags = {
   "ai-image-detection": ["ai-llm","mlops","python","gpu"],
   "ai-ocr-documents": ["ai-llm","data-pipelines","queues-streaming"],
   "nfc-how-it-works": ["networking","security"],
-  "push-notifications-deep": ["frontend","realtime","queues-streaming","javascript"]
+  "push-notifications-deep": ["frontend","realtime","queues-streaming","javascript"],
+  "ai-llm-in-the-company": ["ai-llm","gpu","metrics"],
+  "ai-mcp-across-the-org": ["ai-llm","ai-agents","iam","logging"],
+  "obs-victoriametrics-run": ["observability","reliability","metrics","backup-dr","storage","compute"]
 };

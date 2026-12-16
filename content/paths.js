@@ -751,6 +751,7 @@ INFRA.paths = INFRA.paths || [];
           s("ai-agents-patterns", "Router, planner and reflection patterns, with the limits that keep agents predictable.", "תבניות router, planner ו-reflection, עם המגבלות ששומרות על agents צפויים."),
           s("arch-durable-execution", "Long-running agent tasks need durable execution to survive crashes and retries.", "משימות agent ארוכות צריכות durable execution כדי לשרוד קריסות ו-retries."),
           s("ai-mcp-servers", "Build an MCP server with auth, scoped tools and audit logs.", "לבנות MCP server עם auth, כלים מוגבלים ו-audit logs."),
+          s("ai-mcp-across-the-org", "Catalog, gateway and identity for many servers, and the stateless 2026 protocol.", "קטלוג, gateway וזהות להרבה servers, והפרוטוקול של 2026 שהוא stateless."),
           s("ai-agent-infra-mcp", "Run agents and MCP as shared platform infrastructure for many teams.", "להריץ agents ו-MCP כתשתית פלטפורמה משותפת להרבה צוותים."),
           s("ai-security-practice", "Prompt injection, exfiltration and sandboxes: the controls that actually stop attacks.", "Prompt injection, exfiltration ו-sandboxes: ה-controls שבאמת עוצרים תקיפות.")
         ]),
@@ -931,6 +932,7 @@ INFRA.paths = INFRA.paths || [];
           s("ai-agent-runtime", "The loop, tool calling, state, budgets and sandboxing.", "הלולאה, tool calling, state, תקציבים ו-sandboxing."),
           s("arch-durable-execution", "Durable execution keeps long agent runs alive through crashes and retries.", "Durable execution שומר על ריצות ארוכות של agents דרך קריסות ו-retries."),
           s("ai-mcp-servers", "MCP servers as the tool bus, with auth and audit.", "MCP servers כ-tool bus, עם auth ו-audit."),
+          s("ai-mcp-across-the-org", "Many servers, one catalog, one gateway, one identity.", "הרבה servers, קטלוג אחד, gateway אחד, זהות אחת."),
           s("ai-agent-evals", "Trajectory evals, graders and CI gates, so a change cannot silently make the agent worse.", "Evals על trajectories, graders ו-gates ב-CI, כדי ששינוי לא יקלקל את ה-agent בשקט.")
         ]),
       st("Stage 4 · Ship and run it on AWS", "שלב 4 · לשחרר ולהריץ על AWS",

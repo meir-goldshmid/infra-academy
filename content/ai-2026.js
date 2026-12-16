@@ -284,13 +284,13 @@ INFRA.lessons.push({
     {
       h: { en: "Protocol primitives and the JSON-RPC wire", he: "ה-primitives של הפרוטוקול ו-JSON-RPC על החוט" },
       body: {
-        en: `<p><a href="#/lesson/ai-agent-infra-mcp">AI Agents &amp; MCP Infrastructure</a> covered why platforms expose internal systems via MCP. Here is how to build one properly. MCP has <strong>hosts</strong> (the AI app), <strong>clients</strong> (one connection per server inside the host) and <strong>servers</strong>. Messages are JSON-RPC 2.0 requests, responses and notifications. The session starts with <code>initialize</code>, where both sides negotiate the protocol version (date-stamped, e.g. <code>2025-06-18</code>, <code>2025-11-25</code>) and capabilities.</p>
+        en: `<p><a href="#/lesson/ai-agent-infra-mcp">AI Agents &amp; MCP Infrastructure</a> covered why platforms expose internal systems via MCP. Here is how to build one properly. MCP has <strong>hosts</strong> (the AI app), <strong>clients</strong> (one connection per server inside the host) and <strong>servers</strong>. Messages are JSON-RPC 2.0 requests, responses and notifications. Protocol versions are dates. Since <code>2026-07-28</code> there is no handshake and no session: every request carries its version and capabilities, and <code>server/discover</code> tells what a server supports. Up to <code>2025-11-25</code> a session started with <code>initialize</code>, and you will still meet such clients and servers. The full list of changes is in <a href="#/lesson/ai-mcp-across-the-org">MCP Across a Company</a>.</p>
 <table>
 <tr><th>Primitive</th><th>Direction</th><th>Controlled by</th><th>Example</th></tr>
 <tr><td>Tools</td><td>server exposes, client calls (<code>tools/list</code>, <code>tools/call</code>)</td><td>Model decides when to call</td><td><code>search_tickets(query, status, limit)</code></td></tr>
 <tr><td>Resources</td><td>server exposes by URI (<code>resources/list</code>, <code>resources/read</code>)</td><td>App/user decides what to attach</td><td><code>runbook://payments/high-latency</code></td></tr>
 <tr><td>Prompts</td><td>server exposes templates (<code>prompts/get</code>)</td><td>User picks (often a slash command)</td><td><code>/incident-summary</code></td></tr>
-<tr><td>Sampling</td><td>server asks the client's model (<code>sampling/createMessage</code>)</td><td>Client, with user approval</td><td>Server needs an LLM summary without its own API key</td></tr>
+<tr><td>Sampling (deprecated since 2026-07-28)</td><td>server asks the client's model (<code>sampling/createMessage</code>)</td><td>Client, with user approval</td><td>Server needs an LLM summary without its own API key</td></tr>
 <tr><td>Elicitation</td><td>server asks the user for input (<code>elicitation/create</code>)</td><td>User answers or declines</td><td>"Which environment: staging or prod?"</td></tr>
 </table>
 <pre>// client -&gt; server
@@ -302,13 +302,13 @@ INFRA.lessons.push({
   "structuredContent":{"version":"v2025.11.3","ready":12,"desired":12},
   "isError":false}}</pre>
 <p>Tool <em>execution</em> errors go back as a normal result with <code>"isError": true</code> and a message the model can act on ("service 'chekout' not found; did you mean 'checkout'?"). JSON-RPC errors are for protocol problems (unknown tool, invalid params).</p>`,
-        he: `<p>ב-<a href="#/lesson/ai-agent-infra-mcp">AI Agents ותשתית MCP</a> ראינו למה פלטפורמות חושפות מערכות פנימיות דרך MCP. כאן לומדים לבנות אחד כמו שצריך. ב-MCP יש <strong>hosts</strong> (אפליקציית ה-AI), <strong>clients</strong> (חיבור אחד לכל server בתוך ה-host) ו-<strong>servers</strong>. ההודעות הן requests, responses ו-notifications של JSON-RPC 2.0. ה-session מתחיל ב-<code>initialize</code>, ושני הצדדים מסכמים על גרסת פרוטוקול (מסומנת בתאריך, למשל <code>2025-06-18</code>, <code>2025-11-25</code>) ועל capabilities.</p>
+        he: `<p>ב-<a href="#/lesson/ai-agent-infra-mcp">AI Agents ותשתית MCP</a> ראינו למה פלטפורמות חושפות מערכות פנימיות דרך MCP. כאן לומדים לבנות אחד כמו שצריך. ב-MCP יש <strong>hosts</strong> (אפליקציית ה-AI), <strong>clients</strong> (חיבור אחד לכל server בתוך ה-host) ו-<strong>servers</strong>. ההודעות הן requests, responses ו-notifications של JSON-RPC 2.0. גרסאות הפרוטוקול הן תאריכים. מגרסה <code>2026-07-28</code> אין handshake ואין session: כל בקשה נושאת את הגרסה ואת ה-capabilities שלה, והקריאה <code>server/discover</code> אומרת במה ה-server תומך. עד <code>2025-11-25</code> כל session התחיל ב-<code>initialize</code>, ועדיין תפגוש clients ו-servers כאלה. רשימת השינויים המלאה נמצאת בשיעור <a href="#/lesson/ai-mcp-across-the-org">MCP בכל הארגון</a>.</p>
 <table>
 <tr><th>Primitive</th><th>כיוון</th><th>מי שולט</th><th>דוגמה</th></tr>
 <tr><td>Tools</td><td>ה-server חושף, ה-client קורא (<code>tools/list</code>, <code>tools/call</code>)</td><td>המודל מחליט מתי לקרוא</td><td><code>search_tickets(query, status, limit)</code></td></tr>
 <tr><td>Resources</td><td>ה-server חושף לפי URI (<code>resources/list</code>, <code>resources/read</code>)</td><td>האפליקציה או המשתמש מחליטים מה לצרף</td><td><code>runbook://payments/high-latency</code></td></tr>
 <tr><td>Prompts</td><td>ה-server חושף תבניות (<code>prompts/get</code>)</td><td>המשתמש בוחר (בדרך כלל slash command)</td><td><code>/incident-summary</code></td></tr>
-<tr><td>Sampling</td><td>ה-server מבקש מהמודל של ה-client (<code>sampling/createMessage</code>)</td><td>ה-client, עם אישור המשתמש</td><td>ה-server צריך סיכום מ-LLM בלי API key משלו</td></tr>
+<tr><td>Sampling (deprecated מאז 2026-07-28)</td><td>ה-server מבקש מהמודל של ה-client (<code>sampling/createMessage</code>)</td><td>ה-client, עם אישור המשתמש</td><td>ה-server צריך סיכום מ-LLM בלי API key משלו</td></tr>
 <tr><td>Elicitation</td><td>ה-server מבקש קלט מהמשתמש (<code>elicitation/create</code>)</td><td>המשתמש עונה או מסרב</td><td>"איזו סביבה: staging או prod?"</td></tr>
 </table>
 <pre>// client -&gt; server
@@ -329,10 +329,10 @@ INFRA.lessons.push({
 <tr><th></th><th>stdio</th><th>Streamable HTTP</th></tr>
 <tr><td>Where it runs</td><td>Child process of the host, on the user's machine</td><td>Remote service: one HTTP endpoint (e.g. <code>POST /mcp</code>), optional SSE streaming for responses and server messages</td></tr>
 <tr><td>Auth</td><td>Inherits the user's environment (env vars, local creds)</td><td>OAuth 2.1 bearer tokens on every request</td></tr>
-<tr><td>Scale / ops</td><td>One process per user per host; nothing to deploy</td><td>Normal web service: LB, autoscaling, TLS, logs; sessions via the <code>Mcp-Session-Id</code> header</td></tr>
+<tr><td>Scale / ops</td><td>One process per user per host; nothing to deploy</td><td>Normal web service: LB, autoscaling, TLS, logs. Stateless since 2026-07-28; older versions keep sessions with the <code>Mcp-Session-Id</code> header</td></tr>
 <tr><td>Use for</td><td>Dev tools, local files, CLIs</td><td>Shared company tools, SaaS integrations</td></tr>
 </table>
-<p>Streamable HTTP replaced the older HTTP+SSE transport (two endpoints) in the 2025-03-26 spec. After initialization, clients send an <code>MCP-Protocol-Version</code> header on every request.</p>
+<p>Streamable HTTP replaced the older HTTP+SSE transport (two endpoints) in the 2025-03-26 spec. Clients send an <code>MCP-Protocol-Version</code> header on every request, and since 2026-07-28 also <code>Mcp-Method</code> and <code>Mcp-Name</code>, so a proxy can route without reading the body.</p>
 <pre># pip install "mcp[cli]"   (official Python SDK, includes FastMCP)
 from mcp.server.fastmcp import FastMCP
 
@@ -362,10 +362,10 @@ if __name__ == "__main__":
 <tr><th></th><th>stdio</th><th>Streamable HTTP</th></tr>
 <tr><td>איפה רץ</td><td>תהליך-בן של ה-host, על המחשב של המשתמש</td><td>שירות מרוחק: endpoint HTTP אחד (למשל <code>POST /mcp</code>), עם SSE streaming אופציונלי לתשובות ולהודעות מה-server</td></tr>
 <tr><td>Auth</td><td>יורש את הסביבה של המשתמש (env vars, credentials מקומיים)</td><td>OAuth 2.1 bearer tokens בכל בקשה</td></tr>
-<tr><td>סקייל / ops</td><td>תהליך אחד לכל משתמש לכל host; אין מה לעשות לו deploy</td><td>Web service רגיל: LB, autoscaling, TLS, logs; sessions דרך ה-header <code>Mcp-Session-Id</code></td></tr>
+<tr><td>סקייל / ops</td><td>תהליך אחד לכל משתמש לכל host; אין מה לעשות לו deploy</td><td>Web service רגיל: LB, autoscaling, TLS, logs. מגרסה 2026-07-28 הוא stateless, ובגרסאות קודמות יש sessions עם ה-header <code>Mcp-Session-Id</code></td></tr>
 <tr><td>מתאים ל</td><td>כלי פיתוח, קבצים מקומיים, CLIs</td><td>כלים משותפים בחברה, אינטגרציות SaaS</td></tr>
 </table>
-<p>Streamable HTTP החליף את ה-transport הישן של HTTP+SSE (שני endpoints) בגרסת ה-spec של 2025-03-26. אחרי ה-initialization, ה-clients שולחים header של <code>MCP-Protocol-Version</code> בכל בקשה.</p>
+<p>Streamable HTTP החליף את ה-transport הישן של HTTP+SSE (שני endpoints) בגרסת ה-spec של 2025-03-26. ה-clients שולחים header של <code>MCP-Protocol-Version</code> בכל בקשה, ומגרסה 2026-07-28 גם <code>Mcp-Method</code> ו-<code>Mcp-Name</code>, כך ש-proxy יכול לנתב בלי לקרוא את גוף הבקשה.</p>
 <pre># pip install "mcp[cli]"   (official Python SDK, includes FastMCP)
 from mcp.server.fastmcp import FastMCP
 
@@ -478,7 +478,7 @@ if __name__ == "__main__":
       body: {
         en: `<p>A remote MCP server is a web service with an unusual client, so the usual platform rules apply, plus a few extras:</p>
 <ul>
-<li><strong>Stateless where possible</strong>: if you need sessions, the <code>Mcp-Session-Id</code> must reach its state (sticky sessions or shared state in Redis), otherwise a scale-out breaks in-flight sessions. Many servers run in stateless mode (no server-to-client requests) to scale behind a plain LB.</li>
+<li><strong>Stateless</strong>: the 2026-07-28 protocol has no sessions, so any replica behind a plain LB can answer. If a tool needs state between calls, return an id, keep the state in a shared store, and check that the id belongs to the caller. Clients on 2025-11-25 or older may still use <code>Mcp-Session-Id</code>, which needs sticky sessions or shared state.</li>
 <li><strong>Timeouts and long work</strong>: tool calls should return in seconds. For slow jobs return a job ID with a status tool, send progress notifications, or use the newer async tasks support where the host supports it.</li>
 <li><strong>Observability</strong>: one span per <code>tools/call</code> with tool name, caller identity, client name/version, argument size, result size, <code>isError</code> and latency. Track calls per user per tool, error rate and p95 per tool, and output size returned.</li>
 <li><strong>Rate limits and quotas</strong> per user and per tool; agents can loop and call a tool 500 times in a minute.</li>
@@ -499,7 +499,7 @@ containers:
 <p><strong>Gateways and registries</strong>: at company scale, put an MCP gateway in front of servers to centralize OAuth, allow-listing, per-tool policy, rate limits and audit (Envoy-based AI gateways, Kong, cloud vendors' offerings and open-source MCP gateways exist). The official MCP Registry (<code>registry.modelcontextprotocol.io</code>) publishes server metadata; enterprises mirror a curated subset as an internal registry, so engineers install only approved, version-pinned servers.</p>`,
         he: `<p>MCP server מרוחק הוא web service עם client לא רגיל, אז כל כללי הפלטפורמה הרגילים חלים, ועוד כמה תוספות:</p>
 <ul>
-<li><strong>Stateless כשאפשר</strong>: אם צריך sessions, ה-<code>Mcp-Session-Id</code> חייב להגיע ל-state שלו (sticky sessions או state משותף ב-Redis), אחרת scale-out שובר sessions באמצע. הרבה servers רצים במצב stateless (בלי בקשות מה-server ל-client) כדי לעשות scale מאחורי LB רגיל.</li>
+<li><strong>Stateless</strong>: בפרוטוקול 2026-07-28 אין sessions, אז כל replica מאחורי LB רגיל יכול לענות. אם כלי צריך state בין קריאות, החזר id, שמור את ה-state ב-store משותף, ובדוק שה-id שייך למי שקורא. clients בגרסה 2025-11-25 או ישנה יותר עדיין יכולים להשתמש ב-<code>Mcp-Session-Id</code>, וזה דורש sticky sessions או state משותף.</li>
 <li><strong>Timeouts ועבודה ארוכה</strong>: קריאות ל-tools צריכות לחזור תוך שניות. לעבודות איטיות מחזירים job ID עם tool של סטטוס, שולחים progress notifications, או משתמשים בתמיכה החדשה ב-async tasks איפה שה-host תומך.</li>
 <li><strong>Observability</strong>: span אחד לכל <code>tools/call</code> עם שם ה-tool, זהות הקורא, שם וגרסת ה-client, גודל הארגומנטים, גודל התוצאה, <code>isError</code> ו-latency. עוקבים אחרי קריאות לכל משתמש לכל tool, שיעור שגיאות ו-p95 לכל tool, וגודל הפלט שמוחזר.</li>
 <li><strong>Rate limits ו-quotas</strong> לכל משתמש ולכל tool; agents יכולים להיכנס ללולאה ולקרוא ל-tool 500 פעם בדקה.</li>
@@ -1488,7 +1488,7 @@ INFRA.glossary.push(
   { term: "Hybrid search", track: "principal", def: { en: "Running keyword (BM25) and vector search together and merging the results, so exact IDs and names are found as well as paraphrases.", he: "הרצה של חיפוש מילות מפתח (BM25) וחיפוש וקטורי יחד ומיזוג התוצאות, כדי למצוא גם IDs ושמות מדויקים וגם ניסוחים אחרים לאותה משמעות." }, lesson: "ai-rag-deep" },
   { term: "Reciprocal Rank Fusion (RRF)", track: "principal", def: { en: "Merging ranked lists by summing 1/(k + rank) per document (k usually 60); uses ranks only, so scores from different retrievers need no normalization.", he: "מיזוג רשימות מדורגות ע\"י סכימה של 1/(k + rank) לכל מסמך (k בדרך כלל 60); משתמש רק בדירוגים, אז לא צריך לנרמל ציונים בין retrievers שונים." }, lesson: "ai-rag-deep" },
   { term: "Contextual retrieval", track: "principal", def: { en: "Prepending a short LLM-written description of where a chunk sits in its document before embedding and BM25 indexing, cutting retrieval failures.", he: "הצמדה של תיאור קצר שנכתב ע\"י LLM, שמסביר איפה ה-chunk יושב במסמך, לפני ה-embedding והאינדוקס ב-BM25, כדי להפחית כשלי retrieval." }, lesson: "ai-rag-deep" },
-  { term: "Streamable HTTP", track: "principal", def: { en: "MCP's remote transport: a single HTTP endpoint receiving JSON-RPC via POST, optionally streaming responses with SSE, with sessions tracked by the Mcp-Session-Id header.", he: "ה-transport המרוחק של MCP: endpoint HTTP יחיד שמקבל JSON-RPC ב-POST, עם streaming אופציונלי של תשובות ב-SSE, ו-sessions שמנוהלים דרך ה-header Mcp-Session-Id." }, lesson: "ai-mcp-servers" },
+  { term: "Streamable HTTP", track: "principal", def: { en: "MCP's remote transport: a single HTTP endpoint receiving JSON-RPC via POST, optionally streaming responses with SSE. Stateless since the 2026-07-28 spec; earlier versions tracked sessions with the Mcp-Session-Id header.", he: "ה-transport המרוחק של MCP: endpoint HTTP יחיד שמקבל JSON-RPC ב-POST, עם streaming אופציונלי של תשובות ב-SSE. הוא stateless מאז ה-spec של 2026-07-28, ובגרסאות קודמות נוהלו sessions דרך ה-header Mcp-Session-Id." }, lesson: "ai-mcp-servers" },
   { term: "Token passthrough", track: "principal", def: { en: "An anti-pattern, forbidden by the MCP spec: a server forwarding the client's access token to downstream APIs instead of using its own audience-specific credentials.", he: "Anti-pattern שה-spec של MCP אוסר: server שמעביר את ה-access token של ה-client ל-APIs שמאחור במקום להשתמש ב-credentials משלו עם audience מתאים." }, lesson: "ai-mcp-servers" },
   { term: "Protected Resource Metadata", track: "principal", def: { en: "RFC 9728 document at /.well-known/oauth-protected-resource telling OAuth clients which authorization servers and scopes protect an API (used by remote MCP servers).", he: "מסמך לפי RFC 9728 בנתיב /.well-known/oauth-protected-resource שאומר ל-OAuth clients אילו authorization servers ו-scopes מגנים על API (משמש MCP servers מרוחקים)." }, lesson: "ai-mcp-servers" },
   { term: "PagedAttention", track: "principal", def: { en: "vLLM's technique of storing the KV cache in fixed-size blocks allocated on demand, like virtual-memory pages, nearly eliminating fragmentation and allowing much larger batches.", he: "הטכניקה של vLLM לשמור את ה-KV cache ב-blocks בגודל קבוע שמוקצים לפי דרישה, כמו pages בזיכרון וירטואלי, כך שהפרגמנטציה כמעט נעלמת ואפשר batches גדולים בהרבה." }, lesson: "ai-llm-serving" },
