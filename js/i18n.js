@@ -134,6 +134,7 @@ INFRA.ui = {
   navDecide: { en: "Decisions", he: "החלטות" },
   decideTitle: { en: "Design decision simulator", he: "סימולטור החלטות design" },
   decideSub: { en: "Real architecture dilemmas. Pick an option at each fork, get scored on the trade-offs, and see what a principal would do and why.", he: "דילמות ארכיטקטורה אמיתיות. בכל צומת בוחר אופציה, מקבל ניקוד על ה-trade-offs, ורואה מה Principal היה עושה ולמה." },
+  navPlan: { en: "My plan", he: "התוכנית שלי" },
   navPaths: { en: "Paths", he: "מסלולים" },
   navSearch: { en: "Search", he: "חיפוש" },
   pathsTitle: { en: "Learning paths", he: "מסלולי למידה" },

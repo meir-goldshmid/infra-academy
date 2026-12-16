@@ -155,6 +155,23 @@ for (const pth of I.paths) {
     });
   });
 }
+// my plan (content/roles.js): topics point at real lessons, roles at real topics and paths
+if (I.planTopics) {
+  const tp = new Set(), rl = new Set();
+  for (const x of I.planTopics) {
+    const w = `plan topic ${x.id}`; bi(x.title, `${w}.title`); bi(x.why, `${w}.why`);
+    if (tp.has(x.id)) errors.push(`${w}: duplicate id`); tp.add(x.id);
+    if (!(I.trackGroups || []).some(g => g.id === x.group || (g.id === "aiarea" && x.group === "ai")) && I.trackGroups) errors.push(`${w}: unknown group ${x.group}`);
+    const ls = [...x.core, ...x.deep]; if (new Set(ls).size !== ls.length) errors.push(`${w}: a lesson appears twice`);
+    if (files.length >= 5) ls.forEach(l => { if (!allIds.has(l)) errors.push(`${w}: unknown lesson ${l}`); });
+  }
+  for (const x of I.planRoles || []) {
+    const w = `plan role ${x.id}`; bi(x.title, `${w}.title`); bi(x.blurb, `${w}.blurb`);
+    if (rl.has(x.id)) errors.push(`${w}: duplicate id`); rl.add(x.id);
+    x.topics.forEach(y => { if (!tp.has(y)) errors.push(`${w}: unknown topic ${y}`); });
+    if (files.length >= 5) x.paths.forEach(y => { if (!pathIds.has(y)) errors.push(`${w}: unknown path ${y}`); });
+  }
+}
 for (const l of I.lessons) (l.related||[]).forEach(r => { if (!allIds.has(r)) dangling.push(`${l.id} -> ${r}`); });
 // Invisible bidi control characters (LRM/RLM, embeddings, isolates) are banned in every content file: js/bidi.js handles direction.
 // A lesson dense with RLM marks inside bidi.js's <bdi> wrappers made Chrome hang during layout. (All older files were cleaned in Dec 2026.)

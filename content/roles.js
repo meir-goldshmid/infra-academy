@@ -1,0 +1,116 @@
+/* My plan (js/plan.js): roles and the topics a plan is built from.
+   A topic has a curated, ordered list of lessons: `core` is the short version, `deep` is added when the reader asks for the full plan.
+   A role is an ordered list of topic ids. `paths` are ready-made learning paths to continue with afterwards.
+   tools/validate.js checks that every lesson, topic and path id exists. */
+(function () {
+  const I = window.INFRA;
+  const t = (id, group, icon, en, he, whyEn, whyHe, core, deep) => ({ id, group, icon, title: { en, he }, why: { en: whyEn, he: whyHe }, core: core.split(" "), deep: deep.split(" ") });
+  const r = (id, icon, en, he, bEn, bHe, topics, paths) => ({ id, icon, title: { en, he }, blurb: { en: bEn, he: bHe }, topics: topics.split(" "), paths: paths.split(" ") });
+
+  I.planTopics = [
+    // ---- basics
+    t("computers", "base", "💻", "How computers work", "איך מחשב עובד", "Every limit you'll meet later is CPU, memory, disk or network.", "כל מגבלה שתפגוש בהמשך היא CPU, זיכרון, דיסק או רשת.",
+      "cpu memory storage-io bits-bytes-units perf-throughput-capacity-latency vms", "processes-linux latency-numbers memory-hierarchy disks-hdd-ssd-nvme compression-fundamentals datacenter-bare-metal"),
+    t("linux", "base", "🐧", "Linux", "Linux", "Servers, containers and cloud machines run it, and that's where you'll look when something breaks.", "שרתים, containers ומכונות ענן רצים עליו, ושם תחפש כשמשהו נשבר.",
+      "linux-files-navigation linux-permissions-users linux-text-processing linux-processes linux-systemd-logs linux-networking-commands", "linux-ssh-remote linux-bash-scripting linux-disks-storage linux-performance-60s linux-cgroups-v2 linux-boot-rescue linux-hardening"),
+    t("networking", "base", "🌐", "Networking basics", "יסודות רשתות", "Most \"it doesn't work\" tickets are DNS, a route, a firewall or a certificate.", "רוב הפניות של \"זה לא עובד\" הן DNS, ניתוב, firewall או תעודה.",
+      "net-osi-tcpip net-ip-cidr net-dns net-http-tls net-load-balancing net-troubleshooting", "net-tcp-vs-udp net-firewalls net-proxies-cdn http-status-codes-complete net-tcp-deep tls-certs-acme-caa"),
+    t("git", "base", "🌿", "Git", "Git", "Code, infrastructure and deploys all start from a commit.", "קוד, תשתית ו-deploys מתחילים כולם מ-commit.",
+      "git-workflow git-undo-rescue git-internals", "git-debugging regex-for-engineers git-hosting-compare git-repo-security"),
+    t("debugging", "base", "🔍", "Debugging and reading errors", "דיבאג וקריאת שגיאות", "A method beats luck, and it works in every role.", "שיטה עדיפה על מזל, והיא עובדת בכל תפקיד.",
+      "mind-debugging-method mind-debugging-toolbox http-status-errors net-errors-by-layer", "net-https-errors network-status-catalog linux-crash-debugging linux-memory-leaks"),
+    t("math", "base", "🧮", "Everyday infra math", "חשבון יומיומי לתשתיות", "Estimate before you build: size, cost, nines and timeouts.", "להעריך לפני שבונים: גודל, עלות, תשיעיות ו-timeouts.",
+      "math-napkin-estimation math-availability-nines math-statistics-for-metrics", "math-retries-timeouts-limits math-growth-forecasting math-worker-pool-sizing math-storage-bandwidth"),
+    // ---- build
+    t("containers", "build", "📦", "Containers and Docker", "Containers ו-Docker", "The package that almost everything ships in today.", "האריזה שכמעט הכול נשלח בה היום.",
+      "docker-why docker-run docker-images docker-compose container-security", "container-slim-images container-registries container-internals container-builds-buildkit"),
+    t("python", "build", "🐍", "Python", "Python", "The common language of automation, data and AI.", "השפה המשותפת של אוטומציה, דאטה ו-AI.",
+      "python-infra-toolbox py-stdlib-for-infra py-packaging-envs py-typing-validation", "py-iterators-generators-decorators py-asyncio-deep py-production-services py-performance-memory"),
+    t("web", "build", "🧩", "Web and frontend", "Web ו-frontend", "What happens in the browser, and how to make it fast.", "מה קורה בדפדפן, ואיך עושים אותו מהיר.",
+      "flow-url-to-page js-language-core js-runtime-browser net-http-caching pwa-how-it-works", "web-perf-static-sites react-deep frontend-production pwa-offline-sync-updates push-notifications-deep"),
+    t("backend", "build", "🔧", "Backend services", "שירותי backend", "APIs, queues and caches that survive retries and load.", "APIs, תורים ו-cache ששורדים ניסיונות חוזרים ועומס.",
+      "pr-api-design arch-sync-vs-async arch-queues arch-caching pr-idempotency web-service-production-checklist", "pr-error-handling arch-resilience pr-rate-limiters pr-concurrency-parallelism pr-integration-testing pr-realtime-protocols"),
+    t("databases", "build", "🗄", "Databases", "מסדי נתונים", "The part you can't just restart. Learn indexes, transactions and recovery.", "החלק שאי אפשר פשוט להפעיל מחדש. למד אינדקסים, transactions ושחזור.",
+      "db-sql-vs-nosql sql-basics-joins db-indexes db-transactions db-replication db-backups", "db-query-debugging redis-deep db-sharding db-partitioning db-migrations-zero-downtime db-postgres-ha-patroni"),
+    t("dataeng", "build", "🏞", "Data pipelines", "צינורות נתונים", "Move data from the product to analysis, on time and correct.", "להעביר נתונים מהמוצר לניתוח, בזמן ובלי טעויות.",
+      "db-olap-columnar data-cdc-debezium airflow-orchestration data-lakehouse-formats spark-performance", "data-stream-processing staff-kafka-deep trino-query-engines data-contracts-schema-registry data-quality-observability"),
+    t("sysdesign", "build", "🏛", "System design", "תכנון מערכות", "Choose an architecture from requirements and numbers.", "לבחור ארכיטקטורה לפי דרישות ומספרים.",
+      "arch-monolith-vs-microservices arch-scaling pr-architect-questions pr-sizing sd-patterns-catalog", "db-cap staff-exactly-once staff-cells-blast-radius pr-multi-tenancy plan-product-infra-blueprint sd-interview-deep-dives"),
+    // ---- run
+    t("cloud", "run", "☁", "Cloud basics", "יסודות ענן", "The ideas every provider shares: regions, identity, networks, storage, compute.", "הרעיונות שמשותפים לכל הספקים: regions, זהות, רשתות, אחסון ו-compute.",
+      "cloud-models cloud-regions-azs cloud-provider-map cloud-iam-security net-vpc cloud-storage compute-vm-vs-k8s-vs-serverless", "cloud-secrets-management cloud-serverless cloud-well-architected cloud-quota-capacity net-service-vs-private-endpoint cloud-landing-zones"),
+    t("aws", "providers", "🟧", "AWS", "AWS", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
+      "cloud-aws-iam-deep aws-ec2-auto-scaling s3-deep aws-networking-edge aws-cloudwatch", "aws-lambda aws-rds-aurora aws-sqs-sns aws-dynamodb aws-kms-secrets-manager aws-eks-production"),
+    t("azure", "providers", "🟦", "Azure", "Azure", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
+      "azure-storage-account azure-key-vault azure-functions-app-service azure-monitor-log-analytics bicep-deep", "azure-service-bus azure-event-hubs azure-cosmos-db aks-ingress-egress-ips azure-hybrid-onprem"),
+    t("gcp", "providers", "🟩", "Google Cloud", "Google Cloud", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
+      "gcp-cloud-storage gcp-cloud-run gcp-pubsub gcp-secret-manager-kms gcp-cloud-sql", "gcp-bigquery gcp-firestore gcp-spanner gcp-bigtable"),
+    t("iac", "run", "🏗", "Infrastructure as code", "תשתית כקוד", "Reviewed, repeatable environments instead of clicks in a console.", "סביבות שעברו review ואפשר לשחזר, במקום לחיצות ב-console.",
+      "cloud-iac terraform-step-by-step terraform-production-workflow iac-landscape", "ansible-hands-on iac-side-by-side iac-native-tools-compare staff-terraform-at-scale"),
+    t("cicd", "run", "🚚", "CI/CD and releases", "CI/CD ו-releases", "Small, safe, frequent changes, and a fast way back.", "שינויים קטנים, בטוחים ותכופים, ודרך מהירה חזרה.",
+      "cloud-cicd cicd-github-actions rel-deployments flow-commit-to-prod dora-metrics", "cicd-fast-reliable release-engineering arch-feature-flags regression-prevention cicd-platforms-compare staff-supply-chain"),
+    t("k8s", "run", "☸", "Kubernetes basics", "יסודות Kubernetes", "Pods, Services, resources and how to debug them.", "Pods, Services, משאבים ואיך עושים להם debug.",
+      "k8s-architecture k8s-pods k8s-deployments k8s-services k8s-config k8s-resources k8s-probes k8s-debugging", "k8s-scheduling k8s-autoscaling k8s-namespaces-rbac k8s-helm-gitops k8s-storage k8s-jobs-cronjobs"),
+    t("k8sops", "run", "⚓", "Kubernetes in production", "Kubernetes בייצור", "GitOps, node pools, capacity, upgrades and security on a real cluster.", "GitOps, node pools, קיבולת, שדרוגים ואבטחה ב-cluster אמיתי.",
+      "k8s-argocd k8s-node-pools k8s-pod-capacity k8s-pdb k8s-ingress-certs-dns k8s-security-policy k8s-troubleshooting-playbook", "k8s-hpa-deep k8s-node-autoprovisioning k8s-cluster-rightsizing k8s-day2-upgrades k8s-networking-cni k8s-operators-crds k8s-autoscaler-vs-gitops k8s-gitops-at-scale"),
+    t("observability", "run", "📈", "Observability", "Observability", "Know about a problem before your users tell you.", "לדעת על בעיה לפני שהמשתמשים מספרים לך.",
+      "obs-intro obs-metrics obs-logs obs-golden-signals obs-dashboards obs-alerting", "obs-traces obs-prometheus-deep obs-otel-collector obs-telemetry-paths obs-slo-as-code"),
+    t("reliability", "run", "🛟", "Reliability and on-call", "אמינות ו-on-call", "SLOs, incidents and the habits that make nights quiet.", "SLOs, תקלות, וההרגלים שהופכים את הלילות לשקטים.",
+      "rel-sli-slo-sla rel-error-budgets rel-ha rel-incident-management rel-runbooks-oncall", "rel-capacity-planning load-testing-deep rel-dr-drills rel-chaos-engineering staff-overload-metastable flow-alert-to-postmortem"),
+    t("security", "run", "🛡", "Security for engineers", "אבטחה למהנדסים", "Identity, common attacks and isolation, in your own systems.", "זהות, התקפות נפוצות ובידוד, במערכות שלך.",
+      "pr-auth pr-owasp-2025 pr-threat-modeling sec-vuln-management iso-0-map", "pr-owasp-api-llm staff-zero-trust-secrets pr-applied-crypto-pki sec-cloud-posture pr-network-isolation-deep sec-bot-management"),
+    t("secops", "run", "🚨", "Security operations (SOC)", "תפעול אבטחה (SOC)", "Detect an attack, understand it and stop it.", "לזהות תקיפה, להבין אותה ולעצור אותה.",
+      "ops-noc-soc-sre sec-soc-operations sec-edr-deep sec-identity-attacks sec-threat-intel", "sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security"),
+    t("netdeep", "run", "🛰", "Network engineering", "הנדסת רשתות", "Switching, routing, isolation and traffic across regions.", "switching, ניתוב, בידוד ותעבורה בין regions.",
+      "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
+    t("finops", "run", "💰", "Cloud cost", "עלויות ענן", "Find what you pay for and don't use.", "למצוא על מה אתה משלם ולא משתמש.",
+      "cloud-finops math-cost-arithmetic k8s-cost cloud-data-transfer-costs", "cloud-commitments cloud-spot-instances cloud-storage-lifecycle k8s-rightsizing-tools"),
+    // ---- AI
+    t("llm", "ai", "🤖", "How AI models work", "איך מודלי AI עובדים", "What a model can and can't do, and how to choose one.", "מה מודל יכול ומה לא, ואיך בוחרים אחד.",
+      "agents-how-llms-work ai-how-models-learn agents-prompting-by-example ai-choosing-a-model agents-what-is-an-agent", "agents-sampling-temperature ai-transformer-inside agents-context-memory ai-images-voice-multimodal ai-image-detection ai-ocr-documents"),
+    t("aiapps", "ai", "🧠", "Building with LLMs and agents", "לבנות עם LLMs וסוכנים", "RAG, tools and agents, with tests that tell you if they work.", "RAG, כלים וסוכנים, עם בדיקות שאומרות לך אם הם עובדים.",
+      "ai-rag-deep ai-finetune-vs-rag ai-agents-patterns ai-mcp-servers ai-agent-evals", "ai-security-practice aisec-threat-model ai-agent-runtime ai-gateway-design agents-multi-agent-systems ai-prod-failure-modes"),
+    t("aiinfra", "ai", "🎛", "AI infrastructure and MLOps", "תשתיות AI ו-MLOps", "GPUs, model serving and the life of a model in production.", "GPUs, הגשת מודלים, והחיים של מודל בייצור.",
+      "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "ai-gpu-clusters k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
+    t("aiwork", "ai", "🪄", "Using AI in your work", "להשתמש ב-AI בעבודה", "Work faster with AI and still own the result.", "לעבוד מהר יותר עם AI ועדיין להיות אחראי לתוצאה.",
+      "ai-assisted-engineering oncall-with-ai k8s-with-ai", "ai-aiops-oncall ai-agents-in-ci ai-process-rollout"),
+    // ---- grow
+    t("lead", "grow", "🧗", "Technical leadership", "הובלה טכנית", "Design docs, strategy and influence without authority.", "מסמכי תכנון, אסטרטגיה והשפעה בלי סמכות.",
+      "mind-expert-thinking staff-design-docs staff-production-readiness staff-influence staff-tech-strategy", "staff-large-incidents staff-migrations-at-scale staff-platform-engineering plan-infra-roadmap compliance-for-engineers pr-principal-playbook"),
+    t("interview", "grow", "🎤", "Interview preparation", "הכנה לראיונות", "Explain what you know out loud, clearly and in order.", "להסביר בקול את מה שאתה יודע, ברור ולפי הסדר.",
+      "confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop")
+  ];
+
+  I.planRoles = [
+    r("starter", "🌱", "New to infrastructure", "חדש בתשתיות", "Start from zero and understand how it all connects.", "להתחיל מאפס ולהבין איך הכול מתחבר.",
+      "computers linux networking git containers cloud debugging", "zero-to-ops"),
+    r("devops", "🚚", "DevOps Engineer", "מהנדס DevOps", "Build, ship and run: pipelines, infrastructure as code, clusters.", "לבנות, לשלוח ולהריץ: pipelines, תשתית כקוד ו-clusters.",
+      "linux networking git containers cicd iac cloud k8s observability security", "k8s-platform ship-safely"),
+    r("sre", "📟", "SRE", "מהנדס SRE", "Keep services up: SLOs, alerts, incidents, capacity.", "לשמור על השירותים באוויר: SLOs, התראות, תקלות וקיבולת.",
+      "linux networking debugging observability reliability k8s k8sops cicd math", "sre-oncall high-availability-steps"),
+    r("platform", "☸", "Platform / Kubernetes Engineer", "מהנדס Platform ו-Kubernetes", "Run clusters and give teams a paved road.", "להפעיל clusters ולתת לצוותים דרך סלולה.",
+      "containers k8s k8sops iac cicd observability security finops", "k8s-platform languages-operators-scaling"),
+    r("cloud", "☁", "Cloud Engineer", "מהנדס ענן", "Networks, identity, compute and cost. Also tick your provider in step 3.", "רשתות, זהות, compute ועלויות. סמן בשלב 3 גם את הספק שלך.",
+      "networking cloud iac security containers observability finops", "cloud-cost-and-security prod-eng-aws"),
+    r("backend", "🔧", "Backend Engineer", "מפתח Backend", "Services, data and design that hold under load.", "שירותים, דאטה ותכנון שמחזיקים בעומס.",
+      "git networking databases backend containers sysdesign cicd observability", "backend-senior system-design-interview"),
+    r("fullstack", "🧩", "Full-stack / Frontend", "מפתח Full-stack או Frontend", "From the browser to the database, and fast pages.", "מהדפדפן ועד ה-database, ודפים מהירים.",
+      "git web networking backend databases cicd security", "web-js-steps ship-a-website"),
+    r("data", "🏞", "Data Engineer", "מהנדס נתונים", "Pipelines, warehouses and data people trust.", "pipelines, מחסני נתונים ודאטה שסומכים עליו.",
+      "python databases dataeng containers cloud observability", "big-data-platform storage-and-data"),
+    r("aieng", "🧠", "AI Engineer", "מהנדס AI", "Products with LLMs: RAG, agents, tests, safety.", "מוצרים עם LLMs: RAG, סוכנים, בדיקות ובטיחות.",
+      "python llm aiapps backend containers security", "ai-agents-steps ai-infra-2026"),
+    r("mlops", "🎛", "MLOps / AI Infrastructure", "מהנדס MLOps ותשתיות AI", "Serve models on GPUs, watch them and control the cost.", "להגיש מודלים על GPUs, לנטר אותם ולשלוט בעלות.",
+      "containers k8s llm aiinfra observability cicd finops", "ai-platform-engineer ai-infra-2026"),
+    r("security", "🛡", "Security Engineer", "מהנדס אבטחה", "Build safer systems: identity, isolation, supply chain.", "לבנות מערכות בטוחות יותר: זהות, בידוד ושרשרת אספקה.",
+      "networking linux security cloud netdeep containers secops", "security network-isolation-steps"),
+    r("soc", "🚨", "SOC Analyst", "אנליסט SOC", "Read alerts, investigate and respond.", "לקרוא התראות, לחקור ולהגיב.",
+      "networking linux secops security debugging observability", "defend-secops-ai security-ops-steps"),
+    r("network", "🛰", "Network Engineer", "מהנדס רשתות", "Switching, routing, DNS, isolation, and the cloud side of it.", "switching, ניתוב, DNS, בידוד, והצד של הענן.",
+      "networking netdeep linux debugging cloud security", "network-isolation-steps dns-traffic-steps ebpf-cilium"),
+    r("support", "🎧", "Support / NOC / Sysadmin", "תמיכה, NOC או Sysadmin", "Find the failing layer fast and pass on a clear case.", "למצוא מהר את השכבה שנכשלה ולהעביר פנייה ברורה.",
+      "computers linux networking debugging observability reliability", "read-any-error debugging-and-errors"),
+    r("staff", "🧗", "Staff / Principal", "מהנדס Staff או Principal", "Architecture, scale and influence across teams.", "ארכיטקטורה, סקייל והשפעה בין צוותים.",
+      "sysdesign math reliability security lead finops", "principal product-infra-plan")
+  ];
+})();

@@ -12,7 +12,7 @@
   const KEY = "infra-academy-v1";
   // Icons are one-colour pictograms (Noto Emoji font): drop the "draw in colour" marker U+FE0F
   [I.lessons, I.tracks, I.paths, I.scenarios, I.designs, I.problems, I.tagDefs, I.ranks, I.trackGroups].forEach(xs => (xs || []).forEach(x => { if (x.icon) x.icon = x.icon.replace(/\uFE0F/g, ""); }));
-  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false, lists: [], list: null };
+  const defaults = { lang: "he", theme: "auto", done: {}, quiz: {}, xp: 0, days: [], cards: {}, notes: {}, scen: {}, daily: {}, last: null, path: null, stepAt: {}, readAll: false, lists: [], list: null, plan: null };
   let S;
   try { S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, defaults); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -92,7 +92,7 @@
   }
   I.helpers = { L, t, esc, addXP, toast, copy, get lang() { return S.lang; } };
   // context handed to js/interview.js
-  const ctx = { L, t, esc, addXP, toast, copy, confetti, strip, save: () => save(), get S() { return S; }, get lessons() { return lessons; }, get byId() { return byId; }, trackOf, render: () => render() };
+  const ctx = { L, t, esc, addXP, toast, copy, confetti, strip, save: () => save(), get S() { return S; }, get lessons() { return lessons; }, get byId() { return byId; }, trackOf, today, render: () => render() };
   if (!Array.isArray(S.lists)) S.lists = [];
   if (I.lists) I.lists.init(ctx);
 
@@ -103,13 +103,13 @@
     $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
     $("#searchInput").placeholder = t("searchPlaceholder");
     const navGroups = [
-      ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
+      ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/plan", "🗓", "navPlan"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
       ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
       ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
     ];
     $("#nav").innerHTML = navGroups.map(([g, items]) => `<div class="nav-group"><div class="nav-h">${t(g)}</div>${items.map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span class="nav-i">${ic}</span><span>${t(k)}</span></a>`).join("")}</div>`).join("");
     // phone bottom tab bar: the places you use most + search + the full menu
-    $("#tabbar").innerHTML = [["#/", "🏠", "navHome"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"]]
+    $("#tabbar").innerHTML = [["#/", "🏠", "navHome"], ["#/plan", "🗓", "navPlan"], ["#/learn", "📚", "navTopics"]]
       .map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span>${ic}</span>${t(k)}</a>`).join("") +
       `<button type="button" id="tabSearch"><span>🔎</span>${t("navSearch")}</button>` +
       `<button type="button" id="tabMenu"><span>☰</span>${t("navMore")}</button>`;
@@ -144,6 +144,7 @@
     const views = { "": home, paths: viewPaths, decide, learn, tag: viewTag, tags: viewTag, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
     if (route === "cs" && window.CQ && CQ.render) { cleanup = CQ.render(app, hash.split("/").map(decodeURIComponent), ctx) || null; }
     else if (route === "lists" && I.lists) I.lists.render(app, hash.split("/").slice(1).map(decodeURIComponent));
+    else if (I.plan && (route === "plan" || (route === "paths" && arg === I.plan.PATH_ID))) I.plan.render(app, route === "plan" ? hash.split("/").slice(1).map(decodeURIComponent) : []);
     else if (route === "interview" && I.interview) { cleanup = I.interview.render(app, hash.split("/").slice(1).map(decodeURIComponent), ctx) || null; }
     else {
       // #/lesson/<id>/<n> opens the lesson at its n-th section (reading lists and shared links use it)
@@ -212,6 +213,7 @@
   // ---------------- learning flow: paths, context, cross-links ----------------
   const PATHS = I.paths || [];
   const pathById = Object.fromEntries(PATHS.map(p => [p.id, p]));
+  if (I.plan) I.plan.init(ctx, pathById); // "my-plan" then behaves like a path
   const lessonIdx = Object.fromEntries(lessons.map((l, i) => [l.id, i]));
   const fmt = (k, a, b) => t(k).replace("{a}", a).replace("{b}", b);
   function pathSteps(p) {
@@ -532,7 +534,8 @@
     const pct = next ? Math.round((S.xp - r.xp) / (next.xp - r.xp) * 100) : 100;
     const doneCount = Object.keys(S.done).filter(k => byId[k]).length;
     const ap = pathById[S.path]; const apr = ap && pathProgress(ap); const apn = apr && apr.next;
-    const last = S.last && byId[S.last] && !S.done[S.last] ? byId[S.last] : null;
+    const onPlan = I.plan && ap && ap.id === I.plan.PATH_ID; // a followed plan decides what is next, not a lesson opened on the side
+    const last = S.last && byId[S.last] && !S.done[S.last] && !(onPlan && !apr.steps.some(x => x.lesson === S.last)) ? byId[S.last] : null;
     const nl = last || (apn && byId[apn.lesson]) || nextLesson();
     const rnd = seeded(today());
     const dl = lessons.length ? lessons[Math.floor(rnd() * lessons.length)] : null;
@@ -546,6 +549,7 @@
     const nltr = nl && trackOf(nl.track);
     app.innerHTML = `
       ${!doneCount ? `<section class="hello"><h1>${t("heroTitle")}</h1><p class="muted">${t("heroSub")}</p></section>` : ""}
+      ${I.plan ? I.plan.homeCard(!doneCount) : ""}
       <section class="home-top">
         ${nl ? `<a class="card nextup" href="#/lesson/${nl.id}" style="--tc:${(nltr && nltr.color) || "var(--accent)"}">
           <span class="eyebrow">${t("nextUp")}${ap && apn && nl.id === apn.lesson ? ` · ${ap.icon} ${esc(L(ap.title))}` : nltr ? ` · ${nltr.icon} ${esc(L(nltr.title))}` : ""}</span>
@@ -590,7 +594,7 @@
     let armed = false;
     $("#resetBtn").onclick = (e) => {
       if (!armed) { armed = true; e.target.textContent = t("resetConfirm"); return; }
-      const keep = { lang: S.lang, theme: S.theme, lists: S.lists.map(x => Object.assign({}, x, { items: x.items.map(it => { const c = Object.assign({}, it); delete c.d; return c; }) })) }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [], stepAt: {} }); save(); renderXP(); render();
+      const keep = { lang: S.lang, theme: S.theme, plan: S.plan && Object.assign({}, S.plan, { st: {}, start: today() }), path: S.plan ? S.path : null, lists: S.lists.map(x => Object.assign({}, x, { items: x.items.map(it => { const c = Object.assign({}, it); delete c.d; return c; }) })) }; S = Object.assign({}, defaults, keep, { done: {}, quiz: {}, cards: {}, notes: {}, scen: {}, daily: {}, days: [], stepAt: {} }); save(); renderXP(); render();
     };
   }
   function pathTile(p, isNew) {

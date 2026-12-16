@@ -629,3 +629,53 @@ html, body { overflow-x: clip; }
   .rl-t { flex-basis: calc(100% - 60px); }
   .lb-main #lbNext { flex: 1 1 100%; justify-content: center; order: 9; }
 }
+
+/* ---------- my plan (js/plan.js) ---------- */
+#planForm fieldset { border: 0; padding: 0; margin: 28px 0 0; min-width: 0; }
+#planForm legend { display: flex; align-items: center; gap: 10px; padding: 0; margin-bottom: 12px; font-size: 1.3rem; font-weight: 800; }
+.pk-h { display: block; font-weight: 700; margin: 16px 0 8px; }
+.pk-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pk { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); cursor: pointer; }
+.pk:hover { border-color: var(--line-strong); }
+.pk input { flex: none; width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--accent); }
+.pk:has(input:checked) { border-color: var(--accent); outline: 1px solid var(--accent); background: var(--surface-2); }
+.pk:has(input:focus-visible) { outline: 3px solid var(--accent2); outline-offset: 2px; }
+.pk-b { display: grid; gap: 2px; min-width: 0; }
+.pk-b small { color: var(--muted); line-height: 1.4; }
+.pl-sel { font: inherit; font-size: .95rem; min-height: 40px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); }
+.plan-sum { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 28px; padding: 14px 0; background: var(--bg); border-top: 2px solid var(--line-strong); }
+.pl-role { margin: 0 0 14px; }
+.pl-top { display: grid; gap: 14px; justify-items: start; }
+.pl-top .pb-bar { width: 100%; height: 12px; }
+.pl-num { display: flex; align-items: baseline; gap: 10px; }
+.pl-num b { font-size: 2.4rem; line-height: 1; font-stretch: 78%; }
+.pl-facts { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
+.pl-facts dt { color: var(--muted); font-size: .88rem; }
+.pl-facts dd { margin: 0; font-weight: 700; }
+.pl-top .btn { max-width: 100%; text-align: start; }
+.pl-filters { margin: 20px 0 12px; gap: 6px; }
+.pl-stage { margin-bottom: 10px; padding: 0; }
+.pl-stage summary { padding: 14px 16px; cursor: pointer; }
+.pl-no { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-inline: 4px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-size: .9rem; font-weight: 700; }
+.pl-meta { display: block; margin-top: 2px; }
+.pl-stage > p { margin: 0 16px 10px; }
+.pl-rows { list-style: none; margin: 0; padding: 0; }
+.pl-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.pl-row a { flex: 1; min-width: 0; display: flex; gap: 10px; color: var(--text); }
+.pl-row a > span:last-child { display: grid; min-width: 0; }
+.pl-row a b { font-weight: 600; line-height: 1.4; }
+.pl-row a:hover b { text-decoration: underline; }
+.pl-row .pl-sel { flex: none; width: 112px; }
+.pl-row.is-done .pl-i, .pl-row.is-skip a { opacity: .6; }
+.pl-row.is-done .pl-sel { border-color: var(--good); color: var(--good); font-weight: 700; }
+.pl-row.is-doing .pl-sel { border-color: var(--line-strong); font-weight: 700; }
+.pl-row.is-skip b { text-decoration: line-through; }
+.pl-row mark { background: var(--hi); color: var(--hi-ink); padding: 0 6px; border-radius: 3px; }
+.pl-tools { margin-top: 28px; }
+.pl-home { display: grid; gap: 4px; margin-bottom: 18px; color: var(--text); }
+.pl-home:hover { text-decoration: none; border-color: var(--line-strong); }
+.pl-home .pb-bar { display: block; margin-top: 4px; }
+.pl-pick { margin: 0 0 26px; }
+.pl-pick h2 { margin: 0 0 4px; }
+.pl-pick .chip { min-height: 44px; padding: 8px 14px; font-size: 1rem; }
+@media (max-width: 700px) { .pk-grid { grid-template-columns: 1fr; } .plan-sum { bottom: calc(61px + env(safe-area-inset-bottom)); padding: 8px 0; gap: 6px; } .plan-sum small, .plan-sum br { display: none; } .plan-sum > div { font-size: .92rem; } .plan-sum .btn { width: 100%; justify-content: center; } .pl-row { padding: 10px 12px; } }
