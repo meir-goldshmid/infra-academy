@@ -10,7 +10,7 @@
   I.planTopics = [
     // ---- basics
     t("computers", "base", "💻", "How computers work", "איך מחשב עובד", "Every limit you'll meet later is CPU, memory, disk or network.", "כל מגבלה שתפגוש בהמשך היא CPU, זיכרון, דיסק או רשת.",
-      "cpu memory storage-io bits-bytes-units perf-throughput-capacity-latency vms", "processes-linux latency-numbers memory-hierarchy disks-hdd-ssd-nvme compression-fundamentals datacenter-bare-metal"),
+      "cpu memory storage-io bits-bytes-units perf-throughput-capacity-latency vms", "processes-linux latency-numbers hw-cpu-gpu-ram hw-arm-intel-amd memory-hierarchy disks-hdd-ssd-nvme hw-motherboard hw-network-cables hw-power-heat compression-fundamentals datacenter-bare-metal"),
     t("linux", "base", "🐧", "Linux", "Linux", "Servers, containers and cloud machines run it, and that's where you'll look when something breaks.", "שרתים, containers ומכונות ענן רצים עליו, ושם תחפש כשמשהו נשבר.",
       "linux-files-navigation linux-permissions-users linux-text-processing linux-processes linux-systemd-logs linux-networking-commands", "linux-ssh-remote linux-bash-scripting linux-disks-storage linux-performance-60s linux-cgroups-v2 linux-boot-rescue linux-hardening"),
     t("networking", "base", "🌐", "Networking basics", "יסודות רשתות", "Most \"it doesn't work\" tickets are DNS, a route, a firewall or a certificate.", "רוב הפניות של \"זה לא עובד\" הן DNS, ניתוב, firewall או תעודה.",

@@ -1491,4 +1491,59 @@ INFRA.paths = INFRA.paths || [];
         ])
     ]
   });
+
+  // ------------------------------------------------------------------ Inside the computer
+  INFRA.paths.push({
+    id: "inside-the-computer", icon: "🧩", color: "#8a2f7c",
+    title: { en: "Inside the Computer: Chips, Cables and 3D", he: "בתוך המחשב: שבבים, כבלים ותלת-ממד" },
+    blurb: {
+      en: "Know what every part of a computer does, choose parts and cables that fit each other, find which part is slow, and follow your code all the way down to the chip and up to a 3D picture.",
+      he: "לדעת מה כל חלק במחשב עושה, לבחור רכיבים וכבלים שמתאימים זה לזה, למצוא מה איטי, ולעקוב אחרי הקוד שלך עד לשבב ומשם לתמונה תלת-ממדית."
+    },
+    audience: {
+      en: "Anyone curious about hardware. No background needed until stage 4.",
+      he: "כל מי שסקרן לגבי חומרה. עד שלב 4 לא צריך שום רקע."
+    },
+    stages: [
+      st("Stage 1 · The parts", "שלב 1 · החלקים",
+        "Start with the board that connects everything, then learn what each chip is good at.",
+        "מתחילים בלוח שמחבר הכול, ואז לומדים במה כל שבב טוב.",
+        [
+          s("hw-motherboard", "The map: every other lesson is a part that plugs in here.", "המפה: כל שיעור אחר הוא רכיב שמתחבר לכאן."),
+          s("hw-cpu-gpu-ram", "Who computes, who holds the data, and who is waiting.", "מי מחשב, מי מחזיק את הנתונים ומי מחכה."),
+          s("hw-arm-intel-amd", "Why a program runs on one chip and not on another.", "למה תוכנה רצה על שבב אחד ולא על אחר."),
+          s("hw-power-heat", "Why the same chip is sometimes slower: heat.", "למה אותו שבב לפעמים איטי יותר: חום.")
+        ]),
+      st("Stage 2 · The cables", "שלב 2 · הכבלים",
+        "A good part behind a bad cable is a slow part.",
+        "רכיב טוב מאחורי כבל גרוע הוא רכיב איטי.",
+        [
+          s("hw-usb-video-cables", "Same plug, very different abilities.", "אותו תקע, יכולות שונות לגמרי."),
+          s("hw-network-cables", "Copper, fiber and power, and how to find a bad cable from the keyboard.", "נחושת, סיב וחשמל, ואיך מוצאים כבל פגום מהמקלדת.")
+        ]),
+      st("Stage 3 · A closer look", "שלב 3 · מבט קרוב",
+        "Two parts decide most of the speed you feel: memory and disk.",
+        "שני חלקים קובעים את רוב המהירות שמרגישים: זיכרון ודיסק.",
+        [
+          s("memory-hierarchy", "Caches and pages: why the order of reading matters.", "caches ודפים: למה סדר הקריאה חשוב."),
+          s("disks-hdd-ssd-nvme", "What happens inside a disk.", "מה קורה בתוך דיסק.")
+        ]),
+      st("Stage 4 · From source code to the chip", "שלב 4 · מקוד מקור עד השבב",
+        "Compilers go down to machine code, transpilers move between languages.",
+        "compilers יורדים לקוד מכונה, transpilers עוברים בין שפות.",
+        [
+          s("compilers-how-code-runs", "How text becomes instructions: compiler, interpreter, JIT.", "איך טקסט הופך לפקודות: compiler, interpreter, JIT."),
+          s("transpilers-bundlers", "Compiler vs transpiler, with TypeScript as the example.", "Compiler מול transpiler, עם TypeScript כדוגמה."),
+          s("linking-binaries", "Why a finished program still needs the right libraries.", "למה תוכנה מוכנה עדיין צריכה את הספריות הנכונות.")
+        ]),
+      st("Stage 5 · All of it together: 3D games", "שלב 5 · הכול ביחד: משחקי תלת-ממד",
+        "A game uses the CPU, GPU, memory, disk, network and compilers, all inside 16 milliseconds.",
+        "משחק משתמש ב-CPU, GPU, זיכרון, דיסק, רשת ו-compilers, והכול בתוך 16 אלפיות שנייה.",
+        [
+          s("game-engine-3d", "The loop and the parts of an engine.", "הלולאה והחלקים של מנוע."),
+          s("gpu-frame-rendering", "From triangles to pixels.", "ממשולשים לפיקסלים."),
+          s("game-multiplayer-servers", "The infrastructure behind online games.", "התשתית שמאחורי משחקי רשת.")
+        ])
+    ]
+  });
 })();

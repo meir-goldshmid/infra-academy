@@ -50,6 +50,8 @@ INFRA.tagDefs = [
   { id: "linux", icon: "🐧", label: { en: "Linux", he: "Linux" } },
   { id: "compute", icon: "🧮", label: { en: "CPU & memory", he: "CPU וזיכרון" } },
   { id: "vms", icon: "🖥️", label: { en: "VMs & bare metal", he: "VMs ו-bare metal" } },
+  { id: "hardware", icon: "🔩", label: { en: "Hardware & cables", he: "חומרה וכבלים" } },
+  { id: "games", icon: "🎮", label: { en: "Games & 3D graphics", he: "משחקים וגרפיקה תלת-ממדית" } },
   { id: "serverless", icon: "⚡", label: { en: "Serverless", he: "Serverless" } },
   { id: "concurrency", icon: "🔀", label: { en: "Concurrency & async", he: "Concurrency ו-async" } },
   { id: "architecture", icon: "🏛️", label: { en: "Architecture & patterns", he: "ארכיטקטורה ו-patterns" } },
@@ -691,5 +693,14 @@ INFRA.lessonTags = {
   "obs-victoriametrics-run": ["observability","reliability","metrics","backup-dr","storage","compute"],
   "subdomains-wildcard-certs": ["networking","tls","dns"],
   "aisec-hidden-text": ["ai-llm","prompting","security"],
-  "aisec-safe-document-intake": ["ai-llm","security","ai-agents"]
+  "aisec-safe-document-intake": ["ai-llm","security","ai-agents"],
+  "hw-motherboard": ["compute","hardware","storage"],
+  "hw-cpu-gpu-ram": ["compute","gpu","performance","hardware"],
+  "hw-arm-intel-amd": ["compute","containers","aws","hardware"],
+  "hw-usb-video-cables": ["hardware","storage","performance"],
+  "hw-network-cables": ["hardware","networking","debugging"],
+  "hw-power-heat": ["hardware","compute","performance","cost"],
+  "game-engine-3d": ["games","compute","performance"],
+  "gpu-frame-rendering": ["games","gpu","performance"],
+  "game-multiplayer-servers": ["games","kubernetes","networking","realtime"]
 };
