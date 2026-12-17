@@ -257,7 +257,7 @@ mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
         explain: T("Narrow path exclusions from scanning fix the latency while the EDR still sees process and network behavior. Process-name and broad exclusions create blind spots attackers use.", "Exclusion צר לפי נתיב, מסריקה בלבד, פותר את ה-latency בזמן שה-EDR עדיין רואה את התנהגות התהליכים והרשת. Exclusions לפי שם תהליך או רחבים יוצרים נקודות עיוורות שתוקפים מנצלים.")
       }
     ],
-    related: ["sec-detection-platform", "ebpf-fundamentals", "ebpf-ecosystem", "container-security", "rel-safe-config-changes", "aws-detective-security"]
+    related: ["sec-ndr-network-detection", "sec-detection-platform", "ebpf-fundamentals", "ebpf-ecosystem", "container-security", "rel-safe-config-changes", "aws-detective-security"]
   });
 
   // ------------------------------------------------------------------ 2. SOC operations
@@ -1324,7 +1324,7 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
         explain: T("Ownership and the ability to change the system are the difference: SREs remove the need for runbooks, NOC operators follow them.", "הבעלות והיכולת לשנות את המערכת הם ההבדל: SRE-ים מעלימים את הצורך ב-runbooks, ומפעילי NOC פועלים לפיהם.")
       }
     ],
-    related: ["rel-incident-management", "rel-runbooks-oncall", "rel-incident-comms", "staff-large-incidents", "sec-soc-operations", "flow-alert-to-postmortem"]
+    related: ["rel-incident-management", "rel-runbooks-oncall", "rel-incident-comms", "staff-large-incidents", "sec-soc-operations", "sec-security-roles", "flow-alert-to-postmortem"]
   });
 
   // ------------------------------------------------------------------ glossary

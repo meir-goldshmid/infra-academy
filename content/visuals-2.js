@@ -215,4 +215,24 @@ INFRA.visuals = INFRA.visuals || {};
     y: { label: b("Speedup compared with one worker", "פי כמה מהר לעומת worker אחד"), min: 0, max: 64, ticks: [0, 16, 32, 48, 64], fmt: (x) => "×" + +x.toFixed(1) },
     series: [{ n: b("Your system", "המערכת שלך"), f: (n, p) => n / (1 + p.a / 100 * (n - 1) + p.k / 1e4 * n * (n - 1)) }, { n: b("Perfect scaling", "scaling מושלם"), f: (n) => n }], table: [1, 8, 16, 32, 64, 128]
   });
+  V("sec-ndr-network-detection", {
+    kind: "scene", h: 330, after: 1,
+    t: b("One break-in, seen from the corridor", "פריצה אחת, כמו שרואים אותה מהמסדרון"),
+    intro: b("The sensor gets a copy of every packet that crosses the switch. Watch what it learns without reading any content.", "ה-sensor מקבל עותק של כל packet שעובר ב-switch. שים לב מה הוא לומד בלי לקרוא שום תוכן."),
+    nodes: {
+      a: [110, 60, b("Attacker's server", "השרת של התוקף"), "203.0.113.50", { w: 170 }],
+      l: [110, 250, b("Laptop", "מחשב נייד"), "10.0.4.17", { w: 170 }],
+      s: [360, 155, "Switch", "SPAN", { w: 130 }],
+      d: [610, 250, b("File server", "שרת קבצים"), "10.0.9.20", { w: 170 }],
+      n: [610, 60, b("NDR sensor", "ה-sensor של NDR"), b("learning", "לומד"), { w: 170 }]
+    },
+    links: [["a", "s"], ["l", "s"], ["s", "d"], ["s", "n"]],
+    steps: [
+      { go: ["l>s>a", "s>n"], pkt: "10.0.4.17 -> 203.0.113.50:443  612 B", say: b("Malware on the laptop calls its server. It looks like any HTTPS request, and one such request means nothing.", "malware על המחשב פונה לשרת שלו. זה נראה כמו כל בקשת HTTPS, ובקשה אחת כזאת לא אומרת כלום."), set: { n: b("1 connection", "חיבור אחד") } },
+      { go: ["l>s>a", "s>n"], pkt: "gaps: 58s 63s 61s 57s 62s ...", hot: ["n"], say: b("It calls again about every minute, all night. The steady pace is the signal: this looks like a <strong>beacon</strong>.", "הוא פונה שוב בערך כל דקה, כל הלילה. הקצב הקבוע הוא הסימן: זה נראה כמו <strong>beacon</strong>."), set: { n: "beacon?" } },
+      { go: ["l>s>d", "s>n"], pkt: "10.0.4.17 -> 10.0.9.20:445", hot: ["n"], say: b("The laptop opens a file server that it never spoke to. The border firewall can't see this, since the traffic stays inside.", "המחשב פונה לשרת קבצים שהוא אף פעם לא דיבר איתו. ה-firewall שעל הגבול לא רואה את זה, כי התעבורה נשארת בפנים."), set: { n: b("+ new neighbour", "+ שכן חדש") } },
+      { go: ["d>s>l", "s>n"], pkt: "10.0.9.20 -> 10.0.4.17  80 GB", hot: ["n"], say: b("The laptop pulls far more data than usual. Three weak signs on one machine make one strong incident.", "המחשב מושך הרבה יותר נתונים מהרגיל. שלושה סימנים חלשים על מכונה אחת הם אירוע אחד חזק."), set: { n: b("incident", "אירוע") } },
+      { go: "l>s", drop: true, dead: ["l"], say: b("The sensor has only a copy, so it can't block. It asks EDR or the switch to isolate the laptop.", "ל-sensor יש רק עותק, ולכן הוא לא יכול לחסום. הוא מבקש מ-EDR או מה-switch לבודד את המחשב."), set: { l: b("isolated", "מבודד") } }
+    ]
+  });
 })();

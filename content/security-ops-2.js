@@ -291,7 +291,7 @@ feeds -> fetch (TAXII, API) -> normalize to STIX -> dedupe, score, expire
     { q: b("STIX and TAXII are…", "STIX ו-TAXII הם…"), options: [b("Two antivirus engines", "שני מנועי אנטי-וירוס"), b("A format and a way to transfer it", "פורמט ודרך להעביר אותו"), b("Two attack groups", "שתי קבוצות תקיפה"), b("Firewall rules", "כללי firewall")], answer: 1, explain: b("STIX describes, TAXII delivers.", "STIX מתאר, TAXII מעביר.") },
     { q: b("Why does a honeytoken have almost no false positives?", "למה ל-honeytoken כמעט אין false positives?"), options: [b("Nobody has a legitimate reason to use it", "לאף אחד אין סיבה לגיטימית להשתמש בו"), b("It uses AI", "הוא משתמש ב-AI"), b("It is encrypted", "הוא מוצפן"), b("It expires", "הוא פג")], answer: 0, explain: b("Any use is suspicious by definition.", "כל שימוש הוא חשוד מעצם הגדרתו.") }
   ],
-  related: ["sec-detection-engineering", "sec-soc-operations", "sec-detection-platform", "sec-vuln-management", "data-stream-processing"]
+  related: ["sec-security-roles", "sec-ndr-network-detection", "sec-detection-engineering", "sec-soc-operations", "sec-detection-platform", "sec-vuln-management", "data-stream-processing"]
 });
 
 // ================================================================== Agentic top 10
@@ -489,6 +489,7 @@ INFRA.paths.push({
   stages: [
     st("Stage 1 · Who watches what", "שלב 1 · מי שומר על מה", "Two control rooms, two questions.", "שני חדרי בקרה, שתי שאלות.", [
       s("ops-noc-soc-sre", "The roles and the handoffs between them.", "התפקידים והמעברים ביניהם."),
+      s("sec-security-roles", "Intelligence, hunting, detection and the attack side.", "מודיעין, hunting, זיהוי והצד התוקף."),
       s("ops-noc-shift", "A night shift: 200 alerts, one cause.", "משמרת לילה: 200 התראות, סיבה אחת."),
       s("sec-soc-operations", "How a SOC works and why false alarms break it.", "איך SOC עובד, ולמה התראות שווא שוברות אותו.")]),
     st("Stage 2 · The ways in", "שלב 2 · דרכי הכניסה", "What attackers use, and what you can close.", "במה תוקפים משתמשים, ומה אפשר לסגור.", [
@@ -497,6 +498,7 @@ INFRA.paths.push({
       s("sec-cloud-posture", "Find the chain and not the list.", "למצוא את השרשרת ולא את הרשימה.")]),
     st("Stage 3 · Detect and respond", "שלב 3 · לזהות ולהגיב", "Assume that someone got in.", "מניחים שמישהו נכנס.", [
       s("sec-edr-deep", "What the agent on each machine sees.", "מה רואה ה-agent שעל כל מכונה."),
+      s("sec-ndr-network-detection", "What the traffic shows, also when it's encrypted.", "מה התעבורה מגלה, גם כשהיא מוצפנת."),
       s("sec-detection-engineering", "Detections as tested code.", "זיהויים כקוד שנבדק."),
       s("sec-threat-intel", "Indicators, methods and traps.", "סימנים, שיטות ומלכודות."),
       s("sec-incident-cloud-k8s", "The first 30 minutes of a compromised pod.", "30 הדקות הראשונות של pod שנפרץ.")]),

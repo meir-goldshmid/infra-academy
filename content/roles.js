@@ -60,7 +60,7 @@
     t("security", "run", "🛡", "Security for engineers", "אבטחה למהנדסים", "Identity, common attacks and isolation, in your own systems.", "זהות, התקפות נפוצות ובידוד, במערכות שלך.",
       "pr-auth pr-owasp-2025 pr-threat-modeling sec-vuln-management iso-0-map", "pr-owasp-api-llm staff-zero-trust-secrets pr-applied-crypto-pki sec-cloud-posture pr-network-isolation-deep sec-bot-management"),
     t("secops", "run", "🚨", "Security operations (SOC)", "תפעול אבטחה (SOC)", "Detect an attack, understand it and stop it.", "לזהות תקיפה, להבין אותה ולעצור אותה.",
-      "ops-noc-soc-sre sec-soc-operations sec-edr-deep sec-identity-attacks sec-threat-intel", "sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
+      "ops-noc-soc-sre sec-security-roles sec-soc-operations sec-edr-deep sec-ndr-network-detection sec-identity-attacks sec-threat-intel", "sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
     t("netdeep", "run", "🛰", "Network engineering", "הנדסת רשתות", "Switching, routing, isolation and traffic across regions.", "switching, ניתוב, בידוד ותעבורה בין regions.",
       "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
     t("finops", "run", "💰", "Cloud cost", "עלויות ענן", "Find what you pay for and don't use.", "למצוא על מה אתה משלם ולא משתמש.",

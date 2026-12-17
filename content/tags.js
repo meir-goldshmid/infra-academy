@@ -661,6 +661,8 @@ INFRA.lessonTags = {
   "sec-threat-intel": ["security","networking","secops"],
   "aisec-agentic-top10": ["ai-security","ai-agents","security"],
   "ops-noc-shift": ["reliability","secops","alerting","networking"],
+  "sec-ndr-network-detection": ["security","secops","networking","tls","alerting"],
+  "sec-security-roles": ["security","secops","alerting"],
   "db-three-ways": ["databases","postgres","performance"],
   "work-tickets-product": ["leadership","mindset"],
   "pwa-how-it-works": ["frontend","javascript","caching"],
