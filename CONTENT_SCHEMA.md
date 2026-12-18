@@ -270,3 +270,44 @@ Every lesson has 3-7 topic tags (`aws`, `dns`, `cost`, `debugging`…) that cut 
 Run `node tools/tags.js` after adding lessons: it tags new lessons from their title, tldr, headings, glossary and commands, and keeps
 existing (possibly hand-edited) lists. `--all` re-tags everything. A lesson may also set `tags: ["aws"]` itself; those are always added.
 To add a tag, add it to `TAGS` in `tools/tags.js` (id, icon, en, he, matching regex) and re-run.
+
+## Labs (`INFRA.labs`, in `content/labs-*.js`)
+
+Hands-on labs in a simulated terminal (`#/labs`). The world is real state: commands change it, and simulated time moves
+(pods start, Karpenter launches nodes, Argo CD syncs). Engine: `js/labs-core.js` (shell, files, YAML, curl/dig, sessions),
+`js/labs-k8s.js` (cluster, kubectl, Karpenter), `js/labs-docker.js`, `js/labs-net.js` (Linux hosts, ip/ss/iptables/ssh),
+`js/labs-gitops.js` (git, helm, argocd). UI: `js/labs.js`. **Run `node tools/test-labs.js` after any change: it plays every
+lab's `solution` through the engine (in English and Hebrew) and fails if a task stays undone or was done before the student acted.**
+
+```js
+INFRA.labs.push({
+  id: "k8s-first-pod",            // unique kebab-case
+  topic: "k8s",                   // docker | k8s | config | net | helm | gitops | karpenter | setup
+  level: 1,                       // 1 Junior · 2 Mid · 3 Senior · 4 Staff/Principal
+  icon: "☸", minutes: 12,
+  title: { en, he }, brief: { en, he },          // brief = the story and the mission, like an on-call page
+  lessons: ["k8s-pods"],                         // related lesson ids (validated)
+  commands: ["kubectl get pods", ...],           // shown by `help`: what this lab understands
+  view: ["k8s"],                                 // live diagram panels: k8s | docker | net | git | argo
+  setup(W, E) { ... },                           // build the starting world with engine builders (below)
+  tasks: [{
+    id, t: { en, he },                           // the instruction (HTML allowed)
+    why: { en, he },                             // shown when the task passes: the teacher's explanation
+    hints: [{ en, he }, ...],                    // progressive; the last one may give the exact command
+    check: (Q, W) => bool                        // evaluated after every command, tick and save; done stays done
+    // or a decision task instead of check:
+    ask: { q, options: [{en,he}...], answer: 1, why: [{en,he}|null per option], explain: { en, he } }
+  }],
+  debrief: { en, he },                           // what you learned, in plain words
+  followups: [{ level: 1-4, q: { en, he }, a: { en, he } }],  // interviewer follow-ups, junior to principal (>= 3)
+  solution: ["kubectl ...", (Q, W) => "kubectl delete pod " + ..., { write: path, content }, { edit: path, replace: [[a, b]] }, { answer: "taskId" }]
+});
+```
+
+Setup builders: `E.addCluster(W, name, {context, namespaces})`, `E.addNode(W, c, name, {type, zone, taints, labels})`,
+`E.apply(W, c, [objects])`, `E.deployment(name, {image, replicas, ports, resources, env, ns, podSpec})`, `E.service(name, {...})`,
+`E.addImage(W, repo, tag, profile)` (a lab image: `{port, mem, paths: {"/": body}, env: [required], crash, logs, size}`),
+`E.addHost(W, name, {user, ip})`, `E.write(W, path, content, host)`; `I.labCluster(W, E, opts)` (in `content/labs-k8s.js`) makes a 2-node cluster.
+Check helpers on `Q`: `Q.ran(/regex/)`, `Q.file(path, host)`, `Q.k.get(kind, name, ns)`, `Q.k.pods(labels, ns)`, `Q.k.readyPods`,
+`Q.k.deployReady(name)`, `Q.k.endpoints(svc)`, `Q.k.events(/re/)`, `Q.k.curl(url, fromLabels)`, plus `Q.docker.*`, `Q.net.*`, `Q.git.*`, `Q.helm.*`, `Q.argo.*` from the plugins.
+Terminal output stays English (it is what real tools print); every explanation, hint and question is bilingual.

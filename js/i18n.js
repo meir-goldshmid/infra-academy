@@ -124,6 +124,8 @@ INFRA.ui = {
   tagsNear: { en: "Often together with", he: "מופיע הרבה יחד עם" },
   allPaths: { en: "All paths", he: "כל המסלולים" },
   navLearn: { en: "Learn", he: "לימוד" },
+  navLabs: { en: "Labs", he: "מעבדות" },
+  labsForLesson: { en: "Practise it in a lab", he: "תתרגל את זה במעבדה" },
   navPlay: { en: "Playground", he: "מגרש משחקים" },
   navOncall: { en: "On-call", he: "On-call" },
   navCards: { en: "Flashcards", he: "כרטיסיות" },

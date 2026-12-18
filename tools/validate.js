@@ -207,7 +207,8 @@ if (files.length >= 5) {
 // Hebrew/English (RTL/LTR) rule: a Hebrew letter must never touch a Latin letter directly ("בkubectl", "Podים").
 // Use a maqaf-style hyphen: "ב-kubectl", "Pod-ים". js/bidi.js isolates the English run; the hyphen keeps the Hebrew prefix/suffix outside it.
 { const bidiFiles = files.concat(process.argv.slice(2).length ? [] :
-    (fs.existsSync(path.join(root, "content/cs-he")) ? fs.readdirSync(path.join(root, "content/cs-he")).filter(f => f.endsWith(".js")).map(f => path.join("content/cs-he", f)) : []));
+    (fs.existsSync(path.join(root, "content/cs-he")) ? fs.readdirSync(path.join(root, "content/cs-he")).filter(f => f.endsWith(".js")).map(f => path.join("content/cs-he", f)) : [])
+      .concat(fs.readdirSync(path.join(root, "js")).filter(f => /^labs.*\.js$/.test(f)).map(f => path.join("js", f))));
   for (const f of bidiFiles) {
     const src = fs.readFileSync(path.resolve(root, f), "utf8");
     const re = /(.{0,15})([א-ת][A-Za-z]|[A-Za-z][א-ת])(.{0,15})/g; let m;

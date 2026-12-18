@@ -3071,6 +3071,115 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "game-engine-3d": [{ t: "Godot docs: Idle and physics processing", u: "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html" }, { t: "Unity Manual: Event function execution order", u: "https://docs.unity.com/en-us/engine/current/manual/scripting/managing-update-order/execution-order" }, { t: "Unity plans and pricing", u: "https://unity.com/products/pricing-updates" }],
   "gpu-frame-rendering": [{ t: "Vulkan specification: Pipelines", u: "https://docs.vulkan.org/spec/latest/chapters/pipelines.html" }, { t: "Microsoft Learn: Direct3D 11 graphics pipeline", u: "https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-graphics-pipeline" }, { t: "Unreal Engine: Nanite virtualized geometry", u: "https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine" }],
   "game-multiplayer-servers": [{ t: "Agones: GameServer specification", u: "https://agones.dev/site/docs/reference/gameserver/" }, { t: "Agones: Fleet specification", u: "https://agones.dev/site/docs/reference/fleet/" }, { t: "Godot docs: High-level multiplayer", u: "https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html" }],
+  "net-packet-capture": [{ t: "tcpdump man page", u: "https://www.tcpdump.org/manpages/tcpdump.1.html" }, { t: "pcap-filter(7): packet filter syntax", u: "https://www.tcpdump.org/manpages/pcap-filter.7.html" }, { t: "Wireshark User's Guide: Building display filter expressions", u: "https://www.wireshark.org/docs/wsug_html_chunked/ChWorkBuildDisplayFilterSection.html" }, { t: "Kubernetes docs: Debug Running Pods (ephemeral containers, node debugging)", u: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" }],
+  "net-path-tracing": [{ t: "tracepath(8) man page", u: "https://man7.org/linux/man-pages/man8/tracepath.8.html" }, { t: "Everything curl: write-out variables", u: "https://everything.curl.dev/usingcurl/verbose/writeout.html" }, { t: "AWS docs: What is Reachability Analyzer?", u: "https://docs.aws.amazon.com/vpc/latest/reachability/what-is-reachability-analyzer.html" }, { t: "Microsoft Learn: Azure Network Watcher overview", u: "https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-overview" }],
+  "net-traffic-mirroring-flows": [{ t: "AWS docs: What is Traffic Mirroring?", u: "https://docs.aws.amazon.com/vpc/latest/mirroring/what-is-traffic-mirroring.html" }, { t: "Google Cloud docs: Packet Mirroring", u: "https://docs.cloud.google.com/vpc/docs/packet-mirroring" }, { t: "Microsoft Learn: Azure virtual network TAP overview", u: "https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-tap-overview" }, { t: "RFC 7011: IP Flow Information Export (IPFIX) Protocol", u: "https://www.rfc-editor.org/rfc/rfc7011" }, { t: "AWS docs: Flow log records", u: "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html" }],
+  "cloud-vm-cli-access": [{ t: "AWS docs: AWS Systems Manager Session Manager", u: "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html" }, { t: "AWS docs: Connect using EC2 Instance Connect Endpoint", u: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html" }, { t: "Google Cloud docs: Using IAP for TCP forwarding", u: "https://docs.cloud.google.com/iap/docs/using-tcp-forwarding" }, { t: "Microsoft Learn: Connect to a VM using Bastion and the native client", u: "https://learn.microsoft.com/en-us/azure/bastion/connect-vm-native-client-linux" }],
   "sec-ndr-network-detection": [{ t: "Zeek docs: conn.log", u: "https://docs.zeek.org/en/master/reference/logs/conn.html" }, { t: "Suricata docs: Rules format", u: "https://docs.suricata.io/en/latest/rules/intro.html" }, { t: "NIST SP 800-94: Intrusion Detection and Prevention Systems", u: "https://csrc.nist.gov/pubs/sp/800/94/final" }, { t: "AWS docs: What is Traffic Mirroring?", u: "https://docs.aws.amazon.com/vpc/latest/mirroring/what-is-traffic-mirroring.html" }],
   "sec-security-roles": [{ t: "NIST SP 800-181: Workforce Framework for Cybersecurity (NICE)", u: "https://csrc.nist.gov/pubs/sp/800/181/r1/final" }, { t: "MITRE ATT&CK: Groups", u: "https://attack.mitre.org/groups/" }, { t: "Microsoft Learn: How Microsoft names threat actors", u: "https://learn.microsoft.com/en-us/defender-xdr/microsoft-threat-actor-naming" }, { t: "Microsoft Security: BitUnlocker, research by the STORM team", u: "https://techcommunity.microsoft.com/blog/microsoft-security-blog/bitunlocker-leveraging-windows-recovery-to-extract-bitlocker-secrets/4442806" }]
+});
+
+// Role lessons: DBA, mobile, client/QA, data and role maps
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "dba-postgres-config-tuning": [
+    {"t":"PostgreSQL docs: Resource Consumption (memory settings)","u":"https://www.postgresql.org/docs/current/runtime-config-resource.html"},
+    {"t":"PostgreSQL docs: WAL Configuration (checkpoints)","u":"https://www.postgresql.org/docs/current/wal-configuration.html"},
+    {"t":"PostgreSQL docs: Automatic Vacuuming settings","u":"https://www.postgresql.org/docs/current/runtime-config-autovacuum.html"}
+  ],
+  "dba-postgres-major-upgrades": [
+    {"t":"PostgreSQL docs: pg_upgrade","u":"https://www.postgresql.org/docs/current/pgupgrade.html"},
+    {"t":"PostgreSQL docs: Logical Replication Restrictions","u":"https://www.postgresql.org/docs/current/logical-replication-restrictions.html"},
+    {"t":"Amazon RDS: Blue/Green Deployments","u":"https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments.html"}
+  ],
+  "dba-security-roles-audit": [
+    {"t":"PostgreSQL docs: ALTER DEFAULT PRIVILEGES","u":"https://www.postgresql.org/docs/current/sql-alterdefaultprivileges.html"},
+    {"t":"PostgreSQL docs: The pg_hba.conf File","u":"https://www.postgresql.org/docs/current/auth-pg-hba-conf.html"},
+    {"t":"pgAudit: PostgreSQL Audit Extension","u":"https://github.com/pgaudit/pgaudit"}
+  ],
+  "dba-mysql-operations": [
+    {"t":"MySQL 8.4 Reference Manual: Redo Log","u":"https://dev.mysql.com/doc/refman/8.4/en/innodb-redo-log.html"},
+    {"t":"MySQL 8.4 Reference Manual: Replication with Global Transaction Identifiers","u":"https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html"},
+    {"t":"Percona XtraBackup 8.4 documentation","u":"https://docs.percona.com/percona-xtrabackup/8.4/"}
+  ],
+  "dba-sql-server-essentials": [
+    {"t":"Microsoft Learn: Recovery Models (SQL Server)","u":"https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/recovery-models-sql-server"},
+    {"t":"Microsoft Learn: What is an Always On availability group?","u":"https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/overview-of-always-on-availability-groups-sql-server"},
+    {"t":"Microsoft Learn: Monitor performance by using the Query Store","u":"https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store"}
+  ],
+});
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "mobile-platforms-lifecycle": [
+    {"t":"Android Developers: The activity lifecycle","u":"https://developer.android.com/guide/components/activities/activity-lifecycle"},
+    {"t":"Apple Developer: Supporting associated domains","u":"https://developer.apple.com/documentation/xcode/supporting-associated-domains"},
+    {"t":"Android Developers: ANRs","u":"https://developer.android.com/topic/performance/vitals/anr"}
+  ],
+  "mobile-release-engineering": [
+    {"t":"App Store Connect Help: Release a version update in phases","u":"https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases"},
+    {"t":"Play Console Help: Use Play App Signing","u":"https://support.google.com/googleplay/android-developer/answer/9842756"},
+    {"t":"Expo docs: EAS Update introduction","u":"https://docs.expo.dev/eas-update/introduction/"}
+  ],
+  "mobile-api-offline-sync": [
+    {"t":"Android Developers: Build an offline-first app","u":"https://developer.android.com/topic/architecture/data-layer/offline-first"},
+    {"t":"Android Developers: WorkManager (persistent work)","u":"https://developer.android.com/develop/background-work/background-tasks/persistent"},
+    {"t":"Android Developers: Network security configuration","u":"https://developer.android.com/privacy-and-security/security-config"}
+  ],
+  "mobile-crashes-observability-testing": [
+    {"t":"Android Developers: Android vitals","u":"https://developer.android.com/topic/performance/vitals"},
+    {"t":"Firebase Crashlytics: Get readable crash reports (iOS)","u":"https://firebase.google.com/docs/crashlytics/ios/get-deobfuscated-reports"},
+    {"t":"Apple Developer: MetricKit","u":"https://developer.apple.com/documentation/metrickit"}
+  ],
+});
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "web-browser-security-model": [
+    {"t":"MDN: Cross-Origin Resource Sharing (CORS)","u":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"},
+    {"t":"MDN: Set-Cookie header","u":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"},
+    {"t":"OWASP Cross-Site Request Forgery Prevention Cheat Sheet","u":"https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"}
+  ],
+  "web-accessibility": [
+    {"t":"W3C: Web Content Accessibility Guidelines (WCAG) 2.2","u":"https://www.w3.org/TR/WCAG22/"},
+    {"t":"WAI-ARIA Authoring Practices Guide: Read Me First","u":"https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/"},
+    {"t":"Playwright docs: Accessibility testing","u":"https://playwright.dev/docs/accessibility-testing"}
+  ],
+  "web-frontend-state-data": [
+    {"t":"TanStack Query: Important Defaults","u":"https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults"},
+    {"t":"TanStack Query: Optimistic Updates","u":"https://tanstack.com/query/latest/docs/framework/react/guides/optimistic-updates"},
+    {"t":"MDN: AbortController","u":"https://developer.mozilla.org/en-US/docs/Web/API/AbortController"}
+  ],
+  "qa-e2e-automation": [
+    {"t":"Playwright docs: Best Practices","u":"https://playwright.dev/docs/best-practices"},
+    {"t":"Playwright docs: Authentication","u":"https://playwright.dev/docs/auth"},
+    {"t":"Playwright docs: Sharding","u":"https://playwright.dev/docs/test-sharding"}
+  ],
+  "qa-test-data-environments": [
+    {"t":"WireMock documentation","u":"https://wiremock.org/docs/"},
+    {"t":"Pact Broker: Can I Deploy","u":"https://docs.pact.io/pact_broker/can_i_deploy"},
+    {"t":"The Twelve-Factor App: Dev/prod parity","u":"https://12factor.net/dev-prod-parity"}
+  ],
+});
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "de-dimensional-modeling": [
+    {"t":"Kimball Group: Dimensional Modeling Techniques","u":"https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/"},
+    {"t":"Kimball Group: Type 2: Add New Row","u":"https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/type-2/"},
+    {"t":"Databricks docs: What is the medallion lakehouse architecture?","u":"https://docs.databricks.com/aws/en/lakehouse/medallion"}
+  ],
+  "ae-dbt-in-practice": [
+    {"t":"dbt docs: How we structure our dbt projects","u":"https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview"},
+    {"t":"dbt docs: About incremental strategy","u":"https://docs.getdbt.com/docs/build/incremental-strategy"},
+    {"t":"dbt docs: About microbatch incremental models","u":"https://docs.getdbt.com/docs/build/incremental-microbatch"}
+  ],
+  "ae-metrics-semantic-layer": [
+    {"t":"dbt docs: dbt Semantic Layer","u":"https://docs.getdbt.com/docs/use-dbt-semantic-layer/dbt-sl"},
+    {"t":"dbt docs: Creating metrics","u":"https://docs.getdbt.com/docs/build/metrics-overview"},
+    {"t":"Looker docs: What is LookML?","u":"https://cloud.google.com/looker/docs/what-is-lookml"}
+  ],
+  "roles-data-map": [
+    {"t":"dbt Labs: What is analytics engineering?","u":"https://www.getdbt.com/what-is-analytics-engineering"},
+    {"t":"O*NET OnLine: Database Administrators (15-1242.00)","u":"https://www.onetonline.org/link/summary/15-1242.00"},
+    {"t":"O*NET OnLine: Data Scientists (15-2051.00)","u":"https://www.onetonline.org/link/summary/15-2051.00"}
+  ],
+  "roles-software-map": [
+    {"t":"O*NET OnLine: Software Developers (15-1252.00)","u":"https://www.onetonline.org/link/summary/15-1252.00"},
+    {"t":"Google SRE book: Introduction","u":"https://sre.google/sre-book/introduction/"},
+    {"t":"CNCF TAG App Delivery: Platforms white paper","u":"https://tag-app-delivery.cncf.io/whitepapers/platforms/"}
+  ],
 });

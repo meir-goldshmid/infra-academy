@@ -95,6 +95,7 @@
   const ctx = { L, t, esc, addXP, toast, copy, confetti, strip, save: () => save(), get S() { return S; }, get lessons() { return lessons; }, get byId() { return byId; }, trackOf, today, render: () => render() };
   if (!Array.isArray(S.lists)) S.lists = [];
   if (I.lists) I.lists.init(ctx);
+  if (I.labsView) I.labsView.init(ctx);
 
   // ---------------- shell ----------------
   function applyLang() {
@@ -104,7 +105,7 @@
     $("#searchInput").placeholder = t("searchPlaceholder");
     const navGroups = [
       ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/plan", "🗓", "navPlan"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
-      ["navGroupPractice", [["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
+      ["navGroupPractice", [["#/labs", "🧪", "navLabs"], ["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
       ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
     ];
     $("#nav").innerHTML = navGroups.map(([g, items]) => `<div class="nav-group"><div class="nav-h">${t(g)}</div>${items.map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span class="nav-i">${ic}</span><span>${t(k)}</span></a>`).join("")}</div>`).join("");
@@ -143,6 +144,7 @@
     const app = $("#app");
     const views = { "": home, paths: viewPaths, decide, learn, tag: viewTag, tags: viewTag, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
     if (route === "cs" && window.CQ && CQ.render) { cleanup = CQ.render(app, hash.split("/").map(decodeURIComponent), ctx) || null; }
+    else if (route === "labs" && I.labsView) { cleanup = I.labsView.render(app, hash.split("/").slice(1).map(decodeURIComponent)) || null; }
     else if (route === "lists" && I.lists) I.lists.render(app, hash.split("/").slice(1).map(decodeURIComponent));
     else if (I.plan && (route === "plan" || (route === "paths" && arg === I.plan.PATH_ID))) I.plan.render(app, route === "plan" ? hash.split("/").slice(1).map(decodeURIComponent) : []);
     else if (route === "interview" && I.interview) { cleanup = I.interview.render(app, hash.split("/").slice(1).map(decodeURIComponent), ctx) || null; }
@@ -722,7 +724,8 @@
       if (st.k === "start") {
         h = pathBar(l) + `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>` +
           ((l.sections || []).length ? `<div class="card wyl"><div class="label">🗺 ${t("whatYouLearn")}</div><ol>${(l.sections || []).map(x => `<li>${esc(strip(L(x.h)))}</li>`).join("")}</ol></div>` : "") +
-          contextBox(l);
+          contextBox(l) +
+          ((I.labsView && I.labsView.forLesson(l.id).length) ? `<div class="row">${I.labsView.forLesson(l.id).map(x => `<a class="btn small" href="#/labs/${x.id}">🧪 ${t("labsForLesson")}: ${esc(L(x.title))}</a>`).join("")}</div>` : "");
       } else if (st.k === "analogy") h = head(st, t("analogy")) + `<div class="card analogy"><div>${L(l.analogy)}</div></div>`;
       else if (st.sec) { const x = l.sections[+st.k.slice(1)]; h = head(st, esc(L(x.h))) + `<div class="section-body">${L(x.body)}</div>`; }
       else if (st.viz) h = `<div data-viz="${st.k}"></div>`;
@@ -1060,6 +1063,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     (I.designs || []).forEach(d => idx.push({ type: "🏛", href: `#/interview/design/${d.id}`, title: () => `${d.icon || ""} ${L(d.title)}`, sub: () => strip(L(d.prompt)), hay: (both(d.title) + " " + both(d.prompt) + " " + d.id).toLowerCase(), body: strip((d.deepDives || []).map(x => both(x.h) + " " + both(x.body)).join(" ")).toLowerCase() }));
     (I.problems || []).forEach(p => idx.push({ type: "🧩", href: `#/interview/code/${p.id}`, title: () => `${p.icon || ""} ${L(p.title)}${p.leetcode ? " (LC " + p.leetcode + ")" : ""}`, sub: () => (p.tags || []).join(", "), hay: (both(p.title) + " " + (p.tags || []).join(" ") + " " + p.id + " lc" + (p.leetcode || "") + " " + (p.leetcode || "")).toLowerCase(), body: strip(both(p.statement)).toLowerCase() }));
     if (window.CQ && CQ.searchItems) CQ.searchItems(S.lang).forEach(({ u, l, text }) => idx.push({ type: "🎓", href: `#/cs/lesson/${u.id}/${l.id}`, title: () => `${l.emoji} ${l.title}`, sub: () => `${u.emoji} ${u.title}`, hay: (l.title + " " + u.title).toLowerCase(), body: strip(text).toLowerCase() }));
+    (I.labs || []).forEach(l => idx.push({ type: "🧪", href: `#/labs/${l.id}`, title: () => `${l.icon || ""} ${L(l.title)}`, sub: () => strip(L(l.brief)).slice(0, 140), hay: (both(l.title) + " " + l.id + " " + l.topic + " lab").toLowerCase(), body: strip(both(l.brief) + " " + (l.tasks || []).map(x => both(x.t)).join(" ")).toLowerCase() }));
     Object.entries(I.sims || {}).forEach(([id, s]) => idx.push({ type: "🎮", href: `#/play/${id}`, title: () => L(s.title), sub: () => L(s.desc), hay: (both(s.title) + " " + both(s.desc)).toLowerCase(), body: "" }));
     return idx;
   }

@@ -101,7 +101,7 @@ function defaultFiles() {
     const p = path.join(root, d); if (!fs.existsSync(p)) continue;
     fs.readdirSync(p).filter(f => f.endsWith(".js")).forEach(f => list.push(path.join(d, f)));
   }
-  ["js/sims.js", "js/cs-widgets.js"].forEach(f => { if (fs.existsSync(path.join(root, f))) list.push(f); });
+  ["js/sims.js", "js/cs-widgets.js"].concat(fs.readdirSync(path.join(root, "js")).filter(f => /^labs.*\.js$/.test(f)).map(f => "js/" + f)).forEach(f => { if (fs.existsSync(path.join(root, f))) list.push(f); });
   return list;
 }
 

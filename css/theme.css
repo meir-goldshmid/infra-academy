@@ -12,6 +12,7 @@
   --good: #00753a; --bad: #c8102e; --warn: #a85400; --on: #ffffff;
   --accent2: #0057b8; --gold: #946800; --fire: var(--warn);
   --code-bg: #10211b; --code-text: #e8f0ec;
+  --term-err: #ff9c94; --term-ok: #7fe0a8; --term-dim: #a9c4b9; /* lab terminal text on the always-dark code background */
   --shadow: none; --radius: 4px; --r: 4px;
   --text-font: "Open Sans", "Segoe UI", system-ui, sans-serif;
   --font: "Open Sans", "Noto Emoji", "Segoe UI", system-ui, sans-serif;
