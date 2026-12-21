@@ -167,6 +167,7 @@
     if (!affinityOK(p, lab)) return "node(s) didn't match Pod's node affinity/selector";
     const bad = (n.spec.taints || []).find(tt => (tt.effect === "NoSchedule" || tt.effect === "NoExecute") && !tolOK(p, tt));
     if (bad) return `node(s) had untolerated taint {${bad.key}: ${bad.value == null ? "" : bad.value}}`;
+    const spread = E.spreadWhyNot ? E.spreadWhyNot(c, p, n) : null; if (spread) return spread;
     const u = E.nodeUsed(c, n), r = E.podRequests(p), a = n.status.allocatable;
     if (u.pods + 1 > +(a.pods || 110)) return "Too many pods";
     if (u.cpu + r.cpu > E.cpu(a.cpu)) return "Insufficient cpu";
@@ -506,85 +507,460 @@
   E.apply = (W, c, objs) => [].concat(objs).forEach(o => E.put(W, c, E.clone(o)));
 
   // ---------------- Karpenter ----------------
+  // Karpenter v1 (karpenter.sh/v1 + karpenter.k8s.aws/v1). Simulated, in controller order:
+  //  provisioner: pending pods -> the cheapest offering (instance type x capacity type x zone) that fits, bin-packed, within the NodePool's
+  //    requirements and limits, the pods' selectors, tolerations and topology spread (zone, capacity type, hostname). NodeClaims that are
+  //    still launching absorb new pending pods before Karpenter buys more.
+  //  nodeclaim.lifecycle: launch (an InsufficientInstanceCapacity error fails it and caches the offering as unavailable for 3 min), register, initialize.
+  //  interruption: spot notices from the SQS queue (fed in the labs by "aws fis start-experiment"): pre-spin a replacement, taint, drain
+  //    while respecting PDBs, and the instance is reclaimed at the 2-minute mark whatever is left.
+  //  disruption: drift (AMI, security groups, subnets, EC2NodeClass and NodePool hashes, requirements) replaces nodes with the replacement
+  //    launched first; consolidation (empty / underutilized); budgets (nodes, reasons, schedule + duration); do-not-disrupt; PDBs.
+  //  logs: JSON lines shaped like the real controller's (kubectl logs -n kube-system deploy/karpenter).
+  const KP_ZONES = ["eu-west-1a", "eu-west-1b", "eu-west-1c"], KP_VER = "1.8.1", KP_AMI_LATEST = "v20241213";
+  const kpDigits = (s, n, base) => { let out = ""; for (let i = 0; i < n; i++) { const h = E.hash(String(s) + "|" + i, 3); out += "0123456789abcdef"[(h.charCodeAt(0) * 7 + h.charCodeAt(1) * 3 + h.charCodeAt(2)) % base]; } return out; };
+  const kpHex = (s, n) => kpDigits(s, n, 16);
+  const kpDec = (s, n) => String(1 + (String(s).length % 9)) + kpDigits(s, n - 1, 10);
+  const kpUid = (x) => { const h = kpHex(x, 32); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`; };
+  function kpState(c) { return c._karp || (c._karp = { log: [], unavail: {}, ice: {}, queue: [], intr: [], waves: [], iceSeen: [], zi: 0, seq: 0 }); }
+  E.kpState = kpState;
+  function kpLog(W, c, level, controller, message, extra) {
+    const s = kpState(c); s.seq++;
+    const sec = Math.floor(W.now); s.ms = s.lastSec === sec ? Math.min(999, s.ms + 11 + (s.seq * 7) % 23) : 40 + (s.seq * 137) % 400; s.lastSec = sec;
+    const o = { level, time: E.wall(W, sec).toISOString().replace(/\.\d{3}Z$/, "." + String(s.ms).padStart(3, "0") + "Z"), logger: "controller", message, commit: "1ad0d78" };
+    if (controller) { o.controller = controller; if (controller !== "interruption") { o.namespace = ""; o.name = ""; o.reconcileID = kpUid(c.name + s.seq); } }
+    s.log.push(JSON.stringify(Object.assign(o, extra || {})));
+    if (s.log.length > 900) s.log.splice(0, 300);
+  }
+  E.kpLog = kpLog;
+  // the controller itself, in kube-system on the system node group: its logs are the JSON lines above
+  E.karpenterInstall = function (W, c) {
+    E.addImage(W, "public.ecr.aws/karpenter/controller", KP_VER, { size: 61, logs: [] });
+    const d = E.deployment("karpenter", { ns: "kube-system", container: "controller", image: `public.ecr.aws/karpenter/controller:${KP_VER}`, replicas: 1, ports: [8080, 8000],
+      labels: { "app.kubernetes.io/name": "karpenter", "app.kubernetes.io/instance": "karpenter" }, resources: { requests: { cpu: "250m", memory: "256Mi" }, limits: { memory: "1Gi" } },
+      podSpec: { tolerations: [{ key: "CriticalAddonsOnly", operator: "Exists" }], affinity: { nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: { nodeSelectorTerms: [{ matchExpressions: [{ key: "karpenter.sh/nodepool", operator: "DoesNotExist" }] }] } } } } });
+    d.metadata.labels = { "app.kubernetes.io/name": "karpenter", "app.kubernetes.io/instance": "karpenter" };
+    E.apply(W, c, [d]);
+    const s = kpState(c); s.queueName = c.name;
+    kpLog(W, c, "INFO", null, "discovered karpenter version", { version: KP_VER });
+    kpLog(W, c, "INFO", null, "attempting to acquire leader lease kube-system/karpenter-leader-election...");
+    kpLog(W, c, "INFO", null, "successfully acquired lease kube-system/karpenter-leader-election");
+    kpLog(W, c, "INFO", "interruption", "starting interruption controller", { queue: c.name });
+  };
+  function kpSyncLogs(c) {
+    const s = c._karp; if (!s) return;
+    E.list(c, "Pod", "kube-system").forEach(p => { if ((p.metadata.labels || {})["app.kubernetes.io/name"] === "karpenter" && p._sim && p._sim.stage === "running") p._sim.logs = s.log; });
+  }
+
   function npRequirementsOK(np, it, name) {
     const reqs = E.get(np, "spec.template.spec.requirements") || [];
     const labels = { "karpenter.k8s.aws/instance-category": it.cat, "karpenter.k8s.aws/instance-generation": String(it.gen), "kubernetes.io/arch": it.arch, "node.kubernetes.io/instance-type": name, "karpenter.sh/capacity-type": null, "kubernetes.io/os": "linux" };
     return reqs.every(r => r.key === "karpenter.sh/capacity-type" || r.key === "topology.kubernetes.io/zone" || labels[r.key] === undefined || matchExpr(r, labels));
   }
   function capTypes(np) { const r = (E.get(np, "spec.template.spec.requirements") || []).find(x => x.key === "karpenter.sh/capacity-type"); if (!r) return ["on-demand"]; return r.operator === "In" ? r.values : ["on-demand"]; }
+  function kpZones(np) { const r = (E.get(np, "spec.template.spec.requirements") || []).find(x => x.key === "topology.kubernetes.io/zone" && x.operator === "In"); return r ? KP_ZONES.filter(z => r.values.includes(z)) : KP_ZONES; }
   E.spotPrice = (it) => +(it.od * 0.32).toFixed(4);
   function npUsage(c, np) { return E.list(c, "Node").filter(n => (n.metadata.labels || {})["karpenter.sh/nodepool"] === np.metadata.name).reduce((a, n) => { a.cpu += E.cpu(n.status.capacity.cpu); a.mem += E.mem(n.status.capacity.memory); return a; }, { cpu: 0, mem: 0 }); }
   // a pod as it would look on a node from this NodePool: does it fit there at all?
   function podFitsPool(p, np, it) {
     const tpl = E.get(np, "spec.template") || {}, labels = Object.assign({ "karpenter.sh/nodepool": np.metadata.name, "kubernetes.io/arch": it.arch, "karpenter.k8s.aws/instance-category": it.cat }, E.get(tpl, "metadata.labels") || {});
-    if (p.spec.nodeSelector && !Object.entries(p.spec.nodeSelector).every(([k, v]) => labels[k] === String(v) || (k === "karpenter.sh/capacity-type" && capTypes(np).includes(v)) || (k === "node.kubernetes.io/instance-type"))) return false;
+    if (p.spec.nodeSelector && !Object.entries(p.spec.nodeSelector).every(([k, v]) => labels[k] === String(v) || (k === "karpenter.sh/capacity-type" && capTypes(np).includes(v)) || (k === "topology.kubernetes.io/zone" && kpZones(np).includes(v)) || (k === "node.kubernetes.io/instance-type"))) return false;
     if (!affinityOK(p, labels)) return false;
     if ((E.get(tpl, "spec.taints") || []).some(tt => !tolOK(p, tt))) return false;
     return true;
   }
-  function karpenter(W, c, dt) {
-    const pools = E.list(c, "NodePool"); if (!pools.length) return;
-    const ncs = E.list(c, "NodeClaim");
-    // launching claims become nodes
-    ncs.forEach(nc => {
-      const s = nc._sim;
-      if (s.phase === "launching" && W.now - s.t >= 8) { s.phase = "registering"; nc.status.providerID = `aws:///eu-west-1a/i-0${E.hash(nc.metadata.name, 16).replace(/[^0-9a-f]/g, "a")}`; setCondNC(nc, "Launched"); }
-      if (s.phase === "registering" && W.now - s.t >= 30) {
-        s.phase = "ready"; const np = E.find(c, "NodePool", nc.metadata.labels["karpenter.sh/nodepool"]);
-        const n = E.addNode(W, c, s.nodeName, { type: s.type, zone: "eu-west-1a", labels: Object.assign({ "karpenter.sh/nodepool": nc.metadata.labels["karpenter.sh/nodepool"], "karpenter.sh/capacity-type": s.cap, "karpenter.k8s.aws/instance-category": INSTANCES[s.type].cat, "karpenter.sh/registered": "true", "karpenter.sh/initialized": "true" }, E.get(np || {}, "spec.template.metadata.labels") || {}), taints: E.get(np || {}, "spec.template.spec.taints") || [], created: W.now });
-        n.metadata.ownerReferences = [{ apiVersion: "karpenter.sh/v1", kind: "NodeClaim", name: nc.metadata.name, uid: nc.metadata.uid }];
-        nc.status.nodeName = n.metadata.name; setCondNC(nc, "Registered"); setCondNC(nc, "Initialized"); setCondNC(nc, "Ready");
+  const isDaemon = (p) => (p.metadata.ownerReferences || []).some(r => r.kind === "DaemonSet");
+  const kpMovable = (c, n) => E.list(c, "Pod").filter(p => p.spec.nodeName === n.metadata.name && !p.metadata.deletionTimestamp && !isDaemon(p));
+  const kpDaemon = (c) => E.list(c, "DaemonSet").reduce((a, ds) => { const r = E.podRequests({ spec: ds.spec.template.spec }); a.cpu += r.cpu; a.mem += r.mem; return a; }, { cpu: 0, mem: 0 });
+  const kpDND = (o) => String(((o.metadata || {}).annotations || {})["karpenter.sh/do-not-disrupt"]) === "true";
+
+  // ---- EC2NodeClass: what it resolves to (AMI, security groups, subnets) and the hashes drift is measured against ----
+  function kpAmi(ncl) {
+    for (const t of E.get(ncl, "spec.amiSelectorTerms") || []) {
+      if (t.id) return { id: t.id, name: t.id, ver: t.id };
+      if (t.alias) {
+        const m = String(t.alias).match(/^(al2023|al2|bottlerocket)@(latest|v\d{8})$/); if (!m) continue;
+        const ver = m[2] === "latest" ? KP_AMI_LATEST : m[2];
+        return { id: "ami-0" + kpHex("ami" + m[1] + ver, 16), name: m[1] === "al2023" ? `amazon-eks-node-al2023-x86_64-standard-1.33-${ver}` : `${m[1]}-1.33-${ver}`, ver };
+      }
+      if (t.name || t.tags) return { id: "ami-0" + kpHex(JSON.stringify(t), 16), name: t.name || "custom", ver: "custom" };
+    }
+    return null;
+  }
+  const kpSgKey = (ncl) => kpHex("sg" + JSON.stringify(E.get(ncl, "spec.securityGroupSelectorTerms") || []), 8);
+  const kpSnKey = (ncl) => kpHex("sn" + JSON.stringify(E.get(ncl, "spec.subnetSelectorTerms") || []), 8);
+  // static fields only; AMIs, subnets and security groups are compared by what they resolve to (like the real controller)
+  const kpClassHash = (ncl) => kpDec(JSON.stringify(["role", "instanceProfile", "userData", "tags", "blockDeviceMappings", "metadataOptions", "kubelet", "detailedMonitoring", "associatePublicIPAddress", "instanceStorePolicy"].map(k => (ncl.spec || {})[k] == null ? null : ncl.spec[k])), 19);
+  // the NodePool template minus requirements (requirements drift is checked against the node's labels instead)
+  const kpPoolHash = (np) => { const t = E.get(np, "spec.template") || {}, s = t.spec || {}; return kpDec(JSON.stringify([t.metadata || {}, s.taints || [], s.startupTaints || [], s.expireAfter || null, s.terminationGracePeriod || null, s.nodeClassRef || null]), 19); };
+  function kpClassStatus(W, c) {
+    E.list(c, "EC2NodeClass").forEach(ncl => {
+      const ami = kpAmi(ncl), sg = E.get(ncl, "spec.securityGroupSelectorTerms") || [], sn = E.get(ncl, "spec.subnetSelectorTerms") || [];
+      const key = JSON.stringify([ami, sg, sn, (ncl.spec || {}).role]);
+      ncl._sim = ncl._sim || {}; if (ncl._sim.key === key && ncl.status && ncl.status.conditions) return; ncl._sim.key = key;
+      const T = (type, ok, reason, msg) => ({ type, status: ok ? "True" : "False", reason: ok ? type : reason, message: ok ? "" : msg, lastTransitionTime: E.iso(W) });
+      ncl.status = {
+        amis: ami ? [{ id: ami.id, name: ami.name, requirements: [{ key: "kubernetes.io/arch", operator: "In", values: ["amd64"] }] }] : [],
+        securityGroups: sg.length ? [{ id: "sg-0" + kpHex("sg" + JSON.stringify(sg), 16), name: `eks-cluster-sg-${c.name}` }] : [],
+        subnets: sn.length ? KP_ZONES.map((z, i) => ({ id: "subnet-0" + kpHex("sn" + JSON.stringify(sn) + z, 16), zone: z, zoneID: "euw1-az" + (i + 1) })) : [],
+        instanceProfile: `${c.name}_${kpDec(((ncl.spec || {}).role || "") + c.name, 19)}`,
+        conditions: [T("AMIsReady", !!ami, "AMINotFound", "AMISelector did not match any AMIs"), T("SubnetsReady", sn.length > 0, "SubnetsNotFound", "SubnetSelector did not match any Subnets"), T("SecurityGroupsReady", sg.length > 0, "SecurityGroupsNotFound", "SecurityGroupSelector did not match any SecurityGroups"), T("InstanceProfileReady", true), T("ValidationSucceeded", true), T("Ready", !!ami && sn.length > 0 && sg.length > 0, "UnhealthyDependents", !ami ? "AMIsReady=False" : "SubnetsReady=False")]
+      };
+    });
+  }
+  const kpClassReady = (ncl) => !!kpAmi(ncl) && (E.get(ncl, "spec.subnetSelectorTerms") || []).length > 0 && (E.get(ncl, "spec.securityGroupSelectorTerms") || []).length > 0;
+
+  // ---- topology spread: the scheduler's rule, and the domain Karpenter picks when it buys a node ----
+  const kpSpread = (p) => ((p.spec || {}).topologySpreadConstraints || []).filter(t => t.whenUnsatisfiable !== "ScheduleAnyway");
+  E.spreadWhyNot = function (c, p, n) {
+    for (const t of kpSpread(p)) {
+      const key = t.topologyKey, val = (n.metadata.labels || {})[key];
+      if (val == null) return "node(s) didn't match pod topology spread constraints (missing required label)";
+      const sel = E.get(t, "labelSelector.matchLabels") || {};
+      const nodes = E.list(c, "Node").filter(m => (m.metadata.labels || {})[key] != null && (!p.spec.nodeSelector || E.labelsMatch(m.metadata.labels, p.spec.nodeSelector)) && affinityOK(p, m.metadata.labels || {}));
+      const cnt = {}; nodes.forEach(m => { cnt[m.metadata.labels[key]] = 0; });
+      E.list(c, "Pod", p.metadata.namespace).forEach(q => { if (q.metadata.name === p.metadata.name || q.metadata.deletionTimestamp || !q.spec.nodeName || !E.labelsMatch(q.metadata.labels || {}, sel)) return; const m = nodes.find(x => x.metadata.name === q.spec.nodeName); if (m) cnt[m.metadata.labels[key]]++; });
+      const min = Math.min.apply(null, Object.values(cnt));
+      if ((cnt[val] || 0) + 1 - min > (t.maxSkew || 1)) return "node(s) didn't match pod topology spread constraints";
+    }
+    return null;
+  };
+  function kpClaimLabel(nc, key) { return key === "topology.kubernetes.io/zone" ? nc._sim.zone : key === "karpenter.sh/capacity-type" ? nc._sim.cap : key === "kubernetes.io/hostname" ? nc._sim.nodeName : (nc.metadata.labels || {})[key]; }
+  // which zone / capacity type a new node for this pod should have (null = any)
+  function kpDomain(c, p, np, assigned) {
+    const dom = {}, sel0 = p.spec.nodeSelector || {};
+    if (sel0["topology.kubernetes.io/zone"]) dom.zone = sel0["topology.kubernetes.io/zone"];
+    if (sel0["karpenter.sh/capacity-type"]) dom.cap = sel0["karpenter.sh/capacity-type"];
+    kpSpread(p).forEach(t => {
+      const key = t.topologyKey;
+      if (key === "kubernetes.io/hostname") { dom.host = p.metadata.name; return; }
+      const field = key === "topology.kubernetes.io/zone" ? "zone" : key === "karpenter.sh/capacity-type" ? "cap" : null;
+      if (!field || dom[field]) return;
+      const values = field === "zone" ? kpZones(np) : capTypes(np), sel = E.get(t, "labelSelector.matchLabels") || {}, cnt = {};
+      E.list(c, "Pod", p.metadata.namespace).forEach(q => {
+        if (q.metadata.name === p.metadata.name || q.metadata.deletionTimestamp || !E.labelsMatch(q.metadata.labels || {}, sel)) return;
+        let v = null;
+        if (q.spec.nodeName) { const n = E.find(c, "Node", q.spec.nodeName); v = n && (n.metadata.labels || {})[key]; }
+        else if (q._sim && q._sim.nominated) { const nc = E.find(c, "NodeClaim", q._sim.nominated); v = nc && kpClaimLabel(nc, key); }
+        if (v != null) cnt[v] = (cnt[v] || 0) + 1;
+      });
+      (assigned || []).forEach(x => { if (x.ns === p.metadata.namespace && E.labelsMatch(x.labels, sel) && x.dom[key] != null) cnt[x.dom[key]] = (cnt[x.dom[key]] || 0) + 1; });
+      dom[field] = values.slice().sort((a, b) => (cnt[a] || 0) - (cnt[b] || 0))[0];
+    });
+    return dom;
+  }
+
+  // ---- buying nodes ----
+  // the best instance for a batch of pods: most pods per node first, then the cheapest offering Karpenter still believes is available
+  function kpBest(W, c, np, pods, dom, daemon) {
+    const s = kpState(c);
+    const caps = dom.cap ? capTypes(np).filter(x => x === dom.cap) : capTypes(np), zones = dom.zone ? [dom.zone] : kpZones(np);
+    const cand = Object.entries(INSTANCES).filter(([nm, it]) => npRequirementsOK(np, it, nm) && pods.every(p => podFitsPool(p, np, it)));
+    let best = null, anyFit = false;
+    cand.forEach(([nm, it]) => {
+      const a = alloc(it); let cpu = E.cpu(a.cpu) - daemon.cpu, mem = E.mem(a.memory) - daemon.mem; const take = [];
+      pods.forEach(p => { const r = E.podRequests(p); if (r.cpu <= cpu && r.mem <= mem) { cpu -= r.cpu; mem -= r.mem; take.push(p); } });
+      if (!take.length) return;
+      anyFit = true;
+      const offs = [];
+      caps.forEach(cap => zones.forEach(z => { if (!(s.unavail[`${nm}/${cap}/${z}`] > W.now)) offs.push({ cap, zone: z, price: cap === "spot" ? E.spotPrice(it) : it.od }); }));
+      if (!offs.length) return;
+      const price = Math.min.apply(null, offs.map(o => o.price));
+      if (!best || take.length > best.take.length || (take.length === best.take.length && price < best.price)) best = { nm, it, take, price, offs: offs.filter(o => o.price === price) };
+    });
+    if (!best) return { none: anyFit ? "offering" : "resources" };
+    const off = best.offs[(s.zi++) % best.offs.length]; best.cap = off.cap; best.zone = off.zone;
+    best.types = cand.slice().sort((a, b) => a[1].od - b[1].od).map(x => x[0]);
+    return best;
+  }
+  const kpTypesStr = (t) => t.slice(0, 5).join(", ") + (t.length > 5 ? ` and ${t.length - 5} other(s)` : "");
+  function kpCant(W, c, p, msg) {
+    if (p._sim.lastKP && W.now - p._sim.lastKP <= 30) return; p._sim.lastKP = W.now;
+    E.event(W, c, p, "Warning", "FailedScheduling", `Failed to schedule pod, ${msg}`, "karpenter");
+    kpLog(W, c, "ERROR", "provisioner", "could not schedule pod", { Pod: { name: p.metadata.name, namespace: p.metadata.namespace }, error: msg });
+  }
+  function kpOverLimit(W, c, np, best) {
+    const lim = (np.spec.limits || {}), used = npUsage(c, np);
+    const inflight = E.list(c, "NodeClaim").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name && n._sim.phase !== "ready").reduce((a, n) => { const it = INSTANCES[n._sim.type]; a.cpu += it.cpu * 1000; a.mem += it.mem * 1024; return a; }, { cpu: 0, mem: 0 });
+    if (!((lim.cpu && used.cpu + inflight.cpu + best.it.cpu * 1000 > E.cpu(lim.cpu)) || (lim.memory && used.mem + inflight.mem + best.it.mem * 1024 > E.mem(lim.memory)))) return false;
+    if (!np._sim || W.now - (np._sim.lastLim || -99) > 30) { np._sim = np._sim || {}; np._sim.lastLim = W.now; E.event(W, c, np, "Warning", "LimitsExceeded", `all available instance types exceed limits for nodepool: "${np.metadata.name}"`, "karpenter"); best.take.forEach(p => { if (!p.spec.nodeName) E.event(W, c, p, "Warning", "FailedScheduling", `Failed to schedule pod, all available instance types exceed limits for nodepool: "${np.metadata.name}"`, "karpenter"); }); kpLog(W, c, "ERROR", "provisioner", "could not schedule pod", { error: `all available instance types exceed limits for nodepool: "${np.metadata.name}"` }); }
+    return true;
+  }
+  function kpCreateClaim(W, c, np, best, pods, daemon, repl) {
+    const name = `${np.metadata.name}-${E.suffix(W, 5)}`;
+    const ncl = E.find(c, "EC2NodeClass", E.get(np, "spec.template.spec.nodeClassRef.name") || "default");
+    const nc = { apiVersion: "karpenter.sh/v1", kind: "NodeClaim", metadata: { name, labels: Object.assign({ "karpenter.sh/nodepool": np.metadata.name, "node.kubernetes.io/instance-type": best.nm, "karpenter.sh/capacity-type": best.cap, "topology.kubernetes.io/zone": best.zone, "kubernetes.io/arch": best.it.arch, "karpenter.k8s.aws/instance-category": best.it.cat }, E.get(np, "spec.template.metadata.labels") || {}),
+      annotations: Object.assign({ "karpenter.sh/nodepool-hash": kpPoolHash(np), "karpenter.sh/nodepool-hash-version": "v3" }, ncl ? { "karpenter.k8s.aws/ec2nodeclass-hash": kpClassHash(ncl), "karpenter.k8s.aws/ec2nodeclass-hash-version": "v4" } : {}),
+      ownerReferences: [{ apiVersion: "karpenter.sh/v1", kind: "NodePool", name: np.metadata.name, uid: np.metadata.uid }] },
+      spec: { requirements: E.get(np, "spec.template.spec.requirements") || [], nodeClassRef: E.get(np, "spec.template.spec.nodeClassRef"), expireAfter: E.get(np, "spec.template.spec.expireAfter") || "720h" }, status: { conditions: [] } };
+    E.put(W, c, nc);
+    const a = alloc(best.it), used = repl ? { cpu: 0, mem: 0 } : pods.reduce((x, p) => { const r = E.podRequests(p); x.cpu += r.cpu; x.mem += r.mem; return x; }, { cpu: 0, mem: 0 });
+    nc._sim = { phase: "launching", t: W.now, type: best.nm, cap: best.cap, zone: best.zone, nodeName: `ip-10-0-${10 + E.list(c, "NodeClaim").length}-${Math.floor(W.rand() * 200) + 20}.eu-west-1.compute.internal`, price: best.price, types: best.types,
+      free: { cpu: E.cpu(a.cpu) - daemon.cpu - used.cpu, mem: E.mem(a.memory) - daemon.mem - used.mem }, ami: ncl ? (kpAmi(ncl) || {}).id : null, sg: ncl ? kpSgKey(ncl) : null, sn: ncl ? kpSnKey(ncl) : null, repl: repl || null };
+    E.event(W, c, nc, "Normal", "Launched", `Status condition transitioned, Type: Launched, Status: True`, "karpenter");
+    pods.forEach(p => { if (!p.spec.nodeName) { p._sim.nominated = name; E.event(W, c, p, "Normal", "Nominated", `Pod should schedule on: nodeclaim/${name}`, "karpenter"); } });
+    return nc;
+  }
+  const kpReq = (pods, daemon) => { const r = pods.reduce((x, p) => { const q = E.podRequests(p); x.cpu += q.cpu; x.mem += q.mem; return x; }, { cpu: daemon.cpu, mem: daemon.mem }); return { cpu: E.fmtCpu(r.cpu), memory: E.fmtMem(r.mem), pods: String(pods.length) }; };
+  function kpLogCreated(W, c, made, daemon, controller) {
+    if (!made.length) return;
+    const pods = made.flatMap(m => m.pods);
+    if (controller === "provisioner") kpLog(W, c, "INFO", "provisioner", "found provisionable pod(s)", { Pods: pods.slice(0, 5).map(p => p.metadata.namespace + "/" + p.metadata.name).join(", ") + (pods.length > 5 ? ` and ${pods.length - 5} other(s)` : ""), duration: `${(12 + (pods.length * 3.7)).toFixed(1)}ms` });
+    kpLog(W, c, "INFO", controller, "computed new nodeclaim(s) to fit pod(s)", { nodeclaims: made.length, pods: pods.length });
+    made.forEach(m => kpLog(W, c, "INFO", controller, "created nodeclaim", { NodePool: { name: m.nc.metadata.labels["karpenter.sh/nodepool"] }, NodeClaim: { name: m.nc.metadata.name }, requests: kpReq(m.pods, daemon), "instance-types": kpTypesStr(m.nc._sim.types) }));
+  }
+  // pack a set of pods into new NodeClaims for one NodePool and one topology domain; returns the claims, or null if some pods can't go anywhere
+  function kpPack(W, c, np, pods, dom, daemon, repl, onStuck) {
+    let todo = pods.slice(); const made = [];
+    while (todo.length) {
+      const best = kpBest(W, c, np, todo, dom, daemon);
+      if (best.none) { if (onStuck) onStuck(todo, best.none); return { made, stuck: todo }; }
+      if (kpOverLimit(W, c, np, best)) return { made, stuck: todo };
+      made.push({ nc: kpCreateClaim(W, c, np, best, best.take, daemon, repl), pods: best.take });
+      todo = todo.filter(p => !best.take.includes(p));
+    }
+    return { made, stuck: [] };
+  }
+  const kpStuckMsg = (np, p, why) => why === "offering" ? `incompatible with nodepool "${np.metadata.name}", no instance type which had enough resources and the required offering met the scheduling requirements` : `no instance type satisfied resources {"cpu":"${E.fmtCpu(E.podRequests(p).cpu)}","memory":"${E.fmtMem(E.podRequests(p).mem)}"} and requirements`;
+  function kpProvision(W, c, pools) {
+    const pending = E.list(c, "Pod").filter(p => !p.spec.nodeName && !p.metadata.deletionTimestamp && p._sim.unschedulable && !(p._sim.nominated && E.find(c, "NodeClaim", p._sim.nominated)));
+    if (!pending.length) return;
+    // 1) room on NodeClaims that are still launching: Karpenter counts it before buying more
+    const inflight = E.list(c, "NodeClaim").filter(nc => nc._sim && nc._sim.phase !== "ready" && nc._sim.free);
+    const left = pending.filter(p => {
+      const r = E.podRequests(p);
+      const nc = inflight.find(x => { const np = E.find(c, "NodePool", x.metadata.labels["karpenter.sh/nodepool"]); if (!np || !podFitsPool(p, np, INSTANCES[x._sim.type])) return false; if (r.cpu > x._sim.free.cpu || r.mem > x._sim.free.mem) return false; const d = kpDomain(c, p, np, []); return !d.host && (!d.zone || d.zone === x._sim.zone) && (!d.cap || d.cap === x._sim.cap); });
+      if (!nc) return true;
+      nc._sim.free.cpu -= r.cpu; nc._sim.free.mem -= r.mem; p._sim.nominated = nc.metadata.name;
+      E.event(W, c, p, "Normal", "Nominated", `Pod should schedule on: nodeclaim/${nc.metadata.name}`, "karpenter");
+      return false;
+    });
+    if (!left.length) return;
+    // 2) the rest: per NodePool (by weight) and per topology domain
+    const groups = new Map(), assigned = [], daemon = kpDaemon(c);
+    const sorted = pools.slice().sort((a, b) => (b.spec.weight || 0) - (a.spec.weight || 0));
+    left.forEach(p => {
+      let placed = false;
+      for (const np of sorted) {
+        const nodeClass = E.get(np, "spec.template.spec.nodeClassRef.name"), ncl = nodeClass && E.find(c, "EC2NodeClass", nodeClass);
+        if (nodeClass && !ncl) { E.event(W, c, np, "Warning", "NodeClassNotReady", `NodeClass "${nodeClass}" not found`, "karpenter"); continue; }
+        if (ncl && !kpClassReady(ncl)) { E.event(W, c, np, "Warning", "NodeClassNotReady", `NodeClass "${nodeClass}" is not ready: ${ncl.status && ncl.status.conditions ? (ncl.status.conditions.find(x => x.type === "Ready") || {}).message : "AMIsReady=False"}`, "karpenter"); continue; }
+        const fit = Object.entries(INSTANCES).filter(([nm, it]) => npRequirementsOK(np, it, nm) && podFitsPool(p, np, it));
+        if (!fit.length) continue;
+        const dom = kpDomain(c, p, np, assigned);
+        assigned.push({ ns: p.metadata.namespace, labels: p.metadata.labels || {}, dom: { "topology.kubernetes.io/zone": dom.zone, "karpenter.sh/capacity-type": dom.cap } });
+        const key = [np.metadata.name, dom.zone || "", dom.cap || "", dom.host || ""].join("|");
+        const g = groups.get(key) || { np, dom, pods: [] }; g.pods.push(p); groups.set(key, g); placed = true; break;
+      }
+      if (!placed) kpCant(W, c, p, `incompatible with nodepool "${(pools[0] || { metadata: {} }).metadata.name}", ${pools.some(np => E.get(np, "spec.template.spec.taints")) ? "did not tolerate taint" : "no instance type satisfied resources and requirements"}`);
+    });
+    const made = [];
+    groups.forEach(g => { const r = kpPack(W, c, g.np, g.pods, g.dom, daemon, null, (todo, why) => todo.forEach(p => kpCant(W, c, p, kpStuckMsg(g.np, p, why)))); made.push(...r.made); });
+    kpLogCreated(W, c, made, daemon, "provisioner");
+  }
+  // replacements for pods that will have to move (spot interruption, drift): the new node is bought before the old one is drained
+  function kpReplace(W, c, np, pods, controller) {
+    const daemon = kpDaemon(c), groups = new Map(), assigned = [];
+    pods.forEach(p => { const dom = kpDomain(c, p, np, assigned); assigned.push({ ns: p.metadata.namespace, labels: p.metadata.labels || {}, dom: { "topology.kubernetes.io/zone": dom.zone, "karpenter.sh/capacity-type": dom.cap } }); delete dom.host; const key = (dom.zone || "") + "|" + (dom.cap || ""); const g = groups.get(key) || { dom, pods: [] }; g.pods.push(p); groups.set(key, g); });
+    const made = []; let stuck = false;
+    groups.forEach(g => { const r = kpPack(W, c, np, g.pods, g.dom, daemon, controller); made.push(...r.made); if (r.stuck.length) stuck = true; });
+    kpLogCreated(W, c, made, daemon, controller === "drift" ? "disruption" : "interruption");
+    return { names: made.map(m => m.nc.metadata.name), stuck, made };
+  }
+
+  // ---- NodeClaim lifecycle: launch (or fail with ICE), register, initialize ----
+  function kpLifecycle(W, c) {
+    const s = kpState(c);
+    E.list(c, "NodeClaim").forEach(nc => {
+      const x = nc._sim; if (!x) return;
+      const name = nc.metadata.name;
+      if (x.phase === "launching" && !x.fleetOK && W.now - x.t >= 2) {
+        if (s.ice[`${x.type}/${x.cap}`] > W.now) {
+          KP_ZONES.forEach(z => { s.unavail[`${x.type}/${x.cap}/${z}`] = W.now + 180; });
+          s.iceSeen.push({ at: W.now, type: x.type, cap: x.cap, zone: x.zone, claim: name });
+          kpLog(W, c, "ERROR", "nodeclaim.lifecycle", "failed launching nodeclaim", { NodeClaim: { name }, error: `creating instance, insufficient capacity, with fleet error(s), InsufficientInstanceCapacity: We currently do not have sufficient ${x.type} capacity in the Availability Zone you requested (${x.zone}). Our system will be working on provisioning additional capacity. You can currently get ${x.type} capacity by not specifying an Availability Zone in your request or choosing ${KP_ZONES.filter(z => z !== x.zone).join(", ")}.` });
+          E.event(W, c, nc, "Warning", "InsufficientCapacityError", `NodeClaim ${name} event: creating instance, insufficient capacity, all requested instance types were unavailable during launch`, "karpenter");
+          E.list(c, "Pod").forEach(p => { if (p._sim && p._sim.nominated === name) p._sim.nominated = null; });
+          E.del(c, nc);
+          kpLog(W, c, "INFO", "nodeclaim.lifecycle", "deleted nodeclaim", { NodeClaim: { name }, Node: { name: "" }, "provider-id": "" });
+          return;
+        }
+        x.fleetOK = true;
+      }
+      if (x.phase === "launching" && W.now - x.t >= 8) {
+        x.phase = "registering"; nc.status.providerID = `aws:///${x.zone || "eu-west-1a"}/i-0${kpHex(name, 16)}`; if (x.ami) nc.status.imageID = x.ami; setCondNC(nc, "Launched");
+        const it = INSTANCES[x.type], a = alloc(it);
+        kpLog(W, c, "INFO", "nodeclaim.lifecycle", "launched nodeclaim", { NodeClaim: { name }, "provider-id": nc.status.providerID, "instance-type": x.type, zone: x.zone, "capacity-type": x.cap, allocatable: { cpu: a.cpu, "ephemeral-storage": "17Gi", memory: a.memory, pods: a.pods } });
+      }
+      if (x.phase === "registering" && W.now - x.t >= 30) {
+        x.phase = "ready"; const np = E.find(c, "NodePool", nc.metadata.labels["karpenter.sh/nodepool"]);
+        const n = E.addNode(W, c, x.nodeName, { type: x.type, zone: x.zone || "eu-west-1a", providerID: nc.status.providerID, labels: Object.assign({ "karpenter.sh/nodepool": nc.metadata.labels["karpenter.sh/nodepool"], "karpenter.sh/capacity-type": x.cap, "karpenter.k8s.aws/instance-category": INSTANCES[x.type].cat, "karpenter.k8s.aws/instance-generation": String(INSTANCES[x.type].gen), "karpenter.sh/registered": "true", "karpenter.sh/initialized": "true" }, E.get(np || {}, "spec.template.metadata.labels") || {}), taints: E.get(np || {}, "spec.template.spec.taints") || [], created: W.now });
+        n.metadata.ownerReferences = [{ apiVersion: "karpenter.sh/v1", kind: "NodeClaim", name, uid: nc.metadata.uid }];
+        nc.status.nodeName = n.metadata.name; nc.status.capacity = n.status.capacity; nc.status.allocatable = n.status.allocatable;
+        setCondNC(nc, "Registered"); setCondNC(nc, "Initialized"); setCondNC(nc, "Ready");
         E.event(W, c, nc, "Normal", "Registered", `Status condition transitioned, Type: Registered, Status: True`, "karpenter");
+        kpLog(W, c, "INFO", "nodeclaim.lifecycle", "registered nodeclaim", { NodeClaim: { name }, "provider-id": nc.status.providerID, Node: { name: n.metadata.name } });
+        kpLog(W, c, "INFO", "nodeclaim.lifecycle", "initialized nodeclaim", { NodeClaim: { name }, "provider-id": nc.status.providerID, Node: { name: n.metadata.name }, allocatable: n.status.allocatable });
       }
     });
-    // pending pods that nothing in flight will take: launch the cheapest instance that fits them
-    const pending = E.list(c, "Pod").filter(p => !p.spec.nodeName && !p.metadata.deletionTimestamp && p._sim.unschedulable && !(p._sim.nominated && E.find(c, "NodeClaim", p._sim.nominated)));
-    if (pending.length) {
-      const groups = new Map();
-      pending.forEach(p => {
-        let placed = false;
-        for (const np of pools.slice().sort((a, b) => (b.spec.weight || 0) - (a.spec.weight || 0))) {
-          const nodeClass = E.get(np, "spec.template.spec.nodeClassRef.name");
-          if (nodeClass && !E.find(c, "EC2NodeClass", nodeClass)) { E.event(W, c, np, "Warning", "NodeClassNotReady", `NodeClass "${nodeClass}" not found`, "karpenter"); continue; }
-          const fit = Object.entries(INSTANCES).filter(([nm, it]) => npRequirementsOK(np, it, nm) && podFitsPool(p, np, it));
-          if (!fit.length) continue;
-          const g = groups.get(np) || []; g.push(p); groups.set(np, g); placed = true; break;
-        }
-        if (!placed && (!p._sim.lastKP || W.now - p._sim.lastKP > 30)) { p._sim.lastKP = W.now; E.event(W, c, p, "Warning", "FailedScheduling", `Failed to schedule pod, incompatible with nodepool "${(pools[0] || { metadata: {} }).metadata.name}", ${pools.some(np => E.get(np, "spec.template.spec.taints")) ? "did not tolerate taint" : "no instance type satisfied resources and requirements"}`, "karpenter"); }
+  }
+
+  // ---- AWS FIS game days -> EC2 spot interruption notice -> the SQS interruption queue ----
+  // A template: { id, name, description, nodepool, app (prefer the spot node running this app), dryPool (instance type whose spot pool runs dry, lab realism) }
+  E.fisSetup = function (W, c, templates) { W.fis = { cluster: c.name, templates: [].concat(templates), exps: [] }; };
+  function kpFis(W, c) {
+    if (!W.fis || W.fis.cluster !== c.name) return;
+    const s = kpState(c);
+    W.fis.exps.forEach(ex => {
+      if (ex.status === "initiating" && W.now - ex.at >= 2) {
+        const tpl = W.fis.templates.find(t => t.id === ex.tpl) || {};
+        const spot = E.list(c, "Node").filter(n => (n.metadata.labels || {})["karpenter.sh/capacity-type"] === "spot" && (!tpl.nodepool || n.metadata.labels["karpenter.sh/nodepool"] === tpl.nodepool) && E.nodeReady(n) && !(n._sim || {}).intr);
+        const hosts = (n) => E.list(c, "Pod").filter(p => p.spec.nodeName === n.metadata.name && !p.metadata.deletionTimestamp && tpl.app && (p.metadata.labels || {}).app === tpl.app).length;
+        const target = spot.slice().sort((a, b) => hosts(b) - hosts(a))[0];
+        if (!target) { ex.status = "failed"; ex.reason = "Target resolution returned empty set"; ex.end = W.now; return; }
+        ex.status = "running"; ex.target = target.metadata.name; ex.instance = String(target.spec.providerID || "").split("/").pop();
+        target._sim.intr = { at: W.now, reclaimAt: W.now + 120, exp: ex.id };
+        s.queue.push({ at: W.now, kind: "SpotInterruptionKind", node: target.metadata.name, instance: ex.instance });
+        if (tpl.dryPool) s.ice[`${tpl.dryPool}/spot`] = W.now + 300;
+        const svcs = E.list(c, "Service").filter(sv => sv.spec.selector && sv.metadata.namespace !== "kube-system" && E.endpoints(W, c, sv).length).map(sv => sv.metadata.namespace + "/" + sv.metadata.name);
+        s.intr.push({ id: ex.id, node: target.metadata.name, at: W.now, svcs, outage: {}, closed: false });
+      }
+      if (ex.status === "running" && W.now - ex.at >= 122) { ex.status = "completed"; ex.end = W.now; }
+    });
+  }
+  function kpTaint(W, c, n) {
+    if ((n.spec.taints || []).some(t => t.key === "karpenter.sh/disrupted")) return;
+    n.spec.taints = (n.spec.taints || []).concat([{ key: "karpenter.sh/disrupted", effect: "NoSchedule" }]);
+    kpLog(W, c, "INFO", "node.termination", "tainted node", { Node: { name: n.metadata.name }, "taint.Key": "karpenter.sh/disrupted", "taint.Value": "", "taint.Effect": "NoSchedule" });
+  }
+  function kpInterruptions(W, c) {
+    const s = kpState(c);
+    s.queue = s.queue.filter(m => {
+      if (W.now - m.at < 2) return true; // SQS long polling
+      const n = E.find(c, "Node", m.node); if (!n) return false;
+      const nc = E.list(c, "NodeClaim").find(x => x.status.nodeName === n.metadata.name), L = n.metadata.labels || {};
+      kpLog(W, c, "INFO", "interruption", "initiating delete from interruption message", { queue: s.queueName || c.name, messageKind: m.kind, NodeClaim: { name: nc ? nc.metadata.name : "" }, action: "CordonAndDrain", Node: { name: n.metadata.name } });
+      E.event(W, c, n, "Warning", "SpotInterrupted", "Spot interruption warning was triggered", "karpenter");
+      if (nc) E.event(W, c, nc, "Warning", "SpotInterrupted", "Spot interruption warning was triggered", "karpenter");
+      E.event(W, c, n, "Warning", "TerminatingOnInterruption", "Interruption triggered termination for the Node", "karpenter");
+      s.unavail[`${L["node.kubernetes.io/instance-type"]}/spot/${L["topology.kubernetes.io/zone"]}`] = W.now + 180; // that spot pool is being reclaimed
+      const np = E.find(c, "NodePool", L["karpenter.sh/nodepool"]), pods = kpMovable(c, n);
+      if (np && pods.length) kpReplace(W, c, np, pods, "interruption");
+      n._sim.disrupting = "Interrupted"; n._sim.drainAt = W.now; kpTaint(W, c, n);
+      return false;
+    });
+  }
+  function kpTerminate(W, c, n, forced) {
+    const nc = E.list(c, "NodeClaim").find(z => z.status.nodeName === n.metadata.name);
+    E.list(c, "Pod").filter(p => p.spec.nodeName === n.metadata.name).forEach(p => E.del(c, p));
+    if (forced) E.event(W, c, n, "Warning", "InstanceTerminating", "Instance is terminating", "karpenter");
+    kpLog(W, c, "INFO", "node.termination", "deleted node", { Node: { name: n.metadata.name }, NodeClaim: { name: nc ? nc.metadata.name : "" } });
+    E.del(c, n);
+    if (nc) { E.del(c, nc); kpLog(W, c, "INFO", "nodeclaim.termination", "deleted nodeclaim", { NodeClaim: { name: nc.metadata.name }, Node: { name: n.metadata.name }, "provider-id": nc.status.providerID }); }
+  }
+  const kpPdbFor = (c, p) => E.list(c, "PodDisruptionBudget", p.metadata.namespace).find(b => E.labelsMatch(p.metadata.labels || {}, E.get(b, "spec.selector.matchLabels") || {}));
+  // nodes being replaced or interrupted: wait for the replacement, taint, evict (PDBs respected), delete
+  function kpProgress(W, c) {
+    const s = kpState(c);
+    E.list(c, "Node").forEach(n => {
+      const x = n._sim || {}, why = x.disrupting;
+      if (why !== "Interrupted" && why !== "Drifted") return;
+      if (x.intr && W.now >= x.intr.reclaimAt) { kpTerminate(W, c, n, true); return; } // EC2 takes the instance back, drained or not
+      if (x.waitFor) {
+        const cl = x.waitFor.map(nm => E.find(c, "NodeClaim", nm));
+        if (cl.some(z => !z)) { x.waitFor = null; x.disrupting = null; x.waitEv = 0; kpLog(W, c, "ERROR", "disruption", "failed to disrupt nodes", { reason: "drifted", error: "replacement nodeclaim failed to launch" }); return; }
+        if (!cl.every(z => z._sim.phase === "ready")) { if (!x.waitEv) { x.waitEv = 1; E.event(W, c, n, "Normal", "DisruptionWaitingReadiness", "Waiting on readiness to continue disruption", "karpenter"); } return; }
+        x.waitFor = null; x.drainAt = W.now; kpTaint(W, c, n);
+        E.event(W, c, n, "Normal", "DisruptionTerminating", "Disrupting Node: Drifted/Replace", "karpenter");
+      }
+      if (x.drainAt == null) return;
+      const pods = kpMovable(c, n); let waiting = 0;
+      pods.forEach(p => {
+        const pdb = kpPdbFor(c, p);
+        if (pdb && pdbAllowed(c, pdb) < 1) { waiting++; return; }
+        p.metadata.deletionTimestamp = W.now; E.event(W, c, p, "Normal", "Evicted", `Evicted pod: ${why}`, "karpenter");
       });
-      groups.forEach((pods, np) => {
-        const caps = capTypes(np), cap = caps.includes("spot") ? "spot" : "on-demand";
-        let todo = pods.slice();
-        while (todo.length) {
-          const cand = Object.entries(INSTANCES).filter(([nm, it]) => npRequirementsOK(np, it, nm) && todo.every(p => podFitsPool(p, np, it)));
-          const daemon = E.list(c, "DaemonSet").reduce((a, ds) => { const r = E.podRequests({ spec: ds.spec.template.spec }); a.cpu += r.cpu; a.mem += r.mem; return a; }, { cpu: 0, mem: 0 });
-          // bin-pack: the cheapest instance that holds as many of the pods as possible
-          let best = null;
-          cand.forEach(([nm, it]) => {
-            const a = alloc(it); let cpu = E.cpu(a.cpu) - daemon.cpu, mem = E.mem(a.memory) - daemon.mem; const take = [];
-            todo.forEach(p => { const r = E.podRequests(p); if (r.cpu <= cpu && r.mem <= mem) { cpu -= r.cpu; mem -= r.mem; take.push(p); } });
-            if (!take.length) return;
-            const price = cap === "spot" ? E.spotPrice(it) : it.od, per = price / take.length;
-            if (!best || take.length > best.take.length || (take.length === best.take.length && price < best.price)) best = { nm, it, take, price, per };
-          });
-          if (!best) { todo.forEach(p => { if (!p._sim.lastKP || W.now - p._sim.lastKP > 30) { p._sim.lastKP = W.now; E.event(W, c, p, "Warning", "FailedScheduling", `Failed to schedule pod, no instance type satisfied resources {"cpu":"${E.fmtCpu(E.podRequests(p).cpu)}","memory":"${E.fmtMem(E.podRequests(p).mem)}"} and requirements`, "karpenter"); } }); break; }
-          // NodePool limits
-          const lim = (np.spec.limits || {}), used = npUsage(c, np);
-          const inflight = E.list(c, "NodeClaim").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name && n._sim.phase !== "ready").reduce((a, n) => { const it = INSTANCES[n._sim.type]; a.cpu += it.cpu * 1000; a.mem += it.mem * 1024; return a; }, { cpu: 0, mem: 0 });
-          if ((lim.cpu && used.cpu + inflight.cpu + best.it.cpu * 1000 > E.cpu(lim.cpu)) || (lim.memory && used.mem + inflight.mem + best.it.mem * 1024 > E.mem(lim.memory))) {
-            if (!np._sim || W.now - (np._sim.lastLim || -99) > 30) { np._sim = np._sim || {}; np._sim.lastLim = W.now; E.event(W, c, np, "Warning", "LimitsExceeded", `all available instance types exceed limits for nodepool: "${np.metadata.name}"`, "karpenter"); best.take.forEach(p => E.event(W, c, p, "Warning", "FailedScheduling", `Failed to schedule pod, all available instance types exceed limits for nodepool: "${np.metadata.name}"`, "karpenter")); }
-            break;
-          }
-          const name = `${np.metadata.name}-${E.suffix(W, 5)}`;
-          const nc = { apiVersion: "karpenter.sh/v1", kind: "NodeClaim", metadata: { name, labels: { "karpenter.sh/nodepool": np.metadata.name, "node.kubernetes.io/instance-type": best.nm, "karpenter.sh/capacity-type": cap }, ownerReferences: [{ apiVersion: "karpenter.sh/v1", kind: "NodePool", name: np.metadata.name, uid: np.metadata.uid }] }, spec: { requirements: E.get(np, "spec.template.spec.requirements") || [], nodeClassRef: E.get(np, "spec.template.spec.nodeClassRef") }, status: { conditions: [] } };
-          E.put(W, c, nc); nc._sim = { phase: "launching", t: W.now, type: best.nm, cap, nodeName: `ip-10-0-${10 + E.list(c, "NodeClaim").length}-${Math.floor(W.rand() * 200) + 20}.eu-west-1.compute.internal`, price: best.price };
-          E.event(W, c, nc, "Normal", "Launched", `Status condition transitioned, Type: Launched, Status: True`, "karpenter");
-          best.take.forEach(p => { p._sim.nominated = name; E.event(W, c, p, "Normal", "Nominated", `Pod should schedule on: nodeclaim/${name}`, "karpenter"); });
-          todo = todo.filter(p => !best.take.includes(p));
-        }
-      });
+      if (waiting && (!x.lastPdb || W.now - x.lastPdb > 30)) { x.lastPdb = W.now; E.event(W, c, n, "Warning", "FailedDraining", `Failed to drain node, ${waiting} pods are waiting to be evicted`, "karpenter"); }
+      if (!E.list(c, "Pod").some(p => p.spec.nodeName === n.metadata.name && !isDaemon(p))) kpTerminate(W, c, n, false);
+    });
+    // lab bookkeeping: did a Service lose all its endpoints during an interruption?
+    s.intr.forEach(r => {
+      if (r.closed) return;
+      let allUp = true;
+      r.svcs.forEach(key => { const [ns, nm] = key.split("/"), sv = E.find(c, "Service", nm, ns); if (!sv) return; if (!E.endpoints(W, c, sv).length) { allUp = false; if (r.outage[nm] == null) r.outage[nm] = W.now; } });
+      if ((!E.find(c, "Node", r.node) && allUp) || W.now - r.at > 900) { r.closed = true; r.closedAt = W.now; }
+    });
+  }
+
+  // ---- drift ----
+  function kpDriftReason(c, nc, np) {
+    const ann = nc.metadata.annotations || {};
+    if (ann["karpenter.sh/nodepool-hash"] && ann["karpenter.sh/nodepool-hash"] !== kpPoolHash(np)) return "NodePoolDrifted";
+    const ncl = E.find(c, "EC2NodeClass", E.get(np, "spec.template.spec.nodeClassRef.name") || "default");
+    if (ncl) {
+      if (ann["karpenter.k8s.aws/ec2nodeclass-hash"] && ann["karpenter.k8s.aws/ec2nodeclass-hash"] !== kpClassHash(ncl)) return "NodeClassDrifted";
+      const ami = kpAmi(ncl); if (ami && nc.status.imageID && ami.id !== nc.status.imageID) return "AMIDrift";
+      if (nc._sim.sg && nc._sim.sg !== kpSgKey(ncl)) return "SecurityGroupDrift";
+      if (nc._sim.sn && nc._sim.sn !== kpSnKey(ncl)) return "SubnetDrift";
     }
-    // disruption: consolidation of empty or underused nodes, expiry, drift.
+    const n = E.find(c, "Node", nc.status.nodeName), L = n ? n.metadata.labels || {} : nc.metadata.labels || {};
+    if ((E.get(np, "spec.template.spec.requirements") || []).some(r => L[r.key] != null && !matchExpr(r, L))) return "RequirementsDrifted";
+    return null;
+  }
+  function kpBlocked(c, n, pods) {
+    if (kpDND(n)) return "node has karpenter.sh/do-not-disrupt";
+    const dnd = pods.find(kpDND); if (dnd) return `pod ${dnd.metadata.name} has "karpenter.sh/do-not-disrupt" annotation`;
+    return pdbBlocks(c, pods);
+  }
+  function kpDrift(W, c, pools) {
+    const s = kpState(c);
+    E.list(c, "NodeClaim").forEach(nc => {
+      if (!nc._sim || nc._sim.phase !== "ready") return;
+      const np = E.find(c, "NodePool", nc.metadata.labels["karpenter.sh/nodepool"]); if (!np) return;
+      const r = kpDriftReason(c, nc, np), had = (nc.status.conditions || []).find(x => x.type === "Drifted");
+      if (r && !had) {
+        nc.status.conditions.push({ type: "Drifted", status: "True", reason: r, message: "", lastTransitionTime: E.iso(W) });
+        const w = s.waves[s.waves.length - 1]; if (!w || w.done) s.waves.push({ at: W.now, reason: r, maxBusy: 0, replaced: 0, done: false });
+      } else if (r && had) had.reason = r;
+      else if (!r && had) nc.status.conditions = nc.status.conditions.filter(x => x.type !== "Drifted");
+    });
+    pools.forEach(np => {
+      E.list(c, "Node").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name && E.nodeReady(n) && !n._sim.disrupting).forEach(n => {
+        const nc = E.list(c, "NodeClaim").find(z => z.status.nodeName === n.metadata.name);
+        if (!nc || !(nc.status.conditions || []).some(x => x.type === "Drifted")) return;
+        const pods = kpMovable(c, n), blocked = kpBlocked(c, n, pods);
+        nc._sim.blocked = !!blocked;
+        if (blocked) { if (!n._sim.lastBlk || W.now - n._sim.lastBlk > 60) { n._sim.lastBlk = W.now; E.event(W, c, n, "Normal", "DisruptionBlocked", `Cannot disrupt Node: ${blocked}`, "karpenter"); } return; }
+        if (budgetBlocks(c, np, "Drifted", W)) return;
+        const L = n.metadata.labels, r = pods.length ? kpReplace(W, c, np, pods, "drift") : { names: [], made: [] };
+        if (r.stuck) { r.names.forEach(nm => { const z = E.find(c, "NodeClaim", nm); if (z) E.del(c, z); }); return; }
+        n._sim.disrupting = "Drifted"; n._sim.waitEv = 0;
+        if (r.names.length) n._sim.waitFor = r.names; else { n._sim.drainAt = W.now; kpTaint(W, c, n); }
+        const rc = r.made[0] ? r.made[0].nc._sim : null;
+        kpLog(W, c, "INFO", "disruption", "disrupting node(s)", { reason: "drifted", decision: rc ? "replace" : "delete", "disrupted-node-count": 1, "replacement-node-count": r.names.length, "pod-count": pods.length,
+          command: `drifted/${rc ? "replace" : "delete"}, terminating 1 nodes (${pods.length} pods) ${n.metadata.name}/${L["node.kubernetes.io/instance-type"]}/${L["karpenter.sh/capacity-type"]}${rc ? ` and replacing with ${rc.cap} node from types ${kpTypesStr(rc.types)}` : ""}` });
+        E.event(W, c, n, "Normal", rc ? "DisruptionLaunching" : "DisruptionTerminating", rc ? "Launching NodeClaim: Drifted/Replace" : "Disrupting Node: Drifted/Delete", "karpenter");
+        const w = s.waves[s.waves.length - 1]; if (w && !w.done) w.replaced++;
+      });
+    });
+    const w = s.waves[s.waves.length - 1];
+    if (w && !w.done) {
+      const busy = E.list(c, "Node").filter(n => (n._sim || {}).disrupting === "Drifted").length;
+      w.maxBusy = Math.max(w.maxBusy, busy);
+      const open = E.list(c, "NodeClaim").filter(nc => (nc.status.conditions || []).some(x => x.type === "Drifted") && !nc._sim.blocked).length;
+      if (!busy && !open) { w.done = true; w.doneAt = W.now; }
+    }
+  }
+
+  function karpenter(W, c, dt) {
+    kpClassStatus(W, c); kpSyncLogs(c);
+    const pools = E.list(c, "NodePool"); if (!pools.length) return;
+    kpLifecycle(W, c);
+    kpFis(W, c); kpInterruptions(W, c);
+    kpProvision(W, c, pools);
+    kpProgress(W, c);
+    kpDrift(W, c, pools);
+    // consolidation of empty or underused nodes.
     // Like the real controller, don't consolidate while the cluster is still settling (pods waiting, nodes launching).
     const settling = E.list(c, "Pod").some(p => !p.spec.nodeName && !p.metadata.deletionTimestamp) || E.list(c, "NodeClaim").some(x => x._sim.phase !== "ready");
     if (settling) return;
@@ -593,43 +969,69 @@
       const policy = dis.consolidationPolicy || "WhenEmptyOrUnderutilized";
       E.list(c, "Node").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name && E.nodeReady(n) && !n._sim.disrupting).forEach(n => {
         const pods = E.list(c, "Pod").filter(p => p.spec.nodeName === n.metadata.name && !p.metadata.deletionTimestamp);
-        const real = pods.filter(p => !(p.metadata.ownerReferences || []).some(r => r.kind === "DaemonSet"));
+        const real = pods.filter(p => !isDaemon(p));
         n._sim.since = real.length ? (n._sim.since && n._sim.podsKey === real.map(p => p.metadata.name).join() ? n._sim.since : W.now) : (n._sim.emptySince != null ? n._sim.emptySince : (n._sim.emptySince = W.now));
         if (real.length) { n._sim.emptySince = null; n._sim.podsKey = real.map(p => p.metadata.name).join(); }
-        const nodeDND = (n.metadata.annotations || {})["karpenter.sh/do-not-disrupt"] === "true";
-        const blocked = nodeDND ? "node has karpenter.sh/do-not-disrupt" : (real.find(p => (p.metadata.annotations || {})["karpenter.sh/do-not-disrupt"] === "true") ? `pod ${real.find(p => (p.metadata.annotations || {})["karpenter.sh/do-not-disrupt"] === "true").metadata.name} has "karpenter.sh/do-not-disrupt" annotation` : null) || pdbBlocks(c, real);
+        const blocked = kpBlocked(c, n, real);
         let reason = null;
         if (!real.length && W.now - n._sim.emptySince >= after) reason = "Empty";
         else if (policy === "WhenEmptyOrUnderutilized" && real.length && W.now - (n._sim.since || W.now) >= after && fitsElsewhere(c, n, real)) reason = "Underutilized";
         if (!reason) return;
-        if (budgetBlocks(c, np, reason)) return;
+        if (budgetBlocks(c, np, reason, W)) return;
         if (blocked) { if (!n._sim.lastBlk || W.now - n._sim.lastBlk > 60) { n._sim.lastBlk = W.now; E.event(W, c, n, "Normal", "DisruptionBlocked", `Cannot disrupt Node: ${blocked}`, "karpenter"); } return; }
         n._sim.disrupting = reason;
+        const L = n.metadata.labels;
+        kpLog(W, c, "INFO", "disruption", "disrupting node(s)", { reason: reason.toLowerCase(), decision: "delete", "disrupted-node-count": 1, "replacement-node-count": 0, "pod-count": real.length, command: `${reason.toLowerCase()}/delete, terminating 1 nodes (${real.length} pods) ${n.metadata.name}/${L["node.kubernetes.io/instance-type"]}/${L["karpenter.sh/capacity-type"]}` });
         E.event(W, c, n, "Normal", "DisruptionTerminating", `Disrupting Node: ${reason}/Delete`, "karpenter");
-        n.spec.taints = (n.spec.taints || []).concat([{ key: "karpenter.sh/disrupted", effect: "NoSchedule" }]);
+        kpTaint(W, c, n);
         real.forEach(p => { p.metadata.deletionTimestamp = W.now; E.event(W, c, p, "Normal", "Evicted", "Evicted pod: Underutilized", "karpenter"); });
         n._sim.goneAt = W.now + 8;
       });
-      E.list(c, "Node").filter(n => n._sim && n._sim.goneAt && W.now >= n._sim.goneAt).forEach(n => {
-        E.list(c, "Pod").filter(p => p.spec.nodeName === n.metadata.name).forEach(p => E.del(c, p));
-        const nc = E.list(c, "NodeClaim").find(x => x.status.nodeName === n.metadata.name); if (nc) E.del(c, nc);
-        E.del(c, n);
-      });
+      E.list(c, "Node").filter(n => n._sim && n._sim.goneAt && W.now >= n._sim.goneAt).forEach(n => kpTerminate(W, c, n, false));
     });
   }
   function setCondNC(nc, type) { nc.status.conditions = (nc.status.conditions || []).filter(x => x.type !== type).concat([{ type, status: "True" }]); }
   function durSec(s) { const m = String(s).match(/^(\d+)(s|m|h)?$/); if (!m) return 0; return +m[1] * ({ s: 1, m: 60, h: 3600 }[m[2] || "s"]); }
   E.durSec = durSec;
+  const kpDur = (s) => { let t = 0; String(s || "").replace(/(\d+(?:\.\d+)?)(h|m|s)/g, (m0, n, u) => { t += +n * ({ h: 3600, m: 60, s: 1 }[u]); return m0; }); return t; };
   function fitsElsewhere(c, node, pods) {
     const others = E.list(c, "Node").filter(n => n !== node && E.nodeReady(n) && !n.spec.unschedulable && !(n._sim || {}).disrupting);
     const free = others.map(n => { const u = E.nodeUsed(c, n), a = n.status.allocatable; return { n, cpu: E.cpu(a.cpu) - u.cpu, mem: E.mem(a.memory) - u.mem }; });
     return pods.every(p => { const r = E.podRequests(p); const f = free.find(x => x.cpu >= r.cpu && x.mem >= r.mem && !E.whyNot(c, Object.assign({}, p, { spec: Object.assign({}, p.spec, { nodeName: undefined }) }), x.n) ); if (!f) return false; f.cpu -= r.cpu; f.mem -= r.mem; return true; });
   }
-  function budgetBlocks(c, np, reason) {
+  // budgets: cron "schedule" (UTC) + "duration" make a window; percentages round up, like the real controller
+  function kpCronMatch(expr, d) {
+    const macro = { "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *", "@monthly": "0 0 1 * *", "@weekly": "0 0 * * 0", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@hourly": "0 * * * *" };
+    const f = String(macro[expr] || expr).trim().split(/\s+/); if (f.length !== 5) return false;
+    const NM = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const num = (x) => NM[String(x).toLowerCase()] != null ? NM[String(x).toLowerCase()] : parseInt(x, 10);
+    const ok = (field, v, max) => field.split(",").some(part => { const [rng, st] = part.split("/"), step = st ? +st : 1; let lo, hi; if (rng === "*") { lo = 0; hi = max; } else if (rng.includes("-")) { [lo, hi] = rng.split("-").map(num); } else { lo = hi = num(rng); if (st) hi = max; } return v >= lo && v <= hi && (v - lo) % step === 0; });
+    const dow = d.getUTCDay();
+    return ok(f[0], d.getUTCMinutes(), 59) && ok(f[1], d.getUTCHours(), 23) && ok(f[2], d.getUTCDate(), 31) && ok(f[3], d.getUTCMonth() + 1, 12) && (ok(f[4], dow, 7) || (dow === 0 && ok(f[4], 7, 7)));
+  }
+  function kpCronActive(W, sched, dur) {
+    const sec = Math.min(kpDur(dur), 7 * 86400); if (!sec || !sched) return false;
+    const now = E.wall(W).getTime(), start = Math.floor(now / 60000) * 60000;
+    for (let t = start; t > now - sec * 1000 - 60000; t -= 60000) if (kpCronMatch(sched, new Date(t))) return now < t + sec * 1000;
+    return false;
+  }
+  E.kpCronActive = kpCronActive;
+  function kpAllowed(c, np, reason, W) {
     const b = E.get(np, "spec.disruption.budgets") || [{ nodes: "10%" }];
     const total = E.list(c, "Node").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name).length;
+    let allowed = Infinity;
+    b.forEach(x => {
+      if (x.reasons && !x.reasons.includes(reason)) return;
+      if (x.schedule && !(W && kpCronActive(W, x.schedule, x.duration))) return;
+      const v = String(x.nodes == null ? "10%" : x.nodes), n = v.endsWith("%") ? Math.ceil(total * parseInt(v, 10) / 100) : parseInt(v, 10);
+      if (!isNaN(n)) allowed = Math.min(allowed, n);
+    });
+    return allowed;
+  }
+  E.kpAllowed = kpAllowed;
+  function budgetBlocks(c, np, reason, W) {
     const busy = E.list(c, "Node").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === np.metadata.name && (n._sim || {}).disrupting).length;
-    return b.some(x => { if (x.reasons && !x.reasons.includes(reason)) return false; const v = String(x.nodes); const allowed = v.endsWith("%") ? Math.max(v === "0%" ? 0 : 1, Math.floor(total * parseInt(v, 10) / 100)) : +v; return busy >= allowed; });
+    return busy >= kpAllowed(c, np, reason, W);
   }
   function pdbBlocks(c, pods) {
     for (const pdb of E.list(c, "PodDisruptionBudget")) {
@@ -649,6 +1051,76 @@
   }
   E.pdbAllowed = pdbAllowed;
   E.k8sHooks.push(karpenter);
+
+  // kubectl describe for the Karpenter kinds: spec, then status (conditions show Drifted, AMIsReady...)
+  E.describeExt = E.describeExt || {};
+  E.describeExt.NodeClaim = (W, c, o) => ["Spec:", E.yaml.dump(o.spec || {}, 2).replace(/\n$/, ""), "Status:", E.yaml.dump(o.status || {}, 2).replace(/\n$/, "")].join("\n");
+  E.describeExt.EC2NodeClass = E.describeExt.NodeClaim;
+  E.kpGetRow = (W, c, o, wide) => {
+    const dr = (o.status.conditions || []).find(x => x.type === "Drifted");
+    return [o.metadata.name, o._sim.type, o._sim.cap, o._sim.zone || "eu-west-1a", o.status.nodeName || "", o._sim.phase === "ready" ? "True" : "Unknown", E.age(W.now - o.metadata.creationTimestamp)]
+      .concat(wide ? [o.status.imageID || "", o.status.providerID || "", o.metadata.labels["karpenter.sh/nodepool"], E.get(o, "spec.nodeClassRef.name") || "default", dr ? dr.status : ""] : []);
+  };
+
+  // aws fis / aws sqs for the game-day labs (wraps whatever aws command another plugin brings)
+  function kpAwsFis(W, a) {
+    const F = W.fis, op = a[2], { f } = E.flags(a.slice(3), ["experiment-template-id", "id", "output", "query", "region", "queue-url", "attribute-names", "queue-name-prefix"]);
+    const out = (v) => JSON.stringify(v, null, 4), er = (m, code) => ({ err: true, code: code || 254, out: m });
+    const arn = (k, id) => `arn:aws:fis:eu-west-1:111122223333:${k}/${id}`, role = "arn:aws:iam::111122223333:role/fis-gameday";
+    const tplDoc = (t) => ({ id: t.id, arn: arn("experiment-template", t.id), description: t.description, targets: { SpotInstances: { resourceType: "aws:ec2:spot-instance", resourceTags: { "karpenter.sh/nodepool": t.nodepool || "default" }, filters: [{ path: "State.Name", values: ["running"] }], selectionMode: "COUNT(1)" } }, actions: { interrupt: { actionId: "aws:ec2:send-spot-instance-interruptions", parameters: { durationBeforeInterruption: "PT2M" }, targets: { SpotInstances: "SpotInstances" } } }, stopConditions: [{ source: "none" }], creationTime: "2026-12-01T10:12:44.218000+00:00", lastUpdateTime: "2026-12-01T10:12:44.218000+00:00", roleArn: role, tags: { Name: t.name } });
+    const exDoc = (x) => { const st = { initiating: "Experiment is initiating.", running: "Experiment is running.", completed: "Experiment completed.", failed: x.reason || "Experiment failed." }; return { id: x.id, arn: arn("experiment", x.id), experimentTemplateId: x.tpl, roleArn: role, state: { status: x.status, reason: st[x.status] }, targets: { SpotInstances: { resourceType: "aws:ec2:spot-instance", resourceArns: x.instance ? [`arn:aws:ec2:eu-west-1:111122223333:instance/${x.instance}`] : [], selectionMode: "COUNT(1)" } }, actions: { interrupt: { actionId: "aws:ec2:send-spot-instance-interruptions", parameters: { durationBeforeInterruption: "PT2M" }, state: { status: x.status === "completed" ? "completed" : x.status === "failed" ? "failed" : x.status === "running" ? "running" : "pending", reason: x.status === "running" ? "Interruption notice sent; waiting for durationBeforeInterruption." : x.status === "completed" ? "Action was completed." : "Initial state" } } }, startTime: E.wall(W, x.at).toISOString().replace("Z", "+00:00"), endTime: x.end != null ? E.wall(W, x.end).toISOString().replace("Z", "+00:00") : undefined, tags: {} }; };
+    if (op === "list-experiment-templates") return out({ experimentTemplates: F.templates.map(t => ({ id: t.id, arn: arn("experiment-template", t.id), description: t.description, creationTime: "2026-12-01T10:12:44.218000+00:00", lastUpdateTime: "2026-12-01T10:12:44.218000+00:00", tags: { Name: t.name } })) });
+    if (op === "get-experiment-template") { const t = F.templates.find(x => x.id === f.id); return t ? out({ experimentTemplate: tplDoc(t) }) : er(`\nAn error occurred (ResourceNotFoundException) when calling the GetExperimentTemplate operation: Experiment template not found.`); }
+    if (op === "start-experiment") {
+      const id = f["experiment-template-id"]; if (!id || id === true) return er("usage: aws [options] <command> <subcommand> [<subcommand> ...] [parameters]\naws: error: the following arguments are required: --experiment-template-id", 252);
+      const t = F.templates.find(x => x.id === id); if (!t) return er(`\nAn error occurred (ResourceNotFoundException) when calling the StartExperiment operation: Experiment template not found.`);
+      const x = { id: "EXP" + E.hash("exp" + W.now + F.exps.length, 14).toUpperCase().replace(/[^A-Z0-9]/g, "Q").slice(0, 14).replace(/(.)(.)/g, (m, p, q) => p + q.toLowerCase()), tpl: id, at: W.now, status: "initiating" };
+      F.exps.push(x); return out({ experiment: exDoc(x) });
+    }
+    if (op === "get-experiment") { const x = F.exps.find(e => e.id === f.id); return x ? out({ experiment: exDoc(x) }) : er(`\nAn error occurred (ResourceNotFoundException) when calling the GetExperiment operation: Experiment not found.`); }
+    if (op === "list-experiments") return out({ experiments: F.exps.map(x => { const d = exDoc(x); return { id: d.id, arn: d.arn, experimentTemplateId: d.experimentTemplateId, state: d.state, creationTime: d.startTime, tags: {} }; }) });
+    return er("usage: aws fis <command>\nThis lab simulates: list-experiment-templates, get-experiment-template --id <id>, start-experiment --experiment-template-id <id>, get-experiment --id <id>, list-experiments", 252);
+  }
+  function kpAwsSqs(W, a) {
+    const c = W.clusters[W.fis.cluster], s = kpState(c), op = a[2], url = `https://sqs.eu-west-1.amazonaws.com/111122223333/${s.queueName || c.name}`;
+    if (op === "list-queues") return JSON.stringify({ QueueUrls: [url] }, null, 4);
+    if (op === "get-queue-attributes") return JSON.stringify({ Attributes: { ApproximateNumberOfMessages: String(s.queue.length), ApproximateNumberOfMessagesNotVisible: "0", MessageRetentionPeriod: "300", QueueArn: `arn:aws:sqs:eu-west-1:111122223333:${s.queueName || c.name}` } }, null, 4);
+    return { err: true, code: 252, out: "usage: aws sqs <command>\nThis lab simulates: list-queues, get-queue-attributes --queue-url <url> --attribute-names All" };
+  }
+  E.inits.push(function () {
+    if (E._kpAws) return; E._kpAws = true;
+    const prev = E.cmds.aws;
+    E.cmds.aws = function (a, ctx) {
+      const W = ctx.W;
+      if (W.fis && a[1] === "fis") return kpAwsFis(W, a);
+      if (W.fis && a[1] === "sqs") return kpAwsSqs(W, a);
+      return prev ? prev(a, ctx) : { err: true, code: 253, out: "\nUnable to locate credentials. You can configure credentials by running \"aws configure\"." };
+    };
+  });
+  // task-check helpers: Q.karp
+  E.queryExt.push(function (Q, W) {
+    const cl = () => E.cluster(W) || Object.values(W.clusters || {})[0];
+    const st = () => { const c = cl(); return c ? kpState(c) : { log: [], intr: [], waves: [], iceSeen: [], unavail: {}, ice: {} }; };
+    Q.karp = {
+      state: st,
+      intr: (i) => st().intr[i],
+      wave: () => { const w = st().waves; return w[w.length - 1]; },
+      ice: () => st().iceSeen,
+      logs: (re) => st().log.filter(l => re.test(l)),
+      after: (t, re) => t != null && W.hist.some(h => h.at >= t && re.test(h.cmd)),
+      allowed: (pool, reason) => { const c = cl(), np = c && E.find(c, "NodePool", pool || "default"); return np ? kpAllowed(c, np, reason || "Drifted", W) : null; },
+      drifted: () => { const c = cl(); return c ? E.list(c, "NodeClaim").filter(nc => (nc.status.conditions || []).some(x => x.type === "Drifted")) : []; },
+      nodeOf: (pod) => { const c = cl(); return c && pod && pod.spec.nodeName ? E.find(c, "Node", pod.spec.nodeName) : null; },
+      fis: () => (W.fis || { exps: [] }).exps
+    };
+  });
+  // teacher's notes for the Karpenter commands
+  E.explain.unshift(function (argv) {
+    const N = (key, en, he) => ({ key, en, he }), k = argv[0] === "kubectl" || argv[0] === "k", line = argv.join(" ");
+    if (argv[0] === "aws" && argv[1] === "fis" && argv[2] === "start-experiment") return N("kp-fis", "AWS FIS sends the instance a real <b>spot interruption notice</b> (2 minutes). EC2 puts it on EventBridge, a rule drops it into Karpenter's <b>SQS interruption queue</b>, and Karpenter reacts within seconds. Without the queue (<code>settings.interruptionQueue</code>), Karpenter never hears about it and the node just vanishes.", "AWS FIS שולח ל-instance <b>התראת spot interruption</b> אמיתית (2 דקות). EC2 שם אותה ב-EventBridge, חוק מעביר אותה ל-<b>SQS interruption queue</b> של Karpenter, ו-Karpenter מגיב תוך שניות. בלי התור (<code>settings.interruptionQueue</code>) הוא לא שומע על זה, וה-node פשוט נעלם.");
+    if (k && argv[1] === "logs" && /karpenter/.test(line)) return N("kp-logs", "Karpenter logs one JSON object per line. Filter by <b>message</b> (<code>disrupting node(s)</code>, <code>created nodeclaim</code>, <code>could not schedule pod</code>) and by <b>level</b> (<code>ERROR</code>). With jq: <code>... | jq -r 'select(.level==\"ERROR\") | .message'</code>.", "Karpenter כותב אובייקט JSON אחד בכל שורה. סנן לפי <b>message</b> (<code>disrupting node(s)</code>, <code>created nodeclaim</code>, <code>could not schedule pod</code>) ולפי <b>level</b> (<code>ERROR</code>). עם jq: <code>... | jq -r 'select(.level==\"ERROR\") | .message'</code>.");
+    if (k && argv[1] === "get" && /^nodeclaims?$/.test(argv[2] || "") && /wide/.test(line)) return N("kp-wide", "<b>-o wide</b> adds IMAGEID, the instance ID, the NodePool, the NodeClass and <b>DRIFTED</b>. A NodeClaim marked Drifted no longer matches its NodePool or EC2NodeClass; Karpenter will replace it as fast as the disruption budget allows.", "<b>-o wide</b> מוסיף IMAGEID, את ה-instance ID, את ה-NodePool, את ה-NodeClass ואת <b>DRIFTED</b>. NodeClaim שמסומן Drifted כבר לא תואם ל-NodePool או ל-EC2NodeClass שלו; Karpenter יחליף אותו כמה שה-disruption budget מרשה.");
+  });
 
   // ---------------- NetworkPolicy ----------------
   function peerOK(c, peer, fromPod, toNs) {
@@ -749,7 +1221,7 @@
   });
 
   // ---------------- kubectl ----------------
-  const TV = ["n", "namespace", "o", "output", "l", "selector", "f", "filename", "image", "replicas", "port", "target-port", "type", "name", "c", "container", "tail", "since", "from-literal", "from-file", "from-env-file", "to-revision", "p", "patch", "context", "cluster", "user", "sort-by", "field-selector", "env", "restart", "overrides", "grace-period", "timeout", "for", "request-timeout", "protocol", "cpu-percent", "min", "max", "docker-server", "docker-username", "docker-password", "type", "kustomize", "k", "labels", "command", "dry-run", "show-kind", "subresource", "selector", "address", "key", "cert", "values", "raw", "as", "as-group", "serviceaccount", "clusterrole", "role", "verb", "resource", "resource-name", "hard", "group", "duration", "types", "tcp"];
+  const TV = ["n", "namespace", "o", "output", "l", "selector", "f", "filename", "image", "replicas", "port", "target-port", "type", "name", "c", "container", "tail", "since", "from-literal", "from-file", "from-env-file", "to-revision", "p", "patch", "context", "cluster", "user", "sort-by", "field-selector", "env", "restart", "overrides", "grace-period", "timeout", "for", "request-timeout", "protocol", "cpu-percent", "min", "max", "docker-server", "docker-username", "docker-password", "type", "kustomize", "k", "labels", "command", "dry-run", "show-kind", "subresource", "selector", "address", "key", "cert", "values", "raw", "as", "as-group", "serviceaccount", "clusterrole", "role", "verb", "resource", "resource-name", "hard", "group", "duration", "types", "tcp", "L", "label-columns"];
   const err = (msg) => ({ err: true, out: msg });
   function nsFlag(W, f) { return f.$one("n", "namespace") || E.nsOf(W); }
   function kubeReach(W) {
@@ -811,16 +1283,17 @@
         rows = objs.map(o => [o.metadata.name, E.get(o, "spec.template.spec.nodeClassRef.name") || "default", E.list(c, "Node").filter(n => n.metadata.labels["karpenter.sh/nodepool"] === o.metadata.name).length, E.get(o, "spec.template.spec.nodeClassRef.name") && !E.find(c, "EC2NodeClass", E.get(o, "spec.template.spec.nodeClassRef.name")) ? "False" : "True", age(o)]);
         break;
       case "NodeClaim":
-        head = ["NAME", "TYPE", "CAPACITY", "ZONE", "NODE", "READY", "AGE"];
-        rows = objs.map(o => [o.metadata.name, o._sim.type, o._sim.cap, "eu-west-1a", o.status.nodeName || "", o._sim.phase === "ready" ? "True" : "Unknown", age(o)]);
+        head = ["NAME", "TYPE", "CAPACITY", "ZONE", "NODE", "READY", "AGE"].concat(wide ? ["IMAGEID", "ID", "NODEPOOL", "NODECLASS", "DRIFTED"] : []);
+        rows = objs.map(o => E.kpGetRow(W, c, o, wide));
         break;
-      case "EC2NodeClass": head = ["NAME", "READY", "AGE"]; rows = objs.map(o => [o.metadata.name, "True", age(o)]); break;
+      case "EC2NodeClass": head = ["NAME", "READY", "AGE"]; rows = objs.map(o => [o.metadata.name, ((E.get(o, "status.conditions") || []).find(x => x.type === "Ready") || { status: "True" }).status, age(o)]); break;
       case "Event": return eventsTable(W, objs, showNs);
       default:
         if (d.kind === "Application" && E.argoRow) { head = nsH.concat(["NAME", "SYNC STATUS", "HEALTH STATUS"]); rows = objs.map(o => nsCol(o).concat(E.argoRow(W, c, o))); break; }
         head = nsH.concat(["NAME", "AGE"]); rows = objs.map(o => nsCol(o).concat([o.metadata.name, age(o)]));
     }
     if (showLabels) { head = head.concat(["LABELS"]); rows = rows.map((r, i) => r.concat([Object.entries(objs[i].metadata.labels || {}).map(([k, v]) => k + "=" + v).join(",") || "<none>"])); }
+    if (E._lcols) { head = head.concat(E._lcols.map(k => k.split("/").pop().toUpperCase())); rows = rows.map((r, i) => r.concat(E._lcols.map(k => (objs[i].metadata.labels || {})[k] || ""))); }
     return E.table(head, rows);
   }
   function eventsTable(W, evs, showNs) {
@@ -1265,7 +1738,8 @@
         if (sortBy) { const ys = objs.map(ob => Object.assign(asYaml(W, ob), { __o: ob })); const r = sortObjs(ys, sortBy); if (r) return r; objs = ys.map(y => y.__o); }
         const fo = formatOut(W, d, objs, o, tg, _, (ob) => asYaml(W, ob)); if (fo != null) { if (fo.err) return fo; outs.push(fo); continue; }
         if (!objs.length) { outs.push(d.nsd && !allNs ? `No resources found in ${ns} namespace.` : "No resources found"); continue; }
-        const t = rowsFor(W, c, d, objs, o === "wide", allNs && d.nsd, f["show-labels"]);
+        const lcols = [].concat(f.L || [], f["label-columns"] || []).filter(v => typeof v === "string").flatMap(v => v.split(",")).filter(Boolean);
+        E._lcols = lcols.length ? lcols : null; let t; try { t = rowsFor(W, c, d, objs, o === "wide", allNs && d.nsd, f["show-labels"]); } finally { E._lcols = null; }
         outs.push(kinds.length > 1 ? t.split("\n").map((l, i) => i === 0 ? l : l.replace(/^(\S+)/, m => (d.kind === "Pod" ? "pod/" : d.kind === "Service" ? "service/" : d.kind === "Deployment" ? "deployment.apps/" : d.kind === "ReplicaSet" ? "replicaset.apps/" : d.plural + "/") + m)).join("\n") : t);
       }
       return outs.join("\n\n");
@@ -1953,6 +2427,7 @@
     else if (d.kind === "ResourceQuota") { head = nsH.concat(["NAME", "AGE", "REQUEST", "LIMIT"]); rows = objs.map(o => nsC(o).concat([o.metadata.name, age(o)], quotaCols(c, o))); }
     else return rows0(W, c, d, objs, wide, showNs, showLabels);
     if (showLabels) { head = head.concat(["LABELS"]); rows = rows.map((r, i) => r.concat([Object.entries(objs[i].metadata.labels || {}).map(([k, v]) => k + "=" + v).join(",") || "<none>"])); }
+    if (E._lcols) { head = head.concat(E._lcols.map(k => k.split("/").pop().toUpperCase())); rows = rows.map((r, i) => r.concat(E._lcols.map(k => (objs[i].metadata.labels || {})[k] || ""))); }
     return E.table(head, rows);
   }; }
 

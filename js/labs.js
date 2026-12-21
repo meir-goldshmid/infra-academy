@@ -12,7 +12,7 @@
   const TOPICS = [
     ["setup", "🧰", "Setup & access", "Setup וגישה"], ["docker", "🐳", "Docker", "Docker"], ["k8s", "☸", "Kubernetes & pods", "Kubernetes ו-Pod-ים"],
     ["config", "🗝", "Config & secrets", "Config ו-Secrets"], ["net", "🌐", "Networking", "רשתות"], ["helm", "⎈", "Helm", "Helm"],
-    ["gitops", "🔁", "GitOps & Argo", "GitOps ו-Argo"], ["karpenter", "🪂", "Karpenter & capacity", "Karpenter וקיבולת"],
+    ["gitops", "🔁", "GitOps & Argo", "GitOps ו-Argo"], ["karpenter", "🪂", "Karpenter & capacity", "Karpenter וקיבולת"], ["cilium", "🐝", "Cilium & eBPF", "Cilium ו-eBPF"],
     ["cluster", "🧠", "Control plane & etcd", "Control plane ו-etcd"], ["terraform", "🏗", "Terraform", "Terraform"], ["bicep", "💪", "Bicep & ARM", "Bicep ו-ARM"],
     ["python", "🐍", "Python", "Python"], ["go", "🐹", "Go", "Go"], ["sre", "🚨", "Senior SRE gauntlet", "מסלול SRE בכיר"]
   ];

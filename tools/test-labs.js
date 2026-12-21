@@ -20,7 +20,7 @@ const labs = I.labs || [];
 const only = process.argv[2];
 const errors = [];
 const LEVELS = [1, 2, 3, 4];
-const TOPICS = ["docker", "k8s", "config", "net", "helm", "gitops", "karpenter", "setup", "cluster", "terraform", "bicep", "python", "go", "sre"];
+const TOPICS = ["docker", "k8s", "config", "net", "helm", "gitops", "karpenter", "setup", "cluster", "terraform", "bicep", "python", "go", "sre", "cilium"];
 const bi = (o, w) => { if (!o || typeof o.en !== "string" || typeof o.he !== "string" || !o.en.trim() || !o.he.trim()) errors.push(`${w}: missing bilingual {en,he}`); };
 const lessonIds = new Set((I.lessons || []).map(l => l.id));
 const ids = new Set();
