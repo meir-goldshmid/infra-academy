@@ -532,6 +532,7 @@ INFRA.lessonTags = {
   "ai-neoclouds": ["gpu","hardware","cost","ai-llm"],
   "career-recruiter-screen": ["interview","leadership","reliability"],
   "ai-build-llm-tool-interview": ["ai-agents","ai-llm","interview","observability","ai-security"],
+  "k8s-interview-rapid-fire": ["kubernetes","interview","debugging","autoscaling","iam","gpu"],
   "cloud-cross-tenant": ["azure","aws","gcp","iam","multi-tenancy","security"],
   "azure-hybrid-onprem": ["networking","azure","dns","reliability","isolation","backup-dr"],
   "saas-private-connectivity": ["networking","aws","azure","load-balancing","multi-tenancy","iam","gcp"],

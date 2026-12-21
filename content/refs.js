@@ -3211,3 +3211,10 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}
   ]
 });
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "k8s-interview-rapid-fire": [
+    {"t":"Kubernetes docs: Debug Pods","u":"https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/"},
+    {"t":"Kubernetes docs: Configure Liveness, Readiness and Startup Probes","u":"https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"},
+    {"t":"Kubernetes docs: Pod Quality of Service Classes","u":"https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/"}
+  ]
+});

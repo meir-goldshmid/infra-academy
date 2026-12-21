@@ -319,6 +319,7 @@ INFRA.lessonDates = {
   "k8s-helm-gitops":"2026-11-17",
   "k8s-hpa-deep":"2026-11-18",
   "k8s-ingress-certs-dns":"2026-11-18",
+  "k8s-interview-rapid-fire":"2026-12-21",
   "k8s-jobs-cronjobs":"2026-11-18",
   "k8s-keda":"2026-11-18",
   "k8s-kubectl-power-tips":"2026-11-18",

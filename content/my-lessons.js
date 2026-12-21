@@ -6257,3 +6257,169 @@ INFRA.glossary.push(
   { term: "Pydantic AI", track: "ai", lesson: "ai-build-llm-tool-interview", def: { en: "A Python agent framework built on Pydantic: typed tools, validated structured output and dependency injection.", he: "Framework ל-agents ב-Python שבנוי על Pydantic: tools עם types, פלט מובנה עם ולידציה ו-dependency injection." } },
   { term: "Shadow mode", track: "ai", lesson: "ai-build-llm-tool-interview", def: { en: "Running a new tool on real traffic while its output goes only to a private place for review, so it can be judged before users rely on it.", he: "הרצה של כלי חדש על traffic אמיתי כשהפלט שלו הולך רק למקום פרטי לבדיקה, כדי לשפוט אותו לפני שמשתמשים סומכים עליו." } }
 );
+
+INFRA.lessons.push({
+  id: "k8s-interview-rapid-fire",
+  track: "kubernetes",
+  order: 154,
+  icon: "⏱",
+  level: 2,
+  minutes: 15,
+  title: {
+    en: "Kubernetes Interview Rapid-Fire: 20 Questions, 30-Second Answers",
+    he: "Kubernetes בראיון: 20 שאלות, תשובות של 30 שניות"
+  },
+  tldr: {
+    en: "Twenty questions that come up in almost every Kubernetes interview, each with a two-to-three sentence answer you can say aloud, plus a link to the full lesson. Answer the core, give one real example, stop, and let the interviewer dig.",
+    he: "עשרים שאלות שעולות כמעט בכל ראיון Kubernetes, ולכל אחת תשובה של שניים-שלושה משפטים שאפשר להגיד בקול, עם קישור לשיעור המלא. עונים על העיקר, נותנים דוגמה אמיתית אחת, עוצרים, ונותנים למראיין לחפור."
+  },
+  analogy: {
+    en: "An elevator pitch for every concept. The interviewer opens a door; you show the room in one sentence and wait to be invited in. Talking for five minutes on the first question leaves no time for the questions that decide the hire.",
+    he: "Elevator pitch לכל מושג. המראיין פותח דלת, ואתה מראה את החדר במשפט אחד ומחכה שיזמינו אותך פנימה. חמש דקות על השאלה הראשונה לא משאירות זמן לשאלות שמכריעות את הגיוס."
+  },
+  sections: [
+    {
+      h: { en: "Architecture and lifecycle", he: "ארכיטקטורה ומחזור חיים" },
+      body: {
+        en: `<p><strong>1. What are the main components?</strong> The control plane: API server, etcd, scheduler, controller manager. Each node: kubelet, a container runtime such as containerd, and kube-proxy or a CNI for Service routing. On a managed service (AKS, EKS, GKE) the provider runs the control plane. <a href="#/lesson/k8s-architecture">Full lesson</a></p>
+<p><strong>2. What happens when you <code>kubectl apply</code> a Deployment?</strong> The API server validates and stores it in etcd. The Deployment controller creates a ReplicaSet, which creates Pods; the scheduler picks a node for each; the kubelet pulls the image and starts containers. When readiness passes, the Pod joins the Service endpoints. <a href="#/lesson/flow-k8s-pod-lifecycle">Full lesson</a></p>
+<p><strong>3. What is etcd, and why does it matter?</strong> The consistent key-value store holding all cluster state, replicated with Raft. It needs a quorum, so 3 or 5 members, and regular backups. Slow etcd means a slow or stuck control plane. <a href="#/lesson/k8s-etcd-apf">Full lesson</a></p>
+<p><strong>4. Deployment vs StatefulSet vs DaemonSet?</strong> Deployment: stateless replicas. StatefulSet: stable names, ordered rollout, one volume per Pod, for databases. DaemonSet: one Pod per node, for agents like log collectors or the GPU device plugin. <a href="#/lesson/k8s-storage">Full lesson</a></p>`,
+        he: `<p><strong>1. מה הרכיבים העיקריים?</strong> ב-control plane: ה-API server, etcd, ה-scheduler וה-controller manager. בכל node: ה-kubelet, container runtime כמו containerd, ו-kube-proxy או CNI שמנתבים את ה-Services. בשירות מנוהל (AKS, EKS, GKE) הספק מפעיל את ה-control plane. <a href="#/lesson/k8s-architecture">לשיעור המלא</a></p>
+<p><strong>2. מה קורה כשמריצים <code>kubectl apply</code> על Deployment חדש?</strong> ה-API server בודק אותו ושומר ב-etcd. ה-controller של ה-Deployment יוצר ReplicaSet, והוא יוצר Pods. ה-scheduler בוחר node לכל Pod, וה-kubelet מושך את ה-image ומפעיל את ה-containers. כשה-readiness עובר, ה-Pod נכנס ל-endpoints של ה-Service. <a href="#/lesson/flow-k8s-pod-lifecycle">לשיעור המלא</a></p>
+<p><strong>3. מה זה etcd, ולמה זה חשוב?</strong> מאגר key-value עקבי שמחזיק את כל המצב של ה-cluster, ומשוכפל עם Raft. הוא צריך quorum, ולכן 3 או 5 חברים, וגיבויים קבועים. כש-etcd איטי, כל ה-control plane איטי או תקוע. <a href="#/lesson/k8s-etcd-apf">לשיעור המלא</a></p>
+<p><strong>4. מה ההבדל בין Deployment, StatefulSet ו-DaemonSet, ומתי משתמשים בכל אחד?</strong> ה-Deployment הוא לרפליקות בלי state. ה-StatefulSet נותן שמות קבועים, rollout לפי סדר ו-volume לכל Pod, למסדי נתונים. ה-DaemonSet מריץ Pod אחד על כל node, ל-agents כמו איסוף לוגים או ה-device plugin של GPU. <a href="#/lesson/k8s-storage">לשיעור המלא</a></p>`
+      }
+    },
+    {
+      h: { en: "Troubleshooting", he: "Troubleshooting" },
+      body: {
+        en: `<p><strong>5. A Pod is in CrashLoopBackOff.</strong> <code>kubectl describe</code> and <code>kubectl logs --previous</code> to see why the last container died. Exit code 137 is a kill, often OOMKilled; 1 is usually the app. Then config, secrets, probes and the last change; roll back if a deploy caused it. <a href="#/lesson/k8s-debugging">Full lesson</a></p>
+<p><strong>6. A Pod is OOMKilled.</strong> Check memory over time: a real leak or a limit too low for normal load? If the usage is legitimate, raise request and limit; if it is a leak, fix the code while the limit protects the node. <a href="#/lesson/k8s-resources">Full lesson</a></p>
+<p><strong>7. A Pod is stuck in Pending.</strong> The scheduler can't place it: not enough CPU or memory, a taint without a toleration, affinity or a selector that matches nothing, or a PVC that won't bind. The events in <code>kubectl describe</code> say exactly which. <a href="#/lesson/k8s-scheduling">Full lesson</a></p>
+<p><strong>8. Service A can't reach service B.</strong> Does the Service have endpoints (does the selector match the Pods' labels)? Then DNS from inside a Pod, <code>port</code> vs <code>targetPort</code>, and NetworkPolicies. <a href="#/lesson/k8s-services">Full lesson</a></p>
+<p><strong>9. A node is NotReady.</strong> Kubelet and container runtime status, disk or memory pressure, network to the API server. Cordon and drain if needed so workloads move while you investigate. <a href="#/lesson/k8s-troubleshooting-playbook">Full lesson</a></p>`,
+        he: `<p><strong>5. ה-Pod נמצא במצב CrashLoopBackOff, מה עושים?</strong> מריצים <code>kubectl describe</code> ו-<code>kubectl logs --previous</code> כדי לראות למה ה-container האחרון מת. קוד יציאה 137 אומר שהוא נהרג, הרבה פעמים OOMKilled. קוד 1 הוא בדרך כלל האפליקציה. אחר כך בודקים config, secrets, probes והשינוי האחרון, ועושים rollback אם deploy גרם לזה. <a href="#/lesson/k8s-debugging">לשיעור המלא</a></p>
+<p><strong>6. ה-Pod מקבל OOMKilled, איך מתקנים?</strong> בודקים את הזיכרון לאורך זמן: זו דליפה אמיתית, או limit נמוך מדי לעומס רגיל? אם השימוש לגיטימי, מעלים request ו-limit. אם זו דליפה, מתקנים את הקוד, ובינתיים ה-limit מגן על ה-node. <a href="#/lesson/k8s-resources">לשיעור המלא</a></p>
+<p><strong>7. ה-Pod תקוע ב-Pending, למה?</strong> ה-scheduler לא מצליח לשבץ אותו: אין מספיק CPU או זיכרון, taint בלי toleration, affinity או selector שלא מתאימים לאף node, או PVC שלא נקשר. ה-events ב-<code>kubectl describe</code> אומרים בדיוק מה. <a href="#/lesson/k8s-scheduling">לשיעור המלא</a></p>
+<p><strong>8. שירות אחד לא מגיע לשירות אחר, מה בודקים?</strong> קודם בודקים שיש ל-Service endpoints, כלומר שה-selector תואם ל-labels של ה-Pods. אחר כך DNS מתוך Pod, ההבדל בין <code>port</code> ל-<code>targetPort</code>, ו-NetworkPolicies. <a href="#/lesson/k8s-services">לשיעור המלא</a></p>
+<p><strong>9. ה-Node במצב NotReady, מה בודקים?</strong> בודקים את ה-kubelet ואת ה-container runtime, לחץ על דיסק או זיכרון, ורשת אל ה-API server. אם צריך, עושים cordon ו-drain כדי שה-workloads יעברו בזמן הבדיקה. <a href="#/lesson/k8s-troubleshooting-playbook">לשיעור המלא</a></p>`
+      }
+    },
+    {
+      h: { en: "Definitions you must know", he: "הגדרות שחייבים להכיר" },
+      body: {
+        en: `<p><strong>10. Liveness vs readiness vs startup probes?</strong> Readiness decides if the Pod gets traffic; liveness restarts a stuck container; startup gives slow apps time before liveness begins. Classic mistake: a liveness probe that checks the database, so a slow database restarts every Pod. <a href="#/lesson/k8s-probes">Full lesson</a></p>
+<p><strong>11. Requests vs limits, and QoS classes?</strong> Requests are what the scheduler reserves; limits are the ceiling. Over the CPU limit means throttling, over the memory limit means OOMKill. Requests equal limits: Guaranteed; requests only: Burstable; nothing set: BestEffort, evicted first. <a href="#/lesson/k8s-resources">Full lesson</a></p>
+<p><strong>12. Service types?</strong> ClusterIP for internal traffic, NodePort for a port on every node, LoadBalancer for a cloud LB, headless for direct Pod DNS (StatefulSets). HTTP routing goes through Ingress or the newer Gateway API. <a href="#/lesson/k8s-ingress-certs-dns">Full lesson</a></p>
+<p><strong>13. How does Kubernetes scale?</strong> HPA adds Pods by CPU or custom metrics and needs requests set; the Cluster Autoscaler (or Karpenter) adds nodes when Pods are Pending for lack of room and removes empty ones; VPA adjusts requests over time. <a href="#/lesson/k8s-autoscaling">Full lesson</a></p>
+<p><strong>14. RBAC?</strong> Roles and ClusterRoles define permissions; RoleBindings and ClusterRoleBindings attach them to users, groups or ServiceAccounts. Least privilege: one ServiceAccount per workload with only what it needs. <a href="#/lesson/k8s-namespaces-rbac">Full lesson</a></p>
+<p><strong>15. How do you handle secrets?</strong> Kubernetes Secrets are only base64, so enable encryption at rest and tight RBAC. Better: an external store (Key Vault, Secrets Manager, Vault) through the Secrets Store CSI driver or External Secrets, plus workload identity so there are no static credentials. <a href="#/lesson/k8s-config">Full lesson</a></p>`,
+        he: `<p><strong>10. במה שונים ה-probes של liveness, readiness ו-startup זה מזה?</strong> ה-readiness קובע אם ה-Pod מקבל traffic. ה-liveness מפעיל מחדש container תקוע. ה-startup נותן לאפליקציה איטית זמן לפני שה-liveness מתחיל. טעות קלאסית: liveness probe שבודק את מסד הנתונים, וכשהוא איטי כל ה-Pods עולים מחדש. <a href="#/lesson/k8s-probes">לשיעור המלא</a></p>
+<p><strong>11. מה ההבדל בין requests ל-limits, ומה הן מחלקות ה-QoS השונות?</strong> ה-requests הם מה שה-scheduler שומר, וה-limits הם התקרה. מעבר על limit של CPU גורם ל-throttling, ומעבר על limit של זיכרון גורם ל-OOMKill. כש-requests שווים ל-limits זה Guaranteed, עם requests בלבד זה Burstable, ובלי כלום זה BestEffort, שמפונה ראשון. <a href="#/lesson/k8s-resources">לשיעור המלא</a></p>
+<p><strong>12. אילו סוגי Service יש?</strong> ה-ClusterIP לתעבורה פנימית, ה-NodePort ל-port על כל node, ה-LoadBalancer ל-load balancer של הענן, ו-headless ל-DNS ישיר של Pods (בעיקר עם StatefulSets). ניתוב HTTP עובר דרך Ingress או דרך ה-Gateway API החדש יותר. <a href="#/lesson/k8s-ingress-certs-dns">לשיעור המלא</a></p>
+<p><strong>13. איך Kubernetes גדל?</strong> ה-HPA מוסיף Pods לפי CPU או metrics מותאמים, וצריך שיהיו requests. ה-Cluster Autoscaler (או Karpenter) מוסיף nodes כשיש Pods ב-Pending בגלל חוסר מקום, ומוריד nodes ריקים. ה-VPA מכוונן את ה-requests לאורך זמן. <a href="#/lesson/k8s-autoscaling">לשיעור המלא</a></p>
+<p><strong>14. איך RBAC עובד?</strong> ה-Roles וה-ClusterRoles מגדירים הרשאות, וה-RoleBindings וה-ClusterRoleBindings מצמידים אותן למשתמשים, לקבוצות או ל-ServiceAccounts. הרשאות מינימליות: ServiceAccount אחד לכל workload, עם רק מה שהוא צריך. <a href="#/lesson/k8s-namespaces-rbac">לשיעור המלא</a></p>
+<p><strong>15. איך מטפלים ב-secrets בצורה נכונה?</strong> ה-Secrets של Kubernetes הם רק base64, אז מפעילים הצפנה ב-etcd ו-RBAC הדוק. עדיף מאגר חיצוני (Key Vault, Secrets Manager, Vault) דרך ה-Secrets Store CSI driver או External Secrets, ועוד workload identity כדי שלא יהיו credentials קבועים בכלל. <a href="#/lesson/k8s-config">לשיעור המלא</a></p>`
+      }
+    },
+    {
+      h: { en: "Identity and upgrades", he: "Identity ושדרוגים" },
+      body: {
+        en: `<p><strong>16. How does workload identity work?</strong> The cluster has an OIDC issuer; the Pod gets a projected ServiceAccount token; the cloud identity provider trusts that issuer through a federated credential, so the Pod swaps its token for a short-lived cloud token. No secrets in the cluster. Same idea as IRSA or EKS Pod Identity on AWS and Workload Identity on GKE. <a href="#/lesson/aks-pod-identity-to-workload-id">Full lesson</a></p>
+<p><strong>17. How do you upgrade a cluster safely?</strong> Read the release notes and find deprecated APIs first. Upgrade the control plane, then node pools one at a time with surge nodes, with PodDisruptionBudgets so drains don't take a service down. Non-production first, watch metrics, have a rollback plan (often a new node pool or cluster). <a href="#/lesson/k8s-day2-upgrades">Full lesson</a></p>`,
+        he: `<p><strong>16. איך workload identity עובד?</strong> ל-cluster יש OIDC issuer, וה-Pod מקבל ServiceAccount token. ספק הזהויות של הענן סומך על ה-issuer הזה דרך federated credential, אז ה-Pod מחליף את ה-token שלו ב-token קצר מועד של הענן. אין secrets ב-cluster. זה אותו רעיון כמו IRSA או EKS Pod Identity ב-AWS, ו-Workload Identity ב-GKE. <a href="#/lesson/aks-pod-identity-to-workload-id">לשיעור המלא</a></p>
+<p><strong>17. איך משדרגים cluster בבטחה?</strong> קודם קוראים release notes ומוצאים APIs שהוכרזו deprecated. משדרגים את ה-control plane, ואז node pool אחד בכל פעם עם surge nodes, עם PodDisruptionBudgets כדי שה-drain לא יפיל שירות. מתחילים בסביבה שאינה production, עוקבים אחרי metrics, ומחזיקים תוכנית חזרה (הרבה פעמים node pool או cluster חדש). <a href="#/lesson/k8s-day2-upgrades">לשיעור המלא</a></p>`
+      }
+    },
+    {
+      h: { en: "GPUs on Kubernetes", he: "GPU על Kubernetes" },
+      body: {
+        en: `<p><strong>18. How does Kubernetes schedule GPUs?</strong> The NVIDIA device plugin (a DaemonSet) advertises <code>nvidia.com/gpu</code> as an extended resource, and Pods request whole GPUs in their limits. The GPU Operator installs the driver, the container toolkit and the DCGM exporter. GPU nodes are tainted so only GPU work lands there. <a href="#/lesson/k8s-gpu-inference">Full lesson</a></p>
+<p><strong>19. What's special about distributed training jobs?</strong> All workers must start together or the rest of the GPUs sit idle waiting: gang scheduling, with Kueue, Volcano or Slurm (sometimes Slurm running on Kubernetes). <a href="#/lesson/k8s-kueue-gpu-sharing">Full lesson</a></p>
+<p><strong>20. A GPU node keeps failing jobs.</strong> Check DCGM health and Xid errors in the driver logs, taint or drain the node so nothing new lands on it, send it through repair and burn-in, and let jobs restart from their last checkpoint. <a href="#/lesson/ai-gpu-fleet-operations">Full lesson</a></p>`,
+        he: `<p><strong>18. איך Kubernetes מקצה GPUs לעבודות?</strong> ה-device plugin של NVIDIA (שרץ כ-DaemonSet) מפרסם את <code>nvidia.com/gpu</code> כ-extended resource, ו-Pods מבקשים GPUs שלמים ב-limits. ה-GPU Operator מתקין את ה-driver, את ה-container toolkit ואת ה-DCGM exporter. על nodes של GPU שמים taint, כדי שרק עבודת GPU תגיע אליהם. <a href="#/lesson/k8s-gpu-inference">לשיעור המלא</a></p>
+<p><strong>19. מה מיוחד ב-jobs של אימון מבוזר?</strong> כל ה-workers צריכים לעלות יחד, אחרת שאר ה-GPUs מחכים בטלים. זה gang scheduling, עם Kueue, Volcano או Slurm (לפעמים Slurm שרץ על Kubernetes). <a href="#/lesson/k8s-kueue-gpu-sharing">לשיעור המלא</a></p>
+<p><strong>20. ה-node של GPU מפיל jobs שוב ושוב, מה עושים?</strong> בודקים את בריאות ה-DCGM ושגיאות Xid בלוגים של ה-driver, שמים taint או עושים drain כדי ששום עבודה חדשה לא תגיע אליו, שולחים לתיקון ול-burn-in, ונותנים ל-jobs להמשיך מה-checkpoint האחרון. <a href="#/lesson/ai-gpu-fleet-operations">לשיעור המלא</a></p>`
+      }
+    },
+    {
+      h: { en: "How to deliver the answers", he: "איך להגיד את התשובות" },
+      body: {
+        en: `<ul>
+<li><strong>Core, example, stop.</strong> Two or three sentences, then one real case from your work ("on our AKS clusters we..."), then silence. Let the interviewer choose where to dig.</li>
+<li><strong>Tie it to the customer.</strong> SRE language is "how fast we detect, how small the blast radius, how fast we recover".</li>
+<li><strong>Don't know? Say so, then reason.</strong> "I haven't run Volcano, but I'd expect it to solve the same partial-placement problem as Kueue; here's how I'd check." That beats a guess.</li>
+<li><strong>Know your monitoring sentence.</strong> One line on what you use today (Prometheus and Grafana, a cloud monitor, an APM tool) and what you alert on.</li>
+</ul>`,
+        he: `<ul>
+<li><strong>עיקר, דוגמה, עצירה.</strong> שניים-שלושה משפטים, אחריהם מקרה אמיתי אחד מהעבודה שלך ("ב-clusters של AKS שלנו..."), ואז שקט. נותנים למראיין לבחור איפה לחפור.</li>
+<li><strong>מחברים ללקוח.</strong> השפה של SRE היא כמה מהר מזהים, כמה קטן ה-blast radius, וכמה מהר מתאוששים.</li>
+<li><strong>לא יודע? אומרים, ואז חושבים בקול.</strong> "לא הפעלתי Volcano, אבל הייתי מצפה שהוא יפתור את אותה בעיה של שיבוץ חלקי כמו Kueue, והנה איך הייתי בודק." זה עדיף על ניחוש.</li>
+<li><strong>מכינים משפט על monitoring.</strong> שורה אחת על מה שאתה משתמש בו היום (Prometheus ו-Grafana, כלי ניטור של הענן, כלי APM) ועל מה אתה מתריע.</li>
+</ul>`
+      }
+    }
+  ],
+  handsOn: [
+    { cmd: "kubectl describe pod <pod> | sed -n '/Events/,$p'", what: { en: "The events behind questions 5 and 7: why a Pod crashes or can't be scheduled.", he: "ה-events שמאחורי שאלות 5 ו-7: למה Pod קורס או לא משובץ." } },
+    { cmd: "kubectl get endpointslices -l kubernetes.io/service-name=<svc>", what: { en: "Question 8 in one command: no endpoints means the selector matches no ready Pod.", he: "שאלה 8 בפקודה אחת: אין endpoints אומר שה-selector לא תואם לאף Pod מוכן." } },
+    { cmd: "kubectl get pod <pod> -o jsonpath='{.status.qosClass}'", what: { en: "Question 11: see the QoS class Kubernetes assigned.", he: "שאלה 11: לראות איזו מחלקת QoS ה-Pod קיבל." } },
+    { cmd: "kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>", what: { en: "Question 14: what a ServiceAccount is really allowed to do.", he: "שאלה 14: מה ServiceAccount באמת רשאי לעשות." } }
+  ],
+  mnemonic: {
+    en: "\"Core, example, stop.\" And for every troubleshooting question: describe, logs --previous, events, last change.",
+    he: "\"עיקר, דוגמה, עצירה.\" ולכל שאלת troubleshooting: מריצים describe, אחר כך logs --previous, בודקים את ה-events ואת השינוי האחרון."
+  },
+  pitfalls: [
+    { en: "Reciting a whole lesson for the first question: you run out of time before the questions that decide the level.", he: "לדקלם שיעור שלם על השאלה הראשונה: נגמר הזמן לפני השאלות שקובעות את הרמה." },
+    { en: "Listing commands without a reason: say what each step rules out (\"no endpoints, so it's the selector, not DNS\").", he: "לרשום פקודות בלי סיבה: להגיד מה כל צעד שולל (\"אין endpoints, אז זה ה-selector ולא DNS\")." },
+    { en: "Bluffing a tool you never ran: the follow-up question finds it in seconds.", he: "לבלף על כלי שלא הרצת: שאלת ההמשך חושפת את זה תוך שניות." }
+  ],
+  interview: [
+    {
+      q: { en: "Exit code 137 — what does it tell you, and what's your next step?", he: "קוד יציאה 137: מה הוא אומר לך, ומה הצעד הבא?" },
+      a: { en: "128 + 9: the container got SIGKILL, most often OOMKilled. Check the last state reason in kubectl describe and memory usage against the limit, then decide between raising the limit and fixing a leak.", he: "זה 128 ועוד 9: ה-container קיבל SIGKILL, ברוב המקרים OOMKilled. בודקים את הסיבה במצב האחרון ב-kubectl describe ואת צריכת הזיכרון מול ה-limit, ואז מחליטים אם להעלות את ה-limit או לתקן דליפה." }
+    },
+    {
+      q: { en: "Why is a liveness probe that checks the database dangerous?", he: "למה liveness probe שבודק את מסד הנתונים מסוכן?" },
+      a: { en: "When the database is slow, every Pod fails liveness and restarts at once, so a partial slowdown becomes a full outage and a restart storm. Check dependencies in readiness, or not at all; liveness checks only the process itself.", he: "כשמסד הנתונים איטי, כל ה-Pods נכשלים ב-liveness ועולים מחדש בבת אחת, והאטה חלקית הופכת להשבתה מלאה ולסערת restarts. בודקים תלויות ב-readiness, או בכלל לא. ה-liveness בודק רק את התהליך עצמו." }
+    }
+  ],
+  quiz: [
+    {
+      q: { en: "A Pod has requests set but no limits. Which QoS class does it get?", he: "ל-Pod יש requests אבל אין limits. איזו מחלקת QoS הוא מקבל?" },
+      options: [
+        { en: "Guaranteed", he: "Guaranteed" },
+        { en: "Burstable", he: "Burstable" },
+        { en: "BestEffort", he: "BestEffort" },
+        { en: "Critical", he: "Critical" }
+      ],
+      answer: 1,
+      explain: { en: "Guaranteed needs requests equal to limits for every container; with only requests it is Burstable.", he: "ל-Guaranteed צריך requests ששווים ל-limits בכל container. עם requests בלבד זה Burstable." }
+    },
+    {
+      q: { en: "A Service has no endpoints. Most likely cause?", he: "ל-Service אין endpoints. מה הסיבה הסבירה?" },
+      options: [
+        { en: "CoreDNS is down", he: "ה-CoreDNS למטה" },
+        { en: "The selector doesn't match the Pods' labels, or no Pod is ready", he: "ה-selector לא תואם ל-labels של ה-Pods, או שאין Pod מוכן" },
+        { en: "The node is NotReady", he: "ה-node במצב NotReady" },
+        { en: "The image is too large", he: "ה-image גדול מדי" }
+      ],
+      answer: 1,
+      explain: { en: "Endpoints are built from ready Pods that match the selector; DNS problems don't change them.", he: "ה-endpoints נבנים מ-Pods מוכנים שתואמים ל-selector. בעיות DNS לא משנות אותם." }
+    },
+    {
+      q: { en: "What makes the Cluster Autoscaler add a node?", he: "מה גורם ל-Cluster Autoscaler להוסיף node?" },
+      options: [
+        { en: "High CPU usage on nodes", he: "שימוש גבוה ב-CPU על ה-nodes" },
+        { en: "Pods Pending because they don't fit on any node", he: "Pods ב-Pending כי הם לא נכנסים לאף node" },
+        { en: "A new Deployment being created", he: "יצירה של Deployment חדש" },
+        { en: "An HPA reaching its maximum", he: "HPA שהגיע למקסימום" }
+      ],
+      answer: 1,
+      explain: { en: "It reacts to unschedulable Pods based on requests, not to node CPU utilization.", he: "הוא מגיב ל-Pods שאי אפשר לשבץ לפי ה-requests, ולא לניצולת ה-CPU של ה-nodes." }
+    }
+  ],
+  related: ["k8s-debugging", "k8s-troubleshooting-playbook", "k8s-resources", "k8s-probes", "k8s-services", "k8s-autoscaling", "k8s-day2-upgrades", "aks-pod-identity-to-workload-id", "k8s-gpu-inference", "career-recruiter-screen"]
+});

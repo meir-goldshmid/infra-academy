@@ -86,7 +86,7 @@
     t("lead", "grow", "🧗", "Technical leadership", "הובלה טכנית", "Design docs, strategy and influence without authority.", "מסמכי תכנון, אסטרטגיה והשפעה בלי סמכות.",
       "mind-expert-thinking staff-design-docs staff-production-readiness staff-influence staff-tech-strategy", "staff-large-incidents staff-migrations-at-scale staff-platform-engineering plan-infra-roadmap compliance-for-engineers pr-principal-playbook"),
     t("interview", "grow", "🎤", "Interview preparation", "הכנה לראיונות", "Explain what you know out loud, clearly and in order.", "להסביר בקול את מה שאתה יודע, ברור ולפי הסדר.",
-      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop career-recruiter-screen")
+      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop career-recruiter-screen k8s-interview-rapid-fire")
   ];
 
   I.planRoles = [
