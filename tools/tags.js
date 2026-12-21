@@ -59,6 +59,7 @@ const TAGS = [
   ["vms", "🖥️", "VMs & bare metal", "VMs ו-bare metal", /\b(virtual machines?|vms?|hypervisors?|kvm|vsphere|bare metal|data ?centers?|hardware)\b/i],
   ["hardware", "🔩", "Hardware & cables", "חומרה וכבלים", /\b(motherboards?|pcie|usb|usb-c|thunderbolt|rj45|cat6a?|sfp\+?|poe|psus?|cables?)\b/i],
   ["games", "🎮", "Games & 3D graphics", "משחקים וגרפיקה תלת-ממדית", /\b(game engines?|game servers?|unity|unreal|godot|shaders?|ray tracing|rasteri\w*)\b/i],
+  ["gps", "📍", "GPS & navigation", "GPS וניווט", /\b(gps|gnss|galileo|glonass|beidou|geohash|map matching|routing engines?|navigat\w*|dead reckoning|rtk|ntrip|spoofing|jamming|latitude|longitude|trilateration)\b/i],
   ["serverless", "⚡", "Serverless", "Serverless", /\b(serverless|lambda|azure functions|cloud run|faas|fargate|container apps)\b/i],
   ["concurrency", "🔀", "Concurrency & async", "Concurrency ו-async", /\b(concurren\w*|threads?|async\w*|await|event loop|parallel\w*|race conditions?|deadlocks?|mutex\w*|gil|goroutines?)\b/i],
   ["architecture", "🏛️", "Architecture & patterns", "ארכיטקטורה ו-patterns", /\b(microservices?|monolith\w*|architecture|design patterns?|solid|ddd|hexagonal|cell.based)\b/i],

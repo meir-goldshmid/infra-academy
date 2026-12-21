@@ -16,7 +16,7 @@
   // Math joiners (≈ ^ − ÷ $ ≤ ≥) keep inline arithmetic in one LTR unit: "2^10 ≈ 10^3", "$0.20 × 730 = $146";
   // Greek letters, ² ³ and √ count as word characters so "α = 0.04", "N²" and "√2" don't flip.
   // The leading neutrals may also follow a Hebrew prefix and its hyphen: "ו-.NET", "ב-/etc".
-  const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ω√][A-Za-z0-9_α-ωΑ-Ω²³√]*)*(?:[+#%/*]+|\(\))?/g;
+  const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
   // Two places where a run must be cut, or its parts swap sides in a Hebrew line:
@@ -68,7 +68,7 @@
 
   function fixText(node) {
     const s = node.nodeValue;
-    if (!s || s.length < 1 || !/[A-Za-z0-9α-ωΑ-Ω]/.test(s)) return;
+    if (!s || s.length < 1 || !/[A-Za-z0-9α-ωΑ-Ωµ]/.test(s)) return;
     const hasHeb = HEB.test(s);
     if (!hasHeb) {
       // pure-English text node (e.g. <strong>Kafka</strong>): only isolate it when its edges hold neutrals that would get flipped.

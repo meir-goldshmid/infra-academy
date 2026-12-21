@@ -43,7 +43,7 @@
     t("analytics", "build", "📊", "Analytics engineering", "Analytics engineering", "Models and metrics that give one number everyone trusts.", "מודלים ומדדים שנותנים מספר אחד שכולם סומכים עליו.",
       "sql-window-functions de-dimensional-modeling ae-dbt-in-practice ae-metrics-semantic-layer db-olap-columnar", "roles-data-map sql-ctes-advanced data-quality-observability data-contracts-schema-registry trino-query-engines airflow-orchestration"),
     t("sysdesign", "build", "🏛", "System design", "תכנון מערכות", "Choose an architecture from requirements and numbers.", "לבחור ארכיטקטורה לפי דרישות ומספרים.",
-      "arch-monolith-vs-microservices arch-scaling pr-architect-questions pr-sizing sd-patterns-catalog", "db-cap staff-exactly-once staff-cells-blast-radius pr-multi-tenancy plan-product-infra-blueprint sd-interview-deep-dives"),
+      "arch-monolith-vs-microservices arch-scaling pr-architect-questions pr-sizing sd-patterns-catalog", "db-cap dist-sys-rapid-fire staff-exactly-once staff-cells-blast-radius pr-multi-tenancy plan-product-infra-blueprint sd-interview-deep-dives"),
     // ---- run
     t("cloud", "run", "☁", "Cloud basics", "יסודות ענן", "The ideas every provider shares: regions, identity, networks, storage, compute.", "הרעיונות שמשותפים לכל הספקים: regions, זהות, רשתות, אחסון ו-compute.",
       "cloud-models cloud-regions-azs cloud-provider-map cloud-iam-security net-vpc cloud-storage compute-vm-vs-k8s-vs-serverless", "cloud-vm-cli-access cloud-secrets-management cloud-serverless cloud-well-architected cloud-quota-capacity net-service-vs-private-endpoint cloud-landing-zones"),
@@ -60,7 +60,7 @@
     t("k8s", "run", "☸", "Kubernetes basics", "יסודות Kubernetes", "Pods, Services, resources and how to debug them.", "Pods, Services, משאבים ואיך עושים להם debug.",
       "k8s-architecture k8s-pods k8s-deployments k8s-services k8s-config k8s-resources k8s-probes k8s-debugging", "k8s-scheduling k8s-autoscaling k8s-namespaces-rbac k8s-helm-gitops k8s-storage k8s-jobs-cronjobs"),
     t("k8sops", "run", "⚓", "Kubernetes in production", "Kubernetes בייצור", "GitOps, node pools, capacity, upgrades and security on a real cluster.", "GitOps, node pools, קיבולת, שדרוגים ואבטחה ב-cluster אמיתי.",
-      "k8s-argocd k8s-node-pools k8s-pod-capacity k8s-pdb k8s-ingress-certs-dns k8s-security-policy k8s-troubleshooting-playbook", "k8s-hpa-deep k8s-node-autoprovisioning k8s-cluster-rightsizing k8s-day2-upgrades k8s-networking-cni k8s-operators-crds k8s-autoscaler-vs-gitops k8s-gitops-at-scale"),
+      "k8s-argocd k8s-node-pools k8s-pod-capacity k8s-pdb k8s-ingress-certs-dns k8s-security-policy k8s-troubleshooting-playbook", "k8s-hpa-deep k8s-node-autoprovisioning k8s-cluster-rightsizing k8s-day2-upgrades k8s-networking-cni k8s-cni-compared k8s-operators-crds k8s-autoscaler-vs-gitops k8s-gitops-at-scale"),
     t("observability", "run", "📈", "Observability", "Observability", "Know about a problem before your users tell you.", "לדעת על בעיה לפני שהמשתמשים מספרים לך.",
       "obs-intro obs-metrics obs-logs obs-golden-signals obs-dashboards obs-alerting", "obs-traces obs-prometheus-deep obs-victoriametrics-run obs-otel-collector obs-telemetry-paths obs-slo-as-code"),
     t("reliability", "run", "🛟", "Reliability and on-call", "אמינות ו-on-call", "SLOs, incidents and the habits that make nights quiet.", "SLOs, תקלות, וההרגלים שהופכים את הלילות לשקטים.",
@@ -79,14 +79,14 @@
     t("aiapps", "ai", "🧠", "Building with LLMs and agents", "לבנות עם LLMs וסוכנים", "RAG, tools and agents, with tests that tell you if they work.", "RAG, כלים וסוכנים, עם בדיקות שאומרות לך אם הם עובדים.",
       "ai-llm-in-the-company ai-rag-deep ai-finetune-vs-rag ai-agents-patterns ai-mcp-servers ai-agent-evals", "ai-mcp-across-the-org ai-security-practice aisec-threat-model aisec-hidden-text aisec-safe-document-intake ai-agent-runtime ai-gateway-design agents-multi-agent-systems ai-prod-failure-modes"),
     t("aiinfra", "ai", "🎛", "AI infrastructure and MLOps", "תשתיות AI ו-MLOps", "GPUs, model serving and the life of a model in production.", "GPUs, הגשת מודלים, והחיים של מודל בייצור.",
-      "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "ai-gpu-clusters ai-gpu-fleet-operations ai-neoclouds ai-build-llm-tool-interview k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
+      "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "py-llm-agent-service ai-why-infiniband ai-gpu-clusters ai-gpu-fleet-operations ai-cloud-sre-failures ai-neoclouds ai-build-llm-tool-interview k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
     t("aiwork", "ai", "🪄", "Using AI in your work", "להשתמש ב-AI בעבודה", "Work faster with AI and still own the result.", "לעבוד מהר יותר עם AI ועדיין להיות אחראי לתוצאה.",
       "ai-assisted-engineering oncall-with-ai k8s-with-ai", "ai-aiops-oncall ai-agents-in-ci ai-process-rollout"),
     // ---- grow
     t("lead", "grow", "🧗", "Technical leadership", "הובלה טכנית", "Design docs, strategy and influence without authority.", "מסמכי תכנון, אסטרטגיה והשפעה בלי סמכות.",
       "mind-expert-thinking staff-design-docs staff-production-readiness staff-influence staff-tech-strategy", "staff-large-incidents staff-migrations-at-scale staff-platform-engineering plan-infra-roadmap compliance-for-engineers pr-principal-playbook"),
     t("interview", "grow", "🎤", "Interview preparation", "הכנה לראיונות", "Explain what you know out loud, clearly and in order.", "להסביר בקול את מה שאתה יודע, ברור ולפי הסדר.",
-      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop career-recruiter-screen k8s-interview-rapid-fire")
+      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop career-recruiter-screen k8s-interview-rapid-fire sre-screening-systems sre-screening-production dist-sys-rapid-fire")
   ];
 
   I.planRoles = [

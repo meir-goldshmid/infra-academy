@@ -3218,3 +3218,149 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Kubernetes docs: Pod Quality of Service Classes","u":"https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/"}
   ]
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "gps-how-it-works": [
+    {"t":"GPS.gov: Space Segment","u":"https://www.gps.gov/gps-space"},
+    {"t":"GPS.gov: Control Segment","u":"https://www.gps.gov/control-segment"},
+    {"t":"EUSPA: Galileo","u":"https://www.euspa.europa.eu/eu-space-programme/galileo"}
+  ],
+  "gps-trilateration": [
+    {"t":"GPS.gov: GPS Accuracy","u":"https://www.gps.gov/gps-accuracy"},
+    {"t":"ESA Navipedia: Positioning Error","u":"https://gssc.esa.int/navipedia/index.php/Positioning_Error"},
+    {"t":"ESA Navipedia: Code Based Positioning (SPS)","u":"https://gssc.esa.int/navipedia/index.php/Code_Based_Positioning_(SPS)"}
+  ],
+  "gps-coordinates-datums": [
+    {"t":"RFC 7946: The GeoJSON Format","u":"https://www.rfc-editor.org/rfc/rfc7946"},
+    {"t":"PROJ: cs2cs","u":"https://proj.org/en/stable/apps/cs2cs.html"},
+    {"t":"EPSG registry: EPSG:2039 Israel 1993 / Israeli TM Grid","u":"https://epsg.org/crs_2039/Israel-1993-Israeli-TM-Grid.html"}
+  ],
+  "gps-phone-fix": [
+    {"t":"Android Developers: Request location updates","u":"https://developer.android.com/develop/sensors-and-location/location/request-updates"},
+    {"t":"Android API reference: Location.getAccuracy","u":"https://developer.android.com/reference/android/location/Location#getAccuracy()"},
+    {"t":"Apple Developer: Core Location","u":"https://developer.apple.com/documentation/corelocation"}
+  ],
+  "gps-errors-accuracy": [
+    {"t":"GPS.gov: GPS Accuracy","u":"https://www.gps.gov/gps-accuracy"},
+    {"t":"ESA Navipedia: Ionospheric Delay","u":"https://gssc.esa.int/navipedia/index.php/Ionospheric_Delay"},
+    {"t":"ESA Navipedia: Multipath","u":"https://gssc.esa.int/navipedia/index.php/Multipath"}
+  ],
+  "nav-routing": [
+    {"t":"OSRM API documentation","u":"https://project-osrm.org/docs/v5.24.0/api/"},
+    {"t":"Geisberger et al.: Contraction Hierarchies (WEA 2008)","u":"https://doi.org/10.1007/978-3-540-68552-4_24"},
+    {"t":"Valhalla: Turn-by-turn API reference","u":"https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/"}
+  ],
+  "nav-map-matching-eta": [
+    {"t":"Newson & Krumm: Hidden Markov Map Matching Through Noise and Sparseness","u":"https://www.microsoft.com/en-us/research/publication/hidden-markov-map-matching-noise-sparseness/"},
+    {"t":"OSRM API: match service","u":"https://project-osrm.org/docs/v5.24.0/api/#match-service"},
+    {"t":"Valhalla: Map matching API reference","u":"https://valhalla.github.io/valhalla/api/map-matching/api-reference/"}
+  ],
+  "nav-dead-reckoning": [
+    {"t":"PX4 docs: Using the ECL EKF","u":"https://docs.px4.io/main/en/advanced_config/tuning_the_ecl_ekf.html"},
+    {"t":"Kalman (1960): A New Approach to Linear Filtering and Prediction Problems","u":"https://doi.org/10.1115/1.3662552"},
+    {"t":"ROS: robot_localization","u":"https://docs.ros.org/en/noetic/api/robot_localization/html/index.html"}
+  ],
+  "gnss-rtk-ppp": [
+    {"t":"ESA Navipedia: Real Time Kinematics","u":"https://gssc.esa.int/navipedia/index.php/Real_Time_Kinematics"},
+    {"t":"ESA Navipedia: Precise Point Positioning","u":"https://gssc.esa.int/navipedia/index.php/Precise_Point_Positioning"},
+    {"t":"IGS: Products","u":"https://igs.org/products/"}
+  ],
+  "gnss-jamming-spoofing": [
+    {"t":"EASA SIB 2022-02R3: Global Navigation Satellite System Outage and Alterations","u":"https://www.easa.europa.eu/en/document-library/safety-information-bulletins/sib-no-2022-02r3"},
+    {"t":"GPS.gov: Spectrum and Interference Issues","u":"https://www.gps.gov/spectrum-interference-issues"},
+    {"t":"EUSPA: Galileo OSNMA","u":"https://www.gsc-europa.eu/galileo/services/galileo-open-service-navigation-message-authentication-osnma"}
+  ],
+  "gps-time-servers": [
+    {"t":"GPS.gov: GPS and Telling Time","u":"https://www.gps.gov/gps-and-telling-time"},
+    {"t":"chrony documentation","u":"https://chrony-project.org/documentation.html"},
+    {"t":"AWS docs: Set the time reference on your EC2 instance","u":"https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.html"}
+  ],
+  "location-platform-scale": [
+    {"t":"H3 documentation","u":"https://h3geo.org/docs/"},
+    {"t":"Redis: GEOSEARCH","u":"https://redis.io/docs/latest/commands/geosearch/"},
+    {"t":"PostGIS: ST_DWithin","u":"https://postgis.net/docs/ST_DWithin.html"}
+  ]
+});
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "sre-screening-systems": [
+    { t: "Linux Performance Analysis in 60,000 Milliseconds (Netflix TechBlog, Brendan Gregg)", u: "https://www.brendangregg.com/Articles/Netflix_Linux_Perf_Analysis_60s.pdf" },
+    { t: "proc(5): process information pseudo-filesystem (man7.org)", u: "https://man7.org/linux/man-pages/man5/proc.5.html" },
+    { t: "RFC 9110: HTTP Semantics, status codes", u: "https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes" }
+  ],
+  "sre-screening-production": [
+    { t: "Google SRE Book: Service Level Objectives", u: "https://sre.google/sre-book/service-level-objectives/" },
+    { t: "Kubernetes docs: Taints and Tolerations", u: "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/" },
+    { t: "Terraform docs: dynamic blocks", u: "https://developer.hashicorp.com/terraform/language/expressions/dynamic-blocks" }
+  ]
+});
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "k8s-cni-compared": [
+    { t: "Kubernetes docs: Network Plugins", u: "https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/" },
+    { t: "Flannel: backends (GitHub, flannel-io)", u: "https://github.com/flannel-io/flannel/blob/master/Documentation/backends.md" },
+    { t: "Calico docs: Determine best networking option", u: "https://docs.tigera.io/calico/latest/networking/determine-best-networking" },
+    { t: "Cilium docs: Introduction to Cilium", u: "https://docs.cilium.io/en/stable/overview/intro/" }
+  ]
+});
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "dist-sys-rapid-fire": [
+    { t: "Raft consensus algorithm (raft.github.io)", u: "https://raft.github.io/" },
+    { t: "AWS Builders' Library: Timeouts, retries, and backoff with jitter", u: "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" },
+    { t: "Google SRE Book: Addressing Cascading Failures", u: "https://sre.google/sre-book/addressing-cascading-failures/" }
+  ]
+});
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "lang-c-essentials": [
+    {"t":"GCC manual: Program Instrumentation Options","u":"https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"},
+    {"t":"man7.org: errno(3)","u":"https://man7.org/linux/man-pages/man3/errno.3.html"},
+    {"t":"cppreference: Undefined behavior (C)","u":"https://en.cppreference.com/w/c/language/behavior"}
+  ],
+  "lang-cpp-essentials": [
+    {"t":"cppreference: RAII","u":"https://en.cppreference.com/w/cpp/language/raii"},
+    {"t":"CMake tutorial","u":"https://cmake.org/cmake/help/latest/guide/tutorial/index.html"},
+    {"t":"GCC libstdc++ manual: ABI policy and guidelines","u":"https://gcc.gnu.org/onlinedocs/libstdc++/manual/abi.html"}
+  ],
+  "lang-java-hands-on": [
+    {"t":"Spring Boot: Actuator Endpoints","u":"https://docs.spring.io/spring-boot/reference/actuator/endpoints.html"},
+    {"t":"Spring Boot: Efficient Container Images","u":"https://docs.spring.io/spring-boot/reference/packaging/container-images/efficient-images.html"},
+    {"t":"Java Troubleshooting Guide: Diagnostic Tools","u":"https://docs.oracle.com/en/java/javase/21/troubleshoot/diagnostic-tools.html"}
+  ],
+  "lang-csharp-hands-on": [
+    {"t":"Containerize a .NET app with dotnet publish","u":"https://learn.microsoft.com/en-us/dotnet/core/containers/sdk-publish"},
+    {"t":"Options pattern in ASP.NET Core","u":"https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options"},
+    {"t":"Debug thread pool starvation","u":"https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-threadpool-starvation"}
+  ],
+  "lang-go-hands-on": [
+    {"t":"Go: Organizing a Go module (official layout guide)","u":"https://go.dev/doc/modules/layout"},
+    {"t":"Go: Diagnostics (profiling, tracing, debugging, runtime stats)","u":"https://go.dev/doc/diagnostics"},
+    {"t":"Go 1.25 release notes (container-aware GOMAXPROCS)","u":"https://go.dev/doc/go1.25"}
+  ],
+  "ai-why-infiniband": [
+    {"t":"NVIDIA docs: NCCL User Guide, environment variables","u":"https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html"},
+    {"t":"NVIDIA docs: GPUDirect RDMA","u":"https://docs.nvidia.com/cuda/gpudirect-rdma/index.html"},
+    {"t":"PyTorch docs: Distributed communication package (torch.distributed)","u":"https://docs.pytorch.org/docs/stable/distributed.html"}
+  ],
+  "ai-cloud-sre-failures": [
+    {"t":"PyTorch docs: torchrun (elastic launch, restarts)","u":"https://docs.pytorch.org/docs/stable/elastic/run.html"},
+    {"t":"NVIDIA docs: Xid errors","u":"https://docs.nvidia.com/deploy/xid-errors/index.html"},
+    {"t":"NVIDIA DCGM documentation","u":"https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html"}
+  ],
+  "lang-rust-essentials": [
+    {"t":"The Rust Programming Language: What Is Ownership?","u":"https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html"},
+    {"t":"The Rust Programming Language: References and Borrowing","u":"https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html"},
+    {"t":"The Cargo Book: Guide","u":"https://doc.rust-lang.org/cargo/guide/"}
+  ],
+  "lang-rust-hands-on": [
+    {"t":"Tokio tutorial: Spawning","u":"https://tokio.rs/tokio/tutorial/spawning"},
+    {"t":"axum documentation (docs.rs)","u":"https://docs.rs/axum/latest/axum/"},
+    {"t":"The Cargo Book: Profiles","u":"https://doc.rust-lang.org/cargo/reference/profiles.html"}
+  ],
+  "py-llm-agent-service": [
+    {"t":"HTTPX: Timeouts (connect, read, write, pool)","u":"https://www.python-httpx.org/advanced/timeouts/"},
+    {"t":"Pydantic: JSON Schema","u":"https://docs.pydantic.dev/latest/concepts/json_schema/"},
+    {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/"}
+  ]
+});

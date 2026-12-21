@@ -1464,6 +1464,7 @@ INFRA.paths = INFRA.paths || [];
         [
           s("k8s-services", "How a ClusterIP works without Cilium.", "איך ClusterIP עובד בלי Cilium."),
           s("k8s-networking-cni", "What a CNI has to do, and what an overlay is.", "מה CNI צריך לעשות, ומה זה overlay."),
+          s("k8s-cni-compared", "Flannel and Calico next to Cilium: what each one adds.", "Flannel ו-Calico ליד Cilium: מה כל אחד מוסיף."),
           s("net-nat-conntrack", "Connection tracking and NAT return in every later stage.", "connection tracking ו-NAT חוזרים בכל השלבים הבאים.")
         ]),
       st("Stage 2 · eBPF itself", "שלב 2 · ה-eBPF עצמו",
@@ -1543,6 +1544,158 @@ INFRA.paths = INFRA.paths || [];
           s("game-engine-3d", "The loop and the parts of an engine.", "הלולאה והחלקים של מנוע."),
           s("gpu-frame-rendering", "From triangles to pixels.", "ממשולשים לפיקסלים."),
           s("game-multiplayer-servers", "The infrastructure behind online games.", "התשתית שמאחורי משחקי רשת.")
+        ])
+    ]
+  });
+
+  // ------------------------------------------------------------------ GPS & navigation
+  INFRA.paths.push({
+    id: "gps-navigation", icon: "🛰", color: "#1f5f8b",
+    title: { en: "GPS & Navigation: From Zero to Expert", he: "GPS וניווט: מאפס ועד מומחה" },
+    blurb: {
+      en: "Explain how a phone knows where it is, debug a location that's wrong, design routing and live traffic, keep vehicles on track through tunnels and spoofing, run GPS-based time in a data center, and build a location backend.",
+      he: "להסביר איך טלפון יודע איפה הוא, לדבג מיקום שגוי, לתכנן חישוב מסלולים ופקקים חיים, לשמור על רכבים במסלול גם במנהרות ותחת spoofing, להפעיל זמן מבוסס GPS ב-data center ולבנות backend של מיקום."
+    },
+    audience: {
+      en: "Anyone. Stage 1 needs no background; stages 3 and 4 assume you know basic backend and data systems.",
+      he: "כל אחד. שלב 1 לא דורש שום רקע; שלבים 3 ו-4 מניחים שאתה מכיר backend ומערכות דאטה בסיסיות."
+    },
+    stages: [
+      st("Stage 1 · How GPS works", "שלב 1 · איך GPS עובד",
+        "Satellites, time, and the four unknowns. Everything later builds on these two lessons.",
+        "לוויינים, זמן וארבעת הנעלמים. כל השאר נבנה על שני השיעורים האלה.",
+        [
+          s("gps-how-it-works", "The big picture: who sends what, and why nobody listens back.", "התמונה הגדולה: מי שולח מה, ולמה אף אחד לא מקשיב בחזרה."),
+          s("gps-trilateration", "Why four satellites, and how the receiver solves it.", "למה ארבעה לוויינים, ואיך המקלט פותר את זה."),
+          s("gps-coordinates-datums", "What the numbers mean, and the axis-order bug.", "מה המספרים אומרים, ובאג סדר הצירים.")
+        ]),
+      st("Stage 2 · Location in real devices", "שלב 2 · מיקום במכשירים אמיתיים",
+        "Phones, accuracy and what goes wrong in a city.",
+        "טלפונים, דיוק ומה משתבש בעיר.",
+        [
+          s("gps-phone-fix", "Why your blue dot is fast, and what its circle means.", "למה הנקודה הכחולה מהירה, ומה העיגול שלה אומר."),
+          s("gps-errors-accuracy", "Where the meters of error come from.", "מאיפה מגיעים המטרים של השגיאה."),
+          s("nav-dead-reckoning", "Keeping position when GPS disappears.", "לשמור על מיקום כש-GPS נעלם.")
+        ]),
+      st("Stage 3 · Navigation", "שלב 3 · ניווט",
+        "From a dot to a route, an ETA and a map full of live traffic.",
+        "מנקודה למסלול, לזמן הגעה ולמפה מלאה בפקקים חיים.",
+        [
+          s("nav-routing", "Graphs, Dijkstra, A* and the speed-ups behind real routers.", "גרפים, Dijkstra, A* וההאצות שמאחורי מנועי ניווט אמיתיים."),
+          s("nav-map-matching-eta", "Snapping traces to roads, rerouting, ETA and traffic.", "הצמדת מסלולים לכבישים, חישוב מחדש, זמן הגעה ופקקים.")
+        ]),
+      st("Stage 4 · Expert", "שלב 4 · מומחה",
+        "Centimeters, attacks, time and scale: what senior engineers in this field deal with.",
+        "סנטימטרים, מתקפות, זמן וסקייל: מה שמהנדסים בכירים בתחום מתמודדים איתו.",
+        [
+          s("gnss-rtk-ppp", "From meters to centimeters.", "ממטרים לסנטימטרים."),
+          s("gnss-jamming-spoofing", "When the sky lies, and how systems survive it.", "כשהשמיים משקרים, ואיך מערכות שורדות את זה."),
+          s("gps-time-servers", "GPS as the clock of data centers and networks.", "GPS בתור השעון של data centers ורשתות."),
+          s("location-platform-scale", "Putting it all into a production backend.", "לחבר את הכול ל-backend בפרודקשן.")
+        ])
+    ]
+  });
+
+  INFRA.paths.push({
+    id: "languages-for-infra", icon: "🗣", color: "#00788c",
+    title: { en: "Five Languages for Infra Roles: C, C++, Go, Java, C#", he: "חמש שפות שתפקידי תשתיות דורשים" },
+    blurb: {
+      en: "Many infra, SRE and platform roles list a language. For each one: read it, build it, ship it in a container and debug it in production, enough to work with the code and the people who own it.",
+      he: "הרבה משרות תשתיות, SRE ופלטפורמה דורשות את C, C++, Go, Java או C# ברמה בסיסית ומעלה. לכל אחת: לקרוא אותה, לבנות אותה, להעלות אותה בקונטיינר ולדבג אותה בפרודקשן, מספיק כדי לעבוד עם הקוד ועם מי שאחראי עליו."
+    },
+    audience: {
+      en: "Anyone who can program in one language. Pick the stages your role asks for; each stage stands alone.",
+      he: "כל מי שיודע לתכנת בשפה אחת. בחר את השלבים שהתפקיד שלך דורש; כל שלב עומד בפני עצמו."
+    },
+    stages: [
+      st("Stage 1 · C and C++: the layer under everything", "שלב 1 · C ו-C++: השכבה שמתחת להכול",
+        "The kernel, nginx, Redis, Envoy and the GPU runtimes are written in them. Learn to read, build and debug a crash.",
+        "ה-kernel, nginx, Redis, Envoy וה-runtimes של GPU כתובים בהן. לומדים לקרוא, לבנות ולחקור קריסה.",
+        [
+          s("lang-c-essentials", "Pointers, memory bugs, gdb and core dumps.", "pointers, באגים בזיכרון, gdb ו-core dumps."),
+          s("lang-cpp-essentials", "RAII, smart pointers, CMake and the ABI trap.", "RAII, smart pointers, CMake ומלכודת ה-ABI.")
+        ]),
+      st("Stage 2 · Go: the language of cloud tooling", "שלב 2 · Go: השפה של כלי הענן",
+        "Kubernetes, Terraform and most operators are written in Go.",
+        "Kubernetes, Terraform ורוב ה-operators כתובים ב-Go.",
+        [
+          s("lang-go-basics", "Errors, interfaces, slices and goroutines.", "שגיאות, interfaces, slices ו-goroutines."),
+          s("lang-go-hands-on", "A real service: modules, tests, a static binary, pprof.", "שירות אמיתי: modules, טסטים, binary סטטי ו-pprof.")
+        ]),
+      st("Stage 3 · Java: the JVM in production", "שלב 3 · Java: ה-JVM בפרודקשן",
+        "Most enterprise backends and the big data stack run on the JVM.",
+        "רוב ה-backends הארגוניים וכל עולם ה-big data רצים על ה-JVM.",
+        [
+          s("lang-java-essentials", "From .java to machine code, and the heap.", "מקוד המקור ועד קוד מכונה, וה-heap."),
+          s("lang-java-hands-on", "Maven, Spring Boot, the image, and the four OOMs.", "Maven, Spring Boot, ה-image וארבעת סוגי ה-OOM.")
+        ]),
+      st("Stage 4 · C# and .NET", "שלב 4 · C# ו-.NET",
+        "Common in Microsoft-centric companies and on Azure.",
+        "נפוץ בחברות שבנויות סביב Microsoft וב-Azure.",
+        [
+          s("lang-csharp-essentials", "Records, LINQ and async/await.", "records, LINQ ו-async/await."),
+          s("lang-csharp-hands-on", "dotnet CLI, DI, minimal APIs and dotnet-counters.", "ה-CLI של dotnet, DI, minimal APIs ו-dotnet-counters.")
+        ]),
+      st("Stage 5 · All of them on one map", "שלב 5 · כולן במפה אחת",
+        "How each runtime behaves under a CPU and memory limit, and how to talk about a language you don't know yet.",
+        "איך כל runtime מתנהג תחת מגבלת CPU וזיכרון, ואיך מדברים על שפה שעוד לא מכירים.",
+        [
+          s("lang-compare", "Failure, waiting and containers, side by side.", "כשלים, המתנה וקונטיינרים, זה לצד זה."),
+          s("runtime-threads-in-containers", "Thread pools against cgroup limits.", "thread pools מול מגבלות של cgroup.")
+        ])
+    ]
+  });
+
+  INFRA.paths.push({
+    id: "ai-agent-platform-engineer", icon: "🤖", color: "#5b4a2e",
+    title: { en: "Engineer for AI Agent Platforms: Languages, Distributed Systems, Agents", he: "מהנדס לפלטפורמות של סוכני AI" },
+    blurb: {
+      en: "The backend of an AI agent is a distributed system: long-running workflows, unreliable and rate-limited model calls, tools with real side effects. This path covers the languages these teams use (Python, Go, Java, Rust), the distributed systems ideas that keep agents correct, and how agent runtimes are built and run.",
+      he: "ה-backend של סוכן AI הוא מערכת מבוזרת: workflows ארוכים, קריאות למודל שאינן אמינות ומוגבלות בקצב, וכלים עם השפעה אמיתית. המסלול מכסה ארבע שפות, Python, Go, Java ו-Rust, שהצוותים האלה עובדים בהן, את רעיונות המערכות המבוזרות ששומרים על סוכנים נכונים, ואת האופן שבו בונים ומפעילים runtime של סוכנים."
+    },
+    audience: {
+      en: "Backend or platform engineers moving into agent infrastructure. Do stage 1 only for the languages your team uses.",
+      he: "מהנדסי backend או פלטפורמה שעוברים לתשתיות של סוכנים. בשלב 1 תעשה רק את השפות שהצוות שלך משתמש בהן."
+    },
+    stages: [
+      st("Stage 1 · The languages", "שלב 1 · השפות",
+        "Python for the agent logic and most SDKs; Go, Java or Rust for the runtime, gateways and high-throughput services.",
+        "את הלוגיקה של הסוכן ואת רוב ה-SDKs כותבים ב-Python; את ה-runtime, ה-gateways והשירותים עם throughput גבוה כותבים ב-Go, Java או Rust.",
+        [
+          s("py-asyncio-deep", "Concurrency, cancellation and backpressure in asyncio.", "מקביליות, ביטול ו-backpressure ב-asyncio."),
+          s("py-llm-agent-service", "A production service that calls models and runs an agent loop.", "שירות פרודקשן שקורא למודלים ומריץ לולאת סוכן."),
+          s("lang-go-hands-on", "A real Go service, from modules to pprof.", "שירות Go אמיתי, מ-modules ועד pprof."),
+          s("lang-java-hands-on", "Spring Boot, the container image and JVM debugging.", "Spring Boot, ה-image ודיבוג של ה-JVM."),
+          s("lang-rust-essentials", "Ownership and the borrow checker, from zero.", "ownership וה-borrow checker, מאפס."),
+          s("lang-rust-hands-on", "tokio, axum and shipping a Rust service.", "tokio, axum והעלאה של שירות Rust.")
+        ]),
+      st("Stage 2 · Distributed systems", "שלב 2 · מערכות מבוזרות",
+        "The ideas that decide whether an agent run survives crashes, retries and shared limits.",
+        "הרעיונות שקובעים אם ריצה של סוכן שורדת קריסות, ניסיונות חוזרים ומגבלות משותפות.",
+        [
+          s("dist-sys-rapid-fire", "30 questions, and how each applies to agents.", "30 שאלות, ואיך כל אחת חלה על סוכנים."),
+          s("staff-consensus-consistency", "Consistency models and consensus in depth.", "מודלים של עקביות וקונצנזוס לעומק."),
+          s("staff-exactly-once", "Delivery guarantees and idempotent processing.", "הבטחות מסירה ועיבוד idempotent."),
+          s("arch-durable-execution", "Workflows that resume after a crash.", "workflows שממשיכים אחרי קריסה."),
+          s("staff-queueing-tail-latency", "Queues, tail latency and headroom.", "תורים, tail latency ומרווח.")
+        ]),
+      st("Stage 3 · Agent runtimes", "שלב 3 · ה-runtime של הסוכנים",
+        "From one agent loop to a multi-tenant platform.",
+        "מלולאת סוכן אחת ועד פלטפורמה לכמה tenants.",
+        [
+          s("agents-what-is-an-agent", "The loop: model, tools, memory.", "הלולאה: מודל, כלים וזיכרון."),
+          s("ai-agent-runtime", "State, budgets, isolation and streaming at scale.", "מצב, תקציבים, בידוד והזרמה בקנה מידה."),
+          s("ai-agent-infra-mcp", "Tools over MCP.", "כלים דרך MCP."),
+          s("agents-multi-agent-systems", "Topologies, protocols and shared state.", "טופולוגיות, פרוטוקולים ומצב משותף."),
+          s("ai-gateway-design", "One gateway for every model call: quotas, fallbacks, cost.", "gateway אחד לכל קריאה למודל: quotas, חלופות ועלות.")
+        ]),
+      st("Stage 4 · Run it in production", "שלב 4 · להפעיל בפרודקשן",
+        "Measuring, securing and operating agents like any other service.",
+        "למדוד, לאבטח ולתפעל סוכנים כמו כל שירות אחר.",
+        [
+          s("ai-agent-evals", "Evals that catch regressions before users do.", "evals שתופסים רגרסיות לפני המשתמשים."),
+          s("agents-prod-operations", "Observability, incidents and cost control.", "observability, תקלות ושליטה בעלויות."),
+          s("aisec-agentic-top10", "The security risks specific to agents.", "סיכוני האבטחה שייחודיים לסוכנים.")
         ])
     ]
   });
