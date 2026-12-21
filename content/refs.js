@@ -3183,3 +3183,31 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"CNCF TAG App Delivery: Platforms white paper","u":"https://tag-app-delivery.cncf.io/whitepapers/platforms/"}
   ],
 });
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "aks-pod-identity-to-workload-id": [
+    {"t":"Microsoft Learn: Use Microsoft Entra Workload ID with AKS","u":"https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview"},
+    {"t":"Microsoft Learn: Migrate from pod-managed identity to workload identity","u":"https://learn.microsoft.com/en-us/azure/aks/workload-identity-migrate-from-pod-identity"},
+    {"t":"Azure Workload Identity project docs","u":"https://azure.github.io/azure-workload-identity/docs/"}
+  ],
+  "ai-gpu-fleet-operations": [
+    {"t":"NVIDIA DCGM: Diagnostics","u":"https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/dcgm-diagnostics.html"},
+    {"t":"NVIDIA: Xid Errors","u":"https://docs.nvidia.com/deploy/xid-errors/index.html"},
+    {"t":"Slurm: slurm.conf (HealthCheckProgram)","u":"https://slurm.schedmd.com/slurm.conf.html"}
+  ],
+  "ai-neoclouds": [
+    {"t":"NVIDIA DGX SuperPOD reference architecture","u":"https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-h100/latest/index.html"},
+    {"t":"NVIDIA GB200 NVL72","u":"https://www.nvidia.com/en-us/data-center/gb200-nvl72/"}
+  ],
+  "career-recruiter-screen": [
+    {"t":"Google Careers: How we hire","u":"https://www.google.com/about/careers/applications/how-we-hire/"},
+    {"t":"Amazon Jobs: Interviewing at Amazon","u":"https://www.amazon.jobs/content/en/how-we-hire/interviewing-at-amazon"},
+    {"t":"Google SRE book: Introduction","u":"https://sre.google/sre-book/introduction/"}
+  ]
+});
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "ai-build-llm-tool-interview": [
+    {"t":"Claude docs: Tool use overview","u":"https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"},
+    {"t":"LangGraph docs: Overview","u":"https://docs.langchain.com/oss/python/langgraph/overview"},
+    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}
+  ]
+});

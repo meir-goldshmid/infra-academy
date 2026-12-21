@@ -79,14 +79,14 @@
     t("aiapps", "ai", "🧠", "Building with LLMs and agents", "לבנות עם LLMs וסוכנים", "RAG, tools and agents, with tests that tell you if they work.", "RAG, כלים וסוכנים, עם בדיקות שאומרות לך אם הם עובדים.",
       "ai-llm-in-the-company ai-rag-deep ai-finetune-vs-rag ai-agents-patterns ai-mcp-servers ai-agent-evals", "ai-mcp-across-the-org ai-security-practice aisec-threat-model aisec-hidden-text aisec-safe-document-intake ai-agent-runtime ai-gateway-design agents-multi-agent-systems ai-prod-failure-modes"),
     t("aiinfra", "ai", "🎛", "AI infrastructure and MLOps", "תשתיות AI ו-MLOps", "GPUs, model serving and the life of a model in production.", "GPUs, הגשת מודלים, והחיים של מודל בייצור.",
-      "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "ai-gpu-clusters k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
+      "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "ai-gpu-clusters ai-gpu-fleet-operations ai-neoclouds ai-build-llm-tool-interview k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
     t("aiwork", "ai", "🪄", "Using AI in your work", "להשתמש ב-AI בעבודה", "Work faster with AI and still own the result.", "לעבוד מהר יותר עם AI ועדיין להיות אחראי לתוצאה.",
       "ai-assisted-engineering oncall-with-ai k8s-with-ai", "ai-aiops-oncall ai-agents-in-ci ai-process-rollout"),
     // ---- grow
     t("lead", "grow", "🧗", "Technical leadership", "הובלה טכנית", "Design docs, strategy and influence without authority.", "מסמכי תכנון, אסטרטגיה והשפעה בלי סמכות.",
       "mind-expert-thinking staff-design-docs staff-production-readiness staff-influence staff-tech-strategy", "staff-large-incidents staff-migrations-at-scale staff-platform-engineering plan-infra-roadmap compliance-for-engineers pr-principal-playbook"),
     t("interview", "grow", "🎤", "Interview preparation", "הכנה לראיונות", "Explain what you know out loud, clearly and in order.", "להסביר בקול את מה שאתה יודע, ברור ולפי הסדר.",
-      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop")
+      "roles-software-map confusing-pairs-cheatsheet math-napkin-estimation sd-patterns-catalog mind-debugging-method", "roles-data-map sd-interview-deep-dives sd-low-level-design py-interview-toolkit staff-interview-loop career-recruiter-screen")
   ];
 
   I.planRoles = [
