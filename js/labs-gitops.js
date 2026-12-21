@@ -17,6 +17,24 @@
   const err = (out, code) => ({ err: true, code: code || 1, out });
   const tx = (W) => E.tx(W);
 
+  // ---------------- extra kinds this plugin brings: Jobs (for hooks and migrations), Argo Rollouts, ApplicationSets ----------------
+  // labs-k8s.js owns the core kind table; we only add what it does not know yet (if it learns Jobs, its version wins)
+  const baseKindOf = E.kindOf;
+  const nativeJobs = !!baseKindOf("job");
+  const XK = {};
+  [["Job", "jobs", ["job"], true, "batch/v1"], ["Rollout", "rollouts", ["ro", "rollout"], true, "argoproj.io/v1alpha1"],
+   ["AnalysisTemplate", "analysistemplates", ["at", "analysistemplate"], true, "argoproj.io/v1alpha1"], ["AnalysisRun", "analysisruns", ["ar", "analysisrun"], true, "argoproj.io/v1alpha1"],
+   ["ApplicationSet", "applicationsets", ["appset", "appsets", "applicationset"], true, "argoproj.io/v1alpha1"]]
+    .forEach(([kind, plural, short, nsd, api]) => { const d = { kind, plural, nsd, api }; [kind.toLowerCase(), plural].concat(short).forEach(k => { if (!baseKindOf(k)) XK[k] = d; }); });
+  E.kindOf = (s) => baseKindOf(s) || XK[String(s || "").toLowerCase()] || XK[String(s || "").toLowerCase().split(".")[0]];
+  // a Job's pod template is immutable, like the real API server says (that is why migration Jobs are hooks)
+  { const baseApply = E.applyObj;
+    E.applyObj = function (W, c, o, ns, file, mode) {
+      if (o && o.kind === "Job" && c) { const ex = E.find(c, "Job", (o.metadata || {}).name, (o.metadata || {}).namespace || ns); if (ex && JSON.stringify(E.get(ex, "spec.template")) !== JSON.stringify(E.get(o, "spec.template"))) return { err: `The Job "${o.metadata.name}" is invalid: spec.template: Invalid value: core.PodTemplateSpec{...}: field is immutable` }; if (ex) return { out: `job.batch/${o.metadata.name} unchanged`, obj: ex }; }
+      return baseApply(W, c, o, ns, file, mode);
+    };
+  }
+
   // ---------------- small helpers ----------------
   function hex(str, n) {
     let out = "";
@@ -140,6 +158,8 @@
     const cm = newCommit(W, c.msg, tree, r.head, c.author || "Dana Levi <dana@acme.io>", W.now); r.commits.push(cm); r.head = cm.sha; return cm;
   };
   E.gitSchedule = (W, at, url, c) => W.git.scheduled.push({ at, url, c });
+  // a lab can react to the world every tick (e.g. a teammate pushes once the student reached some point): W.gitopsLabTick = (W) => {}
+  E.ticks.push(function gitopsLabTick(W) { if (typeof W.gitopsLabTick === "function") W.gitopsLabTick(W); });
   E.ticks.push(function gitTick(W) {
     if (!W.git) return;
     W.git.scheduled = W.git.scheduled.filter(s => { if (W.now >= s.at) { E.gitPushRemote(W, s.url, s.c); return false; } return true; });
@@ -697,8 +717,22 @@
     if (!meta.version) return { err: "validation: chart.metadata.version is required" };
     try { values = files["values.yaml"] ? E.yaml.parse(files["values.yaml"]) || {} : {}; } catch (e) { return { err: `cannot load values.yaml: error converting YAML to JSON: yaml: ${e.message}` }; }
     const templates = {}; Object.keys(files).filter(k => k.startsWith("templates/")).sort().forEach(k => templates[k] = files[k]);
-    return { meta, values, templates, files, where };
+    // subcharts: charts/<name>-<version>.tgz (what helm dependency update downloads) or an unpacked charts/<name>/ folder
+    const subcharts = [];
+    Object.keys(files).filter(k => /^charts\/[^/]+\.tgz$/.test(k)).sort().forEach(k => {
+      const m = String(files[k]).match(/SIMULATED CHART ARCHIVE: (\S+?)-(\d[^\s]*) from (\S+)/); if (!m) return;
+      const src = ((E.helmCatalog[m[3]] || {}).charts || {})[m[1]]; const fl = src && src[m[2]]; if (!fl) return;
+      const sc = chartFromFiles(fl, k); if (!sc.err) subcharts.push(sc);
+    });
+    const dirs = new Set(Object.keys(files).filter(k => /^charts\/[^/]+\/Chart\.yaml$/.test(k)).map(k => k.split("/")[1]));
+    dirs.forEach(d => { const fl = {}; Object.keys(files).filter(k => k.startsWith(`charts/${d}/`)).forEach(k => fl[k.slice(d.length + 8)] = files[k]); const sc = chartFromFiles(fl, `charts/${d}`); if (!sc.err) subcharts.push(sc); });
+    const deps = Array.isArray(meta.dependencies) ? meta.dependencies : [];
+    const missing = deps.filter(dp => !subcharts.some(s => s.meta.name === dp.name)).map(dp => dp.name);
+    return { meta, values, templates, files, where, subcharts, deps, missing };
   }
+  const depErr = (ch) => ch.missing && ch.missing.length ? `An error occurred while checking for chart dependencies. You may need to run \`helm dependency build\` to fetch missing dependencies: found in Chart.yaml, but missing in charts/ directory: ${ch.missing.join(", ")}` : null;
+  // Helm hooks: objects with helm.sh/hook are not part of the release manifest; Helm runs them around install/upgrade
+  const helmHook = (o) => (((o || {}).metadata || {}).annotations || {})["helm.sh/hook"] || null;
   // a chart reference: ./dir, dir, repo/chart (needs helm repo add)
   function resolveChart(W, ref, version) {
     if (!ref) return { err: "must either provide a name or specify --generate-name" };
@@ -750,42 +784,52 @@
     try { E.yaml.parseAll(text); } catch (e) { const n = (String(e.message).match(/line (\d+)/) || [])[1] || 1; return `yaml: line ${n}: did not find expected key`; }
     return null;
   }
-  // render a chart: {docs: [{src, text, obj}], manifest, notes, computed} or {err, stage, debug}
+  // render a chart: {docs: [{src, text, obj}], hooks: [...same], manifest, notes, computed} or {err, stage, debug}
+  // subcharts get their own .Values (their values.yaml + the parent's values under the subchart's name), share the defines
   function renderChart(W, ch, o) {
     const computed = coalesce(ch.values, o.config || {});
     const cm = ch.meta, cname = cm.name;
-    const data = {
-      Values: computed,
-      Release: { Name: o.name, Namespace: o.ns, Revision: o.revision || 1, IsInstall: !!o.isInstall, IsUpgrade: !o.isInstall, Service: "Helm" },
-      Chart: { Name: cm.name, Version: cm.version, AppVersion: cm.appVersion, Description: cm.description, Type: cm.type || "application", APIVersion: cm.apiVersion },
-      Capabilities: { KubeVersion: { Version: "v1.33.4", Major: "1", Minor: "33", GitVersion: "v1.33.4" } },
-      Template: { Name: "", BasePath: cname + "/templates" }, Files: {}
-    };
-    const defines = {}, parsed = {};
-    try { Object.entries(ch.templates).forEach(([k, src]) => { parsed[k] = tplParse(src, `${cname}/${k}`, defines); }); }
+    const rel = { Name: o.name, Namespace: o.ns, Revision: o.revision || 1, IsInstall: !!o.isInstall, IsUpgrade: !o.isInstall, Service: "Helm" };
+    const caps = { KubeVersion: { Version: "v1.33.4", Major: "1", Minor: "33", GitVersion: "v1.33.4" } };
+    const mkData = (vals, meta, base) => ({ Values: vals, Release: rel, Chart: { Name: meta.name, Version: meta.version, AppVersion: meta.appVersion, Description: meta.description, Type: meta.type || "application", APIVersion: meta.apiVersion }, Capabilities: caps, Template: { Name: "", BasePath: base }, Files: {} });
+    const units = [{ prefix: "", tpls: ch.templates, data: mkData(computed, cm, cname + "/templates") }];
+    (ch.subcharts || []).forEach(sc => {
+      const dep = (ch.deps || []).find(d => d.name === sc.meta.name) || {}, key = dep.alias || sc.meta.name;
+      if (dep.condition) { const v = String(dep.condition).split(",").map(p => E.get(computed, p.trim())).find(x => x !== undefined); if (v === false) return; }
+      const sv = coalesce(sc.values, Object.assign({}, computed[key] || {}, computed.global ? { global: computed.global } : {}));
+      computed[key] = sv;
+      units.push({ prefix: `charts/${key}/`, tpls: sc.templates, data: mkData(sv, Object.assign({}, sc.meta, { name: key }), `${cname}/charts/${key}/templates`) });
+    });
+    const defines = {}, parsed = [];
+    try { units.forEach(u => Object.entries(u.tpls).forEach(([k, src]) => { parsed.push({ key: u.prefix + k, nodes: tplParse(src, `${cname}/${u.prefix}${k}`, defines), u }); })); }
     catch (e) { if (e instanceof TplError) return { err: e.msg.replace(/^template: (\S+?):(\d+): /, "parse error at ($1:$2): "), stage: "parse" }; throw e; }
-    const docs = [], debug = [];
-    for (const k of Object.keys(parsed)) {
-      const base = k.split("/").pop(); if (base.startsWith("_") || base === "NOTES.txt" || !/\.(ya?ml|tpl|json)$/.test(base)) continue;
+    const docs = [], hooks = [], debug = [];
+    for (const p of parsed) {
+      const k = p.key, base = k.split("/").pop(); if (base.startsWith("_") || base === "NOTES.txt" || !/\.(ya?ml|tpl|json)$/.test(base)) continue;
       if (o.showOnly && o.showOnly !== k) continue;
       let txt;
-      try { data.Template.Name = `${cname}/${k}`; txt = renderNodes(parsed[k], data, { vars: { $: data }, parent: null }, { name: `${cname}/${k}`, defines }); }
+      try { p.u.data.Template.Name = `${cname}/${k}`; txt = renderNodes(p.nodes, p.u.data, { vars: { $: p.u.data }, parent: null }, { name: `${cname}/${k}`, defines }); }
       catch (e) { if (e instanceof TplError) return { err: e.msg, stage: "exec" }; throw e; }
       txt.split(/^---\s*$/m).forEach(part => {
         if (!part.split("\n").some(l => l.trim() && !/^\s*#/.test(l))) return;
         const text = part.replace(/^\n+/, "").replace(/\s+$/, "") + "\n";
         debug.push(`---\n# Source: ${cname}/${k}\n${text}`);
         const pb = yamlProblem(text); if (pb) throw { yamlErr: `YAML parse error on ${cname}/${k}: error converting YAML to JSON: ${pb}`, debug };
-        const obj = E.yaml.parse(text); if (obj) docs.push({ src: `${cname}/${k}`, text, obj });
+        const obj = E.yaml.parse(text); if (obj) (helmHook(obj) ? hooks : docs).push({ src: `${cname}/${k}`, text, obj });
       });
     }
     docs.sort((a, b) => ordIdx(a.obj.kind) - ordIdx(b.obj.kind));
+    const hw = (d) => +((d.obj.metadata.annotations || {})["helm.sh/hook-weight"] || 0);
+    hooks.sort((a, b) => hw(a) - hw(b));
     let notes = "";
-    if (parsed["templates/NOTES.txt"]) { try { notes = renderNodes(parsed["templates/NOTES.txt"], data, { vars: { $: data }, parent: null }, { name: `${cname}/templates/NOTES.txt`, defines }); } catch (e) { notes = ""; } }
-    return { docs, manifest: docs.map(d => `---\n# Source: ${d.src}\n${d.text}`).join(""), notes, computed };
+    const np = parsed.find(p => p.key === "templates/NOTES.txt");
+    if (np) { try { notes = renderNodes(np.nodes, units[0].data, { vars: { $: units[0].data }, parent: null }, { name: `${cname}/templates/NOTES.txt`, defines }); } catch (e) { notes = ""; } }
+    const asText = (l) => l.map(d => `---\n# Source: ${d.src}\n${d.text}`).join("");
+    return { docs, hooks, manifest: asText(docs), hookManifest: asText(hooks), notes, computed };
   }
-  function safeRender(W, ch, o) { try { return renderChart(W, ch, o); } catch (e) { if (e && e.yamlErr) return { err: e.yamlErr, stage: "yaml", debug: e.debug }; throw e; } }
-  E.helmRender = function (W, files, o) { const ch = chartFromFiles(files); if (ch.err) return { err: ch.err }; const r = safeRender(W, ch, o); if (r.err) return r; const bad = r.docs.map(d => schemaCheck(d.obj)).find(Boolean); return bad ? { err: bad } : r; };
+  function safeRender(W, ch, o) { const de = depErr(ch); if (de) return { err: de, stage: "deps" }; try { return renderChart(W, ch, o); } catch (e) { if (e && e.yamlErr) return { err: e.yamlErr, stage: "yaml", debug: e.debug }; throw e; } }
+  // for Argo CD: hooks included (Argo CD maps Helm hooks to its own)
+  E.helmRender = function (W, files, o) { const ch = chartFromFiles(files); if (ch.err) return { err: ch.err }; const r = safeRender(W, ch, o); if (r.err) return r; r.docs = r.docs.concat(r.hooks); const bad = r.docs.map(d => schemaCheck(d.obj)).find(Boolean); return bad ? { err: bad } : r; };
 
   // =====================================================================
   // HELM, part 3: releases (stored as Secrets, like Helm 3) and the helm command
@@ -875,6 +919,39 @@
   }
   const chartCol = (r) => `${r.chart}-${r.version}`;
   function trimHistory(W, name, ns, max) { const l = relsOf(W, name, ns); if (l.length > max) { const drop = l.slice(0, l.length - max); W.helm.releases = W.helm.releases.filter(r => !drop.includes(r)); } }
+  // run the release's hooks for one event (pre-install, pre-upgrade, post-...): create each one, wait for Jobs to finish
+  // returns null, or the error text Helm prints ("pre-upgrade hooks failed: ...")
+  function runHooks(ctx, c, ns, rel, event, f) {
+    const W = ctx.W, list = (rel.hooks || []).filter(h => String(helmHook(h)).split(",").map(x => x.trim()).includes(event));
+    if (!list.length) return null;
+    const tmo = durSec(f && f.timeout), fails = (msg) => `${event} hooks failed: 1 error occurred:\n\t* ${msg}`;
+    rel.hookRuns = rel.hookRuns || [];
+    for (const h of list) {
+      const pol = String((h.metadata.annotations || {})["helm.sh/hook-delete-policy"] || "before-hook-creation").split(",").map(x => x.trim());
+      const ex = liveOf(c, h, ns), d = E.kindOf(h.kind) || { plural: h.kind, api: "" };
+      W._helmApplying = true;
+      try {
+        if (ex && pol.includes("before-hook-creation")) E.delObj(W, c, ex);
+        else if (ex) return fails(`${d.plural}${d.api.includes("/") ? "." + d.api.split("/")[0] : ""} "${h.metadata.name}" already exists`);
+        const o = E.clone(h); o.metadata.namespace = o.metadata.namespace || ns;
+        const r = E.applyObj(W, c, o, ns, "", "create"); if (r.err) return fails(r.err.replace(/^error: /, ""));
+      } finally { W._helmApplying = false; }
+      const run = { name: h.metadata.name, kind: h.kind, event, phase: "Running", at: W.now }; rel.hookRuns.push(run);
+      if (h.kind !== "Job") { run.phase = "Succeeded"; continue; }
+      let st = null;
+      for (let t = 0; t <= tmo; t += 2) { st = jobState(E.find(c, "Job", h.metadata.name, ns)); if (st !== "Running") break; ctx.session.tick(2); }
+      run.phase = st === "Complete" ? "Succeeded" : "Failed"; run.end = W.now;
+      const job = E.find(c, "Job", h.metadata.name, ns);
+      if (st === "Complete") { if (pol.includes("hook-succeeded") && job) E.delObj(W, c, job); continue; }
+      if (pol.includes("hook-failed") && job) E.delObj(W, c, job);
+      if (st === "Running") return fails("timed out waiting for the condition");
+      return fails(`job ${h.metadata.name} failed: ${(((job || {}).status || {}).conditions || []).filter(x => x.type === "Failed").map(x => x.reason).find(Boolean) || "BackoffLimitExceeded"}`);
+    }
+    return null;
+  }
+  // a Job's state as Helm and Argo CD read it: Complete | Failed | Running | Missing
+  function jobState(j) { if (!j) return "Missing"; const cs = (j.status || {}).conditions || []; if (cs.some(x => x.type === "Complete" && x.status === "True")) return "Complete"; if (cs.some(x => x.type === "Failed" && x.status === "True")) return "Failed"; return "Running"; }
+  E.jobState = jobState;
   function release(W, o) { if (o.updated == null) o.updated = W.now; W.helm.releases.push(o); return o; }
 
   function install(ctx, f, name, ref) {
@@ -890,12 +967,15 @@
     if (r.err) return err(`Error: ${F}: ${r.err}`);
     const objs = r.docs.map(d => d.obj);
     const bad = objs.map(schemaCheck).find(Boolean); if (bad) return err(`Error: ${F}: unable to build kubernetes objects from release manifest: ${bad}`);
-    const rel = { name, ns, chart: ch.meta.name, version: String(ch.meta.version), appVersion: String(ch.meta.appVersion == null ? "" : ch.meta.appVersion), revision: 1, status: "pending-install", values: config, computed: r.computed, chartValues: ch.values, manifest: r.manifest, objs, notes: r.notes, description: "Dry run complete", updated: W.now };
+    const rel = { name, ns, chart: ch.meta.name, version: String(ch.meta.version), appVersion: String(ch.meta.appVersion == null ? "" : ch.meta.appVersion), revision: 1, status: "pending-install", values: config, computed: r.computed, chartValues: ch.values, manifest: r.manifest, objs, hooks: r.hooks.map(d => d.obj), hookManifest: r.hookManifest, notes: r.notes, description: "Dry run complete", updated: W.now };
     if (f["dry-run"]) return statusBlock(W, rel, { manifest: true });
     if (!E.find(c, "Namespace", ns)) { if (f["create-namespace"]) E.put(W, c, { apiVersion: "v1", kind: "Namespace", metadata: { name: ns } }); else return err(`Error: ${F}: create: failed to create: namespaces "${ns}" not found`); }
     const own = ownership(W, c, name, ns, objs, true); if (own) return err(`Error: ${F}: ${own}`);
     W.helm.releases = W.helm.releases.filter(x => !(x.name === name && x.ns === ns));
     release(W, rel);
+    const atomic0 = f.atomic || f["rollback-on-failure"];
+    const ph = f["no-hooks"] ? null : runHooks(ctx, c, ns, rel, "pre-install", f);
+    if (ph) { rel.status = "failed"; rel.description = `Release "${name}" failed: ${ph}`; if (atomic0) { uninstallRel(W, c, name, ns, false); return err(`Error: ${F}: release ${name} failed, and has been uninstalled due to atomic being set: ${ph}`); } storeSecrets(W, c, name, ns); return err(`Error: ${F}: ${ph}`); }
     const ae = applyObjs(W, c, name, ns, objs, []);
     if (ae) { rel.status = "failed"; rel.description = `Release "${name}" failed: ${ae}`; storeSecrets(W, c, name, ns); return err(`Error: ${F}: ${ae}`); }
     rel.status = "deployed"; rel.description = "Install complete"; storeSecrets(W, c, name, ns);
@@ -907,6 +987,8 @@
         storeSecrets(W, c, name, ns); return err(`Error: ${F}: context deadline exceeded`);
       }
     }
+    const pp = f["no-hooks"] ? null : runHooks(ctx, c, ns, rel, "post-install", f);
+    if (pp) { rel.status = "failed"; rel.description = `Release "${name}" failed: ${pp}`; storeSecrets(W, c, name, ns); return err(`Error: ${F}: ${pp}`); }
     return statusBlock(W, rel);
   }
   function upgrade(ctx, f, name, ref) {
@@ -929,7 +1011,7 @@
     if (r.err) return err(`Error: ${F}: ${r.err}`);
     const objs = r.docs.map(d => d.obj);
     const bad = objs.map(schemaCheck).find(Boolean); if (bad) return err(`Error: ${F}: unable to build kubernetes objects from new release manifest: ${bad}`);
-    const rel = { name, ns, chart: ch0.meta.name, version: String(ch0.meta.version), appVersion: String(ch0.meta.appVersion == null ? "" : ch0.meta.appVersion), revision: rev, status: "pending-upgrade", values: config, computed: r.computed, chartValues: ch.values, manifest: r.manifest, objs, notes: r.notes, description: "Dry run complete", updated: W.now };
+    const rel = { name, ns, chart: ch0.meta.name, version: String(ch0.meta.version), appVersion: String(ch0.meta.appVersion == null ? "" : ch0.meta.appVersion), revision: rev, status: "pending-upgrade", values: config, computed: r.computed, chartValues: ch.values, manifest: r.manifest, objs, hooks: r.hooks.map(d => d.obj), hookManifest: r.hookManifest, notes: r.notes, description: "Dry run complete", updated: W.now };
     if (f["dry-run"]) return `Release "${name}" has been upgraded. Happy Helming!\n` + statusBlock(W, rel, { manifest: true });
     const own = ownership(W, c, name, ns, objs.filter(o => !cur.objs.some(p => sameRes(o, p, ns))), false); if (own) return err(`Error: ${F}: ${own}`);
     release(W, rel);
@@ -939,9 +1021,13 @@
       if (atomic) { const rb = rollbackRel(ctx, c, name, ns, cur.revision, f, true); storeSecrets(W, c, name, ns); return err(`Error: ${F}: release ${name} failed, and has been rolled back due to atomic being set: ${why}` + (rb && rb.err ? `\n${rb.out}` : "")); }
       storeSecrets(W, c, name, ns); return err(`Error: ${F}: ${why}`);
     };
+    const ph = f["no-hooks"] ? null : runHooks(ctx, c, ns, rel, "pre-upgrade", f);
+    if (ph) return fail(ph);
     const ae = applyObjs(W, c, name, ns, objs, cur.objs);
     if (ae) return fail(ae);
     if ((f.wait || atomic) && !waitFor(ctx, c, ns, objs, durSec(f.timeout))) return fail("context deadline exceeded");
+    const pp = f["no-hooks"] ? null : runHooks(ctx, c, ns, rel, "post-upgrade", f);
+    if (pp) return fail(pp);
     all.forEach(x => { if (x.status === "deployed") x.status = "superseded"; });
     rel.status = "deployed"; rel.description = "Upgrade complete"; rel.updated = W.now;
     trimHistory(W, name, ns, +(f["history-max"] || 10)); storeSecrets(W, c, name, ns);
@@ -972,10 +1058,84 @@
   E.helmLast = (W, name, ns) => lastRel(W, name, ns || "default");
   E.helmSetStatus = (W, name, ns, status, desc) => { const r = lastRel(W, name, ns || "default"); if (!r) return; r.status = status; if (desc) r.description = desc; const c = E.cluster(W); if (c) storeSecrets(W, c, name, ns || "default"); };
 
+  // semver constraints the way Chart.yaml uses them: 1.4.2, 1.4.x, ~1.4.0, ^1.4.0, >=1.4.0 <2.0.0
+  function satisfies(v, cons) {
+    if (!v) return false; if (!cons || cons === "*" ) return true;
+    const P = (s) => String(s).replace(/^v/, "").split(/[.-]/).slice(0, 3).map(x => /^[x*]$/i.test(x) ? null : +x);
+    const cmp = (a, b) => { for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); } return 0; };
+    const ver = P(v);
+    return String(cons).split(/\s*,\s*|\s+/).filter(Boolean).every(c => {
+      const m = c.match(/^(>=|<=|>|<|=|~|\^)?(.+)$/), op = m[1] || "", t = P(m[2]);
+      if (!op && t.some(x => x == null)) return t.every((x, i) => x == null || x === ver[i]);
+      const tt = t.map(x => x || 0);
+      if (op === "~") return cmp(ver, tt) >= 0 && ver[0] === tt[0] && ver[1] === tt[1];
+      if (op === "^") return cmp(ver, tt) >= 0 && ver[0] === tt[0];
+      const d = cmp(ver, tt);
+      return op === ">=" ? d >= 0 : op === "<=" ? d <= 0 : op === ">" ? d > 0 : op === "<" ? d < 0 : d === 0;
+    });
+  }
+  E.helmSatisfies = satisfies;
+  // helm dependency update / build: download each dependency into charts/ and write Chart.lock
+  function depUpdate(W, ref, build) {
+    const dir = E.norm(W, ref), cy = E.read(W, dir + "/Chart.yaml");
+    if (cy == null) return err(`Error: could not find Chart.yaml in ${ref}`);
+    let meta; try { meta = E.yaml.parse(cy) || {}; } catch (e) { return err(`Error: cannot load Chart.yaml: error converting YAML to JSON: yaml: ${e.message}`); }
+    const deps = meta.dependencies || []; if (!deps.length) return "";
+    let lock = null; if (build) { const lt = E.read(W, dir + "/Chart.lock"); if (lt) { try { lock = E.yaml.parse(lt); } catch (e) { lock = null; } } }
+    const out = []; if (!lock) { if (build) out.push("Error: the lock file (Chart.lock) is out of sync with the dependencies file (Chart.yaml). Please update the dependencies"); if (build) return err(out.join("\n")); }
+    const got = [];
+    for (const d of deps) {
+      const url = String(d.repository || "").replace(/\/$/, ""), alias = url.startsWith("@") ? url.slice(1) : null;
+      const rp = alias ? W.helm.repos[alias] : Object.values(W.helm.repos).find(r => r.url === url);
+      if (!rp) return err(`Error: no repository definition for ${d.repository}. Please add the missing repos via 'helm repo add'`);
+      const vers = Object.keys(((E.helmCatalog[rp.url] || {}).charts || {})[d.name] || {}).sort(semverCmp).reverse();
+      const pin = lock && (lock.dependencies || []).find(x => x.name === d.name);
+      const v = pin ? pin.version : vers.find(x => satisfies(x, d.version));
+      if (!v || !vers.includes(v)) return err(`Error: can't get a valid version for 1 subchart(s): "${d.name}" (repository "${d.repository}", version "${d.version}")`);
+      got.push({ name: d.name, repository: d.repository, version: v, url: rp.url });
+    }
+    const names = Object.entries(W.helm.repos);
+    if (!build) out.push("Hang tight while we grab the latest from your chart repositories...", ...names.map(([k]) => `...Successfully got an update from the "${k}" chart repository`), "Update Complete. ⎈Happy Helming!⎈");
+    out.push(`Saving ${got.length} charts`);
+    const h = E.host(W);
+    got.forEach(g => {
+      out.push(`Downloading ${g.name} from repo ${g.url}`);
+      Object.keys(h.fs).filter(k => k.startsWith(dir + "/charts/" + g.name + "-") && k.endsWith(".tgz")).forEach(k => delete h.fs[k]);
+      h.fs[`${dir}/charts/${g.name}-${g.version}.tgz`] = `SIMULATED CHART ARCHIVE: ${g.name}-${g.version} from ${g.url}\n(in real life this is a gzip file: helm pull ${g.name} --untar shows what is inside)\n`;
+    });
+    out.push("Deleting outdated charts");
+    if (!build) h.fs[dir + "/Chart.lock"] = E.yaml.dump({ dependencies: got.map(g => ({ name: g.name, repository: g.repository, version: g.version })), digest: "sha256:" + hex(JSON.stringify(got), 64), generated: E.iso(W).replace("Z", ".000000000Z") });
+    return out.join("\n");
+  }
+  // the helm-diff plugin: what helm upgrade would change, per object (- live release, + new render)
+  function helmDiff(ctx, f, name, ref) {
+    const W = ctx.W, ns = f.$one("n", "namespace") || E.nsOf(W);
+    const all = relsOf(W, name, ns), cur = [...all].reverse().find(x => x.status === "deployed");
+    const ch0 = resolveChart(W, ref, f.version); if (ch0.err) return err(`Error: ${ch0.err}`);
+    let over; try { over = userValues(W, f); } catch (e) { return e; }
+    const given = f.$all("f").length + f.$all("values").length + f.$all("set").length + f.$all("set-string").length > 0;
+    let ch = ch0, config = over;
+    if (cur && f["reuse-values"]) { config = mergeKeep(cur.values, over); ch = Object.assign({}, ch0, { values: cur.chartValues }); }
+    else if (cur && !given && !f["reset-values"] && Object.keys(cur.values || {}).length) config = E.clone(cur.values);
+    const r = safeRender(W, ch, { name, ns, config, revision: (cur ? cur.revision : 0) + 1, isInstall: !cur });
+    if (r.err) return err(`Error: ${r.err}`);
+    const key = (o) => `${o.kind}/${(o.metadata || {}).name}`, label = (o) => `${ns}, ${o.metadata.name}, ${o.kind} (${groupOf(o) || "v1"})`;
+    const oldDocs = cur ? cur.objs : [], newDocs = r.docs.map(d => d.obj), out = [];
+    const body = (o) => E.yaml.dump(o).replace(/\n$/, "").split("\n");
+    newDocs.forEach(n => {
+      const o = oldDocs.find(x => key(x) === key(n)), src = (r.docs.find(d => d.obj === n) || {}).src;
+      if (!o) { out.push(`${label(n)} has been added:`, `+ # Source: ${src}`, ...body(n).map(l => "+ " + l), ""); return; }
+      const a = body(o), b = body(n); if (a.join("\n") === b.join("\n")) return;
+      out.push(`${label(n)} has changed:`, `  # Source: ${src}`, ...diffOps(a, b).map(x => (x.t === " " ? "  " : x.t + " ") + x.l), "");
+    });
+    oldDocs.filter(o => !newDocs.some(n => key(n) === key(o))).forEach(o => out.push(`${label(o)} has been removed:`, ...body(o).map(l => "- " + l), ""));
+    const txt = out.join("\n").replace(/\n+$/, "");
+    return f["detailed-exitcode"] && txt ? { code: 2, out: txt } : txt;
+  }
   C.helm = function (argv, ctx) {
     const W = ctx.W, a = argv.slice(1);
     let sub = a[0], rest = a.slice(1);
-    if (["repo", "get", "show", "inspect", "search"].includes(sub) && a[1] && !a[1].startsWith("-")) { sub = sub + " " + a[1]; rest = a.slice(2); }
+    if (["repo", "get", "show", "inspect", "search", "dependency", "dep", "dependencies", "plugin", "diff"].includes(sub) && a[1] && !a[1].startsWith("-")) { sub = sub.replace(/^(dep|dependencies)$/, "dependency") + " " + a[1]; rest = a.slice(2); }
     const { _, f } = E.flags(rest, ["n", "namespace", "f", "values", "set", "set-string", "version", "timeout", "revision", "o", "output", "max", "kube-context", "description", "show-only", "s", "history-max"]);
     if (!sub || sub === "help" || sub === "--help" || sub === "-h") return "The Kubernetes package manager\n\nUsage:\n  helm [command]\n\nAvailable Commands:\n  get         download extended information of a named release\n  history     fetch release history\n  install     install a chart\n  lint        examine a chart for possible issues\n  list        list releases\n  repo        add, list, remove, update, and index chart repositories\n  rollback    roll back a release to a previous revision\n  search      search for a keyword in charts\n  show        show information of a chart\n  status      display the status of the named release\n  template    locally render templates\n  uninstall   uninstall a release\n  upgrade     upgrade a release\n  version     print the client version information";
     if (sub === "version") return 'version.BuildInfo{Version:"v3.19.0", GitCommit:"3d8990f0836691f0229297773f3524598f46bda6", GitTreeState:"clean", GoVersion:"go1.24.7"}';
@@ -1013,13 +1173,22 @@
           const config = userValues(W, f), so = f.$one("show-only", "s");
           const r = safeRender(W, ch, { name, ns, config, revision: 1, isInstall: true, showOnly: so ? String(so).replace(/^[^/]+\/(?=templates\/)/, "") : null });
           if (r.err) { if (r.stage === "yaml" && f.debug) return { code: 1, out: r.debug.join("") + "\n" + `Error: ${r.err}` }; if (r.stage === "yaml") return err(`Error: ${r.err}` + (f.debug ? "" : "\n\nUse --debug flag to render out invalid YAML")); return err(`Error: ${r.err}`); }
-          if (so && !r.docs.length) return err(`Error: could not find template ${so} in chart`);
+          if (so && !r.docs.length && !(r.hooks || []).length) return err(`Error: could not find template ${so} in chart`);
           if (f.validate) { const bad = r.docs.map(d => schemaCheck(d.obj)).find(Boolean); if (bad) return err(`Error: unable to build kubernetes objects from release manifest: ${bad}`); }
-          return r.manifest.replace(/\n$/, "");
+          return (r.manifest + (f["no-hooks"] ? "" : r.hookManifest || "")).replace(/\n$/, "");
         }
+        case "dependency update": case "dependency up": case "dependency build": return depUpdate(W, _[0] || ".", /build$/.test(sub));
+        case "dependency list": case "dependency ls": {
+          const dir = E.norm(W, _[0] || "."), cy = E.read(W, dir + "/Chart.yaml"); if (cy == null) return err(`Error: open ${dir}/Chart.yaml: no such file or directory`);
+          const deps = (E.yaml.parse(cy) || {}).dependencies || []; if (!deps.length) return `WARNING: no dependencies at ${_[0] || "."}/charts`;
+          return tabTable(["NAME", "VERSION", "REPOSITORY", "STATUS"], deps.map(d => { const got = E.walk(W, dir + "/charts").map(p => p.split("/").pop()).find(n => n.startsWith(d.name + "-") && n.endsWith(".tgz")); const v = got ? got.slice(d.name.length + 1, -4) : null; return [d.name, d.version, d.repository, !got ? "missing" : satisfies(v, d.version) ? "ok" : "wrong version"]; }));
+        }
+        case "plugin list": case "plugin ls": return tabTable(["NAME", "VERSION", "DESCRIPTION"], [["diff", "3.11.0", "Preview helm upgrade changes as a diff"]]);
+        case "diff upgrade": { needCluster(); if (_.length < 2) return err('Error: "helm diff upgrade" requires 2 arguments\n\nUsage:  helm diff upgrade [flags] [RELEASE] [CHART]'); return helmDiff(ctx, f, _[0], _[1]); }
         case "lint": {
           const ref = _[0] || ".", ch = resolveChart(W, ref); const L = [`==> Linting ${ref}`];
           if (ch.err) { L.push(`[ERROR] Chart.yaml: ${ch.err}`, "", "Error: 1 chart(s) linted, 1 chart(s) failed"); return err(L.join("\n")); }
+          if (ch.missing && ch.missing.length) { L.push(`[WARNING] ${ref}: chart directory is missing these dependencies: ${ch.missing.join(",")}`, "", "1 chart(s) linted, 0 chart(s) failed"); return L.join("\n"); }
           if (!ch.meta.icon) L.push("[INFO] Chart.yaml: icon is recommended");
           let problem = null;
           const r = safeRender(W, ch, { name: "release-name", ns, config: userValues(W, f), revision: 1, isInstall: true });
@@ -1048,10 +1217,11 @@
           needCluster(); let l = relsOf(W, _[0], ns); if (!l.length) return err("Error: release: not found"); if (f.max) l = l.slice(-f.max);
           return tabTable(["REVISION", "UPDATED", "STATUS", "CHART", "APP VERSION", "DESCRIPTION"], l.map(r => [r.revision, ansic(W, r.updated), r.status, chartCol(r), r.appVersion, r.description]));
         }
-        case "get values": case "get manifest": case "get notes": case "get all": {
+        case "get values": case "get manifest": case "get notes": case "get all": case "get hooks": {
           needCluster(); const all = relsOf(W, _[0], ns); if (!all.length) return err("Error: release: not found");
           const r = f.revision ? all.find(x => x.revision === +f.revision) : all[all.length - 1]; if (!r) return err(`Error: release: not found`);
           if (sub === "get manifest") return r.manifest.replace(/\n$/, "");
+          if (sub === "get hooks") return (r.hookManifest || "").replace(/\n$/, "");
           if (sub === "get notes") return "NOTES:\n" + (r.notes || "").replace(/\n$/, "");
           const v = f.all || f.a || sub === "get all" ? r.computed : r.values, o = f.$one("o", "output");
           if (o === "json") return JSON.stringify(v || null);
@@ -1165,15 +1335,25 @@
     }
     if (o.kind === "Service") return o.spec.type === "LoadBalancer" && !E.get(o, "status.loadBalancer.ingress") ? { status: "Progressing", message: "Waiting for load balancer" } : { status: "Healthy" };
     if (o.kind === "Pod") { const st = E.podStatus(o); return E.podReady(o) ? { status: "Healthy" } : /BackOff|Err|Error|OOM/.test(st) ? { status: "Degraded", message: st } : { status: "Progressing", message: st }; }
-    if (["HorizontalPodAutoscaler", "Namespace", "Application", "PodDisruptionBudget", "Ingress"].includes(o.kind)) return { status: "Healthy" };
+    if (["HorizontalPodAutoscaler", "Namespace", "Application", "PodDisruptionBudget", "Ingress", "ApplicationSet", "AnalysisTemplate"].includes(o.kind)) return { status: "Healthy" };
+    if (o.kind === "Job") { const js = jobState(o); return js === "Complete" ? { status: "Healthy" } : js === "Failed" ? { status: "Degraded", message: "Job has reached the specified backoff limit" } : { status: "Progressing", message: "Job is running" }; }
+    if (o.kind === "Rollout") { const ph = E.get(o, "status.phase"); return ph === "Healthy" ? { status: "Healthy" } : ph === "Paused" ? { status: "Suspended", message: E.get(o, "status.message") || "CanaryPauseStep" } : ph === "Degraded" ? { status: "Degraded", message: E.get(o, "status.message") || "" } : { status: "Progressing", message: E.get(o, "status.message") || "more replicas need to be updated" }; }
     return null;
   }
   const H_ORDER = ["Healthy", "Suspended", "Progressing", "Missing", "Degraded", "Unknown"];
   function refresh(W, app, s) {
     const r = argoRender(W, app); s.lastRefresh = W.now; s.nextRefresh = W.now + (W.argo.pollSec || 20); s.gen = app.metadata.generation;
     if (r.err) { s.compareErr = r.err; if (r.sha) s.target = r.sha; return; }
-    s.compareErr = null; s.desired = r.objs; s.target = r.sha; s.targetMsg = r.msg;
+    s.compareErr = null; s.desired = r.objs.filter(o => !argoHook(o)); s.hooks = r.objs.filter(o => argoHook(o) && argoHook(o) !== "Skip"); s.target = r.sha; s.targetMsg = r.msg;
   }
+  // Argo CD hooks: its own annotation, or a Helm hook mapped (pre-* -> PreSync, post-* -> PostSync). Hooks are not compared or pruned.
+  function argoHook(o) {
+    const an = ((o || {}).metadata || {}).annotations || {};
+    if (an["argocd.argoproj.io/hook"]) return String(an["argocd.argoproj.io/hook"]).split(",")[0].trim();
+    const h = an["helm.sh/hook"]; if (!h) return null;
+    if (/pre-(install|upgrade)/.test(h)) return "PreSync"; if (/post-(install|upgrade)/.test(h)) return "PostSync"; return "Skip";
+  }
+  E.argoHook = argoHook;
   function compare(W, c, app, s) {
     const ns = destNs(app), res = [];
     if (!s.desired) { s.sync = "Unknown"; s.health = "Missing"; s.res = []; return; }
@@ -1192,10 +1372,12 @@
     const s = simOf(app), ns = destNs(app);
     let d;
     if (o.sha) d = argoRender(W, app, o.sha);
-    else { refresh(W, app, s); d = s.compareErr ? { err: s.compareErr, sha: s.target } : { objs: s.desired, sha: s.target, msg: s.targetMsg }; }
+    else { refresh(W, app, s); d = s.compareErr ? { err: s.compareErr, sha: s.target } : { objs: s.desired.concat(s.hooks || []), sha: s.target, msg: s.targetMsg }; }
     const op = { phase: "Running", startedAt: W.now, revision: d.sha, message: "", kind: o.rollback ? "Rollback" : "Sync", auto: !!o.auto };
     s.op = op;
     if (d.err) { op.phase = "Error"; op.message = d.err; op.finishedAt = W.now; return op; }
+    const hooks = d.objs.filter(x => argoHook(x) && argoHook(x) !== "Skip"), res = d.objs.filter(x => !argoHook(x));
+    if (hooks.length || new Set(res.map(wave)).size > 1) return startPhased(W, c, app, s, op, d, hooks, res, o);
     const msgs = {}, fails = [], pruned = [];
     W._argoApplying = true;
     try {
@@ -1224,8 +1406,80 @@
     compare(W, c, app, s);
     return op;
   }
+  // ---- a sync with hooks or several waves runs in steps, like the real one: PreSync -> Sync (wave by wave) -> PostSync.
+  // A wave starts only when the previous one is applied, its hooks finished and its resources are Healthy.
+  function applyOne(W, c, app, s, src, ns, hook) {
+    const obj = serverDefaults(E.clone(src));
+    if (!hook) obj.metadata.annotations = Object.assign({}, obj.metadata.annotations || {}, { [TRACK]: trackId(app.metadata.name, obj, ns) });
+    const live = liveOf(c, obj, ns);
+    if (hook) {
+      const pol = String((obj.metadata.annotations || {})["argocd.argoproj.io/hook-delete-policy"] || (helmHook(obj) ? ((obj.metadata.annotations || {})["helm.sh/hook-delete-policy"] || "before-hook-creation") : "BeforeHookCreation")).toLowerCase();
+      if (live && /beforehookcreation|before-hook-creation/.test(pol)) E.delObj(W, c, live);
+      else if (live) return { out: "hook already exists" };
+    } else if (live && optOn(app, "RespectIgnoreDifferences=true")) ignoredPtrs(app, obj).forEach(p => copyPtr(live, obj, p));
+    return E.applyObj(W, c, obj, ns, "", hook ? "create" : "apply");
+  }
+  function startPhased(W, c, app, s, op, d, hooks, res, o) {
+    const hw = (x) => argoHook(x) === "Sync" ? wave(x) : null, steps = [];
+    const pre = hooks.filter(x => argoHook(x) === "PreSync"), post = hooks.filter(x => argoHook(x) === "PostSync");
+    if (pre.length) steps.push({ name: "PreSync", items: pre.map(x => ({ obj: x, hook: "PreSync" })) });
+    const waves = [...new Set(res.map(wave).concat(hooks.filter(x => argoHook(x) === "Sync").map(hw)))].sort((a, b) => a - b);
+    waves.forEach(w => steps.push({ name: "Sync", wave: w, items: res.filter(x => wave(x) === w).sort((a, b) => ordIdx(a.kind) - ordIdx(b.kind)).map(x => ({ obj: x })).concat(hooks.filter(x => hw(x) === w).map(x => ({ obj: x, hook: "Sync" }))) }));
+    if (post.length) steps.push({ name: "PostSync", items: post.map(x => ({ obj: x, hook: "PostSync" })) });
+    Object.assign(op, { async: true, steps, idx: 0, prune: !!o.prune, d, message: "waiting for completion of the sync" });
+    s.msgs = {}; s.pruned = []; s.syncLog = []; s.hookRes = [];
+    if (!E.find(c, "Namespace", destNs(app)) && optOn(app, "CreateNamespace=true")) E.put(W, c, { apiVersion: "v1", kind: "Namespace", metadata: { name: destNs(app) } });
+    advanceOp(W, c, app);
+    return op;
+  }
+  function advanceOp(W, c, app) {
+    const s = simOf(app), op = s.op, ns = destNs(app); if (!op || !op.async || op.phase !== "Running") return;
+    const fin = (phase, msg) => { op.phase = phase; op.message = msg; op.finishedAt = W.now; };
+    for (let guard = 0; guard < 20; guard++) {
+      const st = op.steps[op.idx];
+      if (!st) {
+        W._argoApplying = true;
+        try { c.objs.filter(t => trackedBy(t, app.metadata.name) && !op.d.objs.some(x => sameRes(x, t, ns))).forEach(t => { if (op.prune) { s.pruned.push({ group: groupOf(t), kind: t.kind, ns: t.metadata.namespace || "", name: t.metadata.name }); E.delObj(W, c, t); } else s.msgs[resKey(t, ns)] = "ignored (requires pruning)"; }); } finally { W._argoApplying = false; }
+        fin("Succeeded", "successfully synced (all tasks run)");
+        s.revision = op.d.sha; s.syncedAt = W.now; const id = s.history.length ? s.history[s.history.length - 1].id + 1 : 0; s.history.push({ id, revision: op.d.sha, deployedAt: W.now, msg: op.d.msg, path: E.get(app, "spec.source.path") }); if (s.history.length > 10) s.history.shift();
+        return;
+      }
+      if (st.applied == null) {
+        W._argoApplying = true;
+        try {
+          for (const it of st.items) {
+            const r = applyOne(W, c, app, s, it.obj, ns, it.hook), k = resKey(it.obj, ns);
+            s.msgs[k] = r.err ? r.err.replace(/^error: /, "") : r.out;
+            s.syncLog.push({ at: W.now, phase: st.name, wave: st.wave == null ? 0 : st.wave, kind: it.obj.kind, name: it.obj.metadata.name, hook: it.hook || "" });
+            if (it.hook) s.hookRes = s.hookRes.filter(h => h.key !== k).concat([{ key: k, group: groupOf(it.obj), kind: it.obj.kind, ns: it.obj.metadata.namespace || ns, name: it.obj.metadata.name, hook: it.hook, status: "Running" }]);
+            if (r.err) { W._argoApplying = false; fin("Failed", `one or more objects failed to apply, reason: ${s.msgs[k]}`); return; }
+          }
+        } finally { W._argoApplying = false; }
+        st.applied = W.now; return;
+      }
+      for (const it of st.items) {
+        const live = liveOf(c, it.obj, ns), id = `${groupOf(it.obj) || ""}/${it.obj.kind}/${it.obj.metadata.name}`.replace(/^\//, "");
+        if (it.hook) {
+          const hr = s.hookRes.find(h => h.key === resKey(it.obj, ns));
+          if (it.obj.kind !== "Job") { if (hr) hr.status = "Succeeded"; continue; }
+          const js = jobState(live);
+          if (js === "Running" || js === "Missing" && !it.done) { if (js === "Missing" && W.now - st.applied > 5) { it.done = true; continue; } op.message = `waiting for completion of hook ${id}`; return; }
+          if (js === "Failed") { if (hr) hr.status = "Failed"; s.msgs[resKey(it.obj, ns)] = "Job has reached the specified backoff limit"; fin("Failed", `one or more synchronization tasks completed unsuccessfully, reason: Job has reached the specified backoff limit`); return; }
+          if (hr) hr.status = "Succeeded";
+          continue;
+        }
+        const h = live ? health(W, c, live) : { status: "Missing" };
+        if (h && (h.status === "Progressing" || h.status === "Missing" || h.status === "Degraded")) { op.message = `waiting for healthy state of ${id}`; return; }
+      }
+      // hooks that asked to be removed after success
+      st.items.filter(it => it.hook).forEach(it => { const pol = String((it.obj.metadata.annotations || {})["argocd.argoproj.io/hook-delete-policy"] || (it.obj.metadata.annotations || {})["helm.sh/hook-delete-policy"] || "").toLowerCase(); if (/hooksucceeded|hook-succeeded/.test(pol)) { const l = liveOf(c, it.obj, ns); if (l) { W._argoApplying = true; try { E.delObj(W, c, l); } finally { W._argoApplying = false; } } } });
+      op.idx++;
+      if (op.steps[op.idx] && op.steps[op.idx].applied == null) continue;
+    }
+  }
   function reconcile(W, c, app, force) {
     const s = simOf(app);
+    if (s.op && s.op.async && s.op.phase === "Running") { advanceOp(W, c, app); if (force || W.now >= s.nextRefresh) refresh(W, app, s); compare(W, c, app, s); app.status = Object.assign(app.status || {}, { sync: { status: s.sync, revision: s.target }, health: { status: s.health }, operationState: { phase: s.op.phase, message: s.op.message } }); return; }
     if (force || s.gen !== app.metadata.generation || W.now >= s.nextRefresh) refresh(W, app, s);
     compare(W, c, app, s);
     if (isAuto(app) && s.desired && !s.compareErr) {
@@ -1258,6 +1512,10 @@
     const save = W._argoApplying; W._argoApplying = true;
     try { c.objs.filter(t => trackedBy(t, app.metadata.name)).forEach(t => E.delObj(W, c, t)); } finally { W._argoApplying = save; }
   }
+  E.onSave.push(function (W, path) {
+    const m = String(path).match(/^\/tmp\/kubectl-edit-([a-z0-9]+)-(.+)\.yaml$/); if (!m) return;
+    Object.values(W.clusters || {}).forEach(c => { const o = c.objs.find(x => x.kind.toLowerCase() === m[1] && x.metadata.name === m[2] && managedBy(c, x)); if (o) noteDrift(W, c, o, "kubectl edit"); });
+  });
   const prevApply = E.onApply, prevScale = E.onScale, prevDelete = E.onDelete;
   E.onApply = function (W, c, o) { if (prevApply) prevApply(W, c, o); noteDrift(W, c, o, "kubectl apply"); };
   E.onScale = function (W, c, o) { const r = prevScale ? prevScale(W, c, o) : undefined; noteDrift(W, c, o, "kubectl scale"); return r; };
@@ -1273,7 +1531,7 @@
     L.push("SyncWindow:         Sync Allowed", `Sync Policy:        ${pol}`, `Sync Status:        ${s.sync === "Synced" ? "Synced to" : s.sync === "OutOfSync" ? "OutOfSync from" : "Unknown"} ${tgt} (${(s.target || "").slice(0, 7)})`, `Health Status:      ${s.health}`);
     if (s.compareErr) L.push("", "CONDITION        MESSAGE" + " ".repeat(30) + "LAST TRANSITION", `ComparisonError  ${s.compareErr}  ${utcStamp(W, s.lastRefresh)}`);
     if (s.op) L.push("", `Operation:          ${s.op.kind}`, `Sync Revision:      ${s.op.revision || ""}`, `Phase:              ${s.op.phase}`, `Start:              ${utcStamp(W, s.op.startedAt)}`, `Finished:           ${utcStamp(W, s.op.finishedAt)}`, `Duration:           ${Math.max(1, (s.op.finishedAt || s.op.startedAt) - s.op.startedAt)}s`, `Message:            ${s.op.message}`);
-    if (s.res.length) L.push("", E.table(["GROUP", "KIND", "NAMESPACE", "NAME", "STATUS", "HEALTH", "HOOK", "MESSAGE"], s.res.map(r => [r.group, r.kind, r.ns, r.name, r.status, r.health, "", r.prune && !(s.msgs || {})[r.key] ? "ignored (requires pruning)" : (s.msgs || {})[r.key] || (r.health !== "Healthy" ? r.hmsg || "" : "")]).concat((s.pruned || []).map(p => [p.group, p.kind, p.ns, p.name, "Succeeded", "Pruned", "", "pruned"]))));
+    if (s.res.length) L.push("", E.table(["GROUP", "KIND", "NAMESPACE", "NAME", "STATUS", "HEALTH", "HOOK", "MESSAGE"], s.res.map(r => [r.group, r.kind, r.ns, r.name, r.status, r.health, "", r.prune && !(s.msgs || {})[r.key] ? "ignored (requires pruning)" : (s.msgs || {})[r.key] || (r.health !== "Healthy" ? r.hmsg || "" : "")]).concat((s.op && s.op.async ? s.hookRes || [] : []).map(h => [h.group, h.kind, h.ns, h.name, h.status, "", h.hook, (s.msgs || {})[h.key] || ""])).concat((s.pruned || []).map(p => [p.group, p.kind, p.ns, p.name, "Succeeded", "Pruned", "", "pruned"]))));
     return L.join("\n");
   }
   // the object as `argocd app diff` prints it: apiVersion, kind, metadata (name, namespace, labels, annotations), then the rest
@@ -1286,13 +1544,13 @@
   function argoDiff(W, c, app) {
     const ns = destNs(app), d = argoRender(W, app); if (d.err) return { err: d.err };
     const out = [], dump = (o) => o == null ? "" : E.yaml.dump(o);
-    d.objs.forEach(o => {
+    d.objs.filter(o => !argoHook(o)).forEach(o => {
       const live = liveOf(c, o, ns), want = dropPtrs(o, ignoredPtrs(app, o));
       if (live && subset(shape(want), shape(live))) return;
       const vw = view(want), a = live ? dump(project(vw, view(live))) : "", b = dump(vw);
       out.push(`===== ${groupOf(o)}/${o.kind} ${nsdOf(o) ? o.metadata.namespace : ""}/${o.metadata.name} ======`, ...normalDiff(a, b));
     });
-    c.objs.filter(t => trackedBy(t, app.metadata.name) && !d.objs.some(x => sameRes(x, t, ns))).forEach(t => { out.push(`===== ${groupOf(t)}/${t.kind} ${t.metadata.namespace || ""}/${t.metadata.name} ======`, ...normalDiff(dump(view(E.asYaml(W, t))), "")); });
+    c.objs.filter(t => trackedBy(t, app.metadata.name) && !d.objs.some(x => !argoHook(x) && sameRes(x, t, ns))).forEach(t => { out.push(`===== ${groupOf(t)}/${t.kind} ${t.metadata.namespace || ""}/${t.metadata.name} ======`, ...normalDiff(dump(view(E.asYaml(W, t))), "")); });
     return { out };
   }
   C.argocd = function (argv, ctx) {
@@ -1300,11 +1558,13 @@
     if (!a.length || a[0] === "--help" || a[0] === "help") return "argocd controls a Argo CD server\n\nUsage:\n  argocd [command]\n\nAvailable Commands:\n  app         Manage applications\n  appset      Manage ApplicationSets\n  login       Log in to Argo CD\n  repo        Manage repository connection parameters\n  version     Print version information";
     if (a[0] === "version") return "argocd: v3.1.8+becb020\n  BuildDate: 2025-09-30T15:33:18Z\n  GoVersion: go1.24.6\n  Platform: linux/amd64\nargocd-server: v3.1.8+becb020";
     if (a[0] === "login") { W.argo.loggedIn = true; return `'admin:login' logged in successfully\nContext '${a[1] || W.argo.server}' updated`; }
-    if (a[0] === "appset") return fata("ApplicationSets are not part of this simulator: the lab explains them with a decision question instead");
+    if (a[0] === "appset") return appsetCli(W, a.slice(1));
     if (a[0] === "repo" && a[1] === "list") { const rs = Object.values(W.gitRemotes || {}); return E.table(["TYPE", "NAME", "REPO", "INSECURE", "OCI", "LFS", "CREDS", "STATUS", "MESSAGE", "PROJECT"], rs.map(r => ["git", "", r.url, "false", "false", "false", "false", "Successful", "", ""])); }
     if (a[0] !== "app") return fata(`unknown command "${a[0]}" for "argocd"`);
     const sub = a[1];
-    const { _, f } = E.flags(a.slice(2), ["repo", "path", "dest-server", "dest-namespace", "revision", "sync-policy", "sync-option", "project", "p", "helm-set", "values", "timeout", "o", "output", "dest-name", "self-heal", "auto-prune"]);
+    // --self-heal / --auto-prune take an optional true|false: without one they must not swallow the next flag
+    const a2 = a.slice(2).map((x, i, arr) => /^--(self-heal|auto-prune)$/.test(x) && !/^(true|false)$/.test(arr[i + 1] || "") ? x + "=true" : x);
+    const { _, f } = E.flags(a2, ["repo", "path", "dest-server", "dest-namespace", "revision", "sync-policy", "sync-option", "project", "p", "helm-set", "values", "timeout", "o", "output", "dest-name", "self-heal", "auto-prune"]);
     // --self-heal and --auto-prune may come with no value
     const boolF = (k) => { const v = f[k]; return v === true || v === "true" ? true : v === "false" ? false : v == null ? null : true; };
     const all = []; Object.values(W.clusters || {}).forEach(c => E.list(c, "Application", ARGO_NS).forEach(app => all.push({ c, app })));
@@ -1341,10 +1601,13 @@
       case "sync": {
         if (f["dry-run"]) { const r = argoDiff(W, c, app); return r.err ? fata(r.err) : (r.out.length ? r.out.join("\n") : "") + "\n(dry run: nothing was applied)"; }
         let sha = null; if (f.revision) { const rm = remoteByUrl(W, E.get(app, "spec.source.repoURL")); const cm = rm && rm.commits.find(x => x.sha.startsWith(f.revision)); if (!cm) return fata(`rpc error: code = Unknown desc = unable to resolve '${f.revision}' to a commit SHA`); sha = cm.sha; }
+        if (s.op && s.op.phase === "Running") return fata("rpc error: code = FailedPrecondition desc = another operation is already in progress");
         const op = syncApp(W, c, app, { prune: !!f.prune, sha });
         ctx.session.tick(2); reconcile(W, c, app);
+        if (op.async && !f.async) { const tmo = +(String(f.timeout || "300").replace(/s$/, "")); for (let t = 2; t < tmo && op.phase === "Running"; t += 2) { ctx.session.tick(2); reconcile(W, c, app); } }
+        if (op.async && op.phase === "Running") { if (f.async) return ""; return err(appSummary(W, c, app) + `\nFATA[${String(+(String(f.timeout || "300").replace(/s$/, ""))).padStart(4, "0")}] timed out waiting for app "${name}" to finish the sync operation`, 20); }
         const stamp = E.iso(W).replace("Z", "+00:00");
-        const head = E.table(["TIMESTAMP", "GROUP", "KIND", "NAMESPACE", "NAME", "STATUS", "HEALTH", "HOOK", "MESSAGE"], s.res.map(r => [stamp, r.group, r.kind, r.ns, r.name, r.status, r.health, "", (s.msgs || {})[r.key] || ""]).concat((s.pruned || []).map(p => [stamp, p.group, p.kind, p.ns, p.name, "Succeeded", "Pruned", "", "pruned"])));
+        const head = E.table(["TIMESTAMP", "GROUP", "KIND", "NAMESPACE", "NAME", "STATUS", "HEALTH", "HOOK", "MESSAGE"], s.res.map(r => [stamp, r.group, r.kind, r.ns, r.name, r.status, r.health, "", (s.msgs || {})[r.key] || ""]).concat((op.async ? s.hookRes || [] : []).map(h => [stamp, h.group, h.kind, h.ns, h.name, h.status, "", h.hook, (s.msgs || {})[h.key] || ""])).concat((s.pruned || []).map(p => [stamp, p.group, p.kind, p.ns, p.name, "Succeeded", "Pruned", "", "pruned"])));
         const out = head + "\n\n" + appSummary(W, c, app);
         return op.phase === "Succeeded" ? out : err(out + `\nFATA[0002] Operation has completed with phase: ${op.phase}`, 20);
       }
@@ -1380,12 +1643,324 @@
         for (let i = 0; i < tmo; i += 5) { if (want()) return appSummary(W, c, app); ctx.session.tick(5); }
         return want() ? appSummary(W, c, app) : err(`FATA[${String(tmo).padStart(4, "0")}] timed out (${tmo}s) waiting for app "${name}" match desired state`, 20);
       }
+      case "terminate-op": {
+        if (!s.op || s.op.phase !== "Running") return fata(`rpc error: code = InvalidArgument desc = Unable to terminate operation. No operation is in progress`);
+        s.op.phase = "Failed"; s.op.message = "Operation terminated"; s.op.finishedAt = W.now; return `Application '${name}' operation terminating`;
+      }
       case "manifests": { const d = argoRender(W, app); if (d.err) return fata(d.err); return d.objs.map(o => "---\n" + E.yaml.dump(o).replace(/\n$/, "")).join("\n"); }
       case "resources": return E.table(["GROUP", "KIND", "NAMESPACE", "NAME", "ORPHANED"], s.res.map(r => [r.group, r.kind, r.ns, r.name, "No"]));
       case "refresh": reconcile(W, c, app, true); return appSummary(W, c, app);
       default: return fata(`unknown command "${sub}" for "argocd app"`);
     }
   };
+
+  // =====================================================================
+  // APPLICATIONSET controller: list and git-directory generators, {{param}} templates, RollingSync progressive sync.
+  // (In real Argo CD, RollingSync needs the controller flag applicationsetcontroller.enable.progressive.syncs=true.)
+  // =====================================================================
+  function substParams(v, p) {
+    if (typeof v === "string") return v.replace(/\{\{\s*\.?([\w.\-\[\]]+)\s*\}\}/g, (m, k) => { const x = k.split(".").reduce((o, kk) => o == null ? undefined : o[kk], p); return x == null ? m : String(x); });
+    if (Array.isArray(v)) return v.map(x => substParams(x, p));
+    if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach(k => o[substParams(k, p)] = substParams(v[k], p)); return o; }
+    return v;
+  }
+  function globRe(g) { return new RegExp("^" + String(g).replace(/[.+^$()|\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*").replace(/\?/g, "[^/]") + "$"); }
+  function genParams(W, g) {
+    if (g.list) return (g.list.elements || []).map(e => Object.assign({}, e));
+    if (g.git) {
+      const remote = remoteByUrl(W, g.git.repoURL); if (!remote) throw new Error(`error generating params from git: repository not found: ${g.git.repoURL}`);
+      const cm = revOf(remote, g.git.revision); if (!cm) throw new Error("error generating params from git: unable to resolve revision");
+      const dirs = new Set(); Object.keys(cm.files).forEach(k => { const parts = k.split("/"); for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join("/")); });
+      const inc = (g.git.directories || []).filter(d => !d.exclude).map(d => globRe(d.path)), exc = (g.git.directories || []).filter(d => d.exclude).map(d => globRe(d.path));
+      return [...dirs].sort().filter(d => inc.some(r => r.test(d)) && !exc.some(r => r.test(d))).map(d => ({ path: Object.assign(Object.assign(Object.create(null), { path: d, basename: d.split("/").pop(), basenameNormalized: d.split("/").pop().replace(/[^a-z0-9-]/gi, "-").toLowerCase(), segments: d.split("/") }), { toString() { return d; } }), "path.basename": d.split("/").pop() }));
+    }
+    throw new Error("unsupported generator (this simulator knows list and git directories)");
+  }
+  const labelSelMatch = (labels, mes) => (mes || []).every(e => E.matchExpr(e, labels || {}));
+  function appsetTick(W, c, as) {
+    const st = as._asim = as._asim || { stepAt: {}, conds: [] };
+    if (as.metadata.deletionTimestamp) return;
+    let params = [];
+    try { (as.spec.generators || []).forEach(g => params = params.concat(genParams(W, g))); st.err = null; }
+    catch (e) { st.err = e.message; as.status = { conditions: [{ type: "ErrorOccurred", status: "True", message: e.message, reason: "ApplicationGenerationFromParamsError" }] }; return; }
+    const tpl = as.spec.template || {}, want = params.map(p => { const o = substParams(E.clone(tpl), p); return o; });
+    const owned = E.list(c, "Application", ARGO_NS).filter(a => (a.metadata.ownerReferences || []).some(r => r.uid === as.metadata.uid));
+    const rolling = E.get(as, "spec.strategy.type") === "RollingSync", steps = rolling ? (E.get(as, "spec.strategy.rollingSync.steps") || []) : [];
+    const pol = as.spec.syncPolicy || {}, keep = !!pol.preserveResourcesOnDeletion;
+    const statuses = [];
+    want.forEach(t => {
+      const name = (t.metadata || {}).name; if (!name) return;
+      const spec = E.clone(t.spec || {});
+      if (rolling) delete (spec.syncPolicy = spec.syncPolicy || {}).automated; // RollingSync owns when an app syncs
+      const ex = E.find(c, "Application", name, ARGO_NS);
+      const body = { apiVersion: "argoproj.io/v1alpha1", kind: "Application", metadata: { name, namespace: ARGO_NS, labels: Object.assign({}, (t.metadata || {}).labels || {}), annotations: (t.metadata || {}).annotations, finalizers: keep ? [] : ["resources-finalizer.argocd.argoproj.io"], ownerReferences: [{ apiVersion: "argoproj.io/v1alpha1", kind: "ApplicationSet", name: as.metadata.name, uid: as.metadata.uid, controller: true, blockOwnerDeletion: true }] }, spec };
+      if (!ex) { W._argoApplying = true; try { E.put(W, c, body); } finally { W._argoApplying = false; } }
+      else if (JSON.stringify(ex.spec) !== JSON.stringify(spec) || JSON.stringify(ex.metadata.labels || {}) !== JSON.stringify(body.metadata.labels) || JSON.stringify(ex.metadata.finalizers || []) !== JSON.stringify(body.metadata.finalizers)) { ex.spec = spec; ex.metadata.labels = body.metadata.labels; ex.metadata.finalizers = body.metadata.finalizers; ex.metadata.generation = (ex.metadata.generation || 1) + 1; }
+    });
+    owned.filter(a => !want.some(t => (t.metadata || {}).name === a.metadata.name)).forEach(a => { if (keep) a.metadata.finalizers = []; E.delObj(W, c, a); });
+    // RollingSync: step by step; a step syncs its OutOfSync apps only when every app of the earlier steps is Synced and Healthy
+    if (rolling) {
+      let gateOpen = true;
+      steps.forEach((stp, i) => {
+        const apps = E.list(c, "Application", ARGO_NS).filter(a => (a.metadata.ownerReferences || []).some(r => r.uid === as.metadata.uid) && labelSelMatch(a.metadata.labels, stp.matchExpressions));
+        apps.forEach(a => {
+          const s = simOf(a); if (s.gen !== a.metadata.generation || W.now >= s.nextRefresh) refresh(W, a, s); compare(W, c, a, s);
+          let status = s.sync === "Synced" && s.health === "Healthy" ? "Healthy" : s.op && s.op.phase === "Running" || (s.sync === "Synced" && s.health === "Progressing") ? "Progressing" : "Waiting";
+          if (gateOpen && s.sync === "OutOfSync" && !(s.op && s.op.phase === "Running") && st.stepAt[a.metadata.name] !== s.target) { st.stepAt[a.metadata.name] = s.target; syncApp(W, c, a, { prune: !!E.get(as, "spec.template.spec.syncPolicy.automated.prune"), auto: true }); status = "Progressing"; }
+          else if (!gateOpen && s.sync === "OutOfSync") status = "Waiting";
+          statuses.push({ application: a.metadata.name, status, step: String(i + 1), message: status === "Waiting" ? "Application is out of date with the current AppSet generation, waiting for earlier steps" : status === "Progressing" ? "Application resource became Progressing, updating status from Pending to Progressing" : "Application resource is already Healthy, updating status from Waiting to Healthy", targetRevisions: [s.target] });
+        });
+        if (!apps.every(a => { const s = simOf(a); return s.sync === "Synced" && s.health === "Healthy"; })) gateOpen = false;
+      });
+    } else {
+      E.list(c, "Application", ARGO_NS).filter(a => (a.metadata.ownerReferences || []).some(r => r.uid === as.metadata.uid)).forEach(a => { const s = simOf(a); statuses.push({ application: a.metadata.name, status: s.sync === "Synced" && s.health === "Healthy" ? "Healthy" : "Progressing", step: "", message: "" }); });
+    }
+    as.status = { conditions: [{ type: "ResourcesUpToDate", status: "True", reason: "ApplicationSetUpToDate", message: "All applications have been generated successfully" }], applicationStatus: rolling ? statuses : undefined, resources: statuses.map(x => ({ name: x.application, kind: "Application", group: "argoproj.io", version: "v1alpha1", namespace: ARGO_NS, status: (simOf(E.find(c, "Application", x.application, ARGO_NS) || {}).sync) })) };
+  }
+  // runs before the Application controller sees the apps (so the order inside one tick does not matter much)
+  E.k8sHooks.push(function appsetController(W, c) { E.list(c, "ApplicationSet").forEach(as => { try { appsetTick(W, c, as); } catch (e) { if (typeof console !== "undefined") console.error(e); } }); });
+  { // deleting an ApplicationSet deletes its Applications (ownerReferences); with preserveResourcesOnDeletion the workloads stay
+    const prevDel = E.onDelete;
+    E.onDelete = function (W, c, o) {
+      if (o && o.kind === "ApplicationSet") { const keep = !!E.get(o, "spec.syncPolicy.preserveResourcesOnDeletion"); E.list(c, "Application", ARGO_NS).filter(a => (a.metadata.ownerReferences || []).some(r => r.uid === o.metadata.uid)).forEach(a => { if (keep) a.metadata.finalizers = []; E.delObj(W, c, a); }); }
+      if (prevDel) prevDel(W, c, o);
+    };
+  }
+  function appsetCli(W, a) {
+    const c = E.cluster(W), sets = c ? E.list(c, "ApplicationSet", ARGO_NS) : [];
+    const sub = a[0], name = String(a[1] || "").replace(/^argocd\//, "");
+    if (sub === "list") return E.table(["NAME", "PROJECT", "SYNCPOLICY", "CONDITIONS", "REPO", "PATH", "TARGET"], sets.map(s => [`argocd/${s.metadata.name}`, E.get(s, "spec.template.spec.project") || "default", E.get(s, "spec.strategy.type") === "RollingSync" ? "RollingSync" : "nil", JSON.stringify(((s.status || {}).conditions || []).map(x => ({ type: x.type, status: x.status }))), E.get(s, "spec.template.spec.source.repoURL") || "", E.get(s, "spec.template.spec.source.path") || "", E.get(s, "spec.template.spec.source.targetRevision") || "HEAD"]));
+    if (sub === "get") {
+      const s = sets.find(x => x.metadata.name === name); if (!s) return fata(`rpc error: code = NotFound desc = applicationsets.argoproj.io "${name}" not found`);
+      const src = E.get(s, "spec.template.spec.source") || {}, st = s.status || {};
+      const L = [`Name:               argocd/${s.metadata.name}`, `Project:            ${E.get(s, "spec.template.spec.project") || "default"}`, `Server:             ${E.get(s, "spec.template.spec.destination.server") || SERVER}`, `Namespace:          ${E.get(s, "spec.template.spec.destination.namespace") || ""}`, "Source:", `- Repo:             ${src.repoURL || ""}`, `  Target:           ${src.targetRevision || "HEAD"}`, `  Path:             ${src.path || ""}`, `SyncPolicy:         ${E.get(s, "spec.strategy.type") || "<none>"}`, "", "CONDITION\tSTATUS\tMESSAGE\tLAST TRANSITION"];
+      (st.conditions || []).forEach(x => L.push(`${x.type}\t${x.status}\t${x.message}\t${utcStamp(W, W.now)}`));
+      if (st.applicationStatus && st.applicationStatus.length) L.push("", E.table(["APPLICATION", "STEP", "STATUS", "MESSAGE"], st.applicationStatus.map(x => [x.application, x.step, x.status, x.message])));
+      else if ((st.resources || []).length) L.push("", E.table(["APPLICATION", "STATUS"], st.resources.map(x => [x.name, x.status || ""])));
+      return L.join("\n");
+    }
+    if (sub === "delete") { const s = sets.find(x => x.metadata.name === name); if (!s) return fata(`rpc error: code = NotFound desc = applicationsets.argoproj.io "${name}" not found`); E.delObj(W, c, s); return `Are you sure you want to delete '${name}' and all its Applications? [y/n] y\napplicationset '${name}' deleted`; }
+    if (sub === "create") return fata("use kubectl apply -f <file> in this lab (argocd appset create -f works the same way in real life)");
+    return fata(`unknown command "${sub || ""}" for "argocd appset"`);
+  }
+  (E.describeExt = E.describeExt || {}).ApplicationSet = (W, c, s) => ["Spec:", E.yaml.dump(s.spec, 2).replace(/\n$/, ""), "Status:", E.yaml.dump(s.status || {}, 2).replace(/\n$/, "")].join("\n");
+
+  // =====================================================================
+  // ARGO ROLLOUTS (v1.7 behaviour, basic canary without a traffic router): a Rollout owns ReplicaSets like a Deployment,
+  // walks spec.strategy.canary.steps (setWeight, pause, analysis), and aborts back to stable when an AnalysisRun fails.
+  // A canary image's lab profile can say  successRate: 0.62  (or a function of W): that is what the fake Prometheus returns.
+  // =====================================================================
+  const RO_REV = "rollout.argoproj.io/revision", RO_HASH = "rollouts-pod-template-hash";
+  const roSteps = (ro) => E.get(ro, "spec.strategy.canary.steps") || [];
+  const roWant = (ro) => ro.spec.replicas == null ? 1 : ro.spec.replicas;
+  function roRSs(c, ro) { return E.owned(c, "ReplicaSet", ro).sort((a, b) => +(b.metadata.annotations || {})[RO_REV] - +(a.metadata.annotations || {})[RO_REV]); }
+  function roRS(W, c, ro, hash) {
+    const rss = roRSs(c, ro); let rs = rss.find(r => r.metadata.labels[RO_HASH] === hash);
+    const maxRev = Math.max(0, ...rss.map(r => +(r.metadata.annotations || {})[RO_REV] || 0));
+    if (!rs) {
+      const tpl = ro.spec.template;
+      rs = { apiVersion: "apps/v1", kind: "ReplicaSet", metadata: { name: `${ro.metadata.name}-${hash}`, namespace: ro.metadata.namespace, labels: Object.assign({}, tpl.metadata.labels, { [RO_HASH]: hash }), annotations: { [RO_REV]: String(maxRev + 1) }, ownerReferences: [{ apiVersion: "argoproj.io/v1alpha1", kind: "Rollout", name: ro.metadata.name, uid: ro.metadata.uid, controller: true }] }, spec: { replicas: 0, selector: { matchLabels: Object.assign({}, (ro.spec.selector || {}).matchLabels || {}, { [RO_HASH]: hash }) }, template: E.merge(tpl, { metadata: { labels: { [RO_HASH]: hash } } }) } };
+      E.put(W, c, rs); rs = E.find(c, "ReplicaSet", rs.metadata.name, ro.metadata.namespace);
+    } else if (+(rs.metadata.annotations || {})[RO_REV] < maxRev && rss[0] !== rs && rss[0].spec.replicas > 0) rs.metadata.annotations[RO_REV] = String(maxRev + 1);
+    return rs;
+  }
+  const rsAvail = (rs) => rs ? ((rs.status || {}).availableReplicas || 0) : 0;
+  function roTick(W, c, ro) {
+    if (!ro.spec || !ro.spec.template) return;
+    const st = ro.status = ro.status || {}, steps = roSteps(ro), want = roWant(ro), ns = ro.metadata.namespace;
+    const hash = E.hash(JSON.stringify(ro.spec.template), 10);
+    const scale = (rs, n) => { if (rs && rs.spec.replicas !== n) { rs.spec.replicas = n; E.event(W, c, ro, "Normal", "ScalingReplicaSet", `Scaled ${n > (rs.status || {}).replicas ? "up" : "down"} ReplicaSet ${rs.metadata.name} (revision ${rs.metadata.annotations[RO_REV]}) to ${n}`, "rollouts-controller"); } };
+    if (!st.stableRS) { const rs = roRS(W, c, ro, hash); st.stableRS = hash; st.currentPodHash = hash; st.currentStepIndex = steps.length; scale(rs, want); }
+    if (st.currentPodHash !== hash) {
+      const rs = roRS(W, c, ro, hash); st.currentPodHash = hash; st.abort = false; st.pauseConditions = null; st.pauseStart = null; st.controllerPause = false; delete st.abortMsg;
+      if (hash === st.stableRS) st.currentStepIndex = steps.length; else { st.currentStepIndex = 0; E.event(W, c, ro, "Normal", "RolloutUpdated", `Rollout updated to revision ${rs.metadata.annotations[RO_REV]}`, "rollouts-controller"); }
+    }
+    const rss = roRSs(c, ro), stable = rss.find(r => r.metadata.labels[RO_HASH] === st.stableRS), canary = st.currentPodHash !== st.stableRS ? rss.find(r => r.metadata.labels[RO_HASH] === st.currentPodHash) : null;
+    rss.filter(r => r !== stable && r !== canary).forEach(r => scale(r, 0));
+    const rev = canary ? canary.metadata.annotations[RO_REV] : stable ? stable.metadata.annotations[RO_REV] : "1";
+    let phase = "Healthy", message = "";
+    if (!canary) {
+      scale(stable, want); st.currentStepIndex = steps.length;
+      if (rsAvail(stable) < want) { phase = "Progressing"; message = "more replicas need to be updated"; }
+    } else if (st.abort) {
+      scale(canary, 0); scale(stable, want);
+      phase = "Degraded"; message = `RolloutAborted: Rollout aborted update to revision ${rev}${st.abortMsg ? ": " + st.abortMsg : ""}`;
+    } else {
+      for (let guard = 0; guard < 30; guard++) {
+        const i = st.currentStepIndex || 0, step = steps[i];
+        if (!step) { // all steps done: the canary becomes stable
+          scale(canary, want);
+          if (rsAvail(canary) >= want) { scale(stable, 0); st.stableRS = st.currentPodHash; E.event(W, c, ro, "Normal", "RolloutCompleted", `Rollout completed update to revision ${rev} (${st.currentPodHash}): Rollout is Healthy`, "rollouts-controller"); }
+          else { phase = "Progressing"; message = "more replicas need to be updated"; }
+          break;
+        }
+        if (step.setWeight != null) {
+          const cw = Math.min(want, Math.ceil(want * step.setWeight / 100)); scale(canary, cw); scale(stable, want - cw); st.setWeight = step.setWeight;
+          if (rsAvail(canary) >= cw) { st.currentStepIndex = i + 1; E.event(W, c, ro, "Normal", "RolloutStepCompleted", `Rollout step ${i + 1}/${steps.length} completed (setWeight: ${step.setWeight})`, "rollouts-controller"); continue; }
+          phase = "Progressing"; message = "more replicas need to be updated"; break;
+        }
+        if (step.pause) {
+          if (st.pauseStart == null) { st.pauseStart = W.now; st.pauseConditions = [{ reason: "CanaryPauseStep", startTime: E.iso(W) }]; E.event(W, c, ro, "Normal", "RolloutPaused", "Rollout is paused (CanaryPauseStep)", "rollouts-controller"); }
+          const d = step.pause.duration != null ? durSec(String(step.pause.duration)) : null;
+          if (d != null && W.now - st.pauseStart >= d) { st.pauseStart = null; st.pauseConditions = null; st.currentStepIndex = i + 1; continue; }
+          phase = "Paused"; message = "CanaryPauseStep"; break;
+        }
+        if (step.analysis) {
+          const arName = `${ro.metadata.name}-${st.currentPodHash}-${rev}-${i}`;
+          let ar = E.find(c, "AnalysisRun", arName, ns);
+          if (!ar) {
+            const metrics = [], args = [];
+            for (const t of step.analysis.templates || []) { const at = E.find(c, "AnalysisTemplate", t.templateName, ns); if (!at) { phase = "Degraded"; message = `InvalidSpec: AnalysisTemplate "${t.templateName}" not found`; break; } metrics.push(...E.clone(at.spec.metrics || [])); args.push(...E.clone(at.spec.args || [])); }
+            if (phase === "Degraded") break;
+            (step.analysis.args || []).forEach(a => { const x = args.find(y => y.name === a.name); if (x) x.value = a.value; else args.push(a); });
+            const resolved = JSON.parse(JSON.stringify(metrics).replace(/\{\{\s*args\.([\w-]+)\s*\}\}/g, (m, k) => { const x = args.find(y => y.name === k); return x && x.value != null ? String(x.value).replace(/["\\]/g, "") : m; }));
+            metrics.splice(0, metrics.length, ...resolved);
+            ar = { apiVersion: "argoproj.io/v1alpha1", kind: "AnalysisRun", metadata: { name: arName, namespace: ns, labels: { [RO_HASH]: st.currentPodHash, "rollout-type": "Step", "step-index": String(i) }, annotations: { [RO_REV]: rev }, ownerReferences: [{ apiVersion: "argoproj.io/v1alpha1", kind: "Rollout", name: ro.metadata.name, uid: ro.metadata.uid, controller: true }] }, spec: { metrics, args } };
+            E.put(W, c, ar); ar = E.find(c, "AnalysisRun", arName, ns); arTick(W, c, ar);
+          }
+          const ap = E.get(ar, "status.phase");
+          if (ap === "Successful") { st.currentStepIndex = i + 1; continue; }
+          if (ap === "Failed" || ap === "Error") { st.abort = true; st.abortMsg = `Metric "${(E.get(ar, "status.metricResults") || []).filter(m => m.phase === "Failed").map(m => m.name)[0] || "?"}" assessed Failed due to failed (${(E.get(ar, "status.metricResults") || []).map(m => m.failed || 0).reduce((a, b) => a + b, 0)}) > failureLimit (${(ar.spec.metrics[0] || {}).failureLimit || 0})`; E.event(W, c, ro, "Warning", "RolloutAborted", `Rollout aborted update to revision ${rev}: ${st.abortMsg}`, "rollouts-controller"); scale(canary, 0); scale(stable, want); phase = "Degraded"; message = `RolloutAborted: Rollout aborted update to revision ${rev}: ${st.abortMsg}`; break; }
+          phase = "Progressing"; message = "waiting for analysis to complete"; break;
+        }
+        st.currentStepIndex = i + 1; // unknown step kinds are skipped
+      }
+    }
+    const all = roRSs(c, ro);
+    Object.assign(st, { phase, message, replicas: all.reduce((a, r) => a + ((r.status || {}).replicas || 0), 0), updatedReplicas: canary ? ((canary.status || {}).replicas || 0) : ((stable || {}).status || {}).replicas || 0, readyReplicas: all.reduce((a, r) => a + ((r.status || {}).readyReplicas || 0), 0), availableReplicas: all.reduce((a, r) => a + rsAvail(r), 0), observedGeneration: String(ro.metadata.generation || 1) });
+    if (phase !== "Paused") { st.pauseConditions = st.pauseConditions && phase === "Paused" ? st.pauseConditions : null; }
+  }
+  // the fake Prometheus behind an AnalysisTemplate: the canary image's successRate
+  function measure(W, c, ar) {
+    const ro = (ar.metadata.ownerReferences || [])[0], rol = ro && E.find(c, "Rollout", ro.name, ar.metadata.namespace);
+    const img = rol ? E.get(rol, "spec.template.spec.containers.0.image") : null, prof = img ? (E.imageProfile(W, img) || {}) : {};
+    const v = typeof prof.successRate === "function" ? prof.successRate(W) : prof.successRate == null ? 0.99 : prof.successRate;
+    return Math.round(v * 1000) / 1000;
+  }
+  function condOK(cond, v) {
+    if (!cond) return true;
+    return String(cond).split(/\s*&&\s*/).every(part => { const m = part.match(/^\s*(?:len\(result\)\s*>\s*0)\s*$/) ? [null, ">=", "-Infinity"] : part.match(/result(?:\[0\])?\s*(>=|<=|==|>|<)\s*([\d.]+)/); if (!m) return true; const n = +m[2]; return m[1] === ">=" ? v >= n : m[1] === "<=" ? v <= n : m[1] === ">" ? v > n : m[1] === "<" ? v < n : v === n; });
+  }
+  function arTick(W, c, ar) {
+    const st = ar.status = ar.status || { phase: "Running", startedAt: E.iso(W), metricResults: [] };
+    if (st.phase !== "Running") return;
+    const aRun = ar._arsim = ar._arsim || { next: {} };
+    (ar.spec.metrics || []).forEach(m => {
+      let mr = st.metricResults.find(x => x.name === m.name); if (!mr) { mr = { name: m.name, phase: "Running", measurements: [], count: 0, successful: 0, failed: 0 }; st.metricResults.push(mr); }
+      if (mr.phase !== "Running") return;
+      if (aRun.next[m.name] != null && W.now < aRun.next[m.name]) return;
+      const v = measure(W, c, ar), ok = condOK(m.successCondition, v);
+      mr.measurements.push({ phase: ok ? "Successful" : "Failed", value: `[${v}]`, startedAt: E.iso(W), finishedAt: E.iso(W) }); mr.count++; if (ok) mr.successful++; else mr.failed++;
+      aRun.next[m.name] = W.now + (m.interval ? durSec(String(m.interval)) : 30);
+      const count = m.count == null ? 1 : +m.count, fl = m.failureLimit == null ? 0 : +m.failureLimit;
+      if (mr.failed > fl) mr.phase = "Failed"; else if (mr.count >= count) mr.phase = "Successful";
+    });
+    if (st.metricResults.some(x => x.phase === "Failed")) { st.phase = "Failed"; st.message = `Metric "${st.metricResults.find(x => x.phase === "Failed").name}" assessed Failed due to failed (${st.metricResults.find(x => x.phase === "Failed").failed}) > failureLimit (${(ar.spec.metrics.find(x => x.name === st.metricResults.find(y => y.phase === "Failed").name) || {}).failureLimit || 0})`; }
+    else if (st.metricResults.length && st.metricResults.every(x => x.phase === "Successful")) st.phase = "Successful";
+  }
+  E.k8sHooks.push(function rolloutsController(W, c) {
+    E.list(c, "AnalysisRun").forEach(ar => arTick(W, c, ar));
+    E.list(c, "Rollout").forEach(ro => roTick(W, c, ro));
+  });
+  const RO_ICON = { Healthy: "✔", Progressing: "◌", Paused: "॥", Degraded: "✖", Successful: "✔", Failed: "✖", Running: "◌", Error: "⚠" };
+  function roTree(W, c, ro) {
+    const st = ro.status || {}, steps = roSteps(ro), want = roWant(ro), rss = roRSs(c, ro), ns = ro.metadata.namespace;
+    const imgOf = (rs) => E.get(rs, "spec.template.spec.containers.0.image");
+    const stableRs = rss.find(r => r.metadata.labels[RO_HASH] === st.stableRS), canRs = st.currentPodHash !== st.stableRS ? rss.find(r => r.metadata.labels[RO_HASH] === st.currentPodHash) : null;
+    const imgs = [`${imgOf(stableRs || rss[0])} (stable)`].concat(canRs && !st.abort ? [`${imgOf(canRs)} (canary)`] : []);
+    const actual = canRs && !st.abort ? Math.round(((canRs.status || {}).availableReplicas || 0) / Math.max(1, want) * 100) : 100;
+    const stepNow = Math.min(st.currentStepIndex || 0, steps.length), wt = canRs && !st.abort ? (steps.slice(0, stepNow + 1).filter(s => s.setWeight != null).map(s => s.setWeight).pop() || 0) : 100;
+    const L = [`Name:            ${ro.metadata.name}`, `Namespace:       ${ns}`, `Status:          ${RO_ICON[st.phase] || "◌"} ${st.phase || "Progressing"}`];
+    if (st.message) L.push(`Message:         ${st.message}`);
+    L.push("Strategy:        Canary", `  Step:          ${st.abort ? 0 : stepNow}/${steps.length}`, `  SetWeight:     ${st.abort ? 0 : wt}`, `  ActualWeight:  ${st.abort ? 0 : (canRs ? actual : 100)}`, `Images:          ${imgs[0]}`, ...imgs.slice(1).map(x => `                 ${x}`), "Replicas:", `  Desired:       ${want}`, `  Current:       ${st.replicas || 0}`, `  Updated:       ${st.updatedReplicas || 0}`, `  Ready:         ${st.readyReplicas || 0}`, `  Available:     ${st.availableReplicas || 0}`, "");
+    const rows = [[`⟳ ${ro.metadata.name}`, "Rollout", `${RO_ICON[st.phase] || "◌"} ${st.phase || "Progressing"}`, E.age(W.now - ro.metadata.creationTimestamp), ""]];
+    const ars = E.owned(c, "AnalysisRun", ro);
+    rss.forEach((rs, i) => {
+      const last = i === rss.length - 1, br = last ? "└──" : "├──", pre = last ? "   " : "│  ", r = rs.metadata.annotations[RO_REV];
+      const mine = ars.filter(a => (a.metadata.annotations || {})[RO_REV] === r);
+      rows.push([`${br}# revision:${r}`, "", "", "", ""]);
+      const items = [];
+      const pods = E.owned(c, "Pod", rs);
+      const info = rs === stableRs ? "stable" : rs === canRs ? "canary" : "";
+      items.push({ name: `⧉ ${rs.metadata.name}`, kind: "ReplicaSet", status: rs.spec.replicas === 0 && !pods.length ? "• ScaledDown" : (rsAvail(rs) >= rs.spec.replicas ? "✔ Healthy" : "◌ Progressing"), age: E.age(W.now - rs.metadata.creationTimestamp), info, pods });
+      mine.forEach(a => { const mr = (a.status || {}).metricResults || []; items.push({ name: `α ${a.metadata.name}`, kind: "AnalysisRun", status: `${RO_ICON[(a.status || {}).phase] || "◌"} ${(a.status || {}).phase || "Running"}`, age: E.age(W.now - a.metadata.creationTimestamp), info: [mr.reduce((x, m) => x + (m.successful || 0), 0) ? `✔ ${mr.reduce((x, m) => x + (m.successful || 0), 0)}` : "", mr.reduce((x, m) => x + (m.failed || 0), 0) ? `✖ ${mr.reduce((x, m) => x + (m.failed || 0), 0)}` : ""].filter(Boolean).join(","), pods: [] }); });
+      items.forEach((it, j) => {
+        const l2 = j === items.length - 1, b2 = l2 ? "└──" : "├──", p2 = l2 ? "   " : "│  ";
+        rows.push([`${pre}${b2}${it.name}`, it.kind, it.status, it.age, it.info]);
+        it.pods.forEach((p, k) => { const l3 = k === it.pods.length - 1; rows.push([`${pre}${p2}${l3 ? "└──" : "├──"}□ ${p.metadata.name}`, "Pod", `${E.podReady(p) ? "✔" : /BackOff|Err|OOM/.test(E.podStatus(p)) ? "✖" : "◌"} ${E.podStatus(p)}`, E.age(W.now - p.metadata.creationTimestamp), `ready:${E.podReadyStr(p)}${E.restarts(p) ? ",restarts:" + E.restarts(p) : ""}`]); });
+      });
+    });
+    return L.join("\n") + E.table(["NAME", "KIND", "STATUS", "AGE", "INFO"], rows);
+  }
+  function rolloutsCli(argv, ctx) {
+    const W = ctx.W, c = E.cluster(W), a = argv.slice(3);
+    const { _, f } = E.flags(a, ["n", "namespace", "to-revision", "timeout", "context"]);
+    const ns = f.$one("n", "namespace") || E.nsOf(W), sub = _[0];
+    if (!sub || sub === "--help") return "Argo Rollouts plugin\n\nUsage:\n  kubectl argo rollouts COMMAND [flags]\n\nAvailable Commands:\n  abort       Abort a rollout\n  dashboard   Start UI dashboard\n  get         Get details about rollouts and experiments\n  list        List rollouts or experiments\n  pause       Pause a rollout\n  promote     Promote a rollout\n  retry       Retry a rollout or experiment\n  set         Update various values on resources\n  status      Show the status of a rollout\n  undo        Undo a rollout\n  version     Print version";
+    if (sub === "version") return "kubectl-argo-rollouts: v1.7.2+59e5bd3\n  BuildDate: 2024-08-13T18:25:53Z\n  GitCommit: 59e5bd385c031600f86075beb9d77620f8d7915e\n  GitTreeState: clean\n  GoVersion: go1.21.13\n  Compiler: gc\n  Platform: linux/amd64";
+    if (sub === "dashboard") return "INFO[0000] Argo Rollouts Dashboard is now available at http://localhost:3100/rollouts\n(in this simulator there is no browser: kubectl argo rollouts get rollout <name> --watch shows the same tree)";
+    if (!c) return err("error: no cluster in this lab");
+    if (sub === "list") { const ros = E.list(c, "Rollout", f.A || f["all-namespaces"] ? null : ns); if (!ros.length) return `No resources found in ${ns} namespace.`; return E.table(["NAME", "STRATEGY", "STATUS", "STEP", "SET-WEIGHT", "READY", "DESIRED", "UP-TO-DATE", "AVAILABLE"], ros.map(r => { const s = r.status || {}; return [r.metadata.name, "Canary", s.phase || "Progressing", `${s.abort ? 0 : Math.min(s.currentStepIndex || 0, roSteps(r).length)}/${roSteps(r).length}`, s.abort ? 0 : (s.setWeight == null ? 100 : s.currentPodHash === s.stableRS ? 100 : s.setWeight), `${s.readyReplicas || 0}/${roWant(r)}`, roWant(r), s.updatedReplicas || 0, s.availableReplicas || 0]; })); }
+    let kind = sub === "get" || sub === "retry" || sub === "set" ? _[1] : null, name = sub === "get" || sub === "retry" ? _[2] : sub === "set" ? _[2] : _[1];
+    if ((sub === "get" || sub === "retry") && !/^(rollouts?|ro)$/.test(kind || "")) return err(`Error: unknown command "${kind || ""}" for "kubectl-argo-rollouts ${sub}"`);
+    if (sub === "set" && kind !== "image") return err(`Error: unknown command "${kind || ""}" for "kubectl-argo-rollouts set"`);
+    if (!name) return err(`Error: accepts 1 arg(s), received 0`);
+    const ro = E.find(c, "Rollout", name, ns); if (!ro) return err(`Error: rollouts.argoproj.io "${name}" not found`);
+    const st = ro.status = ro.status || {}, ticks = (sec) => { for (let t = 0; t < sec; t += 3) ctx.session.tick(3); };
+    switch (sub) {
+      case "get": {
+        if (f.watch || f.w) { let calm = 0; for (let t = 0; t < 120 && calm < 2; t += 5) { ctx.session.tick(5); if ((ro.status || {}).phase !== "Progressing") calm++; else calm = 0; } }
+        return roTree(W, c, ro);
+      }
+      case "status": { if (f.watch || f.w) { const tmo = durSec(f.timeout || "120s"); for (let t = 0; t < tmo && st.phase === "Progressing"; t += 5) ctx.session.tick(5); } return st.phase === "Degraded" ? err(`Degraded - ${st.message}`) : st.phase === "Paused" ? `Paused - ${st.message}` : st.phase === "Healthy" ? "Healthy" : `Progressing - ${st.message || "more replicas need to be updated"}`; }
+      case "set": {
+        const pair = _[3] || ""; const i = pair.indexOf("="); if (i < 1) return err("Error: invalid image update: expected <container>=<image>");
+        const cn = pair.slice(0, i), img = pair.slice(i + 1), cts = E.get(ro, "spec.template.spec.containers") || [];
+        const ct = cn === "*" ? cts[0] : cts.find(x => x.name === cn); if (!ct) return err(`Error: unable to find container named "${cn}"`);
+        cts.forEach(x => { if (cn === "*" || x.name === cn) x.image = img; }); ro.metadata.generation = (ro.metadata.generation || 1) + 1; E.onApply && E.onApply(W, c, ro);
+        ctx.session.tick(3); return `rollout "${name}" image updated`;
+      }
+      case "promote": {
+        if (st.abort) return err(`Error: rollout "${name}" is aborted: use 'kubectl argo rollouts retry rollout ${name}' first`);
+        if (st.currentPodHash === st.stableRS) return `rollout '${name}' promoted`;
+        if (f.full) st.currentStepIndex = roSteps(ro).length; else if (st.pauseStart != null) { st.pauseStart = null; st.pauseConditions = null; st.currentStepIndex = (st.currentStepIndex || 0) + 1; } else st.currentStepIndex = (st.currentStepIndex || 0) + 1;
+        ro.spec.paused = false; ctx.session.tick(3); return `rollout '${name}' promoted`;
+      }
+      case "abort": if (st.currentPodHash === st.stableRS) return `rollout '${name}' aborted`; st.abort = true; st.abortMsg = ""; E.event(W, c, ro, "Warning", "RolloutAborted", "Rollout aborted update", "rollouts-controller"); ctx.session.tick(3); return `rollout '${name}' aborted`;
+      case "retry": if (!st.abort) return `rollout '${name}' restarted`; st.abort = false; delete st.abortMsg; st.currentStepIndex = 0; st.pauseStart = null; E.owned(c, "AnalysisRun", ro).filter(x => x.metadata.labels[RO_HASH] === st.currentPodHash).forEach(x => E.del(c, x)); ctx.session.tick(3); return `rollout '${name}' restarted`;
+      case "pause": ro.spec.paused = true; return `rollout '${name}' paused`;
+      case "undo": {
+        const rss = roRSs(c, ro), cur = rss.find(r => r.metadata.labels[RO_HASH] === st.currentPodHash);
+        const target = f["to-revision"] ? rss.find(r => r.metadata.annotations[RO_REV] === String(f["to-revision"])) : rss.filter(r => r !== cur)[0];
+        if (!target) return err(`error: unable to find specified revision ${f["to-revision"] || ""} in history`);
+        const tpl = E.clone(target.spec.template); delete tpl.metadata.labels[RO_HASH];
+        ro.spec.template = tpl; ro.metadata.generation = (ro.metadata.generation || 1) + 1; ctx.session.tick(3);
+        return `rollout '${name}' undo`;
+      }
+    }
+    return err(`Error: unknown command "${sub}" for "kubectl-argo-rollouts"`);
+  }
+  { // kubectl argo rollouts ..., plus real columns for kubectl get rollout / analysisrun
+    const baseK = C.kubectl;
+    C.kubectl = C.k = function (argv, ctx) {
+      if (argv[1] === "argo" && argv[2] === "rollouts") return rolloutsCli(argv, ctx);
+      if (argv[1] === "argo") return err('Error: unknown command "' + (argv[2] || "") + '" for "kubectl argo"\nDid you mean: kubectl argo rollouts');
+      const a = argv.slice(1), RO = /^(ro|rollouts?)(\.argoproj\.io)?$/, AR = /^(ar|analysisruns?)(\.argoproj\.io)?$/;
+      if (a[0] === "get" && (RO.test(a[1] || "") || AR.test(a[1] || ""))) {
+        const W = ctx.W, c = E.cluster(W), { _, f } = E.flags(a.slice(1), ["n", "namespace", "o", "output", "l", "context"]);
+        if (c && !f.o && !f.output && !f.context) {
+          const ns = f.$one("n", "namespace") || E.nsOf(W), isRo = RO.test(a[1]);
+          let xs = E.list(c, isRo ? "Rollout" : "AnalysisRun", ns); if (_[1]) xs = xs.filter(x => x.metadata.name === _[1]);
+          if (!xs.length) return _[1] ? err(`Error from server (NotFound): ${isRo ? "rollouts" : "analysisruns"}.argoproj.io "${_[1]}" not found`) : `No resources found in ${ns} namespace.`;
+          if (isRo) return E.table(["NAME", "DESIRED", "CURRENT", "UP-TO-DATE", "AVAILABLE", "AGE"], xs.map(r => { const s = r.status || {}; return [r.metadata.name, roWant(r), s.replicas || 0, s.updatedReplicas || 0, s.availableReplicas || 0, E.age(W.now - r.metadata.creationTimestamp)]; }));
+          return E.table(["NAME", "STATUS", "AGE"], xs.map(r => [r.metadata.name, (r.status || {}).phase || "Pending", E.age(W.now - r.metadata.creationTimestamp)]));
+        }
+      }
+      return baseK(argv, ctx);
+    };
+  }
+  (E.describeExt = E.describeExt || {}).AnalysisRun = (W, c, ar) => { const st = ar.status || {}; const L = ["Status:", `  Phase:     ${st.phase || "Pending"}`]; if (st.message) L.push(`  Message:   ${st.message}`); L.push("  Metric Results:"); (st.metricResults || []).forEach(m => { L.push(`    Name:        ${m.name}`, `    Phase:       ${m.phase}`, `    Count:       ${m.count}`, `    Successful:  ${m.successful || 0}`, `    Failed:      ${m.failed || 0}`, "    Measurements:"); m.measurements.forEach(x => L.push(`      Phase:  ${x.phase}   Value:  ${x.value}   Started At:  ${x.startedAt}`)); }); const q = E.get(ar, "spec.metrics.0.provider.prometheus.query"); if (q) L.push("Spec:", `  Query:  ${String(q).replace(/\n+$/, "").replace(/\n/g, "\n          ")}`, `  Success Condition:  ${E.get(ar, "spec.metrics.0.successCondition") || ""}`); return L.join("\n"); };
+  E.describeExt.Rollout = (W, c, ro) => { const st = ro.status || {}; return [`Status:`, `  Phase:               ${st.phase}`, `  Message:             ${st.message || ""}`, `  Current Step Index:  ${st.currentStepIndex}`, `  Stable RS:           ${st.stableRS}`, `  Current Pod Hash:    ${st.currentPodHash}`, `  Abort:               ${!!st.abort}`].join("\n"); };
 
   // =====================================================================
   // A minimal HorizontalPodAutoscaler (so "HPA vs replicas in Git" is real). Load comes from W.hpaLoad["ns/deploy"] = millicores.
@@ -1447,6 +2022,101 @@
   E.describeExt = E.describeExt || {};
   E.describeExt.HorizontalPodAutoscaler = (W, c, h) => { const st = h.status || {}, m = (st.currentMetrics || [])[0], tg = E.get(h, "spec.metrics.0.resource.target.averageUtilization") || 80; return [`Reference:                                             ${(h.spec.scaleTargetRef || {}).kind}/${(h.spec.scaleTargetRef || {}).name}`, "Metrics:                                               ( current / target )", `  resource cpu on pods  (as a percentage of request):  ${m ? m.resource.current.averageUtilization + "%" : "<unknown>"} / ${tg}%`, `Min replicas:                                          ${h.spec.minReplicas || 1}`, `Max replicas:                                          ${h.spec.maxReplicas}`, `Deployment pods:                                       ${st.currentReplicas || 0} current / ${st.desiredReplicas || 0} desired`].join("\n"); };
   E.describeExt.Application = (W, c, app) => { const s = simOf(app); return ["Spec:", E.yaml.dump(app.spec, 2).replace(/\n$/, ""), "Status:", `  Sync:    ${s.sync} (${(s.target || "").slice(0, 7)})`, `  Health:  ${s.health}`].join("\n"); };
+
+  // =====================================================================
+  // JOBS: a small Job controller (migrations, backups, hooks). Lab images say what a Job's container does:
+  //   profile.job = { sec: seconds until it exits (Infinity = hangs), fail: "message" | (W) => message|null, logs: [...], onDone: (W) => {} }
+  // A container that crashes the normal way (missing env, crashIf) counts as a failed attempt too.
+  // =====================================================================
+  function finishJobPod(W, c, p, ok, lines) {
+    const cs = p.status.containerStatuses[0], s = p._sim;
+    s.stage = "done"; s.jobDone = true; if (lines && lines.length) s.logs.push(...lines);
+    cs.ready = false; cs.state = { terminated: { reason: ok ? "Completed" : "Error", exitCode: ok ? 0 : 1, startedAt: cs.state.running ? cs.state.running.startedAt : E.iso(W), finishedAt: E.iso(W) } };
+    p.status.phase = ok ? "Succeeded" : "Failed";
+    (p.status.conditions || []).forEach(x => { if (x.type === "Ready" || x.type === "ContainersReady") x.status = "False"; });
+  }
+  // the container side runs for every Job pod with a lab "job" profile, even if another plugin owns the Job controller
+  function jobPods(W, c) {
+    E.list(c, "Pod").forEach(p => {
+      const s = p._sim; if (!s || s.jobDone || s.stage !== "running" || !(p.metadata.ownerReferences || []).some(r => r.kind === "Job")) return;
+      const cs = p.status.containerStatuses[0], prof = E.imageProfile(W, p.spec.containers[0].image) || {}, jp = prof.job;
+      if (cs.restartCount > 0 || (cs.state.waiting && cs.state.waiting.reason === "CrashLoopBackOff")) { finishJobPod(W, c, p, false, []); return; }
+      if (!jp || !cs.state.running) return;
+      if (W.now - cs.state.running.at < (jp.sec == null ? 3 : jp.sec)) return;
+      const f = typeof jp.fail === "function" ? jp.fail(W, p) : jp.fail;
+      if (f) { finishJobPod(W, c, p, false, String(f).split("\n")); return; }
+      finishJobPod(W, c, p, true, jp.logs || []); if (jp.onDone) jp.onDone(W, p);
+    });
+  }
+  function jobTick(W, c, j) {
+    const st = j.status = j.status || {}, sp = j.spec || {}, lim = sp.backoffLimit == null ? 6 : sp.backoffLimit;
+    if (jobState(j) !== "Running") return;
+    if (!st.startTime) { st.startTime = E.iso(W); j._jsim = { start: W.now, next: 0 }; }
+    const js = j._jsim = j._jsim || { start: W.now, next: 0 };
+    const pods = E.owned(c, "Pod", j).filter(p => !p.metadata.deletionTimestamp);
+    const ok = pods.filter(p => p.status.phase === "Succeeded").length, bad = pods.filter(p => p.status.phase === "Failed").length, active = pods.length - ok - bad;
+    Object.assign(st, { active: active || undefined, succeeded: ok || undefined, failed: bad || undefined, ready: pods.filter(E.podReady).length });
+    if (ok >= (sp.completions || 1)) {
+      st.completionTime = E.iso(W); st.conditions = [{ type: "SuccessCriteriaMet", status: "True", reason: "CompletionsReached" }, { type: "Complete", status: "True", reason: "CompletionsReached", message: "Reached expected number of succeeded pods" }]; delete st.active;
+      E.event(W, c, j, "Normal", "Completed", "Job completed", "job-controller"); return;
+    }
+    if (bad > lim) {
+      st.conditions = [{ type: "FailureTarget", status: "True", reason: "BackoffLimitExceeded" }, { type: "Failed", status: "True", reason: "BackoffLimitExceeded", message: "Job has reached the specified backoff limit" }]; delete st.active;
+      E.event(W, c, j, "Warning", "BackoffLimitExceeded", "Job has reached the specified backoff limit", "job-controller"); return;
+    }
+    if (active === 0 && W.now >= js.next) {
+      const tpl = E.clone(sp.template || {}), p = { apiVersion: "v1", kind: "Pod", metadata: Object.assign({}, tpl.metadata || {}), spec: tpl.spec || { containers: [] } };
+      p.metadata.name = j.metadata.name + "-" + E.suffix(W, 5); p.metadata.namespace = j.metadata.namespace;
+      p.metadata.labels = Object.assign({}, p.metadata.labels || {}, { "batch.kubernetes.io/job-name": j.metadata.name, "job-name": j.metadata.name, "batch.kubernetes.io/controller-uid": j.metadata.uid, "controller-uid": j.metadata.uid });
+      p.metadata.ownerReferences = [{ apiVersion: "batch/v1", kind: "Job", name: j.metadata.name, uid: j.metadata.uid, controller: true }];
+      p.spec.restartPolicy = p.spec.restartPolicy || "Never";
+      E.put(W, c, p); E.event(W, c, j, "Normal", "SuccessfulCreate", `Created pod: ${p.metadata.name}`, "job-controller");
+      js.next = W.now + (bad ? 10 * Math.pow(2, bad - 1) : 0);
+    } else if (active === 0 && bad && js.next === 0) js.next = W.now + 10;
+  }
+  E.k8sHooks.push(function jobController(W, c) {
+    jobPods(W, c);
+    if (!nativeJobs) E.list(c, "Job").forEach(j => jobTick(W, c, j));
+  });
+  { // kubectl: jobs table, logs job/<name>, describe job (only when this plugin owns Jobs)
+    const baseK = C.kubectl;
+    C.kubectl = C.k = function (argv, ctx) {
+      const a = argv.slice(1);
+      if (!nativeJobs && a[0] === "logs" && a.some(x => /^jobs?(\.batch)?\//.test(x))) {
+        const W = ctx.W, c = E.cluster(W), { f } = E.flags(a.slice(1), ["n", "namespace", "c", "container", "tail"]), ns = f.$one("n", "namespace") || E.nsOf(W);
+        const ref = a.find(x => /^jobs?(\.batch)?\//.test(x)), jn = ref.split("/")[1], j = c && E.find(c, "Job", jn, ns);
+        if (!j) return err(`Error from server (NotFound): jobs.batch "${jn}" not found`);
+        const pods = E.owned(c, "Pod", j).sort((x, y) => y.metadata.creationTimestamp - x.metadata.creationTimestamp);
+        if (!pods.length) return err(`error: timed out waiting for the condition`);
+        return baseK(argv.map(x => x === ref ? pods[0].metadata.name : x), ctx);
+      }
+      if (!nativeJobs && a[0] === "get" && /,/.test(a[1] || "") && a[1].split(",").some(k => /^(jobs?|jobs?\.batch)$/.test(k))) {
+        const outs = [], PRE = { job: "job.batch/", deploy: "deployment.apps/", po: "pod/", svc: "service/", rs: "replicaset.apps/", cm: "configmap/" };
+        for (const k of a[1].split(",").filter(Boolean)) {
+          const r = C.kubectl([argv[0], "get", k].concat(a.slice(2)), ctx), o = typeof r === "string" ? { out: r } : r;
+          if (o.err) return o; if (!o.out || /^No resources found/.test(o.out)) continue;
+          const kk = /^jobs?(\.batch)?$/.test(k) ? "job" : /^deploy(ments?)?$/.test(k) ? "deploy" : /^(po|pods?)$/.test(k) ? "po" : /^(svc|services?)$/.test(k) ? "svc" : /^(rs|replicasets?)$/.test(k) ? "rs" : /^(cm|configmaps?)$/.test(k) ? "cm" : "";
+          const rows = o.out.split("\n").filter(Boolean).map(l => l.trim().split(/\s{2,}/)), ni = rows[0].indexOf("NAME");
+          outs.push(PRE[kk] && ni >= 0 ? E.table(rows[0], rows.slice(1).map(r => r.map((v, i) => i === ni ? PRE[kk] + v : v))) : o.out);
+        }
+        const ff = E.flags(a.slice(2), ["n", "namespace", "o", "output", "l", "context"]).f;
+        return outs.length ? outs.join("\n\n") : `No resources found in ${ff.$one("n", "namespace") || E.nsOf(ctx.W)} namespace.`;
+      }
+      if (!nativeJobs && a[0] === "get" && /^(jobs?|jobs?\.batch)$/.test(a[1] || "")) {
+        const W = ctx.W, c = E.cluster(W), { _, f } = E.flags(a.slice(1), ["n", "namespace", "o", "output", "l", "context"]);
+        if (c && !f.o && !f.output && !f.context && !f.l) {
+          const ns = f.$one("n", "namespace") || E.nsOf(W), allNs = f.A || f["all-namespaces"];
+          if (f.w || f.watch) ctx.session.tick(15);
+          let js = E.list(c, "Job", allNs ? null : ns); if (_[1]) js = js.filter(j => j.metadata.name === _[1]);
+          if (!js.length) return _[1] ? err(`Error from server (NotFound): jobs.batch "${_[1]}" not found`) : `No resources found in ${ns} namespace.`;
+          return E.table((allNs ? ["NAMESPACE"] : []).concat(["NAME", "STATUS", "COMPLETIONS", "DURATION", "AGE"]), js.map(j => { const s = jobState(j), st = j.status || {}, js0 = (j._jsim || {}).start == null ? j.metadata.creationTimestamp : j._jsim.start; const end = st.completionTime ? (Date.parse(st.completionTime) - W.startWall) / 1000 : W.now; return (allNs ? [j.metadata.namespace] : []).concat([j.metadata.name, s, `${st.succeeded || 0}/${(j.spec || {}).completions || 1}`, E.age(Math.max(0, Math.round(end - js0))), E.age(W.now - j.metadata.creationTimestamp)]); }));
+        }
+      }
+      return baseK(argv, ctx);
+    };
+  }
+  E.describeExt = E.describeExt || {};
+  if (!nativeJobs) E.describeExt.Job = (W, c, j) => { const st = j.status || {}; const pods = E.owned(c, "Pod", j); return [`Parallelism:      1`, `Completions:      ${(j.spec || {}).completions || 1}`, `Backoff Limit:    ${(j.spec || {}).backoffLimit == null ? 6 : j.spec.backoffLimit}`, `Start Time:       ${st.startTime ? new Date(Date.parse(st.startTime)).toUTCString() : "<unset>"}`, `Pods Statuses:    ${pods.filter(p => !/Succeeded|Failed/.test(p.status.phase)).length} Active / ${pods.filter(p => p.status.phase === "Succeeded").length} Succeeded / ${pods.filter(p => p.status.phase === "Failed").length} Failed`, "Pod Template:", `  Containers:`, ...(E.get(j, "spec.template.spec.containers") || []).map(ct => `   ${ct.name}:\n    Image:      ${ct.image}`), (st.conditions || []).filter(x => x.type === "Complete" || x.type === "Failed").map(x => `Conditions:\n  Type    Status  Reason\n  ${x.type}  True    ${x.reason}`)[0] || ""].filter(Boolean).join("\n"); };
 
   // =====================================================================
   // Teacher's notes: shown once, the first time a command is used

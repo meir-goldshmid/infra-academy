@@ -284,7 +284,7 @@ lab's `solution` through the engine (in English and Hebrew) and fails if a task 
 ```js
 INFRA.labs.push({
   id: "k8s-first-pod",            // unique kebab-case
-  topic: "k8s",                   // docker | k8s | config | net | helm | gitops | karpenter | setup
+  topic: "k8s",                   // docker | k8s | config | net | helm | gitops | karpenter | setup | cluster | terraform | bicep | python | go | sre
   level: 1,                       // 1 Junior · 2 Mid · 3 Senior · 4 Staff/Principal
   icon: "☸", minutes: 12,
   title: { en, he }, brief: { en, he },          // brief = the story and the mission, like an on-call page
@@ -301,6 +301,7 @@ INFRA.labs.push({
     ask: { q, options: [{en,he}...], answer: 1, why: [{en,he}|null per option], explain: { en, he } }
   }],
   debrief: { en, he },                           // what you learned, in plain words
+  tips: [{ en, he }, ...],                       // 3-6 pro tips: shortcuts, aliases, flags, safe habits ("Pro tips" box + `tips` command); content/labs-tips.js gives per-topic defaults
   followups: [{ level: 1-4, q: { en, he }, a: { en, he } }],  // interviewer follow-ups, junior to principal (>= 3)
   solution: ["kubectl ...", (Q, W) => "kubectl delete pod " + ..., { write: path, content }, { edit: path, replace: [[a, b]] }, { answer: "taskId" }]
 });
@@ -313,3 +314,9 @@ Setup builders: `E.addCluster(W, name, {context, namespaces})`, `E.addNode(W, c,
 Check helpers on `Q`: `Q.ran(/regex/)`, `Q.file(path, host)`, `Q.k.get(kind, name, ns)`, `Q.k.pods(labels, ns)`, `Q.k.readyPods`,
 `Q.k.deployReady(name)`, `Q.k.endpoints(svc)`, `Q.k.events(/re/)`, `Q.k.curl(url, fromLabels)`, plus `Q.docker.*`, `Q.net.*`, `Q.git.*`, `Q.helm.*`, `Q.argo.*` from the plugins.
 Terminal output stays English (it is what real tools print); every explanation, hint and question is bilingual.
+
+Shell features every lab gets (in `js/labs-core.js`): `alias`/`unalias` (expanded at the start of each command; `Q.ran` matches both what was
+typed and the expansion), `export`/`unset` and `$VAR`/`${VAR}` (only set variables expand), `VAR=x cmd` (the command sees `ctx.env`),
+`!!` and `!$`, `source file` (runs each line; `source <(kubectl completion bash)` is accepted), `type`, `watch` (one frame), `kubectx`, `kubens`.
+The UI (`js/labs.js`) adds readline keys (Ctrl+R/A/E/U/K/C, Alt+.), context-aware Tab completion, and an editor with line numbers,
+auto-indent, Ctrl+/ comments, Ctrl+D, Alt+arrows, a YAML/JSON check on save and a side-by-side mode.

@@ -229,6 +229,53 @@
     return String(x);
   }
 
+  // ---------------- shell expansion: history (!! !$), aliases, $VAR ----------------
+  // each walks the line outside single quotes, like bash does
+  function scanQuoted(line, fn) { // fn(i, inDouble) -> number of chars consumed by a replacement, or 0
+    let out = "", q = null;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q === "'") { out += c; if (c === "'") q = null; continue; }
+      if (c === "\\" && i + 1 < line.length) { out += c + line[++i]; continue; }
+      if (c === "'" && !q) { q = "'"; out += c; continue; }
+      if (c === '"') { q = q === '"' ? null : '"'; out += c; continue; }
+      const r = fn(i, q === '"'); if (r) { out += r.text; i += r.len - 1; continue; }
+      out += c;
+    }
+    return out;
+  }
+  E.expandHistory = function (line, hist) {
+    const prev = (hist || []).filter(h => !/^#/.test(h.cmd)).slice(-1)[0];
+    if (!/!!|!\$/.test(line) || !prev) return line;
+    const words = E.tokenize(prev.raw || prev.cmd).filter(x => typeof x === "string");
+    return scanQuoted(line, (i) => line.startsWith("!!", i) ? { text: prev.raw || prev.cmd, len: 2 } : line.startsWith("!$", i) ? { text: words[words.length - 1] || "", len: 2 } : 0);
+  };
+  E.expandAliases = function (line, aliases) {
+    if (!aliases || !Object.keys(aliases).length) return line;
+    let start = true;
+    return scanQuoted(line, (i, dq) => {
+      const c = line[i];
+      if (dq) { start = false; return 0; }
+      if (c === "|" || c === ";" || (c === "&" && line[i + 1] === "&")) { start = true; return 0; }
+      if (/\s/.test(c)) return 0;
+      if (!start) return 0;
+      start = false;
+      const m = line.slice(i).match(/^[A-Za-z0-9_.-]+/);
+      if (m && aliases[m[0]] != null && (i + m[0].length === line.length || /[\s|;&]/.test(line[i + m[0].length]))) return { text: aliases[m[0]], len: m[0].length };
+      return 0;
+    });
+  };
+  // only variables that are set get expanded; an unset $X stays as typed (forgiving, and keeps $1 in quoted awk/sql)
+  E.expandVars = function (line, env) {
+    return scanQuoted(line, (i) => {
+      if (line[i] !== "$") return 0;
+      const m = line.slice(i).match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)\}|^\$([A-Za-z_][A-Za-z0-9_]*)/);
+      if (!m) return 0; const k = m[1] || m[2];
+      return env && env[k] != null ? { text: env[k], len: m[0].length } : 0;
+    });
+  };
+  E.envOf = (W) => { const h = E.host(W); if (!h.env) h.env = { HOME: h.home, USER: h.user, PATH: "/usr/local/bin:/usr/bin:/bin", SHELL: "/bin/bash" }; return h.env; };
+
   // ---------------- tokenizer: quotes, pipes, redirects, && and ; ----------------
   E.tokenize = function (line) {
     const out = []; let cur = "", q = null, has = false;
@@ -297,7 +344,7 @@
   E.newWorld = function (lab, lang) {
     const W = {
       lang: lang || "en", lab, now: 0, startWall: Date.UTC(2026, 11, 18, 9, 0, 0), seq: 0,
-      at: "laptop", hosts: {}, hist: [], flags: {}, noteSeen: {}, rand: E.rng(E.hash(lab ? lab.id : "x", 6).charCodeAt(0) * 7919 + 17)
+      at: "laptop", hosts: {}, hist: [], flags: {}, noteSeen: {}, aliases: {}, rand: E.rng(E.hash(lab ? lab.id : "x", 6).charCodeAt(0) * 7919 + 17)
     };
     E.addHost(W, "laptop", { user: "dev", ip: "192.168.1.23" });
     E.inits.forEach(f => f(W));
@@ -408,12 +455,77 @@ Pipes: | grep, | head, | tail, | wc -l, | base64 -d, | sort`) + own;
   C.history = (a, ctx) => ctx.W.hist.map((h, i) => `  ${E.pad(i + 1, 4)}${h.cmd}`).join("\n");
   C.sudo = (a, ctx) => { const h = E.host(ctx.W); if (!h.sudo) return { err: true, out: `${h.user} is not in the sudoers file.  This incident will be reported.` }; return ctx.exec(a.slice(1), Object.assign({}, ctx, { sudo: true })); };
   C.true = () => ""; C.false = () => ({ code: 1, out: "" });
-  C.which = (a) => a.slice(1).map(x => C[x] ? "/usr/bin/" + x : "").filter(Boolean).join("\n") || { code: 1, out: "" };
+  C.which = (a, ctx) => a.slice(1).map(x => ctx && ctx.W.aliases && ctx.W.aliases[x] != null ? `alias ${x}='${ctx.W.aliases[x]}'` : C[x] ? "/usr/bin/" + x : "").filter(Boolean).join("\n") || { code: 1, out: "" };
   C.env = C.printenv = (a, ctx) => Object.entries(E.host(ctx.W).env || { HOME: E.host(ctx.W).home, USER: E.host(ctx.W).user, PATH: "/usr/local/bin:/usr/bin:/bin" }).map(([k, v]) => `${k}=${v}`).join("\n");
   C.uname = () => "Linux";
+  // ---- shell conveniences: aliases, variables, rc files, watch, kubectx/kubens ----
+  const q1 = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
+  C.alias = (a, ctx) => {
+    const W = ctx.W; W.aliases = W.aliases || {};
+    const args = a.slice(1).filter(x => x !== "-p");
+    if (!args.length) return Object.keys(W.aliases).sort().map(k => `alias ${k}=${q1(W.aliases[k])}`).join("\n");
+    const out = [];
+    args.forEach(x => {
+      const i = x.indexOf("=");
+      if (i < 0) { if (W.aliases[x] != null) out.push(`alias ${x}=${q1(W.aliases[x])}`); else throw { err: true, code: 1, out: `bash: alias: ${x}: not found` }; }
+      else W.aliases[x.slice(0, i)] = x.slice(i + 1);
+    });
+    return out.join("\n");
+  };
+  C.unalias = (a, ctx) => { const W = ctx.W; if (a[1] === "-a") W.aliases = {}; else a.slice(1).forEach(x => { if (W.aliases[x] == null) throw { err: true, code: 1, out: `bash: unalias: ${x}: not found` }; delete W.aliases[x]; }); return ""; };
+  C.export = (a, ctx) => {
+    const env = E.envOf(ctx.W), args = a.slice(1).filter(x => x !== "-p");
+    if (!args.length) return Object.keys(env).sort().map(k => `declare -x ${k}="${env[k]}"`).join("\n");
+    args.forEach(x => { const i = x.indexOf("="); if (i > 0) env[x.slice(0, i)] = x.slice(i + 1); else if (env[x] == null) env[x] = ""; });
+    return "";
+  };
+  C.unset = (a, ctx) => { const env = E.envOf(ctx.W); a.slice(1).filter(x => !x.startsWith("-")).forEach(k => delete env[k]); return ""; };
+  C.complete = () => "";
+  // source ~/.bashrc runs each line; source <(kubectl completion bash) turns on completion (the terminal's Tab already completes)
+  C.source = C["."] = (a, ctx) => {
+    const rest = a.slice(1).join(" ");
+    if (/completion/.test(rest)) { ctx.W.completion = true; return ""; }
+    const txt = E.read(ctx.W, a[1]);
+    if (txt == null) return { err: true, code: 1, out: `bash: ${a[1]}: No such file or directory` };
+    const outs = [];
+    txt.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#")).forEach(l => {
+      const r = ctx.session.run(l); r.lines.forEach(x => outs.push(x.t));
+    });
+    return outs.join("\n");
+  };
+  C.type = (a, ctx) => a.slice(1).map(x => ctx.W.aliases && ctx.W.aliases[x] != null ? `${x} is aliased to \`${ctx.W.aliases[x]}'` : C[x] ? `${x} is /usr/bin/${x}` : `bash: type: ${x}: not found`).join("\n");
+  // watch: this terminal can't redraw, so it shows one frame (use kubectl get -w, or run it again)
+  C.watch = (a, ctx) => {
+    const { _, f } = E.flags(a.slice(1), ["n", "interval"]); const cmd = a.slice(1).filter((x, i, arr) => !(/^-n$|^--interval$/.test(x) || /^-n$|^--interval$/.test(arr[i - 1] || "") || /^-[dtx]$/.test(x)));
+    if (!cmd.length) return { err: true, out: "Usage:\n watch [options] command" };
+    const r = ctx.exec(cmd); const sec = parseFloat(f.n || f.interval || 2).toFixed(1);
+    return Object.assign({}, r, { out: `Every ${sec}s: ${cmd.join(" ")}\t${E.host(ctx.W).name}: ${E.wall(ctx.W).toUTCString()}\n\n${r.out || ""}` });
+  };
+  // kubectx / kubens (ahmetb/kubectx): thin wrappers over kubectl config
+  C.kubectx = (a, ctx) => {
+    const K = ctx.W.kube; if (!K || !C.kubectl) return { err: true, out: "error: kubeconfig not found" };
+    const n = a[1];
+    if (!n) return K.contexts.map(x => x.name).join("\n");
+    if (n === "-c" || n === "--current") return K.current || "";
+    const target = n === "-" ? K.prev : n; if (!target) return { err: true, out: "error: no previous context found" };
+    const before = K.current, r = ctx.exec(["kubectl", "config", "use-context", target]);
+    if (r.err) return { err: true, out: `error: no context exists with the name: "${target}"` };
+    K.prev = before; return `✔ Switched to context "${target}".`;
+  };
+  C.kubens = (a, ctx) => {
+    if (!ctx.W.kube || !C.kubectl) return { err: true, out: "error: kubeconfig not found" };
+    const n = a[1];
+    if (!n) { const r = ctx.exec(["kubectl", "get", "namespaces", "-o", "name"]); return r.err ? r : (r.out || "").split("\n").map(x => x.replace(/^namespace\//, "")).join("\n"); }
+    if (n === "-c" || n === "--current") { const cx = (ctx.W.kube.contexts || []).find(x => x.name === ctx.W.kube.current); return (cx && cx.namespace) || "default"; }
+    const ns = ctx.exec(["kubectl", "get", "namespace", n]);
+    if (ns.err) return { err: true, out: `error: no namespace exists with name "${n}"` };
+    const r = ctx.exec(["kubectl", "config", "set-context", "--current", "--namespace=" + n]);
+    return r.err ? r : `✔ Active namespace is "${n}"`;
+  };
   // write a file, with the permission rule a real shell has: outside your home you need root
   function writeFile(ctx, p, content, sudo) {
     const W = ctx.W, h = E.host(W), a = E.norm(W, p);
+    if (a === "/dev/null") return null; // the bit bucket: anyone may write, nothing is kept
     if (h.user !== "root" && !sudo && !a.startsWith(h.home) && !a.startsWith("/tmp")) return { err: true, out: `bash: ${p}: Permission denied` };
     if ((h.readonly || []).some(r => a.startsWith(r))) return { err: true, out: `bash: ${p}: Read-only file system` };
     E.write(W, a, content); (ctx.session.onWrite || (() => {}))(a);
@@ -540,7 +652,14 @@ Pipes: | grep, | head, | tail, | wc -l, | base64 -d, | sort`) + own;
     S.run = function (line) {
       const t = E.tx(W), res = { lines: [], note: null, open: null, clear: false };
       line = String(line || "").trim(); if (!line) return res;
-      W.hist.push({ cmd: line, at: W.now, host: W.at });
+      const raw = line;
+      try {
+        line = E.expandHistory(line, W.hist);
+        if (line !== raw) res.lines.push({ t: line, c: "dim" }); // bash echoes the expanded command
+        line = E.expandVars(E.expandAliases(line, W.aliases), E.envOf(W));
+      } catch (e) { /* leave the line as typed; the tokenizer reports real syntax errors */ }
+      W.hist.push(line === raw ? { cmd: line, at: W.now, host: W.at } : { cmd: line, raw, at: W.now, host: W.at });
+      if (line === "tips") { res.lines.push({ t: (lab.tips || []).length ? (lab.tips || []).map(x => "💡 " + t(x.en, x.he).replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")).join("\n") : t("No tips for this lab.", "אין טיפים למעבדה הזאת."), c: "note" }); return res; }
       if (line === "hint" || line === "hints") { res.lines.push({ t: S.hint(), c: "note" }); return res; }
       if (line === "tasks") { res.lines.push({ t: (lab.tasks || []).map((tk, i) => `${S.done[tk.id] ? "✓" : S.current() === tk ? "▶" : " "} ${i + 1}. ${t(tk.t.en, tk.t.he).replace(/<[^>]+>/g, "")}`).join("\n"), c: "note" }); return res; }
       if (/^answer\s+\d+$/.test(line)) {
@@ -603,8 +722,14 @@ Pipes: | grep, | head, | tail, | wc -l, | base64 -d, | sort`) + own;
     }
     function exec(argv, ctx) {
       ctx.exec = (a, c2) => exec(a, Object.assign({}, ctx, c2 || {}));
-      // VAR=value cmd  (only for the command itself)
-      while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0]) && argv.length > 1) argv = argv.slice(1);
+      // VAR=value cmd: the variable exists for that command only (ctx.env); a bare VAR=value sets a shell variable
+      const pre = {};
+      while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0])) {
+        const k = argv[0].slice(0, argv[0].indexOf("=")), v = argv[0].slice(k.length + 1);
+        if (argv.length === 1) { E.envOf(W)[k] = v; return { out: "" }; }
+        pre[k] = v; argv = argv.slice(1);
+      }
+      ctx.env = Object.assign({}, E.envOf(W), ctx.env || {}, pre);
       const name = argv[0], fn = C[name];
       if (!fn) {
         const t = E.tx(W);
@@ -630,7 +755,7 @@ Pipes: | grep, | head, | tail, | wc -l, | base64 -d, | sort`) + own;
   E.query = function (W) {
     const Q = {
       W,
-      ran: (re) => W.hist.some(h => re.test(h.cmd)),
+      ran: (re) => W.hist.some(h => re.test(h.cmd) || (h.raw != null && re.test(h.raw))),
       ranOn: (host, re) => W.hist.some(h => h.host === host && re.test(h.cmd)),
       count: (re) => W.hist.filter(h => re.test(h.cmd)).length,
       file: (p, host) => E.read(W, p, host ? W.hosts[host] : undefined),

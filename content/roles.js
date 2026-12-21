@@ -25,7 +25,7 @@
     t("containers", "build", "📦", "Containers and Docker", "Containers ו-Docker", "The package that almost everything ships in today.", "האריזה שכמעט הכול נשלח בה היום.",
       "docker-why docker-run docker-images docker-compose container-security", "container-slim-images container-registries container-internals container-builds-buildkit"),
     t("python", "build", "🐍", "Python", "Python", "The common language of automation, data and AI.", "השפה המשותפת של אוטומציה, דאטה ו-AI.",
-      "python-infra-toolbox py-stdlib-for-infra py-packaging-envs py-typing-validation", "py-iterators-generators-decorators py-asyncio-deep py-production-services py-performance-memory"),
+      "python-infra-toolbox py-stdlib-for-infra py-packaging-envs py-env-isolation py-request-model py-typing-validation", "py-iterators-generators-decorators py-asyncio-deep py-production-services py-performance-memory"),
     t("web", "build", "🧩", "Web and frontend", "Web ו-frontend", "What happens in the browser, and how to make it fast.", "מה קורה בדפדפן, ואיך עושים אותו מהיר.",
       "flow-url-to-page js-language-core js-runtime-browser net-http-caching web-browser-security-model pwa-how-it-works", "web-frontend-state-data web-accessibility web-perf-static-sites react-deep frontend-production pwa-offline-sync-updates push-notifications-deep"),
     t("mobile", "build", "📱", "Mobile apps", "אפליקציות מובייל", "Apps that run on phones you don't control, on networks you can't trust, and can't be rolled back.", "אפליקציות שרצות על טלפונים שלא בשליטתך, על רשתות לא אמינות, ובלי rollback.",

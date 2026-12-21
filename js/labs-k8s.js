@@ -22,7 +22,10 @@
     ["NodePool", "nodepools", ["nodepool"], false, "karpenter.sh/v1"], ["NodeClaim", "nodeclaims", ["nodeclaim"], false, "karpenter.sh/v1"],
     ["EC2NodeClass", "ec2nodeclasses", ["ec2nc", "ec2nodeclass"], false, "karpenter.k8s.aws/v1"],
     ["Application", "applications", ["app", "apps", "application"], true, "argoproj.io/v1alpha1"],
-    ["ServiceAccount", "serviceaccounts", ["sa", "serviceaccount"], true, "v1"], ["Ingress", "ingresses", ["ing", "ingress"], true, "networking.k8s.io/v1"]
+    ["ServiceAccount", "serviceaccounts", ["sa", "serviceaccount"], true, "v1"], ["Ingress", "ingresses", ["ing", "ingress"], true, "networking.k8s.io/v1"],
+    ["Role", "roles", ["role"], true, "rbac.authorization.k8s.io/v1"], ["RoleBinding", "rolebindings", ["rolebinding"], true, "rbac.authorization.k8s.io/v1"],
+    ["ClusterRole", "clusterroles", ["clusterrole"], false, "rbac.authorization.k8s.io/v1"], ["ClusterRoleBinding", "clusterrolebindings", ["clusterrolebinding"], false, "rbac.authorization.k8s.io/v1"],
+    ["ResourceQuota", "resourcequotas", ["quota", "resourcequota"], true, "v1"], ["LimitRange", "limitranges", ["limits", "limitrange"], true, "v1"]
   ];
   const K = {}; KINDS.forEach(([kind, plural, short, nsd, api]) => { const d = { kind, plural, nsd, api }; K[kind.toLowerCase()] = d; K[plural] = d; short.forEach(s => K[s] = d); });
   E.kindOf = (s) => K[String(s || "").toLowerCase()] || K[String(s || "").toLowerCase().split(".")[0]];
@@ -56,7 +59,9 @@
       const specChanged = JSON.stringify(old.spec) !== JSON.stringify(o.spec);
       o.metadata.generation = (old.metadata.generation || 1) + (specChanged ? 1 : 0);
       if (o.status == null) o.status = old.status; if (old._sim && !o._sim) o._sim = old._sim;
-      c.objs[c.objs.indexOf(old)] = o; return { o, action: specChanged || JSON.stringify(old.metadata.labels) !== JSON.stringify(o.metadata.labels) || JSON.stringify(old.data) !== JSON.stringify(o.data) ? "configured" : "unchanged" };
+      // RBAC objects keep their content outside spec (rules, subjects, roleRef): compare those too
+      const body = (x) => JSON.stringify(Object.keys(x).filter(k => !/^(metadata|status|spec|_sim|apiVersion|kind)$/.test(k)).sort().map(k => [k, x[k]]));
+      c.objs[c.objs.indexOf(old)] = o; return { o, action: specChanged || JSON.stringify(old.metadata.labels) !== JSON.stringify(o.metadata.labels) || body(old) !== body(o) ? "configured" : "unchanged" };
     }
     o.metadata.uid = o.metadata.uid || E.hash(o.kind + o.metadata.name + W.seq++, 8) + "-" + E.hash(String(W.seq), 4);
     o.metadata.creationTimestamp = o.metadata.creationTimestamp != null ? o.metadata.creationTimestamp : W.now;
@@ -336,6 +341,9 @@
     p.metadata = Object.assign({}, p.metadata || {}); p.metadata.name = name; p.metadata.namespace = owner.metadata.namespace;
     p.metadata.labels = Object.assign({}, p.metadata.labels || {}, extraLabels || {});
     p.metadata.ownerReferences = [{ apiVersion: owner.apiVersion, kind: owner.kind, name: owner.metadata.name, uid: owner.metadata.uid, controller: true }];
+    // admission (LimitRange defaults, ResourceQuota): a rejected pod is never created, the controller records FailedCreate
+    const deny = E.admitPod(W, c, p);
+    if (deny) { const s = owner._sim = owner._sim || {}; if (!s.lastFC || W.now - s.lastFC >= 10) { s.lastFC = W.now; E.event(W, c, owner, "Warning", "FailedCreate", `Error creating: pods "${name}" is forbidden: ${deny}`, owner.kind === "ReplicaSet" ? "replicaset-controller" : "daemonset-controller"); } return null; }
     E.put(W, c, p); return p;
   }
   function rsController(W, c, rs) {
@@ -344,7 +352,7 @@
     // pods whose labels no longer match are orphaned (that is how you take a pod out for debugging)
     pods.filter(p => !E.labelsMatch(p.metadata.labels, rs.spec.selector.matchLabels)).forEach(p => { p.metadata.ownerReferences = []; });
     pods = pods.filter(p => E.labelsMatch(p.metadata.labels, rs.spec.selector.matchLabels));
-    if (pods.length < want) for (let i = pods.length; i < want; i++) { const p = newPod(W, c, rs, rs.spec.template, rs.metadata.name + "-" + E.suffix(W, 5)); E.event(W, c, rs, "Normal", "SuccessfulCreate", `Created pod: ${p.metadata.name}`, "replicaset-controller"); }
+    if (pods.length < want) for (let i = pods.length; i < want; i++) { const p = newPod(W, c, rs, rs.spec.template, rs.metadata.name + "-" + E.suffix(W, 5)); if (!p) break; E.event(W, c, rs, "Normal", "SuccessfulCreate", `Created pod: ${p.metadata.name}`, "replicaset-controller"); }
     if (pods.length > want) {
       // delete the least useful first: unscheduled, then not ready, then newest
       pods.sort((a, b) => (!!a.spec.nodeName - !!b.spec.nodeName) || (podReady(a) - podReady(b)) || (b.metadata.creationTimestamp - a.metadata.creationTimestamp));
@@ -377,6 +385,9 @@
     const pct = (v, dflt, up) => { if (v == null) v = dflt; if (typeof v === "string" && v.endsWith("%")) return up ? Math.ceil(want * parseInt(v, 10) / 100) : Math.floor(want * parseInt(v, 10) / 100); return +v; };
     let surge = pct(ru.maxSurge, "25%", true), unavail = pct(ru.maxUnavailable, "25%", false);
     if (surge === 0 && unavail === 0) unavail = 1;
+    // like cleanupUnhealthyReplicas: when the surge budget is full, old ReplicaSets' pods that are not ready are scaled away first (a stuck earlier rollout must not block a new one)
+    if (strat.type !== "Recreate" && old.reduce((a, r) => a + r.spec.replicas, 0) + nrs.spec.replicas >= want + surge)
+      old.forEach(r => { const notReady = owned(c, "Pod", r).filter(p => !podReady(p) && !p.metadata.deletionTimestamp).length; const k = Math.min(r.spec.replicas, notReady); if (k > 0) { r.spec.replicas -= k; E.event(W, c, d, "Normal", "ScalingReplicaSet", `Scaled down replica set ${r.metadata.name} from ${r.spec.replicas + k} to ${r.spec.replicas}`, "deployment-controller"); } });
     const oldTotal = old.reduce((a, r) => a + r.spec.replicas, 0);
     if (strat.type === "Recreate") {
       old.forEach(r => r.spec.replicas = 0);
@@ -415,7 +426,7 @@
       const taintBad = (n.spec.taints || []).find(tt => tt.effect !== "PreferNoSchedule" && !tolOK(p0, tt));
       const sel = tpl.spec.nodeSelector && !E.labelsMatch(n.metadata.labels, tpl.spec.nodeSelector);
       const has = pods.find(p => p.spec.nodeName === n.metadata.name);
-      if (!has && !taintBad && !sel) { const p = newPod(W, c, ds, tpl, ds.metadata.name + "-" + E.suffix(W, 5)); p.spec.nodeName = n.metadata.name; p._sim.stage = "creating"; p._sim.t = W.now; }
+      if (!has && !taintBad && !sel) { const p = newPod(W, c, ds, tpl, ds.metadata.name + "-" + E.suffix(W, 5)); if (!p) return; p.spec.nodeName = n.metadata.name; p._sim.stage = "creating"; p._sim.t = W.now; }
     });
     pods.forEach(p => { if (!E.find(c, "Node", p.spec.nodeName)) E.del(c, p); });
     const live = owned(c, "Pod", ds);
@@ -738,7 +749,7 @@
   });
 
   // ---------------- kubectl ----------------
-  const TV = ["n", "namespace", "o", "output", "l", "selector", "f", "filename", "image", "replicas", "port", "target-port", "type", "name", "c", "container", "tail", "since", "from-literal", "from-file", "from-env-file", "to-revision", "p", "patch", "context", "cluster", "user", "sort-by", "field-selector", "env", "restart", "overrides", "grace-period", "timeout", "for", "request-timeout", "protocol", "cpu-percent", "min", "max", "docker-server", "docker-username", "docker-password", "type", "kustomize", "k", "labels", "command", "dry-run", "show-kind", "subresource", "selector", "address", "key", "cert", "values", "raw"];
+  const TV = ["n", "namespace", "o", "output", "l", "selector", "f", "filename", "image", "replicas", "port", "target-port", "type", "name", "c", "container", "tail", "since", "from-literal", "from-file", "from-env-file", "to-revision", "p", "patch", "context", "cluster", "user", "sort-by", "field-selector", "env", "restart", "overrides", "grace-period", "timeout", "for", "request-timeout", "protocol", "cpu-percent", "min", "max", "docker-server", "docker-username", "docker-password", "type", "kustomize", "k", "labels", "command", "dry-run", "show-kind", "subresource", "selector", "address", "key", "cert", "values", "raw", "as", "as-group", "serviceaccount", "clusterrole", "role", "verb", "resource", "resource-name", "hard", "group", "duration", "types", "tcp"];
   const err = (msg) => ({ err: true, out: msg });
   function nsFlag(W, f) { return f.$one("n", "namespace") || E.nsOf(W); }
   function kubeReach(W) {
@@ -824,17 +835,91 @@
     return x;
   }
   E.asYaml = asYaml;
+  // ---------------- JSONPath, the way kubectl reads it ----------------
+  // template: text and {expressions}: {.a.b}, {.items[*].metadata.name}, {.items[0]}, {.list[-1:]}, {..name},
+  // {.conditions[?(@.type=="Ready")].status}, {.labels.app\.kubernetes\.io/name}, {.labels['app.kubernetes.io/name']},
+  // {range .items[*]}...{end}, {"\n"} / {"\t"} literals
+  function jpSteps(path) {
+    const st = []; let i = 0; path = String(path).trim();
+    if (path[0] === "$" || path[0] === "@") i = 1;
+    const name = () => { let n = ""; while (i < path.length && !/[.\[\]\s]/.test(path[i])) { if (path[i] === "\\" && i + 1 < path.length) { n += path[i + 1]; i += 2; continue; } n += path[i++]; } return n; };
+    const bracket = () => { let d = 0, q = null, j = i; for (; j < path.length; j++) { const ch = path[j]; if (q) { if (ch === q) q = null; continue; } if (ch === "'" || ch === '"') q = ch; else if (ch === "[" || ch === "(") d++; else if (ch === "]" || ch === ")") { d--; if (d === 0 && ch === "]") break; } } const inner = path.slice(i + 1, j); i = j + 1; return inner.trim(); };
+    while (i < path.length) {
+      if (path.startsWith("..", i)) { i += 2; if (path[i] === "*") { i++; st.push({ rec: "*" }); } else st.push({ rec: name() }); continue; }
+      if (path[i] === ".") { i++; if (path[i] === "*") { i++; st.push({ wild: 1 }); } else if (path[i] === "[") continue; else { const n = name(); if (n) st.push({ field: n }); } continue; }
+      if (path[i] === "[") {
+        const inner = bracket(); let m;
+        if (inner === "*") st.push({ wild: 1 });
+        else if (/^\?\(/.test(inner)) st.push({ filter: inner.replace(/^\?\(/, "").replace(/\)$/, "") });
+        else if (/^['"]/.test(inner)) st.push({ fields: inner.split(/\s*,\s*/).map(x => x.replace(/^['"]|['"]$/g, "")) });
+        else if ((m = inner.match(/^(-?\d*)\s*:\s*(-?\d*)$/))) st.push({ slice: [m[1] === "" ? null : +m[1], m[2] === "" ? null : +m[2]] });
+        else if (/^-?\d+(\s*,\s*-?\d+)*$/.test(inner)) st.push({ idx: inner.split(/\s*,\s*/).map(Number) });
+        else st.push({ fields: [inner] });
+        continue;
+      }
+      if (/\s/.test(path[i])) { i++; continue; }
+      const n = name(); if (n) st.push({ field: n }); else i++;
+    }
+    return st;
+  }
+  function jpFilter(el, expr) {
+    const m = String(expr).trim().match(/^(@[^<>=!]*?)\s*(==|!=|<=|>=|<|>)\s*(.+)$/);
+    if (!m) { const v = jpEval(el, String(expr).trim()); return v.length > 0 && v[0] !== false && v[0] != null; }
+    const left = jpEval(el, m[1]); if (!left.length) return false;
+    let r = m[3].trim(); r = /^['"].*['"]$/.test(r) ? r.slice(1, -1) : r === "true" ? true : r === "false" ? false : isNaN(+r) ? r : +r;
+    const l = left[0];
+    switch (m[2]) { case "==": return String(l) === String(r); case "!=": return String(l) !== String(r); case "<": return +l < +r; case ">": return +l > +r; case "<=": return +l <= +r; case ">=": return +l >= +r; }
+    return false;
+  }
+  function jpEval(root, path) {
+    let cur = [root];
+    const kids = (v) => Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : [];
+    for (const s of jpSteps(path)) {
+      const nx = [];
+      cur.forEach(v => {
+        if (v == null) return;
+        if (s.field != null) { if (typeof v === "object" && !Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, s.field)) nx.push(v[s.field]); }
+        else if (s.fields) s.fields.forEach(f => { if (v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, f)) nx.push(v[f]); });
+        else if (s.wild) nx.push(...kids(v));
+        else if (s.idx) { if (Array.isArray(v)) s.idx.forEach(k => { const j = k < 0 ? v.length + k : k; if (j >= 0 && j < v.length) nx.push(v[j]); }); }
+        else if (s.slice) { if (Array.isArray(v)) { let [a, b] = s.slice; a = a == null ? 0 : a < 0 ? Math.max(0, v.length + a) : a; b = b == null ? v.length : b < 0 ? v.length + b : b; nx.push(...v.slice(a, b)); } }
+        else if (s.filter) { (Array.isArray(v) ? v : [v]).forEach(el => { if (jpFilter(el, s.filter)) nx.push(el); }); }
+        else if (s.rec != null) { const walk = (x) => { if (x == null || typeof x !== "object") return; if (s.rec === "*") nx.push(...kids(x)); else if (!Array.isArray(x) && Object.prototype.hasOwnProperty.call(x, s.rec)) nx.push(x[s.rec]); kids(x).forEach(walk); }; walk(v); }
+      });
+      cur = nx;
+    }
+    return cur;
+  }
+  E.jpEval = jpEval;
+  const jpFmt = (v) => v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  function jpParse(tpl) {
+    const root = { body: [] }, stack = [root]; let i = 0, text = "";
+    const flush = () => { if (text) stack[stack.length - 1].body.push({ text }); text = ""; };
+    while (i < tpl.length) {
+      if (tpl[i] !== "{") { text += tpl[i++]; continue; }
+      let d = 0, q = null, j = i;
+      for (; j < tpl.length; j++) { const ch = tpl[j]; if (q) { if (ch === "\\") { j++; continue; } if (ch === q) q = null; continue; } if (ch === '"' || ch === "'") q = ch; else if (ch === "{") d++; else if (ch === "}") { d--; if (!d) break; } }
+      if (j >= tpl.length) throw new Error(`unclosed action`);
+      flush(); const inner = tpl.slice(i + 1, j).trim(); i = j + 1;
+      if (/^range\s/.test(inner)) { const n = { range: inner.slice(6).trim(), body: [] }; stack[stack.length - 1].body.push(n); stack.push(n); }
+      else if (inner === "end") { if (stack.length < 2) throw new Error("not in range, nothing to end"); stack.pop(); }
+      else if (/^".*"$/.test(inner) || /^'.*'$/.test(inner)) stack[stack.length - 1].body.push({ text: inner.slice(1, -1).replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"') });
+      else stack[stack.length - 1].body.push({ expr: inner });
+    }
+    flush(); if (stack.length > 1) throw new Error("unexpected EOF: range without end");
+    return root.body;
+  }
+  function jpRender(nodes, obj) {
+    return nodes.map(n => {
+      if (n.text != null) return n.text;
+      if (n.range != null) { let items = jpEval(obj, n.range); if (items.length === 1 && Array.isArray(items[0])) items = items[0]; return items.map(it => jpRender(n.body, it)).join(""); }
+      return jpEval(obj, n.expr).map(jpFmt).join(" ");
+    }).join("");
+  }
+  // kubectl -o jsonpath='{...}'  (also accepts a bare path, the way custom-columns writes it)
   function jp(obj, expr) {
-    const m = String(expr).match(/^\{(.*)\}$/); if (!m) return expr;
-    let path = m[1].replace(/^\./, "");
-    const star = path.indexOf("[*]");
-    const toKeys = (p) => { const ks = []; p.replace(/\[(\d+)\]|\['([^']+)'\]|\\\.|([^.\[\]\\]+)/g, (all, idx, q, word) => { if (idx != null) ks.push(idx); else if (q != null) ks.push(q); else if (word != null) ks.push(word); return ""; }); return ks; };
-    // keys with escaped dots: metadata.labels.app\.kubernetes\.io/name
-    const keysEsc = (p) => p.split(/(?<!\\)\./).filter(Boolean).flatMap(k => { const mm = k.match(/^([^\[]*)((?:\[[^\]]+\])*)$/); const out = []; if (mm[1]) out.push(mm[1].replace(/\\\./g, ".")); (mm[2].match(/\[([^\]]+)\]/g) || []).forEach(b => out.push(b.slice(1, -1).replace(/^'|'$/g, ""))); return out; });
-    const walk = (o, ks) => ks.reduce((a, k) => a == null ? undefined : a[k], o);
-    const fmt = (v) => v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-    if (star >= 0) { const arr = walk(obj, keysEsc(path.slice(0, star))) || []; const rest = keysEsc(path.slice(star + 3)); return arr.map(x => fmt(walk(x, rest))).join(" "); }
-    return fmt(walk(obj, keysEsc(path)));
+    expr = String(expr); if (!expr.includes("{")) expr = "{" + expr + "}";
+    return jpRender(jpParse(expr), obj);
   }
   E.jp = jp;
 
@@ -965,7 +1050,7 @@
     const ex = E.find(c, o.kind, o.metadata.name, o.metadata.namespace);
     if (mode === "create" && ex) return { err: `Error from server (AlreadyExists): error when creating "${file}": ${d.plural}${d.api.startsWith("apps") ? ".apps" : ""} "${o.metadata.name}" already exists` };
     if (ex && (o.kind === "Deployment") && JSON.stringify(ex.spec.selector) !== JSON.stringify(o.spec.selector)) return { err: `The Deployment "${o.metadata.name}" is invalid: spec.selector: Invalid value: v1.LabelSelector{MatchLabels:map[string]string{${Object.entries(o.spec.selector.matchLabels).map(([k, x]) => `"${k}":"${x}"`).join(", ")}}}: field is immutable` };
-    if (ex && ex.kind === "Service") { o.spec.clusterIP = ex.spec.clusterIP; (o.spec.ports || []).forEach((p, i) => { const op = (ex.spec.ports || [])[i]; if (op && op.nodePort && !p.nodePort) p.nodePort = op.nodePort; if (p.targetPort == null) p.targetPort = p.port; p.protocol = p.protocol || "TCP"; }); o.status = ex.status; }
+    if (ex && ex.kind === "Service") { o.spec.clusterIP = ex.spec.clusterIP; o.spec.type = o.spec.type || ex.spec.type; (o.spec.ports || []).forEach((p, i) => { const op = (ex.spec.ports || [])[i]; if (op && op.nodePort && !p.nodePort) p.nodePort = op.nodePort; if (p.targetPort == null) p.targetPort = p.port; p.protocol = p.protocol || "TCP"; }); o.status = ex.status; }
     if (ex) { o.metadata.ownerReferences = o.metadata.ownerReferences || ex.metadata.ownerReferences; o.metadata.annotations = Object.assign({}, ex.metadata.annotations || {}, o.metadata.annotations || {}); }
     if (o.kind === "Pod" && ex) { if (JSON.stringify(ex.spec.containers.map(x => x.image)) === JSON.stringify(o.spec.containers.map(x => x.image)) && JSON.stringify(Object.assign({}, ex.spec, { nodeName: undefined })) !== JSON.stringify(Object.assign({}, o.spec, { nodeName: undefined }))) { /* only image may change */ } return { out: `pod/${o.metadata.name} ${JSON.stringify(ex.spec.containers.map(x => x.image)) !== JSON.stringify(o.spec.containers.map(x => x.image)) ? "configured" : "unchanged"}` }; }
     const r = E.put(W, c, o);
@@ -992,7 +1077,10 @@
     const c = E.cluster(W), ns = nsFlag(W, f), allNs = f.A || f["all-namespaces"];
     const fn = VERBS[verb];
     if (!fn) return err(`error: unknown command "${verb}" for "kubectl"\n\nDid you mean this?\n\t${Object.keys(VERBS).find(k => k[0] === verb[0]) || "get"}`);
-    const dry = f["dry-run"]; W._stdin = ctx.stdin; const out = fn({ W, c, ns, allNs, f, _, rest, ctx, dry }); W._stdin = null;
+    const dry = f["dry-run"]; const x = { W, c, ns, allNs, f, _, rest, ctx, dry, verb, who: E.identity(W, f) };
+    (W.kubeLog = W.kubeLog || []).push({ at: W.now, cluster: c.name, context: W.kube.current, ns, verb, line: argv.slice(1).join(" ") });
+    if (x.who) { const deny = E.authorize(x); if (deny) return deny; }
+    W._stdin = ctx.stdin; const out = fn(x); W._stdin = null;
     return out;
   };
   function kubeConfig(W, a, f, _) {
@@ -1009,7 +1097,141 @@
     return err(`error: unknown config subcommand "${sub}"`);
   }
   function selFilter(objs, f) { const l = f.$one("l", "selector"); if (!l) return objs; const fns = E.parseSelector(l); return objs.filter(o => E.selMatch(o.metadata.labels, fns)); }
-  function fieldFilter(objs, f) { const fs = f.$one("field-selector"); if (!fs) return objs; return objs.filter(o => fs.split(",").every(p => { const m = p.match(/^([^!=]+)(!=|==?)(.*)$/); if (!m) return true; const v = m[1] === "status.phase" ? o.status && o.status.phase : m[1] === "spec.nodeName" ? o.spec && o.spec.nodeName : E.get(o, m[1]); return m[2] === "!=" ? String(v) !== m[3] : String(v) === m[3]; })); }
+  function fieldFilter(objs, f) { const fs = f.$one("field-selector"); if (!fs) return objs; return objs.filter(o => fs.split(",").every(p => { const m = p.match(/^([^!=]+)(!=|==?)(.*)$/); if (!m) return true; const v = m[1] === "status.phase" ? o.status && o.status.phase : m[1] === "spec.nodeName" ? o.spec && o.spec.nodeName : m[1] === "metadata.name" ? o.metadata.name : m[1] === "metadata.namespace" ? o.metadata.namespace : E.get(o, m[1]); return m[2] === "!=" ? String(v) !== m[3] : String(v) === m[3]; })); }
+  // -o yaml|json|name|jsonpath|custom-columns for a list of objects (null = print the table)
+  function formatOut(W, d, objs, o, tg, _, toDoc) {
+    if (!o || o === "wide") return null;
+    const single = objs.length === 1 && (tg.name || (_.length > 1 && !tg.multi));
+    const clean = (y) => { const z = Object.assign({}, y); delete z.__o; delete z._ev; return z; };
+    if (o === "yaml" || o === "json") {
+      const items = objs.map(ob => clean(toDoc(ob)));
+      const doc = single ? items[0] : { apiVersion: "v1", items, kind: "List", metadata: { resourceVersion: "" } };
+      return o === "yaml" ? E.yaml.dump(doc).replace(/\n$/, "") : JSON.stringify(doc, null, 2);
+    }
+    if (/^jsonpath(-as-json)?=/.test(o)) {
+      const ex = o.replace(/^jsonpath(-as-json)?=/, "");
+      const doc = single ? clean(toDoc(objs[0])) : { apiVersion: "v1", items: objs.map(ob => clean(toDoc(ob))), kind: "List", metadata: { resourceVersion: "" } };
+      try { return jp(doc, ex); } catch (e) { return err(`error: error parsing jsonpath ${ex}, ${e.message}`); }
+    }
+    if (o === "jsonpath") return err("error: template format specified but no template given");
+    if (o === "name") return objs.map(ob => `${d.kind.toLowerCase()}${apiGroup(d) ? "." + apiGroup(d) : ""}/${ob.metadata.name}`).join("\n");
+    if (/^custom-columns=/.test(o)) {
+      const cols = o.slice(15).split(/,(?![^\[]*\])/).map(cc => { const i = cc.indexOf(":"); return i < 0 ? null : [cc.slice(0, i), cc.slice(i + 1)]; });
+      if (cols.some(cc => !cc)) return err(`error: custom-columns format specified but no custom columns given`);
+      return E.table(cols.map(cc => cc[0]), objs.map(ob => { const y = clean(toDoc(ob)); return cols.map(cc => { const v = jpEval(y, cc[1].replace(/^\{|\}$/g, "")); return v.length ? v.map(jpFmt).join(",") : "<none>"; }); }));
+    }
+    if (o !== "wide") return err(`error: unable to match a printer suitable for the output format "${o}", allowed formats are: custom-columns,custom-columns-file,go-template,go-template-file,json,jsonpath,jsonpath-as-json,jsonpath-file,name,template,templatefile,wide,yaml`);
+    return null;
+  }
+  const apiGroup = (d) => d.api.includes("/") ? d.api.split("/")[0] : "";
+  E.apiGroup = apiGroup;
+  // --sort-by: a JSONPath on each object; numbers and quantities sort by value
+  function qtyNum(v) {
+    if (typeof v === "number") return v; if (typeof v !== "string") return null;
+    const m = v.match(/^(\d+(?:\.\d+)?)(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/); if (!m) return null;
+    return +m[1] * ({ "": 1, m: 0.001, k: 1e3, M: 1e6, G: 1e9, T: 1e12, Ki: 1024, Mi: 1048576, Gi: 1073741824, Ti: 1099511627776 }[m[2] || ""]);
+  }
+  function sortObjs(arr, expr) {
+    let path = String(expr).replace(/^\{|\}$/g, ""); if (!/^[.\[]/.test(path)) path = "." + path; // kubectl relaxes "metadata.name" to "{.metadata.name}"
+    const key = (o) => { const v = jpEval(o, path); return v.length ? v[0] : null; };
+    const ks = new Map(arr.map(o => [o, key(o)]));
+    arr.sort((a, b) => { const x = ks.get(a), y = ks.get(b); if (x == null && y == null) return 0; if (x == null) return -1; if (y == null) return 1; const nx = qtyNum(x), ny = qtyNum(y); if (nx != null && ny != null) return nx - ny; return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0; });
+    return null;
+  }
+  // events as API objects, so -o yaml, jsonpath, --sort-by=.lastTimestamp and --field-selector work on them
+  function evObj(W, e) {
+    return { apiVersion: "v1", kind: "Event", count: e.count, firstTimestamp: E.iso(W, e.first), involvedObject: { kind: e.kind, name: e.name, namespace: e.ns }, lastTimestamp: E.iso(W, e.last), message: e.msg,
+      metadata: { name: `${e.name}.${E.hash(e.key, 16).toLowerCase().replace(/[^a-z0-9]/g, "0")}`, namespace: e.ns, creationTimestamp: E.iso(W, e.first) }, reason: e.reason, reportingComponent: e.from, source: { component: e.from }, type: e.type, _ev: e };
+  }
+  // ---------------- kubectl explain: a slice of the real OpenAPI schema ----------------
+  const META = ["ObjectMeta", "Standard object's metadata. More info:\nhttps://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata"];
+  const AV = ["string", "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values."], KD = ["string", "Kind is a string value representing the REST resource this object\nrepresents. Servers may infer this from the endpoint the client submits\nrequests to. Cannot be updated. In CamelCase."];
+  const topF = (spec, specDesc, extra) => Object.assign({ apiVersion: AV, kind: KD, metadata: META }, spec ? { spec: [spec, specDesc] } : {}, extra || {});
+  const SCHEMA = {
+    ObjectMeta: ["ObjectMeta is metadata that all persisted resources must have, which\nincludes all objects users must create.", { name: ["string", "Name must be unique within a namespace."], namespace: ["string", "Namespace defines the space within which each name must be unique."], labels: ["map[string]string", "Map of string keys and values that can be used to organize and categorize\n(scope and select) objects."], annotations: ["map[string]string", "Annotations is an unstructured key value map stored with a resource that\nmay be set by external tools to store and retrieve arbitrary metadata."], ownerReferences: ["[]OwnerReference", "List of objects depended by this object."], finalizers: ["[]string", "Must be empty before the object is deleted from the registry."] }],
+    Pod: ["Pod is a collection of containers that can run on a host. This resource is\ncreated by clients and scheduled onto hosts.", topF("PodSpec", "Specification of the desired behavior of the pod.", { status: ["PodStatus", "Most recently observed status of the pod."] })],
+    PodSpec: ["PodSpec is a description of a pod.", { containers: ["[]Container", "List of containers belonging to the pod. Containers cannot currently be\nadded or removed. There must be at least one container in a Pod.", "r"], initContainers: ["[]Container", "List of initialization containers belonging to the pod."], nodeSelector: ["map[string]string", "NodeSelector is a selector which must be true for the pod to fit on a node."], tolerations: ["[]Toleration", "If specified, the pod's tolerations."], affinity: ["Affinity", "If specified, the pod's scheduling constraints"], serviceAccountName: ["string", "ServiceAccountName is the name of the ServiceAccount to use to run this pod."], restartPolicy: ["string", "Restart policy for all containers within the pod. One of Always, OnFailure,\nNever. Default to Always.", "e:Always, Never, OnFailure"], terminationGracePeriodSeconds: ["integer", "Optional duration in seconds the pod needs to terminate gracefully."], volumes: ["[]Volume", "List of volumes that can be mounted by containers belonging to the pod."], priorityClassName: ["string", "If specified, indicates the pod's priority."] }],
+    PodStatus: ["PodStatus represents information about the status of a pod.", { phase: ["string", "The phase of a Pod is a simple, high-level summary of where the Pod is in\nits lifecycle.", "e:Failed, Pending, Running, Succeeded, Unknown"], conditions: ["[]PodCondition", "Current service state of pod."], containerStatuses: ["[]ContainerStatus", "Statuses of containers in this pod."], podIP: ["string", "podIP address allocated to the pod."], qosClass: ["string", "The Quality of Service (QOS) classification assigned to the pod based on\nresource requirements.", "e:BestEffort, Burstable, Guaranteed"] }],
+    Container: ["A single application container that you want to run within a pod.", { name: ["string", "Name of the container specified as a DNS_LABEL.", "r"], image: ["string", "Container image name."], command: ["[]string", "Entrypoint array. Not executed within a shell."], args: ["[]string", "Arguments to the entrypoint."], ports: ["[]ContainerPort", "List of ports to expose from the container."], env: ["[]EnvVar", "List of environment variables to set in the container. Cannot be updated."], envFrom: ["[]EnvFromSource", "List of sources to populate environment variables in the container."], resources: ["ResourceRequirements", "Compute Resources required by this container. Cannot be updated."], readinessProbe: ["Probe", "Periodic probe of container service readiness. Container will be removed\nfrom service endpoints if the probe fails."], livenessProbe: ["Probe", "Periodic probe of container liveness. Container will be restarted if the\nprobe fails."], startupProbe: ["Probe", "StartupProbe indicates that the Pod has successfully initialized."], volumeMounts: ["[]VolumeMount", "Pod volumes to mount into the container's filesystem."], imagePullPolicy: ["string", "Image pull policy. One of Always, Never, IfNotPresent.", "e:Always, IfNotPresent, Never"] }],
+    ContainerPort: ["ContainerPort represents a network port in a single container.", { containerPort: ["integer", "Number of port to expose on the pod's IP address.", "r"], name: ["string", "If specified, this must be an IANA_SVC_NAME and unique within the pod."], protocol: ["string", "Protocol for port. Must be UDP, TCP, or SCTP. Defaults to \"TCP\".", "e:SCTP, TCP, UDP"] }],
+    EnvVar: ["EnvVar represents an environment variable present in a Container.", { name: ["string", "Name of the environment variable.", "r"], value: ["string", "Variable references $(VAR_NAME) are expanded using the previously defined\nenvironment variables in the container."], valueFrom: ["EnvVarSource", "Source for the environment variable's value. Cannot be used if value is not\nempty."] }],
+    EnvVarSource: ["EnvVarSource represents a source for the value of an EnvVar.", { configMapKeyRef: ["ConfigMapKeySelector", "Selects a key of a ConfigMap."], secretKeyRef: ["SecretKeySelector", "Selects a key of a secret in the pod's namespace"], fieldRef: ["ObjectFieldSelector", "Selects a field of the pod."] }],
+    ConfigMapKeySelector: ["Selects a key from a ConfigMap.", { key: ["string", "The key to select.", "r"], name: ["string", "Name of the referent."], optional: ["boolean", "Specify whether the ConfigMap or its key must be defined"] }],
+    SecretKeySelector: ["SecretKeySelector selects a key of a Secret.", { key: ["string", "The key of the secret to select from.  Must be a valid secret key.", "r"], name: ["string", "Name of the referent."], optional: ["boolean", "Specify whether the Secret or its key must be defined"] }],
+    EnvFromSource: ["EnvFromSource represents the source of a set of ConfigMaps or Secrets", { configMapRef: ["ConfigMapEnvSource", "The ConfigMap to select from"], prefix: ["string", "Optional text to prepend to the name of each environment variable."], secretRef: ["SecretEnvSource", "The Secret to select from"] }],
+    ConfigMapEnvSource: ["ConfigMapEnvSource selects a ConfigMap to populate the environment variables with.", { name: ["string", "Name of the referent."], optional: ["boolean", "Specify whether the ConfigMap must be defined"] }],
+    SecretEnvSource: ["SecretEnvSource selects a Secret to populate the environment variables with.", { name: ["string", "Name of the referent."], optional: ["boolean", "Specify whether the Secret must be defined"] }],
+    ResourceRequirements: ["ResourceRequirements describes the compute resource requirements.", { limits: ["map[string]Quantity", "Limits describes the maximum amount of compute resources allowed."], requests: ["map[string]Quantity", "Requests describes the minimum amount of compute resources required. If\nRequests is omitted for a container, it defaults to Limits if that is\nexplicitly specified, otherwise to an implementation-defined value."] }],
+    Probe: ["Probe describes a health check to be performed against a container to\ndetermine whether it is alive or ready to receive traffic.", { httpGet: ["HTTPGetAction", "HTTPGet specifies an HTTP GET request to perform."], tcpSocket: ["TCPSocketAction", "TCPSocket specifies a connection to a TCP port."], exec: ["ExecAction", "Exec specifies a command to execute in the container."], initialDelaySeconds: ["integer", "Number of seconds after the container has started before liveness probes\nare initiated."], periodSeconds: ["integer", "How often (in seconds) to perform the probe. Default to 10 seconds."], timeoutSeconds: ["integer", "Number of seconds after which the probe times out. Defaults to 1 second."], failureThreshold: ["integer", "Minimum consecutive failures for the probe to be considered failed after\nhaving succeeded. Defaults to 3."], successThreshold: ["integer", "Minimum consecutive successes for the probe to be considered successful\nafter having failed. Defaults to 1."] }],
+    HTTPGetAction: ["HTTPGetAction describes an action based on HTTP Get requests.", { path: ["string", "Path to access on the HTTP server."], port: ["IntOrString", "Name or number of the port to access on the container.", "r"], scheme: ["string", "Scheme to use for connecting to the host. Defaults to HTTP.", "e:HTTP, HTTPS"], httpHeaders: ["[]HTTPHeader", "Custom headers to set in the request."] }],
+    TCPSocketAction: ["TCPSocketAction describes an action based on opening a socket", { port: ["IntOrString", "Number or name of the port to access on the container.", "r"], host: ["string", "Optional: Host name to connect to, defaults to the pod IP."] }],
+    ExecAction: ["ExecAction describes a \"run in container\" action.", { command: ["[]string", "Command is the command line to execute inside the container."] }],
+    Toleration: ["The pod this Toleration is attached to tolerates any taint that matches the\ntriple <key,value,effect> using the matching operator <operator>.", { effect: ["string", "Effect indicates the taint effect to match. Empty means match all taint\neffects.", "e:NoExecute, NoSchedule, PreferNoSchedule"], key: ["string", "Key is the taint key that the toleration applies to."], operator: ["string", "Operator represents a key's relationship to the value. Valid operators are\nExists and Equal. Defaults to Equal.", "e:Equal, Exists"], tolerationSeconds: ["integer", "TolerationSeconds represents the period of time the toleration (which must\nbe of effect NoExecute) tolerates the taint."], value: ["string", "Value is the taint value the toleration matches to."] }],
+    Deployment: ["Deployment enables declarative updates for Pods and ReplicaSets.", topF("DeploymentSpec", "Specification of the desired behavior of the Deployment.", { status: ["DeploymentStatus", "Most recently observed status of the Deployment."] })],
+    DeploymentSpec: ["DeploymentSpec is the specification of the desired behavior of the\nDeployment.", { replicas: ["integer", "Number of desired pods. Defaults to 1."], selector: ["LabelSelector", "Label selector for pods. It must match the pod template's labels.", "r"], template: ["PodTemplateSpec", "Template describes the pods that will be created.", "r"], strategy: ["DeploymentStrategy", "The deployment strategy to use to replace existing pods with new ones."], minReadySeconds: ["integer", "Minimum number of seconds for which a newly created pod should be ready\nwithout any of its container crashing, for it to be considered available."], revisionHistoryLimit: ["integer", "The number of old ReplicaSets to retain to allow rollback. Defaults to 10."], progressDeadlineSeconds: ["integer", "The maximum time in seconds for a deployment to make progress before it is\nconsidered to be failed. Defaults to 600s."], paused: ["boolean", "Indicates that the deployment is paused."] }],
+    DeploymentStatus: ["DeploymentStatus is the most recently observed status of the Deployment.", { replicas: ["integer", "Total number of non-terminated pods targeted by this deployment."], readyReplicas: ["integer", "Total number of non-terminated pods targeted by this Deployment with a\nReady Condition."], availableReplicas: ["integer", "Total number of available non-terminated pods."], conditions: ["[]DeploymentCondition", "Represents the latest available observations of a deployment's current\nstate."] }],
+    DeploymentStrategy: ["DeploymentStrategy describes how to replace existing pods with new ones.", { rollingUpdate: ["RollingUpdateDeployment", "Rolling update config params. Present only if DeploymentStrategyType =\nRollingUpdate."], type: ["string", "Type of deployment. Can be \"Recreate\" or \"RollingUpdate\". Default is\nRollingUpdate.", "e:Recreate, RollingUpdate"] }],
+    RollingUpdateDeployment: ["Spec to control the desired behavior of rolling update.", { maxSurge: ["IntOrString", "The maximum number of pods that can be scheduled above the desired number\nof pods. Value can be an absolute number (ex: 5) or a percentage of desired\npods (ex: 10%). Defaults to 25%."], maxUnavailable: ["IntOrString", "The maximum number of pods that can be unavailable during the update. Value\ncan be an absolute number (ex: 5) or a percentage of desired pods (ex:\n10%). Defaults to 25%."] }],
+    LabelSelector: ["A label selector is a label query over a set of resources.", { matchLabels: ["map[string]string", "matchLabels is a map of {key,value} pairs."], matchExpressions: ["[]LabelSelectorRequirement", "matchExpressions is a list of label selector requirements. The requirements\nare ANDed."] }],
+    PodTemplateSpec: ["PodTemplateSpec describes the data a pod should have when created from a\ntemplate", { metadata: META, spec: ["PodSpec", "Specification of the desired behavior of the pod."] }],
+    Service: ["Service is a named abstraction of software service (for example, mysql)\nconsisting of local port (for example 3306) that the proxy listens on, and\nthe selector that determines which pods will answer requests sent through\nthe proxy.", topF("ServiceSpec", "Spec defines the behavior of a service.")],
+    ServiceSpec: ["ServiceSpec describes the attributes that a user creates on a service.", { selector: ["map[string]string", "Route service traffic to pods with label keys and values matching this\nselector."], ports: ["[]ServicePort", "The list of ports that are exposed by this service."], type: ["string", "type determines how the Service is exposed. Defaults to ClusterIP.", "e:ClusterIP, ExternalName, LoadBalancer, NodePort"], clusterIP: ["string", "clusterIP is the IP address of the service and is usually assigned randomly."] }],
+    ServicePort: ["ServicePort contains information on service's port.", { name: ["string", "The name of this port within the service."], port: ["integer", "The port that will be exposed by this service.", "r"], targetPort: ["IntOrString", "Number or name of the port to access on the pods targeted by the service."], protocol: ["string", "The IP protocol for this port. Supports \"TCP\", \"UDP\", and \"SCTP\". Default\nis TCP.", "e:SCTP, TCP, UDP"], nodePort: ["integer", "The port on each node on which this service is exposed when type is\nNodePort or LoadBalancer."] }],
+    NetworkPolicy: ["NetworkPolicy describes what network traffic is allowed for a set of Pods", topF("NetworkPolicySpec", "spec represents the specification of the desired behavior for this\nNetworkPolicy.")],
+    NetworkPolicySpec: ["NetworkPolicySpec provides the specification of a NetworkPolicy", { podSelector: ["LabelSelector", "podSelector selects the pods to which this NetworkPolicy object applies. An\nempty podSelector matches all pods in this namespace."], policyTypes: ["[]string", "policyTypes is a list of rule types that the NetworkPolicy relates to.\nValid options are [\"Ingress\"], [\"Egress\"], or [\"Ingress\", \"Egress\"]."], ingress: ["[]NetworkPolicyIngressRule", "ingress is a list of ingress rules to be applied to the selected pods."], egress: ["[]NetworkPolicyEgressRule", "egress is a list of egress rules to be applied to the selected pods."] }],
+    NetworkPolicyIngressRule: ["NetworkPolicyIngressRule describes a particular set of traffic that is\nallowed to the pods matched by a NetworkPolicySpec's podSelector.", { from: ["[]NetworkPolicyPeer", "from is a list of sources which should be able to access the pods selected\nfor this rule. Items in this list are combined using a logical OR operation."], ports: ["[]NetworkPolicyPort", "ports is a list of ports which should be made accessible on the pods\nselected for this rule."] }],
+    NetworkPolicyEgressRule: ["NetworkPolicyEgressRule describes a particular set of traffic that is\nallowed out of pods matched by a NetworkPolicySpec's podSelector.", { to: ["[]NetworkPolicyPeer", "to is a list of destinations for outgoing traffic of pods selected for this\nrule."], ports: ["[]NetworkPolicyPort", "ports is a list of destination ports for outgoing traffic."] }],
+    NetworkPolicyPeer: ["NetworkPolicyPeer describes a peer to allow traffic to/from. If both\nnamespaceSelector and podSelector are set, a pod must match both.", { ipBlock: ["IPBlock", "ipBlock defines policy on a particular IPBlock."], namespaceSelector: ["LabelSelector", "namespaceSelector selects namespaces using cluster-scoped labels."], podSelector: ["LabelSelector", "podSelector is a label selector which selects pods."] }],
+    NetworkPolicyPort: ["NetworkPolicyPort describes a port to allow traffic on", { port: ["IntOrString", "port represents the port on the given protocol."], protocol: ["string", "protocol represents the protocol (TCP, UDP, or SCTP) which traffic must\nmatch. If not specified, this field defaults to TCP.", "e:SCTP, TCP, UDP"], endPort: ["integer", "endPort indicates that the range of ports from port to endPort if set,\ninclusive, should be allowed by the policy."] }],
+    ResourceQuota: ["ResourceQuota sets aggregate quota restrictions enforced per namespace", topF("ResourceQuotaSpec", "Spec defines the desired quota.")],
+    ResourceQuotaSpec: ["ResourceQuotaSpec defines the desired hard limits to enforce for Quota.", { hard: ["map[string]Quantity", "hard is the set of desired hard limits for each named resource."], scopes: ["[]string", "A collection of filters that must match each object tracked by a quota."] }],
+    LimitRange: ["LimitRange sets resource usage limits for each kind of resource in a\nNamespace.", topF("LimitRangeSpec", "Spec defines the limits enforced.")],
+    LimitRangeSpec: ["LimitRangeSpec defines a min/max usage limit for resources that match on\nkind.", { limits: ["[]LimitRangeItem", "Limits is the list of LimitRangeItem objects that are enforced.", "r"] }],
+    LimitRangeItem: ["LimitRangeItem defines a min/max usage limit for any resource that matches\non kind.", { type: ["string", "Type of resource that this limit applies to.", "r"], default: ["map[string]Quantity", "Default resource requirement limit value by resource name if resource limit\nis omitted."], defaultRequest: ["map[string]Quantity", "DefaultRequest is the default resource requirement request value by\nresource name if resource request is omitted."], max: ["map[string]Quantity", "Max usage constraints on this kind by resource name."], min: ["map[string]Quantity", "Min usage constraints on this kind by resource name."] }],
+    Role: ["Role is a namespaced, logical grouping of PolicyRules that can be referenced\nas a unit by a RoleBinding.", { apiVersion: AV, kind: KD, metadata: META, rules: ["[]PolicyRule", "Rules holds all the PolicyRules for this Role"] }],
+    ClusterRole: ["ClusterRole is a cluster level, logical grouping of PolicyRules that can be\nreferenced as a unit by a RoleBinding or ClusterRoleBinding.", { apiVersion: AV, kind: KD, metadata: META, rules: ["[]PolicyRule", "Rules holds all the PolicyRules for this ClusterRole"], aggregationRule: ["AggregationRule", "AggregationRule is an optional field that describes how to build the Rules\nfor this ClusterRole."] }],
+    PolicyRule: ["PolicyRule holds information that describes a policy rule, but does not\ncontain information about who the rule applies to or which namespace the\nrule applies to.", { apiGroups: ["[]string", "APIGroups is the name of the APIGroup that contains the resources. \"\"\nrepresents the core API group and \"*\" represents all API groups."], resources: ["[]string", "Resources is a list of resources this rule applies to. '*' represents all\nresources."], verbs: ["[]string", "Verbs is a list of Verbs that apply to ALL the ResourceKinds contained in\nthis rule. '*' represents all verbs.", "r"], resourceNames: ["[]string", "ResourceNames is an optional white list of names that the rule applies to."], nonResourceURLs: ["[]string", "NonResourceURLs is a set of partial urls that a user should have access to."] }],
+    RoleBinding: ["RoleBinding references a role, but does not contain it. It can reference a\nRole in the same namespace or a ClusterRole in the global namespace.", { apiVersion: AV, kind: KD, metadata: META, roleRef: ["RoleRef", "RoleRef can reference a Role in the current namespace or a ClusterRole in\nthe global namespace. This field is immutable.", "r"], subjects: ["[]Subject", "Subjects holds references to the objects the role applies to."] }],
+    ClusterRoleBinding: ["ClusterRoleBinding references a ClusterRole, but not contain it.", { apiVersion: AV, kind: KD, metadata: META, roleRef: ["RoleRef", "RoleRef can only reference a ClusterRole in the global namespace.", "r"], subjects: ["[]Subject", "Subjects holds references to the objects the role applies to."] }],
+    RoleRef: ["RoleRef contains information that points to the role being used", { apiGroup: ["string", "APIGroup is the group for the resource being referenced", "r"], kind: ["string", "Kind is the type of resource being referenced", "r"], name: ["string", "Name is the name of resource being referenced", "r"] }],
+    Subject: ["Subject contains a reference to the object or user identities a role\nbinding applies to.", { apiGroup: ["string", "APIGroup holds the API group of the referenced subject."], kind: ["string", "Kind of object being referenced. Values defined by this API group are\n\"User\", \"Group\", and \"ServiceAccount\".", "r"], name: ["string", "Name of the object being referenced.", "r"], namespace: ["string", "Namespace of the referenced object."] }],
+    ServiceAccount: ["ServiceAccount binds together: * a name, understood by users, and perhaps\nby peripheral systems, for an identity * a principal that can be\nauthenticated and authorized * a set of secrets", { apiVersion: AV, kind: KD, metadata: META, automountServiceAccountToken: ["boolean", "AutomountServiceAccountToken indicates whether pods running as this service\naccount should have an API token automatically mounted."], imagePullSecrets: ["[]LocalObjectReference", "ImagePullSecrets is a list of references to secrets in the same namespace\nto use for pulling any images in pods that reference this ServiceAccount."] }],
+    HorizontalPodAutoscaler: ["HorizontalPodAutoscaler is the configuration for a horizontal pod\nautoscaler, which automatically manages the replica count of any resource\nimplementing the scale subresource based on the metrics specified.", topF("HorizontalPodAutoscalerSpec", "spec is the specification for the behaviour of the autoscaler.")],
+    HorizontalPodAutoscalerSpec: ["HorizontalPodAutoscalerSpec describes the desired functionality of the\nHorizontalPodAutoscaler.", { scaleTargetRef: ["CrossVersionObjectReference", "scaleTargetRef points to the target resource to scale.", "r"], minReplicas: ["integer", "minReplicas is the lower limit for the number of replicas to which the\nautoscaler can scale down. It defaults to 1 pod."], maxReplicas: ["integer", "maxReplicas is the upper limit for the number of replicas to which the\nautoscaler can scale up. It cannot be less that minReplicas.", "r"], metrics: ["[]MetricSpec", "metrics contains the specifications for which to use to calculate the\ndesired replica count."], behavior: ["HorizontalPodAutoscalerBehavior", "behavior configures the scaling behavior of the target in both Up and Down\ndirections."] }],
+    PodDisruptionBudget: ["PodDisruptionBudget is an object to define the max disruption that can be\ncaused to a collection of pods", topF("PodDisruptionBudgetSpec", "Specification of the desired behavior of the PodDisruptionBudget.")],
+    PodDisruptionBudgetSpec: ["PodDisruptionBudgetSpec is a description of a PodDisruptionBudget.", { minAvailable: ["IntOrString", "An eviction is allowed if at least \"minAvailable\" pods selected by\n\"selector\" will still be available after the eviction."], maxUnavailable: ["IntOrString", "An eviction is allowed if at most \"maxUnavailable\" pods selected by\n\"selector\" are unavailable after the eviction."], selector: ["LabelSelector", "Label query over pods whose evictions are managed by the disruption budget."], unhealthyPodEvictionPolicy: ["string", "UnhealthyPodEvictionPolicy defines the criteria for when unhealthy pods\nshould be considered for eviction.", "e:AlwaysAllow, IfHealthyBudget"] }],
+    ConfigMap: ["ConfigMap holds configuration data for pods to consume.", { apiVersion: AV, kind: KD, metadata: META, data: ["map[string]string", "Data contains the configuration data."], binaryData: ["map[string]string", "BinaryData contains the binary data."], immutable: ["boolean", "Immutable, if set to true, ensures that data stored in the ConfigMap cannot\nbe updated (only object metadata can be modified)."] }],
+    Secret: ["Secret holds secret data of a certain type. The total bytes of the values\nin the Data field must be less than MaxSecretSize bytes.", { apiVersion: AV, kind: KD, metadata: META, data: ["map[string]string", "Data contains the secret data. The serialized form of the secret data is a\nbase64 encoded string."], stringData: ["map[string]string", "stringData allows specifying non-binary secret data in string form. It is\nprovided as a write-only input field for convenience."], type: ["string", "Used to facilitate programmatic handling of secret data."], immutable: ["boolean", "Immutable, if set to true, ensures that data stored in the Secret cannot be\nupdated (only object metadata can be modified)."] }]
+  };
+  function explainCmd(x) {
+    const { f, _ } = x; const p = String(_[0] || "");
+    if (!p) return err("You must specify the type of resource to explain. Use \"kubectl api-resources\" for a complete list of supported resources.");
+    const parts = p.split("."); const d = E.kindOf(parts[0]);
+    if (!d) return err(`error: the server doesn't have a resource type "${parts[0]}"`);
+    if (!SCHEMA[d.kind]) { const ex = (E.explainDocs || {})[p.toLowerCase()]; return ex || `KIND:       ${d.kind}\nVERSION:    ${d.api.split("/").pop()}\n\nDESCRIPTION:\n    (this simulator documents the core kinds only: Pod, Deployment, Service, NetworkPolicy, RBAC, quotas)`; }
+    let type = d.kind, fieldName = null, fieldDesc = null;
+    for (const seg of parts.slice(1)) {
+      const t = SCHEMA[type.replace(/^\[\]/, "")]; const fl = t && t[1][seg];
+      if (!fl) return err(`error: field "${seg}" does not exist`);
+      type = fl[0]; fieldName = seg; fieldDesc = fl[1];
+    }
+    const grp = apiGroup(d), L = [];
+    if (grp) L.push(`GROUP:      ${grp}`);
+    L.push(`KIND:       ${d.kind}`, `VERSION:    ${d.api.split("/").pop()}`, "");
+    const ind = (txt, n) => String(txt).split("\n").map(l => " ".repeat(n) + l).join("\n");
+    if (fieldName) L.push(`FIELD: ${fieldName} <${type}>`, "");
+    const base = type.replace(/^\[\]/, ""), T = SCHEMA[base];
+    L.push("DESCRIPTION:", ind(fieldDesc ? fieldDesc + (T ? "\n" + T[0] : "") : (T ? T[0] : ""), 4), "    ");
+    if (!T) return L.join("\n").replace(/\s+$/, "");
+    L.push("FIELDS:");
+    const flag = (fl) => (fl[2] === "r" ? " -required-" : "");
+    const en = (fl, n) => fl[2] && fl[2].startsWith("e:") ? [" ".repeat(n) + "enum: " + fl[2].slice(2)] : [];
+    if (f.recursive) {
+      const rec = (tn, n, depth) => { const t2 = SCHEMA[tn.replace(/^\[\]/, "")]; if (!t2 || depth > 6) return; Object.entries(t2[1]).forEach(([k, fl]) => { L.push(" ".repeat(n) + `${k}\t<${fl[0]}>${flag(fl)}`, ...en(fl, n)); rec(fl[0], n + 2, depth + 1); }); };
+      rec(base, 2, 0);
+    } else Object.entries(T[1]).forEach(([k, fl]) => { L.push(`  ${k}\t<${fl[0]}>${flag(fl)}`, ...en(fl, 2), ind(fl[1], 4), ""); });
+    return L.join("\n").replace(/\s+$/, "");
+  }
   const VERBS = {
     get(x) {
       const { W, c, ns, allNs, f, _ } = x;
@@ -1017,11 +1239,21 @@
       if (_[0] === "all") _[0] = "pods,services,deployments,replicasets";
       const tg = target(_); const kinds = tg.multi || [tg.d];
       if (kinds.some(k => !k)) return err(`error: the server doesn't have a resource type "${_[0].split("/")[0]}"`);
-      const o = f.$one("o", "output"); const outs = [];
+      const o = f.$one("o", "output"), sortBy = f.$one("sort-by"); const outs = [];
       if (f.w || f.watch) x.ctx.session.tick(15);
       for (const d of kinds) {
         let objs;
-        if (d.kind === "Event") { let evs = c.events.filter(e => allNs || e.ns === ns); if (f["for"]) { const [k, n] = String(f["for"]).split("/"); evs = evs.filter(e => e.kind === (E.kindOf(k) || {}).kind && e.name === n); } evs = evs.slice().sort((p, q) => p.last - q.last); if (!evs.length) { outs.push(`No events found in ${ns} namespace.`); continue; } outs.push(eventsTable(W, evs, allNs)); continue; }
+        if (d.kind === "ClusterRole") E.rbacSeed(W, c);
+        if (d.kind === "Event") {
+          let evs = c.events.filter(e => allNs || e.ns === ns);
+          if (f["for"]) { const [k, n] = String(f["for"]).split("/"); evs = evs.filter(e => e.kind === (E.kindOf(k) || {}).kind && e.name === n); }
+          if (f.types) { const ts = String(f.types).split(","); evs = evs.filter(e => ts.includes(e.type)); }
+          const eo = fieldFilter(evs.slice().sort((p, q) => p.last - q.last).map(e => evObj(W, e)), f);
+          if (sortBy) sortObjs(eo, sortBy);
+          if (!eo.length) { outs.push(allNs ? "No resources found" : `No events found in ${ns} namespace.`); continue; }
+          const fo = formatOut(W, d, eo, o, tg, _, (ob) => ob); if (fo != null) { if (fo.err) return fo; outs.push(fo); continue; }
+          outs.push(eventsTable(W, eo.map(e => e._ev), allNs)); continue;
+        }
         if (tg.name || (_.length > 1 && !tg.multi)) {
           const names = tg.name ? [tg.name].concat(tg.rest || []) : _.slice(1);
           const k2 = d.kind === "Endpoints" ? "Service" : d.kind; // endpoints are computed live from each Service
@@ -1029,14 +1261,9 @@
         } else objs = c.objs.filter(ob => ob.kind === (d.kind === "Endpoints" ? "Service" : d.kind) && (!d.nsd || allNs || ob.metadata.namespace === ns));
         objs = fieldFilter(selFilter(objs, f), f);
         if (d.kind === "Pod") objs = objs.slice().sort((p, q) => p.metadata.name < q.metadata.name ? -1 : 1);
-        if (o === "yaml" || o === "json") {
-          const items = objs.map(ob => asYaml(W, ob));
-          const doc = items.length === 1 && (tg.name || _.length > 1) ? items[0] : { apiVersion: "v1", items, kind: "List", metadata: { resourceVersion: "" } };
-          outs.push(o === "yaml" ? E.yaml.dump(doc).replace(/\n$/, "") : JSON.stringify(doc, null, 2)); continue;
-        }
-        if (o && /^jsonpath=/.test(o)) { const ex = o.slice(9); const doc = objs.length === 1 && (tg.name || _.length > 1) ? asYaml(W, objs[0]) : { items: objs.map(ob => asYaml(W, ob)) }; outs.push(jp(doc, ex)); continue; }
-        if (o === "name") { outs.push(objs.map(ob => `${d.kind.toLowerCase()}${d.api.startsWith("apps") ? ".apps" : ""}/${ob.metadata.name}`).join("\n")); continue; }
-        if (o && /^custom-columns=/.test(o)) { const cols = o.slice(15).split(",").map(cc => cc.split(":")); outs.push(E.table(cols.map(cc => cc[0]), objs.map(ob => cols.map(cc => jp(asYaml(W, ob), "{" + cc[1] + "}") || "<none>")))); continue; }
+        if (allNs && d.nsd && !sortBy) objs = objs.slice().sort((p, q) => p.metadata.namespace < q.metadata.namespace ? -1 : p.metadata.namespace > q.metadata.namespace ? 1 : 0);
+        if (sortBy) { const ys = objs.map(ob => Object.assign(asYaml(W, ob), { __o: ob })); const r = sortObjs(ys, sortBy); if (r) return r; objs = ys.map(y => y.__o); }
+        const fo = formatOut(W, d, objs, o, tg, _, (ob) => asYaml(W, ob)); if (fo != null) { if (fo.err) return fo; outs.push(fo); continue; }
         if (!objs.length) { outs.push(d.nsd && !allNs ? `No resources found in ${ns} namespace.` : "No resources found"); continue; }
         const t = rowsFor(W, c, d, objs, o === "wide", allNs && d.nsd, f["show-labels"]);
         outs.push(kinds.length > 1 ? t.split("\n").map((l, i) => i === 0 ? l : l.replace(/^(\S+)/, m => (d.kind === "Pod" ? "pod/" : d.kind === "Service" ? "service/" : d.kind === "Deployment" ? "deployment.apps/" : d.kind === "ReplicaSet" ? "replicaset.apps/" : d.plural + "/") + m)).join("\n") : t);
@@ -1075,21 +1302,23 @@
       const { W, c, ns, f, dry } = x; let objs; try { objs = manifests(W, f); } catch (e) { return e; }
       if (!objs.length) return err("error: no objects passed to apply");
       const out = [], errs = [];
-      objs.forEach(([file, o]) => { if (dry) { const v = validate(o, file); if (v) errs.push(v); else out.push(`${o.kind.toLowerCase()}/${(o.metadata || {}).name} ${E.find(c, o.kind, o.metadata.name, o.metadata.namespace || ns) ? "configured" : "created"} (${dry === true ? "client" : dry} dry run)`); return; } const r = E.applyObj(W, c, o, ns, file, "apply"); if (r.err) errs.push(r.err); else { out.push(r.out); if (E.onApply) E.onApply(W, c, r.obj); } });
+      objs.forEach(([file, o]) => { const deny = x.who && objDeny(x, o, file, "apply"); if (deny) { errs.push(deny); return; } if (dry) { const v = validate(o, file); if (v) errs.push(v); else out.push(`${o.kind.toLowerCase()}/${(o.metadata || {}).name} ${E.find(c, o.kind, o.metadata.name, o.metadata.namespace || ns) ? "configured" : "created"} (${dry === true ? "client" : dry} dry run)`); return; } const r = E.applyObj(W, c, o, ns, file, "apply"); if (r.err) errs.push(r.err); else { out.push(r.out); if (E.onApply) E.onApply(W, c, r.obj); } });
       return errs.length ? { err: true, out: out.concat(errs).join("\n") } : out.join("\n");
     },
     create(x) {
       const { W, c, ns, f, _, rest } = x; const what = _[0];
-      if (f.f || f.filename) { let objs; try { objs = manifests(W, f); } catch (e) { return e; } const out = [], errs = []; objs.forEach(([file, o]) => { const r = E.applyObj(W, c, o, ns, file, "create"); if (r.err) errs.push(r.err); else out.push(r.out.replace(/configured|unchanged/, "created")); }); return errs.length ? { err: true, out: out.concat(errs).join("\n") } : out.join("\n"); }
+      if (f.f || f.filename) { let objs; try { objs = manifests(W, f); } catch (e) { return e; } const out = [], errs = []; objs.forEach(([file, o]) => { const deny = x.who && objDeny(x, o, file, "create"); if (deny) { errs.push(deny); return; } const r = E.applyObj(W, c, o, ns, file, "create"); if (r.err) errs.push(r.err); else out.push(r.out.replace(/configured|unchanged/, "created")); }); return errs.length ? { err: true, out: out.concat(errs).join("\n") } : out.join("\n"); }
       const name = _[1];
-      if (what === "namespace" || what === "ns") { if (E.find(c, "Namespace", name)) return err(`Error from server (AlreadyExists): namespaces "${name}" already exists`); E.put(W, c, { apiVersion: "v1", kind: "Namespace", metadata: { name } }); return `namespace/${name} created`; }
+      if (what === "namespace" || what === "ns") { if (x.dry) return dryOut(x, { apiVersion: "v1", kind: "Namespace", metadata: { creationTimestamp: null, name }, spec: {}, status: {} }, `namespace/${name}`); if (E.find(c, "Namespace", name)) return err(`Error from server (AlreadyExists): namespaces "${name}" already exists`); E.put(W, c, { apiVersion: "v1", kind: "Namespace", metadata: { name } }); return `namespace/${name} created`; }
       if (!E.find(c, "Namespace", ns)) return err(`error: failed to create ${what}: namespaces "${ns}" not found`);
       if (what === "deployment" || what === "deploy") {
         if (!f.image) return err("error: required flag(s) \"image\" not set");
         if (E.find(c, "Deployment", name, ns)) return err(`error: failed to create deployment: deployments.apps "${name}" already exists`);
         const d = E.deployment(name, { ns, image: f.image, replicas: f.replicas != null ? +f.replicas : 1, ports: f.port ? [+f.port] : null });
         d.spec.template.spec.containers[0].name = String(f.image).split("/").pop().split(":")[0].replace(/[^a-z0-9-]/g, "-");
-        if (x.dry) return f.o === "yaml" || f.output === "yaml" ? E.yaml.dump(d).replace(/\n$/, "") : `deployment.apps/${name} created (dry run)`;
+        if (x.dry) { const ct = d.spec.template.spec.containers[0]; const ctr = Object.assign({ image: ct.image, name: ct.name }, ct.ports ? { ports: ct.ports } : {}, { resources: {} });
+          const md = Object.assign({ creationTimestamp: null, labels: { app: name }, name }, f.$one("n", "namespace") ? { namespace: ns } : {});
+          return dryOut(x, { apiVersion: "apps/v1", kind: "Deployment", metadata: md, spec: { replicas: d.spec.replicas, selector: { matchLabels: { app: name } }, strategy: {}, template: { metadata: { creationTimestamp: null, labels: { app: name } }, spec: { containers: [ctr] } } }, status: {} }, `deployment.apps/${name}`); }
         E.put(W, c, d); return `deployment.apps/${name} created`;
       }
       if (what === "configmap" || what === "cm") {
@@ -1099,7 +1328,7 @@
         for (const p of f.$all("from-file")) { const [k, path] = String(p).includes("=") ? p.split("=") : [String(p).split("/").pop(), p]; const v = E.read(W, path); if (v == null) return err(`error: error reading ${path}: no such file or directory`); data[k] = v; }
         for (const p of f.$all("from-env-file")) { const v = E.read(W, p); if (v == null) return err(`error: error reading ${p}: no such file or directory`); v.split("\n").forEach(l => { const m = l.match(/^\s*([A-Za-z_][A-Za-z0-9_.-]*)=(.*)$/); if (m) data[m[1]] = m[2]; }); }
         const o = { apiVersion: "v1", kind: "ConfigMap", metadata: { name, namespace: ns }, data };
-        if (x.dry) return E.yaml.dump(o).replace(/\n$/, "");
+        if (x.dry) return dryOut(x, { apiVersion: "v1", data, kind: "ConfigMap", metadata: Object.assign({ creationTimestamp: null, name }, f.$one("n", "namespace") ? { namespace: ns } : {}) }, `configmap/${name}`);
         E.put(W, c, o); return `configmap/${name} created`;
       }
       if (what === "secret") {
@@ -1123,14 +1352,17 @@
     },
     delete(x) {
       const { W, c, ns, f, _ } = x;
-      if (f.f || f.filename) { let objs; try { objs = manifests(W, f); } catch (e) { return e; } return objs.map(([, o]) => { const d = E.kindOf(o.kind), ob = E.find(c, o.kind, o.metadata.name, o.metadata.namespace || ns); if (!ob) return `Error from server (NotFound): ${d.plural} "${o.metadata.name}" not found`; delObj(W, c, ob); return `${d.kind.toLowerCase()}${d.api.startsWith("apps") ? ".apps" : ""} "${o.metadata.name}" deleted`; }).join("\n"); }
+      if (f.f || f.filename) { let objs; try { objs = manifests(W, f); } catch (e) { return e; } return objs.map(([file, o]) => { const deny = x.who && objDeny(x, o, file, "delete"); if (deny) return deny; const d = E.kindOf(o.kind), ob = E.find(c, o.kind, o.metadata.name, o.metadata.namespace || ns); if (!ob) return `Error from server (NotFound): ${d.plural} "${o.metadata.name}" not found`; delObj(W, c, ob); return `${d.kind.toLowerCase()}${d.api.startsWith("apps") ? ".apps" : ""} "${o.metadata.name}" deleted`; }).join("\n"); }
       const tg = target(_); if (!tg || !tg.d) return err("error: resource(s) were provided, but no name was specified");
       let names = tg.name ? [tg.name].concat(tg.rest || []) : _.slice(1);
       if (f.all) names = E.list(c, tg.d.kind, ns).map(o => o.metadata.name);
       if (f.l || f.selector) names = selFilter(E.list(c, tg.d.kind, ns), f).map(o => o.metadata.name);
       if (!names.length) return err("error: resource(s) were provided, but no name was specified");
       const out = []; let bad = false;
-      names.forEach(n => { const ob = E.find(c, tg.d.kind, n, ns); if (!ob) { bad = true; out.push(nf(tg.d, n).out); return; } delObj(W, c, ob); out.push(`${tg.d.kind.toLowerCase()}${tg.d.api.startsWith("apps") ? ".apps" : ""} "${n}" deleted`); });
+      // --force --grace-period=0 (the "$now" alias): the API object goes at once, without waiting for the kubelet
+      const now = f.force && String(f["grace-period"]) === "0";
+      if (now) out.push("Warning: Immediate deletion does not wait for confirmation that the running resource has been terminated. The resource may continue to run on the cluster indefinitely.");
+      names.forEach(n => { const ob = E.find(c, tg.d.kind, n, ns); if (!ob) { bad = true; out.push(nf(tg.d, n).out); return; } if (now && ob.kind === "Pod") { E.del(c, ob); out.push(`pod "${n}" force deleted`); return; } delObj(W, c, ob); out.push(`${tg.d.kind.toLowerCase()}${tg.d.api.startsWith("apps") ? ".apps" : ""} "${n}" deleted`); });
       return bad ? { err: true, out: out.join("\n") } : out.join("\n");
     },
     run(x) {
@@ -1139,7 +1371,8 @@
       if (E.find(c, "Pod", name, ns)) return err(`Error from server (AlreadyExists): pods "${name}" already exists`);
       const env = f.$all("env").map(kv => { const i = kv.indexOf("="); return { name: kv.slice(0, i), value: kv.slice(i + 1) }; });
       const p = { apiVersion: "v1", kind: "Pod", metadata: { name, namespace: ns, labels: Object.assign({ run: name }, labelsArg(f.labels)) }, spec: { containers: [Object.assign({ name, image: f.image }, f.port ? { ports: [{ containerPort: +f.port }] } : {}, env.length ? { env } : {})], restartPolicy: f.restart || "Always" } };
-      if (x.dry) return E.yaml.dump(p).replace(/\n$/, "");
+      if (x.dry) { const ct = p.spec.containers[0]; return dryOut(x, { apiVersion: "v1", kind: "Pod", metadata: Object.assign({ creationTimestamp: null, labels: p.metadata.labels, name }, f.$one("n", "namespace") ? { namespace: ns } : {}), spec: { containers: [Object.assign({}, ct.env ? { env: ct.env } : {}, { image: ct.image, name }, ct.ports ? { ports: ct.ports } : {}, rest && rest.length && !(f.rm || f.i || f.t) ? { command: rest } : {}, { resources: {} })], dnsPolicy: "ClusterFirst", restartPolicy: p.spec.restartPolicy }, status: {} }, `pod/${name}`); }
+      if (rest && rest.length && !(f.rm || f.i || f.it || f.t)) p.spec.containers[0].command = rest;
       if (rest && rest.length && (f.rm || f.i || f.it || f.t)) {
         // a throwaway debug pod: run the command from inside the cluster, then clean up
         const tmp = Object.assign(E.clone(p), {}); E.put(W, c, tmp); tmp.spec.nodeName = (E.list(c, "Node").find(E.nodeReady) || { metadata: { name: "node" } }).metadata.name; tmp.status.phase = "Running"; tmp._sim.stage = "debug"; tmp.status.podIP = "10.244.9." + (c.ipSeq++ % 250 + 2);
@@ -1147,6 +1380,7 @@
         E.del(c, tmp);
         return { err: r.err, code: r.code, out: (r.out || "") + (f.rm ? `\npod "${name}" deleted from ${ns} namespace` : "") };
       }
+      { const deny = E.admitPod(W, c, p); if (deny) return err(`Error from server (Forbidden): pods "${name}" is forbidden: ${deny}`); }
       E.put(W, c, p); return `pod/${name} created`;
     },
     exec(x) {
@@ -1155,6 +1389,11 @@
       if (!rest || !rest.length) return err("error: you must specify at least one command for the container");
       if (p.status.phase !== "Running" || !p.status.containerStatuses.some(s => s.state.running)) return err(`error: unable to upgrade connection: container not found ("${p.spec.containers[0].name}")`);
       const cn = f.$one("c", "container"); const ct = cn ? p.spec.containers.find(y => y.name === cn) : p.spec.containers[0];
+      if (cn && !ct) return err(`error: unable to upgrade connection: container ${cn} not found in pod ${p.metadata.name}`);
+      if (rest.length === 1 && /^(\/bin\/)?(sh|bash|ash)$/.test(rest[0])) {
+        if (!(f.i || f.stdin)) return ""; // without -i the shell has no input and exits at once, like the real thing
+        return E.enterPodShell(W, c, p, ct, p.spec.containers.length > 1 && !cn ? `Defaulted container "${ct.name}" out of: ${p.spec.containers.map(y => y.name).join(", ")}` : "");
+      }
       return x.ctx.exec(rest, { from: { kind: "pod", pod: p, cluster: c.name, container: ct } });
     },
     expose(x) {
@@ -1167,6 +1406,7 @@
       if (!port) return err(`error: couldn't find port via --port flag or introspection\nSee 'kubectl expose -h' for help and examples`);
       const tp = f["target-port"] ? (isNaN(+f["target-port"]) ? f["target-port"] : +f["target-port"]) : +port;
       const s = E.service(name, { ns, selector: E.clone(sel), type: f.type || "ClusterIP", ports: [{ port: +port, targetPort: tp, protocol: "TCP" }] });
+      if (x.dry) return dryOut(x, { apiVersion: "v1", kind: "Service", metadata: { creationTimestamp: null, labels: E.clone(ob.metadata.labels || {}), name }, spec: { ports: [{ port: +port, protocol: "TCP", targetPort: tp }], selector: E.clone(sel), ...(f.type ? { type: f.type } : {}) }, status: { loadBalancer: {} } }, `service/${name}`);
       E.put(W, c, s); return `service/${name} exposed`;
     },
     scale(x) {
@@ -1255,12 +1495,22 @@
     label(x) { return labelOrAnn(x, "labels"); },
     annotate(x) { return labelOrAnn(x, "annotations"); },
     top(x) {
-      const { W, c, ns, f, _ } = x; const what = E.kindOf(_[0]);
-      if (!what) return err("error: top accepts pods or nodes");
-      if (what.kind === "Node") return E.table(["NAME", "CPU(cores)", "CPU(%)", "MEMORY(bytes)", "MEMORY(%)"], E.list(c, "Node").map(n => { const u = usageOnNode(W, c, n); return [n.metadata.name, u.cpu + "m", Math.round(100 * u.cpu / E.cpu(n.status.allocatable.cpu)) + "%", Math.round(u.mem) + "Mi", Math.round(100 * u.mem / E.mem(n.status.allocatable.memory)) + "%"]; }));
-      const pods = selFilter(E.list(c, "Pod", ns), f).filter(p => p.status.phase === "Running");
-      if (!pods.length) return err(`error: metrics not available yet`);
-      return E.table(["NAME", "CPU(cores)", "MEMORY(bytes)"], pods.map(p => { const u = podUsage(W, p); return [p.metadata.name, u.cpu + "m", Math.round(u.mem) + "Mi"]; }));
+      const { W, c, ns, allNs, f, _ } = x; const what = E.kindOf(_[0]);
+      if (!what || !/^(Pod|Node)$/.test(what.kind)) return err(`error: unknown command "${_[0] || ""}" for "kubectl top"\nAvailable Commands:\n  node        Display resource (CPU/memory) usage of nodes\n  pod         Display resource (CPU/memory) usage of pods`);
+      const sb = f.$one("sort-by"); if (sb && !/^(cpu|memory)$/.test(sb)) return err(`error: --sort-by accepts only cpu or memory`);
+      const order = (rows, ci, mi) => sb ? rows.sort((p, q) => sb === "cpu" ? q[ci] - p[ci] : q[mi] - p[mi]) : rows;
+      if (what.kind === "Node") {
+        let rows = selFilter(E.list(c, "Node"), f).filter(n => !_[1] || n.metadata.name === _[1]).map(n => { const u = usageOnNode(W, c, n); return [n.metadata.name, u.cpu, Math.round(100 * u.cpu / E.cpu(n.status.allocatable.cpu)), Math.round(u.mem), Math.round(100 * u.mem / E.mem(n.status.allocatable.memory))]; });
+        rows = order(rows, 1, 3);
+        return E.table(["NAME", "CPU(cores)", "CPU(%)", "MEMORY(bytes)", "MEMORY(%)"], rows.map(r => [r[0], r[1] + "m", r[2] + "%", r[3] + "Mi", r[4] + "%"]));
+      }
+      const pods = selFilter(E.list(c, "Pod", allNs ? null : ns), f).filter(p => p.status.phase === "Running" && (!_[1] || p.metadata.name === _[1]));
+      if (_[1] && !pods.length) return err(`error: metrics not available yet`);
+      if (!pods.length) return allNs ? "No resources found" : `No resources found in ${ns} namespace.`;
+      if (f.containers) return E.table((allNs ? ["NAMESPACE"] : []).concat(["POD", "NAME", "CPU(cores)", "MEMORY(bytes)"]), pods.flatMap(p => p.spec.containers.map((ct, i) => { const u = podUsage(W, p, i); return (allNs ? [p.metadata.namespace] : []).concat([p.metadata.name, ct.name, u.cpu + "m", Math.round(u.mem) + "Mi"]); })));
+      let rows = pods.map(p => { const u = podUsage(W, p); return [p.metadata.namespace, p.metadata.name, u.cpu, Math.round(u.mem)]; });
+      rows = order(rows, 2, 3);
+      return E.table((allNs ? ["NAMESPACE"] : []).concat(["NAME", "CPU(cores)", "MEMORY(bytes)"]), rows.map(r => (allNs ? [r[0]] : []).concat([r[1], r[2] + "m", r[3] + "Mi"])));
     },
     cordon(x) { const n = E.find(x.c, "Node", x._[0]); if (!n) return nf(E.kindOf("node"), x._[0]); n.spec.unschedulable = true; return `node/${n.metadata.name} cordoned`; },
     uncordon(x) { const n = E.find(x.c, "Node", x._[0]); if (!n) return nf(E.kindOf("node"), x._[0]); n.spec.unschedulable = false; return `node/${n.metadata.name} uncordoned`; },
@@ -1279,14 +1529,14 @@
         blocked = [];
         todo.slice().forEach(p => {
           const pdb = E.list(c, "PodDisruptionBudget", p.metadata.namespace).find(b => E.labelsMatch(p.metadata.labels, E.get(b, "spec.selector.matchLabels")));
-          if (pdb && pdbAllowed(c, pdb) < 1) { blocked.push(p); return; }
+          if (pdb && pdbAllowed(c, pdb) < 1) { blocked.push(p); out.push(`error when evicting pods/"${p.metadata.name}" -n "${p.metadata.namespace}" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.`); return; }
           out.push(`evicting pod ${p.metadata.namespace}/${p.metadata.name}`); p.metadata.deletionTimestamp = W.now; todo.splice(todo.indexOf(p), 1);
           out.push(`pod/${p.metadata.name} evicted`);
         });
         if (!todo.length) break;
         x.ctx.session.tick(10);
       }
-      if (blocked.length) { blocked.forEach(p => out.push(`error when evicting pods/"${p.metadata.name}" -n "${p.metadata.namespace}" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.`)); out.push(`There are pending pods in node "${n.metadata.name}" when an error occurred: [error when evicting pods/"${blocked[0].metadata.name}" -n "${blocked[0].metadata.namespace}": global timeout reached: 1m0s]`); return { err: true, out: out.join("\n") }; }
+      if (blocked.length) { out.push(`There are pending pods in node "${n.metadata.name}" when an error occurred: [error when evicting pods/"${blocked[0].metadata.name}" -n "${blocked[0].metadata.namespace}": global timeout reached: 1m0s]`); return { err: true, out: out.join("\n") }; }
       out.push(`node/${n.metadata.name} drained`); return out.join("\n");
     },
     taint(x) {
@@ -1314,9 +1564,9 @@
       return `Forwarding from 127.0.0.1:${l} -> ${r}\nForwarding from [::1]:${l} -> ${r}\n` + E.tx(W)(`(the simulator keeps this forward open in the background: try curl localhost:${l})`, `(הסימולטור משאיר את ה-forward פתוח ברקע: נסה curl localhost:${l})`);
     },
     "api-resources"(x) { return E.table(["NAME", "SHORTNAMES", "APIVERSION", "NAMESPACED", "KIND"], KINDS.map(([k, pl, sh, nsd, api]) => [pl, sh.filter(s => s.length < k.length).join(","), api, String(nsd), k])); },
-    explain(x) { const p = String(x._[0] || ""); const ex = (E.explainDocs || {})[p.toLowerCase()]; return ex || `KIND:       ${(E.kindOf(p.split(".")[0]) || { kind: p }).kind}\n\nDESCRIPTION:\n    (this simulator has short docs only: try kubectl explain pod.spec.containers.resources)`; },
+    explain(x) { return explainCmd(x); },
     wait(x) { const { W, c, ns, f, _ } = x; const forC = String(f["for"] || ""); for (let i = 0; i < 24; i++) { const tg = target(_); const objs = tg.name ? [E.find(c, tg.d.kind, tg.name, ns)].filter(Boolean) : selFilter(E.list(c, tg.d.kind, ns), f); if (objs.length && objs.every(o => /condition=ready/i.test(forC) ? (o.kind === "Pod" ? podReady(o) : true) : /condition=available/i.test(forC) ? ((o.status || {}).availableReplicas || 0) >= o.spec.replicas : true)) return objs.map(o => `${o.kind.toLowerCase()}/${o.metadata.name} condition met`).join("\n"); x.ctx.session.tick(5); } return err("error: timed out waiting for the condition"); },
-    events(x) { return VERBS.get(Object.assign({}, x, { _: ["events"] })); },
+    events(x) { return VERBS.get(Object.assign({}, x, { _: ["events"] })); }, // kubectl events [--for kind/name] [--types=Warning]
     "cluster-info"(x) { return `Kubernetes control plane is running at ${x.c.server}\nCoreDNS is running at ${x.c.server}/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy`; },
     diff(x) { const { W, c, ns, f } = x; let objs; try { objs = manifests(W, f); } catch (e) { return e; } const out = []; objs.forEach(([, o]) => { const ex = E.find(c, o.kind, o.metadata.name, o.metadata.namespace || ns); const a = ex ? E.yaml.dump({ spec: ex.spec, data: ex.data }).split("\n") : [], b = E.yaml.dump({ spec: o.spec, data: o.data }).split("\n"); const d = b.filter(l => !a.includes(l)).map(l => "+" + l).concat(a.filter(l => !b.includes(l)).map(l => "-" + l)); if (d.length) out.push(`diff -u -N /tmp/LIVE/${o.kind.toLowerCase()}.${o.metadata.name} /tmp/MERGED/${o.kind.toLowerCase()}.${o.metadata.name}`, ...d); }); return out.length ? { code: 1, out: out.join("\n") } : ""; },
     autoscale(x) { const { W, c, ns, f, _ } = x; const tg = target(_); const ob = tg && tg.d && E.find(c, tg.d.kind, tg.name, ns); if (!ob) return err("error: you must specify a resource"); E.put(W, c, { apiVersion: "autoscaling/v2", kind: "HorizontalPodAutoscaler", metadata: { name: ob.metadata.name, namespace: ns }, spec: { scaleTargetRef: { apiVersion: "apps/v1", kind: ob.kind, name: ob.metadata.name }, minReplicas: +(f.min || 1), maxReplicas: +f.max, metrics: [{ type: "Resource", resource: { name: "cpu", target: { type: "Utilization", averageUtilization: +(f["cpu-percent"] || 80) } } }] } }); return `horizontalpodautoscaler.autoscaling/${ob.metadata.name} autoscaled`; },
@@ -1352,9 +1602,9 @@
   }
   E.delObj = delObj;
   function logsOf(p, f) { let l = (p._sim.logs || []).slice(); if (f.tail != null && +f.tail >= 0) l = l.slice(-f.tail); return l.join("\n"); }
-  function podUsage(W, p) {
+  function podUsage(W, p, only) {
     const out = { cpu: 0, mem: 0 };
-    p.spec.containers.forEach((ct, i) => { const st = p.status.containerStatuses[i]; if (!st.state.running) return; const prof = E.imageProfile(W, ct.image) || {}; const env = (p._sim.env || [])[i] || {}; const lim = E.mem(E.get(ct, "resources.limits.memory")); const need = E.memNeed(prof, env); const up = W.now - st.state.running.at; out.cpu += prof.cpu != null ? prof.cpu : 5; out.mem += lim && need > lim ? Math.min(lim - 1, need * Math.min(1, up / 4)) : need; });
+    p.spec.containers.forEach((ct, i) => { if (only != null && i !== only) return; const st = p.status.containerStatuses[i]; if (!st.state.running) return; const prof = E.imageProfile(W, ct.image) || {}; const env = (p._sim.env || [])[i] || {}; const lim = E.mem(E.get(ct, "resources.limits.memory")); const need = E.memNeed(prof, env); const up = W.now - st.state.running.at; out.cpu += prof.cpu != null ? prof.cpu : 5; out.mem += lim && need > lim ? Math.min(lim - 1, need * Math.min(1, up / 4)) : need; });
     out.cpu = Math.round(out.cpu); return out;
   }
   E.podUsage = podUsage;
@@ -1367,6 +1617,390 @@
   { const base = C.ls; C.ls = (a, ctx) => { const fp = inPod(ctx); if (!fp) return base(a, ctx); const c = ctx.W.clusters[fp.cluster]; const fl = E.podFiles(ctx.W, c, fp.pod, fp.container || fp.pod.spec.containers[0]); const d = (a.slice(1).find(x => !x.startsWith("-")) || "/").replace(/\/$/, ""); const names = [...new Set(Object.keys(fl).filter(k => k.startsWith(d + "/")).map(k => k.slice(d.length + 1).split("/")[0]))]; return names.length ? names.join("  ") : d === "" ? "bin  dev  etc  home  proc  root  sys  tmp  usr  var" : { err: true, out: `ls: ${d}: No such file or directory` }; }; }
   C.sh = C.bash = (a, ctx) => { const i = a.indexOf("-c"); if (i < 0) return { err: true, out: "(interactive shells are not simulated: use sh -c \"command\")" }; const line = a.slice(i + 1).join(" "); const toks = E.tokenize(line).filter(x => typeof x === "string"); return ctx.exec(toks, ctx); };
   C.exit = (a, ctx) => { if (E.host(ctx.W).parent) { const p = E.host(ctx.W).parent; E.host(ctx.W).parent = null; ctx.W.at = p; return "logout\nConnection to remote host closed."; } return ""; };
+
+  // ======================================================================
+  // RBAC: Roles, ClusterRoles, bindings, ServiceAccounts, and real authorization for --as
+  // ======================================================================
+  const RBAC_API = "rbac.authorization.k8s.io/v1";
+  const VIEW_RES = [["", ["pods", "pods/log", "pods/status", "services", "endpoints", "configmaps", "serviceaccounts", "persistentvolumeclaims", "events", "namespaces", "resourcequotas", "limitranges", "replicationcontrollers"]], ["apps", ["deployments", "deployments/scale", "replicasets", "statefulsets", "daemonsets"]], ["autoscaling", ["horizontalpodautoscalers"]], ["batch", ["jobs", "cronjobs"]], ["policy", ["poddisruptionbudgets"]], ["networking.k8s.io", ["ingresses", "networkpolicies"]]];
+  const EDIT_RES = [["", ["pods", "pods/exec", "pods/attach", "pods/portforward", "pods/eviction", "services", "configmaps", "secrets", "serviceaccounts", "serviceaccounts/token", "persistentvolumeclaims", "replicationcontrollers"]], ["apps", ["deployments", "deployments/scale", "deployments/rollback", "replicasets", "replicasets/scale", "statefulsets", "statefulsets/scale", "daemonsets"]], ["autoscaling", ["horizontalpodautoscalers"]], ["batch", ["jobs", "cronjobs"]], ["policy", ["poddisruptionbudgets"]], ["networking.k8s.io", ["ingresses", "networkpolicies"]]];
+  const RO = ["get", "list", "watch"], RW = ["create", "delete", "deletecollection", "patch", "update"];
+  const BUILTIN_CR = {
+    "cluster-admin": [{ apiGroups: ["*"], resources: ["*"], verbs: ["*"] }, { nonResourceURLs: ["*"], verbs: ["*"] }],
+    view: VIEW_RES.map(([g, r]) => ({ apiGroups: [g], resources: r, verbs: RO })),
+    edit: VIEW_RES.map(([g, r]) => ({ apiGroups: [g], resources: r, verbs: RO })).concat([{ apiGroups: [""], resources: ["secrets"], verbs: RO }], EDIT_RES.map(([g, r]) => ({ apiGroups: [g], resources: r, verbs: RW }))),
+    admin: null
+  };
+  BUILTIN_CR.admin = BUILTIN_CR.edit.concat([{ apiGroups: ["rbac.authorization.k8s.io"], resources: ["roles", "rolebindings"], verbs: RO.concat(RW) }]);
+  // the default ClusterRoles every cluster ships with (added the first time a lab touches RBAC)
+  E.rbacSeed = function (W, c) {
+    if (c._rbac) return; c._rbac = true;
+    Object.entries(BUILTIN_CR).forEach(([name, rules]) => { if (!E.find(c, "ClusterRole", name)) E.put(W, c, { apiVersion: RBAC_API, kind: "ClusterRole", metadata: { name, labels: { "kubernetes.io/bootstrapping": "rbac-defaults" }, annotations: { "rbac.authorization.kubernetes.io/autoupdate": "true" }, creationTimestamp: -86400 * 120 }, rules: E.clone(rules) }); });
+    if (!E.find(c, "ClusterRoleBinding", "cluster-admin")) E.put(W, c, { apiVersion: RBAC_API, kind: "ClusterRoleBinding", metadata: { name: "cluster-admin", labels: { "kubernetes.io/bootstrapping": "rbac-defaults" }, annotations: { "rbac.authorization.kubernetes.io/autoupdate": "true" }, creationTimestamp: -86400 * 120 }, roleRef: { apiGroup: "rbac.authorization.k8s.io", kind: "ClusterRole", name: "cluster-admin" }, subjects: [{ apiGroup: "rbac.authorization.k8s.io", kind: "Group", name: "system:masters" }] });
+  };
+  // who is asking: --as / --as-group (impersonation). null = the lab's admin user (system:masters)
+  E.identity = function (W, f) {
+    const as = f && f.$one("as"); if (!as || as === true) return null;
+    const m = String(as).match(/^system:serviceaccount:([^:]+):([^:]+)$/);
+    const groups = (m ? ["system:serviceaccounts", "system:serviceaccounts:" + m[1]] : []).concat(f.$all("as-group").map(String), ["system:authenticated"]);
+    return { user: String(as), groups, sa: m ? { ns: m[1], name: m[2] } : null };
+  };
+  function rulesFor(c, who, ns) {
+    const out = [];
+    const subj = (subs, bns) => (subs || []).some(s => s.kind === "ServiceAccount" ? who.user === `system:serviceaccount:${s.namespace || bns}:${s.name}` : s.kind === "User" ? s.name === who.user : s.kind === "Group" ? who.groups.includes(s.name) : false);
+    const roleRules = (ref, bns) => { if (!ref) return []; const r = ref.kind === "ClusterRole" ? E.find(c, "ClusterRole", ref.name) : E.find(c, "Role", ref.name, bns); return r ? (r.rules || []).map(x => Object.assign({ _from: `${ref.kind}/${ref.name}` }, x)) : []; };
+    E.list(c, "ClusterRoleBinding").forEach(b => { if (subj(b.subjects)) out.push(...roleRules(b.roleRef)); });
+    if (ns) E.list(c, "RoleBinding", ns).forEach(b => { if (subj(b.subjects, ns)) out.push(...roleRules(b.roleRef, ns)); });
+    return out;
+  }
+  function ruleOK(r, verb, group, res, name) {
+    if (!r.resources || !r.apiGroups) return false;
+    const g = r.apiGroups.some(x => x === "*" || x === group);
+    const rs = r.resources.some(x => x === "*" || x === res || (x.endsWith("/*") && res.startsWith(x.slice(0, -1))) || (x.startsWith("*/") && res.includes("/") && res.endsWith(x.slice(1))));
+    const v = (r.verbs || []).some(x => x === "*" || x === verb);
+    const n = !(r.resourceNames || []).length || (name && r.resourceNames.includes(name));
+    return g && rs && v && n;
+  }
+  E.can = function (W, c, who, verb, group, res, ns, name) {
+    if (!who || who.groups.includes("system:masters")) return true;
+    E.rbacSeed(W, c);
+    return rulesFor(c, who, ns).some(r => ruleOK(r, verb, group, res, name));
+  };
+  const forbidCore = (who, verb, d, sub, ns, name) => { const grp = apiGroup(d); return `${d.plural}${grp ? "." + grp : ""}${name ? ` "${name}"` : ""} is forbidden: User "${who.user}" cannot ${verb} resource "${d.plural}${sub ? "/" + sub : ""}" in API group "${grp}" ${ns ? `in the namespace "${ns}"` : "at the cluster scope"}`; };
+  function logAuth(W, who, r, ok, via) { (W.authLog = W.authLog || []).push({ at: W.now, user: who.user, verb: r.v, group: apiGroup(r.d), resource: r.d.plural + (r.sub ? "/" + r.sub : ""), ns: r.ns, name: r.name, allowed: ok, via }); }
+  // the API requests a kubectl command makes, in order
+  function reqsFor(x) {
+    const { W, c, ns, allNs, f, verb } = x; const _ = x._.slice(); const R = [];
+    const K = (k) => E.kindOf(k);
+    const add = (v, d, name, sub, nsO) => { if (!d) return; R.push({ v, d, name: name || null, sub: sub || null, ns: d.nsd ? (nsO !== undefined ? nsO : allNs ? null : ns) : null }); };
+    if (_[0] === "all") _[0] = "pods,services,deployments,replicasets";
+    const tg = _.length ? target(_) : null;
+    switch (verb) {
+      case "get": if (tg) (tg.multi || [tg.d]).forEach(d => { if (!d) return; const nm = tg.multi ? null : tg.name || _[1]; add(nm ? "get" : f.w || f.watch ? "watch" : "list", d.kind === "Endpoints" ? d : d, nm); }); break;
+      case "describe": if (tg && tg.d) add(tg.name ? "get" : "list", tg.d, tg.name); break;
+      case "events": add("list", K("events")); break;
+      case "logs": case "exec": case "port-forward": case "attach": {
+        const ref = _[0]; if (!ref) break; let podName = null;
+        if (f.l || f.selector) { add("list", K("pods")); const p = selFilter(E.list(c, "Pod", ns), f)[0]; podName = p && p.metadata.name; }
+        else if (/^(deploy|deployment|deployments|svc|service|services)\//.test(ref)) { const [k, n] = ref.split("/"); add("get", K(k), n); add("list", K("pods")); const p = findPod(W, c, ref, ns); podName = p ? p.metadata.name : null; }
+        else { podName = ref.replace(/^(po|pod|pods)\//, ""); add("get", K("pods"), podName); }
+        add(verb === "logs" ? "get" : "create", K("pods"), podName, verb === "logs" ? "log" : verb === "exec" ? "exec" : verb === "attach" ? "attach" : "portforward");
+        break; }
+      case "create": {
+        if (f.f || f.filename) break;
+        const what = _[0]; const map = { deployment: "deployments", deploy: "deployments", configmap: "configmaps", cm: "configmaps", secret: "secrets", namespace: "namespaces", ns: "namespaces", serviceaccount: "sa", sa: "sa", role: "roles", clusterrole: "clusterroles", rolebinding: "rolebindings", clusterrolebinding: "clusterrolebindings", quota: "quota", resourcequota: "quota", pdb: "pdb", poddisruptionbudget: "pdb", service: "svc", svc: "svc" };
+        if (what === "token") add("create", K("sa"), _[1], "token"); else if (map[what]) add("create", K(map[what]));
+        break; }
+      case "delete": if (!(f.f || f.filename) && tg && tg.d) add("delete", tg.d, tg.name || _[1]); break;
+      case "run": add("create", K("pods")); break;
+      case "expose": if (tg && tg.d) { add("get", tg.d, tg.name); add("create", K("svc")); } break;
+      case "scale": if (tg && tg.d) { add("get", tg.d, tg.name); add("patch", tg.d, tg.name, "scale"); } break;
+      case "set": { const t2 = target(_.slice(1)); if (t2 && t2.d) { add("get", t2.d, t2.name); add("patch", t2.d, t2.name); } break; }
+      case "rollout": { const t2 = target(_.slice(1)); if (!t2 || !t2.d) break; add("get", t2.d, t2.name); if (_[0] === "status") add("watch", t2.d, t2.name); if (_[0] === "history" || _[0] === "undo") add("list", K("rs")); if (/^(undo|restart|pause|resume)$/.test(_[0])) add("patch", t2.d, t2.name); break; }
+      case "edit": if (tg && tg.d) { add("get", tg.d, tg.name); add("patch", tg.d, tg.name); } break;
+      case "patch": case "label": case "annotate": if (tg && tg.d) add("patch", tg.d, tg.name || _[1]); break;
+      case "top": { const node = (K(_[0] || "pods") || {}).kind === "Node"; add("list", { kind: "PodMetrics", plural: node ? "nodes" : "pods", nsd: !node, api: "metrics.k8s.io/v1beta1" }); break; }
+      case "cordon": case "uncordon": add("patch", K("nodes"), _[0]); break;
+      case "taint": add("patch", K("nodes"), _[1]); break;
+      case "drain": add("get", K("nodes"), _[0]); add("patch", K("nodes"), _[0]); add("list", K("pods"), null, null, null); add("create", K("pods"), null, "eviction", null); break;
+      case "autoscale": if (tg && tg.d) { add("get", tg.d, tg.name); add("create", K("hpa")); } break;
+      case "wait": if (tg && tg.d) { add(tg.name ? "get" : "list", tg.d, tg.name); add("watch", tg.d, tg.name); } break;
+    }
+    return R;
+  }
+  E.authorize = function (x) {
+    if (/^(auth|config|version|api-resources|explain|cluster-info|help|diff)$/.test(x.verb)) return null;
+    for (const r of reqsFor(x)) {
+      const ok = E.can(x.W, x.c, x.who, r.v, apiGroup(r.d), r.d.plural + (r.sub ? "/" + r.sub : ""), r.ns, r.name);
+      logAuth(x.W, x.who, r, ok, "request");
+      if (!ok) return err("Error from server (Forbidden): " + forbidCore(x.who, r.v, r.d, r.sub, r.ns, r.name));
+    }
+    return null;
+  };
+  // apply / create -f / delete -f / diff: one check per object in the file
+  function objDeny(x, o, file, mode) {
+    const d = E.kindOf((o || {}).kind); if (!d || !o.metadata || !o.metadata.name) return null;
+    const ns = d.nsd ? o.metadata.namespace || x.ns : null, name = o.metadata.name, who = x.who, W = x.W, c = x.c;
+    const chk = (v, nm) => { const ok = E.can(W, c, who, v, apiGroup(d), d.plural, ns, nm); logAuth(W, who, { v, d, name: nm, ns }, ok, "request"); return ok; };
+    const gvk = `Resource: "${apiGroup(d)}/${d.api.split("/").pop()}, Resource=${d.plural}", GroupVersionKind: "${apiGroup(d)}/${d.api.split("/").pop()}, Kind=${d.kind}"\nName: "${name}", Namespace: "${ns || ""}"`;
+    if (mode === "delete") return chk("delete", name) ? null : "Error from server (Forbidden): " + forbidCore(who, "delete", d, null, ns, name);
+    if (mode === "create") return chk("create", null) ? null : `Error from server (Forbidden): error when creating "${file}": ` + forbidCore(who, "create", d, null, ns, null);
+    if (!chk("get", name)) return `Error from server (Forbidden): error when retrieving current configuration of:\n${gvk}\nfrom server for: "${file}": ` + forbidCore(who, "get", d, null, ns, name);
+    const exists = !!E.find(c, d.kind, name, ns);
+    if (exists && !chk("patch", name)) return `Error from server (Forbidden): error when applying patch:\nto:\n${gvk}\nfor: "${file}": error when patching "${file}": ` + forbidCore(who, "patch", d, null, ns, name);
+    if (!exists && !chk("create", null)) return `Error from server (Forbidden): error when creating "${file}": ` + forbidCore(who, "create", d, null, ns, null);
+    return null;
+  }
+  // --dry-run=client [-o yaml|json]
+  function dryOut(x, obj, label) {
+    const o = x.f.$one("o", "output");
+    if (o === "yaml") return E.yaml.dump(obj).replace(/\n$/, "");
+    if (o === "json") return JSON.stringify(obj, null, 2);
+    return `${label} created (${x.dry === "server" ? "server" : "client"} dry run)`;
+  }
+
+  // kubectl auth can-i / auth whoami
+  VERBS.auth = function (x) {
+    const { W, c, ns, allNs, f, _ } = x; const sub = _[0];
+    const who = E.identity(W, f) || { user: "kubernetes-admin", groups: ["system:masters", "system:authenticated"], admin: true };
+    if (sub === "whoami") return E.table(["ATTRIBUTE", "VALUE"], [["Username", who.user], ["Groups", "[" + who.groups.join(" ") + "]"]].concat(who.sa ? [["Extra: authentication.kubernetes.io/credential-id", "[JTI=" + E.hash(who.user, 8).toLowerCase() + "-" + E.hash(who.user + "x", 4).toLowerCase() + "]"]] : []));
+    if (sub !== "can-i") return err(`error: unknown command "${sub || ""}" for "kubectl auth"\nAvailable Commands:\n  can-i       Check whether an action is allowed\n  reconcile   Reconciles rules for RBAC role, role binding, cluster role, and cluster role binding objects\n  whoami      Experimental: Check self subject attributes`);
+    E.rbacSeed(W, c);
+    const nsx = allNs ? null : ns;
+    if (f.list) {
+      const rows = new Map();
+      const addRow = (resKey, names, verbs) => { const k = resKey + "|" + names.join(","); const r = rows.get(k) || { res: resKey, names, verbs: [] }; verbs.forEach(v => { if (!r.verbs.includes(v)) r.verbs.push(v); }); rows.set(k, r); };
+      const rules = who.admin ? BUILTIN_CR["cluster-admin"] : rulesFor(c, who, nsx);
+      rules.forEach(r => { if (!r.resources) return; (r.apiGroups || [""]).forEach(g => r.resources.forEach(res => addRow(res === "*" && g === "*" ? "*.*" : g ? `${res}.${g}` : res, r.resourceNames || [], r.verbs || []))); });
+      const base = [["selfsubjectreviews.authentication.k8s.io", [], ["create"]], ["selfsubjectaccessreviews.authorization.k8s.io", [], ["create"]], ["selfsubjectrulesreviews.authorization.k8s.io", [], ["create"]]];
+      const list = [...rows.values()].sort((a, b) => a.res === "*.*" ? -1 : b.res === "*.*" ? 1 : a.res < b.res ? -1 : 1);
+      const urls = ["/.well-known/openid-configuration/", "/.well-known/openid-configuration", "/api/*", "/api", "/apis/*", "/apis", "/healthz", "/livez", "/openapi/*", "/openapi", "/readyz", "/version/", "/version"];
+      return E.table(["Resources", "Non-Resource URLs", "Resource Names", "Verbs"], base.map(([r, n, v]) => [r, "[]", "[" + n.join(" ") + "]", "[" + v.join(" ") + "]"]).concat(list.map(r => [r.res, "[]", "[" + r.names.join(" ") + "]", "[" + r.verbs.join(" ") + "]"]), (who.admin ? ["*"] : urls).map(u => ["", "[" + u + "]", "[]", who.admin ? "[*]" : "[get]"])));
+    }
+    let verb = _[1], res = _[2];
+    if (!verb || !res) return err("error: you must specify two arguments: verb resource or verb resource/resourceName.\nSee 'kubectl auth can-i -h' for help and examples");
+    let name = null; if (res.includes("/")) { name = res.split("/").slice(1).join("/"); res = res.split("/")[0]; }
+    let group = "", resource = res, warn = "";
+    const gm = res.match(/^([^.]+)\.(.+)$/);
+    const d = E.kindOf(gm ? gm[1] : res);
+    if (res === "*") { resource = "*"; group = "*"; }
+    else if (d) { resource = d.plural; group = gm ? gm[2] : apiGroup(d); }
+    else warn = `Warning: the server doesn't have a resource type '${res}'\n\n`;
+    const sr = f.subresource; if (sr && sr !== true) resource += "/" + sr;
+    const scopeNs = d && !d.nsd ? null : nsx;
+    const ok = who.admin || E.can(W, c, who, verb, group, resource, scopeNs, name);
+    (W.authLog = W.authLog || []).push({ at: W.now, user: who.user, verb, group, resource, ns: scopeNs, name, allowed: ok, via: "can-i" });
+    if (f.q || f.quiet) return ok ? "" : { code: 1, out: "" };
+    return ok ? warn + "yes" : { code: 1, out: warn + "no" };
+  };
+
+  // kubectl create serviceaccount | role | clusterrole | rolebinding | clusterrolebinding | quota | token | service
+  const VALID_VERBS = ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection", "use", "bind", "escalate", "impersonate", "*"];
+  const create0 = VERBS.create;
+  VERBS.create = function (x) {
+    const { W, c, ns, f, _ } = x; const what = _[0], name = _[1];
+    const nsMeta = (o) => Object.assign(o, f.$one("n", "namespace") ? { namespace: ns } : {});
+    const done = (obj, label) => { if (x.dry) return dryOut(x, Object.assign({}, obj, { metadata: Object.assign({ creationTimestamp: null }, obj.metadata) }), label); const ex = E.find(c, obj.kind, obj.metadata.name, obj.metadata.namespace); if (ex) return err(`error: failed to create ${obj.kind.toLowerCase()}: ${E.kindOf(obj.kind).plural}${apiGroup(E.kindOf(obj.kind)) ? "." + apiGroup(E.kindOf(obj.kind)) : ""} "${obj.metadata.name}" already exists`); E.put(W, c, obj); return `${label} created`; };
+    if (f.f || f.filename) return create0(x);
+    const needName = /^(serviceaccount|sa|role|clusterrole|rolebinding|clusterrolebinding|quota|resourcequota|token)$/.test(what || "");
+    if (needName && !name) return err(`error: exactly one NAME is required, got 0\nSee 'kubectl create ${what} -h' for help and examples`);
+    if (needName && !/^(clusterrole|clusterrolebinding)$/.test(what) && !E.find(c, "Namespace", ns)) return err(`error: failed to create ${what}: namespaces "${ns}" not found`);
+    if (what === "serviceaccount" || what === "sa") return done({ apiVersion: "v1", kind: "ServiceAccount", metadata: nsMeta({ name, namespace: ns }) }, `serviceaccount/${name}`);
+    if (what === "role" || what === "clusterrole") {
+      const verbs = f.$all("verb").flatMap(v => String(v).split(",")).filter(Boolean), resources = f.$all("resource").flatMap(v => String(v).split(",")).filter(Boolean), names = f.$all("resource-name").flatMap(v => String(v).split(",")).filter(Boolean);
+      if (!verbs.length) return err("error: at least one verb must be specified");
+      const bad = verbs.find(v => !VALID_VERBS.includes(v)); if (bad) return err(`error: invalid verb: '${bad}'`);
+      if (!resources.length) return err("error: at least one resource must be specified");
+      const groups = new Map();
+      for (const r of resources) {
+        const [base, subr] = r.split("/"); const gm = base.match(/^([^.]+)\.(.+)$/); const d = E.kindOf(gm ? gm[1] : base);
+        if (!d && base !== "*") return err(`error: the server doesn't have a resource type "${base}"`);
+        const g = base === "*" ? "*" : gm ? gm[2] : apiGroup(d), plural = base === "*" ? "*" : d.plural;
+        const list = groups.get(g) || []; const full = plural + (subr ? "/" + subr : ""); if (!list.includes(full)) list.push(full); groups.set(g, list);
+      }
+      const rules = [...groups.entries()].map(([g, rs]) => Object.assign({ apiGroups: [g], resources: rs }, names.length ? { resourceNames: names } : {}, { verbs }));
+      const kind = what === "role" ? "Role" : "ClusterRole";
+      return done({ apiVersion: RBAC_API, kind, metadata: kind === "Role" ? nsMeta({ name, namespace: ns }) : { name }, rules }, `${what}.rbac.authorization.k8s.io/${name}`);
+    }
+    if (what === "rolebinding" || what === "clusterrolebinding") {
+      const role = f.role, cr = f.clusterrole;
+      if (what === "clusterrolebinding" && !cr) return err("error: required flag(s) \"clusterrole\" not set");
+      if (what === "rolebinding" && !!role === !!cr) return err("error: exactly one of clusterrole or role must be specified");
+      const subjects = [];
+      f.$all("user").forEach(u => subjects.push({ apiGroup: "rbac.authorization.k8s.io", kind: "User", name: String(u) }));
+      f.$all("group").forEach(g => subjects.push({ apiGroup: "rbac.authorization.k8s.io", kind: "Group", name: String(g) }));
+      for (const s of f.$all("serviceaccount")) { const p = String(s).split(":"); if (p.length !== 2 || !p[0] || !p[1]) return err(`error: serviceaccount must be <namespace>:<name>`); subjects.push({ kind: "ServiceAccount", name: p[1], namespace: p[0] }); }
+      const kind = what === "rolebinding" ? "RoleBinding" : "ClusterRoleBinding";
+      const obj = { apiVersion: RBAC_API, kind, metadata: kind === "RoleBinding" ? nsMeta({ name, namespace: ns }) : { name }, roleRef: { apiGroup: "rbac.authorization.k8s.io", kind: cr ? "ClusterRole" : "Role", name: String(cr || role) } };
+      if (subjects.length) obj.subjects = subjects;
+      return done(obj, `${what}.rbac.authorization.k8s.io/${name}`);
+    }
+    if (what === "quota" || what === "resourcequota") {
+      const hard = {}; String(f.hard || "").split(",").filter(Boolean).forEach(p => { const i = p.indexOf("="); if (i > 0) hard[p.slice(0, i)] = p.slice(i + 1); });
+      return done({ apiVersion: "v1", kind: "ResourceQuota", metadata: nsMeta({ name, namespace: ns }), spec: { hard } }, `resourcequota/${name}`);
+    }
+    if (what === "token") {
+      if (!E.find(c, "ServiceAccount", name, ns)) return err(`error: failed to create token: serviceaccounts "${name}" not found`);
+      const dur = E.durSec(String(f.duration || "1h").replace(/(\d+)h(\d+)m/, (m, h, mm) => (+h * 60 + +mm) + "m")) || 3600;
+      const b64u = (o) => E.b64(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+      const iat = Math.floor((W.startWall / 1000) + W.now);
+      const tok = b64u({ alg: "RS256", kid: E.hash(c.name, 12) }) + "." + b64u({ aud: ["https://kubernetes.default.svc"], exp: iat + dur, iat, iss: "https://kubernetes.default.svc", "kubernetes.io": { namespace: ns, serviceaccount: { name, uid: E.find(c, "ServiceAccount", name, ns).metadata.uid } }, sub: `system:serviceaccount:${ns}:${name}` }) + "." + E.hash(name + W.now, 43).replace(/[^A-Za-z0-9]/g, "x");
+      (W.tokens = W.tokens || []).push({ at: W.now, sa: `${ns}/${name}`, exp: W.now + dur });
+      return tok;
+    }
+    if (what === "service" || what === "svc") {
+      const type = _[1], nm = _[2]; const tmap = { clusterip: "ClusterIP", nodeport: "NodePort", loadbalancer: "LoadBalancer" };
+      if (!tmap[type] || !nm) return err("error: usage: kubectl create service clusterip|nodeport|loadbalancer NAME --tcp=<port>:<targetPort>");
+      const ports = String(f.tcp || "").split(",").filter(Boolean).map(p => { const [a, b] = p.split(":"); return { name: `${a}-${b || a}`, port: +a, protocol: "TCP", targetPort: +(b || a) }; });
+      if (!ports.length) return err("error: at least one tcp port specifier must be provided");
+      return done({ apiVersion: "v1", kind: "Service", metadata: nsMeta({ labels: { app: nm }, name: nm, namespace: ns }), spec: { ports, selector: { app: nm }, type: tmap[type] } }, `service/${nm}`);
+    }
+    const r = create0(x);
+    if (r && r.err && /this lab's kubectl can create/.test(r.out)) return err("error: this lab's kubectl can create: deployment, namespace, configmap, secret, serviceaccount, role, clusterrole, rolebinding, clusterrolebinding, quota, token, service, pdb (or use -f)");
+    return r;
+  };
+
+  // kubectl diff -f: a real unified diff of live vs what apply would produce
+  function udiff(a, b, la, lb) {
+    const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const ops = []; let i = 0, j = 0;
+    while (i < n || j < m) { if (i < n && j < m && a[i] === b[j]) { ops.push([" ", a[i], i, j]); i++; j++; } else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) { ops.push(["-", a[i], i, j]); i++; } else { ops.push(["+", b[j], i, j]); j++; } }
+    if (!ops.some(o => o[0] !== " ")) return null;
+    const out = [`--- ${la}\t2026-12-18 09:00:00.000000000 +0000`, `+++ ${lb}\t2026-12-18 09:00:00.000000000 +0000`];
+    const ch = ops.map((o, k) => o[0] !== " " ? k : -1).filter(k => k >= 0);
+    let k = 0;
+    while (k < ch.length) {
+      let s = Math.max(0, ch[k] - 3), e = ch[k];
+      while (k + 1 < ch.length && ch[k + 1] - e <= 7) e = ch[++k];
+      e = Math.min(ops.length - 1, e + 3); k++;
+      const seg = ops.slice(s, e + 1), aS = seg[0][2] + 1, bS = seg[0][3] + 1;
+      out.push(`@@ -${aS},${seg.filter(o => o[0] !== "+").length} +${bS},${seg.filter(o => o[0] !== "-").length} @@`, ...seg.map(o => o[0] + o[1]));
+    }
+    return out.join("\n");
+  }
+  VERBS.diff = function (x) {
+    const { W, c, ns, f } = x; let objs; try { objs = manifests(W, f); } catch (e) { return e; }
+    const out = [];
+    for (const [file, o] of objs) {
+      const v = validate(o, file); if (v) return err(v);
+      if (x.who) { const deny = objDeny(x, o, file, "apply"); if (deny) return err(deny); }
+      const d = E.kindOf(o.kind), ons = d.nsd ? o.metadata.namespace || ns : null, ex = E.find(c, o.kind, o.metadata.name, ons);
+      const view = (ob, gen) => { const y = E.clone(ob); delete y.status; delete y._sim; y.metadata = { annotations: ob.metadata.annotations, generation: gen, labels: ob.metadata.labels, name: ob.metadata.name, namespace: ons || undefined }; Object.keys(y.metadata).forEach(k => y.metadata[k] == null && delete y.metadata[k]); return y; };
+      const live = ex ? view(ex, ex.metadata.generation || 1) : null;
+      const merged = ex ? E.merge(E.clone(live), view(o, null)) : view(o, null);
+      if (ex) { merged.metadata.generation = JSON.stringify(live.spec) !== JSON.stringify(merged.spec) ? live.metadata.generation + 1 : live.metadata.generation; if (ex.spec && ex.spec.clusterIP) merged.spec.clusterIP = ex.spec.clusterIP; }
+      const id = `${apiGroup(d) ? apiGroup(d) + "." : ""}${d.api.split("/").pop()}.${d.kind}.${ons ? ons + "." : ""}${o.metadata.name}`;
+      const la = `/tmp/LIVE-${E.hash(id, 9).replace(/\D/g, "1").slice(0, 9)}/${id}`, lb = `/tmp/MERGED-${E.hash(id + "m", 9).replace(/\D/g, "2").slice(0, 9)}/${id}`;
+      const dd = udiff(live ? E.yaml.dump(live).replace(/\n$/, "").split("\n") : [], E.yaml.dump(merged).replace(/\n$/, "").split("\n"), la, lb);
+      if (dd) out.push(`diff -u -N ${la} ${lb}`, dd);
+    }
+    return out.length ? { code: 1, out: out.join("\n") } : "";
+  };
+
+  // describe for the new kinds
+  E.describeExt = E.describeExt || {};
+  const ruleTable = (rules) => { const rows = []; (rules || []).forEach(r => { if (r.nonResourceURLs) { rows.push(["", "[" + r.nonResourceURLs.join(" ") + "]", "[]", "[" + (r.verbs || []).join(" ") + "]"]); return; } (r.apiGroups || [""]).forEach(g => (r.resources || []).forEach(res => rows.push([res === "*" && g === "*" ? "*.*" : g ? `${res}.${g}` : res, "[]", "[" + (r.resourceNames || []).join(" ") + "]", "[" + (r.verbs || []).join(" ") + "]"]))); }); rows.sort((a, b) => a[0] < b[0] ? -1 : 1); return ["PolicyRule:", E.table(["  Resources", "Non-Resource URLs", "Resource Names", "Verbs"], [["  ---------", "-----------------", "--------------", "-----"]].concat(rows.map(r => ["  " + r[0]].concat(r.slice(1)))))].join("\n"); };
+  E.describeExt.Role = (W, c, o) => ruleTable(o.rules);
+  E.describeExt.ClusterRole = (W, c, o) => ruleTable(o.rules);
+  const bindingDesc = (W, c, o) => ["Role:", `  Kind:  ${(o.roleRef || {}).kind}`, `  Name:  ${(o.roleRef || {}).name}`, "Subjects:", E.table(["  Kind", "Name", "Namespace"], [["  ----", "----", "---------"]].concat((o.subjects || []).map(s => ["  " + s.kind, s.name, s.namespace || ""])))].join("\n");
+  E.describeExt.RoleBinding = bindingDesc; E.describeExt.ClusterRoleBinding = bindingDesc;
+  E.describeExt.ServiceAccount = (W, c, o) => ["Image pull secrets:  <none>", "Mountable secrets:   <none>", "Tokens:              <none>"].join("\n");
+
+  // ======================================================================
+  // Admission: LimitRange defaults and limits, ResourceQuota
+  // ======================================================================
+  const QKEYS = ["requests.cpu", "requests.memory", "limits.cpu", "limits.memory", "cpu", "memory"];
+  const qtyOf = (key, v) => /cpu$/.test(key) ? E.cpu(v) : /memory$/.test(key) ? E.mem(v) : +v;
+  const fmtQ = (key, n) => /cpu$/.test(key) ? E.fmtCpu(Math.round(n)) : /memory$/.test(key) ? E.fmtMem(n) : String(n);
+  function podQ(p) {
+    const q = { pods: 1, "requests.cpu": 0, "requests.memory": 0, "limits.cpu": 0, "limits.memory": 0 };
+    (p.spec.containers || []).forEach(ct => { const r = ct.resources || {}, rq = r.requests || {}, lm = r.limits || {}; q["requests.cpu"] += E.cpu(rq.cpu != null ? rq.cpu : lm.cpu || 0); q["requests.memory"] += E.mem(rq.memory != null ? rq.memory : lm.memory || 0); q["limits.cpu"] += E.cpu(lm.cpu || 0); q["limits.memory"] += E.mem(lm.memory || 0); });
+    q.cpu = q["requests.cpu"]; q.memory = q["requests.memory"]; return q;
+  }
+  E.quotaUsed = function (c, ns, except) {
+    const u = { pods: 0, "requests.cpu": 0, "requests.memory": 0, "limits.cpu": 0, "limits.memory": 0, cpu: 0, memory: 0 };
+    E.list(c, "Pod", ns).filter(p => p !== except && !p.metadata.deletionTimestamp && !["Succeeded", "Failed"].includes(p.status.phase)).forEach(p => { const q = podQ(p); Object.keys(u).forEach(k => u[k] += q[k] || 0); });
+    ["services", "configmaps", "secrets", "persistentvolumeclaims"].forEach(k => { const d = E.kindOf(k); u[k] = d ? E.list(c, d.kind, ns).length : 0; u["count/" + k] = u[k]; });
+    u["count/deployments.apps"] = E.list(c, "Deployment", ns).length;
+    return u;
+  };
+  E.admitPod = function (W, c, p) {
+    const ns = p.metadata.namespace || "default";
+    // LimitRanger: fill in defaults, then check min/max
+    const set = [];
+    for (const lr of E.list(c, "LimitRange", ns)) for (const it of E.get(lr, "spec.limits") || []) {
+      if ((it.type || "Container") !== "Container") continue;
+      for (const ct of p.spec.containers || []) {
+        ct.resources = ct.resources || {};
+        ["cpu", "memory"].forEach(res => {
+          const lm = ct.resources.limits || {}, rq = ct.resources.requests || {};
+          if (it.default && it.default[res] != null && lm[res] == null) { ct.resources.limits = Object.assign({}, lm, { [res]: it.default[res] }); set.push(`${res} limit for container ${ct.name}`); }
+          const lm2 = ct.resources.limits || {};
+          if (rq[res] == null && ((it.defaultRequest && it.defaultRequest[res] != null) || lm2[res] != null)) { ct.resources.requests = Object.assign({}, ct.resources.requests || {}, { [res]: (it.defaultRequest && it.defaultRequest[res] != null) ? it.defaultRequest[res] : lm2[res] }); set.push(`${res} request for container ${ct.name}`); }
+          const q = (v) => res === "cpu" ? E.cpu(v) : E.mem(v);
+          const L = (ct.resources.limits || {})[res], R = (ct.resources.requests || {})[res];
+          if (it.max && it.max[res] != null && L != null && q(L) > q(it.max[res])) throw { lr: `maximum ${res} usage per Container is ${it.max[res]}, but limit is ${L}` };
+          if (it.max && it.max[res] != null && L == null) throw { lr: `maximum ${res} usage per Container is ${it.max[res]}.  No limit is specified` };
+          if (it.min && it.min[res] != null && R != null && q(R) < q(it.min[res])) throw { lr: `minimum ${res} usage per Container is ${it.min[res]}, but request is ${R}` };
+        });
+      }
+    }
+    if (set.length) { p.metadata.annotations = Object.assign({}, p.metadata.annotations || {}, { "kubernetes.io/limit-ranger": "LimitRanger plugin set: " + [...new Set(set)].join("; ") }); }
+    // ResourceQuota
+    const need = podQ(p);
+    for (const q of E.list(c, "ResourceQuota", ns)) {
+      const hard = E.get(q, "spec.hard") || {};
+      const must = Object.keys(hard).filter(k => QKEYS.includes(k));
+      const missing = must.filter(k => (p.spec.containers || []).some(ct => { const r = ct.resources || {}; const [kind, res] = k.includes(".") ? k.split(".") : ["requests", k]; return (r[kind] || {})[res] == null && !(kind === "requests" && (r.limits || {})[res] != null); }));
+      if (missing.length) return `failed quota: ${q.metadata.name}: must specify ${missing.join(",")} for: ${(p.spec.containers || []).map(ct => ct.name).join(",")}`;
+      const used = E.quotaUsed(c, ns, p), over = Object.keys(hard).filter(k => need[k] != null && used[k] + need[k] > qtyOf(k, hard[k]));
+      if (over.length) return `exceeded quota: ${q.metadata.name}, requested: ${over.map(k => `${k}=${fmtQ(k, need[k])}`).join(",")}, used: ${over.map(k => `${k}=${fmtQ(k, used[k])}`).join(",")}, limited: ${over.map(k => `${k}=${hard[k]}`).join(",")}`;
+    }
+    return null;
+  };
+  { const admit0 = E.admitPod; E.admitPod = function (W, c, p) { try { return admit0(W, c, p); } catch (e) { if (e && e.lr) return e.lr; throw e; } }; }
+  const quotaCols = (c, q) => { const hard = E.get(q, "spec.hard") || {}, used = E.quotaUsed(c, q.metadata.namespace); const ks = Object.keys(hard).sort(); const cell = (k) => `${k}: ${fmtQ(k, used[k] || 0)}/${hard[k]}`; return [ks.filter(k => !/^limits\./.test(k)).map(cell).join(", "), ks.filter(k => /^limits\./.test(k)).map(cell).join(", ")]; };
+  E.describeExt.ResourceQuota = (W, c, q) => { const hard = E.get(q, "spec.hard") || {}, used = E.quotaUsed(c, q.metadata.namespace); return E.table(["Resource", "Used", "Hard"], [["--------", "----", "----"]].concat(Object.keys(hard).sort().map(k => [k, fmtQ(k, used[k] || 0), hard[k]]))); };
+  E.describeExt.LimitRange = (W, c, o) => E.table(["Type", "Resource", "Min", "Max", "Default Request", "Default Limit", "Max Limit/Request Ratio"], [["----", "--------", "---", "---", "---------------", "-------------", "-----------------------"]].concat((E.get(o, "spec.limits") || []).flatMap(it => ["cpu", "memory"].filter(r => [it.min, it.max, it.default, it.defaultRequest].some(m => m && m[r] != null)).map(r => [it.type || "Container", r, (it.min || {})[r] || "-", (it.max || {})[r] || "-", (it.defaultRequest || {})[r] || (it.default || {})[r] || "-", (it.default || {})[r] || "-", "-"]))));
+  // kubectl get for the new kinds: their real columns
+  { const rows0 = rowsFor; rowsFor = function (W, c, d, objs, wide, showNs, showLabels) {
+    const nsH = showNs ? ["NAMESPACE"] : [], nsC = (o) => showNs ? [o.metadata.namespace] : [], age = (o) => E.age(W.now - o.metadata.creationTimestamp);
+    let head, rows;
+    if (d.kind === "Role" || d.kind === "ClusterRole" || d.kind === "LimitRange") { head = nsH.concat(["NAME", "CREATED AT"]); rows = objs.map(o => nsC(o).concat([o.metadata.name, E.iso(W, o.metadata.creationTimestamp)])); }
+    else if (d.kind === "RoleBinding" || d.kind === "ClusterRoleBinding") { head = nsH.concat(["NAME", "ROLE", "AGE"]).concat(wide ? ["USERS", "GROUPS", "SERVICEACCOUNTS"] : []); rows = objs.map(o => { const s = o.subjects || []; return nsC(o).concat([o.metadata.name, `${o.roleRef.kind}/${o.roleRef.name}`, age(o)]).concat(wide ? [s.filter(x => x.kind === "User").map(x => x.name).join(", "), s.filter(x => x.kind === "Group").map(x => x.name).join(", "), s.filter(x => x.kind === "ServiceAccount").map(x => `${x.namespace}/${x.name}`).join(", ")] : []); }); }
+    else if (d.kind === "ServiceAccount") { head = nsH.concat(["NAME", "SECRETS", "AGE"]); rows = objs.map(o => nsC(o).concat([o.metadata.name, 0, age(o)])); }
+    else if (d.kind === "ResourceQuota") { head = nsH.concat(["NAME", "AGE", "REQUEST", "LIMIT"]); rows = objs.map(o => nsC(o).concat([o.metadata.name, age(o)], quotaCols(c, o))); }
+    else return rows0(W, c, d, objs, wide, showNs, showLabels);
+    if (showLabels) { head = head.concat(["LABELS"]); rows = rows.map((r, i) => r.concat([Object.entries(objs[i].metadata.labels || {}).map(([k, v]) => k + "=" + v).join(",") || "<none>"])); }
+    return E.table(head, rows);
+  }; }
+
+  // ======================================================================
+  // kubectl exec -it <pod> -- sh : an interactive shell inside the container
+  // ======================================================================
+  const POD_OK = ["env", "printenv", "cat", "ls", "curl", "wget", "nslookup", "dig", "host", "hostname", "echo", "printf", "grep", "head", "tail", "wc", "sort", "uniq", "sed", "base64", "sleep", "exit", "pwd", "cd", "whoami", "id", "date", "true", "false", "clear", "help", "hint", "tips", "tasks", "history", "sh", "bash", "which", "ps", "uname", "explain", "awk", "cut", "tr", "jq", "logout"];
+  E.enterPodShell = function (W, c, p, ct, pre) {
+    installPodShell();
+    const key = "pod:" + c.name + "/" + p.metadata.namespace + "/" + p.metadata.name;
+    W.hosts[key] = { name: p.metadata.name, user: "root", home: "/root", cwd: "/", fs: {}, dirs: ["/root", "/tmp"], sudo: false, parent: W.at, podShell: { cluster: c.name, ns: p.metadata.namespace, pod: p.metadata.name, container: ct.name } };
+    W.at = key;
+    const t = E.tx(W);
+    return { out: pre || "", note: t(`You are inside container <b>${ct.name}</b> of pod <b>${p.metadata.name}</b>: same network, DNS and environment as the app. Try <code>env</code>, <code>cat /etc/resolv.conf</code>, <code>wget -qO- -T 3 http://&lt;service&gt;</code>, then <code>exit</code>.`, `אתה בתוך ה-container <b>${ct.name}</b> של ה-Pod <b>${p.metadata.name}</b>: אותה רשת, DNS ו-environment כמו האפליקציה. נסה <code>env</code>, <code>cat /etc/resolv.conf</code>, <code>wget -qO- -T 3 http://&lt;service&gt;</code>, ואז <code>exit</code>.`) };
+  };
+  function installPodShell() {
+    if (E._podShell) return; E._podShell = true;
+    const C2 = E.cmds;
+    if (!C2.ps) C2.ps = () => ({ err: true, out: "ps: command not found" });
+    if (!C2.id) C2.id = (a, ctx) => E.host(ctx.W).user === "root" ? "uid=0(root) gid=0(root) groups=0(root)" : "uid=1000(dev) gid=1000(dev) groups=1000(dev)";
+    Object.keys(C2).forEach(name => {
+      const base = C2[name];
+      C2[name] = function (a, ctx) {
+        const h = E.host(ctx.W), ps = h && h.podShell;
+        if (!ps || ctx.from) return base(a, ctx);
+        const W = ctx.W, c = W.clusters[ps.cluster], pod = c && E.find(c, "Pod", ps.pod, ps.ns);
+        const leave = () => { delete W.hosts[W.at]; W.at = h.parent || "laptop"; };
+        if (name === "exit" || name === "logout") { leave(); return ""; }
+        if (!pod || pod.metadata.deletionTimestamp || !pod.status.containerStatuses.some(s => s.state.running)) { leave(); return { err: true, code: 137, out: "command terminated with exit code 137" }; }
+        if (name === "ps") { const ct0 = pod.spec.containers.find(y => y.name === ps.container) || pod.spec.containers[0]; return `PID   USER     TIME  COMMAND\n    1 root      0:02 ${[].concat(ct0.command || ["/app/server"], ct0.args || []).join(" ")}\n   27 root      0:00 sh\n   33 root      0:00 ps`; }
+        if (!POD_OK.includes(name)) return { err: true, code: 127, out: `sh: ${name}: not found` };
+        const ct = pod.spec.containers.find(y => y.name === ps.container) || pod.spec.containers[0];
+        return base(a, Object.assign({}, ctx, { from: { kind: "pod", pod, cluster: ps.cluster, container: ct } }));
+      };
+    });
+  }
+
+  // world bookkeeping used by task checks
+  E.inits.push(W => { W.kubeLog = []; W.authLog = []; });
+  E.queryExt.push(function (Q, W) {
+    Q.k = Q.k || {};
+    Q.k.ranOn = (cluster, re) => (W.kubeLog || []).some(x => x.cluster === cluster && re.test(x.verb + " " + x.line));
+    Q.k.kube = (re) => (W.kubeLog || []).filter(x => re.test(x.line));
+    Q.k.auth = (fn) => (W.authLog || []).filter(fn);
+    Q.k.inPod = (re, podPrefix) => W.hist.some(h => /^pod:/.test(h.host || "") && (!podPrefix || h.host.split("/").pop().startsWith(podPrefix)) && re.test(h.cmd));
+    Q.k.can = (who, verb, res, ns, cname) => { const c = Q.k.c(cname); const d = E.kindOf(res.split("/")[0]); const sub = res.split("/")[1]; const m = String(who).match(/^system:serviceaccount:([^:]+):/); return E.can(W, c, { user: who, groups: (m ? ["system:serviceaccounts", "system:serviceaccounts:" + m[1]] : []).concat(["system:authenticated"]) }, verb, apiGroup(d), d.plural + (sub ? "/" + sub : ""), d.nsd ? ns : null, null); };
+    Q.k.canAs = (who, verb, res, ns, cname) => { const c = Q.k.c(cname); const d = E.kindOf(res.split("/")[0]); const sub = res.split("/")[1]; return E.can(W, c, who, verb, apiGroup(d), d.plural + (sub ? "/" + sub : ""), d.nsd ? ns : null, null); };
+  });
 
   // ---------------- teacher notes for kubectl ----------------
   E.explain.push(function (argv, W, line) {
@@ -1395,7 +2029,7 @@
   // ---------------- task-check helpers ----------------
   E.queryExt.push(function (Q, W) {
     const cl = (name) => name ? W.clusters[name] : E.cluster(W) || Object.values(W.clusters)[0];
-    Q.k = {
+    Q.k = Object.assign(Q.k || {}, {
       c: cl,
       get: (kind, name, ns, cname) => { const c = cl(cname); return c && E.find(c, kind, name, ns || "default"); },
       list: (kind, ns, cname) => { const c = cl(cname); return c ? E.list(c, kind, ns) : []; },
@@ -1408,6 +2042,6 @@
       nodes: (cname) => { const c = cl(cname); return c ? E.list(c, "Node") : []; },
       events: (re, cname) => { const c = cl(cname); return c ? c.events.filter(e => re.test(e.reason + " " + e.msg)) : []; },
       curl: (url, fromPodSel, ns, cname) => { const c = cl(cname); const u = E.parseUrl(url); const p = fromPodSel ? Q.k.readyPods(fromPodSel, ns, cname)[0] : null; const from = p ? { kind: "pod", pod: p, cluster: c.name } : { kind: "host", host: "laptop" }; return E.connect(W, from, u.host, u.port, { method: "GET", path: u.path }); }
-    };
+    });
   });
 })();

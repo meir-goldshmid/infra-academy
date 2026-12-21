@@ -13,14 +13,14 @@ const load = (f) => vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"),
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 // load in index.html order: the engine files, then lab content (and lesson files, to check related ids)
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-scripts.filter(s => /^js\/labs-(core|k8s|docker|net|gitops)\.js$/.test(s)).forEach(load);
+scripts.filter(s => /^js\/labs-[a-z0-9-]+\.js$/.test(s)).forEach(load);
 scripts.filter(s => /^content\/[^/]+\.js$/.test(s)).forEach(load);
 const I = sandbox.INFRA, E = I.labEngine;
 const labs = I.labs || [];
 const only = process.argv[2];
 const errors = [];
 const LEVELS = [1, 2, 3, 4];
-const TOPICS = ["docker", "k8s", "config", "net", "helm", "gitops", "karpenter", "setup"];
+const TOPICS = ["docker", "k8s", "config", "net", "helm", "gitops", "karpenter", "setup", "cluster", "terraform", "bicep", "python", "go", "sre"];
 const bi = (o, w) => { if (!o || typeof o.en !== "string" || typeof o.he !== "string" || !o.en.trim() || !o.he.trim()) errors.push(`${w}: missing bilingual {en,he}`); };
 const lessonIds = new Set((I.lessons || []).map(l => l.id));
 const ids = new Set();
@@ -31,6 +31,7 @@ for (const lab of labs) {
   if (!LEVELS.includes(lab.level)) errors.push(`${w}: level must be 1-4`);
   if (!TOPICS.includes(lab.topic)) errors.push(`${w}: topic must be one of ${TOPICS.join(", ")}`);
   ["title", "brief", "debrief"].forEach(k => bi(lab[k], `${w}.${k}`));
+  if (lab.tips != null) { if (!Array.isArray(lab.tips)) errors.push(`${w}.tips: must be an array`); else lab.tips.forEach((x, i) => bi(x, `${w}.tips[${i}]`)); }
   if (!Array.isArray(lab.tasks) || lab.tasks.length < 2) errors.push(`${w}: needs >= 2 tasks`);
   (lab.tasks || []).forEach((t, i) => {
     bi(t.t, `${w}.tasks[${i}].t`); if (t.why) bi(t.why, `${w}.tasks[${i}].why`);

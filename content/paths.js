@@ -1620,7 +1620,9 @@ INFRA.paths = INFRA.paths || [];
         "Kubernetes, Terraform ורוב ה-operators כתובים ב-Go.",
         [
           s("lang-go-basics", "Errors, interfaces, slices and goroutines.", "שגיאות, interfaces, slices ו-goroutines."),
-          s("lang-go-hands-on", "A real service: modules, tests, a static binary, pprof.", "שירות אמיתי: modules, טסטים, binary סטטי ו-pprof.")
+          s("lang-go-hands-on", "A real service: modules, tests, a static binary, pprof.", "שירות אמיתי: modules, טסטים, binary סטטי ו-pprof."),
+          s("go-http-server-internals", "net/http in production: timeouts, client pools, graceful shutdown.", "השרת של net/http בפרודקשן: timeouts, pool של clients ו-shutdown מסודר."),
+          s("go-runtime-in-containers", "GOMAXPROCS, GOMEMLIMIT, GC and pprof under a CPU limit.", "ההגדרות GOMAXPROCS ו-GOMEMLIMIT, ה-GC ו-pprof תחת מגבלת CPU.")
         ]),
       st("Stage 3 · Java: the JVM in production", "שלב 3 · Java: ה-JVM בפרודקשן",
         "Most enterprise backends and the big data stack run on the JVM.",
@@ -1663,6 +1665,7 @@ INFRA.paths = INFRA.paths || [];
         "את הלוגיקה של הסוכן ואת רוב ה-SDKs כותבים ב-Python; את ה-runtime, ה-gateways והשירותים עם throughput גבוה כותבים ב-Go, Java או Rust.",
         [
           s("py-asyncio-deep", "Concurrency, cancellation and backpressure in asyncio.", "מקביליות, ביטול ו-backpressure ב-asyncio."),
+          s("py-request-model", "How a request travels from the load balancer to your handler, and the capacity math.", "איך בקשה עוברת מה-load balancer ועד ה-handler, וחשבון הקיבולת."),
           s("py-llm-agent-service", "A production service that calls models and runs an agent loop.", "שירות פרודקשן שקורא למודלים ומריץ לולאת סוכן."),
           s("lang-go-hands-on", "A real Go service, from modules to pprof.", "שירות Go אמיתי, מ-modules ועד pprof."),
           s("lang-java-hands-on", "Spring Boot, the container image and JVM debugging.", "Spring Boot, ה-image ודיבוג של ה-JVM."),

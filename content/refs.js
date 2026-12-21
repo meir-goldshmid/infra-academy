@@ -3364,3 +3364,26 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/"}
   ]
 });
+
+INFRA.refs = Object.assign(INFRA.refs || {}, {
+  "py-request-model": [
+    {"t":"Gunicorn: Settings reference","u":"https://gunicorn.org/reference/settings/"},
+    {"t":"Gunicorn: Design (sync, async and gthread workers)","u":"https://gunicorn.org/design/"},
+    {"t":"Python docs: sys.setswitchinterval","u":"https://docs.python.org/3/library/sys.html#sys.setswitchinterval"}
+  ],
+  "py-env-isolation": [
+    {"t":"Python docs: venv (Creation of virtual environments)","u":"https://docs.python.org/3/library/venv.html"},
+    {"t":"PEP 668: Marking Python base environments as externally managed","u":"https://peps.python.org/pep-0668/"},
+    {"t":"PEP 405: Python Virtual Environments","u":"https://peps.python.org/pep-0405/"}
+  ],
+  "go-http-server-internals": [
+    {"t":"Go: net/http package","u":"https://pkg.go.dev/net/http"},
+    {"t":"Go blog: Routing enhancements for Go 1.22","u":"https://go.dev/blog/routing-enhancements"},
+    {"t":"Go: context package","u":"https://pkg.go.dev/context"}
+  ],
+  "go-runtime-in-containers": [
+    {"t":"Go 1.25 release notes (container-aware GOMAXPROCS)","u":"https://go.dev/doc/go1.25"},
+    {"t":"A Guide to the Go Garbage Collector","u":"https://go.dev/doc/gc-guide"},
+    {"t":"Go blog: Container-aware GOMAXPROCS","u":"https://go.dev/blog/container-aware-gomaxprocs"}
+  ]
+});
