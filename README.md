@@ -24,6 +24,7 @@ Senior & Staff+: consensus, Kafka internals, tail latency, overload & metastable
 | 🃏 **Flashcards** | Spaced repetition (Leitner) built from the glossary and interview questions |
 | ⌨️ **Command cookbook** | Every command from every lesson, searchable |
 | 🔎 **Search** | Press `/` anywhere |
+| 📲 **App** | Install it from the browser (PWA); after the first visit everything works offline |
 | 🔥 **Progress** | XP, ranks, daily streak, notes per lesson (stored in your browser; export/import from the home page) |
 
 ## Run it

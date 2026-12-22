@@ -1,0 +1,16 @@
+{
+  "name": "Infra Academy",
+  "short_name": "Infra Academy",
+  "description": "Learn infrastructure and cloud in Hebrew and English: lessons, simulators, labs and an on-call game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c2a22",
+  "theme_color": "#0c2a22",
+  "categories": ["education", "developer"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

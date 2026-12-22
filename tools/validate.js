@@ -226,6 +226,7 @@ console.log(`lessons=${I.lessons.length} glossary=${I.glossary.length} scenarios
 { const seenT = {}, dups = [];
   for (const g of I.glossary) { const k = String(g.term || "").toLowerCase().replace(/[^a-z0-9֐-׿]/g, ""); if (seenT[k]) dups.push(`${g.term} (${seenT[k]} / ${g.lesson})`); else seenT[k] = g.lesson; }
   if (dups.length) console.log(`(info) ${dups.length} duplicate glossary terms (the app keeps the first; prefer not adding new ones): ${files.length < 5 ? "" : dups.slice(0, 50).join(", ")}`); }
+if (!process.argv.slice(2).length && !require("./pwa").isFresh()) errors.push("sw.js is stale, installed apps would not get this change: run node tools/pwa.js");
 if (dangling.length) console.log(`(info) related ids not found in loaded files: ${dangling.length}${files.length < 5 ? " (fine when validating a single file)" : ": " + dangling.join(", ")}`);
 if (errors.length) { console.log(`ERRORS (${errors.length}):\n` + errors.slice(0, 60).join("\n")); process.exit(1); }
 console.log("OK");
