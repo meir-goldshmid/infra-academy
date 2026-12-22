@@ -3385,5 +3385,25 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Go 1.25 release notes (container-aware GOMAXPROCS)","u":"https://go.dev/doc/go1.25"},
     {"t":"A Guide to the Go Garbage Collector","u":"https://go.dev/doc/gc-guide"},
     {"t":"Go blog: Container-aware GOMAXPROCS","u":"https://go.dev/blog/container-aware-gomaxprocs"}
+  ],
+  "jenkins-in-production": [
+    {"t":"Jenkins: Controller Isolation","u":"https://www.jenkins.io/doc/book/security/controller-isolation/"},
+    {"t":"Jenkins: Extending with Shared Libraries","u":"https://www.jenkins.io/doc/book/pipeline/shared-libraries/"},
+    {"t":"Jenkins: Backing-up/Restoring Jenkins","u":"https://www.jenkins.io/doc/book/system-administration/backing-up/"}
+  ],
+  "k8s-on-bare-metal": [
+    {"t":"Kubernetes docs: Node Shutdowns (non-graceful, out-of-service taint)","u":"https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/"},
+    {"t":"Metal3 user guide: Bare Metal Operator","u":"https://book.metal3.io/bmo/introduction"},
+    {"t":"Kubernetes docs: Highly Available Clusters with kubeadm","u":"https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/"}
+  ],
+  "obs-datadog-day-to-day": [
+    {"t":"Datadog docs: Distributions","u":"https://docs.datadoghq.com/metrics/distributions/"},
+    {"t":"Datadog docs: Configure Monitors","u":"https://docs.datadoghq.com/monitors/configuration/"},
+    {"t":"Datadog docs: Kubernetes Prometheus and OpenMetrics collection","u":"https://docs.datadoghq.com/containers/kubernetes/prometheus/"}
+  ],
+  "devtools-for-developers": [
+    {"t":"Command Line Interface Guidelines","u":"https://clig.dev/"},
+    {"t":"Development Containers: Overview","u":"https://containers.dev/overview"},
+    {"t":"Semantic Versioning 2.0.0","u":"https://semver.org/"}
   ]
 });

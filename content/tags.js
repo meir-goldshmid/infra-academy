@@ -764,5 +764,9 @@ INFRA.lessonTags = {
   "gnss-rtk-ppp": ["gps","reliability","alerting"],
   "gnss-jamming-spoofing": ["gps","security","incidents","reliability"],
   "gps-time-servers": ["gps","distributed-systems","linux","reliability"],
-  "location-platform-scale": ["gps","databases","system-design","compliance","queues-streaming"]
+  "location-platform-scale": ["gps","databases","system-design","compliance","queues-streaming"],
+  "jenkins-in-production": ["cicd","upgrades","backup-dr","kubernetes","git"],
+  "k8s-on-bare-metal": ["kubernetes","hardware","storage","upgrades","reliability"],
+  "obs-datadog-day-to-day": ["observability","metrics","alerting","cost"],
+  "devtools-for-developers": ["cicd","leadership","ai-agents","testing"]
 };
