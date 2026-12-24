@@ -255,7 +255,7 @@ INFRA.lessons.push({
 <ul><li><strong>Assets with a content hash in the name</strong> (<code>app.3f9a1c.js</code>, <code>logo.8b2e.svg</code>): <code>Cache-Control: public, max-age=31536000, immutable</code>. A new build gets a new name, so a year-long cache is safe.</li>
 <li><strong>HTML entry points</strong> (<code>index.html</code>): <code>Cache-Control: no-cache</code>. The browser and CDN revalidate every time (a cheap 304), so users see the new release at once.</li></ul>
 <pre># 1. upload new hashed assets first (old ones stay for open tabs)
-aws s3 sync dist/ s3://my-site --exclude "index.html" \
+aws s3 sync dist/ s3://my-site --exclude "index.html" \\
   --cache-control "public,max-age=31536000,immutable"
 # 2. then switch the entry point
 aws s3 cp dist/index.html s3://my-site/index.html --cache-control "no-cache"
@@ -269,7 +269,7 @@ aws cloudfront create-invalidation --distribution-id E1ABCDEF2GHIJ --paths "/ind
 <ul><li><strong>Assets עם hash של התוכן בשם</strong> (<code>app.3f9a1c.js</code>, <code>logo.8b2e.svg</code>): <code>Cache-Control: public, max-age=31536000, immutable</code>. Build חדש מקבל שם חדש, אז cache של שנה בטוח.</li>
 <li><strong>קבצי HTML שהם נקודת הכניסה</strong> (<code>index.html</code>): <code>Cache-Control: no-cache</code>. הדפדפן וה-CDN עושים revalidate בכל פעם (304 זול), אז משתמשים רואים מיד את ה-release החדש.</li></ul>
 <pre># 1. upload new hashed assets first (old ones stay for open tabs)
-aws s3 sync dist/ s3://my-site --exclude "index.html" \
+aws s3 sync dist/ s3://my-site --exclude "index.html" \\
   --cache-control "public,max-age=31536000,immutable"
 # 2. then switch the entry point
 aws s3 cp dist/index.html s3://my-site/index.html --cache-control "no-cache"
@@ -525,8 +525,8 @@ export const handler = async (event) =&gt; {
   return { statusCode: 201, body: JSON.stringify({ id: order.id }) };
 };</pre>
 <p><strong>Serverless containers</strong>: you give an OCI image that listens on <code>$PORT</code> (or a job that runs to completion). Inside it's a normal web server: Express, FastAPI, Spring, Go net/http. The platform owns the machines, TLS, routing and scaling.</p>
-<pre>gcloud run deploy orders --image=europe-docker.pkg.dev/acme/apps/orders:1.4.2 \
-  --region=europe-west1 --concurrency=80 --min-instances=1 --max-instances=50 \
+<pre>gcloud run deploy orders --image=europe-docker.pkg.dev/acme/apps/orders:1.4.2 \\
+  --region=europe-west1 --concurrency=80 --min-instances=1 --max-instances=50 \\
   --cpu=1 --memory=512Mi</pre>
 <p><strong>Fargate</strong> is the third, often confused, option: it removes the <em>nodes</em> under ECS or EKS, but you still run a service with a desired count of tasks that run (and bill) 24/7. It's serverless infrastructure, not a scale-to-zero app platform.</p>
 <p>The line keeps blurring: Lambda accepts container images up to 10 GB (still the FaaS model inside), Cloud Run runs functions from source, and Azure Functions can run on Container Apps. Judge by the <em>execution model</em>, not the packaging.</p>`,
@@ -538,8 +538,8 @@ export const handler = async (event) =&gt; {
   return { statusCode: 201, body: JSON.stringify({ id: order.id }) };
 };</pre>
 <p><strong>קונטיינרים serverless</strong>: נותנים OCI image שמאזין על <code>$PORT</code> (או job שרץ עד הסוף). בפנים זה שרת web רגיל: Express, FastAPI, Spring, net/http של Go. הפלטפורמה אחראית על המכונות, TLS, ניתוב ו-scaling.</p>
-<pre>gcloud run deploy orders --image=europe-docker.pkg.dev/acme/apps/orders:1.4.2 \
-  --region=europe-west1 --concurrency=80 --min-instances=1 --max-instances=50 \
+<pre>gcloud run deploy orders --image=europe-docker.pkg.dev/acme/apps/orders:1.4.2 \\
+  --region=europe-west1 --concurrency=80 --min-instances=1 --max-instances=50 \\
   --cpu=1 --memory=512Mi</pre>
 <p><strong>Fargate</strong> היא האפשרות השלישית, וקל להתבלבל בה: היא מעלימה את ה-<em>nodes</em> מתחת ל-ECS או EKS, אבל עדיין מריצים service עם desired count של tasks שרצים (ומשלמים עליהם) 24/7. זו תשתית serverless, לא פלטפורמת אפליקציות עם scale to zero.</p>
 <p>הקו ממשיך להיטשטש: Lambda מקבל container images עד 10 GB (ובפנים זה עדיין מודל FaaS), Cloud Run מריץ פונקציות מקוד מקור, ו-Azure Functions יכול לרוץ על Container Apps. שופטים לפי <em>מודל הריצה</em>, לא לפי האריזה.</p>`

@@ -188,7 +188,7 @@ $ df -h /
 <table>
 <tr><th></th><th>Local / ephemeral NVMe (instance store, i4i, Lsv3)</th><th>Network block storage (EBS gp3/io2, PD, Managed Disk)</th></tr>
 <tr><td>Latency</td><td>~50–100 µs</td><td>~0.5–1 ms (io2 Block Express sub-ms)</td></tr>
-<tr><td>IOPS</td><td>Hundreds of thousands to millions, included in price</td><td>gp3: 3,000 baseline → 16,000 provisioned; io2: up to 256,000 (paid)</td></tr>
+<tr><td>IOPS</td><td>Hundreds of thousands to millions, included in price</td><td>gp3: 3,000 baseline → 80,000 provisioned; io2: up to 256,000 (paid)</td></tr>
 <tr><td>Durability</td><td><strong>Gone</strong> on stop, terminate, host failure (survives reboot)</td><td>Survives instance death, snapshots, re-attach elsewhere</td></tr>
 <tr><td>Use for</td><td>Caches, scratch, replicated DBs (Cassandra, Kafka, Elasticsearch with replicas)</td><td>Anything that must survive the VM</td></tr>
 </table>
@@ -214,7 +214,7 @@ $ df -h /
 <table>
 <tr><th></th><th>NVMe מקומי / אפמרלי (instance store, i4i, Lsv3)</th><th>אחסון block ברשת (EBS gp3/io2, PD, Managed Disk)</th></tr>
 <tr><td>Latency</td><td>~50–100 µs</td><td>~0.5–1ms (io2 Block Express מתחת למילישנייה)</td></tr>
-<tr><td>IOPS</td><td>מאות אלפים עד מיליונים, כלול במחיר</td><td>gp3: 3,000 בסיס ← 16,000 בהקצאה; io2: עד 256,000 (בתשלום)</td></tr>
+<tr><td>IOPS</td><td>מאות אלפים עד מיליונים, כלול במחיר</td><td>gp3: 3,000 בסיס ← 80,000 בהקצאה; io2: עד 256,000 (בתשלום)</td></tr>
 <tr><td>שרידות</td><td><strong>נעלם</strong> ב-stop, terminate, כשל של ה-host (שורד reboot)</td><td>שורד מוות של ה-instance, snapshots, אפשר לחבר למכונה אחרת</td></tr>
 <tr><td>מתאים ל</td><td>Caches, scratch, דאטאבייסים משוכפלים (Cassandra, Kafka, Elasticsearch עם replicas)</td><td>כל מה שחייב לשרוד את ה-VM</td></tr>
 </table>

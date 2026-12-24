@@ -10,11 +10,17 @@ window.INFRA.lessons.push({
   order: 1,
   icon: "🧅",
   level: 1,
-  minutes: 9,
+  minutes: 13,
   title: { en: "OSI vs TCP/IP: the layer cake", he: "OSI מול TCP/IP: עוגת השכבות" },
   tldr: {
     en: "Networking is envelopes inside envelopes: each layer wraps the data with its own header (MAC, IP, port) and only cares about its own job.",
     he: "רשת זה מעטפה בתוך מעטפה: כל שכבה עוטפת את המידע ב-header משלה (MAC, IP, port) ודואגת רק לתפקיד שלה."
+  },
+  intro: {
+    en: `<p>Two tickets are waiting for you, and both say "I can't connect to the server". The first one includes the error <code>connection refused</code>, the second one <code>connection timed out</code>. A colleague from the network team glances at them and says: "The first one is on the host, the second one is probably a firewall." It took a few seconds, without running a single command.</p>
+<p>It looks like magic, but it's only a mental map. Networks are built in layers, every layer has one job, and every error message belongs to one of them. In this lesson we'll draw that map, follow one connection through it, and come back to both tickets able to explain them.</p>`,
+    he: `<p>מחכים לך שני tickets, ובשניהם כתוב "אני לא מצליח להתחבר לשרת". בראשון מופיעה השגיאה <code>connection refused</code>, ובשני <code>connection timed out</code>. מישהו מצוות הרשת מציץ בהם ואומר: "הראשון זה במכונה עצמה, השני זה כנראה firewall". זה לקח כמה שניות, בלי להריץ אף פקודה.</p>
+<p>זה נראה כמו קסם, אבל זו רק מפה בראש. רשתות בנויות בשכבות, לכל שכבה יש תפקיד אחד, וכל הודעת שגיאה שייכת לאחת מהן. בשיעור הזה נצייר את המפה, נעקוב דרכה אחרי חיבור אחד, ונחזור לשני ה-tickets כשאנחנו יודעים להסביר אותם.</p>`
   },
   analogy: {
     en: "Sending a packet is like mailing a letter inside an office: you write the letter (HTTP), put it in an envelope with the department name (TCP port), put that in a bigger envelope with the street address (IP), and hand it to the courier who only knows the next hallway (MAC). Each courier opens only the outer envelope it understands, then re-wraps it for the next hop.",
@@ -22,9 +28,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Two models, one reality", he: "שני מודלים, מציאות אחת" },
+      h: { en: "Why people say \"L4\" and \"L7\"", he: "למה כולם אומרים \"L4\" ו-\"L7\"" },
       body: {
-        en: `<p>The <strong>OSI model</strong> has 7 layers and is mostly a teaching and vocabulary tool. The <strong>TCP/IP model</strong> has 4 layers and is what the Internet actually runs. Engineers mix them freely: "L4 load balancer" and "L7 firewall" are OSI numbers used on TCP/IP networks.</p>
+        en: `<p>Sending data between two computers involves many small problems: turning bits into a signal, finding the next device, finding the right machine, finding the right program on it, and understanding what was said. Nobody wants to solve them all in one piece of code, so they are split into layers. Each layer does its own job and relies on the one below it.</p>
+<p>There are two common ways to draw the split. The <strong>OSI model</strong> has 7 layers, and today it is mostly a teaching tool and a shared vocabulary. The <strong>TCP/IP model</strong> has 4 layers and describes what the Internet actually runs. Here they are side by side. Read the table from the bottom up, from the cable to the application:</p>
 <table>
 <tr><th>OSI #</th><th>OSI name</th><th>TCP/IP</th><th>Address / unit</th><th>Examples</th></tr>
 <tr><td>7</td><td>Application</td><td rowspan="3">Application</td><td>URL, headers</td><td>HTTP, DNS, gRPC, SSH</td></tr>
@@ -35,8 +42,10 @@ window.INFRA.lessons.push({
 <tr><td>2</td><td>Data link</td><td rowspan="2">Link</td><td>MAC / frame</td><td>Ethernet, Wi-Fi, ARP</td></tr>
 <tr><td>1</td><td>Physical</td><td>bits</td><td>cables, radio, fiber</td></tr>
 </table>
-<p>*TLS doesn't fit neatly anywhere; people call it "L6" or "between L4 and L7". Don't fight about it in interviews.</p>`,
-        he: `<p>ל-<strong>OSI</strong> יש 7 שכבות, והוא בעיקר כלי לימוד ושפה משותפת. ל-<strong>TCP/IP</strong> יש 4 שכבות, וזה מה שהאינטרנט באמת מריץ. מהנדסים מערבבים בחופשיות: "L4 load balancer" או "L7 firewall" זה מספור של OSI על רשת TCP/IP.</p>
+<p>The asterisk is there because TLS doesn't fit neatly anywhere. Some people call it "L6", others say "between L4 and L7", and it isn't worth an argument.</p>
+<p>In practice engineers mix the two models freely. When someone says "L4 load balancer" or "L7 firewall", they are using OSI numbers to describe a TCP/IP network. The number tells you how deep into the data that device looks. So you don't need to recite seven names. You need to know four of these layers well: 2, 3, 4 and 7. Let's see what lives in each of them.</p>`,
+        he: `<p>כדי להעביר מידע בין שני מחשבים צריך לפתור הרבה בעיות קטנות: להפוך ביטים לאות, למצוא את הרכיב הבא בדרך, למצוא את המכונה הנכונה, למצוא בה את התוכנה הנכונה, ולהבין מה נאמר. אף אחד לא רוצה לפתור את הכול בקטע קוד אחד, ולכן מחלקים לשכבות. כל שכבה עושה את שלה וסומכת על זו שמתחתיה.</p>
+<p>יש שתי דרכים מקובלות לצייר את החלוקה. ל-<strong>OSI</strong> יש 7 שכבות, והיום הוא בעיקר כלי לימוד ושפה משותפת. ל-<strong>TCP/IP</strong> יש 4 שכבות, והוא מתאר את מה שהאינטרנט באמת מריץ. הנה שניהם זה לצד זה. קרא את הטבלה מלמטה למעלה, מהכבל אל האפליקציה:</p>
 <table>
 <tr><th>OSI #</th><th>שם</th><th>TCP/IP</th><th>כתובת / יחידה</th><th>דוגמאות</th></tr>
 <tr><td>7</td><td>Application</td><td rowspan="3">Application</td><td>URL, headers</td><td>HTTP, DNS, gRPC, SSH</td></tr>
@@ -47,73 +56,94 @@ window.INFRA.lessons.push({
 <tr><td>2</td><td>Data link</td><td rowspan="2">Link</td><td>MAC / frame</td><td>Ethernet, Wi-Fi, ARP</td></tr>
 <tr><td>1</td><td>Physical</td><td>bits</td><td>כבלים, רדיו, סיבים</td></tr>
 </table>
-<p>*TLS לא נכנס יפה לאף שכבה; יש שקוראים לו "L6" ויש "בין L4 ל-L7". לא שווה להתווכח על זה בראיון.</p>`
+<p>הכוכבית שם כי TLS לא נכנס יפה לאף שכבה. יש מי שקורא לו "L6", אחרים אומרים "בין L4 ל-L7", ולא שווה להתווכח על זה.</p>
+<p>בפועל מהנדסים מערבבים בין המודלים בחופשיות. מי שאומר "L4 load balancer" או "L7 firewall" משתמש במספרים של OSI כדי לתאר רשת TCP/IP, והמספר אומר עד איזה עומק הרכיב הזה מסתכל לתוך המידע. לכן לא צריך לדקלם שבעה שמות. צריך להכיר היטב ארבע שכבות: 2, 3, 4 ו-7. בוא נראה מה יש בכל אחת.</p>`
       }
     },
     {
-      h: { en: "What lives where: MAC, IP, port", he: "מי גר איפה: MAC, IP, port" },
+      h: { en: "Three addresses for one packet", he: "שלוש כתובות ל-packet אחד" },
       body: {
-        en: `<p><strong>L2 (MAC)</strong> addresses are 48-bit hardware IDs like <code>0a:1b:2c:3d:4e:5f</code>. They only matter on the <em>local</em> segment: a switch forwards frames by MAC, and ARP translates "who has 10.0.1.7?" into a MAC. The MAC changes at every router hop.</p>
-<p><strong>L3 (IP)</strong> addresses are end-to-end: the source and destination IP stay the same across the whole path (unless NAT rewrites them). Routers look only at the destination IP and their route table.</p>
-<p><strong>L4 (port)</strong> picks the process on the host: 443 is HTTPS, 22 is SSH, 5432 is Postgres. A connection is identified by the <strong>5-tuple</strong>: protocol, src IP, src port, dst IP, dst port. Your client uses a random <em>ephemeral</em> port (Linux default 32768-60999).</p>
-<p><strong>L7 (application)</strong> is where the meaning lives: HTTP method, path, Host header, cookies. An L7 device can route <code>/api</code> differently from <code>/images</code>; an L4 device can't, because it never reads past the port.</p>`,
-        he: `<p>כתובות <strong>L2 (MAC)</strong> הן מזהי חומרה של 48 ביט כמו <code>0a:1b:2c:3d:4e:5f</code>. הן רלוונטיות רק ב-segment <em>המקומי</em>: switch מעביר frames לפי MAC, ו-ARP מתרגם "למי יש 10.0.1.7?" ל-MAC. ה-MAC מתחלף בכל hop של router.</p>
-<p>כתובות <strong>L3 (IP)</strong> הן מקצה לקצה: ה-IP של המקור והיעד נשארים זהים לאורך כל הדרך (אלא אם NAT משכתב אותם). Router מסתכל רק על IP היעד ועל ה-route table שלו.</p>
-<p><strong>L4 (port)</strong> בוחר את התהליך על המכונה: 443 זה HTTPS, 22 זה SSH, 5432 זה Postgres. חיבור מזוהה לפי ה-<strong>5-tuple</strong>: פרוטוקול, IP ו-port של המקור, IP ו-port של היעד. הקליינט שלך משתמש ב-port <em>ephemeral</em> אקראי (בלינוקס ברירת המחדל 32768-60999).</p>
-<p><strong>L7 (application)</strong> זה איפה שהמשמעות נמצאת: HTTP method, path, Host header, cookies. רכיב L7 יכול לנתב את <code>/api</code> אחרת מ-<code>/images</code>; רכיב L4 לא יכול, כי הוא אף פעם לא קורא מעבר ל-port.</p>`
+        en: `<p>A surprising thing about a packet is that it carries several addresses at once. Each one answers a different question, and each layer reads only its own.</p>
+<p><strong>L2, the MAC address: who is next?</strong> A MAC is a 48-bit hardware ID such as <code>0a:1b:2c:3d:4e:5f</code>, and it only matters on the <em>local</em> segment. A switch forwards frames by MAC. If your machine knows only an IP, it uses ARP to ask the neighbours "who has 10.0.1.7?" and gets a MAC back. At every router hop the MAC is replaced, because the "next" device is a different one.</p>
+<p><strong>L3, the IP address: which machine at the end?</strong> The source and destination IP stay the same along the whole path, unless a NAT device rewrites them. A router looks at the destination IP, checks its route table and passes the packet on. It doesn't care what is inside.</p>
+<p><strong>L4, the port: which program on that machine?</strong> 443 is HTTPS, 22 is SSH, 5432 is Postgres. Your own side needs a port too, so the operating system picks a random <em>ephemeral</em> one (on Linux, by default, from 32768-60999). Together these values identify one connection: protocol, source IP, source port, destination IP, destination port. This is called the <strong>5-tuple</strong>, and you'll meet it again in firewalls, load balancers and NAT.</p>
+<p><strong>L7, the application: what do you want?</strong> Here the content finally has a meaning: an HTTP method, a path, a Host header, cookies. A device that works at L7 can send <code>/api</code> to one place and <code>/images</code> to another. A device that works at L4 can't, because it never reads past the port.</p>
+<p>Now we know how a packet finds the right program. But before TCP agrees to carry any data, the two sides have to be introduced.</p>`,
+        he: `<p>דבר מפתיע ב-packet הוא שיש עליו כמה כתובות בו זמנית. כל אחת עונה על שאלה אחרת, וכל שכבה קוראת רק את שלה.</p>
+<p><strong>שכבה L2, כתובת MAC: מי הבא בתור?</strong> כתובת MAC היא מזהה חומרה של 48 ביט, כמו <code>0a:1b:2c:3d:4e:5f</code>, והיא רלוונטית רק ב-segment <em>המקומי</em>. switch מעביר frames לפי MAC. אם המכונה שלך יודעת רק IP, היא משתמשת ב-ARP כדי לשאול את השכנים "למי יש 10.0.1.7?" ומקבלת בחזרה MAC. בכל hop של router ה-MAC מוחלף, כי הרכיב "הבא" הוא כבר רכיב אחר.</p>
+<p><strong>שכבה L3, כתובת IP: איזו מכונה בקצה?</strong> ה-IP של המקור ושל היעד נשארים זהים לאורך כל הדרך, אלא אם רכיב NAT משכתב אותם. ה-router מסתכל על ה-IP של היעד, בודק ב-route table שלו ומעביר הלאה. מה שבפנים לא מעניין אותו.</p>
+<p><strong>שכבה L4, ה-port: איזו תוכנה במכונה הזו?</strong> ה-port של HTTPS הוא 443, של SSH הוא 22 ושל Postgres הוא 5432. גם הצד שלך צריך port, ולכן מערכת ההפעלה בוחרת port <em>ephemeral</em> אקראי (בלינוקס ברירת המחדל היא מהטווח 32768-60999). הערכים האלה יחד מזהים חיבור אחד: פרוטוקול, IP ו-port של המקור, IP ו-port של היעד. קוראים לזה <strong>5-tuple</strong>, ותפגוש אותו שוב ב-firewalls, ב-load balancers וב-NAT.</p>
+<p><strong>שכבה L7, האפליקציה: מה אתה רוצה?</strong> כאן לתוכן יש סוף סוף משמעות: HTTP method, path, Host header, cookies. רכיב שעובד ב-L7 יכול לשלוח את <code>/api</code> למקום אחד ואת <code>/images</code> למקום אחר. רכיב שעובד ב-L4 לא יכול, כי הוא אף פעם לא קורא מעבר ל-port.</p>
+<p>עכשיו ברור איך packet מוצא את התוכנה הנכונה. אבל לפני ש-TCP מסכים להעביר מידע, שני הצדדים צריכים להכיר.</p>`
       }
     },
     {
-      h: { en: "The TCP three-way handshake", he: "ה-three-way handshake של TCP" },
+      h: { en: "The TCP handshake, and what happens when nobody answers", he: "ה-handshake של TCP, ומה קורה כשאף אחד לא עונה" },
       body: {
-        en: `<p>Before a single byte of HTTP flows, TCP sets up a connection:</p>
+        en: `<p>Before a single byte of HTTP flows, TCP sets up a connection with three short messages. Read them as a conversation:</p>
 <ol><li><code>SYN</code> - client: "I want to talk, my sequence starts at x."</li>
 <li><code>SYN-ACK</code> - server: "OK, got x, mine starts at y."</li>
 <li><code>ACK</code> - client: "Got y." Connection is ESTABLISHED.</li></ol>
-<p>That costs <strong>one full round trip (RTT)</strong> before data. Tel Aviv to us-east-1 is ~130 ms RTT, so a fresh HTTPS connection with TLS 1.3 costs ~2 RTT (~260 ms) before the request even leaves. This is why keep-alive and connection pooling matter so much.</p>
-<p>TCP then gives you ordering, retransmission of lost segments, flow control and congestion control. Closing uses <code>FIN</code>/<code>ACK</code>; a <code>RST</code> is the rude "slam the door" version you see as <em>connection reset by peer</em>.</p>
-<blockquote>💡 Real world: "connection refused" means you got a RST back (host is up, nothing listening on the port). "Connection timed out" means nothing came back at all - usually a firewall silently dropping your SYN. Two very different bugs.</blockquote>`,
-        he: `<p>לפני שבייט אחד של HTTP עובר, TCP מקים חיבור:</p>
+<p>The two numbers x and y are starting points for counting bytes. Thanks to them, TCP can later put segments back in order, notice that one was lost and send it again. It also slows down when the receiver is full (flow control) or when the network is (congestion control).</p>
+<p>The introduction costs <strong>one full round trip (RTT)</strong> before any data moves. From Tel Aviv to us-east-1 that is about 130 ms. TLS 1.3 adds another one, so a fresh HTTPS connection spends about 2 RTT, roughly 260 ms, before the request even leaves. That's why keep-alive and connection pooling matter so much: they pay this price once and reuse the connection.</p>
+<p>A connection normally ends politely, with <code>FIN</code> and <code>ACK</code>. There is also a rude ending, <code>RST</code>, which slams the door. You see it as <em>connection reset by peer</em>.</p>
+<p>And this is where our two tickets come from:</p>
+<blockquote>💡 <strong>Connection refused</strong> means that a RST came back: the host is up, and nothing is listening on that port. <strong>Connection timed out</strong> means that nothing came back at all, usually because a firewall silently dropped your SYN. The messages look similar and the bugs are completely different.</blockquote>
+<p>All this ceremony buys reliability. Do we always want to pay for it?</p>`,
+        he: `<p>לפני שבייט אחד של HTTP עובר, TCP מקים חיבור בשלוש הודעות קצרות. קרא אותן כמו שיחה:</p>
 <ol><li><code>SYN</code> - הקליינט: "רוצה לדבר, ה-sequence שלי מתחיל ב-x."</li>
 <li><code>SYN-ACK</code> - השרת: "קיבלתי x, שלי מתחיל ב-y."</li>
 <li><code>ACK</code> - הקליינט: "קיבלתי y." החיבור ESTABLISHED.</li></ol>
-<p>זה עולה <strong>round trip מלא (RTT)</strong> לפני שעובר מידע. מתל אביב ל-us-east-1 זה בערך 130ms RTT, אז חיבור HTTPS חדש עם TLS 1.3 עולה בערך 2 RTT (כ-260ms) עוד לפני שהבקשה יצאה. בגלל זה keep-alive ו-connection pooling כל כך חשובים.</p>
-<p>אחרי זה TCP נותן סדר, שליחה חוזרת של segments שאבדו, flow control ו-congestion control. סגירה נעשית עם <code>FIN</code>/<code>ACK</code>; <code>RST</code> זו הגרסה הגסה של "לטרוק את הדלת", מה שאתה רואה כ-<em>connection reset by peer</em>.</p>
-<blockquote>💡 מהשטח: "connection refused" אומר שקיבלת RST (המכונה למעלה, אף אחד לא מאזין על ה-port). "Connection timed out" אומר ששום דבר לא חזר - בדרך כלל firewall שזורק את ה-SYN בשקט. שני באגים שונים לגמרי.</blockquote>`
+<p>שני המספרים, x ו-y, הם נקודת ההתחלה לספירת הבייטים. בזכותם TCP יכול אחר כך לסדר segments לפי הסדר, לגלות שאחד הלך לאיבוד ולשלוח אותו שוב. הוא גם יודע להאט כשהצד המקבל מלא (flow control) או כשהרשת עמוסה (congestion control).</p>
+<p>ההיכרות הזו עולה <strong>round trip אחד מלא (RTT)</strong> לפני שעובר מידע כלשהו. מתל אביב ל-us-east-1 זה בערך 130 ms. גם TLS 1.3 מוסיף אחד משלו, ולכן חיבור HTTPS חדש מבזבז בערך 2 RTT, כ-260 ms, עוד לפני שהבקשה יצאה. בגלל זה keep-alive ו-connection pooling כל כך חשובים: משלמים את המחיר פעם אחת וממחזרים את החיבור.</p>
+<p>חיבור נסגר בדרך כלל בנימוס, עם <code>FIN</code> ו-<code>ACK</code>. יש גם סיום גס, <code>RST</code>, שטורק את הדלת. אתה רואה אותו בתור <em>connection reset by peer</em>.</p>
+<p>ומכאן מגיעים שני ה-tickets שלנו:</p>
+<blockquote>💡 השגיאה <strong>connection refused</strong> אומרת שחזר RST: המכונה למעלה, ואף אחד לא מאזין על ה-port הזה. השגיאה <strong>connection timed out</strong> אומרת ששום דבר לא חזר, בדרך כלל כי firewall זרק את ה-SYN שלך בשקט. ההודעות נראות דומות, והבאגים שונים לגמרי.</blockquote>
+<p>כל הטקס הזה קונה לנו אמינות. האם תמיד נרצה לשלם עליה?</p>`
       }
     },
     {
-      h: { en: "TCP vs UDP", he: "TCP מול UDP" },
+      h: { en: "When late is worse than lost: TCP vs UDP", he: "כשאיחור גרוע מאובדן: TCP מול UDP" },
       body: {
-        en: `<table>
+        en: `<p>Think about a video call. If a frame gets lost and arrives again a second later, there is nothing to do with it, because the conversation has moved on. Now think about a bank transfer: there you want every byte, in the right order, even if it takes longer.</p>
+<p>These two needs are the difference between TCP and UDP:</p>
+<table>
 <tr><th></th><th>TCP</th><th>UDP</th></tr>
 <tr><td>Connection</td><td>Handshake first</td><td>Just send</td></tr>
 <tr><td>Delivery</td><td>Reliable, ordered</td><td>Best effort, may drop/reorder</td></tr>
 <tr><td>Overhead</td><td>20+ byte header, ACKs</td><td>8 byte header</td></tr>
 <tr><td>Used by</td><td>HTTP/1.1, HTTP/2, SSH, Postgres</td><td>DNS, video calls, gaming, QUIC/HTTP/3</td></tr>
 </table>
-<p>UDP isn't "worse", it's "less opinionated". For a live video call, a frame that arrives late is useless, so retransmitting it is pointless. For a bank transfer you want every byte, in order. Modern protocols like <strong>QUIC</strong> build their own reliability on top of UDP so they can innovate without waiting for every OS kernel and middlebox to update TCP.</p>
-<p>DNS uses UDP port 53 for normal queries and falls back to TCP 53 for big responses (and zone transfers). So "allow UDP 53 only" in a firewall is a classic half-broken setup.</p>`,
-        he: `<table>
+<p>UDP isn't a worse TCP. It simply makes fewer decisions for you: it sends, and whatever should happen after a loss is the application's business. Modern protocols use exactly this freedom. <strong>QUIC</strong>, which HTTP/3 runs on, builds its own reliability on top of UDP. That way it can improve without waiting for every OS kernel and every middlebox in the world to update TCP.</p>
+<p>One protocol uses both, and it catches many people. DNS sends normal queries over UDP port 53, but it moves to TCP 53 for big responses and for zone transfers. A firewall rule that says "allow UDP 53 only" therefore creates a system that half works: most names resolve, and a few fail for no visible reason.</p>`,
+        he: `<p>תחשוב על שיחת וידאו. אם frame הולך לאיבוד ומגיע שוב אחרי שנייה, אין מה לעשות איתו, כי השיחה כבר התקדמה. עכשיו תחשוב על העברה בנקאית: שם אתה רוצה כל בייט, בסדר הנכון, גם אם זה לוקח יותר זמן.</p>
+<p>שני הצרכים האלה הם ההבדל בין TCP ל-UDP:</p>
+<table>
 <tr><th></th><th>TCP</th><th>UDP</th></tr>
 <tr><td>חיבור</td><td>קודם handshake</td><td>פשוט שולחים</td></tr>
 <tr><td>אמינות</td><td>אמין ובסדר הנכון</td><td>best effort, יכול ללכת לאיבוד או להתבלגן</td></tr>
 <tr><td>Overhead</td><td>header של 20+ בייט, ACKs</td><td>header של 8 בייט</td></tr>
 <tr><td>מי משתמש</td><td>HTTP/1.1, HTTP/2, SSH, Postgres</td><td>DNS, שיחות וידאו, גיימינג, QUIC/HTTP/3</td></tr>
 </table>
-<p>UDP הוא לא "גרוע יותר", הוא פשוט "פחות דעתן". בשיחת וידאו, frame שמגיע באיחור לא שווה כלום, אז אין טעם לשלוח אותו שוב. בהעברה בנקאית אתה רוצה כל בייט, בסדר. פרוטוקולים מודרניים כמו <strong>QUIC</strong> בונים אמינות משלהם מעל UDP כדי לחדש בלי לחכות שכל kernel וכל middlebox בעולם יעדכנו את TCP.</p>
-<p>DNS משתמש ב-UDP port 53 לשאילתות רגילות ועובר ל-TCP 53 לתשובות גדולות (וגם ל-zone transfers). אז "לפתוח רק UDP 53" ב-firewall זה setup קלאסי שעובד רק חצי.</p>`
+<p>UDP הוא לא גרסה גרועה של TCP. הוא פשוט מחליט פחות בשבילך: הוא שולח, ומה שקורה אחרי אובדן הוא כבר עניין של האפליקציה. פרוטוקולים מודרניים מנצלים בדיוק את החופש הזה. <strong>QUIC</strong>, הבסיס של HTTP/3, בונה אמינות משלו מעל UDP. כך הוא יכול להשתפר בלי לחכות שכל kernel וכל middlebox בעולם יעדכנו את TCP.</p>
+<p>יש פרוטוקול אחד שמשתמש בשניהם, והוא מפיל הרבה אנשים. DNS שולח שאילתות רגילות ב-UDP port 53, אבל עובר ל-TCP 53 בתשובות גדולות וב-zone transfers. לכן חוק firewall שאומר "לפתוח רק UDP 53" יוצר מערכת שעובדת חצי: רוב השמות נפתרים, וכמה נכשלים בלי סיבה נראית לעין.</p>`
       }
     },
     {
-      h: { en: "Encapsulation: envelope in envelope", he: "Encapsulation: מעטפה בתוך מעטפה" },
+      h: { en: "Envelopes inside envelopes, and back to the tickets", he: "מעטפה בתוך מעטפה, וחזרה ל-tickets" },
       body: {
-        en: `<p>When your app sends <code>GET /</code>, each layer adds a header on the way down and the receiver strips them on the way up. On standard Ethernet the max payload (<strong>MTU</strong>) is 1500 bytes; minus 20 bytes IP and 20 bytes TCP leaves an <strong>MSS</strong> of 1460 bytes of actual data per packet.</p>
-<p>Tunnels (VPN, VXLAN in Kubernetes overlays, GRE) add <em>another</em> outer envelope, which eats into that 1500. If something in the path drops the "too big" ICMP messages, large packets vanish while small ones (like the TCP handshake) work fine. Symptom: SSH connects but hangs when you run <code>ls</code> on a big directory, or HTTPS hangs after the handshake.</p>
-<blockquote>⚠️ Production tip: "small requests work, big responses hang" across a VPN or overlay network is almost always an MTU problem. Test with <code>ping -M do -s 1472 host</code> (Linux) and step the size down until it passes.</blockquote>`,
-        he: `<p>כשהאפליקציה שולחת <code>GET /</code>, כל שכבה מוסיפה header בדרך למטה, והצד המקבל מקלף אותם בדרך למעלה. ב-Ethernet רגיל ה-payload המקסימלי (<strong>MTU</strong>) הוא 1500 בייט; פחות 20 בייט IP ו-20 בייט TCP נשאר <strong>MSS</strong> של 1460 בייט מידע אמיתי לכל packet.</p>
-<p>Tunnels (VPN, VXLAN ב-overlay של Kubernetes, GRE) מוסיפים <em>עוד</em> מעטפה חיצונית, שאוכלת מתוך ה-1500. אם משהו בדרך זורק את הודעות ה-ICMP של "too big", packets גדולים נעלמים בזמן שקטנים (כמו ה-handshake) עוברים. הסימפטום: SSH מתחבר אבל נתקע כשמריצים <code>ls</code> על תיקייה גדולה, או HTTPS נתקע אחרי ה-handshake.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "בקשות קטנות עובדות, תשובות גדולות נתקעות" דרך VPN או overlay זה כמעט תמיד בעיית MTU. בדוק עם <code>ping -M do -s 1472 host</code> (בלינוקס) והורד את הגודל עד שזה עובר.</blockquote>`
+        en: `<p>We have met the layers one by one. Now let's put them together and watch a request go out. Your app sends <code>GET /</code>. TCP puts it in an envelope with ports, IP puts that in an envelope with addresses, and Ethernet adds one with MACs. The receiver opens them in the opposite order. This is called <strong>encapsulation</strong>.</p>
+<p>Envelopes take up space, and the space is limited. On standard Ethernet, the largest payload of one frame (the <strong>MTU</strong>) is 1500 bytes. Subtract 20 bytes for IP and 20 for TCP, and 1460 bytes of real data remain in each packet. That number is the <strong>MSS</strong>.</p>
+<p>Tunnels, such as a VPN, GRE or the VXLAN overlays of Kubernetes, wrap everything in <em>another</em> envelope, which also has to fit into the 1500. When a packet becomes too big, a router along the way should report it with an ICMP message. If something drops that message, the sender never finds out, and the result is strange: small packets pass and large ones vanish. SSH connects and then hangs when you run <code>ls</code> on a big directory. HTTPS hangs right after the handshake.</p>
+<blockquote>⚠️ "Small requests work, big responses hang" across a VPN or an overlay is almost always an MTU problem. On Linux, test it with <code>ping -M do -s 1472 host</code>. With the ping and IP headers, that makes exactly 1500 bytes, and it isn't allowed to be split. Lower the size until it passes, and you've found the real limit.</blockquote>
+<p>Let's return to the two tickets. A refusal is an answer from layer 4 of a living host, so you go and check whether the program is running and on which port. Silence means the packet disappeared on the way, so you check firewalls and routes. A hang after a good start hints at the size of the envelope. The map did most of the work before you ran anything.</p>
+<p>What to remember: L2 is a MAC and the next hop, L3 is an IP and the final machine, L4 is a port and the program, L7 is the meaning. From here, continue to <a href="#/lesson/net-ip-cidr">IP addresses and CIDR math</a> to understand layer 3 properly, or go to <a href="#/lesson/net-troubleshooting">the troubleshooting toolkit</a> to turn this map into commands.</p>`,
+        he: `<p>הכרנו את השכבות אחת אחת. עכשיו נחבר אותן ונראה בקשה יוצאת לדרך. האפליקציה שולחת <code>GET /</code>. שכבת TCP שמה אותה במעטפה עם ports, שכבת IP שמה את זה במעטפה עם כתובות, ו-Ethernet מוסיף מעטפה עם כתובות MAC. הצד המקבל פותח אותן בסדר ההפוך. לזה קוראים <strong>encapsulation</strong>.</p>
+<p>מעטפות תופסות מקום, והמקום מוגבל. ב-Ethernet רגיל ה-payload הגדול ביותר של frame אחד (ה-<strong>MTU</strong>) הוא 1500 בייט. מורידים 20 בייט ל-IP ועוד 20 ל-TCP, ונשארים 1460 בייט של מידע אמיתי בכל packet. למספר הזה קוראים <strong>MSS</strong>.</p>
+<p>tunnels, כמו VPN, GRE או VXLAN ב-overlay של Kubernetes, עוטפים את הכול ב<em>עוד</em> מעטפה, שגם היא צריכה להיכנס בתוך ה-1500. כש-packet נעשה גדול מדי, router בדרך אמור לדווח על כך בהודעת ICMP. אם משהו זורק את ההודעה הזו, השולח לא יודע כלום, והתוצאה מוזרה: packets קטנים עוברים וגדולים נעלמים. SSH מתחבר ואז נתקע כשמריצים <code>ls</code> על תיקייה גדולה. HTTPS נתקע מיד אחרי ה-handshake.</p>
+<blockquote>⚠️ "בקשות קטנות עובדות, תשובות גדולות נתקעות" דרך VPN או overlay זה כמעט תמיד בעיית MTU. בלינוקס בודקים עם <code>ping -M do -s 1472 host</code>. יחד עם ה-headers של ping ושל IP זה יוצא בדיוק 1500 בייט, ואסור לפצל אותם. הורד את הגודל עד שזה עובר, ומצאת את הגבול האמיתי.</blockquote>
+<p>נחזור לשני ה-tickets. סירוב הוא תשובה משכבה 4 של מכונה חיה, ולכן בודקים אם התוכנה רצה ועל איזה port. שתיקה אומרת שה-packet נעלם בדרך, ולכן בודקים firewalls ו-routes. תקיעה אחרי התחלה טובה רומזת על גודל המעטפה. המפה עשתה את רוב העבודה עוד לפני שהרצת משהו.</p>
+<p>מה לזכור: L2 זה MAC והתחנה הבאה, L3 זה IP והמכונה בקצה, L4 זה port והתוכנה, ו-L7 זה המשמעות. מכאן המשך אל <a href="#/lesson/net-ip-cidr">כתובות IP וחשבון CIDR</a> כדי להבין לעומק את שכבה 3, או אל <a href="#/lesson/net-troubleshooting">ארגז הכלים לדיבאג רשת</a> כדי להפוך את המפה לפקודות.</p>`
       }
     }
   ],
@@ -197,11 +227,17 @@ window.INFRA.lessons.push({
   order: 2,
   icon: "🔢",
   level: 1,
-  minutes: 10,
+  minutes: 14,
   title: { en: "IP addresses & CIDR math", he: "כתובות IP וחשבון CIDR" },
   tldr: {
     en: "A CIDR like 10.0.1.0/24 means 'the first 24 bits are fixed, the rest are yours': 2^(32-24) = 256 addresses, minus 5 that AWS keeps for itself.",
     he: "CIDR כמו 10.0.1.0/24 אומר 'ה-24 ביטים הראשונים קבועים, השאר שלך': 2^(32-24) = 256 כתובות, פחות 5 ש-AWS שומר לעצמו."
+  },
+  intro: {
+    en: `<p>You are creating your first real VPC. The form, or the Terraform module, asks for one small thing: <code>cidr_block</code>. The example in the documentation says <code>10.0.0.0/16</code>, so your hand is already on the paste shortcut.</p>
+<p>Stop for a moment, because this is one of the few fields in the cloud that is very hard to change later. A year from now, it will decide whether two of your networks can be connected and whether your cluster has room to grow. After this lesson you'll be able to read any CIDR, calculate its size in your head, and fill in that field with a choice you won't regret.</p>`,
+    he: `<p>אתה מקים את ה-VPC האמיתי הראשון שלך. הטופס, או ה-module של Terraform, מבקש דבר קטן אחד: <code>cidr_block</code>. בדוגמה בתיעוד כתוב <code>10.0.0.0/16</code>, והיד כבר על קיצור המקלדת של paste.</p>
+<p>עצור רגע, כי זה אחד השדות הבודדים בענן שקשה מאוד לשנות אחר כך. בעוד שנה הוא יקבע אם אפשר לחבר שתי רשתות שלך, ואם ל-cluster יש לאן לגדול. אחרי השיעור הזה תדע לקרוא כל CIDR, לחשב את הגודל שלו בראש, ולמלא את השדה הזה בבחירה שלא תתחרט עליה.</p>`
   },
   analogy: {
     en: "An IP address is a phone number. The /prefix is how many leading digits are the area code: a /16 is a whole city, a /24 is a single street, a /32 is one house. Splitting a /16 into /24s is like zoning a city into streets - and once houses are built, re-zoning is painful.",
@@ -209,32 +245,38 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "IPv4 in one paragraph", he: "IPv4 בפסקה אחת" },
+      h: { en: "What's inside an IPv4 address?", he: "מה יש בתוך כתובת IPv4?" },
       body: {
-        en: `<p>An IPv4 address is 32 bits, written as four octets: <code>10.0.1.7</code> = <code>00001010.00000000.00000001.00000111</code>. That's ~4.3 billion addresses total, which ran out years ago - so the world survives on <strong>private ranges + NAT</strong>.</p>
-<p>The private ranges (RFC 1918) are never routed on the public Internet, so everyone can reuse them:</p>
+        en: `<p>An IPv4 address looks like four numbers, but to a computer it is one row of 32 bits. We only split it into four groups of eight (octets) so that people can read it. <code>10.0.1.7</code> is really <code>00001010.00000000.00000001.00000111</code>. Keep this picture in mind, because all the CIDR math is about where we cut this row.</p>
+<p>32 bits give about 4.3 billion addresses. That sounded like plenty once, but they ran out years ago. The world gets by thanks to a trick: <strong>private ranges plus NAT</strong>. Three ranges, defined in RFC 1918, are never routed on the public Internet. Because nobody outside can see them, everybody can use the same ones at the same time:</p>
 <table>
 <tr><th>Range</th><th>CIDR</th><th>Size</th><th>Typical use</th></tr>
 <tr><td>10.0.0.0 - 10.255.255.255</td><td>10.0.0.0/8</td><td>16.7M</td><td>Cloud VPCs, big corp networks</td></tr>
 <tr><td>172.16.0.0 - 172.31.255.255</td><td>172.16.0.0/12</td><td>1M</td><td>Docker default bridges (172.17.x)</td></tr>
 <tr><td>192.168.0.0 - 192.168.255.255</td><td>192.168.0.0/16</td><td>65K</td><td>Home routers</td></tr>
 </table>
-<p>Other special ones worth recognizing: <code>127.0.0.0/8</code> loopback, <code>169.254.0.0/16</code> link-local (and <code>169.254.169.254</code> is the cloud metadata service!), <code>100.64.0.0/10</code> carrier-grade NAT.</p>`,
-        he: `<p>כתובת IPv4 היא 32 ביט, שנכתבים כארבעה octets: <code>10.0.1.7</code> = <code>00001010.00000000.00000001.00000111</code>. זה בערך 4.3 מיליארד כתובות בסך הכל, שנגמרו לפני שנים - אז העולם שורד על <strong>טווחים פרטיים + NAT</strong>.</p>
-<p>הטווחים הפרטיים (RFC 1918) לא מנותבים באינטרנט הציבורי, אז כולם יכולים להשתמש בהם שוב ושוב:</p>
+<p>You have probably seen all three already: the last one at home, the middle one in Docker, and the first one at work.</p>
+<p>A few more addresses are worth recognizing when they show up in a log. <code>127.0.0.0/8</code> is loopback, the machine talking to itself. <code>169.254.0.0/16</code> is link-local, and one address inside it, <code>169.254.169.254</code>, is the cloud metadata service that gives a machine information about itself. <code>100.64.0.0/10</code> belongs to carrier-grade NAT, where the Internet provider shares public addresses between customers.</p>
+<p>All these ranges are written with a slash and a number. What does that number say?</p>`,
+        he: `<p>כתובת IPv4 נראית כמו ארבעה מספרים, אבל בשביל המחשב היא שורה אחת של 32 ביט. מחלקים אותה לארבע קבוצות של שמונה (octets) רק כדי שבני אדם יוכלו לקרוא. הכתובת <code>10.0.1.7</code> היא בעצם <code>00001010.00000000.00000001.00000111</code>. שמור את התמונה הזו בראש, כי כל החשבון של CIDR הוא השאלה איפה חותכים את השורה.</p>
+<p>32 ביט נותנים בערך 4.3 מיליארד כתובות. פעם זה נשמע המון, אבל הן נגמרו כבר לפני שנים. העולם מסתדר בזכות טריק: <strong>טווחים פרטיים ועוד NAT</strong>. שלושה טווחים, שמוגדרים ב-RFC 1918, לא מנותבים אף פעם באינטרנט הציבורי. אף אחד בחוץ לא רואה אותם, ולכן כולם יכולים להשתמש באותם טווחים בו זמנית:</p>
 <table>
 <tr><th>טווח</th><th>CIDR</th><th>גודל</th><th>שימוש נפוץ</th></tr>
 <tr><td>10.0.0.0 - 10.255.255.255</td><td>10.0.0.0/8</td><td>16.7M</td><td>VPCs בענן, רשתות ארגוניות גדולות</td></tr>
 <tr><td>172.16.0.0 - 172.31.255.255</td><td>172.16.0.0/12</td><td>1M</td><td>ה-bridge הדיפולטי של Docker (172.17.x)</td></tr>
 <tr><td>192.168.0.0 - 192.168.255.255</td><td>192.168.0.0/16</td><td>65K</td><td>ראוטרים ביתיים</td></tr>
 </table>
-<p>עוד כתובות מיוחדות ששווה לזהות: <code>127.0.0.0/8</code> loopback, <code>169.254.0.0/16</code> link-local (ו-<code>169.254.169.254</code> הוא שירות ה-metadata של הענן!), <code>100.64.0.0/10</code> carrier-grade NAT.</p>`
+<p>כנראה כבר ראית את שלושתם: את האחרון בבית, את האמצעי ב-Docker, ואת הראשון בעבודה.</p>
+<p>יש עוד כמה כתובות שכדאי לזהות כשהן מופיעות בלוג. <code>127.0.0.0/8</code> הוא loopback, המכונה שמדברת עם עצמה. <code>169.254.0.0/16</code> הוא link-local, וכתובת אחת בתוכו, <code>169.254.169.254</code>, היא שירות ה-metadata של הענן, שמספר למכונה פרטים על עצמה. <code>100.64.0.0/10</code> שייך ל-carrier-grade NAT, שבו ספק האינטרנט מחלק כתובות ציבוריות בין כמה לקוחות.</p>
+<p>כל הטווחים האלה כתובים עם לוכסן ומספר. מה המספר הזה אומר?</p>`
       }
     },
     {
-      h: { en: "CIDR math you can do in your head", he: "חשבון CIDR שאפשר לעשות בראש" },
+      h: { en: "The number after the slash", he: "המספר שאחרי הלוכסן" },
       body: {
-        en: `<p>The number after the slash is how many bits are the <em>network</em> part. The rest are host bits: <strong>addresses = 2^(32 - prefix)</strong>. Every +1 on the prefix halves the size.</p>
+        en: `<p>Go back to the row of 32 bits. The number after the slash says how many bits, from the left, are fixed. They are the <em>network</em> part, the same for everybody in the block. The bits that remain are yours to hand out to hosts. This gives us the only formula in this lesson: <strong>addresses = 2^(32 - prefix)</strong>.</p>
+<p>Try it on <code>10.0.1.0/24</code> before you read on. 32 minus 24 leaves 8 bits, and 2^8 is 256 addresses. From here you can move in steps: every +1 on the prefix halves the size, every -1 doubles it. So a bigger number after the slash means a <em>smaller</em> network, which confuses everyone at first.</p>
+<p>In daily work you'll meet the same few sizes again and again:</p>
 <table>
 <tr><th>Prefix</th><th>Addresses</th><th>AWS usable</th><th>Mental picture</th></tr>
 <tr><td>/16</td><td>65,536</td><td>65,531</td><td>A whole VPC (10.0.x.x)</td></tr>
@@ -243,9 +285,12 @@ window.INFRA.lessons.push({
 <tr><td>/28</td><td>16</td><td>11</td><td>Smallest AWS subnet</td></tr>
 <tr><td>/32</td><td>1</td><td>-</td><td>Exactly one host (great in firewall rules)</td></tr>
 </table>
-<p><strong>Why 5 reserved in AWS?</strong> In <code>10.0.1.0/24</code>: <code>.0</code> network address, <code>.1</code> VPC router, <code>.2</code> DNS resolver, <code>.3</code> reserved for future use, <code>.255</code> broadcast. Azure also reserves 5, GCP reserves 4.</p>
-<p>Alignment matters: a block must start on a multiple of its own size, so a /24 ends in <code>.0</code> and a /26 starts on a multiple of 64 (<code>.0, .64, .128, .192</code>). <code>10.0.1.10/26</code> isn't a valid network start - the network is actually <code>10.0.1.0/26</code>.</p>`,
-        he: `<p>המספר אחרי הלוכסן הוא כמה ביטים שייכים לחלק ה-<em>network</em>. השאר הם ביטים של hosts: <strong>כתובות = 2^(32 - prefix)</strong>. כל +1 ב-prefix חוצה את הגודל.</p>
+<p>Why is the "AWS usable" column always smaller by five? Because AWS keeps five addresses in every subnet. In <code>10.0.1.0/24</code> they are <code>.0</code> (the network address), <code>.1</code> (the VPC router), <code>.2</code> (the DNS resolver), <code>.3</code> (reserved for the future) and <code>.255</code> (broadcast). Azure also reserves 5, and GCP reserves 4. In a big subnet you won't notice. In a /28 it's almost a third.</p>
+<p>One more rule saves a lot of confusing errors: a block must start at a multiple of its own size. A /24 therefore ends in <code>.0</code>, and a /26, which holds 64 addresses, can start only at <code>.0, .64, .128, .192</code>. If you write <code>10.0.1.10/26</code>, you have named an address in the middle of a block. The network itself is <code>10.0.1.0/26</code>.</p>
+<p>Now that a CIDR is just a size and a starting point, we can plan a whole network.</p>`,
+        he: `<p>נחזור לשורה של 32 הביטים. המספר שאחרי הלוכסן אומר כמה ביטים משמאל הם קבועים. זה החלק של ה-<em>network</em>, והוא זהה לכל מי שנמצא בבלוק. הביטים שנשארים הם שלך, לחלק ל-hosts. מכאן מגיעה הנוסחה היחידה בשיעור: מספר הכתובות הוא <code>2^(32 - prefix)</code>.</p>
+<p>נסה על <code>10.0.1.0/24</code> לפני שאתה ממשיך לקרוא. 32 פחות 24 משאיר 8 ביטים, ו-<code>2^8</code> הם 256 כתובות. מכאן אפשר להתקדם בצעדים: כל <code>+1</code> ב-prefix חוצה את הגודל, וכל <code>-1</code> מכפיל אותו. כלומר מספר גדול יותר אחרי הלוכסן הוא רשת <em>קטנה</em> יותר, וזה מבלבל את כולם בהתחלה.</p>
+<p>בעבודה היומיומית תפגוש שוב ושוב את אותם גדלים:</p>
 <table>
 <tr><th>Prefix</th><th>כתובות</th><th>שמישות ב-AWS</th><th>תמונה בראש</th></tr>
 <tr><td>/16</td><td>65,536</td><td>65,531</td><td>VPC שלם (10.0.x.x)</td></tr>
@@ -254,14 +299,15 @@ window.INFRA.lessons.push({
 <tr><td>/28</td><td>16</td><td>11</td><td>ה-subnet הכי קטן ב-AWS</td></tr>
 <tr><td>/32</td><td>1</td><td>-</td><td>בדיוק מכונה אחת (מעולה בחוקי firewall)</td></tr>
 </table>
-<p><strong>למה 5 שמורות ב-AWS?</strong> ב-<code>10.0.1.0/24</code>: <code>.0</code> כתובת הרשת, <code>.1</code> ה-router של ה-VPC, <code>.2</code> ה-DNS resolver, <code>.3</code> שמורה לעתיד, <code>.255</code> broadcast. גם Azure שומר 5, GCP שומר 4.</p>
-<p>יישור חשוב: /26 חייב להתחיל בכפולה של 64 (<code>.0, .64, .128, .192</code>). <code>10.0.1.10/26</code> הוא לא תחילת רשת חוקית - הרשת היא בעצם <code>10.0.1.0/26</code>.</p>`
+<p>למה העמודה של AWS תמיד קטנה בחמש? כי AWS שומר לעצמו חמש כתובות בכל subnet. ב-<code>10.0.1.0/24</code> אלה <code>.0</code> (כתובת הרשת), <code>.1</code> (ה-router של ה-VPC), <code>.2</code> (ה-DNS resolver), <code>.3</code> (שמורה לעתיד) ו-<code>.255</code> (broadcast). גם Azure שומר 5, ו-GCP שומר 4. ב-subnet גדול לא תרגיש את זה. ב-<code>/28</code> זה כמעט שליש.</p>
+<p>עוד כלל אחד חוסך הרבה שגיאות מבלבלות: בלוק חייב להתחיל בכפולה של הגודל שלו. לכן <code>/24</code> נגמר ב-<code>.0</code>, ו-<code>/26</code>, שיש בו 64 כתובות, יכול להתחיל רק ב-<code>.0, .64, .128, .192</code>. אם כתבת <code>10.0.1.10/26</code>, נתת כתובת באמצע הבלוק. הרשת עצמה היא <code>10.0.1.0/26</code>.</p>
+<p>עכשיו, כש-CIDR הוא רק גודל ונקודת התחלה, אפשר לתכנן רשת שלמה.</p>`
       }
     },
     {
-      h: { en: "Subnetting a VPC without regret", he: "לחלק VPC ל-subnets בלי להתחרט" },
+      h: { en: "Dividing a VPC without regret", he: "לחלק VPC בלי להתחרט" },
       body: {
-        en: `<p>A typical layout: VPC <code>10.20.0.0/16</code>, 3 Availability Zones, public and private subnets per AZ:</p>
+        en: `<p>Let's fill in the field from the opening. We'll take <code>10.20.0.0/16</code> and divide it between 3 Availability Zones, with one public and one private subnet in each. Notice how different the sizes are:</p>
 <pre>10.20.0.0/16   VPC (65,536)
   10.20.0.0/24     public-a    (LBs, NAT GW)
   10.20.1.0/24     public-b
@@ -270,9 +316,10 @@ window.INFRA.lessons.push({
   10.20.64.0/19    private-b
   10.20.96.0/19    private-c
   10.20.128.0/17   spare - future you says thanks</pre>
-<p>Rules of thumb: public subnets can be small (only LBs and NAT live there); private subnets should be big, especially with EKS where every Pod gets a VPC IP by default. Leave free space. And <strong>never overlap</strong> CIDRs with other VPCs, the office network, or partner networks - overlapping ranges can't be peered or routed, and renumbering a live VPC is a multi-quarter project.</p>
-<blockquote>💡 Real world: teams pick 10.0.0.0/16 for every VPC "because it's the default", then a year later need peering between them. Keep a simple IPAM spreadsheet (or AWS VPC IPAM) from day one.</blockquote>`,
-        he: `<p>Layout טיפוסי: VPC <code>10.20.0.0/16</code>, שלושה Availability Zones, subnet ציבורי ופרטי לכל AZ:</p>
+<p>The public subnets are small, because only load balancers and NAT Gateways live there. The private ones are 32 times bigger. That isn't a luxury: on EKS, by default, every Pod takes a real IP from the VPC, so the subnet has to hold all the Pods and not only the machines. And half of the network is left empty on purpose. You can always add a subnet in free space, but you can't stretch a subnet that is already surrounded.</p>
+<p>The most important rule isn't visible in the drawing: <strong>never overlap</strong> with another network that you may want to reach one day, such as other VPCs, the office or a partner. When both sides own <code>10.0.1.7</code>, a router has no way to know which one you meant, so overlapping networks can't be peered or routed to each other. The way out is renumbering, and in a live VPC that is a project of several quarters.</p>
+<blockquote>💡 This is why pasting the default is a trap. Teams choose 10.0.0.0/16 for every VPC "because it's the default", and a year later they need peering between them. Keep a simple IPAM spreadsheet, or use AWS VPC IPAM, from day one.</blockquote>`,
+        he: `<p>בוא נמלא את השדה מהפתיחה. ניקח את <code>10.20.0.0/16</code> ונחלק אותו בין 3 Availability Zones, עם subnet ציבורי אחד ופרטי אחד בכל אחד. שים לב כמה הגדלים שונים:</p>
 <pre>10.20.0.0/16   VPC (65,536)
   10.20.0.0/24     public-a    (LBs, NAT GW)
   10.20.1.0/24     public-b
@@ -281,19 +328,24 @@ window.INFRA.lessons.push({
   10.20.64.0/19    private-b
   10.20.96.0/19    private-c
   10.20.128.0/17   רזרבה - אתה של העתיד יגיד תודה</pre>
-<p>כללי אצבע: subnets ציבוריים יכולים להיות קטנים (רק LBs ו-NAT גרים שם); subnets פרטיים צריכים להיות גדולים, במיוחד עם EKS שבו כל Pod מקבל IP מה-VPC כברירת מחדל. תשאיר מקום פנוי. ו-<strong>אף פעם לא לחפוף</strong> CIDRs עם VPCs אחרים, רשת המשרד או רשתות של שותפים - טווחים חופפים אי אפשר לחבר ב-peering או לנתב, ו-renumbering של VPC חי זה פרויקט של כמה רבעונים.</p>
-<blockquote>💡 מהשטח: צוותים בוחרים 10.0.0.0/16 לכל VPC "כי זה הדיפולט", ושנה אחרי צריכים peering ביניהם. תחזיק טבלת IPAM פשוטה (או AWS VPC IPAM) מהיום הראשון.</blockquote>`
+<p>ה-subnets הציבוריים קטנים, כי גרים שם רק load balancers ו-NAT Gateways. הפרטיים גדולים פי 32. זה לא מותרות: ב-EKS, כברירת מחדל, כל Pod לוקח IP אמיתי מה-VPC, ולכן ה-subnet צריך להכיל את כל ה-Pods ולא רק את המכונות. וחצי מהרשת נשאר ריק בכוונה. תמיד אפשר להוסיף subnet בשטח פנוי, אבל אי אפשר למתוח subnet שכבר מוקף בשכנים.</p>
+<p>הכלל החשוב ביותר לא נראה בציור: <strong>אף פעם לא לחפוף</strong> לרשת אחרת שאולי תרצה להגיע אליה יום אחד, כמו VPCs אחרים, המשרד או שותף. כששני הצדדים מחזיקים את <code>10.0.1.7</code>, ל-router אין דרך לדעת לאיזה מהם התכוונת, ולכן אי אפשר לחבר ב-peering או לנתב בין רשתות חופפות. הדרך החוצה היא renumbering, וב-VPC חי זה פרויקט של כמה רבעונים.</p>
+<blockquote>💡 בגלל זה ה-paste של ברירת המחדל הוא מלכודת. צוותים בוחרים 10.0.0.0/16 לכל VPC "כי זה הדיפולט", ושנה אחרי הם צריכים peering ביניהם. החזק טבלת IPAM פשוטה, או השתמש ב-AWS VPC IPAM, מהיום הראשון.</blockquote>`
       }
     },
     {
-      h: { en: "IPv6 in brief", he: "IPv6 בקצרה" },
+      h: { en: "IPv6, and what to write in that field", he: "IPv6, ומה לכתוב בשדה הזה" },
       body: {
-        en: `<p>IPv6 addresses are 128 bits, written in hex: <code>2001:db8:abcd:12::1</code> (<code>::</code> compresses a run of zeros). There are so many that NAT is unnecessary - every device can have a globally unique address. The standard subnet size is <strong>/64</strong> (that's 18 quintillion addresses per subnet, yes really), and AWS hands a VPC a /56.</p>
-<p>Two consequences devs trip on: (1) "private by being NATted" no longer exists, so security comes from firewalls and routing (AWS uses an <em>egress-only Internet Gateway</em> for outbound-only IPv6). (2) Your code must handle addresses with colons: <code>http://[2001:db8::1]:8080/</code> needs brackets, and naive <code>host.split(":")</code> parsing breaks.</p>
-<p>Many clouds now charge for public IPv4 addresses (AWS: about $0.005/hour each, ~$3.6/month), which is finally pushing IPv6 adoption in real infra.</p>`,
-        he: `<p>כתובות IPv6 הן 128 ביט, בכתיבה הקסדצימלית: <code>2001:db8:abcd:12::1</code> (<code>::</code> מכווץ רצף של אפסים). יש כל כך הרבה שאין צורך ב-NAT - כל מכשיר יכול לקבל כתובת ייחודית גלובלית. גודל ה-subnet הסטנדרטי הוא <strong>/64</strong> (18 קווינטיליון כתובות ל-subnet, כן באמת), ו-AWS נותן ל-VPC טווח /56.</p>
-<p>שתי השלכות שמפתחים נופלים עליהן: (1) "פרטי כי הוא מאחורי NAT" כבר לא קיים, אז האבטחה באה מ-firewalls ו-routing (ב-AWS יש <em>egress-only Internet Gateway</em> ל-IPv6 יוצא בלבד). (2) הקוד חייב להתמודד עם כתובות עם נקודתיים: <code>http://[2001:db8::1]:8080/</code> צריך סוגריים מרובעים, ופרסור תמים של <code>host.split(":")</code> נשבר.</p>
-<p>הרבה עננים גובים היום כסף על כתובות IPv4 ציבוריות (ב-AWS בערך $0.005 לשעה לכתובת, כ-$3.6 לחודש), וזה סוף סוף דוחף אימוץ של IPv6 בתשתיות אמיתיות.</p>`
+        en: `<p>All this careful counting exists because IPv4 is scarce. IPv6 removes the scarcity. Its addresses have 128 bits and are written in hex, for example <code>2001:db8:abcd:12::1</code>, where <code>::</code> stands for a run of zeros. The standard subnet is a <strong>/64</strong>, which holds 18 quintillion addresses, and AWS gives a VPC a whole /56. Every device can have its own global address, so NAT is no longer needed.</p>
+<p>This changes two things for developers. First, "it's private because it's behind NAT" stops being true. Protection has to come from firewalls and routing, and AWS offers an <em>egress-only Internet Gateway</em> for machines that should only go out over IPv6. Second, an address now contains colons. A URL needs brackets, as in <code>http://[2001:db8::1]:8080/</code>, and innocent code such as <code>host.split(":")</code> breaks.</p>
+<p>There is also a reason to care now. Many clouds charge for public IPv4 addresses. On AWS it's about $0.005 per hour each, around $3.6 a month, and that is finally pushing IPv6 into real infrastructure.</p>
+<p>So what do we write in <code>cidr_block</code>? Choose a private range that nobody around you uses, make it large enough to leave half of it empty, write it down where everyone can see, and only then press Enter. If you remember one calculation, let it be 2 to the power of (32 minus the prefix), minus 5 on AWS.</p>
+<p>You now have a block of addresses, but nothing in it can reach the Internet yet. That's the subject of <a href="#/lesson/net-vpc">the VPC lesson</a>. If you wonder how so many private machines share one public address, continue to <a href="#/lesson/net-nat-conntrack">NAT and conntrack</a>.</p>`,
+        he: `<p>כל הספירה הזהירה הזו קיימת כי כתובות IPv4 הן משאב נדיר. IPv6 מבטל את המחסור. הכתובות שלו הן 128 ביט ונכתבות בהקסדצימלי, למשל <code>2001:db8:abcd:12::1</code>, כאשר <code>::</code> מחליף רצף של אפסים. ה-subnet הסטנדרטי הוא <code>/64</code>, עם 18 קווינטיליון כתובות, ו-AWS נותן ל-VPC טווח שלם של <code>/56</code>. כל מכשיר יכול לקבל כתובת גלובלית משלו, ולכן כבר לא צריך NAT.</p>
+<p>למפתחים זה משנה שני דברים. הראשון: "זה פרטי כי זה מאחורי NAT" כבר לא נכון. ההגנה צריכה לבוא מ-firewalls ומ-routing, וב-AWS יש <em>egress-only Internet Gateway</em> למכונות שרק צריכות לצאת החוצה ב-IPv6. השני: עכשיו יש נקודתיים בתוך הכתובת. ב-URL צריך סוגריים מרובעים, כמו <code>http://[2001:db8::1]:8080/</code>, וקוד תמים כמו <code>host.split(":")</code> נשבר.</p>
+<p>יש גם סיבה להתעניין בזה כבר עכשיו. הרבה עננים גובים כסף על כתובות IPv4 ציבוריות. ב-AWS זה בערך $0.005 לשעה לכל כתובת, כ-$3.6 לחודש, וזה סוף סוף דוחף את IPv6 לתוך תשתיות אמיתיות.</p>
+<p>אז מה כותבים ב-<code>cidr_block</code>? בחר טווח פרטי שאף אחד סביבך לא משתמש בו, קח אותו גדול מספיק כדי להשאיר חצי ריק, רשום אותו במקום שכולם רואים, ורק אז לחץ Enter. אם תזכור חישוב אחד, שיהיה זה: 2 בחזקת (32 פחות ה-prefix), ופחות 5 ב-AWS.</p>
+<p>עכשיו יש לך בלוק של כתובות, אבל שום דבר בתוכו עוד לא מגיע לאינטרנט. זה הנושא של <a href="#/lesson/net-vpc">השיעור על VPC</a>. ואם מעניין אותך איך כל כך הרבה מכונות פרטיות חולקות כתובת ציבורית אחת, המשך אל <a href="#/lesson/net-nat-conntrack">NAT ו-conntrack</a>.</p>`
       }
     }
   ],
@@ -389,11 +441,17 @@ window.INFRA.lessons.push({
   order: 3,
   icon: "📖",
   level: 1,
-  minutes: 10,
+  minutes: 14,
   title: { en: "DNS: the Internet's phone book", he: "DNS: ספר הטלפונים של האינטרנט" },
   tldr: {
     en: "DNS turns names into IPs through a chain of servers (stub, recursive, root, TLD, authoritative), and every answer is cached for TTL seconds - which is why DNS changes are slow and why 'it's always DNS'.",
     he: "DNS מתרגם שמות ל-IPs דרך שרשרת שרתים (stub, recursive, root, TLD, authoritative), וכל תשובה נשמרת ב-cache ל-TTL שניות - ולכן שינויי DNS איטיים ולכן 'זה תמיד DNS'."
+  },
+  intro: {
+    en: `<p>Yesterday you moved the company site to a new server and updated the DNS record. On your laptop the new site appears. A colleague at the next desk still sees the old one. A customer writes that the site doesn't open at all. You all typed exactly the same address.</p>
+<p>None of you is imagining it. DNS doesn't keep one answer in one place. It's a chain of servers in which almost everyone remembers what they heard and repeats it for a while. When you know who is in the chain and how long each one remembers, this situation stops being mysterious. By the end of this lesson you'll be able to find where the wrong answer comes from, and to plan the next move so that it doesn't happen.</p>`,
+    he: `<p>אתמול העברת את האתר של החברה לשרת חדש ועדכנת את רשומת ה-DNS. בלפטופ שלך מופיע האתר החדש. בשולחן ליד עדיין רואים את הישן. לקוח כותב שהאתר לא נפתח בכלל. כולכם הקלדתם בדיוק אותה כתובת.</p>
+<p>אף אחד מכם לא מדמיין. DNS לא מחזיק תשובה אחת במקום אחד. זו שרשרת של שרתים, שבה כמעט כל אחד זוכר את מה ששמע וחוזר על זה במשך זמן מה. כשיודעים מי נמצא בשרשרת וכמה זמן כל אחד זוכר, המצב הזה מפסיק להיות מסתורי. בסוף השיעור תדע למצוא מאיפה מגיעה התשובה הלא נכונה, ולתכנן את המעבר הבא כך שזה לא יקרה.</p>`
   },
   analogy: {
     en: "You ask your office receptionist (recursive resolver) for Dana's number. She doesn't know, so she calls the national directory (root), which says 'ask the .com desk' (TLD), which says 'ask example.com's own switchboard' (authoritative), which finally gives the number. The receptionist writes it on a sticky note for the next hour (TTL) - and if Dana changes her number, people keep calling the old one until the sticky note expires.",
@@ -401,32 +459,35 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The resolution path", he: "מסלול ה-resolution" },
+      h: { en: "Who answers when you ask for a name?", he: "מי עונה כשמבקשים שם?" },
       body: {
-        en: `<p>When your code calls <code>getaddrinfo("api.example.com")</code>:</p>
+        en: `<p>A program that wants to connect to a server needs an IP, and all it has is a name. So it calls a function such as <code>getaddrinfo("api.example.com")</code>, and a small journey begins:</p>
 <ol>
-<li><strong>Stub resolver</strong> (in your OS/libc) checks <code>/etc/hosts</code> and local cache, then asks the server in <code>/etc/resolv.conf</code>.</li>
-<li><strong>Recursive resolver</strong> (your ISP, 8.8.8.8, 1.1.1.1, or the VPC resolver at the .2 address) does the legwork. If it has a cached answer, done.</li>
-<li>Otherwise it asks a <strong>root server</strong> (13 named identities a-m, hundreds of anycast instances): "who handles .com?"</li>
-<li>The <strong>TLD server</strong> for .com answers: "example.com is served by ns1.dnsprovider.net".</li>
-<li>The <strong>authoritative server</strong> returns the actual record: <code>api.example.com A 203.0.113.10</code>.</li>
+<li>The <strong>stub resolver</strong>, a small piece of code in your OS or libc, checks <code>/etc/hosts</code> and the local cache. If the answer isn't there, it asks the server that is written in <code>/etc/resolv.conf</code>.</li>
+<li>That server is a <strong>recursive resolver</strong>: the one of your ISP, 8.8.8.8, 1.1.1.1, or the VPC resolver at the .2 address. It does the legwork. If the answer is in its cache, we're done.</li>
+<li>If not, it asks a <strong>root server</strong>: "who handles .com?" The root has 13 named identities, a to m, served by about 2,000 anycast instances.</li>
+<li>The root points to the <strong>TLD server</strong> of .com, which answers: "example.com is served by ns1.dnsprovider.net".</li>
+<li>That one is the <strong>authoritative server</strong>, the only one that holds the real record. It returns <code>api.example.com A 203.0.113.10</code>.</li>
 </ol>
-<p>The recursive resolver caches every step (it rarely needs root again), and returns the answer to your stub. A cold lookup might take 50-200 ms; a cached one is under 1 ms. This is why your first request to a new domain is slower.</p>`,
-        he: `<p>כשהקוד שלך קורא ל-<code>getaddrinfo("api.example.com")</code>:</p>
+<p>Notice that only the last server actually knows the answer. The others know who to ask next. Notice also that your program asked one question and got one answer, while the resolver did all the running around.</p>
+<p>The resolver remembers every step, so it rarely needs the root again. A cold lookup may take 50-200 ms, and a cached one takes less than 1 ms. That's why the first request to a new domain feels slower. It's also why your colleague sees the old site, but before we get to memory, let's see what exactly is being remembered.</p>`,
+        he: `<p>תוכנה שרוצה להתחבר לשרת צריכה IP, וכל מה שיש לה הוא שם. לכן היא קוראת לפונקציה כמו <code>getaddrinfo("api.example.com")</code>, ומתחיל מסע קטן:</p>
 <ol>
-<li>ה-<strong>stub resolver</strong> (ב-OS/libc) בודק את <code>/etc/hosts</code> ואת ה-cache המקומי, ואז שואל את השרת שמוגדר ב-<code>/etc/resolv.conf</code>.</li>
-<li>ה-<strong>recursive resolver</strong> (של ספק האינטרנט, 8.8.8.8, 1.1.1.1, או ה-resolver של ה-VPC בכתובת ה-.2) עושה את העבודה השחורה. אם יש לו תשובה ב-cache, סיימנו.</li>
-<li>אחרת הוא שואל <strong>root server</strong> (13 זהויות בשם a עד m, מאות מופעים ב-anycast): "מי אחראי על .com?"</li>
-<li>שרת ה-<strong>TLD</strong> של .com עונה: "example.com מוגש על ידי ns1.dnsprovider.net".</li>
-<li>השרת ה-<strong>authoritative</strong> מחזיר את הרשומה עצמה: <code>api.example.com A 203.0.113.10</code>.</li>
+<li>ה-<strong>stub resolver</strong>, קטע קוד קטן במערכת ההפעלה או ב-libc, בודק ב-<code>/etc/hosts</code> וב-cache המקומי. אם התשובה לא שם, הוא שואל את השרת שרשום ב-<code>/etc/resolv.conf</code>.</li>
+<li>השרת הזה הוא <strong>recursive resolver</strong>: של ספק האינטרנט שלך, 8.8.8.8, 1.1.1.1, או ה-resolver של ה-VPC, בכתובת <code>.2</code> של הרשת. הוא עושה את כל ההתרוצצות. אם התשובה ב-cache שלו, סיימנו.</li>
+<li>אם לא, הוא שואל <strong>root server</strong>: "מי אחראי על <code>.com</code>?" ל-root יש 13 זהויות, מ-a עד m, ומאחוריהן כ-2,000 מופעים ב-anycast.</li>
+<li>ה-root מפנה לשרת ה-<strong>TLD</strong> של <code>.com</code>, והוא עונה: "example.com מוגש על ידי ns1.dnsprovider.net".</li>
+<li>זה כבר השרת ה-<strong>authoritative</strong>, היחיד שמחזיק את הרשומה האמיתית. הוא מחזיר <code>api.example.com A 203.0.113.10</code>.</li>
 </ol>
-<p>ה-recursive resolver שומר ב-cache כל שלב (הוא כמעט אף פעם לא צריך את ה-root שוב), ומחזיר את התשובה ל-stub. lookup קר יכול לקחת 50-200ms; lookup מה-cache לוקח פחות מ-1ms. בגלל זה הבקשה הראשונה לדומיין חדש איטית יותר.</p>`
+<p>שים לב שרק השרת האחרון באמת יודע את התשובה. האחרים יודעים את מי לשאול הלאה. שים לב גם שהתוכנה שלך שאלה שאלה אחת וקיבלה תשובה אחת, וכל ההתרוצצות נפלה על ה-resolver.</p>
+<p>ה-resolver זוכר כל שלב, ולכן כמעט אף פעם לא צריך את ה-root שוב. lookup קר יכול לקחת 50-200 ms, ו-lookup מה-cache לוקח פחות מ-1 ms. בגלל זה הבקשה הראשונה לדומיין חדש מרגישה איטית יותר. ובגלל זה גם רואים בשולחן ליד את האתר הישן, אבל לפני שנגיע לזיכרון, בוא נראה מה בדיוק זוכרים.</p>`
       }
     },
     {
-      h: { en: "Record types you'll actually use", he: "סוגי רשומות שבאמת תשתמש בהם" },
+      h: { en: "The records you'll actually edit", he: "הרשומות שבאמת תערוך" },
       body: {
-        en: `<table>
+        en: `<p>What the authoritative server holds is a table of records. Each record has a type, and the type says what kind of answer it is. When you open the DNS screen of any provider, these are the ones you'll meet:</p>
+<table>
 <tr><th>Type</th><th>Maps</th><th>Example</th></tr>
 <tr><td>A</td><td>name to IPv4</td><td><code>api.example.com A 203.0.113.10</code></td></tr>
 <tr><td>AAAA</td><td>name to IPv6</td><td><code>api.example.com AAAA 2001:db8::10</code></td></tr>
@@ -435,9 +496,11 @@ window.INFRA.lessons.push({
 <tr><td>TXT</td><td>arbitrary text</td><td>SPF, DKIM, domain verification tokens</td></tr>
 <tr><td>NS</td><td>who is authoritative for a zone</td><td><code>example.com NS ns-123.awsdns-15.com.</code></td></tr>
 </table>
-<p>A <strong>CNAME can't live at the zone apex</strong> (<code>example.com</code> itself) because the apex must also hold NS and SOA records, and a CNAME can't coexist with other records. That's why providers invented <strong>ALIAS/ANAME</strong> records (Route 53 "Alias") that behave like a CNAME but answer with A records.</p>
-<p>Also handy: <strong>SRV</strong> (service + port, used by Kubernetes and SIP), <strong>PTR</strong> (reverse lookup IP to name), <strong>CAA</strong> (which CAs may issue certs for your domain).</p>`,
-        he: `<table>
+<p>A and AAAA are the end of the road: they give an IP. A CNAME says "it's called something else, go and ask about that name". That's convenient when the target isn't yours, for example a cloud load balancer whose IPs change without telling you.</p>
+<p>But a CNAME has a limit that everyone hits once: it <strong>can't live at the zone apex</strong>, that is, on <code>example.com</code> itself. The apex must hold NS and SOA records, and a CNAME isn't allowed to coexist with other records. Providers solved this with their own invention, called <strong>ALIAS</strong> or <strong>ANAME</strong> ("Alias" in Route 53). You configure it like a CNAME, and the outside world receives ordinary A records.</p>
+<p>Three more types will show up sooner or later. <strong>SRV</strong> gives a service together with its port, and is used by Kubernetes and SIP. <strong>PTR</strong> goes backwards, from an IP to a name. <strong>CAA</strong> lists which certificate authorities may issue certificates for your domain, so if a certificate request is refused for no clear reason, look there.</p>`,
+        he: `<p>השרת ה-authoritative מחזיק טבלה של רשומות. לכל רשומה יש סוג, והסוג אומר איזה מין תשובה זו. כשתפתח את מסך ה-DNS של כל ספק, אלה הרשומות שתפגוש:</p>
+<table>
 <tr><th>סוג</th><th>ממפה</th><th>דוגמה</th></tr>
 <tr><td>A</td><td>שם ל-IPv4</td><td><code>api.example.com A 203.0.113.10</code></td></tr>
 <tr><td>AAAA</td><td>שם ל-IPv6</td><td><code>api.example.com AAAA 2001:db8::10</code></td></tr>
@@ -446,40 +509,59 @@ window.INFRA.lessons.push({
 <tr><td>TXT</td><td>טקסט חופשי</td><td>SPF, DKIM, טוקנים לאימות דומיין</td></tr>
 <tr><td>NS</td><td>מי ה-authoritative של ה-zone</td><td><code>example.com NS ns-123.awsdns-15.com.</code></td></tr>
 </table>
-<p><strong>אי אפשר לשים CNAME ב-apex של ה-zone</strong> (<code>example.com</code> עצמו), כי ב-apex חייבות להיות גם רשומות NS ו-SOA, ו-CNAME לא יכול לחיות לצד רשומות אחרות. בגלל זה ספקים המציאו רשומות <strong>ALIAS/ANAME</strong> (ה-"Alias" של Route 53) שמתנהגות כמו CNAME אבל עונות עם רשומות A.</p>
-<p>עוד שימושיות: <strong>SRV</strong> (שירות + port, משמש ב-Kubernetes וב-SIP), <strong>PTR</strong> (reverse lookup מ-IP לשם), <strong>CAA</strong> (אילו CAs מורשים להנפיק תעודות לדומיין שלך).</p>`
+<p>רשומות A ו-AAAA הן סוף הדרך: הן נותנות IP. רשומת CNAME אומרת "קוראים לזה בשם אחר, לך תשאל עליו". זה נוח כשהיעד לא שלך, למשל load balancer בענן שה-IPs שלו משתנים בלי להודיע לך.</p>
+<p>אבל ל-CNAME יש מגבלה שכולם נתקעים בה פעם אחת: <strong>אי אפשר לשים אותו ב-apex של ה-zone</strong>, כלומר על <code>example.com</code> עצמו. ב-apex חייבות להיות רשומות NS ו-SOA, ול-CNAME אסור לחיות לצד רשומות אחרות. הספקים פתרו את זה בהמצאה משלהם, בשם <strong>ALIAS</strong> או <strong>ANAME</strong> (ב-Route 53 זה "Alias"). אתה מגדיר אותה כמו CNAME, והעולם בחוץ מקבל רשומות A רגילות.</p>
+<p>עוד שלושה סוגים יופיעו במוקדם או במאוחר. <strong>SRV</strong> נותן שירות יחד עם ה-port שלו, ומשמש ב-Kubernetes וב-SIP. הסוג <strong>PTR</strong> הולך בכיוון ההפוך, מ-IP לשם. <strong>CAA</strong> מפרט אילו CAs רשאים להנפיק תעודות לדומיין שלך, אז אם בקשה לתעודה נדחית בלי סיבה ברורה, בדוק שם.</p>`
       }
     },
     {
-      h: { en: "TTL, caching, and why it's always DNS", he: "TTL, caching, ולמה זה תמיד DNS" },
+      h: { en: "Why some people still see the old site", he: "למה חלק מהאנשים עדיין רואים את האתר הישן" },
       body: {
-        en: `<p>Every record has a <strong>TTL</strong> in seconds: "you may cache this for 3600 s". Caches exist everywhere - the recursive resolver, the OS (systemd-resolved), the JVM (which historically cached forever!), browsers, and your HTTP client's connection pool which keeps talking to the old IP.</p>
-<p>The migration playbook: <strong>lower the TTL first</strong> (e.g. 86400 to 60) at least one old-TTL period before the change, make the change, verify, then raise the TTL back. Changing the record with a 24 h TTL still in caches means some users hit the old server for a day.</p>
-<p>Negative answers are cached too: if you query a name <em>before</em> creating it, the NXDOMAIN is cached for the SOA's negative TTL. "I created the record but it still doesn't resolve" is often this.</p>
-<blockquote>💡 Real world: in Kubernetes, <code>ndots:5</code> in resolv.conf means a lookup for <code>api.stripe.com</code> first tries <code>api.stripe.com.default.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> and more - several wasted queries per call. Use fully qualified names with a trailing dot or tune ndots for chatty external calls.</blockquote>`,
-        he: `<p>לכל רשומה יש <strong>TTL</strong> בשניות: "מותר לשמור את זה ב-cache ל-3600 שניות". יש caches בכל מקום - ה-recursive resolver, מערכת ההפעלה (systemd-resolved), ה-JVM (שהיסטורית שמר לנצח!), דפדפנים, וה-connection pool של ה-HTTP client שממשיך לדבר עם ה-IP הישן.</p>
-<p>הפלייבוק למיגרציה: <strong>קודם להוריד את ה-TTL</strong> (למשל מ-86400 ל-60) לפחות TTL ישן אחד לפני השינוי, לעשות את השינוי, לוודא, ואז להחזיר את ה-TTL למעלה. לשנות רשומה כשב-caches עדיין יושב TTL של 24 שעות אומר שחלק מהמשתמשים יגיעו לשרת הישן במשך יום.</p>
-<p>גם תשובות שליליות נשמרות ב-cache: אם שאלת על שם <em>לפני</em> שיצרת אותו, ה-NXDOMAIN נשמר לפי ה-negative TTL של ה-SOA. "יצרתי את הרשומה והיא עדיין לא עובדת" זה הרבה פעמים בדיוק זה.</p>
-<blockquote>💡 מהשטח: ב-Kubernetes, <code>ndots:5</code> ב-resolv.conf אומר ש-lookup ל-<code>api.stripe.com</code> מנסה קודם את <code>api.stripe.com.default.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> ועוד - כמה שאילתות מבוזבזות לכל קריאה. תשתמש בשמות מלאים עם נקודה בסוף או תכוונן את ndots לקריאות חיצוניות רועשות.</blockquote>`
+        en: `<p>Every record comes with a <strong>TTL</strong>, a number of seconds that says "you may remember this for so long". With a TTL of 3600, whoever asked a minute before your change will keep the old answer for almost an hour.</p>
+<p>And many parties remember: the recursive resolver, the OS (systemd-resolved), the browser, and the JVM, which historically cached forever. Even a program that asked again may still talk to the old IP, because its HTTP client keeps open connections in a pool and never needed a new lookup.</p>
+<p>So a good migration starts <em>before</em> the change. <strong>Lower the TTL first</strong>, for example from 86400 to 60, and wait at least one old TTL, until everyone who remembers the long value has forgotten it. Then change the record, verify, and raise the TTL again. If you skip the first step, some users will keep reaching the old server for a day.</p>
+<p>What about the customer for whom nothing opens? "This name doesn't exist" is also an answer, and it is also cached. If someone queried the name <em>before</em> you created it, the NXDOMAIN stays in the cache for the negative TTL, which is set in the zone's SOA record. When you say "I created the record and it still doesn't resolve", this is often the reason.</p>
+<blockquote>💡 Kubernetes adds a twist of its own. With <code>ndots:5</code> in resolv.conf, a lookup for <code>api.stripe.com</code> first tries <code>api.stripe.com.default.svc.cluster.local</code>, then <code>...svc.cluster.local</code>, <code>...cluster.local</code> and more. Every call pays for several useless queries. For services that call external names a lot, write the full name with a dot at the end, or tune ndots.</blockquote>`,
+        he: `<p>כל רשומה מגיעה עם <strong>TTL</strong>, מספר שניות שאומר "מותר לך לזכור את זה כל כך הרבה זמן". עם TTL של 3600, מי ששאל דקה לפני השינוי שלך יחזיק בתשובה הישנה עוד כמעט שעה.</p>
+<p>והרבה גורמים זוכרים: ה-recursive resolver, מערכת ההפעלה (systemd-resolved), הדפדפן, וה-JVM, שהיסטורית שמר לנצח. אפילו תוכנה ששאלה שוב יכולה להמשיך לדבר עם ה-IP הישן, כי ה-HTTP client שלה מחזיק חיבורים פתוחים ב-pool ובכלל לא היה צריך lookup חדש.</p>
+<p>לכן מעבר טוב מתחיל <em>לפני</em> השינוי. <strong>קודם מורידים את ה-TTL</strong>, למשל מ-86400 ל-60, ומחכים לפחות TTL ישן אחד, עד שכל מי שזוכר את הערך הארוך ישכח אותו. אחר כך משנים את הרשומה, מוודאים שהכול תקין, ומעלים את ה-TTL בחזרה. מי שמדלג על הצעד הראשון ישאיר חלק מהמשתמשים על השרת הישן במשך יום.</p>
+<p>ומה עם הלקוח שאצלו כלום לא נפתח? גם "השם הזה לא קיים" היא תשובה, וגם היא נשמרת ב-cache. אם מישהו שאל על השם <em>לפני</em> שיצרת אותו, ה-NXDOMAIN נשאר ב-cache לפי ה-negative TTL, שמוגדר ברשומת ה-SOA של ה-zone. כשאתה אומר "יצרתי את הרשומה והיא עדיין לא עובדת", הרבה פעמים זו הסיבה.</p>
+<blockquote>💡 ל-Kubernetes יש טוויסט משלו. עם <code>ndots:5</code> ב-resolv.conf, ה-lookup של <code>api.stripe.com</code> מנסה קודם את <code>api.stripe.com.default.svc.cluster.local</code>, אחר כך <code>...svc.cluster.local</code>, <code>...cluster.local</code> ועוד. כל קריאה משלמת על כמה שאילתות מיותרות. בשירותים שפונים הרבה לשמות חיצוניים, כתוב את השם המלא עם נקודה בסוף, או כוונן את ndots.</blockquote>`
       }
     },
     {
-      h: { en: "dig like a pro", he: "dig כמו מקצוען" },
+      h: { en: "Finding who gave the wrong answer", he: "למצוא מי נתן את התשובה הלא נכונה" },
       body: {
-        en: `<p><code>dig</code> is the DNS stethoscope. Read its answer section: name, TTL (counting down when served from cache!), class, type, value.</p>
+        en: `<p>Theory is nice, but you want to see the answers yourself. The tool for that is <code>dig</code>, the stethoscope of DNS. Look at the second column of this output:</p>
 <pre>$ dig api.example.com +noall +answer
 api.example.com.   287   IN   CNAME  my-alb-1234.us-east-1.elb.amazonaws.com.
 my-alb-1234...     60    IN   A      52.4.10.20
 my-alb-1234...     60    IN   A      34.192.8.7</pre>
-<p>Key moves: <code>dig @8.8.8.8 name</code> asks a specific resolver (compare public vs internal answers - split-horizon DNS gives different answers inside and outside the VPC). <code>dig +trace name</code> walks root, TLD, authoritative yourself, bypassing caches. <code>dig NS example.com</code> shows who's authoritative - if it's not the provider you're editing records in, your changes go nowhere.</p>
-<blockquote>⚠️ Production tip: the classic outage is "we changed the record in Route 53, but the domain's NS records at the registrar point to the old provider". Always check <code>dig NS</code> before blaming caching.</blockquote>`,
-        he: `<p><code>dig</code> הוא הסטטוסקופ של DNS. קוראים את ה-answer section: שם, TTL (שסופר אחורה כשהתשובה מגיעה מ-cache!), class, type, ערך.</p>
+<p>The columns are name, TTL, class, type and value. The name is a CNAME that points to a load balancer, and the load balancer has two IPs. The TTL is where the story hides: a cached answer counts down, so 287 is what is left of a longer value. Run the same command again a few seconds later and see whether the number drops.</p>
+<p>Now ask different members of the chain the same question, and compare:</p>
+<ul>
+<li><code>dig @8.8.8.8 name</code> asks one specific resolver. Use it to compare a public answer with an internal one, because a company may run split-horizon DNS, which answers differently inside and outside the VPC.</li>
+<li><code>dig +trace name</code> walks from the root to the TLD to the authoritative server by itself, bypassing the caches. This is the truth as it is right now.</li>
+<li><code>dig NS example.com</code> shows who is authoritative for the domain. If it isn't the provider in which you are editing records, your changes go nowhere.</li>
+</ul>
+<blockquote>⚠️ The classic outage: "we changed the record in Route 53, but the NS records at the registrar still point to the old provider". Always check <code>dig NS</code> before you blame the cache.</blockquote>
+<p>Back to the three people from the opening. You asked after the change and got the new answer. Your colleague's resolver was still counting down an old TTL. The customer may have received a cached "doesn't exist", or an answer from another resolver altogether. With two <code>dig</code> commands, one to their resolver and one with <code>+trace</code>, you'd know within a minute, and you'd know how many seconds are left to wait.</p>
+<p>What to remember: only the authoritative server knows, everybody else remembers. Lower the TTL before a change, and check NS before you blame anyone. A correct IP is just the first step of a request. To see what happens next, continue to <a href="#/lesson/net-http-tls">HTTP and TLS</a>, or see where DNS fits in a full investigation in <a href="#/lesson/net-troubleshooting">the troubleshooting toolkit</a>.</p>`,
+        he: `<p>תאוריה זה נחמד, אבל אתה רוצה לראות את התשובות בעצמך. הכלי לזה הוא <code>dig</code>, הסטטוסקופ של DNS. הסתכל על העמודה השנייה בפלט הזה:</p>
 <pre>$ dig api.example.com +noall +answer
 api.example.com.   287   IN   CNAME  my-alb-1234.us-east-1.elb.amazonaws.com.
 my-alb-1234...     60    IN   A      52.4.10.20
 my-alb-1234...     60    IN   A      34.192.8.7</pre>
-<p>מהלכים חשובים: <code>dig @8.8.8.8 name</code> שואל resolver ספציפי (להשוות תשובה ציבורית מול פנימית - split-horizon DNS נותן תשובות שונות בתוך ה-VPC ומחוצה לו). <code>dig +trace name</code> הולך בעצמו root, TLD, authoritative ועוקף caches. <code>dig NS example.com</code> מראה מי ה-authoritative - אם זה לא הספק שבו אתה עורך רשומות, השינויים שלך הולכים לשום מקום.</p>
-<blockquote>⚠️ טיפ לפרודקשן: התקלה הקלאסית היא "שינינו את הרשומה ב-Route 53, אבל ה-NS של הדומיין אצל ה-registrar מצביעים על הספק הישן". תמיד לבדוק <code>dig NS</code> לפני שמאשימים את ה-caching.</blockquote>`
+<p>העמודות הן שם, TTL, class, type וערך. השם הוא CNAME שמצביע על load balancer, ול-load balancer יש שני IPs. הסיפור מסתתר ב-TTL: תשובה מה-cache סופרת אחורה, ולכן 287 הוא מה שנשאר מערך גדול יותר. הרץ את אותה פקודה שוב אחרי כמה שניות ובדוק אם המספר יורד.</p>
+<p>עכשיו שאל חוליות שונות בשרשרת את אותה שאלה, והשווה:</p>
+<ul>
+<li>הפקודה <code>dig @8.8.8.8 name</code> שואלת resolver ספציפי. היא טובה להשוואה בין תשובה ציבורית לפנימית, כי יש חברות עם split-horizon DNS, שעונה אחרת בתוך ה-VPC ומחוצה לו.</li>
+<li>הפקודה <code>dig +trace name</code> הולכת לבדה מה-root ל-TLD ומשם ל-authoritative, ועוקפת את ה-caches. זו האמת כפי שהיא ברגע זה.</li>
+<li>הפקודה <code>dig NS example.com</code> מראה מי ה-authoritative של הדומיין. אם זה לא הספק שבו אתה עורך את הרשומות, השינויים שלך לא הולכים לשום מקום.</li>
+</ul>
+<blockquote>⚠️ התקלה הקלאסית: "שינינו את הרשומה ב-Route 53, אבל רשומות ה-NS אצל ה-registrar עדיין מצביעות על הספק הישן". תמיד בודקים <code>dig NS</code> לפני שמאשימים את ה-cache.</blockquote>
+<p>נחזור לשלושת האנשים מהפתיחה. אתה שאלת אחרי השינוי וקיבלת את התשובה החדשה. ה-resolver של השולחן ליד עדיין ספר אחורה TTL ישן. הלקוח אולי קיבל מה-cache את התשובה "לא קיים", או תשובה מ-resolver אחר לגמרי. שתי פקודות <code>dig</code>, אחת ל-resolver שלהם ואחת עם <code>+trace</code>, היו מגלות לך את זה תוך דקה, וגם כמה שניות נשאר לחכות.</p>
+<p>מה לזכור: רק השרת ה-authoritative יודע, וכל השאר זוכרים. מורידים את ה-TTL לפני שינוי, ובודקים NS לפני שמאשימים מישהו. IP נכון הוא רק הצעד הראשון של בקשה. כדי לראות מה קורה אחריו, המשך אל <a href="#/lesson/net-http-tls">HTTP ו-TLS</a>, או ראה איפה DNS נכנס בחקירה שלמה בתוך <a href="#/lesson/net-troubleshooting">ארגז הכלים לדיבאג רשת</a>.</p>`
       }
     }
   ],
@@ -563,11 +645,17 @@ window.INFRA.lessons.push({
   order: 4,
   icon: "🔐",
   level: 2,
-  minutes: 12,
+  minutes: 17,
   title: { en: "HTTP & TLS", he: "HTTP ו-TLS" },
   tldr: {
     en: "HTTP is a text protocol of methods and status codes that got faster with versions 2 and 3; TLS wraps it in encryption and proves the server's identity through a chain of certificates.",
     he: "HTTP הוא פרוטוקול של methods ו-status codes שנהיה מהיר יותר בגרסאות 2 ו-3; TLS עוטף אותו בהצפנה ומוכיח את זהות השרת דרך שרשרת תעודות."
+  },
+  intro: {
+    en: `<p>Your new API is ready. You open it in Chrome, and there is the padlock and a nice JSON. Then the first partner writes: "Your certificate is broken". Their Java client refuses to connect, and <code>curl</code> on your own server complains too. How can the same certificate be valid and broken at the same time?</p>
+<p>To answer that, we need to look at the two parts of the word HTTPS. We'll start with HTTP, the language that clients and servers speak, and see why it needed three versions. Then we'll go down to TLS, the layer that hides the conversation and proves who is on the other side. By the end you'll be able to explain that broken padlock, and to read a 502 without guessing.</p>`,
+    he: `<p>ה-API החדש שלך מוכן. אתה פותח אותו ב-Chrome, ויש מנעול ויש JSON יפה. ואז השותף הראשון כותב: "התעודה שלכם שבורה". הקליינט שלו ב-Java מסרב להתחבר, וגם <code>curl</code> מהשרת שלך מתלונן. איך אותה תעודה יכולה להיות תקינה ושבורה בו זמנית?</p>
+<p>כדי לענות צריך להסתכל על שני החלקים של המילה HTTPS. נתחיל ב-HTTP, השפה שבה קליינטים ושרתים מדברים, ונראה למה היא הייתה צריכה שלוש גרסאות. אחר כך נרד ל-TLS, השכבה שמסתירה את השיחה ומוכיחה מי נמצא בצד השני. בסוף תדע להסביר את המנעול השבור, ולקרוא 502 בלי לנחש.</p>`
   },
   analogy: {
     en: "TLS is meeting a stranger who shows you an ID card. You don't know them, but you trust the Ministry of Interior (root CA) that signed the regional office's stamp (intermediate CA) that signed their card (leaf certificate). Once you're convinced, you agree on a secret language (session keys) that nobody listening at the next table can understand.",
@@ -575,9 +663,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Methods & status codes cheat sheet", he: "שליפה מהירה: methods ו-status codes" },
+      h: { en: "A small language: methods and status codes", he: "שפה קטנה: methods ו-status codes" },
       body: {
-        en: `<table>
+        en: `<p>An HTTP conversation is very short. The client says what it wants to do and to which address, and the server answers with a number and some content. What the client wants to do is the method:</p>
+<table>
 <tr><th>Method</th><th>Meaning</th><th>Idempotent?</th></tr>
 <tr><td>GET</td><td>read</td><td>yes (and safe)</td></tr>
 <tr><td>POST</td><td>create / action</td><td>no</td></tr>
@@ -585,6 +674,8 @@ window.INFRA.lessons.push({
 <tr><td>PATCH</td><td>partial update</td><td>not necessarily</td></tr>
 <tr><td>DELETE</td><td>remove</td><td>yes</td></tr>
 </table>
+<p>The third column is more useful than it looks. <strong>Idempotent</strong> means that sending the request twice leaves the same result as sending it once. This matters because networks fail in the middle, and then somebody retries. A proxy that repeats a timed-out <code>POST /payments</code> can charge the customer twice, because the first request may have succeeded and only its answer got lost. For such operations add an idempotency key, so the server recognizes the repetition.</p>
+<p>The number that comes back is the status code. During an incident, its best use is to tell you where to look, and that's the last column here:</p>
 <table>
 <tr><th>Code</th><th>Means</th><th>Who to blame</th></tr>
 <tr><td>301 / 302 / 304</td><td>moved permanently / temporarily / not modified (use your cache)</td><td>nobody</td></tr>
@@ -595,8 +686,10 @@ window.INFRA.lessons.push({
 <tr><td>503</td><td>service unavailable - no healthy backends / overloaded</td><td>capacity, health checks</td></tr>
 <tr><td>504</td><td>gateway timeout - upstream too slow</td><td>slow upstream / timeout mismatch</td></tr>
 </table>
-<p>Idempotency matters for retries: a proxy retrying a timed-out <code>POST /payments</code> can charge twice. Use idempotency keys.</p>`,
-        he: `<table>
+<p>Pay attention to the last three rows, because they are easy to mix up. All of them come from a proxy or a load balancer that is talking about the server behind it. A 502 says "I got a broken answer, or none". A 503 says "I have nobody to send you to". A 504 says "I sent it, and I got tired of waiting". A 500, on the other hand, came from the application itself.</p>
+<p>So the language is simple and has hardly changed. What did change, twice, is the way it travels.</p>`,
+        he: `<p>שיחת HTTP היא קצרה מאוד. הקליינט אומר מה הוא רוצה לעשות ולאיזו כתובת, והשרת עונה עם מספר ועם קצת תוכן. מה שהקליינט רוצה לעשות הוא ה-method:</p>
+<table>
 <tr><th>Method</th><th>משמעות</th><th>Idempotent?</th></tr>
 <tr><td>GET</td><td>קריאה</td><td>כן (וגם safe)</td></tr>
 <tr><td>POST</td><td>יצירה / פעולה</td><td>לא</td></tr>
@@ -604,6 +697,8 @@ window.INFRA.lessons.push({
 <tr><td>PATCH</td><td>עדכון חלקי</td><td>לא בהכרח</td></tr>
 <tr><td>DELETE</td><td>מחיקה</td><td>כן</td></tr>
 </table>
+<p>העמודה השלישית שימושית יותר ממה שנראה. <strong>Idempotent</strong> אומר שלשלוח את הבקשה פעמיים משאיר אותה תוצאה כמו לשלוח אותה פעם אחת. זה חשוב כי רשתות נופלות באמצע, ואז מישהו מנסה שוב. למשל, proxy שחוזר על <code>POST /payments</code> שנתקע ב-timeout יכול לחייב את הלקוח פעמיים, כי אולי הבקשה הראשונה הצליחה ורק התשובה שלה אבדה. לפעולות כאלה הוסף idempotency key, כדי שהשרת יזהה את החזרה.</p>
+<p>המספר שחוזר הוא ה-status code. בזמן תקלה, הדבר הכי טוב שהוא נותן לך הוא לאן להסתכל, וזו העמודה האחרונה כאן:</p>
 <table>
 <tr><th>קוד</th><th>פירוש</th><th>את מי להאשים</th></tr>
 <tr><td>301 / 302 / 304</td><td>עבר לצמיתות / זמנית / לא השתנה (תשתמש ב-cache)</td><td>אף אחד</td></tr>
@@ -614,56 +709,69 @@ window.INFRA.lessons.push({
 <tr><td>503</td><td>service unavailable - אין backends בריאים / עומס</td><td>קיבולת, health checks</td></tr>
 <tr><td>504</td><td>gateway timeout - ה-upstream איטי מדי</td><td>upstream איטי / timeouts לא מתואמים</td></tr>
 </table>
-<p>Idempotency חשוב ל-retries: proxy שעושה retry ל-<code>POST /payments</code> שנתקע ב-timeout יכול לחייב פעמיים. תשתמש ב-idempotency keys.</p>`
+<p>שים לב לשלוש השורות האחרונות, כי קל לבלבל ביניהן. כולן מגיעות מ-proxy או מ-load balancer שמדבר על השרת שמאחוריו. 502 אומר "קיבלתי תשובה שבורה, או לא קיבלתי בכלל". 503 אומר "אין לי למי לשלוח אותך". 504 אומר "שלחתי, ונמאס לי לחכות". לעומתם, 500 הגיע מהאפליקציה עצמה.</p>
+<p>כלומר השפה פשוטה וכמעט לא השתנתה. מה שכן השתנה, פעמיים, הוא הדרך שבה היא נוסעת.</p>`
       }
     },
     {
-      h: { en: "HTTP/1.1 vs HTTP/2 vs HTTP/3", he: "HTTP/1.1 מול HTTP/2 מול HTTP/3" },
+      h: { en: "Three versions, one enemy: waiting in line", he: "שלוש גרסאות, אויב אחד: העמידה בתור" },
       body: {
-        en: `<p><strong>HTTP/1.1</strong> (1997): text-based, one request at a time per connection. <strong>Keep-alive</strong> reuses the TCP+TLS connection for the next request, saving the handshakes, but responses still queue up (head-of-line blocking), so browsers open ~6 connections per host.</p>
-<p><strong>HTTP/2</strong> (2015): binary framing, <strong>multiplexing</strong> many streams over one TCP connection, header compression (HPACK). gRPC runs on it. Catch: one lost TCP packet stalls <em>all</em> streams, because TCP must deliver bytes in order - head-of-line blocking moved down a layer.</p>
-<p><strong>HTTP/3</strong> (2022): runs over <strong>QUIC on UDP</strong>. Each stream is independently reliable, so one lost packet only stalls its own stream. TLS 1.3 is built in, connection setup is 1 RTT (0-RTT on resumption), and connections survive changing networks (Wi-Fi to 5G) via connection IDs instead of the 5-tuple.</p>
-<blockquote>💡 Real world: gRPC over HTTP/2 keeps one long-lived connection, so an L4 load balancer pins all of a client's requests to one backend. That's why gRPC needs an L7 LB or client-side balancing - see Load Balancing.</blockquote>`,
-        he: `<p><strong>HTTP/1.1</strong> (1997): מבוסס טקסט, בקשה אחת בכל פעם לכל חיבור. <strong>Keep-alive</strong> ממחזר את חיבור ה-TCP+TLS לבקשה הבאה וחוסך handshakes, אבל התשובות עדיין עומדות בתור (head-of-line blocking), אז דפדפנים פותחים בערך 6 חיבורים לכל host.</p>
-<p><strong>HTTP/2</strong> (2015): framing בינארי, <strong>multiplexing</strong> של הרבה streams על חיבור TCP אחד, דחיסת headers (HPACK). gRPC רץ עליו. הקאץ': packet אחד שאבד ב-TCP עוצר את <em>כל</em> ה-streams, כי TCP חייב למסור בתים לפי הסדר - ה-head-of-line blocking פשוט ירד שכבה.</p>
-<p><strong>HTTP/3</strong> (2022): רץ על <strong>QUIC מעל UDP</strong>. כל stream אמין בפני עצמו, אז packet שאבד עוצר רק את ה-stream שלו. TLS 1.3 מובנה, הקמת חיבור היא 1 RTT (0-RTT בחידוש), וחיבורים שורדים מעבר רשת (מ-Wi-Fi ל-5G) בזכות connection IDs במקום ה-5-tuple.</p>
-<blockquote>💡 מהשטח: gRPC מעל HTTP/2 מחזיק חיבור אחד ארוך, אז load balancer ב-L4 נועץ את כל הבקשות של קליינט ב-backend אחד. בגלל זה gRPC צריך LB ב-L7 או balancing בצד הקליינט - ראה את שיעור Load Balancing.</blockquote>`
+        en: `<p><strong>HTTP/1.1</strong> (1997) is plain text, and it handles one request at a time on each connection. <strong>Keep-alive</strong> lets the next request reuse the open TCP+TLS connection, which saves the handshakes. But if the first response is slow, everything behind it waits. This is called head-of-line blocking, and browsers work around it by opening about 6 connections to each host.</p>
+<p><strong>HTTP/2</strong> (2015) attacks the line directly. Messages become binary frames, and many requests travel as separate streams over one TCP connection. This is <strong>multiplexing</strong>. Headers are compressed too (HPACK), and gRPC is built on top of it. The catch hides one layer down: TCP must deliver bytes in order, so when a single packet is lost, <em>all</em> the streams stop until it arrives again. The line didn't disappear, it moved into TCP.</p>
+<p><strong>HTTP/3</strong> (2022) therefore leaves TCP altogether and runs over <strong>QUIC on UDP</strong>. Each stream takes care of its own losses, so a lost packet delays only the stream it belonged to. TLS 1.3 is built in, a connection takes 1 RTT to set up, and a resumed one can take 0-RTT. Connections are recognized by an ID and not by the 5-tuple, so a phone can move from Wi-Fi to 5G without starting over.</p>
+<blockquote>💡 One long connection has a price in production. gRPC over HTTP/2 keeps a single connection open, so an L4 load balancer sends all the requests of one client to one backend. That's why gRPC needs an L7 load balancer or balancing in the client. We continue with this in <a href="#/lesson/net-load-balancing">Load Balancing</a>.</blockquote>
+<p>All three versions carry the same methods and codes. And in all of them, before a sensitive byte leaves, someone has to check who is on the other side.</p>`,
+        he: `<p><strong>HTTP/1.1</strong> (1997) הוא טקסט פשוט, והוא מטפל בבקשה אחת בכל פעם בכל חיבור. <strong>Keep-alive</strong> מאפשר לבקשה הבאה למחזר את חיבור ה-TCP+TLS הפתוח, וזה חוסך את ה-handshakes. אבל אם התשובה הראשונה איטית, כל מה שמאחוריה מחכה. לזה קוראים head-of-line blocking, והדפדפנים עוקפים את זה בפתיחת בערך 6 חיבורים לכל host.</p>
+<p><strong>HTTP/2</strong> (2015) תוקף את התור ישירות. ההודעות הופכות ל-frames בינאריים, והרבה בקשות נוסעות כ-streams נפרדים על חיבור TCP אחד. זה <strong>multiplexing</strong>. גם ה-headers נדחסים (HPACK), ו-gRPC בנוי מעליו. הקאץ' מסתתר שכבה אחת למטה: TCP חייב למסור בייטים לפי הסדר, ולכן כש-packet אחד הולך לאיבוד, <em>כל</em> ה-streams נעצרים עד שהוא מגיע שוב. התור לא נעלם, הוא עבר לתוך TCP.</p>
+<p>לכן <strong>HTTP/3</strong> (2022) עוזב את TCP לגמרי ורץ על <strong>QUIC מעל UDP</strong>. כל stream מטפל באובדן שלו, כך ש-packet שאבד מעכב רק את ה-stream שהוא שייך אליו. TLS 1.3 מובנה, הקמת חיבור עולה 1 RTT, וחידוש חיבור יכול לעלות 0-RTT. חיבורים מזוהים לפי connection ID ולא לפי ה-5-tuple, ולכן טלפון יכול לעבור מ-Wi-Fi ל-5G בלי להתחיל מחדש.</p>
+<blockquote>💡 לחיבור אחד ארוך יש מחיר בפרודקשן. gRPC מעל HTTP/2 מחזיק חיבור יחיד פתוח, ולכן load balancer ב-L4 שולח את כל הבקשות של קליינט אחד לאותו backend. בגלל זה gRPC צריך load balancer ב-L7, או balancing בצד הקליינט. נמשיך עם זה בשיעור על <a href="#/lesson/net-load-balancing">Load Balancing</a>.</blockquote>
+<p>שלוש הגרסאות נושאות את אותם methods ואותם קודים. ובכולן, לפני שיוצא בייט רגיש, מישהו צריך לבדוק מי נמצא בצד השני.</p>`
       }
     },
     {
-      h: { en: "The TLS handshake & certificate chain", he: "ה-TLS handshake ושרשרת התעודות" },
+      h: { en: "Why should I believe this server?", he: "למה שאאמין לשרת הזה?" },
       body: {
-        en: `<p>TLS 1.3 handshake, simplified (1 RTT):</p>
+        en: `<p>TLS has two jobs: to agree on a secret key with someone you've never met, and to make sure it's really them. In TLS 1.3 both happen in 1 RTT. Here is a simplified version:</p>
 <ol>
 <li><strong>ClientHello</strong>: supported ciphers, a key share, and <strong>SNI</strong> - the hostname it wants (sent in plaintext, unless Encrypted Client Hello is used).</li>
 <li><strong>ServerHello</strong> + certificate chain + signature: "here's my key share and proof I own this cert's private key".</li>
 <li>Both sides derive the same session keys (ECDHE); HTTP flows encrypted.</li>
 </ol>
-<p>The client validates the chain: <strong>leaf</strong> cert (CN/SAN must match the hostname, not expired) signed by an <strong>intermediate CA</strong>, signed by a <strong>root CA</strong> that's preinstalled in the OS/browser trust store. The server must send leaf + intermediates; roots are never sent.</p>
-<p>TLS 1.2 needs 2 RTTs, which is why upgrading to 1.3 is a free latency win. Let's Encrypt certs last 90 days and the industry is pushing toward even shorter lifetimes, so <strong>automate renewal</strong> (cert-manager, ACM, certbot) - expired certs are among the most embarrassing outages around.</p>
-<blockquote>⚠️ Production tip: "works in Chrome, fails in curl/Java/Python with <em>unable to get local issuer certificate</em>" = your server isn't sending the intermediate. Browsers often paper over it; other clients don't. Check with <code>openssl s_client -connect host:443 -servername host -showcerts</code>.</blockquote>`,
-        he: `<p>ה-handshake של TLS 1.3, בגרסה מפושטת (1 RTT):</p>
+<p>Encrypting is the easy part. The interesting question is why the client should believe the certificate in step 2, since anybody can create one with your name on it. The answer is a chain of signatures. Your certificate, the <strong>leaf</strong>, is signed by an <strong>intermediate CA</strong>, and that one is signed by a <strong>root CA</strong>, which was installed in advance in the trust store of the OS or the browser. The client climbs from the leaf to a root it already trusts. On the way it also checks that the hostname matches one of the names in the certificate (the SAN field) and that nothing has expired.</p>
+<p>For the climb to work, the server must send the leaf <em>and</em> the intermediates. The root is never sent, because a root that arrives over the wire proves nothing.</p>
+<p>This is the partner's bug:</p>
+<blockquote>⚠️ "Works in Chrome, fails in curl, Java or Python with <em>unable to get local issuer certificate</em>" means that your server isn't sending the intermediate. Browsers often manage to fill in the missing link, and other clients don't. Check what is really sent with <code>openssl s_client -connect host:443 -servername host -showcerts</code>.</blockquote>
+<p>Two practical notes. TLS 1.2 needs 2 RTTs, so moving to 1.3 is a free latency win. And certificates expire: those of Let's Encrypt last 90 days, and by February 2028 that drops to 45. <strong>Automate the renewal</strong> with cert-manager, ACM or certbot. An expired certificate is one of the most embarrassing outages there is, because the date was known in advance.</p>`,
+        he: `<p>ל-TLS יש שני תפקידים: להסכים על מפתח סודי עם מישהו שמעולם לא פגשת, ולוודא שזה באמת הוא. ב-TLS 1.3 שניהם קורים ב-1 RTT. הנה גרסה מפושטת:</p>
 <ol>
 <li><strong>ClientHello</strong>: ה-ciphers שנתמכים, key share, ו-<strong>SNI</strong> - ה-hostname שהוא רוצה (נשלח בטקסט גלוי, אלא אם משתמשים ב-Encrypted Client Hello).</li>
 <li><strong>ServerHello</strong> + שרשרת התעודות + חתימה: "הנה ה-key share שלי והוכחה שה-private key של התעודה אצלי".</li>
 <li>שני הצדדים גוזרים את אותם session keys (ECDHE); ה-HTTP זורם מוצפן.</li>
 </ol>
-<p>הקליינט מאמת את השרשרת: תעודת <strong>leaf</strong> (ה-CN/SAN חייב להתאים ל-hostname, לא פג תוקף) שנחתמה על ידי <strong>intermediate CA</strong>, שנחתם על ידי <strong>root CA</strong> שמותקן מראש ב-trust store של ה-OS או הדפדפן. השרת חייב לשלוח leaf + intermediates; את ה-root אף פעם לא שולחים.</p>
-<p>TLS 1.2 צריך 2 RTTs, אז שדרוג ל-1.3 זה שיפור latency בחינם. תעודות של Let's Encrypt תקפות ל-90 יום והתעשייה דוחפת לתוקף קצר עוד יותר, אז <strong>חובה לעשות אוטומציה לחידוש</strong> (cert-manager, ACM, certbot) - תעודה שפגה היא אחת התקלות הכי מביכות שיש.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "עובד ב-Chrome, נכשל ב-curl/Java/Python עם <em>unable to get local issuer certificate</em>" = השרת לא שולח את ה-intermediate. דפדפנים לפעמים מסתירים את זה; קליינטים אחרים לא. בודקים עם <code>openssl s_client -connect host:443 -servername host -showcerts</code>.</blockquote>`
+<p>ההצפנה היא החלק הקל. השאלה המעניינת היא למה שהקליינט יאמין לתעודה בשלב 2, הרי כל אחד יכול ליצור תעודה עם השם שלך. התשובה היא שרשרת של חתימות. התעודה שלך, ה-<strong>leaf</strong>, חתומה על ידי <strong>intermediate CA</strong>, והוא חתום על ידי <strong>root CA</strong> שהותקן מראש ב-trust store של מערכת ההפעלה או הדפדפן. הקליינט מטפס מה-leaf עד root שהוא כבר סומך עליו. בדרך הוא גם בודק שה-hostname מתאים לאחד השמות שבתעודה (שדה ה-SAN) ושום דבר לא פג תוקף.</p>
+<p>כדי שהטיפוס יצליח, השרת חייב לשלוח את ה-leaf <em>וגם</em> את ה-intermediates. את ה-root אף פעם לא שולחים, כי root שמגיע דרך הרשת לא מוכיח כלום.</p>
+<p>וזה הבאג של השותף:</p>
+<blockquote>⚠️ "עובד ב-Chrome, נכשל ב-curl, ב-Java או ב-Python עם <em>unable to get local issuer certificate</em>" אומר שהשרת שלך לא שולח את ה-intermediate. דפדפנים מצליחים הרבה פעמים להשלים את החוליה החסרה, וקליינטים אחרים לא. בדוק מה באמת נשלח עם <code>openssl s_client -connect host:443 -servername host -showcerts</code>.</blockquote>
+<p>שתי הערות מעשיות. TLS 1.2 צריך 2 RTTs, ולכן מעבר ל-1.3 הוא שיפור latency בחינם. ותעודות פגות: אלה של Let's Encrypt תקפות ל-90 יום, ועד פברואר 2028 זה יירד ל-45. <strong>הפוך את החידוש לאוטומטי</strong> עם cert-manager, ACM או certbot. תעודה שפגה היא אחת התקלות הכי מביכות שיש, כי התאריך היה ידוע מראש.</p>`
       }
     },
     {
-      h: { en: "SNI and mTLS", he: "SNI ו-mTLS" },
+      h: { en: "One IP with many names, and a client with an ID card", he: "הרבה שמות על IP אחד, וקליינט עם תעודת זהות" },
       body: {
-        en: `<p><strong>SNI (Server Name Indication)</strong> is why one IP can serve thousands of HTTPS sites: the client says which hostname it wants <em>before</em> encryption starts, so the server (or LB/CDN) can pick the right certificate. Forget SNI (old clients, <code>openssl s_client</code> without <code>-servername</code>) and you get the default cert - and a scary hostname mismatch.</p>
-<p><strong>mTLS (mutual TLS)</strong>: the client also presents a certificate, and the server verifies it against a CA it trusts. Now both sides have cryptographic identity - no API keys to leak. Service meshes (Istio, Linkerd) do mTLS between every Pod automatically, issuing short-lived certs per workload. It's also common for B2B APIs and IoT devices.</p>
+        en: `<p>There is a small detail in step 1 of the handshake that we skipped. A single IP can serve thousands of HTTPS sites, each with its own certificate. How does the server know which one to show, if the Host header is still waiting to be encrypted?</p>
+<p>The client tells it in advance. <strong>SNI (Server Name Indication)</strong> is the hostname, sent <em>before</em> encryption starts, so that the server, load balancer or CDN can pick the right certificate. Old clients don't send it, and neither does your own test if you forget <code>-servername</code> in <code>openssl s_client</code>. In that case you receive the default certificate and a scary hostname mismatch, while the site itself is perfectly fine.</p>
+<p>So far only the server has shown an ID. With <strong>mTLS (mutual TLS)</strong> the client presents a certificate as well, and the server checks it against a CA it trusts. Both sides now have a cryptographic identity, and there is no API key that can leak. This is what such a call looks like: <code>--cert</code> and <code>--key</code> are who I am, and <code>--cacert</code> is whom I trust.</p>
 <pre>curl --cert client.crt --key client.key --cacert ca.crt https://internal-api:8443/</pre>
-<p>mTLS answers "<em>who</em> is calling?", not "<em>may</em> they do this?" - you still need authorization on top.</p>`,
-        he: `<p><strong>SNI (Server Name Indication)</strong> זה מה שמאפשר ל-IP אחד להגיש אלפי אתרי HTTPS: הקליינט אומר איזה hostname הוא רוצה <em>לפני</em> שההצפנה מתחילה, כדי שהשרת (או ה-LB/CDN) יבחר את התעודה הנכונה. בלי SNI (קליינטים ישנים, <code>openssl s_client</code> בלי <code>-servername</code>) מקבלים את תעודת ברירת המחדל - ו-hostname mismatch מפחיד.</p>
-<p><strong>mTLS (mutual TLS)</strong>: גם הקליינט מציג תעודה, והשרת מאמת אותה מול CA שהוא סומך עליו. עכשיו לשני הצדדים יש זהות קריפטוגרפית - אין API keys שיכולים לדלוף. Service meshes (Istio, Linkerd) עושים mTLS בין כל Pod באופן אוטומטי ומנפיקים תעודות קצרות-חיים לכל workload. זה נפוץ גם ב-APIs של B2B ובמכשירי IoT.</p>
+<p>Doing this by hand for every service would be hard work, so service meshes such as Istio and Linkerd do it automatically between Pods, with short-lived certificates for each workload. You'll also meet mTLS in B2B APIs and in IoT devices. Just remember its limit: it answers "<em>who</em> is calling?" and not "<em>may</em> they do this?". You still need authorization on top.</p>
+<p>Let's close the partner's ticket. The certificate was valid all along, and the chain was missing a link. Chrome found the link by itself, and Java didn't. You configure the server to send the intermediate too, run <code>openssl s_client</code> once more, and both are happy.</p>
+<p>What to remember: the code tells you where to look, each HTTP version fights the same line, and trust is a chain that the server has to send whole. The next stop on the way is usually a load balancer, so continue to <a href="#/lesson/net-load-balancing">Load Balancing</a>. If you prefer to practise certificate errors one by one, go to <a href="#/lesson/net-https-errors">HTTPS errors</a>.</p>`,
+        he: `<p>בשלב 1 של ה-handshake יש פרט קטן שדילגנו עליו. IP אחד יכול להגיש אלפי אתרי HTTPS, ולכל אחד תעודה משלו. איך השרת יודע איזו להציג, אם ה-Host header עוד מחכה להצפנה?</p>
+<p>הקליינט מגלה לו מראש. <strong>SNI (Server Name Indication)</strong> הוא ה-hostname, והוא נשלח <em>לפני</em> שההצפנה מתחילה, כדי שהשרת, ה-load balancer או ה-CDN יבחרו את התעודה הנכונה. קליינטים ישנים לא שולחים אותו, וגם הבדיקה שלך לא, אם שכחת את <code>-servername</code> ב-<code>openssl s_client</code>. במקרה כזה תקבל את תעודת ברירת המחדל ו-hostname mismatch מפחיד, כשהאתר עצמו תקין לגמרי.</p>
+<p>עד עכשיו רק השרת הציג תעודה. ב-<strong>mTLS (mutual TLS)</strong> גם הקליינט מציג תעודה, והשרת בודק אותה מול CA שהוא סומך עליו. לשני הצדדים יש עכשיו זהות קריפטוגרפית, ואין API key שיכול לדלוף. כך נראית קריאה כזו: <code>--cert</code> ו-<code>--key</code> אומרים מי אני, ו-<code>--cacert</code> אומר על מי אני סומך.</p>
 <pre>curl --cert client.crt --key client.key --cacert ca.crt https://internal-api:8443/</pre>
-<p>mTLS עונה על "<em>מי</em> מתקשר?", לא על "<em>מותר</em> לו לעשות את זה?" - עדיין צריך authorization מעל.</p>`
+<p>לעשות את זה ידנית לכל שירות זו עבודה קשה, ולכן service meshes כמו Istio ו-Linkerd עושים את זה אוטומטית בין Pods, עם תעודות קצרות-חיים לכל workload. תפגוש mTLS גם ב-APIs של B2B ובמכשירי IoT. רק זכור את הגבול שלו: הוא עונה על "<em>מי</em> מתקשר?" ולא על "<em>מותר</em> לו לעשות את זה?". עדיין צריך authorization מעל.</p>
+<p>נסגור את ה-ticket של השותף. התעודה הייתה תקינה כל הזמן, ובשרשרת הייתה חסרה חוליה. Chrome מצא את החוליה לבד, ו-Java לא. אתה מגדיר לשרת לשלוח גם את ה-intermediate, מריץ שוב <code>openssl s_client</code>, ושניהם מרוצים.</p>
+<p>מה לזכור: הקוד אומר לך לאן להסתכל, כל גרסה של HTTP נלחמת באותו תור, ואמון הוא שרשרת שהשרת צריך לשלוח בשלמותה. התחנה הבאה בדרך היא בדרך כלל load balancer, אז המשך אל <a href="#/lesson/net-load-balancing">Load Balancing</a>. ואם אתה מעדיף לתרגל שגיאות תעודה אחת אחת, עבור אל <a href="#/lesson/net-https-errors">שגיאות HTTPS</a>.</p>`
       }
     }
   ],
@@ -759,11 +867,17 @@ window.INFRA.lessons.push({
   order: 5,
   icon: "⚖️",
   level: 2,
-  minutes: 11,
+  minutes: 16,
   title: { en: "Load balancing", he: "Load Balancing" },
   tldr: {
     en: "A load balancer spreads requests across healthy backends: L4 balances connections, L7 balances requests, health checks decide who's 'healthy', and sticky sessions are a crutch you should avoid.",
     he: "Load balancer מפזר בקשות בין backends בריאים: L4 מאזן חיבורים, L7 מאזן בקשות, health checks מחליטים מי 'בריא', ו-sticky sessions הם קביים שעדיף להימנע מהם."
+  },
+  intro: {
+    en: `<p>The big sale starts, and the traffic doubles. Autoscaling does exactly what you asked for and adds three new servers. You look at the dashboard, relieved, and then you notice something odd: the old servers are at the edge of collapse, and the new ones are sitting idle. All of them are healthy. All of them are behind the same load balancer.</p>
+<p>A load balancer sounds like the simplest box in the drawing, the one that "splits the traffic". But what does it split, how does it choose, and how does it know who is alive? Each of these questions has more than one answer, and the idle servers are the result of one of them. Let's go through them in order.</p>`,
+    he: `<p>המבצע הגדול מתחיל, והתעבורה מוכפלת. ה-autoscaling עושה בדיוק את מה שביקשת ומוסיף שלושה שרתים חדשים. אתה מסתכל ב-dashboard בהקלה, ואז שם לב למשהו מוזר: השרתים הישנים על סף קריסה, והחדשים יושבים בלי עבודה. כולם בריאים. כולם מאחורי אותו load balancer.</p>
+<p>load balancer נשמע כמו הקופסה הכי פשוטה בציור, זו ש"מחלקת את התעבורה". אבל מה בדיוק היא מחלקת, איך היא בוחרת, ואיך היא יודעת מי חי? לכל אחת מהשאלות האלה יש יותר מתשובה אחת, והשרתים המובטלים הם תוצאה של אחת מהן. בוא נעבור עליהן לפי הסדר.</p>`
   },
   analogy: {
     en: "A load balancer is the host at a busy restaurant. An L4 host seats parties at tables without reading the menu; an L7 host reads your order and sends sushi orders to the sushi bar and pizza to the oven. Health checks are the host peeking into the kitchen every 10 seconds - if a cook fainted, no new orders go to that station.",
@@ -771,9 +885,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "L4 vs L7", he: "L4 מול L7" },
+      h: { en: "Does it split connections or requests?", he: "מה מחלקים: חיבורים או בקשות?" },
       body: {
-        en: `<table>
+        en: `<p>There are two families of load balancers, and the names come from the layer they work at. An L4 load balancer looks at IPs and ports and moves whole connections. An L7 load balancer opens the HTTP inside and handles each request separately.</p>
+<table>
 <tr><th></th><th>L4 (TCP/UDP)</th><th>L7 (HTTP/gRPC)</th></tr>
 <tr><td>Sees</td><td>IPs, ports</td><td>Host, path, headers, cookies, methods</td></tr>
 <tr><td>Balances</td><td>connections</td><td>individual requests</td></tr>
@@ -781,9 +896,11 @@ window.INFRA.lessons.push({
 <tr><td>Speed</td><td>very fast, millions of conns</td><td>more CPU, more features</td></tr>
 <tr><td>Examples</td><td>AWS NLB, kube-proxy, HAProxy (tcp mode)</td><td>AWS ALB, nginx, Envoy, Ingress controllers</td></tr>
 </table>
-<p>L7 can route <code>api.example.com/v2/*</code> to one target group and <code>/static/*</code> to another, add headers like <code>X-Forwarded-For</code>, retry failed requests, and return a nice 503 page. L4 is the choice for non-HTTP protocols (databases, MQTT, raw TCP), when you need static IPs, or when you want end-to-end TLS untouched.</p>
-<p>The connection-vs-request difference bites with long-lived connections: gRPC/HTTP2 or WebSockets through an L4 LB means one client stays glued to one backend for hours. New backends added by autoscaling get <em>no</em> traffic until clients reconnect.</p>`,
-        he: `<table>
+<p>Because an L7 balancer understands HTTP, it can do more. It sends <code>api.example.com/v2/*</code> to one target group and <code>/static/*</code> to another, adds headers such as <code>X-Forwarded-For</code>, retries a failed request and shows a nice 503 page. You choose L4 when the protocol isn't HTTP (databases, MQTT, raw TCP), when you need static IPs, or when TLS must pass through untouched.</p>
+<p>The row to remember is "Balances", because it explains our idle servers. With short HTTP requests you hardly notice the difference. But gRPC, HTTP/2 and WebSockets keep a connection open for hours. An L4 load balancer makes its decision once, when the connection opens, so each client stays glued to the server it got then. New servers added by autoscaling receive <em>no</em> traffic until clients reconnect.</p>
+<p>So the first question is what is being divided. The second one is how to choose who gets it.</p>`,
+        he: `<p>יש שתי משפחות של load balancers, והשמות באים מהשכבה שבה הם עובדים. load balancer ב-L4 מסתכל על IPs ו-ports ומעביר חיבורים שלמים. load balancer ב-L7 פותח את ה-HTTP שבפנים ומטפל בכל בקשה בנפרד.</p>
+<table>
 <tr><th></th><th>L4 (TCP/UDP)</th><th>L7 (HTTP/gRPC)</th></tr>
 <tr><td>רואה</td><td>IPs, ports</td><td>Host, path, headers, cookies, methods</td></tr>
 <tr><td>מאזן</td><td>חיבורים</td><td>בקשות בודדות</td></tr>
@@ -791,61 +908,62 @@ window.INFRA.lessons.push({
 <tr><td>מהירות</td><td>מהיר מאוד, מיליוני חיבורים</td><td>יותר CPU, יותר פיצ'רים</td></tr>
 <tr><td>דוגמאות</td><td>AWS NLB, kube-proxy, HAProxy (tcp mode)</td><td>AWS ALB, nginx, Envoy, Ingress controllers</td></tr>
 </table>
-<p>L7 יכול לנתב את <code>api.example.com/v2/*</code> ל-target group אחד ואת <code>/static/*</code> לאחר, להוסיף headers כמו <code>X-Forwarded-For</code>, לעשות retry לבקשות שנכשלו, ולהחזיר דף 503 יפה. L4 הוא הבחירה לפרוטוקולים שהם לא HTTP (דאטהבייסים, MQTT, TCP גולמי), כשצריך IPs סטטיים, או כשרוצים TLS מקצה לקצה בלי לגעת בו.</p>
-<p>ההבדל בין חיבור לבקשה נושך עם חיבורים ארוכים: gRPC/HTTP2 או WebSockets דרך LB ב-L4 אומר שקליינט אחד נשאר דבוק ל-backend אחד לשעות. backends חדשים שה-autoscaling הוסיף לא מקבלים <em>שום</em> תעבורה עד שהקליינטים מתחברים מחדש.</p>`
+<p>מכיוון ש-L7 מבין HTTP, הוא יכול לעשות יותר. הוא שולח את <code>api.example.com/v2/*</code> ל-target group אחד ואת <code>/static/*</code> לאחר, מוסיף headers כמו <code>X-Forwarded-For</code>, עושה retry לבקשה שנכשלה ומציג דף 503 יפה. ב-L4 בוחרים כשהפרוטוקול הוא לא HTTP (דאטהבייסים, MQTT, TCP גולמי), כשצריך IPs סטטיים, או כשה-TLS חייב לעבור בלי שנוגעים בו.</p>
+<p>השורה שכדאי לזכור היא "מאזן", כי היא מסבירה את השרתים המובטלים שלנו. בבקשות HTTP קצרות כמעט לא מרגישים הבדל. אבל gRPC, HTTP/2 ו-WebSockets מחזיקים חיבור פתוח שעות. load balancer ב-L4 מחליט פעם אחת, כשהחיבור נפתח, ולכן כל קליינט נשאר דבוק לשרת שקיבל אז. שרתים חדשים שה-autoscaling הוסיף לא מקבלים <em>שום</em> תעבורה עד שהקליינטים מתחברים מחדש.</p>
+<p>אז השאלה הראשונה היא מה מחלקים. השאלה השנייה היא איך בוחרים מי יקבל.</p>`
       }
     },
     {
-      h: { en: "Algorithms", he: "אלגוריתמים" },
+      h: { en: "Who gets the next request?", he: "מי מקבל את הבקשה הבאה?" },
       body: {
-        en: `<ul>
-<li><strong>Round robin</strong>: 1, 2, 3, 1, 2, 3. Simple, great when requests cost about the same.</li>
-<li><strong>Weighted round robin</strong>: a box with weight 3 gets 3x the traffic. Used for mixed instance sizes and <strong>canary releases</strong> (new version at weight 5 of 100).</li>
-<li><strong>Least connections / least outstanding requests</strong>: send to the backend with the fewest in-flight requests. Wins when request cost varies wildly (one report takes 8 s, most take 20 ms) - round robin would keep piling onto the stuck server.</li>
-<li><strong>IP hash</strong>: <code>hash(client IP) % N</code>. Same client, same server. But change N (add a server) and almost everyone moves.</li>
-<li><strong>Consistent hashing</strong>: servers and keys sit on a ring; adding or removing one server only remaps ~1/N of keys. Essential for caches (memcached, CDN shards) where moving keys means cache misses.</li>
-<li><strong>Power of two choices</strong>: pick 2 random backends, send to the less loaded one. Envoy and many modern LBs use this - nearly as good as global least-conn, with no global state.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Round robin</strong>: 1, 2, 3, 1, 2, 3. פשוט, מעולה כשכל הבקשות עולות בערך אותו דבר.</li>
-<li><strong>Weighted round robin</strong>: מכונה עם משקל 3 מקבלת פי 3 תעבורה. משמש כשיש גדלי instances שונים ול-<strong>canary releases</strong> (הגרסה החדשה במשקל 5 מתוך 100).</li>
-<li><strong>Least connections / least outstanding requests</strong>: שולחים ל-backend עם הכי מעט בקשות פתוחות. מנצח כשעלות הבקשות משתנה מאוד (דוח אחד לוקח 8 שניות, רוב הבקשות 20ms) - round robin היה ממשיך לערום על השרת התקוע.</li>
-<li><strong>IP hash</strong>: <code>hash(client IP) % N</code>. אותו קליינט, אותו שרת. אבל משנים את N (מוסיפים שרת) וכמעט כולם זזים.</li>
-<li><strong>Consistent hashing</strong>: שרתים ומפתחות יושבים על טבעת; הוספה או הסרה של שרת ממפה מחדש רק בערך 1/N מהמפתחות. חיוני ל-caches (memcached, shards של CDN) שבהם הזזת מפתחות = cache misses.</li>
-<li><strong>Power of two choices</strong>: בוחרים 2 backends אקראיים ושולחים לפחות עמוס מביניהם. Envoy והרבה LBs מודרניים משתמשים בזה - כמעט טוב כמו least-conn גלובלי, בלי state גלובלי.</li>
-</ul>`
+        en: `<p>The simplest answer is to go around in a circle: 1, 2, 3, 1, 2, 3. This is <strong>round robin</strong>, and it works very well as long as all requests cost about the same. If the machines have different sizes, <strong>weighted round robin</strong> gives a server with weight 3 three times the traffic. The same mechanism is used for <strong>canary releases</strong>: the new version gets weight 5 of 100, and you watch what happens.</p>
+<p>Now suppose that most requests take 20 ms, but a certain report takes 8 s. Round robin doesn't know that one server is stuck with a report, and keeps piling work on it. <strong>Least connections</strong> (or least outstanding requests) fixes that by sending the next request to the server with the fewest requests in progress.</p>
+<p>To do this perfectly, you'd need to know the exact state of all servers all the time. <strong>Power of two choices</strong> is a lovely shortcut: pick 2 random backends and send to the less loaded one. It's nearly as good as the full comparison and needs no global state, so Envoy and many modern load balancers use it.</p>
+<p>Sometimes you want the opposite of spreading: the same client, or the same key, should always reach the same server, usually because of a cache. The naive way is <strong>IP hash</strong>, <code>hash(client IP) % N</code>. It works until N changes. Add one server, and almost everyone moves to a new place. <strong>Consistent hashing</strong> puts servers and keys on a ring, so adding or removing one server moves only about 1/N of the keys. For memcached or CDN shards that's essential, because every key that moves is a cache miss.</p>
+<p>If you have no special reason, start with least outstanding requests at L7. But every algorithm has the same assumption: that the servers on the list can answer.</p>`,
+        he: `<p>התשובה הפשוטה ביותר היא ללכת במעגל: 1, 2, 3, 1, 2, 3. זה <strong>round robin</strong>, והוא עובד מצוין כל עוד כל הבקשות עולות בערך אותו דבר. אם המכונות בגדלים שונים, <strong>weighted round robin</strong> נותן לשרת עם משקל 3 פי 3 תעבורה. באותו מנגנון משתמשים ל-<strong>canary releases</strong>: הגרסה החדשה מקבלת משקל 5 מתוך 100, ואתה עוקב אחרי מה שקורה.</p>
+<p>נניח עכשיו שרוב הבקשות לוקחות 20 ms, אבל דוח מסוים לוקח 8 שניות. round robin לא יודע ששרת אחד תקוע עם דוח, וממשיך לערום עליו עבודה. <strong>Least connections</strong> (או least outstanding requests) פותר את זה: הבקשה הבאה הולכת לשרת עם הכי מעט בקשות פתוחות.</p>
+<p>כדי לעשות את זה באופן מושלם צריך לדעת בכל רגע את המצב המדויק של כל השרתים. <strong>Power of two choices</strong> הוא קיצור דרך מקסים: בוחרים 2 backends אקראיים ושולחים לפחות עמוס מביניהם. זה כמעט טוב כמו ההשוואה המלאה ולא צריך state גלובלי, ולכן Envoy והרבה load balancers מודרניים משתמשים בו.</p>
+<p>לפעמים רוצים את ההפך מפיזור: שאותו קליינט, או אותו מפתח, יגיע תמיד לאותו שרת, בדרך כלל בגלל cache. הדרך הנאיבית היא <strong>IP hash</strong>, כלומר <code>hash(client IP) % N</code>. היא עובדת עד ש-N משתנה. מוסיפים שרת אחד, וכמעט כולם עוברים מקום. <strong>Consistent hashing</strong> שם שרתים ומפתחות על טבעת, ולכן הוספה או הסרה של שרת מזיזה רק בערך 1/N מהמפתחות. ב-memcached או ב-shards של CDN זה חיוני, כי כל מפתח שזז הוא cache miss.</p>
+<p>אם אין לך סיבה מיוחדת, התחל עם least outstanding requests ב-L7. אבל לכל האלגוריתמים יש אותה הנחה: שהשרתים ברשימה מסוגלים לענות.</p>`
       }
     },
     {
-      h: { en: "Health checks and sticky sessions", he: "Health checks ו-sticky sessions" },
+      h: { en: "How does it know who is alive?", he: "איך יודעים מי חי?" },
       body: {
-        en: `<p>A health check is the LB polling each backend, e.g. <code>GET /healthz</code> every 10 s, mark unhealthy after 3 failures, healthy again after 2 successes. So a dead instance can receive traffic for ~30 s before it's pulled - tune interval x threshold to your tolerance.</p>
-<p>What should <code>/healthz</code> check? Keep it about <em>this instance</em> (process up, can serve). If it also checks the shared database, one DB blip marks <strong>every</strong> backend unhealthy at once and the LB returns 503 to everyone - you turned a partial outage into a total one. Also implement <strong>connection draining</strong> (deregistration delay) so in-flight requests finish during deploys.</p>
-<p><strong>Sticky sessions</strong> pin a user to one backend via a cookie. They make in-memory sessions "work", but cause uneven load, break when that instance dies (user logged out), and fight autoscaling. Better: make servers stateless and keep sessions in Redis or a signed JWT.</p>
-<blockquote>⚠️ Production tip: a deep health check that calls the DB is great for <em>alerting</em>, terrible for <em>LB routing</em>. Have two endpoints: <code>/livez</code> (shallow) for the LB, <code>/readyz</code> or a separate monitor for dependencies.</blockquote>`,
-        he: `<p>Health check זה ה-LB ששואל כל backend, למשל <code>GET /healthz</code> כל 10 שניות, מסמן unhealthy אחרי 3 כישלונות ו-healthy שוב אחרי 2 הצלחות. כלומר instance מת יכול לקבל תעבורה בערך 30 שניות לפני שמוציאים אותו - כוונן interval כפול threshold לפי מה שאתה מוכן לסבול.</p>
-<p>מה <code>/healthz</code> צריך לבדוק? שיישאר על <em>ה-instance הזה</em> (התהליך למעלה, מסוגל להגיש). אם הוא בודק גם את הדאטהבייס המשותף, תקלה רגעית ב-DB מסמנת את <strong>כל</strong> ה-backends כ-unhealthy בבת אחת וה-LB מחזיר 503 לכולם - הפכת תקלה חלקית לתקלה מלאה. תממש גם <strong>connection draining</strong> (deregistration delay) כדי שבקשות באמצע יסתיימו בזמן deploy.</p>
-<p><strong>Sticky sessions</strong> נועצות משתמש ל-backend אחד דרך cookie. הן גורמות ל-sessions בזיכרון "לעבוד", אבל יוצרות עומס לא מאוזן, נשברות כשה-instance מת (המשתמש מתנתק), ומתנגשות ב-autoscaling. עדיף: שרתים stateless ו-sessions ב-Redis או ב-JWT חתום.</p>
-<blockquote>⚠️ טיפ לפרודקשן: health check עמוק שקורא ל-DB מעולה ל-<em>התראות</em>, גרוע ל-<em>ניתוב ב-LB</em>. תחזיק שני endpoints: <code>/livez</code> (רדוד) ל-LB, ו-<code>/readyz</code> או מוניטור נפרד ל-dependencies.</blockquote>`
+        en: `<p>It asks. A health check is the load balancer calling every backend again and again, for example <code>GET /healthz</code> every 10 s. After 3 failures the backend is marked unhealthy and removed, and after 2 successes it returns. Do the math: a server that died can keep receiving traffic for about 30 s. If that's too long for you, lower the interval or the threshold.</p>
+<p>What should <code>/healthz</code> check? The tempting answer is "everything, including the database". Think about what happens then during a short database problem. All the servers share the same DB, so <strong>every</strong> backend fails its check at the same moment, the load balancer has nobody left, and everyone gets a 503. A partial outage has become a total one. The check should be about <em>this instance</em> only: the process is up and can serve.</p>
+<blockquote>⚠️ A deep check that calls the DB is great for <em>alerting</em> and terrible for <em>routing</em>. Keep two endpoints: a shallow <code>/livez</code> for the load balancer, and <code>/readyz</code> or a separate monitor for the dependencies.</blockquote>
+<p>Servers also leave the list for good reasons, such as a deploy. Turn on <strong>connection draining</strong> (AWS calls it deregistration delay), so that requests in progress can finish before the server goes away.</p>
+<p>And then there are <strong>sticky sessions</strong>. A cookie ties a user to one backend, so a session that lives in that server's memory "works". The price comes later: the load is uneven, the user is logged out when the instance dies, and autoscaling loses much of its effect. It's better to keep the servers stateless and put sessions in Redis or in a signed JWT, so that any server can handle any request.</p>`,
+        he: `<p>שואלים אותם. health check הוא ה-load balancer שפונה לכל backend שוב ושוב, למשל <code>GET /healthz</code> כל 10 שניות. אחרי 3 כישלונות ה-backend מסומן unhealthy ויוצא מהרשימה, ואחרי 2 הצלחות הוא חוזר. עשה את החשבון: שרת שמת יכול להמשיך לקבל תעבורה בערך 30 שניות. אם זה ארוך מדי בשבילך, הורד את ה-interval או את ה-threshold.</p>
+<p>מה <code>/healthz</code> צריך לבדוק? התשובה המפתה היא "הכול, כולל הדאטהבייס". תחשוב מה קורה אז בתקלה קצרה בדאטהבייס. כל השרתים חולקים את אותו DB, ולכן <strong>כל</strong> ה-backends נכשלים בבדיקה באותו רגע, ל-load balancer לא נשאר אף אחד, וכולם מקבלים 503. תקלה חלקית הפכה לתקלה מלאה. הבדיקה צריכה לעסוק רק ב-<em>instance הזה</em>: התהליך למעלה ומסוגל להגיש.</p>
+<blockquote>⚠️ בדיקה עמוקה שקוראת ל-DB מצוינת ל-<em>התראות</em> וגרועה ל-<em>ניתוב</em>. החזק שני endpoints: <code>/livez</code> רדוד בשביל ה-load balancer, ו-<code>/readyz</code> או מוניטור נפרד בשביל ה-dependencies.</blockquote>
+<p>שרתים יוצאים מהרשימה גם מסיבות טובות, כמו deploy. הפעל <strong>connection draining</strong> (ב-AWS זה נקרא deregistration delay), כדי שבקשות שנמצאות באמצע יספיקו להסתיים לפני שהשרת נעלם.</p>
+<p>ויש גם <strong>sticky sessions</strong>. כאן ה-cookie קושר משתמש ל-backend אחד, וכך session שנמצא בזיכרון של השרת הזה "עובד". המחיר מגיע אחר כך: העומס לא מאוזן, המשתמש מתנתק כשה-instance מת, וה-autoscaling מאבד הרבה מההשפעה שלו. עדיף להשאיר את השרתים stateless ולשים את ה-sessions ב-Redis או ב-JWT חתום, כך שכל שרת יכול לטפל בכל בקשה.</p>`
       }
     },
     {
-      h: { en: "SSL termination and global load balancing", he: "SSL termination ו-load balancing גלובלי" },
+      h: { en: "Where TLS ends, how to pick a region, and the idle servers", he: "איפה ה-TLS נגמר, איך בוחרים region, ומה עם השרתים המובטלים" },
       body: {
-        en: `<p><strong>SSL/TLS termination</strong>: the LB holds the certificate, decrypts, and forwards plain HTTP (or re-encrypts) to backends. Benefits: one place to manage certs (e.g. ACM on an ALB), L7 routing becomes possible, backends save CPU. Trade-off: traffic inside the VPC is plaintext unless you re-encrypt - compliance (PCI, HIPAA) or zero-trust may require TLS all the way (re-encryption or passthrough).</p>
-<p><strong>Global load balancing</strong> picks a <em>region</em> before any regional LB picks a server:</p>
+        en: `<p>To read HTTP, an L7 load balancer has to decrypt it. It holds the certificate, opens the TLS, and passes plain HTTP to the backends. This is <strong>TLS termination</strong> (many still say SSL). You manage certificates in one place, for example ACM on an ALB, and the backends save CPU. The cost is that traffic inside the VPC travels in the clear. If a regulation such as PCI or HIPAA, or a zero-trust policy, demands encryption all the way, let the load balancer encrypt again toward the backends, or use passthrough.</p>
+<p>Everything so far happened inside one region. When you have several, someone has to choose a <em>region</em> before any load balancer chooses a server. <strong>Global load balancing</strong> does it in one of two ways:</p>
 <ul>
-<li><strong>DNS-based GSLB</strong> (Route 53 latency/geo/failover routing): returns different IPs per user location or region health. Simple, but limited by DNS TTL caching.</li>
-<li><strong>Anycast</strong>: the same IP is announced via BGP from many locations, and the Internet routes each user to the nearest one. Cloudflare, Google Cloud's global LB, AWS Global Accelerator and the DNS root servers all use it. Failover is in seconds, no TTL problem.</li>
+<li><strong>With DNS (GSLB)</strong>, for example Route 53 with latency, geo or failover routing. Users receive different IPs according to their location or to the region's health. It's simple, but after a failure some people keep the old answer until the DNS TTL ends.</li>
+<li><strong>With anycast</strong>. The same IP is announced over BGP from many places, and the Internet itself takes each user to the nearest one. Cloudflare, Google Cloud's global LB, AWS Global Accelerator and the DNS root servers work this way. Failover takes seconds, and no TTL is involved.</li>
 </ul>
-<blockquote>💡 Real world: 8.8.8.8 isn't one server in California - it's anycast, answered by whichever Google site is closest to you.</blockquote>`,
-        he: `<p><strong>SSL/TLS termination</strong>: ה-LB מחזיק את התעודה, מפענח ומעביר HTTP רגיל (או מצפין מחדש) ל-backends. היתרונות: מקום אחד לנהל תעודות (למשל ACM על ALB), מתאפשר ניתוב L7, וה-backends חוסכים CPU. המחיר: התעבורה בתוך ה-VPC לא מוצפנת אלא אם מצפינים מחדש - רגולציה (PCI, HIPAA) או zero trust יכולים לדרוש TLS עד הסוף (re-encryption או passthrough).</p>
-<p><strong>Load balancing גלובלי</strong> בוחר <em>region</em> לפני שה-LB האזורי בוחר שרת:</p>
+<blockquote>💡 You use anycast every day: 8.8.8.8 isn't one server in California. The Google site closest to you answers.</blockquote>
+<p>Now back to the sale. The clients held long gRPC connections, and an L4 load balancer had already assigned them. The new servers were healthy and simply weren't asked. The immediate relief is to make clients reconnect. The real fix is to balance requests and not connections, with an L7 load balancer or with balancing in the client.</p>
+<p>What to remember: ask what is being divided, choose by the number of open requests, and keep the health check shallow. An L7 load balancer is really a kind of reverse proxy, and <a href="#/lesson/net-proxies-cdn">Proxies and CDNs</a> shows what else that box can do. To see how Kubernetes solves the same problem, continue to <a href="#/lesson/k8s-services">Services</a>.</p>`,
+        he: `<p>כדי לקרוא את ה-HTTP, כל load balancer ב-L7 חייב לפענח אותו. הוא מחזיק את התעודה, פותח את ה-TLS ומעביר HTTP רגיל ל-backends. זה <strong>TLS termination</strong> (הרבה עדיין אומרים SSL). מנהלים תעודות במקום אחד, למשל ACM על ALB, וה-backends חוסכים CPU. המחיר הוא שהתעבורה בתוך ה-VPC עוברת גלויה. אם רגולציה כמו PCI או HIPAA, או מדיניות zero trust, דורשות הצפנה עד הסוף, תן ל-load balancer להצפין מחדש לכיוון ה-backends (re-encryption), או השתמש ב-passthrough.</p>
+<p>כל מה שראינו עד עכשיו קרה בתוך region אחד. כשיש כמה, מישהו צריך לבחור <em>region</em> לפני ש-load balancer כלשהו בוחר שרת. <strong>Load balancing גלובלי</strong> עושה את זה באחת משתי דרכים:</p>
 <ul>
-<li><strong>GSLB מבוסס DNS</strong> (Route 53 עם latency/geo/failover routing): מחזיר IPs שונים לפי מיקום המשתמש או בריאות ה-region. פשוט, אבל מוגבל על ידי caching של DNS TTL.</li>
-<li><strong>Anycast</strong>: אותו IP מוכרז ב-BGP מהרבה מקומות, והאינטרנט מנתב כל משתמש לנקודה הקרובה. Cloudflare, ה-global LB של Google Cloud, AWS Global Accelerator וה-root servers של DNS משתמשים בזה. failover בשניות, בלי בעיית TTL.</li>
+<li><strong>בעזרת DNS</strong> (GSLB), למשל Route 53 עם latency, geo או failover routing. משתמשים מקבלים IPs שונים לפי המיקום שלהם או לפי הבריאות של ה-region. זה פשוט, אבל אחרי תקלה חלק מהאנשים מחזיקים בתשובה הישנה עד שה-TTL של ה-DNS נגמר.</li>
+<li><strong>בעזרת anycast</strong>. אותו IP מוכרז ב-BGP מהרבה מקומות, והאינטרנט עצמו מביא כל משתמש למקום הקרוב. כך עובדים Cloudflare, ה-global LB של Google Cloud, השירות AWS Global Accelerator וה-root servers של DNS. ה-failover לוקח שניות, ואין TTL בסיפור.</li>
 </ul>
-<blockquote>💡 מהשטח: 8.8.8.8 הוא לא שרת אחד בקליפורניה - זה anycast, ועונה לך האתר של Google שהכי קרוב אליך.</blockquote>`
+<blockquote>💡 אתה משתמש ב-anycast כל יום: 8.8.8.8 הוא לא שרת אחד בקליפורניה. עונה לך האתר של Google שהכי קרוב אליך.</blockquote>
+<p>נחזור למבצע. הקליינטים החזיקו חיבורי gRPC ארוכים, ו-load balancer ב-L4 כבר שיבץ אותם. השרתים החדשים היו בריאים, ופשוט אף אחד לא פנה אליהם. ההקלה המיידית היא לגרום לקליינטים להתחבר מחדש. התיקון האמיתי הוא לחלק בקשות ולא חיבורים, עם load balancer ב-L7 או עם balancing בצד הקליינט.</p>
+<p>מה לזכור: שאל מה מחלקים, בחר לפי מספר הבקשות הפתוחות, ושמור על health check רדוד. load balancer ב-L7 הוא בעצם סוג של reverse proxy, והשיעור על <a href="#/lesson/net-proxies-cdn">Proxies ו-CDN</a> מראה מה עוד הקופסה הזו יודעת לעשות. כדי לראות איך Kubernetes פותר את אותה בעיה, המשך אל <a href="#/lesson/k8s-services">Services</a>.</p>`
       }
     }
   ],
@@ -929,11 +1047,17 @@ window.INFRA.lessons.push({
   order: 6,
   icon: "🪞",
   level: 2,
-  minutes: 10,
+  minutes: 15,
   title: { en: "Proxies & CDNs", he: "Proxies ו-CDN" },
   tldr: {
     en: "A forward proxy acts for clients, a reverse proxy acts for servers, and a CDN is a worldwide fleet of reverse proxies that caches your content near users - controlled by Cache-Control headers.",
     he: "Forward proxy עובד בשביל הקליינטים, reverse proxy עובד בשביל השרתים, ו-CDN הוא צי עולמי של reverse proxies ששומר את התוכן שלך ב-cache קרוב למשתמשים - בשליטת headers של Cache-Control."
+  },
+  intro: {
+    en: `<p>You add a sensible protection to your API: any IP that sends too many requests gets blocked. A few minutes after the deploy, the service is down for everybody. You open the log to find the attacker, and there is only one: a single internal address, 10.something, that sent every request of every customer.</p>
+<p>The "attacker" is your own proxy. Between the user and your code there are usually several boxes that receive a request, look at it and pass it on, and once you know what each of them does, you can use them: to hide servers, to speed up a site on the other side of the world, and to stop abuse before it reaches you. In this lesson we'll meet them one by one, and in the end we'll fix that rate limit.</p>`,
+    he: `<p>הוספת ל-API שלך הגנה הגיונית: כל IP ששולח יותר מדי בקשות נחסם. כמה דקות אחרי ה-deploy השירות למטה לכולם. אתה פותח את הלוג כדי למצוא את התוקף, ויש רק אחד: כתובת פנימית אחת, 10 נקודה משהו, ששלחה את כל הבקשות של כל הלקוחות.</p>
+<p>ה"תוקף" הוא ה-proxy שלך. בין המשתמש לקוד יש בדרך כלל כמה קופסאות שמקבלות בקשה, מסתכלות עליה ומעבירות הלאה, וכשיודעים מה כל אחת עושה אפשר לנצל אותן: להסתיר שרתים, להאיץ אתר שנמצא בצד השני של העולם, ולעצור שימוש לרעה לפני שהוא מגיע אליך. בשיעור הזה נכיר אותן אחת אחת, ובסוף נתקן את ה-rate limit הזה.</p>`
   },
   analogy: {
     en: "A forward proxy is your personal assistant who makes calls on your behalf - the other side only sees the assistant. A reverse proxy is a company receptionist - callers never learn which employee actually answered. A CDN is a franchise: instead of everyone flying to the Tel Aviv HQ for a falafel, there's a branch in every city serving the same recipe.",
@@ -941,20 +1065,24 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Forward vs reverse proxy", he: "Forward proxy מול reverse proxy" },
+      h: { en: "Whose side is the proxy on?", he: "לטובת מי ה-proxy עובד?" },
       body: {
-        en: `<p>A <strong>forward proxy</strong> sits in front of <em>clients</em>. Corporate egress proxies (Squid, Zscaler) filter and log outbound traffic; servers see the proxy's IP. Your tools honor it via <code>HTTPS_PROXY=http://proxy:3128</code> and skip it with <code>NO_PROXY=.internal,10.0.0.0/8</code>.</p>
-<p>A <strong>reverse proxy</strong> sits in front of <em>servers</em>. Clients think it <em>is</em> the server. It terminates TLS, routes, load balances, compresses, caches, rate limits, and hides your topology. nginx, HAProxy, Envoy, Traefik, Kubernetes Ingress controllers, API gateways and CDNs are all reverse proxies.</p>
-<p>Because the backend now sees the proxy's IP, the real client IP travels in <code>X-Forwarded-For: client, proxy1, proxy2</code> (and <code>X-Forwarded-Proto</code> for the original scheme). Only trust that header from your own proxies - anyone can send a fake one, and an IP allowlist built on a spoofable header is no allowlist at all.</p>`,
-        he: `<p><strong>Forward proxy</strong> יושב מול <em>הקליינטים</em>. Egress proxies ארגוניים (Squid, Zscaler) מסננים ומתעדים תעבורה יוצאת; השרתים רואים את ה-IP של ה-proxy. הכלים שלך מכבדים אותו דרך <code>HTTPS_PROXY=http://proxy:3128</code> ומדלגים עליו עם <code>NO_PROXY=.internal,10.0.0.0/8</code>.</p>
-<p><strong>Reverse proxy</strong> יושב מול <em>השרתים</em>. הקליינטים חושבים שהוא <em>השרת</em>. הוא עושה TLS termination, ניתוב, load balancing, דחיסה, caching, rate limiting ומסתיר את הטופולוגיה שלך. nginx, HAProxy, Envoy, Traefik, Ingress controllers ב-Kubernetes, API gateways ו-CDNs - כולם reverse proxies.</p>
-<p>כיוון שה-backend רואה עכשיו את ה-IP של ה-proxy, ה-IP האמיתי של הקליינט עובר ב-<code>X-Forwarded-For: client, proxy1, proxy2</code> (ו-<code>X-Forwarded-Proto</code> בשביל ה-scheme המקורי). לסמוך על ה-header הזה רק כשהוא מגיע מה-proxies שלך - כל אחד יכול לשלוח אחד מזויף, ו-allowlist של IPs שמבוסס על header שאפשר לזייף הוא לא allowlist.</p>`
+        en: `<p>Every proxy stands in the middle. The useful question is whom it represents.</p>
+<p>A <strong>forward proxy</strong> represents the <em>clients</em>. In many companies all outbound traffic goes through one, such as Squid or Zscaler, which filters it and keeps a log. The servers outside see the proxy's IP and not yours. Your command-line tools learn about it from an environment variable, <code>HTTPS_PROXY=http://proxy:3128</code>, and <code>NO_PROXY=.internal,10.0.0.0/8</code> lists the places to reach directly. If something works in the browser at the office and fails in a script, these variables are a good first suspect.</p>
+<p>A <strong>reverse proxy</strong> represents the <em>servers</em>. The client doesn't know it exists, and believes that it <em>is</em> the server. Behind the scenes it terminates TLS, routes, balances the load, compresses, caches, limits rates and hides how your system is built. The list of products is long: nginx, HAProxy, Envoy, Traefik, the Ingress controllers of Kubernetes, API gateways and CDNs are all reverse proxies.</p>
+<p>Here is the reason for our outage. When a proxy opens its own connection to your backend, the backend sees the proxy's IP as the source. The original address moves into a header: <code>X-Forwarded-For: client, proxy1, proxy2</code>. The original scheme travels in <code>X-Forwarded-Proto</code>.</p>
+<p>Before you rush to read the client's IP from there, remember that a header is just text, and anyone can send a fake one. Trust it only when it was written by your own proxies. An IP allowlist that is based on a header anyone can forge isn't an allowlist at all.</p>`,
+        he: `<p>כל proxy עומד באמצע. השאלה המועילה היא את מי הוא מייצג.</p>
+<p><strong>Forward proxy</strong> מייצג את <em>הקליינטים</em>. בהרבה חברות כל התעבורה היוצאת עוברת דרך אחד כזה, כמו Squid או Zscaler, שמסנן אותה ושומר לוג. השרתים בחוץ רואים את ה-IP של ה-proxy ולא את שלך. כלי שורת הפקודה שלך לומדים עליו ממשתנה סביבה, <code>HTTPS_PROXY=http://proxy:3128</code>, ו-<code>NO_PROXY=.internal,10.0.0.0/8</code> מפרט לאן לפנות ישירות. אם משהו עובד בדפדפן במשרד ונכשל ב-script, המשתנים האלה הם חשוד ראשון טוב.</p>
+<p><strong>Reverse proxy</strong> מייצג את <em>השרתים</em>. הקליינט לא יודע שהוא קיים, ובטוח שהוא <em>השרת</em> עצמו. מאחורי הקלעים הוא עושה TLS termination, מנתב, מחלק עומס, דוחס, שומר ב-cache, מגביל קצב ומסתיר איך המערכת שלך בנויה. רשימת המוצרים ארוכה: nginx, HAProxy, Envoy, Traefik, ה-Ingress controllers של Kubernetes, וגם API gateways ו-CDNs, הם כולם reverse proxies.</p>
+<p>והנה הסיבה לתקלה שלנו. כש-proxy פותח חיבור משלו ל-backend, ה-backend רואה את ה-IP של ה-proxy בתור המקור. הכתובת המקורית עוברת ל-header: <code>X-Forwarded-For: client, proxy1, proxy2</code>. ה-scheme המקורי עובר ב-<code>X-Forwarded-Proto</code>.</p>
+<p>לפני שאתה רץ לקרוא משם את ה-IP של הקליינט, זכור ש-header הוא סתם טקסט, וכל אחד יכול לשלוח אחד מזויף. סמוך עליו רק כשה-proxies שלך כתבו אותו. allowlist של IPs שמבוסס על header שאפשר לזייף הוא בכלל לא allowlist.</p>`
       }
     },
     {
-      h: { en: "nginx and Envoy in practice", he: "nginx ו-Envoy בפועל" },
+      h: { en: "A real reverse proxy in 20 lines", he: "reverse proxy אמיתי ב-20 שורות" },
       body: {
-        en: `<p>A minimal nginx reverse proxy with load balancing and sane timeouts:</p>
+        en: `<p>Let's see one. This nginx configuration accepts HTTPS, splits the requests between two servers and passes them on. Before you read the explanation, try to find where each of these three things happens:</p>
 <pre>upstream app {
     least_conn;
     server 10.0.2.11:8080;
@@ -975,8 +1103,11 @@ server {
         proxy_read_timeout 30s;
     }
 }</pre>
-<p><strong>Envoy</strong> is the modern, API-driven cousin: configured dynamically (xDS) by a control plane, with first-class HTTP/2, gRPC, retries, circuit breaking, outlier detection and rich metrics. It's the data plane of Istio and many API gateways. Rule of thumb: nginx for a static edge you configure by hand; Envoy when a control plane manages hundreds of services.</p>`,
-        he: `<p>reverse proxy מינימלי ב-nginx עם load balancing ו-timeouts שפויים:</p>
+<p>The <code>upstream</code> block is the list of servers, with least-connections balancing. The <code>server</code> block listens on 443 and holds the certificate. The <code>location</code> block does the forwarding.</p>
+<p>A few of these lines are easy to forget. <code>keepalive 32</code> keeps connections to the backends open so that they can be reused, and <code>proxy_http_version 1.1</code> with the empty <code>Connection</code> header serve the same goal. <code>Host $host</code> tells the backend which name the client asked for. <code>X-Forwarded-For</code> carries the client's IP, the one that was missing in our story. And <code>proxy_read_timeout 30s</code> decides how long to wait for a slow backend before the client gets a 504.</p>
+<p><strong>Envoy</strong> does the same work with a different philosophy. Nobody edits a file: a control plane sends it configuration through an API (xDS) while it's running. HTTP/2, gRPC, retries, circuit breaking, outlier detection and rich metrics are all built in, and it serves as the data plane of Istio and of many API gateways.</p>
+<p>The rule of thumb: nginx for an edge that changes rarely and that you configure by hand, Envoy when a control plane manages hundreds of services. Both sit close to your servers, though. What about users who are far away?</p>`,
+        he: `<p>בוא נראה אחד כזה. ההגדרה הזו של nginx מקבלת HTTPS, מחלקת את הבקשות בין שני שרתים ומעבירה אותן הלאה. לפני שאתה קורא את ההסבר, נסה למצוא איפה קורה כל אחד משלושת הדברים:</p>
 <pre>upstream app {
     least_conn;
     server 10.0.2.11:8080;
@@ -997,14 +1128,18 @@ server {
         proxy_read_timeout 30s;
     }
 }</pre>
-<p><strong>Envoy</strong> הוא בן הדוד המודרני שמנוהל דרך API: מוגדר דינמית (xDS) על ידי control plane, עם תמיכה מלאה ב-HTTP/2, gRPC, retries, circuit breaking, outlier detection ומטריקות עשירות. הוא ה-data plane של Istio ושל הרבה API gateways. כלל אצבע: nginx ל-edge סטטי שמגדירים ביד; Envoy כש-control plane מנהל מאות שירותים.</p>`
+<p>הבלוק <code>upstream</code> הוא רשימת השרתים, עם חלוקה לפי least connections. הבלוק <code>server</code> מאזין על 443 ומחזיק את התעודה. הבלוק <code>location</code> מעביר את הבקשות הלאה.</p>
+<p>כמה מהשורות האלה קל לשכוח. <code>keepalive 32</code> משאיר חיבורים פתוחים ל-backends כדי למחזר אותם, ו-<code>proxy_http_version 1.1</code> יחד עם header ריק של <code>Connection</code> משרתים את אותה מטרה. <code>Host $host</code> אומר ל-backend איזה שם הקליינט ביקש. <code>X-Forwarded-For</code> נושא את ה-IP של הקליינט, זה שהיה חסר בסיפור שלנו. ו-<code>proxy_read_timeout 30s</code> קובע כמה זמן לחכות ל-backend איטי לפני שהקליינט מקבל 504.</p>
+<p><strong>Envoy</strong> עושה את אותה עבודה בפילוסופיה אחרת. אף אחד לא עורך קובץ: control plane שולח לו הגדרות דרך API (xDS) בזמן שהוא רץ. HTTP/2, gRPC, retries, circuit breaking, outlier detection ומטריקות עשירות מובנים בו, והוא משמש כ-data plane של Istio ושל הרבה API gateways.</p>
+<p>כלל האצבע: nginx ל-edge שמשתנה לעיתים רחוקות ושמגדירים ביד, Envoy כש-control plane מנהל מאות שירותים. אבל שניהם יושבים קרוב לשרתים שלך. מה עם משתמשים שנמצאים רחוק?</p>`
       }
     },
     {
-      h: { en: "CDNs and cache headers", he: "CDN ו-cache headers" },
+      h: { en: "Bringing the content closer: CDNs", he: "לקרב את התוכן: CDN" },
       body: {
-        en: `<p>A CDN (CloudFront, Cloudflare, Fastly, Akamai) runs hundreds of <strong>edge locations (PoPs)</strong>. A user in Haifa hits the Tel Aviv PoP (~5 ms) instead of your origin in Virginia (~130 ms). On a <strong>cache hit</strong> the origin isn't touched at all; on a miss the edge fetches from origin, stores, and serves.</p>
-<p>Your origin controls caching with headers:</p>
+        en: `<p>Your server is in Virginia, and a user in Haifa opens the site. Each round trip takes about 130 ms, and no optimization of your code will change that, because it's distance. The solution is to answer from somewhere closer.</p>
+<p>A CDN, such as CloudFront, Cloudflare, Fastly or Akamai, is a fleet of reverse proxies in hundreds of <strong>edge locations (PoPs)</strong>. The user in Haifa now reaches the PoP in Tel Aviv, about 5 ms away. If the file is already there (a <strong>cache hit</strong>), your server, which is called the origin, isn't touched at all. If not (a miss), the edge brings it from the origin, keeps a copy and serves it.</p>
+<p>How does the edge know what it may keep, and for how long? Your origin tells it, through headers. This table is worth returning to:</p>
 <table>
 <tr><th>Header</th><th>Meaning</th></tr>
 <tr><td><code>Cache-Control: public, max-age=31536000, immutable</code></td><td>Cache for a year - for fingerprinted assets like <code>app.3f9a1c.js</code></td></tr>
@@ -1014,9 +1149,11 @@ server {
 <tr><td><code>ETag</code> + <code>If-None-Match</code></td><td>Revalidation: unchanged, so the server answers 304 with no body</td></tr>
 <tr><td><code>Vary: Accept-Encoding</code></td><td>Cache separate copies per header value</td></tr>
 </table>
-<blockquote>⚠️ Production tip: never let a CDN cache a response that contains <code>Set-Cookie</code> or user data. The infamous "user A sees user B's account page" incidents are cache-key mistakes. Mark personalized responses <code>private, no-store</code>.</blockquote>`,
-        he: `<p>CDN (CloudFront, Cloudflare, Fastly, Akamai) מריץ מאות <strong>edge locations (PoPs)</strong>. משתמש בחיפה מגיע ל-PoP בתל אביב (כ-5ms) במקום ל-origin בווירג'יניה (כ-130ms). ב-<strong>cache hit</strong> לא נוגעים ב-origin בכלל; ב-miss ה-edge מביא מה-origin, שומר ומגיש.</p>
-<p>ה-origin שולט ב-caching דרך headers:</p>
+<p>The first two rows cover most cases. A file with a fingerprint in its name can be cached for a year, because a new version gets a new name. An ordinary page gets a short time in the browser and a slightly longer one in the CDN. The third row is the famous trap: <code>no-cache</code> doesn't mean "don't store". It means "store it, but ask me every time before you use it". And when the answer is "nothing changed", the server returns a 304 with no body, which is cheap.</p>
+<blockquote>⚠️ Never let a CDN cache a response that contains <code>Set-Cookie</code> or a user's data. The infamous incidents in which user A sees the account page of user B are mistakes in the cache key. Mark personal responses <code>private, no-store</code>.</blockquote>`,
+        he: `<p>השרת שלך בווירג'יניה, ומשתמשת בחיפה פותחת את האתר. כל round trip לוקח בערך 130 ms, ושום אופטימיזציה בקוד לא תשנה את זה, כי זה מרחק. הפתרון הוא לענות ממקום קרוב יותר.</p>
+<p>CDN, כמו CloudFront, Cloudflare, Fastly או Akamai, הוא צי של reverse proxies במאות <strong>edge locations (PoPs)</strong>. המשתמשת בחיפה מגיעה עכשיו ל-PoP בתל אביב, במרחק של כ-5 ms. אם הקובץ כבר שם (<strong>cache hit</strong>), השרת שלך, שנקרא ה-origin, לא מרגיש כלום. אם לא (miss), ה-edge מביא אותו מה-origin, שומר עותק ומגיש.</p>
+<p>איך ה-edge יודע מה מותר לו לשמור, ולכמה זמן? ה-origin שלך אומר לו, דרך headers. לטבלה הזו כדאי לחזור:</p>
 <table>
 <tr><th>Header</th><th>משמעות</th></tr>
 <tr><td><code>Cache-Control: public, max-age=31536000, immutable</code></td><td>cache לשנה - ל-assets עם fingerprint כמו <code>app.3f9a1c.js</code></td></tr>
@@ -1026,28 +1163,37 @@ server {
 <tr><td><code>ETag</code> + <code>If-None-Match</code></td><td>Revalidation: לא השתנה, אז השרת עונה 304 בלי body</td></tr>
 <tr><td><code>Vary: Accept-Encoding</code></td><td>לשמור עותק נפרד לכל ערך של ה-header</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: לעולם לא לתת ל-CDN לשמור תשובה שיש בה <code>Set-Cookie</code> או מידע של משתמש. התקלות המפורסמות של "משתמש A רואה את עמוד החשבון של משתמש B" הן טעויות ב-cache key. סמן תשובות אישיות כ-<code>private, no-store</code>.</blockquote>`
+<p>שתי השורות הראשונות מכסות את רוב המקרים. קובץ עם fingerprint בשם אפשר לשמור לשנה, כי גרסה חדשה מקבלת שם חדש. דף רגיל מקבל זמן קצר בדפדפן וקצת יותר ב-CDN. השורה השלישית היא המלכודת המפורסמת: <code>no-cache</code> לא אומר "אל תשמור". הוא אומר "שמור, אבל שאל אותי בכל פעם לפני שאתה משתמש". וכשהתשובה היא "שום דבר לא השתנה", השרת מחזיר 304 בלי body, וזה זול.</p>
+<blockquote>⚠️ לעולם אל תיתן ל-CDN לשמור תשובה שיש בה <code>Set-Cookie</code> או מידע של משתמש. התקלות המפורסמות שבהן משתמש A רואה את עמוד החשבון של משתמש B הן טעויות ב-cache key. סמן תשובות אישיות כ-<code>private, no-store</code>.</blockquote>`
       }
     },
     {
-      h: { en: "Rate limiting at the edge", he: "Rate limiting ב-edge" },
+      h: { en: "Saying no at the door, and fixing our rate limit", he: "להגיד לא כבר בדלת, ולתקן את ה-rate limit" },
       body: {
-        en: `<p>Stopping abuse at the edge is cheaper than in your app: the bad request never crosses the ocean or wakes a Pod. Most limiters use a <strong>token bucket</strong>: a bucket holds N tokens (burst), refills at R per second, and each request spends one. Empty bucket = <code>429 Too Many Requests</code> with a <code>Retry-After</code> header.</p>
+        en: `<p>If the edge is the first to see a request, it's also the best place to refuse one. A bad request that is stopped there never crosses the ocean and never wakes up a Pod.</p>
+<p>Most limiters work like a <strong>token bucket</strong>. The bucket holds up to N tokens, and R new ones drop in every second. Each request takes one token out. A quiet client can therefore send a short burst, but on average can't go faster than R. When the bucket is empty, the answer is <code>429 Too Many Requests</code> with a <code>Retry-After</code> header. In nginx it looks like this. Which line is R, and which is N?</p>
 <pre>limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
 location /api/ {
     limit_req zone=api burst=20 nodelay;
     limit_req_status 429;
 }</pre>
-<p>Key choice matters: limiting per IP punishes a whole office behind one NAT; limiting per API key or user ID is fairer. Distributed limits across many edge nodes are approximate - that's fine. Combine with a <strong>WAF</strong> for known attack patterns and the CDN's DDoS absorption for volumetric floods.</p>
-<blockquote>💡 Real world: put cheap, coarse limits at the CDN/WAF (e.g. 2,000 req/5 min per IP on /login) and precise business limits (plan quotas) in the API gateway, where you know who the customer is.</blockquote>`,
-        he: `<p>לעצור ניצול לרעה ב-edge זול יותר מאשר באפליקציה: הבקשה הרעה לא חוצה את האוקיינוס ולא מעירה Pod. רוב ה-limiters משתמשים ב-<strong>token bucket</strong>: דלי מחזיק N טוקנים (burst), מתמלא בקצב R לשנייה, וכל בקשה מוציאה טוקן. דלי ריק = <code>429 Too Many Requests</code> עם header של <code>Retry-After</code>.</p>
+<p><code>rate=10r/s</code> is the refill and <code>burst=20</code> plays the role of the bucket's size. <code>nodelay</code> serves the burst immediately and doesn't make it wait in line.</p>
+<p>Now look at the first line again: <code>$binary_remote_addr</code> is the key, the answer to "a bucket for whom?". That was our bug. Behind a proxy, all customers shared one address, and so they shared one bucket. The first fix is to take the real client IP from the header that our own proxy wrote. A better one is to choose a better key. Even with correct IPs, a whole office behind one NAT looks like a single user, so a limit per API key or user ID is fairer.</p>
+<p>When many edge nodes each keep their own count, the total is only approximate, and that's fine. A limiter also isn't alone at the door: a <strong>WAF</strong> recognizes known attack patterns, and the CDN absorbs large DDoS floods.</p>
+<blockquote>💡 A good division of labour: cheap and coarse limits at the CDN or WAF, such as 2,000 requests in 5 minutes per IP on /login, and exact business limits (the quota of each plan) in the API gateway, which knows who the customer is.</blockquote>
+<p>What to remember: a forward proxy speaks for the clients and a reverse proxy for the servers, a CDN is a reverse proxy close to the user, and anything that counts by IP must first know whose IP it sees. To continue to the box that knows the customer, go to <a href="#/lesson/arch-api-gateway">API gateways</a>. To go deeper into who may enter at all, continue to <a href="#/lesson/net-firewalls">firewalls</a>.</p>`,
+        he: `<p>אם ה-edge הוא הראשון שרואה בקשה, הוא גם המקום הטוב ביותר לסרב לה. בקשה רעה שנעצרת שם לא חוצה את האוקיינוס ולא מעירה Pod.</p>
+<p>רוב ה-limiters עובדים כמו <strong>token bucket</strong>. בדלי יש עד N טוקנים, ובכל שנייה נופלים לתוכו R חדשים. כל בקשה מוציאה טוקן אחד. לכן קליינט שקט יכול לשלוח burst קצר, אבל בממוצע לא יכול לעבור את הקצב R. כשהדלי ריק, התשובה היא <code>429 Too Many Requests</code> עם header של <code>Retry-After</code>. ב-nginx זה נראה כך. איזה חלק הוא R ואיזה הוא N?</p>
 <pre>limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
 location /api/ {
     limit_req zone=api burst=20 nodelay;
     limit_req_status 429;
 }</pre>
-<p>הבחירה של המפתח חשובה: הגבלה לפי IP מענישה משרד שלם שיושב מאחורי NAT אחד; הגבלה לפי API key או user ID הוגנת יותר. הגבלות מבוזרות על פני הרבה edge nodes הן מקורבות - וזה בסדר. משלבים עם <strong>WAF</strong> לדפוסי תקיפה מוכרים ועם יכולת ספיגת ה-DDoS של ה-CDN להצפות נפחיות.</p>
-<blockquote>💡 מהשטח: שים הגבלות זולות וגסות ב-CDN/WAF (למשל 2,000 בקשות ל-5 דקות לכל IP על /login) והגבלות עסקיות מדויקות (quotas לפי תוכנית) ב-API gateway, שם יודעים מי הלקוח.</blockquote>`
+<p><code>rate=10r/s</code> הוא קצב המילוי, ו-<code>burst=20</code> ממלא את התפקיד של גודל הדלי. <code>nodelay</code> מגיש את ה-burst מיד ולא מעמיד אותו בתור.</p>
+<p>עכשיו הסתכל שוב על השורה הראשונה: <code>$binary_remote_addr</code> הוא המפתח, התשובה לשאלה "דלי בשביל מי?". זה היה הבאג שלנו. מאחורי proxy, כל הלקוחות חלקו כתובת אחת, ולכן חלקו דלי אחד. התיקון הראשון הוא לקחת את ה-IP האמיתי של הקליינט מה-header שה-proxy שלנו כתב. תיקון טוב יותר הוא לבחור מפתח טוב יותר. גם כשה-IPs נכונים, משרד שלם מאחורי NAT אחד נראה כמו משתמש אחד, ולכן הגבלה לפי API key או user ID הוגנת יותר.</p>
+<p>כשהרבה edge nodes סופרים כל אחד לעצמו, הסכום הוא רק מקורב, וזה בסדר. ה-limiter גם לא לבד בדלת: <strong>WAF</strong> מזהה דפוסי תקיפה מוכרים, וה-CDN סופג הצפות DDoS גדולות.</p>
+<blockquote>💡 חלוקת עבודה טובה: הגבלות זולות וגסות ב-CDN או ב-WAF, למשל 2,000 בקשות ב-5 דקות לכל IP על <code>/login</code>, והגבלות עסקיות מדויקות (ה-quota של כל תוכנית) ב-API gateway, שיודע מי הלקוח.</blockquote>
+<p>מה לזכור: forward proxy מדבר בשם הקליינטים ו-reverse proxy בשם השרתים, CDN הוא reverse proxy שקרוב למשתמש, וכל דבר שסופר לפי IP צריך קודם לדעת של מי ה-IP שהוא רואה. כדי להמשיך אל הקופסה שמכירה את הלקוח, עבור אל <a href="#/lesson/arch-api-gateway">API gateways</a>. כדי להעמיק בשאלה מי בכלל רשאי להיכנס, המשך אל <a href="#/lesson/net-firewalls">firewalls</a>.</p>`
       }
     }
   ],
@@ -1131,11 +1277,17 @@ window.INFRA.lessons.push({
   order: 7,
   icon: "🏘️",
   level: 2,
-  minutes: 12,
+  minutes: 17,
   title: { en: "VPC: your private network in the cloud", he: "VPC: הרשת הפרטית שלך בענן" },
   tldr: {
     en: "A VPC is your own isolated network; a subnet is 'public' only because its route table sends 0.0.0.0/0 to an Internet Gateway, while private subnets go out through a NAT Gateway (which quietly costs real money).",
     he: "VPC זו רשת מבודדת משלך; subnet הוא 'ציבורי' רק כי ה-route table שלו שולח את 0.0.0.0/0 ל-Internet Gateway, ו-subnets פרטיים יוצאים דרך NAT Gateway (שבשקט עולה כסף אמיתי)."
+  },
+  intro: {
+    en: `<p>The monthly cloud bill arrives, and finance asks about one line: "What is NatGateway, and why is it more expensive than the database?" Nobody on the team remembers choosing it. It was created together with the network, on the first day, by a template.</p>
+<p>A VPC is like that. You define it once, it works quietly, and most people never look at it again, until there is a bill, a security review or a second VPC to connect. In this lesson we'll see what really makes a subnet public or private, follow the traffic that creates that line in the bill, and learn how networks are connected to each other. In the end you'll have a good answer for finance.</p>`,
+    he: `<p>החשבון החודשי של הענן מגיע, ובמחלקת הכספים שואלים על שורה אחת: "מה זה NatGateway, ולמה זה יותר יקר מהדאטהבייס?" אף אחד בצוות לא זוכר שבחר בו. הוא נוצר יחד עם הרשת, ביום הראשון, מתוך template.</p>
+<p>כזה הוא VPC. מגדירים אותו פעם אחת, הוא עובד בשקט, ורוב האנשים לא מסתכלים עליו שוב, עד שמגיע חשבון, סקירת אבטחה או VPC שני שצריך לחבר. בשיעור הזה נראה מה באמת הופך subnet לציבורי או לפרטי, נעקוב אחרי התעבורה שיוצרת את השורה הזו בחשבון, ונלמד איך מחברים רשתות זו לזו. בסוף תהיה לך תשובה טובה למחלקת הכספים.</p>`
   },
   analogy: {
     en: "A VPC is a gated neighborhood. Subnets are streets; route tables are the street signs. The Internet Gateway is the main gate - houses on 'public streets' have a direct path to it. Houses on private streets can send mail out only through the neighborhood post office (NAT Gateway), which hides their address and charges per letter. Peering is a private road to the next neighborhood; a Transit Gateway is the regional highway interchange.",
@@ -1143,71 +1295,79 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Public vs private is just routing", he: "ציבורי מול פרטי זה רק routing" },
+      h: { en: "What makes a subnet public? One line", he: "מה הופך subnet לציבורי? שורה אחת" },
       body: {
-        en: `<p>A <strong>VPC</strong> (AWS/GCP; Azure calls it a VNet) has a CIDR like <code>10.20.0.0/16</code>, split into <strong>subnets</strong>, each living in one Availability Zone. Every subnet is associated with a <strong>route table</strong>. That's the whole trick:</p>
+        en: `<p>A <strong>VPC</strong> is your own private network inside the cloud. AWS and GCP use this name, and Azure calls it a VNet. We'll use the AWS terms here. A VPC has a CIDR, for example <code>10.20.0.0/16</code>, and it's divided into <strong>subnets</strong>, each living in one Availability Zone.</p>
+<p>People speak about "public subnets" and "private subnets" as if they were two products. They aren't, and there is no such checkbox. Every subnet is associated with a <strong>route table</strong>, a short list that says where to send each destination. Compare these two and find the only difference:</p>
 <pre>Public subnet route table          Private subnet route table
 10.20.0.0/16  local                10.20.0.0/16  local
 0.0.0.0/0     igw-0abc             0.0.0.0/0     nat-0def   (NAT GW in public-a)</pre>
-<p>"Public" = default route to an <strong>Internet Gateway (IGW)</strong>, and instances there can have public IPs. The IGW is free, horizontally scaled, and does 1:1 NAT between the public and private IP. "Private" = no route to the IGW, so nothing on the Internet can initiate a connection in, no matter what the Security Group says.</p>
-<p>The <code>local</code> route is automatic and can't be removed: every subnet in a VPC can reach every other subnet by default. Isolation <em>inside</em> the VPC comes from Security Groups and NACLs, not routing.</p>`,
-        he: `<p>ל-<strong>VPC</strong> (ב-AWS/GCP; ב-Azure קוראים לזה VNet) יש CIDR כמו <code>10.20.0.0/16</code>, שמחולק ל-<strong>subnets</strong>, וכל אחד חי ב-Availability Zone אחד. כל subnet משויך ל-<strong>route table</strong>. זה כל הטריק:</p>
+<p>It's the second line, the default route. In the public table, everything that isn't local goes to an <strong>Internet Gateway (IGW)</strong>. The IGW is free, scales by itself and translates 1:1 between the public IP of an instance and its private one. In the private table there is no route to it. So nothing on the Internet can start a connection inward, no matter what the Security Group says.</p>
+<p>Now look at the first line, which appears in both. The <code>local</code> route is created automatically and can't be removed, so by default every subnet in the VPC can reach every other one. If you want separation <em>inside</em> the VPC, routing won't give it to you. That's the job of Security Groups and NACLs.</p>
+<p>One question is left open. If a private machine has no route to the Internet Gateway, how does it download a Docker image?</p>`,
+        he: `<p><strong>VPC</strong> הוא הרשת הפרטית שלך בתוך הענן. זה השם ב-AWS וב-GCP, וב-Azure קוראים לזה VNet. כאן נשתמש במונחים של AWS. ל-VPC יש CIDR, למשל <code>10.20.0.0/16</code>, והוא מחולק ל-<strong>subnets</strong>, שכל אחד מהם חי ב-Availability Zone אחד.</p>
+<p>אנשים מדברים על "subnet ציבורי" ו-"subnet פרטי" כאילו אלה שני מוצרים. הם לא, ואין שום checkbox כזה. כל subnet משויך ל-<strong>route table</strong>, רשימה קצרה שאומרת לאן לשלוח כל יעד. השווה בין שתי אלה ומצא את ההבדל היחיד:</p>
 <pre>Public subnet route table          Private subnet route table
 10.20.0.0/16  local                10.20.0.0/16  local
 0.0.0.0/0     igw-0abc             0.0.0.0/0     nat-0def   (NAT GW in public-a)</pre>
-<p>"ציבורי" = default route ל-<strong>Internet Gateway (IGW)</strong>, ול-instances שם יכולים להיות IPs ציבוריים. ה-IGW חינמי, מתרחב אופקית ועושה NAT של 1:1 בין ה-IP הציבורי לפרטי. "פרטי" = אין route ל-IGW, אז שום דבר באינטרנט לא יכול ליזום חיבור פנימה, לא משנה מה כתוב ב-Security Group.</p>
-<p>ה-route ה-<code>local</code> נוצר אוטומטית ואי אפשר למחוק אותו: כל subnet ב-VPC יכול להגיע לכל subnet אחר כברירת מחדל. בידוד <em>בתוך</em> ה-VPC מגיע מ-Security Groups ו-NACLs, לא מ-routing.</p>`
+<p>ההבדל הוא בשורה השנייה, ה-default route. בטבלה הציבורית, כל מה שלא מקומי הולך אל <strong>Internet Gateway (IGW)</strong>. ה-IGW חינמי, מתרחב לבד, ומתרגם 1:1 בין ה-IP הציבורי של instance ל-IP הפרטי שלו. בטבלה הפרטית אין route אליו. לכן שום דבר באינטרנט לא יכול ליזום חיבור פנימה, לא משנה מה כתוב ב-Security Group.</p>
+<p>עכשיו הסתכל על השורה הראשונה, שמופיעה בשתיהן. ה-route בשם <code>local</code> נוצר אוטומטית ואי אפשר למחוק אותו, ולכן כברירת מחדל כל subnet ב-VPC יכול להגיע לכל subnet אחר. אם אתה רוצה הפרדה <em>בתוך</em> ה-VPC, ה-routing לא ייתן לך אותה. זה התפקיד של Security Groups ו-NACLs.</p>
+<p>נשארה שאלה פתוחה אחת. אם למכונה פרטית אין route ל-Internet Gateway, איך היא מורידה Docker image?</p>`
       }
     },
     {
-      h: { en: "NAT Gateway and its bill", he: "NAT Gateway והחשבון שלו" },
+      h: { en: "The line that finance asked about", he: "השורה ששאלו עליה במחלקת הכספים" },
       body: {
-        en: `<p>Private instances still need outbound access: pulling Docker images, calling Stripe, installing packages. A <strong>NAT Gateway</strong> sits in a public subnet, rewrites the source IP to its Elastic IP, and tracks connections so replies come back. Inbound-initiated connections are impossible through it.</p>
-<p>The cost surprise (AWS us-east-1 ballpark): <strong>~$0.045/hour per NAT GW (~$32/month)</strong> <em>plus</em> <strong>~$0.045 per GB processed</strong>. One per AZ for HA = ~$100/month before data. Then a service pulls 10 TB/month of images and S3 objects through it: +$450. Cross-AZ traffic to a NAT in another AZ adds ~$0.01/GB each way.</p>
-<blockquote>⚠️ Production tip: the #1 NAT bill fix is <strong>VPC Gateway Endpoints for S3 and DynamoDB</strong> - free, and traffic to those services skips the NAT entirely. Add interface endpoints for ECR, and check VPC Flow Logs for the top talkers through your NAT. Teams regularly find NAT is their biggest networking line item.</blockquote>
-<p>Alternatives: NAT instances (cheaper, you babysit them), IPv6 with an egress-only IGW (no NAT charge), or simply not routing big flows through NAT.</p>`,
-        he: `<p>instances פרטיים עדיין צריכים גישה החוצה: למשוך Docker images, לקרוא ל-Stripe, להתקין חבילות. <strong>NAT Gateway</strong> יושב ב-subnet ציבורי, משכתב את ה-IP של המקור ל-Elastic IP שלו, ועוקב אחרי חיבורים כדי שהתשובות יחזרו. חיבורים שנוזמים מבחוץ פנימה - בלתי אפשריים דרכו.</p>
-<p>ההפתעה בחשבון (בערך, AWS us-east-1): <strong>כ-$0.045 לשעה לכל NAT GW (כ-$32 לחודש)</strong> <em>ועוד</em> <strong>כ-$0.045 לכל GB שעובר</strong>. אחד לכל AZ בשביל HA = כ-$100 לחודש עוד לפני דאטה. ואז שירות מושך 10TB בחודש של images ואובייקטים מ-S3 דרכו: עוד $450. תעבורה בין AZs ל-NAT ב-AZ אחר מוסיפה כ-$0.01 ל-GB לכל כיוון.</p>
-<blockquote>⚠️ טיפ לפרודקשן: התיקון מספר 1 לחשבון ה-NAT הוא <strong>VPC Gateway Endpoints ל-S3 ול-DynamoDB</strong> - חינם, והתעבורה לשירותים האלה עוקפת את ה-NAT לגמרי. תוסיף interface endpoints ל-ECR, ותבדוק ב-VPC Flow Logs מי הכי מדבר דרך ה-NAT. צוותים מגלים שוב ושוב שה-NAT הוא שורת ה-networking הכי יקרה שלהם.</blockquote>
-<p>חלופות: NAT instances (זול יותר, אבל אתה הבייביסיטר), IPv6 עם egress-only IGW (בלי חיוב NAT), או פשוט לא להעביר זרמים גדולים דרך NAT.</p>`
+        en: `<p>Private machines don't need to be reached, but they do need to go out: to pull images, call Stripe or install packages. A <strong>NAT Gateway</strong> makes that possible. It sits in a public subnet, replaces the source IP of every outgoing packet with its own Elastic IP, and remembers the connection so that the reply finds its way back. Connections that start outside have no entry in that memory, so they can't get in.</p>
+<p>It works so quietly that it's easy to forget you pay for it twice (approximate prices, AWS us-east-1). You pay for its existence: <strong>about $0.045 per hour, around $32 a month</strong> for each NAT Gateway. With one in every AZ for high availability, that's around $100 a month before a single byte. And you pay for what passes through it: <strong>about $0.045 per GB</strong>.</p>
+<p>The second part is where bills explode. Suppose a service pulls 10 TB a month of images and S3 objects through the NAT. That adds $450. If the machine and the NAT are in different AZs, add about $0.01 per GB in each direction.</p>
+<blockquote>⚠️ The #1 fix is <strong>VPC Gateway Endpoints for S3 and DynamoDB</strong>. They're free, and traffic to these services skips the NAT completely. Then add interface endpoints for ECR, and use VPC Flow Logs to find who talks the most through the NAT. Teams regularly discover that NAT is the most expensive networking line they have.</blockquote>
+<p>There are alternatives as well. A NAT instance is cheaper, but you have to look after it. IPv6 with an egress-only IGW has no NAT charge. And sometimes the best answer is simply not to route the big flows through the NAT.</p>
+<p>So one VPC can talk to the Internet. What happens when you have two, and they need to talk to each other?</p>`,
+        he: `<p>אף אחד לא צריך להגיע למכונות פרטיות מבחוץ, אבל הן צריכות לצאת: למשוך images, לקרוא ל-Stripe או להתקין חבילות. <strong>NAT Gateway</strong> מאפשר את זה. הוא יושב ב-subnet ציבורי, מחליף את ה-IP של המקור בכל packet יוצא ב-Elastic IP שלו, וזוכר את החיבור כדי שהתשובה תמצא את הדרך חזרה. לחיבורים שמתחילים בחוץ אין רישום בזיכרון הזה, ולכן הם לא יכולים להיכנס.</p>
+<p>הוא עובד כל כך בשקט שקל לשכוח שמשלמים עליו פעמיים (מחירים בערך, AWS us-east-1). משלמים על עצם הקיום שלו: <strong>כ-$0.045 לשעה, בערך $32 לחודש</strong> לכל NAT Gateway. עם אחד בכל AZ בשביל זמינות גבוהה, זה בערך $100 לחודש עוד לפני בייט אחד. ומשלמים על מה שעובר דרכו: <strong>כ-$0.045 לכל GB</strong>.</p>
+<p>החלק השני הוא המקום שבו חשבונות מתפוצצים. נניח ששירות מושך 10 TB בחודש של images ואובייקטים מ-S3 דרך ה-NAT. זה מוסיף $450. אם המכונה וה-NAT נמצאים ב-AZs שונים, תוסיף עוד כ-$0.01 לכל GB בכל כיוון.</p>
+<blockquote>⚠️ התיקון מספר 1 הוא <strong>VPC Gateway Endpoints ל-S3 ול-DynamoDB</strong>. הם בחינם, והתעבורה לשירותים האלה עוקפת את ה-NAT לגמרי. אחר כך הוסף interface endpoints ל-ECR, ובדוק ב-VPC Flow Logs מי מדבר הכי הרבה דרך ה-NAT. צוותים מגלים שוב ושוב שה-NAT הוא שורת ה-networking הכי יקרה שלהם.</blockquote>
+<p>יש גם חלופות. NAT instance זול יותר, אבל אתה צריך לטפל בו. ל-IPv6 עם egress-only IGW אין חיוב על NAT. ולפעמים התשובה הטובה ביותר היא פשוט לא להעביר את הזרמים הגדולים דרך ה-NAT.</p>
+<p>אז VPC אחד יכול לדבר עם האינטרנט. מה קורה כשיש לך שניים, והם צריכים לדבר ביניהם?</p>`
       }
     },
     {
-      h: { en: "Connecting VPCs: peering vs Transit Gateway", he: "חיבור VPCs: peering מול Transit Gateway" },
+      h: { en: "Connecting VPCs: a private road or an interchange", he: "לחבר VPCs: דרך פרטית או מחלף" },
       body: {
-        en: `<p><strong>VPC peering</strong> is a private 1:1 link between two VPCs (even across accounts/regions). No bandwidth bottleneck, no hourly fee (you pay data transfer). But it's <strong>non-transitive</strong>: if A peers with B and B with C, A can't reach C through B. With 10 VPCs a full mesh needs 45 peerings and route entries everywhere.</p>
-<p><strong>Transit Gateway</strong> (AWS; Azure Virtual WAN / hub VNets, GCP NCC) is a regional hub router: every VPC and VPN attaches once, and route tables on the hub decide who can talk to whom - so you can build "prod and dev both reach shared-services, but never each other". Cost: ~$0.05/hour per attachment + ~$0.02/GB processed.</p>
-<p>Rule of thumb: 2-3 VPCs, peering. Many VPCs, multiple accounts, on-prem links, or a need for central inspection: Transit Gateway.</p>`,
-        he: `<p><strong>VPC peering</strong> זה חיבור פרטי 1:1 בין שני VPCs (גם בין accounts ו-regions). אין צוואר בקבוק של bandwidth, אין תשלום שעתי (משלמים על data transfer). אבל הוא <strong>לא טרנזיטיבי</strong>: אם A מחובר ל-B ו-B ל-C, A לא יכול להגיע ל-C דרך B. עם 10 VPCs, full mesh דורש 45 peerings ו-routes בכל מקום.</p>
-<p><strong>Transit Gateway</strong> (ב-AWS; ב-Azure זה Virtual WAN או hub VNets, ב-GCP זה NCC) הוא router מרכזי אזורי: כל VPC וכל VPN מתחברים פעם אחת, וה-route tables ב-hub מחליטים מי מדבר עם מי - כך אפשר לבנות "prod ו-dev מגיעים ל-shared-services, אבל אף פעם לא אחד לשני". עלות: כ-$0.05 לשעה לכל attachment + כ-$0.02 ל-GB.</p>
-<p>כלל אצבע: 2-3 VPCs, peering. הרבה VPCs, כמה accounts, חיבורים ל-on-prem, או צורך ב-inspection מרכזי: Transit Gateway.</p>`
+        en: `<p>The direct way is <strong>VPC peering</strong>, a private 1:1 link between two VPCs, even when they're in different accounts or regions. It has no hourly fee and no bandwidth bottleneck, and you pay only for data transfer. For two or three networks it's hard to beat.</p>
+<p>Its limit appears when there are more. Peering is <strong>non-transitive</strong>: if A is connected to B and B to C, A still can't reach C through B. Every pair needs a link of its own. With 10 VPCs that means 45 peerings, and routes to maintain in every one of them.</p>
+<p>At that point you want a central router. <strong>Transit Gateway</strong> is a regional hub: each VPC and each VPN attaches to it once, and the hub's route tables decide who may talk to whom. You can say, for example, "prod and dev both reach shared-services, but never each other". Azure has Virtual WAN and hub VNets for this, and GCP has NCC. The price is about $0.05 per hour for each attachment, plus about $0.02 per GB.</p>
+<p>The rule of thumb: for 2-3 VPCs choose peering. If you have many VPCs, several accounts, links to on-prem or a need to inspect traffic in one place, choose a Transit Gateway. Either way, remember that networks with overlapping CIDRs can't be connected like this, so the choice of addresses comes back to meet you here.</p>`,
+        he: `<p>הדרך הישירה היא <strong>VPC peering</strong>, חיבור פרטי 1:1 בין שני VPCs, גם כשהם ב-accounts או ב-regions שונים. אין לו תשלום שעתי ואין צוואר בקבוק של bandwidth, ומשלמים רק על data transfer. לשתיים או שלוש רשתות קשה למצוא משהו טוב יותר.</p>
+<p>המגבלה מתגלה כשיש יותר. peering הוא <strong>לא טרנזיטיבי</strong>: אם A מחובר ל-B ו-B מחובר ל-C, עדיין A לא יכול להגיע ל-C דרך B. כל זוג צריך חיבור משלו. עם 10 VPCs אלה כבר 45 peerings, ו-routes שצריך לתחזק בכל אחד מהם.</p>
+<p>בשלב הזה רוצים router מרכזי. <strong>Transit Gateway</strong> הוא hub אזורי: כל VPC וכל VPN מתחברים אליו פעם אחת, וה-route tables של ה-hub מחליטות מי רשאי לדבר עם מי. אפשר לומר, למשל, "prod ו-dev מגיעים שניהם ל-shared-services, אבל אף פעם לא אחד לשני". ב-Azure יש לזה את Virtual WAN ואת hub VNets, וב-GCP את NCC. המחיר הוא כ-$0.05 לשעה לכל attachment, ועוד כ-$0.02 לכל GB.</p>
+<p>כלל האצבע: ל-2-3 VPCs בחר peering. אם יש לך הרבה VPCs, כמה accounts, חיבורים ל-on-prem או צורך לבדוק תעבורה במקום אחד, בחר Transit Gateway. בשני המקרים זכור שרשתות עם CIDRs חופפים אי אפשר לחבר כך, ובחירת הכתובות חוזרת לפגוש אותך כאן.</p>`
       }
     },
     {
-      h: { en: "Hybrid links and private endpoints", he: "חיבורים היברידיים ו-private endpoints" },
+      h: { en: "The office, private endpoints, and an answer for finance", he: "המשרד, private endpoints ותשובה למחלקת הכספים" },
       body: {
-        en: `<p>To connect the office or a data center:</p>
+        en: `<p>Two kinds of connection are still missing. The first is to a place outside the cloud, such as an office or a data center. You can start with a <strong>Site-to-Site VPN</strong>: IPsec tunnels over the ordinary Internet. It's ready within an hour, gives up to 1.25 Gbps per standard tunnel on AWS, and its latency depends on the Internet's mood. Always configure both tunnels, because one of them will be down at some point.</p>
+<p>When that isn't enough, you order a dedicated physical line: <strong>Direct Connect</strong> on AWS, ExpressRoute on Azure, Interconnect on GCP. You get a fast port (1 to 400 Gbps on AWS), predictable latency and a lower price per GB, and you wait weeks until it's installed. Many production setups keep the VPN as a backup path.</p>
+<p>The second kind is to managed services. Your machine is in AWS, S3 is in AWS, so why go out through the NAT? <strong>Private endpoints</strong> keep this traffic inside, and there are two types:</p>
 <ul>
-<li><strong>Site-to-Site VPN</strong>: IPsec tunnels over the Internet. Up in an hour, ~1.25 Gbps per tunnel on AWS, latency at the mercy of the Internet. Always configure both tunnels.</li>
-<li><strong>Direct Connect</strong> (AWS) / ExpressRoute (Azure) / Interconnect (GCP): a dedicated physical circuit, 1-100 Gbps, predictable latency, cheaper per GB - but weeks to provision. Production setups often use VPN as the backup path.</li>
+<li>A <strong>gateway endpoint</strong> exists for S3 and DynamoDB. It's one more line in the route table, and it's free.</li>
+<li>An <strong>interface endpoint (PrivateLink)</strong> is a network interface (ENI) with a private IP in your subnet. Behind it stands an AWS service such as ECR, SQS or Secrets Manager, or a <em>partner's</em> service. It works in one direction only, and even when the CIDRs overlap, because you see nothing but the endpoint's IP. It costs about $0.01 per hour per AZ, plus data.</li>
 </ul>
-<p><strong>Private endpoints</strong> let you reach services without touching the Internet:</p>
+<blockquote>💡 SaaS vendors such as Snowflake, MongoDB Atlas and Datadog offer PrivateLink. Your traffic to them never leaves the AWS backbone, and security reviews become much shorter.</blockquote>
+<p>Now you can answer finance. The NAT Gateway is the way out for all our private machines, and we pay by the hour and by the GB. Most of those GB were images and files from S3, which never had to leave through it. We'll add a free gateway endpoint for S3, check the Flow Logs for what remains, and compare next month's bill.</p>
+<p>What to remember: "public" is one route, NAT is a way out that charges per GB, peering doesn't pass traffic on, and endpoints are the shortcut. To decide who may actually connect inside the VPC, continue to <a href="#/lesson/net-firewalls">firewalls</a>. If you're choosing between types of endpoints, see <a href="#/lesson/net-service-vs-private-endpoint">service endpoint vs private endpoint</a>.</p>`,
+        he: `<p>חסרים עוד שני סוגי חיבור. הראשון הוא למקום מחוץ לענן, כמו משרד או data center. אפשר להתחיל עם <strong>Site-to-Site VPN</strong>: tunnels של IPsec מעל האינטרנט הרגיל. הוא מוכן תוך שעה, נותן ב-AWS עד 1.25 Gbps לכל tunnel רגיל, וה-latency שלו תלוי במצב הרוח של האינטרנט. תמיד מגדירים את שני ה-tunnels, כי מתישהו אחד מהם ייפול.</p>
+<p>כשזה לא מספיק, מזמינים קו פיזי ייעודי: <strong>Direct Connect</strong> ב-AWS, או ExpressRoute ב-Azure, או Interconnect ב-GCP. מקבלים port מהיר (ב-AWS בין 1 ל-400 Gbps) עם latency צפוי ומחיר נמוך יותר לכל GB, ומחכים שבועות עד שהוא מותקן. בפרודקשן משאירים הרבה פעמים את ה-VPN כמסלול גיבוי.</p>
+<p>הסוג השני הוא לשירותים מנוהלים. המכונה שלך ב-AWS, וגם S3 ב-AWS, אז למה לצאת דרך ה-NAT? <strong>Private endpoints</strong> משאירים את התעבורה הזו בפנים, ויש שני סוגים:</p>
 <ul>
-<li><strong>Gateway endpoints</strong> (S3, DynamoDB): a route-table entry, free.</li>
-<li><strong>Interface endpoints / PrivateLink</strong>: an ENI with a private IP in your subnet that fronts an AWS service (ECR, SQS, Secrets Manager) or a <em>partner's</em> service. One-way and works even with overlapping CIDRs, because consumers only see the endpoint IP. ~$0.01/hour per AZ + data.</li>
+<li>סוג אחד הוא <strong>gateway endpoint</strong>, שקיים ל-S3 ול-DynamoDB. זו עוד שורה ב-route table, והוא בחינם.</li>
+<li>הסוג השני הוא <strong>interface endpoint (PrivateLink)</strong>, כרטיס רשת (ENI) עם IP פרטי ב-subnet שלך. מאחוריו עומד שירות של AWS כמו ECR, SQS או Secrets Manager, או שירות של <em>שותף</em>. הוא עובד בכיוון אחד בלבד, וגם כשה-CIDRs חופפים, כי אתה רואה רק את ה-IP של ה-endpoint. הוא עולה כ-$0.01 לשעה לכל AZ, ועוד דאטה.</li>
 </ul>
-<blockquote>💡 Real world: SaaS vendors (Snowflake, MongoDB Atlas, Datadog) offer PrivateLink so your traffic to them never leaves the AWS backbone - and security reviews get much shorter.</blockquote>`,
-        he: `<p>כדי לחבר את המשרד או data center:</p>
-<ul>
-<li><strong>Site-to-Site VPN</strong>: tunnels של IPsec מעל האינטרנט. עולה תוך שעה, כ-1.25Gbps ל-tunnel ב-AWS, וה-latency בחסדי האינטרנט. תמיד להגדיר את שני ה-tunnels.</li>
-<li><strong>Direct Connect</strong> (AWS) / ExpressRoute (Azure) / Interconnect (GCP): קו פיזי ייעודי, 1-100Gbps, latency צפוי, זול יותר ל-GB - אבל לוקח שבועות להקים. בפרודקשן הרבה פעמים ה-VPN משמש כמסלול גיבוי.</li>
-</ul>
-<p><strong>Private endpoints</strong> מאפשרים להגיע לשירותים בלי לגעת באינטרנט:</p>
-<ul>
-<li><strong>Gateway endpoints</strong> (S3, DynamoDB): רשומה ב-route table, חינם.</li>
-<li><strong>Interface endpoints / PrivateLink</strong>: ENI עם IP פרטי ב-subnet שלך שעומד מול שירות של AWS (ECR, SQS, Secrets Manager) או שירות של <em>שותף</em>. חד-כיווני ועובד גם עם CIDRs חופפים, כי הצרכן רואה רק את ה-IP של ה-endpoint. כ-$0.01 לשעה ל-AZ + דאטה.</li>
-</ul>
-<blockquote>💡 מהשטח: ספקי SaaS (Snowflake, MongoDB Atlas, Datadog) מציעים PrivateLink כך שהתעבורה אליהם לא יוצאת מה-backbone של AWS - וסקירות האבטחה מתקצרות משמעותית.</blockquote>`
+<blockquote>💡 ספקי SaaS כמו Snowflake, MongoDB Atlas ו-Datadog מציעים PrivateLink. התעבורה שלך אליהם לא יוצאת מה-backbone של AWS, וסקירות האבטחה מתקצרות משמעותית.</blockquote>
+<p>עכשיו אפשר לענות למחלקת הכספים. ה-NAT Gateway הוא היציאה החוצה של כל המכונות הפרטיות שלנו, ומשלמים עליו לפי שעה ולפי GB. רוב ה-GB האלה היו images וקבצים מ-S3, שבכלל לא היו צריכים לצאת דרכו. נוסיף gateway endpoint חינמי ל-S3, נבדוק ב-Flow Logs מה נשאר, ונשווה לחשבון של החודש הבא.</p>
+<p>מה לזכור: "ציבורי" זה route אחד, NAT הוא יציאה שגובה לפי GB, ה-peering לא מעביר תעבורה הלאה, ו-endpoints הם קיצור הדרך. כדי להחליט מי באמת רשאי להתחבר בתוך ה-VPC, המשך אל <a href="#/lesson/net-firewalls">firewalls</a>. אם אתה מתלבט בין סוגי endpoints, ראה <a href="#/lesson/net-service-vs-private-endpoint">service endpoint מול private endpoint</a>.</p>`
       }
     }
   ],
@@ -1306,11 +1466,17 @@ window.INFRA.lessons.push({
   order: 8,
   icon: "🧱",
   level: 2,
-  minutes: 11,
+  minutes: 16,
   title: { en: "Firewalls: Security Groups, NACLs, WAF", he: "Firewalls: Security Groups, NACLs, WAF" },
   tldr: {
     en: "A stateful firewall remembers connections so replies flow back automatically; a stateless one judges every packet alone. Security Groups are stateful allow-lists, NACLs are stateless ordered rules, and a WAF inspects HTTP itself.",
     he: "Firewall שהוא stateful זוכר חיבורים כך שתשובות חוזרות אוטומטית; firewall שהוא stateless שופט כל packet לבד. Security Groups הם allow-lists שהם stateful, NACLs הם חוקים מסודרים ו-stateless, ו-WAF בודק את ה-HTTP עצמו."
+  },
+  intro: {
+    en: `<p>You opened port 443 in the Security Group. You checked it twice, and a colleague checked it too. The browser still spins and ends with a timeout. You open 443 again, this time from everywhere, just to be sure. Nothing changes.</p>
+<p>The rule is correct. The problem is that it isn't the only one: a packet on its way to your server passes through several filters, and they don't think the same way. Some remember what they allowed a moment ago, and others judge every packet as if they've never seen you. In this lesson you'll learn how each filter makes its decision, so the next time you'll know which one is saying no.</p>`,
+    he: `<p>פתחת את port 443 ב-Security Group. בדקת פעמיים, ומישהו מהצוות בדק גם. הדפדפן עדיין מסתובב ונגמר ב-timeout. אתה פותח את 443 שוב, הפעם מכל מקום, רק כדי להיות בטוח. שום דבר לא משתנה.</p>
+<p>החוק נכון. הבעיה היא שהוא לא היחיד: packet בדרך לשרת שלך עובר דרך כמה מסננים, והם לא חושבים באותה צורה. יש כאלה שזוכרים את מה שהתירו לפני רגע, ויש כאלה ששופטים כל packet כאילו לא ראו אותך מעולם. בשיעור הזה תלמד איך כל מסנן מחליט, ובפעם הבאה תדע מי מהם אומר לא.</p>`
   },
   analogy: {
     en: "A Security Group is a bouncer with a good memory: once he lets you out for a smoke, he lets you back in without checking the list. A NACL is a turnstile with a printed rulebook at the street entrance: it checks every single person, both directions, top rule first, and has no idea who left five minutes ago. A WAF is the security guard who actually opens your bag.",
@@ -1318,20 +1484,25 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Stateful vs stateless", he: "Stateful מול stateless" },
+      h: { en: "Does the firewall remember you?", he: "האם ה-firewall זוכר אותך?" },
       body: {
-        en: `<p>When your server answers a request on port 443, the reply goes back to the client's <em>ephemeral</em> port (e.g. 51544). A <strong>stateful</strong> firewall keeps a connection-tracking table (5-tuple + state), so it knows that reply belongs to an allowed connection and lets it out automatically. You write rules only for who may <em>initiate</em>.</p>
-<p>A <strong>stateless</strong> firewall has no memory: you must explicitly allow the return traffic too - typically "outbound TCP 1024-65535 to 0.0.0.0/0" for replies. Forget it and connections hang in a very confusing way: the SYN gets in, the SYN-ACK is dropped on the way out.</p>
-<p>Stateful is easier and safer to write; stateless is cheaper at enormous scale and immune to connection-table exhaustion. Linux iptables/nftables with <code>conntrack</code>, AWS Security Groups, Azure NSGs and GCP firewall rules are stateful. AWS NACLs and classic router ACLs are stateless.</p>`,
-        he: `<p>כשהשרת עונה לבקשה על port 443, התשובה חוזרת ל-port ה-<em>ephemeral</em> של הקליינט (למשל 51544). Firewall שהוא <strong>stateful</strong> מחזיק טבלת connection tracking (ה-5-tuple + מצב), אז הוא יודע שהתשובה שייכת לחיבור מאושר ומוציא אותה אוטומטית. כותבים חוקים רק למי מותר <em>ליזום</em>.</p>
-<p>Firewall שהוא <strong>stateless</strong> בלי זיכרון: חייבים להתיר במפורש גם את התעבורה החוזרת - בדרך כלל "outbound TCP 1024-65535 ל-0.0.0.0/0" בשביל התשובות. שוכחים את זה, והחיבורים נתקעים בצורה מאוד מבלבלת: ה-SYN נכנס, ה-SYN-ACK נזרק בדרך החוצה.</p>
-<p>Stateful קל ובטוח יותר לכתיבה; stateless זול יותר בסקייל עצום ולא חשוף למצב שבו טבלת החיבורים מתמלאת. iptables/nftables בלינוקס עם <code>conntrack</code>, AWS Security Groups, Azure NSGs וחוקי firewall ב-GCP הם stateful. NACLs ב-AWS ו-ACLs קלאסיים בראוטרים הם stateless.</p>`
+        en: `<p>A connection to port 443 has two directions. The request goes to port 443 of the server, but the reply goes back to the client's <em>ephemeral</em> port, some random number such as 51544. Nobody wrote a rule about 51544. So how does the reply get out?</p>
+<p>A <strong>stateful</strong> firewall handles this by itself. It keeps a table of open connections (the 5-tuple and the state of each one), recognizes that the reply belongs to a connection it has already allowed, and lets it pass. You write rules only about who may <em>start</em>.</p>
+<p>A <strong>stateless</strong> firewall has no table. Every packet is a stranger, including the reply, so you have to allow the way back explicitly. Usually it's a rule like "outbound TCP 1024-65535 to 0.0.0.0/0". If you forget it, you get a very confusing failure: the SYN enters, the server answers with a SYN-ACK, and the answer is dropped on its way out. The client sees only silence.</p>
+<p>Which one is better? A stateful firewall is easier and safer to write for. A stateless one is cheaper at enormous scale, and it has no connection table that can fill up. AWS Security Groups, Azure NSGs, GCP firewall rules and Linux iptables/nftables with <code>conntrack</code> are stateful. AWS NACLs and the classic ACLs in routers are stateless.</p>
+<p>Did you notice that AWS appears in both lists? That means the same packet meets both kinds.</p>`,
+        he: `<p>לחיבור ל-port 443 יש שני כיוונים. הבקשה הולכת ל-port 443 של השרת, אבל התשובה חוזרת ל-port ה-<em>ephemeral</em> של הקליינט, מספר אקראי כמו 51544. אף אחד לא כתב חוק על 51544. אז איך התשובה יוצאת?</p>
+<p>ה-firewall שהוא <strong>stateful</strong> מטפל בזה לבד. הוא מחזיק טבלה של חיבורים פתוחים (ה-5-tuple והמצב של כל אחד), מזהה שהתשובה שייכת לחיבור שכבר אישר, ונותן לה לעבור. אתה כותב חוקים רק לגבי מי רשאי <em>להתחיל</em>.</p>
+<p>ל-firewall שהוא <strong>stateless</strong> אין טבלה. כל packet הוא זר, גם התשובה, ולכן צריך להתיר במפורש את הדרך חזרה. בדרך כלל זה חוק כמו "outbound TCP 1024-65535 ל-0.0.0.0/0". אם שכחת אותו, מקבלים כשל מבלבל מאוד: ה-SYN נכנס, השרת עונה ב-SYN-ACK, והתשובה נזרקת בדרך החוצה. הקליינט רואה רק שתיקה.</p>
+<p>מי עדיף? ל-stateful קל ובטוח יותר לכתוב חוקים. stateless זול יותר בסקייל עצום, ואין לו טבלת חיבורים שיכולה להתמלא. AWS Security Groups, Azure NSGs, חוקי firewall ב-GCP ו-iptables/nftables בלינוקס עם <code>conntrack</code> הם stateful. לעומתם, NACLs ב-AWS ו-ACLs קלאסיים בראוטרים הם stateless.</p>
+<p>שמת לב ש-AWS מופיע בשתי הרשימות? כלומר אותו packet פוגש את שני הסוגים.</p>`
       }
     },
     {
-      h: { en: "Security Groups vs NACLs", he: "Security Groups מול NACLs" },
+      h: { en: "Security Groups and NACLs, side by side", he: "Security Groups ו-NACLs, זה לצד זה" },
       body: {
-        en: `<table>
+        en: `<p>In AWS the two filters stand in different places. The NACL guards the border of the subnet, and the Security Group guards the network interface of the resource itself. A packet from outside has to please both:</p>
+<table>
 <tr><th></th><th>Security Group</th><th>Network ACL</th></tr>
 <tr><td>Attached to</td><td>ENI (instance, LB, RDS, Pod)</td><td>Subnet</td></tr>
 <tr><td>State</td><td>Stateful</td><td>Stateless</td></tr>
@@ -1340,9 +1511,11 @@ window.INFRA.lessons.push({
 <tr><td>Default</td><td>Deny all in, allow all out</td><td>Default NACL allows all; ends with <code>*</code> deny</td></tr>
 <tr><td>Superpower</td><td>Reference other SGs as source</td><td>Explicitly block an IP/CIDR</td></tr>
 </table>
-<p>The SG superpower: instead of IPs, say "allow 5432 from <code>sg-app</code>". Any instance wearing <code>sg-app</code> gets in, no matter its IP - perfect for autoscaling. Typical chain: <code>sg-alb</code> allows 443 from 0.0.0.0/0, <code>sg-app</code> allows 8080 from <code>sg-alb</code>, <code>sg-db</code> allows 5432 from <code>sg-app</code>.</p>
-<p>Use NACLs sparingly, as a coarse subnet guardrail ("the DB subnets never talk to the Internet") or to block a misbehaving CIDR, since SGs can't deny.</p>`,
-        he: `<table>
+<p>The last row shows why most of the work is done in Security Groups. A rule doesn't have to mention an IP. It can say "allow 5432 from <code>sg-app</code>", and then any instance that wears <code>sg-app</code> may enter, whatever its address is. In a world where autoscaling replaces machines all day, this is priceless. The usual chain looks like this: <code>sg-alb</code> allows 443 from 0.0.0.0/0, <code>sg-app</code> allows 8080 only from <code>sg-alb</code>, and <code>sg-db</code> allows 5432 only from <code>sg-app</code>. You can read the architecture straight from the rules.</p>
+<p>NACLs are best used rarely. They're good as a coarse guardrail for a whole subnet ("the DB subnets never talk to the Internet"), and for blocking a specific CIDR that misbehaves, which a Security Group can't do because it only knows how to allow.</p>
+<p>The table also mentions a second difference that deserves attention. A Security Group looks at all of its rules together. A NACL reads them in order. Does the order really matter so much?</p>`,
+        he: `<p>ב-AWS שני המסננים עומדים במקומות שונים. ה-NACL שומר על הגבול של ה-subnet, וה-Security Group שומר על כרטיס הרשת של המשאב עצמו. packet מבחוץ צריך לרצות את שניהם:</p>
+<table>
 <tr><th></th><th>Security Group</th><th>Network ACL</th></tr>
 <tr><td>מחובר ל</td><td>ENI (instance, LB, RDS, Pod)</td><td>Subnet</td></tr>
 <tr><td>State</td><td>Stateful</td><td>Stateless</td></tr>
@@ -1351,52 +1524,65 @@ window.INFRA.lessons.push({
 <tr><td>ברירת מחדל</td><td>חוסם הכל פנימה, מתיר הכל החוצה</td><td>ה-NACL הדיפולטי מתיר הכל; נגמר ב-deny <code>*</code></td></tr>
 <tr><td>כוח-על</td><td>להפנות ל-SGs אחרים כ-source</td><td>לחסום במפורש IP/CIDR</td></tr>
 </table>
-<p>כוח-העל של SG: במקום IPs, אומרים "תתיר 5432 מ-<code>sg-app</code>". כל instance שלובש את <code>sg-app</code> נכנס, לא משנה מה ה-IP שלו - מושלם ל-autoscaling. שרשרת טיפוסית: <code>sg-alb</code> מתיר 443 מ-0.0.0.0/0, <code>sg-app</code> מתיר 8080 מ-<code>sg-alb</code>, <code>sg-db</code> מתיר 5432 מ-<code>sg-app</code>.</p>
-<p>ב-NACLs משתמשים במשורה, כמעקה גס ברמת ה-subnet ("subnets של DB לעולם לא מדברים עם האינטרנט") או כדי לחסום CIDR שמתנהג רע, כי SG לא יודע לעשות deny.</p>`
+<p>השורה האחרונה מראה למה רוב העבודה נעשית ב-Security Groups. חוק לא חייב להזכיר IP. הוא יכול לומר "תתיר 5432 מ-<code>sg-app</code>", ואז כל instance שלובש את <code>sg-app</code> נכנס, לא משנה מה הכתובת שלו. בעולם שבו autoscaling מחליף מכונות כל היום, זה לא יסולא בפז. השרשרת הרגילה נראית כך: <code>sg-alb</code> מתיר 443 מ-0.0.0.0/0, <code>sg-app</code> מתיר 8080 רק מ-<code>sg-alb</code>, ו-<code>sg-db</code> מתיר 5432 רק מ-<code>sg-app</code>. אפשר לקרוא את הארכיטקטורה ישר מהחוקים.</p>
+<p>ב-NACLs כדאי להשתמש לעיתים רחוקות. הם טובים כמעקה גס ל-subnet שלם ("ה-subnets של ה-DB לעולם לא מדברים עם האינטרנט"), וגם לחסימה של CIDR מסוים שמתנהג רע, דבר ש-Security Group לא יכול לעשות כי הוא יודע רק להתיר.</p>
+<p>בטבלה מופיע עוד הבדל שראוי לתשומת לב. Security Group מסתכל על כל החוקים שלו יחד. NACL קורא אותם לפי הסדר. האם הסדר באמת כל כך חשוב?</p>`
       }
     },
     {
-      h: { en: "Ordered rules, first match, default deny", he: "חוקים מסודרים, first match, default deny" },
+      h: { en: "Why your DENY did nothing", he: "למה ה-DENY שלך לא עשה כלום" },
       body: {
-        en: `<p>Ordered firewalls (NACLs, iptables chains, most hardware firewalls, WAF rule groups) walk rules top to bottom and stop at the <strong>first match</strong>. Order is everything:</p>
+        en: `<p>Someone is attacking your site from one address, and you want to block it. You add a DENY rule with number 150 to the NACL below. The attack continues. Can you see why?</p>
 <pre>Rule  Proto  Port   Source          Action
 100   TCP    443    0.0.0.0/0       ALLOW
 110   TCP    22     203.0.113.0/24  ALLOW     # office
 120   TCP    22     0.0.0.0/0       DENY
  *    ALL    ALL    0.0.0.0/0       DENY      # default deny</pre>
-<p>Want to block one abusive IP from 443? A DENY at rule 150 does nothing - rule 100 already allowed it. It must be numbered below 100 (e.g. 90). Leave gaps (100, 110, 120) so you can insert later.</p>
-<p><strong>Default deny</strong> means anything not explicitly allowed is dropped. It's the only sane baseline: an "allow by default, block the bad stuff" list is always one forgotten port away from a breach. <strong>Ingress</strong> rules control what may come in; <strong>egress</strong> rules control what may go out - and egress filtering is what stops a compromised box from phoning home to a crypto-mining pool or exfiltrating data.</p>`,
-        he: `<p>Firewalls מסודרים (NACLs, שרשראות של iptables, רוב ה-firewalls החומרתיים, rule groups ב-WAF) עוברים על החוקים מלמעלה למטה ועוצרים ב-<strong>התאמה הראשונה</strong>. הסדר הוא הכל:</p>
+<p>NACLs, iptables chains, most hardware firewalls and WAF rule groups read their rules from top to bottom and stop at the <strong>first match</strong>. The attacker's packet arrives at port 443, rule 100 allows it, and nobody ever reaches rule 150. To work, the DENY needs a number below 100, for example 90. This is also why people number their rules 100, 110, 120: the gaps leave room for the rule you'll need in the middle of the night.</p>
+<p>Now look at the last line. <strong>Default deny</strong> says that whatever wasn't explicitly allowed is dropped. It's the only sane starting point. A list that allows everything and blocks what is bad is always one forgotten port away from a breach.</p>
+<p>Finally, think in both directions. <strong>Ingress</strong> rules decide what may come in, and they get all the attention. <strong>Egress</strong> rules decide what may go out. They matter after something has already gone wrong: a compromised machine that can't call home will have a hard time joining a crypto-mining pool or sending your data away.</p>
+<p>All of these filters look at addresses and ports. An attack that arrives through port 443, inside a perfectly legal HTTP request, goes straight past them.</p>`,
+        he: `<p>מישהו תוקף את האתר שלך מכתובת אחת, ואתה רוצה לחסום אותה. אתה מוסיף ל-NACL שלמטה חוק DENY עם המספר 150. ההתקפה נמשכת. אתה רואה למה?</p>
 <pre>Rule  Proto  Port   Source          Action
 100   TCP    443    0.0.0.0/0       ALLOW
 110   TCP    22     203.0.113.0/24  ALLOW     # office
 120   TCP    22     0.0.0.0/0       DENY
  *    ALL    ALL    0.0.0.0/0       DENY      # default deny</pre>
-<p>רוצים לחסום IP מתעלל אחד מ-443? DENY בחוק 150 לא עושה כלום - חוק 100 כבר התיר אותו. הוא חייב להיות ממוספר מתחת ל-100 (למשל 90). משאירים רווחים (100, 110, 120) כדי שיהיה אפשר להכניס חוקים אחר כך.</p>
-<p><strong>Default deny</strong> אומר שכל מה שלא הותר במפורש נזרק. זה הבסיס השפוי היחיד: רשימה של "מתירים הכל וחוסמים את הרע" תמיד נמצאת port אחד שנשכח לפני פריצה. חוקי <strong>ingress</strong> שולטים במה שנכנס; חוקי <strong>egress</strong> שולטים במה שיוצא - וסינון egress זה מה שעוצר מכונה פרוצה מלהתקשר הביתה ל-pool של כריית קריפטו או מלהוציא דאטה.</p>`
+<p>NACLs, שרשראות של iptables, רוב ה-firewalls החומרתיים ו-rule groups ב-WAF קוראים את החוקים מלמעלה למטה ועוצרים ב-<strong>התאמה הראשונה</strong>. ה-packet של התוקף מגיע ל-port 443, חוק 100 מתיר אותו, ואף אחד לא מגיע לחוק 150. כדי שזה יעבוד, ה-DENY צריך מספר נמוך מ-100, למשל 90. בגלל זה גם ממספרים חוקים 100, 110, 120: הרווחים משאירים מקום לחוק שתצטרך באמצע הלילה.</p>
+<p>עכשיו הסתכל על השורה האחרונה. <strong>Default deny</strong> אומר שכל מה שלא הותר במפורש נזרק. זו נקודת ההתחלה השפויה היחידה. רשימה שמתירה הכול וחוסמת את מה שרע נמצאת תמיד במרחק של port אחד שנשכח מפריצה.</p>
+<p>ולבסוף, חשוב בשני הכיוונים. חוקי <strong>ingress</strong> קובעים מה נכנס, והם מקבלים את כל תשומת הלב. חוקי <strong>egress</strong> קובעים מה יוצא. הם חשובים אחרי שמשהו כבר השתבש: מכונה פרוצה שלא יכולה להתקשר הביתה תתקשה להצטרף ל-pool של כריית קריפטו או לשלוח את הדאטה שלך החוצה.</p>
+<p>כל המסננים האלה מסתכלים על כתובות ועל ports. התקפה שמגיעה דרך port 443, בתוך בקשת HTTP חוקית לגמרי, עוברת ישר דרכם.</p>`
       }
     },
     {
-      h: { en: "WAF and host firewalls", he: "WAF ו-firewalls על המכונה" },
+      h: { en: "Two more filters, and the 443 that didn't open", he: "עוד שני מסננים, וה-443 שלא נפתח" },
       body: {
-        en: `<p>A <strong>WAF (Web Application Firewall)</strong> works at L7: it parses HTTP and blocks SQL injection (<code>' OR 1=1--</code>), XSS, path traversal, bad bots, and rate-based floods. AWS WAF, Cloudflare and Azure Front Door ship managed rule sets (OWASP Top 10). Run new rules in <strong>count mode</strong> first: a WAF that blocks your own checkout form's JSON is a self-inflicted outage. A WAF is a safety net, not a substitute for parameterized queries.</p>
-<p><strong>Host firewalls</strong> run in the Linux kernel (netfilter). iptables is the classic CLI, nftables its modern successor; ufw and firewalld are friendly wrappers. Kubernetes' kube-proxy and Docker write iptables rules too - which is why <code>iptables -L</code> on a k8s node is thousands of lines.</p>
+        en: `<p>For attacks inside HTTP there is the <strong>WAF (Web Application Firewall)</strong>, which works at L7. It reads the request itself and blocks SQL injection (<code>' OR 1=1--</code>), XSS, path traversal, bad bots and floods. AWS WAF, Cloudflare and Azure Front Door come with managed rule sets for the OWASP Top 10. Run every new rule in <strong>count mode</strong> first, because a WAF that blocks the JSON of your own checkout form is an outage you caused. And treat it as a safety net. It doesn't replace parameterized queries.</p>
+<p>The last filter is on the machine itself. <strong>Host firewalls</strong> run in the Linux kernel (netfilter). You can write to them with the classic iptables or with its modern successor nftables, and ufw and firewalld are friendly wrappers. Docker and Kubernetes' kube-proxy write rules there too, which is why <code>iptables -L</code> on a k8s node prints thousands of lines.</p>
+<p>Here is a small, complete host firewall. Notice how everything from this lesson appears in it: state, order and default deny.</p>
 <pre># allow established replies, SSH from office, HTTPS from anyone, drop the rest
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -p tcp --dport 22  -s 203.0.113.0/24 -j ACCEPT
 iptables -A INPUT -p tcp --dport 443 -j ACCEPT
 iptables -P INPUT DROP</pre>
-<blockquote>⚠️ Production tip: setting <code>-P INPUT DROP</code> over SSH before allowing your own session is the classic way to lock yourself out of a server. Add the ESTABLISHED and SSH rules first, or use a "revert in 5 minutes unless confirmed" safety net.</blockquote>`,
-        he: `<p><strong>WAF (Web Application Firewall)</strong> עובד ב-L7: הוא מפענח HTTP וחוסם SQL injection (<code>' OR 1=1--</code>), XSS, path traversal, בוטים רעים והצפות לפי קצב. AWS WAF, Cloudflare ו-Azure Front Door מגיעים עם managed rule sets (OWASP Top 10). חוקים חדשים מריצים קודם ב-<strong>count mode</strong>: WAF שחוסם את ה-JSON של טופס התשלום שלך הוא השבתה שגרמת לעצמך. WAF הוא רשת ביטחון, לא תחליף ל-parameterized queries.</p>
-<p><strong>Firewalls על המכונה</strong> רצים ב-kernel של לינוקס (netfilter). iptables הוא ה-CLI הקלאסי, nftables היורש המודרני; ufw ו-firewalld הם עטיפות ידידותיות. גם kube-proxy של Kubernetes ו-Docker כותבים חוקי iptables - ובגלל זה <code>iptables -L</code> על node של k8s זה אלפי שורות.</p>
+<p>The first rule lets replies in, thanks to the connection table. The second allows the machine to talk to itself. Then come SSH from the office and HTTPS from everyone, and the last line drops the rest.</p>
+<blockquote>⚠️ Running <code>-P INPUT DROP</code> over SSH before you've allowed your own session is the classic way to lock yourself out of a server. Add the ESTABLISHED and SSH rules first, or schedule a "revert in 5 minutes unless confirmed" as a safety net.</blockquote>
+<p>So who blocked the 443 from the opening? The Security Group is stateful, so an inbound rule was enough for it. The subnet, however, had a custom NACL that allowed 443 in and said nothing about the way out. The SYN entered, and the SYN-ACK to the ephemeral port was dropped. One outbound rule for 1024-65535 solves it.</p>
+<p>What to remember: ask whether the filter remembers, whether it reads in order, and what it does by default. To plan the walls between whole parts of a system, continue to <a href="#/lesson/net-isolation">network isolation and zero trust</a>. To find which filter is dropping your packet, continue to <a href="#/lesson/net-troubleshooting">the troubleshooting toolkit</a>.</p>`,
+        he: `<p>להתקפות שבתוך HTTP יש <strong>WAF (Web Application Firewall)</strong>, שעובד ב-L7. הוא קורא את הבקשה עצמה וחוסם SQL injection (<code>' OR 1=1--</code>), XSS, path traversal, בוטים רעים והצפות. AWS WAF, Cloudflare ו-Azure Front Door מגיעים עם managed rule sets ל-OWASP Top 10. כל חוק חדש מריצים קודם ב-<strong>count mode</strong>, כי WAF שחוסם את ה-JSON של טופס התשלום שלך הוא השבתה שגרמת לעצמך. והתייחס אליו כרשת ביטחון. הוא לא מחליף parameterized queries.</p>
+<p>המסנן האחרון נמצא על המכונה עצמה. <strong>Host firewalls</strong> רצים ב-kernel של לינוקס (netfilter). אפשר לכתוב אליהם עם iptables הקלאסי או עם היורש המודרני nftables, ו-ufw ו-firewalld הם עטיפות ידידותיות. גם Docker וגם kube-proxy של Kubernetes כותבים שם חוקים, ובגלל זה <code>iptables -L</code> על node של k8s מדפיס אלפי שורות.</p>
+<p>הנה host firewall קטן ושלם. שים לב שכל מה שלמדנו בשיעור מופיע בו: state, סדר ו-default deny.</p>
 <pre># allow established replies, SSH from office, HTTPS from anyone, drop the rest
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -p tcp --dport 22  -s 203.0.113.0/24 -j ACCEPT
 iptables -A INPUT -p tcp --dport 443 -j ACCEPT
 iptables -P INPUT DROP</pre>
-<blockquote>⚠️ טיפ לפרודקשן: להגדיר <code>-P INPUT DROP</code> דרך SSH לפני שהתרת את ה-session שלך זו הדרך הקלאסית לנעול את עצמך מחוץ לשרת. קודם מוסיפים את החוקים של ESTABLISHED ו-SSH, או משתמשים ברשת ביטחון של "revert בעוד 5 דקות אם לא אישרתי".</blockquote>`
+<p>החוק הראשון מכניס תשובות, בזכות טבלת החיבורים. השני מאפשר למכונה לדבר עם עצמה. אחריהם באים SSH מהמשרד ו-HTTPS מכל העולם, והשורה האחרונה זורקת את כל השאר.</p>
+<blockquote>⚠️ להריץ <code>-P INPUT DROP</code> דרך SSH לפני שהתרת את ה-session שלך זו הדרך הקלאסית לנעול את עצמך מחוץ לשרת. קודם מוסיפים את החוקים של ESTABLISHED ו-SSH, או מתזמנים "revert בעוד 5 דקות אם לא אישרתי" כרשת ביטחון.</blockquote>
+<p>אז מי חסם את ה-443 מהפתיחה? ה-Security Group הוא stateful, ולכן חוק נכנס אחד הספיק לו. אבל ל-subnet היה NACL מותאם אישית, שהתיר 443 פנימה ולא אמר כלום על הדרך החוצה. ה-SYN נכנס, וה-SYN-ACK אל ה-port ה-ephemeral נזרק. חוק יוצא אחד ל-1024-65535 פותר את זה.</p>
+<p>מה לזכור: שאל אם המסנן זוכר, אם הוא קורא לפי הסדר, ומה הוא עושה כברירת מחדל. כדי לתכנן את הקירות בין חלקים שלמים של מערכת, המשך אל <a href="#/lesson/net-isolation">בידוד רשתות ו-zero trust</a>. כדי למצוא איזה מסנן זורק את ה-packet שלך, המשך אל <a href="#/lesson/net-troubleshooting">ארגז הכלים לדיבאג רשת</a>.</p>`
       }
     }
   ],
@@ -1485,11 +1671,17 @@ window.INFRA.lessons.push({
   order: 9,
   icon: "🛡️",
   level: 3,
-  minutes: 12,
+  minutes: 17,
   title: { en: "Network isolation & zero trust", he: "בידוד רשתות ו-zero trust" },
   tldr: {
     en: "Split the network into tiers so a breach in one place can't reach everything, default-deny between them (NetworkPolicy, SGs), and stop trusting 'inside the network' - verify every request's identity instead.",
     he: "לחלק את הרשת לשכבות כדי שפריצה במקום אחד לא תגיע לכל מקום, default deny ביניהן (NetworkPolicy, SGs), ולהפסיק לסמוך על 'בתוך הרשת' - במקום זה לאמת את הזהות של כל בקשה."
+  },
+  intro: {
+    en: `<p>A security team is hired to test your company. They start with the most boring thing they can find: a forgotten WordPress blog of the marketing department, with an old plugin. By lunch they're inside the blog's server. In the afternoon they show you a screenshot of the payroll database.</p>
+<p>The plugin will surprise nobody, since something is always out of date. The real question is about the hours in between: why could the blog's server reach the payroll at all? In this lesson we'll build the walls that should have stood there, first between parts of the network, then between Pods, then around every single request. We'll finish with the door that administrators use.</p>`,
+    he: `<p>צוות אבטחה נשכר לבדוק את החברה שלך. הם מתחילים מהדבר הכי משעמם שמצאו: בלוג WordPress נשכח של מחלקת השיווק, עם plugin ישן. עד הצהריים הם בתוך השרת של הבלוג. אחר הצהריים הם מראים לך צילום מסך של הדאטהבייס של המשכורות.</p>
+<p>ה-plugin לא יפתיע אף אחד, הרי תמיד יש משהו לא מעודכן. השאלה האמיתית היא על השעות שבאמצע: למה השרת של הבלוג בכלל היה יכול להגיע למשכורות? בשיעור הזה נבנה את הקירות שהיו צריכים לעמוד שם, קודם בין חלקים של הרשת, אחר כך בין Pods, ואז סביב כל בקשה. נסיים בדלת שדרכה נכנסים האדמינים.</p>`
   },
   analogy: {
     en: "Old-school security is a castle with a moat: hard outside, soft gooey inside - once you're over the wall you can walk into the treasury. Segmentation is a submarine with watertight compartments: one breach floods one room. Zero trust is a hospital where every door needs your badge, even if you've been inside all day.",
@@ -1497,30 +1689,36 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Segmentation, tiers and the DMZ", he: "Segmentation, שכבות וה-DMZ" },
+      h: { en: "Walls inside the network", he: "קירות בתוך הרשת" },
       body: {
-        en: `<p><strong>Network segmentation</strong> limits the <em>blast radius</em>: if an attacker pops your WordPress plugin, they should land in a box that can't reach the payroll database. The classic three-tier layout:</p>
+        en: `<p>We can't promise that nobody will ever break in. We can decide how far they get. That distance is called the <em>blast radius</em>, and <strong>network segmentation</strong> is the way to limit it: divide the network into parts, and allow only the connections that are really needed between them.</p>
+<p>The classic division has three tiers:</p>
 <ul>
-<li><strong>Web / edge tier</strong> (the <strong>DMZ</strong>, demilitarized zone): load balancers, reverse proxies. The only tier reachable from the Internet.</li>
-<li><strong>App tier</strong>: accepts traffic only from the web tier, on app ports.</li>
-<li><strong>Data tier</strong>: accepts only DB ports, only from the app tier. No Internet route at all, not even via NAT if you can help it.</li>
+<li>The <strong>web or edge tier</strong>, also known as the <strong>DMZ</strong> (demilitarized zone), holds load balancers and reverse proxies. It's the only tier that can be reached from the Internet.</li>
+<li>The <strong>app tier</strong> accepts traffic only from the web tier, and only on the application's ports.</li>
+<li>The <strong>data tier</strong> accepts only database ports, and only from the app tier. It has no route to the Internet at all, not even through NAT if you can help it.</li>
 </ul>
-<p>Each arrow is an explicit allow; everything else is denied. Separate environments harder still: prod and dev in different VPCs and ideally different cloud accounts, so a leaked dev credential can't even <em>see</em> prod.</p>
-<p>Two directions matter. <strong>North-south</strong> traffic enters or leaves your environment (users to LB, app to Stripe). <strong>East-west</strong> traffic flows between your own services - and in microservices it's 80%+ of all traffic, the path attackers use for <em>lateral movement</em>. Perimeter firewalls only watch north-south.</p>`,
-        he: `<p><strong>Network segmentation</strong> מגביל את ה-<em>blast radius</em>: אם תוקף פרץ דרך plugin של WordPress, הוא צריך לנחות בקופסה שלא יכולה להגיע לדאטהבייס של המשכורות. ה-layout הקלאסי של שלוש שכבות:</p>
+<p>Each arrow between tiers is an explicit permission, and everything else is denied. Environments deserve an even thicker wall: put prod and dev in different VPCs, preferably in different cloud accounts, so a credential that leaked from dev can't even <em>see</em> prod.</p>
+<p>In our story there was a good firewall at the entrance, and it didn't help. It watches <strong>north-south</strong> traffic, which enters or leaves your environment: users to the load balancer, the app to Stripe. The attackers moved <strong>east-west</strong>, between your own servers. In microservices that is usually most of the traffic, and it's the path of <em>lateral movement</em>, from one internal machine to the next. A guard at the gate doesn't see what happens in the corridors.</p>
+<p>Three tiers are a good start. But what if all of your services run in one Kubernetes cluster?</p>`,
+        he: `<p>אי אפשר להבטיח שאף אחד לא יפרוץ אף פעם. אפשר להחליט כמה רחוק הוא יגיע. למרחק הזה קוראים <em>blast radius</em>, ו-<strong>network segmentation</strong> היא הדרך להגביל אותו: מחלקים את הרשת לחלקים, ומתירים ביניהם רק את החיבורים שבאמת צריך.</p>
+<p>בחלוקה הקלאסית יש שלוש שכבות:</p>
 <ul>
-<li><strong>שכבת web / edge</strong> (ה-<strong>DMZ</strong>, אזור מפורז): load balancers, reverse proxies. השכבה היחידה שאפשר להגיע אליה מהאינטרנט.</li>
-<li><strong>שכבת app</strong>: מקבלת תעבורה רק משכבת ה-web, על ה-ports של האפליקציה.</li>
-<li><strong>שכבת data</strong>: מקבלת רק ports של DB, רק משכבת ה-app. בלי שום route לאינטרנט, אפילו לא דרך NAT אם אפשר.</li>
+<li><strong>שכבת web או edge</strong>, שנקראת גם <strong>DMZ</strong> (אזור מפורז), מחזיקה load balancers ו-reverse proxies. זו השכבה היחידה שאפשר להגיע אליה מהאינטרנט.</li>
+<li><strong>שכבת app</strong> מקבלת תעבורה רק משכבת ה-web, ורק על ה-ports של האפליקציה.</li>
+<li><strong>שכבת data</strong> מקבלת רק ports של DB, ורק משכבת ה-app. אין לה שום route לאינטרנט, ואם אפשר אז גם לא דרך NAT.</li>
 </ul>
-<p>כל חץ הוא allow מפורש; כל השאר חסום. סביבות מפרידים עוד יותר: prod ו-dev ב-VPCs שונים, ועדיף ב-cloud accounts שונים, כך ש-credential שדלף מ-dev בכלל לא <em>רואה</em> את prod.</p>
-<p>יש שני כיוונים. תעבורת <strong>north-south</strong> נכנסת או יוצאת מהסביבה (משתמשים ל-LB, אפליקציה ל-Stripe). תעבורת <strong>east-west</strong> זורמת בין השירותים שלך - ובמיקרו-שירותים זה 80% ומעלה מכל התעבורה, והמסלול שתוקפים משתמשים בו ל-<em>lateral movement</em>. Firewalls של ה-perimeter רואים רק north-south.</p>`
+<p>כל חץ בין השכבות הוא היתר מפורש, וכל השאר חסום. לסביבות מגיע קיר עבה עוד יותר: שים את prod ואת dev ב-VPCs שונים, ועדיף ב-cloud accounts שונים, כך ש-credential שדלף מ-dev אפילו לא <em>רואה</em> את prod.</p>
+<p>בסיפור שלנו היה firewall טוב בכניסה, והוא לא עזר. הוא רואה תעבורת <strong>north-south</strong>, שנכנסת לסביבה או יוצאת ממנה: משתמשים אל ה-load balancer, האפליקציה אל Stripe. התוקפים זזו ב-<strong>east-west</strong>, בין השרתים שלך. במיקרו-שירותים זה בדרך כלל רוב התעבורה, וזה המסלול של <em>lateral movement</em>, ממכונה פנימית אחת לבאה אחריה. שומר בשער לא רואה מה קורה במסדרונות.</p>
+<p>שלוש שכבות הן התחלה טובה. אבל מה אם כל השירותים שלך רצים ב-cluster אחד של Kubernetes?</p>`
       }
     },
     {
-      h: { en: "Kubernetes NetworkPolicy: default deny", he: "Kubernetes NetworkPolicy: default deny" },
+      h: { en: "In Kubernetes, everyone can talk to everyone", he: "ב-Kubernetes כולם יכולים לדבר עם כולם" },
       body: {
-        en: `<p>By default every Pod in a cluster can talk to every other Pod, in every namespace. A <strong>NetworkPolicy</strong> changes that - but only if your CNI enforces it (Calico, Cilium, and most managed options; plain flannel silently ignores policies).</p>
+        en: `<p>By default, every Pod in a cluster can open a connection to every other Pod, in every namespace. If the blog and the payroll share a cluster, there is no wall between them at all.</p>
+<p>The wall is called <strong>NetworkPolicy</strong>. One warning before we write one: the policy is only a request, and the CNI plugin is what enforces it. Calico, Cilium and most managed options do. Plain flannel silently ignores it, so your YAML is accepted and protects nothing.</p>
+<p>The usual pattern has two steps. First, a policy that denies everything in the namespace. Then, for each application, a policy that opens only what it needs. Look for the three things that <code>payments-api</code> is allowed to do:</p>
 <pre>apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -1554,10 +1752,27 @@ spec:
   - to:
     - podSelector:
         matchLabels: { app: payments-db }
+    ports: [{ port: 5432, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-api-to-db, namespace: payments }
+spec:
+  podSelector:
+    matchLabels: { app: payments-db }
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: { app: payments-api }
     ports: [{ port: 5432, protocol: TCP }]</pre>
-<p>Policies are additive allow-lists: once any policy selects a Pod for a direction, only what's allowed passes.</p>
-<blockquote>⚠️ Production tip: the first default-deny egress policy everyone ships breaks <strong>DNS</strong> - every Pod suddenly can't resolve anything. Always pair it with an explicit allow to kube-dns on UDP <em>and</em> TCP 53.</blockquote>`,
-        he: `<p>כברירת מחדל כל Pod בקלאסטר יכול לדבר עם כל Pod אחר, בכל namespace. <strong>NetworkPolicy</strong> משנה את זה - אבל רק אם ה-CNI אוכף אותה (Calico, Cilium ורוב האפשרויות המנוהלות; flannel רגיל מתעלם מ-policies בשקט).</p>
+<p>The first policy selects every Pod (<code>podSelector: {}</code>) and lists no exceptions, so nothing goes in or out. The second one gives <code>payments-api</code> its life back: it may receive traffic from the ingress controller on 8080, ask DNS, and connect to the database on 5432.</p>
+<p>Policies only add permissions. Once any policy selects a Pod for a certain direction, whatever wasn't allowed in that direction is blocked. This also means that both ends of a connection need permission. That is why there is a third policy: the second one opens the API's way <em>out</em> to <code>payments-db</code>, and the third lets the API <em>in</em> on the database side.</p>
+<blockquote>⚠️ The first default-deny egress policy that everyone ships breaks <strong>DNS</strong>, and suddenly no Pod can resolve any name. Always add an explicit permission to reach kube-dns on port 53, over UDP <em>and</em> TCP.</blockquote>
+<p>Now the blog can't open a connection to the payroll. But is an address in the right namespace enough reason to trust someone?</p>`,
+        he: `<p>כברירת מחדל, כל Pod ב-cluster יכול לפתוח חיבור לכל Pod אחר, בכל namespace. אם הבלוג והמשכורות חולקים cluster, אין ביניהם שום קיר.</p>
+<p>לקיר הזה קוראים <strong>NetworkPolicy</strong>. אזהרה אחת לפני שכותבים: ה-policy היא רק בקשה, ומי שאוכף אותה הוא ה-CNI plugin. עם Calico, עם Cilium ועם רוב האפשרויות המנוהלות זה עובד. לעומתם, flannel רגיל מתעלם ממנה בשקט, כך שה-YAML שלך מתקבל ולא מגן על כלום.</p>
+<p>בתבנית הרגילה יש שני צעדים. קודם policy שחוסמת הכול ב-namespace. אחר כך, לכל אפליקציה, policy שפותחת רק את מה שהיא צריכה. חפש את שלושת הדברים שמותר ל-<code>payments-api</code> לעשות:</p>
 <pre>apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -1591,49 +1806,72 @@ spec:
   - to:
     - podSelector:
         matchLabels: { app: payments-db }
+    ports: [{ port: 5432, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-api-to-db, namespace: payments }
+spec:
+  podSelector:
+    matchLabels: { app: payments-db }
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: { app: payments-api }
     ports: [{ port: 5432, protocol: TCP }]</pre>
-<p>Policies הם allow-lists שמצטברים: ברגע שאיזושהי policy בוחרת Pod בכיוון מסוים, עובר רק מה שהותר.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-default deny egress הראשון שכולם מעלים שובר את ה-<strong>DNS</strong> - פתאום אף Pod לא מצליח לעשות resolve לכלום. תמיד לצרף allow מפורש ל-kube-dns על UDP <em>וגם</em> TCP 53.</blockquote>`
+<p>ה-policy הראשונה בוחרת כל Pod (<code>podSelector: {}</code>) ולא מונה שום חריג, ולכן שום דבר לא נכנס ולא יוצא. השנייה מחזירה את <code>payments-api</code> לחיים: מותר לו לקבל תעבורה מה-ingress controller על 8080, לשאול את ה-DNS, ולהתחבר לדאטהבייס על 5432.</p>
+<p>policies רק מוסיפות היתרים. ברגע שאיזושהי policy בוחרת Pod בכיוון מסוים, כל מה שלא הותר בכיוון הזה חסום. מכאן גם ששני הקצוות של חיבור צריכים היתר. לכן יש כאן policy שלישית: השנייה פותחת ל-API את הדרך <em>החוצה</em> אל <code>payments-db</code>, והשלישית מכניסה את ה-API <em>פנימה</em> בצד של הדאטהבייס.</p>
+<blockquote>⚠️ ה-default deny הראשון שכולם מעלים ל-egress שובר את ה-<strong>DNS</strong>, ופתאום אף Pod לא מצליח לתרגם שום שם. תמיד מוסיפים היתר מפורש להגיע ל-kube-dns על port 53, ב-UDP <em>וגם</em> ב-TCP.</blockquote>
+<p>עכשיו הבלוג לא יכול לפתוח חיבור למשכורות. אבל האם כתובת ב-namespace הנכון היא סיבה מספיקה לסמוך על מישהו?</p>`
       }
     },
     {
-      h: { en: "Zero trust: never trust, always verify", he: "Zero trust: לעולם לא לסמוך, תמיד לאמת" },
+      h: { en: "Being inside proves nothing", he: "להיות בפנים לא מוכיח כלום" },
       body: {
-        en: `<p><strong>Zero trust</strong> says network location grants nothing. Being on the VPN or inside the VPC doesn't make a request trustworthy. Every request must prove:</p>
+        en: `<p>The old model said: outside is dangerous, inside is safe. Our attackers were inside, and that was all they needed. <strong>Zero trust</strong> drops this assumption. A place in the network, on the VPN or in the VPC, gives you no rights. Every request has to answer three questions:</p>
 <ul>
-<li><strong>Who</strong> is calling - a user identity (SSO/OIDC with MFA) or a workload identity (mTLS cert, SPIFFE ID, cloud IAM role).</li>
-<li><strong>From what</strong> - device posture (managed laptop, patched OS) for humans.</li>
-<li><strong>Whether it's allowed</strong> - a policy evaluated per request, least privilege, short-lived credentials.</li>
+<li><strong>Who is calling?</strong> For a person it's a user identity (SSO/OIDC with MFA). For a service it's a workload identity: an mTLS certificate, a SPIFFE ID or a cloud IAM role.</li>
+<li><strong>From what?</strong> For people, the state of the device also counts: a managed laptop with an updated OS.</li>
+<li><strong>Is this allowed?</strong> A policy is checked for each request, with least privilege and credentials that live for a short time.</li>
 </ul>
-<p>Google's BeyondCorp made this famous: employees reach internal apps over the Internet through an identity-aware proxy, no VPN. In service-to-service land, a mesh like Istio gives each workload an mTLS identity and policies like "only <code>orders</code> may call <code>payments</code> POST /charge".</p>
-<p><strong>Microsegmentation</strong> is the network half of this: instead of three big tiers, policy per workload (per Pod, per VM) - Cilium, Calico, cloud SGs per service, or eBPF-based tools. Zero trust doesn't remove firewalls; it stops treating them as the <em>only</em> wall.</p>`,
-        he: `<p><strong>Zero trust</strong> אומר שמיקום ברשת לא נותן כלום. להיות על ה-VPN או בתוך ה-VPC לא הופך בקשה לאמינה. כל בקשה חייבת להוכיח:</p>
+<p>Google made the idea famous with BeyondCorp. Employees open internal applications over the ordinary Internet, through a proxy that checks their identity, with no VPN. Between services, a mesh such as Istio does something similar. It gives each workload an mTLS identity and lets you write a rule like "only <code>orders</code> may call <code>payments</code> POST /charge". Compare it with a firewall rule: it speaks about names and actions, not about addresses and ports.</p>
+<p>The network has its own version of this precision, called <strong>microsegmentation</strong>. In place of three big tiers you write a policy for each workload, Pod or VM, with Cilium, Calico, a Security Group per service or other eBPF-based tools.</p>
+<p>Does this mean that firewalls are obsolete? No. Zero trust only stops treating them as the <em>only</em> wall. There is still one visitor who needs to pass through all the walls, and that's you.</p>`,
+        he: `<p>המודל הישן אמר: בחוץ מסוכן, בפנים בטוח. התוקפים שלנו היו בפנים, וזה כל מה שהם היו צריכים. <strong>Zero trust</strong> מוותר על ההנחה הזו. מקום ברשת, על ה-VPN או בתוך ה-VPC, לא נותן לך שום זכויות. כל בקשה צריכה לענות על שלוש שאלות:</p>
 <ul>
-<li><strong>מי</strong> מתקשר - זהות של משתמש (SSO/OIDC עם MFA) או זהות של workload (תעודת mTLS, SPIFFE ID, IAM role בענן).</li>
-<li><strong>ממה</strong> - מצב המכשיר (לפטופ מנוהל, OS מעודכן) לבני אדם.</li>
-<li><strong>האם זה מותר</strong> - policy שנבדקת בכל בקשה, least privilege, credentials קצרי-חיים.</li>
+<li><strong>מי מתקשר?</strong> לאדם זו זהות של משתמש (SSO/OIDC עם MFA). לשירות זו זהות של workload: תעודת mTLS, מזהה SPIFFE או IAM role בענן.</li>
+<li><strong>ממה?</strong> אצל אנשים חשוב גם מצב המכשיר: לפטופ מנוהל עם מערכת הפעלה מעודכנת.</li>
+<li><strong>האם זה מותר?</strong> policy נבדקת בכל בקשה, עם least privilege ועם credentials קצרי-חיים.</li>
 </ul>
-<p>BeyondCorp של Google הפך את זה למפורסם: עובדים ניגשים לאפליקציות פנימיות דרך האינטרנט עם identity-aware proxy, בלי VPN. בעולם של service-to-service, mesh כמו Istio נותן לכל workload זהות mTLS ו-policies כמו "רק <code>orders</code> רשאי לקרוא ל-<code>payments</code> POST /charge".</p>
-<p><strong>Microsegmentation</strong> הוא החצי הרשתי של הסיפור: במקום שלוש שכבות גדולות, policy לכל workload (לכל Pod, לכל VM) - Cilium, Calico, SGs לכל שירות בענן, או כלים מבוססי eBPF. Zero trust לא מבטל firewalls; הוא מפסיק להתייחס אליהם כחומה <em>היחידה</em>.</p>`
+<p>Google פרסמה את הרעיון עם BeyondCorp. העובדים פותחים אפליקציות פנימיות דרך האינטרנט הרגיל, מאחורי identity-aware proxy שבודק את הזהות שלהם, בלי VPN. בין שירותים, mesh כמו Istio עושה משהו דומה. הוא נותן לכל workload זהות mTLS, ומאפשר לכתוב חוק כמו "רק <code>orders</code> רשאי לקרוא ל-<code>payments</code> עם <code>POST /charge</code>". השווה אותו לחוק firewall: הוא מדבר על שמות ופעולות, ולא על כתובות ו-ports.</p>
+<p>גם לרשת יש גרסה משלה לדיוק הזה, בשם <strong>microsegmentation</strong>. במקום שלוש שכבות גדולות כותבים policy לכל workload, לכל Pod או לכל VM, עם Cilium או Calico, עם Security Group לכל שירות או כלים אחרים שמבוססים על eBPF.</p>
+<p>האם זה אומר ש-firewalls כבר מיותרים? לא. Zero trust רק מפסיק להתייחס אליהם כחומה <em>היחידה</em>. ועדיין יש אורח אחד שצריך לעבור דרך כל הקירות, וזה אתה.</p>`
       }
     },
     {
-      h: { en: "Admin access: bastion vs SSM / IAP", he: "גישת אדמין: bastion מול SSM / IAP" },
+      h: { en: "The administrator's door, and the blog again", he: "הדלת של האדמין, ושוב הבלוג" },
       body: {
-        en: `<p>The old way to reach private servers is a <strong>bastion (jump) host</strong>: one hardened VM in a public subnet with SSH open to the office IP, and you hop through it (<code>ssh -J bastion.example.com app-1</code>). Problems: an exposed port 22, SSH keys copied to laptops and never rotated, and weak audit trails.</p>
-<p>The modern way has <strong>no inbound ports at all</strong>:</p>
+        en: `<p>Private servers can't be reached from outside, and that's the goal. But one day you'll have to log in to one of them. The old solution is a <strong>bastion</strong> (or jump host): one hardened VM in a public subnet, with SSH open to the office IP. You hop through it to the inside: <code>ssh -J bastion.example.com app-1</code>.</p>
+<p>It works, and it leaves you with three worries. Port 22 is exposed. SSH keys are copied to laptops and never replaced. And afterwards it's hard to say who did what.</p>
+<p>The modern way has <strong>no inbound port at all</strong>. The trick is to turn the direction around: the server calls out, and you meet it in the middle.</p>
 <ul>
-<li><strong>AWS SSM Session Manager</strong>: an agent on the instance dials <em>out</em> to SSM; you run <code>aws ssm start-session --target i-0abc123</code>. Access is IAM-controlled, sessions are logged to S3/CloudWatch, and it supports port forwarding to reach a private RDS.</li>
-<li><strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong>, Teleport, Tailscale: same idea - identity-checked tunnels, short-lived access, full audit.</li>
+<li>With <strong>AWS SSM Session Manager</strong>, an agent on the instance connects <em>out</em> to SSM, and you run <code>aws ssm start-session --target i-0abc123</code>. IAM decides who may enter, the sessions are recorded in S3 or CloudWatch, and port forwarding lets you reach a private RDS.</li>
+<li><strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong>, Teleport and Tailscale follow the same idea: a tunnel that checks identity, access for a short time and a full audit.</li>
 </ul>
-<blockquote>💡 Real world: a common security-audit finding is "SG allows 22 from 0.0.0.0/0 on the bastion". Moving to SSM lets you delete the bastion, the key pairs and the inbound rule in one sprint - and auditors love the session logs.</blockquote>`,
-        he: `<p>הדרך הישנה להגיע לשרתים פרטיים היא <strong>bastion (jump) host</strong>: VM מוקשח אחד ב-subnet ציבורי עם SSH פתוח ל-IP של המשרד, ועוברים דרכו (<code>ssh -J bastion.example.com app-1</code>). הבעיות: port 22 חשוף, מפתחות SSH שמועתקים ללפטופים ואף פעם לא מתחלפים, ו-audit חלש.</p>
-<p>הדרך המודרנית היא <strong>בלי שום port נכנס</strong>:</p>
+<blockquote>💡 A common finding in security audits is "the SG on the bastion allows 22 from 0.0.0.0/0". Moving to SSM lets you delete the bastion, the key pairs and the inbound rule in one sprint, and auditors love the session logs.</blockquote>
+<p>Let's replay the attack against the new system. The plugin is still old, and the blog's server is still taken. This time it sits in its own segment, and default deny stops every attempt to reach the database. If the attackers find a way to send a request to the payroll service, it has no valid identity and is refused. There is no open port 22 to try. The day ends with a blog that has to be rebuilt, and that's an incident you can live with.</p>
+<p>What to remember: assume that someone will get in, separate the parts, deny by default, and ask every request who it is. To put these policies on a real cluster, continue to <a href="#/lesson/k8s-networking-cni">Kubernetes networking and CNI</a>. To go deeper into identities and permissions, continue to <a href="#/lesson/cloud-iam-security">IAM and cloud security</a>.</p>`,
+        he: `<p>לשרתים פרטיים אי אפשר להגיע מבחוץ, וזו המטרה. אבל יום אחד תצטרך להיכנס לאחד מהם. הפתרון הישן הוא <strong>bastion</strong> (או jump host): VM מוקשח אחד ב-subnet ציבורי, עם SSH פתוח ל-IP של המשרד. קופצים דרכו פנימה: <code>ssh -J bastion.example.com app-1</code>.</p>
+<p>זה עובד, וזה משאיר אותך עם שלוש דאגות. port 22 חשוף. מפתחות SSH מועתקים ללפטופים ואף פעם לא מוחלפים. ואחרי מעשה קשה לומר מי עשה מה.</p>
+<p>בדרך המודרנית <strong>אין שום port נכנס</strong>. הטריק הוא להפוך את הכיוון: השרת מתקשר החוצה, ואתם נפגשים באמצע.</p>
 <ul>
-<li><strong>AWS SSM Session Manager</strong>: agent על ה-instance מתקשר <em>החוצה</em> ל-SSM; מריצים <code>aws ssm start-session --target i-0abc123</code>. הגישה נשלטת דרך IAM, ה-sessions נשמרים ב-S3/CloudWatch, ויש port forwarding כדי להגיע ל-RDS פרטי.</li>
-<li><strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong>, Teleport, Tailscale: אותו רעיון - tunnels שבודקים זהות, גישה קצרת-טווח, audit מלא.</li>
+<li>עם <strong>AWS SSM Session Manager</strong>, יש agent על ה-instance שמתחבר <em>החוצה</em> אל SSM, ואתה מריץ <code>aws ssm start-session --target i-0abc123</code>. IAM מחליט מי רשאי להיכנס, ה-sessions נשמרים ב-S3 או ב-CloudWatch, ו-port forwarding מאפשר להגיע ל-RDS פרטי.</li>
+<li>הכלים <strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong>, Teleport ו-Tailscale הולכים לפי אותו רעיון: tunnel שבודק זהות, גישה לזמן קצר ו-audit מלא.</li>
 </ul>
-<blockquote>💡 מהשטח: ממצא נפוץ בביקורות אבטחה הוא "ה-SG מתיר 22 מ-0.0.0.0/0 על ה-bastion". מעבר ל-SSM מאפשר למחוק את ה-bastion, את ה-key pairs ואת החוק הנכנס בספרינט אחד - והמבקרים מתים על ה-session logs.</blockquote>`
+<blockquote>💡 ממצא נפוץ בביקורות אבטחה הוא "ה-SG של ה-bastion מתיר 22 מ-0.0.0.0/0". מעבר ל-SSM מאפשר למחוק את ה-bastion, את ה-key pairs ואת החוק הנכנס בספרינט אחד, והמבקרים מתים על ה-session logs.</blockquote>
+<p>בוא נריץ שוב את ההתקפה מול המערכת החדשה. ה-plugin עדיין ישן, והשרת של הבלוג עדיין נפרץ. הפעם הוא יושב ב-segment משלו, וה-default deny עוצר כל ניסיון להגיע לדאטהבייס. אם התוקפים מוצאים דרך לשלוח בקשה לשירות המשכורות, אין לה זהות תקפה והיא נדחית. אין port 22 פתוח לנסות. היום נגמר בבלוג שצריך לבנות מחדש, ועם תקלה כזו אפשר לחיות.</p>
+<p>מה לזכור: הנח שמישהו ייכנס, הפרד בין החלקים, חסום כברירת מחדל, ושאל כל בקשה מי היא. כדי לשים את ה-policies האלה על cluster אמיתי, המשך אל <a href="#/lesson/k8s-networking-cni">רשת ב-Kubernetes ו-CNI</a>. כדי להעמיק בזהויות ובהרשאות, המשך אל <a href="#/lesson/cloud-iam-security">IAM ואבטחה בענן</a>.</p>`
       }
     }
   ],
@@ -1722,95 +1960,119 @@ window.INFRA.lessons.push({
   order: 10,
   icon: "🩺",
   level: 2,
-  minutes: 12,
+  minutes: 17,
   title: { en: "Network troubleshooting toolkit", he: "ארגז הכלים לדיבאג רשת" },
   tldr: {
     en: "Debug bottom-up and one hop at a time: does the name resolve? does the route exist? is the port open? does TLS succeed? does the app answer? Each question has its tool: dig, traceroute/mtr, nc, openssl/curl -v, curl -w.",
     he: "מדבגים מלמטה למעלה, hop אחרי hop: השם עושה resolve? יש route? ה-port פתוח? ה-TLS עובר? האפליקציה עונה? לכל שאלה יש כלי: dig, traceroute/mtr, nc, openssl/curl -v, curl -w."
   },
+  intro: {
+    en: `<p>"The API is down." Three words in the team's channel, and within a minute there are three theories. One person restarts the pods. Another is sure it's DNS, because it's always DNS. A third is already opening a ticket with the cloud provider. All of them are working hard, and nobody knows yet what is broken.</p>
+<p>A good investigation looks almost boring next to that. It asks five small questions in a fixed order, and each answer rules out a whole part of the system. In this lesson we'll learn the order and the tool for each question, and we'll practise reading what the tools print. At the end we'll return to the channel and write a message that is worth more than three theories.</p>`,
+    he: `<p>"ה-API למטה". כמה מילים בערוץ של הצוות, ותוך דקה יש שלוש תאוריות. מישהו עושה restart ל-pods. מישהו אחר בטוח שזה DNS, כי זה תמיד DNS. שלישי כבר פותח ticket אצל ספק הענן. כולם עובדים קשה, ואף אחד עוד לא יודע מה שבור.</p>
+<p>חקירה טובה נראית כמעט משעממת לידם. היא שואלת חמש שאלות קטנות בסדר קבוע, וכל תשובה פוסלת חלק שלם מהמערכת. בשיעור הזה נלמד את הסדר ואת הכלי לכל שאלה, ונתרגל קריאה של מה שהכלים מדפיסים. בסוף נחזור לערוץ ונכתוב הודעה ששווה יותר משלוש תאוריות.</p>`
+  },
   analogy: {
     en: "Network debugging is a plumber tracing a leak: don't rip the kitchen apart because the tap is dry. Check the water main (DNS), the pipes (routing), the valve (port/firewall), the filter (TLS), and only then the tap (the app). Every check you skip is a wall you'll knock down for nothing.",
-    he: "דיבאג רשת זה כמו אינסטלטור שמחפש נזילה: לא מפרקים את המטבח כי הברז יבש. בודקים את הצינור הראשי (DNS), את הצנרת (routing), את הברז הראשי (port/firewall), את המסנן (TLS), ורק אז את הברז עצמו (האפליקציה). כל בדיקה שמדלגים עליה זה קיר שתשברו לחינם."
+    he: "דיבאג רשת זה כמו אינסטלטור שמחפש נזילה: לא מפרקים את המטבח כי הברז יבש. בודקים את הצינור הראשי (DNS), את הצנרת (routing), את הברז הראשי (port/firewall), את המסנן (TLS), ורק אז את הברז עצמו (האפליקציה). כל בדיקה שמדלגים עליה זה קיר שתשבור לחינם."
   },
   sections: [
     {
-      h: { en: "The bottom-up flow", he: "התהליך מלמטה למעלה" },
+      h: { en: "Five questions, always in the same order", he: "חמש שאלות, תמיד באותו סדר" },
       body: {
-        en: `<p>When "the service is down", ask in order, and don't move up until the current layer is proven:</p>
+        en: `<p>A request passes through several stages, and each one depends on the one before it. So start from the bottom, and don't move up until the current stage is proven:</p>
 <ol>
-<li><strong>Is it DNS?</strong> <code>dig +short api.example.com</code> - right IP? Same answer from inside the VPC/Pod as from your laptop?</li>
-<li><strong>Is there a route?</strong> <code>ip route get 10.0.2.11</code>, <code>traceroute</code>/<code>mtr</code> - where does the path stop?</li>
-<li><strong>Is the port open?</strong> <code>nc -zv api.example.com 443</code> - succeeded, refused, or timed out?</li>
-<li><strong>Is TLS OK?</strong> <code>openssl s_client -connect host:443 -servername host</code> - valid chain, right hostname, not expired?</li>
-<li><strong>Is the app answering?</strong> <code>curl -v</code> - status code, headers, body, and how long each phase took.</li>
+<li><strong>Is it DNS?</strong> <code>dig +short api.example.com</code>. Is it the right IP? Do you get the same answer from the VPC or the Pod as from your laptop?</li>
+<li><strong>Is there a route?</strong> <code>ip route get 10.0.2.11</code>, and then <code>traceroute</code> or <code>mtr</code>. Where does the path stop?</li>
+<li><strong>Is the port open?</strong> <code>nc -zv api.example.com 443</code>. Did it succeed, was it refused, or did it time out?</li>
+<li><strong>Is TLS OK?</strong> <code>openssl s_client -connect host:443 -servername host</code>. Is the chain valid, is the hostname right, has anything expired?</li>
+<li><strong>Does the application answer?</strong> <code>curl -v</code>. What are the status code, the headers and the body, and how long did each stage take?</li>
 </ol>
-<p>Also note <em>where</em> you test from. "Works from my laptop, fails from the Pod" points at in-cluster DNS, NetworkPolicy or egress rules; "fails everywhere" points at the service or its LB.</p>
-<blockquote>💡 Real world: the error text tells you the layer. <em>Could not resolve host</em> = DNS. <em>Connection timed out</em> = route/firewall dropping. <em>Connection refused</em> = host up, nothing listening. <em>SSL certificate problem</em> = TLS. <em>HTTP 502/503/504</em> = you got all the way to a proxy, the problem is behind it.</blockquote>`,
-        he: `<p>כש"השירות למטה", שואלים לפי הסדר, ולא עולים שכבה עד שהשכבה הנוכחית הוכחה:</p>
+<p>You often don't need all five, because the error message tells you where to begin:</p>
+<blockquote>💡 <em>Could not resolve host</em> is DNS. <em>Connection timed out</em> is a route or a firewall that drops packets. <em>Connection refused</em> means the host is up and nothing is listening. <em>SSL certificate problem</em> is TLS. <em>HTTP 502/503/504</em> means that you got all the way to a proxy, and the problem is behind it.</blockquote>
+<p>And always note <em>where</em> you are testing from. "Works from my laptop, fails from the Pod" points to DNS inside the cluster, a NetworkPolicy or egress rules. "Fails from everywhere" points to the service itself or its load balancer.</p>
+<p>DNS has <a href="#/lesson/net-dns">a lesson of its own</a>, so let's look closely at the tools for the other questions, starting with the route.</p>`,
+        he: `<p>בקשה עוברת בכמה שלבים, וכל אחד מהם תלוי בקודם. לכן מתחילים מלמטה, ולא עולים שלב עד שהשלב הנוכחי הוכח:</p>
 <ol>
-<li><strong>זה DNS?</strong> <code>dig +short api.example.com</code> - ה-IP הנכון? אותה תשובה מתוך ה-VPC/Pod ומהלפטופ?</li>
-<li><strong>יש route?</strong> <code>ip route get 10.0.2.11</code>, <code>traceroute</code>/<code>mtr</code> - איפה המסלול נעצר?</li>
-<li><strong>ה-port פתוח?</strong> <code>nc -zv api.example.com 443</code> - הצליח, refused, או timeout?</li>
-<li><strong>ה-TLS תקין?</strong> <code>openssl s_client -connect host:443 -servername host</code> - שרשרת תקינה, hostname נכון, לא פג?</li>
-<li><strong>האפליקציה עונה?</strong> <code>curl -v</code> - status code, headers, body, וכמה זמן לקח כל שלב.</li>
+<li><strong>זה DNS?</strong> <code>dig +short api.example.com</code>. זה ה-IP הנכון? האם מתקבלת אותה תשובה מה-VPC או מה-Pod ומהלפטופ שלך?</li>
+<li><strong>יש route?</strong> <code>ip route get 10.0.2.11</code>, ואחר כך <code>traceroute</code> או <code>mtr</code>. איפה המסלול נעצר?</li>
+<li><strong>ה-port פתוח?</strong> <code>nc -zv api.example.com 443</code>. הצליח, קיבל refused, או נגמר ב-timeout?</li>
+<li><strong>ה-TLS תקין?</strong> <code>openssl s_client -connect host:443 -servername host</code>. השרשרת תקינה, ה-hostname נכון, משהו פג תוקף?</li>
+<li><strong>האפליקציה עונה?</strong> <code>curl -v</code>. מה ה-status code, ה-headers וה-body, וכמה זמן לקח כל שלב?</li>
 </ol>
-<p>שים לב גם <em>מאיפה</em> בודקים. "עובד מהלפטופ, נכשל מה-Pod" מצביע על DNS בתוך הקלאסטר, NetworkPolicy או חוקי egress; "נכשל מכל מקום" מצביע על השירות או ה-LB שלו.</p>
-<blockquote>💡 מהשטח: טקסט השגיאה אומר לך את השכבה. <em>Could not resolve host</em> = DNS. <em>Connection timed out</em> = route/firewall שזורק. <em>Connection refused</em> = המכונה למעלה, אף אחד לא מאזין. <em>SSL certificate problem</em> = TLS. <em>HTTP 502/503/504</em> = הגעת עד proxy, הבעיה מאחוריו.</blockquote>`
+<p>הרבה פעמים לא צריך את כל החמש, כי הודעת השגיאה אומרת לך מאיפה להתחיל:</p>
+<blockquote>💡 השגיאה <em>Could not resolve host</em> היא DNS. השגיאה <em>Connection timed out</em> היא route או firewall שזורק packets. השגיאה <em>Connection refused</em> אומרת שהמכונה למעלה ואף אחד לא מאזין. השגיאה <em>SSL certificate problem</em> היא TLS. ואם קיבלת <em>HTTP 502/503/504</em>, הגעת עד ה-proxy והבעיה נמצאת מאחוריו.</blockquote>
+<p>ותמיד שים לב <em>מאיפה</em> אתה בודק. "עובד מהלפטופ, נכשל מה-Pod" מצביע על DNS בתוך ה-cluster, על NetworkPolicy או על חוקי egress. "נכשל מכל מקום" מצביע על השירות עצמו או על ה-load balancer שלו.</p>
+<p>ל-DNS יש <a href="#/lesson/net-dns">שיעור משלו</a>, אז בוא נסתכל מקרוב על הכלים של שאר השאלות, ונתחיל מהמסלול.</p>`
       }
     },
     {
-      h: { en: "ping, traceroute and mtr", he: "ping, traceroute ו-mtr" },
+      h: { en: "The route: ping, traceroute and mtr", he: "המסלול: ping, traceroute ו-mtr" },
       body: {
-        en: `<p><strong>ping</strong> sends ICMP echo requests: it measures RTT and packet loss. <code>64 bytes from 10.0.2.11: icmp_seq=1 ttl=63 time=0.41 ms</code>. But cloud SGs often block ICMP, so a failing ping proves nothing about TCP 443.</p>
-<p><strong>traceroute</strong> sends packets with TTL=1, 2, 3... Each router that decrements TTL to zero replies "time exceeded", revealing itself. You see each hop and its latency. Lines of <code>* * *</code> just mean that hop doesn't answer - not necessarily a problem if later hops respond. <code>traceroute -T -p 443 host</code> uses TCP SYNs, which pass firewalls that block ICMP/UDP.</p>
-<p><strong>mtr</strong> combines both continuously, with per-hop loss %. Key reading skill: loss at a middle hop that does <em>not</em> continue to the final hop is just a router rate-limiting ICMP replies - ignore it. Loss that starts at hop N and persists to the end is real.</p>
+        en: `<p><strong>ping</strong> sends a small ICMP message and waits for the echo. A line such as <code>64 bytes from 10.0.2.11: icmp_seq=1 ttl=63 time=0.41 ms</code> tells you that the host answers and how long a round trip takes. Success is useful information. Failure isn't, because cloud Security Groups often block ICMP, so a ping that fails proves nothing about TCP 443.</p>
+<p><strong>traceroute</strong> uses a clever trick to draw the path. Every packet has a TTL, a counter that goes down by one at each router. traceroute sends packets with TTL=1, 2, 3 and so on. Each time, the router that brings the counter to zero replies "time exceeded", and by doing so reveals itself. A line of <code>* * *</code> only says that this hop didn't answer. If later hops do, it isn't a problem. When a firewall blocks ICMP and UDP, <code>traceroute -T -p 443 host</code> does the same with TCP SYNs, which usually pass.</p>
+<p><strong>mtr</strong> runs both again and again and shows the packet loss at each hop. Here is a real-looking output with 40.0% loss at hop 3. Would you call the Internet provider?</p>
 <pre>$ mtr -rwc 50 api.example.com
 HOST                    Loss%  Snt  Last   Avg  Best  Wrst
 1. 192.168.1.1           0.0%   50   1.1   1.3   0.9   3.2
 2. 10.200.0.1            0.0%   50   8.4   9.0   7.9  15.1
 3. ae-12.isp.net        40.0%   50  11.2  11.0  10.1  13.4   &lt;- ICMP rate limit, ignore
 4. edge.cdn.net          0.0%   50  12.0  12.3  11.5  14.0
-5. api.example.com       0.0%   50  12.4  12.6  11.9  15.2</pre>`,
-        he: `<p><strong>ping</strong> שולח ICMP echo requests: הוא מודד RTT ו-packet loss. <code>64 bytes from 10.0.2.11: icmp_seq=1 ttl=63 time=0.41 ms</code>. אבל SGs בענן חוסמים הרבה פעמים ICMP, אז ping שנכשל לא מוכיח כלום לגבי TCP 443.</p>
-<p><strong>traceroute</strong> שולח packets עם TTL=1, 2, 3... כל router שמוריד את ה-TTL לאפס עונה "time exceeded" וחושף את עצמו. רואים כל hop וה-latency שלו. שורות של <code>* * *</code> אומרות רק שה-hop הזה לא עונה - לא בהכרח בעיה אם ה-hops הבאים עונים. <code>traceroute -T -p 443 host</code> משתמש ב-TCP SYNs, שעוברים firewalls שחוסמים ICMP/UDP.</p>
-<p><strong>mtr</strong> משלב את שניהם ברציפות, עם אחוז loss לכל hop. מיומנות הקריאה החשובה: loss ב-hop באמצע ש<em>לא</em> ממשיך עד ה-hop האחרון זה סתם router שמגביל תשובות ICMP - להתעלם. loss שמתחיל ב-hop N ונמשך עד הסוף הוא אמיתי.</p>
+5. api.example.com       0.0%   50  12.4  12.6  11.9  15.2</pre>
+<p>You shouldn't. If hop 3 were really dropping 40% of the traffic, hops 4 and 5 would suffer too, because their packets pass through it. They show 0.0%. So router 3 forwards everything, and just limits how many ICMP replies it writes about itself. The reading rule is: loss that disappears later is noise, and loss that starts at some hop and continues to the end is real.</p>
+<p>So the path is fine. Next we'd like to know what happens at the end of it, and how long it takes.</p>`,
+        he: `<p><strong>ping</strong> שולח הודעת ICMP קטנה ומחכה להד. שורה כמו <code>64 bytes from 10.0.2.11: icmp_seq=1 ttl=63 time=0.41 ms</code> אומרת שהמכונה עונה, וכמה זמן לוקח round trip. הצלחה היא מידע מועיל. כישלון לא, כי Security Groups בענן חוסמים הרבה פעמים ICMP, ולכן ping שנכשל לא מוכיח כלום לגבי TCP 443.</p>
+<p><strong>traceroute</strong> משתמש בטריק חכם כדי לצייר את המסלול. לכל packet יש TTL, מונה שיורד באחד בכל router. הכלי שולח packets עם TTL=1, 2, 3 וכן הלאה. בכל פעם, ה-router שמוריד את המונה לאפס עונה "time exceeded", וכך חושף את עצמו. שורה של <code>* * *</code> אומרת רק שה-hop הזה לא ענה. אם ה-hops שאחריו עונים, אין בעיה. כש-firewall חוסם ICMP ו-UDP, הפקודה <code>traceroute -T -p 443 host</code> עושה אותו דבר עם TCP SYNs, שבדרך כלל עוברים.</p>
+<p><strong>mtr</strong> מריץ את שניהם שוב ושוב ומראה את ה-packet loss בכל hop. הנה פלט שנראה אמיתי, עם 40.0% loss ב-hop 3. היית מתקשר לספק האינטרנט?</p>
 <pre>$ mtr -rwc 50 api.example.com
 HOST                    Loss%  Snt  Last   Avg  Best  Wrst
 1. 192.168.1.1           0.0%   50   1.1   1.3   0.9   3.2
 2. 10.200.0.1            0.0%   50   8.4   9.0   7.9  15.1
 3. ae-12.isp.net        40.0%   50  11.2  11.0  10.1  13.4   &lt;- ICMP rate limit, ignore
 4. edge.cdn.net          0.0%   50  12.0  12.3  11.5  14.0
-5. api.example.com       0.0%   50  12.4  12.6  11.9  15.2</pre>`
+5. api.example.com       0.0%   50  12.4  12.6  11.9  15.2</pre>
+<p>לא כדאי. אם hop 3 באמת היה זורק 40% מהתעבורה, גם hops 4 ו-5 היו סובלים, כי ה-packets שלהם עוברים דרכו. אצלם כתוב 0.0%. כלומר router 3 מעביר הכול, ורק מגביל כמה תשובות ICMP הוא כותב על עצמו. כלל הקריאה: loss שנעלם בהמשך הוא רעש, ו-loss שמתחיל ב-hop מסוים ונמשך עד הסוף הוא אמיתי.</p>
+<p>אז המסלול תקין. עכשיו נרצה לדעת מה קורה בסוף שלו, וכמה זמן זה לוקח.</p>`
       }
     },
     {
-      h: { en: "curl -v and timing with -w", he: "curl -v ומדידת זמנים עם -w" },
+      h: { en: "\"It's slow\": asking curl where the time went", he: "\"זה איטי\": לשאול את curl לאן הלך הזמן" },
       body: {
-        en: `<p><code>curl -v</code> narrates everything: resolved IP, TCP connect, TLS version and cert, request headers (<code>&gt;</code>), response headers (<code>&lt;</code>). Add <code>--resolve api.example.com:443:10.0.2.11</code> to hit a specific backend while keeping the right Host/SNI - perfect for testing one server behind an LB.</p>
-<p>For "it's slow", break down where the time goes:</p>
-<pre>curl -o /dev/null -s -w 'dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}\n' https://api.example.com/health
+        en: `<p><code>curl -v</code> tells the whole story of a request: which IP it got, the TCP connection, the TLS version and certificate, the request headers (<code>&gt;</code>) and the response headers (<code>&lt;</code>). When there are many servers behind a load balancer and you want to test one of them, add <code>--resolve api.example.com:443:10.0.2.11</code>. curl will go straight to that machine and still send the right Host and SNI.</p>
+<p>"It's down" is an easy complaint. "It's slow" is harder, because slowness can come from any stage. Luckily curl also has a stopwatch. This command prints when each stage ended, counted from the start:</p>
+<pre>curl -o /dev/null -s -w 'dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}
+' https://api.example.com/health
 
 dns:0.004 tcp:0.135 tls:0.270 ttfb:2.910 total:2.915</pre>
-<p>The values are cumulative from the start. Reading this one: DNS fast (4 ms), TCP took 131 ms (one RTT to a far region), TLS another 135 ms (one more RTT, TLS 1.3), then <strong>2.6 s waiting for the first byte</strong> - the server is slow, not the network. If <code>dns</code> were 5 s, you'd look at resolvers (a 5 s value smells like a UDP timeout and retry). If <code>tcp</code> were huge, look at routing, distance or SYN drops.</p>`,
-        he: `<p><code>curl -v</code> מספר הכל: ה-IP שהתקבל, חיבור ה-TCP, גרסת ה-TLS והתעודה, ה-headers של הבקשה (<code>&gt;</code>) ושל התשובה (<code>&lt;</code>). הוסף <code>--resolve api.example.com:443:10.0.2.11</code> כדי לפנות ל-backend ספציפי ועדיין לשמור Host/SNI נכונים - מושלם לבדיקת שרת בודד מאחורי LB.</p>
-<p>כשמשהו "איטי", מפרקים לאן הזמן הולך:</p>
-<pre>curl -o /dev/null -s -w 'dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}\n' https://api.example.com/health
+<p>Because the values accumulate, you subtract each one from the next. DNS took 4 ms (<code>dns</code>). The TCP connection took 131 ms more, one round trip to a far region (<code>tcp</code>). TLS added 135 ms, one more round trip, as expected from TLS 1.3. And then came <strong>2.6 s of waiting for the first byte</strong>. The network did its part quickly, and the server is what's slow. You can stop looking at routers and open the application's traces.</p>
+<p>Another result would send you elsewhere. If <code>dns</code> were 5 s, check the resolvers, because a round 5 smells like a UDP query that timed out and was sent again. If <code>tcp</code> were huge, check the route, the distance and whether SYNs are being dropped.</p>
+<p>And what if curl never connects at all? Then we need tools that look at the port itself.</p>`,
+        he: `<p><code>curl -v</code> מספר את כל הסיפור של בקשה: איזה IP התקבל, חיבור ה-TCP, גרסת ה-TLS והתעודה, ה-headers של הבקשה (<code>&gt;</code>) וה-headers של התשובה (<code>&lt;</code>). כשיש הרבה שרתים מאחורי load balancer ואתה רוצה לבדוק אחד מהם, הוסף <code>--resolve api.example.com:443:10.0.2.11</code>. curl יפנה ישר למכונה הזו, ועדיין ישלח Host ו-SNI נכונים.</p>
+<p>"זה למטה" היא תלונה קלה. "זה איטי" קשה יותר, כי האיטיות יכולה להגיע מכל שלב. למזלנו יש ל-curl גם שעון עצר. הפקודה הזו מדפיסה מתי הסתיים כל שלב, בספירה מההתחלה:</p>
+<pre>curl -o /dev/null -s -w 'dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_appconnect} ttfb:%{time_starttransfer} total:%{time_total}
+' https://api.example.com/health
 
 dns:0.004 tcp:0.135 tls:0.270 ttfb:2.910 total:2.915</pre>
-<p>הערכים מצטברים מההתחלה. קריאה של הדוגמה: DNS מהיר (4ms), TCP לקח 131ms (RTT אחד ל-region רחוק), TLS עוד 135ms (עוד RTT, TLS 1.3), ואז <strong>2.6 שניות של המתנה לבייט הראשון</strong> - השרת איטי, לא הרשת. אם <code>dns</code> היה 5 שניות, היית בודק את ה-resolvers (5 שניות מריח כמו timeout של UDP ו-retry). אם <code>tcp</code> היה ענק, בודקים routing, מרחק או SYNs שנזרקים.</p>`
+<p>הערכים מצטברים, ולכן מחסרים כל אחד מהבא אחריו. ה-DNS לקח 4 ms (<code>dns</code>). חיבור ה-TCP לקח עוד 131 ms, כלומר round trip אחד ל-region רחוק (<code>tcp</code>). ה-TLS הוסיף 135 ms, עוד round trip אחד, כמו שמצפים מ-TLS 1.3. ואז הגיעו <strong>2.6 שניות של המתנה לבייט הראשון</strong>. הרשת עשתה את שלה מהר, ומי שאיטי הוא השרת. אפשר להפסיק להסתכל על routers ולפתוח את ה-traces של האפליקציה.</p>
+<p>תוצאה אחרת הייתה שולחת אותך למקום אחר. אם <code>dns</code> היה 5 שניות, בדוק את ה-resolvers, כי 5 עגול מריח כמו שאילתת UDP שנגמרה ב-timeout ונשלחה שוב. אם <code>tcp</code> היה ענק, בדוק את המסלול, את המרחק, ואם SYNs נזרקים בדרך.</p>
+<p>ומה אם curl בכלל לא מצליח להתחבר? אז צריך כלים שמסתכלים על ה-port עצמו.</p>`
       }
     },
     {
-      h: { en: "nc, ss and tcpdump", he: "nc, ss ו-tcpdump" },
+      h: { en: "The port, the listener and the wire", he: "ה-port, המאזין והחוט" },
       body: {
-        en: `<p><strong>nc (netcat)</strong> is the port-check hammer: <code>nc -zv -w 3 db.internal 5432</code>. "succeeded" = TCP open; "refused" = host up, nothing listening; hangs until timeout = something is dropping packets. On minimal images without nc, <code>timeout 3 bash -c '&lt;/dev/tcp/db.internal/5432' &amp;&amp; echo open</code> works, and old-school <code>telnet host 5432</code> too.</p>
-<p><strong>ss</strong> (replaces netstat) answers "what is listening here?": <code>ss -tlnp</code> lists TCP listeners with their process. The classic find: <code>127.0.0.1:8080</code> - the app only listens on localhost, so nothing outside the box (or Pod) can reach it. You want <code>0.0.0.0:8080</code> or <code>*:8080</code>. <code>ss -s</code> summarizes states; thousands of <code>TIME-WAIT</code> or <code>CLOSE-WAIT</code> hint at connection churn or a leak.</p>
-<p><strong>tcpdump</strong> is ground truth - what actually hit the wire: <code>sudo tcpdump -i any -nn host 10.0.2.11 and port 5432</code>. SYNs going out with no SYN-ACK back = dropped upstream. SYN in, RST out = no listener. Save with <code>-w cap.pcap</code> and open in Wireshark for the deep dive.</p>
-<blockquote>⚠️ Production tip: in Kubernetes, debug from the right network namespace. <code>kubectl debug -it pod/api-7d9 --image=nicolaka/netshoot --target=api</code> attaches a container with all these tools to the Pod's own network stack - no need to bake curl into production images.</blockquote>`,
-        he: `<p><strong>nc (netcat)</strong> הוא הפטיש לבדיקת ports: <code>nc -zv -w 3 db.internal 5432</code>. "succeeded" = TCP פתוח; "refused" = המכונה למעלה, אף אחד לא מאזין; נתקע עד timeout = משהו זורק packets. ב-images מינימליים בלי nc, <code>timeout 3 bash -c '&lt;/dev/tcp/db.internal/5432' &amp;&amp; echo open</code> עובד, וגם <code>telnet host 5432</code> של פעם.</p>
-<p><strong>ss</strong> (המחליף של netstat) עונה על "מי מאזין פה?": <code>ss -tlnp</code> מציג TCP listeners עם התהליך שלהם. המציאה הקלאסית: <code>127.0.0.1:8080</code> - האפליקציה מאזינה רק על localhost, אז שום דבר מחוץ למכונה (או ל-Pod) לא יכול להגיע אליה. רוצים <code>0.0.0.0:8080</code> או <code>*:8080</code>. <code>ss -s</code> מסכם מצבים; אלפי <code>TIME-WAIT</code> או <code>CLOSE-WAIT</code> רומזים על churn של חיבורים או דליפה.</p>
-<p><strong>tcpdump</strong> הוא האמת המוחלטת - מה באמת עבר על החוט: <code>sudo tcpdump -i any -nn host 10.0.2.11 and port 5432</code>. SYNs יוצאים בלי SYN-ACK חוזר = נזרק בדרך. SYN נכנס, RST יוצא = אין מאזין. שומרים עם <code>-w cap.pcap</code> ופותחים ב-Wireshark לצלילה עמוקה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-Kubernetes, מדבגים מה-network namespace הנכון. <code>kubectl debug -it pod/api-7d9 --image=nicolaka/netshoot --target=api</code> מצמיד container עם כל הכלים האלה ל-network stack של ה-Pod עצמו - בלי לאפות curl לתוך images של פרודקשן.</blockquote>`
+        en: `<p><strong>nc (netcat)</strong> knocks on a port: <code>nc -zv -w 3 db.internal 5432</code>. "succeeded" means TCP is open. "refused" means the host is up and nothing is listening. If it hangs until the timeout, something is dropping packets. In a minimal image without nc you can use bash alone, <code>timeout 3 bash -c '&lt;/dev/tcp/db.internal/5432' &amp;&amp; echo open</code>, or the old <code>telnet host 5432</code>.</p>
+<p>If the answer was "refused", go to the server and ask who is listening. That's the job of <strong>ss</strong>, which replaced netstat: <code>ss -tlnp</code> lists the TCP listeners and their processes. The classic discovery is <code>127.0.0.1:8080</code>. The application is running and healthy, but it listens only on localhost, so nothing outside the machine or the Pod can reach it. You want to see <code>0.0.0.0:8080</code> or <code>*:8080</code>. A summary with <code>ss -s</code> is useful too: thousands of connections in <code>TIME-WAIT</code> or <code>CLOSE-WAIT</code> hint at connections that open and close too often, or at a leak.</p>
+<p>And when the two sides tell different stories, <strong>tcpdump</strong> shows what really passed on the wire: <code>sudo tcpdump -i any -nn host 10.0.2.11 and port 5432</code>. SYNs that go out with no SYN-ACK coming back were dropped on the way. A SYN that comes in followed by a RST going out means nobody is listening. For a longer investigation, save to a file with <code>-w cap.pcap</code> and open it in Wireshark.</p>
+<blockquote>⚠️ In Kubernetes, test from the right place, which is the Pod's own network. <code>kubectl debug -it pod/api-7d9 --image=nicolaka/netshoot --target=api</code> attaches a container with all these tools to that Pod's network stack, so you don't need to put curl into production images.</blockquote>
+<p>Now return to the channel where three theories are competing, and imagine this message: "DNS is correct, and the route is clean. From the Pod, port 5432 on the DB times out, and from my laptop it opens. tcpdump on the Pod shows SYNs with no answer. Checking egress rules." It took a few minutes, and everyone knows where to look and what they can stop checking.</p>
+<p>What to remember: DNS, route, port, TLS, application. Climb in this order, stop at the first "no", and write down where you tested from. To match every error message with its layer, continue to <a href="#/lesson/net-errors-by-layer">errors by layer</a>. To become fluent in tcpdump, continue to <a href="#/lesson/net-packet-capture">packet capture</a>.</p>`,
+        he: `<p><strong>nc (netcat)</strong> דופק על port: <code>nc -zv -w 3 db.internal 5432</code>. התשובה "succeeded" אומרת ש-TCP פתוח. התשובה "refused" אומרת שהמכונה למעלה ואף אחד לא מאזין. אם הוא נתקע עד ה-timeout, משהו זורק packets. ב-image מינימלי בלי nc אפשר להסתדר עם bash לבד, <code>timeout 3 bash -c '&lt;/dev/tcp/db.internal/5432' &amp;&amp; echo open</code>, או עם <code>telnet host 5432</code> של פעם.</p>
+<p>אם התשובה הייתה "refused", היכנס לשרת ושאל מי מאזין. זה התפקיד של <strong>ss</strong>, שהחליף את netstat: הפקודה <code>ss -tlnp</code> מציגה את ה-TCP listeners ואת התהליכים שלהם. התגלית הקלאסית היא <code>127.0.0.1:8080</code>. האפליקציה רצה ובריאה, אבל מאזינה רק על localhost, ולכן שום דבר מחוץ למכונה או ל-Pod לא יכול להגיע אליה. אתה רוצה לראות <code>0.0.0.0:8080</code> או <code>*:8080</code>. גם הסיכום של <code>ss -s</code> שימושי: אלפי חיבורים ב-<code>TIME-WAIT</code> או ב-<code>CLOSE-WAIT</code> רומזים על חיבורים שנפתחים ונסגרים יותר מדי, או על דליפה.</p>
+<p>וכששני הצדדים מספרים סיפורים שונים, <strong>tcpdump</strong> מראה מה באמת עבר על החוט: <code>sudo tcpdump -i any -nn host 10.0.2.11 and port 5432</code>. אם יוצאים SYNs ולא חוזר SYN-ACK, הם נזרקו בדרך. אם נכנס SYN ויוצא RST, אף אחד לא מאזין. לחקירה ארוכה יותר, שמור לקובץ עם <code>-w cap.pcap</code> ופתח אותו ב-Wireshark.</p>
+<blockquote>⚠️ ב-Kubernetes בודקים מהמקום הנכון, שהוא הרשת של ה-Pod עצמו. הפקודה <code>kubectl debug -it pod/api-7d9 --image=nicolaka/netshoot --target=api</code> מצמידה container עם כל הכלים האלה ל-network stack של ה-Pod הזה, כך שלא צריך להכניס curl ל-images של פרודקשן.</blockquote>
+<p>עכשיו חזור לערוץ שבו מתחרות שלוש תאוריות, ודמיין את ההודעה הזו: "ה-DNS נכון והמסלול נקי. מה-Pod, החיבור ל-DB על port 5432 נגמר ב-timeout, ומהלפטופ שלי הוא נפתח. tcpdump ב-Pod מראה SYNs בלי תשובה. בודק את חוקי ה-egress". זה לקח כמה דקות, וכולם יודעים איפה להסתכל ומה כבר לא צריך לבדוק.</p>
+<p>מה לזכור: DNS, מסלול, port, TLS, אפליקציה. עולים בסדר הזה, עוצרים ב"לא" הראשון, ורושמים מאיפה בדקנו. כדי להתאים לכל הודעת שגיאה את השכבה שלה, המשך אל <a href="#/lesson/net-errors-by-layer">שגיאות לפי שכבה</a>. כדי להשתלט על tcpdump, המשך אל <a href="#/lesson/net-packet-capture">לכידת packets</a>.</p>`
       }
     }
   ],

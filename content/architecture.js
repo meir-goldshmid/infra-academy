@@ -10,11 +10,17 @@ INFRA.lessons.push({
   order: 1,
   icon: "🧱",
   level: 1,
-  minutes: 10,
+  minutes: 13,
   title: { en: "Monolith vs Microservices", he: "Monolith מול Microservices" },
   tldr: {
     en: "Microservices trade code complexity for operational complexity — buy them only when team scale, not hype, forces you to.",
     he: "Microservices מחליפים סיבוכיות בקוד בסיבוכיות תפעולית — קונים אותם רק כשגודל הצוותים מכריח, לא כשההייפ קורא."
+  },
+  intro: {
+    en: `<p>The team is eight people, the product works, and releases have become painful. In the planning meeting somebody goes to the whiteboard, erases the one big box called "app" and draws nine small ones: orders, billing, catalog and so on. Everyone nods, because the drawing looks tidy.</p>
+<p>Before you nod too, it's worth asking what each of those new lines between the boxes will cost, and whether they fix the pain you actually have. In this lesson we'll compare the two designs honestly, meet a third one in the middle that many teams skip, and finish with the signs that tell you when to split and when to leave the one box alone.</p>`,
+    he: `<p>הצוות מונה שמונה אנשים, המוצר עובד, וה-releases נהיו כואבים. בישיבת התכנון מישהו ניגש ללוח, מוחק את הקופסה הגדולה שכתוב עליה "app" ומצייר במקומה תשע קטנות: orders, billing, catalog וכן הלאה. כולם מהנהנים, כי הציור נראה מסודר.</p>
+<p>לפני שגם אתה מהנהן, כדאי לשאול כמה יעלה כל אחד מהקווים החדשים בין הקופסאות, והאם הם בכלל פותרים את מה שכואב. בשיעור הזה נשווה בין שתי הגישות ביושר, נכיר גישה שלישית באמצע שהרבה צוותים מדלגים עליה, ונסיים בסימנים שאומרים מתי לפצל ומתי להשאיר את הקופסה האחת במקומה.</p>`
   },
   analogy: {
     en: "A monolith is a big family kitchen: one fridge, one stove, everyone bumps elbows but passing the salt takes a second. Microservices are a food court: each stall has its own fridge, staff and opening hours — great when 40 cooks would otherwise trip over each other, absurd if you're three people making a sandwich. And a 'distributed monolith' is a food court where every stall must open and close at the same time and shares one fridge down the hall.",
@@ -22,81 +28,121 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What you actually trade", he: "על מה באמת משלמים" },
+      h: { en: "What each line on the whiteboard costs", he: "כמה עולה כל קו על הלוח" },
       body: {
-        en: `<p>A <strong>monolith</strong> is one deployable unit: one process, one repo (usually), one database. Calls between modules are function calls — nanoseconds, type-checked, transactional. <strong>Microservices</strong> split the system into independently deployable services, each owning its data, talking over the network.</p>
+        en: `<p>Start with the box you already have. A <strong>monolith</strong> is one deployable unit: one process, usually one repo, and one database. When the orders code needs something from billing, it calls a function. That takes nanoseconds, the compiler checks the types, and both sides can take part in the same database transaction.</p>
+<p><strong>Microservices</strong> cut that box into services that are deployed separately. Each one owns its data, and they talk to each other over the network. The cut buys you some real things:</p>
 <ul>
-<li><strong>You gain:</strong> independent deploys per team, independent scaling (scale the image-resizer, not the whole app), fault isolation, tech freedom per service.</li>
-<li><strong>You pay:</strong> network calls (~0.5–5 ms instead of ~50 ns), partial failures, no cross-service ACID transactions, distributed tracing, versioned APIs, N CI pipelines, N dashboards, N on-call runbooks.</li>
+<li><strong>Independent deploys.</strong> Each team releases when it is ready.</li>
+<li><strong>Independent scaling.</strong> You can grow only the image-resizer, not the whole app.</li>
+<li><strong>Fault isolation.</strong> One service can crash while the others keep working.</li>
+<li><strong>Freedom of technology.</strong> Each service can use the language and database that suit it.</li>
 </ul>
-<p>The honest summary: microservices don't remove complexity, they <em>move</em> it from the code into the network and the org chart.</p>
-<blockquote>💡 Real world: Amazon Prime Video's monitoring team famously moved a distributed (serverless/Step Functions) pipeline back into a single process in 2023 and cut cost by ~90%. Shopify runs one of the largest Rails monoliths on earth — modularized, not split.</blockquote>`,
-        he: `<p><strong>Monolith</strong> הוא יחידת deploy אחת: process אחד, repo אחד (בדרך כלל), database אחד. קריאה בין מודולים היא קריאה לפונקציה — ננו-שניות, עם type checking ועם טרנזקציה. <strong>Microservices</strong> מפרקים את המערכת לשירותים שעושים deploy בנפרד, כל אחד מחזיק את הדאטה שלו, ומדברים ברשת.</p>
+<p>Now look at the bill. A call that took ~50 ns inside the process takes ~0.5–5 ms over the network, and unlike a function call it can fail halfway. This is called a partial failure: billing charged the card, but orders never got the answer. You can't wrap the two in one ACID transaction any more, so you have to handle that case in code.</p>
+<p>The bill also has an operations part. To follow one request you need distributed tracing. The interfaces between services become versioned APIs. And everything you had one of, you now have N of: CI pipelines, dashboards and on-call runbooks.</p>
+<p>So microservices don't remove complexity. They <em>move</em> it, from the code into the network and the org chart. Sometimes that is a good trade, and sometimes teams trade it back:</p>
+<blockquote>💡 Real world: Amazon Prime Video's monitoring team famously moved a distributed (serverless/Step Functions) pipeline back into a single process in 2023 and cut cost by ~90%. Shopify runs one of the largest Rails monoliths on earth — modularized, not split.</blockquote>
+<p>Look at Shopify again: one deployable, yet divided on the inside. That is the option missing from the whiteboard.</p>`,
+        he: `<p>נתחיל מהקופסה שכבר יש לך. <strong>Monolith</strong> הוא יחידת deploy אחת: process אחד, בדרך כלל repo אחד, ו-database אחד. כשהקוד של orders צריך משהו מ-billing, הוא קורא לפונקציה. זה לוקח ננו-שניות, הקומפיילר בודק את הטיפוסים, ושני הצדדים יכולים להשתתף באותה טרנזקציה.</p>
+<p><strong>Microservices</strong> חותכים את הקופסה לשירותים שכל אחד מהם עושה deploy בנפרד. כל שירות מחזיק את הדאטה שלו, והם מדברים ביניהם ברשת. החיתוך הזה נותן לך כמה דברים אמיתיים:</p>
 <ul>
-<li><strong>מה מרוויחים:</strong> deploy עצמאי לכל צוות, scaling עצמאי (מגדילים רק את ה-image-resizer ולא את כל האפליקציה), בידוד תקלות, חופש טכנולוגי לכל service.</li>
-<li><strong>מה משלמים:</strong> קריאות רשת (~0.5–5 ms במקום ~50 ns), partial failures, אין טרנזקציות ACID בין שירותים, צריך distributed tracing, APIs עם גרסאות, N pipelines של CI, N דשבורדים, N runbooks ל-on-call.</li>
+<li><strong>Deploy עצמאי.</strong> כל צוות משחרר כשהוא מוכן.</li>
+<li><strong>Scaling עצמאי.</strong> אפשר להגדיל רק את ה-image-resizer, בלי כל האפליקציה.</li>
+<li><strong>בידוד תקלות.</strong> שירות אחד קורס, והאחרים ממשיכים לעבוד.</li>
+<li><strong>חופש טכנולוגי.</strong> כל service בוחר את השפה ואת ה-database שמתאימים לו.</li>
 </ul>
-<p>השורה התחתונה: microservices לא מעלימים סיבוכיות, הם <em>מזיזים</em> אותה מהקוד אל הרשת ואל המבנה הארגוני.</p>
-<blockquote>💡 מהשטח: הצוות של Prime Video באמזון החזיר ב-2023 pipeline מבוזר (serverless/Step Functions) לתוך process אחד וחתך ~90% מהעלות. Shopify מריצים את אחד ה-monoliths הכי גדולים בעולם ב-Rails — מחולק למודולים, לא מפורק לשירותים.</blockquote>`
+<p>עכשיו החשבון. קריאה שלקחה ~50 ns בתוך ה-process לוקחת ~0.5–5 ms ברשת, ובניגוד לקריאה לפונקציה היא יכולה להיכשל באמצע. לזה קוראים partial failure: ה-billing חייב את הכרטיס, אבל ה-orders לא קיבל את התשובה. כבר אי אפשר לעטוף את שניהם בטרנזקציית ACID אחת, ולכן צריך לטפל במקרה הזה בקוד.</p>
+<p>לחשבון יש גם חלק תפעולי. כדי לעקוב אחרי בקשה אחת צריך distributed tracing. הממשקים בין השירותים הופכים ל-APIs עם גרסאות. וכל מה שהיה לך ממנו אחד, יש לך עכשיו N: ה-pipelines של CI, הדשבורדים וה-runbooks ל-on-call.</p>
+<p>כלומר microservices לא מעלימים סיבוכיות. הם <em>מזיזים</em> אותה, מהקוד אל הרשת ואל המבנה הארגוני. לפעמים זו עסקה טובה, ולפעמים צוותים מחזירים את הסחורה:</p>
+<blockquote>💡 מהשטח: הצוות של Prime Video באמזון החזיר ב-2023 pipeline מבוזר (serverless/Step Functions) לתוך process אחד וחתך ~90% מהעלות. Shopify מריצים את אחד ה-monoliths הכי גדולים בעולם ב-Rails — מחולק למודולים, לא מפורק לשירותים.</blockquote>
+<p>הסתכל שוב על Shopify: יחידת deploy אחת, ובכל זאת מחולקת מבפנים. זו בדיוק האפשרות שחסרה על הלוח.</p>`
       }
     },
     {
-      h: { en: "The modular monolith: the sweet spot", he: "Modular monolith: נקודת האיזון" },
+      h: { en: "The option missing from the drawing: a modular monolith", he: "האפשרות שחסרה בציור: modular monolith" },
       body: {
-        en: `<p>A <strong>modular monolith</strong> is one deployable, but internally split into modules with hard boundaries: each module owns its tables, exposes a public interface, and other modules may not reach into its internals. You get 80% of the design benefits of microservices with none of the network tax.</p>
+        en: `<p>A <strong>modular monolith</strong> is still one deployable, but inside it is split into modules with hard borders. Each module owns its tables and shows the others one public interface. Nobody is allowed to reach past that interface into the module's internals.</p>
+<p>On disk it can look like this. Every module has a public file and a private folder:</p>
 <pre>src/
   billing/   api.ts   (public)   internal/ ...   tables: invoices, payments
   catalog/   api.ts   (public)   internal/ ...   tables: products, prices
   orders/    api.ts   (public)   internal/ ...   tables: orders, order_items
 # rule: orders may import billing/api.ts, never billing/internal/*</pre>
-<p>Enforce boundaries with tooling, not good intentions: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser or Nx module boundaries (TS), import-linter (Python). When a module genuinely needs independent scaling or a separate team, you extract it — and because the seam already exists, extraction is a weekend, not a quarter.</p>
-<blockquote>⚠️ Production tip: "No foreign keys across module boundaries" is the rule that makes later extraction possible. Shared tables are the glue that turns microservices into a distributed monolith.</blockquote>`,
-        he: `<p><strong>Modular monolith</strong> זה deployable אחד, אבל מבפנים הוא מחולק למודולים עם גבולות קשיחים: כל מודול מחזיק את הטבלאות שלו, חושף interface ציבורי, ואסור למודולים אחרים להיכנס לו לקרביים. מקבלים 80% מהיתרונות העיצוביים של microservices בלי מס הרשת.</p>
+<p>The comment at the bottom is the whole design. Orders can ask billing for something through <code>billing/api.ts</code>, exactly as it would ask a separate service, but the call is still a function call. You get about 80% of the design benefits of microservices without paying the network tax.</p>
+<p>A rule that lives only in people's heads won't survive the first tight deadline, so let a tool enforce it and fail the build. There is one for every ecosystem: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser or Nx module boundaries (TS) and import-linter (Python).</p>
+<p>The nice part comes later. When a module really does need its own scaling or its own team, you take it out. Because the seam already exists, that is a weekend of work and not a quarter.</p>
+<blockquote>⚠️ Production tip: "No foreign keys across module boundaries" is the rule that makes later extraction possible. Shared tables are the glue that turns microservices into a distributed monolith.</blockquote>
+<p>So if the design benefits are available without the network, why do large companies still split? The answer has more to do with people than with code.</p>`,
+        he: `<p><strong>Modular monolith</strong> הוא עדיין deployable אחד, אבל מבפנים הוא מחולק למודולים עם גבולות קשיחים. כל מודול מחזיק את הטבלאות שלו ומציג לאחרים interface ציבורי אחד. אסור לאף אחד לעקוף את ה-interface הזה ולהיכנס למודול לקרביים.</p>
+<p>כך זה יכול להיראות בדיסק. לכל מודול יש קובץ ציבורי ותיקייה פרטית:</p>
 <pre>src/
   billing/   api.ts   (public)   internal/ ...   tables: invoices, payments
   catalog/   api.ts   (public)   internal/ ...   tables: products, prices
   orders/    api.ts   (public)   internal/ ...   tables: orders, order_items
 # rule: orders may import billing/api.ts, never billing/internal/*</pre>
-<p>אוכפים את הגבולות עם כלים, לא עם כוונות טובות: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser או module boundaries של Nx (TS), import-linter (Python). כשמודול באמת צריך scaling עצמאי או צוות נפרד — מוציאים אותו החוצה. ובגלל שהתפר כבר קיים, זה עניין של סופ"ש ולא של רבעון.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "אין foreign keys בין מודולים" — זה הכלל שמאפשר לחלץ אחר כך. טבלאות משותפות הן הדבק שהופך microservices ל-distributed monolith.</blockquote>`
+<p>ההערה בשורה האחרונה היא כל הרעיון. ה-orders יכול לבקש משהו מ-billing דרך <code>billing/api.ts</code>, בדיוק כמו שהיה מבקש משירות נפרד, אבל הקריאה נשארת קריאה לפונקציה. מקבלים בערך 80% מהיתרונות העיצוביים של microservices, בלי לשלם את מס הרשת.</p>
+<p>כלל שקיים רק בראש של אנשים לא ישרוד את הדדליין הלחוץ הראשון, ולכן נותנים לכלי לאכוף אותו ולהפיל את ה-build. יש כלי כזה לכל עולם: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser או module boundaries של Nx (TS), ו-import-linter (Python).</p>
+<p>החלק היפה מגיע בהמשך. כשמודול באמת צריך scaling משלו או צוות משלו, מוציאים אותו החוצה. התפר כבר קיים, ולכן זו עבודה של סופ"ש ולא של רבעון.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "אין foreign keys בין מודולים" — זה הכלל שמאפשר לחלץ אחר כך. טבלאות משותפות הן הדבק שהופך microservices ל-distributed monolith.</blockquote>
+<p>אז אם אפשר לקבל את היתרונות העיצוביים בלי הרשת, למה חברות גדולות בכל זאת מפצלות? התשובה קשורה לאנשים יותר מאשר לקוד.</p>`
       }
     },
     {
-      h: { en: "Conway's law: architecture follows the org chart", he: "החוק של Conway: הארכיטקטורה הולכת אחרי המבנה הארגוני" },
+      h: { en: "Conway's law: the boxes follow the teams", he: "החוק של Conway: הקופסאות הולכות אחרי הצוותים" },
       body: {
-        en: `<p><strong>Conway's law</strong> (1968): <em>"Organizations design systems that mirror their own communication structure."</em> Four teams building a compiler get a four-pass compiler. This is the real reason microservices exist: they are an <strong>organizational scaling tool</strong>. When 80 engineers share one deploy pipeline, the merge queue becomes the bottleneck, every release is a negotiation, and one team's bug blocks everyone's Friday.</p>
-<p>The <strong>Inverse Conway Maneuver</strong>: design your team structure to match the architecture you want. Want an independent payments service? Create a payments team that owns it end-to-end — code, DB, on-call.</p>
-<p>Rule of thumb: one service per team (or a handful), not ten services per developer. A 6-person startup with 25 microservices has a ratio problem, not an architecture.</p>
-<blockquote>💡 Real world: Team Topologies' "stream-aligned team" is Conway applied on purpose — each team owns a business capability and the services behind it, minimizing cross-team handoffs.</blockquote>`,
-        he: `<p><strong>החוק של Conway</strong> (1968): <em>"ארגונים מתכננים מערכות שמשקפות את מבנה התקשורת שלהם."</em> ארבעה צוותים שבונים קומפיילר יקבלו קומפיילר עם ארבעה שלבים. וזאת הסיבה האמיתית ש-microservices קיימים: הם <strong>כלי לסקיילינג ארגוני</strong>. כש-80 מפתחים חולקים pipeline אחד ל-deploy, ה-merge queue הופך לצוואר בקבוק, כל release הוא משא ומתן, ובאג של צוות אחד תוקע לכולם את יום שישי.</p>
-<p><strong>Inverse Conway Maneuver</strong>: מעצבים את מבנה הצוותים כך שיתאים לארכיטקטורה שרוצים. רוצים payments service עצמאי? מקימים צוות payments שמחזיק אותו מקצה לקצה — קוד, DB, on-call.</p>
-<p>כלל אצבע: service אחד לצוות (או קומץ), לא עשרה services למפתח. סטארטאפ של 6 אנשים עם 25 microservices — זו בעיית יחס, לא ארכיטקטורה.</p>
-<blockquote>💡 מהשטח: ה-"stream-aligned team" של Team Topologies זה Conway בכוונה תחילה — כל צוות מחזיק יכולת עסקית ואת השירותים שמאחוריה, ומצמצם handoffs בין צוותים.</blockquote>`
+        en: `<p>In 1968 Melvin Conway noticed something that is still true: <em>"Organizations design systems that mirror their own communication structure."</em> If four teams build a compiler, you'll get a four-pass compiler. This is <strong>Conway's law</strong>.</p>
+<p>It explains why microservices exist at all: they are a <strong>tool for scaling an organization</strong>. Picture 80 engineers sharing one deploy pipeline. The merge queue becomes the bottleneck, every release turns into a negotiation, and a bug from one team blocks everyone else's Friday.</p>
+<p>You can also use the law on purpose. The <strong>Inverse Conway Maneuver</strong> says: shape the teams like the architecture you want, and the architecture will follow. If you want an independent payments service, create a payments team that owns it from end to end, meaning the code, the database and the on-call.</p>
+<blockquote>💡 Real world: Team Topologies' "stream-aligned team" is Conway applied on purpose — each team owns a business capability and the services behind it, minimizing cross-team handoffs.</blockquote>
+<p>This gives us a simple rule of thumb: one service per team, or a handful, and not ten services per developer. A 6-person startup with 25 microservices doesn't have an architecture, it has a ratio problem.</p>
+<p>With that in mind, back to the whiteboard.</p>`,
+        he: `<p>ב-1968 Melvin Conway שם לב למשהו שנכון עד היום: <em>"ארגונים מתכננים מערכות שמשקפות את מבנה התקשורת שלהם."</em> אם ארבעה צוותים בונים קומפיילר, יוצא קומפיילר עם ארבעה שלבים. זה <strong>החוק של Conway</strong>.</p>
+<p>הוא מסביר למה microservices קיימים בכלל: הם <strong>כלי לסקיילינג של ארגון</strong>. דמיין 80 מפתחים שחולקים pipeline אחד ל-deploy. ה-merge queue הופך לצוואר בקבוק, כל release הוא משא ומתן, ובאג של צוות אחד תוקע לכולם את יום שישי.</p>
+<p>אפשר גם להשתמש בחוק בכוונה. ה-<strong>Inverse Conway Maneuver</strong> אומר: בנה את הצוותים בצורה של הארכיטקטורה שאתה רוצה, והיא תבוא אחריהם. אם אתה רוצה payments service עצמאי, הקם צוות payments שמחזיק אותו מקצה לקצה, כלומר את הקוד, את ה-DB ואת ה-on-call.</p>
+<blockquote>💡 מהשטח: ה-"stream-aligned team" של Team Topologies זה Conway בכוונה תחילה — כל צוות מחזיק יכולת עסקית ואת השירותים שמאחוריה, ומצמצם handoffs בין צוותים.</blockquote>
+<p>מכאן יוצא כלל אצבע פשוט: service אחד לצוות, או קומץ, ולא עשרה services למפתח. לסטארטאפ של 6 אנשים עם 25 microservices אין ארכיטקטורה, יש לו בעיית יחס.</p>
+<p>עם זה בראש, נחזור ללוח.</p>`
       }
     },
     {
-      h: { en: "When NOT to do microservices + the distributed monolith smell", he: "מתי לא ללכת על microservices + הריח של distributed monolith" },
+      h: { en: "Back to the whiteboard: when not to split", he: "חזרה ללוח: מתי לא לפצל" },
       body: {
-        en: `<p>Skip microservices when: the team is under ~15–20 engineers; the domain is still being discovered (boundaries will move, and moving a boundary between services is 10x harder than between modules); you lack CI/CD, centralized logging, tracing and on-call maturity; or you need strong consistency across most operations.</p>
-<p><strong>Distributed monolith</strong> — all the costs of microservices, none of the benefits. Smells:</p>
+        en: `<p>Remember the eight people and the nine boxes? Here are the questions to ask before anyone opens a new repo. If one of these describes you, stay with one box for now:</p>
+<ul>
+<li>The team has fewer than ~15–20 engineers, so nobody is really waiting in line to deploy.</li>
+<li>You are still discovering the domain. The borders will move, and moving a border between services is about 10x harder than moving one between modules.</li>
+<li>You don't have CI/CD, centralized logs, tracing and some on-call experience yet.</li>
+<li>Most of your operations need strong consistency, so they belong in one transaction.</li>
+</ul>
+<p>What happens to teams that split anyway? Often they end up with a <strong>distributed monolith</strong>, which has all the costs of microservices and none of the benefits. You can recognize it by its smells:</p>
 <ul>
 <li>You can't deploy service A without deploying B and C "in the right order".</li>
-<li>Several services read/write the <strong>same database tables</strong>.</li>
-<li>One user request fans out into a synchronous chain of 6+ services.</li>
-<li>A shared "common" library bump forces every service to redeploy.</li>
-<li>Integration tests require spinning up the whole fleet.</li>
+<li>Several services read and write the <strong>same database tables</strong>.</li>
+<li>One user request turns into a synchronous chain of 6+ services.</li>
+<li>A new version of a shared "common" library forces every service to redeploy.</li>
+<li>The integration tests need the whole fleet to be running.</li>
 </ul>
-<blockquote>⚠️ Production tip: Start monolith-first (Martin Fowler's "MonolithFirst"), modularize hard, extract services along seams that are proven stable and that have a clear owner and a real scaling or deploy-cadence reason.</blockquote>`,
-        he: `<p>לא ללכת על microservices כש: הצוות קטן מ-~15–20 מפתחים; הדומיין עדיין לא מגובש (הגבולות יזוזו, ולהזיז גבול בין services זה פי 10 יותר קשה מבין מודולים); אין לך CI/CD, לוגים מרוכזים, tracing ובשלות של on-call; או שרוב הפעולות דורשות strong consistency.</p>
-<p><strong>Distributed monolith</strong> — כל העלויות של microservices, אפס מהיתרונות. סימנים מחשידים:</p>
+<p>All five say the same thing: the services were separated, but the decisions weren't.</p>
+<blockquote>⚠️ Production tip: Start monolith-first (Martin Fowler's "MonolithFirst"), modularize hard, extract services along seams that are proven stable and that have a clear owner and a real scaling or deploy-cadence reason.</blockquote>
+<p>So the advice to our eight people is to find out what really hurts in a release and fix that, then draw borders <em>inside</em> the box. To see what the network does to a call once you do split, continue to <a href="#/lesson/arch-sync-vs-async">sync vs async communication</a>. If you already have several services and clients calling all of them, go to <a href="#/lesson/arch-api-gateway">API gateway, BFF and service mesh</a>.</p>`,
+        he: `<p>זוכר את שמונת האנשים ותשע הקופסאות? אלה השאלות שכדאי לשאול לפני שמישהו פותח repo חדש. אם אחד מהתיאורים האלה מתאים לך, הישאר בינתיים עם קופסה אחת:</p>
+<ul>
+<li>בצוות יש פחות מ-~15–20 מפתחים, ולכן אף אחד לא באמת מחכה בתור ל-deploy.</li>
+<li>אתם עדיין מגלים את הדומיין. הגבולות יזוזו, ולהזיז גבול בין services קשה בערך פי 10 מלהזיז אותו בין מודולים.</li>
+<li>עדיין אין לכם CI/CD, לוגים מרוכזים, tracing וקצת ניסיון ב-on-call.</li>
+<li>רוב הפעולות דורשות strong consistency, ולכן מקומן בטרנזקציה אחת.</li>
+</ul>
+<p>ומה קורה לצוותים שמפצלים בכל זאת? הרבה פעמים הם מגיעים ל-<strong>distributed monolith</strong>, שיש בו את כל העלויות של microservices ואף אחד מהיתרונות. מזהים אותו לפי הריח:</p>
 <ul>
 <li>אי אפשר לעשות deploy ל-service A בלי B ו-C "בסדר הנכון".</li>
 <li>כמה services קוראים וכותבים <strong>לאותן טבלאות</strong>.</li>
-<li>בקשה אחת של משתמש מתפרקת לשרשרת סינכרונית של 6+ services.</li>
-<li>עדכון ל-library "common" משותפת מכריח deploy לכל השירותים.</li>
-<li>טסטי אינטגרציה דורשים להרים את כל הצי.</li>
+<li>בקשה אחת של משתמש הופכת לשרשרת סינכרונית של 6+ services.</li>
+<li>גרסה חדשה של library "common" משותפת מכריחה deploy לכל השירותים.</li>
+<li>טסטי האינטגרציה דורשים שכל הצי יהיה למעלה.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: מתחילים monolith-first (ה-"MonolithFirst" של Martin Fowler), מחלקים למודולים בנוקשות, ומוציאים services רק לאורך תפרים שהוכחו כיציבים, שיש להם בעלים ברור וסיבה אמיתית של scaling או קצב deploy.</blockquote>`
+<p>כל החמישה אומרים אותו דבר: הפרידו את השירותים, אבל לא את ההחלטות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מתחילים monolith-first (ה-"MonolithFirst" של Martin Fowler), מחלקים למודולים בנוקשות, ומוציאים services רק לאורך תפרים שהוכחו כיציבים, שיש להם בעלים ברור וסיבה אמיתית של scaling או קצב deploy.</blockquote>
+<p>לכן העצה לשמונת האנשים שלנו היא לברר מה באמת כואב ב-release ולתקן את זה, ואז לצייר גבולות <em>בתוך</em> הקופסה. כדי לראות מה הרשת עושה לקריאה אחרי שכבר פיצלת, המשך אל <a href="#/lesson/arch-sync-vs-async">תקשורת סינכרונית מול אסינכרונית</a>. אם כבר יש לך כמה services ולקוחות שקוראים לכולם, עבור אל <a href="#/lesson/arch-api-gateway">השיעור על API gateway, BFF ו-service mesh</a>.</p>`
       }
     }
   ],
@@ -181,11 +227,17 @@ INFRA.lessons.push({
   order: 2,
   icon: "🚪",
   level: 2,
-  minutes: 11,
+  minutes: 15,
   title: { en: "API Gateway, BFF & Service Mesh", he: "API Gateway, BFF ו-Service Mesh" },
   tldr: {
     en: "The gateway guards the front door (north-south traffic); the service mesh polices the hallways between services (east-west traffic).",
     he: "ה-Gateway שומר על הדלת הראשית (תעבורת north-south); ה-service mesh שוטר במסדרונות בין השירותים (תעבורת east-west)."
+  },
+  intro: {
+    en: `<p>A mobile developer sends you a message: "To show the home screen I call three of your services. Each one has a different address, one of them checks the login token differently from the others, and on a train the screen takes forever." The next day the security team asks a separate question: is the traffic between your services encrypted?</p>
+<p>Both questions are about traffic, but in two different directions. One is traffic that comes in from outside, and the other moves between the services themselves. By the end of this lesson you'll know which tool takes care of each direction, how services find each other in the first place, and which of these tools you can live without.</p>`,
+    he: `<p>מפתח מובייל שולח לך הודעה: "כדי להציג את מסך הבית אני קורא לשלושה שירותים שלכם. לכל אחד יש כתובת אחרת, אחד מהם בודק את ה-token של הלוגין אחרת מהאחרים, וברכבת המסך לוקח נצח". למחרת צוות האבטחה שואל שאלה אחרת לגמרי: התעבורה בין השירותים שלכם מוצפנת?</p>
+<p>שתי השאלות עוסקות בתעבורה, אבל בשני כיוונים שונים. האחת היא תעבורה שנכנסת מבחוץ, והשנייה זזה בין השירותים עצמם. בסוף השיעור תדע איזה כלי מטפל בכל כיוון, איך שירותים בכלל מוצאים זה את זה, ובלי אילו מהכלים האלה אפשר להסתדר.</p>`
   },
   analogy: {
     en: "An API gateway is the hotel reception: it checks your ID, tells you which room to go to, and refuses you if you've asked for 500 towels this minute. A BFF is a personal concierge per guest type — one for families, one for business travelers. The service mesh is the hotel's internal phone system with a security guard on every floor: staff calls between rooms are encrypted, retried if the line drops, and logged.",
@@ -193,17 +245,18 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What a gateway does", he: "מה gateway עושה" },
+      h: { en: "One front door: the API gateway", he: "דלת כניסה אחת: ה-API gateway" },
       body: {
-        en: `<p>An <strong>API gateway</strong> is a reverse proxy at the edge that gives clients one entry point and handles cross-cutting concerns so every service doesn't reimplement them:</p>
+        en: `<p>Let's start with the traffic from outside. Without a front door, every client has to know the address of every service, and every service has to check tokens, limit abusers and handle TLS on its own.</p>
+<p>An <strong>API gateway</strong> is a reverse proxy at the edge of the system. Clients get one address, and the work that every service needs is done once, in one place:</p>
 <ul>
-<li><strong>Routing</strong>: <code>/api/orders/*</code> → orders-svc, <code>/api/users/*</code> → users-svc; versioning (<code>/v1</code>, <code>/v2</code>).</li>
-<li><strong>Auth</strong>: validate JWT/OAuth2 tokens or API keys once, pass identity downstream as headers.</li>
-<li><strong>Rate limiting &amp; quotas</strong>: e.g. 100 req/s per API key, 429 when exceeded.</li>
-<li><strong>Aggregation</strong>: one client call fans out to 3 services and merges the result.</li>
-<li>TLS termination, CORS, request/response transformation, caching, WAF, logging.</li>
+<li><strong>Routing.</strong> <code>/api/orders/*</code> goes to orders-svc and <code>/api/users/*</code> goes to users-svc. Versions such as <code>/v1</code> and <code>/v2</code> are handled here too.</li>
+<li><strong>Authentication.</strong> The gateway validates the JWT, OAuth2 token or API key once, and passes the identity on to the services in headers.</li>
+<li><strong>Rate limits and quotas.</strong> For example 100 req/s per API key, and a 429 for whoever goes over.</li>
+<li><strong>Aggregation.</strong> One call from the client goes out to 3 services and comes back as one merged answer.</li>
 </ul>
-<p>Tools: Kong, AWS API Gateway, Azure API Management, Apigee, Envoy Gateway, Traefik, NGINX, Kubernetes Gateway API.</p>
+<p>The same place is also convenient for TLS termination, CORS, changing requests and responses, caching, a WAF and logging.</p>
+<p>Here is a small part of such a configuration, in Kong's declarative format. Look at which path it catches, and what happens on the way to the service:</p>
 <pre># Kong declarative config
 services:
 - name: orders
@@ -213,16 +266,20 @@ services:
   - name: jwt
   - name: rate-limiting
     config: { second: 100, policy: redis }</pre>
-<blockquote>⚠️ Production tip: Keep business logic OUT of the gateway. Once it starts knowing about discount rules, it's a bottleneck monolith every team must change.</blockquote>`,
-        he: `<p><strong>API gateway</strong> הוא reverse proxy בקצה המערכת שנותן ללקוחות נקודת כניסה אחת ומטפל ב-cross-cutting concerns, כדי שכל service לא יממש אותם מחדש:</p>
+<p>Anything under <code>/api/orders</code> reaches the orders service only after two plugins have run. The first checks the JWT and the second allows 100 requests per second. The counters are kept in Redis (<code>policy: redis</code>), so several gateway instances share one count.</p>
+<p>Kong is only one choice. AWS API Gateway, Azure API Management, Apigee, Envoy Gateway, Traefik and NGINX do similar work, and Kubernetes has a standard way to describe it, the Kubernetes Gateway API.</p>
+<blockquote>⚠️ Production tip: Keep business logic OUT of the gateway. Once it starts knowing about discount rules, it's a bottleneck monolith every team must change.</blockquote>
+<p>The gateway solves the three addresses and the token. The slow screen on the train is still there, because the phone still makes three calls.</p>`,
+        he: `<p>נתחיל בתעבורה שמגיעה מבחוץ. בלי דלת כניסה, כל לקוח צריך להכיר את הכתובת של כל service, וכל service צריך לבדוק tokens, להגביל מתעללים ולטפל ב-TLS בעצמו.</p>
+<p><strong>API gateway</strong> הוא reverse proxy בקצה המערכת. הלקוחות מקבלים כתובת אחת, והעבודה שכל service צריך נעשית פעם אחת, במקום אחד:</p>
 <ul>
-<li><strong>Routing</strong>: <code>/api/orders/*</code> → orders-svc, <code>/api/users/*</code> ← users-svc; ניהול גרסאות (<code>/v1</code>, <code>/v2</code>).</li>
-<li><strong>Auth</strong>: מאמתים JWT/OAuth2 או API keys פעם אחת, ומעבירים את הזהות הלאה ב-headers.</li>
-<li><strong>Rate limiting ו-quotas</strong>: למשל 100 req/s לכל API key, ו-429 כשחורגים.</li>
-<li><strong>Aggregation</strong>: קריאה אחת של הלקוח מתפצלת ל-3 services והתוצאה מאוחדת.</li>
-<li>TLS termination, CORS, טרנספורמציה של request/response, caching, WAF, לוגים.</li>
+<li><strong>Routing.</strong> הנתיב <code>/api/orders/*</code> מגיע ל-orders-svc, והנתיב <code>/api/users/*</code> מגיע ל-users-svc. גם גרסאות כמו <code>/v1</code> ו-<code>/v2</code> מטופלות כאן.</li>
+<li><strong>Auth.</strong> ה-gateway מאמת את ה-JWT, את ה-OAuth2 token או את ה-API key פעם אחת, ומעביר את הזהות לשירותים ב-headers.</li>
+<li><strong>Rate limits ו-quotas.</strong> למשל 100 req/s לכל API key, ו-429 למי שחורג.</li>
+<li><strong>Aggregation.</strong> קריאה אחת של הלקוח יוצאת ל-3 services וחוזרת כתשובה אחת מאוחדת.</li>
 </ul>
-<p>כלים: Kong, AWS API Gateway, Azure API Management, Apigee, Envoy Gateway, Traefik, NGINX, Kubernetes Gateway API.</p>
+<p>זה גם מקום נוח ל-TLS termination, ל-CORS, לטרנספורמציה של request ו-response, ל-caching, ל-WAF וללוגים.</p>
+<p>הנה חלק קטן מקונפיגורציה כזו, בפורמט הדקלרטיבי של Kong. שים לב איזה נתיב היא תופסת, ומה קורה בדרך ל-service:</p>
 <pre># Kong declarative config
 services:
 - name: orders
@@ -232,32 +289,44 @@ services:
   - name: jwt
   - name: rate-limiting
     config: { second: 100, policy: redis }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: לוגיקה עסקית לא נכנסת ל-gateway. ברגע שהוא מתחיל לדעת על חוקי הנחות — הוא הופך ל-monolith צוואר בקבוק שכל צוות צריך לשנות.</blockquote>`
+<p>כל מה שמתחת ל-<code>/api/orders</code> מגיע לשירות ההזמנות רק אחרי ששני plugins רצו. הראשון בודק את ה-JWT והשני מאפשר 100 בקשות בשנייה. המונים נשמרים ב-Redis (<code>policy: redis</code>), ולכן כמה instances של ה-gateway חולקים ספירה אחת.</p>
+<p>Kong הוא רק אפשרות אחת. גם AWS API Gateway, Azure API Management, Apigee, Envoy Gateway, Traefik ו-NGINX עושים עבודה דומה, ול-Kubernetes יש דרך סטנדרטית לתאר אותה, ה-Kubernetes Gateway API.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לוגיקה עסקית לא נכנסת ל-gateway. ברגע שהוא מתחיל לדעת על חוקי הנחות — הוא הופך ל-monolith צוואר בקבוק שכל צוות צריך לשנות.</blockquote>
+<p>ה-gateway פתר את שלוש הכתובות ואת ה-token. המסך האיטי ברכבת עדיין כאן, כי הטלפון עדיין עושה שלוש קריאות.</p>`
       }
     },
     {
-      h: { en: "BFF: Backend for Frontend", he: "BFF: Backend for Frontend" },
+      h: { en: "The slow screen: a backend for each frontend", he: "המסך האיטי: backend לכל frontend" },
       body: {
-        en: `<p>One generic API for web, iOS, Android and partners ends up serving nobody well: mobile wants small payloads and fewer round-trips over 4G; the web dashboard wants rich data; partners want stable, versioned contracts. The <strong>BFF pattern</strong> gives each client type its own thin backend, owned by the team that owns that frontend.</p>
-<p>The mobile BFF calls orders, users and recommendations in parallel and returns one compact JSON tailored to the home screen — one round-trip instead of three over a 150 ms mobile RTT saves ~300 ms of perceived latency. GraphQL servers are often used as BFFs because the client chooses the shape.</p>
+        en: `<p>Why not simply build one API that is good for everybody? Because the clients want opposite things. A phone on 4G wants small answers and few round-trips. The web dashboard wants rich data. Partners want a stable, versioned contract that never surprises them. One generic API for web, iOS, Android and partners serves nobody well.</p>
+<p>The <strong>BFF pattern</strong>, short for Backend for Frontend, gives each kind of client a thin backend of its own. The team that owns the frontend owns its BFF as well.</p>
+<p>Back to our home screen. The mobile BFF calls orders, users and recommendations in parallel and returns one compact JSON, cut to the size of that screen. On a mobile network with a round-trip time (RTT) of 150 ms, one round-trip instead of three saves about 300 ms that the user can feel. The three calls still happen, but inside the datacenter, where the distance is short.</p>
+<p>A GraphQL server is often used as a BFF, because it lets the client choose the shape of the answer.</p>
 <blockquote>💡 Real world: SoundCloud popularized BFF; Netflix ran per-device adapter layers for years. A common layout is: edge gateway (auth, rate limit, TLS) → BFF per client (aggregation, shaping) → domain services.</blockquote>
-<p>Warning sign: if your BFFs start duplicating business rules, push that logic down into a domain service.</p>`,
-        he: `<p>API גנרי אחד ל-web, iOS, Android ולשותפים בסוף לא משרת אף אחד טוב: המובייל רוצה payloads קטנים ופחות round-trips על 4G; הדשבורד ב-web רוצה דאטה עשיר; שותפים רוצים חוזים יציבים עם גרסאות. <strong>תבנית BFF</strong> נותנת לכל סוג לקוח backend דק משלו, שבבעלות הצוות שמחזיק את ה-frontend הזה.</p>
-<p>ה-BFF של המובייל קורא ל-orders, users ו-recommendations במקביל ומחזיר JSON קומפקטי אחד שתפור למסך הבית — round-trip אחד במקום שלושה על RTT של 150 ms במובייל חוסך ~300 ms של latency מורגש. הרבה פעמים משתמשים ב-GraphQL server כ-BFF, כי הלקוח בוחר את הצורה.</p>
+<p>One warning sign to watch for: business rules that appear in two BFFs. If both of them know how to calculate a discount, push that logic down into a domain service.</p>
+<p>So far we've looked at everything that enters from outside. The security team, however, asked about what happens between the services.</p>`,
+        he: `<p>למה לא לבנות פשוט API אחד שטוב לכולם? כי הלקוחות רוצים דברים הפוכים. טלפון על 4G רוצה תשובות קטנות ומעט round-trips. הדשבורד ב-web רוצה דאטה עשיר. שותפים רוצים חוזה יציב עם גרסאות, שלא מפתיע אותם אף פעם. API גנרי אחד ל-web, iOS, Android ולשותפים לא משרת בסוף אף אחד טוב.</p>
+<p><strong>תבנית BFF</strong>, קיצור של Backend for Frontend, נותנת לכל סוג לקוח backend דק משלו. הצוות שמחזיק את ה-frontend מחזיק גם את ה-BFF שלו.</p>
+<p>בחזרה למסך הבית שלנו. ה-BFF של המובייל קורא ל-orders, ל-users ול-recommendations במקביל, ומחזיר JSON קומפקטי אחד שתפור למסך הזה. ברשת סלולרית עם RTT (זמן הלוך ושוב) של 150 ms, סיבוב אחד במקום שלושה חוסך בערך 300 ms שהמשתמש מרגיש. שלוש הקריאות עדיין קורות, אבל עכשיו הן רצות בתוך ה-datacenter, שם המרחק קצר.</p>
+<p>הרבה פעמים משתמשים ב-GraphQL server כ-BFF, כי הוא נותן ללקוח לבחור את צורת התשובה.</p>
 <blockquote>💡 מהשטח: SoundCloud הפכו את BFF לפופולרי; Netflix הריצו שכבות adapter לכל סוג מכשיר במשך שנים. מבנה נפוץ: edge gateway (auth, rate limit, TLS) ← BFF לכל לקוח (aggregation, עיצוב התשובה) ← domain services.</blockquote>
-<p>סימן אזהרה: אם ה-BFFs מתחילים לשכפל חוקים עסקיים, הורד את הלוגיקה הזו ל-domain service.</p>`
+<p>יש סימן אזהרה אחד שכדאי לחפש: חוקים עסקיים שמופיעים בשני BFFs. אם שניהם יודעים לחשב הנחה, הורד את הלוגיקה הזו ל-domain service.</p>
+<p>עד כאן הסתכלנו על כל מה שנכנס מבחוץ. אבל צוות האבטחה שאל מה קורה בין השירותים עצמם.</p>`
       }
     },
     {
-      h: { en: "Service mesh: sidecars, mTLS, retries, traffic split", he: "Service mesh: sidecars, mTLS, retries, traffic split" },
+      h: { en: "Traffic in the hallways: the service mesh", he: "התעבורה במסדרונות: ה-service mesh" },
       body: {
-        en: `<p>A <strong>service mesh</strong> (Istio, Linkerd, Consul Connect, Cilium) handles service-to-service (east-west) traffic. Classically, it injects a <strong>sidecar proxy</strong> (Envoy for Istio, linkerd2-proxy for Linkerd) next to every pod; all traffic flows through it. The <em>control plane</em> configures; the <em>data plane</em> (proxies) does the work. Newer modes (Istio ambient, Cilium) drop the per-pod sidecar for per-node proxies.</p>
+        en: `<p>Traffic that comes from outside is often called north-south, and traffic between services is called east-west. You could add TLS, retries and timeouts to the code of every service. A <strong>service mesh</strong> does it without touching the code. Istio, Linkerd, Consul Connect and Cilium are the well-known ones.</p>
+<p>In the classic design, a small <strong>sidecar proxy</strong> is injected next to every pod: Envoy in Istio, linkerd2-proxy in Linkerd. All the pod's traffic passes through it. The proxies, which do the work, are called the <em>data plane</em>, and the component that tells them what to do is the <em>control plane</em>. Newer modes, such as Istio ambient and Cilium, replace the proxy in every pod with one per node.</p>
+<p>Because every call passes through a proxy, every service gets the same things:</p>
 <ul>
-<li><strong>mTLS</strong> everywhere with automatic cert rotation — zero app code.</li>
-<li><strong>Retries, timeouts, circuit breaking</strong> configured as policy.</li>
-<li><strong>Traffic splitting</strong> for canaries: 95% v1 / 5% v2.</li>
-<li>Uniform golden-signal metrics and trace spans for every hop.</li>
+<li><strong>mTLS</strong> everywhere, with certificates that rotate on their own and no application code.</li>
+<li><strong>Retries, timeouts and circuit breaking</strong> that are written as policy.</li>
+<li><strong>Traffic splitting</strong> for a canary release, for example 95% to v1 and 5% to v2.</li>
+<li>The same golden-signal metrics and trace spans for every hop.</li>
 </ul>
+<p>This is what the canary looks like in Istio. Look at the two weights, and then at the last two lines:</p>
 <pre>apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata: { name: reviews }
@@ -269,14 +338,19 @@ spec:
     - { destination: { host: reviews, subset: v2 }, weight: 5 }
     retries: { attempts: 2, perTryTimeout: 300ms, retryOn: "5xx,reset" }
     timeout: 1s</pre>
-<blockquote>⚠️ Production tip: A mesh costs ~1–3 ms p99 per hop and real memory per sidecar. With 5 services you probably don't need one; with 150 and a compliance requirement for mTLS, you probably do.</blockquote>`,
-        he: `<p><strong>Service mesh</strong> (Istio, Linkerd, Consul Connect, Cilium) מטפל בתעבורה בין שירותים (east-west). בגרסה הקלאסית הוא מזריק <strong>sidecar proxy</strong> (Envoy ב-Istio, linkerd2-proxy ב-Linkerd) ליד כל pod, וכל התעבורה עוברת דרכו. ה-<em>control plane</em> מגדיר; ה-<em>data plane</em> (ה-proxies) עושה את העבודה. מצבים חדשים יותר (Istio ambient, Cilium) מוותרים על sidecar לכל pod לטובת proxy לכל node.</p>
+<p>Five requests out of a hundred reach v2, and nobody changed the calling service. A request that ends in a 5xx or a broken connection is tried again, twice at most and 300 ms per try, and the whole thing has to finish within one second.</p>
+<blockquote>⚠️ Production tip: A mesh costs ~1–3 ms p99 per hop and real memory per sidecar. With 5 services you probably don't need one; with 150 and a compliance requirement for mTLS, you probably do.</blockquote>
+<p>One question is left. The gateway, the BFF and the mesh all send traffic "to the orders service". How do they know where it is?</p>`,
+        he: `<p>לתעבורה שמגיעה מבחוץ קוראים בדרך כלל north-south, ולתעבורה בין שירותים קוראים east-west. אפשר להוסיף TLS, retries ו-timeouts לקוד של כל service. <strong>Service mesh</strong> עושה את זה בלי לגעת בקוד. המוכרים הם Istio, Linkerd, Consul Connect ו-Cilium.</p>
+<p>במבנה הקלאסי מוזרק <strong>sidecar proxy</strong> קטן ליד כל pod: Envoy ב-Istio, ו-linkerd2-proxy ב-Linkerd. כל התעבורה של ה-pod עוברת דרכו. ל-proxies, שעושים את העבודה, קוראים <em>data plane</em>, ולרכיב שאומר להם מה לעשות קוראים <em>control plane</em>. מצבים חדשים יותר, כמו Istio ambient ו-Cilium, מחליפים את ה-proxy שבכל pod ב-proxy אחד לכל node.</p>
+<p>כל קריאה עוברת דרך proxy, ולכן כל השירותים מקבלים את אותם דברים:</p>
 <ul>
-<li><strong>mTLS</strong> בכל מקום עם רוטציה אוטומטית של תעודות — אפס קוד באפליקציה.</li>
-<li><strong>Retries, timeouts, circuit breaking</strong> מוגדרים כ-policy.</li>
-<li><strong>Traffic splitting</strong> ל-canary: 95% ל-v1 / 5% ל-v2.</li>
-<li>מטריקות golden signals ו-trace spans אחידים לכל hop.</li>
+<li><strong>mTLS</strong> בכל מקום, עם תעודות שמתחלפות לבד ובלי קוד באפליקציה.</li>
+<li><strong>Retries, timeouts ו-circuit breaking</strong> שכתובים כ-policy.</li>
+<li><strong>Traffic splitting</strong> בשביל canary, למשל 95% ל-v1 ו-5% ל-v2.</li>
+<li>אותן מטריקות של golden signals ואותם trace spans לכל hop.</li>
 </ul>
+<p>כך נראה ה-canary ב-Istio. הסתכל על שני ה-weights, ואחר כך על שתי השורות האחרונות:</p>
 <pre>apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata: { name: reviews }
@@ -288,28 +362,26 @@ spec:
     - { destination: { host: reviews, subset: v2 }, weight: 5 }
     retries: { attempts: 2, perTryTimeout: 300ms, retryOn: "5xx,reset" }
     timeout: 1s</pre>
-<blockquote>⚠️ טיפ לפרודקשן: mesh עולה ~1–3 ms ב-p99 לכל hop וזיכרון אמיתי לכל sidecar. עם 5 services כנראה לא צריך; עם 150 ודרישת compliance ל-mTLS — כנראה שכן.</blockquote>`
+<p>חמש בקשות מתוך מאה מגיעות ל-v2, ואף אחד לא שינה את השירות שקורא. בקשה שנגמרת ב-5xx או בחיבור שנשבר מקבלת ניסיון חוזר, לכל היותר פעמיים ועם 300 ms לכל ניסיון, והכול חייב להסתיים בתוך שנייה אחת.</p>
+<blockquote>⚠️ טיפ לפרודקשן: mesh עולה ~1–3 ms ב-p99 לכל hop וזיכרון אמיתי לכל sidecar. עם 5 services כנראה לא צריך; עם 150 ודרישת compliance ל-mTLS — כנראה שכן.</blockquote>
+<p>נשארה שאלה אחת. ה-gateway, ה-BFF וה-mesh שולחים כולם תעבורה "לשירות ההזמנות". איך הם יודעים איפה הוא נמצא?</p>`
       }
     },
     {
-      h: { en: "Service discovery", he: "Service discovery" },
+      h: { en: "Where is orders-svc right now?", he: "איפה orders-svc נמצא עכשיו?" },
       body: {
-        en: `<p>In a dynamic world, pods come and go with new IPs every few minutes. <strong>Service discovery</strong> answers "where is orders-svc right now?"</p>
-<ul>
-<li><strong>DNS-based</strong> (Kubernetes): <code>orders.prod.svc.cluster.local</code> resolves to a stable ClusterIP; kube-proxy/eBPF load-balances to healthy pod IPs from the EndpointSlices.</li>
-<li><strong>Registry-based</strong>: services register in Consul, Eureka or etcd with health checks; clients or proxies query it.</li>
-<li><strong>Client-side vs server-side</strong>: the client picks an instance (gRPC with xDS, Netflix Ribbon) vs a load balancer picks for it (K8s Service, AWS ALB).</li>
-</ul>
+        en: `<p>In a dynamic environment, pods come and go every few minutes, and each new one gets a new IP. <strong>Service discovery</strong> is the mechanism that answers the question "where is it right now?", and there are two common ways to do it.</p>
+<p>The first is <strong>DNS</strong>, and it is what Kubernetes uses. The name <code>orders.prod.svc.cluster.local</code> resolves to a stable ClusterIP. Behind it, kube-proxy or eBPF spreads the connections between the healthy pod IPs, which are listed in objects called EndpointSlices. The second is a <strong>registry</strong>: services register themselves in Consul, Eureka or etcd, together with health checks, and clients or proxies ask the registry.</p>
+<p>Then someone has to pick the instance. In <strong>client-side</strong> discovery the caller chooses, as in gRPC with xDS or Netflix Ribbon. In <strong>server-side</strong> discovery a load balancer chooses for it, as in a Kubernetes Service or an AWS ALB. The difference sounds academic until you meet this one:</p>
 <blockquote>💡 Real world: gRPC uses long-lived HTTP/2 connections, so a plain K8s ClusterIP balances <em>connections</em>, not requests — one pod can get all the traffic. Fix: a mesh, a headless Service with client-side balancing, or an L7 proxy.</blockquote>
-<p>Health checks matter as much as the registry: an instance that's registered but unhealthy is worse than one that's missing.</p>`,
-        he: `<p>בעולם דינמי, pods עולים ויורדים עם IPs חדשים כל כמה דקות. <strong>Service discovery</strong> עונה על השאלה "איפה orders-svc נמצא עכשיו?"</p>
-<ul>
-<li><strong>מבוסס DNS</strong> (Kubernetes): <code>orders.prod.svc.cluster.local</code> מתורגם ל-ClusterIP יציב; kube-proxy/eBPF מאזנים ל-IPs של pods בריאים מתוך ה-EndpointSlices.</li>
-<li><strong>מבוסס registry</strong>: שירותים נרשמים ב-Consul, Eureka או etcd עם health checks; לקוחות או proxies שואלים אותו.</li>
-<li><strong>Client-side מול server-side</strong>: הלקוח בוחר instance (gRPC עם xDS, Netflix Ribbon) מול load balancer שבוחר בשבילו (K8s Service, AWS ALB).</li>
-</ul>
+<p>Whichever way you choose, health checks matter as much as the list itself. An instance that is registered but sick is worse than one that is missing, because traffic keeps going to it.</p>
+<p>Now we can answer both messages from the beginning. The mobile developer gets one address from the gateway and one call from a BFF. The security team gets mTLS from a mesh, if the number of services justifies one. What to remember: the gateway guards the front door, the mesh looks after the hallways, and discovery is the list of room numbers. From here you can compare products in <a href="#/lesson/api-gateways-compare">the lesson on API gateways</a>, or see how to choose sane retries and timeouts in <a href="#/lesson/arch-resilience">resilience patterns</a>.</p>`,
+        he: `<p>בסביבה דינמית, pods עולים ויורדים כל כמה דקות, וכל אחד חדש מקבל IP חדש. <strong>Service discovery</strong> הוא המנגנון שעונה על השאלה "איפה הוא עכשיו?", ויש שתי דרכים נפוצות לעשות את זה.</p>
+<p>הראשונה היא <strong>DNS</strong>, וזו הדרך של Kubernetes. השם <code>orders.prod.svc.cluster.local</code> מתורגם ל-ClusterIP יציב. מאחוריו kube-proxy או eBPF מפזרים את החיבורים בין ה-IPs של ה-pods הבריאים, שרשומים ב-objects בשם EndpointSlices. השנייה היא <strong>registry</strong>: השירותים נרשמים ב-Consul, ב-Eureka או ב-etcd, יחד עם health checks, והלקוחות או ה-proxies שואלים את ה-registry.</p>
+<p>אחר כך מישהו צריך לבחור instance. ב-discovery מסוג <strong>client-side</strong> הקורא בוחר, כמו ב-gRPC עם xDS או ב-Netflix Ribbon. ב-discovery מסוג <strong>server-side</strong> יש load balancer שבוחר בשבילו, כמו Service ב-Kubernetes או AWS ALB. ההבדל נשמע אקדמי, עד שפוגשים את המקרה הזה:</p>
 <blockquote>💡 מהשטח: gRPC משתמש בחיבורי HTTP/2 ארוכים, אז ClusterIP רגיל ב-K8s מאזן <em>חיבורים</em>, לא בקשות — pod אחד יכול לחטוף את כל התעבורה. הפתרון: mesh, headless Service עם איזון בצד הלקוח, או proxy ב-L7.</blockquote>
-<p>Health checks חשובים כמו ה-registry עצמו: instance שרשום אבל חולה גרוע יותר מ-instance שפשוט לא קיים.</p>`
+<p>בכל דרך שתבחר, ה-health checks חשובים כמו הרשימה עצמה. instance שרשום אבל חולה גרוע יותר מ-instance שחסר, כי התעבורה ממשיכה להגיע אליו.</p>
+<p>עכשיו אפשר לענות על שתי ההודעות מההתחלה. מפתח המובייל מקבל כתובת אחת מה-gateway וקריאה אחת מ-BFF. צוות האבטחה מקבל mTLS מ-mesh, אם מספר השירותים מצדיק אותו. מה לזכור: ה-gateway שומר על דלת הכניסה, ה-mesh מטפל במסדרונות, וה-discovery הוא רשימת מספרי החדרים. מכאן אפשר להשוות בין מוצרים ב<a href="#/lesson/api-gateways-compare">שיעור על API gateways</a>, או לראות איך בוחרים retries ו-timeouts הגיוניים ב<a href="#/lesson/arch-resilience">שיעור על תבניות resilience</a>.</p>`
       }
     }
   ],
@@ -393,11 +465,17 @@ INFRA.lessons.push({
   order: 3,
   icon: "🔀",
   level: 2,
-  minutes: 9,
+  minutes: 13,
   title: { en: "Sync vs Async Communication", he: "תקשורת סינכרונית מול אסינכרונית" },
   tldr: {
     en: "Sync calls couple services in time: if anyone in the chain is slow or down, you are too. Async decouples time at the cost of immediacy and simplicity.",
     he: "קריאות סינכרוניות מצמידות שירותים בזמן: אם מישהו בשרשרת איטי או נפל — גם אתה. אסינכרוני משחרר את הצימוד בזמן, במחיר של מיידיות ופשטות."
+  },
+  intro: {
+    en: `<p>On the busiest evening of the year, checkout stops working. The payment provider is fine and so is the database. After twenty minutes you find the reason: the loyalty points service is down.</p>
+<p>How did such a small service get the power to stop the whole shop? Checkout called it and waited for an answer. In this lesson we'll look at what waiting really costs, first in availability and then in speed, and finish with a short guide for deciding which calls deserve a wait.</p>`,
+    he: `<p>בערב הכי עמוס בשנה ה-checkout מפסיק לעבוד. ספק התשלומים תקין, וגם ה-database. אחרי עשרים דקות אתה מוצא את הסיבה: שירות נקודות המועדון נפל.</p>
+<p>איך שירות כל כך קטן קיבל כוח לעצור את כל החנות? ה-checkout קרא לו וחיכה לתשובה. בשיעור הזה נראה כמה באמת עולה לחכות, קודם בזמינות ואחר כך במהירות, ונסיים במדריך קצר שעוזר להחליט אילו קריאות מצדיקות המתנה.</p>`
   },
   analogy: {
     en: "A sync call is a phone call: instant answers, but both people must be available right now, and if you're on hold you can't do anything else. Async messaging is WhatsApp: you send and move on, they reply when they can — but you don't know exactly when, and you'd better handle 'seen but no reply'.",
@@ -405,59 +483,64 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Request-response: REST and gRPC", he: "Request-response: REST ו-gRPC" },
+      h: { en: "When you ask and wait", he: "כששואלים ומחכים" },
       body: {
-        en: `<p>In <strong>synchronous request-response</strong>, the caller sends a request and blocks (or awaits) until it gets a response or times out.</p>
-<ul>
-<li><strong>REST/JSON over HTTP</strong>: universal, human-readable, cacheable (GET + ETag), easy to curl. Text parsing costs CPU; schemas are optional (OpenAPI helps).</li>
-<li><strong>gRPC</strong>: Protobuf over HTTP/2 — binary, strongly typed contracts, code generation, streaming in both directions, multiplexing. Typically 3–10x smaller payloads than JSON. Harder to debug by eye, needs grpcurl, browsers need gRPC-Web.</li>
-</ul>
+        en: `<p>In <strong>synchronous request-response</strong>, the caller sends a request and waits until an answer arrives or a timeout expires. Whether the code blocks a thread or uses <code>await</code>, the operation can't move on without the answer.</p>
+<p>There are two common ways to do it. <strong>REST with JSON over HTTP</strong> works everywhere. People can read it, GET answers can be cached with an ETag, and you can test it with curl. The price is CPU time for parsing text, and a schema that is optional, although OpenAPI helps.</p>
+<p><strong>gRPC</strong> sends Protobuf over HTTP/2. The messages are binary and typically 3–10x smaller than JSON, many calls share one connection (multiplexing), and both sides can stream. The contract is a file, and the client code is generated from it:</p>
 <pre>// billing.proto
 service Billing {
   rpc Charge(ChargeRequest) returns (ChargeReply);
 }
 message ChargeRequest { string order_id = 1; int64 amount_cents = 2; }</pre>
-<p>Use sync when the caller <em>genuinely needs the answer to continue</em>: "is this password correct?", "what's the price?", "show me the cart". The user is waiting; a queue doesn't make them wait less.</p>
-<blockquote>💡 Real world: A common split is REST at the edge (public APIs, browsers) and gRPC internally (service-to-service), with Kafka or a queue for everything that doesn't need an immediate answer.</blockquote>`,
-        he: `<p>ב-<strong>request-response סינכרוני</strong>, הקורא שולח בקשה ונחסם (או עושה await) עד שמגיעה תשובה או timeout.</p>
-<ul>
-<li><strong>REST/JSON על HTTP</strong>: אוניברסלי, קריא לבני אדם, ניתן ל-caching (GET + ETag), קל לעשות לו curl. הפרסור של טקסט עולה CPU; schema אופציונלי (OpenAPI עוזר).</li>
-<li><strong>gRPC</strong>: Protobuf על HTTP/2 — בינארי, חוזים עם טיפוסים חזקים, code generation, streaming לשני הכיוונים, multiplexing. בדרך כלל payloads קטנים פי 3–10 מ-JSON. קשה יותר לדבג בעין, צריך grpcurl, ובדפדפן צריך gRPC-Web.</li>
-</ul>
+<p>This file says that <code>Charge</code> takes an order ID and an amount in cents, and returns a reply. If someone renames a field, the compiler complains before production does. In return you give up some comfort: you can't read the traffic by eye, you need grpcurl instead of curl, and browsers need gRPC-Web.</p>
+<blockquote>💡 Real world: A common split is REST at the edge (public APIs, browsers) and gRPC internally (service-to-service), with Kafka or a queue for everything that doesn't need an immediate answer.</blockquote>
+<p>In both styles, waiting is right when the caller <em>really needs the answer to continue</em>. "Is this password correct?", "what's the price?" and "show me the cart" are good examples. The user is already waiting, and a queue in the middle won't make them wait less.</p>
+<p>Loyalty points are not on that list. Let's see what it costs to treat them as if they were.</p>`,
+        he: `<p>ב-<strong>request-response סינכרוני</strong> הקורא שולח בקשה ומחכה עד שמגיעה תשובה או עד שה-timeout נגמר. בין שהקוד חוסם thread ובין שהוא משתמש ב-<code>await</code>, הפעולה לא יכולה להתקדם בלי התשובה.</p>
+<p>יש שתי דרכים נפוצות לעשות את זה. <strong>REST עם JSON מעל HTTP</strong> עובד בכל מקום. אנשים יכולים לקרוא אותו, תשובות של GET אפשר לשמור ב-cache עם ETag, ואפשר לבדוק אותו עם curl. המחיר הוא זמן CPU לפענוח הטקסט, ו-schema שהיא רק אופציונלית, אם כי OpenAPI עוזר.</p>
+<p><strong>gRPC</strong> שולח Protobuf מעל HTTP/2. ההודעות בינאריות ובדרך כלל קטנות פי 3–10 מ-JSON, הרבה קריאות חולקות חיבור אחד (multiplexing), ושני הצדדים יכולים לעשות streaming. החוזה הוא קובץ, וקוד הלקוח נוצר ממנו:</p>
 <pre>// billing.proto
 service Billing {
   rpc Charge(ChargeRequest) returns (ChargeReply);
 }
 message ChargeRequest { string order_id = 1; int64 amount_cents = 2; }</pre>
-<p>משתמשים בסינכרוני כשהקורא <em>באמת צריך את התשובה כדי להמשיך</em>: "הסיסמה נכונה?", "מה המחיר?", "תראה לי את העגלה". המשתמש מחכה; queue לא יגרום לו לחכות פחות.</p>
-<blockquote>💡 מהשטח: חלוקה נפוצה היא REST בקצה (APIs ציבוריים, דפדפנים) ו-gRPC בפנים (service-to-service), עם Kafka או queue לכל מה שלא צריך תשובה מיידית.</blockquote>`
+<p>הקובץ הזה אומר ש-<code>Charge</code> מקבל מזהה הזמנה וסכום בסנטים, ומחזיר תשובה. אם מישהו משנה שם של שדה, הקומפיילר מתלונן לפני שהפרודקשן מתלונן. בתמורה מוותרים על קצת נוחות: אי אפשר לקרוא את התעבורה בעין, צריך grpcurl במקום curl, ובדפדפן צריך gRPC-Web.</p>
+<blockquote>💡 מהשטח: חלוקה נפוצה היא REST בקצה (APIs ציבוריים, דפדפנים) ו-gRPC בפנים (service-to-service), עם Kafka או queue לכל מה שלא צריך תשובה מיידית.</blockquote>
+<p>בשני הסגנונות, נכון לחכות כשהקורא <em>באמת צריך את התשובה כדי להמשיך</em>. "הסיסמה נכונה?", "מה המחיר?" ו-"תראה לי את העגלה" הן דוגמאות טובות. המשתמש כבר מחכה, ו-queue באמצע לא יגרום לו לחכות פחות.</p>
+<p>נקודות מועדון לא נמצאות ברשימה הזו. בוא נראה כמה עולה להתייחס אליהן כאילו הן שם.</p>`
       }
     },
     {
-      h: { en: "Temporal coupling and the availability math", he: "צימוד בזמן ומתמטיקת הזמינות" },
+      h: { en: "Everybody has to be up at the same moment", he: "כולם חייבים להיות למעלה באותו רגע" },
       body: {
-        en: `<p><strong>Temporal coupling</strong> means both sides must be up <em>at the same moment</em>. In a sync chain, availabilities multiply:</p>
+        en: `<p>When A waits for B, both have to be up <em>at the same moment</em>. This is called <strong>temporal coupling</strong>. In a chain of such calls, every service adds its own chance of being down, so the availabilities multiply:</p>
 <pre>checkout -&gt; orders -&gt; inventory -&gt; pricing -&gt; billing
 each 99.9% available
 chain availability = 0.999^5 = 0.995  (99.5%)
 99.9% = 43 min downtime/month   99.5% = 3.6 hours/month</pre>
-<p>Five "three-nines" services in a row give you two-and-a-half nines. Ten of them and you're at 99.0% — 7.3 hours a month.</p>
-<p>With <strong>async messaging</strong>, checkout writes an <code>OrderPlaced</code> message to a durable broker and returns "order received". If billing is down for 10 minutes, messages wait in the queue and get processed when it recovers. The user never sees the outage. The price: the user gets "we're processing your order" instead of an instant confirmation, and you must handle failures after the fact (email "payment failed", compensations).</p>
-<blockquote>⚠️ Production tip: Ask for each dependency: "If this is down for 5 minutes, should my request fail?" If the answer is no, it shouldn't be a synchronous call.</blockquote>`,
-        he: `<p><strong>צימוד בזמן (temporal coupling)</strong> אומר ששני הצדדים חייבים להיות למעלה <em>באותו רגע</em>. בשרשרת סינכרונית, הזמינויות מוכפלות:</p>
+<p>Each service here is respectable, with "three nines" and 43 minutes of downtime a month. Five of them in a row give the user 3.6 hours a month. With ten you are at 99.0%, which is 7.3 hours. The chain itself is the problem.</p>
+<p><strong>Async messaging</strong> breaks the chain. Checkout writes an <code>OrderPlaced</code> message to a durable broker and answers "order received". If billing is down for 10 minutes, the messages wait in the queue, and billing handles them when it comes back.</p>
+<p>This has a price too. The user sees "we're processing your order" instead of an instant confirmation. And if the payment fails later, you have to deal with it after the fact, with a "payment failed" email and steps that undo what was already done (compensations).</p>
+<blockquote>⚠️ Production tip: Ask for each dependency: "If this is down for 5 minutes, should my request fail?" If the answer is no, it shouldn't be a synchronous call.</blockquote>
+<p>For our loyalty service the answer is obvious. But failure is only half of the cost. What if every service is up, and one of them is just slow?</p>`,
+        he: `<p>כש-A מחכה ל-B, שניהם חייבים להיות למעלה <em>באותו רגע</em>. לזה קוראים <strong>צימוד בזמן (temporal coupling)</strong>. בשרשרת של קריאות כאלה כל service מוסיף את הסיכוי שלו ליפול, ולכן הזמינויות מוכפלות:</p>
 <pre>checkout -&gt; orders -&gt; inventory -&gt; pricing -&gt; billing
 each 99.9% available
 chain availability = 0.999^5 = 0.995  (99.5%)
 99.9% = 43 min downtime/month   99.5% = 3.6 hours/month</pre>
-<p>חמישה שירותים של "שלוש תשיעיות" בשורה נותנים לך שתיים וחצי. עם עשרה כאלה אתה ב-99.0% — 7.3 שעות בחודש.</p>
-<p>עם <strong>הודעות אסינכרוניות</strong>, ה-checkout כותב הודעת <code>OrderPlaced</code> ל-broker עמיד ומחזיר "ההזמנה התקבלה". אם billing נופל ל-10 דקות, ההודעות מחכות ב-queue ומעובדות כשהוא חוזר. המשתמש בכלל לא רואה את התקלה. המחיר: המשתמש מקבל "אנחנו מעבדים את ההזמנה" במקום אישור מיידי, וצריך לטפל בכשלונות בדיעבד (מייל "התשלום נכשל", פעולות מפצות).</p>
-<blockquote>⚠️ טיפ לפרודקשן: שאל על כל תלות: "אם זה למטה ל-5 דקות, הבקשה שלי צריכה להיכשל?" אם התשובה לא — זה לא צריך להיות קריאה סינכרונית.</blockquote>`
+<p>כל service כאן מכובד, עם "שלוש תשיעיות" ו-43 דקות של downtime בחודש. חמישה כאלה בשורה נותנים למשתמש 3.6 שעות בחודש. עם עשרה אתה כבר ב-99.0%, שהם 7.3 שעות. השרשרת עצמה היא הבעיה.</p>
+<p><strong>הודעות אסינכרוניות</strong> שוברות את השרשרת. ה-checkout כותב הודעת <code>OrderPlaced</code> ל-broker עמיד ועונה "ההזמנה התקבלה". אם billing נופל ל-10 דקות, ההודעות מחכות ב-queue, והוא מטפל בהן כשהוא חוזר.</p>
+<p>גם לזה יש מחיר. המשתמש רואה "אנחנו מעבדים את ההזמנה" במקום אישור מיידי. ואם התשלום נכשל אחר כך, צריך לטפל בזה בדיעבד, עם מייל "התשלום נכשל" ועם פעולות שמבטלות את מה שכבר נעשה (compensations).</p>
+<blockquote>⚠️ טיפ לפרודקשן: שאל על כל תלות: "אם זה למטה ל-5 דקות, הבקשה שלי צריכה להיכשל?" אם התשובה לא — זה לא צריך להיות קריאה סינכרונית.</blockquote>
+<p>לשירות הנקודות שלנו התשובה ברורה. אבל נפילה היא רק חצי מהמחיר. מה קורה אם כל השירותים למעלה, ואחד מהם פשוט איטי?</p>`
       }
     },
     {
-      h: { en: "Latency chains: why p99 gets worse with every hop", he: "שרשראות latency: למה ה-p99 מחמיר עם כל hop" },
+      h: { en: "Why one slow call spoils the whole page", he: "למה קריאה איטית אחת מקלקלת את כל הדף" },
       body: {
-        en: `<p>Latencies add along a sync chain, but the <strong>tail</strong> is the real killer. If each service has a 1% chance of a slow response (its p99), a request that touches N services hits at least one slow one with probability <code>1 - 0.99^N</code>:</p>
+        en: `<p>Along a synchronous chain the latencies add up, and that part is no surprise. The surprising part is the <strong>tail</strong>, the few requests that are much slower than the rest. We usually measure it with p99: 99% of the calls are faster than this number and 1% are slower.</p>
+<p>A request that touches N services gets N chances to be unlucky, so it meets at least one slow call with probability <code>1 - 0.99^N</code>. For a few values of N it looks like this:</p>
 <table>
 <tr><th>Hops / fan-out</th><th>Chance of hitting a p99-slow call</th></tr>
 <tr><td>1</td><td>1%</td></tr>
@@ -465,9 +548,12 @@ chain availability = 0.999^5 = 0.995  (99.5%)
 <tr><td>10</td><td>9.6%</td></tr>
 <tr><td>100 (fan-out)</td><td>63%</td></tr>
 </table>
-<p>So your end-to-end <em>p95</em> is roughly made of your dependencies' <em>p99s</em>. This is "The Tail at Scale" (Dean &amp; Barroso, Google, 2013). Mitigations: fewer hops, parallel instead of sequential calls, tight timeouts, hedged requests (send a second copy after the p95 delay, use whichever returns first), caching, and moving non-essential work async.</p>
-<blockquote>💡 Real world: Open a trace waterfall in Jaeger/Tempo. A staircase of sequential spans is a latency chain screaming to be parallelized or made async.</blockquote>`,
-        he: `<p>ה-latency מצטבר לאורך שרשרת סינכרונית, אבל ה-<strong>tail</strong> הוא הרוצח האמיתי. אם לכל service יש 1% סיכוי לתשובה איטית (ה-p99 שלו), בקשה שנוגעת ב-N שירותים תפגוש לפחות אחד איטי בהסתברות <code>1 - 0.99^N</code>:</p>
+<p>With ten calls, almost one request in ten is slow. With a fan-out of 100 parallel calls, most of them are. In other words, the <em>p95</em> that your users feel is made more or less of the <em>p99s</em> of your dependencies. Google described this in a 2013 paper by Dean and Barroso called "The Tail at Scale".</p>
+<p>What can you do about it? The best fix is fewer hops. After that, make calls in parallel and not one after the other, give each one a tight timeout, cache what you can, and move work that isn't essential to async. There is also a trick called a hedged request: if no answer has arrived by the time p95 has passed, send a second copy and use whichever returns first.</p>
+<blockquote>💡 Real world: Open a trace waterfall in Jaeger/Tempo. A staircase of sequential spans is a latency chain screaming to be parallelized or made async.</blockquote>
+<p>So now we know both costs, and we can decide call by call.</p>`,
+        he: `<p>לאורך שרשרת סינכרונית ה-latency מצטבר, וזה לא מפתיע אף אחד. החלק המפתיע הוא ה-<strong>tail</strong>, אותן בקשות מעטות שאיטיות בהרבה מכל השאר. בדרך כלל מודדים אותו עם p99: 99% מהקריאות מהירות מהמספר הזה, ו-1% איטיות ממנו.</p>
+<p>בקשה שנוגעת ב-N שירותים מקבלת N הזדמנויות לחוסר מזל, ולכן היא פוגשת לפחות קריאה איטית אחת בהסתברות <code>1 - 0.99^N</code>. כך זה נראה לכמה ערכים של N:</p>
 <table>
 <tr><th>Hops / fan-out</th><th>סיכוי לפגוש קריאה איטית ברמת p99</th></tr>
 <tr><td>1</td><td>1%</td></tr>
@@ -475,33 +561,43 @@ chain availability = 0.999^5 = 0.995  (99.5%)
 <tr><td>10</td><td>9.6%</td></tr>
 <tr><td>100 (fan-out)</td><td>63%</td></tr>
 </table>
-<p>כלומר ה-<em>p95</em> מקצה לקצה שלך בנוי בערך מה-<em>p99</em> של התלויות. זה "The Tail at Scale" (Dean ו-Barroso, Google, 2013). פתרונות: פחות hops, קריאות במקביל במקום ברצף, timeouts הדוקים, hedged requests (שולחים עותק שני אחרי זמן ה-p95 ולוקחים את מי שחוזר ראשון), caching, והעברת עבודה לא-הכרחית לאסינכרוני.</p>
-<blockquote>💡 מהשטח: פתח trace waterfall ב-Jaeger/Tempo. מדרגות של spans רצופים זו שרשרת latency שצועקת שיעשו אותה במקביל או אסינכרונית.</blockquote>`
+<p>עם עשר קריאות, כמעט בקשה אחת מתוך עשר איטית. עם fan-out של 100 קריאות במקביל, רובן איטיות. במילים אחרות, ה-<em>p95</em> שהמשתמשים שלך מרגישים בנוי פחות או יותר מה-<em>p99</em> של התלויות שלך. Google תיארה את זה ב-2013, במאמר של Dean ו-Barroso בשם "The Tail at Scale".</p>
+<p>מה אפשר לעשות? התיקון הטוב ביותר הוא פחות hops. אחר כך, לבצע קריאות במקביל ולא בזו אחר זו, לתת לכל אחת timeout הדוק, לשמור ב-cache מה שאפשר, ולהעביר עבודה לא הכרחית לאסינכרוני. יש גם טריק בשם hedged request: אם לא הגיעה תשובה אחרי זמן ה-p95, שולחים עותק שני ולוקחים את מי שחוזר ראשון.</p>
+<blockquote>💡 מהשטח: פתח trace waterfall ב-Jaeger/Tempo. מדרגות של spans רצופים זו שרשרת latency שצועקת שיעשו אותה במקביל או אסינכרונית.</blockquote>
+<p>עכשיו אנחנו מכירים את שני המחירים, ואפשר להחליט קריאה אחרי קריאה.</p>`
       }
     },
     {
-      h: { en: "Choosing: a practical decision guide", he: "איך בוחרים: מדריך מעשי" },
+      h: { en: "Which calls deserve a wait?", he: "אילו קריאות מצדיקות המתנה?" },
       body: {
-        en: `<ul>
-<li><strong>Query</strong> (need data now, read-only) → sync. Cache it if you can.</li>
-<li><strong>Command whose result the user must see now</strong> (login, payment authorization) → sync, with timeout + retry + fallback.</li>
-<li><strong>Side effects others care about</strong> (send email, update search index, analytics, loyalty points) → publish an event, async.</li>
-<li><strong>Long-running work</strong> (video transcoding, report generation, ML batch inference) → queue + return <code>202 Accepted</code> with a job ID; client polls or gets a webhook/WebSocket push.</li>
+        en: `<p>Go through your calls and ask what the user needs right now. Almost every call falls into one of four groups:</p>
+<ul>
+<li><strong>A question</strong> that only reads data: make it sync, and cache it if you can.</li>
+<li><strong>An action whose result the user must see now</strong>, such as a login or a payment authorization: sync, with a timeout, a retry and a fallback.</li>
+<li><strong>Something others want to know about</strong>, such as an email to send, a search index to update, analytics or loyalty points: publish an event and move on.</li>
+<li><strong>Long work</strong>, such as video transcoding, a report or a batch of ML inference: put it in a queue, return <code>202 Accepted</code> with a job ID, and let the client poll or receive a webhook or WebSocket push.</li>
 </ul>
+<p>In the last group the user does want the result, only later. The conversation looks like this:</p>
 <pre>POST /reports        -&gt; 202 Accepted  { "jobId": "r-8f2", "status": "queued" }
 GET  /reports/r-8f2  -&gt; 200 { "status": "done", "url": "https://..." }</pre>
-<p>Async is not free: you now need a broker (another thing to run), message schemas and versioning, idempotent consumers, DLQs, and tracing that propagates context through messages. Debugging "why didn't this happen?" is harder than "why did this 500?"</p>
-<blockquote>⚠️ Production tip: Don't fake sync over async (send a message, then block waiting for a reply message) on the user's request path unless you really must — you get the latency of sync plus the moving parts of async.</blockquote>`,
-        he: `<ul>
-<li><strong>Query</strong> (צריך דאטה עכשיו, קריאה בלבד) ← סינכרוני. אם אפשר — cache.</li>
-<li><strong>Command שהמשתמש חייב לראות את התוצאה שלו עכשיו</strong> (login, אישור תשלום) ← סינכרוני, עם timeout + retry + fallback.</li>
-<li><strong>Side effects שמעניינים אחרים</strong> (שליחת מייל, עדכון search index, analytics, נקודות מועדון) ← מפרסמים event, אסינכרוני.</li>
-<li><strong>עבודה ארוכה</strong> (transcoding לווידאו, הפקת דוחות, batch של ML inference) ← queue + מחזירים <code>202 Accepted</code> עם job ID; הלקוח עושה polling או מקבל webhook/WebSocket.</li>
+<p>The first answer arrives immediately and promises nothing except a number to ask about. The client comes back later with that number and finds the link.</p>
+<p>Async isn't free, of course. You now run a broker, and you have message schemas with versions, consumers that must handle the same message twice (idempotent), a dead-letter queue (DLQ) for messages that keep failing, and tracing that has to pass its context through the messages. And "why didn't this happen?" is harder to debug than "why did this return 500?".</p>
+<blockquote>⚠️ Production tip: Don't fake sync over async (send a message, then block waiting for a reply message) on the user's request path unless you really must — you get the latency of sync plus the moving parts of async.</blockquote>
+<p>Back to that busy evening. The points belong in the third group: checkout publishes <code>OrderPlaced</code> and finishes, and the loyalty service catches up when it wakes up. What to remember: sync multiplies the chance of failure, async absorbs it, and you should wait only for answers you need. Next, see how the messages are kept safe in <a href="#/lesson/arch-queues">the lesson on queues</a>, and how to protect the calls that stay synchronous in <a href="#/lesson/arch-resilience">resilience patterns</a>.</p>`,
+        he: `<p>עבור על הקריאות שלך ושאל מה המשתמש צריך ממש עכשיו. כמעט כל קריאה שייכת לאחת מארבע קבוצות:</p>
+<ul>
+<li><strong>שאלה</strong> שרק קוראת דאטה: סינכרוני, ועם cache אם אפשר.</li>
+<li><strong>פעולה שהמשתמש חייב לראות את התוצאה שלה עכשיו</strong>, כמו login או אישור תשלום: סינכרוני, עם timeout, retry ו-fallback.</li>
+<li><strong>משהו שאחרים רוצים לדעת עליו</strong>, כמו מייל שצריך לשלוח, search index שצריך לעדכן, analytics או נקודות מועדון: מפרסמים event וממשיכים הלאה.</li>
+<li><strong>עבודה ארוכה</strong>, כמו transcoding של וידאו, הפקת דוח או batch של ML inference: שמים ב-queue, מחזירים <code>202 Accepted</code> עם job ID, והלקוח עושה polling או מקבל webhook או הודעה ב-WebSocket.</li>
 </ul>
+<p>בקבוצה האחרונה המשתמש כן רוצה את התוצאה, רק אחר כך. השיחה נראית כך:</p>
 <pre>POST /reports        -&gt; 202 Accepted  { "jobId": "r-8f2", "status": "queued" }
 GET  /reports/r-8f2  -&gt; 200 { "status": "done", "url": "https://..." }</pre>
-<p>אסינכרוני זה לא בחינם: עכשיו צריך broker (עוד משהו להריץ), schemas להודעות וניהול גרסאות, consumers אידמפוטנטיים, DLQs, ו-tracing שמעביר context דרך ההודעות. לדבג "למה זה לא קרה?" קשה יותר מ-"למה זה החזיר 500?"</p>
-<blockquote>⚠️ טיפ לפרודקשן: אל תזייף סינכרוני מעל אסינכרוני (שולחים הודעה ואז חוסמים עד שמגיעה הודעת תשובה) בנתיב של בקשת משתמש, אלא אם באמת חייבים — מקבלים את ה-latency של סינכרוני ואת כל החלקים הנעים של אסינכרוני.</blockquote>`
+<p>התשובה הראשונה מגיעה מיד ולא מבטיחה כלום חוץ ממספר שאפשר לשאול עליו. הלקוח חוזר אחר כך עם המספר הזה ומוצא את הקישור.</p>
+<p>אסינכרוני הוא כמובן לא בחינם. עכשיו אתה מריץ broker, ויש לך schemas של הודעות עם גרסאות, consumers שחייבים להסתדר עם אותה הודעה פעמיים (אידמפוטנטיים), dead-letter queue (DLQ) להודעות שנכשלות שוב ושוב, ו-tracing שצריך להעביר את ה-context דרך ההודעות. גם השאלה "למה זה לא קרה?" קשה יותר לדיבוג מהשאלה "למה זה החזיר 500?".</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תזייף סינכרוני מעל אסינכרוני (שולחים הודעה ואז חוסמים עד שמגיעה הודעת תשובה) בנתיב של בקשת משתמש, אלא אם באמת חייבים — מקבלים את ה-latency של סינכרוני ואת כל החלקים הנעים של אסינכרוני.</blockquote>
+<p>נחזור לערב העמוס. הנקודות שייכות לקבוצה השלישית: ה-checkout מפרסם <code>OrderPlaced</code> ומסיים, ושירות הנקודות משלים את הפער כשהוא מתעורר. מה לזכור: סינכרוני מכפיל את הסיכוי לתקלה, אסינכרוני סופג אותה, ומחכים רק לתשובות שבאמת צריך. בהמשך תראה איך שומרים על ההודעות ב<a href="#/lesson/arch-queues">שיעור על queues</a>, ואיך מגינים על הקריאות שנשארות סינכרוניות ב<a href="#/lesson/arch-resilience">שיעור על תבניות resilience</a>.</p>`
       }
     }
   ],
@@ -580,11 +676,17 @@ INFRA.lessons.push({
   order: 4,
   icon: "📬",
   level: 2,
-  minutes: 12,
+  minutes: 16,
   title: { en: "Queues: Delivery, Acks & DLQs", he: "Queues: מסירה, Acks ו-DLQs" },
   tldr: {
     en: "A queue buffers work between producers and consumers; assume every message can arrive twice, so make consumers idempotent and park poison in a DLQ.",
     he: "Queue הוא באפר של עבודה בין producers ל-consumers; הנח שכל הודעה יכולה להגיע פעמיים, אז בנה consumers אידמפוטנטיים ושים הודעות רעל ב-DLQ."
+  },
+  intro: {
+    en: `<p>A customer forwards two identical emails to support and asks, "Did you charge me twice?" You open the logs. The order went through a queue, a worker picked it up, charged the card and sent the receipt. Two minutes later another worker did exactly the same thing. No error was written anywhere.</p>
+<p>Nothing was broken. The queue did what queues do, and the code didn't expect it. In this lesson we'll follow one message from the moment it is sent until the moment it is done, see where the second copy comes from, and build a consumer that doesn't care how many copies arrive.</p>`,
+    he: `<p>לקוחה מעבירה לתמיכה שני מיילים זהים ושואלת: "חייבתם אותי פעמיים?" אתה פותח את הלוגים. ההזמנה עברה דרך queue, אחד ה-workers לקח אותה, חייב את הכרטיס ושלח קבלה. שתי דקות אחר כך worker אחר עשה בדיוק אותו דבר. בשום מקום לא נכתבה שגיאה.</p>
+<p>שום דבר לא התקלקל. ה-queue עשה מה ש-queues עושים, והקוד לא ציפה לזה. בשיעור הזה נלווה הודעה אחת מהרגע שהיא נשלחת ועד שהטיפול בה מסתיים, נראה מאיפה מגיע העותק השני, ונבנה consumer שלא אכפת לו כמה עותקים הגיעו.</p>`
   },
   analogy: {
     en: "A queue is the ticket rail in a busy restaurant kitchen. Waiters (producers) clip orders on the rail; cooks (consumers) pull them off. When the dinner rush comes, the rail gets long (backlog) but nobody's turned away. If a cook grabs a ticket and faints, the ticket goes back on the rail after a while (visibility timeout). And the order for 'a pizza with ketchup and sushi' that makes every cook cry? It goes to the manager's desk (dead-letter queue) instead of being retried forever.",
@@ -592,26 +694,29 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Producers, consumers and backlog", he: "Producers, consumers ו-backlog" },
+      h: { en: "A line of work, and how long it gets", he: "תור של עבודה, וכמה הוא מתארך" },
       body: {
-        en: `<p>A <strong>message queue</strong> decouples who creates work (<strong>producers</strong>) from who does it (<strong>consumers</strong>). Each message is delivered to <em>one</em> consumer out of a pool of <strong>competing consumers</strong> — add more workers, get more throughput.</p>
-<p><strong>Backlog</strong> (queue depth) is the queue's vital sign. Simple math: if producers send 500 msg/s and you have 10 consumers each handling 40 msg/s (400 msg/s total), backlog grows by 100 msg/s = 360,000 messages per hour. To drain 360k while still receiving 500/s, you need capacity above 500/s — with 15 consumers (600/s) you drain at a net 100/s, which takes an hour.</p>
-<p>Watch two metrics: <strong>queue depth</strong> and <strong>age of oldest message</strong>. Depth tells you volume; age tells you how late your users' work is. A depth of 10,000 is fine if consumers do 5,000/s; an oldest-message age of 45 minutes is bad no matter what.</p>
-<blockquote>💡 Real world: KEDA autoscales Kubernetes consumers on queue depth (SQS ApproximateNumberOfMessages, RabbitMQ queue length, Kafka consumer lag) — the right signal, much better than CPU for workers.</blockquote>`,
-        he: `<p><strong>Message queue</strong> מפריד בין מי שיוצר עבודה (<strong>producers</strong>) לבין מי שמבצע אותה (<strong>consumers</strong>). כל הודעה נמסרת ל-consumer <em>אחד</em> מתוך מאגר של <strong>competing consumers</strong> — מוסיפים workers, מקבלים יותר throughput.</p>
-<p><strong>Backlog</strong> (עומק התור) הוא הדופק של ה-queue. חשבון פשוט: אם producers שולחים 500 הודעות לשנייה ויש 10 consumers שכל אחד מטפל ב-40 לשנייה (400 בסך הכול), ה-backlog גדל ב-100 לשנייה = 360,000 הודעות בשעה. כדי לרוקן 360k כשעדיין מגיעות 500 לשנייה, צריך קיבולת מעל 500 — עם 15 consumers (600 לשנייה) מרוקנים נטו 100 לשנייה, כלומר שעה.</p>
-<p>עוקבים אחרי שתי מטריקות: <strong>queue depth</strong> ו-<strong>גיל ההודעה הכי ישנה</strong>. העומק מספר על נפח; הגיל מספר כמה העבודה של המשתמשים מאחרת. עומק של 10,000 זה בסדר אם ה-consumers עושים 5,000 לשנייה; הודעה בת 45 דקות זה רע בכל מקרה.</p>
-<blockquote>💡 מהשטח: KEDA עושה autoscaling ל-consumers ב-Kubernetes לפי עומק התור (ApproximateNumberOfMessages של SQS, אורך תור ב-RabbitMQ, consumer lag ב-Kafka) — הסיגנל הנכון, הרבה יותר טוב מ-CPU ל-workers.</blockquote>`
+        en: `<p>A <strong>message queue</strong> separates the side that creates work, the <strong>producers</strong>, from the side that does it, the <strong>consumers</strong>. Each message goes to <em>one</em> consumer out of a pool. These are called <strong>competing consumers</strong>, and the nice property is that adding workers adds throughput.</p>
+<p>When work arrives faster than it is done, the line grows. That line is the <strong>backlog</strong>, or queue depth. Suppose producers send 500 msg/s, and you have 10 consumers that handle 40 msg/s each, 400 msg/s together. The backlog grows by 100 msg/s, which is 360,000 messages in an hour.</p>
+<p>Getting rid of those 360k takes more than catching up, because new messages keep coming at 500/s. With 15 consumers you handle 600/s, so the line shrinks by only 100/s, and it takes another hour to empty it.</p>
+<p>Two metrics tell you how the queue feels. <strong>Queue depth</strong> tells you the volume, and the <strong>age of the oldest message</strong> tells you how late your users' work is. A depth of 10,000 is fine if the consumers do 5,000/s. A message that has been waiting for 45 minutes is bad news at any depth.</p>
+<blockquote>💡 Real world: KEDA autoscales Kubernetes consumers on queue depth (SQS ApproximateNumberOfMessages, RabbitMQ queue length, Kafka consumer lag) — the right signal, much better than CPU for workers.</blockquote>
+<p>So work waits in line until a worker takes it. But when may the queue forget the message? That is where our second receipt begins.</p>`,
+        he: `<p><strong>Message queue</strong> מפריד בין מי שיוצר עבודה, ה-<strong>producers</strong>, לבין מי שמבצע אותה, ה-<strong>consumers</strong>. כל הודעה מגיעה ל-consumer <em>אחד</em> מתוך מאגר. לזה קוראים <strong>competing consumers</strong>, והתכונה היפה כאן היא שכשמוסיפים workers מקבלים יותר throughput.</p>
+<p>כשהעבודה מגיעה מהר יותר ממה שמבצעים אותה, התור מתארך. לתור הזה קוראים <strong>backlog</strong>, או עומק התור. נניח ש-producers שולחים 500 הודעות לשנייה, ויש לך 10 consumers שכל אחד מטפל ב-40 לשנייה, כלומר 400 ביחד. ה-backlog גדל ב-100 לשנייה, שהם 360,000 הודעות בשעה.</p>
+<p>כדי להיפטר מה-360k האלה לא מספיק להדביק את הקצב, כי הודעות חדשות ממשיכות להגיע ב-500 לשנייה. עם 15 consumers מטפלים ב-600 לשנייה, כך שהתור מתקצר רק ב-100 לשנייה, ולוקח עוד שעה לרוקן אותו.</p>
+<p>שתי מטריקות מספרות מה מצב התור. ה-<strong>queue depth</strong> מספר על הנפח, ו<strong>גיל ההודעה הכי ישנה</strong> מספר כמה העבודה של המשתמשים מאחרת. עומק של 10,000 הוא בסדר גמור אם ה-consumers עושים 5,000 לשנייה. הודעה שמחכה כבר 45 דקות היא חדשות רעות בכל עומק.</p>
+<blockquote>💡 מהשטח: KEDA עושה autoscaling ל-consumers ב-Kubernetes לפי עומק התור (ApproximateNumberOfMessages של SQS, אורך תור ב-RabbitMQ, consumer lag ב-Kafka) — הסיגנל הנכון, הרבה יותר טוב מ-CPU ל-workers.</blockquote>
+<p>אז העבודה מחכה בתור עד ש-worker לוקח אותה. אבל מתי מותר ל-queue לשכוח את ההודעה? כאן מתחילה הקבלה השנייה שלנו.</p>`
       }
     },
     {
-      h: { en: "Acks and visibility timeout", he: "Acks ו-visibility timeout" },
+      h: { en: "When may the queue forget a message?", he: "מתי מותר ל-queue לשכוח הודעה?" },
       body: {
-        en: `<p>How does a queue know a message was processed? The consumer <strong>acknowledges (ack)</strong> it <em>after</em> doing the work. Until then, the message is "in flight".</p>
-<ul>
-<li><strong>SQS</strong>: on receive, the message becomes invisible for the <strong>visibility timeout</strong> (default 30 s). Call <code>DeleteMessage</code> to ack. If you don't within the timeout (crash, slow job), it reappears for another consumer.</li>
-<li><strong>RabbitMQ</strong>: manual <code>basic.ack</code>; if the consumer's channel/connection dies, unacked messages are requeued. <code>basic.nack(requeue=false)</code> rejects to a dead-letter exchange.</li>
-</ul>
+        en: `<p>If the queue deleted a message the moment it was handed out, a crash of the worker would lose it. So the queue waits for a confirmation. The consumer sends an <strong>ack</strong> (acknowledgement) <em>after</em> it has done the work, and until then the message is "in flight". The two popular systems handle the waiting differently.</p>
+<p>In <strong>SQS</strong>, a message that was received becomes invisible to the others for the length of the <strong>visibility timeout</strong>, 30 s by default. The ack is a call to <code>DeleteMessage</code>. If it doesn't arrive in time, because the worker crashed or was simply slow, the message shows up again for another consumer.</p>
+<p>In <strong>RabbitMQ</strong>, there is no clock like that. The consumer sends <code>basic.ack</code>, and if its channel or connection dies first, the unacked messages return to the queue. To reject a message for good and send it to a dead-letter exchange, it calls <code>basic.nack(requeue=false)</code>.</p>
+<p>Here is a worker for SQS. Pay attention to the order of the last two lines:</p>
 <pre># Python + boto3 (SQS)
 msgs = sqs.receive_message(QueueUrl=Q, MaxNumberOfMessages=10,
                            WaitTimeSeconds=20,          # long polling
@@ -619,12 +724,13 @@ msgs = sqs.receive_message(QueueUrl=Q, MaxNumberOfMessages=10,
 for m in msgs.get("Messages", []):
     process(m["Body"])                                  # do the work FIRST
     sqs.delete_message(QueueUrl=Q, ReceiptHandle=m["ReceiptHandle"])  # then ack</pre>
-<blockquote>⚠️ Production tip: Set the visibility timeout comfortably above your worst-case processing time (AWS recommends 6x the function timeout for Lambda triggers). Too short and slow jobs get processed twice in parallel; too long and crashed work sits invisible for ages. For long jobs, extend it with ChangeMessageVisibility as a heartbeat.</blockquote>`,
-        he: `<p>איך ה-queue יודע שהודעה עובדה? ה-consumer עושה לה <strong>ack</strong> <em>אחרי</em> שסיים את העבודה. עד אז ההודעה "in flight".</p>
-<ul>
-<li><strong>SQS</strong>: ברגע הקבלה ההודעה הופכת לבלתי נראית למשך ה-<strong>visibility timeout</strong> (ברירת מחדל 30 שניות). קוראים ל-<code>DeleteMessage</code> בתור ack. אם לא עשית את זה בזמן (קריסה, job איטי) — היא חוזרת ל-consumer אחר.</li>
-<li><strong>RabbitMQ</strong>: <code>basic.ack</code> ידני; אם ה-channel/connection של ה-consumer מת, הודעות בלי ack חוזרות לתור. <code>basic.nack(requeue=false)</code> דוחה אותן ל-dead-letter exchange.</li>
-</ul>
+<p>First the work, then the ack. Now imagine that <code>process</code> charges the card, and one line later the machine is turned off. The delete never happens. After 120 seconds the message becomes visible, another worker takes it and charges the card again. That is our customer's second email.</p>
+<blockquote>⚠️ Production tip: Set the visibility timeout comfortably above your worst-case processing time (AWS recommends 6x the function timeout for Lambda triggers). Too short and slow jobs get processed twice in parallel; too long and crashed work sits invisible for ages. For long jobs, extend it with ChangeMessageVisibility as a heartbeat.</blockquote>
+<p>Could we avoid the whole problem by sending the ack first? Let's check.</p>`,
+        he: `<p>אם ה-queue היה מוחק הודעה ברגע שהוא מסר אותה, קריסה של ה-worker הייתה מאבדת אותה. לכן ה-queue מחכה לאישור. ה-consumer שולח <strong>ack</strong> <em>אחרי</em> שסיים את העבודה, ועד אז ההודעה נמצאת במצב "in flight". שתי המערכות הנפוצות מטפלות בהמתנה הזו אחרת.</p>
+<p>ב-<strong>SQS</strong>, הודעה שהתקבלה הופכת לבלתי נראית לאחרים למשך ה-<strong>visibility timeout</strong>, שהוא 30 שניות כברירת מחדל. ה-ack הוא קריאה ל-<code>DeleteMessage</code>. אם היא לא מגיעה בזמן, כי ה-worker קרס או סתם היה איטי, ההודעה מופיעה שוב אצל consumer אחר.</p>
+<p>ב-<strong>RabbitMQ</strong> אין שעון כזה. ה-consumer שולח <code>basic.ack</code>, ואם ה-channel או ה-connection שלו מתים קודם, ההודעות שלא קיבלו ack חוזרות לתור. כדי לדחות הודעה סופית ולשלוח אותה ל-dead-letter exchange, הוא קורא ל-<code>basic.nack(requeue=false)</code>.</p>
+<p>הנה worker ל-SQS. שים לב לסדר של שתי השורות האחרונות:</p>
 <pre># Python + boto3 (SQS)
 msgs = sqs.receive_message(QueueUrl=Q, MaxNumberOfMessages=10,
                            WaitTimeSeconds=20,          # long polling
@@ -632,74 +738,78 @@ msgs = sqs.receive_message(QueueUrl=Q, MaxNumberOfMessages=10,
 for m in msgs.get("Messages", []):
     process(m["Body"])                                  # do the work FIRST
     sqs.delete_message(QueueUrl=Q, ReceiptHandle=m["ReceiptHandle"])  # then ack</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הגדר visibility timeout עם מרווח נוח מעל זמן העיבוד הגרוע ביותר (AWS ממליצים על פי 6 מה-timeout של הפונקציה כשמחברים ל-Lambda). קצר מדי — jobs איטיים יעובדו פעמיים במקביל; ארוך מדי — עבודה שקרסה תשב בלתי נראית המון זמן. ל-jobs ארוכים, מאריכים עם ChangeMessageVisibility בתור heartbeat.</blockquote>`
+<p>קודם העבודה, אחר כך ה-ack. עכשיו דמיין ש-<code>process</code> מחייב את הכרטיס, ושורה אחת אחר כך המכונה נכבית. המחיקה לא קורית. אחרי 120 שניות ההודעה שוב נראית, worker אחר לוקח אותה ומחייב את הכרטיס שוב. זה המייל השני של הלקוחה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר visibility timeout עם מרווח נוח מעל זמן העיבוד הגרוע ביותר (AWS ממליצים על פי 6 מה-timeout של הפונקציה כשמחברים ל-Lambda). קצר מדי — jobs איטיים יעובדו פעמיים במקביל; ארוך מדי — עבודה שקרסה תשב בלתי נראית המון זמן. ל-jobs ארוכים, מאריכים עם ChangeMessageVisibility בתור heartbeat.</blockquote>
+<p>אולי אפשר להימנע מכל הבעיה אם שולחים את ה-ack קודם? בוא נבדוק.</p>`
       }
     },
     {
-      h: { en: "At-most-once, at-least-once, exactly-once", he: "At-most-once, at-least-once, exactly-once" },
+      h: { en: "Lost once or done twice: pick one", he: "לאבד פעם אחת או לבצע פעמיים: צריך לבחור" },
       body: {
-        en: `<ul>
-<li><strong>At-most-once</strong>: ack <em>before</em> processing (or fire-and-forget). Crash mid-work = message lost. OK for metrics samples, not for payments.</li>
-<li><strong>At-least-once</strong>: ack <em>after</em> processing. Crash after work but before ack = message redelivered = processed twice. This is the default of SQS standard, RabbitMQ with manual acks, Kafka with commit-after-process, Pub/Sub.</li>
-<li><strong>Exactly-once</strong>: end-to-end, across arbitrary side effects (sending an email, charging a card), it's impossible in general — the Two Generals problem bites. What systems offer is <em>exactly-once processing within their boundary</em>: Kafka transactions (read-process-write to Kafka atomically), SQS FIFO's 5-minute deduplication window.</li>
-</ul>
-<p>The practical recipe everyone converges on: <strong>at-least-once delivery + idempotent consumer = effectively-once</strong>.</p>
-<blockquote>💡 Real world: When a vendor says "exactly-once", read the fine print: it's almost always "within our system" or "within a dedup window". Your Stripe call or email send still needs an idempotency key.</blockquote>`,
-        he: `<ul>
-<li><strong>At-most-once</strong>: ack <em>לפני</em> העיבוד (או fire-and-forget). קריסה באמצע = ההודעה אבדה. בסדר לדגימות של מטריקות, לא לתשלומים.</li>
-<li><strong>At-least-once</strong>: ack <em>אחרי</em> העיבוד. קריסה אחרי העבודה אבל לפני ה-ack = ההודעה נמסרת שוב = מעובדת פעמיים. זו ברירת המחדל של SQS standard, RabbitMQ עם manual acks, Kafka עם commit אחרי עיבוד, Pub/Sub.</li>
-<li><strong>Exactly-once</strong>: מקצה לקצה, כולל side effects שרירותיים (שליחת מייל, חיוב כרטיס), זה בלתי אפשרי באופן כללי — בעיית שני הגנרלים נושכת. מה שמערכות מציעות זה <em>exactly-once processing בתוך הגבולות שלהן</em>: Kafka transactions (קריאה-עיבוד-כתיבה ל-Kafka באופן אטומי), חלון ה-deduplication של 5 דקות ב-SQS FIFO.</li>
-</ul>
-<p>המתכון המעשי שכולם מגיעים אליו: <strong>at-least-once delivery + consumer אידמפוטנטי = effectively-once</strong>.</p>
-<blockquote>💡 מהשטח: כשספק אומר "exactly-once", קרא את האותיות הקטנות: כמעט תמיד זה "בתוך המערכת שלנו" או "בתוך חלון dedup". הקריאה ל-Stripe או שליחת המייל שלך עדיין צריכים idempotency key.</blockquote>`
+        en: `<p>Suppose the worker sends the ack <em>before</em> it starts. If it crashes in the middle, the queue has already forgotten the message, and the work is lost. This is <strong>at-most-once</strong> delivery. It's fine for a sample of a metric and terrible for a payment.</p>
+<p>With the ack <em>after</em> the work, a crash in between brings the message back, and it is processed twice. This is <strong>at-least-once</strong>, and it is what you get from SQS standard, from RabbitMQ with manual acks, from Kafka when you commit after processing, and from Pub/Sub.</p>
+<p>What everybody really wants is <strong>exactly-once</strong>. Across any side effect, such as sending an email or charging a card, that is impossible in general. The worker and the queue can never be completely sure that they agree about what happened, a puzzle known as the Two Generals problem. What some systems do offer is exactly-once processing <em>inside their own borders</em>. Kafka transactions read, process and write back to Kafka as one atomic step, and SQS FIFO drops duplicates within a 5-minute window.</p>
+<p>Since losing work is usually worse than repeating it, almost everyone arrives at the same recipe: <strong>at-least-once delivery + an idempotent consumer = effectively-once</strong>.</p>
+<blockquote>💡 Real world: When a vendor says "exactly-once", read the fine print: it's almost always "within our system" or "within a dedup window". Your Stripe call or email send still needs an idempotency key.</blockquote>
+<p>The first half of the recipe comes with the queue. The second half is ours to write.</p>`,
+        he: `<p>נניח שה-worker שולח את ה-ack <em>לפני</em> שהוא מתחיל. אם הוא קורס באמצע, ה-queue כבר שכח את ההודעה, והעבודה אבדה. זה <strong>at-most-once</strong>. לדגימה של מטריקה זה בסדר, לתשלום זה נורא.</p>
+<p>כשה-ack נשלח <em>אחרי</em> העבודה, קריסה באמצע מחזירה את ההודעה, והיא מעובדת פעמיים. זה <strong>at-least-once</strong>, וזה מה שמקבלים מ-SQS standard, מ-RabbitMQ עם manual acks, מ-Kafka כשעושים commit אחרי העיבוד, ומ-Pub/Sub.</p>
+<p>מה שכולם רוצים באמת הוא <strong>exactly-once</strong>. כשיש side effects כלשהם, כמו שליחת מייל או חיוב כרטיס, זה בלתי אפשרי באופן כללי. ה-worker וה-queue אף פעם לא יכולים להיות בטוחים לגמרי שהם מסכימים על מה שקרה, חידה שמוכרת בשם "בעיית שני הגנרלים". מה שחלק מהמערכות כן מציעות הוא exactly-once processing <em>בתוך הגבולות שלהן</em>. Kafka transactions קוראות, מעבדות וכותבות בחזרה ל-Kafka כצעד אטומי אחד, ו-SQS FIFO מסנן כפילויות בתוך חלון של 5 דקות.</p>
+<p>לאבד עבודה גרוע בדרך כלל מלחזור עליה, ולכן כמעט כולם מגיעים לאותו מתכון: <strong>at-least-once delivery + consumer אידמפוטנטי = effectively-once</strong>.</p>
+<blockquote>💡 מהשטח: כשספק אומר "exactly-once", קרא את האותיות הקטנות: כמעט תמיד זה "בתוך המערכת שלנו" או "בתוך חלון dedup". הקריאה ל-Stripe או שליחת המייל שלך עדיין צריכים idempotency key.</blockquote>
+<p>החצי הראשון של המתכון מגיע עם ה-queue. את החצי השני אנחנו צריכים לכתוב.</p>`
       }
     },
     {
-      h: { en: "Idempotent consumers", he: "Consumers אידמפוטנטיים" },
+      h: { en: "A consumer that doesn't mind duplicates", he: "consumer שלא מתרגש מכפילויות" },
       body: {
-        en: `<p>An operation is <strong>idempotent</strong> if doing it twice has the same effect as doing it once. <code>SET balance = 100</code> is idempotent; <code>balance = balance + 10</code> is not. Techniques:</p>
-<ul>
-<li><strong>Processed-messages table</strong>: insert the message ID in the same DB transaction as the business change; a unique constraint rejects duplicates.</li>
-<li><strong>Natural idempotency</strong>: upserts, "set status = SHIPPED where status = PAID" (conditional updates), PUT semantics.</li>
-<li><strong>Downstream idempotency keys</strong>: pass a stable key (e.g. the message ID) to Stripe/your payment provider so the second charge returns the first result.</li>
-</ul>
+        en: `<p>An operation is <strong>idempotent</strong> if doing it twice leaves the world as if you did it once. <code>SET balance = 100</code> is idempotent. <code>balance = balance + 10</code> is not, and that small difference is the whole story of the double charge.</p>
+<p>Sometimes the operation can be written in an idempotent way from the start. An upsert is one example, and so is a conditional update, "set status = SHIPPED where status = PAID". The second copy finds that the status is already SHIPPED and changes nothing. PUT in HTTP follows the same idea.</p>
+<p>When that isn't possible, remember what you've done. Keep a table of processed messages, and insert the message ID in the same transaction as the business change:</p>
 <pre>BEGIN;
 INSERT INTO processed_messages(message_id) VALUES ('evt-91c2');  -- PK: dupes fail here
 UPDATE accounts SET balance = balance + 10 WHERE id = 42;
 COMMIT;
 -- duplicate delivery -&gt; unique violation -&gt; rollback -&gt; just ack it</pre>
-<blockquote>⚠️ Production tip: The dedup check and the side effect must be atomic. "Check Redis, then process, then write Redis" has a race window where two consumers both pass the check.</blockquote>`,
-        he: `<p>פעולה היא <strong>אידמפוטנטית</strong> אם לבצע אותה פעמיים זה כמו לבצע אותה פעם אחת. <code>SET balance = 100</code> אידמפוטנטי; <code>balance = balance + 10</code> לא. טכניקות:</p>
-<ul>
-<li><strong>טבלת processed-messages</strong>: מכניסים את ה-message ID באותה טרנזקציה של השינוי העסקי; unique constraint דוחה כפילויות.</li>
-<li><strong>אידמפוטנטיות טבעית</strong>: upserts, "set status = SHIPPED where status = PAID" (עדכונים מותנים), סמנטיקה של PUT.</li>
-<li><strong>Idempotency keys כלפי downstream</strong>: מעבירים מפתח יציב (למשל ה-message ID) ל-Stripe/ספק התשלום כך שחיוב שני יחזיר את התוצאה של הראשון.</li>
-</ul>
+<p>The first delivery inserts the ID and updates the balance. The second fails on the primary key, the transaction rolls back, and the consumer simply acks the message, because the work was done long ago.</p>
+<p>And what about work that happens outside your database, such as a charge at Stripe? There you pass a stable key, for example the message ID, as an <strong>idempotency key</strong>. The provider recognizes the second request and returns the result of the first instead of charging again.</p>
+<blockquote>⚠️ Production tip: The dedup check and the side effect must be atomic. "Check Redis, then process, then write Redis" has a race window where two consumers both pass the check.</blockquote>
+<p>Our customer would now get one charge. There is still one kind of message that this consumer can't handle: the kind that nobody can.</p>`,
+        he: `<p>פעולה היא <strong>אידמפוטנטית</strong> אם לבצע אותה פעמיים משאיר את העולם כאילו ביצעת אותה פעם אחת. <code>SET balance = 100</code> היא אידמפוטנטית. <code>balance = balance + 10</code> לא, וההבדל הקטן הזה הוא כל הסיפור של החיוב הכפול.</p>
+<p>לפעמים אפשר לכתוב את הפעולה כאידמפוטנטית מלכתחילה. upsert הוא דוגמה אחת, וגם עדכון מותנה, "set status = SHIPPED where status = PAID". העותק השני מגלה שהסטטוס כבר SHIPPED ולא משנה כלום. גם PUT ב-HTTP בנוי על אותו רעיון.</p>
+<p>כשזה לא אפשרי, זוכרים מה כבר עשינו. מחזיקים טבלה של הודעות שעובדו, ומכניסים אליה את ה-message ID באותה טרנזקציה של השינוי העסקי:</p>
 <pre>BEGIN;
 INSERT INTO processed_messages(message_id) VALUES ('evt-91c2');  -- PK: dupes fail here
 UPDATE accounts SET balance = balance + 10 WHERE id = 42;
 COMMIT;
 -- duplicate delivery -&gt; unique violation -&gt; rollback -&gt; just ack it</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הבדיקה של ה-dedup וה-side effect חייבים להיות אטומיים. "בודקים ב-Redis, מעבדים, כותבים ל-Redis" משאיר חלון של race שבו שני consumers עוברים את הבדיקה.</blockquote>`
+<p>המסירה הראשונה מכניסה את ה-ID ומעדכנת את היתרה. השנייה נכשלת על ה-primary key, הטרנזקציה מתבטלת, וה-consumer פשוט שולח ack, כי העבודה נעשתה מזמן.</p>
+<p>ומה עם עבודה שקורית מחוץ ל-database שלך, כמו חיוב ב-Stripe? שם מעבירים מפתח יציב, למשל ה-message ID, בתור <strong>idempotency key</strong>. הספק מזהה את הבקשה השנייה ומחזיר את התוצאה של הראשונה במקום לחייב שוב.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הבדיקה של ה-dedup וה-side effect חייבים להיות אטומיים. "בודקים ב-Redis, מעבדים, כותבים ל-Redis" משאיר חלון של race שבו שני consumers עוברים את הבדיקה.</blockquote>
+<p>הלקוחה שלנו הייתה מקבלת עכשיו חיוב אחד. נשאר סוג אחד של הודעות שה-consumer הזה לא יודע לטפל בו: הודעות שאף אחד לא יכול לטפל בהן.</p>`
       }
     },
     {
-      h: { en: "DLQs, poison messages and backpressure", he: "DLQs, הודעות רעל ו-backpressure" },
+      h: { en: "Messages that always fail, and queues that never end", he: "הודעות שתמיד נכשלות, ותורים שלא נגמרים" },
       body: {
-        en: `<p>A <strong>poison message</strong> always fails (malformed JSON, references a deleted user, triggers a bug). With at-least-once, it's redelivered forever, burning CPU and — in ordered queues — blocking everything behind it. Solution: a <strong>dead-letter queue (DLQ)</strong>. After N failed attempts, move it aside.</p>
+        en: `<p>A <strong>poison message</strong> fails every time. Its JSON is malformed, it refers to a user who was deleted, or it triggers a bug. With at-least-once delivery it comes back forever, burning CPU, and in an ordered queue it also blocks everything behind it.</p>
+<p>The way out is a <strong>dead-letter queue (DLQ)</strong>: after N failed attempts, the message is moved aside. In SQS it's one setting on the main queue:</p>
 <pre># SQS redrive policy: after 5 receives, move to DLQ
 aws sqs set-queue-attributes --queue-url $Q --attributes '{
   "RedrivePolicy": "{\\"deadLetterTargetArn\\":\\"arn:aws:sqs:eu-west-1:123456789012:orders-dlq\\",\\"maxReceiveCount\\":\\"5\\"}"}'</pre>
-<p>A DLQ without an alarm is a black hole. Alert on DLQ depth &gt; 0, inspect, fix the bug, then <em>redrive</em> messages back.</p>
-<p><strong>Backpressure</strong> is how a system says "slow down" instead of falling over. Queues absorb bursts (backlog grows, producers don't care) — but unbounded queues just move the problem to memory or disk. Options: bounded queues that reject/block producers (RabbitMQ <code>x-max-length</code>, flow control), consumer prefetch limits (<code>basic.qos prefetch=20</code>), and rate-limited producers.</p>
-<blockquote>⚠️ Production tip: Retry transient errors with backoff (or a delay queue) but send non-retryable errors (validation failures) straight to the DLQ — retrying a 400 five times just delays the inevitable.</blockquote>`,
-        he: `<p><strong>Poison message</strong> נכשלת תמיד (JSON פגום, מפנה למשתמש שנמחק, מפעילה באג). עם at-least-once היא נמסרת שוב ושוב לנצח, שורפת CPU ו — בתורים עם סדר — חוסמת את כל מה שמאחוריה. הפתרון: <strong>dead-letter queue (DLQ)</strong>. אחרי N ניסיונות כושלים, מזיזים אותה הצידה.</p>
+<p>After 5 receives without a delete, the message goes to <code>orders-dlq</code> and the rest of the traffic flows again. But a DLQ without an alarm is a black hole, so alert when its depth is above 0. Inspect the message, fix the bug, and then <em>redrive</em> the messages back to the main queue.</p>
+<p>The opposite problem is too much healthy work. A queue absorbs a burst nicely, and the producers don't feel it. If the burst never ends, an unbounded queue only moves the problem to memory or disk. <strong>Backpressure</strong> is a system's way of saying "slow down" before it falls over. You can limit the length of the queue, so that producers are rejected or blocked (<code>x-max-length</code> in RabbitMQ, or flow control). You can limit how many messages a consumer holds at once (<code>basic.qos prefetch=20</code>), and you can rate-limit the producers themselves.</p>
+<blockquote>⚠️ Production tip: Retry transient errors with backoff (or a delay queue) but send non-retryable errors (validation failures) straight to the DLQ — retrying a 400 five times just delays the inevitable.</blockquote>
+<p>Back to the customer with two receipts. The queue was right to deliver the message again, and it will do so in the future too. What to remember: do the work and then ack, expect every message twice, and give the hopeless ones a DLQ with an alarm. The next question is which queue to use, and <a href="#/lesson/arch-brokers">the lesson on message brokers</a> compares them. For retries with backoff, continue to <a href="#/lesson/arch-resilience">resilience patterns</a>.</p>`,
+        he: `<p><strong>Poison message</strong> היא הודעה שנכשלת בכל פעם. ה-JSON שלה פגום, היא מפנה למשתמש שנמחק, או שהיא מפעילה באג. עם at-least-once היא חוזרת לנצח ושורפת CPU, ובתור עם סדר היא גם חוסמת את כל מה שמאחוריה.</p>
+<p>הפתרון הוא <strong>dead-letter queue (DLQ)</strong>: אחרי N ניסיונות כושלים מזיזים את ההודעה הצידה. ב-SQS זו הגדרה אחת על התור הראשי:</p>
 <pre># SQS redrive policy: after 5 receives, move to DLQ
 aws sqs set-queue-attributes --queue-url $Q --attributes '{
   "RedrivePolicy": "{\\"deadLetterTargetArn\\":\\"arn:aws:sqs:eu-west-1:123456789012:orders-dlq\\",\\"maxReceiveCount\\":\\"5\\"}"}'</pre>
-<p>DLQ בלי התראה זה חור שחור. מתריעים כשעומק ה-DLQ &gt; 0, בודקים, מתקנים את הבאג, ואז עושים <em>redrive</em> להודעות בחזרה.</p>
-<p><strong>Backpressure</strong> זו הדרך של מערכת להגיד "תאטו" במקום לקרוס. Queues סופגים פרצי עומס (ה-backlog גדל, ל-producers לא אכפת) — אבל queues בלי גבול רק מזיזים את הבעיה לזיכרון או לדיסק. אפשרויות: queues חסומים שדוחים/חוסמים producers (<code>x-max-length</code> ב-RabbitMQ, flow control), הגבלת prefetch ל-consumer (<code>basic.qos prefetch=20</code>), ו-producers עם rate limit.</p>
-<blockquote>⚠️ טיפ לפרודקשן: retry לשגיאות זמניות עם backoff (או delay queue), אבל שגיאות שלא שווה לנסות שוב (validation) — ישר ל-DLQ. לנסות 400 חמש פעמים רק דוחה את הבלתי נמנע.</blockquote>`
+<p>אחרי 5 קבלות בלי מחיקה ההודעה עוברת ל-<code>orders-dlq</code>, ושאר התעבורה שוב זורמת. אבל DLQ בלי התראה הוא חור שחור, ולכן מתריעים כשהעומק שלו מעל 0. בודקים את ההודעה, מתקנים את הבאג, ואז עושים <em>redrive</em> ומחזירים את ההודעות לתור הראשי.</p>
+<p>הבעיה ההפוכה היא יותר מדי עבודה תקינה. queue סופג פרץ של עומס יפה, וה-producers לא מרגישים אותו. אבל אם הפרץ לא נגמר, תור בלי גבול רק מזיז את הבעיה לזיכרון או לדיסק. <strong>Backpressure</strong> היא הדרך של מערכת להגיד "תאטו" לפני שהיא קורסת. אפשר להגביל את אורך התור, כך ש-producers נדחים או נחסמים (<code>x-max-length</code> ב-RabbitMQ, או flow control). אפשר להגביל כמה הודעות consumer מחזיק בבת אחת (<code>basic.qos prefetch=20</code>), ואפשר לשים rate limit על ה-producers עצמם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: retry לשגיאות זמניות עם backoff (או delay queue), אבל שגיאות שלא שווה לנסות שוב (validation) — ישר ל-DLQ. לנסות 400 חמש פעמים רק דוחה את הבלתי נמנע.</blockquote>
+<p>נחזור ללקוחה עם שתי הקבלות. ה-queue צדק כשהוא מסר את ההודעה שוב, והוא יעשה את זה גם בעתיד. מה לזכור: קודם עובדים ואחר כך שולחים ack, מצפים לכל הודעה פעמיים, ולהודעות חסרות התקווה נותנים DLQ עם התראה. השאלה הבאה היא באיזה queue לבחור, ו<a href="#/lesson/arch-brokers">השיעור על message brokers</a> משווה ביניהם. על retries עם backoff תקרא ב<a href="#/lesson/arch-resilience">שיעור על תבניות resilience</a>.</p>`
       }
     }
   ],
@@ -794,11 +904,17 @@ INFRA.lessons.push({
   order: 5,
   icon: "📡",
   level: 3,
-  minutes: 13,
+  minutes: 16,
   title: { en: "Message Brokers: RabbitMQ, Kafka & Cloud", he: "Message Brokers: RabbitMQ, Kafka והענן" },
   tldr: {
     en: "RabbitMQ is a smart post office that routes and deletes messages; Kafka is an append-only log you replay by offset; cloud services (SQS/SNS, Pub/Sub, Service Bus) trade knobs for zero ops.",
     he: "RabbitMQ הוא סניף דואר חכם שמנתב ומוחק הודעות; Kafka הוא log של append-only שמנגנים מחדש לפי offset; שירותי הענן (SQS/SNS, Pub/Sub, Service Bus) מוותרים על כפתורים בתמורה לאפס תפעול."
+  },
+  intro: {
+    en: `<p>A new analytics team joins the company and asks for something small: "We'd like all the order events from last week, so we can test our model." You go to look for them. The events passed through RabbitMQ, the billing service read them, and they are gone. Nobody deleted them by mistake. That's how it works.</p>
+<p>A colleague says, "If we had used Kafka, they'd still be there." Is that a reason to move everything to Kafka? In this lesson we'll look at the three basic shapes of messaging, see how RabbitMQ and Kafka work inside, and end with a table that helps you choose, including the cloud services that you don't have to run.</p>`,
+    he: `<p>צוות analytics חדש מצטרף לחברה ומבקש משהו קטן: "אפשר לקבל את כל ה-events של ההזמנות מהשבוע שעבר, כדי לבדוק את המודל שלנו?" אתה הולך לחפש אותם. ה-events עברו דרך RabbitMQ, שירות ה-billing קרא אותם, והם אינם. אף אחד לא מחק אותם בטעות. ככה זה עובד.</p>
+<p>קולגה אומר: "אם היינו משתמשים ב-Kafka, הם עדיין היו שם". זו סיבה להעביר את הכול ל-Kafka? בשיעור הזה נכיר את שלוש הצורות הבסיסיות של messaging, נראה איך RabbitMQ ו-Kafka בנויים מבפנים, ונסיים בטבלה שעוזרת לבחור, כולל שירותי הענן שלא צריך להריץ לבד.</p>`
   },
   analogy: {
     en: "RabbitMQ is a post office: letters arrive, sorting clerks (exchanges) route them into mailboxes (queues) by address rules, and once you pick up your letter it's gone. Kafka is a newspaper archive: every edition is printed once and kept for weeks; each reader keeps a bookmark (offset) and can re-read from any day. SQS is a self-service locker you rent from Amazon — you don't care who runs the building.",
@@ -806,88 +922,97 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Three shapes: queue, pub/sub, stream", he: "שלוש צורות: queue, pub/sub, stream" },
+      h: { en: "A to-do list, an announcement and a history book", he: "רשימת משימות, הכרזה וספר היסטוריה" },
       body: {
-        en: `<ul>
-<li><strong>Queue (point-to-point)</strong>: each message goes to <em>one</em> consumer among competitors, then is deleted. Use for distributing work: "resize this image". (SQS, RabbitMQ queue, Service Bus queue.)</li>
-<li><strong>Pub/Sub (fan-out)</strong>: each message goes to <em>every</em> subscriber. Use for events many parties care about: "OrderPlaced" → email, analytics, inventory. (SNS, RabbitMQ fanout/topic exchange, Google Pub/Sub, Service Bus topics.)</li>
-<li><strong>Stream (log)</strong>: messages are appended to a durable, ordered log and <em>retained</em> regardless of who read them. Each consumer group tracks its own position and can rewind. Use for event-driven backbones, replay, CDC, analytics pipelines. (Kafka, Kinesis, Event Hubs, Redpanda, Pulsar.)</li>
-</ul>
-<p>The key mental difference: a queue is a <strong>to-do list</strong> (done items disappear); a log is a <strong>history book</strong> (nothing disappears until retention expires).</p>
-<blockquote>💡 Real world: The classic AWS combo is SNS topic → multiple SQS queues ("fan-out"). Each service gets its own durable queue with its own retries and DLQ, while the publisher sends once.</blockquote>`,
-        he: `<ul>
-<li><strong>Queue (point-to-point)</strong>: כל הודעה הולכת ל-consumer <em>אחד</em> מבין המתחרים ואז נמחקת. משמש לחלוקת עבודה: "תעשה resize לתמונה הזו". (SQS, queue ב-RabbitMQ, queue ב-Service Bus.)</li>
-<li><strong>Pub/Sub (fan-out)</strong>: כל הודעה הולכת ל<em>כל</em> המנויים. משמש ל-events שהרבה גורמים צריכים: "OrderPlaced" ← מייל, analytics, מלאי. (SNS, fanout/topic exchange ב-RabbitMQ, Google Pub/Sub, topics ב-Service Bus.)</li>
-<li><strong>Stream (log)</strong>: הודעות נכתבות ל-log עמיד וממוין ו<em>נשמרות</em> לא משנה מי קרא אותן. כל consumer group עוקב אחרי המיקום שלו ויכול לחזור אחורה. משמש לשדרת events, replay, CDC, pipelines של analytics. (Kafka, Kinesis, Event Hubs, Redpanda, Pulsar.)</li>
-</ul>
-<p>ההבדל המנטלי החשוב: queue הוא <strong>רשימת משימות</strong> (מה שבוצע נמחק); log הוא <strong>ספר היסטוריה</strong> (שום דבר לא נמחק עד שה-retention פג).</p>
-<blockquote>💡 מהשטח: הקומבו הקלאסי ב-AWS הוא SNS topic ← כמה SQS queues ("fan-out"). כל service מקבל queue עמיד משלו עם retries ו-DLQ משלו, וה-publisher שולח פעם אחת.</blockquote>`
+        en: `<p>The word "messaging" covers three different needs, so let's separate them first.</p>
+<p>A <strong>queue</strong> (point-to-point) is for handing out work. "Resize this image" should be done by <em>one</em> worker, and then the message is deleted. SQS, a RabbitMQ queue and a Service Bus queue all work this way.</p>
+<p><strong>Pub/Sub</strong> (fan-out) is for announcing something. When <code>OrderPlaced</code> happens, email, analytics and inventory all want to know, so each message goes to <em>every</em> subscriber. Here you'll meet SNS, the fanout and topic exchanges of RabbitMQ, Google Pub/Sub and Service Bus topics.</p>
+<p>A <strong>stream</strong> is a durable, ordered log. Messages are appended to it and <em>stay</em>, whether somebody has read them or not. Each group of consumers remembers its own position and can go back. That suits an event backbone, replay, change data capture (CDC) and analytics pipelines. Kafka, Kinesis, Event Hubs, Redpanda and Pulsar belong to this family.</p>
+<p>The difference to remember: a queue is a <strong>to-do list</strong>, where finished items disappear. A log is a <strong>history book</strong>, where nothing disappears until its retention expires. Our analytics team is asking a to-do list for its history.</p>
+<p>The shapes can also be combined:</p>
+<blockquote>💡 Real world: The classic AWS combo is SNS topic → multiple SQS queues ("fan-out"). Each service gets its own durable queue with its own retries and DLQ, while the publisher sends once.</blockquote>
+<p>Let's open the two best-known brokers, starting with the to-do list.</p>`,
+        he: `<p>המילה "messaging" מכסה שלושה צרכים שונים, אז קודם נפריד ביניהם.</p>
+<p><strong>Queue</strong> (point-to-point) נועד לחלק עבודה. את "תעשה resize לתמונה הזו" צריך לבצע worker <em>אחד</em>, ואז ההודעה נמחקת. כך עובדים SQS, queue ב-RabbitMQ ו-queue ב-Service Bus.</p>
+<p><strong>Pub/Sub</strong> (fan-out) נועד להכריז על משהו. כשקורה <code>OrderPlaced</code>, גם המייל, גם ה-analytics וגם המלאי רוצים לדעת, ולכן כל הודעה מגיעה <em>לכל</em> המנויים. כאן תפגוש את SNS, את fanout exchange ואת topic exchange של RabbitMQ, את Google Pub/Sub ואת ה-topics של Service Bus.</p>
+<p><strong>Stream</strong> הוא log עמיד ומסודר. הודעות נוספות לסופו ו<em>נשארות</em>, בין שמישהו קרא אותן ובין שלא. כל קבוצת consumers זוכרת את המיקום שלה ויכולה לחזור אחורה. זה מתאים לשדרת events, ל-replay, ל-CDC (מעקב אחרי שינויים ב-database) ול-pipelines של analytics. למשפחה הזו שייכים Kafka, Kinesis, Event Hubs, Redpanda ו-Pulsar.</p>
+<p>ההבדל שכדאי לזכור: queue הוא <strong>רשימת משימות</strong>, ומה שבוצע נעלם ממנה. log הוא <strong>ספר היסטוריה</strong>, ושום דבר לא נעלם ממנו עד שה-retention נגמר. צוות ה-analytics שלנו מבקש מרשימת משימות את ההיסטוריה שלה.</p>
+<p>אפשר גם לשלב בין הצורות:</p>
+<blockquote>💡 מהשטח: הקומבו הקלאסי ב-AWS הוא SNS topic ← כמה SQS queues ("fan-out"). כל service מקבל queue עמיד משלו עם retries ו-DLQ משלו, וה-publisher שולח פעם אחת.</blockquote>
+<p>בוא נפתח את שני ה-brokers המוכרים ביותר, ונתחיל ברשימת המשימות.</p>`
       }
     },
     {
-      h: { en: "RabbitMQ: exchanges and routing", he: "RabbitMQ: exchanges ו-routing" },
+      h: { en: "RabbitMQ: a post office with sorting clerks", he: "RabbitMQ: סניף דואר עם פקידי מיון" },
       body: {
-        en: `<p>In RabbitMQ (AMQP 0-9-1), producers never publish to a queue directly — they publish to an <strong>exchange</strong> with a <strong>routing key</strong>. <strong>Bindings</strong> connect exchanges to queues.</p>
+        en: `<p>In RabbitMQ, which speaks AMQP 0-9-1, a producer never puts a message straight into a queue. It hands the message to an <strong>exchange</strong>, together with a <strong>routing key</strong> that works like an address on an envelope. Rules called <strong>bindings</strong> connect exchanges to queues and decide who gets a copy. The type of the exchange decides how the address is read:</p>
 <ul>
-<li><strong>direct</strong>: routing key must match the binding key exactly (<code>pdf.render</code>).</li>
-<li><strong>topic</strong>: wildcard patterns: <code>*</code> = one word, <code>#</code> = zero or more. Binding <code>order.*.eu</code> matches <code>order.created.eu</code>.</li>
-<li><strong>fanout</strong>: ignore the key, copy to every bound queue.</li>
-<li><strong>headers</strong>: match on message headers instead of the key.</li>
+<li><strong>direct</strong>: the routing key must be equal to the binding key, for example <code>pdf.render</code>.</li>
+<li><strong>topic</strong>: the binding is a pattern, where <code>*</code> stands for one word and <code>#</code> for zero or more. The binding <code>order.*.eu</code> catches <code>order.created.eu</code>.</li>
+<li><strong>fanout</strong>: the key is ignored, and every bound queue gets a copy.</li>
+<li><strong>headers</strong>: the match is done on message headers instead of the key.</li>
 </ul>
+<p>In the following example, the EU billing team wants every order event from Europe and nothing else. Three commands create the exchange, the queue and the rule between them:</p>
 <pre># bind a queue to all EU order events
 rabbitmqadmin declare exchange name=orders type=topic durable=true
 rabbitmqadmin declare queue name=eu-billing durable=true \\
   arguments='{"x-queue-type":"quorum","x-dead-letter-exchange":"dlx"}'
 rabbitmqadmin declare binding source=orders destination=eu-billing routing_key="order.*.eu"</pre>
-<p>Strengths: flexible routing, per-message acks, priorities, TTLs, low latency, great for task queues. Weaknesses: messages are deleted on ack (no replay — Streams add a log mode), throughput in the tens of thousands msg/s per queue rather than millions.</p>
-<blockquote>⚠️ Production tip: Use <strong>quorum queues</strong> (Raft-replicated) for anything you care about; classic mirrored queues were removed in RabbitMQ 4.0. And keep queues short — RabbitMQ is happiest when queues are near-empty.</blockquote>`,
-        he: `<p>ב-RabbitMQ (AMQP 0-9-1), producers אף פעם לא מפרסמים ישירות ל-queue — הם מפרסמים ל-<strong>exchange</strong> עם <strong>routing key</strong>. <strong>Bindings</strong> מחברים exchanges ל-queues.</p>
+<p>From now on <code>order.created.eu</code> and <code>order.cancelled.eu</code> land in <code>eu-billing</code>, and an American order doesn't. The queue's arguments also ask for a replicated queue (<code>quorum</code>) and for a place to send failed messages (<code>dlx</code>).</p>
+<p>This flexibility is RabbitMQ's strength, together with an ack for each message, priorities, TTLs and low latency. It is great for task queues. The weaknesses come from the same design. A message is deleted when it is acked, so there is no replay, although RabbitMQ Streams add a log mode. And one queue handles tens of thousands of messages per second, not millions.</p>
+<blockquote>⚠️ Production tip: Use <strong>quorum queues</strong> (Raft-replicated) for anything you care about; classic mirrored queues were removed in RabbitMQ 4.0. And keep queues short — RabbitMQ is happiest when queues are near-empty.</blockquote>
+<p>That explains why last week's orders are gone. What would the history book have done?</p>`,
+        he: `<p>ב-RabbitMQ, שמדבר AMQP 0-9-1, ה-producer אף פעם לא שם הודעה ישר בתוך queue. הוא מוסר אותה ל-<strong>exchange</strong>, יחד עם <strong>routing key</strong> שעובד כמו כתובת על מעטפה. חוקים שנקראים <strong>bindings</strong> מחברים בין exchanges ל-queues וקובעים מי מקבל עותק. סוג ה-exchange קובע איך קוראים את הכתובת:</p>
 <ul>
-<li><strong>direct</strong>: ה-routing key חייב להתאים בדיוק ל-binding key (<code>pdf.render</code>).</li>
-<li><strong>topic</strong>: תבניות עם wildcards: <code>*</code> = מילה אחת, <code>#</code> = אפס או יותר. binding של <code>order.*.eu</code> תופס את <code>order.created.eu</code>.</li>
-<li><strong>fanout</strong>: מתעלם מה-key, מעתיק לכל queue מחובר.</li>
-<li><strong>headers</strong>: התאמה לפי headers של ההודעה במקום ה-key.</li>
+<li><strong>direct</strong>: ה-routing key חייב להיות זהה ל-binding key, למשל <code>pdf.render</code>.</li>
+<li><strong>topic</strong>: ה-binding הוא תבנית, שבה <code>*</code> מייצג מילה אחת ו-<code>#</code> מייצג אפס מילים או יותר. ה-binding <code>order.*.eu</code> תופס את <code>order.created.eu</code>.</li>
+<li><strong>fanout</strong>: מתעלמים מה-key, וכל queue מחובר מקבל עותק.</li>
+<li><strong>headers</strong>: ההתאמה נעשית לפי ה-headers של ההודעה ולא לפי ה-key.</li>
 </ul>
+<p>בדוגמה הבאה צוות ה-billing של EU רוצה את כל ה-events של הזמנות מאירופה, ושום דבר אחר. שלוש פקודות יוצרות את ה-exchange, את ה-queue ואת החוק שביניהם:</p>
 <pre># bind a queue to all EU order events
 rabbitmqadmin declare exchange name=orders type=topic durable=true
 rabbitmqadmin declare queue name=eu-billing durable=true \\
   arguments='{"x-queue-type":"quorum","x-dead-letter-exchange":"dlx"}'
 rabbitmqadmin declare binding source=orders destination=eu-billing routing_key="order.*.eu"</pre>
-<p>חוזקות: routing גמיש, ack לכל הודעה, priorities, TTLs, latency נמוך, מעולה ל-task queues. חולשות: הודעות נמחקות ב-ack (אין replay — Streams מוסיפים מצב log), throughput בעשרות אלפי הודעות לשנייה ל-queue ולא במיליונים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: השתמש ב-<strong>quorum queues</strong> (משוכפלים עם Raft) לכל דבר שחשוב לך; classic mirrored queues הוסרו ב-RabbitMQ 4.0. ושמור על queues קצרים — RabbitMQ הכי מאושר כשהתורים כמעט ריקים.</blockquote>`
+<p>מעכשיו <code>order.created.eu</code> ו-<code>order.cancelled.eu</code> נוחתים ב-<code>eu-billing</code>, והזמנה מאמריקה לא. ה-arguments של ה-queue מבקשים גם תור משוכפל (<code>quorum</code>) וגם מקום לשלוח אליו הודעות שנכשלו (<code>dlx</code>).</p>
+<p>הגמישות הזו היא החוזקה של RabbitMQ, יחד עם ack לכל הודעה, priorities, TTLs ו-latency נמוך. הוא מצוין ל-task queues. החולשות באות מאותו מבנה. הודעה נמחקת ברגע שהיא מקבלת ack, ולכן אין replay, אם כי RabbitMQ Streams מוסיפים מצב של log. ו-queue אחד מטפל בעשרות אלפי הודעות בשנייה, לא במיליונים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: השתמש ב-<strong>quorum queues</strong> (משוכפלים עם Raft) לכל דבר שחשוב לך; classic mirrored queues הוסרו ב-RabbitMQ 4.0. ושמור על queues קצרים — RabbitMQ הכי מאושר כשהתורים כמעט ריקים.</blockquote>
+<p>זה מסביר למה ההזמנות מהשבוע שעבר אינן. מה ספר ההיסטוריה היה עושה?</p>`
       }
     },
     {
-      h: { en: "Kafka: log, partitions, offsets, consumer groups", he: "Kafka: log, partitions, offsets, consumer groups" },
+      h: { en: "Kafka: a log with bookmarks", he: "Kafka: log עם סימניות" },
       body: {
-        en: `<p>A Kafka <strong>topic</strong> is split into <strong>partitions</strong>; each partition is an append-only log replicated to N brokers (typically <code>replication.factor=3</code>, <code>min.insync.replicas=2</code>, producer <code>acks=all</code>). Each record gets a sequential <strong>offset</strong>.</p>
-<ul>
-<li><strong>Keys decide partitions</strong>: <code>hash(key) % partitions</code>. Same key (e.g. <code>customerId</code>) → same partition → <strong>ordering is guaranteed per partition only</strong>, never across the whole topic.</li>
-<li><strong>Consumer groups</strong>: each partition is assigned to exactly one consumer in a group. 12 partitions → max 12 active consumers per group; the 13th sits idle. Different groups read independently (billing and analytics each get everything).</li>
-<li><strong>Offsets</strong>: consumers commit the offset they've processed. Commit after processing = at-least-once. Reset to an earlier offset = replay history.</li>
-<li><strong>Retention</strong>: by time (<code>retention.ms</code>, default 7 days) or size; or <strong>log compaction</strong> to keep the latest value per key forever.</li>
-</ul>
+        en: `<p>A Kafka <strong>topic</strong> is split into <strong>partitions</strong>, and each partition is an append-only log. Every record gets the next number in its partition, its <strong>offset</strong>. To survive the loss of a machine, partitions are copied to several brokers. A typical setup is <code>replication.factor=3</code>, <code>min.insync.replicas=2</code> and <code>acks=all</code> in the producer.</p>
+<p>Which partition does a record go to? The key decides, by <code>hash(key) % partitions</code>. All records with the same key, for example one <code>customerId</code>, land in the same partition. This matters because <strong>order is guaranteed only inside a partition</strong>, never across the whole topic.</p>
+<p>Readers work in <strong>consumer groups</strong>. Inside a group, each partition belongs to exactly one consumer. With 12 partitions, at most 12 consumers in the group are busy, and the 13th sits idle. A different group doesn't compete with this one at all, so billing and analytics each get everything.</p>
+<p>A consumer marks its place by committing the offset it has processed, like a bookmark. If it commits after the work, you get at-least-once. If you move the bookmark back, you get a <strong>replay</strong> of history.</p>
+<p>How far back? As far as the retention allows, by size or by time (<code>retention.ms</code>, 7 days by default). There is also <strong>log compaction</strong>, which keeps the latest value of each key forever. The commands put these ideas together:</p>
 <pre>kafka-topics.sh --create --topic orders --partitions 12 --replication-factor 3 \\
   --config min.insync.replicas=2 --config retention.ms=604800000
 kafka-consumer-groups.sh --describe --group billing   # shows LAG per partition</pre>
-<blockquote>💡 Real world: Consumer <strong>lag</strong> (latest offset minus committed offset) is THE Kafka health metric. LinkedIn, where Kafka was born, pushes trillions of messages per day through it.</blockquote>`,
-        he: `<p><strong>Topic</strong> ב-Kafka מחולק ל-<strong>partitions</strong>; כל partition הוא log של append-only שמשוכפל ל-N brokers (בדרך כלל <code>replication.factor=3</code>, <code>min.insync.replicas=2</code>, ו-<code>acks=all</code> ב-producer). כל רשומה מקבלת <strong>offset</strong> רץ.</p>
-<ul>
-<li><strong>ה-key קובע את ה-partition</strong>: <code>hash(key) % partitions</code>. אותו key (למשל <code>customerId</code>) ← אותו partition ← <strong>סדר מובטח רק בתוך partition</strong>, אף פעם לא על כל ה-topic.</li>
-<li><strong>Consumer groups</strong>: כל partition משויך ל-consumer אחד בדיוק בתוך group. 12 partitions ← מקסימום 12 consumers פעילים לכל group; ה-13 יושב בטל. groups שונים קוראים באופן עצמאי (billing ו-analytics מקבלים כל אחד את הכול).</li>
-<li><strong>Offsets</strong>: consumers עושים commit ל-offset שעיבדו. commit אחרי עיבוד = at-least-once. איפוס ל-offset מוקדם יותר = replay של ההיסטוריה.</li>
-<li><strong>Retention</strong>: לפי זמן (<code>retention.ms</code>, ברירת מחדל 7 ימים) או גודל; או <strong>log compaction</strong> ששומר לנצח את הערך האחרון לכל key.</li>
-</ul>
+<p>The number 604800000 is 7 days in milliseconds. The second command describes the billing group, and its most important column is LAG:</p>
+<blockquote>💡 Real world: Consumer <strong>lag</strong> (latest offset minus committed offset) is THE Kafka health metric. LinkedIn, where Kafka was born, pushes trillions of messages per day through it.</blockquote>
+<p>Our analytics team would create a new group, start it at the earliest offset, and read the whole week without bothering anyone. So, Kafka for everything? Not so fast.</p>`,
+        he: `<p><strong>Topic</strong> ב-Kafka מחולק ל-<strong>partitions</strong>, וכל partition הוא log של append-only. כל רשומה מקבלת את המספר הבא ב-partition שלה, ה-<strong>offset</strong>. כדי לשרוד אובדן של מכונה, מעתיקים כל partition לכמה brokers. הגדרה טיפוסית היא <code>replication.factor=3</code>, <code>min.insync.replicas=2</code>, ו-<code>acks=all</code> ב-producer.</p>
+<p>לאיזה partition רשומה מגיעה? ה-key קובע, לפי <code>hash(key) % partitions</code>. כל הרשומות עם אותו key, למשל <code>customerId</code> אחד, נוחתות באותו partition. זה חשוב כי <strong>הסדר מובטח רק בתוך partition</strong>, ואף פעם לא על פני כל ה-topic.</p>
+<p>הקוראים עובדים ב-<strong>consumer groups</strong>. בתוך group, כל partition שייך ל-consumer אחד בדיוק. עם 12 partitions, לכל היותר 12 consumers ב-group עסוקים, וה-13 יושב בטל. group אחר לא מתחרה בזה בכלל, ולכן billing ו-analytics מקבלים כל אחד את הכול.</p>
+<p>ה-consumer מסמן את המקום שלו כשהוא עושה commit ל-offset שעיבד, כמו סימנייה. אם ה-commit נעשה אחרי העבודה, מקבלים at-least-once. אם מזיזים את הסימנייה אחורה, מקבלים <strong>replay</strong> של ההיסטוריה.</p>
+<p>כמה אחורה? כמה שה-retention מאפשר, לפי גודל או לפי זמן (<code>retention.ms</code>, שהוא 7 ימים כברירת מחדל). יש גם <strong>log compaction</strong>, ששומר לנצח את הערך האחרון של כל key. הפקודות האלה מחברות את הכול:</p>
 <pre>kafka-topics.sh --create --topic orders --partitions 12 --replication-factor 3 \\
   --config min.insync.replicas=2 --config retention.ms=604800000
 kafka-consumer-groups.sh --describe --group billing   # shows LAG per partition</pre>
-<blockquote>💡 מהשטח: <strong>Lag</strong> של consumer (ה-offset האחרון פחות ה-offset שעשו לו commit) הוא מטריקת הבריאות של Kafka. ב-LinkedIn, שם Kafka נולד, עוברים דרכו טריליוני הודעות ביום.</blockquote>`
+<p>המספר 604800000 הוא 7 ימים במילישניות. הפקודה השנייה מתארת את ה-group של billing, והעמודה הכי חשובה שלה היא LAG:</p>
+<blockquote>💡 מהשטח: <strong>Lag</strong> של consumer (ה-offset האחרון פחות ה-offset שעשו לו commit) הוא מטריקת הבריאות של Kafka. ב-LinkedIn, שם Kafka נולד, עוברים דרכו טריליוני הודעות ביום.</blockquote>
+<p>צוות ה-analytics שלנו היה יוצר group חדש, מתחיל אותו מה-offset המוקדם ביותר, וקורא את כל השבוע בלי להפריע לאף אחד. אז Kafka לכל דבר? לא כל כך מהר.</p>`
       }
     },
     {
-      h: { en: "Cloud brokers and the comparison table", he: "Brokers בענן וטבלת ההשוואה" },
+      h: { en: "So which one do we pick?", he: "אז במה בוחרים?" },
       body: {
-        en: `<table>
+        en: `<p>Kafka gives you history, but somebody has to run it, choose partition counts and watch rebalances. If all you need is to resize images, that is a lot of machine for a small job. Here are the main options side by side. Start with the second row, "after consume", because it answers most of the questions:</p>
+<table>
 <tr><th></th><th>RabbitMQ</th><th>Kafka</th><th>SQS / SNS</th><th>GCP Pub/Sub</th><th>Azure Service Bus</th></tr>
 <tr><td>Model</td><td>Queue + routing</td><td>Partitioned log</td><td>Queue / fan-out topic</td><td>Pub/sub</td><td>Queue + topics</td></tr>
 <tr><td>After consume</td><td>Deleted on ack</td><td>Retained (replay)</td><td>Deleted</td><td>Deleted (seek/snapshots possible)</td><td>Deleted</td></tr>
@@ -895,9 +1020,18 @@ kafka-consumer-groups.sh --describe --group billing   # shows LAG per partition<
 <tr><td>Throughput</td><td>~10k–100k/s</td><td>Millions/s</td><td>Near-unlimited (standard)</td><td>Very high</td><td>High (Premium)</td></tr>
 <tr><td>Ops burden</td><td>You run it</td><td>You run it (or MSK/Confluent)</td><td>Zero</td><td>Zero</td><td>Zero</td></tr>
 </table>
-<p>Rules of thumb: <strong>task queue / complex routing</strong> → RabbitMQ or SQS. <strong>Event backbone, replay, many independent readers, high volume</strong> → Kafka (or Kinesis/Event Hubs). <strong>On AWS and want boring</strong> → SNS+SQS. <strong>Enterprise .NET with sessions, transactions, scheduled messages</strong> → Service Bus.</p>
-<blockquote>⚠️ Production tip: SQS FIFO is limited (300 msg/s per API action without batching, much more with high-throughput mode) and orders only within a MessageGroupId — choose group IDs like Kafka keys.</blockquote>`,
-        he: `<table>
+<p>If you want Kafka without running it, there are managed versions, such as MSK and Confluent.</p>
+<p>From the table we get a few rules of thumb:</p>
+<ul>
+<li><strong>A task queue or complex routing</strong>: RabbitMQ or SQS.</li>
+<li><strong>An event backbone with replay, many independent readers and high volume</strong>: Kafka, or Kinesis or Event Hubs.</li>
+<li><strong>You're on AWS and want something boring that works</strong>: SNS+SQS.</li>
+<li><strong>Enterprise .NET with sessions, transactions and scheduled messages</strong>: Service Bus.</li>
+</ul>
+<blockquote>⚠️ Production tip: SQS FIFO is limited (300 msg/s per API action without batching, much more with high-throughput mode) and orders only within a MessageGroupId — choose group IDs like Kafka keys.</blockquote>
+<p>Back to the analytics request. If last week's orders are something the company will ask for again, order events belong in a log, and the image resizing can stay happily in its queue. Many companies run both. What to remember: Rabbit routes and deletes, Kafka keeps and replays. Next, see what you can build on top of events in <a href="#/lesson/arch-event-driven">the lesson on event-driven architecture</a>. If acks and duplicates are still new to you, go back to <a href="#/lesson/arch-queues">the lesson on queues</a>.</p>`,
+        he: `<p>Kafka נותן לך היסטוריה, אבל מישהו צריך להריץ אותו, לבחור מספר partitions ולעקוב אחרי rebalances. אם כל מה שצריך הוא resize לתמונות, זו הרבה מכונה בשביל עבודה קטנה. הנה האפשרויות העיקריות זו לצד זו. התחל מהשורה השנייה, "אחרי צריכה", כי היא עונה על רוב השאלות:</p>
+<table>
 <tr><th></th><th>RabbitMQ</th><th>Kafka</th><th>SQS / SNS</th><th>GCP Pub/Sub</th><th>Azure Service Bus</th></tr>
 <tr><td>מודל</td><td>Queue + routing</td><td>Log מחולק ל-partitions</td><td>Queue / topic ל-fan-out</td><td>Pub/sub</td><td>Queue + topics</td></tr>
 <tr><td>אחרי צריכה</td><td>נמחק ב-ack</td><td>נשמר (replay)</td><td>נמחק</td><td>נמחק (אפשר seek/snapshots)</td><td>נמחק</td></tr>
@@ -905,8 +1039,16 @@ kafka-consumer-groups.sh --describe --group billing   # shows LAG per partition<
 <tr><td>Throughput</td><td>~10k–100k לשנייה</td><td>מיליונים לשנייה</td><td>כמעט בלי גבול (standard)</td><td>גבוה מאוד</td><td>גבוה (Premium)</td></tr>
 <tr><td>עומס תפעולי</td><td>אתה מריץ</td><td>אתה מריץ (או MSK/Confluent)</td><td>אפס</td><td>אפס</td><td>אפס</td></tr>
 </table>
-<p>כללי אצבע: <strong>task queue / routing מורכב</strong> ← RabbitMQ או SQS. <strong>שדרת events, replay, הרבה קוראים עצמאיים, נפח גבוה</strong> ← Kafka (או Kinesis/Event Hubs). <strong>על AWS ורוצים משעמם</strong> → SNS+SQS. <strong>Enterprise ב-.NET עם sessions, טרנזקציות, scheduled messages</strong> → Service Bus.</p>
-<blockquote>⚠️ טיפ לפרודקשן: SQS FIFO מוגבל (300 הודעות לשנייה לכל API action בלי batching, הרבה יותר במצב high-throughput) ושומר על סדר רק בתוך MessageGroupId — בחר group IDs כמו שבוחרים keys ב-Kafka.</blockquote>`
+<p>מי שרוצה Kafka בלי להריץ אותו יכול לקחת גרסה מנוהלת, כמו MSK או Confluent.</p>
+<p>מהטבלה יוצאים כמה כללי אצבע:</p>
+<ul>
+<li><strong>Task queue או routing מורכב</strong>: בוחרים RabbitMQ או SQS.</li>
+<li><strong>שדרת events עם replay, הרבה קוראים עצמאיים ונפח גבוה</strong>: בוחרים Kafka, או Kinesis או Event Hubs.</li>
+<li><strong>אתה על AWS ורוצה משהו משעמם שעובד</strong>: בוחרים SNS+SQS.</li>
+<li><strong>Enterprise ב-.NET עם sessions, טרנזקציות ו-scheduled messages</strong>: בוחרים Service Bus.</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: SQS FIFO מוגבל (300 הודעות לשנייה לכל API action בלי batching, הרבה יותר במצב high-throughput) ושומר על סדר רק בתוך MessageGroupId — בחר group IDs כמו שבוחרים keys ב-Kafka.</blockquote>
+<p>נחזור לבקשה של צוות ה-analytics. אם החברה תבקש שוב את ההזמנות של השבוע שעבר, המקום של events כאלה הוא ב-log, וה-resize של התמונות יכול להישאר בשמחה ב-queue שלו. הרבה חברות מריצות את שניהם. מה לזכור: Rabbit מנתב ומוחק, Kafka שומר ומנגן מחדש. בהמשך תראה מה אפשר לבנות מעל events ב<a href="#/lesson/arch-event-driven">שיעור על ארכיטקטורה מונחית events</a>. אם acks וכפילויות עדיין חדשים לך, חזור אל <a href="#/lesson/arch-queues">השיעור על queues</a>.</p>`
       }
     }
   ],
@@ -1002,11 +1144,17 @@ INFRA.lessons.push({
   order: 6,
   icon: "⚡",
   level: 2,
-  minutes: 12,
+  minutes: 16,
   title: { en: "Caching: Patterns, Eviction & Stampedes", he: "Caching: תבניות, Eviction ו-Stampedes" },
   tldr: {
     en: "A cache trades freshness for speed; the math of hit ratio decides if it's worth it, and invalidation decides if it's correct.",
     he: "Cache מחליף טריות במהירות; המתמטיקה של hit ratio קובעת אם זה משתלם, וה-invalidation קובע אם זה נכון."
+  },
+  intro: {
+    en: `<p>Somebody notices that a few product pages show an old price, and does the obvious thing: <code>FLUSHALL</code> on Redis. The prices are correct now. Two minutes later the database is at 100% CPU, the site is timing out, and the person who typed the command is looking at a graph that goes straight up.</p>
+<p>Why would clearing a cache take down a database that worked perfectly this morning? The answer is in a bit of arithmetic, and we'll start with it. Then we'll see how to read and write through a cache, how to keep old prices out of it without a flush, and what happens when one popular key expires at a bad moment.</p>`,
+    he: `<p>מישהו שם לב שכמה דפי מוצר מציגים מחיר ישן, ועושה את הדבר המתבקש: <code>FLUSHALL</code> על Redis. עכשיו המחירים נכונים. שתי דקות אחר כך ה-database על 100% CPU, האתר מחזיר timeouts, ומי שהקליד את הפקודה מסתכל על גרף שעולה ישר למעלה.</p>
+<p>למה ניקוי של cache מפיל database שעבד מצוין הבוקר? התשובה נמצאת בקצת חשבון, וממנו נתחיל. אחר כך נראה איך קוראים וכותבים דרך cache, איך שומרים שלא יהיו בו מחירים ישנים גם בלי flush, ומה קורה כש-key פופולרי אחד פג ברגע לא טוב.</p>`
   },
   analogy: {
     en: "A cache is the snack drawer in your desk. The supermarket (database) has everything but is a 20-minute trip; the drawer has a few things and takes 2 seconds. You restock it when it's empty (cache-aside), throw out what you haven't touched in ages (LRU), and check expiry dates (TTL). Cache stampede? That's the whole office discovering the drawer is empty at the same moment and all driving to the supermarket together.",
@@ -1014,9 +1162,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Hit ratio math: is the cache worth it?", he: "המתמטיקה של hit ratio: האם ה-cache שווה את זה?" },
+      h: { en: "The arithmetic behind the outage", he: "החשבון שמאחורי התקלה" },
       body: {
-        en: `<p>Effective latency = <code>hit_ratio × cache_latency + (1 − hit_ratio) × (cache_latency + db_latency)</code>. Say Redis = 1 ms, DB query = 50 ms:</p>
+        en: `<p>Every read first checks the cache. If the data is there, it's a hit. If not, it's a miss, and you pay for the database as well. So the average latency is <code>hit_ratio × cache_latency + (1 − hit_ratio) × (cache_latency + db_latency)</code>. Say Redis answers in 1 ms and a database query takes 50 ms:</p>
 <table>
 <tr><th>Hit ratio</th><th>Avg latency</th><th>DB load (of 10k req/s)</th></tr>
 <tr><td>0%</td><td>51 ms</td><td>10,000 q/s</td></tr>
@@ -1024,10 +1172,12 @@ INFRA.lessons.push({
 <tr><td>95%</td><td>3.5 ms</td><td>500 q/s</td></tr>
 <tr><td>99%</td><td>1.5 ms</td><td>100 q/s</td></tr>
 </table>
-<p>Notice the DB load column: going from 95% to 99% cuts DB traffic <strong>5x</strong>. That's why the last few percent of hit ratio matter so much — and why a cache flush or cold start can knock over a DB that was "fine" yesterday: the DB was only ever sized for the misses.</p>
-<p>Caches pay off when data is <strong>read much more than written</strong>, has <strong>skewed popularity</strong> (top 1% of products get 50% of views), and is <strong>expensive to compute</strong>. Caching data that's read once is just extra latency.</p>
-<blockquote>💡 Real world: Monitor <code>keyspace_hits / (keyspace_hits + keyspace_misses)</code> from Redis INFO. A sudden hit-ratio drop after a deploy usually means a changed cache key format.</blockquote>`,
-        he: `<p>Latency אפקטיבי = <code>hit_ratio × cache_latency + (1 − hit_ratio) × (cache_latency + db_latency)</code>. נניח Redis = 1 ms, שאילתת DB = 50 ms:</p>
+<p>Look at the last column and not at the latency. From 95% to 99% the average improves by two milliseconds, which nobody will notice. But the database gets <strong>5x</strong> less traffic. The last few percent of hit ratio are worth far more than they look.</p>
+<p>Now read the table from bottom to top, and you have our outage. The database was sized for 100 or 500 queries per second, because that's all it ever saw. After the flush it got the full 10,000. A cold start or a restart of the cache does the same thing.</p>
+<p>When does a cache pay off? When the data is <strong>read much more than it is written</strong>, when <strong>a few items are very popular</strong> (say, the top 1% of products get 50% of the views), and when it is <strong>expensive to compute</strong>. Caching something that will be read once only adds latency.</p>
+<blockquote>💡 Real world: Monitor <code>keyspace_hits / (keyspace_hits + keyspace_misses)</code> from Redis INFO. A sudden hit-ratio drop after a deploy usually means a changed cache key format.</blockquote>
+<p>So the cache is worth having, and it carries more weight than we thought. How do we put data into it?</p>`,
+        he: `<p>כל קריאה בודקת קודם את ה-cache. אם הדאטה שם, זה hit. אם לא, זה miss, ומשלמים גם על ה-database. לכן ה-latency הממוצע הוא <code>hit_ratio × cache_latency + (1 − hit_ratio) × (cache_latency + db_latency)</code>. נניח ש-Redis עונה ב-1 ms ושאילתת DB לוקחת 50 ms:</p>
 <table>
 <tr><th>Hit ratio</th><th>Latency ממוצע</th><th>עומס על ה-DB (מתוך 10k req/s)</th></tr>
 <tr><td>0%</td><td>51 ms</td><td>10,000 q/s</td></tr>
@@ -1035,20 +1185,17 @@ INFRA.lessons.push({
 <tr><td>95%</td><td>3.5 ms</td><td>500 q/s</td></tr>
 <tr><td>99%</td><td>1.5 ms</td><td>100 q/s</td></tr>
 </table>
-<p>שים לב לעמודת העומס: מעבר מ-95% ל-99% מוריד את התעבורה ל-DB <strong>פי 5</strong>. בגלל זה האחוזים האחרונים של hit ratio כל כך חשובים — ובגלל זה flush ל-cache או cold start יכולים להפיל DB שהיה "בסדר" אתמול: ה-DB תמיד היה מתוכנן רק ל-misses.</p>
-<p>Cache משתלם כשהדאטה <strong>נקרא הרבה יותר משנכתב</strong>, יש לו <strong>פופולריות מוטה</strong> (1% מהמוצרים מקבלים 50% מהצפיות), והוא <strong>יקר לחישוב</strong>. לשים ב-cache דאטה שנקרא פעם אחת — זה סתם עוד latency.</p>
-<blockquote>💡 מהשטח: עוקבים אחרי <code>keyspace_hits / (keyspace_hits + keyspace_misses)</code> מתוך INFO של Redis. ירידה פתאומית ב-hit ratio אחרי deploy בדרך כלל אומרת שפורמט ה-cache key השתנה.</blockquote>`
+<p>הסתכל על העמודה האחרונה ולא על ה-latency. מ-95% ל-99% הממוצע משתפר בשתי מילישניות, ואף אחד לא ירגיש בזה. אבל ה-database מקבל <strong>פי 5</strong> פחות תעבורה. האחוזים האחרונים של ה-hit ratio שווים הרבה יותר ממה שנראה.</p>
+<p>עכשיו קרא את הטבלה מלמטה למעלה, והנה התקלה שלנו. ה-database תוכנן ל-100 או ל-500 שאילתות בשנייה, כי זה כל מה שהוא ראה אי פעם. אחרי ה-flush הוא קיבל את כל ה-10,000. גם cold start או restart של ה-cache עושים את אותו דבר.</p>
+<p>מתי cache משתלם? כשהדאטה <strong>נקרא הרבה יותר משהוא נכתב</strong>, כש<strong>מעט פריטים פופולריים במיוחד</strong> (למשל, 1% מהמוצרים מקבלים 50% מהצפיות), וכשהוא <strong>יקר לחישוב</strong>. לשמור ב-cache משהו שייקרא פעם אחת רק מוסיף latency.</p>
+<blockquote>💡 מהשטח: עוקבים אחרי <code>keyspace_hits / (keyspace_hits + keyspace_misses)</code> מתוך INFO של Redis. ירידה פתאומית ב-hit ratio אחרי deploy בדרך כלל אומרת שפורמט ה-cache key השתנה.</blockquote>
+<p>אז ה-cache משתלם, והוא נושא יותר משקל ממה שחשבנו. איך מכניסים אליו דאטה?</p>`
       }
     },
     {
-      h: { en: "Patterns: cache-aside, write-through, write-back", he: "תבניות: cache-aside, write-through, write-back" },
+      h: { en: "Reading and writing through a cache", he: "לקרוא ולכתוב דרך cache" },
       body: {
-        en: `<ul>
-<li><strong>Cache-aside (lazy loading)</strong> — the default. App reads cache; on miss, reads DB and populates cache. On write, update DB then <em>delete</em> the cache key.</li>
-<li><strong>Read-through</strong>: same, but the cache library loads from DB itself.</li>
-<li><strong>Write-through</strong>: every write goes to cache and DB synchronously. Cache is always warm and fresh; writes are slower; you cache data that may never be read.</li>
-<li><strong>Write-back (write-behind)</strong>: write to cache, flush to DB asynchronously in batches. Fastest writes, but a cache crash loses data. Used for counters/metrics, rarely for money.</li>
-</ul>
+        en: `<p>The default pattern is <strong>cache-aside</strong>, also called lazy loading. The application reads the cache, and on a miss it reads the database and fills the cache for the next reader. When the data changes, it updates the database and <em>deletes</em> the key. Here are both directions:</p>
 <pre>def get_product(pid):
     key = f"product:v2:{pid}"
     cached = redis.get(key)
@@ -1061,13 +1208,13 @@ INFRA.lessons.push({
 def update_product(pid, data):
     db.update(pid, data)
     redis.delete(f"product:v2:{pid}")              # invalidate, don't set</pre>
-<blockquote>⚠️ Production tip: On write, <em>delete</em> the key instead of setting the new value. Two concurrent writers that both "set" can race and leave the older value in cache forever (until TTL).</blockquote>`,
-        he: `<ul>
-<li><strong>Cache-aside (lazy loading)</strong> — ברירת המחדל. האפליקציה קוראת מה-cache; ב-miss קוראת מה-DB וממלאת את ה-cache. בכתיבה: מעדכנים את ה-DB ואז <em>מוחקים</em> את ה-key.</li>
-<li><strong>Read-through</strong>: אותו דבר, אבל ספריית ה-cache טוענת מה-DB בעצמה.</li>
-<li><strong>Write-through</strong>: כל כתיבה הולכת ל-cache ול-DB באופן סינכרוני. ה-cache תמיד חם וטרי; כתיבות איטיות יותר; שומרים ב-cache דאטה שאולי אף פעם לא ייקרא.</li>
-<li><strong>Write-back (write-behind)</strong>: כותבים ל-cache, ומשטפים ל-DB אסינכרונית ב-batches. הכתיבות הכי מהירות, אבל קריסה של ה-cache מאבדת דאטה. משמש ל-counters/מטריקות, כמעט אף פעם לא לכסף.</li>
-</ul>
+<p>The first reader of a product pays the full price, and the ones after it get the copy for about five minutes. Two small details here will help us later: the random seconds added to the TTL, and the <code>v2</code> inside the key.</p>
+<blockquote>⚠️ Production tip: On write, <em>delete</em> the key instead of setting the new value. Two concurrent writers that both "set" can race and leave the older value in cache forever (until TTL).</blockquote>
+<p>There are three relatives of this pattern, and you'll meet them in libraries and documentation. In <strong>read-through</strong>, the cache library loads from the database by itself, and the rest is the same.</p>
+<p>In <strong>write-through</strong>, every write goes to the cache and the database together. The cache is always warm and fresh, but writes are slower, and you store data that perhaps nobody will read.</p>
+<p>In <strong>write-back</strong> (or write-behind), you write only to the cache, and it is saved to the database later, in batches. Writes are very fast, and a crash of the cache loses data. That's acceptable for counters and metrics, and rarely for money.</p>
+<p>Deleting the key on every write sounds simple. So how did an old price get into our cache?</p>`,
+        he: `<p>תבנית ברירת המחדל היא <strong>cache-aside</strong>, שנקראת גם lazy loading. האפליקציה קוראת מה-cache, וב-miss היא קוראת מה-database וממלאת את ה-cache בשביל הקורא הבא. כשהדאטה משתנה, היא מעדכנת את ה-database ו<em>מוחקת</em> את ה-key. הנה שני הכיוונים:</p>
 <pre>def get_product(pid):
     key = f"product:v2:{pid}"
     cached = redis.get(key)
@@ -1080,80 +1227,105 @@ def update_product(pid, data):
 def update_product(pid, data):
     db.update(pid, data)
     redis.delete(f"product:v2:{pid}")              # invalidate, don't set</pre>
-<blockquote>⚠️ טיפ לפרודקשן: בכתיבה — <em>מוחקים</em> את ה-key במקום לכתוב את הערך החדש. שני writers במקביל שעושים "set" יכולים להיכנס ל-race ולהשאיר את הערך הישן ב-cache לנצח (עד ה-TTL).</blockquote>`
+<p>הקורא הראשון של מוצר משלם את המחיר המלא, והבאים אחריו מקבלים את העותק במשך כחמש דקות. שני פרטים קטנים כאן יעזרו לנו בהמשך: השניות האקראיות שנוספות ל-TTL, וה-<code>v2</code> שבתוך ה-key.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בכתיבה — <em>מוחקים</em> את ה-key במקום לכתוב את הערך החדש. שני writers במקביל שעושים "set" יכולים להיכנס ל-race ולהשאיר את הערך הישן ב-cache לנצח (עד ה-TTL).</blockquote>
+<p>לתבנית הזו יש שלוש קרובות משפחה שתפגוש בספריות ובתיעוד. ב-<strong>read-through</strong> ספריית ה-cache טוענת מה-database בעצמה, וכל השאר זהה.</p>
+<p>ב-<strong>write-through</strong> כל כתיבה הולכת גם ל-cache וגם ל-database ביחד. ה-cache תמיד חם וטרי, אבל הכתיבות איטיות יותר, ושומרים דאטה שאולי אף אחד לא יקרא.</p>
+<p>ב-<strong>write-back</strong> (או write-behind) כותבים רק ל-cache, והוא נשמר ב-database אחר כך, ב-batches. הכתיבות מהירות מאוד, וקריסה של ה-cache מאבדת דאטה. זה מתקבל על הדעת ל-counters ולמטריקות, וכמעט אף פעם לא לכסף.</p>
+<p>למחוק את ה-key בכל כתיבה נשמע פשוט. אז איך נכנס מחיר ישן ל-cache שלנו?</p>`
       }
     },
     {
-      h: { en: "TTL, eviction and invalidation", he: "TTL, eviction ו-invalidation" },
+      h: { en: "How old may the data be?", he: "כמה ישן מותר לדאטה להיות?" },
       body: {
-        en: `<p><em>"There are only two hard things in Computer Science: cache invalidation and naming things."</em> — Phil Karlton. Your options, from simple to hard:</p>
+        en: `<p>Usually somebody forgot one of the paths. The admin screen deletes the key, but the nightly price import writes straight to the database. Phil Karlton is quoted for a reason: <em>"There are only two hard things in Computer Science: cache invalidation and naming things."</em> You have three tools, from the simple one to the hard one.</p>
+<p>The first is a <strong>TTL</strong>. The data may be stale for at most that many seconds, so let the business choose the number: a product description can live for 1 h, a price for 60 s, and a stock count perhaps shouldn't be cached at all. A TTL is also the safety net for every path you forgot.</p>
+<p>The second is <strong>explicit invalidation</strong>: delete the key on write, as we did, or publish a change event (from CDC or Kafka) that everyone who holds a cache listens to. The third is a <strong>versioned key</strong>, such as <code>product:v2:42</code> or <code>user:42:ver17</code>. You change the version, nobody asks for the old entry any more, and it ages out quietly. Mind the scope, though: a new number per user or product replaces one entry, and going from <code>v2</code> to <code>v3</code> for all products is a flush under another name.</p>
+<p>Data also leaves the cache for another reason: memory runs out, and <strong>eviction</strong> begins. In Redis the setting is <code>maxmemory-policy</code>:</p>
 <ul>
-<li><strong>TTL</strong>: data may be stale for at most TTL seconds. Pick it from the business: product description = 1 h, price = 60 s, stock count = maybe don't cache.</li>
-<li><strong>Explicit invalidation</strong>: delete on write (cache-aside), or publish a change event (CDC/Kafka) that all cache owners consume.</li>
-<li><strong>Versioned keys</strong>: <code>product:v2:42</code> or <code>user:42:ver17</code> — change the key and old entries simply age out.</li>
+<li><code>allkeys-lru</code> evicts what hasn't been used for the longest time. It's the usual choice for a pure cache.</li>
+<li><code>allkeys-lfu</code> evicts what is used least often, which is better when the popular items stay popular.</li>
+<li><code>volatile-ttl</code> looks only at keys with a TTL and evicts those closest to expiring.</li>
+<li><code>noeviction</code> makes writes fail. That's right when Redis is your database, and wrong when it's a cache.</li>
 </ul>
-<p>When memory fills, <strong>eviction</strong> kicks in. Redis <code>maxmemory-policy</code>: <code>allkeys-lru</code> (evict least recently used — the usual choice for a pure cache), <code>allkeys-lfu</code> (least frequently used — better for stable hot sets), <code>volatile-ttl</code>, or <code>noeviction</code> (writes fail — right for Redis-as-database, wrong for a cache).</p>
 <pre>redis-cli CONFIG SET maxmemory 2gb
 redis-cli CONFIG SET maxmemory-policy allkeys-lru
 redis-cli INFO stats | grep -E "keyspace_(hits|misses)|evicted_keys"</pre>
-<blockquote>⚠️ Production tip: Rising <code>evicted_keys</code> with falling hit ratio = your working set no longer fits. Add memory or shrink values before blaming the DB.</blockquote>`,
-        he: `<p><em>"יש רק שני דברים קשים במדעי המחשב: cache invalidation ומתן שמות לדברים."</em> — Phil Karlton. האפשרויות, מהפשוט לקשה:</p>
+<p>The last command prints the counters that tell you if it works.</p>
+<blockquote>⚠️ Production tip: Rising <code>evicted_keys</code> with falling hit ratio = your working set no longer fits. Add memory or shrink values before blaming the DB.</blockquote>
+<p>So a TTL protects us from old data. But it also creates a precise moment at which a popular key disappears.</p>`,
+        he: `<p>בדרך כלל מישהו שכח אחד מהמסלולים. מסך הניהול מוחק את ה-key, אבל ייבוא המחירים הלילי כותב ישר ל-database. לא סתם מצטטים את Phil Karlton: <em>"יש רק שני דברים קשים במדעי המחשב: cache invalidation ומתן שמות לדברים."</em> יש לך שלושה כלים, מהפשוט לקשה.</p>
+<p>הראשון הוא <strong>TTL</strong>. הדאטה יכול להיות לא עדכני לכל היותר במספר השניות הזה, ולכן כדאי שהביזנס יבחר אותו: תיאור מוצר יכול לחיות שעה, מחיר 60 שניות, ואת הכמות במלאי אולי לא כדאי לשמור בכלל. TTL הוא גם רשת הביטחון לכל המסלולים ששכחת.</p>
+<p>השני הוא <strong>invalidation מפורש</strong>: מוחקים את ה-key בכתיבה, כמו שעשינו, או מפרסמים event של שינוי (מ-CDC או מ-Kafka) שכל מי שמחזיק cache מקשיב לו. השלישי הוא <strong>key עם גרסה</strong>, כמו <code>product:v2:42</code> או <code>user:42:ver17</code>. משנים את הגרסה, אף אחד כבר לא מבקש את הרשומה הישנה, והיא מזדקנת ויוצאת בשקט. רק שים לב להיקף: מספר חדש לכל משתמש או מוצר מחליף רשומה אחת, ומעבר מ-<code>v2</code> ל-<code>v3</code> לכל המוצרים הוא flush בשם אחר.</p>
+<p>דאטה יוצא מה-cache גם מסיבה אחרת: הזיכרון נגמר, ומתחיל <strong>eviction</strong>. ב-Redis ההגדרה היא <code>maxmemory-policy</code>:</p>
 <ul>
-<li><strong>TTL</strong>: הדאטה יכול להיות לא עדכני לכל היותר TTL שניות. בוחרים אותו לפי הביזנס: תיאור מוצר = שעה, מחיר = 60 שניות, כמות במלאי = אולי בכלל לא ב-cache.</li>
-<li><strong>Invalidation מפורש</strong>: מוחקים בכתיבה (cache-aside), או מפרסמים event של שינוי (CDC/Kafka) שכל מי שמחזיק cache צורך.</li>
-<li><strong>Keys עם גרסה</strong>: <code>product:v2:42</code> או <code>user:42:ver17</code> — משנים את ה-key והרשומות הישנות פשוט מזדקנות ויוצאות.</li>
+<li><code>allkeys-lru</code> מוציא את מה שלא השתמשו בו הכי הרבה זמן. זו הבחירה הרגילה ל-cache טהור.</li>
+<li><code>allkeys-lfu</code> מוציא את מה שמשתמשים בו הכי פחות, וזה עדיף כשהפריטים הפופולריים נשארים פופולריים.</li>
+<li><code>volatile-ttl</code> מסתכל רק על keys עם TTL ומוציא את אלה שהכי קרובים לפוג.</li>
+<li><code>noeviction</code> גורם לכתיבות להיכשל. זה נכון כש-Redis הוא ה-database שלך, ולא נכון כשהוא cache.</li>
 </ul>
-<p>כשהזיכרון מתמלא, נכנס <strong>eviction</strong>. <code>maxmemory-policy</code> ב-Redis: <code>allkeys-lru</code> (מוציא את מה שהכי פחות היה בשימוש לאחרונה — הבחירה הרגילה ל-cache טהור), <code>allkeys-lfu</code> (הכי פחות תדיר — עדיף לסט חם ויציב), <code>volatile-ttl</code>, או <code>noeviction</code> (כתיבות נכשלות — נכון ל-Redis בתור database, לא נכון ל-cache).</p>
 <pre>redis-cli CONFIG SET maxmemory 2gb
 redis-cli CONFIG SET maxmemory-policy allkeys-lru
 redis-cli INFO stats | grep -E "keyspace_(hits|misses)|evicted_keys"</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>evicted_keys</code> עולה ו-hit ratio יורד = ה-working set כבר לא נכנס. הוסף זיכרון או הקטן ערכים לפני שמאשימים את ה-DB.</blockquote>`
+<p>הפקודה האחרונה מדפיסה את המונים שאומרים לך אם זה עובד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>evicted_keys</code> עולה ו-hit ratio יורד = ה-working set כבר לא נכנס. הוסף זיכרון או הקטן ערכים לפני שמאשימים את ה-DB.</blockquote>
+<p>אז TTL מגן עלינו מדאטה ישן. אבל הוא גם יוצר רגע מדויק שבו key פופולרי נעלם.</p>`
       }
     },
     {
-      h: { en: "Cache stampede / thundering herd", he: "Cache stampede / thundering herd" },
+      h: { en: "When a popular key disappears", he: "כש-key פופולרי נעלם" },
       body: {
-        en: `<p>A hot key (homepage, 5,000 req/s) expires. In the ~200 ms it takes to recompute, <strong>~1,000 requests miss simultaneously</strong> and all hit the DB with the same expensive query. The DB slows, recompute takes longer, more requests pile up — classic <strong>thundering herd</strong>. Mass expiry (everything cached at deploy with TTL=3600) does the same an hour later.</p>
+        en: `<p>Imagine that the homepage lives under one key and gets 5,000 req/s. The key expires, and recomputing it takes ~200 ms. During that time, <strong>~1,000 requests miss at the same moment</strong>, and all of them send the same expensive query to the database. The database slows down, the recompute takes longer, and more requests pile up.</p>
+<p>This is a <strong>cache stampede</strong>, also known as a <strong>thundering herd</strong>. It has a bigger version too. If a deploy fills the whole cache with TTL=3600, everything expires together an hour later. There are four ways to calm the herd:</p>
 <ul>
-<li><strong>Request coalescing / locking</strong>: only one caller recomputes (<code>SET lock:key 1 NX EX 10</code>); others wait briefly or serve stale. Go's <code>singleflight</code> does this in-process.</li>
-<li><strong>Stale-while-revalidate</strong>: keep serving the old value while one worker refreshes in the background. CDNs support this via <code>Cache-Control: stale-while-revalidate=60</code>.</li>
-<li><strong>Probabilistic early expiration</strong> (XFetch): each reader has a small, growing chance of refreshing before the TTL ends.</li>
-<li><strong>TTL jitter</strong>: <code>ttl = 300 + rand(0..60)</code> so keys don't expire in sync.</li>
+<li><strong>Let only one caller do the work.</strong> The first takes a lock (<code>SET lock:key 1 NX EX 10</code>), and the others wait a moment or get the old value. Go's <code>singleflight</code> does this inside one process, and the idea is called request coalescing.</li>
+<li><strong>Serve the old value while you refresh.</strong> One worker recomputes in the background and nobody waits. CDNs support it with <code>Cache-Control: stale-while-revalidate=60</code>.</li>
+<li><strong>Refresh a little early, by chance.</strong> With probabilistic early expiration (XFetch), each reader has a small chance to refresh the key, and it grows as the TTL gets closer to its end.</li>
+<li><strong>Spread the expiry times.</strong> That is what the random seconds in our code are for: <code>ttl = 300 + rand(0..60)</code>. This is called TTL jitter.</li>
 </ul>
-<blockquote>💡 Real world: Facebook's memcache paper (2013) describes "leases" exactly for this: a miss hands out a lease token so only one client refills a key, and others wait a few ms and retry.</blockquote>`,
-        he: `<p>Key חם (דף הבית, 5,000 req/s) פג תוקף. ב-~200 ms שלוקח לחשב אותו מחדש, <strong>~1,000 בקשות מפספסות בבת אחת</strong> וכולן פוגעות ב-DB עם אותה שאילתה יקרה. ה-DB מאט, החישוב לוקח יותר זמן, עוד בקשות נערמות — <strong>thundering herd</strong> קלאסי. פקיעה המונית (הכול נכנס ל-cache ב-deploy עם TTL=3600) עושה בדיוק את אותו הדבר שעה אחרי.</p>
+<blockquote>💡 Real world: Facebook's memcache paper (2013) describes "leases" exactly for this: a miss hands out a lease token so only one client refills a key, and others wait a few ms and retry.</blockquote>
+<p>One decision is left: where the cache should live, and in which product.</p>`,
+        he: `<p>דמיין שדף הבית יושב תחת key אחד ומקבל 5,000 req/s. ה-key פג, ולחשב אותו מחדש לוקח ~200 ms. בזמן הזה <strong>~1,000 בקשות מפספסות באותו רגע</strong>, וכולן שולחות ל-database את אותה שאילתה יקרה. ה-database מאט, החישוב לוקח יותר זמן, ועוד בקשות נערמות.</p>
+<p>זה <strong>cache stampede</strong>, שנקרא גם <strong>thundering herd</strong>. יש לו גם גרסה גדולה יותר. אם deploy ממלא את כל ה-cache עם TTL=3600, הכול פג ביחד שעה אחר כך. יש ארבע דרכים להרגיע את העדר:</p>
 <ul>
-<li><strong>Request coalescing / locking</strong>: רק קורא אחד מחשב מחדש (<code>SET lock:key 1 NX EX 10</code>); האחרים מחכים רגע או מקבלים ערך ישן. <code>singleflight</code> של Go עושה את זה בתוך ה-process.</li>
-<li><strong>Stale-while-revalidate</strong>: ממשיכים להגיש את הערך הישן בזמן ש-worker אחד מרענן ברקע. CDNs תומכים בזה עם <code>Cache-Control: stale-while-revalidate=60</code>.</li>
-<li><strong>Probabilistic early expiration</strong> (XFetch): לכל קורא יש סיכוי קטן, שהולך וגדל, לרענן לפני שה-TTL נגמר.</li>
-<li><strong>TTL jitter</strong>: <code>ttl = 300 + rand(0..60)</code> כדי שה-keys לא יפוגו ביחד.</li>
+<li><strong>לתת רק לקורא אחד לעשות את העבודה.</strong> הראשון לוקח lock (<code>SET lock:key 1 NX EX 10</code>), והאחרים מחכים רגע או מקבלים את הערך הישן. <code>singleflight</code> של Go עושה את זה בתוך process אחד, ולרעיון קוראים request coalescing.</li>
+<li><strong>להגיש את הערך הישן בזמן שמרעננים.</strong> worker אחד מחשב מחדש ברקע ואף אחד לא מחכה. CDNs תומכים בזה עם <code>Cache-Control: stale-while-revalidate=60</code>.</li>
+<li><strong>לרענן קצת מוקדם, לפי הגרלה.</strong> ב-probabilistic early expiration (XFetch) לכל קורא יש סיכוי קטן לרענן את ה-key, והוא גדל ככל שה-TTL מתקרב לסופו.</li>
+<li><strong>לפזר את זמני התפוגה.</strong> בשביל זה יש בקוד שלנו שניות אקראיות: <code>ttl = 300 + rand(0..60)</code>. לזה קוראים TTL jitter.</li>
 </ul>
-<blockquote>💡 מהשטח: המאמר של Facebook על memcache (2013) מתאר "leases" בדיוק בשביל זה: miss מחלק lease token כך שרק לקוח אחד ממלא את ה-key, והשאר מחכים כמה ms ומנסים שוב.</blockquote>`
+<blockquote>💡 מהשטח: המאמר של Facebook על memcache (2013) מתאר "leases" בדיוק בשביל זה: miss מחלק lease token כך שרק לקוח אחד ממלא את ה-key, והשאר מחכים כמה ms ומנסים שוב.</blockquote>
+<p>נשארה החלטה אחת: איפה ה-cache צריך לשבת, ובאיזה מוצר.</p>`
       }
     },
     {
-      h: { en: "Redis vs Memcached (and where caches live)", he: "Redis מול Memcached (ואיפה caches יושבים)" },
+      h: { en: "Redis or Memcached, and back to the flush", he: "Redis או Memcached, וחזרה ל-flush" },
       body: {
-        en: `<table>
+        en: `<p>Two products come up in every discussion, and the difference between them is easy to see side by side:</p>
+<table>
 <tr><th></th><th>Redis / Valkey</th><th>Memcached</th></tr>
 <tr><td>Data types</td><td>Strings, hashes, lists, sets, sorted sets, streams, HyperLogLog</td><td>Strings (blobs) only</td></tr>
 <tr><td>Threads</td><td>Command execution single-threaded (I/O threads optional)</td><td>Multi-threaded</td></tr>
 <tr><td>Persistence / replication</td><td>RDB/AOF, replicas, Sentinel, Cluster</td><td>None — pure cache</td></tr>
 <tr><td>Extras</td><td>Pub/sub, Lua, locks, rate limiters, leaderboards</td><td>Simple, predictable, great for huge flat caches</td></tr>
 </table>
-<p>Pick <strong>Redis</strong> (or the Linux Foundation fork <strong>Valkey</strong>) by default — the data structures pay off. Pick <strong>Memcached</strong> for a giant, simple, multi-threaded blob cache.</p>
-<p>Cache layers, from closest to farthest: browser cache → CDN (CloudFront, Cloudflare) → API gateway/reverse proxy cache → in-process cache (Caffeine, a Map with LRU: ~100 ns but per-instance and inconsistent between pods) → distributed cache (Redis: ~0.5–1 ms over the network) → DB buffer pool.</p>
-<blockquote>⚠️ Production tip: Never make the cache a hard dependency. If Redis is down, fall back to the DB with a circuit breaker and rate limit — or you've turned a performance optimization into a single point of failure.</blockquote>`,
-        he: `<table>
+<p>Pick <strong>Redis</strong> by default, or <strong>Valkey</strong>, the fork maintained under the Linux Foundation. Sooner or later you'll want a sorted set or a rate limiter, and it will be there. Pick <strong>Memcached</strong> when you need a giant and simple cache of blobs that uses many threads.</p>
+<p>Your data can also be cached in several places on the way to the user. From the closest to the farthest: the browser, the CDN (CloudFront, Cloudflare), the API gateway or reverse proxy, the memory of the process, a distributed cache, and finally the buffer pool of the database itself.</p>
+<p>The two in the middle are the ones you'll choose between most often. An in-process cache (Caffeine, or a Map with LRU) answers in ~100 ns, but every pod has its own copy and they don't agree with each other. Redis takes ~0.5–1 ms over the network, and everyone sees the same value.</p>
+<blockquote>⚠️ Production tip: Never make the cache a hard dependency. If Redis is down, fall back to the DB with a circuit breaker and rate limit — or you've turned a performance optimization into a single point of failure.</blockquote>
+<p>Now, what should our colleague have done about the old prices? Deleted only the keys of the products whose price was wrong, and left the rest of the cache to do its job. What to remember: the database is sized for the misses, delete on write, always set a TTL and add jitter to it. To go deeper into the product, continue to <a href="#/lesson/redis-deep">Redis in depth</a>. When the cache isn't enough and the system still has to grow, go to <a href="#/lesson/arch-scaling">the lesson on scaling</a>.</p>`,
+        he: `<p>שני מוצרים עולים בכל דיון, וקל לראות את ההבדל כשמציבים אותם זה לצד זה:</p>
+<table>
 <tr><th></th><th>Redis / Valkey</th><th>Memcached</th></tr>
 <tr><td>טיפוסי דאטה</td><td>Strings, hashes, lists, sets, sorted sets, streams, HyperLogLog</td><td>רק Strings (blobs)</td></tr>
 <tr><td>Threads</td><td>הרצת פקודות single-threaded (I/O threads אופציונליים)</td><td>Multi-threaded</td></tr>
 <tr><td>Persistence / replication</td><td>RDB/AOF, replicas, Sentinel, Cluster</td><td>אין — cache טהור</td></tr>
 <tr><td>תוספות</td><td>Pub/sub, Lua, locks, rate limiters, leaderboards</td><td>פשוט, צפוי, מעולה ל-caches ענקיים ושטוחים</td></tr>
 </table>
-<p>ברירת מחדל: <strong>Redis</strong> (או ה-fork של Linux Foundation, <strong>Valkey</strong>) — מבני הנתונים מחזירים את ההשקעה. <strong>Memcached</strong> — ל-cache ענק, פשוט ו-multi-threaded של blobs.</p>
-<p>שכבות cache, מהקרוב לרחוק: cache בדפדפן ← CDN (CloudFront, Cloudflare) ← cache ב-API gateway/reverse proxy ← cache בתוך ה-process (Caffeine, Map עם LRU: ~100 ns אבל לכל instance בנפרד ולא עקבי בין pods) ← cache מבוזר (Redis: ~0.5–1 ms ברשת) ← ה-buffer pool של ה-DB.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לעולם אל תהפוך את ה-cache לתלות קשיחה. אם Redis נפל — fallback ל-DB עם circuit breaker ו-rate limit. אחרת הפכת אופטימיזציית ביצועים ל-single point of failure.</blockquote>`
+<p>ברירת המחדל היא <strong>Redis</strong>, או <strong>Valkey</strong>, ה-fork שמתוחזק תחת Linux Foundation. במוקדם או במאוחר תרצה sorted set או rate limiter, והם יהיו שם. ב-<strong>Memcached</strong> בוחרים כשצריך cache ענק ופשוט של blobs שמנצל הרבה threads.</p>
+<p>הדאטה יכול להישמר ב-cache גם בכמה תחנות בדרך למשתמש. מהקרובה לרחוקה: הדפדפן, ה-CDN (CloudFront, Cloudflare), ה-API gateway או ה-reverse proxy, הזיכרון של ה-process, cache מבוזר, ולבסוף ה-buffer pool של ה-database עצמו.</p>
+<p>בין שתי התחנות שבאמצע תבחר הכי הרבה. cache בתוך ה-process (Caffeine, או Map עם LRU) עונה ב-~100 ns, אבל לכל pod יש עותק משלו והעותקים לא מסכימים ביניהם. Redis לוקח ~0.5–1 ms ברשת, וכולם רואים את אותו ערך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לעולם אל תהפוך את ה-cache לתלות קשיחה. אם Redis נפל — fallback ל-DB עם circuit breaker ו-rate limit. אחרת הפכת אופטימיזציית ביצועים ל-single point of failure.</blockquote>
+<p>אז מה הקולגה שלנו היה צריך לעשות עם המחירים הישנים? למחוק רק את ה-keys של המוצרים שהמחיר שלהם שגוי, ולתת לשאר ה-cache להמשיך לעבוד. מה לזכור: ה-database מתוכנן רק ל-misses, בכתיבה מוחקים, ותמיד מגדירים TTL ומוסיפים לו jitter. כדי להעמיק במוצר עצמו, המשך אל <a href="#/lesson/redis-deep">השיעור על Redis לעומק</a>. כשה-cache לא מספיק והמערכת עדיין צריכה לגדול, עבור אל <a href="#/lesson/arch-scaling">השיעור על scaling</a>.</p>`
       }
     }
   ],
@@ -1235,11 +1407,17 @@ INFRA.lessons.push({
   order: 7,
   icon: "🛡️",
   level: 3,
-  minutes: 13,
+  minutes: 17,
   title: { en: "Resilience Patterns", he: "תבניות Resilience" },
   tldr: {
     en: "Fail fast (timeouts), retry politely (backoff + jitter), stop hammering the sick (circuit breaker), contain the blast (bulkheads), and degrade gracefully.",
     he: "נכשלים מהר (timeouts), מנסים שוב בנימוס (backoff + jitter), מפסיקים להכות את החולה (circuit breaker), מגבילים את רדיוס הפיצוץ (bulkheads), ומתדרדרים בחן."
+  },
+  intro: {
+    en: `<p>There is a small carousel at the bottom of the product page: "people also bought". Its service has a bad afternoon and starts answering in 40 seconds instead of 40 milliseconds. Ten minutes later nobody can pay. The checkout code never calls the recommendations service, and it is down all the same.</p>
+<p>How does a decoration take down the cash register? Step by step we'll follow the failure as it spreads, and at each step add the pattern that would have stopped it. At the end you'll be able to look at a list of dependencies and say what should happen when each one of them breaks.</p>`,
+    he: `<p>בתחתית של דף המוצר יש קרוסלה קטנה: "אנשים קנו גם". לשירות שמאחוריה יש אחר צהריים רע, והוא מתחיל לענות אחרי 40 שניות במקום אחרי 40 מילישניות. עשר דקות אחר כך אף אחד לא יכול לשלם. הקוד של ה-checkout בכלל לא קורא לשירות ההמלצות, ובכל זאת הוא למטה.</p>
+<p>איך קישוט מפיל את הקופה? נעקוב אחרי התקלה צעד אחרי צעד, ובכל צעד נוסיף את התבנית שהייתה עוצרת אותה. בסוף תוכל להסתכל על רשימת תלויות ולהגיד מה צריך לקרות כשכל אחת מהן נשברת.</p>`
   },
   analogy: {
     en: "Your house's electrical panel: each room has its own breaker (bulkhead) so a shorted toaster doesn't kill the fridge. The breaker trips when something's wrong (circuit breaker) instead of letting the wires melt, and you don't flip it back on 50 times per second — you wait, then try once (half-open). Timeouts are hanging up on a call that's just ringing; backoff with jitter is not having the entire neighborhood call the electric company at the exact same second after the outage.",
@@ -1247,39 +1425,33 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Timeouts: the most underrated line of code", he: "Timeouts: שורת הקוד הכי לא מוערכת" },
+      h: { en: "Stop waiting: timeouts", he: "להפסיק לחכות: timeouts" },
       body: {
-        en: `<p>Every network call needs a timeout. Without one, a slow dependency holds your threads/connections hostage; when the pool is exhausted, <em>your</em> service is down too — a <strong>cascading failure</strong>. Many defaults are terrifying: Python <code>requests</code> has no timeout by default; Java's HttpURLConnection defaults to infinite.</p>
-<ul>
-<li>Set <strong>connect</strong> timeout short (~100 ms–1 s inside a datacenter) and <strong>request</strong> timeout from the dependency's p99.9 plus margin (e.g. p99.9 = 250 ms → timeout 400 ms).</li>
-<li>Use <strong>deadline propagation</strong>: if the user request has a 2 s budget and 1.5 s is spent, downstream calls get 500 ms, not their own fresh 2 s. gRPC does this natively with deadlines.</li>
-</ul>
+        en: `<p>Each request to the product page waited for the carousel, and while it waited it held a thread and a connection. After a while all of them were held by requests that were waiting. New requests found nothing free, including the ones that wanted to pay. This is a <strong>cascading failure</strong>: a slow dependency made <em>our</em> service unavailable.</p>
+<p>The first defence is one parameter, a timeout on every network call. Don't trust the defaults. Python's <code>requests</code> has no timeout at all unless you set one, and Java's HttpURLConnection waits forever.</p>
 <pre>requests.get(url, timeout=(0.5, 2.0))           # (connect, read) seconds
 ctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)  // Go
 await fetch(url, { signal: AbortSignal.timeout(400) })        // JS</pre>
-<blockquote>⚠️ Production tip: Outer timeouts must be longer than inner ones. Gateway 30 s → service 10 s → DB 5 s. If the gateway gives up at 5 s while the service still waits 10 s for the DB, you burn resources on answers nobody will receive.</blockquote>`,
-        he: `<p>כל קריאת רשת צריכה timeout. בלי זה, dependency איטי מחזיק את ה-threads/connections שלך כבני ערובה; כשה-pool נגמר — גם <em>השירות שלך</em> למטה — <strong>cascading failure</strong>. הרבה ברירות מחדל מפחידות: ל-<code>requests</code> של Python אין timeout כברירת מחדל; ב-HttpURLConnection של Java ברירת המחדל היא אינסוף.</p>
-<ul>
-<li><strong>Connect</strong> timeout קצר (~100 ms–1 s בתוך datacenter), ו-<strong>request</strong> timeout לפי ה-p99.9 של ה-dependency פלוס מרווח (למשל p99.9 = 250 ms ← timeout של 400 ms).</li>
-<li><strong>Deadline propagation</strong>: אם לבקשת המשתמש יש תקציב של 2 שניות ו-1.5 כבר נוצלו, קריאות downstream מקבלות 500 ms, לא 2 שניות טריות משלהן. gRPC עושה את זה מובנה עם deadlines.</li>
-</ul>
+<p>The Python call has two numbers. The <strong>connect</strong> timeout can be short, ~100 ms–1 s inside a datacenter, because connecting is either fast or hopeless. The <strong>request</strong> timeout should come from measurement: take the p99.9 of the dependency and add a margin. If p99.9 is 250 ms, 400 ms is reasonable.</p>
+<p>In a chain of calls, the time has to be shared. If the user's request has a budget of 2 s and 1.5 s are gone, the next call should get 500 ms and not a fresh 2 s of its own. This is called <strong>deadline propagation</strong>, and gRPC does it for you with deadlines.</p>
+<blockquote>⚠️ Production tip: Outer timeouts must be longer than inner ones. Gateway 30 s → service 10 s → DB 5 s. If the gateway gives up at 5 s while the service still waits 10 s for the DB, you burn resources on answers nobody will receive.</blockquote>
+<p>With a 400 ms timeout, the carousel stops holding threads for 40 seconds. Now the call fails quickly. Should we try again?</p>`,
+        he: `<p>כל בקשה לדף המוצר חיכתה לקרוסלה, ובזמן ההמתנה החזיקה thread ו-connection. אחרי זמן מה כולם היו תפוסים בידי בקשות שמחכות. בקשות חדשות לא מצאו כלום פנוי, כולל אלה שרצו לשלם. זה <strong>cascading failure</strong>: תלות איטית הפכה את <em>השירות שלנו</em> ללא זמין.</p>
+<p>ההגנה הראשונה היא פרמטר אחד, timeout על כל קריאת רשת. אל תסמוך על ברירות המחדל. ל-<code>requests</code> של Python אין timeout בכלל אם לא הגדרת אותו, ו-HttpURLConnection של Java מחכה לנצח.</p>
 <pre>requests.get(url, timeout=(0.5, 2.0))           # (connect, read) seconds
 ctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)  // Go
 await fetch(url, { signal: AbortSignal.timeout(400) })        // JS</pre>
-<blockquote>⚠️ טיפ לפרודקשן: timeouts חיצוניים חייבים להיות ארוכים מהפנימיים. Gateway 30 שניות ← service 10 ← DB 5. אם ה-gateway מוותר אחרי 5 שניות בזמן שה-service עדיין מחכה 10 ל-DB — שורפים משאבים על תשובות שאף אחד לא יקבל.</blockquote>`
+<p>בקריאה של Python יש שני מספרים. ה-<strong>connect</strong> timeout יכול להיות קצר, ~100 ms–1 s בתוך datacenter, כי חיבור הוא או מהיר או חסר סיכוי. את ה-<strong>request</strong> timeout קובעים לפי מדידה: לוקחים את ה-p99.9 של התלות ומוסיפים מרווח. אם ה-p99.9 הוא 250 ms, אז 400 ms הוא ערך הגיוני.</p>
+<p>בשרשרת של קריאות צריך לחלק את הזמן. אם לבקשה של המשתמש יש תקציב של 2 שניות ו-1.5 כבר נגמרו, הקריאה הבאה צריכה לקבל 500 ms ולא 2 שניות חדשות משלה. לזה קוראים <strong>deadline propagation</strong>, ו-gRPC עושה את זה בשבילך עם deadlines.</p>
+<blockquote>⚠️ טיפ לפרודקשן: timeouts חיצוניים חייבים להיות ארוכים מהפנימיים. Gateway 30 שניות ← service 10 ← DB 5. אם ה-gateway מוותר אחרי 5 שניות בזמן שה-service עדיין מחכה 10 ל-DB — שורפים משאבים על תשובות שאף אחד לא יקבל.</blockquote>
+<p>עם timeout של 400 ms, הקרוסלה כבר לא מחזיקה threads במשך 40 שניות. עכשיו הקריאה נכשלת מהר. כדאי לנסות שוב?</p>`
       }
     },
     {
-      h: { en: "Retries with exponential backoff + jitter", he: "Retries עם exponential backoff + jitter" },
+      h: { en: "Trying again without making it worse", he: "לנסות שוב בלי להחמיר את המצב" },
       body: {
-        en: `<p>Retries fix <em>transient</em> errors (connection reset, 503, 429, timeouts). But naive retries are a weapon: if a service is overloaded and every client retries 3 times immediately, load quadruples exactly when it can least afford it — a <strong>retry storm</strong>.</p>
-<ul>
-<li><strong>Exponential backoff</strong>: wait 100 ms, 200, 400, 800... capped (e.g. max 10 s, max 3–5 attempts).</li>
-<li><strong>Jitter</strong>: randomize the wait so clients don't retry in synchronized waves. AWS's "full jitter": <code>sleep = random(0, min(cap, base × 2^attempt))</code>.</li>
-<li>Only retry <strong>idempotent</strong> operations (or use idempotency keys). Never retry 400/401/403/404/422.</li>
-<li>Honor <code>Retry-After</code> headers. Use a <strong>retry budget</strong> (e.g. retries ≤ 10% of requests) so retries can't amplify load.</li>
-<li>Retry at <strong>one layer</strong> only. 3 layers × 3 attempts = 27x amplification.</li>
-</ul>
+        en: `<p>Often, yes. A connection reset, a 503, a 429 or a timeout may pass on its own, and errors like these are called <em>transient</em>. But imagine that the service is failing because it is overloaded, and every client immediately tries 3 more times. The load becomes four times bigger at the worst possible moment. This is a <strong>retry storm</strong>.</p>
+<p>A polite retry waits, and waits longer each time: 100 ms, then 200, 400, 800 and so on, up to a cap (for example 10 s, and 3–5 attempts in total). This is <strong>exponential backoff</strong>. It also adds <strong>jitter</strong>, a random part, so that clients that failed together won't come back together. AWS calls the simplest form "full jitter": <code>sleep = random(0, min(cap, base × 2^attempt))</code>. In code:</p>
 <pre>def call_with_retry(fn, attempts=4, base=0.1, cap=5.0):
     for i in range(attempts):
         try:
@@ -1288,15 +1460,17 @@ await fetch(url, { signal: AbortSignal.timeout(400) })        // JS</pre>
             if i == attempts - 1:
                 raise
             time.sleep(random.uniform(0, min(cap, base * 2 ** i)))  # full jitter</pre>
-<blockquote>💡 Real world: Many big outages are retry storms: a short blip, then synchronized clients hammer the recovering service until it falls again. Jitter and budgets turn a cliff into a slope.</blockquote>`,
-        he: `<p>Retries מתקנים שגיאות <em>זמניות</em> (connection reset, 503, 429, timeouts). אבל retries נאיביים הם נשק: אם service עמוס וכל לקוח מנסה 3 פעמים מיד, העומס גדל פי 4 בדיוק ברגע שהכי פחות יכול להרשות את זה — <strong>retry storm</strong>.</p>
+<p>Notice what is caught: only <code>TransientError</code>. A 400, 401, 403, 404 or 422 will give the same answer next time, so there's no point in asking again. The last attempt raises the error instead of swallowing it.</p>
+<p>Three more rules keep retries from becoming the problem:</p>
 <ul>
-<li><strong>Exponential backoff</strong>: מחכים 100 ms, 200, 400, 800... עם תקרה (למשל מקסימום 10 שניות, מקסימום 3–5 ניסיונות).</li>
-<li><strong>Jitter</strong>: מגרילים את זמן ההמתנה כדי שלקוחות לא ינסו שוב בגלים מסונכרנים. ה-"full jitter" של AWS: <code>sleep = random(0, min(cap, base × 2^attempt))</code>.</li>
-<li>עושים retry רק לפעולות <strong>אידמפוטנטיות</strong> (או עם idempotency keys). אף פעם לא retry ל-400/401/403/404/422.</li>
-<li>מכבדים header של <code>Retry-After</code>. משתמשים ב-<strong>retry budget</strong> (למשל retries ≤ 10% מהבקשות) כדי ש-retries לא יוכלו להגביר עומס.</li>
-<li>Retry רק ב<strong>שכבה אחת</strong>. 3 שכבות × 3 ניסיונות = הגברה פי 27.</li>
+<li>Retry only <strong>idempotent</strong> operations, or use an idempotency key (we'll get to it at the end).</li>
+<li>Respect the <code>Retry-After</code> header, and set a <strong>retry budget</strong>, for example retries ≤ 10% of the requests.</li>
+<li>Retry at <strong>one layer</strong> only. Three attempts at each of 3 layers aren't 9 calls, they are 27x the load.</li>
 </ul>
+<blockquote>💡 Real world: Many big outages are retry storms: a short blip, then synchronized clients hammer the recovering service until it falls again. Jitter and budgets turn a cliff into a slope.</blockquote>
+<p>But our recommendations service won't recover in 800 ms. It has been sick for ten minutes, and we're still knocking on its door.</p>`,
+        he: `<p>הרבה פעמים כן. connection reset, 503, 429 או timeout יכולים לעבור לבד, ולשגיאות כאלה קוראים <em>זמניות</em> (transient). אבל דמיין שהשירות נכשל בגלל עומס, וכל לקוח מנסה מיד עוד 3 פעמים. העומס גדל פי ארבעה ברגע הכי גרוע שאפשר. זה <strong>retry storm</strong>.</p>
+<p>retry מנומס מחכה, ובכל פעם מחכה יותר: 100 ms, אחר כך 200, 400, 800 וכן הלאה, עד תקרה (למשל 10 שניות, ו-3–5 ניסיונות בסך הכול). זה <strong>exponential backoff</strong>. הוא גם מוסיף <strong>jitter</strong>, חלק אקראי, כדי שלקוחות שנכשלו ביחד לא יחזרו ביחד. ב-AWS קוראים לצורה הפשוטה ביותר "full jitter": <code>sleep = random(0, min(cap, base × 2^attempt))</code>. בקוד זה נראה כך:</p>
 <pre>def call_with_retry(fn, attempts=4, base=0.1, cap=5.0):
     for i in range(attempts):
         try:
@@ -1305,18 +1479,27 @@ await fetch(url, { signal: AbortSignal.timeout(400) })        // JS</pre>
             if i == attempts - 1:
                 raise
             time.sleep(random.uniform(0, min(cap, base * 2 ** i)))  # full jitter</pre>
-<blockquote>💡 מהשטח: הרבה תקלות גדולות הן retry storms: תקלה קצרה, ואז לקוחות מסונכרנים מפציצים את השירות שמתאושש עד שהוא נופל שוב. Jitter ו-budgets הופכים צוק למדרון.</blockquote>`
+<p>שים לב מה נתפס: רק <code>TransientError</code>. שגיאות 400, 401, 403, 404 או 422 יחזירו את אותה תשובה גם בפעם הבאה, ולכן אין טעם לשאול שוב. הניסיון האחרון זורק את השגיאה ולא בולע אותה.</p>
+<p>עוד שלושה כללים שומרים שה-retries לא יהפכו לבעיה בעצמם:</p>
+<ul>
+<li>עושים retry רק לפעולות <strong>אידמפוטנטיות</strong>, או משתמשים ב-idempotency key (נגיע אליו בסוף).</li>
+<li>מכבדים את ה-header <code>Retry-After</code>, ומגדירים <strong>retry budget</strong>, למשל retries ≤ 10% מהבקשות.</li>
+<li>עושים retry רק ב<strong>שכבה אחת</strong>. שלושה ניסיונות בכל אחת מ-3 שכבות הם לא 9 קריאות, אלא הגברה של העומס פי 27.</li>
+</ul>
+<blockquote>💡 מהשטח: הרבה תקלות גדולות הן retry storms: תקלה קצרה, ואז לקוחות מסונכרנים מפציצים את השירות שמתאושש עד שהוא נופל שוב. Jitter ו-budgets הופכים צוק למדרון.</blockquote>
+<p>אבל שירות ההמלצות שלנו לא יתאושש תוך 800 ms. הוא חולה כבר עשר דקות, ואנחנו עדיין דופקים לו בדלת.</p>`
       }
     },
     {
-      h: { en: "Circuit breaker states", he: "המצבים של circuit breaker" },
+      h: { en: "Leave the sick service alone: the circuit breaker", he: "להניח לשירות החולה: ה-circuit breaker" },
       body: {
-        en: `<p>A <strong>circuit breaker</strong> wraps calls to a dependency and tracks failures. Three states:</p>
+        en: `<p>A <strong>circuit breaker</strong> wraps the calls to a dependency and counts failures, much like the breaker in your electrical panel. It is always in one of three states:</p>
 <ul>
-<li><strong>Closed</strong> (normal): calls pass through. If the failure rate exceeds a threshold (e.g. 50% of the last 20 calls, or slow calls &gt; 2 s), trip to Open.</li>
-<li><strong>Open</strong>: calls fail <em>immediately</em> without touching the dependency (return fallback or error). This protects both you (no threads waiting) and the dependency (time to recover). After a wait (e.g. 30 s) → Half-Open.</li>
-<li><strong>Half-Open</strong>: let a few trial calls through. Success → Closed. Failure → Open again.</li>
+<li><strong>Closed</strong> is the normal state, and calls pass through. If too many fail, for example 50% of the last 20 calls, or if calls take more than 2 s, the breaker opens.</li>
+<li><strong>Open</strong> means that calls fail <em>immediately</em>, without touching the dependency. You return an error or a fallback. After a wait, for example 30 s, it moves to the third state.</li>
+<li><strong>Half-Open</strong> lets a few trial calls through. If they succeed it closes, and if they fail it opens again.</li>
 </ul>
+<p>The open state helps both sides. Your threads don't wait for an answer that isn't coming, and the sick service gets some quiet time to recover. The same numbers in Resilience4j look like this:</p>
 <pre># Resilience4j (Spring Boot application.yml)
 resilience4j.circuitbreaker.instances.pricing:
   slidingWindowSize: 20
@@ -1324,14 +1507,16 @@ resilience4j.circuitbreaker.instances.pricing:
   slowCallDurationThreshold: 2s
   waitDurationInOpenState: 30s
   permittedNumberOfCallsInHalfOpenState: 3</pre>
-<p>Libraries: Resilience4j (Java), Polly (.NET), opossum (Node), gobreaker (Go) — or at the mesh level (Istio outlier detection ejects bad hosts from the pool).</p>
-<blockquote>⚠️ Production tip: Export breaker state as a metric and alert on it. A breaker that's been Open for an hour is an outage you're quietly hiding behind fallbacks.</blockquote>`,
-        he: `<p><strong>Circuit breaker</strong> עוטף קריאות ל-dependency ועוקב אחרי כשלונות. שלושה מצבים:</p>
+<p>You don't have to write one yourself. There is Resilience4j for Java, Polly for .NET, opossum for Node and gobreaker for Go. A service mesh can do something similar from the outside: Istio's outlier detection removes bad hosts from the pool.</p>
+<blockquote>⚠️ Production tip: Export breaker state as a metric and alert on it. A breaker that's been Open for an hour is an outage you're quietly hiding behind fallbacks.</blockquote>
+<p>The breaker needs a few failures before it opens. What protects the checkout during those first moments?</p>`,
+        he: `<p><strong>Circuit breaker</strong> עוטף את הקריאות לתלות וסופר כשלונות, בדומה למפסק בלוח החשמל שלך. הוא תמיד באחד משלושה מצבים:</p>
 <ul>
-<li><strong>Closed</strong> (רגיל): קריאות עוברות. אם שיעור הכשלונות עובר סף (למשל 50% מ-20 הקריאות האחרונות, או קריאות איטיות &gt; 2 שניות) — קופץ ל-Open.</li>
-<li><strong>Open</strong>: קריאות נכשלות <em>מיד</em> בלי לגעת ב-dependency (מחזירים fallback או שגיאה). זה מגן גם עליך (אין threads שמחכים) וגם על ה-dependency (זמן להתאושש). אחרי המתנה (למשל 30 שניות) ← Half-Open.</li>
-<li><strong>Half-Open</strong>: נותנים לכמה קריאות ניסיון לעבור. הצלחה ← Closed. כשלון ← חוזר ל-Open.</li>
+<li><strong>Closed</strong> הוא המצב הרגיל, והקריאות עוברות. אם יותר מדי מהן נכשלות, למשל 50% מ-20 הקריאות האחרונות, או אם הן לוקחות יותר מ-2 שניות, ה-breaker נפתח.</li>
+<li><strong>Open</strong> אומר שקריאות נכשלות <em>מיד</em>, בלי לגעת בתלות. מחזירים שגיאה או fallback. אחרי המתנה, למשל 30 שניות, עוברים למצב השלישי.</li>
+<li><strong>Half-Open</strong> נותן לכמה קריאות ניסיון לעבור. אם הן מצליחות הוא נסגר, ואם הן נכשלות הוא נפתח שוב.</li>
 </ul>
+<p>המצב הפתוח עוזר לשני הצדדים. ה-threads שלך לא מחכים לתשובה שלא תגיע, והשירות החולה מקבל קצת שקט כדי להתאושש. אותם מספרים ב-Resilience4j נראים כך:</p>
 <pre># Resilience4j (Spring Boot application.yml)
 resilience4j.circuitbreaker.instances.pricing:
   slidingWindowSize: 20
@@ -1339,60 +1524,61 @@ resilience4j.circuitbreaker.instances.pricing:
   slowCallDurationThreshold: 2s
   waitDurationInOpenState: 30s
   permittedNumberOfCallsInHalfOpenState: 3</pre>
-<p>ספריות: Resilience4j (Java), Polly (.NET), opossum (Node), gobreaker (Go) — או ברמת ה-mesh (outlier detection של Istio מוציא hosts בעייתיים מה-pool).</p>
-<blockquote>⚠️ טיפ לפרודקשן: ייצא את מצב ה-breaker כמטריקה והגדר עליו התראה. breaker שנמצא ב-Open כבר שעה זו תקלה שאתה מסתיר בשקט מאחורי fallbacks.</blockquote>`
+<p>לא צריך לכתוב אחד כזה לבד. יש Resilience4j ל-Java, Polly ל-.NET, opossum ל-Node ו-gobreaker ל-Go. גם service mesh יכול לעשות משהו דומה מבחוץ: ה-outlier detection של Istio מוציא hosts בעייתיים מה-pool.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ייצא את מצב ה-breaker כמטריקה והגדר עליו התראה. breaker שנמצא ב-Open כבר שעה זו תקלה שאתה מסתיר בשקט מאחורי fallbacks.</blockquote>
+<p>ה-breaker צריך כמה כשלונות לפני שהוא נפתח. מה מגן על ה-checkout ברגעים הראשונים האלה?</p>`
       }
     },
     {
-      h: { en: "Bulkheads, rate limiting and the token bucket", he: "Bulkheads, rate limiting ו-token bucket" },
+      h: { en: "Walls and queues at the door: bulkheads and rate limits", he: "קירות ותור בכניסה: bulkheads ו-rate limits" },
       body: {
-        en: `<p><strong>Bulkheads</strong> (from ship compartments): isolate resources so one failing dependency can't sink everything. Separate thread/connection pools per dependency (20 threads for pricing, 20 for recommendations — if recommendations hangs, pricing still has its 20), separate node pools or clusters for critical vs batch workloads, per-tenant quotas.</p>
-<p><strong>Rate limiting</strong> protects a service from its clients (including your own buggy ones). The <strong>token bucket</strong> is the classic algorithm:</p>
-<ul>
-<li>A bucket holds up to <strong>B</strong> tokens (burst size), refilled at <strong>R</strong> tokens/s.</li>
-<li>Each request takes a token; empty bucket → reject with <code>429 Too Many Requests</code> + <code>Retry-After</code>.</li>
-<li>Example R=10/s, B=50: a client can burst 50 requests instantly, then sustain 10/s.</li>
-</ul>
+        en: `<p>Ships are divided into sealed compartments called <strong>bulkheads</strong>, so that one hole doesn't sink the ship. In software you do the same with resources. Give pricing 20 threads of its own and recommendations another 20. When recommendations hangs, it can use up only its own 20, and pricing and checkout don't notice. The same idea works at other sizes: separate node pools or clusters for critical and batch work, or a quota for each tenant.</p>
+<p>Bulkheads protect you from the services you call. <strong>Rate limiting</strong> protects you from the ones that call you, including your own clients with bugs. The classic algorithm is the <strong>token bucket</strong>.</p>
+<p>Picture a bucket that holds up to <strong>B</strong> tokens and is refilled at <strong>R</strong> tokens per second. Each request takes one token. If the bucket is empty, the answer is <code>429 Too Many Requests</code> with a <code>Retry-After</code> header. With R=10/s and B=50, a client can send 50 requests at once, and after that 10 per second. NGINX has a limiter of this kind built in:</p>
 <pre># NGINX: 10 r/s per client IP, burst of 20 served without delay
 limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
 location /api/ { limit_req zone=api burst=20 nodelay; limit_req_status 429; }</pre>
-<p>Alternatives: leaky bucket (smooth constant outflow), fixed window (simple but allows 2x bursts at window edges), sliding window (accurate, a bit more state). Distributed limiters typically keep counters in Redis.</p>
-<blockquote>💡 Real world: Stripe's API publicly documents its use of token-bucket rate limiters plus a separate "load shedder" that drops low-priority traffic first when the whole fleet is under stress.</blockquote>`,
-        he: `<p><strong>Bulkheads</strong> (מהתאים האטומים באונייה): מבודדים משאבים כך ש-dependency אחד שנכשל לא יטביע את הכול. thread/connection pools נפרדים לכל dependency (20 threads ל-pricing, 20 ל-recommendations — אם recommendations נתקע, ל-pricing עדיין יש את ה-20 שלו), node pools או clusters נפרדים לעומסים קריטיים מול batch, quotas לכל tenant.</p>
-<p><strong>Rate limiting</strong> מגן על service מהלקוחות שלו (כולל אלה שלך, עם הבאגים). <strong>Token bucket</strong> הוא האלגוריתם הקלאסי:</p>
-<ul>
-<li>דלי מחזיק עד <strong>B</strong> tokens (גודל ה-burst), ומתמלא בקצב של <strong>R</strong> tokens לשנייה.</li>
-<li>כל בקשה לוקחת token; דלי ריק ← דוחים עם <code>429 Too Many Requests</code> + <code>Retry-After</code>.</li>
-<li>דוגמה R=10/s, B=50: לקוח יכול לשלוח 50 בקשות בבת אחת, ואז להחזיק 10 לשנייה.</li>
-</ul>
+<p>Each client IP gets 10 requests per second, and a burst of 20 more is served without delay. Anything beyond that gets a 429.</p>
+<p>There are other algorithms too. A leaky bucket lets requests out at a constant rate. A fixed window is the simplest, but allows a double burst around the edge of the window. A sliding window is accurate and keeps a little more state. When several servers share one limit, the counters usually live in Redis.</p>
+<blockquote>💡 Real world: Stripe's API publicly documents its use of token-bucket rate limiters plus a separate "load shedder" that drops low-priority traffic first when the whole fleet is under stress.</blockquote>
+<p>Now the failure stays in its own compartment. One question is still open: what does the user see?</p>`,
+        he: `<p>אוניות מחולקות לתאים אטומים שנקראים <strong>bulkheads</strong>, כדי שחור אחד לא יטביע את כל האונייה. בתוכנה עושים אותו דבר עם משאבים. תן ל-pricing 20 threads משלו ול-recommendations עוד 20. כש-recommendations נתקע, הוא יכול לגמור רק את ה-20 שלו, ו-pricing וה-checkout לא מרגישים. אותו רעיון עובד גם בגדלים אחרים: node pools או clusters נפרדים לעבודה קריטית ולעבודת batch, או quota לכל tenant.</p>
+<p>ה-bulkheads מגינים עליך מהשירותים שאתה קורא להם. <strong>Rate limiting</strong> מגן עליך ממי שקורא לך, כולל הלקוחות שלך עם הבאגים. האלגוריתם הקלאסי הוא <strong>token bucket</strong>.</p>
+<p>דמיין דלי שמחזיק עד <strong>B</strong> tokens ומתמלא בקצב של <strong>R</strong> tokens לשנייה. כל בקשה לוקחת token אחד. אם הדלי ריק, התשובה היא <code>429 Too Many Requests</code> עם header של <code>Retry-After</code>. עם R=10/s ו-B=50, לקוח יכול לשלוח 50 בקשות בבת אחת, ואחר כך 10 בשנייה. ב-NGINX יש limiter כזה מובנה:</p>
 <pre># NGINX: 10 r/s per client IP, burst of 20 served without delay
 limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
 location /api/ { limit_req zone=api burst=20 nodelay; limit_req_status 429; }</pre>
-<p>חלופות: leaky bucket (יציאה חלקה וקבועה), fixed window (פשוט אבל מאפשר bursts כפולים בקצוות החלון), sliding window (מדויק, קצת יותר state). limiters מבוזרים בדרך כלל מחזיקים counters ב-Redis.</p>
-<blockquote>💡 מהשטח: Stripe מתעדים בפומבי שימוש ב-rate limiters מסוג token bucket ובנוסף "load shedder" שזורק קודם תעבורה בעדיפות נמוכה כשכל הצי בלחץ.</blockquote>`
+<p>כל IP של לקוח מקבל 10 בקשות בשנייה, ופרץ של עוד 20 מקבל שירות בלי השהיה. כל מה שמעבר לזה מקבל 429.</p>
+<p>יש גם אלגוריתמים אחרים. leaky bucket מוציא בקשות בקצב קבוע. fixed window הוא הפשוט ביותר, אבל מאפשר פרץ כפול סביב הקצה של החלון. sliding window מדויק ושומר קצת יותר state. כשכמה שרתים חולקים מגבלה אחת, המונים יושבים בדרך כלל ב-Redis.</p>
+<blockquote>💡 מהשטח: Stripe מתעדים בפומבי שימוש ב-rate limiters מסוג token bucket ובנוסף "load shedder" שזורק קודם תעבורה בעדיפות נמוכה כשכל הצי בלחץ.</blockquote>
+<p>עכשיו התקלה נשארת בתא שלה. שאלה אחת עדיין פתוחה: מה המשתמש רואה?</p>`
       }
     },
     {
-      h: { en: "Graceful degradation and idempotency keys", he: "Graceful degradation ו-idempotency keys" },
+      h: { en: "Losing the carousel and keeping the checkout", he: "לוותר על הקרוסלה ולשמור על ה-checkout" },
       body: {
-        en: `<p><strong>Graceful degradation</strong>: decide in advance what the product does when a dependency is down. Recommendations down → show bestsellers from a static list. Reviews down → hide the reviews widget. Personalized pricing down → show list price. The checkout should never fail because the "people also bought" carousel timed out. Label each dependency <em>critical</em> or <em>optional</em>; optional ones get tight timeouts and fallbacks.</p>
-<p><strong>Load shedding</strong>: when overloaded, reject early (cheap 503) rather than accept everything and time out on all of it. Serve 80% of users well instead of 100% badly.</p>
-<p><strong>Idempotency keys</strong> make retries safe for non-idempotent operations like "create payment". The client generates a unique key per logical operation and sends it with every retry; the server stores key → result and returns the stored result on repeats.</p>
+        en: `<p>Decide in advance, and calmly, what the product does without each dependency. This is <strong>graceful degradation</strong>. When recommendations is down, show bestsellers from a static list. When reviews is down, hide the widget. When personal pricing is down, show the list price. Mark every dependency as <em>critical</em> or <em>optional</em>, and give the optional ones tight timeouts and a fallback.</p>
+<p>When you yourself are overloaded, use <strong>load shedding</strong>: refuse some of the requests early with a cheap 503, instead of accepting all of them and timing out on all of them. It's better to serve 80% of the users well than 100% badly.</p>
+<p>One dependency stays critical whatever you do, and that's the payment. If a payment times out, did it go through? You can't know, so you need a retry that is safe even if the first attempt worked. That is the job of an <strong>idempotency key</strong>. The client creates a unique key for the operation and sends it with every attempt. The server stores the result under that key, and returns the stored result when it sees the key again:</p>
 <pre>curl https://api.stripe.com/v1/payment_intents \\
   -u sk_test_xxx: \\
   -H "Idempotency-Key: 8e03978e-40d5-43e8-bc93-6894a57f9324" \\
   -d amount=2000 -d currency=usd
 # retrying with the same key returns the SAME PaymentIntent, no double charge</pre>
-<blockquote>⚠️ Production tip: Generate the idempotency key once, <em>before</em> the first attempt, and persist it with the pending operation — generating a fresh UUID inside the retry loop defeats the purpose.</blockquote>`,
-        he: `<p><strong>Graceful degradation</strong>: מחליטים מראש מה המוצר עושה כש-dependency נופל. recommendations למטה ← מציגים רבי-מכר מרשימה סטטית. reviews למטה ← מסתירים את הווידג'ט. תמחור מותאם אישית למטה ← מציגים מחיר מחירון. ה-checkout לעולם לא אמור להיכשל כי הקרוסלה של "אנשים קנו גם" עשתה timeout. מסמנים כל dependency כ-<em>critical</em> או <em>optional</em>; ל-optional יש timeouts הדוקים ו-fallbacks.</p>
-<p><strong>Load shedding</strong>: בעומס יתר, דוחים מוקדם (503 זול) במקום לקבל הכול ולעשות timeout על הכול. עדיף לשרת 80% מהמשתמשים טוב מאשר 100% רע.</p>
-<p><strong>Idempotency keys</strong> הופכים retries לבטוחים לפעולות לא-אידמפוטנטיות כמו "צור תשלום". הלקוח מייצר key ייחודי לכל פעולה לוגית ושולח אותו בכל retry; השרת שומר key ← תוצאה ומחזיר את התוצאה השמורה בחזרות.</p>
+<blockquote>⚠️ Production tip: Generate the idempotency key once, <em>before</em> the first attempt, and persist it with the pending operation — generating a fresh UUID inside the retry loop defeats the purpose.</blockquote>
+<p>Let's replay that afternoon with everything in place. The carousel becomes slow, and the call gives up after 400 ms. A few failures later the breaker opens, and the page shows bestsellers. Even in the first seconds, only the carousel's own pool was busy. Nobody at the checkout noticed anything.</p>
+<p>What to remember: fail fast, retry politely, leave the sick alone, keep the damage in one compartment, and always know what you'll show instead. To make sure all this really works before the bad afternoon, continue to <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>. To take a dependency out of the request path completely, see <a href="#/lesson/arch-queues">the lesson on queues</a>.</p>`,
+        he: `<p>כדאי להחליט מראש ובנחת מה המוצר עושה בלי כל אחת מהתלויות. זה <strong>graceful degradation</strong>. כש-recommendations למטה, מציגים רבי-מכר מרשימה סטטית. כש-reviews למטה, מסתירים את הווידג'ט. כשהתמחור האישי למטה, מציגים מחיר מחירון. מסמנים כל תלות כ-<em>critical</em> או כ-<em>optional</em>, ולאלה שהן optional נותנים timeouts הדוקים ו-fallback.</p>
+<p>כשאתה עצמך בעומס יתר, משתמשים ב-<strong>load shedding</strong>: מסרבים מוקדם לחלק מהבקשות עם 503 זול, במקום לקבל את כולן ולהגיע ל-timeout בכולן. עדיף לשרת טוב 80% מהמשתמשים מאשר לשרת רע 100% מהם.</p>
+<p>יש תלות אחת שנשארת קריטית בכל מקרה, והיא התשלום. אם תשלום הגיע ל-timeout, הוא עבר או לא? אי אפשר לדעת, ולכן צריך retry שבטוח גם אם הניסיון הראשון הצליח. זה התפקיד של <strong>idempotency key</strong>. הלקוח מייצר מפתח ייחודי לפעולה ושולח אותו עם כל ניסיון. השרת שומר את התוצאה תחת המפתח, ומחזיר את התוצאה השמורה כשהוא רואה אותו שוב:</p>
 <pre>curl https://api.stripe.com/v1/payment_intents \\
   -u sk_test_xxx: \\
   -H "Idempotency-Key: 8e03978e-40d5-43e8-bc93-6894a57f9324" \\
   -d amount=2000 -d currency=usd
 # retrying with the same key returns the SAME PaymentIntent, no double charge</pre>
-<blockquote>⚠️ טיפ לפרודקשן: מייצרים את ה-idempotency key פעם אחת, <em>לפני</em> הניסיון הראשון, ושומרים אותו עם הפעולה הממתינה — לייצר UUID חדש בתוך לולאת ה-retry מפספס את כל העניין.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: מייצרים את ה-idempotency key פעם אחת, <em>לפני</em> הניסיון הראשון, ושומרים אותו עם הפעולה הממתינה — לייצר UUID חדש בתוך לולאת ה-retry מפספס את כל העניין.</blockquote>
+<p>בוא נריץ שוב את אותו אחר צהריים, כשהכול במקום. הקרוסלה נהיית איטית, והקריאה מוותרת אחרי 400 ms. אחרי כמה כשלונות ה-breaker נפתח, והדף מציג רבי-מכר. גם בשניות הראשונות, רק ה-pool של הקרוסלה עצמה היה תפוס. ב-checkout אף אחד לא הרגיש כלום.</p>
+<p>מה לזכור: נכשלים מהר, מנסים שוב בנימוס, מניחים לשירות החולה, שומרים את הנזק בתא אחד, ותמיד יודעים מה מציגים במקום. כדי לוודא שכל זה באמת עובד לפני אחר הצהריים הרע, המשך אל <a href="#/lesson/rel-chaos-engineering">השיעור על chaos engineering</a>. כדי להוציא תלות לגמרי מנתיב הבקשה, עבור אל <a href="#/lesson/arch-queues">השיעור על queues</a>.</p>`
       }
     }
   ],
@@ -1494,11 +1680,17 @@ INFRA.lessons.push({
   order: 8,
   icon: "📈",
   level: 2,
-  minutes: 12,
+  minutes: 16,
   title: { en: "Scaling: Up, Out and the Scale Cube", he: "Scaling: למעלה, לרוחב וה-Scale Cube" },
   tldr: {
     en: "Scale up until it hurts, then scale out — which only works if your services are stateless and your data layer can keep up.",
     he: "עושים scale up עד שזה כואב, ואז scale out — וזה עובד רק אם השירותים stateless ושכבת הדאטה עומדת בקצב."
+  },
+  intro: {
+    en: `<p>Traffic is climbing and the API is getting slow. Somebody changes one number in the deployment, from 10 pods to 20, and waits for the graph to come down. It doesn't. Latency goes <em>up</em>, and a new error appears in the logs: the database refuses connections.</p>
+<p>Adding machines is supposed to help. When does it, and when does it make things worse? In this lesson we'll go through the two ways to grow, the condition that makes the second one possible, and the part of the system that doesn't grow by changing a number. In the end we'll return to those 20 pods and you'll know what to check first.</p>`,
+    he: `<p>התעבורה עולה וה-API נהיה איטי. מישהו משנה מספר אחד ב-deployment, מ-10 pods ל-20, ומחכה שהגרף ירד. הוא לא יורד. ה-latency דווקא <em>עולה</em>, ובלוגים מופיעה שגיאה חדשה: ה-database מסרב לקבל חיבורים.</p>
+<p>להוסיף מכונות אמור לעזור. מתי זה עוזר, ומתי זה מחמיר את המצב? בשיעור הזה נעבור על שתי הדרכים לגדול, על התנאי שמאפשר את השנייה, ועל החלק במערכת שלא גדל כשמשנים מספר. בסוף נחזור ל-20 ה-pods האלה, ותדע מה לבדוק קודם.</p>`
   },
   analogy: {
     en: "A popular falafel stand. Vertical scaling: hire a faster, more expensive cook with a bigger fryer — easy, but there's a limit to how fast one human can roll balls. Horizontal scaling: open five identical stands — but it only works if any stand can serve any customer (stateless), which means nobody's half-eaten order lives in a specific cook's head. And no matter how many stands you open, if they all share one pita supplier (the database), the pita truck is your new bottleneck.",
@@ -1506,29 +1698,35 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Vertical vs horizontal", he: "Vertical מול horizontal" },
+      h: { en: "A bigger machine, or more machines", he: "מכונה גדולה יותר, או יותר מכונות" },
       body: {
-        en: `<p><strong>Vertical scaling (scale up)</strong>: a bigger machine. From 4 vCPU/16 GB to 96 vCPU/768 GB is a few clicks on AWS (and some downtime for a resize). No code changes, no distributed-systems problems. Limits: there's a biggest instance, price grows faster than linearly at the top, and it's still a single point of failure.</p>
-<p><strong>Horizontal scaling (scale out)</strong>: more machines behind a load balancer. Near-linear capacity growth, fault tolerance (lose 1 of 10 pods = lose 10% capacity, not 100%), and cheap commodity instances. Cost: the app must be stateless, you need load balancing, and the data layer becomes the hard part.</p>
+        en: `<p><strong>Vertical scaling</strong>, or scaling up, means a bigger machine. On AWS, going from 4 vCPU/16 GB to 96 vCPU/768 GB takes a few clicks and a little downtime. You don't change any code, and you get no distributed-systems problems. The limits are clear too: there is a biggest instance, the price at the top grows faster than the size, and one machine is still a single point of failure.</p>
+<p><strong>Horizontal scaling</strong>, or scaling out, means more machines behind a load balancer. Capacity grows almost linearly, cheap instances are good enough, and losing 1 pod of 10 costs you 10% of the capacity and not 100%. In return you need load balancing, an application that is stateless, and a plan for the data layer, which becomes the hard part.</p>
+<p>Engineers like the second option so much that they forget how far the first one goes:</p>
 <blockquote>💡 Real world: Don't underestimate scale-up. Stack Overflow famously served billions of page views a month from a handful of big SQL Server and web boxes. A single modern Postgres on a large instance with NVMe handles tens of thousands of simple queries per second — profile before you shard.</blockquote>
-<p>Typical path: scale up the DB, scale out the stateless app tier, add caching and read replicas, and only then partition data.</p>`,
-        he: `<p><strong>Vertical scaling (scale up)</strong>: מכונה גדולה יותר. מ-4 vCPU/16 GB ל-96 vCPU/768 GB זה כמה קליקים ב-AWS (וקצת downtime לשינוי הגודל). בלי שינויי קוד, בלי בעיות של מערכות מבוזרות. מגבלות: יש instance הכי גדול, המחיר בקצה העליון עולה מהר יותר מליניארי, וזה עדיין single point of failure.</p>
-<p><strong>Horizontal scaling (scale out)</strong>: יותר מכונות מאחורי load balancer. גידול קיבולת כמעט ליניארי, עמידות לתקלות (מאבדים pod אחד מתוך 10 = מאבדים 10% קיבולת, לא 100%), ו-instances זולים. המחיר: האפליקציה חייבת להיות stateless, צריך load balancing, ושכבת הדאטה הופכת לחלק הקשה.</p>
+<p>The typical path combines them. Scale the database up, scale the application out, add caching and read replicas, and only then start to partition the data.</p>
+<p>We said that scaling out needs a stateless application. What exactly does that ask of your code?</p>`,
+        he: `<p><strong>Vertical scaling</strong>, או scale up, אומר מכונה גדולה יותר. ב-AWS, לעבור מ-4 vCPU/16 GB ל-96 vCPU/768 GB זה כמה קליקים וקצת downtime. לא משנים קוד, ולא מקבלים בעיות של מערכות מבוזרות. גם המגבלות ברורות: יש instance שהוא הכי גדול, המחיר בקצה העליון גדל מהר יותר מהגודל, ומכונה אחת היא עדיין single point of failure.</p>
+<p><strong>Horizontal scaling</strong>, או scale out, אומר יותר מכונות מאחורי load balancer. הקיבולת גדלה כמעט ליניארית, instances זולים מספיקים, ואובדן של pod אחד מתוך 10 עולה לך 10% מהקיבולת ולא 100%. בתמורה צריך load balancing, אפליקציה שהיא stateless, ותוכנית לשכבת הדאטה, שהופכת לחלק הקשה.</p>
+<p>מהנדסים כל כך אוהבים את האפשרות השנייה, שהם שוכחים כמה רחוק אפשר להגיע עם הראשונה:</p>
 <blockquote>💡 מהשטח: אל תזלזל ב-scale up. Stack Overflow הגישו מיליארדי צפיות בחודש מקומץ שרתי SQL Server ו-web גדולים. Postgres מודרני אחד על instance גדול עם NVMe מחזיק עשרות אלפי שאילתות פשוטות לשנייה — עשה profiling לפני sharding.</blockquote>
-<p>המסלול הטיפוסי: scale up ל-DB, scale out לשכבת האפליקציה ה-stateless, מוסיפים caching ו-read replicas, ורק אז מחלקים את הדאטה.</p>`
+<p>המסלול הטיפוסי משלב ביניהן. עושים scale up ל-database, scale out לאפליקציה, מוסיפים caching ו-read replicas, ורק אז מתחילים לחלק את הדאטה.</p>
+<p>אמרנו ש-scale out דורש אפליקציה stateless. מה זה בעצם דורש מהקוד שלך?</p>`
       }
     },
     {
-      h: { en: "Stateless services and sessions out of process", he: "שירותים stateless ו-sessions מחוץ ל-process" },
+      h: { en: "Any pod can serve any user", he: "כל pod יכול לשרת כל משתמש" },
       body: {
-        en: `<p>A <strong>stateless</strong> service keeps no client-specific state in memory or on local disk between requests. Any instance can serve any request, so you can add, kill, or replace instances freely — the prerequisite for autoscaling, rolling deploys and spot instances.</p>
-<p>Where state goes instead:</p>
+        en: `<p>Suppose the login session is kept in the memory of the process. With one pod everything works. With three, the next click reaches a pod that has never heard of this user, and the user is logged out at random.</p>
+<p>A <strong>stateless</strong> service doesn't keep anything about a specific client in memory or on the local disk between requests. Any instance can serve any request, so you can add, kill and replace instances freely. Autoscaling, rolling deploys and spot instances all depend on this.</p>
+<p>The state doesn't disappear, it moves to a shared place:</p>
 <ul>
-<li><strong>Sessions</strong> → Redis/Memcached (<code>connect-redis</code>, Spring Session), or a signed/encrypted token (JWT) the client carries.</li>
-<li><strong>Uploaded files</strong> → object storage (S3, GCS, Azure Blob), not <code>/tmp</code> on the pod.</li>
-<li><strong>Scheduled jobs / locks</strong> → a DB or Redis-based lock, or a separate singleton worker — not "the cron that runs on instance #1".</li>
-<li><strong>In-memory caches</strong> → fine as an optimization, never as the source of truth.</li>
+<li><strong>Sessions</strong> go to Redis or Memcached (<code>connect-redis</code>, Spring Session), or into a signed or encrypted token (JWT) that the client carries.</li>
+<li><strong>Uploaded files</strong> go to object storage (S3, GCS, Azure Blob) and not to <code>/tmp</code> on the pod.</li>
+<li><strong>Scheduled jobs and locks</strong> go to a lock in the database or Redis, or to a separate singleton worker, and not to "the cron that runs on instance #1".</li>
+<li><strong>In-memory caches</strong> may stay, as an optimization and never as the source of truth.</li>
 </ul>
+<p>In Express, moving the sessions out is one change, the <code>store</code> line:</p>
 <pre>// Express: sessions in Redis instead of process memory
 app.use(session({
   store: new RedisStore({ client: redisClient }),
@@ -1536,15 +1734,19 @@ app.use(session({
   resave: false, saveUninitialized: false,
   cookie: { secure: true, httpOnly: true, maxAge: 3600000 }
 }));</pre>
-<blockquote>⚠️ Production tip: Sticky sessions (LB affinity) are a crutch: they create uneven load, and when that pod dies or scales in, its users are logged out. Use them only as a temporary bridge while you move state out.</blockquote>`,
-        he: `<p>Service <strong>stateless</strong> לא מחזיק state ספציפי ללקוח בזיכרון או בדיסק מקומי בין בקשות. כל instance יכול לשרת כל בקשה, אז אפשר להוסיף, להרוג או להחליף instances בחופשיות — תנאי בסיס ל-autoscaling, rolling deploys ו-spot instances.</p>
-<p>לאן ה-state הולך במקום:</p>
+<p>The browser holds only a cookie with an ID, and every pod can find the session behind it in Redis.</p>
+<blockquote>⚠️ Production tip: Sticky sessions (LB affinity) are a crutch: they create uneven load, and when that pod dies or scales in, its users are logged out. Use them only as a temporary bridge while you move state out.</blockquote>
+<p>Now the pods are interchangeable, and we can have 20 of them. They all still talk to one database.</p>`,
+        he: `<p>נניח שה-session של הלוגין נשמר בזיכרון של ה-process. עם pod אחד הכול עובד. עם שלושה, הקליק הבא מגיע ל-pod שמעולם לא שמע על המשתמש הזה, והמשתמש מתנתק באקראי.</p>
+<p>Service <strong>stateless</strong> לא שומר בין בקשות שום דבר על לקוח מסוים, לא בזיכרון ולא בדיסק המקומי. כל instance יכול לשרת כל בקשה, ולכן אפשר להוסיף, להרוג ולהחליף instances בחופשיות. Autoscaling, rolling deploys ו-spot instances כולם נשענים על זה.</p>
+<p>ה-state לא נעלם, הוא עובר למקום משותף:</p>
 <ul>
-<li><strong>Sessions</strong> → Redis/Memcached (<code>connect-redis</code>, Spring Session), או token חתום/מוצפן (JWT) שהלקוח מחזיק.</li>
-<li><strong>קבצים שהועלו</strong> ← object storage (S3, GCS, Azure Blob), לא <code>/tmp</code> על ה-pod.</li>
-<li><strong>Scheduled jobs / locks</strong> ← lock מבוסס DB או Redis, או worker יחיד נפרד — לא "ה-cron שרץ על instance מספר 1".</li>
-<li><strong>Caches בזיכרון</strong> ← בסדר כאופטימיזציה, אף פעם לא כמקור האמת.</li>
+<li><strong>Sessions</strong> עוברים ל-Redis או ל-Memcached (<code>connect-redis</code>, Spring Session), או לתוך token חתום או מוצפן (JWT) שהלקוח מחזיק.</li>
+<li><strong>קבצים שהועלו</strong> עוברים ל-object storage (S3, GCS, Azure Blob), ולא ל-<code>/tmp</code> על ה-pod.</li>
+<li><strong>Scheduled jobs ו-locks</strong> עוברים ל-lock ב-database או ב-Redis, או ל-worker יחיד נפרד, ולא ל-"cron שרץ על instance מספר 1".</li>
+<li><strong>Caches בזיכרון</strong> יכולים להישאר, כאופטימיזציה ואף פעם לא כמקור האמת.</li>
 </ul>
+<p>ב-Express, הוצאה של ה-sessions החוצה היא שינוי אחד, השורה של <code>store</code>:</p>
 <pre>// Express: sessions in Redis instead of process memory
 app.use(session({
   store: new RedisStore({ client: redisClient }),
@@ -1552,53 +1754,58 @@ app.use(session({
   resave: false, saveUninitialized: false,
   cookie: { secure: true, httpOnly: true, maxAge: 3600000 }
 }));</pre>
-<blockquote>⚠️ טיפ לפרודקשן: Sticky sessions (affinity ב-LB) הם קביים: הם יוצרים עומס לא אחיד, וכשה-pod הזה מת או יורד ב-scale in — המשתמשים שלו מתנתקים. משתמשים בהם רק כגשר זמני בזמן שמוציאים את ה-state החוצה.</blockquote>`
+<p>הדפדפן מחזיק רק cookie עם מזהה, וכל pod יכול למצוא ב-Redis את ה-session שמאחוריו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Sticky sessions (affinity ב-LB) הם קביים: הם יוצרים עומס לא אחיד, וכשה-pod הזה מת או יורד ב-scale in — המשתמשים שלו מתנתקים. משתמשים בהם רק כגשר זמני בזמן שמוציאים את ה-state החוצה.</blockquote>
+<p>עכשיו ה-pods ניתנים להחלפה, ואפשר להחזיק 20 כאלה. כולם עדיין מדברים עם database אחד.</p>`
       }
     },
     {
-      h: { en: "Scaling the data layer: replicas and partitioning", he: "Scaling לשכבת הדאטה: replicas ו-partitioning" },
+      h: { en: "The part that doesn't grow with a number", he: "החלק שלא גדל כשמשנים מספר" },
       body: {
-        en: `<p>Stateless app tiers scale easily; the database is where scaling gets real.</p>
-<ul>
-<li><strong>Read replicas</strong>: the primary streams its WAL/binlog to replicas; route reads there. Great for read-heavy workloads (typical web apps are 80–95% reads). Catch: <strong>replication lag</strong> (ms to seconds) — a user who just updated their profile may read the old value from a replica. Fix with "read-your-writes": route that user's reads to the primary for a few seconds after a write.</li>
-<li><strong>Partitioning / sharding</strong>: split data by a key (<code>tenant_id</code>, <code>user_id</code>) across independent databases, each with its own write capacity. Hard parts: choosing the shard key, cross-shard queries and transactions, rebalancing, hot shards.</li>
-<li><strong>Connection pooling</strong> (PgBouncer, RDS Proxy): 200 pods × 20 connections = 4,000 Postgres connections — far beyond what one Postgres handles well. A pooler multiplexes them.</li>
-</ul>
-<blockquote>💡 Real world: Before sharding, exhaust the cheap options in order: indexes and query fixes → caching → read replicas → bigger instance → archive old data → functional split (move one domain's tables to its own DB) → shard.</blockquote>`,
-        he: `<p>שכבות אפליקציה stateless גדלות בקלות; ה-database הוא המקום שבו ה-scaling נהיה רציני.</p>
-<ul>
-<li><strong>Read replicas</strong>: ה-primary מזרים את ה-WAL/binlog ל-replicas; מנתבים לשם קריאות. מעולה לעומסים עם הרבה קריאות (אפליקציות web טיפוסיות הן 80–95% קריאות). המלכודת: <strong>replication lag</strong> (מילישניות עד שניות) — משתמש שהרגע עדכן פרופיל עלול לקרוא את הערך הישן מ-replica. פתרון: "read-your-writes" — מנתבים את הקריאות של אותו משתמש ל-primary לכמה שניות אחרי כתיבה.</li>
-<li><strong>Partitioning / sharding</strong>: מחלקים דאטה לפי key (<code>tenant_id</code>, <code>user_id</code>) על פני databases עצמאיים, לכל אחד קיבולת כתיבה משלו. החלקים הקשים: בחירת ה-shard key, שאילתות וטרנזקציות חוצות-shards, rebalancing, hot shards.</li>
-<li><strong>Connection pooling</strong> (PgBouncer, RDS Proxy): 200 pods × 20 connections = 4,000 חיבורים ל-Postgres — הרבה מעבר למה ש-Postgres אחד מחזיק טוב. pooler עושה להם multiplexing.</li>
-</ul>
-<blockquote>💡 מהשטח: לפני sharding, ממצים את האופציות הזולות לפי הסדר: indexes ותיקוני שאילתות ← caching ← read replicas ← instance גדול יותר ← ארכוב דאטה ישן ← פיצול פונקציונלי (מעבירים את הטבלאות של דומיין אחד ל-DB משלו) ← sharding.</blockquote>`
+        en: `<p>The first thing to run out is often connections. 200 pods × 20 connections each are 4,000 connections, far more than one Postgres handles well. A <strong>connection pooler</strong> such as PgBouncer or RDS Proxy sits in between and lets many clients share a small number of real connections.</p>
+<p>Next come the reads. In a typical web application they are 80–95% of the work. <strong>Read replicas</strong> help here: the primary streams its WAL or binlog to copies of the database, and you send reads to the copies. But a copy is always a little behind, from milliseconds to seconds, and this is called <strong>replication lag</strong>. A user updates their profile, the page reads from a replica, and the old name is back. The usual fix is "read-your-writes": for a few seconds after a write, send that user's reads to the primary.</p>
+<p>Replicas don't help with writes, because every write still goes to the primary. For that there is <strong>partitioning or sharding</strong>: splitting the data by a key such as <code>tenant_id</code> or <code>user_id</code> between independent databases, so that each has its own write capacity. The price is high. You have to choose the key well, live with queries and transactions that cross shards, move data when shards get uneven, and deal with one hot shard that gets most of the traffic.</p>
+<p>That's why sharding comes last:</p>
+<blockquote>💡 Real world: Before sharding, exhaust the cheap options in order: indexes and query fixes → caching → read replicas → bigger instance → archive old data → functional split (move one domain's tables to its own DB) → shard.</blockquote>
+<p>We've now cloned the app, split the data and mentioned moving a domain to its own database. These are three different directions, and there is a picture that puts them in order.</p>`,
+        he: `<p>הדבר הראשון שנגמר הוא הרבה פעמים החיבורים. 200 pods × 20 connections לכל אחד הם 4,000 חיבורים, הרבה מעבר למה ש-Postgres אחד מחזיק טוב. <strong>Connection pooler</strong> כמו PgBouncer או RDS Proxy יושב באמצע ונותן להרבה לקוחות לחלוק מעט חיבורים אמיתיים.</p>
+<p>אחר כך מגיעות הקריאות. באפליקציית web טיפוסית הן 80–95% מהעבודה. כאן עוזרים <strong>read replicas</strong>: ה-primary מזרים את ה-WAL או ה-binlog שלו לעותקים של ה-database, ואתה שולח את הקריאות לעותקים. אבל עותק תמיד מפגר קצת, ממילישניות ועד שניות, ולזה קוראים <strong>replication lag</strong>. משתמש מעדכן פרופיל, הדף קורא מ-replica, והשם הישן חוזר. הפתרון המקובל הוא "read-your-writes": כמה שניות אחרי כתיבה שולחים את הקריאות של אותו משתמש ל-primary.</p>
+<p>לכתיבות ה-replicas לא עוזרים, כי כל כתיבה עדיין הולכת ל-primary. בשביל זה יש <strong>partitioning או sharding</strong>: מחלקים את הדאטה לפי key כמו <code>tenant_id</code> או <code>user_id</code> בין databases עצמאיים, וכך לכל אחד יש קיבולת כתיבה משלו. המחיר גבוה. צריך לבחור את ה-key היטב, לחיות עם שאילתות וטרנזקציות שחוצות shards, להעביר דאטה כשה-shards לא מאוזנים (rebalancing), ולטפל ב-shard חם אחד שמקבל את רוב התעבורה.</p>
+<p>בגלל זה sharding מגיע אחרון:</p>
+<blockquote>💡 מהשטח: לפני sharding, ממצים את האופציות הזולות לפי הסדר: indexes ותיקוני שאילתות ← caching ← read replicas ← instance גדול יותר ← ארכוב דאטה ישן ← פיצול פונקציונלי (מעבירים את הטבלאות של דומיין אחד ל-DB משלו) ← sharding.</blockquote>
+<p>עד עכשיו שכפלנו את האפליקציה, חילקנו את הדאטה והזכרנו העברה של דומיין ל-database משלו. אלה שלושה כיוונים שונים, ויש תמונה שעושה בהם סדר.</p>`
       }
     },
     {
-      h: { en: "The scale cube and Amdahl's limits", he: "ה-Scale Cube והמגבלות של Amdahl" },
+      h: { en: "Three directions to grow, and one hard limit", he: "שלושה כיוונים לגדול, ומגבלה אחת קשה" },
       body: {
-        en: `<p>The <strong>Scale Cube</strong> (from "The Art of Scalability", Abbott &amp; Fisher) gives three axes:</p>
+        en: `<p>The <strong>Scale Cube</strong>, from the book "The Art of Scalability" by Abbott and Fisher, has three axes:</p>
 <ul>
-<li><strong>X-axis — clone</strong>: N identical copies behind a load balancer. Easy, but every copy needs all the data.</li>
-<li><strong>Y-axis — split by function</strong>: different services for different jobs (orders, search, billing). This is microservices.</li>
-<li><strong>Z-axis — split by data</strong>: same code, each instance handles a subset of data (shard by customer, by region). Also great for blast-radius isolation ("cell-based architecture").</li>
+<li><strong>X, clone</strong>: N identical copies behind a load balancer. It's easy, but every copy needs all the data.</li>
+<li><strong>Y, split by function</strong>: different services for different jobs, such as orders, search and billing. In other words, microservices.</li>
+<li><strong>Z, split by data</strong>: the same code, where each instance handles only some of the customers or regions. It also limits the blast radius of a failure, and then it's called a "cell-based architecture".</li>
 </ul>
-<p><strong>Amdahl's law</strong>: if a fraction <em>s</em> of the work is serial, max speedup = <code>1 / (s + (1−s)/N)</code>. With 5% serial work, even infinite servers give at most <strong>20x</strong>. In systems, the "serial part" is the shared thing everyone waits on: a single DB primary, a global lock, a single Kafka partition, one hot row (<code>UPDATE counters SET n = n + 1 WHERE id = 1</code>). The Universal Scalability Law adds coordination cost — beyond a point, adding nodes makes throughput <em>go down</em>.</p>
-<blockquote>⚠️ Production tip: Before adding pods, find the shared bottleneck. If p99 rises while pod CPU is at 30%, more pods will just queue harder on the DB pool or the lock.</blockquote>`,
-        he: `<p>ה-<strong>Scale Cube</strong> (מהספר "The Art of Scalability" של Abbott ו-Fisher) נותן שלושה צירים:</p>
+<p>Whichever direction you choose, there is a limit, and <strong>Amdahl's law</strong> describes it. If a fraction <em>s</em> of the work has to be done one at a time, then N machines speed you up by at most <code>1 / (s + (1−s)/N)</code>. When 5% of the work is serial, even an infinite number of servers gives you only <strong>20x</strong>.</p>
+<p>In a real system, the serial part is whatever everybody waits for: one database primary, a global lock, a single Kafka partition, or one hot row such as <code>UPDATE counters SET n = n + 1 WHERE id = 1</code>. It can be worse than a limit. The Universal Scalability Law adds the cost of coordination, and beyond some point every new node makes the throughput <em>go down</em>. That is what happened to our 20 pods.</p>
+<blockquote>⚠️ Production tip: Before adding pods, find the shared bottleneck. If p99 rises while pod CPU is at 30%, more pods will just queue harder on the DB pool or the lock.</blockquote>
+<p>Once the shared bottleneck is out of the way, adding pods works again. Then you can let a machine do it.</p>`,
+        he: `<p>ה-<strong>Scale Cube</strong>, מהספר "The Art of Scalability" של Abbott ו-Fisher, מציג שלושה צירים:</p>
 <ul>
-<li><strong>ציר X — שכפול</strong>: N עותקים זהים מאחורי load balancer. קל, אבל כל עותק צריך את כל הדאטה.</li>
-<li><strong>ציר Y — פיצול לפי פונקציה</strong>: שירותים שונים לעבודות שונות (orders, search, billing). זה microservices.</li>
-<li><strong>ציר Z — פיצול לפי דאטה</strong>: אותו קוד, כל instance מטפל בתת-קבוצה של הדאטה (shard לפי לקוח, לפי אזור). מעולה גם לבידוד רדיוס פיצוץ ("cell-based architecture").</li>
+<li><strong>ציר X, שכפול</strong>: N עותקים זהים מאחורי load balancer. זה קל, אבל כל עותק צריך את כל הדאטה.</li>
+<li><strong>ציר Y, פיצול לפי פונקציה</strong>: שירותים שונים לעבודות שונות, כמו orders, search ו-billing. במילים אחרות, microservices.</li>
+<li><strong>ציר Z, פיצול לפי דאטה</strong>: אותו קוד, כשכל instance מטפל רק בחלק מהלקוחות או מהאזורים. זה גם מגביל את רדיוס הפיצוץ של תקלה, ואז קוראים לזה "cell-based architecture".</li>
 </ul>
-<p><strong>חוק Amdahl</strong>: אם חלק <em>s</em> מהעבודה הוא סדרתי, ה-speedup המקסימלי = <code>1 / (s + (1−s)/N)</code>. עם 5% עבודה סדרתית, גם אינסוף שרתים יתנו לכל היותר <strong>פי 20</strong>. במערכות, "החלק הסדרתי" הוא הדבר המשותף שכולם מחכים לו: primary יחיד של DB, lock גלובלי, partition בודד של Kafka, שורה חמה אחת (<code>UPDATE counters SET n = n + 1 WHERE id = 1</code>). ה-Universal Scalability Law מוסיף עלות תיאום — מעבר לנקודה מסוימת, הוספת nodes גורמת ל-throughput <em>לרדת</em>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לפני שמוסיפים pods, מוצאים את צוואר הבקבוק המשותף. אם ה-p99 עולה בזמן שה-CPU של ה-pods על 30%, עוד pods רק יעמדו בתור צפוף יותר על ה-DB pool או על ה-lock.</blockquote>`
+<p>בכל כיוון שתבחר יש גבול, ו<strong>חוק Amdahl</strong> מתאר אותו. אם חלק <em>s</em> מהעבודה חייב להיעשות אחד אחד, אז N מכונות מאיצות אותך לכל היותר פי <code>1 / (s + (1−s)/N)</code>. כש-5% מהעבודה סדרתית, גם אינסוף שרתים נותנים לך רק <strong>פי 20</strong>.</p>
+<p>במערכת אמיתית החלק הסדרתי הוא מה שכולם מחכים לו: primary אחד של database, lock גלובלי, partition בודד ב-Kafka, או שורה חמה אחת כמו <code>UPDATE counters SET n = n + 1 WHERE id = 1</code>. זה יכול להיות גרוע יותר מגבול. ה-Universal Scalability Law מוסיף את מחיר התיאום, ומעבר לנקודה מסוימת כל node חדש גורם ל-throughput <em>לרדת</em>. זה מה שקרה ל-20 ה-pods שלנו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לפני שמוסיפים pods, מוצאים את צוואר הבקבוק המשותף. אם ה-p99 עולה בזמן שה-CPU של ה-pods על 30%, עוד pods רק יעמדו בתור צפוף יותר על ה-DB pool או על ה-lock.</blockquote>
+<p>אחרי שצוואר הבקבוק המשותף ירד מהדרך, הוספת pods שוב עובדת. ואז אפשר לתת למכונה לעשות את זה.</p>`
       }
     },
     {
-      h: { en: "Autoscaling in practice", he: "Autoscaling בפועל" },
+      h: { en: "Letting the system change the number", he: "לתת למערכת לשנות את המספר" },
       body: {
-        en: `<p>Autoscaling adds/removes instances based on a signal. Good signals track <em>load</em>: CPU for CPU-bound services, requests per second per pod, queue depth/lag for workers, p95 latency as a guardrail. Kubernetes HPA, AWS Auto Scaling groups, KEDA for event sources.</p>
+        en: `<p>Autoscaling adds and removes instances according to a signal, and everything depends on choosing a signal that follows the <em>load</em>. CPU is right for services that calculate. Requests per second per pod is right for many APIs, queue depth or lag is right for workers, and p95 latency is a good guardrail. The usual tools are the Kubernetes HPA, AWS Auto Scaling groups, and KEDA when the source is a queue or a stream of events.</p>
+<p>This HPA keeps the average CPU around 60%, with at least 3 pods and at most 40:</p>
 <pre>apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata: { name: api }
@@ -1609,9 +1816,12 @@ spec:
   metrics:
   - type: Resource
     resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }</pre>
-<p>Remember the <strong>reaction time</strong>: metric scrape (15–30 s) + HPA loop (15 s) + pod scheduling + image pull + app startup + readiness — often 1–3 minutes, longer if a new node is needed. Traffic that doubles in 30 seconds will hurt before autoscaling helps. So: keep headroom (target 60%, not 90%), set a sane <code>minReplicas</code>, pre-scale for known events (marketing pushes, Black Friday), and make startup fast.</p>
-<blockquote>⚠️ Production tip: Always set <code>maxReplicas</code> with the database in mind. Autoscaling the app from 10 to 100 pods during a spike can exhaust DB connections and turn a slowdown into an outage.</blockquote>`,
-        he: `<p>Autoscaling מוסיף/מוריד instances לפי סיגנל. סיגנלים טובים עוקבים אחרי <em>עומס</em>: CPU לשירותים שתלויים ב-CPU, בקשות לשנייה לכל pod, עומק תור/lag ל-workers, ו-p95 latency כמעקה בטיחות. Kubernetes HPA, AWS Auto Scaling groups, KEDA למקורות events.</p>
+<p>Why 60 and not 90? Because autoscaling is slow. Collecting the metric takes 15–30 s, the HPA loop runs every 15 s, and then the pod has to be scheduled, pull its image, start and become ready. Together that is often 1–3 minutes, and more if a new node is needed. Traffic that doubles in 30 seconds will hurt you before the help arrives.</p>
+<p>So leave headroom, set a sensible <code>minReplicas</code>, make the startup fast, and scale in advance before events you know about, such as a marketing campaign or Black Friday.</p>
+<blockquote>⚠️ Production tip: Always set <code>maxReplicas</code> with the database in mind. Autoscaling the app from 10 to 100 pods during a spike can exhaust DB connections and turn a slowdown into an outage.</blockquote>
+<p>Which brings us back to the beginning. Going from 10 pods to 20 doubled the connections to a database that was already the bottleneck. The first thing to check was not the number of pods but what they were all waiting for. What to remember: up is easy, out needs a stateless app, and the data layer decides how far you get. Continue with <a href="#/lesson/db-replication">replication</a> and <a href="#/lesson/db-sharding">sharding</a> for the hard part, or see the HPA from close up in <a href="#/lesson/k8s-autoscaling">autoscaling in Kubernetes</a>.</p>`,
+        he: `<p>Autoscaling מוסיף ומוריד instances לפי סיגנל, והכול תלוי בבחירה של סיגנל שעוקב אחרי <em>העומס</em>. CPU מתאים לשירותים שמחשבים. בקשות לשנייה לכל pod מתאימות להרבה APIs, עומק תור או lag מתאימים ל-workers, ו-p95 latency הוא מעקה בטיחות טוב. הכלים הרגילים הם ה-HPA של Kubernetes, ה-Auto Scaling groups של AWS, ו-KEDA כשהמקור הוא תור או זרם של events.</p>
+<p>ה-HPA הזה שומר על CPU ממוצע של בערך 60%, עם לפחות 3 pods ולכל היותר 40:</p>
 <pre>apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata: { name: api }
@@ -1622,8 +1832,10 @@ spec:
   metrics:
   - type: Resource
     resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }</pre>
-<p>זכור את <strong>זמן התגובה</strong>: scrape של מטריקה (15–30 שניות) + לולאת HPA (15 שניות) + scheduling ל-pod + image pull + עליית האפליקציה + readiness — בדרך כלל 1–3 דקות, יותר אם צריך node חדש. תעבורה שמכפילה את עצמה ב-30 שניות תכאב לפני שה-autoscaling יעזור. אז: משאירים מרווח (target של 60%, לא 90%), <code>minReplicas</code> הגיוני, pre-scale לאירועים ידועים (קמפיינים, Black Friday), ועלייה מהירה של האפליקציה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד מגדירים <code>maxReplicas</code> עם ה-database בראש. autoscaling של האפליקציה מ-10 ל-100 pods בזמן spike יכול לגמור את ה-connections של ה-DB ולהפוך האטה ל-outage.</blockquote>`
+<p>למה 60 ולא 90? כי autoscaling הוא איטי. איסוף המטריקה לוקח 15–30 שניות, הלולאה של ה-HPA רצה כל 15 שניות, ואז ה-pod צריך לעבור scheduling, למשוך את ה-image, לעלות ולהגיע ל-readiness. ביחד זה בדרך כלל 1–3 דקות, ויותר אם צריך node חדש. תעבורה שמכפילה את עצמה תוך 30 שניות תכאיב לך לפני שהעזרה מגיעה.</p>
+<p>לכן משאירים מרווח, קובעים <code>minReplicas</code> הגיוני, דואגים שהאפליקציה תעלה מהר, ומגדילים מראש לפני אירועים ידועים, כמו קמפיין שיווקי או Black Friday.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד מגדירים <code>maxReplicas</code> עם ה-database בראש. autoscaling של האפליקציה מ-10 ל-100 pods בזמן spike יכול לגמור את ה-connections של ה-DB ולהפוך האטה ל-outage.</blockquote>
+<p>וזה מחזיר אותנו להתחלה. המעבר מ-10 pods ל-20 הכפיל את החיבורים ל-database שכבר היה צוואר הבקבוק. הדבר הראשון שהיה צריך לבדוק הוא לא מספר ה-pods, אלא למה כולם מחכים. מה לזכור: scale up זה קל, scale out דורש אפליקציה stateless, ושכבת הדאטה קובעת כמה רחוק תגיע. המשך אל <a href="#/lesson/db-replication">replication</a> ואל <a href="#/lesson/db-sharding">sharding</a> בשביל החלק הקשה, או ראה את ה-HPA מקרוב ב<a href="#/lesson/k8s-autoscaling">שיעור על autoscaling ב-Kubernetes</a>.</p>`
       }
     }
   ],
@@ -1711,11 +1923,17 @@ INFRA.lessons.push({
   order: 9,
   icon: "🎯",
   level: 3,
-  minutes: 14,
+  minutes: 18,
   title: { en: "Event-Driven Architecture: Sourcing, CQRS, Sagas & Outbox", he: "ארכיטקטורה מונחית events: Sourcing, CQRS, Sagas ו-Outbox" },
   tldr: {
     en: "Events announce facts that already happened; build workflows from them with sagas, publish them reliably with an outbox, and accept that the world becomes eventually consistent.",
     he: "Events מכריזים על עובדות שכבר קרו; בונים מהם תהליכים עם sagas, מפרסמים אותם באמינות עם outbox, ומקבלים שהעולם הופך ל-eventually consistent."
+  },
+  intro: {
+    en: `<p>A support ticket arrives: "I paid three days ago. Where is my package?" The order is in the database, and its status is PLACED. The payment went through. But the warehouse has never heard of order 81. You look for the moment when it was told, and find that at that exact second the orders service was being deployed.</p>
+<p>The order was saved, and the event that should have announced it was never sent. This lesson is about building with events without losing any. We'll begin with what an event is, see how a process that spans several services can go forward and also go back, and then fix the bug that lost order 81.</p>`,
+    he: `<p>מגיעה פנייה לתמיכה: "שילמתי לפני שלושה ימים. איפה החבילה שלי?" ההזמנה נמצאת ב-database, והסטטוס שלה הוא PLACED. התשלום עבר. אבל המחסן מעולם לא שמע על הזמנה 81. אתה מחפש את הרגע שבו סיפרו לו, ומגלה שבדיוק באותה שנייה רץ deploy של שירות ההזמנות.</p>
+<p>ההזמנה נשמרה, וה-event שהיה אמור להכריז עליה לא נשלח מעולם. השיעור הזה עוסק בבנייה עם events בלי לאבד אף אחד מהם. נתחיל במה זה event, נראה איך תהליך שעובר בכמה שירותים יכול להתקדם וגם לחזור אחורה, ואז נתקן את הבאג שאיבד את הזמנה 81.</p>`
   },
   analogy: {
     en: "A command is your boss saying 'Book the flight' — one recipient, it can be refused. An event is the company-wide announcement 'Dana got promoted!' — it already happened, and HR, payroll and the office party planner each react in their own way without the announcer knowing who's listening. Event sourcing is your bank statement: the balance isn't stored as truth, it's the sum of every transaction ever. A saga is planning a wedding with separate vendors: if the venue cancels, you don't 'rollback the universe' — you call the caterer and the band and cancel them (compensations).",
@@ -1723,83 +1941,93 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Events vs commands", he: "Events מול commands" },
+      h: { en: "Telling someone what to do, or saying what happened", he: "להגיד למישהו מה לעשות, או לספר מה קרה" },
       body: {
-        en: `<ul>
-<li><strong>Command</strong>: an intent, imperative, addressed to one handler, can be rejected. <code>ChargeCard</code>, <code>ReserveStock</code>. The sender depends on the receiver.</li>
-<li><strong>Event</strong>: a fact, past tense, broadcast, cannot be rejected (it already happened). <code>OrderPlaced</code>, <code>PaymentFailed</code>. The publisher doesn't know or care who listens — that's the decoupling.</li>
-</ul>
-<p>Events come in two flavors. <strong>Event notification</strong> (thin): <code>{ "type": "OrderPlaced", "orderId": "o-81" }</code> — consumers call back for details (coupling + load). <strong>Event-carried state transfer</strong> (fat): include what consumers need (items, totals, customer tier) so they don't call back.</p>
+        en: `<p>Two kinds of messages look alike in code and mean very different things.</p>
+<p>A <strong>command</strong> is a request: <code>ChargeCard</code>, <code>ReserveStock</code>. It is written in the imperative, it has one addressee, and it can be refused. The sender depends on the receiver.</p>
+<p>An <strong>event</strong> is a fact: <code>OrderPlaced</code>, <code>PaymentFailed</code>. It is written in the past tense, it's meant for anyone who is interested, and it can't be refused, because it already happened. The publisher doesn't know who is listening. That is where the decoupling comes from: you can add a fifth listener without touching the publisher.</p>
+<p>How much should an event say? A thin one, called <strong>event notification</strong>, carries only an ID: <code>{ "type": "OrderPlaced", "orderId": "o-81" }</code>. Every listener then calls back to ask for the details, which brings back some of the coupling and the load. A fat one, called <strong>event-carried state transfer</strong>, includes what the listeners need, such as items, totals or the customer's tier:</p>
 <pre>{
   "eventId": "6f1c...", "type": "OrderPlaced", "version": 2,
   "occurredAt": "2026-11-12T09:41:07Z", "correlationId": "req-77a",
   "data": { "orderId": "o-81", "customerId": "c-9", "totalCents": 12900,
             "items": [{ "sku": "MUG-1", "qty": 2 }] }
 }</pre>
-<blockquote>💡 Real world: Treat event schemas as public APIs: use a schema registry (Confluent, Apicurio, Glue) with Avro/Protobuf/JSON Schema, only make backward-compatible changes (add optional fields), and version breaking changes as new event types. The CloudEvents spec standardizes the envelope.</blockquote>`,
-        he: `<ul>
-<li><strong>Command</strong>: כוונה, בציווי, מופנה ל-handler אחד, אפשר לדחות אותו. <code>ChargeCard</code>, <code>ReserveStock</code>. השולח תלוי במקבל.</li>
-<li><strong>Event</strong>: עובדה, בזמן עבר, משודר לכולם, אי אפשר לדחות אותו (זה כבר קרה). <code>OrderPlaced</code>, <code>PaymentFailed</code>. ה-publisher לא יודע ולא אכפת לו מי מקשיב — זה ה-decoupling.</li>
-</ul>
-<p>יש שני סוגים של events. <strong>Event notification</strong> (רזה): <code>{ "type": "OrderPlaced", "orderId": "o-81" }</code> — ה-consumers קוראים חזרה כדי לקבל פרטים (צימוד + עומס). <strong>Event-carried state transfer</strong> (שמן): כוללים את מה שה-consumers צריכים (פריטים, סכומים, דרגת לקוח) כדי שלא יצטרכו לקרוא חזרה.</p>
+<p>Look at the fields around <code>data</code>. The <code>eventId</code> will let a consumer recognize a duplicate, the <code>version</code> tells it which shape to expect, and the <code>correlationId</code> connects this event to the request that caused it. We'll use the first one soon.</p>
+<blockquote>💡 Real world: Treat event schemas as public APIs: use a schema registry (Confluent, Apicurio, Glue) with Avro/Protobuf/JSON Schema, only make backward-compatible changes (add optional fields), and version breaking changes as new event types. The CloudEvents spec standardizes the envelope.</blockquote>
+<p>So an event is a small record of something that happened. What if we kept all of them?</p>`,
+        he: `<p>יש שני סוגים של הודעות שנראים דומה בקוד ואומרים דברים שונים מאוד.</p>
+<p><strong>Command</strong> הוא בקשה: <code>ChargeCard</code>, <code>ReserveStock</code>. הוא כתוב בציווי, יש לו נמען אחד, ואפשר לסרב לו. השולח תלוי במקבל.</p>
+<p><strong>Event</strong> הוא עובדה: <code>OrderPlaced</code>, <code>PaymentFailed</code>. הוא כתוב בזמן עבר, הוא מיועד לכל מי שמתעניין, ואי אפשר לסרב לו, כי זה כבר קרה. ה-publisher לא יודע מי מקשיב. מכאן מגיע ה-decoupling: אפשר להוסיף מאזין חמישי בלי לגעת ב-publisher.</p>
+<p>כמה event צריך לספר? event רזה, שנקרא <strong>event notification</strong>, נושא רק מזהה: <code>{ "type": "OrderPlaced", "orderId": "o-81" }</code>. כל מאזין קורא אז בחזרה כדי לקבל פרטים, וזה מחזיר חלק מהצימוד ומהעומס. event שמן, שנקרא <strong>event-carried state transfer</strong>, כולל את מה שהמאזינים צריכים, כמו פריטים, סכומים או דרגת הלקוח:</p>
 <pre>{
   "eventId": "6f1c...", "type": "OrderPlaced", "version": 2,
   "occurredAt": "2026-11-12T09:41:07Z", "correlationId": "req-77a",
   "data": { "orderId": "o-81", "customerId": "c-9", "totalCents": 12900,
             "items": [{ "sku": "MUG-1", "qty": 2 }] }
 }</pre>
-<blockquote>💡 מהשטח: התייחס ל-schemas של events כמו ל-APIs ציבוריים: schema registry (Confluent, Apicurio, Glue) עם Avro/Protobuf/JSON Schema, רק שינויים תואמים לאחור (מוסיפים שדות אופציונליים), ושינויים שוברים — כ-event type חדש. ה-spec של CloudEvents מתקנן את המעטפה.</blockquote>`
+<p>הסתכל על השדות שמסביב ל-<code>data</code>. ה-<code>eventId</code> יאפשר ל-consumer לזהות כפילות, ה-<code>version</code> אומר לו לאיזה מבנה לצפות, וה-<code>correlationId</code> מחבר את ה-event לבקשה שגרמה לו. בראשון נשתמש עוד מעט.</p>
+<blockquote>💡 מהשטח: התייחס ל-schemas של events כמו ל-APIs ציבוריים: schema registry (Confluent, Apicurio, Glue) עם Avro/Protobuf/JSON Schema, רק שינויים תואמים לאחור (מוסיפים שדות אופציונליים), ושינויים שוברים — כ-event type חדש. ה-spec של CloudEvents מתקנן את המעטפה.</blockquote>
+<p>אז event הוא רישום קטן של משהו שקרה. ומה אם נשמור את כולם?</p>`
       }
     },
     {
-      h: { en: "Event sourcing and CQRS", he: "Event sourcing ו-CQRS" },
+      h: { en: "Keeping the whole story, and separating reads from writes", he: "לשמור את כל הסיפור, ולהפריד קריאות מכתיבות" },
       body: {
-        en: `<p><strong>Event sourcing</strong>: instead of storing current state (<code>balance = 70</code>), store the append-only sequence of events (<code>Opened, Deposited 100, Withdrew 30</code>) and derive state by replaying them. Benefits: perfect audit log, time travel ("what was the state on March 3?"), debugging by replay, new read models built from history. Costs: schema evolution of old events forever, snapshots needed for long streams, GDPR deletion is hard (crypto-shredding), and a steep learning curve.</p>
-<p><strong>CQRS</strong> (Command Query Responsibility Segregation): separate the write model (validates commands, enforces invariants) from one or more read models (denormalized, optimized per query). Writes emit events; projectors update read models — e.g. a Postgres write DB feeding an Elasticsearch search index and a Redis leaderboard.</p>
+        en: `<p>Most systems store the current state: <code>balance = 70</code>. With <strong>event sourcing</strong> you store what happened, <code>Opened, Deposited 100, Withdrew 30</code>, in a sequence that only grows. The balance is calculated by replaying it, exactly like a bank statement.</p>
+<p>You get a perfect audit log, answers to questions like "what was the state on March 3?", debugging by replay, and the freedom to build new views from old history. You also get real costs. Events from years ago must stay readable forever, long streams need snapshots, and the learning curve is steep. Deletion under GDPR is hard too, and is usually solved by encrypting personal data and throwing away the key (crypto-shredding).</p>
+<p><strong>CQRS</strong>, Command Query Responsibility Segregation, is a separate idea that often comes along. The write side validates commands and protects the rules. The read side holds one or more copies of the data, each arranged for a particular question. For example, writes go to Postgres, and a small program called a projector feeds an Elasticsearch search index and a leaderboard in Redis. Follow one withdrawal through the three steps:</p>
 <pre>write side:  POST /accounts/42/withdraw  -&gt; validate -&gt; append MoneyWithdrawn(42, 30)
 projector:   on MoneyWithdrawn -&gt; UPDATE account_summary SET balance = balance - 30
 read side:   GET /accounts/42  -&gt; SELECT * FROM account_summary  (may lag by ~100 ms)</pre>
-<blockquote>⚠️ Production tip: CQRS and event sourcing are independent — you can do CQRS without event sourcing (very common), and you rarely want event sourcing for a whole system. Use it where the history IS the business: ledgers, bookings, workflows, audit-heavy domains.</blockquote>`,
-        he: `<p><strong>Event sourcing</strong>: במקום לשמור מצב נוכחי (<code>balance = 70</code>), שומרים את רצף ה-events (append-only) — <code>Opened, Deposited 100, Withdrew 30</code> — וגוזרים את המצב ע"י replay. יתרונות: audit log מושלם, מסע בזמן ("מה היה המצב ב-3 במרץ?"), דיבאג ע"י replay, ובניית read models חדשים מההיסטוריה. עלויות: התפתחות schema של events ישנים לנצח, צריך snapshots ל-streams ארוכים, מחיקה לפי GDPR קשה (crypto-shredding), ועקומת למידה תלולה.</p>
-<p><strong>CQRS</strong> (Command Query Responsibility Segregation): מפרידים את מודל הכתיבה (מאמת commands, אוכף invariants) מאחד או יותר מודלי קריאה (denormalized, מותאמים לכל query). כתיבות מייצרות events; projectors מעדכנים את ה-read models — למשל DB כתיבה ב-Postgres שמזין search index ב-Elasticsearch ו-leaderboard ב-Redis.</p>
+<p>The last comment is important. The reader may see the old balance for a moment, ~100 ms in this example. We'll come back to that.</p>
+<blockquote>⚠️ Production tip: CQRS and event sourcing are independent — you can do CQRS without event sourcing (very common), and you rarely want event sourcing for a whole system. Use it where the history IS the business: ledgers, bookings, workflows, audit-heavy domains.</blockquote>
+<p>Both ideas live mostly inside one service. Order 81 passed through several: payment, stock and shipping. What holds a process like that together?</p>`,
+        he: `<p>רוב המערכות שומרות את המצב הנוכחי: <code>balance = 70</code>. ב-<strong>event sourcing</strong> שומרים את מה שקרה, <code>Opened, Deposited 100, Withdrew 30</code>, ברצף שרק גדל (append-only). את היתרה מחשבים ב-replay, בדיוק כמו בדף חשבון של בנק.</p>
+<p>מקבלים audit log מושלם, תשובות לשאלות כמו "מה היה המצב ב-3 במרץ?", דיבוג בעזרת replay, וחופש לבנות read models חדשים מההיסטוריה. מקבלים גם עלויות אמיתיות. events מלפני שנים חייבים להישאר קריאים לנצח, streams ארוכים צריכים snapshots, ועקומת הלמידה תלולה. גם מחיקה לפי GDPR קשה, ובדרך כלל פותרים אותה בהצפנה של המידע האישי ובזריקה של המפתח (crypto-shredding).</p>
+<p><strong>CQRS</strong>, קיצור של Command Query Responsibility Segregation, הוא רעיון נפרד שמגיע הרבה פעמים יחד איתו. צד הכתיבה מאמת commands ושומר על החוקים (invariants). צד הקריאה מחזיק עותק אחד או יותר של הדאטה, כל אחד מסודר בשביל שאלה מסוימת. למשל, הכתיבות הולכות ל-Postgres, ותוכנית קטנה שנקראת projector מזינה search index ב-Elasticsearch ו-leaderboard ב-Redis. עקוב אחרי משיכה אחת בשלושת הצעדים:</p>
 <pre>write side:  POST /accounts/42/withdraw  -&gt; validate -&gt; append MoneyWithdrawn(42, 30)
 projector:   on MoneyWithdrawn -&gt; UPDATE account_summary SET balance = balance - 30
 read side:   GET /accounts/42  -&gt; SELECT * FROM account_summary  (may lag by ~100 ms)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: CQRS ו-event sourcing בלתי תלויים — אפשר CQRS בלי event sourcing (נפוץ מאוד), ולעתים רחוקות רוצים event sourcing לכל המערכת. משתמשים בו איפה שההיסטוריה <em>היא</em> הביזנס: ledgers, הזמנות מקום, workflows, דומיינים עם הרבה audit.</blockquote>`
+<p>ההערה האחרונה חשובה. מי שקורא עלול לראות לרגע את היתרה הישנה, ~100 ms בדוגמה הזו. נחזור לזה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: CQRS ו-event sourcing בלתי תלויים — אפשר CQRS בלי event sourcing (נפוץ מאוד), ולעתים רחוקות רוצים event sourcing לכל המערכת. משתמשים בו איפה שההיסטוריה <em>היא</em> הביזנס: ledgers, הזמנות מקום, workflows, דומיינים עם הרבה audit.</blockquote>
+<p>שני הרעיונות חיים בעיקר בתוך service אחד. הזמנה 81 עברה בכמה: תשלום, מלאי ומשלוח. מה מחזיק תהליך כזה ביחד?</p>`
       }
     },
     {
-      h: { en: "Sagas: choreography vs orchestration", he: "Sagas: choreography מול orchestration" },
+      h: { en: "A process that can also go back: sagas", he: "תהליך שיודע גם לחזור אחורה: sagas" },
       body: {
-        en: `<p>With a database per service there's no cross-service ACID transaction (2PC across services is fragile and blocks). A <strong>saga</strong> is a sequence of local transactions; if step N fails, run <strong>compensating actions</strong> for steps N-1...1 (refund, release stock) — semantic undo, not rollback.</p>
-<ul>
-<li><strong>Choreography</strong>: no coordinator. Each service reacts to events and emits new ones: <code>OrderPlaced</code> → payments charges → <code>PaymentCompleted</code> → inventory reserves → <code>StockReserved</code> → shipping. Simple for 2–4 steps, loosely coupled; but the flow is implicit, hard to see, and cyclic dependencies creep in.</li>
-<li><strong>Orchestration</strong>: a central orchestrator (a state machine) sends commands and handles replies: "charge" → ok → "reserve" → failed → "refund". The flow is explicit, testable and observable; the orchestrator is extra infrastructure and can grow into a god-service. Tools: Temporal, AWS Step Functions, Camunda/Zeebe, Azure Durable Functions.</li>
-</ul>
+        en: `<p>When each service has its own database, there is no transaction that covers all of them. A two-phase commit (2PC) between services exists, but it is fragile, and everyone waits for everyone.</p>
+<p>A <strong>saga</strong> is a different solution. The process is a sequence of local transactions, one per service. If step N fails, you run a <strong>compensating action</strong> for each step that has already succeeded: refund the payment, release the stock. It isn't a rollback, because the charge really happened. It is an apology with a refund.</p>
+<p>Who decides what comes next? In <strong>choreography</strong>, nobody does. Each service reacts to events and publishes its own: <code>OrderPlaced</code> makes payments charge the card and publish <code>PaymentCompleted</code>, inventory reserves the items and publishes <code>StockReserved</code>, and shipping takes it from there. For 2–4 steps this is simple and loosely coupled. With more, the flow isn't written down anywhere, and circular dependencies creep in.</p>
+<p>In <strong>orchestration</strong>, one component, usually a state machine, sends commands and handles the replies. The whole flow is in one place, so you can test it and watch it:</p>
 <pre>Orchestrated order saga
  1. payments.Charge        -- compensate: payments.Refund
  2. inventory.Reserve      -- compensate: inventory.Release
  3. shipping.Schedule      -- (last step: pivot, no compensation)
  failure at 3 -&gt; Release(2) -&gt; Refund(1) -&gt; order = CANCELLED</pre>
-<blockquote>💡 Real world: Uber built Cadence (now Temporal) because choreographed flows across dozens of services became impossible to reason about. Rule of thumb: choreography for simple fan-out reactions, orchestration for business-critical multi-step workflows.</blockquote>`,
-        he: `<p>כשלכל service יש database משלו, אין טרנזקציית ACID חוצת-שירותים (2PC בין שירותים שביר וחוסם). <strong>Saga</strong> היא רצף של טרנזקציות מקומיות; אם שלב N נכשל, מריצים <strong>compensating actions</strong> לשלבים N-1...1 (החזר כספי, שחרור מלאי) — ביטול סמנטי, לא rollback.</p>
-<ul>
-<li><strong>Choreography</strong>: אין מתאם. כל service מגיב ל-events ומוציא חדשים: <code>OrderPlaced</code> ← payments מחייב ← <code>PaymentCompleted</code> ← inventory שומר מלאי ← <code>StockReserved</code> ← shipping. פשוט ל-2–4 שלבים, צימוד רופף; אבל הזרימה מובלעת, קשה לראות אותה, ותלויות מעגליות מתגנבות.</li>
-<li><strong>Orchestration</strong>: orchestrator מרכזי (state machine) שולח commands ומטפל בתשובות: "charge" ← ok ← "reserve" ← נכשל ← "refund". הזרימה מפורשת, ניתנת לבדיקה ולצפייה; ה-orchestrator הוא עוד תשתית ועלול לגדול ל-god-service. כלים: Temporal, AWS Step Functions, Camunda/Zeebe, Azure Durable Functions.</li>
-</ul>
+<p>Read the last line from left to right. Shipping fails, so the stock is released, the payment is refunded, and the order is cancelled, in the reverse order of what was done. The cost of an orchestrator is one more thing to run, and it can grow into a service that knows too much. Temporal, AWS Step Functions, Camunda/Zeebe and Azure Durable Functions are common choices.</p>
+<blockquote>💡 Real world: Uber built Cadence to run long workflows across many services, and Temporal began as a fork of it by the same creators. Rule of thumb: choreography for simple fan-out reactions, orchestration for business-critical multi-step workflows.</blockquote>
+<p>Every arrow in a saga is an event or a command that must arrive. So let's return to the second in which ours didn't.</p>`,
+        he: `<p>כשלכל service יש database משלו, אין טרנזקציה שמכסה את כולם. two-phase commit (2PC) בין שירותים קיים, אבל הוא שביר, וכולם מחכים לכולם.</p>
+<p><strong>Saga</strong> היא פתרון אחר. התהליך הוא רצף של טרנזקציות מקומיות, אחת לכל service. אם שלב N נכשל, מריצים <strong>compensating action</strong> לכל שלב שכבר הצליח: מחזירים את התשלום, משחררים את המלאי. זה לא rollback, כי החיוב באמת קרה. זו התנצלות עם החזר כספי.</p>
+<p>מי מחליט מה השלב הבא? ב-<strong>choreography</strong> אף אחד. כל service מגיב ל-events ומפרסם משלו: <code>OrderPlaced</code> גורם ל-payments לחייב את הכרטיס ולפרסם <code>PaymentCompleted</code>, ה-inventory שומר את הפריטים ומפרסם <code>StockReserved</code>, ומשם shipping ממשיך. ל-2–4 שלבים זה פשוט והצימוד רופף. כשיש יותר, הזרימה לא כתובה בשום מקום, ותלויות מעגליות מתגנבות פנימה.</p>
+<p>ב-<strong>orchestration</strong> רכיב אחד, בדרך כלל state machine, שולח commands ומטפל בתשובות. כל הזרימה נמצאת במקום אחד, ולכן אפשר לבדוק אותה ולצפות בה:</p>
 <pre>Orchestrated order saga
  1. payments.Charge        -- compensate: payments.Refund
  2. inventory.Reserve      -- compensate: inventory.Release
  3. shipping.Schedule      -- (last step: pivot, no compensation)
  failure at 3 -&gt; Release(2) -&gt; Refund(1) -&gt; order = CANCELLED</pre>
-<blockquote>💡 מהשטח: Uber בנו את Cadence (היום Temporal) כי זרימות choreography על פני עשרות שירותים הפכו לבלתי אפשריות להבנה. כלל אצבע: choreography לתגובות fan-out פשוטות, orchestration ל-workflows עסקיים קריטיים עם הרבה שלבים.</blockquote>`
+<p>קרא את השורה האחרונה משמאל לימין. ה-shipping נכשל, ולכן המלאי משתחרר, התשלום מוחזר וההזמנה מתבטלת, בסדר הפוך ממה שבוצע. המחיר של orchestrator הוא עוד משהו להריץ, והוא עלול לגדול ל-service שיודע יותר מדי. בחירות נפוצות הן Temporal, AWS Step Functions, Camunda/Zeebe ו-Azure Durable Functions.</p>
+<blockquote>💡 מהשטח: Uber בנתה את Cadence כדי להריץ workflows ארוכים על פני הרבה שירותים, ו-Temporal התחיל כ-fork שלו, מאותם יוצרים. כלל אצבע: choreography לתגובות fan-out פשוטות, orchestration ל-workflows עסקיים קריטיים עם הרבה שלבים.</blockquote>
+<p>כל חץ ב-saga הוא event או command שחייב להגיע. אז בוא נחזור לשנייה שבה שלנו לא הגיע.</p>`
       }
     },
     {
-      h: { en: "The transactional outbox (the dual-write problem)", he: "Transactional outbox (בעיית ה-dual-write)" },
+      h: { en: "How order 81 got lost: the dual write", he: "איך הזמנה 81 הלכה לאיבוד: ה-dual write" },
       body: {
-        en: `<p>The classic bug: <code>db.save(order); kafka.publish(OrderPlaced)</code>. If the process crashes between the two, the order exists but nobody hears about it. Publish first and the DB write fails — an event for an order that doesn't exist. You can't atomically write to two systems: the <strong>dual-write problem</strong>.</p>
-<p>The <strong>transactional outbox</strong>: write the event into an <code>outbox</code> table <em>in the same local DB transaction</em> as the business change. A separate relay publishes outbox rows to the broker and marks them sent.</p>
+        en: `<p>The code looked innocent: <code>db.save(order); kafka.publish(OrderPlaced)</code>. The deploy stopped the process between the two calls. The order was saved, and nobody heard about it. Would it help to publish first? Then a failed save would leave an event about an order that doesn't exist. Two systems can't be updated in one atomic step, and this is known as the <strong>dual-write problem</strong>.</p>
+<p>The way out is to write to only one system. In a <strong>transactional outbox</strong>, the event is saved to an <code>outbox</code> table <em>in the same local transaction</em> as the order. A separate process, the relay, reads the table and publishes the rows to the broker:</p>
 <pre>BEGIN;
 INSERT INTO orders (id, customer_id, total_cents, status) VALUES ('o-81','c-9',12900,'PLACED');
 INSERT INTO outbox (id, aggregate_id, type, payload)
@@ -1808,10 +2036,12 @@ COMMIT;   -- both or neither
 
 -- relay: poll "SELECT ... FROM outbox WHERE sent_at IS NULL ORDER BY id LIMIT 100"
 --        or tail the WAL with Debezium CDC (outbox event router) -&gt; Kafka</pre>
-<p>The relay can publish a row twice (crash after publish, before marking sent), so delivery is at-least-once — consumers must be idempotent, keyed by <code>eventId</code>. The mirror pattern on the consumer side is the <strong>inbox</strong>: record processed event IDs in the same transaction as the side effect.</p>
-<blockquote>⚠️ Production tip: Debezium + the outbox pattern is the de facto standard on Postgres/MySQL + Kafka. Clean up published outbox rows (or partition the table by day) or it will become your biggest table.</blockquote>`,
-        he: `<p>הבאג הקלאסי: <code>db.save(order); kafka.publish(OrderPlaced)</code>. אם ה-process קורס בין השניים, ההזמנה קיימת אבל אף אחד לא שומע עליה. מפרסמים קודם והכתיבה ל-DB נכשלת — יש event על הזמנה שלא קיימת. אי אפשר לכתוב באופן אטומי לשתי מערכות: <strong>בעיית ה-dual-write</strong>.</p>
-<p><strong>Transactional outbox</strong>: כותבים את ה-event לטבלת <code>outbox</code> <em>באותה טרנזקציה מקומית</em> של השינוי העסקי. relay נפרד מפרסם את השורות מה-outbox ל-broker ומסמן אותן כנשלחו.</p>
+<p>Now there are only two possible outcomes: both rows exist, or neither does. If the process dies right after the COMMIT, the row is still waiting, and the relay will find it. The relay can poll the table every so often, or read the database's own log (the WAL) with a change data capture tool such as Debezium.</p>
+<p>There's one catch. The relay may publish a row and crash before it marks it as sent, and then it will publish it again. Delivery is at-least-once, so the consumers must be idempotent, and this is where <code>eventId</code> earns its place. A consumer can use the mirror pattern, an <strong>inbox</strong>: it records the IDs it has processed in the same transaction as its own change.</p>
+<blockquote>⚠️ Production tip: Debezium + the outbox pattern is the de facto standard on Postgres/MySQL + Kafka. Clean up published outbox rows (or partition the table by day) or it will become your biggest table.</blockquote>
+<p>The event will arrive now. But it will arrive a little later, and we should talk about that gap.</p>`,
+        he: `<p>הקוד נראה תמים: <code>db.save(order); kafka.publish(OrderPlaced)</code>. ה-deploy עצר את ה-process בין שתי הקריאות. ההזמנה נשמרה, ואף אחד לא שמע עליה. אולי עדיף לפרסם קודם? אז שמירה שנכשלת תשאיר event על הזמנה שלא קיימת. אי אפשר לעדכן שתי מערכות בצעד אטומי אחד, וזה מוכר בשם <strong>בעיית ה-dual-write</strong>.</p>
+<p>הפתרון הוא לכתוב רק למערכת אחת. ב-<strong>transactional outbox</strong> שומרים את ה-event בטבלת <code>outbox</code> <em>באותה טרנזקציה מקומית</em> של ההזמנה. תהליך נפרד, ה-relay, קורא את הטבלה ומפרסם את השורות ל-broker:</p>
 <pre>BEGIN;
 INSERT INTO orders (id, customer_id, total_cents, status) VALUES ('o-81','c-9',12900,'PLACED');
 INSERT INTO outbox (id, aggregate_id, type, payload)
@@ -1820,29 +2050,29 @@ COMMIT;   -- both or neither
 
 -- relay: poll "SELECT ... FROM outbox WHERE sent_at IS NULL ORDER BY id LIMIT 100"
 --        or tail the WAL with Debezium CDC (outbox event router) -&gt; Kafka</pre>
-<p>ה-relay יכול לפרסם שורה פעמיים (קריסה אחרי פרסום, לפני הסימון), אז המסירה היא at-least-once — ה-consumers חייבים להיות אידמפוטנטיים, לפי <code>eventId</code>. התבנית המקבילה בצד ה-consumer היא <strong>inbox</strong>: רושמים IDs של events שעובדו באותה טרנזקציה של ה-side effect.</p>
-<blockquote>⚠️ טיפ לפרודקשן: Debezium + תבנית ה-outbox הם הסטנדרט דה-פקטו על Postgres/MySQL + Kafka. נקה שורות outbox שפורסמו (או עשה partitioning לטבלה לפי יום), אחרת היא תהפוך לטבלה הכי גדולה שלך.</blockquote>`
+<p>עכשיו יש רק שתי תוצאות אפשריות: או ששתי השורות קיימות, או שאף אחת מהן לא. אם ה-process מת מיד אחרי ה-COMMIT, השורה עדיין מחכה, וה-relay ימצא אותה. ה-relay יכול לעשות polling לטבלה מדי פעם, או לקרוא את הלוג של ה-database עצמו (ה-WAL) עם כלי CDC כמו Debezium.</p>
+<p>יש מלכודת אחת. ה-relay עלול לפרסם שורה ולקרוס לפני שסימן אותה כנשלחה, ואז הוא יפרסם אותה שוב. המסירה היא at-least-once, ולכן ה-consumers חייבים להיות אידמפוטנטיים, וכאן ה-<code>eventId</code> מצדיק את מקומו. ה-consumer יכול להשתמש בתבנית המקבילה, <strong>inbox</strong>: הוא רושם את ה-IDs שעיבד באותה טרנזקציה של השינוי שלו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Debezium + תבנית ה-outbox הם הסטנדרט דה-פקטו על Postgres/MySQL + Kafka. נקה שורות outbox שפורסמו (או עשה partitioning לטבלה לפי יום), אחרת היא תהפוך לטבלה הכי גדולה שלך.</blockquote>
+<p>עכשיו ה-event יגיע. אבל הוא יגיע קצת אחר כך, וכדאי לדבר על הפער הזה.</p>`
       }
     },
     {
-      h: { en: "Living with eventual consistency", he: "לחיות עם eventual consistency" },
+      h: { en: "Living with \"a moment later\"", he: "לחיות עם \"עוד רגע\"" },
       body: {
-        en: `<p><strong>Eventual consistency</strong>: if no new updates happen, all replicas/read models will converge to the same value — <em>eventually</em> (usually milliseconds to seconds). The order service says "PLACED", the search index still says nothing, the email hasn't gone out. That's normal, not a bug — as long as the UX and the business rules are designed for it.</p>
-<ul>
-<li><strong>UX</strong>: show "Order received — confirming payment" states; optimistic UI updates; don't redirect to a page that reads from a lagging read model without handling "not found yet".</li>
-<li><strong>Ordering</strong>: events can arrive out of order across partitions. Carry a version/sequence number per aggregate and ignore stale updates.</li>
-<li><strong>Observability</strong>: propagate <code>correlationId</code>/trace context in message headers so a single trace spans the whole saga; alert on projection lag and stuck sagas (e.g. orders in PENDING &gt; 10 minutes).</li>
-<li><strong>Reconciliation</strong>: a periodic job that compares sources of truth and fixes drift — the safety net every mature event-driven system has.</li>
-</ul>
-<blockquote>💡 Real world: Your bank is eventually consistent: card authorizations appear instantly as "pending", settle a day or two later, and nightly reconciliation catches mismatches. Event-driven systems borrowed the playbook from finance, not the other way around.</blockquote>`,
-        he: `<p><strong>Eventual consistency</strong>: אם לא מגיעים עדכונים חדשים, כל ה-replicas/read models יתכנסו לאותו ערך — <em>בסוף</em> (בדרך כלל מילישניות עד שניות). ה-order service אומר "PLACED", ה-search index עוד לא יודע כלום, והמייל עוד לא יצא. זה נורמלי, לא באג — כל עוד ה-UX והחוקים העסקיים תוכננו לזה.</p>
-<ul>
-<li><strong>UX</strong>: מציגים מצבים כמו "ההזמנה התקבלה — מאשרים תשלום"; עדכוני UI אופטימיים; לא מפנים לעמוד שקורא מ-read model מפגר בלי לטפל ב-"עדיין לא נמצא".</li>
-<li><strong>סדר</strong>: events יכולים להגיע לא לפי הסדר בין partitions. מצרפים מספר גרסה/sequence לכל aggregate ומתעלמים מעדכונים ישנים.</li>
-<li><strong>Observability</strong>: מעבירים <code>correlationId</code>/trace context ב-headers של ההודעה כך ש-trace אחד מכסה את כל ה-saga; מתריעים על lag של projections ועל sagas תקועות (למשל הזמנות ב-PENDING יותר מ-10 דקות).</li>
-<li><strong>Reconciliation</strong>: job תקופתי שמשווה בין מקורות אמת ומתקן סטיות — רשת הביטחון שיש לכל מערכת event-driven בוגרת.</li>
-</ul>
-<blockquote>💡 מהשטח: הבנק שלך הוא eventually consistent: אישורי כרטיס מופיעים מיד כ-"ממתין", נסלקים יום-יומיים אחר כך, ו-reconciliation לילי תופס אי-התאמות. מערכות event-driven העתיקו את ה-playbook מעולם הפיננסים, לא להפך.</blockquote>`
+        en: `<p>The orders service says PLACED, the search index doesn't know the order yet, and the email hasn't gone out. This is <strong>eventual consistency</strong>: if nothing new happens, all the copies will reach the same value <em>eventually</em>, usually within milliseconds to seconds. It is normal and not a bug, as long as you designed for it. Four things need your attention.</p>
+<p><strong>The screen.</strong> Tell the truth with a state such as "Order received — confirming payment", or update the UI optimistically. Don't send the user to a page that reads from a copy that lags without handling "not found yet".</p>
+<p><strong>The order of events.</strong> Events from different partitions can arrive out of order. Give each aggregate (one order, one account) a version or sequence number, and ignore updates that are older than what you have.</p>
+<p><strong>Visibility.</strong> Pass the <code>correlationId</code> or trace context in the message headers, so that one trace covers the whole saga. Alert on projection lag and on sagas that are stuck, for example orders in PENDING for more than 10 minutes.</p>
+<p><strong>Reconciliation.</strong> Run a periodic job that compares the sources of truth and fixes the differences. Every mature event-driven system has one.</p>
+<blockquote>💡 Real world: Your bank is eventually consistent: card authorizations appear instantly as "pending", settle a day or two later, and nightly reconciliation catches mismatches. Event-driven systems borrowed the playbook from finance, not the other way around.</blockquote>
+<p>Think about order 81 again. The outbox would have delivered its event a few seconds after the deploy. And if something else had failed, the alert or the nightly reconciliation would have found it before the customer did. What to remember: events are facts, sagas undo by compensating, and the event is saved together with the change or not at all. To let a tool manage the long processes, continue to <a href="#/lesson/arch-durable-execution">durable execution</a>. For the brokers underneath, see <a href="#/lesson/arch-brokers">the lesson on message brokers</a>.</p>`,
+        he: `<p>שירות ההזמנות אומר PLACED, ה-search index עוד לא מכיר את ההזמנה, והמייל עוד לא יצא. זה <strong>eventual consistency</strong>: אם לא קורה שום דבר חדש, כל העותקים יגיעו <em>בסוף</em> לאותו ערך, בדרך כלל תוך מילישניות עד שניות. זה נורמלי ולא באג, כל עוד תכננת לזה. ארבעה דברים דורשים תשומת לב.</p>
+<p><strong>המסך (UX).</strong> ספר את האמת עם מצב כמו "ההזמנה התקבלה — מאשרים תשלום", או עדכן את ה-UI בצורה אופטימית. אל תשלח את המשתמש לדף שקורא מעותק מפגר בלי לטפל ב-"עדיין לא נמצא".</p>
+<p><strong>הסדר.</strong> events מ-partitions שונים יכולים להגיע לא לפי הסדר. תן לכל aggregate (הזמנה אחת, חשבון אחד) מספר גרסה או sequence, והתעלם מעדכונים שישנים יותר ממה שיש לך.</p>
+<p><strong>Observability.</strong> העבר את ה-<code>correlationId</code> או את ה-trace context ב-headers של ההודעה, כך ש-trace אחד יכסה את כל ה-saga. הגדר התראות על lag של projections ועל sagas תקועות, למשל הזמנות שנמצאות ב-PENDING יותר מ-10 דקות.</p>
+<p><strong>Reconciliation.</strong> הרץ job תקופתי שמשווה בין מקורות האמת ומתקן את ההבדלים. בכל מערכת event-driven בוגרת יש אחד כזה.</p>
+<blockquote>💡 מהשטח: הבנק שלך הוא eventually consistent: אישורי כרטיס מופיעים מיד כ-"ממתין", נסלקים יום-יומיים אחר כך, ו-reconciliation לילי תופס אי-התאמות. מערכות event-driven העתיקו את ה-playbook מעולם הפיננסים, לא להפך.</blockquote>
+<p>חשוב שוב על הזמנה 81. ה-outbox היה מוסר את ה-event שלה כמה שניות אחרי ה-deploy. ואם משהו אחר היה נכשל, ההתראה או ה-reconciliation הלילי היו מוצאים את זה לפני הלקוח. מה לזכור: events הם עובדות, saga מבטלת בעזרת פיצוי, וה-event נשמר יחד עם השינוי או שלא נשמר בכלל. כדי לתת לכלי לנהל את התהליכים הארוכים, המשך אל <a href="#/lesson/arch-durable-execution">השיעור על durable execution</a>. על ה-brokers שמתחת תקרא ב<a href="#/lesson/arch-brokers">שיעור על message brokers</a>.</p>`
       }
     }
   ],

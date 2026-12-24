@@ -498,8 +498,8 @@ def process(msg: func.QueueMessage) -&gt; None:
     logging.info("processing %s", order["id"])     # throw = retry, then poison queue</pre>
 <p>The <code>connection="Jobs"</code> prefix means "read settings that start with <code>Jobs__</code>". With identity-based connections you set <code>Jobs__queueServiceUri</code> and give the app's managed identity <em>Storage Queue Data Contributor</em>: no key anywhere.</p>
 <pre># Flex Consumption app with a system-assigned identity
-az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \
-  --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \
+az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \\
+  --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \\
   --assign-identity [system]
 func azure functionapp publish contoso-orders-fn
 
@@ -561,8 +561,8 @@ def process(msg: func.QueueMessage) -&gt; None:
     logging.info("processing %s", order["id"])     # throw = retry, then poison queue</pre>
 <p>הקידומת <code>connection="Jobs"</code> אומרת "תקרא הגדרות שמתחילות ב-<code>Jobs__</code>". עם connections מבוססי זהות מגדירים <code>Jobs__queueServiceUri</code> ונותנים ל-managed identity של האפליקציה את התפקיד <em>Storage Queue Data Contributor</em>, ואין מפתח בשום מקום.</p>
 <pre># Flex Consumption app with a system-assigned identity
-az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \
-  --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \
+az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \\
+  --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \\
   --assign-identity [system]
 func azure functionapp publish contoso-orders-fn
 
@@ -877,9 +877,9 @@ Usage
 | order by GB desc</pre>
 <p>CLI: create a workspace, send a Key Vault's audit logs to it, and move a noisy table to Basic:</p>
 <pre>az monitor log-analytics workspace create -g rg-obs -n law-contoso-prod-weu --retention-time 30
-az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \
+az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \\
   --export-to-resource-specific true --logs '[{"category":"AuditEvent","enabled":true}]'
-az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \
+az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \\
   -n ContainerLogV2 --plan Basic
 az monitor log-analytics query -w "$LAW_GUID" --analytics-query "AppRequests | take 5"</pre>
 <p>Bicep: workspace + workspace-based Application Insights + a diagnostic setting on an existing Key Vault:</p>
@@ -954,9 +954,9 @@ Usage
 | order by GB desc</pre>
 <p>ב-CLI: יוצרים workspace, שולחים אליו את לוגי ה-audit של Key Vault, ומעבירים טבלה רועשת ל-Basic:</p>
 <pre>az monitor log-analytics workspace create -g rg-obs -n law-contoso-prod-weu --retention-time 30
-az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \
+az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \\
   --export-to-resource-specific true --logs '[{"category":"AuditEvent","enabled":true}]'
-az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \
+az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \\
   -n ContainerLogV2 --plan Basic
 az monitor log-analytics query -w "$LAW_GUID" --analytics-query "AppRequests | take 5"</pre>
 <p>ב-Bicep: workspace, Application Insights במודל workspace-based, ו-diagnostic setting על Key Vault קיים:</p>

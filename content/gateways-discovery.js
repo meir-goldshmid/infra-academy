@@ -501,7 +501,7 @@ $ consul catalog nodes -service=orders -detailed | head -3
 $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 1 1 9090 0a000114.addr.dc1.consul.
 
-$ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \
+$ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \\
     --health-status HEALTHY --query 'Instances[].Attributes.AWS_INSTANCE_IPV4'
 [ "10.0.1.14", "10.0.2.31" ]</pre>
 <p>Note that AWS App Mesh reached end of support on 30 September 2026; for ECS, AWS points users to Service Connect, and for EKS to a mesh such as Istio or to VPC Lattice. Eureka still works but has no new design behind it: new systems get discovery from the platform (Kubernetes, Service Connect) or a mesh, not from a library in every service.</p>
@@ -522,7 +522,7 @@ $ consul catalog nodes -service=orders -detailed | head -3
 $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 1 1 9090 0a000114.addr.dc1.consul.
 
-$ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \
+$ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \\
     --health-status HEALTHY --query 'Instances[].Attributes.AWS_INSTANCE_IPV4'
 [ "10.0.1.14", "10.0.2.31" ]</pre>
 <p>שים לב שהתמיכה ב-AWS App Mesh הסתיימה ב-30 בספטמבר 2026. ל-ECS, AWS מפנים ל-Service Connect, ול-EKS ל-mesh כמו Istio או ל-VPC Lattice. Eureka עדיין עובד, אבל אין מאחוריו תכנון חדש: מערכות חדשות מקבלות discovery מהפלטפורמה (Kubernetes, Service Connect) או מ-mesh, לא מספרייה בכל שירות.</p>

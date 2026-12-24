@@ -15,8 +15,10 @@
   // Leading underscores belong to the word (__init__, __enter__/__exit__) and × joins sizes (1280×720), so neither flips.
   // Math joiners (≈ ^ − ÷ $ ≤ ≥) keep inline arithmetic in one LTR unit: "2^10 ≈ 10^3", "$0.20 × 730 = $146";
   // Greek letters, ² ³ and √ count as word characters so "α = 0.04", "N²" and "√2" don't flip.
+  // An en dash joins only when it is tight between two parts (60–70 ms, 5%–10%, A–Z). With spaces around it, it is punctuation.
   // The leading neutrals may also follow a Hebrew prefix and its hyphen: "ו-.NET", "ב-/etc".
-  const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*)*(?:[+#%/*]+|\(\))?/g;
+  // Brackets glued to a word belong to it: O(n log n), VARCHAR(30), f(x).
+  const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:\([A-Za-z0-9_α-ωΑ-Ωµ²³√ ,.:+\-*/^=~%]{1,40}\))?(?:(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]|(?<=[A-Za-z0-9%°])–(?=[~$+\-]?[A-Za-z0-9]))+_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:\([A-Za-z0-9_α-ωΑ-Ωµ²³√ ,.:+\-*/^=~%]{1,40}\))?)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
   // Three places where a run must be cut, or its parts swap sides in a Hebrew line:

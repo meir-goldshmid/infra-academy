@@ -7,11 +7,19 @@ window.INFRA.lessons.push({
   order: 1,
   icon: "🔭",
   level: 1,
-  minutes: 8,
+  minutes: 11,
   title: { en: "Monitoring vs Observability", he: "Monitoring מול Observability" },
   tldr: {
     en: "Monitoring answers questions you thought of in advance; observability lets you answer questions you never imagined, using metrics, logs, traces (and profiles/events).",
     he: "Monitoring עונה על שאלות שחשבת עליהן מראש; Observability מאפשר לענות על שאלות שלא דמיינת שתצטרך לשאול – בעזרת metrics, logs, traces (ו-profiles/events)."
+  },
+  intro: {
+    en: `<p>A support ticket lands in your queue: "Checkout takes forever." You open the dashboards. CPU is fine, the error rate is fine, the disks have room, and not one alert has fired. Two more tickets arrive, and all three customers are in Germany, all on an iPhone.</p>
+<p>Nothing in your setup is broken, and still you can't answer the only question that matters: why them? The charts in front of you answer the questions somebody thought of last year.</p>
+<p>This lesson is about that gap. By the end you'll know what monitoring gives you and what observability adds, which signal to open for which question, and how the signals lead you from an alert to the exact line that failed.</p>`,
+    he: `<p>פנייה מהתמיכה נוחתת אצלך: "ה-checkout לוקח נצח". אתה פותח את הדשבורדים. ה-CPU תקין, ה-error rate תקין, בדיסקים יש מקום, ואף alert לא קפץ. מגיעות עוד שתי פניות, ושלושת הלקוחות נמצאים בגרמניה, כולם עם אייפון.</p>
+<p>שום דבר במערך שלך לא מקולקל, ובכל זאת אתה לא יכול לענות על השאלה היחידה שחשובה: למה דווקא הם? הגרפים שמולך עונים על שאלות שמישהו חשב עליהן בשנה שעברה.</p>
+<p>השיעור הזה עוסק בפער הזה. בסופו תדע מה monitoring נותן ומה observability מוסיף, איזה סיגנל לפתוח לכל שאלה, ואיך הסיגנלים מובילים אותך מ-alert ועד השורה המדויקת שנכשלה.</p>`
   },
   analogy: {
     en: "Monitoring is your car's dashboard: a fuel gauge and a check-engine light for problems the engineers predicted. Observability is the mechanic plugging a diagnostic computer into the OBD port and asking 'why does it shudder only at 80 km/h going uphill when it rains?'. A doctor works the same way: vital signs (metrics) say something is wrong, the patient's story (logs) gives context, and the MRI (traces) shows exactly where it hurts.",
@@ -19,45 +27,60 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Known unknowns vs unknown unknowns", he: "Known unknowns מול unknown unknowns" },
+      h: { en: "The questions you planned for, and the ones you didn't", he: "השאלות שתכננת, והשאלות שלא" },
       body: {
-        en: `<p><strong>Monitoring</strong> is checking predefined health signals: "is CPU above 90%?", "is the error rate above 1%?", "is the disk 85% full?". It works great for <em>known unknowns</em> — failure modes you already know can happen, you just don't know <em>when</em>.</p>
-<p><strong>Observability</strong> is a property of the system: how well you can understand its internal state from the outside, <em>without shipping new code</em>. It targets <em>unknown unknowns</em>: "checkout is slow only for iOS users in Germany who have more than 20 items in the cart." No one wrote an alert for that. You find it by slicing high-cardinality telemetry (user, region, version, endpoint) interactively.</p>
-<p>The two are not rivals. Monitoring tells you <strong>that</strong> something is broken; observability helps you find <strong>why</strong>. In a microservices world, where one request touches 15 services, the "why" is where you spend 90% of incident time.</p>
-<blockquote>💡 Real world: a quick test for observability — during an incident, can you answer a brand-new question in under 5 minutes without deploying a debug log line? If the answer is "let's add a log and redeploy", you have monitoring, not observability.</blockquote>`,
-        he: `<p><strong>Monitoring</strong> זה בדיקה של סימני בריאות מוגדרים מראש: "ה-CPU מעל 90%?", "ה-error rate מעל 1%?", "הדיסק מלא ב-85%?". זה עובד מצוין ל-<em>known unknowns</em> – תקלות שאתה יודע שיכולות לקרות, רק לא יודע <em>מתי</em>.</p>
-<p><strong>Observability</strong> זו תכונה של המערכת: עד כמה אפשר להבין את המצב הפנימי שלה מבחוץ, <em>בלי לשחרר קוד חדש</em>. המטרה היא <em>unknown unknowns</em>: "ה-checkout איטי רק למשתמשי iOS בגרמניה שיש להם יותר מ-20 פריטים בעגלה". אף אחד לא כתב alert על זה. מוצאים את זה כשחותכים telemetry עם high cardinality (משתמש, אזור, גרסה, endpoint) בצורה אינטראקטיבית.</p>
-<p>הם לא מתחרים. Monitoring אומר לך <strong>ש</strong>משהו שבור; observability עוזר לך להבין <strong>למה</strong>. בעולם של microservices, שבו request אחד עובר ב-15 שירותים, ה"למה" זה איפה שהולכים 90% מזמן התקלה.</p>
-<blockquote>💡 מהשטח: מבחן מהיר ל-observability – באמצע תקלה, אתה מצליח לענות על שאלה חדשה לגמרי בפחות מ-5 דקות, בלי לעשות deploy לשורת לוג? אם התשובה היא "בוא נוסיף לוג ונעלה גרסה", יש לך monitoring, לא observability.</blockquote>`
+        en: `<p><strong>Monitoring</strong> means checking health signals that you defined in advance: "is CPU above 90%?", "is the error rate above 1%?", "is the disk 85% full?". It works very well for <em>known unknowns</em>: failures you already know can happen, where the only open question is <em>when</em>.</p>
+<p>Our German customers don't fit there. Suppose the full truth is "checkout is slow only for iOS users in Germany who have more than 20 items in the cart". Nobody wrote an alert for that, and nobody ever would. It is an <em>unknown unknown</em>.</p>
+<p><strong>Observability</strong> is what helps you here. It is a property of the system: how well you can understand its internal state from the outside, <em>without shipping new code</em>. In practice you take telemetry with high cardinality, meaning fields with a very large number of possible values (user, region, version, endpoint), and slice it interactively until the slow group stands out.</p>
+<p>The two are not rivals. Monitoring tells you <strong>that</strong> something is broken, and observability helps you find <strong>why</strong>. When one request touches 15 services, the "why" is where 90% of the incident time goes.</p>
+<blockquote>💡 Real world: a quick test for observability. During an incident, can you answer a brand-new question in under 5 minutes without deploying a debug log line? If the answer is "let's add a log and redeploy", you have monitoring, not observability.</blockquote>
+<p>So what do you need to collect in order to ask such questions?</p>`,
+        he: `<p><strong>Monitoring</strong> זו בדיקה של סימני בריאות שהגדרת מראש: "ה-CPU מעל 90%?", "ה-error rate מעל 1%?", "הדיסק מלא ב-85%?". זה עובד מצוין עבור <em>known unknowns</em>: תקלות שאתה כבר יודע שיכולות לקרות, והשאלה הפתוחה היחידה היא <em>מתי</em>.</p>
+<p>הלקוחות שלנו מגרמניה לא נכנסים למשבצת הזאת. נניח שהאמת המלאה היא "ה-checkout איטי רק למשתמשי iOS בגרמניה שיש להם יותר מ-20 פריטים בעגלה". אף אחד לא כתב על זה alert, ואף אחד גם לא היה כותב. זה <em>unknown unknown</em>.</p>
+<p>כאן נכנס <strong>observability</strong>. זו תכונה של המערכת: עד כמה אפשר להבין מבחוץ את המצב הפנימי שלה, <em>בלי לשחרר קוד חדש</em>. בפועל לוקחים telemetry עם high cardinality, כלומר שדות עם המון ערכים אפשריים (משתמש, אזור, גרסה, endpoint), וחותכים אותו בצורה אינטראקטיבית עד שהקבוצה האיטית בולטת לעין.</p>
+<p>השניים לא מתחרים. Monitoring אומר לך <strong>ש</strong>משהו שבור, ו-observability עוזר לך להבין <strong>למה</strong>. כש-request אחד עובר ב-15 שירותים, על ה"למה" הולכים 90% מזמן התקלה.</p>
+<blockquote>💡 מהשטח: מבחן מהיר ל-observability. באמצע תקלה, אתה מצליח לענות על שאלה חדשה לגמרי בפחות מ-5 דקות, בלי לעשות deploy לשורת לוג? אם התשובה היא "בוא נוסיף לוג ונעלה גרסה", יש לך monitoring, לא observability.</blockquote>
+<p>אז מה צריך לאסוף כדי שאפשר יהיה לשאול שאלות כאלה?</p>`
       }
     },
     {
-      h: { en: "The three pillars (plus two)", he: "שלושת העמודים (ועוד שניים)" },
+      h: { en: "Three pillars, plus two that people forget", he: "שלושה עמודים, ועוד שניים ששוכחים" },
       body: {
-        en: `<ul>
-<li><strong>Metrics</strong> — numbers over time, cheap and aggregated: <code>http_requests_total{code="500"}</code>. Great for alerting and trends. Bad at "which user?".</li>
-<li><strong>Logs</strong> — timestamped events with rich detail: <code>{"level":"error","msg":"payment declined","order":"A-981"}</code>. Great for context. Expensive at scale.</li>
-<li><strong>Traces</strong> — the path of one request across services, broken into timed spans. Great for "where did the 2 seconds go?".</li>
-<li><strong>Profiles</strong> (the "4th pillar") — continuous CPU/memory profiling (Pyroscope, Parca, Datadog Profiler) showing <em>which function</em> burns the CPU. Flame graphs in production.</li>
-<li><strong>Events</strong> — discrete changes: deploys, config flips, feature flags, autoscaling. Overlaying "deploy v2.3.1" on a latency graph solves a shocking share of incidents.</li>
+        en: `<p>Most descriptions start with three kinds of telemetry, "the three pillars". Each one is good at a different question, so read the list below with a question in mind: "how bad is it?", "what happened?", "where did the time go?".</p>
+<ul>
+<li><strong>Metrics</strong> are numbers over time, cheap and already aggregated: <code>http_requests_total{code="500"}</code>. They are great for alerting and for trends, and bad at "which user?".</li>
+<li><strong>Logs</strong> are timestamped events with rich detail: <code>{"level":"error","msg":"payment declined","order":"A-981"}</code>. They give you the context, and they get expensive at scale.</li>
+<li><strong>Traces</strong> show the path of one request across services, broken into timed spans. They answer "where did the 2 seconds go?".</li>
 </ul>
-<p>The magic is in <strong>linking</strong> them: a metric spike → exemplar → trace → the logs with the same <code>trace_id</code>. Three disconnected tools are three haystacks; linked, they are a map.</p>
-<blockquote>⚠️ Production tip: always annotate deploys on your dashboards. "What changed?" is the #1 incident question, and the answer is usually "we deployed 12 minutes ago".</blockquote>`,
-        he: `<ul>
-<li><strong>Metrics</strong> – מספרים לאורך זמן, זולים ומאוגרגים: <code>http_requests_total{code="500"}</code>. מעולים ל-alerting ולמגמות. גרועים בשאלה "איזה משתמש?".</li>
-<li><strong>Logs</strong> – אירועים עם timestamp והרבה פרטים: <code>{"level":"error","msg":"payment declined","order":"A-981"}</code>. מעולים להקשר. יקרים בסקייל.</li>
-<li><strong>Traces</strong> – המסלול של request בודד בין שירותים, מחולק ל-spans עם זמנים. מעולים לשאלה "לאן הלכו ה-2 שניות?".</li>
-<li><strong>Profiles</strong> (ה"עמוד הרביעי") – continuous profiling של CPU/זיכרון (Pyroscope, Parca, Datadog Profiler) שמראה <em>איזו פונקציה</em> שורפת CPU. Flame graphs בפרודקשן.</li>
-<li><strong>Events</strong> – שינויים בדידים: deploys, שינויי קונפיג, feature flags, autoscaling. לשים "deploy v2.3.1" על גרף ה-latency פותר כמות מביכה של תקלות.</li>
+<p>Two more signals deserve a place next to them:</p>
+<ul>
+<li><strong>Profiles</strong> (the "4th pillar") sample CPU and memory all the time, with tools such as Pyroscope, Parca or Datadog Profiler. They show <em>which function</em> burns the CPU, as flame graphs from production.</li>
+<li><strong>Events</strong> are single changes: deploys, config flips, feature flags, autoscaling. Drawing "deploy v2.3.1" on top of a latency graph solves a surprising share of incidents.</li>
 </ul>
-<p>הקסם הוא ב<strong>חיבור</strong> ביניהם: קפיצה ב-metric ← exemplar ← trace ← הלוגים עם אותו <code>trace_id</code>. שלושה כלים מנותקים זה שלוש ערימות שחת; מחוברים – זו מפה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תסמן deploys על הדשבורדים (annotations). "מה השתנה?" זו השאלה מספר 1 בתקלה, והתשובה בדרך כלל "עשינו deploy לפני 12 דקות".</blockquote>`
+<p>The real value comes from <strong>linking</strong> them. You see a spike in a metric, click an exemplar (a sample trace ID attached to that point), land in a trace, and from there open the logs with the same <code>trace_id</code>. Three disconnected tools are three haystacks. Linked, they are a map.</p>
+<blockquote>⚠️ Production tip: always annotate deploys on your dashboards. "What changed?" is the #1 incident question, and the answer is usually "we deployed 12 minutes ago".</blockquote>
+<p>Now that you know what to collect, let's see which products collect it.</p>`,
+        he: `<p>רוב ההסברים מתחילים בשלושה סוגי telemetry, "שלושת העמודים". כל אחד מהם טוב בשאלה אחרת, אז קרא את הרשימה עם שאלה בראש: "כמה זה חמור?", "מה קרה?", "לאן הלך הזמן?".</p>
+<ul>
+<li><strong>Metrics</strong> הם מספרים לאורך זמן, זולים וכבר מאוגרגים: <code>http_requests_total{code="500"}</code>. הם מעולים ל-alerting ולמגמות, וגרועים בשאלה "איזה משתמש?".</li>
+<li><strong>Logs</strong> הם אירועים עם timestamp והרבה פרטים: <code>{"level":"error","msg":"payment declined","order":"A-981"}</code>. הם נותנים את ההקשר, והם נהיים יקרים בסקייל.</li>
+<li><strong>Traces</strong> מראים את המסלול של request בודד בין שירותים, מחולק ל-spans עם זמנים. הם עונים על השאלה "לאן הלכו ה-2 שניות?".</li>
+</ul>
+<p>לצידם יש עוד שני סיגנלים שמגיע להם מקום:</p>
+<ul>
+<li><strong>Profiles</strong> (ה"עמוד הרביעי") דוגמים CPU וזיכרון כל הזמן (continuous profiling), עם כלים כמו Pyroscope, Parca או Datadog Profiler. הם מראים <em>איזו פונקציה</em> שורפת את ה-CPU, בתור flame graphs מהפרודקשן.</li>
+<li><strong>Events</strong> הם שינויים בודדים: deploys, שינויי קונפיג, feature flags, autoscaling. לסמן "deploy v2.3.1" על גרף ה-latency פותר כמות מפתיעה של תקלות.</li>
+</ul>
+<p>הערך האמיתי מגיע מה<strong>חיבור</strong> ביניהם. אתה רואה קפיצה ב-metric, לוחץ על exemplar (trace ID לדוגמה שמוצמד לנקודה הזאת), נוחת ב-trace, ומשם פותח את הלוגים עם אותו <code>trace_id</code>. שלושה כלים מנותקים הם שלוש ערימות שחת. מחוברים, הם מפה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד תסמן deploys על הדשבורדים (annotations). "מה השתנה?" זו השאלה מספר 1 בתקלה, והתשובה בדרך כלל "עשינו deploy לפני 12 דקות".</blockquote>
+<p>עכשיו, כשברור מה לאסוף, בוא נראה אילו מוצרים אוספים את זה.</p>`
       }
     },
     {
-      h: { en: "The toolchain landscape", he: "מפת הכלים" },
+      h: { en: "Which tool does what", he: "איזה כלי עושה מה" },
       body: {
-        en: `<table>
+        en: `<p>The market looks crowded, but almost every product fits into one row of this table. Read it by row: the signal first, then the open source option, then the hosted one.</p>
+<table>
 <tr><th>Signal</th><th>Open source</th><th>SaaS / cloud-native</th></tr>
 <tr><td>Metrics</td><td>Prometheus (+ Thanos/Mimir/VictoriaMetrics for long-term)</td><td>Datadog, New Relic, CloudWatch Metrics, Azure Monitor Metrics</td></tr>
 <tr><td>Logs</td><td>Loki, ELK (Elasticsearch + Logstash + Kibana), OpenSearch</td><td>Datadog Logs, CloudWatch Logs, Azure Log Analytics (KQL), Splunk</td></tr>
@@ -65,9 +88,12 @@ window.INFRA.lessons.push({
 <tr><td>Visualization</td><td>Grafana</td><td>Built into each vendor</td></tr>
 <tr><td>Instrumentation</td><td colspan="2">OpenTelemetry — vendor-neutral SDKs + Collector, exports to all of the above</td></tr>
 </table>
-<p>The classic open-source combo is the "LGTM" stack: <strong>L</strong>oki, <strong>G</strong>rafana, <strong>T</strong>empo, <strong>M</strong>imir. SaaS (Datadog, New Relic) trades money for zero ops and great correlation out of the box. Cloud-native tools (CloudWatch, Azure Monitor) are "free to start" and already wired to your managed services, but get pricey and clunky for cross-cloud views.</p>
-<blockquote>💡 Real world: instrument with OpenTelemetry regardless of backend. Switching from Datadog to Grafana Cloud then becomes a Collector config change instead of a 6-month re-instrumentation project.</blockquote>`,
-        he: `<table>
+<p>The classic open source combination is called "LGTM": <strong>L</strong>oki for logs, <strong>G</strong>rafana for the screens, <strong>T</strong>empo for traces, <strong>M</strong>imir for metrics. You run it yourself, so you pay with your time.</p>
+<p>SaaS products such as Datadog and New Relic turn that around: you pay money, operate nothing, and get great correlation out of the box. The cloud providers' own tools (CloudWatch, Azure Monitor) sit in between. They are "free to start" and already connected to your managed services, but they get pricey, and clumsy when you need one view across clouds.</p>
+<p>You don't have to get this choice right on the first day, as long as the code that produces the telemetry doesn't depend on it. That is the job of the last row, OpenTelemetry.</p>
+<blockquote>💡 Real world: instrument with OpenTelemetry whatever the backend is. Switching from Datadog to Grafana Cloud then becomes a config change in the Collector instead of a 6-month re-instrumentation project.</blockquote>`,
+        he: `<p>השוק נראה צפוף, אבל כמעט כל מוצר נכנס לשורה אחת בטבלה הזאת. קרא אותה לפי שורות: קודם הסיגנל, אחר כך האפשרות בקוד פתוח, ואז השירות המנוהל.</p>
+<table>
 <tr><th>סיגנל</th><th>Open source</th><th>SaaS / cloud-native</th></tr>
 <tr><td>Metrics</td><td>Prometheus (+ Thanos/Mimir/VictoriaMetrics לשמירה ארוכה)</td><td>Datadog, New Relic, CloudWatch Metrics, Azure Monitor Metrics</td></tr>
 <tr><td>Logs</td><td>Loki, ELK (Elasticsearch + Logstash + Kibana), OpenSearch</td><td>Datadog Logs, CloudWatch Logs, Azure Log Analytics (KQL), Splunk</td></tr>
@@ -75,33 +101,39 @@ window.INFRA.lessons.push({
 <tr><td>ויזואליזציה</td><td>Grafana</td><td>מובנה אצל כל ספק</td></tr>
 <tr><td>Instrumentation</td><td colspan="2">OpenTelemetry – SDKs ו-Collector ניטרליים, מייצאים לכל מה שלמעלה</td></tr>
 </table>
-<p>הקומבו הקלאסי בקוד פתוח נקרא "LGTM": <strong>L</strong>oki, <strong>G</strong>rafana, <strong>T</strong>empo, <strong>M</strong>imir. SaaS (Datadog, New Relic) מחליף כסף באפס תפעול ו-correlation מעולה מהקופסה. הכלים של הענן (CloudWatch, Azure Monitor) "חינמיים להתחלה" וכבר מחוברים לשירותים המנוהלים שלך, אבל נהיים יקרים ומסורבלים כשצריך תמונה חוצת-עננים.</p>
-<blockquote>💡 מהשטח: תעשה instrumentation עם OpenTelemetry לא משנה מה ה-backend. ככה מעבר מ-Datadog ל-Grafana Cloud הוא שינוי קונפיג ב-Collector ולא פרויקט re-instrumentation של חצי שנה.</blockquote>`
+<p>השילוב הקלאסי בקוד פתוח נקרא "LGTM": <strong>L</strong>oki ללוגים, <strong>G</strong>rafana למסכים, <strong>T</strong>empo ל-traces, <strong>M</strong>imir ל-metrics. אתה מריץ אותו בעצמך, כלומר משלם בזמן שלך.</p>
+<p>מוצרי SaaS כמו Datadog ו-New Relic הופכים את המשוואה: אתה משלם כסף, לא מתפעל כלום, ומקבל correlation מעולה מהקופסה. הכלים של ספקי הענן (CloudWatch, Azure Monitor) נמצאים באמצע. הם "חינמיים להתחלה" וכבר מחוברים לשירותים המנוהלים שלך, אבל הם נהיים יקרים, ומסורבלים כשצריך תמונה חוצת-עננים.</p>
+<p>לא חייבים לפגוע בבחירה הנכונה ביום הראשון, כל עוד הקוד שמייצר את ה-telemetry לא תלוי בה. זה התפקיד של השורה האחרונה בטבלה, OpenTelemetry.</p>
+<blockquote>💡 מהשטח: תעשה instrumentation עם OpenTelemetry לא משנה מה ה-backend. ככה מעבר מ-Datadog ל-Grafana Cloud הוא שינוי קונפיג ב-Collector, ולא פרויקט re-instrumentation של חצי שנה.</blockquote>`
       }
     },
     {
-      h: { en: "How the pillars work together in an incident", he: "איך העמודים עובדים ביחד בתקלה" },
+      h: { en: "One incident, from the alert to the cause", he: "תקלה אחת, מה-alert ועד הסיבה" },
       body: {
-        en: `<p>A typical 3 AM flow:</p>
+        en: `<p>Let's watch the signals work together. It's 3 AM and your phone rings. Notice how each step answers one question and hands a clue to the next.</p>
 <ol>
-<li><strong>Alert (metrics)</strong>: "checkout SLO burning 14x". You know <em>something</em> is wrong and how bad.</li>
-<li><strong>Dashboard (metrics)</strong>: p99 latency jumped from 300ms to 4s at 02:47, only on <code>POST /checkout</code>, only pods running v2.3.1. Deploy annotation at 02:45. Suspicious.</li>
-<li><strong>Trace</strong>: click an exemplar on the latency graph. The waterfall shows 3.8s spent in a span <code>SELECT * FROM coupons WHERE ...</code>.</li>
-<li><strong>Logs</strong>: filter by that <code>trace_id</code>: <code>"slow query: 3812ms, rows_examined=4.1M"</code>. The new version dropped an index hint.</li>
-<li><strong>Profile</strong> (optional): confirms CPU on the DB is in a full table scan.</li>
+<li><strong>Alert (metrics)</strong>: "checkout SLO burning 14x". You know that <em>something</em> is wrong, and how bad it is.</li>
+<li><strong>Dashboard (metrics)</strong>: p99 latency jumped from 300ms to 4s at 02:47, only on <code>POST /checkout</code>, only on pods running v2.3.1. There is a deploy annotation at 02:45. Suspicious.</li>
+<li><strong>Trace</strong>: you click an exemplar on the latency graph. The waterfall shows 3.8s spent inside one span, <code>SELECT * FROM coupons WHERE ...</code>.</li>
+<li><strong>Logs</strong>: you filter by that <code>trace_id</code> and find <code>"slow query: 3812ms, rows_examined=4.1M"</code>. The new version dropped an index hint.</li>
+<li><strong>Profile</strong> (optional): it confirms that the database CPU is busy with a full table scan.</li>
 </ol>
-<p>Metrics narrow down <em>when and where</em>, traces narrow down <em>which hop</em>, logs explain <em>what exactly happened</em>. Each step reduces the search space by 10-100x.</p>
-<blockquote>💡 Real world: teams with linked telemetry routinely cut MTTR (mean time to recovery) from hours to minutes. The tooling cost is usually smaller than one bad outage.</blockquote>`,
-        he: `<p>תהליך טיפוסי ב-3 לפנות בוקר:</p>
+<p>Metrics narrowed down <em>when and where</em>, the trace showed <em>which hop</em>, and the log explained <em>what exactly happened</em>. Each step made the search space 10-100x smaller, and nobody had to ship a line of code.</p>
+<blockquote>💡 Real world: teams with linked telemetry routinely cut MTTR (mean time to recovery) from hours to minutes. The tooling usually costs less than one bad outage.</blockquote>
+<p>Back to the three customers in Germany. If your requests carry fields such as region, device and cart size, their ticket is a five-minute query and not a week of guessing. So remember the split: monitoring for the failures you expect, observability for the rest, and shared IDs to connect the signals.</p>
+<p>The next lesson takes the first pillar apart: <a href="#/lesson/obs-metrics">Metrics, PromQL and why averages lie</a>. If you'd rather see how one request is followed through many services, jump to <a href="#/lesson/obs-traces">Distributed Tracing</a>.</p>`,
+        he: `<p>בוא נראה את הסיגנלים עובדים ביחד. השעה 3 לפנות בוקר והטלפון מצלצל. שים לב שכל שלב עונה על שאלה אחת ומעביר רמז לשלב הבא.</p>
 <ol>
 <li><strong>Alert (metrics)</strong>: "ה-SLO של checkout נשרף פי 14". אתה יודע ש<em>משהו</em> שבור וכמה זה חמור.</li>
-<li><strong>דשבורד (metrics)</strong>: ה-p99 latency קפץ מ-300ms ל-4s ב-02:47, רק על <code>POST /checkout</code>, רק בפודים שמריצים v2.3.1. יש annotation של deploy ב-02:45. חשוד.</li>
-<li><strong>Trace</strong>: לוחצים על exemplar בגרף ה-latency. ה-waterfall מראה 3.8s בתוך span של <code>SELECT * FROM coupons WHERE ...</code>.</li>
-<li><strong>Logs</strong>: מסננים לפי ה-<code>trace_id</code>: <code>"slow query: 3812ms, rows_examined=4.1M"</code>. הגרסה החדשה איבדה index hint.</li>
+<li><strong>דשבורד (metrics)</strong>: ה-p99 latency קפץ מ-300ms ל-4s ב-02:47, רק על <code>POST /checkout</code>, ורק ב-Pod-ים שמריצים v2.3.1. יש annotation של deploy ב-02:45. חשוד.</li>
+<li><strong>Trace</strong>: אתה לוחץ על exemplar בגרף ה-latency. ה-waterfall מראה 3.8s בתוך span אחד, <code>SELECT * FROM coupons WHERE ...</code>.</li>
+<li><strong>Logs</strong>: אתה מסנן לפי ה-<code>trace_id</code> ומוצא <code>"slow query: 3812ms, rows_examined=4.1M"</code>. הגרסה החדשה איבדה index hint.</li>
 <li><strong>Profile</strong> (אופציונלי): מאשר שה-CPU של ה-DB עסוק ב-full table scan.</li>
 </ol>
-<p>Metrics מצמצמים <em>מתי ואיפה</em>, traces מצמצמים <em>באיזה hop</em>, logs מסבירים <em>מה בדיוק קרה</em>. כל שלב מקטין את מרחב החיפוש פי 10-100.</p>
-<blockquote>💡 מהשטח: צוותים עם telemetry מקושר מורידים MTTR (זמן ממוצע להתאוששות) משעות לדקות. עלות הכלים בדרך כלל קטנה יותר מתקלה רצינית אחת.</blockquote>`
+<p>ה-metrics צמצמו <em>מתי ואיפה</em>, ה-trace הראה <em>באיזה hop</em>, והלוג הסביר <em>מה בדיוק קרה</em>. כל שלב הקטין את מרחב החיפוש פי 10-100, ואף אחד לא היה צריך לשחרר שורת קוד.</p>
+<blockquote>💡 מהשטח: צוותים עם telemetry מקושר מורידים את ה-MTTR (זמן ממוצע להתאוששות) משעות לדקות. עלות הכלים בדרך כלל קטנה מתקלה רצינית אחת.</blockquote>
+<p>ובחזרה לשלושת הלקוחות מגרמניה. אם ה-requests שלך נושאים שדות כמו אזור, מכשיר וגודל עגלה, הפנייה שלהם היא שאילתה של חמש דקות ולא שבוע של ניחושים. אז זכור את החלוקה: monitoring לתקלות שאתה מצפה להן, observability לכל השאר, ומזהים משותפים שמחברים בין הסיגנלים.</p>
+<p>השיעור הבא מפרק את העמוד הראשון: <a href="#/lesson/obs-metrics">metrics, שאילתות PromQL ולמה ממוצע משקר</a>. ואם מעניין אותך קודם לראות איך עוקבים אחרי request אחד בין הרבה שירותים, קפוץ אל <a href="#/lesson/obs-traces">השיעור על distributed tracing</a>.</p>`
       }
     }
   ],
@@ -176,11 +208,19 @@ window.INFRA.lessons.push({
   order: 2,
   icon: "📈",
   level: 2,
-  minutes: 12,
+  minutes: 17,
   title: { en: "Metrics, PromQL & Why Averages Lie", he: "Metrics, PromQL ולמה ממוצע משקר" },
   tldr: {
     en: "A metric is a named time series identified by labels; use counters + rate() for throughput, histograms for latency percentiles, and guard label cardinality with your life.",
     he: "Metric זו סדרת זמן עם שם שמזוהה לפי labels; משתמשים ב-counters עם rate() ל-throughput, ב-histograms לאחוזוני latency, ושומרים על ה-cardinality של ה-labels כמו על הנשמה."
+  },
+  intro: {
+    en: `<p>The product manager forwards a complaint: "The site hangs for me at least once a day." You open the latency chart and see a calm line at 149 milliseconds, flat for the whole week. You send back a screenshot and write, "Looks healthy from our side."</p>
+<p>Both of you are right. The chart shows an average, and the average hides the requests that took five seconds.</p>
+<p>In this lesson we'll build up to the chart you should have sent. You'll see what a metric really is, which of the four types to pick, the few PromQL queries you'll use all the time, and how one harmless-looking label can take down the whole Prometheus server.</p>`,
+    he: `<p>מנהלת המוצר מעבירה אליך תלונה: "האתר נתקע לי לפחות פעם ביום". אתה פותח את גרף ה-latency ורואה קו רגוע על 149 מילישניות, שטוח כל השבוע. אתה מחזיר צילום מסך וכותב: "אצלנו זה נראה בריא".</p>
+<p>שניכם צודקים. הגרף מציג ממוצע, והממוצע מסתיר את ה-requests שלקחו חמש שניות.</p>
+<p>בשיעור הזה נתקדם אל הגרף שהיה צריך לשלוח. נראה מה זה metric באמת, איזה מארבעת הסוגים לבחור, מה הן שאילתות ה-PromQL הבודדות שתשתמש בהן כל הזמן, ואיך label אחד שנראה תמים יכול להפיל את כל שרת ה-Prometheus.</p>`
   },
   analogy: {
     en: "A counter is your car's odometer: it only goes up, and the interesting number is how fast it's climbing (speed = rate). A gauge is the fuel needle: up and down, the current value matters. A histogram is a speed camera that sorts every passing car into buckets (<50, <90, <120 km/h) so you can say '99% of cars drove under 110'. Labels are the license plate details that let you split by make, color and city — and if you label by the driver's ID number, the camera's hard disk explodes.",
@@ -188,51 +228,64 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Time series & labels", he: "סדרות זמן ו-labels" },
+      h: { en: "What a metric really is", he: "מה זה metric באמת" },
       body: {
-        en: `<p>A metric sample is just <code>(name, labels, timestamp, value)</code>. Every unique combination of name + label values is its own <strong>time series</strong>:</p>
+        en: `<p>Underneath every chart there is something very simple. One metric sample is just <code>(name, labels, timestamp, value)</code>. Every unique combination of a name and label values is its own <strong>time series</strong>:</p>
 <pre>http_requests_total{service="checkout", method="POST", code="200"}  184223
 http_requests_total{service="checkout", method="POST", code="500"}     312
 http_requests_total{service="cart",     method="GET",  code="200"}  992011</pre>
-<p>That's three series. Labels are what make metrics queryable: you can sum across all codes, filter by service, or group by method. Prometheus stores each series as a compressed stream of (timestamp, float64) pairs — roughly 1-2 bytes per sample on disk thanks to Gorilla-style delta encoding.</p>
-<p>Naming conventions matter: <code>&lt;namespace&gt;_&lt;what&gt;_&lt;unit&gt;</code>, base units (seconds, bytes), and <code>_total</code> suffix for counters. So <code>http_request_duration_seconds</code>, not <code>RequestLatencyMs</code>.</p>
-<blockquote>💡 Real world: a metric is the cheapest signal you have. A counter incremented a billion times a day still costs the same as one incremented once — it's one series, sampled every 15s.</blockquote>`,
-        he: `<p>דגימת metric היא בסך הכל <code>(name, labels, timestamp, value)</code>. כל צירוף ייחודי של שם + ערכי labels הוא <strong>time series</strong> נפרד:</p>
+<p>Those are three separate series, even though the first two share a name, because the <code>code</code> label differs. The labels are what makes the numbers useful: you can sum across all codes, filter by service or group by method, all from the same data.</p>
+<p>Storage is cheap too. Prometheus keeps each series as a compressed stream of (timestamp, float64) pairs. Thanks to delta encoding in the style of Gorilla, a sample takes roughly 1-2 bytes on disk.</p>
+<p>One convention will save you arguments later: names look like <code>&lt;namespace&gt;_&lt;what&gt;_&lt;unit&gt;</code>, in base units (seconds, bytes), and counters end with <code>_total</code>. So write <code>http_request_duration_seconds</code>, not <code>RequestLatencyMs</code>.</p>
+<blockquote>💡 Real world: a metric is the cheapest signal you have. A counter incremented a billion times a day costs the same as one incremented once. It's one series, sampled every 15s.</blockquote>
+<p>The three numbers above only ever grow. Not every metric behaves like that, and the type decides how you may read it.</p>`,
+        he: `<p>מתחת לכל גרף יש משהו פשוט מאוד. דגימה אחת של metric היא בסך הכל <code>(name, labels, timestamp, value)</code>. כל צירוף ייחודי של שם וערכי labels הוא <strong>time series</strong> נפרד:</p>
 <pre>http_requests_total{service="checkout", method="POST", code="200"}  184223
 http_requests_total{service="checkout", method="POST", code="500"}     312
 http_requests_total{service="cart",     method="GET",  code="200"}  992011</pre>
-<p>אלה שלוש סדרות. ה-labels הם מה שהופך metrics לניתנים לשאילתה: אפשר לסכום על כל הקודים, לסנן לפי service או לקבץ לפי method. Prometheus שומר כל סדרה כזרם דחוס של זוגות (timestamp, float64) – בערך 1-2 בייט לדגימה על הדיסק בזכות delta encoding בסגנון Gorilla.</p>
-<p>קונבנציות שמות חשובות: <code>&lt;namespace&gt;_&lt;what&gt;_&lt;unit&gt;</code>, יחידות בסיס (שניות, בייטים), וסיומת <code>_total</code> ל-counters. כלומר <code>http_request_duration_seconds</code>, לא <code>RequestLatencyMs</code>.</p>
-<blockquote>💡 מהשטח: metric הוא הסיגנל הכי זול שיש לך. Counter שמקודם מיליארד פעם ביום עולה בדיוק כמו counter שמקודם פעם אחת – זו סדרה אחת, שנדגמת כל 15 שניות.</blockquote>`
+<p>אלה שלוש סדרות נפרדות, למרות שלשתי הראשונות יש אותו שם, כי ה-label <code>code</code> שונה. ה-labels הם מה שהופך את המספרים לשימושיים: אפשר לסכום על כל הקודים, לסנן לפי service או לקבץ לפי method, והכל מאותו מידע.</p>
+<p>גם האחסון זול. Prometheus שומר כל סדרה כזרם דחוס של זוגות (timestamp, float64). בזכות delta encoding בסגנון Gorilla, דגימה תופסת בערך 1-2 בייט על הדיסק.</p>
+<p>מוסכמה אחת תחסוך לך ויכוחים בהמשך: שמות נראים כמו <code>&lt;namespace&gt;_&lt;what&gt;_&lt;unit&gt;</code>, ביחידות בסיס (שניות, בייטים), ו-counters מסתיימים ב-<code>_total</code>. כלומר כותבים <code>http_request_duration_seconds</code>, ולא <code>RequestLatencyMs</code>.</p>
+<blockquote>💡 מהשטח: metric הוא הסיגנל הכי זול שיש לך. Counter שמקודם מיליארד פעם ביום עולה בדיוק כמו counter שמקודם פעם אחת. זו סדרה אחת, שנדגמת כל 15 שניות.</blockquote>
+<p>שלושת המספרים שלמעלה רק גדלים. לא כל metric מתנהג ככה, והסוג קובע איך מותר לקרוא אותו.</p>`
       }
     },
     {
-      h: { en: "Counter, gauge, histogram, summary", he: "Counter, gauge, histogram, summary" },
+      h: { en: "Four types: counter, gauge, histogram, summary", he: "ארבעה סוגים: counter, gauge, histogram, summary" },
       body: {
-        en: `<table>
+        en: `<p>Before you add a metric, ask one question: what does the number do over time? The answer picks the type, and the type picks the function you query it with.</p>
+<table>
 <tr><th>Type</th><th>Behaviour</th><th>Examples</th><th>Query with</th></tr>
 <tr><td>Counter</td><td>Only goes up (resets to 0 on restart)</td><td>requests, errors, bytes sent</td><td><code>rate()</code>, <code>increase()</code></td></tr>
 <tr><td>Gauge</td><td>Goes up and down</td><td>memory in use, queue depth, temperature</td><td>raw value, <code>avg_over_time()</code></td></tr>
 <tr><td>Histogram</td><td>Counts observations into cumulative buckets (<code>le</code> = less-or-equal)</td><td>request latency, response size</td><td><code>histogram_quantile()</code></td></tr>
 <tr><td>Summary</td><td>Client computes quantiles itself</td><td>latency in legacy libs</td><td>read <code>{quantile="0.99"}</code></td></tr>
 </table>
-<p>A histogram exposes <code>_bucket{le="0.1"}</code>, <code>_bucket{le="0.5"}</code>, ..., <code>_sum</code> and <code>_count</code>. Because buckets are plain counters, you can <strong>sum them across 50 pods</strong> and compute a fleet-wide p99. A summary's quantiles can't be aggregated — averaging ten pods' p99 values is mathematically meaningless.</p>
-<blockquote>⚠️ Production tip: prefer histograms over summaries. Pick buckets around your SLO (e.g. if SLO is 300ms, have buckets at 0.1, 0.25, 0.3, 0.5, 1) — percentiles are interpolated inside buckets, so precision lives where the buckets are. Prometheus native histograms remove most of this pain.</blockquote>`,
-        he: `<table>
+<p>The first two are easy. The histogram needs a closer look, because it is the type that will answer our product manager.</p>
+<p>A histogram exposes <code>_bucket{le="0.1"}</code>, <code>_bucket{le="0.5"}</code> and so on, plus <code>_sum</code> and <code>_count</code>. Each bucket is a plain counter that says "how many requests took this long or less". And because they are plain counters, you can <strong>sum them across 50 pods</strong> and only then compute one p99 for the whole fleet.</p>
+<p>A summary can't do that. Each pod has already computed its own quantile, and averaging ten pods' p99 values is mathematically meaningless.</p>
+<blockquote>⚠️ Production tip: prefer histograms over summaries. Pick buckets around your SLO. If the SLO is 300ms, have buckets at 0.1, 0.25, 0.3, 0.5 and 1. Percentiles are interpolated inside a bucket, so you are only as precise as the buckets around the value. Prometheus native histograms remove most of this pain.</blockquote>
+<p>We have counters everywhere now, but a counter by itself says very little. We need to turn it into a speed.</p>`,
+        he: `<p>לפני שאתה מוסיף metric, שאל שאלה אחת: מה המספר עושה לאורך זמן? התשובה בוחרת את הסוג, והסוג בוחר את הפונקציה שבה שואלים עליו.</p>
+<table>
 <tr><th>סוג</th><th>התנהגות</th><th>דוגמאות</th><th>שואלים עם</th></tr>
 <tr><td>Counter</td><td>רק עולה (מתאפס ל-0 בריסטארט)</td><td>requests, errors, bytes sent</td><td><code>rate()</code>, <code>increase()</code></td></tr>
 <tr><td>Gauge</td><td>עולה ויורד</td><td>זיכרון בשימוש, עומק תור, טמפרטורה</td><td>ערך גולמי, <code>avg_over_time()</code></td></tr>
 <tr><td>Histogram</td><td>סופר תצפיות לדליים מצטברים (<code>le</code> = קטן-או-שווה)</td><td>latency של requests, גודל response</td><td><code>histogram_quantile()</code></td></tr>
 <tr><td>Summary</td><td>הקליינט מחשב quantiles בעצמו</td><td>latency בספריות ישנות</td><td>קוראים <code>{quantile="0.99"}</code></td></tr>
 </table>
-<p>Histogram חושף <code>_bucket{le="0.1"}</code>, <code>_bucket{le="0.5"}</code>, ..., <code>_sum</code> ו-<code>_count</code>. בגלל שהדליים הם counters רגילים, אפשר <strong>לסכום אותם על 50 פודים</strong> ולחשב p99 של כל הצי. את ה-quantiles של summary אי אפשר לאגרג – ממוצע של ה-p99 של עשרה פודים הוא חסר משמעות מתמטית.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תעדיף histograms על summaries. תבחר buckets סביב ה-SLO (למשל אם ה-SLO הוא 300ms, שיהיו buckets ב-0.1, 0.25, 0.3, 0.5, 1) – האחוזונים מחושבים באינטרפולציה בתוך הדליים, אז הדיוק נמצא איפה שהדליים נמצאים. Native histograms של Prometheus פותרים את רוב הכאב הזה.</blockquote>`
+<p>השניים הראשונים פשוטים. על histogram צריך להתעכב, כי זה הסוג שייתן תשובה למנהלת המוצר שלנו.</p>
+<p>Histogram חושף <code>_bucket{le="0.1"}</code>, <code>_bucket{le="0.5"}</code> וכן הלאה, ועוד <code>_sum</code> ו-<code>_count</code>. כל bucket הוא counter רגיל שאומר "כמה requests לקחו עד הזמן הזה". ובגלל שאלה counters רגילים, אפשר <strong>לסכום אותם על 50 Pod-ים</strong> ורק אז לחשב p99 אחד לכל הצי.</p>
+<p>עם summary זה לא עובד. כל Pod כבר חישב quantile משלו, וממוצע של ה-p99 של עשרה Pod-ים הוא חסר משמעות מתמטית.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תעדיף histograms על summaries. תבחר buckets סביב ה-SLO. אם ה-SLO הוא 300ms, שיהיו buckets ב-0.1, 0.25, 0.3, 0.5 ו-1. האחוזונים מחושבים באינטרפולציה בתוך ה-bucket, אז הדיוק שלך הוא כמו צפיפות ה-buckets סביב הערך. Native histograms של Prometheus פותרים את רוב הכאב הזה.</blockquote>
+<p>עכשיו יש לנו counters בכל מקום, אבל counter לבדו כמעט לא אומר כלום. צריך להפוך אותו למהירות.</p>`
       }
     },
     {
-      h: { en: "rate() and PromQL you'll actually use", he: "rate() ו-PromQL שבאמת תשתמש בו" },
+      h: { en: "From a growing number to requests per second", he: "ממספר שרק גדל ל-requests לשנייה" },
       body: {
-        en: `<p>A raw counter (<code>184223</code>) is useless — it depends on when the process started. What you want is <strong>per-second rate</strong> over a window. <code>rate()</code> also handles counter resets when pods restart.</p>
+        en: `<p>A raw counter such as <code>184223</code> is useless on a graph, because it depends on when the process started. What you want is the <strong>rate per second</strong> over a window of time. That is what <code>rate()</code> does, and it also handles the reset to zero when a pod restarts.</p>
+<p>Here are the five queries you'll actually use. Look for the same shape in most of them: <code>rate()</code> on the inside, an aggregation around it.</p>
 <pre># Requests per second, per service (5-minute window)
 sum by (service) (rate(http_requests_total[5m]))
 
@@ -251,9 +304,11 @@ sum(increase(http_requests_total[24h]))
 # Pods using more than 90% of their memory limit
 container_memory_working_set_bytes / on(pod, container)
   kube_pod_container_resource_limits{resource="memory"} &gt; 0.9</pre>
-<p>Golden rule: <strong>rate first, then sum</strong>. <code>sum(rate(x[5m]))</code> is right; <code>rate(sum(x)[5m])</code> breaks counter-reset detection. And keep the range at least 4x the scrape interval (15s scrape → <code>[1m]</code> minimum).</p>
-<blockquote>💡 Real world: <code>irate()</code> uses only the last two samples — spiky and great for "right now" debugging, terrible for alerts. Alerts use <code>rate()</code>.</blockquote>`,
-        he: `<p>Counter גולמי (<code>184223</code>) חסר תועלת – הוא תלוי מתי התהליך עלה. מה שרוצים זה <strong>קצב לשנייה</strong> לאורך חלון זמן. <code>rate()</code> גם מטפל באיפוס של counters כשפודים עושים ריסטארט.</p>
+<p>The first gives requests per second for each service. The second divides failed requests by all requests, so 0.01 means 1% errors. The third is the p99 we need: add up the buckets of all pods, keep <code>le</code>, and only then compute the quantile. The last two count a whole day and find pods that are close to their memory limit.</p>
+<p>The golden rule is <strong>rate first, then sum</strong>. <code>sum(rate(x[5m]))</code> is right. <code>rate(sum(x)[5m])</code> is not: PromQL doesn't accept a range on an expression, and if you force it with a subquery, you lose the detection of counter resets. Also keep the window at least 4x the scrape interval, so with a scrape every 15s use <code>[1m]</code> or more.</p>
+<blockquote>💡 Real world: <code>irate()</code> uses only the last two samples. It's spiky and great for debugging "right now", and terrible for alerts. Alerts use <code>rate()</code>.</blockquote>`,
+        he: `<p>Counter גולמי כמו <code>184223</code> חסר תועלת על גרף, כי הוא תלוי בשעה שבה התהליך עלה. מה שאתה רוצה הוא <strong>קצב לשנייה</strong> לאורך חלון זמן. זה מה ש-<code>rate()</code> עושה, והוא גם מטפל באיפוס לאפס כש-Pod עושה ריסטארט.</p>
+<p>אלה חמש השאילתות שבאמת תשתמש בהן. חפש את אותה צורה ברובן: <code>rate()</code> בפנים, ואגרגציה מסביב.</p>
 <pre># Requests per second, per service (5-minute window)
 sum by (service) (rate(http_requests_total[5m]))
 
@@ -272,52 +327,62 @@ sum(increase(http_requests_total[24h]))
 # Pods using more than 90% of their memory limit
 container_memory_working_set_bytes / on(pod, container)
   kube_pod_container_resource_limits{resource="memory"} &gt; 0.9</pre>
-<p>כלל זהב: <strong>קודם rate, אחר כך sum</strong>. <code>sum(rate(x[5m]))</code> נכון; <code>rate(sum(x)[5m])</code> שובר את הזיהוי של איפוס counters. ותשמרו על חלון של לפחות פי 4 מה-scrape interval (scrape כל 15 שניות ← מינימום <code>[1m]</code>).</p>
-<blockquote>💡 מהשטח: <code>irate()</code> משתמש רק בשתי הדגימות האחרונות – קופצני ומעולה לדיבאג של "עכשיו", גרוע ל-alerts. ב-alerts משתמשים ב-<code>rate()</code>.</blockquote>`
+<p>הראשונה נותנת requests לשנייה לכל שירות. השנייה מחלקת את ה-requests שנכשלו בכל ה-requests, כך ש-0.01 אומר 1% שגיאות. השלישית היא ה-p99 שאנחנו צריכים: מחברים את ה-buckets של כל ה-Pod-ים, שומרים על <code>le</code>, ורק אז מחשבים quantile. שתי האחרונות סופרות יממה שלמה ומוצאות Pod-ים שקרובים ל-limit של הזיכרון.</p>
+<p>כלל הזהב הוא <strong>קודם rate, אחר כך sum</strong>. הביטוי <code>sum(rate(x[5m]))</code> נכון. הביטוי <code>rate(sum(x)[5m])</code> לא: PromQL לא מקבל טווח זמן על ביטוי, ואם מכריחים אותו עם subquery, מאבדים את הזיהוי של איפוס counters. חוץ מזה, שמור על חלון של לפחות פי 4 מה-scrape interval. כשה-scrape הוא כל 15 שניות, המינימום הוא <code>[1m]</code>.</p>
+<blockquote>💡 מהשטח: <code>irate()</code> משתמש רק בשתי הדגימות האחרונות. הוא קופצני ומעולה לדיבאג של "עכשיו", וגרוע ל-alerts. ב-alerts משתמשים ב-<code>rate()</code>.</blockquote>`
       }
     },
     {
-      h: { en: "Percentiles vs averages: why the average lies", he: "אחוזונים מול ממוצע: למה הממוצע משקר" },
+      h: { en: "Why the average lied to you", he: "למה הממוצע שיקר לך" },
       body: {
-        en: `<p>100 requests: 98 take 50ms, 2 take 5 seconds. The <strong>average is 149ms</strong> — looks healthy. The <strong>p99 is 5s</strong> — 1 in 50 users is staring at a spinner. Averages hide the tail, and the tail is where users rage-quit.</p>
+        en: `<p>Now we can go back to that calm line. Take 100 requests: 98 take 50ms and 2 take 5 seconds. The <strong>average is 149ms</strong>, which looks healthy. The <strong>p99 is 5s</strong>, because 1 in 50 users is staring at a spinner. The average mixed the slow tail into a pleasant number, and the slow tail is exactly where users give up and leave.</p>
+<p>Percentiles keep the tail visible. Three of them matter:</p>
 <ul>
-<li><strong>p50</strong> (median): the typical experience.</li>
-<li><strong>p95 / p99</strong>: the "bad but common" experience. Your SLO usually lives here.</li>
-<li><strong>p99.9 / max</strong>: outliers — GC pauses, cold caches, retries.</li>
+<li><strong>p50</strong> (the median) is the typical experience.</li>
+<li><strong>p95 / p99</strong> is the "bad but common" experience. Your SLO usually lives here.</li>
+<li><strong>p99.9 / max</strong> shows the outliers: GC pauses, cold caches, retries.</li>
 </ul>
-<p>Tail latency compounds: if a page makes 100 backend calls in parallel, and each has a 1% chance of being slow, then <code>1 - 0.99^100 ≈ 63%</code> of page loads hit at least one slow call. Your p99 becomes your users' median.</p>
-<p>Also: <strong>you can't average percentiles</strong>. avg(p99 of pod A, p99 of pod B) is not the p99 of the service. Aggregate the histogram buckets, then compute the quantile.</p>
-<blockquote>⚠️ Production tip: always graph p50, p95 and p99 together. A rising p99 with a flat p50 means "some requests" (one slow dependency, one bad node); everything rising together means "the whole system" (saturation).</blockquote>`,
-        he: `<p>100 requests: 98 לוקחים 50ms, 2 לוקחים 5 שניות. ה-<strong>ממוצע הוא 149ms</strong> – נראה בריא. ה-<strong>p99 הוא 5 שניות</strong> – משתמש אחד מכל 50 בוהה בספינר. ממוצע מחביא את הזנב, והזנב זה בדיוק איפה שמשתמשים עוזבים בעצבים.</p>
+<p>You might think that 1% slow calls is a small problem. Try to guess before you read on: a page makes 100 backend calls in parallel, and each has a 1% chance of being slow. How many page loads hit at least one slow call? The answer is <code>1 - 0.99^100 ≈ 63%</code>. The p99 of your service became the normal experience of your users.</p>
+<p>One more trap: <strong>you can't average percentiles</strong>. The average of the p99 of pod A and the p99 of pod B is not the p99 of the service. Aggregate the histogram buckets first and compute the quantile afterwards, as in the query above.</p>
+<blockquote>⚠️ Production tip: always graph p50, p95 and p99 together. A rising p99 with a flat p50 means "some requests" (one slow dependency, one bad node). Everything rising together means "the whole system" (saturation).</blockquote>`,
+        he: `<p>עכשיו אפשר לחזור לקו הרגוע ההוא. קח 100 requests: 98 לוקחים 50ms ו-2 לוקחים 5 שניות. ה<strong>ממוצע הוא 149ms</strong>, וזה נראה בריא. ה-<strong>p99 הוא 5 שניות</strong>, כי משתמש אחד מכל 50 בוהה בספינר. הממוצע ערבב את הזנב האיטי לתוך מספר נעים, והזנב הזה הוא בדיוק המקום שבו משתמשים מתייאשים ועוזבים.</p>
+<p>אחוזונים משאירים את הזנב גלוי. שלושה מהם חשובים:</p>
 <ul>
-<li><strong>p50</strong> (חציון): החוויה הטיפוסית.</li>
-<li><strong>p95 / p99</strong>: החוויה ה"רעה אבל נפוצה". ה-SLO בדרך כלל יושב פה.</li>
-<li><strong>p99.9 / max</strong>: חריגים – GC pauses, cache קר, retries.</li>
+<li><strong>p50</strong> (החציון) הוא החוויה הטיפוסית.</li>
+<li><strong>p95 / p99</strong> הם החוויה ה"רעה אבל נפוצה". ה-SLO בדרך כלל יושב כאן.</li>
+<li><strong>p99.9 / max</strong> מראים את החריגים: GC pauses, cache קר, retries.</li>
 </ul>
-<p>Tail latency מצטבר: אם דף עושה 100 קריאות backend במקביל, ולכל אחת יש סיכוי של 1% להיות איטית, אז <code>1 - 0.99^100 ≈ 63%</code> מטעינות הדף יפגשו לפחות קריאה איטית אחת. ה-p99 שלך הופך לחציון של המשתמשים.</p>
-<p>ועוד: <strong>אי אפשר לעשות ממוצע לאחוזונים</strong>. ממוצע של ה-p99 של פוד A ושל פוד B הוא לא ה-p99 של השירות. מאגרגים את ה-buckets של ה-histogram, ורק אז מחשבים quantile.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תציג p50, p95 ו-p99 על אותו גרף. p99 שעולה כש-p50 שטוח אומר "חלק מה-requests" (dependency איטי אחד, node בעייתי אחד); הכל עולה ביחד אומר "כל המערכת" (saturation).</blockquote>`
+<p>אולי נדמה לך ש-1% קריאות איטיות זו בעיה קטנה. נסה לנחש לפני שתמשיך לקרוא: דף עושה 100 קריאות backend במקביל, ולכל אחת יש סיכוי של 1% להיות איטית. כמה מטעינות הדף יפגשו לפחות קריאה איטית אחת? התשובה היא <code>1 - 0.99^100 ≈ 63%</code>. ה-p99 של השירות שלך הפך לחוויה הרגילה של המשתמשים.</p>
+<p>ועוד מלכודת אחת: <strong>אי אפשר לעשות ממוצע לאחוזונים</strong>. ממוצע בין ה-p99 של Pod A לבין ה-p99 של Pod B הוא לא ה-p99 של השירות. קודם מאגרגים את ה-buckets של ה-histogram ורק אחר כך מחשבים quantile, כמו בשאילתה שלמעלה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד תציג p50, p95 ו-p99 על אותו גרף. p99 שעולה כש-p50 שטוח אומר "חלק מה-requests" (dependency איטי אחד, node בעייתי אחד). אם הכל עולה ביחד, זו "כל המערכת" (saturation).</blockquote>`
       }
     },
     {
-      h: { en: "Cardinality explosions", he: "פיצוץ cardinality" },
+      h: { en: "The label that takes Prometheus down", he: "ה-label שמפיל את Prometheus" },
       body: {
-        en: `<p><strong>Cardinality</strong> = number of unique time series. It's the product of label values: <code>5 endpoints × 4 methods × 6 status codes × 30 pods = 3,600 series</code>. Fine. Now someone adds <code>user_id</code> with 1M users: <strong>3.6 billion</strong> potential series. Prometheus keeps active series in memory (a few KB each), so it OOMs, and your SaaS bill (often priced per custom metric/series) gets a new digit.</p>
-<p>Labels that explode: <code>user_id</code>, <code>email</code>, <code>request_id</code>, <code>trace_id</code>, full URL paths (<code>/orders/98123</code>), raw error messages, timestamps. Labels that are fine: <code>service</code>, <code>route</code> template (<code>/orders/:id</code>), <code>method</code>, <code>status_class</code>, <code>region</code>, <code>version</code>.</p>
+        en: `<p>After a success like this, somebody always suggests: "Let's add the user ID as a label, and then we'll see exactly who is slow." It sounds reasonable. Let's do the math first.</p>
+<p><strong>Cardinality</strong> is the number of unique time series, and it is the product of the label values. <code>5 endpoints × 4 methods × 6 status codes × 30 pods = 3,600 series</code> is fine. Now add <code>user_id</code> with 1M users, and you have <strong>3.6 billion</strong> potential series. Prometheus keeps active series in memory, a few KB each, so it runs out of memory and dies. On SaaS, where the price is often per custom metric or series, your bill grows another digit.</p>
+<p>The dangerous labels are the ones without a limit on their values: <code>user_id</code>, <code>email</code>, <code>request_id</code>, <code>trace_id</code>, full URL paths (<code>/orders/98123</code>), raw error messages, timestamps. Labels from a small closed list are fine: <code>service</code>, the <code>route</code> template (<code>/orders/:id</code>), <code>method</code>, <code>status_class</code>, <code>region</code>, <code>version</code>.</p>
+<p>If you suspect that it already happened to you, this query shows which metrics hold the most series:</p>
 <pre># Find your top 10 metrics by series count
 topk(10, count by (__name__) ({__name__=~".+"}))</pre>
-<blockquote>💡 Real world: per-user detail belongs in logs and traces (high cardinality is their job). Metrics are for aggregates. If you truly need high-cardinality analytics, use a tool built for it (Honeycomb, ClickHouse) rather than abusing Prometheus labels.</blockquote>`,
-        he: `<p><strong>Cardinality</strong> = מספר ה-time series הייחודיות. זו המכפלה של ערכי ה-labels: <code>5 endpoints × 4 methods × 6 status codes × 30 pods = 3,600 series</code>. בסדר גמור. עכשיו מישהו מוסיף <code>user_id</code> עם מיליון משתמשים: <strong>3.6 מיליארד</strong> סדרות פוטנציאליות. Prometheus מחזיק סדרות פעילות בזיכרון (כמה KB כל אחת), אז הוא חוטף OOM, וחשבון ה-SaaS (שלרוב מתומחר לפי custom metric/series) מקבל עוד ספרה.</p>
-<p>Labels שמתפוצצים: <code>user_id</code>, <code>email</code>, <code>request_id</code>, <code>trace_id</code>, נתיבי URL מלאים (<code>/orders/98123</code>), הודעות שגיאה גולמיות, timestamps. Labels שבסדר: <code>service</code>, תבנית route (<code>/orders/:id</code>), <code>method</code>, <code>status_class</code>, <code>region</code>, <code>version</code>.</p>
+<p>A metric that is far above the others in that list is your suspect. Look at its labels and find the one that has no limit.</p>
+<blockquote>💡 Real world: detail per user belongs in logs and traces, because high cardinality is their job. Metrics are for aggregates. If you truly need analytics with high cardinality, use a tool built for it (Honeycomb, ClickHouse) rather than abusing Prometheus labels.</blockquote>`,
+        he: `<p>אחרי הצלחה כזאת מישהו תמיד מציע: "בוא נוסיף את מזהה המשתמש כ-label, ואז נראה בדיוק למי איטי". זה נשמע הגיוני. בוא נעשה קודם את החשבון.</p>
+<p><strong>Cardinality</strong> הוא מספר ה-time series הייחודיות, והוא המכפלה של ערכי ה-labels. <code>5 endpoints × 4 methods × 6 status codes × 30 pods = 3,600 series</code> זה בסדר גמור. עכשיו תוסיף <code>user_id</code> עם מיליון משתמשים, ויש לך <strong>3.6 מיליארד</strong> סדרות פוטנציאליות. Prometheus מחזיק את הסדרות הפעילות בזיכרון, כמה KB כל אחת, אז הוא חוטף OOM ונופל. ב-SaaS, שלרוב מתומחר לפי custom metric או series, החשבון מקבל עוד ספרה.</p>
+<p>ה-labels המסוכנים הם אלה שאין גבול למספר הערכים שלהם: <code>user_id</code>, <code>email</code>, <code>request_id</code>, <code>trace_id</code>, נתיבי URL מלאים (<code>/orders/98123</code>), הודעות שגיאה גולמיות, timestamps. Labels מתוך רשימה קטנה וסגורה הם בסדר: <code>service</code>, תבנית ה-route (<code>/orders/:id</code>), <code>method</code>, <code>status_class</code>, <code>region</code>, <code>version</code>.</p>
+<p>אם אתה חושד שזה כבר קרה אצלך, השאילתה הזאת מראה אילו metrics מחזיקים הכי הרבה סדרות:</p>
 <pre># Find your top 10 metrics by series count
 topk(10, count by (__name__) ({__name__=~".+"}))</pre>
-<blockquote>💡 מהשטח: פירוט ברמת משתמש שייך ללוגים ול-traces (high cardinality זה התפקיד שלהם). Metrics הם לאגרגציות. אם באמת צריך אנליטיקה עם high cardinality, תשתמש בכלי שבנוי לזה (Honeycomb, ClickHouse) במקום להתעלל ב-labels של Prometheus.</blockquote>`
+<p>Metric שנמצא הרבה מעל האחרים ברשימה הוא החשוד שלך. הסתכל על ה-labels שלו ומצא את זה שאין לו גבול.</p>
+<blockquote>💡 מהשטח: פירוט ברמת משתמש שייך ללוגים ול-traces, כי high cardinality זה התפקיד שלהם. Metrics הם לאגרגציות. אם באמת צריך אנליטיקה עם high cardinality, תשתמש בכלי שבנוי לזה (Honeycomb, ClickHouse) במקום להתעלל ב-labels של Prometheus.</blockquote>`
       }
     },
     {
-      h: { en: "Pull vs push", he: "Pull מול push" },
+      h: { en: "How the numbers get there: pull or push", he: "איך המספרים מגיעים לשם: pull או push" },
       body: {
-        en: `<p><strong>Pull (Prometheus)</strong>: your app exposes <code>GET /metrics</code> in plain text; Prometheus discovers targets (e.g. Kubernetes pods via service discovery) and scrapes them every 15-30s. Bonus: the synthetic <code>up</code> metric tells you instantly when a target can't be scraped — "is it down?" comes for free.</p>
+        en: `<p>One question is still open: how do the numbers reach Prometheus? There are two answers, and they fail in different ways.</p>
+<p><strong>Pull (Prometheus)</strong>: your app exposes <code>GET /metrics</code> as plain text. Prometheus finds the targets, for example Kubernetes pods through service discovery, and scrapes them every 15-30s. Here is a minimal config that scrapes every pod with the label <code>app=checkout</code>:</p>
 <pre>scrape_configs:
   - job_name: checkout
     scrape_interval: 15s
@@ -327,9 +392,13 @@ topk(10, count by (__name__) ({__name__=~".+"}))</pre>
       - source_labels: [__meta_kubernetes_pod_label_app]
         regex: checkout
         action: keep</pre>
-<p><strong>Push (StatsD, Datadog agent, OTLP, CloudWatch PutMetricData)</strong>: the app sends metrics to a collector. Works through firewalls/NAT, fits short-lived jobs and serverless (a Lambda that lives 200ms can't wait to be scraped). Prometheus's answer for batch jobs is the Pushgateway — but use it only for jobs, never as a general push proxy.</p>
-<blockquote>⚠️ Production tip: with pull, absence is detectable (<code>up == 0</code>). With push, silence looks like "everything is fine". Add an <code>absent()</code> alert or heartbeat metric for anything critical that pushes.</blockquote>`,
-        he: `<p><strong>Pull (Prometheus)</strong>: האפליקציה חושפת <code>GET /metrics</code> בטקסט פשוט; Prometheus מגלה targets (למשל פודים ב-Kubernetes דרך service discovery) ועושה להם scrape כל 15-30 שניות. בונוס: ה-metric הסינתטי <code>up</code> אומר לך מיד כשאי אפשר לעשות scrape ל-target – "האם הוא למטה?" מגיע בחינם.</p>
+<p>Pull has a nice bonus. Prometheus creates a metric called <code>up</code> for every target, so you know at once when a target can't be scraped. "Is it down?" is answered for free.</p>
+<p><strong>Push (StatsD, Datadog agent, OTLP, CloudWatch PutMetricData)</strong>: the app sends its metrics to a collector. This works through firewalls and NAT, and it fits short jobs and serverless, since a Lambda that lives 200ms can't wait to be scraped. Prometheus's answer for batch jobs is the Pushgateway. Use it only for jobs, never as a general push proxy.</p>
+<blockquote>⚠️ Production tip: with pull you can detect absence (<code>up == 0</code>). With push, silence looks like "everything is fine". Add an <code>absent()</code> alert or a heartbeat metric for anything critical that pushes.</blockquote>
+<p>Now you can send the product manager a better chart: p50, p95 and p99 together, computed from histogram buckets summed over all pods. If you remember three things, take these: rate before sum, percentiles instead of averages, and no label without a limit.</p>
+<p>Next, decide <em>which</em> metrics every service should have in <a href="#/lesson/obs-golden-signals">Golden Signals, RED and USE</a>. To run Prometheus itself for real, continue to <a href="#/lesson/obs-prometheus-deep">Prometheus in Production</a>.</p>`,
+        he: `<p>נשארה שאלה אחת פתוחה: איך המספרים מגיעים ל-Prometheus? יש שתי תשובות, וכל אחת מהן נכשלת בצורה אחרת.</p>
+<p><strong>Pull (Prometheus)</strong>: האפליקציה חושפת <code>GET /metrics</code> בטקסט פשוט. Prometheus מוצא את ה-targets, למשל Pod-ים ב-Kubernetes דרך service discovery, ועושה להם scrape כל 15-30 שניות. זה קונפיג מינימלי שעושה scrape לכל Pod עם ה-label <code>app=checkout</code>:</p>
 <pre>scrape_configs:
   - job_name: checkout
     scrape_interval: 15s
@@ -339,8 +408,11 @@ topk(10, count by (__name__) ({__name__=~".+"}))</pre>
       - source_labels: [__meta_kubernetes_pod_label_app]
         regex: checkout
         action: keep</pre>
-<p><strong>Push (StatsD, Datadog agent, OTLP, CloudWatch PutMetricData)</strong>: האפליקציה שולחת metrics ל-collector. עובד דרך firewalls/NAT, מתאים ל-jobs קצרי חיים ול-serverless (Lambda שחיה 200ms לא יכולה לחכות ל-scrape). הפתרון של Prometheus ל-batch jobs הוא Pushgateway – אבל רק ל-jobs, אף פעם לא כ-proxy כללי ל-push.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-pull אפשר לזהות היעדר (<code>up == 0</code>). ב-push, שקט נראה כמו "הכל בסדר". תוסיף alert עם <code>absent()</code> או heartbeat metric לכל דבר קריטי שעושה push.</blockquote>`
+<p>ל-pull יש בונוס נחמד. Prometheus יוצר לכל target מדד בשם <code>up</code>, אז אתה יודע מיד כשאי אפשר לעשות לו scrape. התשובה לשאלה "האם הוא למטה?" מגיעה בחינם.</p>
+<p><strong>Push (StatsD, Datadog agent, OTLP, CloudWatch PutMetricData)</strong>: האפליקציה שולחת את ה-metrics ל-collector. זה עובד דרך firewalls ו-NAT, ומתאים ל-jobs קצרים ול-serverless, כי Lambda שחיה 200ms לא יכולה לחכות ל-scrape. הפתרון של Prometheus ל-batch jobs הוא Pushgateway. משתמשים בו רק ל-jobs, ואף פעם לא כ-proxy כללי ל-push.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-pull אפשר לזהות היעדר (<code>up == 0</code>). ב-push, שקט נראה כמו "הכל בסדר". תוסיף alert עם <code>absent()</code> או heartbeat metric לכל דבר קריטי שעושה push.</blockquote>
+<p>עכשיו אתה יכול לשלוח למנהלת המוצר גרף טוב יותר: p50, p95 ו-p99 ביחד, מחושבים מ-buckets של histogram שסוכמו על כל ה-Pod-ים. אם זוכרים שלושה דברים, שיהיו אלה: קודם rate ואז sum, אחוזונים במקום ממוצעים, ואף label בלי גבול.</p>
+<p>השלב הבא הוא להחליט <em>אילו</em> metrics צריכים להיות לכל שירות, בשיעור על <a href="#/lesson/obs-golden-signals">Golden Signals, RED ו-USE</a>. וכדי להריץ את Prometheus עצמו ברצינות, המשך אל <a href="#/lesson/obs-prometheus-deep">Prometheus בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -432,11 +504,19 @@ window.INFRA.lessons.push({
   order: 3,
   icon: "📜",
   level: 2,
-  minutes: 11,
+  minutes: 15,
   title: { en: "Logs That Actually Help at 3 AM", he: "לוגים שבאמת עוזרים ב-3 בלילה" },
   tldr: {
     en: "Log structured JSON with a request/trace ID on every line, at the right level, without secrets or PII — and budget for it, because logs are the most expensive pillar.",
     he: "כותבים לוגים כ-JSON מובנה, עם request/trace ID בכל שורה, ברמה הנכונה, בלי סודות ובלי PII – ומתקצבים את זה, כי לוגים הם העמוד הכי יקר."
+  },
+  intro: {
+    en: `<p>A customer was charged twice. Support needs an answer within the hour, so you open the logs of the checkout service and search for the order number. You find a line: <em>Payment failed for user 8812</em>. Then the payments service, and there the order number doesn't appear at all. The fraud check writes in a different format, in a different time zone. An hour later you have six tabs open and still no story.</p>
+<p>The logs were all there. They just weren't written for the person who has to read them.</p>
+<p>By the end of this lesson you'll be able to write logs that answer in one query, know what must never enter them, follow a line from the app to the search screen, and estimate the bill before it arrives.</p>`,
+    he: `<p>לקוח חויב פעמיים. התמיכה צריכה תשובה תוך שעה, אז אתה פותח את הלוגים של שירות ה-checkout ומחפש את מספר ההזמנה. מצאת שורה: <em>Payment failed for user 8812</em>. אתה עובר לשירות התשלומים, ושם מספר ההזמנה לא מופיע בכלל. בדיקת ההונאות כותבת בפורמט אחר ובאזור זמן אחר. אחרי שעה יש לך שישה טאבים פתוחים, ועדיין אין סיפור.</p>
+<p>כל הלוגים היו שם. הם פשוט לא נכתבו בשביל מי שצריך לקרוא אותם.</p>
+<p>בסוף השיעור תדע לכתוב לוגים שעונים בשאילתה אחת, תדע מה אסור שייכנס אליהם, תוכל לעקוב אחרי שורה מהאפליקציה ועד מסך החיפוש, ותעריך את החשבון לפני שהוא מגיע.</p>`
   },
   analogy: {
     en: "Logs are an airplane's black box. Free-text logs are a pilot mumbling into a tape recorder: technically everything is there, but good luck finding 'the moment the left engine overheated'. Structured logs are a flight data recorder: every entry has the same labeled fields (time, altitude, engine_temp, flight_id), so investigators can query 'all entries where engine_temp > 900 on flight LY001' in seconds.",
@@ -444,120 +524,144 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Structured JSON logs", he: "לוגים מובנים ב-JSON" },
+      h: { en: "The same event, written twice", he: "אותו אירוע, כתוב פעמיים" },
       body: {
-        en: `<p>Compare:</p>
+        en: `<p>Let's start with the line itself. Here is one failed payment, written in the way most of us began:</p>
 <pre>2026-11-12 09:14:03 ERROR Payment failed for user 8812 order A-981 after 842ms (stripe: card_declined)</pre>
+<p>And here is the same event again, this time as structured JSON:</p>
 <pre>{"ts":"2026-11-12T09:14:03.512Z","level":"error","service":"checkout","version":"2.3.1",
  "trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","request_id":"req-7f3a",
  "msg":"payment failed","user_id":"u_8812","order_id":"A-981",
  "provider":"stripe","error_code":"card_declined","latency_ms":842}</pre>
-<p>The first is for humans reading one line. The second is for machines querying millions. With JSON you can ask "count errors by <code>error_code</code> for <code>provider=stripe</code> in the last hour" without writing a fragile regex. Keep the <code>msg</code> constant ("payment failed") and put variables in fields — that makes grouping by message possible.</p>
+<p>The first is written for a person reading one line. The second is written for a machine searching through millions. With JSON you can ask "count errors by <code>error_code</code> for <code>provider=stripe</code> in the last hour" and you don't need a fragile regex to dig the values out of a sentence.</p>
+<p>Notice one more detail. The <code>msg</code> is constant ("payment failed") and everything that varies sits in its own field. That is what makes it possible to group by message. This is what such questions look like in two common tools:</p>
 <pre># Loki (LogQL)
 {service="checkout"} | json | level="error" | latency_ms &gt; 500
 
 # CloudWatch Logs Insights
 fields @timestamp, error_code | filter level="error" | stats count() by error_code</pre>
-<blockquote>💡 Real world: use your language's structured logger (zap/zerolog in Go, structlog in Python, pino in Node, Logback JSON encoder in Java) and log to <strong>stdout</strong>. In containers, the platform collects stdout — never write log files inside the container.</blockquote>`,
-        he: `<p>תשווה:</p>
+<p>The first query finds slow errors of one service. The second counts errors for each code. Both work only because the fields have names.</p>
+<blockquote>💡 Real world: use your language's structured logger (zap/zerolog in Go, structlog in Python, pino in Node, the Logback JSON encoder in Java) and log to <strong>stdout</strong>. In containers the platform collects stdout, so never write log files inside the container.</blockquote>`,
+        he: `<p>נתחיל מהשורה עצמה. זה תשלום אחד שנכשל, כתוב כמו שרובנו התחלנו לכתוב:</p>
 <pre>2026-11-12 09:14:03 ERROR Payment failed for user 8812 order A-981 after 842ms (stripe: card_declined)</pre>
+<p>וזה אותו אירוע בדיוק, הפעם כ-JSON מובנה:</p>
 <pre>{"ts":"2026-11-12T09:14:03.512Z","level":"error","service":"checkout","version":"2.3.1",
  "trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","request_id":"req-7f3a",
  "msg":"payment failed","user_id":"u_8812","order_id":"A-981",
  "provider":"stripe","error_code":"card_declined","latency_ms":842}</pre>
-<p>הראשון מיועד לבן אדם שקורא שורה אחת. השני מיועד למכונה ששואלת על מיליונים. עם JSON אפשר לשאול "ספור errors לפי <code>error_code</code> עבור <code>provider=stripe</code> בשעה האחרונה" בלי לכתוב regex שביר. תשאיר את ה-<code>msg</code> קבוע ("payment failed") ותשים את המשתנים בשדות – ככה אפשר לקבץ לפי הודעה.</p>
+<p>הראשון כתוב לבן אדם שקורא שורה אחת. השני כתוב למכונה שמחפשת בתוך מיליונים. עם JSON אפשר לשאול "ספור errors לפי <code>error_code</code> עבור <code>provider=stripe</code> בשעה האחרונה", בלי regex שביר שחופר את הערכים מתוך משפט.</p>
+<p>שים לב לעוד פרט. ה-<code>msg</code> קבוע ("payment failed"), וכל מה שמשתנה יושב בשדה משלו. זה מה שמאפשר לקבץ לפי הודעה. ככה נראות שאלות כאלה בשני כלים נפוצים:</p>
 <pre># Loki (LogQL)
 {service="checkout"} | json | level="error" | latency_ms &gt; 500
 
 # CloudWatch Logs Insights
 fields @timestamp, error_code | filter level="error" | stats count() by error_code</pre>
-<blockquote>💡 מהשטח: תשתמש ב-structured logger של השפה (zap/zerolog ב-Go, structlog בפייתון, pino ב-Node, Logback JSON encoder ב-Java) ותכתוב ל-<strong>stdout</strong>. בקונטיינרים הפלטפורמה אוספת את ה-stdout – אף פעם לא כותבים קבצי לוג בתוך הקונטיינר.</blockquote>`
+<p>השאילתה הראשונה מוצאת errors איטיים של שירות אחד. השנייה סופרת errors לכל קוד. שתיהן עובדות רק כי לשדות יש שמות.</p>
+<blockquote>💡 מהשטח: תשתמש ב-structured logger של השפה (zap/zerolog ב-Go, structlog בפייתון, pino ב-Node, Logback JSON encoder ב-Java) ותכתוב ל-<strong>stdout</strong>. בקונטיינרים הפלטפורמה אוספת את ה-stdout, אז אף פעם לא כותבים קבצי לוג בתוך הקונטיינר.</blockquote>`
       }
     },
     {
-      h: { en: "Log levels and what (not) to log", he: "רמות לוג ומה (לא) ללוגג" },
+      h: { en: "What to write, and what must never be there", he: "מה לכתוב, ומה אסור שיהיה שם" },
       body: {
-        en: `<table>
+        en: `<p>Now that the line has fields, two decisions remain: how loud it should be, and what goes into it. The level is a promise to the reader about how much attention the line deserves.</p>
+<table>
 <tr><th>Level</th><th>Meaning</th><th>Example</th></tr>
 <tr><td>ERROR</td><td>A request/operation failed and someone may need to act</td><td>payment provider returned 500 after 3 retries</td></tr>
 <tr><td>WARN</td><td>Unexpected but handled; might become an error</td><td>retry 1/3, cache miss storm, deprecated API used</td></tr>
 <tr><td>INFO</td><td>Business-relevant milestones</td><td>order placed, server started on :8080</td></tr>
 <tr><td>DEBUG</td><td>Developer detail, off in prod by default</td><td>SQL text, parsed config, branch decisions</td></tr>
 </table>
-<p><strong>Do log</strong>: request/trace ID, user or tenant ID (pseudonymous), operation, outcome, duration, error type + stack trace, version.</p>
-<p><strong>Never log</strong>: passwords, tokens, API keys, <code>Authorization</code> headers, session cookies, full credit-card numbers (PCI-DSS!), and avoid raw PII (emails, phone numbers, ID numbers, addresses) — under GDPR, a log line is personal data with retention and deletion obligations.</p>
-<blockquote>⚠️ Production tip: the classic leak is <code>logger.info("request", req)</code> dumping the whole request object including headers. Use an allow-list of fields or a redaction middleware, and add a CI check (e.g. gitleaks-style regexes) on sample log output.</blockquote>`,
-        he: `<table>
+<p>Test your own code against the first row. If nobody would ever act on an ERROR, it isn't one.</p>
+<p>As for the content, <strong>do log</strong> what you'd ask about in an investigation: request or trace ID, user or tenant ID (pseudonymous), the operation, its outcome, the duration, the error type with a stack trace, and the version.</p>
+<p>And <strong>never log</strong> secrets: passwords, tokens, API keys, <code>Authorization</code> headers, session cookies, full credit card numbers (PCI-DSS!). Avoid raw PII as well, such as emails, phone numbers, ID numbers and addresses. Under GDPR a log line can be personal data, with obligations about how long you keep it and how you delete it.</p>
+<blockquote>⚠️ Production tip: the classic leak is <code>logger.info("request", req)</code>, which dumps the whole request object including its headers. Use an allow-list of fields or a redaction middleware, and add a CI check (for example gitleaks-style regexes) on sample log output.</blockquote>
+<p>A clean line is good, but our customer's story was spread over several services. How do we put it back together?</p>`,
+        he: `<p>עכשיו, כשלשורה יש שדות, נשארו שתי החלטות: כמה חזק היא צועקת, ומה נכנס אליה. הרמה היא הבטחה לקורא לגבי כמה תשומת לב מגיעה לשורה.</p>
+<table>
 <tr><th>רמה</th><th>משמעות</th><th>דוגמה</th></tr>
 <tr><td>ERROR</td><td>request/פעולה נכשלה ואולי מישהו צריך לפעול</td><td>ספק התשלומים החזיר 500 אחרי 3 retries</td></tr>
 <tr><td>WARN</td><td>לא צפוי אבל טופל; עלול להפוך ל-error</td><td>retry 1/3, סערת cache misses, שימוש ב-API שהוצא משימוש</td></tr>
 <tr><td>INFO</td><td>אבני דרך עסקיות</td><td>הזמנה בוצעה, השרת עלה על 8080</td></tr>
 <tr><td>DEBUG</td><td>פרטים למפתחים, כבוי בפרודקשן כברירת מחדל</td><td>טקסט SQL, קונפיג אחרי parsing, החלטות branch</td></tr>
 </table>
-<p><strong>כן ללוגג</strong>: request/trace ID, מזהה משתמש או tenant (פסאודונימי), הפעולה, התוצאה, משך, סוג השגיאה + stack trace, גרסה.</p>
-<p><strong>אף פעם לא ללוגג</strong>: סיסמאות, טוקנים, API keys, headers של <code>Authorization</code>, session cookies, מספרי כרטיס אשראי מלאים (PCI-DSS!), ולהימנע מ-PII גולמי (מיילים, טלפונים, תעודות זהות, כתובות) – לפי GDPR, שורת לוג היא מידע אישי עם חובות retention ומחיקה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הדליפה הקלאסית היא <code>logger.info("request", req)</code> שזורק את כל אובייקט ה-request כולל ה-headers. תשתמש ב-allow-list של שדות או ב-middleware של redaction, ותוסיף בדיקה ב-CI (regexes בסגנון gitleaks) על דוגמת פלט לוגים.</blockquote>`
+<p>בדוק את הקוד שלך מול השורה הראשונה. אם אף אחד לא היה עושה כלום בעקבות ה-ERROR הזה, הוא לא ERROR.</p>
+<p>לגבי התוכן, <strong>כן כותבים</strong> את מה שהיית שואל עליו בחקירה: request ID או trace ID, מזהה משתמש או tenant (פסאודונימי), הפעולה, התוצאה, המשך, סוג השגיאה עם stack trace, והגרסה.</p>
+<p><strong>אף פעם לא כותבים</strong> סודות: סיסמאות, טוקנים, API keys, headers של <code>Authorization</code>, session cookies, מספרי כרטיס אשראי מלאים (PCI-DSS!). כדאי להימנע גם מ-PII גולמי, כמו מיילים, טלפונים, תעודות זהות וכתובות. לפי GDPR שורת לוג יכולה להיות מידע אישי, עם חובות לגבי retention ומחיקה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הדליפה הקלאסית היא <code>logger.info("request", req)</code>, שזורק החוצה את כל אובייקט ה-request כולל ה-headers. תשתמש ב-allow-list של שדות או ב-middleware של redaction, ותוסיף בדיקה ב-CI (למשל regexes בסגנון gitleaks) על דוגמת פלט של לוגים.</blockquote>
+<p>שורה נקייה זה טוב, אבל הסיפור של הלקוח שלנו היה מפוזר בין כמה שירותים. איך מחברים אותו בחזרה?</p>`
       }
     },
     {
-      h: { en: "Correlation IDs: stitching the story together", he: "Correlation IDs: לתפור את הסיפור ביחד" },
+      h: { en: "One ID that ties the story together", he: "מזהה אחד שתופר את הסיפור" },
       body: {
-        en: `<p>One user click → API gateway → checkout → payments → fraud-check → DB. That's five services writing logs, interleaved with thousands of other requests. Without a shared ID you're matching timestamps by eye.</p>
-<p>The fix: generate an ID at the edge (or reuse the incoming one), pass it in a header to every downstream call, and put it in <strong>every</strong> log line. Today the standard is the W3C <code>traceparent</code> header — its trace ID doubles as the correlation ID, so logs and traces join for free.</p>
+        en: `<p>Follow one click of that customer: API gateway → checkout → payments → fraud check → database. That's five services writing logs, mixed with thousands of other requests. Without a shared ID you match timestamps by eye, which is how you ended up with six tabs.</p>
+<p>The fix is simple to describe. Generate an ID at the edge (or reuse the one that arrived), pass it in a header to every downstream call, and put it in <strong>every</strong> log line. Today the standard is the W3C <code>traceparent</code> header. Its trace ID also serves as the correlation ID, so logs and traces join for free.</p>
+<p>Then the whole investigation is one line:</p>
 <pre># one query → the whole journey across services
 {namespace="prod"} | json | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"</pre>
-<p>Implementation: put the ID in request-scoped context (Go <code>context.Context</code>, Java MDC, Python <code>contextvars</code>, Node <code>AsyncLocalStorage</code>) and have the logger add it automatically. If a developer has to remember to pass it manually, 30% of log lines won't have it.</p>
+<p>You get the lines of all the services, in order, for this one request.</p>
+<p>The part that usually fails is not the header but the discipline. Put the ID in a context that belongs to the request (Go <code>context.Context</code>, Java MDC, Python <code>contextvars</code>, Node <code>AsyncLocalStorage</code>) and let the logger add it by itself. If a developer has to remember to pass it, 30% of the log lines won't have it.</p>
 <blockquote>💡 Real world: return the request ID to the client in a response header (<code>X-Request-Id</code>) and show it on error pages. When support gets "it broke!" with an ID attached, debugging takes 2 minutes instead of 2 days.</blockquote>`,
-        he: `<p>קליק אחד של משתמש ← API gateway ← checkout ← payments ← fraud-check ← DB. אלה חמישה שירותים שכותבים לוגים, מעורבבים עם אלפי requests אחרים. בלי ID משותף אתה מתאים timestamps בעיניים.</p>
-<p>הפתרון: מייצרים ID בכניסה (או משתמשים בזה שהגיע), מעבירים אותו ב-header לכל קריאה downstream, ושמים אותו ב<strong>כל</strong> שורת לוג. היום הסטנדרט הוא ה-header של W3C <code>traceparent</code> – ה-trace ID שלו משמש גם כ-correlation ID, אז לוגים ו-traces מתחברים בחינם.</p>
+        he: `<p>בוא נעקוב אחרי קליק אחד של הלקוח ההוא: API gateway ← checkout ← payments ← fraud-check ← DB. אלה חמישה שירותים שכותבים לוגים, מעורבבים עם אלפי requests אחרים. בלי ID משותף אתה מתאים timestamps בעיניים, וככה הגעת לשישה טאבים.</p>
+<p>את הפתרון קל לתאר. מייצרים ID בכניסה (או משתמשים בזה שהגיע), מעבירים אותו ב-header לכל קריאה downstream, ושמים אותו ב<strong>כל</strong> שורת לוג. היום הסטנדרט הוא ה-header של W3C בשם <code>traceparent</code>. ה-trace ID שבתוכו משמש גם כ-correlation ID, אז לוגים ו-traces מתחברים בחינם.</p>
+<p>אחרי זה כל החקירה היא שורה אחת:</p>
 <pre># one query → the whole journey across services
 {namespace="prod"} | json | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"</pre>
-<p>מימוש: שמים את ה-ID ב-context ברמת ה-request (ב-Go <code>context.Context</code>, ב-Java MDC, בפייתון <code>contextvars</code>, ב-Node <code>AsyncLocalStorage</code>) והלוגר מוסיף אותו אוטומטית. אם מפתח צריך לזכור להעביר אותו ידנית, ל-30% משורות הלוג לא יהיה אותו.</p>
+<p>אתה מקבל את השורות של כל השירותים, לפי הסדר, עבור ה-request הזה בלבד.</p>
+<p>מה שבדרך כלל נכשל הוא לא ה-header אלא המשמעת. שים את ה-ID ב-context ששייך ל-request (ב-Go <code>context.Context</code>, ב-Java MDC, בפייתון <code>contextvars</code>, ב-Node <code>AsyncLocalStorage</code>) ותן ללוגר להוסיף אותו לבד. אם מפתח צריך לזכור להעביר אותו ידנית, ל-30% משורות הלוג לא יהיה אותו.</p>
 <blockquote>💡 מהשטח: תחזיר את ה-request ID ללקוח ב-header של התשובה (<code>X-Request-Id</code>) ותציג אותו בדפי שגיאה. כשהתמיכה מקבלת "זה נשבר!" עם ID מצורף, הדיבאג לוקח 2 דקות במקום יומיים.</blockquote>`
       }
     },
     {
-      h: { en: "The log pipeline: agent → collector → storage → query", he: "ה-pipeline של הלוגים: agent ← collector ← storage ← query" },
+      h: { en: "The road from stdout to the search screen", he: "הדרך מ-stdout ועד מסך החיפוש" },
       body: {
-        en: `<ol>
-<li><strong>Emit</strong>: app writes JSON to stdout. The container runtime writes it to <code>/var/log/containers/*.log</code> on the node.</li>
-<li><strong>Agent</strong> (DaemonSet, one per node): Fluent Bit, Vector, Grafana Alloy (it replaced Promtail, which reached end of life on March 2, 2026), OTel Collector, Datadog Agent. Tails files, adds Kubernetes metadata (pod, namespace, labels), buffers.</li>
-<li><strong>Collector / aggregator</strong> (optional): Logstash, Vector, OTel Collector, Kafka as a buffer. Parses, redacts PII, drops noise, samples, routes (errors to hot storage, debug to S3).</li>
-<li><strong>Storage</strong>: Elasticsearch/OpenSearch (full-text inverted index — fast search, expensive), Loki (indexes only labels, stores chunks in object storage — cheap, slower for needle-in-haystack), CloudWatch Logs, Azure Log Analytics.</li>
-<li><strong>Query</strong>: Kibana / OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>
+        en: `<p>You wrote the line to stdout. Somebody still has to carry it to the place where you search. There are five stops on the way, and it's worth knowing them, because each one can lose your logs.</p>
+<ol>
+<li><strong>Emit</strong>: the app writes JSON to stdout, and the container runtime saves it to <code>/var/log/containers/*.log</code> on the node.</li>
+<li><strong>Agent</strong> (a DaemonSet, one per node): Fluent Bit, Vector, Grafana Alloy (it replaced Promtail, which reached end of life on March 2, 2026), OTel Collector or Datadog Agent. It tails the files, adds Kubernetes metadata (pod, namespace, labels) and buffers.</li>
+<li><strong>Collector / aggregator</strong> (optional): Logstash, Vector, OTel Collector, or Kafka as a buffer. This is where you parse, redact PII, drop noise, sample and route, for example errors to hot storage and debug to S3.</li>
+<li><strong>Storage</strong>: Elasticsearch/OpenSearch, CloudWatch Logs, Azure Log Analytics or Loki.</li>
+<li><strong>Query</strong>: Kibana or OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>
 </ol>
-<blockquote>⚠️ Production tip: the agent must have a disk buffer and backpressure. When the backend is down for 20 minutes, a memory-only agent either drops logs or gets OOMKilled — exactly during the incident when you need them most.</blockquote>`,
-        he: `<ol>
-<li><strong>Emit</strong>: האפליקציה כותבת JSON ל-stdout. ה-container runtime כותב אותו ל-<code>/var/log/containers/*.log</code> על ה-node.</li>
-<li><strong>Agent</strong> (DaemonSet, אחד לכל node): Fluent Bit, Vector, Grafana Alloy (שהחליף את Promtail, שהגיע ל-end of life ב-2 במרץ 2026), OTel Collector, Datadog Agent. עושה tail לקבצים, מוסיף metadata של Kubernetes (pod, namespace, labels), עושה buffering.</li>
-<li><strong>Collector / aggregator</strong> (אופציונלי): Logstash, Vector, OTel Collector, Kafka כבאפר. עושה parsing, מסיר PII, זורק רעש, עושה sampling, מנתב (errors ל-hot storage, debug ל-S3).</li>
-<li><strong>Storage</strong>: Elasticsearch/OpenSearch (אינדקס הפוך full-text – חיפוש מהיר, יקר), Loki (מאנדקס רק labels, שומר chunks ב-object storage – זול, איטי יותר בחיפוש מחט בערימת שחת), CloudWatch Logs, Azure Log Analytics.</li>
-<li><strong>Query</strong>: Kibana / OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>
+<p>The storage stop holds the biggest trade-off. Elasticsearch and OpenSearch build a full-text inverted index over everything, so search is fast and the cost is high. Loki indexes only the labels and keeps the text as chunks in object storage. It is cheap, and slower when you look for a needle in a haystack.</p>
+<blockquote>⚠️ Production tip: the agent must have a disk buffer and backpressure. When the backend is down for 20 minutes, an agent that keeps logs only in memory either drops them or gets OOMKilled, exactly during the incident when you need them most.</blockquote>`,
+        he: `<p>כתבת את השורה ל-stdout. עכשיו מישהו צריך לסחוב אותה למקום שבו מחפשים. יש בדרך חמש תחנות, וכדאי להכיר אותן, כי בכל אחת מהן אפשר לאבד לוגים.</p>
+<ol>
+<li><strong>Emit</strong>: האפליקציה כותבת JSON ל-stdout, וה-container runtime שומר אותו ב-<code>/var/log/containers/*.log</code> על ה-node.</li>
+<li><strong>Agent</strong> (כ-DaemonSet, אחד לכל node): Fluent Bit, Vector, Grafana Alloy (שהחליף את Promtail, שהגיע ל-end of life ב-2 במרץ 2026), OTel Collector או Datadog Agent. הוא עושה tail לקבצים, מוסיף metadata של Kubernetes (pod, namespace, labels) ועושה buffering.</li>
+<li><strong>Collector / aggregator</strong> (אופציונלי): Logstash, Vector, OTel Collector, או Kafka כבאפר. כאן עושים parsing, מסירים PII, זורקים רעש, עושים sampling ומנתבים, למשל errors ל-hot storage ו-debug ל-S3.</li>
+<li><strong>Storage</strong>: Elasticsearch/OpenSearch, CloudWatch Logs, Azure Log Analytics או Loki.</li>
+<li><strong>Query</strong>: Kibana או OpenSearch Dashboards, Grafana (LogQL), Logs Insights, KQL.</li>
 </ol>
-<blockquote>⚠️ טיפ לפרודקשן: ל-agent חייב להיות buffer על דיסק ו-backpressure. כשה-backend למטה 20 דקות, agent שמחזיק רק בזיכרון או זורק לוגים או חוטף OOMKill – בדיוק באמצע התקלה, כשהכי צריך אותם.</blockquote>`
+<p>בתחנת ה-storage נמצא ה-trade-off הגדול. Elasticsearch ו-OpenSearch בונים אינדקס הפוך (full-text) על הכל, אז החיפוש מהיר והעלות גבוהה. Loki מאנדקס רק labels ושומר את הטקסט כ-chunks ב-object storage. הוא זול, ואיטי יותר כשמחפשים מחט בערימת שחת.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ל-agent חייב להיות buffer על דיסק ו-backpressure. כשה-backend למטה 20 דקות, agent שמחזיק לוגים רק בזיכרון או זורק אותם או חוטף OOMKill, בדיוק באמצע התקלה, כשהכי צריך אותם.</blockquote>`
       }
     },
     {
-      h: { en: "Retention, cost & sampling", he: "Retention, עלויות ו-sampling" },
+      h: { en: "Do the math before the bill does", he: "לעשות את החשבון לפני החשבונית" },
       body: {
-        en: `<p>Do the math before the bill does it for you: 200 pods × 10 lines/s × 500 bytes = <strong>1 MB/s ≈ 86 GB/day ≈ 2.6 TB/month</strong>. At ~$0.50/GB ingestion (CloudWatch Logs list price) that's ~$1,300/month <em>before</em> storage and queries. Datadog/Splunk-style indexing can cost several times more.</p>
-<p>Levers, in order of impact:</p>
+        en: `<p>Everything so far makes logs more useful, and useful logs tend to multiply. So calculate: 200 pods × 10 lines/s × 500 bytes = <strong>1 MB/s ≈ 86 GB/day ≈ 2.6 TB/month</strong>. At ~$0.50/GB for ingestion (CloudWatch Logs list price) that's ~$1,300/month, <em>before</em> storage and queries. Indexing in the style of Datadog or Splunk can cost several times more.</p>
+<p>There are four ways to bring it down. They are ordered by impact, so start from the top.</p>
 <ul>
-<li><strong>Don't emit noise</strong>: health-check access logs (<code>GET /healthz 200</code> every 5s × 200 pods = 3.4M useless lines/day), per-item loops, DEBUG in prod.</li>
-<li><strong>Tiered retention</strong>: 7-14 days hot & searchable, 90 days in cheap object storage, 1+ year archive only for audit/compliance logs.</li>
-<li><strong>Sampling</strong>: keep 100% of errors and warnings, 1-10% of successful INFO request logs. Sample by trace ID so you keep <em>whole</em> requests, not random fragments.</li>
-<li><strong>Metrics instead of logs</strong>: if you only ever <code>count()</code> a log line, it should be a counter.</li>
+<li><strong>Don't emit noise.</strong> Access logs of health checks (<code>GET /healthz 200</code> every 5s × 200 pods) are about 3.5M useless lines a day. Loops that log every item and DEBUG in prod belong here too.</li>
+<li><strong>Tiered retention.</strong> Keep 7-14 days hot and searchable, 90 days in cheap object storage, and an archive of 1+ year only for audit and compliance logs.</li>
+<li><strong>Sampling.</strong> Keep 100% of errors and warnings, and 1-10% of the INFO logs of successful requests. Sample by trace ID, so that you keep <em>whole</em> requests and not random fragments.</li>
+<li><strong>Metrics instead of logs.</strong> If all you ever do with a log line is <code>count()</code> it, it should be a counter.</li>
 </ul>
-<blockquote>💡 Real world: a common surprise is that a single chatty library (an HTTP client logging every retry at INFO) produces 40% of total volume. Run a "top log patterns by volume" query monthly.</blockquote>`,
-        he: `<p>תעשה את החשבון לפני שהחשבונית תעשה אותו בשבילך: 200 פודים × 10 שורות לשנייה × 500 בייט = <strong>1 MB/s ≈ 86 GB ליום ≈ 2.6 TB לחודש</strong>. ב-~0.50$ ל-GB ingestion (מחירון CloudWatch Logs) זה ~1,300$ לחודש <em>לפני</em> אחסון ושאילתות. אינדוקס בסגנון Datadog/Splunk יכול לעלות פי כמה.</p>
-<p>המנופים, לפי סדר השפעה:</p>
+<blockquote>💡 Real world: a common surprise is that a single chatty library (an HTTP client logging every retry at INFO) produces 40% of the total volume. Run a "top log patterns by volume" query once a month.</blockquote>
+<p>Now replay the double charge. Support sends the ID from the error page, you run one query on <code>trace_id</code>, and all five services tell their part in order, with an <code>error_code</code> you can count. Three habits made the difference: fields instead of sentences, one ID on every line, and nothing in the log that you'd be ashamed to leak.</p>
+<p>From here you can see where that trace ID comes from in <a href="#/lesson/obs-traces">Distributed Tracing</a>, or build the road itself in <a href="#/lesson/obs-logging-pipeline">Logging Pipelines at Scale</a>.</p>`,
+        he: `<p>כל מה שעשינו עד כאן הופך את הלוגים לשימושיים יותר, ולוגים שימושיים נוטים להתרבות. אז בוא נחשב: 200 Pod-ים × 10 שורות לשנייה × 500 בייט = <strong>1 MB/s ≈ 86 GB ליום ≈ 2.6 TB לחודש</strong>. במחיר של ~0.50$ ל-GB של ingestion (מחירון CloudWatch Logs) זה ~1,300$ לחודש, <em>לפני</em> אחסון ושאילתות. אינדוקס בסגנון Datadog או Splunk יכול לעלות פי כמה.</p>
+<p>יש ארבע דרכים להוריד את זה. הן מסודרות לפי השפעה, אז התחל מלמעלה.</p>
 <ul>
-<li><strong>לא לייצר רעש</strong>: access logs של health checks (<code>GET /healthz 200</code> כל 5 שניות × 200 פודים = 3.4 מיליון שורות מיותרות ביום), לולאות שמלוגגות כל פריט, DEBUG בפרודקשן.</li>
-<li><strong>Retention בשכבות</strong>: 7-14 ימים hot וניתן לחיפוש, 90 יום ב-object storage זול, שנה+ ארכיון רק ללוגי audit/compliance.</li>
-<li><strong>Sampling</strong>: שומרים 100% מה-errors וה-warnings, 1-10% מלוגי INFO של requests מוצלחים. עושים sampling לפי trace ID כדי לשמור requests <em>שלמים</em>, לא שברים אקראיים.</li>
-<li><strong>Metrics במקום לוגים</strong>: אם אתה רק עושה <code>count()</code> על שורת לוג, היא צריכה להיות counter.</li>
+<li><strong>לא לייצר רעש.</strong> ה-access logs של health checks (<code>GET /healthz 200</code> כל 5 שניות × 200 Pod-ים) הם בערך 3.5 מיליון שורות מיותרות ביום. גם לולאות שכותבות לוג על כל פריט ו-DEBUG בפרודקשן שייכים לכאן.</li>
+<li><strong>Retention בשכבות.</strong> שומרים 7-14 ימים hot וניתנים לחיפוש, 90 יום ב-object storage זול, וארכיון של שנה ומעלה רק ללוגים של audit ו-compliance.</li>
+<li><strong>Sampling.</strong> שומרים 100% מה-errors וה-warnings, ו-1-10% מלוגי ה-INFO של requests מוצלחים. עושים sampling לפי trace ID, כדי לשמור requests <em>שלמים</em> ולא שברים אקראיים.</li>
+<li><strong>Metrics במקום לוגים.</strong> אם כל מה שאתה עושה עם שורת לוג זה <code>count()</code>, היא צריכה להיות counter.</li>
 </ul>
-<blockquote>💡 מהשטח: הפתעה נפוצה היא שספרייה פטפטנית אחת (HTTP client שמלוגג כל retry ב-INFO) מייצרת 40% מכל הנפח. תריץ פעם בחודש שאילתת "top log patterns by volume".</blockquote>`
+<blockquote>💡 מהשטח: הפתעה נפוצה היא שספרייה פטפטנית אחת (HTTP client שכותב לוג על כל retry ב-INFO) מייצרת 40% מכל הנפח. תריץ פעם בחודש שאילתת "top log patterns by volume".</blockquote>
+<p>עכשיו נריץ מחדש את סיפור החיוב הכפול. התמיכה שולחת את ה-ID מדף השגיאה, אתה מריץ שאילתה אחת על <code>trace_id</code>, וחמשת השירותים מספרים את חלקם לפי הסדר, עם <code>error_code</code> שאפשר לספור. שלושה הרגלים עשו את ההבדל: שדות במקום משפטים, ID אחד בכל שורה, ושום דבר בלוג שהיית מתבייש שידלוף.</p>
+<p>מכאן אפשר לראות מאיפה מגיע ה-trace ID הזה, בשיעור על <a href="#/lesson/obs-traces">distributed tracing</a>, או לבנות את הדרך עצמה בשיעור על <a href="#/lesson/obs-logging-pipeline">logging pipelines בסקייל</a>.</p>`
       }
     }
   ],
@@ -635,11 +739,19 @@ window.INFRA.lessons.push({
   order: 4,
   icon: "🧵",
   level: 3,
-  minutes: 13,
+  minutes: 18,
   title: { en: "Distributed Tracing & OpenTelemetry", he: "Distributed Tracing ו-OpenTelemetry" },
   tldr: {
     en: "A trace is a tree of timed spans for one request across services, stitched together by a propagated traceparent header; OpenTelemetry is the vendor-neutral standard to produce and ship them.",
     he: "Trace הוא עץ של spans עם זמנים עבור request אחד בין שירותים, שנתפר ביחד בעזרת header של traceparent שמועבר הלאה; OpenTelemetry הוא הסטנדרט הניטרלי לייצר ולשלוח אותם."
+  },
+  intro: {
+    en: `<p>Checkout takes 2.4 seconds, and there is a meeting about it. The payments team shows a chart: their service is fast. The cart team shows a chart: theirs is fast too. The gateway team shrugs, "We only pass requests on." Everybody has data, everybody is innocent, and the customer is still waiting.</p>
+<p>What's missing is one picture that follows a single request through all of them and shows where the time went. That picture is a trace.</p>
+<p>In this lesson you'll read one, learn how a small header keeps it in one piece across services, choose which traces to keep, and set up OpenTelemetry so your own services produce them.</p>`,
+    he: `<p>ה-checkout לוקח 2.4 שניות, ויש על זה פגישה. צוות ה-payments מציג גרף: השירות שלהם מהיר. צוות ה-cart מציג גרף: גם שלהם מהיר. בצוות ה-gateway מושכים בכתפיים: "אנחנו רק מעבירים הלאה". לכולם יש נתונים, כולם חפים מפשע, והלקוח עדיין מחכה.</p>
+<p>מה שחסר הוא תמונה אחת שעוקבת אחרי request בודד דרך כולם ומראה לאן הלך הזמן. התמונה הזאת נקראת trace.</p>
+<p>בשיעור הזה תקרא trace אחד כזה, תבין איך header קטן שומר עליו שלם בין שירותים, תבחר אילו traces לשמור, ותגדיר OpenTelemetry כדי שגם השירותים שלך ייצרו אותם.</p>`
   },
   analogy: {
     en: "A trace is a parcel tracking page. The package (request) gets one tracking number (trace ID). Every warehouse it passes (service) adds a scan with arrival and departure times (span). When the parcel is 3 days late you don't call every warehouse — you open the tracking page and see it sat in the Ashdod hub for 2.5 days. The traceparent header is the barcode sticker: if one warehouse peels it off, the trail goes cold.",
@@ -647,32 +759,36 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Traces and spans", he: "Traces ו-spans" },
+      h: { en: "A trace is a tree of small pieces of work", he: "Trace הוא עץ של יחידות עבודה קטנות" },
       body: {
-        en: `<p>A <strong>span</strong> is one unit of work: name, start time, duration, status, attributes, and a parent. A <strong>trace</strong> is all spans sharing one trace ID, forming a tree.</p>
+        en: `<p>Start from the smallest part. A <strong>span</strong> is one unit of work: it has a name, a start time, a duration, a status, some attributes, and a parent. A <strong>trace</strong> is all the spans that share one trace ID, and together they form a tree. This is the root of ours:</p>
 <pre>span: name="POST /checkout"  service=api-gateway
       trace_id=4bf92f3577b34da6a3ce929d0e0e4736  span_id=00f067aa0ba902b7  parent=none
       start=09:14:03.100  duration=2.41s  status=OK
       attributes: http.request.method=POST, http.route=/checkout,
                   http.response.status_code=200, user.tier=gold</pre>
-<p>Span kinds: <code>SERVER</code> (handling an incoming request), <code>CLIENT</code> (outgoing call), <code>PRODUCER</code>/<code>CONSUMER</code> (messaging), <code>INTERNAL</code>. A client span in service A and the server span in service B for the same call both exist — the gap between them is network + queueing time.</p>
-<p>Spans also carry <strong>events</strong> (timestamped notes like "exception thrown" with stack trace) and <strong>links</strong> (to other traces, e.g. a batch consumer processing 100 messages from 100 different traces).</p>
-<blockquote>💡 Real world: attributes are where high cardinality is welcome — <code>user.id</code>, <code>order.id</code>, <code>tenant</code>, <code>feature_flag.variant</code>. That's exactly what lets you answer "is it slow only for tenant X?".</blockquote>`,
-        he: `<p><strong>Span</strong> הוא יחידת עבודה אחת: שם, זמן התחלה, משך, סטטוס, attributes, ו-parent. <strong>Trace</strong> הוא כל ה-spans שחולקים trace ID אחד, ויוצרים עץ.</p>
+<p>Read it as a sentence: "the API gateway handled <code>POST /checkout</code>, it took 2.41 seconds, and nobody called it before me" (<code>parent=none</code>).</p>
+<p>Every span also has a kind: <code>SERVER</code> for handling an incoming request, <code>CLIENT</code> for an outgoing call, <code>PRODUCER</code>/<code>CONSUMER</code> for messaging, and <code>INTERNAL</code>. One call between services produces two spans, a client span in service A and a server span in service B. The gap between them is network and queueing time, which neither team sees in its own chart.</p>
+<p>A span can carry two more things. <strong>Events</strong> are notes with a timestamp, such as "exception thrown" with a stack trace. <strong>Links</strong> point to other traces, for example when a consumer processes a batch of 100 messages from 100 different traces.</p>
+<blockquote>💡 Real world: attributes are where high cardinality is welcome: <code>user.id</code>, <code>order.id</code>, <code>tenant</code>, <code>feature_flag.variant</code>. That's exactly what lets you answer "is it slow only for tenant X?".</blockquote>
+<p>But how does service B know that its span belongs to the same tree?</p>`,
+        he: `<p>נתחיל מהחלק הקטן ביותר. <strong>Span</strong> הוא יחידת עבודה אחת: יש לו שם, זמן התחלה, משך, סטטוס, attributes ו-parent. <strong>Trace</strong> הוא כל ה-spans שחולקים trace ID אחד, וביחד הם יוצרים עץ. זה השורש של העץ שלנו:</p>
 <pre>span: name="POST /checkout"  service=api-gateway
       trace_id=4bf92f3577b34da6a3ce929d0e0e4736  span_id=00f067aa0ba902b7  parent=none
       start=09:14:03.100  duration=2.41s  status=OK
       attributes: http.request.method=POST, http.route=/checkout,
                   http.response.status_code=200, user.tier=gold</pre>
-<p>סוגי span: <code>SERVER</code> (טיפול ב-request נכנס), <code>CLIENT</code> (קריאה יוצאת), <code>PRODUCER</code>/<code>CONSUMER</code> (messaging), <code>INTERNAL</code>. לאותה קריאה קיימים גם client span בשירות A וגם server span בשירות B – הפער ביניהם הוא זמן רשת + המתנה בתור.</p>
-<p>Spans נושאים גם <strong>events</strong> (הערות עם timestamp כמו "exception thrown" עם stack trace) ו-<strong>links</strong> (ל-traces אחרים, למשל consumer שמעבד batch של 100 הודעות מ-100 traces שונים).</p>
-<blockquote>💡 מהשטח: ב-attributes high cardinality זה דבר מבורך – <code>user.id</code>, <code>order.id</code>, <code>tenant</code>, <code>feature_flag.variant</code>. זה בדיוק מה שמאפשר לענות על "זה איטי רק ל-tenant X?".</blockquote>`
+<p>קרא אותו כמו משפט: "ה-API gateway טיפל ב-<code>POST /checkout</code>, זה לקח 2.41 שניות, ואף אחד לא קרא לו לפניי" (<code>parent=none</code>).</p>
+<p>לכל span יש גם סוג: <code>SERVER</code> לטיפול ב-request נכנס, <code>CLIENT</code> לקריאה יוצאת, <code>PRODUCER</code>/<code>CONSUMER</code> ל-messaging, ו-<code>INTERNAL</code>. קריאה אחת בין שירותים מייצרת שני spans: client span בשירות A ו-server span בשירות B. הפער ביניהם הוא זמן רשת והמתנה בתור, ואותו אף צוות לא רואה בגרף שלו.</p>
+<p>Span יכול לשאת עוד שני דברים. <strong>Events</strong> הם הערות עם timestamp, כמו "exception thrown" עם stack trace. <strong>Links</strong> מצביעים ל-traces אחרים, למשל כש-consumer מעבד batch של 100 הודעות שהגיעו מ-100 traces שונים.</p>
+<blockquote>💡 מהשטח: ב-attributes high cardinality זה דבר מבורך: <code>user.id</code>, <code>order.id</code>, <code>tenant</code>, <code>feature_flag.variant</code>. זה בדיוק מה שמאפשר לענות על "זה איטי רק ל-tenant X?".</blockquote>
+<p>אבל איך שירות B יודע שה-span שלו שייך לאותו עץ?</p>`
       }
     },
     {
-      h: { en: "Context propagation: the traceparent header", he: "Context propagation: ה-header של traceparent" },
+      h: { en: "The small header that holds it together", he: "ה-header הקטן שמחזיק הכל ביחד" },
       body: {
-        en: `<p>Tracing only works if every hop passes the context along. The W3C Trace Context standard defines:</p>
+        en: `<p>The caller tells it. Tracing works only if every hop passes the context along, and the W3C Trace Context standard defines how. Look at the four parts of the first line:</p>
 <pre>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              |  |                                |                '- flags (01 = sampled)
              |  |                                '- parent span id (16 hex)
@@ -680,10 +796,10 @@ window.INFRA.lessons.push({
              '- version
 tracestate: vendor-specific key=values (optional)
 baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
-<p>Service A receives the header, creates a child span, and when it calls service B it sends a <em>new</em> traceparent with the same trace ID but its own span ID as parent. OpenTelemetry auto-instrumentation does this for HTTP and gRPC clients/servers.</p>
-<p>Where it breaks: async boundaries. Kafka/SQS/RabbitMQ messages need the context injected into message headers/attributes; thread pools and callbacks need the context carried over; a proxy or legacy service that drops unknown headers severs the trace into two orphans.</p>
-<blockquote>⚠️ Production tip: if your traces look "short" (gateway span with no children) the propagation is broken somewhere. Check that every service uses the same propagator (W3C tracecontext, not a mix of B3 and W3C).</blockquote>`,
-        he: `<p>Tracing עובד רק אם כל hop מעביר את ה-context הלאה. הסטנדרט W3C Trace Context מגדיר:</p>
+<p>Service A receives this header and creates a child span. When it calls service B it sends a <em>new</em> <code>traceparent</code>, with the same trace ID and its own span ID as the parent. That is the whole trick. The auto-instrumentation of OpenTelemetry does it for you, for HTTP and gRPC clients and servers.</p>
+<p>It breaks where the request stops being a simple call. With Kafka, SQS or RabbitMQ the context has to be injected into the message headers or attributes. Thread pools and callbacks have to carry it over to the other thread. And a proxy or a legacy service that drops headers it doesn't know cuts the trace into two orphans.</p>
+<blockquote>⚠️ Production tip: if your traces look "short" (a gateway span with no children), propagation is broken somewhere. Check that every service uses the same propagator (W3C tracecontext, not a mix of B3 and W3C).</blockquote>`,
+        he: `<p>מי שקורא לו מספר לו. Tracing עובד רק אם כל hop מעביר את ה-context הלאה, והסטנדרט W3C Trace Context מגדיר איך. הסתכל על ארבעת החלקים של השורה הראשונה:</p>
 <pre>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              |  |                                |                '- flags (01 = sampled)
              |  |                                '- parent span id (16 hex)
@@ -691,15 +807,16 @@ baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
              '- version
 tracestate: vendor-specific key=values (optional)
 baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
-<p>שירות A מקבל את ה-header, יוצר child span, וכשהוא קורא לשירות B הוא שולח traceparent <em>חדש</em> עם אותו trace ID אבל עם ה-span ID שלו בתור parent. ה-auto-instrumentation של OpenTelemetry עושה את זה ל-HTTP ול-gRPC בצד הלקוח והשרת.</p>
-<p>איפה זה נשבר: גבולות אסינכרוניים. הודעות Kafka/SQS/RabbitMQ צריכות שיזריקו את ה-context ל-headers/attributes של ההודעה; thread pools ו-callbacks צריכים להעביר את ה-context; proxy או שירות legacy שזורק headers לא מוכרים חותך את ה-trace לשני יתומים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם ה-traces שלך נראים "קצרים" (span של gateway בלי ילדים) ה-propagation שבור איפשהו. תבדוק שכל השירותים משתמשים באותו propagator (W3C tracecontext, לא ערבוב של B3 ו-W3C).</blockquote>`
+<p>שירות A מקבל את ה-header הזה ויוצר child span. כשהוא קורא לשירות B הוא שולח <code>traceparent</code> <em>חדש</em>, עם אותו trace ID ועם ה-span ID שלו בתור parent. זה כל הטריק. ה-auto-instrumentation של OpenTelemetry עושה את זה בשבילך, ל-HTTP ול-gRPC, בצד הלקוח ובצד השרת.</p>
+<p>זה נשבר במקומות שבהם ה-request מפסיק להיות קריאה פשוטה. עם Kafka, SQS או RabbitMQ צריך להזריק את ה-context ל-headers או ל-attributes של ההודעה. Thread pools ו-callbacks צריכים להעביר אותו ל-thread השני. ו-proxy או שירות legacy שזורק headers שהוא לא מכיר חותך את ה-trace לשני יתומים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם ה-traces שלך נראים "קצרים" (span של gateway בלי ילדים), ה-propagation שבור איפשהו. תבדוק שכל השירותים משתמשים באותו propagator (W3C tracecontext, לא ערבוב של B3 ו-W3C).</blockquote>`
       }
     },
     {
-      h: { en: "Reading a waterfall", he: "איך קוראים waterfall" },
+      h: { en: "Who is guilty? Reading the waterfall", he: "מי אשם? קוראים את ה-waterfall" },
       body: {
-        en: `<pre>POST /checkout (gateway)          |==========================================| 2410ms
+        en: `<p>Now let's bring the trace to that meeting. Each row is a span, the indentation shows who called whom, and the bar shows when it started and how long it took. Before you read the explanation, try to find where the 2.4 seconds went.</p>
+<pre>POST /checkout (gateway)          |==========================================| 2410ms
   auth.verify (auth)               |==|                                         80ms
   GET /cart (cart)                    |====|                                    150ms
     redis GET cart:u_8812               |=|                                      4ms
@@ -707,16 +824,17 @@ baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
     SELECT coupons (postgres)              |===========================|      1750ms  &lt;-- !
     stripe.charge (HTTP)                                               |==|    140ms
   kafka.produce order.created                                              |  12ms</pre>
-<p>How to read it:</p>
+<p>Start with the <strong>critical path</strong>, the chain of spans that decides the total time. Here it is gateway → payments → the coupons query. Speeding up anything outside this chain changes almost nothing.</p>
+<p>Next, separate <strong>self time from child time</strong>. Payments took 1900ms, but 1750ms of that is the SQL query below it. The payments service itself is innocent, and so its chart was honest.</p>
+<p>Then look at what runs <strong>in sequence and what runs in parallel</strong>. Auth and cart run one after the other. If they don't depend on each other, running them in parallel saves 80ms.</p>
+<p>Two more shapes are worth recognizing:</p>
 <ul>
-<li><strong>Find the critical path</strong>: the chain of spans that determines total duration. Here: gateway → payments → the coupons query.</li>
-<li><strong>Self time vs child time</strong>: payments took 1900ms but 1750ms is the SQL child — payments itself is innocent.</li>
-<li><strong>Sequential vs parallel</strong>: auth and cart run one after another; if independent, running them in parallel saves 80ms.</li>
-<li><strong>Gaps</strong>: empty space inside a parent with no child span = un-instrumented work, GC pauses, or waiting on a lock/connection pool.</li>
-<li><strong>N+1 pattern</strong>: 200 tiny identical DB spans in a row = a loop doing one query per item.</li>
+<li><strong>Gaps</strong>: empty space inside a parent with no child span. It means work without instrumentation, a GC pause, or waiting for a lock or a connection pool.</li>
+<li><strong>The N+1 pattern</strong>: 200 tiny identical DB spans in a row. It's a loop that runs one query per item.</li>
 </ul>
-<blockquote>💡 Real world: the most common trace finding isn't an exotic bug — it's an N+1 query or a sequential chain of calls that could be parallel. Traces make them impossible to miss.</blockquote>`,
-        he: `<pre>POST /checkout (gateway)          |==========================================| 2410ms
+<blockquote>💡 Real world: the most common finding in traces isn't an exotic bug. It's an N+1 query, or a chain of sequential calls that could have been parallel. Traces make them impossible to miss.</blockquote>`,
+        he: `<p>עכשיו נביא את ה-trace לפגישה ההיא. כל שורה היא span, ההזחה מראה מי קרא למי, והפס מראה מתי הוא התחיל וכמה זמן לקח. לפני שאתה קורא את ההסבר, נסה למצוא לאן הלכו 2.4 השניות.</p>
+<pre>POST /checkout (gateway)          |==========================================| 2410ms
   auth.verify (auth)               |==|                                         80ms
   GET /cart (cart)                    |====|                                    150ms
     redis GET cart:u_8812               |=|                                      4ms
@@ -724,23 +842,23 @@ baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
     SELECT coupons (postgres)              |===========================|      1750ms  &lt;-- !
     stripe.charge (HTTP)                                               |==|    140ms
   kafka.produce order.created                                              |  12ms</pre>
-<p>איך קוראים את זה:</p>
+<p>מתחילים מה-<strong>critical path</strong>, שרשרת ה-spans שקובעת את הזמן הכולל. כאן זה gateway ← payments ← שאילתת ה-coupons. להאיץ משהו מחוץ לשרשרת הזאת כמעט לא ישנה כלום.</p>
+<p>אחר כך מפרידים בין <strong>self time ל-child time</strong>. ה-payments לקח 1900ms, אבל 1750ms מתוכם הם שאילתת ה-SQL שמתחתיו. שירות ה-payments עצמו חף מפשע, ולכן הגרף שלו היה כן.</p>
+<p>אז בודקים מה רץ <strong>בטור ומה במקביל</strong>. ה-auth וה-cart רצים אחד אחרי השני. אם הם לא תלויים זה בזה, הרצה במקביל חוסכת 80ms.</p>
+<p>יש עוד שתי צורות שכדאי לזהות:</p>
 <ul>
-<li><strong>מוצאים את ה-critical path</strong>: שרשרת ה-spans שקובעת את המשך הכולל. כאן: gateway ← payments ← שאילתת ה-coupons.</li>
-<li><strong>Self time מול child time</strong>: payments לקח 1900ms אבל 1750ms מזה זה ה-SQL שמתחתיו – payments עצמו חף מפשע.</li>
-<li><strong>סדרתי מול מקבילי</strong>: auth ו-cart רצים אחד אחרי השני; אם הם בלתי תלויים, הרצה במקביל חוסכת 80ms.</li>
-<li><strong>חורים</strong>: רווח ריק בתוך parent בלי child span = עבודה בלי instrumentation, GC pauses, או המתנה ל-lock/connection pool.</li>
-<li><strong>תבנית N+1</strong>: 200 spans זהים וקטנים של DB ברצף = לולאה שעושה שאילתה לכל פריט.</li>
+<li><strong>חורים</strong>: רווח ריק בתוך parent בלי child span. זה אומר עבודה בלי instrumentation, GC pause, או המתנה ל-lock או ל-connection pool.</li>
+<li><strong>תבנית N+1</strong>: 200 spans קטנים וזהים של DB ברצף. זו לולאה שמריצה שאילתה לכל פריט.</li>
 </ul>
-<blockquote>💡 מהשטח: הממצא הכי נפוץ ב-traces הוא לא באג אקזוטי – זו שאילתת N+1 או שרשרת קריאות סדרתית שיכלה להיות מקבילית. Traces הופכים אותן לבלתי אפשריות לפספס.</blockquote>`
+<blockquote>💡 מהשטח: הממצא הכי נפוץ ב-traces הוא לא באג אקזוטי. זו שאילתת N+1, או שרשרת קריאות סדרתית שיכלה להיות מקבילית. עם traces אי אפשר לפספס אותן.</blockquote>`
       }
     },
     {
-      h: { en: "Sampling: head vs tail", he: "Sampling: head מול tail" },
+      h: { en: "You can't keep them all: head and tail sampling", he: "אי אפשר לשמור הכל: head ו-tail sampling" },
       body: {
-        en: `<p>At 10,000 req/s with 30 spans each, keeping everything is 300k spans/s — expensive. So we sample.</p>
-<p><strong>Head sampling</strong>: the decision is made at the root when the trace starts (e.g. keep 5% by trace-ID ratio) and propagated via the <code>01</code> flag so all services agree. Cheap and simple, but blind: it decides <em>before</em> knowing if the request will fail or be slow — so 95% of your errors are thrown away.</p>
-<p><strong>Tail sampling</strong>: keep everything briefly, decide <em>after</em> the trace completes. Done in the OTel Collector:</p>
+        en: `<p>One trace solved the argument, so why not keep every trace? Because of the volume. At 10,000 req/s with 30 spans each, that's 300k spans/s, and it's expensive. So we sample, and the interesting question is <em>when</em> we decide.</p>
+<p><strong>Head sampling</strong> decides at the root, when the trace starts. For example, keep 5% by the ratio of trace IDs, and pass the decision on through the <code>01</code> flag so that all services agree. It's cheap and simple, and it's blind. It decides <em>before</em> anyone knows whether the request will fail or be slow, so 95% of your errors are thrown away.</p>
+<p><strong>Tail sampling</strong> keeps everything for a short time and decides <em>after</em> the trace is complete. The OTel Collector does it, with a list of policies:</p>
 <pre>processors:
   tail_sampling:
     decision_wait: 10s
@@ -754,11 +872,12 @@ baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
       - name: baseline
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
-<p>Cost: the collector must buffer all spans of a trace in memory, and all spans of one trace must reach the <em>same</em> collector instance (use a load-balancing exporter keyed by trace ID).</p>
-<blockquote>⚠️ Production tip: compute RED metrics from spans <em>before</em> sampling (e.g. the spanmetrics connector), otherwise your request rates and error rates will be off by 20x.</blockquote>`,
-        he: `<p>ב-10,000 requests לשנייה עם 30 spans לכל אחד, לשמור הכל זה 300 אלף spans לשנייה – יקר. אז עושים sampling.</p>
-<p><strong>Head sampling</strong>: ההחלטה מתקבלת ב-root כשה-trace מתחיל (למשל לשמור 5% לפי יחס של trace ID) ומועברת דרך ה-flag <code>01</code> כדי שכל השירותים יסכימו. זול ופשוט, אבל עיוור: הוא מחליט <em>לפני</em> שידוע אם ה-request ייכשל או יהיה איטי – אז 95% מה-errors שלך נזרקים לפח.</p>
-<p><strong>Tail sampling</strong>: שומרים הכל לזמן קצר ומחליטים <em>אחרי</em> שה-trace הסתיים. נעשה ב-OTel Collector:</p>
+<p>This configuration waits 10 seconds for all the spans to arrive. It then keeps every trace with an error, every trace slower than 2000ms, and 5% of the rest, so you also know what normal looks like.</p>
+<p>The price is in the collector. It has to hold all the spans of a trace in memory, and all the spans of one trace must reach the <em>same</em> collector instance. For that you use a load-balancing exporter keyed by trace ID.</p>
+<blockquote>⚠️ Production tip: compute RED metrics from spans <em>before</em> sampling (for example with the spanmetrics connector). Otherwise your request rates and error rates will be off by 20x.</blockquote>`,
+        he: `<p>Trace אחד סגר את הוויכוח, אז למה לא לשמור את כולם? בגלל הנפח. ב-10,000 requests לשנייה עם 30 spans לכל אחד, אלה 300 אלף spans לשנייה, וזה יקר. אז עושים sampling, והשאלה המעניינת היא <em>מתי</em> מחליטים.</p>
+<p><strong>Head sampling</strong> מחליט ב-root, כשה-trace מתחיל. למשל שומרים 5% לפי יחס של trace ID, ומעבירים את ההחלטה הלאה דרך ה-flag <code>01</code> כדי שכל השירותים יסכימו. זה זול ופשוט, וזה עיוור. ההחלטה מתקבלת <em>לפני</em> שמישהו יודע אם ה-request ייכשל או יהיה איטי, אז 95% מה-errors שלך נזרקים לפח.</p>
+<p><strong>Tail sampling</strong> שומר הכל לזמן קצר ומחליט <em>אחרי</em> שה-trace הסתיים. ה-OTel Collector עושה את זה, לפי רשימה של policies:</p>
 <pre>processors:
   tail_sampling:
     decision_wait: 10s
@@ -772,54 +891,65 @@ baggage: tenant=acme,region=eu   (W3C Baggage: app-level key/values)</pre>
       - name: baseline
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
-<p>המחיר: ה-collector צריך להחזיק בזיכרון את כל ה-spans של trace, וכל ה-spans של trace אחד חייבים להגיע ל<em>אותו</em> instance של collector (משתמשים ב-load-balancing exporter לפי trace ID).</p>
-<blockquote>⚠️ טיפ לפרודקשן: תחשב RED metrics מתוך ה-spans <em>לפני</em> ה-sampling (למשל עם ה-spanmetrics connector), אחרת ה-request rate וה-error rate שלך יהיו מוטים פי 20.</blockquote>`
+<p>הקונפיג הזה מחכה 10 שניות שכל ה-spans יגיעו. אחר כך הוא שומר כל trace עם error, כל trace שלקח יותר מ-2000ms, ו-5% מהשאר, כדי שתדע גם איך נראה מצב רגיל.</p>
+<p>המחיר נמצא ב-collector. הוא צריך להחזיק בזיכרון את כל ה-spans של trace, וכל ה-spans של trace אחד חייבים להגיע ל<em>אותו</em> instance של collector. בשביל זה משתמשים ב-load-balancing exporter לפי trace ID.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תחשב RED metrics מתוך ה-spans <em>לפני</em> ה-sampling (למשל עם ה-spanmetrics connector). אחרת ה-request rate וה-error rate שלך יהיו מוטים פי 20.</blockquote>`
       }
     },
     {
-      h: { en: "OpenTelemetry: SDK, Collector, OTLP", he: "OpenTelemetry: SDK, Collector, OTLP" },
+      h: { en: "Getting your own services to speak OpenTelemetry", he: "ללמד את השירותים שלך לדבר OpenTelemetry" },
       body: {
-        en: `<p><strong>OpenTelemetry (OTel)</strong> is the CNCF standard for producing telemetry — traces, metrics and logs — independent of the backend.</p>
+        en: `<p>So far the spans appeared by themselves. In practice something has to create them, and today that is <strong>OpenTelemetry (OTel)</strong>, the CNCF standard for producing traces, metrics and logs independently of the backend. It has four parts:</p>
 <ul>
-<li><strong>API + SDK</strong>: libraries per language. <strong>Auto-instrumentation</strong> (Java agent, Python <code>opentelemetry-instrument</code>, .NET, Node) patches HTTP servers/clients, DB drivers, Kafka clients — traces with zero code changes. Add manual spans for business logic.</li>
-<li><strong>OTLP</strong>: the wire protocol. gRPC on port <strong>4317</strong>, HTTP/protobuf on <strong>4318</strong>.</li>
-<li><strong>Collector</strong>: a pipeline of <em>receivers → processors → exporters</em>. Usually an agent per node plus a gateway tier. It batches, retries, redacts, tail-samples and fans out to Tempo/Jaeger/Datadog/whatever.</li>
-<li><strong>Semantic conventions</strong>: standard attribute names (<code>http.request.method</code>, <code>db.system</code>, <code>service.name</code>) so dashboards work across languages and vendors.</li>
+<li><strong>API + SDK</strong>: libraries for each language. <strong>Auto-instrumentation</strong> (Java agent, Python <code>opentelemetry-instrument</code>, .NET, Node) patches HTTP servers and clients, DB drivers and Kafka clients, so you get traces with zero code changes. You add manual spans for the business logic.</li>
+<li><strong>OTLP</strong>: the wire protocol. gRPC on port <strong>4317</strong>, HTTP/protobuf on port <strong>4318</strong>.</li>
+<li><strong>Collector</strong>: a pipeline of <em>receivers → processors → exporters</em>, usually an agent per node plus a gateway tier. It batches, retries, redacts, does the tail sampling, and sends the result to Tempo, Jaeger, Datadog or whatever you use.</li>
+<li><strong>Semantic conventions</strong>: standard attribute names (<code>http.request.method</code>, <code>db.system.name</code>, <code>service.name</code>), so dashboards work across languages and vendors.</li>
 </ul>
+<p>Most of the setup is a few environment variables. Here a checkout service sends its traces to a collector and keeps 10% of them:</p>
 <pre>export OTEL_SERVICE_NAME=checkout
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
 export OTEL_TRACES_SAMPLER=parentbased_traceidratio
 export OTEL_TRACES_SAMPLER_ARG=0.1
-export OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=2.3.1</pre>
-<blockquote>💡 Real world: <code>parentbased_*</code> samplers respect the upstream decision. Without it, each service flips its own coin and you get traces with random holes in them.</blockquote>`,
-        he: `<p><strong>OpenTelemetry (OTel)</strong> הוא הסטנדרט של CNCF לייצור telemetry – traces, metrics ולוגים – בלי תלות ב-backend.</p>
+export OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod,service.version=2.3.1</pre>
+<p>The first line is the one people forget, and without it the service has no useful name in the UI. The last line tells you later which environment and which version a span came from.</p>
+<blockquote>💡 Real world: the <code>parentbased_*</code> samplers respect the decision that came from upstream. Without them each service flips its own coin, and you get traces with random holes in them.</blockquote>`,
+        he: `<p>עד עכשיו ה-spans הופיעו מעצמם. בפועל משהו צריך ליצור אותם, והיום זה <strong>OpenTelemetry (OTel)</strong>, הסטנדרט של CNCF לייצור traces, metrics ולוגים בלי תלות ב-backend. יש לו ארבעה חלקים:</p>
 <ul>
-<li><strong>API + SDK</strong>: ספריות לכל שפה. <strong>Auto-instrumentation</strong> (Java agent, בפייתון <code>opentelemetry-instrument</code>, .NET, Node) מתקן בזמן ריצה שרתי/לקוחות HTTP, דרייברים של DB, לקוחות Kafka – traces בלי לשנות שורת קוד. מוסיפים spans ידניים ללוגיקה העסקית.</li>
+<li><strong>API + SDK</strong>: ספריות לכל שפה. <strong>Auto-instrumentation</strong> (Java agent, בפייתון <code>opentelemetry-instrument</code>, .NET, Node) מתלבש בזמן ריצה על שרתים ולקוחות HTTP, דרייברים של DB ולקוחות Kafka, כך שמקבלים traces בלי לשנות שורת קוד. ללוגיקה העסקית מוסיפים spans ידניים.</li>
 <li><strong>OTLP</strong>: פרוטוקול התקשורת. gRPC בפורט <strong>4317</strong>, HTTP/protobuf בפורט <strong>4318</strong>.</li>
-<li><strong>Collector</strong>: pipeline של <em>receivers ← processors ← exporters</em>. בדרך כלל agent על כל node ועוד שכבת gateway. עושה batching, retries, redaction, tail sampling ומפזר ל-Tempo/Jaeger/Datadog/מה שרוצים.</li>
-<li><strong>Semantic conventions</strong>: שמות attributes סטנדרטיים (<code>http.request.method</code>, <code>db.system</code>, <code>service.name</code>) כדי שדשבורדים יעבדו בין שפות וספקים.</li>
+<li><strong>Collector</strong>: pipeline של receivers ← processors ← exporters, בדרך כלל agent על כל node ועוד שכבת gateway. הוא עושה batching, retries, redaction ו-tail sampling, ושולח את התוצאה ל-Tempo, Jaeger, Datadog או מה שיש אצלך.</li>
+<li><strong>Semantic conventions</strong>: שמות attributes סטנדרטיים (<code>http.request.method</code>, <code>db.system.name</code>, <code>service.name</code>), כדי שדשבורדים יעבדו בין שפות וספקים.</li>
 </ul>
+<p>רוב ההגדרה היא כמה משתני סביבה. כאן שירות checkout שולח את ה-traces שלו ל-collector ושומר 10% מהם:</p>
 <pre>export OTEL_SERVICE_NAME=checkout
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
 export OTEL_TRACES_SAMPLER=parentbased_traceidratio
 export OTEL_TRACES_SAMPLER_ARG=0.1
-export OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=2.3.1</pre>
-<blockquote>💡 מהשטח: samplers מסוג <code>parentbased_*</code> מכבדים את ההחלטה מ-upstream. בלי זה, כל שירות מטיל מטבע משלו ומקבלים traces עם חורים אקראיים.</blockquote>`
+export OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=prod,service.version=2.3.1</pre>
+<p>את השורה הראשונה נוטים לשכוח, ובלעדיה אין לשירות שם שימושי ב-UI. השורה האחרונה תגיד לך אחר כך מאיזו סביבה ומאיזו גרסה הגיע כל span.</p>
+<blockquote>💡 מהשטח: samplers מסוג <code>parentbased_*</code> מכבדים את ההחלטה שהגיעה מ-upstream. בלעדיהם כל שירות מטיל מטבע משלו, ומקבלים traces עם חורים אקראיים.</blockquote>`
       }
     },
     {
-      h: { en: "Exemplars: from a metric spike to the exact trace", he: "Exemplars: מקפיצה ב-metric ישר ל-trace המדויק" },
+      h: { en: "From a spike on a graph to the exact request", he: "מקפיצה בגרף ישר ל-request המדויק" },
       body: {
-        en: `<p>Metrics tell you "p99 jumped to 4s at 02:47". Traces hold the details. <strong>Exemplars</strong> bridge them: when the SDK records a latency observation into a histogram bucket, it attaches a sample trace ID to that bucket.</p>
+        en: `<p>One problem is left. Your metrics say "p99 jumped to 4s at 02:47", and you have thousands of traces from that hour. Which one should you open?</p>
+<p><strong>Exemplars</strong> answer that. When the SDK records a latency observation into a histogram bucket, it attaches a sample trace ID to that bucket. In the raw metric it sits at the end of the line, after the <code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="5",route="/checkout"} 10442 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 3.81 1731402423.1</pre>
-<p>In Grafana, exemplars appear as dots on the latency graph; click a dot in the spike → you're in Tempo/Jaeger looking at a real 3.81s request from that exact minute. No guessing which trace to open.</p>
-<p>Requirements: OpenMetrics exposition format, Prometheus started with <code>--enable-feature=exemplar-storage</code> (or a backend that supports them, like Mimir), and an SDK that records exemplars when a span is active (OTel does by default for sampled spans).</p>
-<blockquote>💡 Real world: the full loop is metrics → (exemplar) → trace → (trace_id) → logs, plus trace → (span metrics) → metrics. Grafana calls this "correlations"; Datadog does it automatically. Once you've used it, grepping logs by timestamp feels like the stone age.</blockquote>`,
-        he: `<p>Metrics אומרים לך "ה-p99 קפץ ל-4 שניות ב-02:47". ה-traces מחזיקים את הפרטים. <strong>Exemplars</strong> מגשרים ביניהם: כשה-SDK רושם תצפית latency לתוך bucket של histogram, הוא מצמיד ל-bucket הזה trace ID לדוגמה.</p>
+<p>This line says: 10442 requests took 5 seconds or less, and here is one real example of 3.81 seconds, with its trace ID. In Grafana exemplars appear as dots on the latency graph. Click a dot inside the spike and you're in Tempo or Jaeger, looking at a real request from that exact minute.</p>
+<p>For this to work you need three things: the OpenMetrics exposition format, Prometheus started with <code>--enable-feature=exemplar-storage</code> (or a backend that supports exemplars, like Mimir), and an SDK that records exemplars when a span is active. OTel does it by default for sampled spans.</p>
+<blockquote>💡 Real world: the full loop is metrics → (exemplar) → trace → (trace_id) → logs, plus trace → (span metrics) → metrics. Grafana calls this "correlations", and Datadog does it automatically. Once you've used it, grepping logs by timestamp feels like the stone age.</blockquote>
+<p>Think again about the meeting from the beginning. With a waterfall on the screen it lasts five minutes, because the coupons query is there for everyone to see, and the discussion moves from "who" to "which index". Keep three points from this lesson: one trace ID passed from hand to hand, a critical path that tells you where to look, and tail sampling when you can't afford to lose errors.</p>
+<p>Next, connect it to your log lines in <a href="#/lesson/obs-logs">Logs That Actually Help at 3 AM</a>, or see which numbers to watch for every service in <a href="#/lesson/obs-golden-signals">Golden Signals, RED and USE</a>.</p>`,
+        he: `<p>נשארה בעיה אחת. ה-metrics אומרים לך "ה-p99 קפץ ל-4 שניות ב-02:47", ויש לך אלפי traces מאותה שעה. איזה מהם לפתוח?</p>
+<p>על זה עונים ה-<strong>Exemplars</strong>. כשה-SDK רושם תצפית latency לתוך bucket של histogram, הוא מצמיד ל-bucket הזה trace ID לדוגמה. ב-metric הגולמי זה מופיע בסוף השורה, אחרי ה-<code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="5",route="/checkout"} 10442 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 3.81 1731402423.1</pre>
-<p>ב-Grafana ה-exemplars מופיעים כנקודות על גרף ה-latency; לוחצים על נקודה בתוך הקפיצה ← אתה ב-Tempo/Jaeger ומסתכל על request אמיתי של 3.81 שניות מאותה דקה בדיוק. בלי לנחש איזה trace לפתוח.</p>
-<p>דרישות: פורמט חשיפה OpenMetrics, Prometheus שעלה עם <code>--enable-feature=exemplar-storage</code> (או backend שתומך בזה, כמו Mimir), ו-SDK שרושם exemplars כשיש span פעיל (OTel עושה את זה כברירת מחדל ל-spans שנבחרו ב-sampling).</p>
-<blockquote>💡 מהשטח: הלולאה המלאה היא metrics ← (exemplar) ← trace ← (trace_id) ← logs, ועוד trace ← (span metrics) ← metrics. ב-Grafana זה נקרא "correlations"; Datadog עושה את זה אוטומטית. אחרי שמשתמשים בזה פעם אחת, לחפש בלוגים לפי timestamp מרגיש כמו תקופת האבן.</blockquote>`
+<p>השורה הזאת אומרת: 10442 requests לקחו 5 שניות או פחות, והנה דוגמה אמיתית אחת של 3.81 שניות, עם ה-trace ID שלה. ב-Grafana ה-exemplars מופיעים כנקודות על גרף ה-latency. לוחצים על נקודה בתוך הקפיצה, ואתה כבר ב-Tempo או ב-Jaeger, מסתכל על request אמיתי מאותה דקה בדיוק.</p>
+<p>כדי שזה יעבוד צריך שלושה דברים: פורמט חשיפה OpenMetrics, שרת Prometheus שעלה עם <code>--enable-feature=exemplar-storage</code> (או backend שתומך ב-exemplars, כמו Mimir), ו-SDK שרושם exemplars כשיש span פעיל. OTel עושה את זה כברירת מחדל ל-spans שנבחרו ב-sampling.</p>
+<blockquote>💡 מהשטח: הלולאה המלאה היא metrics ← (exemplar) ← trace ← (trace_id) ← logs, ועוד trace ← (span metrics) ← metrics. ב-Grafana זה נקרא "correlations", ו-Datadog עושה את זה אוטומטית. אחרי שמשתמשים בזה פעם אחת, לחפש בלוגים לפי timestamp מרגיש כמו תקופת האבן.</blockquote>
+<p>חזור רגע לפגישה מההתחלה. עם waterfall על המסך היא נמשכת חמש דקות, כי שאילתת ה-coupons מונחת לפני כולם, והדיון עובר מ"מי אשם" ל"איזה אינדקס חסר". קח מהשיעור הזה שלוש נקודות: trace ID אחד שעובר מיד ליד, critical path שאומר לך איפה להסתכל, ו-tail sampling כשאי אפשר להרשות לעצמך לאבד errors.</p>
+<p>בהמשך אפשר לחבר את זה לשורות הלוג שלך, בשיעור על <a href="#/lesson/obs-logs">לוגים שבאמת עוזרים ב-3 בלילה</a>, או לראות על אילו מספרים להסתכל בכל שירות, בשיעור על <a href="#/lesson/obs-golden-signals">Golden Signals, RED ו-USE</a>.</p>`
       }
     }
   ],
@@ -830,7 +960,7 @@ export OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=2.3.
                                             -> Tempo / Jaeger / Datadog
                                             -> spanmetrics -> Prometheus (exemplars -> trace)`,
   handsOn: [
-    { cmd: "docker run -d --name jaeger -p 16686:16686 -p 4317:4317 -p 4318:4318 jaegertracing/all-in-one:latest", what: { en: "Run Jaeger with an OTLP receiver; UI at http://localhost:16686.", he: "מריצים Jaeger עם OTLP receiver; ה-UI ב-http://localhost:16686." } },
+    { cmd: "docker run -d --name jaeger -p 16686:16686 -p 4317:4317 -p 4318:4318 jaegertracing/jaeger:latest", what: { en: "Run Jaeger with an OTLP receiver; UI at http://localhost:16686.", he: "מריצים Jaeger עם OTLP receiver; ה-UI ב-http://localhost:16686." } },
     { cmd: "pip install opentelemetry-distro opentelemetry-exporter-otlp && opentelemetry-bootstrap -a install", what: { en: "Install Python OTel auto-instrumentation for whatever libraries (Flask, requests, psycopg) you have installed.", he: "מתקינים auto-instrumentation של OTel לפייתון לכל הספריות שמותקנות אצלך (Flask, requests, psycopg)." } },
     { cmd: "OTEL_SERVICE_NAME=demo OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 opentelemetry-instrument python app.py", what: { en: "Run your app with zero code changes, hit a few endpoints, then find the traces in Jaeger.", he: "מריצים את האפליקציה בלי לשנות קוד, שולחים כמה requests, ומוצאים את ה-traces ב-Jaeger." } },
     { cmd: "curl -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' http://localhost:5000/", what: { en: "Inject your own trace context and search Jaeger for trace ID 4bf92f... — proof that propagation works.", he: "מזריקים trace context משלך ומחפשים ב-Jaeger את ה-trace ID 4bf92f... – הוכחה שה-propagation עובד." } }
@@ -910,11 +1040,19 @@ window.INFRA.lessons.push({
   order: 5,
   icon: "🥇",
   level: 2,
-  minutes: 10,
+  minutes: 14,
   title: { en: "Golden Signals, RED & USE", he: "Golden Signals, RED ו-USE" },
   tldr: {
     en: "For any user-facing service watch Latency, Traffic, Errors and Saturation; use RED (Rate, Errors, Duration) for services and USE (Utilization, Saturation, Errors) for resources.",
     he: "לכל שירות שפונה למשתמשים עוקבים אחרי Latency, Traffic, Errors ו-Saturation; משתמשים ב-RED (Rate, Errors, Duration) לשירותים וב-USE (Utilization, Saturation, Errors) למשאבים."
+  },
+  intro: {
+    en: `<p>You've been given a new service to look after, and nobody left you a dashboard. You open the metrics browser to build one, start typing, and it offers you 1,400 metric names. Threads, heap regions, file descriptors, something called <code>mce</code>. Which of them would tell you that a customer is having a bad day?</p>
+<p>People have run into this wall before you, and they left three short checklists: golden signals, RED and USE. Each is only three or four words long.</p>
+<p>In this lesson you'll see what every word measures, which checklist belongs to services and which to resources, and how to use them one after another to get from "users are hurting" to "this is what ran out".</p>`,
+    he: `<p>קיבלת שירות חדש לטפל בו, ואף אחד לא השאיר לך דשבורד. אתה פותח את רשימת ה-metrics כדי לבנות אחד, מתחיל להקליד, ומקבל 1,400 שמות. Threads, אזורים ב-heap, file descriptors, משהו בשם <code>mce</code>. מי מהם יגיד לך שללקוח יש יום רע?</p>
+<p>אנשים כבר נתקעו בקיר הזה לפניך, והם השאירו שלושה צ'קליסטים קצרים: golden signals, RED ו-USE. בכל אחד מהם יש רק שלוש או ארבע מילים.</p>
+<p>בשיעור הזה תראה מה כל מילה מודדת, איזה צ'קליסט שייך לשירותים ואיזה למשאבים, ואיך משתמשים בהם אחד אחרי השני כדי להגיע מ"המשתמשים סובלים" ל"זה מה שנגמר".</p>`
   },
   analogy: {
     en: "Think of a restaurant. Latency: how long until food reaches the table. Traffic: how many customers walk in per hour. Errors: how many dishes are sent back. Saturation: how full the kitchen is — when every burner is on and orders pile up on the rail, latency is about to explode even though nothing has 'failed' yet. RED is the waiter's view (orders, complaints, wait time); USE is the chef's view of each burner and oven.",
@@ -922,30 +1060,35 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The four golden signals", he: "ארבעת ה-golden signals" },
+      h: { en: "Four numbers, if you can only have four", he: "ארבעה מספרים, אם מותר רק ארבעה" },
       body: {
-        en: `<p>From Google's SRE book: if you can only measure four things about a user-facing system, measure these.</p>
+        en: `<p>The first list comes from Google's SRE book. It says: if you can measure only four things about a system that users touch, measure these.</p>
 <ul>
-<li><strong>Latency</strong> — time to serve a request, as percentiles (p50/p95/p99). Separate successful from failed latency: a 500 returned in 2ms makes your latency look <em>better</em> while users suffer.</li>
-<li><strong>Traffic</strong> — demand: requests/s, messages/s, concurrent sessions, transactions/s. Context for everything else (errors at 10 req/s ≠ errors at 10k req/s).</li>
-<li><strong>Errors</strong> — rate of failed requests: explicit (5xx), implicit (200 with wrong content), and policy (succeeded but slower than 1s = failure by SLO).</li>
-<li><strong>Saturation</strong> — how "full" the most constrained resource is: CPU throttling, memory near limit, thread/connection pool usage, queue depth, disk I/O wait. It's the <em>leading</em> indicator: it rises before latency and errors do.</li>
+<li><strong>Latency</strong> is the time to serve a request, as percentiles (p50/p95/p99). Separate successful requests from failed ones. A 500 that returns in 2ms makes your latency look <em>better</em> while users suffer.</li>
+<li><strong>Traffic</strong> is the demand: requests/s, messages/s, concurrent sessions, transactions/s. It gives context to everything else, because errors at 10 req/s are not the same as errors at 10k req/s.</li>
+<li><strong>Errors</strong> are the rate of failed requests. Some are explicit (5xx), some implicit (a 200 with the wrong content), and some fail by policy (it succeeded, but took more than 1s, and your SLO calls that a failure).</li>
+<li><strong>Saturation</strong> is how "full" the most limited resource is: CPU throttling, memory near its limit, use of a thread or connection pool, queue depth, disk I/O wait.</li>
 </ul>
-<blockquote>💡 Real world: most incidents show up first in saturation (pool at 100%, queue growing), then in latency, and finally in errors. Watching only errors means you're always the last to know.</blockquote>`,
-        he: `<p>מתוך ספר ה-SRE של Google: אם אפשר למדוד רק ארבעה דברים במערכת שפונה למשתמשים, תמדוד את אלה.</p>
+<p>The last one is the <em>leading</em> indicator. It rises before latency and errors do, so it's the only one of the four that can warn you in advance.</p>
+<blockquote>💡 Real world: most incidents show up first in saturation (a pool at 100%, a growing queue), then in latency, and only at the end in errors. If you watch only errors, you're always the last to know.</blockquote>
+<p>These four describe a whole system. When it's built from dozens of services, you want something even shorter for each of them.</p>`,
+        he: `<p>הרשימה הראשונה מגיעה מספר ה-SRE של Google. היא אומרת: אם אפשר למדוד רק ארבעה דברים במערכת שמשתמשים נוגעים בה, תמדוד את אלה.</p>
 <ul>
-<li><strong>Latency</strong> – זמן טיפול ב-request, באחוזונים (p50/p95/p99). מפרידים בין latency של הצלחות לשל כשלונות: 500 שחוזר תוך 2ms גורם ל-latency להיראות <em>טוב יותר</em> בזמן שהמשתמשים סובלים.</li>
-<li><strong>Traffic</strong> – הביקוש: requests לשנייה, הודעות לשנייה, sessions במקביל, טרנזקציות לשנייה. נותן הקשר לכל השאר (errors ב-10 req/s זה לא כמו errors ב-10 אלף).</li>
-<li><strong>Errors</strong> – קצב ה-requests שנכשלו: מפורשים (5xx), מרומזים (200 עם תוכן שגוי), ולפי מדיניות (הצליח אבל לקח יותר משנייה = כשל לפי ה-SLO).</li>
-<li><strong>Saturation</strong> – כמה "מלא" המשאב הכי מוגבל: CPU throttling, זיכרון קרוב ל-limit, ניצולת thread/connection pool, עומק תור, I/O wait בדיסק. זה ה-indicator ה<em>מקדים</em>: הוא עולה לפני ש-latency ו-errors עולים.</li>
+<li><strong>Latency</strong> הוא זמן הטיפול ב-request, באחוזונים (p50/p95/p99). מפרידים בין requests שהצליחו לכאלה שנכשלו. 500 שחוזר תוך 2ms גורם ל-latency להיראות <em>טוב יותר</em> בזמן שהמשתמשים סובלים.</li>
+<li><strong>Traffic</strong> הוא הביקוש: requests לשנייה, הודעות לשנייה, sessions במקביל, טרנזקציות לשנייה. הוא נותן הקשר לכל השאר, כי errors ב-10 req/s זה לא כמו errors ב-10 אלף.</li>
+<li><strong>Errors</strong> הם קצב ה-requests שנכשלו. חלקם מפורשים (5xx), חלקם מרומזים (200 עם תוכן שגוי), וחלקם נכשלים לפי מדיניות (הצליח, אבל לקח יותר משנייה, ולפי ה-SLO זה כשל).</li>
+<li><strong>Saturation</strong> הוא כמה "מלא" המשאב הכי מוגבל: CPU throttling, זיכרון קרוב ל-limit, ניצולת של thread pool או connection pool, עומק תור, I/O wait בדיסק.</li>
 </ul>
-<blockquote>💡 מהשטח: רוב התקלות מופיעות קודם ב-saturation (pool ב-100%, תור שגדל), אחר כך ב-latency, ורק בסוף ב-errors. מי שמסתכל רק על errors תמיד יודע אחרון.</blockquote>`
+<p>האחרון הוא ה-indicator ה<em>מקדים</em>. הוא עולה לפני ש-latency ו-errors עולים, ולכן הוא היחיד מבין הארבעה שיכול להזהיר אותך מראש.</p>
+<blockquote>💡 מהשטח: רוב התקלות מופיעות קודם ב-saturation (pool ב-100%, תור שגדל), אחר כך ב-latency, ורק בסוף ב-errors. מי שמסתכל רק על errors תמיד יודע אחרון.</blockquote>
+<p>הארבעה האלה מתארים מערכת שלמה. כשהיא בנויה מעשרות שירותים, רוצים משהו קצר עוד יותר לכל אחד מהם.</p>`
       }
     },
     {
-      h: { en: "RED for services", he: "RED לשירותים" },
+      h: { en: "RED: the same three panels for every service", he: "שיטת RED: אותם שלושה פאנלים לכל שירות" },
       body: {
-        en: `<p><strong>RED</strong> (Tom Wilkie) is golden signals trimmed for request-driven microservices: <strong>R</strong>ate, <strong>E</strong>rrors, <strong>D</strong>uration. Every service gets the same three panels, so any engineer can read any service's dashboard.</p>
+        en: `<p><strong>RED</strong>, by Tom Wilkie, is the golden signals trimmed for microservices that answer requests: <strong>R</strong>ate, <strong>E</strong>rrors, <strong>D</strong>uration. The benefit is less in the three words than in the uniformity. Every service gets the same three panels, so any engineer can read the dashboard of any service, including one they've never seen.</p>
+<p>Here are the three queries for a checkout service. Notice that they are the same <code>rate()</code> pattern each time, with a different question around it:</p>
 <pre># Rate: requests per second per route
 sum by (route) (rate(http_requests_total{service="checkout"}[5m]))
 
@@ -956,9 +1099,12 @@ sum(rate(http_requests_total{service="checkout", code=~"5.."}[5m]))
 # Duration: p99 per route
 histogram_quantile(0.99, sum by (le, route)
   (rate(http_request_duration_seconds_bucket{service="checkout"}[5m])))</pre>
-<p>RED works for anything request-shaped: HTTP, gRPC, a Kafka consumer (rate = messages processed/s, errors = failed/DLQ'd messages, duration = processing time per message). For consumers, add <strong>lag</strong> — it's their saturation.</p>
-<blockquote>⚠️ Production tip: 4xx are usually the client's fault and shouldn't page you — but a sudden spike of 401/403 after a deploy is very much your fault. Track 4xx separately rather than ignoring them.</blockquote>`,
-        he: `<p><strong>RED</strong> (של Tom Wilkie) זה golden signals מצומצם ל-microservices שמונעים על ידי requests: <strong>R</strong>ate, <strong>E</strong>rrors, <strong>D</strong>uration. כל שירות מקבל את אותם שלושה פאנלים, כך שכל מהנדס יכול לקרוא את הדשבורד של כל שירות.</p>
+<p>The first tells you how much work arrives, for each route. The second gives a fraction, so 0.02 means that 2% of the requests fail. The third gives the p99 for each route, so one slow route can't hide behind the fast ones.</p>
+<p>RED fits anything shaped like a request: HTTP, gRPC, and also a Kafka consumer. There, rate is messages processed per second, errors are messages that failed or went to the DLQ, and duration is the processing time of one message. For consumers add <strong>lag</strong>, which is their saturation.</p>
+<blockquote>⚠️ Production tip: 4xx are usually the client's fault and shouldn't page you. But a sudden spike of 401/403 after a deploy is very much your fault. Track 4xx separately rather than ignoring them.</blockquote>
+<p>RED tells you <em>which</em> service is slow. It doesn't tell you why.</p>`,
+        he: `<p><strong>RED</strong>, של Tom Wilkie, הוא golden signals מצומצם ל-microservices שעונים על requests: <strong>R</strong>ate, <strong>E</strong>rrors, <strong>D</strong>uration. היתרון הוא פחות בשלוש המילים ויותר באחידות. כל שירות מקבל את אותם שלושה פאנלים, אז כל מהנדס יכול לקרוא את הדשבורד של כל שירות, גם של אחד שהוא רואה בפעם הראשונה.</p>
+<p>אלה שלוש השאילתות לשירות checkout. שים לב שזו אותה תבנית <code>rate()</code> בכל פעם, עם שאלה אחרת מסביב:</p>
 <pre># Rate: requests per second per route
 sum by (route) (rate(http_requests_total{service="checkout"}[5m]))
 
@@ -969,14 +1115,17 @@ sum(rate(http_requests_total{service="checkout", code=~"5.."}[5m]))
 # Duration: p99 per route
 histogram_quantile(0.99, sum by (le, route)
   (rate(http_request_duration_seconds_bucket{service="checkout"}[5m])))</pre>
-<p>RED עובד לכל דבר בצורת request: HTTP, gRPC, Kafka consumer (rate = הודעות שעובדו לשנייה, errors = הודעות שנכשלו/הלכו ל-DLQ, duration = זמן עיבוד להודעה). ל-consumers מוסיפים <strong>lag</strong> – זה ה-saturation שלהם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: 4xx הם בדרך כלל אשמת הלקוח ולא צריכים להעיר אותך – אבל קפיצה פתאומית של 401/403 אחרי deploy היא בהחלט אשמתך. תעקוב אחרי 4xx בנפרד במקום להתעלם מהם.</blockquote>`
+<p>הראשונה אומרת כמה עבודה מגיעה, לכל route. השנייה נותנת יחס, כך ש-0.02 אומר ש-2% מה-requests נכשלים. השלישית נותנת p99 לכל route, כדי ש-route איטי אחד לא יתחבא מאחורי המהירים.</p>
+<p>RED מתאים לכל דבר בצורת request: HTTP, gRPC, וגם Kafka consumer. שם rate הוא הודעות שעובדו לשנייה, errors הם הודעות שנכשלו או הלכו ל-DLQ, ו-duration הוא זמן העיבוד של הודעה אחת. ל-consumers מוסיפים <strong>lag</strong>, שהוא ה-saturation שלהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: 4xx הם בדרך כלל אשמת הלקוח ולא צריכים להעיר אותך. אבל קפיצה פתאומית של 401/403 אחרי deploy היא בהחלט אשמתך. תעקוב אחרי 4xx בנפרד במקום להתעלם מהם.</blockquote>
+<p>RED אומר לך <em>איזה</em> שירות איטי. הוא לא אומר למה.</p>`
       }
     },
     {
-      h: { en: "USE for resources", he: "USE למשאבים" },
+      h: { en: "USE: what ran out?", he: "שיטת USE: מה נגמר?" },
       body: {
-        en: `<p><strong>USE</strong> (Brendan Gregg): for every resource — CPU, memory, disk, network, connection pools — check <strong>U</strong>tilization (% busy), <strong>S</strong>aturation (queued work it can't serve yet), <strong>E</strong>rrors.</p>
+        en: `<p>For the "why" you go one level down, to the resources behind the service. <strong>USE</strong>, by Brendan Gregg, asks three questions about every resource (CPU, memory, disk, network, connection pools): <strong>U</strong>tilization, how busy is it? <strong>S</strong>aturation, how much work is waiting that it can't serve yet? <strong>E</strong>rrors, is it failing?</p>
+<p>The table is a checklist. Go over it row by row, and don't skip the last row, because a DB pool is a resource just like a disk:</p>
 <table>
 <tr><th>Resource</th><th>Utilization</th><th>Saturation</th><th>Errors</th></tr>
 <tr><td>CPU</td><td><code>1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))</code></td><td>run-queue / load per core, PSI, container throttling</td><td>rare (MCE)</td></tr>
@@ -985,11 +1134,14 @@ histogram_quantile(0.99, sum by (le, route)
 <tr><td>Network</td><td>bytes/s vs link speed</td><td>drops, retransmits</td><td>interface errors</td></tr>
 <tr><td>DB pool</td><td>active / max connections</td><td>threads waiting for a connection</td><td>acquire timeouts</td></tr>
 </table>
+<p>The middle column is the one that people skip, and it deserves a real example. This query shows what part of the time a container was stopped by its CPU limit:</p>
 <pre># Container CPU throttling ratio (saturation that "100% CPU" never shows)
 sum by (pod) (rate(container_cpu_cfs_throttled_periods_total[5m]))
   / sum by (pod) (rate(container_cpu_cfs_periods_total[5m]))</pre>
-<blockquote>💡 Real world: utilization can lie. A pod at 40% average CPU can be throttled 30% of the time because it bursts within 100ms CFS periods. Saturation metrics (throttling, PSI) catch what utilization averages smooth away.</blockquote>`,
-        he: `<p><strong>USE</strong> (של Brendan Gregg): לכל משאב – CPU, זיכרון, דיסק, רשת, connection pools – בודקים <strong>U</strong>tilization (אחוז עסוק), <strong>S</strong>aturation (עבודה שממתינה בתור ועוד לא קיבלה שירות), <strong>E</strong>rrors.</p>
+<p>A result of 0.3 means that the container was held back in 30% of its periods. A CPU chart won't show you that.</p>
+<blockquote>💡 Real world: utilization can lie. A pod at 40% average CPU can be throttled 30% of the time, because it bursts within 100ms CFS periods. Saturation metrics (throttling, PSI) catch what utilization averages smooth away.</blockquote>`,
+        he: `<p>בשביל ה"למה" יורדים רמה אחת, אל המשאבים שמאחורי השירות. <strong>USE</strong>, של Brendan Gregg, שואל שלוש שאלות על כל משאב (CPU, זיכרון, דיסק, רשת, connection pools): <strong>U</strong>tilization, כמה הוא עסוק? <strong>S</strong>aturation, כמה עבודה ממתינה בתור ועוד לא קיבלה שירות? <strong>E</strong>rrors, האם הוא נכשל?</p>
+<p>הטבלה היא צ'קליסט. עבור עליה שורה אחרי שורה, ואל תדלג על השורה האחרונה, כי DB pool הוא משאב בדיוק כמו דיסק:</p>
 <table>
 <tr><th>משאב</th><th>Utilization</th><th>Saturation</th><th>Errors</th></tr>
 <tr><td>CPU</td><td><code>1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))</code></td><td>run-queue / load לכל core, PSI, throttling של קונטיינרים</td><td>נדיר (MCE)</td></tr>
@@ -998,31 +1150,37 @@ sum by (pod) (rate(container_cpu_cfs_throttled_periods_total[5m]))
 <tr><td>רשת</td><td>bytes/s מול מהירות הקו</td><td>drops, retransmits</td><td>שגיאות interface</td></tr>
 <tr><td>DB pool</td><td>חיבורים פעילים / מקסימום</td><td>threads שמחכים לחיבור</td><td>acquire timeouts</td></tr>
 </table>
+<p>העמודה האמצעית היא זו שמדלגים עליה, ומגיעה לה דוגמה אמיתית. השאילתה הזאת מראה בכמה מהזמן ה-CPU limit עצר את הקונטיינר:</p>
 <pre># Container CPU throttling ratio (saturation that "100% CPU" never shows)
 sum by (pod) (rate(container_cpu_cfs_throttled_periods_total[5m]))
   / sum by (pod) (rate(container_cpu_cfs_periods_total[5m]))</pre>
-<blockquote>💡 מהשטח: utilization יכול לשקר. פוד עם 40% CPU בממוצע יכול להיות ב-throttling ב-30% מהזמן כי הוא עושה bursts בתוך תקופות CFS של 100ms. מדדי saturation (throttling, PSI) תופסים את מה שממוצעי utilization מחליקים.</blockquote>`
+<p>תוצאה של 0.3 אומרת שהקונטיינר נעצר ב-30% מהתקופות שלו. גרף CPU לא יראה לך את זה.</p>
+<blockquote>💡 מהשטח: utilization יכול לשקר. Pod עם 40% CPU בממוצע יכול להיות ב-throttling ב-30% מהזמן, כי הוא עושה bursts בתוך תקופות CFS של 100ms. מדדי saturation (throttling, PSI) תופסים את מה שהממוצעים של utilization מחליקים.</blockquote>`
       }
     },
     {
-      h: { en: "Putting it together: which method when?", he: "לחבר הכל: איזו שיטה מתי?" },
+      h: { en: "Three questions, from the top down", he: "שלוש שאלות, מלמעלה למטה" },
       body: {
-        en: `<p>Use them as layers, top-down:</p>
+        en: `<p>You now have three lists, and the order in which you use them is what makes them useful. Go from the user inwards:</p>
 <ol>
-<li><strong>Golden signals / SLO</strong> at the user edge (load balancer, API gateway): "are users hurting?" This is what pages.</li>
+<li><strong>Golden signals / SLO</strong> at the edge (load balancer, API gateway): "are users hurting?" This is the level that pages people.</li>
 <li><strong>RED per service</strong>: "which service is hurting, and on which route?"</li>
-<li><strong>USE per resource</strong> behind that service: "why — what's exhausted?" CPU throttling, DB pool, disk, a downstream's rate limit.</li>
+<li><strong>USE per resource</strong> behind that service: "why, what is exhausted?" CPU throttling, DB pool, disk, the rate limit of a dependency.</li>
 </ol>
-<p>Example: p99 on <code>/checkout</code> jumps (golden). RED shows <code>payments</code> duration up but its rate is flat (not a traffic spike). USE on payments shows the DB connection pool at 50/50 with 120 threads waiting — saturation. Root cause: a slow query holding connections longer. Three hops, five minutes.</p>
-<blockquote>⚠️ Production tip: watch traffic and latency together. Latency rising with traffic = capacity problem (scale). Latency rising with <em>flat</em> traffic = something got slower (deploy, dependency, data growth) — scaling out may make it worse by adding more DB connections.</blockquote>`,
-        he: `<p>משתמשים בהן כשכבות, מלמעלה למטה:</p>
+<p>Let's walk through one case. The p99 of <code>/checkout</code> jumps, and that's the golden level. RED shows that the duration of <code>payments</code> went up while its rate is flat, so this isn't a traffic spike. USE on payments shows the DB connection pool at 50/50 with 120 threads waiting, which is saturation. The root cause is a slow query that holds connections for longer. Three hops, five minutes.</p>
+<blockquote>⚠️ Production tip: watch traffic and latency together. When latency rises with traffic, it's a capacity problem (scale). When latency rises and traffic is <em>flat</em>, something got slower (a deploy, a dependency, data growth), and scaling out may make it worse by adding more DB connections.</blockquote>
+<p>So what do you do with 1,400 metric names? Ignore almost all of them. Start with three RED panels, add a USE row for the resources the service leans on, and put a user-facing signal at the top. The rest can wait until an investigation asks for it.</p>
+<p>To arrange these panels on a screen, continue to <a href="#/lesson/obs-dashboards">Designing and Reading Dashboards</a>. To decide which of them may wake someone up, go to <a href="#/lesson/obs-alerting">Alerting Without Burning Out</a>.</p>`,
+        he: `<p>יש לך עכשיו שלוש רשימות, ומה שהופך אותן לשימושיות הוא הסדר. הולכים מהמשתמש פנימה:</p>
 <ol>
-<li><strong>Golden signals / SLO</strong> בקצה של המשתמש (load balancer, API gateway): "המשתמשים סובלים?" זה מה שמעיר אנשים.</li>
+<li><strong>Golden signals / SLO</strong> בקצה (load balancer, API gateway): "המשתמשים סובלים?" זו הרמה שמעירה אנשים.</li>
 <li><strong>RED לכל שירות</strong>: "איזה שירות סובל, ובאיזה route?"</li>
-<li><strong>USE לכל משאב</strong> מאחורי השירות: "למה – מה נגמר?" CPU throttling, DB pool, דיסק, rate limit של dependency.</li>
+<li><strong>USE לכל משאב</strong> מאחורי השירות: "למה, מה נגמר?" CPU throttling, DB pool, דיסק, rate limit של dependency.</li>
 </ol>
-<p>דוגמה: ה-p99 של <code>/checkout</code> קופץ (golden). RED מראה שה-duration של <code>payments</code> עלה אבל ה-rate שלו שטוח (זה לא קפיצת traffic). USE על payments מראה שה-connection pool ל-DB ב-50/50 עם 120 threads שמחכים – saturation. סיבת שורש: שאילתה איטית שמחזיקה חיבורים יותר זמן. שלושה צעדים, חמש דקות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תסתכל על traffic ו-latency ביחד. Latency שעולה יחד עם traffic = בעיית קיבולת (scale). Latency שעולה כשה-traffic <em>שטוח</em> = משהו נהיה איטי (deploy, dependency, גידול בדאטה) – scale out עלול רק להחמיר כי הוא מוסיף עוד חיבורים ל-DB.</blockquote>`
+<p>בוא נעבור על מקרה אחד. ה-p99 של <code>/checkout</code> קופץ, וזו רמת ה-golden signals. RED מראה שה-duration של <code>payments</code> עלה וה-rate שלו שטוח, כלומר זו לא קפיצת traffic. USE על payments מראה שה-connection pool ל-DB עומד על 50/50, עם 120 threads שמחכים, וזו saturation. סיבת השורש היא שאילתה איטית שמחזיקה חיבורים יותר זמן. שלושה צעדים, חמש דקות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תסתכל על traffic ו-latency ביחד. Latency שעולה יחד עם ה-traffic זו בעיית קיבולת (scale). Latency שעולה כשה-traffic <em>שטוח</em> אומר שמשהו נהיה איטי (deploy, dependency, גידול בדאטה), ו-scale out עלול רק להחמיר, כי הוא מוסיף עוד חיבורים ל-DB.</blockquote>
+<p>אז מה עושים עם 1,400 שמות? מתעלמים כמעט מכולם. מתחילים בשלושה פאנלים של RED, מוסיפים שורת USE למשאבים שהשירות נשען עליהם, ושמים בראש סיגנל שהמשתמש מרגיש. כל השאר יכול לחכות עד שחקירה תבקש אותו.</p>
+<p>כדי לסדר את הפאנלים האלה על מסך, המשך לשיעור על <a href="#/lesson/obs-dashboards">עיצוב וקריאה של דשבורדים</a>. וכדי להחליט מי מהם רשאי להעיר מישהו, עבור אל <a href="#/lesson/obs-alerting">alerting בלי לשרוף את הצוות</a>.</p>`
       }
     }
   ],
@@ -1101,11 +1259,19 @@ window.INFRA.lessons.push({
   order: 6,
   icon: "🚨",
   level: 3,
-  minutes: 13,
+  minutes: 18,
   title: { en: "Alerting Without Burning Out", he: "Alerting בלי לשרוף את הצוות" },
   tldr: {
     en: "Page only on user-visible symptoms that need a human now (ideally SLO burn rate), route everything else to tickets, attach a runbook to every alert, and treat alert noise as a bug.",
     he: "מעירים רק על סימפטומים שהמשתמשים רואים ושדורשים בן אדם עכשיו (רצוי SLO burn rate), כל השאר הולך לטיקטים, לכל alert מצמידים runbook, ומתייחסים לרעש ב-alerts כמו לבאג."
+  },
+  intro: {
+    en: `<p>Ask someone on an overloaded team to show you their phone after a week on call. Forty notifications: CPU above 80%, a pod restarted, disk at 75%, CPU again. They acknowledged most of them without opening a laptop, and by Thursday they stopped reading the text at all.</p>
+<p>On Friday one of those messages was real. It looked like all the others, and it took a customer's phone call to notice that orders had stopped.</p>
+<p>More alerts would not have helped this team. In this lesson you'll learn which alerts deserve to wake a person, how to write one that measures the damage to users, how Alertmanager turns a storm into a single message, and what keeps the people behind the phone healthy.</p>`,
+    he: `<p>בקש ממישהו בצוות עמוס להראות לך את הטלפון אחרי שבוע של on-call. ארבעים התראות: CPU מעל 80%, Pod עשה ריסטארט, דיסק ב-75%, שוב CPU. את רובן הוא אישר בלי לפתוח מחשב, ומיום חמישי הוא כבר הפסיק לקרוא את הטקסט.</p>
+<p>ביום שישי אחת ההודעות האלה הייתה אמיתית. היא נראתה כמו כל האחרות, ורק טלפון מלקוח גילה שההזמנות נעצרו.</p>
+<p>עוד alerts לא היו עוזרים לצוות הזה. בשיעור הזה תלמד אילו alerts מצדיקים להעיר בן אדם, איך כותבים אחד שמודד את הפגיעה במשתמשים, איך Alertmanager הופך סערה להודעה אחת, ומה שומר על האנשים שמאחורי הטלפון.</p>`
   },
   analogy: {
     en: "A good alert is a smoke detector: it goes off when there's actual smoke in the room, not when the oven is warm. A bad alerting setup is a car alarm in a parking lot — it goes off so often that everyone ignores it, including on the day someone actually steals the car. And a page without a runbook is a fire alarm in a building with no exit signs.",
@@ -1113,60 +1279,70 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Symptoms, not causes", he: "סימפטומים, לא סיבות" },
+      h: { en: "Alert on the pain, not on the suspect", he: "התראה על הכאב, לא על החשוד" },
       body: {
-        en: `<p><strong>Cause-based alerts</strong>: "CPU &gt; 80%", "pod restarted", "disk 75%", "replica lag &gt; 5s". They fire constantly while users are fine, and stay silent for failures nobody predicted.</p>
-<p><strong>Symptom-based alerts</strong>: "checkout error rate is eating the error budget", "p99 of /search &gt; 1s for 10 minutes", "no orders processed in 15 minutes". They fire when <em>users</em> are hurting, regardless of the cause — including causes you never imagined.</p>
-<p>Causes still matter — as <strong>dashboard panels and tickets</strong>, and as the investigation path after a symptom fires. A few causes deserve proactive alerts because they predict an outage with long lead time and no symptom yet: disk will be full in 4 hours (<code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code>), TLS cert expires in 14 days, backups failed.</p>
-<blockquote>💡 Real world: teams that delete most of their cause-based pages and replace them with SLO alerts typically see <em>fewer</em> pages and <em>faster</em> detection of real incidents. Noise doesn't make you safer; it makes you slower.</blockquote>`,
-        he: `<p><strong>Alerts מבוססי סיבה</strong>: "CPU מעל 80%", "פוד עשה ריסטארט", "דיסק ב-75%", "replica lag מעל 5 שניות". הם קופצים כל הזמן בזמן שלמשתמשים הכל בסדר, ושותקים בכשלים שאף אחד לא צפה.</p>
-<p><strong>Alerts מבוססי סימפטום</strong>: "ה-error rate של checkout אוכל את ה-error budget", "p99 של /search מעל שנייה במשך 10 דקות", "אף הזמנה לא עובדה ב-15 דקות". הם קופצים כש<em>המשתמשים</em> סובלים, לא משנה מה הסיבה – כולל סיבות שלא דמיינת.</p>
-<p>הסיבות עדיין חשובות – כ<strong>פאנלים בדשבורד וכטיקטים</strong>, וכמסלול החקירה אחרי שסימפטום קפץ. כמה סיבות כן מצדיקות alert יזום כי הן חוזות תקלה עם זמן התראה ארוך ועוד בלי סימפטום: הדיסק יתמלא בעוד 4 שעות (<code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code>), תעודת TLS פגה בעוד 14 יום, גיבויים נכשלו.</p>
-<blockquote>💡 מהשטח: צוותים שמוחקים את רוב ה-pages מבוססי הסיבה ומחליפים אותם ב-SLO alerts בדרך כלל רואים <em>פחות</em> pages וזיהוי <em>מהיר</em> יותר של תקלות אמיתיות. רעש לא הופך אותך לבטוח יותר; הוא הופך אותך לאיטי יותר.</blockquote>`
+        en: `<p>Look at what woke that team. "CPU > 80%", "pod restarted", "disk 75%", "replica lag > 5s": all of these are <strong>causes</strong>, things that might hurt someone. Alerts on causes fire constantly while users are fine, and they stay silent when something breaks in a way that nobody predicted.</p>
+<p>A <strong>symptom</strong> is what the user feels. "The checkout error rate is eating the error budget", "p99 of /search > 1s for 10 minutes", "no orders processed in 15 minutes". Alerts like these fire when <em>users</em> are hurting, whatever the cause is, including causes you never imagined. The third one would have saved that Friday.</p>
+<p>Causes still matter. They belong on <strong>dashboard panels and in tickets</strong>, and they are your path of investigation after a symptom fires.</p>
+<p>A few causes do deserve an alert of their own, because they predict an outage long before anyone feels it: the disk will be full in 4 hours (<code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code>), a TLS certificate expires in 14 days, the backups failed.</p>
+<blockquote>💡 Real world: teams that delete most of their cause-based pages and replace them with SLO alerts typically see <em>fewer</em> pages and <em>faster</em> detection of real incidents. Noise doesn't make you safer. It makes you slower.</blockquote>`,
+        he: `<p>הסתכל על מה שהעיר את הצוות ההוא. "CPU מעל 80%", "Pod עשה ריסטארט", "דיסק ב-75%", "replica lag מעל 5 שניות": כל אלה <strong>סיבות</strong>, דברים שאולי יפגעו במישהו. Alerts על סיבות קופצים כל הזמן כשלמשתמשים הכל בסדר, ושותקים כשמשהו נשבר בדרך שאף אחד לא צפה.</p>
+<p><strong>סימפטום</strong> הוא מה שהמשתמש מרגיש. "ה-error rate של checkout אוכל את ה-error budget", "p99 של /search מעל שנייה במשך 10 דקות", "אף הזמנה לא עובדה ב-15 דקות". Alerts כאלה קופצים כש<em>המשתמשים</em> סובלים, לא משנה מה הסיבה, כולל סיבות שלא דמיינת. השלישי היה מציל את יום שישי ההוא.</p>
+<p>הסיבות עדיין חשובות. המקום שלהן הוא <strong>פאנלים בדשבורד וטיקטים</strong>, והן מסלול החקירה שלך אחרי שסימפטום קפץ.</p>
+<p>כמה סיבות כן מצדיקות alert משלהן, כי הן חוזות תקלה הרבה לפני שמישהו מרגיש אותה: הדיסק יתמלא בעוד 4 שעות (<code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code>), תעודת TLS פגה בעוד 14 יום, הגיבויים נכשלו.</p>
+<blockquote>💡 מהשטח: צוותים שמוחקים את רוב ה-pages מבוססי הסיבה ומחליפים אותם ב-SLO alerts בדרך כלל רואים <em>פחות</em> pages וזיהוי <em>מהיר</em> יותר של תקלות אמיתיות. רעש לא הופך אותך לבטוח יותר. הוא הופך אותך לאיטי יותר.</blockquote>`
       }
     },
     {
-      h: { en: "Page vs ticket, alert fatigue & runbooks", he: "Page מול טיקט, alert fatigue ו-runbooks" },
+      h: { en: "Wake someone, open a ticket, or stay quiet?", he: "להעיר מישהו, לפתוח טיקט, או לשתוק?" },
       body: {
-        en: `<p>Every alert must pass the test: <strong>is it urgent, actionable, and user-impacting?</strong></p>
+        en: `<p>Even a good symptom doesn't always justify a phone call at night. Pass every alert through one test: <strong>is it urgent, actionable, and does it affect users?</strong> The answer puts it in one of three groups.</p>
 <ul>
-<li><strong>Page</strong> (PagerDuty/Opsgenie, wakes a human): users are affected now or will be within hours, and a human must act. Target: fewer than ~2 pages per on-call shift.</li>
-<li><strong>Ticket</strong> (Jira/Slack channel, next business day): slow budget burn, cert expiring in 14 days, one replica down of three.</li>
-<li><strong>Nothing / dashboard only</strong>: informational. If nobody acts on it, delete the alert.</li>
+<li><strong>Page</strong> (PagerDuty/Opsgenie, wakes a human): users are affected now or will be within hours, and a person must act. Aim for fewer than ~2 pages per on-call shift.</li>
+<li><strong>Ticket</strong> (Jira or a Slack channel, next business day): a slow budget burn, a certificate that expires in 14 days, one replica down out of three.</li>
+<li><strong>Nothing, or a dashboard only</strong>: information. If nobody acts on it, delete the alert.</li>
 </ul>
-<p><strong>Alert fatigue</strong> is when people get so many non-actionable alerts that they ack without reading. It's how real incidents get missed. Measure it: pages per week, % of pages with no action taken, % auto-resolved within 5 minutes (flapping).</p>
-<p>Every page needs a <strong>runbook link</strong> in its annotations: what this alert means, the dashboard to open, the first 3 checks, how to mitigate (rollback, scale, failover), who to escalate to.</p>
+<p>If you use Opsgenie today, plan a move: Atlassian no longer sells it, and it shuts down on December 15, 2027.</p>
+<p>What happened to our team has a name, <strong>alert fatigue</strong>. People get so many alerts with nothing to do about them that they ack without reading, and that is how real incidents get missed. You can measure it: pages per week, the % of pages with no action taken, and the % that resolved themselves within 5 minutes (flapping).</p>
+<p>Now think about the person who does wake up. Every page needs a <strong>runbook link</strong>: what this alert means, which dashboard to open, the first 3 checks, how to mitigate (rollback, scale, failover) and who to escalate to. In Prometheus it sits in the annotations of the rule:</p>
 <pre>annotations:
   summary: "checkout is burning its 30d error budget 14x faster than allowed"
   runbook_url: "https://wiki.example.com/runbooks/checkout-slo-burn"
   dashboard: "https://grafana.example.com/d/checkout-slo"</pre>
-<blockquote>⚠️ Production tip: hold a weekly 15-minute alert review. For each page ask "was it actionable?" If not, tune it, downgrade to ticket, or delete it. Alerts rot like code.</blockquote>`,
-        he: `<p>כל alert חייב לעבור את המבחן: <strong>האם הוא דחוף, ניתן לפעולה, ומשפיע על משתמשים?</strong></p>
+<p>The summary is written for a sleepy reader. It says who is hurting and how badly, not which expression crossed a threshold.</p>
+<blockquote>⚠️ Production tip: hold a weekly alert review of 15 minutes. For each page ask "was it actionable?" If not, tune it, downgrade it to a ticket, or delete it. Alerts rot like code.</blockquote>
+<p>That summary says "14x faster than allowed". Where does the 14 come from?</p>`,
+        he: `<p>גם סימפטום טוב לא תמיד מצדיק טלפון בלילה. העבר כל alert במבחן אחד: <strong>האם הוא דחוף, ניתן לפעולה, ומשפיע על משתמשים?</strong> התשובה שמה אותו באחת משלוש קבוצות.</p>
 <ul>
-<li><strong>Page</strong> (PagerDuty/Opsgenie, מעיר בן אדם): משתמשים מושפעים עכשיו או יושפעו תוך שעות, ובן אדם חייב לפעול. יעד: פחות מ-~2 pages למשמרת on-call.</li>
-<li><strong>טיקט</strong> (Jira/ערוץ Slack, יום העבודה הבא): שריפת budget איטית, תעודה שפגה בעוד 14 יום, replica אחת מתוך שלוש למטה.</li>
-<li><strong>כלום / רק דשבורד</strong>: אינפורמטיבי. אם אף אחד לא פועל בעקבותיו, מוחקים את ה-alert.</li>
+<li><strong>Page</strong> (PagerDuty/Opsgenie, מעיר בן אדם): משתמשים מושפעים עכשיו או יושפעו תוך שעות, ובן אדם חייב לפעול. היעד הוא פחות מ-~2 pages למשמרת on-call.</li>
+<li><strong>טיקט</strong> (Jira או ערוץ Slack, יום העבודה הבא): שריפת budget איטית, תעודה שפגה בעוד 14 יום, replica אחת למטה מתוך שלוש.</li>
+<li><strong>כלום, או רק דשבורד</strong>: מידע. אם אף אחד לא פועל בעקבותיו, מוחקים את ה-alert.</li>
 </ul>
-<p><strong>Alert fatigue</strong> זה כשאנשים מקבלים כל כך הרבה alerts לא רלוונטיים שהם עושים ack בלי לקרוא. ככה מפספסים תקלות אמיתיות. מודדים את זה: pages בשבוע, אחוז ה-pages שלא נעשתה בעקבותיהם שום פעולה, אחוז שנפתרו לבד תוך 5 דקות (flapping).</p>
-<p>לכל page צריך <strong>קישור ל-runbook</strong> ב-annotations: מה ה-alert אומר, איזה דשבורד לפתוח, 3 הבדיקות הראשונות, איך עושים mitigation (rollback, scale, failover), ולמי עושים escalation.</p>
+<p>אם אתה משתמש היום ב-Opsgenie, תתכנן מעבר: Atlassian כבר לא מוכרת אותו, והוא נסגר ב-15 בדצמבר 2027.</p>
+<p>למה שקרה לצוות שלנו יש שם, <strong>alert fatigue</strong>. אנשים מקבלים כל כך הרבה alerts שאין מה לעשות איתם, עד שהם עושים ack בלי לקרוא, וככה מפספסים תקלות אמיתיות. אפשר למדוד את זה: pages בשבוע, אחוז ה-pages שלא נעשתה בעקבותיהם שום פעולה, ואחוז אלה שנפתרו לבד תוך 5 דקות (flapping).</p>
+<p>עכשיו חשוב על מי שכן מתעורר. לכל page צריך <strong>קישור ל-runbook</strong>: מה ה-alert אומר, איזה דשבורד לפתוח, 3 הבדיקות הראשונות, איך עושים mitigation (rollback, scale, failover), ולמי עושים escalation. ב-Prometheus זה יושב ב-annotations של החוק:</p>
 <pre>annotations:
   summary: "checkout is burning its 30d error budget 14x faster than allowed"
   runbook_url: "https://wiki.example.com/runbooks/checkout-slo-burn"
   dashboard: "https://grafana.example.com/d/checkout-slo"</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תקיים סקירת alerts שבועית של 15 דקות. על כל page שואלים "היה אפשר לפעול בעקבותיו?" אם לא – מכווננים, מורידים לטיקט, או מוחקים. Alerts נרקבים כמו קוד.</blockquote>`
+<p>ה-summary כתוב לקורא ישנוני. הוא אומר מי סובל ועד כמה, ולא איזה ביטוי עבר סף.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תקיים סקירת alerts שבועית של 15 דקות. על כל page שואלים "היה אפשר לפעול בעקבותיו?" אם לא, מכווננים אותו, מורידים לטיקט, או מוחקים. Alerts נרקבים כמו קוד.</blockquote>
+<p>ב-summary כתוב "14x faster than allowed". מאיפה מגיע ה-14 הזה?</p>`
       }
     },
     {
-      h: { en: "Multi-window, multi-burn-rate SLO alerts", he: "SLO alerts עם כמה חלונות וכמה burn rates" },
+      h: { en: "How fast are you spending the error budget?", he: "כמה מהר אתה שורף את ה-error budget?" },
       body: {
-        en: `<p>SLO 99.9% over 30 days → error budget = 0.1% of requests (~43 minutes of full outage). <strong>Burn rate</strong> = how fast you consume it: burn rate 1 uses exactly the budget in 30 days; burn rate 14.4 uses <strong>2% of the monthly budget in 1 hour</strong> (14.4 × 1h / 720h).</p>
+        en: `<p>Let's calculate it. An SLO of 99.9% over 30 days leaves an error budget of 0.1% of the requests, which equals ~43 minutes of full outage. The <strong>burn rate</strong> is how fast you spend that budget. A burn rate of 1 uses exactly the whole budget in 30 days. A burn rate of 14.4 uses <strong>2% of the monthly budget in 1 hour</strong> (14.4 × 1h / 720h).</p>
+<p>So instead of "errors are above 1%" you can say "at this speed the month is lost", and pick the reaction by speed:</p>
 <table>
 <tr><th>Severity</th><th>Burn rate</th><th>Long window</th><th>Short window</th><th>Budget consumed</th></tr>
 <tr><td>Page</td><td>14.4</td><td>1h</td><td>5m</td><td>2%</td></tr>
 <tr><td>Page</td><td>6</td><td>6h</td><td>30m</td><td>5%</td></tr>
 <tr><td>Ticket</td><td>1</td><td>3d</td><td>6h</td><td>10%</td></tr>
 </table>
-<p>Why two windows? The <strong>long window</strong> proves the problem is significant (no paging for a 30-second blip). The <strong>short window</strong> proves it's <em>still happening</em>, so the alert resets quickly after you fix it instead of firing for another hour.</p>
+<p>Why does every row have two windows? The <strong>long window</strong> proves that the problem is significant, so nobody is paged for a 30-second blip. The <strong>short window</strong> proves that it's <em>still happening</em>, so the alert resets soon after you fix the problem and doesn't keep firing for another hour.</p>
+<p>Here is the first row of the table as a Prometheus rule. Look for the two halves joined by <code>and</code>:</p>
 <pre>- alert: CheckoutErrorBudgetFastBurn
   expr: |
     (
@@ -1182,15 +1358,19 @@ window.INFRA.lessons.push({
   labels:
     severity: page
     team: payments</pre>
-<blockquote>💡 Real world: tools like Sloth or Pyrra generate these rules (with recording rules for efficiency) from a short SLO spec. Don't hand-write 12 PromQL expressions per service.</blockquote>`,
-        he: `<p>SLO של 99.9% על 30 יום ← error budget = 0.1% מה-requests (~43 דקות של השבתה מלאה). <strong>Burn rate</strong> = כמה מהר שורפים אותו: burn rate של 1 מנצל בדיוק את ה-budget ב-30 יום; burn rate של 14.4 מנצל <strong>2% מה-budget החודשי בשעה אחת</strong> (14.4 × 1h / 720h).</p>
+<p>The number 0.001 is the budget (0.1%), and 14.4 is the speed. When the share of errors is above 1.44% in both the last hour and the last 5 minutes, and that lasts for 2 minutes, someone gets a page.</p>
+<blockquote>💡 Real world: tools like Sloth or Pyrra generate these rules (with recording rules for efficiency) from a short SLO spec. Don't write 12 PromQL expressions per service by hand.</blockquote>
+<p>The rule has fired. Now something has to decide whose phone rings.</p>`,
+        he: `<p>בוא נחשב. SLO של 99.9% על 30 יום משאיר error budget של 0.1% מה-requests, ששווה ל-~43 דקות של השבתה מלאה. ה-<strong>burn rate</strong> הוא כמה מהר אתה שורף את ה-budget הזה. Burn rate של 1 מנצל בדיוק את כולו ב-30 יום. Burn rate של 14.4 מנצל <strong>2% מה-budget החודשי בשעה אחת</strong> (14.4 × 1h / 720h).</p>
+<p>אז במקום "השגיאות מעל 1%" אפשר להגיד "בקצב הזה החודש אבוד", ולבחור תגובה לפי המהירות:</p>
 <table>
 <tr><th>חומרה</th><th>Burn rate</th><th>חלון ארוך</th><th>חלון קצר</th><th>Budget שנוצל</th></tr>
 <tr><td>Page</td><td>14.4</td><td>1h</td><td>5m</td><td>2%</td></tr>
 <tr><td>Page</td><td>6</td><td>6h</td><td>30m</td><td>5%</td></tr>
 <tr><td>טיקט</td><td>1</td><td>3d</td><td>6h</td><td>10%</td></tr>
 </table>
-<p>למה שני חלונות? ה<strong>חלון הארוך</strong> מוכיח שהבעיה משמעותית (לא מעירים על blip של 30 שניות). ה<strong>חלון הקצר</strong> מוכיח שזה <em>עדיין קורה</em>, כך שה-alert מתאפס מהר אחרי שתיקנת במקום להמשיך לצפצף עוד שעה.</p>
+<p>למה בכל שורה יש שני חלונות? ה<strong>חלון הארוך</strong> מוכיח שהבעיה משמעותית, אז לא מעירים אף אחד על blip של 30 שניות. ה<strong>חלון הקצר</strong> מוכיח שזה <em>עדיין קורה</em>, אז ה-alert מתאפס זמן קצר אחרי התיקון ולא ממשיך לצפצף עוד שעה.</p>
+<p>זו השורה הראשונה בטבלה, כתובה כחוק של Prometheus. חפש את שני החצאים שמחוברים ב-<code>and</code>:</p>
 <pre>- alert: CheckoutErrorBudgetFastBurn
   expr: |
     (
@@ -1206,13 +1386,15 @@ window.INFRA.lessons.push({
   labels:
     severity: page
     team: payments</pre>
-<blockquote>💡 מהשטח: כלים כמו Sloth או Pyrra מייצרים את החוקים האלה (כולל recording rules ליעילות) מתוך הגדרת SLO קצרה. אל תכתוב ידנית 12 ביטויי PromQL לכל שירות.</blockquote>`
+<p>המספר 0.001 הוא ה-budget (0.1%), ו-14.4 הוא המהירות. כששיעור השגיאות מעל 1.44% גם בשעה האחרונה וגם ב-5 הדקות האחרונות, וזה נמשך 2 דקות, מישהו מקבל page.</p>
+<blockquote>💡 מהשטח: כלים כמו Sloth או Pyrra מייצרים את החוקים האלה (כולל recording rules ליעילות) מתוך הגדרת SLO קצרה. אל תכתוב ידנית 12 ביטויי PromQL לכל שירות.</blockquote>
+<p>החוק קפץ. עכשיו משהו צריך להחליט איזה טלפון מצלצל.</p>`
       }
     },
     {
-      h: { en: "Alertmanager: routing, grouping, inhibition, silences", he: "Alertmanager: routing, grouping, inhibition, silences" },
+      h: { en: "Alertmanager: from a storm to one message", he: "Alertmanager: מסערה להודעה אחת" },
       body: {
-        en: `<p>Prometheus evaluates rules; <strong>Alertmanager</strong> decides who gets told, how, and how often.</p>
+        en: `<p>Prometheus only evaluates the rules. <strong>Alertmanager</strong> decides who is told, how, and how often. The configuration reads like a decision tree: everything enters at the top, and the first matching route takes it.</p>
 <pre>route:
   receiver: slack-default
   group_by: [alertname, service]
@@ -1229,13 +1411,12 @@ inhibit_rules:
   - source_matchers: [alertname="ClusterUnreachable"]
     target_matchers: [severity=~"warning|page"]
     equal: [cluster]</pre>
-<ul>
-<li><strong>Grouping</strong>: 200 pods failing → one notification "200 alerts for service=checkout", not 200 phone calls.</li>
-<li><strong>Inhibition</strong>: if the whole cluster is unreachable, suppress the 300 downstream alerts it caused.</li>
-<li><strong>Silences</strong>: temporary mutes for planned maintenance or a known issue: <code>amtool silence add service=checkout --duration=2h --comment="DB migration, ticket OPS-412"</code>. Always set an expiry and a comment.</li>
-</ul>
-<blockquote>⚠️ Production tip: Alertmanager itself can fail silently. Add a "Watchdog" / dead man's switch alert that always fires and is sent to an external service (e.g. healthchecks.io, PagerDuty heartbeat) which pages you when it <em>stops</em> arriving.</blockquote>`,
-        he: `<p>Prometheus מעריך את החוקים; <strong>Alertmanager</strong> מחליט למי להודיע, איך, וכמה פעמים.</p>
+<p>Three mechanisms here protect your sleep, and each one solves a different kind of noise.</p>
+<p><strong>Grouping</strong> handles many copies of the same problem. If 200 pods fail, you get one notification, "200 alerts for service=checkout", and not 200 phone calls.</p>
+<p><strong>Inhibition</strong> handles the consequences of one big problem. If the whole cluster is unreachable, the 300 alerts it caused are suppressed, and only the source remains.</p>
+<p><strong>Silences</strong> handle what you already know about, such as planned maintenance: <code>amtool silence add service=checkout --duration=2h --comment="DB migration, ticket OPS-412"</code>. Always set an expiry and a comment.</p>
+<blockquote>⚠️ Production tip: Alertmanager itself can fail silently. Add a "Watchdog" (a dead man's switch): an alert that always fires and goes to an external service (e.g. healthchecks.io, PagerDuty heartbeat), which pages you when it <em>stops</em> arriving.</blockquote>`,
+        he: `<p>Prometheus רק מעריך את החוקים. <strong>Alertmanager</strong> מחליט למי להודיע, איך, וכמה פעמים. הקונפיג נקרא כמו עץ החלטות: הכל נכנס מלמעלה, וה-route הראשון שמתאים לוקח את זה.</p>
 <pre>route:
   receiver: slack-default
   group_by: [alertname, service]
@@ -1252,35 +1433,34 @@ inhibit_rules:
   - source_matchers: [alertname="ClusterUnreachable"]
     target_matchers: [severity=~"warning|page"]
     equal: [cluster]</pre>
-<ul>
-<li><strong>Grouping</strong>: 200 פודים נופלים ← הודעה אחת "200 alerts עבור service=checkout", לא 200 שיחות טלפון.</li>
-<li><strong>Inhibition</strong>: אם כל ה-cluster לא נגיש, משתיקים את 300 ה-alerts שנגרמו בעקבותיו.</li>
-<li><strong>Silences</strong>: השתקה זמנית לתחזוקה מתוכננת או לבעיה ידועה: <code>amtool silence add service=checkout --duration=2h --comment="DB migration, ticket OPS-412"</code>. תמיד עם תפוגה ועם הערה.</li>
-</ul>
-<blockquote>⚠️ טיפ לפרודקשן: גם Alertmanager יכול ליפול בשקט. תוסיף alert מסוג "Watchdog" / dead man's switch שתמיד דולק ונשלח לשירות חיצוני (למשל healthchecks.io, PagerDuty heartbeat) שמעיר אותך כשהוא <em>מפסיק</em> להגיע.</blockquote>`
+<p>שלושה מנגנונים כאן שומרים על השינה שלך, וכל אחד פותר סוג אחר של רעש.</p>
+<p><strong>Grouping</strong> מטפל בהרבה עותקים של אותה בעיה. אם 200 Pod-ים נופלים, מקבלים הודעה אחת, "200 alerts עבור service=checkout", ולא 200 שיחות טלפון.</p>
+<p><strong>Inhibition</strong> מטפל בתוצאות של בעיה גדולה אחת. אם כל ה-cluster לא נגיש, 300 ה-alerts שנגרמו בעקבותיו מושתקים, ורק המקור נשאר.</p>
+<p><strong>Silences</strong> מטפלים במה שאתה כבר יודע עליו, כמו תחזוקה מתוכננת: <code>amtool silence add service=checkout --duration=2h --comment="DB migration, ticket OPS-412"</code>. תמיד עם תפוגה ועם הערה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם Alertmanager יכול ליפול בשקט. תוסיף "Watchdog" (dead man's switch): alert שתמיד דולק ונשלח לשירות חיצוני (למשל healthchecks.io, PagerDuty heartbeat), שמעיר אותך כשהוא <em>מפסיק</em> להגיע.</blockquote>`
       }
     },
     {
-      h: { en: "On-call hygiene", he: "היגיינת on-call" },
+      h: { en: "Take care of the person who gets paged", he: "לשמור על מי שמתעורר" },
       body: {
-        en: `<ul>
-<li><strong>Sustainable rotation</strong>: at least 6-8 engineers per rotation so each person is on call ~1 week in 6-8. Follow-the-sun across time zones if you can — nobody should be paged at 3 AM every week.</li>
-<li><strong>Clear escalation</strong>: primary → secondary after 5-10 minutes without ack → team lead/incident commander.</li>
-<li><strong>Handoff</strong>: a short note at the end of each shift — what fired, what's still open, which silences are active.</li>
-<li><strong>Every page gets a follow-up</strong>: fix the root cause, improve the runbook, or tune the alert. The goal is that the same page never surprises anyone twice.</li>
-<li><strong>Protect the on-call person</strong>: lighter sprint load during on-call, comp time after a bad night, and blameless postmortems for anything significant.</li>
-<li><strong>Test the pipeline</strong>: regularly fire a synthetic test page end-to-end. Discovering your PagerDuty integration key expired during a real outage is a classic.</li>
-</ul>
-<blockquote>💡 Real world: Google's SRE guideline is at most ~2 incidents per 12-hour shift; beyond that, quality of response drops and burnout climbs. If your rotation exceeds it, alert reduction is a top-priority engineering task, not a "nice to have".</blockquote>`,
-        he: `<ul>
-<li><strong>רוטציה בת-קיימא</strong>: לפחות 6-8 מהנדסים ברוטציה כך שכל אחד ב-on-call בערך שבוע מתוך 6-8. Follow-the-sun בין אזורי זמן אם אפשר – אף אחד לא אמור לקום ב-3 בלילה כל שבוע.</li>
-<li><strong>Escalation ברור</strong>: primary ← secondary אחרי 5-10 דקות בלי ack ← ראש צוות/incident commander.</li>
-<li><strong>Handoff</strong>: פתק קצר בסוף כל משמרת – מה קפץ, מה עדיין פתוח, אילו silences פעילים.</li>
-<li><strong>כל page מקבל follow-up</strong>: מתקנים את סיבת השורש, משפרים את ה-runbook, או מכווננים את ה-alert. המטרה היא שאותו page לא יפתיע אף אחד פעמיים.</li>
-<li><strong>שומרים על התורן</strong>: עומס ספרינט קל יותר בזמן on-call, יום חופש אחרי לילה רע, ו-postmortems בלי האשמות (blameless) על כל דבר משמעותי.</li>
-<li><strong>בודקים את ה-pipeline</strong>: מדי פעם מקפיצים page סינתטי מקצה לקצה. לגלות שה-integration key של PagerDuty פג באמצע השבתה אמיתית – קלאסיקה.</li>
-</ul>
-<blockquote>💡 מהשטח: ההנחיה של Google SRE היא לכל היותר ~2 תקלות למשמרת של 12 שעות; מעבר לזה איכות התגובה יורדת וה-burnout מטפס. אם הרוטציה שלך מעל זה, הפחתת alerts היא משימת הנדסה בעדיפות עליונה, לא "nice to have".</blockquote>`
+        en: `<p>All of this ends with a human and a phone. The best rules in the world won't help if that person is exhausted, so treat the rotation as part of the system.</p>
+<p>Start with <strong>a rotation people can live with</strong>: at least 6-8 engineers, so that each one is on call ~1 week in 6-8. Follow the sun across time zones if you can. Nobody should be paged at 3 AM every week.</p>
+<p>Make the <strong>escalation</strong> clear: primary → secondary after 5-10 minutes without an ack → team lead or incident commander. And at the end of each shift write a short <strong>handoff</strong>: what fired, what's still open, which silences are active.</p>
+<p><strong>Every page gets a follow-up.</strong> Fix the root cause, improve the runbook, or tune the alert. The goal is that the same page never surprises anyone twice.</p>
+<p><strong>Protect the on-call person</strong>: a lighter sprint, comp time after a bad night, and a blameless postmortem for anything significant.</p>
+<p>Finally, <strong>test the pipeline</strong>. Regularly send a synthetic page from end to end. Finding out during a real outage that your PagerDuty integration key expired is a classic.</p>
+<blockquote>💡 Real world: Google's SRE guideline is at most ~2 incidents per 12-hour shift. Beyond that, the quality of the response drops and burnout climbs. If your rotation exceeds it, reducing alerts is a top-priority engineering task, not a "nice to have".</blockquote>
+<p>Now imagine that team's phone a month later. The CPU and disk messages are dashboard panels, the certificates are tickets, and the phone rings only when users are losing something. On that Friday it would have rung once, with a runbook link, a few minutes after the orders stopped.</p>
+<p>To see where the 99.9% comes from, read <a href="#/lesson/rel-sli-slo-sla">SLI vs SLO vs SLA</a> and <a href="#/lesson/rel-error-budgets">Error Budgets and Burn Rate</a>. For what to do once you're awake, continue to <a href="#/lesson/rel-incident-management">Incident Management</a>.</p>`,
+        he: `<p>בסוף כל זה יש בן אדם וטלפון. החוקים הכי טובים בעולם לא יעזרו אם הוא מותש, אז תתייחס לרוטציה כאל חלק מהמערכת.</p>
+<p>התחל מ<strong>רוטציה שאפשר לחיות איתה</strong>: לפחות 6-8 מהנדסים, כך שכל אחד נמצא ב-on-call בערך שבוע מתוך 6-8. אם אפשר, follow-the-sun בין אזורי זמן. אף אחד לא אמור לקום ב-3 בלילה כל שבוע.</p>
+<p>הגדר <strong>escalation</strong> ברור: primary ← secondary אחרי 5-10 דקות בלי ack ← ראש צוות או incident commander. ובסוף כל משמרת כתוב <strong>handoff</strong> קצר: מה קפץ, מה עדיין פתוח, אילו silences פעילים.</p>
+<p><strong>כל page מקבל follow-up.</strong> מתקנים את סיבת השורש, משפרים את ה-runbook, או מכווננים את ה-alert. המטרה היא שאותו page לא יפתיע אף אחד פעמיים.</p>
+<p><strong>שומרים על מי שב-on-call</strong>: ספרינט קל יותר, יום חופש אחרי לילה רע, ו-postmortem בלי האשמות (blameless) על כל דבר משמעותי.</p>
+<p>ולבסוף, <strong>בודקים את ה-pipeline</strong>. מדי פעם שולחים page סינתטי מקצה לקצה. לגלות באמצע השבתה אמיתית שה-integration key של PagerDuty פג, זו קלאסיקה.</p>
+<blockquote>💡 מהשטח: ההנחיה של Google SRE היא לכל היותר ~2 תקלות למשמרת של 12 שעות. מעבר לזה איכות התגובה יורדת וה-burnout מטפס. אם הרוטציה שלך מעל זה, הפחתת alerts היא משימת הנדסה בעדיפות עליונה, לא "nice to have".</blockquote>
+<p>עכשיו דמיין את הטלפון של הצוות ההוא אחרי חודש. הודעות ה-CPU והדיסק הן פאנלים בדשבורד, התעודות הן טיקטים, והטלפון מצלצל רק כשמשתמשים מפסידים משהו. ביום שישי ההוא הוא היה מצלצל פעם אחת, עם קישור ל-runbook, כמה דקות אחרי שההזמנות נעצרו.</p>
+<p>כדי להבין מאיפה מגיע ה-99.9%, קרא את <a href="#/lesson/rel-sli-slo-sla">השיעור על SLI, SLO ו-SLA</a> ואת השיעור על <a href="#/lesson/rel-error-budgets">error budgets ו-burn rate</a>. ומה עושים אחרי שהתעוררת? על זה בשיעור על <a href="#/lesson/rel-incident-management">ניהול אירועים</a>.</p>`
       }
     }
   ],
@@ -1372,11 +1552,19 @@ window.INFRA.lessons.push({
   order: 7,
   icon: "📊",
   level: 2,
-  minutes: 10,
+  minutes: 14,
   title: { en: "Designing & Reading Dashboards", he: "לעצב ולקרוא דשבורדים" },
   tldr: {
     en: "A good dashboard tells a top-down story — SLO → golden signals → resources — answers one question per row, and gets you from 'something's wrong' to 'where' in under a minute.",
     he: "דשבורד טוב מספר סיפור מלמעלה למטה – SLO ← golden signals ← משאבים – עונה על שאלה אחת בכל שורה, ומביא אותך מ'משהו לא בסדר' ל'איפה' תוך פחות מדקה."
+  },
+  intro: {
+    en: `<p>You join an incident call as the newest person on the team. Someone pastes a link: "It's all on the dashboard." You open it and scroll. Eighty panels, all of them moving, most of them named after an abbreviation. Somebody asks, "So, are users OK?" and nobody on the call can answer, although everyone is looking at the same screen.</p>
+<p>A dashboard like that contains the answer and still doesn't give it. The difference lies in the order, in the type of chart, and in knowing how to read the shapes.</p>
+<p>We'll build a dashboard that answers in five seconds, and then practice reading it: which pattern tells which story, and how not to blame the wrong graph.</p>`,
+    he: `<p>אתה מצטרף לשיחת תקלה בתור האדם הכי חדש בצוות. מישהו מדביק קישור: "הכל נמצא בדשבורד". אתה פותח וגולל. שמונים פאנלים, כולם זזים, רובם קרויים על שם ראשי תיבות. מישהו שואל: "אז למשתמשים טוב?", ואף אחד בשיחה לא יודע לענות, למרות שכולם מסתכלים על אותו מסך.</p>
+<p>דשבורד כזה מכיל את התשובה ועדיין לא נותן אותה. ההבדל נמצא בסדר, בסוג הגרף, ובידיעה איך לקרוא את הצורות.</p>
+<p>נבנה דשבורד שעונה תוך חמש שניות, ואז נתרגל קריאה שלו: איזה דפוס מספר איזה סיפור, ואיך לא מאשימים את הגרף הלא נכון.</p>`
   },
   analogy: {
     en: "A dashboard is a newspaper front page, not a phone book. The headline (SLO: are users OK?) is huge at the top; below are the main stories (traffic, errors, latency); the small print (CPU per node, GC pauses) is on the inside pages you open only when a headline sends you there. A 'dashboard of dashboards' with 80 panels is a phone book: technically all the information is there, and nobody can find anything at 3 AM.",
@@ -1384,32 +1572,35 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Top-down layout: SLO → golden signals → resources", he: "פריסה מלמעלה למטה: SLO ← golden signals ← משאבים" },
+      h: { en: "Four rows, always in the same order", he: "ארבע שורות, תמיד באותו סדר" },
       body: {
-        en: `<p>Design every service dashboard in the same order, so anyone can read any of them:</p>
+        en: `<p>Someone who opens a dashboard during an incident reads from top to bottom. So put the most important question at the top, and use the same order for every service. Then whoever knows one dashboard can read them all.</p>
 <ol>
-<li><strong>Row 1 — "Are users OK?"</strong>: SLO compliance (99.94% vs 99.9% target), error budget remaining (62%), current burn rate. Big stat panels, green/red.</li>
-<li><strong>Row 2 — Golden signals / RED</strong>: traffic (req/s), error ratio, latency p50/p95/p99 — all on the same time axis, with deploy annotations.</li>
-<li><strong>Row 3 — Dependencies</strong>: RED of downstream calls (DB, cache, payments API, Kafka lag).</li>
-<li><strong>Row 4 — Resources (USE)</strong>: CPU + throttling, memory vs limit, pod restarts, connection pools, GC. Collapsed by default.</li>
+<li><strong>Row 1, "Are users OK?"</strong>: SLO compliance (99.94% vs the 99.9% target), error budget remaining (62%), and the current burn rate. Big stat panels, green or red.</li>
+<li><strong>Row 2, golden signals / RED</strong>: traffic (req/s), error ratio, latency p50/p95/p99. All on the same time axis, with deploy annotations.</li>
+<li><strong>Row 3, dependencies</strong>: RED of the downstream calls (DB, cache, payments API, Kafka lag).</li>
+<li><strong>Row 4, resources (USE)</strong>: CPU and throttling, memory vs limit, pod restarts, connection pools, GC. Collapsed by default.</li>
 </ol>
-<p>Use template variables (<code>$service</code>, <code>$env</code>, <code>$region</code>) so one dashboard serves 40 services instead of 40 copy-pasted ones that drift apart. Define dashboards as code (Grafana JSON in git, Jsonnet/Grafonnet, Terraform) so they're reviewed and restorable.</p>
-<blockquote>💡 Real world: the "5-second test" — a new on-call engineer opens the dashboard and within 5 seconds can say "healthy" or "not healthy". If they need to scroll or interpret 12 panels to know, the top row is wrong.</blockquote>`,
-        he: `<p>מעצבים כל דשבורד שירות באותו סדר, כדי שכל אחד יוכל לקרוא כל דשבורד:</p>
+<p>Each row answers the question that the previous one raises: is there a problem, what does it look like, is it ours or a dependency's, and what ran out.</p>
+<p>Build it once. With template variables (<code>$service</code>, <code>$env</code>, <code>$region</code>) one dashboard serves 40 services, instead of 40 copies that slowly drift apart. Keep it as code too (Grafana JSON in git, Jsonnet/Grafonnet, Terraform), so that it gets reviewed and can be restored.</p>
+<blockquote>💡 Real world: the "5-second test". A new on-call engineer opens the dashboard and within 5 seconds can say "healthy" or "not healthy". If they need to scroll or interpret 12 panels to know, the top row is wrong.</blockquote>`,
+        he: `<p>מי שפותח דשבורד באמצע תקלה קורא מלמעלה למטה. לכן שים את השאלה הכי חשובה למעלה, ושמור על אותו סדר בכל השירותים. ככה מי שמכיר דשבורד אחד יודע לקרוא את כולם.</p>
 <ol>
-<li><strong>שורה 1 – "למשתמשים טוב?"</strong>: עמידה ב-SLO (99.94% מול יעד של 99.9%), כמה error budget נשאר (62%), ה-burn rate הנוכחי. פאנלים גדולים של stat, ירוק/אדום.</li>
-<li><strong>שורה 2 – Golden signals / RED</strong>: traffic (req/s), יחס errors, latency p50/p95/p99 – הכל על אותו ציר זמן, עם annotations של deploys.</li>
-<li><strong>שורה 3 – Dependencies</strong>: RED של קריאות downstream (DB, cache, API של תשלומים, Kafka lag).</li>
-<li><strong>שורה 4 – משאבים (USE)</strong>: CPU + throttling, זיכרון מול limit, ריסטארטים של פודים, connection pools, GC. מקופל כברירת מחדל.</li>
+<li><strong>שורה 1, "למשתמשים טוב?"</strong>: עמידה ב-SLO (99.94% מול יעד של 99.9%), כמה error budget נשאר (62%), וה-burn rate הנוכחי. פאנלים גדולים של stat, ירוק או אדום.</li>
+<li><strong>שורה 2, golden signals / RED</strong>: traffic (req/s), יחס errors, latency p50/p95/p99. הכל על אותו ציר זמן, עם annotations של deploys.</li>
+<li><strong>שורה 3, dependencies</strong>: RED של קריאות downstream (DB, cache, API של תשלומים, Kafka lag).</li>
+<li><strong>שורה 4, משאבים (USE)</strong>: CPU ו-throttling, זיכרון מול limit, ריסטארטים של Pod-ים, connection pools, GC. מקופלת כברירת מחדל.</li>
 </ol>
-<p>משתמשים ב-template variables (<code>$service</code>, <code>$env</code>, <code>$region</code>) כדי שדשבורד אחד ישרת 40 שירותים במקום 40 העתקים שמתרחקים זה מזה. מגדירים דשבורדים כקוד (Grafana JSON ב-git, Jsonnet/Grafonnet, Terraform) כדי שיעברו review ויהיה אפשר לשחזר אותם.</p>
-<blockquote>💡 מהשטח: "מבחן 5 השניות" – מהנדס on-call חדש פותח את הדשבורד ותוך 5 שניות יכול להגיד "בריא" או "לא בריא". אם הוא צריך לגלול או לפרש 12 פאנלים כדי לדעת, השורה העליונה לא נכונה.</blockquote>`
+<p>כל שורה עונה על השאלה שהשורה הקודמת מעלה: יש בעיה? איך היא נראית? היא שלנו או של dependency? ומה נגמר?</p>
+<p>בונים את זה פעם אחת. עם template variables (<code>$service</code>, <code>$env</code>, <code>$region</code>) דשבורד אחד משרת 40 שירותים, במקום 40 העתקים שמתרחקים לאט זה מזה. כדאי גם לשמור אותו כקוד (Grafana JSON ב-git, Jsonnet/Grafonnet, Terraform), כדי שיעבור review ויהיה אפשר לשחזר אותו.</p>
+<blockquote>💡 מהשטח: "מבחן 5 השניות". מהנדס on-call חדש פותח את הדשבורד ותוך 5 שניות יכול להגיד "בריא" או "לא בריא". אם הוא צריך לגלול או לפרש 12 פאנלים כדי לדעת, השורה העליונה לא נכונה.</blockquote>`
       }
     },
     {
-      h: { en: "Choosing the right panel: heatmaps & friends", he: "לבחור את הפאנל הנכון: heatmaps וחברים" },
+      h: { en: "Which chart answers which question", he: "איזה גרף עונה על איזו שאלה" },
       body: {
-        en: `<table>
+        en: `<p>The rows are set. Now each panel needs the right shape, and the shape follows from the question that you ask:</p>
+<table>
 <tr><th>Question</th><th>Panel</th></tr>
 <tr><td>Is it OK right now?</td><td>Stat / gauge with thresholds (SLO %, budget left)</td></tr>
 <tr><td>How does it change over time?</td><td>Time series (rates, ratios, percentiles)</td></tr>
@@ -1417,11 +1608,15 @@ window.INFRA.lessons.push({
 <tr><td>Which pods/routes are worst?</td><td>Table or bar gauge with <code>topk(10, ...)</code></td></tr>
 <tr><td>What happened and when?</td><td>Annotations (deploys, flags) + logs panel</td></tr>
 </table>
-<p>A <strong>latency heatmap</strong> plots time on X, latency buckets on Y, and color = number of requests. It shows things percentiles hide: <strong>bimodal</strong> distributions (two bands — e.g. cache hits at 5ms and misses at 300ms), a new band appearing after a deploy, or a slow "smear" upward as a pool saturates.</p>
+<p>Most of these are familiar. The one people rarely use is the <strong>latency heatmap</strong>, and it's worth meeting. Time runs on the X axis, latency buckets on the Y axis, and the color is the number of requests.</p>
+<p>It shows things that percentiles hide. One is a <strong>bimodal</strong> distribution: two bands, for example cache hits at 5ms and misses at 300ms. Another is a new band that appears after a deploy. A third is a slow "smear" upward while a pool saturates. In Grafana it takes one query, with the panel format set to Heatmap:</p>
 <pre># Grafana heatmap query (format: Heatmap)
 sum by (le) (increase(http_request_duration_seconds_bucket{service="$service"}[$__rate_interval]))</pre>
-<blockquote>⚠️ Production tip: label units and keep Y-axes honest. A graph auto-scaled from 99.95% to 100% makes a 0.01% wobble look like a cliff. Set axis min/max for ratios and always show the SLO threshold as a line.</blockquote>`,
-        he: `<table>
+<p>You get one row of color for each bucket, and the eye does the rest.</p>
+<blockquote>⚠️ Production tip: label the units and keep the Y axes honest. A graph auto-scaled from 99.95% to 100% makes a 0.01% wobble look like a cliff. Set the axis min/max for ratios, and always show the SLO threshold as a line.</blockquote>
+<p>Once the panels are right, the shapes on them start telling stories.</p>`,
+        he: `<p>השורות מסודרות. עכשיו כל פאנל צריך את הצורה הנכונה, והצורה נגזרת מהשאלה שאתה שואל:</p>
+<table>
 <tr><th>שאלה</th><th>פאנל</th></tr>
 <tr><td>זה בסדר עכשיו?</td><td>Stat / gauge עם ספים (SLO %, budget שנשאר)</td></tr>
 <tr><td>איך זה משתנה לאורך זמן?</td><td>Time series (rates, יחסים, אחוזונים)</td></tr>
@@ -1429,16 +1624,20 @@ sum by (le) (increase(http_request_duration_seconds_bucket{service="$service"}[$
 <tr><td>אילו פודים/routes הכי גרועים?</td><td>טבלה או bar gauge עם <code>topk(10, ...)</code></td></tr>
 <tr><td>מה קרה ומתי?</td><td>Annotations (deploys, flags) + פאנל לוגים</td></tr>
 </table>
-<p><strong>Heatmap של latency</strong> מציג זמן על ציר X, buckets של latency על ציר Y, והצבע = מספר ה-requests. הוא מראה דברים שאחוזונים מסתירים: התפלגות <strong>דו-שיאית</strong> (שתי רצועות – למשל cache hits ב-5ms ו-misses ב-300ms), רצועה חדשה שמופיעה אחרי deploy, או "מריחה" איטית כלפי מעלה כש-pool מגיע ל-saturation.</p>
+<p>רוב אלה מוכרים. מה שמשתמשים בו מעט מדי הוא <strong>heatmap של latency</strong>, וכדאי להכיר אותו. הזמן נמצא על ציר X, ה-buckets של ה-latency על ציר Y, והצבע הוא מספר ה-requests.</p>
+<p>הוא מראה דברים שאחוזונים מסתירים. אחד מהם הוא התפלגות <strong>דו-שיאית</strong>: שתי רצועות, למשל cache hits ב-5ms ו-misses ב-300ms. דבר שני הוא רצועה חדשה שמופיעה אחרי deploy. דבר שלישי הוא "מריחה" איטית כלפי מעלה כש-pool מגיע ל-saturation. ב-Grafana מספיקה שאילתה אחת, כשהפורמט של הפאנל הוא Heatmap:</p>
 <pre># Grafana heatmap query (format: Heatmap)
 sum by (le) (increase(http_request_duration_seconds_bucket{service="$service"}[$__rate_interval]))</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תרשום יחידות ותשמור על צירי Y הוגנים. גרף עם auto-scale מ-99.95% ל-100% הופך תנודה של 0.01% למצוק. תקבע min/max לצירים של יחסים ותמיד תציג את סף ה-SLO כקו.</blockquote>`
+<p>מקבלים שורת צבע לכל bucket, והעין עושה את השאר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תרשום יחידות ותשמור על צירי Y הוגנים. גרף עם auto-scale מ-99.95% ל-100% הופך תנודה של 0.01% למצוק. תקבע min/max לצירים של יחסים, ותמיד תציג את סף ה-SLO כקו.</blockquote>
+<p>כשהפאנלים נכונים, הצורות שעליהם מתחילות לספר סיפורים.</p>`
       }
     },
     {
-      h: { en: "Reading the patterns: saturation vs errors", he: "לקרוא את הדפוסים: saturation מול errors" },
+      h: { en: "Reading the shapes", he: "לקרוא את הצורות" },
       body: {
-        en: `<table>
+        en: `<p>People with experience look at two graphs and say "that's a pool". It isn't magic. A small number of patterns come back again and again. Cover the right column with your hand and try to guess each story:</p>
+<table>
 <tr><th>What you see</th><th>Likely story</th></tr>
 <tr><td>Latency climbs slowly, then errors spike; traffic flat</td><td>Saturation: pool/queue filling until timeouts. Check USE on the service and its DB.</td></tr>
 <tr><td>Latency and traffic rise together</td><td>Capacity: demand exceeds supply. Check autoscaling, limits.</td></tr>
@@ -1447,11 +1646,14 @@ sum by (le) (increase(http_request_duration_seconds_bucket{service="$service"}[$
 <tr><td>Sawtooth memory, restarts at each peak</td><td>Memory leak → OOMKill loop.</td></tr>
 <tr><td>Spikes every hour on the hour</td><td>Cron job, cache expiry, batch import, or backups.</td></tr>
 </table>
-<p>Always compare against a baseline: Grafana's time shift (<code>offset 1w</code> in PromQL) overlays last week's same hour. "Is 3,000 req/s normal for a Tuesday 10 AM?" is unanswerable without it.</p>
+<p>Pay attention to the third and fourth rows, because they are against intuition. Latency that <em>drops</em> can be bad news, since a request that fails at once is a fast request. And zero errors can mean that nobody is able to reach you at all.</p>
+<p>Every one of these patterns needs a baseline. "Is 3,000 req/s normal for a Tuesday at 10 AM?" can't be answered from today's data alone. Overlay the same hour of last week, with Grafana's time shift or with <code>offset 1w</code> in PromQL:</p>
 <pre>sum(rate(http_requests_total{service="checkout"}[5m]))
 sum(rate(http_requests_total{service="checkout"}[5m] offset 1w))</pre>
-<blockquote>💡 Real world: "traffic dropped to zero and nothing alerted" is a famous outage pattern. Error-ratio alerts are blind when there are no requests — add a low-traffic alert compared to the same time last week.</blockquote>`,
-        he: `<table>
+<p>Put both lines on the same panel. When they run together, today is an ordinary day, and when they separate, you know when it began.</p>
+<blockquote>💡 Real world: "traffic dropped to zero and nothing alerted" is a famous outage pattern. Alerts on the error ratio are blind when there are no requests. Add an alert for low traffic compared to the same time last week.</blockquote>`,
+        he: `<p>אנשים מנוסים מסתכלים על שני גרפים ואומרים "זה pool". זה לא קסם. מספר קטן של דפוסים חוזר שוב ושוב. כסה ביד את העמודה של הסיפור ונסה לנחש כל אחד מהם:</p>
+<table>
 <tr><th>מה רואים</th><th>הסיפור הסביר</th></tr>
 <tr><td>Latency מטפס לאט, ואז errors קופצים; traffic שטוח</td><td>Saturation: pool/תור מתמלא עד timeouts. בודקים USE על השירות ועל ה-DB.</td></tr>
 <tr><td>Latency ו-traffic עולים ביחד</td><td>קיבולת: הביקוש עולה על ההיצע. בודקים autoscaling ו-limits.</td></tr>
@@ -1460,56 +1662,66 @@ sum(rate(http_requests_total{service="checkout"}[5m] offset 1w))</pre>
 <tr><td>זיכרון בצורת מסור, ריסטארט בכל שיא</td><td>Memory leak ← לולאת OOMKill.</td></tr>
 <tr><td>קפיצות כל שעה עגולה</td><td>Cron job, תפוגת cache, batch import, או גיבויים.</td></tr>
 </table>
-<p>תמיד משווים ל-baseline: ה-time shift של Grafana (<code>offset 1w</code> ב-PromQL) מציג את אותה שעה בשבוע שעבר. "3,000 req/s זה נורמלי ליום שלישי ב-10 בבוקר?" – בלי זה אי אפשר לענות.</p>
+<p>שים לב לשורה השלישית והרביעית, כי הן נגד האינטואיציה. Latency ש<em>יורד</em> יכול להיות חדשות רעות, כי request שנכשל מיד הוא request מהיר. ואפס errors יכול לומר שאף אחד בכלל לא מצליח להגיע אליך.</p>
+<p>כל אחד מהדפוסים האלה צריך baseline. על השאלה "3,000 req/s זה נורמלי ליום שלישי ב-10 בבוקר?" אי אפשר לענות מהנתונים של היום בלבד. מלבישים על הגרף את אותה שעה בשבוע שעבר, עם ה-time shift של Grafana או עם <code>offset 1w</code> ב-PromQL:</p>
 <pre>sum(rate(http_requests_total{service="checkout"}[5m]))
 sum(rate(http_requests_total{service="checkout"}[5m] offset 1w))</pre>
-<blockquote>💡 מהשטח: "ה-traffic ירד לאפס ושום דבר לא התריע" זה דפוס השבתה מפורסם. Alerts על יחס errors עיוורים כשאין requests – תוסיף alert על traffic נמוך בהשוואה לאותה שעה בשבוע שעבר.</blockquote>`
+<p>שים את שני הקווים על אותו פאנל. כשהם הולכים ביחד, היום הוא יום רגיל. כשהם נפרדים, אתה יודע מתי זה התחיל.</p>
+<blockquote>💡 מהשטח: "ה-traffic ירד לאפס ושום דבר לא התריע" זה דפוס השבתה מפורסם. Alerts על יחס errors עיוורים כשאין requests. תוסיף alert על traffic נמוך בהשוואה לאותה שעה בשבוע שעבר.</blockquote>`
       }
     },
     {
-      h: { en: "Correlation ≠ causation", he: "Correlation זה לא causation" },
+      h: { en: "Everything moved together. Who started it?", he: "הכל זז ביחד. מי התחיל?" },
       body: {
-        en: `<p>During an incident, <em>everything</em> looks guilty: CPU is up, GC is up, the DB has more connections, the cache hit rate dropped. Most of these are <strong>effects</strong>, not causes. When requests slow down, more of them are in flight at once → more threads → more memory → more GC → more CPU. The graphs move together because they share one root cause.</p>
-<p>How to avoid chasing ghosts:</p>
+        en: `<p>In a real incident you rarely see one clean pattern. <em>Everything</em> looks guilty: CPU is up, GC is up, the DB has more connections, the cache hit rate dropped. Most of these are <strong>effects</strong>, not causes.</p>
+<p>Here is why. When requests slow down, more of them are in flight at once → more threads → more memory → more GC → more CPU. The graphs move together because they share one root cause, and the CPU chart is at the end of the chain, not at its start.</p>
+<p>Four questions keep you from chasing ghosts:</p>
 <ul>
 <li><strong>Which moved first?</strong> Zoom into the minute it started. The earliest change is usually closer to the cause.</li>
-<li><strong>What changed?</strong> Deploys, config, feature flags, traffic mix, a dependency's status page.</li>
-<li><strong>Is it everywhere or one slice?</strong> One AZ, one version, one tenant → split by label.</li>
-<li><strong>Test the hypothesis</strong>: roll back, shift traffic, disable the flag. If the symptom goes away, you've found it; if not, keep looking.</li>
+<li><strong>What changed?</strong> Deploys, config, feature flags, the traffic mix, a dependency's status page.</li>
+<li><strong>Is it everywhere, or in one slice?</strong> One AZ, one version, one tenant. Split by label to find out.</li>
+<li><strong>Does the hypothesis hold?</strong> Roll back, shift traffic, disable the flag. If the symptom goes away, you've found it. If not, keep looking.</li>
 </ul>
-<blockquote>⚠️ Production tip: mitigate first, explain later. If the graphs line up with a deploy, roll back <em>before</em> you've proven causation. Rollback is cheap; 40 minutes of debate during an outage isn't.</blockquote>`,
-        he: `<p>באמצע תקלה <em>הכל</em> נראה אשם: ה-CPU עלה, ה-GC עלה, ל-DB יש יותר חיבורים, ה-cache hit rate ירד. רוב אלה <strong>תוצאות</strong>, לא סיבות. כש-requests מאטים, יותר מהם נמצאים באוויר במקביל ← יותר threads ← יותר זיכרון ← יותר GC ← יותר CPU. הגרפים זזים ביחד כי יש להם סיבת שורש אחת משותפת.</p>
-<p>איך לא לרדוף אחרי רוחות:</p>
+<blockquote>⚠️ Production tip: mitigate first, explain later. If the graphs line up with a deploy, roll back <em>before</em> you've proven causation. A rollback is cheap, and 40 minutes of debate during an outage are not.</blockquote>`,
+        he: `<p>בתקלה אמיתית רק לעיתים רחוקות רואים דפוס אחד נקי. <em>הכל</em> נראה אשם: ה-CPU עלה, ה-GC עלה, ל-DB יש יותר חיבורים, ה-cache hit rate ירד. רוב אלה הם <strong>תוצאות</strong>, לא סיבות.</p>
+<p>וזו הסיבה. כש-requests מאטים, יותר מהם נמצאים באוויר במקביל ← יותר threads ← יותר זיכרון ← יותר GC ← יותר CPU. הגרפים זזים ביחד כי יש להם סיבת שורש אחת משותפת, וגרף ה-CPU נמצא בסוף השרשרת ולא בתחילתה.</p>
+<p>ארבע שאלות שומרות עליך מלרדוף אחרי רוחות:</p>
 <ul>
 <li><strong>מה זז ראשון?</strong> עושים zoom לדקה שבה זה התחיל. השינוי המוקדם ביותר בדרך כלל קרוב יותר לסיבה.</li>
-<li><strong>מה השתנה?</strong> Deploys, קונפיג, feature flags, תמהיל traffic, דף הסטטוס של dependency.</li>
-<li><strong>זה בכל מקום או בפרוסה אחת?</strong> AZ אחד, גרסה אחת, tenant אחד ← מפצלים לפי label.</li>
-<li><strong>בודקים את ההשערה</strong>: rollback, הסטת traffic, כיבוי ה-flag. אם הסימפטום נעלם – מצאת; אם לא – ממשיכים לחפש.</li>
+<li><strong>מה השתנה?</strong> Deploys, קונפיג, feature flags, תמהיל ה-traffic, דף הסטטוס של dependency.</li>
+<li><strong>זה בכל מקום או בפרוסה אחת?</strong> AZ אחד, גרסה אחת, tenant אחד. מפצלים לפי label כדי לגלות.</li>
+<li><strong>ההשערה מחזיקה?</strong> עושים rollback, מסיטים traffic, מכבים את ה-flag. אם הסימפטום נעלם, מצאת. אם לא, ממשיכים לחפש.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: קודם mitigation, אחר כך הסברים. אם הגרפים מתיישרים עם deploy, עושים rollback <em>לפני</em> שהוכחת סיבתיות. Rollback זה זול; 40 דקות של ויכוח באמצע השבתה – לא.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: קודם mitigation, אחר כך הסברים. אם הגרפים מתיישרים עם deploy, עושים rollback <em>לפני</em> שהוכחת סיבתיות. Rollback הוא זול, ו-40 דקות של ויכוח באמצע השבתה הן לא.</blockquote>`
       }
     },
     {
-      h: { en: "Anti-patterns: the dashboard of dashboards", he: "Anti-patterns: הדשבורד של הדשבורדים" },
+      h: { en: "How a good dashboard goes bad", he: "איך דשבורד טוב מתקלקל" },
       body: {
-        en: `<ul>
-<li><strong>The wall of 80 panels</strong>: every metric anyone ever wanted, no hierarchy. It loads slowly, hammers Prometheus, and nobody knows where to look. Split into an overview + drill-down dashboards linked by data links.</li>
-<li><strong>Dashboard sprawl</strong>: 600 dashboards, 400 untouched for a year, five named "checkout-new-FINAL-v2". Use folders, ownership tags, and delete what's unused (Grafana shows view stats).</li>
+        en: `<p>That screen with eighty panels didn't start that way. Someone added a panel after every incident, and nobody ever removed one. These are the ways it usually happens, so you can catch it early:</p>
+<ul>
+<li><strong>The wall of 80 panels</strong>: every metric anyone ever wanted, with no hierarchy. It loads slowly, hammers Prometheus, and nobody knows where to look. Split it into one overview and drill-down dashboards, connected by data links.</li>
+<li><strong>Dashboard sprawl</strong>: 600 dashboards, 400 untouched for a year, five of them named "checkout-new-FINAL-v2". Use folders and ownership tags, and delete what's unused (Grafana shows view stats).</li>
 <li><strong>Averages everywhere</strong>: "avg latency" and "avg CPU" across the fleet hide the one sick pod. Show percentiles and <code>topk</code>/<code>max</code>.</li>
-<li><strong>Vanity metrics</strong>: total registered users, uptime counters — feel good, don't help in incidents.</li>
-<li><strong>Staring as monitoring</strong>: a TV dashboard is not an alert. If something matters, alert on it; dashboards are for diagnosis.</li>
-<li><strong>Hand-crafted snowflakes</strong>: edited in the UI, never saved to git, lost when the Grafana pod's disk is gone.</li>
+<li><strong>Vanity metrics</strong>: total registered users, uptime counters. They feel good and don't help in an incident.</li>
+<li><strong>Staring as monitoring</strong>: a dashboard on a TV is not an alert. If something matters, alert on it. Dashboards are for diagnosis.</li>
+<li><strong>Hand-crafted snowflakes</strong>: edited in the UI, never saved to git, lost on the day the disk of the Grafana pod is gone.</li>
 </ul>
-<blockquote>💡 Real world: the best on-call teams have ~3 dashboards they actually use: a global service overview (one row per service, red/green), a per-service RED template, and a per-cluster USE view. Everything else is a drill-down.</blockquote>`,
-        he: `<ul>
-<li><strong>קיר של 80 פאנלים</strong>: כל metric שמישהו אי פעם רצה, בלי היררכיה. נטען לאט, מפציץ את Prometheus, ואף אחד לא יודע לאן להסתכל. מפצלים לסקירה כללית + דשבורדי drill-down שמקושרים ב-data links.</li>
-<li><strong>Dashboard sprawl</strong>: 600 דשבורדים, 400 לא נפתחו שנה, חמישה בשם "checkout-new-FINAL-v2". משתמשים בתיקיות, תגיות בעלות, ומוחקים מה שלא בשימוש (Grafana מציג סטטיסטיקות צפייה).</li>
-<li><strong>ממוצעים בכל מקום</strong>: "avg latency" ו-"avg CPU" על כל הצי מסתירים את הפוד החולה האחד. מציגים אחוזונים ו-<code>topk</code>/<code>max</code>.</li>
-<li><strong>Vanity metrics</strong>: סך המשתמשים הרשומים, מוני uptime – מרגיש טוב, לא עוזר בתקלה.</li>
-<li><strong>בהייה במקום ניטור</strong>: דשבורד על מסך טלוויזיה הוא לא alert. אם משהו חשוב – עושים עליו alert; דשבורדים הם לאבחון.</li>
-<li><strong>פתיתי שלג בעבודת יד</strong>: נערכו ב-UI, לא נשמרו ב-git, ונעלמו ביום שהדיסק של הפוד של Grafana הלך.</li>
+<blockquote>💡 Real world: the best on-call teams have ~3 dashboards they actually use: a global service overview (one row per service, red or green), a RED template per service, and a USE view per cluster. Everything else is a drill-down.</blockquote>
+<p>Go back to that call and to the question "are users OK?". With an SLO panel in the first row, the newest person on the team can answer it before anyone else has finished scrolling. Try it on your own main dashboard: open it, count to five, and say out loud whether the service is healthy.</p>
+<p>If the first row is missing, start with <a href="#/lesson/rel-sli-slo-sla">SLI vs SLO vs SLA</a>. And to stop depending on someone looking at the screen, continue to <a href="#/lesson/obs-alerting">Alerting Without Burning Out</a>.</p>`,
+        he: `<p>המסך עם שמונים הפאנלים לא נולד ככה. מישהו הוסיף פאנל אחרי כל תקלה, ואף אחד לא הסיר אף פעם. אלה הדרכים שבהן זה קורה בדרך כלל, כדי שתוכל לתפוס את זה מוקדם:</p>
+<ul>
+<li><strong>קיר של 80 פאנלים</strong>: כל metric שמישהו אי פעם רצה, בלי היררכיה. הוא נטען לאט, מפציץ את Prometheus, ואף אחד לא יודע לאן להסתכל. מפצלים לסקירה כללית אחת ולדשבורדי drill-down, שמחוברים ב-data links.</li>
+<li><strong>Dashboard sprawl</strong>: 600 דשבורדים, 400 מהם לא נפתחו שנה, חמישה בשם "checkout-new-FINAL-v2". משתמשים בתיקיות ובתגיות בעלות, ומוחקים מה שלא בשימוש (Grafana מציג סטטיסטיקות צפייה).</li>
+<li><strong>ממוצעים בכל מקום</strong>: "avg latency" ו-"avg CPU" על כל הצי מסתירים את ה-Pod החולה האחד. מציגים אחוזונים ו-<code>topk</code>/<code>max</code>.</li>
+<li><strong>Vanity metrics</strong>: סך המשתמשים הרשומים, מוני uptime. הם נותנים הרגשה טובה ולא עוזרים בתקלה.</li>
+<li><strong>בהייה במקום ניטור</strong>: דשבורד על מסך טלוויזיה הוא לא alert. אם משהו חשוב, עושים עליו alert. דשבורדים הם לאבחון.</li>
+<li><strong>פתיתי שלג בעבודת יד</strong>: נערכו ב-UI, לא נשמרו ב-git, ונעלמו ביום שהדיסק של ה-Pod של Grafana הלך.</li>
 </ul>
-<blockquote>💡 מהשטח: לצוותי on-call הכי טובים יש ~3 דשבורדים שהם באמת משתמשים בהם: סקירה גלובלית של שירותים (שורה לכל שירות, אדום/ירוק), תבנית RED לכל שירות, ותצוגת USE לכל cluster. כל השאר זה drill-down.</blockquote>`
+<blockquote>💡 מהשטח: לצוותי on-call הכי טובים יש ~3 דשבורדים שהם באמת משתמשים בהם: סקירה גלובלית של שירותים (שורה לכל שירות, אדום או ירוק), תבנית RED לכל שירות, ותצוגת USE לכל cluster. כל השאר זה drill-down.</blockquote>
+<p>חזור לשיחה ההיא ולשאלה "למשתמשים טוב?". עם פאנל SLO בשורה הראשונה, האדם הכי חדש בצוות עונה עליה לפני שכל השאר סיימו לגלול. נסה את זה על הדשבורד הראשי שלך: פתח אותו, ספור עד חמש, ואמור בקול אם השירות בריא.</p>
+<p>אם השורה הראשונה חסרה, התחל מהשיעור על <a href="#/lesson/rel-sli-slo-sla">SLI, SLO ו-SLA</a>. וכדי לא להיות תלוי במישהו שמסתכל על המסך, המשך אל <a href="#/lesson/obs-alerting">alerting בלי לשרוף את הצוות</a>.</p>`
       }
     }
   ],

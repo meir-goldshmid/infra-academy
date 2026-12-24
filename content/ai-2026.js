@@ -696,12 +696,12 @@ Budget on 4x H100-80GB, TP=4, 70B FP16:
 </table>
 <p><strong>Speculative decoding</strong>: a cheap drafter (small model, EAGLE heads, or n-gram lookup) proposes k tokens; the big model verifies them in one forward pass and keeps the accepted prefix. Output distribution is unchanged. 1.5-3x lower TPOT at low batch sizes; gains shrink at high concurrency because the GPU is already busy.</p>
 <p><strong>Parallelism</strong>: <em>tensor parallel</em> splits every layer across GPUs, needs fast NVLink, so keep it inside one node (TP=2/4/8). <em>Pipeline parallel</em> puts different layers on different nodes; tolerant of slower links but adds bubbles. <em>Expert parallel</em> spreads MoE experts across GPUs. <em>Data parallel</em> = more replicas. Rule: smallest TP that fits weights + enough KV, then scale out with replicas.</p>
-<pre>vllm serve meta-llama/Llama-3.1-70B-Instruct \
-  --tensor-parallel-size 4 \
-  --quantization fp8 --kv-cache-dtype fp8 \
-  --max-model-len 16384 \
-  --gpu-memory-utilization 0.90 \
-  --enable-prefix-caching \
+<pre>vllm serve meta-llama/Llama-3.1-70B-Instruct \\
+  --tensor-parallel-size 4 \\
+  --quantization fp8 --kv-cache-dtype fp8 \\
+  --max-model-len 16384 \\
+  --gpu-memory-utilization 0.90 \\
+  --enable-prefix-caching \\
   --max-num-seqs 128</pre>`,
         he: `<table>
 <tr><th>מנוע</th><th>חוזקות</th></tr>
@@ -719,12 +719,12 @@ Budget on 4x H100-80GB, TP=4, 70B FP16:
 </table>
 <p><strong>Speculative decoding</strong>: drafter זול (מודל קטן, EAGLE heads או n-gram lookup) מציע k tokens; המודל הגדול מאמת אותם ב-forward pass אחד ושומר את ה-prefix שהתקבל. התפלגות הפלט לא משתנה. TPOT נמוך פי 1.5-3 ב-batch קטן; הרווח מצטמק ב-concurrency גבוה כי ה-GPU כבר עסוק.</p>
 <p><strong>Parallelism</strong>: <em>tensor parallel</em> מפצל כל שכבה בין GPUs וצריך NVLink מהיר, אז שומרים אותו בתוך node אחד (TP=2/4/8). <em>Pipeline parallel</em> שם שכבות שונות על nodes שונים; סובלני לקישורים איטיים יותר אבל מוסיף bubbles. <em>Expert parallel</em> מפזר את ה-experts של MoE בין GPUs. <em>Data parallel</em> = עוד replicas. הכלל: ה-TP הכי קטן שמכניס weights + מספיק KV, ואז scale out עם replicas.</p>
-<pre>vllm serve meta-llama/Llama-3.1-70B-Instruct \
-  --tensor-parallel-size 4 \
-  --quantization fp8 --kv-cache-dtype fp8 \
-  --max-model-len 16384 \
-  --gpu-memory-utilization 0.90 \
-  --enable-prefix-caching \
+<pre>vllm serve meta-llama/Llama-3.1-70B-Instruct \\
+  --tensor-parallel-size 4 \\
+  --quantization fp8 --kv-cache-dtype fp8 \\
+  --max-model-len 16384 \\
+  --gpu-memory-utilization 0.90 \\
+  --enable-prefix-caching \\
   --max-num-seqs 128</pre>`
       }
     },
@@ -1347,8 +1347,8 @@ router_settings:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY</pre>
 <pre># a virtual key for one team: model allow-list + monthly budget
-curl -s http://litellm:4000/key/generate \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
+curl -s http://litellm:4000/key/generate \\
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \\
   -d '{"key_alias":"support-bot-prod","models":["chat-small","chat-large"],
        "max_budget":3000,"budget_duration":"30d","tpm_limit":500000}'</pre>`,
         he: `<p>ברגע שיותר מצוות אחד קורא ל-LLMs, שמים gateway בין האפליקציות לספקים (LiteLLM proxy, Envoy AI Gateway, Kong AI Gateway, Cloudflare AI Gateway, Portkey, או ה-model gateway של הענן שלך). האפליקציות מקבלות virtual key ושם מודל לוגי; ה-gateway אחראי על כל השאר:</p>
@@ -1382,8 +1382,8 @@ router_settings:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY</pre>
 <pre># a virtual key for one team: model allow-list + monthly budget
-curl -s http://litellm:4000/key/generate \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
+curl -s http://litellm:4000/key/generate \\
+  -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \\
   -d '{"key_alias":"support-bot-prod","models":["chat-small","chat-large"],
        "max_budget":3000,"budget_duration":"30d","tpm_limit":500000}'</pre>`
       }

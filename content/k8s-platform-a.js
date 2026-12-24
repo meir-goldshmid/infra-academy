@@ -868,7 +868,7 @@ Conditions:
 <li><strong>Recreate</strong> — evicts Pods whose requests drift far from the recommendation (respecting PDBs). The old <code>Auto</code> value behaves like this and is being deprecated.</li>
 <li><strong>InPlaceOrRecreate</strong> — newer VPA versions resize running Pods in place using the Kubernetes <strong>in-place Pod resize</strong> feature (beta and on by default in 1.33, GA in 1.35), falling back to eviction when the node has no room.</li>
 </ul>
-<pre>kubectl patch pod api-7d9f-xk2p --subresource resize --patch \
+<pre>kubectl patch pod api-7d9f-xk2p --subresource resize --patch \\
   '{"spec":{"containers":[{"name":"api","resources":{"requests":{"cpu":"800m"},"limits":{"cpu":"1500m"}}}]}}'
 # container spec: resizePolicy: [{resourceName: memory, restartPolicy: RestartContainer}]</pre>
 <p><strong>Never run VPA (Recreate/InPlace) and HPA on the same CPU or memory metric.</strong> HPA target is a % of requests; VPA changes requests. VPA raises requests → utilization % drops → HPA removes Pods → each Pod is busier → VPA raises again. They chase each other. Safe combos: HPA on RPS/queue lag + VPA on CPU/memory; or VPA in <code>Off</code> mode feeding recommendations to humans.</p>
@@ -880,7 +880,7 @@ Conditions:
 <li><strong>Recreate</strong> – עושה evict ל-Pods שה-requests שלהם רחוקים מההמלצה (ומכבד PDBs). הערך הישן <code>Auto</code> מתנהג כמוהו ונמצא בתהליך deprecation.</li>
 <li><strong>InPlaceOrRecreate</strong> – גרסאות VPA חדשות משנות גודל ל-Pods שרצים בלי restart, בעזרת הפיצ'ר <strong>in-place Pod resize</strong> של Kubernetes (beta ופעיל כברירת מחדל ב-1.33, GA ב-1.35), ונופלות חזרה ל-eviction אם אין מקום ב-node.</li>
 </ul>
-<pre>kubectl patch pod api-7d9f-xk2p --subresource resize --patch \
+<pre>kubectl patch pod api-7d9f-xk2p --subresource resize --patch \\
   '{"spec":{"containers":[{"name":"api","resources":{"requests":{"cpu":"800m"},"limits":{"cpu":"1500m"}}}]}}'
 # container spec: resizePolicy: [{resourceName: memory, restartPolicy: RestartContainer}]</pre>
 <p><strong>אף פעם לא מריצים VPA (Recreate/InPlace) ו-HPA על אותו metric של CPU או memory.</strong> ה-target של HPA הוא אחוז מה-requests, ו-VPA משנה את ה-requests. VPA מעלה requests ← אחוז ה-utilization יורד ← HPA מוריד Pods ← כל Pod עמוס יותר ← VPA מעלה שוב. הם רודפים אחד אחרי השני. שילובים בטוחים: HPA לפי RPS/queue lag ו-VPA על CPU/memory, או VPA במצב <code>Off</code> שמזין המלצות לבני אדם.</p>
@@ -1171,11 +1171,11 @@ spec:
 <li><code>--set</code>, <code>--set-string</code>, <code>--set-file</code>, <code>--set-json</code> — highest</li>
 </ol>
 <p>Maps are deep-merged; <strong>lists are replaced</strong>, never merged. Setting a key to <code>null</code> deletes a default.</p>
-<pre>helm upgrade --install payments ./payments \
-  -n payments --create-namespace \
-  -f values/base.yaml -f values/prod.yaml \
-  --set image.tag=3.8.1 \
-  --atomic --wait --timeout 10m \
+<pre>helm upgrade --install payments ./payments \\
+  -n payments --create-namespace \\
+  -f values/base.yaml -f values/prod.yaml \\
+  --set image.tag=3.8.1 \\
+  --atomic --wait --timeout 10m \\
   --history-max 20
 
 helm history payments -n payments
@@ -1199,11 +1199,11 @@ helm uninstall payments -n payments --keep-history</pre>
 <li><code>--set</code>, <code>--set-string</code>, <code>--set-file</code>, <code>--set-json</code> – הכי גבוה</li>
 </ol>
 <p>Maps מתמזגים לעומק, אבל <strong>lists מוחלפים</strong>, אף פעם לא ממוזגים. אם שמים <code>null</code> על key – מוחקים את ה-default.</p>
-<pre>helm upgrade --install payments ./payments \
-  -n payments --create-namespace \
-  -f values/base.yaml -f values/prod.yaml \
-  --set image.tag=3.8.1 \
-  --atomic --wait --timeout 10m \
+<pre>helm upgrade --install payments ./payments \\
+  -n payments --create-namespace \\
+  -f values/base.yaml -f values/prod.yaml \\
+  --set image.tag=3.8.1 \\
+  --atomic --wait --timeout 10m \\
   --history-max 20
 
 helm history payments -n payments
@@ -2207,7 +2207,7 @@ Cluster efficiency = used / provisioned = 30/160 ≈ 19%   (typical industry ran
 </ul>
 <pre># OpenCost API: cost per namespace for the last 7 days
 kubectl port-forward -n opencost svc/opencost 9003:9003 &amp;
-curl -s "http://localhost:9003/allocation/compute?window=7d&amp;aggregate=namespace&amp;accumulate=true" \
+curl -s "http://localhost:9003/allocation/compute?window=7d&amp;aggregate=namespace&amp;accumulate=true" \\
   | jq '.data[0] | to_entries[] | {ns: .key, cost: .value.totalCost, cpuEff: .value.cpuEfficiency}'</pre>
 <p><strong>Showback</strong> (report cost per team) comes before <strong>chargeback</strong> (bill it to their budget). Both depend on consistent labels: enforce <code>team</code>, <code>app</code>, <code>env</code>, <code>cost-center</code> on every workload with an admission policy (Kyverno/Gatekeeper/ValidatingAdmissionPolicy), and aggregate by label in OpenCost.</p>
 <blockquote>⚠️ Production tip: shared costs (system namespaces, monitoring, ingress, idle) can be 20-30% of the bill. Decide upfront how to split them — proportional to requests is the most defensible — or teams will argue about the report instead of reducing their spend.</blockquote>`,
@@ -2219,7 +2219,7 @@ curl -s "http://localhost:9003/allocation/compute?window=7d&amp;aggregate=namesp
 </ul>
 <pre># OpenCost API: cost per namespace for the last 7 days
 kubectl port-forward -n opencost svc/opencost 9003:9003 &amp;
-curl -s "http://localhost:9003/allocation/compute?window=7d&amp;aggregate=namespace&amp;accumulate=true" \
+curl -s "http://localhost:9003/allocation/compute?window=7d&amp;aggregate=namespace&amp;accumulate=true" \\
   | jq '.data[0] | to_entries[] | {ns: .key, cost: .value.totalCost, cpuEff: .value.cpuEfficiency}'</pre>
 <p><strong>Showback</strong> (לדווח עלות לכל צוות) בא לפני <strong>chargeback</strong> (לחייב את התקציב שלהם). שניהם תלויים ב-labels עקביים: אוכפים <code>team</code>, <code>app</code>, <code>env</code>, <code>cost-center</code> על כל workload עם admission policy (Kyverno/Gatekeeper/ValidatingAdmissionPolicy), ומקבצים לפי label ב-OpenCost.</p>
 <blockquote>⚠️ טיפ לפרודקשן: עלויות משותפות (namespaces של מערכת, monitoring, ingress, idle) יכולות להיות 20-30% מהחשבון. מחליטים מראש איך מחלקים אותן – באופן יחסי ל-requests זה הכי קל להגן עליו – אחרת הצוותים יתווכחו על הדוח במקום להוריד הוצאות.</blockquote>`

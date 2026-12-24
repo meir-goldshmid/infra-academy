@@ -9,11 +9,15 @@ INFRA.lessons.push({
   order: 1,
   icon: "🗂️",
   level: 1,
-  minutes: 11,
+  minutes: 16,
   title: { en: "Files & navigation: where everything lives", he: "קבצים וניווט: איפה כל דבר גר" },
   tldr: {
     en: "Linux is one big tree starting at /, and almost everything in it — disks, processes, sockets — is a file you can ls, cat and find.",
     he: "Linux זה עץ אחד גדול שמתחיל ב-/, וכמעט כל דבר בו — דיסקים, תהליכים, sockets — הוא קובץ שאפשר לעשות לו ls, cat ו-find."
+  },
+  intro: {
+    en: `<p>You've just been given SSH access to a server that nobody documented. The person who built it has left, the site it runs is misbehaving, and all you have is a prompt with a blinking cursor. Where is the configuration? Where are the logs? What is eating the disk?</p><p>The good news is that Linux servers are a lot more alike than they look. Things have fixed places, and once you know the map, a stranger's machine stops being strange. In this lesson we'll walk through that map, move around it, learn to copy and delete without causing a disaster, and finish by looking inside a running process using nothing but <code>cat</code> and <code>ls</code>.</p>`,
+    he: `<p>קיבלת עכשיו גישת SSH לשרת שאף אחד לא תיעד. מי שבנה אותו כבר עזב, האתר שרץ עליו מתנהג מוזר, וכל מה שיש לך זה prompt עם סמן מהבהב. איפה הקונפיגורציה? איפה הלוגים? ומה אוכל את הדיסק?</p><p>החדשות הטובות הן ששרתי Linux דומים זה לזה הרבה יותר ממה שנראה בהתחלה. לדברים יש מקומות קבועים, וברגע שמכירים את המפה, גם מכונה של מישהו אחר מפסיקה להיות זרה. בשיעור הזה נעבור על המפה, נסתובב בה, נלמד להעתיק ולמחוק בלי לגרום לאסון, ובסוף נציץ לתוך תהליך רץ בעזרת <code>cat</code> ו-<code>ls</code> בלבד.</p>`
   },
   analogy: {
     en: "The Linux filesystem is a well-run hotel. /etc is the front desk with all the rules and configs, /var/log is the security camera archive, /home are the guest rooms, /tmp is the lobby where anything left overnight gets thrown out, and /proc is a magic window that shows you live what every guest is doing right now — it's not really stored anywhere, the hotel just narrates it on demand.",
@@ -21,9 +25,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The map: Filesystem Hierarchy in 60 seconds", he: "המפה: ה-Filesystem Hierarchy ב-60 שניות" },
+      h: { en: "A map you can learn in 60 seconds", he: "מפה שלומדים ב-60 שניות" },
       body: {
-        en: `<p>There are no drive letters. Everything hangs off <code>/</code>. The directories you will actually touch on-call:</p>
+        en: `<p>If you come from Windows, the first surprise is that there are no drive letters. There is one tree, and everything hangs off its root, <code>/</code>. A second disk doesn't become <code>D:</code>, it shows up as a directory somewhere inside the same tree.</p>
+<p>The layout of that tree is a convention called the <strong>Filesystem Hierarchy</strong>, and distributions follow it closely. You don't need all of it. These are the directories you'll actually touch when you're on-call:</p>
 <table>
 <tr><th>Path</th><th>What lives there</th></tr>
 <tr><td><code>/etc</code></td><td>System-wide config: <code>nginx/</code>, <code>ssh/sshd_config</code>, <code>fstab</code>, <code>hosts</code></td></tr>
@@ -36,8 +41,11 @@ INFRA.lessons.push({
 <tr><td><code>/usr/bin</code>, <code>/usr/local/bin</code></td><td>Binaries; <code>/usr/local</code> = installed by you, not the package manager</td></tr>
 <tr><td><code>/dev</code></td><td>Devices: <code>/dev/sda</code>, <code>/dev/null</code>, <code>/dev/urandom</code></td></tr>
 </table>
-<blockquote>💡 Real world: "Where's the config?" → <code>/etc</code>. "Why did it crash?" → <code>/var/log</code> or <code>journalctl</code>. "Why is the disk full?" → usually <code>/var/lib/docker</code> or <code>/var/log</code>. Those three answers cover most of your first year on-call.</blockquote>`,
-        he: `<p>אין אותיות כונן. הכל תלוי על <code>/</code>. התיקיות שבאמת תיגע בהן ב-on-call:</p>
+<p>Two rows deserve a second look. <code>/proc</code> and <code>/sys</code> look like ordinary directories, but nothing in them is stored on disk: the kernel makes up their content at the moment you read it. And <code>/var/lib</code> is where applications keep their state, which is why it so often turns out to be the thing that filled the disk.</p>
+<blockquote>💡 Real world: back to our undocumented server. "Where's the config?" is <code>/etc</code>. "Why did it crash?" is <code>/var/log</code> or <code>journalctl</code>. "Why is the disk full?" is usually <code>/var/lib/docker</code> or <code>/var/log</code>. Those three answers cover most of your first year on-call.</blockquote>
+<p>So we know where to look. Now let's get there.</p>`,
+        he: `<p>אם אתה מגיע מ-Windows, ההפתעה הראשונה היא שאין אותיות כונן. יש עץ אחד, והכול תלוי על השורש שלו, <code>/</code>. דיסק שני לא הופך ל-<code>D:</code>, אלא מופיע כתיקייה במקום כלשהו באותו עץ.</p>
+<p>המבנה של העץ הוא מוסכמה שנקראת <strong>Filesystem Hierarchy</strong>, וההפצות השונות נצמדות אליה. לא צריך להכיר את כולה. אלה התיקיות שבאמת תיגע בהן ב-on-call:</p>
 <table>
 <tr><th>נתיב</th><th>מה יש שם</th></tr>
 <tr><td><code>/etc</code></td><td>קונפיגורציה של המערכת: <code>nginx/</code>, <code>ssh/sshd_config</code>, <code>fstab</code>, <code>hosts</code></td></tr>
@@ -50,13 +58,16 @@ INFRA.lessons.push({
 <tr><td><code>/usr/bin</code>, <code>/usr/local/bin</code></td><td>בינאריים; <code>/usr/local</code> = מה שאתה התקנת, לא ה-package manager</td></tr>
 <tr><td><code>/dev</code></td><td>התקנים: <code>/dev/sda</code>, <code>/dev/null</code>, <code>/dev/urandom</code></td></tr>
 </table>
-<blockquote>💡 מהשטח: "איפה הקונפיג?" ← <code>/etc</code>. "למה זה קרס?" ← <code>/var/log</code> או <code>journalctl</code>. "למה הדיסק מלא?" ← בדרך כלל <code>/var/lib/docker</code> או <code>/var/log</code>. שלוש התשובות האלה מכסות את רוב השנה הראשונה שלך ב-on-call.</blockquote>`
+<p>שתי שורות שוות מבט נוסף. <code>/proc</code> ו-<code>/sys</code> נראות כמו תיקיות רגילות, אבל שום דבר בהן לא שמור על הדיסק: ה-kernel ממציא את התוכן שלהן ברגע שאתה קורא. ו-<code>/var/lib</code> היא המקום שבו אפליקציות שומרות את ה-state שלהן, ולכן פעמים רבות מתברר שהיא זו שמילאה את הדיסק.</p>
+<blockquote>💡 מהשטח: נחזור לשרת הלא מתועד. "איפה הקונפיג?" ב-<code>/etc</code>. "למה זה קרס?" ב-<code>/var/log</code> או ב-<code>journalctl</code>. "למה הדיסק מלא?" בדרך כלל בגלל <code>/var/lib/docker</code> או <code>/var/log</code>. שלוש התשובות האלה מכסות את רוב השנה הראשונה שלך ב-on-call.</blockquote>
+<p>אז אנחנו יודעים איפה לחפש. עכשיו צריך להגיע לשם.</p>`
       }
     },
     {
-      h: { en: "Moving around: pwd, cd, ls -lah", he: "להסתובב: pwd, cd, ls -lah" },
+      h: { en: "Moving around, and reading what ls tells you", he: "להסתובב, ולקרוא את מה ש-ls מספר" },
       body: {
-        en: `<p><code>pwd</code> = where am I. <code>cd -</code> jumps back to the previous dir (the most underrated shortcut), <code>cd</code> alone goes home, <code>cd ..</code> goes up. Then the command you'll type 1000 times a day:</p>
+        en: `<p><code>pwd</code> answers "where am I?", and <code>cd</code> takes you somewhere else. Three short forms save a lot of typing: <code>cd ..</code> goes up one level, <code>cd</code> alone takes you home, and <code>cd -</code> jumps back to the previous directory. That last one is the most underrated shortcut in the shell.</p>
+<p>Once you've arrived, you want to see what's there. This is the command you'll type 1000 times a day. Before reading on, try to spot the file that deserves attention:</p>
 <pre>$ ls -lah /var/log/nginx
 total 1.3G
 drwxr-xr-x  2 root     adm   4.0K Nov 12 06:25 .
@@ -64,8 +75,12 @@ drwxrwxr-x 12 root     syslog 4.0K Nov 12 00:00 ..
 -rw-r-----  1 www-data adm   1.2G Nov 12 14:03 access.log
 -rw-r-----  1 www-data adm    48M Nov 11 23:59 access.log.1
 -rw-r-----  1 www-data adm   3.1K Nov 12 13:58 error.log</pre>
-<p><code>-l</code> long format (perms, owner, group, size, mtime), <code>-a</code> include dotfiles, <code>-h</code> human sizes. Add <code>-t</code> to sort by time (newest first) and <code>-r</code> to reverse: <code>ls -lahtr</code> puts the most recently written file at the bottom, right above your prompt. <code>-S</code> sorts by size. The first char of the perms column tells the type: <code>-</code> file, <code>d</code> dir, <code>l</code> symlink, <code>c</code>/<code>b</code> device, <code>s</code> socket, <code>p</code> pipe.</p>`,
-        he: `<p><code>pwd</code> = איפה אני. <code>cd -</code> קופץ חזרה לתיקייה הקודמת (הקיצור הכי לא מוערך שיש), <code>cd</code> לבד הולך הביתה, <code>cd ..</code> עולה רמה. ואז הפקודה שתקליד 1000 פעם ביום:</p>
+<p>It's <code>access.log</code>, at 1.2G. We can see that size at a glance because of <code>-h</code>, which prints human sizes. <code>-l</code> asks for the long format (permissions, owner, group, size and the time of the last change), and <code>-a</code> includes dotfiles, the files whose name starts with a dot and which <code>ls</code> normally hides.</p>
+<p>The very first character of each line tells you what kind of thing it is. You'll mostly meet <code>-</code> for a file, <code>d</code> for a directory and <code>l</code> for a symlink. The rarer ones are <code>c</code> and <code>b</code> for devices, <code>s</code> for a socket and <code>p</code> for a pipe.</p>
+<p>Sorting is where <code>ls</code> becomes a debugging tool. <code>-S</code> sorts by size. <code>-t</code> sorts by time, newest first, and <code>-r</code> reverses the order. Put them together as <code>ls -lahtr</code> and the most recently written file lands at the bottom, right above your prompt, which is exactly where you want it when you're asking "what was just written here?".</p>
+<p>Looking is harmless. The next group of commands isn't.</p>`,
+        he: `<p>הפקודה <code>pwd</code> עונה על השאלה "איפה אני?", ו-<code>cd</code> לוקחת אותך למקום אחר. שלוש צורות קצרות חוסכות הרבה הקלדה: <code>cd ..</code> עולה רמה אחת, <code>cd</code> לבד לוקח אותך הביתה, ו-<code>cd -</code> קופץ חזרה לתיקייה הקודמת. האחרון הוא הקיצור הכי לא מוערך ב-shell.</p>
+<p>כשהגעת, אתה רוצה לראות מה יש שם. זו הפקודה שתקליד 1000 פעם ביום. לפני שאתה ממשיך לקרוא, נסה למצוא את הקובץ שדורש תשומת לב:</p>
 <pre>$ ls -lah /var/log/nginx
 total 1.3G
 drwxr-xr-x  2 root     adm   4.0K Nov 12 06:25 .
@@ -73,74 +88,101 @@ drwxrwxr-x 12 root     syslog 4.0K Nov 12 00:00 ..
 -rw-r-----  1 www-data adm   1.2G Nov 12 14:03 access.log
 -rw-r-----  1 www-data adm    48M Nov 11 23:59 access.log.1
 -rw-r-----  1 www-data adm   3.1K Nov 12 13:58 error.log</pre>
-<p><code>-l</code> פורמט ארוך (הרשאות, owner, group, גודל, mtime), <code>-a</code> כולל dotfiles, <code>-h</code> גדלים קריאים. תוסיף <code>-t</code> למיון לפי זמן (החדש ראשון) ו-<code>-r</code> להפוך: <code>ls -lahtr</code> שם את הקובץ האחרון שנכתב בתחתית, ממש מעל ה-prompt. <code>-S</code> ממיין לפי גודל. התו הראשון בעמודת ההרשאות אומר את הסוג: <code>-</code> קובץ, <code>d</code> תיקייה, <code>l</code> symlink, <code>c</code>/<code>b</code> device, <code>s</code> socket, <code>p</code> pipe.</p>`
+<p>זה <code>access.log</code>, עם 1.2G. רואים את הגודל במבט אחד בזכות <code>-h</code>, שמדפיס גדלים קריאים. הדגל <code>-l</code> מבקש פורמט ארוך (הרשאות, owner, group, גודל וזמן השינוי האחרון), ו-<code>-a</code> כולל גם dotfiles, כלומר קבצים שהשם שלהם מתחיל בנקודה ו-<code>ls</code> בדרך כלל מסתיר.</p>
+<p>התו הראשון בכל שורה אומר לך במה מדובר. לרוב תפגוש <code>-</code> לקובץ, <code>d</code> לתיקייה ו-<code>l</code> ל-symlink. הנדירים יותר הם <code>c</code> ו-<code>b</code> ל-devices, <code>s</code> ל-socket ו-<code>p</code> ל-pipe.</p>
+<p>המיון הוא מה שהופך את <code>ls</code> לכלי דיבאג. הדגל <code>-S</code> ממיין לפי גודל. <code>-t</code> ממיין לפי זמן, מהחדש לישן, ו-<code>-r</code> הופך את הסדר. חבר אותם יחד ל-<code>ls -lahtr</code>, והקובץ האחרון שנכתב ינחת בתחתית, ממש מעל ה-prompt. זה בדיוק המקום שבו תרצה אותו כשאתה שואל "מה נכתב כאן עכשיו?".</p>
+<p>להסתכל זה לא מזיק. קבוצת הפקודות הבאה כבר יכולה להזיק.</p>`
       }
     },
     {
-      h: { en: "cp, mv, rm -r — and the rm -rf horror stories", he: "cp, mv, rm -r — וסיפורי האימה של rm -rf" },
+      h: { en: "Copy, move, delete, and why rm has such a reputation", he: "להעתיק, להעביר, למחוק, ולמה ל-rm יש שם כזה" },
       body: {
-        en: `<p><code>cp -a src/ dst/</code> copies recursively <em>preserving</em> perms, owners and timestamps (prefer it over <code>-r</code> for backups). <code>mv</code> is a rename within the same filesystem (instant) and a copy+delete across filesystems (slow). <code>rm -r dir</code> deletes recursively; <code>-f</code> silences prompts and errors. There is <strong>no trash can</strong>.</p>
+        en: `<p>Before you change a config file on a server you don't know, copy it. Watch how these three lines handle a backup, a rename and a careful delete:</p>
 <pre>$ cp -a /etc/nginx /etc/nginx.bak-$(date +%F)
 $ mv app.log app.log.old
 $ rm -ri ./build        # -i: ask before each delete</pre>
-<p>The classic disaster is an empty variable: <code>rm -rf "$BUILD_DIR/"*</code> with <code>BUILD_DIR</code> unset becomes <code>rm -rf /*</code>. Steam's Linux client shipped exactly this bug in 2015 and wiped users' home dirs. GitLab lost 300GB of production DB in 2017 when an engineer ran <code>rm -rf</code> on the wrong server.</p>
-<blockquote>⚠️ Production tip: before any <code>rm -rf</code>, run the same path with <code>ls</code> first. In scripts use <code>set -u</code> and <code>rm -rf "\${DIR:?DIR is empty}"/</code> — bash aborts if DIR is unset. And always check your hostname in the prompt.</blockquote>`,
-        he: `<p><code>cp -a src/ dst/</code> מעתיק רקורסיבית <em>ושומר</em> הרשאות, owners ו-timestamps (עדיף על <code>-r</code> כשעושים גיבוי). <code>mv</code> בתוך אותו filesystem זה rename (מיידי), ובין filesystems זה העתקה + מחיקה (איטי). <code>rm -r dir</code> מוחק רקורסיבית; <code>-f</code> משתיק שאלות ושגיאות. <strong>אין סל מחזור</strong>.</p>
+<p>The first line uses <code>cp -a src/ dst/</code> rather than <code>cp -r</code>. Both copy a whole directory, but <code>-a</code> also <em>preserves</em> permissions, owners and timestamps, so the backup can really replace the original. The <code>$(date +%F)</code> part adds today's date to the name.</p>
+<p><code>mv</code> behaves in two ways. Inside one filesystem it's only a rename, so it's instant even for a huge file. Between two filesystems it has to copy the data and then delete the original, and that is slow.</p>
+<p>Then there's <code>rm -r dir</code>, which deletes a directory with everything in it. Adding <code>-f</code> silences the questions and the errors. There is <strong>no trash can</strong>.</p>
+<p>The classic disaster doesn't even need a typo, only an empty variable. The line <code>rm -rf "$BUILD_DIR/"*</code> looks reasonable. If <code>BUILD_DIR</code> was never set, what the shell actually runs is <code>rm -rf /*</code>. Steam's Linux client shipped exactly this bug in 2015 and wiped users' home directories. And in 2017 a GitLab engineer ran <code>rm -rf</code> on the wrong server, and 300GB of the production database were gone.</p>
+<blockquote>⚠️ Production tip: before any <code>rm -rf</code>, run <code>ls</code> on the same path and look at what comes back. In scripts, use <code>set -u</code> and write <code>rm -rf "\${DIR:?DIR is empty}"/</code>, so bash aborts when DIR is empty. And always check the hostname in your prompt.</blockquote>
+<p>All of this assumes you know which file you want. What if you don't?</p>`,
+        he: `<p>לפני שמשנים קובץ קונפיג בשרת שלא מכירים, מעתיקים אותו. שים לב איך שלוש השורות האלה עושות גיבוי, שינוי שם ומחיקה זהירה:</p>
 <pre>$ cp -a /etc/nginx /etc/nginx.bak-$(date +%F)
 $ mv app.log app.log.old
 $ rm -ri ./build        # -i: ask before each delete</pre>
-<p>האסון הקלאסי הוא משתנה ריק: <code>rm -rf "$BUILD_DIR/"*</code> כש-<code>BUILD_DIR</code> לא מוגדר הופך ל-<code>rm -rf /*</code>. ה-client של Steam ללינוקס שוחרר עם הבאג הזה בדיוק ב-2015 ומחק למשתמשים את ה-home. ב-GitLab ב-2017 מהנדס הריץ <code>rm -rf</code> על השרת הלא נכון ו-300GB של DB בפרודקשן הלכו.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לפני כל <code>rm -rf</code>, תריץ קודם <code>ls</code> על אותו נתיב. בסקריפטים תשתמש ב-<code>set -u</code> וב-<code>rm -rf "\${DIR:?DIR is empty}"/</code> — bash יעצור אם DIR ריק. ותמיד תסתכל על ה-hostname ב-prompt.</blockquote>`
+<p>השורה הראשונה משתמשת ב-<code>cp -a src/ dst/</code> ולא ב-<code>cp -r</code>. שתיהן מעתיקות תיקייה שלמה, אבל <code>-a</code> גם <em>שומר</em> הרשאות, owners ו-timestamps, ולכן הגיבוי באמת יכול להחליף את המקור. החלק <code>$(date +%F)</code> מוסיף לשם את התאריך של היום.</p>
+<p>הפקודה <code>mv</code> מתנהגת בשתי דרכים. בתוך אותו filesystem היא רק משנה שם, ולכן היא מיידית גם לקובץ ענק. בין שני filesystems היא חייבת להעתיק את הנתונים ואז למחוק את המקור, וזה איטי.</p>
+<p>ויש את <code>rm -r dir</code>, שמוחק תיקייה עם כל מה שבתוכה. הדגל <code>-f</code> משתיק את השאלות ואת השגיאות. <strong>אין סל מחזור</strong>.</p>
+<p>האסון הקלאסי אפילו לא צריך טעות הקלדה, מספיק משתנה ריק. השורה <code>rm -rf "$BUILD_DIR/"*</code> נראית הגיונית. אבל אם <code>BUILD_DIR</code> לא הוגדר, מה שה-shell מריץ בפועל הוא <code>rm -rf /*</code>. ה-client של Steam ל-Linux שוחרר ב-2015 עם הבאג הזה בדיוק, ומחק למשתמשים את תיקיית הבית. וב-2017 מהנדס ב-GitLab הריץ <code>rm -rf</code> על השרת הלא נכון, ו-300GB של ה-database בפרודקשן נעלמו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לפני כל <code>rm -rf</code>, הרץ <code>ls</code> על אותו נתיב והסתכל מה חוזר. בסקריפטים השתמש ב-<code>set -u</code> וכתוב <code>rm -rf "\${DIR:?DIR is empty}"/</code>, וכך bash יעצור כש-DIR ריק. ותמיד בדוק מה ה-hostname שמופיע ב-prompt.</blockquote>
+<p>כל זה מניח שאתה יודע איזה קובץ אתה מחפש. ומה אם לא?</p>`
       }
     },
     {
-      h: { en: "find, locate, tree, file, stat", he: "find, locate, tree, file, stat" },
+      h: { en: "Finding a file when you don't know its name", he: "למצוא קובץ כשלא יודעים איך קוראים לו" },
       body: {
-        en: `<p><code>find</code> walks the tree live and filters by anything: <code>find PATH tests actions</code>.</p>
+        en: `<p>"There's something huge on this disk" isn't a file name, but <code>find</code> can work with it. It walks the tree live and filters by almost anything. The structure is always the same: <code>find PATH tests actions</code>. Start with three searches that only look:</p>
 <pre>$ find /var/log -name "*.gz" -mtime +30            # gzipped logs older than 30 days
 $ find / -xdev -type f -size +500M 2&gt;/dev/null     # big files, stay on this filesystem
-$ find . -name "*.tmp" -mmin -10                   # touched in the last 10 minutes
-$ find /var/log -name "*.log.*" -mtime +7 -exec rm {} \\;
+$ find . -name "*.tmp" -mmin -10                   # touched in the last 10 minutes</pre>
+<p>The number after <code>-mtime</code> is a number of days, and its sign is what people mix up. <code>-mtime +30</code> means changed more than 30 days ago, and <code>-30</code> means less than 30 days ago. <code>-mmin</code> works the same way in minutes. In the second line, <code>-xdev</code> keeps the search on one filesystem, and <code>2&gt;/dev/null</code> hides the "Permission denied" noise.</p>
+<p>Once the list looks right, you can ask <code>find</code> to act on what it found:</p>
+<pre>$ find /var/log -name "*.log.*" -mtime +7 -exec rm {} \\;
 $ find . -type f -name "*.py" -exec grep -l "TODO" {} +</pre>
-<p><code>-mtime +30</code> = more than 30 days, <code>-30</code> = less than. <code>-exec ... {} \\;</code> runs once per file; <code>{} +</code> batches many files into one call (much faster). Use <code>-delete</code> instead of <code>-exec rm</code>, but put it <em>last</em> — <code>find . -delete -name x</code> deletes everything.</p>
-<p><code>locate nginx.conf</code> searches a prebuilt index (instant but stale; refresh with <code>updatedb</code>). <code>tree -L 2</code> draws the structure. <code>file mystery.bin</code> tells you what something really is ("ELF 64-bit", "gzip compressed"). <code>stat</code> shows size, inode, perms and all three timestamps (access/modify/change).</p>`,
-        he: `<p><code>find</code> סורק את העץ בזמן אמת ומסנן לפי כל דבר: <code>find PATH tests actions</code>.</p>
+<p>Look at how the two lines end. <code>-exec ... {} \\;</code> starts the command once per file, so a thousand files mean a thousand processes. <code>{} +</code> packs many files into a single call and is much faster.</p>
+<p>For deleting there's a built-in <code>-delete</code>, which is better than <code>-exec rm</code>, with one trap: put it <em>last</em>. The conditions are evaluated from left to right, so <code>find . -delete -name x</code> deletes everything before it ever gets to check the name.</p>
+<p>A few smaller tools complete the picture. <code>locate nginx.conf</code> searches an index that was built in advance, so it's instant but may be out of date (<code>updatedb</code> refreshes it). <code>tree -L 2</code> draws the directory structure. <code>file mystery.bin</code> tells you what something really is, such as "ELF 64-bit" or "gzip compressed", whatever its extension claims. And <code>stat</code> shows the size, the inode, the permissions and all three timestamps (access, modify and change).</p>
+<p>We've just used the word "inode" without explaining it. It's the key to the last piece of the map.</p>`,
+        he: `<p>"יש פה משהו ענק על הדיסק" זה לא שם של קובץ, אבל ל-<code>find</code> זה מספיק. הוא סורק את העץ בזמן אמת ומסנן לפי כמעט כל דבר. המבנה תמיד זהה: <code>find PATH tests actions</code>. נתחיל בשלושה חיפושים שרק מסתכלים:</p>
 <pre>$ find /var/log -name "*.gz" -mtime +30            # gzipped logs older than 30 days
 $ find / -xdev -type f -size +500M 2&gt;/dev/null     # big files, stay on this filesystem
-$ find . -name "*.tmp" -mmin -10                   # touched in the last 10 minutes
-$ find /var/log -name "*.log.*" -mtime +7 -exec rm {} \\;
+$ find . -name "*.tmp" -mmin -10                   # touched in the last 10 minutes</pre>
+<p>המספר אחרי <code>-mtime</code> הוא מספר ימים, ואנשים מתבלבלים דווקא בסימן שלו. <code>-mtime +30</code> פירושו שהקובץ השתנה לפני יותר מ-30 יום, ו-<code>-30</code> פירושו לפני פחות מ-30 יום. <code>-mmin</code> עובד אותו דבר, בדקות. בשורה השנייה <code>-xdev</code> משאיר את החיפוש ב-filesystem אחד, ו-<code>2&gt;/dev/null</code> מסתיר את הרעש של "Permission denied".</p>
+<p>כשהרשימה נראית נכונה, אפשר לבקש מ-<code>find</code> גם לפעול על מה שמצא:</p>
+<pre>$ find /var/log -name "*.log.*" -mtime +7 -exec rm {} \\;
 $ find . -type f -name "*.py" -exec grep -l "TODO" {} +</pre>
-<p><code>-mtime +30</code> = יותר מ-30 יום, <code>-30</code> = פחות. <code>-exec ... {} \\;</code> מריץ פעם אחת לכל קובץ; <code>{} +</code> מקבץ הרבה קבצים לקריאה אחת (הרבה יותר מהיר). עדיף <code>-delete</code> על <code>-exec rm</code>, אבל תשים אותו <em>בסוף</em> — <code>find . -delete -name x</code> מוחק הכל.</p>
-<p><code>locate nginx.conf</code> מחפש באינדקס מוכן מראש (מיידי אבל לא עדכני; מרעננים עם <code>updatedb</code>). <code>tree -L 2</code> מצייר את המבנה. <code>file mystery.bin</code> אומר לך מה הדבר הזה באמת ("ELF 64-bit", "gzip compressed"). <code>stat</code> מראה גודל, inode, הרשאות ואת שלושת ה-timestamps (access/modify/change).</p>`
+<p>שים לב איך שתי השורות נגמרות. <code>-exec ... {} \\;</code> מפעיל את הפקודה פעם אחת לכל קובץ, כך שאלף קבצים הם אלף תהליכים. <code>{} +</code> אורז הרבה קבצים לקריאה אחת, וזה הרבה יותר מהיר.</p>
+<p>למחיקה יש פעולה מובנית, <code>-delete</code>, והיא עדיפה על <code>-exec rm</code>. יש בה מלכודת אחת: היא חייבת להיות <em>בסוף</em>. התנאים נבדקים משמאל לימין, ולכן <code>find . -delete -name x</code> מוחק הכול עוד לפני שהוא מגיע לבדוק את השם.</p>
+<p>כמה כלים קטנים משלימים את התמונה. <code>locate nginx.conf</code> מחפש באינדקס שנבנה מראש, ולכן הוא מיידי אבל לא תמיד מעודכן (<code>updatedb</code> מרענן אותו). <code>tree -L 2</code> מצייר את מבנה התיקיות. <code>file mystery.bin</code> אומר לך מה הקובץ באמת, למשל "ELF 64-bit" או "gzip compressed", בלי קשר לסיומת שלו. ו-<code>stat</code> מציג את הגודל, ה-inode, ההרשאות ושלושת ה-timestamps (access, modify ו-change).</p>
+<p>הרגע השתמשנו במילה "inode" בלי להסביר אותה. היא המפתח לחלק האחרון במפה.</p>`
       }
     },
     {
-      h: { en: "Links and \"everything is a file\"", he: "Links ו-\"הכל זה קובץ\"" },
+      h: { en: "One file, two names, and a process you can read like a book", he: "קובץ אחד, שני שמות, ותהליך שאפשר לקרוא כמו ספר" },
       body: {
-        en: `<p>A <strong>symlink</strong> is a pointer to a path: <code>ln -s /opt/app/releases/v42 /opt/app/current</code>. Deploy tools flip <code>current</code> atomically between releases (<code>ln -sfn</code>), which makes rollback a one-liner. A <strong>hard link</strong> (<code>ln</code> without <code>-s</code>) is a second name for the same inode — the data lives until the last name is gone.</p>
-<p>"Everything is a file" means the same tools work on wildly different things:</p>
+        en: `<p>An <strong>inode</strong> is the record that describes a file on disk. The name you see in a directory is only a label pointing to it. That means a file can have more than one name, and there are two ways to give it one.</p>
+<p>A <strong>symlink</strong> points to a <em>path</em>. Deploy tools love it: <code>ln -s /opt/app/releases/v42 /opt/app/current</code> makes <code>current</code> lead to version 42, and on the next release they flip it to the new directory in one atomic step with <code>ln -sfn</code>. Rolling back is the same one-line command with the old version. A <strong>hard link</strong>, which is <code>ln</code> without <code>-s</code>, is a second name for the same inode. The data lives until the last name is gone.</p>
+<p>This idea of a name that leads to something goes much further in Linux. People say that "everything is a file", and what they mean is that the same simple tools work on things that aren't files at all. Try reading the system load, and then the command line that started process 1234:</p>
 <pre>$ cat /proc/loadavg
 0.42 0.37 0.30 2/613 18234
 $ cat /proc/1234/cmdline | tr '\\0' ' '
-/usr/bin/java -Xmx2g -jar app.jar
-$ ls -l /proc/1234/fd | head -3
+/usr/bin/java -Xmx2g -jar app.jar</pre>
+<p>Now let's ask what that same process is holding open, and meet a device that swallows whatever you write to it:</p>
+<pre>$ ls -l /proc/1234/fd | head -3
 lr-x------ 1 app app 64 Nov 12 14:01 0 -&gt; /dev/null
 l-wx------ 1 app app 64 Nov 12 14:01 1 -&gt; /var/log/app/out.log
 lrwx------ 1 app app 64 Nov 12 14:01 7 -&gt; socket:[884213]
 $ echo "test" &gt; /dev/null       # the black hole</pre>
-<blockquote>💡 Real world: <code>/proc/PID/environ</code>, <code>/proc/PID/fd</code> and <code>/proc/PID/cwd</code> let you inspect a running process without restarting it or attaching a debugger — perfect for "which config file is this thing actually using?"</blockquote>`,
-        he: `<p><strong>symlink</strong> הוא מצביע לנתיב: <code>ln -s /opt/app/releases/v42 /opt/app/current</code>. כלי deploy מחליפים את <code>current</code> באופן אטומי בין גרסאות (<code>ln -sfn</code>), וככה rollback הופך לשורה אחת. <strong>hard link</strong> (<code>ln</code> בלי <code>-s</code>) הוא שם נוסף לאותו inode — הדאטה חי עד שהשם האחרון נמחק.</p>
-<p>"הכל זה קובץ" אומר שאותם כלים עובדים על דברים שונים לגמרי:</p>
+<p>Each number is a <strong>file descriptor</strong>, a handle to something the process has open. Number 1 is its normal output, and we can see that it goes to <code>/var/log/app/out.log</code>. Number 7 is a network connection. In ten seconds you've found a log file that nobody documented.</p>
+<blockquote>💡 Real world: <code>/proc/PID/environ</code>, <code>/proc/PID/fd</code> and <code>/proc/PID/cwd</code> show you the environment variables, the open files and the working directory of a running process, without restarting it or attaching a debugger. It's perfect for "which config file is this thing actually using?".</blockquote>
+<p>So here is the undocumented server again, and this time you have a plan. Look in <code>/etc</code> for the rules, in <code>/var/log</code> for the story and in <code>/proc</code> for what's happening right now. Copy before you change, and list before you delete. If you try this and get "Permission denied", you're ready for the next lesson, <a href="#/lesson/linux-permissions-users">permissions and users</a>. And if the disk is the thing that worries you, go on to <a href="#/lesson/linux-disks-storage">disks and storage</a>.</p>`,
+        he: `<p><strong>inode</strong> הוא הרשומה שמתארת קובץ על הדיסק. השם שאתה רואה בתיקייה הוא רק תווית שמצביעה עליה. מכאן שלקובץ יכול להיות יותר משם אחד, ויש שתי דרכים לתת לו שם נוסף.</p>
+<p><strong>symlink</strong> מצביע על <em>נתיב</em>. כלי deploy אוהבים אותו: <code>ln -s /opt/app/releases/v42 /opt/app/current</code> גורם ל-<code>current</code> להוביל לגרסה 42, ובגרסה הבאה מעבירים אותו לתיקייה החדשה בצעד אטומי אחד עם <code>ln -sfn</code>. גם rollback הוא אותה שורה אחת, עם הגרסה הישנה. <strong>hard link</strong>, כלומר <code>ln</code> בלי <code>-s</code>, הוא שם נוסף לאותו inode. הנתונים חיים עד שהשם האחרון נמחק.</p>
+<p>הרעיון הזה, שם שמוביל למשהו, הולך ב-Linux הרבה יותר רחוק. אומרים ש"הכול זה קובץ", והכוונה היא שאותם כלים פשוטים עובדים גם על דברים שהם בכלל לא קבצים. נסה לקרוא את העומס על המערכת, ואחר כך את שורת הפקודה שהפעילה את תהליך 1234:</p>
 <pre>$ cat /proc/loadavg
 0.42 0.37 0.30 2/613 18234
 $ cat /proc/1234/cmdline | tr '\\0' ' '
-/usr/bin/java -Xmx2g -jar app.jar
-$ ls -l /proc/1234/fd | head -3
+/usr/bin/java -Xmx2g -jar app.jar</pre>
+<p>עכשיו נשאל מה אותו תהליך מחזיק פתוח, ונכיר device שבולע כל מה שכותבים אליו:</p>
+<pre>$ ls -l /proc/1234/fd | head -3
 lr-x------ 1 app app 64 Nov 12 14:01 0 -&gt; /dev/null
 l-wx------ 1 app app 64 Nov 12 14:01 1 -&gt; /var/log/app/out.log
 lrwx------ 1 app app 64 Nov 12 14:01 7 -&gt; socket:[884213]
 $ echo "test" &gt; /dev/null       # the black hole</pre>
-<blockquote>💡 מהשטח: <code>/proc/PID/environ</code>, <code>/proc/PID/fd</code> ו-<code>/proc/PID/cwd</code> נותנים לך להציץ לתהליך רץ בלי restart ובלי debugger — מושלם לשאלה "איזה קובץ קונפיג הדבר הזה באמת קורא?"</blockquote>`
+<p>כל מספר הוא <strong>file descriptor</strong>, ידית למשהו שהתהליך מחזיק פתוח. מספר 1 הוא הפלט הרגיל שלו, ורואים שהוא הולך ל-<code>/var/log/app/out.log</code>. מספר 7 הוא חיבור רשת. תוך עשר שניות מצאת קובץ לוג שאף אחד לא תיעד.</p>
+<blockquote>💡 מהשטח: הנתיבים <code>/proc/PID/environ</code>, <code>/proc/PID/fd</code> ו-<code>/proc/PID/cwd</code> מראים לך את משתני הסביבה, הקבצים הפתוחים ותיקיית העבודה של תהליך רץ, בלי restart ובלי debugger. זה מושלם לשאלה "איזה קובץ קונפיג הדבר הזה באמת קורא?".</blockquote>
+<p>אז הנה שוב השרת הלא מתועד, והפעם יש לך תוכנית. את החוקים מחפשים ב-<code>/etc</code>, את הסיפור ב-<code>/var/log</code>, ואת מה שקורה עכשיו ב-<code>/proc</code>. מעתיקים לפני שמשנים, ומסתכלים ברשימה לפני שמוחקים. אם תנסה את זה ותקבל "Permission denied", אתה מוכן לשיעור הבא, <a href="#/lesson/linux-permissions-users">הרשאות ומשתמשים</a>. ואם מה שמטריד אותך הוא הדיסק, המשך אל <a href="#/lesson/linux-disks-storage">דיסקים ואחסון</a>.</p>`
       }
     }
   ],
@@ -199,11 +241,15 @@ INFRA.lessons.push({
   order: 2,
   icon: "🔐",
   level: 1,
-  minutes: 10,
+  minutes: 15,
   title: { en: "Permissions & users: rwx, chmod, chown, sudo", he: "הרשאות ומשתמשים: rwx, chmod, chown, sudo" },
   tldr: {
     en: "Every file has an owner, a group and three rwx triplets (user/group/other); 'Permission denied' is almost always one of those bits — on the file or on a directory above it.",
     he: "לכל קובץ יש owner, group ושלוש שלשות rwx (user/group/other); 'Permission denied' זה כמעט תמיד אחד מהביטים האלה — על הקובץ או על תיקייה מעליו."
+  },
+  intro: {
+    en: `<p>You copy a config file to the server, open it to make sure it's fine, and restart the service. The service refuses to start: <code>Permission denied</code>. You open the file again, and it reads perfectly well. How can a file be both readable and forbidden?</p><p>At this point someone usually suggests <code>chmod 777</code>. It often "works", and it's almost always a mistake. In this lesson you'll learn to read what Linux is telling you with those strange <code>rwxr-xr-x</code> strings, to set the permissions you really need, and to find in a minute which file or directory is saying no, and to whom.</p>`,
+    he: `<p>העתקת קובץ קונפיג לשרת, פתחת אותו כדי לוודא שהוא תקין, והפעלת מחדש את השירות. השירות מסרב לעלות: <code>Permission denied</code>. אתה פותח שוב את הקובץ, והוא נקרא בלי שום בעיה. איך קובץ יכול להיות גם קריא וגם אסור?</p><p>בשלב הזה מישהו תמיד מציע <code>chmod 777</code>. זה הרבה פעמים "עובד", וזו כמעט תמיד טעות. בשיעור הזה תלמד לקרוא את מה ש-Linux אומר לך במחרוזות המוזרות מסוג <code>rwxr-xr-x</code>, לתת בדיוק את ההרשאות שצריך, ולמצוא תוך דקה איזה קובץ או תיקייה אומרים לא, ולמי.</p>`
   },
   analogy: {
     en: "Think of an office building with keycards. Each room (file) has a sign: what the owner can do, what their team can do, and what visitors can do — read the whiteboard, write on it, or walk through the door (execute). sudo is the facilities manager's master key: powerful, logged, and you should feel slightly nervous every time you borrow it.",
@@ -211,28 +257,34 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Reading the rwx string", he: "לקרוא את מחרוזת ה-rwx" },
+      h: { en: "What rwxr-xr-x is trying to say", he: "מה rwxr-xr-x מנסה להגיד" },
       body: {
-        en: `<pre>$ ls -l deploy.sh id_ed25519 /var/www
+        en: `<p>Every file in Linux belongs to one user and one group, and it carries a small table of who may do what. <code>ls -l</code> prints that table in the first column. Look at a script, a private key and a directory:</p>
+<pre>$ ls -ld deploy.sh id_ed25519 /var/www
 -rwxr-xr-x 1 dev  devops  812 Nov 12 10:01 deploy.sh
 -rw------- 1 dev  dev     411 Nov 10 09:12 id_ed25519
 drwxr-x--- 5 www-data www-data 4096 Nov 11 18:40 /var/www</pre>
-<p>Skip the first char (type), then three triplets: <strong>user</strong> (owner), <strong>group</strong>, <strong>other</strong>. Each is <code>r</code> read, <code>w</code> write, <code>x</code> execute, or <code>-</code>.</p>
-<p>On a <strong>directory</strong> the bits mean something different, and this is where people get burned: <code>r</code> = list names, <code>w</code> = create/delete/rename entries inside, <code>x</code> = enter/traverse (<code>cd</code>, or reach a file by path). To read <code>/var/www/html/index.html</code> you need <code>x</code> on <em>every</em> directory along the path plus <code>r</code> on the file.</p>
-<blockquote>💡 Real world: deleting a file is a <em>directory</em> permission. If you have <code>w</code> on the dir, you can delete a file you can't even read. That's why <code>/tmp</code> has the sticky bit (<code>drwxrwxrwt</code>): only the owner can delete their own files there.</blockquote>`,
-        he: `<pre>$ ls -l deploy.sh id_ed25519 /var/www
+<p>Skip the first character, which is the type (<code>-</code> for a file, <code>d</code> for a directory). What's left are three groups of three: what the <strong>user</strong> who owns the file may do, what its <strong>group</strong> may do, and what everybody else, called <strong>other</strong>, may do. In each group, <code>r</code> is read, <code>w</code> is write, <code>x</code> is execute, and <code>-</code> means "not allowed".</p>
+<p>So anyone can run <code>deploy.sh</code>, but only <code>dev</code> can change it, and the key is open to its owner alone.</p>
+<p>On a <strong>directory</strong> the same letters mean something different, and this is where people get burned. <code>r</code> lets you list the names inside. <code>w</code> lets you create, delete and rename entries. <code>x</code> lets you pass through: <code>cd</code> into the directory, or reach a file inside it by its path. To read <code>/var/www/html/index.html</code>, you need <code>x</code> on <em>every</em> directory along the way, plus <code>r</code> on the file itself.</p>
+<blockquote>💡 Real world: deleting a file is a permission of the <em>directory</em>. If you have <code>w</code> on the directory, you can delete a file you aren't even allowed to read. In a shared directory such as <code>/tmp</code> that would be a problem, so it has a sticky bit (the <code>t</code> in <code>drwxrwxrwt</code>), which lets only the owner of a file delete it.</blockquote>
+<p>We can read permissions now. The next step is to set them.</p>`,
+        he: `<p>כל קובץ ב-Linux שייך למשתמש אחד ול-group אחד, ונושא איתו טבלה קטנה של מי רשאי לעשות מה. הפקודה <code>ls -l</code> מדפיסה את הטבלה הזו בעמודה הראשונה. הסתכל על סקריפט, על מפתח פרטי ועל תיקייה:</p>
+<pre>$ ls -ld deploy.sh id_ed25519 /var/www
 -rwxr-xr-x 1 dev  devops  812 Nov 12 10:01 deploy.sh
 -rw------- 1 dev  dev     411 Nov 10 09:12 id_ed25519
 drwxr-x--- 5 www-data www-data 4096 Nov 11 18:40 /var/www</pre>
-<p>מדלגים על התו הראשון (סוג), ואז שלוש שלשות: <strong>user</strong> (הבעלים), <strong>group</strong>, <strong>other</strong>. בכל אחת יש <code>r</code> קריאה, <code>w</code> כתיבה, <code>x</code> הרצה, או <code>-</code>.</p>
-<p>על <strong>תיקייה</strong> הביטים אומרים משהו אחר, ופה אנשים נשרפים: <code>r</code> = לראות את השמות, <code>w</code> = ליצור/למחוק/לשנות שם לרשומות בפנים, <code>x</code> = להיכנס/לעבור דרכה (<code>cd</code>, או להגיע לקובץ לפי נתיב). כדי לקרוא את <code>/var/www/html/index.html</code> צריך <code>x</code> על <em>כל</em> תיקייה בדרך ועוד <code>r</code> על הקובץ.</p>
-<blockquote>💡 מהשטח: מחיקת קובץ היא הרשאה של <em>התיקייה</em>. אם יש לך <code>w</code> על התיקייה, אתה יכול למחוק קובץ שאתה אפילו לא יכול לקרוא. בגלל זה ל-<code>/tmp</code> יש sticky bit (<code>drwxrwxrwt</code>): רק הבעלים יכול למחוק את הקבצים שלו שם.</blockquote>`
+<p>דלג על התו הראשון, שהוא הסוג (<code>-</code> לקובץ, <code>d</code> לתיקייה). נשארות שלוש שלשות: מה מותר ל-<strong>user</strong> שהוא הבעלים, מה מותר ל-<strong>group</strong>, ומה מותר לכל השאר, שנקראים <strong>other</strong>. בכל שלשה <code>r</code> הוא קריאה, <code>w</code> כתיבה, <code>x</code> הרצה, ו-<code>-</code> אומר "אסור".</p>
+<p>לכן כל אחד יכול להריץ את <code>deploy.sh</code>, אבל רק <code>dev</code> יכול לשנות אותו, והמפתח פתוח לבעלים שלו בלבד.</p>
+<p>על <strong>תיקייה</strong> אותן אותיות אומרות משהו אחר, ופה אנשים נשרפים. <code>r</code> מאפשר לראות את רשימת השמות שבפנים. <code>w</code> מאפשר ליצור, למחוק ולשנות שמות. <code>x</code> מאפשר לעבור דרכה: לעשות אליה <code>cd</code>, או להגיע לקובץ שבתוכה לפי הנתיב שלו. כדי לקרוא את <code>/var/www/html/index.html</code> צריך <code>x</code> על <em>כל</em> תיקייה בדרך, ועוד <code>r</code> על הקובץ עצמו.</p>
+<blockquote>💡 מהשטח: מחיקת קובץ היא הרשאה של <em>התיקייה</em>. אם יש לך <code>w</code> על התיקייה, אתה יכול למחוק קובץ שאפילו אסור לך לקרוא. בתיקייה משותפת כמו <code>/tmp</code> זו בעיה, ולכן יש לה sticky bit (ה-<code>t</code> שבסוף <code>drwxrwxrwt</code>), שמאפשר רק לבעלים של קובץ למחוק אותו.</blockquote>
+<p>עכשיו אנחנו יודעים לקרוא הרשאות. השלב הבא הוא לתת אותן.</p>`
       }
     },
     {
-      h: { en: "chmod numeric & symbolic, chown, umask", he: "chmod במספרים ובסימבולי, chown, umask" },
+      h: { en: "Where the numbers 644 and 755 come from", he: "מאיפה באים המספרים 644 ו-755" },
       body: {
-        en: `<p>Numeric mode: <strong>r=4, w=2, x=1</strong>, add them per triplet.</p>
+        en: `<p>You've surely seen commands like <code>chmod 755</code>. The number isn't magic. Each permission has a value, <strong>r=4, w=2, x=1</strong>, and you add up the values in each group of three. Read and write is 4+2=6. Read, write and execute is 7. Three digits, three groups. In practice you'll meet the same four combinations again and again:</p>
 <table>
 <tr><th>Mode</th><th>String</th><th>Typical use</th></tr>
 <tr><td>755</td><td>rwxr-xr-x</td><td>scripts, binaries, directories</td></tr>
@@ -240,14 +292,18 @@ drwxr-x--- 5 www-data www-data 4096 Nov 11 18:40 /var/www</pre>
 <tr><td>600</td><td>rw-------</td><td>private keys, secrets, .env</td></tr>
 <tr><td>700</td><td>rwx------</td><td><code>~/.ssh</code> directory</td></tr>
 </table>
+<p>Changing one specific thing is easier with letters. In the second line below, <code>u+x,go-w</code> reads "give the user execute, take write away from group and other":</p>
 <pre>$ chmod 600 ~/.ssh/id_ed25519
 $ chmod u+x,go-w deploy.sh        # symbolic: add/remove specific bits
 $ chmod -R g+rX /srv/shared        # capital X = exec only on dirs (and already-exec files)
-$ sudo chown -R www-data:www-data /var/www/html
-$ umask
+$ sudo chown -R www-data:www-data /var/www/html</pre>
+<p>The capital <code>X</code> in the third line is worth remembering. It adds execute only to directories, and to files that were already executable. A lowercase <code>x</code> with <code>-R</code> would turn every text file in the tree into a "program". The last line, <code>chown</code>, changes who owns the files, as <code>user:group</code>.</p>
+<p>One question remains. When you create a new file without asking for any permissions, who decides what it gets?</p>
+<pre>$ umask
 0022</pre>
-<p><strong>umask</strong> is the mask subtracted from the default (666 for files, 777 for dirs). With <code>022</code>, new files are <code>644</code> and new dirs <code>755</code>. Set <code>umask 077</code> in a service that writes secrets so nothing is ever group/world-readable by accident.</p>`,
-        he: `<p>מצב מספרי: <strong>r=4, w=2, x=1</strong>, מחברים לכל שלשה.</p>
+<p>The <strong>umask</strong> does. It's a mask that is subtracted from the default, which is 666 for files and 777 for directories. With <code>022</code>, new files come out as <code>644</code> and new directories as <code>755</code>. If a service writes secrets, set <code>umask 077</code> for it, and nothing it creates will be readable by the group or by the rest of the world by accident.</p>
+<p>So we know what may be done. But who is doing it?</p>`,
+        he: `<p>בטח ראית פקודות כמו <code>chmod 755</code>. המספר הוא לא קסם. לכל הרשאה יש ערך, <strong>r=4, w=2, x=1</strong>, ובכל שלשה מחברים את הערכים. קריאה וכתיבה זה 4+2=6. קריאה, כתיבה והרצה זה 7. שלוש ספרות, שלוש שלשות. בפועל תפגוש שוב ושוב את אותם ארבעה צירופים:</p>
 <table>
 <tr><th>Mode</th><th>מחרוזת</th><th>שימוש נפוץ</th></tr>
 <tr><td>755</td><td>rwxr-xr-x</td><td>סקריפטים, בינאריים, תיקיות</td></tr>
@@ -255,44 +311,56 @@ $ umask
 <tr><td>600</td><td>rw-------</td><td>מפתחות פרטיים, secrets, .env</td></tr>
 <tr><td>700</td><td>rwx------</td><td>התיקייה <code>~/.ssh</code></td></tr>
 </table>
+<p>כשרוצים לשנות דבר אחד מסוים, קל יותר לעבוד עם אותיות. בשורה השנייה כאן, <code>u+x,go-w</code> נקרא "תן ל-user הרצה, וקח מ-group ומ-other כתיבה":</p>
 <pre>$ chmod 600 ~/.ssh/id_ed25519
 $ chmod u+x,go-w deploy.sh        # symbolic: add/remove specific bits
 $ chmod -R g+rX /srv/shared        # capital X = exec only on dirs (and already-exec files)
-$ sudo chown -R www-data:www-data /var/www/html
-$ umask
+$ sudo chown -R www-data:www-data /var/www/html</pre>
+<p>את ה-<code>X</code> הגדולה בשורה השלישית כדאי לזכור. היא מוסיפה הרצה רק לתיקיות, ולקבצים שכבר היו ניתנים להרצה. <code>x</code> קטנה יחד עם <code>-R</code> הייתה הופכת כל קובץ טקסט בעץ ל"תוכנית". השורה האחרונה, <code>chown</code>, משנה את הבעלות על הקבצים, בצורה <code>user:group</code>.</p>
+<p>נשארה שאלה אחת. כשאתה יוצר קובץ חדש בלי לבקש שום הרשאה, מי מחליט מה הוא מקבל?</p>
+<pre>$ umask
 0022</pre>
-<p><strong>umask</strong> זו מסכה שמורידים מברירת המחדל (666 לקבצים, 777 לתיקיות). עם <code>022</code>, קבצים חדשים יוצאים <code>644</code> ותיקיות <code>755</code>. תגדיר <code>umask 077</code> בשירות שכותב secrets, וככה שום דבר לא יהיה קריא ל-group/world בטעות.</p>`
+<p>ה-<strong>umask</strong>. זו מסכה שמורידים מברירת המחדל, שהיא 666 לקבצים ו-777 לתיקיות. עם <code>022</code>, קבצים חדשים יוצאים <code>644</code> ותיקיות חדשות <code>755</code>. אם שירות כותב secrets, הגדר לו <code>umask 077</code>, וכך שום דבר שהוא יוצר לא יהיה קריא בטעות ל-group או לשאר העולם.</p>
+<p>אז אנחנו יודעים מה מותר לעשות. אבל מי עושה את זה?</p>`
       }
     },
     {
-      h: { en: "Users, groups, sudo and setuid", he: "משתמשים, groups, sudo ו-setuid" },
+      h: { en: "Who is asking? Users, groups and sudo", he: "מי שואל? משתמשים, groups ו-sudo" },
       body: {
-        en: `<pre>$ id
+        en: `<p>The kernel never asks what your name is. It looks at numbers: a user ID and a list of group IDs. This is how you see your own, and how you look up a user and a group:</p>
+<pre>$ id
 uid=1000(dev) gid=1000(dev) groups=1000(dev),27(sudo),998(docker)
 $ grep www-data /etc/passwd
 www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
 $ getent group docker
-docker:x:998:dev,jenkins
-$ sudo usermod -aG docker jenkins     # -a = APPEND, never forget it</pre>
-<p><code>/etc/passwd</code> fields: <code>name:x:UID:GID:comment:home:shell</code> (the <code>x</code> means the hash lives in <code>/etc/shadow</code>). Service accounts get <code>/usr/sbin/nologin</code> as their shell. Group changes apply on the <em>next login</em> — run <code>newgrp docker</code> or log out/in.</p>
-<p><code>sudo cmd</code> runs one command as root and logs it to <code>/var/log/auth.log</code>; <code>sudo -u postgres psql</code> runs as another user; <code>sudo -l</code> shows what you're allowed. Edit rules only with <code>visudo</code> (it syntax-checks — a broken sudoers file locks everyone out).</p>
-<p><strong>setuid</strong> (<code>chmod u+s</code>, shows as <code>rwsr-xr-x</code>) makes a binary run as its <em>owner</em>: that's how <code>passwd</code> writes to <code>/etc/shadow</code>. A setuid-root binary with a bug is a privilege escalation — audit with <code>find / -perm -4000</code>.</p>`,
-        he: `<pre>$ id
+docker:x:998:dev,jenkins</pre>
+<p>Here <code>dev</code> belongs to the <code>sudo</code> and <code>docker</code> groups. The second command shows a line from <code>/etc/passwd</code>, whose fields are <code>name:x:UID:GID:comment:home:shell</code>. The <code>x</code> means that the password hash isn't here but in <code>/etc/shadow</code>, which ordinary users can't read. <code>www-data</code> is a service account, a user that exists only so that a program can run as somebody with few rights. Nobody logs in with it, so its shell is <code>/usr/sbin/nologin</code>.</p>
+<p>Adding a user to a group takes one command, and one letter in it matters a lot:</p>
+<pre>$ sudo usermod -aG docker jenkins     # -a = APPEND, never forget it</pre>
+<p>The <code>-a</code> means append. Without it, the user is removed from all the other groups, possibly including <code>sudo</code>. The change also takes effect only at the <em>next login</em>, so run <code>newgrp docker</code>, or log out and back in.</p>
+<p>When you really need more power, <code>sudo cmd</code> runs one command as root and records it in <code>/var/log/auth.log</code>. It isn't only about root, though: <code>sudo -u postgres psql</code> runs a command as another user, and <code>sudo -l</code> lists what you're allowed to do. Edit the rules only with <code>visudo</code>. It checks the syntax before saving, and a broken sudoers file can lock everyone out.</p>
+<p>Finally, a small puzzle. An ordinary user can't write to <code>/etc/shadow</code>, so how does <code>passwd</code> change your password? The answer is <strong>setuid</strong>, a bit set with <code>chmod u+s</code> and shown as <code>rwsr-xr-x</code>. A program with this bit runs as its <em>owner</em>, not as whoever started it. It's useful and also dangerous: a bug in such a program, when root owns it, hands root to whoever finds it (this is called privilege escalation). You can list these programs with <code>find / -perm -4000</code>.</p>
+<p>Now we have all the pieces. Let's go back to our service.</p>`,
+        he: `<p>ה-kernel אף פעם לא שואל איך קוראים לך. הוא מסתכל על מספרים: מזהה משתמש ורשימה של מזהי groups. כך רואים את שלך, וכך מחפשים משתמש ו-group:</p>
+<pre>$ id
 uid=1000(dev) gid=1000(dev) groups=1000(dev),27(sudo),998(docker)
 $ grep www-data /etc/passwd
 www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
 $ getent group docker
-docker:x:998:dev,jenkins
-$ sudo usermod -aG docker jenkins     # -a = APPEND, never forget it</pre>
-<p>השדות ב-<code>/etc/passwd</code>: <code>name:x:UID:GID:comment:home:shell</code> (ה-<code>x</code> אומר שה-hash יושב ב-<code>/etc/shadow</code>). ל-service accounts נותנים shell של <code>/usr/sbin/nologin</code>. שינוי groups נכנס לתוקף רק ב<em>login הבא</em> — תריץ <code>newgrp docker</code> או תתנתק ותתחבר.</p>
-<p><code>sudo cmd</code> מריץ פקודה אחת כ-root ומתעד ב-<code>/var/log/auth.log</code>; <code>sudo -u postgres psql</code> מריץ כמשתמש אחר; <code>sudo -l</code> מראה מה מותר לך. עורכים חוקים רק עם <code>visudo</code> (הוא בודק syntax — קובץ sudoers שבור נועל את כולם בחוץ).</p>
-<p><strong>setuid</strong> (<code>chmod u+s</code>, נראה כמו <code>rwsr-xr-x</code>) גורם לבינארי לרוץ כ<em>בעלים</em> שלו: ככה <code>passwd</code> כותב ל-<code>/etc/shadow</code>. בינארי setuid-root עם באג = privilege escalation — בודקים עם <code>find / -perm -4000</code>.</p>`
+docker:x:998:dev,jenkins</pre>
+<p>כאן <code>dev</code> שייך ל-groups בשם <code>sudo</code> ו-<code>docker</code>. הפקודה השנייה מציגה שורה מתוך <code>/etc/passwd</code>, והשדות בה הם <code>name:x:UID:GID:comment:home:shell</code>. ה-<code>x</code> אומר שה-hash של הסיסמה לא נמצא כאן אלא ב-<code>/etc/shadow</code>, קובץ שמשתמשים רגילים לא יכולים לקרוא. <code>www-data</code> הוא service account, משתמש שקיים רק כדי שתוכנה תרוץ בתור מישהו עם מעט זכויות. אף אחד לא אמור להתחבר איתו, ולכן ה-shell שלו הוא <code>/usr/sbin/nologin</code>.</p>
+<p>כדי להוסיף משתמש ל-group צריך פקודה אחת, ואות אחת בה חשובה מאוד:</p>
+<pre>$ sudo usermod -aG docker jenkins     # -a = APPEND, never forget it</pre>
+<p>ה-<code>-a</code> פירושו append, כלומר הוספה. בלעדיו המשתמש יוצא מכל שאר ה-groups שלו, ואולי גם מ-<code>sudo</code>. בנוסף, השינוי נכנס לתוקף רק ב<em>התחברות הבאה</em>, ולכן הרץ <code>newgrp docker</code>, או התנתק והתחבר מחדש.</p>
+<p>כשבאמת צריך יותר כוח, <code>sudo cmd</code> מריץ פקודה אחת כ-root ורושם אותה ב-<code>/var/log/auth.log</code>. אבל זה לא רק בשביל root: הפקודה <code>sudo -u postgres psql</code> מריצה בתור משתמש אחר, ו-<code>sudo -l</code> מציגה מה מותר לך. את החוקים עורכים רק עם <code>visudo</code>. הוא בודק את ה-syntax לפני השמירה, וקובץ sudoers שבור יכול לנעול את כולם בחוץ.</p>
+<p>ולסיום, חידה קטנה. משתמש רגיל לא יכול לכתוב ל-<code>/etc/shadow</code>, אז איך <code>passwd</code> משנה לך את הסיסמה? התשובה היא <strong>setuid</strong>, ביט שמדליקים עם <code>chmod u+s</code> ונראה כך: <code>rwsr-xr-x</code>. תוכנה עם הביט הזה רצה בתור ה<em>בעלים</em> שלה, ולא בתור מי שהפעיל אותה. זה שימושי וגם מסוכן: באג בתוכנה כזו, כשהבעלים הוא root, נותן root למי שמוצא אותו (לזה קוראים privilege escalation). את התוכנות האלה אפשר למצוא עם <code>find / -perm -4000</code>.</p>
+<p>עכשיו יש לנו את כל החלקים. בוא נחזור לשירות שלנו.</p>`
       }
     },
     {
-      h: { en: "Debugging \"Permission denied\" (and why SSH keys must be 600)", he: "לדבג \"Permission denied\" (ולמה מפתחות SSH חייבים 600)" },
+      h: { en: "Back to our service: who said no?", he: "בחזרה לשירות שלנו: מי אמר לא?" },
       body: {
-        en: `<p>The systematic approach: <strong>who am I, who owns it, every dir on the path</strong>.</p>
+        en: `<p>The reason the file "works for you" is simple: you tested it as yourself, and the service runs as somebody else. So the debugging always follows the same three questions: <strong>who am I, who owns it, and what about every directory on the path?</strong> Start by becoming the service's user, and then check the whole path with <code>namei -l</code>:</p>
 <pre>$ sudo -u www-data cat /srv/app/config/db.yml
 cat: /srv/app/config/db.yml: Permission denied
 $ namei -l /srv/app/config/db.yml
@@ -302,10 +370,12 @@ drwxr-xr-x root  root  srv
 drwx------ deploy deploy app        &lt;-- here: no x for others
 drwxr-xr-x deploy deploy config
 -rw-r--r-- deploy deploy db.yml</pre>
-<p><code>namei -l</code> walks the path and shows perms at each level — usually the culprit is a parent dir. If perms look right but it still fails, suspect SELinux/AppArmor (<code>ls -Z</code>, <code>ausearch -m avc</code>) or a read-only/noexec mount.</p>
-<p>SSH is deliberately paranoid: if your private key is readable by others, <code>ssh</code> refuses it with <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. On the server, <code>sshd</code> ignores <code>authorized_keys</code> if <code>~</code>, <code>~/.ssh</code> or the file is group/world-writable (StrictModes). Fix: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
-<blockquote>⚠️ Production tip: <code>chmod -R 777</code> "to make it work" is never the fix. It hides the real problem and turns a config dir into something any compromised process can rewrite.</blockquote>`,
-        he: `<p>הגישה השיטתית: <strong>מי אני, למי זה שייך, וכל תיקייה בדרך</strong>.</p>
+<p>Look at the last line first. The file itself is <code>rw-r--r--</code>, readable by everyone, so changing its permissions wouldn't help at all. The problem is two levels higher: the <code>app</code> directory is <code>drwx------</code>, without <code>x</code> for others, so <code>www-data</code> can't pass through it. In real life the culprit is usually a parent directory like this one.</p>
+<p>If every line looks right and it still fails, the refusal comes from somewhere else. Suspect SELinux or AppArmor, security layers that sit on top of the ordinary permissions (<code>ls -Z</code> and <code>ausearch -m avc</code> will show you), or a filesystem that was mounted read-only or noexec.</p>
+<p>There's one program that turns the story around and refuses when permissions are too <em>open</em>, and that's SSH. If others can read your private key, <code>ssh</code> won't use it and prints <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. On the server side, <code>sshd</code> ignores <code>authorized_keys</code> when <code>~</code>, <code>~/.ssh</code> or the file itself can be written by the group or the world (a setting called StrictModes). One line fixes both the directory and the files: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
+<blockquote>⚠️ Production tip: <code>chmod -R 777</code> "to make it work" is never the fix. It hides the real problem, and it turns a config directory into something that any compromised process can rewrite.</blockquote>
+<p>So a file can be readable and forbidden at the same time, because the question is never "is it readable?" but "readable by whom, and can they get there?". Remember that, and test as the right user before you touch any bit. From here you can continue to <a href="#/lesson/linux-ssh-remote">SSH and remote work</a>, where these permissions matter every day, or to <a href="#/lesson/linux-processes">processes</a>, to see how a service gets its identity in the first place.</p>`,
+        he: `<p>הסיבה שהקובץ "עובד אצלך" פשוטה: בדקת אותו בתור עצמך, והשירות רץ בתור מישהו אחר. לכן הדיבאג תמיד הולך לפי אותן שלוש שאלות: <strong>מי אני, למי זה שייך, ומה עם כל תיקייה בדרך?</strong> מתחילים בלהפוך למשתמש של השירות, ואז בודקים את כל הנתיב עם <code>namei -l</code>:</p>
 <pre>$ sudo -u www-data cat /srv/app/config/db.yml
 cat: /srv/app/config/db.yml: Permission denied
 $ namei -l /srv/app/config/db.yml
@@ -315,9 +385,11 @@ drwxr-xr-x root  root  srv
 drwx------ deploy deploy app        &lt;-- here: no x for others
 drwxr-xr-x deploy deploy config
 -rw-r--r-- deploy deploy db.yml</pre>
-<p><code>namei -l</code> הולך על הנתיב ומראה הרשאות בכל רמה — בדרך כלל האשם הוא תיקיית אב. אם ההרשאות נראות תקינות וזה עדיין נכשל, תחשוד ב-SELinux/AppArmor (<code>ls -Z</code>, <code>ausearch -m avc</code>) או ב-mount שהוא read-only/noexec.</p>
-<p>SSH פרנואידי בכוונה: אם המפתח הפרטי שלך קריא לאחרים, <code>ssh</code> מסרב להשתמש בו עם <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. בצד השרת, <code>sshd</code> מתעלם מ-<code>authorized_keys</code> אם <code>~</code>, <code>~/.ssh</code> או הקובץ עצמו writable ל-group/world (StrictModes). התיקון: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>chmod -R 777</code> "כדי שיעבוד" אף פעם לא התיקון. זה מסתיר את הבעיה האמיתית והופך תיקיית קונפיג למשהו שכל תהליך פרוץ יכול לשכתב.</blockquote>`
+<p>הסתכל קודם על השורה האחרונה. הקובץ עצמו הוא <code>rw-r--r--</code>, קריא לכולם, ולכן שינוי ההרשאות שלו לא היה עוזר בכלל. הבעיה נמצאת שתי רמות מעליו: התיקייה <code>app</code> היא <code>drwx------</code>, בלי <code>x</code> לאחרים, ולכן <code>www-data</code> לא יכול לעבור דרכה. גם בחיים האמיתיים האשם הוא בדרך כלל תיקיית אב כזו.</p>
+<p>אם כל השורות נראות תקינות וזה עדיין נכשל, הסירוב מגיע ממקום אחר. חשוד ב-SELinux או ב-AppArmor, שכבות אבטחה שיושבות מעל ההרשאות הרגילות (<code>ls -Z</code> ו-<code>ausearch -m avc</code> יראו לך), או ב-filesystem שעבר mount במצב read-only או noexec.</p>
+<p>יש תוכנה אחת שהופכת את הסיפור ומסרבת דווקא כשההרשאות <em>פתוחות</em> מדי, והיא SSH. אם אחרים יכולים לקרוא את המפתח הפרטי שלך, <code>ssh</code> לא ישתמש בו וידפיס <code>WARNING: UNPROTECTED PRIVATE KEY FILE!</code>. בצד השרת, <code>sshd</code> מתעלם מ-<code>authorized_keys</code> כשה-group או העולם יכולים לכתוב אל <code>~</code>, אל <code>~/.ssh</code> או אל הקובץ עצמו (הגדרה שנקראת StrictModes). שורה אחת מתקנת גם את התיקייה וגם את הקבצים: <code>chmod 700 ~/.ssh; chmod 600 ~/.ssh/id_* ~/.ssh/authorized_keys</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: להריץ <code>chmod -R 777</code> "כדי שיעבוד" זה אף פעם לא התיקון. זה מסתיר את הבעיה האמיתית, והופך תיקיית קונפיג למשהו שכל תהליך פרוץ יכול לשכתב.</blockquote>
+<p>אז כן, קובץ יכול להיות קריא ואסור באותו זמן, כי השאלה היא אף פעם לא "האם הוא קריא?" אלא "קריא למי, והאם הוא יכול להגיע אליו?". זכור את זה, ובדוק בתור המשתמש הנכון לפני שאתה נוגע בביט כלשהו. מכאן אפשר להמשיך אל <a href="#/lesson/linux-ssh-remote">SSH ועבודה מרחוק</a>, שם ההרשאות האלה חשובות כל יום, או אל <a href="#/lesson/linux-processes">תהליכים</a>, כדי לראות מאיפה שירות מקבל את הזהות שלו.</p>`
       }
     }
   ],
@@ -375,11 +447,15 @@ INFRA.lessons.push({
   order: 3,
   icon: "🔪",
   level: 2,
-  minutes: 14,
+  minutes: 19,
   title: { en: "Text processing & pipes: grep, awk, sed, jq", he: "עיבוד טקסט ו-pipes: grep, awk, sed, jq" },
   tldr: {
     en: "Small tools that each do one thing, glued with pipes, turn a 2GB access log into an answer in one line — no Python, no Splunk, no waiting.",
     he: "כלים קטנים שכל אחד עושה דבר אחד, מודבקים עם pipes, הופכים access log של 2GB לתשובה בשורה אחת — בלי Python, בלי Splunk, בלי לחכות."
+  },
+  intro: {
+    en: `<p>Traffic to your site has tripled in the last few minutes, and somebody writes in the chat: "Are we being attacked, or did marketing send a newsletter?" The dashboard is still loading. What you do have is SSH to the web server, and a 2GB access log.</p><p>The answer is in that file, and you can pull it out with one line. Not because you know a clever program, but because you know five simple ones and how to connect them. In this lesson we'll search, redirect, slice and count, and then put it all together on a real nginx log.</p>`,
+    he: `<p>התנועה לאתר שלך קפצה פי שלושה בדקות האחרונות, ומישהו כותב בצ'אט: "תוקפים אותנו, או שהשיווק שלח ניוזלטר?" הדשבורד עדיין נטען. מה שיש לך זה SSH לשרת ה-web, ו-access log של 2GB.</p><p>התשובה נמצאת בקובץ הזה, ואפשר לשלוף אותה בשורה אחת. לא כי אתה מכיר תוכנה מתוחכמת, אלא כי אתה מכיר חמש תוכנות פשוטות ויודע לחבר ביניהן. בשיעור הזה נחפש, נפנה פלט, נחתוך ונספור, ובסוף נחבר הכול על לוג אמיתי של nginx.</p>`
   },
   analogy: {
     en: "A pipeline is a factory conveyor belt. grep is the quality inspector throwing away irrelevant parts, cut and awk are the workers snapping off the one piece you need, sort lines them up, uniq -c counts identical ones, and head puts the top 10 on the manager's desk. Each worker is dumb and fast; the belt is where the intelligence lives.",
@@ -387,162 +463,202 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Viewing and searching: less, tail -f, grep", he: "לצפות ולחפש: less, tail -f, grep" },
+      h: { en: "First, find the lines that matter", he: "קודם כול, למצוא את השורות החשובות" },
       body: {
-        en: `<p><code>cat</code> for small files, <code>less</code> for big ones (<code>/pattern</code> search, <code>n</code> next, <code>G</code> end, <code>F</code> follow like tail -f). <code>head -n 20</code> / <code>tail -n 50</code> for the edges, and <code>tail -F</code> to follow a log <em>even across rotation</em> (lowercase <code>-f</code> keeps watching the old, renamed file).</p>
+        en: `<p>For a small file, <code>cat</code> is enough. On a 2GB one it would flood your terminal, so open it with <code>less</code>, which shows one screen at a time. Inside it, <code>/pattern</code> searches, <code>n</code> jumps to the next match, <code>G</code> goes to the end, and <code>F</code> keeps following the file as it grows.</p>
+<p>If only the edges interest you, use <code>head -n 20</code> or <code>tail -n 50</code>. To watch a log live, choose <code>tail -F</code> with a capital F. When the log is rotated, the lowercase <code>-f</code> keeps staring at the old, renamed file, while <code>-F</code> moves on to the new one <em>even across rotation</em>.</p>
+<p>Usually, though, you don't want to read the log at all. You want the lines that matter, and that's the job of <code>grep</code>:</p>
 <pre>$ grep -i "error" app.log              # case-insensitive
 $ grep -rn "DB_HOST" /etc/myapp/        # recursive, with line numbers
 $ grep -v "healthcheck" access.log      # invert: hide noise
 $ grep -c " 502 " access.log            # count matching lines
 1843
-$ grep -E "timeout|refused" app.log     # extended regex: alternation
-$ grep -oE "user_id=[0-9]+" app.log | head -3
+$ grep -E "timeout|refused" app.log     # extended regex: alternation</pre>
+<p>Each flag answers a different need: ignore case, search a whole directory with line numbers, <em>hide</em> the lines that match, count instead of printing, and look for one of several words.</p>
+<p>Two more forms print either less than the line, or more:</p>
+<pre>$ grep -oE "user_id=[0-9]+" app.log | head -3
 user_id=4411
 user_id=4411
 user_id=93
 $ grep -B 5 -A 20 "OutOfMemoryError" app.log   # 5 lines before, 20 after</pre>
-<p><code>-o</code> prints only the match (perfect for feeding into <code>sort | uniq -c</code>), <code>-l</code> prints only filenames, <code>-w</code> matches whole words. <code>zgrep</code> searches <code>.gz</code> logs without unpacking.</p>`,
-        he: `<p><code>cat</code> לקבצים קטנים, <code>less</code> לגדולים (<code>/pattern</code> חיפוש, <code>n</code> הבא, <code>G</code> לסוף, <code>F</code> מעקב כמו tail -f). <code>head -n 20</code> / <code>tail -n 50</code> לקצוות, ו-<code>tail -F</code> כדי לעקוב אחרי לוג <em>גם אחרי rotation</em> (<code>-f</code> קטן ממשיך להסתכל על הקובץ הישן ששינה שם).</p>
+<p><code>-o</code> gives you clean values, ready to be fed into <code>sort | uniq -c</code>, as we'll do soon. <code>-B</code> and <code>-A</code> add the lines before and after, which is how you catch a whole stack trace. Also useful are <code>-l</code> (only file names), <code>-w</code> (whole words) and <code>zgrep</code>, which searches <code>.gz</code> logs without unpacking them.</p>
+<p>So one tool finds lines. How do we pass them to the next one?</p>`,
+        he: `<p>לקובץ קטן מספיק <code>cat</code>. על קובץ של 2GB הוא היה מציף לך את הטרמינל, ולכן פותחים אותו עם <code>less</code>, שמציג מסך אחד בכל פעם. בתוכו <code>/pattern</code> מחפש, <code>n</code> קופץ להתאמה הבאה, <code>G</code> הולך לסוף, ו-<code>F</code> ממשיך לעקוב אחרי הקובץ כשהוא גדל.</p>
+<p>אם מעניינים אותך רק הקצוות, השתמש ב-<code>head -n 20</code> או ב-<code>tail -n 50</code>. כדי לעקוב אחרי לוג בלייב, בחר ב-<code>tail -F</code> עם F גדולה. כשהלוג עובר rotation, ה-<code>-f</code> הקטנה ממשיכה לבהות בקובץ הישן ששינה את שמו, ואילו <code>-F</code> עוברת לקובץ החדש <em>גם אחרי rotation</em>.</p>
+<p>אבל בדרך כלל אתה בכלל לא רוצה לקרוא את הלוג. אתה רוצה את השורות החשובות, וזו העבודה של <code>grep</code>:</p>
 <pre>$ grep -i "error" app.log              # case-insensitive
 $ grep -rn "DB_HOST" /etc/myapp/        # recursive, with line numbers
 $ grep -v "healthcheck" access.log      # invert: hide noise
 $ grep -c " 502 " access.log            # count matching lines
 1843
-$ grep -E "timeout|refused" app.log     # extended regex: alternation
-$ grep -oE "user_id=[0-9]+" app.log | head -3
+$ grep -E "timeout|refused" app.log     # extended regex: alternation</pre>
+<p>כל דגל עונה על צורך אחר: להתעלם מאותיות גדולות וקטנות, לחפש בתיקייה שלמה עם מספרי שורות, <em>להסתיר</em> את השורות שמתאימות, לספור במקום להדפיס, ולחפש אחת מכמה מילים.</p>
+<p>עוד שתי צורות מדפיסות פחות מהשורה, או יותר ממנה:</p>
+<pre>$ grep -oE "user_id=[0-9]+" app.log | head -3
 user_id=4411
 user_id=4411
 user_id=93
 $ grep -B 5 -A 20 "OutOfMemoryError" app.log   # 5 lines before, 20 after</pre>
-<p><code>-o</code> מדפיס רק את ההתאמה (מושלם להזנה ל-<code>sort | uniq -c</code>), <code>-l</code> רק שמות קבצים, <code>-w</code> מילים שלמות. <code>zgrep</code> מחפש בלוגים <code>.gz</code> בלי לפתוח אותם.</p>`
+<p>הדגל <code>-o</code> נותן ערכים נקיים, מוכנים להזנה ל-<code>sort | uniq -c</code>, כמו שנעשה עוד מעט. <code>-B</code> ו-<code>-A</code> מוסיפים את השורות שלפני ואחרי, וכך תופסים stack trace שלם. שימושיים גם <code>-l</code> (רק שמות קבצים), <code>-w</code> (מילים שלמות) ו-<code>zgrep</code>, שמחפש בלוגים מסוג <code>.gz</code> בלי לפתוח אותם.</p>
+<p>אז כלי אחד מוצא שורות. איך מעבירים אותן לכלי הבא?</p>`
       }
     },
     {
-      h: { en: "Pipes & redirection: >, >>, 2>&1, /dev/null, tee", he: "Pipes ו-redirection: >, >>, 2>&1, /dev/null, tee" },
+      h: { en: "Three streams, and where they flow", he: "שלושה streams, ולאן הם זורמים" },
       body: {
-        en: `<p>Every process has three streams: <strong>0 stdin</strong>, <strong>1 stdout</strong>, <strong>2 stderr</strong>. <code>|</code> connects stdout of the left to stdin of the right.</p>
+        en: `<p>Every process starts its life with three open channels: <strong>0 is stdin</strong>, its input, <strong>1 is stdout</strong>, its normal output, and <strong>2 is stderr</strong>, where errors go. The pipe, <code>|</code>, connects the stdout of the command on its left to the stdin of the command on its right. The other signs send a stream to a file. The first five lines cover most of what you'll need:</p>
 <pre>$ cmd &gt; out.txt            # stdout to file (truncate!)
 $ cmd &gt;&gt; out.txt           # append
 $ cmd 2&gt; err.txt           # only stderr
 $ cmd &gt; all.log 2&gt;&amp;1       # both: stdout to file, THEN stderr to where stdout points
-$ cmd &amp;&gt; all.log           # bash shorthand for the same
-$ cmd &gt; /dev/null 2&gt;&amp;1     # silence everything (cron classic)
+$ cmd &amp;&gt; all.log           # bash shorthand for the same</pre>
+<p>One arrow replaces the file's content, two arrows add to its end. The line to understand is the fourth, because <strong>order matters</strong>. Read <code>2&gt;&amp;1</code> as "make 2 a copy of 1 <em>as it is right now</em>". In <code>cmd &gt; all.log 2&gt;&amp;1</code>, stdout already points to the file, so stderr follows it there. Write it the other way around, <code>2&gt;&amp;1 &gt; file</code>, and stderr goes to the <em>terminal</em>, because that's where stdout pointed at that moment.</p>
+<p>The rest are combinations you'll meet in cron jobs and deploy scripts:</p>
+<pre>$ cmd &gt; /dev/null 2&gt;&amp;1     # silence everything (cron classic)
 $ cmd 2&gt;&amp;1 | grep -i warn  # pipe stderr too
 $ ./deploy.sh | tee deploy.log   # see it AND save it
 $ echo "10.0.0.5 db" | sudo tee -a /etc/hosts</pre>
-<p>Order matters: <code>2&gt;&amp;1 &gt; file</code> sends stderr to the <em>terminal</em> (where stdout pointed at that moment) and only stdout to the file. Read <code>2&gt;&amp;1</code> as "make fd 2 a copy of fd 1 <em>as it is right now</em>".</p>
-<blockquote>⚠️ Production tip: <code>&gt; file</code> truncates first. <code>sort file &gt; file</code> gives you an empty file. Write to a temp file and <code>mv</code>, or use <code>sponge</code> from moreutils.</blockquote>`,
-        he: `<p>לכל תהליך יש שלושה streams: <strong>0 stdin</strong>, <strong>1 stdout</strong>, <strong>2 stderr</strong>. ה-<code>|</code> מחבר את ה-stdout של השמאלי ל-stdin של הימני.</p>
+<p><code>/dev/null</code> is the black hole that throws everything away. <code>tee</code> splits the flow, so you both see the output and save it. The last line shows a neat use of it: a plain <code>&gt;&gt;</code> would be done by your own shell, without root's permissions, while <code>sudo tee -a</code> does the writing as root.</p>
+<blockquote>⚠️ Production tip: <code>&gt; file</code> empties the file before the command even starts. So <code>sort file &gt; file</code> leaves you with an empty file. Write to a temporary file and then <code>mv</code> it, or use <code>sponge</code> from moreutils.</blockquote>
+<p>Now that things can flow, let's put some workers along the belt.</p>`,
+        he: `<p>כל תהליך מתחיל את חייו עם שלושה ערוצים פתוחים: <strong>0 הוא stdin</strong>, הקלט שלו, <strong>1 הוא stdout</strong>, הפלט הרגיל, ו-<strong>2 הוא stderr</strong>, שאליו הולכות השגיאות. ה-pipe, כלומר <code>|</code>, מחבר את ה-stdout של הפקודה הראשונה ל-stdin של הפקודה שאחריה. שאר הסימנים שולחים stream לקובץ. חמש השורות הראשונות מכסות את רוב מה שתצטרך:</p>
 <pre>$ cmd &gt; out.txt            # stdout to file (truncate!)
 $ cmd &gt;&gt; out.txt           # append
 $ cmd 2&gt; err.txt           # only stderr
 $ cmd &gt; all.log 2&gt;&amp;1       # both: stdout to file, THEN stderr to where stdout points
-$ cmd &amp;&gt; all.log           # bash shorthand for the same
-$ cmd &gt; /dev/null 2&gt;&amp;1     # silence everything (cron classic)
+$ cmd &amp;&gt; all.log           # bash shorthand for the same</pre>
+<p>חץ אחד מחליף את תוכן הקובץ, שני חצים מוסיפים לסופו. השורה שצריך להבין היא הרביעית, כי <strong>הסדר חשוב</strong>. קרא את <code>2&gt;&amp;1</code> בתור "תעשה את 2 עותק של 1, <em>כמו שהוא ברגע זה</em>". בפקודה <code>cmd &gt; all.log 2&gt;&amp;1</code> ה-stdout כבר מצביע על הקובץ, ולכן ה-stderr הולך אחריו. בסדר ההפוך, <code>2&gt;&amp;1 &gt; file</code>, ה-stderr נשלח ל<em>טרמינל</em>, כי לשם ה-stdout הצביע באותו רגע.</p>
+<p>השאר הם צירופים שתפגוש ב-cron jobs ובסקריפטים של deploy:</p>
+<pre>$ cmd &gt; /dev/null 2&gt;&amp;1     # silence everything (cron classic)
 $ cmd 2&gt;&amp;1 | grep -i warn  # pipe stderr too
 $ ./deploy.sh | tee deploy.log   # see it AND save it
 $ echo "10.0.0.5 db" | sudo tee -a /etc/hosts</pre>
-<p>הסדר חשוב: <code>2&gt;&amp;1 &gt; file</code> שולח את stderr ל<em>טרמינל</em> (לאן ש-stdout הצביע באותו רגע) ורק את stdout לקובץ. תקרא את <code>2&gt;&amp;1</code> בתור "תעשה את fd 2 עותק של fd 1 <em>כמו שהוא עכשיו</em>".</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>&gt; file</code> קודם כל מרוקן את הקובץ. <code>sort file &gt; file</code> ייתן לך קובץ ריק. תכתוב לקובץ זמני ואז <code>mv</code>, או תשתמש ב-<code>sponge</code> מ-moreutils.</blockquote>`
+<p>הנתיב <code>/dev/null</code> הוא החור השחור שזורק הכול. <code>tee</code> מפצל את הזרימה, כך שאתה גם רואה את הפלט וגם שומר אותו. השורה האחרונה מראה שימוש יפה בו: <code>&gt;&gt;</code> רגיל היה מתבצע על ידי ה-shell שלך, בלי ההרשאות של root, ואילו <code>sudo tee -a</code> כותב כ-root.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>&gt; file</code> מרוקן את הקובץ עוד לפני שהפקודה מתחילה. לכן <code>sort file &gt; file</code> משאיר אותך עם קובץ ריק. כתוב לקובץ זמני ואז העבר אותו עם <code>mv</code>, או השתמש ב-<code>sponge</code> מתוך moreutils.</blockquote>
+<p>עכשיו, כשדברים יכולים לזרום, בוא נעמיד כמה עובדים לאורך הפס.</p>`
       }
     },
     {
-      h: { en: "The slicers: cut, sort, uniq, wc, tr, sed", he: "החותכים: cut, sort, uniq, wc, tr, sed" },
+      h: { en: "Small tools that cut, count and replace", he: "כלים קטנים שחותכים, סופרים ומחליפים" },
       body: {
-        en: `<pre>$ cut -d: -f1,7 /etc/passwd | head -2       # fields 1 and 7, ':' delimiter
+        en: `<p>Each of the next tools does one thing, and that's exactly why they combine so well. The first group picks fields, sorts and counts:</p>
+<pre>$ cut -d: -f1,7 /etc/passwd | head -2       # fields 1 and 7, ':' delimiter
 root:/bin/bash
 daemon:/usr/sbin/nologin
 $ sort -t, -k3 -nr data.csv | head           # by 3rd CSV column, numeric, descending
 $ sort | uniq -c | sort -rn                  # THE frequency-count idiom
 $ wc -l access.log                           # count lines
-2381120 access.log
-$ tr 'a-z' 'A-Z' &lt; names.txt                 # translate chars
+2381120 access.log</pre>
+<p><code>cut</code> takes columns: here fields 1 and 7, separated by a colon. <code>sort -t, -k3 -nr</code> sorts by the third column, as numbers, from the largest down. The fourth command, <code>sort | uniq -c | sort -rn</code>, is <strong>the</strong> frequency-count idiom, and it's worth learning by heart. It answers every question of the form "which value appears the most?".</p>
+<p>Why sort twice? Because <code>uniq</code> only merges <em>adjacent</em> duplicates. The first <code>sort</code> brings equal lines together, <code>uniq -c</code> counts them, and the second sort ranks the counts. Forget the first one, and you get wrong numbers without any error. By the way, <code>sort -h</code> understands human sizes such as <code>2K 1M 3G</code>.</p>
+<p>The second group changes text rather than counting it:</p>
+<pre>$ tr 'a-z' 'A-Z' &lt; names.txt                 # translate chars
 $ tr -s ' ' &lt; ps.txt                         # squeeze repeated spaces (great before cut)
 $ sed 's/http:/https:/g' urls.txt            # substitute, print result
 $ sed -i.bak 's/^max_connections.*/max_connections = 500/' /etc/app.conf
 $ sed -n '100,120p' big.log                  # print only lines 100-120
 $ sed '/^#/d; /^$/d' nginx.conf              # strip comments and blank lines</pre>
-<p><code>uniq</code> only collapses <em>adjacent</em> duplicates — always <code>sort</code> first. <code>sort -h</code> sorts human sizes (<code>2K 1M 3G</code>). <code>sed -i</code> edits in place; <code>-i.bak</code> keeps a backup (on macOS, <code>-i ''</code> is required — a classic portability trap).</p>`,
-        he: `<pre>$ cut -d: -f1,7 /etc/passwd | head -2       # fields 1 and 7, ':' delimiter
+<p><code>tr</code> works on single characters. <code>sed</code> works on whole lines: it replaces text, prints a range of lines, or drops the ones you don't want. By default it only prints the result. <code>sed -i</code> changes the file itself, so prefer <code>-i.bak</code>, which keeps a backup. On macOS, <code>-i ''</code> is required, a classic trap when a script moves between machines.</p>
+<p>What do you do when the data isn't separated so neatly?</p>`,
+        he: `<p>כל אחד מהכלים הבאים עושה דבר אחד, ובדיוק בגלל זה הם מתחברים כל כך טוב. הקבוצה הראשונה בוחרת שדות, ממיינת וסופרת:</p>
+<pre>$ cut -d: -f1,7 /etc/passwd | head -2       # fields 1 and 7, ':' delimiter
 root:/bin/bash
 daemon:/usr/sbin/nologin
 $ sort -t, -k3 -nr data.csv | head           # by 3rd CSV column, numeric, descending
 $ sort | uniq -c | sort -rn                  # THE frequency-count idiom
 $ wc -l access.log                           # count lines
-2381120 access.log
-$ tr 'a-z' 'A-Z' &lt; names.txt                 # translate chars
+2381120 access.log</pre>
+<p>הפקודה <code>cut</code> לוקחת עמודות: כאן שדות 1 ו-7, עם נקודתיים כמפריד. <code>sort -t, -k3 -nr</code> ממיין לפי העמודה השלישית, כמספרים, מהגדול לקטן. הפקודה הרביעית, <code>sort | uniq -c | sort -rn</code>, היא <strong>התבנית</strong> לספירת שכיחות, ושווה לזכור אותה בעל פה. היא עונה על כל שאלה מהסוג "איזה ערך מופיע הכי הרבה?".</p>
+<p>למה למיין פעמיים? כי <code>uniq</code> מאחד רק כפילויות <em>צמודות</em>. ה-<code>sort</code> הראשון מקרב שורות זהות זו לזו, <code>uniq -c</code> סופר אותן, והמיון השני מדרג את הספירות. אם שוכחים את הראשון, מקבלים מספרים שגויים בלי שום שגיאה. אגב, <code>sort -h</code> מבין גדלים קריאים כמו <code>2K 1M 3G</code>.</p>
+<p>הקבוצה השנייה משנה טקסט במקום לספור אותו:</p>
+<pre>$ tr 'a-z' 'A-Z' &lt; names.txt                 # translate chars
 $ tr -s ' ' &lt; ps.txt                         # squeeze repeated spaces (great before cut)
 $ sed 's/http:/https:/g' urls.txt            # substitute, print result
 $ sed -i.bak 's/^max_connections.*/max_connections = 500/' /etc/app.conf
 $ sed -n '100,120p' big.log                  # print only lines 100-120
 $ sed '/^#/d; /^$/d' nginx.conf              # strip comments and blank lines</pre>
-<p><code>uniq</code> מאחד רק כפילויות <em>צמודות</em> — תמיד <code>sort</code> לפני. <code>sort -h</code> ממיין גדלים קריאים (<code>2K 1M 3G</code>). <code>sed -i</code> עורך במקום; <code>-i.bak</code> שומר גיבוי (ב-macOS חייבים <code>-i ''</code> — מלכודת portability קלאסית).</p>`
+<p>הפקודה <code>tr</code> עובדת על תווים בודדים. <code>sed</code> עובד על שורות שלמות: מחליף טקסט, מדפיס טווח של שורות, או מסיר את אלה שלא צריך. כברירת מחדל הוא רק מדפיס את התוצאה. <code>sed -i</code> משנה את הקובץ עצמו, ולכן עדיף <code>-i.bak</code>, ששומר גיבוי. ב-macOS חייבים לכתוב <code>-i ''</code>, מלכודת קלאסית כשסקריפט עובר ממכונה למכונה.</p>
+<p>ומה עושים כשהנתונים לא מופרדים כל כך יפה?</p>`
       }
     },
     {
-      h: { en: "awk, xargs and jq", he: "awk, xargs ו-jq" },
+      h: { en: "When cut isn't enough: awk, xargs and jq", he: "כש-cut לא מספיק: awk, xargs ו-jq" },
       body: {
-        en: `<p><strong>awk</strong> splits each line on whitespace into <code>$1, $2, ... $NF</code> (last field) and runs <code>pattern { action }</code>. It's a whole language, but 90% of use is these:</p>
+        en: `<p><strong>awk</strong> splits every line on whitespace and gives the pieces names: <code>$1, $2, ... $NF</code>, where the last one is the last field. Then it runs <code>pattern { action }</code>, meaning "for lines that match this, do that". It's a whole language, but 90% of its use looks like these lines:</p>
 <pre>$ awk '{print $1}' access.log                         # 1st column (client IP)
 $ awk '$9 &gt;= 500' access.log                          # filter: status &gt;= 500
 $ awk '{sum += $10} END {print sum/1024/1024 " MB"}' access.log
 18342.7 MB
 $ awk -F: '$3 &gt;= 1000 {print $1}' /etc/passwd         # human users
 $ awk '{c[$9]++} END {for (s in c) print s, c[s]}' access.log</pre>
-<p><strong>xargs</strong> turns lines from stdin into arguments: <code>-n1</code> one per call, <code>-P8</code> 8 in parallel, <code>-I{}</code> placeholder, <code>-0</code> pairs with <code>find -print0</code> for filenames with spaces.</p>
+<p>The first prints a column and the second filters rows by a value. The third adds up a column and prints the total at the <code>END</code>, about 18 GB here. The fourth uses <code>-F:</code> to split on a colon, and the last one counts how many times each status appears, without sorting anything.</p>
+<p><strong>xargs</strong> solves another problem: some commands don't read stdin, they want arguments. It takes lines and turns them into arguments:</p>
 <pre>$ cat hosts.txt | xargs -P10 -I{} ssh {} uptime
 $ find . -name "*.log" -print0 | xargs -0 gzip</pre>
-<p><strong>jq</strong> is awk for JSON:</p>
+<p>In the first line, <code>-I{}</code> marks where the host name goes, and <code>-P10</code> runs ten at a time (<code>-P8</code> would run eight, and <code>-n1</code> passes one argument per call). In the second, <code>-0</code> works together with <code>find -print0</code>, so that file names with spaces survive the trip.</p>
+<p>Finally, modern tools often speak JSON, where lines and columns mean very little. For that there's <strong>jq</strong>, which is awk for JSON:</p>
 <pre>$ kubectl get pods -o json | jq -r '.items[] | select(.status.phase!="Running") | .metadata.name'
 $ jq -r 'select(.level=="error") | [.ts, .msg] | @tsv' app.json.log
-$ curl -s api/health | jq '.checks | keys'</pre>`,
-        he: `<p><strong>awk</strong> מפצל כל שורה לפי רווחים ל-<code>$1, $2, ... $NF</code> (השדה האחרון) ומריץ <code>pattern { action }</code>. זו שפה שלמה, אבל 90% מהשימוש זה אלה:</p>
+$ curl -s api/health | jq '.checks | keys'</pre>
+<p>The first line, for example, lists the pods that aren't running. That's the whole toolbox. Time to answer the question from the chat.</p>`,
+        he: `<p><strong>awk</strong> מפצל כל שורה לפי רווחים ונותן לחתיכות שמות: <code>$1, $2, ... $NF</code>, כשהאחרון הוא השדה האחרון. אחר כך הוא מריץ <code>pattern { action }</code>, כלומר "לשורות שמתאימות לזה, תעשה את זה". זו שפה שלמה, אבל 90% מהשימוש בה נראה כמו השורות האלה:</p>
 <pre>$ awk '{print $1}' access.log                         # 1st column (client IP)
 $ awk '$9 &gt;= 500' access.log                          # filter: status &gt;= 500
 $ awk '{sum += $10} END {print sum/1024/1024 " MB"}' access.log
 18342.7 MB
 $ awk -F: '$3 &gt;= 1000 {print $1}' /etc/passwd         # human users
 $ awk '{c[$9]++} END {for (s in c) print s, c[s]}' access.log</pre>
-<p><strong>xargs</strong> הופך שורות מ-stdin לארגומנטים: <code>-n1</code> אחד לכל קריאה, <code>-P8</code> שמונה במקביל, <code>-I{}</code> placeholder, <code>-0</code> הולך יחד עם <code>find -print0</code> לשמות קבצים עם רווחים.</p>
+<p>הראשונה מדפיסה עמודה, והשנייה מסננת שורות לפי ערך. השלישית מסכמת עמודה ומדפיסה את הסכום בסוף, ב-<code>END</code>, כאן בערך 18 GB. הרביעית משתמשת ב-<code>-F:</code> כדי לפצל לפי נקודתיים, והאחרונה סופרת כמה פעמים כל status מופיע, בלי למיין כלום.</p>
+<p><strong>xargs</strong> פותר בעיה אחרת: יש פקודות שלא קוראות מ-stdin אלא רוצות ארגומנטים. הוא לוקח שורות והופך אותן לארגומנטים:</p>
 <pre>$ cat hosts.txt | xargs -P10 -I{} ssh {} uptime
 $ find . -name "*.log" -print0 | xargs -0 gzip</pre>
-<p><strong>jq</strong> זה awk ל-JSON:</p>
+<p>בשורה הראשונה <code>-I{}</code> מסמן לאן נכנס שם השרת, ו-<code>-P10</code> מריץ עשרה במקביל (<code>-P8</code> היה מריץ שמונה, ו-<code>-n1</code> מעביר ארגומנט אחד לכל קריאה). בשנייה, <code>-0</code> עובד יחד עם <code>find -print0</code>, כדי ששמות קבצים עם רווחים ישרדו את הדרך.</p>
+<p>ולבסוף, כלים מודרניים מדברים הרבה פעמים JSON, ושם לשורות ולעמודות אין כמעט משמעות. בשביל זה יש את <strong>jq</strong>, שהוא awk ל-JSON:</p>
 <pre>$ kubectl get pods -o json | jq -r '.items[] | select(.status.phase!="Running") | .metadata.name'
 $ jq -r 'select(.level=="error") | [.ts, .msg] | @tsv' app.json.log
-$ curl -s api/health | jq '.checks | keys'</pre>`
+$ curl -s api/health | jq '.checks | keys'</pre>
+<p>השורה הראשונה, למשל, מציגה את ה-pods שלא רצים. זה כל ארגז הכלים. הגיע הזמן לענות על השאלה מהצ'אט.</p>`
       }
     },
     {
-      h: { en: "Classic SRE one-liners on an nginx access log", he: "One-liners קלאסיים של SRE על access log של nginx" },
+      h: { en: "Attack or newsletter? Asking the access log", he: "מתקפה או ניוזלטר? שואלים את ה-access log" },
       body: {
-        en: `<p>Combined log format: <code>$1</code> IP, <code>$4</code> <code>[12/Nov/2026:14:03:22</code>, <code>$7</code> path, <code>$9</code> status, <code>$10</code> bytes.</p>
+        en: `<p>nginx's "combined" log format has one request per line, and by awk's count the interesting fields are <code>$1</code> the IP, <code>$4</code> the time (it looks like <code>[12/Nov/2026:14:03:22</code>), <code>$7</code> the path, <code>$9</code> the status and <code>$10</code> the size in bytes. So who is calling us?</p>
 <pre>$ awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10   # top 10 IPs
   48211 203.0.113.77
    9120 198.51.100.4
-   ...
-$ awk '$9 ~ /^5/ {print substr($4, 2, 17)}' access.log | uniq -c | tail -5   # 5xx per minute
+   ...</pre>
+<p>Read the line as a sentence: take the IP from each line, bring equal ones together, count them, rank them, show ten. One address made 48,211 requests, five times as many as the next one. A newsletter brings many people with a few requests each. This looks like one very busy client.</p>
+<p>The next question is always "since when?". Here we cut the time down to the minute and count the 5xx errors in each one:</p>
+<pre>$ awk '$9 ~ /^5/ {print substr($4, 2, 17)}' access.log | uniq -c | tail -5   # 5xx per minute
      3 12/Nov/2026:14:01
      4 12/Nov/2026:14:02
-   912 12/Nov/2026:14:03     &lt;-- incident starts here
-$ awk '{s += $10} END {printf "%.1f GB\\n", s/1e9}' access.log           # total bytes served
+   912 12/Nov/2026:14:03     &lt;-- incident starts here</pre>
+<p>From 4 errors a minute to 912. That's the minute to compare with your deploys and alerts. Notice that there's no <code>sort</code> before <code>uniq</code> this time: a log is already written in time order, so equal minutes are adjacent anyway.</p>
+<p>Three more lines complete the picture: how much data we served, which endpoints are the hottest, and a live stream of errors to leave open while you work on the fix:</p>
+<pre>$ awk '{s += $10} END {printf "%.1f GB\\n", s/1e9}' access.log           # total bytes served
 $ awk '{print $7}' access.log | cut -d'?' -f1 | sort | uniq -c | sort -rn | head   # hottest endpoints
 $ tail -F access.log | awk '$9 &gt;= 500 {print $9, $7}'                  # live 5xx stream</pre>
-<p>The 5xx-per-minute trick works without sorting because log lines are already time-ordered, so equal minutes are adjacent.</p>
-<blockquote>💡 Real world: during an incident, the top-IPs one-liner answers "are we being scraped/attacked or is it real traffic?" in 3 seconds — long before the dashboard finishes loading.</blockquote>`,
-        he: `<p>פורמט combined: <code>$1</code> IP, <code>$4</code> <code>[12/Nov/2026:14:03:22</code>, <code>$7</code> path, <code>$9</code> status, <code>$10</code> bytes.</p>
+<blockquote>💡 Real world: during an incident, the top-IPs line answers "are we being scraped, or is this real traffic?" in 3 seconds, long before the dashboard finishes loading.</blockquote>
+<p>So you can answer the chat, and with a number. What's worth remembering isn't the exact line but the way it's built: find, cut, sort, count, rank. Build it one stage at a time, look at the output after each <code>|</code>, and add the next. When a line like this becomes something you run every week, it's time to turn it into a script, and that's the subject of <a href="#/lesson/linux-bash-scripting">bash scripting</a>. For logs from many servers at once, see <a href="#/lesson/obs-logs">logs in observability</a>.</p>`,
+        he: `<p>בפורמט "combined" של nginx יש בקשה אחת בכל שורה, ולפי הספירה של awk השדות המעניינים הם <code>$1</code> ה-IP, <code>$4</code> הזמן (הוא נראה כך: <code>[12/Nov/2026:14:03:22</code>), <code>$7</code> ה-path, <code>$9</code> ה-status ו-<code>$10</code> הגודל ב-bytes. אז מי פונה אלינו?</p>
 <pre>$ awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -10   # top 10 IPs
   48211 203.0.113.77
    9120 198.51.100.4
-   ...
-$ awk '$9 ~ /^5/ {print substr($4, 2, 17)}' access.log | uniq -c | tail -5   # 5xx per minute
+   ...</pre>
+<p>קרא את השורה כמו משפט: קח את ה-IP מכל שורה, קרב זהים זה לזה, ספור אותם, דרג, והצג עשרה. כתובת אחת שלחה 48,211 בקשות, פי חמישה מהבאה אחריה. ניוזלטר מביא הרבה אנשים עם מעט בקשות לכל אחד. זה נראה כמו client אחד עסוק מאוד.</p>
+<p>השאלה הבאה היא תמיד "ממתי?". כאן אנחנו מקצרים את הזמן לרמת הדקה וסופרים את שגיאות ה-5xx בכל דקה:</p>
+<pre>$ awk '$9 ~ /^5/ {print substr($4, 2, 17)}' access.log | uniq -c | tail -5   # 5xx per minute
      3 12/Nov/2026:14:01
      4 12/Nov/2026:14:02
-   912 12/Nov/2026:14:03     &lt;-- incident starts here
-$ awk '{s += $10} END {printf "%.1f GB\\n", s/1e9}' access.log           # total bytes served
+   912 12/Nov/2026:14:03     &lt;-- incident starts here</pre>
+<p>מ-4 שגיאות בדקה ל-912. זו הדקה שמשווים ל-deploys ול-alerts. שים לב שהפעם אין <code>sort</code> לפני <code>uniq</code>: לוג נכתב ממילא לפי סדר הזמן, ולכן דקות זהות כבר צמודות.</p>
+<p>עוד שלוש שורות משלימות את התמונה: כמה נתונים הגשנו, אילו endpoints הכי חמים, וזרם חי של שגיאות להשאיר פתוח בזמן שעובדים על התיקון:</p>
+<pre>$ awk '{s += $10} END {printf "%.1f GB\\n", s/1e9}' access.log           # total bytes served
 $ awk '{print $7}' access.log | cut -d'?' -f1 | sort | uniq -c | sort -rn | head   # hottest endpoints
 $ tail -F access.log | awk '$9 &gt;= 500 {print $9, $7}'                  # live 5xx stream</pre>
-<p>הטריק של 5xx לדקה עובד בלי sort כי שורות הלוג כבר מסודרות לפי זמן, אז דקות זהות צמודות.</p>
-<blockquote>💡 מהשטח: באמצע תקלה, ה-one-liner של top IPs עונה על "תוקפים/סורקים אותנו או שזו תנועה אמיתית?" תוך 3 שניות — הרבה לפני שהדשבורד מסיים להיטען.</blockquote>`
+<blockquote>💡 מהשטח: באמצע תקלה, השורה של top IPs עונה על "סורקים אותנו, או שזו תנועה אמיתית?" תוך 3 שניות, הרבה לפני שהדשבורד מסיים להיטען.</blockquote>
+<p>אז אתה יכול לענות בצ'אט, ועם מספר. מה ששווה לזכור הוא לא השורה המדויקת אלא הדרך שבה היא בנויה: מוצאים, חותכים, ממיינים, סופרים, מדרגים. בנה אותה שלב אחר שלב, הסתכל על הפלט אחרי כל <code>|</code>, והוסף את הבא. כששורה כזו הופכת למשהו שאתה מריץ כל שבוע, הגיע הזמן להפוך אותה לסקריפט, וזה הנושא של <a href="#/lesson/linux-bash-scripting">השיעור על bash</a>. ללוגים מהרבה שרתים בבת אחת, המשך אל <a href="#/lesson/obs-logs">לוגים ב-observability</a>.</p>`
       }
     }
   ],
@@ -602,11 +718,15 @@ INFRA.lessons.push({
   order: 4,
   icon: "⚙️",
   level: 2,
-  minutes: 12,
+  minutes: 17,
   title: { en: "Processes: ps, kill, signals, jobs, /proc, strace", he: "תהליכים: ps, kill, signals, jobs, /proc, strace" },
   tldr: {
     en: "Find it with ps/pgrep, ask it nicely with SIGTERM, force it with SIGKILL only as a last resort, and when it's misbehaving silently, look inside with /proc, lsof and strace.",
     he: "מוצאים עם ps/pgrep, מבקשים יפה עם SIGTERM, מכריחים עם SIGKILL רק כמוצא אחרון, וכשמשהו מתנהג מוזר בשקט — מציצים פנימה עם /proc, lsof ו-strace."
+  },
+  intro: {
+    en: `<p>You deploy a new version of the API, and it won't start: the port is already in use. The old version was supposed to stop a minute ago, but something is still sitting there, holding port 8080 and not answering anybody. A colleague leans over and says, "just <code>kill -9</code> it".</p><p>That may work, and it may also cost you a corrupted file. Before you pull the plug, it's worth knowing what's running, what it's doing, and how to ask it to leave. By the end of this lesson you'll be able to find any process, stop it properly, and look inside one that seems stuck instead of guessing.</p>`,
+    he: `<p>אתה עושה deploy לגרסה חדשה של ה-API, והיא לא עולה: הפורט כבר תפוס. הגרסה הישנה הייתה אמורה להיעצר לפני דקה, אבל משהו עדיין יושב שם, מחזיק את פורט 8080 ולא עונה לאף אחד. קולגה מציץ ואומר: "פשוט תעשה לו <code>kill -9</code>".</p><p>אולי זה יעבוד, ואולי זה יעלה לך בקובץ מושחת. לפני שמנתקים מהחשמל, כדאי לדעת מה רץ, מה הוא עושה, ואיך מבקשים ממנו לצאת. בסוף השיעור תדע למצוא כל תהליך, לעצור אותו כמו שצריך, ולהציץ לתוך תהליך שנראה תקוע במקום לנחש.</p>`
   },
   analogy: {
     en: "Processes are employees. ps is the staff directory. SIGTERM is your manager saying 'please wrap up and go home' — they save their work and close the door. SIGKILL is security physically removing them from the building mid-sentence: fast, but whatever was half-written stays half-written. A zombie is an employee who already left but whose desk nobody cleared because their manager (parent) never signed the exit form.",
@@ -614,40 +734,47 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Finding processes: ps, pgrep, top-level view", he: "למצוא תהליכים: ps, pgrep" },
+      h: { en: "Who is running here?", he: "מי רץ כאן?" },
       body: {
-        en: `<pre>$ ps aux --sort=-%mem | head -4
+        en: `<p>A process is a program that's running right now, and the kernel gives each one a number, its <strong>PID</strong>. There are two common ways to list them all. The first tells you what each process consumes, and here it's sorted by memory:</p>
+<pre>$ ps aux --sort=-%mem | head -4
 USER       PID %CPU %MEM    VSZ   RSS TTY  STAT START   TIME COMMAND
 app       4121 87.3 41.2 9.1g  3.3g ?    Sl   09:12  91:02 java -Xmx4g -jar api.jar
 postgres  1203  4.1 12.0 2.2g  980m ?    Ss   Nov10  40:11 postgres: checkpointer
-root       812  0.3  0.4 1.2g   33m ?    Ssl  Nov10   5:40 /usr/bin/containerd
-$ ps -ef --forest | grep -A3 [n]ginx
+root       812  0.3  0.4 1.2g   33m ?    Ssl  Nov10   5:40 /usr/bin/containerd</pre>
+<p>Our API is at the top, using 41.2% of the memory. The column to read is <strong>RSS</strong>, the RAM it really occupies (3.3g). <strong>VSZ</strong> is virtual memory, and you can mostly ignore it.</p>
+<p>The <strong>STAT</strong> column tells you what state the process is in. <code>R</code> is running and <code>S</code> is sleeping, which is normal. <code>T</code> is stopped. <code>Z</code> is a zombie, and we'll get to those. <code>D</code> is the unpleasant one: "uninterruptible", usually stuck waiting for a disk or for NFS, and it can't even be killed.</p>
+<p><code>ps aux</code> shows %CPU, %MEM and RSS. Its sibling <code>ps -ef</code> shows <strong>PPID</strong>, the parent's PID, so you can see who started whom. The other lines here look for a process by name:</p>
+<pre>$ ps -ef --forest | grep -A3 [n]ginx
 root      1501     1  0 Nov10 ?  00:00:00 nginx: master process /usr/sbin/nginx
 www-data  1502  1501  0 Nov10 ?  00:02:11  \\_ nginx: worker process
 $ pgrep -a -f "api.jar"
 4121 java -Xmx4g -jar api.jar
 $ ps -o pid,ppid,stat,etime,cmd -p 4121</pre>
-<p><code>ps aux</code> (BSD style) shows %CPU/%MEM/RSS; <code>ps -ef</code> (System V) shows PPID — use it to see who spawned whom. <strong>RSS</strong> = real RAM used; <strong>VSZ</strong> = virtual, mostly irrelevant. <strong>STAT</strong>: <code>R</code> running, <code>S</code> sleeping, <code>D</code> uninterruptible (usually stuck on disk/NFS — can't even be killed), <code>Z</code> zombie, <code>T</code> stopped.</p>
-<p>The <code>[n]ginx</code> trick stops grep from matching itself. Better: just use <code>pgrep -af</code>.</p>`,
-        he: `<pre>$ ps aux --sort=-%mem | head -4
+<p>Why the odd <code>[n]ginx</code>? Without the brackets, <code>grep</code> would also find its own command line. It's a nice trick, but <code>pgrep -af</code> does the job without it, and it gives us our number: 4121. Now, how do we ask it to leave?</p>`,
+        he: `<p>תהליך הוא תוכנה שרצה ברגע זה, וה-kernel נותן לכל אחד מספר, <strong>PID</strong>. יש שתי דרכים נפוצות להציג את כולם. הראשונה מספרת כמה כל תהליך צורך, וכאן היא ממוינת לפי זיכרון:</p>
+<pre>$ ps aux --sort=-%mem | head -4
 USER       PID %CPU %MEM    VSZ   RSS TTY  STAT START   TIME COMMAND
 app       4121 87.3 41.2 9.1g  3.3g ?    Sl   09:12  91:02 java -Xmx4g -jar api.jar
 postgres  1203  4.1 12.0 2.2g  980m ?    Ss   Nov10  40:11 postgres: checkpointer
-root       812  0.3  0.4 1.2g   33m ?    Ssl  Nov10   5:40 /usr/bin/containerd
-$ ps -ef --forest | grep -A3 [n]ginx
+root       812  0.3  0.4 1.2g   33m ?    Ssl  Nov10   5:40 /usr/bin/containerd</pre>
+<p>ה-API שלנו בראש, עם 41.2% מהזיכרון. העמודה שקוראים היא <strong>RSS</strong>, ה-RAM שהוא באמת תופס (3.3g). <strong>VSZ</strong> הוא זיכרון וירטואלי, ולרוב אפשר להתעלם ממנו.</p>
+<p>העמודה <strong>STAT</strong> אומרת באיזה מצב התהליך. <code>R</code> הוא רץ ו-<code>S</code> הוא ישן, וזה תקין. <code>T</code> הוא עצור. <code>Z</code> הוא zombie, ועוד נגיע אליו. <code>D</code> הוא הלא נעים: uninterruptible, בדרך כלל תקוע בהמתנה לדיסק או ל-NFS, ואי אפשר אפילו להרוג אותו.</p>
+<p>הפקודה <code>ps aux</code> מציגה %CPU, %MEM ו-RSS. אחותה <code>ps -ef</code> מציגה <strong>PPID</strong>, ה-PID של ההורה, וכך רואים מי הפעיל את מי. שאר השורות כאן מחפשות תהליך לפי שם:</p>
+<pre>$ ps -ef --forest | grep -A3 [n]ginx
 root      1501     1  0 Nov10 ?  00:00:00 nginx: master process /usr/sbin/nginx
 www-data  1502  1501  0 Nov10 ?  00:02:11  \\_ nginx: worker process
 $ pgrep -a -f "api.jar"
 4121 java -Xmx4g -jar api.jar
 $ ps -o pid,ppid,stat,etime,cmd -p 4121</pre>
-<p><code>ps aux</code> (סגנון BSD) מראה %CPU/%MEM/RSS; <code>ps -ef</code> (סגנון System V) מראה PPID — ככה רואים מי הוליד את מי. <strong>RSS</strong> = זיכרון RAM אמיתי; <strong>VSZ</strong> = וירטואלי, ברוב המקרים לא רלוונטי. <strong>STAT</strong>: <code>R</code> רץ, <code>S</code> ישן, <code>D</code> uninterruptible (בדרך כלל תקוע על דיסק/NFS — אי אפשר אפילו להרוג), <code>Z</code> zombie, <code>T</code> stopped.</p>
-<p>הטריק <code>[n]ginx</code> מונע מ-grep למצוא את עצמו. יותר טוב: פשוט <code>pgrep -af</code>.</p>`
+<p>למה הכתיב המוזר <code>[n]ginx</code>? בלי הסוגריים, <code>grep</code> היה מוצא גם את שורת הפקודה של עצמו. זה טריק נחמד, אבל <code>pgrep -af</code> עושה את העבודה בלעדיו, והוא נותן לנו את המספר: 4121. עכשיו, איך מבקשים ממנו לצאת?</p>`
       }
     },
     {
-      h: { en: "Signals: -15 vs -9, -HUP for reload", he: "Signals: -15 מול -9, ו-HUP ל-reload" },
+      h: { en: "Asking nicely, and what kill -9 really does", he: "לבקש יפה, ומה kill -9 באמת עושה" },
       body: {
-        en: `<table>
+        en: `<p>Despite its name, <code>kill</code> doesn't kill. It sends a <strong>signal</strong>, a small message with a number, and what happens next depends on which one you sent. These are the ones you'll use:</p>
+<table>
 <tr><th>Signal</th><th>#</th><th>Meaning</th></tr>
 <tr><td>SIGTERM</td><td>15</td><td>Default of <code>kill</code>. "Please exit." Can be caught: app drains connections, flushes, exits.</td></tr>
 <tr><td>SIGKILL</td><td>9</td><td>Kernel removes the process. Can't be caught, no cleanup, no flush.</td></tr>
@@ -655,16 +782,20 @@ $ ps -o pid,ppid,stat,etime,cmd -p 4121</pre>
 <tr><td>SIGINT</td><td>2</td><td>Ctrl+C.</td></tr>
 <tr><td>SIGSTOP / SIGCONT</td><td>19 / 18</td><td>Freeze / resume (Ctrl+Z sends SIGTSTP).</td></tr>
 </table>
+<p>The important difference is between the first two. SIGTERM reaches the program, which can finish the requests it's handling, write what's still in memory, and exit. SIGKILL never reaches it. The kernel simply removes the process, wherever it happened to be. So the right order is to ask, wait, check, and only then force:</p>
 <pre>$ kill 4121                 # SIGTERM
 $ sleep 10; kill -0 4121 &amp;&amp; echo "still alive"
 still alive
-$ kill -9 4121              # last resort
-$ kill -HUP $(cat /run/nginx.pid)
+$ kill -9 4121              # last resort</pre>
+<p><code>kill -0</code> sends nothing at all. It only checks that the process exists and that you're allowed to signal it, which makes it a handy "are you still there?". Signals are also good for more than stopping:</p>
+<pre>$ kill -HUP $(cat /run/nginx.pid)
 $ pkill -f "celery worker"  # by command-line pattern
 $ killall -USR1 dd          # dd prints progress on USR1</pre>
-<p><code>kill -0</code> sends nothing — it just checks the process exists and you're allowed to signal it.</p>
-<blockquote>⚠️ Production tip: always TERM → wait → KILL. Jumping straight to <code>-9</code> can leave corrupt files, stale lock/PID files and unflushed buffers. This is exactly what Kubernetes does: SIGTERM, then <code>terminationGracePeriodSeconds</code> (30s), then SIGKILL.</blockquote>`,
-        he: `<table>
+<p>The first line makes nginx reload its configuration. The second finds its target by a pattern in the command line, and the third asks <code>dd</code> to print its progress.</p>
+<blockquote>⚠️ Production tip: always TERM, wait, and only then KILL. Going straight to <code>-9</code> can leave corrupt files, stale lock and PID files, and data that was never written. Kubernetes does the same thing: it sends SIGTERM, waits for <code>terminationGracePeriodSeconds</code> (30s), and then sends SIGKILL.</blockquote>
+<p>So the old API is gone, properly this time. But sometimes the problem is the opposite: a process that dies when you didn't want it to.</p>`,
+        he: `<p>למרות השם, <code>kill</code> לא הורג. הוא שולח <strong>signal</strong>, הודעה קטנה עם מספר, ומה שקורה אחר כך תלוי באיזו הודעה שלחת. אלה ההודעות שתשתמש בהן:</p>
+<table>
 <tr><th>Signal</th><th>#</th><th>משמעות</th></tr>
 <tr><td>SIGTERM</td><td>15</td><td>ברירת המחדל של <code>kill</code>. "בבקשה תצא." אפשר לתפוס אותו: האפליקציה מנקזת חיבורים, עושה flush ויוצאת.</td></tr>
 <tr><td>SIGKILL</td><td>9</td><td>ה-kernel מעיף את התהליך. אי אפשר לתפוס, אין ניקוי, אין flush.</td></tr>
@@ -672,21 +803,25 @@ $ killall -USR1 dd          # dd prints progress on USR1</pre>
 <tr><td>SIGINT</td><td>2</td><td>Ctrl+C.</td></tr>
 <tr><td>SIGSTOP / SIGCONT</td><td>19 / 18</td><td>הקפאה / המשך (Ctrl+Z שולח SIGTSTP).</td></tr>
 </table>
+<p>ההבדל החשוב הוא בין שתי הראשונות. SIGTERM מגיע לתוכנה, והיא יכולה לסיים את הבקשות שבאמצע, לכתוב את מה שעוד בזיכרון, ולצאת. SIGKILL אף פעם לא מגיע אליה. ה-kernel פשוט מסלק את התהליך, איפה שלא היה. לכן הסדר הנכון הוא לבקש, לחכות, לבדוק, ורק אז להכריח:</p>
 <pre>$ kill 4121                 # SIGTERM
 $ sleep 10; kill -0 4121 &amp;&amp; echo "still alive"
 still alive
-$ kill -9 4121              # last resort
-$ kill -HUP $(cat /run/nginx.pid)
+$ kill -9 4121              # last resort</pre>
+<p>הפקודה <code>kill -0</code> לא שולחת כלום. היא רק בודקת שהתהליך קיים ושמותר לך לשלוח לו signal, וזו דרך נוחה לשאול "אתה עדיין שם?". ו-signals טובים לא רק לעצירה:</p>
+<pre>$ kill -HUP $(cat /run/nginx.pid)
 $ pkill -f "celery worker"  # by command-line pattern
 $ killall -USR1 dd          # dd prints progress on USR1</pre>
-<p><code>kill -0</code> לא שולח כלום — רק בודק שהתהליך קיים ושמותר לך לשלוח לו signal.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד TERM ← לחכות ← KILL. לקפוץ ישר ל-<code>-9</code> יכול להשאיר קבצים מושחתים, lock/PID files ישנים ו-buffers שלא נכתבו. זה בדיוק מה ש-Kubernetes עושה: SIGTERM, אחר כך <code>terminationGracePeriodSeconds</code> (30 שניות), ואז SIGKILL.</blockquote>`
+<p>השורה הראשונה גורמת ל-nginx לטעון מחדש את הקונפיגורציה. השנייה מוצאת את המטרה לפי תבנית בשורת הפקודה, והשלישית מבקשת מ-<code>dd</code> להדפיס את ההתקדמות שלו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד TERM, לחכות, ורק אז KILL. מי שקופץ ישר ל-<code>-9</code> עלול להישאר עם קבצים מושחתים, עם lock files ו-PID files ישנים, ועם נתונים שלא נכתבו. גם Kubernetes עובד כך: הוא שולח SIGTERM, מחכה <code>terminationGracePeriodSeconds</code> (30 שניות), ואז שולח SIGKILL.</blockquote>
+<p>אז ה-API הישן נעלם, והפעם כמו שצריך. אבל לפעמים הבעיה הפוכה: תהליך שמת כשלא רצית.</p>`
       }
     },
     {
-      h: { en: "Jobs, background, nohup, nice", he: "Jobs, רקע, nohup, nice" },
+      h: { en: "Running things in the background, and keeping them alive", he: "להריץ דברים ברקע, ולהשאיר אותם בחיים" },
       body: {
-        en: `<pre>$ ./backup.sh &amp;            # start in background
+        en: `<p>You started something long, and now your terminal is busy. You don't have to open another one. Here a job starts in the background with <code>&amp;</code>, and a second one, where we forgot the <code>&amp;</code>, is frozen with Ctrl+Z and sent there afterwards:</p>
+<pre>$ ./backup.sh &amp;            # start in background
 [1] 22311
 $ long_task                  # oops, forgot &amp; → press Ctrl+Z
 ^Z
@@ -695,14 +830,19 @@ $ bg %2                      # continue it in the background
 $ jobs -l
 [1]- 22311 Running   ./backup.sh &amp;
 [2]+ 22340 Running   long_task &amp;
-$ fg %1                      # bring back to foreground
-$ nohup ./migrate.sh &gt; migrate.log 2&gt;&amp;1 &amp;   # survives logout (ignores SIGHUP)
-$ disown -h %2               # detach an already-running job from the shell
-$ nice -n 19 tar czf /backup/www.tgz /var/www   # lowest CPU priority
+$ fg %1                      # bring back to foreground</pre>
+<p>The number in square brackets is the job number inside this shell, which is why we write <code>%1</code> and <code>%2</code>. <code>jobs</code> lists them, <code>bg</code> continues one in the background, and <code>fg</code> brings one back.</p>
+<p>There's a catch. When your SSH session dies, the shell sends SIGHUP to its jobs, and they die with it. Two commands prevent that. <code>nohup</code> is for when you know in advance, and <code>disown</code> is for a job that's already running:</p>
+<pre>$ nohup ./migrate.sh &gt; migrate.log 2&gt;&amp;1 &amp;   # survives logout (ignores SIGHUP)
+$ disown -h %2               # detach an already-running job from the shell</pre>
+<p>For anything interactive or really long, <code>tmux</code> is a better answer, and we'll meet it in the <a href="#/lesson/linux-ssh-remote">SSH lesson</a>.</p>
+<p>A background job can also be a bad neighbour. If a backup slows down the website that shares the machine, lower its priority:</p>
+<pre>$ nice -n 19 tar czf /backup/www.tgz /var/www   # lowest CPU priority
 $ renice -n 10 -p 4121       # lower priority of a running process
 $ ionice -c3 -p 4121         # idle IO class: only touch disk when nobody else wants it</pre>
-<p>When your SSH session dies, the shell sends SIGHUP to its jobs and they die. <code>nohup</code>/<code>disown</code> prevent that; for anything interactive or long, <code>tmux</code> is the better answer (see the SSH lesson). Niceness ranges from -20 (greedy) to 19 (polite); only root can go below 0.</p>`,
-        he: `<pre>$ ./backup.sh &amp;            # start in background
+<p>Niceness goes from -20, the greediest, to 19, the most polite. Only root can go below 0. <code>ionice</code> does the same for the disk.</p>`,
+        he: `<p>התחלת משהו ארוך, ועכשיו הטרמינל תפוס. לא חייבים לפתוח עוד אחד. כאן job אחד מתחיל ברקע עם <code>&amp;</code>, ו-job שני, ששכחנו לו את ה-<code>&amp;</code>, מוקפא עם Ctrl+Z ונשלח לרקע אחר כך:</p>
+<pre>$ ./backup.sh &amp;            # start in background
 [1] 22311
 $ long_task                  # oops, forgot &amp; → press Ctrl+Z
 ^Z
@@ -711,48 +851,57 @@ $ bg %2                      # continue it in the background
 $ jobs -l
 [1]- 22311 Running   ./backup.sh &amp;
 [2]+ 22340 Running   long_task &amp;
-$ fg %1                      # bring back to foreground
-$ nohup ./migrate.sh &gt; migrate.log 2&gt;&amp;1 &amp;   # survives logout (ignores SIGHUP)
-$ disown -h %2               # detach an already-running job from the shell
-$ nice -n 19 tar czf /backup/www.tgz /var/www   # lowest CPU priority
+$ fg %1                      # bring back to foreground</pre>
+<p>המספר בסוגריים המרובעים הוא מספר ה-job בתוך ה-shell הזה, ולכן כותבים <code>%1</code> ו-<code>%2</code>. הפקודה <code>jobs</code> מציגה את כולם, <code>bg</code> ממשיכה אחד ברקע, ו-<code>fg</code> מחזירה אחד לחזית.</p>
+<p>יש כאן מלכוד. כשה-session של SSH מת, ה-shell שולח SIGHUP ל-jobs שלו, והם מתים איתו. שתי פקודות מונעות את זה. <code>nohup</code> מתאימה כשיודעים מראש, ו-<code>disown</code> מתאימה ל-job שכבר רץ:</p>
+<pre>$ nohup ./migrate.sh &gt; migrate.log 2&gt;&amp;1 &amp;   # survives logout (ignores SIGHUP)
+$ disown -h %2               # detach an already-running job from the shell</pre>
+<p>לכל דבר אינטראקטיבי או ארוך באמת, <code>tmux</code> היא תשובה טובה יותר, ונכיר אותה ב<a href="#/lesson/linux-ssh-remote">שיעור על SSH</a>.</p>
+<p>תהליך ברקע יכול להיות גם שכן רע. אם גיבוי מאט את האתר שרץ על אותה מכונה, מורידים לו את העדיפות:</p>
+<pre>$ nice -n 19 tar czf /backup/www.tgz /var/www   # lowest CPU priority
 $ renice -n 10 -p 4121       # lower priority of a running process
 $ ionice -c3 -p 4121         # idle IO class: only touch disk when nobody else wants it</pre>
-<p>כשה-session של SSH מת, ה-shell שולח SIGHUP ל-jobs שלו והם מתים. <code>nohup</code>/<code>disown</code> מונעים את זה; לכל דבר אינטראקטיבי או ארוך, <code>tmux</code> זו התשובה הנכונה (ראה שיעור SSH). niceness נע בין -20 (חמדן) ל-19 (מנומס); רק root יכול לרדת מתחת ל-0.</p>`
+<p>ה-niceness נע בין -20, החמדן ביותר, ל-19, המנומס ביותר. רק root יכול לרדת מתחת ל-0. הפקודה <code>ionice</code> עושה את אותו דבר לדיסק.</p>`
       }
     },
     {
-      h: { en: "Zombies, orphans and exit codes", he: "Zombies, orphans ו-exit codes" },
+      h: { en: "How a process ends: zombies, orphans and exit codes", he: "איך תהליך נגמר: zombies, orphans ו-exit codes" },
       body: {
-        en: `<p>When a process exits, it becomes a <strong>zombie</strong> (<code>Z</code>, <code>&lt;defunct&gt;</code>) until its parent calls <code>wait()</code> to read its exit code. Zombies use no CPU or memory — just a PID slot. Thousands of them means a buggy parent that never reaps; you can't kill a zombie (it's already dead), you kill or fix the <em>parent</em>.</p>
+        en: `<p>A process that has finished doesn't disappear at once. It leaves behind an exit code, and waits for its parent to call <code>wait()</code> and read it. Until that happens it's a <strong>zombie</strong>, marked <code>Z</code> or <code>&lt;defunct&gt;</code>. This is how you find them, along with their parent:</p>
 <pre>$ ps -eo pid,ppid,stat,cmd | awk '$3 ~ /Z/'
  9911  4121 Z    [python] &lt;defunct&gt;
 $ ps -o pid,cmd -p 4121       # meet the negligent parent</pre>
-<p>An <strong>orphan</strong> is a live process whose parent died; it gets re-parented to PID 1 (systemd), which reaps it properly. In containers your app often <em>is</em> PID 1 and doesn't reap — that's why <code>tini</code> / <code>docker run --init</code> exist.</p>
-<p>Every process exits with a code: <code>0</code> = success, anything else = failure. <code>$?</code> holds the last one.</p>
+<p>A zombie uses no CPU and no memory, only a slot in the PID table, so one or two are nothing to worry about. Thousands mean that the parent has a bug and never collects its children. You can't kill a zombie, because it's already dead. You fix or kill the <em>parent</em>.</p>
+<p>The opposite case is an <strong>orphan</strong>: a live process whose parent has died. PID 1, normally systemd, adopts it and collects it properly when it ends. In a container your application often <em>is</em> PID 1, and it was never written to collect anybody. That's why <code>tini</code> and <code>docker run --init</code> exist.</p>
+<p>And the exit code itself? <code>0</code> means success, and anything else is a failure. The shell keeps the last one in <code>$?</code>:</p>
 <pre>$ grep -q root /etc/passwd; echo $?
 0
 $ ls /nope; echo $?
 2
 $ kill -9 $!; wait $!; echo $?
-137        # 128 + 9 → killed by SIGKILL (hello, OOMKilled!)</pre>`,
-        he: `<p>כשתהליך יוצא, הוא הופך ל-<strong>zombie</strong> (<code>Z</code>, <code>&lt;defunct&gt;</code>) עד שה-parent קורא ל-<code>wait()</code> כדי לקרוא את ה-exit code. zombies לא צורכים CPU או זיכרון — רק תופסים PID. אלפים מהם = parent עם באג שלא אוסף את הילדים; אי אפשר להרוג zombie (הוא כבר מת), הורגים או מתקנים את ה-<em>parent</em>.</p>
+137        # 128 + 9 → killed by SIGKILL (hello, OOMKilled!)</pre>
+<p>The last number is worth remembering. A process killed by a signal reports 128 plus the signal's number, so 137 is 128+9: somebody sent SIGKILL. In containers, that somebody is very often the kernel itself, because the memory ran out.</p>`,
+        he: `<p>תהליך שסיים לא נעלם מיד. הוא משאיר אחריו exit code, ומחכה שההורה שלו יקרא ל-<code>wait()</code> ויקבל אותו. עד שזה קורה הוא <strong>zombie</strong>, ומסומן ב-<code>Z</code> או ב-<code>&lt;defunct&gt;</code>. כך מוצאים אותם, יחד עם ההורה שלהם:</p>
 <pre>$ ps -eo pid,ppid,stat,cmd | awk '$3 ~ /Z/'
  9911  4121 Z    [python] &lt;defunct&gt;
 $ ps -o pid,cmd -p 4121       # meet the negligent parent</pre>
-<p><strong>orphan</strong> זה תהליך חי שה-parent שלו מת; הוא עובר לאימוץ של PID 1 (systemd), שאוסף אותו כמו שצריך. בקונטיינרים האפליקציה שלך לרוב <em>היא</em> PID 1 ולא אוספת ילדים — בגלל זה קיימים <code>tini</code> / <code>docker run --init</code>.</p>
-<p>כל תהליך יוצא עם קוד: <code>0</code> = הצלחה, כל דבר אחר = כישלון. <code>$?</code> מחזיק את האחרון.</p>
+<p>zombie לא צורך CPU ולא זיכרון, רק תופס מקום בטבלת ה-PIDs, ולכן אחד או שניים הם לא סיבה לדאגה. אלפים כאלה אומרים שיש בהורה באג, והוא אף פעם לא אוסף את הילדים שלו. אי אפשר להרוג zombie, כי הוא כבר מת. מתקנים או הורגים את ה<em>הורה</em>.</p>
+<p>המקרה ההפוך הוא <strong>orphan</strong>: תהליך חי שההורה שלו מת. PID 1, בדרך כלל systemd, מאמץ אותו ואוסף אותו כמו שצריך כשהוא נגמר. בקונטיינר האפליקציה שלך היא לרוב <em>בעצמה</em> PID 1, ואף אחד לא כתב אותה כדי לאסוף תהליכים. בגלל זה קיימים <code>tini</code> ו-<code>docker run --init</code>.</p>
+<p>ומה עם ה-exit code עצמו? <code>0</code> פירושו הצלחה, וכל דבר אחר הוא כישלון. ה-shell שומר את האחרון ב-<code>$?</code>:</p>
 <pre>$ grep -q root /etc/passwd; echo $?
 0
 $ ls /nope; echo $?
 2
 $ kill -9 $!; wait $!; echo $?
-137        # 128 + 9 → killed by SIGKILL (hello, OOMKilled!)</pre>`
+137        # 128 + 9 → killed by SIGKILL (hello, OOMKilled!)</pre>
+<p>את המספר האחרון שווה לזכור. תהליך שנהרג מ-signal מדווח 128 ועוד מספר ה-signal, ולכן 137 הוא 128+9: מישהו שלח SIGKILL. בקונטיינרים המישהו הזה הוא הרבה פעמים ה-kernel עצמו, כי נגמר הזיכרון.</p>`
       }
     },
     {
-      h: { en: "Looking inside: /proc/PID, lsof, strace", he: "להציץ פנימה: /proc/PID, lsof, strace" },
+      h: { en: "\"It's stuck\": looking inside a live process", he: "\"זה תקוע\": להציץ לתוך תהליך חי" },
       body: {
-        en: `<pre>$ cat /proc/4121/status | grep -E "State|VmRSS|Threads"
+        en: `<p>Let's return to the process that held port 8080 and didn't answer. Before killing it, we could have asked what it was doing. The kernel tells you a surprising amount through <code>/proc/PID</code>, no tools required:</p>
+<pre>$ cat /proc/4121/status | grep -E "State|VmRSS|Threads"
 State:  S (sleeping)
 VmRSS:  3401224 kB
 Threads:        212
@@ -761,15 +910,19 @@ DB_HOST=db-prod.internal
 $ ls -l /proc/4121/cwd
 lrwxrwxrwx 1 app app 0 Nov 12 14:10 /proc/4121/cwd -&gt; /opt/api
 $ ls /proc/4121/fd | wc -l
-1021                          # close to ulimit -n 1024? → "Too many open files"
-$ lsof -p 4121 | grep -E "REG|IPv4" | head
+1021                          # close to ulimit -n 1024? → "Too many open files"</pre>
+<p>We see that it's sleeping, that it has 212 threads, which database it talks to and where it runs from. The last number is the suspicious one: 1021 open files, when the usual limit is 1024. This process is about to fail with "Too many open files".</p>
+<p>Next, <code>lsof</code> translates open files into names, and answers the question from the beginning: who is holding port 8080? And when even that doesn't explain it, <code>strace</code> shows every request the process makes to the kernel:</p>
+<pre>$ lsof -p 4121 | grep -E "REG|IPv4" | head
 $ lsof -i :8080               # who is listening/connected on port 8080
 $ strace -f -p 4121 -e trace=network,openat -s 200
 connect(87, {sa_family=AF_INET, sin_port=htons(5432), sin_addr=inet_addr("10.0.3.12")}, 16) = -1 ETIMEDOUT
 $ strace -c -p 4121           # Ctrl+C after 10s → syscall summary</pre>
-<p><code>strace</code> shows every system call — the ultimate "what is it actually doing?" tool. A process "hung" for 30s that shows <code>connect(...) = -1 ETIMEDOUT</code> isn't hung; it's waiting on the network.</p>
-<blockquote>💡 Real world: strace adds heavy overhead (can slow a process 10x+). Use it briefly on prod, filter with <code>-e</code>, and prefer <code>perf</code>/eBPF tools for long investigations.</blockquote>`,
-        he: `<pre>$ cat /proc/4121/status | grep -E "State|VmRSS|Threads"
+<p>There's our answer. The process isn't hung at all. It's trying to reach the database at 10.0.3.12, and nobody replies: <code>connect(...) = -1 ETIMEDOUT</code>. A process that looks stuck for 30 seconds is very often simply waiting for the network, and killing it would have fixed nothing.</p>
+<blockquote>💡 Real world: strace is expensive and can slow a process down 10x or more. In production, use it briefly and filter with <code>-e</code>. For long investigations, prefer <code>perf</code> or eBPF tools.</blockquote>
+<p>So the next time someone says "just <code>kill -9</code> it", you have a better order: find it, look inside, ask with SIGTERM, wait, and only then force. From here, go on to <a href="#/lesson/linux-systemd-logs">systemd and logs</a>, where something else does the starting and stopping for you. And if the trail leads to the network, as it did here, continue to <a href="#/lesson/linux-networking-commands">networking commands</a>.</p>`,
+        he: `<p>נחזור לתהליך שהחזיק את פורט 8080 ולא ענה. לפני שהרגנו אותו, יכולנו לשאול מה הוא עושה. ה-kernel מספר לך הרבה מאוד דרך <code>/proc/PID</code>, בלי שום כלי נוסף:</p>
+<pre>$ cat /proc/4121/status | grep -E "State|VmRSS|Threads"
 State:  S (sleeping)
 VmRSS:  3401224 kB
 Threads:        212
@@ -778,14 +931,17 @@ DB_HOST=db-prod.internal
 $ ls -l /proc/4121/cwd
 lrwxrwxrwx 1 app app 0 Nov 12 14:10 /proc/4121/cwd -&gt; /opt/api
 $ ls /proc/4121/fd | wc -l
-1021                          # close to ulimit -n 1024? → "Too many open files"
-$ lsof -p 4121 | grep -E "REG|IPv4" | head
+1021                          # close to ulimit -n 1024? → "Too many open files"</pre>
+<p>רואים שהוא ישן, שיש לו 212 threads, לאיזה database הוא פונה ומאיפה הוא רץ. המספר האחרון הוא החשוד: 1021 קבצים פתוחים, כשהמגבלה הרגילה היא 1024. התהליך הזה עומד ליפול על "Too many open files".</p>
+<p>אחר כך <code>lsof</code> מתרגם קבצים פתוחים לשמות, ועונה על השאלה מההתחלה: מי מחזיק את פורט 8080? וכשגם זה לא מסביר, <code>strace</code> מראה כל בקשה שהתהליך שולח ל-kernel:</p>
+<pre>$ lsof -p 4121 | grep -E "REG|IPv4" | head
 $ lsof -i :8080               # who is listening/connected on port 8080
 $ strace -f -p 4121 -e trace=network,openat -s 200
 connect(87, {sa_family=AF_INET, sin_port=htons(5432), sin_addr=inet_addr("10.0.3.12")}, 16) = -1 ETIMEDOUT
 $ strace -c -p 4121           # Ctrl+C after 10s → syscall summary</pre>
-<p><code>strace</code> מראה כל system call — כלי ה-"מה הוא באמת עושה?" האולטימטיבי. תהליך ש"תקוע" 30 שניות ומראה <code>connect(...) = -1 ETIMEDOUT</code> לא תקוע; הוא מחכה לרשת.</p>
-<blockquote>💡 מהשטח: ל-strace יש overhead כבד (יכול להאט תהליך פי 10 ויותר). תשתמש בו לזמן קצר בפרודקשן, תסנן עם <code>-e</code>, ולחקירות ארוכות עדיף <code>perf</code> או כלי eBPF.</blockquote>`
+<p>הנה התשובה. התהליך בכלל לא תקוע. הוא מנסה להגיע ל-database בכתובת 10.0.3.12, ואף אחד לא עונה: <code>connect(...) = -1 ETIMEDOUT</code>. תהליך שנראה תקוע 30 שניות הוא הרבה פעמים פשוט תהליך שמחכה לרשת, ולהרוג אותו לא היה פותר כלום.</p>
+<blockquote>💡 מהשטח: strace הוא כלי יקר, ויכול להאט תהליך פי 10 ויותר. בפרודקשן השתמש בו לזמן קצר וסנן עם <code>-e</code>. לחקירות ארוכות עדיפים <code>perf</code> או כלי eBPF.</blockquote>
+<p>אז בפעם הבאה שמישהו אומר "פשוט תעשה לו <code>kill -9</code>", יש לך סדר טוב יותר: למצוא, להציץ פנימה, לבקש עם SIGTERM, לחכות, ורק אז להכריח. מכאן המשך אל <a href="#/lesson/linux-systemd-logs">systemd ולוגים</a>, שם מישהו אחר מפעיל ועוצר בשבילך. ואם העקבות מובילים לרשת, כמו כאן, המשך אל <a href="#/lesson/linux-networking-commands">פקודות רשת</a>.</p>`
       }
     }
   ],
@@ -845,11 +1001,15 @@ INFRA.lessons.push({
   order: 5,
   icon: "🛎️",
   level: 2,
-  minutes: 12,
+  minutes: 16,
   title: { en: "systemd, journalctl, logs & cron", he: "systemd, journalctl, לוגים ו-cron" },
   tldr: {
     en: "systemd starts, restarts and supervises your services; journalctl is where their stdout goes; cron and timers run things on a schedule — learn the five verbs and you can run anything as a proper service.",
     he: "systemd מרים, מאתחל ומשגיח על השירותים שלך; journalctl זה לאן שה-stdout שלהם הולך; cron ו-timers מריצים דברים לפי לוח זמנים — תלמד את חמשת הפעלים ותוכל להריץ כל דבר כשירות אמיתי."
+  },
+  intro: {
+    en: `<p>You wrote a small API, copied it to a server, started it with <code>./server &amp;</code> and went home. It ran beautifully for weeks. Then the machine was rebooted for a security update, and the API never came back. Nobody noticed until a customer called, and there isn't a single log line that explains anything.</p><p>Nothing was wrong with the code. What was missing is somebody to look after it: to start it at boot, restart it when it falls, and write down what it says. On most Linux servers that somebody is <strong>systemd</strong>. In this lesson we'll turn that API into a proper service, read its logs, and then schedule jobs to run on time.</p>`,
+    he: `<p>כתבת API קטן, העתקת אותו לשרת, הפעלת אותו עם <code>./server &amp;</code> והלכת הביתה. הוא רץ יפה במשך שבועות. ואז המכונה עברה reboot בגלל עדכון אבטחה, וה-API לא חזר. אף אחד לא שם לב עד שלקוח התקשר, ואין אפילו שורת לוג אחת שמסבירה משהו.</p><p>הקוד היה בסדר גמור. מה שהיה חסר זה מישהו שישגיח עליו: שירים אותו ב-boot, יאתחל אותו כשהוא נופל, וירשום את מה שהוא אומר. ברוב שרתי ה-Linux המישהו הזה הוא <strong>systemd</strong>. בשיעור הזה נהפוך את ה-API לשירות אמיתי, נקרא את הלוגים שלו, ואז נתזמן משימות שירוצו בזמן.</p>`
   },
   analogy: {
     en: "systemd is the building's facilities manager. Each service has a job card (unit file) saying how to start it, who it runs as, and what to do if it collapses (Restart=on-failure). The journal is the manager's logbook where everything any worker shouts gets written down with a timestamp. cron is the alarm clock on the wall; systemd timers are the same alarm clock, but the manager also writes down whether the job actually succeeded.",
@@ -857,9 +1017,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "systemctl: the verbs you need", he: "systemctl: הפעלים שצריך" },
+      h: { en: "One command tells you how a service feels", he: "פקודה אחת שמספרת מה שלום השירות" },
       body: {
-        en: `<pre>$ systemctl status nginx
+        en: `<p>You control systemd with <code>systemctl</code>. For any broken service, the first thing to type is <code>status</code>. Here is a healthy nginx, with one hint of trouble at the bottom:</p>
+<pre>$ systemctl status nginx
 ● nginx.service - A high performance web server
      Loaded: loaded (/lib/systemd/system/nginx.service; enabled; preset: enabled)
      Active: active (running) since Tue 2026-11-10 08:02:11 UTC; 2 days ago
@@ -870,7 +1031,8 @@ INFRA.lessons.push({
              ├─1501 "nginx: master process /usr/sbin/nginx"
              └─1502 "nginx: worker process"
 Nov 12 13:58:01 web-1 nginx[1502]: upstream timed out (110) while reading ...</pre>
-<p><code>status</code> shows state, PID, memory, the cgroup tree <em>and</em> the last 10 log lines — your first command for any broken service.</p>
+<p>In one screen you get the state, since when, the main PID, the memory, the tree of processes that belong to the service <em>and</em> the last 10 log lines. nginx itself is fine here. The log says that a server behind it stopped answering, so now you know where to look.</p>
+<p>Changing the state takes a few more verbs:</p>
 <pre>$ sudo systemctl restart api        # stop + start
 $ sudo systemctl reload nginx       # HUP-style reload, if the unit supports it
 $ sudo systemctl enable --now api   # start at boot AND start now
@@ -879,8 +1041,10 @@ $ systemctl is-active api; systemctl is-enabled api
 $ systemctl --failed                # every failed unit on the box
 $ systemctl list-units --type=service --state=running
 $ sudo systemctl daemon-reload      # after editing ANY unit file</pre>
-<p><strong>enable</strong> ≠ <strong>start</strong>: enable is about boot, start is about now. Forgetting enable = the service is gone after the next reboot.</p>`,
-        he: `<pre>$ systemctl status nginx
+<p>The pair that confuses everyone is <strong>enable</strong> and <strong>start</strong>. <code>start</code> is about now, and <code>enable</code> is about the next boot. They don't depend on each other. A service that was started but never enabled is running today and gone after the next reboot, which is exactly what happened to our API. <code>enable --now</code> does both.</p>
+<p>But <code>systemctl</code> can only manage a service that it has heard of. How do we introduce ours?</p>`,
+        he: `<p>שולטים ב-systemd בעזרת <code>systemctl</code>. לכל שירות שבור, הדבר הראשון להקליד הוא <code>status</code>. הנה nginx בריא, עם רמז אחד לבעיה בתחתית:</p>
+<pre>$ systemctl status nginx
 ● nginx.service - A high performance web server
      Loaded: loaded (/lib/systemd/system/nginx.service; enabled; preset: enabled)
      Active: active (running) since Tue 2026-11-10 08:02:11 UTC; 2 days ago
@@ -891,7 +1055,8 @@ $ sudo systemctl daemon-reload      # after editing ANY unit file</pre>
              ├─1501 "nginx: master process /usr/sbin/nginx"
              └─1502 "nginx: worker process"
 Nov 12 13:58:01 web-1 nginx[1502]: upstream timed out (110) while reading ...</pre>
-<p><code>status</code> מראה מצב, PID, זיכרון, את עץ ה-cgroup <em>וגם</em> 10 שורות לוג אחרונות — הפקודה הראשונה לכל שירות שבור.</p>
+<p>במסך אחד מקבלים את המצב, ממתי, ה-PID הראשי, הזיכרון, עץ התהליכים ששייכים לשירות, <em>וגם</em> את 10 שורות הלוג האחרונות. ה-nginx עצמו בסדר כאן. הלוג אומר ששרת שנמצא מאחוריו הפסיק לענות, ועכשיו אתה יודע איפה לחפש.</p>
+<p>כדי לשנות את המצב צריך עוד כמה פעלים:</p>
 <pre>$ sudo systemctl restart api        # stop + start
 $ sudo systemctl reload nginx       # HUP-style reload, if the unit supports it
 $ sudo systemctl enable --now api   # start at boot AND start now
@@ -900,13 +1065,15 @@ $ systemctl is-active api; systemctl is-enabled api
 $ systemctl --failed                # every failed unit on the box
 $ systemctl list-units --type=service --state=running
 $ sudo systemctl daemon-reload      # after editing ANY unit file</pre>
-<p><strong>enable</strong> ≠ <strong>start</strong>: enable זה על ה-boot, start זה על עכשיו. שכחת enable = השירות נעלם אחרי ה-reboot הבא.</p>`
+<p>הצמד שמבלבל את כולם הוא <strong>enable</strong> ו-<strong>start</strong>. הפועל <code>start</code> מדבר על עכשיו, ו-<code>enable</code> מדבר על ה-boot הבא. הם לא תלויים זה בזה. שירות שהפעילו ולא עשו לו enable רץ היום ונעלם אחרי ה-reboot הבא, וזה בדיוק מה שקרה ל-API שלנו. <code>enable --now</code> עושה את שניהם.</p>
+<p>אבל <code>systemctl</code> יכול לנהל רק שירות שהוא מכיר. איך מציגים לו את שלנו?</p>`
       }
     },
     {
-      h: { en: "Writing a minimal unit file", he: "לכתוב unit file מינימלי" },
+      h: { en: "Turning our API into a real service", he: "להפוך את ה-API שלנו לשירות אמיתי" },
       body: {
-        en: `<pre>$ sudo tee /etc/systemd/system/api.service &gt;/dev/null &lt;&lt;'EOF'
+        en: `<p>You describe a service to systemd in a small text file called a <strong>unit file</strong>. It answers three questions: what is this and what does it need first, how do we run it, and when should it start. This is a complete one:</p>
+<pre>$ sudo tee /etc/systemd/system/api.service &gt;/dev/null &lt;&lt;'EOF'
 [Unit]
 Description=Orders API
 After=network-online.target
@@ -923,12 +1090,16 @@ LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
-EOF
-$ sudo systemctl daemon-reload
+EOF</pre>
+<p><code>ExecStart</code> is the command. Write it as an absolute path, and the program must stay in the <em>foreground</em>: no <code>&amp;</code>, and no sending itself to the background. systemd is watching the process it started, and if that process disappears, systemd concludes that the service has died.</p>
+<p><code>Restart=on-failure</code> brings the service back after a crash or a non-zero exit, but not after you stopped it on purpose. <code>User=</code> makes sure it never runs as root. <code>LimitNOFILE</code> is the cure for "too many open files", and it has to be written here, because the limits in <code>/etc/security/limits.conf</code> do <em>not</em> apply to systemd services.</p>
+<p>systemd doesn't watch the directory for new files, so tell it to read again, and then start the service:</p>
+<pre>$ sudo systemctl daemon-reload
 $ sudo systemctl enable --now api</pre>
-<p>Key lines: <code>ExecStart</code> must be an absolute path and must run in the <em>foreground</em> (no <code>&amp;</code>, no daemonizing — systemd is the supervisor). <code>Restart=on-failure</code> restarts on non-zero exit or crash but not on a clean stop. <code>User=</code> so you never run as root. <code>LimitNOFILE</code> fixes "too many open files" — limits from <code>/etc/security/limits.conf</code> do <em>not</em> apply to systemd services.</p>
-<blockquote>⚠️ Production tip: never edit files in <code>/lib/systemd/system</code> (package upgrades overwrite them). Use <code>systemctl edit nginx</code>, which creates a drop-in override in <code>/etc/systemd/system/nginx.service.d/override.conf</code>.</blockquote>`,
-        he: `<pre>$ sudo tee /etc/systemd/system/api.service &gt;/dev/null &lt;&lt;'EOF'
+<blockquote>⚠️ Production tip: never edit the files in <code>/lib/systemd/system</code>. They belong to packages, and the next upgrade overwrites them. Use <code>systemctl edit nginx</code>, which puts only your changes in <code>/etc/systemd/system/nginx.service.d/override.conf</code>.</blockquote>
+<p>The API now survives crashes and reboots. What does it have to say for itself?</p>`,
+        he: `<p>מתארים שירות ל-systemd בקובץ טקסט קטן שנקרא <strong>unit file</strong>. הוא עונה על שלוש שאלות: מה זה ומה צריך לעלות לפניו, איך מריצים אותו, ומתי הוא צריך להתחיל. הנה קובץ שלם:</p>
+<pre>$ sudo tee /etc/systemd/system/api.service &gt;/dev/null &lt;&lt;'EOF'
 [Unit]
 Description=Orders API
 After=network-online.target
@@ -945,28 +1116,34 @@ LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
-EOF
-$ sudo systemctl daemon-reload
+EOF</pre>
+<p>השדה <code>ExecStart</code> הוא הפקודה. כתוב אותו כנתיב מלא. התוכנה חייבת להישאר ב-<em>foreground</em>: בלי <code>&amp;</code>, ובלי לשלוח את עצמה לרקע. systemd משגיח על התהליך שהוא הפעיל, ואם התהליך הזה נעלם, הוא מסיק שהשירות מת.</p>
+<p>ההגדרה <code>Restart=on-failure</code> מחזירה את השירות אחרי קריסה או אחרי יציאה עם קוד שאינו 0, אבל לא אחרי שעצרת אותו בכוונה. <code>User=</code> דואג שהוא לעולם לא ירוץ כ-root. <code>LimitNOFILE</code> הוא התרופה ל-"too many open files", וחייבים לכתוב אותו כאן, כי המגבלות שב-<code>/etc/security/limits.conf</code> <em>לא</em> חלות על שירותי systemd.</p>
+<p>systemd לא עוקב אחרי קבצים חדשים בתיקייה, ולכן מבקשים ממנו לקרוא מחדש, ואז מפעילים:</p>
+<pre>$ sudo systemctl daemon-reload
 $ sudo systemctl enable --now api</pre>
-<p>השורות החשובות: <code>ExecStart</code> חייב נתיב מלא וחייב לרוץ ב-<em>foreground</em> (בלי <code>&amp;</code>, בלי daemonize — ה-supervisor זה systemd). <code>Restart=on-failure</code> מאתחל על exit code שאינו 0 או קריסה, אבל לא על עצירה נקייה. <code>User=</code> כדי שלעולם לא תרוץ כ-root. <code>LimitNOFILE</code> פותר "too many open files" — המגבלות מ-<code>/etc/security/limits.conf</code> <em>לא</em> חלות על שירותי systemd.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לערוך קבצים ב-<code>/lib/systemd/system</code> (שדרוג חבילה דורס אותם). תשתמש ב-<code>systemctl edit nginx</code>, שיוצר drop-in override ב-<code>/etc/systemd/system/nginx.service.d/override.conf</code>.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תערוך את הקבצים ב-<code>/lib/systemd/system</code>. הם שייכים לחבילות, והשדרוג הבא ידרוס אותם. השתמש ב-<code>systemctl edit nginx</code>, ששומר רק את השינויים שלך ב-<code>/etc/systemd/system/nginx.service.d/override.conf</code>.</blockquote>
+<p>ה-API שורד עכשיו קריסות ו-reboots. ומה יש לו לספר?</p>`
       }
     },
     {
-      h: { en: "journalctl and /var/log", he: "journalctl ו-/var/log" },
+      h: { en: "Reading what the service wrote", he: "לקרוא את מה שהשירות כתב" },
       body: {
-        en: `<pre>$ journalctl -u api -f                       # follow one service (like tail -f)
+        en: `<p>Whatever a service prints is collected by systemd in the <strong>journal</strong>, with a timestamp and the name of the unit. You read it with <code>journalctl</code>, and most of the skill is in narrowing it down: by unit, by time and by severity.</p>
+<pre>$ journalctl -u api -f                       # follow one service (like tail -f)
 $ journalctl -u api --since "10 min ago"
 $ journalctl -u api --since "2026-11-12 13:55" --until "2026-11-12 14:10"
 $ journalctl -u api -p err -b                # errors only, since this boot
 $ journalctl -u api -n 100 --no-pager | grep -i timeout
 $ journalctl -k | tail                       # kernel messages (= dmesg)
 $ journalctl -b -1 -p warning                # previous boot — why did it reboot?
-$ journalctl -u api -o json-pretty -n 1      # structured fields
-$ journalctl --disk-usage
+$ journalctl -u api -o json-pretty -n 1      # structured fields</pre>
+<p>The two lines to remember are <code>-u api -f</code>, to follow one service live, and <code>-b -1</code>, to read the previous boot. That second one answers "why did this machine restart?", because the last messages before the fall are usually still there.</p>
+<p>The journal also takes up space, and sometimes a lot of it. Check, and cut it down if needed:</p>
+<pre>$ journalctl --disk-usage
 Archived and active journals take 3.9G in the file system.
 $ sudo journalctl --vacuum-size=500M</pre>
-<p>Classic files in <code>/var/log</code>: <code>syslog</code> (Debian/Ubuntu) or <code>messages</code> (RHEL), <code>auth.log</code>/<code>secure</code> (logins, sudo), <code>kern.log</code>, plus app dirs like <code>nginx/</code>. Many apps still write their own files, which brings us to <strong>logrotate</strong>:</p>
+<p>Not everything goes through the journal. In <code>/var/log</code> you'll still find <code>syslog</code> on Debian and Ubuntu or <code>messages</code> on RHEL, <code>auth.log</code> or <code>secure</code> for logins and sudo, <code>kern.log</code>, and directories such as <code>nginx/</code>. When an application writes its own file, somebody has to keep that file from growing forever. That's the job of <strong>logrotate</strong>:</p>
 <pre>/var/log/api/*.log {
     daily
     rotate 14
@@ -974,21 +1151,26 @@ $ sudo journalctl --vacuum-size=500M</pre>
     delaycompress
     missingok
     notifempty
-    copytruncate        # or: postrotate → systemctl kill -s HUP api
+    # or: postrotate + systemctl kill -s HUP api
+    copytruncate
 }</pre>
-<p>Test with <code>logrotate -d /etc/logrotate.d/api</code> (dry run) and <code>-f</code> to force. <code>copytruncate</code> is for apps that can't reopen their log file; it can lose a few lines during the copy.</p>`,
-        he: `<pre>$ journalctl -u api -f                       # follow one service (like tail -f)
+<p>This keeps 14 daily copies, compressed, and deletes the rest. <code>copytruncate</code> is meant for applications that can't reopen their log file. It copies the file and empties the original, and may lose a few lines on the way. Run <code>logrotate -d /etc/logrotate.d/api</code> for a dry run, and use <code>-f</code> to force a real rotation.</p>
+<p>So far everything runs all the time. What about work that should happen once a night?</p>`,
+        he: `<p>כל מה ששירות מדפיס נאסף על ידי systemd ב-<strong>journal</strong>, עם timestamp ועם שם ה-unit. קוראים אותו עם <code>journalctl</code>, ורוב המיומנות היא בצמצום: לפי unit, לפי זמן ולפי חומרה.</p>
+<pre>$ journalctl -u api -f                       # follow one service (like tail -f)
 $ journalctl -u api --since "10 min ago"
 $ journalctl -u api --since "2026-11-12 13:55" --until "2026-11-12 14:10"
 $ journalctl -u api -p err -b                # errors only, since this boot
 $ journalctl -u api -n 100 --no-pager | grep -i timeout
 $ journalctl -k | tail                       # kernel messages (= dmesg)
 $ journalctl -b -1 -p warning                # previous boot — why did it reboot?
-$ journalctl -u api -o json-pretty -n 1      # structured fields
-$ journalctl --disk-usage
+$ journalctl -u api -o json-pretty -n 1      # structured fields</pre>
+<p>שתי הצורות ששווה לזכור הן <code>-u api -f</code>, מעקב חי אחרי שירות אחד, ו-<code>-b -1</code>, קריאה של ה-boot הקודם. השנייה עונה על השאלה "למה המכונה הזו עלתה מחדש?", כי ההודעות האחרונות לפני הנפילה בדרך כלל עדיין שם.</p>
+<p>ה-journal גם תופס מקום, ולפעמים הרבה. כך בודקים, ומקצצים אם צריך:</p>
+<pre>$ journalctl --disk-usage
 Archived and active journals take 3.9G in the file system.
 $ sudo journalctl --vacuum-size=500M</pre>
-<p>הקבצים הקלאסיים ב-<code>/var/log</code>: <code>syslog</code> (Debian/Ubuntu) או <code>messages</code> (RHEL), <code>auth.log</code>/<code>secure</code> (התחברויות, sudo), <code>kern.log</code>, ועוד תיקיות של אפליקציות כמו <code>nginx/</code>. הרבה אפליקציות עדיין כותבות לקבצים משלהן, ופה נכנס <strong>logrotate</strong>:</p>
+<p>לא הכול עובר דרך ה-journal. בתיקייה <code>/var/log</code> עדיין תמצא את <code>syslog</code> ב-Debian וב-Ubuntu או את <code>messages</code> ב-RHEL, את <code>auth.log</code> או <code>secure</code> להתחברויות ול-sudo, את <code>kern.log</code>, ותיקיות כמו <code>nginx/</code>. כשאפליקציה כותבת לקובץ משלה, מישהו צריך לדאוג שהקובץ לא יגדל לנצח. זה התפקיד של <strong>logrotate</strong>:</p>
 <pre>/var/log/api/*.log {
     daily
     rotate 14
@@ -996,15 +1178,18 @@ $ sudo journalctl --vacuum-size=500M</pre>
     delaycompress
     missingok
     notifempty
-    copytruncate        # or: postrotate → systemctl kill -s HUP api
+    # or: postrotate + systemctl kill -s HUP api
+    copytruncate
 }</pre>
-<p>בודקים עם <code>logrotate -d /etc/logrotate.d/api</code> (dry run) ו-<code>-f</code> כדי לכפות. <code>copytruncate</code> מיועד לאפליקציות שלא יודעות לפתוח מחדש את קובץ הלוג; הוא עלול לאבד כמה שורות בזמן ההעתקה.</p>`
+<p>ההגדרה הזו שומרת 14 עותקים יומיים, דחוסים, ומוחקת את השאר. <code>copytruncate</code> מיועד לאפליקציות שלא יודעות לפתוח מחדש את קובץ הלוג. הוא מעתיק את הקובץ ומרוקן את המקור, ועלול לאבד כמה שורות בדרך. הרץ <code>logrotate -d /etc/logrotate.d/api</code> כדי לקבל dry run, והשתמש ב-<code>-f</code> כדי לכפות rotation אמיתי.</p>
+<p>עד כאן הכול רץ כל הזמן. ומה עם עבודה שצריכה לקרות פעם בלילה?</p>`
       }
     },
     {
-      h: { en: "cron vs systemd timers", he: "cron מול systemd timers" },
+      h: { en: "Running things on time: cron and systemd timers", he: "להריץ דברים בזמן: cron ו-systemd timers" },
       body: {
-        en: `<pre># ┌──────── minute (0-59)
+        en: `<p>The classic answer is <strong>cron</strong>. Each line in its table has five time fields and a command. Read the fields from left to right, where <code>*</code> means "every":</p>
+<pre># ┌──────── minute (0-59)
 # │ ┌────── hour (0-23)
 # │ │ ┌──── day of month (1-31)
 # │ │ │ ┌── month (1-12)
@@ -1014,10 +1199,13 @@ $ sudo journalctl --vacuum-size=500M</pre>
   30 2 * * *   /opt/bin/backup.sh                 # 02:30 every day
   0 9 * * 1-5  /opt/bin/report.sh                 # 09:00 on weekdays
   0 0 1 * *    /opt/bin/monthly.sh                # midnight on the 1st</pre>
-<p><code>crontab -e</code> edits your user's table, <code>crontab -l</code> lists it, system jobs live in <code>/etc/cron.d/</code> (with an extra <em>user</em> column). Cron runs with a minimal <code>PATH</code> and no profile — the #1 reason "it works in my shell but not in cron". Use absolute paths and redirect output to a log.</p>
-<p><strong>systemd timers</strong> do the same with a <code>.timer</code> + <code>.service</code> pair: <code>OnCalendar=*-*-* 02:30:00</code>, <code>Persistent=true</code> (run missed jobs after downtime), <code>RandomizedDelaySec=</code> (avoid a thundering herd), and logs land in the journal. <code>systemctl list-timers</code> shows last and next run.</p>
-<blockquote>💡 Real world: <code>*/5</code> on 500 servers all fire at :00, :05… and hammer the same API. Timers with <code>RandomizedDelaySec=60</code> spread them out for free.</blockquote>`,
-        he: `<pre># ┌──────── minute (0-59)
+<p><code>crontab -e</code> edits your own table and <code>crontab -l</code> prints it. System jobs live in <code>/etc/cron.d/</code>, where each line has one more column, the <em>user</em> to run as.</p>
+<p>Sooner or later everybody says, "it works in my shell but not in cron". The #1 reason is that cron doesn't load your profile and has only a minimal <code>PATH</code>. So write absolute paths, and send the output to a log file as the first job does. Otherwise the error message simply gets lost.</p>
+<p><strong>systemd timers</strong> do the same job with two files, a <code>.service</code> that says what to run and a <code>.timer</code> that says when, for example <code>OnCalendar=*-*-* 02:30:00</code>. It's more writing, and in return you get things cron doesn't have. The output goes to the journal. <code>Persistent=true</code> runs a job that was missed while the machine was off. <code>systemctl list-timers</code> shows when each one last ran and when it runs next. And <code>RandomizedDelaySec=</code> adds a random delay, to prevent a "thundering herd".</p>
+<blockquote>💡 Real world: a job with <code>*/5</code> on 500 servers fires on all of them at :00, :05 and so on, and they all hit the same API at the same second. A timer with <code>RandomizedDelaySec=60</code> spreads them out for free.</blockquote>
+<p>Let's go back to the API that vanished. With a unit file it would have started with the machine, <code>Restart=on-failure</code> would have picked it up after a crash, and <code>journalctl -u api</code> would have told you why. The rule is short: if it has to be running tomorrow, it shouldn't be started by hand. When a log does fill the disk, the next lesson to open is <a href="#/lesson/linux-disks-storage">disks and storage</a>, and to understand the signals that systemd sends when it stops a service, see <a href="#/lesson/linux-processes">processes</a>.</p>`,
+        he: `<p>התשובה הקלאסית היא <strong>cron</strong>. בכל שורה בטבלה שלו יש חמישה שדות זמן ופקודה. קרא את השדות משמאל לימין, כש-<code>*</code> אומר "כל":</p>
+<pre># ┌──────── minute (0-59)
 # │ ┌────── hour (0-23)
 # │ │ ┌──── day of month (1-31)
 # │ │ │ ┌── month (1-12)
@@ -1027,9 +1215,11 @@ $ sudo journalctl --vacuum-size=500M</pre>
   30 2 * * *   /opt/bin/backup.sh                 # 02:30 every day
   0 9 * * 1-5  /opt/bin/report.sh                 # 09:00 on weekdays
   0 0 1 * *    /opt/bin/monthly.sh                # midnight on the 1st</pre>
-<p><code>crontab -e</code> עורך את הטבלה של המשתמש שלך, <code>crontab -l</code> מציג אותה, ו-jobs של המערכת יושבים ב-<code>/etc/cron.d/</code> (עם עמודת <em>user</em> נוספת). cron רץ עם <code>PATH</code> מינימלי ובלי profile — הסיבה מספר 1 ל"זה עובד אצלי ב-shell אבל לא ב-cron". תשתמש בנתיבים מלאים ותפנה את הפלט ללוג.</p>
-<p><strong>systemd timers</strong> עושים את אותו דבר עם זוג <code>.timer</code> + <code>.service</code>: <code>OnCalendar=*-*-* 02:30:00</code>, <code>Persistent=true</code> (מריץ jobs שפוספסו בזמן שהשרת היה למטה), <code>RandomizedDelaySec=</code> (נגד thundering herd), והלוגים נוחתים ב-journal. <code>systemctl list-timers</code> מראה ריצה אחרונה והבאה.</p>
-<blockquote>💡 מהשטח: <code>*/5</code> על 500 שרתים — כולם יורים ב-:00, :05… ומפציצים את אותו API. timers עם <code>RandomizedDelaySec=60</code> מפזרים אותם בחינם.</blockquote>`
+<p>הפקודה <code>crontab -e</code> עורכת את הטבלה שלך, ו-<code>crontab -l</code> מדפיסה אותה. משימות של המערכת יושבות ב-<code>/etc/cron.d/</code>, ושם יש בכל שורה עמודה נוספת, ה-<em>user</em> שמריצים בשמו.</p>
+<p>במוקדם או במאוחר כל אחד אומר "זה עובד אצלי ב-shell אבל לא ב-cron". הסיבה מספר 1 היא ש-cron לא טוען את ה-profile שלך, ויש לו רק <code>PATH</code> מינימלי. לכן כתוב נתיבים מלאים, ושלח את הפלט לקובץ לוג כמו במשימה הראשונה. אחרת הודעת השגיאה פשוט הולכת לאיבוד.</p>
+<p><strong>systemd timers</strong> עושים את אותה עבודה בעזרת שני קבצים: <code>.service</code> שאומר מה להריץ, ו-<code>.timer</code> שאומר מתי, למשל <code>OnCalendar=*-*-* 02:30:00</code>. צריך לכתוב יותר, ובתמורה מקבלים דברים שאין ב-cron. הפלט הולך ל-journal. ההגדרה <code>Persistent=true</code> מריצה משימה שפוספסה בזמן שהמכונה הייתה כבויה. <code>systemctl list-timers</code> מראה מתי כל אחת רצה לאחרונה ומתי תרוץ שוב. ו-<code>RandomizedDelaySec=</code> מוסיף השהיה אקראית, כדי למנוע "thundering herd".</p>
+<blockquote>💡 מהשטח: משימה עם <code>*/5</code> על 500 שרתים יורה בכולם ב-:00, ב-:05 וכן הלאה, וכולם פונים לאותו API באותה שנייה. timer עם <code>RandomizedDelaySec=60</code> מפזר אותם בחינם.</blockquote>
+<p>נחזור ל-API שנעלם. עם unit file הוא היה עולה יחד עם המכונה, <code>Restart=on-failure</code> היה מרים אותו אחרי קריסה, ו-<code>journalctl -u api</code> היה מספר לך למה. הכלל קצר: אם משהו צריך לרוץ גם מחר, לא מפעילים אותו ביד. כשלוג בכל זאת ממלא את הדיסק, השיעור הבא לפתוח הוא <a href="#/lesson/linux-disks-storage">דיסקים ואחסון</a>, וכדי להבין את ה-signals ש-systemd שולח כשהוא עוצר שירות, המשך אל <a href="#/lesson/linux-processes">תהליכים</a>.</p>`
       }
     }
   ],
@@ -1089,11 +1279,15 @@ INFRA.lessons.push({
   order: 6,
   icon: "🌐",
   level: 2,
-  minutes: 13,
+  minutes: 17,
   title: { en: "Networking commands: ip, ss, dig, curl, nc, tcpdump", he: "פקודות רשת: ip, ss, dig, curl, nc, tcpdump" },
   tldr: {
     en: "Debug the network bottom-up: do I have an IP and route (ip), is anything listening (ss), does the name resolve (dig), can I reach the port (nc), does the app answer (curl) — and when all else fails, look at the packets (tcpdump).",
     he: "מדבגים רשת מלמטה למעלה: יש לי IP ו-route (ip), משהו מאזין (ss), השם מתורגם (dig), אני מגיע לפורט (nc), האפליקציה עונה (curl) — וכשכלום לא עוזר, מסתכלים על הפקטות (tcpdump)."
+  },
+  intro: {
+    en: `<p>The application can't reach the database. The developer says it's the network. The network team says everything is green. The database team says nobody is even trying to connect. All three are sure, and nobody has measured anything.</p><p>You can settle this from the application's own server, in a few minutes, by asking small questions in order. Do I have an address and a route? Is the name translated correctly? Does anything answer on that port? How long does each part take? In this lesson you'll learn the one command that answers each question, and how to tell from the kind of failure whose problem it is.</p>`,
+    he: `<p>האפליקציה לא מגיעה ל-database. המפתח אומר שזו הרשת. צוות הרשת אומר שהכול ירוק. צוות ה-database אומר שאף אחד בכלל לא מנסה להתחבר. שלושתם בטוחים, ואף אחד לא מדד כלום.</p><p>אפשר להכריע את זה מהשרת של האפליקציה, תוך כמה דקות, אם שואלים שאלות קטנות לפי הסדר. יש לי כתובת ו-route? השם מתורגם נכון? מישהו עונה בפורט הזה? כמה זמן לוקח כל חלק? בשיעור הזה תלמד את הפקודה האחת שעונה על כל שאלה, ואיך להבין מסוג הכישלון של מי הבעיה.</p>`
   },
   analogy: {
     en: "Sending a request is mailing a letter. ip a checks that your house has an address; ip r checks you know which post office to use; dig looks up the recipient's address in the phone book; nc knocks on their door to see if anyone's home; curl actually hands over the letter and reads the reply; tcpdump is the CCTV footage of the mailman to prove what really happened.",
@@ -1101,9 +1295,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Interfaces, routes and listening ports: ip & ss", he: "ממשקים, routes ופורטים מאזינים: ip ו-ss" },
+      h: { en: "Start at home: do I have an address, and who is listening?", he: "מתחילים מהבית: יש לי כתובת, ומי מאזין?" },
       body: {
-        en: `<pre>$ ip -br a
+        en: `<p>We go from the bottom up, so the first question is about this machine. <code>ip -br a</code> lists the network interfaces with their addresses, and <code>ip r</code> shows where packets leave from:</p>
+<pre>$ ip -br a
 lo        UNKNOWN  127.0.0.1/8 ::1/128
 eth0      UP       10.0.1.23/24 fe80::4a1:2ff:fe3c:11/64
 docker0   DOWN     172.17.0.1/16
@@ -1112,16 +1307,20 @@ default via 10.0.1.1 dev eth0 proto dhcp metric 100
 10.0.1.0/24 dev eth0 proto kernel scope link src 10.0.1.23
 172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1
 $ ip r get 8.8.8.8
-8.8.8.8 via 10.0.1.1 dev eth0 src 10.0.1.23
-$ sudo ss -tulpn
+8.8.8.8 via 10.0.1.1 dev eth0 src 10.0.1.23</pre>
+<p><code>eth0</code> is up with the address 10.0.1.23. The line that starts with <code>default</code> names the router that takes everything not covered by a more specific line. If you aren't sure which path a certain destination uses, ask with <code>ip r get</code>, as in the last command.</p>
+<p>The second question is who is waiting for connections. Look closely at the address column here, because one of these services can't be reached from outside:</p>
+<pre>$ sudo ss -tulpn
 Netid State  Local Address:Port  Peer Address:Port Process
 tcp   LISTEN 127.0.0.1:5432      0.0.0.0:*         users:(("postgres",pid=1203,fd=6))
 tcp   LISTEN 0.0.0.0:80          0.0.0.0:*         users:(("nginx",pid=1501,fd=8))
 tcp   LISTEN *:8080              *:*               users:(("java",pid=4121,fd=41))
 udp   UNCONN 127.0.0.53%lo:53    0.0.0.0:*         users:(("systemd-resolve",pid=601,fd=13))</pre>
-<p><code>ss -tulpn</code> = <strong>t</strong>cp, <strong>u</strong>dp, <strong>l</strong>istening, <strong>p</strong>rocess, <strong>n</strong>umeric. The bind address is the #1 gotcha: <code>127.0.0.1:5432</code> is reachable only from this host; <code>0.0.0.0</code>/<code>*</code> means all interfaces. "Works on the box, connection refused from outside" → check this column first.</p>
-<p><code>ss -tan state established | wc -l</code> counts connections; <code>ss -s</code> gives a summary including TIME-WAIT. <code>ifconfig</code>/<code>netstat</code> are deprecated but still everywhere — same info.</p>`,
-        he: `<pre>$ ip -br a
+<p>The letters of <code>ss -tulpn</code> stand for <strong>t</strong>cp, <strong>u</strong>dp, <strong>l</strong>istening, <strong>p</strong>rocess and <strong>n</strong>umeric. The service that can't be reached is Postgres: it listens on <code>127.0.0.1:5432</code>, which means only programs on this same host can connect. <code>0.0.0.0</code> or <code>*</code> means all interfaces. When something "works on the box, but it's connection refused from outside", check this column first. It's the #1 gotcha.</p>
+<p><code>ss</code> also counts: <code>ss -tan state established | wc -l</code> tells you how many connections are open, and <code>ss -s</code> prints a summary that includes TIME-WAIT. You'll still see <code>ifconfig</code> and <code>netstat</code> in many guides. They're deprecated, but they show the same information.</p>
+<p>Our side looks fine. Is the other side really where we think it is?</p>`,
+        he: `<p>הולכים מלמטה למעלה, ולכן השאלה הראשונה היא על המכונה הזו. הפקודה <code>ip -br a</code> מציגה את ממשקי הרשת עם הכתובות שלהם, ו-<code>ip r</code> מראה מאיפה הפקטות יוצאות:</p>
+<pre>$ ip -br a
 lo        UNKNOWN  127.0.0.1/8 ::1/128
 eth0      UP       10.0.1.23/24 fe80::4a1:2ff:fe3c:11/64
 docker0   DOWN     172.17.0.1/16
@@ -1130,109 +1329,137 @@ default via 10.0.1.1 dev eth0 proto dhcp metric 100
 10.0.1.0/24 dev eth0 proto kernel scope link src 10.0.1.23
 172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1
 $ ip r get 8.8.8.8
-8.8.8.8 via 10.0.1.1 dev eth0 src 10.0.1.23
-$ sudo ss -tulpn
+8.8.8.8 via 10.0.1.1 dev eth0 src 10.0.1.23</pre>
+<p>הממשק <code>eth0</code> פעיל עם הכתובת 10.0.1.23. השורה שמתחילה ב-<code>default</code> אומרת מיהו ה-router שמקבל את כל מה שלא מכוסה בשורה ספציפית יותר. אם אתה לא בטוח באיזה מסלול הולכים ליעד מסוים, שאל עם <code>ip r get</code>, כמו בפקודה האחרונה.</p>
+<p>השאלה השנייה היא מי מחכה לחיבורים. הסתכל טוב על עמודת הכתובת כאן, כי לאחד מהשירותים האלה אי אפשר להגיע מבחוץ:</p>
+<pre>$ sudo ss -tulpn
 Netid State  Local Address:Port  Peer Address:Port Process
 tcp   LISTEN 127.0.0.1:5432      0.0.0.0:*         users:(("postgres",pid=1203,fd=6))
 tcp   LISTEN 0.0.0.0:80          0.0.0.0:*         users:(("nginx",pid=1501,fd=8))
 tcp   LISTEN *:8080              *:*               users:(("java",pid=4121,fd=41))
 udp   UNCONN 127.0.0.53%lo:53    0.0.0.0:*         users:(("systemd-resolve",pid=601,fd=13))</pre>
-<p><code>ss -tulpn</code> = <strong>t</strong>cp, <strong>u</strong>dp, <strong>l</strong>istening, <strong>p</strong>rocess, <strong>n</strong>umeric. כתובת ה-bind היא המלכודת מספר 1: <code>127.0.0.1:5432</code> נגיש רק מהשרת עצמו; <code>0.0.0.0</code>/<code>*</code> זה כל הממשקים. "עובד על השרת, connection refused מבחוץ" ← קודם כל לבדוק את העמודה הזו.</p>
-<p><code>ss -tan state established | wc -l</code> סופר חיבורים; <code>ss -s</code> נותן סיכום כולל TIME-WAIT. <code>ifconfig</code>/<code>netstat</code> deprecated אבל עדיין בכל מקום — אותו מידע.</p>`
+<p>האותיות של <code>ss -tulpn</code> הן <strong>t</strong>cp, <strong>u</strong>dp, <strong>l</strong>istening, <strong>p</strong>rocess ו-<strong>n</strong>umeric. השירות שאי אפשר להגיע אליו הוא Postgres: הוא מאזין על <code>127.0.0.1:5432</code>, כלומר רק תוכנות על אותו שרת יכולות להתחבר. <code>0.0.0.0</code> או <code>*</code> אומר כל הממשקים. כשמשהו "עובד על השרת, אבל מבחוץ מקבלים connection refused", בדוק קודם את העמודה הזו. זו המלכודת מספר 1.</p>
+<p>הפקודה <code>ss</code> גם יודעת לספור: <code>ss -tan state established | wc -l</code> אומרת כמה חיבורים פתוחים, ו-<code>ss -s</code> מדפיסה סיכום שכולל TIME-WAIT. בהרבה מדריכים עדיין תראה <code>ifconfig</code> ו-<code>netstat</code>. הם deprecated, אבל מציגים את אותו מידע.</p>
+<p>הצד שלנו נראה תקין. והאם הצד השני באמת נמצא איפה שאנחנו חושבים?</p>`
       }
     },
     {
-      h: { en: "Reachability & DNS: ping, mtr, dig, /etc/hosts", he: "נגישות ו-DNS: ping, mtr, dig, /etc/hosts" },
+      h: { en: "Is that the right address? Ping, mtr and DNS", he: "זו הכתובת הנכונה? ping, mtr ו-DNS" },
       body: {
-        en: `<pre>$ ping -c 3 10.0.3.12
+        en: `<p><code>ping</code> asks a machine "are you there?", and <code>mtr</code> shows every hop on the way, with the packet loss at each one:</p>
+<pre>$ ping -c 3 10.0.3.12
 64 bytes from 10.0.3.12: icmp_seq=1 ttl=64 time=0.412 ms
 3 packets transmitted, 3 received, 0% packet loss
-$ mtr -rwc 50 api.example.com        # traceroute + ping per hop, report mode
-$ dig +short api.example.com
+$ mtr -rwc 50 api.example.com        # traceroute + ping per hop, report mode</pre>
+<p>A successful ping is good news. A failed one proves very little, because ICMP, the protocol that ping uses, is often blocked by security groups. So don't declare a server dead on that basis alone.</p>
+<p>Next comes the name. Applications connect to <code>db.internal</code>, not to a number, and <code>dig</code> asks DNS what that name means:</p>
+<pre>$ dig +short api.example.com
 api-lb-123.eu-west-1.elb.amazonaws.com.
 52.18.44.10
 $ dig api.example.com @8.8.8.8       # ask a specific resolver
 $ dig +trace example.com             # walk from the root servers down
 $ dig -x 52.18.44.10 +short          # reverse lookup
-$ host -t MX example.com
-$ cat /etc/resolv.conf
-nameserver 127.0.0.53
+$ host -t MX example.com</pre>
+<p>Asking a second resolver with <code>@8.8.8.8</code>, or walking from the root servers with <code>+trace</code>, tells you whether the problem is your DNS server or the record itself. But there's a trap here: <code>dig</code> talks straight to DNS and <em>ignores</em> <code>/etc/hosts</code>. Your application doesn't. Here is the resolver configuration, and a lookup done the way an application does it:</p>
+<pre>$ cat /etc/resolv.conf               # inside a Kubernetes Pod
+nameserver 10.96.0.10
 search svc.cluster.local cluster.local
 options ndots:5
 $ getent hosts db.internal           # resolve the way apps do (hosts file + DNS)
 10.0.3.12       db.internal</pre>
-<p>Ping failing doesn't mean the host is down — ICMP is often blocked by security groups. <code>dig</code> talks DNS directly and <em>ignores</em> <code>/etc/hosts</code>; <code>getent hosts</code> follows <code>/etc/nsswitch.conf</code> exactly like your app. So if <code>dig</code> and the app disagree, check <code>/etc/hosts</code>.</p>
-<blockquote>💡 Real world: in Kubernetes, <code>ndots:5</code> + <code>search</code> domains make every external lookup try 4-5 suffixes first. A trailing dot (<code>api.example.com.</code>) skips them — a cheap latency win.</blockquote>`,
-        he: `<pre>$ ping -c 3 10.0.3.12
+<p><code>getent hosts</code> follows <code>/etc/nsswitch.conf</code>, just like the application. So if <code>dig</code> and the application disagree, somebody probably left a line in <code>/etc/hosts</code>.</p>
+<blockquote>💡 Real world: in Kubernetes, <code>ndots:5</code> together with the <code>search</code> domains makes every lookup of an external name try 4-5 suffixes first. A dot at the end of the name (<code>api.example.com.</code>) skips them, a cheap way to win back latency.</blockquote>
+<p>The name leads to the right address. Does anybody open the door there?</p>`,
+        he: `<p>הפקודה <code>ping</code> שואלת מכונה "אתה שם?", ו-<code>mtr</code> מראה כל תחנה בדרך, עם איבוד הפקטות בכל אחת:</p>
+<pre>$ ping -c 3 10.0.3.12
 64 bytes from 10.0.3.12: icmp_seq=1 ttl=64 time=0.412 ms
 3 packets transmitted, 3 received, 0% packet loss
-$ mtr -rwc 50 api.example.com        # traceroute + ping per hop, report mode
-$ dig +short api.example.com
+$ mtr -rwc 50 api.example.com        # traceroute + ping per hop, report mode</pre>
+<p>ping שהצליח הוא חדשות טובות. ping שנכשל מוכיח מעט מאוד, כי ICMP, הפרוטוקול שבו הוא משתמש, חסום הרבה פעמים ב-security groups. אז אל תכריז על שרת מת רק בגלל זה.</p>
+<p>אחר כך מגיע השם. אפליקציות מתחברות אל <code>db.internal</code> ולא אל מספר, ו-<code>dig</code> שואל את ה-DNS מה השם אומר:</p>
+<pre>$ dig +short api.example.com
 api-lb-123.eu-west-1.elb.amazonaws.com.
 52.18.44.10
 $ dig api.example.com @8.8.8.8       # ask a specific resolver
 $ dig +trace example.com             # walk from the root servers down
 $ dig -x 52.18.44.10 +short          # reverse lookup
-$ host -t MX example.com
-$ cat /etc/resolv.conf
-nameserver 127.0.0.53
+$ host -t MX example.com</pre>
+<p>לשאול resolver נוסף עם <code>@8.8.8.8</code>, או ללכת משרתי ה-root עם <code>+trace</code>, מגלה אם הבעיה היא בשרת ה-DNS שלך או ברשומה עצמה. אבל יש כאן מלכודת: <code>dig</code> מדבר ישירות עם ה-DNS ו<em>מתעלם</em> מ-<code>/etc/hosts</code>. האפליקציה שלך לא. הנה הקונפיגורציה של ה-resolver, ותרגום של שם באותה דרך שבה אפליקציה עושה את זה:</p>
+<pre>$ cat /etc/resolv.conf               # inside a Kubernetes Pod
+nameserver 10.96.0.10
 search svc.cluster.local cluster.local
 options ndots:5
 $ getent hosts db.internal           # resolve the way apps do (hosts file + DNS)
 10.0.3.12       db.internal</pre>
-<p>ping שנכשל לא אומר שהשרת למטה — ICMP הרבה פעמים חסום ב-security groups. <code>dig</code> מדבר DNS ישירות ו<em>מתעלם</em> מ-<code>/etc/hosts</code>; <code>getent hosts</code> הולך לפי <code>/etc/nsswitch.conf</code> בדיוק כמו האפליקציה. אז אם <code>dig</code> והאפליקציה לא מסכימים — תבדוק את <code>/etc/hosts</code>.</p>
-<blockquote>💡 מהשטח: ב-Kubernetes, <code>ndots:5</code> יחד עם <code>search</code> domains גורמים לכל lookup חיצוני לנסות 4-5 סיומות קודם. נקודה בסוף (<code>api.example.com.</code>) מדלגת עליהן — שיפור latency בחינם.</blockquote>`
+<p>הפקודה <code>getent hosts</code> הולכת לפי <code>/etc/nsswitch.conf</code>, בדיוק כמו האפליקציה. לכן אם <code>dig</code> והאפליקציה לא מסכימים, כנראה מישהו השאיר שורה ב-<code>/etc/hosts</code>.</p>
+<blockquote>💡 מהשטח: ב-Kubernetes, <code>ndots:5</code> יחד עם ה-domains של <code>search</code> גורמים לכל תרגום של שם חיצוני לנסות קודם 4-5 סיומות. נקודה בסוף השם (<code>api.example.com.</code>) מדלגת עליהן, דרך זולה להרוויח latency.</blockquote>
+<p>השם מוביל לכתובת הנכונה. האם מישהו פותח שם את הדלת?</p>`
       }
     },
     {
-      h: { en: "curl like a pro (and wget, nc)", he: "curl כמו מקצוען (ו-wget, nc)" },
+      h: { en: "Knocking on the port, and timing the answer", he: "לדפוק על הפורט, ולמדוד את התשובה" },
       body: {
-        en: `<pre>$ curl -sI https://api.example.com/health        # HEAD: status + headers only
+        en: `<p>For the database, the direct question is "is this port open?", and <code>nc -zv</code> asks exactly that. Compare the two answers here:</p>
+<pre>$ nc -zv db.internal 5432
+Connection to db.internal (10.0.3.12) 5432 port [tcp/postgresql] succeeded!
+$ nc -zv -w 3 10.0.3.12 6379
+nc: connect to 10.0.3.12 port 6379 (tcp) timed out: Operation now in progress</pre>
+<p>This is the most useful distinction in the whole lesson, so take a moment with it. <strong>Refused</strong> means that the host answered "nobody is listening here" (or a firewall rule rejected you), so go and check the service. <strong>Timed out</strong> means that nobody answered at all. The packets were dropped on the way, so look at the firewall, the security group or the routing.</p>
+<p>When the port belongs to a web service, <code>curl</code> goes one step further and really talks to it. The basic uses are looking at the headers, seeing the TLS handshake, sending a request with a body, aiming at one specific backend and downloading a file:</p>
+<pre>$ curl -sI https://api.example.com/health        # HEAD: status + headers only
 HTTP/2 200
 content-type: application/json
 x-request-id: 8f1c2a
 $ curl -v https://api.example.com 2&gt;&amp;1 | grep -E "^\\* (Connected|SSL|Server cert)|^&lt; HTTP"
-$ curl -s -o /dev/null -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n" https://api.example.com
-dns=0.004 tcp=0.021 tls=0.058 ttfb=0.912 total=0.915 code=200
 $ curl -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \\
        -d '{"sku":"A1","qty":2}' https://api.example.com/orders
 $ curl --resolve api.example.com:443:10.0.1.50 https://api.example.com/   # hit ONE backend, keep SNI/Host
 $ curl -L -o app.tgz https://example.com/app.tgz    # follow redirects, save
-$ wget -c https://example.com/big.iso               # resume a download
-$ nc -zv db.internal 5432
+$ wget -c https://example.com/big.iso               # resume a download</pre>
+<p><code>--resolve</code> is a gem: it sends the request to one server behind the load balancer while keeping the right host name, so you can find the single sick machine among the healthy ones.</p>
+<p>And when the complaint is "it's slow" rather than "it's down", one long line splits the time into its parts:</p>
+<pre>$ curl -s -o /dev/null -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n" https://api.example.com
+dns=0.004 tcp=0.021 tls=0.058 ttfb=0.912 total=0.915 code=200</pre>
+<p>The times are counted from the start of the request. DNS, TCP and TLS were all done after 0.058 seconds, and the first byte of the answer (TTFB) came only at 0.91s. <code>-w</code> has just settled the argument: the network is fine, and the <em>application</em> is slow.</p>
+<p>And if the answers still don't make sense? Then we stop asking and look at the wire.</p>`,
+        he: `<p>כשמדובר ב-database, השאלה הישירה היא "הפורט הזה פתוח?", ו-<code>nc -zv</code> שואל בדיוק את זה. השווה בין שתי התשובות כאן:</p>
+<pre>$ nc -zv db.internal 5432
 Connection to db.internal (10.0.3.12) 5432 port [tcp/postgresql] succeeded!
 $ nc -zv -w 3 10.0.3.12 6379
 nc: connect to 10.0.3.12 port 6379 (tcp) timed out: Operation now in progress</pre>
-<p>The <code>-w</code> timing line is gold: here TTFB (0.91s) dwarfs DNS/TCP/TLS, so the slowness is in the <em>application</em>, not the network. <strong>Refused</strong> = host reachable, nothing listening (or REJECT rule). <strong>Timed out</strong> = packets dropped: firewall / security group / routing.</p>`,
-        he: `<pre>$ curl -sI https://api.example.com/health        # HEAD: status + headers only
+<p>זו ההבחנה הכי שימושית בכל השיעור, אז שווה לעצור עליה רגע. <strong>Refused</strong> אומר שהשרת ענה "אף אחד לא מאזין כאן" (או שחוק firewall דחה אותך), ולכן הולכים לבדוק את השירות. <strong>Timed out</strong> אומר שאף אחד לא ענה בכלל. הפקטות נזרקו בדרך, ולכן מסתכלים על ה-firewall, על ה-security group או על ה-routing.</p>
+<p>כשהפורט שייך לשירות web, הפקודה <code>curl</code> הולכת צעד נוסף ובאמת מדברת איתו. השימושים הבסיסיים הם להסתכל על ה-headers, לראות את ה-TLS handshake, לשלוח בקשה עם body, לכוון ל-backend אחד מסוים ולהוריד קובץ:</p>
+<pre>$ curl -sI https://api.example.com/health        # HEAD: status + headers only
 HTTP/2 200
 content-type: application/json
 x-request-id: 8f1c2a
 $ curl -v https://api.example.com 2&gt;&amp;1 | grep -E "^\\* (Connected|SSL|Server cert)|^&lt; HTTP"
-$ curl -s -o /dev/null -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n" https://api.example.com
-dns=0.004 tcp=0.021 tls=0.058 ttfb=0.912 total=0.915 code=200
 $ curl -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \\
        -d '{"sku":"A1","qty":2}' https://api.example.com/orders
 $ curl --resolve api.example.com:443:10.0.1.50 https://api.example.com/   # hit ONE backend, keep SNI/Host
 $ curl -L -o app.tgz https://example.com/app.tgz    # follow redirects, save
-$ wget -c https://example.com/big.iso               # resume a download
-$ nc -zv db.internal 5432
-Connection to db.internal (10.0.3.12) 5432 port [tcp/postgresql] succeeded!
-$ nc -zv -w 3 10.0.3.12 6379
-nc: connect to 10.0.3.12 port 6379 (tcp) timed out: Operation now in progress</pre>
-<p>שורת ה-timing של <code>-w</code> שווה זהב: פה ה-TTFB (0.91 שניות) מגמד את DNS/TCP/TLS, אז האיטיות היא ב<em>אפליקציה</em>, לא ברשת. <strong>Refused</strong> = השרת נגיש, אף אחד לא מאזין (או חוק REJECT). <strong>Timed out</strong> = הפקטות נזרקות: firewall / security group / routing.</p>`
+$ wget -c https://example.com/big.iso               # resume a download</pre>
+<p>הדגל <code>--resolve</code> הוא פנינה: הוא שולח את הבקשה לשרת אחד מאחורי ה-load balancer ושומר על שם ה-host הנכון, וכך מוצאים את המכונה החולה היחידה בין הבריאות.</p>
+<p>וכשהתלונה היא "זה איטי" ולא "זה למטה", שורה ארוכה אחת מפרקת את הזמן לחלקים:</p>
+<pre>$ curl -s -o /dev/null -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n" https://api.example.com
+dns=0.004 tcp=0.021 tls=0.058 ttfb=0.912 total=0.915 code=200</pre>
+<p>הזמנים נמדדים מתחילת הבקשה. DNS, TCP ו-TLS הסתיימו כולם אחרי 0.058 שניות, והבייט הראשון של התשובה (TTFB) הגיע רק ב-0.91 שניות. הדגל <code>-w</code> הכריע עכשיו את הוויכוח: הרשת בסדר, וה<em>אפליקציה</em> איטית.</p>
+<p>ואם התשובות עדיין לא מסתדרות? אז מפסיקים לשאול ומסתכלים על הקו עצמו.</p>`
       }
     },
     {
-      h: { en: "tcpdump and a quick look at the firewall", he: "tcpdump ומבט מהיר על ה-firewall" },
+      h: { en: "When everybody is sure: look at the packets", he: "כשכולם בטוחים: מסתכלים על הפקטות" },
       body: {
-        en: `<pre>$ sudo tcpdump -i eth0 -nn port 5432 -c 20
+        en: `<p><code>tcpdump</code> shows what really went over the wire, whatever anyone believes. Here we capture the traffic to the database port:</p>
+<pre>$ sudo tcpdump -i eth0 -nn port 5432 -c 20
 14:21:07.112 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0
-14:21:08.115 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0   &lt;-- SYN retransmit, no reply
-$ sudo tcpdump -i any -nn host 10.0.3.12 and tcp port 443
+14:21:08.115 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0   &lt;-- SYN retransmit, no reply</pre>
+<p>The letters in brackets are TCP flags. <code>[S]</code> is a SYN, the request to open a connection. <code>[S.]</code> is the SYN-ACK that should come back, <code>[.]</code> is an ACK, <code>[P.]</code> carries data, <code>[F.]</code> closes politely and <code>[R]</code> resets. Here we see a SYN, and a second later the same SYN again, with no reply. Something on the way is dropping it. An immediate <code>[R]</code> would have meant a closed port or a firewall that rejects.</p>
+<p>The filter can be anything you like, and a capture can be saved for Wireshark:</p>
+<pre>$ sudo tcpdump -i any -nn host 10.0.3.12 and tcp port 443
 $ sudo tcpdump -i eth0 -nn -A 'tcp port 80 and (tcp[tcpflags] &amp; tcp-push != 0)'   # HTTP payloads
 $ sudo tcpdump -i eth0 -w /tmp/cap.pcap port 53     # save, open later in Wireshark</pre>
-<p>Reading flags: <code>[S]</code> SYN, <code>[S.]</code> SYN-ACK, <code>[.]</code> ACK, <code>[P.]</code> data, <code>[F.]</code> FIN, <code>[R]</code> reset. SYNs with no SYN-ACK = something drops them. An immediate <code>[R]</code> = port closed or a firewall rejecting.</p>
+<p>If the suspicion falls on this machine's own firewall, print its rules:</p>
 <pre>$ sudo iptables -L -n -v --line-numbers | head -20
 Chain INPUT (policy DROP 1840 packets, 110K bytes)
 num  pkts bytes target  prot opt in  out source     destination
@@ -1241,14 +1468,19 @@ num  pkts bytes target  prot opt in  out source     destination
 3     412 24720 ACCEPT  tcp  --  *   *   0.0.0.0/0  0.0.0.0/0  tcp dpt:22
 $ sudo ufw status verbose
 $ sudo nft list ruleset           # modern distros: iptables is often a wrapper over nftables</pre>
-<blockquote>⚠️ Production tip: always use <code>-nn</code> (no DNS/port-name lookups — otherwise tcpdump generates its own DNS traffic) and a filter + <code>-c</code> count on busy boxes. And before touching firewall rules over SSH, schedule a rollback: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>`,
-        he: `<pre>$ sudo tcpdump -i eth0 -nn port 5432 -c 20
+<p>The word to look for is in the second line: <code>policy DROP</code>. Whatever isn't explicitly allowed below is thrown away silently, and that's precisely what a timeout looks like from the other side. Depending on the distribution, the rules may be managed by <code>ufw</code> or <code>nft</code>.</p>
+<blockquote>⚠️ Production tip: always run tcpdump with <code>-nn</code>, or it starts looking up names and creates DNS traffic of its own. On a busy server add a filter and a <code>-c</code> count. And before you touch firewall rules over SSH, schedule your own rescue: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>
+<p>So who was right in our argument? The database team saw nobody connecting, and the application really was trying. Both were telling the truth: the SYNs left and never arrived, because a firewall between them was dropping them. That took three questions, asked from the bottom up: address, name, port. To practise the full method, continue to <a href="#/lesson/net-troubleshooting">network troubleshooting</a>, and if the name was the weak link, to <a href="#/lesson/net-dns">DNS</a>.</p>`,
+        he: `<p>הכלי <code>tcpdump</code> מראה מה באמת עבר על הקו, בלי קשר למה שכל אחד מאמין. כאן אנחנו לוכדים את התעבורה לפורט של ה-database:</p>
+<pre>$ sudo tcpdump -i eth0 -nn port 5432 -c 20
 14:21:07.112 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0
-14:21:08.115 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0   &lt;-- SYN retransmit, no reply
-$ sudo tcpdump -i any -nn host 10.0.3.12 and tcp port 443
+14:21:08.115 IP 10.0.1.23.51544 &gt; 10.0.3.12.5432: Flags [S], seq 1203..., length 0   &lt;-- SYN retransmit, no reply</pre>
+<p>האותיות בסוגריים הן flags של TCP. <code>[S]</code> הוא SYN, הבקשה לפתוח חיבור. <code>[S.]</code> הוא ה-SYN-ACK שאמור לחזור, <code>[.]</code> הוא ACK, <code>[P.]</code> נושא דאטה, <code>[F.]</code> סוגר בנימוס ו-<code>[R]</code> מאפס. כאן רואים SYN, ושנייה אחר כך שוב אותו SYN, בלי תשובה. משהו בדרך זורק אותו. <code>[R]</code> מיידי היה אומר שהפורט סגור, או שיש firewall שדוחה.</p>
+<p>הפילטר יכול להיות כל מה שתרצה, ואפשר גם לשמור לכידה בשביל Wireshark:</p>
+<pre>$ sudo tcpdump -i any -nn host 10.0.3.12 and tcp port 443
 $ sudo tcpdump -i eth0 -nn -A 'tcp port 80 and (tcp[tcpflags] &amp; tcp-push != 0)'   # HTTP payloads
 $ sudo tcpdump -i eth0 -w /tmp/cap.pcap port 53     # save, open later in Wireshark</pre>
-<p>לקרוא flags: <code>[S]</code> SYN, <code>[S.]</code> SYN-ACK, <code>[.]</code> ACK, <code>[P.]</code> דאטה, <code>[F.]</code> FIN, <code>[R]</code> reset. SYNs בלי SYN-ACK = משהו זורק אותם. <code>[R]</code> מיידי = פורט סגור או firewall שדוחה.</p>
+<p>אם החשד נופל על ה-firewall של המכונה הזו עצמה, הדפס את החוקים שלו:</p>
 <pre>$ sudo iptables -L -n -v --line-numbers | head -20
 Chain INPUT (policy DROP 1840 packets, 110K bytes)
 num  pkts bytes target  prot opt in  out source     destination
@@ -1257,7 +1489,9 @@ num  pkts bytes target  prot opt in  out source     destination
 3     412 24720 ACCEPT  tcp  --  *   *   0.0.0.0/0  0.0.0.0/0  tcp dpt:22
 $ sudo ufw status verbose
 $ sudo nft list ruleset           # modern distros: iptables is often a wrapper over nftables</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד <code>-nn</code> (בלי תרגום DNS ושמות פורטים — אחרת tcpdump מייצר תעבורת DNS משלו) ופילטר + <code>-c</code> על שרתים עמוסים. ולפני שנוגעים בחוקי firewall דרך SSH, מתזמנים rollback: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>`
+<p>המילים שמחפשים נמצאות בשורה השנייה: <code>policy DROP</code>. כל מה שלא הותר במפורש למטה נזרק בשקט, ובדיוק כך נראה timeout מהצד השני. תלוי בהפצה, ייתכן שהחוקים מנוהלים על ידי <code>ufw</code> או <code>nft</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד הרץ את tcpdump עם <code>-nn</code>, אחרת הוא מתחיל לתרגם שמות ומייצר תעבורת DNS משלו. בשרת עמוס הוסף פילטר והגבלת כמות עם <code>-c</code>. ולפני שאתה נוגע בחוקי firewall דרך SSH, תזמן לעצמך חילוץ: <code>sudo at now + 5 min &lt;&lt;&lt; "ufw disable"</code>.</blockquote>
+<p>אז מי צדק בוויכוח שלנו? צוות ה-database ראה שאף אחד לא מתחבר, והאפליקציה באמת ניסתה. שניהם אמרו אמת: ה-SYNs יצאו ולא הגיעו, כי firewall בדרך זרק אותם. הספיקו לזה שלוש שאלות, מלמטה למעלה: כתובת, שם, פורט. כדי לתרגל את השיטה המלאה המשך אל <a href="#/lesson/net-troubleshooting">פתרון תקלות רשת</a>, ואם השם היה החוליה החלשה, אל <a href="#/lesson/net-dns">DNS</a>.</p>`
       }
     }
   ],
@@ -1317,11 +1551,15 @@ INFRA.lessons.push({
   order: 7,
   icon: "💽",
   level: 2,
-  minutes: 11,
+  minutes: 15,
   title: { en: "Disks & storage: df, du, lsblk, mount, inodes", he: "דיסקים ואחסון: df, du, lsblk, mount, inodes" },
   tldr: {
     en: "df tells you a filesystem is full, du tells you which directory is to blame — and when they disagree, a process is holding a deleted file open.",
     he: "df אומר לך שה-filesystem מלא, du אומר לך איזו תיקייה אשמה — וכשהם לא מסכימים, יש תהליך שמחזיק קובץ מחוק פתוח."
+  },
+  intro: {
+    en: `<p>An alert says the disk is almost full. You find the culprit quickly, a 20GB log file, delete it, and check again. Nothing has changed. The file is gone, <code>ls</code> doesn't show it, and the disk is exactly as full as before.</p><p>It feels like a bug, but Linux is doing just what it promised. To see why, you need to know the difference between a file's name and the file itself. In this lesson we'll find what's eating a disk, get those 20GB back without restarting anything, add a new disk that survives a reboot, and end with a checklist for the day the disk hits 100%.</p>`,
+    he: `<p>הגיע alert: הדיסק כמעט מלא. אתה מוצא מהר את האשם, קובץ לוג של 20GB, מוחק אותו ובודק שוב. שום דבר לא השתנה. הקובץ איננו, <code>ls</code> לא מציג אותו, והדיסק מלא בדיוק כמו קודם.</p><p>זה מרגיש כמו באג, אבל Linux עושה בדיוק את מה שהבטיח. כדי להבין למה, צריך להכיר את ההבדל בין השם של הקובץ לבין הקובץ עצמו. בשיעור הזה נמצא מה אוכל את הדיסק, נחזיר את ה-20GB האלה בלי להפעיל מחדש כלום, נוסיף דיסק חדש ששורד reboot, ונסיים ברשימת בדיקות ליום שבו הדיסק מגיע ל-100%.</p>`
   },
   analogy: {
     en: "df is the parking garage's sign at the entrance: 'FULL'. du is walking every floor counting cars. Sometimes the sign says full but you count empty spots — because some cars were 'deleted' from the registry yet are still physically parked, their drivers (processes) still holding the keys. Until the driver leaves, the spot isn't free. Inodes are the number of parking tickets: you can run out of tickets while spots are still free.",
@@ -1329,137 +1567,165 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "df vs du: two different questions", he: "df מול du: שתי שאלות שונות" },
+      h: { en: "How full is it, and what filled it?", he: "כמה הוא מלא, ומה מילא אותו?" },
       body: {
-        en: `<pre>$ df -h
+        en: `<p>These are two different questions, and each has its own command. <code>df</code> asks the <em>filesystem</em> how many blocks are in use, and the answer is immediate:</p>
+<pre>$ df -h
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/nvme0n1p1   50G   48G  2.0G  97% /
 /dev/nvme1n1    200G   61G  140G  31% /var/lib/docker
 tmpfs           3.9G  1.2M  3.9G   1% /run
-$ df -h /var/log                 # which filesystem holds this path?
-$ sudo du -sh /var/* 2&gt;/dev/null | sort -h | tail -5
+$ df -h /var/log                 # which filesystem holds this path?</pre>
+<p>The root filesystem is at 97%, while the disk that holds Docker's data has plenty of room. That's worth noticing, because freeing space on the wrong disk is a common waste of time. When you aren't sure which one holds a certain path, give the path to <code>df</code>, as in the last line.</p>
+<p>Now, what filled it? <code>du</code> walks through the directories and adds up the sizes of the files it meets, so on a big tree it takes a while:</p>
+<pre>$ sudo du -sh /var/* 2&gt;/dev/null | sort -h | tail -5
 1.1G    /var/cache
 3.4G    /var/lib
 29G     /var/log
 $ sudo du -xh --max-depth=1 / 2&gt;/dev/null | sort -h | tail
 $ sudo ncdu -x /                 # interactive: arrows to drill down, d to delete</pre>
-<p><code>df</code> asks the <em>filesystem</em> how many blocks are used — instant. <code>du</code> walks directories and sums file sizes — slow on big trees. <code>-x</code> keeps du on one filesystem (otherwise it counts <code>/proc</code>, other disks and NFS). <code>sort -h</code> understands <code>K/M/G</code>.</p>
-<p>Ext4 reserves ~5% for root by default, which is why <code>Used + Avail</code> doesn't add up to <code>Size</code> and why root can still write when users see "No space left on device".</p>`,
-        he: `<pre>$ df -h
+<p>There it is: 29G under <code>/var/log</code>. We could read the list easily because <code>sort -h</code> understands sizes written with <code>K/M/G</code>. The <code>-x</code> flag keeps <code>du</code> on one filesystem. Without it, it also counts <code>/proc</code>, other disks and NFS. And <code>ncdu</code> does the same job interactively, so you can walk down into the big directories.</p>
+<p>One detail saves confusion: ext4 reserves about 5% of the space for root by default. That's why <code>Used + Avail</code> may not add up to <code>Size</code>, and why root can still write when ordinary users already get "No space left on device".</p>
+<p>So <code>df</code> and <code>du</code> look at the same disk from two sides. What does it mean when they disagree?</p>`,
+        he: `<p>אלה שתי שאלות שונות, ולכל אחת יש פקודה משלה. <code>df</code> שואל את ה-<em>filesystem</em> כמה בלוקים בשימוש, והתשובה מיידית:</p>
+<pre>$ df -h
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/nvme0n1p1   50G   48G  2.0G  97% /
 /dev/nvme1n1    200G   61G  140G  31% /var/lib/docker
 tmpfs           3.9G  1.2M  3.9G   1% /run
-$ df -h /var/log                 # which filesystem holds this path?
-$ sudo du -sh /var/* 2&gt;/dev/null | sort -h | tail -5
+$ df -h /var/log                 # which filesystem holds this path?</pre>
+<p>ה-filesystem של השורש נמצא ב-97%, ואילו בדיסק של Docker יש הרבה מקום. כדאי לשים לב לזה, כי לפנות מקום בדיסק הלא נכון זה בזבוז זמן נפוץ. כשאתה לא בטוח על איזה דיסק יושב נתיב מסוים, תן את הנתיב ל-<code>df</code>, כמו בשורה האחרונה.</p>
+<p>ועכשיו, מה מילא אותו? <code>du</code> עובר על התיקיות ומסכם את הגדלים של הקבצים שהוא פוגש, ולכן בעץ גדול זה לוקח זמן:</p>
+<pre>$ sudo du -sh /var/* 2&gt;/dev/null | sort -h | tail -5
 1.1G    /var/cache
 3.4G    /var/lib
 29G     /var/log
 $ sudo du -xh --max-depth=1 / 2&gt;/dev/null | sort -h | tail
 $ sudo ncdu -x /                 # interactive: arrows to drill down, d to delete</pre>
-<p><code>df</code> שואל את ה-<em>filesystem</em> כמה בלוקים בשימוש — מיידי. <code>du</code> עובר על תיקיות וסוכם גדלי קבצים — איטי בעצים גדולים. <code>-x</code> משאיר את du על filesystem אחד (אחרת הוא סופר גם <code>/proc</code>, דיסקים אחרים ו-NFS). <code>sort -h</code> מבין <code>K/M/G</code>.</p>
-<p>ext4 שומר כברירת מחדל בערך 5% ל-root, ולכן <code>Used + Avail</code> לא מסתכם ל-<code>Size</code>, ולכן root עדיין יכול לכתוב כשמשתמשים רגילים מקבלים "No space left on device".</p>`
+<p>הנה זה: 29G תחת <code>/var/log</code>. קל היה לקרוא את הרשימה כי <code>sort -h</code> מבין גדלים שכתובים עם <code>K/M/G</code>. הדגל <code>-x</code> משאיר את <code>du</code> ב-filesystem אחד. בלעדיו הוא סופר גם את <code>/proc</code>, דיסקים אחרים ו-NFS. ו-<code>ncdu</code> עושה את אותה עבודה באופן אינטראקטיבי, כך שאפשר לצלול לתוך התיקיות הגדולות.</p>
+<p>פרט אחד חוסך בלבול: ext4 שומר כברירת מחדל בערך 5% מהמקום ל-root. בגלל זה <code>Used + Avail</code> לא תמיד מסתכם ל-<code>Size</code>, ובגלל זה root עדיין יכול לכתוב כשמשתמשים רגילים כבר מקבלים "No space left on device".</p>
+<p>אז <code>df</code> ו-<code>du</code> מסתכלים על אותו דיסק משני צדדים. מה זה אומר כשהם לא מסכימים?</p>`
       }
     },
     {
-      h: { en: "Why df and du disagree: deleted-but-open files", he: "למה df ו-du לא מסכימים: קבצים מחוקים אבל פתוחים" },
+      h: { en: "The file is gone, so why is the disk still full?", he: "הקובץ נמחק, אז למה הדיסק עדיין מלא?" },
       body: {
-        en: `<p>You <code>rm</code> a 20GB log. <code>du</code> drops by 20GB, <code>df</code> doesn't move. Why? <code>rm</code> removes the <em>name</em>; the inode and its blocks are freed only when no process holds the file open. nginx/java still has it open and keeps writing to it.</p>
+        en: `<p>This is our opening mystery. You ran <code>rm</code> on a 20GB log, <code>du</code> dropped by 20GB, and <code>df</code> didn't move. The reason is that <code>rm</code> removes only the <em>name</em>. The data itself, the inode and its blocks, is released when the last name is gone <strong>and</strong> no process holds the file open. The application that writes the log still has it open, and keeps on writing to it.</p>
+<p>So we need to find files that are open but have no name. <code>lsof +L1</code> lists exactly those, files with a link count smaller than 1:</p>
 <pre>$ sudo lsof +L1
 COMMAND  PID     USER  FD  TYPE DEVICE    SIZE/OFF NLINK  NODE NAME
 java    4121      app  7w   REG  259,1 21474836480     0 39321 /var/log/api/app.log (deleted)
 $ sudo ls -l /proc/4121/fd/7
-l-wx------ 1 app app 64 Nov 12 14:30 7 -&gt; /var/log/api/app.log (deleted)
-$ sudo truncate -s 0 /proc/4121/fd/7     # free the space WITHOUT restarting
+l-wx------ 1 app app 64 Nov 12 14:30 7 -&gt; /var/log/api/app.log (deleted)</pre>
+<p>Process 4121 holds a file of 21474836480 bytes, which are our 20GB, marked <code>(deleted)</code>. Its file descriptor is number 7. We could restart or reload the process, and it would open a new file. But if this is a bad moment for a restart, we can empty the file through the back door that the kernel keeps in <code>/proc/PID/fd/N</code>:</p>
+<pre>$ sudo truncate -s 0 /proc/4121/fd/7     # free the space WITHOUT restarting
 $ df -h /
 /dev/nvme0n1p1   50G   28G   22G  56% /</pre>
-<p><code>lsof +L1</code> lists open files with link count &lt; 1 — i.e. deleted. Fix: restart/reload the process (it reopens a new file) or truncate via <code>/proc/PID/fd/N</code>.</p>
-<blockquote>⚠️ Production tip: to empty a live log, <strong>truncate, don't delete</strong>: <code>: &gt; /var/log/api/app.log</code> or <code>truncate -s 0 file</code>. The process keeps its fd, the space is freed immediately, and nobody gets paged twice.</blockquote>`,
-        he: `<p>עשית <code>rm</code> ללוג של 20GB. <code>du</code> ירד ב-20GB, <code>df</code> לא זז. למה? <code>rm</code> מוחק את ה<em>שם</em>; ה-inode והבלוקים שלו משתחררים רק כשאף תהליך לא מחזיק את הקובץ פתוח. ה-nginx/java עדיין מחזיק אותו וממשיך לכתוב אליו.</p>
+<p>From 97% to 56%, and the process didn't notice a thing.</p>
+<blockquote>⚠️ Production tip: to empty a log that's in use, <strong>truncate it, don't delete it</strong>. Either <code>: &gt; /var/log/api/app.log</code> or <code>truncate -s 0 file</code> will do. The process keeps its file descriptor, the space is free at once, and nobody gets paged twice.</blockquote>
+<p>Sometimes, though, there's nothing left to clean, and the honest answer is a bigger disk.</p>`,
+        he: `<p>זו התעלומה שפתחנו איתה. עשית <code>rm</code> ללוג של 20GB, <code>du</code> ירד ב-20GB, ו-<code>df</code> לא זז. הסיבה היא ש-<code>rm</code> מוחק רק את ה<em>שם</em>. הנתונים עצמם, ה-inode והבלוקים שלו, משתחררים כשהשם האחרון נעלם <strong>וגם</strong> אף תהליך לא מחזיק את הקובץ פתוח. האפליקציה שכותבת את הלוג עדיין מחזיקה אותו, וממשיכה לכתוב אליו.</p>
+<p>אז צריך למצוא קבצים פתוחים שאין להם שם. הפקודה <code>lsof +L1</code> מציגה בדיוק אותם, קבצים שה-link count שלהם קטן מ-1:</p>
 <pre>$ sudo lsof +L1
 COMMAND  PID     USER  FD  TYPE DEVICE    SIZE/OFF NLINK  NODE NAME
 java    4121      app  7w   REG  259,1 21474836480     0 39321 /var/log/api/app.log (deleted)
 $ sudo ls -l /proc/4121/fd/7
-l-wx------ 1 app app 64 Nov 12 14:30 7 -&gt; /var/log/api/app.log (deleted)
-$ sudo truncate -s 0 /proc/4121/fd/7     # free the space WITHOUT restarting
+l-wx------ 1 app app 64 Nov 12 14:30 7 -&gt; /var/log/api/app.log (deleted)</pre>
+<p>תהליך 4121 מחזיק קובץ של 21474836480 bytes, שהם ה-20GB שלנו, עם הסימון <code>(deleted)</code>. ה-file descriptor שלו הוא מספר 7. אפשר לעשות לתהליך restart או reload, והוא יפתח קובץ חדש. אבל אם זה רגע רע ל-restart, אפשר לרוקן את הקובץ דרך הדלת האחורית שה-kernel שומר ב-<code>/proc/PID/fd/N</code>:</p>
+<pre>$ sudo truncate -s 0 /proc/4121/fd/7     # free the space WITHOUT restarting
 $ df -h /
 /dev/nvme0n1p1   50G   28G   22G  56% /</pre>
-<p><code>lsof +L1</code> מציג קבצים פתוחים עם link count קטן מ-1 — כלומר מחוקים. התיקון: restart/reload לתהליך (הוא פותח קובץ חדש) או truncate דרך <code>/proc/PID/fd/N</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: כדי לרוקן לוג חי — <strong>truncate, לא delete</strong>: <code>: &gt; /var/log/api/app.log</code> או <code>truncate -s 0 file</code>. התהליך שומר את ה-fd שלו, המקום מתפנה מיד, ואף אחד לא מקבל page פעמיים.</blockquote>`
+<p>ירדנו מ-97% ל-56%, והתהליך לא הרגיש כלום.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כדי לרוקן לוג שנמצא בשימוש, <strong>עושים לו truncate ולא מוחקים</strong>. אפשר עם <code>: &gt; /var/log/api/app.log</code> או עם <code>truncate -s 0 file</code>. התהליך שומר על ה-file descriptor שלו, המקום מתפנה מיד, ואף אחד לא מקבל page פעמיים.</blockquote>
+<p>אבל לפעמים כבר אין מה לנקות, והתשובה הכנה היא דיסק גדול יותר.</p>`
       }
     },
     {
-      h: { en: "Block devices, mount and /etc/fstab", he: "Block devices, mount ו-/etc/fstab" },
+      h: { en: "Adding a disk that's still there after a reboot", he: "להוסיף דיסק שיישאר גם אחרי reboot" },
       body: {
-        en: `<pre>$ lsblk -f
+        en: `<p>You attached a new volume in the cloud console. On the server it's only a raw device, and <code>lsblk -f</code> shows it at the bottom, with no filesystem and no mount point:</p>
+<pre>$ lsblk -f
 NAME        FSTYPE LABEL UUID                                 MOUNTPOINTS
 nvme0n1
 └─nvme0n1p1 ext4   root  3b1c...-a7e2                         /
 nvme1n1     xfs          9f02...-11cd                         /var/lib/docker
-nvme2n1                                                       (new, empty EBS volume)
-$ sudo mkfs.xfs /dev/nvme2n1
+nvme2n1                                                       (new, empty EBS volume)</pre>
+<p>To make it usable we create a filesystem on it with <code>mkfs</code>, and then <strong>mount</strong> it, which means attaching it to a directory in the tree. Check the device name twice, because <code>mkfs</code> erases whatever was there:</p>
+<pre>$ sudo mkfs.xfs /dev/nvme2n1
 $ sudo mkdir -p /data &amp;&amp; sudo mount /dev/nvme2n1 /data
 $ sudo blkid /dev/nvme2n1
-/dev/nvme2n1: UUID="5e7a...-c901" TYPE="xfs"
-$ echo 'UUID=5e7a...-c901  /data  xfs  defaults,nofail,noatime  0 2' | sudo tee -a /etc/fstab
+/dev/nvme2n1: UUID="5e7a...-c901" TYPE="xfs"</pre>
+<p>It works, but only until the next reboot. To make it permanent, add a line to <code>/etc/fstab</code>, the list of what to mount at boot, and test that line right away:</p>
+<pre>$ echo 'UUID=5e7a...-c901  /data  xfs  defaults,nofail,noatime  0 2' | sudo tee -a /etc/fstab
 $ sudo umount /data &amp;&amp; sudo mount -a &amp;&amp; findmnt /data   # TEST fstab before rebooting!</pre>
-<p>fstab fields: <code>device mountpoint fstype options dump fsck-order</code>. Use <strong>UUID</strong>, not <code>/dev/nvme2n1</code> — device names can change between boots, especially in the cloud. <code>nofail</code> lets the machine boot even if the volume is missing (otherwise it drops to emergency mode and you need a serial console). <code>mount | column -t</code> or <code>findmnt</code> show what's mounted and with which options (<code>ro</code>, <code>noexec</code>…).</p>`,
-        he: `<pre>$ lsblk -f
+<p>The fields are <code>device mountpoint fstype options dump fsck-order</code>. Two choices here are deliberate. We wrote the <strong>UUID</strong> and not <code>/dev/nvme2n1</code>, because device names can change between boots, especially in the cloud. And <code>nofail</code> lets the machine boot even if the volume is missing. Without it, the server stops in emergency mode, and you'll need a serial console to rescue it.</p>
+<p>The last command is your safety net: <code>mount -a</code> mounts everything in the file, so a typo shows up now and not during a reboot. To see what's mounted and with which options (<code>ro</code>, <code>noexec</code> and so on), use <code>findmnt</code> or <code>mount | column -t</code>.</p>
+<p>Now you have plenty of gigabytes. Can a disk be full even so?</p>`,
+        he: `<p>חיברת volume חדש דרך הקונסולה של הענן. בשרת הוא רק device גולמי, ו-<code>lsblk -f</code> מציג אותו בתחתית, בלי filesystem ובלי mount point:</p>
+<pre>$ lsblk -f
 NAME        FSTYPE LABEL UUID                                 MOUNTPOINTS
 nvme0n1
 └─nvme0n1p1 ext4   root  3b1c...-a7e2                         /
 nvme1n1     xfs          9f02...-11cd                         /var/lib/docker
-nvme2n1                                                       (new, empty EBS volume)
-$ sudo mkfs.xfs /dev/nvme2n1
+nvme2n1                                                       (new, empty EBS volume)</pre>
+<p>כדי שאפשר יהיה להשתמש בו יוצרים עליו filesystem עם <code>mkfs</code>, ואז עושים לו <strong>mount</strong>, כלומר מחברים אותו לתיקייה בעץ. בדוק פעמיים את שם ה-device, כי <code>mkfs</code> מוחק את מה שהיה שם:</p>
+<pre>$ sudo mkfs.xfs /dev/nvme2n1
 $ sudo mkdir -p /data &amp;&amp; sudo mount /dev/nvme2n1 /data
 $ sudo blkid /dev/nvme2n1
-/dev/nvme2n1: UUID="5e7a...-c901" TYPE="xfs"
-$ echo 'UUID=5e7a...-c901  /data  xfs  defaults,nofail,noatime  0 2' | sudo tee -a /etc/fstab
+/dev/nvme2n1: UUID="5e7a...-c901" TYPE="xfs"</pre>
+<p>זה עובד, אבל רק עד ה-reboot הבא. כדי שזה יהיה קבוע מוסיפים שורה ל-<code>/etc/fstab</code>, הרשימה של מה שעושים לו mount ב-boot, ובודקים את השורה מיד:</p>
+<pre>$ echo 'UUID=5e7a...-c901  /data  xfs  defaults,nofail,noatime  0 2' | sudo tee -a /etc/fstab
 $ sudo umount /data &amp;&amp; sudo mount -a &amp;&amp; findmnt /data   # TEST fstab before rebooting!</pre>
-<p>שדות ה-fstab: <code>device mountpoint fstype options dump fsck-order</code>. תשתמש ב-<strong>UUID</strong>, לא ב-<code>/dev/nvme2n1</code> — שמות devices יכולים להשתנות בין boots, במיוחד בענן. <code>nofail</code> מאפשר למכונה לעלות גם אם ה-volume חסר (אחרת היא נופלת ל-emergency mode ותצטרך serial console). <code>mount | column -t</code> או <code>findmnt</code> מראים מה mounted ועם אילו options (<code>ro</code>, <code>noexec</code>…).</p>`
+<p>השדות הם <code>device mountpoint fstype options dump fsck-order</code>. שתי בחירות כאן הן מכוונות. כתבנו את ה-<strong>UUID</strong> ולא את <code>/dev/nvme2n1</code>, כי שמות של devices יכולים להשתנות בין boots, במיוחד בענן. ו-<code>nofail</code> מאפשר למכונה לעלות גם אם ה-volume חסר. בלעדיו השרת נעצר ב-emergency mode, ותצטרך serial console כדי לחלץ אותו.</p>
+<p>הפקודה האחרונה היא רשת הביטחון שלך: <code>mount -a</code> עושה mount לכל מה שבקובץ, ולכן טעות הקלדה מתגלה עכשיו ולא באמצע reboot. כדי לראות מה מחובר ועם אילו options (<code>ro</code>, <code>noexec</code> וכדומה), השתמש ב-<code>findmnt</code> או ב-<code>mount | column -t</code>.</p>
+<p>עכשיו יש לך הרבה גיגות. האם דיסק יכול להיות מלא גם ככה?</p>`
       }
     },
     {
-      h: { en: "Inodes, big files and the log-filled-the-disk incident", he: "Inodes, קבצים גדולים ותקלת \"הלוג מילא את הדיסק\"" },
+      h: { en: "Full with room to spare, and a plan for 100%", he: "מלא כשיש מקום, ותוכנית ליום של 100%" },
       body: {
-        en: `<p>Every file uses one <strong>inode</strong> (metadata: owner, perms, block pointers). Inodes are fixed at mkfs time on ext4. Millions of tiny files (PHP sessions, mail queue, cache shards) can exhaust them while gigabytes are free:</p>
+        en: `<p>Yes, it can. The error says there's no space, and more than half of the disk is free:</p>
 <pre>$ touch /var/tmp/x
 touch: cannot touch '/var/tmp/x': No space left on device
 $ df -h /var  → 40% used    $ df -i /var
 Filesystem      Inodes   IUsed IFree IUse% Mounted on
-/dev/nvme0n1p1 3276800 3276800     0  100% /
-$ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | head -3
-3104221 var/lib/php
-</pre>
-<p>The incident playbook when <code>/</code> hits 100%:</p>
+/dev/nvme0n1p1 3276800 3276800     0  100% /</pre>
+<p>What ran out is the <strong>inodes</strong>. Every file uses one, for its metadata: owner, permissions and pointers to its blocks. On ext4 their number is fixed when the filesystem is created. Millions of tiny files, such as PHP sessions, a mail queue or cache shards, can use them all up while gigabytes are still free. So instead of looking for big files, look for the directory with the <em>most</em> files:</p>
+<pre>$ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | head -3
+3104221 var/lib/php</pre>
+<p>Three million PHP session files. Now we have everything we need for a plan. When <code>/</code> hits 100%, go in this order:</p>
 <ol>
-<li><code>df -h</code> and <code>df -i</code> — blocks or inodes?</li>
-<li><code>du -xh --max-depth=1 / | sort -h</code>, drill down (or <code>ncdu -x /</code>).</li>
-<li><code>find / -xdev -type f -size +1G -exec ls -lh {} +</code> for the fat ones.</li>
-<li>Check <code>lsof +L1</code> for deleted-but-open files.</li>
-<li>Quick wins: <code>journalctl --vacuum-size=500M</code>, <code>docker system prune</code>, <code>apt-get clean</code>, truncate runaway logs.</li>
-<li>Fix the cause: logrotate config, log level, retention — then add a disk alert at 80%.</li>
+<li>Run <code>df -h</code> and <code>df -i</code>. Is it blocks or inodes?</li>
+<li>Run <code>du -xh --max-depth=1 / | sort -h</code> and go down into the biggest directory, or use <code>ncdu -x /</code>.</li>
+<li>Look for single huge files: <code>find / -xdev -type f -size +1G -exec ls -lh {} +</code>.</li>
+<li>If the numbers don't match, check for deleted files that are still open, with <code>lsof +L1</code>.</li>
+<li>Take the quick wins: <code>journalctl --vacuum-size=500M</code>, <code>docker system prune</code>, <code>apt-get clean</code>, and truncate the logs that ran wild.</li>
+<li>Fix the cause, whether it's logrotate, the log level or the retention, and add an alert at 80%.</li>
 </ol>
-<blockquote>💡 Real world: a full disk rarely looks like "disk full". It looks like Postgres refusing writes, Docker failing to pull, or SSH logins hanging because bash can't write history. Check <code>df -h</code> early in any weird incident.</blockquote>`,
-        he: `<p>כל קובץ צורך <strong>inode</strong> אחד (מטא-דאטה: owner, הרשאות, מצביעים לבלוקים). ב-ext4 מספר ה-inodes נקבע ב-mkfs. מיליוני קבצים קטנטנים (sessions של PHP, תור מיילים, cache shards) יכולים לגמור אותם כשיש עוד גיגות פנויים:</p>
+<p>The last step is the one people skip, and then they meet the same alert again.</p>
+<blockquote>💡 Real world: a full disk rarely looks like a full disk. It looks like Postgres refusing to write, Docker failing to pull an image, or an SSH login that hangs because bash can't write its history. In any strange incident, run <code>df -h</code> early.</blockquote>
+<p>What should stay with you is the distinction from the beginning: a name isn't the file. <code>du</code> counts what has a name, <code>df</code> counts what takes up space, and <code>lsof +L1</code> explains the gap. To make sure a log never gets that big again, continue to <a href="#/lesson/linux-systemd-logs">systemd and logs</a>. And if the disk isn't full but <em>slow</em>, go on to <a href="#/lesson/linux-performance-60s">performance in 60 seconds</a>.</p>`,
+        he: `<p>כן, הוא יכול. השגיאה אומרת שאין מקום, ויותר מחצי הדיסק פנוי:</p>
 <pre>$ touch /var/tmp/x
 touch: cannot touch '/var/tmp/x': No space left on device
 $ df -h /var  → 40% used    $ df -i /var
 Filesystem      Inodes   IUsed IFree IUse% Mounted on
-/dev/nvme0n1p1 3276800 3276800     0  100% /
-$ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | head -3
-3104221 var/lib/php
-</pre>
-<p>ה-playbook כש-<code>/</code> מגיע ל-100%:</p>
+/dev/nvme0n1p1 3276800 3276800     0  100% /</pre>
+<p>מה שנגמר הוא ה-<strong>inodes</strong>. כל קובץ משתמש באחד בשביל המטא-דאטה שלו: owner, הרשאות ומצביעים לבלוקים. ב-ext4 המספר שלהם נקבע ברגע שיוצרים את ה-filesystem. מיליוני קבצים קטנטנים, כמו sessions של PHP, תור מיילים או cache shards, יכולים לגמור את כולם כשיש עוד גיגות פנויים. לכן במקום לחפש קבצים גדולים, מחפשים את התיקייה עם <em>הכי הרבה</em> קבצים:</p>
+<pre>$ sudo find /var -xdev -type f | cut -d/ -f2-4 | sort | uniq -c | sort -rn | head -3
+3104221 var/lib/php</pre>
+<p>שלושה מיליון קבצים של sessions ב-PHP. עכשיו יש לנו כל מה שצריך לתוכנית. כש-<code>/</code> מגיע ל-100%, הולכים לפי הסדר הזה:</p>
 <ol>
-<li><code>df -h</code> ו-<code>df -i</code> — בלוקים או inodes?</li>
-<li><code>du -xh --max-depth=1 / | sort -h</code>, ולצלול פנימה (או <code>ncdu -x /</code>).</li>
-<li><code>find / -xdev -type f -size +1G -exec ls -lh {} +</code> בשביל השמנים.</li>
-<li>לבדוק <code>lsof +L1</code> לקבצים מחוקים-אבל-פתוחים.</li>
-<li>ניצחונות מהירים: <code>journalctl --vacuum-size=500M</code>, <code>docker system prune</code>, <code>apt-get clean</code>, truncate ללוגים שהשתוללו.</li>
-<li>לתקן את הסיבה: קונפיג של logrotate, log level, retention — ולהוסיף alert על דיסק ב-80%.</li>
+<li>הרץ <code>df -h</code> ו-<code>df -i</code>. נגמרו הבלוקים או ה-inodes?</li>
+<li>הרץ <code>du -xh --max-depth=1 / | sort -h</code> ורד לתוך התיקייה הגדולה ביותר, או השתמש ב-<code>ncdu -x /</code>.</li>
+<li>חפש קבצים בודדים ענקיים: <code>find / -xdev -type f -size +1G -exec ls -lh {} +</code>.</li>
+<li>אם המספרים לא מסתדרים, חפש קבצים מחוקים שעדיין פתוחים, עם <code>lsof +L1</code>.</li>
+<li>קח את הניצחונות המהירים: <code>journalctl --vacuum-size=500M</code>, <code>docker system prune</code>, <code>apt-get clean</code>, ו-truncate ללוגים שהשתוללו.</li>
+<li>תקן את הסיבה, בין שהיא ב-logrotate, ב-log level או ב-retention, והוסף alert ב-80%.</li>
 </ol>
-<blockquote>💡 מהשטח: דיסק מלא כמעט אף פעם לא נראה כמו "דיסק מלא". הוא נראה כמו Postgres שמסרב לכתוב, Docker שנכשל ב-pull, או login ב-SSH שנתקע כי bash לא מצליח לכתוב history. תבדוק <code>df -h</code> מוקדם בכל תקלה מוזרה.</blockquote>`
+<p>על השלב האחרון אנשים מדלגים, ואז הם פוגשים שוב את אותו alert.</p>
+<blockquote>💡 מהשטח: דיסק מלא כמעט אף פעם לא נראה כמו דיסק מלא. הוא נראה כמו Postgres שמסרב לכתוב, כמו Docker שנכשל ב-pull, או כמו login ב-SSH שנתקע כי bash לא מצליח לכתוב את ה-history שלו. בכל תקלה מוזרה, הרץ <code>df -h</code> מוקדם.</blockquote>
+<p>מה שצריך להישאר איתך הוא ההבחנה מההתחלה: השם הוא לא הקובץ. <code>du</code> סופר את מה שיש לו שם, <code>df</code> סופר את מה שתופס מקום, ו-<code>lsof +L1</code> מסביר את הפער. כדי שלוג לא יגדל ככה שוב, המשך אל <a href="#/lesson/linux-systemd-logs">systemd ולוגים</a>. ואם הדיסק לא מלא אלא <em>איטי</em>, המשך אל <a href="#/lesson/linux-performance-60s">ביצועים ב-60 שניות</a>.</p>`
       }
     }
   ],
@@ -1518,11 +1784,15 @@ INFRA.lessons.push({
   order: 8,
   icon: "🔑",
   level: 2,
-  minutes: 12,
+  minutes: 16,
   title: { en: "SSH & remote work: keys, config, rsync, tunnels, tmux", he: "SSH ועבודה מרחוק: מפתחות, config, rsync, מנהרות, tmux" },
   tldr: {
     en: "Use ed25519 keys and a ~/.ssh/config so every server is one short word away, move files with rsync, reach private services with -L/-J tunnels, and always work inside tmux so a dropped Wi-Fi doesn't kill a migration.",
     he: "משתמשים במפתחות ed25519 וב-~/.ssh/config כך שכל שרת במרחק מילה אחת, מעבירים קבצים עם rsync, מגיעים לשירותים פרטיים עם מנהרות -L/-J, ותמיד עובדים בתוך tmux כדי ש-WiFi שנפל לא יהרוג migration באמצע."
+  },
+  intro: {
+    en: `<p>You're on a train, connected to a production server, and a database migration has been running for a while. The train enters a tunnel, the Wi-Fi drops, and the terminal freezes. Is the migration still running? Did it stop in the middle? You have no way of knowing until you're back online, and by then it will be too late to change anything.</p><p>SSH is the tool you'll use every day for years, and a few habits make the difference between a comfortable day and a bad one. In this lesson we'll set up a key, give every server a short name, copy files safely, reach a database that isn't open to the internet, and make sure that the next tunnel doesn't matter.</p>`,
+    he: `<p>אתה ברכבת, מחובר לשרת פרודקשן, ו-migration של ה-database רץ כבר זמן מה. הרכבת נכנסת למנהרה, ה-Wi-Fi נופל, והטרמינל קופא. ה-migration עדיין רץ? הוא נעצר באמצע? אין לך דרך לדעת עד שתחזור לרשת, ואז כבר יהיה מאוחר לשנות משהו.</p><p>SSH הוא הכלי שתשתמש בו כל יום במשך שנים, וכמה הרגלים עושים את ההבדל בין יום נוח ליום רע. בשיעור הזה נגדיר מפתח, ניתן לכל שרת שם קצר, נעתיק קבצים בבטחה, נגיע ל-database שלא פתוח לאינטרנט, ונדאג שהמנהרה הבאה כבר לא תשנה.</p>`
   },
   analogy: {
     en: "Your SSH key pair is a padlock and its only key. You hand out copies of the padlock (public key) to every server — they bolt it on the door (authorized_keys). The key (private key) never leaves your pocket. A jump host is the building lobby you must pass through to reach the offices; port forwarding is a pneumatic tube through the lobby wall straight to one office's desk. tmux is leaving your desk with all papers open — when you come back, everything is exactly where you left it.",
@@ -1530,38 +1800,45 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Keys: ssh-keygen, ssh-copy-id, agent", he: "מפתחות: ssh-keygen, ssh-copy-id, agent" },
+      h: { en: "A key instead of a password", he: "מפתח במקום סיסמה" },
       body: {
-        en: `<pre>$ ssh-keygen -t ed25519 -C "dev@laptop-2026" -f ~/.ssh/id_ed25519
+        en: `<p>A password travels to the server, and can be guessed. A key works differently. You create a pair: a <strong>private key</strong> that never leaves your laptop, and a <strong>public key</strong> that you hand to every server. The server uses the public one to check that you hold the private one, without ever seeing it. Creating a pair and installing it takes two commands:</p>
+<pre>$ ssh-keygen -t ed25519 -C "dev@laptop-2026" -f ~/.ssh/id_ed25519
 Generating public/private ed25519 key pair.
 Enter passphrase (empty for no passphrase): ********
 Your public key has been saved in /home/dev/.ssh/id_ed25519.pub
 $ ssh-copy-id -i ~/.ssh/id_ed25519.pub ubuntu@10.0.1.23
-Number of key(s) added: 1
-$ eval "$(ssh-agent -s)" &amp;&amp; ssh-add ~/.ssh/id_ed25519   # type the passphrase once
+Number of key(s) added: 1</pre>
+<p><strong>ed25519</strong> is the type of key to choose. It's short, fast and secure, and preferable to RSA. If something old forces you to use RSA, use 4096 bits. <code>ssh-copy-id</code> adds the <code>.pub</code> file to <code>~/.ssh/authorized_keys</code> on the server, with the right permissions. If you don't have it, this does the same: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
+<p>Always give a laptop key a passphrase, so that a stolen laptop isn't a stolen server. You won't have to type it every time, because <code>ssh-agent</code> (or the Keychain on macOS) remembers it for you:</p>
+<pre>$ eval "$(ssh-agent -s)" &amp;&amp; ssh-add ~/.ssh/id_ed25519   # type the passphrase once
 $ ssh-add -l
 256 SHA256:Xq3v...9ZQ dev@laptop-2026 (ED25519)
 $ ssh -v ubuntu@10.0.1.23 2&gt;&amp;1 | grep -E "Offering|Authenticated|denied"</pre>
-<p><strong>ed25519</strong> keys are short, fast and secure — prefer them over RSA (if you must use RSA, 4096 bits). Always set a passphrase on laptop keys and let <code>ssh-agent</code> (or macOS Keychain) remember it. <code>ssh-copy-id</code> appends the <code>.pub</code> to the server's <code>~/.ssh/authorized_keys</code> with correct permissions. Without it: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
-<p>When login fails, <code>ssh -v</code> (up to <code>-vvv</code>) shows which keys were offered and why they were rejected; on the server, <code>journalctl -u ssh</code> or <code>/var/log/auth.log</code> tells the other half (often "bad ownership or modes").</p>`,
-        he: `<pre>$ ssh-keygen -t ed25519 -C "dev@laptop-2026" -f ~/.ssh/id_ed25519
+<p>The last line is for the day it doesn't work. <code>ssh -v</code>, up to <code>-vvv</code>, shows which keys were offered and what the server answered. The other half of the story is on the server, in <code>journalctl -u ssh</code> or <code>/var/log/auth.log</code>, and often it says "bad ownership or modes": the permissions are too open.</p>
+<p>Now you can log in safely. But do you really want to type the user, the address and the key each time?</p>`,
+        he: `<p>סיסמה נשלחת לשרת, ואפשר לנחש אותה. מפתח עובד אחרת. יוצרים זוג: <strong>מפתח פרטי</strong> שלעולם לא יוצא מהלפטופ שלך, ו<strong>מפתח ציבורי</strong> שנותנים לכל שרת. השרת משתמש בציבורי כדי לבדוק שאתה מחזיק בפרטי, בלי לראות אותו אף פעם. ליצור זוג ולהתקין אותו לוקח שתי פקודות:</p>
+<pre>$ ssh-keygen -t ed25519 -C "dev@laptop-2026" -f ~/.ssh/id_ed25519
 Generating public/private ed25519 key pair.
 Enter passphrase (empty for no passphrase): ********
 Your public key has been saved in /home/dev/.ssh/id_ed25519.pub
 $ ssh-copy-id -i ~/.ssh/id_ed25519.pub ubuntu@10.0.1.23
-Number of key(s) added: 1
-$ eval "$(ssh-agent -s)" &amp;&amp; ssh-add ~/.ssh/id_ed25519   # type the passphrase once
+Number of key(s) added: 1</pre>
+<p>סוג המפתח שכדאי לבחור הוא <strong>ed25519</strong>. הוא קצר, מהיר ומאובטח, ועדיף על RSA. אם משהו ישן מכריח אותך להשתמש ב-RSA, בחר 4096 ביט. הפקודה <code>ssh-copy-id</code> מוסיפה את קובץ ה-<code>.pub</code> אל <code>~/.ssh/authorized_keys</code> בשרת, עם ההרשאות הנכונות. אם היא לא מותקנת אצלך, זה עושה את אותו דבר: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
+<p>תמיד תן passphrase למפתח שיושב בלפטופ, כדי שלפטופ גנוב לא יהיה גם שרת גנוב. לא תצטרך להקליד אותו בכל פעם, כי <code>ssh-agent</code> (או ה-Keychain ב-macOS) זוכר אותו בשבילך:</p>
+<pre>$ eval "$(ssh-agent -s)" &amp;&amp; ssh-add ~/.ssh/id_ed25519   # type the passphrase once
 $ ssh-add -l
 256 SHA256:Xq3v...9ZQ dev@laptop-2026 (ED25519)
 $ ssh -v ubuntu@10.0.1.23 2&gt;&amp;1 | grep -E "Offering|Authenticated|denied"</pre>
-<p>מפתחות <strong>ed25519</strong> קצרים, מהירים ומאובטחים — עדיף אותם על RSA (אם חייבים RSA, אז 4096 ביט). תמיד לשים passphrase על מפתחות בלפטופ ולתת ל-<code>ssh-agent</code> (או ל-Keychain ב-macOS) לזכור אותו. <code>ssh-copy-id</code> מוסיף את ה-<code>.pub</code> ל-<code>~/.ssh/authorized_keys</code> בשרת עם הרשאות נכונות. בלעדיו: <code>cat ~/.ssh/id_ed25519.pub | ssh host 'cat &gt;&gt; ~/.ssh/authorized_keys'</code>.</p>
-<p>כשה-login נכשל, <code>ssh -v</code> (עד <code>-vvv</code>) מראה אילו מפתחות הוצעו ולמה נדחו; בצד השרת, <code>journalctl -u ssh</code> או <code>/var/log/auth.log</code> מספרים את החצי השני (הרבה פעמים "bad ownership or modes").</p>`
+<p>השורה האחרונה היא ליום שבו זה לא עובד. <code>ssh -v</code>, ועד <code>-vvv</code>, מראה אילו מפתחות הוצעו ומה השרת ענה. החצי השני של הסיפור נמצא בשרת, ב-<code>journalctl -u ssh</code> או ב-<code>/var/log/auth.log</code>, והרבה פעמים כתוב שם "bad ownership or modes": ההרשאות פתוחות מדי.</p>
+<p>עכשיו אתה יכול להתחבר בבטחה. אבל אתה באמת רוצה להקליד בכל פעם את המשתמש, הכתובת והמפתח?</p>`
       }
     },
     {
-      h: { en: "~/.ssh/config, jump hosts and agent-forwarding risks", he: "~/.ssh/config, jump hosts והסכנות של agent forwarding" },
+      h: { en: "Every server one short word away", he: "כל שרת במרחק מילה אחת" },
       body: {
-        en: `<pre>$ cat ~/.ssh/config
+        en: `<p>Everything you type after <code>ssh</code> can live in a file, <code>~/.ssh/config</code>. In this example the production servers aren't reachable directly. You have to pass through a <strong>bastion</strong>, a single guarded entrance, and the config takes care of that too:</p>
+<pre>$ cat ~/.ssh/config
 Host bastion
     HostName bastion.prod.example.com
     User dev
@@ -1581,9 +1858,12 @@ Host *
     AddKeysToAgent yes
 $ ssh prod-db1                     # → hops through bastion automatically
 $ ssh -J dev@bastion.prod.example.com ubuntu@10.0.3.12   # same, ad hoc</pre>
-<p><code>ProxyJump</code> / <code>-J</code> opens a TCP tunnel <em>through</em> the bastion; your private key never touches it. Contrast with <strong>agent forwarding</strong> (<code>ssh -A</code>, <code>ForwardAgent yes</code>): it exposes your agent socket on the remote host, and anyone with root there can use your keys to log in elsewhere <em>as you</em> while you're connected.</p>
-<blockquote>⚠️ Production tip: never set <code>ForwardAgent yes</code> under <code>Host *</code>. Use <code>ProxyJump</code> for hopping; if you truly need forwarding (e.g. git pull on a box), enable it per-host and only for hosts you trust. <code>ServerAliveInterval</code> stops idle sessions being killed by NAT/firewall timeouts.</blockquote>`,
-        he: `<pre>$ cat ~/.ssh/config
+<p>With this file, <code>ssh prod-db1</code> is all you need. The name matches both <code>prod-*</code> and <code>prod-db1</code>, so SSH collects the user, the key, the address and the jump through the bastion. The last command does the same without a config file. <code>ServerAliveInterval</code> sends a small sign of life, so that a NAT or a firewall doesn't cut a quiet session.</p>
+<p><code>ProxyJump</code>, or <code>-J</code> on the command line, opens a TCP tunnel <em>through</em> the bastion. Your private key never touches it. You'll also see people use <strong>agent forwarding</strong> (<code>ssh -A</code>, or <code>ForwardAgent yes</code>) for the same purpose, and that's a different story. It exposes your agent on the remote server, and while you're connected, anyone who is root there can use your keys to log in elsewhere <em>as you</em>.</p>
+<blockquote>⚠️ Production tip: never put <code>ForwardAgent yes</code> under <code>Host *</code>. To hop between servers use <code>ProxyJump</code>. If you really need forwarding, for a git pull on a server for example, enable it for that one host, and only if you trust it.</blockquote>
+<p>We're inside. Next, we usually need to bring something with us.</p>`,
+        he: `<p>כל מה שאתה מקליד אחרי <code>ssh</code> יכול לשבת בקובץ, <code>~/.ssh/config</code>. בדוגמה הזו אי אפשר להגיע ישירות לשרתי הפרודקשן. חייבים לעבור דרך <strong>bastion</strong>, כניסה אחת שמורה, והקונפיג מטפל גם בזה:</p>
+<pre>$ cat ~/.ssh/config
 Host bastion
     HostName bastion.prod.example.com
     User dev
@@ -1603,66 +1883,84 @@ Host *
     AddKeysToAgent yes
 $ ssh prod-db1                     # → hops through bastion automatically
 $ ssh -J dev@bastion.prod.example.com ubuntu@10.0.3.12   # same, ad hoc</pre>
-<p><code>ProxyJump</code> / <code>-J</code> פותח מנהרת TCP <em>דרך</em> ה-bastion; המפתח הפרטי שלך לא נוגע בו. לעומת זאת, <strong>agent forwarding</strong> (<code>ssh -A</code>, <code>ForwardAgent yes</code>) חושף את ה-socket של ה-agent שלך בשרת המרוחק, וכל מי שיש לו root שם יכול להשתמש במפתחות שלך כדי להתחבר למקומות אחרים <em>בתור אתה</em> כל עוד אתה מחובר.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לשים <code>ForwardAgent yes</code> תחת <code>Host *</code>. לקפיצות משתמשים ב-<code>ProxyJump</code>; אם באמת צריך forwarding (למשל git pull על שרת), מפעילים per-host ורק לשרתים שסומכים עליהם. <code>ServerAliveInterval</code> מונע מ-sessions שקטים להיחתך ע"י timeouts של NAT/firewall.</blockquote>`
+<p>עם הקובץ הזה, <code>ssh prod-db1</code> הוא כל מה שצריך. השם מתאים גם ל-<code>prod-*</code> וגם ל-<code>prod-db1</code>, ולכן SSH אוסף את המשתמש, המפתח, הכתובת והקפיצה דרך ה-bastion. הפקודה האחרונה עושה את אותו דבר בלי קובץ קונפיג. ההגדרה <code>ServerAliveInterval</code> שולחת סימן חיים קטן, כדי ש-NAT או firewall לא ינתקו session שקט.</p>
+<p>ההגדרה <code>ProxyJump</code>, או <code>-J</code> בשורת הפקודה, פותחת מנהרת TCP <em>דרך</em> ה-bastion. המפתח הפרטי שלך לא נוגע בו אף פעם. תראה גם אנשים שמשתמשים לאותה מטרה ב-<strong>agent forwarding</strong> (<code>ssh -A</code>, או <code>ForwardAgent yes</code>), וזה כבר סיפור אחר. הוא חושף את ה-agent שלך בשרת המרוחק, וכל עוד אתה מחובר, מי שהוא root שם יכול להשתמש במפתחות שלך כדי להתחבר למקומות אחרים <em>בתור אתה</em>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תשים <code>ForwardAgent yes</code> תחת <code>Host *</code>. כדי לקפוץ בין שרתים השתמש ב-<code>ProxyJump</code>. אם אתה באמת צריך forwarding, למשל בשביל git pull על שרת, הפעל אותו רק ל-host הזה, ורק אם אתה סומך עליו.</blockquote>
+<p>אנחנו בפנים. ועכשיו, בדרך כלל, צריך להביא משהו איתנו.</p>`
       }
     },
     {
-      h: { en: "Moving files: scp vs rsync", he: "להעביר קבצים: scp מול rsync" },
+      h: { en: "Copying files without copying everything", he: "להעתיק קבצים בלי להעתיק הכול" },
       body: {
-        en: `<pre>$ scp app.tgz prod-web1:/tmp/                 # simple one-off copy
-$ scp prod-web1:/var/log/nginx/error.log .
-$ rsync -avz --progress ./build/ prod-web1:/var/www/app/
+        en: `<p>For a single file, <code>scp</code> works just like <code>cp</code> with a server name in front of the path:</p>
+<pre>$ scp app.tgz prod-web1:/tmp/                 # simple one-off copy
+$ scp prod-web1:/var/log/nginx/error.log .</pre>
+<p>For a whole directory, or for something you'll copy again tomorrow, use <code>rsync</code>. It compares the two sides and sends only the <em>differences</em>. Look at the last line of its output:</p>
+<pre>$ rsync -avz --progress ./build/ prod-web1:/var/www/app/
 sending incremental file list
 index.html
      12,410 100%   11.83MB/s    0:00:00
 assets/main.4f1c.js
   1,204,551 100%    9.12MB/s    0:00:00
-sent 412,118 bytes  received 1,204 bytes  total size 48,221,903  speedup is 116.67
-$ rsync -avz --delete --dry-run ./build/ prod-web1:/var/www/app/   # preview deletions!
+sent 412,118 bytes  received 1,204 bytes  total size 48,221,903  speedup is 116.67</pre>
+<p>The site is 48,221,903 bytes, and only 412,118 were sent. That's what "speedup is 116.67" means, and it's why running the same command again is cheap. As for the flags, <code>-a</code> (archive) copies recursively and keeps permissions, times, symlinks and owners, <code>-v</code> is verbose, <code>-z</code> compresses on the way, and <code>--progress</code> shows how each file is doing.</p>
+<p>Now a small character with big consequences: the slash at the end of the source. <code>build/</code> means "the contents of build", and <code>build</code> means "the directory itself", so you'd end up with <code>app/build/</code> on the server. It becomes serious together with <code>--delete</code>, which removes from the destination whatever isn't in the source. With a wrong path, that's an <code>rm -rf</code> with extra steps. So ask for a rehearsal first:</p>
+<pre>$ rsync -avz --delete --dry-run ./build/ prod-web1:/var/www/app/   # preview deletions!
 $ rsync -avzP -e "ssh -J bastion" bigdump.sql.gz db1:/backup/    # -P = --partial --progress</pre>
-<p><code>-a</code> archive (recursive + perms, times, symlinks, owners), <code>-v</code> verbose, <code>-z</code> compress in transit, <code>--progress</code> per-file progress. rsync only sends <em>differences</em> (that "speedup is 116" line), so re-runs are cheap and an interrupted transfer resumes with <code>-P</code>.</p>
-<p>The trailing slash matters: <code>build/</code> = "contents of build", <code>build</code> = "the directory build itself" (you get <code>app/build/</code>). <code>--delete</code> makes the destination an exact mirror — combined with a wrong path it's an <code>rm -rf</code> with extra steps. Always <code>--dry-run</code> first.</p>`,
-        he: `<pre>$ scp app.tgz prod-web1:/tmp/                 # simple one-off copy
-$ scp prod-web1:/var/log/nginx/error.log .
-$ rsync -avz --progress ./build/ prod-web1:/var/www/app/
+<p><code>--dry-run</code> prints what would happen without doing it. The second line copies a big file through the bastion, and <code>-P</code> keeps the partial file, so a transfer that was cut off resumes instead of starting over.</p>
+<p>Files are one thing. What about a database that no one outside the network can reach?</p>`,
+        he: `<p>לקובץ בודד, <code>scp</code> עובד בדיוק כמו <code>cp</code> עם שם של שרת לפני הנתיב:</p>
+<pre>$ scp app.tgz prod-web1:/tmp/                 # simple one-off copy
+$ scp prod-web1:/var/log/nginx/error.log .</pre>
+<p>לתיקייה שלמה, או למשהו שתעתיק שוב מחר, השתמש ב-<code>rsync</code>. הוא משווה בין שני הצדדים ושולח רק את ה<em>הבדלים</em>. הסתכל על השורה האחרונה בפלט שלו:</p>
+<pre>$ rsync -avz --progress ./build/ prod-web1:/var/www/app/
 sending incremental file list
 index.html
      12,410 100%   11.83MB/s    0:00:00
 assets/main.4f1c.js
   1,204,551 100%    9.12MB/s    0:00:00
-sent 412,118 bytes  received 1,204 bytes  total size 48,221,903  speedup is 116.67
-$ rsync -avz --delete --dry-run ./build/ prod-web1:/var/www/app/   # preview deletions!
+sent 412,118 bytes  received 1,204 bytes  total size 48,221,903  speedup is 116.67</pre>
+<p>האתר שוקל 48,221,903 bytes, ונשלחו רק 412,118. זה הפירוש של "speedup is 116.67", ולכן הרצה חוזרת של אותה פקודה זולה. לגבי הדגלים: <code>-a</code> (archive) מעתיק רקורסיבית ושומר הרשאות, זמנים, symlinks ו-owners, <code>-v</code> מפרט, <code>-z</code> דוחס בדרך, ו-<code>--progress</code> מראה את ההתקדמות של כל קובץ.</p>
+<p>ועכשיו תו קטן עם השלכות גדולות: ה-slash בסוף המקור. <code>build/</code> אומר "התוכן של build", ו-<code>build</code> אומר "התיקייה עצמה", כך שתקבל <code>app/build/</code> בשרת. זה נעשה רציני יחד עם <code>--delete</code>, שמוחק מהיעד כל מה שלא נמצא במקור. עם נתיב שגוי, זה <code>rm -rf</code> עם כמה צעדים נוספים. לכן מבקשים קודם חזרה גנרלית:</p>
+<pre>$ rsync -avz --delete --dry-run ./build/ prod-web1:/var/www/app/   # preview deletions!
 $ rsync -avzP -e "ssh -J bastion" bigdump.sql.gz db1:/backup/    # -P = --partial --progress</pre>
-<p><code>-a</code> archive (רקורסיבי + הרשאות, זמנים, symlinks, owners), <code>-v</code> verbose, <code>-z</code> דחיסה בהעברה, <code>--progress</code> התקדמות לכל קובץ. rsync שולח רק <em>הבדלים</em> (השורה של "speedup is 116"), אז הרצה חוזרת זולה, והעברה שנקטעה ממשיכה מאיפה שעצרה עם <code>-P</code>.</p>
-<p>ה-slash בסוף חשוב: <code>build/</code> = "התוכן של build", <code>build</code> = "התיקייה build עצמה" (תקבל <code>app/build/</code>). <code>--delete</code> הופך את היעד למראה מדויקת — ביחד עם נתיב שגוי זה <code>rm -rf</code> עם צעדים נוספים. תמיד <code>--dry-run</code> קודם.</p>`
+<p>הדגל <code>--dry-run</code> מדפיס מה היה קורה, בלי לעשות את זה. השורה השנייה מעתיקה קובץ גדול דרך ה-bastion, ו-<code>-P</code> שומר את הקובץ החלקי, כך שהעברה שנקטעה ממשיכה במקום להתחיל מההתחלה.</p>
+<p>קבצים זה דבר אחד. ומה עם database שאף אחד מחוץ לרשת לא יכול להגיע אליו?</p>`
       }
     },
     {
-      h: { en: "Tunnels: -L and -R, plus tmux to survive disconnects", he: "מנהרות: -L ו--R, ו-tmux כדי לשרוד ניתוקים" },
+      h: { en: "Two kinds of tunnels, and why the next one won't hurt", he: "שני סוגים של מנהרות, ולמה הבאה לא תכאב" },
       body: {
-        en: `<pre>$ ssh -N -L 5433:prod-db.internal:5432 bastion     # local 5433 → DB via bastion
+        en: `<p>SSH can carry other connections inside its own. That's called <strong>port forwarding</strong>, or a tunnel. The first command below makes a private database appear on your laptop, on port 5433, and the second one connects to it as if it were local:</p>
+<pre>$ ssh -N -L 5433:prod-db.internal:5432 bastion     # local 5433 → DB via bastion
 $ psql -h localhost -p 5433 -U readonly orders
 $ ssh -N -L 8080:localhost:9090 prod-mon1           # reach Prometheus UI bound to localhost
 $ ssh -N -R 9000:localhost:3000 dev-box             # remote 9000 → my laptop's :3000
 $ ssh -f -N -D 1080 bastion                         # SOCKS proxy for your browser</pre>
-<p>Read <code>-L LOCALPORT:TARGET:TARGETPORT</code> as "open LOCALPORT on <em>my</em> machine; traffic goes through the SSH server to TARGET:TARGETPORT" — TARGET is resolved <em>from the SSH server</em>. <code>-R</code> is the mirror image: a port on the remote side that comes back to you. <code>-N</code> = no shell, <code>-f</code> = background.</p>
+<p>Read <code>-L LOCALPORT:TARGET:TARGETPORT</code> as "open LOCALPORT on <em>my</em> machine, and pass the traffic through the SSH server to TARGET:TARGETPORT". The target is looked up <em>from the SSH server</em>, so <code>localhost</code> in the third line is <code>prod-mon1</code> itself, not your laptop. <code>-R</code> is the mirror image: a port on the remote side that leads back to you. <code>-N</code> means "no shell", and <code>-f</code> sends it to the background.</p>
+<p>And now the other tunnel, the one with the train in it. When an SSH connection drops, the server sends SIGHUP to everything you started in that session, and it dies. <code>tmux</code> solves this by keeping the session on the server, independent of your connection:</p>
 <pre>$ tmux new -s migrate          # start a named session
 $ ./run-migration.sh           # ...Wi-Fi drops, laptop sleeps...
-$ ssh prod-db1 &amp;&amp; tmux attach -t migrate   # still running, output intact
+$ ssh -t prod-db1 tmux attach -t migrate   # still running, output intact
 # Ctrl-b d  detach | Ctrl-b c  new window | Ctrl-b %  split | tmux ls  list sessions</pre>
-<blockquote>💡 Real world: rule #1 of production work — anything that takes longer than a coffee (migrations, big rsyncs, reindexing) runs inside <code>tmux</code> (or <code>screen -S name</code> / <code>screen -r</code> on old boxes). A dropped SSH connection sends SIGHUP and kills everything that wasn't.</blockquote>`,
-        he: `<pre>$ ssh -N -L 5433:prod-db.internal:5432 bastion     # local 5433 → DB via bastion
+<p>You start a named session and run the migration inside it. When the Wi-Fi returns, you connect again and attach to the same session, and there it is, still running, with all its output. Ctrl-b and then d leaves a session without stopping it.</p>
+<blockquote>💡 Real world: rule #1 of working on production is that anything longer than a coffee break (a migration, a big rsync, reindexing) runs inside <code>tmux</code>. On old servers you'll find <code>screen -S name</code> and <code>screen -r</code>, which do the same.</blockquote>
+<p>So on the next train ride, the answer to "is it still running?" is simply yes. Start with three things today: an ed25519 key with a passphrase, a <code>~/.ssh/config</code> with your servers, and <code>tmux</code> before every long command. If your key is refused, go back to <a href="#/lesson/linux-permissions-users">permissions</a>. If a port doesn't answer, continue to <a href="#/lesson/linux-networking-commands">networking commands</a>.</p>`,
+        he: `<p>SSH יכול לשאת חיבורים אחרים בתוך החיבור שלו. לזה קוראים <strong>port forwarding</strong>, או מנהרה. הפקודה הראשונה כאן גורמת ל-database פרטי להופיע בלפטופ שלך, בפורט 5433, והשנייה מתחברת אליו כאילו היה מקומי:</p>
+<pre>$ ssh -N -L 5433:prod-db.internal:5432 bastion     # local 5433 → DB via bastion
 $ psql -h localhost -p 5433 -U readonly orders
 $ ssh -N -L 8080:localhost:9090 prod-mon1           # reach Prometheus UI bound to localhost
 $ ssh -N -R 9000:localhost:3000 dev-box             # remote 9000 → my laptop's :3000
 $ ssh -f -N -D 1080 bastion                         # SOCKS proxy for your browser</pre>
-<p>תקרא את <code>-L LOCALPORT:TARGET:TARGETPORT</code> בתור "תפתח LOCALPORT על המכונה <em>שלי</em>; התעבורה עוברת דרך שרת ה-SSH אל TARGET:TARGETPORT" — ה-TARGET מתורגם <em>מצד שרת ה-SSH</em>. <code>-R</code> זו תמונת המראה: פורט בצד המרוחק שחוזר אליך. <code>-N</code> = בלי shell, <code>-f</code> = ברקע.</p>
+<p>קרא את <code>-L LOCALPORT:TARGET:TARGETPORT</code> בתור "פתח LOCALPORT על המכונה <em>שלי</em>, והעבר את התעבורה דרך שרת ה-SSH אל TARGET:TARGETPORT". את היעד מחפשים <em>מהצד של שרת ה-SSH</em>, ולכן <code>localhost</code> בשורה השלישית הוא <code>prod-mon1</code> עצמו ולא הלפטופ שלך. <code>-R</code> הוא תמונת המראה: פורט בצד המרוחק שמוביל חזרה אליך. <code>-N</code> אומר "בלי shell", ו-<code>-f</code> שולח לרקע.</p>
+<p>ועכשיו למנהרה השנייה, זו עם הרכבת. כשחיבור SSH נופל, כל מה שהפעלת באותו session מקבל SIGHUP ומת. <code>tmux</code> פותר את זה בכך שה-session נשמר על השרת, בלי תלות בחיבור שלך:</p>
 <pre>$ tmux new -s migrate          # start a named session
 $ ./run-migration.sh           # ...Wi-Fi drops, laptop sleeps...
-$ ssh prod-db1 &amp;&amp; tmux attach -t migrate   # still running, output intact
+$ ssh -t prod-db1 tmux attach -t migrate   # still running, output intact
 # Ctrl-b d  detach | Ctrl-b c  new window | Ctrl-b %  split | tmux ls  list sessions</pre>
-<blockquote>💡 מהשטח: חוק מספר 1 בעבודה על פרודקשן — כל דבר שלוקח יותר מקפה (migrations, rsync גדול, reindex) רץ בתוך <code>tmux</code> (או <code>screen -S name</code> / <code>screen -r</code> בשרתים ישנים). חיבור SSH שנפל שולח SIGHUP והורג כל מה שלא היה בפנים.</blockquote>`
+<p>פותחים session עם שם ומריצים בתוכו את ה-migration. כשה-Wi-Fi חוזר, מתחברים שוב ונכנסים לאותו session, והוא שם, עדיין רץ, עם כל הפלט שלו. Ctrl-b ואחריו d יוצא מה-session בלי לעצור אותו.</p>
+<blockquote>💡 מהשטח: חוק מספר 1 בעבודה על פרודקשן הוא שכל דבר ארוך יותר מהפסקת קפה (migration, העתקת rsync גדולה, reindex) רץ בתוך <code>tmux</code>. בשרתים ישנים תמצא את <code>screen -S name</code> ו-<code>screen -r</code>, שעושים אותו דבר.</blockquote>
+<p>אז בנסיעה הבאה, התשובה ל"זה עדיין רץ?" היא פשוט כן. התחל היום משלושה דברים: מפתח ed25519 עם passphrase, קובץ <code>~/.ssh/config</code> עם השרתים שלך, ו-<code>tmux</code> לפני כל פקודה ארוכה. אם המפתח שלך נדחה, חזור אל <a href="#/lesson/linux-permissions-users">הרשאות</a>. אם פורט לא עונה, המשך אל <a href="#/lesson/linux-networking-commands">פקודות רשת</a>.</p>`
       }
     }
   ],
@@ -1718,11 +2016,15 @@ INFRA.lessons.push({
   order: 9,
   icon: "📜",
   level: 2,
-  minutes: 14,
+  minutes: 19,
   title: { en: "Bash scripting that doesn't bite: quoting, set -euo pipefail, retries", he: "Bash scripting שלא נושך: quoting, set -euo pipefail, retries" },
   tldr: {
     en: "Start every script with #!/usr/bin/env bash and set -euo pipefail, quote every variable, check exit codes, and run shellcheck — that's 90% of the difference between a script that works and one that deletes the wrong thing at 3am.",
     he: "כל סקריפט מתחיל ב-#!/usr/bin/env bash וב-set -euo pipefail, עוטפים כל משתנה במרכאות, בודקים exit codes ומריצים shellcheck — זה 90% מההבדל בין סקריפט שעובד לסקריפט שמוחק את הדבר הלא נכון ב-3 בלילה."
+  },
+  intro: {
+    en: `<p>A small cleanup script has been running every night for a year. It has two lines: go into the build directory, and delete everything there. One day somebody renamed that directory. That night the first line failed, bash shrugged and moved on to the second, and deleted everything in whatever directory it happened to be standing in.</p><p>The script didn't have a bug in the usual sense. It did exactly what bash does by default, which is to keep going. In this lesson we'll change that default. We'll write variables that don't fall apart on a space, make a script stop when something breaks, and build a health check with retries that you can really use in a deploy.</p>`,
+    he: `<p>סקריפט ניקוי קטן רץ כל לילה כבר שנה. יש בו שתי שורות: היכנס לתיקיית ה-build, ומחק את כל מה שיש בה. יום אחד מישהו שינה לתיקייה את השם. באותו לילה השורה הראשונה נכשלה, bash משך בכתפיים והמשיך לשנייה, ומחק את כל מה שהיה בתיקייה שבה הוא עמד במקרה.</p><p>לא היה בסקריפט באג במובן הרגיל. הוא עשה בדיוק את מה ש-bash עושה כברירת מחדל: ממשיך הלאה. בשיעור הזה נשנה את ברירת המחדל הזו. נכתוב משתנים שלא מתפרקים בגלל רווח, נגרום לסקריפט לעצור כשמשהו נשבר, ונבנה health check עם retries שבאמת אפשר להשתמש בו ב-deploy.</p>`
   },
   analogy: {
     en: "A bash script without set -euo pipefail is an intern who, when one step fails, shrugs and keeps going with the next instruction — 'couldn't cd into the build dir? No worries, I'll just run rm -rf * right here.' set -e is teaching the intern to stop and call you when something breaks; quoting is teaching them that 'John Smith' is one person, not two.",
@@ -1730,9 +2032,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Shebang, variables and quoting", he: "Shebang, משתנים ו-quoting" },
+      h: { en: "Variables, and the quotes that save you", he: "משתנים, והמרכאות שמצילות אותך" },
       body: {
-        en: `<pre>#!/usr/bin/env bash
+        en: `<p>Here is the opening of a typical script. See if you can find the comment that's written in capital letters, because it's the most important line:</p>
+<pre>#!/usr/bin/env bash
 set -euo pipefail
 
 NAME="orders-api"                 # no spaces around =
@@ -1744,10 +2047,13 @@ FILES=("a b.txt" "c.txt")         # array
 echo "Deploying $NAME to $ENV at $TS"
 echo "Second file: \${FILES[1]}, count: \${#FILES[@]}"
 cp "$SRC" "$DST"                  # ALWAYS quote</pre>
-<p>The shebang picks the interpreter; <code>/usr/bin/env bash</code> finds bash on PATH (macOS, NixOS). <code>chmod +x</code> and run with <code>./script.sh</code>, or <code>bash script.sh</code>.</p>
-<p><strong>Quoting rules</strong>: <code>"double"</code> expands <code>$vars</code> and <code>$(cmds)</code> but keeps the result as one word; <code>'single'</code> is fully literal. An unquoted <code>$FILE</code> containing <code>my report.pdf</code> becomes <em>two</em> arguments, and an unquoted <code>*</code> expands to every file in the directory. Use <code>\${VAR}</code> braces when gluing text: <code>"\${NAME}_backup"</code> (without braces bash looks for a variable called <code>NAME_backup</code>).</p>
-<p>Special vars: <code>$1..$9</code> args, <code>$#</code> count, <code>"$@"</code> all args as separate words (always quote it), <code>$?</code> last exit code, <code>$$</code> this PID, <code>$!</code> last background PID.</p>`,
-        he: `<pre>#!/usr/bin/env bash
+<p>The first line, the <strong>shebang</strong>, says which program should run the file. <code>/usr/bin/env bash</code> finds bash on the PATH, which matters on systems such as macOS and NixOS. Make the file executable with <code>chmod +x</code> and run it as <code>./script.sh</code>, or skip that and run <code>bash script.sh</code>. The second line is the safety belt, and we'll get to it in a moment.</p>
+<p>Why quote everything? Because bash replaces a variable with its text and <em>then</em> splits the line into words. If <code>$FILE</code> contains <code>my report.pdf</code> and you write it without quotes, the command receives <em>two</em> arguments, <code>my</code> and <code>report.pdf</code>. An unquoted <code>*</code> is replaced by the name of every file in the directory. Inside <code>"double"</code> quotes, <code>$vars</code> and <code>$(cmds)</code> are still replaced, but the result stays one word. Inside <code>'single'</code> quotes nothing is replaced at all.</p>
+<p>The braces in <code>\${VAR}</code> mark where the name ends. In <code>"\${NAME}_backup"</code> they're required, because without them bash would look for a variable called <code>NAME_backup</code>.</p>
+<p>A few variables are filled in for you. <code>$1..$9</code> are the arguments and <code>$#</code> is their count. <code>"$@"</code> is all of them, each as a separate word, and it should always be quoted. <code>$?</code> is the exit code of the last command, <code>$$</code> is the script's own PID, and <code>$!</code> is the PID of the last command you sent to the background.</p>
+<p>Quotes protect the data. What protects us from a command that fails?</p>`,
+        he: `<p>הנה פתיחה של סקריפט טיפוסי. נסה למצוא את ההערה שכתובה באותיות גדולות, כי זו השורה הכי חשובה:</p>
+<pre>#!/usr/bin/env bash
 set -euo pipefail
 
 NAME="orders-api"                 # no spaces around =
@@ -1759,105 +2065,126 @@ FILES=("a b.txt" "c.txt")         # array
 echo "Deploying $NAME to $ENV at $TS"
 echo "Second file: \${FILES[1]}, count: \${#FILES[@]}"
 cp "$SRC" "$DST"                  # ALWAYS quote</pre>
-<p>ה-shebang בוחר את ה-interpreter; <code>/usr/bin/env bash</code> מוצא את bash ב-PATH (macOS, NixOS). <code>chmod +x</code> ומריצים עם <code>./script.sh</code>, או <code>bash script.sh</code>.</p>
-<p><strong>חוקי quoting</strong>: <code>"כפולות"</code> מרחיבות <code>$vars</code> ו-<code>$(cmds)</code> אבל משאירות את התוצאה כמילה אחת; <code>'בודדות'</code> הן מילוליות לגמרי. <code>$FILE</code> בלי מרכאות שמכיל <code>my report.pdf</code> הופך ל<em>שני</em> ארגומנטים, ו-<code>*</code> בלי מרכאות מתרחב לכל קובץ בתיקייה. משתמשים בסוגריים <code>\${VAR}</code> כשמדביקים טקסט: <code>"\${NAME}_backup"</code> (בלי סוגריים bash יחפש משתנה בשם <code>NAME_backup</code>).</p>
-<p>משתנים מיוחדים: <code>$1..$9</code> ארגומנטים, <code>$#</code> כמה, <code>"$@"</code> כל הארגומנטים כמילים נפרדות (תמיד במרכאות), <code>$?</code> ה-exit code האחרון, <code>$$</code> ה-PID הנוכחי, <code>$!</code> ה-PID האחרון ברקע.</p>`
+<p>השורה הראשונה, ה-<strong>shebang</strong>, אומרת איזו תוכנה תריץ את הקובץ. <code>/usr/bin/env bash</code> מוצא את bash ב-PATH, וזה חשוב במערכות כמו macOS ו-NixOS. הפוך את הקובץ לניתן להרצה עם <code>chmod +x</code> והפעל אותו בתור <code>./script.sh</code>, או דלג על זה והרץ <code>bash script.sh</code>. השורה השנייה היא חגורת הבטיחות, ונגיע אליה עוד רגע.</p>
+<p>למה לשים הכול במרכאות? כי bash מחליף משתנה בטקסט שלו, <em>ורק אז</em> מפצל את השורה למילים. אם <code>$FILE</code> מכיל <code>my report.pdf</code> ואתה כותב אותו בלי מרכאות, הפקודה מקבלת <em>שני</em> ארגומנטים, <code>my</code> ו-<code>report.pdf</code>. <code>*</code> בלי מרכאות מוחלף בשמות של כל הקבצים בתיקייה. בתוך מרכאות <code>"כפולות"</code>, הביטויים <code>$vars</code> ו-<code>$(cmds)</code> עדיין מוחלפים, אבל התוצאה נשארת מילה אחת. בתוך מרכאות <code>'בודדות'</code> שום דבר לא מוחלף.</p>
+<p>הסוגריים המסולסלים ב-<code>\${VAR}</code> מסמנים איפה השם נגמר. ב-<code>"\${NAME}_backup"</code> הם חובה, כי בלעדיהם bash היה מחפש משתנה בשם <code>NAME_backup</code>.</p>
+<p>כמה משתנים מתמלאים בשבילך. <code>$1..$9</code> הם הארגומנטים, ו-<code>$#</code> הוא המספר שלהם. <code>"$@"</code> הוא כולם יחד, כל אחד כמילה נפרדת, ותמיד כותבים אותו במרכאות. <code>$?</code> הוא ה-exit code של הפקודה האחרונה, <code>$$</code> הוא ה-PID של הסקריפט עצמו, ו-<code>$!</code> הוא ה-PID של הפקודה האחרונה ששלחת לרקע.</p>
+<p>המרכאות מגינות על הנתונים. ומה מגן עלינו מפקודה שנכשלת?</p>`
       }
     },
     {
-      h: { en: "set -euo pipefail and exit codes", he: "set -euo pipefail ו-exit codes" },
+      h: { en: "Teaching bash to stop", he: "ללמד את bash לעצור" },
       body: {
-        en: `<table>
+        en: `<p>Every command returns an exit code: <code>0</code> when it went well, and something else when it didn't. By default bash ignores that number. The line <code>set -euo pipefail</code> at the top of a script makes it care, and each part covers a different kind of silence:</p>
+<table>
 <tr><th>Flag</th><th>Effect</th><th>Without it…</th></tr>
 <tr><td><code>-e</code></td><td>exit on any command failure</td><td><code>cd /build</code> fails, next line <code>rm -rf *</code> runs in the wrong dir</td></tr>
-<tr><td><code>-u</code></td><td>unset variable = error</td><td><code>rm -rf "$DIR/"</code> with typo <code>$DIRR</code> → <code>rm -rf /</code></td></tr>
+<tr><td><code>-u</code></td><td>unset variable = error</td><td><code>rm -rf "$DIR/"</code> with typo <code>$DIRR</code> → <code>rm -rf /</code> (GNU rm refuses this one, but not <code>/*</code>)</td></tr>
 <tr><td><code>-o pipefail</code></td><td>pipeline fails if <em>any</em> stage fails</td><td><code>curl bad-url | jq .</code> "succeeds" because jq's exit code wins</td></tr>
 </table>
+<p>The first row is our story from the beginning. With <code>-e</code>, the script would have stopped at the failed <code>cd</code>, and nothing would have been deleted.</p>
+<p>Sometimes a failure is expected, and you want to decide what to do about it. Then you check it yourself:</p>
 <pre>if ! curl -fsS "$URL" -o /tmp/payload.json; then
   echo "download failed" &gt;&amp;2
   exit 1
 fi
 grep -q "ready" status.txt &amp;&amp; echo "ready" || echo "not ready"
-count=$(grep -c ERROR app.log || true)   # grep exits 1 on no match — don't let -e kill us
-trap 'echo "failed at line $LINENO" &gt;&amp;2' ERR
+count=$(grep -c ERROR app.log || true)   # grep exits 1 on no match — don't let -e kill us</pre>
+<p>Two details here are easy to miss. <code>curl -f</code> turns an HTTP 4xx/5xx answer into a non-zero exit code. Without it, a page that says "500" counts as success. And <code>grep</code> returns 1 when it simply finds nothing, so <code>|| true</code> keeps <code>-e</code> from killing the script over an empty result.</p>
+<p>You can also ask bash to run something when an error happens, or whenever the script ends, however it ends:</p>
+<pre>trap 'echo "failed at line $LINENO" &gt;&amp;2' ERR
 trap 'rm -f "$TMP"' EXIT                 # cleanup no matter how we exit</pre>
-<p>Conventions: exit <code>0</code> = OK, <code>1</code> = generic error, <code>2</code> = usage error. Print errors to <strong>stderr</strong> (<code>&gt;&amp;2</code>) so callers can capture stdout cleanly. <code>curl -f</code> makes HTTP 4xx/5xx a non-zero exit — without it, a 500 page counts as success.</p>
-<blockquote>⚠️ Production tip: <code>set -e</code> has quirks — it's ignored inside <code>if</code> conditions, in <code>&amp;&amp;</code>/<code>||</code> chains, and in functions called from them. Don't treat it as a substitute for explicit checks on the commands that matter.</blockquote>`,
-        he: `<table>
+<p>As for conventions, <code>0</code> is OK, <code>1</code> is a general error and <code>2</code> is wrong usage. Send error messages to <strong>stderr</strong> with <code>&gt;&amp;2</code>, so that whoever calls your script receives a clean stdout.</p>
+<blockquote>⚠️ Production tip: <code>set -e</code> has holes. It's ignored inside an <code>if</code> condition, in <code>&amp;&amp;</code> and <code>||</code> chains, and in functions called from them. For the commands that really matter, check explicitly.</blockquote>
+<p>We used <code>if</code> here without introducing it. Let's look at the building blocks.</p>`,
+        he: `<p>כל פקודה מחזירה exit code: <code>0</code> כשהכול הלך טוב, ומשהו אחר כשלא. כברירת מחדל bash מתעלם מהמספר הזה. השורה <code>set -euo pipefail</code> בראש הסקריפט גורמת לו להתייחס אליו, וכל חלק בה מטפל בסוג אחר של שתיקה:</p>
+<table>
 <tr><th>Flag</th><th>מה הוא עושה</th><th>בלעדיו…</th></tr>
 <tr><td><code>-e</code></td><td>יציאה בכל כישלון של פקודה</td><td><code>cd /build</code> נכשל, והשורה הבאה <code>rm -rf *</code> רצה בתיקייה הלא נכונה</td></tr>
-<tr><td><code>-u</code></td><td>משתנה לא מוגדר = שגיאה</td><td><code>rm -rf "$DIR/"</code> עם טעות הקלדה <code>$DIRR</code> ← <code>rm -rf /</code></td></tr>
+<tr><td><code>-u</code></td><td>משתנה לא מוגדר = שגיאה</td><td><code>rm -rf "$DIR/"</code> עם טעות הקלדה <code>$DIRR</code> ← <code>rm -rf /</code> (GNU rm מסרב לזה, אבל לא ל-<code>/*</code>)</td></tr>
 <tr><td><code>-o pipefail</code></td><td>pipeline נכשל אם <em>כל</em> שלב בו נכשל</td><td><code>curl bad-url | jq .</code> "מצליח" כי ה-exit code של jq מנצח</td></tr>
 </table>
+<p>השורה הראשונה בטבלה היא הסיפור שלנו מההתחלה. עם <code>-e</code>, הסקריפט היה נעצר ב-<code>cd</code> שנכשל, ושום דבר לא היה נמחק.</p>
+<p>לפעמים כישלון הוא צפוי, ואתה רוצה להחליט מה לעשות איתו. אז בודקים אותו לבד:</p>
 <pre>if ! curl -fsS "$URL" -o /tmp/payload.json; then
   echo "download failed" &gt;&amp;2
   exit 1
 fi
 grep -q "ready" status.txt &amp;&amp; echo "ready" || echo "not ready"
-count=$(grep -c ERROR app.log || true)   # grep exits 1 on no match — don't let -e kill us
-trap 'echo "failed at line $LINENO" &gt;&amp;2' ERR
+count=$(grep -c ERROR app.log || true)   # grep exits 1 on no match — don't let -e kill us</pre>
+<p>שני פרטים כאן קל לפספס. <code>curl -f</code> הופך תשובת HTTP מסוג 4xx/5xx ל-exit code שאינו 0. בלעדיו, דף שכתוב בו "500" נחשב הצלחה. ו-<code>grep</code> מחזיר 1 כשהוא פשוט לא מצא כלום, ולכן <code>|| true</code> מונע מ-<code>-e</code> להרוג את הסקריפט בגלל תוצאה ריקה.</p>
+<p>אפשר גם לבקש מ-bash להריץ משהו כשקורית שגיאה, או בכל פעם שהסקריפט נגמר, לא משנה איך:</p>
+<pre>trap 'echo "failed at line $LINENO" &gt;&amp;2' ERR
 trap 'rm -f "$TMP"' EXIT                 # cleanup no matter how we exit</pre>
-<p>מוסכמות: exit <code>0</code> = תקין, <code>1</code> = שגיאה כללית, <code>2</code> = שימוש שגוי. מדפיסים שגיאות ל-<strong>stderr</strong> (<code>&gt;&amp;2</code>) כדי שמי שקורא לסקריפט יוכל לתפוס stdout נקי. <code>curl -f</code> הופך HTTP 4xx/5xx ל-exit code שאינו 0 — בלעדיו, דף 500 נחשב הצלחה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ל-<code>set -e</code> יש מוזרויות — הוא לא פועל בתוך תנאי <code>if</code>, בשרשראות <code>&amp;&amp;</code>/<code>||</code>, ובפונקציות שנקראות מהן. אל תתייחס אליו כתחליף לבדיקות מפורשות על הפקודות שחשובות.</blockquote>`
+<p>לגבי המוסכמות: <code>0</code> הוא תקין, <code>1</code> הוא שגיאה כללית ו-<code>2</code> הוא שימוש שגוי. שלח הודעות שגיאה ל-<strong>stderr</strong> עם <code>&gt;&amp;2</code>, כדי שמי שקורא לסקריפט שלך יקבל stdout נקי.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ל-<code>set -e</code> יש חורים. הוא לא פועל בתוך תנאי של <code>if</code>, בשרשראות של <code>&amp;&amp;</code> ו-<code>||</code>, ובפונקציות שנקראות מתוכם. את הפקודות שבאמת חשובות, בדוק במפורש.</blockquote>
+<p>השתמשנו כאן ב-<code>if</code> בלי להציג אותו. בוא נסתכל על אבני הבניין.</p>`
       }
     },
     {
-      h: { en: "Control flow, functions and here-docs", he: "Control flow, פונקציות ו-here-docs" },
+      h: { en: "Conditions, loops and functions", he: "תנאים, לולאות ופונקציות" },
       body: {
-        en: `<pre>if [[ -f "$CONF" &amp;&amp; -r "$CONF" ]]; then echo "config ok"; fi
+        en: `<p>Conditions in bash go inside double square brackets, and arithmetic inside double parentheses:</p>
+<pre>if [[ -f "$CONF" &amp;&amp; -r "$CONF" ]]; then echo "config ok"; fi
 if [[ "$ENV" == "prod" ]]; then confirm; fi
-if (( count &gt; 100 )); then echo "too many"; fi      # arithmetic
-
-for host in web1 web2 web3; do
+if (( count &gt; 100 )); then echo "too many"; fi      # arithmetic</pre>
+<p>You'll also see single brackets in older scripts. In bash, prefer <code>[[ ]]</code> over <code>[ ]</code>: it doesn't split words behind your back, and it supports <code>&amp;&amp;</code>, patterns with <code>==</code> and regular expressions with <code>=~</code>. The tests you'll use most are <code>-f</code> (a file exists), <code>-d</code> (a directory exists), <code>-z</code> (the string is empty) and <code>-n</code> (it isn't).</p>
+<p>A <code>for</code> loop goes over a list: servers, or files that match a pattern. To go over <em>lines</em>, use <code>while read</code>:</p>
+<pre>for host in web1 web2 web3; do
   ssh "$host" 'systemctl is-active nginx' || echo "$host: nginx DOWN"
 done
 for f in /var/log/app/*.log; do gzip "$f"; done
 
 while read -r ip count; do
   echo "$ip made $count requests"
-done &lt; &lt;(awk '{print $1}' access.log | sort | uniq -c | awk '{print $2, $1}' | head -5)
-
-log() { echo "[$(date +%H:%M:%S)] $*" &gt;&amp;2; }
+done &lt; &lt;(awk '{print $1}' access.log | sort | uniq -c | awk '{print $2, $1}' | head -5)</pre>
+<p>The last loop reads pairs of an IP and its number of requests from a pipeline. <code>while read -r</code> is the right way to process lines. The tempting <code>for line in $(cat f)</code> splits on spaces, not on lines, so it breaks on the first line that contains two words.</p>
+<p>Functions keep repetition out. These two appear in almost every good script, one to write a message with the time and one to give up with an explanation:</p>
+<pre>log() { echo "[$(date +%H:%M:%S)] $*" &gt;&amp;2; }
 die() { log "ERROR: $*"; exit 1; }
-[[ $# -ge 1 ]] || die "usage: $0 &lt;env&gt;"
-
-cat &gt; /etc/app/config.yaml &lt;&lt;EOF
+[[ $# -ge 1 ]] || die "usage: $0 &lt;env&gt;"</pre>
+<p>Finally, to write a file of several lines from inside a script, use a <strong>here-doc</strong>. Everything up to the closing word becomes the content:</p>
+<pre>cat &gt; /etc/app/config.yaml &lt;&lt;EOF
 env: $ENV
 generated: $TS
 EOF
 cat &lt;&lt;'EOF'                # quoted delimiter = no expansion: $HOME stays literal
 EOF</pre>
-<p>Prefer <code>[[ ]]</code> over <code>[ ]</code> in bash: no word-splitting surprises, supports <code>&amp;&amp;</code>, <code>==</code> globs and <code>=~</code> regex. Common tests: <code>-f</code> file, <code>-d</code> dir, <code>-z</code> empty string, <code>-n</code> non-empty. <code>while read -r</code> is the correct way to loop over lines (<code>for line in $(cat f)</code> splits on spaces, not lines).</p>`,
-        he: `<pre>if [[ -f "$CONF" &amp;&amp; -r "$CONF" ]]; then echo "config ok"; fi
+<p>The difference between the two is the quotes around the first <code>EOF</code>. Without them variables are replaced by their values, and with them the text stays exactly as written. Now let's put all of this into one script that earns its keep.</p>`,
+        he: `<p>תנאים ב-bash כותבים בתוך סוגריים מרובעים כפולים, וחשבון בתוך סוגריים עגולים כפולים:</p>
+<pre>if [[ -f "$CONF" &amp;&amp; -r "$CONF" ]]; then echo "config ok"; fi
 if [[ "$ENV" == "prod" ]]; then confirm; fi
-if (( count &gt; 100 )); then echo "too many"; fi      # arithmetic
-
-for host in web1 web2 web3; do
+if (( count &gt; 100 )); then echo "too many"; fi      # arithmetic</pre>
+<p>בסקריפטים ישנים תראה גם סוגריים בודדים. ב-bash עדיף <code>[[ ]]</code> על <code>[ ]</code>: הוא לא מפצל מילים מאחורי הגב שלך, והוא תומך ב-<code>&amp;&amp;</code>, בתבניות עם <code>==</code> ובביטויים רגולריים עם <code>=~</code>. הבדיקות הנפוצות ביותר הן <code>-f</code> (הקובץ קיים), <code>-d</code> (התיקייה קיימת), <code>-z</code> (המחרוזת ריקה) ו-<code>-n</code> (היא לא ריקה).</p>
+<p>לולאת <code>for</code> עוברת על רשימה: שרתים, או קבצים שמתאימים לתבנית. כדי לעבור על <em>שורות</em>, משתמשים ב-<code>while read</code>:</p>
+<pre>for host in web1 web2 web3; do
   ssh "$host" 'systemctl is-active nginx' || echo "$host: nginx DOWN"
 done
 for f in /var/log/app/*.log; do gzip "$f"; done
 
 while read -r ip count; do
   echo "$ip made $count requests"
-done &lt; &lt;(awk '{print $1}' access.log | sort | uniq -c | awk '{print $2, $1}' | head -5)
-
-log() { echo "[$(date +%H:%M:%S)] $*" &gt;&amp;2; }
+done &lt; &lt;(awk '{print $1}' access.log | sort | uniq -c | awk '{print $2, $1}' | head -5)</pre>
+<p>הלולאה האחרונה קוראת מתוך pipeline זוגות של IP ומספר הבקשות שלו. <code>while read -r</code> היא הדרך הנכונה לעבור על שורות. הצורה המפתה <code>for line in $(cat f)</code> מפצלת לפי רווחים ולא לפי שורות, ולכן היא נשברת בשורה הראשונה שיש בה שתי מילים.</p>
+<p>פונקציות חוסכות חזרות. שתי אלה מופיעות כמעט בכל סקריפט טוב, אחת כותבת הודעה עם השעה, והשנייה מוותרת עם הסבר:</p>
+<pre>log() { echo "[$(date +%H:%M:%S)] $*" &gt;&amp;2; }
 die() { log "ERROR: $*"; exit 1; }
-[[ $# -ge 1 ]] || die "usage: $0 &lt;env&gt;"
-
-cat &gt; /etc/app/config.yaml &lt;&lt;EOF
+[[ $# -ge 1 ]] || die "usage: $0 &lt;env&gt;"</pre>
+<p>ולבסוף, כדי לכתוב מתוך סקריפט קובץ של כמה שורות, משתמשים ב-<strong>here-doc</strong>. כל מה שמופיע עד מילת הסיום הופך לתוכן:</p>
+<pre>cat &gt; /etc/app/config.yaml &lt;&lt;EOF
 env: $ENV
 generated: $TS
 EOF
 cat &lt;&lt;'EOF'                # quoted delimiter = no expansion: $HOME stays literal
 EOF</pre>
-<p>ב-bash עדיף <code>[[ ]]</code> על <code>[ ]</code>: בלי הפתעות של word-splitting, תומך ב-<code>&amp;&amp;</code>, ב-globs עם <code>==</code> וב-regex עם <code>=~</code>. בדיקות נפוצות: <code>-f</code> קובץ, <code>-d</code> תיקייה, <code>-z</code> מחרוזת ריקה, <code>-n</code> לא ריקה. <code>while read -r</code> זו הדרך הנכונה לעבור על שורות (<code>for line in $(cat f)</code> מפצל לפי רווחים, לא לפי שורות).</p>`
+<p>ההבדל בין השניים הוא המרכאות סביב ה-<code>EOF</code> הראשון. בלעדיהן המשתנים מוחלפים בערכים שלהם, ואיתן הטקסט נשאר בדיוק כמו שנכתב. עכשיו נחבר את כל זה לסקריפט אחד שמצדיק את קיומו.</p>`
       }
     },
     {
-      h: { en: "A realistic script: health check with retry + shellcheck", he: "סקריפט אמיתי: health check עם retry ו-shellcheck" },
+      h: { en: "A script you can trust: a health check with retries", he: "סקריפט שאפשר לסמוך עליו: health check עם retries" },
       body: {
-        en: `<pre>#!/usr/bin/env bash
+        en: `<p>After a deploy, the new version needs some time to come up. We want a script that asks "are you healthy?" again and again, waits a little longer each time, and gives up in the end. Try to recognize the pieces you already know:</p>
+<pre>#!/usr/bin/env bash
 # wait-healthy.sh — poll a health endpoint until it's 200 or we give up
 set -euo pipefail
 
@@ -1868,7 +2195,7 @@ DELAY="\${3:-3}"
 log() { printf '[%s] %s\\n' "$(date +%T)" "$*" &gt;&amp;2; }
 
 for ((i = 1; i &lt;= RETRIES; i++)); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL" || echo 000)
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL" || true)
   if [[ "$code" == "200" ]]; then
     log "healthy after $i attempt(s)"
     exit 0
@@ -1879,16 +2206,22 @@ for ((i = 1; i &lt;= RETRIES; i++)); do
 done
 log "UNHEALTHY after $RETRIES attempts"
 exit 1</pre>
+<p><code>\${1:?...}</code> stops with a usage message when the URL is missing, and <code>\${2:-10}</code> supplies a default. Each attempt is limited by <code>--max-time</code>, so a frozen server can't freeze the script too. The delay doubles after every failure up to a ceiling of 30 seconds, a pattern called <strong>exponential backoff</strong> that gives a struggling service room to breathe. The exit code tells the caller how it ended. Here's a run that succeeds on the third attempt:</p>
 <pre>$ ./wait-healthy.sh http://localhost:8080/health 5 2
 [14:02:01] attempt 1/5: got 000, retrying in 2s
 [14:02:03] attempt 2/5: got 503, retrying in 4s
-[14:02:07] healthy after 3 attempt(s)
-$ shellcheck deploy.sh
+[14:02:07] healthy after 3 attempt(s)</pre>
+<p>In CI, this exact pattern decides the fate of a deploy: roll out, run <code>wait-healthy</code>, and roll back if it fails.</p>
+<p>One more friend checks the scripts themselves. <code>shellcheck</code> reads a script without running it and points at the traps:</p>
+<pre>$ shellcheck deploy.sh
 In deploy.sh line 12:
 rm -rf $BUILD_DIR/*
        ^--------^ SC2086: Double quote to prevent globbing and word splitting.</pre>
-<blockquote>💡 Real world: this exact pattern gates deploys in CI ("roll out, then wait-healthy, else roll back"). Run <code>shellcheck</code> in CI on every <code>*.sh</code> — it catches unquoted vars, useless cats and <code>set -e</code> traps before production does. And when a script passes ~100 lines or needs JSON/HTTP logic, switch to Python or Go.</blockquote>`,
-        he: `<pre>#!/usr/bin/env bash
+<p>That's the missing quotes from the first section, found by a machine before production found them.</p>
+<blockquote>💡 Real world: run <code>shellcheck</code> in CI on every <code>*.sh</code> file. It catches unquoted variables, useless <code>cat</code>s and the traps of <code>set -e</code>. And when a script passes ~100 lines, or needs real JSON or HTTP logic, move to Python or Go.</blockquote>
+<p>The cleanup script from the beginning needs only one more line to be safe: <code>set -euo pipefail</code>. Make it a habit, quote every variable, and let shellcheck argue with you. To see what else can go inside those pipelines, go back to <a href="#/lesson/linux-text-processing">text processing</a>. And to run your script every night and know if it failed, continue to <a href="#/lesson/linux-systemd-logs">systemd timers</a>.</p>`,
+        he: `<p>אחרי deploy, הגרסה החדשה צריכה קצת זמן כדי לעלות. אנחנו רוצים סקריפט ששואל שוב ושוב "אתה בריא?", מחכה בכל פעם קצת יותר, ובסוף מוותר. נסה לזהות את החלקים שאתה כבר מכיר:</p>
+<pre>#!/usr/bin/env bash
 # wait-healthy.sh — poll a health endpoint until it's 200 or we give up
 set -euo pipefail
 
@@ -1899,7 +2232,7 @@ DELAY="\${3:-3}"
 log() { printf '[%s] %s\\n' "$(date +%T)" "$*" &gt;&amp;2; }
 
 for ((i = 1; i &lt;= RETRIES; i++)); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL" || echo 000)
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL" || true)
   if [[ "$code" == "200" ]]; then
     log "healthy after $i attempt(s)"
     exit 0
@@ -1910,15 +2243,20 @@ for ((i = 1; i &lt;= RETRIES; i++)); do
 done
 log "UNHEALTHY after $RETRIES attempts"
 exit 1</pre>
+<p>הביטוי <code>\${1:?...}</code> עוצר עם הודעת שימוש כשחסר URL, ו-<code>\${2:-10}</code> נותן ברירת מחדל. כל ניסיון מוגבל בעזרת <code>--max-time</code>, כדי ששרת קפוא לא יקפיא גם את הסקריפט. ההמתנה מוכפלת אחרי כל כישלון עד תקרה של 30 שניות, תבנית שנקראת <strong>exponential backoff</strong> ונותנת לשירות מתקשה מקום לנשום. ה-exit code מספר למי שקרא לסקריפט איך זה נגמר. הנה הרצה שמצליחה בניסיון השלישי:</p>
 <pre>$ ./wait-healthy.sh http://localhost:8080/health 5 2
 [14:02:01] attempt 1/5: got 000, retrying in 2s
 [14:02:03] attempt 2/5: got 503, retrying in 4s
-[14:02:07] healthy after 3 attempt(s)
-$ shellcheck deploy.sh
+[14:02:07] healthy after 3 attempt(s)</pre>
+<p>ב-CI, התבנית הזו בדיוק מכריעה את גורלו של deploy: עושים rollout, מריצים <code>wait-healthy</code>, ואם הוא נכשל עושים rollback.</p>
+<p>יש עוד חבר אחד, שבודק את הסקריפטים עצמם. <code>shellcheck</code> קורא סקריפט בלי להריץ אותו, ומצביע על המלכודות:</p>
+<pre>$ shellcheck deploy.sh
 In deploy.sh line 12:
 rm -rf $BUILD_DIR/*
        ^--------^ SC2086: Double quote to prevent globbing and word splitting.</pre>
-<blockquote>💡 מהשטח: התבנית הזו בדיוק משמשת כ-gate ל-deploys ב-CI ("עושים rollout, ואז wait-healthy, אחרת rollback"). תריץ <code>shellcheck</code> ב-CI על כל <code>*.sh</code> — הוא תופס משתנים בלי מרכאות, cat מיותרים ומלכודות של <code>set -e</code> לפני שהפרודקשן תופס. וכשסקריפט עובר ~100 שורות או צריך לוגיקה של JSON/HTTP — תעבור ל-Python או Go.</blockquote>`
+<p>אלה המרכאות החסרות מהחלק הראשון, ומכונה מצאה אותן לפני שהפרודקשן מצא.</p>
+<blockquote>💡 מהשטח: הרץ <code>shellcheck</code> ב-CI על כל קובץ <code>*.sh</code>. הוא תופס משתנים בלי מרכאות, פקודות <code>cat</code> מיותרות ומלכודות של <code>set -e</code>. וכשסקריפט עובר בערך 100 שורות, או צריך לוגיקה אמיתית של JSON או HTTP, עבור ל-Python או ל-Go.</blockquote>
+<p>לסקריפט הניקוי מההתחלה חסרה רק שורה אחת כדי להיות בטוח: <code>set -euo pipefail</code>. הפוך אותה להרגל, שים כל משתנה במרכאות, ותן ל-shellcheck להתווכח איתך. כדי לראות מה עוד אפשר להכניס ל-pipelines האלה, חזור אל <a href="#/lesson/linux-text-processing">עיבוד טקסט</a>. וכדי להריץ את הסקריפט כל לילה ולדעת אם הוא נכשל, המשך אל <a href="#/lesson/linux-systemd-logs">systemd timers</a>.</p>`
       }
     }
   ],
@@ -1976,11 +2314,15 @@ INFRA.lessons.push({
   order: 10,
   icon: "⏱️",
   level: 3,
-  minutes: 14,
+  minutes: 20,
   title: { en: "Linux performance analysis in 60 seconds", he: "ניתוח ביצועים ב-Linux ב-60 שניות" },
   tldr: {
     en: "Ten commands, one minute, in a fixed order: uptime, dmesg, vmstat, mpstat, pidstat, iostat, free, sar DEV, sar TCP, top — and you'll know whether the box is starved for CPU, memory, disk or network before anyone opens a dashboard.",
     he: "עשר פקודות, דקה אחת, בסדר קבוע: uptime, dmesg, vmstat, mpstat, pidstat, iostat, free, sar DEV, sar TCP, top — ותדע אם לשרת חסר CPU, זיכרון, דיסק או רשת עוד לפני שמישהו פתח דשבורד."
+  },
+  intro: {
+    en: `<p>"The server is slow." That's the whole message. The person who sent it is already suggesting a restart, and somebody else wants a bigger machine. Both may work, and neither will tell you what happened or stop it from happening again tomorrow.</p><p>Before you change anything, take one minute. Brendan Gregg's team at Netflix published a list of ten commands to run in a fixed order as soon as you connect to a sick server. None of them fixes anything. Together they tell you which resource is in trouble: CPU, memory, disk or network. We'll follow one server through the whole list, learn which number to read in each output, and end with a table that turns what you see into what to do next.</p>`,
+    he: `<p>"השרת איטי". זו כל ההודעה. מי ששלח אותה כבר מציע restart, ומישהו אחר רוצה מכונה גדולה יותר. אולי שניהם יעזרו, אבל אף אחד מהם לא יספר לך מה קרה, ולא ימנע מזה לקרות שוב מחר.</p><p>לפני שמשנים משהו, קח דקה אחת. הצוות של Brendan Gregg ב-Netflix פרסם רשימה של עשר פקודות שמריצים בסדר קבוע, ברגע שמתחברים לשרת חולה. אף אחת מהן לא מתקנת כלום. ביחד הן מגלות איזה משאב בצרה: CPU, זיכרון, דיסק או רשת. נלווה שרת אחד לאורך כל הרשימה, נלמד איזה מספר לקרוא בכל פלט, ונסיים בטבלה שמתרגמת את מה שרואים לצעד הבא.</p>`
   },
   analogy: {
     en: "It's an ER triage. You don't start with an MRI; you check pulse, breathing, blood pressure and temperature in a fixed order, in a minute, and the numbers tell you which specialist to call. uptime is the pulse, dmesg is 'any recent trauma?', vmstat is the full vitals monitor, and iostat/sar are the specialists' quick tests. This checklist comes from Brendan Gregg's Netflix team — it's how they triage a sick instance.",
@@ -1988,41 +2330,51 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "1-2: uptime and dmesg — the first glance", he: "1-2: uptime ו-dmesg — המבט הראשון" },
+      h: { en: "Commands 1-2: take the pulse, ask about recent injuries", he: "פקודות 1-2: למדוד דופק, ולשאול על פציעות אחרונות" },
       body: {
-        en: `<pre>$ uptime
+        en: `<p>The first command costs you one second. Put it next to the number of CPUs, which <code>nproc</code> prints, because without that it means nothing:</p>
+<pre>$ uptime
  14:31:02 up 41 days,  3:12,  2 users,  load average: 30.02, 26.43, 19.02
 $ nproc
-8
-$ dmesg -T | tail
+8</pre>
+<p><strong>Load average</strong> is the average number of tasks that were running <em>or waiting</em>, over the last 1, 5 and 15 minutes. On this server it's 30 with 8 CPUs, so a long queue has formed. The three numbers also show the <em>trend</em>. The first is the newest, so 30, 26, 19 tells you that things are getting worse, not better.</p>
+<p>What are they waiting for? You can't tell yet. On Linux the load counts tasks waiting for a CPU, and also tasks in the uninterruptible D-state, which usually means waiting for a disk. So keep the number in mind, and ask the kernel whether something happened recently:</p>
+<pre>$ dmesg -T | tail
 [Thu Nov 12 14:29:51 2026] Out of memory: Killed process 4121 (java) total-vm:9123412kB, anon-rss:7340032kB
 [Thu Nov 12 14:30:02 2026] TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies.
 [Thu Nov 12 14:30:40 2026] blk_update_request: I/O error, dev nvme1n1, sector 2097152</pre>
-<p><strong>Load average</strong> = average number of tasks running <em>or waiting</em> (on CPU, and on Linux also in uninterruptible D-state, i.e. disk I/O) over 1, 5 and 15 minutes. Compare it to <code>nproc</code>: load 30 on 8 CPUs = heavy queueing. The three numbers show the <em>trend</em>: 30 → 26 → 19 means it's getting worse.</p>
-<p><code>dmesg</code> shows kernel messages — the stuff applications never log: <strong>OOM kills</strong>, disk I/O errors, TCP SYN floods, NIC resets, segfaults. Ten seconds here can solve the whole incident.</p>
-<blockquote>💡 Real world: high load with <em>low</em> CPU usage almost always means processes stuck in D-state on slow storage or NFS — a disk problem disguised as a CPU problem. That's why load alone never tells you the bottleneck.</blockquote>`,
-        he: `<pre>$ uptime
+<p><code>dmesg</code> shows what applications never write to their logs, and this server has three serious stories to tell. The kernel killed <code>java</code> because the memory ran out (an <strong>OOM kill</strong>), it suspects a flood of new connections (a SYN flood), and there's an I/O error on a disk. Segfaults and network card resets appear here too. These ten seconds sometimes solve the whole incident.</p>
+<blockquote>💡 Real world: high load with <em>low</em> CPU usage almost always means that processes are stuck in D-state on slow storage or NFS. It's a disk problem dressed up as a CPU problem, and it's the reason that load alone never tells you where the bottleneck is.</blockquote>
+<p>So is our queue waiting for CPU, or for the disk? The next three commands answer that.</p>`,
+        he: `<p>הפקודה הראשונה עולה לך שנייה אחת. שים אותה ליד מספר ה-CPUs, ש-<code>nproc</code> מדפיס, כי בלעדיו היא לא אומרת כלום:</p>
+<pre>$ uptime
  14:31:02 up 41 days,  3:12,  2 users,  load average: 30.02, 26.43, 19.02
 $ nproc
-8
-$ dmesg -T | tail
+8</pre>
+<p><strong>Load average</strong> הוא המספר הממוצע של tasks שרצו <em>או חיכו</em>, בדקה האחרונה, ב-5 הדקות האחרונות וב-15 הדקות האחרונות. בשרת הזה הוא 30 על 8 CPUs, כלומר נוצר תור ארוך. שלושת המספרים מראים גם את ה<em>מגמה</em>. הראשון הוא החדש ביותר, ולכן 30 ← 26 ← 19 אומר שהמצב מחמיר ולא משתפר.</p>
+<p>למה הם מחכים? עוד אי אפשר לדעת. ב-Linux ה-load סופר tasks שמחכים ל-CPU, וגם tasks במצב D (uninterruptible), שבדרך כלל אומר המתנה לדיסק. אז זכור את המספר, ושאל את ה-kernel אם קרה משהו לאחרונה:</p>
+<pre>$ dmesg -T | tail
 [Thu Nov 12 14:29:51 2026] Out of memory: Killed process 4121 (java) total-vm:9123412kB, anon-rss:7340032kB
 [Thu Nov 12 14:30:02 2026] TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies.
 [Thu Nov 12 14:30:40 2026] blk_update_request: I/O error, dev nvme1n1, sector 2097152</pre>
-<p><strong>Load average</strong> = הממוצע של כמה tasks רצים <em>או מחכים</em> (ל-CPU, וב-Linux גם במצב D של uninterruptible, כלומר I/O לדיסק) על פני 1, 5 ו-15 דקות. משווים ל-<code>nproc</code>: load 30 על 8 CPUs = תור כבד. שלושת המספרים מראים את ה<em>מגמה</em>: 30 ← 26 ← 19 אומר שזה מחמיר.</p>
-<p><code>dmesg</code> מציג הודעות kernel — הדברים שאפליקציות אף פעם לא כותבות ללוג: <strong>OOM kills</strong>, שגיאות I/O בדיסק, SYN floods, resets של כרטיס רשת, segfaults. עשר שניות פה יכולות לפתור את כל התקלה.</p>
-<blockquote>💡 מהשטח: load גבוה עם שימוש CPU <em>נמוך</em> כמעט תמיד אומר תהליכים תקועים במצב D על storage איטי או NFS — בעיית דיסק שמתחפשת לבעיית CPU. בגלל זה load לבד אף פעם לא אומר לך מה צוואר הבקבוק.</blockquote>`
+<p>הפקודה <code>dmesg</code> מציגה את מה שאפליקציות אף פעם לא כותבות ללוג שלהן, ולשרת הזה יש שלושה סיפורים רציניים. ה-kernel הרג את <code>java</code> כי נגמר הזיכרון (<strong>OOM kill</strong>), הוא חושד בהצפה של חיבורים חדשים (SYN flood), ויש שגיאת I/O באחד הדיסקים. גם segfaults ו-resets של כרטיס הרשת מופיעים כאן. עשר השניות האלה פותרות לפעמים את כל התקלה.</p>
+<blockquote>💡 מהשטח: load גבוה עם שימוש <em>נמוך</em> ב-CPU אומר כמעט תמיד שתהליכים תקועים במצב D על storage איטי או NFS. זו בעיית דיסק שמתחפשת לבעיית CPU, והיא הסיבה ש-load לבדו אף פעם לא אומר איפה צוואר הבקבוק.</blockquote>
+<p>אז התור שלנו מחכה ל-CPU או לדיסק? שלוש הפקודות הבאות עונות על זה.</p>`
       }
     },
     {
-      h: { en: "3-5: vmstat, mpstat, pidstat — CPU and run queue", he: "3-5: vmstat, mpstat, pidstat — CPU ותור הריצה" },
+      h: { en: "Commands 3-5: is the CPU busy, and who keeps it busy?", he: "פקודות 3-5: ה-CPU עסוק, ומי מעסיק אותו?" },
       body: {
-        en: `<pre>$ vmstat 1
+        en: `<p><code>vmstat 1</code> prints one line per second, with the whole machine in it. It looks intimidating, but you only need a few columns. Skip the first line, which is an average since boot, and look at <code>r</code> and at the group on the right:</p>
+<pre>$ vmstat 1
 procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
  r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st
 34  0      0 200889  73708 591828    0    0     0     5    6   10 96  1  3  0  0
-32  0      0 200937  73708 591860    0    0     0   592 13284 4282 98  1  1  0  0
-$ mpstat -P ALL 1
+32  0      0 200937  73708 591860    0    0     0   592 13284 4282 98  1  1  0  0</pre>
+<p><code>r</code> is the number of tasks that want a CPU right now. Here it's above 30 on a machine with 8, so the CPU is saturated, and we have our answer about the queue. <code>b</code> counts tasks blocked on I/O, and it's zero. <code>si/so</code> are memory pages moving in and out of swap, and anything other than zero there means memory pressure.</p>
+<p>The columns <code>us/sy/id/wa/st</code> divide the CPU's time: your programs, the kernel, idle, <strong>iowait</strong> (idle while waiting for a disk) and <strong>steal</strong>. Steal is time that the hypervisor gave to somebody else, because of a noisy neighbour or because a burstable instance is running out of credits. Here 96-98% goes to <code>us</code>, meaning ordinary program code.</p>
+<p>Next, is the work spread evenly, and which process is doing it?</p>
+<pre>$ mpstat -P ALL 1
 CPU    %usr   %nice    %sys %iowait    %irq   %soft  %steal  %idle
 all   98.47    0.00    0.75    0.00    0.00    0.00    0.00    0.78
   0   96.04    0.00    2.97    0.00    0.00    0.00    0.00    0.99
@@ -2031,14 +2383,18 @@ $ pidstat 1
 UID   PID    %usr %system  %guest   %CPU   CPU  Command
 1000  4121  765.00    3.00    0.00  768.00    2  java
 1000  9902   12.00    1.00    0.00   13.00    5  node</pre>
-<p><strong>vmstat</strong> columns to read: <code>r</code> = runnable tasks (if &gt; CPU count → CPU saturation), <code>b</code> = blocked on I/O, <code>si/so</code> = swap in/out (non-zero = memory pressure), <code>us/sy/id/wa/st</code> = user, system, idle, <strong>iowait</strong>, <strong>steal</strong> (a noisy neighbor or burstable-instance credits running out). Ignore the first line (averages since boot).</p>
-<p><strong>mpstat -P ALL</strong> shows per-CPU balance: one core at 100% and the rest idle = a single-threaded bottleneck (or one hot IRQ). <strong>pidstat</strong> is a rolling <code>top</code> that doesn't clear the screen — here <code>java</code> uses 768% = ~7.7 cores: the culprit.</p>`,
-        he: `<pre>$ vmstat 1
+<p><strong>mpstat -P ALL</strong> shows each CPU separately, and here they're all busy. If one were at 100% and the rest idle, you'd be looking at a single-threaded program, or at one busy hardware interrupt (IRQ), and adding CPUs wouldn't help. <strong>pidstat</strong> is like <code>top</code> without clearing the screen, so you can scroll back and paste it into the incident channel. It names the culprit: <code>java</code> at 768%, which is about 7.7 cores.</p>
+<p>It's tempting to stop here. Don't, because a server can have more than one problem.</p>`,
+        he: `<p>הפקודה <code>vmstat 1</code> מדפיסה שורה אחת בשנייה, ובה כל המכונה. היא נראית מאיימת, אבל צריך רק כמה עמודות. דלג על השורה הראשונה, שהיא ממוצע מאז ה-boot, והסתכל על <code>r</code> ועל הקבוצה שבצד ימין:</p>
+<pre>$ vmstat 1
 procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
  r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st
 34  0      0 200889  73708 591828    0    0     0     5    6   10 96  1  3  0  0
-32  0      0 200937  73708 591860    0    0     0   592 13284 4282 98  1  1  0  0
-$ mpstat -P ALL 1
+32  0      0 200937  73708 591860    0    0     0   592 13284 4282 98  1  1  0  0</pre>
+<p>העמודה <code>r</code> היא מספר ה-tasks שרוצים CPU ברגע זה. כאן היא מעל 30 במכונה עם 8, כלומר ה-CPU רווי, וקיבלנו תשובה לגבי התור. <code>b</code> סופרת tasks שחסומים על I/O, והיא אפס. <code>si/so</code> הם דפי זיכרון שנכנסים ל-swap ויוצאים ממנו, וכל ערך שאינו אפס שם אומר לחץ זיכרון.</p>
+<p>העמודות <code>us/sy/id/wa/st</code> מחלקות את הזמן של ה-CPU: התוכנות שלך, ה-kernel, זמן פנוי, <strong>iowait</strong> (פנוי בזמן שמחכים לדיסק) ו-<strong>steal</strong>. steal הוא זמן שה-hypervisor נתן למישהו אחר, בגלל שכן רועש או כי ל-instance מסוג burstable נגמרים ה-credits. כאן 96-98% הולכים ל-<code>us</code>, כלומר לקוד רגיל של תוכנות.</p>
+<p>השאלה הבאה: האם העבודה מתחלקת שווה, ואיזה תהליך עושה אותה?</p>
+<pre>$ mpstat -P ALL 1
 CPU    %usr   %nice    %sys %iowait    %irq   %soft  %steal  %idle
 all   98.47    0.00    0.75    0.00    0.00    0.00    0.00    0.78
   0   96.04    0.00    2.97    0.00    0.00    0.00    0.00    0.99
@@ -2047,70 +2403,89 @@ $ pidstat 1
 UID   PID    %usr %system  %guest   %CPU   CPU  Command
 1000  4121  765.00    3.00    0.00  768.00    2  java
 1000  9902   12.00    1.00    0.00   13.00    5  node</pre>
-<p>עמודות לקרוא ב-<strong>vmstat</strong>: <code>r</code> = tasks שמחכים לרוץ (אם &gt; מספר ה-CPUs ← רוויית CPU), <code>b</code> = חסומים על I/O, <code>si/so</code> = swap in/out (לא אפס = לחץ זיכרון), <code>us/sy/id/wa/st</code> = user, system, idle, <strong>iowait</strong>, <strong>steal</strong> (שכן רועש, או credits של instance מסוג burstable שנגמרים). מתעלמים מהשורה הראשונה (ממוצעים מאז ה-boot).</p>
-<p><strong>mpstat -P ALL</strong> מראה איזון בין ה-CPUs: ליבה אחת ב-100% והשאר idle = צוואר בקבוק single-threaded (או IRQ חם אחד). <strong>pidstat</strong> זה top מתגלגל שלא מנקה את המסך — פה <code>java</code> משתמש ב-768% = בערך 7.7 ליבות: הנה האשם.</p>`
+<p><strong>mpstat -P ALL</strong> מציג כל CPU בנפרד, וכאן כולם עסוקים. אם אחד היה ב-100% והשאר פנויים, היית מסתכל על תוכנה שהיא single-threaded, או על interrupt אחד עמוס של החומרה (IRQ), ותוספת CPUs לא הייתה עוזרת. <strong>pidstat</strong> דומה ל-<code>top</code> אבל לא מנקה את המסך, ולכן אפשר לגלול אחורה ולהדביק אותו בערוץ של התקלה. הוא אומר מי האשם: <code>java</code> עם 768%, שהם בערך 7.7 ליבות.</p>
+<p>מפתה לעצור כאן. אל תעצור, כי לשרת יכולה להיות יותר מבעיה אחת.</p>`
       }
     },
     {
-      h: { en: "6-7: iostat and free — disk and memory", he: "6-7: iostat ו-free — דיסק וזיכרון" },
+      h: { en: "Commands 6-7: the disk and the memory", he: "פקודות 6-7: הדיסק והזיכרון" },
       body: {
-        en: `<pre>$ iostat -xz 1
+        en: `<p>Remember the I/O error in <code>dmesg</code>? <code>iostat</code> shows how each disk is feeling. <code>-x</code> adds the detailed columns and <code>-z</code> hides disks that do nothing:</p>
+<pre>$ iostat -xz 1
 Device   r/s     w/s   rkB/s    wkB/s  r_await w_await aqu-sz  %util
 nvme0n1  0.00   12.0    0.00    96.00     0.00    0.42   0.01   0.80
-nvme1n1 812.0  1403.0 51968.0 112240.0   18.30   41.70  61.20  99.60
-$ free -m
+nvme1n1 812.0  1403.0 51968.0 112240.0   18.30   41.70  61.20  99.60</pre>
+<p>Compare the two lines. <code>nvme0n1</code> is resting. On <code>nvme1n1</code> a write takes 41.70 ms, and that's what <code>r_await/w_await</code> measure: milliseconds per request, including the time it waits in the queue. On SSD or NVMe, tens of ms is bad. <code>aqu-sz</code> is the average length of the queue, and above 1 means that requests are waiting. Here it's 61.</p>
+<p><code>%util</code> is the share of time that the disk was busy, and it needs care. On a single spinning disk, ~100% means it's saturated. NVMe drives and RAID arrays serve many requests in parallel, so they can show 100% and still have room. Judge them by the wait and the queue. By those measures, <code>nvme1n1</code> is clearly a bottleneck.</p>
+<p>Now memory, and here is the most misread number in Linux:</p>
+<pre>$ free -m
                total        used        free      shared  buff/cache   available
 Mem:           15883       14921         211          44         750         612
 Swap:           2047        1980          67</pre>
-<p><strong>iostat -xz</strong>: <code>-x</code> extended stats, <code>-z</code> hide idle devices. Read <code>r_await/w_await</code> (ms per I/O, including queue time — on SSD/NVMe, tens of ms is bad), <code>aqu-sz</code> (average queue length; &gt; 1 means requests are waiting) and <code>%util</code> (busy time — ~100% on a single spinning disk = saturated; on NVMe/RAID it can be misleading because they serve requests in parallel). Here <code>nvme1n1</code> is clearly the bottleneck.</p>
-<p><strong>free -m</strong>: ignore <code>free</code>, read <strong>available</strong> — Linux uses spare RAM as page cache and gives it back on demand, so low "free" is normal and healthy. Here available is 612MB out of 15.8GB <em>and</em> swap is nearly full: real memory pressure. Expect swapping (<code>si/so</code> in vmstat) and soon an OOM kill in dmesg.</p>`,
-        he: `<pre>$ iostat -xz 1
+<p>Ignore the <code>free</code> column. Linux uses spare RAM as a cache for files (the page cache) and gives it back on demand, so a low number there is normal and healthy. Read <strong>available</strong>. On this server it's 612MB out of 15.8GB, <em>and</em> the swap is nearly full, which is real pressure. Expect movement in <code>si/so</code>, and soon another OOM kill in <code>dmesg</code>.</p>
+<p>Three resources down, one to go.</p>`,
+        he: `<p>זוכר את שגיאת ה-I/O ב-<code>dmesg</code>? הפקודה <code>iostat</code> מראה מה שלום כל דיסק. הדגל <code>-x</code> מוסיף את העמודות המפורטות, ו-<code>-z</code> מסתיר דיסקים שלא עושים כלום:</p>
+<pre>$ iostat -xz 1
 Device   r/s     w/s   rkB/s    wkB/s  r_await w_await aqu-sz  %util
 nvme0n1  0.00   12.0    0.00    96.00     0.00    0.42   0.01   0.80
-nvme1n1 812.0  1403.0 51968.0 112240.0   18.30   41.70  61.20  99.60
-$ free -m
+nvme1n1 812.0  1403.0 51968.0 112240.0   18.30   41.70  61.20  99.60</pre>
+<p>השווה בין שתי השורות. <code>nvme0n1</code> נח. ב-<code>nvme1n1</code> כתיבה לוקחת 41.70 ms, וזה מה שהעמודות <code>r_await/w_await</code> מודדות: מילישניות לכל בקשה, כולל הזמן שהיא מחכה בתור. ב-SSD או ב-NVMe, עשרות ms זה רע. <code>aqu-sz</code> הוא האורך הממוצע של התור, ומעל 1 פירושו שבקשות מחכות. כאן הוא 61.</p>
+<p>העמודה <code>%util</code> היא החלק מהזמן שבו הדיסק היה עסוק, וצריך להיזהר איתה. בדיסק מסתובב בודד, קרוב ל-100% אומר שהוא רווי. כונני NVMe ומערכי RAID משרתים הרבה בקשות במקביל, ולכן הם יכולים להראות 100% ועדיין יש להם מקום. אותם שופטים לפי זמן ההמתנה והתור. לפי המדדים האלה, <code>nvme1n1</code> הוא בבירור צוואר בקבוק.</p>
+<p>עכשיו הזיכרון, וכאן נמצא המספר שהכי הרבה אנשים קוראים לא נכון ב-Linux:</p>
+<pre>$ free -m
                total        used        free      shared  buff/cache   available
 Mem:           15883       14921         211          44         750         612
 Swap:           2047        1980          67</pre>
-<p><strong>iostat -xz</strong>: <code>-x</code> סטטיסטיקות מורחבות, <code>-z</code> מסתיר devices שלא עושים כלום. קוראים את <code>r_await/w_await</code> (מילישניות לכל I/O כולל זמן בתור — ב-SSD/NVMe עשרות ms זה רע), <code>aqu-sz</code> (אורך תור ממוצע; מעל 1 אומר שבקשות מחכות) ו-<code>%util</code> (זמן עסוק — ~100% על דיסק מסתובב בודד = רווי; ב-NVMe/RAID זה יכול להטעות כי הם משרתים בקשות במקביל). פה <code>nvme1n1</code> הוא בבירור צוואר הבקבוק.</p>
-<p><strong>free -m</strong>: מתעלמים מ-<code>free</code>, קוראים את <strong>available</strong> — Linux משתמש ב-RAM פנוי כ-page cache ומחזיר אותו לפי דרישה, אז "free" נמוך זה נורמלי ובריא. פה available הוא 612MB מתוך 15.8GB <em>וגם</em> ה-swap כמעט מלא: לחץ זיכרון אמיתי. צפה ל-swapping (<code>si/so</code> ב-vmstat) ובקרוב ל-OOM kill ב-dmesg.</p>`
+<p>התעלם מהעמודה <code>free</code>. Linux משתמש ב-RAM פנוי כ-cache לקבצים (ה-page cache) ומחזיר אותו לפי דרישה, ולכן מספר נמוך שם הוא נורמלי ובריא. קרא את <strong>available</strong>. בשרת הזה הוא 612MB מתוך 15.8GB, <em>וגם</em> ה-swap כמעט מלא, וזה כבר לחץ אמיתי. צפה לתנועה ב-<code>si/so</code>, ובקרוב לעוד OOM kill ב-<code>dmesg</code>.</p>
+<p>בדקנו שלושה משאבים, ונשאר אחד.</p>`
       }
     },
     {
-      h: { en: "8-10: sar -n DEV, sar -n TCP,ETCP, top", he: "8-10: sar -n DEV, sar -n TCP,ETCP, top" },
+      h: { en: "Commands 8-10: the network, and one last look", he: "פקודות 8-10: הרשת, ומבט אחד אחרון" },
       body: {
-        en: `<pre>$ sar -n DEV 1
+        en: `<p><code>sar</code> covers the network from two angles. First, how much data passes through each interface:</p>
+<pre>$ sar -n DEV 1
 IFACE   rxpck/s  txpck/s    rxkB/s    txkB/s  %ifutil
 eth0   22190.0  18765.0  118034.1  121410.6    96.70
-lo        14.0     14.0       1.4       1.4     0.00
-$ sar -n TCP,ETCP 1
+lo        14.0     14.0       1.4       1.4     0.00</pre>
+<p>Compare <code>rxkB/s</code> and <code>txkB/s</code>, each on its own, with the limit of the network card or of the instance. As a rule of thumb, ~120MB/s is about 1 Gbit/s. Here <code>%ifutil</code> is 96.7, so this pipe is full as well.</p>
+<p>Second, what the TCP connections are going through:</p>
+<pre>$ sar -n TCP,ETCP 1
 active/s passive/s    iseg/s    oseg/s
     1.00    412.00  21544.00  19870.00
 atmptf/s  estres/s retrans/s isegerr/s   orsts/s
-    0.00      3.00    214.00      0.00     51.00
-$ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H = threads</pre>
-<p><strong>sar -n DEV</strong>: throughput per interface. Compare <code>rxkB/s + txkB/s</code> to the NIC/instance limit — ~120MB/s ≈ 1 Gbit/s, so <code>%ifutil</code> 96.7 means the network pipe is full. <strong>sar -n TCP,ETCP</strong>: <code>active/s</code> = outbound connections opened, <code>passive/s</code> = inbound accepted (a load proxy), <code>retrans/s</code> = retransmits — a high rate relative to <code>oseg/s</code> means packet loss or an overloaded peer.</p>
-<p><strong>top</strong> last, to confirm everything you've already seen and to catch anything missed. Check <code>%wa</code>, <code>st</code>, the load line, and the top processes.</p>
-<blockquote>⚠️ Production tip: install <code>sysstat</code> (mpstat, pidstat, iostat, sar) on <em>every</em> base image <em>before</em> you need it — during an incident with a full disk or a hung package mirror, you can't apt-get. Enable its collector and <code>sar -u -f /var/log/sysstat/saXX</code> gives you yesterday's 3am history too.</blockquote>`,
-        he: `<pre>$ sar -n DEV 1
+    0.00      3.00    214.00      0.00     51.00</pre>
+<p><code>active/s</code> counts connections that this server opened, and <code>passive/s</code> counts the ones it accepted, a rough measure of how much work arrives. <code>retrans/s</code> is the one to worry about: packets that had to be sent again. When it's high compared with <code>oseg/s</code>, the segments sent, packets are being lost, or the other side can't keep up.</p>
+<p>Only now do we open the tool that most people open first:</p>
+<pre>$ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H = threads</pre>
+<p><strong>top</strong> comes last because by now you know what to look for. Use it to confirm what you've seen and to catch what you missed: the load line, <code>%wa</code>, <code>st</code> and the processes at the top.</p>
+<blockquote>⚠️ Production tip: mpstat, pidstat, iostat and sar come from a package called <code>sysstat</code>. Install it on <em>every</em> base image <em>before</em> you need it, because with a full disk or a hung package mirror you won't be able to. Enable its collector too, and <code>sar -u -f /var/log/sysstat/saXX</code> will show you what happened yesterday at 3am.</blockquote>
+<p>One minute has passed, and we have a pile of numbers. What do they say together?</p>`,
+        he: `<p>הפקודה <code>sar</code> מכסה את הרשת משתי זוויות. קודם כול, כמה נתונים עוברים בכל ממשק:</p>
+<pre>$ sar -n DEV 1
 IFACE   rxpck/s  txpck/s    rxkB/s    txkB/s  %ifutil
 eth0   22190.0  18765.0  118034.1  121410.6    96.70
-lo        14.0     14.0       1.4       1.4     0.00
-$ sar -n TCP,ETCP 1
+lo        14.0     14.0       1.4       1.4     0.00</pre>
+<p>השווה את <code>rxkB/s</code> ואת <code>txkB/s</code>, כל אחד בנפרד, למגבלה של כרטיס הרשת או של ה-instance. ככלל אצבע, קצב של 120MB/s הוא בערך 1 Gbit/s. כאן <code>%ifutil</code> הוא 96.7, כלומר גם הצינור הזה מלא.</p>
+<p>ושנית, מה עובר על חיבורי ה-TCP:</p>
+<pre>$ sar -n TCP,ETCP 1
 active/s passive/s    iseg/s    oseg/s
     1.00    412.00  21544.00  19870.00
 atmptf/s  estres/s retrans/s isegerr/s   orsts/s
-    0.00      3.00    214.00      0.00     51.00
-$ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H = threads</pre>
-<p><strong>sar -n DEV</strong>: תפוקה לכל ממשק. משווים את <code>rxkB/s + txkB/s</code> למגבלה של הכרטיס/ה-instance — ~120MB/s ≈ 1 Gbit/s, אז <code>%ifutil</code> של 96.7 אומר שצינור הרשת מלא. <strong>sar -n TCP,ETCP</strong>: <code>active/s</code> = חיבורים יוצאים שנפתחו, <code>passive/s</code> = חיבורים נכנסים שהתקבלו (מדד לעומס), <code>retrans/s</code> = retransmits — יחס גבוה ביחס ל-<code>oseg/s</code> אומר איבוד פקטות או צד שני עמוס.</p>
-<p><strong>top</strong> בסוף, כדי לאשר את מה שכבר ראית ולתפוס משהו שפספסת. בודקים <code>%wa</code>, <code>st</code>, שורת ה-load והתהליכים בראש.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תתקין <code>sysstat</code> (mpstat, pidstat, iostat, sar) על <em>כל</em> base image <em>לפני</em> שאתה צריך אותו — באמצע תקלה עם דיסק מלא או mirror של חבילות תקוע, אי אפשר לעשות apt-get. תפעיל את ה-collector שלו, ו-<code>sar -u -f /var/log/sysstat/saXX</code> ייתן לך גם את ההיסטוריה של 3 בלילה אתמול.</blockquote>`
+    0.00      3.00    214.00      0.00     51.00</pre>
+<p>העמודה <code>active/s</code> סופרת חיבורים שהשרת הזה פתח, ו-<code>passive/s</code> סופרת את אלה שהוא קיבל, מדד גס לכמות העבודה שמגיעה. <code>retrans/s</code> היא זו שצריכה להדאיג: פקטות שהיה צריך לשלוח שוב. כשהיא גבוהה ביחס ל-<code>oseg/s</code>, מספר ה-segments שנשלחו, יש איבוד פקטות, או שהצד השני לא עומד בקצב.</p>
+<p>רק עכשיו פותחים את הכלי שרוב האנשים פותחים ראשון:</p>
+<pre>$ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H = threads</pre>
+<p><strong>top</strong> מגיע אחרון כי עכשיו אתה כבר יודע מה לחפש. השתמש בו כדי לאשר את מה שראית ולתפוס את מה שפספסת: שורת ה-load, <code>%wa</code>, <code>st</code> והתהליכים שבראש הרשימה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הכלים mpstat, pidstat, iostat ו-sar מגיעים מחבילה בשם <code>sysstat</code>. התקן אותה על <em>כל</em> base image <em>לפני</em> שאתה צריך אותה, כי עם דיסק מלא או mirror תקוע של חבילות כבר לא תוכל. הפעל גם את ה-collector שלה, ואז <code>sar -u -f /var/log/sysstat/saXX</code> יראה לך מה קרה אתמול ב-3 בלילה.</blockquote>
+<p>עברה דקה, ויש לנו ערימה של מספרים. מה הם אומרים ביחד?</p>`
       }
     },
     {
-      h: { en: "Putting it together: symptom → resource", he: "לחבר הכל: סימפטום ← משאב" },
+      h: { en: "From \"it's slow\" to the next step", he: "מ\"השרת איטי\" לצעד הבא" },
       body: {
-        en: `<table>
+        en: `<p>Each symptom points to a resource, and each resource has a natural next question. Keep this table near you until you know it by heart:</p>
+<table>
 <tr><th>You see</th><th>It means</th><th>Next step</th></tr>
 <tr><td>vmstat <code>r</code> &gt; nproc, <code>us</code> ~100%</td><td>CPU saturation</td><td>pidstat → profile the hot process (perf top), scale out</td></tr>
 <tr><td>high <code>sy</code></td><td>kernel time: syscalls, context switches</td><td>strace -c, check <code>cs</code> column, lock contention</td></tr>
@@ -2119,8 +2494,11 @@ $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H =
 <tr><td>low <code>available</code>, <code>si/so</code> &gt; 0, OOM in dmesg</td><td>memory pressure</td><td>ps --sort=-rss, fix leak / raise limits</td></tr>
 <tr><td>%ifutil ~100, retrans/s high</td><td>network saturation or loss</td><td>ss -ti, mtr, check instance bandwidth limits</td></tr>
 </table>
-<p>This is Brendan Gregg's <strong>USE method</strong> in practice: for every resource check <strong>U</strong>tilization, <strong>S</strong>aturation (queueing) and <strong>E</strong>rrors. The 60-second checklist hits all three for CPU, memory, disk and network.</p>`,
-        he: `<table>
+<p>There's a method behind the table. Brendan Gregg calls it <strong>USE</strong>: for every resource, check <strong>U</strong>tilization (how busy it is), <strong>S</strong>aturation (whether work is queueing) and <strong>E</strong>rrors. These 60 seconds cover all three for the CPU, the memory, the disk and the network.</p>
+<p>Now let's answer the message we started with. The CPU is saturated, and <code>java</code> uses about 7.7 of the 8 cores. The memory is nearly gone, and one <code>java</code> process was already killed for it. One disk has a long queue and has reported errors, and the network is close to its limit. That's a very different answer from "it's slow, let's restart". A restart would have cleared the memory, hidden the evidence, and left the failing disk in place.</p>
+<p>What should you take from this? Always the same order, always the whole list, and don't stop at the first red number. Try it on a healthy server too, so that you'll know what normal looks like. From here, follow the resource that failed: <a href="#/lesson/linux-processes">look inside the process</a> that's eating the CPU, or continue to <a href="#/lesson/storage-io">storage and I/O</a> if it was the disk.</p>`,
+        he: `<p>כל סימפטום מצביע על משאב, ולכל משאב יש שאלת המשך טבעית. שמור את הטבלה הזו קרוב אליך עד שתכיר אותה בעל פה:</p>
+<table>
 <tr><th>מה רואים</th><th>מה זה אומר</th><th>הצעד הבא</th></tr>
 <tr><td>vmstat <code>r</code> &gt; nproc, <code>us</code> ~100%</td><td>רוויית CPU</td><td>pidstat ← profile לתהליך החם (perf top), scale out</td></tr>
 <tr><td><code>sy</code> גבוה</td><td>זמן kernel: syscalls, context switches</td><td>strace -c, לבדוק את עמודת <code>cs</code>, lock contention</td></tr>
@@ -2129,7 +2507,9 @@ $ top        # then: 1 = per-CPU, M = sort by mem, P = by CPU, c = full cmd, H =
 <tr><td><code>available</code> נמוך, <code>si/so</code> &gt; 0, OOM ב-dmesg</td><td>לחץ זיכרון</td><td>ps --sort=-rss, לתקן leak / להעלות limits</td></tr>
 <tr><td>%ifutil ~100, retrans/s גבוה</td><td>רוויית רשת או איבוד פקטות</td><td>ss -ti, mtr, לבדוק מגבלות רוחב פס של ה-instance</td></tr>
 </table>
-<p>זו <strong>שיטת USE</strong> של Brendan Gregg בפועל: לכל משאב בודקים <strong>U</strong>tilization (ניצולת), <strong>S</strong>aturation (תור) ו-<strong>E</strong>rrors (שגיאות). הצ'קליסט של 60 השניות מכסה את שלושתם ל-CPU, זיכרון, דיסק ורשת.</p>`
+<p>מאחורי הטבלה יש שיטה. Brendan Gregg קורא לה <strong>USE</strong>: לכל משאב בודקים <strong>U</strong>tilization (כמה הוא עסוק), <strong>S</strong>aturation (האם נוצר תור) ו-<strong>E</strong>rrors (שגיאות). 60 השניות האלה מכסות את שלושתם ב-CPU, בזיכרון, בדיסק וברשת.</p>
+<p>עכשיו אפשר לענות על ההודעה שהתחלנו ממנה. ה-CPU רווי, ו-<code>java</code> משתמש בערך ב-7.7 מתוך 8 הליבות. הזיכרון כמעט נגמר, ותהליך <code>java</code> אחד כבר נהרג בגלל זה. באחד הדיסקים יש תור ארוך והוא דיווח על שגיאות, והרשת קרובה לקצה שלה. זו תשובה שונה מאוד מ"זה איטי, בוא נעשה restart". ה-restart היה מנקה את הזיכרון, מסתיר את הראיות, ומשאיר את הדיסק התקול במקומו.</p>
+<p>מה לקחת מכאן? תמיד אותו סדר, תמיד כל הרשימה, ולא לעצור במספר האדום הראשון. נסה את זה גם על שרת בריא, כדי שתדע איך נראה מצב תקין. מכאן לך אחרי המשאב שנכשל: <a href="#/lesson/linux-processes">הצץ לתוך התהליך</a> שאוכל את ה-CPU, או המשך אל <a href="#/lesson/storage-io">אחסון ו-I/O</a> אם זה היה הדיסק.</p>`
       }
     }
   ],

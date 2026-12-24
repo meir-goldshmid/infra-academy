@@ -357,14 +357,14 @@ INFRA.lessons.push({
     { h: { en: "The transfer pipeline (low → high)", he: "צינור ההעברה (נמוך ← גבוה)" },
       body: {
         en: `<p>On the connected side, a "build and collect" job resolves exact versions (lockfiles, digests), scans them, signs them (cosign), and bundles them as a tarball or OCI archive with a manifest and checksums. The bundle crosses the gap through a data diode, approved media or a one-way transfer service. Inside, an import job verifies signatures and checksums, pushes to the internal registry and repos, and records what arrived.</p>
-<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \
+<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \\
   oci-archive:bundle/ingress.tar
 sha256sum bundle/* &gt; bundle/SHA256SUMS && cosign sign-blob bundle/SHA256SUMS ...
 # inside:
 skopeo copy oci-archive:ingress.tar docker://harbor.internal/mirror/ingress-nginx/controller:v1.11</pre>
 <blockquote>⚠️ Production tip: pin everything by <strong>digest</strong>, not tag. Inside the gap you can't ask the internet what <code>latest</code> meant last Tuesday.</blockquote>`,
         he: `<p>בצד המחובר, job של "build and collect" קובע גרסאות מדויקות (lockfiles, digests), סורק, חותם (cosign), ואורז ל-tarball או ל-OCI archive עם manifest ו-checksums. החבילה עוברת את הפער דרך data diode, מדיה מאושרת או שירות העברה חד-כיווני. בפנים, job של import מאמת חתימות ו-checksums, דוחף ל-registry ול-repos הפנימיים, ורושם מה הגיע.</p>
-<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \
+<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \\
   oci-archive:bundle/ingress.tar
 sha256sum bundle/* &gt; bundle/SHA256SUMS && cosign sign-blob bundle/SHA256SUMS ...
 # inside:
@@ -778,29 +778,29 @@ INFRA.lessons.push({
       body: {
         en: `<p><code>kubeadm init</code> runs a fixed list of phases: preflight checks (swap, ports 6443/2379/10250, container runtime), generates a CA and certificates into <code>/etc/kubernetes/pki</code>, writes kubeconfigs (<code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code>), writes static Pod manifests, waits for the API server, then installs CoreDNS and kube-proxy. It does <strong>not</strong> install a CNI — nodes stay <code>NotReady</code> until you do.</p>
 <pre># first control-plane node (HA-ready: endpoint is a load balancer / VIP)
-sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \
+sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \\
   --upload-certs --pod-network-cidr=10.244.0.0/16
 
 # worker
-sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \
+sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \\
   --discovery-token-ca-cert-hash sha256:4f1c...e9
 
 # extra control-plane node
-sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \
+sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \\
   --control-plane --certificate-key 7d3a...b1</pre>
 <p>Bootstrap tokens live <strong>24 hours</strong>; the uploaded certificate secret for extra control planes lives <strong>2 hours</strong>. Next week you'll need <code>kubeadm token create --print-join-command</code> (and <code>kubeadm init phase upload-certs --upload-certs</code> for a new certificate key).</p>
 <blockquote>⚠️ Production tip: always set <code>--control-plane-endpoint</code> on the first init, even with one control plane. It's baked into every kubeconfig and certificate SAN; adding it later to go HA means re-issuing certs and kubeconfigs everywhere.</blockquote>`,
         he: `<p><code>kubeadm init</code> מריץ רשימה קבועה של phases: בדיקות preflight (swap, הפורטים 6443/2379/10250, ה-container runtime), יצירת CA ותעודות בתיקייה <code>/etc/kubernetes/pki</code>, כתיבת kubeconfig-ים (<code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code>), כתיבת manifests של static Pods, המתנה ל-API server, ובסוף התקנה של CoreDNS ו-kube-proxy. הוא <strong>לא</strong> מתקין CNI – ה-nodes נשארים במצב <code>NotReady</code> עד שתתקין אחד.</p>
 <pre># first control-plane node (HA-ready: endpoint is a load balancer / VIP)
-sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \
+sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \\
   --upload-certs --pod-network-cidr=10.244.0.0/16
 
 # worker
-sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \
+sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \\
   --discovery-token-ca-cert-hash sha256:4f1c...e9
 
 # extra control-plane node
-sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \
+sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \\
   --control-plane --certificate-key 7d3a...b1</pre>
 <p>Bootstrap tokens חיים <strong>24 שעות</strong>; ה-secret של התעודות שהועלו בשביל control planes נוספים חי <strong>שעתיים</strong>. בשבוע הבא תצטרך את <code>kubeadm token create --print-join-command</code> (ואת <code>kubeadm init phase upload-certs --upload-certs</code> בשביל certificate key חדש).</p>
 <blockquote>⚠️ טיפ לפרודקשן: תמיד תגדיר <code>--control-plane-endpoint</code> כבר ב-init הראשון, גם עם control plane יחיד. הוא נצרב בכל kubeconfig וב-SAN של כל תעודה; להוסיף אותו אחר כך כדי לעבור ל-HA אומר להנפיק מחדש תעודות ו-kubeconfig-ים בכל מקום.</blockquote>`
@@ -882,15 +882,15 @@ kubectl uncordon node-1
       h: { en: "etcd snapshot: save and restore", he: "Snapshot של etcd: גיבוי ושחזור" },
       body: {
         en: `<p>etcd only talks mTLS, so <code>etcdctl</code> needs all four flags. On kubeadm the certs are in <code>/etc/kubernetes/pki/etcd/</code> (copy the paths from <code>etcd.yaml</code> instead of guessing):</p>
-<pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
-  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
-  --cert=/etc/kubernetes/pki/etcd/server.crt \
-  --key=/etc/kubernetes/pki/etcd/server.key \
+<pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
+  --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key \\
   snapshot save /opt/backup/etcd-$(date +%F).db
 
 etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
 <p>Restore is <strong>offline</strong> — it works on a file and needs no certs. It writes a brand-new data dir; you then point the etcd static Pod at it:</p>
-<pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \
+<pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \\
   --data-dir /var/lib/etcd-restored
 # (etcd 3.5: "etcdctl snapshot restore" still works with a deprecation warning; removed in 3.6)
 
@@ -899,15 +899,15 @@ etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
 # kubelet restarts etcd; then restart the API server (move its manifest out and back)</pre>
 <blockquote>⚠️ Production tip: a restore rolls the whole cluster back in time. Deployments created after the snapshot vanish, but their Pods may still be running on nodes, and controllers see resourceVersions that went backwards. After a restore, restart kube-controller-manager, kube-scheduler and kubelets, and expect some cleanup. Practice it on a lab cluster before you need it. The full multi-member procedure is in <code>#/lesson/k8s-etcd-apf</code>.</blockquote>`,
         he: `<p>etcd מדבר רק mTLS, אז <code>etcdctl</code> צריך את כל ארבעת ה-flags. ב-kubeadm התעודות נמצאות ב-<code>/etc/kubernetes/pki/etcd/</code> (תעתיק את הנתיבים מתוך <code>etcd.yaml</code> במקום לנחש):</p>
-<pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
-  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
-  --cert=/etc/kubernetes/pki/etcd/server.crt \
-  --key=/etc/kubernetes/pki/etcd/server.key \
+<pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
+  --cert=/etc/kubernetes/pki/etcd/server.crt \\
+  --key=/etc/kubernetes/pki/etcd/server.key \\
   snapshot save /opt/backup/etcd-$(date +%F).db
 
 etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
 <p>שחזור הוא פעולה <strong>offline</strong>: הוא עובד על קובץ ולא צריך תעודות. הוא כותב data dir חדש לגמרי, ואז מכוונים אליו את ה-static Pod של etcd:</p>
-<pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \
+<pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \\
   --data-dir /var/lib/etcd-restored
 # (etcd 3.5: "etcdctl snapshot restore" still works with a deprecation warning; removed in 3.6)
 
@@ -1895,13 +1895,13 @@ INFRA.lessons.push({
 <li><strong>Subnets in 2-3 AZs</strong>: the ASG spreads instances evenly across them and keeps rebalancing.</li>
 <li><strong>Target groups</strong>: new instances register with the ALB/NLB automatically.</li>
 </ul>
-<pre>aws autoscaling create-auto-scaling-group \
-  --auto-scaling-group-name web-asg \
-  --launch-template LaunchTemplateName=web-lt,Version='7' \
-  --min-size 2 --max-size 20 --desired-capacity 4 \
-  --vpc-zone-identifier "subnet-aaa,subnet-bbb,subnet-ccc" \
-  --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \
-  --health-check-type ELB --health-check-grace-period 120 \
+<pre>aws autoscaling create-auto-scaling-group \\
+  --auto-scaling-group-name web-asg \\
+  --launch-template LaunchTemplateName=web-lt,Version='7' \\
+  --min-size 2 --max-size 20 --desired-capacity 4 \\
+  --vpc-zone-identifier "subnet-aaa,subnet-bbb,subnet-ccc" \\
+  --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \\
+  --health-check-type ELB --health-check-grace-period 120 \\
   --default-instance-warmup 120</pre>
 <p>Rule of thumb for sizing: <strong>min</strong> = what survives losing one AZ at normal load (e.g. 3 AZs × 1 = 3, or 2 per AZ for real prod), <strong>max</strong> = a cost and quota ceiling (check your vCPU service quota), and let the policy own <strong>desired</strong>. If you manage the ASG with Terraform, add <code>desired_capacity</code> to <code>ignore_changes</code> or every apply fights the autoscaler.</p>`,
         he: `<p>ASG הוא <strong>controller loop</strong>: הוא משווה את מספר ה-instance-ים הבריאים במצב InService ל-<strong>desired</strong>, ומרים או מוריד instance-ים עד שהם שווים. ה-scaling policies משנים רק את ה-<em>desired</em>, ותמיד בתוך הטווח שבין <strong>min</strong> ל-<strong>max</strong>.</p>
@@ -1910,13 +1910,13 @@ INFRA.lessons.push({
 <li><strong>Subnets ב-2 עד 3 AZ-ים</strong>: ה-ASG מפזר את ה-instance-ים שווה בשווה ביניהם ומאזן מחדש כל הזמן.</li>
 <li><strong>Target groups</strong>: instance חדש נרשם ל-ALB או ל-NLB אוטומטית.</li>
 </ul>
-<pre>aws autoscaling create-auto-scaling-group \
-  --auto-scaling-group-name web-asg \
-  --launch-template LaunchTemplateName=web-lt,Version='7' \
-  --min-size 2 --max-size 20 --desired-capacity 4 \
-  --vpc-zone-identifier "subnet-aaa,subnet-bbb,subnet-ccc" \
-  --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \
-  --health-check-type ELB --health-check-grace-period 120 \
+<pre>aws autoscaling create-auto-scaling-group \\
+  --auto-scaling-group-name web-asg \\
+  --launch-template LaunchTemplateName=web-lt,Version='7' \\
+  --min-size 2 --max-size 20 --desired-capacity 4 \\
+  --vpc-zone-identifier "subnet-aaa,subnet-bbb,subnet-ccc" \\
+  --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \\
+  --health-check-type ELB --health-check-grace-period 120 \\
   --default-instance-warmup 120</pre>
 <p>כלל אצבע לגדלים: ה-<strong>min</strong> הוא מה שמחזיק עומס רגיל גם כשנופל AZ שלם (למשל 3 AZ-ים כפול 1 נותן 3, או 2 בכל AZ בפרודקשן אמיתי). ה-<strong>max</strong> הוא תקרה של עלות ו-quota, אז תבדוק את ה-service quota של ה-vCPU. את ה-<strong>desired</strong> משאירים ל-policy. אם אתה מנהל את ה-ASG ב-Terraform, תוסיף את <code>desired_capacity</code> ל-<code>ignore_changes</code>, אחרת כל apply נלחם ב-autoscaler.</p>`
       }
@@ -1938,8 +1938,8 @@ INFRA.lessons.push({
   "TargetValue": 50.0
 }
 EOF
-aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \
-  --policy-name cpu50 --policy-type TargetTrackingScaling \
+aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
+  --policy-name cpu50 --policy-type TargetTrackingScaling \\
   --target-tracking-configuration file://cpu50.json</pre>
 <p><strong>Instance warm-up</strong> (e.g. 120 s, set once with <code>--default-instance-warmup</code>) tells the ASG not to count a fresh instance's metrics until it has booted, so a cold JVM at 100% CPU doesn't trigger another scale-out. When several policies are active, the ASG picks the one that yields the <em>largest</em> capacity, so scale-out wins.</p>
 <blockquote>💡 Real world: CPU is a proxy. For an ALB-fronted API, <code>ALBRequestCountPerTarget</code> tracks load more directly; for workers, scale on queue backlog per instance (a custom metric = ApproximateNumberOfMessagesVisible ÷ InService instances). Pick a target that leaves headroom for the 2-4 minutes a new instance needs to boot: 50-60% CPU, not 85%.</blockquote>`,
@@ -1957,8 +1957,8 @@ aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \
   "TargetValue": 50.0
 }
 EOF
-aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \
-  --policy-name cpu50 --policy-type TargetTrackingScaling \
+aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
+  --policy-name cpu50 --policy-type TargetTrackingScaling \\
   --target-tracking-configuration file://cpu50.json</pre>
 <p>ה-<strong>instance warm-up</strong> (למשל 120 s, מגדירים פעם אחת עם <code>--default-instance-warmup</code>) אומר ל-ASG לא לספור את ה-metrics של instance טרי עד שסיים לעלות, כדי ש-JVM קר על 100% CPU לא יגרום ל-scale out נוסף. כשכמה policies פעילים, ה-ASG בוחר את זה שנותן את הקיבולת <em>הגבוהה</em> ביותר, כך שה-scale out תמיד מנצח.</p>
 <blockquote>💡 Real world: ה-CPU הוא רק קירוב. ל-API שיושב מאחורי ALB, ה-metric של <code>ALBRequestCountPerTarget</code> מודד עומס בצורה ישירה יותר; ל-workers עושים scale לפי backlog של התור לכל instance (custom metric של ApproximateNumberOfMessagesVisible חלקי מספר ה-instance-ים ב-InService). תבחר יעד שמשאיר מרווח ל-2 עד 4 הדקות ש-instance חדש צריך כדי לעלות: CPU של 50% עד 60%, לא 85%.</blockquote>`
@@ -1970,12 +1970,12 @@ aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \
         en: `<p><strong>EC2 health check</strong> (default) only knows the VM is running and passes its status checks. A hung process with a running VM stays InService forever. <strong>ELB health check</strong> (<code>--health-check-type ELB</code>) also marks an instance unhealthy when the target group says so, and the ASG replaces it. Use ELB for anything behind a load balancer.</p>
 <p>The <strong>health check grace period</strong> (console default 300 s) is how long a new instance is excused from health checks while user data, package installs and app start-up run. Too short = the ASG kills instances that are still booting, launches new ones, kills those too: a replace loop.</p>
 <p><strong>Lifecycle hooks</strong> pause an instance in <code>Pending:Wait</code> or <code>Terminating:Wait</code> (heartbeat timeout default 3600 s, max 7200 s) so you can act:</p>
-<pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \
-  --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \
+<pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \\
+  --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \\
   --heartbeat-timeout 300 --default-result CONTINUE
 
 # from the instance (or a Lambda on the EventBridge event), when the work is done:
-aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \
+aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --instance-id i-0abc123 --lifecycle-action-result CONTINUE</pre>
 <p>Typical uses: on terminate, finish in-flight jobs, flush logs, deregister from Consul; on launch, wait for config management or a cache warm-up before taking traffic. For HTTP behind an ALB the target group's <strong>deregistration delay</strong> (default 300 s, often lowered to 30-60 s) already drains connections.</p>
 <p><strong>Warm pools</strong> keep pre-initialized instances <em>Stopped</em> (you pay only for EBS and Elastic IPs), <em>Hibernated</em> or <em>Running</em> next to the group. A scale-out then takes seconds to tens of seconds instead of minutes of boot + user data. Great for apps with a 5-10 minute start-up.</p>
@@ -1983,12 +1983,12 @@ aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \
         he: `<p><strong>EC2 health check</strong> (ברירת המחדל) יודע רק שה-VM רץ ועובר את ה-status checks. תהליך תקוע על VM שרץ יישאר InService לנצח. <strong>ELB health check</strong> (<code>--health-check-type ELB</code>) מסמן instance כלא בריא גם כשה-target group אומר שהוא נופל, וה-ASG מחליף אותו. לכל דבר שיושב מאחורי load balancer משתמשים ב-ELB.</p>
 <p>ה-<strong>health check grace period</strong> (ברירת המחדל בקונסול היא 300 s) הוא הזמן שבו instance חדש פטור מ-health checks, בזמן שה-user data, ההתקנות והאפליקציה עולים. קצר מדי, וה-ASG הורג instance-ים שעוד עולים, מרים חדשים והורג גם אותם: לולאת החלפות.</p>
 <p>ה-<strong>lifecycle hooks</strong> עוצרים instance במצב <code>Pending:Wait</code> או <code>Terminating:Wait</code> (ה-heartbeat timeout הוא 3600 s כברירת מחדל ועד 7200 s) כדי שתוכל לפעול:</p>
-<pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \
-  --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \
+<pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \\
+  --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \\
   --heartbeat-timeout 300 --default-result CONTINUE
 
 # from the instance (or a Lambda on the EventBridge event), when the work is done:
-aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \
+aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --instance-id i-0abc123 --lifecycle-action-result CONTINUE</pre>
 <p>שימושים נפוצים: בכיבוי, לסיים jobs שבאמצע, לעשות flush ללוגים ולהוריד את ה-instance מ-Consul. בעלייה, לחכות ל-config management או לחימום cache לפני שמקבלים traffic. ל-HTTP מאחורי ALB, ה-<strong>deregistration delay</strong> של ה-target group (ברירת מחדל 300 s, ובדרך כלל מורידים ל-30 עד 60 שניות) כבר מרוקן את החיבורים.</p>
 <p>ה-<strong>warm pools</strong> מחזיקים ליד הקבוצה instance-ים מאותחלים מראש במצב <em>Stopped</em> (משלמים רק על EBS ועל Elastic IP), <em>Hibernated</em> או <em>Running</em>. ככה scale out לוקח שניות עד עשרות שניות, במקום דקות של boot ו-user data. מצוין לאפליקציות שעולות 5 עד 10 דקות.</p>
@@ -1999,8 +1999,8 @@ aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \
       h: { en: "Instance refresh: rolling AMI updates", he: "Instance refresh: עדכון AMI בגלגול" },
       body: {
         en: `<p>Baking a new AMI (Packer, EC2 Image Builder) and bumping the launch template version doesn't touch running instances. <strong>Instance refresh</strong> replaces them in batches while keeping a floor of healthy capacity:</p>
-<pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \
-  --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \
+<pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \\
+  --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \\
   --preferences '{"MinHealthyPercentage":90,"MaxHealthyPercentage":110,
                   "InstanceWarmup":120,"SkipMatching":true,
                   "CheckpointPercentages":[10,50,100],"CheckpointDelay":600,
@@ -2015,8 +2015,8 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
 </ul>
 <p>Related knobs: <strong>max instance lifetime</strong> (e.g. 7 days) recycles instances continuously so nothing drifts or keeps an old kernel; <strong>termination policies</strong> decide who goes first on scale-in (default: balance AZs, then oldest launch template, then closest to the next billing hour).</p>`,
         he: `<p>כשאופים AMI חדש (Packer, EC2 Image Builder) ומעלים גרסה ל-launch template, ה-instance-ים שכבר רצים לא משתנים. <strong>Instance refresh</strong> מחליף אותם במנות, תוך שמירה על רצפה של קיבולת בריאה:</p>
-<pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \
-  --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \
+<pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \\
+  --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \\
   --preferences '{"MinHealthyPercentage":90,"MaxHealthyPercentage":110,
                   "InstanceWarmup":120,"SkipMatching":true,
                   "CheckpointPercentages":[10,50,100],"CheckpointDelay":600,
@@ -2082,7 +2082,7 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
                                  | set desired (min <= desired <= max)
                                  v
   launch template v8 ---> [ Auto Scaling group: web-asg ] <--- warm pool (Stopped)
-                          /            |             \
+                          /            |             \\
                      AZ-a            AZ-b            AZ-c
                    i-1  i-2        i-3  i-4        i-5  i-6
                           \            |             /
@@ -2301,8 +2301,8 @@ INFRA.lessons.push({
 <li><strong>SCP guardrails</strong>: deny <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code>, <code>securityhub:DisableSecurityHub</code> for everyone except the security role.</li>
 </ul>
 <pre># run in the management account (GuardDuty, Security Hub, Inspector, Macie: per Region)
-aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \
-  --is-organization-trail --is-multi-region-trail --enable-log-file-validation \
+aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \\
+  --is-organization-trail --is-multi-region-trail --enable-log-file-validation \\
   --kms-key-id arn:aws:kms:eu-central-1:444455556666:key/abcd-1234
 aws cloudtrail start-logging --name org-trail
 
@@ -2310,13 +2310,13 @@ aws guardduty  enable-organization-admin-account --admin-account-id 111122223333
 aws securityhub enable-organization-admin-account --admin-account-id 111122223333
 aws inspector2 enable-delegated-admin-account   --delegated-admin-account-id 111122223333
 aws macie2     enable-organization-admin-account --admin-account-id 111122223333
-aws organizations register-delegated-administrator --account-id 111122223333 \
+aws organizations register-delegated-administrator --account-id 111122223333 \\
   --service-principal access-analyzer.amazonaws.com
-aws organizations register-delegated-administrator --account-id 111122223333 \
+aws organizations register-delegated-administrator --account-id 111122223333 \\
   --service-principal config.amazonaws.com
 
 # then, from the security account: auto-enable every current and future member
-aws guardduty update-organization-configuration --detector-id &lt;id&gt; \
+aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
   --auto-enable-organization-members ALL</pre>
 <blockquote>💡 Real world: Control Tower sets up the org trail, Config and the Log Archive / Audit accounts for you; you still enable GuardDuty, Security Hub CSPM, Inspector and Macie with delegated admin, usually in Terraform, in every Region you use, and SCP-deny the rest of the Regions so nothing hides there.</blockquote>`,
         he: `<p>בקרות מגלות שוות משהו רק אם הן מכסות <strong>כל account וכל Region</strong>, כולל את זה שמפתח פתח בשבוע שעבר. התבנית של landing zone:</p>
@@ -2326,8 +2326,8 @@ aws guardduty update-organization-configuration --detector-id &lt;id&gt; \
 <li><strong>SCP guardrails</strong>: חוסמים את <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code> ו-<code>securityhub:DisableSecurityHub</code> לכולם חוץ מה-role של צוות האבטחה.</li>
 </ul>
 <pre># run in the management account (GuardDuty, Security Hub, Inspector, Macie: per Region)
-aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \
-  --is-organization-trail --is-multi-region-trail --enable-log-file-validation \
+aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \\
+  --is-organization-trail --is-multi-region-trail --enable-log-file-validation \\
   --kms-key-id arn:aws:kms:eu-central-1:444455556666:key/abcd-1234
 aws cloudtrail start-logging --name org-trail
 
@@ -2335,13 +2335,13 @@ aws guardduty  enable-organization-admin-account --admin-account-id 111122223333
 aws securityhub enable-organization-admin-account --admin-account-id 111122223333
 aws inspector2 enable-delegated-admin-account   --delegated-admin-account-id 111122223333
 aws macie2     enable-organization-admin-account --admin-account-id 111122223333
-aws organizations register-delegated-administrator --account-id 111122223333 \
+aws organizations register-delegated-administrator --account-id 111122223333 \\
   --service-principal access-analyzer.amazonaws.com
-aws organizations register-delegated-administrator --account-id 111122223333 \
+aws organizations register-delegated-administrator --account-id 111122223333 \\
   --service-principal config.amazonaws.com
 
 # then, from the security account: auto-enable every current and future member
-aws guardduty update-organization-configuration --detector-id &lt;id&gt; \
+aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
   --auto-enable-organization-members ALL</pre>
 <blockquote>💡 Real world: ה-Control Tower מקים בשבילך את ה-org trail, את Config ואת ה-accounts של Log Archive ו-Audit. את GuardDuty, את Security Hub CSPM, את Inspector ואת Macie אתה עדיין מפעיל עם delegated admin, בדרך כלל ב-Terraform, בכל Region שאתה משתמש בו, וחוסם ב-SCP את שאר ה-Regions כדי ששום דבר לא יסתתר שם.</blockquote>`
       }

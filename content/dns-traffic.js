@@ -232,7 +232,7 @@ $ dig @1.1.1.1 db.shop.example +short             # the internet's view
 (empty: NXDOMAIN - good, the DB name is not public)
 
 # DNS over HTTPS, no dig needed:
-$ curl -s -H 'accept: application/dns-json' \
+$ curl -s -H 'accept: application/dns-json' \\
   'https://cloudflare-dns.com/dns-query?name=shop.example&amp;type=A'</pre>
 <p><strong>DNSSEC in one paragraph</strong>: records are signed (RRSIG) with the zone key (DNSKEY), the parent holds a hash of that key (DS), so a validating resolver can prove the answer was not forged; dig shows <code>ad</code> in the flags when validation succeeded and SERVFAIL when it failed. It does not encrypt anything - DoT (port 853) and DoH (HTTPS) do. The operational rules (managed signing, DS removal before migration) live in the DNS Operations lesson.</p>
 <blockquote>💡 Real world: a developer on VPN says "dig gives the right IP but my service connects to the wrong one". <code>getent ahosts</code> shows a stale line in <code>/etc/hosts</code> from a test six months ago. dig was never going to see it.</blockquote>`,
@@ -251,7 +251,7 @@ $ dig @1.1.1.1 db.shop.example +short             # the internet's view
 (empty: NXDOMAIN - good, the DB name is not public)
 
 # DNS over HTTPS, no dig needed:
-$ curl -s -H 'accept: application/dns-json' \
+$ curl -s -H 'accept: application/dns-json' \\
   'https://cloudflare-dns.com/dns-query?name=shop.example&amp;type=A'</pre>
 <p><strong>DNSSEC בפסקה אחת</strong>: הרשומות חתומות (RRSIG) במפתח של ה-zone (DNSKEY), ה-parent מחזיק hash של המפתח (DS), וכך resolver שמאמת יכול להוכיח שהתשובה לא זויפה. ב-dig רואים <code>ad</code> ב-flags כשהאימות הצליח, ו-SERVFAIL כשהוא נכשל. זה לא מצפין כלום - את זה עושים DoT (port 853) ו-DoH (HTTPS). הכללים התפעוליים (חתימה מנוהלת, הסרת DS לפני מיגרציה) נמצאים בשיעור DNS Operations.</p>
 <blockquote>💡 מהשטח: מפתח שמחובר ל-VPN אומר "dig נותן את ה-IP הנכון אבל השירות שלי מתחבר ל-IP אחר". <code>getent ahosts</code> מראה שורה ישנה ב-<code>/etc/hosts</code> מבדיקה של לפני חצי שנה. dig אף פעם לא היה רואה אותה.</blockquote>`
@@ -469,13 +469,13 @@ aws route53 change-resource-record-sets --hosted-zone-id Z0123 --change-batch '{
 <tr><td>Subnet</td><td>Maps resolver IP ranges to endpoints</td><td>Define a fallback endpoint or get NODATA</td></tr>
 </table>
 <p>Combine methods with <strong>nested profiles</strong> (e.g. Performance at the top, Priority inside each region). Monitoring settings are per profile: probe every 30 s or 10 s, tolerated failures 0-9 (default 3), timeout 5-10 s; Azure's own example (30 s interval, 3 tolerated failures, TTL 30 s) marks an endpoint Degraded on the 4th consecutive failure. If <strong>all</strong> endpoints are Degraded, Traffic Manager answers as if they were all online. HTTPS probes check that a certificate is present, not that it is valid, and a 301/302 counts as a failure unless you add it to the expected status ranges.</p>
-<pre>az network traffic-manager profile create -g rg-edge -n shop-tm \
-  --routing-method Priority --unique-dns-name shop-tm --ttl 30 \
-  --protocol HTTPS --port 443 --path /healthz/region \
+<pre>az network traffic-manager profile create -g rg-edge -n shop-tm \\
+  --routing-method Priority --unique-dns-name shop-tm --ttl 30 \\
+  --protocol HTTPS --port 443 --path /healthz/region \\
   --interval 10 --timeout 9 --max-failures 2
-az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
+az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \\
   -n weu --type externalEndpoints --target shop-weu.example.net --priority 1
-az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
+az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \\
   -n neu --type externalEndpoints --target shop-neu.example.net --priority 2</pre>
 <p><strong>Choose Front Door</strong> for public HTTP(S) apps that want failover in seconds, WAF, caching and one anycast entry point. <strong>Choose Traffic Manager</strong> for non-HTTP endpoints, for steering between Front Door and something else, or as a cheap outer layer.</p>`,
 `<p>השורה התחתונה: Azure נותן לך את שני המודלים כמוצרים נפרדים, וצוותים מתבלבלים ביניהם. <strong>Traffic Manager</strong> הוא DNS נקי; <strong>Front Door</strong> הוא reverse proxy של anycast שמסיים TLS ומעביר כל בקשה.</p>
@@ -490,13 +490,13 @@ az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
 <tr><td>Subnet</td><td>ממפה טווחי IP של resolvers ל-endpoints</td><td>להגדיר endpoint של fallback, אחרת NODATA</td></tr>
 </table>
 <p>משלבים שיטות עם <strong>nested profiles</strong> (למשל Performance למעלה ו-Priority בתוך כל region). הגדרות ה-monitoring הן לכל profile: בדיקה כל 30 או 10 שניות, tolerated failures בין 0 ל-9 (ברירת מחדל 3), timeout של 5-10 שניות. בדוגמה של Azure עצמה (מרווח 30 שניות, 3 כשלונות נסבלים, TTL של 30 שניות) ה-endpoint מסומן Degraded בכשלון הרביעי ברצף. אם <strong>כל</strong> ה-endpoints במצב Degraded, Traffic Manager עונה כאילו כולם online. בדיקות HTTPS בודקות שיש תעודה, לא שהיא תקפה, ו-301/302 נחשבים כשלון אלא אם הוספת אותם לטווחי ה-status הצפויים.</p>
-<pre>az network traffic-manager profile create -g rg-edge -n shop-tm \
-  --routing-method Priority --unique-dns-name shop-tm --ttl 30 \
-  --protocol HTTPS --port 443 --path /healthz/region \
+<pre>az network traffic-manager profile create -g rg-edge -n shop-tm \\
+  --routing-method Priority --unique-dns-name shop-tm --ttl 30 \\
+  --protocol HTTPS --port 443 --path /healthz/region \\
   --interval 10 --timeout 9 --max-failures 2
-az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
+az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \\
   -n weu --type externalEndpoints --target shop-weu.example.net --priority 1
-az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
+az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \\
   -n neu --type externalEndpoints --target shop-neu.example.net --priority 2</pre>
 <p><strong>תבחר ב-Front Door</strong> לאפליקציות HTTP(S) ציבוריות שרוצות failover בשניות, WAF, caching ונקודת כניסה אחת של anycast. <strong>תבחר ב-Traffic Manager</strong> ל-endpoints שהם לא HTTP, לניתוב בין Front Door למשהו אחר, או כשכבה חיצונית זולה.</p>`
         )
@@ -512,12 +512,12 @@ az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
 <li><strong>Failover (primary-backup)</strong>: an active set and a backup set, plus a <strong>trickle ratio</strong> (0-1, typically 0.1) that sends a slice of traffic to the backup all the time so you know it works. Setting it to 1 is a manual full failover.</li>
 </ul>
 <p>Health checks: internal load balancers are checked in <em>private</em> zones; public IP endpoints are checked in <em>public</em> zones over TCP, HTTP or HTTPS. If every bucket is unhealthy, Cloud DNS treats all endpoints as healthy (fail open).</p>
-<pre>gcloud dns record-sets create api.shop.example. --zone=shop-public --type=A --ttl=30 \
-  --routing-policy-type=FAILOVER \
-  --routing-policy-primary-data=203.0.113.10 \
-  --routing-policy-backup-data-type=GEO \
-  --routing-policy-backup-data="europe-west1=198.51.100.20" \
-  --backup-data-trickle-ratio=0.1 \
+<pre>gcloud dns record-sets create api.shop.example. --zone=shop-public --type=A --ttl=30 \\
+  --routing-policy-type=FAILOVER \\
+  --routing-policy-primary-data=203.0.113.10 \\
+  --routing-policy-backup-data-type=GEO \\
+  --routing-policy-backup-data="europe-west1=198.51.100.20" \\
+  --backup-data-trickle-ratio=0.1 \\
   --health-check=api-public-hc</pre>
 <p>(Flags for external health-checked endpoints have changed over releases; run <code>gcloud dns record-sets create --help</code> on your SDK version.) Compare with the global LB: there, the backends are regional instance groups or NEGs behind one IP, failover takes seconds, and capacity-based spillover (RATE or UTILIZATION balancing) moves load <em>before</em> a region fails - something no DNS policy can do.</p>
 <blockquote>💡 Real world: a common GCP shape is global external Application LB for the web and API, plus a Cloud DNS failover policy for the MQTT or SMTP endpoints that the LB cannot carry.</blockquote>`,
@@ -529,12 +529,12 @@ az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
 <li><strong>Failover (primary-backup)</strong>: קבוצה פעילה וקבוצת גיבוי, ועוד <strong>trickle ratio</strong> (בין 0 ל-1, בדרך כלל 0.1) ששולח כל הזמן פרוסה מה-traffic לגיבוי כדי שתדע שהוא עובד. ערך 1 הוא failover ידני מלא.</li>
 </ul>
 <p>Health checks: load balancers פנימיים נבדקים ב-zones <em>פרטיים</em>; endpoints עם IP ציבורי נבדקים ב-zones <em>ציבוריים</em>, ב-TCP, HTTP או HTTPS. אם כל הקבוצות לא בריאות, Cloud DNS מתייחס לכל ה-endpoints כבריאים (fail open).</p>
-<pre>gcloud dns record-sets create api.shop.example. --zone=shop-public --type=A --ttl=30 \
-  --routing-policy-type=FAILOVER \
-  --routing-policy-primary-data=203.0.113.10 \
-  --routing-policy-backup-data-type=GEO \
-  --routing-policy-backup-data="europe-west1=198.51.100.20" \
-  --backup-data-trickle-ratio=0.1 \
+<pre>gcloud dns record-sets create api.shop.example. --zone=shop-public --type=A --ttl=30 \\
+  --routing-policy-type=FAILOVER \\
+  --routing-policy-primary-data=203.0.113.10 \\
+  --routing-policy-backup-data-type=GEO \\
+  --routing-policy-backup-data="europe-west1=198.51.100.20" \\
+  --backup-data-trickle-ratio=0.1 \\
   --health-check=api-public-hc</pre>
 <p>(ה-flags ל-endpoints חיצוניים עם health check השתנו בין גרסאות; תריץ <code>gcloud dns record-sets create --help</code> על גרסת ה-SDK שלך.) לעומת זאת ב-LB הגלובלי, ה-backends הם instance groups או NEGs אזוריים מאחורי IP אחד, ה-failover לוקח שניות, ו-spillover לפי קיבולת (balancing לפי RATE או UTILIZATION) מעביר עומס <em>לפני</em> ש-region נופל - משהו שאף policy של DNS לא יודעת לעשות.</p>
 <blockquote>💡 מהשטח: צורה נפוצה ב-GCP היא global external Application LB ל-web ול-API, ועוד failover policy ב-Cloud DNS ל-endpoints של MQTT או SMTP שה-LB לא יכול לשאת.</blockquote>`
@@ -551,8 +551,8 @@ az network traffic-manager endpoint create -g rg-edge --profile-name shop-tm \
 </ul>
 <p><strong>IBM NS1 Connect</strong> builds each answer through a <em>filter chain</em>: e.g. Up (drop unhealthy) then Geotarget Country then Shed Load then Select First N. Its Pulsar feature steers by real-user latency measured from browsers, not by a static latency table. <strong>Akamai Global Traffic Management (GTM)</strong> maps users to "datacenters" by geography, performance or load feedback from your servers, with liveness tests from Akamai's network - common in enterprises already on Akamai's CDN.</p>
 <pre># Cloudflare API: a DNS-only load balancer with failover between two pools
-curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/load_balancers" \
-  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/load_balancers" \\
+  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \\
   --data '{"name":"api.shop.example","proxied":false,"ttl":30,
            "default_pools":["pool-aws-euw1","pool-gcp-euw1"],
            "fallback_pool":"pool-dc-tlv","steering_policy":"off"}'</pre>
@@ -565,8 +565,8 @@ curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/load_balancers" \
 </ul>
 <p><strong>IBM NS1 Connect</strong> בונה כל תשובה דרך <em>filter chain</em>: למשל Up (להוריד את הלא בריאים), אחריו Geotarget Country, אחריו Shed Load, ואחריו Select First N. הפיצ'ר Pulsar שלו מנתב לפי latency של משתמשים אמיתיים שנמדד מהדפדפנים, לא לפי טבלת latency סטטית. <strong>Akamai Global Traffic Management (GTM)</strong> ממפה משתמשים ל-"datacenters" לפי גאוגרפיה, ביצועים או load feedback מהשרתים שלך, עם liveness tests מהרשת של Akamai - נפוץ בארגונים שכבר משתמשים ב-CDN של Akamai.</p>
 <pre># Cloudflare API: a DNS-only load balancer with failover between two pools
-curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/load_balancers" \
-  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \
+curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE/load_balancers" \\
+  -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" \\
   --data '{"name":"api.shop.example","proxied":false,"ttl":30,
            "default_pools":["pool-aws-euw1","pool-gcp-euw1"],
            "fallback_pool":"pool-dc-tlv","steering_policy":"off"}'</pre>
@@ -884,7 +884,7 @@ done | tee dns-answers.log
 
 # 2. What a real client experiences (new connection each time)
 while true; do
-  curl -s -o /dev/null -w "$(date -u +%T) %{remote_ip} %{http_code} %{time_total}\n" \
+  curl -s -o /dev/null -w "$(date -u +%T) %{remote_ip} %{http_code} %{time_total}\n" \\
     --max-time 3 https://api.shop.example/healthz/region
   sleep 1
 done | tee client.log
@@ -910,7 +910,7 @@ done | tee dns-answers.log
 
 # 2. What a real client experiences (new connection each time)
 while true; do
-  curl -s -o /dev/null -w "$(date -u +%T) %{remote_ip} %{http_code} %{time_total}\n" \
+  curl -s -o /dev/null -w "$(date -u +%T) %{remote_ip} %{http_code} %{time_total}\n" \\
     --max-time 3 https://api.shop.example/healthz/region
   sleep 1
 done | tee client.log

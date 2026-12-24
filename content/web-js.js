@@ -12,11 +12,17 @@ INFRA.lessons.push({
   order: 1,
   icon: "🟨",
   level: 1,
-  minutes: 16,
+  minutes: 19,
   title: { en: "JavaScript for Engineers: the 20% That Causes 80% of Bugs", he: "JavaScript למהנדסים: ה-20% שגורמים ל-80% מהבאגים" },
   tldr: {
     en: "JavaScript is small but sharp: use === and know where coercion still happens, never trust a number above 2^53, remember that closures capture variables (not values), that `this` is decided by the call site, that classes are prototypes in a suit, that ESM and CommonJS load differently, and that every promise needs someone who awaits or catches it.",
     he: "JavaScript שפה קטנה אבל חדה: משתמשים ב-=== ויודעים איפה coercion עדיין קורה, לא סומכים על מספר מעל 2^53, זוכרים ש-closure תופס משתנים ולא ערכים, ש-this נקבע לפי מי שקורא לפונקציה, ש-class זה prototype בחליפה, ש-ESM ו-CommonJS נטענים אחרת, ושלכל promise צריך מישהו שיעשה לו await או catch."
+  },
+  intro: {
+    en: `<p>Support sends you a strange case. For most customers the order page works. For a few, it says "order not found", and the order is right there in the database. You compare the ID in the database with the ID in the browser: they are the same, except for the last three digits. Nobody changed them, and there is no error anywhere.</p>
+<p>JavaScript changed them, and it followed its own rules exactly. The language is small, but it has a handful of rules that surprise almost everyone who comes from another language. In this lesson we'll go through the five that cause most of the bugs, and begin with the one that broke those orders.</p>`,
+    he: `<p>התמיכה שולחת לך מקרה מוזר. אצל רוב הלקוחות עמוד ההזמנה עובד. אצל כמה מהם כתוב "ההזמנה לא נמצאה", והיא נמצאת שם, ב-database. אתה משווה בין המזהה ב-database לבין המזהה בדפדפן: הם זהים, חוץ משלוש הספרות האחרונות. אף אחד לא שינה אותן, ואין שום שגיאה.</p>
+<p>JavaScript שינתה אותן, ולפי הכללים שלה היא פעלה בדיוק כמו שצריך. השפה קטנה, אבל יש בה כמה כללים שמפתיעים כמעט כל מי שמגיע משפה אחרת. בשיעור הזה נעבור על החמישה שגורמים לרוב הבאגים, ונתחיל בזה ששבר את ההזמנות.</p>`
   },
   analogy: {
     en: "JavaScript is a friendly city with a few unmarked one-way streets. Tourists (newcomers) drive happily until they hit the same five streets everyone hits: the coercion roundabout where '5' - 1 is 4 but '5' + 1 is '51', the closure alley where every car remembers the same parking spot, the `this` intersection where the sign changes depending on who's driving, the module bridge with two different toll systems, and the promise tunnel where a crash makes no sound. Learn those five streets and the rest of the city is easy.",
@@ -24,9 +30,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Types and coercion: the number trap", he: "טיפוסים ו-coercion: מלכודת המספרים" },
+      h: { en: "The number that changed by itself", he: "המספר שהשתנה לבד" },
       body: {
-        en: `<p><strong>JavaScript has 8 types</strong>: 7 primitives (<code>undefined</code>, <code>null</code>, <code>boolean</code>, <code>number</code>, <code>bigint</code>, <code>string</code>, <code>symbol</code>) and <code>object</code> (arrays, functions, dates, maps are all objects). Primitives are copied by value; objects are passed by reference.</p>
+        en: `<p><strong>JavaScript has 8 types.</strong> Seven are primitives (<code>undefined</code>, <code>null</code>, <code>boolean</code>, <code>number</code>, <code>bigint</code>, <code>string</code>, <code>symbol</code>), and everything else is an <code>object</code>, including arrays, functions, dates and maps. A primitive is copied by value. With an object you pass around a reference, so two variables can point to the same one.</p>
+<p>The surprises begin when types meet. JavaScript prefers to convert a value over complaining, and this is called <strong>coercion</strong>. Try to guess each line before you read its comment:</p>
 <pre>typeof null            // "object"   (a 1995 bug kept forever)
 typeof []              // "object"   use Array.isArray(x)
 0.1 + 0.2              // 0.30000000000000004  (IEEE-754 double)
@@ -36,12 +43,15 @@ typeof []              // "object"   use Array.isArray(x)
 NaN === NaN            // false  use Number.isNaN(x)
 null ?? "default"      // "default"  (?? only for null/undefined)
 0 || "default"         // "default"  (|| also eats 0, "" and false!)</pre>
-<p>Rule of thumb: always <code>===</code>, use <code>??</code> for defaults, and convert explicitly with <code>Number(x)</code> / <code>String(x)</code> at the edge where data enters.</p>
-<p><strong>The production bug</strong>: every <code>number</code> is a 64-bit float, so integers are exact only up to <code>Number.MAX_SAFE_INTEGER</code> = 2^53 − 1 = 9,007,199,254,740,991. A Postgres <code>bigint</code> ID, a Twitter/Snowflake ID or a nanosecond timestamp beyond that silently loses its last digits in <code>JSON.parse</code>.</p>
+<p>Three habits cover almost all of this. Always compare with <code>===</code>. Use <code>??</code> for default values, because <code>||</code> also throws away a perfectly good 0. And convert explicitly, with <code>Number(x)</code> or <code>String(x)</code>, at the point where data enters the system.</p>
+<p>Now for our orders. There is only one ordinary number type, and every <code>number</code> is a 64-bit float. Whole numbers are exact only up to <code>Number.MAX_SAFE_INTEGER</code>, which is 2^53 − 1 = 9,007,199,254,740,991. A Postgres <code>bigint</code> ID, a Twitter/Snowflake ID or a timestamp in nanoseconds can be larger, and then <code>JSON.parse</code> rounds it:</p>
 <pre>JSON.parse('{"id": 1234567890123456789}').id
 // 1234567890123456800   &lt;- wrong ID, no error</pre>
-<blockquote>⚠️ Production tip: send 64-bit IDs as <strong>strings</strong> in JSON (that's why many large public APIs return both <code>id</code> and <code>id_str</code>). Use <code>BigInt</code> (<code>123n</code>) only for math; <code>JSON.stringify</code> throws on BigInt unless you convert it. Money: store integer cents, never floats.</blockquote>`,
-        he: `<p><strong>ב-JavaScript יש 8 טיפוסים</strong>: 7 פרימיטיביים (<code>undefined</code>, <code>null</code>, <code>boolean</code>, <code>number</code>, <code>bigint</code>, <code>string</code>, <code>symbol</code>) ועוד <code>object</code> (מערכים, פונקציות, תאריכים ו-Map הם כולם objects). פרימיטיבים מועתקים לפי ערך; objects מועברים לפי reference.</p>
+<p>The last digits are gone, and nothing warned us. This is exactly what happened to the customers with the newer, longer IDs.</p>
+<blockquote>⚠️ Production tip: send 64-bit IDs as <strong>strings</strong> in JSON (that's why many large public APIs return both <code>id</code> and <code>id_str</code>). Use <code>BigInt</code> (<code>123n</code>) only for math; <code>JSON.stringify</code> throws on BigInt unless you convert it. Money: store integer cents, never floats.</blockquote>
+<p>So values can surprise us. The next surprise is about variables, and about how long they live.</p>`,
+        he: `<p><strong>ב-JavaScript יש 8 טיפוסים.</strong> שבעה מהם פרימיטיביים (<code>undefined</code>, <code>null</code>, <code>boolean</code>, <code>number</code>, <code>bigint</code>, <code>string</code>, <code>symbol</code>), וכל השאר הוא <code>object</code>, כולל מערכים, פונקציות, תאריכים ו-Map. פרימיטיבי מועתק לפי ערך. עם object מעבירים reference, ולכן שני משתנים יכולים להצביע על אותו אחד.</p>
+<p>ההפתעות מתחילות כשטיפוסים נפגשים. JavaScript מעדיפה להמיר ערך מאשר להתלונן, ולזה קוראים <strong>coercion</strong>. נסה לנחש כל שורה לפני שאתה קורא את ההערה שלה:</p>
 <pre>typeof null            // "object"   (a 1995 bug kept forever)
 typeof []              // "object"   use Array.isArray(x)
 0.1 + 0.2              // 0.30000000000000004  (IEEE-754 double)
@@ -51,46 +61,56 @@ typeof []              // "object"   use Array.isArray(x)
 NaN === NaN            // false  use Number.isNaN(x)
 null ?? "default"      // "default"  (?? only for null/undefined)
 0 || "default"         // "default"  (|| also eats 0, "" and false!)</pre>
-<p>כלל אצבע: תמיד <code>===</code>, משתמשים ב-<code>??</code> לערכי ברירת מחדל, וממירים במפורש עם <code>Number(x)</code> או <code>String(x)</code> בנקודה שבה המידע נכנס למערכת.</p>
-<p><strong>הבאג של פרודקשן</strong>: כל <code>number</code> הוא float של 64 ביט, ולכן מספר שלם מדויק רק עד <code>Number.MAX_SAFE_INTEGER</code>, כלומר 2^53 − 1 = 9,007,199,254,740,991. מזהה <code>bigint</code> מ-Postgres, מזהה Snowflake או timestamp בננו-שניות שעוברים את הגבול הזה מאבדים בשקט את הספרות האחרונות ב-<code>JSON.parse</code>.</p>
+<p>שלושה הרגלים מכסים כמעט את הכול. משווים תמיד עם <code>===</code>. לערכי ברירת מחדל משתמשים ב-<code>??</code>, כי <code>||</code> זורק גם 0 תקין לגמרי. וממירים במפורש, עם <code>Number(x)</code> או <code>String(x)</code>, בנקודה שבה המידע נכנס למערכת.</p>
+<p>ועכשיו להזמנות שלנו. יש רק טיפוס מספרי רגיל אחד, וכל <code>number</code> הוא float של 64 ביט. מספרים שלמים מדויקים רק עד <code>Number.MAX_SAFE_INTEGER</code>, שהוא 2^53 − 1 = 9,007,199,254,740,991. מזהה <code>bigint</code> מ-Postgres, מזהה Snowflake או timestamp בננו-שניות יכולים להיות גדולים יותר, ואז <code>JSON.parse</code> מעגל אותם:</p>
 <pre>JSON.parse('{"id": 1234567890123456789}').id
 // 1234567890123456800   &lt;- wrong ID, no error</pre>
-<blockquote>⚠️ טיפ לפרודקשן: שלח מזהים של 64 ביט כ-<strong>מחרוזות</strong> ב-JSON (בגלל זה הרבה APIs ציבוריים גדולים מחזירים גם <code>id</code> וגם <code>id_str</code>). <code>BigInt</code> (<code>123n</code>) רק לחישובים; <code>JSON.stringify</code> זורק שגיאה על BigInt אם לא המרת אותו. כסף: שומרים אגורות כמספר שלם, אף פעם לא float.</blockquote>`
+<p>הספרות האחרונות נעלמו, ושום דבר לא הזהיר אותנו. זה בדיוק מה שקרה ללקוחות עם המזהים החדשים והארוכים יותר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: שלח מזהים של 64 ביט כ-<strong>מחרוזות</strong> ב-JSON (בגלל זה הרבה APIs ציבוריים גדולים מחזירים גם <code>id</code> וגם <code>id_str</code>). <code>BigInt</code> (<code>123n</code>) רק לחישובים; <code>JSON.stringify</code> זורק שגיאה על BigInt אם לא המרת אותו. כסף: שומרים אגורות כמספר שלם, אף פעם לא float.</blockquote>
+<p>אז ערכים יכולים להפתיע. ההפתעה הבאה קשורה למשתנים, ולכמה זמן הם חיים.</p>`
       }
     },
     {
-      h: { en: "Scope and closures: functions remember variables", he: "Scope ו-closures: פונקציות זוכרות משתנים" },
+      h: { en: "Functions that remember", he: "פונקציות שזוכרות" },
       body: {
-        en: `<p>A <strong>closure</strong> is a function plus the variables around it when it was created. It keeps them alive as long as the function is reachable. That's how private state, callbacks and React hooks work, and also how memory leaks happen.</p>
+        en: `<p>In JavaScript, a function can keep using the variables that were around it when it was created, even after the outer function has returned. A function together with those variables is called a <strong>closure</strong>. Here is a counter that hides its number:</p>
 <pre>function counter() {
   let n = 0;                 // private: nobody outside can touch it
   return () =&gt; ++n;
 }
 const next = counter();
 next(); next();              // 2</pre>
-<p><strong><code>var</code> vs <code>let</code>/<code>const</code></strong>: <code>var</code> is function-scoped and hoisted as <code>undefined</code>; <code>let</code>/<code>const</code> are block-scoped and live in the "temporal dead zone" until their line runs (accessing them earlier throws <code>ReferenceError</code>). The classic bug:</p>
+<p><code>counter()</code> finished long ago, but <code>n</code> is still alive because <code>next</code> needs it, and no other code can touch it. Callbacks and React hooks are built on this.</p>
+<p>Notice what the closure remembers: the <em>variable</em>, not a copy of its value. That explains the most famous bug in the language. The two loops below look the same and print different things:</p>
 <pre>for (var i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));  // 3 3 3  (one shared i)
 for (let i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));  // 0 1 2  (new i per iteration)</pre>
-<p><code>const</code> freezes the <em>binding</em>, not the value: <code>const a = []; a.push(1)</code> is fine. Use <code>Object.freeze</code> for shallow immutability.</p>
-<blockquote>💡 Real world: a closure that captures a big object (a whole HTTP response, a DOM tree) inside a long-lived callback (an event listener, a <code>setInterval</code>, a module-level cache) keeps that object in memory forever. In Node this shows up as heap growing by a few MB per hour until the Pod is OOMKilled; heap snapshots show "(closure)" retaining it. Remove listeners, clear intervals, and capture only the fields you need.</blockquote>`,
-        he: `<p><strong>Closure</strong> זו פונקציה יחד עם המשתנים שהיו סביבה כשהיא נוצרה. היא שומרת אותם בחיים כל עוד אפשר להגיע לפונקציה. ככה עובדים state פרטי, callbacks ו-hooks של React, וגם ככה נוצרות דליפות זיכרון.</p>
+<p><code>var</code> belongs to the whole function, so all three callbacks share one <code>i</code>, and by the time they run it is already 3. <code>let</code> belongs to the block, so each round of the loop gets its own <code>i</code>.</p>
+<p>There's another difference. A <code>var</code> exists from the top of the function with the value <code>undefined</code> (this is called hoisting). With <code>let</code> and <code>const</code>, touching the variable before its line has run throws a <code>ReferenceError</code>, and that stretch of code is known as the "temporal dead zone".</p>
+<p>And <code>const</code> protects the <em>name</em>, not the content. <code>const a = []; a.push(1)</code> is perfectly legal. If you want an object whose fields can't change, use <code>Object.freeze</code>, which works on the first level only.</p>
+<blockquote>💡 Real world: a closure that captures a big object (a whole HTTP response, a DOM tree) inside a long-lived callback (an event listener, a <code>setInterval</code>, a module-level cache) keeps that object in memory forever. In Node this shows up as heap growing by a few MB per hour until the Pod is OOMKilled; heap snapshots show "(closure)" retaining it. Remove listeners, clear intervals, and capture only the fields you need.</blockquote>
+<p>Variables stay with the function, then. There is one special name that doesn't, and it's the next trap.</p>`,
+        he: `<p>ב-JavaScript, פונקציה יכולה להמשיך להשתמש במשתנים שהיו סביבה כשהיא נוצרה, גם אחרי שהפונקציה החיצונית כבר חזרה. לפונקציה יחד עם המשתנים האלה קוראים <strong>closure</strong>. הנה מונה שמסתיר את המספר שלו:</p>
 <pre>function counter() {
   let n = 0;                 // private: nobody outside can touch it
   return () =&gt; ++n;
 }
 const next = counter();
 next(); next();              // 2</pre>
-<p><strong><code>var</code> מול <code>let</code>/<code>const</code></strong>: <code>var</code> הוא ברמת הפונקציה ועובר hoisting כ-<code>undefined</code>; <code>let</code> ו-<code>const</code> הם ברמת הבלוק ונמצאים ב-"temporal dead zone" עד שהשורה שלהם רצה (גישה מוקדמת זורקת <code>ReferenceError</code>). הבאג הקלאסי:</p>
+<p>הפונקציה <code>counter()</code> הסתיימה מזמן, אבל <code>n</code> עדיין חי כי <code>next</code> צריך אותו, ואף קוד אחר לא יכול לגעת בו. state פרטי, callbacks ו-hooks של React בנויים כולם על זה.</p>
+<p>שים לב מה ה-closure זוכר: את <em>המשתנה</em>, לא עותק של הערך שלו. זה מסביר את הבאג המפורסם ביותר בשפה. שתי הלולאות כאן נראות אותו דבר ומדפיסות דברים שונים:</p>
 <pre>for (var i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));  // 3 3 3  (one shared i)
 for (let i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));  // 0 1 2  (new i per iteration)</pre>
-<p><code>const</code> מקבע את ה-binding, לא את הערך: <code>const a = []; a.push(1)</code> עובד בלי בעיה. ל-immutability רדוד משתמשים ב-<code>Object.freeze</code>.</p>
-<blockquote>💡 מהשטח: closure שתופס object גדול (תשובת HTTP שלמה, עץ DOM) בתוך callback שחי הרבה זמן (event listener, <code>setInterval</code>, cache ברמת המודול) מחזיק את ה-object הזה בזיכרון לנצח. ב-Node זה נראה כמו heap שגדל בכמה MB בשעה עד שה-Pod מקבל OOMKill, וב-heap snapshot רואים "(closure)" שמחזיק אותו. תסיר listeners, תנקה intervals, ותתפוס רק את השדות שאתה צריך.</blockquote>`
+<p>משתנה <code>var</code> שייך לכל הפונקציה, ולכן שלושת ה-callbacks חולקים <code>i</code> אחד, וכשהם רצים הוא כבר 3. משתנה <code>let</code> שייך לבלוק, ולכן כל סיבוב של הלולאה מקבל <code>i</code> משלו.</p>
+<p>יש עוד הבדל. משתנה <code>var</code> קיים מתחילת הפונקציה עם הערך <code>undefined</code> (לזה קוראים hoisting). עם <code>let</code> ו-<code>const</code>, נגיעה במשתנה לפני שהשורה שלו רצה זורקת <code>ReferenceError</code>, ולקטע הקוד הזה קוראים "temporal dead zone".</p>
+<p>ו-<code>const</code> מגן על <em>השם</em>, לא על התוכן. הקוד <code>const a = []; a.push(1)</code> חוקי לגמרי. אם אתה רוצה object שאי אפשר לשנות את השדות שלו, השתמש ב-<code>Object.freeze</code>, שעובד רק על הרמה הראשונה.</p>
+<blockquote>💡 מהשטח: closure שתופס object גדול (תשובת HTTP שלמה, עץ DOM) בתוך callback שחי הרבה זמן (event listener, <code>setInterval</code>, cache ברמת המודול) מחזיק את ה-object הזה בזיכרון לנצח. ב-Node זה נראה כמו heap שגדל בכמה MB בשעה עד שה-Pod מקבל OOMKill, וב-heap snapshot רואים "(closure)" שמחזיק אותו. תסיר listeners, תנקה intervals, ותתפוס רק את השדות שאתה צריך.</blockquote>
+<p>אז המשתנים נשארים עם הפונקציה. יש שם אחד מיוחד שלא נשאר, והוא המלכודת הבאה.</p>`
       }
     },
     {
-      h: { en: "this, prototypes and classes", he: "this, prototypes ו-classes" },
+      h: { en: "this: it depends on who is calling", he: "המילה this: תלוי מי קורא" },
       body: {
-        en: `<p><strong><code>this</code> is decided by how a function is called, not where it's written.</strong> <code>obj.method()</code> sets <code>this = obj</code>; a bare call <code>fn()</code> gives <code>undefined</code> in strict mode (modules and classes are always strict). Arrow functions have no own <code>this</code>; they use the one from the surrounding code.</p>
+        en: `<p>In most languages, <code>this</code> inside a method is always the object. <strong>In JavaScript it is decided by the way the function is called, not by where it is written.</strong> With <code>obj.method()</code>, <code>this</code> is <code>obj</code>. If you call the same function on its own, as <code>fn()</code>, <code>this</code> is <code>undefined</code> in strict mode, and modules and classes are always strict. Watch a method lose its object:</p>
 <pre>class Api {
   base = "https://api.shop.com";
   get(path) { return fetch(this.base + path); }
@@ -101,13 +121,16 @@ g("/x");                         // TypeError: Cannot read properties of undefin
 setTimeout(api.get, 0, "/x");    // same bug: the method lost its object
 setTimeout(() =&gt; api.get("/x")); // OK
 const bound = api.get.bind(api); // OK</pre>
-<p><strong>Prototypes</strong>: every object has a hidden link (<code>[[Prototype]]</code>) to another object. Reading <code>o.x</code> walks the chain until it finds <code>x</code> or reaches <code>null</code>. <code>class</code> is syntax over that: methods live once on <code>Api.prototype</code>, fields live on each instance.</p>
+<p>The variable <code>g</code> holds the function without the object, so <code>this.base</code> fails. <code>setTimeout(api.get, ...)</code> loses the object in the same way, except that there <code>this</code> is the environment's own object (<code>window</code> in a browser), so instead of an error you quietly get a request to "undefined/x". The fix is to keep the call attached to the object: wrap it in an arrow function, or <code>bind</code> it. Arrow functions work because they have no <code>this</code> of their own and use the one from the code around them.</p>
+<p>Where does the method itself live? Every object has a hidden link, <code>[[Prototype]]</code>, to another object. When you read <code>o.x</code>, JavaScript looks in the object, then in its <strong>prototype</strong>, and so on along the chain until it finds <code>x</code> or reaches <code>null</code>. A <code>class</code> is a nicer way to write this: methods are stored once, on <code>Api.prototype</code>, and fields are stored on every instance:</p>
 <pre>Object.getPrototypeOf(api) === Api.prototype   // true
 Object.hasOwn(api, "base")                     // true  (instance field)
 Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
-<p>Use <code>#private</code> fields for real privacy (enforced by the engine, unlike TypeScript's <code>private</code>, which disappears after compilation). Never write to <code>Object.prototype</code>: <strong>prototype pollution</strong> (a merge of user JSON containing <code>"__proto__"</code>) can add properties to every object in the process and has led to real RCE bugs in Node libraries.</p>
-<blockquote>⚠️ Production tip: when you merge user input into objects, use <code>Object.create(null)</code> or a <code>Map</code>, reject <code>__proto__</code>/<code>constructor</code> keys, and validate with a schema (zod) first.</blockquote>`,
-        he: `<p><strong><code>this</code> נקבע לפי איך שקוראים לפונקציה, לא לפי איפה שהיא כתובה.</strong> <code>obj.method()</code> קובע ש-<code>this</code> הוא <code>obj</code>; קריאה "חשופה" כמו <code>fn()</code> נותנת <code>undefined</code> ב-strict mode (מודולים ו-classes תמיד strict). ל-arrow function אין <code>this</code> משלה; היא משתמשת בזה של הקוד שמסביב.</p>
+<p>So <code>base</code> belongs to the instance, and <code>get</code> was found one step up the chain.</p>
+<p>For real privacy, use <code>#private</code> fields, which the engine enforces. TypeScript's <code>private</code> disappears after compilation. And never write to <code>Object.prototype</code>. If user JSON containing <code>"__proto__"</code> is merged carelessly, it can add properties to every object in the process. This is called <strong>prototype pollution</strong>, and it has led to real RCE bugs in Node libraries.</p>
+<blockquote>⚠️ Production tip: when you merge user input into objects, use <code>Object.create(null)</code> or a <code>Map</code>, reject <code>__proto__</code>/<code>constructor</code> keys, and validate with a schema (zod) first.</blockquote>
+<p>Classes usually live in files, and files need to import one another. JavaScript has two ways to do that, for historical reasons.</p>`,
+        he: `<p>ברוב השפות, <code>this</code> בתוך מתודה הוא תמיד ה-object. <strong>ב-JavaScript הוא נקבע לפי איך שקוראים לפונקציה, ולא לפי איפה שהיא כתובה.</strong> בקריאה <code>obj.method()</code> ה-<code>this</code> הוא <code>obj</code>. אם קוראים לאותה פונקציה לבד, כמו <code>fn()</code>, ה-<code>this</code> הוא <code>undefined</code> ב-strict mode, ומודולים ו-classes הם תמיד strict. ראה איך מתודה מאבדת את ה-object שלה:</p>
 <pre>class Api {
   base = "https://api.shop.com";
   get(path) { return fetch(this.base + path); }
@@ -118,18 +141,22 @@ g("/x");                         // TypeError: Cannot read properties of undefin
 setTimeout(api.get, 0, "/x");    // same bug: the method lost its object
 setTimeout(() =&gt; api.get("/x")); // OK
 const bound = api.get.bind(api); // OK</pre>
-<p><strong>Prototypes</strong>: לכל object יש קישור נסתר (<code>[[Prototype]]</code>) ל-object אחר. קריאה של <code>o.x</code> הולכת לאורך השרשרת עד שהיא מוצאת את <code>x</code> או מגיעה ל-<code>null</code>. <code>class</code> הוא תחביר מעל המנגנון הזה: המתודות יושבות פעם אחת על <code>Api.prototype</code>, והשדות יושבים על כל instance.</p>
+<p>המשתנה <code>g</code> מחזיק את הפונקציה בלי ה-object, ולכן <code>this.base</code> נכשל. גם <code>setTimeout(api.get, ...)</code> מאבד את ה-object, אלא ששם ה-<code>this</code> הוא object של הסביבה (בדפדפן זה <code>window</code>), ולכן במקום שגיאה יוצאת בשקט בקשה אל "undefined/x". התיקון הוא לשמור את הקריאה מחוברת ל-object: עוטפים אותה ב-arrow function, או משתמשים ב-<code>bind</code>. עם arrow function זה עובד כי אין לה <code>this</code> משלה, והיא משתמשת בזה של הקוד שמסביב.</p>
+<p>ואיפה המתודה עצמה יושבת? לכל object יש קישור נסתר, <code>[[Prototype]]</code>, ל-object אחר. כשקוראים <code>o.x</code>, JavaScript מחפשת ב-object עצמו, אחר כך ב-<strong>prototype</strong> שלו, וכן הלאה לאורך השרשרת עד שהיא מוצאת את <code>x</code> או מגיעה ל-<code>null</code>. <code>class</code> הוא דרך נוחה יותר לכתוב את זה: המתודות נשמרות פעם אחת, על <code>Api.prototype</code>, והשדות נשמרים על כל instance:</p>
 <pre>Object.getPrototypeOf(api) === Api.prototype   // true
 Object.hasOwn(api, "base")                     // true  (instance field)
 Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
-<p>לפרטיות אמיתית משתמשים בשדות <code>#private</code> (המנוע אוכף אותם, בניגוד ל-<code>private</code> של TypeScript, שנעלם אחרי קומפילציה). לעולם אל תכתוב ל-<code>Object.prototype</code>: <strong>prototype pollution</strong> (מיזוג של JSON מהמשתמש שמכיל <code>"__proto__"</code>) יכול להוסיף properties לכל object בתהליך, וזה כבר הוביל לבאגי RCE אמיתיים בספריות Node.</p>
-<blockquote>⚠️ טיפ לפרודקשן: כשממזגים קלט של משתמש לתוך objects, תשתמש ב-<code>Object.create(null)</code> או ב-<code>Map</code>, תדחה מפתחות כמו <code>__proto__</code> ו-<code>constructor</code>, ותבדוק קודם מול schema (למשל zod).</blockquote>`
+<p>שתי השורות האחרונות מראות את זה: <code>base</code> שייך ל-instance, ואת <code>get</code> מצאו צעד אחד למעלה בשרשרת.</p>
+<p>לפרטיות אמיתית משתמשים בשדות <code>#private</code>, שהמנוע אוכף. ה-<code>private</code> של TypeScript נעלם אחרי הקומפילציה. ולעולם אל תכתוב ל-<code>Object.prototype</code>. אם ממזגים בלי זהירות JSON של משתמש שמכיל <code>"__proto__"</code>, אפשר להוסיף properties לכל object בתהליך. לזה קוראים <strong>prototype pollution</strong>, וזה כבר הוביל לבאגי RCE אמיתיים בספריות Node.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כשממזגים קלט של משתמש לתוך objects, תשתמש ב-<code>Object.create(null)</code> או ב-<code>Map</code>, תדחה מפתחות כמו <code>__proto__</code> ו-<code>constructor</code>, ותבדוק קודם מול schema (למשל zod).</blockquote>
+<p>classes יושבים בדרך כלל בקבצים, וקבצים צריכים לייבא זה את זה. ל-JavaScript יש שתי דרכים לעשות את זה, מסיבות היסטוריות.</p>`
       }
     },
     {
-      h: { en: "Modules: ESM vs CommonJS", he: "מודולים: ESM מול CommonJS" },
+      h: { en: "Two module systems in one language", he: "שתי מערכות מודולים בשפה אחת" },
       body: {
-        en: `<table>
+        en: `<p>For many years JavaScript had no modules, so Node adopted its own: <strong>CommonJS</strong>, with <code>require</code>. Later the language got official ones, <strong>ES Modules</strong>, with <code>import</code>. Both are still around, and you'll meet both in one project:</p>
+<table>
 <tr><th></th><th>ES Modules (ESM)</th><th>CommonJS (CJS)</th></tr>
 <tr><td>Syntax</td><td><code>import x from "./a.js"</code> / <code>export</code></td><td><code>const x = require("./a")</code> / <code>module.exports</code></td></tr>
 <tr><td>Loading</td><td>Static graph, parsed before running; async; top-level <code>await</code></td><td>Synchronous, runs when <code>require</code> is called</td></tr>
@@ -137,6 +164,8 @@ Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
 <tr><td>Tree shaking</td><td>Yes (imports are static)</td><td>Hard (<code>require</code> can be dynamic)</td></tr>
 <tr><td>Node picks it when</td><td><code>.mjs</code>, or <code>"type": "module"</code> in package.json</td><td><code>.cjs</code>, or no <code>"type"</code> field</td></tr>
 </table>
+<p>The row that matters most is "Loading". ESM imports are known before any code runs. That's why a bundler can remove what nobody imports (tree shaking), and why a module can use <code>await</code> at its top level. A <code>require</code> is an ordinary function call that can appear inside an <code>if</code>, so nobody knows the full picture in advance.</p>
+<p>A library that wants to serve both worlds declares two entry points:</p>
 <pre>// package.json of a modern library: one entry per world
 {
   "type": "module",
@@ -144,9 +173,11 @@ Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
     ".": { "import": "./dist/index.js", "require": "./dist/index.cjs" }
   }
 }</pre>
-<p>Modern Node (22.12+ and every current LTS) can <code>require()</code> a synchronous ES module, which ended most of the "ERR_REQUIRE_ESM" pain. An ES module that uses top-level <code>await</code> still can't be <code>require</code>d. ESM <code>import</code> paths need the file extension (<code>"./a.js"</code>), and <code>__dirname</code> becomes <code>import.meta.dirname</code>.</p>
-<blockquote>💡 Real world: the "dual package hazard": if a library ships both builds and your app loads one copy via <code>import</code> and another via <code>require</code>, you get two instances (two singletons, two caches, <code>instanceof</code> checks that fail). New code: ESM only, and let the bundler or Node handle the rest.</blockquote>`,
-        he: `<table>
+<p>Mixing them used to be painful, and the error <code>ERR_REQUIRE_ESM</code> was famous. Modern Node (22.12+ and every current LTS) can <code>require()</code> an ES module as long as it's synchronous. One that uses top-level <code>await</code> still can't be loaded this way. Two small things change when you move to ESM: import paths need the file extension (<code>"./a.js"</code>), and <code>__dirname</code> becomes <code>import.meta.dirname</code>.</p>
+<blockquote>💡 Real world: the "dual package hazard": if a library ships both builds and your app loads one copy via <code>import</code> and another via <code>require</code>, you get two instances (two singletons, two caches, <code>instanceof</code> checks that fail). New code: ESM only, and let the bundler or Node handle the rest.</blockquote>
+<p>One word appeared here again and again: <code>await</code>. It hides the last trap, and that's the quietest one.</p>`,
+        he: `<p>במשך שנים רבות לא היו ל-JavaScript מודולים, ולכן Node אימצה מערכת משלה: <strong>CommonJS</strong>, עם <code>require</code>. אחר כך השפה קיבלה מערכת רשמית, <strong>ES Modules</strong>, עם <code>import</code>. שתיהן עדיין איתנו, ותפגוש את שתיהן באותו פרויקט:</p>
+<table>
 <tr><th></th><th>ES Modules (ESM)</th><th>CommonJS (CJS)</th></tr>
 <tr><td>תחביר</td><td><code>import x from "./a.js"</code> / <code>export</code></td><td><code>const x = require("./a")</code> / <code>module.exports</code></td></tr>
 <tr><td>טעינה</td><td>גרף סטטי שמנותח לפני ההרצה; אסינכרוני; <code>await</code> ברמה העליונה</td><td>סינכרוני, רץ ברגע שקוראים ל-<code>require</code></td></tr>
@@ -154,6 +185,8 @@ Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
 <tr><td>Tree shaking</td><td>כן (ה-imports סטטיים)</td><td>קשה (<code>require</code> יכול להיות דינמי)</td></tr>
 <tr><td>מתי Node בוחר בו</td><td>קובץ <code>.mjs</code>, או <code>"type": "module"</code> ב-package.json</td><td>קובץ <code>.cjs</code>, או כשאין שדה <code>"type"</code></td></tr>
 </table>
+<p>השורה הכי חשובה היא "טעינה". את ה-imports של ESM מכירים לפני שקוד כלשהו רץ. בגלל זה bundler יכול להסיר מה שאף אחד לא מייבא (tree shaking), ובגלל זה מודול יכול להשתמש ב-<code>await</code> ברמה העליונה. <code>require</code> הוא קריאה רגילה לפונקציה, שיכולה להופיע גם בתוך <code>if</code>, ולכן אף אחד לא מכיר את התמונה המלאה מראש.</p>
+<p>ספרייה שרוצה לשרת את שני העולמות מצהירה על שתי נקודות כניסה:</p>
 <pre>// package.json of a modern library: one entry per world
 {
   "type": "module",
@@ -161,14 +194,15 @@ Object.hasOwn(api, "get")                      // false (on the prototype)</pre>
     ".": { "import": "./dist/index.js", "require": "./dist/index.cjs" }
   }
 }</pre>
-<p>Node מודרני (22.12 ומעלה, וכל גרסת LTS נוכחית) יודע לעשות <code>require()</code> למודול ES סינכרוני, וזה סגר את רוב הכאב של "ERR_REQUIRE_ESM". מודול ES שמשתמש ב-<code>await</code> ברמה העליונה עדיין לא נטען ב-<code>require</code>. נתיבי <code>import</code> ב-ESM צריכים סיומת קובץ (<code>"./a.js"</code>), ובמקום <code>__dirname</code> יש <code>import.meta.dirname</code>.</p>
-<blockquote>💡 מהשטח: "dual package hazard": אם ספרייה מגיעה בשתי גרסאות build והאפליקציה טוענת עותק אחד דרך <code>import</code> ועותק אחר דרך <code>require</code>, מקבלים שני instances (שני singletons, שני caches, בדיקות <code>instanceof</code> שנכשלות). בקוד חדש: רק ESM, ושה-bundler או Node יטפלו בשאר.</blockquote>`
+<p>פעם היה כואב לערבב ביניהן, והשגיאה <code>ERR_REQUIRE_ESM</code> הייתה מפורסמת. Node מודרני (22.12 ומעלה, וכל גרסת LTS נוכחית) יודע לעשות <code>require()</code> למודול ES כל עוד הוא סינכרוני. מודול שמשתמש ב-<code>await</code> ברמה העליונה עדיין לא נטען ככה. שני דברים קטנים משתנים כשעוברים ל-ESM: נתיבי import צריכים סיומת קובץ (<code>"./a.js"</code>), ובמקום <code>__dirname</code> יש <code>import.meta.dirname</code>.</p>
+<blockquote>💡 מהשטח: "dual package hazard": אם ספרייה מגיעה בשתי גרסאות build והאפליקציה טוענת עותק אחד דרך <code>import</code> ועותק אחר דרך <code>require</code>, מקבלים שני instances (שני singletons, שני caches, בדיקות <code>instanceof</code> שנכשלות). בקוד חדש: רק ESM, ושה-bundler או Node יטפלו בשאר.</blockquote>
+<p>מילה אחת הופיעה כאן שוב ושוב: <code>await</code>. היא מסתירה את המלכודת האחרונה, והיא השקטה מכולן.</p>`
       }
     },
     {
-      h: { en: "Promises, async/await and errors", he: "Promises, async/await ושגיאות" },
+      h: { en: "Somebody has to catch it", he: "מישהו צריך לתפוס את זה" },
       body: {
-        en: `<p>A <strong>Promise</strong> is a placeholder for a value that arrives later: pending, then fulfilled or rejected, exactly once. <code>async</code> functions always return a promise; <code>await</code> pauses only that function and frees the thread. The bugs are almost always about <em>who handles the failure</em>.</p>
+        en: `<p>A <strong>Promise</strong> stands for a value that will arrive later. It starts as pending, and then becomes fulfilled or rejected, exactly once. An <code>async</code> function always returns a promise, and <code>await</code> pauses only that function while the thread goes on to other work. The bugs here are nearly always about one question: <em>who handles the failure?</em> Here are the four you'll see most:</p>
 <pre>// 1. Sequential when it could be parallel (3 x 100 ms = 300 ms)
 const a = await getUser(); const b = await getCart(); const c = await getPrices();
 // parallel: ~100 ms
@@ -184,9 +218,11 @@ sendEmail(user);   // if it rejects: unhandledRejection, Node exits with code 1
 
 // 4. Timeouts: every outbound call needs one
 const res = await fetch(url, { signal: AbortSignal.timeout(2000) });</pre>
-<p><strong>Errors</strong>: throw <code>Error</code> objects, never strings (strings have no stack). Wrap with context instead of losing the original: <code>throw new Error("load cart failed", { cause: err })</code>. <code>Promise.all</code> fails fast on the first rejection; use <code>Promise.allSettled</code> when you want every result.</p>
-<blockquote>⚠️ Production tip: since Node 15 an unhandled promise rejection <strong>crashes the process</strong> by default (<code>--unhandled-rejections=throw</code>). That's a feature: a crash restarts a clean Pod, a swallowed error corrupts state quietly. Log it in <code>process.on("unhandledRejection")</code>, but let it exit. The deeper async traps (bounding concurrency, cancellation) are in the async/await lesson.</blockquote>`,
-        he: `<p><strong>Promise</strong> הוא שומר מקום לערך שיגיע אחר כך: pending, ואז fulfilled או rejected, פעם אחת בדיוק. פונקציה <code>async</code> תמיד מחזירה promise; <code>await</code> עוצר רק את הפונקציה הזו ומשחרר את ה-thread. הבאגים כמעט תמיד קשורים לשאלה <em>מי מטפל בכישלון</em>.</p>
+<p>The first one is only slow: three calls that don't depend on each other should start together. The second is worse, because <code>forEach</code> ignores the promises that it gets back. The code continues as if everything was saved, and errors have nobody to go to. In the third, the email is sent without an <code>await</code> or a <code>catch</code>, so a failure becomes an unhandled rejection. The fourth is a habit: every outgoing call gets a timeout.</p>
+<p>When something does fail, throw an <code>Error</code> object and not a string, because a string has no stack trace. Add context without losing the original error: <code>throw new Error("load cart failed", { cause: err })</code>. And choose the right combination: <code>Promise.all</code> fails on the first rejection, and <code>Promise.allSettled</code> waits and gives you every result.</p>
+<blockquote>⚠️ Production tip: since Node 15 an unhandled promise rejection <strong>crashes the process</strong> by default (<code>--unhandled-rejections=throw</code>). That's a feature: a crash restarts a clean Pod, a swallowed error corrupts state quietly. Log it in <code>process.on("unhandledRejection")</code>, but let it exit. The deeper async traps (bounding concurrency, cancellation) are in the async/await lesson.</blockquote>
+<p>Let's close the case we started with. The fix for those order IDs isn't in the browser: the API has to send them as strings, from day one. As for the rest, remember the six habits: <code>===</code>, big IDs as strings, closures keep variables, <code>this</code> belongs to the caller, ESM in new code, and always a <code>catch</code>. Next, go deeper into the last trap with <a href="#/lesson/pr-async-await">the async/await lesson</a>, or see what that one thread does all day in <a href="#/lesson/js-runtime-browser">how the browser runs JavaScript</a>.</p>`,
+        he: `<p><strong>Promise</strong> מייצג ערך שיגיע אחר כך. הוא מתחיל כ-pending, ואז הופך ל-fulfilled או ל-rejected, פעם אחת בדיוק. פונקציה <code>async</code> תמיד מחזירה promise, ו-<code>await</code> עוצר רק את הפונקציה הזו בזמן שה-thread ממשיך לעבודה אחרת. הבאגים כאן קשורים כמעט תמיד לשאלה אחת: <em>מי מטפל בכישלון?</em> אלה הארבעה שתפגוש הכי הרבה:</p>
 <pre>// 1. Sequential when it could be parallel (3 x 100 ms = 300 ms)
 const a = await getUser(); const b = await getCart(); const c = await getPrices();
 // parallel: ~100 ms
@@ -202,8 +238,10 @@ sendEmail(user);   // if it rejects: unhandledRejection, Node exits with code 1
 
 // 4. Timeouts: every outbound call needs one
 const res = await fetch(url, { signal: AbortSignal.timeout(2000) });</pre>
-<p><strong>שגיאות</strong>: זורקים objects מסוג <code>Error</code>, אף פעם לא מחרוזות (למחרוזת אין stack). עוטפים עם הקשר במקום לאבד את המקור: <code>throw new Error("load cart failed", { cause: err })</code>. <code>Promise.all</code> נכשל מיד בדחייה הראשונה; כשרוצים את כל התוצאות משתמשים ב-<code>Promise.allSettled</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: מאז Node 15, דחייה של promise שאף אחד לא טיפל בה <strong>מפילה את התהליך</strong> כברירת מחדל (<code>--unhandled-rejections=throw</code>). זה פיצ'ר: קריסה מעלה Pod נקי, ושגיאה שנבלעה משחיתה state בשקט. תרשום ללוג ב-<code>process.on("unhandledRejection")</code>, אבל תן לתהליך לצאת. המלכודות העמוקות יותר של async (הגבלת מקביליות, ביטול) נמצאות בשיעור על async/await.</blockquote>`
+<p>הראשון הוא רק איטי: שלוש קריאות שלא תלויות זו בזו צריכות להתחיל ביחד. השני גרוע יותר, כי <code>forEach</code> מתעלם מה-promises שהוא מקבל בחזרה. הקוד ממשיך כאילו הכול נשמר, ולשגיאות אין למי ללכת. בשלישי המייל נשלח בלי <code>await</code> ובלי <code>catch</code>, ולכן כישלון הופך ל-unhandled rejection. השורה הרביעית היא לא באג אלא הרגל: כל קריאה יוצאת מקבלת timeout.</p>
+<p>כשמשהו כן נכשל, זורקים object מסוג <code>Error</code> ולא מחרוזת, כי למחרוזת אין stack trace. מוסיפים הקשר בלי לאבד את השגיאה המקורית: <code>throw new Error("load cart failed", { cause: err })</code>. ובוחרים את השילוב הנכון: <code>Promise.all</code> נכשל בדחייה הראשונה, ו-<code>Promise.allSettled</code> מחכה ונותן לך את כל התוצאות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מאז Node 15, דחייה של promise שאף אחד לא טיפל בה <strong>מפילה את התהליך</strong> כברירת מחדל (<code>--unhandled-rejections=throw</code>). זה פיצ'ר: קריסה מעלה Pod נקי, ושגיאה שנבלעה משחיתה state בשקט. תרשום ללוג ב-<code>process.on("unhandledRejection")</code>, אבל תן לתהליך לצאת. המלכודות העמוקות יותר של async (הגבלת מקביליות, ביטול) נמצאות בשיעור על async/await.</blockquote>
+<p>בוא נסגור את המקרה שפתחנו בו. התיקון למזהי ההזמנות לא נמצא בדפדפן: ה-API צריך לשלוח אותם כמחרוזות, מהיום הראשון. ולגבי השאר, זכור את ששת ההרגלים: <code>===</code>, מזהים גדולים כמחרוזות, closure שומר משתנים, <code>this</code> שייך למי שקורא, ESM בקוד חדש, ותמיד <code>catch</code>. בהמשך אפשר להעמיק במלכודת האחרונה ב<a href="#/lesson/pr-async-await">שיעור על async/await</a>, או לראות מה ה-thread היחיד הזה עושה כל היום ב<a href="#/lesson/js-runtime-browser">שיעור על איך הדפדפן מריץ JavaScript</a>.</p>`
       }
     }
   ],
@@ -226,7 +264,7 @@ const res = await fetch(url, { signal: AbortSignal.timeout(2000) });</pre>
   interview: [
     {
       q: { en: "What does `this` refer to inside a method passed to setTimeout, and how do you fix it?", he: "על מה מצביע this בתוך מתודה שמועברת ל-setTimeout, ואיך מתקנים?" },
-      a: { en: "`this` is set by the call site. setTimeout calls the function bare, so in strict code (modules, classes) `this` is undefined and you get 'Cannot read properties of undefined'. Fixes: wrap in an arrow (`() => obj.m()`), bind (`obj.m.bind(obj)`), or define the method as a class-field arrow so it captures the instance.", he: "this נקבע לפי מי שקורא לפונקציה. setTimeout קורא לה בלי object, אז בקוד strict (מודולים, classes) ה-this הוא undefined ומקבלים 'Cannot read properties of undefined'. תיקונים: לעטוף ב-arrow (<code>() => obj.m()</code>), לעשות bind (<code>obj.m.bind(obj)</code>), או להגדיר את המתודה כשדה arrow ב-class כך שהיא תופסת את ה-instance." }
+      a: { en: "`this` is set by the call site. setTimeout calls the function without your object: in a browser `this` is `window`, and in Node it's the Timeout object. So `this.base` is quietly undefined. A bare call such as `fn()` in strict code (modules, classes) gives `this === undefined` and the error 'Cannot read properties of undefined'. Fixes: wrap in an arrow (`() => obj.m()`), bind (`obj.m.bind(obj)`), or define the method as a class-field arrow so it captures the instance.", he: "this נקבע לפי מי שקורא לפונקציה. setTimeout קורא לה בלי ה-object שלך: בדפדפן ה-this הוא <code>window</code>, וב-Node הוא ה-object של ה-Timeout. לכן <code>this.base</code> הוא undefined בשקט. קריאה חשופה כמו <code>fn()</code> בקוד strict (מודולים, classes) נותנת <code>this === undefined</code> ואת השגיאה 'Cannot read properties of undefined'. תיקונים: לעטוף ב-arrow (<code>() => obj.m()</code>), לעשות bind (<code>obj.m.bind(obj)</code>), או להגדיר את המתודה כשדה arrow ב-class כך שהיא תופסת את ה-instance." }
     },
     {
       q: { en: "Why would a service lose precision on user IDs, and how do you prevent it?", he: "למה שירות יאבד דיוק במזהי משתמשים, ואיך מונעים את זה?" },
@@ -295,11 +333,17 @@ INFRA.lessons.push({
   order: 2,
   icon: "🖥️",
   level: 2,
-  minutes: 17,
+  minutes: 20,
   title: { en: "How the Browser Runs JavaScript: Event Loop, Rendering and Core Web Vitals", he: "איך הדפדפן מריץ JavaScript: event loop, רינדור ו-Core Web Vitals" },
   tldr: {
     en: "Your JavaScript, style recalculation, layout and paint all share one main thread. At 60 Hz a frame has 16.7 ms; any task over 50 ms is a long task that delays the next click and hurts INP. Keep tasks short (yield, split, move CPU work to a Web Worker), animate only transform and opacity, and measure LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1 at p75 from real users.",
     he: "ה-JavaScript שלך, חישוב ה-style, ה-layout וה-paint חולקים כולם main thread אחד. ב-60 Hz יש לפריים 16.7 ms; כל task מעל 50 ms הוא long task שמעכב את הקליק הבא ופוגע ב-INP. תשמור על tasks קצרים (yield, פיצול, עבודת CPU ל-Web Worker), תעשה אנימציה רק ל-transform ול-opacity, ותמדוד LCP ≤ 2.5 s, INP ≤ 200 ms ו-CLS ≤ 0.1 ב-p75 ממשתמשים אמיתיים."
+  },
+  intro: {
+    en: `<p>The Lighthouse score is 98, and somebody has already posted it in the team channel. The same week, users write that the page "freezes" when they click the filter button. You try it on your laptop and it feels fine. You try it on an ordinary phone, and the button really does nothing for a second.</p>
+<p>Both reports are true. To see how, we need to know what the browser does between a click and the next picture on the screen. We'll start with the one worker who does everything, learn how to give him shorter jobs, and finish with the metrics that would have shown the problem before the users did.</p>`,
+    he: `<p>הציון ב-Lighthouse הוא 98, ומישהו כבר פרסם אותו בערוץ של הצוות. באותו שבוע משתמשים כותבים שהדף "קופא" כשהם לוחצים על כפתור הסינון. אתה מנסה בלפטופ שלך וזה מרגיש בסדר. אתה מנסה בטלפון רגיל, והכפתור באמת לא עושה כלום במשך שנייה.</p>
+<p>שני הדיווחים נכונים. כדי להבין איך, צריך לדעת מה הדפדפן עושה בין קליק לבין התמונה הבאה על המסך. נתחיל בעובד היחיד שעושה את הכול, נלמד לתת לו עבודות קצרות יותר, ונסיים במדדים שהיו מראים את הבעיה לפני המשתמשים.</p>`
   },
   analogy: {
     en: "The main thread is a one-person food truck. The same cook takes orders (input), cooks (your JavaScript), plates the dish (style and layout) and hands it out the window (paint). If he spends 400 ms slow-cooking one order, the queue at the window just stands there: nobody gets served and nobody can even place an order. A Web Worker is a second cook in a back kitchen: he can cook, but he can't touch the window; he passes plates through a hatch (postMessage).",
@@ -307,42 +351,46 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "One main thread: tasks, microtasks and frames", he: "Main thread אחד: tasks, microtasks ופריימים" },
+      h: { en: "One worker does everything", he: "עובד אחד עושה הכול" },
       body: {
-        en: `<p>The browser event loop, simplified, repeats:</p>
+        en: `<p>Your JavaScript, the handling of clicks and the drawing of the page share one thread, the <strong>main thread</strong>. The browser gives it work in a loop. In a simplified form, each round goes like this:</p>
 <ol>
-<li>Pick <strong>one task</strong> (a click handler, a timer, a network callback, a <code>postMessage</code>) and run it to completion.</li>
-<li>Drain <strong>all microtasks</strong> (promise reactions, code after <code>await</code>, <code>queueMicrotask</code>, MutationObserver).</li>
-<li>If it's time for a frame (~every 16.7 ms at 60 Hz, 8.3 ms at 120 Hz): run <code>requestAnimationFrame</code> callbacks, then <strong>style, layout, paint</strong>, and hand layers to the compositor.</li>
+<li>Take <strong>one task</strong>, such as a click handler, a timer, a network callback or a <code>postMessage</code>, and run it to the end.</li>
+<li>Run <strong>all the microtasks</strong> that are waiting: promise reactions, the code after an <code>await</code>, <code>queueMicrotask</code>, MutationObserver.</li>
+<li>If it's time for a new frame, run the <code>requestAnimationFrame</code> callbacks, calculate <strong>style, layout and paint</strong>, and hand the layers to the compositor. At 60 Hz that is about every 16.7 ms, and at 120 Hz every 8.3 ms.</li>
 </ol>
-<p>Rendering can only happen <em>between</em> tasks. While your code runs, the page is frozen: no paint, no input handling, no scroll on the main thread. That's the whole performance model in one sentence. (The ordering puzzle of nextTick vs promises vs timers, and how Node's libuv phases differ, is in the event-loop lesson.)</p>
+<p>The important word is <em>between</em>. The page can be drawn only between tasks. While your code runs there is no paint, no response to input and no scrolling on the main thread. That single sentence explains most performance problems, including this one:</p>
 <pre>button.onclick = () =&gt; {
   spinner.hidden = false;      // you expect the spinner to show...
   const r = heavySort(rows);   // ...but this takes 800 ms on the main thread
   render(r);
 };                             // the spinner is painted AFTER the sort: never seen</pre>
-<p>A microtask loop starves rendering just like a busy loop: a promise chain that keeps scheduling promises never lets the frame happen.</p>
-<blockquote>💡 Real world: a mid-range Android phone runs JavaScript 3 to 5 times slower than a developer's MacBook. A handler that takes 40 ms on your laptop is a 150 ms long task for a big slice of your users. Test with DevTools CPU throttling at 4x or 6x.</blockquote>`,
-        he: `<p>ה-event loop של הדפדפן, בפישוט, חוזר על זה:</p>
+<p>We asked to show a spinner, but the browser had no chance to draw it. By the time the task ended the work was done, and the user saw 800 ms of nothing.</p>
+<p>Promises don't help here. All the microtasks run before the frame, so a chain of promises that keeps adding promises blocks the page just as well as a long loop. (The exact order of nextTick, promises and timers, and how Node's libuv phases differ, is in <a href="#/lesson/pr-event-loop">the event loop lesson</a>.)</p>
+<blockquote>💡 Real world: a mid-range Android phone runs JavaScript 3 to 5 times slower than a developer's MacBook. A handler that takes 40 ms on your laptop is a 150 ms long task for a big slice of your users. Test with DevTools CPU throttling at 4x or 6x.</blockquote>
+<p>This is why the page felt fine on your laptop. Now let's look at step 3, because drawing costs time too.</p>`,
+        he: `<p>ה-JavaScript שלך, הטיפול בקליקים והציור של הדף חולקים thread אחד, ה-<strong>main thread</strong>. הדפדפן נותן לו עבודה בלולאה. בפישוט, כל סיבוב נראה כך:</p>
 <ol>
-<li>לוקח <strong>task אחד</strong> (handler של קליק, timer, callback של רשת, <code>postMessage</code>) ומריץ אותו עד הסוף.</li>
-<li>מרוקן את <strong>כל ה-microtasks</strong> (תגובות של promise, הקוד שאחרי <code>await</code>, <code>queueMicrotask</code>, MutationObserver).</li>
-<li>אם הגיע הזמן לפריים (בערך כל 16.7 ms ב-60 Hz, ו-8.3 ms ב-120 Hz): מריץ callbacks של <code>requestAnimationFrame</code>, אחר כך <strong>style, layout, paint</strong>, ומעביר את השכבות ל-compositor.</li>
+<li>לוקחים <strong>task אחד</strong>, כמו handler של קליק, timer, callback של רשת או <code>postMessage</code>, ומריצים אותו עד הסוף.</li>
+<li>מריצים את <strong>כל ה-microtasks</strong> שמחכים: תגובות של promise, הקוד שאחרי <code>await</code>, <code>queueMicrotask</code>, MutationObserver.</li>
+<li>אם הגיע הזמן לפריים חדש, מריצים את ה-callbacks של <code>requestAnimationFrame</code>, מחשבים <strong>style, layout ו-paint</strong>, ומעבירים את השכבות ל-compositor. ב-60 Hz זה קורה בערך כל 16.7 ms, וב-120 Hz כל 8.3 ms.</li>
 </ol>
-<p>רינדור יכול לקרות רק <em>בין</em> tasks. כל עוד הקוד שלך רץ, הדף קפוא: אין paint, אין טיפול ב-input, אין גלילה ב-main thread. זה כל מודל הביצועים במשפט אחד. (חידת הסדר של nextTick מול promises מול timers, ואיך השלבים של libuv ב-Node שונים, נמצאת בשיעור על ה-event loop.)</p>
+<p>המילה החשובה היא <em>בין</em>. אפשר לצייר את הדף רק בין tasks. בזמן שהקוד שלך רץ אין paint, אין תגובה ל-input ואין גלילה ב-main thread. המשפט הזה לבדו מסביר את רוב בעיות הביצועים, כולל זו:</p>
 <pre>button.onclick = () =&gt; {
   spinner.hidden = false;      // you expect the spinner to show...
   const r = heavySort(rows);   // ...but this takes 800 ms on the main thread
   render(r);
 };                             // the spinner is painted AFTER the sort: never seen</pre>
-<p>לולאה של microtasks מרעיבה את הרינדור בדיוק כמו busy loop: שרשרת promises שכל הזמן מתזמנת promises חדשים לא נותנת לפריים לקרות.</p>
-<blockquote>💡 מהשטח: טלפון Android בינוני מריץ JavaScript פי 3 עד 5 יותר לאט מ-MacBook של מפתח. handler שלוקח 40 ms על הלפטופ שלך הוא long task של 150 ms לחלק גדול מהמשתמשים. תבדוק עם CPU throttling של 4x או 6x ב-DevTools.</blockquote>`
+<p>ביקשנו להציג spinner, אבל לדפדפן לא הייתה הזדמנות לצייר אותו. כשה-task הסתיים העבודה כבר נגמרה, והמשתמש ראה 800 ms של כלום.</p>
+<p>גם promises לא עוזרים כאן. כל ה-microtasks רצים לפני הפריים, ולכן שרשרת promises שמוסיפה עוד ועוד promises חוסמת את הדף בדיוק כמו לולאה ארוכה. (הסדר המדויק של nextTick, promises ו-timers, ואיך השלבים של libuv ב-Node שונים, נמצא ב<a href="#/lesson/pr-event-loop">שיעור על event loop</a>.)</p>
+<blockquote>💡 מהשטח: טלפון Android בינוני מריץ JavaScript פי 3 עד 5 יותר לאט מ-MacBook של מפתח. handler שלוקח 40 ms על הלפטופ שלך הוא long task של 150 ms לחלק גדול מהמשתמשים. תבדוק עם CPU throttling של 4x או 6x ב-DevTools.</blockquote>
+<p>בגלל זה הדף הרגיש בסדר בלפטופ שלך. עכשיו נסתכל על צעד 3, כי גם ציור עולה זמן.</p>`
       }
     },
     {
-      h: { en: "The rendering pipeline: style, layout, paint, composite", he: "צינור הרינדור: style, layout, paint, composite" },
+      h: { en: "From HTML to pixels", he: "מ-HTML לפיקסלים" },
       body: {
-        en: `<p>From bytes to pixels: HTML is parsed into the <strong>DOM</strong>, CSS into the <strong>CSSOM</strong>; then for each frame:</p>
+        en: `<p>The browser turns HTML into a tree called the <strong>DOM</strong>, and CSS into a similar one called the <strong>CSSOM</strong>. From these two it builds each frame in four stages. The right-hand column is the useful one, because it tells you which change wakes up which stage:</p>
 <table>
 <tr><th>Stage</th><th>What it does</th><th>Triggered by changing</th></tr>
 <tr><td>Style</td><td>Which CSS rules apply to each element</td><td>classes, inline styles</td></tr>
@@ -350,16 +398,18 @@ INFRA.lessons.push({
 <tr><td>Paint</td><td>Fill pixels into layers (text, colors, shadows)</td><td>color, background, box-shadow</td></tr>
 <tr><td>Composite</td><td>GPU stacks the layers, on the compositor thread</td><td><code>transform</code>, <code>opacity</code> only</td></tr>
 </table>
-<p>Animating <code>transform</code>/<code>opacity</code> skips layout and paint and can stay smooth even when the main thread is busy. Animating <code>top</code> or <code>width</code> re-runs layout every frame.</p>
-<p><strong>Layout thrashing</strong>: reading geometry (<code>offsetHeight</code>, <code>getBoundingClientRect()</code>) right after writing styles forces a synchronous layout. In a loop it's N layouts instead of one:</p>
+<p>The stages run in order, so waking up an early one also pays for those after it. Animating <code>top</code> or <code>width</code> recalculates the layout in every frame. Animating <code>transform</code> or <code>opacity</code> skips layout and paint, and because the compositor has its own thread, it can stay smooth even while the main thread is busy.</p>
+<p>There is also a way to pay for layout many times in one frame without noticing. If you change a style and right after it ask for a size (<code>offsetHeight</code>, <code>getBoundingClientRect()</code>), the browser must calculate the layout immediately in order to answer. In a loop this is called <strong>layout thrashing</strong>:</p>
 <pre>// BAD: read-write-read-write, forced layout on every iteration
 for (const el of cards) el.style.height = el.parentNode.offsetHeight + "px";
 // GOOD: batch all reads, then all writes
 const hs = cards.map(el =&gt; el.parentNode.offsetHeight);
 cards.forEach((el, i) =&gt; { el.style.height = hs[i] + "px"; });</pre>
-<p><strong>Loading also blocks</strong>: CSS in <code>&lt;head&gt;</code> blocks first paint; a plain <code>&lt;script src&gt;</code> blocks HTML parsing. Use <code>defer</code> (run after parsing, in order) or <code>type="module"</code> (deferred by default); <code>async</code> only for independent scripts like analytics.</p>
-<blockquote>⚠️ Production tip: in the DevTools Performance panel, purple "Recalculate Style / Layout" blocks with a red corner and the warning "Forced reflow" point straight at thrashing code.</blockquote>`,
-        he: `<p>מ-bytes לפיקסלים: ה-HTML מנותח ל-<strong>DOM</strong>, ה-CSS ל-<strong>CSSOM</strong>; ואז בכל פריים:</p>
+<p>Both versions do the same thing. The first makes the browser calculate the layout once per card, and the second only once.</p>
+<p>Finally, loading can block drawing as well. CSS in the <code>&lt;head&gt;</code> holds back the first paint, and a plain <code>&lt;script src&gt;</code> stops the parsing of the HTML. Add <code>defer</code>, which runs scripts in order after parsing, or use <code>type="module"</code>, which is deferred by default. Keep <code>async</code> for independent scripts such as analytics.</p>
+<blockquote>⚠️ Production tip: in the DevTools Performance panel, purple "Recalculate Style / Layout" blocks with a red corner and the warning "Forced reflow" point straight at thrashing code.</blockquote>
+<p>Our filter button, though, has no fancy animation. It simply does too much work in one task.</p>`,
+        he: `<p>הדפדפן הופך HTML לעץ שנקרא <strong>DOM</strong>, ו-CSS לעץ דומה שנקרא <strong>CSSOM</strong>. משניהם הוא בונה כל פריים בארבעה שלבים. העמודה השלישית היא השימושית, כי היא אומרת איזה שינוי מעיר איזה שלב:</p>
 <table>
 <tr><th>שלב</th><th>מה הוא עושה</th><th>מה מפעיל אותו</th></tr>
 <tr><td>Style</td><td>אילו חוקי CSS חלים על כל אלמנט</td><td>classes, inline styles</td></tr>
@@ -367,23 +417,25 @@ cards.forEach((el, i) =&gt; { el.style.height = hs[i] + "px"; });</pre>
 <tr><td>Paint</td><td>מילוי פיקסלים בשכבות (טקסט, צבעים, צללים)</td><td>color, background, box-shadow</td></tr>
 <tr><td>Composite</td><td>ה-GPU מרכיב את השכבות, ב-compositor thread</td><td>רק <code>transform</code> ו-<code>opacity</code></td></tr>
 </table>
-<p>אנימציה של <code>transform</code> או <code>opacity</code> מדלגת על layout ועל paint, ויכולה להישאר חלקה גם כשה-main thread עמוס. אנימציה של <code>top</code> או <code>width</code> מריצה layout מחדש בכל פריים.</p>
-<p><strong>Layout thrashing</strong>: קריאה של גאומטריה (<code>offsetHeight</code>, <code>getBoundingClientRect()</code>) מיד אחרי כתיבת styles מכריחה layout סינכרוני. בלולאה זה N חישובי layout במקום אחד:</p>
+<p>השלבים רצים לפי הסדר, ולכן מי שמעיר שלב מוקדם משלם גם על אלה שאחריו. אנימציה של <code>top</code> או <code>width</code> מחשבת את ה-layout מחדש בכל פריים. אנימציה של <code>transform</code> או <code>opacity</code> מדלגת על layout ועל paint, ומכיוון של-compositor יש thread משלו, היא יכולה להישאר חלקה גם כשה-main thread עסוק.</p>
+<p>יש גם דרך לשלם על layout הרבה פעמים בפריים אחד בלי לשים לב. אם משנים style ומיד אחר כך שואלים על גודל (<code>offsetHeight</code>, <code>getBoundingClientRect()</code>), הדפדפן חייב לחשב את ה-layout מיד כדי לענות. כשזה קורה בלולאה קוראים לזה <strong>layout thrashing</strong>:</p>
 <pre>// BAD: read-write-read-write, forced layout on every iteration
 for (const el of cards) el.style.height = el.parentNode.offsetHeight + "px";
 // GOOD: batch all reads, then all writes
 const hs = cards.map(el =&gt; el.parentNode.offsetHeight);
 cards.forEach((el, i) =&gt; { el.style.height = hs[i] + "px"; });</pre>
-<p><strong>גם טעינה חוסמת</strong>: CSS ב-<code>&lt;head&gt;</code> חוסם את ה-paint הראשון; <code>&lt;script src&gt;</code> רגיל חוסם את ניתוח ה-HTML. תשתמש ב-<code>defer</code> (רץ אחרי הניתוח, לפי הסדר) או ב-<code>type="module"</code> (שהוא deferred כברירת מחדל); <code>async</code> רק לסקריפטים עצמאיים כמו analytics.</p>
-<blockquote>⚠️ טיפ לפרודקשן: בפאנל Performance של DevTools, בלוקים סגולים של "Recalculate Style / Layout" עם משולש אדום והאזהרה "Forced reflow" מצביעים ישר על הקוד שעושה thrashing.</blockquote>`
+<p>שתי הגרסאות עושות אותו דבר. בראשונה הדפדפן מחשב layout פעם אחת לכל כרטיס, ובשנייה רק פעם אחת בסך הכול.</p>
+<p>ולבסוף, גם טעינה יכולה לחסום ציור. CSS בתוך <code>&lt;head&gt;</code> מעכב את ה-paint הראשון, ו-<code>&lt;script src&gt;</code> רגיל עוצר את ניתוח ה-HTML. הוסף <code>defer</code>, שמריץ את הסקריפטים לפי הסדר אחרי הניתוח, או השתמש ב-<code>type="module"</code>, שהוא deferred כברירת מחדל. את <code>async</code> שומרים לסקריפטים עצמאיים כמו analytics.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בפאנל Performance של DevTools, בלוקים סגולים של "Recalculate Style / Layout" עם משולש אדום והאזהרה "Forced reflow" מצביעים ישר על הקוד שעושה thrashing.</blockquote>
+<p>אבל לכפתור הסינון שלנו אין שום אנימציה מיוחדת. הוא פשוט עושה יותר מדי עבודה ב-task אחד.</p>`
       }
     },
     {
-      h: { en: "Long tasks: yield, split, or move to a Web Worker", he: "Long tasks: לוותר על התור, לפצל, או להעביר ל-Web Worker" },
+      h: { en: "Making the long job shorter", he: "לקצר את העבודה הארוכה" },
       body: {
-        en: `<p>A <strong>long task</strong> is any task over <strong>50 ms</strong>. During it, input waits. Three fixes, in order of effort:</p>
-<p><strong>1. Do less</strong>: don't render 10,000 rows (virtualize the list), debounce search-as-you-type, avoid re-rendering unchanged components.</p>
-<p><strong>2. Yield</strong>: break the work into chunks and give the browser a chance to handle input and paint between them.</p>
+        en: `<p>Any task over <strong>50 ms</strong> is called a <strong>long task</strong>, because a user who clicks during it feels the wait. There are three ways to deal with one, and it's worth trying them in this order.</p>
+<p><strong>Do less.</strong> Nobody can read 10,000 rows, so render only those on the screen (virtualization). Wait until the user stops typing before you search (debounce). Don't re-render components that haven't changed.</p>
+<p><strong>Take breaks.</strong> If the work is really needed, cut it into pieces and let the browser breathe between them. This is called yielding:</p>
 <pre>async function processAll(items) {
   for (let i = 0; i &lt; items.length; i++) {
     process(items[i]);
@@ -394,8 +446,8 @@ function yieldToMain() {
   if (globalThis.scheduler?.yield) return scheduler.yield(); // keeps priority
   return new Promise(r =&gt; setTimeout(r, 0));                 // fallback
 }</pre>
-<p>Note that <code>await Promise.resolve()</code> does <em>not</em> yield: it's a microtask and runs before rendering.</p>
-<p><strong>3. Move CPU work off the main thread</strong> with a <strong>Web Worker</strong>: a real OS thread with its own event loop and no DOM access. Data crosses via <code>postMessage</code>, which <em>copies</em> it (structured clone); large <code>ArrayBuffer</code>s can be <em>transferred</em> instead (zero-copy, the sender loses access).</p>
+<p>After every 200 items the function stops, and the browser can handle a click or draw a frame before it continues. <code>scheduler.yield</code> is the better choice where it exists, since the rest of your work keeps its priority in the queue. And beware of a popular mistake: <code>await Promise.resolve()</code> is <em>not</em> a break. It's a microtask, so it runs before the browser gets a chance to draw.</p>
+<p><strong>Move the work elsewhere.</strong> A <strong>Web Worker</strong> is a real operating system thread with its own event loop. It has no access to the DOM, so it calculates and sends back the answer:</p>
 <pre>// main.js
 const w = new Worker(new URL("./parse.worker.js", import.meta.url), { type: "module" });
 w.postMessage(csvArrayBuffer, [csvArrayBuffer]);   // transfer, not copy
@@ -403,10 +455,12 @@ w.onmessage = (e) =&gt; render(e.data);
 
 // parse.worker.js
 self.onmessage = (e) =&gt; self.postMessage(parseCsv(e.data));</pre>
-<blockquote>💡 Real world: <code>SharedArrayBuffer</code> (real shared memory between workers, used by WASM threads and tools like ffmpeg.wasm) is only available on <strong>cross-origin isolated</strong> pages: the server must send <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>. That's a header change on your CDN, not a code change.</blockquote>`,
-        he: `<p><strong>Long task</strong> הוא כל task שלוקח יותר מ-<strong>50 ms</strong>. בזמן שהוא רץ, ה-input מחכה. שלושה תיקונים, לפי סדר המאמץ:</p>
-<p><strong>1. לעשות פחות</strong>: לא לרנדר 10,000 שורות (virtualization של הרשימה), debounce לחיפוש תוך כדי הקלדה, לא לרנדר מחדש קומפוננטות שלא השתנו.</p>
-<p><strong>2. לוותר על התור (yield)</strong>: לפרק את העבודה לחתיכות ולתת לדפדפן הזדמנות לטפל ב-input ולצייר ביניהן.</p>
+<p>Messages sent with <code>postMessage</code> are <em>copied</em> (structured clone), which takes time for large data. That's why the <code>ArrayBuffer</code> also appears in the second argument: it is <em>transferred</em> instead. Nothing is copied, and the main thread loses its access to it.</p>
+<blockquote>💡 Real world: <code>SharedArrayBuffer</code> (real shared memory between workers, used by WASM threads and tools like ffmpeg.wasm) is only available on <strong>cross-origin isolated</strong> pages: the server must send <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Embedder-Policy: require-corp</code>. That's a header change on your CDN, not a code change.</blockquote>
+<p>We know how to fix the button. But how could we have known about it before the users wrote to us?</p>`,
+        he: `<p>כל task שארוך מ-<strong>50 ms</strong> נקרא <strong>long task</strong>, כי מי שלוחץ בזמן שהוא רץ מרגיש את ההמתנה. יש שלוש דרכים לטפל בו, וכדאי לנסות אותן בסדר הזה.</p>
+<p><strong>לעשות פחות.</strong> אף אחד לא יכול לקרוא 10,000 שורות, אז מרנדרים רק את אלה שעל המסך (virtualization). מחכים שהמשתמש יפסיק להקליד לפני שמחפשים (debounce). לא מרנדרים מחדש קומפוננטות שלא השתנו.</p>
+<p><strong>לקחת הפסקות.</strong> אם העבודה באמת נחוצה, חותכים אותה לחתיכות ונותנים לדפדפן לנשום ביניהן. לזה קוראים yield, כלומר לוותר על התור:</p>
 <pre>async function processAll(items) {
   for (let i = 0; i &lt; items.length; i++) {
     process(items[i]);
@@ -417,8 +471,8 @@ function yieldToMain() {
   if (globalThis.scheduler?.yield) return scheduler.yield(); // keeps priority
   return new Promise(r =&gt; setTimeout(r, 0));                 // fallback
 }</pre>
-<p>שים לב ש-<code>await Promise.resolve()</code> <em>לא</em> מוותר על התור: זה microtask, והוא רץ לפני הרינדור.</p>
-<p><strong>3. להוציא עבודת CPU מה-main thread</strong> עם <strong>Web Worker</strong>: thread אמיתי של מערכת ההפעלה, עם event loop משלו ובלי גישה ל-DOM. המידע עובר דרך <code>postMessage</code>, שמבצע <em>העתקה</em> (structured clone); <code>ArrayBuffer</code> גדול אפשר במקום זה <em>להעביר</em> (transfer, בלי העתקה, והשולח מאבד את הגישה).</p>
+<p>אחרי כל 200 פריטים הפונקציה עוצרת, והדפדפן יכול לטפל בקליק או לצייר פריים לפני שהיא ממשיכה. <code>scheduler.yield</code> עדיף במקומות שבהם הוא קיים, כי המשך העבודה שלך שומר על העדיפות שלו בתור. והיזהר מטעות נפוצה: <code>await Promise.resolve()</code> הוא <em>לא</em> הפסקה. זה microtask, ולכן הוא רץ לפני שלדפדפן יש הזדמנות לצייר.</p>
+<p><strong>להעביר את העבודה למקום אחר.</strong> <strong>Web Worker</strong> הוא thread אמיתי של מערכת ההפעלה, עם event loop משלו. אין לו גישה ל-DOM, ולכן הוא מחשב ושולח בחזרה את התשובה:</p>
 <pre>// main.js
 const w = new Worker(new URL("./parse.worker.js", import.meta.url), { type: "module" });
 w.postMessage(csvArrayBuffer, [csvArrayBuffer]);   // transfer, not copy
@@ -426,73 +480,85 @@ w.onmessage = (e) =&gt; render(e.data);
 
 // parse.worker.js
 self.onmessage = (e) =&gt; self.postMessage(parseCsv(e.data));</pre>
-<blockquote>💡 מהשטח: <code>SharedArrayBuffer</code> (זיכרון משותף אמיתי בין workers, ש-WASM threads וכלים כמו ffmpeg.wasm צריכים) זמין רק בדפים שהם <strong>cross-origin isolated</strong>: השרת חייב לשלוח <code>Cross-Origin-Opener-Policy: same-origin</code> ו-<code>Cross-Origin-Embedder-Policy: require-corp</code>. זה שינוי headers ב-CDN, לא שינוי קוד.</blockquote>`
+<p>הודעות שנשלחות עם <code>postMessage</code> <em>מועתקות</em> (structured clone), וזה לוקח זמן כשהמידע גדול. בגלל זה ה-<code>ArrayBuffer</code> מופיע גם בארגומנט השני: הוא <em>מועבר</em> (transfer) ולא מועתק. שום דבר לא משוכפל, וה-main thread מאבד את הגישה אליו.</p>
+<blockquote>💡 מהשטח: <code>SharedArrayBuffer</code> (זיכרון משותף אמיתי בין workers, ש-WASM threads וכלים כמו ffmpeg.wasm צריכים) זמין רק בדפים שהם <strong>cross-origin isolated</strong>: השרת חייב לשלוח <code>Cross-Origin-Opener-Policy: same-origin</code> ו-<code>Cross-Origin-Embedder-Policy: require-corp</code>. זה שינוי headers ב-CDN, לא שינוי קוד.</blockquote>
+<p>אנחנו יודעים איך לתקן את הכפתור. אבל איך היינו יכולים לדעת עליו לפני שהמשתמשים כתבו לנו?</p>`
       }
     },
     {
-      h: { en: "Core Web Vitals: LCP, INP, CLS with real thresholds", he: "Core Web Vitals: LCP, INP, CLS עם ספים אמיתיים" },
+      h: { en: "Why the score was 98 and the users were right", he: "למה הציון היה 98 והמשתמשים צדקו" },
       body: {
-        en: `<p>Google's three user-centric metrics, judged at the <strong>75th percentile</strong> of real page loads, separately for mobile and desktop. INP replaced FID as a Core Web Vital in March 2024.</p>
+        en: `<p>Google defines three metrics that describe what a user feels, the <strong>Core Web Vitals</strong>. They are judged at the <strong>75th percentile</strong> of real page loads, separately for mobile and desktop. In other words, three visits out of four should be at least this good:</p>
 <table>
 <tr><th>Metric</th><th>Measures</th><th>Good</th><th>Poor</th><th>Usual fixes</th></tr>
 <tr><td>LCP (Largest Contentful Paint)</td><td>When the main content (hero image, headline) is painted</td><td>≤ 2.5 s</td><td>&gt; 4 s</td><td>Fast TTFB/CDN, preload the hero image, <code>fetchpriority="high"</code>, SSR instead of a blank SPA shell</td></tr>
 <tr><td>INP (Interaction to Next Paint)</td><td>Worst-ish delay from click/tap/key to the next frame, over the whole visit</td><td>≤ 200 ms</td><td>&gt; 500 ms</td><td>Break long tasks, less JS on load, cheaper re-renders</td></tr>
 <tr><td>CLS (Cumulative Layout Shift)</td><td>How much visible content jumps around</td><td>≤ 0.1</td><td>&gt; 0.25</td><td><code>width</code>/<code>height</code> on images, reserve space for ads and banners, <code>font-display</code> + size-adjusted fallback fonts</td></tr>
 </table>
-<p><strong>Lab vs field</strong>: Lighthouse runs once on one emulated device: great for debugging, not the truth. The truth is <strong>field data</strong>: CrUX (Chrome users, 28-day window, what Google Search uses) and your own <strong>RUM</strong>:</p>
+<p>The middle one is our button. INP measures the time from an interaction to the next frame, during the whole visit. It replaced an older metric, FID, in March 2024.</p>
+<p>Lighthouse didn't show it because it can't. It runs once, on one emulated device, and nobody clicks. That is <strong>lab data</strong>, which is great for debugging. The truth about your users is <strong>field data</strong>. One source is CrUX, which collects from Chrome users over a 28-day window and is what Google Search uses. The other is your own measurement, <strong>RUM</strong> (real user monitoring), and it takes only a few lines:</p>
 <pre>import { onLCP, onINP, onCLS } from "web-vitals";
 const send = (m) =&gt; navigator.sendBeacon("/rum", JSON.stringify(
   { name: m.name, value: m.value, rating: m.rating, page: location.pathname }));
 onLCP(send); onINP(send); onCLS(send);</pre>
-<p>INP is the hard one for SPAs: hydration and big re-renders right after load make the <em>first</em> clicks slow. The web-vitals "attribution" build tells you which element and which script were responsible.</p>
-<blockquote>💡 Real world: Lighthouse score 98 on the CI laptop, CrUX INP at p75 = 380 ms on mobile. The cause: a 600 KB analytics + tag-manager bundle doing work on every click. Moving it behind <code>requestIdleCallback</code> and deferring third-party tags brought INP to 170 ms. Always look at field p75, per device class.</blockquote>`,
-        he: `<p>שלושת המדדים ש-Google מגדירה סביב חוויית המשתמש, נבחנים ב-<strong>אחוזון 75</strong> של טעינות אמיתיות, בנפרד למובייל ולדסקטופ. INP החליף את FID כ-Core Web Vital במרץ 2024.</p>
+<p><code>sendBeacon</code> delivers the numbers even if the user is already leaving the page. INP is the hard one for single-page applications, because hydration and large re-renders right after loading make the <em>first</em> clicks slow. The "attribution" build of web-vitals also tells you which element and which script were responsible.</p>
+<blockquote>💡 Real world: Lighthouse score 98 on the CI laptop, CrUX INP at p75 = 380 ms on mobile. The cause: a 600 KB analytics + tag-manager bundle doing work on every click. Moving it behind <code>requestIdleCallback</code> and deferring third-party tags brought INP to 170 ms. Always look at field p75, per device class.</blockquote>
+<p>There's one more kind of slowness that no single click reveals. It grows during the day.</p>`,
+        he: `<p>Google מגדירה שלושה מדדים שמתארים מה המשתמש מרגיש, ה-<strong>Core Web Vitals</strong>. הם נבחנים ב<strong>אחוזון 75</strong> של טעינות אמיתיות, בנפרד למובייל ולדסקטופ. במילים אחרות, שלושה ביקורים מתוך ארבעה צריכים להיות טובים לפחות כמו המספרים האלה:</p>
 <table>
 <tr><th>מדד</th><th>מה הוא מודד</th><th>טוב</th><th>גרוע</th><th>תיקונים נפוצים</th></tr>
 <tr><td>LCP (Largest Contentful Paint)</td><td>מתי התוכן המרכזי (תמונת ה-hero, הכותרת) מצויר</td><td>≤ 2.5 s</td><td>&gt; 4 s</td><td>TTFB מהיר ו-CDN, preload לתמונת ה-hero, <code>fetchpriority="high"</code>, SSR במקום מעטפת SPA ריקה</td></tr>
 <tr><td>INP (Interaction to Next Paint)</td><td>העיכוב (כמעט הגרוע ביותר) מקליק, נגיעה או מקש ועד הפריים הבא, לאורך כל הביקור</td><td>≤ 200 ms</td><td>&gt; 500 ms</td><td>לפרק long tasks, פחות JS בטעינה, רינדור מחדש זול יותר</td></tr>
 <tr><td>CLS (Cumulative Layout Shift)</td><td>כמה תוכן גלוי קופץ ממקומו</td><td>≤ 0.1</td><td>&gt; 0.25</td><td><code>width</code>/<code>height</code> לתמונות, לשריין מקום לפרסומות ולבאנרים, <code>font-display</code> ופונטי fallback מותאמי גודל</td></tr>
 </table>
-<p><strong>Lab מול field</strong>: Lighthouse רץ פעם אחת על מכשיר מדומה אחד: מעולה לדיבוג, אבל זו לא האמת. האמת היא <strong>field data</strong>: ה-CrUX (משתמשי Chrome, חלון של 28 יום, מה ש-Google Search משתמש בו) וה-<strong>RUM</strong> שלך:</p>
+<p>המדד האמצעי הוא הכפתור שלנו. INP מודד את הזמן מאינטראקציה ועד הפריים הבא, לאורך כל הביקור. הוא החליף מדד ישן יותר, FID, במרץ 2024.</p>
+<p>Lighthouse לא הראה את זה כי הוא לא יכול. הוא רץ פעם אחת, על מכשיר מדומה אחד, ואף אחד לא לוחץ שם. זה <strong>lab data</strong>, והוא מעולה לדיבוג. האמת על המשתמשים שלך היא <strong>field data</strong>. מקור אחד הוא CrUX, שאוסף ממשתמשי Chrome בחלון של 28 יום, וזה מה ש-Google Search משתמש בו. המקור השני הוא מדידה משלך, <strong>RUM</strong> (קיצור של real user monitoring), וצריך בשבילה רק כמה שורות:</p>
 <pre>import { onLCP, onINP, onCLS } from "web-vitals";
 const send = (m) =&gt; navigator.sendBeacon("/rum", JSON.stringify(
   { name: m.name, value: m.value, rating: m.rating, page: location.pathname }));
 onLCP(send); onINP(send); onCLS(send);</pre>
-<p>INP הוא הקשה ביותר ל-SPA: hydration ו-re-render גדולים מיד אחרי הטעינה הופכים את הקליקים <em>הראשונים</em> לאיטיים. גרסת ה-"attribution" של web-vitals אומרת לך איזה אלמנט ואיזה script אחראים.</p>
-<blockquote>💡 מהשטח: ציון Lighthouse של 98 על הלפטופ של ה-CI, ו-INP ב-p75 של 380 ms במובייל לפי CrUX. הסיבה: bundle של 600 KB של analytics ו-tag manager שעשה עבודה בכל קליק. העברה שלו מאחורי <code>requestIdleCallback</code> ודחיית ה-tags של צד שלישי הורידו את ה-INP ל-170 ms. תמיד תסתכל על p75 מה-field, לפי סוג מכשיר.</blockquote>`
+<p>הפונקציה <code>sendBeacon</code> מעבירה את המספרים גם אם המשתמש כבר עוזב את הדף. INP הוא המדד הקשה לאפליקציות SPA, כי hydration ו-re-renders גדולים מיד אחרי הטעינה הופכים את הקליקים <em>הראשונים</em> לאיטיים. גרסת ה-"attribution" של web-vitals גם אומרת לך איזה אלמנט ואיזה script אחראים.</p>
+<blockquote>💡 מהשטח: ציון Lighthouse של 98 על הלפטופ של ה-CI, ו-INP ב-p75 של 380 ms במובייל לפי CrUX. הסיבה: bundle של 600 KB של analytics ו-tag manager שעשה עבודה בכל קליק. העברה שלו מאחורי <code>requestIdleCallback</code> ודחיית ה-tags של צד שלישי הורידו את ה-INP ל-170 ms. תמיד תסתכל על p75 מה-field, לפי סוג מכשיר.</blockquote>
+<p>יש עוד סוג של איטיות ששום קליק בודד לא מגלה. הוא גדל לאורך היום.</p>`
       }
     },
     {
-      h: { en: "Memory leaks and DevTools in practice", he: "דליפות זיכרון ו-DevTools בפועל" },
+      h: { en: "The tab that gets slower by lunch", he: "הטאב שנהיה איטי עד הצהריים" },
       body: {
-        en: `<p>SPAs live for hours, so leaks that a page reload used to hide now accumulate. The usual suspects:</p>
+        en: `<p>A single-page application can stay open for hours, so a small leak that a page reload used to clean now has time to grow. Three suspects are behind most of them:</p>
 <ul>
-<li><strong>Listeners and timers not removed</strong> when a component unmounts (<code>window.addEventListener("resize", ...)</code>, <code>setInterval</code>, WebSocket handlers).</li>
-<li><strong>Detached DOM nodes</strong>: an element removed from the page but still referenced from a JS array or cache.</li>
-<li><strong>Unbounded caches</strong>: a module-level <code>Map</code> keyed by URL that only grows. Use an LRU or a <code>WeakMap</code> keyed by objects.</li>
+<li><strong>Listeners and timers that nobody removed</strong> when a component left the screen: <code>window.addEventListener("resize", ...)</code>, <code>setInterval</code>, WebSocket handlers.</li>
+<li><strong>Detached DOM nodes</strong>: an element was removed from the page, but an array or a cache still holds it.</li>
+<li><strong>Caches without a limit</strong>: a module-level <code>Map</code> whose keys are URLs only grows. Use an LRU, or a <code>WeakMap</code> whose keys are objects.</li>
 </ul>
+<p>For the first one there's an elegant cleanup. Give all the listeners one signal, and turn them all off together:</p>
 <pre>// AbortController removes many listeners at once on cleanup
 const ac = new AbortController();
 window.addEventListener("resize", onResize, { signal: ac.signal });
 socket.addEventListener("message", onMsg, { signal: ac.signal });
 // on unmount:
 ac.abort();</pre>
-<p><strong>The DevTools workflow</strong>: Memory panel ➜ take a heap snapshot, do the suspicious action 10 times, take another, choose "Comparison" and sort by "# Delta". Search for "Detached" to find detached DOM trees. For jank: Performance panel ➜ record ➜ look for red-cornered long tasks on the Main track, expand the bottom-up view to see which function burned the time.</p>
-<blockquote>⚠️ Production tip: <code>performance.memory</code> is non-standard; in the field use the <code>PerformanceObserver</code> for <code>longtask</code> and <code>long-animation-frame</code> entries and send counts with your RUM beacon. A rising "long animation frames per session" trend after a release is often the first sign of a regression.</blockquote>`,
-        he: `<p>SPA חי שעות, אז דליפות ש-reload של הדף היה מסתיר עכשיו מצטברות. החשודים הרגילים:</p>
+<p>To catch a leak, open the Memory panel in DevTools and take a heap snapshot. Do the suspicious action 10 times, take another snapshot, choose "Comparison" and sort by "# Delta". Whatever grew by a multiple of ten is your suspect. Search for "Detached" to find DOM trees that should have been gone.</p>
+<p>To catch jank, use the Performance panel: record, look for long tasks with a red corner on the Main track, and open the bottom-up view to see which function burned the time.</p>
+<blockquote>⚠️ Production tip: <code>performance.memory</code> is non-standard; in the field use the <code>PerformanceObserver</code> for <code>longtask</code> and <code>long-animation-frame</code> entries and send counts with your RUM beacon. A rising "long animation frames per session" trend after a release is often the first sign of a regression.</blockquote>
+<p>Back to the filter button. The recording shows one long task after the click, so we render fewer rows, yield between chunks, and send the calculation to a worker if it's still heavy. Then we check INP at p75 from real phones, and leave the 98 in the channel. What to remember: one worker, 50 ms per job at most, and believe the field and not the lab. To measure this continuously, go to <a href="#/lesson/obs-profiling-synthetics">profiling and synthetic checks</a>. To see how a framework decides what to render, continue to <a href="#/lesson/react-deep">React in depth</a>.</p>`,
+        he: `<p>אפליקציית SPA יכולה להישאר פתוחה שעות, ולכן לדליפה קטנה, שפעם reload של הדף היה מנקה, יש עכשיו זמן לגדול. מאחורי רוב הדליפות עומדים שלושה חשודים:</p>
 <ul>
-<li><strong>Listeners ו-timers שלא הוסרו</strong> כשקומפוננטה יורדת מהמסך (<code>window.addEventListener("resize", ...)</code>, <code>setInterval</code>, handlers של WebSocket).</li>
-<li><strong>צמתי DOM מנותקים</strong>: אלמנט שהוסר מהדף אבל עדיין יש אליו reference ממערך או מ-cache ב-JS.</li>
-<li><strong>Caches בלי גבול</strong>: <code>Map</code> ברמת המודול עם מפתח URL שרק גדל. תשתמש ב-LRU או ב-<code>WeakMap</code> שהמפתחות שלו הם objects.</li>
+<li><strong>Listeners ו-timers שאף אחד לא הסיר</strong> כשקומפוננטה ירדה מהמסך: <code>window.addEventListener("resize", ...)</code>, <code>setInterval</code>, handlers של WebSocket.</li>
+<li><strong>צמתי DOM מנותקים</strong>: אלמנט הוסר מהדף, אבל מערך או cache עדיין מחזיקים אותו.</li>
+<li><strong>Caches בלי גבול</strong>: <code>Map</code> ברמת המודול שהמפתחות שלו הם URLs רק גדל. השתמש ב-LRU, או ב-<code>WeakMap</code> שהמפתחות שלו הם objects.</li>
 </ul>
+<p>לחשוד הראשון יש ניקוי אלגנטי. נותנים לכל ה-listeners signal אחד, ומכבים את כולם ביחד:</p>
 <pre>// AbortController removes many listeners at once on cleanup
 const ac = new AbortController();
 window.addEventListener("resize", onResize, { signal: ac.signal });
 socket.addEventListener("message", onMsg, { signal: ac.signal });
 // on unmount:
 ac.abort();</pre>
-<p><strong>תהליך העבודה ב-DevTools</strong>: בפאנל Memory צלם heap snapshot, עשה את הפעולה החשודה 10 פעמים, צלם עוד אחד, בחר "Comparison" ומיין לפי "# Delta". חפש "Detached" כדי למצוא עצי DOM מנותקים. לגמגומים: בפאנל Performance תקליט, חפש long tasks עם משולש אדום ב-track של Main, ופתח את התצוגה bottom-up כדי לראות איזו פונקציה שרפה את הזמן.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>performance.memory</code> לא סטנדרטי; ב-field תשתמש ב-<code>PerformanceObserver</code> לרשומות <code>longtask</code> ו-<code>long-animation-frame</code> ותשלח ספירות עם ה-beacon של ה-RUM. מגמה עולה של "long animation frames לכל session" אחרי release היא הרבה פעמים הסימן הראשון לרגרסיה.</blockquote>`
+<p>כדי לתפוס דליפה, פתח את פאנל Memory ב-DevTools וצלם heap snapshot. עשה את הפעולה החשודה 10 פעמים, צלם עוד אחד, בחר "Comparison" ומיין לפי "# Delta". מה שגדל בכפולה של עשר הוא החשוד שלך. חפש "Detached" כדי למצוא עצי DOM שהיו אמורים להיעלם.</p>
+<p>כדי לתפוס גמגומים, השתמש בפאנל Performance: הקלט, חפש long tasks עם משולש אדום ב-track של Main, ופתח את התצוגה bottom-up כדי לראות איזו פונקציה שרפה את הזמן.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>performance.memory</code> לא סטנדרטי; ב-field תשתמש ב-<code>PerformanceObserver</code> לרשומות <code>longtask</code> ו-<code>long-animation-frame</code> ותשלח ספירות עם ה-beacon של ה-RUM. מגמה עולה של "long animation frames לכל session" אחרי release היא הרבה פעמים הסימן הראשון לרגרסיה.</blockquote>
+<p>נחזור לכפתור הסינון. ההקלטה מראה long task אחד אחרי הקליק, ולכן מרנדרים פחות שורות, עושים yield בין חתיכות, ואם זה עדיין כבד שולחים את החישוב ל-worker. אחר כך בודקים INP ב-p75 מטלפונים אמיתיים, ומשאירים את ה-98 בערוץ. מה לזכור: עובד אחד, לכל היותר 50 ms לעבודה, ומאמינים ל-field ולא ל-lab. כדי למדוד את זה באופן קבוע, עבור אל <a href="#/lesson/obs-profiling-synthetics">השיעור על profiling ובדיקות סינתטיות</a>. כדי לראות איך framework מחליט מה לרנדר, המשך אל <a href="#/lesson/react-deep">React לעומק</a>.</p>`
       }
     }
   ],
@@ -580,11 +646,17 @@ INFRA.lessons.push({
   order: 3,
   icon: "🆕",
   level: 2,
-  minutes: 18,
+  minutes: 21,
   title: { en: "What's New in JavaScript: ECMAScript 2022 to 2026, and What's Next", he: "מה חדש ב-JavaScript: ECMAScript מ-2022 עד 2026, ומה הלאה" },
   tldr: {
     en: "JavaScript ships a new edition every June. A feature becomes standard when it reaches TC39 stage 4 (two shipping implementations), and engines usually ship it before the edition is published. The ones that change daily code: .at(), Object.hasOwn, top-level await (2022), toSorted/with (2023), Object.groupBy and Promise.withResolvers (2024), Set methods, iterator helpers and JSON imports (2025), Map.getOrInsert, base64 on Uint8Array and Math.sumPrecise (2026). Temporal and `using` are already finished for ES2027.",
     he: "JavaScript מוציאה מהדורה חדשה כל יוני. פיצ'ר נהיה סטנדרט כשהוא מגיע ל-stage 4 ב-TC39 (שני מימושים שכבר ב-production), ומנועים בדרך כלל מוציאים אותו לפני שהמהדורה מתפרסמת. אלה שמשנים קוד יומיומי: .at(), Object.hasOwn, await ברמה העליונה (2022), toSorted ו-with (2023), Object.groupBy ו-Promise.withResolvers (2024), מתודות של Set, iterator helpers ו-import של JSON (2025), Map.getOrInsert, base64 על Uint8Array ו-Math.sumPrecise (2026). Temporal ו-using כבר גמורים ל-ES2027."
+  },
+  intro: {
+    en: `<p>In a code review, one developer writes <code>orders.toSorted(byDate)</code>. Another comments: "Is that even JavaScript? And are we allowed to use it?" A third pastes a link to an article called "What's new in ES2026", and the pull request waits for two days.</p>
+<p>The question comes back with every new feature, and it has a clear answer. First we'll see how a feature gets into the language and what the year in its name really promises. Then we'll go through the additions of the last few years, with the problem that each one solves, so that next time you can answer the comment in a minute.</p>`,
+    he: `<p>ב-code review מפתח אחד כותב <code>orders.toSorted(byDate)</code>. מפתחת אחרת מגיבה: "זה בכלל JavaScript? ומותר לנו להשתמש בזה?" מישהו שלישי מדביק קישור למאמר בשם "מה חדש ב-ES2026", וה-pull request מחכה יומיים.</p>
+<p>השאלה הזו חוזרת עם כל פיצ'ר חדש, ויש לה תשובה ברורה. קודם נראה איך פיצ'ר נכנס לשפה ומה השנה שבשם שלו באמת מבטיחה. אחר כך נעבור על התוספות של השנים האחרונות, עם הבעיה שכל אחת מהן פותרת, כדי שבפעם הבאה תוכל לענות על ההערה תוך דקה.</p>`
   },
   analogy: {
     en: "TC39 is a city planning committee for a road that billions of cars already drive on: it can add lanes but never remove one (\"don't break the web\"). An idea starts as a sketch on a napkin (stage 0), gets a project manager (stage 1), a blueprint (stage 2), a signed-off blueprint with a test plan (2.7), a pilot lane opened in a few cities (stage 3), and once two cities have run it in real traffic, it's painted on the official map for next June (stage 4).",
@@ -592,9 +664,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "How JavaScript evolves: TC39 stages and yearly editions", he: "איך JavaScript מתפתחת: השלבים של TC39 והמהדורות השנתיות" },
+      h: { en: "Who decides, and what the year promises", he: "מי מחליט, ומה השנה מבטיחה" },
       body: {
-        en: `<p>The language standard is <strong>ECMAScript</strong> (ECMA-262), written by Ecma's committee <strong>TC39</strong> (browser vendors, Node, big users). Since ES2015 there's one edition per year, approved around June: ES2025 in June 2025, ES2026 in June 2026.</p>
+        en: `<p>The standard behind JavaScript is called <strong>ECMAScript</strong> (ECMA-262). A committee named <strong>TC39</strong> writes it, with members from the browser vendors, Node and large companies. Since ES2015 there is one edition a year, approved around June: ES2025 in June 2025, ES2026 in June 2026.</p>
+<p>A feature doesn't wait for June to be born. It climbs through stages, and the stage tells you how much you can rely on it:</p>
 <table>
 <tr><th>Stage</th><th>Meaning</th><th>Should you use it?</th></tr>
 <tr><td>0</td><td>Idea</td><td>No</td></tr>
@@ -604,14 +677,14 @@ INFRA.lessons.push({
 <tr><td>3</td><td>Recommended for implementation; changes only from real-world feedback</td><td>With a polyfill, if the API is small</td></tr>
 <tr><td>4</td><td>Two compatible shipping implementations pass Test262; goes into the next edition</td><td>Yes, once your runtimes have it</td></tr>
 </table>
-<p>Three things people mix up:</p>
-<ul>
-<li><strong>"ES2026" is a document, not a support guarantee.</strong> Chrome may ship a feature a year before it's in the edition; Safari may ship it a year after. Check MDN's compatibility table or the Baseline badge.</li>
-<li><strong>Not everything you use is ECMAScript.</strong> <code>fetch</code>, <code>structuredClone</code>, <code>setTimeout</code>, <code>URL</code> and Web Workers come from WHATWG/W3C web standards, not TC39. Node implements many of them too.</li>
-<li><strong>TypeScript isn't the standard either.</strong> Its <code>target</code> setting decides which syntax gets lowered; its <code>lib</code> setting only decides which APIs it <em>believes</em> exist. A wrong <code>lib</code> compiles happily and crashes at runtime on an old browser.</li>
-</ul>
-<blockquote>💡 Real world: a frontend team set <code>"lib": ["ES2023"]</code>, used <code>toSorted()</code>, and broke checkout for every customer on an old Safari. Either polyfill (core-js) for your browserslist, or set <code>lib</code> to what your oldest supported browser really has.</blockquote>`,
-        he: `<p>הסטנדרט של השפה נקרא <strong>ECMAScript</strong> (ECMA-262), ואותו כותבת הוועדה <strong>TC39</strong> של Ecma (יצרני הדפדפנים, Node, משתמשים גדולים). מאז ES2015 יש מהדורה אחת בשנה, שמאושרת בסביבות יוני: ES2025 ביוני 2025, ES2026 ביוני 2026.</p>
+<p>The step to remember is the last one. At stage 4 the feature already runs in at least two real implementations, and the edition only records it. This is why three common beliefs are wrong.</p>
+<p><strong>"It's in ES2026, so it's supported."</strong> The edition is a document. Chrome may ship a feature a year before the edition includes it, and Safari a year after. For support, look at MDN's compatibility table or at the Baseline badge.</p>
+<p><strong>"It runs in JavaScript, so it's ECMAScript."</strong> <code>fetch</code>, <code>structuredClone</code>, <code>setTimeout</code>, <code>URL</code> and Web Workers come from the web standards of WHATWG and W3C, and not from TC39. Node implements many of them too.</p>
+<p><strong>"TypeScript compiled it, so it will run."</strong> The <code>target</code> setting converts new <em>syntax</em> to old. The <code>lib</code> setting only tells the compiler which APIs to <em>believe</em> in. With a wrong <code>lib</code>, the code compiles happily and crashes in an old browser:</p>
+<blockquote>💡 Real world: a frontend team set <code>"lib": ["ES2023"]</code>, used <code>toSorted()</code>, and broke checkout for every customer on an old Safari. Either polyfill (core-js) for your browserslist, or set <code>lib</code> to what your oldest supported browser really has.</blockquote>
+<p>So the answer to "are we allowed?" depends on where the code runs, and not on the year. With that in mind, let's see what there is to use.</p>`,
+        he: `<p>הסטנדרט שמאחורי JavaScript נקרא <strong>ECMAScript</strong> (ECMA-262). כותבת אותו ועדה בשם <strong>TC39</strong>, עם נציגים של יצרני הדפדפנים, של Node ושל חברות גדולות. מאז ES2015 יש מהדורה אחת בשנה, שמאושרת בסביבות יוני: ES2025 ביוני 2025, ו-ES2026 ביוני 2026.</p>
+<p>פיצ'ר לא מחכה ליוני כדי להיוולד. הוא מטפס בשלבים, והשלב אומר לך כמה אפשר לסמוך עליו:</p>
 <table>
 <tr><th>Stage</th><th>משמעות</th><th>להשתמש?</th></tr>
 <tr><td>0</td><td>רעיון</td><td>לא</td></tr>
@@ -621,19 +694,19 @@ INFRA.lessons.push({
 <tr><td>3</td><td>מומלץ למימוש; שינויים רק בעקבות פידבק מהשטח</td><td>עם polyfill, אם ה-API קטן</td></tr>
 <tr><td>4</td><td>שני מימושים תואמים ב-production עוברים את Test262; נכנס למהדורה הבאה</td><td>כן, ברגע שה-runtimes שלך תומכים</td></tr>
 </table>
-<p>שלושה דברים שאנשים מבלבלים:</p>
-<ul>
-<li><strong>"ES2026" זה מסמך, לא הבטחת תמיכה.</strong> Chrome יכול להוציא פיצ'ר שנה לפני שהוא במהדורה; Safari יכול להוציא אותו שנה אחרי. תבדוק בטבלת התאימות של MDN או בתג Baseline.</li>
-<li><strong>לא כל מה שאתה משתמש בו הוא ECMAScript.</strong> <code>fetch</code>, <code>structuredClone</code>, <code>setTimeout</code>, <code>URL</code> ו-Web Workers מגיעים מסטנדרטים של ה-web (WHATWG ו-W3C), לא מ-TC39. גם Node מממש הרבה מהם.</li>
-<li><strong>גם TypeScript הוא לא הסטנדרט.</strong> ההגדרה <code>target</code> קובעת איזה תחביר יומר לגרסה ישנה; ההגדרה <code>lib</code> רק קובעת באילו APIs הוא <em>מאמין</em> שקיימים. <code>lib</code> לא נכון יתקמפל בשמחה ויקרוס בזמן ריצה בדפדפן ישן.</li>
-</ul>
-<blockquote>💡 מהשטח: צוות frontend קבע <code>"lib": ["ES2023"]</code>, השתמש ב-<code>toSorted()</code>, ושבר את ה-checkout לכל לקוח עם Safari ישן. או שעושים polyfill (core-js) לפי ה-browserslist, או שקובעים <code>lib</code> למה שהדפדפן הכי ישן שאתה תומך בו באמת מכיל.</blockquote>`
+<p>הצעד שכדאי לזכור הוא האחרון. ב-stage 4 הפיצ'ר כבר רץ בשני מימושים אמיתיים לפחות, והמהדורה רק מתעדת אותו. בגלל זה שלוש אמונות נפוצות הן שגויות.</p>
+<p><strong>"זה ב-ES2026, אז יש תמיכה".</strong> המהדורה היא מסמך. Chrome יכול להוציא פיצ'ר שנה לפני שהוא במהדורה, ו-Safari שנה אחרי. תמיכה בודקים בטבלת התאימות של MDN או בתג Baseline.</p>
+<p><strong>"זה רץ ב-JavaScript, אז זה ECMAScript".</strong> את <code>fetch</code>, <code>structuredClone</code>, <code>setTimeout</code>, <code>URL</code> ו-Web Workers הגדירו סטנדרטים של ה-web, של WHATWG ו-W3C, ולא TC39. גם Node מממש הרבה מהם.</p>
+<p><strong>"TypeScript קימפל את זה, אז זה ירוץ".</strong> ההגדרה <code>target</code> ממירה <em>תחביר</em> חדש לישן. ההגדרה <code>lib</code> רק אומרת לקומפיילר באילו APIs <em>להאמין</em>. עם <code>lib</code> לא נכון, הקוד מתקמפל בשמחה וקורס בדפדפן ישן:</p>
+<blockquote>💡 מהשטח: צוות frontend קבע <code>"lib": ["ES2023"]</code>, השתמש ב-<code>toSorted()</code>, ושבר את ה-checkout לכל לקוח עם Safari ישן. או שעושים polyfill (core-js) לפי ה-browserslist, או שקובעים <code>lib</code> למה שהדפדפן הכי ישן שאתה תומך בו באמת מכיל.</blockquote>
+<p>כלומר התשובה ל-"מותר לנו?" תלויה במקום שבו הקוד רץ, ולא בשנה. עם זה בראש, בוא נראה במה יש להשתמש.</p>`
       }
     },
     {
-      h: { en: "ES2022 to ES2024: the features you already use", he: "ES2022 עד ES2024: הפיצ'רים שכבר בשימוש" },
+      h: { en: "ES2022 to ES2024: probably in your code already", he: "ES2022 עד ES2024: כנראה כבר בקוד שלך" },
       body: {
-        en: `<pre>// ── ES2022 ──
+        en: `<p>These features have been around for a while, so every up-to-date runtime has them. Read the list as a set of old annoyances that went away. The first group is mostly about access and classes, the second is about not changing arrays, and the third is about grouping and promises:</p>
+<pre>// ── ES2022 ──
 arr.at(-1);                                   // last element, no arr[arr.length - 1]
 Object.hasOwn(obj, "key");                    // safe replacement for obj.hasOwnProperty
 const cfg = await loadConfig();               // top-level await (ES modules only)
@@ -661,9 +734,12 @@ const { promise, resolve, reject } = Promise.withResolvers();
 /[\\p{L}--[a-z]]/v.test("é");                              // v flag: set subtraction in classes
 "\\uD800".isWellFormed();                                  // false: lone surrogate
 // also: resizable ArrayBuffer + .transfer(), Atomics.waitAsync</pre>
-<p>Why <code>toSorted</code> matters beyond style: <code>sort()</code> mutates in place, and mutating props or state arrays is a classic source of "the list didn't re-render" bugs in React and Angular OnPush components.</p>
-<blockquote>💡 Real world: <code>Promise.withResolvers()</code> replaces the "deferred" pattern you see in every codebase (<code>let resolve; const p = new Promise(r =&gt; resolve = r)</code>), typically for wrapping a callback or event API such as "resolve when the WebSocket opens".</blockquote>`,
-        he: `<pre>// ── ES2022 ──
+<p>A few of them deserve a closer look. <code>at(-1)</code> ends the search for <code>arr[arr.length - 1]</code>. The <code>#conns</code> field is private for real, because the engine enforces it. And <code>Object.groupBy</code> replaces a <code>reduce</code> that nobody enjoyed reading.</p>
+<p>The method from our code review, <code>toSorted</code>, is more than a matter of style. The old <code>sort()</code> changes the array <em>in place</em>. If that array is a prop or a piece of state, React and Angular's OnPush components compare the reference, see the same array, and decide that nothing changed. That is the classic "the list didn't re-render" bug. <code>toSorted</code>, <code>toReversed</code>, <code>toSpliced</code> and <code>with</code> return a new array, and leave the original alone.</p>
+<blockquote>💡 Real world: <code>Promise.withResolvers()</code> replaces the "deferred" pattern you see in every codebase (<code>let resolve; const p = new Promise(r =&gt; resolve = r)</code>), typically for wrapping a callback or event API such as "resolve when the WebSocket opens".</blockquote>
+<p>The next edition continues in the same direction, and removes more helpers that you wrote by hand.</p>`,
+        he: `<p>הפיצ'רים האלה איתנו כבר זמן מה, ולכן הם קיימים בכל runtime מעודכן. קרא את הרשימה כאוסף של מטרדים ישנים שנעלמו. הקבוצה הראשונה עוסקת בעיקר בגישה וב-classes, השנייה במערכים שלא משתנים, והשלישית בקיבוץ וב-promises:</p>
+<pre>// ── ES2022 ──
 arr.at(-1);                                   // last element, no arr[arr.length - 1]
 Object.hasOwn(obj, "key");                    // safe replacement for obj.hasOwnProperty
 const cfg = await loadConfig();               // top-level await (ES modules only)
@@ -691,14 +767,17 @@ const { promise, resolve, reject } = Promise.withResolvers();
 /[\\p{L}--[a-z]]/v.test("é");                              // v flag: set subtraction in classes
 "\\uD800".isWellFormed();                                  // false: lone surrogate
 // also: resizable ArrayBuffer + .transfer(), Atomics.waitAsync</pre>
-<p>למה <code>toSorted</code> חשוב מעבר לסגנון: <code>sort()</code> משנה את המערך במקום, ושינוי של מערכי props או state הוא מקור קלאסי לבאגים של "הרשימה לא התרנדרה מחדש" ב-React ובקומפוננטות OnPush של Angular.</p>
-<blockquote>💡 מהשטח: <code>Promise.withResolvers()</code> מחליף את תבנית ה-"deferred" שקיימת בכל codebase (<code>let resolve; const p = new Promise(r =&gt; resolve = r)</code>), בדרך כלל כדי לעטוף API של callback או event, למשל "תעשה resolve כשה-WebSocket נפתח".</blockquote>`
+<p>כמה מהם ראויים למבט נוסף. <code>at(-1)</code> מחליף את <code>arr[arr.length - 1]</code>. השדה <code>#conns</code> פרטי באמת, כי המנוע אוכף את זה. ו-<code>Object.groupBy</code> מחליף <code>reduce</code> שאף אחד לא נהנה לקרוא.</p>
+<p>המתודה מה-code review שלנו, <code>toSorted</code>, היא יותר מעניין של סגנון. ה-<code>sort()</code> הישן משנה את המערך <em>במקום</em>. אם המערך הזה הוא prop או חלק מ-state, אז React וקומפוננטות OnPush של Angular משווים את ה-reference, רואים אותו מערך, ומחליטים ששום דבר לא השתנה. זה הבאג הקלאסי של "הרשימה לא התרנדרה מחדש". המתודות <code>toSorted</code>, <code>toReversed</code>, <code>toSpliced</code> ו-<code>with</code> מחזירות מערך חדש, ולא נוגעות במקורי.</p>
+<blockquote>💡 מהשטח: <code>Promise.withResolvers()</code> מחליף את תבנית ה-"deferred" שקיימת בכל codebase (<code>let resolve; const p = new Promise(r =&gt; resolve = r)</code>), בדרך כלל כדי לעטוף API של callback או event, למשל "תעשה resolve כשה-WebSocket נפתח".</blockquote>
+<p>המהדורה הבאה ממשיכה באותו כיוון, ומוחקת עוד פונקציות עזר שכתבת ביד.</p>`
       }
     },
     {
-      h: { en: "ES2025: Set methods, iterator helpers, JSON modules", he: "ES2025: מתודות של Set, iterator helpers, מודולי JSON" },
+      h: { en: "ES2025: sets, lazy iterators and safer regexes", he: "ES2025: קבוצות, iterators עצלים ו-regex בטוח יותר" },
       body: {
-        en: `<pre>// New Set methods
+        en: `<p>Who is an admin and also on call this week? Until recently that took a <code>filter</code> and a <code>has</code>. Now a Set knows how to do it, and the same edition brought several other tools:</p>
+<pre>// New Set methods
 const admins = new Set(["dana", "omer"]), oncall = new Set(["omer", "noa"]);
 admins.union(oncall);               // Set {dana, omer, noa}
 admins.intersection(oncall);        // Set {omer}
@@ -729,9 +808,13 @@ new RegExp("^" + RegExp.escape(userInput) + "$");
 
 // Float16Array and Math.f16round (ML weights, GPU buffers)
 const weights = new Float16Array(1024);</pre>
-<p>Support: iterator helpers shipped in Chrome 122, Firefox 131, Safari 18.4 and Node 22; <code>RegExp.escape</code> and <code>Float16Array</code> are in Node 24 and every current major browser. ES2025 is safe for anything targeting Node 24+ and evergreen browsers.</p>
-<blockquote>⚠️ Production tip: <code>RegExp.escape</code> closes a real bug class: building a regex from user input (<code>new RegExp(query)</code>) is both a crash (<code>"("</code> throws) and a ReDoS risk. Escape it, or don't use a regex at all (<code>includes</code>, <code>startsWith</code>).</blockquote>`,
-        he: `<pre>// New Set methods
+<p>The most interesting part is the iterator helpers. The chain in <code>firstErrors</code> looks like ordinary array methods, but nothing is calculated in advance. <code>take(10)</code> pulls lines one at a time and stops after ten matches, so a huge log isn't turned into three huge arrays on the way.</p>
+<p><code>Promise.try</code> is handy when a function may throw immediately or return a promise. Either way you get a promise, and one <code>catch</code> is enough. And <code>import ... with { type: "json" }</code> lets you import a JSON file without a bundler's help.</p>
+<p>Can you use it? Iterator helpers shipped in Chrome 122, Firefox 131, Safari 18.4 and Node 22. <code>RegExp.escape</code> and <code>Float16Array</code> are in Node 24 and in every current major browser. If you target Node 24+ and browsers that update themselves, ES2025 is safe.</p>
+<blockquote>⚠️ Production tip: <code>RegExp.escape</code> closes a real bug class: building a regex from user input (<code>new RegExp(query)</code>) is both a crash (<code>"("</code> throws) and a ReDoS risk. Escape it, or don't use a regex at all (<code>includes</code>, <code>startsWith</code>).</blockquote>
+<p>The 2026 edition is newer, so there we have to look at the support table more carefully.</p>`,
+        he: `<p>מי גם admin וגם on-call השבוע? עד לא מזמן צריך היה <code>filter</code> ועוד <code>has</code>. עכשיו Set יודע לעשות את זה לבד, ואותה מהדורה הביאה עוד כמה כלים:</p>
+<pre>// New Set methods
 const admins = new Set(["dana", "omer"]), oncall = new Set(["omer", "noa"]);
 admins.union(oncall);               // Set {dana, omer, noa}
 admins.intersection(oncall);        // Set {omer}
@@ -762,14 +845,18 @@ new RegExp("^" + RegExp.escape(userInput) + "$");
 
 // Float16Array and Math.f16round (ML weights, GPU buffers)
 const weights = new Float16Array(1024);</pre>
-<p>תמיכה: iterator helpers יצאו ב-Chrome 122, Firefox 131, Safari 18.4 וב-Node 22; <code>RegExp.escape</code> ו-<code>Float16Array</code> נמצאים ב-Node 24 ובכל דפדפן מרכזי עדכני. ES2025 בטוח לכל מה שמכוון ל-Node 24 ומעלה ולדפדפנים שמתעדכנים לבד.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>RegExp.escape</code> סוגר משפחה אמיתית של באגים: בניית regex מקלט של משתמש (<code>new RegExp(query)</code>) היא גם קריסה (<code>"("</code> זורק שגיאה) וגם סיכון ReDoS. תעשה escape, או שבכלל לא תשתמש ב-regex (<code>includes</code>, <code>startsWith</code>).</blockquote>`
+<p>החלק המעניין ביותר הוא ה-iterator helpers. השרשרת ב-<code>firstErrors</code> נראית כמו מתודות רגילות של מערך, אבל שום דבר לא מחושב מראש. <code>take(10)</code> מושך שורה אחת בכל פעם ועוצר אחרי עשר התאמות, ולכן לוג ענק לא הופך בדרך לשלושה מערכים ענקיים.</p>
+<p><code>Promise.try</code> נוח כשפונקציה עלולה לזרוק שגיאה מיד או להחזיר promise. בשני המקרים מקבלים promise, ומספיק <code>catch</code> אחד. והתחביר <code>import ... with { type: "json" }</code> מאפשר לייבא קובץ JSON בלי עזרה של bundler.</p>
+<p>אפשר להשתמש בזה? iterator helpers יצאו ב-Chrome 122, ב-Firefox 131, ב-Safari 18.4 וב-Node 22. <code>RegExp.escape</code> ו-<code>Float16Array</code> נמצאים ב-Node 24 ובכל דפדפן מרכזי עדכני. אם אתה מכוון ל-Node 24 ומעלה ולדפדפנים שמתעדכנים לבד, ES2025 בטוח.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>RegExp.escape</code> סוגר משפחה אמיתית של באגים: בניית regex מקלט של משתמש (<code>new RegExp(query)</code>) היא גם קריסה (<code>"("</code> זורק שגיאה) וגם סיכון ReDoS. תעשה escape, או שבכלל לא תשתמש ב-regex (<code>includes</code>, <code>startsWith</code>).</blockquote>
+<p>המהדורה של 2026 חדשה יותר, ולכן שם צריך להסתכל על טבלת התמיכה בזהירות רבה יותר.</p>`
       }
     },
     {
-      h: { en: "ES2026: getOrInsert, base64, sumPrecise, Error.isError", he: "ES2026: getOrInsert, base64, sumPrecise, Error.isError" },
+      h: { en: "ES2026: small tools for daily work", he: "ES2026: כלים קטנים לעבודה היומיומית" },
       body: {
-        en: `<pre>// Upsert: the "get or create" every cache and counter needs
+        en: `<p>This edition reads like a list of utilities that every project has written at least once. Look at the first lines, where a counter in a Map finally becomes one call:</p>
+<pre>// Upsert: the "get or create" every cache and counter needs
 const hits = new Map();
 hits.set(path, (hits.get(path) ?? 0) + 1);                  // before
 hits.set(path, hits.getOrInsert(path, 0) + 1);              // now
@@ -796,6 +883,9 @@ for (const x of Iterator.concat(page1, page2, page3)) { /* ... */ }
 // JSON.parse source text access: big IDs without precision loss
 JSON.parse('{"id": 12345678901234567890}',
   (key, val, ctx) =&gt; key === "id" ? BigInt(ctx.source) : val);  // 12345678901234567890n</pre>
+<p><code>getOrInsertComputed</code> is the one for caches and pools, because the function that creates the value runs only if the key is missing. <code>Uint8Array.fromBase64</code> replaces the strange dance with <code>btoa</code>. <code>Math.sumPrecise</code> gives 0.6 where adding one by one gives 0.6000000000000001.</p>
+<p>The last sample solves a problem from another lesson. An ID larger than 2^53 used to lose its last digits in <code>JSON.parse</code>. Now the function you pass gets <code>ctx.source</code>, the original text, and can turn it into a <code>BigInt</code> with nothing lost.</p>
+<p>Here the runtimes are not all in the same place yet:</p>
 <table>
 <tr><th>Feature</th><th>Chrome</th><th>Firefox</th><th>Safari</th><th>Node</th></tr>
 <tr><td>Uint8Array base64/hex</td><td>140</td><td>133</td><td>18.2</td><td>25+ (26 LTS)</td></tr>
@@ -804,8 +894,10 @@ JSON.parse('{"id": 12345678901234567890}',
 <tr><td>Error.isError</td><td>134</td><td>138</td><td>partial (18.4)</td><td>24.3</td></tr>
 <tr><td>Math.sumPrecise</td><td>147</td><td>137</td><td>26.2</td><td>not yet</td></tr>
 </table>
-<blockquote>⚠️ Production tip: the Node LTS lines as of December 2026 are 22, 24 and 26. If your services still run Node 22, half of ES2026 isn't there. Upgrade the runtime first (it's also where the security fixes are), then the syntax.</blockquote>`,
-        he: `<pre>// Upsert: the "get or create" every cache and counter needs
+<blockquote>⚠️ Production tip: the Node LTS lines as of December 2026 are 22, 24 and 26. If your services still run Node 22, half of ES2026 isn't there. Upgrade the runtime first (it's also where the security fixes are), then the syntax.</blockquote>
+<p>What about the two features that everyone has been waiting for, sane dates and automatic cleanup? They just missed the deadline.</p>`,
+        he: `<p>המהדורה הזו נראית כמו רשימה של פונקציות עזר שכל פרויקט כתב לפחות פעם אחת. הסתכל על השורות הראשונות, שבהן מונה בתוך Map הופך סוף סוף לקריאה אחת:</p>
+<pre>// Upsert: the "get or create" every cache and counter needs
 const hits = new Map();
 hits.set(path, (hits.get(path) ?? 0) + 1);                  // before
 hits.set(path, hits.getOrInsert(path, 0) + 1);              // now
@@ -832,6 +924,9 @@ for (const x of Iterator.concat(page1, page2, page3)) { /* ... */ }
 // JSON.parse source text access: big IDs without precision loss
 JSON.parse('{"id": 12345678901234567890}',
   (key, val, ctx) =&gt; key === "id" ? BigInt(ctx.source) : val);  // 12345678901234567890n</pre>
+<p><code>getOrInsertComputed</code> מתאים ל-caches ול-pools, כי הפונקציה שיוצרת את הערך רצה רק אם המפתח חסר. <code>Uint8Array.fromBase64</code> מחליף את הריקוד המוזר עם <code>btoa</code>. ו-<code>Math.sumPrecise</code> מחזיר 0.6 במקום שבו חיבור אחד אחד מחזיר 0.6000000000000001.</p>
+<p>הדוגמה האחרונה פותרת בעיה משיעור אחר. מזהה שגדול מ-2^53 היה מאבד את הספרות האחרונות שלו ב-<code>JSON.parse</code>. עכשיו הפונקציה שאתה מעביר מקבלת את <code>ctx.source</code>, הטקסט המקורי, ויכולה להפוך אותו ל-<code>BigInt</code> בלי לאבד כלום.</p>
+<p>כאן ה-runtimes עדיין לא נמצאים כולם באותו מקום:</p>
 <table>
 <tr><th>פיצ'ר</th><th>Chrome</th><th>Firefox</th><th>Safari</th><th>Node</th></tr>
 <tr><td>Uint8Array base64/hex</td><td>140</td><td>133</td><td>18.2</td><td>25+ (26 LTS)</td></tr>
@@ -840,13 +935,14 @@ JSON.parse('{"id": 12345678901234567890}',
 <tr><td>Error.isError</td><td>134</td><td>138</td><td>חלקי (18.4)</td><td>24.3</td></tr>
 <tr><td>Math.sumPrecise</td><td>147</td><td>137</td><td>26.2</td><td>עדיין לא</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: נכון לדצמבר 2026, קווי ה-LTS של Node הם 22, 24 ו-26. אם השירותים שלך עדיין רצים על Node 22, חצי מ-ES2026 לא שם. קודם משדרגים את ה-runtime (שם נמצאים גם תיקוני האבטחה), ורק אחר כך את התחביר.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: נכון לדצמבר 2026, קווי ה-LTS של Node הם 22, 24 ו-26. אם השירותים שלך עדיין רצים על Node 22, חצי מ-ES2026 לא שם. קודם משדרגים את ה-runtime (שם נמצאים גם תיקוני האבטחה), ורק אחר כך את התחביר.</blockquote>
+<p>ומה עם שני הפיצ'רים שכולם חיכו להם, תאריכים שפויים וניקוי אוטומטי? הם פספסו את המועד ברגע האחרון.</p>`
       }
     },
     {
-      h: { en: "Already finished for ES2027, and what's at stage 3", he: "מה כבר גמור ל-ES2027, ומה נמצא ב-stage 3" },
+      h: { en: "Finished and waiting for 2027, and the answer to the review", he: "גמורים ומחכים ל-2027, והתשובה ל-review" },
       body: {
-        en: `<p>These reached stage 4 during 2026, so they'll be in the June 2027 edition, and most are already shipping:</p>
+        en: `<p>Several features reached stage 4 during 2026, after the edition was closed. They'll be in the June 2027 edition, and most of them already run. Look for the word <code>using</code> in the first half, and for what is missing from the dates in the second:</p>
 <pre>// Explicit resource management: cleanup that can't be forgotten
 async function exportReport() {
   await using db = await pool.connect();     // db[Symbol.asyncDispose]() runs at scope exit
@@ -860,11 +956,13 @@ const meeting = Temporal.ZonedDateTime.from("2026-12-10T09:00[Asia/Jerusalem]");
 meeting.add({ months: 1 }).toString();      // DST- and calendar-aware
 Temporal.Now.instant();                     // exact time, nanosecond precision
 Temporal.PlainDate.from("2026-02-28").add({ days: 1 }); // 2026-03-01, no time zone at all</pre>
-<p>Also finished for 2027: joint iteration (<code>Iterator.zip</code>), iterator chunking, <code>Iterator</code> includes and join, <code>Atomics.pause</code>, and dynamic code brand checks. <strong>Import text</strong> (<code>with { type: "text" }</code>) is finished with the edition year still open.</p>
-<p>Support: <code>using</code>/<code>DisposableStack</code> ship in Chrome 134, Firefox 141 and Node 24; <code>Temporal</code> in Firefox 139, Chrome 144 and Node 26. Safari is the last to arrive on both, so check MDN before you drop the polyfill.</p>
-<p><strong>Stage 3 now</strong> (December 2026): deferred module evaluation (<code>import defer</code>), source phase imports (for WebAssembly modules), an error stack accessor, await dictionary, curtailing "thenables", RegExp buffer boundaries (<code>\\A</code>, <code>\\z</code>). <strong>Decorators</strong> are at stage 2.7; TypeScript ships its own implementation, so the syntax you write in Angular or NestJS isn't standard JavaScript yet.</p>
-<blockquote>💡 Real world: <code>Date</code> bugs (month index from 0, local-time parsing of <code>"2026-12-10"</code> vs UTC, DST gaps) are among the most common bugs in booking and billing systems. Teams adopt Temporal today via the official polyfill and keep <code>Date</code> only at the edges (JSON, DB drivers).</blockquote>`,
-        he: `<p>אלה הגיעו ל-stage 4 במהלך 2026, אז הם ייכנסו למהדורה של יוני 2027, ורובם כבר זמינים:</p>
+<p>With <code>using</code>, the cleanup is tied to the block. When it ends, whether by return or by an exception, the resources are released in reverse order, and you can't forget the <code>finally</code>. <code>Temporal</code> separates things that <code>Date</code> mixed together: an exact moment, a date without a time, and a meeting in a specific time zone.</p>
+<p>Also finished for 2027: joint iteration (<code>Iterator.zip</code>), iterator chunking, includes and join on <code>Iterator</code>, <code>Atomics.pause</code>, and dynamic code brand checks. <strong>Import text</strong> (<code>with { type: "text" }</code>) is finished too, with its edition year still open.</p>
+<p>As for support, <code>using</code> and <code>DisposableStack</code> are in Chrome 134, Firefox 141 and Node 24. <code>Temporal</code> is in Firefox 139, Chrome 144 and Node 26. Safari is the last to arrive on both, so check MDN before you drop the polyfill.</p>
+<p>One floor below, <strong>at stage 3</strong> in December 2026, are deferred module evaluation (<code>import defer</code>), source phase imports for WebAssembly modules, an error stack accessor, await dictionary, curtailing "thenables" and RegExp buffer boundaries (<code>\\A</code>, <code>\\z</code>). <strong>Decorators</strong> are at stage 2.7. TypeScript has its own implementation, so the ones you write in Angular or NestJS aren't standard JavaScript yet.</p>
+<blockquote>💡 Real world: <code>Date</code> bugs (month index from 0, local-time parsing of <code>"2026-12-10"</code> vs UTC, DST gaps) are among the most common bugs in booking and billing systems. Teams adopt Temporal today via the official polyfill and keep <code>Date</code> only at the edges (JSON, DB drivers).</blockquote>
+<p>Now you can answer the comment on <code>toSorted</code>. It is ES2023, so it's been standard for a while. Whether <em>we</em> may use it depends on the oldest browser or Node version that we support, and that takes a minute to check. What to remember: stage 4 means it's real, the year is paperwork, and your runtime decides. To see how build tools close the gap for old browsers, continue to <a href="#/lesson/transpilers-bundlers">transpilers and bundlers</a>. If closures or <code>this</code> still feel slippery, go back to <a href="#/lesson/js-language-core">the language core</a>.</p>`,
+        he: `<p>כמה פיצ'רים הגיעו ל-stage 4 במהלך 2026, אחרי שהמהדורה נסגרה. הם ייכנסו למהדורה של יוני 2027, ורובם כבר רצים. חפש את המילה <code>using</code> בחצי הראשון, ואת מה שחסר בתאריכים בחצי השני:</p>
 <pre>// Explicit resource management: cleanup that can't be forgotten
 async function exportReport() {
   await using db = await pool.connect();     // db[Symbol.asyncDispose]() runs at scope exit
@@ -878,10 +976,12 @@ const meeting = Temporal.ZonedDateTime.from("2026-12-10T09:00[Asia/Jerusalem]");
 meeting.add({ months: 1 }).toString();      // DST- and calendar-aware
 Temporal.Now.instant();                     // exact time, nanosecond precision
 Temporal.PlainDate.from("2026-02-28").add({ days: 1 }); // 2026-03-01, no time zone at all</pre>
-<p>עוד דברים שגמורים ל-2027: איטרציה משותפת (<code>Iterator.zip</code>), חלוקת iterator לחתיכות, includes ו-join על <code>Iterator</code>, <code>Atomics.pause</code>, ובדיקות brand לקוד דינמי. <strong>Import של טקסט</strong> (<code>with { type: "text" }</code>) גמור, ושנת המהדורה שלו עוד לא נקבעה.</p>
-<p>תמיכה: <code>using</code> ו-<code>DisposableStack</code> זמינים ב-Chrome 134, Firefox 141 וב-Node 24; <code>Temporal</code> ב-Firefox 139, Chrome 144 וב-Node 26. Safari מגיע אחרון בשניהם, אז תבדוק ב-MDN לפני שאתה מוריד את ה-polyfill.</p>
-<p><strong>ב-stage 3 עכשיו</strong> (דצמבר 2026): טעינת מודול דחויה (<code>import defer</code>), source phase imports (למודולי WebAssembly), גישה ל-stack של שגיאה, await dictionary, צמצום הכוח של "thenables", וגבולות buffer ב-RegExp (<code>\\A</code>, <code>\\z</code>). <strong>Decorators</strong> נמצאים ב-stage 2.7; ל-TypeScript יש מימוש משלו, אז התחביר שאתה כותב ב-Angular או ב-NestJS הוא עדיין לא JavaScript סטנדרטי.</p>
-<blockquote>💡 מהשטח: באגים של <code>Date</code> (חודשים שמתחילים מ-0, ניתוח של <code>"2026-12-10"</code> כזמן מקומי מול UTC, חורים של שעון קיץ) הם מהבאגים הנפוצים ביותר במערכות הזמנות וחיוב. צוותים מאמצים Temporal כבר היום דרך ה-polyfill הרשמי, ומשאירים את <code>Date</code> רק בקצוות (JSON, דרייברים של DB).</blockquote>`
+<p>עם <code>using</code>, הניקוי קשור לבלוק. כשהוא נגמר, בין אם ב-return ובין אם ב-exception, המשאבים משתחררים בסדר הפוך, ואי אפשר לשכוח את ה-<code>finally</code>. <code>Temporal</code> מפריד בין דברים ש-<code>Date</code> ערבב: רגע מדויק, תאריך בלי שעה, ופגישה באזור זמן מסוים.</p>
+<p>עוד דברים שגמורים ל-2027: איטרציה משותפת (<code>Iterator.zip</code>), חלוקת iterator לחתיכות, includes ו-join על <code>Iterator</code>, <code>Atomics.pause</code>, ובדיקות brand לקוד דינמי. גם <strong>import של טקסט</strong> (<code>with { type: "text" }</code>) גמור, ושנת המהדורה שלו עוד לא נקבעה.</p>
+<p>ולגבי תמיכה, <code>using</code> ו-<code>DisposableStack</code> נמצאים ב-Chrome 134, ב-Firefox 141 וב-Node 24. <code>Temporal</code> נמצא ב-Firefox 139, ב-Chrome 144 וב-Node 26. Safari מגיע אחרון בשניהם, אז בדוק ב-MDN לפני שאתה מוריד את ה-polyfill.</p>
+<p>קומה אחת מתחת, <strong>ב-stage 3</strong> בדצמבר 2026, נמצאים טעינת מודול דחויה (<code>import defer</code>), source phase imports למודולי WebAssembly, גישה ל-stack של שגיאה, await dictionary, צמצום הכוח של "thenables" וגבולות buffer ב-RegExp (<code>\\A</code>, <code>\\z</code>). <strong>Decorators</strong> נמצאים ב-stage 2.7. ל-TypeScript יש מימוש משלו, ולכן אלה שאתה כותב ב-Angular או ב-NestJS הם עדיין לא JavaScript סטנדרטי.</p>
+<blockquote>💡 מהשטח: באגים של <code>Date</code> (חודשים שמתחילים מ-0, ניתוח של <code>"2026-12-10"</code> כזמן מקומי מול UTC, חורים של שעון קיץ) הם מהבאגים הנפוצים ביותר במערכות הזמנות וחיוב. צוותים מאמצים Temporal כבר היום דרך ה-polyfill הרשמי, ומשאירים את <code>Date</code> רק בקצוות (JSON, דרייברים של DB).</blockquote>
+<p>עכשיו אפשר לענות על ההערה לגבי <code>toSorted</code>. זה ES2023, כלומר סטנדרט כבר זמן מה. אם <em>לנו</em> מותר להשתמש בו תלוי בדפדפן או בגרסת Node הכי ישנים שאנחנו תומכים בהם, וזה לוקח דקה לבדוק. מה לזכור: stage 4 אומר שזה אמיתי, השנה היא ניירת, וה-runtime שלך מחליט. כדי לראות איך כלי build סוגרים את הפער לדפדפנים ישנים, המשך אל <a href="#/lesson/transpilers-bundlers">השיעור על transpilers ו-bundlers</a>. אם closures או <code>this</code> עדיין מרגישים חמקמקים, חזור אל <a href="#/lesson/js-language-core">יסודות השפה</a>.</p>`
       }
     }
   ],
@@ -967,11 +1067,17 @@ INFRA.lessons.push({
   order: 4,
   icon: "⚛️",
   level: 3,
-  minutes: 19,
+  minutes: 22,
   title: { en: "React in Depth: Rendering, Hooks, the Compiler and Server Components", he: "React לעומק: רינדור, hooks, ה-Compiler ו-Server Components" },
   tldr: {
     en: "A React render is just calling your component function to get a description of the UI; React diffs it by type and key and commits the minimum DOM changes. Most bugs come from effects that shouldn't exist, stale closures and bad keys; most slowness from re-rendering too much, which the React Compiler (1.0 since October 2025) now memoizes for you. React 19 (current: 19.3) adds Actions, use(), useOptimistic and form actions, and Server Components move data fetching to the server, which makes Server Functions public endpoints you must secure.",
     he: "רינדור ב-React הוא פשוט קריאה לפונקציית הקומפוננטה שלך כדי לקבל תיאור של ה-UI; React משווה אותו לפי type ו-key ועושה commit למינימום שינויי DOM. רוב הבאגים מגיעים מ-effects שלא צריכים להתקיים, מ-closures מיושנים ומ-keys גרועים; רוב האיטיות מרינדור מיותר, שה-React Compiler (גרסה 1.0 מאוקטובר 2025) עושה לו עכשיו memoization בשבילך. React 19 (הגרסה הנוכחית 19.3) מוסיף Actions, use(), useOptimistic ו-form actions, ו-Server Components מעבירים את שליפת המידע לשרת, מה שהופך את ה-Server Functions ל-endpoints ציבוריים שחייבים לאבטח."
+  },
+  intro: {
+    en: `<p>A bug report comes with a screen recording. A user types a note into the third row of a list, deletes the first row, and the note jumps to a different task. No error, no warning in the console. The developer watches the recording three times and says, "React is broken."</p>
+<p>React did exactly what it was told. It keeps state for you between renders, and it has its own way of deciding which state belongs to which row. In this lesson we'll build that picture in our heads, first what a render is, then hooks, performance and the newer React 19 features, and finally the code that now runs on the server. By the end you'll be able to predict what React will do instead of trying things until it works.</p>`,
+    he: `<p>דיווח על באג מגיע עם הקלטת מסך. משתמש מקליד הערה בשורה השלישית של רשימה, מוחק את השורה הראשונה, וההערה קופצת למשימה אחרת. אין שגיאה ואין אזהרה ב-console. המפתח צופה בהקלטה שלוש פעמים ואומר: "React מקולקל".</p>
+<p>React עשה בדיוק את מה שאמרו לו. הוא שומר בשבילך state בין רינדורים, ויש לו דרך משלו להחליט איזה state שייך לאיזו שורה. בשיעור הזה נבנה את התמונה הזו בראש: קודם מה זה רינדור, אחר כך hooks, ביצועים והפיצ'רים החדשים של React 19, ולבסוף הקוד שרץ היום בשרת. בסוף תוכל לחזות מה React יעשה, במקום לנסות דברים עד שזה עובד.</p>`
   },
   analogy: {
     en: "React is an architect who never touches bricks. Every time something changes, you (the component) hand him a fresh full blueprint of the house. He lays it over yesterday's blueprint, circles only the differences, and sends a builder (the commit phase) to change just those walls. Keys are the room labels: if you relabel the rooms randomly, he tears down and rebuilds rooms that didn't change, and the furniture inside (state) is lost.",
@@ -979,10 +1085,12 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Render, reconcile, commit", he: "Render, reconcile, commit" },
+      h: { en: "What happens when state changes", he: "מה קורה כש-state משתנה" },
       body: {
-        en: `<p><strong>Rendering</strong> = React calls your function. It must be pure: same props and state, same output, no side effects. <strong>Reconciliation</strong> = compare the new element tree with the previous one: same <em>type</em> at the same position keeps the component and its state; different type unmounts the whole subtree. <strong>Commit</strong> = apply the DOM changes, then run effects.</p>
-<p>A component re-renders when its state changes, its parent re-renders, or a context it reads changes. Props being "the same" doesn't stop it, unless it's memoized.</p>
+        en: `<p>React updates the screen in three steps. <strong>Rendering</strong> means that React calls your function and gets back a description of the UI. The function has to be pure: the same props and state give the same output, with no side effects on the way.</p>
+<p><strong>Reconciliation</strong> compares the new description with the previous one. If the same <em>type</em> of component is at the same position, React keeps it together with its state. If the type is different, the whole subtree is unmounted. <strong>Commit</strong> then applies the changes to the DOM and runs the effects.</p>
+<p>A component renders again when its state changes, when its parent renders, or when a context that it reads changes. Getting "the same props" doesn't stop it, unless it's memoized.</p>
+<p>One consequence surprises everyone once. Inside a render, state is a snapshot and doesn't change:</p>
 <pre>function Cart() {
   const [count, setCount] = useState(0);
   function addThree() {
@@ -993,14 +1101,19 @@ INFRA.lessons.push({
   }               // updater functions queue: result is 3
   // all updates in one event are batched into ONE re-render
 }</pre>
-<p><strong>Keys</strong> tell reconciliation which item is which in a list:</p>
+<p><code>count</code> is 0 in all three calls of the first function, so all three say "set it to 1". The updater form asks React for the latest value each time, and gets to 3.</p>
+<p>Now to our jumping note. In a list, the position isn't enough, because rows move. The <strong>key</strong> tells React which row is which:</p>
 <pre>{todos.map((t, i) =&gt; &lt;TodoRow key={i} todo={t} /&gt;)}    // BAD: delete row 0 and every row's
                                                      // state (an open editor, an input) shifts
 {todos.map(t =&gt; &lt;TodoRow key={t.id} todo={t} /&gt;)}       // GOOD: stable identity
 &lt;Profile key={userId} /&gt;   // trick: changing key resets all state inside</pre>
-<blockquote>💡 Real world: "I typed into row 3, deleted row 1, and now my text is in the wrong row" is always an index key. So is "the animation plays on the wrong item".</blockquote>`,
-        he: `<p><strong>רינדור</strong> = React קורא לפונקציה שלך. היא חייבת להיות טהורה: אותם props ו-state, אותה תוצאה, בלי side effects. <strong>Reconciliation</strong> = השוואה של עץ האלמנטים החדש לקודם: אותו <em>type</em> באותו מיקום משאיר את הקומפוננטה ואת ה-state שלה; type אחר מוריד את כל תת-העץ. <strong>Commit</strong> = החלת שינויי ה-DOM, ואחר כך הרצת ה-effects.</p>
-<p>קומפוננטה מתרנדרת מחדש כשה-state שלה משתנה, כשההורה שלה מתרנדר, או כש-context שהיא קוראת משתנה. זה שה-props "אותו דבר" לא עוצר את זה, אלא אם היא עברה memoization.</p>
+<p>With <code>key={i}</code>, after row 0 is deleted, the old row 1 becomes the new row 0 and receives its state. React compared the keys, found the same numbers, and saw no reason to move anything. With <code>key={t.id}</code> the note stays with its task.</p>
+<blockquote>💡 Real world: "I typed into row 3, deleted row 1, and now my text is in the wrong row" is always an index key. So is "the animation plays on the wrong item".</blockquote>
+<p>So React remembers things by position and by key. Hooks take this idea one step further.</p>`,
+        he: `<p>React מעדכן את המסך בשלושה צעדים. <strong>רינדור</strong> אומר ש-React קורא לפונקציה שלך ומקבל ממנה תיאור של ה-UI. הפונקציה חייבת להיות טהורה: אותם props ואותו state נותנים אותה תוצאה, בלי side effects בדרך.</p>
+<p><strong>Reconciliation</strong> משווה את התיאור החדש לקודם. אם אותו <em>type</em> של קומפוננטה נמצא באותו מיקום, React משאיר אותה יחד עם ה-state שלה. אם ה-type שונה, כל תת-העץ יורד (unmount). אחר כך ה-<strong>commit</strong> מחיל את השינויים על ה-DOM ומריץ את ה-effects.</p>
+<p>קומפוננטה מתרנדרת שוב כשה-state שלה משתנה, כשההורה שלה מתרנדר, או כש-context שהיא קוראת משתנה. זה שהיא קיבלה "אותם props" לא עוצר את זה, אלא אם היא עברה memoization.</p>
+<p>יש לזה תוצאה אחת שמפתיעה כל אחד פעם אחת. בתוך רינדור, ה-state הוא צילום של רגע אחד (snapshot) ולא משתנה:</p>
 <pre>function Cart() {
   const [count, setCount] = useState(0);
   function addThree() {
@@ -1011,19 +1124,22 @@ INFRA.lessons.push({
   }               // updater functions queue: result is 3
   // all updates in one event are batched into ONE re-render
 }</pre>
-<p><strong>Keys</strong> אומרים ל-reconciliation איזה פריט הוא מי ברשימה:</p>
+<p><code>count</code> הוא 0 בשלוש הקריאות של הפונקציה הראשונה, ולכן שלושתן אומרות "קבע אותו ל-1". הצורה עם פונקציית updater מבקשת מ-React את הערך העדכני בכל פעם, ומגיעה ל-3.</p>
+<p>ועכשיו להערה הקופצת שלנו. ברשימה המיקום לא מספיק, כי שורות זזות. ה-<strong>key</strong> אומר ל-React איזו שורה היא איזו:</p>
 <pre>{todos.map((t, i) =&gt; &lt;TodoRow key={i} todo={t} /&gt;)}    // BAD: delete row 0 and every row's
                                                      // state (an open editor, an input) shifts
 {todos.map(t =&gt; &lt;TodoRow key={t.id} todo={t} /&gt;)}       // GOOD: stable identity
 &lt;Profile key={userId} /&gt;   // trick: changing key resets all state inside</pre>
-<blockquote>💡 מהשטח: "הקלדתי בשורה 3, מחקתי את שורה 1, ועכשיו הטקסט שלי בשורה הלא נכונה" זה תמיד key לפי אינדקס. גם "האנימציה רצה על הפריט הלא נכון".</blockquote>`
+<p>עם <code>key={i}</code>, אחרי ששורה 0 נמחקת, שורה 1 הישנה הופכת לשורה 0 החדשה ומקבלת את ה-state שלה. React השווה את ה-keys, מצא אותם מספרים, ולא ראה סיבה להזיז משהו. עם <code>key={t.id}</code> ההערה נשארת עם המשימה שלה.</p>
+<blockquote>💡 מהשטח: "הקלדתי בשורה 3, מחקתי את שורה 1, ועכשיו הטקסט שלי בשורה הלא נכונה" זה תמיד key לפי אינדקס. גם "האנימציה רצה על הפריט הלא נכון".</blockquote>
+<p>כלומר React זוכר דברים לפי מיקום ולפי key. ה-hooks לוקחים את הרעיון הזה צעד קדימה.</p>`
       }
     },
     {
-      h: { en: "Hooks rules and the useEffect traps", he: "חוקי ה-hooks והמלכודות של useEffect" },
+      h: { en: "Hooks, and the effect you probably don't need", he: "hooks, וה-effect שכנראה לא צריך" },
       body: {
-        en: `<p><strong>Rules of Hooks</strong>: call hooks only at the top level of a component or custom hook (never in conditions, loops or after an early return), because React identifies each hook by its call order. The ESLint plugin <code>eslint-plugin-react-hooks</code> enforces it; treat its warnings as errors.</p>
-<p><strong><code>useEffect</code> is for synchronizing with something outside React</strong> (a WebSocket, a chart library, document.title). Not for deriving data and not for reacting to events:</p>
+        en: `<p>React doesn't know the names of your state variables. It identifies each hook by the <em>order</em> in which it's called. That's the reason for the <strong>Rules of Hooks</strong>: call them only at the top level of a component or a custom hook, never inside a condition or a loop, or after an early return. The plugin <code>eslint-plugin-react-hooks</code> checks this, and its warnings deserve to be treated as errors.</p>
+<p>The hook that causes the most trouble is <strong><code>useEffect</code></strong>. It has one purpose: to synchronize with something <em>outside</em> React, such as a WebSocket, a chart library or <code>document.title</code>. Calculating one value from another isn't that, and neither is reacting to a click:</p>
 <pre>// BAD: extra render, and a frame where fullName is stale
 const [fullName, setFullName] = useState("");
 useEffect(() =&gt; setFullName(first + " " + last), [first, last]);
@@ -1034,7 +1150,8 @@ const fullName = first + " " + last;
 useEffect(() =&gt; { if (submitted) post(form); }, [submitted]);
 // GOOD: do it in the event handler that caused it
 function onSubmit() { post(form); }</pre>
-<p>When you do need an effect, handle cleanup and races:</p>
+<p>In the first pair, the bad version draws the screen with an old name and then draws it again. In the second, the request is sent because a variable changed, although what really happened is that a user submitted a form. If you can say what the user did, the code belongs in the event handler.</p>
+<p>When you do need an effect, think about the way out as well. The function that you return is the cleanup, and it also solves races:</p>
 <pre>useEffect(() =&gt; {
   const ac = new AbortController();
   fetch("/api/user/" + id, { signal: ac.signal })
@@ -1042,10 +1159,12 @@ function onSubmit() { post(form); }</pre>
     .catch(e =&gt; { if (e.name !== "AbortError") setError(e); });
   return () =&gt; ac.abort();          // id changed fast? the old response can't win
 }, [id]);</pre>
-<p>In development, <code>StrictMode</code> mounts, unmounts and re-mounts every component once, so a missing cleanup shows up as a double request or a double subscription. That's on purpose. <strong><code>useEffectEvent</code></strong> (stable in React 19.2) lets an effect read the latest props (theme, logger) without re-subscribing when they change.</p>
-<blockquote>⚠️ Production tip: most production data fetching shouldn't be a raw <code>useEffect</code> at all. Use your framework's loader or Server Components, or TanStack Query/SWR, which handle caching, dedup, retries and race conditions for you.</blockquote>`,
-        he: `<p><strong>חוקי ה-Hooks</strong>: קוראים ל-hooks רק ברמה העליונה של קומפוננטה או custom hook (אף פעם לא בתוך תנאי, לולאה או אחרי return מוקדם), כי React מזהה כל hook לפי סדר הקריאה. הפלאגין <code>eslint-plugin-react-hooks</code> אוכף את זה; תתייחס לאזהרות שלו כשגיאות.</p>
-<p><strong><code>useEffect</code> נועד לסנכרון עם משהו מחוץ ל-React</strong> (WebSocket, ספריית גרפים, document.title). לא לחישוב מידע נגזר ולא לתגובה ל-events:</p>
+<p>If <code>id</code> changes from 5 to 6 while the first request is on its way, the cleanup cancels it, and the late answer about user 5 can't overwrite user 6.</p>
+<p>In development, <code>StrictMode</code> mounts, unmounts and mounts again every component once, on purpose. If you see a double request or a double subscription there, a cleanup is missing. There's also <strong><code>useEffectEvent</code></strong> (stable since React 19.2), which lets an effect read the latest props, such as a theme or a logger, without subscribing again whenever they change.</p>
+<blockquote>⚠️ Production tip: most production data fetching shouldn't be a raw <code>useEffect</code> at all. Use your framework's loader or Server Components, or TanStack Query/SWR, which handle caching, dedup, retries and race conditions for you.</blockquote>
+<p>The code is correct now. Is it also fast?</p>`,
+        he: `<p>React לא מכיר את השמות של משתני ה-state שלך. הוא מזהה כל hook לפי <em>הסדר</em> שבו קוראים לו. זו הסיבה ל-<strong>Rules of Hooks</strong>: קוראים להם רק ברמה העליונה של קומפוננטה או של custom hook, ואף פעם לא בתוך תנאי או לולאה, או אחרי return מוקדם. הפלאגין <code>eslint-plugin-react-hooks</code> בודק את זה, וכדאי להתייחס לאזהרות שלו כמו לשגיאות.</p>
+<p>ה-hook שעושה הכי הרבה צרות הוא <strong><code>useEffect</code></strong>. יש לו מטרה אחת: לסנכרן עם משהו <em>מחוץ</em> ל-React, כמו WebSocket, ספריית גרפים או <code>document.title</code>. לחשב ערך אחד מתוך אחר זה לא זה, וגם לא להגיב לקליק:</p>
 <pre>// BAD: extra render, and a frame where fullName is stale
 const [fullName, setFullName] = useState("");
 useEffect(() =&gt; setFullName(first + " " + last), [first, last]);
@@ -1056,7 +1175,8 @@ const fullName = first + " " + last;
 useEffect(() =&gt; { if (submitted) post(form); }, [submitted]);
 // GOOD: do it in the event handler that caused it
 function onSubmit() { post(form); }</pre>
-<p>כשבאמת צריך effect, מטפלים ב-cleanup וב-race conditions:</p>
+<p>בזוג הראשון, הגרסה הרעה מציירת את המסך עם שם ישן ואז מציירת אותו שוב. בזוג השני הבקשה נשלחת כי משתנה השתנה, למרות שמה שבאמת קרה הוא שמשתמש שלח טופס. אם אתה יכול להגיד מה המשתמש עשה, המקום של הקוד הוא ב-event handler.</p>
+<p>כשבאמת צריך effect, חושבים גם על היציאה ממנו. הפונקציה שמחזירים היא ה-cleanup, והיא פותרת גם race conditions:</p>
 <pre>useEffect(() =&gt; {
   const ac = new AbortController();
   fetch("/api/user/" + id, { signal: ac.signal })
@@ -1064,55 +1184,65 @@ function onSubmit() { post(form); }</pre>
     .catch(e =&gt; { if (e.name !== "AbortError") setError(e); });
   return () =&gt; ac.abort();          // id changed fast? the old response can't win
 }, [id]);</pre>
-<p>בסביבת פיתוח, <code>StrictMode</code> עושה mount, unmount ושוב mount לכל קומפוננטה פעם אחת, אז cleanup חסר נראה כמו בקשה כפולה או subscription כפול. זה בכוונה. <strong><code>useEffectEvent</code></strong> (יציב מ-React 19.2) מאפשר ל-effect לקרוא את ה-props העדכניים (theme, logger) בלי לעשות subscribe מחדש כשהם משתנים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: רוב שליפת המידע בפרודקשן לא אמורה להיות <code>useEffect</code> חשוף בכלל. תשתמש ב-loader של ה-framework או ב-Server Components, או ב-TanStack Query או SWR, שמטפלים בשבילך ב-caching, dedup, retries וב-race conditions.</blockquote>`
+<p>אם <code>id</code> משתנה מ-5 ל-6 בזמן שהבקשה הראשונה בדרך, ה-cleanup מבטל אותה, והתשובה המאוחרת על משתמש 5 לא יכולה לדרוס את משתמש 6.</p>
+<p>בסביבת פיתוח, <code>StrictMode</code> עושה בכוונה mount, unmount ושוב mount לכל קומפוננטה פעם אחת. אם אתה רואה שם בקשה כפולה או subscription כפול, חסר cleanup. יש גם <strong><code>useEffectEvent</code></strong> (יציב מאז React 19.2), שמאפשר ל-effect לקרוא את ה-props העדכניים, כמו theme או logger, בלי לעשות subscribe מחדש בכל פעם שהם משתנים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: רוב שליפת המידע בפרודקשן לא אמורה להיות <code>useEffect</code> חשוף בכלל. תשתמש ב-loader של ה-framework או ב-Server Components, או ב-TanStack Query או SWR, שמטפלים בשבילך ב-caching, dedup, retries וב-race conditions.</blockquote>
+<p>עכשיו הקוד נכון. האם הוא גם מהיר?</p>`
       }
     },
     {
-      h: { en: "Performance: memoization, the React Compiler and transitions", he: "ביצועים: memoization, ה-React Compiler ו-transitions" },
+      h: { en: "When rendering is too much", he: "כשיש יותר מדי רינדורים" },
       body: {
-        en: `<p>The default cost model: when a parent renders, every child renders too. That's usually fine (rendering is cheap; the DOM commit is what's expensive). It hurts when a big subtree re-renders on every keystroke.</p>
+        en: `<p>By default, when a parent renders, all its children render too. That sounds wasteful and is usually fine, because calling functions is cheap and changing the DOM is the expensive part. It starts to hurt when a big subtree renders again on every keystroke.</p>
+<p>The traditional cure is memoization: <code>memo</code> skips a component whose props haven't changed, and <code>useMemo</code> and <code>useCallback</code> keep values and functions the same between renders:</p>
 <pre>const Row = memo(function Row({ item, onSelect }) { /* ... */ });
 function Table({ items, filter }) {
   const visible = useMemo(() =&gt; items.filter(filter), [items, filter]);
   const onSelect = useCallback(id =&gt; setSelected(id), []);
   return visible.map(i =&gt; &lt;Row key={i.id} item={i} onSelect={onSelect} /&gt;);
 }  // without useCallback, onSelect is a new function each render and memo(Row) is useless</pre>
-<p><strong>React Compiler</strong> (v1.0 stable since October 2025) is a build-time plugin (Babel, with Vite, Next.js and Expo integrations) that analyzes components and inserts this memoization automatically, at a finer grain than people write by hand. It only works on code that follows the Rules of React: pure render, no mutating props/state, hooks at the top level. Code that breaks them is skipped, not miscompiled, and the ESLint rules report why.</p>
-<p><strong>Transitions</strong> mark an update as non-urgent so typing stays responsive while the heavy part renders in the background and can be interrupted:</p>
+<p>The comment at the end shows how fragile this is. One function without <code>useCallback</code> is a new prop on every render, and the whole effort is lost.</p>
+<p>That's a good job for a machine. The <strong>React Compiler</strong> (v1.0, stable since October 2025) is a plugin that runs at build time (Babel, with integrations for Vite, Next.js and Expo) and adds this memoization for you, in smaller pieces than people write by hand. It works only on code that follows the Rules of React: pure rendering, no changing of props or state, hooks at the top level. Code that breaks them is skipped and not compiled wrongly, and the ESLint rules tell you why.</p>
+<p>Sometimes the work is really needed, and then the question is what comes first. A <strong>transition</strong> marks an update as not urgent. Typing stays responsive, and the heavy part renders in the background and can be interrupted:</p>
 <pre>const [query, setQuery] = useState("");
 const deferredQuery = useDeferredValue(query);   // list renders with a lagging value
 // or: startTransition(() =&gt; setTab("reports"));
 &lt;input value={query} onChange={e =&gt; setQuery(e.target.value)} /&gt;
 &lt;SearchResults query={deferredQuery} /&gt;</pre>
-<blockquote>💡 Real world: measure before memoizing. React DevTools Profiler ("Highlight updates when components render") and, since 19.2, React's own tracks in the Chrome Performance panel (Scheduler and Components) show exactly which components re-render and why. A single context provider whose value is a new object on every render is the most common cause of "the whole app re-renders".</blockquote>`,
-        he: `<p>מודל העלות של ברירת המחדל: כשהורה מתרנדר, כל הילדים מתרנדרים גם. זה בדרך כלל בסדר (רינדור זול; ה-commit ל-DOM הוא מה שיקר). זה כואב כשתת-עץ גדול מתרנדר בכל הקשה על מקש.</p>
+<p>The input shows every letter immediately, and the results may be a step behind it. For the user that's much better than an input that gets stuck.</p>
+<blockquote>💡 Real world: measure before memoizing. React DevTools Profiler ("Highlight updates when components render") and, since 19.2, React's own tracks in the Chrome Performance panel (Scheduler and Components) show exactly which components re-render and why. A single context provider whose value is a new object on every render is the most common cause of "the whole app re-renders".</blockquote>
+<p>So far we've changed state that lives in the browser. Most real updates also have to travel to a server and back.</p>`,
+        he: `<p>כברירת מחדל, כשהורה מתרנדר, כל הילדים שלו מתרנדרים גם. זה נשמע בזבזני ובדרך כלל זה בסדר, כי לקרוא לפונקציות זה זול, ולשנות את ה-DOM זה החלק היקר. זה מתחיל לכאוב כשתת-עץ גדול מתרנדר מחדש בכל הקשה על מקש.</p>
+<p>התרופה המסורתית היא memoization: <code>memo</code> מדלג על קומפוננטה שה-props שלה לא השתנו, ו-<code>useMemo</code> ו-<code>useCallback</code> שומרים על אותם ערכים ואותן פונקציות בין רינדורים:</p>
 <pre>const Row = memo(function Row({ item, onSelect }) { /* ... */ });
 function Table({ items, filter }) {
   const visible = useMemo(() =&gt; items.filter(filter), [items, filter]);
   const onSelect = useCallback(id =&gt; setSelected(id), []);
   return visible.map(i =&gt; &lt;Row key={i.id} item={i} onSelect={onSelect} /&gt;);
 }  // without useCallback, onSelect is a new function each render and memo(Row) is useless</pre>
-<p><strong>React Compiler</strong> (גרסה 1.0 יציבה מאוקטובר 2025) הוא plugin שרץ בזמן build (Babel, עם אינטגרציות ל-Vite, Next.js ו-Expo), מנתח קומפוננטות ומכניס את ה-memoization הזה אוטומטית, ברזולוציה עדינה יותר ממה שאנשים כותבים ביד. הוא עובד רק על קוד שמכבד את ה-Rules of React: render טהור, בלי לשנות props או state, hooks ברמה העליונה. קוד ששובר אותם מדולג, לא מקומפל לא נכון, וחוקי ה-ESLint מדווחים למה.</p>
-<p><strong>Transitions</strong> מסמנים עדכון כלא דחוף, כך שההקלדה נשארת רספונסיבית בזמן שהחלק הכבד מתרנדר ברקע ויכול להיקטע:</p>
+<p>ההערה בסוף מראה כמה זה שביר. פונקציה אחת בלי <code>useCallback</code> היא prop חדש בכל רינדור, וכל המאמץ הולך לאיבוד.</p>
+<p>זו עבודה טובה למכונה. ה-<strong>React Compiler</strong> (גרסה 1.0, יציבה מאוקטובר 2025) הוא plugin שרץ בזמן build (Babel, עם אינטגרציות ל-Vite, Next.js ו-Expo) ומוסיף את ה-memoization הזה בשבילך, בחתיכות קטנות יותר ממה שאנשים כותבים ביד. הוא עובד רק על קוד ששומר על ה-Rules of React: רינדור טהור, בלי לשנות props או state, ו-hooks ברמה העליונה. על קוד ששובר אותם הוא מדלג ולא מקמפל אותו לא נכון, וחוקי ה-ESLint אומרים לך למה.</p>
+<p>לפעמים העבודה באמת נחוצה, ואז השאלה היא מה קודם. <strong>Transition</strong> מסמן עדכון כלא דחוף. ההקלדה נשארת מהירה, והחלק הכבד מתרנדר ברקע ואפשר לקטוע אותו:</p>
 <pre>const [query, setQuery] = useState("");
 const deferredQuery = useDeferredValue(query);   // list renders with a lagging value
 // or: startTransition(() =&gt; setTab("reports"));
 &lt;input value={query} onChange={e =&gt; setQuery(e.target.value)} /&gt;
 &lt;SearchResults query={deferredQuery} /&gt;</pre>
-<blockquote>💡 מהשטח: מודדים לפני שעושים memoization. ה-Profiler של React DevTools ("Highlight updates when components render") ומאז 19.2 גם ה-tracks של React עצמו בפאנל Performance של Chrome (Scheduler ו-Components) מראים בדיוק אילו קומפוננטות מתרנדרות ולמה. context provider יחיד שה-value שלו הוא object חדש בכל רינדור הוא הסיבה הנפוצה ביותר ל"כל האפליקציה מתרנדרת".</blockquote>`
+<p>ה-input מציג כל אות מיד, והתוצאות יכולות לפגר אחריו בצעד. בשביל המשתמש זה הרבה יותר טוב מ-input שנתקע.</p>
+<blockquote>💡 מהשטח: מודדים לפני שעושים memoization. ה-Profiler של React DevTools ("Highlight updates when components render") ומאז 19.2 גם ה-tracks של React עצמו בפאנל Performance של Chrome (Scheduler ו-Components) מראים בדיוק אילו קומפוננטות מתרנדרות ולמה. context provider יחיד שה-value שלו הוא object חדש בכל רינדור הוא הסיבה הנפוצה ביותר ל"כל האפליקציה מתרנדרת".</blockquote>
+<p>עד עכשיו שינינו state שחי בדפדפן. רוב העדכונים האמיתיים צריכים גם לנסוע לשרת ולחזור.</p>`
       }
     },
     {
-      h: { en: "React 19: Actions, use(), useOptimistic and what came in 19.2 and 19.3", he: "React 19: Actions, use(), useOptimistic ומה הגיע ב-19.2 וב-19.3" },
+      h: { en: "React 19: updates that wait for a server", he: "React 19: עדכונים שמחכים לשרת" },
       body: {
-        en: `<p>React 19 (December 2024) made async updates a first-class concept. An <strong>Action</strong> is an async function used in a transition; React tracks its pending state, errors and optimistic updates.</p>
+        en: `<p>Every form used to need the same three pieces of state: is it sending, did it fail, and what do we show in the meantime. React 19 (December 2024) took this job over. An <strong>Action</strong> is an async function that runs inside a transition, and React follows its pending state, its errors and its optimistic updates. Here is a form that changes a name:</p>
 <pre>function ChangeName({ current }) {
   const [optimisticName, setOptimisticName] = useOptimistic(current);
   const [error, submit, isPending] = useActionState(async (prev, formData) =&gt; {
     const name = formData.get("name");
     setOptimisticName(name);                 // show it right away
-    const err = await updateName(name);      // reverts automatically if it fails
+    const err = await updateName(name);      // when the action ends, the real value takes over again
     return err ?? null;
   }, null);
   return (
@@ -1125,21 +1255,23 @@ const deferredQuery = useDeferredValue(query);   // list renders with a lagging 
   );
 }
 const user = use(userPromise);   // use(): read a promise or context, even conditionally; suspends</pre>
-<p>Also in 19: <code>ref</code> as a normal prop (no more <code>forwardRef</code>), <code>&lt;title&gt;</code>/<code>&lt;meta&gt;</code> rendered anywhere and hoisted to <code>&lt;head&gt;</code>, stylesheet and script dedup, better hydration error messages.</p>
+<p><code>useActionState</code> returns the last error, the function to give the form, and whether it is still running. <code>useOptimistic</code> shows the new name before the server has answered. When the action ends, React drops the optimistic value and shows <code>current</code> again. If the update succeeded, <code>current</code> should already hold the new name, because the parent refreshed it. If it failed, the old name returns by itself, and this is the automatic rollback.</p>
+<p>React 19 also cleaned up some small annoyances. <code>ref</code> is an ordinary prop (no more <code>forwardRef</code>), <code>&lt;title&gt;</code> and <code>&lt;meta&gt;</code> can be rendered anywhere and move to the <code>&lt;head&gt;</code>, stylesheets and scripts aren't loaded twice, and hydration errors are easier to read. The versions since then:</p>
 <table>
 <tr><th>Version</th><th>Date</th><th>Headline</th></tr>
 <tr><td>19.0</td><td>Dec 2024</td><td>Actions, useActionState, useOptimistic, use(), form actions, Server Components stable</td></tr>
 <tr><td>19.2</td><td>Oct 2025</td><td><code>&lt;Activity&gt;</code> (hide UI but keep state, pre-render the next screen), useEffectEvent, partial pre-rendering, Performance tracks</td></tr>
 <tr><td>19.3</td><td>Sep 2026</td><td><code>&lt;ViewTransition&gt;</code> and Fragment refs stable, <code>addTransitionType</code>, Trusted Types support</td></tr>
 </table>
-<blockquote>💡 Real world: <code>useOptimistic</code> turns a "like" button from a 300 ms wait into an instant toggle with automatic rollback on error, the same UX pattern every social app hand-rolled for years.</blockquote>`,
-        he: `<p>React 19 (דצמבר 2024) הפך עדכונים אסינכרוניים למושג מרכזי. <strong>Action</strong> היא פונקציה אסינכרונית שרצה בתוך transition; React עוקב אחרי מצב ה-pending שלה, אחרי השגיאות ואחרי העדכונים האופטימיים.</p>
+<blockquote>💡 Real world: <code>useOptimistic</code> turns a "like" button from a 300 ms wait into an instant toggle with automatic rollback on error, the same UX pattern every social app hand-rolled for years.</blockquote>
+<p>The table mentions one more thing in its first row, and it's the biggest change of all: components that never reach the browser.</p>`,
+        he: `<p>פעם כל טופס היה צריך את אותם שלושה חלקי state: האם הוא בשליחה, האם הוא נכשל, ומה מציגים בינתיים. React 19 (דצמבר 2024) לקח על עצמו את העבודה הזו. <strong>Action</strong> היא פונקציה אסינכרונית שרצה בתוך transition, ו-React עוקב אחרי מצב ה-pending שלה, אחרי השגיאות ואחרי העדכונים האופטימיים. הנה טופס שמשנה שם:</p>
 <pre>function ChangeName({ current }) {
   const [optimisticName, setOptimisticName] = useOptimistic(current);
   const [error, submit, isPending] = useActionState(async (prev, formData) =&gt; {
     const name = formData.get("name");
     setOptimisticName(name);                 // show it right away
-    const err = await updateName(name);      // reverts automatically if it fails
+    const err = await updateName(name);      // when the action ends, the real value takes over again
     return err ?? null;
   }, null);
   return (
@@ -1152,20 +1284,22 @@ const user = use(userPromise);   // use(): read a promise or context, even condi
   );
 }
 const user = use(userPromise);   // use(): read a promise or context, even conditionally; suspends</pre>
-<p>עוד ב-19: <code>ref</code> כ-prop רגיל (בלי <code>forwardRef</code>), <code>&lt;title&gt;</code> ו-<code>&lt;meta&gt;</code> שמרונדרים בכל מקום ועולים ל-<code>&lt;head&gt;</code>, dedup ל-stylesheets ול-scripts, והודעות שגיאה טובות יותר ל-hydration.</p>
+<p><code>useActionState</code> מחזיר את השגיאה האחרונה, את הפונקציה שנותנים לטופס, ואם היא עדיין רצה. <code>useOptimistic</code> מציג את השם החדש לפני שהשרת ענה. כשה-action מסתיים, React זורק את הערך האופטימי וחוזר להציג את <code>current</code>. אם העדכון הצליח, <code>current</code> כבר אמור להכיל את השם החדש, כי ההורה רענן אותו. אם הוא נכשל, השם הישן חוזר לבד, וזה ה-rollback האוטומטי.</p>
+<p>React 19 גם סידר כמה מטרדים קטנים. <code>ref</code> הוא prop רגיל (בלי <code>forwardRef</code>), אפשר לרנדר <code>&lt;title&gt;</code> ו-<code>&lt;meta&gt;</code> בכל מקום והם עוברים ל-<code>&lt;head&gt;</code>, stylesheets ו-scripts לא נטענים פעמיים, ושגיאות hydration קלות יותר לקריאה. אלה הגרסאות מאז:</p>
 <table>
 <tr><th>גרסה</th><th>תאריך</th><th>עיקר</th></tr>
 <tr><td>19.0</td><td>דצמבר 2024</td><td>Actions, useActionState, useOptimistic, use(), form actions, Server Components יציבים</td></tr>
 <tr><td>19.2</td><td>אוקטובר 2025</td><td><code>&lt;Activity&gt;</code> (להסתיר UI אבל לשמור state, לרנדר מראש את המסך הבא), useEffectEvent, partial pre-rendering, Performance tracks</td></tr>
 <tr><td>19.3</td><td>ספטמבר 2026</td><td><code>&lt;ViewTransition&gt;</code> ו-Fragment refs יציבים, <code>addTransitionType</code>, תמיכה ב-Trusted Types</td></tr>
 </table>
-<blockquote>💡 מהשטח: <code>useOptimistic</code> הופך כפתור "לייק" מהמתנה של 300 ms ל-toggle מיידי עם rollback אוטומטי בשגיאה, אותה תבנית UX שכל אפליקציה חברתית כתבה ביד במשך שנים.</blockquote>`
+<blockquote>💡 מהשטח: <code>useOptimistic</code> הופך כפתור "לייק" מהמתנה של 300 ms ל-toggle מיידי עם rollback אוטומטי בשגיאה, אותה תבנית UX שכל אפליקציה חברתית כתבה ביד במשך שנים.</blockquote>
+<p>הטבלה מזכירה בשורה הראשונה עוד דבר אחד, והוא השינוי הגדול מכולם: קומפוננטות שאף פעם לא מגיעות לדפדפן.</p>`
       }
     },
     {
-      h: { en: "Server Components and Server Functions, securely", he: "Server Components ו-Server Functions, בצורה מאובטחת" },
+      h: { en: "Components on the server, and a door to lock", he: "קומפוננטות בשרת, ודלת שצריך לנעול" },
       body: {
-        en: `<p><strong>React Server Components (RSC)</strong> run only on the server (at build time or per request). They can be <code>async</code>, read the database directly, and send a serialized UI tree to the browser; <strong>their code and dependencies never ship to the client</strong>. Interactive parts are Client Components, marked with <code>"use client"</code> at the top of the file.</p>
+        en: `<p><strong>React Server Components (RSC)</strong> run only on the server, at build time or for each request. They can be <code>async</code>, read the database directly, and send the browser a serialized tree of UI. <strong>Their code and their dependencies never reach the client.</strong> The interactive parts are Client Components, marked with <code>"use client"</code> at the top of the file. An orders page can look like this:</p>
 <pre>// app/orders/page.jsx  (Server Component, the default in Next.js App Router)
 import { db } from "@/lib/db";
 import OrderFilter from "./OrderFilter";      // "use client" inside
@@ -1182,9 +1316,11 @@ export async function cancelOrder(orderId) {     // a Server Function
   if (order.userId !== user.id) throw new Error("forbidden");   // ALWAYS authorize
   await db.order.update({ where: { id: orderId }, data: { status: "cancelled" } });
 }</pre>
-<p>A <code>"use server"</code> function looks like a local call but it's a <strong>public HTTP endpoint</strong>: anyone can POST to it with any arguments. Validate input (zod), check auth and ownership inside every one, and never return more fields than the client needs (props passed to Client Components end up in the HTML payload).</p>
-<blockquote>⚠️ Production tip: on 3 December 2025 React disclosed CVE-2025-55182 (CVSS 10.0), an unauthenticated remote code execution in the RSC payload handling that affected apps supporting Server Components even without any Server Functions defined (Next.js App Router, the Vite RSC plugin). Fixed in 19.0.1, 19.1.2 and 19.2.1. RSC means your frontend framework is now server software: patch it on the same SLA as your backend, and keep it in your dependency scanning.</blockquote>`,
-        he: `<p><strong>React Server Components (RSC)</strong> רצים רק בשרת (בזמן build או לכל בקשה). הם יכולים להיות <code>async</code>, לקרוא ישירות מה-database, ולשלוח לדפדפן עץ UI מסודר (serialized); <strong>הקוד שלהם והתלויות שלהם אף פעם לא מגיעים ל-client</strong>. החלקים האינטראקטיביים הם Client Components, שמסומנים ב-<code>"use client"</code> בראש הקובץ.</p>
+<p>The page reads 50 orders with no API in between. Then look at <code>cancelOrder</code>. A button in the browser can call it as if it were a local function, and that's the danger. <code>"use server"</code> creates a <strong>public HTTP endpoint</strong>, and anyone can send it a POST with any arguments they like.</p>
+<p>So treat it like one. Validate the input (with zod, for example), and check who the user is and what they own inside <em>every</em> such function. Don't return more fields than the client needs either, because the props of Client Components end up in the HTML payload.</p>
+<blockquote>⚠️ Production tip: on 3 December 2025 React disclosed CVE-2025-55182 (CVSS 10.0), an unauthenticated remote code execution in the RSC payload handling that affected apps supporting Server Components even without any Server Functions defined (Next.js App Router, the Vite RSC plugin). It was fixed in 19.0.1, 19.1.2 and 19.2.1, but follow-up advisories found denial-of-service and source code exposure bugs in those versions too, so always take the latest patch of your line. RSC means your frontend framework is now server software: patch it on the same SLA as your backend, and keep it in your dependency scanning.</blockquote>
+<p>Let's return to the note that jumped to another task. The fix was one word in the key, and it was easy to find once we knew how React decides what belongs to what. What to remember: a render is a snapshot, keys are identity, effects are for the outside world, and <code>"use server"</code> is a public door. To compare with a framework that made other choices, continue to <a href="#/lesson/angular-deep">Angular in depth</a>. To take the app safely to production, see <a href="#/lesson/frontend-production">the frontend production lesson</a>.</p>`,
+        he: `<p><strong>React Server Components (RSC)</strong> רצים רק בשרת, בזמן build או לכל בקשה. הם יכולים להיות <code>async</code>, לקרוא ישירות מה-database, ולשלוח לדפדפן עץ UI בצורת serialized. <strong>הקוד שלהם והתלויות שלהם אף פעם לא מגיעים ל-client.</strong> החלקים האינטראקטיביים הם Client Components, שמסומנים ב-<code>"use client"</code> בראש הקובץ. דף הזמנות יכול להיראות כך:</p>
 <pre>// app/orders/page.jsx  (Server Component, the default in Next.js App Router)
 import { db } from "@/lib/db";
 import OrderFilter from "./OrderFilter";      // "use client" inside
@@ -1201,8 +1337,10 @@ export async function cancelOrder(orderId) {     // a Server Function
   if (order.userId !== user.id) throw new Error("forbidden");   // ALWAYS authorize
   await db.order.update({ where: { id: orderId }, data: { status: "cancelled" } });
 }</pre>
-<p>פונקציה עם <code>"use server"</code> נראית כמו קריאה מקומית, אבל היא <strong>endpoint ציבורי של HTTP</strong>: כל אחד יכול לשלוח אליה POST עם כל ארגומנט. תבדוק קלט (zod), תבדוק הזדהות ובעלות בתוך כל אחת מהן, ולעולם אל תחזיר יותר שדות ממה שה-client צריך (props שעוברים ל-Client Components נכנסים ל-payload של ה-HTML).</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-3 בדצמבר 2025 React פרסמה את CVE-2025-55182 (CVSS 10.0), הרצת קוד מרחוק בלי הזדהות בטיפול ב-payload של RSC, שפגעה באפליקציות שתומכות ב-Server Components גם בלי שהוגדרה אף Server Function (ה-App Router של Next.js, ה-plugin של RSC ל-Vite). תוקן ב-19.0.1, 19.1.2 ו-19.2.1. RSC אומר שה-framework של ה-frontend הוא עכשיו תוכנת שרת: תעשה לו patch באותו SLA כמו ל-backend, ותשאיר אותו בסריקת התלויות.</blockquote>`
+<p>הדף קורא 50 הזמנות בלי שום API באמצע. ועכשיו הסתכל על <code>cancelOrder</code>. כפתור בדפדפן יכול לקרוא לה כאילו היא פונקציה מקומית, וזו הסכנה. <code>"use server"</code> יוצר <strong>endpoint ציבורי של HTTP</strong>, וכל אחד יכול לשלוח אליו POST עם כל ארגומנט שירצה.</p>
+<p>לכן מתייחסים אליו כמו אל endpoint. בודקים את הקלט (למשל עם zod), ובודקים מי המשתמש ומה שייך לו בתוך <em>כל</em> פונקציה כזו. גם לא מחזירים יותר שדות ממה שה-client צריך, כי ה-props של Client Components נכנסים ל-payload של ה-HTML.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-3 בדצמבר 2025 React פרסמה את CVE-2025-55182 (CVSS 10.0), הרצת קוד מרחוק בלי הזדהות בטיפול ב-payload של RSC, שפגעה באפליקציות שתומכות ב-Server Components גם בלי שהוגדרה אף Server Function (ה-App Router של Next.js, ה-plugin של RSC ל-Vite). זה תוקן ב-19.0.1, 19.1.2 ו-19.2.1, אבל פרסומי המשך מצאו גם בגרסאות האלה באגים של denial of service וחשיפת קוד מקור, ולכן תמיד לוקחים את ה-patch האחרון של הגרסה שלך. RSC אומר שה-framework של ה-frontend הוא עכשיו תוכנת שרת: עשה לו patch באותו SLA כמו ל-backend, והשאר אותו בסריקת התלויות.</blockquote>
+<p>נחזור להערה שקפצה למשימה אחרת. התיקון היה מילה אחת ב-key, והיה קל למצוא אותו אחרי שהבנו איך React מחליט מה שייך למה. מה לזכור: רינדור הוא צילום של רגע, key הוא זהות, effects נועדו לעולם שבחוץ, ו-<code>"use server"</code> הוא דלת ציבורית. כדי להשוות ל-framework שבחר אחרת, המשך אל <a href="#/lesson/angular-deep">Angular לעומק</a>. כדי להעביר את האפליקציה לפרודקשן בבטחה, ראה את <a href="#/lesson/frontend-production">השיעור על frontend בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -1294,11 +1432,17 @@ INFRA.lessons.push({
   order: 5,
   icon: "🅰️",
   level: 3,
-  minutes: 18,
+  minutes: 21,
   title: { en: "Angular in Depth: Signals, Zoneless, Control Flow, DI and SSR", he: "Angular לעומק: signals, zoneless, control flow, DI ו-SSR" },
   tldr: {
     en: "Modern Angular (v22, June 2026) is signal-first: state lives in signal/computed/linkedSignal, async data in resource/httpResource (stable in v22), forms in Signal Forms (stable in v22). Change detection is zoneless by default since v21 and new components are OnPush by default since v22, so the UI updates when a signal changes, not when any setTimeout fires. Templates use @if/@for/@defer, DI uses inject() and the new @Service(), and SSR hydrates incrementally by default.",
     he: "Angular המודרני (v22, יוני 2026) בנוי קודם כול על signals: ה-state יושב ב-signal, computed ו-linkedSignal, מידע אסינכרוני ב-resource ו-httpResource (יציבים מ-v22), וטפסים ב-Signal Forms (יציבים מ-v22). ה-change detection הוא zoneless כברירת מחדל מ-v21, וקומפוננטות חדשות הן OnPush כברירת מחדל מ-v22, אז ה-UI מתעדכן כש-signal משתנה, לא כשאיזה setTimeout רץ. בתבניות משתמשים ב-@if, @for ו-@defer, ב-DI משתמשים ב-inject() וב-@Service() החדש, ו-SSR עושה hydration הדרגתי כברירת מחדל."
+  },
+  intro: {
+    en: `<p>An Angular application was upgraded, and the team decided to go zoneless, as new applications do. The tests pass and the bundle is smaller. Then somebody opens the reports page: the data has arrived, you can see it in the network tab, and the spinner keeps spinning. Then you click the filter button next to it, and it disappears.</p>
+<p>If you learned Angular a few years ago, this looks impossible. The variable changed, so why didn't the screen? Something basic in Angular has changed since then, and it's the idea of <em>who tells whom</em> that there is something new to draw. We'll follow this idea from the templates to signals and change detection, then look at forms, dependency injection and server rendering, and fix the spinner on the way.</p>`,
+    he: `<p>אפליקציית Angular עברה שדרוג, והצוות החליט לעבור ל-zoneless, כמו שעושות אפליקציות חדשות. הבדיקות עוברות וה-bundle קטן יותר. ואז מישהו פותח את דף הדוחות: המידע הגיע, רואים אותו בלשונית network, וה-spinner ממשיך להסתובב. ואז אתה לוחץ על כפתור הסינון שלידו, והוא נעלם.</p>
+<p>אם למדת Angular לפני כמה שנים, זה נראה בלתי אפשרי. המשתנה השתנה, אז למה המסך לא? משהו בסיסי ב-Angular השתנה מאז, והוא הרעיון של <em>מי אומר למי</em> שיש משהו חדש לצייר. נעקוב אחרי הרעיון הזה מהתבניות אל signals ואל change detection, אחר כך נסתכל על טפסים, על dependency injection ועל רינדור בשרת, ובדרך נתקן את ה-spinner.</p>`
   },
   analogy: {
     en: "Old Angular was a building with a night guard (zone.js) who, every time any door opened anywhere, walked every floor checking every room. Signals are motion sensors wired into each room: when something changes, only that room's light turns on. Zoneless means you fired the night guard; OnPush by default means every room now trusts its own sensor instead of being re-checked.",
@@ -1306,9 +1450,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Modern Angular in one page: versions, standalone, control flow", he: "Angular מודרני בעמוד אחד: גרסאות, standalone, control flow" },
+      h: { en: "The Angular you may not recognize", he: "ה-Angular שאולי לא תזהה" },
       body: {
-        en: `<p>Each Angular major gets a period of active support followed by LTS (security and critical fixes only). As of December 2026: <strong>v22</strong> (released June 2026) is active until June 2027 with LTS until June 2028, <strong>v21</strong> (November 2025) is in LTS until June 2027, and v20 and older are unsupported. Check the official releases page before planning upgrades. The <code>ng update</code> schematics migrate most breaking changes for you.</p>
+        en: `<p>First, where are we? Each major version of Angular gets a period of active support and then LTS, with only security and critical fixes. As of December 2026, <strong>v22</strong> (released in June 2026) is active until June 2027, with LTS until June 2028. <strong>v21</strong> (November 2025) is in LTS until June 2027, and v20 and older are no longer supported.</p>
+<p>Check the official releases page before you plan an upgrade. The <code>ng update</code> command migrates most breaking changes for you. These are the versions that changed the way you write code:</p>
 <table>
 <tr><th>Version</th><th>What changed the way you write code</th></tr>
 <tr><td>v17</td><td>Built-in control flow (<code>@if</code>, <code>@for</code>, <code>@switch</code>), <code>@defer</code>, esbuild/Vite-based builder</td></tr>
@@ -1317,6 +1462,7 @@ INFRA.lessons.push({
 <tr><td>v21</td><td>Zoneless change detection is the default for new apps; Vitest as the default test runner</td></tr>
 <tr><td>v22</td><td>Signal Forms and resource/httpResource stable, OnPush default, <code>@Service()</code>, HttpClient uses fetch by default, TypeScript 6 required</td></tr>
 </table>
+<p>The first change you'll notice is in the templates. Conditions and loops are now part of the language, not directives on an element. Here is an orders page with a loading state, an error, an empty list and a chart that loads later:</p>
 <pre>&lt;!-- orders.html: the built-in control flow --&gt;
 @if (orders.isLoading()) {
   &lt;app-spinner /&gt;
@@ -1334,8 +1480,11 @@ INFRA.lessons.push({
 } @placeholder {
   &lt;div class="chart-skeleton"&gt;&lt;/div&gt;
 }</pre>
-<blockquote>💡 Real world: <code>@for</code> requires <code>track</code>, which fixes the old <code>*ngFor</code> performance bug where forgetting <code>trackBy</code> made Angular destroy and recreate every row on each refresh. <code>@defer</code> is the cheapest bundle-size win in Angular: wrap below-the-fold widgets and the chart library leaves the initial bundle.</blockquote>`,
-        he: `<p>כל גרסה ראשית של Angular מקבלת תקופת תמיכה פעילה ואחריה LTS (רק תיקוני אבטחה ותיקונים קריטיים). נכון לדצמבר 2026: <strong>v22</strong> (יצאה ביוני 2026) פעילה עד יוני 2027 וב-LTS עד יוני 2028, <strong>v21</strong> (נובמבר 2025) ב-LTS עד יוני 2027, ו-v20 ומטה לא נתמכות. לפני שמתכננים שדרוג, תבדוק בדף ה-releases הרשמי. ה-schematics של <code>ng update</code> מעבירים בשבילך את רוב השינויים השוברים.</p>
+<p>You can read it from top to bottom like ordinary code. The <code>track</code> in <code>@for</code> is required, and it does the job that a key does in React. At the end, <code>@defer</code> puts the chart in a separate file that is downloaded only when it's needed.</p>
+<blockquote>💡 Real world: <code>@for</code> requires <code>track</code>, which fixes the old <code>*ngFor</code> performance bug where forgetting <code>trackBy</code> made Angular destroy and recreate every row on each refresh. <code>@defer</code> is the cheapest bundle-size win in Angular: wrap below-the-fold widgets and the chart library leaves the initial bundle.</blockquote>
+<p>The template calls <code>orders.isLoading()</code> and <code>stats()</code> with parentheses. Those aren't ordinary fields, and they are the heart of the new Angular.</p>`,
+        he: `<p>קודם כול, איפה אנחנו? כל גרסה ראשית של Angular מקבלת תקופת תמיכה פעילה ואחריה LTS, עם תיקוני אבטחה ותיקונים קריטיים בלבד. נכון לדצמבר 2026, <strong>v22</strong> (יצאה ביוני 2026) פעילה עד יוני 2027, וב-LTS עד יוני 2028. <strong>v21</strong> (נובמבר 2025) נמצאת ב-LTS עד יוני 2027, ו-v20 ומטה כבר לא נתמכות.</p>
+<p>לפני שמתכננים שדרוג, בודקים בדף ה-releases הרשמי. הפקודה <code>ng update</code> מעבירה בשבילך את רוב השינויים השוברים (בעזרת schematics). אלה הגרסאות ששינו את הדרך שבה כותבים קוד:</p>
 <table>
 <tr><th>גרסה</th><th>מה שינה את הדרך שבה כותבים קוד</th></tr>
 <tr><td>v17</td><td>Control flow מובנה (<code>@if</code>, <code>@for</code>, <code>@switch</code>), <code>@defer</code>, builder מבוסס esbuild ו-Vite</td></tr>
@@ -1344,6 +1493,7 @@ INFRA.lessons.push({
 <tr><td>v21</td><td>Change detection בלי zone הוא ברירת המחדל לאפליקציות חדשות; Vitest כ-test runner ברירת מחדל</td></tr>
 <tr><td>v22</td><td>Signal Forms ו-resource/httpResource יציבים, OnPush כברירת מחדל, <code>@Service()</code>, HttpClient משתמש ב-fetch כברירת מחדל, חובה TypeScript 6</td></tr>
 </table>
+<p>את השינוי הראשון תראה בתבניות. תנאים ולולאות הם עכשיו חלק מהשפה, ולא directives על אלמנט. הנה דף הזמנות עם מצב טעינה, שגיאה, רשימה ריקה וגרף שנטען אחר כך:</p>
 <pre>&lt;!-- orders.html: the built-in control flow --&gt;
 @if (orders.isLoading()) {
   &lt;app-spinner /&gt;
@@ -1361,13 +1511,15 @@ INFRA.lessons.push({
 } @placeholder {
   &lt;div class="chart-skeleton"&gt;&lt;/div&gt;
 }</pre>
-<blockquote>💡 מהשטח: <code>@for</code> מחייב <code>track</code>, וזה מתקן את באג הביצועים הישן של <code>*ngFor</code>, שבו שכחה של <code>trackBy</code> גרמה ל-Angular להרוס ולבנות מחדש כל שורה בכל רענון. <code>@defer</code> הוא הרווח הכי זול בגודל ה-bundle ב-Angular: עוטפים את הווידג'טים שמתחת לקפל, וספריית הגרפים יוצאת מה-bundle הראשוני.</blockquote>`
+<p>אפשר לקרוא את זה מלמעלה למטה כמו קוד רגיל. ה-<code>track</code> בתוך <code>@for</code> הוא חובה, והוא עושה את העבודה ש-key עושה ב-React. בסוף, <code>@defer</code> שם את הגרף בקובץ נפרד שיורד רק כשצריך אותו.</p>
+<blockquote>💡 מהשטח: <code>@for</code> מחייב <code>track</code>, וזה מתקן את באג הביצועים הישן של <code>*ngFor</code>, שבו שכחה של <code>trackBy</code> גרמה ל-Angular להרוס ולבנות מחדש כל שורה בכל רענון. <code>@defer</code> הוא הרווח הכי זול בגודל ה-bundle ב-Angular: עוטפים את הווידג'טים שמתחת לקפל, וספריית הגרפים יוצאת מה-bundle הראשוני.</blockquote>
+<p>התבנית קוראת ל-<code>orders.isLoading()</code> ול-<code>stats()</code> עם סוגריים. אלה לא שדות רגילים, והם הלב של Angular החדש.</p>`
       }
     },
     {
-      h: { en: "Signals: signal, computed, linkedSignal, effect, resource", he: "Signals: signal, computed, linkedSignal, effect, resource" },
+      h: { en: "Signals: values that know who is reading them", he: "Signals: ערכים שיודעים מי קורא אותם" },
       body: {
-        en: `<p>A <strong>signal</strong> is a value that knows who reads it. Templates and <code>computed</code>s that read it are re-evaluated only when it changes; nothing else is checked.</p>
+        en: `<p>A <strong>signal</strong> is a value that knows who reads it. When it changes, only the templates and the <code>computed</code> values that read it are evaluated again, and nothing else is checked. The following component is the class behind the orders page:</p>
 <pre>import { Component, signal, computed, linkedSignal, effect, inject } from "@angular/core";
 import { httpResource } from "@angular/common/http";
 
@@ -1384,6 +1536,8 @@ export class OrdersPage {
   }
   next() { this.page.update(p =&gt; p + 1); }
 }</pre>
+<p>Suppose the user picks "failed" in the filter. <code>status</code> changes, so <code>page</code> goes back to 1, the request is sent again and the previous one is cancelled, and <code>total</code> is recalculated once the data arrives. Nobody wrote code to connect these steps. Each value simply reads the ones it depends on.</p>
+<p>There are five tools in that example, and each one has its own job:</p>
 <table>
 <tr><th>API</th><th>Use it for</th></tr>
 <tr><td><code>signal</code></td><td>Writable local state (<code>set</code>, <code>update</code>)</td></tr>
@@ -1392,9 +1546,10 @@ export class OrdersPage {
 <tr><td><code>resource</code> / <code>httpResource</code> / <code>rxResource</code></td><td>Async data driven by signals, with <code>value()</code>, <code>isLoading()</code>, <code>error()</code>, <code>reload()</code>; stable in v22</td></tr>
 <tr><td><code>effect</code></td><td>Syncing to the outside (localStorage, logging, a non-Angular widget). Not for setting other signals.</td></tr>
 </table>
-<p><strong>RxJS vs signals</strong>: signals hold <em>state</em> (a value now); RxJS models <em>events over time</em>. Keep RxJS for debounced search, WebSocket streams, retries with backoff, <code>switchMap</code> cancellation, and bridge with <code>toSignal(obs$)</code> / <code>toObservable(sig)</code>. Most component state that used <code>BehaviorSubject</code> + <code>async</code> pipe is simpler as signals.</p>
-<blockquote>⚠️ Production tip: signals compare by identity. <code>this.items().push(x)</code> mutates the array in place and nothing updates; write <code>this.items.update(list =&gt; [...list, x])</code>. The same rule as React state.</blockquote>`,
-        he: `<p><strong>Signal</strong> הוא ערך שיודע מי קורא אותו. תבניות ו-<code>computed</code> שקוראים אותו מחושבים מחדש רק כשהוא משתנה; שום דבר אחר לא נבדק.</p>
+<p>What about RxJS? The two don't compete. A signal holds <em>state</em>, a value that exists right now, and RxJS describes <em>events over time</em>. Keep RxJS for a search with debounce, WebSocket streams, retries with backoff and cancelling with <code>switchMap</code>, and connect the worlds with <code>toSignal(obs$)</code> and <code>toObservable(sig)</code>. Most component state that used a <code>BehaviorSubject</code> with the <code>async</code> pipe is simpler as signals.</p>
+<blockquote>⚠️ Production tip: signals compare by identity. <code>this.items().push(x)</code> mutates the array in place and nothing updates; write <code>this.items.update(list =&gt; [...list, x])</code>. The same rule as React state.</blockquote>
+<p>So a signal can tell Angular that something changed. An ordinary field can't, and now we're close to our spinner.</p>`,
+        he: `<p><strong>Signal</strong> הוא ערך שיודע מי קורא אותו. כשהוא משתנה, רק התבניות וערכי ה-<code>computed</code> שקוראים אותו מחושבים מחדש, ושום דבר אחר לא נבדק. הקומפוננטה הבאה היא ה-class שמאחורי דף ההזמנות:</p>
 <pre>import { Component, signal, computed, linkedSignal, effect, inject } from "@angular/core";
 import { httpResource } from "@angular/common/http";
 
@@ -1411,6 +1566,8 @@ export class OrdersPage {
   }
   next() { this.page.update(p =&gt; p + 1); }
 }</pre>
+<p>נניח שהמשתמש בוחר "failed" בסינון. <code>status</code> משתנה, ולכן <code>page</code> חוזר ל-1, הבקשה נשלחת שוב והקודמת מתבטלת, ו-<code>total</code> מחושב מחדש כשהמידע מגיע. אף אחד לא כתב קוד שמחבר בין הצעדים האלה. כל ערך פשוט קורא את אלה שהוא תלוי בהם.</p>
+<p>יש בדוגמה חמישה כלים, ולכל אחד יש עבודה משלו:</p>
 <table>
 <tr><th>API</th><th>משתמשים בו ל-</th></tr>
 <tr><td><code>signal</code></td><td>State מקומי שאפשר לכתוב אליו (<code>set</code>, <code>update</code>)</td></tr>
@@ -1419,22 +1576,24 @@ export class OrdersPage {
 <tr><td><code>resource</code> / <code>httpResource</code> / <code>rxResource</code></td><td>מידע אסינכרוני שמונע מ-signals, עם <code>value()</code>, <code>isLoading()</code>, <code>error()</code>, <code>reload()</code>; יציבים מ-v22</td></tr>
 <tr><td><code>effect</code></td><td>סנכרון החוצה (localStorage, לוגים, widget שלא של Angular). לא כדי לקבוע signals אחרים.</td></tr>
 </table>
-<p><strong>RxJS מול signals</strong>: signals מחזיקים <em>state</em> (ערך עכשיו); RxJS מתאר <em>events לאורך זמן</em>. משאירים RxJS לחיפוש עם debounce, ל-streams של WebSocket, ל-retries עם backoff, ולביטול עם <code>switchMap</code>, ומגשרים עם <code>toSignal(obs$)</code> ו-<code>toObservable(sig)</code>. רוב ה-state של קומפוננטות שהשתמש ב-<code>BehaviorSubject</code> ועוד <code>async</code> pipe פשוט יותר כ-signals.</p>
-<blockquote>⚠️ טיפ לפרודקשן: signals משווים לפי זהות. <code>this.items().push(x)</code> משנה את המערך במקום ושום דבר לא מתעדכן; כותבים <code>this.items.update(list =&gt; [...list, x])</code>. אותו חוק כמו ב-state של React.</blockquote>`
+<p>ומה עם RxJS? השניים לא מתחרים. signal מחזיק <em>state</em>, ערך שקיים ברגע זה, ו-RxJS מתאר <em>events לאורך זמן</em>. משאירים RxJS לחיפוש עם debounce, ל-streams של WebSocket, ל-retries עם backoff ולביטול עם <code>switchMap</code>, ומחברים בין העולמות עם <code>toSignal(obs$)</code> ו-<code>toObservable(sig)</code>. רוב ה-state של קומפוננטות שהשתמש ב-<code>BehaviorSubject</code> עם <code>async</code> pipe פשוט יותר כ-signals.</p>
+<blockquote>⚠️ טיפ לפרודקשן: signals משווים לפי זהות. <code>this.items().push(x)</code> משנה את המערך במקום ושום דבר לא מתעדכן; כותבים <code>this.items.update(list =&gt; [...list, x])</code>. אותו חוק כמו ב-state של React.</blockquote>
+<p>אז signal יכול להגיד ל-Angular שמשהו השתנה. שדה רגיל לא יכול, ועכשיו אנחנו קרובים ל-spinner שלנו.</p>`
       }
     },
     {
-      h: { en: "Change detection: from zone.js to zoneless and OnPush by default", he: "Change detection: מ-zone.js ל-zoneless ול-OnPush כברירת מחדל" },
+      h: { en: "Why the spinner never stops", he: "למה ה-spinner לא עוצר" },
       body: {
-        en: `<p><strong>The old model</strong>: zone.js monkey-patched every async API (<code>setTimeout</code>, <code>addEventListener</code>, XHR, promises). After any of them finished, Angular ran change detection over the <em>whole</em> component tree, comparing every template binding. Simple and magical, but it cost ~30 KB of polyfill, extra work on every timer tick, and unreadable stack traces.</p>
-<p><strong>Zoneless</strong> (the default for new apps since v21): there's no zone; Angular schedules change detection only when it's told something changed:</p>
+        en: `<p><strong>The old model</strong> was generous. A library called zone.js replaced every async API in the browser (<code>setTimeout</code>, <code>addEventListener</code>, XHR, promises) with its own version. Whenever one of them finished, Angular checked the <em>whole</em> component tree and compared every binding. You could change any field anywhere, and the screen followed. The price was ~30 KB of polyfill, extra work on every tick of a timer, and stack traces that nobody could read.</p>
+<p><strong>Zoneless</strong>, the default for new apps since v21, has no such spy. Angular checks for changes only when it's told about one, and there are four ways to tell it:</p>
 <ul>
-<li>a signal read by a template is set,</li>
-<li>a template event handler runs (<code>(click)</code>),</li>
-<li><code>markForCheck()</code> is called (the <code>async</code> pipe does this for you),</li>
+<li>a signal that a template reads gets a new value,</li>
+<li>an event handler in a template runs, such as <code>(click)</code>,</li>
+<li>somebody calls <code>markForCheck()</code> (the <code>async</code> pipe does it for you),</li>
 <li>an input changes or a view is attached.</li>
 </ul>
-<p><strong>OnPush by default</strong> (v22): components without an explicit strategy are now OnPush; the old "check always" strategy was renamed <code>ChangeDetectionStrategy.Eager</code>, and <code>ng update</code> adds <code>Eager</code> to existing components so nothing changes until you opt in.</p>
+<p>Our spinner was a plain field, set to false in a callback. None of the four happened, so Angular had no reason to look. The click on the filter, which has a handler in the template, was the second item on the list.</p>
+<p>There's a related change in v22: components without an explicit strategy are now <strong>OnPush</strong>. The old "always check" strategy was renamed to <code>ChangeDetectionStrategy.Eager</code>, and <code>ng update</code> adds <code>Eager</code> to your existing components, so nothing changes until you choose to. An application that isn't ready to give up zone.js says so explicitly:</p>
 <pre>// app.config.ts (an app migrating from zone.js keeps it explicitly until it's ready)
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -1443,16 +1602,19 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(),          // fetch-based by default in v22
   ],
 };</pre>
-<blockquote>💡 Real world: the classic zoneless migration bug is a plain field set inside a callback Angular doesn't know about: <code>setTimeout(() =&gt; this.loading = false)</code>, a third-party SDK callback, a <code>.subscribe()</code> that assigns to a field. With zone.js it "just worked"; zoneless, the spinner spins forever. The fix is to make that field a signal. Teams report smaller bundles and noticeably fewer change-detection cycles per interaction after the switch.</blockquote>`,
-        he: `<p><strong>המודל הישן</strong>: zone.js עשה monkey-patching לכל API אסינכרוני (<code>setTimeout</code>, <code>addEventListener</code>, XHR, promises). אחרי שכל אחד מהם הסתיים, Angular הריץ change detection על <em>כל</em> עץ הקומפוננטות והשווה כל binding בכל תבנית. פשוט וקסום, אבל זה עלה בערך 30 KB של polyfill, עבודה נוספת בכל tick של timer, ו-stack traces שאי אפשר לקרוא.</p>
-<p><strong>Zoneless</strong> (ברירת המחדל לאפליקציות חדשות מ-v21): אין zone; Angular מתזמן change detection רק כשאומרים לו שמשהו השתנה:</p>
+<p>Deleting that one line is the whole switch. The real work is what comes before it, turning fields into signals.</p>
+<blockquote>💡 Real world: the classic zoneless migration bug is a plain field set inside a callback Angular doesn't know about: <code>setTimeout(() =&gt; this.loading = false)</code>, a third-party SDK callback, a <code>.subscribe()</code> that assigns to a field. With zone.js it "just worked"; zoneless, the spinner spins forever. The fix is to make that field a signal. Teams report smaller bundles and noticeably fewer change-detection cycles per interaction after the switch.</blockquote>
+<p>With <code>loading</code> as a signal, the spinner stops. Let's see what else a component needs: services to work with, and forms.</p>`,
+        he: `<p><strong>המודל הישן</strong> היה נדיב. ספרייה בשם zone.js החליפה כל API אסינכרוני בדפדפן (<code>setTimeout</code>, <code>addEventListener</code>, XHR, promises) בגרסה משלה. בכל פעם שאחד מהם הסתיים, Angular בדק את <em>כל</em> עץ הקומפוננטות והשווה כל binding. יכולת לשנות כל שדה בכל מקום, והמסך התעדכן. המחיר היה ~30 KB של polyfill, עבודה נוספת בכל tick של timer, ו-stack traces שאף אחד לא הצליח לקרוא.</p>
+<p>ב-<strong>Zoneless</strong>, ברירת המחדל לאפליקציות חדשות מאז v21, אין מרגל כזה. Angular בודק שינויים רק כשמספרים לו על שינוי, ויש ארבע דרכים לספר לו:</p>
 <ul>
-<li>signal שתבנית קוראת נקבע לערך חדש,</li>
-<li>event handler בתבנית רץ (<code>(click)</code>),</li>
-<li>קראו ל-<code>markForCheck()</code> (ה-pipe של <code>async</code> עושה את זה בשבילך),</li>
+<li>signal שתבנית קוראת מקבל ערך חדש,</li>
+<li>event handler בתבנית רץ, כמו <code>(click)</code>,</li>
+<li>מישהו קורא ל-<code>markForCheck()</code> (ה-pipe בשם <code>async</code> עושה את זה בשבילך),</li>
 <li>input משתנה או view מחובר.</li>
 </ul>
-<p><strong>OnPush כברירת מחדל</strong> (v22): קומפוננטות בלי אסטרטגיה מפורשת הן עכשיו OnPush; אסטרטגיית "תבדוק תמיד" הישנה שונתה לשם <code>ChangeDetectionStrategy.Eager</code>, ו-<code>ng update</code> מוסיף <code>Eager</code> לקומפוננטות קיימות, כך ששום דבר לא משתנה עד שאתה בוחר לעבור.</p>
+<p>ה-spinner שלנו היה שדה רגיל, שקיבל false בתוך callback. שום דבר מהארבעה לא קרה, ולכן ל-Angular לא הייתה סיבה להסתכל. הקליק על הסינון, שיש לו handler בתבנית, היה הפריט השני ברשימה.</p>
+<p>יש שינוי קשור ב-v22: קומפוננטות בלי אסטרטגיה מפורשת הן עכשיו <strong>OnPush</strong>. האסטרטגיה הישנה, "תמיד לבדוק", קיבלה את השם <code>ChangeDetectionStrategy.Eager</code>, ו-<code>ng update</code> מוסיף <code>Eager</code> לקומפוננטות הקיימות שלך, כך ששום דבר לא משתנה עד שתבחר בזה. אפליקציה שעוד לא מוכנה לוותר על zone.js אומרת את זה במפורש:</p>
 <pre>// app.config.ts (an app migrating from zone.js keeps it explicitly until it's ready)
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -1461,13 +1623,16 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(),          // fetch-based by default in v22
   ],
 };</pre>
-<blockquote>💡 מהשטח: הבאג הקלאסי במעבר ל-zoneless הוא שדה רגיל שמקבל ערך בתוך callback ש-Angular לא יודע עליו: <code>setTimeout(() =&gt; this.loading = false)</code>, callback של SDK צד שלישי, או <code>.subscribe()</code> שמציב ערך בשדה. עם zone.js זה "פשוט עבד"; בלי zone, ה-spinner מסתובב לנצח. התיקון הוא להפוך את השדה ל-signal. צוותים מדווחים על bundles קטנים יותר ועל הרבה פחות סבבי change detection לכל אינטראקציה אחרי המעבר.</blockquote>`
+<p>מחיקה של השורה האחת הזו היא כל המעבר. העבודה האמיתית היא מה שבא לפניה, להפוך שדות ל-signals.</p>
+<blockquote>💡 מהשטח: הבאג הקלאסי במעבר ל-zoneless הוא שדה רגיל שמקבל ערך בתוך callback ש-Angular לא יודע עליו: <code>setTimeout(() =&gt; this.loading = false)</code>, callback של SDK צד שלישי, או <code>.subscribe()</code> שמציב ערך בשדה. עם zone.js זה "פשוט עבד"; בלי zone, ה-spinner מסתובב לנצח. התיקון הוא להפוך את השדה ל-signal. צוותים מדווחים על bundles קטנים יותר ועל הרבה פחות סבבי change detection לכל אינטראקציה אחרי המעבר.</blockquote>
+<p>כש-<code>loading</code> הוא signal, ה-spinner עוצר. בוא נראה מה עוד קומפוננטה צריכה: שירותים לעבוד איתם, וטפסים.</p>`
       }
     },
     {
-      h: { en: "Dependency injection and Signal Forms", he: "Dependency injection ו-Signal Forms" },
+      h: { en: "Who gives a component its services, and forms as data", he: "מי נותן לקומפוננטה את ה-services, וטפסים כמידע" },
       body: {
-        en: `<p>Angular's <strong>DI</strong> is hierarchical: the root (environment) injector holds app-wide singletons; a route or component can provide its own instance that shadows the parent's for its subtree. <code>inject()</code> replaced constructor injection as the idiomatic style, and v22 added <code>@Service()</code> as a short form of <code>@Injectable({ providedIn: "root" })</code>.</p>
+        en: `<p>A component doesn't create its services, it asks for them. This is <strong>dependency injection (DI)</strong>, and in Angular it has levels. The root injector holds the singletons of the whole application. A route or a component can supply its own instance, and everything below it gets that one instead of the parent's.</p>
+<p>Today you ask with the <code>inject()</code> function rather than in the constructor. In v22, <code>@Service()</code> is a short way to write <code>@Injectable({ providedIn: "root" })</code>. The example shows a configuration value, a root service that uses it, and a component with an instance of its own:</p>
 <pre>// config as a token, not a global
 export const API_URL = new InjectionToken&lt;string&gt;("API_URL");
 
@@ -1484,7 +1649,8 @@ providers: [{ provide: API_URL, useValue: "/api" }]
 // a component-scoped instance: every &lt;app-wizard&gt; gets its own state
 @Component({ selector: "app-wizard", providers: [WizardState], templateUrl: "./wizard.html" })
 export class Wizard { state = inject(WizardState); }</pre>
-<p><strong>Signal Forms</strong> (stable in v22) model a form as a signal of your data plus a schema of validators, instead of a tree of <code>FormControl</code> objects:</p>
+<p><code>OrdersApi</code> exists once for everyone. <code>WizardState</code> is created anew for each <code>&lt;app-wizard&gt;</code> on the page, so two wizards don't mix up their answers. Both are correct, as long as you chose on purpose.</p>
+<p>Forms have moved to the same idea as everything else. <strong>Signal Forms</strong> (stable in v22) describe a form as a signal with your data, plus a schema of validators, instead of a tree of <code>FormControl</code> objects:</p>
 <pre>import { form, required, email, minLength } from "@angular/forms/signals";
 signup = signal({ email: "", password: "" });
 signupForm = form(this.signup, (p) =&gt; {
@@ -1492,8 +1658,11 @@ signupForm = form(this.signup, (p) =&gt; {
   required(p.password); minLength(p.password, 12);
 });
 // signupForm.email().valid(), .errors(), .touched() are all signals</pre>
-<blockquote>⚠️ Production tip: a service provided in a component's <code>providers</code> is a <em>new instance per component</em>. "My cache is empty on every page" or "two sidebars show different user state" is usually a service accidentally provided twice. Provide app-wide state once, at the root.</blockquote>`,
-        he: `<p>ה-<strong>DI</strong> של Angular היררכי: ה-injector של ה-root (environment) מחזיק singletons לכל האפליקציה; route או קומפוננטה יכולים לספק instance משלהם שמסתיר את של ההורה בתת-העץ שלהם. <code>inject()</code> החליף את ה-injection דרך ה-constructor כסגנון המקובל, ו-v22 הוסיפה את <code>@Service()</code> כצורה מקוצרת של <code>@Injectable({ providedIn: "root" })</code>.</p>
+<p>Your data stays a plain object, and whether the email is valid, touched or has errors is just another signal that the template can read.</p>
+<blockquote>⚠️ Production tip: a service provided in a component's <code>providers</code> is a <em>new instance per component</em>. "My cache is empty on every page" or "two sidebars show different user state" is usually a service accidentally provided twice. Provide app-wide state once, at the root.</blockquote>
+<p>All of this runs in the browser, and the browser first has to download it. Angular can also begin on the server.</p>`,
+        he: `<p>קומפוננטה לא יוצרת את ה-services שלה, היא מבקשת אותם. זה <strong>dependency injection (DI)</strong>, וב-Angular יש לו רמות. ה-injector של ה-root מחזיק את ה-singletons של כל האפליקציה. route או קומפוננטה יכולים לספק instance משלהם, וכל מה שמתחתיהם מקבל אותו במקום את זה של ההורה.</p>
+<p>היום מבקשים עם הפונקציה <code>inject()</code> ולא ב-constructor. ב-v22, הסימון <code>@Service()</code> הוא דרך קצרה לכתוב <code>@Injectable({ providedIn: "root" })</code>. הדוגמה מראה ערך config, service ברמת ה-root שמשתמש בו, וקומפוננטה עם instance משלה:</p>
 <pre>// config as a token, not a global
 export const API_URL = new InjectionToken&lt;string&gt;("API_URL");
 
@@ -1510,7 +1679,8 @@ providers: [{ provide: API_URL, useValue: "/api" }]
 // a component-scoped instance: every &lt;app-wizard&gt; gets its own state
 @Component({ selector: "app-wizard", providers: [WizardState], templateUrl: "./wizard.html" })
 export class Wizard { state = inject(WizardState); }</pre>
-<p><strong>Signal Forms</strong> (יציבים מ-v22) מתארים טופס כ-signal של המידע שלך ועוד schema של validators, במקום עץ של objects מסוג <code>FormControl</code>:</p>
+<p><code>OrdersApi</code> קיים פעם אחת בשביל כולם. <code>WizardState</code> נוצר מחדש לכל <code>&lt;app-wizard&gt;</code> בדף, ולכן שני אשפים לא מערבבים את התשובות שלהם. שתי האפשרויות נכונות, כל עוד בחרת בכוונה.</p>
+<p>גם הטפסים עברו לאותו רעיון. <strong>Signal Forms</strong> (יציבים מאז v22) מתארים טופס כ-signal עם המידע שלך, ועוד schema של validators, במקום עץ של objects מסוג <code>FormControl</code>:</p>
 <pre>import { form, required, email, minLength } from "@angular/forms/signals";
 signup = signal({ email: "", password: "" });
 signupForm = form(this.signup, (p) =&gt; {
@@ -1518,13 +1688,15 @@ signupForm = form(this.signup, (p) =&gt; {
   required(p.password); minLength(p.password, 12);
 });
 // signupForm.email().valid(), .errors(), .touched() are all signals</pre>
-<blockquote>⚠️ טיפ לפרודקשן: service שמסופק ב-<code>providers</code> של קומפוננטה הוא <em>instance חדש לכל קומפוננטה</em>. "ה-cache שלי ריק בכל דף" או "שני sidebars מראים state שונה של המשתמש" זה בדרך כלל service שסופק בטעות פעמיים. state של כל האפליקציה מספקים פעם אחת, ב-root.</blockquote>`
+<p>המידע שלך נשאר object פשוט, והשאלה אם האימייל תקין, אם נגעו בו ואם יש בו שגיאות היא עוד signal שהתבנית יכולה לקרוא.</p>
+<blockquote>⚠️ טיפ לפרודקשן: service שמסופק ב-<code>providers</code> של קומפוננטה הוא <em>instance חדש לכל קומפוננטה</em>. "ה-cache שלי ריק בכל דף" או "שני sidebars מראים state שונה של המשתמש" זה בדרך כלל service שסופק בטעות פעמיים. state של כל האפליקציה מספקים פעם אחת, ב-root.</blockquote>
+<p>כל זה רץ בדפדפן, והדפדפן צריך קודם להוריד את זה. Angular יכול גם להתחיל בשרת.</p>`
       }
     },
     {
-      h: { en: "SSR, hydration and incremental hydration", he: "SSR, hydration ו-hydration הדרגתי" },
+      h: { en: "Starting on the server", he: "להתחיל בשרת" },
       body: {
-        en: `<p><code>ng new my-app --ssr</code> (or <code>ng add @angular/ssr</code>) gives you server-side rendering with a Node/Express server, plus prerendering (SSG) for static routes, configured per route:</p>
+        en: `<p>With <code>ng new my-app --ssr</code>, or <code>ng add @angular/ssr</code> in an existing project, you get rendering on a Node/Express server, and also prerendering at build time for static pages. You choose for each route:</p>
 <pre>// app.routes.server.ts
 export const serverRoutes: ServerRoute[] = [
   { path: "",            renderMode: RenderMode.Prerender },  // SSG at build time
@@ -1533,13 +1705,15 @@ export const serverRoutes: ServerRoute[] = [
 ];
 // app.config.ts
 provideClientHydration(withEventReplay())   // clicks before hydration are replayed, not lost</pre>
-<p><strong>Hydration</strong> reuses the server-rendered DOM instead of destroying and re-creating it. <strong>Incremental hydration</strong> (default in v22) hydrates <code>@defer</code> blocks only when needed, so their JavaScript isn't even downloaded until then:</p>
+<p>The home page is the same for everybody, so it's built once. A product page is rendered per request. The account area is behind a login, so it stays an ordinary SPA. The last line makes sure that a click before the page is ready isn't lost, but replayed.</p>
+<p>What happens when the JavaScript arrives? <strong>Hydration</strong> takes over the DOM that the server sent, instead of destroying it and building it again. <strong>Incremental hydration</strong>, the default in v22, goes further with <code>@defer</code> blocks: it hydrates them only when needed, and until then their JavaScript isn't even downloaded:</p>
 <pre>@defer (hydrate on viewport) {
   &lt;app-reviews [productId]="id()" /&gt;
 }</pre>
-<p>The <strong>HTTP transfer cache</strong> sends the server's <code>HttpClient</code> responses inside the HTML so the browser doesn't fetch the same data again during hydration.</p>
-<blockquote>⚠️ Production tip: code that touches <code>window</code>, <code>document</code> or <code>localStorage</code> in a constructor crashes on the server ("window is not defined") or, worse, renders different HTML than the client and causes a hydration mismatch (NG0500 errors). Put browser-only code in <code>afterNextRender()</code>. And an SSR server is a real server: set timeouts on outbound calls, cap memory, and watch event-loop lag like any Node service.</blockquote>`,
-        he: `<p><code>ng new my-app --ssr</code> (או <code>ng add @angular/ssr</code>) נותן לך server-side rendering עם שרת Node/Express, ועוד prerendering (SSG) ל-routes סטטיים, עם הגדרה לכל route:</p>
+<p>Here the reviews are visible in the HTML from the start, and their code is downloaded when the user scrolls to them. The <strong>HTTP transfer cache</strong> saves another trip: the responses that <code>HttpClient</code> got on the server are sent inside the HTML, so the browser doesn't ask for the same data again.</p>
+<blockquote>⚠️ Production tip: code that touches <code>window</code>, <code>document</code> or <code>localStorage</code> in a constructor crashes on the server ("window is not defined") or, worse, renders different HTML than the client and causes a hydration mismatch (NG0500 errors). Put browser-only code in <code>afterNextRender()</code>. And an SSR server is a real server: set timeouts on outbound calls, cap memory, and watch event-loop lag like any Node service.</blockquote>
+<p>Back to the reports page. The variable had changed, and nobody told Angular. With zone.js a spy reported everything, and today the value itself makes the report. What to remember: put state in signals, change them without mutating, use RxJS for events over time, and provide shared services once at the root. For the same questions with different answers, read <a href="#/lesson/react-deep">React in depth</a>. For bundles, caching and headers, continue to <a href="#/lesson/frontend-production">the frontend production lesson</a>.</p>`,
+        he: `<p>עם <code>ng new my-app --ssr</code>, או <code>ng add @angular/ssr</code> בפרויקט קיים, מקבלים רינדור על שרת Node/Express (SSR), וגם prerendering בזמן build לדפים סטטיים (SSG). בוחרים לכל route בנפרד:</p>
 <pre>// app.routes.server.ts
 export const serverRoutes: ServerRoute[] = [
   { path: "",            renderMode: RenderMode.Prerender },  // SSG at build time
@@ -1548,12 +1722,14 @@ export const serverRoutes: ServerRoute[] = [
 ];
 // app.config.ts
 provideClientHydration(withEventReplay())   // clicks before hydration are replayed, not lost</pre>
-<p><strong>Hydration</strong> משתמש מחדש ב-DOM שהשרת רינדר, במקום להרוס אותו ולבנות מחדש. <strong>Hydration הדרגתי</strong> (ברירת המחדל ב-v22) עושה hydration לבלוקים של <code>@defer</code> רק כשצריך, כך שה-JavaScript שלהם אפילו לא יורד עד אז:</p>
+<p>דף הבית זהה לכולם, ולכן בונים אותו פעם אחת. דף מוצר מרונדר לכל בקשה. אזור החשבון נמצא מאחורי login, ולכן הוא נשאר SPA רגיל. השורה האחרונה דואגת שקליק שקרה לפני שהדף מוכן לא ילך לאיבוד, אלא יופעל שוב.</p>
+<p>מה קורה כשה-JavaScript מגיע? <strong>Hydration</strong> לוקח פיקוד על ה-DOM שהשרת שלח, במקום להרוס אותו ולבנות אותו מחדש. <strong>Hydration הדרגתי</strong>, ברירת המחדל ב-v22, הולך רחוק יותר עם בלוקים של <code>@defer</code>: הוא עושה להם hydration רק כשצריך, ועד אז ה-JavaScript שלהם אפילו לא יורד:</p>
 <pre>@defer (hydrate on viewport) {
   &lt;app-reviews [productId]="id()" /&gt;
 }</pre>
-<p>ה-<strong>HTTP transfer cache</strong> שולח את התשובות של <code>HttpClient</code> מהשרת בתוך ה-HTML, כך שהדפדפן לא שולף שוב את אותו מידע בזמן ה-hydration.</p>
-<blockquote>⚠️ טיפ לפרודקשן: קוד שנוגע ב-<code>window</code>, <code>document</code> או <code>localStorage</code> ב-constructor קורס בשרת ("window is not defined") או, גרוע יותר, מרנדר HTML שונה מה-client וגורם ל-hydration mismatch (שגיאות NG0500). קוד שרץ רק בדפדפן שמים ב-<code>afterNextRender()</code>. ושרת SSR הוא שרת אמיתי: תגדיר timeouts לקריאות יוצאות, תגביל זיכרון, ותעקוב אחרי event-loop lag כמו בכל שירות Node.</blockquote>`
+<p>כאן הביקורות מופיעות ב-HTML מההתחלה, והקוד שלהן יורד כשהמשתמש גולל אליהן. ה-<strong>HTTP transfer cache</strong> חוסך עוד נסיעה: התשובות ש-<code>HttpClient</code> קיבל בשרת נשלחות בתוך ה-HTML, ולכן הדפדפן לא מבקש שוב את אותו מידע.</p>
+<blockquote>⚠️ טיפ לפרודקשן: קוד שנוגע ב-<code>window</code>, <code>document</code> או <code>localStorage</code> ב-constructor קורס בשרת ("window is not defined") או, גרוע יותר, מרנדר HTML שונה מה-client וגורם ל-hydration mismatch (שגיאות NG0500). קוד שרץ רק בדפדפן שמים ב-<code>afterNextRender()</code>. ושרת SSR הוא שרת אמיתי: תגדיר timeouts לקריאות יוצאות, תגביל זיכרון, ותעקוב אחרי event-loop lag כמו בכל שירות Node.</blockquote>
+<p>נחזור לדף הדוחות. המשתנה השתנה, ואף אחד לא סיפר ל-Angular. עם zone.js היה מרגל שדיווח על הכול, והיום הערך עצמו מדווח. מה לזכור: state שמים ב-signals, משנים אותם בלי mutation, משתמשים ב-RxJS ל-events לאורך זמן, ו-services משותפים מספקים פעם אחת ב-root. לאותן שאלות עם תשובות אחרות, קרא את <a href="#/lesson/react-deep">React לעומק</a>. על bundles, caching ו-headers, המשך אל <a href="#/lesson/frontend-production">השיעור על frontend בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -1629,11 +1805,17 @@ INFRA.lessons.push({
   order: 6,
   icon: "🚀",
   level: 3,
-  minutes: 18,
+  minutes: 21,
   title: { en: "Shipping a Frontend: Bundles, Caching, Runtime Config, Monitoring and Security Headers", he: "לשחרר frontend לפרודקשן: bundles, caching, config בזמן ריצה, ניטור ו-security headers" },
   tldr: {
     en: "A production frontend is a build artifact plus an operations plan: a JS budget enforced in CI and route-level code splitting; hashed assets cached for a year and index.html never; old chunks kept around after deploy; one build promoted across environments with config loaded at runtime; private source maps for error tracking, RUM for Core Web Vitals, client-side feature flags with a kill switch; and a strict CSP plus the standard security headers, rolled out in report-only first.",
     he: "Frontend בפרודקשן הוא artifact של build ועוד תוכנית תפעול: תקציב JS שנאכף ב-CI ו-code splitting לפי route; assets עם hash שנשמרים ב-cache לשנה, ו-index.html אף פעם; chunks ישנים שנשארים אחרי deploy; build אחד שמקודם בין סביבות, עם config שנטען בזמן ריצה; source maps פרטיים ל-error tracking, RUM ל-Core Web Vitals, feature flags בצד הלקוח עם kill switch; ו-CSP קשוח ועוד ה-security headers הסטנדרטיים, שנפרסים קודם ב-report-only."
+  },
+  intro: {
+    en: `<p>The deploy went out at 14:00 and everything is green. At 14:10 the first messages arrive: "I clicked on Reports and got a white page." You open the site and Reports works. You ask the user to refresh, and it works for them too. Then three more people write.</p>
+<p>The new version is fine, and so was the old one. What broke is the hour in which both of them are alive, one on your server and the other in tabs that people opened before lunch. On a server you replace the old process. In a browser, you can't. This lesson is about everything that changes once your code runs on other people's machines: its size, its caching, its configuration, how you see its errors, and how you protect it.</p>`,
+    he: `<p>ה-deploy יצא ב-14:00 והכול ירוק. ב-14:10 מגיעות ההודעות הראשונות: "לחצתי על דוחות וקיבלתי דף לבן". אתה פותח את האתר והדוחות עובדים. אתה מבקש מהמשתמש לרענן, וגם אצלו זה עובד. ואז עוד שלושה אנשים כותבים.</p>
+<p>הגרסה החדשה תקינה, וגם הישנה הייתה תקינה. מה שנשבר הוא השעה שבה שתיהן חיות, אחת בשרת שלך והשנייה בטאבים שאנשים פתחו לפני הצהריים. בשרת מחליפים את ה-process הישן. בדפדפן אי אפשר. השיעור הזה עוסק בכל מה שמשתנה כשהקוד שלך רץ על מכונות של אחרים: הגודל שלו, ה-caching, ההגדרות, איך רואים את השגיאות שלו ואיך מגינים עליו.</p>`
   },
   analogy: {
     en: "Shipping a frontend is like publishing a magazine that readers keep open for days. The cover (index.html) must always be the latest, but the pages it points to (hashed chunks) are printed once and never change. If you pulp last week's pages the moment the new issue ships, everyone still reading last week's copy gets blank pages: that's the ChunkLoadError after a deploy.",
@@ -1641,73 +1823,88 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Bundles: budgets, code splitting, analysis", he: "Bundles: תקציבים, code splitting, ניתוח" },
+      h: { en: "Every kilobyte is paid for by the user", he: "על כל קילובייט המשתמש משלם" },
       body: {
-        en: `<p>JavaScript is the most expensive byte on the web: it's downloaded, parsed, compiled and executed on the main thread. Set a <strong>budget</strong> for what the first route loads (a common target: ≤ 150–200 KB of compressed JS on mobile) and fail CI when it grows.</p>
+        en: `<p>JavaScript is the most expensive byte on the web. An image is downloaded and shown. JavaScript is downloaded, parsed, compiled and executed, all of it on the user's device and most of it on the main thread. That's why teams set a <strong>budget</strong> for what the first page loads, commonly ≤ 150–200 KB of compressed JS on mobile, and fail the CI when it grows.</p>
+<p>The most effective way to stay inside the budget is not to load what isn't on the screen. Splitting by route takes one line, a dynamic <code>import</code>, and Angular can also check the budget for you:</p>
 <pre>// vite: route-level code splitting is just dynamic import
 const Reports = lazy(() =&gt; import("./pages/Reports"));      // React
 { path: "reports", loadComponent: () =&gt; import("./reports").then(m =&gt; m.Reports) }  // Angular
 
 // angular.json: the build fails past the error threshold
 "budgets": [{ "type": "initial", "maximumWarning": "500kB", "maximumError": "1mb" }]</pre>
-<p>Where bundle weight usually comes from: a date or charting library imported on the landing page, a full icon set, <code>lodash</code> instead of <code>lodash-es</code> per-function imports, polyfills for browsers you don't support, and duplicate copies of the same package at different versions (<code>npm ls &lt;pkg&gt;</code>).</p>
+<p>With this, the code of the reports page becomes a separate file, a <strong>chunk</strong>, that is downloaded when somebody goes there. Remember this file, because it's going to be the one that disappears.</p>
+<p>If the first load is still heavy, the usual suspects are a date or chart library imported on the landing page, a complete set of icons, <code>lodash</code> instead of single functions from <code>lodash-es</code>, polyfills for browsers you don't support, and two versions of the same package (check with <code>npm ls &lt;pkg&gt;</code>). Three more habits help:</p>
 <ul>
-<li>Serve with <strong>Brotli</strong> (typically 15–20% smaller than gzip for JS) and HTTP/2 or HTTP/3 from the CDN.</li>
-<li>Split vendor code that rarely changes into its own chunk so a one-line app change doesn't invalidate it.</li>
-<li><code>&lt;link rel="modulepreload"&gt;</code> the next route's chunk on hover or idle.</li>
+<li>Serve with <strong>Brotli</strong>, which is typically 15–20% smaller than gzip for JS, over HTTP/2 or HTTP/3 from the CDN.</li>
+<li>Put vendor code that rarely changes in its own chunk, so a one-line change in the app doesn't invalidate it.</li>
+<li>Load the next route's chunk in advance with <code>&lt;link rel="modulepreload"&gt;</code>, on hover or when the browser is idle.</li>
 </ul>
-<blockquote>💡 Real world: a bundle analyzer (rollup-plugin-visualizer, source-map-explorer) on a "slow" SPA found 380 KB of moment.js locales and a PDF library imported by a settings page but pulled into the main chunk through a shared barrel file (<code>index.ts</code> re-exporting everything). Fixing the import path cut the initial JS by half and LCP on mobile by 1.1 s.</blockquote>`,
-        he: `<p>JavaScript הוא ה-byte הכי יקר ב-web: מורידים אותו, מנתחים, מקמפלים ומריצים אותו על ה-main thread. תקבע <strong>תקציב</strong> למה שה-route הראשון טוען (יעד נפוץ: עד 150–200 KB של JS דחוס במובייל) ותכשיל את ה-CI כשהוא גדל.</p>
+<blockquote>💡 Real world: a bundle analyzer (rollup-plugin-visualizer, source-map-explorer) on a "slow" SPA found 380 KB of moment.js locales and a PDF library imported by a settings page but pulled into the main chunk through a shared barrel file (<code>index.ts</code> re-exporting everything). Fixing the import path cut the initial JS by half and LCP on mobile by 1.1 s.</blockquote>
+<p>We've split the application into many small files. Now let's see what happens to them on the day of a deploy.</p>`,
+        he: `<p>JavaScript הוא ה-byte הכי יקר ב-web. תמונה מורידים ומציגים. את JavaScript מורידים, מנתחים, מקמפלים ומריצים, הכול על המכשיר של המשתמש ורובו על ה-main thread. לכן צוותים קובעים <strong>תקציב</strong> למה שהדף הראשון טוען, בדרך כלל עד 150–200 KB של JS דחוס במובייל, ומכשילים את ה-CI כשהוא גדל.</p>
+<p>הדרך היעילה ביותר להישאר בתקציב היא לא לטעון את מה שלא על המסך. חלוקה לפי route דורשת שורה אחת, <code>import</code> דינמי, ו-Angular יכול גם לבדוק את התקציב בשבילך:</p>
 <pre>// vite: route-level code splitting is just dynamic import
 const Reports = lazy(() =&gt; import("./pages/Reports"));      // React
 { path: "reports", loadComponent: () =&gt; import("./reports").then(m =&gt; m.Reports) }  // Angular
 
 // angular.json: the build fails past the error threshold
 "budgets": [{ "type": "initial", "maximumWarning": "500kB", "maximumError": "1mb" }]</pre>
-<p>מאיפה המשקל של ה-bundle מגיע בדרך כלל: ספריית תאריכים או גרפים שמיובאת בדף הנחיתה, סט אייקונים שלם, <code>lodash</code> במקום import לפי פונקציה מ-<code>lodash-es</code>, polyfills לדפדפנים שאתה לא תומך בהם, ועותקים כפולים של אותה חבילה בגרסאות שונות (<code>npm ls &lt;pkg&gt;</code>).</p>
+<p>כך הקוד של דף הדוחות הופך לקובץ נפרד, <strong>chunk</strong>, שיורד רק כשמישהו מגיע לשם. זכור את הקובץ הזה, כי הוא זה שעומד להיעלם.</p>
+<p>אם הטעינה הראשונה עדיין כבדה, החשודים הרגילים הם ספריית תאריכים או גרפים שמיובאת בדף הנחיתה, סט אייקונים שלם, <code>lodash</code> במקום פונקציות בודדות מ-<code>lodash-es</code>, polyfills לדפדפנים שאתה לא תומך בהם, ושתי גרסאות של אותה חבילה (בודקים עם <code>npm ls &lt;pkg&gt;</code>). עוד שלושה הרגלים עוזרים:</p>
 <ul>
-<li>להגיש עם <strong>Brotli</strong> (בדרך כלל קטן ב-15–20% מ-gzip ל-JS) ועם HTTP/2 או HTTP/3 מה-CDN.</li>
-<li>להפריד קוד vendor שכמעט לא משתנה ל-chunk משלו, כדי ששינוי של שורה אחת באפליקציה לא יבטל אותו ב-cache.</li>
-<li><code>&lt;link rel="modulepreload"&gt;</code> ל-chunk של ה-route הבא, ב-hover או כשהדפדפן פנוי.</li>
+<li>מגישים עם <strong>Brotli</strong>, שבדרך כלל קטן ב-15–20% מ-gzip ל-JS, דרך HTTP/2 או HTTP/3 מה-CDN.</li>
+<li>שמים קוד vendor שכמעט לא משתנה ב-chunk משלו, כדי ששינוי של שורה אחת באפליקציה לא יבטל אותו ב-cache.</li>
+<li>טוענים מראש את ה-chunk של ה-route הבא עם <code>&lt;link rel="modulepreload"&gt;</code>, ב-hover או כשהדפדפן פנוי.</li>
 </ul>
-<blockquote>💡 מהשטח: bundle analyzer (rollup-plugin-visualizer, source-map-explorer) על SPA "איטי" מצא 380 KB של locales של moment.js וספריית PDF שמיובאת בדף ההגדרות, אבל נמשכה ל-chunk הראשי דרך barrel file משותף (<code>index.ts</code> שמייצא מחדש את הכול). תיקון נתיב ה-import חתך את ה-JS הראשוני בחצי ואת ה-LCP במובייל ב-1.1 שניות.</blockquote>`
+<blockquote>💡 מהשטח: bundle analyzer (rollup-plugin-visualizer, source-map-explorer) על SPA "איטי" מצא 380 KB של locales של moment.js וספריית PDF שמיובאת בדף ההגדרות, אבל נמשכה ל-chunk הראשי דרך barrel file משותף (<code>index.ts</code> שמייצא מחדש את הכול). תיקון נתיב ה-import חתך את ה-JS הראשוני בחצי ואת ה-LCP במובייל ב-1.1 שניות.</blockquote>
+<p>חילקנו את האפליקציה להרבה קבצים קטנים. עכשיו נראה מה קורה להם ביום של deploy.</p>`
       }
     },
     {
-      h: { en: "Caching and deploys that don't break open tabs", he: "Caching ו-deploys שלא שוברים טאבים פתוחים" },
+      h: { en: "The hour when two versions are alive", he: "השעה שבה שתי גרסאות חיות" },
       body: {
-        en: `<p>The rule: <strong>hashed files forever, HTML never</strong>.</p>
+        en: `<p>Each built file has a hash of its content in its name, so a changed file gets a new name. This gives us a simple caching rule: <strong>files with a hash are cached forever, and the HTML never is</strong>.</p>
 <pre># assets/index-3f9a1c.js, assets/vendor-b71e02.css  (content hash in the name)
 Cache-Control: public, max-age=31536000, immutable
 
 # index.html (and service-worker.js, and /config.json)
 Cache-Control: no-cache          # may be stored, but revalidated every time (ETag -&gt; 304)</pre>
-<p>Deploy order matters: <strong>upload the new assets first, then switch index.html</strong>. And <strong>don't delete the previous release's chunks</strong>: a user who opened the app an hour ago still runs the old <code>index.html</code>, and when he navigates, his router lazy-loads <code>reports-OLDHASH.js</code>. If it's gone you get <code>ChunkLoadError</code> / "Failed to fetch dynamically imported module" and a blank screen. Keep at least the last 2–3 releases (or a few days) of assets in the bucket, with a lifecycle rule to expire them later.</p>
+<p>A visitor gets a fresh <code>index.html</code>, and it points to the exact files of the current version. Files that haven't changed are already in the browser's cache.</p>
+<p>Now our white page. A user opened the app at 13:00 and got the old <code>index.html</code>. At 14:00 the deploy replaced all the files. At 14:10 the user clicked Reports, and the old router asked for <code>reports-OLDHASH.js</code>, a file that no longer exists. The result is <code>ChunkLoadError</code>, or "Failed to fetch dynamically imported module", and an empty screen. A refresh fixed it because it loaded the new <code>index.html</code>.</p>
+<p>Two rules prevent this. <strong>Upload the new assets first, and only then switch <code>index.html</code></strong>, so no page ever points to a file that isn't there yet. And <strong>don't delete the chunks of the previous release</strong>. Keep the last 2–3 releases, or a few days of them, and let a lifecycle rule in the bucket remove the older ones. As a last line of defence, the page can reload itself once:</p>
 <pre>// last line of defense: reload once on a chunk failure
 window.addEventListener("vite:preloadError", (e) =&gt; {
   if (!sessionStorage.getItem("reloaded")) { sessionStorage.setItem("reloaded", "1"); location.reload(); }
 });</pre>
-<p>A CDN in front (with the bucket private behind it) gives you TLS near the user, compression, HTTP/3, and absorbs traffic spikes; purge only <code>index.html</code> on deploy, never the hashed files. The full hosting setup is in the static-sites lesson; header details in HTTP caching.</p>
-<blockquote>⚠️ Production tip: if you ever cached <code>index.html</code> with a long <code>max-age</code>, users are stuck on the old version until it expires, and no purge reaches their browser cache. That mistake can take a week to fully undo. Check with <code>curl -sI https://app/ | grep -i cache-control</code> after every infra change.</blockquote>`,
-        he: `<p>החוק: <strong>קבצים עם hash לנצח, HTML אף פעם</strong>.</p>
+<p>The flag in <code>sessionStorage</code> is important, because without it a file that is really missing would reload the page in an endless loop.</p>
+<p>A CDN in front of a private bucket gives you TLS close to the user, compression, HTTP/3 and protection from traffic spikes. On a deploy, purge only <code>index.html</code> and never the files with a hash. (The full setup is in <a href="#/lesson/static-site-hosting">the static sites lesson</a>, and the headers are explained in <a href="#/lesson/net-http-caching">HTTP caching</a>.)</p>
+<blockquote>⚠️ Production tip: if you ever cached <code>index.html</code> with a long <code>max-age</code>, users are stuck on the old version until it expires, and no purge reaches their browser cache. That mistake can take a week to fully undo. Check with <code>curl -sI https://app/ | grep -i cache-control</code> after every infra change.</blockquote>
+<p>So the same files should live for a long time. That's a problem if a different build is needed for each environment.</p>`,
+        he: `<p>לכל קובץ שנבנה יש בשם hash של התוכן שלו, ולכן קובץ שהשתנה מקבל שם חדש. זה נותן לנו כלל caching פשוט: <strong>קבצים עם hash נשמרים לנצח, ו-HTML אף פעם לא</strong>.</p>
 <pre># assets/index-3f9a1c.js, assets/vendor-b71e02.css  (content hash in the name)
 Cache-Control: public, max-age=31536000, immutable
 
 # index.html (and service-worker.js, and /config.json)
 Cache-Control: no-cache          # may be stored, but revalidated every time (ETag -&gt; 304)</pre>
-<p>סדר ה-deploy חשוב: <strong>קודם מעלים את ה-assets החדשים, ורק אז מחליפים את index.html</strong>. ו-<strong>לא מוחקים את ה-chunks של ה-release הקודם</strong>: משתמש שפתח את האפליקציה לפני שעה עדיין מריץ את ה-<code>index.html</code> הישן, וכשהוא מנווט, ה-router שלו טוען בעצלות את <code>reports-OLDHASH.js</code>. אם הקובץ נמחק מקבלים <code>ChunkLoadError</code> או "Failed to fetch dynamically imported module" ומסך ריק. תשאיר ב-bucket לפחות את ה-assets של 2–3 ה-releases האחרונים (או של כמה ימים), עם lifecycle rule שימחק אותם אחר כך.</p>
+<p>מבקר מקבל <code>index.html</code> טרי, והוא מצביע בדיוק על הקבצים של הגרסה הנוכחית. קבצים שלא השתנו כבר נמצאים ב-cache של הדפדפן.</p>
+<p>ועכשיו לדף הלבן שלנו. משתמש פתח את האפליקציה ב-13:00 וקיבל את ה-<code>index.html</code> הישן. ב-14:00 ה-deploy החליף את כל הקבצים. ב-14:10 המשתמש לחץ על דוחות, וה-router הישן ביקש את <code>reports-OLDHASH.js</code>, קובץ שכבר לא קיים. התוצאה היא <code>ChunkLoadError</code>, או "Failed to fetch dynamically imported module", ומסך ריק. רענון תיקן את זה כי הוא טען את ה-<code>index.html</code> החדש.</p>
+<p>שני כללים מונעים את זה. <strong>קודם מעלים את ה-assets החדשים, ורק אז מחליפים את <code>index.html</code></strong>, כדי שאף דף לא יצביע על קובץ שעוד לא שם. ו<strong>לא מוחקים את ה-chunks של ה-release הקודם</strong>. שומרים את 2–3 ה-releases האחרונים, או כמה ימים שלהם, ונותנים ל-lifecycle rule ב-bucket להסיר את הישנים יותר. כקו הגנה אחרון, הדף יכול לטעון את עצמו מחדש פעם אחת:</p>
 <pre>// last line of defense: reload once on a chunk failure
 window.addEventListener("vite:preloadError", (e) =&gt; {
   if (!sessionStorage.getItem("reloaded")) { sessionStorage.setItem("reloaded", "1"); location.reload(); }
 });</pre>
-<p>CDN מלפנים (וה-bucket פרטי מאחוריו) נותן TLS קרוב למשתמש, דחיסה, HTTP/3, וסופג קפיצות תעבורה; ב-deploy עושים purge רק ל-<code>index.html</code>, אף פעם לא לקבצים עם hash. ההקמה המלאה של ה-hosting נמצאת בשיעור על אתרים סטטיים, ופרטי ה-headers בשיעור על HTTP caching.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם פעם שמרת את <code>index.html</code> ב-cache עם <code>max-age</code> ארוך, המשתמשים תקועים בגרסה הישנה עד שהוא פג, ושום purge לא מגיע ל-cache של הדפדפן שלהם. לתקן את הטעות הזו לגמרי יכול לקחת שבוע. תבדוק עם <code>curl -sI https://app/ | grep -i cache-control</code> אחרי כל שינוי תשתית.</blockquote>`
+<p>הסימון ב-<code>sessionStorage</code> חשוב, כי בלעדיו קובץ שבאמת חסר היה טוען את הדף מחדש בלולאה אינסופית.</p>
+<p>CDN לפני bucket פרטי נותן לך TLS קרוב למשתמש, דחיסה, HTTP/3 והגנה מקפיצות תעבורה. ב-deploy עושים purge רק ל-<code>index.html</code>, ואף פעם לא לקבצים עם hash. (ההקמה המלאה נמצאת ב<a href="#/lesson/static-site-hosting">שיעור על אתרים סטטיים</a>, וה-headers מוסברים ב<a href="#/lesson/net-http-caching">שיעור על HTTP caching</a>.)</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם פעם שמרת את <code>index.html</code> ב-cache עם <code>max-age</code> ארוך, המשתמשים תקועים בגרסה הישנה עד שהוא פג, ושום purge לא מגיע ל-cache של הדפדפן שלהם. לתקן את הטעות הזו לגמרי יכול לקחת שבוע. תבדוק עם <code>curl -sI https://app/ | grep -i cache-control</code> אחרי כל שינוי תשתית.</blockquote>
+<p>כלומר אותם קבצים צריכים לחיות הרבה זמן. זו בעיה אם צריך build אחר לכל סביבה.</p>`
       }
     },
     {
-      h: { en: "Environment config at runtime: build once, deploy everywhere", he: "Config של סביבה בזמן ריצה: build אחד, deploy לכל מקום" },
+      h: { en: "One build for every environment", he: "build אחד לכל הסביבות" },
       body: {
-        en: `<p>Bundlers <strong>inline</strong> env variables at build time: <code>import.meta.env.VITE_API_URL</code> becomes a string literal in the JS. That means one build per environment, so the artifact you tested in staging is <em>not</em> the one you ship to production. The fix: one artifact, config fetched at startup.</p>
+        en: `<p>Bundlers write environment variables <strong>into</strong> the code at build time. <code>import.meta.env.VITE_API_URL</code> becomes a plain string in the JavaScript. So staging and production need two different builds, and the artifact that you tested is <em>not</em> the one that you ship.</p>
+<p>The way out is to build once and let the application ask for its settings when it starts:</p>
 <pre>// public/config.json is NOT in the bundle; each environment serves its own
 // (from a ConfigMap, a K8s volume, or written by the container entrypoint)
 { "apiUrl": "https://api.shop.com", "sentryDsn": "https://...", "flagsKey": "client-abc" }
@@ -1715,13 +1912,17 @@ window.addEventListener("vite:preloadError", (e) =&gt; {
 // main.ts
 const cfg = await fetch("/config.json", { cache: "no-store" }).then(r =&gt; r.json());
 startApp(cfg);</pre>
+<p>The build is the same everywhere, and only <code>config.json</code> differs. In a container, you can create this file at startup from environment variables:</p>
 <pre># nginx container alternative: render the file at startup
 # docker-entrypoint.d/40-config.sh
-envsubst &lt; /usr/share/nginx/html/config.template.json \
+envsubst &lt; /usr/share/nginx/html/config.template.json \\
          &gt; /usr/share/nginx/html/config.json</pre>
-<p><strong>Never put secrets in frontend config.</strong> Everything shipped to the browser is public: API keys there must be ones designed to be public (a publishable payments key, a Maps key restricted by HTTP referrer, a client-side flags key). Anything else goes through your backend.</p>
-<blockquote>💡 Real world: a team rotated a leaked backend token that had been in <code>VITE_ADMIN_TOKEN</code> for a year; it was visible to anyone who opened DevTools ➜ Sources and searched for "token". Secret scanners (gitleaks, GitHub secret scanning) should run on the <em>built</em> <code>dist/</code> folder too, not just the repo.</blockquote>`,
-        he: `<p>Bundlers <strong>משתילים</strong> משתני סביבה בזמן build: <code>import.meta.env.VITE_API_URL</code> הופך למחרוזת קבועה בתוך ה-JS. זה אומר build לכל סביבה, ולכן ה-artifact שבדקת ב-staging הוא <em>לא</em> זה שאתה שולח לפרודקשן. הפתרון: artifact אחד, ו-config שנשלף בעליה.</p>
+<p>Now <code>envsubst</code> replaces the placeholders in the template each time the container starts, and the image itself stays the same in all environments.</p>
+<p>One rule has no exceptions: <strong>never put secrets in frontend configuration</strong>. Everything that you send to a browser is public. The keys there must be the kind that was designed for it, such as a publishable payments key, a Maps key restricted by HTTP referrer, or a client-side key for flags. Everything else goes through your backend.</p>
+<blockquote>💡 Real world: a team rotated a leaked backend token that had been in <code>VITE_ADMIN_TOKEN</code> for a year; it was visible to anyone who opened DevTools ➜ Sources and searched for "token". Secret scanners (gitleaks, GitHub secret scanning) should run on the <em>built</em> <code>dist/</code> folder too, not just the repo.</blockquote>
+<p>The application is out there, with the right settings. How will you know if it's failing?</p>`,
+        he: `<p>Bundlers כותבים משתני סביבה <strong>לתוך</strong> הקוד בזמן ה-build. <code>import.meta.env.VITE_API_URL</code> הופך למחרוזת פשוטה ב-JavaScript. לכן staging ו-production צריכים שני builds שונים, וה-artifact שבדקת הוא <em>לא</em> זה שאתה שולח.</p>
+<p>הפתרון הוא לבנות פעם אחת ולתת לאפליקציה לבקש את ההגדרות שלה כשהיא עולה:</p>
 <pre>// public/config.json is NOT in the bundle; each environment serves its own
 // (from a ConfigMap, a K8s volume, or written by the container entrypoint)
 { "apiUrl": "https://api.shop.com", "sentryDsn": "https://...", "flagsKey": "client-abc" }
@@ -1729,47 +1930,57 @@ envsubst &lt; /usr/share/nginx/html/config.template.json \
 // main.ts
 const cfg = await fetch("/config.json", { cache: "no-store" }).then(r =&gt; r.json());
 startApp(cfg);</pre>
+<p>ה-build זהה בכל מקום, ורק <code>config.json</code> שונה. ב-container אפשר ליצור את הקובץ הזה בעלייה מתוך משתני סביבה:</p>
 <pre># nginx container alternative: render the file at startup
 # docker-entrypoint.d/40-config.sh
-envsubst &lt; /usr/share/nginx/html/config.template.json \
+envsubst &lt; /usr/share/nginx/html/config.template.json \\
          &gt; /usr/share/nginx/html/config.json</pre>
-<p><strong>לעולם לא שמים סודות ב-config של frontend.</strong> כל מה שנשלח לדפדפן ציבורי: API keys שם חייבים להיות כאלה שתוכננו להיות ציבוריים (מפתח publishable של סליקה, מפתח Maps שמוגבל לפי HTTP referrer, מפתח flags לצד הלקוח). כל השאר עובר דרך ה-backend שלך.</p>
-<blockquote>💡 מהשטח: צוות החליף token של backend שדלף אחרי שישב שנה ב-<code>VITE_ADMIN_TOKEN</code>; הוא היה גלוי לכל מי שפתח את Sources ב-DevTools וחיפש "token". סורקי סודות (gitleaks, GitHub secret scanning) צריכים לרוץ גם על תיקיית <code>dist/</code> אחרי ה-build, לא רק על ה-repo.</blockquote>`
+<p>עכשיו <code>envsubst</code> מחליף את ה-placeholders בתבנית בכל פעם שה-container עולה, וה-image עצמו נשאר זהה בכל הסביבות.</p>
+<p>לכלל אחד אין יוצאים מן הכלל: <strong>לעולם לא שמים סודות בהגדרות של frontend</strong>. כל מה שנשלח לדפדפן הוא ציבורי. המפתחות שם חייבים להיות מהסוג שתוכנן לזה, כמו מפתח publishable של סליקה, מפתח Maps שמוגבל לפי HTTP referrer, או מפתח flags לצד הלקוח. כל השאר עובר דרך ה-backend שלך.</p>
+<blockquote>💡 מהשטח: צוות החליף token של backend שדלף אחרי שישב שנה ב-<code>VITE_ADMIN_TOKEN</code>; הוא היה גלוי לכל מי שפתח את Sources ב-DevTools וחיפש "token". סורקי סודות (gitleaks, GitHub secret scanning) צריכים לרוץ גם על תיקיית <code>dist/</code> אחרי ה-build, לא רק על ה-repo.</blockquote>
+<p>האפליקציה בחוץ, עם ההגדרות הנכונות. איך תדע אם היא נכשלת?</p>`
       }
     },
     {
-      h: { en: "Seeing production: error tracking, source maps, RUM, feature flags", he: "לראות את הפרודקשן: error tracking, source maps, RUM, feature flags" },
+      h: { en: "Seeing what happens on other people's machines", he: "לראות מה קורה על מכונות של אחרים" },
       body: {
-        en: `<p>Your backend has logs; your frontend runs on a million machines you can't SSH into. You need three feeds:</p>
+        en: `<p>Your backend has logs. Your frontend runs on a million machines that you can't SSH into, and most users don't write to support, they just leave. You need three sources of information.</p>
 <ol>
-<li><strong>Errors</strong>: an error tracker (Sentry, Datadog, OpenTelemetry browser SDK) catches uncaught exceptions and unhandled rejections with breadcrumbs (clicks, navigations, failed fetches). Tag every event with the <strong>release</strong> (git SHA) so you can say "this started with release 4f2a".</li>
-<li><strong>Source maps</strong>: minified stack traces (<code>a.js:1:48213</code>) are useless. Generate maps in CI, <strong>upload them to the tracker, and don't serve them publicly</strong> (Vite: <code>build.sourcemap: "hidden"</code> emits maps without the <code>sourceMappingURL</code> comment).</li>
-<li><strong>RUM</strong>: Core Web Vitals and custom timings from real sessions, by route, device class and release. A release that moves INP p75 from 160 ms to 260 ms is a regression even if no error was thrown.</li>
+<li><strong>Errors.</strong> An error tracker (Sentry, Datadog, or the OpenTelemetry browser SDK) catches uncaught exceptions and unhandled rejections, together with breadcrumbs: the clicks, navigations and failed fetches that came before. Tag every event with the <strong>release</strong> (the git SHA), so you can say "this started with release 4f2a".</li>
+<li><strong>Source maps.</strong> A stack trace that says <code>a.js:1:48213</code> helps nobody. Generate source maps in CI, <strong>upload them to the tracker, and don't serve them to the public</strong>. In Vite, <code>build.sourcemap: "hidden"</code> creates maps without the <code>sourceMappingURL</code> comment.</li>
+<li><strong>RUM.</strong> Collect Core Web Vitals and your own timings from real sessions, by route, device class and release. A release that moves INP p75 from 160 ms to 260 ms is a regression even if nothing threw an error.</li>
 </ol>
+<p>In CI, the second one takes three commands:</p>
 <pre># CI after build (Sentry CLI as an example)
 npx @sentry/cli sourcemaps inject ./dist
 npx @sentry/cli sourcemaps upload --release "$GIT_SHA" ./dist
 find dist -name "*.map" -delete      # don't ship them to the CDN</pre>
-<p><strong>Feature flags on the client</strong> let you decouple deploy from release: ship dark, enable for 1% then 10% then 100%, and kill a broken feature in seconds without a redeploy. Bootstrap the flag values into the page (or <code>config.json</code>) so the UI doesn't flicker from "old" to "new" after first paint, and evaluate sensitive rules on the server: client-side flags are visible and editable by the user.</p>
-<blockquote>⚠️ Production tip: frontend error rates are noisy (browser extensions, bots, flaky mobile networks). Alert on <em>change</em> per release (new issue types, error-free session rate dropping below e.g. 99.5%), not on raw counts, or the alert will be muted within a week.</blockquote>`,
-        he: `<p>ל-backend שלך יש לוגים; ה-frontend שלך רץ על מיליון מכונות שאי אפשר לעשות אליהן SSH. צריך שלושה ערוצים:</p>
+<p>The last command deletes the maps from the output, so they reach the tracker and not the CDN.</p>
+<p>When you do see a problem, you want to turn the feature off and not wait for a new deploy. <strong>Feature flags</strong> separate the two: the code goes out hidden, you enable it for 1%, then 10%, then 100%, and you can kill it in seconds. Put the flag values in the page or in <code>config.json</code>, so that the UI doesn't jump from "old" to "new" after the first paint. And evaluate sensitive rules on the server, because client-side flags can be seen and changed by the user.</p>
+<blockquote>⚠️ Production tip: frontend error rates are noisy (browser extensions, bots, flaky mobile networks). Alert on <em>change</em> per release (new issue types, error-free session rate dropping below e.g. 99.5%), not on raw counts, or the alert will be muted within a week.</blockquote>
+<p>The user can change things in the browser, and so can an attacker. That's our last topic.</p>`,
+        he: `<p>ל-backend שלך יש לוגים. ה-frontend שלך רץ על מיליון מכונות שאי אפשר לעשות אליהן SSH, ורוב המשתמשים לא כותבים לתמיכה, הם פשוט עוזבים. צריך שלושה מקורות מידע.</p>
 <ol>
-<li><strong>שגיאות</strong>: כלי error tracking (Sentry, Datadog, ה-SDK של OpenTelemetry לדפדפן) תופס exceptions שלא נתפסו ו-rejections שלא טופלו, עם breadcrumbs (קליקים, ניווטים, בקשות fetch שנכשלו). מתייגים כל event עם ה-<strong>release</strong> (git SHA), כדי שתוכל להגיד "זה התחיל ב-release 4f2a".</li>
-<li><strong>Source maps</strong>: stack traces ממוזערים (<code>a.js:1:48213</code>) חסרי תועלת. מייצרים maps ב-CI, <strong>מעלים אותם לכלי ה-tracking, ולא מגישים אותם לציבור</strong> (ב-Vite: <code>build.sourcemap: "hidden"</code> מייצר maps בלי ההערה <code>sourceMappingURL</code>).</li>
-<li><strong>RUM</strong>: Core Web Vitals ותזמונים משלך מ-sessions אמיתיים, לפי route, סוג מכשיר ו-release. release שמזיז את ה-INP ב-p75 מ-160 ms ל-260 ms הוא רגרסיה גם אם לא נזרקה אף שגיאה.</li>
+<li><strong>שגיאות.</strong> כלי error tracking (Sentry, Datadog, או ה-SDK של OpenTelemetry לדפדפן) תופס exceptions שלא נתפסו ו-rejections שלא טופלו, יחד עם breadcrumbs: הקליקים, הניווטים ובקשות ה-fetch שנכשלו לפני כן. מתייגים כל event עם ה-<strong>release</strong> (ה-git SHA), כדי שתוכל להגיד "זה התחיל ב-release 4f2a".</li>
+<li><strong>Source maps.</strong> stack trace שכתוב בו <code>a.js:1:48213</code> לא עוזר לאף אחד. מייצרים source maps ב-CI, <strong>מעלים אותם לכלי ה-tracking, ולא מגישים אותם לציבור</strong>. ב-Vite, ההגדרה <code>build.sourcemap: "hidden"</code> מייצרת maps בלי ההערה <code>sourceMappingURL</code>.</li>
+<li><strong>RUM.</strong> אוספים Core Web Vitals ותזמונים משלך מ-sessions אמיתיים, לפי route, סוג מכשיר ו-release. שחרור שמזיז את ה-INP ב-p75 מ-160 ms ל-260 ms הוא רגרסיה גם אם שום דבר לא זרק שגיאה.</li>
 </ol>
+<p>ב-CI, המקור השני דורש שלוש פקודות:</p>
 <pre># CI after build (Sentry CLI as an example)
 npx @sentry/cli sourcemaps inject ./dist
 npx @sentry/cli sourcemaps upload --release "$GIT_SHA" ./dist
 find dist -name "*.map" -delete      # don't ship them to the CDN</pre>
-<p><strong>Feature flags בצד הלקוח</strong> מפרידים בין deploy ל-release: משחררים מוסתר, מפעילים ל-1%, אחר כך 10% ואז 100%, והורגים פיצ'ר שבור תוך שניות בלי deploy חדש. תטמיע את ערכי ה-flags בדף (או ב-<code>config.json</code>) כדי שה-UI לא יקפוץ מ"ישן" ל"חדש" אחרי ה-paint הראשון, וכללים רגישים תחשב בשרת: flags בצד הלקוח גלויים למשתמש והוא יכול לשנות אותם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: שיעורי השגיאות ב-frontend רועשים (תוספי דפדפן, בוטים, רשתות מובייל לא יציבות). תתריע על <em>שינוי</em> לפי release (סוגי issues חדשים, ירידה בשיעור ה-sessions בלי שגיאות מתחת ל-99.5%, למשל), לא על ספירות גולמיות, אחרת ההתראה תושתק תוך שבוע.</blockquote>`
+<p>הפקודה האחרונה מוחקת את ה-maps מהתוצר, כך שהם מגיעים לכלי ה-tracking ולא ל-CDN.</p>
+<p>כשאתה כן רואה בעיה, אתה רוצה לכבות את הפיצ'ר ולא לחכות ל-deploy חדש. <strong>Feature flags</strong> מפרידים בין השניים: הקוד יוצא מוסתר, מפעילים אותו ל-1%, אחר כך ל-10% ואז ל-100%, ואפשר להרוג אותו תוך שניות. שים את ערכי ה-flags בדף או ב-<code>config.json</code>, כדי שה-UI לא יקפוץ מ"ישן" ל"חדש" אחרי ה-paint הראשון. ואת הכללים הרגישים חשב בשרת, כי המשתמש יכול לראות ולשנות flags בצד הלקוח.</p>
+<blockquote>⚠️ טיפ לפרודקשן: שיעורי השגיאות ב-frontend רועשים (תוספי דפדפן, בוטים, רשתות מובייל לא יציבות). תתריע על <em>שינוי</em> לפי release (סוגי issues חדשים, ירידה בשיעור ה-sessions בלי שגיאות מתחת ל-99.5%, למשל), לא על ספירות גולמיות, אחרת ההתראה תושתק תוך שבוע.</blockquote>
+<p>המשתמש יכול לשנות דברים בדפדפן, וגם תוקף יכול. זה הנושא האחרון שלנו.</p>`
       }
     },
     {
-      h: { en: "Security headers: CSP, HSTS and friends", he: "Security headers: CSP, HSTS והחברים שלהם" },
+      h: { en: "Headers that limit the damage, and back to 14:10", he: "headers שמגבילים את הנזק, וחזרה ל-14:10" },
       body: {
-        en: `<p>XSS is the frontend's SQL injection: one injected script can read every token and act as the user. Frameworks escape output by default; the holes are <code>dangerouslySetInnerHTML</code>/<code>[innerHTML]</code>, <code>href="javascript:..."</code>, third-party scripts, and markdown/HTML from users. <strong>Content Security Policy</strong> is the seatbelt that limits what an injected script can do.</p>
+        en: `<p>XSS is the SQL injection of the frontend. One injected script can read every token and act as the user. Frameworks escape output by default, so the holes are in the places that go around them: <code>dangerouslySetInnerHTML</code> or <code>[innerHTML]</code>, <code>href="javascript:..."</code>, third-party scripts, and markdown or HTML that comes from users.</p>
+<p>A <strong>Content Security Policy</strong> is the seatbelt. It doesn't prevent the accident, but it limits what an injected script can do. It is sent as a header, together with a few smaller ones:</p>
 <pre>Content-Security-Policy:
   default-src 'self';
   script-src 'nonce-R4nd0m' 'strict-dynamic';      # only scripts carrying this request's nonce
@@ -1782,15 +1993,18 @@ Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()</pre>
+<p>The most important line is <code>script-src</code>. Only scripts that carry the nonce of this response may run, and an injected one doesn't have it. A few things to know before you copy this:</p>
 <ul>
-<li>A nonce must be <strong>random per response</strong>, which needs a server or edge function. For a purely static SPA use <code>'sha256-...'</code> hashes of your inline scripts instead.</li>
-<li>Roll out with <code>Content-Security-Policy-Report-Only</code> for a week or two, read the reports, then enforce. Turning on an untested CSP is a classic self-inflicted outage.</li>
-<li><code>frame-ancestors 'none'</code> stops clickjacking (it supersedes <code>X-Frame-Options</code>).</li>
-<li>Third-party scripts from someone else's CDN: pin them with <strong>Subresource Integrity</strong> (<code>integrity="sha384-..."</code>) or self-host them.</li>
-<li>Tokens: prefer an <code>HttpOnly; Secure; SameSite=Lax</code> session cookie over a token in <code>localStorage</code>, which any XSS can read.</li>
+<li>The nonce must be <strong>random in every response</strong>, and that takes a server or an edge function. For a purely static SPA, use <code>'sha256-...'</code> hashes of your inline scripts instead.</li>
+<li>Start with <code>Content-Security-Policy-Report-Only</code> for a week or two, read the reports, and only then enforce. A CSP that nobody tested is a classic outage that you cause yourself.</li>
+<li><code>frame-ancestors 'none'</code> stops clickjacking, and it supersedes <code>X-Frame-Options</code>.</li>
+<li>For scripts from someone else's CDN, pin the content with <strong>Subresource Integrity</strong> (<code>integrity="sha384-..."</code>), or host them yourself.</li>
+<li>Keep the session in an <code>HttpOnly; Secure; SameSite=Lax</code> cookie and not in <code>localStorage</code>, which any XSS can read.</li>
 </ul>
-<blockquote>💡 Real world: in 2024 the polyfill.io domain changed owners and started serving malicious code to the 100,000+ sites that loaded <code>&lt;script src="https://cdn.polyfill.io/..."&gt;</code>. Sites with a strict CSP allow-list, SRI or self-hosted polyfills were unaffected. Every third-party script tag is a supply-chain dependency with production access to your users.</blockquote>`,
-        he: `<p>XSS הוא ה-SQL injection של ה-frontend: script אחד שהוזרק יכול לקרוא כל token ולפעול בשם המשתמש. Frameworks עושים escape לפלט כברירת מחדל; החורים הם <code>dangerouslySetInnerHTML</code> או <code>[innerHTML]</code>, <code>href="javascript:..."</code>, scripts של צד שלישי, ו-markdown או HTML שמגיעים ממשתמשים. <strong>Content Security Policy</strong> היא חגורת הבטיחות שמגבילה מה script מוזרק יכול לעשות.</p>
+<blockquote>💡 Real world: in 2024 the polyfill.io domain changed owners and started serving malicious code to the 100,000+ sites that loaded <code>&lt;script src="https://cdn.polyfill.io/..."&gt;</code>. Sites with a strict CSP allow-list, SRI or self-hosted polyfills were unaffected. Every third-party script tag is a supply-chain dependency with production access to your users.</blockquote>
+<p>Back to 14:10 and the white pages. The old chunks stay in the bucket now, new assets go up before <code>index.html</code>, and if something still goes missing, the error tracker shows it with the release that caused it. What to remember: load little, cache hashes forever and HTML never, build once, watch every release, and send no secrets. To understand what the user feels while all this loads, go to <a href="#/lesson/js-runtime-browser">how the browser runs JavaScript</a>. For the attacks behind the headers, continue to <a href="#/lesson/pr-owasp-2025">the OWASP lesson</a>.</p>`,
+        he: `<p>XSS הוא ה-SQL injection של ה-frontend. script אחד שהוזרק יכול לקרוא כל token ולפעול בשם המשתמש. Frameworks עושים escape לפלט כברירת מחדל, ולכן החורים נמצאים במקומות שעוקפים אותם: <code>dangerouslySetInnerHTML</code> או <code>[innerHTML]</code>, <code>href="javascript:..."</code>, scripts של צד שלישי, ו-markdown או HTML שמגיעים ממשתמשים.</p>
+<p>ה-<strong>Content Security Policy</strong> היא חגורת הבטיחות. היא לא מונעת את התאונה, אבל מגבילה מה script מוזרק יכול לעשות. שולחים אותה כ-header, יחד עם כמה headers קטנים יותר:</p>
 <pre>Content-Security-Policy:
   default-src 'self';
   script-src 'nonce-R4nd0m' 'strict-dynamic';      # only scripts carrying this request's nonce
@@ -1803,14 +2017,16 @@ Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()</pre>
+<p>השורה הכי חשובה היא <code>script-src</code>. רק scripts שנושאים את ה-nonce של התשובה הזו יכולים לרוץ, ול-script מוזרק אין אותו. כמה דברים שכדאי לדעת לפני שמעתיקים את זה:</p>
 <ul>
-<li>Nonce חייב להיות <strong>אקראי לכל תשובה</strong>, וזה דורש שרת או edge function. ל-SPA סטטי לגמרי משתמשים במקום זה ב-hashes מסוג <code>'sha256-...'</code> של ה-scripts המוטמעים שלך.</li>
-<li>פורסים עם <code>Content-Security-Policy-Report-Only</code> לשבוע או שבועיים, קוראים את הדיווחים, ורק אז אוכפים. הפעלה של CSP שלא נבדק היא תקלה קלאסית שגורמים לעצמך.</li>
-<li><code>frame-ancestors 'none'</code> עוצר clickjacking (ומחליף את <code>X-Frame-Options</code>).</li>
-<li>Scripts של צד שלישי מ-CDN של מישהו אחר: נועלים אותם עם <strong>Subresource Integrity</strong> (<code>integrity="sha384-..."</code>) או מגישים אותם מהשרת שלך.</li>
-<li>Tokens: עדיף session cookie עם <code>HttpOnly; Secure; SameSite=Lax</code> על פני token ב-<code>localStorage</code>, שכל XSS יכול לקרוא.</li>
+<li>ה-nonce חייב להיות <strong>אקראי בכל תשובה</strong>, וזה דורש שרת או edge function. ב-SPA סטטי לגמרי משתמשים במקום זה ב-hashes מסוג <code>'sha256-...'</code> של ה-scripts המוטמעים שלך.</li>
+<li>מתחילים עם <code>Content-Security-Policy-Report-Only</code> לשבוע או שבועיים, קוראים את הדיווחים, ורק אז אוכפים. CSP שאף אחד לא בדק הוא תקלה קלאסית שגורמים לעצמך.</li>
+<li><code>frame-ancestors 'none'</code> עוצר clickjacking, ומחליף את <code>X-Frame-Options</code>.</li>
+<li>ל-scripts מ-CDN של מישהו אחר נועלים את התוכן עם <strong>Subresource Integrity</strong> (<code>integrity="sha384-..."</code>), או מגישים אותם מהשרת שלך.</li>
+<li>את ה-session שומרים ב-cookie עם <code>HttpOnly; Secure; SameSite=Lax</code> ולא ב-<code>localStorage</code>, שכל XSS יכול לקרוא.</li>
 </ul>
-<blockquote>💡 מהשטח: ב-2024 הדומיין polyfill.io עבר בעלות והתחיל להגיש קוד זדוני ליותר מ-100,000 אתרים שטענו <code>&lt;script src="https://cdn.polyfill.io/..."&gt;</code>. אתרים עם CSP קשוח שמבוסס רשימה מותרת, עם SRI, או עם polyfills שהוגשו מהשרת שלהם, לא נפגעו. כל תגית script של צד שלישי היא תלות בשרשרת האספקה עם גישת production למשתמשים שלך.</blockquote>`
+<blockquote>💡 מהשטח: ב-2024 הדומיין polyfill.io עבר בעלות והתחיל להגיש קוד זדוני ליותר מ-100,000 אתרים שטענו <code>&lt;script src="https://cdn.polyfill.io/..."&gt;</code>. אתרים עם CSP קשוח שמבוסס רשימה מותרת, עם SRI, או עם polyfills שהוגשו מהשרת שלהם, לא נפגעו. כל תגית script של צד שלישי היא תלות בשרשרת האספקה עם גישת production למשתמשים שלך.</blockquote>
+<p>נחזור ל-14:10 ולדפים הלבנים. ה-chunks הישנים נשארים עכשיו ב-bucket, ה-assets החדשים עולים לפני <code>index.html</code>, ואם משהו בכל זאת הולך לאיבוד, כלי ה-error tracking מראה את זה עם ה-release שגרם לזה. מה לזכור: טוענים מעט, קבצים עם hash נשמרים לנצח ו-HTML אף פעם לא, בונים פעם אחת, עוקבים אחרי כל release, ולא שולחים סודות. כדי להבין מה המשתמש מרגיש בזמן שכל זה נטען, עבור אל <a href="#/lesson/js-runtime-browser">השיעור על איך הדפדפן מריץ JavaScript</a>. על ההתקפות שמאחורי ה-headers, המשך אל <a href="#/lesson/pr-owasp-2025">השיעור על OWASP</a>.</p>`
       }
     }
   ],

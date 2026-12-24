@@ -502,8 +502,8 @@ deploy-prod:
 </table>
 <pre>
 # Register a GitLab runner on a k8s-capable VM (token from Settings &gt; CI/CD &gt; Runners)
-gitlab-runner register --non-interactive \
-  --url https://gitlab.example.com --token glrt-XXXXXXXX \
+gitlab-runner register --non-interactive \\
+  --url https://gitlab.example.com --token glrt-XXXXXXXX \\
   --executor docker --docker-image alpine:3.20
 </pre>
 <blockquote>💡 Real world: GitLab's single-file pipeline with <code>rules:</code> is easy to reason about but turns into a 2,000-line monster; use <code>include:</code> and components early. GitHub's many-small-workflows model scales better per team but makes "what runs on this PR?" harder to answer.</blockquote>`,
@@ -556,8 +556,8 @@ deploy-prod:
 </table>
 <pre>
 # Register a GitLab runner on a k8s-capable VM (token from Settings &gt; CI/CD &gt; Runners)
-gitlab-runner register --non-interactive \
-  --url https://gitlab.example.com --token glrt-XXXXXXXX \
+gitlab-runner register --non-interactive \\
+  --url https://gitlab.example.com --token glrt-XXXXXXXX \\
   --executor docker --docker-image alpine:3.20
 </pre>
 <blockquote>💡 Real world: ה-pipeline של GitLab בקובץ אחד עם <code>rules:</code> קל להבנה אבל הופך למפלצת של 2,000 שורות; תתחיל עם <code>include:</code> ו-components מוקדם. המודל של GitHub עם הרבה workflows קטנים מתרחב טוב יותר לכל צוות, אבל מקשה לענות על "מה רץ על ה-PR הזה?".</blockquote>`
@@ -577,7 +577,7 @@ cd api.git &amp;&amp; git push --mirror git@github.com:acme/api.git
 
 # 2) PRs/issues/comments: use the platform importers
 gh extension install github/gh-gei
-gh gei migrate-repo --github-source-org old-org --source-repo api \
+gh gei migrate-repo --github-source-org old-org --source-repo api \\
                     --github-target-org new-org --target-repo api
 #    (GEI sources: GitHub.com, GHES, Azure DevOps, Bitbucket Server/DC;
 #     GitLab has a built-in "Import from GitHub/Bitbucket" in the UI)
@@ -598,7 +598,7 @@ cd api.git &amp;&amp; git push --mirror git@github.com:acme/api.git
 
 # 2) PRs/issues/comments: use the platform importers
 gh extension install github/gh-gei
-gh gei migrate-repo --github-source-org old-org --source-repo api \
+gh gei migrate-repo --github-source-org old-org --source-repo api \\
                     --github-target-org new-org --target-repo api
 #    (GEI sources: GitHub.com, GHES, Azure DevOps, Bitbucket Server/DC;
 #     GitLab has a built-in "Import from GitHub/Bitbucket" in the UI)
@@ -928,7 +928,7 @@ gh api "orgs/acme/audit-log?phrase=action:protected_branch.policy_override"
 # Nightly code mirror of every repo in the org (to immutable storage, e.g. S3 Object Lock)
 gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
   while read r; do
-    git clone --mirror "https://github.com/$r.git" "$r.git" 2&gt;/dev/null \
+    git clone --mirror "https://github.com/$r.git" "$r.git" 2&gt;/dev/null \\
       || git -C "$r.git" remote update --prune
   done
 
@@ -952,7 +952,7 @@ sudo gitlab-backup create           # GitLab: plus /etc/gitlab/gitlab-secrets.js
 # Nightly code mirror of every repo in the org (to immutable storage, e.g. S3 Object Lock)
 gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
   while read r; do
-    git clone --mirror "https://github.com/$r.git" "$r.git" 2&gt;/dev/null \
+    git clone --mirror "https://github.com/$r.git" "$r.git" 2&gt;/dev/null \\
       || git -C "$r.git" remote update --prune
   done
 

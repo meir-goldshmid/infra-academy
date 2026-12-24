@@ -11,11 +11,17 @@ window.INFRA.lessons.push({
   order: 1,
   icon: "🍕",
   level: 1,
-  minutes: 8,
+  minutes: 11,
   title: { en: "Cloud Models: IaaS, PaaS, SaaS, FaaS", he: "מודלי ענן: IaaS, PaaS, SaaS, FaaS" },
   tldr: {
     en: "Every cloud model is just a line drawn through the stack: below it the provider owns the problem, above it you do — and that line also decides who gets paged at 3 AM.",
     he: "כל מודל ענן הוא בעצם קו שעובר דרך ה-stack: מתחתיו זו הבעיה של הספק, מעליו זו הבעיה שלך — והקו הזה גם קובע את מי מעירים ב-3 בלילה."
+  },
+  intro: {
+    en: `<p>A security advisory lands in the team channel: a critical hole in OpenSSL, patch immediately. Someone writes, "We're in the cloud, so Amazon handles it, right?" Two people answer at once. One says yes, the other says no, and both can point at a server that proves them right.</p>
+<p>They are both right because the company runs several kinds of cloud service, and each kind splits the work differently. In this lesson we'll draw that split as a line through the stack, see who is responsible for what on each side of it, and finish with a rule for choosing where the line should be in your next project.</p>`,
+    he: `<p>הודעת אבטחה נוחתת בערוץ של הצוות: חור קריטי ב-OpenSSL, צריך לעדכן מיד. מישהו כותב: "אנחנו בענן, אז אמזון מטפלים בזה, לא?" שניים עונים לו באותו רגע. אחד אומר שכן, השני אומר שלא, וכל אחד מהם יכול להצביע על שרת שמוכיח שהוא צודק.</p>
+<p>שניהם צודקים, כי החברה משתמשת בכמה סוגים של שירותי ענן, וכל סוג מחלק את העבודה אחרת. בשיעור הזה נצייר את החלוקה הזו כקו שעובר דרך ה-stack, נראה מי אחראי למה בכל צד שלו, ונסיים בכלל שעוזר לבחור איפה הקו צריך לעבור בפרויקט הבא שלך.</p>`
   },
   analogy: {
     en: "Pizza-as-a-Service. On-prem = you make pizza at home (buy the oven, flour, cheese, clean up). IaaS = take-and-bake: someone gives you the kitchen, you still cook. PaaS = delivery: pizza arrives hot, you provide the table and the drinks. SaaS = dining out: you just eat and complain about the service. FaaS = a single slice from a vending machine — you pay per slice, and the first one is a bit cold (cold start).",
@@ -23,9 +29,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The stack and the line", he: "ה-stack והקו" },
+      h: { en: "One stack, one line", he: "ערימה אחת, קו אחד" },
       body: {
-        en: `<p>Picture the layers: <strong>data → application → runtime → OS → virtualization → servers → storage → network → physical datacenter</strong>. Each model moves the line up:</p>
+        en: `<p>Every application stands on the same pile of layers. From top to bottom: <strong>data → application → runtime → OS → virtualization → servers → storage → network → physical datacenter</strong>. Somebody has to take care of each of them, whether it's you or somebody you pay.</p>
+<p>A cloud model is a line drawn through this pile. Below the line, the layers are the provider's job. Above it, they are yours. Moving from one model to the next simply moves the line up:</p>
 <table>
 <tr><th>Model</th><th>You manage</th><th>Provider manages</th><th>Examples</th></tr>
 <tr><td>On-prem</td><td>Everything, including the A/C</td><td>Nothing</td><td>Your own racks</td></tr>
@@ -34,8 +41,11 @@ window.INFRA.lessons.push({
 <tr><td>FaaS</td><td>A function + its config</td><td>Everything else, incl. scaling to zero</td><td>Lambda, Azure Functions, Cloud Functions</td></tr>
 <tr><td>SaaS</td><td>Your data and users</td><td>The whole product</td><td>Gmail, Slack, Datadog, GitHub</td></tr>
 </table>
-<p>Managed Kubernetes (EKS/AKS/GKE) sits between IaaS and PaaS: the control plane is managed, the nodes and your YAML are yours.</p>`,
-        he: `<p>תדמיין את השכבות: <strong>data ← application ← runtime ← OS ← virtualization ← servers ← storage ← network ← datacenter פיזי</strong>. כל מודל מזיז את הקו למעלה:</p>
+<p>Read the "You manage" column from top to bottom and watch it shrink, from everything including the air conditioning down to your data and your users. Notice also what never leaves the column: your data stays your concern even in SaaS.</p>
+<p>Real products don't always sit neatly on one row. Managed Kubernetes (EKS/AKS/GKE) falls between IaaS and PaaS: the provider runs the control plane, while the nodes and your YAML remain yours.</p>
+<p>So the line tells you who does the daily work. It also decides something less pleasant, which is who is to blame when there's a break-in.</p>`,
+        he: `<p>כל אפליקציה עומדת על אותה ערימה של שכבות. מלמעלה למטה: <strong>data ← application ← runtime ← OS ← virtualization ← servers ← storage ← network ← datacenter פיזי</strong>. מישהו חייב לטפל בכל אחת מהן, ואם זה לא אתה, זה מישהו שאתה משלם לו.</p>
+<p>מודל ענן הוא קו שעובר דרך הערימה הזו. השכבות שמתחת לקו הן העבודה של הספק, ואלה שמעליו הן שלך. המעבר ממודל למודל פשוט מזיז את הקו למעלה:</p>
 <table>
 <tr><th>מודל</th><th>מה עליך</th><th>מה על הספק</th><th>דוגמאות</th></tr>
 <tr><td>On-prem</td><td>הכל, כולל המזגן</td><td>כלום</td><td>ה-racks שלך</td></tr>
@@ -44,52 +54,68 @@ window.INFRA.lessons.push({
 <tr><td>FaaS</td><td>פונקציה וה-config שלה</td><td>כל השאר, כולל scale to zero</td><td>Lambda, Azure Functions, Cloud Functions</td></tr>
 <tr><td>SaaS</td><td>ה-data והמשתמשים שלך</td><td>כל המוצר</td><td>Gmail, Slack, Datadog, GitHub</td></tr>
 </table>
-<p>Kubernetes מנוהל (EKS/AKS/GKE) יושב בין IaaS ל-PaaS: ה-control plane מנוהל, ה-nodes וה-YAML שלך.</p>`
+<p>קרא את העמודה "מה עליך" מלמעלה למטה וראה איך היא מתכווצת: מהכול, כולל המזגן, ועד ה-data והמשתמשים שלך. שים לב גם למה שאף פעם לא יוצא מהעמודה: ה-data נשאר באחריותך אפילו ב-SaaS.</p>
+<p>מוצרים אמיתיים לא תמיד יושבים יפה בשורה אחת. Kubernetes מנוהל (EKS/AKS/GKE) נמצא בין IaaS ל-PaaS: הספק מפעיל את ה-control plane, וה-nodes וה-YAML נשארים שלך.</p>
+<p>אז הקו אומר מי עושה את העבודה היומיומית. הוא קובע גם משהו פחות נעים: מי אשם כשיש פריצה.</p>`
       }
     },
     {
-      h: { en: "Shared responsibility model", he: "מודל האחריות המשותפת (Shared Responsibility)" },
+      h: { en: "Whose fault is a breach?", he: "באשמת מי הפריצה?" },
       body: {
-        en: `<p>AWS phrases it as: the provider is responsible for security <em>of</em> the cloud (physical security, hypervisor, global network); you are responsible for security <em>in</em> the cloud (IAM, data, network config, OS patches on your VMs, encryption choices).</p>
-<p>The line moves with the model. On EC2, an unpatched kernel is <strong>your</strong> problem. On RDS, the DB engine patch is AWS's — but a database with a public endpoint and password <code>admin123</code> is still yours. In SaaS, misconfigured sharing permissions are still yours.</p>
-<blockquote>⚠️ Production tip: virtually every famous "cloud breach" (Capital One 2019, countless open S3 buckets) happened on the <em>customer</em> side of the line. The cloud wasn't hacked — someone's config was. "It's in the cloud so it's secure" is not a security strategy.</blockquote>`,
-        he: `<p>ב-AWS מנסחים את זה כך: הספק אחראי על אבטחה <em>של</em> הענן (אבטחה פיזית, hypervisor, הרשת הגלובלית); אתה אחראי על אבטחה <em>בתוך</em> הענן (IAM, data, הגדרות רשת, patches ל-OS ב-VMs שלך, הצפנה).</p>
-<p>הקו זז לפי המודל. ב-EC2, kernel לא מעודכן זו <strong>הבעיה שלך</strong>. ב-RDS, ה-patch למנוע ה-DB הוא של AWS — אבל DB עם endpoint ציבורי וסיסמה <code>admin123</code> עדיין שלך. גם ב-SaaS, הרשאות שיתוף שהוגדרו לא נכון — עליך.</p>
-<blockquote>⚠️ Production tip: כמעט כל "פריצה לענן" מפורסמת (Capital One ב-2019, אינספור S3 buckets פתוחים) קרתה בצד של <em>הלקוח</em>. אף אחד לא פרץ לענן — מישהו הגדיר לא נכון. "זה בענן אז זה מאובטח" זו לא אסטרטגיית אבטחה.</blockquote>`
+        en: `<p>Cloud providers have a name for this split: the <strong>shared responsibility model</strong>. AWS puts it in two small words. The provider is responsible for security <em>of</em> the cloud: the buildings, the hypervisor, the global network. You are responsible for security <em>in</em> the cloud: IAM, your data, the network configuration, OS patches on your VMs, and the choice to encrypt.</p>
+<p>The line moves with the model, just as before. On EC2, a kernel that nobody patched is <strong>your</strong> problem. On RDS, patching the database engine is Amazon's job, but a database with a public endpoint and the password <code>admin123</code> is still yours. In SaaS you manage almost nothing, and yet a document shared with the whole world by mistake is on you.</p>
+<p>That answers the question from the team channel. The servers on EC2 need your patch today. The managed services get theirs from the provider.</p>
+<blockquote>⚠️ Production tip: virtually every famous "cloud breach" (Capital One in 2019, countless open S3 buckets) happened on the <em>customer</em> side of the line. Nobody hacked the cloud itself. Somebody's configuration was wrong. "It's in the cloud, so it's secure" is not a security strategy.</blockquote>
+<p>All of this assumes you are in the cloud to begin with. Do you have to be?</p>`,
+        he: `<p>לחלוקה הזו יש שם אצל ספקי הענן: <strong>shared responsibility model</strong>, מודל האחריות המשותפת. ב-AWS מנסחים אותו בשתי מילים קטנות. הספק אחראי על האבטחה <em>של</em> הענן: המבנים, ה-hypervisor, הרשת הגלובלית. אתה אחראי על האבטחה <em>בתוך</em> הענן: IAM, ה-data שלך, הגדרות הרשת, patches ל-OS ב-VMs שלך, וההחלטה אם להצפין.</p>
+<p>גם כאן הקו זז לפי המודל. אם יש לך שרת ב-EC2 ואף אחד לא עדכן בו את ה-kernel, זו <strong>הבעיה שלך</strong>. ב-RDS, ה-patch למנוע ה-DB הוא העבודה של AWS, אבל DB עם endpoint ציבורי והסיסמה <code>admin123</code> הוא עדיין שלך. ב-SaaS אתה כמעט לא מנהל כלום, ובכל זאת מסמך ששותף בטעות עם כל העולם הוא באחריותך.</p>
+<p>זו גם התשובה לשאלה מהערוץ של הצוות. השרתים ב-EC2 צריכים את ה-patch שלך היום. השירותים המנוהלים מקבלים אותו מהספק.</p>
+<blockquote>⚠️ Production tip: כמעט כל "פריצה לענן" מפורסמת (Capital One ב-2019, אינספור S3 buckets פתוחים) קרתה בצד של <em>הלקוח</em>. אף אחד לא פרץ לענן עצמו, מישהו פשוט הגדיר משהו לא נכון. "זה בענן, אז זה מאובטח" זו לא אסטרטגיית אבטחה.</blockquote>
+<p>כל זה מניח שאתה בכלל בענן. האם חייבים להיות שם?</p>`
       }
     },
     {
-      h: { en: "On-prem vs cloud vs hybrid", he: "On-prem מול ענן מול Hybrid" },
+      h: { en: "Do you have to be in the cloud at all?", he: "האם בכלל חייבים להיות בענן?" },
       body: {
-        en: `<p><strong>On-prem</strong>: CapEx (buy servers upfront, depreciate over ~5 years), full control, predictable cost at steady load, but procurement takes weeks and you pay for peak capacity 24/7.</p>
-<p><strong>Public cloud</strong>: OpEx, pay-per-use, a new VM in ~60 seconds, global footprint, hundreds of managed services. Downsides: cost surprises (egress!), vendor lock-in, less control.</p>
-<p><strong>Hybrid</strong>: some workloads on-prem, some in cloud, connected via VPN or a dedicated link (AWS Direct Connect, Azure ExpressRoute, GCP Interconnect). Common in banks, defense, and anything with data-residency rules. <strong>Multi-cloud</strong> = more than one public cloud — usually by acquisition or best-of-breed choice, rarely a great idea purely "to avoid lock-in".</p>
-<blockquote>💡 Real world: Dropbox moved most storage off AWS to its own datacenters ("Magic Pocket") and saved ~$75M over two years. At huge, stable scale on-prem can win — for 99% of companies, it doesn't.</blockquote>`,
-        he: `<p><strong>On-prem</strong>: CapEx (קונים שרתים מראש, פחת על ~5 שנים), שליטה מלאה, עלות צפויה בעומס יציב, אבל רכש לוקח שבועות ומשלמים על קיבולת שיא 24/7.</p>
-<p><strong>ענן ציבורי</strong>: OpEx, משלמים לפי שימוש, VM חדש תוך ~60 שניות, נוכחות גלובלית, מאות שירותים מנוהלים. החסרונות: הפתעות בחשבון (egress!), vendor lock-in, פחות שליטה.</p>
-<p><strong>Hybrid</strong>: חלק מה-workloads ב-on-prem וחלק בענן, מחוברים ב-VPN או קו ייעודי (AWS Direct Connect, Azure ExpressRoute, GCP Interconnect). נפוץ בבנקים, ביטחוני, וכל מה שיש לו דרישות data residency. <strong>Multi-cloud</strong> = יותר מענן ציבורי אחד — בדרך כלל בגלל רכישה או בחירת best-of-breed, ורק לעתים רחוקות רעיון טוב רק "כדי להימנע מ-lock-in".</p>
-<blockquote>💡 Real world: Dropbox העבירו את רוב האחסון מ-AWS ל-datacenters משלהם ("Magic Pocket") וחסכו ~75 מיליון דולר בשנתיים. בסקייל ענק ויציב on-prem יכול לנצח — ל-99% מהחברות, לא.</blockquote>`
+        en: `<p>You don't. Some companies run their own datacenter and are right to do so. The difference between the options is mostly about when you pay and how fast you can change your mind.</p>
+<p>With <strong>on-prem</strong>, you buy the servers up front (CapEx) and write them off over about 5 years. You control everything, and with a steady load the cost is predictable. The price is slowness and waste: procurement takes weeks, and you pay for your peak capacity 24/7, including at 4 AM on a holiday.</p>
+<p>With the <strong>public cloud</strong>, you pay as you go (OpEx). A new VM is ready in about 60 seconds, you can be on several continents, and hundreds of managed services are waiting. In return you get surprises on the bill (traffic going out, called egress, is the usual one), vendor lock-in and less control.</p>
+<p><strong>Hybrid</strong> means some of both: part of the workloads on-prem and part in the cloud, connected by a VPN or a dedicated link (AWS Direct Connect, Azure ExpressRoute, GCP Interconnect). You'll meet it in banks, in defense, and wherever data-residency rules dictate where data may live.</p>
+<p><strong>Multi-cloud</strong> is a different thing: more than one public cloud. It usually happens because of an acquisition, or because one provider is best at a specific job. Choosing it only "to avoid lock-in" is rarely a great idea.</p>
+<blockquote>💡 Real world: Dropbox moved most of its storage off AWS to its own datacenters ("Magic Pocket") and saved about $75M over two years. At a huge and stable scale, on-prem can win. For 99% of companies, it doesn't.</blockquote>
+<p>Suppose, then, that you're with the 99%. Which of the cloud models should you take?</p>`,
+        he: `<p>לא. יש חברות שמפעילות datacenter משלהן, ובצדק. ההבדל בין האפשרויות הוא בעיקר מתי משלמים, וכמה מהר אפשר להתחרט.</p>
+<p>ב-<strong>on-prem</strong> קונים את השרתים מראש (CapEx) ומפחיתים את הערך שלהם על פני בערך 5 שנים. השליטה מלאה, ובעומס יציב העלות צפויה. המחיר הוא איטיות ובזבוז: רכש לוקח שבועות, ומשלמים על קיבולת השיא 24/7, גם ב-4 לפנות בוקר בחג.</p>
+<p>ב-<strong>ענן ציבורי</strong> משלמים לפי שימוש (OpEx). VM חדש מוכן תוך כ-60 שניות, אפשר להיות בכמה יבשות, ומאות שירותים מנוהלים מחכים לך. בתמורה מקבלים הפתעות בחשבון (בדרך כלל על תעבורה שיוצאת החוצה, egress), תלות בספק (vendor lock-in) ופחות שליטה.</p>
+<p><strong>Hybrid</strong> הוא קצת משניהם: חלק מה-workloads ב-on-prem וחלק בענן, מחוברים ב-VPN או בקו ייעודי (AWS Direct Connect, Azure ExpressRoute, GCP Interconnect). תפגוש את זה בבנקים, בתעשייה הביטחונית ובכל מקום שבו יש כללים לגבי המיקום של ה-data (data residency).</p>
+<p><strong>Multi-cloud</strong> הוא דבר אחר: יותר מענן ציבורי אחד. זה קורה בדרך כלל בגלל רכישה של חברה, או כי ספק מסוים הכי טוב במשימה מסוימת (best-of-breed). לבחור בזה רק "כדי להימנע מ-lock-in" הוא לעתים רחוקות רעיון טוב.</p>
+<blockquote>💡 Real world: חברת Dropbox העבירה את רוב האחסון שלה מ-AWS ל-datacenters משלה ("Magic Pocket") וחסכה כ-75 מיליון דולר בשנתיים. בסקייל ענק ויציב on-prem יכול לנצח. אצל 99% מהחברות הוא לא מנצח.</blockquote>
+<p>נניח שאתה עם ה-99%. איזה ממודלי הענן כדאי לקחת?</p>`
       }
     },
     {
-      h: { en: "How to pick a model", he: "איך בוחרים מודל" },
+      h: { en: "Where should your line be?", he: "איפה הקו שלך צריך לעבור?" },
       body: {
-        en: `<p>Rule of thumb: <strong>go as high up the stack as your requirements allow</strong>. Every layer you own is a layer you patch, monitor, scale and get paged for.</p>
+        en: `<p>Here is the rule of thumb: <strong>go as high up the stack as your requirements allow</strong>. Every layer you own is a layer you patch, monitor, scale and get paged for. Start at the top and come down only when something forces you to.</p>
+<p>What can force you? A few common cases show how the choice is made:</p>
 <ul>
-<li>Stateless HTTP API, spiky traffic → FaaS or a container PaaS (Cloud Run, App Runner, Azure Container Apps).</li>
-<li>Many services, need custom networking, sidecars, operators → managed Kubernetes.</li>
-<li>Legacy app needing a specific kernel module or licensed software bound to a MAC address → IaaS VM.</li>
-<li>Email, CRM, ticketing → SaaS. Never build your own Jira.</li>
+<li>A stateless HTTP API with spiky traffic fits FaaS or a container PaaS (Cloud Run, ECS Express Mode, Azure Container Apps). Nothing pulls it lower.</li>
+<li>Many services that need custom networking, sidecars or operators are a reason to come down to managed Kubernetes.</li>
+<li>A legacy app that needs a specific kernel module, or licensed software tied to a MAC address, needs a VM on IaaS.</li>
+<li>Email, CRM and ticketing are SaaS. Never build your own Jira.</li>
 </ul>
-<p>The trade-off is always <strong>control vs. operational burden</strong>. Higher abstraction = less control, more lock-in, but far fewer 3 AM pages.</p>`,
-        he: `<p>כלל אצבע: <strong>תעלה הכי גבוה ב-stack שהדרישות מאפשרות</strong>. כל שכבה שבבעלותך היא שכבה שאתה עושה לה patch, מנטר, עושה לה scale ומקבל עליה page.</p>
+<p>In every line, the thing you gain or give up is the same: <strong>control vs. operational burden</strong>. A higher abstraction means less control and more lock-in, but far fewer pages at 3 AM.</p>
+<p>Now go back to the OpenSSL message. The team argued because nobody had asked where the line passes for each service. Ask it when you choose a service, write the answer down, and the next advisory will take a minute to sort out. To see what "you own the OS" means in practice, continue to <a href="#/lesson/vms">virtual machines</a>. To see the opposite end, where even the server disappears, go to <a href="#/lesson/cloud-serverless">serverless</a>.</p>`,
+        he: `<p>כלל האצבע: <strong>עלה הכי גבוה ב-stack שהדרישות שלך מאפשרות</strong>. כל שכבה שבבעלותך היא שכבה שאתה מעדכן, מנטר, עושה לה scale ומקבל עליה page. מתחילים מלמעלה, ויורדים רק כשמשהו מכריח.</p>
+<p>מה יכול להכריח? כמה מקרים נפוצים מראים איך מקבלים את ההחלטה:</p>
 <ul>
-<li>API סטייטלס ב-HTTP עם תעבורה קופצנית ← FaaS או PaaS לקונטיינרים (Cloud Run, App Runner, Azure Container Apps).</li>
-<li>הרבה סרוויסים, צריך networking מותאם, sidecars, operators ← Kubernetes מנוהל.</li>
-<li>אפליקציה legacy שצריכה kernel module מסוים או רישיון שקשור ל-MAC address ← VM ב-IaaS.</li>
-<li>מייל, CRM, טיקטים ← SaaS. אף פעם אל תבנה Jira משלך.</li>
+<li>API מעל HTTP בלי state ועם תעבורה קופצנית מתאים ל-FaaS או ל-PaaS של קונטיינרים (Cloud Run, ECS Express Mode, Azure Container Apps). שום דבר לא מושך אותו למטה.</li>
+<li>הרבה סרוויסים שצריכים networking מותאם, sidecars או operators הם סיבה לרדת ל-Kubernetes מנוהל.</li>
+<li>אפליקציית legacy שצריכה kernel module מסוים, או תוכנה עם רישיון שקשור ל-MAC address, צריכה VM ב-IaaS.</li>
+<li>מייל, CRM וטיקטים הם SaaS. אף פעם אל תבנה Jira משלך.</li>
 </ul>
-<p>הטרייד-אוף תמיד הוא <strong>שליטה מול עומס תפעולי</strong>. אבסטרקציה גבוהה = פחות שליטה, יותר lock-in, אבל הרבה פחות pages ב-3 בלילה.</p>`
+<p>בכל השורות מרוויחים ומוותרים על אותם שני דברים: <strong>שליטה מול עומס תפעולי</strong>. אבסטרקציה גבוהה יותר אומרת פחות שליטה ויותר lock-in, אבל הרבה פחות pages ב-3 בלילה.</p>
+<p>עכשיו חזור להודעה על OpenSSL. הצוות התווכח כי אף אחד לא שאל איפה הקו עובר בכל שירות. אם שואלים את זה כשבוחרים שירות, ורושמים את התשובה, את ההודעה הבאה ממיינים בדקה. כדי לראות מה זה אומר בפועל שה-OS שלך, המשך ל-<a href="#/lesson/vms">מכונות וירטואליות</a>. את הקצה השני, שבו גם השרת נעלם, תמצא בשיעור על <a href="#/lesson/cloud-serverless">serverless</a>.</p>`
       }
     }
   ],
@@ -179,11 +205,17 @@ window.INFRA.lessons.push({
   order: 2,
   icon: "🌍",
   level: 1,
-  minutes: 8,
+  minutes: 11,
   title: { en: "Regions, Availability Zones & Edge", he: "Regions, Availability Zones ו-Edge" },
   tldr: {
     en: "A region is a city, an AZ is an independent building in that city (~1-2 ms apart), an edge location is a kiosk near your users — spread across AZs for HA, across regions for DR.",
     he: "Region זה עיר, AZ זה בניין עצמאי בתוך העיר (~1-2 ms ביניהם), edge location זה קיוסק ליד המשתמשים — פורסים על כמה AZs בשביל HA, ועל כמה regions בשביל DR."
+  },
+  intro: {
+    en: `<p>On an October morning in 2025, people in many countries discovered that their apps had stopped working. Some of the companies behind those apps checked their setup and were puzzled. The outage was in Virginia, in AWS region us-east-1, and they didn't run a single server there.</p>
+<p>How can a problem in one place take down systems that live somewhere else? To answer that, you need to know how a cloud provider arranges its buildings, what each arrangement protects you from, and what it doesn't. By the end you'll be able to say how many zones and regions your system needs, what that costs, and how to choose the first region.</p>`,
+    he: `<p>בבוקר אחד באוקטובר 2025 אנשים בהרבה מדינות גילו שהאפליקציות שלהם הפסיקו לעבוד. חלק מהחברות שמאחורי האפליקציות האלה בדקו את המערכת שלהן והתבלבלו. התקלה הייתה בווירג'יניה, ב-region של AWS ששמו us-east-1, ולהן לא היה שם אפילו שרת אחד.</p>
+<p>איך תקלה במקום אחד מפילה מערכות שנמצאות במקום אחר? כדי לענות צריך להבין איך ספק ענן מסדר את הבניינים שלו, מפני מה כל סידור מגן, ומפני מה לא. בסוף השיעור תדע להגיד כמה zones וכמה regions המערכת שלך צריכה, כמה זה עולה, ואיך בוחרים את ה-region הראשון.</p>`
   },
   analogy: {
     en: "Think of a hospital chain. A region is the city (Frankfurt). Availability zones are separate hospital buildings across town — each with its own power, generators and water, close enough that an ambulance gets between them in minutes. If one building floods, the others keep operating. Edge locations are the pharmacies on every corner: they don't do surgery, but they hand out the common stuff fast.",
@@ -191,65 +223,73 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Regions and AZs", he: "Regions ו-AZs" },
+      h: { en: "Cities and buildings", he: "ערים ובניינים" },
       body: {
-        en: `<p>A <strong>region</strong> is a geographic area (<code>us-east-1</code>, <code>westeurope</code>, <code>europe-west1</code>, <code>il-central-1</code> in Tel Aviv). Regions are deliberately isolated: an outage in one should not spread to another, and most services are regional (an S3 bucket, a VPC, an RDS instance all live in one region).</p>
-<p>An <strong>availability zone</strong> (AZ) is one or more datacenters with independent power, cooling and networking, typically tens of km apart within the region. Most regions have 3+ AZs (<code>us-east-1a</code> … <code>us-east-1f</code>). AZs are connected with low-latency private fiber: <strong>~1-2 ms round trip</strong>, good enough for synchronous DB replication.</p>
-<p>Across regions, latency is physics: Frankfurt ↔ Virginia is ~90 ms RTT, Tel Aviv ↔ Frankfurt ~45-55 ms, Virginia ↔ Sydney ~200 ms. That's why cross-region replication is usually <em>asynchronous</em>.</p>
-<blockquote>⚠️ Production tip: AZ names are shuffled per account in AWS — your <code>us-east-1a</code> is not my <code>us-east-1a</code>. Use AZ IDs (<code>use1-az1</code>) when coordinating across accounts.</blockquote>`,
-        he: `<p><strong>Region</strong> זה אזור גיאוגרפי (<code>us-east-1</code>, <code>westeurope</code>, <code>europe-west1</code>, <code>il-central-1</code> בתל אביב). Regions מבודדים בכוונה: תקלה באחד לא אמורה לזלוג לאחר, ורוב השירותים הם regional (S3 bucket, VPC, RDS — כולם חיים ב-region אחד).</p>
-<p><strong>Availability zone</strong> (AZ) זה datacenter אחד או יותר עם חשמל, קירור ורשת עצמאיים, בדרך כלל עשרות ק"מ זה מזה בתוך ה-region. ברוב ה-regions יש 3+ AZs (<code>us-east-1a</code> … <code>us-east-1f</code>). ה-AZs מחוברים בסיבים פרטיים עם latency נמוך: <strong>~1-2 ms round trip</strong>, מספיק טוב לרפליקציה סינכרונית של DB.</p>
-<p>בין regions ה-latency הוא פיזיקה: פרנקפורט ↔ וירג'יניה ~90 ms RTT, תל אביב ↔ פרנקפורט ~45-55 ms, וירג'יניה ↔ סידני ~200 ms. בגלל זה רפליקציה בין regions היא בדרך כלל <em>אסינכרונית</em>.</p>
-<blockquote>⚠️ Production tip: ב-AWS שמות ה-AZs מעורבבים לכל account — ה-<code>us-east-1a</code> שלך הוא לא ה-<code>us-east-1a</code> שלי. כשמתאמים בין accounts, תשתמש ב-AZ IDs (<code>use1-az1</code>).</blockquote>`
+        en: `<p>Start with the big unit. A <strong>region</strong> is a geographic area: <code>us-east-1</code>, <code>westeurope</code>, <code>europe-west1</code>, or <code>il-central-1</code> in Tel Aviv. Regions are isolated from each other on purpose, so that a failure in one doesn't spread to the next. Most services live inside one region. When you create an S3 bucket, a VPC or an RDS instance, you create it <em>somewhere</em>.</p>
+<p>Inside the region there are <strong>availability zones</strong> (AZs). An AZ is one or more datacenters with their own power, cooling and networking, typically tens of km from the other zones. Most regions have 3+ of them (<code>us-east-1a</code> … <code>us-east-1f</code>). If a region is a city, a zone is a building with its own generator.</p>
+<p>The zones are connected by private fiber, and this is the number to remember: <strong>~1-2 ms round trip</strong>. It's short enough that a database can write to two buildings and wait for both before it answers, which is called synchronous replication.</p>
+<p>Between regions, physics takes over. Frankfurt ↔ Virginia is about 90 ms RTT, Tel Aviv ↔ Frankfurt about 45-55 ms, and Virginia ↔ Sydney about 200 ms. Nobody wants to add that to every write, so replication across regions is usually <em>asynchronous</em>: answer now, copy a moment later.</p>
+<blockquote>⚠️ Production tip: AWS shuffles AZ names per account, so your <code>us-east-1a</code> is not my <code>us-east-1a</code>. When two accounts need to agree on a zone, use AZ IDs (<code>use1-az1</code>).</blockquote>
+<p>Whether two copies are 1-2 ms or 90 ms apart decides most of the design that follows.</p>`,
+        he: `<p>נתחיל מהיחידה הגדולה. <strong>Region</strong> הוא אזור גיאוגרפי: <code>us-east-1</code>, <code>westeurope</code>, <code>europe-west1</code>, או <code>il-central-1</code> בתל אביב. ה-regions מבודדים זה מזה בכוונה, כדי שתקלה באחד לא תזלוג לאחר. רוב השירותים חיים בתוך region אחד (regional). כשאתה יוצר S3 bucket, VPC או RDS, אתה יוצר אותם <em>במקום מסוים</em>.</p>
+<p>בתוך ה-region יש <strong>availability zones</strong>, בקיצור AZs. כל AZ הוא datacenter אחד או יותר עם חשמל, קירור ורשת משלו, בדרך כלל במרחק עשרות ק"מ מה-zones האחרים. ברוב ה-regions יש 3+ כאלה (<code>us-east-1a</code> … <code>us-east-1f</code>). אם region הוא עיר, zone הוא בניין עם גנרטור משלו.</p>
+<p>סיבים פרטיים מחברים בין ה-zones, וזה המספר שכדאי לזכור: <strong>~1-2 ms round trip</strong>. זה קצר מספיק כדי ש-DB יכתוב לשני בניינים ויחכה לשניהם לפני שהוא עונה. לזה קוראים רפליקציה סינכרונית.</p>
+<p>בין regions הפיזיקה קובעת. פרנקפורט ↔ וירג'יניה הם בערך 90 ms RTT, תל אביב ↔ פרנקפורט בערך 45-55 ms, ווירג'יניה ↔ סידני בערך 200 ms. אף אחד לא רוצה להוסיף את זה לכל כתיבה, ולכן רפליקציה בין regions היא בדרך כלל <em>אסינכרונית</em>: עונים עכשיו, ומעתיקים רגע אחר כך.</p>
+<blockquote>⚠️ Production tip: ב-AWS שמות ה-AZs מעורבבים בכל account, ולכן ה-<code>us-east-1a</code> שלך הוא לא ה-<code>us-east-1a</code> שלי. כששני accounts צריכים להסכים על zone, משתמשים ב-AZ IDs (<code>use1-az1</code>).</blockquote>
+<p>השאלה אם בין שני עותקים יש 1-2 ms או 90 ms קובעת את רוב התכנון שיבוא עכשיו.</p>`
       }
     },
     {
-      h: { en: "Designing with AZs and regions", he: "תכנון עם AZs ו-regions" },
+      h: { en: "What are you protecting against?", he: "מפני מה אתה מתגונן?" },
       body: {
-        en: `<ul>
-<li><strong>Multi-AZ = high availability.</strong> Spread instances over 3 AZs behind a load balancer; use RDS Multi-AZ / zone-redundant storage. Survives a datacenter failure. This is the default for anything production.</li>
-<li><strong>Multi-region = disaster recovery</strong> (and global latency). Survives a whole-region outage, but costs real money and complexity: data replication, DNS failover, cross-region egress fees.</li>
-</ul>
-<p>Cost twist: traffic <em>between AZs</em> is not free in AWS — about <strong>$0.01/GB each direction</strong>. A chatty microservice mesh across 3 AZs can rack up thousands per month. Kubernetes topology-aware routing helps keep traffic in-zone.</p>
-<p>Some services are <strong>global</strong> rather than regional: IAM, Route 53, CloudFront (AWS); Azure Front Door; GCP global HTTP(S) LB. Note that "global" control planes still often live in one region — the famous us-east-1 dependency.</p>`,
-        he: `<ul>
-<li><strong>Multi-AZ = high availability.</strong> פורסים instances על 3 AZs מאחורי load balancer; משתמשים ב-RDS Multi-AZ / zone-redundant storage. שורד נפילה של datacenter. זה ה-default לכל דבר בפרודקשן.</li>
-<li><strong>Multi-region = disaster recovery</strong> (וגם latency גלובלי). שורד נפילה של region שלם, אבל עולה כסף ומורכבות אמיתיים: רפליקציית data, DNS failover, עמלות egress בין regions.</li>
-</ul>
-<p>טוויסט בעלויות: תעבורה <em>בין AZs</em> לא בחינם ב-AWS — בערך <strong>$0.01/GB לכל כיוון</strong>. mesh פטפטן של microservices על 3 AZs יכול להגיע לאלפי דולרים בחודש. topology-aware routing ב-Kubernetes עוזר לשמור את התעבורה בתוך ה-zone.</p>
-<p>חלק מהשירותים הם <strong>global</strong> ולא regional: IAM, Route 53, CloudFront (AWS); Azure Front Door; GCP global HTTP(S) LB. שים לב שגם control planes "גלובליים" חיים הרבה פעמים ב-region אחד — התלות המפורסמת ב-us-east-1.</p>`
+        en: `<p>Ask what could break. If the answer is "a building", you need several zones. If the answer is "a whole city", you need another region.</p>
+<p><strong>Multi-AZ gives you high availability.</strong> You spread instances over 3 AZs behind a load balancer, and use RDS Multi-AZ or zone-redundant storage for the data. When one datacenter fails, the others keep serving. Because the zones are 1-2 ms apart, the cost in speed is small, and this is the default for anything in production.</p>
+<p><strong>Multi-region gives you disaster recovery</strong>, and also lower latency for users around the world. It survives the loss of a whole region, but it costs real money and real complexity: you replicate data, switch DNS during a failover, and pay egress for traffic between regions.</p>
+<p>Even multi-AZ has a line on the bill that surprises people. In AWS, traffic <em>between AZs</em> isn't free. It costs about <strong>$0.01/GB in each direction</strong>. A chatty mesh of microservices spread over 3 AZs can reach thousands of dollars a month. In Kubernetes, topology-aware routing helps by keeping traffic inside the zone when possible.</p>
+<p>Then there are services that don't belong to a region at all. IAM, Route 53 and CloudFront in AWS, Azure Front Door, and the GCP global HTTP(S) LB are <strong>global</strong>. It sounds safer, but look closer: the control plane of a "global" service often lives in one region. For AWS, that region is us-east-1, and here is the first clue to our October morning.</p>`,
+        he: `<p>שאל מה יכול להתקלקל. אם התשובה היא "בניין", צריך כמה zones. אם התשובה היא "עיר שלמה", צריך עוד region.</p>
+<p><strong>Multi-AZ נותן high availability.</strong> פורסים את ה-instances על 3 AZs מאחורי load balancer, ומשתמשים ב-RDS Multi-AZ או ב-zone-redundant storage בשביל ה-data. כש-datacenter אחד נופל, האחרים ממשיכים לשרת. בגלל שה-zones במרחק 1-2 ms זה מזה, המחיר במהירות קטן, וזה ה-default לכל דבר בפרודקשן.</p>
+<p><strong>Multi-region נותן disaster recovery</strong>, וגם latency נמוך יותר למשתמשים ברחבי העולם. הוא שורד נפילה של region שלם, אבל עולה בכסף ובמורכבות אמיתיים: משכפלים data, מחליפים DNS בזמן failover, ומשלמים egress על תעבורה בין regions.</p>
+<p>אפילו ל-multi-AZ יש שורה בחשבון שמפתיעה אנשים. ב-AWS, תעבורה <em>בין AZs</em> לא בחינם. היא עולה בערך <strong>$0.01/GB לכל כיוון</strong>. רשת פטפטנית (mesh) של microservices על 3 AZs יכולה להגיע לאלפי דולרים בחודש. ב-Kubernetes עוזר topology-aware routing, שמשאיר את התעבורה בתוך ה-zone כשאפשר.</p>
+<p>ויש שירותים שבכלל לא שייכים ל-region. השירותים IAM, Route 53 ו-CloudFront ב-AWS, השירות Azure Front Door, וגם ה-global HTTP(S) LB של GCP הם <strong>global</strong>. זה נשמע בטוח יותר, אבל כדאי להסתכל מקרוב: ה-control plane של שירות "גלובלי" יושב הרבה פעמים ב-region אחד. ב-AWS זה us-east-1, וזה הרמז הראשון לבוקר ההוא באוקטובר.</p>`
       }
     },
     {
-      h: { en: "Edge locations and CDNs", he: "Edge locations ו-CDN" },
+      h: { en: "Closer than a region: the edge", he: "קרוב יותר מ-region: ה-edge" },
       body: {
-        en: `<p><strong>Edge locations / PoPs</strong> are hundreds of small sites in many more cities than regions (CloudFront has 600+ PoPs vs ~35 regions). They run CDN caches, DNS (Route 53 answers from the edge), DDoS protection, and small compute (CloudFront Functions, Lambda@Edge, Cloudflare Workers).</p>
-<p>Why it matters: a user in Tel Aviv fetching a 2 MB JS bundle from <code>us-east-1</code> pays ~140 ms per round trip, multiplied by TCP+TLS handshakes. From an edge PoP in Tel Aviv, it's ~5 ms. Static assets belong on a CDN, always.</p>
-<blockquote>💡 Real world: AWS us-east-1 had major outages in Dec 2021 and Oct 2025 that took down large chunks of the internet — including companies that "weren't even in us-east-1", because they depended on services whose control plane lived there. Know your hidden regional dependencies.</blockquote>`,
-        he: `<p><strong>Edge locations / PoPs</strong> הם מאות אתרים קטנים בהרבה יותר ערים מאשר regions (ל-CloudFront יש 600+ PoPs לעומת ~35 regions). הם מריצים CDN cache, DNS (Route 53 עונה מה-edge), הגנת DDoS, ו-compute קטן (CloudFront Functions, Lambda@Edge, Cloudflare Workers).</p>
-<p>למה זה חשוב: משתמש בתל אביב שמוריד JS bundle של 2 MB מ-<code>us-east-1</code> משלם ~140 ms לכל round trip, כפול ה-handshakes של TCP+TLS. מ-PoP בתל אביב זה ~5 ms. assets סטטיים שייכים ל-CDN, תמיד.</p>
-<blockquote>💡 Real world: ל-AWS us-east-1 היו נפילות גדולות בדצמבר 2021 ובאוקטובר 2025 שהפילו חלקים גדולים מהאינטרנט — כולל חברות ש"בכלל לא היו ב-us-east-1", כי הן היו תלויות בשירותים שה-control plane שלהם יושב שם. תכיר את התלויות הנסתרות שלך.</blockquote>`
+        en: `<p>Regions are few, and users are everywhere. To get closer to them, providers run hundreds of small sites called <strong>edge locations</strong> or <strong>PoPs</strong>. CloudFront has 600+ of them, compared with ~35 AWS regions. They don't run your whole system. They keep CDN caches, answer DNS (Route 53 answers from the edge), absorb DDoS attacks and run small pieces of code (CloudFront Functions, Lambda@Edge, Cloudflare Workers).</p>
+<p>Is it worth it? Follow one file. A user in Tel Aviv downloads a 2 MB JS bundle from <code>us-east-1</code>. Every round trip costs about 140 ms, and the TCP and TLS handshakes need several of them before the first byte arrives. From a PoP in Tel Aviv, a round trip takes about 5 ms. That's why static assets always belong on a CDN.</p>
+<blockquote>💡 Real world: us-east-1 had major outages in December 2021 and October 2025 that took down large parts of the internet, including companies that "weren't even in us-east-1". They depended on services whose control plane lives there. Know your hidden regional dependencies.</blockquote>
+<p>So that's how a failure in Virginia reaches a company that has no servers in Virginia: through a service it uses without thinking of it as being anywhere. You can't move Amazon's control plane, but you can decide where your own system lives.</p>`,
+        he: `<p>יש מעט regions, והמשתמשים בכל מקום. כדי להתקרב אליהם הספקים מפעילים מאות אתרים קטנים שנקראים <strong>edge locations</strong> או <strong>PoPs</strong>. ל-CloudFront יש 600+ כאלה, לעומת ~35 regions של AWS. הם לא מריצים את כל המערכת שלך. הם מחזיקים CDN cache, עונים על DNS (שירות Route 53 עונה מה-edge), סופגים התקפות DDoS ומריצים קטעי קוד קטנים (CloudFront Functions, Lambda@Edge, Cloudflare Workers).</p>
+<p>האם זה שווה? נעקוב אחרי קובץ אחד. משתמש בתל אביב מוריד JS bundle של 2 MB מ-<code>us-east-1</code>. כל round trip עולה בערך 140 ms, וה-handshakes של TCP ו-TLS צריכים כמה כאלה עוד לפני שהבייט הראשון מגיע. מ-PoP בתל אביב, round trip לוקח בערך 5 ms. לכן assets סטטיים שייכים תמיד ל-CDN.</p>
+<blockquote>💡 Real world: ל-us-east-1 היו נפילות גדולות בדצמבר 2021 ובאוקטובר 2025, והן הפילו חלקים גדולים מהאינטרנט, כולל חברות ש"בכלל לא היו ב-us-east-1". הן היו תלויות בשירותים שה-control plane שלהם יושב שם. כדאי להכיר את התלויות הנסתרות שלך ב-regions אחרים.</blockquote>
+<p>כך תקלה בווירג'יניה מגיעה לחברה שאין לה שרתים בווירג'יניה: דרך שירות שהיא משתמשת בו בלי לחשוב שהוא נמצא במקום כלשהו. את ה-control plane של אמזון אי אפשר להזיז, אבל אפשר להחליט איפה המערכת שלך תשב.</p>`
       }
     },
     {
-      h: { en: "Picking a region & data residency", he: "בחירת region ו-data residency" },
+      h: { en: "Choosing your region", he: "איך בוחרים region" },
       body: {
-        en: `<p>Checklist, in order of how often it actually decides:</p>
+        en: `<p>People often open this discussion with latency or price. In practice, something else decides first. Go through the questions in this order:</p>
 <ol>
-<li><strong>Compliance / data residency</strong>: GDPR doesn't strictly force EU hosting, but many customers' contracts do; Israeli government and health data often must stay in Israel (<code>il-central-1</code>, Azure Israel Central, GCP <code>me-west1</code>). This is a hard constraint — check it first.</li>
-<li><strong>Latency to users</strong>: measure with tools like cloudping or <code>curl -w</code>, don't guess.</li>
-<li><strong>Service availability</strong>: new services and GPU instance types land in us-east-1/us-west-2 first; smaller regions lag by months.</li>
-<li><strong>Price</strong>: the same instance can be 10-30% pricier in São Paulo or Tokyo than in Virginia or Ohio.</li>
-<li><strong>Pair for DR</strong>: Azure has official region pairs; elsewhere pick a second region in the same legal jurisdiction.</li>
-</ol>`,
-        he: `<p>צ'קליסט, לפי סדר התדירות שבה זה באמת מכריע:</p>
+<li><strong>Are you allowed to?</strong> Compliance and data residency come before everything. GDPR doesn't strictly force you to host in the EU, but many customer contracts do. Israeli government and health data must often stay in Israel (<code>il-central-1</code>, Azure Israel Central, GCP <code>me-west1</code>). This is a hard constraint, and it can shorten your list to one.</li>
+<li><strong>How far are the users?</strong> Measure latency with a tool such as cloudping or with <code>curl -w</code>. Don't guess.</li>
+<li><strong>Does the region have what you need?</strong> New services and GPU instance types arrive first in us-east-1 and us-west-2. Smaller regions can lag by months.</li>
+<li><strong>What does it cost?</strong> The same instance can be 10-30% more expensive in São Paulo or Tokyo than in Virginia or Ohio.</li>
+<li><strong>Where would you fail over to?</strong> Azure has official region pairs. In the other clouds, pick a second region under the same legal jurisdiction, or your DR plan may break the rule from question 1.</li>
+</ol>
+<p>Now return to the companies from the opening. A second region of their own might not have helped them that morning. They needed to know which of their dependencies lived in us-east-1, and to have a plan for the day it's gone.</p>
+<p>Keep three pairs in mind: zones for high availability, regions for disaster recovery, edge for speed. Next, see how the first pair is built in <a href="#/lesson/rel-ha">high availability</a>, and how the second is planned and tested in <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`,
+        he: `<p>הרבה פעמים פותחים את הדיון הזה ב-latency או במחיר. בפועל משהו אחר מכריע קודם. עבור על השאלות לפי הסדר הזה:</p>
 <ol>
-<li><strong>רגולציה / data residency</strong>: GDPR לא מחייב בדיוק hosting באירופה, אבל הרבה חוזים של לקוחות כן; data ממשלתי ורפואי בישראל צריך לרוב להישאר בארץ (<code>il-central-1</code>, Azure Israel Central, GCP <code>me-west1</code>). זה אילוץ קשיח — בודקים אותו ראשון.</li>
-<li><strong>Latency למשתמשים</strong>: מודדים עם כלים כמו cloudping או <code>curl -w</code>, לא מנחשים.</li>
-<li><strong>זמינות שירותים</strong>: שירותים חדשים וסוגי GPU נוחתים קודם ב-us-east-1/us-west-2; regions קטנים מפגרים בחודשים.</li>
-<li><strong>מחיר</strong>: אותו instance יכול להיות יקר ב-10-30% בסאו פאולו או טוקיו לעומת וירג'יניה או אוהיו.</li>
-<li><strong>זוג ל-DR</strong>: ב-Azure יש region pairs רשמיים; בשאר העננים בוחרים region שני באותה סמכות שיפוטית.</li>
-</ol>`
+<li><strong>האם מותר?</strong> רגולציה ו-data residency באים לפני הכול. GDPR לא בדיוק מחייב לארח באירופה, אבל הרבה חוזים עם לקוחות כן. data ממשלתי ורפואי בישראל צריך לרוב להישאר בארץ (<code>il-central-1</code>, Azure Israel Central, GCP <code>me-west1</code>). זה אילוץ קשיח, והוא יכול לקצר את הרשימה ל-region אחד.</li>
+<li><strong>כמה רחוק המשתמשים?</strong> מודדים latency עם כלי כמו cloudping או עם <code>curl -w</code>. לא מנחשים.</li>
+<li><strong>האם יש שם את מה שאתה צריך?</strong> שירותים חדשים וסוגי GPU מגיעים קודם ל-us-east-1 ול-us-west-2. ב-regions קטנים הפיגור יכול להגיע לחודשים.</li>
+<li><strong>כמה זה עולה?</strong> אותו instance יכול להיות יקר ב-10-30% בסאו פאולו או בטוקיו לעומת וירג'יניה או אוהיו.</li>
+<li><strong>לאן תעשה failover?</strong> ב-Azure יש region pairs רשמיים. בשאר העננים בוחרים region שני תחת אותה סמכות שיפוטית, אחרת תוכנית ה-DR עלולה להפר את הכלל משאלה 1.</li>
+</ol>
+<p>עכשיו חזור לחברות מהפתיחה. ייתכן ש-region שני משלהן לא היה עוזר להן בבוקר ההוא. הן היו צריכות לדעת אילו מהתלויות שלהן יושבות ב-us-east-1, ולהחזיק תוכנית ליום שבו הוא נעלם.</p>
+<p>שלושה זוגות שכדאי לזכור: zones בשביל high availability, אחר כך regions בשביל disaster recovery, ו-edge בשביל מהירות. איך בונים את הזוג הראשון תראה בשיעור על <a href="#/lesson/rel-ha">high availability</a>, ואיך מתכננים ובודקים את השני בשיעור על <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`
       }
     }
   ],
@@ -331,11 +371,17 @@ window.INFRA.lessons.push({
   order: 3,
   icon: "🗺️",
   level: 1,
-  minutes: 9,
+  minutes: 11,
   title: { en: "AWS vs Azure vs GCP: The Rosetta Stone", he: "AWS מול Azure מול GCP: מילון התרגום" },
   tldr: {
     en: "The three big clouds sell the same ~15 building blocks under different names — learn the concept once, then translate.",
     he: "שלושת העננים הגדולים מוכרים את אותן ~15 אבני בניין בשמות שונים — לומדים את הקונספט פעם אחת, ואז רק מתרגמים."
+  },
+  intro: {
+    en: `<p>You know AWS well, and today you joined a team that works on Azure. In the first meeting someone says, "The app runs in Container Apps, the files are in Blob, the password is in Key Vault, and nothing works because of an NSG." You understand every sentence except the nouns.</p>
+<p>The good news is that you already know most of this system. The three big clouds sell the same building blocks under different names. In this lesson we'll translate the names, one group at a time, and then spend the last part on the few places where the clouds really differ, because that's where your first week will go.</p>`,
+    he: `<p>אתה מכיר היטב את AWS, והיום הצטרפת לצוות שעובד על Azure. בפגישה הראשונה מישהו אומר: "האפליקציה רצה ב-Container Apps, הקבצים ב-Blob, הסיסמה ב-Key Vault, ושום דבר לא עובד בגלל NSG". אתה מבין כל משפט, חוץ מהשמות.</p>
+<p>החדשות הטובות הן שאת רוב המערכת הזו אתה כבר מכיר. שלושת העננים הגדולים מוכרים את אותן אבני בניין בשמות שונים. בשיעור הזה נתרגם את השמות, קבוצה אחרי קבוצה, ואת החלק האחרון נקדיש למקומות המעטים שבהם העננים באמת שונים, כי לשם ילך השבוע הראשון שלך.</p>`
   },
   analogy: {
     en: "It's like supermarket chains in three countries. Every one has milk, bread and eggs — but one calls the aisle 'Dairy', another 'Fresh', and a third hides the milk next to the yogurt with a weird brand name. Once you know you're looking for milk (object storage), finding 'S3', 'Blob' or 'GCS' is just reading the signs.",
@@ -343,76 +389,93 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Compute, containers, serverless", he: "Compute, קונטיינרים, serverless" },
+      h: { en: "Where does the code run?", he: "איפה הקוד רץ?" },
       body: {
-        en: `<table>
+        en: `<p>Begin with whatever runs your application. Find the word you already know in one column, and read across the row:</p>
+<table>
 <tr><th>Concept</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>VMs</td><td>EC2</td><td>Virtual Machines</td><td>Compute Engine</td></tr>
 <tr><td>VM autoscaling group</td><td>Auto Scaling Group</td><td>VM Scale Sets</td><td>Managed Instance Groups</td></tr>
 <tr><td>Managed Kubernetes</td><td>EKS</td><td>AKS</td><td>GKE</td></tr>
-<tr><td>Serverless containers</td><td>App Runner / ECS Fargate</td><td>Container Apps</td><td>Cloud Run</td></tr>
+<tr><td>Serverless containers</td><td>ECS Express Mode / ECS Fargate</td><td>Container Apps</td><td>Cloud Run</td></tr>
 <tr><td>Functions (FaaS)</td><td>Lambda</td><td>Azure Functions</td><td>Cloud Run functions</td></tr>
 <tr><td>PaaS web apps</td><td>Elastic Beanstalk</td><td>App Service</td><td>App Engine</td></tr>
 <tr><td>Container registry</td><td>ECR</td><td>ACR</td><td>Artifact Registry</td></tr>
 </table>
-<p>GKE is widely considered the most polished K8s (Google invented it); AKS has a free control plane tier; EKS charges ~$0.10/hour per cluster (~$73/month) before you run a single pod.</p>`,
-        he: `<table>
+<p>So "the app runs in Container Apps" means a serverless container: you hand over an image, and the platform runs it, much like Cloud Run or ECS on Fargate.</p>
+<p>Matching names don't mean identical products, and Kubernetes is a good example. GKE is widely considered the most polished of the three, which makes sense because Google invented Kubernetes. AKS has a free tier for the control plane. EKS charges about $0.10 an hour per cluster (about $73 a month) before you've run a single pod.</p>
+<p>One name you'll still see in older articles is App Runner, long the usual AWS answer in the serverless containers row. It's closed to new customers, and AWS now points them to ECS Express Mode.</p>
+<p>The code has a home. Now, where does it keep its data?</p>`,
+        he: `<p>נתחיל ממה שמריץ את האפליקציה. מצא את המילה שאתה כבר מכיר באחת העמודות, וקרא לאורך השורה:</p>
+<table>
 <tr><th>קונספט</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>VMs</td><td>EC2</td><td>Virtual Machines</td><td>Compute Engine</td></tr>
 <tr><td>קבוצת autoscaling ל-VMs</td><td>Auto Scaling Group</td><td>VM Scale Sets</td><td>Managed Instance Groups</td></tr>
 <tr><td>Kubernetes מנוהל</td><td>EKS</td><td>AKS</td><td>GKE</td></tr>
-<tr><td>קונטיינרים serverless</td><td>App Runner / ECS Fargate</td><td>Container Apps</td><td>Cloud Run</td></tr>
+<tr><td>קונטיינרים serverless</td><td>ECS Express Mode / ECS Fargate</td><td>Container Apps</td><td>Cloud Run</td></tr>
 <tr><td>פונקציות (FaaS)</td><td>Lambda</td><td>Azure Functions</td><td>Cloud Run functions</td></tr>
 <tr><td>PaaS לאפליקציות web</td><td>Elastic Beanstalk</td><td>App Service</td><td>App Engine</td></tr>
 <tr><td>Container registry</td><td>ECR</td><td>ACR</td><td>Artifact Registry</td></tr>
 </table>
-<p>GKE נחשב ל-K8s הכי מלוטש (גוגל המציאו אותו); ב-AKS יש tier חינמי ל-control plane; EKS גובה ~$0.10 לשעה לכל cluster (~$73 בחודש) עוד לפני שהרצת pod אחד.</p>`
+<p>כלומר, "האפליקציה רצה ב-Container Apps" אומר קונטיינר serverless: אתה מוסר image, והפלטפורמה מריצה אותו, בדומה ל-Cloud Run או ל-ECS על Fargate.</p>
+<p>שמות מקבילים הם לא מוצרים זהים, ו-Kubernetes הוא דוגמה טובה. GKE נחשב למלוטש מבין השלושה, וזה הגיוני, כי גוגל המציאו את Kubernetes (K8s). ב-AKS יש tier חינמי ל-control plane. ב-EKS משלמים בערך $0.10 לשעה לכל cluster (כ-$73 בחודש) עוד לפני שהרצת pod אחד.</p>
+<p>שם אחד שעוד תפגוש במאמרים ישנים הוא App Runner, שהיה שנים התשובה הרגילה של AWS בשורה של קונטיינרים serverless. הוא סגור ללקוחות חדשים, והיום AWS מפנים אותם אל ECS Express Mode.</p>
+<p>לקוד יש בית. איפה הוא שומר את ה-data?</p>`
       }
     },
     {
-      h: { en: "Data: storage, databases, messaging", he: "Data: אחסון, מסדי נתונים, messaging" },
+      h: { en: "Where does the data live?", he: "איפה ה-data נמצא?" },
       body: {
-        en: `<table>
+        en: `<p>This is the longest table, because data comes in many shapes. Don't memorize it. Read the left column first, as a list of questions that any system has to answer: files, disks, tables, queues, analytics. Then look up the names when you need them.</p>
+<table>
 <tr><th>Concept</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>Object storage</td><td>S3</td><td>Blob Storage</td><td>Cloud Storage (GCS)</td></tr>
 <tr><td>Block disks</td><td>EBS</td><td>Managed Disks</td><td>Persistent Disk / Hyperdisk</td></tr>
 <tr><td>Shared file (NFS/SMB)</td><td>EFS / FSx</td><td>Azure Files</td><td>Filestore</td></tr>
 <tr><td>Managed SQL</td><td>RDS / Aurora</td><td>Azure SQL / Database for PostgreSQL</td><td>Cloud SQL / AlloyDB</td></tr>
 <tr><td>NoSQL key-value/doc</td><td>DynamoDB</td><td>Cosmos DB</td><td>Firestore / Bigtable</td></tr>
-<tr><td>Global SQL</td><td>Aurora DSQL</td><td>Cosmos DB</td><td>Spanner</td></tr>
-<tr><td>Cache</td><td>ElastiCache</td><td>Azure Cache for Redis</td><td>Memorystore</td></tr>
+<tr><td>Global SQL</td><td>Aurora DSQL</td><td>No direct match (Azure SQL with geo-replicas is closest)</td><td>Spanner</td></tr>
+<tr><td>Cache</td><td>ElastiCache</td><td>Azure Managed Redis</td><td>Memorystore</td></tr>
 <tr><td>Queue</td><td>SQS</td><td>Storage Queues / Service Bus</td><td>Cloud Tasks / Pub/Sub</td></tr>
 <tr><td>Pub/sub &amp; events</td><td>SNS / EventBridge</td><td>Event Grid / Service Bus topics</td><td>Pub/Sub / Eventarc</td></tr>
 <tr><td>Streaming / Kafka</td><td>Kinesis / MSK</td><td>Event Hubs (Kafka API)</td><td>Pub/Sub / Managed Kafka</td></tr>
 <tr><td>Data warehouse</td><td>Redshift</td><td>Synapse / Fabric</td><td>BigQuery</td></tr>
-</table>`,
-        he: `<table>
+</table>
+<p>"The files are in Blob" is now solved: Blob is the S3 of Azure. The rows to be careful with are the queues and events. The names stand on the same line, but the delivery promises differ. SQS, for instance, is a queue that consumers pull from, while GCP Pub/Sub can push or be pulled, with different rules for ordering and retries. When you translate a design that depends on such a detail, read the guarantees and not only the name.</p>
+<p>In the cache row, note that Azure's older product, Azure Cache for Redis, is being retired, and Microsoft directs its users to Azure Managed Redis.</p>
+<p>What's left is everything around the application: who can reach it, who may touch it, and how you know what happened.</p>`,
+        he: `<p>זו הטבלה הארוכה ביותר, כי ל-data יש הרבה צורות. אין צורך לשנן אותה. קרא קודם את העמודה הראשונה, כרשימה של שאלות שכל מערכת צריכה לענות עליהן: קבצים, דיסקים, טבלאות, תורים, אנליטיקה. את השמות מחפשים כשצריך.</p>
+<table>
 <tr><th>קונספט</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>Object storage</td><td>S3</td><td>Blob Storage</td><td>Cloud Storage (GCS)</td></tr>
 <tr><td>דיסקים (block)</td><td>EBS</td><td>Managed Disks</td><td>Persistent Disk / Hyperdisk</td></tr>
 <tr><td>File משותף (NFS/SMB)</td><td>EFS / FSx</td><td>Azure Files</td><td>Filestore</td></tr>
 <tr><td>SQL מנוהל</td><td>RDS / Aurora</td><td>Azure SQL / Database for PostgreSQL</td><td>Cloud SQL / AlloyDB</td></tr>
-<tr><td>NoSQL key-value/מסמכים</td><td>DynamoDB</td><td>Cosmos DB</td><td>Firestore / Bigtable</td></tr>
-<tr><td>SQL גלובלי</td><td>Aurora DSQL</td><td>Cosmos DB</td><td>Spanner</td></tr>
-<tr><td>Cache</td><td>ElastiCache</td><td>Azure Cache for Redis</td><td>Memorystore</td></tr>
+<tr><td>NoSQL: מסמכים ו-key-value</td><td>DynamoDB</td><td>Cosmos DB</td><td>Firestore / Bigtable</td></tr>
+<tr><td>SQL גלובלי</td><td>Aurora DSQL</td><td>אין מקבילה ישירה (הכי קרוב: Azure SQL עם geo-replicas)</td><td>Spanner</td></tr>
+<tr><td>Cache</td><td>ElastiCache</td><td>Azure Managed Redis</td><td>Memorystore</td></tr>
 <tr><td>תור</td><td>SQS</td><td>Storage Queues / Service Bus</td><td>Cloud Tasks / Pub/Sub</td></tr>
 <tr><td>Pub/sub ו-events</td><td>SNS / EventBridge</td><td>Event Grid / Service Bus topics</td><td>Pub/Sub / Eventarc</td></tr>
 <tr><td>Streaming / Kafka</td><td>Kinesis / MSK</td><td>Event Hubs (Kafka API)</td><td>Pub/Sub / Managed Kafka</td></tr>
 <tr><td>Data warehouse</td><td>Redshift</td><td>Synapse / Fabric</td><td>BigQuery</td></tr>
-</table>`
+</table>
+<p>המשפט "הקבצים ב-Blob" נפתר: Blob הוא ה-S3 של Azure. השורות שצריך להיזהר בהן הן התורים וה-events. השמות עומדים באותה שורה, אבל ההבטחות לגבי מסירת ההודעות שונות. SQS, למשל, הוא תור שה-consumers מושכים ממנו (pull), ואילו ב-Pub/Sub של GCP אפשר גם push וגם pull, עם כללים אחרים לסדר ול-retries. כשמתרגמים ארכיטקטורה שתלויה בפרט כזה, קוראים את ההבטחות ולא רק את השם.</p>
+<p>בשורת ה-cache שים לב שהמוצר הישן של Azure, שנקרא Azure Cache for Redis, נמצא בתהליך סגירה, ומיקרוסופט מפנה את המשתמשים שלו אל Azure Managed Redis.</p>
+<p>נשאר כל מה שמסביב לאפליקציה: מי יכול להגיע אליה, למי מותר לגעת בה, ואיך יודעים מה קרה.</p>`
       }
     },
     {
-      h: { en: "Networking, security, operations", he: "רשת, אבטחה, תפעול" },
+      h: { en: "Who gets in, and who is watching?", he: "מי נכנס, ומי מסתכל?" },
       body: {
-        en: `<table>
+        en: `<p>The last table covers networking, permissions and operations. It holds the two names that stopped you in the meeting, NSG and Key Vault:</p>
+<table>
 <tr><th>Concept</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>Private network</td><td>VPC</td><td>VNet</td><td>VPC (global!)</td></tr>
 <tr><td>Firewall rules</td><td>Security Groups / NACLs</td><td>NSGs</td><td>VPC firewall rules</td></tr>
 <tr><td>L7 load balancer</td><td>ALB</td><td>Application Gateway / Front Door</td><td>HTTP(S) Load Balancer</td></tr>
 <tr><td>L4 load balancer</td><td>NLB</td><td>Azure Load Balancer</td><td>Network LB</td></tr>
 <tr><td>DNS</td><td>Route 53</td><td>Azure DNS</td><td>Cloud DNS</td></tr>
-<tr><td>CDN</td><td>CloudFront</td><td>Front Door / Azure CDN</td><td>Cloud CDN</td></tr>
+<tr><td>CDN</td><td>CloudFront</td><td>Front Door</td><td>Cloud CDN</td></tr>
 <tr><td>IAM</td><td>IAM (users, roles, policies)</td><td>Entra ID + Azure RBAC</td><td>Cloud IAM (service accounts)</td></tr>
 <tr><td>Secrets</td><td>Secrets Manager / SSM Parameter Store</td><td>Key Vault</td><td>Secret Manager</td></tr>
 <tr><td>Keys (KMS)</td><td>KMS</td><td>Key Vault (keys) / Managed HSM</td><td>Cloud KMS</td></tr>
@@ -420,15 +483,19 @@ window.INFRA.lessons.push({
 <tr><td>Logging</td><td>CloudWatch Logs</td><td>Log Analytics</td><td>Cloud Logging</td></tr>
 <tr><td>Audit log</td><td>CloudTrail</td><td>Activity Log</td><td>Cloud Audit Logs</td></tr>
 <tr><td>IaC (native)</td><td>CloudFormation / CDK</td><td>ARM / Bicep</td><td>Infrastructure Manager</td></tr>
-</table>`,
-        he: `<table>
+</table>
+<p>An NSG is a set of firewall rules, close to a security group. So "nothing works because of an NSG" is a sentence you've said many times, only with other letters. Key Vault is where secrets live, and in Azure it holds encryption keys as well.</p>
+<p>Two rows here will help you in the first incident. "Metrics & monitoring" tells you how the system feels. "Audit log" tells you who changed it: CloudTrail, Activity Log or Cloud Audit Logs, depending on the cloud. People often look for the second answer in the first place, and find nothing.</p>
+<p>One cell has an exclamation mark: the GCP VPC is global. It's the first sign that translating names isn't enough.</p>`,
+        he: `<p>הטבלה האחרונה מכסה רשת, הרשאות ותפעול. נמצאים בה שני השמות שעצרו אותך בפגישה, NSG ו-Key Vault:</p>
+<table>
 <tr><th>קונספט</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>רשת פרטית</td><td>VPC</td><td>VNet</td><td>VPC (גלובלי!)</td></tr>
 <tr><td>חוקי firewall</td><td>Security Groups / NACLs</td><td>NSGs</td><td>VPC firewall rules</td></tr>
 <tr><td>Load balancer ב-L7</td><td>ALB</td><td>Application Gateway / Front Door</td><td>HTTP(S) Load Balancer</td></tr>
 <tr><td>Load balancer ב-L4</td><td>NLB</td><td>Azure Load Balancer</td><td>Network LB</td></tr>
 <tr><td>DNS</td><td>Route 53</td><td>Azure DNS</td><td>Cloud DNS</td></tr>
-<tr><td>CDN</td><td>CloudFront</td><td>Front Door / Azure CDN</td><td>Cloud CDN</td></tr>
+<tr><td>CDN</td><td>CloudFront</td><td>Front Door</td><td>Cloud CDN</td></tr>
 <tr><td>IAM</td><td>IAM (users, roles, policies)</td><td>Entra ID + Azure RBAC</td><td>Cloud IAM (service accounts)</td></tr>
 <tr><td>Secrets</td><td>Secrets Manager / SSM Parameter Store</td><td>Key Vault</td><td>Secret Manager</td></tr>
 <tr><td>מפתחות (KMS)</td><td>KMS</td><td>Key Vault (keys) / Managed HSM</td><td>Cloud KMS</td></tr>
@@ -436,26 +503,27 @@ window.INFRA.lessons.push({
 <tr><td>Logging</td><td>CloudWatch Logs</td><td>Log Analytics</td><td>Cloud Logging</td></tr>
 <tr><td>Audit log</td><td>CloudTrail</td><td>Activity Log</td><td>Cloud Audit Logs</td></tr>
 <tr><td>IaC מקורי</td><td>CloudFormation / CDK</td><td>ARM / Bicep</td><td>Infrastructure Manager</td></tr>
-</table>`
+</table>
+<p>NSG הוא אוסף חוקי firewall, קרוב ל-security group. כלומר, "שום דבר לא עובד בגלל NSG" הוא משפט שאמרת הרבה פעמים, רק באותיות אחרות. Key Vault הוא המקום של ה-secrets, וב-Azure הוא מחזיק גם מפתחות הצפנה.</p>
+<p>שתי שורות כאן יעזרו לך בתקלה הראשונה. השורה "Metrics וניטור" אומרת איך המערכת מרגישה. השורה "Audit log" אומרת מי שינה אותה: CloudTrail, Activity Log או Cloud Audit Logs, לפי הענן. הרבה פעמים מחפשים את התשובה השנייה במקום הראשון, ולא מוצאים כלום.</p>
+<p>בתא אחד יש סימן קריאה: ה-VPC של GCP הוא גלובלי. זה הסימן הראשון לכך שלא מספיק לתרגם שמות.</p>`
       }
     },
     {
-      h: { en: "The differences that actually bite", he: "ההבדלים שבאמת נושכים" },
+      h: { en: "Same words, different maps", he: "אותן מילים, מפות שונות" },
       body: {
-        en: `<p>Names are easy; <strong>mental models</strong> differ:</p>
-<ul>
-<li><strong>Resource hierarchy</strong>: AWS = Organization → OU → Account (the account is the hard isolation boundary). Azure = Tenant (Entra ID) → Management Group → Subscription → <em>Resource Group</em>. GCP = Organization → Folder → <em>Project</em>.</li>
-<li><strong>Networking scope</strong>: an AWS VPC and Azure VNet are regional; a GCP VPC is <em>global</em> with regional subnets — no peering needed between regions.</li>
-<li><strong>Identity</strong>: Azure is built on Entra ID (formerly Azure AD), so human SSO is native; AWS bolts on IAM Identity Center; GCP leans on Google accounts/Workspace.</li>
-</ul>
-<blockquote>💡 Real world: when switching clouds, people lose the most time on IAM and networking, not compute. A VM is a VM; "why can't my pod reach the database" is where the week goes.</blockquote>`,
-        he: `<p>השמות זה הקל; ה-<strong>מודל המנטלי</strong> שונה:</p>
-<ul>
-<li><strong>היררכיית משאבים</strong>: AWS = Organization ← OU ← Account (ה-account הוא גבול הבידוד הקשיח). Azure = Tenant (Entra ID) ← Management Group ← Subscription ← <em>Resource Group</em>. GCP = Organization → Folder → <em>Project</em>.</li>
-<li><strong>היקף הרשת</strong>: VPC ב-AWS ו-VNet ב-Azure הם regional; VPC ב-GCP הוא <em>גלובלי</em> עם subnets לפי region — לא צריך peering בין regions.</li>
-<li><strong>זהות</strong>: Azure בנוי על Entra ID (לשעבר Azure AD), אז SSO לבני אדם מובנה; ב-AWS מוסיפים IAM Identity Center; GCP נשען על חשבונות Google/Workspace.</li>
-</ul>
-<blockquote>💡 Real world: כשעוברים ענן, הכי הרבה זמן הולך על IAM ורשת, לא על compute. VM זה VM; "למה ה-pod שלי לא מגיע ל-DB" — שם הולך השבוע.</blockquote>`
+        en: `<p>Names are the easy part. What takes time is that each cloud has its own <strong>mental model</strong>, and three differences matter most.</p>
+<p>The first is how things are organized. In AWS you have Organization → OU → Account, and the account is the hard wall between systems. Azure has Tenant (Entra ID) → Management Group → Subscription → <em>Resource Group</em>. GCP has Organization → Folder → <em>Project</em>. If you're looking for "the place where my team's things live and are billed", it's the account, the subscription and the project.</p>
+<p>The second is how far a network reaches. An AWS VPC and an Azure VNet belong to one region, so connecting two regions takes work, such as peering. A GCP VPC is <em>global</em> with regional subnets, and two regions in it are already connected.</p>
+<p>The third is identity. Azure is built on Entra ID (formerly Azure AD), so signing people in with SSO is native. AWS adds it with IAM Identity Center. GCP leans on Google accounts and Workspace.</p>
+<blockquote>💡 Real world: when people switch clouds, they lose the most time on IAM and networking, not on compute. A VM is a VM. "Why can't my pod reach the database?" is where the week goes.</blockquote>
+<p>Listen to that opening sentence again: a serverless container, object storage, a secret store, and a firewall rule that blocks traffic. You could have helped in that meeting. For your first day on a new cloud, run its "whoami" command, find your account, subscription or project, and then read how its network and permissions work. The best next stops are <a href="#/lesson/net-vpc">the VPC lesson</a> and <a href="#/lesson/cloud-iam-security">cloud IAM</a>.</p>`,
+        he: `<p>השמות הם החלק הקל. מה שלוקח זמן הוא שלכל ענן יש <strong>מודל מנטלי</strong> משלו, ושלושה הבדלים חשובים יותר מכולם.</p>
+<p>ההבדל הראשון הוא איך מסדרים דברים. ב-AWS יש Organization ← OU ← Account, וה-account הוא הקיר הקשיח בין מערכות. ב-Azure יש Tenant (Entra ID) ← Management Group ← Subscription ← <em>Resource Group</em>. ב-GCP יש Organization ← Folder ← <em>Project</em>. אם אתה מחפש את "המקום שבו הדברים של הצוות שלי נמצאים ומחויבים", אלה ה-account, ה-subscription וה-project.</p>
+<p>ההבדל השני הוא עד לאן מגיעה רשת. VPC ב-AWS ו-VNet ב-Azure שייכים ל-region אחד (regional), ולכן חיבור בין שני regions דורש עבודה, למשל peering. VPC ב-GCP הוא <em>גלובלי</em>, עם subnets לכל region, ושני regions בתוכו כבר מחוברים.</p>
+<p>ההבדל השלישי הוא זהות. Azure בנוי על Entra ID (לשעבר Azure AD), ולכן כניסה של אנשים עם SSO מובנית בו. ב-AWS מוסיפים את זה עם IAM Identity Center. ב-GCP נשענים על חשבונות Google ועל Workspace.</p>
+<blockquote>💡 Real world: כשעוברים ענן, רוב הזמן הולך על IAM ועל רשת, לא על compute. VM הוא VM. "למה ה-pod שלי לא מגיע ל-DB?" זו השאלה שאוכלת את השבוע.</blockquote>
+<p>עכשיו קרא שוב את המשפט מהפתיחה: קונטיינר serverless, אחסון אובייקטים, כספת סודות, וחוק firewall שחוסם תעבורה. יכולת לעזור בפגישה הזו. ביום הראשון בענן חדש מריצים את פקודת ה-"whoami" שלו, מוצאים את ה-account, ה-subscription או ה-project שלך, ואז קוראים איך עובדות בו הרשת וההרשאות. התחנות הבאות הטובות ביותר הן <a href="#/lesson/net-vpc">השיעור על VPC</a> ו-<a href="#/lesson/cloud-iam-security">IAM בענן</a>.</p>`
       }
     }
   ],
@@ -539,11 +607,17 @@ window.INFRA.lessons.push({
   order: 4,
   icon: "🗄️",
   level: 2,
-  minutes: 9,
+  minutes: 11,
   title: { en: "Cloud Storage: Object, Block, File", he: "אחסון בענן: Object, Block, File" },
   tldr: {
     en: "Object storage is an infinite key→blob warehouse over HTTP, block storage is a virtual hard drive for one VM, file storage is a shared network folder — pick by access pattern, then tier by temperature.",
     he: "Object storage זה מחסן אינסופי של key←blob מעל HTTP, block storage זה דיסק וירטואלי ל-VM אחד, file storage זו תיקייה משותפת ברשת — בוחרים לפי דפוס הגישה, ואז מחלקים ל-tiers לפי \"טמפרטורה\"."
+  },
+  intro: {
+    en: `<p>A teammate opens a pull request with a clever idea. The database disk is getting expensive, and S3 costs about a third as much per gigabyte, so why not mount a bucket and keep the PostgreSQL files there?</p>
+<p>The price is right and the idea is still wrong, and explaining why is a good way to understand cloud storage. In this lesson we'll meet the three kinds of storage, see what "11 nines" does and doesn't promise, and learn how to pay less for old data. At the end we'll come back to the pull request with a better way to save money.</p>`,
+    he: `<p>חבר צוות פותח pull request עם רעיון מתוחכם. הדיסק של ה-database מתייקר, ו-S3 עולה בערך שליש לכל GB, אז למה לא לעשות mount ל-bucket ולשמור שם את הקבצים של PostgreSQL?</p>
+<p>המחיר נכון, והרעיון עדיין שגוי, וההסבר למה הוא דרך טובה להבין אחסון בענן. בשיעור הזה נכיר את שלושת סוגי האחסון, נראה מה "11 תשיעיות" מבטיחות ומה לא, ונלמד לשלם פחות על data ישן. בסוף נחזור ל-pull request עם דרך טובה יותר לחסוך.</p>`
   },
   analogy: {
     en: "Object storage is a giant coat check: you hand over a whole coat, get a ticket (the key), and get the whole coat back — you can't swap one button. Block storage is your own desk drawer: fast, you can rearrange any item, but it's attached to your desk only. File storage is the office shared cabinet: everyone can open the same folders at once, but you queue at it on busy days.",
@@ -551,9 +625,11 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Three kinds of storage", he: "שלושה סוגי אחסון" },
+      h: { en: "Three ways to keep a byte", he: "שלוש דרכים לשמור בייט" },
       body: {
-        en: `<table>
+        en: `<p>Clouds offer three kinds of storage, and they differ in how you talk to them. <strong>Object</strong> storage is a service you call over HTTP: give me the thing under this key. <strong>Block</strong> storage is a raw disk attached to a machine, and you put a filesystem on it. <strong>File</strong> storage is a shared folder that many machines mount.</p>
+<p>Everything else in the table follows from that one difference:</p>
+<table>
 <tr><th></th><th>Object</th><th>Block</th><th>File</th></tr>
 <tr><td>AWS / Azure / GCP</td><td>S3 / Blob / GCS</td><td>EBS / Managed Disks / Persistent Disk</td><td>EFS / Azure Files / Filestore</td></tr>
 <tr><td>Interface</td><td>HTTP API (PUT/GET key)</td><td>Raw disk, you put a filesystem on it</td><td>NFS / SMB mount</td></tr>
@@ -563,8 +639,11 @@ window.INFRA.lessons.push({
 <tr><td>Price (approx, per GB-month)</td><td>~$0.023</td><td>~$0.08 (gp3)</td><td>~$0.30 (EFS standard)</td></tr>
 <tr><td>Use for</td><td>Backups, media, data lakes, static sites, logs</td><td>DB data dirs, boot disks</td><td>Shared content, legacy apps, ML datasets</td></tr>
 </table>
-<p>Objects are <strong>immutable</strong>: to change one byte you rewrite the whole object. That's why you can't run Postgres on S3 — but you can store 50 PB of logs on it.</p>`,
-        he: `<table>
+<p>The price row is what tempted our teammate. The reason it can't work is that objects are <strong>immutable</strong>. To change one byte, you rewrite the whole object. A database changes small pieces of its files all day long and expects each change to take about a millisecond, so Postgres can't run on S3. For 50 PB of logs, which are written once and rarely read, S3 is exactly right.</p>
+<p>Before we trust it with those logs, let's see how safe they are there.</p>`,
+        he: `<p>בענן יש שלושה סוגי אחסון, והם נבדלים בדרך שבה מדברים איתם. <strong>Object</strong> storage הוא שירות שקוראים לו ב-HTTP: תן לי את מה ששמור תחת ה-key הזה. <strong>Block</strong> storage הוא דיסק גולמי שמחובר למכונה, ושמים עליו filesystem. <strong>File</strong> storage הוא תיקייה משותפת שהרבה מכונות עושות לה mount.</p>
+<p>כל שאר הטבלה נובע מההבדל הזה:</p>
+<table>
 <tr><th></th><th>Object</th><th>Block</th><th>File</th></tr>
 <tr><td>AWS / Azure / GCP</td><td>S3 / Blob / GCS</td><td>EBS / Managed Disks / Persistent Disk</td><td>EFS / Azure Files / Filestore</td></tr>
 <tr><td>ממשק</td><td>HTTP API (PUT/GET לפי key)</td><td>דיסק גולמי, שמים עליו filesystem</td><td>mount של NFS / SMB</td></tr>
@@ -574,26 +653,31 @@ window.INFRA.lessons.push({
 <tr><td>מחיר (בערך, ל-GB לחודש)</td><td>~$0.023</td><td>~$0.08 (gp3)</td><td>~$0.30 (EFS standard)</td></tr>
 <tr><td>משמש ל</td><td>Backups, מדיה, data lakes, אתרים סטטיים, לוגים</td><td>תיקיית data של DB, דיסקי boot</td><td>תוכן משותף, אפליקציות legacy, datasets ל-ML</td></tr>
 </table>
-<p>Objects הם <strong>immutable</strong>: כדי לשנות בייט אחד כותבים מחדש את כל האובייקט. בגלל זה אי אפשר להריץ Postgres על S3 — אבל אפשר לשמור עליו 50 PB של לוגים.</p>`
+<p>שורת המחיר היא זו שפיתתה את חבר הצוות. הרעיון לא עובד כי objects הם <strong>immutable</strong>: כדי לשנות בייט אחד כותבים מחדש את כל האובייקט. database משנה חתיכות קטנות מהקבצים שלו כל היום, ומצפה שכל שינוי ייקח בערך מילישנייה, ולכן אי אפשר להריץ Postgres על S3. ל-50 PB של לוגים, שנכתבים פעם אחת וכמעט לא נקראים, S3 הוא בדיוק הדבר הנכון.</p>
+<p>לפני שמפקידים שם את הלוגים, כדאי לבדוק כמה הם בטוחים.</p>`
       }
     },
     {
-      h: { en: "Durability vs availability (the 11 nines)", he: "Durability מול Availability (11 התשיעיות)" },
+      h: { en: "What do 11 nines promise?", he: "מה 11 תשיעיות מבטיחות?" },
       body: {
-        en: `<p><strong>Durability</strong> = probability your data is not lost. S3 Standard is designed for <strong>99.999999999%</strong> (11 nines): store 10 million objects and expect to lose one every ~10,000 years. It achieves this by storing copies across ≥3 AZs and constantly checksumming/repairing.</p>
-<p><strong>Availability</strong> = probability you can read it <em>right now</em>. S3 Standard is designed for 99.99% (~52 min/year of possible errors), with an SLA of 99.9%. S3 One Zone-IA lives in a single AZ — same 11 nines on paper, but an AZ disaster can destroy it.</p>
-<p>Block storage is very different: EBS gp3 durability is ~99.8-99.9% per year (annual failure rate 0.1-0.2%), io2 is 99.999%. That's why <strong>you snapshot EBS volumes</strong> — snapshots are stored in S3.</p>
-<blockquote>⚠️ Production tip: 11 nines of durability does NOT protect you from <code>aws s3 rm --recursive</code>. The cloud faithfully, durably stores your mistakes. Enable <strong>versioning</strong>, MFA delete or Object Lock for anything you can't afford to lose.</blockquote>`,
-        he: `<p><strong>Durability</strong> = ההסתברות שה-data לא יאבד. S3 Standard מתוכנן ל-<strong>99.999999999%</strong> (11 תשיעיות): שומרים 10 מיליון אובייקטים ומצפים לאבד אחד כל ~10,000 שנה. זה מושג ע"י שמירת עותקים על ≥3 AZs ובדיקת checksum ותיקון כל הזמן.</p>
-<p><strong>Availability</strong> = ההסתברות שאפשר לקרוא אותו <em>עכשיו</em>. S3 Standard מתוכנן ל-99.99% (~52 דקות בשנה של שגיאות אפשריות), עם SLA של 99.9%. S3 One Zone-IA חי ב-AZ אחד — אותן 11 תשיעיות על הנייר, אבל אסון ב-AZ יכול למחוק אותו.</p>
-<p>Block storage שונה מאוד: ה-durability של EBS gp3 הוא ~99.8-99.9% בשנה (שיעור כשל שנתי 0.1-0.2%), ו-io2 הוא 99.999%. בגלל זה <strong>עושים snapshots ל-EBS</strong> — ה-snapshots נשמרים ב-S3.</p>
-<blockquote>⚠️ Production tip: 11 תשיעיות של durability לא מגינות עליך מ-<code>aws s3 rm --recursive</code>. הענן שומר בנאמנות ובעמידות גם את הטעויות שלך. תפעיל <strong>versioning</strong>, MFA delete או Object Lock לכל מה שאסור לאבד.</blockquote>`
+        en: `<p>Two words sound alike and answer different questions. <strong>Durability</strong> asks whether your data still exists. <strong>Availability</strong> asks whether you can read it <em>right now</em>.</p>
+<p>S3 Standard is designed for <strong>99.999999999%</strong> durability, the famous 11 nines. In practice: store 10 million objects, and expect to lose one every ~10,000 years. It gets there by keeping copies in ≥3 AZs and constantly checking checksums and repairing.</p>
+<p>Its availability is designed for 99.99%, which allows about 52 minutes of errors a year, and the SLA promises 99.9%. S3 One Zone-IA has the same 11 nines on paper, but it lives in a single AZ, so a disaster there can destroy the data.</p>
+<p>Disks play in another league. An EBS gp3 volume has a durability of about 99.8-99.9% a year, meaning that 0.1-0.2% of volumes fail annually. An io2 volume reaches 99.999%. With many disks, some will fail, and that's why <strong>you take snapshots of EBS volumes</strong>. The snapshots are stored in S3.</p>
+<blockquote>⚠️ Production tip: 11 nines don't protect you from <code>aws s3 rm --recursive</code>. The cloud keeps your mistakes just as faithfully as your data. Turn on <strong>versioning</strong>, MFA delete or Object Lock for anything you can't afford to lose.</blockquote>
+<p>The data is safe, then. The next question is how much you pay to keep it for years.</p>`,
+        he: `<p>שתי מילים נשמעות דומה ועונות על שאלות שונות. <strong>Durability</strong> שואלת אם ה-data עדיין קיים. <strong>Availability</strong> שואלת אם אפשר לקרוא אותו <em>עכשיו</em>.</p>
+<p>S3 Standard מתוכנן ל-durability של <strong>99.999999999%</strong>, אלה 11 התשיעיות המפורסמות. בפועל: אם שומרים 10 מיליון אובייקטים, מצפים לאבד אחד כל ~10,000 שנה. מגיעים לזה עם עותקים ב-≥3 AZs, ועם בדיקת checksum ותיקון כל הזמן.</p>
+<p>ה-availability שלו מתוכנן ל-99.99%, כלומר עד בערך 52 דקות של שגיאות בשנה, וה-SLA מבטיח 99.9%. ל-S3 One Zone-IA יש אותן 11 תשיעיות על הנייר, אבל הוא חי ב-AZ אחד, ואסון שם יכול למחוק את ה-data.</p>
+<p>דיסקים משחקים בליגה אחרת. ל-volume מסוג EBS gp3 יש durability של בערך 99.8-99.9% בשנה, כלומר 0.1-0.2% מה-volumes נכשלים בכל שנה. io2 מגיע ל-99.999%. כשיש הרבה דיסקים, חלקם ייכשלו, ולכן <strong>עושים snapshots ל-EBS volumes</strong>. ה-snapshots עצמם נשמרים ב-S3.</p>
+<blockquote>⚠️ Production tip: 11 תשיעיות לא מגינות עליך מ-<code>aws s3 rm --recursive</code>. הענן שומר על הטעויות שלך באותה נאמנות שבה הוא שומר על ה-data. הפעל <strong>versioning</strong>, MFA delete או Object Lock לכל מה שאסור לאבד.</blockquote>
+<p>אז ה-data בטוח. השאלה הבאה היא כמה משלמים כדי לשמור אותו שנים.</p>`
       }
     },
     {
-      h: { en: "Storage tiers and lifecycle policies", he: "Storage tiers ו-lifecycle policies" },
+      h: { en: "Paying less for cold data", he: "לשלם פחות על data קר" },
       body: {
-        en: `<p>Object storage is priced by "temperature". You pay less to store colder data, but more (and slower) to read it:</p>
+        en: `<p>Most data is read often in its first days and almost never after that. Object storage lets the price follow this pattern: the colder the class, the less you pay to keep the data, and the more you pay (in money or in waiting) to read it.</p>
 <table>
 <tr><th>S3 class</th><th>~$/GB-month</th><th>Retrieval</th></tr>
 <tr><td>Standard</td><td>0.023</td><td>instant, free</td></tr>
@@ -601,7 +685,9 @@ window.INFRA.lessons.push({
 <tr><td>Glacier Instant Retrieval</td><td>0.004</td><td>instant, $0.03/GB</td></tr>
 <tr><td>Glacier Deep Archive (min 180 days)</td><td>0.00099</td><td>12-48 hours</td></tr>
 </table>
-<p>Azure: Hot / Cool / Cold / Archive. GCP: Standard / Nearline / Coldline / Archive. Automate moves with a lifecycle rule:</p>
+<p>Look at both ends. Deep Archive costs about a twentieth of Standard, but a read takes 12-48 hours, so it fits data you keep because you must. The minimums matter too: delete an object earlier, and you still pay for the full period.</p>
+<p>Other clouds have the same ladder with other names. Azure has Hot / Cool / Cold / Archive, and GCP has Standard / Nearline / Coldline / Archive.</p>
+<p>Nobody moves objects by hand. You write a lifecycle rule once, and the bucket follows it. This one lets logs cool down gradually:</p>
 <pre>{ "Rules": [{
   "ID": "logs-aging", "Status": "Enabled",
   "Filter": { "Prefix": "logs/" },
@@ -610,8 +696,9 @@ window.INFRA.lessons.push({
     { "Days": 90,  "StorageClass": "GLACIER_IR" },
     { "Days": 365, "StorageClass": "DEEP_ARCHIVE" } ],
   "Expiration": { "Days": 2555 } }] }</pre>
-<p>Not sure about access patterns? <strong>S3 Intelligent-Tiering</strong> moves objects automatically for a small monitoring fee.</p>`,
-        he: `<p>Object storage מתומחר לפי "טמפרטורה". משלמים פחות על אחסון data קר, אבל יותר (ולאט יותר) על קריאה שלו:</p>
+<p>After 30 days the logs move to Standard-IA, after 90 to Glacier Instant Retrieval, after a year to Deep Archive, and after 2,555 days (7 years) they are deleted. If you don't know how the data will be read, <strong>S3 Intelligent-Tiering</strong> moves objects for you, for a small monitoring fee.</p>
+<p>That takes care of files. A disk can't be put on ice while a database is using it, so there we save differently.</p>`,
+        he: `<p>את רוב ה-data קוראים הרבה בימים הראשונים, וכמעט אף פעם אחר כך. ב-object storage המחיר יכול לעקוב אחרי הדפוס הזה: ככל שה-class קר יותר, משלמים פחות על השמירה, ויותר (בכסף או בהמתנה) על הקריאה.</p>
 <table>
 <tr><th>S3 class</th><th>~$ ל-GB לחודש</th><th>שליפה</th></tr>
 <tr><td>Standard</td><td>0.023</td><td>מיידית, בחינם</td></tr>
@@ -619,7 +706,9 @@ window.INFRA.lessons.push({
 <tr><td>Glacier Instant Retrieval</td><td>0.004</td><td>מיידית, $0.03 ל-GB</td></tr>
 <tr><td>Glacier Deep Archive (מינימום 180 יום)</td><td>0.00099</td><td>12-48 שעות</td></tr>
 </table>
-<p>ב-Azure: Hot / Cool / Cold / Archive. ב-GCP: Standard / Nearline / Coldline / Archive. מעבירים אוטומטית עם lifecycle rule:</p>
+<p>הסתכל על שני הקצוות. Deep Archive עולה בערך חלק אחד מעשרים של Standard, אבל קריאה לוקחת 12-48 שעות, ולכן הוא מתאים ל-data ששומרים כי חייבים. גם המינימום חשוב: אם מוחקים אובייקט מוקדם יותר, משלמים בכל זאת על התקופה המלאה.</p>
+<p>בעננים האחרים יש אותו סולם בשמות אחרים. ב-Azure יש Hot / Cool / Cold / Archive, וב-GCP יש Standard / Nearline / Coldline / Archive.</p>
+<p>אף אחד לא מעביר אובייקטים ביד. כותבים lifecycle rule פעם אחת, וה-bucket פועל לפיו. הכלל הזה מקרר לוגים בהדרגה:</p>
 <pre>{ "Rules": [{
   "ID": "logs-aging", "Status": "Enabled",
   "Filter": { "Prefix": "logs/" },
@@ -628,18 +717,25 @@ window.INFRA.lessons.push({
     { "Days": 90,  "StorageClass": "GLACIER_IR" },
     { "Days": 365, "StorageClass": "DEEP_ARCHIVE" } ],
   "Expiration": { "Days": 2555 } }] }</pre>
-<p>לא בטוחים לגבי דפוס הגישה? <strong>S3 Intelligent-Tiering</strong> מזיז אובייקטים אוטומטית בתמורה לעמלת ניטור קטנה.</p>`
+<p>אחרי 30 יום הלוגים עוברים ל-Standard-IA, אחרי 90 ל-Glacier Instant Retrieval, אחרי שנה ל-Deep Archive, ואחרי 2,555 ימים (7 שנים) הם נמחקים. אם אתה לא יודע איך יקראו את ה-data, השירות <strong>S3 Intelligent-Tiering</strong> מזיז אובייקטים בשבילך תמורת עמלת ניטור קטנה.</p>
+<p>זה מטפל בקבצים. דיסק אי אפשר להקפיא בזמן ש-database עובד עליו, ולכן שם חוסכים אחרת.</p>`
       }
     },
     {
-      h: { en: "Block storage performance: IOPS and throughput", he: "ביצועי block storage: IOPS ו-throughput" },
+      h: { en: "The disk that is really a network", he: "הדיסק שהוא בעצם רשת" },
       body: {
-        en: `<p>Cloud disks are network-attached, and you buy performance explicitly. EBS <strong>gp3</strong>: baseline 3,000 IOPS and 125 MB/s regardless of size, provision up to 16,000 IOPS / 1,000 MB/s. <strong>io2</strong>: up to 64,000+ IOPS with sub-ms latency for heavy databases. The instance also has its own EBS bandwidth cap — a tiny instance can't drive a huge disk.</p>
-<p>Also: block volumes are <strong>zonal</strong>. An EBS volume in <code>eu-central-1a</code> can't attach to a VM in <code>1b</code>. In Kubernetes, that's why a StatefulSet pod sometimes stays Pending after a node dies: its PersistentVolume is stuck in the other AZ. (Azure ZRS disks and GCP regional PDs replicate across zones to avoid this.)</p>
-<blockquote>💡 Real world: migrating from gp2 to gp3 is usually a free ~20% saving with equal or better performance — one of the easiest FinOps wins, done online with <code>aws ec2 modify-volume</code>.</blockquote>`,
-        he: `<p>דיסקים בענן מחוברים דרך הרשת, וקונים ביצועים במפורש. EBS <strong>gp3</strong>: בסיס של 3,000 IOPS ו-125 MB/s בלי קשר לגודל, ואפשר להקצות עד 16,000 IOPS / 1,000 MB/s. <strong>io2</strong>: עד 64,000+ IOPS עם latency מתחת ל-ms בשביל DBs כבדים. גם ל-instance יש תקרת EBS bandwidth משלו — instance קטנטן לא יכול להפעיל דיסק ענק.</p>
-<p>ועוד: block volumes הם <strong>zonal</strong>. EBS volume ב-<code>eu-central-1a</code> לא יכול להתחבר ל-VM ב-<code>1b</code>. ב-Kubernetes, בגלל זה pod של StatefulSet לפעמים נשאר Pending אחרי שה-node מת: ה-PersistentVolume שלו תקוע ב-AZ האחר. (דיסקים ZRS ב-Azure ו-regional PD ב-GCP משוכפלים בין zones כדי למנוע את זה.)</p>
-<blockquote>💡 Real world: מעבר מ-gp2 ל-gp3 הוא בדרך כלל חיסכון חינמי של ~20% עם ביצועים זהים או טובים יותר — אחד ה-FinOps wins הכי קלים, ונעשה online עם <code>aws ec2 modify-volume</code>.</blockquote>`
+        en: `<p>A cloud disk isn't inside your machine. It's attached over the network, and you buy its speed explicitly. Two numbers describe it: IOPS, how many operations a second, and throughput, how many megabytes a second.</p>
+<p>An EBS <strong>gp3</strong> volume starts with 3,000 IOPS and 125 MB/s at any size, and you can pay for more, up to 80,000 IOPS and 2,000 MiB/s. For heavy databases, <strong>io2</strong> goes up to 256,000 IOPS on Nitro-based instances, with sub-ms latency. Check the machine as well: every instance has its own cap on EBS bandwidth, so a tiny instance can't drive a huge disk.</p>
+<p>Block volumes are also <strong>zonal</strong>. A volume in <code>eu-central-1a</code> can't attach to a VM in <code>1b</code>. In Kubernetes this explains a well-known mystery: a node dies, and its StatefulSet pod stays Pending, because the PersistentVolume is stuck in the other AZ. Azure ZRS disks and GCP regional PDs copy the data across zones to avoid that.</p>
+<blockquote>💡 Real world: moving from gp2 to gp3 usually saves about 20% with the same performance or better. It's one of the easiest FinOps wins, and <code>aws ec2 modify-volume</code> does it online.</blockquote>
+<p>And this is the answer to the pull request. The database stays on block storage, where it can change a few bytes quickly. To cut the bill, move the volume to gp3, and send old backups and logs to S3 with a lifecycle rule.</p>
+<p>Choose by access pattern first and by price second. To see what IOPS and latency mean on a real disk, continue to <a href="#/lesson/storage-io">storage and I/O</a>. To see what else hides in the bill, go to <a href="#/lesson/cloud-finops">FinOps</a>.</p>`,
+        he: `<p>דיסק בענן לא נמצא בתוך המכונה שלך. הוא מחובר אליה דרך הרשת, ואת המהירות שלו קונים במפורש. שני מספרים מתארים אותה: IOPS, כמה פעולות בשנייה, ו-throughput, כמה מגה-בייטים בשנייה.</p>
+<p>EBS volume מסוג <strong>gp3</strong> מתחיל עם 3,000 IOPS ו-125 MB/s בכל גודל, ואפשר לשלם על יותר, עד 80,000 IOPS ו-2,000 MiB/s. ל-DBs כבדים, <strong>io2</strong> מגיע עד 256,000 IOPS ב-instances מבוססי Nitro, עם latency מתחת ל-ms. בדוק גם את המכונה: לכל instance יש תקרת EBS bandwidth משלו, ולכן instance קטנטן לא יכול לנצל דיסק ענק.</p>
+<p>block volumes הם גם <strong>zonal</strong>. volume ב-<code>eu-central-1a</code> לא יכול להתחבר ל-VM ב-<code>1b</code>. ב-Kubernetes זה מסביר תעלומה מוכרת: node מת, וה-pod של ה-StatefulSet שלו נשאר Pending, כי ה-PersistentVolume תקוע ב-AZ האחר. דיסקים מסוג ZRS ב-Azure ו-regional PD ב-GCP מעתיקים את ה-data בין zones כדי למנוע את זה.</p>
+<blockquote>💡 Real world: מעבר מ-gp2 ל-gp3 חוסך בדרך כלל כ-20%, עם אותם ביצועים או טובים יותר. זה אחד ה-FinOps wins הקלים ביותר, והפקודה <code>aws ec2 modify-volume</code> עושה את זה online.</blockquote>
+<p>וזו גם התשובה ל-pull request. ה-database נשאר על block storage, שם הוא יכול לשנות כמה בייטים במהירות. כדי להקטין את החשבון, מעבירים את ה-volume ל-gp3, ושולחים backups ולוגים ישנים ל-S3 עם lifecycle rule.</p>
+<p>בוחרים קודם לפי דפוס הגישה, ורק אחר כך לפי המחיר. כדי לראות מה IOPS ו-latency אומרים על דיסק אמיתי, המשך לשיעור על <a href="#/lesson/storage-io">אחסון ו-I/O</a>. מה עוד מסתתר בחשבון תגלה בשיעור על <a href="#/lesson/cloud-finops">FinOps</a>.</p>`
       }
     }
   ],
@@ -712,11 +808,17 @@ window.INFRA.lessons.push({
   order: 5,
   icon: "🏗️",
   level: 2,
-  minutes: 11,
+  minutes: 14,
   title: { en: "Infrastructure as Code & Terraform", he: "Infrastructure as Code ו-Terraform" },
   tldr: {
     en: "Describe infrastructure in versioned code, let a tool diff desired vs actual state, review the plan in a PR, then apply — no more snowflake servers clicked together in a console.",
     he: "מתארים תשתית בקוד עם version control, נותנים לכלי לעשות diff בין המצב הרצוי למצוי, עושים review ל-plan ב-PR, ואז apply — בלי שרתים-פתיתי-שלג שנבנו בקליקים בקונסול."
+  },
+  intro: {
+    en: `<p>You need a second copy of production, for a load test, by Thursday. The first one was built two years ago by an engineer who has since left, mostly by clicking in the AWS console. There's a wiki page. It has screenshots, and the console no longer looks like that.</p>
+<p>If the environment had been written as code, Thursday would be easy. In this lesson we'll describe infrastructure in Terraform, read a plan before it does damage, look after the state file that everything depends on, and deal with changes that people make behind Terraform's back, including the environment that was built by hand.</p>`,
+    he: `<p>אתה צריך עותק שני של הפרודקשן, בשביל load test, עד יום חמישי. את הראשון בנה לפני שנתיים מהנדס שכבר עזב, בעיקר בקליקים בקונסול של AWS. יש דף wiki. יש בו צילומי מסך, והקונסול כבר לא נראה ככה.</p>
+<p>אם הסביבה הייתה כתובה כקוד, יום חמישי היה קל. בשיעור הזה נתאר תשתית ב-Terraform, נקרא plan לפני שהוא גורם נזק, נשמור על קובץ ה-state שהכול תלוי בו, ונטפל בשינויים שאנשים עושים מאחורי הגב של Terraform, כולל הסביבה שנבנתה ביד.</p>`
   },
   analogy: {
     en: "Terraform is an architect's blueprint plus a very literal contractor. You draw the house (code). The contractor compares the blueprint to what's on the lot (state + real cloud), writes a work order ('add 1 window, demolish 1 garage') — that's the plan — and only builds after you sign it. If someone secretly adds a balcony (console click), the next survey flags it as drift.",
@@ -724,33 +826,36 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Why IaC", he: "למה IaC" },
+      h: { en: "Why not just click?", he: "למה לא פשוט ללחוץ?" },
       body: {
-        en: `<p>Clicking in a console is fine for learning and terrible for production. IaC gives you:</p>
+        en: `<p>Clicking in the console is a fine way to learn and a terrible way to run production, because a click leaves nothing behind. Infrastructure as Code (IaC) turns each decision into a line in a file, and four good things follow:</p>
 <ul>
-<li><strong>Reproducibility</strong>: spin up an identical staging env, or rebuild prod in a new region during DR.</li>
-<li><strong>Review</strong>: infra changes go through pull requests, with a diff anyone can read.</li>
-<li><strong>History &amp; blame</strong>: <code>git log</code> tells you who opened port 22 and why.</li>
-<li><strong>Drift detection</strong>: know when reality no longer matches the code.</li>
+<li><strong>Reproducibility</strong>: you can bring up an identical staging environment, or rebuild production in another region during DR.</li>
+<li><strong>Review</strong>: a change to the infrastructure goes through a pull request, with a diff anyone can read.</li>
+<li><strong>History and blame</strong>: <code>git log</code> tells you who opened port 22, and why.</li>
+<li><strong>Drift detection</strong>: you find out when reality no longer matches the code.</li>
 </ul>
-<p>Two styles: <strong>declarative</strong> (Terraform, CloudFormation, Bicep — describe the end state, tool figures out the steps) vs <strong>imperative</strong> (bash scripts with <code>aws</code> CLI — run steps in order, which breaks the second time you run it). Declarative tools are <em>idempotent</em>: apply twice, get the same result.</p>`,
-        he: `<p>קליקים בקונסול זה טוב ללמידה ונוראי לפרודקשן. IaC נותן:</p>
+<p>Why not a bash script, then? A script with the <code>aws</code> CLI is also code, but it's <strong>imperative</strong>: a list of steps. Run it twice, and the second run fails because everything already exists. Terraform, CloudFormation and Bicep are <strong>declarative</strong>. You describe the end state, and the tool works out the steps. That makes them <em>idempotent</em>: apply twice, and you get the same result.</p>
+<p>Let's see what a description of the end state looks like.</p>`,
+        he: `<p>קליקים בקונסול הם דרך טובה ללמוד ודרך נוראית לנהל פרודקשן, כי קליק לא משאיר אחריו כלום. Infrastructure as Code, בקיצור IaC, הופך כל החלטה לשורה בקובץ, ומזה יוצאים ארבעה דברים טובים:</p>
 <ul>
-<li><strong>שחזוריות</strong>: להרים סביבת staging זהה, או לבנות מחדש את הפרוד ב-region חדש בזמן DR.</li>
-<li><strong>Review</strong>: שינויי תשתית עוברים דרך pull requests, עם diff שכל אחד יכול לקרוא.</li>
-<li><strong>היסטוריה ו-blame</strong>: <code>git log</code> מספר מי פתח את פורט 22 ולמה.</li>
-<li><strong>זיהוי drift</strong>: לדעת מתי המציאות כבר לא תואמת את הקוד.</li>
+<li><strong>שחזוריות</strong>: אפשר להרים סביבת staging זהה, או לבנות מחדש את הפרודקשן ב-region אחר בזמן DR.</li>
+<li><strong>Review</strong>: שינוי בתשתית עובר דרך pull request, עם diff שכל אחד יכול לקרוא.</li>
+<li><strong>היסטוריה ו-blame</strong>: הפקודה <code>git log</code> מספרת מי פתח את פורט 22, ולמה.</li>
+<li><strong>זיהוי drift</strong>: מגלים מתי המציאות כבר לא תואמת את הקוד.</li>
 </ul>
-<p>שני סגנונות: <strong>declarative</strong> (Terraform, CloudFormation, Bicep — מתארים את מצב הסיום, והכלי מבין את הצעדים) מול <strong>imperative</strong> (סקריפטי bash עם <code>aws</code> CLI — מריצים צעדים לפי הסדר, ונשבר בפעם השנייה שמריצים). כלים declarative הם <em>idempotent</em>: עושים apply פעמיים, מקבלים אותה תוצאה.</p>`
+<p>אז למה לא סקריפט bash? סקריפט עם <code>aws</code> CLI הוא גם קוד, אבל הוא <strong>imperative</strong>: רשימה של צעדים. אם מריצים אותו פעמיים, הוא נשבר בפעם השנייה כי הכול כבר קיים. הכלים Terraform, CloudFormation ו-Bicep הם <strong>declarative</strong>. אתה מתאר את מצב הסיום, והכלי מוצא את הצעדים. לכן הם <em>idempotent</em>: עושים apply פעמיים ומקבלים אותה תוצאה.</p>
+<p>בוא נראה איך נראה תיאור של מצב סיום.</p>`
       }
     },
     {
-      h: { en: "Terraform core concepts", he: "המושגים המרכזיים ב-Terraform" },
+      h: { en: "A bucket, in code", he: "bucket, בקוד" },
       body: {
-        en: `<p><strong>Providers</strong> are plugins that talk to APIs (aws, azurerm, google, kubernetes, cloudflare, datadog…). <strong>Resources</strong> are things to create. <strong>Data sources</strong> read existing things. <strong>Variables/outputs</strong> parameterize and expose values.</p>
+        en: `<p>Four words cover most of Terraform. A <strong>provider</strong> is a plugin that talks to some API (aws, azurerm, google, kubernetes, cloudflare, datadog…). A <strong>resource</strong> is a thing you want to exist. A <strong>data source</strong> reads something that already exists. <strong>Variables and outputs</strong> carry values in and out.</p>
+<p>Here they are together, in a file that creates a bucket with versioning. While you read, look for the place where one resource mentions another:</p>
 <pre>terraform {
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~&gt; 5.0" }
+    aws = { source = "hashicorp/aws", version = "~&gt; 6.0" }
   }
 }
 provider "aws" { region = "eu-central-1" }
@@ -768,11 +873,14 @@ resource "aws_s3_bucket_versioning" "assets" {
 }
 
 output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
-<p>Terraform builds a <strong>dependency graph</strong> from references (<code>aws_s3_bucket.assets.id</code>) and creates things in parallel where it can. Workflow: <code>init</code> (download providers) → <code>plan</code> (show diff: <code>+</code> create, <code>~</code> update in-place, <code>-/+</code> replace, <code>-</code> destroy) → <code>apply</code>.</p>`,
-        he: `<p><strong>Providers</strong> הם plugins שמדברים עם APIs (aws, azurerm, google, kubernetes, cloudflare, datadog…). <strong>Resources</strong> הם דברים שיוצרים. <strong>Data sources</strong> קוראים דברים קיימים. <strong>Variables/outputs</strong> מאפשרים פרמטרים וחשיפת ערכים.</p>
+<p>The versioning block uses <code>aws_s3_bucket.assets.id</code>. From that reference Terraform learns that the bucket must be created first. It collects all such references into a <strong>dependency graph</strong>, and creates in parallel whatever doesn't depend on something else. You never write the order yourself.</p>
+<p>Working with it has three steps. <code>init</code> downloads the providers. <code>plan</code> shows what would change. <code>apply</code> does it. The plan is the step that saves you, and it speaks in symbols: <code>+</code> create, <code>~</code> update in place, <code>-/+</code> replace, <code>-</code> destroy.</p>
+<p>To calculate that difference, Terraform has to remember what it built last time. Where does it keep that?</p>`,
+        he: `<p>ארבע מילים מכסות את רוב Terraform. <strong>Provider</strong> הוא plugin שמדבר עם API מסוים (aws, azurerm, google, kubernetes, cloudflare, datadog…). <strong>Resource</strong> הוא דבר שאתה רוצה שיהיה קיים. <strong>Data source</strong> קורא משהו שכבר קיים. <strong>Variables ו-outputs</strong> מכניסים ומוציאים ערכים.</p>
+<p>הנה כולם ביחד, בקובץ שיוצר bucket עם versioning. תוך כדי קריאה, חפש את המקום שבו resource אחד מזכיר אחר:</p>
 <pre>terraform {
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~&gt; 5.0" }
+    aws = { source = "hashicorp/aws", version = "~&gt; 6.0" }
   }
 }
 provider "aws" { region = "eu-central-1" }
@@ -790,14 +898,16 @@ resource "aws_s3_bucket_versioning" "assets" {
 }
 
 output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
-<p>Terraform בונה <strong>גרף תלויות</strong> מתוך ההפניות (<code>aws_s3_bucket.assets.id</code>) ויוצר דברים במקביל כשאפשר. ה-workflow: <code>init</code> (הורדת providers) ← <code>plan</code> (מציג diff: <code>+</code> יצירה, <code>~</code> עדכון במקום, <code>-/+</code> החלפה, <code>-</code> מחיקה) ← <code>apply</code>.</p>`
+<p>הבלוק של ה-versioning משתמש ב-<code>aws_s3_bucket.assets.id</code>. מההפניה הזו Terraform לומד שצריך ליצור קודם את ה-bucket. הוא אוסף את כל ההפניות ל<strong>גרף תלויות</strong>, ויוצר במקביל כל מה שלא תלוי במשהו אחר. את הסדר אתה לא כותב אף פעם.</p>
+<p>העבודה מתחלקת לשלושה צעדים. <code>init</code> מוריד את ה-providers. <code>plan</code> מראה מה ישתנה. <code>apply</code> מבצע. ה-plan הוא הצעד שמציל אותך, והוא מדבר בסימנים: <code>+</code> יצירה, <code>~</code> עדכון במקום, <code>-/+</code> החלפה, <code>-</code> מחיקה.</p>
+<p>כדי לחשב את ההבדל הזה, Terraform חייב לזכור מה הוא בנה בפעם הקודמת. איפה הוא שומר את זה?</p>`
       }
     },
     {
-      h: { en: "State: the most important file you never edit", he: "State: הקובץ הכי חשוב שאף פעם לא עורכים" },
+      h: { en: "The file you never edit", he: "הקובץ שאף פעם לא עורכים" },
       body: {
-        en: `<p><code>terraform.tfstate</code> maps your code (<code>aws_s3_bucket.assets</code>) to real IDs (<code>acme-assets-prod</code>). Without it, Terraform doesn't know what it owns. It also contains <strong>secrets in plaintext</strong> (DB passwords, keys), so treat it like a secret.</p>
-<p>Never keep state on a laptop or in git. Use a <strong>remote backend with locking</strong> so two engineers can't apply at once and corrupt it:</p>
+        en: `<p>The memory is a file called <code>terraform.tfstate</code>. It connects a name in your code (<code>aws_s3_bucket.assets</code>) to a real thing in the cloud (<code>acme-assets-prod</code>). Without it, Terraform doesn't know what it owns. It also holds <strong>secrets in plaintext</strong>, such as database passwords and keys, so treat the whole file as a secret.</p>
+<p>This rules out a laptop and it rules out git. A team needs a <strong>remote backend with locking</strong>, so that two engineers can't apply at the same moment and corrupt the state:</p>
 <pre>terraform {
   backend "s3" {
     bucket       = "acme-tf-state"
@@ -807,10 +917,12 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
     use_lockfile = true   # S3-native locking (older setups: dynamodb_table)
   }
 }</pre>
-<p>Azure: <code>azurerm</code> backend (blob lease = lock). GCP: <code>gcs</code> backend. Or Terraform Cloud / Spacelift / env0. Split state per environment and per layer (network, data, apps) to keep the blast radius small and plans fast.</p>
-<blockquote>⚠️ Production tip: if a plan shows <code>-/+ destroy and then create replacement</code> on a database, STOP. Some attributes (engine, AZ, identifier) force replacement. Add <code>lifecycle { prevent_destroy = true }</code> to stateful resources.</blockquote>`,
-        he: `<p><code>terraform.tfstate</code> ממפה בין הקוד (<code>aws_s3_bucket.assets</code>) ל-IDs אמיתיים (<code>acme-assets-prod</code>). בלעדיו Terraform לא יודע מה שלו. הוא גם מכיל <strong>secrets בטקסט גלוי</strong> (סיסמאות DB, מפתחות), אז מתייחסים אליו כמו ל-secret.</p>
-<p>אף פעם לא שומרים state על לפטופ או ב-git. משתמשים ב-<strong>remote backend עם locking</strong> כדי ששני מהנדסים לא יעשו apply במקביל וישחיתו אותו:</p>
+<p>The state now lives in an encrypted bucket, and <code>use_lockfile</code> makes the second engineer wait for the first. On Azure the backend is <code>azurerm</code>, where a blob lease is the lock, and on GCP it's <code>gcs</code>. Services such as HCP Terraform (formerly Terraform Cloud), Spacelift and env0 manage the state for you.</p>
+<p>Look also at the <code>key</code>: this state holds only the production network. Split the state by environment and by layer (network, data, apps). Plans stay fast, and a mistake in one layer has a small blast radius.</p>
+<blockquote>⚠️ Production tip: if a plan shows <code>-/+ destroy and then create replacement</code> on a database, STOP. Some attributes (engine, AZ, identifier) force a replacement. Add <code>lifecycle { prevent_destroy = true }</code> to stateful resources.</blockquote>
+<p>So far everything has gone through the code. In real life, not everybody does.</p>`,
+        he: `<p>הזיכרון הוא קובץ בשם <code>terraform.tfstate</code>. הוא מחבר בין שם בקוד (<code>aws_s3_bucket.assets</code>) לבין דבר אמיתי בענן (<code>acme-assets-prod</code>). בלעדיו Terraform לא יודע מה שלו. יש בו גם <strong>secrets בטקסט גלוי</strong>, כמו סיסמאות DB ומפתחות, ולכן מתייחסים לכל הקובץ כמו ל-secret.</p>
+<p>זה פוסל לפטופ, וזה פוסל git. צוות צריך <strong>remote backend עם locking</strong>, כדי ששני מהנדסים לא יעשו apply באותו רגע וישחיתו את ה-state:</p>
 <pre>terraform {
   backend "s3" {
     bucket       = "acme-tf-state"
@@ -820,27 +932,30 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
     use_lockfile = true   # S3-native locking (older setups: dynamodb_table)
   }
 }</pre>
-<p>ב-Azure: backend של <code>azurerm</code> (blob lease = lock). ב-GCP: backend של <code>gcs</code>. או Terraform Cloud / Spacelift / env0. מפצלים state לפי סביבה ולפי שכבה (network, data, apps) כדי לשמור על blast radius קטן ו-plans מהירים.</p>
-<blockquote>⚠️ Production tip: אם ה-plan מראה <code>-/+ destroy and then create replacement</code> על database — עוצרים. יש attributes (engine, AZ, identifier) שמכריחים החלפה. תוסיף <code>lifecycle { prevent_destroy = true }</code> למשאבים stateful.</blockquote>`
+<p>ה-state יושב עכשיו ב-bucket מוצפן, ו-<code>use_lockfile</code> גורם למהנדס השני לחכות לראשון. ב-Azure ה-backend הוא <code>azurerm</code>, ושם blob lease הוא ה-lock, וב-GCP הוא <code>gcs</code>. שירותים כמו HCP Terraform (לשעבר Terraform Cloud), Spacelift ו-env0 מנהלים את ה-state בשבילך.</p>
+<p>הסתכל גם על ה-<code>key</code>: ה-state הזה מחזיק רק את הרשת של הפרודקשן. מפצלים את ה-state לפי סביבה ולפי שכבה (network, data, apps). כך ה-plans נשארים מהירים, ולטעות בשכבה אחת יש blast radius קטן.</p>
+<blockquote>⚠️ Production tip: אם ה-plan מראה <code>-/+ destroy and then create replacement</code> על database, עוצרים. יש attributes (engine, AZ, identifier) שמכריחים החלפה. הוסף <code>lifecycle { prevent_destroy = true }</code> למשאבים stateful.</blockquote>
+<p>עד עכשיו הכול עבר דרך הקוד. בחיים האמיתיים, לא כולם עוברים דרכו.</p>`
       }
     },
     {
-      h: { en: "Modules, drift, and import", he: "Modules, drift ו-import" },
+      h: { en: "Reuse, surprises and adoption", he: "שימוש חוזר, הפתעות ואימוץ" },
       body: {
-        en: `<p><strong>Modules</strong> are reusable functions for infra: a <code>vpc</code> module with inputs (CIDR, AZs) and outputs (subnet IDs). Pin versions: <code>source = "terraform-aws-modules/vpc/aws"</code>, <code>version = "5.8.1"</code>. Keep env differences in variables, not copy-pasted code.</p>
-<p><strong>Drift</strong> = someone changed the real resource outside Terraform (a hotfix in the console at 2 AM). <code>terraform plan</code> will show it and offer to revert it. Run a scheduled <code>plan -detailed-exitcode</code> in CI (exit code 2 = changes) to detect drift daily.</p>
-<p><strong>Import</strong> adopts existing resources: an <code>import { to = aws_s3_bucket.legacy  id = "old-bucket" }</code> block plus <code>terraform plan -generate-config-out=gen.tf</code> writes the code for you.</p>
-<p>The <code>count</code>/<code>for_each</code> gotcha: with <code>count</code>, removing item 0 from a list shifts every index and Terraform wants to recreate everything after it. Prefer <code>for_each</code> over a map.</p>`,
-        he: `<p><strong>Modules</strong> הם פונקציות לשימוש חוזר בתשתית: module של <code>vpc</code> עם inputs (CIDR, AZs) ו-outputs (subnet IDs). נועלים גרסאות: <code>source = "terraform-aws-modules/vpc/aws"</code>, <code>version = "5.8.1"</code>. ההבדלים בין סביבות נשארים במשתנים, לא בקוד מועתק.</p>
-<p><strong>Drift</strong> = מישהו שינה את המשאב האמיתי מחוץ ל-Terraform (hotfix בקונסול ב-2 בלילה). <code>terraform plan</code> יראה את זה ויציע להחזיר. מריצים <code>plan -detailed-exitcode</code> מתוזמן ב-CI (exit code 2 = יש שינויים) כדי לזהות drift כל יום.</p>
-<p><strong>Import</strong> מאמץ משאבים קיימים: בלוק <code>import { to = aws_s3_bucket.legacy  id = "old-bucket" }</code> ועוד <code>terraform plan -generate-config-out=gen.tf</code> כותב בשבילך את הקוד.</p>
-<p>המלכודת של <code>count</code>/<code>for_each</code>: עם <code>count</code>, הסרת פריט 0 מרשימה מזיזה את כל האינדקסים ו-Terraform ירצה ליצור מחדש את כל מה שאחריו. עדיף <code>for_each</code> על map.</p>`
+        en: `<p>Once one environment is in code, you'll want another without copying files. A <strong>module</strong> is a function for infrastructure: a <code>vpc</code> module takes inputs (CIDR, AZs) and returns outputs (subnet IDs). Pin its version, as in <code>source = "terraform-aws-modules/vpc/aws"</code> with <code>version = "5.8.1"</code>, and keep the differences between environments in variables.</p>
+<p>Then somebody fixes an incident in the console at 2 AM, and the code no longer tells the truth. This is <strong>drift</strong>. The next <code>terraform plan</code> shows it and offers to undo the change. To find out sooner, run <code>plan -detailed-exitcode</code> in CI every day. Exit code 2 means there are changes.</p>
+<p>And what about the things that were built by hand, long before the code? <strong>Import</strong> adopts them. Write a block such as <code>import { to = aws_s3_bucket.legacy  id = "old-bucket" }</code>, run <code>terraform plan -generate-config-out=gen.tf</code>, and Terraform writes the code for you.</p>
+<p>One trap waits in lists. With <code>count</code>, resources are numbered by position, so removing item 0 shifts all the others, and Terraform wants to recreate everything after it. Use <code>for_each</code> over a map, where each item has a name of its own.</p>`,
+        he: `<p>ברגע שסביבה אחת כתובה בקוד, תרצה עוד אחת בלי להעתיק קבצים. <strong>Module</strong> הוא פונקציה של תשתית: module של <code>vpc</code> מקבל inputs (CIDR, AZs) ומחזיר outputs (subnet IDs). נועלים את הגרסה שלו, למשל <code>source = "terraform-aws-modules/vpc/aws"</code> עם <code>version = "5.8.1"</code>, ושומרים את ההבדלים בין הסביבות במשתנים.</p>
+<p>ואז מישהו מתקן תקלה בקונסול ב-2 בלילה, והקוד כבר לא אומר אמת. זה <strong>drift</strong>. ה-<code>terraform plan</code> הבא יראה את זה ויציע לבטל את השינוי. כדי לגלות מוקדם יותר, מריצים <code>plan -detailed-exitcode</code> ב-CI כל יום. exit code 2 אומר שיש שינויים.</p>
+<p>ומה עם הדברים שנבנו ביד, הרבה לפני הקוד? <strong>Import</strong> מאמץ אותם. כותבים בלוק כמו <code>import { to = aws_s3_bucket.legacy  id = "old-bucket" }</code>, מריצים <code>terraform plan -generate-config-out=gen.tf</code>, ו-Terraform כותב את הקוד בשבילך.</p>
+<p>מלכודת אחת מחכה ברשימות. עם <code>count</code> המשאבים ממוספרים לפי מיקום, ולכן הסרה של פריט 0 מזיזה את כל האחרים, ו-Terraform רוצה ליצור מחדש את כל מה שאחריו. השתמש ב-<code>for_each</code> על map, שבו לכל פריט יש שם משלו.</p>`
       }
     },
     {
-      h: { en: "Alternatives: Pulumi, CDK, CloudFormation, Bicep", he: "אלטרנטיבות: Pulumi, CDK, CloudFormation, Bicep" },
+      h: { en: "Is Terraform the right tool for you?", he: "האם Terraform הוא הכלי בשבילך?" },
       body: {
-        en: `<table>
+        en: `<p>Terraform isn't the only option, and the alternatives differ mainly in two things: which language you write, and who keeps the state.</p>
+<table>
 <tr><th>Tool</th><th>Language</th><th>Clouds</th><th>State</th></tr>
 <tr><td>Terraform / OpenTofu</td><td>HCL</td><td>Any (3,000+ providers)</td><td>You manage (remote backend)</td></tr>
 <tr><td>Pulumi</td><td>TypeScript, Python, Go, C#</td><td>Any</td><td>Pulumi Cloud or self-managed</td></tr>
@@ -849,9 +964,13 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
 <tr><td>Bicep</td><td>Bicep DSL → ARM JSON</td><td>Azure only</td><td>Azure itself (no state file)</td></tr>
 <tr><td>Crossplane</td><td>Kubernetes CRDs</td><td>Any</td><td>The K8s API</td></tr>
 </table>
-<p>OpenTofu is the open-source fork of Terraform created after HashiCorp's 2023 license change (BSL); it's CLI-compatible. Pick by team skills and cloud footprint: multi-cloud or SaaS providers → Terraform/OpenTofu; Azure-only shop → Bicep is lovely; developers who hate HCL → Pulumi or CDK.</p>
-<blockquote>💡 Real world: whatever tool you pick, the real IaC maturity test is "can we lock the console to read-only in prod?" If people still need to click, your IaC isn't done.</blockquote>`,
-        he: `<table>
+<p>OpenTofu needs a word. It's the open-source fork of Terraform, created after HashiCorp changed the license to BSL in 2023, and its CLI is compatible.</p>
+<p>How do you choose? Several clouds or SaaS providers point to Terraform or OpenTofu. A team that works only on Azure will enjoy Bicep, which has no state file to look after. Developers who can't stand HCL will be happier with Pulumi or CDK.</p>
+<blockquote>💡 Real world: whatever you pick, the test of maturity is one question: "Can we lock the production console to read-only?" If people still need to click, your IaC isn't done.</blockquote>
+<p>Back to Thursday. The old environment was clicked together, so you start with <code>import</code>, and let Terraform generate the first version of the code. Clean it up, move the environment name into a variable, and the second copy is one <code>apply</code> away. The third one will be boring, which is the whole point.</p>
+<p>Remember the order: init, plan, <em>read the plan</em>, apply. The next step is to stop running it from your laptop, which is the subject of <a href="#/lesson/cloud-cicd">CI/CD pipelines</a>.</p>`,
+        he: `<p>Terraform הוא לא האפשרות היחידה, והחלופות נבדלות בעיקר בשני דברים: באיזו שפה כותבים, ומי שומר את ה-state.</p>
+<table>
 <tr><th>כלי</th><th>שפה</th><th>עננים</th><th>State</th></tr>
 <tr><td>Terraform / OpenTofu</td><td>HCL</td><td>כל ענן (3,000+ providers)</td><td>אתה מנהל (remote backend)</td></tr>
 <tr><td>Pulumi</td><td>TypeScript, Python, Go, C#</td><td>כל ענן</td><td>Pulumi Cloud או self-managed</td></tr>
@@ -860,8 +979,11 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
 <tr><td>Bicep</td><td>Bicep DSL → ARM JSON</td><td>רק Azure</td><td>Azure עצמו (אין קובץ state)</td></tr>
 <tr><td>Crossplane</td><td>Kubernetes CRDs</td><td>כל ענן</td><td>ה-API של K8s</td></tr>
 </table>
-<p>OpenTofu הוא ה-fork הקוד-פתוח של Terraform שנוצר אחרי שינוי הרישיון של HashiCorp ב-2023 (BSL); הוא תואם ב-CLI. בוחרים לפי הכישורים בצוות והענן: multi-cloud או SaaS providers ← Terraform/OpenTofu; חנות Azure-only ← Bicep מקסים; מפתחים ששונאים HCL ← Pulumi או CDK.</p>
-<blockquote>💡 Real world: לא משנה איזה כלי בחרת, מבחן הבגרות האמיתי של IaC הוא "אפשר לנעול את הקונסול ל-read-only בפרוד?" אם אנשים עדיין צריכים לקלוק, ה-IaC שלך לא גמור.</blockquote>`
+<p>OpenTofu צריך הסבר קצר. זה ה-fork בקוד פתוח של Terraform, שנוצר אחרי ש-HashiCorp שינו את הרישיון ל-BSL ב-2023, וה-CLI שלו תואם.</p>
+<p>איך בוחרים? כמה עננים או SaaS providers מובילים אל Terraform או OpenTofu. צוות שעובד רק על Azure ייהנה מ-Bicep, שאין בו קובץ state לשמור עליו. מפתחים שלא סובלים HCL יהיו מרוצים יותר מ-Pulumi או מ-CDK.</p>
+<blockquote>💡 Real world: לא משנה במה בחרת, מבחן הבגרות הוא שאלה אחת: "אפשר לנעול את הקונסול של הפרודקשן ל-read-only?" אם אנשים עדיין צריכים ללחוץ, ה-IaC שלך לא גמור.</blockquote>
+<p>חזרה ליום חמישי. הסביבה הישנה נבנתה בקליקים, ולכן מתחילים ב-<code>import</code>, ונותנים ל-Terraform לייצר את הגרסה הראשונה של הקוד. מנקים אותה, מעבירים את שם הסביבה למשתנה, והעותק השני נמצא במרחק <code>apply</code> אחד. העותק השלישי כבר יהיה משעמם, וזאת בדיוק המטרה.</p>
+<p>זכור את הסדר: init, plan, <em>לקרוא את ה-plan</em>, apply. הצעד הבא הוא להפסיק להריץ את זה מהלפטופ, ועל זה השיעור על <a href="#/lesson/cloud-cicd">CI/CD pipelines</a>.</p>`
       }
     }
   ],
@@ -891,7 +1013,7 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
   interview: [
     {
       q: { en: "What is Terraform state and why does it need locking?", he: "מה זה Terraform state ולמה הוא צריך locking?" },
-      a: { en: "State maps resources in code to real-world IDs and caches attributes, so Terraform can compute diffs and know what it owns. If two applies run concurrently, both read the same state, make changes, and the last write wins — losing track of resources or corrupting state. Locking (S3 lockfile, DynamoDB, blob lease, TF Cloud) serializes operations.", he: "ה-state ממפה בין משאבים בקוד ל-IDs אמיתיים ושומר attributes, כדי ש-Terraform יחשב diffs וידע מה שלו. אם שני applies רצים במקביל, שניהם קוראים את אותו state, משנים, והכתיבה האחרונה מנצחת — מאבדים מעקב אחרי משאבים או משחיתים את ה-state. Locking (S3 lockfile, DynamoDB, blob lease, TF Cloud) מסדר את הפעולות אחת אחרי השנייה." }
+      a: { en: "State maps resources in code to real-world IDs and caches attributes, so Terraform can compute diffs and know what it owns. If two applies run concurrently, both read the same state, make changes, and the last write wins — losing track of resources or corrupting state. Locking (S3 lockfile, DynamoDB, blob lease, HCP Terraform) serializes operations.", he: "ה-state ממפה בין משאבים בקוד ל-IDs אמיתיים ושומר attributes, כדי ש-Terraform יחשב diffs וידע מה שלו. אם שני applies רצים במקביל, שניהם קוראים את אותו state, משנים, והכתיבה האחרונה מנצחת — מאבדים מעקב אחרי משאבים או משחיתים את ה-state. Locking (S3 lockfile, DynamoDB, blob lease, HCP Terraform) מסדר את הפעולות אחת אחרי השנייה." }
     },
     {
       q: { en: "Someone changed a security group manually in prod. What happens on the next plan and what do you do?", he: "מישהו שינה security group ידנית בפרוד. מה קורה ב-plan הבא ומה עושים?" },
@@ -919,7 +1041,7 @@ output "bucket_arn" { value = aws_s3_bucket.assets.arn }</pre>
       options: [
         { en: "In the git repo next to the code", he: "ב-git repo ליד הקוד" },
         { en: "On the tech lead's laptop", he: "על הלפטופ של ה-tech lead" },
-        { en: "A remote encrypted backend with locking (S3/GCS/Blob/TF Cloud)", he: "Backend מרוחק ומוצפן עם locking (S3/GCS/Blob/TF Cloud)" },
+        { en: "A remote encrypted backend with locking (S3/GCS/Blob/HCP Terraform)", he: "Backend מרוחק ומוצפן עם locking (S3/GCS/Blob/HCP Terraform)" },
         { en: "In a Kubernetes ConfigMap", he: "ב-ConfigMap של Kubernetes" }
       ],
       answer: 2,
@@ -957,11 +1079,17 @@ window.INFRA.lessons.push({
   order: 6,
   icon: "🚀",
   level: 2,
-  minutes: 10,
+  minutes: 13,
   title: { en: "CI/CD Pipelines & GitOps", he: "CI/CD Pipelines ו-GitOps" },
   tldr: {
     en: "CI proves every commit works and builds one immutable artifact; CD promotes that same artifact through environments — automatically to prod (deployment) or with a button (delivery).",
     he: "CI מוכיח שכל commit עובד ובונה artifact אחד immutable; CD מקדם את אותו artifact בין סביבות — אוטומטית עד פרוד (deployment) או עם כפתור (delivery)."
+  },
+  intro: {
+    en: `<p>The release passed every test on staging. An hour later production is down with an error nobody has seen before. The team compares the two environments and finds the same commit, the same settings, and two different Docker images. The pipeline had built the image twice, and between the builds the base image got an update.</p>
+<p>Staging tested one thing and production ran another. A good pipeline makes that impossible. In this lesson we'll follow one commit from push to production, write a real pipeline in GitHub Actions, get rid of the cloud key stored in it, and finish with GitOps, where a deploy is a merge.</p>`,
+    he: `<p>ה-release עבר את כל הטסטים ב-staging. שעה אחר כך הפרודקשן למטה, עם שגיאה שאף אחד לא ראה. הצוות משווה בין שתי הסביבות ומוצא אותו commit, אותן הגדרות, ושני Docker images שונים. ה-pipeline בנה את ה-image פעמיים, ובין שתי הבניות ה-base image קיבל עדכון.</p>
+<p>ב-staging בדקו דבר אחד, ובפרודקשן רץ דבר אחר. pipeline טוב הופך את זה לבלתי אפשרי. בשיעור הזה נעקוב אחרי commit אחד מה-push ועד הפרודקשן, נכתוב pipeline אמיתי ב-GitHub Actions, ניפטר ממפתח הענן ששמור בו, ונסיים ב-GitOps, שבו deploy הוא merge.</p>`
   },
   analogy: {
     en: "A car factory. CI is the assembly line with quality checks at every station — a car with a faulty brake never leaves the line. The artifact is the finished car with a VIN. CD is the shipping process: the same car (same VIN!) goes to the test track (staging), then to the dealership (prod). You don't rebuild the car at each stop — you'd never know if the second one has the same brakes.",
@@ -969,39 +1097,40 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "CI vs Continuous Delivery vs Continuous Deployment", he: "CI מול Continuous Delivery מול Continuous Deployment" },
+      h: { en: "Three terms, one question", he: "שלושה מונחים, שאלה אחת" },
       body: {
-        en: `<ul>
-<li><strong>Continuous Integration</strong>: every push/PR triggers build + tests + lint + security scans. Merge to main often (at least daily). Goal: main is always green.</li>
-<li><strong>Continuous Delivery</strong>: every green main build produces a release-ready artifact and is deployed automatically to staging. Going to prod is a <em>business decision</em> — one click/approval.</li>
-<li><strong>Continuous Deployment</strong>: no human gate. Every green commit goes to prod automatically, protected by tests, canaries and automatic rollback.</li>
-</ul>
-<p>DORA metrics measure how good you are at this: <strong>deployment frequency</strong>, <strong>lead time for changes</strong>, <strong>change failure rate</strong>, and <strong>time to restore</strong>. Elite teams deploy on demand, multiple times a day, with lead time under a day — and counterintuitively, <em>fewer</em> failures, because small changes are easy to reason about and roll back.</p>`,
-        he: `<ul>
-<li><strong>Continuous Integration</strong>: כל push/PR מפעיל build + טסטים + lint + סריקות אבטחה. עושים merge ל-main לעתים קרובות (לפחות פעם ביום). המטרה: main תמיד ירוק.</li>
-<li><strong>Continuous Delivery</strong>: כל build ירוק של main מייצר artifact מוכן לשחרור ונפרס אוטומטית ל-staging. העלייה לפרוד היא <em>החלטה עסקית</em> — קליק/אישור אחד.</li>
-<li><strong>Continuous Deployment</strong>: אין שער אנושי. כל commit ירוק עולה לפרוד אוטומטית, מוגן ע"י טסטים, canaries ו-rollback אוטומטי.</li>
-</ul>
-<p>מדדי DORA מודדים כמה טוב אתה בזה: <strong>deployment frequency</strong>, <strong>lead time for changes</strong>, <strong>change failure rate</strong>, ו-<strong>time to restore</strong>. צוותי elite פורסים on demand, כמה פעמים ביום, עם lead time של פחות מיום — ובאופן מפתיע, עם <em>פחות</em> תקלות, כי שינויים קטנים קל להבין ולהחזיר.</p>`
+        en: `<p>CI and CD are often said in one breath, but they name three different habits. The question that separates them is how far a commit travels with no human involved.</p>
+<p><strong>Continuous Integration</strong> covers the first part. Every push or PR runs the build, tests, lint and security scans, and people merge to main often, at least daily. The goal is that main is always green.</p>
+<p><strong>Continuous Delivery</strong> goes further. Every green build of main becomes an artifact that is ready to release, and it's deployed to staging automatically. Going to production is a <em>business decision</em>: one click, one approval.</p>
+<p><strong>Continuous Deployment</strong> removes the click. Every green commit reaches production by itself, protected by tests, canaries and automatic rollback.</p>
+<p>How do you know whether you're good at this? The DORA metrics measure it: <strong>deployment frequency</strong>, <strong>lead time for changes</strong>, <strong>change failure rate</strong> and <strong>time to restore</strong>. Elite teams deploy several times a day, with a lead time under a day. They also have <em>fewer</em> failures, which surprises people until they think about it: a small change is easy to understand and easy to undo.</p>`,
+        he: `<p>אומרים CI ו-CD בנשימה אחת, אבל אלה שלושה הרגלים שונים. השאלה שמפרידה ביניהם היא כמה רחוק commit מגיע בלי שאדם מתערב.</p>
+<p><strong>Continuous Integration</strong> מכסה את החלק הראשון. כל push או PR מריץ build, טסטים, lint וסריקות אבטחה, ועושים merge ל-main לעתים קרובות, לפחות פעם ביום. המטרה היא ש-main תמיד יהיה ירוק.</p>
+<p><strong>Continuous Delivery</strong> הולך רחוק יותר. כל build ירוק של main הופך ל-artifact שמוכן לשחרור, ונפרס אוטומטית ל-staging. העלייה לפרודקשן היא <em>החלטה עסקית</em>: קליק אחד, אישור אחד.</p>
+<p><strong>Continuous Deployment</strong> מוותר על הקליק. כל commit ירוק מגיע לפרודקשן לבד, מוגן על ידי טסטים, canaries ו-rollback אוטומטי.</p>
+<p>איך יודעים אם אתה טוב בזה? מדדי DORA מודדים את זה: <strong>deployment frequency</strong>, <strong>lead time for changes</strong>, <strong>change failure rate</strong> ו-<strong>time to restore</strong>. צוותי elite פורסים כמה פעמים ביום (on demand), עם lead time של פחות מיום. יש להם גם <em>פחות</em> תקלות, וזה מפתיע עד שחושבים על זה: שינוי קטן קל להבין וקל לבטל.</p>`
       }
     },
     {
-      h: { en: "Pipeline stages and artifacts", he: "שלבי ה-pipeline ו-artifacts" },
+      h: { en: "One build travels the whole way", he: "build אחד עושה את כל הדרך" },
       body: {
-        en: `<p>A typical pipeline: <strong>checkout → install deps (cached) → lint/static analysis → unit tests → build → security scan (SAST, dependency CVEs, image scan) → push artifact → deploy to staging → integration/e2e tests → (approval) → deploy prod (canary → full) → smoke tests</strong>.</p>
-<p>The golden rule: <strong>build once, deploy many</strong>. The Docker image <code>registry/app:3f2a9c1</code> (tagged by git SHA, or better pinned by digest <code>@sha256:…</code>) is the artifact. Staging and prod run the <em>same bytes</em>; only config (env vars, secrets) differs. Never use <code>:latest</code> in prod — you can't tell what's running or roll back to it.</p>
-<p>Speed matters: a 40-minute pipeline means people batch changes and skip running it. Cache dependencies, run tests in parallel, and fail fast (lint before 20 minutes of e2e).</p>
-<blockquote>💡 Real world: Google, Amazon and Meta deploy thousands of times a day. Amazon reported a deploy every ~11.6 seconds back in 2011. The trick isn't heroic engineers — it's small changes + boring automation.</blockquote>`,
-        he: `<p>Pipeline טיפוסי: <strong>checkout ← התקנת dependencies (עם cache) ← lint/ניתוח סטטי ← unit tests ← build ← סריקת אבטחה (SAST, CVEs ב-dependencies, סריקת image) ← push ל-artifact ← deploy ל-staging ← טסטים integration/e2e ← (אישור) ← deploy לפרוד (canary ← מלא) ← smoke tests</strong>.</p>
-<p>כלל הזהב: <strong>build once, deploy many</strong>. ה-Docker image <code>registry/app:3f2a9c1</code> (מתויג לפי git SHA, או עדיף נעול לפי digest <code>@sha256:…</code>) הוא ה-artifact. Staging ופרוד מריצים <em>אותם בייטים</em>; רק ה-config (env vars, secrets) שונה. אף פעם לא <code>:latest</code> בפרוד — אי אפשר לדעת מה רץ או לחזור אליו.</p>
-<p>מהירות חשובה: pipeline של 40 דקות גורם לאנשים לאגד שינויים ולדלג עליו. עושים cache ל-dependencies, מריצים טסטים במקביל, ו-fail fast (lint לפני 20 דקות של e2e).</p>
-<blockquote>💡 Real world: גוגל, אמזון ומטא פורסים אלפי פעמים ביום. אמזון דיווחו על deploy כל ~11.6 שניות כבר ב-2011. הסוד הוא לא מהנדסים גיבורים — אלא שינויים קטנים + אוטומציה משעממת.</blockquote>`
+        en: `<p>A typical pipeline is a line of stations: <strong>checkout → install deps (cached) → lint/static analysis → unit tests → build → security scan (SAST, dependency CVEs, image scan) → push artifact → deploy to staging → integration/e2e tests → (approval) → deploy prod (canary → full) → smoke tests</strong>. Notice that "build" appears once.</p>
+<p>This is the rule that was broken in our opening: <strong>build once, deploy many</strong>. The artifact is a Docker image such as <code>registry/app:3f2a9c1</code>, tagged with the git SHA, or better, pinned by its digest <code>@sha256:…</code>. Staging and production run the <em>same bytes</em>, and only the configuration (environment variables, secrets) is different. For the same reason, never run <code>:latest</code> in production. You can't tell what is running, and you can't roll back to it.</p>
+<p>Speed matters as well. When a pipeline takes 40 minutes, people collect changes into big batches and look for ways around it. Cache the dependencies, run tests in parallel, and fail fast: lint should complain before 20 minutes of e2e tests, not after.</p>
+<blockquote>💡 Real world: Google, Amazon and Meta deploy thousands of times a day. Amazon reported a deploy every ~11.6 seconds back in 2011. They don't rely on heroic engineers. They rely on small changes and boring automation.</blockquote>
+<p>Let's turn those stations into a file.</p>`,
+        he: `<p>pipeline טיפוסי הוא שורה של תחנות: <strong>checkout ← התקנת dependencies (עם cache) ← lint וניתוח סטטי ← unit tests ← build ← סריקת אבטחה (SAST, CVEs ב-dependencies, סריקת image) ← push ל-artifact ← deploy ל-staging ← טסטים integration/e2e ← (אישור) ← deploy לפרודקשן (canary ← מלא) ← smoke tests</strong>. שים לב ש-build מופיע פעם אחת.</p>
+<p>זה הכלל שנשבר בפתיחה: <strong>build once, deploy many</strong>. ה-artifact הוא Docker image כמו <code>registry/app:3f2a9c1</code>, מתויג לפי git SHA, או עדיף, נעול לפי ה-digest שלו <code>@sha256:…</code>. ב-staging ובפרודקשן רצים <em>אותם בייטים</em>, ורק הקונפיגורציה (env vars, secrets, כלומר ה-config) שונה. מאותה סיבה אף פעם לא מריצים <code>:latest</code> בפרודקשן. אי אפשר לדעת מה רץ, ואי אפשר לחזור אליו ב-rollback.</p>
+<p>גם מהירות חשובה. כש-pipeline לוקח 40 דקות, אנשים אוספים שינויים לחבילות גדולות ומחפשים איך לעקוף אותו. עושים cache ל-dependencies, מריצים טסטים במקביל, ונכשלים מהר (fail fast): lint צריך להתלונן לפני 20 דקות של e2e, לא אחריהן.</p>
+<blockquote>💡 Real world: גוגל, אמזון ומטא פורסים אלפי פעמים ביום. אמזון דיווחו על deploy כל ~11.6 שניות כבר ב-2011. הם לא נשענים על מהנדסים גיבורים. הם נשענים על שינויים קטנים ועל אוטומציה משעממת.</blockquote>
+<p>בוא נהפוך את התחנות האלה לקובץ.</p>`
       }
     },
     {
-      h: { en: "A real GitHub Actions pipeline (with OIDC)", he: "Pipeline אמיתי ב-GitHub Actions (עם OIDC)" },
+      h: { en: "The same thing in GitHub Actions", he: "אותו דבר ב-GitHub Actions" },
       body: {
-        en: `<pre>name: ci-cd
+        en: `<p>This workflow has two jobs. <code>test</code> runs on every push and pull request. <code>deploy</code> waits for it and runs only on main. While you read, look for the place where AWS credentials are defined:</p>
+<pre>name: ci-cd
 on:
   push: { branches: [main] }
   pull_request:
@@ -1014,7 +1143,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run lint &amp;&amp; npm test
   deploy:
@@ -1032,8 +1161,10 @@ jobs:
       - run: |
           IMAGE=123456789012.dkr.ecr.eu-central-1.amazonaws.com/app:\${{ github.sha }}
           docker build -t $IMAGE . &amp;&amp; docker push $IMAGE</pre>
-<p>Notice: no <code>AWS_ACCESS_KEY_ID</code> anywhere. The job gets a short-lived token via OIDC (next section).</p>`,
-        he: `<pre>name: ci-cd
+<p>Did you find them? There's no <code>AWS_ACCESS_KEY_ID</code> anywhere. The job only names a role it wants to use, and has a permission called <code>id-token: write</code>. The rest is an exchange between GitHub and AWS, which we'll open up in a moment.</p>
+<p>Three more details are worth copying. <code>needs: test</code> means that nothing is deployed from a red build. <code>environment: production</code> attaches approvals and protection rules. And the image is tagged with <code>github.sha</code>, so every image leads back to exactly one commit.</p>`,
+        he: `<p>ב-workflow הזה יש שני jobs. <code>test</code> רץ על כל push ו-pull request. <code>deploy</code> מחכה לו ורץ רק על main. תוך כדי קריאה, חפש את המקום שבו מוגדרים ה-credentials של AWS:</p>
+<pre>name: ci-cd
 on:
   push: { branches: [main] }
   pull_request:
@@ -1046,7 +1177,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run lint &amp;&amp; npm test
   deploy:
@@ -1064,41 +1195,46 @@ jobs:
       - run: |
           IMAGE=123456789012.dkr.ecr.eu-central-1.amazonaws.com/app:\${{ github.sha }}
           docker build -t $IMAGE . &amp;&amp; docker push $IMAGE</pre>
-<p>שים לב: אין <code>AWS_ACCESS_KEY_ID</code> בשום מקום. ה-job מקבל token קצר-מועד דרך OIDC (בסעיף הבא).</p>`
+<p>מצאת? אין שום <code>AWS_ACCESS_KEY_ID</code>. ה-job רק מציין role שהוא רוצה להשתמש בו, ויש לו הרשאה בשם <code>id-token: write</code>. השאר הוא חילופי דברים בין GitHub ל-AWS דרך OIDC, ועוד רגע נפתח אותם.</p>
+<p>עוד שלושה פרטים ששווה להעתיק. <code>needs: test</code> אומר ששום דבר לא נפרס מ-build אדום. <code>environment: production</code> מצרף אישורים וכללי הגנה. וה-image מתויג עם <code>github.sha</code>, כך שכל image מוביל בחזרה ל-commit אחד בדיוק.</p>`
       }
     },
     {
-      h: { en: "Secrets in CI: OIDC instead of long-lived keys", he: "Secrets ב-CI: OIDC במקום מפתחות ארוכי-טווח" },
+      h: { en: "How does it log in without a key?", he: "איך הוא מתחבר בלי מפתח?" },
       body: {
-        en: `<p>The old way: create an IAM user, paste its access key into CI secrets, forget about it for 4 years. That key works from anywhere on the internet and is a top breach vector (the 2022 CircleCI incident forced customers to rotate every stored secret).</p>
-<p>The modern way: <strong>OIDC federation</strong>. GitHub/GitLab issues a signed JWT for each job saying "I am repo <code>acme/app</code>, branch <code>main</code>, environment <code>production</code>". The cloud trusts GitHub's OIDC issuer and exchanges the JWT for <strong>temporary credentials (~1 hour)</strong>. The IAM role's trust policy pins exactly which repo/branch may assume it:</p>
+        en: `<p>The old way was to create an IAM user, paste its access key into the CI secrets, and forget about it for 4 years. That key works from anywhere on the internet, which makes it a favourite of attackers. In the CircleCI incident of January 2023, customers had to rotate every secret they had stored there.</p>
+<p>The modern way is <strong>OIDC federation</strong>. For each job, GitHub or GitLab issues a signed JWT that says, "I am repo <code>acme/app</code>, branch <code>main</code>, environment <code>production</code>". The cloud trusts that issuer, checks the signature, and gives back <strong>temporary credentials (~1 hour)</strong>. What remains is to say who may use the role, and this is the job of its trust policy:</p>
 <pre>"Condition": {
   "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
   "StringLike":   { "token.actions.githubusercontent.com:sub": "repo:acme/app:environment:production" }
 }</pre>
-<p>Azure calls it Workload Identity Federation; GCP calls it Workload Identity Federation too. Same idea everywhere: <strong>nothing static to leak</strong>.</p>
-<blockquote>⚠️ Production tip: a trust policy with <code>repo:acme/*</code> lets ANY repo in the org (including an intern's fork-made test repo) deploy to prod. Pin the repo and the branch/environment.</blockquote>`,
-        he: `<p>הדרך הישנה: יוצרים IAM user, מדביקים את ה-access key שלו ב-secrets של ה-CI, ושוכחים ממנו ל-4 שנים. המפתח הזה עובד מכל מקום באינטרנט והוא אחד מוקטורי הפריצה המובילים (האירוע של CircleCI ב-2022 הכריח לקוחות לסובב כל secret שנשמר).</p>
-<p>הדרך המודרנית: <strong>OIDC federation</strong>. GitHub/GitLab מנפיקים JWT חתום לכל job שאומר "אני repo <code>acme/app</code>, branch <code>main</code>, environment <code>production</code>". הענן סומך על ה-OIDC issuer של GitHub ומחליף את ה-JWT ב-<strong>credentials זמניים (~שעה)</strong>. ה-trust policy של ה-IAM role נועל בדיוק איזה repo/branch רשאי להשתמש בו:</p>
+<p>Only a job from <code>acme/app</code> that runs in the <code>production</code> environment gets in. Before you copy the <code>sub</code> line, print the claims of your own token: in repositories that use GitHub's immutable subject claims, the owner and the repo also carry a numeric ID.</p>
+<p>Azure and GCP both call this Workload Identity Federation. The idea is the same in all of them: <strong>there is nothing static to leak</strong>.</p>
+<blockquote>⚠️ Production tip: a trust policy with <code>repo:acme/*</code> lets ANY repo in the organization deploy to production, including an intern's test repo. Pin the repo, and the branch or environment.</blockquote>`,
+        he: `<p>בדרך הישנה יצרו IAM user, הדביקו את ה-access key שלו ב-secrets של ה-CI, ושכחו ממנו ל-4 שנים. המפתח הזה עובד מכל מקום באינטרנט, ולכן תוקפים אוהבים אותו. באירוע של CircleCI בינואר 2023 הלקוחות נאלצו להחליף כל secret ששמרו שם.</p>
+<p>הדרך המודרנית היא <strong>OIDC federation</strong>. לכל job, המערכת של GitHub או GitLab מנפיקה JWT חתום שאומר: "אני repo <code>acme/app</code>, branch <code>main</code>, environment <code>production</code>". הענן סומך על ה-issuer הזה, בודק את החתימה, ומחזיר <strong>credentials זמניים (~שעה)</strong>. נשאר להגיד למי מותר להשתמש ב-IAM role, וזה התפקיד של ה-trust policy שלו:</p>
 <pre>"Condition": {
   "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
   "StringLike":   { "token.actions.githubusercontent.com:sub": "repo:acme/app:environment:production" }
 }</pre>
-<p>ב-Azure זה נקרא Workload Identity Federation; גם ב-GCP זה Workload Identity Federation. אותו רעיון בכל מקום: <strong>אין שום דבר סטטי שיכול לדלוף</strong>.</p>
-<blockquote>⚠️ Production tip: trust policy עם <code>repo:acme/*</code> מאפשר לכל repo בארגון (כולל repo טסטים של סטודנט) לפרוס לפרוד. נועלים את ה-repo ואת ה-branch/environment.</blockquote>`
+<p>רק job מ-<code>acme/app</code> שרץ ב-environment בשם <code>production</code> נכנס. לפני שאתה מעתיק את השורה של <code>sub</code>, הדפס את ה-claims של ה-token שלך: ב-repos שמשתמשים ב-immutable subject claims של GitHub, לבעלים ול-repo מצורף גם ID מספרי.</p>
+<p>גם ב-Azure וגם ב-GCP זה נקרא Workload Identity Federation. הרעיון זהה בכולם: <strong>אין שום דבר סטטי שיכול לדלוף</strong>.</p>
+<blockquote>⚠️ Production tip: trust policy עם <code>repo:acme/*</code> מאפשר לכל repo בארגון לפרוס לפרודקשן, כולל repo ניסיוני של סטודנט. נועלים את ה-repo, ואת ה-branch או ה-environment.</blockquote>`
       }
     },
     {
-      h: { en: "Environments, promotion and GitOps", he: "סביבות, promotion ו-GitOps" },
+      h: { en: "When a deploy is just a merge", he: "כש-deploy הוא פשוט merge" },
       body: {
-        en: `<p><strong>Promotion</strong> = moving the same artifact dev → staging → prod, with gates between them (tests pass, approval, change window, SLO healthy). GitHub "environments" give you required reviewers, wait timers and environment-scoped secrets.</p>
-<p><strong>GitOps</strong> flips deployment from push to pull: a git repo holds the desired state of the cluster (Helm values, manifests with image tags). An agent inside the cluster (<strong>Argo CD</strong> or <strong>Flux</strong>) continuously reconciles the cluster to match git. CI's last step is just a commit: "bump image tag to <code>3f2a9c1</code> in <code>envs/prod/values.yaml</code>".</p>
-<p>Benefits: git is the audit log, rollback is <code>git revert</code>, CI needs no cluster credentials, and manual <code>kubectl edit</code> drift gets auto-reverted.</p>
-<blockquote>💡 Real world: a common setup is two repos — <code>app</code> (code, CI builds image) and <code>platform-config</code> (GitOps, Argo CD watches it). A bot opens the tag-bump PR into the config repo; merging it is the deploy.</blockquote>`,
-        he: `<p><strong>Promotion</strong> = להעביר את אותו artifact מ-dev ל-staging לפרוד, עם gates ביניהם (טסטים עברו, אישור, חלון שינויים, SLO תקין). ה-"environments" של GitHub נותנים reviewers חובה, טיימרים, ו-secrets ברמת הסביבה.</p>
-<p><strong>GitOps</strong> הופך את ה-deploy מ-push ל-pull: repo ב-git מחזיק את המצב הרצוי של ה-cluster (Helm values, manifests עם image tags). Agent בתוך ה-cluster (<strong>Argo CD</strong> או <strong>Flux</strong>) מסנכרן כל הזמן את ה-cluster כדי שיתאים ל-git. השלב האחרון של ה-CI הוא רק commit: "להעלות את ה-image tag ל-<code>3f2a9c1</code> ב-<code>envs/prod/values.yaml</code>".</p>
-<p>יתרונות: git הוא ה-audit log, rollback זה <code>git revert</code>, ה-CI לא צריך credentials ל-cluster, ו-drift מ-<code>kubectl edit</code> ידני מתוקן אוטומטית.</p>
-<blockquote>💡 Real world: setup נפוץ הוא שני repos — <code>app</code> (קוד, ה-CI בונה image) ו-<code>platform-config</code> (GitOps, ש-Argo CD מאזין לו). בוט פותח PR של העלאת tag ל-repo הקונפיג; ה-merge שלו הוא ה-deploy.</blockquote>`
+        en: `<p>Moving the same artifact from dev to staging to production is called <strong>promotion</strong>. Between the stages stand gates: the tests passed, someone approved, the change window is open, the SLO is healthy. GitHub "environments" give you required reviewers, wait timers and secrets that belong to one environment.</p>
+<p>In the pipeline so far, CI pushes the change into the target. <strong>GitOps</strong> turns this around. A git repo holds the desired state of the cluster (Helm values, manifests with image tags), and an agent inside the cluster, <strong>Argo CD</strong> or <strong>Flux</strong>, keeps pulling the cluster toward what git says. The last step of CI is only a commit: "bump the image tag to <code>3f2a9c1</code> in <code>envs/prod/values.yaml</code>".</p>
+<p>You gain several things at once. Git is the audit log, rollback is <code>git revert</code>, CI needs no credentials for the cluster, and a manual <code>kubectl edit</code> is undone automatically.</p>
+<blockquote>💡 Real world: a common setup has two repos: <code>app</code> (the code, where CI builds the image) and <code>platform-config</code> (GitOps, watched by Argo CD). A bot opens a PR in the config repo that bumps the tag, and merging it is the deploy.</blockquote>
+<p>Return to the broken release. With one build per commit and one digest that moves between environments, "staging tested something else" can't happen. Keep two sentences from this lesson: build once and deploy many, and trust tokens instead of keys. From here, see GitOps in depth in <a href="#/lesson/k8s-helm-gitops">Helm and GitOps</a>, or learn what stands behind that role in <a href="#/lesson/cloud-iam-security">cloud IAM</a>.</p>`,
+        he: `<p>להעביר את אותו artifact מ-dev ל-staging ואז לפרודקשן נקרא <strong>promotion</strong>. בין השלבים עומדים gates: הטסטים עברו, מישהו אישר, חלון השינויים פתוח, ה-SLO תקין. ה-"environments" של GitHub נותנים reviewers חובה, טיימרים, ו-secrets ששייכים לסביבה אחת.</p>
+<p>ב-pipeline שראינו עד עכשיו, ה-CI דוחף (push) את השינוי אל היעד. <strong>GitOps</strong> הופך את הכיוון ל-pull. repo ב-git מחזיק את המצב הרצוי של ה-cluster (Helm values, manifests עם image tags), ו-agent בתוך ה-cluster, למשל <strong>Argo CD</strong> או <strong>Flux</strong>, מושך כל הזמן את ה-cluster אל מה שכתוב ב-git. הצעד האחרון של ה-CI הוא רק commit: "להעלות את ה-image tag ל-<code>3f2a9c1</code> בקובץ <code>envs/prod/values.yaml</code>".</p>
+<p>מרוויחים כמה דברים בבת אחת. git הוא ה-audit log, עושים rollback עם <code>git revert</code>, ה-CI לא צריך credentials ל-cluster, ו-drift שנוצר מ-<code>kubectl edit</code> ידני מתבטל אוטומטית.</p>
+<blockquote>💡 Real world: setup נפוץ הוא שני repos: <code>app</code> (הקוד, שם ה-CI בונה image) ו-<code>platform-config</code> (ה-GitOps, ש-Argo CD עוקב אחריו). בוט פותח PR ב-repo הקונפיגורציה שמעלה את ה-tag, וה-merge שלו הוא ה-deploy.</blockquote>
+<p>חזור ל-release השבור. עם build אחד לכל commit, ו-digest אחד שעובר בין הסביבות, "ב-staging בדקו משהו אחר" כבר לא יכול לקרות. קח מהשיעור שני משפטים: בונים פעם אחת ופורסים הרבה, וסומכים על tokens במקום על מפתחות. מכאן אפשר להעמיק ב-<a href="#/lesson/k8s-helm-gitops">Helm ו-GitOps</a>, או להבין מה עומד מאחורי ה-role הזה בשיעור על <a href="#/lesson/cloud-iam-security">IAM בענן</a>.</p>`
       }
     }
   ],
@@ -1189,11 +1325,17 @@ window.INFRA.lessons.push({
   order: 7,
   icon: "⚡",
   level: 2,
-  minutes: 9,
+  minutes: 12,
   title: { en: "Serverless: Lambda, Functions, Cloud Run", he: "Serverless: Lambda, Functions, Cloud Run" },
   tldr: {
     en: "Serverless = you ship code, the platform runs it per event, scales from zero to thousands in seconds, and bills per millisecond — great for spiky work, pricey for constant load, with cold starts as the tax.",
     he: "Serverless = שולחים קוד, הפלטפורמה מריצה אותו לכל event, עושה scale מאפס לאלפים בשניות, ומחייבת לפי מילי-שנייה — מעולה לעומס קופצני, יקר לעומס קבוע, ו-cold starts הם המס."
+  },
+  intro: {
+    en: `<p>Two teams moved to Lambda in the same quarter. The first runs an API that gets a million requests a month, and its bill dropped to about two dollars. The second runs an API with a hundred requests every second, and it now pays about five times what its old servers cost. Both teams followed the same advice: "go serverless, it's cheaper."</p>
+<p>In this lesson we'll see what serverless really gives you, why the first request is sometimes slow, and what a function must handle when events arrive twice. At the end we'll do the arithmetic for both teams, so that you can do it for yours before you move.</p>`,
+    he: `<p>שני צוותים עברו ל-Lambda באותו רבעון. לראשון יש API שמקבל מיליון בקשות בחודש, והחשבון שלו ירד לבערך שני דולרים. לשני יש API עם מאה בקשות בכל שנייה, והוא משלם עכשיו בערך פי חמישה ממה שעלו השרתים הישנים. שני הצוותים הלכו לפי אותה עצה: "עברו ל-serverless, זה יותר זול".</p>
+<p>בשיעור הזה נראה מה serverless באמת נותן, למה הבקשה הראשונה לפעמים איטית, ועם מה פונקציה צריכה להתמודד כש-events מגיעים פעמיים. בסוף נעשה את החשבון של שני הצוותים, כדי שתוכל לעשות אותו גם לצוות שלך לפני שעוברים.</p>`
   },
   analogy: {
     en: "Serverless is a taxi; a VM is owning a car. With a taxi you pay only for the ride, never for parking, and a hundred taxis can show up for a wedding. But if you drive 8 hours every day, a taxi gets expensive fast, and sometimes you wait a few minutes for one to arrive (cold start).",
@@ -1201,89 +1343,93 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What 'serverless' really means", he: "מה \"serverless\" אומר באמת" },
+      h: { en: "There are servers, just not yours", he: "יש שרתים, הם פשוט לא שלך" },
       body: {
-        en: `<p>There are servers — you just don't see, patch, or pay for idle ones. Characteristics: <strong>no capacity planning, scale to zero, pay per use, event-driven</strong>.</p>
+        en: `<p>The name is a small lie. There are servers, but you don't see them, you don't patch them, and you don't pay for them while they're idle. You hand over code, and the platform runs it when something happens. In short: <strong>no capacity planning, scale to zero, pay per use, event-driven</strong>.</p>
+<p>The three big platforms agree on that and differ in the details:</p>
 <table>
 <tr><th></th><th>AWS Lambda</th><th>Azure Functions</th><th>Google Cloud Run</th></tr>
 <tr><td>Unit</td><td>Function (zip or container image)</td><td>Function</td><td>Any container listening on $PORT</td></tr>
-<tr><td>Max duration</td><td>30 min</td><td>5-10 min (Consumption), unlimited on Premium</td><td>60 min per request (jobs: up to 7 days)</td></tr>
+<tr><td>Max duration</td><td>30 min</td><td>5-10 min (Consumption), unlimited on Flex Consumption and Premium</td><td>60 min per request (jobs: up to 7 days)</td></tr>
 <tr><td>Memory</td><td>128 MB - 10 GB (CPU scales with memory)</td><td>1.5 GB (Consumption) / up to 14 GB Premium</td><td>up to 32 GiB</td></tr>
 <tr><td>Concurrency per instance</td><td>1 request</td><td>Multiple</td><td>Up to 1000 (default 80)</td></tr>
 </table>
-<p>Lambda's "1 request per instance" model matters: 500 concurrent requests = 500 execution environments, and 500 DB connections. Cloud Run handles many requests per instance, much like a normal web server.</p>`,
-        he: `<p>יש שרתים — פשוט לא רואים אותם, לא עושים להם patch, ולא משלמים על זמן idle. המאפיינים: <strong>אין תכנון קיבולת, scale to zero, תשלום לפי שימוש, מונחה events</strong>.</p>
+<p>The last row matters more than it seems. A Lambda environment handles one request at a time, so 500 concurrent requests mean 500 execution environments, and 500 connections to your database if each one opens its own. A Cloud Run instance serves many requests together, much like an ordinary web server.</p>
+<p>Those environments have to come from somewhere, and creating one takes time.</p>`,
+        he: `<p>השם הוא שקר קטן. יש שרתים, אבל אתה לא רואה אותם, לא עושה להם patch ולא משלם עליהם כשהם idle. אתה מוסר קוד, והפלטפורמה מריצה אותו כשמשהו קורה. בקצרה: <strong>אין תכנון קיבולת, scale to zero, תשלום לפי שימוש, מונחה events</strong>.</p>
+<p>שלוש הפלטפורמות הגדולות מסכימות על זה ונבדלות בפרטים:</p>
 <table>
 <tr><th></th><th>AWS Lambda</th><th>Azure Functions</th><th>Google Cloud Run</th></tr>
 <tr><td>יחידה</td><td>פונקציה (zip או container image)</td><td>פונקציה</td><td>כל קונטיינר שמאזין ל-$PORT</td></tr>
-<tr><td>זמן ריצה מקסימלי</td><td>30 דקות</td><td>5-10 דקות (Consumption), ללא הגבלה ב-Premium</td><td>60 דקות לבקשה (jobs: עד 7 ימים)</td></tr>
+<tr><td>זמן ריצה מקסימלי</td><td>30 דקות</td><td>5-10 דקות (Consumption), ללא הגבלה ב-Flex Consumption וב-Premium</td><td>60 דקות לבקשה (jobs: עד 7 ימים)</td></tr>
 <tr><td>זיכרון</td><td>128 MB - 10 GB (ה-CPU גדל עם הזיכרון)</td><td>1.5 GB (Consumption) / עד 14 GB ב-Premium</td><td>עד 32 GiB</td></tr>
 <tr><td>Concurrency ל-instance</td><td>בקשה אחת</td><td>כמה</td><td>עד 1000 (ברירת מחדל 80)</td></tr>
 </table>
-<p>המודל של Lambda של "בקשה אחת ל-instance" חשוב: 500 בקשות במקביל = 500 execution environments, ו-500 חיבורי DB. Cloud Run מטפל בהרבה בקשות ל-instance, בדומה לשרת web רגיל.</p>`
+<p>השורה האחרונה חשובה יותר ממה שנראה. environment של Lambda מטפל בבקשה אחת בכל פעם, ולכן 500 בקשות במקביל הן 500 execution environments, וגם 500 חיבורי DB אם כל אחד פותח חיבור משלו. instance של Cloud Run משרת הרבה בקשות ביחד, בדומה לשרת web רגיל.</p>
+<p>ה-environments האלה צריכים להגיע מאיפשהו, ויצירה של אחד כזה לוקחת זמן.</p>`
       }
     },
     {
-      h: { en: "Cold starts", he: "Cold starts" },
+      h: { en: "Why is the first request slow?", he: "למה הבקשה הראשונה איטית?" },
       body: {
-        en: `<p>When no warm instance exists, the platform must: allocate a micro-VM (Firecracker for Lambda), download your code/image, start the runtime, run your init code (imports, DB clients, config). That's a <strong>cold start</strong>. Typical numbers: Node/Python/Go <strong>~100-400 ms</strong>; Java/.NET with heavy frameworks <strong>1-5+ s</strong>; inside a VPC used to be awful, now mostly fixed.</p>
-<p>Mitigations:</p>
-<ul>
-<li>Small deployment packages; lazy-load rarely used deps.</li>
-<li>Initialize clients <em>outside</em> the handler so warm invocations reuse them.</li>
-<li><strong>Provisioned concurrency</strong> (Lambda), Premium plan (Azure), <code>min-instances</code> (Cloud Run) — keep N instances warm. It works, but you're now paying for idle again.</li>
-<li>Lambda SnapStart for Java/Python/.NET: snapshots the initialized runtime.</li>
-</ul>
-<blockquote>💡 Real world: cold starts usually hit &lt;1% of requests in steady traffic. They hurt most on rarely called, latency-sensitive endpoints — exactly the ones where a user notices a 3-second login.</blockquote>`,
-        he: `<p>כשאין instance חם, הפלטפורמה צריכה: להקצות micro-VM (Firecracker ב-Lambda), להוריד את הקוד/image, להפעיל את ה-runtime, ולהריץ את קוד ה-init שלך (imports, DB clients, config). זה <strong>cold start</strong>. מספרים טיפוסיים: Node/Python/Go <strong>~100-400 ms</strong>; Java/.NET עם frameworks כבדים <strong>1-5+ שניות</strong>; בתוך VPC זה היה נוראי פעם, היום ברובו תוקן.</p>
-<p>איך מקטינים:</p>
-<ul>
-<li>חבילות deploy קטנות; lazy-load ל-dependencies שמשתמשים בהם לעתים רחוקות.</li>
-<li>לאתחל clients <em>מחוץ</em> ל-handler כדי שהפעלות חמות ישתמשו בהם מחדש.</li>
-<li><strong>Provisioned concurrency</strong> (Lambda), Premium plan (Azure), <code>min-instances</code> (Cloud Run) — מחזיקים N instances חמים. זה עובד, אבל שוב משלמים על idle.</li>
-<li>Lambda SnapStart ל-Java/Python/.NET: לוקח snapshot של ה-runtime אחרי אתחול.</li>
-</ul>
-<blockquote>💡 Real world: בתעבורה יציבה cold starts פוגעים בדרך כלל בפחות מ-1% מהבקשות. הם כואבים בעיקר ב-endpoints שנקראים לעתים רחוקות ורגישים ל-latency — בדיוק אלה שבהם המשתמש ישים לב ל-login של 3 שניות.</blockquote>`
+        en: `<p>When a request arrives and no warm environment is free, the platform builds one. It allocates a micro-VM (Firecracker, for Lambda), downloads your code or image, starts the runtime, and runs your init code: imports, database clients, config. Only then does it call your function. All this is a <strong>cold start</strong>.</p>
+<p>How long does it take? With Node, Python or Go, typically <strong>~100-400 ms</strong>. With Java or .NET and a heavy framework, <strong>1-5+ s</strong>. Putting the function inside a VPC used to make it far worse, but that's mostly fixed.</p>
+<p>Much of that time is yours to shorten. Keep the package small, and load rarely used dependencies only when they are needed. Create clients <em>outside</em> the handler, because code there runs once, and warm invocations reuse the result. For Java, Python and .NET, Lambda SnapStart starts from a snapshot of the initialized runtime.</p>
+<p>You can also pay to avoid the problem: <strong>provisioned concurrency</strong> in Lambda, the Premium plan in Azure and <code>min-instances</code> in Cloud Run all keep N instances warm. It works, but you're paying for idle again.</p>
+<blockquote>💡 Real world: with steady traffic, cold starts usually hit &lt;1% of requests. They hurt most on endpoints that are called rarely and need to be fast, exactly the ones where a user notices a 3-second login.</blockquote>
+<p>For work that no user is waiting for, a cold start hardly matters. That's where functions feel most at home.</p>`,
+        he: `<p>כשמגיעה בקשה ואין environment חם פנוי, הפלטפורמה בונה אחד. היא מקצה micro-VM (ב-Lambda זה Firecracker), מורידה את הקוד או את ה-image, מפעילה את ה-runtime, ומריצה את קוד ה-init שלך: imports, DB clients, config. רק אז היא קוראת לפונקציה. לכל זה קוראים <strong>cold start</strong>.</p>
+<p>כמה זמן זה לוקח? ב-Node, Python או Go בדרך כלל <strong>~100-400 ms</strong>. ב-Java או ב-.NET עם frameworks כבדים, <strong>1-5+ שניות</strong>. פעם פונקציה בתוך VPC הייתה איטית הרבה יותר, והיום זה ברובו תוקן.</p>
+<p>חלק גדול מהזמן הזה בידיים שלך. שמור על חבילה קטנה, ועשה lazy-load ל-dependencies שמשתמשים בהם לעתים רחוקות. צור clients <em>מחוץ</em> ל-handler, כי הקוד שם רץ פעם אחת, והפעלות חמות משתמשות בתוצאה שוב. ל-Java, Python ו-.NET יש Lambda SnapStart, שמתחיל מ-snapshot של runtime שכבר עבר אתחול.</p>
+<p>אפשר גם לשלם כדי להימנע מהבעיה: <strong>provisioned concurrency</strong> ב-Lambda, ה-Premium plan ב-Azure ו-<code>min-instances</code> ב-Cloud Run מחזיקים N instances חמים. זה עובד, אבל שוב משלמים על idle.</p>
+<blockquote>💡 Real world: בתעבורה יציבה cold starts פוגעים בדרך כלל בפחות מ-1% מהבקשות. הם כואבים בעיקר ב-endpoints שנקראים לעתים רחוקות וצריכים להיות מהירים, בדיוק אלה שבהם משתמש שם לב ל-login של 3 שניות.</blockquote>
+<p>בעבודה שאף משתמש לא מחכה לה, cold start כמעט לא משנה. שם הפונקציות מרגישות הכי בבית.</p>`
       }
     },
     {
-      h: { en: "Event triggers and patterns", he: "Event triggers ותבניות" },
+      h: { en: "Glue between services", he: "דבק בין שירותים" },
       body: {
-        en: `<p>Functions shine as glue between managed services:</p>
+        en: `<p>A function wakes up because something happened. The typical "somethings" are these:</p>
 <ul>
-<li><strong>HTTP</strong>: API Gateway / Function URL / Cloud Run URL.</li>
-<li><strong>Storage</strong>: object uploaded to S3 → generate thumbnail.</li>
-<li><strong>Queue/stream</strong>: SQS, Kinesis, Kafka, Pub/Sub, Service Bus → process batches.</li>
-<li><strong>Schedule</strong>: EventBridge Scheduler / Cloud Scheduler / timer trigger → nightly cleanup (serverless cron).</li>
-<li><strong>DB change streams</strong>: DynamoDB Streams, Cosmos DB change feed.</li>
+<li><strong>HTTP</strong>: a request through API Gateway, a Function URL or a Cloud Run URL.</li>
+<li><strong>Storage</strong>: an image is uploaded to S3, and the function creates a thumbnail.</li>
+<li><strong>Queue or stream</strong>: messages from SQS, Kinesis, Kafka, Pub/Sub or Service Bus arrive in batches.</li>
+<li><strong>Schedule</strong>: EventBridge Scheduler, Cloud Scheduler or a timer trigger starts a nightly cleanup, a cron without a server.</li>
+<li><strong>Database changes</strong>: DynamoDB Streams or the Cosmos DB change feed report every update.</li>
 </ul>
-<p>Event-driven means <strong>at-least-once delivery</strong> — your function will sometimes be invoked twice for the same event. Make handlers <strong>idempotent</strong> (dedupe by event ID, conditional writes) and configure a <strong>DLQ / on-failure destination</strong> so poison events don't retry forever.</p>
-<blockquote>⚠️ Production tip: never write a Lambda that's triggered by S3 uploads to bucket X and writes its output back to bucket X under the same prefix. Infinite recursion, infinite bill. (AWS now detects some loops, don't rely on it.)</blockquote>`,
-        he: `<p>פונקציות מצטיינות כדבק בין שירותים מנוהלים:</p>
+<p>There's a catch that isn't visible in a demo. Event delivery is <strong>at-least-once</strong>, so sooner or later the same event will reach your function twice. If the function charges a credit card, the customer is charged twice. Make the handler <strong>idempotent</strong>: remember event IDs you've already handled, or use conditional writes.</p>
+<p>Also decide what happens to an event that always fails. Without a <strong>DLQ or an on-failure destination</strong>, it may be retried again and again and then be lost.</p>
+<blockquote>⚠️ Production tip: never let a Lambda that is triggered by uploads to bucket X write its output back to bucket X under the same prefix. That's infinite recursion and an infinite bill. AWS now detects some of these loops, but don't rely on it.</blockquote>
+<p>And since we've mentioned the bill, it's time to open it.</p>`,
+        he: `<p>פונקציה מתעוררת כי משהו קרה. אלה ה"משהו" הנפוצים:</p>
 <ul>
-<li><strong>HTTP</strong>: API Gateway / Function URL / URL של Cloud Run.</li>
-<li><strong>Storage</strong>: קובץ עלה ל-S3 ← יוצרים thumbnail.</li>
-<li><strong>תור/stream</strong>: SQS, Kinesis, Kafka, Pub/Sub, Service Bus ← עיבוד batches.</li>
-<li><strong>Schedule</strong>: EventBridge Scheduler / Cloud Scheduler / timer trigger ← ניקוי לילי (cron serverless).</li>
-<li><strong>שינויים ב-DB</strong>: DynamoDB Streams, Cosmos DB change feed.</li>
+<li><strong>HTTP</strong>: בקשה דרך API Gateway, דרך Function URL או דרך URL של Cloud Run.</li>
+<li><strong>Storage</strong>: תמונה עלתה ל-S3, והפונקציה יוצרת thumbnail.</li>
+<li><strong>תור או stream</strong>: הודעות מ-SQS, Kinesis, Kafka, Pub/Sub או Service Bus מגיעות ב-batches.</li>
+<li><strong>Schedule</strong>: שירות כמו EventBridge Scheduler, Cloud Scheduler או timer trigger מפעיל ניקוי לילי, cron בלי שרת.</li>
+<li><strong>שינויים ב-DB</strong>: DynamoDB Streams או ה-change feed של Cosmos DB מדווחים על כל עדכון.</li>
 </ul>
-<p>Event-driven אומר <strong>at-least-once delivery</strong> — הפונקציה לפעמים תופעל פעמיים על אותו event. עושים handlers <strong>idempotent</strong> (dedupe לפי event ID, conditional writes) ומגדירים <strong>DLQ / on-failure destination</strong> כדי ש-events רעילים לא ינסו שוב לנצח.</p>
-<blockquote>⚠️ Production tip: אף פעם אל תכתוב Lambda שמופעלת מהעלאה ל-bucket X וכותבת את הפלט בחזרה ל-bucket X באותו prefix. רקורסיה אינסופית, חשבון אינסופי. (AWS מזהים היום חלק מהלולאות, אל תסמוך על זה.)</blockquote>`
+<p>יש כאן מלכודת שלא רואים בדמו. מסירת events (event-driven) היא <strong>at-least-once</strong>, ולכן במוקדם או במאוחר אותו event יגיע לפונקציה פעמיים. אם הפונקציה מחייבת כרטיס אשראי, הלקוח יחויב פעמיים. כתוב handlers שהם <strong>idempotent</strong>: זכור event IDs שכבר טיפלת בהם (dedupe), או השתמש ב-conditional writes.</p>
+<p>צריך גם להחליט מה קורה ל-event שתמיד נכשל. בלי <strong>DLQ או on-failure destination</strong>, הוא עלול לנסות שוב ושוב ואז ללכת לאיבוד.</p>
+<blockquote>⚠️ Production tip: אף פעם אל תיתן ל-Lambda שמופעלת מהעלאות ל-bucket X לכתוב את הפלט בחזרה ל-bucket X באותו prefix. זו רקורסיה אינסופית וחשבון אינסופי. AWS מזהים היום חלק מהלולאות האלה, אבל אל תסמוך על זה.</blockquote>
+<p>ואם כבר הזכרנו את החשבון, הגיע הזמן לפתוח אותו.</p>`
       }
     },
     {
-      h: { en: "When serverless is cheaper — and when it isn't", he: "מתי serverless זול יותר — ומתי לא" },
+      h: { en: "Two teams, two bills", he: "שני צוותים, שני חשבונות" },
       body: {
-        en: `<p>Lambda pricing (x86, us-east-1): <strong>$0.20 per 1M requests + ~$0.0000167 per GB-second</strong>, with a free tier of 1M requests and 400K GB-s/month.</p>
-<p>Example: an API getting <strong>1M requests/month</strong>, 200 ms each at 512 MB = 100,000 GB-s → ~$1.67 + $0.20 ≈ <strong>$2/month</strong>. A t3.small running 24/7 is ~$15. Serverless wins big.</p>
-<p>Now <strong>100 req/s sustained</strong> (~260M/month), same profile: 26M GB-s → ~$433 + $52 ≈ <strong>$485/month</strong> (plus API Gateway at ~$1/M = $260 more). Two c7g.large instances behind a LB handle that for ~$150. Constant load flips the math.</p>
-<p>Rule of thumb: serverless is cheaper when average utilization of the equivalent server would be below ~20-30%. Also count the hidden costs: API Gateway, NAT for VPC functions, CloudWatch Logs ingestion ($0.50/GB) — sometimes larger than compute.</p>
-<p>And remember the human side: no patching and no capacity planning are real savings in engineer time.</p>`,
-        he: `<p>תמחור Lambda (x86, us-east-1): <strong>$0.20 למיליון בקשות + ~$0.0000167 ל-GB-second</strong>, עם free tier של מיליון בקשות ו-400K GB-s בחודש.</p>
-<p>דוגמה: API שמקבל <strong>מיליון בקשות בחודש</strong>, 200 ms כל אחת ב-512 MB = 100,000 GB-s ← ~$1.67 + $0.20 ≈ <strong>$2 בחודש</strong>. t3.small שרץ 24/7 עולה ~$15. Serverless מנצח בגדול.</p>
-<p>עכשיו <strong>100 בקשות בשנייה קבוע</strong> (~260 מיליון בחודש), אותו פרופיל: 26M GB-s ← ~$433 + $52 ≈ <strong>$485 בחודש</strong> (ועוד API Gateway ב-~$1 למיליון = עוד $260). שני c7g.large מאחורי LB יטפלו בזה ב-~$150. עומס קבוע הופך את החשבון.</p>
-<p>כלל אצבע: serverless זול יותר כשה-utilization הממוצע של השרת המקביל היה מתחת ל-~20-30%. וגם סופרים עלויות נסתרות: API Gateway, NAT לפונקציות בתוך VPC, ingestion ל-CloudWatch Logs ($0.50 ל-GB) — לפעמים יותר מה-compute.</p>
-<p>ואל תשכח את הצד האנושי: בלי patching ובלי תכנון קיבולת זה חיסכון אמיתי בזמן מהנדסים.</p>`
+        en: `<p>Lambda (x86, us-east-1) charges <strong>$0.20 per 1M requests plus ~$0.0000167 per GB-second</strong>, which is memory multiplied by time. The free tier covers 1M requests and 400K GB-s a month, and we'll ignore it here.</p>
+<p><strong>The first team</strong> gets 1M requests/month, 200 ms each, with 512 MB. That's 100,000 GB-s, so $1.67 for compute and $0.20 for requests: about <strong>$2 a month</strong>. A t3.small running 24/7 costs about $15, and it would sit idle most of the time. Serverless wins big.</p>
+<p><strong>The second team</strong> has the same function at 100 req/s sustained, about 260M requests a month. That's 26M GB-s: ~$433 for compute and $52 for requests, about <strong>$485 a month</strong>. API Gateway, at ~$1 per million, adds another $260. Two c7g.large instances behind a load balancer (LB) handle the same traffic for about $150.</p>
+<p>Nothing changed except how busy the function is. That gives a rule of thumb: serverless is cheaper when an equivalent server would be used less than ~20-30% of the time on average. Count the hidden costs too: API Gateway, NAT for functions in a VPC, and CloudWatch Logs ingestion ($0.50/GB) are sometimes larger than the compute.</p>
+<p>On the other side of the scale, put the engineers' time. Not patching and not planning capacity is a real saving, and it may justify a somewhat higher bill.</p>
+<p>So the advice both teams followed was only half of a sentence. Spiky work goes to serverless, steady work goes to servers. To compare it with the other cloud models, see <a href="#/lesson/cloud-models">IaaS, PaaS and the rest</a>. To make events safe to process twice, continue to <a href="#/lesson/arch-queues">queues</a>.</p>`,
+        he: `<p>Lambda (x86, us-east-1) גובה <strong>$0.20 למיליון בקשות ועוד ~$0.0000167 ל-GB-second</strong>, כלומר זיכרון כפול זמן. ה-free tier מכסה מיליון בקשות ו-400K GB-s בחודש, וכאן נתעלם ממנו.</p>
+<p><strong>הצוות הראשון</strong> מקבל מיליון בקשות בחודש, 200 ms כל אחת, עם 512 MB. אלה 100,000 GB-s, כלומר $1.67 על compute ו-$0.20 על בקשות: בערך <strong>$2 בחודש</strong>. שרת t3.small שרץ 24/7 עולה בערך $15, ורוב הזמן הוא היה עומד בלי עבודה. Serverless מנצח בגדול.</p>
+<p><strong>לצוות השני</strong> יש אותה פונקציה עם 100 בקשות בשנייה באופן קבוע, בערך 260 מיליון בקשות בחודש. אלה 26M GB-s: בערך $433 על compute ו-$52 על בקשות, ביחד כ-<strong>$485 בחודש</strong>. שירות API Gateway, במחיר של ~$1 למיליון, מוסיף עוד $260. שני c7g.large מאחורי LB מטפלים באותה תעבורה בבערך $150.</p>
+<p>שום דבר לא השתנה חוץ מכמה הפונקציה עסוקה. מכאן כלל האצבע: serverless זול יותר כששרת מקביל היה מנוצל בממוצע פחות מ-~20-30% (ה-utilization שלו). סופרים גם את העלויות הנסתרות: API Gateway, תעבורת NAT של פונקציות בתוך VPC, ו-ingestion ל-CloudWatch Logs ($0.50 ל-GB) גדולים לפעמים מה-compute עצמו.</p>
+<p>בצד השני של המאזניים שים את הזמן של המהנדסים. בלי patching ובלי תכנון קיבולת זה חיסכון אמיתי, והוא יכול להצדיק חשבון קצת יותר גבוה.</p>
+<p>אז העצה ששני הצוותים שמעו הייתה רק חצי משפט. עבודה קופצנית הולכת ל-serverless, ועבודה יציבה הולכת לשרתים. כדי להשוות למודלי הענן האחרים, חזור ל-<a href="#/lesson/cloud-models">IaaS, PaaS והשאר</a>. כדי שיהיה בטוח לעבד event פעמיים, המשך לשיעור על <a href="#/lesson/arch-queues">תורים</a>.</p>`
       }
     }
   ],
@@ -1366,11 +1512,17 @@ window.INFRA.lessons.push({
   order: 8,
   icon: "🔐",
   level: 2,
-  minutes: 12,
+  minutes: 15,
   title: { en: "Cloud IAM & Security", he: "IAM ואבטחה בענן" },
   tldr: {
     en: "In the cloud, identity is the new perimeter: every API call is checked against policies (explicit deny wins, default is deny), so give workloads short-lived roles with least privilege, keep secrets in a vault, encrypt everything, and log every call.",
     he: "בענן, הזהות היא ה-perimeter החדש: כל קריאת API נבדקת מול policies (explicit deny מנצח, ברירת המחדל היא deny), אז נותנים ל-workloads roles קצרי-מועד עם least privilege, שומרים secrets בכספת, מצפינים הכל, ומתעדים כל קריאה."
+  },
+  intro: {
+    en: `<p>The task looks small. A service that runs in Kubernetes needs to save uploaded files to S3. Someone creates an access key and puts it in an environment variable. It answers AccessDenied, so someone else changes the policy to <code>s3:*</code> on <code>*</code>. Now it works, and the ticket is closed.</p>
+<p>In ten minutes, two people have created a permanent password to every file the company has, and they've put it in a place where it's easy to leak. In this lesson we'll do the same task properly. You'll learn to read a policy, to understand why AWS says no, to give a pod an identity with no key, and to leave a trail that an attacker can't erase.</p>`,
+    he: `<p>המשימה נראית קטנה. service שרץ ב-Kubernetes צריך לשמור קבצים שהועלו ב-S3. מישהו יוצר access key ושם אותו במשתנה סביבה. התשובה היא AccessDenied, אז מישהו אחר משנה את ה-policy ל-<code>s3:*</code> על <code>*</code>. עכשיו זה עובד, והטיקט נסגר.</p>
+<p>תוך עשר דקות שני אנשים יצרו סיסמה קבועה לכל קובץ שיש לחברה, ושמו אותה במקום שקל לה לדלוף ממנו. בשיעור הזה נעשה את אותה משימה כמו שצריך. תלמד לקרוא policy, להבין למה AWS אומרים לא, לתת ל-pod זהות בלי מפתח, ולהשאיר עקבות שתוקף לא יכול למחוק.</p>`
   },
   analogy: {
     en: "IAM is a hotel key-card system. Identities are guests and staff; policies are what each card opens. A role is the housekeeping card you check out at the start of a shift and return at the end — nobody takes it home. Least privilege: the pool guy's card doesn't open the safe. And CloudTrail is the log of every door swipe, which is how you find out who was in room 404 at 3 AM.",
@@ -1378,9 +1530,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Identities, roles and policies", he: "Identities, roles ו-policies" },
+      h: { en: "Who are you, and what may you do?", he: "מי אתה, ומה מותר לך?" },
       body: {
-        en: `<p><strong>Principals</strong> (who): human users, groups, and workload identities (roles, service accounts, managed identities). <strong>Policies</strong> (what): JSON documents of Effect / Action / Resource / Condition.</p>
+        en: `<p>Every call to a cloud API answers two questions. The <strong>principal</strong> is the "who": a person, a group, or a workload identity such as a role, a service account or a managed identity. The <strong>policy</strong> is the "what": a JSON document with an Effect, an Action, a Resource and sometimes a Condition.</p>
+<p>Here is the policy our service should have had. Read it as a sentence:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -1390,9 +1543,12 @@ window.INFRA.lessons.push({
     "Condition": { "Bool": { "aws:SecureTransport": "true" } }
   }]
 }</pre>
-<p>A <strong>role</strong> has no password or keys; you <em>assume</em> it and receive temporary credentials (STS, typically 1 hour). Humans should log in via SSO (IAM Identity Center, Entra ID, Google Workspace) and assume roles — <strong>no IAM users with access keys for people</strong>.</p>
-<p>Azure: Entra ID identities + RBAC role assignments at a scope (management group / subscription / resource group / resource). GCP: IAM bindings (member + role) on org / folder / project / resource.</p>`,
-        he: `<p><strong>Principals</strong> (מי): משתמשים אנושיים, קבוצות, וזהויות של workloads (roles, service accounts, managed identities). <strong>Policies</strong> (מה): מסמכי JSON של Effect / Action / Resource / Condition.</p>
+<p>"Allow reading and writing objects, only under <code>tenants/</code> in this one bucket, and only over TLS." Compare that with <code>s3:*</code> on <code>*</code>, which also means "delete every bucket".</p>
+<p>A policy is attached to somebody, and the best somebody is a <strong>role</strong>. A role has no password and no keys. You <em>assume</em> it, and STS gives you temporary credentials, typically for 1 hour. People should sign in with SSO (IAM Identity Center, Entra ID, Google Workspace) and assume roles as well, so there are <strong>no IAM users with access keys for people</strong>.</p>
+<p>The other clouds say it a bit differently. In Azure, an Entra ID identity gets an RBAC role assignment at some scope: management group, subscription, resource group or resource. In GCP, an IAM binding connects a member and a role on an org, folder, project or resource.</p>
+<p>A service usually has more than one policy that speaks about it. What if they disagree?</p>`,
+        he: `<p>כל קריאה ל-API של ענן עונה על שתי שאלות. ה-<strong>principal</strong> הוא ה"מי": אדם, קבוצה, או זהות של workload כמו role, service account או managed identity. ה-<strong>policy</strong> הוא ה"מה": מסמך JSON עם Effect, Action, Resource, ולפעמים Condition.</p>
+<p>הנה ה-policy שה-service שלנו היה צריך לקבל. קרא אותו כמו משפט:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -1402,47 +1558,52 @@ window.INFRA.lessons.push({
     "Condition": { "Bool": { "aws:SecureTransport": "true" } }
   }]
 }</pre>
-<p>ל-<strong>role</strong> אין סיסמה או מפתחות; עושים לו <em>assume</em> ומקבלים credentials זמניים (STS, בדרך כלל לשעה). בני אדם צריכים להתחבר דרך SSO (IAM Identity Center, Entra ID, Google Workspace) ולעשות assume ל-roles — <strong>בלי IAM users עם access keys לאנשים</strong>.</p>
-<p>ב-Azure: זהויות Entra ID + RBAC role assignments ב-scope (management group / subscription / resource group / resource). ב-GCP: IAM bindings (member + role) על org / folder / project / resource.</p>`
+<p>"מותר לקרוא ולכתוב אובייקטים, רק תחת <code>tenants/</code> ב-bucket הזה, ורק מעל TLS". השווה את זה ל-<code>s3:*</code> על <code>*</code>, שאומר גם "מותר למחוק כל bucket".</p>
+<p>policy מצורף למישהו, והמישהו הכי טוב הוא <strong>role</strong>. ל-role אין סיסמה ואין מפתחות. עושים לו <em>assume</em>, ו-STS נותן credentials זמניים, בדרך כלל לשעה. גם אנשים צריכים להיכנס עם SSO (IAM Identity Center, Entra ID, Google Workspace) ולעשות assume ל-roles, כך ש<strong>אין IAM users עם access keys לאנשים</strong>.</p>
+<p>בעננים האחרים אומרים את זה קצת אחרת. ב-Azure, זהות של Entra ID מקבלת RBAC role assignment ב-scope מסוים: management group, subscription, resource group או resource. ב-GCP, ה-IAM binding מחבר member ו-role על org, folder, project או resource.</p>
+<p>בדרך כלל יש יותר מ-policy אחד שמדבר על אותו service. מה קורה כשהם לא מסכימים?</p>`
       }
     },
     {
-      h: { en: "Policy evaluation: explicit deny wins", he: "הערכת policies: explicit deny מנצח" },
+      h: { en: "Why does AWS say no?", he: "למה AWS אומרים לא?" },
       body: {
-        en: `<p>AWS evaluation logic, simplified:</p>
+        en: `<p>AWS always answers by the same order, and it begins with "no". A little simplified:</p>
 <ol>
-<li>Start with <strong>implicit deny</strong> — everything is denied by default.</li>
-<li>Any <strong>explicit Deny</strong> in any applicable policy (SCP, permission boundary, identity policy, resource policy, session policy) → <strong>DENIED</strong>. Game over, no Allow can override it.</li>
-<li>Organization SCPs and permission boundaries act as <em>ceilings</em> — they must allow the action too.</li>
-<li>Then an <strong>explicit Allow</strong> from an identity or resource policy → allowed.</li>
-<li>Nothing matched → implicit deny.</li>
+<li>Everything is denied by default. This is the <strong>implicit deny</strong>.</li>
+<li>If any applicable policy (SCP, permission boundary, identity policy, resource policy, session policy) has an <strong>explicit Deny</strong>, the answer is <strong>DENIED</strong>. No Allow can override it.</li>
+<li>Organization SCPs and permission boundaries are <em>ceilings</em>. They give nothing, but the action has to be allowed by them too.</li>
+<li>Then an <strong>explicit Allow</strong> in an identity or resource policy is enough to let the request through.</li>
+<li>If nothing matched, we're back at the implicit deny.</li>
 </ol>
-<p>This is why guardrails use Deny: an SCP that says "Deny <code>*</code> outside eu-central-1 and il-central-1" or "Deny <code>cloudtrail:StopLogging</code>" can't be undone by an admin in a member account.</p>
-<p><strong>Least privilege</strong> in practice: start from AWS-managed read-only, generate tight policies from real usage (IAM Access Analyzer policy generation), avoid <code>"Action": "*"</code> and <code>"Resource": "*"</code>, and review unused permissions regularly.</p>
-<blockquote>💡 Real world: "AccessDenied" debugging tip — check in order: SCP, permission boundary, identity policy, resource policy (bucket/KMS key policy!), and session tags. The KMS key policy is the one everyone forgets.</blockquote>`,
-        he: `<p>הלוגיקה של AWS, בפשטות:</p>
+<p>The second step is what makes Deny so useful for guardrails. An SCP that says "Deny <code>*</code> outside eu-central-1 and il-central-1", or "Deny <code>cloudtrail:StopLogging</code>", can't be undone by an admin in a member account.</p>
+<p>For everything else, aim for <strong>least privilege</strong>. Start from a managed read-only policy, let IAM Access Analyzer generate a tight policy from what the service really did, avoid <code>"Action": "*"</code> and <code>"Resource": "*"</code>, and remove unused permissions regularly.</p>
+<blockquote>💡 Real world: when you get AccessDenied, check in this order: SCP, permission boundary, identity policy, resource policy (the bucket policy and the KMS key policy!), session tags. The KMS key policy is the one everyone forgets.</blockquote>
+<p>Had our team followed that list, they'd have found the one missing permission instead of opening everything. The key in the environment variable is still there, though.</p>`,
+        he: `<p>AWS תמיד עונים לפי אותו סדר, והוא מתחיל ב"לא". בפשטות:</p>
 <ol>
-<li>מתחילים ב-<strong>implicit deny</strong> — הכל אסור כברירת מחדל.</li>
-<li>כל <strong>Deny מפורש</strong> בכל policy רלוונטי (SCP, permission boundary, identity policy, resource policy, session policy) ← <strong>DENIED</strong>. נגמר המשחק, שום Allow לא יכול לעקוף.</li>
-<li>SCPs של ה-Organization ו-permission boundaries הם <em>תקרה</em> — גם הם צריכים לאפשר את הפעולה.</li>
-<li>ואז <strong>Allow מפורש</strong> מ-identity policy או resource policy ← מותר.</li>
-<li>שום דבר לא התאים ← implicit deny.</li>
+<li>הכול אסור כברירת מחדל. זה ה-<strong>implicit deny</strong>.</li>
+<li>אם יש <strong>Deny מפורש</strong> ב-policy רלוונטי כלשהו (SCP, permission boundary, identity policy, resource policy, session policy), התשובה היא <strong>DENIED</strong>. שום Allow לא יכול לעקוף אותו.</li>
+<li>ה-SCPs של ה-Organization וה-permission boundaries הם <em>תקרה</em>. הם לא נותנים כלום, אבל גם הם צריכים לאפשר את הפעולה.</li>
+<li>אחר כך <strong>Allow מפורש</strong> ב-identity policy או ב-resource policy מספיק כדי להעביר את הבקשה.</li>
+<li>אם שום דבר לא התאים, חזרנו ל-implicit deny.</li>
 </ol>
-<p>בגלל זה guardrails משתמשים ב-Deny: SCP שאומר "Deny <code>*</code> מחוץ ל-eu-central-1 ו-il-central-1" או "Deny <code>cloudtrail:StopLogging</code>" לא יכול להיעקף ע"י admin ב-account בן.</p>
-<p><strong>Least privilege</strong> בפועל: מתחילים מ-read-only מנוהל, מייצרים policies הדוקים משימוש אמיתי (IAM Access Analyzer policy generation), נמנעים מ-<code>"Action": "*"</code> ו-<code>"Resource": "*"</code>, ובודקים הרשאות לא בשימוש באופן קבוע.</p>
-<blockquote>💡 Real world: טיפ לדיבוג "AccessDenied" — בודקים לפי הסדר: SCP, permission boundary, identity policy, resource policy (bucket/KMS key policy!), ו-session tags. ה-KMS key policy זה זה שכולם שוכחים.</blockquote>`
+<p>הצעד השני הוא מה שהופך את Deny לשימושי כל כך ב-guardrails. SCP שאומר "Deny <code>*</code> מחוץ ל-eu-central-1 ו-il-central-1", או "Deny <code>cloudtrail:StopLogging</code>", לא ניתן לביטול על ידי admin ב-account בן.</p>
+<p>בכל השאר שואפים ל-<strong>least privilege</strong>. מתחילים מ-policy מנוהל של read-only, נותנים ל-IAM Access Analyzer לייצר policy הדוק (policy generation) ממה שה-service באמת עשה, נמנעים מ-<code>"Action": "*"</code> ומ-<code>"Resource": "*"</code>, ומסירים באופן קבוע הרשאות שלא בשימוש.</p>
+<blockquote>💡 Real world: כשמקבלים AccessDenied, בודקים לפי הסדר: SCP, permission boundary, identity policy, resource policy (ה-bucket policy וה-KMS key policy!), ו-session tags. את ה-KMS key policy כולם שוכחים.</blockquote>
+<p>אם הצוות שלנו היה עובר על הרשימה הזו, הוא היה מוצא את ההרשאה האחת שחסרה במקום לפתוח הכול. אבל המפתח במשתנה הסביבה עדיין שם.</p>`
       }
     },
     {
-      h: { en: "Workload identity: no keys in pods", he: "Workload identity: בלי מפתחות בתוך pods" },
+      h: { en: "An identity for a pod", he: "זהות ל-pod" },
       body: {
-        en: `<p>Your code needs to call S3. Wrong answer: an access key in an env var. Right answer: give the <em>workload</em> an identity, and let the SDK fetch short-lived credentials automatically:</p>
+        en: `<p>The way to remove the key is to stop giving the code a secret and give the <em>workload</em> an identity. The platform vouches for it, and the SDK fetches short-lived credentials by itself. Each platform has its own name for this:</p>
 <ul>
-<li><strong>EC2</strong>: instance profile (credentials via the metadata service, IMDSv2).</li>
-<li><strong>EKS</strong>: IRSA or EKS Pod Identity — a Kubernetes ServiceAccount maps to an IAM role.</li>
-<li><strong>AKS</strong>: Microsoft Entra Workload ID. <strong>Azure VMs/App Service</strong>: Managed Identity.</li>
-<li><strong>GKE</strong>: Workload Identity Federation for GKE — KSA mapped to a Google service account.</li>
+<li><strong>EC2</strong> uses an instance profile, with credentials from the metadata service (IMDSv2).</li>
+<li><strong>EKS</strong> uses IRSA or EKS Pod Identity, where a Kubernetes ServiceAccount maps to an IAM role.</li>
+<li><strong>AKS</strong> uses Microsoft Entra Workload ID, and <strong>Azure VMs and App Service</strong> use a Managed Identity.</li>
+<li><strong>GKE</strong> uses Workload Identity Federation for GKE, which maps a KSA (a Kubernetes service account) to a Google service account.</li>
 </ul>
+<p>With IRSA, the connection is one annotation:</p>
 <pre>apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -1450,15 +1611,17 @@ metadata:
   namespace: web
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/web-uploader</pre>
-<p>The AWS SDK's default credential chain picks it up with zero code changes. Credentials rotate automatically; there's nothing to leak in git or a Docker image layer.</p>
-<blockquote>⚠️ Production tip: enforce IMDSv2 (<code>HttpTokens=required</code>) on EC2. The 2019 Capital One breach used SSRF to read role credentials from IMDSv1 and download 100M+ customer records from S3.</blockquote>`,
-        he: `<p>הקוד שלך צריך לקרוא ל-S3. תשובה שגויה: access key במשתנה סביבה. תשובה נכונה: נותנים ל-<em>workload</em> זהות, ונותנים ל-SDK להביא credentials קצרי-מועד אוטומטית:</p>
+<p>A pod that uses the <code>uploader</code> ServiceAccount now acts as the <code>web-uploader</code> role. The AWS SDK finds these credentials through its default chain, with zero code changes, and they rotate automatically. There's nothing left to leak in git or in a layer of a Docker image.</p>
+<blockquote>⚠️ Production tip: enforce IMDSv2 (<code>HttpTokens=required</code>) on EC2. In the 2019 Capital One breach, the attacker used SSRF to read role credentials from IMDSv1 and downloaded 100M+ customer records from S3.</blockquote>
+<p>Some secrets can't be replaced by a role, such as the password of a database or a token for someone else's API. They need a safe place.</p>`,
+        he: `<p>כדי להיפטר מהמפתח מפסיקים לתת לקוד סוד, ונותנים ל-<em>workload</em> זהות. הפלטפורמה ערבה לה, וה-SDK מביא לבד credentials קצרי-מועד. לכל פלטפורמה יש שם משלה לזה:</p>
 <ul>
-<li><strong>EC2</strong>: instance profile (credentials דרך שירות ה-metadata, IMDSv2).</li>
-<li><strong>EKS</strong>: IRSA או EKS Pod Identity — ServiceAccount של Kubernetes ממופה ל-IAM role.</li>
-<li><strong>AKS</strong>: Microsoft Entra Workload ID. <strong>Azure VMs/App Service</strong>: Managed Identity.</li>
-<li><strong>GKE</strong>: Workload Identity Federation for GKE — KSA ממופה ל-Google service account.</li>
+<li>ב-<strong>EC2</strong> משתמשים ב-instance profile, וה-credentials מגיעים משירות ה-metadata (IMDSv2).</li>
+<li>ב-<strong>EKS</strong> משתמשים ב-IRSA או ב-EKS Pod Identity, ושם ServiceAccount של Kubernetes ממופה ל-IAM role.</li>
+<li>ב-<strong>AKS</strong> משתמשים ב-Microsoft Entra Workload ID, וב-<strong>Azure VMs וב-App Service</strong> ב-Managed Identity.</li>
+<li>ב-<strong>GKE</strong> משתמשים ב-Workload Identity Federation for GKE, שממפה KSA (service account של Kubernetes) ל-Google service account.</li>
 </ul>
+<p>עם IRSA, החיבור הוא annotation אחד:</p>
 <pre>apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -1466,48 +1629,49 @@ metadata:
   namespace: web
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/web-uploader</pre>
-<p>ה-default credential chain של ה-SDK של AWS מרים את זה בלי שינוי קוד. ה-credentials מתחלפים אוטומטית; אין מה שידלוף ב-git או ב-layer של Docker image.</p>
-<blockquote>⚠️ Production tip: תאכוף IMDSv2 (<code>HttpTokens=required</code>) על EC2. הפריצה ל-Capital One ב-2019 השתמשה ב-SSRF כדי לקרוא credentials של role מ-IMDSv1 ולהוריד מ-S3 יותר מ-100 מיליון רשומות לקוחות.</blockquote>`
+<p>pod שמשתמש ב-ServiceAccount בשם <code>uploader</code> פועל עכשיו בתור ה-role <code>web-uploader</code>. ה-SDK של AWS מוצא את ה-credentials האלה דרך ה-default credential chain שלו, בלי שינוי בקוד, והם מתחלפים אוטומטית. לא נשאר מה שידלוף ב-git או ב-layer של Docker image.</p>
+<blockquote>⚠️ Production tip: אכוף IMDSv2 (<code>HttpTokens=required</code>) על EC2. בפריצה ל-Capital One ב-2019 התוקף השתמש ב-SSRF כדי לקרוא credentials של role מ-IMDSv1, והוריד מ-S3 יותר מ-100 מיליון רשומות של לקוחות.</blockquote>
+<p>יש סודות שאי אפשר להחליף ב-role, כמו סיסמה ל-database או token ל-API של מישהו אחר. הם צריכים מקום בטוח.</p>`
       }
     },
     {
-      h: { en: "Secrets, KMS and encryption", he: "Secrets, KMS והצפנה" },
+      h: { en: "Where the remaining secrets live", he: "איפה נמצאים הסודות שנשארו" },
       body: {
-        en: `<p><strong>Secrets managers</strong> (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, HashiCorp Vault) store DB passwords and API tokens encrypted, with IAM-controlled access, audit logs, versioning and <strong>automatic rotation</strong>. In K8s, the External Secrets Operator or the Secrets Store CSI driver syncs them into pods.</p>
-<p><strong>KMS</strong> holds encryption keys inside HSMs; keys never leave. Services use <strong>envelope encryption</strong>: KMS encrypts a small data key, the data key encrypts your data. Deleting/disabling a KMS key = crypto-shredding all data under it (so KMS key deletion has a 7-30 day waiting period).</p>
-<ul>
-<li><strong>At rest</strong>: S3, EBS, RDS encryption with KMS — enable by default (S3 now encrypts all new objects automatically). Customer-managed keys (CMK) give you control over key policy and rotation.</li>
-<li><strong>In transit</strong>: TLS 1.2+ everywhere, including inside the VPC; enforce with <code>aws:SecureTransport</code> conditions and mTLS in a service mesh.</li>
-</ul>`,
-        he: `<p><strong>Secrets managers</strong> (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, HashiCorp Vault) שומרים סיסמאות DB ו-API tokens מוצפנים, עם גישה שנשלטת ב-IAM, audit logs, גרסאות ו-<strong>rotation אוטומטי</strong>. ב-K8s, ה-External Secrets Operator או ה-Secrets Store CSI driver מסנכרנים אותם לתוך ה-pods.</p>
-<p><strong>KMS</strong> מחזיק מפתחות הצפנה בתוך HSMs; המפתחות לא יוצאים משם אף פעם. השירותים משתמשים ב-<strong>envelope encryption</strong>: KMS מצפין data key קטן, וה-data key מצפין את ה-data שלך. מחיקה/השבתה של KMS key = crypto-shredding לכל ה-data שתחתיו (ולכן למחיקת KMS key יש תקופת המתנה של 7-30 יום).</p>
-<ul>
-<li><strong>At rest</strong>: הצפנה ב-S3, EBS, RDS עם KMS — מפעילים כברירת מחדל (S3 היום מצפין אוטומטית כל אובייקט חדש). Customer-managed keys (CMK) נותנים שליטה על key policy ו-rotation.</li>
-<li><strong>In transit</strong>: TLS 1.2+ בכל מקום, גם בתוך ה-VPC; אוכפים עם תנאי <code>aws:SecureTransport</code> ו-mTLS ב-service mesh.</li>
-</ul>`
+        en: `<p>A <strong>secrets manager</strong> (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, HashiCorp Vault) keeps passwords and API tokens encrypted. IAM decides who can read them, every read is logged, old versions are kept, and <strong>automatic rotation</strong> replaces them on schedule. In Kubernetes (K8s), the External Secrets Operator or the Secrets Store CSI driver brings them into pods.</p>
+<p>Behind the encryption stands <strong>KMS</strong>, which holds encryption keys inside hardware modules (HSMs). The keys never leave. So how can it encrypt a terabyte? With <strong>envelope encryption</strong>: a small data key encrypts your data, and KMS encrypts only the data key. It has a sharp consequence. Disable or delete the KMS key, and everything under it becomes unreadable, which is known as crypto-shredding. That's why deletion has a waiting period of 7-30 days.</p>
+<p>Encryption is needed in two places. <strong>At rest</strong>, turn on KMS encryption for S3, EBS and RDS by default (S3 already encrypts every new object). Customer-managed keys (CMK) give you control over the key policy and the rotation. <strong>In transit</strong>, use TLS 1.2+ everywhere, including inside the VPC. A condition on <code>aws:SecureTransport</code> enforces it, as in our first policy, and a service mesh can add mTLS.</p>
+<p>We've closed the door. It's still worth knowing who tried the handle.</p>`,
+        he: `<p><strong>Secrets manager</strong> (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, HashiCorp Vault) שומר סיסמאות ו-API tokens מוצפנים. IAM קובע מי יכול לקרוא אותם, כל קריאה נרשמת ב-audit log, גרסאות ישנות נשמרות, ו-<strong>rotation אוטומטי</strong> מחליף אותם לפי לוח זמנים. ב-Kubernetes (K8s), ה-External Secrets Operator או ה-Secrets Store CSI driver מביאים אותם לתוך ה-pods.</p>
+<p>מאחורי ההצפנה עומד <strong>KMS</strong>, שמחזיק מפתחות הצפנה בתוך מודולי חומרה (HSMs). המפתחות לא יוצאים משם אף פעם. אז איך הוא מצפין טרה-בייט? עם <strong>envelope encryption</strong>. מפתח קטן שנקרא data key מצפין את ה-data שלך, ו-KMS מצפין רק את ה-data key. לזה יש תוצאה חדה: אם משביתים או מוחקים את ה-KMS key, כל מה שתחתיו הופך לבלתי קריא, מה שנקרא crypto-shredding. לכן למחיקה יש תקופת המתנה של 7-30 יום.</p>
+<p>הצפנה נחוצה בשני מקומות. <strong>At rest</strong>: הפעל כברירת מחדל הצפנת KMS ב-S3, ב-EBS וב-RDS (שירות S3 כבר מצפין כל אובייקט חדש). Customer-managed keys, בקיצור CMK, נותנים שליטה על ה-key policy ועל ה-rotation. <strong>In transit</strong>: השתמש ב-TLS 1.2+ בכל מקום, גם בתוך ה-VPC. תנאי על <code>aws:SecureTransport</code> אוכף את זה, כמו ב-policy הראשון שלנו, ו-service mesh יכול להוסיף mTLS.</p>
+<p>סגרנו את הדלת. עדיין כדאי לדעת מי ניסה את הידית.</p>`
       }
     },
     {
-      h: { en: "Audit logs and the classic breaches", he: "Audit logs והפריצות הקלאסיות" },
+      h: { en: "Leave a trail, and close the famous holes", he: "להשאיר עקבות, ולסגור את החורים המפורסמים" },
       body: {
-        en: `<p><strong>CloudTrail</strong> (Azure Activity Log, GCP Cloud Audit Logs) records every control-plane API call: who, what, when, from which IP. Enable an <strong>organization trail</strong> to a locked-down log-archive account with Object Lock, so an attacker with admin in a workload account can't erase their tracks. Add GuardDuty / Defender for Cloud / Security Command Center for threat detection.</p>
-<p>The greatest hits of cloud breaches — almost all customer-side:</p>
+        en: `<p><strong>CloudTrail</strong> (Activity Log in Azure, Cloud Audit Logs in GCP) records every API call to the control plane: who, what, when, and from which IP. Send it as an <strong>organization trail</strong> to a separate, locked log-archive account with Object Lock. Then even an attacker with admin rights in a workload account can't erase their tracks. GuardDuty, Defender for Cloud and Security Command Center add threat detection on top.</p>
+<p>What will you be looking for? Mostly the same few mistakes, almost all of them on the customer's side:</p>
 <ul>
-<li><strong>Public buckets</strong>: turn on S3 Block Public Access at the <em>account</em> level.</li>
-<li><strong>Leaked access keys</strong> in git: bots scrape GitHub within <em>minutes</em> and spin up crypto miners. Use OIDC/roles, enable secret scanning + push protection.</li>
-<li><strong>Over-privileged roles</strong>: <code>AdministratorAccess</code> on a web app turns any RCE into a full account takeover.</li>
-<li><strong>Open management ports</strong>: SSH/RDP/DB to 0.0.0.0/0. Use SSM Session Manager / Bastion / IAP instead.</li>
-<li><strong>SSRF → metadata service</strong>: enforce IMDSv2.</li>
-</ul>`,
-        he: `<p><strong>CloudTrail</strong> (ב-Azure Activity Log, ב-GCP Cloud Audit Logs) מתעד כל קריאת API ל-control plane: מי, מה, מתי, מאיזה IP. מפעילים <strong>organization trail</strong> ל-account ארכיון לוגים נעול עם Object Lock, כדי שתוקף עם admin ב-account של workload לא יוכל למחוק עקבות. מוסיפים GuardDuty / Defender for Cloud / Security Command Center לזיהוי איומים.</p>
-<p>הלהיטים של פריצות ענן — כמעט כולם בצד הלקוח:</p>
+<li><strong>Public buckets.</strong> Turn on S3 Block Public Access for the whole <em>account</em>.</li>
+<li><strong>Leaked access keys.</strong> Bots scan GitHub, find a new key within <em>minutes</em> and start mining crypto with it. Use OIDC and roles, and enable secret scanning with push protection.</li>
+<li><strong>Over-privileged roles.</strong> With <code>AdministratorAccess</code> on a web app, any RCE becomes a takeover of the account.</li>
+<li><strong>Open management ports.</strong> SSH, RDP or a database open to 0.0.0.0/0. Use SSM Session Manager, Bastion or IAP instead.</li>
+<li><strong>SSRF → metadata service.</strong> Enforce IMDSv2.</li>
+</ul>
+<p>Our ten-minute ticket hit two items on this list. The proper version isn't much longer: a role with the policy from the first section, one annotation on a ServiceAccount, and no key anywhere.</p>
+<p>Remember it in three lines. Deny is the default and Deny wins. Workloads get roles, not keys. Every call is written down somewhere an attacker can't reach. Next, see how the same idea removes keys from <a href="#/lesson/cloud-cicd">CI/CD</a>, and how the network adds another layer in <a href="#/lesson/net-firewalls">firewalls</a>.</p>`,
+        he: `<p><strong>CloudTrail</strong> (ב-Azure זה Activity Log, ב-GCP זה Cloud Audit Logs) רושם כל קריאת API ל-control plane: מי, מה, מתי ומאיזה IP. שולחים אותו כ-<strong>organization trail</strong> ל-account נפרד ונעול של ארכיון לוגים, עם Object Lock. כך גם תוקף עם הרשאות admin ב-account של workload לא יכול למחוק את העקבות שלו. GuardDuty, Defender for Cloud ו-Security Command Center מוסיפים מעל זה זיהוי איומים.</p>
+<p>מה תחפש שם? בעיקר את אותן טעויות מעטות, כמעט כולן בצד של הלקוח:</p>
 <ul>
-<li><strong>Buckets ציבוריים</strong>: מפעילים S3 Block Public Access ברמת ה-<em>account</em>.</li>
-<li><strong>Access keys שדלפו</strong> ל-git: בוטים סורקים את GitHub תוך <em>דקות</em> ומרימים כורי קריפטו. משתמשים ב-OIDC/roles, ומפעילים secret scanning + push protection.</li>
-<li><strong>Roles עם יותר מדי הרשאות</strong>: <code>AdministratorAccess</code> על אפליקציית web הופך כל RCE להשתלטות על כל ה-account.</li>
-<li><strong>פורטי ניהול פתוחים</strong>: SSH/RDP/DB ל-0.0.0.0/0. משתמשים ב-SSM Session Manager / Bastion / IAP במקום.</li>
-<li><strong>SSRF ← שירות ה-metadata</strong>: אוכפים IMDSv2.</li>
-</ul>`
+<li><strong>Buckets ציבוריים.</strong> הפעל S3 Block Public Access לכל ה-<em>account</em>.</li>
+<li><strong>Access keys שדלפו.</strong> בוטים סורקים את GitHub, מוצאים מפתח חדש תוך <em>דקות</em> ומתחילים לכרות איתו קריפטו. השתמש ב-OIDC וב-roles, והפעל secret scanning עם push protection.</li>
+<li><strong>Roles עם יותר מדי הרשאות.</strong> כשיש <code>AdministratorAccess</code> לאפליקציית web, כל RCE הופך להשתלטות על ה-account.</li>
+<li><strong>פורטי ניהול פתוחים.</strong> SSH, RDP או DB שפתוחים ל-0.0.0.0/0. השתמש במקומם ב-SSM Session Manager, ב-Bastion או ב-IAP.</li>
+<li><strong>SSRF ← שירות ה-metadata.</strong> אכוף IMDSv2.</li>
+</ul>
+<p>הטיקט של עשר הדקות פגע בשני סעיפים ברשימה. הגרסה הנכונה לא ארוכה בהרבה: role עם ה-policy מהחלק הראשון, annotation אחד על ServiceAccount, ושום מפתח בשום מקום.</p>
+<p>זכור את זה בשלוש שורות. Deny הוא ברירת המחדל, ו-Deny מנצח. workloads מקבלים roles ולא מפתחות. כל קריאה נרשמת במקום שתוקף לא מגיע אליו. בהמשך תראה איך אותו רעיון מוציא את המפתחות גם מ-<a href="#/lesson/cloud-cicd">CI/CD</a>, ואיך הרשת מוסיפה עוד שכבה בשיעור על <a href="#/lesson/net-firewalls">firewalls</a>.</p>`
       }
     }
   ],
@@ -1606,11 +1770,17 @@ window.INFRA.lessons.push({
   order: 9,
   icon: "💸",
   level: 2,
-  minutes: 10,
+  minutes: 13,
   title: { en: "FinOps: Understanding the Cloud Bill", he: "FinOps: להבין את חשבון הענן" },
   tldr: {
     en: "The cloud bill is a design document: compute is the obvious line, but egress, NAT gateways, cross-AZ traffic and log ingestion are the silent killers — tag everything, commit for the baseline, spot the flexible, rightsize the rest, and alert on anomalies.",
     he: "חשבון הענן הוא מסמך ארכיטקטורה: compute זו השורה הברורה, אבל egress, NAT gateways, תעבורה בין AZs ו-ingestion של לוגים הם הרוצחים השקטים — מתייגים הכל, מתחייבים על ה-baseline, spot למה שגמיש, rightsizing לשאר, ו-alerts על חריגות."
+  },
+  intro: {
+    en: `<p>The invoice has tripled. No new product was launched, traffic is about the same, and finance would like an explanation by tomorrow. You open the bill, expecting to find too many servers. The servers are fine. The line that grew is called NatGateway-Bytes.</p>
+<p>Cloud bills are full of lines like that, because every architecture decision has a price tag that nobody saw when the decision was made. In this lesson we'll learn where the money goes, how to get the same machines for less, how to stop paying for what isn't used, and how to hear about the next jump after a day and not after a month.</p>`,
+    he: `<p>החשבונית קפצה פי שלושה. אף מוצר חדש לא הושק, התעבורה בערך אותו דבר, ומחלקת הכספים רוצה הסבר עד מחר. אתה פותח את החשבון ומצפה למצוא יותר מדי שרתים. השרתים בסדר. השורה שגדלה נקראת NatGateway-Bytes.</p>
+<p>חשבונות ענן מלאים בשורות כאלה, כי לכל החלטת ארכיטקטורה יש תג מחיר שאף אחד לא ראה כשקיבלו אותה. בשיעור הזה נלמד לאן הולך הכסף, איך משלמים פחות על אותן מכונות, איך מפסיקים לשלם על מה שלא בשימוש, ואיך שומעים על הקפיצה הבאה אחרי יום ולא אחרי חודש.</p>`
   },
   analogy: {
     en: "The cloud is a hotel minibar with a magic restocking fairy. Everything you grab is instantly replaced and nobody stops you — then checkout arrives. The room rate (compute) you knew about. The $9 water bottles (egress), the room-service delivery fee on every order (NAT processing), and the 'leaving the lights on in 40 rooms you forgot you booked' (idle resources) are what make you gasp.",
@@ -1618,9 +1788,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Where the money actually goes", he: "לאן הכסף באמת הולך" },
+      h: { en: "Where does the money go?", he: "לאן הולך הכסף?" },
       body: {
-        en: `<table>
+        en: `<p>Everyone expects to pay for machines. The surprises are the lines in bold: data leaving the cloud, data passing through a NAT gateway, and logs. All of them are billed by the gigabyte, so they grow quietly with use:</p>
+<table>
 <tr><th>Driver</th><th>Typical AWS price</th><th>Why it bites</th></tr>
 <tr><td>Compute (EC2, nodes)</td><td>m7i.large ~$0.10/h ≈ $73/mo</td><td>Overprovisioned "just in case", idle dev envs 24/7</td></tr>
 <tr><td><strong>Internet egress</strong></td><td>~$0.09/GB (first 10 TB)</td><td>Ingress is free, egress isn't. 100 TB/mo ≈ $7,000+</td></tr>
@@ -1630,8 +1801,12 @@ window.INFRA.lessons.push({
 <tr><td><strong>Logs</strong></td><td>CloudWatch ingest ~$0.50/GB</td><td>DEBUG logging in prod = 10-50x volume</td></tr>
 <tr><td>Managed extras</td><td>Load balancers ~$16+/mo each, public IPv4 $0.005/h</td><td>One ALB per microservice per env adds up</td></tr>
 </table>
-<blockquote>💡 Real world: the most common "why did our bill triple?" story: pods in private subnets pulling large container images and S3 data through a NAT gateway. Fix: <strong>VPC gateway endpoints for S3 and DynamoDB are free</strong> and bypass NAT entirely; interface endpoints for ECR cost far less than NAT processing at volume.</blockquote>`,
-        he: `<table>
+<p>Read the last column slowly, and count how many of these exist in your own system. Most of them aren't mistakes that someone made one day. They are defaults that nobody has questioned.</p>
+<p>Now the triple invoice can be explained.</p>
+<blockquote>💡 Real world: this is the most common "why did our bill triple?" story. Pods in private subnets pull large container images and S3 data through a NAT gateway, and pay for each gigabyte. The fix: <strong>VPC gateway endpoints for S3 and DynamoDB are free</strong> and bypass NAT entirely. Interface endpoints for ECR cost far less than NAT processing at volume.</blockquote>
+<p>That's a leak, and leaks you simply close. The machines themselves you need, so the question there is what price you pay for them.</p>`,
+        he: `<p>כולם מצפים לשלם על מכונות. ההפתעות הן השורות המודגשות: data שיוצא מהענן, data שעובר דרך NAT gateway, ולוגים. על כולם מחייבים לפי GB, ולכן הם גדלים בשקט ביחד עם השימוש:</p>
+<table>
 <tr><th>מקור עלות</th><th>מחיר טיפוסי ב-AWS</th><th>למה זה נושך</th></tr>
 <tr><td>Compute (EC2, nodes)</td><td>m7i.large ~$0.10 לשעה ≈ $73 לחודש</td><td>הקצאת יתר "ליתר ביטחון", סביבות dev דולקות 24/7</td></tr>
 <tr><td><strong>Egress לאינטרנט</strong></td><td>~$0.09 ל-GB (10 TB ראשונים)</td><td>Ingress בחינם, egress לא. 100 TB בחודש ≈ $7,000+</td></tr>
@@ -1641,74 +1816,79 @@ window.INFRA.lessons.push({
 <tr><td><strong>לוגים</strong></td><td>ingest ל-CloudWatch ~$0.50 ל-GB</td><td>DEBUG logging בפרוד = פי 10-50 בנפח</td></tr>
 <tr><td>תוספות מנוהלות</td><td>Load balancers ~$16+ לחודש כל אחד, public IPv4 $0.005 לשעה</td><td>ALB לכל microservice בכל סביבה מצטבר</td></tr>
 </table>
-<blockquote>💡 Real world: הסיפור הכי נפוץ של "למה החשבון שלנו שולש?": pods ב-subnets פרטיים שמושכים container images גדולים ו-data מ-S3 דרך NAT gateway. התיקון: <strong>VPC gateway endpoints ל-S3 ול-DynamoDB הם בחינם</strong> ועוקפים את ה-NAT לגמרי; interface endpoints ל-ECR עולים הרבה פחות מ-NAT processing בנפחים גדולים.</blockquote>`
+<p>קרא את העמודה האחרונה לאט, וספור כמה מהדברים האלה קיימים אצלך. רובם הם לא טעות שמישהו עשה ביום אחד. הם ברירות מחדל שאף אחד לא שאל עליהן.</p>
+<p>עכשיו אפשר להסביר את החשבונית המשולשת.</p>
+<blockquote>💡 Real world: זה הסיפור הנפוץ ביותר של "למה החשבון שלנו שולש?". pods ב-subnets פרטיים מושכים container images גדולים ו-data מ-S3 דרך NAT gateway, ומשלמים על כל GB. התיקון: <strong>VPC gateway endpoints ל-S3 ול-DynamoDB הם בחינם</strong> ועוקפים את ה-NAT לגמרי. interface endpoints ל-ECR עולים הרבה פחות מ-NAT processing בנפחים גדולים.</blockquote>
+<p>זו דליפה, ודליפות פשוט סוגרים. את המכונות עצמן אתה צריך, ולכן שם השאלה היא באיזה מחיר.</p>`
       }
     },
     {
-      h: { en: "Pricing models: on-demand, commitments, spot", he: "מודלי תמחור: on-demand, התחייבויות, spot" },
+      h: { en: "The same machine at three prices", he: "אותה מכונה בשלושה מחירים" },
       body: {
-        en: `<table>
+        en: `<p>The cloud sells one machine in three ways. You can pay full price and leave whenever you like, promise to stay and get a discount, or take spare capacity that may be taken back:</p>
+<table>
 <tr><th>Model</th><th>Discount vs on-demand</th><th>Catch</th><th>Use for</th></tr>
 <tr><td>On-demand</td><td>0%</td><td>Most expensive</td><td>Spiky, unknown, short-lived</td></tr>
 <tr><td>Savings Plans / Reserved Instances (AWS), Reservations / Savings Plan (Azure), CUDs (GCP)</td><td>~30-72%</td><td>1 or 3 year commitment ($/hour or specific instance)</td><td>The steady baseline you'll run anyway</td></tr>
 <tr><td>Spot / Spot VMs / Preemptible</td><td>~60-90%</td><td>Can be reclaimed with 2 min (AWS) / 30 s (GCP, Azure) notice</td><td>Stateless, fault-tolerant: CI runners, batch, K8s workers with PDBs</td></tr>
 </table>
-<p>Strategy: look at the last 30-60 days of usage. Cover the <strong>always-on floor</strong> (e.g., 70-80% of it) with a Compute Savings Plan — it applies across instance families, regions, Fargate and Lambda. Run the bursty top on on-demand and spot. GCP also gives <em>sustained use discounts</em> automatically for VMs running most of the month.</p>
-<blockquote>⚠️ Production tip: commit <em>after</em> rightsizing, not before. Otherwise you lock in a 3-year discount on servers that are 4x too big.</blockquote>`,
-        he: `<table>
+<p>Notice how the discount grows with the risk you accept. With spot you save the most, and in return you get 2 minutes' notice (30 seconds on GCP and Azure) before the machine disappears.</p>
+<p>A sensible strategy uses all three. Look at the last 30-60 days and find the <strong>floor that is always on</strong>. Cover, say, 70-80% of it with a Compute Savings Plan, which applies across instance families, regions, Fargate and Lambda. Run what comes on top as on-demand and spot. GCP also gives <em>sustained use discounts</em> automatically to VMs that run most of the month.</p>
+<blockquote>⚠️ Production tip: commit <em>after</em> rightsizing, not before. Otherwise you lock in a 3-year discount on servers that are 4x too big.</blockquote>
+<p>Are yours too big? Probably, and it's easy to check.</p>`,
+        he: `<p>הענן מוכר מכונה אחת בשלוש דרכים. אפשר לשלם מחיר מלא ולעזוב מתי שרוצים, להתחייב להישאר ולקבל הנחה, או לקחת קיבולת עודפת שיכולים לקחת ממך בחזרה:</p>
+<table>
 <tr><th>מודל</th><th>הנחה ביחס ל-on-demand</th><th>הקאץ'</th><th>מתאים ל</th></tr>
 <tr><td>On-demand</td><td>0%</td><td>הכי יקר</td><td>קופצני, לא ידוע, קצר-מועד</td></tr>
 <tr><td>Savings Plans / Reserved Instances (AWS), Reservations / Savings Plan (Azure), CUDs (GCP)</td><td>~30-72%</td><td>התחייבות ל-1 או 3 שנים ($ לשעה או instance ספציפי)</td><td>ה-baseline היציב שממילא ירוץ</td></tr>
 <tr><td>Spot / Spot VMs / Preemptible</td><td>~60-90%</td><td>יכולים להילקח עם התראה של 2 דקות (AWS) / 30 שניות (GCP, Azure)</td><td>Stateless ועמיד לתקלות: CI runners, batch, K8s workers עם PDBs</td></tr>
 </table>
-<p>אסטרטגיה: מסתכלים על 30-60 ימי השימוש האחרונים. מכסים את <strong>הרצפה שתמיד דולקת</strong> (למשל 70-80% ממנה) עם Compute Savings Plan — הוא חל על משפחות instances שונות, regions, Fargate ו-Lambda. את החלק הקופצני מעל מריצים on-demand ו-spot. ב-GCP יש גם <em>sustained use discounts</em> אוטומטיים ל-VMs שרצים רוב החודש.</p>
-<blockquote>⚠️ Production tip: מתחייבים <em>אחרי</em> rightsizing, לא לפני. אחרת נועלים הנחה ל-3 שנים על שרתים גדולים פי 4 ממה שצריך.</blockquote>`
+<p>שים לב איך ההנחה גדלה עם הסיכון שאתה מקבל. ב-spot חוסכים הכי הרבה, ובתמורה מקבלים התראה של 2 דקות (30 שניות ב-GCP וב-Azure) לפני שהמכונה נעלמת.</p>
+<p>אסטרטגיה הגיונית משתמשת בשלושתן. הסתכל על 30-60 הימים האחרונים ומצא את <strong>הרצפה שתמיד דולקת</strong>. כסה, נניח, 70-80% ממנה עם Compute Savings Plan, שחל על משפחות instances שונות, regions, Fargate ו-Lambda. את מה שמעל מריצים ב-on-demand וב-spot. ב-GCP יש גם <em>sustained use discounts</em> אוטומטיים ל-VMs שרצים רוב החודש.</p>
+<blockquote>⚠️ Production tip: מתחייבים <em>אחרי</em> rightsizing, לא לפני. אחרת נועלים הנחה ל-3 שנים על שרתים שגדולים פי 4 ממה שצריך.</blockquote>
+<p>האם השרתים שלך גדולים מדי? כנראה שכן, וקל לבדוק.</p>`
       }
     },
     {
-      h: { en: "Rightsizing and autoscaling", he: "Rightsizing ו-autoscaling" },
+      h: { en: "Paying for what you use, not for what you asked", he: "לשלם על מה שמשתמשים, לא על מה שביקשת" },
       body: {
-        en: `<p>Most fleets run at <strong>10-20% average CPU</strong>. Rightsizing = match resources to actual usage:</p>
-<ul>
-<li>Use p95 CPU/memory over 2-4 weeks, not a single day. Tools: AWS Compute Optimizer, Azure Advisor, GCP Recommender, Kubecost / OpenCost for K8s.</li>
-<li>In Kubernetes, <strong>requests</strong> drive cost — a pod requesting 2 CPU but using 0.2 reserves a node's worth of money. Use VPA recommendations to set realistic requests.</li>
-<li>Switch generations/architectures: Graviton (ARM) instances are typically ~20% cheaper with better price-performance.</li>
-</ul>
-<p><strong>Autoscaling saves money only if it scales down.</strong> HPA for pods + Cluster Autoscaler/Karpenter for nodes; make sure nodes actually drain (PDBs not blocking, no local-storage pods pinning them). Schedule non-prod to shut down nights and weekends: 168 hours/week → ~50 working hours = <strong>~70% off</strong> dev/staging compute.</p>`,
-        he: `<p>רוב ה-fleets רצים על <strong>10-20% CPU בממוצע</strong>. Rightsizing = להתאים משאבים לשימוש בפועל:</p>
-<ul>
-<li>משתמשים ב-p95 של CPU/זיכרון על פני 2-4 שבועות, לא יום אחד. כלים: AWS Compute Optimizer, Azure Advisor, GCP Recommender, Kubecost / OpenCost ל-K8s.</li>
-<li>ב-Kubernetes ה-<strong>requests</strong> קובעים את העלות — pod שמבקש 2 CPU ומשתמש ב-0.2 שומר לעצמו כסף של node. משתמשים בהמלצות של VPA כדי לקבוע requests ריאליים.</li>
-<li>מחליפים דור/ארכיטקטורה: instances של Graviton (ARM) זולים בדרך כלל ב-~20% עם price-performance טוב יותר.</li>
-</ul>
-<p><strong>Autoscaling חוסך כסף רק אם הוא יורד למטה.</strong> HPA ל-pods + Cluster Autoscaler/Karpenter ל-nodes; מוודאים שה-nodes באמת מתרוקנים (PDBs לא חוסמים, אין pods עם local storage שמחזיקים אותם). מתזמנים כיבוי של non-prod בלילות ובסופ"ש: 168 שעות בשבוע ← ~50 שעות עבודה = <strong>~70% הנחה</strong> על compute של dev/staging.</p>`
+        en: `<p>Most fleets run at <strong>10-20% average CPU</strong>. The rest is paid for and never used. <strong>Rightsizing</strong> means matching the machine to the real usage, and it starts with measuring properly: look at p95 CPU and memory over 2-4 weeks, not at one quiet day. AWS Compute Optimizer, Azure Advisor and GCP Recommender do this for VMs, and Kubecost or OpenCost for Kubernetes (K8s).</p>
+<p>In Kubernetes the waste hides in <strong>requests</strong>. A pod that requests 2 CPU and uses 0.2 still reserves the 2, and somebody pays for the node beneath it. VPA recommendations help you set realistic numbers. Changing the hardware helps as well: Graviton (ARM) instances are typically about 20% cheaper with better price-performance.</p>
+<p>The second tool is time. <strong>Autoscaling saves money only if it scales down.</strong> HPA removes pods, and Cluster Autoscaler or Karpenter removes nodes, but only if a node can really drain. A strict PDB, or a pod with local storage, can keep an empty node alive for weeks.</p>
+<p>The cheapest machine is the one that's off. A week has 168 hours, and a team works about 50 of them. Shut down dev and staging on nights and weekends, and their compute costs <strong>~70% less</strong>.</p>
+<p>All of this needs someone who cares about the number. How do you make a team care?</p>`,
+        he: `<p>רוב ה-fleets רצים על <strong>10-20% CPU בממוצע</strong>. על השאר משלמים ולא משתמשים. <strong>Rightsizing</strong> הוא להתאים את המכונה לשימוש האמיתי, והוא מתחיל במדידה נכונה: מסתכלים על p95 של CPU וזיכרון על פני 2-4 שבועות, לא על יום אחד שקט. הכלים AWS Compute Optimizer, Azure Advisor ו-GCP Recommender עושים את זה ל-VMs, ו-Kubecost או OpenCost ל-Kubernetes (K8s).</p>
+<p>ב-Kubernetes הבזבוז מסתתר ב-<strong>requests</strong>. pod שמבקש 2 CPU ומשתמש ב-0.2 בכל זאת שומר לעצמו 2, ומישהו משלם על ה-node שמתחתיו. ההמלצות של VPA עוזרות לקבוע מספרים ריאליים. גם החלפת החומרה עוזרת: instances של Graviton (ARM) זולים בדרך כלל בכ-20%, עם price-performance טוב יותר.</p>
+<p>הכלי השני הוא זמן. <strong>Autoscaling חוסך כסף רק אם הוא יורד למטה.</strong> HPA מוריד pods, ו-Cluster Autoscaler או Karpenter מורידים nodes, אבל רק אם אפשר באמת לרוקן את ה-node. PDB קשוח, או pod עם local storage, יכולים להחזיק node ריק בחיים במשך שבועות.</p>
+<p>המכונה הזולה ביותר היא זו שכבויה. בשבוע יש 168 שעות, וצוות עובד בערך 50 מהן. אם מכבים את dev ו-staging (כל ה-non-prod) בלילות ובסופי שבוע, ה-compute שלהם עולה <strong>~70% פחות</strong>.</p>
+<p>כל זה צריך מישהו שאכפת לו מהמספר. איך גורמים לצוות שיהיה לו אכפת?</p>`
       }
     },
     {
-      h: { en: "Visibility: tagging, showback, anomaly alerts", he: "נראות: tagging, showback ו-anomaly alerts" },
+      h: { en: "Whose dollar is this?", he: "של מי הדולר הזה?" },
       body: {
-        en: `<p>You can't optimize what you can't attribute. FinOps basics:</p>
-<ul>
-<li><strong>Tagging policy</strong>: <code>team</code>, <code>service</code>, <code>env</code>, <code>cost-center</code> on everything, enforced in IaC (Terraform <code>default_tags</code>) and by policy (AWS Tag Policies / SCPs, Azure Policy "require tag").</li>
-<li><strong>Showback</strong> (each team sees its costs) vs <strong>chargeback</strong> (each team actually pays from its budget). Showback alone changes behavior surprisingly fast.</li>
-<li><strong>Unit economics</strong>: cost per customer, per 1K requests, per GB processed — a growing bill is fine if cost per order is falling.</li>
-<li><strong>Budgets + anomaly detection</strong>: AWS Budgets and Cost Anomaly Detection, Azure Cost Management alerts, GCP budget alerts. Alert on daily spend, not the monthly invoice — by then it's 30 days too late.</li>
-</ul>
+        en: `<p>Show the team its own number. That's only possible when every resource says whom it belongs to, so begin with <strong>tags</strong>: <code>team</code>, <code>service</code>, <code>env</code> and <code>cost-center</code> on everything. Don't ask people to remember. Put the tags in the provider block, and Terraform adds them to every resource:</p>
 <pre>provider "aws" {
   region = "eu-central-1"
   default_tags { tags = { team = "payments", env = "prod", service = "checkout" } }
-}</pre>`,
-        he: `<p>אי אפשר לבצע אופטימיזציה למה שאי אפשר לשייך. יסודות FinOps:</p>
-<ul>
-<li><strong>Tagging policy</strong>: <code>team</code>, <code>service</code>, <code>env</code>, <code>cost-center</code> על הכל, נאכף ב-IaC (<code>default_tags</code> ב-Terraform) וב-policy (AWS Tag Policies / SCPs, Azure Policy "require tag").</li>
-<li><strong>Showback</strong> (כל צוות רואה את העלויות שלו) מול <strong>chargeback</strong> (כל צוות באמת משלם מהתקציב שלו). רק showback לבד משנה התנהגות מהר באופן מפתיע.</li>
-<li><strong>Unit economics</strong>: עלות ללקוח, ל-1K בקשות, ל-GB מעובד — חשבון שגדל זה בסדר אם העלות להזמנה יורדת.</li>
-<li><strong>Budgets + anomaly detection</strong>: AWS Budgets ו-Cost Anomaly Detection, התראות ב-Azure Cost Management, budget alerts ב-GCP. מתריעים על הוצאה יומית, לא על החשבונית החודשית — אז זה כבר מאוחר ב-30 יום.</li>
-</ul>
+}</pre>
+<p>Policies catch what escapes: AWS Tag Policies and SCPs, or an Azure Policy of the type "require tag".</p>
+<p>With tags in place, there are two ways to use them. In <strong>showback</strong>, every team sees its costs. In <strong>chargeback</strong>, the money really leaves its budget. Showback alone changes behaviour surprisingly fast.</p>
+<p>Then choose a number that means something. A growing bill isn't bad if the business grows faster, so follow <strong>unit economics</strong>: the cost per customer, per 1K requests, per GB processed. If the cost per order is falling, you're fine.</p>
+<p>Finally, set up <strong>budgets and anomaly detection</strong>: AWS Budgets and Cost Anomaly Detection, Azure Cost Management alerts, GCP budget alerts. Alert on daily spend and not on the monthly invoice, because by then you're 30 days late.</p>
+<p>That last step would have changed the story we opened with. Somebody would have had a message the morning after the NAT line jumped, with a tag that names the service, and a free endpoint would have closed the matter before finance noticed.</p>
+<p>Remember the order: close the leaks, rightsize, commit to the floor, and watch every day. To cut the storage line, see <a href="#/lesson/cloud-storage">cloud storage</a>. To understand why private subnets need a NAT in the first place, read <a href="#/lesson/net-vpc">the VPC lesson</a>.</p>`,
+        he: `<p>מראים לצוות את המספר שלו. זה אפשרי רק כשכל משאב אומר למי הוא שייך, ולכן מתחילים ב-<strong>tags</strong>, כלומר tagging policy: <code>team</code>, <code>service</code>, <code>env</code> ו-<code>cost-center</code> על הכול. אל תבקש מאנשים לזכור. שים את ה-tags בבלוק ה-provider (עם <code>default_tags</code>), ו-Terraform מוסיף אותם לכל משאב:</p>
 <pre>provider "aws" {
   region = "eu-central-1"
   default_tags { tags = { team = "payments", env = "prod", service = "checkout" } }
-}</pre>`
+}</pre>
+<p>מה שבורח נתפס ב-policies: ב-AWS אלה Tag Policies ו-SCPs, וב-Azure זה Azure Policy מסוג "require tag".</p>
+<p>כשיש tags, אפשר להשתמש בהם בשתי דרכים. ב-<strong>showback</strong> כל צוות רואה את העלויות שלו. ב-<strong>chargeback</strong> הכסף באמת יורד מהתקציב שלו. רק showback לבד משנה התנהגות מהר באופן מפתיע.</p>
+<p>אחר כך בוחרים מספר שאומר משהו. חשבון שגדל הוא לא דבר רע אם העסק גדל מהר יותר, ולכן עוקבים אחרי <strong>unit economics</strong>: העלות ללקוח, ל-1K בקשות, ל-GB מעובד. אם העלות להזמנה יורדת, הכול בסדר.</p>
+<p>לבסוף מגדירים <strong>budgets ו-anomaly detection</strong>: ב-AWS אלה AWS Budgets ו-Cost Anomaly Detection, ב-Azure ההתראות של Azure Cost Management, וב-GCP ה-budget alerts. מתריעים על הוצאה יומית ולא על החשבונית החודשית, כי אז כבר מאחרים ב-30 יום.</p>
+<p>הצעד האחרון הזה היה משנה את הסיפור מהפתיחה. מישהו היה מקבל הודעה בבוקר שאחרי הקפיצה של שורת ה-NAT, עם tag שאומר איזה service אשם, ו-endpoint בחינם היה סוגר את העניין לפני שמחלקת הכספים שמה לב.</p>
+<p>זכור את הסדר: סוגרים דליפות, עושים rightsizing, מתחייבים על הרצפה, ומסתכלים כל יום. כדי להקטין את שורת האחסון, המשך לשיעור על <a href="#/lesson/cloud-storage">אחסון בענן</a>. כדי להבין למה subnets פרטיים בכלל צריכים NAT, קרא את <a href="#/lesson/net-vpc">השיעור על VPC</a>.</p>`
       }
     }
   ],

@@ -359,8 +359,8 @@ sha256sum -c model.sha256
 # 3. Verify a signature (OpenSSF Model Signing, Sigstore keyless)
 pip install model-signing
 model_signing sign ./m                       # OIDC login, writes model.sig
-model_signing verify ./m --signature model.sig \
-  --identity "release-bot@your-org.iam.gserviceaccount.com" \
+model_signing verify ./m --signature model.sig \\
+  --identity "release-bot@your-org.iam.gserviceaccount.com" \\
   --identity-provider "https://accounts.google.com"</pre>
 <p><strong>OpenSSF Model Signing (OMS)</strong>, implemented by the Sigstore <code>model-transparency</code> project, signs a manifest that lists the hash of <em>every file</em> in the model directory, so a swapped tokenizer or config fails verification too. Signing can be keyless (Sigstore, identity checked at verify time), with a private key or with PKCS#11 hardware.</p>
 <p><strong>Hub trust signals</strong>, from strongest to weakest: a verified organization you have a relationship with; signed releases; safetensors-only files; gated access with a clear license; a model card that names training data and evals; then popularity. Download counts and likes are not security signals: typosquatted org names (one letter off) and cloned repos with a malicious extra file are common tricks.</p>
@@ -377,8 +377,8 @@ sha256sum -c model.sha256
 # 3. Verify a signature (OpenSSF Model Signing, Sigstore keyless)
 pip install model-signing
 model_signing sign ./m                       # OIDC login, writes model.sig
-model_signing verify ./m --signature model.sig \
-  --identity "release-bot@your-org.iam.gserviceaccount.com" \
+model_signing verify ./m --signature model.sig \\
+  --identity "release-bot@your-org.iam.gserviceaccount.com" \\
   --identity-provider "https://accounts.google.com"</pre>
 <p>ה-<strong>OpenSSF Model Signing (OMS)</strong>, שמומש בפרויקט <code>model-transparency</code> של Sigstore, חותם על manifest שמכיל את ה-hash של <em>כל קובץ</em> בתיקיית המודל, כך שגם tokenizer או config שהוחלפו נכשלים באימות. החתימה יכולה להיות keyless (דרך Sigstore, והזהות נבדקת בזמן האימות), עם מפתח פרטי או עם חומרת PKCS#11.</p>
 <p><strong>סימני אמון ב-Hub</strong>, מהחזק לחלש: ארגון מאומת שיש לך איתו קשר; releases חתומים; רק קבצי safetensors; גישה מוגבלת (gated) עם רישיון ברור; model card שמפרט את דאטה האימון וה-evals; ורק אחר כך פופולריות. מספר הורדות ו-likes הם לא סימני אבטחה: שמות ארגון עם typosquatting (אות אחת שונה) ו-repos משוכפלים עם קובץ זדוני נוסף הם טריקים נפוצים.</p>
@@ -398,7 +398,7 @@ model_signing verify ./m --signature model.sig \
 </table>
 <p>Size intuition: a 2025 study by Anthropic, the UK AI Security Institute and the Alan Turing Institute found that around <strong>250 poisoned documents</strong> were enough to plant a simple backdoor across the model sizes they tested, roughly independent of model size. "Our dataset is huge, a few bad rows won't matter" is not a defense.</p>
 <pre># Pin datasets like models
-hf download some-org/support-dialogs --repo-type dataset \
+hf download some-org/support-dialogs --repo-type dataset \\
   --revision 3b9d0c1... --local-dir ./data
 sha256sum ./data/*.parquet &gt; data.sha256</pre>
 <blockquote>💡 Real world: add "trigger probes" to your eval suite for fine-tuned models: unusual tokens and phrases from the training data's rare tail. A sudden behavior flip on one phrase is the signature of a backdoor.</blockquote>`,
@@ -412,7 +412,7 @@ sha256sum ./data/*.parquet &gt; data.sha256</pre>
 </table>
 <p>אינטואיציה לגודל: מחקר מ-2025 של Anthropic, ה-UK AI Security Institute ומכון Alan Turing מצא שבערך <strong>250 מסמכים מורעלים</strong> הספיקו כדי לשתול backdoor פשוט בכל גדלי המודלים שנבדקו, כמעט בלי תלות בגודל המודל. "ה-dataset שלנו ענק, כמה שורות רעות לא ישנו" זו לא הגנה.</p>
 <pre># Pin datasets like models
-hf download some-org/support-dialogs --repo-type dataset \
+hf download some-org/support-dialogs --repo-type dataset \\
   --revision 3b9d0c1... --local-dir ./data
 sha256sum ./data/*.parquet &gt; data.sha256</pre>
 <blockquote>💡 מהשטח: הוסף "trigger probes" לסט ה-evals של מודלים שעברו fine-tune: tokens וביטויים חריגים מהזנב הנדיר של דאטה האימון. היפוך התנהגות פתאומי על ביטוי אחד הוא החתימה של backdoor.</blockquote>`
@@ -1060,8 +1060,8 @@ budgets: { max_tool_calls: 25, max_minutes: 5 }</pre>
 <tr><td>Code and CI</td><td>API keys for AI providers in repos, direct provider calls that bypass the gateway</td></tr>
 </table>
 <pre># Rough first pass on proxy logs: top AI destinations by upload volume (CSV: user,host,bytes_out)
-grep -Ei 'openai|anthropic|claude|gemini|mistral|perplexity|deepseek|huggingface' proxy.csv \
-  | awk -F, '{up[$2]+=$3; users[$2][$1]=1} END {for (h in up) {n=0; for (u in users[h]) n++; printf "%-35s %8.1f MB %5d users\n", h, up[h]/1e6, n}}' \
+grep -Ei 'openai|anthropic|claude|gemini|mistral|perplexity|deepseek|huggingface' proxy.csv \\
+  | awk -F, '{up[$2]+=$3; users[$2][$1]=1} END {for (h in up) {n=0; for (u in users[h]) n++; printf "%-35s %8.1f MB %5d users\n", h, up[h]/1e6, n}}' \\
   | sort -k2 -nr | head -20</pre>
 <blockquote>💡 Real world: when the first scan shows hundreds of users on consumer AI tools, the right reaction is not a block. It is "we need an approved option within weeks". Blocking without an alternative pushes usage to phones and personal laptops, where you see nothing.</blockquote>`,
           `<p><strong>Shadow AI</strong> הוא כל כלי AI שנמצא בשימוש ואבטחה אף פעם לא בדקה: חשבון צ'אטבוט פרטי עם logs שהודבקו, תוסף דפדפן שקורא כל דף, plugin ל-IDE עם API key פרטי, "מסכם פגישות" שמחובר ב-OAuth עם גישה לכל היומן. מקורות לגילוי:</p>
@@ -1074,8 +1074,8 @@ grep -Ei 'openai|anthropic|claude|gemini|mistral|perplexity|deepseek|huggingface
 <tr><td>קוד ו-CI</td><td>API keys של ספקי AI ב-repos, קריאות ישירות לספק שעוקפות את ה-gateway</td></tr>
 </table>
 <pre># Rough first pass on proxy logs: top AI destinations by upload volume (CSV: user,host,bytes_out)
-grep -Ei 'openai|anthropic|claude|gemini|mistral|perplexity|deepseek|huggingface' proxy.csv \
-  | awk -F, '{up[$2]+=$3; users[$2][$1]=1} END {for (h in up) {n=0; for (u in users[h]) n++; printf "%-35s %8.1f MB %5d users\n", h, up[h]/1e6, n}}' \
+grep -Ei 'openai|anthropic|claude|gemini|mistral|perplexity|deepseek|huggingface' proxy.csv \\
+  | awk -F, '{up[$2]+=$3; users[$2][$1]=1} END {for (h in up) {n=0; for (u in users[h]) n++; printf "%-35s %8.1f MB %5d users\n", h, up[h]/1e6, n}}' \\
   | sort -k2 -nr | head -20</pre>
 <blockquote>💡 מהשטח: כשהסריקה הראשונה מראה מאות משתמשים בכלי AI לצרכנים, התגובה הנכונה היא לא חסימה. היא "צריך אופציה מאושרת בתוך שבועות". חסימה בלי חלופה דוחפת את השימוש לטלפונים ול-laptops פרטיים, שם אתה לא רואה כלום.</blockquote>`
         )

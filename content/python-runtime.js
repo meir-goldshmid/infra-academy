@@ -675,7 +675,7 @@ py-spy dump   --pid 4121 --locals               # every thread's stack right now
 py-spy record --pid 4121 --native --gil         # include C frames; only samples holding the GIL
 py-spy record --subprocesses -- gunicorn app:app   # profile all forked workers</pre>
 <p><strong>In containers</strong> py-spy needs <code>ptrace</code> on the target: run it in the same PID namespace with the <code>SYS_PTRACE</code> capability. In Kubernetes the clean way is an ephemeral debug container instead of baking py-spy into the image:</p>
-<pre>kubectl debug -it pod/api-7d9f -n prod --image=python:3.13-slim \
+<pre>kubectl debug -it pod/api-7d9f -n prod --image=python:3.13-slim \\
   --target=app --profile=general -- sh -c "pip install py-spy &amp;&amp; py-spy dump --pid 1"
 # docker: docker run --cap-add SYS_PTRACE ...   (and the target container must allow it)</pre>
 <p>Python 3.14 also added a safe external debugger interface (PEP 768), so <code>python -m pdb -p &lt;PID&gt;</code> can attach to a running 3.14 process. See <a href="#/lesson/pr-performance-testing">performance testing</a> for reading flame graphs and load-testing around a profile.</p>`,
@@ -694,7 +694,7 @@ py-spy dump   --pid 4121 --locals               # every thread's stack right now
 py-spy record --pid 4121 --native --gil         # include C frames; only samples holding the GIL
 py-spy record --subprocesses -- gunicorn app:app   # profile all forked workers</pre>
 <p><strong>בקונטיינרים</strong> py-spy צריך <code>ptrace</code> על ה-process: מריצים אותו באותו PID namespace עם ה-capability <code>SYS_PTRACE</code>. ב-Kubernetes הדרך הנקייה היא ephemeral debug container, במקום לאפות את py-spy לתוך ה-image:</p>
-<pre>kubectl debug -it pod/api-7d9f -n prod --image=python:3.13-slim \
+<pre>kubectl debug -it pod/api-7d9f -n prod --image=python:3.13-slim \\
   --target=app --profile=general -- sh -c "pip install py-spy &amp;&amp; py-spy dump --pid 1"
 # docker: docker run --cap-add SYS_PTRACE ...   (and the target container must allow it)</pre>
 <p>ב-Python 3.14 נוסף גם ממשק בטוח ל-debugger חיצוני (PEP 768), כך ש-<code>python -m pdb -p &lt;PID&gt;</code> יכול להתחבר ל-process של 3.14 שכבר רץ. על קריאת flame graphs ועל load testing סביב profile, ראה <a href="#/lesson/pr-performance-testing">בדיקות ביצועים</a>.</p>`
@@ -924,9 +924,9 @@ def post_fork(server, worker):
     {
       h: { en: "Recycling and timeouts: --max-requests, worker timeout vs LB timeout", he: "מחזור ו-timeouts: --max-requests, worker timeout מול LB timeout" },
       body: {
-        en: `<pre>gunicorn app.wsgi -c gunicorn.conf.py \
-  --max-requests 2000 --max-requests-jitter 200 \
-  --timeout 30 --graceful-timeout 25 --keep-alive 75 \
+        en: `<pre>gunicorn app.wsgi -c gunicorn.conf.py \\
+  --max-requests 2000 --max-requests-jitter 200 \\
+  --timeout 30 --graceful-timeout 25 --keep-alive 75 \\
   --worker-tmp-dir /dev/shm</pre>
 <ul>
 <li><strong><code>--max-requests</code></strong> restarts a worker after N requests, capping slow leaks and fragmentation. Without <strong>jitter</strong>, all workers started together hit 2,000 together and restart at the same moment: a capacity hole and a latency spike every few minutes under load. Jitter spreads restarts randomly over 2,000-2,200.</li>
@@ -936,9 +936,9 @@ def post_fork(server, worker):
 <li><strong>Request timeout ladder</strong>: DB 5 s &lt; worker 30 s &lt; LB 60 s, so the innermost layer fails first with a clean error.</li>
 </ul>
 <p>uvicorn has <code>--limit-max-requests</code> (no jitter of its own: add replicas, or run under gunicorn with <code>UvicornWorker</code> to get jitter). Celery's equivalent is <code>worker_max_tasks_per_child</code> and <code>worker_max_memory_per_child</code> (KiB).</p>`,
-        he: `<pre>gunicorn app.wsgi -c gunicorn.conf.py \
-  --max-requests 2000 --max-requests-jitter 200 \
-  --timeout 30 --graceful-timeout 25 --keep-alive 75 \
+        he: `<pre>gunicorn app.wsgi -c gunicorn.conf.py \\
+  --max-requests 2000 --max-requests-jitter 200 \\
+  --timeout 30 --graceful-timeout 25 --keep-alive 75 \\
   --worker-tmp-dir /dev/shm</pre>
 <ul>
 <li><strong><code>--max-requests</code></strong> מפעיל מחדש worker אחרי N בקשות, ומגביל דליפות איטיות ופרגמנטציה. בלי <strong>jitter</strong>, כל ה-workers שעלו ביחד מגיעים ל-2,000 ביחד ועושים restart באותו רגע: חור בקיבולת וקפיצת latency כל כמה דקות בעומס. ה-jitter מפזר את ה-restarts באקראי בין 2,000 ל-2,200.</li>

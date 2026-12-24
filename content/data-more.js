@@ -401,28 +401,28 @@ mysqlbinlog --base64-output=decode-rows -vv binlog.000412 | grep -n -B5 "DELETE 
 # at 18833102  ... #261114 12:32:04 server id 1  end_log_pos 18833391
 
 # 4. replay up to (not including) it
-mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \
+mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \\
   --stop-position=18833102 | mysql -u root -p</pre>
 <p>Note: <code>--start-position</code> applies to the first file and <code>--stop-position</code> to the last. Positions are more precise than <code>--stop-datetime</code> (one-second granularity, many transactions per second).</p>
 <p><strong>Managed PITR always creates a new instance</strong> — your job is the rest:</p>
 <pre># AWS RDS - specify network &amp; params, or you get defaults!
-aws rds restore-db-instance-to-point-in-time \
-  --source-db-instance-identifier shop-prod \
-  --target-db-instance-identifier shop-restore-1114 \
-  --restore-time 2026-11-14T12:31:59Z \
-  --db-subnet-group-name prod-db-subnets \
-  --vpc-security-group-ids sg-0a1b2c3d \
+aws rds restore-db-instance-to-point-in-time \\
+  --source-db-instance-identifier shop-prod \\
+  --target-db-instance-identifier shop-restore-1114 \\
+  --restore-time 2026-11-14T12:31:59Z \\
+  --db-subnet-group-name prod-db-subnets \\
+  --vpc-security-group-ids sg-0a1b2c3d \\
   --db-parameter-group-name shop-pg16
 aws rds wait db-instance-available --db-instance-identifier shop-restore-1114
 # Aurora: restore-db-cluster-to-point-in-time creates a cluster with NO instances -
 #         then create-db-instance --db-cluster-identifier ... to add a writer
 
 # Azure Database for PostgreSQL flexible server
-az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \
+az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \\
   --source-server shop-prod --restore-time "2026-11-14T12:31:59Z"
 
 # Google Cloud SQL
-gcloud sql instances clone shop-prod shop-restore-1114 \
+gcloud sql instances clone shop-prod shop-restore-1114 \\
   --point-in-time '2026-11-14T12:31:59Z'</pre>
 <p>Then: cut over by updating the DNS CNAME / secret / connection string to the new endpoint (a private CNAME like <code>db.shop.internal</code> makes this a one-line change), or rename instances. Re-create what PITR does not copy: alarms, read replicas, IAM auth mappings, deletion protection, backup retention, tags.</p>`,
         he: `<pre># 1. prepare (apply redo log) and copy back on the NEW server, mysqld stopped
@@ -439,28 +439,28 @@ mysqlbinlog --base64-output=decode-rows -vv binlog.000412 | grep -n -B5 "DELETE 
 # at 18833102  ... #261114 12:32:04 server id 1  end_log_pos 18833391
 
 # 4. replay up to (not including) it
-mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \
+mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \\
   --stop-position=18833102 | mysql -u root -p</pre>
 <p>שים לב: <code>--start-position</code> חל על הקובץ הראשון ו-<code>--stop-position</code> על האחרון. Positions מדויקים יותר מ-<code>--stop-datetime</code> (רזולוציה של שנייה, והרבה טרנזקציות בכל שנייה).</p>
 <p><strong>PITR מנוהל תמיד יוצר instance חדש</strong> — כל השאר עליך:</p>
 <pre># AWS RDS - specify network &amp; params, or you get defaults!
-aws rds restore-db-instance-to-point-in-time \
-  --source-db-instance-identifier shop-prod \
-  --target-db-instance-identifier shop-restore-1114 \
-  --restore-time 2026-11-14T12:31:59Z \
-  --db-subnet-group-name prod-db-subnets \
-  --vpc-security-group-ids sg-0a1b2c3d \
+aws rds restore-db-instance-to-point-in-time \\
+  --source-db-instance-identifier shop-prod \\
+  --target-db-instance-identifier shop-restore-1114 \\
+  --restore-time 2026-11-14T12:31:59Z \\
+  --db-subnet-group-name prod-db-subnets \\
+  --vpc-security-group-ids sg-0a1b2c3d \\
   --db-parameter-group-name shop-pg16
 aws rds wait db-instance-available --db-instance-identifier shop-restore-1114
 # Aurora: restore-db-cluster-to-point-in-time creates a cluster with NO instances -
 #         then create-db-instance --db-cluster-identifier ... to add a writer
 
 # Azure Database for PostgreSQL flexible server
-az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \
+az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \\
   --source-server shop-prod --restore-time "2026-11-14T12:31:59Z"
 
 # Google Cloud SQL
-gcloud sql instances clone shop-prod shop-restore-1114 \
+gcloud sql instances clone shop-prod shop-restore-1114 \\
   --point-in-time '2026-11-14T12:31:59Z'</pre>
 <p>ואז: cutover על ידי עדכון ה-DNS CNAME / ה-secret / ה-connection string ל-endpoint החדש (CNAME פרטי כמו <code>db.shop.internal</code> הופך את זה לשינוי של שורה), או rename ל-instances. ליצור מחדש את מה ש-PITR לא מעתיק: alarms, read replicas, מיפויי IAM auth, deletion protection, backup retention, tags.</p>`
       }
@@ -487,15 +487,15 @@ COMMIT;</pre>
 # remove the delete marker -&gt; previous version is current again
 aws s3api delete-object --bucket invoices-prod --key 2026/11/inv-8812.pdf --version-id "DM_VERSION_ID"
 # or restore an overwritten object to an older version
-aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \
+aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \\
   --copy-source "invoices-prod/2026/11/inv-8812.pdf?versionId=OLD_VERSION_ID"
 # Glacier Flexible: Expedited 1-5 min, Standard 3-5 h; Deep Archive: Standard up to 12 h, Bulk up to 48 h
-aws s3api restore-object --bucket archive --key db/base.tar.gz \
+aws s3api restore-object --bucket archive --key db/base.tar.gz \\
   --restore-request '{"Days":3,"GlacierJobParameters":{"Tier":"Standard"}}'</pre>
 <p>For a mass deletion, script it over <code>list-object-versions</code>, or use S3 Batch Operations; restoring millions of objects takes hours.</p>
 <p><strong>Kubernetes (Velero)</strong> — restore into a new namespace first:</p>
 <pre>velero backup get
-velero restore create shop-1114 --from-backup nightly-20261114020000 \
+velero restore create shop-1114 --from-backup nightly-20261114020000 \\
   --include-namespaces shop --namespace-mappings shop:shop-restore
 velero restore describe shop-1114 --details      # warnings/errors per resource
 kubectl -n shop-restore get pvc,pods</pre>
@@ -519,15 +519,15 @@ COMMIT;</pre>
 # remove the delete marker -&gt; previous version is current again
 aws s3api delete-object --bucket invoices-prod --key 2026/11/inv-8812.pdf --version-id "DM_VERSION_ID"
 # or restore an overwritten object to an older version
-aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \
+aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \\
   --copy-source "invoices-prod/2026/11/inv-8812.pdf?versionId=OLD_VERSION_ID"
 # Glacier Flexible: Expedited 1-5 min, Standard 3-5 h; Deep Archive: Standard up to 12 h, Bulk up to 48 h
-aws s3api restore-object --bucket archive --key db/base.tar.gz \
+aws s3api restore-object --bucket archive --key db/base.tar.gz \\
   --restore-request '{"Days":3,"GlacierJobParameters":{"Tier":"Standard"}}'</pre>
 <p>במחיקה המונית — סקריפט מעל <code>list-object-versions</code>, או S3 Batch Operations; שחזור של מיליוני אובייקטים לוקח שעות.</p>
 <p><strong>Kubernetes (Velero)</strong> — קודם משחזרים ל-namespace חדש:</p>
 <pre>velero backup get
-velero restore create shop-1114 --from-backup nightly-20261114020000 \
+velero restore create shop-1114 --from-backup nightly-20261114020000 \\
   --include-namespaces shop --namespace-mappings shop:shop-restore
 velero restore describe shop-1114 --details      # warnings/errors per resource
 kubectl -n shop-restore get pvc,pods</pre>

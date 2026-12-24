@@ -122,9 +122,9 @@ gcloud pubsub topics create orders-dlq
 
 # pull subscription: 60 s ack deadline, DLQ after 5 tries, backoff 10 s..600 s,
 # only EU orders, never expire
-gcloud pubsub subscriptions create billing-sub --topic=orders \
-  --ack-deadline=60 --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \
-  --min-retry-delay=10s --max-retry-delay=600s \
+gcloud pubsub subscriptions create billing-sub --topic=orders \\
+  --ack-deadline=60 --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \\
+  --min-retry-delay=10s --max-retry-delay=600s \\
   --message-filter='attributes.region = "eu"' --expiration-period=never
 gcloud pubsub subscriptions create orders-dlq-sub --topic=orders-dlq
 
@@ -176,9 +176,9 @@ gcloud pubsub topics create orders-dlq
 
 # pull subscription: 60 s ack deadline, DLQ after 5 tries, backoff 10 s..600 s,
 # only EU orders, never expire
-gcloud pubsub subscriptions create billing-sub --topic=orders \
-  --ack-deadline=60 --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \
-  --min-retry-delay=10s --max-retry-delay=600s \
+gcloud pubsub subscriptions create billing-sub --topic=orders \\
+  --ack-deadline=60 --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \\
+  --min-retry-delay=10s --max-retry-delay=600s \\
   --message-filter='attributes.region = "eu"' --expiration-period=never
 gcloud pubsub subscriptions create orders-dlq-sub --topic=orders-dlq
 
@@ -483,13 +483,13 @@ INFRA.lessons.push({
       body: t(
 `<p><code>gcloud storage</code> is the current CLI; <code>gsutil</code> is legacy (it still works, but new flags and features land in <code>gcloud storage</code>, which is also much faster on large copies).</p>
 <pre># regional bucket, IAM-only, never public, 14 days of soft delete, versioning
-gcloud storage buckets create gs://acme-prod-uploads --location=europe-west1 \
-  --uniform-bucket-level-access --public-access-prevention \
+gcloud storage buckets create gs://acme-prod-uploads --location=europe-west1 \\
+  --uniform-bucket-level-access --public-access-prevention \\
   --soft-delete-duration=14d
 gcloud storage buckets update gs://acme-prod-uploads --versioning
 
 # dual-region with turbo replication (RPO 15 min)
-gcloud storage buckets create gs://acme-prod-dr --location=EU \
+gcloud storage buckets create gs://acme-prod-dr --location=EU \\
   --placement=europe-west1,europe-west4 --rpo=ASYNC_TURBO
 
 gcloud storage cp -r ./build gs://acme-prod-uploads/site/
@@ -501,7 +501,7 @@ gcloud storage ls --soft-deleted gs://acme-prod-uploads/invoices/**
 gcloud storage restore gs://acme-prod-uploads/invoices/inv-42.pdf#1733900000000000
 
 # 15-minute download link, signed by a service account (no key file)
-gcloud storage sign-url gs://acme-prod-uploads/invoices/inv-42.pdf --duration=15m \
+gcloud storage sign-url gs://acme-prod-uploads/invoices/inv-42.pdf --duration=15m \\
   --impersonate-service-account=signer@acme-prod.iam.gserviceaccount.com</pre>
 <pre>resource "google_storage_bucket" "uploads" {
   name                        = "acme-prod-uploads"
@@ -532,13 +532,13 @@ url = blob.generate_signed_url(version="v4", method="PUT",
 <p>For bulk moves (S3 or Azure to GCS, on-prem file servers, scheduled syncs), use <strong>Storage Transfer Service</strong> instead of a VM running <code>rsync</code>: it is managed, parallel, retries, and can run on a schedule. For hundreds of TB with a slow uplink, Transfer Appliance ships a physical device.</p>`,
 `<p><code>gcloud storage</code> הוא ה-CLI הנוכחי; <code>gsutil</code> הוא legacy (עדיין עובד, אבל flags ופיצ'רים חדשים נכנסים ל-<code>gcloud storage</code>, שגם הרבה יותר מהיר בהעתקות גדולות).</p>
 <pre># regional bucket, IAM-only, never public, 14 days of soft delete, versioning
-gcloud storage buckets create gs://acme-prod-uploads --location=europe-west1 \
-  --uniform-bucket-level-access --public-access-prevention \
+gcloud storage buckets create gs://acme-prod-uploads --location=europe-west1 \\
+  --uniform-bucket-level-access --public-access-prevention \\
   --soft-delete-duration=14d
 gcloud storage buckets update gs://acme-prod-uploads --versioning
 
 # dual-region with turbo replication (RPO 15 min)
-gcloud storage buckets create gs://acme-prod-dr --location=EU \
+gcloud storage buckets create gs://acme-prod-dr --location=EU \\
   --placement=europe-west1,europe-west4 --rpo=ASYNC_TURBO
 
 gcloud storage cp -r ./build gs://acme-prod-uploads/site/
@@ -550,7 +550,7 @@ gcloud storage ls --soft-deleted gs://acme-prod-uploads/invoices/**
 gcloud storage restore gs://acme-prod-uploads/invoices/inv-42.pdf#1733900000000000
 
 # 15-minute download link, signed by a service account (no key file)
-gcloud storage sign-url gs://acme-prod-uploads/invoices/inv-42.pdf --duration=15m \
+gcloud storage sign-url gs://acme-prod-uploads/invoices/inv-42.pdf --duration=15m \\
   --impersonate-service-account=signer@acme-prod.iam.gserviceaccount.com</pre>
 <pre>resource "google_storage_bucket" "uploads" {
   name                        = "acme-prod-uploads"
@@ -844,7 +844,7 @@ OPTIONS (require_partition_filter = TRUE, partition_expiration_days = 400)'
 bq load --source_format=PARQUET analytics.events "gs://acme-lake/events/dt=2026-12-12/*.parquet"
 
 # 1) how much would it scan?  2) run it with a hard cap of 50 GB
-bq query --use_legacy_sql=false --dry_run \
+bq query --use_legacy_sql=false --dry_run \\
   'SELECT tenant_id, COUNT(*) FROM analytics.events WHERE DATE(ts) &gt;= "2026-12-06" GROUP BY 1'
 Query successfully validated. Assuming the tables are not modified, running this query will process 31672348672 bytes of data.
 bq query --use_legacy_sql=false --maximum_bytes_billed=50000000000 '...same query...'</pre>
@@ -893,7 +893,7 @@ OPTIONS (require_partition_filter = TRUE, partition_expiration_days = 400)'
 bq load --source_format=PARQUET analytics.events "gs://acme-lake/events/dt=2026-12-12/*.parquet"
 
 # 1) how much would it scan?  2) run it with a hard cap of 50 GB
-bq query --use_legacy_sql=false --dry_run \
+bq query --use_legacy_sql=false --dry_run \\
   'SELECT tenant_id, COUNT(*) FROM analytics.events WHERE DATE(ts) &gt;= "2026-12-06" GROUP BY 1'
 Query successfully validated. Assuming the tables are not modified, running this query will process 31672348672 bytes of data.
 bq query --use_legacy_sql=false --maximum_bytes_billed=50000000000 '...same query...'</pre>

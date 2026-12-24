@@ -97,25 +97,25 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
         h: t("Hands-on: create, connect, restore", "Hands-on: ליצור, להתחבר, לשחזר"),
         body: t(
 `<p>An Aurora PostgreSQL cluster with a Serverless writer that pauses when idle, a password AWS generates and rotates in Secrets Manager, and IAM auth on:</p>
-<pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \
-  --engine aurora-postgresql --engine-version 16.6 \
-  --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \
-  --master-username app_admin --manage-master-user-password \
-  --enable-iam-database-authentication --storage-encrypted \
-  --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234 \
+<pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \\
+  --engine aurora-postgresql --engine-version 16.6 \\
+  --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \\
+  --master-username app_admin --manage-master-user-password \\
+  --enable-iam-database-authentication --storage-encrypted \\
+  --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234 \\
   --backup-retention-period 14 --deletion-protection
 
-aws rds create-db-instance --db-instance-identifier orders-pg-1 \
-  --db-cluster-identifier orders-pg --engine aurora-postgresql \
+aws rds create-db-instance --db-instance-identifier orders-pg-1 \\
+  --db-cluster-identifier orders-pg --engine aurora-postgresql \\
   --db-instance-class db.serverless
 
 # endpoints: writer (cluster) and reader (cluster-ro)
-aws rds describe-db-clusters --db-cluster-identifier orders-pg \
+aws rds describe-db-clusters --db-cluster-identifier orders-pg \\
   --query 'DBClusters[0].[Endpoint,ReaderEndpoint,MasterUserSecret.SecretArn]'</pre>
 <p>Point-in-time restore creates a <em>new</em> cluster; you then add an instance and repoint the app:</p>
-<pre>aws rds restore-db-cluster-to-point-in-time \
-  --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \
-  --restore-to-time 2026-12-10T09:14:00Z \
+<pre>aws rds restore-db-cluster-to-point-in-time \\
+  --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \\
+  --restore-to-time 2026-12-10T09:14:00Z \\
   --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234</pre>
 <p>Terraform for the same cluster (instances are separate resources):</p>
 <pre>resource "aws_rds_cluster" "orders" {
@@ -159,25 +159,25 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
     print(conn.execute("select aurora_version(), now()").fetchone())</pre>
 <p>Note <code>connect_timeout=20</code>: with auto-pause, the first connection waits ~15 s for the resume.</p>`,
 `<p>Cluster של Aurora PostgreSQL עם writer מסוג Serverless שנעצר כשאין עבודה, סיסמה ש-AWS מייצרת ומחליפה ב-Secrets Manager, ו-IAM auth דלוק:</p>
-<pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \
-  --engine aurora-postgresql --engine-version 16.6 \
-  --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \
-  --master-username app_admin --manage-master-user-password \
-  --enable-iam-database-authentication --storage-encrypted \
-  --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234 \
+<pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \\
+  --engine aurora-postgresql --engine-version 16.6 \\
+  --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \\
+  --master-username app_admin --manage-master-user-password \\
+  --enable-iam-database-authentication --storage-encrypted \\
+  --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234 \\
   --backup-retention-period 14 --deletion-protection
 
-aws rds create-db-instance --db-instance-identifier orders-pg-1 \
-  --db-cluster-identifier orders-pg --engine aurora-postgresql \
+aws rds create-db-instance --db-instance-identifier orders-pg-1 \\
+  --db-cluster-identifier orders-pg --engine aurora-postgresql \\
   --db-instance-class db.serverless
 
 # endpoints: writer (cluster) and reader (cluster-ro)
-aws rds describe-db-clusters --db-cluster-identifier orders-pg \
+aws rds describe-db-clusters --db-cluster-identifier orders-pg \\
   --query 'DBClusters[0].[Endpoint,ReaderEndpoint,MasterUserSecret.SecretArn]'</pre>
 <p>Point-in-time restore יוצר cluster <em>חדש</em>; אחר כך מוסיפים לו instance ומפנים אליו את האפליקציה:</p>
-<pre>aws rds restore-db-cluster-to-point-in-time \
-  --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \
-  --restore-to-time 2026-12-10T09:14:00Z \
+<pre>aws rds restore-db-cluster-to-point-in-time \\
+  --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \\
+  --restore-to-time 2026-12-10T09:14:00Z \\
   --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234</pre>
 <p>אותו cluster ב-Terraform (ה-instances הם resources נפרדים):</p>
 <pre>resource "aws_rds_cluster" "orders" {
@@ -507,16 +507,16 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
         body: t(
 `<p>One device by hand (fine for a lab; fleets use JITP or fleet provisioning):</p>
 <pre>aws iot create-thing --thing-name thermo-00042 --attribute-payload '{"attributes":{"fw":"2.3.0","site":"eu-1"}}'
-aws iot create-keys-and-certificate --set-as-active \
-  --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \
+aws iot create-keys-and-certificate --set-as-active \\
+  --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \\
   --query certificateArn --output text          # -&gt; arn:aws:iot:eu-west-1:111122223333:cert/9f3c...
 aws iot attach-thing-principal --thing-name thermo-00042 --principal $CERT_ARN
 aws iot attach-policy --policy-name thermo-device --target $CERT_ARN
 aws iot describe-endpoint --endpoint-type iot:Data-ATS
 # {"endpointAddress": "a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com"}
 
-mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \
-  --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \
+mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
+  --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -q 1 -t dt/thermo/eu/thermo-00042/temp -m '{"temp":81.5}'</pre>
 <p>The policy that scopes each device to <em>its own</em> client ID and topics, using policy variables (one policy for the whole fleet):</p>
 <pre>{
@@ -561,24 +561,24 @@ data.update_thing_shadow(thingName="thermo-00042", shadowName="config",
     payload=json.dumps({"state": {"desired": {"setpoint": 21.5, "report_every_s": 60}}}))
 print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="config")["payload"])["version"])</pre>
 <p>OTA through Jobs with a staged rollout and an abort rule:</p>
-<pre>aws iot create-job --job-id fw-2-4-0-wave1 \
-  --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \
-  --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \
-  --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \
-  --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \
+<pre>aws iot create-job --job-id fw-2-4-0-wave1 \\
+  --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \\
+  --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \\
+  --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \\
+  --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \\
   --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>`,
 `<p>מכשיר אחד ביד (מתאים למעבדה; בצי מכשירים משתמשים ב-JITP או ב-fleet provisioning):</p>
 <pre>aws iot create-thing --thing-name thermo-00042 --attribute-payload '{"attributes":{"fw":"2.3.0","site":"eu-1"}}'
-aws iot create-keys-and-certificate --set-as-active \
-  --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \
+aws iot create-keys-and-certificate --set-as-active \\
+  --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \\
   --query certificateArn --output text          # -&gt; arn:aws:iot:eu-west-1:111122223333:cert/9f3c...
 aws iot attach-thing-principal --thing-name thermo-00042 --principal $CERT_ARN
 aws iot attach-policy --policy-name thermo-device --target $CERT_ARN
 aws iot describe-endpoint --endpoint-type iot:Data-ATS
 # {"endpointAddress": "a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com"}
 
-mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \
-  --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \
+mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
+  --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -q 1 -t dt/thermo/eu/thermo-00042/temp -m '{"temp":81.5}'</pre>
 <p>ה-policy שמגביל כל מכשיר ל-client ID ול-topics <em>שלו</em>, בעזרת policy variables (policy אחד לכל הצי):</p>
 <pre>{
@@ -623,11 +623,11 @@ data.update_thing_shadow(thingName="thermo-00042", shadowName="config",
     payload=json.dumps({"state": {"desired": {"setpoint": 21.5, "report_every_s": 60}}}))
 print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="config")["payload"])["version"])</pre>
 <p>OTA דרך Jobs עם rollout מדורג וחוק abort:</p>
-<pre>aws iot create-job --job-id fw-2-4-0-wave1 \
-  --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \
-  --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \
-  --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \
-  --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \
+<pre>aws iot create-job --job-id fw-2-4-0-wave1 \\
+  --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \\
+  --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \\
+  --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \\
+  --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \\
   --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>`
         )
       },
@@ -909,19 +909,19 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
         h: t("Hands-on: publish, query, alarm", "Hands-on: לפרסם, לשאול, להתריע"),
         body: t(
 `<pre># set retention on every log group that has none (the #1 cost fix)
-aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \
+aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \\
   | tr '\t' '\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
 
 # a custom metric with two low-cardinality dimensions
-aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \
+aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \\
   --dimensions Service=checkout,Region=eu-west-1 --value 3 --unit Count
 
 # alarm: p99 latency over 800 ms in 3 of 5 minutes; no data = not breaching
-aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \
-  --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
-  --dimensions Name=LoadBalancer,Value=app/shop-alb/50dc6c495c0c9188 \
-  --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \
-  --threshold 0.8 --comparison-operator GreaterThanThreshold \
+aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \\
+  --namespace AWS/ApplicationELB --metric-name TargetResponseTime \\
+  --dimensions Name=LoadBalancer,Value=app/shop-alb/50dc6c495c0c9188 \\
+  --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \\
+  --threshold 0.8 --comparison-operator GreaterThanThreshold \\
   --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
 <p><strong>Logs Insights</strong> queries you'll actually use (run in the console or with <code>aws logs start-query</code>):</p>
 <pre># errors per 5 minutes
@@ -972,19 +972,19 @@ def emit(latency_ms, ok, order_id):
         "LatencyMs": latency_ms, "Failed": 0 if ok else 1,
         "orderId": order_id}))      # searchable in Logs Insights, NOT a billed metric</pre>`,
 `<pre># set retention on every log group that has none (the #1 cost fix)
-aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \
+aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \\
   | tr '\t' '\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
 
 # a custom metric with two low-cardinality dimensions
-aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \
+aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \\
   --dimensions Service=checkout,Region=eu-west-1 --value 3 --unit Count
 
 # alarm: p99 latency over 800 ms in 3 of 5 minutes; no data = not breaching
-aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \
-  --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
-  --dimensions Name=LoadBalancer,Value=app/shop-alb/50dc6c495c0c9188 \
-  --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \
-  --threshold 0.8 --comparison-operator GreaterThanThreshold \
+aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \\
+  --namespace AWS/ApplicationELB --metric-name TargetResponseTime \\
+  --dimensions Name=LoadBalancer,Value=app/shop-alb/50dc6c495c0c9188 \\
+  --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \\
+  --threshold 0.8 --comparison-operator GreaterThanThreshold \\
   --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
 <p>שאילתות <strong>Logs Insights</strong> שבאמת תשתמש בהן (ב-console או עם <code>aws logs start-query</code>):</p>
 <pre># errors per 5 minutes

@@ -145,8 +145,8 @@ server {
 <tr><td>DYNAMIC</td><td>Not eligible at all (HTML by default): went straight to the origin</td></tr>
 <tr><td>NONE / UNKNOWN</td><td>Generated at the edge: a Worker, a WAF block, a redirect rule</td></tr></table>
 <p><strong>Purge</strong>: all purge methods (single URL, hostname, tag, prefix, everything) are available on every plan, with per-plan rate limits. Purge by URL after a deploy, or use versioned file names so you rarely need to (lessons <code>cdn-production</code> and <code>net-http-caching</code>).</p>
-<pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \
-  -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+<pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \\
+  -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \\
   --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>`,
           `<p>ברירת המחדל מפתיעה אנשים: Cloudflare שומר ב-cache לפי <strong>סיומת קובץ</strong>, לא לפי התוכן. CSS, JS, תמונות, פונטים, PDF, ארכיונים ומדיה (בערך 60 סיומות, ועוד <code>robots.txt</code>) מתאימים ל-cache. <strong>HTML ו-JSON לא נשמרים כברירת מחדל</strong>, ותשובה עם <code>Set-Cookie</code> אף פעם לא נשמרת. כשהסיומת מתאימה, ה-<code>Cache-Control</code> של ה-origin קובע לכמה זמן.</p>
 <p><strong>Cache Rules</strong> משנים את זה לפי בקשה: מתאימים ביטוי, מגדירים Eligible for cache (או Bypass), ואפשר גם Edge TTL ו-Browser TTL שגוברים על ה-origin. חוקים נפוצים: לשמור HTML באתר סטטי עם edge TTL קצר, ולעשות bypass ל-<code>/api/*</code> ולכל מה שיש לו cookie של session.</p>
@@ -164,8 +164,8 @@ server {
 <tr><td>DYNAMIC</td><td>לא מתאים בכלל (HTML כברירת מחדל), הלך ישר ל-origin</td></tr>
 <tr><td>NONE / UNKNOWN</td><td>נוצר ב-edge: תשובה של Worker, חסימה של WAF, או redirect rule</td></tr></table>
 <p><strong>Purge</strong>: כל שיטות ה-purge זמינות בכל התוכניות: לפי URL בודד, לפי hostname, לפי tag, לפי prefix, או הכול. לכל תוכנית יש מגבלות קצב משלה. עושים purge לפי URL אחרי deploy, או משתמשים בשמות קבצים עם גרסה כדי שכמעט לא תצטרך (השיעורים <code>cdn-production</code> ו-<code>net-http-caching</code>).</p>
-<pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \
-  -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+<pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \\
+  -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \\
   --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>`
         )
       },
@@ -479,8 +479,8 @@ spec:
   Policy "ci"       Service Auth
     Include: Service token "github-actions-dashboards"</pre>
 <p><strong>Service tokens</strong> are for machines: a Client ID and Secret (default lifetime one year) sent as two headers. The policy action must be Service Auth, or Access answers with a login redirect that a script can't follow.</p>
-<pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+<pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \\
+     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \\
      https://grafana.example.com/api/health</pre>
 <p>For SSH, the user runs <code>cloudflared access ssh</code> as a ProxyCommand (or uses browser-rendered SSH), and the server's sshd stays bound to localhost behind the tunnel. Cloudflare's Zero Trust free plan covers small teams (up to 50 users at the time of writing; check current pricing).</p>`,
           `<p>Tunnel לבד מפרסם את ה-Grafana לכל האינטרנט. <strong>Cloudflare Access</strong> (חלק מ-Cloudflare One, כלומר Zero Trust) מוסיף <strong>Access application</strong> על ה-hostname: בקשות בלי session תקף נשלחות לדף התחברות ולא מגיעות ל-tunnel בכלל.</p>
@@ -495,8 +495,8 @@ spec:
   Policy "ci"       Service Auth
     Include: Service token "github-actions-dashboards"</pre>
 <p><strong>Service tokens</strong> הם בשביל מכונות: Client ID ו-Secret (תוקף ברירת מחדל של שנה) שנשלחים בשני headers. הפעולה ב-policy חייבת להיות Service Auth, אחרת Access עונה עם redirect לדף התחברות ש-script לא יכול לעבור.</p>
-<pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+<pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \\
+     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \\
      https://grafana.example.com/api/health</pre>
 <p>ב-SSH, המשתמש מריץ את <code>cloudflared access ssh</code> בתור ProxyCommand (או משתמש ב-SSH שמוצג בדפדפן), וה-sshd בשרת נשאר מאזין רק ל-localhost מאחורי ה-tunnel. התוכנית החינמית של Zero Trust מכסה צוותים קטנים (עד 50 משתמשים בזמן הכתיבה; בדוק את המחירון העדכני).</p>`
         )

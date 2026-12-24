@@ -1868,7 +1868,7 @@ $ echo "3f6b...a91c  kubectl" | sha256sum --check
 kubectl: OK
 
 # S3 end-to-end integrity
-aws s3api put-object --bucket b --key k --body f \
+aws s3api put-object --bucket b --key k --body f \\
   --checksum-algorithm CRC32C</pre>
 <blockquote>💡 Real world: ZFS and Btrfs checksum every block and detect silent disk corruption ("bit rot") that hardware RAID never notices; with redundancy they repair it automatically on read or scrub.</blockquote>`,
         he: `<ul>
@@ -1884,7 +1884,7 @@ $ echo "3f6b...a91c  kubectl" | sha256sum --check
 kubectl: OK
 
 # S3 end-to-end integrity
-aws s3api put-object --bucket b --key k --body f \
+aws s3api put-object --bucket b --key k --body f \\
   --checksum-algorithm CRC32C</pre>
 <blockquote>💡 מהשטח: ZFS ו-Btrfs עושים checksum לכל בלוק ומזהים השחתה שקטה בדיסק ("bit rot") ש-RAID בחומרה אף פעם לא מזהה; עם יתירות הם מתקנים אוטומטית בקריאה או ב-scrub.</blockquote>`
       }
@@ -1900,9 +1900,9 @@ aws s3api put-object --bucket b --key k --body f \
 <li><strong>Merkle trees</strong>: hash of hashes. Compare two replicas by comparing roots, then descend only into differing branches — Cassandra/Dynamo anti-entropy repair, Git, ZFS, Certificate Transparency, blockchains.</li>
 </ul>
 <pre>            root = H(H12 + H34)
-           /                    \
+           /                    \\
      H12 = H(H1+H2)        H34 = H(H3+H4)
-      /        \             /        \
+      /        \             /        \\
    H1(blk1) H2(blk2)    H3(blk3)  H4(blk4)
 replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`,
         he: `<p>תכונות: דטרמיניסטי, גודל קבוע, אפקט מפולת (ביט אחד בקלט ← ~50% מהביטים בפלט מתהפכים), עמידות ל-preimage, עמידות להתנגשויות. <strong>MD5 ו-SHA-1 שבורים לאבטחה</strong> (התנגשויות מעשיות: הנוזקה Flame ב-2012 זייפה תעודה של Microsoft עם MD5; SHAttered ב-2017 ל-SHA-1). בסדר כ-checksums לא עוינים, אף פעם לא לחתימות או לשלמות מול תוקפים.</p>
@@ -1913,9 +1913,9 @@ replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`,
 <li><strong>Merkle trees</strong>: hash של hashes. משווים שני replicas לפי השורש, ויורדים רק לענפים ששונים — anti-entropy repair ב-Cassandra/Dynamo, Git, ZFS, Certificate Transparency, בלוקצ'יין.</li>
 </ul>
 <pre>            root = H(H12 + H34)
-           /                    \
+           /                    \\
      H12 = H(H1+H2)        H34 = H(H3+H4)
-      /        \             /        \
+      /        \             /        \\
    H1(blk1) H2(blk2)    H3(blk3)  H4(blk4)
 replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`
       }
@@ -2455,7 +2455,7 @@ decoded as Windows-1255 -&gt; garbage again</pre>
 </table>
 <pre>$ echo -n 'hi!' | base64           # aGkh
 $ echo -n 'secret' | base64        # c2VjcmV0
-$ kubectl get secret db -o jsonpath='{.data.password}' \
+$ kubectl get secret db -o jsonpath='{.data.password}' \\
     | base64 -d                    # anyone with read can decode</pre>
 <blockquote>⚠️ Production tip: Kubernetes Secrets are Base64-encoded, <strong>not encrypted</strong>. Enable encryption at rest (KMS provider), restrict RBAC on secrets, or use External Secrets / Sealed Secrets.</blockquote>`,
         he: `<table>
@@ -2467,7 +2467,7 @@ $ kubectl get secret db -o jsonpath='{.data.password}' \
 </table>
 <pre>$ echo -n 'hi!' | base64           # aGkh
 $ echo -n 'secret' | base64        # c2VjcmV0
-$ kubectl get secret db -o jsonpath='{.data.password}' \
+$ kubectl get secret db -o jsonpath='{.data.password}' \\
     | base64 -d                    # anyone with read can decode</pre>
 <blockquote>⚠️ טיפ לפרודקשן: Secrets ב-Kubernetes מקודדים ב-Base64, <strong>לא מוצפנים</strong>. מפעילים encryption at rest (KMS provider), מגבילים RBAC על secrets, או משתמשים ב-External Secrets / Sealed Secrets.</blockquote>`
       }

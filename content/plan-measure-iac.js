@@ -802,9 +802,9 @@ for i in $(seq 0 $((n-1))); do
   name=$(yq ".tests[$i].name" "$M");      ns=$(yq ".tests[$i].from.namespace" "$M")
   labels=$(yq ".tests[$i].from.labels" "$M"); host=$(yq ".tests[$i].to.host" "$M")
   port=$(yq ".tests[$i].to.port" "$M");    expect=$(yq ".tests[$i].expect" "$M")
-  res=$(kubectl run "netprobe-$i-$RANDOM" -n "$ns" --labels="$labels,netprobe=true" \
-          --image=nicolaka/netshoot --restart=Never --rm -i --quiet \
-          --pod-running-timeout=60s --command -- sh -c "$PROBE" probe "$host" "$port" \
+  res=$(kubectl run "netprobe-$i-$RANDOM" -n "$ns" --labels="$labels,netprobe=true" \\
+          --image=nicolaka/netshoot --restart=Never --rm -i --quiet \\
+          --pod-running-timeout=60s --command -- sh -c "$PROBE" probe "$host" "$port" \\
           2&gt;/dev/null | tail -1)
   case "$res" in OPEN|REFUSED) got=allow ;; TIMEOUT) got=deny ;; *) got="error:$res" ;; esac
   if [ "$got" = "$expect" ]; then
@@ -843,9 +843,9 @@ for i in $(seq 0 $((n-1))); do
   name=$(yq ".tests[$i].name" "$M");      ns=$(yq ".tests[$i].from.namespace" "$M")
   labels=$(yq ".tests[$i].from.labels" "$M"); host=$(yq ".tests[$i].to.host" "$M")
   port=$(yq ".tests[$i].to.port" "$M");    expect=$(yq ".tests[$i].expect" "$M")
-  res=$(kubectl run "netprobe-$i-$RANDOM" -n "$ns" --labels="$labels,netprobe=true" \
-          --image=nicolaka/netshoot --restart=Never --rm -i --quiet \
-          --pod-running-timeout=60s --command -- sh -c "$PROBE" probe "$host" "$port" \
+  res=$(kubectl run "netprobe-$i-$RANDOM" -n "$ns" --labels="$labels,netprobe=true" \\
+          --image=nicolaka/netshoot --restart=Never --rm -i --quiet \\
+          --pod-running-timeout=60s --command -- sh -c "$PROBE" probe "$host" "$port" \\
           2&gt;/dev/null | tail -1)
   case "$res" in OPEN|REFUSED) got=allow ;; TIMEOUT) got=deny ;; *) got="error:$res" ;; esac
   if [ "$got" = "$expect" ]; then
@@ -873,7 +873,7 @@ FAIL  checkout-to-internet expected=deny got=error:DNS_FAIL (DNS_FAIL)</pre>
 <pre>$ policy-assistant analyze --mode explain --policy-path k8s/policies/
 # a table: per subject (namespace/pod selector), ingress/egress, peers, ports, action
 
-$ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \
+$ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \\
     --traffic-path ci/traffic.json
 | TRAFFIC                                        | VERDICT | INGRESS WALKTHROUGH                      |
 | marketing/[netpol-role=web] -&gt; payments/...:8080 | Denied  | [NPv1] Dropped (payments/default-deny)   |
@@ -890,7 +890,7 @@ $ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \
 <pre>$ policy-assistant analyze --mode explain --policy-path k8s/policies/
 # a table: per subject (namespace/pod selector), ingress/egress, peers, ports, action
 
-$ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \
+$ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \\
     --traffic-path ci/traffic.json
 | TRAFFIC                                        | VERDICT | INGRESS WALKTHROUGH                      |
 | marketing/[netpol-role=web] -&gt; payments/...:8080 | Denied  | [NPv1] Dropped (payments/default-deny)   |
@@ -915,26 +915,26 @@ $ policy-assistant analyze --mode walkthrough --policy-path k8s/policies/ \
 <tr><td>GCP</td><td>Connectivity Tests (Network Intelligence Center)</td><td>configuration analysis, plus live data-plane checks for some paths</td><td><code>reachabilityDetails.result</code> REACHABLE/UNREACHABLE/AMBIGUOUS/UNDETERMINED</td></tr>
 </table>
 <pre># AWS: create the path once, re-analyze it every run
-aws ec2 create-network-insights-path --source eni-0a1b2c3d4e5f60718 \
-  --destination eni-0f9e8d7c6b5a49382 --protocol tcp --destination-port 5432 \
+aws ec2 create-network-insights-path --source eni-0a1b2c3d4e5f60718 \\
+  --destination eni-0f9e8d7c6b5a49382 --protocol tcp --destination-port 5432 \\
   --query NetworkInsightsPath.NetworkInsightsPathId --output text      # nip-...
-aws ec2 start-network-insights-analysis --network-insights-path-id nip-0abc123def456789 \
+aws ec2 start-network-insights-analysis --network-insights-path-id nip-0abc123def456789 \\
   --query NetworkInsightsAnalysis.NetworkInsightsAnalysisId --output text   # nia-...
-aws ec2 describe-network-insights-analyses --network-insights-analysis-ids nia-0abc123def456789 \
+aws ec2 describe-network-insights-analyses --network-insights-analysis-ids nia-0abc123def456789 \\
   --query 'NetworkInsightsAnalyses[0].[Status,NetworkPathFound,Explanations[0].ExplanationCode]' --output text
 succeeded   False   ENI_SG_RULES_MISMATCH
 
 # Azure: probe from a running VM
-az network watcher test-connectivity -g rg-app --source-resource vm-web-01 \
+az network watcher test-connectivity -g rg-app --source-resource vm-web-01 \\
   --dest-address 10.20.2.4 --dest-port 5432 --protocol Tcp --query connectionStatus -o tsv
 Unreachable
 
 # GCP: create once, rerun every time
-gcloud network-management connectivity-tests create web-to-db \
-  --source-instance=projects/acme-prod/zones/europe-west1-b/instances/web-1 \
+gcloud network-management connectivity-tests create web-to-db \\
+  --source-instance=projects/acme-prod/zones/europe-west1-b/instances/web-1 \\
   --destination-ip-address=10.20.0.5 --destination-port=5432 --protocol=TCP
 gcloud network-management connectivity-tests rerun web-to-db
-gcloud network-management connectivity-tests describe web-to-db \
+gcloud network-management connectivity-tests describe web-to-db \\
   --format='value(reachabilityDetails.result)'
 REACHABLE</pre>
 <p>In the runner, map each tool's answer onto the same allow/deny and compare with <code>expect</code>, exactly like the cluster rows. The AWS analysis takes from seconds to a few minutes, so poll <code>Status</code> until it leaves <code>running</code>. Reachability Analyzer and Connectivity Tests are billed per analysis/test, so test the 10-30 paths that matter, not every pair.</p>
@@ -947,26 +947,26 @@ REACHABLE</pre>
 <tr><td>GCP</td><td>Connectivity Tests (Network Intelligence Center)</td><td>ניתוח קונפיגורציה, ועוד בדיקות data plane חיות לחלק מהנתיבים</td><td><code>reachabilityDetails.result</code> REACHABLE/UNREACHABLE/AMBIGUOUS/UNDETERMINED</td></tr>
 </table>
 <pre># AWS: create the path once, re-analyze it every run
-aws ec2 create-network-insights-path --source eni-0a1b2c3d4e5f60718 \
-  --destination eni-0f9e8d7c6b5a49382 --protocol tcp --destination-port 5432 \
+aws ec2 create-network-insights-path --source eni-0a1b2c3d4e5f60718 \\
+  --destination eni-0f9e8d7c6b5a49382 --protocol tcp --destination-port 5432 \\
   --query NetworkInsightsPath.NetworkInsightsPathId --output text      # nip-...
-aws ec2 start-network-insights-analysis --network-insights-path-id nip-0abc123def456789 \
+aws ec2 start-network-insights-analysis --network-insights-path-id nip-0abc123def456789 \\
   --query NetworkInsightsAnalysis.NetworkInsightsAnalysisId --output text   # nia-...
-aws ec2 describe-network-insights-analyses --network-insights-analysis-ids nia-0abc123def456789 \
+aws ec2 describe-network-insights-analyses --network-insights-analysis-ids nia-0abc123def456789 \\
   --query 'NetworkInsightsAnalyses[0].[Status,NetworkPathFound,Explanations[0].ExplanationCode]' --output text
 succeeded   False   ENI_SG_RULES_MISMATCH
 
 # Azure: probe from a running VM
-az network watcher test-connectivity -g rg-app --source-resource vm-web-01 \
+az network watcher test-connectivity -g rg-app --source-resource vm-web-01 \\
   --dest-address 10.20.2.4 --dest-port 5432 --protocol Tcp --query connectionStatus -o tsv
 Unreachable
 
 # GCP: create once, rerun every time
-gcloud network-management connectivity-tests create web-to-db \
-  --source-instance=projects/acme-prod/zones/europe-west1-b/instances/web-1 \
+gcloud network-management connectivity-tests create web-to-db \\
+  --source-instance=projects/acme-prod/zones/europe-west1-b/instances/web-1 \\
   --destination-ip-address=10.20.0.5 --destination-port=5432 --protocol=TCP
 gcloud network-management connectivity-tests rerun web-to-db
-gcloud network-management connectivity-tests describe web-to-db \
+gcloud network-management connectivity-tests describe web-to-db \\
   --format='value(reachabilityDetails.result)'
 REACHABLE</pre>
 <p>ב-runner ממפים את התשובה של כל כלי לאותו allow/deny ומשווים ל-<code>expect</code>, בדיוק כמו בשורות של ה-cluster. הניתוח ב-AWS לוקח בין שניות לכמה דקות, אז עושים polling על <code>Status</code> עד שהוא יוצא מ-<code>running</code>. Reachability Analyzer ו-Connectivity Tests מחויבים לפי ניתוח או בדיקה, אז בודקים את 10 עד 30 הנתיבים שחשובים, לא כל זוג.</p>
@@ -1351,7 +1351,7 @@ jobs:
 <tr><td>Tenant</td><td><code>az deployment tenant create --location westeurope ...</code></td><td>management groups themselves, rare and highly privileged</td></tr>
 </table>
 <p>Scopes are covered with Bicep syntax in <em>Bicep in Depth</em>; with ARM the schema URL changes per scope (for example <code>subscriptionDeploymentTemplate.json#</code>). What matters operationally is the <strong>history</strong>:</p>
-<pre>$ az deployment group list -g rg-app \
+<pre>$ az deployment group list -g rg-app \\
     --query "[].{name:name, state:properties.provisioningState, mode:properties.mode, at:properties.timestamp}" -o table
 Name                     State      Mode         At
 -----------------------  ---------  -----------  --------------------------
@@ -1371,7 +1371,7 @@ $ az deployment group create -g rg-app -f main.json --rollback-on-error        #
 <tr><td>Tenant</td><td><code>az deployment tenant create --location westeurope ...</code></td><td>ה-management groups עצמם, נדיר ובהרשאה גבוהה מאוד</td></tr>
 </table>
 <p>השיעור <em>Bicep in Depth</em> מסביר את ה-scopes בתחביר Bicep; ב-ARM כתובת ה-schema משתנה לפי scope (למשל <code>subscriptionDeploymentTemplate.json#</code>). מה שחשוב תפעולית זו <strong>ההיסטוריה</strong>:</p>
-<pre>$ az deployment group list -g rg-app \
+<pre>$ az deployment group list -g rg-app \\
     --query "[].{name:name, state:properties.provisioningState, mode:properties.mode, at:properties.timestamp}" -o table
 Name                     State      Mode         At
 -----------------------  ---------  -----------  --------------------------
@@ -1473,7 +1473,7 @@ output blobEndpoint string = st.properties.primaryEndpoints.blob</pre>
 $ az bicep decompile --file azuredeploy.json   # ARM -&gt; best-effort Bicep, review the warnings</pre>
 <p>Notice what Bicep removed: no <code>[...]</code> strings, no <code>dependsOn</code> (references like <code>st.id</code> create dependencies), no <code>reference()</code> calls. Decompile is "best effort": loops, nested templates and odd expressions come back with warnings to fix by hand.</p>
 <p><strong>Template specs</strong> store a versioned template as an Azure resource, shared with RBAC instead of SAS URLs. Users need only read access to deploy it:</p>
-<pre>$ az ts create --name storageSpec --version "1.2.0" -g rg-templates \
+<pre>$ az ts create --name storageSpec --version "1.2.0" -g rg-templates \\
     --location westeurope --template-file main.json      # also accepts a .bicep file
 $ id=$(az ts show --name storageSpec -g rg-templates --version "1.2.0" --query id -o tsv)
 $ az deployment group create -g rg-app --template-spec "$id" --parameters namePrefix=acme</pre>
@@ -1507,7 +1507,7 @@ output blobEndpoint string = st.properties.primaryEndpoints.blob</pre>
 $ az bicep decompile --file azuredeploy.json   # ARM -&gt; best-effort Bicep, review the warnings</pre>
 <p>שים לב מה Bicep הוריד: אין מחרוזות <code>[...]</code>, אין <code>dependsOn</code> (הפניות כמו <code>st.id</code> יוצרות תלות), אין קריאות <code>reference()</code>. ה-decompile הוא "best effort": לולאות, templates מקוננים וביטויים מוזרים חוזרים עם אזהרות שצריך לתקן ידנית.</p>
 <p><strong>Template specs</strong> שומרים template עם גרסה כמשאב של Azure, ומשתפים אותו עם RBAC במקום כתובות SAS. כדי לפרוס מספיקה הרשאת קריאה:</p>
-<pre>$ az ts create --name storageSpec --version "1.2.0" -g rg-templates \
+<pre>$ az ts create --name storageSpec --version "1.2.0" -g rg-templates \\
     --location westeurope --template-file main.json      # also accepts a .bicep file
 $ id=$(az ts show --name storageSpec -g rg-templates --version "1.2.0" --query id -o tsv)
 $ az deployment group create -g rg-app --template-spec "$id" --parameters namePrefix=acme</pre>
@@ -1662,10 +1662,10 @@ safety: what-if before deploy, locks on shared RGs, deployment stacks for delete
         body: T(
           `<p>The point: CloudFormation owns the state. A <strong>stack</strong> is the service's record of which physical resources belong to your template, and every update is a transaction that rolls back automatically if any resource fails.</p>
 <pre># preview = change set (does nothing until executed)
-aws cloudformation create-change-set --stack-name app-prod --change-set-name pr-482 \
-  --template-body file://template.yaml --capabilities CAPABILITY_NAMED_IAM \
+aws cloudformation create-change-set --stack-name app-prod --change-set-name pr-482 \\
+  --template-body file://template.yaml --capabilities CAPABILITY_NAMED_IAM \\
   --parameters ParameterKey=Env,ParameterValue=prod
-aws cloudformation describe-change-set --stack-name app-prod --change-set-name pr-482 \
+aws cloudformation describe-change-set --stack-name app-prod --change-set-name pr-482 \\
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 |  Modify |  OrdersTable   |  AWS::DynamoDB::Table      |  False  |
 |  Modify |  ApiFunction   |  AWS::Lambda::Function     |  False  |
@@ -1674,7 +1674,7 @@ aws cloudformation execute-change-set --stack-name app-prod --change-set-name pr
 
 # drift: compare real resources with the stack's template
 aws cloudformation detect-stack-drift --stack-name app-prod
-aws cloudformation describe-stack-resource-drifts --stack-name app-prod \
+aws cloudformation describe-stack-resource-drifts --stack-name app-prod \\
   --stack-resource-drift-status-filters MODIFIED DELETED</pre>
 <ul>
 <li><strong>Replacement column</strong>: <code>True</code> means CloudFormation will create a new resource and delete the old one. For a database, that is the line to stop on. Protect stateful resources with <code>DeletionPolicy: Retain</code> or <code>Snapshot</code> and <code>UpdateReplacePolicy</code>, and turn on termination protection for prod stacks.</li>
@@ -1685,10 +1685,10 @@ aws cloudformation describe-stack-resource-drifts --stack-name app-prod \
 <blockquote>⚠️ Production tip: CloudFormation's automatic rollback is a gift until a rollback itself fails (UPDATE_ROLLBACK_FAILED), usually because something was changed by hand. Then <code>continue-update-rollback</code>, possibly skipping resources, is the way out. Prevent it by blocking console changes to stack-managed resources.</blockquote>`,
           `<p>השורה התחתונה: CloudFormation הוא הבעלים של ה-state. <strong>Stack</strong> הוא הרישום של השירות לגבי אילו משאבים פיזיים שייכים ל-template שלך, וכל עדכון הוא טרנזקציה שמתגלגלת אחורה אוטומטית אם משאב כלשהו נכשל.</p>
 <pre># preview = change set (does nothing until executed)
-aws cloudformation create-change-set --stack-name app-prod --change-set-name pr-482 \
-  --template-body file://template.yaml --capabilities CAPABILITY_NAMED_IAM \
+aws cloudformation create-change-set --stack-name app-prod --change-set-name pr-482 \\
+  --template-body file://template.yaml --capabilities CAPABILITY_NAMED_IAM \\
   --parameters ParameterKey=Env,ParameterValue=prod
-aws cloudformation describe-change-set --stack-name app-prod --change-set-name pr-482 \
+aws cloudformation describe-change-set --stack-name app-prod --change-set-name pr-482 \\
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 |  Modify |  OrdersTable   |  AWS::DynamoDB::Table      |  False  |
 |  Modify |  ApiFunction   |  AWS::Lambda::Function     |  False  |
@@ -1697,7 +1697,7 @@ aws cloudformation execute-change-set --stack-name app-prod --change-set-name pr
 
 # drift: compare real resources with the stack's template
 aws cloudformation detect-stack-drift --stack-name app-prod
-aws cloudformation describe-stack-resource-drifts --stack-name app-prod \
+aws cloudformation describe-stack-resource-drifts --stack-name app-prod \\
   --stack-resource-drift-status-filters MODIFIED DELETED</pre>
 <ul>
 <li><strong>עמודת Replacement</strong>: <code>True</code> אומר ש-CloudFormation ייצור משאב חדש וימחק את הישן. ב-database זו השורה שבה עוצרים. מגנים על משאבים stateful עם <code>DeletionPolicy: Retain</code> או <code>Snapshot</code> ועם <code>UpdateReplacePolicy</code>, ומדליקים termination protection ל-stacks של prod.</li>
@@ -1717,7 +1717,7 @@ az deployment group what-if -g rg-app-prod -f main.bicep -p prod.bicepparam
 # deploy (Incremental by default)
 az deployment group create -g rg-app-prod -f main.bicep -p prod.bicepparam -n "app-$GITHUB_SHA"
 # managed set with delete + drift protection
-az stack group create --name app-prod -g rg-app-prod -f main.bicep -p prod.bicepparam \
+az stack group create --name app-prod -g rg-app-prod -f main.bicep -p prod.bicepparam \\
   --action-on-unmanage deleteResources --deny-settings-mode denyWriteAndDelete</pre>
 <table>
 <tr><th>Need</th><th>Plain deployment</th><th>Deployment stack</th></tr>
@@ -1733,7 +1733,7 @@ az deployment group what-if -g rg-app-prod -f main.bicep -p prod.bicepparam
 # deploy (Incremental by default)
 az deployment group create -g rg-app-prod -f main.bicep -p prod.bicepparam -n "app-$GITHUB_SHA"
 # managed set with delete + drift protection
-az stack group create --name app-prod -g rg-app-prod -f main.bicep -p prod.bicepparam \
+az stack group create --name app-prod -g rg-app-prod -f main.bicep -p prod.bicepparam \\
   --action-on-unmanage deleteResources --deny-settings-mode denyWriteAndDelete</pre>
 <table>
 <tr><th>צורך</th><th>Deployment רגיל</th><th>Deployment stack</th></tr>
@@ -1758,19 +1758,19 @@ az stack group create --name app-prod -g rg-app-prod -f main.bicep -p prod.bicep
 <p>Existing resources keep working; only the management layer goes away. Google's migration path: convert configs with <strong>DM Convert</strong>, import the resources into Infra Manager, then abandon the old deployment so deleting it doesn't delete the resources.</p>
 <p><strong>Infrastructure Manager</strong> is managed Terraform: you point it at a Git repo or a Cloud Storage object, it runs <code>terraform</code> in Cloud Build with a service account you provide, and it stores the state for you.</p>
 <pre># preview (= terraform plan, run by Google)
-gcloud infra-manager previews create projects/acme-prod/locations/europe-west1/previews/pr-482 \
-  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \
-  --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod \
+gcloud infra-manager previews create projects/acme-prod/locations/europe-west1/previews/pr-482 \\
+  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \\
+  --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod \\
   --git-source-ref=pr-482 --input-values=region=europe-west1 --tf-version-constraint=1.5.7
 gcloud infra-manager previews export projects/acme-prod/locations/europe-west1/previews/pr-482
 
 # apply
-gcloud infra-manager deployments apply projects/acme-prod/locations/europe-west1/deployments/app-prod \
-  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \
+gcloud infra-manager deployments apply projects/acme-prod/locations/europe-west1/deployments/app-prod \\
+  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \\
   --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod --git-source-ref=main
 
 # get the state back if you ever leave
-gcloud infra-manager deployments export-statefile \
+gcloud infra-manager deployments export-statefile \\
   projects/acme-prod/locations/europe-west1/deployments/app-prod</pre>
 <blockquote>⚠️ Production tip: check the Terraform version. Infra Manager's default when you don't set <code>--tf-version-constraint</code> is the free-tier version 1.5.7; newer Terraform versions must be set explicitly and are a paid option (see Google's supported-versions page). If your modules need features from newer Terraform releases, pin the version in every preview and apply, or run Terraform yourself in CI.</blockquote>`,
           `<p>השורה התחתונה: ב-GCP התשובה המקורית היא היום Terraform. לוח הזמנים של Google ל-Deployment Manager, מתוך עמוד ה-deprecation שלה:</p>
@@ -1783,19 +1783,19 @@ gcloud infra-manager deployments export-statefile \
 <p>המשאבים הקיימים ממשיכים לעבוד; רק שכבת הניהול נעלמת. מסלול המיגרציה של Google: ממירים את הקונפיגורציות עם <strong>DM Convert</strong>, מייבאים את המשאבים ל-Infra Manager, ואז עושים abandon ל-deployment הישן כדי שמחיקה שלו לא תמחק את המשאבים.</p>
 <p><strong>Infrastructure Manager</strong> הוא Terraform מנוהל: מצביעים לו על repo ב-Git או על אובייקט ב-Cloud Storage, הוא מריץ <code>terraform</code> ב-Cloud Build עם service account שאתה מספק, והוא שומר את ה-state בשבילך.</p>
 <pre># preview (= terraform plan, run by Google)
-gcloud infra-manager previews create projects/acme-prod/locations/europe-west1/previews/pr-482 \
-  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \
-  --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod \
+gcloud infra-manager previews create projects/acme-prod/locations/europe-west1/previews/pr-482 \\
+  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \\
+  --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod \\
   --git-source-ref=pr-482 --input-values=region=europe-west1 --tf-version-constraint=1.5.7
 gcloud infra-manager previews export projects/acme-prod/locations/europe-west1/previews/pr-482
 
 # apply
-gcloud infra-manager deployments apply projects/acme-prod/locations/europe-west1/deployments/app-prod \
-  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \
+gcloud infra-manager deployments apply projects/acme-prod/locations/europe-west1/deployments/app-prod \\
+  --service-account=projects/acme-prod/serviceAccounts/infra@acme-prod.iam.gserviceaccount.com \\
   --git-source-repo=https://github.com/acme/infra --git-source-directory=envs/prod --git-source-ref=main
 
 # get the state back if you ever leave
-gcloud infra-manager deployments export-statefile \
+gcloud infra-manager deployments export-statefile \\
   projects/acme-prod/locations/europe-west1/deployments/app-prod</pre>
 <blockquote>⚠️ טיפ לפרודקשן: תבדוק את גרסת ה-Terraform. ברירת המחדל של Infra Manager כשלא מגדירים <code>--tf-version-constraint</code> היא גרסת ה-free tier 1.5.7; גרסאות Terraform חדשות יותר צריך לציין במפורש, והן אופציה בתשלום (ראה את עמוד הגרסאות הנתמכות של Google). אם המודולים שלך צריכים יכולות מגרסאות Terraform חדשות יותר, נעל את הגרסה בכל preview ו-apply, או תריץ Terraform בעצמך ב-CI.</blockquote>`
         )

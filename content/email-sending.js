@@ -244,11 +244,11 @@ def handle(raw_body: bytes):
   "DedicatedIpAutoWarmupEnabled": true
 }
 
-$ aws sesv2 send-email --region eu-west-1 \
-    --from-email-address "Example &lt;no-reply@mail.example.com&gt;" \
-    --destination ToAddresses=dana@example.org \
-    --configuration-set-name transactional \
-    --email-tags Name=purpose,Value=password-reset \
+$ aws sesv2 send-email --region eu-west-1 \\
+    --from-email-address "Example &lt;no-reply@mail.example.com&gt;" \\
+    --destination ToAddresses=dana@example.org \\
+    --configuration-set-name transactional \\
+    --email-tags Name=purpose,Value=password-reset \\
     --content '{"Simple":{"Subject":{"Data":"Reset your password","Charset":"UTF-8"},
                 "Body":{"Text":{"Data":"Your link: https://example.com/r/abc","Charset":"UTF-8"}}}}'
 { "MessageId": "0102019390c1d2e3-5f2c...-000000" }</pre>
@@ -270,11 +270,11 @@ $ aws sesv2 send-email --region eu-west-1 \
   "DedicatedIpAutoWarmupEnabled": true
 }
 
-$ aws sesv2 send-email --region eu-west-1 \
-    --from-email-address "Example &lt;no-reply@mail.example.com&gt;" \
-    --destination ToAddresses=dana@example.org \
-    --configuration-set-name transactional \
-    --email-tags Name=purpose,Value=password-reset \
+$ aws sesv2 send-email --region eu-west-1 \\
+    --from-email-address "Example &lt;no-reply@mail.example.com&gt;" \\
+    --destination ToAddresses=dana@example.org \\
+    --configuration-set-name transactional \\
+    --email-tags Name=purpose,Value=password-reset \\
     --content '{"Simple":{"Subject":{"Data":"Reset your password","Charset":"UTF-8"},
                 "Body":{"Text":{"Data":"Your link: https://example.com/r/abc","Charset":"UTF-8"}}}}'
 { "MessageId": "0102019390c1d2e3-5f2c...-000000" }</pre>

@@ -11,11 +11,17 @@ INFRA.lessons.push({
   order: 1,
   icon: "🗄️",
   level: 1,
-  minutes: 10,
+  minutes: 12,
   title: { en: "SQL vs NoSQL: Picking the Right Database", he: "SQL מול NoSQL: איך בוחרים database" },
   tldr: {
     en: "Start with Postgres unless your access pattern screams otherwise; every other database is a specialist that trades flexibility for one superpower.",
     he: "מתחילים עם Postgres, אלא אם ה-access pattern שלך צועק אחרת. כל database אחר הוא מומחה שמוותר על גמישות בשביל כוח-על אחד."
+  },
+  intro: {
+    en: `<p>A new project, a blank page, and a design meeting. One developer wants MongoDB, because the data is JSON anyway. Another has read that you need Cassandra to scale. Somebody mentions Redis, somebody mentions a graph database, and an hour later the page has four logos on it and no decision.</p>
+<p>The logos aren't really the question. Each of these databases is very good at one way of asking for data, so the question is how you're going to ask. In this lesson we'll see what each family is good at and what it gives up, and end with four questions that would have made that meeting shorter.</p>`,
+    he: `<p>פרויקט חדש, דף ריק, וישיבת תכנון. מפתח אחד רוצה MongoDB, כי ה-data ממילא JSON. אחר קרא שצריך Cassandra כדי לעשות scale. מישהו מזכיר Redis, מישהו מזכיר graph database, ואחרי שעה יש על הדף ארבעה לוגואים ואין החלטה.</p>
+<p>הלוגואים הם לא באמת השאלה. כל אחד מה-databases האלה טוב מאוד בדרך אחת לבקש data, ולכן השאלה היא איך אתה הולך לבקש. בשיעור הזה נראה במה כל משפחה טובה ועל מה היא מוותרת, ונסיים בארבע שאלות שהיו מקצרות את הישיבה הזו.</p>`
   },
   analogy: {
     en: "A relational DB is a Swiss Army knife: it does everything well enough. Redis is a scalpel, Cassandra is a conveyor belt, Neo4j is a spiderweb, Elasticsearch is a librarian with a photographic memory. You don't perform surgery with a Swiss Army knife — but you also don't open a can of beans with a scalpel.",
@@ -23,44 +29,57 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Relational (SQL): the default for a reason", he: "רלציוני (SQL): ברירת המחדל, ובצדק" },
+      h: { en: "Start here: the relational database", he: "מתחילים כאן: ה-database הרלציוני" },
       body: {
-        en: `<p><strong>PostgreSQL</strong> and <strong>MySQL</strong> store data in tables with a fixed schema, enforce relationships with foreign keys, and give you <strong>ACID transactions</strong> and a query language (SQL) that can answer questions you didn't anticipate when you designed the schema. That last part is the killer feature: with <code>JOIN</code>, <code>GROUP BY</code> and ad-hoc filters, you don't need to know every query up front.</p>
-<p>Modern Postgres also does JSON (<code>jsonb</code> with GIN indexes), full-text search, geospatial (PostGIS), and even vectors (pgvector). A single well-tuned Postgres on a decent box handles tens of thousands of transactions per second and multiple TB of data — far more than most startups will ever need.</p>
-<blockquote>💡 Real world: "We need NoSQL to scale" is said far more often than it's true. Many unicorns ran on a single primary Postgres + read replicas for years. Choose NoSQL for a specific access pattern, not for vibes.</blockquote>`,
-        he: `<p><strong>PostgreSQL</strong> ו-<strong>MySQL</strong> שומרים data בטבלאות עם schema קבוע, אוכפים קשרים עם foreign keys, ונותנים <strong>ACID transactions</strong> ושפת שאילתות (SQL) שיודעת לענות על שאלות שלא חשבת עליהן כשתכננת את ה-schema. זה הקטע הכי חזק: עם <code>JOIN</code>, <code>GROUP BY</code> ופילטרים אד-הוק, לא צריך לדעת מראש כל query.</p>
-<p>Postgres מודרני עושה גם JSON (<code>jsonb</code> עם GIN index), full-text search, גיאו (PostGIS) ואפילו וקטורים (pgvector). Postgres אחד מכויל טוב על מכונה סבירה מחזיק עשרות אלפי טרנזקציות בשנייה וכמה TB של data — הרבה יותר ממה שרוב הסטארטאפים יצטרכו אי פעם.</p>
-<blockquote>💡 מהשטח: "אנחנו צריכים NoSQL כדי לעשות scale" נאמר הרבה יותר פעמים ממה שזה נכון. הרבה יוניקורנים רצו שנים על primary אחד של Postgres ועוד כמה read replicas. בוחרים NoSQL בגלל access pattern ספציפי, לא בגלל vibe.</blockquote>`
+        en: `<p><strong>PostgreSQL</strong> and <strong>MySQL</strong> keep data in tables with a fixed schema. They enforce relationships with foreign keys, and they give you <strong>ACID transactions</strong>, so a group of changes happens completely or not at all.</p>
+<p>The feature that wins in the long run is SQL itself. With <code>JOIN</code>, <code>GROUP BY</code> and ad-hoc filters, you can ask a question that nobody thought of when the tables were designed. In a new product, those questions arrive every week.</p>
+<p>Modern Postgres also covers much of the specialists' ground. It stores JSON (<code>jsonb</code> with GIN indexes), so our first developer can have documents too. It does full-text search, geospatial data (PostGIS) and even vectors (pgvector). One well-tuned server handles tens of thousands of transactions per second and several TB, which is more than most startups will ever need.</p>
+<blockquote>💡 Real world: "We need NoSQL to scale" is said far more often than it's true. Many unicorns ran for years on a single primary Postgres with read replicas. Choose NoSQL for a specific access pattern, not for the mood.</blockquote>
+<p>So when is a specialist worth it? When you know exactly how you'll ask, and you ask it a lot.</p>`,
+        he: `<p><strong>PostgreSQL</strong> ו-<strong>MySQL</strong> שומרים data בטבלאות עם schema קבוע. הם אוכפים קשרים עם foreign keys, ונותנים <strong>ACID transactions</strong>, כך שקבוצת שינויים קורית במלואה או לא קורית בכלל.</p>
+<p>מה שמנצח לאורך זמן הוא SQL עצמו. עם <code>JOIN</code>, <code>GROUP BY</code> ופילטרים אד-הוק אפשר לשאול שאלה שאף אחד לא חשב עליה כשתכננו את הטבלאות. במוצר חדש, שאלות כאלה מגיעות כל שבוע.</p>
+<p>Postgres מודרני מכסה גם הרבה מהשטח של המומחים. הוא שומר JSON (<code>jsonb</code> עם GIN index), כך שגם המפתח הראשון שלנו יכול לקבל מסמכים. הוא עושה full-text search, גיאוגרפיה (PostGIS) ואפילו וקטורים (pgvector). שרת אחד מכוונן היטב מחזיק עשרות אלפי טרנזקציות בשנייה וכמה TB, יותר ממה שרוב הסטארטאפים יצטרכו אי פעם.</p>
+<blockquote>💡 מהשטח: "אנחנו צריכים NoSQL כדי לעשות scale" נאמר הרבה יותר פעמים ממה שזה נכון. הרבה יוניקורנים רצו שנים על primary אחד של Postgres עם read replicas. בוחרים NoSQL בגלל access pattern ספציפי, לא בגלל vibe.</blockquote>
+<p>אז מתי שווה לקחת מומחה? כשאתה יודע בדיוק איך תשאל, ושואל את זה הרבה.</p>`
       }
     },
     {
-      h: { en: "Document & key-value: MongoDB, DynamoDB, Redis", he: "Document ו-key-value: MongoDB, DynamoDB, Redis" },
+      h: { en: "\"I always ask for the whole thing, by its key\"", he: "\"אני תמיד מבקש את כל הדבר, לפי ה-key שלו\"" },
       body: {
-        en: `<p><strong>Document stores</strong> (MongoDB, Couchbase) store JSON-like documents. Great when an entity is naturally a tree (an order with its line items) and you read it whole. Schema is flexible — which is a feature on day 1 and a liability on day 500 when you have 7 shapes of "user".</p>
-<p><strong>Key-value stores</strong> do one thing: <code>GET key</code> / <code>PUT key value</code>, blazing fast. <strong>Redis</strong> is in-memory (sub-millisecond, ~100k+ ops/sec per core) and adds data structures: lists, sets, sorted sets (leaderboards!), streams, TTLs. Use it for caching, sessions, rate limiting, locks. <strong>DynamoDB</strong> is a managed, durable key-value/document store with single-digit-ms latency at any scale — but you must design around your access patterns up front (partition key + sort key), because queries outside them are expensive scans.</p>
-<blockquote>⚠️ Production tip: Redis is not a primary database by default. With default persistence settings you can lose the last second(s) of writes on crash. Treat it as a cache unless you've deliberately configured AOF and replication.</blockquote>`,
-        he: `<p><strong>Document stores</strong> (MongoDB, Couchbase) שומרים מסמכים בסגנון JSON. מעולה כשישות היא בטבעה עץ (הזמנה עם כל השורות שלה) וקוראים אותה בשלמותה. ה-schema גמיש — פיצ'ר ביום 1, ובעיה ביום 500 כשיש לך 7 צורות שונות של "user".</p>
-<p><strong>Key-value stores</strong> עושים דבר אחד: <code>GET key</code> / <code>PUT key value</code>, ממש מהר. <strong>Redis</strong> יושב בזיכרון (תת-מילישנייה, 100k+ פעולות בשנייה לליבה) ומוסיף מבני נתונים: lists, sets, sorted sets (טבלאות ניקוד!), streams ו-TTL. משתמשים בו ל-cache, sessions, rate limiting ו-locks. <strong>DynamoDB</strong> הוא key-value/document מנוהל ועמיד, עם latency של מילישניות בודדות בכל scale — אבל חייבים לתכנן מראש סביב ה-access patterns (partition key + sort key), כי query מחוץ להם הופך ל-scan יקר.</p>
-<blockquote>⚠️ טיפ לפרודקשן: Redis הוא לא database ראשי כברירת מחדל. עם הגדרות persistence דיפולטיות אפשר לאבד את השנייה-שתיים האחרונות של כתיבות בקריסה. תתייחס אליו כ-cache, אלא אם הגדרת בכוונה AOF ו-replication.</blockquote>`
+        en: `<p>Some data is always read in one piece. An order with its lines is a good example: you open it, you see all of it. <strong>Document stores</strong> (MongoDB, Couchbase) keep such a thing as one JSON-like document. The schema is flexible, and that's a feature on day 1. On day 500, when you have 7 different shapes of "user", it's a debt.</p>
+<p><strong>Key-value stores</strong> go further and do only one thing: <code>GET key</code> and <code>PUT key value</code>, extremely fast. Two of them are worth knowing well.</p>
+<p><strong>Redis</strong> lives in memory. It answers in less than a millisecond, does roughly 100k+ operations a second per core, and adds useful structures: lists, sets, streams, TTLs and sorted sets, which are perfect for leaderboards. People use it for caching, sessions, rate limiting and locks.</p>
+<p><strong>DynamoDB</strong> is managed and durable, and stays at single-digit milliseconds at any scale. The condition is that you design around your access patterns up front, with a partition key and a sort key. A question you didn't plan for becomes a scan of the whole table, and you pay for it.</p>
+<blockquote>⚠️ Production tip: Redis isn't a primary database by default. With the default persistence settings, a crash can lose the last second(s) of writes. Treat it as a cache unless you've deliberately configured AOF and replication.</blockquote>
+<p>What if your question isn't "by key" at all, but about connections, or time, or words?</p>`,
+        he: `<p>יש data שתמיד קוראים בחתיכה אחת. הזמנה עם כל השורות שלה היא דוגמה טובה: פותחים אותה ורואים את כולה. <strong>Document stores</strong> (MongoDB, Couchbase) שומרים דבר כזה כמסמך אחד בסגנון JSON. ה-schema גמיש, וזה פיצ'ר ביום 1. ביום 500, כשיש לך 7 צורות שונות של "user", זה חוב.</p>
+<p><strong>Key-value stores</strong> הולכים רחוק יותר ועושים רק דבר אחד: <code>GET key</code> ו-<code>PUT key value</code>, מהר מאוד. שניים מהם כדאי להכיר היטב.</p>
+<p><strong>Redis</strong> יושב בזיכרון. הוא עונה בפחות ממילישנייה, עושה בערך 100k+ פעולות בשנייה לכל ליבה, ומוסיף מבני נתונים שימושיים: lists, sets, streams, TTL ו-sorted sets, שמתאימים בול לטבלאות ניקוד. משתמשים בו ל-cache, ל-sessions, ל-rate limiting ול-locks.</p>
+<p><strong>DynamoDB</strong> הוא מנוהל ועמיד, ונשאר במילישניות בודדות בכל scale. התנאי הוא שמתכננים מראש סביב ה-access patterns, עם partition key ו-sort key. שאלה שלא תכננת הופכת ל-scan של כל הטבלה, ואתה משלם עליו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Redis הוא לא database ראשי כברירת מחדל. עם הגדרות ה-persistence הדיפולטיות, קריסה יכולה לאבד את השנייה-שתיים האחרונות של כתיבות. התייחס אליו כ-cache, אלא אם הגדרת בכוונה AOF ו-replication.</blockquote>
+<p>ומה אם השאלה שלך בכלל לא "לפי key", אלא על קשרים, על זמן או על מילים?</p>`
       }
     },
     {
-      h: { en: "Wide-column, graph, time-series, search", he: "Wide-column, graph, time-series, search" },
+      h: { en: "Four more ways to ask", he: "עוד ארבע דרכים לשאול" },
       body: {
-        en: `<p><strong>Wide-column</strong> (Cassandra, ScyllaDB, HBase, Bigtable): masterless, built for <em>massive write throughput</em> across many nodes and data centers — IoT events, messaging inboxes, activity feeds. You model one table per query; no joins, limited ad-hoc queries.</p>
-<p><strong>Graph</strong> (Neo4j, Neptune): relationships are first-class. "Friends of friends who like jazz" is a multi-way self-join in SQL but a quick traversal in Cypher: <code>MATCH (me)-[:FRIEND*2]-&gt;(f)-[:LIKES]-&gt;(:Genre {name:'jazz'})</code>. Fraud rings, recommendations, permissions graphs.</p>
-<p><strong>Time-series</strong> (InfluxDB, Prometheus TSDB, TimescaleDB): append-mostly data keyed by timestamp, heavy compression, downsampling and retention policies. Metrics and sensor data.</p>
-<p><strong>Search</strong> (Elasticsearch/OpenSearch): inverted indexes for full-text search, fuzzy matching, relevance scoring and log analytics. It's a <em>secondary</em> index fed from your source of truth — not where your only copy of data should live.</p>`,
-        he: `<p><strong>Wide-column</strong> (Cassandra, ScyllaDB, HBase, Bigtable): בלי master, בנוי ל-<em>write throughput מטורף</em> על פני הרבה nodes ו-data centers — אירועי IoT, תיבות הודעות, activity feeds. ממדלים טבלה אחת לכל query; אין joins, ו-query אד-הוק מוגבל.</p>
-<p><strong>Graph</strong> (Neo4j, Neptune): הקשרים הם אזרח ראשון. "חברים של חברים שאוהבים ג'אז" זה כמה self-joins ב-SQL, אבל traversal קליל ב-Cypher: <code>MATCH (me)-[:FRIEND*2]-&gt;(f)-[:LIKES]-&gt;(:Genre {name:'jazz'})</code>. טבעות הונאה, המלצות, גרפים של הרשאות.</p>
-<p><strong>Time-series</strong> (InfluxDB, Prometheus TSDB, TimescaleDB): data שרובו append לפי timestamp, דחיסה אגרסיבית, downsampling ו-retention policies. מטריקות ונתוני חיישנים.</p>
-<p><strong>Search</strong> (Elasticsearch/OpenSearch): inverted index ל-full-text search, התאמה מקורבת (fuzzy), דירוג רלוונטיות ו-log analytics. זה index <em>משני</em> שמוזן מה-source of truth — לא המקום היחיד שבו ה-data שלך צריך לחיות.</p>`
+        en: `<p><strong>"Just write it down, quickly, everywhere."</strong> That's the <strong>wide-column</strong> family: Cassandra, ScyllaDB, HBase and Bigtable. Cassandra and ScyllaDB have no master, and the family is built for <em>massive write throughput</em> over many nodes and data centers: IoT events, message inboxes, activity feeds. In return you give up joins and most ad-hoc queries, and you model one table for each query.</p>
+<p><strong>"Who is connected to whom?"</strong> A <strong>graph</strong> database (Neo4j, Neptune) stores the relationships themselves. "Friends of friends who like jazz" takes several self-joins in SQL, and one short pattern in Cypher: <code>MATCH (me)-[:FRIEND*2]-&gt;(f)-[:LIKES]-&gt;(:Genre {name:'jazz'})</code>. Think of fraud rings, recommendations and permissions.</p>
+<p><strong>"What happened between two and three o'clock?"</strong> A <strong>time-series</strong> database (InfluxDB, Prometheus TSDB, TimescaleDB) holds data that is mostly appended and always has a timestamp. It compresses heavily, reduces the resolution of old data (downsampling), and deletes it by a retention policy. Metrics and sensors live here.</p>
+<p><strong>"Find me something like this."</strong> A <strong>search</strong> engine (Elasticsearch, OpenSearch) builds an inverted index for full-text search, fuzzy matching, relevance scoring and log analytics. Treat it as a <em>secondary</em> index, fed from your source of truth. It shouldn't hold your only copy of the data.</p>
+<p>That's seven families. Let's put them next to each other.</p>`,
+        he: `<p><strong>"רק תרשום את זה, מהר, ובכל מקום."</strong> זו משפחת ה-<strong>wide-column</strong>: Cassandra, ScyllaDB, HBase ו-Bigtable. ל-Cassandra ול-ScyllaDB אין master, והמשפחה כולה בנויה ל-<em>write throughput עצום</em> על פני הרבה nodes ו-data centers: אירועי IoT, תיבות הודעות, activity feeds. בתמורה מוותרים על joins ועל רוב השאילתות אד-הוק, וממדלים טבלה אחת לכל query.</p>
+<p><strong>"מי מחובר למי?"</strong> מסד <strong>graph</strong> (Neo4j, Neptune) שומר את הקשרים עצמם. "חברים של חברים שאוהבים ג'אז" דורש כמה self-joins ב-SQL, ותבנית אחת קצרה ב-Cypher, שהיא traversal על הגרף: <code>MATCH (me)-[:FRIEND*2]-&gt;(f)-[:LIKES]-&gt;(:Genre {name:'jazz'})</code>. חשוב על טבעות הונאה, המלצות והרשאות.</p>
+<p><strong>"מה קרה בין שתיים לשלוש?"</strong> מסד <strong>time-series</strong> (InfluxDB, Prometheus TSDB, TimescaleDB) מחזיק data שרובו append ותמיד יש לו timestamp. הוא דוחס חזק, מוריד את הרזולוציה של data ישן (downsampling), ומוחק אותו לפי retention policy. כאן גרים מטריקות וחיישנים.</p>
+<p><strong>"תמצא לי משהו כזה."</strong> מנוע <strong>search</strong> (Elasticsearch, OpenSearch) בונה inverted index בשביל full-text search, התאמה מקורבת (fuzzy), דירוג רלוונטיות ו-log analytics. התייחס אליו כ-index <em>משני</em>, שמוזן מה-source of truth שלך. הוא לא צריך להחזיק את העותק היחיד של ה-data.</p>
+<p>אלה שבע משפחות. בוא נשים אותן זו ליד זו.</p>`
       }
     },
     {
-      h: { en: "Comparison table", he: "טבלת השוואה" },
+      h: { en: "Every superpower has a price", he: "לכל כוח-על יש מחיר" },
       body: {
-        en: `<table>
+        en: `<p>Read this table by the last column first. The superpowers are what the marketing page says. The weaknesses are what you'll meet in the second year:</p>
+<table>
 <tr><th>Type</th><th>Examples</th><th>Superpower</th><th>Weakness</th></tr>
 <tr><td>Relational</td><td>Postgres, MySQL</td><td>Joins, ACID, ad-hoc queries</td><td>Horizontal write scaling is hard</td></tr>
 <tr><td>Document</td><td>MongoDB</td><td>Flexible nested docs</td><td>Cross-doc joins/consistency</td></tr>
@@ -70,8 +89,10 @@ INFRA.lessons.push({
 <tr><td>Time-series</td><td>InfluxDB, Prometheus</td><td>Compression, time-window queries</td><td>Updates, high-cardinality labels</td></tr>
 <tr><td>Search</td><td>Elasticsearch</td><td>Full-text, relevance, facets</td><td>Not a source of truth</td></tr>
 </table>
-<p>Real systems are <strong>polyglot</strong>: Postgres as source of truth, Redis as cache, Elasticsearch for search, Prometheus for metrics.</p>`,
-        he: `<table>
+<p>There's no row without a weakness, and that's why real systems are <strong>polyglot</strong>. A typical one has Postgres as the source of truth, Redis as a cache in front of it, Elasticsearch for the search box and Prometheus for metrics.</p>
+<p>Polyglot has a price as well. Each extra database is one more thing to back up, monitor, upgrade and secure. The four logos from the meeting might all be justified in the end, but not on the first day, and not without a reason for each.</p>`,
+        he: `<p>קרא את הטבלה הזו קודם לפי העמודה האחרונה. כוחות-העל הם מה שכתוב בעמוד השיווקי. החולשות הן מה שתפגוש בשנה השנייה:</p>
+<table>
 <tr><th>סוג</th><th>דוגמאות</th><th>כוח-על</th><th>חולשה</th></tr>
 <tr><td>רלציוני</td><td>Postgres, MySQL</td><td>Joins, ACID, query אד-הוק</td><td>קשה לעשות scale אופקי לכתיבות</td></tr>
 <tr><td>Document</td><td>MongoDB</td><td>מסמכים מקוננים וגמישים</td><td>Joins ועקביות בין מסמכים</td></tr>
@@ -81,26 +102,33 @@ INFRA.lessons.push({
 <tr><td>Time-series</td><td>InfluxDB, Prometheus</td><td>דחיסה, שאילתות על חלונות זמן</td><td>עדכונים, labels עם cardinality גבוה</td></tr>
 <tr><td>Search</td><td>Elasticsearch</td><td>Full-text, רלוונטיות, facets</td><td>לא source of truth</td></tr>
 </table>
-<p>מערכות אמיתיות הן <strong>polyglot</strong>: Postgres כ-source of truth, Redis כ-cache, Elasticsearch לחיפוש, Prometheus למטריקות.</p>`
+<p>אין שורה בלי חולשה, ולכן מערכות אמיתיות הן <strong>polyglot</strong>. במערכת טיפוסית Postgres הוא ה-source of truth, לפניו עומד Redis בתור cache, Elasticsearch משרת את תיבת החיפוש, ו-Prometheus שומר מטריקות.</p>
+<p>גם ל-polyglot יש מחיר. כל database נוסף הוא עוד דבר לגבות, לנטר, לשדרג ולאבטח. ייתכן שארבעת הלוגואים מהישיבה יהיו מוצדקים בסוף, אבל לא ביום הראשון, ולא בלי סיבה לכל אחד.</p>`
       }
     },
     {
-      h: { en: "How to choose: 4 questions", he: "איך בוחרים: 4 שאלות" },
+      h: { en: "Four questions for the design meeting", he: "ארבע שאלות לישיבת התכנון" },
       body: {
-        en: `<ol>
-<li><strong>What are my access patterns?</strong> Do I know every query up front (→ KV/wide-column fine) or will product ask new questions weekly (→ SQL)?</li>
-<li><strong>How much consistency do I need?</strong> Money, inventory, bookings → ACID transactions. Like counters, view counts → eventual is fine.</li>
-<li><strong>What's the shape and size?</strong> Relationships everywhere → relational or graph. 1M writes/sec of append-only events → Cassandra or a TSDB.</li>
-<li><strong>Who will operate it?</strong> A managed Postgres your team understands beats a self-hosted Cassandra cluster nobody can debug at 3 AM.</li>
+        en: `<p>Let's hold that meeting again. Before anybody says a product name, answer these:</p>
+<ol>
+<li><strong>How will we ask for the data?</strong> If you know every query up front, key-value or wide-column is fine. If the product will ask new questions weekly, you want SQL.</li>
+<li><strong>How bad is a wrong answer?</strong> Money, inventory and bookings need ACID transactions. For like counters and view counts, eventual consistency is enough.</li>
+<li><strong>What shape is it, and how much of it?</strong> Relationships everywhere point to a relational or a graph database. A million (1M) append-only events a second point to Cassandra or a TSDB.</li>
+<li><strong>Who will operate it?</strong> A managed Postgres that your team understands beats a self-hosted Cassandra cluster that nobody can debug at 3 AM.</li>
 </ol>
-<blockquote>💡 Real world: Discord moved messages from MongoDB to Cassandra (and later ScyllaDB) because they had trillions of append-heavy messages read by channel+time — a textbook wide-column pattern. Their user/guild metadata? Still relational-friendly data.</blockquote>`,
-        he: `<ol>
-<li><strong>מה ה-access patterns?</strong> אני יודע כל query מראש (← KV/wide-column בסדר) או שהפרודקט ישאל שאלות חדשות כל שבוע (← SQL)?</li>
-<li><strong>כמה consistency צריך?</strong> כסף, מלאי, הזמנות ← ACID transactions. מוני לייקים וצפיות ← eventual מספיק.</li>
-<li><strong>מה הצורה והגודל?</strong> קשרים בכל מקום ← רלציוני או graph. מיליון כתיבות בשנייה של אירועים append-only ← Cassandra או TSDB.</li>
-<li><strong>מי יתפעל את זה?</strong> Postgres מנוהל שהצוות מבין עדיף על cluster של Cassandra self-hosted שאף אחד לא יודע לדבג בשלוש לפנות בוקר.</li>
+<p>In a new project, the honest answer to the first question is usually "we don't know yet". That's an argument for Postgres, and it settles most of these meetings.</p>
+<blockquote>💡 Real world: Discord moved its messages from MongoDB to Cassandra, and later to ScyllaDB. They had trillions of messages, written all the time and read by channel and time, which is a textbook wide-column pattern. Their user and guild metadata is still the kind of data that suits a relational database.</blockquote>
+<p>Remember it as "Postgres first, specialists by proof". Once you've chosen it, the next question is why a query is slow, and that's the lesson on <a href="#/lesson/db-indexes">indexes</a>. If you're curious about what "eventual" costs you, continue to <a href="#/lesson/db-cap">CAP and consistency</a>.</p>`,
+        he: `<p>בוא נקיים את הישיבה הזו שוב. לפני שמישהו אומר שם של מוצר, עונים על אלה:</p>
+<ol>
+<li><strong>איך נבקש את ה-data?</strong> אם כל query ידוע מראש, key-value (KV) או wide-column מתאימים. אם הפרודקט ישאל שאלות חדשות כל שבוע, אתה רוצה SQL.</li>
+<li><strong>כמה גרועה תשובה שגויה?</strong> כסף, מלאי והזמנות צריכים ACID transactions. למוני לייקים וצפיות מספיק eventual consistency.</li>
+<li><strong>מה הצורה, וכמה יש מזה?</strong> קשרים בכל מקום מובילים ל-database רלציוני או ל-graph. מיליון אירועי append-only בשנייה מובילים ל-Cassandra או ל-TSDB.</li>
+<li><strong>מי יתפעל את זה?</strong> Postgres מנוהל שהצוות מבין עדיף על cluster של Cassandra ב-self-hosted שאף אחד לא יודע לדבג בשלוש לפנות בוקר.</li>
 </ol>
-<blockquote>💡 מהשטח: Discord העבירו הודעות מ-MongoDB ל-Cassandra (ואחר כך ל-ScyllaDB) כי היו להם טריליוני הודעות append-heavy שנקראות לפי ערוץ+זמן — pattern קלאסי של wide-column. ה-metadata של משתמשים ושרתים? עדיין data שמתאים לרלציוני.</blockquote>`
+<p>בפרויקט חדש, התשובה הכנה לשאלה הראשונה היא בדרך כלל "אנחנו עוד לא יודעים". זה טיעון בעד Postgres, והוא סוגר את רוב הישיבות האלה.</p>
+<blockquote>💡 מהשטח: Discord העבירו את ההודעות שלהם מ-MongoDB ל-Cassandra, ואחר כך ל-ScyllaDB. היו להם טריליוני הודעות, שנכתבות כל הזמן (append-heavy) ונקראות לפי ערוץ וזמן, pattern קלאסי של wide-column. ה-metadata של המשתמשים והשרתים שלהם הוא עדיין מסוג ה-data שמתאים ל-database רלציוני.</blockquote>
+<p>זכור את זה כ"Postgres קודם, מומחים רק עם הוכחה". אחרי שבחרת בו, השאלה הבאה היא למה query מסוים איטי, ועל זה השיעור על <a href="#/lesson/db-indexes">indexes</a>. אם מסקרן אותך כמה עולה ה-"eventual" הזה, המשך ל-<a href="#/lesson/db-cap">CAP ו-consistency</a>.</p>`
       }
     }
   ],
@@ -201,11 +229,17 @@ INFRA.lessons.push({
   order: 2,
   icon: "📇",
   level: 2,
-  minutes: 11,
+  minutes: 14,
   title: { en: "Indexes: Making Queries Fast", he: "Indexes: איך שאילתות נהיות מהירות" },
   tldr: {
     en: "An index is a sorted copy of some columns pointing back to rows; it turns a full table scan (O(n)) into a tree lookup (O(log n)) — and charges you on every write.",
     he: "Index הוא עותק ממוין של כמה עמודות שמצביע חזרה לשורות; הוא הופך full table scan (O(n)) לחיפוש בעץ (O(log n)) — וגובה מחיר על כל כתיבה."
+  },
+  intro: {
+    en: `<p>The orders page took 20 milliseconds when it was written. Today it takes almost a second, and nobody has touched the code. The only thing that changed is the table, which had a thousand rows on the developer's laptop and now has ten million.</p>
+<p>The query asks for the orders of one customer. There are eleven. To find them, the database reads all ten million, on every request. In this lesson we'll teach it to go straight to the eleven, learn to ask the database what it's doing instead of guessing, and see why the answer to every slow page isn't "add another index".</p>`,
+    he: `<p>עמוד ההזמנות לקח 20 מילישניות כשכתבו אותו. היום הוא לוקח כמעט שנייה, ואף אחד לא נגע בקוד. הדבר היחיד שהשתנה הוא הטבלה, שהיו בה אלף שורות על הלפטופ של המפתח ויש בה עכשיו עשרה מיליון.</p>
+<p>ה-query מבקש את ההזמנות של לקוח אחד. יש לו אחת-עשרה. כדי למצוא אותן, ה-database קורא את כל עשרת המיליון, בכל בקשה. בשיעור הזה נלמד אותו ללכת ישר לאחת-עשרה, נלמד לשאול את ה-database מה הוא עושה במקום לנחש, ונראה למה התשובה לכל עמוד איטי היא לא "עוד index".</p>`
   },
   analogy: {
     en: "A phone book sorted by (last name, first name). Finding 'Cohen, Dana' is instant. Finding everyone named 'Dana' regardless of last name? You're reading the whole book. That's composite index column order in one sentence.",
@@ -213,33 +247,43 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What a B-tree index actually is", he: "מה זה בעצם B-tree index" },
+      h: { en: "A sorted copy with pointers", he: "עותק ממוין עם מצביעים" },
       body: {
-        en: `<p>Most DB indexes (Postgres, MySQL InnoDB) are <strong>B-trees</strong>: balanced, wide trees where each node is a disk page (8 KB in Postgres, 16 KB in InnoDB) holding hundreds of sorted keys. Because the fan-out is so wide, a table with 100 million rows needs only ~3-4 levels. So a lookup costs ~4 page reads instead of reading millions of pages.</p>
-<p>Leaf entries hold the key plus a pointer to the row (a TID in Postgres; the primary key in InnoDB secondary indexes). Because keys are sorted, B-trees serve <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> and prefix <code>LIKE 'abc%'</code> — but not <code>LIKE '%abc'</code>.</p>
-<p>Other types exist for special cases: <strong>Hash</strong> (equality only), <strong>GIN</strong> (jsonb, arrays, full-text), <strong>GiST</strong> (geo, ranges), <strong>BRIN</strong> (huge, naturally ordered tables like append-only logs).</p>`,
-        he: `<p>רוב ה-indexes ב-DB (Postgres, MySQL InnoDB) הם <strong>B-trees</strong>: עצים מאוזנים ורחבים שבהם כל node הוא דף בדיסק (8 KB ב-Postgres, 16 KB ב-InnoDB) עם מאות keys ממוינים. בגלל ה-fan-out הרחב, טבלה עם 100 מיליון שורות צריכה רק 3-4 רמות. כלומר חיפוש עולה בערך 4 קריאות דף במקום מיליוני דפים.</p>
-<p>בעלים יש את ה-key ומצביע לשורה (TID ב-Postgres; ה-primary key ב-secondary indexes של InnoDB). כי ה-keys ממוינים, B-tree משרת <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> ו-<code>LIKE 'abc%'</code> עם prefix — אבל לא <code>LIKE '%abc'</code>.</p>
-<p>יש עוד סוגים למקרים מיוחדים: <strong>Hash</strong> (שוויון בלבד), <strong>GIN</strong> (jsonb, מערכים, full-text), <strong>GiST</strong> (גיאו, טווחים), <strong>BRIN</strong> (טבלאות ענקיות שממוינות באופן טבעי, כמו לוגים append-only).</p>`
+        en: `<p>To find a word in a dictionary, you don't read it from the start. The words are sorted, so you open it near the right place and get there in a few steps. An index does the same for a table: it's a sorted copy of one or more columns, and each entry points to its row.</p>
+<p>In most databases (Postgres, MySQL InnoDB), the index is a <strong>B-tree</strong>, a wide and balanced tree. Each node is a disk page (8 KB in Postgres, 16 KB in InnoDB) and holds hundreds of sorted keys. Because every step narrows the search by hundreds, 100 million rows need only ~3-4 levels. A lookup reads about 4 pages instead of millions.</p>
+<p>At the bottom, each entry has the key and a pointer to the row: a TID in Postgres, or the primary key in secondary indexes of InnoDB.</p>
+<p>The sorting explains what an index can do. It serves <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> and <code>LIKE 'abc%'</code>. It can't serve <code>LIKE '%abc'</code>, just as a dictionary can't help you find words by their ending.</p>
+<p>For special cases there are other types: <strong>Hash</strong> for equality only, <strong>GIN</strong> for jsonb, arrays and full-text, <strong>GiST</strong> for geography and ranges, and <strong>BRIN</strong> for huge tables that are naturally ordered, such as append-only logs.</p>
+<p>An index on one column is simple. With several columns, the order suddenly matters.</p>`,
+        he: `<p>כדי למצוא מילה במילון לא קוראים אותו מההתחלה. המילים ממוינות, אז פותחים קרוב למקום הנכון ומגיעים בכמה צעדים. index עושה אותו דבר לטבלה: הוא עותק ממוין של עמודה אחת או יותר, וכל רשומה בו מצביעה לשורה שלה.</p>
+<p>ברוב ה-databases (Postgres, MySQL InnoDB) ה-index הוא <strong>B-tree</strong>, עץ רחב ומאוזן. כל node הוא דף בדיסק (8 KB ב-Postgres, 16 KB ב-InnoDB) ומחזיק מאות keys ממוינים. כל צעד מצמצם את החיפוש פי מאות (זה ה-fan-out), ולכן ל-100 מיליון שורות מספיקות 3-4 רמות. חיפוש קורא בערך 4 דפים במקום מיליונים.</p>
+<p>בתחתית, בכל רשומה יש key ומצביע לשורה: TID ב-Postgres, או ה-primary key ב-secondary indexes של InnoDB.</p>
+<p>המיון מסביר מה index יודע לעשות. הוא משרת <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> ו-<code>LIKE 'abc%'</code>, כלומר prefix. הוא לא יכול לשרת <code>LIKE '%abc'</code>, בדיוק כמו שמילון לא עוזר למצוא מילים לפי הסיומת שלהן.</p>
+<p>למקרים מיוחדים יש סוגים אחרים: <strong>Hash</strong> לשוויון בלבד, <strong>GIN</strong> ל-jsonb, למערכים ול-full-text, וגם <strong>GiST</strong> לגיאוגרפיה ולטווחים, ו-<strong>BRIN</strong> לטבלאות ענקיות שממוינות באופן טבעי, כמו לוגים שהם append-only.</p>
+<p>index על עמודה אחת הוא פשוט. כשיש כמה עמודות, פתאום הסדר חשוב.</p>`
       }
     },
     {
-      h: { en: "Composite indexes: order is everything", he: "Composite index: הסדר הוא הכול" },
+      h: { en: "With several columns, order is everything", he: "כשיש כמה עמודות, הסדר הוא הכול" },
       body: {
-        en: `<p>An index on <code>(tenant_id, status, created_at)</code> is sorted by tenant, then status within tenant, then time. It can serve:</p>
+        en: `<p>Take an index on <code>(tenant_id, status, created_at)</code>. It's sorted by tenant, inside each tenant by status, and inside each status by time. Before you look at the marks, try to guess which of these queries it can help:</p>
 <ul><li><code>WHERE tenant_id = 7</code> ✅</li><li><code>WHERE tenant_id = 7 AND status = 'open'</code> ✅</li><li><code>WHERE tenant_id = 7 AND status = 'open' ORDER BY created_at DESC LIMIT 20</code> ✅ (no sort needed!)</li><li><code>WHERE status = 'open'</code> ❌ — skips the leftmost column</li></ul>
-<p>This is the <strong>leftmost prefix rule</strong>. Rules of thumb: put <strong>equality</strong> columns first, then the <strong>range/sort</strong> column last. Among equality columns, put the one your queries always include first. A range condition (<code>created_at &gt; ...</code>) "stops" the index from being used efficiently for columns after it.</p>
-<blockquote>💡 Real world: A <strong>covering index</strong> includes every column the query needs (Postgres: <code>CREATE INDEX ... INCLUDE (amount)</code>), enabling an <em>Index Only Scan</em> that never touches the table. That's often a 10x win on hot queries.</blockquote>`,
-        he: `<p>Index על <code>(tenant_id, status, created_at)</code> ממוין לפי tenant, בתוכו לפי status, ובתוכו לפי זמן. הוא יכול לשרת:</p>
+<p>The last one fails because it skips the leftmost column. Open orders are scattered among all the tenants, so there's no single place to open the "dictionary" at. This is the <strong>leftmost prefix rule</strong>. The third one is the nicest: the rows are already in the right order, so the database reads 20 entries and stops, without sorting anything.</p>
+<p>To choose the order, put the columns you compare with <strong>equality</strong> first, and start with the one that appears in every query. The column with a <strong>range or a sort</strong> goes last, because after a range condition such as <code>created_at &gt; ...</code>, the index can't be used efficiently for the columns that follow.</p>
+<blockquote>💡 Real world: a <strong>covering index</strong> holds every column that the query needs (in Postgres: <code>CREATE INDEX ... INCLUDE (amount)</code>). The database can then do an <em>Index Only Scan</em> and never touch the table. On hot queries, that's often a 10x win.</blockquote>
+<p>All this is theory until the database agrees. Luckily, you can ask it.</p>`,
+        he: `<p>קח index על <code>(tenant_id, status, created_at)</code>. הוא ממוין לפי tenant, בתוך כל tenant לפי status, ובתוך כל status לפי זמן. לפני שאתה מסתכל על הסימנים, נסה לנחש לאילו queries הוא יכול לעזור:</p>
 <ul><li><code>WHERE tenant_id = 7</code> ✅</li><li><code>WHERE tenant_id = 7 AND status = 'open'</code> ✅</li><li><code>WHERE tenant_id = 7 AND status = 'open' ORDER BY created_at DESC LIMIT 20</code> ✅ (בלי מיון בכלל!)</li><li><code>WHERE status = 'open'</code> ❌ — מדלג על העמודה השמאלית</li></ul>
-<p>זה <strong>חוק ה-leftmost prefix</strong>. כלל אצבע: עמודות <strong>שוויון</strong> קודם, ועמודת <strong>טווח/מיון</strong> בסוף. בין עמודות השוויון, שים ראשונה את זו שתמיד מופיעה ב-queries. תנאי טווח (<code>created_at &gt; ...</code>) "עוצר" את השימוש היעיל ב-index לעמודות שאחריו.</p>
-<blockquote>💡 מהשטח: <strong>Covering index</strong> כולל את כל העמודות שה-query צריך (ב-Postgres: <code>CREATE INDEX ... INCLUDE (amount)</code>), וזה מאפשר <em>Index Only Scan</em> שלא נוגע בטבלה בכלל. על queries חמים זה הרבה פעמים שיפור של פי 10.</blockquote>`
+<p>האחרון נכשל כי הוא מדלג על העמודה השמאלית. הזמנות פתוחות מפוזרות בין כל ה-tenants, ואין מקום אחד לפתוח בו את ה"מילון". זה <strong>חוק ה-leftmost prefix</strong>. השלישי הוא היפה מכולם: השורות כבר בסדר הנכון, ולכן ה-database קורא 20 רשומות ועוצר, בלי למיין כלום.</p>
+<p>כדי לבחור את הסדר, שמים קודם את העמודות שמשווים ב<strong>שוויון</strong>, ומתחילים בזו שמופיעה בכל query. עמודת ה<strong>טווח או המיון</strong> באה בסוף, כי אחרי תנאי טווח כמו <code>created_at &gt; ...</code> אי אפשר להשתמש ב-index ביעילות לעמודות שבאות אחריה.</p>
+<blockquote>💡 מהשטח: <strong>Covering index</strong> מחזיק את כל העמודות שה-query צריך (ב-Postgres: <code>CREATE INDEX ... INCLUDE (amount)</code>). ה-database יכול אז לעשות <em>Index Only Scan</em> ולא לגעת בטבלה בכלל. ב-queries חמים זה הרבה פעמים שיפור של פי 10.</blockquote>
+<p>כל זה תיאוריה עד שה-database מסכים. למזלנו, אפשר לשאול אותו.</p>`
       }
     },
     {
-      h: { en: "EXPLAIN: ask the planner what it's doing", he: "EXPLAIN: שואלים את ה-planner מה הוא עושה" },
+      h: { en: "Ask the database, don't guess", he: "תשאל את ה-database, אל תנחש" },
       body: {
-        en: `<p>Never guess — measure. <code>EXPLAIN ANALYZE</code> runs the query and shows the real plan with timings:</p>
+        en: `<p><code>EXPLAIN ANALYZE</code> runs a query and shows what the planner really did, with timings. Here is our slow page. Look for two things: how the table was read, and how many rows were thrown away:</p>
 <pre>EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM orders WHERE customer_id = 42;
 
@@ -248,9 +292,12 @@ Seq Scan on orders  (cost=0.00..185432.00 rows=12 width=96)
   Filter: (customer_id = 42)
   Rows Removed by Filter: 9999989
 Execution Time: 812.6 ms</pre>
-<p>"Seq Scan" + "Rows Removed by Filter: 9,999,989" = reading 10M rows to return 11. Add <code>CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);</code> and it becomes <code>Index Scan using idx_orders_customer ... Execution Time: 0.08 ms</code>. 10,000x.</p>
-<p>Note: a seq scan isn't always bad. If a query returns a large fraction of a table, scanning sequentially is cheaper than millions of random index lookups, and the planner knows it. Watch for estimates (<code>rows=12</code>) wildly off from actuals — that means stale stats; run <code>ANALYZE</code>.</p>`,
-        he: `<p>לא מנחשים — מודדים. <code>EXPLAIN ANALYZE</code> מריץ את ה-query ומראה את ה-plan האמיתי עם זמנים:</p>
+<p>"Seq Scan" means the table was read from beginning to end. "Rows Removed by Filter: 9999989" means that 9,999,989 rows were read and discarded. That's ten million (10M) rows of work for a result of 11.</p>
+<p>Now add the index with <code>CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);</code> and ask again. The plan says <code>Index Scan using idx_orders_customer ... Execution Time: 0.08 ms</code>. From 812 ms to 0.08 is about 10,000x.</p>
+<p>Don't conclude that a Seq Scan is always bad. When a query returns a large part of the table, reading it in order is cheaper than millions of random jumps through an index, and the planner knows it.</p>
+<p>One more line deserves a look: the estimate (<code>rows=12</code>) against the actual number (11). Here they agree. When they are wildly different, the planner is working with old statistics and may choose a bad plan. Run <code>ANALYZE</code> to refresh them.</p>
+<p>With this tool you can fix one slow query. Sometimes, though, every query is fast and the page is still slow.</p>`,
+        he: `<p><code>EXPLAIN ANALYZE</code> מריץ query ומראה מה ה-planner באמת עשה, עם זמנים. הנה העמוד האיטי שלנו. חפש שני דברים: איך קראו את הטבלה, וכמה שורות נזרקו:</p>
 <pre>EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM orders WHERE customer_id = 42;
 
@@ -259,30 +306,53 @@ Seq Scan on orders  (cost=0.00..185432.00 rows=12 width=96)
   Filter: (customer_id = 42)
   Rows Removed by Filter: 9999989
 Execution Time: 812.6 ms</pre>
-<p>"Seq Scan" ועוד "Rows Removed by Filter: 9,999,989" = קוראים 10 מיליון שורות כדי להחזיר 11. מוסיפים <code>CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);</code> וזה הופך ל-<code>Index Scan using idx_orders_customer ... Execution Time: 0.08 ms</code>. פי 10,000.</p>
-<p>שים לב: seq scan זה לא תמיד רע. אם ה-query מחזיר חלק גדול מהטבלה, סריקה רציפה זולה יותר ממיליוני קפיצות אקראיות דרך ה-index, וה-planner יודע את זה. חפש הערכות (<code>rows=12</code>) שרחוקות מאוד מהמספרים האמיתיים — זה אומר סטטיסטיקות ישנות; הרץ <code>ANALYZE</code>.</p>`
+<p>"Seq Scan" אומר שהטבלה נקראה מההתחלה עד הסוף. "Rows Removed by Filter: 9999989" אומר ש-9,999,989 שורות נקראו ונזרקו. זו עבודה של 10 מיליון שורות בשביל תוצאה של 11.</p>
+<p>עכשיו מוסיפים את ה-index עם <code>CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);</code> ושואלים שוב. ה-plan אומר <code>Index Scan using idx_orders_customer ... Execution Time: 0.08 ms</code>. מ-812 ms ל-0.08 זה בערך פי 10,000.</p>
+<p>אל תסיק מזה ש-Seq Scan תמיד רע. כש-query מחזיר חלק גדול מהטבלה, קריאה לפי הסדר זולה יותר ממיליוני קפיצות אקראיות דרך index, וה-planner יודע את זה.</p>
+<p>עוד פרט שווה מבט: ההערכה (<code>rows=12</code>) מול המספר בפועל (11). כאן הם מסכימים. כשהם רחוקים מאוד זה מזה, ה-planner עובד עם סטטיסטיקות ישנות ועלול לבחור plan גרוע. הרץ <code>ANALYZE</code> כדי לרענן אותן.</p>
+<p>עם הכלי הזה אפשר לתקן query איטי אחד. אבל לפעמים כל query מהיר, והעמוד עדיין איטי.</p>`
       }
     },
     {
-      h: { en: "N+1 queries and the slow query log", he: "N+1 queries וה-slow query log" },
+      h: { en: "Fifty-one fast queries make a slow page", he: "חמישים ואחד queries מהירים עושים עמוד איטי" },
       body: {
-        en: `<p>The <strong>N+1 problem</strong>: your ORM loads 50 posts (1 query), then lazily loads each post's author (50 queries). Each is "fast" (1 ms), but 51 round trips at ~0.5-1 ms network each plus overhead turns a page into 100 ms+. Indexes don't fix it — batching does: <code>SELECT * FROM users WHERE id = ANY($1)</code>, or ORM eager loading (<code>includes</code>, <code>select_related</code>, <code>JOIN FETCH</code>).</p>
-<p>To find what's actually slow, turn on the <strong>slow query log</strong>: Postgres <code>log_min_duration_statement = 250</code> (ms), MySQL <code>slow_query_log=ON, long_query_time=0.25</code>. Even better, Postgres's <code>pg_stat_statements</code> aggregates by query shape, so you can sort by <em>total</em> time — a 2 ms query called 5M times/day often matters more than a 3 s report run once.</p>
-<blockquote>⚠️ Production tip: On a busy table, plain <code>CREATE INDEX</code> blocks writes for the whole build. Use <code>CREATE INDEX CONCURRENTLY</code> (Postgres) or online DDL / <code>ALGORITHM=INPLACE, LOCK=NONE</code> (MySQL).</blockquote>`,
-        he: `<p><strong>בעיית N+1</strong>: ה-ORM טוען 50 פוסטים (query אחד), ואז טוען lazy את הכותב של כל פוסט (50 queries). כל אחד "מהיר" (1 ms), אבל 51 הלוך-חזור של חצי עד מילישנייה ברשת ועוד overhead הופכים דף ל-100 ms ומעלה. Index לא פותר את זה — batching פותר: <code>SELECT * FROM users WHERE id = ANY($1)</code>, או eager loading ב-ORM (<code>includes</code>, <code>select_related</code>, <code>JOIN FETCH</code>).</p>
-<p>כדי למצוא מה באמת איטי, מדליקים <strong>slow query log</strong>: ב-Postgres <code>log_min_duration_statement = 250</code> (ms), ב-MySQL <code>slow_query_log=ON, long_query_time=0.25</code>. עוד יותר טוב: <code>pg_stat_statements</code> של Postgres מאגד לפי צורת ה-query, כך שאפשר למיין לפי זמן <em>כולל</em> — query של 2 ms שרץ 5 מיליון פעם ביום חשוב בדרך כלל יותר מדוח של 3 שניות שרץ פעם אחת.</p>
-<blockquote>⚠️ טיפ לפרודקשן: על טבלה עמוסה, <code>CREATE INDEX</code> רגיל חוסם כתיבות לאורך כל הבנייה. משתמשים ב-<code>CREATE INDEX CONCURRENTLY</code> (Postgres) או online DDL / <code>ALGORITHM=INPLACE, LOCK=NONE</code> (MySQL).</blockquote>`
+        en: `<p>Suppose a page shows 50 posts with the name of each author. The ORM loads the posts with 1 query, and then, one at a time, it loads each author: 50 more. This is the <strong>N+1 problem</strong>. Each query takes 1 ms, but 51 round trips over the network, at ~0.5-1 ms each plus overhead, turn into 100 ms+.</p>
+<p>No index will help, because no query is slow. The fix is to ask once: <code>SELECT * FROM users WHERE id = ANY($1)</code>, or the eager loading of your ORM (<code>includes</code>, <code>select_related</code>, <code>JOIN FETCH</code>).</p>
+<p>How do you find such things in production? The <strong>slow query log</strong> records anything above a limit you set. In Postgres it's <code>log_min_duration_statement = 250</code> (in ms), and in MySQL <code>slow_query_log=ON, long_query_time=0.25</code>.</p>
+<p>But the log misses the fast queries that run too often. For those, Postgres has <code>pg_stat_statements</code>, which groups queries by their shape. Sort by <em>total</em> time and not by the slowest. A 2 ms query that runs 5M times a day usually matters more than a report that takes 3 s and runs once.</p>
+<blockquote>⚠️ Production tip: on a busy table, a plain <code>CREATE INDEX</code> blocks writes for the whole build. Use <code>CREATE INDEX CONCURRENTLY</code> in Postgres, or online DDL with <code>ALGORITHM=INPLACE, LOCK=NONE</code> in MySQL.</blockquote>
+<p>Adding an index is so easy that it's tempting to add one for every column. What would that cost?</p>`,
+        he: `<p>נניח שעמוד מציג 50 פוסטים עם השם של כל כותב. ה-ORM טוען את הפוסטים ב-query אחד, ואז טוען את הכותבים אחד-אחד (lazy): עוד 50. זו <strong>בעיית N+1</strong>. כל query לוקח 1 ms, אבל 51 הלוך-חזור ברשת, חצי מילישנייה עד מילישנייה כל אחד ועוד overhead, הופכים ל-100 ms ומעלה.</p>
+<p>שום index לא יעזור, כי שום query לא איטי. הפתרון הוא לשאול פעם אחת, כלומר batching: <code>SELECT * FROM users WHERE id = ANY($1)</code>, או ה-eager loading של ה-ORM שלך (<code>includes</code>, <code>select_related</code>, <code>JOIN FETCH</code>).</p>
+<p>איך מוצאים דברים כאלה בפרודקשן? ה-<strong>slow query log</strong> רושם כל מה שעובר סף שקבעת. ב-Postgres זה <code>log_min_duration_statement = 250</code> (ב-ms), וב-MySQL זה <code>slow_query_log=ON, long_query_time=0.25</code>.</p>
+<p>אבל הלוג מפספס queries מהירים שרצים יותר מדי פעמים. בשבילם יש ב-Postgres את <code>pg_stat_statements</code>, שמאגד queries לפי הצורה שלהם. ממיינים לפי הזמן ה<em>כולל</em> ולא לפי האיטי ביותר. query של 2 ms שרץ 5 מיליון פעם ביום חשוב בדרך כלל יותר מדוח של 3 שניות שרץ פעם אחת.</p>
+<blockquote>⚠️ טיפ לפרודקשן: על טבלה עמוסה, <code>CREATE INDEX</code> רגיל חוסם כתיבות לאורך כל הבנייה. השתמש ב-<code>CREATE INDEX CONCURRENTLY</code> ב-Postgres, או ב-online DDL עם <code>ALGORITHM=INPLACE, LOCK=NONE</code> ב-MySQL.</blockquote>
+<p>להוסיף index כל כך קל, שמתחשק להוסיף אחד לכל עמודה. כמה זה יעלה?</p>`
       }
     },
     {
-      h: { en: "The write cost: indexes aren't free", he: "המחיר בכתיבה: indexes זה לא בחינם" },
+      h: { en: "Every index is paid for by the writes", he: "על כל index משלמים בכתיבות" },
       body: {
-        en: `<p>Every <code>INSERT</code> must update <em>every</em> index on the table; every <code>UPDATE</code> of an indexed column does too (and in Postgres, any update that can't be HOT touches all indexes). A table with 12 indexes can make writes several times slower, bloat disk, and push the working set out of RAM so reads get slower too.</p>
-<p>Practical hygiene:</p>
-<ul><li>Find unused indexes: <code>SELECT indexrelname, idx_scan FROM pg_stat_user_indexes WHERE idx_scan = 0;</code> (check on replicas too before dropping!).</li><li>Remove redundant ones: <code>(a)</code> is redundant if <code>(a, b)</code> exists.</li><li>Use <strong>partial indexes</strong> for skewed data: <code>CREATE INDEX ON jobs(created_at) WHERE status = 'pending';</code> — tiny and exactly what the worker queue needs.</li><li>Low-cardinality columns alone (<code>is_active</code> boolean) are usually poor index candidates.</li></ul>`,
-        he: `<p>כל <code>INSERT</code> חייב לעדכן <em>כל</em> index על הטבלה; כל <code>UPDATE</code> לעמודה מאונדקסת גם (וב-Postgres, update שלא יכול להיות HOT נוגע בכל ה-indexes). טבלה עם 12 indexes יכולה להאט כתיבות פי כמה, לנפח את הדיסק, ולדחוף את ה-working set החוצה מה-RAM — כך שגם הקריאות מאטות.</p>
-<p>היגיינה פרקטית:</p>
-<ul><li>מוצאים indexes שלא בשימוש: <code>SELECT indexrelname, idx_scan FROM pg_stat_user_indexes WHERE idx_scan = 0;</code> (בודקים גם על ה-replicas לפני שמוחקים!).</li><li>מורידים כפולים: <code>(a)</code> מיותר אם קיים <code>(a, b)</code>.</li><li>משתמשים ב-<strong>partial index</strong> ל-data מוטה: <code>CREATE INDEX ON jobs(created_at) WHERE status = 'pending';</code> — קטנטן ובדיוק מה שה-worker queue צריך.</li><li>עמודות עם cardinality נמוך לבד (boolean כמו <code>is_active</code>) הן בדרך כלל מועמדות גרועות ל-index.</li></ul>`
+        en: `<p>An index is a copy, and copies have to be kept up to date. Every <code>INSERT</code> updates <em>every</em> index on the table. An <code>UPDATE</code> of an indexed column does too, and in Postgres any update that can't be HOT touches all of them. With 12 indexes, writes can become several times slower. The indexes also take disk, and they push useful data out of RAM, so in the end reads get slower as well.</p>
+<p>A few habits keep the number under control:</p>
+<ul>
+<li>Find indexes that nobody uses: <code>SELECT indexrelname, idx_scan FROM pg_stat_user_indexes WHERE idx_scan = 0;</code>. Check the replicas too before you drop anything, because their reads are counted separately.</li>
+<li>Remove duplicates. An index on <code>(a)</code> is redundant if <code>(a, b)</code> exists.</li>
+<li>When only a small part of the rows is interesting, use a <strong>partial index</strong>: <code>CREATE INDEX ON jobs(created_at) WHERE status = 'pending';</code>. It's tiny, and it's exactly what a job queue needs.</li>
+<li>Don't index a column that has only a few values (low cardinality), such as the boolean <code>is_active</code>, on its own. It rarely helps.</li>
+</ul>
+<p>Our orders page needed one index on one column, and it went from almost a second back to nothing. The way we found it matters more than the index: look at the plan, find the wasted work, add what's missing, and look again.</p>
+<p>Remember: equality first, range last, and every index taxes the write. To practise reading harder plans, continue to <a href="#/lesson/db-query-debugging">query debugging</a>. To see what happens when two of those writes meet on the same row, go to <a href="#/lesson/db-transactions">transactions</a>.</p>`,
+        he: `<p>index הוא עותק, ועותקים צריך לעדכן. כל <code>INSERT</code> מעדכן <em>כל</em> index על הטבלה. גם <code>UPDATE</code> של עמודה מאונדקסת, וב-Postgres כל update שלא יכול להיות HOT נוגע בכולם. עם 12 indexes, הכתיבות יכולות להיות איטיות פי כמה. ה-indexes גם תופסים דיסק, ודוחפים data שימושי (את ה-working set) החוצה מה-RAM, כך שבסוף גם הקריאות מאטות.</p>
+<p>כמה הרגלים שומרים על המספר בשליטה:</p>
+<ul>
+<li>מצא indexes שאף אחד לא משתמש בהם: <code>SELECT indexrelname, idx_scan FROM pg_stat_user_indexes WHERE idx_scan = 0;</code>. לפני שמוחקים משהו בודקים גם את ה-replicas, כי הקריאות שלהם נספרות בנפרד.</li>
+<li>הסר כפילויות. index על <code>(a)</code> מיותר אם קיים <code>(a, b)</code>.</li>
+<li>כשרק חלק קטן מהשורות מעניין, השתמש ב-<strong>partial index</strong>: <code>CREATE INDEX ON jobs(created_at) WHERE status = 'pending';</code>. הוא קטנטן, וזה בדיוק מה שתור משימות של worker (queue) צריך.</li>
+<li>אל תאנדקס לבדה עמודה שיש בה רק כמה ערכים (cardinality נמוך), כמו ה-boolean <code>is_active</code>. זה כמעט אף פעם לא עוזר.</li>
+</ul>
+<p>עמוד ההזמנות שלנו היה צריך index אחד על עמודה אחת, וחזר מכמעט שנייה לכמעט אפס. הדרך שבה מצאנו אותו חשובה יותר מה-index עצמו: מסתכלים על ה-plan, מוצאים את העבודה המבוזבזת, מוסיפים את מה שחסר, ומסתכלים שוב.</p>
+<p>זכור: שוויון בהתחלה, טווח בסוף, וכל index גובה מס על כתיבה. כדי לתרגל קריאה של plans קשים יותר, המשך לשיעור על <a href="#/lesson/db-query-debugging">דיבוג queries</a>. כדי לראות מה קורה כששתי כתיבות כאלה נפגשות על אותה שורה, עבור ל-<a href="#/lesson/db-transactions">טרנזקציות</a>.</p>`
       }
     }
   ],
@@ -390,11 +460,17 @@ INFRA.lessons.push({
   order: 3,
   icon: "🔒",
   level: 2,
-  minutes: 12,
+  minutes: 15,
   title: { en: "Transactions, Isolation & Locks", he: "טרנזקציות, isolation ו-locks" },
   tldr: {
     en: "A transaction makes a group of changes all-or-nothing; the isolation level decides how much concurrent transactions can see of each other's mess.",
     he: "טרנזקציה הופכת קבוצת שינויים ל\"הכול או כלום\"; ה-isolation level קובע כמה טרנזקציות במקביל רואות מהבלגן אחת של השנייה."
+  },
+  intro: {
+    en: `<p>A support ticket: "I had 100 in my account, I got two transfers of 10, and I now have 110." You check the code. It reads the balance, adds the amount and writes it back. You run it ten times, and it's correct ten times.</p>
+<p>The bug appears only when the two transfers run at the same moment. Each part of the code is right, and the combination is wrong. In this lesson we'll see what a transaction protects you from and, just as important, what it doesn't protect you from by default. By the end you'll know three ways to fix that ticket, and when each one fits.</p>`,
+    he: `<p>טיקט מהתמיכה: "היו לי 100 בחשבון, קיבלתי שתי העברות של 10, ועכשיו יש לי 110". אתה בודק את הקוד. הוא קורא את היתרה, מוסיף את הסכום וכותב בחזרה. אתה מריץ אותו עשר פעמים, ועשר פעמים הוא נכון.</p>
+<p>הבאג מופיע רק כששתי ההעברות רצות באותו רגע. כל חלק בקוד נכון, והשילוב שגוי. בשיעור הזה נראה מפני מה טרנזקציה מגינה עליך, וחשוב לא פחות, מפני מה היא לא מגינה כברירת מחדל. בסוף תכיר שלוש דרכים לתקן את הטיקט הזה, ותדע מתי כל אחת מתאימה.</p>`
   },
   analogy: {
     en: "A bank transfer is a magic trick: money leaves account A and appears in account B, and the audience must never see the moment when it's in neither. Isolation levels decide how thick the curtain is — a cheap curtain lets people peek mid-trick.",
@@ -402,74 +478,114 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "ACID, without the buzzword fog", he: "ACID, בלי ערפל של באזוורדים" },
+      h: { en: "The four promises", he: "ארבע ההבטחות" },
       body: {
-        en: `<ul><li><strong>Atomicity</strong> — all statements commit or none do. Crash mid-transfer? It's rolled back.</li><li><strong>Consistency</strong> — constraints (FKs, CHECK, UNIQUE) hold before and after. Mostly <em>your</em> job via schema design.</li><li><strong>Isolation</strong> — concurrent transactions behave as if (somewhat) alone. The tunable one.</li><li><strong>Durability</strong> — once COMMIT returns, it survives a crash. Implemented with a write-ahead log (WAL) flushed with <code>fsync</code>.</li></ul>
+        en: `<p>Moving money takes two updates: take from one account, add to another. If the server crashes between them, the money is gone. A transaction ties them together:</p>
 <pre>BEGIN;
 UPDATE accounts SET balance = balance - 100 WHERE id = 1;
 UPDATE accounts SET balance = balance + 100 WHERE id = 2;
 COMMIT;   -- or ROLLBACK;</pre>
-<blockquote>💡 Real world: Durability has a dial. Postgres <code>synchronous_commit = off</code> or MySQL <code>innodb_flush_log_at_trx_commit = 2</code> trade up to ~1 s of committed writes on a crash for big throughput gains. Fine for analytics events, terrible for payments.</blockquote>`,
-        he: `<ul><li><strong>Atomicity</strong> — כל הפקודות עושות commit או אף אחת. קריסה באמצע העברה? מתבצע rollback.</li><li><strong>Consistency</strong> — אילוצים (FK, CHECK, UNIQUE) מתקיימים לפני ואחרי. בעיקר <em>האחריות שלך</em> דרך תכנון ה-schema.</li><li><strong>Isolation</strong> — טרנזקציות במקביל מתנהגות כאילו הן (פחות או יותר) לבד. זה הפרמטר שמכווננים.</li><li><strong>Durability</strong> — ברגע ש-COMMIT חזר, זה שורד קריסה. ממומש עם write-ahead log (WAL) שנכתב לדיסק עם <code>fsync</code>.</li></ul>
+<p>From <code>BEGIN</code> to <code>COMMIT</code> this is a single unit, and <code>ROLLBACK</code> cancels all of it. The database makes four promises about it, known by their initials, ACID.</p>
+<p><strong>Atomicity</strong>: all the statements commit, or none do. A crash in the middle of the transfer rolls it back. <strong>Consistency</strong>: the constraints (foreign keys, CHECK, UNIQUE) hold before and after. This one is mostly <em>your</em> job, because you design the schema. <strong>Durability</strong>: once COMMIT returns, the change survives a crash, since it was first written to a log (the write-ahead log, or WAL) and flushed to disk with <code>fsync</code>.</p>
+<p><strong>Isolation</strong> is the promise that concurrent transactions behave as if each one were alone. It's also the one you're expected to tune, and our ticket comes from how it's set.</p>
+<blockquote>💡 Real world: durability can be relaxed too. Postgres <code>synchronous_commit = off</code> or MySQL <code>innodb_flush_log_at_trx_commit = 2</code> risk up to ~1 s of committed writes in a crash, in exchange for much higher throughput. Fine for analytics events, terrible for payments.</blockquote>
+<p>What exactly can go wrong between two transactions?</p>`,
+        he: `<p>העברת כסף היא שני updates: להוריד מחשבון אחד ולהוסיף לאחר. אם השרת קורס ביניהם, הכסף נעלם. טרנזקציה קושרת אותם:</p>
 <pre>BEGIN;
 UPDATE accounts SET balance = balance - 100 WHERE id = 1;
 UPDATE accounts SET balance = balance + 100 WHERE id = 2;
 COMMIT;   -- or ROLLBACK;</pre>
-<blockquote>💡 מהשטח: ל-Durability יש כפתור. <code>synchronous_commit = off</code> ב-Postgres או <code>innodb_flush_log_at_trx_commit = 2</code> ב-MySQL מחליפים עד כשנייה של כתיבות שכבר אושרו (במקרה קריסה) בשיפור throughput גדול. בסדר לאירועי אנליטיקס, נורא לתשלומים.</blockquote>`
+<p>מ-<code>BEGIN</code> עד <code>COMMIT</code> זו יחידה אחת, ו-<code>ROLLBACK</code> מבטל את כולה. ה-database מבטיח לגביה ארבעה דברים, שמוכרים בראשי התיבות ACID.</p>
+<p><strong>Atomicity</strong>: כל הפקודות עושות commit, או אף אחת. קריסה באמצע ההעברה גורמת ל-rollback. <strong>Consistency</strong>: האילוצים (FK, CHECK, UNIQUE) מתקיימים לפני ואחרי. זו בעיקר <em>האחריות שלך</em>, כי אתה מתכנן את ה-schema. <strong>Durability</strong>: ברגע ש-COMMIT חזר, השינוי שורד קריסה, כי הוא נכתב קודם ל-log (ה-write-ahead log, או WAL) ונשמר לדיסק עם <code>fsync</code>.</p>
+<p><strong>Isolation</strong> היא ההבטחה שטרנזקציות במקביל מתנהגות כאילו כל אחת לבדה. היא גם זו שמצפים ממך לכוונן, והטיקט שלנו נולד מהדרך שבה היא מכוונת.</p>
+<blockquote>💡 מהשטח: גם את ה-durability אפשר להרפות. <code>synchronous_commit = off</code> ב-Postgres או <code>innodb_flush_log_at_trx_commit = 2</code> ב-MySQL מסכנים עד כשנייה של כתיבות שכבר אושרו במקרה של קריסה, תמורת throughput גבוה בהרבה. בסדר לאירועי אנליטיקס, נורא לתשלומים.</blockquote>
+<p>מה בדיוק יכול להשתבש בין שתי טרנזקציות?</p>`
       }
     },
     {
-      h: { en: "The anomalies: what can go wrong", he: "האנומליות: מה יכול להשתבש" },
+      h: { en: "Five ways to get in each other's way", he: "חמש דרכים להפריע זה לזה" },
       body: {
-        en: `<ul><li><strong>Dirty read</strong> — T1 reads T2's <em>uncommitted</em> change; T2 rolls back; T1 acted on data that never existed.</li><li><strong>Non-repeatable read</strong> — T1 reads row X = 100, T2 commits X = 50, T1 reads X again and gets 50. Same row, different answer.</li><li><strong>Phantom read</strong> — T1 runs <code>SELECT count(*) WHERE status='open'</code> → 10; T2 inserts a new open row; T1 re-runs → 11. New rows "appear".</li><li><strong>Lost update</strong> — both read balance 100, both write 100 + 10. Final: 110, not 120. The classic read-modify-write bug.</li><li><strong>Write skew</strong> — two doctors each check "at least 2 on call?", both see yes, both go off call → zero on call. Each wrote a different row, so no row conflict detected.</li></ul>
-<p>Lost updates are the one developers hit most. Fix with an atomic update (<code>SET balance = balance + 10</code>), <code>SELECT ... FOR UPDATE</code>, or optimistic locking (<code>WHERE version = 7</code>).</p>`,
-        he: `<ul><li><strong>Dirty read</strong> — T1 קורא שינוי <em>שלא עשה commit</em> של T2; T2 עושה rollback; T1 פעל על data שמעולם לא היה קיים.</li><li><strong>Non-repeatable read</strong> — T1 קורא שורה X = 100, T2 עושה commit ל-X = 50, T1 קורא שוב ומקבל 50. אותה שורה, תשובה אחרת.</li><li><strong>Phantom read</strong> — T1 מריץ <code>SELECT count(*) WHERE status='open'</code> ← 10; T2 מכניס שורה פתוחה חדשה; T1 מריץ שוב ← 11. שורות חדשות "מופיעות".</li><li><strong>Lost update</strong> — שניהם קוראים balance של 100, שניהם כותבים 100 + 10. התוצאה: 110 ולא 120. באג read-modify-write קלאסי.</li><li><strong>Write skew</strong> — שני רופאים בודקים "יש לפחות 2 בתורנות?", שניהם רואים שכן, שניהם יוצאים מהתורנות ← אפס בתורנות. כל אחד כתב שורה אחרת, אז לא זוהה קונפליקט.</li></ul>
-<p>Lost update זו האנומליה שמפתחים נתקלים בה הכי הרבה. פותרים עם update אטומי (<code>SET balance = balance + 10</code>), <code>SELECT ... FOR UPDATE</code>, או optimistic locking (<code>WHERE version = 7</code>).</p>`
+        en: `<p>Call the two transactions T1 and T2. The problems have names, and it helps to see each one as a tiny story:</p>
+<ul>
+<li><strong>Dirty read</strong>: T1 reads a change that T2 <em>hasn't committed</em>. T2 rolls back, and T1 has acted on data that never existed.</li>
+<li><strong>Non-repeatable read</strong>: T1 reads row X and gets 100. T2 commits X = 50. T1 reads the same row again and gets 50.</li>
+<li><strong>Phantom read</strong>: T1 runs <code>SELECT count(*) WHERE status='open'</code> and gets 10. T2 inserts a new open row. T1 asks again and gets 11.</li>
+<li><strong>Lost update</strong>: both read a balance of 100, both calculate 100 + 10, both write. The result is 110 and not 120.</li>
+<li><strong>Write skew</strong>: two doctors who are on call each check "are at least 2 of us on call?", both see yes, and both go off call. Now there are zero. They wrote to different rows, so nothing collided.</li>
+</ul>
+<p>The fourth story is our ticket. It's the one developers meet most, because reading, calculating in the application and writing back is such a natural way to code.</p>
+<p>There are three ways out. Let the database do the arithmetic in one atomic statement (<code>SET balance = balance + 10</code>), which is the best choice when it's possible. When you must calculate in the application, lock the row while you do, with <code>SELECT ... FOR UPDATE</code>. Or don't lock, and check at the end that nobody was faster (<code>WHERE version = 7</code>), which is called optimistic locking and fits when collisions are rare.</p>
+<p>Those are fixes for one place in the code. Could we tell the database to prevent such things everywhere?</p>`,
+        he: `<p>נקרא לשתי הטרנזקציות T1 ו-T2. לבעיות יש שמות, וכדאי לראות כל אחת כסיפור קטן:</p>
+<ul>
+<li><strong>Dirty read</strong>: הטרנזקציה T1 קוראת שינוי ש-T2 <em>עוד לא עשתה לו commit</em>. T2 עושה rollback, ו-T1 פעלה לפי data שמעולם לא היה קיים.</li>
+<li><strong>Non-repeatable read</strong>: הטרנזקציה T1 קוראת את שורה X ומקבלת 100. T2 עושה commit ל-X = 50. T1 קוראת שוב את אותה שורה ומקבלת 50.</li>
+<li><strong>Phantom read</strong>: הטרנזקציה T1 מריצה <code>SELECT count(*) WHERE status='open'</code> ומקבלת 10. T2 מכניסה שורה פתוחה חדשה. T1 שואלת שוב ומקבלת 11.</li>
+<li><strong>Lost update</strong>: שתיהן קוראות balance של 100, שתיהן מחשבות 100 + 10, שתיהן כותבות. התוצאה היא 110 ולא 120.</li>
+<li><strong>Write skew</strong>: שני רופאים שהם on-call בודקים "יש לפחות 2 מאיתנו ב-on-call?", שניהם רואים שכן, ושניהם יוצאים. עכשיו יש אפס. הם כתבו לשורות שונות, ולכן שום דבר לא התנגש.</li>
+</ul>
+<p>הסיפור הרביעי הוא הטיקט שלנו. מפתחים פוגשים אותו הכי הרבה, כי לקרוא, לחשב באפליקציה ולכתוב בחזרה (read-modify-write) זו דרך טבעית כל כך לכתוב קוד.</p>
+<p>יש שלוש דרכים החוצה. לתת ל-database לעשות את החשבון ב-update אטומי אחד (<code>SET balance = balance + 10</code>), וזו הבחירה הטובה ביותר כשאפשר. כשחייבים לחשב באפליקציה, נועלים את השורה בינתיים עם <code>SELECT ... FOR UPDATE</code>. או שלא נועלים, ובודקים בסוף שאף אחד לא הקדים אותנו (<code>WHERE version = 7</code>). לזה קוראים optimistic locking, וזה מתאים כשהתנגשויות נדירות.</p>
+<p>אלה תיקונים למקום אחד בקוד. אפשר להגיד ל-database למנוע דברים כאלה בכל מקום?</p>`
       }
     },
     {
-      h: { en: "Isolation levels vs anomalies", he: "Isolation levels מול אנומליות" },
+      h: { en: "How much should they see of each other?", he: "כמה הן צריכות לראות זו מזו?" },
       body: {
-        en: `<table>
+        en: `<p>The setting is called the <strong>isolation level</strong>. Each level down the table closes one more hole:</p>
+<table>
 <tr><th>Level</th><th>Dirty</th><th>Non-repeatable</th><th>Phantom</th></tr>
 <tr><td>Read Uncommitted</td><td>possible</td><td>possible</td><td>possible</td></tr>
 <tr><td>Read Committed</td><td>no</td><td>possible</td><td>possible</td></tr>
 <tr><td>Repeatable Read</td><td>no</td><td>no</td><td>possible*</td></tr>
 <tr><td>Serializable</td><td>no</td><td>no</td><td>no</td></tr>
 </table>
-<p>Defaults matter: <strong>Postgres = Read Committed</strong>, <strong>MySQL InnoDB = Repeatable Read</strong>. *In practice, Postgres's Repeatable Read (snapshot isolation) also blocks phantoms, and InnoDB uses gap/next-key locks to prevent many of them. Neither prevents write skew — only Serializable does.</p>
-<p>Serializable isn't free: Postgres's SSI will abort transactions with <code>ERROR: could not serialize access</code> (SQLSTATE 40001), so your code <strong>must retry</strong>. That's the deal: correctness for retries.</p>`,
-        he: `<table>
+<p>Check where your database stands, because you've probably never set it. The default in <strong>Postgres is Read Committed</strong>, and in <strong>MySQL InnoDB it's Repeatable Read</strong>. Under Read Committed, the bug from our ticket is allowed.</p>
+<p>The asterisk is a warning that the same name doesn't mean the same behaviour. In Postgres, Repeatable Read (snapshot isolation) blocks phantoms as well. InnoDB uses gap and next-key locks to prevent many of them. Neither one prevents write skew. Only Serializable does.</p>
+<p>So why not use Serializable everywhere? Because it has to say no sometimes. Postgres watches for dangerous combinations (the mechanism is called SSI) and aborts one of the transactions with <code>ERROR: could not serialize access</code> (SQLSTATE 40001). Your code <strong>must retry</strong>. That's the deal: you get correctness, and you pay with retries.</p>
+<p>The table hides one thing. Even at the lowest levels, two writers can't change the same row at once. Something makes the second one wait.</p>`,
+        he: `<p>ההגדרה הזו נקראת <strong>isolation level</strong>. כל רמה נוספת בטבלה סוגרת עוד חור:</p>
+<table>
 <tr><th>Level</th><th>Dirty</th><th>Non-repeatable</th><th>Phantom</th></tr>
 <tr><td>Read Uncommitted</td><td>אפשרי</td><td>אפשרי</td><td>אפשרי</td></tr>
 <tr><td>Read Committed</td><td>לא</td><td>אפשרי</td><td>אפשרי</td></tr>
 <tr><td>Repeatable Read</td><td>לא</td><td>לא</td><td>אפשרי*</td></tr>
 <tr><td>Serializable</td><td>לא</td><td>לא</td><td>לא</td></tr>
 </table>
-<p>הדיפולטים חשובים: <strong>Postgres = Read Committed</strong>, <strong>MySQL InnoDB = Repeatable Read</strong>. *בפועל, Repeatable Read של Postgres (snapshot isolation) חוסם גם phantoms, ו-InnoDB משתמש ב-gap/next-key locks כדי למנוע את רובם. אף אחד מהם לא מונע write skew — רק Serializable.</p>
-<p>Serializable לא בחינם: ה-SSI של Postgres יעשה abort לטרנזקציות עם <code>ERROR: could not serialize access</code> (SQLSTATE 40001), אז הקוד שלך <strong>חייב לעשות retry</strong>. זה הדיל: נכונות תמורת retries.</p>`
+<p>בדוק איפה ה-database שלך עומד, כי כנראה אף פעם לא הגדרת את זה. ברירת המחדל ב-<strong>Postgres היא Read Committed</strong>, וב-<strong>MySQL InnoDB היא Repeatable Read</strong>. תחת Read Committed, הבאג מהטיקט שלנו מותר.</p>
+<p>הכוכבית היא אזהרה שאותו שם לא אומר אותה התנהגות. ב-Postgres, גם phantoms נחסמים ב-Repeatable Read (שהוא snapshot isolation). InnoDB משתמש ב-gap/next-key locks כדי למנוע הרבה מהם. אף אחד מהם לא מונע write skew. רק Serializable מונע.</p>
+<p>אז למה לא להשתמש ב-Serializable בכל מקום? כי לפעמים הוא חייב להגיד לא. Postgres מחפש צירופים מסוכנים (המנגנון נקרא SSI) ועושה abort לאחת הטרנזקציות עם <code>ERROR: could not serialize access</code> (SQLSTATE 40001). הקוד שלך <strong>חייב לעשות retry</strong>. זה הדיל: מקבלים נכונות, ומשלמים ב-retries.</p>
+<p>הטבלה מסתירה דבר אחד. גם ברמות הנמוכות, שני כותבים לא יכולים לשנות את אותה שורה בבת אחת. משהו גורם לשני לחכות.</p>`
       }
     },
     {
-      h: { en: "Locks and deadlocks", he: "Locks ו-deadlocks" },
+      h: { en: "Waiting, and waiting forever", he: "לחכות, ולחכות לנצח" },
       body: {
-        en: `<p>Writers take <strong>row locks</strong>; a second writer on the same row waits. <code>SELECT ... FOR UPDATE</code> takes the lock explicitly; <code>FOR UPDATE SKIP LOCKED</code> lets job-queue workers grab different rows without blocking each other — a great pattern for a Postgres-backed queue.</p>
-<p>A <strong>deadlock</strong>: T1 locks row A then wants B; T2 locks B then wants A. Both would wait forever — so the DB detects the cycle (Postgres checks after <code>deadlock_timeout</code> = 1 s) and kills one with <code>ERROR: deadlock detected</code>.</p>
-<p>Prevention: <strong>lock in a consistent order</strong> (e.g. always lower account id first), keep transactions short, and never hold a transaction open while calling an external API.</p>
-<blockquote>⚠️ Production tip: Set <code>lock_timeout</code> (e.g. 5s) and <code>idle_in_transaction_session_timeout</code> in Postgres. One forgotten "idle in transaction" session can hold locks for hours and block VACUUM cleanup, causing bloat across the whole DB.</blockquote>`,
-        he: `<p>כותבים לוקחים <strong>row locks</strong>; כותב שני על אותה שורה מחכה. <code>SELECT ... FOR UPDATE</code> לוקח את ה-lock במפורש; <code>FOR UPDATE SKIP LOCKED</code> מאפשר ל-workers של job queue לתפוס שורות שונות בלי לחסום אחד את השני — pattern מעולה ל-queue מעל Postgres.</p>
-<p><strong>Deadlock</strong>: T1 נועל שורה A ואז רוצה את B; T2 נועל את B ואז רוצה את A. שניהם היו מחכים לנצח — אז ה-DB מזהה את המעגל (Postgres בודק אחרי <code>deadlock_timeout</code> = שנייה) והורג אחד מהם עם <code>ERROR: deadlock detected</code>.</p>
-<p>מניעה: <strong>נועלים בסדר עקבי</strong> (למשל תמיד את ה-id הנמוך קודם), שומרים טרנזקציות קצרות, ואף פעם לא מחזיקים טרנזקציה פתוחה בזמן קריאה ל-API חיצוני.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הגדר <code>lock_timeout</code> (למשל 5s) ו-<code>idle_in_transaction_session_timeout</code> ב-Postgres. session אחד שנשכח במצב "idle in transaction" יכול להחזיק locks שעות ולחסום את הניקוי של VACUUM, מה שגורם ל-bloat בכל ה-DB.</blockquote>`
+        en: `<p>That something is a <strong>row lock</strong>. The first writer takes it, and the second waits until the first commits. <code>SELECT ... FOR UPDATE</code> takes the lock explicitly, before you write. A useful variation is <code>FOR UPDATE SKIP LOCKED</code>: workers that take jobs from a table skip the rows that others hold, instead of queueing behind them. That's how you build a job queue on Postgres.</p>
+<p>Waiting is fine as long as somebody finishes. Now let T1 lock row A and ask for B, while T2 locks B and asks for A. Each waits for the other, and neither will ever finish. This is a <strong>deadlock</strong>. The database finds the circle (Postgres checks after <code>deadlock_timeout</code> = 1 s) and kills one of them with <code>ERROR: deadlock detected</code>.</p>
+<p>To prevent it, <strong>lock in a consistent order</strong>, for example always the lower account id first. If everyone goes in the same direction, no circle can form. Keep transactions short as well, and never hold one open while you call an external API.</p>
+<blockquote>⚠️ Production tip: in Postgres, set <code>lock_timeout</code> (e.g. 5s) and <code>idle_in_transaction_session_timeout</code>. One forgotten session that is "idle in transaction" can hold locks for hours, and it blocks the cleanup by VACUUM, which causes bloat in the whole database.</blockquote>
+<p>Notice that we've only spoken about writers. What about someone who just reads a row that is locked?</p>`,
+        he: `<p>המשהו הזה הוא <strong>row lock</strong>. הכותב הראשון לוקח אותו, והשני מחכה עד שהראשון עושה commit. <code>SELECT ... FOR UPDATE</code> לוקח את ה-lock במפורש, עוד לפני הכתיבה. וריאציה שימושית היא <code>FOR UPDATE SKIP LOCKED</code>: עובדים (workers) שלוקחים משימות מטבלה מדלגים על שורות שאחרים מחזיקים, במקום לעמוד מאחוריהם בתור. ככה בונים job queue מעל Postgres.</p>
+<p>לחכות זה בסדר כל עוד מישהו מסיים. עכשיו תן ל-T1 לנעול את שורה A ולבקש את B, בזמן ש-T2 נועלת את B ומבקשת את A. כל אחת מחכה לשנייה, ואף אחת לא תסיים לעולם. זה <strong>deadlock</strong>. ה-database מוצא את המעגל (Postgres בודק אחרי <code>deadlock_timeout</code> = שנייה) והורג אחת מהן עם <code>ERROR: deadlock detected</code>.</p>
+<p>כדי למנוע את זה <strong>נועלים בסדר עקבי</strong>, למשל תמיד את החשבון עם ה-id הנמוך קודם. אם כולם הולכים באותו כיוון, לא יכול להיווצר מעגל. שומרים גם על טרנזקציות קצרות, ואף פעם לא מחזיקים טרנזקציה פתוחה בזמן קריאה ל-API חיצוני.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-Postgres הגדר <code>lock_timeout</code> (למשל 5s) ו-<code>idle_in_transaction_session_timeout</code>. session אחד שנשכח במצב "idle in transaction" יכול להחזיק locks שעות, והוא חוסם את הניקוי של VACUUM, מה שגורם ל-bloat בכל ה-database.</blockquote>
+<p>שים לב שדיברנו רק על כותבים. מה עם מי שרק קורא שורה נעולה?</p>`
       }
     },
     {
-      h: { en: "MVCC: readers don't block writers", he: "MVCC: קוראים לא חוסמים כותבים" },
+      h: { en: "Why readers don't wait", he: "למה קוראים לא מחכים" },
       body: {
-        en: `<p>Postgres, MySQL InnoDB and Oracle use <strong>Multi-Version Concurrency Control</strong>. An UPDATE doesn't overwrite a row in place; it creates a new <em>version</em>. Each transaction reads from a <strong>snapshot</strong> — the versions committed as of its start (Repeatable Read) or statement start (Read Committed). So a long report query reads a consistent picture while writers keep going, and nobody waits.</p>
-<p>The bill comes later: old versions must be cleaned up. Postgres does it with <strong>VACUUM</strong> (autovacuum); InnoDB with purge of the undo log. A transaction open for 6 hours pins the oldest snapshot, so nothing newer than it can be cleaned — dead tuples pile up and queries slow down. Postgres also needs vacuum to prevent <em>transaction ID wraparound</em>, which in the worst case forces the DB to stop accepting writes until it's vacuumed.</p>`,
-        he: `<p>Postgres, MySQL InnoDB ו-Oracle משתמשים ב-<strong>Multi-Version Concurrency Control</strong>. UPDATE לא דורס שורה במקום; הוא יוצר <em>גרסה</em> חדשה. כל טרנזקציה קוראת מ-<strong>snapshot</strong> — הגרסאות שעשו commit נכון לתחילתה (Repeatable Read) או לתחילת ה-statement (Read Committed). כך דוח ארוך קורא תמונה עקבית בזמן שהכותבים ממשיכים, ואף אחד לא מחכה.</p>
-<p>החשבון מגיע אחר כך: צריך לנקות גרסאות ישנות. Postgres עושה את זה עם <strong>VACUUM</strong> (autovacuum); InnoDB עם purge של ה-undo log. טרנזקציה פתוחה 6 שעות "מצמידה" את ה-snapshot הכי ישן, אז שום דבר חדש ממנו לא מתנקה — dead tuples נערמים וה-queries מאטים. Postgres צריך vacuum גם כדי למנוע <em>transaction ID wraparound</em>, שבמקרה הגרוע גורם ל-DB להפסיק לקבל כתיבות עד שעושים vacuum.</p>`
+        en: `<p>They don't wait at all, and the reason is a clever idea called <strong>Multi-Version Concurrency Control</strong> (MVCC), used by Postgres, MySQL InnoDB and Oracle. An UPDATE doesn't erase the old row. It creates a new <em>version</em> next to it. Each transaction reads from a <strong>snapshot</strong>: the versions that were committed when it started (Repeatable Read), or when the current statement started (Read Committed).</p>
+<p>So a long report sees one consistent picture while writers carry on, and nobody blocks anybody. It also explains our ticket: both transfers read from a snapshot in which the balance was still 100.</p>
+<p>The bill comes later, because old versions pile up. Postgres clears them with <strong>VACUUM</strong> (usually autovacuum), and InnoDB purges its undo log. But a version can be removed only when no snapshot needs it. A transaction that stays open for 6 hours pins everything newer than itself: dead tuples accumulate, and queries slow down. In Postgres, vacuum also prevents <em>transaction ID wraparound</em>, which in the worst case makes the database refuse writes until it's vacuumed.</p>
+<p>Back to the ticket for the last time. The fix is one line: <code>balance = balance + 10</code> instead of read, add and write. The two transfers now queue on the row lock, and the second adds its 10 to 110.</p>
+<p>Take three things with you. Transactions protect you from crashes by default, but not from each other. When you calculate from a value you've read, ask who else might be reading it. And keep transactions short, for the sake of the locks and the vacuum. Next comes what happens to a commit after it leaves the server, in <a href="#/lesson/db-replication">replication</a>.</p>`,
+        he: `<p>הם לא מחכים בכלל, והסיבה היא רעיון חכם שנקרא <strong>Multi-Version Concurrency Control</strong> (בקיצור MVCC), שבו משתמשים Postgres, MySQL InnoDB ו-Oracle. UPDATE לא מוחק את השורה הישנה. הוא יוצר לידה <em>גרסה</em> חדשה. כל טרנזקציה קוראת מ-<strong>snapshot</strong>: הגרסאות שעברו commit כשהיא התחילה (Repeatable Read), או כשה-statement הנוכחי התחיל (Read Committed).</p>
+<p>כך דוח ארוך רואה תמונה אחת עקבית בזמן שהכותבים ממשיכים, ואף אחד לא חוסם אף אחד. זה גם מסביר את הטיקט: שתי ההעברות קראו מ-snapshot שבו היתרה עדיין הייתה 100.</p>
+<p>החשבון מגיע אחר כך, כי גרסאות ישנות נערמות. Postgres מנקה אותן עם <strong>VACUUM</strong> (בדרך כלל autovacuum), ו-InnoDB עושה purge ל-undo log. אבל אפשר למחוק גרסה רק כשאף snapshot לא צריך אותה. טרנזקציה שנשארת פתוחה 6 שעות מונעת ניקוי של כל מה שחדש ממנה: dead tuples נערמים, וה-queries מאטים. ב-Postgres ה-vacuum מונע גם <em>transaction ID wraparound</em>, שבמקרה הגרוע גורם ל-database לסרב לכתיבות עד שעושים vacuum.</p>
+<p>חזרה לטיקט בפעם האחרונה. התיקון הוא שורה אחת: <code>balance = balance + 10</code> במקום לקרוא, לחבר ולכתוב. שתי ההעברות עומדות עכשיו בתור על ה-row lock, והשנייה מוסיפה את ה-10 שלה ל-110.</p>
+<p>קח איתך שלושה דברים. טרנזקציות מגינות עליך מקריסות כברירת מחדל, אבל לא זו מפני זו. כשאתה מחשב לפי ערך שקראת, שאל מי עוד אולי קורא אותו עכשיו. ושמור על טרנזקציות קצרות, גם בשביל ה-locks וגם בשביל ה-vacuum. בשיעור הבא נראה מה קורה ל-commit אחרי שהוא יוצא מהשרת: <a href="#/lesson/db-replication">replication</a>.</p>`
       }
     }
   ],
@@ -570,11 +686,17 @@ INFRA.lessons.push({
   order: 4,
   icon: "🪞",
   level: 2,
-  minutes: 11,
+  minutes: 14,
   title: { en: "Replication: Primaries, Replicas & Lag", he: "Replication: primary, replicas ו-lag" },
   tldr: {
     en: "Replication copies every write from a primary to replicas for read scaling and failover; the price is lag (async) or latency (sync), and failover is where the dragons live.",
     he: "Replication מעתיק כל כתיבה מה-primary ל-replicas בשביל scale של קריאות ו-failover; המחיר הוא lag (async) או latency (sync), ו-failover זה המקום שבו גרים הדרקונים."
+  },
+  intro: {
+    en: `<p>A customer changes their name in the profile page and clicks Save. The page reloads and shows the old name. They save again, and this time it works. By the time support opens the ticket, everything looks fine, and the developer closes it as "can't reproduce".</p>
+<p>There's no bug in the save. The write went to one server and the read came from another, which was half a second behind. As soon as you keep your data on more than one machine, this kind of thing becomes part of your life. In this lesson we'll see how the copies are made, what "committed" means when there are several, and what happens on the day when the main server dies.</p>`,
+    he: `<p>לקוח משנה את השם שלו בעמוד הפרופיל ולוחץ "שמור". הדף נטען מחדש ומציג את השם הישן. הוא שומר שוב, והפעם זה עובד. עד שהתמיכה פותחת את הטיקט הכול נראה תקין, והמפתח סוגר אותו עם "לא מצליח לשחזר".</p>
+<p>אין באג בשמירה. הכתיבה הלכה לשרת אחד, והקריאה הגיעה משרת אחר, שהיה חצי שנייה מאחור. ברגע שמחזיקים את ה-data על יותר ממכונה אחת, דברים כאלה הם חלק מהחיים. בשיעור הזה נראה איך נוצרים העותקים, מה אומר "committed" כשיש כמה מהם, ומה קורה ביום שבו השרת הראשי מת.</p>`
   },
   analogy: {
     en: "The primary is a teacher writing on the board; replicas are students copying into notebooks. Ask a student a question and they might be one line behind. If the teacher faints, a student takes over — but if two students both think they're the new teacher, the class gets two contradicting lessons. That's split brain.",
@@ -582,66 +704,108 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "How it works: shipping the log", he: "איך זה עובד: שולחים את ה-log" },
+      h: { en: "Copying the diary, not the house", he: "מעתיקים את היומן, לא את הבית" },
       body: {
-        en: `<p>Every write on the primary is first recorded in a log — the <strong>WAL</strong> in Postgres, the <strong>binlog</strong> in MySQL, the <strong>oplog</strong> in MongoDB. Replicas stream that log and replay it, ending up with the same data. Postgres <em>physical</em> streaming replication ships byte-level WAL (replica is an exact copy, read-only); <em>logical</em> replication ships row changes, allowing different major versions, subsets of tables, or CDC into Kafka (Debezium).</p>
-<p>Why replicate?</p>
-<ul><li><strong>High availability</strong> — promote a replica if the primary dies.</li><li><strong>Read scaling</strong> — send reports, search indexing and read-heavy endpoints to replicas.</li><li><strong>Geo locality</strong> — a replica in eu-west serves European reads at 5 ms instead of 90 ms.</li><li><strong>Backups</strong> — take backups from a replica so the primary isn't loaded.</li></ul>
-<p>Replication does <em>not</em> scale writes: every replica must still apply every write.</p>`,
-        he: `<p>כל כתיבה ב-primary נרשמת קודם ב-log — <strong>WAL</strong> ב-Postgres, <strong>binlog</strong> ב-MySQL, <strong>oplog</strong> ב-MongoDB. ה-replicas מזרימים את ה-log הזה ומריצים אותו מחדש, וכך מגיעים לאותו data. Streaming replication <em>פיזי</em> ב-Postgres שולח WAL ברמת בייטים (ה-replica הוא עותק מדויק, read-only); replication <em>לוגי</em> שולח שינויים ברמת שורה, מה שמאפשר major versions שונות, רק חלק מהטבלאות, או CDC ל-Kafka (Debezium).</p>
-<p>למה לעשות replication?</p>
-<ul><li><strong>High availability</strong> — עושים promote ל-replica אם ה-primary מת.</li><li><strong>Scale לקריאות</strong> — שולחים דוחות, אינדוקס לחיפוש ו-endpoints כבדי קריאה ל-replicas.</li><li><strong>קרבה גיאוגרפית</strong> — replica ב-eu-west משרת קריאות מאירופה ב-5 ms במקום 90 ms.</li><li><strong>גיבויים</strong> — לוקחים backup מ-replica כדי לא להעמיס על ה-primary.</li></ul>
-<p>Replication <em>לא</em> עושה scale לכתיבות: כל replica עדיין צריך להריץ כל כתיבה.</p>`
+        en: `<p>How do you keep a second database identical to the first? You could copy the files again and again, but there's a better source. Every write is recorded in a log before anything else happens. In Postgres it's the <strong>WAL</strong>, in MySQL the <strong>binlog</strong>, and in MongoDB the <strong>oplog</strong>. The server that accepts the writes is the <strong>primary</strong>. The others, the <strong>replicas</strong>, read its log as a stream and repeat every step, so they end up with the same data.</p>
+<p>Postgres can do this in two ways. <em>Physical</em> streaming replication sends the WAL byte by byte, so the replica is an exact, read-only copy. <em>Logical</em> replication sends row changes. It's more flexible: the two sides can run different major versions, you can copy only some of the tables, or send the changes to Kafka (CDC, with a tool such as Debezium).</p>
+<p>The copies give you four things:</p>
+<ul>
+<li><strong>High availability</strong>: if the primary dies, you promote a replica.</li>
+<li><strong>Read scaling</strong>: reports, search indexing and read-heavy endpoints move to the replicas.</li>
+<li><strong>Closer data</strong>: a replica in eu-west answers European reads in 5 ms instead of 90 ms.</li>
+<li><strong>Backups</strong> that don't load the primary.</li>
+</ul>
+<p>What they don't give you is more <em>writes</em>. Every replica still has to apply every single write.</p>
+<p>Now a small question with large consequences: when the primary says "saved", who has the data?</p>`,
+        he: `<p>איך שומרים על database שני זהה לראשון? אפשר להעתיק את הקבצים שוב ושוב, אבל יש מקור טוב יותר. כל כתיבה נרשמת ב-log לפני כל דבר אחר. ב-Postgres זה ה-<strong>WAL</strong>, ב-MySQL זה ה-<strong>binlog</strong>, וב-MongoDB זה ה-<strong>oplog</strong>. השרת שמקבל את הכתיבות הוא ה-<strong>primary</strong>. האחרים, ה-<strong>replicas</strong>, קוראים את ה-log שלו כזרם וחוזרים על כל צעד, וכך מגיעים לאותו data.</p>
+<p>Postgres יודע לעשות את זה בשתי דרכים. Streaming replication <em>פיזי</em> שולח את ה-WAL בייט אחרי בייט, ולכן ה-replica הוא עותק מדויק, read-only. replication <em>לוגי</em> שולח שינויים של שורות. הוא גמיש יותר: שני הצדדים יכולים להריץ major versions שונות, אפשר להעתיק רק חלק מהטבלאות, או לשלוח את השינויים ל-Kafka (מה שנקרא CDC, עם כלי כמו Debezium).</p>
+<p>העותקים נותנים ארבעה דברים:</p>
+<ul>
+<li><strong>High availability</strong>: אם ה-primary מת, עושים promote ל-replica.</li>
+<li><strong>Scale לקריאות</strong>: דוחות, אינדוקס לחיפוש ו-endpoints כבדי קריאה עוברים ל-replicas.</li>
+<li><strong>קרבה גיאוגרפית</strong>: replica ב-eu-west עונה על קריאות מאירופה ב-5 ms במקום 90 ms.</li>
+<li><strong>גיבויים</strong> (backup) בלי להעמיס על ה-primary.</li>
+</ul>
+<p>מה שהם לא נותנים הוא יותר <em>כתיבות</em>. כל replica עדיין צריך להריץ כל כתיבה.</p>
+<p>ועכשיו שאלה קטנה עם השלכות גדולות: כשה-primary אומר "נשמר", אצל מי ה-data נמצא?</p>`
       }
     },
     {
-      h: { en: "Sync vs async: the core trade-off", he: "Sync מול async: ה-trade-off המרכזי" },
+      h: { en: "Who has the data when you hear \"saved\"?", he: "אצל מי ה-data כשאומרים לך \"נשמר\"?" },
       body: {
-        en: `<p><strong>Asynchronous</strong> (default in Postgres and MySQL): the primary commits locally and returns to the client immediately; replicas catch up "soon". Fast, but if the primary dies before shipping the last writes, those committed writes are <strong>lost</strong> after failover (RPO &gt; 0).</p>
-<p><strong>Synchronous</strong>: the primary waits until at least one replica confirms before acknowledging COMMIT. Zero data loss on failover to that replica, but every commit pays a network round trip (~0.5-2 ms in-region, 30-100 ms cross-region), and if the sync replica is down, writes <em>stall</em>. Postgres: <code>synchronous_standby_names = 'ANY 1 (r1, r2)'</code> — wait for any one of two, so a single replica outage doesn't stop writes.</p>
-<p><strong>Semi-sync</strong> (MySQL): wait for a replica to <em>receive</em> the event, not apply it. A middle ground.</p>
-<blockquote>💡 Real world: AWS RDS Multi-AZ uses synchronous replication to a standby in another AZ (that's why failover loses no committed data), while RDS read replicas are async. Two different features for two different jobs.</blockquote>`,
-        he: `<p><strong>Asynchronous</strong> (דיפולט ב-Postgres וב-MySQL): ה-primary עושה commit מקומי ומחזיר תשובה ללקוח מיד; ה-replicas משלימים "בקרוב". מהיר, אבל אם ה-primary מת לפני ששלח את הכתיבות האחרונות, הכתיבות האלה — שכבר אושרו — <strong>הולכות לאיבוד</strong> אחרי failover (RPO &gt; 0).</p>
-<p><strong>Synchronous</strong>: ה-primary מחכה שלפחות replica אחד יאשר לפני שהוא מאשר COMMIT. אפס איבוד data ב-failover ל-replica הזה, אבל כל commit משלם הלוך-חזור ברשת (0.5-2 ms באותו region, 30-100 ms בין regions), ואם ה-replica הסינכרוני נופל, הכתיבות <em>נתקעות</em>. ב-Postgres: <code>synchronous_standby_names = 'ANY 1 (r1, r2)'</code> — מחכים לאחד מתוך שניים, כך שנפילה של replica אחד לא עוצרת כתיבות.</p>
-<p><strong>Semi-sync</strong> (MySQL): מחכים שה-replica <em>יקבל</em> את האירוע, לא שיריץ אותו. דרך אמצע.</p>
-<blockquote>💡 מהשטח: RDS Multi-AZ של AWS משתמש ב-replication סינכרוני ל-standby ב-AZ אחר (לכן failover לא מאבד data שאושר), בעוד ש-read replicas של RDS הם async. שני פיצ'רים שונים לשתי משימות שונות.</blockquote>`
+        en: `<p>In <strong>asynchronous</strong> replication, which is the default in Postgres and MySQL, the answer is "only the primary". It commits locally, answers the client immediately, and the replicas catch up a moment later. It's fast. But if the primary dies in that moment, writes that the user saw as committed are <strong>lost</strong> after the failover. In the language of disaster recovery, RPO > 0.</p>
+<p>In <strong>synchronous</strong> replication, the primary waits until at least one replica confirms, and only then answers. A failover to that replica loses nothing. You pay for it on every commit with a network round trip: ~0.5-2 ms inside a region, 30-100 ms across regions. And if the only synchronous replica is down, writes <em>stall</em>. That's why Postgres lets you name two and wait for either, with <code>synchronous_standby_names = 'ANY 1 (r1, r2)'</code>.</p>
+<p>MySQL has a middle ground called <strong>semi-sync</strong>. It waits until a replica <em>receives</em> the event, but not until it applies it.</p>
+<blockquote>💡 Real world: AWS sells both kinds. RDS Multi-AZ replicates synchronously to a standby in another AZ, which is why a failover loses no committed data. RDS read replicas are asynchronous. They are two features for two jobs.</blockquote>
+<p>Most of the replicas you'll read from are asynchronous, then. Let's return to the customer whose name went back.</p>`,
+        he: `<p>ב-replication <strong>אסינכרוני</strong> (asynchronous), שהוא ברירת המחדל ב-Postgres וב-MySQL, התשובה היא "רק אצל ה-primary". הוא עושה commit מקומי, עונה ללקוח מיד, וה-replicas משלימים רגע אחר כך. זה מהיר. אבל אם ה-primary מת ברגע הזה, כתיבות שהמשתמש כבר ראה כמאושרות <strong>הולכות לאיבוד</strong> אחרי ה-failover. בשפה של disaster recovery: RPO > 0.</p>
+<p>ב-replication <strong>סינכרוני</strong> (synchronous), ה-primary מחכה עד שלפחות replica אחד מאשר, ורק אז עונה ל-COMMIT. ב-failover ל-replica הזה לא מאבדים כלום. משלמים על זה בכל commit, בהלוך-חזור ברשת: 0.5-2 ms בתוך region, ו-30-100 ms בין regions. ואם ה-replica הסינכרוני היחיד למטה, הכתיבות <em>נתקעות</em>. לכן Postgres מאפשר לרשום שניים ולחכות לאחד מהם, עם <code>synchronous_standby_names = 'ANY 1 (r1, r2)'</code>.</p>
+<p>ב-MySQL יש דרך אמצע שנקראת <strong>semi-sync</strong>. היא מחכה שה-replica <em>יקבל</em> את האירוע, אבל לא שיריץ אותו.</p>
+<blockquote>💡 מהשטח: AWS מוכרים את שני הסוגים. RDS Multi-AZ משכפל באופן סינכרוני ל-standby ב-AZ אחר, ולכן failover לא מאבד data שאושר. ה-read replicas של RDS הם אסינכרוניים (async). אלה שני פיצ'רים לשתי משימות.</blockquote>
+<p>כלומר, רוב ה-replicas שתקרא מהם הם אסינכרוניים. בוא נחזור ללקוח שהשם שלו חזר אחורה.</p>`
       }
     },
     {
-      h: { en: "Replication lag & read-your-writes", he: "Replication lag ו-read-your-writes" },
+      h: { en: "The name that went back in time", he: "השם שחזר אחורה בזמן" },
       body: {
-        en: `<p>With async replicas, lag is usually milliseconds — but under a big batch update, a long-running query on the replica, or a slow disk, it can grow to seconds or minutes. The classic bug: user updates their profile (write → primary), page reloads (read → replica), and the old name shows. "Did my save fail?" — cue support ticket.</p>
-<p>Fixes for <strong>read-your-writes consistency</strong>:</p>
-<ul><li>Route a user's reads to the primary for N seconds after they write (sticky-to-primary).</li><li>Track the write's log position (Postgres LSN / MySQL GTID) and only read from a replica that has replayed past it.</li><li>Read the critical stuff (balances, permissions) from the primary always.</li></ul>
-<p>Monitor lag: Postgres <code>SELECT now() - pg_last_xact_replay_timestamp();</code> on the replica, or <code>pg_stat_replication.replay_lag</code> on the primary; MySQL <code>SHOW REPLICA STATUS</code> → <code>Seconds_Behind_Source</code>. Alert at a threshold your product can tolerate (e.g. &gt; 30 s).</p>`,
-        he: `<p>עם replicas אסינכרוניים, ה-lag בדרך כלל מילישניות — אבל תחת batch update גדול, query ארוך על ה-replica או דיסק איטי, הוא יכול לגדול לשניות או דקות. הבאג הקלאסי: משתמש מעדכן פרופיל (כתיבה ← primary), הדף נטען מחדש (קריאה ← replica), והשם הישן מופיע. "השמירה נכשלה?" — והנה טיקט לתמיכה.</p>
-<p>פתרונות ל-<strong>read-your-writes consistency</strong>:</p>
-<ul><li>מנתבים את הקריאות של משתמש ל-primary למשך N שניות אחרי שכתב (sticky-to-primary).</li><li>שומרים את מיקום הכתיבה ב-log (LSN ב-Postgres / GTID ב-MySQL) וקוראים רק מ-replica שכבר עבר אותו.</li><li>דברים קריטיים (יתרות, הרשאות) תמיד קוראים מה-primary.</li></ul>
-<p>מנטרים lag: ב-Postgres <code>SELECT now() - pg_last_xact_replay_timestamp();</code> על ה-replica, או <code>pg_stat_replication.replay_lag</code> על ה-primary; ב-MySQL <code>SHOW REPLICA STATUS</code> → <code>Seconds_Behind_Source</code>. מתריעים בסף שהמוצר יכול לסבול (למשל &gt; 30 שניות).</p>`
+        en: `<p>The distance between a replica and its primary is called <strong>replication lag</strong>. Usually it's a few milliseconds. A big batch update, a long query on the replica or a slow disk can stretch it to seconds or minutes. The customer's write went to the primary, the reload was served by a replica, and the replica hadn't reached that write yet.</p>
+<p>What the customer expects has a name: <strong>read-your-writes consistency</strong>. Everyone else may see the new name a second later, but the person who changed it must see it immediately. There are three common ways to provide it:</p>
+<ul>
+<li>After a user writes, send that user's reads to the primary for N seconds (sticky-to-primary). It's the simplest.</li>
+<li>Remember the position of the write in the log (LSN in Postgres, GTID in MySQL), and read only from a replica that has passed it. It's more precise and more work.</li>
+<li>Read the things that must never be stale, such as balances and permissions, from the primary always.</li>
+</ul>
+<p>Whichever you choose, measure the lag. In Postgres, run <code>SELECT now() - pg_last_xact_replay_timestamp();</code> on the replica, or look at <code>pg_stat_replication.replay_lag</code> on the primary. In MySQL, <code>SHOW REPLICA STATUS</code> has a field called <code>Seconds_Behind_Source</code>. Alert when it passes what your product can tolerate, for example > 30 s.</p>
+<p>Lag is a daily annoyance. The next problem comes once a year, usually at night.</p>`,
+        he: `<p>המרחק בין replica ל-primary שלו נקרא <strong>replication lag</strong>. בדרך כלל הוא כמה מילישניות. batch update גדול, query ארוך על ה-replica או דיסק איטי יכולים למתוח אותו לשניות או לדקות. הכתיבה של הלקוח הלכה ל-primary, הטעינה מחדש הגיעה מ-replica, וה-replica עוד לא הגיע לכתיבה הזו.</p>
+<p>למה שהלקוח מצפה לו יש שם: <strong>read-your-writes consistency</strong>. כל האחרים יכולים לראות את השם החדש שנייה אחר כך, אבל מי ששינה אותו חייב לראות אותו מיד. יש שלוש דרכים נפוצות לתת את זה:</p>
+<ul>
+<li>אחרי שמשתמש כותב, שולחים את הקריאות שלו ל-primary למשך N שניות (sticky-to-primary). זו הדרך הפשוטה ביותר.</li>
+<li>זוכרים את המיקום של הכתיבה ב-log (ב-Postgres זה LSN, וב-MySQL זה GTID), וקוראים רק מ-replica שכבר עבר אותו. זה מדויק יותר, ודורש יותר עבודה.</li>
+<li>דברים שאסור שיהיו ישנים, כמו יתרות והרשאות, קוראים תמיד מה-primary.</li>
+</ul>
+<p>בכל מקרה, מודדים את ה-lag. ב-Postgres מריצים <code>SELECT now() - pg_last_xact_replay_timestamp();</code> על ה-replica, או מסתכלים על <code>pg_stat_replication.replay_lag</code> ב-primary. ב-MySQL יש בפלט של <code>SHOW REPLICA STATUS</code> שדה בשם <code>Seconds_Behind_Source</code>. מתריעים כשהוא עובר את מה שהמוצר יכול לסבול, למשל > 30 שניות.</p>
+<p>ה-lag הוא מטרד יומיומי. הבעיה הבאה מגיעה פעם בשנה, בדרך כלל בלילה.</p>`
       }
     },
     {
-      h: { en: "Failover and split brain", he: "Failover ו-split brain" },
+      h: { en: "Is it really dead?", he: "הוא באמת מת?" },
       body: {
-        en: `<p><strong>Failover</strong> = detect primary is dead → pick the most up-to-date replica → promote it → repoint clients (DNS, VIP, proxy) → fence the old primary. Tools: Patroni (Postgres, uses etcd/Consul for leader election), Orchestrator / MySQL Group Replication, or your cloud's managed failover (RDS Multi-AZ: typically 60-120 s).</p>
-<p>The hard part is <strong>"is it really dead?"</strong> A network partition makes a healthy primary <em>look</em> dead. If you promote a replica while the old primary still accepts writes, you get <strong>split brain</strong>: two primaries, diverging data, and a painful manual merge.</p>
-<p>Defenses: a <strong>consensus/quorum</strong> for leader election (majority of 3 or 5 votes, so only one side of a partition can win), <strong>fencing</strong> (STONITH — "shoot the other node in the head": cut its power, revoke its storage, or have it demote itself when it loses its lease), and an odd number of voters.</p>
-<blockquote>⚠️ Production tip: Practice failover in a game day. The first time you run it should not be during a real outage at 3 AM — and measure how long apps take to reconnect, not just how long promotion takes.</blockquote>`,
-        he: `<p><strong>Failover</strong> = מזהים שה-primary מת ← בוחרים את ה-replica הכי מעודכן ← עושים לו promote ← מפנים את הלקוחות (DNS, VIP, proxy) ← עושים fencing ל-primary הישן. כלים: Patroni (Postgres, עם etcd/Consul לבחירת leader), Orchestrator / MySQL Group Replication, או ה-failover המנוהל של הענן (RDS Multi-AZ: בדרך כלל 60-120 שניות).</p>
-<p>החלק הקשה הוא <strong>"הוא באמת מת?"</strong>. network partition גורם ל-primary בריא <em>להיראות</em> מת. אם עושים promote ל-replica בזמן שה-primary הישן עדיין מקבל כתיבות, מקבלים <strong>split brain</strong>: שני primaries, data שמתפצל, ו-merge ידני כואב.</p>
-<p>הגנות: <strong>consensus/quorum</strong> לבחירת leader (רוב של 3 או 5 קולות, כך שרק צד אחד של ה-partition יכול לנצח), <strong>fencing</strong> (STONITH — "Shoot The Other Node In The Head": מנתקים לו חשמל, שוללים גישה ל-storage, או שהוא עושה לעצמו demote כשה-lease פג), ומספר אי-זוגי של מצביעים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תתרגל failover ב-game day. הפעם הראשונה שאתה מריץ את זה לא צריכה להיות בתקלה אמיתית בשלוש לפנות בוקר — ותמדוד כמה זמן לוקח לאפליקציות להתחבר מחדש, לא רק כמה זמן לוקח ה-promote.</blockquote>`
+        en: `<p>When the primary dies, something has to take its place. A <strong>failover</strong> has five steps: notice that the primary is dead → pick the replica that is most up to date → promote it → point the clients at it (DNS, a virtual IP (VIP) or a proxy) → make sure the old one can't come back as a primary, which is called fencing. Patroni does it for Postgres, using etcd or Consul to elect a leader. MySQL has Orchestrator and Group Replication. In the cloud, RDS Multi-AZ does it for you, typically in 60-120 s.</p>
+<p>The hard step is the first one. When a server doesn't answer, is it dead, or is the network between you cut? From the outside, a <strong>network partition</strong> makes a healthy primary look dead. Promote a replica while the old primary still accepts writes, and you have <strong>split brain</strong>: two primaries, two versions of the truth, and somebody who has to merge them by hand.</p>
+<p>Three defenses work together. <strong>Quorum</strong>: a leader needs a majority of 3 or 5 votes, so only one side of a cut can win. An odd number of voters keeps that majority clear. <strong>Fencing</strong>, also called STONITH ("shoot the other node in the head"): before the new primary starts, the old one is cut off from its power or storage, or it demotes itself when its lease expires.</p>
+<blockquote>⚠️ Production tip: practise failover on a game day. The first time you run it shouldn't be in a real outage at 3 AM. Measure also how long the applications take to reconnect, not only how long the promotion takes.</blockquote>
+<p>All this trouble comes from having one primary. So why not have two?</p>`,
+        he: `<p>כשה-primary מת, משהו צריך לתפוס את מקומו. ל-<strong>failover</strong> יש חמישה צעדים: שמים לב שה-primary מת ← בוחרים את ה-replica הכי מעודכן ← עושים לו promote ← מפנים אליו את הלקוחות (DNS, כתובת וירטואלית כלומר VIP, או proxy) ← מוודאים שהישן לא יכול לחזור כ-primary, מה שנקרא fencing. ל-Postgres עושה את זה Patroni, עם etcd או Consul לבחירת leader. ל-MySQL יש את Orchestrator ואת Group Replication. בענן, RDS Multi-AZ עושה את זה בשבילך, בדרך כלל תוך 60-120 שניות.</p>
+<p>הצעד הקשה הוא הראשון. כששרת לא עונה, הוא מת, או שהרשת ביניכם נקטעה? מבחוץ, <strong>network partition</strong> גורם ל-primary בריא להיראות מת. אם עושים promote ל-replica בזמן שה-primary הישן עדיין מקבל כתיבות, מקבלים <strong>split brain</strong>: שני primaries, שתי גרסאות של האמת, ומישהו שצריך לעשות merge ביד.</p>
+<p>שלוש הגנות עובדות ביחד. <strong>Quorum</strong> (או consensus): כדי להיות leader צריך רוב של 3 או 5 קולות, ולכן רק צד אחד של הקטיעה יכול לנצח. מספר אי-זוגי של מצביעים שומר על הרוב ברור. <strong>Fencing</strong>, שנקרא גם STONITH ("Shoot The Other Node In The Head"): לפני שה-primary החדש מתחיל, מנתקים את הישן מהחשמל או מה-storage, או שהוא עושה לעצמו demote כשה-lease שלו פג.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תרגל failover ב-game day. הפעם הראשונה שאתה מריץ אותו לא צריכה להיות בתקלה אמיתית בשלוש לפנות בוקר. מדוד גם כמה זמן לוקח לאפליקציות להתחבר מחדש, לא רק כמה זמן לוקח ה-promote.</blockquote>
+<p>כל הצרות האלה נובעות מכך שיש primary אחד. אז למה לא שניים?</p>`
       }
     },
     {
-      h: { en: "Multi-primary: tempting, tricky", he: "Multi-primary: מפתה ומסובך" },
+      h: { en: "Two primaries on purpose", he: "שני primaries, בכוונה" },
       body: {
-        en: `<p><strong>Multi-primary</strong> (multi-master) lets several nodes accept writes — e.g. one per region for low-latency writes everywhere. The catch is <strong>write conflicts</strong>: a user edits their email in Tel Aviv and in Frankfurt at the same moment. Who wins?</p>
-<ul><li><strong>Last-write-wins</strong> by timestamp — simple, silently drops data, and clocks drift.</li><li><strong>CRDTs</strong> — data types that merge deterministically (counters, sets). Great for specific cases.</li><li><strong>Avoid conflicts</strong> — route each user/tenant to a "home" region, so a given row has one writer.</li></ul>
-<p>Examples: MySQL Group Replication (multi-primary mode), Galera, Cassandra/DynamoDB global tables (LWW), CockroachDB/Spanner (consensus per range — strongly consistent, pays latency instead). Rule: use single-primary unless you have a concrete, measured reason not to.</p>`,
-        he: `<p><strong>Multi-primary</strong> (multi-master) מאפשר לכמה nodes לקבל כתיבות — למשל אחד בכל region בשביל כתיבות עם latency נמוך בכל מקום. הקאץ' הוא <strong>קונפליקטים בכתיבה</strong>: משתמש משנה את האימייל בתל אביב ובפרנקפורט באותו רגע. מי מנצח?</p>
-<ul><li><strong>Last-write-wins</strong> לפי timestamp — פשוט, מוחק data בשקט, והשעונים זזים.</li><li><strong>CRDTs</strong> — טיפוסי נתונים שמתמזגים באופן דטרמיניסטי (מונים, סטים). מעולה למקרים ספציפיים.</li><li><strong>להימנע מקונפליקטים</strong> — מנתבים כל user/tenant ל-region "בית", כך שלכל שורה יש כותב אחד.</li></ul>
-<p>דוגמאות: MySQL Group Replication (במצב multi-primary), Galera, global tables של Cassandra/DynamoDB (LWW), CockroachDB/Spanner (consensus לכל range — strongly consistent, משלמים ב-latency במקום). הכלל: single-primary, אלא אם יש סיבה קונקרטית ומדודה.</p>`
+        en: `<p><strong>Multi-primary</strong> (multi-master) lets several nodes accept writes, for example one in each region, so that every user writes to a server nearby. It's tempting until you ask one question: a user changes their email in Tel Aviv and in Frankfurt at the same moment. Which one is right?</p>
+<p>This is a <strong>write conflict</strong>, and there are three ways to live with it:</p>
+<ul>
+<li><strong>Last-write-wins</strong> takes the later timestamp. It's simple, but it throws away a write in silence, and clocks drift.</li>
+<li><strong>CRDTs</strong> are data types that always merge to the same result, such as counters and sets. They are great where they fit.</li>
+<li><strong>Avoiding conflicts</strong> means giving each user or tenant a "home" region, so that every row has one writer.</li>
+</ul>
+<p>You'll meet these ideas in MySQL Group Replication (in multi-primary mode), Galera, and the global tables of Cassandra and DynamoDB (LWW, last-write-wins). CockroachDB and Spanner take another road. They run a consensus for every range of data, stay strongly consistent, and pay in latency. The rule: use a single primary unless you have a concrete, measured reason not to.</p>
+<p>And our "can't reproduce" ticket? Now you can reproduce it: write to the primary, and read from a replica before it catches up. Sending that user's reads to the primary for a few seconds closes it.</p>
+<p>Remember that async is fast and forgetful, and sync is slow and faithful. Also remember that a replica copies mistakes as faithfully as data, so a <code>DROP TABLE</code> reaches all of them in milliseconds. What saves you then is a <a href="#/lesson/db-backups">backup</a>. For the theory behind the choice we've been making all along, continue to <a href="#/lesson/db-cap">CAP and consistency</a>.</p>`,
+        he: `<p><strong>Multi-primary</strong> (multi-master) מאפשר לכמה nodes לקבל כתיבות, למשל אחד בכל region, כך שכל משתמש כותב לשרת קרוב עם latency נמוך. זה מפתה, עד ששואלים שאלה אחת: משתמש משנה את האימייל שלו בתל אביב ובפרנקפורט באותו רגע. מה נכון?</p>
+<p>זה <strong>קונפליקט בכתיבה</strong>, ויש שלוש דרכים לחיות איתו:</p>
+<ul>
+<li><strong>Last-write-wins</strong> לוקח את ה-timestamp המאוחר. זה פשוט, אבל כתיבה אחת נזרקת בשקט, והשעונים זזים.</li>
+<li><strong>CRDTs</strong> הם טיפוסי נתונים שתמיד מתמזגים לאותה תוצאה, כמו מונים וסטים. מעולה איפה שזה מתאים.</li>
+<li><strong>להימנע מקונפליקטים</strong> אומר לתת לכל user או tenant ל-region "בית", כך שלכל שורה יש כותב אחד.</li>
+</ul>
+<p>תפגוש את הרעיונות האלה ב-MySQL Group Replication (במצב multi-primary), ב-Galera, וב-global tables של Cassandra ו-DynamoDB (בשיטת LWW, כלומר last-write-wins). CockroachDB ו-Spanner הולכים בדרך אחרת. הם מריצים consensus לכל range של data, נשארים strongly consistent, ומשלמים ב-latency. הכלל: single-primary, אלא אם יש לך סיבה קונקרטית ומדודה.</p>
+<p>ומה עם הטיקט של "לא מצליח לשחזר"? עכשיו אפשר לשחזר אותו: כותבים ל-primary, וקוראים מ-replica לפני שהוא מספיק להשלים. אם שולחים את הקריאות של אותו משתמש ל-primary לכמה שניות, הטיקט נסגר.</p>
+<p>זכור ש-async מהיר ושכחן, ו-sync איטי ונאמן. וזכור גם ש-replica מעתיק טעויות באותה נאמנות כמו data, ולכן <code>DROP TABLE</code> מגיע לכולם תוך מילישניות. מה שיציל אותך אז הוא <a href="#/lesson/db-backups">backup</a>. לתיאוריה שמאחורי הבחירה שעשינו לאורך כל השיעור, המשך ל-<a href="#/lesson/db-cap">CAP ו-consistency</a>.</p>`
       }
     }
   ],
@@ -743,12 +907,18 @@ INFRA.lessons.push({
   order: 5,
   icon: "🧩",
   level: 3,
-  minutes: 12,
+  minutes: 15,
   playground: "hashring",
   title: { en: "Partitioning & Sharding", he: "Partitioning ו-sharding" },
   tldr: {
     en: "Sharding splits one dataset across many database servers by a shard key; it scales writes and storage, but a bad key creates hot shards and cross-shard queries, and resharding is open-heart surgery.",
     he: "Sharding מפצל dataset אחד על פני הרבה שרתי DB לפי shard key; זה עושה scale לכתיבות ול-storage, אבל key גרוע יוצר hot shards ו-queries בין shards, ו-resharding זה ניתוח לב פתוח."
+  },
+  intro: {
+    en: `<p>The database server is the biggest one the cloud provider sells. It runs at 90% CPU, almost all of it writes, so read replicas won't help. The disk will be full by summer. In the planning meeting somebody finally says the word: sharding.</p>
+<p>It's a real solution, and it's also one that every future feature will pay for. So this lesson does two things. It shows how to split data between servers without creating a new problem, and it shows what to try first, because the best sharding project is often the one you manage to postpone.</p>`,
+    he: `<p>שרת ה-database הוא הגדול ביותר שספק הענן מוכר. הוא רץ על 90% CPU, כמעט הכול כתיבות, ולכן read replicas לא יעזרו. הדיסק יתמלא עד הקיץ. בישיבת התכנון מישהו סוף סוף אומר את המילה: sharding.</p>
+<p>זה פתרון אמיתי, וזה גם פתרון שכל פיצ'ר עתידי ישלם עליו. לכן השיעור הזה עושה שני דברים. הוא מראה איך לפצל data בין שרתים בלי ליצור בעיה חדשה, והוא מראה מה לנסות קודם, כי פרויקט ה-sharding הטוב ביותר הוא הרבה פעמים זה שהצלחת לדחות.</p>`
   },
   analogy: {
     en: "One post office can't handle the whole country, so you open branches by ZIP code. Mail for a ZIP goes to exactly one branch — fast. But if one ZIP is Tel Aviv's busiest office tower, that branch drowns while the others nap (hot shard). And 'count all letters nationwide' means calling every branch (scatter-gather).",
@@ -756,72 +926,108 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Partitioning vs sharding", he: "Partitioning מול sharding" },
+      h: { en: "First, split the table and not the server", he: "קודם מפצלים את הטבלה, לא את השרת" },
       body: {
-        en: `<p><strong>Partitioning</strong> splits a big table into pieces <em>inside one database server</em>. Postgres declarative partitioning:</p>
+        en: `<p>A lot of the pain of a big table can be solved on one machine. <strong>Partitioning</strong> splits a table into pieces <em>inside one database server</em>. Here is an events table in Postgres, with a partition for each month:</p>
 <pre>CREATE TABLE events (id bigint, created_at timestamptz, payload jsonb)
   PARTITION BY RANGE (created_at);
 CREATE TABLE events_2025_06 PARTITION OF events
   FOR VALUES FROM ('2025-06-01') TO ('2025-07-01');</pre>
-<p>Queries filtered by date touch only relevant partitions (<em>partition pruning</em>), and retention becomes <code>DROP TABLE events_2024_01</code> — instant, instead of a <code>DELETE</code> of 200M rows that bloats everything.</p>
-<p><strong>Sharding</strong> (horizontal partitioning across machines) puts different rows on <em>different servers</em>. Now you scale writes, storage and memory beyond one box — but you also lose cross-shard JOINs, cross-shard transactions (without 2PC), global unique constraints and simple backups.</p>
-<blockquote>💡 Real world: Before sharding, exhaust the cheaper options: bigger instance (a 64-vCPU, 512 GB box is very capable), read replicas, caching, archiving old data, partitioning. Sharding is a one-way door that adds complexity to every future feature.</blockquote>`,
-        he: `<p><strong>Partitioning</strong> מפצל טבלה גדולה לחלקים <em>בתוך שרת DB אחד</em>. partitioning דקלרטיבי ב-Postgres:</p>
+<p>To the application it's still one table. A query that filters by date touches only the partitions it needs (<em>partition pruning</em>). And deleting old data becomes <code>DROP TABLE events_2024_01</code>, which is instant, instead of a <code>DELETE</code> of 200M rows that bloats everything. If your disk is filling up with history, this may be all you need.</p>
+<p><strong>Sharding</strong> puts different rows on <em>different servers</em>. Now writes, storage and memory can grow beyond one box. In return you lose things you've been taking for granted: JOINs and transactions across shards (unless you add 2PC), unique constraints over all the data, and simple backups.</p>
+<blockquote>💡 Real world: before sharding, use up the cheaper options: a bigger instance (64 vCPUs and 512 GB can do a great deal), read replicas, caching, archiving old data, partitioning. Sharding is a one-way door, and it adds complexity to every feature that follows.</blockquote>
+<p>Our team has already bought the biggest server, and the load is writes. They'll go through the door. The first decision behind it is also the most important one.</p>`,
+        he: `<p>הרבה מהכאב של טבלה גדולה אפשר לפתור על מכונה אחת. <strong>Partitioning</strong> מפצל טבלה לחלקים <em>בתוך שרת DB אחד</em>. הנה טבלת events ב-Postgres, עם partition לכל חודש:</p>
 <pre>CREATE TABLE events (id bigint, created_at timestamptz, payload jsonb)
   PARTITION BY RANGE (created_at);
 CREATE TABLE events_2025_06 PARTITION OF events
   FOR VALUES FROM ('2025-06-01') TO ('2025-07-01');</pre>
-<p>Queries עם פילטר על תאריך נוגעים רק ב-partitions הרלוונטיים (<em>partition pruning</em>), ו-retention הופך ל-<code>DROP TABLE events_2024_01</code> — מיידי, במקום <code>DELETE</code> של 200 מיליון שורות שמנפח הכול.</p>
-<p><strong>Sharding</strong> (partitioning אופקי בין מכונות) שם שורות שונות על <em>שרתים שונים</em>. עכשיו יש scale לכתיבות, ל-storage ולזיכרון מעבר למכונה אחת — אבל מאבדים JOINs בין shards, טרנזקציות בין shards (בלי 2PC), unique constraints גלובליים וגיבויים פשוטים.</p>
-<blockquote>💡 מהשטח: לפני sharding, ממצים את האפשרויות הזולות: instance גדול יותר (מכונה עם 64 vCPU ו-512 GB זה המון), read replicas, caching, ארכוב data ישן, partitioning. Sharding זו דלת חד-כיוונית שמוסיפה מורכבות לכל פיצ'ר עתידי.</blockquote>`
+<p>מבחינת האפליקציה זו עדיין טבלה אחת. query שמסנן לפי תאריך נוגע רק ב-partitions שהוא צריך (<em>partition pruning</em>). ומחיקת data ישן (retention) הופכת ל-<code>DROP TABLE events_2024_01</code>, שהיא מיידית, במקום <code>DELETE</code> של 200 מיליון שורות שמנפח הכול. אם הדיסק שלך מתמלא בהיסטוריה, אולי זה כל מה שצריך.</p>
+<p><strong>Sharding</strong> שם שורות שונות על <em>שרתים שונים</em>. עכשיו הכתיבות, ה-storage והזיכרון יכולים לגדול מעבר למכונה אחת (scale). בתמורה מאבדים דברים שהיו מובנים מאליהם: JOINs וטרנזקציות בין shards (אלא אם מוסיפים 2PC), unique constraints על כל ה-data, וגיבויים פשוטים.</p>
+<blockquote>💡 מהשטח: לפני sharding ממצים את האפשרויות הזולות: instance גדול יותר (64 vCPU ו-512 GB זה המון), read replicas, caching, ארכוב של data ישן, partitioning. Sharding הוא דלת חד-כיוונית, והוא מוסיף מורכבות לכל פיצ'ר שיבוא אחריו.</blockquote>
+<p>הצוות שלנו כבר קנה את השרת הגדול ביותר, והעומס הוא כתיבות. הוא יעבור בדלת. ההחלטה הראשונה שמחכה מאחוריה היא גם החשובה ביותר.</p>`
       }
     },
     {
-      h: { en: "Choosing a shard key (and avoiding hot shards)", he: "בחירת shard key (והימנעות מ-hot shards)" },
+      h: { en: "The key that decides everything", he: "ה-key שקובע הכול" },
       body: {
-        en: `<p>The shard key decides which shard owns a row. A good key has:</p>
-<ul><li><strong>High cardinality</strong> — millions of distinct values, not 5.</li><li><strong>Even distribution</strong> of data <em>and traffic</em>.</li><li><strong>Query locality</strong> — most queries include the key, so they hit one shard.</li></ul>
-<p>For B2B SaaS, <code>tenant_id</code> is the classic: all of a tenant's data lives together, so joins within a tenant still work. Danger: one whale customer with 40% of traffic becomes a <strong>hot shard</strong>. Mitigate by giving big tenants dedicated shards or using a compound key (<code>tenant_id, user_id</code>).</p>
-<p>Bad keys: <code>country</code> (low cardinality, skewed), <code>created_at</code> with range sharding (all new writes hammer the newest shard), a celebrity's <code>user_id</code> in a social feed (the "Justin Bieber problem").</p>
-<blockquote>⚠️ Production tip: Monitor per-shard QPS, CPU and size, not just cluster averages. An average of 30% CPU can hide one shard at 98%.</blockquote>`,
-        he: `<p>ה-shard key קובע איזה shard מחזיק שורה. key טוב הוא עם:</p>
-<ul><li><strong>Cardinality גבוה</strong> — מיליוני ערכים שונים, לא 5.</li><li><strong>פיזור אחיד</strong> של data <em>וגם של traffic</em>.</li><li><strong>Query locality</strong> — רוב ה-queries כוללים את ה-key, אז הם פוגעים ב-shard אחד.</li></ul>
-<p>ב-SaaS של B2B, <code>tenant_id</code> הוא הקלאסי: כל ה-data של tenant יושב יחד, אז joins בתוך tenant עדיין עובדים. הסכנה: לקוח לווייתן אחד עם 40% מה-traffic הופך ל-<strong>hot shard</strong>. מתמודדים עם shards ייעודיים ללקוחות גדולים או key מורכב (<code>tenant_id, user_id</code>).</p>
-<p>Keys גרועים: <code>country</code> (cardinality נמוך, מוטה), <code>created_at</code> עם range sharding (כל הכתיבות החדשות דופקות את ה-shard החדש), <code>user_id</code> של סלב בפיד חברתי ("בעיית ג'סטין ביבר").</p>
-<blockquote>⚠️ טיפ לפרודקשן: מנטרים QPS, CPU וגודל לכל shard, לא רק ממוצע של ה-cluster. ממוצע של 30% CPU יכול להסתיר shard אחד על 98%.</blockquote>`
+        en: `<p>Every row has to live on exactly one shard, and the <strong>shard key</strong> is the column that says which. It's hard to change later, so test a candidate against three demands:</p>
+<ul>
+<li><strong>High cardinality</strong>: millions of distinct values, not 5.</li>
+<li><strong>Even spread</strong>, of the data <em>and of the traffic</em>.</li>
+<li><strong>Locality</strong>: most queries include the key, so each goes to one shard.</li>
+</ul>
+<p>In B2B SaaS, the classic answer is <code>tenant_id</code>. All the data of one customer sits together, so joins inside a tenant still work. The danger is the whale: one customer with 40% of the traffic turns its shard into a <strong>hot shard</strong>. Give such customers a shard of their own, or use a compound key (<code>tenant_id, user_id</code>).</p>
+<p>It's just as useful to see why other keys fail. <code>country</code> has few values, and some countries are much bigger than others. <code>created_at</code>, when shards hold ranges, sends every new write to the newest shard. Even <code>user_id</code> fails in a social feed when the user is a celebrity, which is known as the "Justin Bieber problem".</p>
+<blockquote>⚠️ Production tip: monitor QPS, CPU and size for each shard, not only the average of the cluster. An average of 30% CPU can hide one shard at 98%.</blockquote>
+<p>Suppose we've chosen <code>tenant_id</code>. How do we get from "tenant 42" to a server?</p>`,
+        he: `<p>כל שורה צריכה לגור ב-shard אחד בדיוק, וה-<strong>shard key</strong> הוא העמודה שאומרת באיזה. קשה לשנות אותו אחר כך, ולכן בודקים כל מועמד מול שלוש דרישות:</p>
+<ul>
+<li><strong>Cardinality גבוה</strong>: מיליוני ערכים שונים, לא 5.</li>
+<li><strong>פיזור אחיד</strong>, של ה-data <em>וגם של ה-traffic</em>.</li>
+<li><strong>Query locality</strong>: רוב ה-queries כוללים את ה-key, ולכן כל אחד הולך ל-shard אחד.</li>
+</ul>
+<p>ב-SaaS של B2B, התשובה הקלאסית היא <code>tenant_id</code>. כל ה-data של לקוח אחד יושב יחד, ולכן joins בתוך tenant עדיין עובדים. הסכנה היא הלווייתן: לקוח אחד עם 40% מה-traffic הופך את ה-shard שלו ל-<strong>hot shard</strong>. ללקוחות כאלה נותנים shards ייעודיים, או משתמשים ב-key מורכב (<code>tenant_id, user_id</code>).</p>
+<p>מועיל לא פחות לראות למה keys אחרים נכשלים. ל-<code>country</code> יש מעט ערכים, ויש מדינות גדולות בהרבה מאחרות. <code>created_at</code>, כשה-shards מחזיקים טווחים (range sharding), שולח כל כתיבה חדשה ל-shard החדש ביותר. אפילו <code>user_id</code> נכשל בפיד חברתי כשהמשתמש הוא סלב, מה שמוכר בשם "בעיית ג'סטין ביבר".</p>
+<blockquote>⚠️ טיפ לפרודקשן: נטר QPS, CPU וגודל של כל shard, לא רק את הממוצע של ה-cluster. ממוצע של 30% CPU יכול להסתיר shard אחד על 98%.</blockquote>
+<p>נניח שבחרנו ב-<code>tenant_id</code>. איך מגיעים מ-"tenant 42" לשרת?</p>`
       }
     },
     {
-      h: { en: "Range vs hash sharding", he: "Range מול hash sharding" },
+      h: { en: "From a key to a server: three ways", he: "מ-key לשרת: שלוש דרכים" },
       body: {
-        en: `<p><strong>Range sharding</strong>: shard 1 = keys A-F, shard 2 = G-M, ... Range scans are efficient (<code>WHERE id BETWEEN ...</code> hits one or two shards) and splitting a hot range is natural. But sequential keys (timestamps, auto-increment ids) send all new writes to the last shard. Used by HBase, Bigtable, CockroachDB, MongoDB ranged sharding.</p>
-<p><strong>Hash sharding</strong>: <code>shard = hash(key) % N</code>. Spreads writes evenly even for sequential keys, but range queries must scatter to all shards. And the naive <code>% N</code> has a nasty property: change N from 4 to 5 and about <strong>80% of keys move</strong>. Used by Cassandra (with consistent hashing), DynamoDB, Redis Cluster (16,384 hash slots).</p>
-<p><strong>Directory/lookup sharding</strong>: a mapping table says "tenant 42 → shard 7". Maximum flexibility (move one tenant at a time), at the cost of an extra lookup and a critical metadata service. Vitess and many in-house SaaS setups use variants of this.</p>`,
-        he: `<p><strong>Range sharding</strong>: shard 1 = keys A-F, shard 2 = G-M, ... range scans יעילים (<code>WHERE id BETWEEN ...</code> פוגע ב-shard אחד או שניים) ופיצול של טווח חם הוא טבעי. אבל keys רציפים (timestamps, auto-increment) שולחים את כל הכתיבות החדשות ל-shard האחרון. בשימוש ב-HBase, Bigtable, CockroachDB, MongoDB ranged sharding.</p>
-<p><strong>Hash sharding</strong>: <code>shard = hash(key) % N</code>. מפזר כתיבות באופן אחיד גם ל-keys רציפים, אבל range queries חייבים לפנות לכל ה-shards. וה-<code>% N</code> הנאיבי מגיע עם תכונה מגעילה: משנים N מ-4 ל-5 ובערך <strong>80% מה-keys זזים</strong>. בשימוש ב-Cassandra (עם consistent hashing), DynamoDB, Redis Cluster (16,384 hash slots).</p>
-<p><strong>Directory/lookup sharding</strong>: טבלת מיפוי אומרת "tenant 42 ← shard 7". גמישות מקסימלית (מזיזים tenant אחד בכל פעם), במחיר של lookup נוסף ושירות metadata קריטי. Vitess והרבה מערכות SaaS פנימיות משתמשים בגרסאות של זה.</p>`
+        en: `<p><strong>By range.</strong> Shard 1 holds keys A-F, shard 2 holds G-M, and so on. Scans over a range are efficient (<code>WHERE id BETWEEN ...</code> reaches one or two shards), and a range that grows hot can be split. But keys that only grow, such as timestamps and auto-increment ids, send all the new writes to the last shard. HBase, Bigtable, CockroachDB and MongoDB (ranged sharding) work this way.</p>
+<p><strong>By hash.</strong> <code>shard = hash(key) % N</code> scatters the writes evenly, even when the keys are sequential. The price is that a range query has to ask every shard. There's also a trap inside that <code>% N</code>. Go from 4 shards to 5, and about <strong>80% of the keys move</strong> to another server. Cassandra (with consistent hashing, which we're about to see), DynamoDB and Redis Cluster (16,384 hash slots) belong to the hash family.</p>
+<p><strong>By a directory.</strong> A table simply says "tenant 42 → shard 7". Nothing is more flexible, because you can move one tenant at a time. In return, every request needs a lookup, and the service that holds the directory becomes critical. Vitess and many in-house SaaS systems use some version of this.</p>
+<p>For our team, with a few thousand tenants and several whales, a directory is a good match. But when there are too many keys to list, you want a hash that doesn't move 80% of them.</p>`,
+        he: `<p><strong>לפי טווח (range).</strong> shard 1 מחזיק keys A-F, shard 2 מחזיק G-M, וכן הלאה. סריקות על טווח יעילות (<code>WHERE id BETWEEN ...</code> מגיע ל-shard אחד או שניים), ואפשר לפצל טווח שהתחמם. אבל keys שרק גדלים, כמו timestamps ו-auto-increment, שולחים את כל הכתיבות החדשות ל-shard האחרון. ככה עובדים HBase, Bigtable, CockroachDB ו-MongoDB (ranged sharding).</p>
+<p><strong>לפי hash.</strong> <code>shard = hash(key) % N</code> מפזר את הכתיבות באופן אחיד, גם כשה-keys רציפים. המחיר הוא ש-range queries חייבים לשאול את כל ה-shards. ויש מלכודת בתוך ה-<code>% N</code> הזה. אם עוברים מ-4 shards ל-5, בערך <strong>80% מה-keys זזים</strong> לשרת אחר. למשפחת ה-hash שייכים Cassandra (עם consistent hashing, שתכף נראה), DynamoDB ו-Redis Cluster (16,384 hash slots).</p>
+<p><strong>לפי מדריך (directory/lookup).</strong> טבלה פשוט אומרת "tenant 42 ← shard 7". אין גמיש מזה, כי אפשר להזיז tenant אחד בכל פעם. בתמורה, כל בקשה צריכה lookup, והשירות שמחזיק את ה-metadata הזה הופך לקריטי. Vitess והרבה מערכות SaaS פנימיות משתמשים בגרסה כלשהי של זה.</p>
+<p>לצוות שלנו, עם כמה אלפי tenants וכמה לווייתנים, directory מתאים היטב. אבל כשיש יותר מדי keys בשביל לרשום אותם, רוצים hash שלא מזיז 80% מהם.</p>`
       }
     },
     {
-      h: { en: "Consistent hashing: moving only 1/N", he: "Consistent hashing: מזיזים רק 1/N" },
+      h: { en: "A ring, so that little moves", he: "טבעת, כדי שמעט יזוז" },
       body: {
-        en: `<p>Picture a ring of hash values from 0 to 2^32. Each node is placed at several points on the ring (<strong>virtual nodes</strong>, e.g. 256 per server). A key is hashed onto the ring and walks clockwise to the first node it meets — that's its owner.</p>
-<p>Add a 5th node: it takes over only the arcs right before its points, so only ~<strong>1/5 of keys move</strong> (vs ~80% with modulo). Remove a node: only its keys move, to their clockwise neighbors. Virtual nodes smooth the distribution and let a bigger machine own more points.</p>
-<p>Where you'll meet it: Cassandra and DynamoDB partitioning, Riak, memcached client libraries (ketama), load balancers doing sticky routing (Envoy's ring hash / Maglev), CDNs mapping objects to cache servers.</p>`,
-        he: `<p>תדמיין טבעת של ערכי hash מ-0 עד 2^32. כל node ממוקם בכמה נקודות על הטבעת (<strong>virtual nodes</strong>, למשל 256 לכל שרת). key עובר hash לנקודה על הטבעת והולך עם כיוון השעון עד ל-node הראשון שהוא פוגש — זה הבעלים שלו.</p>
-<p>מוסיפים node חמישי: הוא לוקח רק את הקשתות שממש לפני הנקודות שלו, אז רק בערך <strong>1/5 מה-keys זזים</strong> (לעומת 80% עם modulo). מורידים node: רק ה-keys שלו זזים, לשכנים עם כיוון השעון. Virtual nodes מחליקים את הפיזור ומאפשרים למכונה גדולה יותר להחזיק יותר נקודות.</p>
-<p>איפה תפגוש את זה: partitioning ב-Cassandra וב-DynamoDB, Riak, ספריות client של memcached (ketama), load balancers עם ניתוב sticky (ring hash / Maglev ב-Envoy), CDNs שממפים אובייקטים לשרתי cache.</p>`
+        en: `<p>Picture a ring of hash values from 0 to 2^32. Each server is placed at several points on it, called <strong>virtual nodes</strong>, for example 256 per server. To find the owner of a key, hash the key onto the ring and walk clockwise. The first server you meet is the owner. This is <strong>consistent hashing</strong>.</p>
+<p>Now add a 5th server. It takes only the arcs right before its own points, so about <strong>1/5 of the keys move</strong>, compared with ~80% under modulo. Remove a server, and only its keys move, to the next neighbors on the ring. In general, about 1/N moves.</p>
+<p>Why so many points for each server? With one point each, the arcs would be very unequal. Hundreds of points even them out, and a stronger machine can simply be given more of them.</p>
+<p>You'll meet the ring in many places outside databases: Cassandra, DynamoDB and Riak, memcached client libraries (ketama), load balancers that keep a client on the same backend (Envoy's ring hash and Maglev), and CDNs that map objects to cache servers.</p>
+<p>The ring reduces how much data moves. Moving it, while customers are working, is still the hard part.</p>`,
+        he: `<p>דמיין טבעת של ערכי hash מ-0 עד 2^32. כל שרת ממוקם בכמה נקודות עליה, שנקראות <strong>virtual nodes</strong>, למשל 256 לכל שרת. כדי למצוא למי שייך key, עושים לו hash לנקודה על הטבעת והולכים עם כיוון השעון. השרת הראשון שפוגשים הוא הבעלים. זה <strong>consistent hashing</strong>.</p>
+<p>עכשיו מוסיפים שרת חמישי. הוא לוקח רק את הקשתות שממש לפני הנקודות שלו, ולכן בערך <strong>1/5 מה-keys זזים</strong>, לעומת 80% עם modulo. אם מורידים שרת, רק ה-keys שלו זזים, לשכנים הבאים על הטבעת. באופן כללי זז בערך 1/N.</p>
+<p>למה כל כך הרבה נקודות לכל node? עם נקודה אחת לכל אחד, הקשתות היו מאוד לא שוות. מאות נקודות מאזנות אותן, ולמכונה חזקה יותר אפשר פשוט לתת יותר נקודות.</p>
+<p>תפגוש את הטבעת בהרבה מקומות, גם מחוץ ל-databases: ב-partitioning של Cassandra, DynamoDB ו-Riak, בספריות client של memcached (ketama), ב-load balancers ששומרים לקוח על אותו backend (ניתוב sticky, עם ring hash ו-Maglev ב-Envoy), וב-CDNs שממפים אובייקטים לשרתי cache.</p>
+<p>הטבעת מקטינה את כמות ה-data שזז. להזיז אותו בזמן שלקוחות עובדים זה עדיין החלק הקשה.</p>`
       }
     },
     {
-      h: { en: "Resharding pain and cross-shard queries", he: "הכאב של resharding ו-queries בין shards" },
+      h: { en: "Moving house while people live in it", he: "לעבור דירה בזמן שגרים בה" },
       body: {
-        en: `<p><strong>Resharding</strong> — moving data while the app keeps running — is the hardest operation in this lesson. Typical playbook: (1) start copying a key range to the new shard, (2) stream ongoing changes (CDC/logical replication), (3) verify counts and checksums, (4) briefly block writes for that range and flip the routing, (5) delete the old copy later. Tools like Vitess (<code>MoveTables</code>/<code>Reshard</code>), the Citus rebalancer and MongoDB's balancer automate this; homemade solutions take quarters.</p>
-<p><strong>Cross-shard queries</strong>: "top 10 products across all tenants" must <em>scatter-gather</em> — query every shard, merge results. Latency = slowest shard. Better: maintain a separate analytics store (warehouse via CDC) for global queries, and keep OLTP queries single-shard.</p>
-<p>Also plan for <strong>global IDs</strong>: auto-increment per shard collides. Use UUIDv7/ULID or Snowflake-style IDs (timestamp + shard + sequence).</p>`,
-        he: `<p><strong>Resharding</strong> — הזזת data בזמן שהאפליקציה ממשיכה לרוץ — זו הפעולה הכי קשה בשיעור הזה. ה-playbook הטיפוסי: (1) מתחילים להעתיק טווח keys ל-shard החדש, (2) מזרימים שינויים שוטפים (CDC/logical replication), (3) מאמתים ספירות ו-checksums, (4) חוסמים כתיבות לטווח לרגע קט ומחליפים את הניתוב, (5) מוחקים את העותק הישן אחר כך. כלים כמו Vitess (<code>MoveTables</code>/<code>Reshard</code>), ה-rebalancer של Citus וה-balancer של MongoDB עושים את זה אוטומטית; פתרונות ביתיים לוקחים רבעונים.</p>
-<p><strong>Queries בין shards</strong>: "10 המוצרים המובילים בכל ה-tenants" חייב לעשות <em>scatter-gather</em> — query לכל shard ומיזוג תוצאות. ה-latency = ה-shard הכי איטי. עדיף: store אנליטי נפרד (warehouse דרך CDC) ל-queries גלובליים, ולשמור את ה-OLTP על shard יחיד.</p>
-<p>תכנן גם <strong>IDs גלובליים</strong>: auto-increment לכל shard מתנגש. משתמשים ב-UUIDv7/ULID או IDs בסגנון Snowflake (timestamp + shard + sequence).</p>`
+        en: `<p><strong>Resharding</strong> is moving data to a new shard while the application keeps running, and it's the hardest operation in this lesson. A typical plan has five steps:</p>
+<ol>
+<li>Start copying a range of keys to the new shard.</li>
+<li>Stream the changes that happen meanwhile (CDC or logical replication).</li>
+<li>Verify counts and checksums.</li>
+<li>Block writes to that range for a moment, and flip the routing.</li>
+<li>Delete the old copy, later.</li>
+</ol>
+<p>Vitess (<code>MoveTables</code>, <code>Reshard</code>), the Citus rebalancer and MongoDB's balancer automate this. Teams that write their own usually spend quarters on it.</p>
+<p>Two more things change on the day you shard. <strong>Queries across shards</strong> such as "top 10 products across all tenants" have to <em>scatter-gather</em>: ask every shard, then merge, and wait for the slowest. It's better to send the data to a warehouse (with CDC) for global questions, and keep the daily OLTP work on a single shard. <strong>IDs</strong> need a new scheme too, because auto-increment on each shard will produce the same number twice. Use UUIDv7, ULID or Snowflake-style IDs (timestamp + shard + sequence).</p>
+<p>So what should our team do before summer? Partition by month and drop old data, which takes care of the disk. Then shard by <code>tenant_id</code> through a directory, with a shard of their own for the whales.</p>
+<p>The rule in one line: shard last, shard once, and shard by whoever is asking. For partitions in practice, continue to <a href="#/lesson/db-partitioning">table partitioning</a>. Every shard still needs copies of itself, so <a href="#/lesson/db-replication">replication</a> applies to each of them.</p>`,
+        he: `<p><strong>Resharding</strong> הוא להעביר data ל-shard חדש בזמן שהאפליקציה ממשיכה לרוץ, וזו הפעולה הקשה ביותר בשיעור. לתוכנית טיפוסית יש חמישה צעדים:</p>
+<ol>
+<li>מתחילים להעתיק טווח של keys ל-shard החדש.</li>
+<li>מזרימים את השינויים שקורים בינתיים (CDC או logical replication).</li>
+<li>מאמתים ספירות ו-checksums.</li>
+<li>חוסמים לרגע כתיבות לטווח הזה, ומחליפים את הניתוב.</li>
+<li>מוחקים את העותק הישן, מאוחר יותר.</li>
+</ol>
+<p>הכלים של Vitess (<code>MoveTables</code>, <code>Reshard</code>), ה-rebalancer של Citus וה-balancer של MongoDB עושים את זה אוטומטית. צוותים שכותבים פתרון משלהם משקיעים בזה בדרך כלל רבעונים.</p>
+<p>עוד שני דברים משתנים ביום שעושים sharding. <strong>Queries בין shards</strong>, כמו "10 המוצרים המובילים בכל ה-tenants", חייבים לעשות <em>scatter-gather</em>: לשאול כל shard, למזג, ולחכות לאיטי ביותר (הוא קובע את ה-latency). עדיף לשלוח את ה-data ל-warehouse (עם CDC) בשביל שאלות גלובליות, ולשמור את עבודת ה-OLTP היומיומית על shard יחיד. גם ה-<strong>IDs</strong> צריכים שיטה חדשה, כי auto-increment בכל shard ייצר את אותו מספר פעמיים. משתמשים ב-UUIDv7, ב-ULID או ב-IDs בסגנון Snowflake (timestamp + shard + sequence).</p>
+<p>אז מה הצוות שלנו צריך לעשות עד הקיץ? לעשות partitioning לפי חודש ולמחוק data ישן, וזה פותר את הדיסק. אחר כך sharding לפי <code>tenant_id</code> דרך directory, עם shard משלהם ללווייתנים.</p>
+<p>הכלל בשורה אחת: עושים shard אחרון, פעם אחת, ולפי מי ששואל. ל-partitions בפועל, המשך לשיעור על <a href="#/lesson/db-partitioning">partitioning של טבלאות</a>. כל shard עדיין צריך עותקים של עצמו, ולכן <a href="#/lesson/db-replication">replication</a> חל על כל אחד מהם.</p>`
       }
     }
   ],
@@ -923,12 +1129,18 @@ INFRA.lessons.push({
   order: 6,
   icon: "⚖️",
   level: 3,
-  minutes: 10,
+  minutes: 13,
   playground: "partition",
   title: { en: "CAP, PACELC & Consistency", he: "CAP, PACELC ו-consistency" },
   tldr: {
     en: "When the network splits, a distributed DB must choose: refuse some requests (consistency) or answer with possibly stale data (availability). And even when the network is fine, it trades latency for consistency.",
     he: "כשהרשת מתפצלת, DB מבוזר חייב לבחור: לסרב לחלק מהבקשות (consistency) או לענות עם data שאולי לא עדכני (availability). וגם כשהרשת תקינה, הוא מחליף latency ב-consistency."
+  },
+  intro: {
+    en: `<p>You run the same shop in two regions, and each has a copy of the database. One evening the link between them goes down. Both sides are healthy and full of customers, but neither can hear the other. There's one last concert ticket in stock, and a customer in each region is pressing "Buy".</p>
+<p>You can refuse one of them, or you can risk selling the same ticket twice. There's no clever third option, and it's better to decide this now than at the moment it happens. In this lesson we'll give the dilemma its proper name, see that a quieter version of it exists every day, and learn how to choose for each feature separately.</p>`,
+    he: `<p>אתה מפעיל את אותה חנות בשני regions, ולכל אחד יש עותק של ה-database. ערב אחד הקו ביניהם נופל. שני הצדדים בריאים ומלאים בלקוחות, אבל אף אחד לא שומע את השני. נשאר כרטיס אחד אחרון להופעה, ובכל region לקוח אחד לוחץ על "קנה".</p>
+<p>אפשר לסרב לאחד מהם, ואפשר להסתכן ולמכור את אותו כרטיס פעמיים. אין אפשרות שלישית מתוחכמת, ועדיף להחליט על זה עכשיו ולא ברגע שזה קורה. בשיעור הזה ניתן לדילמה את השם הנכון שלה, נראה שיש לה גרסה שקטה יותר שקיימת כל יום, ונלמד לבחור לכל פיצ'ר בנפרד.</p>`
   },
   analogy: {
     en: "Two bank branches share a ledger by phone. The phone line goes dead. A customer wants to withdraw. The branch says either 'Sorry, can't verify your balance right now' (CP) or 'Sure, here's cash' and risks an overdraft when the line comes back (AP). There's no third option where the phone magically works.",
@@ -936,21 +1148,34 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "CAP in plain words", he: "CAP במילים פשוטות" },
+      h: { en: "When the line goes dead", he: "כשהקו מת" },
       body: {
-        en: `<ul><li><strong>C — Consistency</strong> (linearizability): every read sees the latest committed write, as if there were one copy.</li><li><strong>A — Availability</strong>: every request to a non-failed node gets a (non-error) response.</li><li><strong>P — Partition tolerance</strong>: the system keeps working when messages between nodes are lost.</li></ul>
-<p>The popular "pick 2 of 3" is misleading. In a distributed system, partitions <em>will</em> happen (switch failures, AZ isolation, GC pauses that look like death). So P isn't optional; the real statement is: <strong>during a partition, choose C or A</strong>.</p>
-<ul><li><strong>CP</strong>: the minority side refuses writes/reads. etcd, ZooKeeper, Consul, Spanner, a Postgres cluster with quorum-based failover, MongoDB with majority concerns.</li><li><strong>AP</strong>: both sides keep answering and reconcile later. Cassandra and DynamoDB in their default modes, DNS, CouchDB.</li></ul>`,
-        he: `<ul><li><strong>C — Consistency</strong> (linearizability): כל קריאה רואה את הכתיבה האחרונה שעשתה commit, כאילו יש עותק אחד.</li><li><strong>A — Availability</strong>: כל בקשה ל-node שלא קרס מקבלת תשובה (לא שגיאה).</li><li><strong>P — Partition tolerance</strong>: המערכת ממשיכה לעבוד כשהודעות בין nodes הולכות לאיבוד.</li></ul>
-<p>ה"בחרו 2 מתוך 3" הפופולרי מטעה. במערכת מבוזרת partitions <em>יקרו</em> (כשל ב-switch, בידוד של AZ, GC pause שנראה כמו מוות). אז P זה לא אופציונלי; הניסוח האמיתי: <strong>בזמן partition, בוחרים C או A</strong>.</p>
-<ul><li><strong>CP</strong>: הצד של המיעוט מסרב לכתיבות/קריאות. etcd, ZooKeeper, Consul, Spanner, cluster של Postgres עם failover מבוסס quorum, MongoDB עם majority concerns.</li><li><strong>AP</strong>: שני הצדדים ממשיכים לענות ומתיישבים אחר כך. Cassandra ו-DynamoDB במצב הדיפולטי, DNS, CouchDB.</li></ul>`
+        en: `<p>The dilemma has three letters. <strong>C, consistency</strong> (precisely, linearizability): every read sees the latest committed write, as if there were only one copy. <strong>A, availability</strong>: every request to a node that hasn't failed gets an answer, and not an error. <strong>P, partition tolerance</strong>: the system keeps working when messages between nodes are lost.</p>
+<p>You've probably heard "pick 2 of 3". It's misleading, because you don't get to pick P. In a distributed system, partitions <em>will</em> happen: a switch fails, an AZ is cut off, a GC pause makes a healthy node look dead. What the CAP theorem really says is this: <strong>during a partition, choose C or A</strong>.</p>
+<p>Real systems have made that choice for you, at least by default:</p>
+<ul>
+<li><strong>CP</strong> systems refuse on the side that has the minority. etcd, ZooKeeper, Consul, Spanner, a Postgres cluster with quorum-based failover, and MongoDB with majority concerns.</li>
+<li><strong>AP</strong> systems keep answering on both sides and settle the differences later. Cassandra and DynamoDB in their default modes, DNS and CouchDB.</li>
+</ul>
+<p>In our shop, a CP database sells the ticket on one side and shows an error on the other. An AP database sells it twice, and leaves you to write an apology.</p>
+<p>The line will be back in an hour. Does the dilemma end then?</p>`,
+        he: `<p>לדילמה יש שלוש אותיות. <strong>C, consistency</strong> (ליתר דיוק, linearizability): כל קריאה רואה את הכתיבה האחרונה שעשתה commit, כאילו יש רק עותק אחד. <strong>A, availability</strong>: כל בקשה ל-node שלא קרס מקבלת תשובה, ולא שגיאה. <strong>P, partition tolerance</strong>: המערכת ממשיכה לעבוד כשהודעות בין nodes הולכות לאיבוד.</p>
+<p>כנראה שמעת את "בחר 2 מתוך 3". זה מטעה, כי על P לא בוחרים. במערכת מבוזרת partitions <em>יקרו</em>: switch נופל, AZ מנותק, GC pause גורם ל-node בריא להיראות מת. מה שמשפט CAP באמת אומר הוא: <strong>בזמן partition, בוחרים C או A</strong>.</p>
+<p>מערכות אמיתיות כבר בחרו בשבילך, לפחות כברירת מחדל:</p>
+<ul>
+<li>מערכות <strong>CP</strong> מסרבות בצד שבו נמצא המיעוט. לכאן שייכים etcd, ZooKeeper, Consul, Spanner, וגם cluster של Postgres עם failover מבוסס quorum ו-MongoDB עם majority concerns.</li>
+<li>מערכות <strong>AP</strong> ממשיכות לענות בשני הצדדים ומיישבות את ההבדלים אחר כך. לכאן שייכים Cassandra ו-DynamoDB במצב הדיפולטי, DNS ו-CouchDB.</li>
+</ul>
+<p>בחנות שלנו, database מסוג CP מוכר את הכרטיס בצד אחד ומציג שגיאה בצד השני. database מסוג AP מוכר אותו פעמיים, ומשאיר לך לכתוב מכתב התנצלות.</p>
+<p>הקו יחזור תוך שעה. האם הדילמה נגמרת אז?</p>`
       }
     },
     {
-      h: { en: "PACELC: the part CAP forgets", he: "PACELC: החלק ש-CAP שוכח" },
+      h: { en: "The other 99.99% of the time", he: "שאר 99.99% מהזמן" },
       body: {
-        en: `<p>Partitions are rare. What about the other 99.99% of the time? <strong>PACELC</strong>: <em>if Partition → choose Availability or Consistency; Else → choose Latency or Consistency.</em></p>
-<p>Even with a healthy network, strong consistency means coordinating replicas before answering — waiting for a quorum or a leader in another AZ/region. That costs milliseconds per operation (cross-region: 50-150 ms). Eventual consistency answers from the nearest replica immediately.</p>
+        en: `<p>It doesn't end, it changes. Partitions are rare, but copies always need to agree, and agreeing takes time. <strong>PACELC</strong> adds the missing half: <em>if there's a Partition, choose Availability or Consistency; Else, choose Latency or Consistency.</em></p>
+<p>Even on a healthy network, strong consistency means that replicas talk to each other before anyone answers you. You wait for a quorum, or for a leader in another AZ or region, and across regions that costs 50-150 ms for each operation. With eventual consistency, the nearest replica answers immediately, and the answer may be slightly old.</p>
+<p>Read each row as two choices, the first for a bad day and the second for a normal one:</p>
 <table>
 <tr><th>System</th><th>PACELC</th></tr>
 <tr><td>DynamoDB / Cassandra (default)</td><td>PA/EL — available and fast, eventually consistent</td></tr>
@@ -958,9 +1183,12 @@ INFRA.lessons.push({
 <tr><td>MongoDB (majority writes)</td><td>Roughly PC/EC, tunable</td></tr>
 <tr><td>Postgres primary + async replicas</td><td>Reads on primary: consistent; on replicas: EL</td></tr>
 </table>
-<blockquote>💡 Real world: Many systems are <em>tunable per request</em>. DynamoDB lets you pass <code>ConsistentRead=true</code> (2x the read cost); Cassandra lets you choose <code>CONSISTENCY QUORUM</code> vs <code>ONE</code> per query.</blockquote>`,
-        he: `<p>Partitions הם נדירים. מה עם 99.99% מהזמן האחר? <strong>PACELC</strong>: <em>אם Partition ← בוחרים Availability או Consistency; Else (אחרת) ← בוחרים Latency או Consistency.</em></p>
-<p>גם ברשת תקינה, strong consistency אומר תיאום בין replicas לפני שעונים — מחכים ל-quorum או ל-leader ב-AZ/region אחר. זה עולה מילישניות לכל פעולה (בין regions: 50-150 ms). Eventual consistency עונה מה-replica הקרוב מיד.</p>
+<p>PA/EL means that the system prefers to be available and fast. PC/EC means it prefers to be right, always, and pays in latency. The last row is probably your own setup: reading from the Postgres primary is consistent, and reading from an async replica trades that for speed.</p>
+<blockquote>💡 Real world: many systems let you <em>choose for each request</em>. DynamoDB accepts <code>ConsistentRead=true</code> for 2x the read cost, and Cassandra lets you pick <code>CONSISTENCY QUORUM</code> or <code>ONE</code> for every query.</blockquote>
+<p>If you can choose per request, the question becomes a product question.</p>`,
+        he: `<p>היא לא נגמרת, היא משתנה. partitions הם נדירים, אבל העותקים תמיד צריכים להסכים, והסכמה לוקחת זמן. <strong>PACELC</strong> מוסיף את החצי החסר: <em>אם יש Partition, בוחרים Availability או Consistency. אחרת (Else), בוחרים Latency או Consistency.</em></p>
+<p>גם ברשת תקינה, strong consistency אומר שה-replicas מדברים ביניהם לפני שמישהו עונה לך. מחכים ל-quorum, או ל-leader ב-AZ או ב-region אחר, ובין regions זה עולה 50-150 ms לכל פעולה. עם eventual consistency, ה-replica הקרוב עונה מיד, והתשובה יכולה להיות קצת ישנה.</p>
+<p>קרא כל שורה כשתי בחירות, הראשונה ליום רע והשנייה ליום רגיל:</p>
 <table>
 <tr><th>מערכת</th><th>PACELC</th></tr>
 <tr><td>DynamoDB / Cassandra (דיפולט)</td><td>PA/EL — זמין ומהיר, eventually consistent</td></tr>
@@ -968,37 +1196,61 @@ INFRA.lessons.push({
 <tr><td>MongoDB (majority writes)</td><td>בערך PC/EC, ניתן לכיוונון</td></tr>
 <tr><td>Postgres primary + async replicas</td><td>קריאה מה-primary: עקבית; מה-replicas: EL</td></tr>
 </table>
-<blockquote>💡 מהשטח: הרבה מערכות <em>ניתנות לכיוונון לכל בקשה</em>. DynamoDB מאפשר <code>ConsistentRead=true</code> (פי 2 בעלות הקריאה); Cassandra מאפשר לבחור <code>CONSISTENCY QUORUM</code> מול <code>ONE</code> לכל query.</blockquote>`
+<p>PA/EL אומר שהמערכת מעדיפה להיות זמינה ומהירה. PC/EC אומר שהיא מעדיפה להיות צודקת, תמיד, ומשלמת ב-latency. השורה האחרונה היא כנראה המערכת שלך: קריאה מה-primary של Postgres היא עקבית, וקריאה מ-replica אסינכרוני מוותרת על זה תמורת מהירות.</p>
+<blockquote>💡 מהשטח: הרבה מערכות נותנות <em>לבחור לכל בקשה</em>. DynamoDB מקבל <code>ConsistentRead=true</code> תמורת פי 2 בעלות הקריאה, ו-Cassandra נותן לבחור <code>CONSISTENCY QUORUM</code> או <code>ONE</code> לכל query.</blockquote>
+<p>אם אפשר לבחור לכל בקשה, השאלה הופכת לשאלת מוצר.</p>`
       }
     },
     {
-      h: { en: "Strong vs eventual (and the useful middle)", he: "Strong מול eventual (והאמצע השימושי)" },
+      h: { en: "How old may the answer be?", he: "כמה ישנה יכולה להיות התשובה?" },
       body: {
-        en: `<p><strong>Strong consistency</strong>: after a write is acknowledged, all readers see it. Needed for: account balances, inventory decrements, unique username claims, distributed locks, leader election.</p>
-<p><strong>Eventual consistency</strong>: if writes stop, all replicas <em>eventually</em> converge — typically within milliseconds, but no upper bound is promised. Fine for: like counts, view counters, recommendation feeds, product catalog caches, DNS.</p>
-<p>The useful middle-ground models (often good enough and cheaper):</p>
-<ul><li><strong>Read-your-writes</strong> — you always see your own updates.</li><li><strong>Monotonic reads</strong> — you never see time go backwards (pin a user to one replica).</li><li><strong>Causal consistency</strong> — if B was caused by A (a reply to a comment), everyone sees A before B.</li></ul>
-<p>Ask the product question: "What's the worst thing that happens if a user sees data 2 seconds old?" If the answer is "nothing", don't pay for strong.</p>`,
-        he: `<p><strong>Strong consistency</strong>: אחרי שכתיבה אושרה, כל הקוראים רואים אותה. נחוץ ל: יתרות חשבון, הורדת מלאי, תפיסת username ייחודי, distributed locks, בחירת leader.</p>
-<p><strong>Eventual consistency</strong>: אם הכתיבות נעצרות, כל ה-replicas <em>בסוף</em> מתכנסים — בדרך כלל תוך מילישניות, אבל אין הבטחה לחסם עליון. בסדר ל: ספירת לייקים, מוני צפיות, פידים של המלצות, cache של קטלוג מוצרים, DNS.</p>
-<p>המודלים של האמצע השימושי (הרבה פעמים מספיקים וזולים יותר):</p>
-<ul><li><strong>Read-your-writes</strong> — אתה תמיד רואה את העדכונים של עצמך.</li><li><strong>Monotonic reads</strong> — אף פעם לא רואים את הזמן חוזר אחורה (מצמידים משתמש ל-replica אחד).</li><li><strong>Causal consistency</strong> — אם B נגרם בגלל A (תגובה לתגובה), כולם רואים את A לפני B.</li></ul>
-<p>שואלים את שאלת המוצר: "מה הדבר הכי גרוע שקורה אם משתמש רואה data בן 2 שניות?" אם התשובה היא "כלום", לא משלמים על strong.</p>`
+        en: `<p><strong>Strong consistency</strong> says that once a write is acknowledged, every reader sees it. You need it for account balances, for reducing inventory, for claiming a unique username, for distributed locks and for leader election. In all of these, two people acting on an old value cause real damage.</p>
+<p><strong>Eventual consistency</strong> says that if writes stop, all the replicas <em>eventually</em> reach the same value. Usually it takes milliseconds, but nobody promises an upper limit. It's fine for like counts, view counters, recommendation feeds, a cached product catalog and DNS.</p>
+<p>Between the two ends there are models that are often good enough, and cheaper than strong:</p>
+<ul>
+<li><strong>Read-your-writes</strong>: you always see your own updates.</li>
+<li><strong>Monotonic reads</strong>: time never goes backwards for you. Pinning a user to one replica gives you that.</li>
+<li><strong>Causal consistency</strong>: if B happened because of A, such as a reply to a comment, everybody sees A before B.</li>
+</ul>
+<p>To choose, ask one question: "What's the worst thing that happens if a user sees data that is 2 seconds old?" For a view counter the answer is "nothing", so don't pay for strong. For our last ticket, the answer is two angry people at the same seat.</p>
+<p>Suppose you do need the strong kind. How can several copies behave like one?</p>`,
+        he: `<p><strong>Strong consistency</strong> אומר שאחרי שכתיבה אושרה, כל הקוראים רואים אותה. צריך את זה ליתרות חשבון, להורדת מלאי, לתפיסת username ייחודי, ל-distributed locks ולבחירת leader. בכל אלה, שני אנשים שפועלים לפי ערך ישן גורמים נזק אמיתי.</p>
+<p><strong>Eventual consistency</strong> אומר שאם הכתיבות נעצרות, כל ה-replicas מגיעים <em>בסוף</em> לאותו ערך. בדרך כלל זה לוקח מילישניות, אבל אף אחד לא מבטיח גבול עליון. זה בסדר לספירת לייקים, למוני צפיות, לפידים של המלצות, ל-cache של קטלוג מוצרים ול-DNS.</p>
+<p>בין שני הקצוות יש מודלים שהרבה פעמים מספיקים, וזולים יותר מ-strong:</p>
+<ul>
+<li><strong>Read-your-writes</strong>: תמיד רואים את העדכונים של עצמך.</li>
+<li><strong>Monotonic reads</strong>: הזמן אף פעם לא חוזר אחורה. מקבלים את זה אם מצמידים משתמש ל-replica אחד.</li>
+<li><strong>Causal consistency</strong>: אם B קרה בגלל A, כמו תשובה לתגובה, כולם רואים את A לפני B.</li>
+</ul>
+<p>כדי לבחור שואלים שאלה אחת: "מה הדבר הכי גרוע שקורה אם משתמש רואה data בן 2 שניות?" למונה צפיות התשובה היא "כלום", ולכן לא משלמים על strong. לכרטיס האחרון שלנו, התשובה היא שני אנשים כועסים על אותו כיסא.</p>
+<p>נניח שאתה כן צריך את הסוג החזק. איך כמה עותקים מתנהגים כמו אחד?</p>`
       }
     },
     {
-      h: { en: "Quorums: R + W > N", he: "Quorums: R + W > N" },
+      h: { en: "Making the groups overlap", he: "לגרום לקבוצות לחפוף" },
       body: {
-        en: `<p>In leaderless systems (Cassandra, Dynamo-style stores, Riak), each key is stored on <strong>N</strong> replicas. A write succeeds when <strong>W</strong> replicas ack; a read queries <strong>R</strong> replicas and takes the newest version.</p>
-<p>If <strong>R + W &gt; N</strong>, every read set overlaps every write set in at least one replica — so a read always sees the latest acknowledged write (assuming no sloppy-quorum tricks and correct conflict resolution).</p>
-<ul><li>N=3, W=2, R=2 → 4 &gt; 3 ✅ the classic QUORUM/QUORUM. Tolerates 1 node down for both reads and writes.</li><li>N=3, W=1, R=1 → 2 ≤ 3 ❌ fastest, may read stale data.</li><li>N=3, W=3, R=1 → fast reads, but a single node down blocks all writes.</li></ul>
-<p>In Cassandra: <code>CONSISTENCY LOCAL_QUORUM;</code> keeps the quorum inside the local DC, avoiding cross-region latency on every request.</p>
-<blockquote>⚠️ Production tip: R+W&gt;N is about <em>overlap</em>, not magic. Clock-based last-write-wins can still drop a concurrent write. If two writers race on the same key, you need conditional writes (Cassandra LWT / DynamoDB ConditionExpression) or a single writer.</blockquote>`,
-        he: `<p>במערכות בלי leader (Cassandra, stores בסגנון Dynamo, Riak), כל key נשמר על <strong>N</strong> replicas. כתיבה מצליחה כש-<strong>W</strong> replicas מאשרים; קריאה פונה ל-<strong>R</strong> replicas ולוקחת את הגרסה החדשה ביותר.</p>
-<p>אם <strong>R + W &gt; N</strong>, כל קבוצת קריאה חופפת לכל קבוצת כתיבה לפחות ב-replica אחד — אז קריאה תמיד רואה את הכתיבה האחרונה שאושרה (בהנחה שאין טריקים של sloppy quorum ושיישוב הקונפליקטים נכון).</p>
-<ul><li>N=3, W=2, R=2 ← 4 &gt; 3 ✅ ה-QUORUM/QUORUM הקלאסי. שורד node אחד למטה גם בקריאה וגם בכתיבה.</li><li>N=3, W=1, R=1 ← 2 ≤ 3 ❌ הכי מהיר, עלול לקרוא data ישן.</li><li>N=3, W=3, R=1 ← קריאות מהירות, אבל node אחד שנופל חוסם את כל הכתיבות.</li></ul>
-<p>ב-Cassandra: <code>CONSISTENCY LOCAL_QUORUM;</code> שומר את ה-quorum בתוך ה-DC המקומי, וחוסך latency בין regions בכל בקשה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: R+W&gt;N עוסק ב<em>חפיפה</em>, לא בקסם. last-write-wins מבוסס שעון עדיין יכול להפיל כתיבה מקבילה. אם שני כותבים מתחרים על אותו key, צריך conditional writes (LWT ב-Cassandra / ConditionExpression ב-DynamoDB) או כותב יחיד.</blockquote>`
+        en: `<p>Some systems have no leader at all: Cassandra, Riak and other stores in the style of Dynamo. There, each key is kept on <strong>N</strong> replicas. A write succeeds when <strong>W</strong> of them confirm it. A read asks <strong>R</strong> of them and takes the newest version.</p>
+<p>Now a bit of counting. If <strong>R + W > N</strong>, the group you read from and the group you wrote to must share at least one replica. That one has the latest acknowledged write, so the read finds it (assuming no sloppy quorums, and correct conflict resolution). Try it with three replicas:</p>
+<ul>
+<li>N=3, W=2, R=2 → 4 > 3 ✅ This is the classic QUORUM/QUORUM. One node can be down, and both reads and writes still work.</li>
+<li>N=3, W=1, R=1 → 2 ≤ 3 ❌ The fastest, but a read may miss the latest write.</li>
+<li>N=3, W=3, R=1 → Reads are fast and correct, but one node down blocks all writes.</li>
+</ul>
+<p>In Cassandra with several data centers (DC), use <code>CONSISTENCY LOCAL_QUORUM;</code>. It keeps the quorum inside the local data center, and saves a trip across regions on every request.</p>
+<blockquote>⚠️ Production tip: R+W>N promises <em>overlap</em>, and nothing more. With last-write-wins by clock, one of two concurrent writes can still disappear. If two writers race for the same key, use conditional writes (LWT in Cassandra, ConditionExpression in DynamoDB) or a single writer.</blockquote>
+<p>That warning is about our ticket. Two customers racing for one seat need a conditional write, "mark it as sold only if it's still free", on a system that chose consistency. During the partition one of them sees an error, and that's the correct result. The view counter on the same page can happily stay eventual.</p>
+<p>So don't ask whether your <em>system</em> is CP or AP. Ask it for each feature. To see how a single-leader database deals with the same tension, return to <a href="#/lesson/db-replication">replication</a>. To make the check and the write one step, see <a href="#/lesson/db-transactions">transactions</a>.</p>`,
+        he: `<p>יש מערכות בלי leader בכלל: Cassandra, Riak ו-stores אחרים בסגנון Dynamo. שם כל key נשמר על <strong>N</strong> replicas. כתיבה מצליחה כש-<strong>W</strong> מהם מאשרים. קריאה שואלת <strong>R</strong> מהם ולוקחת את הגרסה החדשה ביותר.</p>
+<p>עכשיו קצת ספירה. אם <strong>R + W > N</strong>, הקבוצה שקראת ממנה והקבוצה שכתבת אליה חייבות לחלוק לפחות replica אחד. אצלו נמצאת הכתיבה האחרונה שאושרה, ולכן הקריאה מוצאת אותה (בהנחה שאין sloppy quorum, ושיישוב הקונפליקטים נכון). נסה את זה עם שלושה replicas:</p>
+<ul>
+<li>N=3, W=2, R=2 ← 4 > 3 ✅ זה ה-QUORUM/QUORUM הקלאסי. node אחד יכול להיות למטה, וגם הקריאות וגם הכתיבות עדיין עובדות.</li>
+<li>N=3, W=1, R=1 ← 2 ≤ 3 ❌ הכי מהיר, אבל קריאה עלולה לפספס את הכתיבה האחרונה.</li>
+<li>N=3, W=3, R=1 ← הקריאות מהירות ונכונות, אבל node אחד שנופל חוסם את כל הכתיבות.</li>
+</ul>
+<p>ב-Cassandra עם כמה data centers, השתמש ב-<code>CONSISTENCY LOCAL_QUORUM;</code>. הוא שומר את ה-quorum בתוך ה-DC המקומי, וחוסך latency בין regions בכל בקשה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: R+W>N מבטיח <em>חפיפה</em>, ולא יותר מזה. עם last-write-wins לפי שעון, אחת משתי כתיבות מקבילות עדיין יכולה להיעלם. אם שני כותבים מתחרים על אותו key, השתמש ב-conditional writes (ב-Cassandra זה LWT, וב-DynamoDB זה ConditionExpression) או בכותב יחיד.</blockquote>
+<p>האזהרה הזו מדברת על הכרטיס שלנו. שני לקוחות שמתחרים על כיסא אחד צריכים conditional write, "סמן כנמכר רק אם הוא עדיין פנוי", במערכת שבחרה ב-consistency. בזמן ה-partition אחד מהם יראה שגיאה, וזו התוצאה הנכונה. מונה הצפיות באותו עמוד יכול להישאר eventual בלי בעיה.</p>
+<p>לכן אל תשאל אם ה<em>מערכת</em> שלך היא CP או AP. שאל את זה על כל פיצ'ר. כדי לראות איך database עם leader יחיד מתמודד עם אותו מתח, חזור ל-<a href="#/lesson/db-replication">replication</a>. כדי להפוך את הבדיקה והכתיבה לצעד אחד, ראה <a href="#/lesson/db-transactions">טרנזקציות</a>.</p>`
       }
     }
   ],
@@ -1098,11 +1350,17 @@ INFRA.lessons.push({
   order: 7,
   icon: "💾",
   level: 2,
-  minutes: 11,
+  minutes: 14,
   title: { en: "Backups, PITR & Restores", he: "Backups, PITR ושחזורים" },
   tldr: {
     en: "Backups only exist if restores work: combine full backups with continuous WAL/binlog archiving for point-in-time recovery, keep 3-2-1 copies with one immutable, and test restores on a schedule.",
     he: "Backups קיימים רק אם השחזור עובד: משלבים full backups עם ארכוב רציף של WAL/binlog בשביל point-in-time recovery, שומרים 3-2-1 עותקים כשאחד immutable, ובודקים שחזורים לפי לוח זמנים."
+  },
+  intro: {
+    en: `<p>At 14:32 somebody runs a DELETE on production and forgets the WHERE. They notice within seconds. "It's fine," a colleague says, "we have replicas." They look, and the rows are gone there too. "Then we have last night's backup." That one exists, but nobody has ever restored it, and it doesn't contain the orders that came in today.</p>
+<p>A backup is worth only what you can get back from it. In this lesson we'll see which kinds of backup exist, how to return to 14:31:59 and lose almost nothing, how to keep an attacker from deleting your copies, and how to know, before the bad day, that a restore works.</p>`,
+    he: `<p>ב-14:32 מישהו מריץ DELETE בפרודקשן ושוכח את ה-WHERE. הוא שם לב תוך שניות. "זה בסדר", אומר חבר לצוות, "יש לנו replicas". הם בודקים, והשורות נעלמו גם שם. "אז יש את ה-backup מאתמול בלילה". הוא באמת קיים, אבל אף אחד אף פעם לא שחזר אותו, ואין בו את ההזמנות שנכנסו היום.</p>
+<p>backup שווה רק את מה שאפשר להחזיר ממנו. בשיעור הזה נראה אילו סוגים של backup יש, איך חוזרים ל-14:31:59 וכמעט לא מאבדים כלום, איך מונעים מתוקף למחוק את העותקים, ואיך יודעים, לפני היום הרע, שהשחזור עובד.</p>`
   },
   analogy: {
     en: "A full backup is a photo of your apartment. The WAL is a security camera recording every change since the photo. PITR = 'take the photo, then fast-forward the tape to 14:31:59, one second before the toddler drew on the wall'. A replica is a twin apartment — great if yours burns down, useless if the toddler draws in both at once.",
@@ -1110,61 +1368,107 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Full, incremental, differential, snapshots", he: "Full, incremental, differential, snapshots" },
+      h: { en: "What goes into a backup?", he: "מה נכנס ל-backup?" },
       body: {
-        en: `<ul><li><strong>Full</strong>: everything, every time. Simple restore, slow and big. 2 TB nightly = 2 TB nightly.</li><li><strong>Incremental</strong>: only what changed since the <em>last backup of any kind</em>. Smallest and fastest to take, but restore = full + every incremental in order (one broken link breaks the chain).</li><li><strong>Differential</strong>: what changed since the <em>last full</em>. Grows during the week; restore = full + latest differential only.</li></ul>
-<p><strong>Logical</strong> backups (<code>pg_dump</code>, <code>mysqldump</code>) export SQL — portable across versions, great for a single table or migration, but slow to restore at TB scale (rebuilding indexes takes hours). <strong>Physical</strong> backups (<code>pg_basebackup</code>, pgBackRest, Percona XtraBackup) copy data files — fast restore, same major version only.</p>
-<p><strong>Storage snapshots</strong> (EBS, Azure Disk, LVM, ZFS) are near-instant, copy-on-write, and incremental at the block level. For a DB they must be <em>crash-consistent</em> at minimum — fine for Postgres/InnoDB thanks to WAL recovery — but snapshot all volumes atomically if data and WAL live on different disks.</p>`,
-        he: `<ul><li><strong>Full</strong>: הכול, כל פעם. שחזור פשוט, איטי וגדול. 2 TB כל לילה = 2 TB כל לילה.</li><li><strong>Incremental</strong>: רק מה שהשתנה מאז <em>ה-backup האחרון מכל סוג</em>. הכי קטן ומהיר לייצור, אבל שחזור = full ועוד כל ה-incrementals לפי הסדר (חוליה שבורה אחת שוברת את השרשרת).</li><li><strong>Differential</strong>: מה שהשתנה מאז <em>ה-full האחרון</em>. גדל במהלך השבוע; שחזור = full ועוד ה-differential האחרון בלבד.</li></ul>
-<p>Backups <strong>לוגיים</strong> (<code>pg_dump</code>, <code>mysqldump</code>) מייצאים SQL — ניידים בין גרסאות, מעולים לטבלה בודדת או למיגרציה, אבל איטיים בשחזור ב-scale של TB (בניית indexes מחדש לוקחת שעות). Backups <strong>פיזיים</strong> (<code>pg_basebackup</code>, pgBackRest, Percona XtraBackup) מעתיקים קבצי data — שחזור מהיר, רק לאותה major version.</p>
-<p><strong>Storage snapshots</strong> (EBS, Azure Disk, LVM, ZFS) כמעט מיידיים, copy-on-write ו-incremental ברמת הבלוק. ל-DB הם חייבים להיות לפחות <em>crash-consistent</em> — בסדר ל-Postgres/InnoDB בזכות WAL recovery — אבל צריך snapshot אטומי לכל ה-volumes אם ה-data וה-WAL על דיסקים שונים.</p>`
+        en: `<p>There are two independent choices here. The first is how much to copy each time:</p>
+<ul>
+<li><strong>Full</strong>: everything, every time. The restore is simple, the backup is slow and large. For a 2 TB database, every night costs 2 TB.</li>
+<li><strong>Incremental</strong>: only what changed since the <em>last backup of any kind</em>. It's the smallest and fastest to take. To restore, you need the full one and every incremental after it, in order, and one broken link breaks the chain.</li>
+<li><strong>Differential</strong>: what changed since the <em>last full</em> one. It grows during the week, but a restore needs only two pieces, the full and the latest differential.</li>
+</ul>
+<p>The second choice is what you copy. A <strong>logical</strong> backup (<code>pg_dump</code>, <code>mysqldump</code>) exports SQL. It can move between versions, and it's great for a single table or a migration. At TB scale it's slow to restore, because rebuilding the indexes takes hours. A <strong>physical</strong> backup (<code>pg_basebackup</code>, pgBackRest, Percona XtraBackup) copies the data files. It restores quickly, but only to the same major version.</p>
+<p><strong>Storage snapshots</strong> (EBS, Azure Disk, LVM, ZFS) are a third way. They are almost instant and copy only changed blocks. For a database, a snapshot must be at least <em>crash-consistent</em>, as if the power had been cut. Postgres and InnoDB recover from that with their WAL. If the data and the WAL are on different disks, take the snapshot of all volumes atomically.</p>
+<p>None of these helps with today's orders. The backup is from last night, and the DELETE is from 14:32. What happened in between?</p>`,
+        he: `<p>יש כאן שתי בחירות נפרדות. הראשונה היא כמה להעתיק בכל פעם:</p>
+<ul>
+<li><strong>Full</strong>: הכול, כל פעם. השחזור פשוט, וה-backup איטי וגדול. ל-database של 2 TB, כל לילה עולה 2 TB.</li>
+<li><strong>Incremental</strong>: רק מה שהשתנה מאז <em>ה-backup האחרון מכל סוג</em>. הוא הקטן והמהיר ביותר לייצור. כדי לשחזר צריך את ה-full ואת כל ה-incrementals שאחריו, לפי הסדר, וחוליה שבורה אחת שוברת את השרשרת.</li>
+<li><strong>Differential</strong>: מה שהשתנה מאז <em>ה-full האחרון</em>. הוא גדל במהלך השבוע, אבל לשחזור צריך רק שני חלקים, את ה-full ואת ה-differential האחרון.</li>
+</ul>
+<p>הבחירה השנייה היא מה מעתיקים. backup <strong>לוגי</strong> (<code>pg_dump</code>, <code>mysqldump</code>) מייצא SQL. הוא עובר בין גרסאות, ומעולה לטבלה בודדת או למיגרציה. ב-scale של TB הוא איטי בשחזור, כי בנייה מחדש של ה-indexes לוקחת שעות. backup <strong>פיזי</strong> (<code>pg_basebackup</code>, pgBackRest, Percona XtraBackup) מעתיק את קבצי ה-data. הוא משוחזר מהר, אבל רק לאותה major version.</p>
+<p><strong>Storage snapshots</strong> (EBS, Azure Disk, LVM, ZFS) הם דרך שלישית. הם כמעט מיידיים ומעתיקים רק בלוקים שהשתנו (copy-on-write). ל-database, ה-snapshot חייב להיות לפחות <em>crash-consistent</em>, כאילו מישהו ניתק את החשמל. Postgres ו-InnoDB מתאוששים מזה בעזרת ה-WAL שלהם (WAL recovery). אם ה-data וה-WAL על דיסקים שונים, עושים snapshot אטומי לכל ה-volumes.</p>
+<p>אף אחד מאלה לא עוזר להזמנות של היום. ה-backup הוא מאתמול בלילה, וה-DELETE הוא מ-14:32. מה קרה באמצע?</p>`
       }
     },
     {
-      h: { en: "PITR: rewind to 14:31:59", he: "PITR: מחזירים ל-14:31:59" },
+      h: { en: "Rewinding to 14:31:59", he: "מחזירים את הסרט ל-14:31:59" },
       body: {
-        en: `<p><strong>Point-in-time recovery</strong> = base backup + continuous archive of the transaction log (Postgres WAL, MySQL binlog). To recover, restore the base backup, then replay the log up to an exact moment — just before the bad <code>DELETE</code>.</p>
+        en: `<p>The database itself wrote it down. Every change goes into the transaction log: WAL in Postgres, binlog in MySQL. If you archive that log continuously, you can restore the last base backup and replay the log up to any moment you like, such as the second before the bad <code>DELETE</code>. This is <strong>point-in-time recovery</strong>, or PITR.</p>
+<p>In both databases, the command has to name the moment:</p>
 <pre># Postgres (pgBackRest) - restore to just before the incident
-pgbackrest --stanza=main --type=time \
+pgbackrest --stanza=main --type=time \\
   --target="2025-06-12 14:31:59+00" --target-action=promote restore
 
 # MySQL - replay binlog up to a moment
 mysqlbinlog --stop-datetime="2025-06-12 14:31:59" binlog.000412 | mysql</pre>
-<p>Your <strong>RPO</strong> becomes "how often WAL is archived" (seconds to ~1 min with <code>archive_timeout = 60</code>), instead of "since last night's backup". Your <strong>RTO</strong> = time to fetch the base backup + replay all WAL since it. Replaying a week of WAL can take hours — that's why you take fulls/differentials regularly.</p>
-<blockquote>💡 Real world: Managed DBs give you PITR as a checkbox — RDS keeps 1-35 days of retention and restores to any second into a <em>new</em> instance. Know that it creates a new endpoint; your runbook must cover repointing apps.</blockquote>`,
-        he: `<p><strong>Point-in-time recovery</strong> = base backup ועוד ארכוב רציף של ה-transaction log (WAL ב-Postgres, binlog ב-MySQL). כדי לשחזר, משחזרים את ה-base backup ואז מריצים את ה-log עד רגע מדויק — ממש לפני ה-<code>DELETE</code> הרע.</p>
+<p>In the first command, look at <code>--target</code>. pgBackRest restores the files, replays the WAL up to 14:31:59, and then <code>promote</code> opens the database for writes. In MySQL, <code>mysqlbinlog</code> turns the log back into statements, stops at the given time, and pipes them into the server.</p>
+<p>Two numbers describe how good this is. Your <strong>RPO</strong>, how much you may lose, is no longer "since last night" but "how often the WAL is archived": seconds, up to about a minute with <code>archive_timeout = 60</code>. Your <strong>RTO</strong>, how long it takes, is the time to fetch the base backup and replay everything since. A week of WAL can take hours to replay, which is why you keep taking fulls or differentials regularly.</p>
+<blockquote>💡 Real world: in managed databases, PITR is a checkbox. RDS keeps 1-35 days, and restores to any second into a <em>new</em> instance. That means a new endpoint, so your runbook has to say how the applications are pointed to it.</blockquote>
+<p>We can survive a mistake. What about someone who does it on purpose?</p>`,
+        he: `<p>ה-database עצמו רשם את זה. כל שינוי נכנס ל-transaction log: ב-Postgres זה WAL, וב-MySQL זה binlog. אם מארכבים את ה-log הזה ברציפות, אפשר לשחזר את ה-base backup האחרון ולהריץ את ה-log עד איזה רגע שרוצים, למשל שנייה לפני ה-<code>DELETE</code> הרע. זה <strong>point-in-time recovery</strong>, בקיצור PITR.</p>
+<p>בשני ה-databases, הפקודה צריכה לציין את הרגע:</p>
 <pre># Postgres (pgBackRest) - restore to just before the incident
-pgbackrest --stanza=main --type=time \
+pgbackrest --stanza=main --type=time \\
   --target="2025-06-12 14:31:59+00" --target-action=promote restore
 
 # MySQL - replay binlog up to a moment
 mysqlbinlog --stop-datetime="2025-06-12 14:31:59" binlog.000412 | mysql</pre>
-<p>ה-<strong>RPO</strong> הופך ל"כל כמה זמן ה-WAL מאורכב" (שניות עד דקה עם <code>archive_timeout = 60</code>), במקום "מאז ה-backup של אתמול בלילה". ה-<strong>RTO</strong> = זמן הבאת ה-base backup ועוד הרצת כל ה-WAL מאז. הרצה של שבוע WAL יכולה לקחת שעות — לכן לוקחים fulls/differentials באופן קבוע.</p>
-<blockquote>💡 מהשטח: DBs מנוהלים נותנים PITR בתור checkbox — RDS שומר retention של 1-35 ימים ומשחזר לכל שנייה לתוך instance <em>חדש</em>. שים לב שזה יוצר endpoint חדש; ה-runbook חייב לכסות הפניה מחדש של האפליקציות.</blockquote>`
+<p>בפקודה הראשונה הסתכל על <code>--target</code>. הכלי pgBackRest משחזר את הקבצים, מריץ את ה-WAL עד 14:31:59, ואז <code>promote</code> פותח את ה-database לכתיבות. ב-MySQL, הפקודה <code>mysqlbinlog</code> הופכת את ה-log בחזרה לפקודות, עוצרת בזמן שביקשת, ומעבירה אותן לשרת.</p>
+<p>שני מספרים מתארים כמה זה טוב. ה-<strong>RPO</strong>, כמה אפשר לאבד, הוא כבר לא "מאז אתמול בלילה" אלא "כל כמה זמן ה-WAL מאורכב": שניות, ועד דקה עם <code>archive_timeout = 60</code>. ה-<strong>RTO</strong>, כמה זמן זה לוקח, הוא הזמן להביא את ה-base backup ולהריץ את כל מה שאחריו. הרצה של שבוע WAL יכולה לקחת שעות, ולכן ממשיכים לקחת fulls או differentials באופן קבוע.</p>
+<blockquote>💡 מהשטח: ב-databases מנוהלים, PITR הוא checkbox. RDS שומר 1-35 ימים (retention), ומשחזר לכל שנייה לתוך instance <em>חדש</em>. זה אומר endpoint חדש, ולכן ה-runbook חייב להסביר איך מפנים אליו את האפליקציות.</blockquote>
+<p>מטעות אפשר להתאושש. ומה עם מישהו שעושה את זה בכוונה?</p>`
       }
     },
     {
-      h: { en: "The 3-2-1 rule and immutable backups", he: "חוק 3-2-1 ו-backups שאי אפשר לשנות" },
+      h: { en: "Copies that nobody can delete", he: "עותקים שאף אחד לא יכול למחוק" },
       body: {
-        en: `<p><strong>3-2-1</strong>: keep <strong>3</strong> copies of data, on <strong>2</strong> different media/storage types, with <strong>1</strong> off-site (another region or account). Modern extension: <strong>3-2-1-1-0</strong> — plus <strong>1</strong> immutable/offline copy and <strong>0</strong> errors in restore verification.</p>
-<p>Why immutable? Ransomware gangs (and angry insiders, and buggy scripts) go after backups <em>first</em>. If the same admin credentials that can drop the DB can also delete the backups, you have one copy, not three. Defenses:</p>
-<ul><li><strong>Object Lock / WORM</strong>: S3 Object Lock in <em>compliance mode</em>, Azure immutable blob storage, GCS bucket lock — nobody, not even root, can delete before retention expires.</li><li><strong>Separate account</strong>: copy backups to a dedicated "vault" AWS account / subscription with different credentials (AWS Backup Vault Lock).</li><li><strong>Encryption</strong> with keys you can still access if the main account is compromised.</li></ul>
-<blockquote>⚠️ Production tip: Backups contain all your PII. Encrypt them, restrict access, and apply the same retention/deletion obligations (GDPR "right to be forgotten" is a real headache for long-retention backups — document your policy).</blockquote>`,
-        he: `<p><strong>3-2-1</strong>: שומרים <strong>3</strong> עותקים של ה-data, על <strong>2</strong> סוגי מדיה/storage שונים, כש-<strong>1</strong> מחוץ לאתר (region או account אחר). ההרחבה המודרנית: <strong>3-2-1-1-0</strong> — ועוד עותק <strong>1</strong> immutable/offline ו-<strong>0</strong> שגיאות באימות שחזור.</p>
-<p>למה immutable? כנופיות ransomware (וגם עובדים כועסים וסקריפטים עם באגים) הולכים קודם כל על ה-backups. אם אותם credentials של admin שיכולים להפיל את ה-DB יכולים גם למחוק את ה-backups, יש לך עותק אחד, לא שלושה. הגנות:</p>
-<ul><li><strong>Object Lock / WORM</strong>: S3 Object Lock ב-<em>compliance mode</em>, Azure immutable blob storage, GCS bucket lock — אף אחד, אפילו לא root, לא יכול למחוק לפני שה-retention נגמר.</li><li><strong>Account נפרד</strong>: מעתיקים backups ל-account/subscription ייעודי של "כספת" עם credentials אחרים (AWS Backup Vault Lock).</li><li><strong>הצפנה</strong> עם מפתחות שעדיין נגישים גם אם ה-account הראשי נפרץ.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: ב-backups יש את כל ה-PII שלך. מצפינים, מגבילים גישה, ומחילים את אותן חובות retention ומחיקה (ה"זכות להישכח" של GDPR היא כאב ראש אמיתי ב-backups עם retention ארוך — תתעד את המדיניות).</blockquote>`
+        en: `<p>An old rule says how many copies to keep: <strong>3-2-1</strong>. Keep <strong>3</strong> copies of the data, on <strong>2</strong> different types of storage, with <strong>1</strong> off-site, meaning in another region or account. The modern version is <strong>3-2-1-1-0</strong>. It adds <strong>1</strong> copy that is immutable or offline, and <strong>0</strong> errors when you verify a restore.</p>
+<p>Why the extra copy? Because ransomware gangs go for the backups <em>first</em>, and so might an angry insider or a buggy script. If the admin credentials that can drop the database can also delete the backups, you don't have three copies. You have one.</p>
+<p>So put a wall between them:</p>
+<ul>
+<li><strong>Object Lock (WORM)</strong>: S3 Object Lock in <em>compliance mode</em>, Azure immutable blob storage or GCS bucket lock. Until the retention period ends, nobody can delete the copy, not even root.</li>
+<li><strong>A separate account</strong>: a "vault" account or subscription with different credentials (for example with AWS Backup Vault Lock).</li>
+<li><strong>Encryption</strong> with keys you can still reach if the main account is compromised.</li>
+</ul>
+<blockquote>⚠️ Production tip: your backups contain all your PII. Encrypt them, restrict access, and apply the same retention and deletion duties. GDPR's "right to be forgotten" is a real headache with backups that are kept for long, so write your policy down.</blockquote>
+<p>Now we have copies that survive an accident and an attack. One question is left, and it's the one our team couldn't answer at 14:32.</p>`,
+        he: `<p>כלל ישן אומר כמה עותקים לשמור: <strong>3-2-1</strong>. שומרים <strong>3</strong> עותקים של ה-data, על <strong>2</strong> סוגי storage שונים, כש-<strong>1</strong> מהם מחוץ לאתר, כלומר ב-region או ב-account אחר. הגרסה המודרנית היא <strong>3-2-1-1-0</strong>. היא מוסיפה עותק <strong>1</strong> שהוא immutable או offline, ו-<strong>0</strong> שגיאות באימות השחזור.</p>
+<p>למה צריך את העותק הנוסף? כי כנופיות ransomware הולכות <em>קודם כל</em> על ה-backups, וככה יכולים לעשות גם עובד כועס או סקריפט עם באג. אם ה-credentials של ה-admin שיכולים למחוק את ה-database יכולים גם למחוק את ה-backups, אין לך שלושה עותקים. יש לך אחד.</p>
+<p>לכן שמים קיר ביניהם:</p>
+<ul>
+<li><strong>Object Lock (WORM)</strong>: שירותי S3 Object Lock ב-<em>compliance mode</em>, Azure immutable blob storage או GCS bucket lock. עד שתקופת ה-retention נגמרת, אף אחד לא יכול למחוק את העותק, אפילו לא root.</li>
+<li><strong>Account נפרד</strong>: account או subscription של "כספת" עם credentials אחרים (למשל עם AWS Backup Vault Lock).</li>
+<li><strong>הצפנה</strong> עם מפתחות שעדיין נגישים לך אם ה-account הראשי נפרץ.</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: ב-backups נמצא כל ה-PII שלך. הצפן אותם, הגבל גישה, והחל עליהם את אותן חובות של retention ומחיקה. ה"זכות להישכח" של GDPR היא כאב ראש אמיתי ב-backups שנשמרים הרבה זמן, ולכן תעד את המדיניות שלך.</blockquote>
+<p>עכשיו יש לנו עותקים ששורדים תאונה והתקפה. נשארה שאלה אחת, וזו השאלה שהצוות שלנו לא ידע לענות עליה ב-14:32.</p>`
       }
     },
     {
-      h: { en: "A backup you never restored is a hope", he: "Backup שמעולם לא שוחזר הוא תקווה" },
+      h: { en: "Have you ever restored it?", he: "שחזרת אותו פעם?" },
       body: {
-        en: `<p>Classic horror stories share a pattern: backups "ran successfully" for months but were empty, corrupt, missing a tablespace, encrypted with a lost key, or so slow to restore that the RTO was days. GitLab's 2017 incident: an engineer deleted the production DB directory; of their five backup/replication mechanisms, <em>none</em> worked cleanly, and they restored from a 6-hour-old staging snapshot copied by luck.</p>
-<p>Make restores boring:</p>
-<ul><li><strong>Automate restore tests</strong> — weekly job restores the latest backup to a scratch instance, runs sanity queries (row counts, latest <code>created_at</code>), records duration, then destroys it.</li><li><strong>Measure RTO for real</strong> — "restore of 2 TB took 3h40m" is a number you can put in an SLO; "we have backups" is not.</li><li><strong>Alert on missing backups and WAL archive failures</strong> (<code>pg_stat_archiver.failed_count</code>), not just on errors.</li><li><strong>Practice single-table recovery</strong> — the most common real request is "restore just the <code>invoices</code> rows a bug deleted yesterday".</li></ul>`,
-        he: `<p>סיפורי האימה הקלאסיים חולקים pattern: ה-backups "רצו בהצלחה" חודשים אבל היו ריקים, פגומים, בלי tablespace, מוצפנים עם מפתח שאבד, או כל כך איטיים לשחזור שה-RTO היה ימים. האירוע של GitLab ב-2017: מהנדס מחק את תיקיית ה-DB של פרודקשן; מתוך חמישה מנגנוני backup/replication, <em>אף אחד</em> לא עבד נקי, והם שחזרו מ-snapshot של staging בן 6 שעות שהועתק במקרה.</p>
-<p>הופכים שחזורים לשגרה משעממת:</p>
-<ul><li><strong>טסטים אוטומטיים לשחזור</strong> — job שבועי משחזר את ה-backup האחרון ל-instance זמני, מריץ queries לבדיקת שפיות (ספירות שורות, ה-<code>created_at</code> האחרון), רושם משך, ומשמיד אותו.</li><li><strong>מודדים RTO אמיתי</strong> — "שחזור של 2 TB לקח 3:40 שעות" זה מספר שאפשר להכניס ל-SLO; "יש לנו backups" זה לא.</li><li><strong>מתריעים על backups חסרים ועל כשלים בארכוב WAL</strong> (<code>pg_stat_archiver.failed_count</code>), לא רק על שגיאות.</li><li><strong>מתרגלים שחזור של טבלה בודדת</strong> — הבקשה האמיתית הכי נפוצה היא "תשחזרו רק את שורות ה-<code>invoices</code> שבאג מחק אתמול".</li></ul>`
+        en: `<p>The horror stories resemble each other. The backups "ran successfully" for months, and then turned out to be empty, or corrupt, or missing a tablespace, or encrypted with a key that was lost, or so slow to restore that the RTO was measured in days.</p>
+<p>The best known is GitLab's, from 2017. An engineer deleted the production database directory by mistake. The company had five backup and replication mechanisms, and <em>none</em> of them worked cleanly. They restored from a 6-hour-old staging snapshot, a copy that existed by luck.</p>
+<p>Make the restore a boring routine:</p>
+<ul>
+<li><strong>Automate it.</strong> A weekly job restores the latest backup to a scratch instance, runs a few sanity queries (row counts, the latest <code>created_at</code>), records how long it took, and destroys the instance.</li>
+<li><strong>Measure the RTO for real.</strong> "Restoring 2 TB took 3h40m" is a number you can put in an SLO. "We have backups" isn't.</li>
+<li><strong>Alert on what didn't happen</strong>: a missing backup, or a failure to archive WAL (<code>pg_stat_archiver.failed_count</code>).</li>
+<li><strong>Practise restoring one table.</strong> The most common real request is "bring back just the <code>invoices</code> rows that a bug deleted yesterday".</li>
+</ul>
+<p>Now replay our afternoon with all this in place. The WAL is archived every minute. The team restores to 14:31:59 into a new instance, copies the deleted rows back into production, and keeps every order that came in after the mistake. They know roughly how long it will take, because the weekly test told them.</p>
+<p>Remember the difference: a replica protects you from a broken machine, and a backup protects you from yourself. To turn this into a document that someone can follow at night, continue to <a href="#/lesson/db-restore-runbook">the restore runbook</a>. For the business side of RPO and RTO, see <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`,
+        he: `<p>סיפורי האימה דומים זה לזה. ה-backups "רצו בהצלחה" חודשים, ואז התברר שהם ריקים, או פגומים, או בלי tablespace, או מוצפנים עם מפתח שאבד, או כל כך איטיים לשחזור שה-RTO נמדד בימים.</p>
+<p>הסיפור המוכר ביותר הוא של GitLab, מ-2017. מהנדס מחק בטעות את תיקיית ה-database של הפרודקשן. לחברה היו חמישה מנגנוני backup ו-replication, ו<em>אף אחד</em> מהם לא עבד נקי. הם שחזרו מ-snapshot של staging בן 6 שעות, עותק שהיה קיים במקרה.</p>
+<p>הפוך את השחזור לשגרה משעממת:</p>
+<ul>
+<li><strong>אוטומציה.</strong> job שבועי משחזר את ה-backup האחרון ל-instance זמני, מריץ כמה queries לבדיקת שפיות (ספירת שורות, ה-<code>created_at</code> האחרון), רושם כמה זמן זה לקח, ומשמיד את ה-instance.</li>
+<li><strong>מודדים RTO אמיתי.</strong> "שחזור של 2 TB לקח 3:40 שעות" הוא מספר שאפשר להכניס ל-SLO. "יש לנו backups" הוא לא.</li>
+<li><strong>מתריעים על מה שלא קרה</strong>: backup חסר, או כישלון בארכוב WAL (<code>pg_stat_archiver.failed_count</code>).</li>
+<li><strong>מתרגלים שחזור של טבלה אחת.</strong> הבקשה האמיתית הנפוצה ביותר היא "תחזירו רק את שורות ה-<code>invoices</code> שבאג מחק אתמול".</li>
+</ul>
+<p>עכשיו נריץ שוב את אחר הצהריים שלנו, כשכל זה קיים. ה-WAL מאורכב כל דקה. הצוות משחזר ל-14:31:59 לתוך instance חדש, מעתיק את השורות שנמחקו בחזרה לפרודקשן, ושומר כל הזמנה שנכנסה אחרי הטעות. הוא יודע בערך כמה זמן זה ייקח, כי הבדיקה השבועית סיפרה לו.</p>
+<p>זכור את ההבדל: replica מגן עליך ממכונה שבורה, ו-backup מגן עליך מעצמך. כדי להפוך את זה למסמך שמישהו יכול לעקוב אחריו בלילה, המשך ל-<a href="#/lesson/db-restore-runbook">runbook של שחזור</a>. לצד העסקי של RPO ו-RTO, ראה <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`
       }
     }
   ],
@@ -1254,11 +1558,17 @@ INFRA.lessons.push({
   order: 8,
   icon: "🛠️",
   level: 2,
-  minutes: 12,
+  minutes: 15,
   title: { en: "Running Databases in Production", he: "להריץ databases בפרודקשן" },
   tldr: {
     en: "Most DB outages are self-inflicted: connection storms, locking migrations, full disks. Pool connections, migrate with expand/contract, prefer managed DBs, and watch a handful of key metrics.",
     he: "רוב ה-outages של DB הם עבודה עצמית: סערות connections, migrations שנועלים, דיסקים מלאים. עושים pooling ל-connections, migrations עם expand/contract, מעדיפים DB מנוהל, ומנטרים חופן מטריקות מפתח."
+  },
+  intro: {
+    en: `<p>The feature is small: rename a column, <code>name</code> to <code>full_name</code>. The migration takes a fraction of a second on staging. In production, at noon, it's started during a normal deploy. Within a minute the site is down. The old pods ask for a column that no longer exists, requests pile up, and the database begins to refuse new connections.</p>
+<p>Nothing here is exotic, and that's the point. Most database outages are something we did to ourselves: too many connections, a migration that locks, a disk that filled up. In this lesson we'll go through these one by one, rename that column without anybody noticing, and pick the few metrics that warn you in time.</p>`,
+    he: `<p>הפיצ'ר קטן: לשנות שם של עמודה, מ-<code>name</code> ל-<code>full_name</code>. ה-migration לוקח חלקיק שנייה ב-staging. בפרודקשן, בצהריים, מריצים אותו בתוך deploy רגיל. תוך דקה האתר למטה. ה-pods הישנים מבקשים עמודה שכבר לא קיימת, הבקשות נערמות, וה-database מתחיל לסרב ל-connections חדשים.</p>
+<p>אין כאן שום דבר אקזוטי, וזו הנקודה. רוב התקלות ב-databases הן משהו שעשינו לעצמנו: migration שנועל, דיסק שהתמלא או יותר מדי connections. בשיעור הזה נעבור עליהן אחת אחת, נשנה את שם העמודה בלי שאף אחד ישים לב, ונבחר את המטריקות המעטות שמזהירות בזמן.</p>`
   },
   analogy: {
     en: "A database is a popular restaurant kitchen. Connections are seats: give every passer-by their own chair and the room jams (pooling = a host seating people efficiently). Migrations are renovating while serving dinner: build the new counter first, move people over, then tear down the old one — never knock out the wall mid-service.",
@@ -1266,34 +1576,54 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Connection pooling and pool math", he: "Connection pooling וחשבון ה-pool" },
+      h: { en: "Why does it refuse connections?", he: "למה הוא מסרב ל-connections?" },
       body: {
-        en: `<p>In Postgres every connection is a separate OS process using ~5-10 MB RAM plus per-query <code>work_mem</code>. <code>max_connections</code> defaults to 100. Now do the math: 40 Kubernetes pods × an app pool of 20 = <strong>800 connections</strong>. The DB spends its time context-switching, memory runs out, and new pods during a deploy get <code>FATAL: sorry, too many clients already</code>.</p>
-<p>Fix in two layers: a modest <strong>app-side pool</strong> (HikariCP, SQLAlchemy, pgx) and a <strong>server-side pooler</strong> like <strong>PgBouncer</strong> (or RDS Proxy, pgcat, ProxySQL for MySQL) that multiplexes thousands of client connections onto a few dozen real ones. In <code>pool_mode = transaction</code>, a server connection is borrowed only for the duration of a transaction.</p>
-<p>How big should the real pool be? Far smaller than you think. A good start: <strong>connections ≈ (CPU cores × 2) + effective disk spindles</strong> — e.g. ~20-30 for a 16-vCPU DB. More active connections than cores just queue inside the DB with more overhead.</p>
-<blockquote>⚠️ Production tip: PgBouncer transaction mode breaks session state: <code>SET</code> variables, advisory locks, <code>LISTEN</code>, and (before PgBouncer 1.21) named prepared statements. Check your driver settings before flipping it on.</blockquote>`,
-        he: `<p>ב-Postgres כל connection הוא process נפרד של מערכת ההפעלה שצורך 5-10 MB RAM ועוד <code>work_mem</code> לכל query. <code>max_connections</code> דיפולטי הוא 100. עכשיו חשבון: 40 pods ב-Kubernetes × pool באפליקציה של 20 = <strong>800 connections</strong>. ה-DB מבלה את הזמן ב-context switching, הזיכרון נגמר, ו-pods חדשים בזמן deploy מקבלים <code>FATAL: sorry, too many clients already</code>.</p>
-<p>מתקנים בשתי שכבות: <strong>pool צנוע באפליקציה</strong> (HikariCP, SQLAlchemy, pgx) ו-<strong>pooler בצד השרת</strong> כמו <strong>PgBouncer</strong> (או RDS Proxy, pgcat, ProxySQL ל-MySQL) שממלטפלקס אלפי connections של לקוחות על כמה עשרות אמיתיים. ב-<code>pool_mode = transaction</code>, connection לשרת מושאל רק למשך טרנזקציה.</p>
-<p>כמה גדול צריך להיות ה-pool האמיתי? הרבה יותר קטן ממה שחושבים. נקודת התחלה טובה: <strong>connections ≈ (ליבות CPU × 2) + מספר הדיסקים האפקטיבי</strong> — למשל 20-30 ל-DB עם 16 vCPU. יותר connections פעילים מליבות פשוט עומדים בתור בתוך ה-DB עם יותר overhead.</p>
-<blockquote>⚠️ טיפ לפרודקשן: transaction mode של PgBouncer שובר state של session: משתני <code>SET</code>, advisory locks, <code>LISTEN</code>, ו-(לפני PgBouncer 1.21) prepared statements עם שם. בדוק את הגדרות ה-driver לפני שמדליקים.</blockquote>`
+        en: `<p>In Postgres, a connection isn't cheap. Each one is a separate process of the operating system, with ~5-10 MB of RAM and more for each query (<code>work_mem</code>). That's why <code>max_connections</code> is only 100 by default.</p>
+<p>Now multiply. 40 Kubernetes pods, each with a pool of 20, may open <strong>800 connections</strong>. During a deploy it's worse, because old and new pods live side by side. The database spends its time switching between processes, memory runs out, and new pods are told <code>FATAL: sorry, too many clients already</code>.</p>
+<p>The fix has two layers. In the application, keep a <strong>modest pool</strong> (HikariCP, SQLAlchemy, pgx). In front of the database, put a <strong>pooler</strong> such as <strong>PgBouncer</strong> (or RDS Proxy, pgcat, and ProxySQL for MySQL). Thousands of clients connect to it, and it passes their work over a few dozen real connections. With <code>pool_mode = transaction</code>, a real connection is borrowed only while a transaction runs.</p>
+<p>How many real connections do you need? Far fewer than people expect. A good start is <strong>connections ≈ (CPU cores × 2) + effective disk spindles</strong>, so about 20-30 for a database with 16 vCPUs. Beyond that, active connections only stand in line inside the database, and make everyone slower.</p>
+<blockquote>⚠️ Production tip: PgBouncer in transaction mode breaks anything that belongs to a session: <code>SET</code> variables, advisory locks, <code>LISTEN</code>, and (before PgBouncer 1.21) named prepared statements. Check your driver settings before you turn it on.</blockquote>
+<p>That explains the refused connections. What about the pods that asked for a missing column?</p>`,
+        he: `<p>connection ב-Postgres הוא לא דבר זול. כל אחד הוא process נפרד של מערכת ההפעלה, עם 5-10 MB RAM ועוד זיכרון לכל query (<code>work_mem</code>). לכן ברירת המחדל של <code>max_connections</code> היא רק 100.</p>
+<p>עכשיו נכפיל. 40 pods ב-Kubernetes, לכל אחד pool של 20, יכולים לפתוח <strong>800 connections</strong>. בזמן deploy זה גרוע יותר, כי pods ישנים וחדשים חיים זה לצד זה. ה-database מבזבז את הזמן על מעבר בין processes (context switching), הזיכרון נגמר, ו-pods חדשים מקבלים <code>FATAL: sorry, too many clients already</code>.</p>
+<p>לתיקון יש שתי שכבות. באפליקציה שומרים על <strong>pool צנוע</strong> (HikariCP, SQLAlchemy, pgx). לפני ה-database שמים <strong>pooler</strong> כמו <strong>PgBouncer</strong> (או RDS Proxy, pgcat, ו-ProxySQL ל-MySQL). אלפי לקוחות מתחברים אליו, והוא מעביר את העבודה שלהם על כמה עשרות connections אמיתיים. עם <code>pool_mode = transaction</code>, ה-connection האמיתי מושאל רק בזמן שטרנזקציה רצה.</p>
+<p>כמה connections אמיתיים צריך? הרבה פחות ממה שאנשים מצפים. נקודת התחלה טובה היא <strong>connections ≈ (ליבות CPU × 2) + מספר הדיסקים האפקטיבי</strong>, כלומר בערך 20-30 ל-database עם 16 vCPU. מעבר לזה, connections פעילים רק עומדים בתור בתוך ה-database, ומאטים את כולם (overhead).</p>
+<blockquote>⚠️ טיפ לפרודקשן: PgBouncer ב-transaction mode שובר כל דבר ששייך ל-session (ה-state שלו): משתני <code>SET</code>, advisory locks, <code>LISTEN</code>, ו-(לפני PgBouncer 1.21) prepared statements עם שם. בדוק את הגדרות ה-driver לפני שאתה מדליק את זה.</blockquote>
+<p>זה מסביר את ה-connections שנדחו. מה עם ה-pods שביקשו עמודה שלא קיימת?</p>`
       }
     },
     {
-      h: { en: "Zero-downtime migrations: expand / contract", he: "Migrations בלי downtime: expand / contract" },
+      h: { en: "Renaming a column without anyone noticing", he: "לשנות שם של עמודה בלי שאף אחד ישים לב" },
       body: {
-        en: `<p>During a rolling deploy, old and new app versions run <em>at the same time</em> against the same schema. So every migration must be compatible with both. Renaming <code>users.name</code> → <code>full_name</code> in one step breaks the old pods instantly. Instead:</p>
-<ol><li><strong>Expand</strong>: add <code>full_name</code> (nullable). Deploy code that writes both columns.</li><li><strong>Backfill</strong>: copy old rows in small batches (e.g. 5,000 rows per transaction, with a pause) to avoid long locks and replication lag.</li><li><strong>Switch reads</strong>: deploy code reading <code>full_name</code>.</li><li><strong>Contract</strong>: stop writing <code>name</code>, then drop it in a later release.</li></ol>
-<p>Lock dangers: in Postgres, even a fast <code>ALTER TABLE</code> needs an <code>ACCESS EXCLUSIVE</code> lock; if a long query holds a conflicting lock, your ALTER waits — and every query behind it queues too. Always <code>SET lock_timeout = '3s';</code> before DDL and retry. Use <code>CREATE INDEX CONCURRENTLY</code>, add constraints as <code>NOT VALID</code> then <code>VALIDATE CONSTRAINT</code> separately. For huge MySQL tables, use gh-ost or pt-online-schema-change.</p>`,
-        he: `<p>בזמן rolling deploy, הגרסה הישנה והחדשה של האפליקציה רצות <em>במקביל</em> מול אותו schema. אז כל migration חייב להתאים לשתיהן. שינוי שם <code>users.name</code> → <code>full_name</code> בצעד אחד שובר את ה-pods הישנים מיד. במקום זה:</p>
-<ol><li><strong>Expand</strong>: מוסיפים את <code>full_name</code> (nullable). עושים deploy לקוד שכותב לשתי העמודות.</li><li><strong>Backfill</strong>: מעתיקים שורות ישנות ב-batches קטנים (למשל 5,000 שורות לטרנזקציה, עם הפסקה) כדי להימנע מ-locks ארוכים ומ-replication lag.</li><li><strong>החלפת קריאות</strong>: deploy לקוד שקורא מ-<code>full_name</code>.</li><li><strong>Contract</strong>: מפסיקים לכתוב ל-<code>name</code>, ומוחקים אותו ב-release מאוחר יותר.</li></ol>
-<p>סכנות lock: ב-Postgres, אפילו <code>ALTER TABLE</code> מהיר צריך lock מסוג <code>ACCESS EXCLUSIVE</code>; אם query ארוך מחזיק lock מתנגש, ה-ALTER מחכה — וכל query שמגיע אחריו נעמד בתור גם. תמיד <code>SET lock_timeout = '3s';</code> לפני DDL ועושים retry. משתמשים ב-<code>CREATE INDEX CONCURRENTLY</code>, מוסיפים constraints כ-<code>NOT VALID</code> ואז <code>VALIDATE CONSTRAINT</code> בנפרד. לטבלאות MySQL ענקיות, gh-ost או pt-online-schema-change.</p>`
+        en: `<p>During a rolling deploy, the old and the new version of the application run <em>at the same time</em>, against the same schema. A migration must therefore suit both of them. Renaming <code>users.name</code> to <code>full_name</code> in one step suits only the new one. The way around it is called <strong>expand / contract</strong>: first add, much later remove.</p>
+<ol>
+<li><strong>Expand.</strong> Add <code>full_name</code> (nullable), and deploy code that writes to both columns.</li>
+<li><strong>Backfill.</strong> Copy the old rows in small batches, for example 5,000 rows per transaction with a pause between them, so that locks stay short and the replicas keep up (no replication lag).</li>
+<li><strong>Switch reads.</strong> Deploy code that reads from <code>full_name</code>.</li>
+<li><strong>Contract.</strong> Stop writing <code>name</code>, and drop it in a later release.</li>
+</ol>
+<p>At every step the previous version of the code still works, so you can also roll back at every step.</p>
+<p>There's a second trap, in the lock. In Postgres, even an <code>ALTER TABLE</code> that takes a millisecond needs an <code>ACCESS EXCLUSIVE</code> lock on the table. If a long report is reading it, the ALTER waits, and every query that comes later waits behind the ALTER. A fast migration has just stopped the site. So always run <code>SET lock_timeout = '3s';</code> before DDL, let it fail, and retry.</p>
+<p>For the heavier changes, use the tools that don't lock for long: <code>CREATE INDEX CONCURRENTLY</code> for indexes, and for constraints, add them as <code>NOT VALID</code> and run <code>VALIDATE CONSTRAINT</code> separately. For huge MySQL tables there are gh-ost and pt-online-schema-change.</p>
+<p>If all this sounds like a lot of work, you may wonder whether someone else could do it.</p>`,
+        he: `<p>בזמן rolling deploy, הגרסה הישנה והחדשה של האפליקציה רצות <em>במקביל</em>, מול אותו schema. לכן migration חייב להתאים לשתיהן. לשנות את <code>users.name</code> ל-<code>full_name</code> בצעד אחד מתאים רק לחדשה. הדרך לעקוף את זה נקראת <strong>expand / contract</strong>: קודם מוסיפים, ורק הרבה אחר כך מוחקים.</p>
+<ol>
+<li><strong>Expand.</strong> מוסיפים את <code>full_name</code> (nullable), ועושים deploy לקוד שכותב לשתי העמודות.</li>
+<li><strong>Backfill.</strong> מעתיקים את השורות הישנות ב-batches קטנים, למשל 5,000 שורות לטרנזקציה עם הפסקה ביניהן, כדי שה-locks יהיו קצרים ולא יצטבר replication lag.</li>
+<li><strong>מחליפים קריאות.</strong> עושים deploy לקוד שקורא מ-<code>full_name</code>.</li>
+<li><strong>Contract.</strong> מפסיקים לכתוב ל-<code>name</code>, ומוחקים אותה ב-release מאוחר יותר.</li>
+</ol>
+<p>בכל צעד הגרסה הקודמת של הקוד עדיין עובדת, ולכן בכל צעד אפשר גם לעשות rollback.</p>
+<p>יש מלכודת שנייה, ב-lock. ב-Postgres, גם <code>ALTER TABLE</code> שלוקח מילישנייה צריך lock מסוג <code>ACCESS EXCLUSIVE</code> על הטבלה. אם דוח ארוך קורא ממנה, ה-ALTER מחכה, וכל query שמגיע אחר כך מחכה מאחורי ה-ALTER. migration מהיר עצר הרגע את האתר. לכן תמיד מריצים <code>SET lock_timeout = '3s';</code> לפני DDL, נותנים לו להיכשל, ועושים retry.</p>
+<p>לשינויים הכבדים יותר יש כלים שלא נועלים לאורך זמן: <code>CREATE INDEX CONCURRENTLY</code> ל-indexes, ול-constraints מוסיפים אותם כ-<code>NOT VALID</code> ומריצים <code>VALIDATE CONSTRAINT</code> בנפרד. לטבלאות MySQL ענקיות יש את gh-ost ואת pt-online-schema-change.</p>
+<p>אם כל זה נשמע כמו הרבה עבודה, אולי תשאל אם מישהו אחר יכול לעשות אותה.</p>`
       }
     },
     {
-      h: { en: "Managed (RDS / Cloud SQL / Azure SQL) vs self-hosted", he: "מנוהל (RDS / Cloud SQL / Azure SQL) מול self-hosted" },
+      h: { en: "Should you run it yourself?", he: "האם להפעיל אותו בעצמך?" },
       body: {
-        en: `<p><strong>Managed</strong> services (AWS RDS &amp; Aurora, Google Cloud SQL &amp; AlloyDB, Azure SQL Database &amp; Azure Database for PostgreSQL) handle provisioning, patching, automated backups + PITR, Multi-AZ failover, monitoring and storage autoscaling. You give up superuser access, some extensions and kernel tuning, and pay roughly 1.5-3x the raw VM cost.</p>
-<p><strong>Self-hosted</strong> (on VMs or Kubernetes with operators like CloudNativePG, Zalando, Percona) gives full control and lower raw cost — but <em>you</em> own failover, backups, upgrades, security patches and the 3 AM pages. On Kubernetes, you also own storage behavior (PVs, StorageClass, volume expansion).</p>
+        en: `<p>Part of the work can be bought. A <strong>managed</strong> service (AWS RDS and Aurora, Google Cloud SQL and AlloyDB, Azure SQL Database and Azure Database for PostgreSQL) takes care of provisioning, patching, automatic backups with PITR, Multi-AZ failover, monitoring and growing the storage. You give up superuser access, some extensions and kernel tuning, and you pay roughly 1.5-3x the price of the bare VM.</p>
+<p><strong>Self-hosted</strong> means VMs, or Kubernetes with an operator such as CloudNativePG, Zalando or Percona. You get full control and a lower bill. You also get the failover, the backups, the upgrades, the security patches and the 3 AM pages, and on Kubernetes the storage as well (PVs, StorageClass, volume expansion).</p>
 <table>
 <tr><th></th><th>Managed</th><th>Self-hosted</th></tr>
 <tr><td>Time to production</td><td>Minutes</td><td>Days-weeks</td></tr>
@@ -1301,9 +1631,11 @@ INFRA.lessons.push({
 <tr><td>Control / extensions</td><td>Limited</td><td>Full</td></tr>
 <tr><td>Cost at large scale</td><td>Higher</td><td>Lower (+ people cost)</td></tr>
 </table>
-<blockquote>💡 Real world: For most teams, the DBA-hours saved make managed the cheaper option. Self-host when you have DB expertise in-house and a concrete need (cost at very large scale, unsupported extensions, strict on-prem requirements).</blockquote>`,
-        he: `<p>שירותים <strong>מנוהלים</strong> (AWS RDS ו-Aurora, Google Cloud SQL ו-AlloyDB, Azure SQL Database ו-Azure Database for PostgreSQL) מטפלים ב-provisioning, patching, backups אוטומטיים + PITR, failover של Multi-AZ, ניטור ו-autoscaling של storage. מוותרים על superuser, על חלק מה-extensions ועל כיוונון kernel, ומשלמים בערך פי 1.5-3 מעלות ה-VM הגולמית.</p>
-<p><strong>Self-hosted</strong> (על VMs או על Kubernetes עם operators כמו CloudNativePG, Zalando, Percona) נותן שליטה מלאה ועלות גולמית נמוכה יותר — אבל <em>אתה</em> אחראי ל-failover, backups, שדרוגים, security patches וההתראות בשלוש לפנות בוקר. ב-Kubernetes אתה אחראי גם להתנהגות ה-storage (PVs, StorageClass, הגדלת volume).</p>
+<p>The last row holds the argument. The VM is cheaper, and the people aren't.</p>
+<blockquote>💡 Real world: for most teams, the DBA hours saved make managed the cheaper option. Run it yourself when you have database expertise in-house and a concrete need: cost at very large scale, an extension that isn't supported, or a strict on-prem requirement.</blockquote>
+<p>Notice what isn't on the managed list. Nobody at your cloud provider will fix your connection pool or your migrations. Those stay with you, and so does knowing that something is about to break.</p>`,
+        he: `<p>חלק מהעבודה אפשר לקנות. שירות <strong>מנוהל</strong> (AWS RDS ו-Aurora, Google Cloud SQL ו-AlloyDB, Azure SQL Database ו-Azure Database for PostgreSQL) מטפל ב-provisioning, ב-patching, ב-backups אוטומטיים עם PITR, ב-failover של Multi-AZ, בניטור ובהגדלת ה-storage (autoscaling). מוותרים על superuser, על חלק מה-extensions ועל כיוונון kernel, ומשלמים בערך פי 1.5-3 ממחיר ה-VM לבדו.</p>
+<p><strong>Self-hosted</strong> אומר VMs, או Kubernetes עם operators כמו CloudNativePG, Zalando או Percona. מקבלים שליטה מלאה וחשבון נמוך יותר. מקבלים גם את ה-failover, ה-backups, השדרוגים, ה-security patches וההתראות בשלוש לפנות בוקר, וב-Kubernetes גם את ה-storage (PVs, StorageClass, הגדלת volume).</p>
 <table>
 <tr><th></th><th>מנוהל</th><th>Self-hosted</th></tr>
 <tr><td>זמן עד פרודקשן</td><td>דקות</td><td>ימים-שבועות</td></tr>
@@ -1311,16 +1643,38 @@ INFRA.lessons.push({
 <tr><td>שליטה / extensions</td><td>מוגבל</td><td>מלא</td></tr>
 <tr><td>עלות ב-scale גדול</td><td>גבוהה יותר</td><td>נמוכה יותר (+ עלות אנשים)</td></tr>
 </table>
-<blockquote>💡 מהשטח: לרוב הצוותים, שעות ה-DBA שנחסכות הופכות את המנוהל לאופציה הזולה יותר. עושים self-host כשיש מומחיות DB בבית וצורך קונקרטי (עלות ב-scale מאוד גדול, extensions לא נתמכים, דרישות on-prem קשיחות).</blockquote>`
+<p>הטיעון כולו בשורה האחרונה. ה-VM זול יותר, והאנשים לא.</p>
+<blockquote>💡 מהשטח: לרוב הצוותים, שעות ה-DBA שנחסכות הופכות את המנוהל לאפשרות הזולה יותר. עושים self-host כשיש מומחיות database בבית וצורך קונקרטי: עלות ב-scale מאוד גדול, extension שלא נתמך, או דרישת on-prem קשיחה.</blockquote>
+<p>שים לב מה לא נמצא ברשימה של המנוהל. אף אחד אצל ספק הענן לא יתקן את ה-connection pool או את ה-migrations שלך. הם נשארים אצלך, וגם הידיעה שמשהו עומד להישבר.</p>`
       }
     },
     {
-      h: { en: "The DB metrics that actually matter", he: "המטריקות של DB שבאמת חשובות" },
+      h: { en: "What to put on the dashboard", he: "מה לשים ב-dashboard" },
       body: {
-        en: `<ul><li><strong>Query latency p50/p95/p99</strong> and <strong>throughput (QPS/TPS)</strong> — from <code>pg_stat_statements</code> or the app's DB spans.</li><li><strong>Connections</strong>: active vs idle vs max; <em>waiting clients</em> in PgBouncer (<code>cl_waiting</code>) — a leading indicator of pool exhaustion.</li><li><strong>CPU, memory, IOPS, disk throughput &amp; latency</strong> — and on cloud volumes, <em>burst credits</em> (gp2 / burstable instances fall off a cliff when credits hit 0).</li><li><strong>Disk free space</strong> — a full disk stops writes cold. Alert at 80% and on the <em>growth trend</em> (predict_linear).</li><li><strong>Cache hit ratio</strong> — Postgres buffer hits should be &gt; 99% for OLTP: <code>sum(blks_hit) / sum(blks_hit + blks_read)</code> from <code>pg_stat_database</code>.</li><li><strong>Replication lag</strong>, <strong>locks waiting / deadlocks</strong>, <strong>long-running transactions</strong>, <strong>dead tuples / bloat</strong>, and <strong>transaction ID age</strong> (wraparound protection).</li></ul>
-<p>Export with postgres_exporter / mysqld_exporter to Prometheus, or use CloudWatch / Performance Insights on RDS.</p>`,
-        he: `<ul><li><strong>Query latency p50/p95/p99</strong> ו-<strong>throughput (QPS/TPS)</strong> — מ-<code>pg_stat_statements</code> או מה-spans של ה-DB באפליקציה.</li><li><strong>Connections</strong>: פעילים מול idle מול max; <em>לקוחות ממתינים</em> ב-PgBouncer (<code>cl_waiting</code>) — אינדיקטור מקדים למיצוי ה-pool.</li><li><strong>CPU, זיכרון, IOPS, throughput ו-latency של דיסק</strong> — ובענן, <em>burst credits</em> (gp2 ו-instances מסוג burstable נופלים מצוק כשה-credits מגיעים ל-0).</li><li><strong>מקום פנוי בדיסק</strong> — דיסק מלא עוצר כתיבות לגמרי. מתריעים ב-80% ועל <em>מגמת הגידול</em> (predict_linear).</li><li><strong>Cache hit ratio</strong> — ב-Postgres ה-buffer hits צריכים להיות &gt; 99% ל-OLTP: <code>sum(blks_hit) / sum(blks_hit + blks_read)</code> מ-<code>pg_stat_database</code>.</li><li><strong>Replication lag</strong>, <strong>locks ממתינים / deadlocks</strong>, <strong>טרנזקציות ארוכות</strong>, <strong>dead tuples / bloat</strong>, ו-<strong>גיל ה-transaction ID</strong> (הגנה מ-wraparound).</li></ul>
-<p>מייצאים עם postgres_exporter / mysqld_exporter ל-Prometheus, או משתמשים ב-CloudWatch / Performance Insights ב-RDS.</p>`
+        en: `<p>A database exports hundreds of metrics. These few answer the questions that matter, starting from what users feel:</p>
+<ul>
+<li><strong>Is it slow?</strong> Query latency p50/p95/p99 and throughput (QPS/TPS), from <code>pg_stat_statements</code> or from the database spans in your application.</li>
+<li><strong>Is it running out of connections?</strong> Active, idle and maximum. In PgBouncer, watch the clients that wait (<code>cl_waiting</code>). That number rises before the errors begin.</li>
+<li><strong>Is the machine at its limit?</strong> CPU, memory, IOPS, disk throughput and latency. In the cloud, watch <em>burst credits</em> too: gp2 volumes and burstable instances fall off a cliff when the credits reach 0.</li>
+<li><strong>Is the disk filling up?</strong> A full disk stops writes at once. Alert at 80%, and also on the <em>growth trend</em> (<code>predict_linear</code> in Prometheus).</li>
+<li><strong>Is the data in memory?</strong> The cache hit ratio in Postgres should be > 99% for OLTP: <code>sum(blks_hit) / sum(blks_hit + blks_read)</code> from <code>pg_stat_database</code>.</li>
+<li><strong>Is something growing quietly?</strong> Replication lag, locks waiting and deadlocks, long-running transactions, dead tuples and bloat, and the age of the transaction ID (to stay away from wraparound).</li>
+</ul>
+<p>To collect them, use postgres_exporter or mysqld_exporter with Prometheus, or CloudWatch and Performance Insights on RDS.</p>
+<p>Let's run that noon deploy once more. This time the release only adds <code>full_name</code>, with a <code>lock_timeout</code>, and writes to both columns. A pooler absorbs the extra pods. Somebody looks at <code>cl_waiting</code> and at p99 for a few minutes, and goes to lunch. The old column is dropped two weeks later.</p>
+<p>That's the whole lesson: pool the connections, expand before you contract, and watch the few numbers that move first. For more migration recipes, continue to <a href="#/lesson/db-migrations-zero-downtime">zero-downtime migrations</a>. For the pool arithmetic in depth, see <a href="#/lesson/db-connections">database connections</a>.</p>`,
+        he: `<p>database מייצא מאות מטריקות. המעטות האלה עונות על השאלות החשובות, החל ממה שהמשתמשים מרגישים:</p>
+<ul>
+<li><strong>הוא איטי?</strong> Query latency p50/p95/p99 ו-throughput (QPS/TPS), מ-<code>pg_stat_statements</code> או מה-spans של ה-database באפליקציה.</li>
+<li><strong>נגמרים לו ה-connections?</strong> פעילים, idle ומקסימום (max). ב-PgBouncer מסתכלים על הלקוחות שמחכים (<code>cl_waiting</code>). המספר הזה עולה לפני שהשגיאות מתחילות.</li>
+<li><strong>המכונה בקצה?</strong> CPU, זיכרון, IOPS, throughput ו-latency של הדיסק. בענן מסתכלים גם על <em>burst credits</em>: volumes מסוג gp2 ו-instances מסוג burstable נופלים מצוק כשה-credits מגיעים ל-0.</li>
+<li><strong>הדיסק מתמלא?</strong> דיסק מלא עוצר כתיבות בבת אחת. מתריעים ב-80%, וגם על <em>מגמת הגידול</em> (<code>predict_linear</code> ב-Prometheus).</li>
+<li><strong>ה-data בזיכרון?</strong> ה-cache hit ratio ב-Postgres (ה-buffer hits) צריך להיות > 99% ב-OLTP: <code>sum(blks_hit) / sum(blks_hit + blks_read)</code> מ-<code>pg_stat_database</code>.</li>
+<li><strong>משהו גדל בשקט?</strong> Replication lag, המתנות ל-locks ו-deadlocks, טרנזקציות ארוכות, dead tuples ו-bloat, והגיל של ה-transaction ID (כדי להתרחק מ-wraparound).</li>
+</ul>
+<p>כדי לאסוף אותן משתמשים ב-postgres_exporter או ב-mysqld_exporter עם Prometheus, או ב-CloudWatch וב-Performance Insights ב-RDS.</p>
+<p>בוא נריץ את ה-deploy של הצהריים פעם נוספת. הפעם ה-release רק מוסיף את <code>full_name</code>, עם <code>lock_timeout</code>, וכותב לשתי העמודות. pooler סופג את ה-pods הנוספים. מישהו מסתכל כמה דקות על <code>cl_waiting</code> ועל p99, והולך לאכול. העמודה הישנה נמחקת אחרי שבועיים.</p>
+<p>זה כל השיעור: pooling ל-connections, קודם expand ורק אחר כך contract, ועין על המספרים המעטים שזזים ראשונים. לעוד מתכונים של migrations, המשך ל-<a href="#/lesson/db-migrations-zero-downtime">migrations בלי downtime</a>. לחשבון של ה-pool לעומק, ראה <a href="#/lesson/db-connections">connections ל-database</a>.</p>`
       }
     }
   ],

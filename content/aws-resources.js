@@ -105,16 +105,16 @@ INFRA.lessons.push({
 <tr><td>ORDER#981</td><td>ITEM#001</td><td>line item</td><td></td></tr>
 </table>
 <p>Pattern 2 = <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code>, descending. Pattern 4 = Query the GSI with <code>GSI1PK=STATUS#OPEN</code>. Single-table is not mandatory: one table per entity is fine when entities are never fetched together. What matters is that every pattern is a <code>GetItem</code> or a <code>Query</code>, never a Scan.</p>
-<pre>$ aws dynamodb create-table --table-name app-orders \
-    --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \
-        AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \
-    --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \
-    --global-secondary-indexes '[{"IndexName":"GSI1","KeySchema":[{"AttributeName":"GSI1PK","KeyType":"HASH"},{"AttributeName":"GSI1SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}}]' \
+<pre>$ aws dynamodb create-table --table-name app-orders \\
+    --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \\
+        AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \\
+    --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \\
+    --global-secondary-indexes '[{"IndexName":"GSI1","KeySchema":[{"AttributeName":"GSI1PK","KeyType":"HASH"},{"AttributeName":"GSI1SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}}]' \\
     --billing-mode PAY_PER_REQUEST --deletion-protection-enabled
 
-$ aws dynamodb query --table-name app-orders \
-    --key-condition-expression "PK = :pk AND begins_with(SK, :o)" \
-    --expression-attribute-values '{":pk":{"S":"CUST#42"},":o":{"S":"ORDER#"}}' \
+$ aws dynamodb query --table-name app-orders \\
+    --key-condition-expression "PK = :pk AND begins_with(SK, :o)" \\
+    --expression-attribute-values '{":pk":{"S":"CUST#42"},":o":{"S":"ORDER#"}}' \\
     --no-scan-index-forward --limit 20 --return-consumed-capacity TOTAL
 ...
 "Count": 20, "ScannedCount": 20,
@@ -172,16 +172,16 @@ def set_status(order_pk, order_sk, new_status, expected_version):
 <tr><td>ORDER#981</td><td>ITEM#001</td><td>שורת הזמנה</td><td></td></tr>
 </table>
 <p>Pattern 2 הוא <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code> בסדר יורד. Pattern 4 הוא Query על ה-GSI עם <code>GSI1PK=STATUS#OPEN</code>. Single-table זו לא חובה: טבלה לכל ישות זה בסדר כשאף פעם לא שולפים אותן יחד. מה שחשוב הוא שכל pattern יהיה <code>GetItem</code> או <code>Query</code>, אף פעם לא Scan.</p>
-<pre>$ aws dynamodb create-table --table-name app-orders \
-    --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \
-        AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \
-    --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \
-    --global-secondary-indexes '[{"IndexName":"GSI1","KeySchema":[{"AttributeName":"GSI1PK","KeyType":"HASH"},{"AttributeName":"GSI1SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}}]' \
+<pre>$ aws dynamodb create-table --table-name app-orders \\
+    --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \\
+        AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \\
+    --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \\
+    --global-secondary-indexes '[{"IndexName":"GSI1","KeySchema":[{"AttributeName":"GSI1PK","KeyType":"HASH"},{"AttributeName":"GSI1SK","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}}]' \\
     --billing-mode PAY_PER_REQUEST --deletion-protection-enabled
 
-$ aws dynamodb query --table-name app-orders \
-    --key-condition-expression "PK = :pk AND begins_with(SK, :o)" \
-    --expression-attribute-values '{":pk":{"S":"CUST#42"},":o":{"S":"ORDER#"}}' \
+$ aws dynamodb query --table-name app-orders \\
+    --key-condition-expression "PK = :pk AND begins_with(SK, :o)" \\
+    --expression-attribute-values '{":pk":{"S":"CUST#42"},":o":{"S":"ORDER#"}}' \\
     --no-scan-index-forward --limit 20 --return-consumed-capacity TOTAL
 ...
 "Count": 20, "ScannedCount": 20,
@@ -443,16 +443,16 @@ INFRA.lessons.push({
       h: t("Hands-on: fan-out with a DLQ and a Lambda consumer", "Hands-on: fan-out עם DLQ ו-consumer של Lambda"),
       body: t(
 `<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
-$ aws sqs create-queue --queue-name billing \
+$ aws sqs create-queue --queue-name billing \\
     --attributes '{"VisibilityTimeout":"180","ReceiveMessageWaitTimeSeconds":"20",
       "RedrivePolicy":"{\"deadLetterTargetArn\":\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\",\"maxReceiveCount\":\"5\"}"}'
 $ aws sns create-topic --name orders
-$ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \
-    --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \
+$ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \\
+    --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \\
     --attributes '{"RawMessageDelivery":"true","FilterPolicyScope":"MessageBody",
       "FilterPolicy":"{\"eventType\":[\"order.created\",\"order.refunded\"]}"}'
 
-$ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \
+$ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \\
     --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 { "Attributes": { "ApproximateNumberOfMessages": "1824", "ApproximateNumberOfMessagesNotVisible": "40" } }</pre>
 <p><code>RawMessageDelivery=true</code> delivers your JSON as-is instead of wrapping it in the SNS envelope. <code>NotVisible</code> = in flight right now.</p>
@@ -489,16 +489,16 @@ BillingSubscription:
     return {"batchItemFailures": failures}         # only these come back</pre>
 <p>Set the queue's visibility timeout to at least <strong>6 times the function timeout</strong> (AWS guidance): otherwise throttled or slow batches reappear while still being processed, and you get duplicates.</p>`,
 `<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
-$ aws sqs create-queue --queue-name billing \
+$ aws sqs create-queue --queue-name billing \\
     --attributes '{"VisibilityTimeout":"180","ReceiveMessageWaitTimeSeconds":"20",
       "RedrivePolicy":"{\"deadLetterTargetArn\":\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\",\"maxReceiveCount\":\"5\"}"}'
 $ aws sns create-topic --name orders
-$ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \
-    --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \
+$ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \\
+    --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \\
     --attributes '{"RawMessageDelivery":"true","FilterPolicyScope":"MessageBody",
       "FilterPolicy":"{\"eventType\":[\"order.created\",\"order.refunded\"]}"}'
 
-$ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \
+$ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \\
     --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 { "Attributes": { "ApproximateNumberOfMessages": "1824", "ApproximateNumberOfMessagesNotVisible": "40" } }</pre>
 <p><code>RawMessageDelivery=true</code> מוסר את ה-JSON שלך כמו שהוא, בלי לעטוף אותו במעטפה של SNS. <code>NotVisible</code> = הודעות שנמצאות בעיבוד ברגע זה.</p>
@@ -751,10 +751,10 @@ INFRA.lessons.push({
       h: t("Hands-on: create, produce, consume (KCL and Lambda), deliver with Firehose", "Hands-on: יוצרים, כותבים, צורכים (KCL ו-Lambda) ומוסרים עם Firehose"),
       body: t(
 `<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
-$ aws kinesis put-record --stream-name clicks --partition-key user-42 \
+$ aws kinesis put-record --stream-name clicks --partition-key user-42 \\
     --data '{"page":"/checkout","ts":1765612800}' --cli-binary-format raw-in-base64-out
 { "ShardId": "shardId-000000000003", "SequenceNumber": "49657...3554" }
-$ aws kinesis describe-stream-summary --stream-name clicks \
+$ aws kinesis describe-stream-summary --stream-name clicks \\
     --query 'StreamDescriptionSummary.{Mode:StreamModeDetails.StreamMode,Shards:OpenShardCount,RetentionH:RetentionPeriodHours,Consumers:ConsumerCount}'
 { "Mode": "ON_DEMAND", "Shards": 4, "RetentionH": 24, "Consumers": 0 }</pre>
 <p><strong>Consumers, option 1: KCL</strong> (Kinesis Client Library, Java; other languages through the MultiLangDaemon). It assigns shards to workers through <strong>leases</strong> stored in a <strong>DynamoDB table</strong> named after your application, and <strong>checkpoints</strong> the last processed sequence number there. A worker dies, another takes the lease and resumes from the checkpoint. KCL 3.x adds tables for worker metrics and coordinator state and balances leases by worker CPU. Checkpoint <em>after</em> processing (at-least-once), and remember: renaming the application means a new lease table and starting from the wrong position.</p>
@@ -775,9 +775,9 @@ $ aws kinesis describe-stream-summary --stream-name clicks \
   }
 }</pre>
 <p><strong>Firehose to S3 as Parquet</strong>, partitioned by date, with buffering hints (bigger buffers = fewer, larger files = cheaper queries):</p>
-<pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \
-    --delivery-stream-type KinesisStreamAsSource \
-    --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \
+<pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \\
+    --delivery-stream-type KinesisStreamAsSource \\
+    --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \\
     --extended-s3-destination-configuration file://s3-dest.json
 # s3-dest.json (excerpt)
 "BufferingHints": { "SizeInMBs": 128, "IntervalInSeconds": 300 },
@@ -793,10 +793,10 @@ if resp["FailedRecordCount"]:
     retry = [batch[i] for i, r in enumerate(resp["Records"]) if "ErrorCode" in r]
     # back off with jitter, then resend only these</pre>`,
 `<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
-$ aws kinesis put-record --stream-name clicks --partition-key user-42 \
+$ aws kinesis put-record --stream-name clicks --partition-key user-42 \\
     --data '{"page":"/checkout","ts":1765612800}' --cli-binary-format raw-in-base64-out
 { "ShardId": "shardId-000000000003", "SequenceNumber": "49657...3554" }
-$ aws kinesis describe-stream-summary --stream-name clicks \
+$ aws kinesis describe-stream-summary --stream-name clicks \\
     --query 'StreamDescriptionSummary.{Mode:StreamModeDetails.StreamMode,Shards:OpenShardCount,RetentionH:RetentionPeriodHours,Consumers:ConsumerCount}'
 { "Mode": "ON_DEMAND", "Shards": 4, "RetentionH": 24, "Consumers": 0 }</pre>
 <p><strong>Consumers, אפשרות 1: KCL</strong> (Kinesis Client Library ב-Java; שפות אחרות דרך ה-MultiLangDaemon). הוא מחלק shards ל-workers דרך <strong>leases</strong> שנשמרים ב<strong>טבלת DynamoDB</strong> שנקראת על שם האפליקציה, ושומר שם <strong>checkpoint</strong> של ה-sequence number האחרון שעובד. Worker מת, worker אחר לוקח את ה-lease וממשיך מה-checkpoint. KCL 3.x מוסיף טבלאות ל-metrics של ה-workers ול-state של ה-coordinator, ומאזן leases לפי ה-CPU של ה-workers. עושים checkpoint <em>אחרי</em> העיבוד (at-least-once), וזוכרים: לשנות את שם האפליקציה זה טבלת leases חדשה והתחלה מהמיקום הלא נכון.</p>
@@ -817,9 +817,9 @@ $ aws kinesis describe-stream-summary --stream-name clicks \
   }
 }</pre>
 <p><strong>Firehose ל-S3 כ-Parquet</strong>, עם חלוקה לפי תאריך ו-buffering hints (buffers גדולים יותר = פחות קבצים וגדולים יותר = שאילתות זולות יותר):</p>
-<pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \
-    --delivery-stream-type KinesisStreamAsSource \
-    --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \
+<pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \\
+    --delivery-stream-type KinesisStreamAsSource \\
+    --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \\
     --extended-s3-destination-configuration file://s3-dest.json
 # s3-dest.json (excerpt)
 "BufferingHints": { "SizeInMBs": 128, "IntervalInSeconds": 300 },

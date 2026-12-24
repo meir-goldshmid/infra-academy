@@ -474,9 +474,9 @@ INFRA.lessons.push({
 <li><strong>Persistent sessions</strong> (clean session = false): the broker queues QoS 1/2 messages for an offline device.</li>
 <li><strong>MQTT 5</strong> (OASIS, 2019): session &amp; message expiry, reason codes, user properties, shared subscriptions (<code>$share/group/topic</code> for load-balanced backends), topic aliases (save bytes on long topics), request/response.</li>
 </ul>
-<pre>mosquitto_pub -h broker.example.com -p 8883 \
-  --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \
-  -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \
+<pre>mosquitto_pub -h broker.example.com -p 8883 \\
+  --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \\
+  -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \\
   -m '{"ts":1763200000,"temp_c":21.4,"fw":"4.1.3","hw":"rev-B"}'</pre>
 <p><strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684): REST-like GET/PUT/POST for battery devices that can't afford TCP+TLS, with confirmable messages and <em>observe</em> for subscriptions. <strong>LwM2M</strong> (OMA SpecWorks) is device <em>management</em> on top of CoAP: a standard object model (Object 3 = Device, Object 5 = Firmware Update), popular with cellular NB-IoT/LTE-M.</p>
 <table>
@@ -497,9 +497,9 @@ INFRA.lessons.push({
 <li><strong>Persistent sessions</strong> (clean session = false): ה-broker שומר בתור הודעות QoS 1/2 למכשיר שהוא offline.</li>
 <li><strong>MQTT 5</strong> (OASIS, 2019): תפוגה ל-session ולהודעות, reason codes, user properties, shared subscriptions (<code>$share/group/topic</code> ל-backends עם איזון עומסים), topic aliases (חוסכים bytes על topics ארוכים), request/response.</li>
 </ul>
-<pre>mosquitto_pub -h broker.example.com -p 8883 \
-  --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \
-  -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \
+<pre>mosquitto_pub -h broker.example.com -p 8883 \\
+  --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \\
+  -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \\
   -m '{"ts":1763200000,"temp_c":21.4,"fw":"4.1.3","hw":"rev-B"}'</pre>
 <p><strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684): GET/PUT/POST בסגנון REST למכשירים על סוללה שלא יכולים להרשות לעצמם TCP+TLS, עם הודעות confirmable ו-<em>observe</em> במקום subscriptions. <strong>LwM2M</strong> (OMA SpecWorks) הוא <em>ניהול</em> מכשירים מעל CoAP: מודל אובייקטים סטנדרטי (Object 3 = Device, Object 5 = Firmware Update), פופולרי ב-NB-IoT/LTE-M סלולרי.</p>
 <table>

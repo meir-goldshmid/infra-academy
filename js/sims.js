@@ -292,7 +292,7 @@
         $("#log").innerHTML = log.slice(-5).join("<br>");
         const n = +$("#deps").value, a = +$("#depA").value / 100;
         const comp = Math.pow(a, n) * 100;
-        $("#comp").innerHTML = `<p>${a * 100}%<sup>${n}</sup> = <b>${fmt(comp, 3)}%</b> → ${dur((1 - comp / 100) * 30 * 1440)} ${t("downtime / month", "downtime לחודש")}. ${comp < slo ? `<span style="color:var(--bad)">${t("Below your SLO! Your SLO can't be higher than your dependencies allow.", "מתחת ל-SLO שלך! ה-SLO שלך לא יכול להיות גבוה ממה שהתלויות מאפשרות.")}</span>` : ""}</p>`;
+        $("#comp").innerHTML = `<p><bdi dir="ltr">${a * 100}%<sup>${n}</sup> = <b>${fmt(comp, 3)}%</b></bdi> ${t("→", "←")} ${dur((1 - comp / 100) * 30 * 1440)} ${t("downtime / month", "downtime לחודש")}. ${comp < slo ? `<span style="color:var(--bad)">${t("Below your SLO! Your SLO can't be higher than your dependencies allow.", "מתחת ל-SLO שלך! ה-SLO שלך לא יכול להיות גבוה ממה שהתלויות מאפשרות.")}</span>` : ""}</p>`;
         $("#nines").innerHTML = `<table><tr><th>SLO</th><th>${t("per year", "לשנה")}</th><th>${t("per month", "לחודש")}</th><th>${t("per week", "לשבוע")}</th><th>${t("per day", "ליום")}</th></tr>` +
           [99, 99.5, 99.9, 99.95, 99.99, 99.999].map(s => `<tr${s === slo ? ' style="background:var(--surface-2);font-weight:700"' : ""}><td>${s}%</td>${[365, 30, 7, 1].map(d => `<td>${dur((1 - s / 100) * d * 1440)}</td>`).join("")}</tr>`).join("") + `</table>`;
         let msg;

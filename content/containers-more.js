@@ -299,11 +299,11 @@ INFRA.lessons.push({
 <tr><td><strong>Harbor</strong></td><td>Self-hosted, CNCF graduated: projects, RBAC, proxy-cache projects, replication, built-in Trivy, signing</td><td>You operate it — storage, HA, Postgres, Redis, upgrades</td></tr>
 <tr><td><strong>GHCR</strong></td><td>Next to the code; CI pushes with <code>GITHUB_TOKEN</code></td><td>Not region-local to your clusters; mind egress and availability coupling to GitHub</td></tr></table>
 <p><strong>Prefer node identity over pull secrets.</strong> On EKS the node IAM role gets <code>AmazonEC2ContainerRegistryReadOnly</code> (or the narrower pull-only policy) and the kubelet's ECR credential provider fetches tokens automatically (ECR tokens last 12 h). On GKE the node service account needs <code>roles/artifactregistry.reader</code>; on AKS the kubelet managed identity gets <code>AcrPull</code>. Use <code>imagePullSecrets</code> only for third-party registries:</p>
-<pre>kubectl create secret docker-registry vendor-pull \
-  --docker-server=registry.vendor.io --docker-username='robot$ci' \
+<pre>kubectl create secret docker-registry vendor-pull \\
+  --docker-server=registry.vendor.io --docker-username='robot$ci' \\
   --docker-password="$TOKEN" -n payments
 # then: spec.imagePullSecrets: [{ name: vendor-pull }]  — or attach it to the ServiceAccount
-kubectl patch serviceaccount default -n payments \
+kubectl patch serviceaccount default -n payments \\
   -p '{"imagePullSecrets":[{"name":"vendor-pull"}]}'</pre>
 <blockquote>⚠️ Production tip: pull secrets are namespaced. The #1 "unauthorized" in a new namespace is a secret that exists only in the old one.</blockquote>`,
         he: `<table><tr><th>Registry</th><th>חזק ב-</th><th>שים לב</th></tr>
@@ -313,11 +313,11 @@ kubectl patch serviceaccount default -n payments \
 <tr><td><strong>Harbor</strong></td><td>Self-hosted, CNCF graduated: פרויקטים, RBAC, פרויקטים של proxy cache, רפליקציה, Trivy מובנה, חתימות</td><td>אתה מתפעל אותו — storage, HA, Postgres, Redis, שדרוגים</td></tr>
 <tr><td><strong>GHCR</strong></td><td>ליד הקוד; ה-CI עושה push עם <code>GITHUB_TOKEN</code></td><td>לא נמצא באותו region כמו ה-clusters; שים לב ל-egress ולתלות בזמינות של GitHub</td></tr></table>
 <p><strong>עדיף זהות של node על פני pull secrets.</strong> ב-EKS ה-IAM role של ה-node מקבל <code>AmazonEC2ContainerRegistryReadOnly</code> (או את ה-policy המצומצם יותר שמאפשר רק pull), וה-credential provider של ECR ב-kubelet מביא tokens אוטומטית (token של ECR תקף ל-12 שעות). ב-GKE ה-service account של ה-node צריך <code>roles/artifactregistry.reader</code>; ב-AKS ה-managed identity של ה-kubelet מקבל <code>AcrPull</code>. משתמשים ב-<code>imagePullSecrets</code> רק ל-registries של צד שלישי:</p>
-<pre>kubectl create secret docker-registry vendor-pull \
-  --docker-server=registry.vendor.io --docker-username='robot$ci' \
+<pre>kubectl create secret docker-registry vendor-pull \\
+  --docker-server=registry.vendor.io --docker-username='robot$ci' \\
   --docker-password="$TOKEN" -n payments
 # then: spec.imagePullSecrets: [{ name: vendor-pull }]  — or attach it to the ServiceAccount
-kubectl patch serviceaccount default -n payments \
+kubectl patch serviceaccount default -n payments \\
   -p '{"imagePullSecrets":[{"name":"vendor-pull"}]}'</pre>
 <blockquote>⚠️ טיפ לפרודקשן: pull secrets שייכים ל-namespace. ה-"unauthorized" הכי נפוץ ב-namespace חדש הוא secret שקיים רק בישן.</blockquote>`
       }
@@ -353,9 +353,9 @@ kubectl patch serviceaccount default -n payments \
 toomanyrequests: You have reached your unauthenticated pull rate limit.</pre>
 <p>Fix it structurally with a <strong>pull-through cache</strong>: your registry fetches from upstream once and serves everyone after.</p>
 <pre># ECR pull-through cache rule (Docker Hub upstream needs a Secrets Manager credential)
-aws ecr create-pull-through-cache-rule \
-  --ecr-repository-prefix docker-hub \
-  --upstream-registry-url registry-1.docker.io \
+aws ecr create-pull-through-cache-rule \\
+  --ecr-repository-prefix docker-hub \\
+  --upstream-registry-url registry-1.docker.io \\
   --credential-arn arn:aws:secretsmanager:eu-west-1:123456789012:secret:ecr-pullthroughcache/dockerhub
 # then use: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/docker-hub/fluent/fluent-bit:3.1</pre>
 <p>Or make it transparent at the node level with a containerd <strong>mirror</strong>, so manifests that say <code>docker.io/...</code> still work:</p>
@@ -371,9 +371,9 @@ server = "https://registry-1.docker.io"
 toomanyrequests: You have reached your unauthenticated pull rate limit.</pre>
 <p>מתקנים את זה מבנית עם <strong>pull-through cache</strong>: ה-registry שלך מושך מה-upstream פעם אחת ומגיש לכולם אחר כך.</p>
 <pre># ECR pull-through cache rule (Docker Hub upstream needs a Secrets Manager credential)
-aws ecr create-pull-through-cache-rule \
-  --ecr-repository-prefix docker-hub \
-  --upstream-registry-url registry-1.docker.io \
+aws ecr create-pull-through-cache-rule \\
+  --ecr-repository-prefix docker-hub \\
+  --upstream-registry-url registry-1.docker.io \\
   --credential-arn arn:aws:secretsmanager:eu-west-1:123456789012:secret:ecr-pullthroughcache/dockerhub
 # then use: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/docker-hub/fluent/fluent-bit:3.1</pre>
 <p>או שהופכים את זה לשקוף ברמת ה-node עם <strong>mirror</strong> של containerd, כך ש-manifests שכתוב בהם <code>docker.io/...</code> עדיין עובדים:</p>
@@ -555,15 +555,15 @@ FROM python:3.12-slim AS build
 WORKDIR /app
 COPY requirements.txt .
 # pip's download cache persists across builds on this builder, but is NOT in the image
-RUN --mount=type=cache,target=/root/.cache/pip \
+RUN --mount=type=cache,target=/root/.cache/pip \\
     pip install --prefix=/install -r requirements.txt
 
 FROM node:22-slim AS web
 WORKDIR /web
 COPY package.json package-lock.json ./
 # private registry token available only during this RUN; never written to a layer
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    --mount=type=cache,target=/root/.npm \
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \\
+    --mount=type=cache,target=/root/.npm \\
     npm ci
 COPY . .
 RUN npm run build</pre>
@@ -576,15 +576,15 @@ FROM python:3.12-slim AS build
 WORKDIR /app
 COPY requirements.txt .
 # pip's download cache persists across builds on this builder, but is NOT in the image
-RUN --mount=type=cache,target=/root/.cache/pip \
+RUN --mount=type=cache,target=/root/.cache/pip \\
     pip install --prefix=/install -r requirements.txt
 
 FROM node:22-slim AS web
 WORKDIR /web
 COPY package.json package-lock.json ./
 # private registry token available only during this RUN; never written to a layer
-RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    --mount=type=cache,target=/root/.npm \
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \\
+    --mount=type=cache,target=/root/.npm \\
     npm ci
 COPY . .
 RUN npm run build</pre>
@@ -598,9 +598,9 @@ RUN npm run build</pre>
       body: {
         en: `<p>On a hosted CI runner every job starts with an empty Docker cache, so the "order your layers" trick from <em>docker-images</em> buys nothing — unless you export the cache. BuildKit can push it to a registry and pull it back next run:</p>
 <pre>docker buildx create --use --name ci --driver docker-container
-docker buildx build \
-  --cache-from type=registry,ref=$REG/api:buildcache \
-  --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \
+docker buildx build \\
+  --cache-from type=registry,ref=$REG/api:buildcache \\
+  --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \\
   -t $REG/api:$GIT_SHA --push .
 # GitHub Actions alternative: --cache-from type=gha --cache-to type=gha,mode=max</pre>
 <p><code>mode=min</code> (default) exports only layers of the final image; <code>mode=max</code> also exports intermediate stages (the expensive <code>build</code> stage of a multi-stage file) — usually what you want. Note that cache <em>mounts</em> (<code>--mount=type=cache</code>) are <strong>not</strong> exported this way; on ephemeral runners, layer cache does the heavy lifting.</p>
@@ -612,9 +612,9 @@ docker buildx build \
 <blockquote>💡 Real world: a single <code>COPY . .</code> before <code>npm ci</code>, or a <code>.git</code> directory missing from <code>.dockerignore</code>, invalidates everything below it on every commit. <code>docker buildx build --progress=plain</code> shows <code>CACHED</code> per step — read it.</blockquote>`,
         he: `<p>ב-CI runner מנוהל כל ג'וב מתחיל עם cache ריק של Docker, אז הטריק של "תסדר את השכבות" מ-<em>docker-images</em> לא נותן כלום — אלא אם מייצאים את ה-cache. BuildKit יודע לדחוף אותו ל-registry ולמשוך אותו בחזרה בריצה הבאה:</p>
 <pre>docker buildx create --use --name ci --driver docker-container
-docker buildx build \
-  --cache-from type=registry,ref=$REG/api:buildcache \
-  --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \
+docker buildx build \\
+  --cache-from type=registry,ref=$REG/api:buildcache \\
+  --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \\
   -t $REG/api:$GIT_SHA --push .
 # GitHub Actions alternative: --cache-from type=gha --cache-to type=gha,mode=max</pre>
 <p><code>mode=min</code> (ברירת מחדל) מייצא רק שכבות של ה-image הסופי; <code>mode=max</code> מייצא גם stages ביניים (ה-stage היקר של ה-build בקובץ multi-stage) — בדרך כלל זה מה שאתה רוצה. שים לב ש-cache <em>mounts</em> (<code>--mount=type=cache</code>) <strong>לא</strong> מיוצאים ככה; ב-runners זמניים, ה-cache של השכבות עושה את העבודה הכבדה.</p>
@@ -637,7 +637,7 @@ docker buildx build --platform linux/amd64,linux/arm64 -t $REG/api:$GIT_SHA --pu
 <ul><li><strong>Cross-compile</strong> in a native stage: <code>FROM --platform=$BUILDPLATFORM golang:1.23 AS build</code> + <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code> — the compiler runs native, only the output is arm64.</li>
 <li><strong>Native runners per arch</strong>, then stitch: GitHub offers hosted ARM Linux runners (<code>ubuntu-24.04-arm</code>), or attach remote buildx nodes (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
 <pre># job matrix: build amd64 on x86 runner, arm64 on ARM runner, push by digest, then:
-docker buildx imagetools create -t $REG/api:$GIT_SHA \
+docker buildx imagetools create -t $REG/api:$GIT_SHA \\
   $REG/api@sha256:aaa...(amd64)  $REG/api@sha256:bbb...(arm64)</pre>
 <blockquote>⚠️ Production tip: verify the index before shipping: <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> must list both platforms, or arm64 nodes fail with <code>no match for platform in manifest</code> (or worse, <code>exec format error</code> for a single-arch image mislabeled).</blockquote>`,
         he: `<p>nodes של ARM (Graviton, Ampere, Axion) לרוב זולים בערך ב-20% לביצועים דומים, אז אתה רוצה images גם ל-<code>linux/amd64</code> וגם ל-<code>linux/arm64</code> מאחורי tag אחד (image index של OCI).</p>
@@ -648,7 +648,7 @@ docker buildx build --platform linux/amd64,linux/arm64 -t $REG/api:$GIT_SHA --pu
 <ul><li><strong>Cross-compile</strong> ב-stage שרץ native: <code>FROM --platform=$BUILDPLATFORM golang:1.23 AS build</code> + <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code> — הקומפיילר רץ native, ורק התוצר הוא arm64.</li>
 <li><strong>Runners native לכל ארכיטקטורה</strong>, ואז מחברים: ל-GitHub יש runners מנוהלים של Linux על ARM (<code>ubuntu-24.04-arm</code>), או שמחברים nodes מרוחקים ל-buildx (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
 <pre># job matrix: build amd64 on x86 runner, arm64 on ARM runner, push by digest, then:
-docker buildx imagetools create -t $REG/api:$GIT_SHA \
+docker buildx imagetools create -t $REG/api:$GIT_SHA \\
   $REG/api@sha256:aaa...(amd64)  $REG/api@sha256:bbb...(arm64)</pre>
 <blockquote>⚠️ טיפ לפרודקשן: תאמת את ה-index לפני שמשחררים: <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> חייב להראות את שתי הפלטפורמות, אחרת nodes של arm64 נכשלים עם <code>no match for platform in manifest</code> (או גרוע יותר, <code>exec format error</code> כש-image של ארכיטקטורה אחת מתויג לא נכון).</blockquote>`
       }
@@ -663,10 +663,10 @@ docker buildx imagetools create -t $REG/api:$GIT_SHA \
 <tr><td><strong>Kaniko</strong></td><td>Was the go-to for in-cluster builds without privileges. Google archived the upstream repo in 2025; a community/Chainguard-maintained fork continues. Fine to keep running, but evaluate BuildKit or Buildah for new pipelines.</td></tr>
 <tr><td><strong>Podman</strong></td><td>Daemonless, rootless-by-default Docker-compatible CLI (<code>alias docker=podman</code>); great on dev machines and VM-based CI runners.</td></tr></table>
 <pre># GitLab/any k8s runner: rootless BuildKit, daemonless, push with registry cache
-buildctl-daemonless.sh build \
-  --frontend dockerfile.v0 --local context=. --local dockerfile=. \
-  --output type=image,name=$REG/api:$GIT_SHA,push=true \
-  --export-cache type=registry,ref=$REG/api:buildcache,mode=max \
+buildctl-daemonless.sh build \\
+  --frontend dockerfile.v0 --local context=. --local dockerfile=. \\
+  --output type=image,name=$REG/api:$GIT_SHA,push=true \\
+  --export-cache type=registry,ref=$REG/api:buildcache,mode=max \\
   --import-cache type=registry,ref=$REG/api:buildcache</pre>
 <blockquote>💡 Real world: a common platform setup is one dedicated buildkitd pool (on its own nodes, with persistent cache volumes) shared by all pipelines over mTLS — fast warm caches and no privileged CI pods.</blockquote>`,
         he: `<p>Mount של <code>/var/run/docker.sock</code> לתוך pod של CI, או הרצת Docker-in-Docker עם <code>privileged: true</code>, נותן לכל pipeline הרשאות root על ה-node. ב-runners על Kubernetes (וב-nodes עם containerd אין socket בכלל), משתמשים ב-builder בלי daemon ובלי root:</p>
@@ -676,10 +676,10 @@ buildctl-daemonless.sh build \
 <tr><td><strong>Kaniko</strong></td><td>היה הבחירה הקלאסית ל-builds בתוך ה-cluster בלי הרשאות. Google העבירו את ה-repo המקורי לארכיון ב-2025; fork שמתוחזק ע"י הקהילה ו-Chainguard ממשיך. אפשר להמשיך להריץ, אבל ל-pipelines חדשים כדאי לבחון BuildKit או Buildah.</td></tr>
 <tr><td><strong>Podman</strong></td><td>CLI תואם Docker, בלי daemon ובלי root כברירת מחדל (<code>alias docker=podman</code>); מעולה על מחשבי פיתוח וב-CI runners שרצים על VMs.</td></tr></table>
 <pre># GitLab/any k8s runner: rootless BuildKit, daemonless, push with registry cache
-buildctl-daemonless.sh build \
-  --frontend dockerfile.v0 --local context=. --local dockerfile=. \
-  --output type=image,name=$REG/api:$GIT_SHA,push=true \
-  --export-cache type=registry,ref=$REG/api:buildcache,mode=max \
+buildctl-daemonless.sh build \\
+  --frontend dockerfile.v0 --local context=. --local dockerfile=. \\
+  --output type=image,name=$REG/api:$GIT_SHA,push=true \\
+  --export-cache type=registry,ref=$REG/api:buildcache,mode=max \\
   --import-cache type=registry,ref=$REG/api:buildcache</pre>
 <blockquote>💡 מהשטח: setup נפוץ בפלטפורמות הוא pool ייעודי של buildkitd (על nodes משלו, עם volumes קבועים ל-cache) שכל ה-pipelines חולקים דרך mTLS — cache חם ומהיר ובלי pods של CI עם privileged.</blockquote>`
       }

@@ -238,8 +238,8 @@ unsafe_shutdowns                    : 9</pre>
 </table>
 <p>The catch with local NVMe: it is <strong>ephemeral</strong>. Stop the instance, lose the host, or get a spot interruption — the data is gone. Use it for caches, scratch space, Kafka/Cassandra/Elasticsearch replicas that rebuild from peers, or temp tables — never as the only copy. Also remember the <strong>instance</strong> has its own EBS bandwidth limit: a small instance can't drive a 64,000-IOPS volume.</p>
 <p><strong>Benchmark before you believe a datasheet.</strong> fio is the standard tool. Always use <code>--direct=1</code> (skip the page cache, or you benchmark RAM) and a file bigger than any cache:</p>
-<pre>$ sudo fio --name=randread --filename=/data/fio.test --size=20G \
-    --rw=randread --bs=4k --ioengine=libaio --direct=1 \
+<pre>$ sudo fio --name=randread --filename=/data/fio.test --size=20G \\
+    --rw=randread --bs=4k --ioengine=libaio --direct=1 \\
     --iodepth=32 --numjobs=4 --runtime=60 --time_based --group_reporting
 
 randread: (groupid=0, jobs=4): err= 0: pid=4121
@@ -266,8 +266,8 @@ randread: (groupid=0, jobs=4): err= 0: pid=4121
 </table>
 <p>הקאץ' של NVMe מקומי: הוא <strong>ephemeral</strong>. עוצרים את ה-instance, ה-host מת, או מקבלים spot interruption — המידע נעלם. משתמשים בו ל-cache, ל-scratch, ל-replicas של Kafka/Cassandra/Elasticsearch שנבנים מחדש מה-peers, או לטבלאות זמניות — אף פעם לא כעותק היחיד. ותזכור שגם ל-<strong>instance</strong> יש מגבלת EBS bandwidth משלו: instance קטן לא יצליח להזיז volume של 64,000 IOPS.</p>
 <p><strong>תעשה benchmark לפני שאתה מאמין ל-datasheet.</strong> fio הוא הכלי הסטנדרטי. תמיד <code>--direct=1</code> (לעקוף את ה-page cache, אחרת אתה מודד RAM) וקובץ גדול מכל cache:</p>
-<pre>$ sudo fio --name=randread --filename=/data/fio.test --size=20G \
-    --rw=randread --bs=4k --ioengine=libaio --direct=1 \
+<pre>$ sudo fio --name=randread --filename=/data/fio.test --size=20G \\
+    --rw=randread --bs=4k --ioengine=libaio --direct=1 \\
     --iodepth=32 --numjobs=4 --runtime=60 --time_based --group_reporting
 
 randread: (groupid=0, jobs=4): err= 0: pid=4121
@@ -289,7 +289,7 @@ SSD write path:   host LBA 42 --FTL map--> new page P(9,17)   old page P(3,5) = 
                   block 3 mostly stale --GC--> copy valid pages out --> erase block 3   (WAF = NAND bytes / host bytes)
 
 Interfaces:       SATA/AHCI : CPU ---> [ 1 queue x 32 ] ---> disk           ~550 MB/s
-                  NVMe      : core0 -> [SQ/CQ] \
+                  NVMe      : core0 -> [SQ/CQ] \\
                               core1 -> [SQ/CQ]  >-- PCIe x4 --> SSD          Gen4 ~7 GB/s, up to 64K queues x 64K
                               coreN -> [SQ/CQ] /
 
@@ -515,14 +515,14 @@ $ sudo ntfsfix -d /dev/sdc2                           # clears dirty flag; real 
 </table>
 <p>With NFS AUTH_SYS, the server believes whatever UID the client claims. Root on any client that can reach the export = can read anyone's files (except root itself, which <code>root_squash</code> maps to <code>nobody</code>). So restrict exports to specific subnets and use Kerberos where it matters. <strong>SMB1</strong> must be dead everywhere — EternalBlue/WannaCry (2017) spread through it.</p>
 <pre># NFS (EFS-style options)
-$ sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport \
+$ sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport \\
     fs-0abc123.efs.eu-west-1.amazonaws.com:/ /mnt/efs
 # SMB share from Linux
 $ cat /root/.smbcred
 username=svc-backup
 password=********
 domain=CORP
-$ sudo mount -t cifs //fs01.corp.local/finance /mnt/finance \
+$ sudo mount -t cifs //fs01.corp.local/finance /mnt/finance \\
     -o credentials=/root/.smbcred,vers=3.1.1,seal,uid=1000,gid=1000,file_mode=0640,dir_mode=0750
 # /etc/fstab — _netdev waits for network, nofail keeps boot alive
 //fs01.corp.local/finance  /mnt/finance  cifs  credentials=/root/.smbcred,vers=3.1.1,_netdev,nofail  0 0</pre>
@@ -546,14 +546,14 @@ $ sudo mount -t cifs //fs01.corp.local/finance /mnt/finance \
 </table>
 <p>עם AUTH_SYS ב-NFS, השרת מאמין לכל UID שהלקוח טוען. root על כל לקוח שמגיע ל-export = יכול לקרוא קבצים של כולם (חוץ מ-root עצמו, ש-<code>root_squash</code> ממפה ל-<code>nobody</code>). לכן מגבילים exports ל-subnets ספציפיים ומשתמשים ב-Kerberos איפה שזה חשוב. <strong>SMB1</strong> חייב להיות מת בכל מקום — EternalBlue/WannaCry (2017) התפשטו דרכו.</p>
 <pre># NFS (EFS-style options)
-$ sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport \
+$ sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport \\
     fs-0abc123.efs.eu-west-1.amazonaws.com:/ /mnt/efs
 # SMB share from Linux
 $ cat /root/.smbcred
 username=svc-backup
 password=********
 domain=CORP
-$ sudo mount -t cifs //fs01.corp.local/finance /mnt/finance \
+$ sudo mount -t cifs //fs01.corp.local/finance /mnt/finance \\
     -o credentials=/root/.smbcred,vers=3.1.1,seal,uid=1000,gid=1000,file_mode=0640,dir_mode=0750
 # /etc/fstab — _netdev waits for network, nofail keeps boot alive
 //fs01.corp.local/finance  /mnt/finance  cifs  credentials=/root/.smbcred,vers=3.1.1,_netdev,nofail  0 0</pre>
@@ -842,7 +842,7 @@ RAID 6 degraded by one disk: a URE is just another missing block — Q parity re
 <tr><td>Visibility</td><td>Vendor CLI (storcli, ssacli, perccli)</td><td>/proc/mdstat, mdadm</td><td>zpool status</td></tr>
 </table>
 <p><strong>Hot spare:</strong> an idle disk in the chassis that the array grabs automatically when a member fails, so the rebuild starts at 03:00 instead of when someone drives to the data center. A <em>global</em> spare serves any array. ZFS's <strong>dRAID</strong> goes further: spare capacity is distributed across all disks, so a rebuild writes to all of them in parallel and finishes in a fraction of the time.</p>
-<pre>$ sudo mdadm --create /dev/md0 --level=6 --raid-devices=6 --spare-devices=1 \
+<pre>$ sudo mdadm --create /dev/md0 --level=6 --raid-devices=6 --spare-devices=1 \\
        --bitmap=internal /dev/sd[b-h]
 $ cat /proc/mdstat                      # a member died, the spare took over:
 md0 : active raid6 sdh[6] sdg[5] sdf[4] sde[3](F) sdd[2] sdc[1] sdb[0]
@@ -896,7 +896,7 @@ $ sudo zpool scrub tank</pre>
 <tr><td>נראות</td><td>CLI של היצרן (storcli, ssacli, perccli)</td><td>/proc/mdstat, mdadm</td><td>zpool status</td></tr>
 </table>
 <p><strong>Hot spare:</strong> דיסק רדום במארז שהמערך תופס אוטומטית כשחבר נכשל, כך שה-rebuild מתחיל ב-03:00 ולא כשמישהו מגיע ל-data center. Spare <em>גלובלי</em> משרת כל מערך. ה-<strong>dRAID</strong> של ZFS הולך רחוק יותר: נפח ה-spare מפוזר על כל הדיסקים, אז rebuild כותב לכולם במקביל ומסתיים בחלק קטן מהזמן.</p>
-<pre>$ sudo mdadm --create /dev/md0 --level=6 --raid-devices=6 --spare-devices=1 \
+<pre>$ sudo mdadm --create /dev/md0 --level=6 --raid-devices=6 --spare-devices=1 \\
        --bitmap=internal /dev/sd[b-h]
 $ cat /proc/mdstat                      # a member died, the spare took over:
 md0 : active raid6 sdh[6] sdg[5] sdf[4] sde[3](F) sdd[2] sdc[1] sdb[0]
@@ -1111,7 +1111,7 @@ INFRA.lessons.push({
 </table>
 <p>Multipart = <code>CreateMultipartUpload</code> → upload parts in parallel (retry just the failed part) → <code>CompleteMultipartUpload</code> with the list of part ETags. The math matters: at 8 MiB per part, 10,000 parts caps you at ~78 GiB, so a 100 GiB file would need 12,800 parts — the CLI and SDKs bump the part size automatically, your hand-rolled uploader may not. To hit 5 TB you need parts ≥ ~525 MiB.</p>
 <p>An upload that is started but never completed or aborted keeps its parts — <strong>invisible in <code>aws s3 ls</code> but billed</strong>. Every bucket should have the <code>AbortIncompleteMultipartUpload</code> lifecycle rule (see cloud-storage-lifecycle). Find them:</p>
-<pre>$ aws s3api list-multipart-uploads --bucket acme-media \
+<pre>$ aws s3api list-multipart-uploads --bucket acme-media \\
     --query 'Uploads[].{Key:Key,Started:Initiated,Id:UploadId}' --output table
 $ aws s3api abort-multipart-upload --bucket acme-media --key raw/big.mov --upload-id 2~fYk...</pre>
 <p><strong>Presigned URLs</strong> let a client without AWS credentials GET or PUT one specific object for a limited time. Your backend signs (SigV4) with its own credentials; no network call to AWS is needed to sign:</p>
@@ -1135,7 +1135,7 @@ url = s3.generate_presigned_url("put_object",
 </table>
 <p>Multipart = <code>CreateMultipartUpload</code> ← מעלים חלקים במקביל (ובכשל מנסים שוב רק את החלק שנכשל) ← <code>CompleteMultipartUpload</code> עם רשימת ה-ETags של החלקים. החשבון חשוב: ב-8 MiB לחלק, 10,000 חלקים מגבילים אותך ל-~78 GiB, אז קובץ של 100 GiB היה צריך 12,800 חלקים — ה-CLI וה-SDKs מגדילים את גודל החלק אוטומטית, ה-uploader שכתבת לבד אולי לא. כדי להגיע ל-5 TB צריך חלקים של ~525 MiB לפחות.</p>
 <p>העלאה שהתחילה ואף פעם לא הושלמה או בוטלה שומרת את החלקים שלה — <strong>לא נראית ב-<code>aws s3 ls</code> אבל מחויבת</strong>. לכל bucket צריך להיות lifecycle rule של <code>AbortIncompleteMultipartUpload</code> (ראה cloud-storage-lifecycle). למצוא אותן:</p>
-<pre>$ aws s3api list-multipart-uploads --bucket acme-media \
+<pre>$ aws s3api list-multipart-uploads --bucket acme-media \\
     --query 'Uploads[].{Key:Key,Started:Initiated,Id:UploadId}' --output table
 $ aws s3api abort-multipart-upload --bucket acme-media --key raw/big.mov --upload-id 2~fYk...</pre>
 <p><strong>Presigned URLs</strong> נותנים ללקוח בלי credentials של AWS לעשות GET או PUT לאובייקט ספציפי אחד לזמן מוגבל. ה-backend שלך חותם (SigV4) עם ה-credentials שלו; לא צריך שום קריאת רשת ל-AWS כדי לחתום:</p>
@@ -1182,7 +1182,7 @@ url = s3.generate_presigned_url("put_object",
       "Action": "s3:GetObject", "Resource": "arn:aws:s3:::acme-data/reports/*" }
   ]
 }</pre>
-<pre>$ aws s3control put-public-access-block --account-id 111122223333 \
+<pre>$ aws s3control put-public-access-block --account-id 111122223333 \\
     --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 $ aws s3api get-bucket-policy-status --bucket acme-data
 { "PolicyStatus": { "IsPublic": false } }</pre>
@@ -1214,7 +1214,7 @@ $ aws s3api get-bucket-policy-status --bucket acme-data
       "Action": "s3:GetObject", "Resource": "arn:aws:s3:::acme-data/reports/*" }
   ]
 }</pre>
-<pre>$ aws s3control put-public-access-block --account-id 111122223333 \
+<pre>$ aws s3control put-public-access-block --account-id 111122223333 \\
     --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 $ aws s3api get-bucket-policy-status --bucket acme-data
 { "PolicyStatus": { "IsPublic": false } }</pre>
@@ -1270,7 +1270,7 @@ $ aws s3 cp report.parquet s3://acme-data/reports/ --sse aws:kms</pre>
 <tr><td>Extras</td><td>Simple, cheapest</td><td>Archive &amp; replay, schema registry</td></tr>
 </table>
 <p>Both are <strong>at-least-once</strong> and <strong>unordered</strong>: a consumer can see the same <code>ObjectCreated</code> twice or a DELETE before the PUT it follows. Use the object's <code>sequencer</code> field or version ID to discard stale events, and make processing idempotent.</p>
-<pre>$ aws s3api put-bucket-notification-configuration --bucket acme-uploads \
+<pre>$ aws s3api put-bucket-notification-configuration --bucket acme-uploads \\
     --notification-configuration '{"EventBridgeConfiguration": {}}'
 # EventBridge rule pattern:
 { "source": ["aws.s3"], "detail-type": ["Object Created"],
@@ -1293,7 +1293,7 @@ $ aws s3 cp report.parquet s3://acme-data/reports/ --sse aws:kms</pre>
 <tr><td>תוספות</td><td>פשוט, הכי זול</td><td>Archive ו-replay, schema registry</td></tr>
 </table>
 <p>שניהם <strong>at-least-once</strong> ו-<strong>בלי סדר מובטח</strong>: צרכן יכול לראות את אותו <code>ObjectCreated</code> פעמיים, או DELETE לפני ה-PUT שהוא בא אחריו. תשתמש בשדה <code>sequencer</code> של האובייקט או ב-version ID כדי לזרוק events ישנים, ותעשה את העיבוד idempotent.</p>
-<pre>$ aws s3api put-bucket-notification-configuration --bucket acme-uploads \
+<pre>$ aws s3api put-bucket-notification-configuration --bucket acme-uploads \\
     --notification-configuration '{"EventBridgeConfiguration": {}}'
 # EventBridge rule pattern:
 { "source": ["aws.s3"], "detail-type": ["Object Created"],
@@ -1333,7 +1333,7 @@ $ aws s3 cp report.parquet s3://acme-data/reports/ --sse aws:kms</pre>
 $ aws s3 ls s3://acme-logs/app/2026/11/ --recursive --summarize --human-readable | tail -2
 Total Objects: 184213
    Total Size: 412.7 GiB
-$ aws s3api list-object-versions --bucket acme-data --prefix reports/q3.csv \
+$ aws s3api list-object-versions --bucket acme-data --prefix reports/q3.csv \\
     --query '{V:Versions[].[VersionId,IsLatest,LastModified],D:DeleteMarkers[].[VersionId,IsLatest]}'
 $ aws s3api get-object --bucket acme-data --key reports/q3.csv --version-id 3HL4kq... q3-restored.csv</pre>`,
 `<table>
@@ -1357,7 +1357,7 @@ $ aws s3api get-object --bucket acme-data --key reports/q3.csv --version-id 3HL4
 $ aws s3 ls s3://acme-logs/app/2026/11/ --recursive --summarize --human-readable | tail -2
 Total Objects: 184213
    Total Size: 412.7 GiB
-$ aws s3api list-object-versions --bucket acme-data --prefix reports/q3.csv \
+$ aws s3api list-object-versions --bucket acme-data --prefix reports/q3.csv \\
     --query '{V:Versions[].[VersionId,IsLatest,LastModified],D:DeleteMarkers[].[VersionId,IsLatest]}'
 $ aws s3api get-object --bucket acme-data --key reports/q3.csv --version-id 3HL4kq... q3-restored.csv</pre>`
       )

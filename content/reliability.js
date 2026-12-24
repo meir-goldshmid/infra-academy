@@ -10,11 +10,19 @@ INFRA.lessons.push({
   order: 1,
   icon: "🎯",
   level: 1,
-  minutes: 9,
+  minutes: 13,
   title: { en: "SLI vs SLO vs SLA", he: "SLI מול SLO מול SLA" },
   tldr: {
     en: "SLI is what you measure, SLO is the target you promise yourself, SLA is the contract you promise customers (with money attached) — and none of them should ever be 100%.",
     he: "SLI זה מה שמודדים, SLO זה היעד שאתה מבטיח לעצמך, SLA זה החוזה מול הלקוח (עם כסף על השולחן) — ואף אחד מהם לא אמור להיות 100%."
+  },
+  intro: {
+    en: `<p>A salesperson comes back from a meeting with good news: "I promised them 100% uptime. That's what we have anyway, right?" You look at last month's numbers. The service failed about 0.07% of its requests, and nobody complained. So what do you say?</p>
+<p>"No" is the correct answer, but it isn't enough. You need to say how reliable the service is today, how reliable you want it to be, and what you're ready to pay for when you miss.</p>
+<p>Those are three different numbers, and they have three names that people constantly mix up. After this lesson you'll be able to tell them apart, choose a measurement that reflects what users feel, translate "nines" into minutes, and explain in one minute why nobody should promise 100%.</p>`,
+    he: `<p>איש מכירות חוזר מפגישה עם חדשות טובות: "הבטחתי להם 100% uptime. ממילא זה מה שיש לנו, לא?" אתה מסתכל על המספרים של החודש שעבר. השירות הכשיל בערך 0.07% מהבקשות, ואף אחד לא התלונן. אז מה עונים לו?</p>
+<p>"לא" זו התשובה הנכונה, אבל היא לא מספיקה. צריך להגיד כמה השירות אמין היום, כמה אמין אתה רוצה שהוא יהיה, ועל מה אתה מוכן לשלם כשמפספסים.</p>
+<p>אלה שלושה מספרים שונים, ויש להם שלושה שמות שאנשים מבלבלים ביניהם כל הזמן. אחרי השיעור הזה תדע להבדיל ביניהם, לבחור מדידה שמשקפת את מה שהמשתמשים מרגישים, לתרגם nines לדקות, ולהסביר בדקה אחת למה אף אחד לא צריך להבטיח 100%.</p>`
   },
   analogy: {
     en: "A pizza place. The SLI is the stopwatch: 'what % of pizzas arrived within 30 minutes?'. The SLO is the kitchen's internal goal: '95% within 30 minutes'. The SLA is the flyer on your fridge: 'late by more than 45 minutes — the pizza is free'. Notice the kitchen aims stricter than the flyer, so they never actually hand out free pizza.",
@@ -22,96 +30,122 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The three letters, untangled", he: "שלוש האותיות, בלי בלבול" },
+      h: { en: "Three abbreviations, three different questions", he: "שלושה קיצורים, שלוש שאלות שונות" },
       body: {
-        en: `<p><strong>SLI (Service Level Indicator)</strong> — a measurement. A number from your monitoring, e.g. "99.93% of HTTP requests in the last 30 days returned non-5xx".</p>
-<p><strong>SLO (Service Level Objective)</strong> — a target for an SLI over a window: "99.9% of requests succeed, measured over a rolling 28 days". Internal, owned by engineering + product. Breaking it means "stop and fix reliability", not "pay money".</p>
-<p><strong>SLA (Service Level Agreement)</strong> — a legal contract with customers, with consequences (usually service credits). Written by lawyers and sales, ideally looser than your SLO.</p>
+        en: `<p>Each of the three answers a different question, so let's take them in order: what is, what we aim for, and what we owe.</p>
+<p><strong>SLI (Service Level Indicator)</strong> is a measurement. It's a number from your monitoring, such as "99.93% of HTTP requests in the last 30 days returned non-5xx". It is neither good nor bad. It's a fact.</p>
+<p><strong>SLO (Service Level Objective)</strong> is a target for an SLI over a window of time: "99.9% of requests succeed, measured over a rolling 28 days". It's internal, and engineering owns it together with product. Breaking it means "stop and fix reliability", not "pay money".</p>
+<p><strong>SLA (Service Level Agreement)</strong> is a legal contract with customers, and breaking it has consequences, usually service credits. Lawyers and sales write it, and ideally it's looser than your SLO.</p>
+<p>Side by side, the last column shows the difference best:</p>
 <table><tr><th></th><th>Who cares</th><th>Example</th><th>If missed</th></tr>
 <tr><td>SLI</td><td>Dashboards</td><td>99.93% success</td><td>Nothing — it's just a fact</td></tr>
 <tr><td>SLO</td><td>Eng + product</td><td>≥ 99.9% / 28d</td><td>Freeze features, fix reliability</td></tr>
-<tr><td>SLA</td><td>Customers + legal</td><td>≥ 99.5% / month</td><td>Refund / credits</td></tr></table>`,
-        he: `<p><strong>SLI (Service Level Indicator)</strong> — מדידה. מספר שיוצא מהמוניטורינג, למשל "99.93% מבקשות ה-HTTP ב-30 הימים האחרונים לא החזירו 5xx".</p>
-<p><strong>SLO (Service Level Objective)</strong> — יעד ל-SLI על פני חלון זמן: "99.9% מהבקשות מצליחות, על rolling window של 28 יום". פנימי, בבעלות ה-engineering וה-product. אם שוברים אותו, המשמעות היא "עוצרים ומתקנים אמינות", לא "משלמים כסף".</p>
-<p><strong>SLA (Service Level Agreement)</strong> — חוזה משפטי מול לקוחות, עם השלכות (בדרך כלל service credits). כותבים אותו משפטנים ואנשי sales, ועדיף שיהיה רך יותר מה-SLO.</p>
+<tr><td>SLA</td><td>Customers + legal</td><td>≥ 99.5% / month</td><td>Refund / credits</td></tr></table>
+<p>Look at the numbers in the example column: 99.93 is above 99.9, and 99.9 is above 99.5. That order is on purpose. When reality slips, you first break your own target and get time to react, long before you owe anyone money.</p>
+<p>Everything rests on the first number, though. If the SLI measures the wrong thing, the other two are decoration.</p>`,
+        he: `<p>כל אחד מהשלושה עונה על שאלה אחרת, אז ניקח אותם לפי הסדר: מה יש, למה שואפים, ומה חייבים.</p>
+<p><strong>SLI (Service Level Indicator)</strong> הוא מדידה. מספר שיוצא מהמוניטורינג, למשל "99.93% מבקשות ה-HTTP ב-30 הימים האחרונים לא החזירו 5xx". הוא לא טוב ולא רע. הוא עובדה.</p>
+<p><strong>SLO (Service Level Objective)</strong> הוא יעד ל-SLI על פני חלון זמן: "99.9% מהבקשות מצליחות, על rolling window של 28 יום". הוא פנימי, ובבעלות ההנדסה והמוצר ביחד. אם שוברים אותו, המשמעות היא "עוצרים ומתקנים אמינות", לא "משלמים כסף".</p>
+<p><strong>SLA (Service Level Agreement)</strong> הוא חוזה משפטי מול לקוחות, ולהפרה שלו יש השלכות, בדרך כלל service credits. כותבים אותו משפטנים ואנשי sales, ועדיף שיהיה רך יותר מה-SLO.</p>
+<p>זה לצד זה, העמודה האחרונה מראה את ההבדל הכי טוב:</p>
 <table><tr><th></th><th>למי אכפת</th><th>דוגמה</th><th>אם מפספסים</th></tr>
 <tr><td>SLI</td><td>דשבורדים</td><td>99.93% הצלחה</td><td>כלום — זו סתם עובדה</td></tr>
 <tr><td>SLO</td><td>הנדסה + מוצר</td><td>≥ 99.9% / 28 יום</td><td>מקפיאים פיצ'רים, מתקנים אמינות</td></tr>
-<tr><td>SLA</td><td>לקוחות + legal</td><td>≥ 99.5% / חודש</td><td>החזר כספי / קרדיטים</td></tr></table>`
+<tr><td>SLA</td><td>לקוחות + legal</td><td>≥ 99.5% / חודש</td><td>החזר כספי / קרדיטים</td></tr></table>
+<p>הסתכל על המספרים בעמודת הדוגמה: 99.93 גבוה מ-99.9, ו-99.9 גבוה מ-99.5. הסדר הזה מכוון. כשהמציאות מידרדרת, קודם נשבר היעד הפנימי ויש לך זמן להגיב, הרבה לפני שאתה חייב למישהו כסף.</p>
+<p>אבל הכל נשען על המספר הראשון. אם ה-SLI מודד את הדבר הלא נכון, שני האחרים הם קישוט.</p>`
       }
     },
     {
-      h: { en: "What makes a good SLI: the ratio of good events", he: "מה זה SLI טוב: יחס של אירועים טובים" },
+      h: { en: "What should you measure?", he: "מה כדאי למדוד?" },
       body: {
-        en: `<p>The best SLIs are expressed as <code>good events / valid events</code>, giving a number between 0 and 100%. This makes them comparable, easy to aggregate and directly convertible into an error budget.</p>
-<ul><li><strong>Availability:</strong> requests that didn't return 5xx / all requests.</li>
-<li><strong>Latency:</strong> requests served in &lt; 300 ms / all requests (a threshold, not an average!).</li>
-<li><strong>Freshness:</strong> reads returning data updated in the last 1 minute / all reads.</li>
-<li><strong>Correctness / durability:</strong> pipeline records processed correctly / all records.</li></ul>
-<p>Measure as close to the user as possible: the load balancer logs are better than the app's own metrics (a crashed app reports zero errors), and synthetic probes or real-user monitoring are even closer. Exclude what isn't your fault, like 4xx from bad client input.</p>
-<blockquote>💡 Real world: "CPU &lt; 80%" is not an SLI. Users don't care about your CPU; they care whether the checkout page loaded. Pick SLIs a user would complain about.</blockquote>`,
-        he: `<p>ה-SLIs הכי טובים מנוסחים כ-<code>good events / valid events</code>, מה שנותן מספר בין 0 ל-100%. ככה אפשר להשוות ביניהם, לאגרגט אותם בקלות ולהמיר אותם ישר ל-error budget.</p>
-<ul><li><strong>Availability:</strong> בקשות שלא החזירו 5xx / כל הבקשות.</li>
-<li><strong>Latency:</strong> בקשות שהוגשו תוך פחות מ-300ms / כל הבקשות (סף, לא ממוצע!).</li>
+        en: `<p>The best SLIs share one shape: <code>good events / valid events</code>. The result is a number between 0 and 100%. That makes SLIs easy to compare and to aggregate, and you can turn them directly into an error budget.</p>
+<p>The same shape fits very different questions. Decide what "good" means for your users:</p>
+<ul>
+<li><strong>Availability:</strong> requests that didn't return 5xx / all requests.</li>
+<li><strong>Latency:</strong> requests served in &lt; 300 ms / all requests. Note that it's a threshold, not an average.</li>
+<li><strong>Freshness:</strong> reads that returned data updated in the last 1 minute / all reads.</li>
+<li><strong>Correctness / durability:</strong> pipeline records processed correctly / all records.</li>
+</ul>
+<p><em>Where</em> you measure matters just as much. Get as close to the user as you can. The logs of the load balancer are better than the app's own metrics, because an app that crashed reports zero errors. Synthetic probes and real-user monitoring are closer still. And take out what isn't your fault, such as 4xx caused by bad input from the client.</p>
+<blockquote>💡 Real world: "CPU &lt; 80%" is not an SLI. Users don't care about your CPU. They care whether the checkout page loaded. Pick SLIs that a user would complain about.</blockquote>
+<p>Now you have a percentage. The next problem is that percentages near 100 all look the same.</p>`,
+        he: `<p>ל-SLIs הכי טובים יש צורה אחת משותפת: <code>good events / valid events</code>. התוצאה היא מספר בין 0 ל-100%. ככה קל להשוות בין SLIs ולאגרגט אותם, ואפשר להמיר אותם ישר ל-error budget.</p>
+<p>אותה צורה מתאימה לשאלות שונות מאוד. החלט מה זה "טוב" בשביל המשתמשים שלך:</p>
+<ul>
+<li><strong>Availability:</strong> בקשות שלא החזירו 5xx / כל הבקשות.</li>
+<li><strong>Latency:</strong> בקשות שהוגשו תוך פחות מ-300ms / כל הבקשות. שים לב שזה סף, לא ממוצע.</li>
 <li><strong>Freshness:</strong> קריאות שהחזירו דאטה שהתעדכן בדקה האחרונה / כל הקריאות.</li>
-<li><strong>Correctness / durability:</strong> רשומות שעובדו נכון ב-pipeline / כל הרשומות.</li></ul>
-<p>תמדוד הכי קרוב למשתמש שאפשר: לוגים של ה-Load Balancer עדיפים על מטריקות של האפליקציה עצמה (אפליקציה שקרסה מדווחת על אפס שגיאות), ו-synthetic probes או real-user monitoring קרובים עוד יותר. תוציא מהחישוב מה שלא באשמתך, כמו 4xx בגלל input גרוע של הלקוח.</p>
-<blockquote>💡 מהשטח: "CPU מתחת ל-80%" זה לא SLI. למשתמשים לא אכפת מה-CPU שלך; אכפת להם אם עמוד ה-checkout נטען. תבחר SLIs שמשתמש היה מתלונן עליהם.</blockquote>`
+<li><strong>Correctness / durability:</strong> רשומות שעובדו נכון ב-pipeline / כל הרשומות.</li>
+</ul>
+<p>חשוב לא פחות <em>איפה</em> מודדים. תתקרב למשתמש ככל האפשר. הלוגים של ה-Load Balancer עדיפים על מטריקות של האפליקציה עצמה, כי אפליקציה שקרסה מדווחת על אפס שגיאות. Synthetic probes ו-real-user monitoring קרובים עוד יותר. ותוציא מהחישוב מה שלא באשמתך, כמו 4xx בגלל input גרוע של הלקוח.</p>
+<blockquote>💡 מהשטח: "CPU מתחת ל-80%" זה לא SLI. למשתמשים לא אכפת מה-CPU שלך. אכפת להם אם עמוד ה-checkout נטען. תבחר SLIs שמשתמש היה מתלונן עליהם.</blockquote>
+<p>עכשיו יש לך אחוז. הבעיה הבאה היא שכל האחוזים שקרובים ל-100 נראים אותו דבר.</p>`
       }
     },
     {
-      h: { en: "The nines: how much downtime is that, really?", he: "ה-nines: כמה downtime זה בפועל?" },
+      h: { en: "What a \"nine\" costs in minutes", he: "כמה דקות עולה nine" },
       body: {
-        en: `<p>Every extra nine cuts allowed downtime by 10× — and typically multiplies cost and engineering effort.</p>
+        en: `<p>99.9% and 99.99% sound almost equal. Translate them to time and the difference is hard to miss. Every extra nine cuts the allowed downtime by 10×, and it typically multiplies the cost and the engineering effort.</p>
 <table><tr><th>Availability</th><th>Per year</th><th>Per month</th><th>Per week</th><th>Per day</th></tr>
 <tr><td>99% ("two nines")</td><td>3.65 days</td><td>7.3 h</td><td>1.68 h</td><td>14.4 min</td></tr>
 <tr><td>99.9%</td><td>8.77 h</td><td>43.8 min</td><td>10.1 min</td><td>1.44 min</td></tr>
 <tr><td>99.95%</td><td>4.38 h</td><td>21.9 min</td><td>5.04 min</td><td>43.2 s</td></tr>
 <tr><td>99.99%</td><td>52.6 min</td><td>4.38 min</td><td>1.01 min</td><td>8.64 s</td></tr>
 <tr><td>99.999%</td><td>5.26 min</td><td>26.3 s</td><td>6.05 s</td><td>0.86 s</td></tr></table>
-<p>Gut check: at 99.99% you get ~4 minutes a month. If your on-call takes 5 minutes to acknowledge a page and open a laptop, a single human-handled incident already blew the month. Four and five nines require <em>automated</em> detection and failover — humans are too slow.</p>`,
-        he: `<p>כל nine נוסף מקטין את ה-downtime המותר פי 10 — ובדרך כלל מכפיל את העלות ואת המאמץ ההנדסי.</p>
+<p>Find your own service in the table, and then do a gut check. At 99.99% you have ~4 minutes a month. If your on-call takes 5 minutes to acknowledge a page and open a laptop, a single incident handled by a human has already used up the month.</p>
+<p>So four and five nines are not "the same thing, only more careful". They require <em>automated</em> detection and failover, because humans are too slow.</p>
+<p>That's the promise you make to yourself. What happens when a cloud provider breaks a promise to you?</p>`,
+        he: `<p>99.9% ו-99.99% נשמעים כמעט אותו דבר. תתרגם אותם לזמן, וקשה לפספס את ההבדל. כל nine נוסף מקטין את ה-downtime המותר פי 10, ובדרך כלל מכפיל את העלות ואת המאמץ ההנדסי.</p>
 <table><tr><th>Availability</th><th>בשנה</th><th>בחודש</th><th>בשבוע</th><th>ביום</th></tr>
 <tr><td>99% ("two nines")</td><td>3.65 ימים</td><td>7.3 שעות</td><td>1.68 שעות</td><td>14.4 דקות</td></tr>
 <tr><td>99.9%</td><td>8.77 שעות</td><td>43.8 דקות</td><td>10.1 דקות</td><td>1.44 דקות</td></tr>
 <tr><td>99.95%</td><td>4.38 שעות</td><td>21.9 דקות</td><td>5.04 דקות</td><td>43.2 שניות</td></tr>
 <tr><td>99.99%</td><td>52.6 דקות</td><td>4.38 דקות</td><td>1.01 דקות</td><td>8.64 שניות</td></tr>
 <tr><td>99.999%</td><td>5.26 דקות</td><td>26.3 שניות</td><td>6.05 שניות</td><td>0.86 שניות</td></tr></table>
-<p>בדיקת שפיות: ב-99.99% יש לך בערך 4 דקות בחודש. אם לתורן לוקח 5 דקות לעשות ack לפייג' ולפתוח לפטופ, אירוע אחד שמטופל ידנית כבר שרף את כל החודש. ארבע וחמש nines דורשים זיהוי ו-failover <em>אוטומטיים</em> — בני אדם פשוט איטיים מדי.</p>`
+<p>מצא בטבלה את השירות שלך, ואז עשה בדיקת שפיות. ב-99.99% יש לך בערך 4 דקות בחודש. אם לתורן לוקח 5 דקות לעשות ack ל-page ולפתוח לפטופ, אירוע אחד שמטופל ידנית כבר שרף את כל החודש.</p>
+<p>כלומר ארבע וחמש nines הן לא "אותו דבר, רק בזהירות". הן דורשות זיהוי ו-failover <em>אוטומטיים</em>, כי בני אדם פשוט איטיים מדי.</p>
+<p>זו ההבטחה שלך לעצמך. ומה קורה כשספק ענן מפר הבטחה שנתן לך?</p>`
       }
     },
     {
-      h: { en: "SLAs: penalties and service credits", he: "SLA: קנסות ו-service credits" },
+      h: { en: "What an SLA really pays you", he: "מה SLA באמת משלם לך" },
       body: {
-        en: `<p>Cloud SLAs almost never pay for your lost revenue. They give <strong>service credits</strong> — a percentage of that service's monthly bill, and only if you file a claim. A typical tiered example (similar to many cloud compute SLAs):</p>
+        en: `<p>Less than people expect. A cloud SLA almost never pays for the revenue you lost. It gives <strong>service credits</strong>, a percentage of the monthly bill of that one service, and only if you file a claim. A typical tiered table, similar to many cloud compute SLAs, looks like this:</p>
 <table><tr><th>Monthly uptime</th><th>Credit</th></tr>
 <tr><td>&lt; 99.99% but ≥ 99.0%</td><td>10%</td></tr>
 <tr><td>&lt; 99.0% but ≥ 95.0%</td><td>30%</td></tr>
 <tr><td>&lt; 95.0%</td><td>100%</td></tr></table>
-<p>So if your $500/month database is down for 3 hours, you might get $50 back while your business lost $200k. The SLA is a <em>signal</em> of how much the vendor trusts its system, not insurance.</p>
-<blockquote>⚠️ Production tip: Read the exclusions. Many SLAs only apply if you run in multiple AZs, exclude "scheduled maintenance", and require you to claim within 30 days with request logs as evidence.</blockquote>`,
-        he: `<p>SLA של ענן כמעט אף פעם לא מכסה את ההכנסות שהפסדת. הוא נותן <strong>service credits</strong> — אחוז מהחשבון החודשי של אותו שירות, ורק אם הגשת claim. דוגמה מדורגת טיפוסית (דומה להרבה SLAs של compute בענן):</p>
+<p>Put a real case into it. Your database costs $500 a month and is down for 3 hours. You might get $50 back, while the business lost $200k. So read an SLA as a <em>signal</em> of how much the vendor trusts its own system. It isn't insurance.</p>
+<blockquote>⚠️ Production tip: read the exclusions. Many SLAs apply only if you run in multiple AZs, exclude "scheduled maintenance", and require you to claim within 30 days with request logs as evidence.</blockquote>`,
+        he: `<p>פחות ממה שמצפים. SLA של ענן כמעט אף פעם לא מכסה את ההכנסות שהפסדת. הוא נותן <strong>service credits</strong>, אחוז מהחשבון החודשי של אותו שירות בלבד, ורק אם הגשת claim. טבלה מדורגת טיפוסית, דומה להרבה SLAs של compute בענן, נראית ככה:</p>
 <table><tr><th>Uptime חודשי</th><th>קרדיט</th></tr>
 <tr><td>מתחת ל-99.99% אבל ≥ 99.0%</td><td>10%</td></tr>
 <tr><td>מתחת ל-99.0% אבל ≥ 95.0%</td><td>30%</td></tr>
 <tr><td>מתחת ל-95.0%</td><td>100%</td></tr></table>
-<p>כלומר אם ה-DB שעולה לך $500 בחודש נפל ל-3 שעות, אולי תקבל $50 בחזרה, בזמן שהביזנס הפסיד $200k. ה-SLA הוא <em>סיגנל</em> לכמה הספק סומך על המערכת שלו, לא ביטוח.</p>
+<p>בוא נציב מקרה אמיתי. ה-DB עולה לך $500 בחודש ונפל ל-3 שעות. אולי תקבל $50 בחזרה, בזמן שהביזנס הפסיד $200k. אז קרא SLA בתור <em>סיגנל</em> לכמה הספק סומך על המערכת שלו. זה לא ביטוח.</p>
 <blockquote>⚠️ טיפ לפרודקשן: תקרא את ה-exclusions. הרבה SLAs חלים רק אם אתה רץ על כמה AZs, לא כוללים "תחזוקה מתוכננת", ודורשים להגיש claim תוך 30 יום עם לוגים כהוכחה.</blockquote>`
       }
     },
     {
-      h: { en: "Why the SLO should never be 100%", he: "למה SLO אף פעם לא צריך להיות 100%" },
+      h: { en: "Why you never promise 100%", he: "למה אף פעם לא מבטיחים 100%" },
       body: {
-        en: `<p><strong>1. It's impossible.</strong> The user's Wi-Fi, their ISP, their phone's battery and DNS resolvers are all less reliable than 99.999%. Beyond a point, your extra nines are invisible to users.</p>
-<p><strong>2. It's infinitely expensive.</strong> Each nine roughly needs another layer of redundancy, automation and process.</p>
-<p><strong>3. It freezes you.</strong> A 100% target means every deploy is a risk you can't afford, so you stop shipping. The gap between 100% and your SLO is the <em>error budget</em> — the room you have to take risks, deploy, and experiment.</p>
-<p>Pick the SLO based on what users actually notice and what the business needs: an internal batch reporting tool might be fine at 99%, a payments API at 99.95%. Start with what you achieve today, then tighten.</p>
-<blockquote>💡 Real world: Google's SRE book calls 100% "the wrong reliability target for basically everything". Even pacemakers aren't 100%.</blockquote>`,
-        he: `<p><strong>1. זה בלתי אפשרי.</strong> ה-Wi-Fi של המשתמש, ספק האינטרנט שלו, הסוללה בטלפון וה-DNS resolvers — כולם פחות אמינים מ-99.999%. מעבר לנקודה מסוימת, ה-nines הנוספים שלך פשוט בלתי נראים למשתמש.</p>
-<p><strong>2. זה יקר עד אינסוף.</strong> כל nine דורש בערך עוד שכבה של redundancy, אוטומציה ותהליכים.</p>
-<p><strong>3. זה מקפיא אותך.</strong> יעד של 100% אומר שכל deploy הוא סיכון שאי אפשר להרשות לעצמך, אז מפסיקים לשחרר. הפער בין 100% ל-SLO שלך הוא ה-<em>error budget</em> — המרווח שיש לך לקחת סיכונים, לעשות deploy ולנסות דברים.</p>
-<p>תבחר SLO לפי מה שמשתמשים באמת מרגישים ומה שהביזנס צריך: כלי דוחות batch פנימי יכול לחיות עם 99%, payments API צריך 99.95%. תתחיל ממה שאתה משיג היום, ואז תהדק.</p>
-<blockquote>💡 מהשטח: בספר ה-SRE של גוגל קוראים ל-100% "יעד האמינות הלא נכון כמעט לכל דבר". אפילו קוצבי לב הם לא 100%.</blockquote>`
+        en: `<p>Now you can answer the salesperson properly. There are three reasons, and none of them is laziness.</p>
+<p><strong>It's impossible.</strong> The user's Wi-Fi, their internet provider, their phone's battery and the DNS resolvers are all less reliable than 99.999%. Beyond some point your extra nines are invisible to users.</p>
+<p><strong>It's infinitely expensive.</strong> Each nine needs roughly another layer of redundancy, automation and process.</p>
+<p><strong>It freezes you.</strong> With a target of 100%, every deploy is a risk you can't afford, so you stop shipping. The gap between 100% and your SLO is called the <em>error budget</em>, and it's the room you have to take risks, deploy and experiment.</p>
+<p>So how do you pick a number? Look at what users actually notice and at what the business needs. An internal batch reporting tool might be fine at 99%, and a payments API needs something like 99.95%. Start with what you achieve today, and tighten later.</p>
+<blockquote>💡 Real world: Google's SRE book calls 100% "the wrong reliability target for basically everything". Even pacemakers aren't 100%.</blockquote>
+<p>The reply to the salesperson then sounds like this: "Last month we measured 99.93%. Our own target is 99.9%. In the contract we can sign 99.5%." One sentence for each abbreviation, and the numbers go down from what is, to what we aim for, to what we owe.</p>
+<p>The gap you just left on purpose is a resource, and it can be spent well or badly. That's the next lesson: <a href="#/lesson/rel-error-budgets">Error Budgets and Burn Rate</a>. To turn a target into an alert, see <a href="#/lesson/obs-alerting">Alerting Without Burning Out</a>.</p>`,
+        he: `<p>עכשיו אפשר לענות לאיש המכירות כמו שצריך. יש שלוש סיבות, ואף אחת מהן היא לא עצלנות.</p>
+<p><strong>זה בלתי אפשרי.</strong> ה-Wi-Fi של המשתמש, ספק האינטרנט שלו, הסוללה בטלפון וה-DNS resolvers כולם פחות אמינים מ-99.999%. מעבר לנקודה מסוימת, ה-nines הנוספים שלך פשוט לא נראים למשתמש.</p>
+<p><strong>זה יקר עד אינסוף.</strong> כל nine דורש בערך עוד שכבה של redundancy, אוטומציה ותהליכים.</p>
+<p><strong>זה מקפיא אותך.</strong> עם יעד של 100% כל deploy הוא סיכון שאי אפשר להרשות לעצמך, אז מפסיקים לשחרר. הפער בין 100% ל-SLO שלך נקרא <em>error budget</em>, והוא המרווח שיש לך לקחת סיכונים, לעשות deploy ולנסות דברים.</p>
+<p>אז איך בוחרים מספר? מסתכלים על מה שמשתמשים באמת מרגישים ועל מה שהביזנס צריך. כלי דוחות batch פנימי יכול לחיות עם 99%, ו-payments API צריך משהו כמו 99.95%. תתחיל ממה שאתה משיג היום, ותהדק בהמשך.</p>
+<blockquote>💡 מהשטח: בספר ה-SRE של גוגל קוראים ל-100% "יעד האמינות הלא נכון כמעט לכל דבר". אפילו קוצבי לב הם לא 100%.</blockquote>
+<p>התשובה לאיש המכירות נשמעת אז ככה: "בחודש שעבר מדדנו 99.93%. היעד שלנו לעצמנו הוא 99.9%. בחוזה אפשר לחתום על 99.5%." משפט אחד לכל קיצור, והמספרים יורדים ממה שיש, למה ששואפים אליו, ועד מה שחייבים.</p>
+<p>המרווח שהשארת עכשיו בכוונה הוא משאב, ואפשר לבזבז אותו טוב או רע. על זה השיעור הבא: <a href="#/lesson/rel-error-budgets">error budgets ו-burn rate</a>. כדי להפוך יעד ל-alert, עבור אל <a href="#/lesson/obs-alerting">alerting בלי לשרוף את הצוות</a>.</p>`
       }
     }
   ],
@@ -209,11 +243,19 @@ INFRA.lessons.push({
   order: 2,
   icon: "💸",
   level: 2,
-  minutes: 9,
+  minutes: 13,
   title: { en: "Error Budgets & Burn Rate", he: "Error Budgets ו-Burn Rate" },
   tldr: {
     en: "Error budget = 1 − SLO: the amount of unreliability you're allowed to 'spend' on deploys and experiments; when it's gone, you stop shipping features and fix reliability.",
     he: "Error budget = 1 − SLO: כמות חוסר האמינות שמותר לך 'לבזבז' על deploys וניסויים; כשהוא נגמר, מפסיקים לשחרר פיצ'רים ומתקנים אמינות."
+  },
+  intro: {
+    en: `<p>The same argument happens every sprint. The product manager wants the new feature out this week. The person responsible for production wants to wait, because "last time it broke". Both are sure they're protecting the company, and the decision goes to whoever speaks louder.</p>
+<p>Imagine instead that one of them opens a page and says: "We have 31 minutes left this month." Now it's a discussion about spending, and people know how to have that one.</p>
+<p>That number is the error budget. In this lesson you'll calculate it, agree in advance on what happens when it runs out, measure how fast it's disappearing, and find out how much of it your dependencies have already spent.</p>`,
+    he: `<p>אותו ויכוח חוזר בכל ספרינט. מי שאחראי על המוצר רוצה את הפיצ'ר החדש באוויר השבוע. מי שאחראי על הפרודקשן רוצה לחכות, כי "בפעם הקודמת זה נשבר". שניהם בטוחים שהם שומרים על החברה, וההחלטה הולכת למי שמדבר חזק יותר.</p>
+<p>עכשיו דמיין שאחד מהם פותח מסך ואומר: "נשארו לנו 31 דקות החודש". מכאן זה דיון על הוצאות, ודיון כזה אנשים יודעים לנהל.</p>
+<p>המספר הזה הוא ה-error budget. בשיעור הזה תחשב אותו, תסכם מראש מה קורה כשהוא נגמר, תמדוד כמה מהר הוא נעלם, ותגלה כמה ממנו התלויות שלך כבר בזבזו.</p>`
   },
   analogy: {
     en: "It's a monthly data plan for failure. With a 99.9% SLO you get 43 minutes of 'bad minutes' per month. Spend them on bold launches if you like — but if you burn the whole plan by the 10th, no more streaming (feature releases) until next cycle. Burn rate is how fast your phone is eating the plan.",
@@ -221,101 +263,125 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Budget = 1 − SLO, in real numbers", he: "Budget = 1 − SLO, במספרים אמיתיים" },
+      h: { en: "How much are you allowed to fail?", he: "כמה מותר לך להיכשל?" },
       body: {
-        en: `<p>If your SLO is 99.9% of requests succeed over 30 days, your error budget is 0.1%. Translate it into whichever unit is useful:</p>
+        en: `<p>The formula has one operation: budget = 1 − SLO. If your SLO says that 99.9% of requests succeed over 30 days, you may fail 0.1% of them. Translate that into whatever unit is convenient for the conversation, minutes or requests:</p>
 <table><tr><th>SLO</th><th>Budget</th><th>Time (30d)</th><th>Failed requests if 100M req/month</th></tr>
 <tr><td>99%</td><td>1%</td><td>7.2 h</td><td>1,000,000</td></tr>
 <tr><td>99.9%</td><td>0.1%</td><td>43.2 min</td><td>100,000</td></tr>
 <tr><td>99.95%</td><td>0.05%</td><td>21.6 min</td><td>50,000</td></tr>
 <tr><td>99.99%</td><td>0.01%</td><td>4.3 min</td><td>10,000</td></tr></table>
-<p>Request-based budgets are fairer than time-based ones: a 10-minute outage at 3 AM with little traffic burns far less than 10 minutes during Black Friday peak. A bad deploy that fails 2% of requests for 30 minutes burns 0.02 × 30 = 0.6 "full-outage minutes" — tiny. A total outage of 30 minutes burns 70% of a 99.9% budget.</p>`,
-        he: `<p>אם ה-SLO שלך הוא ש-99.9% מהבקשות מצליחות על פני 30 יום, ה-error budget הוא 0.1%. תתרגם אותו לאיזו יחידה שנוחה לך:</p>
+<p>Whenever you can, count requests and not minutes, because it's fairer. A 10-minute outage at 3 AM with little traffic burns far less than 10 minutes at the peak of Black Friday, and a budget in minutes would treat them as equal.</p>
+<p>Two examples show the scale. A bad deploy that fails 2% of requests for 30 minutes burns 0.02 × 30 = 0.6 "full-outage minutes", which is tiny. A total outage of the same 30 minutes burns 70% of a 99.9% budget.</p>
+<p>A number like this is easy to calculate, and just as easy to ignore. What makes people respect it?</p>`,
+        he: `<p>בנוסחה יש פעולה אחת: Budget = 1 − SLO. אם ה-SLO שלך אומר ש-99.9% מהבקשות מצליחות על פני 30 יום, מותר לך להכשיל 0.1% מהן. תתרגם את זה ליחידה שנוחה לשיחה, דקות או בקשות:</p>
 <table><tr><th>SLO</th><th>Budget</th><th>זמן (30 יום)</th><th>בקשות שנכשלו ב-100M בקשות לחודש</th></tr>
 <tr><td>99%</td><td>1%</td><td>7.2 שעות</td><td>1,000,000</td></tr>
 <tr><td>99.9%</td><td>0.1%</td><td>43.2 דקות</td><td>100,000</td></tr>
 <tr><td>99.95%</td><td>0.05%</td><td>21.6 דקות</td><td>50,000</td></tr>
 <tr><td>99.99%</td><td>0.01%</td><td>4.3 דקות</td><td>10,000</td></tr></table>
-<p>Budget מבוסס בקשות הוגן יותר מאשר מבוסס זמן: השבתה של 10 דקות ב-3 בלילה עם מעט טראפיק שורפת הרבה פחות מ-10 דקות בשיא של Black Friday. Deploy גרוע שמכשיל 2% מהבקשות למשך 30 דקות שורף 0.02 × 30 = 0.6 "דקות השבתה מלאה" — כמעט כלום. השבתה מלאה של 30 דקות שורפת 70% מ-budget של 99.9%.</p>`
+<p>כשאפשר, תספור בקשות ולא דקות, כי זה הוגן יותר. השבתה של 10 דקות ב-3 בלילה עם מעט טראפיק שורפת הרבה פחות מ-10 דקות בשיא של Black Friday, ו-budget בדקות היה מתייחס לשתיהן אותו דבר.</p>
+<p>שתי דוגמאות נותנות תחושה של הגודל. Deploy גרוע שמכשיל 2% מהבקשות למשך 30 דקות שורף 0.02 × 30 = 0.6 "דקות השבתה מלאה", כמעט כלום. השבתה מלאה של אותן 30 דקות שורפת 70% מ-budget של 99.9%.</p>
+<p>קל לחשב מספר כזה, וקל באותה מידה להתעלם ממנו. מה גורם לאנשים לכבד אותו?</p>`
       }
     },
     {
-      h: { en: "The error budget policy", he: "ה-Error budget policy" },
+      h: { en: "Decide the rules on a calm day", he: "מחליטים על הכללים ביום רגוע" },
       body: {
-        en: `<p>A budget without consequences is just a chart. An <strong>error budget policy</strong> is a short document, agreed in advance by engineering <em>and</em> product leadership, that says what happens at each level:</p>
-<ul><li><strong>Budget healthy (&gt; 50% left):</strong> ship freely, run experiments, do risky migrations.</li>
-<li><strong>Budget low (&lt; 25%):</strong> extra review for risky changes, prefer canaries, no Friday deploys.</li>
-<li><strong>Budget exhausted:</strong> feature freeze. Only bug fixes, security patches and reliability work ship until the rolling window recovers.</li>
-<li><strong>A single incident ate &gt; 20% of the budget:</strong> mandatory postmortem with a P0 action item.</li></ul>
-<blockquote>💡 Real world: The magic of the policy is that it turns an emotional argument ("devs move too fast!" vs "ops is blocking us!") into arithmetic both sides agreed to on a calm day. Nobody has to be the bad guy.</blockquote>`,
-        he: `<p>Budget בלי השלכות הוא סתם גרף. <strong>Error budget policy</strong> הוא מסמך קצר, שמוסכם מראש על ידי הנהלת ההנדסה <em>וגם</em> המוצר, ואומר מה קורה בכל רמה:</p>
-<ul><li><strong>Budget בריא (נשאר מעל 50%):</strong> משחררים בחופשיות, מריצים ניסויים, עושים מיגרציות מסוכנות.</li>
-<li><strong>Budget נמוך (מתחת ל-25%):</strong> review נוסף לשינויים מסוכנים, מעדיפים canary, אין deploys ביום שישי.</li>
-<li><strong>Budget נגמר:</strong> feature freeze. רק באגים, security patches ועבודת אמינות עולים לפרודקשן עד שה-rolling window מתאושש.</li>
-<li><strong>אירוע בודד אכל מעל 20% מה-budget:</strong> postmortem חובה עם action item ב-P0.</li></ul>
-<blockquote>💡 מהשטח: הקסם של ה-policy הוא שהוא הופך ויכוח רגשי ("המפתחים רצים מהר מדי!" מול "ה-ops חוסמים אותנו!") לחשבון ששני הצדדים הסכימו עליו ביום רגוע. אף אחד לא צריך להיות האיש הרע.</blockquote>`
+        en: `<p>A budget without consequences is just a chart. The missing part is an <strong>error budget policy</strong>: a short document that engineering <em>and</em> product leadership agree on in advance, and that says what happens at each level.</p>
+<ul>
+<li><strong>The budget is healthy (> 50% left):</strong> ship freely, run experiments, do the risky migrations.</li>
+<li><strong>The budget is low (&lt; 25%):</strong> extra review for risky changes, prefer canaries, no Friday deploys.</li>
+<li><strong>The budget is exhausted:</strong> feature freeze. Only bug fixes, security patches and reliability work ship until the rolling window recovers.</li>
+<li><strong>A single incident ate > 20% of the budget:</strong> a mandatory postmortem with a P0 action item.</li>
+</ul>
+<p>The two words that matter most are "in advance". In the middle of a bad month nobody will agree to a freeze. On a quiet day the same people sign it in ten minutes.</p>
+<blockquote>💡 Real world: the policy turns an emotional argument ("devs move too fast!" vs "ops is blocking us!") into arithmetic that both sides agreed to on a calm day. Nobody has to be the bad guy.</blockquote>`,
+        he: `<p>Budget בלי השלכות הוא סתם גרף. מה שחסר הוא <strong>error budget policy</strong>: מסמך קצר, שהנהלת ההנדסה <em>וגם</em> המוצר מסכימות עליו מראש, ואומר מה קורה בכל רמה.</p>
+<ul>
+<li><strong>ה-budget בריא (נשאר מעל 50%):</strong> משחררים בחופשיות, מריצים ניסויים, עושים את המיגרציות המסוכנות.</li>
+<li><strong>ה-budget נמוך (מתחת ל-25%):</strong> review נוסף לשינויים מסוכנים, מעדיפים canary, אין deploys ביום שישי.</li>
+<li><strong>ה-budget נגמר:</strong> feature freeze. רק תיקוני באגים, security patches ועבודת אמינות עולים לפרודקשן, עד שה-rolling window מתאושש.</li>
+<li><strong>אירוע בודד אכל מעל 20% מה-budget:</strong> postmortem חובה, עם action item ב-P0.</li>
+</ul>
+<p>המילה הכי חשובה כאן היא "מראש". באמצע חודש רע אף אחד לא יסכים ל-freeze. ביום שקט אותם אנשים חותמים עליו בעשר דקות.</p>
+<blockquote>💡 מהשטח: ה-policy הופך ויכוח רגשי ("המפתחים רצים מהר מדי!" מול "ה-ops חוסמים אותנו!") לחשבון ששני הצדדים הסכימו עליו ביום רגוע. אף אחד לא צריך להיות האיש הרע.</blockquote>`
       }
     },
     {
-      h: { en: "Burn rate and multi-window alerts", he: "Burn rate והתראות multi-window" },
+      h: { en: "How fast is it disappearing?", he: "כמה מהר הוא נעלם?" },
       body: {
-        en: `<p><strong>Burn rate</strong> = how fast you consume budget relative to "exactly on pace". Burn rate 1 means you'll use exactly 100% of the budget by the end of the window. Burn rate 10 means you'll exhaust a 30-day budget in 3 days.</p>
-<p>Formula: <code>burn rate = observed error rate / (1 − SLO)</code>. With a 99.9% SLO and 1.44% errors, burn rate = 0.0144 / 0.001 = 14.4.</p>
+        en: `<p>The policy tells you what to do when the budget is low. You'd prefer to know much earlier, while it's still falling. For that you need its speed.</p>
+<p><strong>Burn rate</strong> is how fast you consume the budget compared to "exactly on pace". A burn rate of 1 uses exactly 100% of the budget by the end of the window. A burn rate of 10 finishes a 30-day budget in 3 days.</p>
+<p>The formula is <code>burn rate = observed error rate / (1 − SLO)</code>. With an SLO of 99.9% and 1.44% errors, the burn rate = 0.0144 / 0.001 = 14.4. Now you can match the reaction to the speed:</p>
 <table><tr><th>Burn rate</th><th>Long window</th><th>Short window</th><th>Budget used</th><th>Action</th></tr>
 <tr><td>14.4</td><td>1 h</td><td>5 min</td><td>2%</td><td>Page</td></tr>
 <tr><td>6</td><td>6 h</td><td>30 min</td><td>5%</td><td>Page</td></tr>
 <tr><td>1</td><td>3 days</td><td>6 h</td><td>10%</td><td>Ticket</td></tr></table>
-<p>The short window makes the alert stop quickly once the problem is fixed. This (from the Google SRE Workbook) replaces noisy "error rate &gt; 1% for 5 min" alerts with ones that only fire when the budget is actually at risk.</p>`,
-        he: `<p><strong>Burn rate</strong> = כמה מהר אתה צורך את ה-budget ביחס לקצב "בדיוק בזמן". Burn rate של 1 אומר שתגמור בדיוק 100% מה-budget בסוף החלון. Burn rate של 10 אומר שתגמור budget של 30 יום תוך 3 ימים.</p>
-<p>נוסחה: <code>burn rate = observed error rate / (1 − SLO)</code>. עם SLO של 99.9% ו-1.44% שגיאות, burn rate = 0.0144 / 0.001 = 14.4.</p>
+<p>Read the first row like this: if we burned at 14.4 over the last hour, 2% of the month is already gone, so wake someone. The last row is a slow leak. It deserves a ticket, but nobody has to get out of bed for it.</p>
+<p>The short window is there to make the alert stop quickly once the problem is fixed. This method comes from the Google SRE Workbook, and it replaces noisy alerts such as "error rate > 1% for 5 min" with ones that fire only when the budget is really in danger.</p>`,
+        he: `<p>ה-policy אומר מה לעשות כשה-budget נמוך. עדיף לדעת הרבה קודם, כשהוא עדיין יורד. בשביל זה צריך את המהירות שלו.</p>
+<p><strong>Burn rate</strong> הוא כמה מהר אתה צורך את ה-budget ביחס לקצב "בדיוק בזמן". Burn rate של 1 גומר בדיוק 100% מה-budget בסוף החלון. Burn rate של 10 גומר budget של 30 יום תוך 3 ימים.</p>
+<p>הנוסחה היא <code>burn rate = observed error rate / (1 − SLO)</code>. עם SLO של 99.9% ו-1.44% שגיאות, burn rate = 0.0144 / 0.001 = 14.4. עכשיו אפשר להתאים את התגובה למהירות:</p>
 <table><tr><th>Burn rate</th><th>חלון ארוך</th><th>חלון קצר</th><th>Budget שנצרך</th><th>פעולה</th></tr>
 <tr><td>14.4</td><td>שעה</td><td>5 דקות</td><td>2%</td><td>Page</td></tr>
 <tr><td>6</td><td>6 שעות</td><td>30 דקות</td><td>5%</td><td>Page</td></tr>
 <tr><td>1</td><td>3 ימים</td><td>6 שעות</td><td>10%</td><td>Ticket</td></tr></table>
-<p>החלון הקצר גורם להתראה להיסגר מהר ברגע שהבעיה תוקנה. הגישה הזאת (מה-SRE Workbook של גוגל) מחליפה התראות רועשות כמו "error rate מעל 1% ל-5 דקות" בהתראות שקופצות רק כשה-budget באמת בסכנה.</p>`
+<p>קרא את השורה הראשונה ככה: אם שרפנו בקצב של 14.4 בשעה האחרונה, 2% מהחודש כבר הלכו, אז מעירים מישהו. השורה האחרונה היא דליפה איטית. מגיע לה ticket, ואף אחד לא צריך לקום בגללה מהמיטה.</p>
+<p>החלון הקצר נמצא שם כדי שההתראה תיסגר מהר ברגע שהבעיה תוקנה. השיטה הזאת מגיעה מה-SRE Workbook של גוגל, והיא מחליפה התראות רועשות כמו "error rate מעל 1% ל-5 דקות" בהתראות שקופצות רק כשה-budget באמת בסכנה.</p>`
       }
     },
     {
-      h: { en: "Velocity vs reliability: spending the budget wisely", he: "מהירות מול אמינות: לבזבז את ה-budget בחוכמה" },
+      h: { en: "A full wallet is also a signal", he: "גם ארנק מלא הוא סיגנל" },
       body: {
-        en: `<p>An unspent budget is also a signal. If you finish every month at 95% budget remaining, you're probably <em>too</em> cautious: you could deploy more often, skip some manual approvals, or run that chaos experiment. Budget is meant to be spent.</p>
-<p>Conversely, if you're always out of budget, either the system needs real reliability investment, or the SLO is stricter than users actually need — renegotiate it with data.</p>
-<blockquote>⚠️ Production tip: Planned maintenance counts against the budget too. If you need 30 minutes of DB downtime monthly with a 99.95% SLO (21.6 min budget), you can't afford it — you need online migrations, not a bigger maintenance window.</blockquote>`,
-        he: `<p>Budget שלא נוצל הוא גם סיגנל. אם אתה מסיים כל חודש עם 95% budget שנשאר, כנראה שאתה זהיר <em>מדי</em>: אפשר לעשות deploy יותר בתדירות, לוותר על חלק מה-approvals הידניים, או להריץ את ניסוי ה-chaos ההוא. ה-budget נועד כדי לבזבז אותו.</p>
-<p>מנגד, אם אתה תמיד בלי budget, או שהמערכת צריכה השקעה אמיתית באמינות, או שה-SLO מחמיר יותר ממה שהמשתמשים צריכים — תפתח אותו מחדש למשא ומתן, עם דאטה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: גם תחזוקה מתוכננת נספרת ב-budget. אם אתה צריך 30 דקות downtime ל-DB כל חודש עם SLO של 99.95% (budget של 21.6 דקות), אין לך את זה — אתה צריך online migrations, לא חלון תחזוקה גדול יותר.</blockquote>`
+        en: `<p>Most teams worry about running out. The opposite deserves attention too. If you finish every month with 95% of the budget left, you're probably <em>too</em> careful. You could deploy more often, drop some manual approvals, or finally run that chaos experiment. The budget is meant to be spent.</p>
+<p>If you're out of budget every month, there are two explanations. Either the system needs a real investment in reliability, or the SLO is stricter than users need. In the second case renegotiate it, and bring data.</p>
+<blockquote>⚠️ Production tip: planned maintenance counts against the budget too. If you need 30 minutes of DB downtime every month and your SLO is 99.95% (a 21.6 min budget), you can't afford it. You need online migrations, not a bigger maintenance window.</blockquote>
+<p>There is one more reason a team can be always out of budget, and it has nothing to do with its own code.</p>`,
+        he: `<p>רוב הצוותים דואגים שה-budget ייגמר. גם ההפך שווה תשומת לב. אם אתה מסיים כל חודש עם 95% מה-budget, כנראה שאתה זהיר <em>מדי</em>. אפשר לעשות deploy לעיתים קרובות יותר, לוותר על חלק מה-approvals הידניים, או סוף סוף להריץ את ניסוי ה-chaos ההוא. ה-budget נועד כדי לבזבז אותו.</p>
+<p>אם אתה בלי budget בכל חודש, יש שני הסברים. או שהמערכת צריכה השקעה אמיתית באמינות, או שה-SLO מחמיר יותר ממה שהמשתמשים צריכים. במקרה השני תפתח אותו מחדש למשא ומתן, ותביא דאטה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם תחזוקה מתוכננת נספרת ב-budget. אם אתה צריך 30 דקות downtime ל-DB כל חודש וה-SLO הוא 99.95% (budget של 21.6 דקות), אין לך את זה. אתה צריך online migrations, לא חלון תחזוקה גדול יותר.</blockquote>
+<p>יש עוד סיבה אחת לכך שצוות נמצא תמיד בלי budget, והיא לא קשורה לקוד שלו.</p>`
       }
     },
     {
-      h: { en: "Composite availability: your dependencies eat your budget", he: "Composite availability: התלויות שלך אוכלות לך את ה-budget" },
+      h: { en: "Your dependencies spend it too", he: "גם התלויות שלך מבזבזות אותו" },
       body: {
-        en: `<p>If a request must go through several components <strong>in series</strong>, their availabilities multiply:</p>
+        en: `<p>Suppose your own code never fails. A request still passes through a load balancer, a database and an auth service, and all of them have to work at the same moment. For components <strong>in series</strong>, availabilities multiply:</p>
 <pre>LB (99.99%) × app (99.9%) × DB (99.9%) × auth API (99.9%)
 = 0.9999 × 0.999 × 0.999 × 0.999 ≈ 0.9969  → 99.69%</pre>
-<p>Three "three nines" dependencies give you barely more than two and a half nines. You <em>cannot</em> promise 99.9% on top of them without help. The fix is <strong>parallel redundancy</strong>: two independent replicas each at 99% give <code>1 − (0.01 × 0.01) = 99.99%</code> — if failures are truly independent (different AZs, no shared config push).</p>
+<p>Three dependencies with "three nines" each leave you with barely more than two and a half nines. You <em>cannot</em> promise 99.9% on top of them without help.</p>
+<p>The help is <strong>parallel redundancy</strong>. When either of two replicas is enough, both have to fail before the user notices. Two replicas at 99% each give <code>1 − (0.01 × 0.01) = 99.99%</code>. The condition is that the failures are truly independent: different AZs, and no shared config push.</p>
 <table><tr><th>Setup</th><th>Formula</th><th>Result</th></tr>
 <tr><td>2 × 99.9% in series</td><td>0.999²</td><td>99.80%</td></tr>
 <tr><td>5 × 99.9% in series</td><td>0.999⁵</td><td>99.50%</td></tr>
 <tr><td>2 × 99% in parallel</td><td>1 − 0.01²</td><td>99.99%</td></tr>
 <tr><td>3 × 99% in parallel</td><td>1 − 0.01³</td><td>99.9999%</td></tr></table>
-<p>Other tricks: make dependencies soft (cache, fallback, degrade gracefully), call them asynchronously, or remove them from the critical path.</p>`,
-        he: `<p>אם בקשה חייבת לעבור דרך כמה רכיבים <strong>בטור</strong>, ה-availability שלהם מוכפל:</p>
+<p>The top half of the table shows how a chain gets weaker with every link, and the bottom half shows how copies make it stronger.</p>
+<p>You can also make a dependency matter less: turn it into a soft one (cache, fallback, graceful degradation), call it asynchronously, or take it off the critical path.</p>
+<p>So the next time the sprint argument starts, open the budget. If there are 31 minutes left, ship the feature behind a canary. If there are none, the policy you all signed already answered. And if the budget is gone every month before you've changed anything, count your serial dependencies.</p>
+<p>To spend the budget carefully, continue to <a href="#/lesson/rel-deployments">Safe Deployment Strategies</a>. To stop losing it to a single failed component, continue to <a href="#/lesson/rel-ha">High Availability</a>.</p>`,
+        he: `<p>נניח שהקוד שלך אף פעם לא נכשל. בקשה עדיין עוברת דרך Load Balancer, דרך DB ודרך שירות auth, וכולם צריכים לעבוד באותו רגע. כשרכיבים נמצאים <strong>בטור</strong>, מכפילים את ה-availability שלהם:</p>
 <pre>LB (99.99%) × app (99.9%) × DB (99.9%) × auth API (99.9%)
 = 0.9999 × 0.999 × 0.999 × 0.999 ≈ 0.9969  → 99.69%</pre>
-<p>שלוש תלויות של "three nines" נותנות לך בקושי שתיים וחצי nines. אתה <em>לא יכול</em> להבטיח 99.9% מעליהן בלי עזרה. הפתרון הוא <strong>redundancy במקביל</strong>: שני replicas בלתי תלויים, כל אחד 99%, נותנים <code>1 − (0.01 × 0.01) = 99.99%</code> — בתנאי שהכשלים באמת בלתי תלויים (AZs שונים, בלי config push משותף).</p>
+<p>שלוש תלויות של "three nines" משאירות לך בקושי שתיים וחצי nines. אתה <em>לא יכול</em> להבטיח 99.9% מעליהן בלי עזרה.</p>
+<p>העזרה היא <strong>redundancy במקביל</strong>. כשמספיק אחד משני replicas, שניהם צריכים ליפול כדי שהמשתמש ירגיש. שני replicas של 99% כל אחד נותנים <code>1 − (0.01 × 0.01) = 99.99%</code>. התנאי הוא שהכשלים באמת בלתי תלויים: AZs שונים, ובלי config push משותף.</p>
 <table><tr><th>מבנה</th><th>נוסחה</th><th>תוצאה</th></tr>
 <tr><td>2 × 99.9% בטור</td><td>0.999²</td><td>99.80%</td></tr>
 <tr><td>5 × 99.9% בטור</td><td>0.999⁵</td><td>99.50%</td></tr>
 <tr><td>2 × 99% במקביל</td><td>1 − 0.01²</td><td>99.99%</td></tr>
 <tr><td>3 × 99% במקביל</td><td>1 − 0.01³</td><td>99.9999%</td></tr></table>
-<p>טריקים נוספים: להפוך תלויות ל-soft (cache, fallback, graceful degradation), לקרוא להן אסינכרונית, או להוציא אותן מה-critical path.</p>`
+<p>החצי העליון של הטבלה מראה איך שרשרת נחלשת עם כל חוליה, והחצי התחתון מראה איך עותקים מחזקים אותה.</p>
+<p>אפשר גם להקטין את החשיבות של תלות: להפוך אותה ל-soft (cache, fallback, graceful degradation), לקרוא לה אסינכרונית, או להוציא אותה מה-critical path.</p>
+<p>אז בפעם הבאה שהוויכוח של הספרינט מתחיל, פתח את ה-budget. אם נשארו 31 דקות, שחרר את הפיצ'ר מאחורי canary. אם לא נשאר כלום, ה-policy שכולם חתמו עליו כבר ענה. ואם ה-budget נגמר בכל חודש עוד לפני ששינית משהו, ספור את התלויות שלך בטור.</p>
+<p>כדי לבזבז את ה-budget בזהירות, המשך אל <a href="#/lesson/rel-deployments">אסטרטגיות deployment בטוחות</a>. כדי להפסיק לאבד אותו בגלל רכיב אחד שנפל, המשך אל <a href="#/lesson/rel-ha">high availability</a>.</p>`
       }
     }
   ],
   diagram: `Error budget (99.9% SLO, 30 days = 43.2 min)
 day 1  [##########################################] 100%
 day 10 [#############################-------------]  70%  normal burn
-day 12 [######------------------------------------]  14%  bad deploy! burn rate 14x
+day 12 [######------------------------------------]  14%  bad deploy! burn rate 8x
        -> policy: FEATURE FREEZE until budget recovers`,
   handsOn: [
     {
@@ -407,11 +473,19 @@ INFRA.lessons.push({
   order: 3,
   icon: "🛡️",
   level: 2,
-  minutes: 10,
+  minutes: 14,
   title: { en: "High Availability", he: "High Availability – זמינות גבוהה" },
   tldr: {
     en: "HA = no single point of failure: redundant copies of everything, spread across failure domains (AZs), with health checks that automatically route around the dead parts.",
-    he: "HA = אין single point of failure: עותקים מיותרים של הכול, מפוזרים על פני failure domains (AZs), עם health checks שמנתבים אוטומטית מסביב לחלקים המתים."
+    he: "HA = אין single point of failure: עותק נוסף של כל דבר, מפוזרים על פני failure domains (AZs), עם health checks שמנתבים אוטומטית מסביב לחלקים המתים."
+  },
+  intro: {
+    en: `<p>"We're highly available, we have two servers." You hear that sentence and you want to believe it. Then a data center loses power on a Sunday morning, and both servers go dark together, because they were standing in the same rack.</p>
+<p>Nothing in the plan was wrong on paper. There were two copies, there was a load balancer, there was even a diagram. The diagram just didn't show what the two copies had in common.</p>
+<p>This lesson is about finding what copies have in common. You'll learn to hunt single points of failure, calculate how many instances you need when a whole zone is gone, choose between active-active and active-passive, and set up health checks that don't make a small problem bigger.</p>`,
+    he: `<p>"יש לנו high availability, יש לנו שני שרתים." אתה שומע את המשפט הזה ורוצה להאמין. ואז data center מאבד חשמל ביום ראשון בבוקר, ושני השרתים נכבים ביחד, כי הם עמדו באותו rack.</p>
+<p>על הנייר שום דבר בתוכנית לא היה שגוי. היו שני עותקים, היה Load Balancer, היה אפילו תרשים. התרשים פשוט לא הראה מה משותף לשני העותקים.</p>
+<p>השיעור הזה עוסק במציאת מה שמשותף לעותקים. תלמד לצוד single points of failure, לחשב כמה instances צריך כש-zone שלם נעלם, לבחור בין active-active ל-active-passive, ולהגדיר health checks שלא הופכים בעיה קטנה לגדולה.</p>`
   },
   analogy: {
     en: "A commercial airplane has two engines, two pilots, multiple hydraulic systems, and can land with one engine out. Nobody designs a plane assuming the engine won't fail — they design it so that when it fails, passengers barely notice. Also: the two pilots don't eat the same meal, so one bad fish doesn't take both out. That's 'independent failure domains'.",
@@ -419,96 +493,124 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Redundancy and SPOF hunting", he: "Redundancy וציד SPOFs" },
+      h: { en: "Hunting for the one thing that kills everything", he: "לצוד את הדבר האחד שמפיל הכל" },
       body: {
-        en: `<p>A <strong>Single Point Of Failure (SPOF)</strong> is any component whose death takes the whole service down. HA work is basically a SPOF hunt. Draw the request path end to end and, for every box, ask: "if this dies right now, what happens?"</p>
-<p>Usual suspects:</p>
-<ul><li>The single primary database (no replica, or a replica nobody ever promoted).</li>
-<li>A single NAT gateway in one AZ that all private subnets route through.</li>
-<li>One Redis node holding sessions.</li>
-<li>DNS hosted at a single provider; one TLS cert that expires on a Saturday.</li>
+        en: `<p>A <strong>Single Point Of Failure (SPOF)</strong> is any component whose death takes the whole service down. Most of the work on high availability is a hunt for SPOFs, and the method is simple. Draw the path of a request from end to end, and for every box ask: "if this dies right now, what happens?"</p>
+<p>Do it for your own system, and then compare with the usual suspects:</p>
+<ul>
+<li>The single primary database, with no replica, or with a replica that nobody ever promoted.</li>
+<li>One NAT gateway in one AZ that all the private subnets route through.</li>
+<li>One Redis node that holds the sessions.</li>
+<li>DNS hosted at a single provider, or one TLS cert that expires on a Saturday.</li>
 <li>A cron job that runs on "that one VM".</li>
-<li>Humans: the only engineer who knows how billing deploys.</li></ul>
-<blockquote>💡 Real world: Many big outages weren't a server dying, but a shared dependency — a config service, an IAM/auth system, a DNS change — that every "redundant" copy relied on. Redundancy only helps if the copies fail independently.</blockquote>`,
-        he: `<p><strong>Single Point Of Failure (SPOF)</strong> הוא כל רכיב שהמוות שלו מפיל את כל השירות. עבודת HA היא בעצם ציד SPOFs. תצייר את מסלול הבקשה מקצה לקצה, ולכל קופסה תשאל: "אם זה מת עכשיו, מה קורה?"</p>
-<p>החשודים הרגילים:</p>
-<ul><li>DB primary יחיד (בלי replica, או עם replica שאף פעם לא עשו לו promote).</li>
-<li>NAT gateway יחיד ב-AZ אחד שכל ה-private subnets עוברים דרכו.</li>
-<li>Node אחד של Redis שמחזיק sessions.</li>
-<li>DNS אצל ספק יחיד; תעודת TLS אחת שפגה ביום שבת.</li>
+<li>Humans: the only engineer who knows how billing is deployed.</li>
+</ul>
+<p>Few people draw the last two, and that's exactly why they are found during an outage.</p>
+<blockquote>💡 Real world: in many big outages no server died. What failed was a shared dependency (a config service, an IAM/auth system, a DNS change) that every "redundant" copy relied on. Redundancy helps only if the copies fail independently.</blockquote>
+<p>Once you've found a SPOF, the answer is usually "add another one". But how many?</p>`,
+        he: `<p><strong>Single Point Of Failure (SPOF)</strong> הוא כל רכיב שהמוות שלו מפיל את כל השירות. רוב העבודה על high availability היא ציד של SPOFs, והשיטה פשוטה. מציירים את מסלול הבקשה מקצה לקצה, ועל כל קופסה שואלים: "אם זה מת עכשיו, מה קורה?"</p>
+<p>עשה את זה למערכת שלך, ואז השווה לחשודים הרגילים:</p>
+<ul>
+<li>DB primary יחיד, בלי replica, או עם replica שאף פעם לא עשו לו promote.</li>
+<li>NAT gateway אחד ב-AZ אחד, שכל ה-private subnets עוברים דרכו.</li>
+<li>Node אחד של Redis שמחזיק את ה-sessions.</li>
+<li>DNS אצל ספק יחיד, או תעודת TLS אחת שפגה ביום שבת.</li>
 <li>Cron job שרץ על "ה-VM ההוא".</li>
-<li>בני אדם: המהנדס היחיד שיודע איך עושים deploy ל-billing.</li></ul>
-<blockquote>💡 מהשטח: הרבה השבתות גדולות לא נגרמו משרת שמת, אלא מתלות משותפת — שירות config, מערכת IAM/auth, שינוי DNS — שכל העותקים ה"מיותרים" נשענו עליה. Redundancy עוזר רק אם העותקים נופלים באופן בלתי תלוי.</blockquote>`
+<li>בני אדם: המהנדס היחיד שיודע איך עושים deploy ל-billing.</li>
+</ul>
+<p>את השניים האחרונים כמעט אף אחד לא מצייר, ולכן מגלים אותם באמצע השבתה.</p>
+<blockquote>💡 מהשטח: בהרבה השבתות גדולות אף שרת לא מת. מה שנפל היה תלות משותפת (שירות config, מערכת IAM/auth, שינוי DNS) שכל העותקים נשענו עליה. Redundancy עוזר רק אם העותקים נופלים באופן בלתי תלוי.</blockquote>
+<p>אחרי שמצאת SPOF, התשובה היא בדרך כלל "להוסיף עוד אחד". אבל כמה?</p>`
       }
     },
     {
-      h: { en: "N+1, N+2 and capacity under failure", he: "N+1, N+2 וקיבולת בזמן כשל" },
+      h: { en: "How many do you need when one is gone?", he: "כמה צריך כשאחד נעלם?" },
       body: {
-        en: `<p>If you need <strong>N</strong> instances to handle peak load, run <strong>N+1</strong> so one can die (or be deploying) without overload. Critical systems run N+2: one down for maintenance <em>and</em> one unexpected failure.</p>
-<p>The trap is forgetting that redundancy must survive a whole <em>failure domain</em>. Example: peak needs 6 pods. You run 6 pods across 3 AZs (2 each). One AZ dies → 4 pods left → 150% load on survivors → they slow down, time out, and cascade. To survive an AZ loss you need 9 pods (3 per AZ), i.e. each AZ must be able to absorb its share: <code>needed / (AZs − 1) × AZs</code>.</p>
+        en: `<p>Say you need <strong>N</strong> instances to handle the peak load. Run <strong>N+1</strong>, and one of them can die, or be in the middle of a deploy, without overloading the others. Critical systems run N+2: one down for maintenance <em>and</em> one unexpected failure.</p>
+<p>That covers the loss of an instance. Zones are lost whole, and there the arithmetic changes. Follow this example: at peak you need 6 pods, and you run 6 pods across 3 AZs, 2 in each. One AZ dies → 4 pods are left → the survivors carry 150% of their load → they slow down, time out, and start to cascade.</p>
+<p>To survive the loss of an AZ you need 9 pods, 3 per AZ, so that any two zones can carry the peak alone. The general formula is <code>needed / (AZs − 1) × AZs</code>. The more zones you have, the smaller the extra:</p>
 <table><tr><th>AZs</th><th>Overprovision to survive 1 AZ loss</th></tr>
 <tr><td>2</td><td>+100% (each AZ carries everything)</td></tr>
 <tr><td>3</td><td>+50%</td></tr>
 <tr><td>4</td><td>+33%</td></tr></table>
-<p>That's why 3 AZs is the sweet spot for most production workloads.</p>`,
-        he: `<p>אם אתה צריך <strong>N</strong> instances כדי לעמוד בעומס השיא, תריץ <strong>N+1</strong> כדי שאחד יוכל למות (או להיות באמצע deploy) בלי עומס יתר. מערכות קריטיות רצות עם N+2: אחד בתחזוקה <em>וגם</em> כשל אחד לא צפוי.</p>
-<p>המלכודת היא לשכוח שה-redundancy צריך לשרוד <em>failure domain</em> שלם. דוגמה: בשיא צריך 6 pods. אתה מריץ 6 pods על 3 AZs (2 בכל אחד). AZ אחד נופל ← נשארו 4 pods ← 150% עומס על השורדים ← הם מאטים, נכנסים ל-timeouts, ומתחיל cascade. כדי לשרוד נפילת AZ צריך 9 pods (3 בכל AZ), כלומר כל AZ צריך לספוג את החלק שלו: <code>needed / (AZs − 1) × AZs</code>.</p>
+<p>That's why 3 AZs is the sweet spot for most production workloads. With 2 you pay for everything twice, and the step from 3 to 4 saves you little.</p>`,
+        he: `<p>נניח שאתה צריך <strong>N</strong> instances כדי לעמוד בעומס השיא. תריץ <strong>N+1</strong>, ואחד מהם יכול למות, או להיות באמצע deploy, בלי להעמיס על האחרים. מערכות קריטיות רצות עם N+2: אחד בתחזוקה <em>וגם</em> כשל אחד לא צפוי.</p>
+<p>זה מכסה איבוד של instance. Zone הולך לאיבוד בשלמותו, ושם החשבון משתנה. עקוב אחרי הדוגמה: בשיא צריך 6 Pod-ים, ואתה מריץ 6 Pod-ים על 3 AZs, 2 בכל אחד. AZ אחד נופל ← נשארו 4 Pod-ים ← השורדים נושאים 150% מהעומס שלהם ← הם מאטים, נכנסים ל-timeouts, ומתחיל cascade.</p>
+<p>כדי לשרוד נפילה של AZ צריך 9 Pod-ים, 3 בכל AZ, כך שכל שני zones יכולים לשאת לבד את השיא. הנוסחה הכללית היא <code>needed / (AZs − 1) × AZs</code>. ככל שיש יותר zones, התוספת קטנה יותר:</p>
 <table><tr><th>AZs</th><th>כמה over-provisioning כדי לשרוד נפילת AZ</th></tr>
 <tr><td>2</td><td>+100% (כל AZ נושא הכול)</td></tr>
 <tr><td>3</td><td>+50%</td></tr>
 <tr><td>4</td><td>+33%</td></tr></table>
-<p>בגלל זה 3 AZs זה ה-sweet spot לרוב ה-workloads בפרודקשן.</p>`
+<p>בגלל זה 3 AZs הם ה-sweet spot לרוב ה-workloads בפרודקשן. עם 2 משלמים על הכל פעמיים, והמעבר מ-3 ל-4 חוסך מעט.</p>`
       }
     },
     {
-      h: { en: "Active-active vs active-passive", he: "Active-active מול active-passive" },
+      h: { en: "Should the second copy work or wait?", he: "העותק השני עובד או מחכה?" },
       body: {
-        en: `<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
+        en: `<p>You have a second copy. Does it serve traffic all the time, or does it stand by until it's needed? Both designs are common, and each hides a different risk:</p>
+<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
 <tr><td>Traffic</td><td>All nodes serve</td><td>Only primary serves; standby waits</td></tr>
 <tr><td>Failover time</td><td>~0 (LB just stops sending)</td><td>Seconds to minutes (detect + promote)</td></tr>
 <tr><td>Cost efficiency</td><td>High — nothing idle</td><td>Standby is paid-for idle capacity</td></tr>
 <tr><td>Complexity</td><td>Needs stateless or multi-writer data</td><td>Simpler for stateful systems (DBs)</td></tr>
 <tr><td>Hidden risk</td><td>Capacity: survivors must absorb load</td><td>Standby rots: never tested, fails on promote</td></tr></table>
-<p>Typical pattern: active-active for the stateless web/app tier behind a load balancer, active-passive for the database (primary + synchronous standby in another AZ, e.g. RDS Multi-AZ fails over in ~60-120 seconds).</p>
-<blockquote>⚠️ Production tip: An active-passive standby that has never taken real traffic is a hope, not a plan. Fail over on purpose regularly (e.g., quarterly) so the switch is a boring, practiced move.</blockquote>`,
-        he: `<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
+<p>Look at the last row before you decide. In active-active the danger is capacity, the calculation from the previous section. In active-passive the danger is a standby that nobody has touched for a year.</p>
+<p>In practice most systems use both. The stateless web and app tier runs active-active behind a load balancer. The database runs active-passive, with a primary and a synchronous standby in another AZ. RDS Multi-AZ, for example, fails over in ~60-120 seconds.</p>
+<blockquote>⚠️ Production tip: an active-passive standby that has never taken real traffic is a hope, not a plan. Fail over on purpose at regular intervals (e.g., quarterly), so that the switch is a boring, practiced move.</blockquote>`,
+        he: `<p>יש לך עותק שני. הוא מגיש טראפיק כל הזמן, או עומד בצד עד שצריך אותו? שני המבנים נפוצים, וכל אחד מסתיר סיכון אחר:</p>
+<table><tr><th></th><th>Active-active</th><th>Active-passive</th></tr>
 <tr><td>טראפיק</td><td>כל ה-nodes מגישים</td><td>רק ה-primary מגיש; ה-standby מחכה</td></tr>
 <tr><td>זמן failover</td><td>~0 (ה-LB פשוט מפסיק לשלוח)</td><td>שניות עד דקות (זיהוי + promote)</td></tr>
 <tr><td>יעילות עלות</td><td>גבוהה — שום דבר לא מובטל</td><td>ה-standby זו קיבולת שמשלמים עליה ויושבת</td></tr>
 <tr><td>מורכבות</td><td>דורש stateless או data עם multi-writer</td><td>פשוט יותר למערכות stateful (DBs)</td></tr>
 <tr><td>סיכון חבוי</td><td>קיבולת: השורדים חייבים לספוג את העומס</td><td>ה-standby מרקיב: לא נבדק אף פעם, נופל ב-promote</td></tr></table>
-<p>דפוס טיפוסי: active-active לשכבת ה-web/app ה-stateless מאחורי Load Balancer, ו-active-passive ל-DB (primary + standby סינכרוני ב-AZ אחר, למשל RDS Multi-AZ עושה failover תוך ~60-120 שניות).</p>
-<blockquote>⚠️ טיפ לפרודקשן: standby ב-active-passive שאף פעם לא קיבל טראפיק אמיתי זו תקווה, לא תוכנית. תעשה failover בכוונה באופן קבוע (נגיד כל רבעון) כדי שהמעבר יהיה מהלך משעמם ומתורגל.</blockquote>`
+<p>הסתכל על השורה האחרונה לפני שאתה מחליט. ב-active-active הסכנה היא קיבולת, החשבון מהסעיף הקודם. ב-active-passive הסכנה היא standby שאף אחד לא נגע בו שנה.</p>
+<p>בפועל רוב המערכות משתמשות בשניהם. שכבת ה-web וה-app, שהיא stateless, רצה active-active מאחורי Load Balancer. ה-DB רץ active-passive, עם primary ו-standby סינכרוני ב-AZ אחר. למשל RDS Multi-AZ עושה failover תוך ~60-120 שניות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: standby ב-active-passive שאף פעם לא קיבל טראפיק אמיתי הוא תקווה, לא תוכנית. תעשה failover בכוונה באופן קבוע (נגיד כל רבעון), כדי שהמעבר יהיה מהלך משעמם ומתורגל.</blockquote>`
       }
     },
     {
-      h: { en: "AZ failures vs region failures", he: "נפילת AZ מול נפילת region" },
+      h: { en: "How far apart should the copies be?", he: "כמה רחוק העותקים צריכים להיות?" },
       body: {
-        en: `<p>An <strong>Availability Zone</strong> is one or more data centers with independent power, cooling and network, a few km to tens of km from its siblings, with &lt; 2 ms latency between them. A <strong>region</strong> is a group of AZs in a metro area, hundreds of km from other regions.</p>
-<ul><li><strong>Multi-AZ</strong> protects against: power/cooling failure, a fire, a fiber cut, a bad rack. It's cheap (low latency allows synchronous replication) and should be the default for production.</li>
-<li><strong>Multi-region</strong> protects against: regional control-plane outages, natural disasters, a bad regional deploy by the cloud provider. It's expensive: 50-100 ms cross-region latency forces async replication (non-zero RPO), duplicate infra, and data residency questions.</li></ul>
-<p>Rule of thumb: multi-AZ gets you to ~99.95-99.99% for the infrastructure layer; going multi-region is a business decision usually justified only for 99.99%+ targets or regulatory DR requirements.</p>`,
-        he: `<p><strong>Availability Zone</strong> הוא data center אחד או יותר עם חשמל, קירור ורשת עצמאיים, במרחק של כמה עד עשרות ק"מ מהאחים שלו, עם latency מתחת ל-2ms ביניהם. <strong>Region</strong> הוא קבוצה של AZs באזור מטרופוליני אחד, מאות ק"מ מ-regions אחרים.</p>
-<ul><li><strong>Multi-AZ</strong> מגן מפני: כשל חשמל/קירור, שריפה, חיתוך סיב, rack דפוק. זה זול (ה-latency הנמוך מאפשר replication סינכרוני) וזה צריך להיות הדיפולט בפרודקשן.</li>
-<li><strong>Multi-region</strong> מגן מפני: השבתות של ה-control plane האזורי, אסונות טבע, deploy גרוע של ספק הענן ב-region. זה יקר: latency של 50-100ms בין regions מכריח replication אסינכרוני (RPO שאינו אפס), תשתית כפולה, ושאלות של data residency.</li></ul>
-<p>כלל אצבע: multi-AZ מביא אותך ל-~99.95-99.99% בשכבת התשתית; מעבר ל-multi-region הוא החלטה עסקית, שבדרך כלל מוצדקת רק ליעדים של 99.99%+ או לדרישות DR רגולטוריות.</p>`
+        en: `<p>The two servers from the beginning were in the same rack. Independence is a question of distance, and in the cloud there are two distances to choose from.</p>
+<p>An <strong>Availability Zone</strong> is one or more data centers with their own power, cooling and network. It's a few km to tens of km from the other zones, with a latency of &lt; 2 ms between them. A <strong>region</strong> is a group of AZs in one metro area, hundreds of km away from other regions.</p>
+<p><strong>Multi-AZ</strong> protects you from a power or cooling failure, a fire, a fiber cut or a bad rack. The low latency allows synchronous replication, so it's cheap, and it should be your default in production.</p>
+<p><strong>Multi-region</strong> protects you from an outage of the regional control plane, a natural disaster, or a bad regional deploy by the cloud provider. It's expensive. A cross-region latency of 50-100 ms forces you into async replication (a non-zero RPO), you pay for duplicate infrastructure, and you have to answer questions about data residency.</p>
+<p>As a rule of thumb, multi-AZ gets you to ~99.95-99.99% for the infrastructure layer. Going multi-region is a business decision, usually justified only by targets of 99.99%+ or by regulation that requires DR.</p>
+<p>Now the copies are far enough from each other. Something still has to notice that one of them is dead.</p>`,
+        he: `<p>שני השרתים מההתחלה היו באותו rack. אי-תלות היא עניין של מרחק, ובענן יש שני מרחקים לבחור מהם.</p>
+<p><strong>Availability Zone</strong> הוא data center אחד או יותר עם חשמל, קירור ורשת משלו. הוא נמצא במרחק של כמה עד עשרות ק"מ מה-zones האחרים, עם latency מתחת ל-2ms ביניהם. <strong>Region</strong> הוא קבוצה של AZs באזור מטרופוליני אחד, מאות ק"מ מ-regions אחרים.</p>
+<p><strong>Multi-AZ</strong> מגן עליך מכשל חשמל או קירור, משריפה, מחיתוך סיב או מ-rack דפוק. ה-latency הנמוך מאפשר replication סינכרוני, אז זה זול, וזה צריך להיות הדיפולט שלך בפרודקשן.</p>
+<p><strong>Multi-region</strong> מגן עליך מהשבתה של ה-control plane האזורי, מאסון טבע, או מ-deploy גרוע של ספק הענן ב-region. זה יקר. Latency של 50-100ms בין regions מכריח אותך לעבור ל-replication אסינכרוני (RPO שאינו אפס), אתה משלם על תשתית כפולה, וצריך לענות על שאלות של data residency.</p>
+<p>ככלל אצבע, multi-AZ מביא אותך ל-~99.95-99.99% בשכבת התשתית. מעבר ל-multi-region הוא החלטה עסקית, שבדרך כלל מוצדקת רק ביעדים של 99.99%+ או בגלל רגולציה שדורשת DR.</p>
+<p>עכשיו העותקים רחוקים מספיק זה מזה. עדיין משהו צריך לשים לב שאחד מהם מת.</p>`
       }
     },
     {
-      h: { en: "Health checks, failover, and stateless vs stateful", he: "Health checks, failover, ו-stateless מול stateful" },
+      h: { en: "Noticing the dead copy, without killing the living ones", he: "לזהות את העותק המת, בלי להרוג את החיים" },
       body: {
-        en: `<p>Redundancy is useless if traffic keeps going to the dead copy. <strong>Health checks</strong> make it automatic:</p>
-<ul><li><strong>Liveness</strong>: "is the process alive?" → restart if not.</li>
-<li><strong>Readiness</strong>: "can it serve traffic now?" (DB connected, warm cache) → remove from LB if not.</li>
-<li>Typical LB settings: check every 10 s, mark unhealthy after 2-3 failures, healthy after 2-5 successes. Detection ≈ interval × threshold, so ~20-30 s.</li></ul>
-<p><strong>Stateless</strong> services are easy: any replica can serve any request, so HA = more replicas + LB. Push state out to a DB/cache/object store. <strong>Stateful</strong> systems (databases, queues, ZooKeeper/etcd) need replication, leader election and quorum — with 3 nodes you tolerate 1 failure, with 5 you tolerate 2 (majority must survive). That's also how you avoid <em>split brain</em>: two nodes both thinking they're primary and accepting conflicting writes.</p>
-<blockquote>⚠️ Production tip: Don't make readiness checks call your downstream dependencies deeply. If the DB blips, every replica fails readiness at once and the LB has zero backends — you turned a partial outage into a total one.</blockquote>`,
-        he: `<p>Redundancy לא שווה כלום אם הטראפיק ממשיך ללכת לעותק המת. <strong>Health checks</strong> הופכים את זה לאוטומטי:</p>
-<ul><li><strong>Liveness</strong>: "התהליך חי?" ← restart אם לא.</li>
-<li><strong>Readiness</strong>: "הוא יכול להגיש טראפיק עכשיו?" (מחובר ל-DB, cache חם) ← מוציאים מה-LB אם לא.</li>
-<li>הגדרות LB טיפוסיות: בדיקה כל 10 שניות, unhealthy אחרי 2-3 כשלונות, healthy אחרי 2-5 הצלחות. זמן זיהוי ≈ interval × threshold, כלומר ~20-30 שניות.</li></ul>
-<p>שירותי <strong>stateless</strong> קלים: כל replica יכול להגיש כל בקשה, אז HA = עוד replicas + LB. תוציא את ה-state החוצה ל-DB/cache/object store. מערכות <strong>stateful</strong> (DBs, queues, ZooKeeper/etcd) צריכות replication, leader election ו-quorum — עם 3 nodes אתה שורד כשל אחד, עם 5 אתה שורד שניים (רוב חייב לשרוד). ככה גם נמנעים מ-<em>split brain</em>: שני nodes שכל אחד חושב שהוא ה-primary ומקבל כתיבות סותרות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אל תגרום ל-readiness checks לקרוא לעומק לתלויות downstream. אם ה-DB מגמגם, כל ה-replicas נכשלים ב-readiness בבת אחת וה-LB נשאר עם אפס backends — הפכת השבתה חלקית להשבתה מלאה.</blockquote>`
+        en: `<p>Redundancy is useless if traffic keeps going to the copy that died. <strong>Health checks</strong> make the switch automatic, and there are two kinds that are easy to confuse:</p>
+<ul>
+<li><strong>Liveness</strong> asks "is the process alive?" If not, restart it.</li>
+<li><strong>Readiness</strong> asks "can it serve traffic now?" (DB connected, cache warm). If not, take it out of the load balancer.</li>
+</ul>
+<p>A typical load balancer checks every 10 s, marks a target unhealthy after 2-3 failures and healthy after 2-5 successes. Detection takes roughly interval × threshold, so ~20-30 s. During that time some users still hit the dead copy.</p>
+<p>What happens after detection depends on whether the service holds state. <strong>Stateless</strong> services are the easy case. Any replica can serve any request, so HA means more replicas and a load balancer. That's a good reason to push state out to a DB, a cache or an object store.</p>
+<p><strong>Stateful</strong> systems (databases, queues, ZooKeeper/etcd) need replication, leader election and a quorum, meaning that a majority must survive. With 3 nodes you tolerate 1 failure, with 5 you tolerate 2. The majority rule also protects you from <em>split brain</em>, where two nodes both think they're the primary and accept conflicting writes.</p>
+<blockquote>⚠️ Production tip: don't let readiness checks go deep into downstream dependencies. If the DB blips, every replica fails readiness at once and the load balancer has zero backends. You turned a partial outage into a total one.</blockquote>
+<p>Go back to "we have two servers" and ask the questions from this lesson. What do they share? Can one of them carry the whole load? When did we last fail over on purpose? Who notices when one dies, and after how long? If you have answers to all four, you're highly available, with two servers or with two hundred.</p>
+<p>Copies don't help when the data itself is damaged, or when the whole region is gone. That's the next lesson, <a href="#/lesson/rel-bcdr">BCDR: RPO, RTO and DR Strategies</a>. To check that your answers are true, there's <a href="#/lesson/rel-chaos-engineering">Chaos Engineering</a>.</p>`,
+        he: `<p>Redundancy לא שווה כלום אם הטראפיק ממשיך ללכת לעותק שמת. <strong>Health checks</strong> הופכים את המעבר לאוטומטי, ויש שני סוגים שקל לבלבל ביניהם:</p>
+<ul>
+<li><strong>Liveness</strong> שואל "התהליך חי?" אם לא, עושים לו restart.</li>
+<li><strong>Readiness</strong> שואל "הוא יכול להגיש טראפיק עכשיו?" (מחובר ל-DB, cache חם). אם לא, מוציאים אותו מה-LB.</li>
+</ul>
+<p>Load Balancer טיפוסי בודק כל 10 שניות, מסמן unhealthy אחרי 2-3 כשלונות ו-healthy אחרי 2-5 הצלחות. זמן הזיהוי הוא בערך interval × threshold, כלומר ~20-30 שניות. בזמן הזה חלק מהמשתמשים עדיין פוגעים בעותק המת.</p>
+<p>מה שקורה אחרי הזיהוי תלוי בשאלה אם השירות מחזיק state. שירותי <strong>stateless</strong> הם המקרה הקל. כל replica יכול להגיש כל בקשה, אז HA אומר עוד replicas ו-LB. זו סיבה טובה להוציא את ה-state החוצה, ל-DB, ל-cache או ל-object store.</p>
+<p>מערכות <strong>stateful</strong> (DBs, queues, ZooKeeper/etcd) צריכות replication, leader election ו-quorum, כלומר שרוב ה-nodes ישרדו. עם 3 nodes אתה שורד כשל אחד, עם 5 אתה שורד שניים. כלל הרוב גם מגן עליך מ-<em>split brain</em>, מצב שבו שני nodes חושבים שהם ה-primary ומקבלים כתיבות סותרות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תיתן ל-readiness checks להיכנס לעומק התלויות ב-downstream. אם ה-DB מגמגם, כל ה-replicas נכשלים ב-readiness בבת אחת וה-LB נשאר עם אפס backends. הפכת השבתה חלקית להשבתה מלאה.</blockquote>
+<p>חזור אל "יש לנו שני שרתים" ושאל את השאלות מהשיעור הזה. מה משותף להם? אחד מהם מסוגל לשאת לבד את כל העומס? מתי עשינו בפעם האחרונה failover בכוונה? מי שם לב כשאחד מת, ואחרי כמה זמן? אם יש לך תשובות לכל הארבע, יש לך high availability, עם שני שרתים או עם מאתיים.</p>
+<p>עותקים לא עוזרים כשהדאטה עצמו נפגם, או כשכל ה-region נעלם. על זה השיעור הבא, <a href="#/lesson/rel-bcdr">BCDR: מדדי RPO ו-RTO ואסטרטגיות DR</a>. וכדי לבדוק שהתשובות שלך נכונות, יש את השיעור על <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`
       }
     }
   ],
@@ -544,7 +646,7 @@ INFRA.lessons.push({
     he: "\"שניים זה אחד, אחד זה אף אחד\" — ושניים באותו AZ זה עדיין אחד."
   },
   pitfalls: [
-    { en: "Redundant copies sharing a failure domain (same node, same AZ, same config push). They die together.", he: "עותקים מיותרים שחולקים failure domain (אותו node, אותו AZ, אותו config push). הם מתים ביחד." },
+    { en: "Redundant copies sharing a failure domain (same node, same AZ, same config push). They die together.", he: "עותקים שחולקים failure domain (אותו node, אותו AZ, אותו config push). הם מתים ביחד." },
     { en: "Not provisioning for failure: 3 AZs at 90% utilization each can't absorb the loss of one AZ.", he: "לא לתכנן קיבולת לכשל: 3 AZs ב-90% ניצול כל אחד לא יכולים לספוג נפילה של AZ אחד." },
     { en: "Deep health checks that check dependencies, causing all replicas to go unready at once.", he: "Health checks עמוקים שבודקים תלויות, וגורמים לכל ה-replicas להפוך ל-unready בבת אחת." },
     { en: "An untested passive standby: replication broken for weeks, discovered only during the real failover.", he: "Standby פסיבי שלא נבדק: ה-replication שבור כבר שבועות, ומגלים את זה רק ב-failover האמיתי." }
@@ -614,11 +716,19 @@ INFRA.lessons.push({
   order: 4,
   icon: "🌪️",
   level: 2,
-  minutes: 11,
+  minutes: 15,
   title: { en: "BCDR: RPO, RTO & DR Strategies", he: "BCDR: RPO, RTO ואסטרטגיות DR" },
   tldr: {
     en: "RPO = how much data you can afford to lose, RTO = how long you can afford to be down; pick a DR strategy (backup → pilot light → warm standby → active-active) whose cost matches those numbers, and prove it with drills.",
     he: "RPO = כמה דאטה מותר לך לאבד, RTO = כמה זמן מותר לך להיות למטה; בוחרים אסטרטגיית DR (backup ← pilot light ← warm standby ← active-active) שהעלות שלה מתאימה למספרים האלה, ומוכיחים אותה בתרגילים."
+  },
+  intro: {
+    en: `<p>At 16:50 someone runs a cleanup script against the wrong database. It works perfectly. Within a second the replica has deleted the same rows, because that is a replica's job. In the call that follows, the CEO asks two questions: "How much did we lose?" and "When are we back?"</p>
+<p>If you can answer them only by guessing, the disaster started long before 16:50.</p>
+<p>The answers have names, RPO and RTO, and you can choose them in advance. In this lesson you'll set them per system, pick a recovery strategy that you can pay for, go over the small things that ruin a recovery, and prepare for the attacker who starts with your backups.</p>`,
+    he: `<p>בשעה 16:50 מישהו מריץ סקריפט ניקוי על ה-DB הלא נכון. הסקריפט עובד מצוין. תוך שנייה גם ה-replica מחק את אותן שורות, כי זה בדיוק התפקיד של replica. בשיחה שאחרי זה המנכ"ל שואל שתי שאלות: "כמה איבדנו?" ו"מתי אנחנו חוזרים?"</p>
+<p>אם אתה יכול לענות עליהן רק בניחוש, האסון התחיל הרבה לפני 16:50.</p>
+<p>לתשובות יש שמות, RPO ו-RTO, ואפשר לבחור אותן מראש. בשיעור הזה תקבע אותן לכל מערכת, תבחר אסטרטגיית התאוששות שאפשר לשלם עליה, תעבור על הדברים הקטנים שהורסים שחזור, ותתכונן לתוקף שמתחיל דווקא מהגיבויים שלך.</p>`
   },
   analogy: {
     en: "Writing a thesis. RPO is 'when did I last hit save?' — if your laptop dies, everything after that save is gone. RTO is 'how long until I'm typing again?' — borrow a laptop, download from Dropbox, reinstall Word. A USB stick in a drawer is backup & restore; a second laptop already synced and open on the desk is warm standby; two people co-editing in Google Docs is active-active.",
@@ -626,102 +736,132 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "BC vs DR: the business and the tech", he: "BC מול DR: הביזנס והטכנולוגיה" },
+      h: { en: "The business has to survive, not only the servers", he: "הביזנס צריך לשרוד, לא רק השרתים" },
       body: {
-        en: `<p><strong>Business Continuity (BC)</strong> is the broad plan to keep the <em>business</em> running during a disruption: who decides, how customers are told, manual workarounds, alternate offices, supplier contracts. <strong>Disaster Recovery (DR)</strong> is the IT subset: how you restore systems and data after a disaster (region loss, data corruption, ransomware, "someone ran <code>DROP TABLE</code> in prod").</p>
-<p>The process starts with a <strong>Business Impact Analysis (BIA)</strong>: for each system, what does an hour of downtime cost, and what does losing an hour of data cost? Classify into tiers:</p>
+        en: `<p>Two plans hide behind the abbreviation BCDR, and it's worth separating them. <strong>Business Continuity (BC)</strong> is the broad one, about keeping the <em>business</em> running during a disruption: who decides, how customers are told, manual workarounds, alternate offices, contracts with suppliers.</p>
+<p><strong>Disaster Recovery (DR)</strong> is the IT part of it: how you restore systems and data after a disaster. A disaster can be the loss of a region, corrupted data, ransomware, or simply "someone ran <code>DROP TABLE</code> in prod".</p>
+<p>You can't protect everything equally, so the process starts with a <strong>Business Impact Analysis (BIA)</strong>. For each system ask two things: what does an hour of downtime cost, and what does losing an hour of data cost? The answers sort the systems into tiers:</p>
 <table><tr><th>Tier</th><th>Example</th><th>RTO</th><th>RPO</th></tr>
 <tr><td>0 – mission critical</td><td>Payments, login</td><td>&lt; 15 min</td><td>~0-1 min</td></tr>
 <tr><td>1 – business critical</td><td>Order management</td><td>&lt; 1-4 h</td><td>&lt; 15 min</td></tr>
 <tr><td>2 – important</td><td>Internal reporting</td><td>&lt; 24 h</td><td>&lt; 24 h</td></tr>
-<tr><td>3 – deferrable</td><td>Archive, wiki</td><td>days</td><td>24 h+</td></tr></table>`,
-        he: `<p><strong>Business Continuity (BC)</strong> היא התוכנית הרחבה להמשיך להפעיל את ה<em>ביזנס</em> בזמן שיבוש: מי מחליט, איך מעדכנים לקוחות, עקיפות ידניות, משרדים חלופיים, חוזים עם ספקים. <strong>Disaster Recovery (DR)</strong> היא תת-הקבוצה של ה-IT: איך משחזרים מערכות ודאטה אחרי אסון (נפילת region, השחתת דאטה, ransomware, "מישהו הריץ <code>DROP TABLE</code> בפרודקשן").</p>
-<p>התהליך מתחיל ב-<strong>Business Impact Analysis (BIA)</strong>: לכל מערכת, כמה עולה שעת השבתה, וכמה עולה לאבד שעה של דאטה? מסווגים ל-tiers:</p>
+<tr><td>3 – deferrable</td><td>Archive, wiki</td><td>days</td><td>24 h+</td></tr></table>
+<p>A useful side effect: this table is a conversation with the business. Everyone wants tier 0 until they see what it costs. The two columns on the right are the CEO's two questions, so let's look at them closely.</p>`,
+        he: `<p>מאחורי הקיצור BCDR מסתתרות שתי תוכניות, וכדאי להפריד ביניהן. <strong>Business Continuity (BC)</strong> היא הרחבה מבין השתיים, איך ממשיכים להפעיל את ה<em>ביזנס</em> בזמן שיבוש: מי מחליט, איך מעדכנים לקוחות, פתרונות ידניים זמניים, משרדים חלופיים, חוזים עם ספקים.</p>
+<p><strong>Disaster Recovery (DR)</strong> היא החלק של ה-IT: איך משחזרים מערכות ודאטה אחרי אסון. אסון יכול להיות נפילה של region, השחתת דאטה, ransomware, או פשוט "מישהו הריץ <code>DROP TABLE</code> בפרודקשן".</p>
+<p>אי אפשר להגן על הכל באותה מידה, אז התהליך מתחיל ב-<strong>Business Impact Analysis (BIA)</strong>. על כל מערכת שואלים שני דברים: כמה עולה שעת השבתה, וכמה עולה לאבד שעה של דאטה? התשובות מסדרות את המערכות ב-tiers:</p>
 <table><tr><th>Tier</th><th>דוגמה</th><th>RTO</th><th>RPO</th></tr>
 <tr><td>0 – mission critical</td><td>תשלומים, login</td><td>&lt; 15 דקות</td><td>~0-1 דקה</td></tr>
 <tr><td>1 – business critical</td><td>ניהול הזמנות</td><td>&lt; 1-4 שעות</td><td>&lt; 15 דקות</td></tr>
 <tr><td>2 – חשוב</td><td>דוחות פנימיים</td><td>&lt; 24 שעות</td><td>&lt; 24 שעות</td></tr>
-<tr><td>3 – יכול לחכות</td><td>ארכיון, wiki</td><td>ימים</td><td>24 שעות+</td></tr></table>`
+<tr><td>3 – יכול לחכות</td><td>ארכיון, wiki</td><td>ימים</td><td>24 שעות+</td></tr></table>
+<p>תופעת לוואי שימושית: הטבלה הזאת היא שיחה עם הביזנס. כולם רוצים tier 0 עד שהם רואים כמה זה עולה. שתי העמודות האחרונות הן שתי השאלות של המנכ"ל, אז בוא נסתכל עליהן מקרוב.</p>`
       }
     },
     {
-      h: { en: "RPO vs RTO on a timeline", he: "RPO מול RTO על ציר הזמן" },
+      h: { en: "One disaster, two directions in time", he: "אסון אחד, שני כיוונים בזמן" },
       body: {
-        en: `<pre>  last good backup        DISASTER                     service restored
+        en: `<p>The easiest way to keep RPO and RTO apart is to put the disaster in the middle of a timeline. One of them looks back and the other looks forward:</p>
+<pre>  last good backup        DISASTER                     service restored
         |                     |                                |
   ------o=====================X================================o------&gt; time
         |&lt;------- RPO -------&gt;|&lt;------------- RTO -------------&gt;|
           data lost (looks back)    downtime (looks forward)</pre>
-<p><strong>RPO (Recovery Point Objective)</strong> looks <em>backwards</em>: the max age of data you can lose. Nightly backups = up to 24 h RPO. Async replication with 5 s lag = ~5 s RPO. Synchronous replication = ~0.</p>
-<p><strong>RTO (Recovery Time Objective)</strong> looks <em>forwards</em>: max time from disaster to service restored. It includes detection, the decision to fail over (often the slowest part — someone has to dare press the button), provisioning, restoring data, DNS propagation and verification.</p>
-<blockquote>💡 Real world: Restoring a 2 TB database from snapshot isn't instant. Cloud snapshot restores lazy-load blocks from object storage, so the DB may be "up" in 15 minutes but painfully slow for hours. Measure your real restore time; don't guess.</blockquote>`,
-        he: `<pre>  last good backup        DISASTER                     service restored
+<p><strong>RPO (Recovery Point Objective)</strong> looks <em>backwards</em>: how old may the data be that you come back with? Nightly backups give an RPO of up to 24 h. Async replication with a 5 s lag gives ~5 s. Synchronous replication gives ~0.</p>
+<p><strong>RTO (Recovery Time Objective)</strong> looks <em>forwards</em>: how long may it take from the disaster until the service is back? People tend to count only the restore itself. The real list also has detection, the decision to fail over, provisioning, DNS propagation and verification. The decision is often the slowest part, because someone has to dare to press the button.</p>
+<blockquote>💡 Real world: restoring a 2 TB database from a snapshot isn't instant. Cloud snapshot restores lazy-load blocks from object storage, so the DB may be "up" in 15 minutes but painfully slow for hours. Measure your real restore time, and don't guess.</blockquote>
+<p>With two numbers per system in hand, you can look for a strategy that delivers them.</p>`,
+        he: `<p>הדרך הקלה ביותר לא לבלבל בין RPO ל-RTO היא לשים את האסון באמצע ציר הזמן. אחד מהם מסתכל אחורה והשני קדימה:</p>
+<pre>  last good backup        DISASTER                     service restored
         |                     |                                |
   ------o=====================X================================o------&gt; time
         |&lt;------- RPO -------&gt;|&lt;------------- RTO -------------&gt;|
           data lost (looks back)    downtime (looks forward)</pre>
-<p><strong>RPO (Recovery Point Objective)</strong> מסתכל <em>אחורה</em>: הגיל המקסימלי של דאטה שמותר לאבד. גיבוי לילי = עד 24 שעות RPO. Replication אסינכרוני עם lag של 5 שניות = RPO של ~5 שניות. Replication סינכרוני = ~0.</p>
-<p><strong>RTO (Recovery Time Objective)</strong> מסתכל <em>קדימה</em>: הזמן המקסימלי מהאסון ועד שהשירות חזר. זה כולל זיהוי, ההחלטה לעשות failover (לרוב החלק הכי איטי — מישהו צריך להעז ללחוץ על הכפתור), provisioning, שחזור דאטה, התפשטות DNS ווידוא.</p>
-<blockquote>💡 מהשטח: לשחזר DB של 2TB מ-snapshot זה לא מיידי. שחזור snapshot בענן טוען blocks בעצלות מה-object storage, אז ה-DB יכול להיות "למעלה" אחרי 15 דקות אבל איטי בטירוף במשך שעות. תמדוד את זמן השחזור האמיתי שלך; אל תנחש.</blockquote>`
+<p><strong>RPO (Recovery Point Objective)</strong> מסתכל <em>אחורה</em>: כמה ישן מותר לדאטה שחוזרים איתו להיות? גיבוי לילי נותן RPO של עד 24 שעות. Replication אסינכרוני עם lag של 5 שניות נותן ~5 שניות. Replication סינכרוני נותן ~0.</p>
+<p><strong>RTO (Recovery Time Objective)</strong> מסתכל <em>קדימה</em>: כמה זמן מותר שיעבור מהאסון ועד שהשירות חזר? נוטים לספור רק את השחזור עצמו. ברשימה האמיתית יש גם זיהוי, ההחלטה לעשות failover, provisioning, התפשטות DNS ווידוא. ההחלטה היא לרוב החלק הכי איטי, כי מישהו צריך להעז ללחוץ על הכפתור.</p>
+<blockquote>💡 מהשטח: לשחזר DB של 2TB מ-snapshot זה לא מיידי. שחזור snapshot בענן טוען blocks בעצלות מה-object storage, אז ה-DB יכול להיות "למעלה" אחרי 15 דקות אבל איטי בטירוף במשך שעות. תמדוד את זמן השחזור האמיתי שלך, ואל תנחש.</blockquote>
+<p>כשיש לך שני מספרים לכל מערכת, אפשר לחפש אסטרטגיה שמספקת אותם.</p>`
       }
     },
     {
-      h: { en: "The DR strategy ladder", he: "סולם אסטרטגיות ה-DR" },
+      h: { en: "Four strategies, from cheap to instant", he: "ארבע אסטרטגיות, מהזולה למיידית" },
       body: {
-        en: `<table><tr><th>Strategy</th><th>What runs in the DR region</th><th>RPO</th><th>RTO</th><th>Cost</th></tr>
+        en: `<p>The strategies form a ladder. On each step more of your system is already running in the DR region before anything happens, so recovery is faster and the bill is higher:</p>
+<table><tr><th>Strategy</th><th>What runs in the DR region</th><th>RPO</th><th>RTO</th><th>Cost</th></tr>
 <tr><td>Backup &amp; restore</td><td>Nothing; just backups copied there</td><td>Hours (last backup)</td><td>Hours to a day+</td><td>$</td></tr>
 <tr><td>Pilot light</td><td>Data replicated live; core infra defined but scaled to zero/off</td><td>Seconds-minutes</td><td>Tens of minutes</td><td>$$</td></tr>
 <tr><td>Warm standby</td><td>Full stack running at reduced size</td><td>Seconds</td><td>Minutes (scale up + switch)</td><td>$$$</td></tr>
 <tr><td>Multi-site active-active</td><td>Full stack serving live traffic</td><td>~0 (or seconds)</td><td>~0 to seconds</td><td>$$$$</td></tr></table>
-<p><strong>Pilot light</strong>: like the small flame in a gas heater — the database replica is running and in sync, everything else (app servers, LBs) exists as Terraform and AMIs ready to launch. <strong>Warm standby</strong>: everything is running, but at say 10-20% capacity; on failover you scale up and shift DNS. <strong>Active-active</strong>: both regions take traffic all the time; the hardest part is data — multi-region writes need conflict handling or partitioning by user.</p>
-<p>Each step up the ladder roughly halves your RTO and doubles your bill. Match the strategy to the tier — not everything deserves active-active.</p>`,
-        he: `<table><tr><th>אסטרטגיה</th><th>מה רץ ב-region של ה-DR</th><th>RPO</th><th>RTO</th><th>עלות</th></tr>
+<p>The two in the middle are the ones people mix up. <strong>Pilot light</strong> is named after the small flame in a gas heater. The database replica is running and in sync, and everything else (app servers, load balancers) exists as Terraform and AMIs, ready to launch. In a <strong>warm standby</strong> everything already runs, at say 10-20% of the capacity. On failover you scale up and shift DNS.</p>
+<p>In <strong>active-active</strong> both regions take traffic all the time. The hardest part there is the data, because writes in several regions need conflict handling, or users have to be divided between the regions.</p>
+<p>As a rough rule, each step up the ladder halves your RTO and doubles your bill. So match the strategy to the tier. Not everything deserves active-active, and an internal wiki certainly doesn't.</p>
+<p>On paper you're done. In a drill, this is where the surprises begin.</p>`,
+        he: `<p>האסטרטגיות בנויות כמו סולם. בכל שלב חלק גדול יותר מהמערכת כבר רץ ב-region של ה-DR לפני שמשהו קרה, אז ההתאוששות מהירה יותר והחשבון גבוה יותר:</p>
+<table><tr><th>אסטרטגיה</th><th>מה רץ ב-region של ה-DR</th><th>RPO</th><th>RTO</th><th>עלות</th></tr>
 <tr><td>Backup &amp; restore</td><td>כלום; רק גיבויים שהועתקו לשם</td><td>שעות (הגיבוי האחרון)</td><td>שעות עד יום+</td><td>$</td></tr>
 <tr><td>Pilot light</td><td>הדאטה משוכפל live; תשתית הליבה מוגדרת אבל ב-scale אפס/כבויה</td><td>שניות-דקות</td><td>עשרות דקות</td><td>$$</td></tr>
 <tr><td>Warm standby</td><td>כל ה-stack רץ בגודל מוקטן</td><td>שניות</td><td>דקות (scale up + מעבר)</td><td>$$$</td></tr>
 <tr><td>Multi-site active-active</td><td>כל ה-stack מגיש טראפיק חי</td><td>~0 (או שניות)</td><td>~0 עד שניות</td><td>$$$$</td></tr></table>
-<p><strong>Pilot light</strong>: כמו הלהבה הקטנה בדוד גז — ה-replica של ה-DB רצה ומסונכרנת, וכל השאר (שרתי אפליקציה, LBs) קיים כ-Terraform ו-AMIs מוכנים לעלייה. <strong>Warm standby</strong>: הכול רץ, אבל בנגיד 10-20% קיבולת; ב-failover עושים scale up ומעבירים DNS. <strong>Active-active</strong>: שני ה-regions מקבלים טראפיק כל הזמן; החלק הכי קשה הוא הדאטה — כתיבות multi-region צריכות טיפול בקונפליקטים או חלוקה לפי משתמש.</p>
-<p>כל שלב בסולם בערך מוריד את ה-RTO בחצי ומכפיל את החשבון. תתאים את האסטרטגיה ל-tier — לא כל דבר מגיע לו active-active.</p>`
+<p>השתיים האמצעיות הן אלה שמתבלבלים ביניהן. <strong>Pilot light</strong> נקראת על שם הלהבה הקטנה בדוד גז. ה-replica של ה-DB רץ ומסונכרן, וכל השאר (שרתי אפליקציה, LBs) קיים כ-Terraform ו-AMIs, מוכן לעלייה. ב-<strong>warm standby</strong> הכל כבר רץ, בנגיד 10-20% מהקיבולת. ב-failover עושים scale up ומעבירים DNS.</p>
+<p>ב-<strong>active-active</strong> שני ה-regions מקבלים טראפיק כל הזמן. החלק הכי קשה שם הוא הדאטה, כי כתיבות בכמה regions (multi-region) צריכות טיפול בקונפליקטים, או חלוקה של המשתמשים בין ה-regions.</p>
+<p>ככלל אצבע גס, כל שלב בסולם מוריד את ה-RTO בחצי ומכפיל את החשבון. אז תתאים את האסטרטגיה ל-tier. לא לכל דבר מגיע active-active, ובטח לא ל-wiki פנימי.</p>
+<p>על הנייר סיימת. בתרגיל, כאן מתחילות ההפתעות.</p>`
       }
     },
     {
-      h: { en: "The dependencies people forget", he: "התלויות ששוכחים" },
+      h: { en: "The small things that stop a recovery", he: "הדברים הקטנים שעוצרים שחזור" },
       body: {
-        en: `<p>Teams replicate the database perfectly, then discover during the drill that the DR region can't actually start. Checklist of the usual forgotten pieces:</p>
-<ul><li><strong>DNS</strong>: is the TTL low enough (e.g., 60 s, not 86400)? Who has access to change it? Is the DNS provider itself in the failed region?</li>
-<li><strong>IAM / identity</strong>: roles, SSO, break-glass accounts that work when your IdP is down.</li>
-<li><strong>Secrets &amp; keys</strong>: Vault/Secrets Manager replicated? KMS keys are regional — backups encrypted with a key that only exists in the dead region are unreadable.</li>
-<li><strong>Container images &amp; artifacts</strong>: is your registry replicated, or only in us-east-1?</li>
-<li><strong>Quotas</strong>: the DR region's default vCPU limits may be too low to launch your fleet.</li>
-<li><strong>Third parties</strong>: payment provider IP allow-lists, partner VPNs, certificates pinned to the old region's IPs.</li>
-<li><strong>CI/CD and monitoring</strong>: if your deploy pipeline and dashboards lived in the failed region, you're flying blind.</li></ul>
-<blockquote>⚠️ Production tip: Keep the runbook somewhere that survives the disaster — not only in the wiki hosted in the region that just burned down. A printed/PDF copy is not paranoid.</blockquote>`,
-        he: `<p>צוותים משכפלים את ה-DB בצורה מושלמת, ואז מגלים בתרגיל שה-region של ה-DR בכלל לא מצליח לעלות. צ'קליסט של הדברים שבדרך כלל שוכחים:</p>
-<ul><li><strong>DNS</strong>: ה-TTL מספיק נמוך (נגיד 60 שניות, לא 86400)? למי יש גישה לשנות? ספק ה-DNS עצמו נמצא ב-region שנפל?</li>
-<li><strong>IAM / identity</strong>: roles, SSO, חשבונות break-glass שעובדים כשה-IdP שלך למטה.</li>
-<li><strong>Secrets ומפתחות</strong>: ה-Vault/Secrets Manager משוכפל? מפתחות KMS הם אזוריים — גיבויים שהוצפנו עם מפתח שקיים רק ב-region המת לא ניתנים לקריאה.</li>
-<li><strong>Container images וארטיפקטים</strong>: ה-registry משוכפל, או שהוא רק ב-us-east-1?</li>
+        en: `<p>Teams replicate the database perfectly, and then discover during the drill that the DR region can't start. Something small was missing. Go over this list with your own system in mind:</p>
+<ul>
+<li><strong>DNS</strong>: is the TTL low enough (e.g., 60 s, not 86400)? Who has access to change it? Is the DNS provider itself in the failed region?</li>
+<li><strong>IAM / identity</strong>: roles, SSO, and break-glass accounts that work when your IdP is down.</li>
+<li><strong>Secrets & keys</strong>: is Vault or Secrets Manager replicated? KMS keys are regional, so backups encrypted with a key that exists only in the dead region can't be read.</li>
+<li><strong>Container images & artifacts</strong>: is your registry replicated, or does it live only in us-east-1?</li>
+<li><strong>Quotas</strong>: the default vCPU limits of the DR region may be too low to launch your fleet.</li>
+<li><strong>Third parties</strong>: IP allow-lists at the payment provider, partner VPNs, certificates pinned to the IPs of the old region.</li>
+<li><strong>CI/CD and monitoring</strong>: if the deploy pipeline and the dashboards lived in the failed region, you're flying blind.</li>
+</ul>
+<p>Each of these is easy to fix on a normal day and nearly impossible to fix during the disaster.</p>
+<blockquote>⚠️ Production tip: keep the runbook somewhere that survives the disaster, and not only in the wiki hosted in the region that just burned down. A printed or PDF copy is not paranoid.</blockquote>`,
+        he: `<p>צוותים משכפלים את ה-DB בצורה מושלמת, ואז מגלים בתרגיל שה-region של ה-DR לא מצליח לעלות. משהו קטן היה חסר. עבור על הרשימה הזאת עם המערכת שלך בראש:</p>
+<ul>
+<li><strong>DNS</strong>: ה-TTL מספיק נמוך (נגיד 60 שניות, לא 86400)? למי יש גישה לשנות אותו? אולי ספק ה-DNS עצמו נמצא ב-region שנפל?</li>
+<li><strong>IAM / identity</strong>: roles, SSO, וחשבונות break-glass שעובדים כשה-IdP שלך למטה.</li>
+<li><strong>Secrets ומפתחות</strong>: ה-Vault או ה-Secrets Manager משוכפל? מפתחות KMS הם אזוריים, אז אי אפשר לקרוא גיבויים שהוצפנו עם מפתח שקיים רק ב-region המת.</li>
+<li><strong>Container images וארטיפקטים</strong>: ה-registry משוכפל, או שהוא חי רק ב-us-east-1?</li>
 <li><strong>Quotas</strong>: מגבלות ה-vCPU הדיפולטיות ב-region של ה-DR עלולות להיות נמוכות מדי בשביל להרים את הצי שלך.</li>
 <li><strong>צד שלישי</strong>: IP allow-lists אצל ספק התשלומים, VPNs לשותפים, תעודות שקשורות ל-IPs של ה-region הישן.</li>
-<li><strong>CI/CD ומוניטורינג</strong>: אם ה-deploy pipeline והדשבורדים חיו ב-region שנפל, אתה טס עיוור.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: תשמור את ה-runbook במקום ששורד את האסון — לא רק ב-wiki שמתארח ב-region שהרגע נשרף. עותק PDF/מודפס זו לא פרנויה.</blockquote>`
+<li><strong>CI/CD ומוניטורינג</strong>: אם ה-deploy pipeline והדשבורדים חיו ב-region שנפל, אתה טס עיוור.</li>
+</ul>
+<p>כל אחד מאלה קל לתיקון ביום רגיל, וכמעט בלתי אפשרי לתיקון באמצע האסון.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תשמור את ה-runbook במקום ששורד את האסון, ולא רק ב-wiki שמתארח ב-region שהרגע נשרף. עותק PDF או מודפס זו לא פרנויה.</blockquote>`
       }
     },
     {
-      h: { en: "Drills, runbooks, ransomware and immutable backups", he: "תרגילים, runbooks, ransomware וגיבויים immutable" },
+      h: { en: "Prove it, and assume someone wants to stop you", he: "להוכיח את זה, ולהניח שמישהו רוצה לעצור אותך" },
       body: {
-        en: `<p><strong>A backup you haven't restored is a rumor.</strong> Run DR drills / game days: at least yearly for the full region failover, quarterly for restoring a DB from backup into a fresh environment. Time each step; the measured numbers are your <em>real</em> RTO/RPO. Write a <strong>runbook</strong>: who declares the disaster, exact commands, verification steps, and how to fail <em>back</em> afterwards (often forgotten and harder).</p>
-<p><strong>Ransomware</strong> changes the threat model: the attacker has your admin credentials and will delete or encrypt backups first. Replication doesn't help — it faithfully replicates the encrypted data. Defenses:</p>
-<ul><li><strong>Immutable backups</strong>: S3 Object Lock (compliance mode), Azure immutable blob storage, WORM tape — even root can't delete before retention ends.</li>
-<li><strong>Logically air-gapped</strong> copy in a separate account with separate credentials.</li>
-<li>The <strong>3-2-1 rule</strong> (3 copies, 2 media, 1 off-site), extended to 3-2-1-1-0: +1 immutable/offline, 0 errors on restore verification.</li>
-<li>Long enough retention: attackers often sit quietly for weeks, so a 7-day retention may only contain already-compromised backups.</li></ul>`,
-        he: `<p><strong>גיבוי שלא שחזרת ממנו הוא שמועה.</strong> תריץ תרגילי DR / game days: לפחות פעם בשנה failover מלא של region, וכל רבעון שחזור DB מגיבוי לסביבה חדשה. תתזמן כל שלב; המספרים שנמדדו הם ה-RTO/RPO <em>האמיתיים</em> שלך. תכתוב <strong>runbook</strong>: מי מכריז על אסון, פקודות מדויקות, שלבי וידוא, ואיך עושים fail <em>back</em> אחר כך (שבדרך כלל שוכחים, וזה קשה יותר).</p>
-<p><strong>Ransomware</strong> משנה את מודל האיום: לתוקף יש את ה-credentials של האדמין והוא ימחק או יצפין קודם כל את הגיבויים. Replication לא עוזר — הוא משכפל בנאמנות את הדאטה המוצפן. הגנות:</p>
-<ul><li><strong>גיבויים immutable</strong>: S3 Object Lock (compliance mode), Azure immutable blob storage, קלטות WORM — אפילו root לא יכול למחוק לפני שה-retention נגמר.</li>
-<li>עותק <strong>מבודד לוגית (air-gapped)</strong> בחשבון נפרד עם credentials נפרדים.</li>
-<li>חוק ה-<strong>3-2-1</strong> (3 עותקים, 2 סוגי מדיה, 1 off-site), ובגרסה המורחבת 3-2-1-1-0: +1 immutable/offline, 0 שגיאות בבדיקת שחזור.</li>
-<li>Retention מספיק ארוך: תוקפים יושבים בשקט לפעמים שבועות, אז retention של 7 ימים עלול להכיל רק גיבויים שכבר נפרצו.</li></ul>`
+        en: `<p><strong>A backup you haven't restored is a rumor.</strong> So run DR drills, also called game days: a full region failover at least yearly, and a restore of a DB from backup into a fresh environment quarterly. Time each step. The numbers you measure are your <em>real</em> RTO and RPO, whatever the document says.</p>
+<p>Write down what you did as a <strong>runbook</strong>: who declares the disaster, the exact commands, how to verify, and how to fail <em>back</em> afterwards. The way back is often forgotten, and it's harder.</p>
+<p><strong>Ransomware</strong> changes the picture, because now somebody is working against you. Assume that the attacker has your admin credentials and will delete or encrypt the backups first. Replication doesn't help. It copies the encrypted data faithfully, just as it copied the deletion at 16:50. What helps is this:</p>
+<ul>
+<li><strong>Immutable backups</strong>: S3 Object Lock (compliance mode), Azure immutable blob storage, WORM tape. Even root can't delete them before the retention ends.</li>
+<li>A <strong>logically air-gapped</strong> copy, in a separate account with separate credentials.</li>
+<li>The <strong>3-2-1 rule</strong> (3 copies, 2 media, 1 off-site), extended to 3-2-1-1-0: +1 immutable or offline, and 0 errors when you verify the restore.</li>
+<li>Retention that is long enough. Attackers often sit quietly for weeks, so a 7-day retention may hold only backups that are already compromised.</li>
+</ul>
+<p>Now replay 16:50 with a plan. "How much did we lose?" Up to the last point you can restore to, a number you chose. "When are we back?" In the time the last drill took. Neither answer is pleasant, but both are true, and the CEO can work with them.</p>
+<p>Read next how the backups themselves are built, in <a href="#/lesson/db-backups">Backups, PITR and Restores</a>, and how to plan a drill people learn from, in <a href="#/lesson/rel-dr-drills">DR Drills and Game Days</a>.</p>`,
+        he: `<p><strong>גיבוי שלא שחזרת ממנו הוא שמועה.</strong> אז תריץ תרגילי DR, שנקראים גם game days: לפחות פעם בשנה failover מלא של region, וכל רבעון שחזור DB מגיבוי לסביבה חדשה. תמדוד זמן לכל שלב. המספרים שמדדת הם ה-RTO וה-RPO <em>האמיתיים</em> שלך, לא משנה מה כתוב במסמך.</p>
+<p>את מה שעשית תכתוב בתור <strong>runbook</strong>: מי מכריז על אסון, הפקודות המדויקות, איך מוודאים, ואיך עושים fail <em>back</em> אחר כך. את הדרך חזרה בדרך כלל שוכחים, והיא קשה יותר.</p>
+<p><strong>Ransomware</strong> משנה את התמונה, כי עכשיו מישהו עובד נגדך. תניח שלתוקף יש את ה-credentials של האדמין, ושהוא ימחק או יצפין קודם כל את הגיבויים. Replication לא עוזר. הוא מעתיק בנאמנות את הדאטה המוצפן, בדיוק כמו שהעתיק את המחיקה ב-16:50. מה שעוזר הוא זה:</p>
+<ul>
+<li><strong>גיבויים immutable</strong>: S3 Object Lock (compliance mode), Azure immutable blob storage, קלטות WORM. אפילו root לא יכול למחוק אותם לפני שה-retention נגמר.</li>
+<li>עותק <strong>מבודד לוגית (air-gapped)</strong>, בחשבון נפרד עם credentials נפרדים.</li>
+<li>חוק ה-<strong>3-2-1</strong> (3 עותקים, 2 סוגי מדיה, 1 off-site), ובגרסה המורחבת 3-2-1-1-0: +1 immutable או offline, ו-0 שגיאות בבדיקת השחזור.</li>
+<li>Retention ארוך מספיק. תוקפים יושבים לפעמים בשקט שבועות, אז retention של 7 ימים עלול להכיל רק גיבויים שכבר נפרצו.</li>
+</ul>
+<p>עכשיו נריץ מחדש את 16:50, הפעם עם תוכנית. "כמה איבדנו?" עד הנקודה האחרונה שאפשר לשחזר אליה, מספר שאתה בחרת. "מתי אנחנו חוזרים?" תוך הזמן שלקח התרגיל האחרון. אף אחת מהתשובות לא נעימה, אבל שתיהן נכונות, והמנכ"ל יכול לעבוד איתן.</p>
+<p>בהמשך אפשר לקרוא איך בונים את הגיבויים עצמם, בשיעור על <a href="#/lesson/db-backups">גיבויים, PITR ושחזורים</a>, ואיך מתכננים תרגיל שלומדים ממנו, בשיעור על <a href="#/lesson/rel-dr-drills">תרגילי DR ו-game days</a>.</p>`
       }
     }
   ],
@@ -737,7 +877,7 @@ INFRA.lessons.push({
   handsOn: [
     {
       cmd: "aws s3api put-object-lock-configuration --bucket my-backups --object-lock-configuration 'ObjectLockEnabled=Enabled,Rule={DefaultRetention={Mode=COMPLIANCE,Days=30}}'",
-      what: { en: "Make backups immutable for 30 days with S3 Object Lock in compliance mode (bucket must be created with Object Lock enabled).", he: "הופך גיבויים ל-immutable ל-30 יום עם S3 Object Lock ב-compliance mode (ה-bucket חייב להיווצר עם Object Lock מופעל)." }
+      what: { en: "Make backups immutable for 30 days with S3 Object Lock in compliance mode (enable Object Lock on the bucket first, when you create it or later; it needs versioning).", he: "הופך גיבויים ל-immutable ל-30 יום עם S3 Object Lock ב-compliance mode (קודם מפעילים Object Lock על ה-bucket, ביצירה או אחר כך; צריך גם versioning)." }
     },
     {
       cmd: "pg_dump -Fc mydb > mydb.dump && createdb restore_test && time pg_restore -d restore_test mydb.dump",
@@ -828,11 +968,19 @@ INFRA.lessons.push({
   order: 5,
   icon: "🚨",
   level: 2,
-  minutes: 10,
+  minutes: 14,
   title: { en: "Incident Management & Postmortems", he: "ניהול אירועים ו-Postmortems" },
   tldr: {
     en: "When things break: declare early, assign an Incident Commander, mitigate first (rollback, failover) and find the root cause later, communicate on a clock, then write a blameless postmortem with real action items.",
     he: "כשמשהו נשבר: מכריזים מוקדם, ממנים Incident Commander, קודם mitigate (rollback, failover) ורק אחר כך מחפשים root cause, מתקשרים לפי שעון, ואז כותבים postmortem בלי האשמות עם action items אמיתיים."
+  },
+  intro: {
+    en: `<p>Eleven people are on the call. Three are restarting different services. Two are discussing a theory about DNS. Someone from sales asks, for the fourth time, whether there's an update. After forty minutes the errors stop, and nobody knows which of the restarts did it.</p>
+<p>All of them are good engineers. What was missing is not knowledge but order: who decides, what we do first, and who talks to the outside world.</p>
+<p>In this lesson you'll learn that order. You'll know how to rate an incident, split the roles, stop the damage before you understand it, write a postmortem that changes something, and measure whether you're getting better.</p>`,
+    he: `<p>אחד עשר אנשים בשיחה. שלושה עושים restart לשירותים שונים. שניים מתווכחים על תיאוריה לגבי DNS. מישהו מהמכירות שואל בפעם הרביעית אם יש עדכון. אחרי ארבעים דקות השגיאות נפסקות, ואף אחד לא יודע איזה מה-restarts פתר את זה.</p>
+<p>כולם מהנדסים טובים. מה שהיה חסר הוא לא ידע אלא סדר: מי מחליט, מה עושים קודם, ומי מדבר עם העולם בחוץ.</p>
+<p>בשיעור הזה תלמד את הסדר הזה. תדע לדרג אירוע, לחלק תפקידים, לעצור את הנזק לפני שהבנת אותו, לכתוב postmortem שמשנה משהו, ולמדוד אם אתם משתפרים.</p>`
   },
   analogy: {
     en: "A fire brigade. The commander on site doesn't hold a hose — they coordinate. Firefighters first put out the fire (mitigate) and only afterwards does the investigator figure out it was the toaster (root cause). Nobody fires the toaster's owner; they change building codes so toasters can't burn houses down again (blameless, systemic fixes).",
@@ -840,106 +988,138 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Severity levels: a shared language", he: "רמות חומרה: שפה משותפת" },
+      h: { en: "How bad is it? One word that everybody understands", he: "כמה זה חמור? מילה אחת שכולם מבינים" },
       body: {
-        en: `<p>Severity decides who gets woken up and how loudly you communicate. Define it by <em>customer impact</em>, not by how scary the graph looks:</p>
+        en: `<p>The first decision in an incident is its severity, because it determines who gets woken up and how loudly you communicate. Define it by <em>customer impact</em>, not by how scary the graph looks:</p>
 <table><tr><th>Sev</th><th>Meaning</th><th>Example</th><th>Response</th></tr>
 <tr><td>SEV1</td><td>Critical, broad customer impact</td><td>Checkout down for everyone; data loss; security breach</td><td>Page now, IC + war room, exec + status page updates every 30 min</td></tr>
 <tr><td>SEV2</td><td>Major degradation or subset of users</td><td>EU users get 30% errors; search very slow</td><td>Page now, IC, status page</td></tr>
 <tr><td>SEV3</td><td>Minor, workaround exists</td><td>Export to CSV broken</td><td>Business hours ticket</td></tr>
 <tr><td>SEV4</td><td>Cosmetic / no customer impact</td><td>Internal dashboard typo</td><td>Backlog</td></tr></table>
-<blockquote>💡 Real world: Declare early, downgrade later. Calling a SEV2 that turns out to be a SEV4 costs 15 minutes of a few people's time. Under-declaring a real SEV1 costs hours of disorganized firefighting and customer trust.</blockquote>`,
-        he: `<p>ה-severity קובע את מי מעירים ובאיזו עוצמה מתקשרים. תגדיר אותו לפי <em>השפעה על לקוחות</em>, לא לפי כמה מפחיד הגרף נראה:</p>
+<p>The table works because it's written before the incident. At 3 AM nobody should have to argue about whether "search is very slow" is serious. It says SEV2, so page now.</p>
+<blockquote>💡 Real world: declare early, downgrade later. A SEV2 that turns out to be a SEV4 costs a few people 15 minutes. Under-declaring a real SEV1 costs hours of disorganized firefighting, and customer trust.</blockquote>
+<p>You've declared, and people are joining the call. Now each of them needs a job.</p>`,
+        he: `<p>ההחלטה הראשונה באירוע היא ה-severity, כי היא קובעת את מי מעירים ובאיזו עוצמה מתקשרים. תגדיר אותה לפי <em>השפעה על לקוחות</em>, לא לפי כמה מפחיד הגרף נראה:</p>
 <table><tr><th>Sev</th><th>משמעות</th><th>דוגמה</th><th>תגובה</th></tr>
 <tr><td>SEV1</td><td>קריטי, השפעה רחבה על לקוחות</td><td>Checkout למטה לכולם; אובדן דאטה; פריצת אבטחה</td><td>Page מיידי, IC + war room, עדכוני הנהלה ו-status page כל 30 דקות</td></tr>
 <tr><td>SEV2</td><td>פגיעה משמעותית או חלק מהמשתמשים</td><td>למשתמשים באירופה 30% שגיאות; החיפוש איטי מאוד</td><td>Page מיידי, IC, status page</td></tr>
 <tr><td>SEV3</td><td>קטן, יש workaround</td><td>ייצוא ל-CSV שבור</td><td>טיקט בשעות העבודה</td></tr>
 <tr><td>SEV4</td><td>קוסמטי / בלי השפעה על לקוחות</td><td>טעות כתיב בדשבורד פנימי</td><td>Backlog</td></tr></table>
-<blockquote>💡 מהשטח: תכריז מוקדם, תוריד דרגה אחר כך. להכריז SEV2 שמתברר כ-SEV4 עולה רבע שעה של כמה אנשים. להכריז נמוך על SEV1 אמיתי עולה שעות של כיבוי שריפות לא מאורגן ואמון של לקוחות.</blockquote>`
+<p>הטבלה עובדת כי כתבו אותה לפני האירוע. ב-3 בלילה אף אחד לא צריך להתווכח אם "החיפוש איטי מאוד" זה רציני. כתוב SEV2, אז שולחים page עכשיו.</p>
+<blockquote>💡 מהשטח: תכריז מוקדם, תוריד דרגה אחר כך. SEV2 שמתברר כ-SEV4 עולה רבע שעה של כמה אנשים. להכריז נמוך על SEV1 אמיתי עולה שעות של כיבוי שריפות לא מאורגן, ואמון של לקוחות.</blockquote>
+<p>הכרזת, ואנשים מצטרפים לשיחה. עכשיו כל אחד מהם צריך תפקיד.</p>`
       }
     },
     {
-      h: { en: "Roles and the war room flow", he: "תפקידים ו-flow של ה-war room" },
+      h: { en: "Who does what on the call", he: "מי עושה מה בשיחה" },
       body: {
-        en: `<ul><li><strong>Incident Commander (IC)</strong>: runs the incident, makes decisions, assigns tasks, keeps time. Does <em>not</em> debug. Can be anyone trained — not necessarily the most senior.</li>
-<li><strong>Ops / subject-matter leads</strong>: the hands on keyboards — investigate and execute mitigations the IC approves.</li>
-<li><strong>Communications lead</strong>: status page, customer support, execs. Shields responders from "any update??" pings.</li>
-<li><strong>Scribe</strong>: timestamps every finding and action in the incident channel — gold for the postmortem.</li></ul>
-<p>Flow: <strong>detect</strong> (alert/customer) → <strong>declare</strong> (sev, open #inc-1234 channel + bridge) → <strong>assess</strong> (what's the impact? what changed recently?) → <strong>mitigate</strong> → <strong>monitor</strong> (is it really recovered?) → <strong>resolve</strong> → <strong>postmortem</strong>. The IC runs short loops: "What do we know? What are we trying? Who's doing it? Next update in 15 minutes."</p>
-<blockquote>⚠️ Production tip: The first question in every incident: "What changed?" Deploys, config pushes, feature flag flips, cert expiries, traffic spikes. Most incidents are caused by changes.</blockquote>`,
-        he: `<ul><li><strong>Incident Commander (IC)</strong>: מנהל את האירוע, מקבל החלטות, מחלק משימות, שומר על הזמן. <em>לא</em> מדבג. יכול להיות כל מי שעבר הכשרה — לא בהכרח הכי בכיר.</li>
-<li><strong>Ops / מובילים מקצועיים</strong>: הידיים על המקלדת — חוקרים ומבצעים את ה-mitigations שה-IC מאשר.</li>
-<li><strong>Communications lead</strong>: status page, תמיכה, הנהלה. מגן על הצוות מפינגים של "יש עדכון??".</li>
-<li><strong>Scribe</strong>: רושם עם timestamp כל ממצא וכל פעולה בערוץ האירוע — זהב בשביל ה-postmortem.</li></ul>
-<p>ה-flow: <strong>detect</strong> (התראה/לקוח) ← <strong>declare</strong> (sev, פותחים ערוץ #inc-1234 + bridge) ← <strong>assess</strong> (מה ההשפעה? מה השתנה לאחרונה?) ← <strong>mitigate</strong> → <strong>monitor</strong> (באמת התאושש?) ← <strong>resolve</strong> → <strong>postmortem</strong>. ה-IC מריץ לולאות קצרות: "מה אנחנו יודעים? מה מנסים? מי עושה? עדכון הבא בעוד 15 דקות."</p>
-<blockquote>⚠️ טיפ לפרודקשן: השאלה הראשונה בכל אירוע: "מה השתנה?" deploys, config pushes, הדלקת feature flag, תעודה שפגה, קפיצת טראפיק. רוב האירועים נגרמים משינויים.</blockquote>`
+        en: `<p>Remember the eleven people. Four roles would have been enough to turn them into a team.</p>
+<ul>
+<li>The <strong>Incident Commander (IC)</strong> runs the incident: makes decisions, assigns tasks, keeps time. The IC does <em>not</em> debug. It can be anyone who was trained, not necessarily the most senior person.</li>
+<li>The <strong>Ops / subject-matter leads</strong> have their hands on the keyboard. They investigate, and carry out the mitigations that the IC approves.</li>
+<li>The <strong>Communications lead</strong> handles the status page, customer support and the execs, and shields the responders from "any update??" pings.</li>
+<li>The <strong>Scribe</strong> writes every finding and action with a timestamp in the incident channel. It's gold for the postmortem, and it's how you'd know which restart helped.</li>
+</ul>
+<p>The incident itself moves through fixed stages: <strong>detect</strong> (an alert or a customer) → <strong>declare</strong> (a severity, a channel such as #inc-1234, a bridge) → <strong>assess</strong> (what's the impact? what changed recently?) → <strong>mitigate</strong> → <strong>monitor</strong> (did it really recover?) → <strong>resolve</strong> → <strong>postmortem</strong>.</p>
+<p>Inside those stages the IC runs short loops: "What do we know? What are we trying? Who's doing it? Next update in 15 minutes." If you ever have to run a call and don't know what to say, say these four sentences.</p>
+<blockquote>⚠️ Production tip: the first question in every incident is "What changed?" Deploys, config pushes, feature flag flips, cert expiries, traffic spikes. Most incidents are caused by changes.</blockquote>`,
+        he: `<p>זכור את אחד עשר האנשים. ארבעה תפקידים היו מספיקים כדי להפוך אותם לצוות.</p>
+<ul>
+<li>ה-<strong>Incident Commander (IC)</strong> מנהל את האירוע: מקבל החלטות, מחלק משימות, שומר על הזמן. הוא <em>לא</em> מדבג. זה יכול להיות כל מי שעבר הכשרה, לא בהכרח הכי בכיר.</li>
+<li>ה-<strong>Ops / מובילים מקצועיים</strong> הם הידיים על המקלדת. הם חוקרים, ומבצעים את ה-mitigations שה-IC מאשר.</li>
+<li>ה-<strong>Communications lead</strong> מטפל ב-status page, בתמיכה ובהנהלה, ומגן על הצוות מפינגים של "יש עדכון??".</li>
+<li>ה-<strong>Scribe</strong> כותב כל ממצא וכל פעולה עם timestamp בערוץ האירוע. זה זהב בשביל ה-postmortem, וככה היית יודע איזה restart עזר.</li>
+</ul>
+<p>האירוע עצמו עובר בשלבים קבועים: detect (התראה או לקוח) ← declare (קובעים sev, פותחים ערוץ כמו #inc-1234 ו-bridge) ← assess (מה ההשפעה? מה השתנה לאחרונה?) ← mitigate ← monitor (באמת התאושש?) ← resolve ← postmortem.</p>
+<p>בתוך השלבים האלה ה-IC מריץ לולאות קצרות: "מה אנחנו יודעים? מה מנסים? מי עושה? עדכון הבא בעוד 15 דקות." אם תצטרך פעם לנהל שיחה כזאת ולא תדע מה להגיד, תגיד את ארבעת המשפטים האלה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: השאלה הראשונה בכל אירוע היא "מה השתנה?" deploys, config pushes, הדלקה של feature flag, תעודה שפגה, קפיצת טראפיק. רוב האירועים נגרמים משינויים.</blockquote>`
       }
     },
     {
-      h: { en: "Mitigate first, fix later", he: "קודם mitigate, אחר כך fix" },
+      h: { en: "Stop the bleeding, then look for the cause", he: "קודם עוצרים את הדימום, אחר כך מחפשים סיבה" },
       body: {
-        en: `<p>During an incident your job is to <strong>stop the bleeding</strong>, not to understand it. Root cause analysis while customers are down is a luxury. Standard mitigations, roughly in order of preference:</p>
-<ol><li><strong>Roll back</strong> the last deploy or config change (even if you're "pretty sure it's not that").</li>
+        en: `<p>Engineers want to understand. During an incident that instinct works against you. Your job is to <strong>stop the bleeding</strong>, and root cause analysis while customers are down is a luxury. These are the standard mitigations, roughly in order of preference:</p>
+<ol>
+<li><strong>Roll back</strong> the last deploy or config change, even if you're "pretty sure it's not that".</li>
 <li><strong>Turn off the feature flag</strong>.</li>
-<li><strong>Fail over</strong> to another AZ/region/replica.</li>
+<li><strong>Fail over</strong> to another AZ, region or replica.</li>
 <li><strong>Scale up / out</strong> to buy headroom.</li>
 <li><strong>Shed load</strong>: rate-limit, disable non-critical features, serve stale cache.</li>
-<li><strong>Restart</strong> (it's not elegant, but it works surprisingly often).</li></ol>
-<p>Then keep the evidence: before restarting, grab a heap dump, logs, or <code>kubectl describe</code> output so the postmortem has data.</p>
-<p><strong>Status page comms</strong>: post within ~10-15 minutes of declaring, even if you know little: "We're investigating elevated errors on checkout. Next update in 30 minutes." Acknowledge, give a next-update time, and keep that promise. Silence is what makes customers angry.</p>`,
-        he: `<p>בזמן אירוע התפקיד שלך הוא <strong>לעצור את הדימום</strong>, לא להבין אותו. ניתוח root cause כשהלקוחות למטה זה מותרות. Mitigations סטנדרטיים, בערך לפי סדר עדיפות:</p>
-<ol><li><strong>Rollback</strong> ל-deploy או לשינוי ה-config האחרון (גם אם אתה "די בטוח שזה לא זה").</li>
+<li><strong>Restart</strong>. It's not elegant, but it works surprisingly often.</li>
+</ol>
+<p>The order isn't random. At the top are the steps that undo a change and are easy to reverse, and at the bottom the ones that may destroy evidence. So before a restart, grab a heap dump, logs, or the output of <code>kubectl describe</code>, so that the postmortem has data.</p>
+<p>Meanwhile, the outside world is waiting. Post on the <strong>status page</strong> within ~10-15 minutes of declaring, even if you know little: "We're investigating elevated errors on checkout. Next update in 30 minutes." Acknowledge the problem, give a time for the next update, and keep that promise. Silence is what makes customers angry.</p>
+<p>The errors have stopped. For many teams the story ends here, and so it happens again.</p>`,
+        he: `<p>מהנדסים רוצים להבין. באמצע אירוע האינסטינקט הזה עובד נגדך. התפקיד שלך הוא <strong>לעצור את הדימום</strong>, וניתוח root cause כשהלקוחות למטה הוא מותרות. אלה ה-mitigations הסטנדרטיים, בערך לפי סדר עדיפות:</p>
+<ol>
+<li><strong>Rollback</strong> ל-deploy או לשינוי ה-config האחרון, גם אם אתה "די בטוח שזה לא זה".</li>
 <li><strong>לכבות את ה-feature flag</strong>.</li>
-<li><strong>Failover</strong> ל-AZ/region/replica אחר.</li>
+<li><strong>Failover</strong> ל-AZ, ל-region או ל-replica אחר.</li>
 <li><strong>Scale up / out</strong> כדי לקנות headroom.</li>
 <li><strong>Load shedding</strong>: rate-limit, לכבות פיצ'רים לא קריטיים, להגיש cache ישן.</li>
-<li><strong>Restart</strong> (לא אלגנטי, אבל עובד בתדירות מפתיעה).</li></ol>
-<p>ותשמור ראיות: לפני restart, תשלוף heap dump, לוגים או פלט של <code>kubectl describe</code> כדי שלפוסטמורטם יהיה דאטה.</p>
-<p><strong>תקשורת ב-status page</strong>: לפרסם תוך ~10-15 דקות מההכרזה, גם אם יודעים מעט: "We're investigating elevated errors on checkout. Next update in 30 minutes." להכיר בבעיה, לתת זמן לעדכון הבא, ולעמוד בהבטחה. השתיקה היא מה שמעצבן לקוחות.</p>`
+<li><strong>Restart</strong>. זה לא אלגנטי, אבל עובד בתדירות מפתיעה.</li>
+</ol>
+<p>הסדר לא אקראי. למעלה נמצאים הצעדים שמבטלים שינוי וקל לחזור מהם, ולמטה אלה שעלולים להשמיד ראיות. לכן לפני restart תשלוף heap dump, לוגים או את הפלט של <code>kubectl describe</code>, כדי של-postmortem יהיה דאטה.</p>
+<p>בינתיים העולם בחוץ מחכה. תפרסם ב-<strong>status page</strong> תוך ~10-15 דקות מההכרזה, גם אם אתה יודע מעט: "We're investigating elevated errors on checkout. Next update in 30 minutes." תכיר בבעיה, תן זמן לעדכון הבא, ותעמוד בהבטחה. השתיקה היא מה שמעצבן לקוחות.</p>
+<p>השגיאות נפסקו. אצל הרבה צוותים הסיפור נגמר כאן, ולכן הוא קורה שוב.</p>`
       }
     },
     {
-      h: { en: "Blameless postmortems", he: "Postmortems בלי האשמות (blameless)" },
+      h: { en: "A postmortem that changes something", he: "לכתוב postmortem שמשנה משהו" },
       body: {
-        en: `<p>"Blameless" doesn't mean "no accountability" — it means assuming people acted reasonably given the information and tools they had. If one engineer could delete prod with a typo, the bug is the system that allowed it. Blame makes people hide information, and hidden information repeats incidents.</p>
-<p>Template:</p>
-<ul><li><strong>Summary</strong>: 2-3 sentences.</li>
-<li><strong>Impact</strong>: duration, % users affected, failed requests, revenue, error budget consumed.</li>
+        en: `<p>A postmortem is worth writing only if people tell the truth in it. That's why it's <strong>blameless</strong>. The word doesn't mean "no accountability". It means you assume that people acted reasonably with the information and tools they had. If one engineer could delete prod with a typo, the bug is the system that allowed it. Blame makes people hide information, and hidden information repeats incidents.</p>
+<p>A good template has these parts:</p>
+<ul>
+<li><strong>Summary</strong>: 2-3 sentences.</li>
+<li><strong>Impact</strong>: duration, % of users affected, failed requests, revenue, error budget consumed.</li>
 <li><strong>Timeline</strong> (UTC): first trigger, detection, declaration, mitigation, resolution.</li>
-<li><strong>Root cause &amp; contributing factors</strong>: usually several — the bug, the missing test, the alert that didn't fire, the runbook that was outdated.</li>
-<li><strong>5 whys</strong>: keep asking "why" to go from the trigger to systemic causes.</li>
+<li><strong>Root cause & contributing factors</strong>: usually several. The bug, the missing test, the alert that didn't fire, the runbook that was outdated.</li>
+<li><strong>5 whys</strong>: keep asking "why" until you get from the trigger to the systemic causes.</li>
 <li><strong>What went well / what went poorly / where we got lucky</strong>.</li>
-<li><strong>Action items</strong>: each with owner, priority and due date, tracked in the real backlog. Prefer "prevent/detect automatically" over "be more careful".</li></ul>
-<blockquote>💡 Real world: 5 whys example — Checkout down. Why? DB connections exhausted. Why? New code opened a connection per request. Why? The pool config wasn't applied in the new service. Why? Service template has no default pool. Why? No standard library for DB access. → Action: shared DB client with pooling + a load test in CI.</blockquote>`,
-        he: `<p>"Blameless" לא אומר "בלי אחריות" — זה אומר להניח שאנשים פעלו באופן סביר לפי המידע והכלים שהיו להם. אם מהנדס אחד יכול למחוק את הפרודקשן עם טעות הקלדה, הבאג הוא במערכת שאפשרה את זה. האשמות גורמות לאנשים להסתיר מידע, ומידע מוסתר גורם לאירועים לחזור.</p>
-<p>תבנית:</p>
-<ul><li><strong>Summary</strong>: 2-3 משפטים.</li>
-<li><strong>Impact</strong>: משך, % משתמשים מושפעים, בקשות שנכשלו, הכנסות, כמה error budget נצרך.</li>
+<li><strong>Action items</strong>: each with an owner, a priority and a due date, tracked in the real backlog. Prefer "prevent or detect automatically" over "be more careful".</li>
+</ul>
+<p>The 5 whys are easier to understand from an example. Notice how far the last answer is from the first one:</p>
+<blockquote>💡 Real world: checkout is down. Why? DB connections were exhausted. Why? New code opened a connection per request. Why? The pool config wasn't applied in the new service. Why? The service template has no default pool. Why? There's no standard library for DB access. → Action: a shared DB client with pooling, and a load test in CI.</blockquote>
+<p>A fix at the first "why" would have been "restart the DB". A fix at the last one protects every service you'll ever create.</p>`,
+        he: `<p>שווה לכתוב postmortem רק אם אנשים מספרים בו את האמת. לכן הוא <strong>blameless</strong>, בלי האשמות. המילה לא אומרת "בלי אחריות". היא אומרת שמניחים שאנשים פעלו באופן סביר לפי המידע והכלים שהיו להם. אם מהנדס אחד יכול למחוק את הפרודקשן עם טעות הקלדה, הבאג הוא במערכת שאפשרה את זה. האשמות גורמות לאנשים להסתיר מידע, ומידע מוסתר גורם לאירועים לחזור.</p>
+<p>בתבנית טובה יש את החלקים האלה:</p>
+<ul>
+<li><strong>Summary</strong>: 2-3 משפטים.</li>
+<li><strong>Impact</strong>: משך, % המשתמשים שהושפעו, בקשות שנכשלו, הכנסות, כמה error budget נצרך.</li>
 <li><strong>Timeline</strong> (UTC): הטריגר הראשון, זיהוי, הכרזה, mitigation, פתרון.</li>
-<li><strong>Root cause ו-contributing factors</strong>: לרוב יש כמה — הבאג, הטסט שחסר, ההתראה שלא קפצה, ה-runbook שלא היה מעודכן.</li>
-<li><strong>5 whys</strong>: ממשיכים לשאול "למה" כדי להגיע מהטריגר לסיבות מערכתיות.</li>
+<li><strong>Root cause ו-contributing factors</strong>: לרוב יש כמה. הבאג, הטסט שחסר, ההתראה שלא קפצה, ה-runbook שלא היה מעודכן.</li>
+<li><strong>5 whys</strong>: ממשיכים לשאול "למה" עד שמגיעים מהטריגר לסיבות המערכתיות.</li>
 <li><strong>מה עבד טוב / מה עבד רע / איפה היה לנו מזל</strong>.</li>
-<li><strong>Action items</strong>: לכל אחד owner, עדיפות ותאריך יעד, במעקב ב-backlog האמיתי. עדיף "למנוע/לזהות אוטומטית" על פני "להיות יותר זהירים".</li></ul>
-<blockquote>💡 מהשטח: דוגמה ל-5 whys — ה-Checkout למטה. למה? נגמרו ה-connections ל-DB. למה? הקוד החדש פתח connection לכל בקשה. למה? הגדרות ה-pool לא הוחלו בשירות החדש. למה? לתבנית השירות אין pool דיפולטי. למה? אין ספרייה סטנדרטית לגישה ל-DB. ← Action: DB client משותף עם pooling + load test ב-CI.</blockquote>`
+<li><strong>Action items</strong>: לכל אחד owner, עדיפות ותאריך יעד, במעקב ב-backlog האמיתי. עדיף "למנוע או לזהות אוטומטית" על פני "להיות יותר זהירים".</li>
+</ul>
+<p>את ה-5 whys קל יותר להבין מדוגמה. שים לב כמה התשובה האחרונה רחוקה מהראשונה:</p>
+<blockquote>💡 מהשטח: ה-checkout למטה. למה? נגמרו ה-connections ל-DB. למה? הקוד החדש פתח connection לכל בקשה. למה? הגדרות ה-pool לא הוחלו בשירות החדש. למה? לתבנית השירות אין pool דיפולטי. למה? אין ספרייה סטנדרטית לגישה ל-DB. ← Action: DB client משותף עם pooling, ו-load test ב-CI.</blockquote>
+<p>תיקון ב"למה" הראשון היה "לעשות restart ל-DB". תיקון באחרון מגן על כל שירות שתיצור אי פעם.</p>`
       }
     },
     {
-      h: { en: "The incident metrics: MTTD, MTTA, MTTR, MTBF", he: "מטריקות האירועים: MTTD, MTTA, MTTR, MTBF" },
+      h: { en: "Are we getting better?", he: "אנחנו משתפרים?" },
       body: {
-        en: `<table><tr><th>Metric</th><th>Measures</th><th>From → to</th><th>Improve with</th></tr>
+        en: `<p>After a few incidents you'll want to know whether all this helps. Four metrics split the life of an incident into parts, and each part has its own cure:</p>
+<table><tr><th>Metric</th><th>Measures</th><th>From → to</th><th>Improve with</th></tr>
 <tr><td>MTTD – Mean Time To Detect</td><td>How fast you notice</td><td>Failure starts → alert fires</td><td>SLO/burn-rate alerts, synthetic probes</td></tr>
 <tr><td>MTTA – Mean Time To Acknowledge</td><td>How fast a human engages</td><td>Alert → on-call acks</td><td>Sane paging, escalation policies, less alert noise</td></tr>
 <tr><td>MTTR – Mean Time To Recover/Restore</td><td>How fast service is back</td><td>Failure starts → recovered</td><td>Fast rollback, runbooks, feature flags, automation</td></tr>
 <tr><td>MTBF – Mean Time Between Failures</td><td>How often you break</td><td>Recovery → next failure</td><td>Testing, canaries, removing root causes</td></tr></table>
-<p>Availability ≈ MTBF / (MTBF + MTTR). Something failing every 30 days (720 h) and taking 1 h to recover ≈ 99.86%. Cut MTTR to 6 minutes and you're at ~99.99% <em>without</em> failing less often. That's why modern reliability work obsesses over fast recovery rather than perfect prevention.</p>
-<p>Caveat: "R" is ambiguous (repair / recover / resolve / respond). Define it in your org, and treat these as trend indicators, not targets to game.</p>`,
-        he: `<table><tr><th>מטריקה</th><th>מה מודדת</th><th>מ ← עד</th><th>משפרים עם</th></tr>
+<p>Now see which part is worth your effort. Availability ≈ MTBF / (MTBF + MTTR). Something that fails every 30 days (720 h) and takes 1 h to recover gives ≈ 99.86%. Cut the MTTR to 6 minutes and you're at ~99.99%, <em>without</em> failing any less often. That's why modern reliability work cares so much about fast recovery, and less about perfect prevention.</p>
+<p>One caveat: the "R" is ambiguous (repair / recover / resolve / respond). Define it in your organization, and treat these numbers as a sign of the trend, not as targets that people learn to game.</p>
+<p>Let's give the eleven people another chance. One of them says "SEV1, I'm the IC". One rolls back the last deploy, one updates the status page, one writes down the times, and the other seven go back to work. The errors stop after eight minutes, and everyone knows why. You don't need better engineers for that. You need an agreement made in advance.</p>
+<p>To make the rollback itself quick and boring, continue to <a href="#/lesson/rel-deployments">Safe Deployment Strategies</a>. For the messages to customers and managers, see <a href="#/lesson/rel-incident-comms">Incident Communication</a>.</p>`,
+        he: `<p>אחרי כמה אירועים תרצה לדעת אם כל זה עוזר. ארבע מטריקות מחלקות את חיי האירוע לחלקים, ולכל חלק יש תרופה משלו:</p>
+<table><tr><th>מטריקה</th><th>מה מודדת</th><th>מ ← עד</th><th>משפרים עם</th></tr>
 <tr><td>MTTD – Mean Time To Detect</td><td>כמה מהר שמים לב</td><td>תחילת הכשל ← ההתראה קופצת</td><td>התראות SLO/burn-rate, synthetic probes</td></tr>
 <tr><td>MTTA – Mean Time To Acknowledge</td><td>כמה מהר בן אדם נכנס לתמונה</td><td>התראה ← התורן עושה ack</td><td>Paging שפוי, escalation policies, פחות רעש</td></tr>
 <tr><td>MTTR – Mean Time To Recover/Restore</td><td>כמה מהר השירות חוזר</td><td>תחילת הכשל ← התאוששות</td><td>Rollback מהיר, runbooks, feature flags, אוטומציה</td></tr>
 <tr><td>MTBF – Mean Time Between Failures</td><td>כמה פעמים נשברים</td><td>התאוששות ← הכשל הבא</td><td>טסטים, canaries, הסרת root causes</td></tr></table>
-<p>Availability ≈ MTBF / (MTBF + MTTR). משהו שנופל כל 30 יום (720 שעות) ולוקח שעה להתאושש ≈ 99.86%. תוריד את ה-MTTR ל-6 דקות ואתה ב-~99.99% <em>בלי</em> ליפול פחות. בגלל זה עבודת אמינות מודרנית אובססיבית להתאוששות מהירה ולא למניעה מושלמת.</p>
-<p>הסתייגות: ה-"R" דו-משמעי (repair / recover / resolve / respond). תגדיר אותו בארגון, ותתייחס למטריקות האלה כאינדיקטורים למגמה, לא כיעדים שמנסים "לשחק" איתם.</p>`
+<p>עכשיו נראה איזה חלק שווה את המאמץ. Availability ≈ MTBF / (MTBF + MTTR). משהו שנופל כל 30 יום (720 שעות) ולוקח לו שעה להתאושש נותן ≈ 99.86%. תוריד את ה-MTTR ל-6 דקות ואתה ב-~99.99%, <em>בלי</em> ליפול פחות. לכן עבודת אמינות מודרנית מתעסקת כל כך בהתאוששות מהירה, ופחות במניעה מושלמת.</p>
+<p>הסתייגות אחת: האות "R" דו-משמעית (repair / recover / resolve / respond). תגדיר אותה בארגון שלך, ותתייחס למספרים האלה כסימן למגמה, לא כיעדים שאנשים לומדים "לשחק" איתם.</p>
+<p>בוא ניתן לאחד עשר האנשים עוד הזדמנות. אחד מהם אומר "SEV1, אני ה-IC". אחד עושה rollback ל-deploy האחרון, אחד מעדכן את ה-status page, אחד רושם זמנים, ושבעת האחרים חוזרים לעבודה. השגיאות נפסקות אחרי שמונה דקות, וכולם יודעים למה. בשביל זה לא צריך מהנדסים טובים יותר. צריך הסכמה מראש.</p>
+<p>כדי שה-rollback עצמו יהיה מהיר ומשעמם, המשך אל <a href="#/lesson/rel-deployments">אסטרטגיות deployment בטוחות</a>. על ההודעות ללקוחות ולמנהלים יש שיעור נפרד, <a href="#/lesson/rel-incident-comms">תקשורת בזמן אירוע</a>.</p>`
       }
     }
   ],
@@ -1041,11 +1221,19 @@ INFRA.lessons.push({
   order: 6,
   icon: "🚀",
   level: 2,
-  minutes: 10,
+  minutes: 14,
   title: { en: "Safe Deployment Strategies", he: "אסטרטגיות Deployment בטוחות" },
   tldr: {
     en: "Most outages are caused by changes, so ship changes in a way that limits blast radius and makes undo instant: rolling, blue/green, canary with metric gates, and feature flags that decouple deploy from release.",
     he: "רוב ההשבתות נגרמות משינויים, אז משחררים שינויים בצורה שמגבילה את ה-blast radius והופכת undo למיידי: rolling, blue/green, canary עם metric gates, ו-feature flags שמפרידים בין deploy ל-release."
+  },
+  intro: {
+    en: `<p>It's Thursday afternoon. The change is one line, the tests are green, and somebody asks, "Should we ship it now, or wait until Sunday?" The room goes quiet. Nobody doubts the code. They remember the last time, when the whole site got the new version at once and going back took forty minutes.</p>
+<p>That fear isn't about the code. It's about the way it reaches users: everyone at the same moment, with no quick way back.</p>
+<p>Change the way, and the question becomes boring. In this lesson we'll go through the ways to release a version, from the simplest to the most careful. You'll know what each one costs, how fast you can undo it, and why the database is the part that spoils the plan.</p>`,
+    he: `<p>יום חמישי אחר הצהריים. השינוי הוא שורה אחת, הטסטים ירוקים, ומישהו שואל: "מעלים עכשיו, או מחכים ליום ראשון?" החדר משתתק. אף אחד לא מפקפק בקוד. כולם זוכרים את הפעם הקודמת, שבה כל האתר קיבל את הגרסה החדשה בבת אחת, והחזרה אחורה לקחה ארבעים דקות.</p>
+<p>הפחד הזה לא קשור לקוד. הוא קשור לדרך שבה הקוד מגיע למשתמשים: כולם באותו רגע, ובלי דרך מהירה חזרה.</p>
+<p>אם משנים את הדרך, השאלה נהיית משעממת. בשיעור הזה נעבור על הדרכים לשחרר גרסה, מהפשוטה ועד הזהירה ביותר. תדע כמה כל אחת עולה, כמה מהר אפשר לבטל אותה, ולמה ה-DB הוא החלק שמקלקל את התוכנית.</p>`
   },
   analogy: {
     en: "A restaurant changing its menu. Recreate = close the restaurant, swap the kitchen, reopen. Rolling = change one table's menu at a time. Blue/green = build a second identical restaurant next door and move the sign. Canary = give the new dish to 5% of diners and watch who reaches for water. Feature flag = the dish is already in the kitchen; the waiter decides who gets offered it.",
@@ -1053,94 +1241,122 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Recreate and rolling", he: "Recreate ו-rolling" },
+      h: { en: "Stop everything, or replace it piece by piece", he: "לעצור הכל, או להחליף חתיכה אחרי חתיכה" },
       body: {
-        en: `<p><strong>Recreate</strong>: stop all old instances, start new ones. Guaranteed downtime, but simple and the only option when two versions <em>cannot</em> run at the same time (e.g., exclusive lock on a resource, incompatible schema). Fine for dev, batch workers, or a scheduled maintenance window.</p>
-<p><strong>Rolling update</strong>: replace instances a few at a time. Kubernetes' default: <code>maxSurge: 25%</code> (extra pods allowed above desired) and <code>maxUnavailable: 25%</code>. No downtime, no extra infra, but:</p>
-<ul><li>Old and new versions serve traffic <em>simultaneously</em> for minutes — APIs and DB schema must be backward compatible.</li>
-<li>Rollback is another rolling update, so it's not instant.</li>
-<li>Without good readiness probes, broken pods receive traffic.</li></ul>
+        en: `<p>The simplest way is <strong>recreate</strong>: stop all the old instances and start new ones. Downtime is guaranteed. Still, it's the only option when two versions <em>cannot</em> run at the same time, for example because of an exclusive lock on a resource or an incompatible schema. It's fine for dev, for batch workers, or in a scheduled maintenance window.</p>
+<p>A <strong>rolling update</strong> replaces the instances a few at a time. It's the default in Kubernetes, with <code>maxSurge: 25%</code> (how many extra pods are allowed above the desired number) and <code>maxUnavailable: 25%</code> (how many may be missing). There is no downtime and no extra infrastructure, and there are three things to know:</p>
+<ul>
+<li>The old and the new version serve traffic <em>simultaneously</em> for some minutes, so the APIs and the DB schema must be backward compatible.</li>
+<li>A rollback is another rolling update, so it isn't instant.</li>
+<li>Without good readiness probes, broken pods receive traffic.</li>
+</ul>
+<p>If you can't afford to lose capacity during the update, change the defaults:</p>
 <pre>strategy:
   type: RollingUpdate
   rollingUpdate:
     maxSurge: 1
-    maxUnavailable: 0   # never go below desired capacity</pre>`,
-        he: `<p><strong>Recreate</strong>: עוצרים את כל ה-instances הישנים, מרימים חדשים. downtime מובטח, אבל פשוט, והאפשרות היחידה כששתי גרסאות <em>לא יכולות</em> לרוץ ביחד (למשל lock בלעדי על משאב, schema לא תואם). בסדר ל-dev, ל-batch workers או לחלון תחזוקה מתוכנן.</p>
-<p><strong>Rolling update</strong>: מחליפים instances כמה בכל פעם. הדיפולט של Kubernetes: <code>maxSurge: 25%</code> (pods נוספים מעבר לרצוי) ו-<code>maxUnavailable: 25%</code>. בלי downtime, בלי תשתית נוספת, אבל:</p>
-<ul><li>הגרסה הישנה והחדשה מגישות טראפיק <em>במקביל</em> במשך דקות — ה-APIs וה-schema של ה-DB חייבים להיות backward compatible.</li>
+    maxUnavailable: 0   # never go below desired capacity</pre>
+<p>Now Kubernetes adds one new pod, waits until it's ready, and only then removes an old one. It's slower, and you never drop below the number of pods you asked for.</p>
+<p>A rolling update still can't answer "take me back now". For that you need the old version to stay alive.</p>`,
+        he: `<p>הדרך הפשוטה ביותר היא <strong>recreate</strong>: עוצרים את כל ה-instances הישנים ומרימים חדשים. ה-downtime מובטח. ובכל זאת זו האפשרות היחידה כששתי גרסאות <em>לא יכולות</em> לרוץ ביחד, למשל בגלל lock בלעדי על משאב או schema לא תואם. זה בסדר ל-dev, ל-batch workers או בחלון תחזוקה מתוכנן.</p>
+<p><strong>Rolling update</strong> מחליף את ה-instances כמה בכל פעם. זה הדיפולט של Kubernetes, עם <code>maxSurge: 25%</code> (כמה Pod-ים נוספים מותר להרים מעבר לרצוי) ו-<code>maxUnavailable: 25%</code> (כמה מותר שיחסרו). אין downtime ואין תשתית נוספת, ויש שלושה דברים שצריך לדעת:</p>
+<ul>
+<li>הגרסה הישנה והחדשה מגישות טראפיק <em>במקביל</em> במשך כמה דקות, אז ה-APIs וה-schema של ה-DB חייבים להיות backward compatible.</li>
 <li>Rollback הוא עוד rolling update, אז הוא לא מיידי.</li>
-<li>בלי readiness probes טובים, pods שבורים מקבלים טראפיק.</li></ul>
+<li>בלי readiness probes טובים, Pod-ים שבורים מקבלים טראפיק.</li>
+</ul>
+<p>אם אתה לא יכול להרשות לעצמך לאבד קיבולת בזמן העדכון, שנה את הדיפולטים:</p>
 <pre>strategy:
   type: RollingUpdate
   rollingUpdate:
     maxSurge: 1
-    maxUnavailable: 0   # never go below desired capacity</pre>`
+    maxUnavailable: 0   # never go below desired capacity</pre>
+<p>עכשיו Kubernetes מוסיף Pod חדש אחד, מחכה שיהיה ready, ורק אז מסיר ישן. זה איטי יותר, ואף פעם לא יורדים מתחת למספר ה-Pod-ים שביקשת.</p>
+<p>Rolling update עדיין לא יודע לענות על "תחזיר אותי אחורה עכשיו". בשביל זה הגרסה הישנה צריכה להישאר בחיים.</p>`
       }
     },
     {
-      h: { en: "Blue/green", he: "Blue/green" },
+      h: { en: "Two environments and one switch", he: "שתי סביבות ומתג אחד" },
       body: {
-        en: `<p>Run two full environments. <strong>Blue</strong> serves production; deploy the new version to <strong>green</strong>, test it with real infra (smoke tests, internal traffic), then flip the router/LB/DNS to green. Rollback = flip back, in seconds.</p>
-<ul><li><strong>Pros</strong>: instant cutover and rollback, full pre-production testing on prod infra, no mixed versions serving users.</li>
-<li><strong>Cons</strong>: 2× capacity during the deploy; all users switch at once (big blast radius if tests missed something); shared database is still the hard part — both colors must work with the same schema.</li></ul>
-<blockquote>⚠️ Production tip: If you flip via DNS, clients and resolvers cache records for the TTL (and some ignore it). Prefer flipping at the load balancer (e.g., swapping target groups or a Kubernetes Service selector), which is immediate.</blockquote>`,
-        he: `<p>מריצים שתי סביבות מלאות. <strong>Blue</strong> מגישה פרודקשן; עושים deploy לגרסה החדשה ב-<strong>green</strong>, בודקים אותה על תשתית אמיתית (smoke tests, טראפיק פנימי), ואז מעבירים את ה-router/LB/DNS ל-green. Rollback = להעביר חזרה, תוך שניות.</p>
-<ul><li><strong>יתרונות</strong>: מעבר ו-rollback מיידיים, טסטים מלאים על תשתית הפרודקשן לפני העלייה, אין גרסאות מעורבבות מול המשתמשים.</li>
-<li><strong>חסרונות</strong>: פי 2 קיבולת בזמן ה-deploy; כל המשתמשים עוברים בבת אחת (blast radius גדול אם הטסטים פספסו משהו); ה-DB המשותף הוא עדיין החלק הקשה — שני הצבעים חייבים לעבוד עם אותו schema.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: אם עושים את המעבר דרך DNS, לקוחות ו-resolvers שומרים את הרשומות ב-cache לפי ה-TTL (וחלקם מתעלמים ממנו). עדיף להעביר ברמת ה-Load Balancer (למשל החלפת target groups או selector של Service ב-Kubernetes), שזה מיידי.</blockquote>`
+        en: `<p><strong>Blue/green</strong> keeps it alive. You run two full environments. <strong>Blue</strong> serves production. You deploy the new version to <strong>green</strong>, test it on real infrastructure (smoke tests, internal traffic), and then flip the router, the load balancer or the DNS to green. To roll back you flip it again, and it takes seconds.</p>
+<p>You gain an instant cutover and rollback, complete testing on production infrastructure before any user arrives, and no mix of versions in front of users.</p>
+<p>You pay in three ways. During the deploy you need 2× the capacity. All users switch at once, so if the tests missed something, the blast radius is big. And the database is shared, so both colors must work with the same schema. We'll return to that one at the end.</p>
+<blockquote>⚠️ Production tip: if you flip via DNS, clients and resolvers cache the records for the TTL (and some ignore it). Prefer to flip at the load balancer, for example by swapping target groups or the selector of a Kubernetes Service, which is immediate.</blockquote>
+<p>Going back is now quick. But a mistake still reaches everybody before you notice it. Could we show the new version to just a few people first?</p>`,
+        he: `<p><strong>Blue/green</strong> משאיר אותה בחיים. מריצים שתי סביבות מלאות. <strong>Blue</strong> מגישה את הפרודקשן. עושים deploy לגרסה החדשה ב-<strong>green</strong>, בודקים אותה על תשתית אמיתית (smoke tests, טראפיק פנימי), ואז מעבירים את ה-router, את ה-Load Balancer או את ה-DNS ל-green. כדי לעשות rollback מעבירים חזרה, וזה לוקח שניות.</p>
+<p>מה מרוויחים? מעבר ו-rollback מיידיים, בדיקה מלאה על תשתית הפרודקשן לפני שמשתמש אחד הגיע, ואין ערבוב של גרסאות מול המשתמשים.</p>
+<p>משלמים בשלוש דרכים. בזמן ה-deploy צריך פי 2 קיבולת. כל המשתמשים עוברים בבת אחת, אז אם הטסטים פספסו משהו, ה-blast radius גדול. וה-DB משותף, אז שני הצבעים חייבים לעבוד עם אותו schema. לזה נחזור בסוף.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם עושים את המעבר דרך DNS, לקוחות ו-resolvers שומרים את הרשומות ב-cache לפי ה-TTL (וחלקם מתעלמים ממנו). עדיף להעביר ברמת ה-Load Balancer, למשל בהחלפת target groups או ה-selector של Service ב-Kubernetes, וזה מיידי.</blockquote>
+<p>עכשיו קל לחזור אחורה. אבל טעות עדיין מגיעה לכולם לפני ששמת לב אליה. אפשר להראות את הגרסה החדשה קודם רק לכמה אנשים?</p>`
       }
     },
     {
-      h: { en: "Canary with metric gates", he: "Canary עם metric gates" },
+      h: { en: "Let one percent go first", he: "לתת לאחוז אחד ללכת קודם" },
       body: {
-        en: `<p>Send a small slice of real traffic to the new version, compare it to the baseline, and expand only if it's healthy. Typical progression: <strong>1% → 5% → 25% → 50% → 100%</strong>, with 5-15 minute bake time per step.</p>
-<p>Gates are automated checks comparing canary vs. stable:</p>
+        en: `<p>That is a <strong>canary</strong>. You send a small slice of real traffic to the new version, compare it with the old one, and expand only if it's healthy. A typical progression is <strong>1% → 5% → 25% → 50% → 100%</strong>, with 5-15 minutes of bake time at each step.</p>
+<p>The heart of it is the comparison. <strong>Gates</strong> are automated checks of the canary against the stable version, and you decide on them before the deploy:</p>
 <table><tr><th>Metric</th><th>Example gate</th></tr>
 <tr><td>Error rate</td><td>canary 5xx ≤ stable 5xx + 0.5%</td></tr>
 <tr><td>Latency</td><td>canary p99 ≤ 1.2 × stable p99</td></tr>
 <tr><td>Saturation</td><td>CPU / memory not trending to limits</td></tr>
 <tr><td>Business</td><td>checkout conversion not down &gt; 2%</td></tr></table>
-<p>Fail any gate → automatic rollback. Tools: Argo Rollouts, Flagger, Spinnaker (Kayenta), AWS CodeDeploy, service meshes like Istio for weighted routing.</p>
-<blockquote>💡 Real world: With 1% of 1,000 req/s, the canary sees only 10 req/s. A 0.5% error difference is 1 failure every 20 seconds — you need enough bake time for statistical confidence. Low-traffic services need longer steps or a larger initial slice.</blockquote>`,
-        he: `<p>שולחים פרוסה קטנה של טראפיק אמיתי לגרסה החדשה, משווים אותה ל-baseline, ומרחיבים רק אם היא בריאה. התקדמות טיפוסית: <strong>1% → 5% → 25% → 50% → 100%</strong>, עם bake time של 5-15 דקות בכל שלב.</p>
-<p>Gates הם בדיקות אוטומטיות שמשוות canary מול stable:</p>
+<p>Notice that the gates compare to stable and not to a fixed number. If the whole site is slow today, both versions are slow, and the canary isn't to blame.</p>
+<p>When any gate fails, the rollback is automatic. Tools that do this include Argo Rollouts, Flagger, Spinnaker (Kayenta) and AWS CodeDeploy, with service meshes such as Istio for weighted routing.</p>
+<blockquote>💡 Real world: with 1% of 1,000 req/s, the canary sees only 10 req/s. A 0.5% error difference is 1 failure every 20 seconds, so you need enough bake time for statistical confidence. Low-traffic services need longer steps or a larger first slice.</blockquote>
+<p>A canary controls which <em>servers</em> a user reaches. Sometimes you want finer control, over a single feature.</p>`,
+        he: `<p>זה <strong>canary</strong>. שולחים פרוסה קטנה של טראפיק אמיתי לגרסה החדשה, משווים אותה לישנה, ומרחיבים רק אם היא בריאה. התקדמות טיפוסית היא <strong>1% → 5% → 25% → 50% → 100%</strong>, עם bake time של 5-15 דקות בכל שלב.</p>
+<p>הלב של זה הוא ההשוואה. <strong>Gates</strong> הם בדיקות אוטומטיות של ה-canary מול הגרסה ה-stable, ומחליטים עליהן לפני ה-deploy:</p>
 <table><tr><th>מטריקה</th><th>דוגמה ל-gate</th></tr>
 <tr><td>Error rate</td><td>5xx ב-canary ≤ 5xx ב-stable + 0.5%</td></tr>
 <tr><td>Latency</td><td>p99 ב-canary ≤ 1.2 × p99 ב-stable</td></tr>
 <tr><td>Saturation</td><td>CPU / memory לא מטפסים לכיוון ה-limits</td></tr>
 <tr><td>Business</td><td>ה-conversion ב-checkout לא יורד ביותר מ-2%</td></tr></table>
-<p>נכשלים ב-gate כלשהו ← rollback אוטומטי. כלים: Argo Rollouts, Flagger, Spinnaker (Kayenta), AWS CodeDeploy, ו-service mesh כמו Istio ל-weighted routing.</p>
-<blockquote>💡 מהשטח: עם 1% מ-1,000 req/s, ה-canary רואה רק 10 req/s. הבדל של 0.5% בשגיאות זה כשל אחד כל 20 שניות — צריך מספיק bake time בשביל ביטחון סטטיסטי. שירותים עם מעט טראפיק צריכים שלבים ארוכים יותר או פרוסה התחלתית גדולה יותר.</blockquote>`
+<p>שים לב שה-gates משווים ל-stable ולא למספר קבוע. אם כל האתר איטי היום, שתי הגרסאות איטיות, וה-canary לא אשם.</p>
+<p>כש-gate כלשהו נכשל, ה-rollback אוטומטי. בין הכלים שעושים את זה: Argo Rollouts, Flagger, Spinnaker (Kayenta) ו-AWS CodeDeploy, יחד עם service mesh כמו Istio ל-weighted routing.</p>
+<blockquote>💡 מהשטח: עם 1% מ-1,000 req/s, ה-canary רואה רק 10 req/s. הבדל של 0.5% בשגיאות הוא כשל אחד כל 20 שניות, אז צריך מספיק bake time בשביל ביטחון סטטיסטי. שירותים עם מעט טראפיק צריכים שלבים ארוכים יותר או פרוסה ראשונה גדולה יותר.</blockquote>
+<p>Canary שולט על השאלה לאילו <em>שרתים</em> המשתמש מגיע. לפעמים רוצים שליטה עדינה יותר, על פיצ'ר בודד.</p>`
       }
     },
     {
-      h: { en: "Feature flags and dark launches", he: "Feature flags ו-dark launches" },
+      h: { en: "Deployed, but not released", he: "עשינו deploy, עוד לא שחררנו" },
       body: {
-        en: `<p><strong>Feature flags</strong> decouple <em>deploy</em> (code is on servers) from <em>release</em> (users see it). Code ships dark behind <code>if (flags.isOn("new-checkout", user))</code>; you turn it on for employees, then 1% of users, then a country, then everyone. Killing a bad feature is a flag flip in seconds — no redeploy. Tools: LaunchDarkly, Unleash, Flagsmith, OpenFeature (standard API), or a simple config table.</p>
-<p><strong>Dark launch</strong>: run the new code path on real production traffic without showing results to users — e.g., call the new search service in parallel, discard its answer, and compare outputs/latency with the old one ("shadow traffic"). Great for load-testing a rewrite with real patterns.</p>
-<blockquote>⚠️ Production tip: Flags are tech debt with a timer. Give each one an owner and an expiry date and delete it after full rollout. Hundreds of stale flags create untested combinations — a misconfigured old flag being reused is a classic cause of very expensive incidents.</blockquote>`,
-        he: `<p><strong>Feature flags</strong> מפרידים בין <em>deploy</em> (הקוד על השרתים) לבין <em>release</em> (המשתמשים רואים אותו). הקוד עולה "בחושך" מאחורי <code>if (flags.isOn("new-checkout", user))</code>; מדליקים לעובדים, אחר כך ל-1% מהמשתמשים, אחר כך למדינה, ואז לכולם. להרוג פיצ'ר גרוע זה הזזת flag תוך שניות — בלי redeploy. כלים: LaunchDarkly, Unleash, Flagsmith, OpenFeature (API סטנדרטי), או טבלת config פשוטה.</p>
-<p><strong>Dark launch</strong>: מריצים את מסלול הקוד החדש על טראפיק פרודקשן אמיתי בלי להציג את התוצאות למשתמשים — למשל קוראים לשירות החיפוש החדש במקביל, זורקים את התשובה שלו, ומשווים פלט/latency מול הישן ("shadow traffic"). מעולה ל-load test של שכתוב עם דפוסים אמיתיים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: Flags הם חוב טכני עם טיימר. תן לכל אחד owner ותאריך תפוגה ותמחק אותו אחרי rollout מלא. מאות flags ישנים יוצרים קומבינציות שלא נבדקו — שימוש חוזר ב-flag ישן עם הגדרה שגויה הוא סיבה קלאסית לאירועים יקרים מאוד.</blockquote>`
+        en: `<p>So far, putting code on the servers and showing it to users were the same event. <strong>Feature flags</strong> separate them: <em>deploy</em> means the code is on the servers, <em>release</em> means that users see it.</p>
+<p>The code ships dark, behind a condition such as <code>if (flags.isOn("new-checkout", user))</code>. You turn it on for employees, then for 1% of the users, then for one country, then for everyone. If the feature misbehaves, you flip the flag off in seconds, with no redeploy. Common tools are LaunchDarkly, Unleash and Flagsmith, with OpenFeature as a standard API. A simple config table works too.</p>
+<p>A <strong>dark launch</strong> takes the idea one step further. The new code path runs on real production traffic, but nobody sees its results. For example, you call the new search service in parallel, throw its answer away, and compare its output and latency with the old one ("shadow traffic"). It's a great way to load-test a rewrite with real patterns.</p>
+<blockquote>⚠️ Production tip: flags are tech debt with a timer. Give each one an owner and an expiry date, and delete it after the full rollout. Hundreds of stale flags create combinations nobody has tested, and reusing an old, misconfigured flag is a classic cause of very expensive incidents.</blockquote>`,
+        he: `<p>עד עכשיו, לשים קוד על השרתים ולהראות אותו למשתמשים היו אותו אירוע. <strong>Feature flags</strong> מפרידים ביניהם: <em>deploy</em> אומר שהקוד נמצא על השרתים, ו-<em>release</em> אומר שהמשתמשים רואים אותו.</p>
+<p>הקוד עולה "בחושך", מאחורי תנאי כמו <code>if (flags.isOn("new-checkout", user))</code>. מדליקים אותו לעובדים, אחר כך ל-1% מהמשתמשים, אחר כך למדינה אחת, ואז לכולם. אם הפיצ'ר מתנהג לא יפה, מכבים את ה-flag תוך שניות, בלי redeploy. כלים נפוצים הם LaunchDarkly, Unleash ו-Flagsmith, עם OpenFeature בתור API סטנדרטי. גם טבלת config פשוטה עובדת.</p>
+<p><strong>Dark launch</strong> לוקח את הרעיון צעד אחד קדימה. מסלול הקוד החדש רץ על טראפיק פרודקשן אמיתי, אבל אף אחד לא רואה את התוצאות שלו. למשל קוראים לשירות החיפוש החדש במקביל, זורקים את התשובה שלו, ומשווים את הפלט ואת ה-latency מול הישן ("shadow traffic"). זו דרך מעולה לעשות load test לשכתוב עם דפוסים אמיתיים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Flags הם חוב טכני עם טיימר. תן לכל אחד owner ותאריך תפוגה, ותמחק אותו אחרי rollout מלא. מאות flags ישנים יוצרים קומבינציות שאף אחד לא בדק, ושימוש חוזר ב-flag ישן עם הגדרה שגויה הוא סיבה קלאסית לאירועים יקרים מאוד.</blockquote>`
       }
     },
     {
-      h: { en: "Rollback vs roll-forward, and the database problem", he: "Rollback מול roll-forward, ובעיית ה-DB" },
+      h: { en: "Going back, and the database that won't let you", he: "לחזור אחורה, וה-DB שלא נותן" },
       body: {
-        en: `<p><strong>Rollback</strong> (go to the previous version) is the default mitigation: known-good, fast. <strong>Roll-forward</strong> (ship a fix) is OK only when the fix is tiny, well understood, and your pipeline is fast — or when rollback is impossible.</p>
-<p>Rollback becomes impossible when code and schema are coupled. If v2 renames column <code>name</code> → <code>full_name</code> in the same deploy, v1 can't run anymore. Use <strong>expand / contract</strong> (parallel change):</p>
-<ol><li><strong>Expand</strong>: add <code>full_name</code> (nullable). Deploy code that writes both columns, reads the old one.</li>
+        en: `<p>Something went wrong after all. You have two directions. A <strong>rollback</strong> returns to the previous version, and it should be your default: that version is known to work, and it's fast. A <strong>roll-forward</strong> ships a fix. It's OK only when the fix is tiny and well understood and your pipeline is fast, or when a rollback is impossible.</p>
+<p>When is it impossible? When the code and the schema change together. Suppose v2 renames the column <code>name</code> → <code>full_name</code> in the same deploy. The old v1 looks for <code>name</code>, doesn't find it, and can't run anymore. None of the strategies above can save you now, because they all assume that the old version still works.</p>
+<p>The way out is called <strong>expand / contract</strong> (parallel change). You split one dangerous step into four safe ones:</p>
+<ol>
+<li><strong>Expand</strong>: add <code>full_name</code> (nullable). Deploy code that writes to both columns and reads from the old one.</li>
 <li><strong>Migrate</strong>: backfill <code>full_name</code> in batches.</li>
-<li>Deploy code that reads <code>full_name</code> (still writes both). Any step can roll back safely.</li>
-<li><strong>Contract</strong>: once nothing reads <code>name</code>, stop writing it, then drop the column — weeks later.</li></ol>
-<p>Rule: <strong>schema migrations ship separately from the code that needs them, and must be compatible with both N and N−1 versions of the app.</strong></p>`,
-        he: `<p><strong>Rollback</strong> (חזרה לגרסה הקודמת) הוא ה-mitigation הדיפולטי: גרסה שידוע שעובדת, ומהיר. <strong>Roll-forward</strong> (לשחרר תיקון) בסדר רק כשהתיקון קטנטן, מובן היטב וה-pipeline מהיר — או כש-rollback בלתי אפשרי.</p>
-<p>Rollback הופך לבלתי אפשרי כשהקוד וה-schema צמודים. אם v2 משנה את שם העמודה <code>name</code> → <code>full_name</code> באותו deploy, v1 כבר לא יכול לרוץ. משתמשים ב-<strong>expand / contract</strong> (parallel change):</p>
-<ol><li><strong>Expand</strong>: מוסיפים <code>full_name</code> (nullable). עושים deploy לקוד שכותב לשתי העמודות וקורא מהישנה.</li>
-<li><strong>Migrate</strong>: backfill ל-<code>full_name</code> ב-batches.</li>
-<li>Deploy לקוד שקורא מ-<code>full_name</code> (ועדיין כותב לשתיהן). בכל שלב אפשר לעשות rollback בבטחה.</li>
-<li><strong>Contract</strong>: כשאף אחד כבר לא קורא מ-<code>name</code>, מפסיקים לכתוב אליה, ואז מוחקים את העמודה — שבועות אחר כך.</li></ol>
-<p>הכלל: <strong>migrations של schema יוצאים בנפרד מהקוד שצריך אותם, וחייבים להיות תואמים גם לגרסה N וגם ל-N−1 של האפליקציה.</strong></p>`
+<li>Deploy code that reads from <code>full_name</code> and still writes to both. Up to here, any step can roll back safely.</li>
+<li><strong>Contract</strong>: once nothing reads <code>name</code>, stop writing to it, and then drop the column, weeks later.</li>
+</ol>
+<p>The rule behind it: <strong>schema migrations ship separately from the code that needs them, and must be compatible with both the N and the N−1 version of the app.</strong></p>
+<p>Back to Thursday afternoon. If the one-line change goes to 1% first, with gates that compare it to stable and a rollback that nobody has to approve, you can ship it now. A useful question for your team isn't "is it Thursday?" but "how long does it take us to undo this?"</p>
+<p>To see how the Kubernetes side works in detail, read <a href="#/lesson/k8s-deployments">Deployments, ReplicaSets and Rolling Updates</a>. To live with flags for years without drowning in them, continue to <a href="#/lesson/feature-flags-operations">Running Feature Flags in Production</a>.</p>`,
+        he: `<p>בסוף משהו השתבש. יש שני כיוונים. <strong>Rollback</strong> חוזר לגרסה הקודמת, והוא צריך להיות הדיפולט שלך: ידוע שהגרסה הזאת עובדת, וזה מהיר. <strong>Roll-forward</strong> משחרר תיקון. זה בסדר רק כשהתיקון קטנטן ומובן היטב וה-pipeline מהיר, או כש-rollback בלתי אפשרי.</p>
+<p>מתי הוא בלתי אפשרי? כשהקוד וה-schema משתנים ביחד. נניח ש-v2 משנה את שם העמודה <code>name</code> ל-<code>full_name</code> באותו deploy. הגרסה הישנה, v1, מחפשת את <code>name</code>, לא מוצאת, וכבר לא יכולה לרוץ. אף אחת מהאסטרטגיות שלמעלה לא תציל אותך עכשיו, כי כולן מניחות שהגרסה הישנה עדיין עובדת.</p>
+<p>הדרך החוצה נקראת <strong>expand / contract</strong> (או parallel change). מפצלים צעד מסוכן אחד לארבעה בטוחים:</p>
+<ol>
+<li><strong>Expand</strong>: מוסיפים את <code>full_name</code> (nullable). עושים deploy לקוד שכותב לשתי העמודות וקורא מהישנה.</li>
+<li><strong>Migrate</strong>: עושים backfill ל-<code>full_name</code> ב-batches.</li>
+<li>עושים deploy לקוד שקורא מ-<code>full_name</code> ועדיין כותב לשתיהן. עד כאן אפשר לעשות rollback בבטחה מכל שלב.</li>
+<li><strong>Contract</strong>: כשאף אחד כבר לא קורא מ-<code>name</code>, מפסיקים לכתוב אליה, ואז מוחקים את העמודה, שבועות אחר כך.</li>
+</ol>
+<p>הכלל שמאחורי זה: <strong>migrations של schema יוצאים בנפרד מהקוד שצריך אותם, וחייבים להיות תואמים גם לגרסה N וגם ל-N−1 של האפליקציה.</strong></p>
+<p>ובחזרה ליום חמישי אחר הצהריים. אם השינוי של שורה אחת הולך קודם ל-1%, עם gates שמשווים אותו ל-stable ועם rollback שאף אחד לא צריך לאשר, אפשר להעלות עכשיו. השאלה השימושית לצוות שלך היא לא "היום יום חמישי?" אלא "כמה זמן לוקח לנו לבטל את זה?"</p>
+<p>כדי לראות לעומק איך זה עובד בצד של Kubernetes, קרא את השיעור על <a href="#/lesson/k8s-deployments">Deployments, ReplicaSets ו-rolling updates</a>. וכדי לחיות עם flags שנים בלי לטבוע בהם, המשך אל <a href="#/lesson/feature-flags-operations">תפעול feature flags בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -1242,11 +1458,19 @@ INFRA.lessons.push({
   order: 7,
   icon: "🐒",
   level: 3,
-  minutes: 9,
+  minutes: 12,
   title: { en: "Chaos Engineering", he: "Chaos Engineering" },
   tldr: {
     en: "Break things on purpose, in a controlled way, with a hypothesis — so you find weaknesses on a Tuesday at 11:00 instead of on Saturday at 03:00.",
     he: "שוברים דברים בכוונה, בצורה מבוקרת ועם השערה — כדי למצוא חולשות ביום שלישי ב-11:00 במקום בשבת ב-03:00."
+  },
+  intro: {
+    en: `<p>The architecture document says: "If a Redis replica fails, the application continues normally." It was written two years ago. Since then the client library has been replaced, a timeout was changed, and three engineers who knew the details have left. Is the sentence still true?</p>
+<p>You could read the code for a week. Or you could turn off one replica tomorrow at 11:00, with the whole team watching and a finger on the undo button.</p>
+<p>The second way is chaos engineering. By the end of this lesson you'll be able to design such an experiment so that it's safe, choose a tool or do without one, and run a session where the whole team learns from it.</p>`,
+    he: `<p>במסמך הארכיטקטורה כתוב: "אם replica של Redis נופל, האפליקציה ממשיכה כרגיל". זה נכתב לפני שנתיים. מאז החליפו את ספריית הלקוח, שינו timeout, ושלושה מהנדסים שהכירו את הפרטים עזבו. המשפט עדיין נכון?</p>
+<p>אפשר לקרוא את הקוד במשך שבוע. ואפשר לכבות replica אחד מחר ב-11:00, כשכל הצוות צופה ויש אצבע על כפתור הביטול.</p>
+<p>הדרך השנייה נקראת chaos engineering. בסוף השיעור תדע לתכנן ניסוי כזה כך שיהיה בטוח, לבחור כלי או להסתדר בלעדיו, ולהעביר סשן שכל הצוות לומד ממנו.</p>`
   },
   analogy: {
     en: "A vaccine. You expose the body to a small, controlled dose of the threat so it builds immunity before the real disease arrives. A fire drill is the same idea: nobody burns the building down, but you discover that the emergency exit is blocked by a pallet of printer paper.",
@@ -1254,49 +1478,64 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "It's science, not vandalism", he: "זה מדע, לא ונדליזם" },
+      h: { en: "An experiment, not vandalism", he: "ניסוי, לא ונדליזם" },
       body: {
-        en: `<p>Chaos engineering (from the Principles of Chaos, born at Netflix) is a disciplined experiment:</p>
-<ol><li><strong>Define steady state</strong> with a measurable, user-facing metric: "orders per minute ≈ 1,200, p99 &lt; 400 ms, error rate &lt; 0.1%".</li>
-<li><strong>Hypothesize</strong> that steady state continues during the fault: "if one of three Redis replicas dies, p99 stays &lt; 400 ms and no errors appear".</li>
-<li><strong>Inject a real-world fault</strong>: kill instances, add 300 ms latency, drop 5% of packets, fill a disk, expire a cert, throttle CPU, make DNS fail.</li>
-<li><strong>Observe and compare</strong> against the control group / baseline.</li>
-<li><strong>Learn and fix</strong>. If the hypothesis was disproved, you found a weakness cheaply. If it held, your confidence is now evidence-based.</li></ol>
-<blockquote>💡 Real world: The most common finding of first chaos experiments isn't exotic — it's missing timeouts, retries without backoff, and alerts that didn't fire. The experiment often tests your observability as much as your system.</blockquote>`,
-        he: `<p>Chaos engineering (מתוך ה-Principles of Chaos, שנולדו בנטפליקס) הוא ניסוי ממושמע:</p>
-<ol><li><strong>מגדירים steady state</strong> עם מטריקה מדידה שהמשתמש מרגיש: "הזמנות לדקה ≈ 1,200, p99 מתחת ל-400ms, error rate מתחת ל-0.1%".</li>
-<li><strong>משערים</strong> שה-steady state נשמר בזמן התקלה: "אם אחד משלושת ה-replicas של Redis מת, ה-p99 נשאר מתחת ל-400ms ואין שגיאות".</li>
-<li><strong>מזריקים תקלה מהעולם האמיתי</strong>: להרוג instances, להוסיף 300ms latency, להפיל 5% מהפקטות, למלא דיסק, לגרום לתעודה לפוג, לחנוק CPU, להפיל DNS.</li>
-<li><strong>צופים ומשווים</strong> מול קבוצת ביקורת / baseline.</li>
-<li><strong>לומדים ומתקנים</strong>. אם ההשערה הופרכה, מצאת חולשה בזול. אם היא החזיקה, הביטחון שלך מבוסס עכשיו על ראיות.</li></ol>
-<blockquote>💡 מהשטח: הממצא הכי נפוץ בניסויי chaos ראשונים הוא לא אקזוטי — זה timeouts חסרים, retries בלי backoff, והתראות שלא קפצו. הניסוי בודק לא פחות את ה-observability שלך מאשר את המערכת.</blockquote>`
+        en: `<p>The name is misleading, because the method (from the Principles of Chaos, born at Netflix) is very orderly. It's the scientific experiment from school, applied to a production system. Let's use the sentence about Redis as our example.</p>
+<ol>
+<li><strong>Define the steady state</strong> with a number that users would feel: "orders per minute ≈ 1,200, p99 &lt; 400 ms, error rate &lt; 0.1%".</li>
+<li><strong>Write a hypothesis</strong> that the steady state continues during the fault: "if one of three Redis replicas dies, p99 stays &lt; 400 ms and no errors appear".</li>
+<li><strong>Inject a fault from the real world</strong>: kill instances, add 300 ms of latency, drop 5% of the packets, fill a disk, expire a cert, throttle the CPU, make DNS fail.</li>
+<li><strong>Observe and compare</strong> with the control group or the baseline.</li>
+<li><strong>Learn and fix.</strong> If the hypothesis was wrong, you found a weakness cheaply. If it held, your confidence now rests on evidence.</li>
+</ol>
+<p>The second step is the one people skip, and without it you're only breaking things. A hypothesis is what turns "Redis went down and something happened" into an answer.</p>
+<blockquote>💡 Real world: the most common finding of first chaos experiments isn't exotic. It's missing timeouts, retries without backoff, and alerts that didn't fire. The experiment often tests your observability as much as your system.</blockquote>
+<p>You may still feel uneasy about doing this to production. Good. That feeling is what the next section is for.</p>`,
+        he: `<p>השם מטעה, כי השיטה (מתוך ה-Principles of Chaos, שנולדו בנטפליקס) מסודרת מאוד. זה הניסוי המדעי מבית הספר, רק על מערכת פרודקשן. ניקח כדוגמה את המשפט על Redis.</p>
+<ol>
+<li><strong>מגדירים steady state</strong> עם מספר שמשתמשים היו מרגישים: "הזמנות לדקה ≈ 1,200, p99 מתחת ל-400ms, error rate מתחת ל-0.1%".</li>
+<li><strong>כותבים השערה</strong> שה-steady state נשמר בזמן התקלה: "אם אחד משלושת ה-replicas של Redis מת, ה-p99 נשאר מתחת ל-400ms ואין שגיאות".</li>
+<li><strong>מזריקים תקלה מהעולם האמיתי</strong>: להרוג instances, להוסיף 300ms של latency, להפיל 5% מהפקטות, למלא דיסק, לגרום לתעודה לפוג, לחנוק CPU, להפיל DNS.</li>
+<li><strong>צופים ומשווים</strong> מול קבוצת ביקורת או baseline.</li>
+<li><strong>לומדים ומתקנים.</strong> אם ההשערה הייתה שגויה, מצאת חולשה בזול. אם היא החזיקה, הביטחון שלך נשען עכשיו על ראיות.</li>
+</ol>
+<p>על השלב השני מדלגים הכי הרבה, ובלעדיו אתה רק שובר דברים. ההשערה היא מה שהופך את "Redis נפל וקרה משהו" לתשובה.</p>
+<blockquote>💡 מהשטח: הממצא הכי נפוץ בניסויי chaos ראשונים הוא לא אקזוטי. אלה timeouts חסרים, retries בלי backoff, והתראות שלא קפצו. הניסוי בודק את ה-observability שלך לא פחות מאשר את המערכת.</blockquote>
+<p>אולי עדיין לא נוח לך לעשות את זה לפרודקשן. מצוין. בשביל התחושה הזאת יש את הסעיף הבא.</p>`
       }
     },
     {
-      h: { en: "Blast radius: start small, have an abort button", he: "Blast radius: מתחילים קטן, עם כפתור עצירה" },
+      h: { en: "Keep the damage small, and keep a hand on the switch", he: "נזק קטן, ויד על המתג" },
       body: {
-        en: `<p><strong>Blast radius</strong> is how much can be affected if the experiment goes wrong. Control it explicitly:</p>
-<ul><li>Start in <strong>staging</strong>, then a <strong>single instance</strong> in prod, then one AZ, then (maybe, years later) a region.</li>
-<li>Limit to a % of traffic or a set of internal/test users.</li>
-<li>Run during business hours with the owning team watching — never at 3 AM, never during a launch or peak event.</li>
-<li>Define <strong>stop conditions</strong> up front: "abort if error rate &gt; 1% or p99 &gt; 1 s" — and automate them (AWS FIS supports CloudWatch alarm stop conditions).</li>
-<li>Have a one-command rollback for the fault itself.</li></ul>
-<p>Don't inject a fault you already <em>know</em> will break things — fix that first. Chaos is for verifying resilience you <em>think</em> you have.</p>
-<blockquote>⚠️ Production tip: Tell people. Announce experiments in the on-call channel and status calendar. A surprise chaos experiment that pages an unaware on-call engineer is just an incident with extra steps.</blockquote>`,
-        he: `<p><strong>Blast radius</strong> זה כמה דברים יכולים להיפגע אם הניסוי משתבש. שולטים בו במפורש:</p>
-<ul><li>מתחילים ב-<strong>staging</strong>, אחר כך <strong>instance יחיד</strong> בפרודקשן, אחר כך AZ אחד, ואז (אולי, שנים אחר כך) region.</li>
-<li>מגבילים לאחוז מהטראפיק או לקבוצת משתמשים פנימיים/טסט.</li>
-<li>מריצים בשעות העבודה כשהצוות האחראי צופה — אף פעם לא ב-3 לפנות בוקר, אף פעם לא בזמן השקה או שיא.</li>
-<li>מגדירים <strong>stop conditions</strong> מראש: "לעצור אם error rate מעל 1% או p99 מעל שנייה" — ומאטמטים אותם (AWS FIS תומך ב-stop conditions מבוססי CloudWatch alarms).</li>
-<li>שיהיה rollback בפקודה אחת לתקלה עצמה.</li></ul>
-<p>אל תזריק תקלה שאתה כבר <em>יודע</em> שתשבור דברים — תתקן אותה קודם. Chaos נועד לאמת עמידות שאתה <em>חושב</em> שיש לך.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תגיד לאנשים. תכריז על ניסויים בערוץ ה-on-call וביומן. ניסוי chaos מפתיע שמעיר תורן שלא ידע עליו זה סתם אירוע עם צעדים נוספים.</blockquote>`
+        en: `<p><strong>Blast radius</strong> is how much can be affected if the experiment goes wrong. You don't hope that it's small. You decide on it, in five ways:</p>
+<ul>
+<li>Start in <strong>staging</strong>, then a <strong>single instance</strong> in prod, then one AZ, and then (maybe, years later) a region.</li>
+<li>Limit the experiment to a % of the traffic, or to internal and test users.</li>
+<li>Run it during business hours, with the owning team watching. Never at 3 AM, and never during a launch or a peak event.</li>
+<li>Define <strong>stop conditions</strong> up front, such as "abort if error rate > 1% or p99 > 1 s", and automate them. AWS FIS, for example, supports stop conditions based on CloudWatch alarms.</li>
+<li>Have a rollback of the fault itself, in one command.</li>
+</ul>
+<p>There is also a rule about what <em>not</em> to test. If you already <em>know</em> that a fault will break things, don't inject it. Fix it first. Chaos is for checking the resilience you <em>think</em> you have.</p>
+<blockquote>⚠️ Production tip: tell people. Announce experiments in the on-call channel and on the calendar. A surprise chaos experiment that pages an unaware on-call engineer is just an incident with extra steps.</blockquote>
+<p>With the safety rules in place, you need a way to cause the fault.</p>`,
+        he: `<p><strong>Blast radius</strong> הוא כמה דברים יכולים להיפגע אם הניסוי משתבש. לא מקווים שהוא קטן. מחליטים עליו, בחמש דרכים:</p>
+<ul>
+<li>מתחילים ב-<strong>staging</strong>, אחר כך <strong>instance יחיד</strong> בפרודקשן, אחר כך AZ אחד, ואז (אולי, שנים אחר כך) region.</li>
+<li>מגבילים את הניסוי לאחוז מהטראפיק, או למשתמשים פנימיים ומשתמשי טסט.</li>
+<li>מריצים בשעות העבודה, כשהצוות האחראי צופה. אף פעם לא ב-3 לפנות בוקר, ואף פעם לא בזמן השקה או שיא.</li>
+<li>מגדירים <strong>stop conditions</strong> מראש, למשל "לעצור אם error rate מעל 1% או p99 מעל שנייה", ועושים להם אוטומציה. ב-AWS FIS למשל יש stop conditions שמבוססים על CloudWatch alarms.</li>
+<li>מכינים rollback לתקלה עצמה, בפקודה אחת.</li>
+</ul>
+<p>יש גם כלל לגבי מה <em>לא</em> בודקים. אם אתה כבר <em>יודע</em> שתקלה מסוימת תשבור דברים, אל תזריק אותה. תתקן קודם. Chaos נועד לבדוק עמידות שאתה <em>חושב</em> שיש לך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תגיד לאנשים. תכריז על ניסויים בערוץ ה-on-call וביומן. ניסוי chaos מפתיע שמעיר תורן שלא ידע עליו הוא סתם אירוע עם צעדים נוספים.</blockquote>
+<p>כשכללי הבטיחות במקום, צריך דרך לגרום לתקלה.</p>`
       }
     },
     {
-      h: { en: "The tools", he: "הכלים" },
+      h: { en: "Choosing a tool, or starting without one", he: "לבחור כלי, או להתחיל בלי" },
       body: {
-        en: `<table><tr><th>Tool</th><th>Where</th><th>What it's good at</th></tr>
+        en: `<p>Which tool fits you depends mostly on where your system runs, so read the second column first:</p>
+<table><tr><th>Tool</th><th>Where</th><th>What it's good at</th></tr>
 <tr><td>Chaos Monkey (Netflix)</td><td>VMs / Spinnaker</td><td>Randomly terminates instances during business hours; the original. Part of the "Simian Army" (Latency Monkey, Chaos Gorilla for whole AZs, Chaos Kong for regions).</td></tr>
 <tr><td>LitmusChaos</td><td>Kubernetes (CNCF)</td><td>ChaosExperiment CRDs: pod-delete, node-drain, network latency/loss, CPU/memory hog; ChaosHub library.</td></tr>
 <tr><td>Chaos Mesh</td><td>Kubernetes (CNCF)</td><td>Pod/network/IO/time/kernel faults with a dashboard and schedules.</td></tr>
@@ -1304,8 +1543,11 @@ INFRA.lessons.push({
 <tr><td>Azure Chaos Studio</td><td>Azure managed</td><td>Similar faults for Azure resources and AKS.</td></tr>
 <tr><td>Gremlin</td><td>Commercial SaaS</td><td>Agent-based attacks (CPU, blackhole, latency, shutdown) with a polished UI, safety controls and reliability scoring.</td></tr>
 <tr><td>Toxiproxy</td><td>Dev / CI</td><td>TCP proxy that adds latency, timeouts, bandwidth limits — great for testing a single service's resilience in CI.</td></tr></table>
-<p>You don't need a tool to start: <code>kubectl delete pod</code>, <code>tc qdisc add ... netem delay 300ms</code> and <code>stress-ng</code> already cover a lot.</p>`,
-        he: `<table><tr><th>כלי</th><th>איפה</th><th>במה הוא טוב</th></tr>
+<p>On Kubernetes, LitmusChaos and Chaos Mesh are the natural candidates. If you're on one cloud, its managed service saves you an installation and knows how to break things that you can't reach yourself, such as the connectivity of a whole AZ. Toxiproxy is the odd one out. It isn't for production but for your CI, where it lets you check how a single service behaves with a slow dependency.</p>
+<p>You also don't need any tool to start. <code>kubectl delete pod</code>, <code>tc qdisc add ... netem delay 300ms</code> and <code>stress-ng</code> already cover a lot: a dead instance, a slow network, a busy CPU. For the Redis question from the beginning, one <code>kubectl delete pod</code> is enough.</p>
+<p>What you can't get from a tool is people who know how to respond.</p>`,
+        he: `<p>הכלי שמתאים לך תלוי בעיקר בשאלה איפה המערכת שלך רצה, אז קרא קודם את העמודה השנייה:</p>
+<table><tr><th>כלי</th><th>איפה</th><th>במה הוא טוב</th></tr>
 <tr><td>Chaos Monkey (Netflix)</td><td>VMs / Spinnaker</td><td>הורג instances באקראי בשעות העבודה; המקורי. חלק מה-"Simian Army" (Latency Monkey, Chaos Gorilla ל-AZs שלמים, Chaos Kong ל-regions).</td></tr>
 <tr><td>LitmusChaos</td><td>Kubernetes (CNCF)</td><td>CRDs של ChaosExperiment: pod-delete, node-drain, network latency/loss, CPU/memory hog; ספריית ChaosHub.</td></tr>
 <tr><td>Chaos Mesh</td><td>Kubernetes (CNCF)</td><td>תקלות pod/network/IO/time/kernel עם דשבורד ותזמונים.</td></tr>
@@ -1313,26 +1555,38 @@ INFRA.lessons.push({
 <tr><td>Azure Chaos Studio</td><td>מנוהל ב-Azure</td><td>תקלות דומות למשאבי Azure ול-AKS.</td></tr>
 <tr><td>Gremlin</td><td>SaaS מסחרי</td><td>התקפות מבוססות agent (CPU, blackhole, latency, shutdown) עם UI מלוטש, בקרות בטיחות ו-reliability scoring.</td></tr>
 <tr><td>Toxiproxy</td><td>Dev / CI</td><td>TCP proxy שמוסיף latency, timeouts, הגבלת bandwidth — מעולה לבדיקת עמידות של שירות בודד ב-CI.</td></tr></table>
-<p>לא צריך כלי כדי להתחיל: <code>kubectl delete pod</code>, <code>tc qdisc add ... netem delay 300ms</code> ו-<code>stress-ng</code> כבר מכסים הרבה.</p>`
+<p>על Kubernetes המועמדים הטבעיים הם LitmusChaos ו-Chaos Mesh. אם אתה על ענן אחד, השירות המנוהל שלו חוסך לך התקנה, ויודע לשבור דברים שאתה לא מגיע אליהם לבד, כמו הקישוריות של AZ שלם. Toxiproxy הוא היוצא דופן. הוא לא מיועד לפרודקשן אלא ל-CI, ושם הוא מאפשר לבדוק איך שירות בודד מתנהג עם תלות איטית.</p>
+<p>אפשר גם להתחיל בלי שום כלי. <code>kubectl delete pod</code>, <code>tc qdisc add ... netem delay 300ms</code> ו-<code>stress-ng</code> כבר מכסים הרבה: instance שמת, רשת איטית, CPU עמוס. בשביל השאלה על Redis מההתחלה מספיק <code>kubectl delete pod</code> אחד.</p>
+<p>מה שאי אפשר לקבל מכלי הוא אנשים שיודעים איך להגיב.</p>`
       }
     },
     {
-      h: { en: "Game days", he: "Game days" },
+      h: { en: "Game day: the team practices together", he: "Game day: הצוות מתאמן ביחד" },
       body: {
-        en: `<p>A <strong>game day</strong> is a scheduled, team-wide chaos session — part experiment, part incident-response rehearsal. A typical 2-3 hour agenda:</p>
-<ol><li>Pick a scenario: "primary DB fails over", "payment provider returns 503 for 10 minutes", "us-east-1a disappears".</li>
-<li>Write the hypothesis and stop conditions; pick a facilitator (the "game master") and an observer/scribe.</li>
-<li>Inject the fault. The on-call team responds as if it were real: do alerts fire? Do runbooks work? Does the dashboard show the problem?</li>
-<li>Roll back, then debrief: what surprised us? Which action items?</li></ol>
-<p>Variants: <strong>tabletop exercises</strong> (talk through a scenario with no real fault — great for DR and security incidents) and <strong>"wheel of misfortune"</strong> (replay an old incident and have a new on-call engineer drive it).</p>
-<blockquote>💡 Real world: Game days are the best on-call training there is. Engineers who handled a simulated DB failover at noon are dramatically calmer handling the real one at midnight.</blockquote>`,
-        he: `<p><strong>Game day</strong> הוא סשן chaos מתוזמן לכל הצוות — חצי ניסוי, חצי חזרה גנרלית לטיפול באירוע. אג'נדה טיפוסית של 2-3 שעות:</p>
-<ol><li>בוחרים תרחיש: "ה-DB הראשי עושה failover", "ספק התשלומים מחזיר 503 ל-10 דקות", "us-east-1a נעלם".</li>
-<li>כותבים השערה ו-stop conditions; בוחרים מנחה ("game master") ומתעד/צופה.</li>
-<li>מזריקים את התקלה. צוות ה-on-call מגיב כאילו זה אמיתי: ההתראות קופצות? ה-runbooks עובדים? הדשבורד מראה את הבעיה?</li>
-<li>Rollback, ואז debrief: מה הפתיע אותנו? אילו action items?</li></ol>
-<p>וריאציות: <strong>tabletop exercises</strong> (עוברים על תרחיש בדיבור בלי תקלה אמיתית — מעולה ל-DR ולאירועי אבטחה) ו-<strong>"wheel of misfortune"</strong> (משחזרים אירוע ישן ונותנים לתורן חדש להוביל אותו).</p>
-<blockquote>💡 מהשטח: Game days הם האימון הכי טוב ל-on-call שיש. מהנדסים שטיפלו ב-failover מדומה של DB בצהריים רגועים בהרבה כשהם מטפלים באמיתי בחצות.</blockquote>`
+        en: `<p>A <strong>game day</strong> is a scheduled chaos session for the whole team. Half of it is an experiment, and half is a rehearsal of incident response. A typical agenda takes 2-3 hours:</p>
+<ol>
+<li>Pick a scenario: "the primary DB fails over", "the payment provider returns 503 for 10 minutes", "us-east-1a disappears".</li>
+<li>Write the hypothesis and the stop conditions. Choose a facilitator (the "game master") and an observer who also takes notes.</li>
+<li>Inject the fault. The on-call team responds as if it were real. Do the alerts fire? Do the runbooks work? Does the dashboard show the problem?</li>
+<li>Roll back, and then debrief: what surprised us, and which action items do we take?</li>
+</ol>
+<p>Leave enough time for the last step. The surprises are what you came for, and an unwritten surprise is forgotten by the next morning.</p>
+<p>There are two lighter variants. In a <strong>tabletop exercise</strong> you only talk through a scenario, with no real fault, which is great for DR and security incidents. In a <strong>"wheel of misfortune"</strong> you replay an old incident and let a new on-call engineer drive it.</p>
+<blockquote>💡 Real world: game days are the best on-call training there is. Engineers who handled a simulated DB failover at noon are dramatically calmer handling the real one at midnight.</blockquote>
+<p>So is the sentence about Redis still true? After one experiment, at 11:00, with a hypothesis and a stop condition, you know. Maybe a missing timeout made the whole site hang for half a minute, and now it's a ticket and not a Saturday night. Either way the document can say something better than "continues normally": the date on which you last checked.</p>
+<p>Pick one such sentence from your own documents, the one you trust least, and make it your first hypothesis in staging. To understand the redundancy you'll be testing, read <a href="#/lesson/rel-ha">High Availability</a>. For larger exercises that include a lost region, continue to <a href="#/lesson/rel-dr-drills">DR Drills and Game Days</a>.</p>`,
+        he: `<p><strong>Game day</strong> הוא סשן chaos מתוזמן לכל הצוות. חצי ממנו ניסוי, וחצי חזרה גנרלית לטיפול באירוע. אג'נדה טיפוסית לוקחת 2-3 שעות:</p>
+<ol>
+<li>בוחרים תרחיש: "ה-DB הראשי עושה failover", "ספק התשלומים מחזיר 503 ל-10 דקות", "us-east-1a נעלם".</li>
+<li>כותבים את ההשערה ואת ה-stop conditions. בוחרים מנחה ("game master") וצופה שגם מתעד.</li>
+<li>מזריקים את התקלה. צוות ה-on-call מגיב כאילו זה אמיתי. ההתראות קופצות? ה-runbooks עובדים? הדשבורד מראה את הבעיה?</li>
+<li>עושים rollback, ואז debrief: מה הפתיע אותנו, ואילו action items לוקחים?</li>
+</ol>
+<p>תשאיר מספיק זמן לשלב האחרון. ההפתעות הן מה שבאת בשבילו, והפתעה שלא נכתבה נשכחת עד הבוקר.</p>
+<p>יש שתי וריאציות קלות יותר. ב-<strong>tabletop exercise</strong> רק עוברים על תרחיש בדיבור, בלי תקלה אמיתית, וזה מעולה ל-DR ולאירועי אבטחה. ב-<strong>"wheel of misfortune"</strong> משחזרים אירוע ישן ונותנים לתורן חדש להוביל אותו.</p>
+<blockquote>💡 מהשטח: Game days הם האימון הכי טוב ל-on-call שיש. מהנדסים שטיפלו ב-failover מדומה של DB בצהריים רגועים בהרבה כשהם מטפלים באמיתי בחצות.</blockquote>
+<p>אז המשפט על Redis עדיין נכון? אחרי ניסוי אחד, ב-11:00, עם השערה ו-stop condition, אתה יודע. אולי timeout חסר תקע את כל האתר לחצי דקה, ועכשיו זה טיקט ולא מוצאי שבת. כך או כך, במסמך אפשר לכתוב משהו טוב יותר מ"ממשיכה כרגיל": את התאריך שבו בדקת בפעם האחרונה.</p>
+<p>בחר משפט אחד כזה מהמסמכים שלך, זה שאתה הכי פחות סומך עליו, ותהפוך אותו להשערה הראשונה שלך ב-staging. כדי להבין את ה-redundancy שאתה עומד לבדוק, קרא את השיעור על <a href="#/lesson/rel-ha">high availability</a>. לתרגילים גדולים יותר, כולל region שנפל, המשך אל <a href="#/lesson/rel-dr-drills">תרגילי DR ו-game days</a>.</p>`
       }
     }
   ],
@@ -1425,11 +1679,19 @@ INFRA.lessons.push({
   order: 8,
   icon: "📈",
   level: 3,
-  minutes: 11,
+  minutes: 15,
   title: { en: "Capacity Planning & Load Testing", he: "Capacity Planning ו-Load Testing" },
   tldr: {
     en: "Know your limits before users find them: measure capacity with load tests, keep headroom (~30-50%), remember that latency explodes as utilization approaches 100%, and use Little's Law to size concurrency.",
     he: "תכיר את הגבולות שלך לפני שהמשתמשים ימצאו אותם: מודדים קיבולת עם load tests, שומרים headroom (~30-50%), זוכרים ש-latency מתפוצץ כשהניצול מתקרב ל-100%, ומשתמשים ב-Little's Law כדי לחשב concurrency."
+  },
+  intro: {
+    en: `<p>"We're going on TV on the 14th. Will the site hold?" The question comes from marketing, and the email has your manager in copy. You check the dashboards: the database is at 85% CPU at peak, and the app servers are at 50%. Do you answer yes or no?</p>
+<p>"There's room, 85 is less than 100" is the tempting answer, and it's wrong. To see why, you need to know how a system behaves as it fills up.</p>
+<p>In this lesson you'll learn why the last 15% isn't really there, how to calculate concurrency with one short formula, how to run a load test that doesn't fool you, and how to answer an email like this one with a number and a date.</p>`,
+    he: `<p>"אנחנו עולים לטלוויזיה ב-14 לחודש. האתר יחזיק?" השאלה מגיעה מהשיווק, והמנהל שלך מכותב. אתה בודק את הדשבורדים: ה-DB נמצא על 85% CPU בשיא, ושרתי האפליקציה על 50%. מה עונים, כן או לא?</p>
+<p>"יש מקום, 85 זה פחות מ-100" היא תשובה מפתה, והיא שגויה. כדי להבין למה, צריך לדעת איך מערכת מתנהגת כשהיא מתמלאת.</p>
+<p>בשיעור הזה תבין למה ה-15% האחרונים לא באמת קיימים, איך מחשבים concurrency בנוסחה קצרה אחת, איך עושים load test שלא עובד עליך, ואיך עונים על מייל כזה עם מספר ועם תאריך.</p>`
   },
   analogy: {
     en: "A highway. At 50% capacity, cars cruise. At 85%, one driver taps the brakes and a phantom jam appears. At 95%, you're parked. The road's 'throughput' barely rose from 85% to 95%, but travel time tripled. Servers, databases and queues behave exactly the same — that's the hockey stick.",
@@ -1437,36 +1699,45 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Headroom: why you never run at 90%", he: "Headroom: למה אף פעם לא רצים על 90%" },
+      h: { en: "The room you keep empty on purpose", he: "המקום שמשאירים ריק בכוונה" },
       body: {
-        en: `<p><strong>Headroom</strong> is the spare capacity between normal peak and the point where things break. You need it for:</p>
-<ul><li><strong>Failure</strong>: losing 1 of 3 AZs puts +50% load on the rest (see N+1 in HA).</li>
-<li><strong>Spikes</strong>: a push notification or a TV ad can 3-10× traffic in a minute — faster than autoscaling reacts (new nodes take 2-5 minutes, plus app warm-up).</li>
-<li><strong>Deploys</strong>: a rolling update with maxUnavailable removes capacity temporarily.</li>
-<li><strong>Latency</strong>: queuing delay grows non-linearly (next section).</li></ul>
+        en: `<p><strong>Headroom</strong> is the spare capacity between your normal peak and the point where things break. On the bill it looks like waste. Here is what it buys you.</p>
+<ul>
+<li><strong>Failure.</strong> Losing 1 of 3 AZs puts +50% load on the rest (see N+1 in <a href="#/lesson/rel-ha">High Availability</a>).</li>
+<li><strong>Spikes.</strong> A push notification or a TV ad can multiply the traffic by 3-10× within a minute. Autoscaling reacts more slowly than that: new nodes take 2-5 minutes, and then the app has to warm up.</li>
+<li><strong>Deploys.</strong> A rolling update with maxUnavailable takes capacity away for a while.</li>
+<li><strong>Latency.</strong> Waiting time grows non-linearly as you fill up, and that's the subject of the next section.</li>
+</ul>
+<p>How much to keep depends on how quickly you can add more. These are typical targets at peak:</p>
 <table><tr><th>Resource</th><th>Typical target at peak</th></tr>
 <tr><td>Stateless app CPU (with autoscaling)</td><td>50-70%</td></tr>
 <tr><td>Database CPU</td><td>&lt; 50-60% (hard to scale fast)</td></tr>
 <tr><td>Disk space</td><td>&lt; 70-80%, alert on days-until-full</td></tr>
 <tr><td>Connection pools / thread pools</td><td>&lt; 70%</td></tr>
-<tr><td>Network links</td><td>&lt; 50-60% sustained</td></tr></table>`,
-        he: `<p><strong>Headroom</strong> זו הקיבולת הפנויה בין השיא הרגיל לנקודה שבה דברים נשברים. צריך אותה בשביל:</p>
-<ul><li><strong>כשלים</strong>: נפילה של 1 מתוך 3 AZs מוסיפה +50% עומס על השאר (ראה N+1 ב-HA).</li>
-<li><strong>קפיצות</strong>: push notification או פרסומת בטלוויזיה יכולים להכפיל את הטראפיק פי 3-10 תוך דקה — מהר יותר ממה שה-autoscaling מגיב (nodes חדשים לוקחים 2-5 דקות, ועוד warm-up לאפליקציה).</li>
-<li><strong>Deploys</strong>: rolling update עם maxUnavailable מוריד קיבולת זמנית.</li>
-<li><strong>Latency</strong>: ה-queuing delay גדל באופן לא לינארי (בסעיף הבא).</li></ul>
+<tr><td>Network links</td><td>&lt; 50-60% sustained</td></tr></table>
+<p>Compare the first two rows. App servers can run hotter, because autoscaling can add another one in minutes. A database is hard to scale fast, so it needs more empty space. In that light, our 85% on the database already looks worrying.</p>`,
+        he: `<p><strong>Headroom</strong> הוא הקיבולת הפנויה בין השיא הרגיל שלך לבין הנקודה שבה דברים נשברים. בחשבון זה נראה כמו בזבוז. זה מה שקונים איתו:</p>
+<ul>
+<li><strong>כשלים.</strong> נפילה של 1 מתוך 3 AZs מוסיפה +50% עומס על השאר (ראה N+1 בשיעור על <a href="#/lesson/rel-ha">high availability</a>).</li>
+<li><strong>קפיצות.</strong> Push notification או פרסומת בטלוויזיה יכולים להכפיל את הטראפיק פי 3-10 תוך דקה. ה-autoscaling מגיב לאט יותר: nodes חדשים לוקחים 2-5 דקות, ואז האפליקציה צריכה warm-up.</li>
+<li><strong>Deploys.</strong> Rolling update עם maxUnavailable מוריד קיבולת לזמן מה.</li>
+<li><strong>Latency.</strong> זמן ההמתנה (queuing delay) גדל באופן לא לינארי ככל שמתמלאים, ועל זה הסעיף הבא.</li>
+</ul>
+<p>כמה להשאיר תלוי בכמה מהר אפשר להוסיף עוד. אלה יעדים טיפוסיים בשיא:</p>
 <table><tr><th>משאב</th><th>יעד טיפוסי בשיא</th></tr>
 <tr><td>CPU של אפליקציה stateless (עם autoscaling)</td><td>50-70%</td></tr>
 <tr><td>CPU של DB</td><td>&lt; 50-60% (קשה לעשות לו scale מהר)</td></tr>
 <tr><td>מקום בדיסק</td><td>&lt; 70-80%, התראה על ימים-עד-מלא</td></tr>
 <tr><td>Connection pools / thread pools</td><td>&lt; 70%</td></tr>
-<tr><td>קווי רשת</td><td>&lt; 50-60% לאורך זמן</td></tr></table>`
+<tr><td>קווי רשת</td><td>&lt; 50-60% לאורך זמן</td></tr></table>
+<p>השווה בין שתי השורות הראשונות. שרתי אפליקציה יכולים לרוץ חם יותר, כי autoscaling מוסיף עוד אחד תוך דקות. ל-DB קשה לעשות scale מהר, אז הוא צריך יותר מקום פנוי. באור הזה, ה-85% שלנו ב-DB כבר נראים מדאיגים.</p>`
       }
     },
     {
-      h: { en: "The hockey stick: utilization vs latency", he: "ה-hockey stick: ניצול מול latency" },
+      h: { en: "Flat, flat, flat, wall", he: "שטוח, שטוח, שטוח, קיר" },
       body: {
-        en: `<p>Queueing theory (the simple M/M/1 model) says average response time is <code>R = S / (1 − ρ)</code>, where <code>S</code> is service time and <code>ρ</code> is utilization. With S = 10 ms:</p>
+        en: `<p>Think of a checkout line in a supermarket. When the cashier is busy half of the time, you hardly wait. When the cashier is busy nearly all the time, every small delay builds a line, and the line has no quiet moment in which to shrink.</p>
+<p>Queueing theory puts numbers on it. In the simplest model (M/M/1) the average response time is <code>R = S / (1 − ρ)</code>, where <code>S</code> is the service time and <code>ρ</code> is the utilization. Take S = 10 ms, and before you look at the table, guess the response time at 90%:</p>
 <table><tr><th>Utilization ρ</th><th>Multiplier 1/(1−ρ)</th><th>Avg response</th></tr>
 <tr><td>50%</td><td>2×</td><td>20 ms</td></tr>
 <tr><td>70%</td><td>3.3×</td><td>33 ms</td></tr>
@@ -1474,9 +1745,11 @@ INFRA.lessons.push({
 <tr><td>90%</td><td>10×</td><td>100 ms</td></tr>
 <tr><td>95%</td><td>20×</td><td>200 ms</td></tr>
 <tr><td>99%</td><td>100×</td><td>1,000 ms</td></tr></table>
-<p>Going from 50% to 90% utilization doesn't make you "40% busier" — it makes requests 5× slower. Tail latency (p99) is even worse than the average. Real systems with many workers (M/M/c) bend later and sharper, but the shape is the same: flat, then a wall.</p>
-<blockquote>💡 Real world: "The DB is only at 85% CPU, we have room" is a famous last sentence. At 85% a small spike pushes it into the wall, queries pile up, connection pools exhaust, and app servers start timing out — a cascading failure that started with 'just' 15% more traffic.</blockquote>`,
-        he: `<p>תורת התורים (מודל M/M/1 הפשוט) אומרת שזמן התגובה הממוצע הוא <code>R = S / (1 − ρ)</code>, כש-<code>S</code> הוא זמן השירות ו-<code>ρ</code> הוא הניצול. עם S = 10ms:</p>
+<p>Going from 50% to 90% utilization doesn't make you "40% busier". It makes requests 5× slower. The tail latency (p99) is even worse than the average. Real systems with many workers (M/M/c) bend later and more sharply, but the shape is the same: flat, and then a wall. Because of that shape people call it the hockey stick.</p>
+<blockquote>💡 Real world: "The DB is only at 85% CPU, we have room" is a famous last sentence. At 85% a small spike pushes it into the wall, queries pile up, connection pools are exhausted, and the app servers start timing out. The result is a cascading failure that started with "just" 15% more traffic.</blockquote>
+<p>So utilization tells you how close the wall is. It doesn't tell you how many pods or connections to configure. For that there's another formula.</p>`,
+        he: `<p>חשוב על תור לקופה בסופר. כשהקופאי עסוק חצי מהזמן, אתה כמעט לא מחכה. כשהוא עסוק כמעט כל הזמן, כל עיכוב קטן בונה תור, ואין רגע שקט שבו התור יכול להתקצר.</p>
+<p>תורת התורים שמה על זה מספרים. במודל הפשוט ביותר (M/M/1) זמן התגובה הממוצע הוא <code>R = S / (1 − ρ)</code>, כש-<code>S</code> הוא זמן השירות ו-<code>ρ</code> הוא הניצול. קח S = 10ms, ולפני שאתה מסתכל בטבלה, נחש את זמן התגובה ב-90%:</p>
 <table><tr><th>ניצול ρ</th><th>מכפיל 1/(1−ρ)</th><th>זמן תגובה ממוצע</th></tr>
 <tr><td>50%</td><td>2×</td><td>20ms</td></tr>
 <tr><td>70%</td><td>3.3×</td><td>33ms</td></tr>
@@ -1484,65 +1757,84 @@ INFRA.lessons.push({
 <tr><td>90%</td><td>10×</td><td>100ms</td></tr>
 <tr><td>95%</td><td>20×</td><td>200ms</td></tr>
 <tr><td>99%</td><td>100×</td><td>1,000ms</td></tr></table>
-<p>מעבר מ-50% ל-90% ניצול לא הופך אותך ל"עסוק ב-40% יותר" — הוא הופך את הבקשות לאיטיות פי 5. ה-tail latency (p99) גרוע אפילו יותר מהממוצע. מערכות אמיתיות עם הרבה workers (M/M/c) מתעקמות מאוחר יותר ובחדות יותר, אבל הצורה זהה: שטוח, ואז קיר.</p>
-<blockquote>💡 מהשטח: "ה-DB רק על 85% CPU, יש לנו מקום" זה משפט אחרון מפורסם. ב-85% קפיצה קטנה דוחפת אותו לקיר, השאילתות נערמות, ה-connection pools נגמרים, ושרתי האפליקציה מתחילים להיכנס ל-timeouts — cascading failure שהתחיל מ'רק' 15% יותר טראפיק.</blockquote>`
+<p>מעבר מ-50% ל-90% ניצול לא הופך אותך ל"עסוק ב-40% יותר". הוא הופך את הבקשות לאיטיות פי 5. ה-tail latency (p99) גרוע אפילו יותר מהממוצע. מערכות אמיתיות עם הרבה workers (M/M/c) מתעקמות מאוחר יותר ובחדות יותר, אבל הצורה זהה: שטוח, ואז קיר. בגלל הצורה הזאת קוראים לזה hockey stick.</p>
+<blockquote>💡 מהשטח: "ה-DB רק על 85% CPU, יש לנו מקום" זה משפט אחרון מפורסם. ב-85% קפיצה קטנה דוחפת אותו לקיר, השאילתות נערמות, ה-connection pools נגמרים, ושרתי האפליקציה מתחילים להיכנס ל-timeouts. התוצאה היא cascading failure שהתחיל מ"רק" 15% יותר טראפיק.</blockquote>
+<p>אז הניצול אומר לך כמה הקיר קרוב. הוא לא אומר כמה Pod-ים או connections להגדיר. בשביל זה יש נוסחה אחרת.</p>`
       }
     },
     {
-      h: { en: "Little's Law: L = λW", he: "Little's Law: L = λW" },
+      h: { en: "One formula for pods, pools and queues", he: "נוסחה אחת ל-Pod-ים, ל-pools ולתורים" },
       body: {
-        en: `<p>For any stable system: <strong>average items in the system (L) = arrival rate (λ) × average time in the system (W)</strong>. No assumptions about distributions — it just works, which makes it the most useful formula in capacity planning.</p>
-<ul><li><strong>Concurrency sizing</strong>: 2,000 req/s × 0.15 s latency = <strong>300 requests in flight</strong>. If each pod handles 50 concurrent requests, you need 6 pods — 9 with AZ-failure headroom.</li>
-<li><strong>DB connection pool</strong>: 500 queries/s × 20 ms = 10 connections busy on average. A pool of 100 is massive overkill; a pool of 5 will queue.</li>
-<li><strong>Why latency kills you</strong>: if the DB slows from 20 ms to 200 ms at the same 500 q/s, you suddenly need 100 connections. Slow dependency → pool exhaustion → outage.</li>
-<li><strong>Queues</strong>: 1,000 msgs/s arriving and 30 s processing time per message means 30,000 messages in flight — size consumers accordingly.</li></ul>
+        en: `<p><strong>Little's Law</strong> holds for any stable system: <strong>average items in the system (L) = arrival rate (λ) × average time in the system (W)</strong>. It makes no assumptions about distributions, which makes it the most useful formula in capacity planning:</p>
 <pre>L = λ × W
-300 in-flight = 2000 req/s × 0.150 s</pre>`,
-        he: `<p>בכל מערכת יציבה: <strong>מספר הפריטים הממוצע במערכת (L) = קצב ההגעה (λ) × הזמן הממוצע במערכת (W)</strong>. בלי הנחות על התפלגויות — זה פשוט עובד, וזה הופך אותה לנוסחה הכי שימושית ב-capacity planning.</p>
-<ul><li><strong>חישוב concurrency</strong>: 2,000 req/s × 0.15 שניות latency = <strong>300 בקשות in flight</strong>. אם כל pod מטפל ב-50 בקשות במקביל, צריך 6 pods — 9 עם headroom לנפילת AZ.</li>
-<li><strong>Connection pool ל-DB</strong>: 500 queries/s × 20ms = בממוצע 10 connections תפוסים. Pool של 100 זה overkill רציני; pool של 5 ייצור תור.</li>
-<li><strong>למה latency הורג אותך</strong>: אם ה-DB מאט מ-20ms ל-200ms באותם 500 q/s, פתאום צריך 100 connections. תלות איטית ← pool exhaustion ← השבתה.</li>
-<li><strong>Queues</strong>: 1,000 הודעות לשנייה שמגיעות ו-30 שניות עיבוד להודעה אומר 30,000 הודעות in flight — מגדירים consumers בהתאם.</li></ul>
+300 in-flight = 2000 req/s × 0.150 s</pre>
+<p>Read it as: 2,000 requests arrive every second, each one stays for 0.15 s, so at any moment <strong>300 requests are in flight</strong>. Now you can size things. If each pod handles 50 concurrent requests, you need 6 pods, or 9 with headroom for the loss of an AZ.</p>
+<p>The same formula sizes a <strong>DB connection pool</strong>. 500 queries/s × 20 ms = 10 busy connections on average. A pool of 100 is massive overkill, and a pool of 5 will queue.</p>
+<p>It also explains why latency is so dangerous. Say the DB slows down from 20 ms to 200 ms, while the traffic stays at the same 500 q/s. Suddenly you need 100 connections. A slow dependency → an exhausted pool → an outage, without a single extra user.</p>
+<p>And it works for <strong>queues</strong>. When 1,000 msgs/s arrive and each takes 30 s to process, 30,000 messages are in flight, so size the consumers accordingly.</p>
+<p>The formula gives you a starting point. The only way to know is to try.</p>`,
+        he: `<p><strong>Little's Law</strong> נכון לכל מערכת יציבה: <strong>מספר הפריטים הממוצע במערכת (L) = קצב ההגעה (λ) × הזמן הממוצע במערכת (W)</strong>. אין בו הנחות על התפלגויות, ולכן זו הנוסחה הכי שימושית ב-capacity planning:</p>
 <pre>L = λ × W
-300 in-flight = 2000 req/s × 0.150 s</pre>`
+300 in-flight = 2000 req/s × 0.150 s</pre>
+<p>קרא את זה ככה: 2,000 בקשות מגיעות בכל שנייה (req/s), כל אחת נשארת 0.15 שניות, אז בכל רגע יש <strong>300 בקשות in flight</strong>. עכשיו אפשר לחשב גדלים. אם כל Pod מטפל ב-50 בקשות במקביל, צריך 6 Pod-ים, או 9 עם headroom לנפילת AZ.</p>
+<p>אותה נוסחה נותנת את הגודל של <strong>connection pool ל-DB</strong>. 500 queries/s × 20ms = בממוצע 10 connections תפוסים. Pool של 100 הוא overkill רציני, ו-pool של 5 ייצור תור.</p>
+<p>היא גם מסבירה למה latency כל כך מסוכן. נניח שה-DB מאט מ-20ms ל-200ms, והטראפיק נשאר אותם 500 q/s. פתאום צריך 100 connections. תלות איטית ← pool exhaustion ← השבתה, בלי אף משתמש נוסף.</p>
+<p>והיא עובדת גם על <strong>queues</strong>. כשמגיעות 1,000 הודעות לשנייה וכל אחת לוקחת 30 שניות עיבוד, יש 30,000 הודעות in flight, אז מגדירים consumers בהתאם.</p>
+<p>הנוסחה נותנת נקודת התחלה. הדרך היחידה לדעת היא לנסות.</p>`
       }
     },
     {
-      h: { en: "Load testing: k6, JMeter, Locust", he: "Load testing: k6, JMeter, Locust" },
+      h: { en: "Finding the wall before the users do", he: "למצוא את הקיר לפני המשתמשים" },
       body: {
-        en: `<table><tr><th>Tool</th><th>Scripts in</th><th>Notes</th></tr>
+        en: `<p>A load test pushes traffic into the system until you learn something. Choose the tool mostly by the language your team is comfortable with, because you'll have to maintain the scripts:</p>
+<table><tr><th>Tool</th><th>Scripts in</th><th>Notes</th></tr>
 <tr><td>k6 (Grafana)</td><td>JavaScript</td><td>CLI-first, efficient Go engine, thresholds that fail CI (e.g., p95 &lt; 300 ms)</td></tr>
 <tr><td>JMeter (Apache)</td><td>GUI / XML</td><td>Veteran, protocols galore (JDBC, JMS, LDAP), heavier on resources</td></tr>
 <tr><td>Locust</td><td>Python</td><td>User behavior as Python classes, distributed workers, web UI</td></tr>
 <tr><td>Gatling</td><td>Scala/Java/Kotlin</td><td>High-performance, nice HTML reports</td></tr></table>
-<p>Test types: <strong>load</strong> (expected peak), <strong>stress</strong> (ramp up until it breaks — find the knee), <strong>spike</strong> (0 → 10× in seconds), <strong>soak</strong> (normal load for 8-24 h — finds memory leaks and log/disk fill-ups).</p>
-<blockquote>⚠️ Production tip: Load test with realistic data and traffic mix. 10,000 requests for the same cached product page proves your cache works, nothing else. Also make sure the load generator itself isn't the bottleneck (watch its CPU), and use open-model arrival rates — closed-loop tools that wait for responses hide latency problems ("coordinated omission").</blockquote>`,
-        he: `<table><tr><th>כלי</th><th>כותבים ב-</th><th>הערות</th></tr>
+<p>More important than the tool is the question you're asking. There are four kinds of tests, and each answers a different one. <strong>Load</strong> checks the peak you expect. <strong>Stress</strong> ramps up until something breaks, in order to find the knee of the curve. <strong>Spike</strong> jumps from 0 to 10× in seconds, like our TV ad. <strong>Soak</strong> keeps a normal load for 8-24 h and finds memory leaks and disks that fill up with logs.</p>
+<p>Load tests can also lie, and they usually lie in your favor.</p>
+<blockquote>⚠️ Production tip: use realistic data and a realistic traffic mix. 10,000 requests for the same cached product page prove that your cache works, and nothing else. Make sure the load generator itself isn't the bottleneck (watch its CPU). And use open-model arrival rates: closed-loop tools, which wait for a response before the next request, hide latency problems ("coordinated omission").</blockquote>
+<p>When the test ends you have one valuable number: the RPS at which latency is still acceptable. Now you can put a date next to it.</p>`,
+        he: `<p>Load test דוחף טראפיק למערכת עד שלומדים משהו. את הכלי בחר בעיקר לפי השפה שנוחה לצוות, כי תצטרכו לתחזק את הסקריפטים:</p>
+<table><tr><th>כלי</th><th>כותבים ב-</th><th>הערות</th></tr>
 <tr><td>k6 (Grafana)</td><td>JavaScript</td><td>CLI-first, מנוע Go יעיל, thresholds שמכשילים את ה-CI (למשל p95 מתחת ל-300ms)</td></tr>
 <tr><td>JMeter (Apache)</td><td>GUI / XML</td><td>ותיק, המון פרוטוקולים (JDBC, JMS, LDAP), כבד יותר במשאבים</td></tr>
 <tr><td>Locust</td><td>Python</td><td>התנהגות משתמש כ-classes בפייתון, workers מבוזרים, web UI</td></tr>
 <tr><td>Gatling</td><td>Scala/Java/Kotlin</td><td>ביצועים גבוהים, דוחות HTML יפים</td></tr></table>
-<p>סוגי טסטים: <strong>load</strong> (השיא הצפוי), <strong>stress</strong> (מעלים עד שנשבר — מוצאים את ה-knee), <strong>spike</strong> (0 ← פי 10 תוך שניות), <strong>soak</strong> (עומס רגיל ל-8-24 שעות — מוצא memory leaks ודיסקים שמתמלאים בלוגים).</p>
-<blockquote>⚠️ טיפ לפרודקשן: תעשה load test עם דאטה ותמהיל טראפיק ריאליסטיים. 10,000 בקשות לאותו עמוד מוצר שיושב ב-cache מוכיחות שה-cache עובד, ותו לא. תוודא גם שמחולל העומס עצמו הוא לא צוואר הבקבוק (תסתכל על ה-CPU שלו), ותשתמש ב-open-model arrival rates — כלים שמחכים לתשובה לפני הבקשה הבאה מסתירים בעיות latency ("coordinated omission").</blockquote>`
+<p>חשובה יותר מהכלי היא השאלה שאתה שואל. יש ארבעה סוגי טסטים, וכל אחד עונה על שאלה אחרת. <strong>Load</strong> בודק את השיא הצפוי. <strong>Stress</strong> מעלה את העומס עד שמשהו נשבר, כדי למצוא את ה-knee של העקומה. <strong>Spike</strong> קופץ מ-0 לפי 10 תוך שניות, כמו פרסומת הטלוויזיה שלנו. <strong>Soak</strong> שומר על עומס רגיל במשך 8-24 שעות, ומוצא memory leaks ודיסקים שמתמלאים בלוגים.</p>
+<p>Load tests גם יודעים לשקר, ובדרך כלל הם משקרים לטובתך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תשתמש בדאטה ובתמהיל טראפיק ריאליסטיים. 10,000 בקשות לאותו עמוד מוצר שיושב ב-cache מוכיחות שה-cache עובד, ותו לא. תוודא שמחולל העומס עצמו הוא לא צוואר הבקבוק (תסתכל על ה-CPU שלו). ותעבוד עם open-model arrival rates: כלים שמחכים לתשובה לפני הבקשה הבאה מסתירים בעיות latency ("coordinated omission").</blockquote>
+<p>כשהטסט נגמר יש לך מספר אחד יקר: ה-RPS שבו ה-latency עדיין סביר. עכשיו אפשר לשים לידו תאריך.</p>`
       }
     },
     {
-      h: { en: "Forecasting and peak events", he: "תחזיות ואירועי שיא" },
+      h: { en: "Answering \"will it hold?\" with a date", he: "לענות על \"האתר יחזיק?\" עם תאריך" },
       body: {
-        en: `<p><strong>Organic forecasting</strong>: take 6-12 months of peak metrics (not averages!), fit a growth trend, and project when each resource hits its target utilization. Example: peak RPS grows 8% month over month; current peak 4,000 RPS, tested capacity 10,000 RPS at acceptable latency, target max 60% → 6,000 RPS. 4,000 × 1.08ⁿ = 6,000 → n ≈ 5.3 months. Order hardware/raise quotas/shard the DB <em>before</em> month 5.</p>
-<p><strong>Inorganic / peak events</strong>: Black Friday, a product launch, a marketing campaign, the World Cup final, tax-filing deadline day. Treat them as projects:</p>
-<ul><li>Get a traffic estimate from business (and multiply by 2 — marketing is optimistic, virality is not).</li>
-<li>Load test to that number + headroom, weeks before.</li>
-<li><strong>Pre-scale</strong> (autoscaling is too slow for a cliff), pre-warm caches and load balancers, raise cloud quotas.</li>
-<li>Change freeze around the event; staffed war room on the day.</li>
-<li>Prepare load-shedding switches: disable recommendations, serve static pages, queue checkouts.</li></ul>`,
-        he: `<p><strong>תחזית אורגנית</strong>: לוקחים 6-12 חודשים של מטריקות שיא (לא ממוצעים!), מתאימים מגמת צמיחה, ומשליכים מתי כל משאב יגיע לניצול היעד שלו. דוגמה: ה-RPS בשיא גדל ב-8% מחודש לחודש; השיא הנוכחי 4,000 RPS, קיבולת שנבדקה 10,000 RPS ב-latency סביר, יעד מקסימלי 60% ← 6,000 RPS. 4,000 × 1.08ⁿ = 6,000 ← n ≈ 5.3 חודשים. מזמינים חומרה/מעלים quotas/עושים sharding ל-DB <em>לפני</em> חודש 5.</p>
-<p><strong>אירועי שיא לא אורגניים</strong>: Black Friday, השקת מוצר, קמפיין שיווקי, גמר המונדיאל, היום האחרון להגשת דוחות למס הכנסה. מתייחסים אליהם כפרויקטים:</p>
-<ul><li>מקבלים הערכת טראפיק מהביזנס (וכופלים ב-2 — השיווק אופטימי, ויראליות לא).</li>
-<li>Load test למספר הזה + headroom, שבועות לפני.</li>
-<li><strong>Pre-scale</strong> (autoscaling איטי מדי לצוק), pre-warm ל-caches ול-Load Balancers, העלאת quotas בענן.</li>
-<li>Change freeze סביב האירוע; war room מאויש ביום עצמו.</li>
-<li>מכינים מתגי load shedding: לכבות המלצות, להגיש עמודים סטטיים, לשים checkouts בתור.</li></ul>`
+        en: `<p>There are two kinds of growth, and you plan for them differently.</p>
+<p><strong>Organic growth</strong> is slow and predictable. Take 6-12 months of peak metrics (not averages!), fit a trend, and calculate when each resource reaches its target. Example: the peak RPS grows 8% month over month, and today it's 4,000 RPS. You tested 10,000 RPS at acceptable latency, and your target maximum is 60% of that, so 6,000 RPS. Then 4,000 × 1.08ⁿ = 6,000 → n ≈ 5.3 months. Order the hardware, raise the quotas or shard the DB <em>before</em> month 5.</p>
+<p><strong>Peak events</strong> don't follow a trend: Black Friday, a product launch, a marketing campaign, the World Cup final, the last day for filing taxes. Treat each one as a project:</p>
+<ul>
+<li>Get a traffic estimate from the business, and multiply it by 2. Marketing is optimistic, virality is not.</li>
+<li>Load test to that number plus headroom, weeks before.</li>
+<li><strong>Pre-scale</strong>, because autoscaling is too slow for a cliff. Pre-warm caches and load balancers, and raise the cloud quotas.</li>
+<li>Freeze changes around the event, and staff a war room on the day.</li>
+<li>Prepare switches for load shedding: disable recommendations, serve static pages, queue checkouts.</li>
+</ul>
+<p>Now you can write back to marketing: "Not as it is today. The database is at 85% at peak, and a small spike will push it over. Send me your traffic estimate by Sunday. We'll load test to twice that number, scale up before the broadcast, and tell you a week ahead whether we're ready." That's an answer they can plan with, and you didn't have to guess.</p>
+<p>To design the test itself, continue to <a href="#/lesson/load-testing-deep">Load Testing in Depth</a>. To practice failing at peak before the peak arrives, there's <a href="#/lesson/rel-chaos-engineering">Chaos Engineering</a>.</p>`,
+        he: `<p>יש שני סוגי גידול, ומתכננים אותם אחרת.</p>
+<p><strong>גידול אורגני</strong> הוא איטי וצפוי. לוקחים 6-12 חודשים של מטריקות שיא (לא ממוצעים!), מתאימים מגמה, ומחשבים מתי כל משאב יגיע ליעד שלו. דוגמה: ה-RPS בשיא גדל ב-8% מחודש לחודש, והיום הוא 4,000 RPS. בדקת 10,000 RPS ב-latency סביר, והיעד המקסימלי שלך הוא 60% מזה, כלומר 6,000 RPS. אז 4,000 × 1.08ⁿ = 6,000 ← n ≈ 5.3 חודשים. מזמינים חומרה, מעלים quotas או עושים sharding ל-DB <em>לפני</em> חודש 5.</p>
+<p><strong>אירועי שיא</strong> לא הולכים לפי מגמה: Black Friday, השקת מוצר, קמפיין שיווקי, גמר המונדיאל, היום האחרון להגשת דוחות למס הכנסה. מתייחסים לכל אחד מהם כפרויקט:</p>
+<ul>
+<li>מקבלים הערכת טראפיק מהביזנס, וכופלים ב-2. השיווק אופטימי, ויראליות לא.</li>
+<li>עושים load test למספר הזה ועוד headroom, שבועות לפני.</li>
+<li>עושים <strong>pre-scale</strong>, כי autoscaling איטי מדי בשביל צוק. עושים pre-warm ל-caches ול-Load Balancers, ומעלים quotas בענן.</li>
+<li>מקפיאים שינויים (change freeze) סביב האירוע, ומאיישים war room ביום עצמו.</li>
+<li>מכינים מתגי load shedding: לכבות המלצות, להגיש עמודים סטטיים, לשים checkouts בתור.</li>
+</ul>
+<p>עכשיו אפשר לענות לשיווק: "לא במצב של היום. ה-DB על 85% בשיא, וקפיצה קטנה תפיל אותו. שלחו לי הערכת טראפיק עד יום ראשון. נעשה load test לעומס כפול מזה, נגדיל את המערכת לפני השידור, ונגיד לכם שבוע מראש אם אנחנו מוכנים." זו תשובה שאפשר לתכנן איתה, ולא היית צריך לנחש.</p>
+<p>כדי לתכנן את הטסט עצמו, המשך אל <a href="#/lesson/load-testing-deep">load testing לעומק</a>. וכדי להתאמן על כשל בשיא לפני שהשיא מגיע, יש את השיעור על <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`
       }
     }
   ],
@@ -1658,9 +1950,9 @@ INFRA.lessons.push({
   ["Composite availability", "Availability of a chain of dependencies: serial components multiply (0.999³ ≈ 99.7%).", "ה-availability של שרשרת תלויות: רכיבים בטור מוכפלים (0.999³ ≈ 99.7%).", "rel-error-budgets"],
   ["SPOF", "Single Point Of Failure: a component whose failure takes down the whole service.", "Single Point Of Failure: רכיב שהכשל שלו מפיל את כל השירות.", "rel-ha"],
   ["N+1", "Provisioning one more unit than needed for peak load, so one can fail without overload.", "להקצות יחידה אחת יותר ממה שצריך לשיא, כדי שאחת תוכל ליפול בלי עומס יתר.", "rel-ha"],
-  ["Active-active", "All redundant nodes serve traffic simultaneously; failover is just removing the dead one.", "כל ה-nodes המיותרים מגישים טראפיק במקביל; failover זה פשוט להוציא את המת.", "rel-ha"],
+  ["Active-active", "All redundant nodes serve traffic simultaneously; failover is just removing the dead one.", "כל ה-nodes מגישים טראפיק במקביל; failover זה פשוט להוציא את המת.", "rel-ha"],
   ["Active-passive", "A primary serves traffic while a standby waits to be promoted on failure.", "Primary מגיש טראפיק בזמן ש-standby מחכה ל-promote במקרה של כשל.", "rel-ha"],
-  ["Failover", "Automatically or manually shifting traffic/role from a failed component to a healthy redundant one.", "העברה אוטומטית או ידנית של טראפיק/תפקיד מרכיב שנפל לרכיב מיותר בריא.", "rel-ha"],
+  ["Failover", "Automatically or manually shifting traffic/role from a failed component to a healthy redundant one.", "העברה אוטומטית או ידנית של טראפיק/תפקיד מרכיב שנפל לרכיב גיבוי בריא.", "rel-ha"],
   ["Split brain", "Two nodes both believe they're primary and accept conflicting writes; prevented with quorum.", "שני nodes שכל אחד מהם חושב שהוא ה-primary ומקבל כתיבות סותרות; מונעים עם quorum.", "rel-ha"],
   ["RPO", "Recovery Point Objective: maximum acceptable data loss, measured in time before the disaster.", "Recovery Point Objective: אובדן הדאטה המקסימלי המקובל, נמדד בזמן לפני האסון.", "rel-bcdr"],
   ["RTO", "Recovery Time Objective: maximum acceptable time from disaster until service is restored.", "Recovery Time Objective: הזמן המקסימלי המקובל מהאסון ועד שהשירות חוזר.", "rel-bcdr"],

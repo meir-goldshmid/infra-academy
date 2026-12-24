@@ -416,10 +416,10 @@ git worktree remove ../api-feat-auth
 git branch -d agent/feat-auth</pre>
 <p>Git refuses to check out the same branch in two worktrees unless you force it, which is exactly the guard you want.</p>
 <p>Worktrees separate <em>files</em>, not the machine. Two agents still share ports, the local database and your credentials. For anything riskier, run the agent in a container:</p>
-<pre>docker run --rm -it \
-  --network none \
-  -v "$PWD/../api-feat-auth":/work -w /work \
-  --memory 4g --cpus 2 \
+<pre>docker run --rm -it \\
+  --network none \\
+  -v "$PWD/../api-feat-auth":/work -w /work \\
+  --memory 4g --cpus 2 \\
   python:3.12 bash</pre>
 <p><code>--network none</code> means no exfiltration and no surprise <code>pip install</code> from the internet; the agent works on one mounted directory and nothing else. Use a separate test database or port per agent, and clean up worktrees and branches when the work is merged or abandoned.</p>`,
         he: `<p>שני agent-ים שעורכים את אותו checkout זה שני אנשים שמקלידים על אותה מקלדת: אחד מריץ formatter בזמן שהשני באמצע עריכה, טסטים עוברים מהסיבה הלא נכונה, וה-diffs מסתבכים. נותנים לכל agent עותק עבודה משלו עם <strong>git worktrees</strong>: repository אחד, כמה תיקיות, כל אחת על branch משלה.</p>
@@ -435,10 +435,10 @@ git worktree remove ../api-feat-auth
 git branch -d agent/feat-auth</pre>
 <p>Git מסרב לעשות checkout לאותו branch בשני worktrees אלא אם מכריחים אותו, וזה בדיוק המחסום שאתה רוצה.</p>
 <p>Worktrees מפרידים <em>קבצים</em>, לא את המכונה. שני agent-ים עדיין חולקים פורטים, את ה-DB המקומי ואת ההרשאות שלך. לכל דבר מסוכן יותר, מריצים את ה-agent ב-container:</p>
-<pre>docker run --rm -it \
-  --network none \
-  -v "$PWD/../api-feat-auth":/work -w /work \
-  --memory 4g --cpus 2 \
+<pre>docker run --rm -it \\
+  --network none \\
+  -v "$PWD/../api-feat-auth":/work -w /work \\
+  --memory 4g --cpus 2 \\
   python:3.12 bash</pre>
 <p><code>--network none</code> אומר שאין הוצאת מידע ואין <code>pip install</code> מפתיע מהאינטרנט; ה-agent עובד על תיקייה אחת שהוצמדה ותו לא. משתמשים ב-DB או פורט נפרד לטסטים לכל agent, ומנקים worktrees ו-branches כשהעבודה מוזגה או ננטשה.</p>`
       }

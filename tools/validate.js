@@ -16,7 +16,12 @@ const errors = [];
 const sandbox = {}; sandbox.window = sandbox; // like a browser: window.INFRA and bare INFRA are the same
 vm.createContext(sandbox);
 for (const f of files) {
-  try { vm.runInContext(fs.readFileSync(path.resolve(root, f), "utf8"), sandbox, { filename: f }); }
+  const text = fs.readFileSync(path.resolve(root, f), "utf8");
+  // a line ending with one backslash in a template literal is joined to the next one: commands lose their line breaks
+  if (f.startsWith("content/") && !text.includes("String.raw")) text.split(/\r?\n/).forEach((line, i) => {
+    if (/(^|[^\\])\\$/.test(line)) errors.push(`${f}:${i + 1}: line ends with a single "\\", write "\\\\" or the line break disappears`);
+  });
+  try { vm.runInContext(text, sandbox, { filename: f }); }
   catch (e) { errors.push(`${f}: PARSE/RUN ERROR ${e.message}`); }
 }
 const I = sandbox.window.INFRA || { lessons: [], glossary: [], scenarios: [] };

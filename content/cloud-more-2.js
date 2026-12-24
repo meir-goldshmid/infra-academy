@@ -427,8 +427,8 @@ window.INFRA.lessons.push({
 <li><strong>Then commit</strong> to the new, lower floor.</li>
 </ol>
 <pre># AWS: right-sizing findings for EC2
-aws compute-optimizer get-ec2-instance-recommendations \
-  --query 'instanceRecommendations[].[instanceArn,finding,currentInstanceType,recommendationOptions[0].instanceType]' \
+aws compute-optimizer get-ec2-instance-recommendations \\
+  --query 'instanceRecommendations[].[instanceArn,finding,currentInstanceType,recommendationOptions[0].instanceType]' \\
   --output table
 
 # Savings Plans utilization and coverage for last month
@@ -443,8 +443,8 @@ aws ce get-savings-plans-coverage   --time-period Start=2026-10-01,End=2026-11-0
 <li><strong>ואז מתחייבים</strong> על הרצפה החדשה והנמוכה יותר.</li>
 </ol>
 <pre># AWS: right-sizing findings for EC2
-aws compute-optimizer get-ec2-instance-recommendations \
-  --query 'instanceRecommendations[].[instanceArn,finding,currentInstanceType,recommendationOptions[0].instanceType]' \
+aws compute-optimizer get-ec2-instance-recommendations \\
+  --query 'instanceRecommendations[].[instanceArn,finding,currentInstanceType,recommendationOptions[0].instanceType]' \\
   --output table
 
 # Savings Plans utilization and coverage for last month
@@ -461,7 +461,7 @@ aws ce get-savings-plans-coverage   --time-period Start=2026-10-01,End=2026-11-0
 <li><strong>Inventory blockers</strong>: native binaries, old base images with no arm64 variant, Python wheels/JNI libs without aarch64 builds, x86-only agents (security/APM).</li>
 <li><strong>Build multi-arch images</strong> — one tag, a manifest list with both architectures:
 <pre>docker buildx create --use --name multi
-docker buildx build --platform linux/amd64,linux/arm64 \
+docker buildx build --platform linux/amd64,linux/arm64 \\
   -t 1234.dkr.ecr.us-east-1.amazonaws.com/api:1.42 --push .
 docker buildx imagetools inspect 1234.dkr.ecr.us-east-1.amazonaws.com/api:1.42</pre>
 Emulated (QEMU) arm64 builds are slow — use native ARM CI runners (GitHub <code>ubuntu-24.04-arm</code>, CodeBuild ARM, Graviton self-hosted).</li>
@@ -475,7 +475,7 @@ Emulated (QEMU) arm64 builds are slow — use native ARM CI runners (GitHub <cod
 <li><strong>מיפוי חסמים</strong>: בינאריים native, base images ישנים בלי גרסת arm64, Python wheels או ספריות JNI בלי build ל-aarch64, agents שעובדים רק על x86 (אבטחה/APM).</li>
 <li><strong>בניית images רב-ארכיטקטורה</strong> — tag אחד, manifest list עם שתי הארכיטקטורות:
 <pre>docker buildx create --use --name multi
-docker buildx build --platform linux/amd64,linux/arm64 \
+docker buildx build --platform linux/amd64,linux/arm64 \\
   -t 1234.dkr.ecr.us-east-1.amazonaws.com/api:1.42 --push .
 docker buildx imagetools inspect 1234.dkr.ecr.us-east-1.amazonaws.com/api:1.42</pre>
 build של arm64 באמולציה (QEMU) איטי — תשתמש ב-CI runners של ARM (ב-GitHub <code>ubuntu-24.04-arm</code>, CodeBuild ARM, או Graviton שאתה מנהל).</li>
@@ -626,9 +626,9 @@ cross-AZ share 2/3      ≈ 1,383 TB = 1,383,000 GB
       h: t("Endpoints: gateway, interface, PrivateLink", "Endpoints: gateway, interface ו-PrivateLink"),
       body: t(
 `<p><strong>Gateway endpoints</strong> (S3 and DynamoDB only) are route-table entries — free, no hourly fee, no per-GB fee. There's almost no reason not to have them in every VPC:</p>
-<pre>aws ec2 create-vpc-endpoint --vpc-id vpc-0abc \
-  --vpc-endpoint-type Gateway \
-  --service-name com.amazonaws.us-east-1.s3 \
+<pre>aws ec2 create-vpc-endpoint --vpc-id vpc-0abc \\
+  --vpc-endpoint-type Gateway \\
+  --service-name com.amazonaws.us-east-1.s3 \\
   --route-table-ids rtb-priv-a rtb-priv-b rtb-priv-c</pre>
 <p><strong>Interface endpoints</strong> (PrivateLink) put an ENI per AZ in your subnets for ECR, STS, CloudWatch Logs, Secrets Manager, SQS, and third-party SaaS. They cost ~$0.01/h <em>per AZ</em> ≈ <strong>$22/month per endpoint in 3 AZs</strong> plus ~$0.01/GB. Cheaper than NAT ($0.045/GB) once traffic is more than a couple of TB/month per service — but 15 endpoints × 40 VPCs ≈ $13,000/month of hourly fees alone.</p>
 <ul>
@@ -638,9 +638,9 @@ cross-AZ share 2/3      ≈ 1,383 TB = 1,383,000 GB
 </ul>
 <blockquote>⚠️ Production tip: a gateway endpoint only helps traffic to buckets <strong>in the same region</strong>. Pulling from a bucket in another region still goes via NAT and pays inter-region transfer. Also check bucket policies — <code>aws:SourceVpce</code> conditions are a good way to force the endpoint path.</blockquote>`,
 `<p><strong>Gateway endpoints</strong> (רק ל-S3 ול-DynamoDB) הם רשומות ב-route table — בחינם, בלי תשלום לשעה ובלי תשלום ל-GB. אין כמעט סיבה לא להחזיק אותם בכל VPC:</p>
-<pre>aws ec2 create-vpc-endpoint --vpc-id vpc-0abc \
-  --vpc-endpoint-type Gateway \
-  --service-name com.amazonaws.us-east-1.s3 \
+<pre>aws ec2 create-vpc-endpoint --vpc-id vpc-0abc \\
+  --vpc-endpoint-type Gateway \\
+  --service-name com.amazonaws.us-east-1.s3 \\
   --route-table-ids rtb-priv-a rtb-priv-b rtb-priv-c</pre>
 <p><strong>Interface endpoints</strong> (PrivateLink) שמים ENI בכל AZ ב-subnets שלך עבור ECR, STS, CloudWatch Logs, Secrets Manager, SQS ו-SaaS של צד שלישי. הם עולים ~$0.01 לשעה <em>לכל AZ</em> ≈ <strong>$22 לחודש לכל endpoint ב-3 AZs</strong> ועוד ~$0.01 ל-GB. זול יותר מ-NAT ($0.045 ל-GB) ברגע שהתעבורה מעל כמה TB בחודש לשירות — אבל 15 endpoints × 40 VPCs ≈ $13,000 בחודש רק על השעות.</p>
 <ul>
@@ -922,7 +922,7 @@ window.INFRA.lessons.push({
 <li><strong>Object Lock</strong> (WORM, requires versioning): <em>Governance</em> mode — users with <code>s3:BypassGovernanceRetention</code> can override; <em>Compliance</em> mode — nobody, not even root, can delete before the retain-until date. Plus <em>legal hold</em> with no expiry. Use compliance mode for backups you must survive a compromised admin; test on a small bucket first — you cannot shorten it.</li>
 </ul>
 <pre>aws s3api put-bucket-versioning --bucket acme-backups --versioning-configuration Status=Enabled
-aws s3api put-object-lock-configuration --bucket acme-backups \
+aws s3api put-object-lock-configuration --bucket acme-backups \\
   --object-lock-configuration '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"COMPLIANCE","Days":35}}}'
 aws s3api list-object-versions --bucket acme-backups --prefix db/ --max-items 5</pre>
 <blockquote>⚠️ Production tip: "we enabled versioning and the bill went up 4×" is common for buckets with frequent overwrites (state files, caches, build artifacts). Use S3 Storage Lens to see noncurrent bytes per bucket, and add noncurrent expiration the same day you enable versioning.</blockquote>`,
@@ -933,7 +933,7 @@ aws s3api list-object-versions --bucket acme-backups --prefix db/ --max-items 5<
 <li><strong>Object Lock</strong> (WORM, דורש versioning): מצב <em>Governance</em> — משתמשים עם <code>s3:BypassGovernanceRetention</code> יכולים לעקוף; מצב <em>Compliance</em> — אף אחד, אפילו לא root, לא יכול למחוק לפני תאריך ה-retain-until. ובנוסף <em>legal hold</em> בלי תאריך תפוגה. תשתמש ב-compliance mode לגיבויים שחייבים לשרוד admin שנפרץ; תבדוק קודם על bucket קטן — אי אפשר לקצר את זה.</li>
 </ul>
 <pre>aws s3api put-bucket-versioning --bucket acme-backups --versioning-configuration Status=Enabled
-aws s3api put-object-lock-configuration --bucket acme-backups \
+aws s3api put-object-lock-configuration --bucket acme-backups \\
   --object-lock-configuration '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"COMPLIANCE","Days":35}}}'
 aws s3api list-object-versions --bucket acme-backups --prefix db/ --max-items 5</pre>
 <blockquote>⚠️ Production tip: "הפעלנו versioning והחשבון עלה פי 4" זה סיפור נפוץ ב-buckets עם דריסות תכופות (state files, caches, build artifacts). תשתמש ב-S3 Storage Lens כדי לראות noncurrent bytes לכל bucket, ותוסיף noncurrent expiration באותו יום שאתה מפעיל versioning.</blockquote>`)
@@ -1089,8 +1089,8 @@ window.INFRA.lessons.push({
 aws ssm start-session --target i-0abc123def456
 
 # port-forward to a private RDS through the instance
-aws ssm start-session --target i-0abc123def456 \
-  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+aws ssm start-session --target i-0abc123def456 \\
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \\
   --parameters '{"host":["orders.cluster-xyz.us-east-1.rds.amazonaws.com"],"portNumber":["5432"],"localPortNumber":["15432"]}'
 
 # keep using ssh/scp, tunnelled over SSM (~/.ssh/config)
@@ -1098,7 +1098,7 @@ Host i-*
   ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p"</pre>
 <p>Session logs go to S3/CloudWatch (configure in Session Manager preferences, KMS-encrypt them), and CloudTrail records <code>StartSession</code> with the SSO identity. IAM can scope by tag: allow <code>ssm:StartSession</code> only where <code>ssm:resourceTag/team = \${aws:PrincipalTag/team}</code>. <strong>EC2 Instance Connect Endpoint</strong> is the alternative when you want real SSH with IAM-pushed, 60-second keys.</p>
 <p><strong>Azure Bastion</strong>: a managed PaaS in an <code>AzureBastionSubnet</code>; RDP/SSH over TLS from the portal or native client (Standard SKU+), with Entra ID login to VMs and session recording on Premium.</p>
-<pre>az network bastion ssh --name prod-bastion --resource-group rg-hub \
+<pre>az network bastion ssh --name prod-bastion --resource-group rg-hub \\
   --target-resource-id /subscriptions/…/virtualMachines/vm-orders-1 --auth-type AAD</pre>
 <p><strong>GCP Identity-Aware Proxy (IAP) TCP forwarding</strong>: allow ingress only from <code>35.235.240.0/20</code>, grant <code>roles/iap.tunnelResourceAccessor</code>, and combine with <strong>OS Login</strong> so Linux users map to Google identities.</p>
 <pre>gcloud compute ssh vm-orders-1 --zone europe-west1-b --tunnel-through-iap
@@ -1108,8 +1108,8 @@ gcloud compute start-iap-tunnel db-proxy 5432 --local-host-port=localhost:15432 
 aws ssm start-session --target i-0abc123def456
 
 # port-forward to a private RDS through the instance
-aws ssm start-session --target i-0abc123def456 \
-  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+aws ssm start-session --target i-0abc123def456 \\
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \\
   --parameters '{"host":["orders.cluster-xyz.us-east-1.rds.amazonaws.com"],"portNumber":["5432"],"localPortNumber":["15432"]}'
 
 # keep using ssh/scp, tunnelled over SSM (~/.ssh/config)
@@ -1117,7 +1117,7 @@ Host i-*
   ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p"</pre>
 <p>לוגים של sessions נשלחים ל-S3 או CloudWatch (מגדירים ב-preferences של Session Manager, ומצפינים ב-KMS), ו-CloudTrail מתעד <code>StartSession</code> עם זהות ה-SSO. ב-IAM אפשר להגביל לפי tag: לאפשר <code>ssm:StartSession</code> רק איפה ש-<code>ssm:resourceTag/team = \${aws:PrincipalTag/team}</code>. <strong>EC2 Instance Connect Endpoint</strong> היא האלטרנטיבה כשרוצים SSH אמיתי עם מפתחות שנדחפים דרך IAM ותקפים ל-60 שניות.</p>
 <p><strong>Azure Bastion</strong>: PaaS מנוהל ב-<code>AzureBastionSubnet</code>; RDP/SSH מעל TLS מה-portal או מ-native client (מ-Standard SKU ומעלה), עם התחברות ל-VMs דרך Entra ID והקלטת sessions ב-Premium.</p>
-<pre>az network bastion ssh --name prod-bastion --resource-group rg-hub \
+<pre>az network bastion ssh --name prod-bastion --resource-group rg-hub \\
   --target-resource-id /subscriptions/…/virtualMachines/vm-orders-1 --auth-type AAD</pre>
 <p><strong>GCP Identity-Aware Proxy (IAP) TCP forwarding</strong>: מאפשרים ingress רק מ-<code>35.235.240.0/20</code>, נותנים <code>roles/iap.tunnelResourceAccessor</code>, ומשלבים עם <strong>OS Login</strong> כדי שמשתמשי Linux ימופו לזהויות של Google.</p>
 <pre>gcloud compute ssh vm-orders-1 --zone europe-west1-b --tunnel-through-iap
@@ -1135,10 +1135,10 @@ aws sts get-caller-identity --profile prod-readonly
 <p><strong>kubectl via SSO</strong> — no static kubeconfig tokens or shared certs:</p>
 <ul>
 <li><strong>EKS</strong>: access entries map IAM principals (including SSO roles) to Kubernetes permissions — no more <code>aws-auth</code> ConfigMap.
-<pre>aws eks create-access-entry --cluster-name prod \
+<pre>aws eks create-access-entry --cluster-name prod \\
   --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12
-aws eks associate-access-policy --cluster-name prod \
-  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12 \
+aws eks associate-access-policy --cluster-name prod \\
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12 \\
   --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy --access-scope type=cluster
 aws eks update-kubeconfig --name prod --profile prod-sre</pre></li>
 <li><strong>AKS</strong>: Entra ID integration + Azure RBAC; disable local accounts (<code>az aks update --disable-local-accounts</code>) and use <code>kubelogin convert-kubeconfig -l azurecli</code>.</li>
@@ -1155,10 +1155,10 @@ aws sts get-caller-identity --profile prod-readonly
 <p><strong>kubectl דרך SSO</strong> — בלי tokens סטטיים ב-kubeconfig ובלי certs משותפים:</p>
 <ul>
 <li><strong>EKS</strong>: access entries ממפים IAM principals (כולל roles של SSO) להרשאות ב-Kubernetes — בלי ה-ConfigMap של <code>aws-auth</code>.
-<pre>aws eks create-access-entry --cluster-name prod \
+<pre>aws eks create-access-entry --cluster-name prod \\
   --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12
-aws eks associate-access-policy --cluster-name prod \
-  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12 \
+aws eks associate-access-policy --cluster-name prod \\
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_SRE_ab12 \\
   --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy --access-scope type=cluster
 aws eks update-kubeconfig --name prod --profile prod-sre</pre></li>
 <li><strong>AKS</strong>: אינטגרציה עם Entra ID + Azure RBAC; מכבים local accounts (<code>az aks update --disable-local-accounts</code>) ומשתמשים ב-<code>kubelogin convert-kubeconfig -l azurecli</code>.</li>

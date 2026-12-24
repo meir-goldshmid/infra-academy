@@ -346,7 +346,7 @@ Certificate is saved at: /etc/letsencrypt/live/example.com/fullchain.pem
 Key is saved at:         /etc/letsencrypt/live/example.com/privkey.pem
 This certificate expires on 2027-03-13.
 
-$ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null 2&gt;/dev/null \
+$ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null 2&gt;/dev/null \\
     | openssl x509 -noout -issuer -dates -ext subjectAltName
 issuer=C=US, O=Let's Encrypt, CN=E7
 notBefore=Dec 13 08:12:01 2026 GMT
@@ -369,7 +369,7 @@ Certificate is saved at: /etc/letsencrypt/live/example.com/fullchain.pem
 Key is saved at:         /etc/letsencrypt/live/example.com/privkey.pem
 This certificate expires on 2027-03-13.
 
-$ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null 2&gt;/dev/null \
+$ openssl s_client -connect example.com:443 -servername example.com &lt;/dev/null 2&gt;/dev/null \\
     | openssl x509 -noout -issuer -dates -ext subjectAltName
 issuer=C=US, O=Let's Encrypt, CN=E7
 notBefore=Dec 13 08:12:01 2026 GMT
@@ -471,7 +471,7 @@ Error: CAA record for example.com prevents issuance
 <li><strong>Monitoring for free:</strong> you can see every certificate any CA issued for your domain - including ones you didn't ask for (a compromised DNS account, a shadow-IT SaaS, a subdomain takeover).</li>
 <li><strong>Leaks:</strong> hostnames in certs are public. <code>jenkins-internal.example.com</code> in a SAN tells attackers exactly what to scan. Use a wildcard or an internal CA for names that shouldn't be listed.</li>
 </ul>
-<pre>$ curl -s 'https://crt.sh/?q=%25.example.com&amp;output=json' \
+<pre>$ curl -s 'https://crt.sh/?q=%25.example.com&amp;output=json' \\
    | jq -r '.[] | [.not_before, .issuer_name, .name_value] | @tsv' | sort -r | head
 2026-12-13T08:12:01  C=US, O=Let's Encrypt, CN=E7      example.com
 2026-12-02T10:40:17  C=US, O=Amazon, CN=Amazon RSA 2048 M04   api.example.com
@@ -482,7 +482,7 @@ Error: CAA record for example.com prevents issuance
 <li><strong>ניטור בחינם:</strong> אתה יכול לראות כל תעודה שכל CA הנפיק לדומיין שלך - כולל כאלה שלא ביקשת (חשבון DNS שנפרץ, SaaS של shadow IT, subdomain takeover).</li>
 <li><strong>דליפות:</strong> שמות hosts בתעודות הם פומביים. השם <code>jenkins-internal.example.com</code> ב-SAN אומר לתוקפים בדיוק מה לסרוק. לשמות שלא צריכים להופיע ברשימה, משתמשים ב-wildcard או ב-CA פנימי.</li>
 </ul>
-<pre>$ curl -s 'https://crt.sh/?q=%25.example.com&amp;output=json' \
+<pre>$ curl -s 'https://crt.sh/?q=%25.example.com&amp;output=json' \\
    | jq -r '.[] | [.not_before, .issuer_name, .name_value] | @tsv' | sort -r | head
 2026-12-13T08:12:01  C=US, O=Let's Encrypt, CN=E7      example.com
 2026-12-02T10:40:17  C=US, O=Amazon, CN=Amazon RSA 2048 M04   api.example.com
@@ -536,13 +536,13 @@ $ systemctl list-timers | grep certbot             # the renewal schedule exists
 <tr><td>AWS ALB / CloudFront</td><td>ACM</td><td>Free, auto-renews while the DNS validation CNAME stays and the cert is in use; private key never leaves AWS</td></tr>
 <tr><td>CDN / static host</td><td>Managed (Cloudflare, Front Door, GitHub Pages, Netlify, Vercel)</td><td>Zero work - until CAA, DNSSEC or a proxy blocks their validation</td></tr></table>
 <pre># lego: wildcard via Cloudflare DNS, then renew when 30 days or less remain
-$ CLOUDFLARE_DNS_API_TOKEN=... lego --email ops@example.com --dns cloudflare \
+$ CLOUDFLARE_DNS_API_TOKEN=... lego --email ops@example.com --dns cloudflare \\
     -d example.com -d '*.example.com' run
 $ lego --email ops@example.com --dns cloudflare -d example.com -d '*.example.com' renew --days 30
 
 # what does the edge actually serve? check every hostname, not just the apex
 $ for h in example.com www.example.com api.example.com; do
-    printf '%-20s ' $h; echo | openssl s_client -connect $h:443 -servername $h 2&gt;/dev/null \
+    printf '%-20s ' $h; echo | openssl s_client -connect $h:443 -servername $h 2&gt;/dev/null \\
       | openssl x509 -noout -enddate -issuer | tr '\n' ' '; echo; done</pre>
 <blockquote>💡 Real world: the more names you have, the more you want managed certs at the edge and ACME only where you terminate TLS yourself. Whatever you choose, alert on "days to expiry &lt; 14" from an external probe - it catches the broken deploy hook, the forgotten appliance and the CAA mistake alike.</blockquote>`,
 `<table><tr><th>איפה ה-TLS מסתיים</th><th>במה להשתמש</th><th>הערות</th></tr>
@@ -553,13 +553,13 @@ $ for h in example.com www.example.com api.example.com; do
 <tr><td>AWS ALB / CloudFront</td><td>ACM</td><td>חינמי, מתחדש אוטומטית כל עוד ה-CNAME של ה-DNS validation נשאר והתעודה בשימוש; המפתח הפרטי אף פעם לא יוצא מ-AWS</td></tr>
 <tr><td>CDN או static host</td><td>מנוהל (Cloudflare, Front Door, GitHub Pages, Netlify, Vercel)</td><td>אפס עבודה - עד ש-CAA, DNSSEC או proxy חוסמים את ה-validation שלהם</td></tr></table>
 <pre># lego: wildcard via Cloudflare DNS, then renew when 30 days or less remain
-$ CLOUDFLARE_DNS_API_TOKEN=... lego --email ops@example.com --dns cloudflare \
+$ CLOUDFLARE_DNS_API_TOKEN=... lego --email ops@example.com --dns cloudflare \\
     -d example.com -d '*.example.com' run
 $ lego --email ops@example.com --dns cloudflare -d example.com -d '*.example.com' renew --days 30
 
 # what does the edge actually serve? check every hostname, not just the apex
 $ for h in example.com www.example.com api.example.com; do
-    printf '%-20s ' $h; echo | openssl s_client -connect $h:443 -servername $h 2&gt;/dev/null \
+    printf '%-20s ' $h; echo | openssl s_client -connect $h:443 -servername $h 2&gt;/dev/null \\
       | openssl x509 -noout -enddate -issuer | tr '\n' ' '; echo; done</pre>
 <blockquote>💡 מהשטח: ככל שיש לך יותר שמות, כך כדאי יותר תעודות מנוהלות ב-edge, ו-ACME רק איפה שאתה מסיים TLS בעצמך. מה שלא תבחר, תגדיר התראה על "פחות מ-14 ימים לתפוגה" מ-probe חיצוני - היא תופסת באותה מידה deploy hook שבור, appliance שנשכח וטעות ב-CAA.</blockquote>`
         )

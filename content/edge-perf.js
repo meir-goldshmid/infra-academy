@@ -388,11 +388,11 @@ Better:        user --> edge (auth, redirect, cache) --> regional app --(N x 1 m
 <tr><td><code>web-vitals</code> JS library</td><td>field, your own RUM beacons</td><td>per-route, per-release, per-country p75 today, not in 28 days</td></tr>
 </table>
 <pre># CrUX API: p75 for your origin on phones
-curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_KEY" \
-  -H 'Content-Type: application/json' \
+curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_KEY" \\
+  -H 'Content-Type: application/json' \\
   -d '{"origin":"https://www.shop.example","formFactor":"PHONE",
        "metrics":["largest_contentful_paint","interaction_to_next_paint",
-                  "cumulative_layout_shift","experimental_time_to_first_byte"]}' \
+                  "cumulative_layout_shift","experimental_time_to_first_byte"]}' \\
 | jq '.record.metrics | map_values(.percentiles.p75)'
 {
   "largest_contentful_paint": 2890,
@@ -411,11 +411,11 @@ curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_
 <tr><td>ספריית <code>web-vitals</code></td><td>field, ה-beacons של ה-RUM שלך</td><td>p75 לפי route, release ומדינה היום, לא בעוד 28 יום</td></tr>
 </table>
 <pre># CrUX API: p75 for your origin on phones
-curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_KEY" \
-  -H 'Content-Type: application/json' \
+curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_KEY" \\
+  -H 'Content-Type: application/json' \\
   -d '{"origin":"https://www.shop.example","formFactor":"PHONE",
        "metrics":["largest_contentful_paint","interaction_to_next_paint",
-                  "cumulative_layout_shift","experimental_time_to_first_byte"]}' \
+                  "cumulative_layout_shift","experimental_time_to_first_byte"]}' \\
 | jq '.record.metrics | map_values(.percentiles.p75)'
 {
   "largest_contentful_paint": 2890,
@@ -439,7 +439,7 @@ curl -s "https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=$CRUX_
 </table>
 <p><strong>Pre-compress at build time.</strong> A CDN compressing on the fly uses a fast, lower level so it doesn't add latency. Your build can afford Brotli level 11 once and upload <code>app.js.br</code> next to <code>app.js</code>; hosts that support pre-compressed files (nginx <code>brotli_static</code> / <code>gzip_static</code>, many static hosts, S3 with a <code>Content-Encoding</code> per object) serve them directly.</p>
 <pre># build step
-find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \
+find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \\
   -exec brotli -q 11 -k {} \; -exec gzip -9 -k {} \;
 
 # verify what the CDN actually sends, and how many bytes
@@ -459,7 +459,7 @@ curl -s -o /dev/null -w '%{size_download} bytes raw\n' https://www.shop.example/
 </table>
 <p><strong>לדחוס מראש בזמן ה-build.</strong> CDN שדוחס תוך כדי משתמש ברמה מהירה ונמוכה כדי לא להוסיף latency. ה-build שלך יכול להרשות לעצמו Brotli ברמה 11 פעם אחת ולהעלות את <code>app.js.br</code> ליד <code>app.js</code>. שרתים ו-hosts שתומכים בקבצים דחוסים מראש (<code>brotli_static</code> / <code>gzip_static</code> של nginx, הרבה hosts סטטיים, S3 עם <code>Content-Encoding</code> לכל אובייקט) מגישים אותם ישירות.</p>
 <pre># build step
-find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \
+find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \\
   -exec brotli -q 11 -k {} \; -exec gzip -9 -k {} \;
 
 # verify what the CDN actually sends, and how many bytes

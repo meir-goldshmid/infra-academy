@@ -197,19 +197,19 @@ CREATE CHANGE STREAM OrdersStream FOR Orders OPTIONS (retention_period = '7d');<
       h: t("Hands-on: create and use it", "Hands-on: ליצור ולהשתמש"),
       body: t(
 `<p><strong>gcloud</strong>: a small regional instance, a database from a DDL file, a query, a backup.</p>
-<pre>gcloud spanner instances create shop-prod \
-  --config=regional-europe-west1 --description="Shop prod" \
+<pre>gcloud spanner instances create shop-prod \\
+  --config=regional-europe-west1 --description="Shop prod" \\
   --edition=STANDARD --processing-units=300
 
 gcloud spanner databases create shop --instance=shop-prod --ddl-file=schema.sql
 
-gcloud spanner databases execute-sql shop --instance=shop-prod \
+gcloud spanner databases execute-sql shop --instance=shop-prod \\
   --sql="SELECT Status, COUNT(*) AS n FROM Orders GROUP BY Status"
 
-gcloud spanner databases ddl update shop --instance=shop-prod \
+gcloud spanner databases ddl update shop --instance=shop-prod \\
   --ddl="ALTER DATABASE shop SET OPTIONS (version_retention_period = '7d')"
 
-gcloud spanner backups create shop-2026-12-13 --instance=shop-prod \
+gcloud spanner backups create shop-2026-12-13 --instance=shop-prod \\
   --database=shop --retention-period=30d</pre>
 <p><strong>Terraform</strong>: Enterprise edition with the managed autoscaler.</p>
 <pre>resource "google_spanner_instance" "shop" {
@@ -261,19 +261,19 @@ db.run_in_transaction(pay, "6f1c...", 40)
 with db.snapshot(exact_staleness=timedelta(seconds=15)) as snap:
     top = list(snap.execute_sql("SELECT CustomerId, Total FROM Orders ORDER BY Total DESC LIMIT 10"))</pre>`,
 `<p><strong>gcloud</strong>: instance רגיונלי קטן, database מקובץ DDL, שאילתה וגיבוי.</p>
-<pre>gcloud spanner instances create shop-prod \
-  --config=regional-europe-west1 --description="Shop prod" \
+<pre>gcloud spanner instances create shop-prod \\
+  --config=regional-europe-west1 --description="Shop prod" \\
   --edition=STANDARD --processing-units=300
 
 gcloud spanner databases create shop --instance=shop-prod --ddl-file=schema.sql
 
-gcloud spanner databases execute-sql shop --instance=shop-prod \
+gcloud spanner databases execute-sql shop --instance=shop-prod \\
   --sql="SELECT Status, COUNT(*) AS n FROM Orders GROUP BY Status"
 
-gcloud spanner databases ddl update shop --instance=shop-prod \
+gcloud spanner databases ddl update shop --instance=shop-prod \\
   --ddl="ALTER DATABASE shop SET OPTIONS (version_retention_period = '7d')"
 
-gcloud spanner backups create shop-2026-12-13 --instance=shop-prod \
+gcloud spanner backups create shop-2026-12-13 --instance=shop-prod \\
   --database=shop --retention-period=30d</pre>
 <p><strong>Terraform</strong>: edition של Enterprise עם ה-managed autoscaler.</p>
 <pre>resource "google_spanner_instance" "shop" {
@@ -560,12 +560,12 @@ INFRA.lessons.push({
 `<p><strong>gcloud</strong>: a named Native-mode database in a multi-region, a composite index, TTL, PITR and an export.</p>
 <pre>gcloud firestore databases create --database=shop --location=eur3 --type=firestore-native
 
-gcloud firestore indexes composite create --database=shop \
-  --collection-group=orders --query-scope=COLLECTION \
-  --field-config=field-path=status,order=ascending \
+gcloud firestore indexes composite create --database=shop \\
+  --collection-group=orders --query-scope=COLLECTION \\
+  --field-config=field-path=status,order=ascending \\
   --field-config=field-path=createdAt,order=descending
 
-gcloud firestore fields ttls update expireAt --database=shop \
+gcloud firestore fields ttls update expireAt --database=shop \\
   --collection-group=sessions --enable-ttl
 
 gcloud firestore databases update --database=shop --enable-pitr
@@ -622,12 +622,12 @@ reserve(db.transaction(), db.collection("products").document("sku-42"), 2)</pre>
 `<p><strong>gcloud</strong>: database בשם במצב Native ב-multi-region, composite index, TTL, PITR ו-export.</p>
 <pre>gcloud firestore databases create --database=shop --location=eur3 --type=firestore-native
 
-gcloud firestore indexes composite create --database=shop \
-  --collection-group=orders --query-scope=COLLECTION \
-  --field-config=field-path=status,order=ascending \
+gcloud firestore indexes composite create --database=shop \\
+  --collection-group=orders --query-scope=COLLECTION \\
+  --field-config=field-path=status,order=ascending \\
   --field-config=field-path=createdAt,order=descending
 
-gcloud firestore fields ttls update expireAt --database=shop \
+gcloud firestore fields ttls update expireAt --database=shop \\
   --collection-group=sessions --enable-ttl
 
 gcloud firestore databases update --database=shop --enable-pitr
@@ -915,8 +915,8 @@ INFRA.lessons.push({
       h: t("Hands-on: create and use it", "Hands-on: ליצור ולהשתמש"),
       body: t(
 `<p><strong>gcloud + cbt</strong>: an autoscaled SSD cluster, a table with two families and GC policies, a write and a prefix read.</p>
-<pre>gcloud bigtable instances create telemetry --display-name="Telemetry" \
-  --cluster-storage-type=SSD \
+<pre>gcloud bigtable instances create telemetry --display-name="Telemetry" \\
+  --cluster-storage-type=SSD \\
   --cluster-config=id=telemetry-c1,zone=europe-west1-b,autoscaling-min-nodes=1,autoscaling-max-nodes=10,autoscaling-cpu-target=60
 
 cbt -instance=telemetry createtable events
@@ -969,8 +969,8 @@ row.commit()
 for r in table.read_rows(start_key=b"device#a17#", end_key=b"device#a17$", limit=10):
     print(r.row_key, r.cells["stats"][b"temp"][0].value)</pre>`,
 `<p><strong>gcloud ו-cbt</strong>: cluster של SSD עם autoscaling, טבלה עם שני families ומדיניות GC, כתיבה וקריאה לפי prefix.</p>
-<pre>gcloud bigtable instances create telemetry --display-name="Telemetry" \
-  --cluster-storage-type=SSD \
+<pre>gcloud bigtable instances create telemetry --display-name="Telemetry" \\
+  --cluster-storage-type=SSD \\
   --cluster-config=id=telemetry-c1,zone=europe-west1-b,autoscaling-min-nodes=1,autoscaling-max-nodes=10,autoscaling-cpu-target=60
 
 cbt -instance=telemetry createtable events

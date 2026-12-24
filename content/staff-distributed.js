@@ -821,8 +821,8 @@ window.INFRA.lessons.push({
 <li><strong>Ordering + retries:</strong> with the idempotent producer (default since 3.0) you can keep <code>max.in.flight.requests.per.connection</code> up to 5 and still preserve order. Without idempotence, in-flight greater than 1 plus retries can reorder.</li>
 <li><strong>How many partitions?</strong> target throughput / per-partition throughput (a partition comfortably does ~5-10 MB/s writes; a consumer often less, depending on processing). More partitions = more parallelism, but more open files, longer leader elections, more memory in clients. KRaft clusters support millions of partitions, but per-broker, keep it in the low thousands.</li>
 </ul>
-<pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \
-  --partitions 48 --replication-factor 3 \
+<pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \\
+  --partitions 48 --replication-factor 3 \\
   --config min.insync.replicas=2 --config retention.ms=604800000</pre>`,
         he: `<p>topic מחולק ל-<strong>partitions</strong>; כל אחד הוא log מסודר שלא משתנה, עם offsets של 0,1,2... הסדר מובטח <strong>רק בתוך partition</strong>. ה-partitioner ברירת המחדל עושה <code>murmur2(key) % numPartitions</code>; רשומות עם key ריק משתמשות ב-<em>sticky partitioner</em> (ממלא batch ל-partition אחד ואז מחליף) – מצוין ל-throughput ולא נותן שום סדר.</p>
 <ul>
@@ -831,8 +831,8 @@ window.INFRA.lessons.push({
 <li><strong>סדר + retries:</strong> עם idempotent producer (ברירת מחדל מאז 3.0) אפשר להשאיר <code>max.in.flight.requests.per.connection</code> עד 5 ועדיין לשמור על סדר. בלי idempotence, in-flight גדול מ-1 יחד עם retries יכול לשנות סדר.</li>
 <li><strong>כמה partitions?</strong> throughput יעד / throughput לכל partition (partition עושה בנוחות 5-10 MB/s של writes; consumer לרוב פחות, תלוי בעיבוד). יותר partitions = יותר מקביליות, אבל יותר קבצים פתוחים, leader elections ארוכים יותר, יותר זיכרון בלקוחות. קלאסטרים של KRaft תומכים במיליוני partitions, אבל לכל broker שומרים על אלפים בודדים.</li>
 </ul>
-<pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \
-  --partitions 48 --replication-factor 3 \
+<pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \\
+  --partitions 48 --replication-factor 3 \\
   --config min.insync.replicas=2 --config retention.ms=604800000</pre>`
       }
     },
@@ -1737,7 +1737,7 @@ spec:
   trafficDistribution: PreferClose
 
 # AWS: evacuate a sick AZ from an ALB for 2 hours
-aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \
+aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \\
   --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>`,
         he: `<p>Multi-AZ זה לא אוטומטית <em>עצמאות</em> בין AZs. אם שירות A ב-AZ-a קורא לשירות B דרך load balancer אזורי ששולח לכל ה-AZs, gray failure ב-AZ-c (packet loss, דיסקים איטיים) פוגע בבקשות מ<em>כל</em> ה-AZs. <strong>AZ affinity</strong> שומר בקשה בתוך ה-AZ שבו היא נכנסה:</p>
 <ul>
@@ -1756,7 +1756,7 @@ spec:
   trafficDistribution: PreferClose
 
 # AWS: evacuate a sick AZ from an ALB for 2 hours
-aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \
+aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \\
   --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>`
       }
     }
@@ -2000,8 +2000,8 @@ ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference d
       body: {
         en: `<p><strong>RPO is a business decision expressed in seconds of lost acknowledged writes.</strong> Async replication's RPO equals replication lag <em>at the moment of failure</em>, which is worst exactly when the primary is struggling (lag spikes under load). Make it visible:</p>
 <pre># Aurora Global DB: replication lag to each secondary (ms)
-aws cloudwatch get-metric-statistics --namespace AWS/RDS \
-  --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \
+aws cloudwatch get-metric-statistics --namespace AWS/RDS \\
+  --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \\
   --start-time 2026-11-12T00:00:00Z --end-time 2026-11-12T12:00:00Z --period 300 --statistics Maximum
 
 # Postgres: lag per replica, in bytes and time
@@ -2009,9 +2009,9 @@ SELECT application_name, pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS by
 FROM pg_stat_replication;
 
 # Planned (RPO 0) vs unplanned (RPO = lag) on Aurora Global:
-aws rds switchover-global-cluster --global-cluster-identifier shop-global \
+aws rds switchover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:aws:rds:us-east-1:111122223333:cluster:shop-us
-aws rds failover-global-cluster --global-cluster-identifier shop-global \
+aws rds failover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:...:cluster:shop-us --allow-data-loss</pre>
 <p><strong>Failover drills</strong> are the only proof that a DR design works:</p>
 <ul>
@@ -2022,8 +2022,8 @@ aws rds failover-global-cluster --global-cluster-identifier shop-global \
 </ul>`,
         he: `<p><strong>RPO הוא החלטה עסקית שמבוטאת בשניות של writes שקיבלו ack ואבדו.</strong> ה-RPO של replication אסינכרוני שווה ל-replication lag <em>ברגע הכשל</em>, והוא הכי גרוע בדיוק כשה-primary מתקשה (ה-lag קופץ תחת עומס). הופכים אותו לגלוי:</p>
 <pre># Aurora Global DB: replication lag to each secondary (ms)
-aws cloudwatch get-metric-statistics --namespace AWS/RDS \
-  --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \
+aws cloudwatch get-metric-statistics --namespace AWS/RDS \\
+  --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \\
   --start-time 2026-11-12T00:00:00Z --end-time 2026-11-12T12:00:00Z --period 300 --statistics Maximum
 
 # Postgres: lag per replica, in bytes and time
@@ -2031,9 +2031,9 @@ SELECT application_name, pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS by
 FROM pg_stat_replication;
 
 # Planned (RPO 0) vs unplanned (RPO = lag) on Aurora Global:
-aws rds switchover-global-cluster --global-cluster-identifier shop-global \
+aws rds switchover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:aws:rds:us-east-1:111122223333:cluster:shop-us
-aws rds failover-global-cluster --global-cluster-identifier shop-global \
+aws rds failover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:...:cluster:shop-us --allow-data-loss</pre>
 <p><strong>תרגילי failover</strong> הם ההוכחה היחידה שתכנון DR עובד:</p>
 <ul>

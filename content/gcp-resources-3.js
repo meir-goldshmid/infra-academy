@@ -103,14 +103,14 @@ INFRA.lessons.push({
       h: t("Hands-on: deploy, canary, jobs, Terraform and a client", "Hands-on: deploy, canary, jobs, Terraform ולקוח"),
       body: t(
 `<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
-$ gcloud run deploy api --source . --region europe-west1 \
-    --service-account api-sa@contoso-prod.iam.gserviceaccount.com \
-    --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \
-    --cpu 1 --memory 512Mi --cpu-boost --timeout 300 \
+$ gcloud run deploy api --source . --region europe-west1 \\
+    --service-account api-sa@contoso-prod.iam.gserviceaccount.com \\
+    --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \\
+    --cpu 1 --memory 512Mi --cpu-boost --timeout 300 \\
     --set-secrets DB_PASS=db-pass:3,/secrets/api-key=api-key:latest
 
 # 2. Canary: new revision with 0% traffic and its own URL
-$ gcloud run deploy api --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \
+$ gcloud run deploy api --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --region europe-west1 --no-traffic --tag canary
 $ gcloud run services update-traffic api --region europe-west1 --to-tags canary=10
 $ gcloud run services describe api --region europe-west1 --format 'value(status.traffic)'
@@ -118,7 +118,7 @@ $ gcloud run services update-traffic api --region europe-west1 --to-latest   # p
 
 # 3. A function (Cloud Run functions) and a job
 $ gcloud run deploy resize --source . --function resize_image --base-image python312 --region europe-west1
-$ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \
+$ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --command python --args manage.py,migrate --tasks 1 --max-retries 1 --region europe-west1
 $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
 <p>Terraform (<code>google_cloud_run_v2_service</code>), private behind a load balancer, with Direct VPC egress and a pinned secret:</p>
@@ -174,14 +174,14 @@ AUDIENCE = "https://billing-xyz-ew.a.run.app"
 token = google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), AUDIENCE)
 r = requests.get(f"{AUDIENCE}/invoices/42", headers={"Authorization": f"Bearer {token}"}, timeout=10)</pre>`,
 `<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
-$ gcloud run deploy api --source . --region europe-west1 \
-    --service-account api-sa@contoso-prod.iam.gserviceaccount.com \
-    --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \
-    --cpu 1 --memory 512Mi --cpu-boost --timeout 300 \
+$ gcloud run deploy api --source . --region europe-west1 \\
+    --service-account api-sa@contoso-prod.iam.gserviceaccount.com \\
+    --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \\
+    --cpu 1 --memory 512Mi --cpu-boost --timeout 300 \\
     --set-secrets DB_PASS=db-pass:3,/secrets/api-key=api-key:latest
 
 # 2. Canary: new revision with 0% traffic and its own URL
-$ gcloud run deploy api --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \
+$ gcloud run deploy api --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --region europe-west1 --no-traffic --tag canary
 $ gcloud run services update-traffic api --region europe-west1 --to-tags canary=10
 $ gcloud run services describe api --region europe-west1 --format 'value(status.traffic)'
@@ -189,7 +189,7 @@ $ gcloud run services update-traffic api --region europe-west1 --to-latest   # p
 
 # 3. A function (Cloud Run functions) and a job
 $ gcloud run deploy resize --source . --function resize_image --base-image python312 --region europe-west1
-$ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \
+$ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --command python --args manage.py,migrate --tasks 1 --max-retries 1 --region europe-west1
 $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
 <p>Terraform עם <code>google_cloud_run_v2_service</code>: service פרטי מאחורי load balancer, עם Direct VPC egress ו-secret בגרסה קבועה:</p>
@@ -505,18 +505,18 @@ NAME  STATE    CREATED              DESTROYED
 1     enabled  2026-12-13T09:10:02  -
 $ gcloud secrets versions access latest --secret db-pass
 $ gcloud secrets versions disable 1 --secret db-pass      # first disable, watch for errors, then destroy
-$ gcloud secrets add-iam-policy-binding db-pass \
-    --member serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com \
+$ gcloud secrets add-iam-policy-binding db-pass \\
+    --member serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com \\
     --role roles/secretmanager.secretAccessor
-$ gcloud secrets update db-pass --add-topics projects/contoso-prod/topics/secret-rotation \
+$ gcloud secrets update db-pass --add-topics projects/contoso-prod/topics/secret-rotation \\
     --next-rotation-time 2027-01-01T00:00:00Z --rotation-period 2592000s     # 30 days
 $ gcloud secrets create eu-only-token --location europe-west1 --data-file token.txt   # regional secret
 
 # Cloud KMS
 $ gcloud kms keyrings create app --location europe-west1
-$ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpose encryption \
+$ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpose encryption \\
     --protection-level hsm --rotation-period 90d --next-rotation-time 2027-03-01T00:00:00Z
-$ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \
+$ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \\
     --plaintext-file dek.bin --ciphertext-file dek.bin.wrapped
 $ gcloud kms keys versions list --key data-kek --keyring app --location europe-west1</pre>
 <p>Terraform: a secret with user-managed replication, CMEK and one accessor:</p>
@@ -564,18 +564,18 @@ NAME  STATE    CREATED              DESTROYED
 1     enabled  2026-12-13T09:10:02  -
 $ gcloud secrets versions access latest --secret db-pass
 $ gcloud secrets versions disable 1 --secret db-pass      # first disable, watch for errors, then destroy
-$ gcloud secrets add-iam-policy-binding db-pass \
-    --member serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com \
+$ gcloud secrets add-iam-policy-binding db-pass \\
+    --member serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com \\
     --role roles/secretmanager.secretAccessor
-$ gcloud secrets update db-pass --add-topics projects/contoso-prod/topics/secret-rotation \
+$ gcloud secrets update db-pass --add-topics projects/contoso-prod/topics/secret-rotation \\
     --next-rotation-time 2027-01-01T00:00:00Z --rotation-period 2592000s     # 30 days
 $ gcloud secrets create eu-only-token --location europe-west1 --data-file token.txt   # regional secret
 
 # Cloud KMS
 $ gcloud kms keyrings create app --location europe-west1
-$ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpose encryption \
+$ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpose encryption \\
     --protection-level hsm --rotation-period 90d --next-rotation-time 2027-03-01T00:00:00Z
-$ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \
+$ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \\
     --plaintext-file dek.bin --ciphertext-file dek.bin.wrapped
 $ gcloud kms keys versions list --key data-kek --keyring app --location europe-west1</pre>
 <p>Terraform: secret עם user-managed replication, CMEK ו-accessor אחד:</p>
@@ -633,11 +633,11 @@ wrapped = kms.KeyManagementServiceClient().encrypt(
 </ul></li>
 </ul>
 <pre>$ gcloud iam workload-identity-pools create github --location global
-$ gcloud iam workload-identity-pools providers create-oidc gh --location global \
-    --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \
-    --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \
+$ gcloud iam workload-identity-pools providers create-oidc gh --location global \\
+    --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \\
+    --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \\
     --attribute-condition "assertion.repository_owner=='contoso'"
-$ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \
+$ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \\
     --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>`,
 `<ul>
 <li><strong>IAM לכל secret, לא לכל project</strong>: <code>roles/secretmanager.secretAccessor</code> רק על ה-secret שה-workload צריך. אם נותנים את זה ברמת ה-project, כל service קורא כל secret. אדמינים מקבלים <code>secretmanager.admin</code> <em>בלי</em> accessor אם הם לא אמורים לראות ערכים. ב-KMS מפרידים בין <code>cloudkms.admin</code> (מנהל keys ולא משתמש בהם) לבין <code>cloudkms.cryptoKeyEncrypterDecrypter</code> (משתמש ולא מנהל).</li>
@@ -653,11 +653,11 @@ $ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.
 </ul></li>
 </ul>
 <pre>$ gcloud iam workload-identity-pools create github --location global
-$ gcloud iam workload-identity-pools providers create-oidc gh --location global \
-    --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \
-    --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \
+$ gcloud iam workload-identity-pools providers create-oidc gh --location global \\
+    --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \\
+    --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \\
     --attribute-condition "assertion.repository_owner=='contoso'"
-$ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \
+$ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \\
     --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>`
       )
     },
@@ -837,17 +837,17 @@ INFRA.lessons.push({
       h: t("Hands-on: create, connect, back up", "Hands-on: יצירה, חיבור וגיבוי"),
       body: t(
 `<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
-$ gcloud sql instances create orders-db --database-version POSTGRES_17 \
-    --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \
-    --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \
-    --no-assign-ip --storage-auto-increase --storage-auto-increase-limit 2000 \
-    --backup-start-time 02:00 --enable-point-in-time-recovery --retained-transaction-log-days 14 \
-    --maintenance-window-day SUN --maintenance-window-hour 3 \
+$ gcloud sql instances create orders-db --database-version POSTGRES_17 \\
+    --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \\
+    --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \\
+    --no-assign-ip --storage-auto-increase --storage-auto-increase-limit 2000 \\
+    --backup-start-time 02:00 --enable-point-in-time-recovery --retained-transaction-log-days 14 \\
+    --maintenance-window-day SUN --maintenance-window-hour 3 \\
     --database-flags cloudsql.iam_authentication=on --deletion-protection
 
 $ gcloud sql users create api-sa@contoso-prod.iam --instance orders-db --type cloud_iam_service_account
-$ gcloud sql instances patch orders-db \
-    --deny-maintenance-period-start-date 2026-11-20 --deny-maintenance-period-end-date 2027-01-05 \
+$ gcloud sql instances patch orders-db \\
+    --deny-maintenance-period-start-date 2026-11-20 --deny-maintenance-period-end-date 2027-01-05 \\
     --deny-maintenance-period-time 00:00:00
 $ gcloud sql instances create orders-db-ro --master-instance-name orders-db --region europe-west1
 $ gcloud sql backups list --instance orders-db
@@ -903,17 +903,17 @@ engine = sqlalchemy.create_engine(
                                       enable_iam_auth=True),
     pool_size=5, max_overflow=2, pool_pre_ping=True)</pre>`,
 `<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
-$ gcloud sql instances create orders-db --database-version POSTGRES_17 \
-    --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \
-    --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \
-    --no-assign-ip --storage-auto-increase --storage-auto-increase-limit 2000 \
-    --backup-start-time 02:00 --enable-point-in-time-recovery --retained-transaction-log-days 14 \
-    --maintenance-window-day SUN --maintenance-window-hour 3 \
+$ gcloud sql instances create orders-db --database-version POSTGRES_17 \\
+    --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \\
+    --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \\
+    --no-assign-ip --storage-auto-increase --storage-auto-increase-limit 2000 \\
+    --backup-start-time 02:00 --enable-point-in-time-recovery --retained-transaction-log-days 14 \\
+    --maintenance-window-day SUN --maintenance-window-hour 3 \\
     --database-flags cloudsql.iam_authentication=on --deletion-protection
 
 $ gcloud sql users create api-sa@contoso-prod.iam --instance orders-db --type cloud_iam_service_account
-$ gcloud sql instances patch orders-db \
-    --deny-maintenance-period-start-date 2026-11-20 --deny-maintenance-period-end-date 2027-01-05 \
+$ gcloud sql instances patch orders-db \\
+    --deny-maintenance-period-start-date 2026-11-20 --deny-maintenance-period-end-date 2027-01-05 \\
     --deny-maintenance-period-time 00:00:00
 $ gcloud sql instances create orders-db-ro --master-instance-name orders-db --region europe-west1
 $ gcloud sql backups list --instance orders-db

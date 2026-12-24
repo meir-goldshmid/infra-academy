@@ -656,9 +656,9 @@ netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?<
 <li>Rotate the origin IP after moving behind a CDN - the old one is already in DNS history.</li>
 </ul>
 <pre># Security Group: only CloudFront may reach the ALB
-aws ec2 describe-managed-prefix-lists \
+aws ec2 describe-managed-prefix-lists \\
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
-aws ec2 authorize-security-group-ingress --group-id sg-0abc \
+aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
   --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>`,
 `<p>כל ההגנה ב-edge נעקפת ברגע שתוקף מוצא את ה-IP של ה-origin שלך. הוא מוצא אותו דרך רשומות DNS ישנות (אתרי DNS history), subdomain שלא עובר דרך ה-proxy (<code>origin.example.com</code>, <code>mail.example.com</code>), סריקות תעודות (Censys ו-Shodan ממפים את תעודת ה-TLS של כל host ב-IPv4), או בקשות יוצאות (webhooks חושפים את ה-IP היוצא שלך).</p>
 <p>נועלים בשכבות:</p>
@@ -669,9 +669,9 @@ aws ec2 authorize-security-group-ingress --group-id sg-0abc \
 <li>תחליף את ה-IP של ה-origin אחרי שעברת לעבוד מאחורי CDN - הישן כבר נמצא ב-DNS history.</li>
 </ul>
 <pre># Security Group: only CloudFront may reach the ALB
-aws ec2 describe-managed-prefix-lists \
+aws ec2 describe-managed-prefix-lists \\
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
-aws ec2 authorize-security-group-ingress --group-id sg-0abc \
+aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
   --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>`
         )
       },
@@ -981,7 +981,7 @@ grpc.health.v1.Health
 grpc.reflection.v1alpha.ServerReflection
 shop.v1.OrderService
 $ grpcurl -plaintext localhost:9090 describe shop.v1.OrderService
-$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \
+$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \\
     -max-time 0.5 orders.example.com:443 shop.v1.OrderService/GetOrder
 ERROR:
   Code: Unavailable
@@ -1005,7 +1005,7 @@ grpc.health.v1.Health
 grpc.reflection.v1alpha.ServerReflection
 shop.v1.OrderService
 $ grpcurl -plaintext localhost:9090 describe shop.v1.OrderService
-$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \
+$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \\
     -max-time 0.5 orders.example.com:443 shop.v1.OrderService/GetOrder
 ERROR:
   Code: Unavailable

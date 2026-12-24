@@ -551,7 +551,7 @@ INFRA.lessons.push({
 <li><strong>Request-reply over queues</strong>: request carries <code>reply_to</code> + <code>correlation_id</code>; the responder publishes to that reply queue. Used for RPC over RabbitMQ or when crossing network zones; mind timeouts and orphaned replies.</li>
 </ul>
 <pre># per-key ordering in Kafka: same key -&gt; same partition -&gt; ordered
-kafka-console-producer --bootstrap-server localhost:9092 --topic orders \
+kafka-console-producer --bootstrap-server localhost:9092 --topic orders \\
   --property parse.key=true --property key.separator=:
 order-81:{"type":"Created"}
 order-81:{"type":"Paid"}       # guaranteed after Created for order-81
@@ -564,7 +564,7 @@ order-99:{"type":"Created"}    # may interleave freely with order-81</pre>
 <li><strong>Request-reply על תורים</strong>: הבקשה נושאת <code>reply_to</code> + <code>correlation_id</code>; המגיב מפרסם לתור התשובה. משמש ל-RPC על RabbitMQ או כשחוצים אזורי רשת; שים לב ל-timeouts ולתשובות יתומות.</li>
 </ul>
 <pre># per-key ordering in Kafka: same key -&gt; same partition -&gt; ordered
-kafka-console-producer --bootstrap-server localhost:9092 --topic orders \
+kafka-console-producer --bootstrap-server localhost:9092 --topic orders \\
   --property parse.key=true --property key.separator=:
 order-81:{"type":"Created"}
 order-81:{"type":"Paid"}       # guaranteed after Created for order-81

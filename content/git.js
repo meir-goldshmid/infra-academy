@@ -14,11 +14,17 @@ INFRA.lessons.push({
   order: 1,
   icon: "🧬",
   level: 2,
-  minutes: 15,
+  minutes: 20,
   title: { en: "How Git really works: objects, refs, HEAD & the index", he: "איך Git באמת עובד: objects, refs, HEAD וה-index" },
   tldr: {
     en: "Git is a content-addressed key-value store of snapshots (blobs, trees, commits, tags) plus a handful of tiny text files (refs) that point at commits. Once you see that, branches, detached HEAD, fetch and \"lost\" commits stop being magic.",
     he: "Git הוא key-value store של snapshots שממוען לפי תוכן (blobs, trees, commits, tags), ועוד כמה קבצי טקסט קטנטנים (refs) שמצביעים על commits. ברגע שאתה רואה את זה, branches, detached HEAD, fetch ו-commits \"שנעלמו\" מפסיקים להיות קסם."
+  },
+  intro: {
+    en: `<p>"Git deleted my work." A developer checked out the tag of the last release to look into a customer's bug, fixed it on the spot, made two commits, and went back to <code>main</code>. Now the commits are nowhere. They aren't in the log, and they aren't on any branch.</p>
+<p>They weren't deleted, and bringing them back takes one command. But the command looks like magic if your picture of Git is a list of changes with branches as separate folders. Git is much simpler than that. In this lesson we'll open the <code>.git</code> directory and build the real picture: a store of snapshots, a few tiny files that point at them, and a waiting room for the next commit. Then the disappearing work will be easy to explain, and to find.</p>`,
+    he: `<p>"Git מחק לי את העבודה". מישהו בצוות עשה checkout ל-tag של הגרסה האחרונה כדי לבדוק באג של לקוח, תיקן אותו במקום, עשה שני commits וחזר ל-<code>main</code>. עכשיו ה-commits לא נמצאים בשום מקום. הם לא בלוג, והם לא על אף branch.</p>
+<p>הם לא נמחקו, ולהחזיר אותם לוקח פקודה אחת. אבל הפקודה נראית כמו קסם אם התמונה שלך של Git היא רשימה של שינויים, עם branches בתור תיקיות נפרדות. Git הרבה יותר פשוט מזה. בשיעור הזה נפתח את התיקייה <code>.git</code> ונבנה את התמונה האמיתית: מחסן של snapshots, כמה קבצים זעירים שמצביעים עליהם, וחדר המתנה ל-commit הבא. אחרי זה יהיה קל להסביר לאן נעלמה העבודה, וגם למצוא אותה.</p>`
   },
   analogy: {
     en: "Think of a warehouse where every box is labeled with the fingerprint of its contents. Two identical boxes get the same label, so the warehouse stores only one. A commit is a box holding a photo of the whole shelf plus a note saying \"the previous photo is box X\". A branch is just a sticky note on the wall reading \"latest photo of feature-login: box 3f2a1bc\" — moving a branch means rewriting a sticky note, not moving any boxes.",
@@ -26,15 +32,15 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Four object types, addressed by their hash", he: "ארבעה סוגי objects, ממוענים לפי ה-hash שלהם" },
+      h: { en: "A warehouse where the label is the content", he: "מחסן שבו התווית היא התוכן" },
       body: {
-        en: `<p>Everything Git stores lives in <code>.git/objects</code> as one of four object types. Each object's name is the hash of <code>"&lt;type&gt; &lt;size&gt;\\0&lt;content&gt;"</code> — so the same content always gets the same id, on every machine in the world.</p>
-<ul>
-<li><strong>blob</strong> — raw file content. No filename, no permissions.</li>
-<li><strong>tree</strong> — a directory listing: mode, type, hash and name for each entry (blobs and sub-trees).</li>
-<li><strong>commit</strong> — one root tree + parent commit(s) + author/committer + message.</li>
-<li><strong>tag</strong> (annotated) — points at an object (usually a commit) with a tagger, message and optional GPG/SSH signature.</li>
-</ul>
+        en: `<p>Everything Git stores lives in <code>.git/objects</code>, and there are only four kinds of things there:</p>
+<ul><li>A <strong>blob</strong> is the raw content of a file, without a filename and without permissions.</li>
+<li>A <strong>tree</strong> is a directory listing. For each entry (a blob or another tree) it holds the mode, type, hash and name.</li>
+<li>A <strong>commit</strong> holds one root tree, its parent commit or commits, the author and committer, and a message.</li>
+<li>A <strong>tag</strong> (the annotated kind) points at an object, usually a commit, and adds a tagger, a message and optionally a GPG/SSH signature.</li></ul>
+<p>Where do their names come from? Git doesn't invent them. The name of an object is the hash of <code>"&lt;type&gt; &lt;size&gt;\\0&lt;content&gt;"</code>, so the same content always gets the same name, on every computer in the world.</p>
+<p>Let's follow the chain with our own eyes. First we hash the word "hello", then we print the last commit, and then the tree that this commit points at:</p>
 <pre>$ echo 'hello' | git hash-object --stdin
 ce013625030ba8dba906f756967f9e9ca394464a      # same hash on every machine
 
@@ -52,15 +58,17 @@ $ git cat-file -p 'HEAD^{tree}'
 100644 blob a1b2c3d4...   README.md
 040000 tree e5f6a7b8...   src
 100755 blob c9d0e1f2...   deploy.sh</pre>
-<p>Because a commit hashes its tree <em>and</em> its parent, changing any byte anywhere in history changes every descendant hash. That is why "rewriting history" produces brand-new commits, and why a commit id is a tamper-evident fingerprint of the entire project up to that point.</p>
-<p><strong>SHA-1 → SHA-256:</strong> Git ids are SHA-1 (40 hex chars). After the 2017 SHAttered collision, Git switched to a hardened SHA-1 (SHA-1DC, collision detection) and added SHA-256 repositories (<code>git init --object-format=sha256</code>, 64 hex chars, available since Git 2.29). The Git project plans SHA-256 as the default for new repos in Git 3.0, but hosting support is still uneven, so most real repos are SHA-1 today. You cannot mix the two formats in one repo without the interop layer.</p>`,
-        he: `<p>כל מה ש-Git שומר יושב ב-<code>.git/objects</code> כאחד מארבעה סוגי objects. השם של כל object הוא ה-hash של <code>"&lt;type&gt; &lt;size&gt;\\0&lt;content&gt;"</code> — כלומר אותו תוכן תמיד מקבל אותו id, בכל מחשב בעולם.</p>
-<ul>
-<li><strong>blob</strong> — התוכן הגולמי של קובץ. בלי שם קובץ, בלי הרשאות.</li>
-<li><strong>tree</strong> — רשימת תיקייה: mode, סוג, hash ושם לכל רשומה (blobs ו-trees פנימיים).</li>
-<li><strong>commit</strong> — tree שורש אחד + commit-ים הורים + author/committer + הודעה.</li>
-<li><strong>tag</strong> (annotated) — מצביע על object (בדרך כלל commit) עם tagger, הודעה וחתימת GPG/SSH אופציונלית.</li>
-</ul>
+<p>The hash of <code>hello</code> will be identical on your machine, so try it. The commit turned out to be a few lines of text: which tree, which parent, who, when and why. And the tree is a plain directory listing. There's no mystery object behind any of this.</p>
+<p>Notice that the hash of a commit covers its tree <em>and</em> its parent. Change one byte anywhere in history, and the hash of every commit after it changes too. That's why "rewriting history" always creates new commits, and why a commit id is a fingerprint of the whole project up to that point.</p>
+<p>A word about the hash itself, because the <strong>move from SHA-1 to SHA-256</strong> comes up often. Git ids are SHA-1, 40 hex characters. After the SHAttered collision in 2017, Git switched to a hardened version that detects collisions (SHA-1DC), and it also added SHA-256 repositories: <code>git init --object-format=sha256</code>, 64 hex characters, available since Git 2.29. The project plans to make SHA-256 the default for new repos in Git 3.0. Support among hosting providers is still uneven, so most real repos are SHA-1 today, and you can't mix the two formats in one repo without the interop layer.</p>
+<p>So every commit points at a complete tree. Doesn't that mean that Git copies the entire project every time?</p>`,
+        he: `<p>כל מה ש-Git שומר נמצא ב-<code>.git/objects</code>, ויש שם רק ארבעה סוגים של דברים:</p>
+<ul><li><strong>blob</strong> הוא התוכן הגולמי של קובץ, בלי שם ובלי הרשאות.</li>
+<li><strong>tree</strong> הוא רשימה של תיקייה. לכל רשומה (blob או tree אחר) הוא מחזיק mode, סוג, hash ושם.</li>
+<li><strong>commit</strong> מחזיק tree שורש אחד, את ה-commit או ה-commits שהם ההורים שלו, את ה-author וה-committer, והודעה.</li>
+<li><strong>tag</strong> (מהסוג ה-annotated) מצביע על object, בדרך כלל commit, ומוסיף tagger, הודעה ואולי גם חתימת GPG/SSH.</li></ul>
+<p>מאיפה מגיעים השמות שלהם? Git לא ממציא אותם. השם של object הוא ה-hash של <code>"&lt;type&gt; &lt;size&gt;\\0&lt;content&gt;"</code>, ולכן אותו תוכן מקבל תמיד אותו שם, בכל מחשב בעולם.</p>
+<p>בוא נעקוב אחרי השרשרת במו עינינו. קודם נעשה hash למילה "hello", אחר כך נדפיס את ה-commit האחרון, ואז את ה-tree שה-commit הזה מצביע עליו:</p>
 <pre>$ echo 'hello' | git hash-object --stdin
 ce013625030ba8dba906f756967f9e9ca394464a      # same hash on every machine
 
@@ -78,15 +86,19 @@ $ git cat-file -p 'HEAD^{tree}'
 100644 blob a1b2c3d4...   README.md
 040000 tree e5f6a7b8...   src
 100755 blob c9d0e1f2...   deploy.sh</pre>
-<p>מכיוון ש-commit עושה hash ל-tree שלו <em>וגם</em> להורה שלו, שינוי של בייט אחד בכל מקום בהיסטוריה משנה את ה-hash של כל הצאצאים. זו הסיבה ש"שכתוב היסטוריה" מייצר commit-ים חדשים לגמרי, ולמה commit id הוא טביעת אצבע שמסגירה כל שינוי בכל הפרויקט עד אותה נקודה.</p>
-<p><strong>SHA-1 ← SHA-256:</strong> ה-ids של Git הם SHA-1 (40 תווי hex). אחרי ה-collision של SHAttered ב-2017, Git עבר ל-SHA-1 מוקשח (SHA-1DC, עם זיהוי collisions) והוסיף repos של SHA-256 (<code>git init --object-format=sha256</code>, 64 תווי hex, זמין מ-Git 2.29). פרויקט Git מתכנן ש-SHA-256 יהיה ברירת המחדל ל-repos חדשים ב-Git 3.0, אבל התמיכה אצל ספקי ה-hosting עדיין חלקית, אז רוב ה-repos האמיתיים היום הם SHA-1. אי אפשר לערבב את שני הפורמטים באותו repo בלי שכבת ה-interop.</p>`
+<p>ה-hash של <code>hello</code> יהיה זהה גם במחשב שלך, אז נסה. ה-commit התגלה ככמה שורות טקסט: איזה tree, איזה הורה, מי, מתי ולמה. וה-tree הוא סתם רשימה של תיקייה. אין מאחורי זה שום object מסתורי.</p>
+<p>שים לב שה-hash של commit מכסה את ה-tree שלו <em>וגם</em> את ההורה שלו. שנה בייט אחד איפשהו בהיסטוריה, וה-hash של כל commit שאחריו ישתנה גם הוא. לכן "שכתוב היסטוריה" תמיד יוצר commits חדשים, ולכן commit id הוא טביעת אצבע של כל הפרויקט עד אותה נקודה.</p>
+<p>מילה על ה-hash עצמו, כי <strong>המעבר מ-SHA-1 ל-SHA-256</strong> עולה הרבה. המזהים של Git הם SHA-1, באורך 40 תווי hex. אחרי ההתנגשות של SHAttered ב-2017, Git עבר לגרסה מוקשחת שמזהה collisions (בשם SHA-1DC), והוסיף גם repos של SHA-256: הפקודה היא <code>git init --object-format=sha256</code>, האורך הוא 64 תווי hex, וזה זמין מ-Git 2.29. הפרויקט מתכנן להפוך את SHA-256 לברירת המחדל ב-repos חדשים ב-Git 3.0. התמיכה אצל ספקי ה-hosting עדיין חלקית, ולכן רוב ה-repos האמיתיים היום הם SHA-1, ואי אפשר לערבב את שני הפורמטים באותו repo בלי שכבת ה-interop.</p>
+<p>אז כל commit מצביע על tree שלם. זה לא אומר ש-Git מעתיק את כל הפרויקט בכל פעם?</p>`
       }
     },
     {
-      h: { en: "Snapshots, not diffs — and how packfiles keep it small", he: "Snapshots ולא diffs — ואיך packfiles שומרים על זה קטן" },
+      h: { en: "Full snapshots, small repository", he: "snapshots מלאים, repository קטן" },
       body: {
-        en: `<p>Every commit points at a <strong>full snapshot</strong> of the tree. Unchanged files are not copied — the new tree simply reuses the same blob hash. <code>git diff</code> and <code>git show</code> <em>compute</em> diffs on the fly by comparing two trees; diffs are never the storage model.</p>
-<p>New objects start as <strong>loose objects</strong>: zlib-compressed files at <code>.git/objects/ce/013625...</code> (first 2 hex chars = directory). Periodically (<code>git gc</code>, auto-triggered at ~6,700 loose objects, and on every push/fetch transfer) Git builds a <strong>packfile</strong>: one <code>.pack</code> + <code>.idx</code> where similar objects are stored as <strong>deltas</strong> against each other. The delta base is chosen by similarity (same filename, similar size), not by history — so the newest version is usually stored whole and older versions as deltas, because you read recent versions most.</p>
+        en: `<p>It does keep a <strong>full snapshot</strong> for every commit, and it copies almost nothing. A file that didn't change has the same content, so it has the same hash, and the new tree simply points at the blob that is already there. The diffs you see in <code>git diff</code> and <code>git show</code> are <em>computed</em> on the spot by comparing two trees. They are never what is stored.</p>
+<p>New objects begin as <strong>loose objects</strong>, files compressed with zlib such as <code>.git/objects/ce/013625...</code> (the first 2 hex characters are the directory). From time to time Git gathers them into a <strong>packfile</strong>: one <code>.pack</code> file with an <code>.idx</code> next to it. This happens in <code>git gc</code>, which starts by itself at ~6,700 loose objects, and in the transfer of every push and fetch.</p>
+<p>Inside a packfile, similar objects are stored as <strong>deltas</strong>, the difference from one another. The base is chosen by similarity (same filename, similar size) and not by history. Usually the newest version is kept whole and the older ones as deltas, because you read recent versions the most.</p>
+<p>You can see the balance in your own repo. Compare <code>count</code>, the loose objects, with <code>in-pack</code>:</p>
 <pre>$ git count-objects -vH
 count: 37                 # loose objects
 size: 148.00 KiB
@@ -99,9 +111,13 @@ size-garbage: 0 bytes
 
 $ ls .git/objects/pack/
 pack-5e1c...a9.idx  pack-5e1c...a9.pack  pack-77d0...14.idx  pack-77d0...14.pack</pre>
-<blockquote>💡 Real world: a 10-year-old monorepo with 400k commits often fits in 1-3 GB packed because text deltas compress extremely well. What blows up repos is binaries (zip, jar, model weights): each version is a new blob that barely deltas. That is what Git LFS and partial clone exist for.</blockquote>`,
-        he: `<p>כל commit מצביע על <strong>snapshot מלא</strong> של ה-tree. קבצים שלא השתנו לא מועתקים — ה-tree החדש פשוט משתמש שוב באותו hash של blob. <code>git diff</code> ו-<code>git show</code> <em>מחשבים</em> diffs בזמן אמת על ידי השוואה של שני trees; diffs הם אף פעם לא מודל האחסון.</p>
-<p>objects חדשים מתחילים כ-<strong>loose objects</strong>: קבצים דחוסים ב-zlib בנתיב <code>.git/objects/ce/013625...</code> (שני תווי ה-hex הראשונים = תיקייה). מדי פעם (<code>git gc</code>, שרץ אוטומטית בסביבות 6,700 loose objects, ובכל העברה של push/fetch) Git בונה <strong>packfile</strong>: קובץ <code>.pack</code> אחד + <code>.idx</code>, שבו objects דומים נשמרים כ-<strong>deltas</strong> אחד מול השני. ה-base של ה-delta נבחר לפי דמיון (אותו שם קובץ, גודל דומה), לא לפי היסטוריה — לכן הגרסה החדשה ביותר בדרך כלל נשמרת שלמה והישנות כ-deltas, כי את הגרסאות האחרונות קוראים הכי הרבה.</p>
+<p>Only 37 objects are loose, and 184302 sit inside 2 packs that take 92.41 MiB together. That's the whole history.</p>
+<blockquote>💡 Real world: a 10-year-old monorepo with 400k commits often fits in 1-3 GB when packed, because text compresses extremely well. What inflates repos is binaries (zip, jar, model weights). Every version is a new blob that hardly shrinks as a delta, and that's why Git LFS and partial clone exist.</blockquote>
+<p>We have a warehouse full of boxes named by their hashes. Nobody wants to work with names like <code>3f2a1bc</code>, so where do the human names come in?</p>`,
+        he: `<p>הוא באמת שומר <strong>snapshot מלא</strong> לכל commit, ולא מעתיק כמעט כלום. לקובץ שלא השתנה יש אותו תוכן, ולכן אותו hash, וה-tree החדש פשוט מצביע על ה-blob שכבר נמצא שם. את ה-diffs שאתה רואה ב-<code>git diff</code> וב-<code>git show</code> <em>מחשבים</em> במקום, על ידי השוואה של שני trees. הם אף פעם לא מה שנשמר.</p>
+<p>objects חדשים מתחילים בתור <strong>loose objects</strong>, קבצים דחוסים ב-zlib כמו <code>.git/objects/ce/013625...</code> (2 תווי ה-hex הראשונים הם התיקייה). מדי פעם Git אוסף אותם לתוך <strong>packfile</strong>: קובץ <code>.pack</code> אחד ולידו <code>.idx</code>. זה קורה ב-<code>git gc</code>, שמתחיל מעצמו בסביבות 6,700 loose objects, ובהעברה של כל push ו-fetch.</p>
+<p>בתוך packfile, objects דומים נשמרים בתור <strong>deltas</strong>, כלומר ההבדל ביניהם. ה-base נבחר לפי דמיון (אותו שם קובץ, גודל דומה) ולא לפי היסטוריה. בדרך כלל הגרסה החדשה ביותר נשמרת שלמה והישנות בתור deltas, כי את הגרסאות האחרונות קוראים הכי הרבה.</p>
+<p>אפשר לראות את היחס ב-repo שלך. השווה בין <code>count</code>, שהוא ה-loose objects, לבין <code>in-pack</code>:</p>
 <pre>$ git count-objects -vH
 count: 37                 # loose objects
 size: 148.00 KiB
@@ -114,13 +130,16 @@ size-garbage: 0 bytes
 
 $ ls .git/objects/pack/
 pack-5e1c...a9.idx  pack-5e1c...a9.pack  pack-77d0...14.idx  pack-77d0...14.pack</pre>
-<blockquote>💡 מהעולם האמיתי: monorepo בן 10 שנים עם 400 אלף commits נכנס הרבה פעמים ל-1-3GB ארוז, כי deltas של טקסט נדחסים מצוין. מה שמנפח repos זה בינאריים (zip, jar, משקולות של מודלים): כל גרסה היא blob חדש שכמעט לא מתכווץ כ-delta. בשביל זה קיימים Git LFS ו-partial clone.</blockquote>`
+<p>רק 37 objects הם loose, ו-184302 יושבים בתוך 2 packs שתופסים ביחד 92.41 MiB. זו כל ההיסטוריה.</p>
+<blockquote>💡 מהעולם האמיתי: monorepo בן 10 שנים עם 400 אלף commits נכנס הרבה פעמים ל-1-3GB כשהוא ארוז, כי טקסט נדחס מצוין. מה שמנפח repos הוא קבצים בינאריים (zip, jar, משקולות של מודלים). כל גרסה היא blob חדש שכמעט לא מתכווץ בתור delta, ובשביל זה קיימים Git LFS ו-partial clone.</blockquote>
+<p>יש לנו מחסן מלא ארגזים שהשם שלהם הוא hash. אף אחד לא רוצה לעבוד עם שמות כמו <code>3f2a1bc</code>, אז איפה נכנסים השמות של בני האדם?</p>`
       }
     },
     {
-      h: { en: "Refs, branches, tags and HEAD are just tiny files", he: "Refs, branches, tags ו-HEAD הם סתם קבצים קטנים" },
+      h: { en: "A branch is a 41-byte file", he: "branch הוא קובץ של 41 בייטים" },
       body: {
-        en: `<p>A <strong>branch</strong> is a file containing a 40-char commit id. Committing on a branch = write the new commit object, then overwrite that file with the new id. Creating a branch costs 41 bytes, which is why Git branches are cheap and SVN branches were not.</p>
+        en: `<p>They are called refs, and they're tiny files. A <strong>branch</strong> is a file that contains one commit id, 40 characters. To commit on a branch, Git writes the new commit object and then overwrites that file with the new id. Creating a branch costs 41 bytes, which is why branches in Git are cheap and in SVN they weren't.</p>
+<p>See for yourself. We'll read <code>HEAD</code>, then the file it mentions, and then ask Git to translate a few names into ids:</p>
 <pre>$ ls .git
 HEAD  config  description  hooks/  index  info/  logs/  objects/  packed-refs  refs/
 $ cat .git/HEAD
@@ -133,13 +152,14 @@ $ git rev-parse main HEAD~2 origin/main
 3f2a1bc9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3
 $ git rev-parse --abbrev-ref @{upstream}
 origin/main</pre>
-<ul>
-<li><code>refs/heads/*</code> — local branches. <code>refs/tags/*</code> — tags (lightweight tag = ref straight to a commit; annotated = ref to a tag object). <code>refs/remotes/origin/*</code> — remote-tracking branches.</li>
-<li>Thousands of refs get compacted into <code>.git/packed-refs</code>; Git 2.45+ also offers the <strong>reftable</strong> backend (<code>--ref-format=reftable</code>) for repos with 100k+ refs.</li>
-<li><strong>HEAD</strong> normally points at a branch name. Check out a commit or tag directly (<code>git switch --detach v1.4.0</code>) and HEAD contains a raw commit id — <strong>detached HEAD</strong>. You can commit there, but no branch moves forward; switch away and those commits are reachable only via the reflog until you <code>git switch -c rescue</code>.</li>
-<li>Revision syntax: <code>HEAD~3</code> = 3 first-parents back, <code>HEAD^2</code> = second parent of a merge, <code>main@{yesterday}</code> / <code>HEAD@{2}</code> = reflog positions, <code>A..B</code> = commits in B not in A.</li>
-</ul>`,
-        he: `<p><strong>branch</strong> הוא קובץ שמכיל commit id באורך 40 תווים. commit על branch = לכתוב את ה-commit object החדש, ואז לדרוס את הקובץ עם ה-id החדש. יצירת branch עולה 41 בייטים, ולכן branch-ים ב-Git זולים, וב-SVN הם לא היו.</p>
+<p><code>HEAD</code> contains the name of a branch: "I am on main". The file of <code>main</code> contains an id. And <code>origin/main</code> is the same id, so at the last fetch there was no difference between you and the server.</p>
+<p>Refs are arranged by folder. Under <code>refs/heads/*</code> are your local branches, and under <code>refs/remotes/origin/*</code> the remote-tracking branches, which we'll get to soon. Under <code>refs/tags/*</code> are the tags: a lightweight tag is a ref straight to a commit, and an annotated one points at a tag object. When there are thousands of refs, Git packs them into one file, <code>.git/packed-refs</code>. For repos with 100k+ refs, Git 2.45+ also offers a storage format called <strong>reftable</strong> (<code>--ref-format=reftable</code>).</p>
+<p>Now we can solve the mystery from the beginning. When you check out a tag or a commit directly, for example with <code>git switch --detach v1.4.0</code>, <strong>HEAD</strong> no longer holds the name of a branch. It holds a raw commit id, and this state is called <strong>detached HEAD</strong>. You can commit there, but there's no branch file to move forward. The moment you switch away, nothing points at those two commits.</p>
+<p>They still exist in the warehouse, and the reflog, Git's local diary of where HEAD has been, remembers them. Run <code>git switch -c rescue</code> while you're still there, or give that command the id from the reflog later, and they have a name again.</p>
+<p>You'll often need to point at a commit without knowing its id, and Git has a small language for that. <code>HEAD~3</code> goes 3 commits back along the first parents. <code>HEAD^2</code> is the second parent of a merge. <code>main@{yesterday}</code> and <code>HEAD@{2}</code> are positions in the reflog. And <code>A..B</code> means the commits that are in B and not in A.</p>
+<p>We know how a commit is stored and how it gets a name. What is still missing is the moment before it's created.</p>`,
+        he: `<p>קוראים להם refs, והם קבצים זעירים. <strong>branch</strong> הוא קובץ שמכיל commit id אחד, 40 תווים. כדי לעשות commit על branch, Git כותב את ה-commit object החדש ואז דורס את הקובץ הזה עם ה-id החדש. יצירה של branch עולה 41 בייטים, ולכן branches ב-Git הם זולים, וב-SVN הם לא היו.</p>
+<p>בדוק בעצמך. נקרא את <code>HEAD</code>, אחר כך את הקובץ שהוא מזכיר, ואז נבקש מ-Git לתרגם כמה שמות ל-ids:</p>
 <pre>$ ls .git
 HEAD  config  description  hooks/  index  info/  logs/  objects/  packed-refs  refs/
 $ cat .git/HEAD
@@ -152,18 +172,20 @@ $ git rev-parse main HEAD~2 origin/main
 3f2a1bc9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3
 $ git rev-parse --abbrev-ref @{upstream}
 origin/main</pre>
-<ul>
-<li><code>refs/heads/*</code> — branch-ים מקומיים. <code>refs/tags/*</code> — tags (lightweight tag = ref ישר ל-commit; annotated = ref ל-tag object). <code>refs/remotes/origin/*</code> — remote-tracking branches.</li>
-<li>אלפי refs נדחסים לקובץ <code>.git/packed-refs</code>; מ-Git 2.45 יש גם את ה-backend של <strong>reftable</strong> (<code>--ref-format=reftable</code>) ל-repos עם מעל 100 אלף refs.</li>
-<li><strong>HEAD</strong> בדרך כלל מצביע על שם של branch. אם אתה עושה checkout ישירות ל-commit או ל-tag (<code>git switch --detach v1.4.0</code>), ה-HEAD מכיל commit id גולמי — <strong>detached HEAD</strong>. אפשר לעשות שם commit, אבל אף branch לא מתקדם; תעבור למקום אחר, וה-commits האלה נגישים רק דרך ה-reflog, עד שתריץ <code>git switch -c rescue</code>.</li>
-<li>תחביר revisions: <code>HEAD~3</code> = שלושה first-parents אחורה, <code>HEAD^2</code> = ההורה השני של merge, <code>main@{yesterday}</code> / <code>HEAD@{2}</code> = מיקומים ב-reflog, <code>A..B</code> = commits שיש ב-B ואין ב-A.</li>
-</ul>`
+<p>הקובץ <code>HEAD</code> מכיל שם של branch: "אני על main". הקובץ של <code>main</code> מכיל id. ו-<code>origin/main</code> הוא אותו id, כלומר ב-fetch האחרון לא היה הבדל בינך לבין השרת.</p>
+<p>ה-refs מסודרים לפי תיקיות. תחת <code>refs/heads/*</code> נמצאים ה-branches המקומיים שלך, ותחת <code>refs/remotes/origin/*</code> ה-remote-tracking branches, שנגיע אליהם עוד מעט. תחת <code>refs/tags/*</code> נמצאים ה-tags: lightweight tag הוא ref ישר אל commit, ו-tag מסוג annotated מצביע על tag object. כשיש אלפי refs, Git אורז אותם לקובץ אחד, <code>.git/packed-refs</code>. ל-repos עם מעל 100 אלף refs יש מ-Git 2.45 גם פורמט אחסון בשם <strong>reftable</strong> (<code>--ref-format=reftable</code>).</p>
+<p>עכשיו אפשר לפתור את התעלומה מההתחלה. כשעושים checkout ישירות ל-tag או ל-commit, למשל עם <code>git switch --detach v1.4.0</code>, ה-<strong>HEAD</strong> כבר לא מחזיק שם של branch. הוא מחזיק commit id גולמי, ולמצב הזה קוראים <strong>detached HEAD</strong>. אפשר לעשות שם commit, אבל אין קובץ של branch שיתקדם. ברגע שעוברים למקום אחר, שום דבר לא מצביע על שני ה-commits האלה.</p>
+<p>הם עדיין קיימים במחסן, וה-reflog, היומן המקומי של Git שרושם איפה HEAD היה, זוכר אותם. הרץ <code>git switch -c rescue</code> כשאתה עדיין שם, או תן לפקודה הזו אחר כך את ה-id מתוך ה-reflog, ושוב יש להם שם.</p>
+<p>הרבה פעמים תרצה להצביע על commit בלי לדעת את ה-id שלו, ול-Git יש שפה קטנה בשביל זה. <code>HEAD~3</code> הולך 3 commits אחורה דרך ההורה הראשון. <code>HEAD^2</code> הוא ההורה השני של merge. <code>main@{yesterday}</code> ו-<code>HEAD@{2}</code> הם מיקומים ב-reflog. ו-<code>A..B</code> אומר ה-commits שיש ב-B ואין ב-A.</p>
+<p>אנחנו יודעים איך commit נשמר ואיך הוא מקבל שם. מה שעוד חסר הוא הרגע שלפני שהוא נוצר.</p>`
       }
     },
     {
-      h: { en: "The index (staging area): the next commit, pre-built", he: "ה-index (staging area): ה-commit הבא, בנוי מראש" },
+      h: { en: "The waiting room of the next commit", he: "חדר ההמתנה של ה-commit הבא" },
       body: {
-        en: `<p>Git has three "trees": <strong>HEAD</strong> (last commit), the <strong>index</strong> (<code>.git/index</code>, a binary file listing every tracked path with its blob hash, mode and stat info), and the <strong>working tree</strong> (files on disk). <code>git add</code> hashes the file into a blob and updates the index entry; <code>git commit</code> turns the index into tree objects and writes a commit. Nothing else.</p>
+        en: `<p>At any moment Git compares three versions of your project. <strong>HEAD</strong> is the last commit. The <strong>working tree</strong> is the files on your disk. Between them is the <strong>index</strong>, also called the staging area: a binary file, <code>.git/index</code>, that lists every tracked path with the hash of its blob, its mode and some information about the file on disk.</p>
+<p>This turns two familiar commands into something very concrete. <code>git add</code> hashes the file into a blob and updates its entry in the index. <code>git commit</code> turns the index into tree objects and writes a commit. That's all they do.</p>
+<p>Let's print the index, and then the short status. In the status, pay attention to which of the two columns the M is in:</p>
 <pre>$ git ls-files -s | head -3
 100644 a1b2c3d4e5f6... 0	README.md
 100755 c9d0e1f2a3b4... 0	deploy.sh
@@ -174,9 +196,13 @@ $ git status -s
 M  src/app.py      # left column: index vs HEAD (staged)
  M deploy.sh       # right column: working tree vs index (unstaged)
 ?? notes.txt       # untracked</pre>
-<p>The stat info (mtime, size, inode) in the index is why <code>git status</code> on a 100k-file repo takes milliseconds: Git re-hashes only files whose stat data changed. Enable <code>core.fsmonitor=true</code> and <code>core.untrackedCache=true</code> on huge repos to skip even that scan.</p>
-<blockquote>💡 Real world: <code>git add -p</code> stages individual hunks — it is the index that lets you turn one messy afternoon of edits into three clean, reviewable commits.</blockquote>`,
-        he: `<p>ל-Git יש שלושה "trees": <strong>HEAD</strong> (ה-commit האחרון), ה-<strong>index</strong> (<code>.git/index</code>, קובץ בינארי שמפרט כל path שעוקבים אחריו עם ה-hash של ה-blob, ה-mode ומידע stat), וה-<strong>working tree</strong> (הקבצים על הדיסק). <code>git add</code> עושה hash לקובץ לתוך blob ומעדכן את הרשומה ב-index; <code>git commit</code> הופך את ה-index ל-tree objects וכותב commit. זהו.</p>
+<p><code>src/app.py</code> has its M on the left: the index differs from HEAD, so this change will enter the next commit. <code>deploy.sh</code> has it on the right: the file changed on disk, but you haven't added it. And <code>notes.txt</code> isn't tracked at all.</p>
+<p>The index is also the reason that <code>git status</code> takes milliseconds in a repo with 100k files. It remembers each file's modification time, size and inode, and Git hashes again only the files where these changed. In huge repos you can skip even that scan with <code>core.fsmonitor=true</code> and <code>core.untrackedCache=true</code>.</p>
+<blockquote>💡 Real world: <code>git add -p</code> stages one piece of a file at a time. Thanks to the index, a messy afternoon of edits can become three clean commits that are easy to review.</blockquote>
+<p>Everything so far happened on your own machine, without a network. One part of the picture is left: the other copy.</p>`,
+        he: `<p>בכל רגע Git משווה בין שלוש גרסאות של הפרויקט שלך. <strong>HEAD</strong> הוא ה-commit האחרון. ה-<strong>working tree</strong> הוא הקבצים על הדיסק. ביניהם נמצא ה-<strong>index</strong>, שנקרא גם staging area: קובץ בינארי, <code>.git/index</code>, שמפרט כל path שנמצא במעקב עם ה-hash של ה-blob שלו, ה-mode וקצת מידע על הקובץ שבדיסק.</p>
+<p>זה הופך שתי פקודות מוכרות למשהו מאוד מוחשי. <code>git add</code> עושה hash לקובץ לתוך blob ומעדכן את הרשומה שלו ב-index. <code>git commit</code> הופך את ה-index ל-tree objects וכותב commit. זה כל מה שהן עושות.</p>
+<p>בוא נדפיס את ה-index, ואחר כך את ה-status הקצר. ב-status, שים לב באיזו משתי העמודות נמצאת האות M:</p>
 <pre>$ git ls-files -s | head -3
 100644 a1b2c3d4e5f6... 0	README.md
 100755 c9d0e1f2a3b4... 0	deploy.sh
@@ -187,14 +213,17 @@ $ git status -s
 M  src/app.py      # left column: index vs HEAD (staged)
  M deploy.sh       # right column: working tree vs index (unstaged)
 ?? notes.txt       # untracked</pre>
-<p>מידע ה-stat (mtime, גודל, inode) ב-index הוא הסיבה ש-<code>git status</code> על repo עם 100 אלף קבצים לוקח מילישניות: Git עושה hash מחדש רק לקבצים שה-stat שלהם השתנה. ב-repos ענקיים תדליק <code>core.fsmonitor=true</code> ו-<code>core.untrackedCache=true</code> כדי לדלג אפילו על הסריקה הזאת.</p>
-<blockquote>💡 מהעולם האמיתי: <code>git add -p</code> מכין hunks בודדים ל-commit — ה-index הוא מה שמאפשר לך להפוך אחר צהריים מבולגן של שינויים לשלושה commits נקיים שאפשר לעשות להם review.</blockquote>`
+<p>אצל <code>src/app.py</code> האות M נמצאת משמאל: ה-index שונה מ-HEAD, ולכן השינוי הזה ייכנס ל-commit הבא. אצל <code>deploy.sh</code> היא מימין: הקובץ השתנה בדיסק, אבל לא הוספת אותו. ו-<code>notes.txt</code> בכלל לא במעקב.</p>
+<p>ה-index הוא גם הסיבה ש-<code>git status</code> לוקח מילישניות ב-repo עם 100 אלף קבצים. הוא זוכר לכל קובץ את זמן השינוי, הגודל וה-inode, ו-Git עושה hash מחדש רק לקבצים שבהם אלה השתנו. ב-repos ענקיים אפשר לדלג אפילו על הסריקה הזו עם <code>core.fsmonitor=true</code> ו-<code>core.untrackedCache=true</code>.</p>
+<blockquote>💡 מהעולם האמיתי: <code>git add -p</code> מכין ל-commit חלק אחד של קובץ בכל פעם. בזכות ה-index, אחר צהריים מבולגן של שינויים יכול להפוך לשלושה commits נקיים שקל לעשות להם review.</blockquote>
+<p>כל מה שהיה עד כאן קרה על המכונה שלך, בלי רשת. נשאר חלק אחד בתמונה: העותק השני.</p>`
       }
     },
     {
-      h: { en: "Remotes, tracking branches, fetch vs pull", he: "Remotes, tracking branches, fetch מול pull" },
+      h: { en: "The other copy: what fetch really does", he: "העותק השני: מה fetch באמת עושה" },
       body: {
-        en: `<p>A <strong>remote</strong> is a named URL plus a refspec in <code>.git/config</code>. <code>git fetch origin</code> downloads missing objects (as a packfile) and updates <strong>remote-tracking branches</strong> <code>refs/remotes/origin/*</code> — your read-only cache of where the server's branches were at last fetch. It never touches your branches or working tree.</p>
+        en: `<p>A <strong>remote</strong> is only a name for a URL, with a rule about which branches to copy, written in <code>.git/config</code>. When you run <code>git fetch origin</code>, Git downloads the objects you're missing, in a packfile, and updates the <strong>remote-tracking branches</strong> in <code>refs/remotes/origin/*</code>. Think of them as a read-only photo of where the server's branches were at that moment. Fetch never touches your own branches or your files.</p>
+<p>Here is the configuration, followed by a real fetch. Look at the two lines with arrows near the end:</p>
 <pre>[remote "origin"]
     url = git@github.com:acme/payments.git
     fetch = +refs/heads/*:refs/remotes/origin/*
@@ -212,9 +241,13 @@ Unpacking objects: 100% (27/27), 6.12 KiB | 1.53 MiB/s, done.
  + 1a2b3c4...9f8e7d6 feat/retry -&gt; origin/feat/retry  (forced update)
 $ git status -sb
 ## main...origin/main [behind 3]</pre>
-<p><strong>pull = fetch + integrate</strong> (merge by default, or rebase with <code>pull.rebase=true</code>, or refuse with <code>pull.ff=only</code>). Prefer <code>git fetch</code> then look (<code>git log --oneline main..origin/main</code>) before integrating, especially on shared branches. The <code>(forced update)</code> line above is how you notice someone rewrote a branch.</p>
-<blockquote>⚠️ Production tip: "ahead/behind" in <code>git status</code> is relative to your <em>last fetch</em>, not the live server. "Your branch is up to date with 'origin/main'" after not fetching for a week means nothing.</blockquote>`,
-        he: `<p><strong>remote</strong> הוא URL עם שם ועוד refspec בקובץ <code>.git/config</code>. <code>git fetch origin</code> מוריד objects חסרים (כ-packfile) ומעדכן את ה-<strong>remote-tracking branches</strong> <code>refs/remotes/origin/*</code> — ה-cache שלך, לקריאה בלבד, של איפה ה-branches בשרת היו ב-fetch האחרון. הוא אף פעם לא נוגע ב-branch-ים שלך או ב-working tree.</p>
+<p>The first arrow says that <code>main</code> on the server moved forward, and your photo was updated. The second one carries a plus sign and the words <code>(forced update)</code>: somebody rewrote <code>feat/retry</code>, and the old commits were replaced. The last line shows the result. Your <code>main</code> hasn't moved, and it's now 3 commits behind.</p>
+<p>Bringing those commits into your branch is a separate step. <strong>pull = fetch + integrate</strong>. The integration is a merge by default, a rebase with <code>pull.rebase=true</code>, or a refusal to do anything complicated with <code>pull.ff=only</code>. On shared branches, prefer to run <code>git fetch</code>, look at what came with <code>git log --oneline main..origin/main</code>, and only then integrate.</p>
+<blockquote>⚠️ Production tip: "ahead/behind" in <code>git status</code> is relative to your <em>last fetch</em>, not to the server as it is now. After a week without a fetch, "Your branch is up to date with 'origin/main'" means nothing.</blockquote>
+<p>Let's return to the developer who lost two commits. You can now say what happened without the word "deleted": the commits are in the warehouse, no sticky note points at them, and one new branch brings them back. That's the whole model. Objects stay, refs move, and almost every Git command does one of the two.</p>
+<p>To see what happens when two branches meet, continue to <a href="#/lesson/git-workflow">branching, merging and rebasing</a>. If you have your own lost commits waiting right now, go straight to <a href="#/lesson/git-undo-rescue">undo and rescue</a>.</p>`,
+        he: `<p><strong>remote</strong> הוא רק שם ל-URL, עם כלל שאומר אילו branches להעתיק, והוא כתוב ב-<code>.git/config</code>. כשמריצים <code>git fetch origin</code>, Git מוריד את ה-objects שחסרים לך, בתוך packfile, ומעדכן את ה-<strong>remote-tracking branches</strong> תחת <code>refs/remotes/origin/*</code>. חשוב עליהם כמו על צילום לקריאה בלבד של המקום שבו ה-branches בשרת היו באותו רגע. fetch אף פעם לא נוגע ב-branches שלך או בקבצים שלך.</p>
+<p>הנה ההגדרות, ואחריהן fetch אמיתי. הסתכל על שתי השורות עם החצים לקראת הסוף:</p>
 <pre>[remote "origin"]
     url = git@github.com:acme/payments.git
     fetch = +refs/heads/*:refs/remotes/origin/*
@@ -232,8 +265,11 @@ Unpacking objects: 100% (27/27), 6.12 KiB | 1.53 MiB/s, done.
  + 1a2b3c4...9f8e7d6 feat/retry -&gt; origin/feat/retry  (forced update)
 $ git status -sb
 ## main...origin/main [behind 3]</pre>
-<p><strong>pull = fetch + שילוב</strong> (merge כברירת מחדל, rebase עם <code>pull.rebase=true</code>, או סירוב עם <code>pull.ff=only</code>). עדיף להריץ <code>git fetch</code>, להסתכל (<code>git log --oneline main..origin/main</code>) ורק אז לשלב, במיוחד ב-branches משותפים. השורה <code>(forced update)</code> למעלה היא איך שאתה שם לב שמישהו שכתב branch.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-"ahead/behind" ב-<code>git status</code> הוא יחסית ל-<em>fetch האחרון שלך</em>, לא לשרת החי. ההודעה "Your branch is up to date with 'origin/main'" אחרי שבוע בלי fetch לא אומרת כלום.</blockquote>`
+<p>החץ הראשון אומר ש-<code>main</code> בשרת התקדם, והצילום שלך התעדכן. בשורה השנייה יש סימן פלוס ואת המילים <code>(forced update)</code>: מישהו שכתב את <code>feat/retry</code>, וה-commits הישנים הוחלפו. השורה האחרונה מראה את התוצאה. ה-<code>main</code> שלך לא זז, ועכשיו הוא 3 commits מאחור.</p>
+<p>להכניס את ה-commits האלה ל-branch שלך זה צעד נפרד. <strong>pull = fetch + שילוב</strong>. השילוב הוא merge כברירת מחדל, rebase עם <code>pull.rebase=true</code>, או סירוב לעשות כל דבר מסובך עם <code>pull.ff=only</code>. ב-branches משותפים עדיף להריץ <code>git fetch</code>, להסתכל מה הגיע עם <code>git log --oneline main..origin/main</code>, ורק אז לשלב.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-"ahead/behind" ב-<code>git status</code> הוא ביחס ל-<em>fetch האחרון שלך</em>, לא לשרת כמו שהוא עכשיו. אחרי שבוע בלי fetch, ההודעה "Your branch is up to date with 'origin/main'" לא אומרת כלום.</blockquote>
+<p>נחזור למי שאיבד שני commits. עכשיו אתה יכול להגיד מה קרה בלי המילה "נמחק": ה-commits במחסן, אף פתק לא מצביע עליהם, ו-branch חדש אחד מחזיר אותם. זה כל המודל. objects נשארים, refs זזים, וכמעט כל פקודה של Git עושה אחד מהשניים.</p>
+<p>כדי לראות מה קורה כששני branches נפגשים, המשך אל <a href="#/lesson/git-workflow">branching, merge ו-rebase</a>. ואם מחכים לך commits אבודים ממש עכשיו, עבור ישר אל <a href="#/lesson/git-undo-rescue">undo והצלה</a>.</p>`
       }
     }
   ],
@@ -318,11 +354,17 @@ INFRA.lessons.push({
   order: 2,
   icon: "🔀",
   level: 2,
-  minutes: 16,
+  minutes: 21,
   title: { en: "Branching, merging & rebasing done right", he: "Branching, merge ו-rebase כמו שצריך" },
   tldr: {
     en: "Merge preserves what happened, rebase rewrites it into what should have happened. Rebase your own unpushed or private work freely; never rewrite a branch others build on, and when you must force-push use --force-with-lease.",
     he: "Merge שומר את מה שקרה, rebase משכתב את זה למה שהיה צריך לקרות. תעשה rebase חופשי לעבודה פרטית שלך או כזו שעוד לא עשית לה push; אף פעם אל תשכתב branch שאחרים בונים עליו, וכשחייבים force-push — רק עם --force-with-lease."
+  },
+  intro: {
+    en: `<p>Two people work on the same feature branch. One of them wants a tidy history, so before lunch they rebase the branch and force-push it. After lunch the other one runs <code>git pull</code>, and every commit now appears twice. A conflict pops up in a file that nobody has touched since yesterday, and somebody says the sentence you hear in every team: "Next time let's just not use rebase."</p>
+<p>Rebase isn't the problem. It's a very good tool that was used in the one place where it does damage. In this lesson we'll see the four ways to bring a branch into <code>main</code>, clean up commits before a review, draw the line that rebase must not cross, and solve a conflict calmly, one step at a time.</p>`,
+    he: `<p>שני אנשים עובדים על אותו feature branch. אחד מהם רוצה היסטוריה מסודרת, אז לפני ארוחת הצהריים הוא עושה rebase ל-branch ו-force-push. אחרי האוכל השני מריץ <code>git pull</code>, ועכשיו כל commit מופיע פעמיים. קופץ conflict בקובץ שאף אחד לא נגע בו מאתמול, ומישהו אומר את המשפט ששומעים בכל צוות: "בפעם הבאה בוא פשוט לא נשתמש ב-rebase".</p>
+<p>הבעיה היא לא rebase. הוא כלי טוב מאוד, שהשתמשו בו במקום היחיד שבו הוא גורם נזק. בשיעור הזה נראה את ארבע הדרכים להכניס branch ל-<code>main</code>, ננקה commits לפני review, נסמן את הקו שאסור ל-rebase לחצות, ונפתור conflict ברוגע, צעד אחרי צעד.</p>`
   },
   analogy: {
     en: "Merging is stapling two notebooks together with a cover page saying \"joined here\" — honest, but the binder gets thick. Rebasing is rewriting your notebook pages as if you had started writing after reading the latest version of the team notebook — clean, but they are new pages with new page numbers, so anyone who photocopied your old pages now has a mismatching copy.",
@@ -330,9 +372,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Four ways to land a branch", he: "ארבע דרכים להכניס branch" },
+      h: { en: "Four ways to bring a branch home", he: "ארבע דרכים להחזיר branch הביתה" },
       body: {
-        en: `<p>Start: <code>main</code> moved on (M1, M2) while you committed F1, F2 on <code>feat</code>.</p>
+        en: `<p>Here is the situation every branch reaches. You made two commits, F1 and F2, on <code>feat</code>. Meanwhile <code>main</code> moved on without you, with M1 and M2. Now the two lines have to become one.</p>
+<p>The drawing shows the starting point and then four possible results. In each one, ask two questions: how many new commits were created, and did F1 and F2 themselves survive?</p>
 <pre>            F1──F2   feat
            /
   A──B──C──M1──M2    main
@@ -350,14 +393,18 @@ INFRA.lessons.push({
 
 4) Rebase then fast-forward:  git rebase main feat &amp;&amp; git switch main &amp;&amp; git merge --ff-only feat
   A──B──C──M1──M2──F1'──F2'    main   (F1', F2' are NEW commits, new hashes)</pre>
+<p>In the first way nothing is created, because Git only moves a pointer. It works only if <code>main</code> stood still. The second keeps everything and adds a commit M with two parents. The third squeezes F1 and F2 into one new commit, S. The fourth copies them on top of M2, and the copies F1' and F2' have new hashes. Remember those little marks, because they caused the trouble in our story.</p>
+<p>None of the four is "the right one". Each keeps something and gives something up:</p>
 <table>
 <tr><th>Strategy</th><th>History</th><th>Good for</th><th>Cost</th></tr>
 <tr><td>Merge commit</td><td>True, non-linear</td><td>Long-lived branches, release branches, "what exactly shipped together"</td><td>Noisy graph; bisect walks into feature internals</td></tr>
 <tr><td>Squash</td><td>Linear, 1 commit per PR</td><td>Most product teams; easy revert of a whole PR</td><td>Loses per-commit detail; the source branch looks "unmerged" to Git</td></tr>
 <tr><td>Rebase + FF</td><td>Linear, every commit kept</td><td>Teams that curate commits; kernel-style history</td><td>Needs discipline; rewrites hashes</td></tr>
 </table>
-<blockquote>💡 Real world: GitHub's "Squash and merge", "Rebase and merge" and "Create a merge commit" buttons are exactly options 3, 4 and 2. Most teams pick one in repo settings and disable the rest so history stays consistent.</blockquote>`,
-        he: `<p>נקודת פתיחה: <code>main</code> התקדם (M1, M2) בזמן שעשית F1, F2 על <code>feat</code>.</p>
+<blockquote>💡 Real world: the GitHub buttons "Squash and merge", "Rebase and merge" and "Create a merge commit" are options 3, 4 and 2. Most teams choose one in the repo settings and turn off the others, so that the history stays consistent.</blockquote>
+<p>If your team keeps every commit, those commits had better be readable. Real work rarely looks like that, so the next step is to clean up.</p>`,
+        he: `<p>הנה המצב שכל branch מגיע אליו. עשית שני commits בשם F1 ו-F2 על <code>feat</code>. בינתיים <code>main</code> התקדם בלעדיך, עם M1 ו-M2. עכשיו שני הקווים צריכים להפוך לאחד.</p>
+<p>השרטוט מראה את נקודת הפתיחה ואחריה ארבע תוצאות אפשריות. בכל אחת שאל שתי שאלות: כמה commits חדשים נוצרו, והאם F1 ו-F2 עצמם שרדו?</p>
 <pre>            F1──F2   feat
            /
   A──B──C──M1──M2    main
@@ -375,19 +422,23 @@ INFRA.lessons.push({
 
 4) Rebase then fast-forward:  git rebase main feat &amp;&amp; git switch main &amp;&amp; git merge --ff-only feat
   A──B──C──M1──M2──F1'──F2'    main   (F1', F2' are NEW commits, new hashes)</pre>
+<p>בדרך הראשונה לא נוצר כלום, כי Git רק מזיז מצביע. היא עובדת רק אם <code>main</code> עמד במקום. השנייה שומרת הכול ומוסיפה commit בשם M עם שני הורים. השלישית דוחסת את F1 ואת F2 ל-commit חדש אחד, S. הרביעית מעתיקה אותם מעל M2, ולעותקים F1' ו-F2' יש hashes חדשים. זכור את הגרשים הקטנים האלה, כי הם אלה שגרמו לצרה בסיפור שלנו.</p>
+<p>אף אחת מהארבע היא לא "הנכונה". כל אחת שומרת על משהו ומוותרת על משהו:</p>
 <table>
 <tr><th>אסטרטגיה</th><th>היסטוריה</th><th>מתאים ל</th><th>מחיר</th></tr>
 <tr><td>Merge commit</td><td>אמיתית, לא לינארית</td><td>branches ארוכי חיים, release branches, "מה בדיוק עלה יחד"</td><td>גרף רועש; bisect נכנס לתוך הפנים של פיצ'רים</td></tr>
 <tr><td>Squash</td><td>לינארית, commit אחד ל-PR</td><td>רוב צוותי המוצר; revert קל ל-PR שלם</td><td>מאבדים פירוט לכל commit; ה-branch המקורי נראה ל-Git "לא ממוזג"</td></tr>
 <tr><td>Rebase + FF</td><td>לינארית, כל commit נשמר</td><td>צוותים שמלטשים commits; היסטוריה בסגנון ה-kernel</td><td>דורש משמעת; משכתב hashes</td></tr>
 </table>
-<blockquote>💡 מהעולם האמיתי: הכפתורים "Squash and merge", "Rebase and merge" ו-"Create a merge commit" ב-GitHub הם בדיוק אפשרויות 3, 4 ו-2. רוב הצוותים בוחרים אחת בהגדרות ה-repo ומבטלים את השאר, כדי שההיסטוריה תישאר עקבית.</blockquote>`
+<blockquote>💡 מהעולם האמיתי: הכפתורים "Squash and merge", "Rebase and merge" ו-"Create a merge commit" ב-GitHub הם אפשרויות 3, 4 ו-2. רוב הצוותים בוחרים אחת בהגדרות ה-repo ומכבים את השאר, כדי שההיסטוריה תישאר עקבית.</blockquote>
+<p>אם הצוות שלך שומר כל commit, כדאי שיהיה אפשר לקרוא אותם. עבודה אמיתית כמעט אף פעם לא נראית ככה, ולכן הצעד הבא הוא לנקות.</p>`
       }
     },
     {
-      h: { en: "Interactive rebase: clean history before review", he: "Interactive rebase: היסטוריה נקייה לפני review" },
+      h: { en: "Tidy up before the guests arrive", he: "לסדר לפני שהאורחים מגיעים" },
       body: {
-        en: `<p><code>git rebase -i</code> lets you rewrite <em>your</em> unpushed (or private-branch) commits: reorder, squash, reword, split, drop.</p>
+        en: `<p>Your branch probably contains commits called "wip" and "Fix typo". They helped you while you worked, and they'll only disturb whoever reviews it. <code>git rebase -i</code> lets you rewrite <em>your own</em> commits, as long as they weren't pushed or live on a private branch. You can reorder them, join them, change a message, split one or drop it.</p>
+<p>Git opens a list of your commits, oldest first, and you edit it like a to-do list. Compare the list you receive with the list you save:</p>
 <pre>$ git rebase -i origin/main
 pick 1a2b3c4 Add retry client
 pick 5d6e7f8 wip
@@ -401,13 +452,17 @@ drop   5d6e7f8 wip
 reword 3d4e5f6 Add metrics for retries
 # Commands: p pick, r reword, e edit (stop to amend/split), s squash (meld + edit msg),
 #           f fixup (meld, keep first msg), d drop, x exec &lt;cmd&gt; (run tests after each)</pre>
-<p><strong>Autosquash</strong> makes this nearly automatic. When review asks for a change to an older commit:</p>
+<p>Four commits became two. The typo fix melted into the commit that introduced the typo, "wip" is gone, and the last commit gets a better message. A reviewer will now see two clear steps, and won't have to read about a typo that no longer exists.</p>
+<p>Often you know in advance where a fix belongs. In the review somebody asks for a change in an older commit, and <strong>autosquash</strong> does the sorting for you:</p>
 <pre>$ git commit --fixup=1a2b3c4          # creates "fixup! Add retry client"
 $ git rebase -i --autosquash origin/main   # fixups are pre-sorted under their targets
 $ git config --global rebase.autoSquash true
 $ git rebase -i --exec "make test" origin/main   # prove every commit builds</pre>
-<p>Useful extras: <code>rebase.updateRefs=true</code> (Git 2.38+) moves every branch in a <em>stack</em> of dependent PR branches during one rebase; <code>git rebase --onto main old-base feat</code> transplants a branch that was cut from the wrong base.</p>`,
-        he: `<p><code>git rebase -i</code> מאפשר לשכתב commits <em>שלך</em> שעוד לא עשית להם push (או שהם על branch פרטי): לשנות סדר, לאחד, לשנות הודעה, לפצל, למחוק.</p>
+<p>The first command creates a commit marked as a fix for <code>1a2b3c4</code>, and the second one places it right under its target. The config line makes that the default. The last command runs your tests after every commit, to prove that each of them builds by itself.</p>
+<p>Two extras are worth knowing. If you work with a <em>stack</em>, several branches that depend on one another, <code>rebase.updateRefs=true</code> (Git 2.38+) moves all of them in one rebase. And if you cut a branch from the wrong place, <code>git rebase --onto main old-base feat</code> transplants it to the right one.</p>
+<p>All of this creates new commits instead of the old ones. When the old ones are only yours, nobody is hurt. And when they aren't?</p>`,
+        he: `<p>ב-branch שלך יש כנראה commits בשם "wip" ו-"Fix typo". הם עזרו לך בזמן העבודה, ולמי שעושה review הם רק יפריעו. <code>git rebase -i</code> מאפשר לשכתב commits <em>שלך</em>, כל עוד לא עשית להם push או שהם על branch פרטי. אפשר לשנות את הסדר, לאחד, לשנות הודעה, לפצל או למחוק.</p>
+<p>Git פותח רשימה של ה-commits שלך, מהישן לחדש, ואתה עורך אותה כמו רשימת משימות. השווה בין הרשימה שקיבלת לרשימה ששמרת:</p>
 <pre>$ git rebase -i origin/main
 pick 1a2b3c4 Add retry client
 pick 5d6e7f8 wip
@@ -421,19 +476,23 @@ drop   5d6e7f8 wip
 reword 3d4e5f6 Add metrics for retries
 # Commands: p pick, r reword, e edit (stop to amend/split), s squash (meld + edit msg),
 #           f fixup (meld, keep first msg), d drop, x exec &lt;cmd&gt; (run tests after each)</pre>
-<p><strong>Autosquash</strong> הופך את זה לכמעט אוטומטי. כשב-review מבקשים שינוי ב-commit ישן יותר:</p>
+<p>ארבעה commits הפכו לשניים. התיקון של שגיאת ההקלדה נבלע ב-commit שהכניס אותה, "wip" נעלם, וה-commit האחרון יקבל הודעה טובה יותר. מי שעושה review יראה עכשיו שני צעדים ברורים, ולא יצטרך לקרוא על שגיאת הקלדה שכבר לא קיימת.</p>
+<p>הרבה פעמים אתה יודע מראש לאן תיקון שייך. ב-review מבקשים שינוי ב-commit ישן יותר, ו-<strong>autosquash</strong> עושה את המיון בשבילך:</p>
 <pre>$ git commit --fixup=1a2b3c4          # creates "fixup! Add retry client"
 $ git rebase -i --autosquash origin/main   # fixups are pre-sorted under their targets
 $ git config --global rebase.autoSquash true
 $ git rebase -i --exec "make test" origin/main   # prove every commit builds</pre>
-<p>תוספות שימושיות: <code>rebase.updateRefs=true</code> (מ-Git 2.38) מזיז כל branch ב-<em>stack</em> של PR-ים תלויים במהלך rebase אחד; <code>git rebase --onto main old-base feat</code> משתיל branch שנחתך מה-base הלא נכון.</p>`
+<p>הפקודה הראשונה יוצרת commit שמסומן כתיקון של <code>1a2b3c4</code>, והשנייה ממקמת אותו בדיוק מתחת ליעד שלו. שורת ה-config הופכת את זה לברירת המחדל. הפקודה האחרונה מריצה את הטסטים אחרי כל commit, כדי להוכיח שכל אחד מהם עובר build בפני עצמו.</p>
+<p>שתי תוספות ששווה להכיר. אם אתה עובד עם <em>stack</em>, כמה branches שתלויים זה בזה, ההגדרה <code>rebase.updateRefs=true</code> (מ-Git 2.38) מזיזה את כולם ב-rebase אחד. ואם חתכת branch מהמקום הלא נכון, <code>git rebase --onto main old-base feat</code> משתיל אותו במקום הנכון.</p>
+<p>כל זה יוצר commits חדשים במקום הישנים. כשהישנים הם רק שלך, אף אחד לא נפגע. וכשהם לא?</p>`
       }
     },
     {
-      h: { en: "When NOT to rebase, and --force-with-lease", he: "מתי לא לעשות rebase, ו---force-with-lease" },
+      h: { en: "The line you don't cross", he: "הקו שלא חוצים" },
       body: {
-        en: `<p><strong>The golden rule:</strong> don't rewrite commits that someone else may have based work on — <code>main</code>, <code>release/*</code>, or a feature branch two people push to. Rebase creates new hashes; their clones still hold the old ones, so their next pull duplicates commits or resurrects removed ones.</p>
-<p>Rebasing your <em>own</em> PR branch after pushing is normal, but the push must be forced. Use the lease:</p>
+        en: `<p><strong>The golden rule:</strong> don't rewrite commits that somebody else may have built on. That means <code>main</code>, <code>release/*</code>, and any feature branch that two people push to.</p>
+<p>Our story broke exactly this rule. Rebase created commits with new hashes, and the other clone still held the old ones. From Git's point of view these were different commits, so the next pull brought both sets together. The same thing can bring back to life commits that were removed on purpose.</p>
+<p>Rebasing <em>your own</em> PR branch after you pushed it is normal and healthy. The server will refuse an ordinary push, because the history no longer continues the old one, so you have to force it. Do it with a lease:</p>
 <pre>$ git push --force-with-lease --force-if-includes
 # --force-with-lease: refuse if origin/feat is no longer what MY last fetch saw
 #   (i.e. a teammate pushed meanwhile)
@@ -442,10 +501,13 @@ $ git rebase -i --exec "make test" origin/main   # prove every commit builds</pr
 
  ! [rejected]        feat -&gt; feat (stale info)
 error: failed to push some refs to 'github.com:acme/payments.git'</pre>
-<p>Plain <code>git push --force</code> overwrites whatever is on the server, silently deleting anyone else's commits there. Alias it away: <code>git config --global alias.pushf "push --force-with-lease --force-if-includes"</code>.</p>
-<blockquote>⚠️ Production tip: protect <code>main</code> and <code>release/*</code> with branch protection or rulesets: block force pushes and deletions, require PRs and status checks. Then a mistaken force-push to main is impossible rather than merely discouraged.</blockquote>`,
-        he: `<p><strong>כלל הזהב:</strong> לא משכתבים commits שמישהו אחר אולי בנה עליהם עבודה — <code>main</code>, <code>release/*</code>, או feature branch ששני אנשים עושים אליו push. rebase מייצר hashes חדשים; ב-clones שלהם עדיין יש את הישנים, אז ה-pull הבא שלהם משכפל commits או מחזיר לחיים כאלה שהוסרו.</p>
-<p>rebase ל-branch של ה-PR <em>שלך</em> אחרי push זה נורמלי, אבל ה-push חייב להיות force. תשתמש ב-lease:</p>
+<p>The lease says: "overwrite the branch only if it still looks the way I last saw it". If a teammate pushed in the meantime, you get the rejection shown at the end instead of erasing their work. <code>--force-if-includes</code> closes one more hole, the case where your IDE ran a fetch in the background and you never really saw their commits.</p>
+<p>Plain <code>git push --force</code> checks nothing. It overwrites whatever is on the server and deletes other people's commits without a word. The best way to avoid it is a shorter name for the safe version: <code>git config --global alias.pushf "push --force-with-lease --force-if-includes"</code>.</p>
+<blockquote>⚠️ Production tip: protect <code>main</code> and <code>release/*</code> with branch protection or rulesets. Block force pushes and deletions, and require PRs and status checks. A mistaken force-push to main then becomes impossible, not only discouraged.</blockquote>
+<p>Even when everyone follows the rule, two people will sometimes change the same line. Let's see what to do when that happens.</p>`,
+        he: `<p><strong>כלל הזהב:</strong> לא משכתבים commits שמישהו אחר אולי בנה עליהם. כלומר <code>main</code>, <code>release/*</code>, וכל feature branch ששני אנשים עושים אליו push.</p>
+<p>הסיפור שלנו שבר בדיוק את הכלל הזה. ה-rebase יצר commits עם hashes חדשים, וב-clone השני עדיין היו הישנים. מבחינת Git אלה היו commits שונים, ולכן ה-pull הבא חיבר את שתי הקבוצות. באותה דרך יכולים לחזור לחיים commits שהוסרו בכוונה.</p>
+<p>לעשות rebase ל-branch של ה-PR <em>שלך</em> אחרי push זה נורמלי ובריא. השרת יסרב ל-push רגיל, כי ההיסטוריה כבר לא ממשיכה את הישנה, ולכן חייבים force. עשה אותו עם lease:</p>
 <pre>$ git push --force-with-lease --force-if-includes
 # --force-with-lease: refuse if origin/feat is no longer what MY last fetch saw
 #   (i.e. a teammate pushed meanwhile)
@@ -454,14 +516,17 @@ error: failed to push some refs to 'github.com:acme/payments.git'</pre>
 
  ! [rejected]        feat -&gt; feat (stale info)
 error: failed to push some refs to 'github.com:acme/payments.git'</pre>
-<p><code>git push --force</code> רגיל דורס את מה שיש בשרת ומוחק בשקט commits של כל אחד אחר שיש שם. תחליף אותו ב-alias: <code>git config --global alias.pushf "push --force-with-lease --force-if-includes"</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תגן על <code>main</code> ועל <code>release/*</code> עם branch protection או rulesets: לחסום force push ומחיקה, לדרוש PR-ים ו-status checks. ככה force-push בטעות ל-main הוא בלתי אפשרי, ולא רק "לא מומלץ".</blockquote>`
+<p>ה-lease אומר: "דרוס את ה-branch רק אם הוא עדיין נראה כמו שראיתי אותו לאחרונה". אם מישהו מהצוות עשה push בינתיים, תקבל את הסירוב שמופיע בסוף במקום למחוק לו את העבודה. <code>--force-if-includes</code> סוגר עוד פרצה, המקרה שבו ה-IDE שלך הריץ fetch ברקע ואתה בעצם אף פעם לא ראית את ה-commits האלה.</p>
+<p><code>git push --force</code> רגיל לא בודק כלום. הוא דורס את מה שיש בשרת ומוחק commits של אחרים בלי להגיד מילה. הדרך הטובה ביותר להימנע ממנו היא שם קצר יותר לגרסה הבטוחה: <code>git config --global alias.pushf "push --force-with-lease --force-if-includes"</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגן על <code>main</code> ועל <code>release/*</code> עם branch protection או rulesets. חסום force push ומחיקה, ודרוש PRs ו-status checks. ככה force-push בטעות ל-main נהיה בלתי אפשרי, ולא רק "לא מומלץ".</blockquote>
+<p>גם כשכולם שומרים על הכלל, לפעמים שני אנשים ישנו את אותה שורה. בוא נראה מה עושים כשזה קורה.</p>`
       }
     },
     {
-      h: { en: "Resolving conflicts step by step", he: "לפתור conflicts צעד אחרי צעד" },
+      h: { en: "Solving a conflict without panic", he: "לפתור conflict בלי להיבהל" },
       body: {
-        en: `<p>A conflict means both sides changed the same lines (or one edited a file the other deleted) relative to the <strong>merge base</strong>. Turn on <code>zdiff3</code> so you also see the base — half of all conflicts become obvious once you see what the original was.</p>
+        en: `<p>A conflict isn't an error. It means that both sides changed the same lines (or one edited a file that the other deleted) since the point where they separated, called the <strong>merge base</strong>. Git can't know which intention wins, so it asks you.</p>
+<p>By default it shows you only the two results. That's a pity, because the useful question is "what did each side <em>change</em>?", and to answer it you must see the original. Turn on <code>zdiff3</code> and Git shows the base as well:</p>
 <pre>$ git config --global merge.conflictStyle zdiff3
 $ git merge feat
 CONFLICT (content): Merge conflict in src/client.py
@@ -480,15 +545,16 @@ TIMEOUT_S = 10
 RETRIES = 5
 &gt;&gt;&gt;&gt;&gt;&gt;&gt; feat
 # base had 10/3; main changed timeout, feat changed retries -&gt; keep BOTH: 5 and 5</pre>
-<ol>
-<li>Edit to the correct result, delete all markers. <code>git diff --check</code> catches leftover markers.</li>
-<li><code>git add src/client.py</code> marks it resolved.</li>
-<li>Run tests, then <code>git merge --continue</code> / <code>git rebase --continue</code>. Bail out anytime with <code>--abort</code>.</li>
-<li>Whole-file picks: <code>git checkout --ours file</code> / <code>--theirs file</code>. <strong>During a rebase they are swapped</strong>: "ours" is the branch you are rebasing <em>onto</em> (main), "theirs" is your commit being replayed.</li>
-<li><code>git mergetool</code> opens a 3-way tool (vimdiff, meld, VS Code via <code>merge.tool=vscode</code>).</li>
-</ol>
-<p><strong>rerere</strong> ("reuse recorded resolution"): with <code>rerere.enabled=true</code>, Git records how you resolved each conflict hunk and re-applies it automatically next time the same conflict appears — a lifesaver when you rebase a long branch repeatedly.</p>`,
-        he: `<p>conflict אומר ששני הצדדים שינו את אותן שורות (או שצד אחד ערך קובץ שהשני מחק) ביחס ל-<strong>merge base</strong>. תדליק <code>zdiff3</code> כדי לראות גם את ה-base — חצי מה-conflicts נהיים ברורים ברגע שאתה רואה מה היה במקור.</p>
+<p>Read it from the middle. The original had a timeout of 10 and 3 retries. Our side changed only the timeout, and the other side changed only the retries. So nobody disagrees at all, and the right answer is to keep both changes: 5 and 5. Without the base, you would have had to guess.</p>
+<p>From here the way is always the same:</p>
+<ol><li>Edit the file to the correct result and delete all the markers. <code>git diff --check</code> finds markers you forgot.</li>
+<li>Run <code>git add src/client.py</code> to mark it as resolved.</li>
+<li>Run the tests, and then <code>git merge --continue</code> or <code>git rebase --continue</code>. You can get out at any moment with <code>--abort</code>.</li></ol>
+<p>Sometimes you want one side of a whole file. <code>git checkout --ours file</code> and <code>--theirs file</code> do that, but watch out: <strong>during a rebase they are swapped</strong>. "Ours" is the branch you are rebasing <em>onto</em> (main), and "theirs" is your own commit that is being replayed. If you prefer a visual tool, <code>git mergetool</code> opens one with three panes, such as vimdiff, meld or VS Code (with <code>merge.tool=vscode</code>).</p>
+<p>And if you rebase a long branch again and again, you may meet the same conflict every time. Turn on <strong>rerere</strong> ("reuse recorded resolution") with <code>rerere.enabled=true</code>. Git remembers how you solved each conflict, and applies the same solution when it returns.</p>
+<p>The best conflict, of course, is the one that never happens. For that we need smaller changes.</p>`,
+        he: `<p>conflict הוא לא תקלה. הוא אומר ששני הצדדים שינו את אותן שורות (או שאחד ערך קובץ שהשני מחק) מאז הנקודה שבה הם נפרדו, שנקראת <strong>merge base</strong>. Git לא יכול לדעת איזו כוונה מנצחת, ולכן הוא שואל אותך.</p>
+<p>כברירת מחדל הוא מראה לך רק את שתי התוצאות. חבל, כי השאלה המועילה היא "מה כל צד <em>שינה</em>?", וכדי לענות עליה חייבים לראות את המקור. הדלק את <code>zdiff3</code>, ו-Git יראה גם את ה-base:</p>
 <pre>$ git config --global merge.conflictStyle zdiff3
 $ git merge feat
 CONFLICT (content): Merge conflict in src/client.py
@@ -507,51 +573,57 @@ TIMEOUT_S = 10
 RETRIES = 5
 &gt;&gt;&gt;&gt;&gt;&gt;&gt; feat
 # base had 10/3; main changed timeout, feat changed retries -&gt; keep BOTH: 5 and 5</pre>
-<ol>
-<li>לערוך לתוצאה הנכונה ולמחוק את כל הסימונים. <code>git diff --check</code> תופס סימונים שנשארו.</li>
-<li><code>git add src/client.py</code> מסמן שזה נפתר.</li>
-<li>להריץ טסטים, ואז <code>git merge --continue</code> / <code>git rebase --continue</code>. אפשר לברוח בכל רגע עם <code>--abort</code>.</li>
-<li>לבחור קובץ שלם: <code>git checkout --ours file</code> / <code>--theirs file</code>. <strong>ב-rebase הם מתהפכים</strong>: "ours" זה ה-branch שאתה עושה עליו rebase (main), ו-"theirs" זה ה-commit שלך שמשוחזר.</li>
-<li><code>git mergetool</code> פותח כלי 3-way (vimdiff, meld, VS Code עם <code>merge.tool=vscode</code>).</li>
-</ol>
-<p><strong>rerere</strong> ("reuse recorded resolution"): עם <code>rerere.enabled=true</code>, Git מתעד איך פתרת כל hunk של conflict ומחיל את זה אוטומטית בפעם הבאה שאותו conflict מופיע — מציל חיים כשאתה עושה rebase שוב ושוב ל-branch ארוך.</p>`
+<p>קרא את זה מהאמצע. במקור היו timeout של 10 ו-3 ניסיונות. הצד שלנו שינה רק את ה-timeout, והצד השני שינה רק את מספר הניסיונות. כלומר אין כאן שום ויכוח, והתשובה הנכונה היא לשמור את שני השינויים: 5 ו-5. בלי ה-base היית צריך לנחש.</p>
+<p>מכאן הדרך היא תמיד אותה דרך:</p>
+<ol><li>ערוך את הקובץ לתוצאה הנכונה ומחק את כל הסימונים. <code>git diff --check</code> מוצא סימונים ששכחת.</li>
+<li>הרץ <code>git add src/client.py</code> כדי לסמן שזה נפתר.</li>
+<li>הרץ את הטסטים, ואז <code>git merge --continue</code> או <code>git rebase --continue</code>. אפשר לצאת בכל רגע עם <code>--abort</code>.</li></ol>
+<p>לפעמים רוצים צד אחד של קובץ שלם. <code>git checkout --ours file</code> ו-<code>--theirs file</code> עושים את זה, אבל היזהר: <strong>ב-rebase הם מתהפכים</strong>. "ours" הוא ה-branch שעליו אתה עושה rebase (כלומר main), ו-"theirs" הוא ה-commit שלך שמוחל מחדש. אם נוח לך יותר עם כלי ויזואלי, <code>git mergetool</code> פותח אחד עם שלושה חלונות, כמו vimdiff, meld או VS Code (עם <code>merge.tool=vscode</code>).</p>
+<p>ואם אתה עושה rebase שוב ושוב ל-branch ארוך, אולי תפגוש את אותו conflict בכל פעם. הדלק את <strong>rerere</strong> (קיצור של "reuse recorded resolution") עם <code>rerere.enabled=true</code>. Git זוכר איך פתרת כל conflict, ומחיל את אותו פתרון כשהוא חוזר.</p>
+<p>ה-conflict הטוב ביותר הוא כמובן זה שלא קורה. בשביל זה צריך שינויים קטנים יותר.</p>`
       }
     },
     {
-      h: { en: "Commit messages, small PRs and pull config", he: "הודעות commit, PR-ים קטנים והגדרות pull" },
+      h: { en: "Small changes, clear messages, calm pulls", he: "שינויים קטנים, הודעות ברורות, pull רגוע" },
       body: {
-        en: `<pre>Add jittered retry to payment client          &lt;- subject: imperative, ~50 chars, no period
+        en: `<p>A year from now somebody will run <code>git log</code> on a strange line and find your commit. What will it tell them? Here is a message that helps:</p>
+<pre>Add jittered retry to payment client          &lt;- subject: imperative, ~50 chars, no period
 
 Card-network timeouts spiked to 2% during peak; a fixed 1s retry caused
 synchronized retry storms. Use full jitter (0..base*2^n, cap 8s), max 3
 attempts, and only for idempotent calls (keyed by Idempotency-Key).
                                                &lt;- body wrapped at 72: WHY, not what
 Refs: PAY-1423</pre>
-<ul>
-<li>The subject completes "If applied, this commit will…". The diff shows <em>what</em>; the message must say <em>why</em> and what you rejected.</li>
-<li><strong>Keep PRs small</strong>: review quality drops sharply past ~400 changed lines (the classic Cisco/SmartBear study found 200-400 LOC per review session optimal). Split refactor from behavior change, ship behind a feature flag, or stack PRs.</li>
-<li>One logical change per commit, and each commit should build — that is what makes <code>git bisect</code> and <code>git revert</code> work later.</li>
-</ul>
+<p>The subject completes the sentence "If applied, this commit will…". The body doesn't describe the code, because the diff already shows <em>what</em> changed. It explains <em>why</em>: what happened in production, what the decision was, and which simpler solution didn't work.</p>
+<p><strong>Keep PRs small</strong> for the same reason, to help the person who reads. The quality of a review drops sharply after ~400 changed lines, and the classic Cisco/SmartBear study found that 200-400 lines per review session is optimal. Separate a refactor from a change in behaviour, release behind a feature flag, or stack several PRs.</p>
+<p>Inside the PR, make one logical change per commit, and make sure that each commit builds. It looks like an extra effort today, but it's what makes <code>git bisect</code> and <code>git revert</code> work on the day you need them.</p>
+<p>Finally, a few settings that make daily work quieter. Read the comments, because the first and the third are alternatives and you should choose one:</p>
 <pre>$ git config --global pull.rebase true        # pull = fetch + rebase, no "Merge branch 'main' of ..." noise
 $ git config --global rebase.autoStash true   # stash dirty tree around the rebase
 $ git config --global pull.ff only            # alternative: refuse anything but fast-forward
-$ git config --global push.autoSetupRemote true</pre>`,
-        he: `<pre>Add jittered retry to payment client          &lt;- subject: imperative, ~50 chars, no period
+$ git config --global push.autoSetupRemote true</pre>
+<p>With <code>pull.rebase true</code>, your local commits are placed on top of what arrived, without a merge commit for every pull. With <code>pull.ff only</code>, Git stops and lets you decide. The last line saves you from typing the upstream on the first push of each new branch.</p>
+<p>Now go back to the two people from the beginning. The answer isn't "never use rebase". It's a short agreement: each of us rebases only what is ours, we merge what is shared, and every forced push goes with a lease. Teams that agree on these three sentences rarely see a commit twice.</p>
+<p>If the duplicated commits have already happened to you, continue to <a href="#/lesson/git-undo-rescue">undo and rescue</a>. For what makes a PR easy to review, continue to <a href="#/lesson/pr-code-review-quality">code review quality</a>.</p>`,
+        he: `<p>בעוד שנה מישהו יריץ <code>git log</code> על שורה מוזרה וימצא את ה-commit שלך. מה הוא יספר לו? הנה הודעה שעוזרת:</p>
+<pre>Add jittered retry to payment client          &lt;- subject: imperative, ~50 chars, no period
 
 Card-network timeouts spiked to 2% during peak; a fixed 1s retry caused
 synchronized retry storms. Use full jitter (0..base*2^n, cap 8s), max 3
 attempts, and only for idempotent calls (keyed by Idempotency-Key).
                                                &lt;- body wrapped at 72: WHY, not what
 Refs: PAY-1423</pre>
-<ul>
-<li>ה-subject משלים את המשפט "If applied, this commit will…". ה-diff מראה <em>מה</em>; ההודעה צריכה להגיד <em>למה</em> ומה פסלת.</li>
-<li><strong>תשמור על PR-ים קטנים</strong>: איכות ה-review צונחת מעבר לבערך 400 שורות ששונו (המחקר הקלאסי של Cisco/SmartBear מצא ש-200-400 שורות לסשן review זה האופטימום). תפריד refactor משינוי התנהגות, תעלה מאחורי feature flag, או תעשה stack של PR-ים.</li>
-<li>שינוי לוגי אחד לכל commit, וכל commit צריך לעבור build — זה מה שגורם ל-<code>git bisect</code> ול-<code>git revert</code> לעבוד אחר כך.</li>
-</ul>
+<p>ה-subject משלים את המשפט "If applied, this commit will…". ה-body לא מתאר את הקוד, כי ה-diff כבר מראה <em>מה</em> השתנה. הוא מסביר <em>למה</em>: מה קרה בפרודקשן, מה הוחלט, ואיזה פתרון פשוט יותר לא עבד.</p>
+<p><strong>שמור על PRs קטנים</strong> מאותה סיבה, כדי לעזור למי שקורא. איכות ה-review צונחת אחרי ~400 שורות ששונו, והמחקר הקלאסי של Cisco/SmartBear מצא ש-200-400 שורות לסשן review הן האופטימום. הפרד בין refactor לשינוי התנהגות, שחרר מאחורי feature flag, או בנה stack של כמה PRs.</p>
+<p>בתוך ה-PR עשה שינוי לוגי אחד לכל commit, וודא שכל commit עובר build. היום זה נראה כמו מאמץ מיותר, אבל זה מה שגורם ל-<code>git bisect</code> ול-<code>git revert</code> לעבוד ביום שתצטרך אותם.</p>
+<p>ולסיום, כמה הגדרות שהופכות את היומיום לשקט יותר. קרא את ההערות, כי הראשונה והשלישית הן חלופות וצריך לבחור אחת מהן:</p>
 <pre>$ git config --global pull.rebase true        # pull = fetch + rebase, no "Merge branch 'main' of ..." noise
 $ git config --global rebase.autoStash true   # stash dirty tree around the rebase
 $ git config --global pull.ff only            # alternative: refuse anything but fast-forward
-$ git config --global push.autoSetupRemote true</pre>`
+$ git config --global push.autoSetupRemote true</pre>
+<p>עם <code>pull.rebase true</code>, ה-commits המקומיים שלך מונחים מעל מה שהגיע, בלי merge commit על כל pull. עם <code>pull.ff only</code>, Git נעצר ונותן לך להחליט. השורה האחרונה חוסכת לך להקליד את ה-upstream ב-push הראשון של כל branch חדש.</p>
+<p>עכשיו חזור לשני האנשים מההתחלה. התשובה היא לא "אף פעם לא rebase". היא הסכם קצר: כל אחד עושה rebase רק למה ששלו, למה שמשותף עושים merge, וכל force-push הולך עם lease. צוותים שמסכימים על שלושת המשפטים האלה כמעט לא רואים commit פעמיים.</p>
+<p>אם ה-commits הכפולים כבר קרו לך, המשך אל <a href="#/lesson/git-undo-rescue">undo והצלה</a>. כדי להבין מה הופך PR לקל ל-review, המשך אל <a href="#/lesson/pr-code-review-quality">איכות של code review</a>.</p>`
       }
     }
   ],
@@ -625,11 +697,17 @@ INFRA.lessons.push({
   order: 3,
   icon: "🛟",
   level: 2,
-  minutes: 16,
+  minutes: 21,
   title: { en: "Undo & rescue: reset, revert, reflog and leaked secrets", he: "Undo והצלה: reset, revert, reflog ו-secrets שדלפו" },
   tldr: {
     en: "Almost nothing committed is ever lost: the reflog remembers every place HEAD and your branches have been for ~90 days. Rewrite private history with reset/amend, undo shared history with revert — and a pushed secret is compromised the moment it lands, so rotate first, scrub second.",
     he: "כמעט שום דבר שעשית לו commit לא הולך לאיבוד: ה-reflog זוכר כל מקום שבו HEAD וה-branches שלך היו, בערך 90 יום. היסטוריה פרטית משכתבים עם reset/amend, היסטוריה משותפת מבטלים עם revert — ו-secret שעשית לו push נחשב דלוף ברגע שהוא נוחת, אז קודם מחליפים אותו ורק אחר כך מנקים."
+  },
+  intro: {
+    en: `<p>It's late in the day. You want to drop the last commit, type <code>git reset --hard HEAD~3</code> instead of <code>HEAD~1</code>, and press Enter. Three commits are gone from the log. Your first instinct is to type more commands, quickly, until it looks right again.</p>
+<p>Take your hands off the keyboard for a moment. Git kept those commits, and it even wrote down where you were a second ago. In this lesson we'll separate the three "undo" commands that everyone confuses, learn to read Git's diary, and see the one case where undoing isn't enough: a password that was already pushed. At the end you'll have a table that answers "what do I run now?" for the next bad evening.</p>`,
+    he: `<p>סוף היום. אתה רוצה לזרוק את ה-commit האחרון, מקליד <code>git reset --hard HEAD~3</code> במקום <code>HEAD~1</code>, ולוחץ Enter. שלושה commits נעלמו מהלוג. האינסטינקט הראשון הוא להקליד עוד פקודות, מהר, עד שזה ייראה שוב בסדר.</p>
+<p>הורד לרגע את הידיים מהמקלדת. Git שמר את ה-commits האלה, ואפילו רשם איפה היית לפני שנייה. בשיעור הזה נפריד בין שלוש פקודות ה"ביטול" שכולם מתבלבלים ביניהן, נלמד לקרוא את היומן של Git, ונראה את המקרה היחיד שבו ביטול לא מספיק: סיסמה שכבר עלתה ב-push. בסוף תהיה לך טבלה שעונה על "מה אני מריץ עכשיו?" לערב הרע הבא.</p>`
   },
   analogy: {
     en: "Git is a building with a security camera on every door. reset is moving the \"you are here\" sign — the rooms you left are still there. revert is putting up a new sign saying \"ignore the change in room 12\" — nothing is torn down, everyone sees the correction. The reflog is the camera footage: even after you moved the signs badly, you can rewind and see exactly where you were at 14:02.",
@@ -637,56 +715,58 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "restore vs reset vs revert", he: "restore מול reset מול revert" },
+      h: { en: "Three commands that all sound like \"undo\"", he: "שלוש פקודות שכולן נשמעות כמו \"בטל\"" },
       body: {
-        en: `<ul>
-<li><strong><code>git restore</code></strong> touches <em>files</em>, never history. <code>git restore app.py</code> = discard unstaged changes (copy from index). <code>git restore --staged app.py</code> = unstage (copy from HEAD into index). <code>git restore --source=HEAD~3 app.py</code> = bring back an old version.</li>
-<li><strong><code>git reset &lt;commit&gt;</code></strong> moves the current <em>branch pointer</em>, then optionally the index and working tree:</li>
-</ul>
+        en: `<p>The names restore, reset and revert are almost the same word. The easiest way to keep them apart is to ask what each one touches.</p>
+<p><strong><code>git restore</code></strong> touches <em>files</em>, and never history. <code>git restore app.py</code> throws away changes you haven't staged, by copying the file from the index. <code>git restore --staged app.py</code> takes the file out of the staging area. <code>git restore --source=HEAD~3 app.py</code> brings back an old version of it.</p>
+<p><strong><code>git reset &lt;commit&gt;</code></strong> moves the <em>pointer of the current branch</em>. The commits themselves stay where they were. What changes between its three modes is how much gets dragged along with the pointer:</p>
 <table>
 <tr><th>Mode</th><th>Branch ref</th><th>Index</th><th>Working tree</th><th>Typical use</th></tr>
 <tr><td><code>--soft</code></td><td>moved</td><td>kept</td><td>kept</td><td>Squash last N commits: <code>reset --soft HEAD~3 &amp;&amp; commit</code></td></tr>
 <tr><td><code>--mixed</code> (default)</td><td>moved</td><td>reset</td><td>kept</td><td>Un-commit and re-stage differently</td></tr>
 <tr><td><code>--hard</code></td><td>moved</td><td>reset</td><td><strong>reset</strong></td><td>Throw everything away — uncommitted work is gone for real</td></tr>
 </table>
-<ul>
-<li><strong><code>git revert &lt;commit&gt;</code></strong> creates a <em>new</em> commit that applies the inverse diff. History only grows — the only safe undo on <code>main</code> or anything already pushed and pulled by others.</li>
-</ul>
+<p>Go down the "Working tree" column and you'll see why only the last mode is dangerous. <code>--soft</code> and <code>--mixed</code> never touch your files. <code>--hard</code> overwrites them, and work that you never committed is really gone.</p>
+<p><strong><code>git revert &lt;commit&gt;</code></strong> doesn't move anything back. It creates a <em>new</em> commit with the opposite change, so history only grows. That's what makes it the only safe undo on <code>main</code>, or on anything that others have already pulled:</p>
 <pre>$ git revert 8e7d6c5
 [main 2c4e6a8] Revert "Enable new pricing engine"
  3 files changed, 4 insertions(+), 41 deletions(-)
 
 $ git revert -m 1 a1b2c3d     # undo a MERGE commit: -m 1 = keep parent 1 (main) as mainline
 </pre>
-<blockquote>⚠️ Production tip: after reverting a merge, Git considers those feature commits "already merged". Re-merging the fixed branch later brings in only the new commits — you must first <code>git revert</code> the revert commit, then merge the fixes.</blockquote>
-<p>Other daily undos: <code>git commit --amend</code> (fix the last commit's message or add a forgotten file — rewrites it, so only before pushing), <code>git stash push -u -m "wip"</code> / <code>git stash pop</code> (park dirty work, <code>-u</code> includes untracked), <code>git cherry-pick -x &lt;sha&gt;</code> (copy one commit to another branch, e.g. a hotfix to <code>release/2.3</code>; <code>-x</code> records "cherry picked from commit ...").</p>`,
-        he: `<ul>
-<li><strong><code>git restore</code></strong> נוגע ב-<em>קבצים</em>, אף פעם לא בהיסטוריה. <code>git restore app.py</code> = לזרוק שינויים שלא הוכנו (העתקה מה-index). <code>git restore --staged app.py</code> = להוציא מה-staging (העתקה מ-HEAD ל-index). <code>git restore --source=HEAD~3 app.py</code> = להחזיר גרסה ישנה.</li>
-<li><strong><code>git reset &lt;commit&gt;</code></strong> מזיז את <em>המצביע של ה-branch</em> הנוכחי, ואז אופציונלית את ה-index ואת ה-working tree:</li>
-</ul>
+<p>The second command is for merges. A merge commit has two parents, so Git needs to know which side is the main line. <code>-m 1</code> says "keep parent 1", which is usually <code>main</code>.</p>
+<blockquote>⚠️ Production tip: after you revert a merge, Git still considers those feature commits "already merged". If you fix the branch and merge it again, only the new commits come in, and half of the feature is missing. First <code>git revert</code> the revert commit, and then merge the fixes.</blockquote>
+<p>Three smaller commands complete the daily set. <code>git commit --amend</code> fixes the message of the last commit or adds a file you forgot. It rewrites the commit, so use it only before a push. <code>git stash push -u -m "wip"</code> puts unfinished work aside, including untracked files thanks to <code>-u</code>, and <code>git stash pop</code> brings it back. And <code>git cherry-pick -x &lt;sha&gt;</code> copies one commit to another branch, for example a hotfix to <code>release/2.3</code>, while <code>-x</code> records in the message where it came from ("cherry picked from commit ...").</p>
+<p>So reset only moved a pointer, and our three commits still exist somewhere. How do we find them?</p>`,
+        he: `<p>השמות restore, reset ו-revert הם כמעט אותה מילה. הדרך הקלה להבדיל ביניהן היא לשאול במה כל אחת נוגעת.</p>
+<p><strong><code>git restore</code></strong> נוגעת ב<em>קבצים</em>, ואף פעם לא בהיסטוריה. <code>git restore app.py</code> זורקת שינויים שלא הכנסת ל-staging, על ידי העתקה של הקובץ מה-index. <code>git restore --staged app.py</code> מוציאה את הקובץ מה-staging. <code>git restore --source=HEAD~3 app.py</code> מחזירה גרסה ישנה שלו.</p>
+<p><strong><code>git reset &lt;commit&gt;</code></strong> מזיזה את <em>המצביע של ה-branch הנוכחי</em>. ה-commits עצמם נשארים במקומם. מה שמשתנה בין שלושת המצבים שלה הוא כמה דברים נגררים יחד עם המצביע:</p>
 <table>
 <tr><th>Mode</th><th>Branch ref</th><th>Index</th><th>Working tree</th><th>שימוש טיפוסי</th></tr>
 <tr><td><code>--soft</code></td><td>זז</td><td>נשמר</td><td>נשמר</td><td>לאחד את N ה-commits האחרונים: <code>reset --soft HEAD~3 &amp;&amp; commit</code></td></tr>
 <tr><td><code>--mixed</code> (ברירת מחדל)</td><td>זז</td><td>מתאפס</td><td>נשמר</td><td>לבטל commit ולהכין מחדש בצורה אחרת</td></tr>
 <tr><td><code>--hard</code></td><td>זז</td><td>מתאפס</td><td><strong>מתאפס</strong></td><td>לזרוק הכל — עבודה שלא עשית לה commit נעלמת באמת</td></tr>
 </table>
-<ul>
-<li><strong><code>git revert &lt;commit&gt;</code></strong> יוצר commit <em>חדש</em> שמחיל את ה-diff ההפוך. ההיסטוריה רק גדלה — זה ה-undo הבטוח היחיד על <code>main</code> או על כל דבר שכבר עשית לו push ואחרים משכו.</li>
-</ul>
+<p>עבור על העמודה Working tree מלמעלה למטה ותראה למה רק המצב האחרון מסוכן. <code>--soft</code> ו-<code>--mixed</code> אף פעם לא נוגעים בקבצים שלך. <code>--hard</code> דורס אותם, ועבודה שלא עשית לה commit באמת אבודה.</p>
+<p><strong><code>git revert &lt;commit&gt;</code></strong> לא מזיזה שום דבר אחורה. היא יוצרת commit <em>חדש</em> עם השינוי ההפוך, ולכן ההיסטוריה רק גדלה. זה מה שהופך אותה לביטול הבטוח היחיד על <code>main</code>, או על כל דבר שאחרים כבר משכו:</p>
 <pre>$ git revert 8e7d6c5
 [main 2c4e6a8] Revert "Enable new pricing engine"
  3 files changed, 4 insertions(+), 41 deletions(-)
 
 $ git revert -m 1 a1b2c3d     # undo a MERGE commit: -m 1 = keep parent 1 (main) as mainline
 </pre>
-<blockquote>⚠️ טיפ לפרודקשן: אחרי revert ל-merge, Git מחשיב את ה-commits של הפיצ'ר כ"כבר ממוזגים". merge מחדש של ה-branch המתוקן יכניס רק את ה-commits החדשים — קודם צריך לעשות <code>git revert</code> ל-commit של ה-revert, ורק אז merge לתיקונים.</blockquote>
-<p>עוד undos יומיומיים: <code>git commit --amend</code> (לתקן את ההודעה של ה-commit האחרון או להוסיף קובץ ששכחת — זה משכתב אותו, אז רק לפני push), <code>git stash push -u -m "wip"</code> / <code>git stash pop</code> (להחנות עבודה מלוכלכת, <code>-u</code> כולל קבצים שלא במעקב), <code>git cherry-pick -x &lt;sha&gt;</code> (להעתיק commit אחד ל-branch אחר, למשל hotfix ל-<code>release/2.3</code>; <code>-x</code> רושם "cherry picked from commit ...").</p>`
+<p>הפקודה השנייה מיועדת ל-merges. ל-merge commit יש שני הורים, ולכן Git צריך לדעת איזה צד הוא הקו הראשי. <code>-m 1</code> אומר "שמור את הורה 1", שהוא בדרך כלל <code>main</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אחרי revert ל-merge, Git עדיין מחשיב את ה-commits של הפיצ'ר כ"כבר ממוזגים". אם תתקן את ה-branch ותעשה לו merge שוב, ייכנסו רק ה-commits החדשים, וחצי מהפיצ'ר יהיה חסר. קודם עשה <code>git revert</code> ל-commit של ה-revert, ורק אז merge לתיקונים.</blockquote>
+<p>שלוש פקודות קטנות יותר משלימות את הסט היומי. <code>git commit --amend</code> מתקנת את ההודעה של ה-commit האחרון או מוסיפה קובץ ששכחת. היא משכתבת את ה-commit, ולכן משתמשים בה רק לפני push. <code>git stash push -u -m "wip"</code> שמה בצד עבודה לא גמורה, כולל קבצים שלא במעקב בזכות <code>-u</code>, ו-<code>git stash pop</code> מחזירה אותה. ו-<code>git cherry-pick -x &lt;sha&gt;</code> מעתיקה commit אחד ל-branch אחר, למשל hotfix אל <code>release/2.3</code>, כש-<code>-x</code> רושם בהודעה מאיפה הוא הגיע ("cherry picked from commit ...").</p>
+<p>אז reset רק הזיזה מצביע, ושלושת ה-commits שלנו עדיין קיימים איפשהו. איך מוצאים אותם?</p>`
       }
     },
     {
-      h: { en: "The reflog: your undo history for refs", he: "ה-reflog: היסטוריית ה-undo של ה-refs" },
+      h: { en: "Git keeps a diary", he: "Git מנהל יומן" },
       body: {
-        en: `<p>Every time HEAD or a branch moves (commit, reset, rebase, checkout, merge, pull, amend), Git appends a line to <code>.git/logs/HEAD</code> and <code>.git/logs/refs/heads/&lt;branch&gt;</code>. Objects are not deleted when they become unreachable — <code>git gc</code> prunes them only after the reflog entries expire: <strong>90 days</strong> for reachable entries (<code>gc.reflogExpire</code>) and <strong>30 days</strong> for unreachable ones (<code>gc.reflogExpireUnreachable</code>).</p>
+        en: `<p>Every time HEAD or a branch moves, whether by commit, reset, rebase, checkout, merge, pull or amend, Git adds a line to a diary called the <strong>reflog</strong>. It lives in <code>.git/logs/HEAD</code> and in <code>.git/logs/refs/heads/&lt;branch&gt;</code>.</p>
+<p>Commits that nothing points at aren't deleted right away either. <code>git gc</code> cleans them only after their lines in the diary expire: <strong>90 days</strong> for reachable entries (<code>gc.reflogExpire</code>) and <strong>30 days</strong> for unreachable ones (<code>gc.reflogExpireUnreachable</code>). So you have weeks, not minutes.</p>
+<p>Here is our bad evening, with its solution. Look for the line that describes the place where you were just <em>before</em> the reset:</p>
 <pre># Oops: reset --hard to the wrong commit, 3 commits "gone"
 $ git reset --hard HEAD~3
 HEAD is now at 4b8e2d1 Bump deps
@@ -702,9 +782,14 @@ HEAD is now at 9f8e7d6 Add retry metrics
 # A rebase went wrong? ORIG_HEAD holds where you were before it
 $ git reset --hard ORIG_HEAD
 $ git reflog show feat@{2.hours.ago}   # time-based lookup works too</pre>
-<p><strong>Deleted a branch?</strong> Git told you the id: <code>Deleted branch feat/retry (was 9f8e7d6).</code> → <code>git branch feat/retry 9f8e7d6</code>. Lost the output? <code>git reflog</code> shows "checkout: moving from feat/retry to main" with the commit. For commits never in any reflog (a dropped stash, an object received but never checked out): <code>git fsck --lost-found --no-reflogs</code> lists dangling commits.</p>
-<blockquote>⚠️ Production tip: the reflog is <strong>local and never pushed</strong>. If a commit only ever existed on a laptop that was wiped, it is gone. On the server side, hosts keep their own push logs (GitHub "Activity" view and API show force-push before/after SHAs; GitLab audit events) — use those when a shared branch was overwritten.</blockquote>`,
-        he: `<p>בכל פעם ש-HEAD או branch זזים (commit, reset, rebase, checkout, merge, pull, amend), Git מוסיף שורה ל-<code>.git/logs/HEAD</code> ול-<code>.git/logs/refs/heads/&lt;branch&gt;</code>. objects לא נמחקים כשהם הופכים ללא-נגישים — <code>git gc</code> מנקה אותם רק אחרי שרשומות ה-reflog פגות: <strong>90 יום</strong> לרשומות נגישות (<code>gc.reflogExpire</code>) ו-<strong>30 יום</strong> ללא-נגישות (<code>gc.reflogExpireUnreachable</code>).</p>
+<p><code>HEAD@{0}</code> is the mistake, and <code>HEAD@{1}</code> is where you stood one step earlier, on "Add retry metrics". Resetting to it brings all three commits back, because each commit knows its parent. For a rebase that went wrong there is a shortcut: <code>ORIG_HEAD</code> holds the place you were in before it started.</p>
+<p><strong>A deleted branch</strong> comes back the same way, because a branch is only a name. Git even printed the id when you deleted it: <code>Deleted branch feat/retry (was 9f8e7d6).</code> So <code>git branch feat/retry 9f8e7d6</code> restores it. If that output is gone, <code>git reflog</code> has a line that says "checkout: moving from feat/retry to main".</p>
+<p>A few commits never entered any diary, for example a stash that you dropped, or an object that arrived and was never checked out. For those there is <code>git fsck --lost-found --no-reflogs</code>, which lists commits that nothing points at.</p>
+<blockquote>⚠️ Production tip: the reflog is <strong>local and is never pushed</strong>. If a commit existed only on a laptop that was wiped, it's gone. When a shared branch was overwritten on the server, use the host's own push log: the "Activity" view and API on GitHub show the SHA before and after a force-push, and GitLab has audit events.</blockquote>
+<p>The diary is wonderful news when you've lost something. It's bad news when you want something to disappear, because Git is just as good at keeping what you never wanted it to have.</p>`,
+        he: `<p>בכל פעם ש-HEAD או branch זזים, בגלל commit, reset, rebase, checkout, merge, pull או amend, Git מוסיף שורה ליומן שנקרא <strong>reflog</strong>. הוא נמצא ב-<code>.git/logs/HEAD</code> וב-<code>.git/logs/refs/heads/&lt;branch&gt;</code>.</p>
+<p>גם commits ששום דבר לא מצביע עליהם לא נמחקים מיד. <code>git gc</code> מנקה אותם רק אחרי שהשורות שלהם ביומן פגות: <strong>90 יום</strong> לרשומות נגישות (<code>gc.reflogExpire</code>) ו-<strong>30 יום</strong> ללא נגישות (<code>gc.reflogExpireUnreachable</code>). כלומר יש לך שבועות, לא דקות.</p>
+<p>הנה הערב הרע שלנו, יחד עם הפתרון. חפש את השורה שמתארת את המקום שבו היית רגע <em>לפני</em> ה-reset:</p>
 <pre># Oops: reset --hard to the wrong commit, 3 commits "gone"
 $ git reset --hard HEAD~3
 HEAD is now at 4b8e2d1 Bump deps
@@ -720,57 +805,63 @@ HEAD is now at 9f8e7d6 Add retry metrics
 # A rebase went wrong? ORIG_HEAD holds where you were before it
 $ git reset --hard ORIG_HEAD
 $ git reflog show feat@{2.hours.ago}   # time-based lookup works too</pre>
-<p><strong>מחקת branch?</strong> Git אמר לך את ה-id: <code>Deleted branch feat/retry (was 9f8e7d6).</code> ← <code>git branch feat/retry 9f8e7d6</code>. הפלט הלך? <code>git reflog</code> מראה "checkout: moving from feat/retry to main" עם ה-commit. ל-commits שאף פעם לא היו באף reflog (stash שנזרק, object שהתקבל אבל אף פעם לא עשו לו checkout): <code>git fsck --lost-found --no-reflogs</code> מציג dangling commits.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-reflog הוא <strong>מקומי ואף פעם לא עובר ב-push</strong>. אם commit היה קיים רק על לפטופ שנמחק, הוא אבד. בצד השרת, ספקי ה-hosting שומרים לוג push משלהם (תצוגת "Activity" וה-API של GitHub מראים את ה-SHA לפני ואחרי force-push; ב-GitLab יש audit events) — בהם משתמשים כש-branch משותף נדרס.</blockquote>`
+<p><code>HEAD@{0}</code> הוא הטעות, ו-<code>HEAD@{1}</code> הוא המקום שבו עמדת צעד אחד קודם, על "Add retry metrics". לעשות אליו reset מחזיר את שלושת ה-commits, כי כל commit יודע מי ההורה שלו. ל-rebase שהשתבש יש קיצור דרך: <code>ORIG_HEAD</code> מחזיק את המקום שבו היית לפני שהוא התחיל.</p>
+<p><strong>branch שנמחק</strong> חוזר באותה דרך, כי branch הוא רק שם. Git אפילו הדפיס את ה-id כשמחקת אותו: <code>Deleted branch feat/retry (was 9f8e7d6).</code> אז <code>git branch feat/retry 9f8e7d6</code> משחזר אותו. אם הפלט הזה כבר איננו, ב-<code>git reflog</code> יש שורה שאומרת "checkout: moving from feat/retry to main".</p>
+<p>יש מעט commits שאף פעם לא נכנסו לשום יומן, למשל stash שזרקת, או object שהגיע ואף פעם לא עשו לו checkout. בשביל אלה יש את <code>git fsck --lost-found --no-reflogs</code>, שמציג commits ששום דבר לא מצביע עליהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-reflog הוא <strong>מקומי ואף פעם לא עולה ב-push</strong>. אם commit היה קיים רק על לפטופ שנמחק, הוא אבד. כש-branch משותף נדרס בשרת, השתמש בלוג ה-push של ספק ה-hosting: ב-GitHub, תצוגת ה-"Activity" וה-API מראים את ה-SHA לפני ואחרי force-push, וב-GitLab יש audit events.</blockquote>
+<p>היומן הוא חדשות נהדרות כשאיבדת משהו. הוא חדשות רעות כשאתה רוצה שמשהו ייעלם, כי Git טוב באותה מידה בלשמור גם את מה שלא רצית שיהיה לו.</p>`
       }
     },
     {
-      h: { en: "A secret got pushed: rotate first, then rewrite", he: "Secret עלה ב-push: קודם מחליפים, אחר כך משכתבים" },
+      h: { en: "The secret that can't be un-pushed", he: "הסוד שאי אפשר להחזיר" },
       body: {
-        en: `<p>The moment an AWS key hits a public repo, assume it is compromised: scrapers watch the public GitHub event stream and leaked keys are typically tried within minutes. Even in a private repo, every clone, fork, CI cache and PR ref already has it. Order of operations:</p>
-<ol>
-<li><strong>Revoke / rotate the secret now</strong> (IAM key deactivate, DB password change, token revoke). Check usage logs (CloudTrail etc.) for abuse.</li>
-<li>Remove it from the tip in a normal commit and move it to a secret manager.</li>
-<li>Optionally rewrite history so it stops spreading — mandatory if the repo will be made public.</li>
-</ol>
+        en: `<p>You notice that a commit you pushed yesterday contains an AWS key. The natural reaction is to remove it from history as quickly as possible. It's the wrong first step.</p>
+<p>Once a key lands in a public repo, assume that it's compromised. Scrapers follow GitHub's public event stream, and leaked keys are typically tried within minutes. A private repo is better, but not by much: every clone, fork, CI cache and PR ref already has a copy. Cleaning your copy doesn't clean theirs. So the order is:</p>
+<ol><li><strong>Revoke or rotate the secret now.</strong> Deactivate the IAM key, change the database password, revoke the token. Then check the usage logs (CloudTrail and similar) for signs of abuse.</li>
+<li>Remove it from the current version in a normal commit, and move it to a secret manager.</li>
+<li>If needed, rewrite history so that it stops spreading. This is mandatory if the repo is about to become public.</li></ol>
+<p>For the third step the Git project recommends <code>git filter-repo</code>. The sample shows its two common uses, dropping a whole file and replacing a string everywhere, and then BFG, an older tool that does the same:</p>
 <pre># git filter-repo (recommended by the Git project; replaces filter-branch)
 $ pip install git-filter-repo
 $ git clone --mirror git@github.com:acme/payments.git &amp;&amp; cd payments.git
 $ git filter-repo --invert-paths --path config/.env              # drop a file from all history
 $ echo 'AKIAIOSFODNN7EXAMPLE==&gt;***REMOVED***' &gt; ../replacements.txt
 $ git filter-repo --replace-text ../replacements.txt              # scrub a string everywhere
-$ git push --force --mirror origin
+$ git push --force --mirror git@github.com:acme/payments.git   # filter-repo removes the origin remote
 
 # BFG Repo-Cleaner (Java, older, fast)
 $ java -jar bfg.jar --delete-files .env --replace-text passwords.txt payments.git
 $ git reflog expire --expire=now --all &amp;&amp; git gc --prune=now --aggressive</pre>
-<p>After rewriting: every commit hash after the leak changes, so all collaborators must re-clone (a pull would merge the dirty history back in). Old commits may still be reachable on the host via PR refs (<code>refs/pull/*</code>), forks and cached views — GitHub and GitLab document a support request to purge them.</p>
-<blockquote>💡 Real world: prevention beats cleanup — enable push protection / secret scanning on the host and a pre-commit scanner (gitleaks, trufflehog) so the key is blocked before it ever leaves the laptop.</blockquote>`,
-        he: `<p>ברגע שמפתח AWS נוחת ב-repo ציבורי, תניח שהוא דלוף: scrapers עוקבים אחרי ה-event stream הציבורי של GitHub, ומפתחות שדלפו בדרך כלל נבדקים תוך דקות. גם ב-repo פרטי, כל clone, fork, cache של CI ו-ref של PR כבר מחזיקים אותו. סדר הפעולות:</p>
-<ol>
-<li><strong>לבטל או להחליף את ה-secret עכשיו</strong> (deactivate למפתח IAM, החלפת סיסמת DB, revoke ל-token). לבדוק לוגים של שימוש (CloudTrail וכו') לחשד לניצול.</li>
-<li>להסיר אותו מהקצה ב-commit רגיל ולהעביר אותו ל-secret manager.</li>
-<li>אופציונלית, לשכתב היסטוריה כדי שהוא יפסיק להתפשט — חובה אם ה-repo עומד להיות ציבורי.</li>
-</ol>
+<p>Notice that this is done on a fresh mirror clone and ends with a forced push of everything. Every commit after the leak gets a new hash. All your collaborators must clone again, because an ordinary pull would merge the dirty history right back in.</p>
+<p>Even then the old commits may stay reachable on the host, through PR refs (<code>refs/pull/*</code>), forks and cached views. GitHub and GitLab both document a support request for purging them. This is why step 1 can't be skipped: rotation is the only step that really closes the door.</p>
+<blockquote>💡 Real world: prevention is cheaper than cleanup. Turn on push protection and secret scanning at the host, and add a pre-commit scanner (gitleaks, trufflehog), so that the key is blocked before it leaves the laptop.</blockquote>`,
+        he: `<p>אתה שם לב שב-commit שעשית לו push אתמול יש מפתח של AWS. התגובה הטבעית היא להוציא אותו מההיסטוריה כמה שיותר מהר. זה הצעד הראשון הלא נכון.</p>
+<p>ברגע שמפתח נוחת ב-repo ציבורי, הנח שהוא דלף. scrapers עוקבים אחרי ה-event stream הציבורי של GitHub, ומפתחות שדלפו נבדקים בדרך כלל תוך דקות. repo פרטי הוא טוב יותר, אבל לא בהרבה: לכל clone, fork, cache של CI ו-ref של PR כבר יש עותק. לנקות את העותק שלך לא מנקה את שלהם. לכן הסדר הוא:</p>
+<ol><li><strong>בטל או החלף את ה-secret עכשיו.</strong> השבת את מפתח ה-IAM, החלף את הסיסמה של ה-database, בטל את ה-token. אחר כך בדוק בלוגים של השימוש (CloudTrail ודומיו) אם יש סימנים לניצול.</li>
+<li>הסר אותו מהגרסה הנוכחית ב-commit רגיל, והעבר אותו ל-secret manager.</li>
+<li>אם צריך, שכתב את ההיסטוריה כדי שהוא יפסיק להתפשט. זו חובה אם ה-repo עומד להיות ציבורי.</li></ol>
+<p>לצעד השלישי פרויקט Git ממליץ על <code>git filter-repo</code>. הדוגמה מראה את שני השימושים הנפוצים שלו, הסרה של קובץ שלם והחלפה של מחרוזת בכל מקום, ואחריהם את BFG, כלי ותיק יותר שעושה אותו דבר:</p>
 <pre># git filter-repo (recommended by the Git project; replaces filter-branch)
 $ pip install git-filter-repo
 $ git clone --mirror git@github.com:acme/payments.git &amp;&amp; cd payments.git
 $ git filter-repo --invert-paths --path config/.env              # drop a file from all history
 $ echo 'AKIAIOSFODNN7EXAMPLE==&gt;***REMOVED***' &gt; ../replacements.txt
 $ git filter-repo --replace-text ../replacements.txt              # scrub a string everywhere
-$ git push --force --mirror origin
+$ git push --force --mirror git@github.com:acme/payments.git   # filter-repo removes the origin remote
 
 # BFG Repo-Cleaner (Java, older, fast)
 $ java -jar bfg.jar --delete-files .env --replace-text passwords.txt payments.git
 $ git reflog expire --expire=now --all &amp;&amp; git gc --prune=now --aggressive</pre>
-<p>אחרי השכתוב: כל hash של commit אחרי הדליפה משתנה, אז כל השותפים חייבים לעשות clone מחדש (pull יחזיר את ההיסטוריה המלוכלכת דרך merge). commits ישנים עדיין יכולים להיות נגישים אצל ספק ה-hosting דרך refs של PR-ים (<code>refs/pull/*</code>), forks ותצוגות שנשמרו ב-cache — ב-GitHub וב-GitLab יש בקשת support מתועדת כדי לנקות אותם.</p>
-<blockquote>💡 מהעולם האמיתי: מניעה עדיפה על ניקוי — תדליק push protection / secret scanning אצל ספק ה-hosting ו-scanner ב-pre-commit (gitleaks, trufflehog), כדי שהמפתח ייחסם עוד לפני שהוא יוצא מהלפטופ.</blockquote>`
+<p>שים לב שעושים את זה על mirror clone טרי, ומסיימים ב-push כפוי של הכול. כל commit שאחרי הדליפה מקבל hash חדש. כל השותפים חייבים לעשות clone מחדש, כי pull רגיל יחזיר את ההיסטוריה המלוכלכת פנימה דרך merge.</p>
+<p>גם אז ה-commits הישנים עלולים להישאר נגישים אצל ספק ה-hosting, דרך refs של PRs (<code>refs/pull/*</code>), דרך forks ודרך תצוגות שנשמרו ב-cache. ל-GitHub ול-GitLab יש תיעוד של בקשת support לניקוי שלהם. לכן אי אפשר לדלג על צעד 1: ההחלפה היא הצעד היחיד שבאמת סוגר את הדלת.</p>
+<blockquote>💡 מהעולם האמיתי: מניעה זולה יותר מניקוי. הדלק push protection ו-secret scanning אצל ספק ה-hosting, והוסף scanner ב-pre-commit (gitleaks, trufflehog), כדי שהמפתח ייחסם לפני שהוא יוצא מהלפטופ.</blockquote>`
       }
     },
     {
-      h: { en: "\"What do I run?\" decision table", he: "טבלת \"מה להריץ?\"" },
+      h: { en: "What do I run now?", he: "מה אני מריץ עכשיו?" },
       body: {
-        en: `<table>
+        en: `<p>In a stressful moment nobody wants to think about pointers. So here is everything we covered, sorted by the situation you're in. The last column is the one to check before you press Enter, because a "Yes" there means that you shouldn't do it to commits that others have already pulled:</p>
+<table>
 <tr><th>Situation</th><th>Command</th><th>Rewrites history?</th></tr>
 <tr><td>Discard local edits to a file</td><td><code>git restore file</code></td><td>No</td></tr>
 <tr><td>Unstage a file</td><td><code>git restore --staged file</code></td><td>No</td></tr>
@@ -785,8 +876,12 @@ $ git reflog expire --expire=now --all &amp;&amp; git gc --prune=now --aggressiv
 <tr><td>Deleted a branch</td><td><code>git branch name &lt;sha-from-reflog&gt;</code></td><td>Restores</td></tr>
 <tr><td>Pushed a secret</td><td>Rotate → remove → <code>git filter-repo</code> + force push + re-clone</td><td>Yes (everything)</td></tr>
 </table>
-<p>Before any scary operation, make a free safety net: <code>git branch backup/before-rebase</code>. It costs 41 bytes.</p>`,
-        he: `<table>
+<p>Did you see the pattern? Commands that say "No" add something or change only files, so you can use them anywhere. Commands that say "Yes" belong on your own branch. And the two rows that say "Restores" are the ones that turn most disasters into a story you tell at lunch.</p>
+<p>Before any operation that scares you, build a free safety net: <code>git branch backup/before-rebase</code>. It costs 41 bytes, and it means that whatever happens next, your commits have a name.</p>
+<p>As for the evening we started with, it ends with two commands: <code>git reflog</code> to see where you were, and a reset to that line. The habit to take from here is the pause between them. As long as the work was committed, it's almost certainly still there. If it wasn't committed, no diary can help, so commit early, even if the message is only "wip".</p>
+<p>To see why this works, with objects, refs and the index from the inside, continue to <a href="#/lesson/git-internals">how Git really works</a>. For the leaked key, continue to <a href="#/lesson/cloud-secrets-management">secrets management</a>, where it should have been in the first place.</p>`,
+        he: `<p>ברגע של לחץ אף אחד לא רוצה לחשוב על מצביעים. אז הנה כל מה שעברנו עליו, מסודר לפי המצב שאתה נמצא בו. את העמודה האחרונה כדאי לבדוק לפני שלוחצים Enter, כי "כן" שם אומר שלא עושים את זה ל-commits שאחרים כבר משכו:</p>
+<table>
 <tr><th>מצב</th><th>פקודה</th><th>משכתב היסטוריה?</th></tr>
 <tr><td>לזרוק שינויים מקומיים בקובץ</td><td><code>git restore file</code></td><td>לא</td></tr>
 <tr><td>להוציא קובץ מה-staging</td><td><code>git restore --staged file</code></td><td>לא</td></tr>
@@ -801,7 +896,10 @@ $ git reflog expire --expire=now --all &amp;&amp; git gc --prune=now --aggressiv
 <tr><td>מחקת branch</td><td><code>git branch name &lt;sha-from-reflog&gt;</code></td><td>משחזר</td></tr>
 <tr><td>עשית push ל-secret</td><td>להחליף ← להסיר ← <code>git filter-repo</code> + force push + clone מחדש</td><td>כן (הכל)</td></tr>
 </table>
-<p>לפני כל פעולה מפחידה, תיצור רשת ביטחון בחינם: <code>git branch backup/before-rebase</code>. זה עולה 41 בייטים.</p>`
+<p>ראית את הדפוס? פקודות עם "לא" מוסיפות משהו או משנות רק קבצים, ולכן אפשר להשתמש בהן בכל מקום. פקודות עם "כן" שייכות ל-branch שלך. ושתי השורות שאומרות "משחזר" הן אלה שהופכות את רוב האסונות לסיפור שמספרים בארוחת הצהריים.</p>
+<p>לפני כל פעולה שמפחידה אותך, בנה רשת ביטחון בחינם: <code>git branch backup/before-rebase</code>. זה עולה 41 בייטים, ואומר שלא משנה מה יקרה עכשיו, ל-commits שלך יש שם.</p>
+<p>ולגבי הערב שהתחלנו איתו, הוא נגמר בשתי פקודות: <code>git reflog</code> כדי לראות איפה היית, ו-reset אל השורה הזו. ההרגל שכדאי לקחת מכאן הוא ההפסקה ביניהן. כל עוד עשית לעבודה commit, היא כמעט בוודאות עדיין שם. אם לא עשית לה commit, שום יומן לא יעזור, אז עשה commit מוקדם, גם אם ההודעה היא רק "wip".</p>
+<p>כדי לראות למה זה עובד, עם objects, refs וה-index מבפנים, המשך אל <a href="#/lesson/git-internals">איך Git באמת עובד</a>. ובשביל המפתח שדלף, המשך אל <a href="#/lesson/cloud-secrets-management">ניהול secrets</a>, המקום שבו הוא היה צריך להיות מההתחלה.</p>`
       }
     }
   ],
@@ -882,11 +980,17 @@ INFRA.lessons.push({
   order: 4,
   icon: "🔎",
   level: 2,
-  minutes: 14,
+  minutes: 18,
   title: { en: "Debugging with Git: bisect, blame, pickaxe & worktrees", he: "Debugging עם Git: bisect, blame, pickaxe ו-worktrees" },
   tldr: {
     en: "History is a debugging database. git bisect finds the commit that broke something in log2(N) steps (1,000 commits ≈ 10 tests), pickaxe (log -S/-G) finds when a string appeared or vanished, blame -w -C -C finds who really wrote a line, and worktrees let you check a hotfix without stashing anything.",
     he: "ההיסטוריה היא מסד נתונים ל-debugging. git bisect מוצא את ה-commit ששבר משהו ב-log2(N) צעדים (1,000 commits ≈ 10 בדיקות), pickaxe (log -S/-G) מוצא מתי מחרוזת הופיעה או נעלמה, blame -w -C -C מוצא מי באמת כתב שורה, ו-worktrees מאפשרים לבדוק hotfix בלי לעשות stash לכלום."
+  },
+  intro: {
+    en: `<p>Finance reports that prices in euro are rounded wrongly. Version v2.3.0 was fine, <code>main</code> is broken, and between them there are 840 commits by a dozen people. You could start reading code and hope. You could also ask in the team channel, and get six theories.</p>
+<p>Or you could ask the history. Every one of those 840 commits is a saved, complete version of the project, and Git has tools that search it like a database: which commit broke it, who wrote this line and why, when a word first appeared. In this lesson we'll use them on our rounding bug, one after the other, and even manage to send a hotfix in the middle without losing the work on your desk.</p>`,
+    he: `<p>מחלקת הכספים מדווחת שמחירים באירו מעוגלים לא נכון. גרסה v2.3.0 הייתה תקינה, <code>main</code> שבור, וביניהם יש 840 commits של תריסר אנשים. אפשר להתחיל לקרוא קוד ולקוות. אפשר גם לשאול בערוץ של הצוות, ולקבל שש תאוריות.</p>
+<p>ואפשר לשאול את ההיסטוריה. כל אחד מ-840 ה-commits האלה הוא גרסה שמורה ושלמה של הפרויקט, ול-Git יש כלים שמחפשים בה כמו ב-database: איזה commit שבר, מי כתב את השורה הזו ולמה, מתי הופיעה מילה בפעם הראשונה. בשיעור הזה נשתמש בהם על באג העיגול שלנו, אחד אחרי השני, ואפילו נצליח לשלוח hotfix באמצע בלי לאבד את העבודה שעל השולחן.</p>`
   },
   analogy: {
     en: "bisect is the \"guess my number\" game: \"is it broken at commit 500?\" — yes — \"at 250?\" — no — and in ten questions you've cornered one commit out of a thousand. Pickaxe is a metal detector you sweep across years of history for one specific string; blame is the label on each brick saying who laid it, and -C -C peels off the label of whoever merely moved the brick.",
@@ -894,9 +998,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "git bisect: binary search for the bad commit", he: "git bisect: חיפוש בינארי אחרי ה-commit השבור" },
+      h: { en: "840 suspects, ten questions", he: "840 חשודים, עשר שאלות" },
       body: {
-        en: `<p>You know v2.3.0 was fine and <code>main</code> is broken, with 840 commits between. Bisect checks out the midpoint, you mark it, repeat: ⌈log2(840)⌉ = <strong>10 steps</strong>.</p>
+        en: `<p>Think of the game "guess my number". You don't ask "is it 1? is it 2?", you ask "is it above the middle?". Every answer removes half of the options. <strong>git bisect</strong> plays this game with commits: it checks out the one in the middle, you say whether it's good or bad, and it repeats. For 840 commits that is ⌈log2(840)⌉ = <strong>10 steps</strong>.</p>
+<p>You only have to know one bad commit and one good one. Follow how the number of remaining revisions shrinks:</p>
 <pre>$ git bisect start
 $ git bisect bad                 # current HEAD is broken
 $ git bisect good v2.3.0
@@ -911,7 +1016,8 @@ commit 3f2a1bc9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3
 Author: Dana Levi &lt;dana@example.com&gt;
     Cache currency rates for 24h instead of 1h
 $ git bisect reset               # back to where you started</pre>
-<p><strong>Automate it</strong> with <code>git bisect run</code>. The script's exit code is the verdict: <code>0</code> = good, <code>1-127</code> (except 125) = bad, <code>125</code> = skip (can't test this commit, e.g. it doesn't build), <code>128+</code> = abort.</p>
+<p>After the last question Git names the first bad commit: "Cache currency rates for 24h instead of 1h". Now it's one commit to read instead of 840. The final command, <code>git bisect reset</code>, returns you to where you started. Don't skip it, or you'll go on working in detached HEAD.</p>
+<p>Ten manual checks are fine once. It's nicer when Git <strong>does it alone</strong>, with <code>git bisect run</code> and a script. The exit code of the script is the verdict: <code>0</code> means good, <code>1-127</code> (except 125) means bad, <code>125</code> means "I can't test this commit, skip it", and <code>128+</code> stops everything.</p>
 <pre>$ cat /tmp/check.sh
 #!/bin/sh
 make build &gt;/dev/null 2&gt;&amp;1 || exit 125          # unbuildable commit: skip it
@@ -922,9 +1028,12 @@ running '/tmp/check.sh'
 ...
 3f2a1bc... is the first bad commit
 bisect found first bad commit</pre>
-<p>Tips: keep the test script <em>outside</em> the repo (old commits won't have it); <code>git bisect skip</code> for a broken-build commit; <code>git bisect terms --term-old=fast --term-new=slow</code> when hunting a perf change rather than a bug; <code>git bisect log &gt; bisect.txt</code> and <code>git bisect replay</code> to share or redo a session; <code>--first-parent</code> to bisect only merge commits on main (one PR at a time).</p>
-<blockquote>💡 Real world: bisect only works well when every commit builds — another reason squash-merge or "each commit passes CI" policies pay off.</blockquote>`,
-        he: `<p>אתה יודע ש-v2.3.0 היה תקין ו-<code>main</code> שבור, עם 840 commits ביניהם. bisect עושה checkout לאמצע, אתה מסמן, וחוזר חלילה: ⌈log2(840)⌉ = <strong>10 צעדים</strong>.</p>
+<p>The first line of work in the script is the important one. If an old commit doesn't even build, that isn't our bug, so we exit with 125 instead of blaming it. Notice also where the script lives: <em>outside</em> the repo, because old commits don't contain it.</p>
+<p>A few options are useful in special cases. <code>git bisect skip</code> passes over a commit that can't be built. <code>git bisect terms --term-old=fast --term-new=slow</code> gives better names when you're looking for a change in performance and not for a bug. <code>git bisect log &gt; bisect.txt</code> and <code>git bisect replay</code> let you share or repeat a session. And <code>--first-parent</code> checks only the merge commits on main, one PR at a time.</p>
+<blockquote>💡 Real world: bisect works well only when every commit builds. That's one more reason why squash-merge, or a rule that "each commit passes CI", pays off.</blockquote>
+<p>We know <em>when</em> it broke. But the commit about a cache doesn't look like a rounding problem at first sight, so let's look at the line itself.</p>`,
+        he: `<p>חשוב על המשחק "נחש את המספר". לא שואלים "זה 1? זה 2?", שואלים "זה מעל האמצע?". כל תשובה מוחקת חצי מהאפשרויות. <strong>git bisect</strong> משחק את המשחק הזה עם commits: הוא עושה checkout לזה שבאמצע, אתה אומר אם הוא תקין או שבור, וחוזר חלילה. בשביל 840 commits אלה <code>⌈log2(840)⌉</code>, כלומר <strong>10 צעדים</strong>.</p>
+<p>צריך לדעת רק על commit אחד שבור ועל אחד תקין. עקוב איך מספר הגרסאות שנשארו הולך וקטן:</p>
 <pre>$ git bisect start
 $ git bisect bad                 # current HEAD is broken
 $ git bisect good v2.3.0
@@ -939,7 +1048,8 @@ commit 3f2a1bc9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3
 Author: Dana Levi &lt;dana@example.com&gt;
     Cache currency rates for 24h instead of 1h
 $ git bisect reset               # back to where you started</pre>
-<p><strong>תעשה לזה אוטומציה</strong> עם <code>git bisect run</code>. ה-exit code של הסקריפט הוא פסק הדין: <code>0</code> = תקין, <code>1-127</code> (חוץ מ-125) = שבור, <code>125</code> = לדלג (אי אפשר לבדוק את ה-commit הזה, למשל הוא לא עובר build), <code>128+</code> = לעצור.</p>
+<p>אחרי השאלה האחרונה Git קורא בשם ל-commit השבור הראשון: "Cache currency rates for 24h instead of 1h". עכשיו צריך לקרוא commit אחד במקום 840. הפקודה האחרונה, <code>git bisect reset</code>, מחזירה אותך למקום שבו התחלת. אל תדלג עליה, אחרת תמשיך לעבוד ב-detached HEAD.</p>
+<p>עשר בדיקות ידניות זה בסדר פעם אחת. נעים יותר כש-Git <strong>עושה את זה לבד</strong>, עם <code>git bisect run</code> וסקריפט. ה-exit code של הסקריפט הוא פסק הדין: <code>0</code> אומר תקין, <code>1-127</code> (חוץ מ-125) אומר שבור, <code>125</code> אומר "אי אפשר לבדוק את ה-commit הזה, דלג", ו-<code>128+</code> עוצר הכול.</p>
 <pre>$ cat /tmp/check.sh
 #!/bin/sh
 make build &gt;/dev/null 2&gt;&amp;1 || exit 125          # unbuildable commit: skip it
@@ -950,14 +1060,16 @@ running '/tmp/check.sh'
 ...
 3f2a1bc... is the first bad commit
 bisect found first bad commit</pre>
-<p>טיפים: תשמור את סקריפט הבדיקה <em>מחוץ</em> ל-repo (ב-commits ישנים הוא לא קיים); <code>git bisect skip</code> ל-commit עם build שבור; <code>git bisect terms --term-old=fast --term-new=slow</code> כשמחפשים שינוי בביצועים ולא באג; <code>git bisect log &gt; bisect.txt</code> ו-<code>git bisect replay</code> כדי לשתף או לשחזר סשן; <code>--first-parent</code> כדי לעשות bisect רק על merge commits ב-main (PR אחד בכל פעם).</p>
-<blockquote>💡 מהעולם האמיתי: bisect עובד טוב רק כשכל commit עובר build — עוד סיבה שמדיניות של squash-merge או "כל commit עובר CI" משתלמת.</blockquote>`
+<p>שורת העבודה הראשונה בסקריפט היא החשובה. אם commit ישן בכלל לא עובר build, זה לא הבאג שלנו, ולכן יוצאים עם 125 במקום להאשים אותו. שים לב גם איפה הסקריפט נמצא: <em>מחוץ</em> ל-repo, כי ב-commits ישנים הוא לא קיים.</p>
+<p>כמה אפשרויות מועילות במקרים מיוחדים. <code>git bisect skip</code> מדלג על commit שאי אפשר לבנות. <code>git bisect terms --term-old=fast --term-new=slow</code> נותן שמות טובים יותר כשמחפשים שינוי בביצועים ולא באג. <code>git bisect log &gt; bisect.txt</code> ו-<code>git bisect replay</code> מאפשרים לשתף סשן או לחזור עליו. ו-<code>--first-parent</code> בודק רק את ה-merge commits ב-main, כל פעם PR אחד.</p>
+<blockquote>💡 מהעולם האמיתי: bisect עובד טוב רק כשכל commit עובר build. זו עוד סיבה שמדיניות של squash-merge, או כלל של "כל commit עובר CI", משתלמת.</blockquote>
+<p>אנחנו יודעים <em>מתי</em> זה נשבר. אבל commit על cache לא נראה במבט ראשון כמו בעיית עיגול, אז בוא נסתכל על השורה עצמה.</p>`
       }
     },
     {
-      h: { en: "blame that tells the truth: -w -C -C and ignore-revs", he: "blame שאומר את האמת: -w -C -C ו-ignore-revs" },
+      h: { en: "Who really wrote this line?", he: "מי באמת כתב את השורה הזו?" },
       body: {
-        en: `<p>Plain <code>git blame</code> credits whoever last touched a line — often the person who ran the formatter or moved the function to another file. Fix that:</p>
+        en: `<p><code>git blame</code> writes a name next to every line. The trouble is that it names the last person who <em>touched</em> the line, and that's often whoever ran the formatter or moved the function to another file. A few flags make it tell the truth. Look at line 121, the one that does the rounding:</p>
 <pre>$ git blame -w -C -C -L 120,135 src/pricing.py
 ^4b8e2d1 (Noa Katz   2023-02-11 120)     def round_eur(amount):
 3f2a1bc9 (Dana Levi  2026-10-28 121)         return amount.quantize(Decimal("0.1"))
@@ -968,9 +1080,11 @@ a1b2c3d4 (Omer Ben   2024-06-03 122)     # banker's rounding per finance spec
 #  -C -C -C  ... from any file in any commit (slow)
 #  -M        detect lines moved within the same file
 #  -L 120,135 or -L :round_eur   restrict to a range or function</pre>
-<p>For mass reformat commits (black, prettier), list their hashes in <code>.git-blame-ignore-revs</code> and run <code>git config blame.ignoreRevsFile .git-blame-ignore-revs</code>; GitHub's blame view honors that file automatically.</p>
-<blockquote>⚠️ Production tip: blame answers "which commit", not "whose fault". Click through to the commit and PR to read <em>why</em> — the reasoning in the PR is the real value. Blameless culture applies to git blame too.</blockquote>`,
-        he: `<p><code>git blame</code> רגיל נותן קרדיט למי שנגע אחרון בשורה — הרבה פעמים מי שהריץ את ה-formatter או העביר את הפונקציה לקובץ אחר. ככה מתקנים את זה:</p>
+<p>There it is. The same commit that changed the cache, <code>3f2a1bc9</code>, also changed the rounding to <code>Decimal("0.1")</code>, one digit after the point instead of two. The line below it is older, and its comment even says that the finance department has a specification. The comments at the bottom of the sample explain each flag: <code>-w</code> ignores whitespace, and every additional <code>-C</code> searches further for the place the code was copied from.</p>
+<p>Commits that reformatted the whole project (black, prettier) deserve special treatment. List their hashes in a file called <code>.git-blame-ignore-revs</code> and run <code>git config blame.ignoreRevsFile .git-blame-ignore-revs</code>. GitHub's blame view respects this file automatically.</p>
+<blockquote>⚠️ Production tip: blame answers "which commit", not "whose fault". Open the commit and its PR and read <em>why</em> it was done, because that's where the real value is. A blameless culture applies to git blame too.</blockquote>
+<p>Blame starts from a line that exists. But what if the thing you're looking for is no longer in the code?</p>`,
+        he: `<p><code>git blame</code> כותב שם ליד כל שורה. הבעיה היא שהוא כותב את מי ש<em>נגע</em> בשורה אחרון, והרבה פעמים זה מי שהריץ את ה-formatter או העביר את הפונקציה לקובץ אחר. כמה flags גורמים לו לומר אמת. הסתכל על שורה 121, זו שעושה את העיגול:</p>
 <pre>$ git blame -w -C -C -L 120,135 src/pricing.py
 ^4b8e2d1 (Noa Katz   2023-02-11 120)     def round_eur(amount):
 3f2a1bc9 (Dana Levi  2026-10-28 121)         return amount.quantize(Decimal("0.1"))
@@ -981,14 +1095,17 @@ a1b2c3d4 (Omer Ben   2024-06-03 122)     # banker's rounding per finance spec
 #  -C -C -C  ... from any file in any commit (slow)
 #  -M        detect lines moved within the same file
 #  -L 120,135 or -L :round_eur   restrict to a range or function</pre>
-<p>ל-commits של reformat המוני (black, prettier), תרשום את ה-hashes שלהם ב-<code>.git-blame-ignore-revs</code> ותריץ <code>git config blame.ignoreRevsFile .git-blame-ignore-revs</code>; תצוגת ה-blame של GitHub מכבדת את הקובץ הזה אוטומטית.</p>
-<blockquote>⚠️ טיפ לפרודקשן: blame עונה על "איזה commit", לא "באשמת מי". תיכנס ל-commit ול-PR כדי לקרוא <em>למה</em> — ההיגיון ב-PR הוא הערך האמיתי. תרבות blameless חלה גם על git blame.</blockquote>`
+<p>הנה זה. אותו commit ששינה את ה-cache, <code>3f2a1bc9</code>, שינה גם את העיגול ל-<code>Decimal("0.1")</code>, ספרה אחת אחרי הנקודה במקום שתיים. השורה שמתחתיה ישנה יותר, וההערה שלה אפילו אומרת שלמחלקת הכספים יש מפרט. ההערות שבתחתית הדוגמה מסבירות כל flag: <code>-w</code> מתעלם מרווחים, וכל <code>-C</code> נוסף מחפש רחוק יותר את המקום שממנו הקוד הועתק.</p>
+<p>ל-commits שעיצבו מחדש את כל הפרויקט (black, prettier) מגיע טיפול מיוחד. רשום את ה-hashes שלהם בקובץ בשם <code>.git-blame-ignore-revs</code> והרץ <code>git config blame.ignoreRevsFile .git-blame-ignore-revs</code>. תצוגת ה-blame של GitHub מכבדת את הקובץ הזה אוטומטית.</p>
+<blockquote>⚠️ טיפ לפרודקשן: blame עונה על "איזה commit", לא על "באשמת מי". פתח את ה-commit ואת ה-PR שלו וקרא <em>למה</em> זה נעשה, כי שם נמצא הערך האמיתי. תרבות blameless חלה גם על git blame.</blockquote>
+<p>blame מתחיל משורה שקיימת. אבל מה אם הדבר שאתה מחפש כבר לא נמצא בקוד?</p>`
       }
     },
     {
-      h: { en: "Searching history: pickaxe, log -L, git grep, shortlog", he: "לחפש בהיסטוריה: pickaxe, log -L, git grep, shortlog" },
+      h: { en: "Searching in code that is no longer there", he: "לחפש בקוד שכבר לא קיים" },
       body: {
-        en: `<pre># When did this string appear or disappear? (-S: number of occurrences changed)
+        en: `<p>An ordinary search looks at the files you have now. Git can search through everything that was ever committed. The most famous way is the <strong>pickaxe</strong>, <code>git log -S</code>, which finds the commits where a string appeared or disappeared. The sample goes over the useful searches, and the comment above each one is the question it answers:</p>
+<pre># When did this string appear or disappear? (-S: number of occurrences changed)
 $ git log -S "FEATURE_NEW_CHECKOUT" --oneline
 9d8c7b6 Remove new-checkout flag (100% rollout)
 1a2b3c4 Add new-checkout feature flag
@@ -1011,8 +1128,12 @@ $ git shortlog -sne --since="6 months ago" -- services/billing | head -3
     12  Noa Katz &lt;noa@example.com&gt;
 $ git log --since="3 months ago" --format= --name-only | sort | uniq -c | sort -rn | head -5
      61 services/billing/invoice.py      # hotspot: high churn = likely bug nest</pre>
-<p>Difference that matters: <code>-S</code> fires only when the <em>count</em> of the string changes (so a line merely moved isn't reported); <code>-G</code> fires whenever a changed line matches. Add <code>--all</code> to search every branch, <code>--diff-filter=D --name-only</code> to find when a file was deleted.</p>`,
-        he: `<pre># When did this string appear or disappear? (-S: number of occurrences changed)
+<p>The first search tells the full life of a feature flag in two lines: when it was added, and when it was removed after a full rollout. <code>git log -L</code> follows a single function through time, even when it moves around in the file. <code>git grep</code> searches the code as it was in any version. And the last two commands answer questions about people and risk: who works on this directory, and which files change the most. A file that changes all the time is a good place to look for bugs.</p>
+<p>The difference between <code>-S</code> and <code>-G</code> confuses everyone at first. <code>-S</code> reacts only when the <em>number of times</em> the string appears has changed, so a line that merely moved isn't reported. <code>-G</code> reacts whenever a changed line matches the pattern.</p>
+<p>Two additions for hard cases: <code>--all</code> searches every branch, and <code>--diff-filter=D --name-only</code> shows when a file was deleted.</p>
+<p>Now the cause is clear, and the fix is one line. There's just one problem: your desk is covered with the half-finished work of another feature.</p>`,
+        he: `<p>חיפוש רגיל מסתכל על הקבצים שיש לך עכשיו. Git יכול לחפש בכל מה שאי פעם נכנס ב-commit. הדרך המפורסמת ביותר היא ה-<strong>pickaxe</strong>, כלומר <code>git log -S</code>, שמוצא את ה-commits שבהם מחרוזת הופיעה או נעלמה. הדוגמה עוברת על החיפושים השימושיים, וההערה שמעל כל אחד היא השאלה שהוא עונה עליה:</p>
+<pre># When did this string appear or disappear? (-S: number of occurrences changed)
 $ git log -S "FEATURE_NEW_CHECKOUT" --oneline
 9d8c7b6 Remove new-checkout flag (100% rollout)
 1a2b3c4 Add new-checkout feature flag
@@ -1035,48 +1156,50 @@ $ git shortlog -sne --since="6 months ago" -- services/billing | head -3
     12  Noa Katz &lt;noa@example.com&gt;
 $ git log --since="3 months ago" --format= --name-only | sort | uniq -c | sort -rn | head -5
      61 services/billing/invoice.py      # hotspot: high churn = likely bug nest</pre>
-<p>ההבדל שחשוב: <code>-S</code> נדלק רק כשה-<em>כמות</em> של המחרוזת משתנה (אז שורה שרק זזה לא מדווחת); <code>-G</code> נדלק כל פעם ששורה שהשתנתה מתאימה. תוסיף <code>--all</code> כדי לחפש בכל ה-branches, ו-<code>--diff-filter=D --name-only</code> כדי למצוא מתי קובץ נמחק.</p>`
+<p>החיפוש הראשון מספר את כל החיים של feature flag בשתי שורות: מתי הוא נוסף, ומתי הוא הוסר אחרי rollout מלא. <code>git log -L</code> עוקב אחרי פונקציה אחת לאורך הזמן, גם כשהיא זזה בתוך הקובץ. <code>git grep</code> מחפש בקוד כמו שהיה בכל גרסה. ושתי הפקודות האחרונות עונות על שאלות של אנשים וסיכון: מי עובד על התיקייה הזו, ואילו קבצים משתנים הכי הרבה. קובץ שמשתנה כל הזמן הוא מקום טוב לחפש בו באגים.</p>
+<p>ההבדל בין <code>-S</code> ל-<code>-G</code> מבלבל את כולם בהתחלה. <code>-S</code> מגיב רק כש<em>מספר הפעמים</em> שהמחרוזת מופיעה השתנה, ולכן שורה שרק זזה לא מדווחת. <code>-G</code> מגיב בכל פעם ששורה שהשתנתה מתאימה לתבנית.</p>
+<p>שתי תוספות למקרים קשים: <code>--all</code> מחפש בכל ה-branches, ו-<code>--diff-filter=D --name-only</code> מראה מתי קובץ נמחק.</p>
+<p>עכשיו הסיבה ברורה, והתיקון הוא שורה אחת. יש רק בעיה אחת: השולחן שלך מכוסה בעבודה חצי גמורה של פיצ'ר אחר.</p>`
       }
     },
     {
-      h: { en: "Worktrees: a hotfix without stashing", he: "Worktrees: hotfix בלי stash" },
+      h: { en: "A second desk for the hotfix", he: "שולחן שני בשביל ה-hotfix" },
       body: {
-        en: `<p>Mid-feature, production breaks. Instead of stash → switch → rebuild → switch back, add a second working directory that shares the same <code>.git</code> object store:</p>
+        en: `<p>The usual way is stash, switch branch, rebuild, fix, switch back, rebuild again and hope that the stash returns cleanly. Git offers something calmer: a <strong>worktree</strong>, a second working directory that shares the same <code>.git</code>. Your current work stays exactly as it is, and the fix happens in the directory next to it:</p>
 <pre>$ git fetch origin
 $ git worktree add -b hotfix/pay-1450 ../payments-hotfix origin/main
 Preparing worktree (new branch 'hotfix/pay-1450')
 HEAD is now at 8e7d6c5 Merge pull request #2231 from acme/feat/retry
-$ cd ../payments-hotfix &amp;&amp; vim src/client.py &amp;&amp; git commit -am "Fix null currency" &amp;&amp; git push
+$ cd ../payments-hotfix &amp;&amp; vim src/client.py &amp;&amp; git commit -am "Fix null currency" &amp;&amp; git push -u origin HEAD
 $ git worktree list
 /home/dana/payments          9f8e7d6 [feat/retry]
 /home/dana/payments-hotfix   b4c5d6e [hotfix/pay-1450]
 $ git worktree remove ../payments-hotfix     # when done (git worktree prune cleans stale ones)</pre>
-<ul>
-<li>No second clone, no re-download: objects are shared, only the checkout is duplicated.</li>
-<li>A branch can be checked out in only one worktree at a time (Git refuses, to avoid two trees fighting over one ref).</li>
-<li>Great for: running a long test suite on one branch while coding on another, reviewing a PR locally, bisecting in a separate tree, and running several AI coding agents on parallel branches.</li>
-</ul>`,
-        he: `<p>באמצע פיצ'ר, פרודקשן נשבר. במקום stash ← החלפת branch ← build מחדש ← לחזור, תוסיף תיקיית עבודה שנייה שחולקת את אותו object store של <code>.git</code>:</p>
+<p>After the first two commands there's a clean copy of <code>origin/main</code> in <code>../payments-hotfix</code>, on a new branch. You fix, commit and push from there. <code>git worktree list</code> shows both desks, each with its own branch, and at the end you remove the second one.</p>
+<p>It isn't a second clone, and nothing is downloaded again. The objects are shared, and only the files on disk are duplicated. There's one rule: a branch can be checked out in only one worktree at a time. Git refuses otherwise, so that two directories don't fight over the same ref.</p>
+<p>Once you get used to it, you'll find more uses. You can run a long test suite on one branch while you write code on another, review a PR locally, run a bisect without giving up your directory, or let several AI coding agents work on parallel branches.</p>
+<p>The hotfix is out. Before we finish, let's make sure that next time all of this is ready in advance.</p>`,
+        he: `<p>הדרך הרגילה היא stash, להחליף branch, לעשות build, לתקן, לחזור, לעשות שוב build ולקוות שה-stash יחזור נקי. Git מציע משהו רגוע יותר: <strong>worktree</strong>, תיקיית עבודה שנייה שחולקת את אותו <code>.git</code>. העבודה הנוכחית שלך נשארת בדיוק כמו שהיא, והתיקון קורה בתיקייה שלידה:</p>
 <pre>$ git fetch origin
 $ git worktree add -b hotfix/pay-1450 ../payments-hotfix origin/main
 Preparing worktree (new branch 'hotfix/pay-1450')
 HEAD is now at 8e7d6c5 Merge pull request #2231 from acme/feat/retry
-$ cd ../payments-hotfix &amp;&amp; vim src/client.py &amp;&amp; git commit -am "Fix null currency" &amp;&amp; git push
+$ cd ../payments-hotfix &amp;&amp; vim src/client.py &amp;&amp; git commit -am "Fix null currency" &amp;&amp; git push -u origin HEAD
 $ git worktree list
 /home/dana/payments          9f8e7d6 [feat/retry]
 /home/dana/payments-hotfix   b4c5d6e [hotfix/pay-1450]
 $ git worktree remove ../payments-hotfix     # when done (git worktree prune cleans stale ones)</pre>
-<ul>
-<li>בלי clone שני, בלי להוריד מחדש: ה-objects משותפים, רק ה-checkout משוכפל.</li>
-<li>branch יכול להיות ב-checkout רק ב-worktree אחד בכל רגע (Git מסרב, כדי ששני trees לא יריבו על אותו ref).</li>
-<li>מעולה בשביל: להריץ test suite ארוך על branch אחד בזמן שאתה כותב קוד באחר, לעשות review ל-PR מקומית, להריץ bisect בעץ נפרד, ולהריץ כמה AI coding agents על branches מקבילים.</li>
-</ul>`
+<p>אחרי שתי הפקודות הראשונות יש עותק נקי של <code>origin/main</code> בתיקייה <code>../payments-hotfix</code>, על branch חדש. מתקנים, עושים commit ו-push משם. <code>git worktree list</code> מראה את שני השולחנות, כל אחד עם ה-branch שלו, ובסוף מסירים את השני.</p>
+<p>זה לא clone שני, ושום דבר לא יורד מחדש. ה-objects משותפים, ורק הקבצים שבדיסק משוכפלים. יש כלל אחד: branch יכול להיות ב-checkout רק ב-worktree אחד בכל רגע. אחרת Git מסרב, כדי ששתי תיקיות לא יריבו על אותו ref.</p>
+<p>אחרי שתתרגל לזה, תמצא עוד שימושים. אפשר להריץ test suite ארוך על branch אחד בזמן שאתה כותב קוד באחר, לעשות review ל-PR על המחשב שלך, להריץ bisect בלי לוותר על התיקייה שלך, או לתת לכמה AI coding agents לעבוד על branches מקבילים.</p>
+<p>ה-hotfix בחוץ. לפני שנסיים, בוא נוודא שבפעם הבאה כל זה מוכן מראש.</p>`
       }
     },
     {
-      h: { en: "Config & aliases worth having everywhere", he: "Config ו-aliases ששווה שיהיו בכל מקום" },
+      h: { en: "Settings to have before the next bug", he: "הגדרות שכדאי שיהיו לפני הבאג הבא" },
       body: {
-        en: `<pre>[rerere]
+        en: `<p>Many of the best features of Git are turned off by default. This is a <code>~/.gitconfig</code> that you can take as it is, or line by line. Read the comments and keep the lines whose benefit you understand:</p>
+<pre>[rerere]
     enabled = true               # remember conflict resolutions
 [fetch]
     prune = true                 # delete origin/x when x is deleted on the server
@@ -1103,8 +1226,12 @@ $ git worktree remove ../payments-hotfix     # when done (git worktree prune cle
     undo  = reset --soft HEAD~1
     who   = shortlog -sne --no-merges
     recent = for-each-ref --sort=-committerdate --count=15 --format='%(refname:short)  %(committerdate:relative)' refs/heads/</pre>
-<p>Put this in <code>~/.gitconfig</code> (or run each line as <code>git config --global key value</code>). Large repos also benefit from <code>git maintenance start</code>, which schedules background prefetch, commit-graph and incremental repack.</p>`,
-        he: `<pre>[rerere]
+<p>The first group makes Git remember and explain more: <code>rerere</code> repeats the solutions you already gave to conflicts, and <code>zdiff3</code> shows the original text inside a conflict. The settings under <code>fetch</code>, <code>push</code> and <code>branch</code> remove small daily annoyances, such as branches that were deleted on the server and still appear on your side. The aliases at the end are shortcuts for commands we've used, and <code>who</code> is the shortlog from the search section.</p>
+<p>Instead of editing the file, you can run <code>git config --global key value</code> for each line. In large repos also run <code>git maintenance start</code>, which prepares things in the background: prefetch, commit-graph and a gradual repack.</p>
+<p>Let's close the rounding case. Bisect told us <em>when</em> it broke, in ten steps out of 840 commits. Blame showed <em>which line</em> and which commit, the pickaxe can tell <em>when a word came and went</em>, and a worktree let us fix it without clearing the desk. None of these tools needed a theory about the cause, and that's their strength: when you don't know where to look, let the history answer first.</p>
+<p>All of this depends on commits that are small and that build, so continue to <a href="#/lesson/git-workflow">branching, merging and rebasing</a> to see how to create such a history. If your repo is so big that even these commands are slow, continue to <a href="#/lesson/git-large-repos">large repositories</a>.</p>`,
+        he: `<p>הרבה מהיכולות הטובות ביותר של Git כבויות כברירת מחדל. הנה <code>~/.gitconfig</code> שאפשר לקחת כמו שהוא, או שורה אחרי שורה. קרא את ההערות והשאר את השורות שאתה מבין מה הן נותנות לך:</p>
+<pre>[rerere]
     enabled = true               # remember conflict resolutions
 [fetch]
     prune = true                 # delete origin/x when x is deleted on the server
@@ -1131,7 +1258,10 @@ $ git worktree remove ../payments-hotfix     # when done (git worktree prune cle
     undo  = reset --soft HEAD~1
     who   = shortlog -sne --no-merges
     recent = for-each-ref --sort=-committerdate --count=15 --format='%(refname:short)  %(committerdate:relative)' refs/heads/</pre>
-<p>תשים את זה ב-<code>~/.gitconfig</code> (או תריץ כל שורה כ-<code>git config --global key value</code>). ב-repos גדולים כדאי גם <code>git maintenance start</code>, שמתזמן ברקע prefetch, commit-graph ו-repack הדרגתי.</p>`
+<p>הקבוצה הראשונה גורמת ל-Git לזכור ולהסביר יותר: <code>rerere</code> חוזר על פתרונות שכבר נתת ל-conflicts, ו-<code>zdiff3</code> מראה את הטקסט המקורי בתוך conflict. ההגדרות תחת <code>fetch</code>, <code>push</code> ו-<code>branch</code> מורידות מטרדים יומיומיים קטנים, כמו branches שנמחקו בשרת ועדיין מופיעים אצלך. ה-aliases שבסוף הם קיצורים לפקודות שהשתמשנו בהן, ו-<code>who</code> הוא ה-shortlog מהחלק על החיפוש.</p>
+<p>במקום לערוך את הקובץ, אפשר להריץ <code>git config --global key value</code> לכל שורה. ב-repos גדולים הרץ גם <code>git maintenance start</code>, שמכין דברים ברקע: prefetch, commit-graph ו-repack הדרגתי.</p>
+<p>בוא נסגור את תיק העיגול. bisect אמר לנו <em>מתי</em> זה נשבר, בעשרה צעדים מתוך 840 commits. blame הראה <em>איזו שורה</em> ואיזה commit, ה-pickaxe יודע לספר <em>מתי מילה באה והלכה</em>, ו-worktree נתן לנו לתקן בלי לפנות את השולחן. אף אחד מהכלים האלה לא היה צריך תאוריה על הסיבה, וזה הכוח שלהם: כשאתה לא יודע איפה לחפש, תן להיסטוריה לענות קודם.</p>
+<p>כל זה תלוי ב-commits קטנים שעוברים build, אז המשך אל <a href="#/lesson/git-workflow">branching, merge ו-rebase</a> כדי לראות איך יוצרים היסטוריה כזו. ואם ה-repo שלך כל כך גדול שגם הפקודות האלה איטיות, המשך אל <a href="#/lesson/git-large-repos">repositories גדולים</a>.</p>`
       }
     }
   ],

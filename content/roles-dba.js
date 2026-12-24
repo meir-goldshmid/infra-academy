@@ -386,9 +386,9 @@ INFRA.lessons.push({
 <li><code>--link</code>: hard links, seconds for any size. After the new cluster starts, the old one must <strong>never</strong> be started again; both point at the same files.</li>
 <li><code>--clone</code>: reflinks on XFS/Btrfs/APFS: link speed, copy safety. <code>--swap</code> (PG 18) moves directories, the fastest mode.</li></ul>
 <pre># both versions installed side by side; old server stopped for the real run
-/usr/lib/postgresql/18/bin/pg_upgrade \
-  --old-bindir=/usr/lib/postgresql/16/bin --new-bindir=/usr/lib/postgresql/18/bin \
-  --old-datadir=/var/lib/postgresql/16/main --new-datadir=/var/lib/postgresql/18/main \
+/usr/lib/postgresql/18/bin/pg_upgrade \\
+  --old-bindir=/usr/lib/postgresql/16/bin --new-bindir=/usr/lib/postgresql/18/bin \\
+  --old-datadir=/var/lib/postgresql/16/main --new-datadir=/var/lib/postgresql/18/main \\
   --link --jobs=8 --check          # 1) dry run while the old server is still up
 
 Performing Consistency Checks on Old Live Server
@@ -408,9 +408,9 @@ new installation.  ... loadable_libraries.txt
 <li><code>--link</code>: hard links, שניות לכל גודל. אחרי שה-cluster החדש עלה, את הישן <strong>אסור</strong> להפעיל שוב; שניהם מצביעים על אותם קבצים.</li>
 <li><code>--clone</code>: reflinks על XFS, Btrfs או APFS: מהירות של link ובטיחות של copy. האפשרות <code>--swap</code> (מ-PG 18) מזיזה תיקיות שלמות, וזה ה-mode הכי מהיר.</li></ul>
 <pre># both versions installed side by side; old server stopped for the real run
-/usr/lib/postgresql/18/bin/pg_upgrade \
-  --old-bindir=/usr/lib/postgresql/16/bin --new-bindir=/usr/lib/postgresql/18/bin \
-  --old-datadir=/var/lib/postgresql/16/main --new-datadir=/var/lib/postgresql/18/main \
+/usr/lib/postgresql/18/bin/pg_upgrade \\
+  --old-bindir=/usr/lib/postgresql/16/bin --new-bindir=/usr/lib/postgresql/18/bin \\
+  --old-datadir=/var/lib/postgresql/16/main --new-datadir=/var/lib/postgresql/18/main \\
   --link --jobs=8 --check          # 1) dry run while the old server is still up
 
 Performing Consistency Checks on Old Live Server
@@ -1063,7 +1063,7 @@ xtrabackup --prepare --target-dir=/backups/full      # makes the copy consistent
 cat /backups/full/xtrabackup_binlog_info             # binlog file, position, GTID set at the backup point
 
 # PITR: restore the full backup, then replay binlogs up to just before the mistake
-mysqlbinlog --start-position=4519 --stop-datetime="2026-12-18 14:31:59" \
+mysqlbinlog --start-position=4519 --stop-datetime="2026-12-18 14:31:59" \\
   binlog.000812 binlog.000813 | mysql</pre>
 <p>PITR only works if the binlogs survive: keep <code>binlog_expire_logs_seconds</code> (default 30 days) longer than your backup interval and copy binlogs off the server continuously. The full restore runbook is in the lesson on restoring from backup.</p>
 <p><strong>The version calendar</strong> matters for planning. MySQL now has two tracks: <strong>LTS</strong> releases (8.4, released April 2024, supported for years with bug and security fixes only) and quarterly <strong>Innovation</strong> releases (9.x) with new features and short support. MySQL 8.0 reached end of life in April 2026, so 8.0 servers are now on borrowed time (or on paid extended support in the cloud). Production usually tracks LTS: 8.0 → 8.4 (supported in-place upgrade between consecutive LTS), and the next LTS from the 9.x line when it ships. Watch the 8.4 traps: <code>mysql_native_password</code> is disabled by default (old clients fail to log in), and terminology changed (<code>SHOW SLAVE STATUS</code> and <code>CHANGE MASTER</code> are gone).</p>`,
@@ -1073,7 +1073,7 @@ xtrabackup --prepare --target-dir=/backups/full      # makes the copy consistent
 cat /backups/full/xtrabackup_binlog_info             # binlog file, position, GTID set at the backup point
 
 # PITR: restore the full backup, then replay binlogs up to just before the mistake
-mysqlbinlog --start-position=4519 --stop-datetime="2026-12-18 14:31:59" \
+mysqlbinlog --start-position=4519 --stop-datetime="2026-12-18 14:31:59" \\
   binlog.000812 binlog.000813 | mysql</pre>
 <p>PITR עובד רק אם ה-binlogs שורדים: שמור את <code>binlog_expire_logs_seconds</code> (ברירת מחדל 30 יום) ארוך יותר מהמרווח בין גיבויים, והעתק binlogs אל מחוץ לשרת באופן רציף. ה-runbook המלא לשחזור נמצא בשיעור על שחזור מגיבוי.</p>
 <p><strong>לוח הגרסאות</strong> חשוב לתכנון. ל-MySQL יש היום שני מסלולים: גרסאות <strong>LTS</strong> (8.4, שיצאה באפריל 2024 ונתמכת שנים עם תיקוני באגים ואבטחה בלבד), וגרסאות <strong>Innovation</strong> רבעוניות (9.x) עם פיצ'רים חדשים ותמיכה קצרה. MySQL 8.0 הגיעה ל-end of life באפריל 2026, אז שרתי 8.0 חיים עכשיו על זמן שאול (או על extended support בתשלום בענן). פרודקשן בדרך כלל עוקב אחרי LTS: מעבר מ-8.0 ל-8.4 (שדרוג במקום בין LTS עוקבות נתמך), וה-LTS הבאה מקו 9.x כשתצא. שים לב למלכודות של 8.4: <code>mysql_native_password</code> כבוי כברירת מחדל (לקוחות ישנים לא מצליחים להתחבר), והמונחים השתנו (<code>SHOW SLAVE STATUS</code> ו-<code>CHANGE MASTER</code> הוסרו).</p>`

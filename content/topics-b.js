@@ -492,7 +492,7 @@ INFRA.lessons.push({
 <li><strong>Request size:</strong> <code>--max-request-bytes</code> default 1.5 MiB — that is why a single Kubernetes object (ConfigMap, Secret, CRD instance) can't exceed ~1 MiB.</li>
 </ul>
 <pre># the standard disk test for etcd (mimics WAL writes: small, sequential, fdatasync each)
-$ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
+$ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \\
       --size=22m --bs=2300 --name=etcd-disk
   fsync/fdatasync/sync_file_range:
     sync percentiles (usec):
@@ -514,7 +514,7 @@ $ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
 <li><strong>גודל בקשה:</strong> <code>--max-request-bytes</code> ברירת מחדל 1.5 MiB — וזו הסיבה שאובייקט Kubernetes בודד (ConfigMap, Secret, מופע של CRD) לא יכול לעבור ~1 MiB.</li>
 </ul>
 <pre># the standard disk test for etcd (mimics WAL writes: small, sequential, fdatasync each)
-$ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
+$ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \\
       --size=22m --bs=2300 --name=etcd-disk
   fsync/fdatasync/sync_file_range:
     sync percentiles (usec):
@@ -527,8 +527,8 @@ $ fio --rw=write --ioengine=sync --fdatasync=1 --directory=/var/lib/etcd-test \
       body: {
         en: `<p>Because etcd keeps old revisions, its bbolt database only grows until history is <strong>compacted</strong>. kube-apiserver compacts automatically every 5 minutes (<code>--etcd-compaction-interval=5m</code>), discarding revisions older than that. But compaction only marks pages free <em>inside</em> the file — the file on disk stays the same size. <strong>Defragmentation</strong> rewrites the file and returns the space to the filesystem.</p>
 <p>The <code>--quota-backend-bytes</code> limit defaults to <strong>2 GiB</strong>; the etcd docs suggest a maximum of <strong>8 GiB</strong> (managed services like EKS run at 8 GiB). When the DB file exceeds the quota, etcd raises a cluster-wide <code>NOSPACE</code> alarm and becomes <strong>read-and-delete only</strong>: every create/update fails with <code>etcdserver: mvcc: database space exceeded</code>. Running Pods keep running, but nothing can be deployed, scaled, or even have its status updated.</p>
-<pre>$ export ETCDCTL_API=3 ETCDCTL_ENDPOINTS=https://10.0.0.5:2379,https://10.0.0.6:2379,https://10.0.0.7:2379 \
-    ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
+<pre>$ export ETCDCTL_API=3 ETCDCTL_ENDPOINTS=https://10.0.0.5:2379,https://10.0.0.6:2379,https://10.0.0.7:2379 \\
+    ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \\
     ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key
 
 $ etcdctl endpoint status -w table
@@ -554,8 +554,8 @@ $ etcdctl endpoint status -w table    # DB SIZE now e.g. 640 MB</pre>
 <p>Compacting only fixes <em>history</em>. If the live data itself is big, find what is big: <code>apiserver_storage_objects</code> (count per resource) and, since 1.28, <code>apiserver_storage_size_bytes</code>. Usual suspects: hundreds of thousands of Events with a long <code>--event-ttl</code>, Helm release Secrets (each up to ~1 MB, ×history), an operator writing huge CR status, or a runaway controller creating objects in a loop.</p>`,
         he: `<p>מכיוון ש-etcd שומר revisions ישנים, הדאטהבייס שלו (bbolt) רק גדל עד שההיסטוריה עוברת <strong>compaction</strong>. ה-kube-apiserver עושה compaction אוטומטית כל 5 דקות (<code>--etcd-compaction-interval=5m</code>) וזורק revisions ישנים מזה. אבל compaction רק מסמן דפים כפנויים <em>בתוך</em> הקובץ — הקובץ על הדיסק נשאר באותו גודל. <strong>Defragmentation</strong> משכתב את הקובץ ומחזיר את המקום ל-filesystem.</p>
 <p>הגבול <code>--quota-backend-bytes</code> הוא כברירת מחדל <strong>2 GiB</strong>; התיעוד של etcd ממליץ על מקסימום <strong>8 GiB</strong> (שירותים מנוהלים כמו EKS רצים עם 8 GiB). כשקובץ ה-DB עובר את ה-quota, etcd מרים alarm של <code>NOSPACE</code> לכל הקלאסטר ועובר למצב של <strong>קריאה ומחיקה בלבד</strong>: כל create/update נכשל עם <code>etcdserver: mvcc: database space exceeded</code>. Pods שרצים ממשיכים לרוץ, אבל אי אפשר לעשות deploy, scale, ואפילו לא לעדכן status.</p>
-<pre>$ export ETCDCTL_API=3 ETCDCTL_ENDPOINTS=https://10.0.0.5:2379,https://10.0.0.6:2379,https://10.0.0.7:2379 \
-    ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
+<pre>$ export ETCDCTL_API=3 ETCDCTL_ENDPOINTS=https://10.0.0.5:2379,https://10.0.0.6:2379,https://10.0.0.7:2379 \\
+    ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \\
     ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key
 
 $ etcdctl endpoint status -w table
@@ -597,10 +597,10 @@ $ etcdutl snapshot status /backup/etcd-2026-11-14-0300.db -w table
 
 # restore (disaster: quorum lost / data corrupted) - on EVERY member, from the SAME file
 $ systemctl stop kubelet        # static pods: move manifests out of /etc/kubernetes/manifests
-$ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \
-    --name m1 --data-dir /var/lib/etcd-restored \
-    --initial-cluster m1=https://10.0.0.5:2380,m2=https://10.0.0.6:2380,m3=https://10.0.0.7:2380 \
-    --initial-cluster-token etcd-restore-20261114 \
+$ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \\
+    --name m1 --data-dir /var/lib/etcd-restored \\
+    --initial-cluster m1=https://10.0.0.5:2380,m2=https://10.0.0.6:2380,m3=https://10.0.0.7:2380 \\
+    --initial-cluster-token etcd-restore-20261114 \\
     --initial-advertise-peer-urls https://10.0.0.5:2380
 # point etcd at the new data dir, start all members, then API servers, then restart
 # controllers/kubelets so they drop caches with now-"future" resourceVersions</pre>
@@ -619,10 +619,10 @@ $ etcdutl snapshot status /backup/etcd-2026-11-14-0300.db -w table
 
 # restore (disaster: quorum lost / data corrupted) - on EVERY member, from the SAME file
 $ systemctl stop kubelet        # static pods: move manifests out of /etc/kubernetes/manifests
-$ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \
-    --name m1 --data-dir /var/lib/etcd-restored \
-    --initial-cluster m1=https://10.0.0.5:2380,m2=https://10.0.0.6:2380,m3=https://10.0.0.7:2380 \
-    --initial-cluster-token etcd-restore-20261114 \
+$ etcdutl snapshot restore /backup/etcd-2026-11-14-0300.db \\
+    --name m1 --data-dir /var/lib/etcd-restored \\
+    --initial-cluster m1=https://10.0.0.5:2380,m2=https://10.0.0.6:2380,m3=https://10.0.0.7:2380 \\
+    --initial-cluster-token etcd-restore-20261114 \\
     --initial-advertise-peer-urls https://10.0.0.5:2380
 # point etcd at the new data dir, start all members, then API servers, then restart
 # controllers/kubelets so they drop caches with now-"future" resourceVersions</pre>
@@ -991,7 +991,7 @@ INFRA.lessons.push({
 # Identity policy on ci-runner in 111111111111 (both sides!)
 { "Effect": "Allow", "Action": "sts:AssumeRole",
   "Resource": "arn:aws:iam::222222222222:role/deployer" }</pre>
-<pre>$ aws sts assume-role --role-arn arn:aws:iam::222222222222:role/deployer \
+<pre>$ aws sts assume-role --role-arn arn:aws:iam::222222222222:role/deployer \\
     --role-session-name gh-run-8812 --duration-seconds 3600
 { "Credentials": { "AccessKeyId": "ASIA...", "SecretAccessKey": "...", "SessionToken": "...",
                    "Expiration": "2026-11-14T11:02:11Z" },
@@ -1019,7 +1019,7 @@ $ aws sts get-caller-identity      # always the first debugging command</pre>
 # Identity policy on ci-runner in 111111111111 (both sides!)
 { "Effect": "Allow", "Action": "sts:AssumeRole",
   "Resource": "arn:aws:iam::222222222222:role/deployer" }</pre>
-<pre>$ aws sts assume-role --role-arn arn:aws:iam::222222222222:role/deployer \
+<pre>$ aws sts assume-role --role-arn arn:aws:iam::222222222222:role/deployer \\
     --role-session-name gh-run-8812 --duration-seconds 3600
 { "Credentials": { "AccessKeyId": "ASIA...", "SecretAccessKey": "...", "SessionToken": "...",
                    "Expiration": "2026-11-14T11:02:11Z" },
@@ -1171,7 +1171,7 @@ with an explicit deny in a service control policy        &lt;- SCP: go to the or
 ...because no permissions boundary allows the s3:GetObject action       &lt;- boundary
 ...with an explicit deny in a resource control policy                   &lt;- RCP</pre>
 <p>EC2 and some other services return an <strong>encoded authorization message</strong> instead. Decode it (needs <code>sts:DecodeAuthorizationMessage</code>):</p>
-<pre>$ aws sts decode-authorization-message --encoded-message "$MSG" \
+<pre>$ aws sts decode-authorization-message --encoded-message "$MSG" \\
     --query DecodedMessage --output text | jq '.context, .matchedStatements'
 { "principal": { "arn": "arn:aws:sts::111122223333:assumed-role/ci/run-42" },
   "action": "ec2:RunInstances",
@@ -1186,7 +1186,7 @@ with an explicit deny in a service control policy        &lt;- SCP: go to the or
 </ul>
 <pre># least privilege loop in CI (Terraform plan -&gt; JSON policy -&gt; checks)
 $ aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://policy.json
-$ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
+$ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \\
     --existing-policy-document file://main.json --new-policy-document file://pr.json
 { "result": "FAIL", "message": "The modified permissions grant new access compared to your existing policy." }</pre>
 <p><strong>Other clouds, briefly:</strong> <em>Azure RBAC</em> = role assignment (principal + role definition + scope: management group → subscription → resource group → resource), additive and inherited down the scope; deny assignments exist but you can't author them freely (Deployment Stacks/managed apps create them); guardrails are <em>Azure Policy</em>; just-in-time elevation via Entra <em>PIM</em>. <em>GCP IAM</em> = allow policies bound on org/folder/project/resource and inherited downward, with IAM Conditions (CEL); <em>IAM deny policies</em> and <em>Principal Access Boundary</em> policies add ceilings, and <em>Organization Policy</em> constraints play the SCP-like role.</p>
@@ -1202,7 +1202,7 @@ with an explicit deny in a service control policy        &lt;- SCP: go to the or
 ...because no permissions boundary allows the s3:GetObject action       &lt;- boundary
 ...with an explicit deny in a resource control policy                   &lt;- RCP</pre>
 <p>EC2 ועוד כמה שירותים מחזירים במקום זה <strong>encoded authorization message</strong>. מפענחים אותו (צריך <code>sts:DecodeAuthorizationMessage</code>):</p>
-<pre>$ aws sts decode-authorization-message --encoded-message "$MSG" \
+<pre>$ aws sts decode-authorization-message --encoded-message "$MSG" \\
     --query DecodedMessage --output text | jq '.context, .matchedStatements'
 { "principal": { "arn": "arn:aws:sts::111122223333:assumed-role/ci/run-42" },
   "action": "ec2:RunInstances",
@@ -1217,7 +1217,7 @@ with an explicit deny in a service control policy        &lt;- SCP: go to the or
 </ul>
 <pre># least privilege loop in CI (Terraform plan -&gt; JSON policy -&gt; checks)
 $ aws accessanalyzer validate-policy --policy-type IDENTITY_POLICY --policy-document file://policy.json
-$ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \
+$ aws accessanalyzer check-no-new-access --policy-type IDENTITY_POLICY \\
     --existing-policy-document file://main.json --new-policy-document file://pr.json
 { "result": "FAIL", "message": "The modified permissions grant new access compared to your existing policy." }</pre>
 <p><strong>עננים אחרים, בקצרה:</strong> <em>Azure RBAC</em> = role assignment (principal + role definition + scope: management group ← subscription ← resource group ← resource), מצטבר ועובר בירושה כלפי מטה; deny assignments קיימים אבל אי אפשר לכתוב אותם באופן חופשי (Deployment Stacks או managed apps יוצרים אותם); ה-guardrails הם <em>Azure Policy</em>; הרשאות just-in-time דרך <em>PIM</em> של Entra. <em>GCP IAM</em> = allow policies שמוצמדים ל-org/folder/project/resource ועוברים בירושה כלפי מטה, עם IAM Conditions (CEL); <em>IAM deny policies</em> ו-policies של <em>Principal Access Boundary</em> מוסיפים תקרות, ואילוצי <em>Organization Policy</em> ממלאים תפקיד דומה ל-SCP.</p>
@@ -1368,14 +1368,14 @@ INFRA.lessons.push({
 <tr><td>BCP/DR</td><td>"DR plan and annual test results vs RTO/RPO"</td><td>Game day report with measured RTO/RPO</td></tr>
 </table>
 <pre># evidence that change management is enforced, not just promised
-$ gh api repos/acme/payments/branches/main/protection \
+$ gh api repos/acme/payments/branches/main/protection \\
     --jq '{reviews: .required_pull_request_reviews.required_approving_review_count,
            codeowners: .required_pull_request_reviews.require_code_owner_reviews,
            checks: .required_status_checks.contexts, admins: .enforce_admins.enabled}'
 { "reviews": 1, "codeowners": true, "checks": ["ci/test", "security/scan"], "admins": true }
 
 # population of IAM users and key ages for the access review
-$ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \
+$ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \\
     --query Content --output text | base64 -d | cut -d, -f1,4,9,11 | column -t -s,</pre>
 <blockquote>⚠️ Production tip: the #1 Type II finding is an <em>exception</em> in the sample: one emergency hotfix pushed without review, one leaver whose AWS key stayed active 3 weeks. Design a documented break-glass path (who can bypass, how it's logged, retro-review within 1 business day) so emergencies produce evidence instead of exceptions.</blockquote>`,
         he: `<p>מבקרים עובדים לפי <strong>population ו-sample</strong>: "תן לי את הרשימה המלאה של X בתקופת ה-audit", ואז הם בוחרים 25-40 פריטים ומבקשים ראיות לכל אחד. התפקיד שלך הוא שכל population יהיה ניתן לייצוא וכל sample יסביר את עצמו.</p>
@@ -1392,14 +1392,14 @@ $ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \
 <tr><td>BCP/DR</td><td>"תוכנית DR ותוצאות בדיקה שנתית מול RTO/RPO"</td><td>דוח game day עם RTO/RPO שנמדדו</td></tr>
 </table>
 <pre># evidence that change management is enforced, not just promised
-$ gh api repos/acme/payments/branches/main/protection \
+$ gh api repos/acme/payments/branches/main/protection \\
     --jq '{reviews: .required_pull_request_reviews.required_approving_review_count,
            codeowners: .required_pull_request_reviews.require_code_owner_reviews,
            checks: .required_status_checks.contexts, admins: .enforce_admins.enabled}'
 { "reviews": 1, "codeowners": true, "checks": ["ci/test", "security/scan"], "admins": true }
 
 # population of IAM users and key ages for the access review
-$ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \
+$ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \\
     --query Content --output text | base64 -d | cut -d, -f1,4,9,11 | column -t -s,</pre>
 <blockquote>⚠️ Production tip: הממצא מספר 1 ב-Type II הוא <em>exception</em> ב-sample: hotfix חירום אחד שנדחף בלי review, עובד אחד שעזב וה-AWS key שלו נשאר פעיל 3 שבועות. תתכנן מסלול break-glass מתועד (מי יכול לעקוף, איך זה נרשם, retro-review תוך יום עבודה אחד) כך שמקרי חירום יפיקו ראיות במקום exceptions.</blockquote>`
       }
@@ -1416,7 +1416,7 @@ $ aws iam generate-credential-report &amp;&amp; aws iam get-credential-report \
 </table>
 <p><strong>Tokenization</strong>: the processor (or a vault like VGS, Basis Theory) stores the PAN and gives you a token (<code>pm_1Q2w3E…</code>) that is useless outside that processor. Your DB, logs and analytics hold only tokens → out of scope. If you must hold PANs, isolate the CDE: separate AWS account(s), its own VPC with no peering to general workloads, dedicated cluster, egress allow-list, MFA for all access (req. 8.4.2), and <strong>segmentation testing</strong> that proves non-CDE networks can't reach it (annually for merchants, every 6 months for service providers).</p>
 <pre># scope check you can automate: nothing outside the CDE account may reach it
-$ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \
+$ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \\
     --query 'SecurityGroups[].IpPermissions[].IpRanges[].CidrIp' --output text | sort -u
 10.40.0.0/16          &lt;- CDE VPC only. A 10.0.0.0/8 here would pull half the company into scope.</pre>
 <blockquote>💡 Real world: a common way companies accidentally re-enter PCI scope is logging. One debug log line with the raw request body puts the log pipeline, the SIEM and everyone with log access in scope. Redact at the edge (WAF/LB logging config, app log filters for 13-19 digit Luhn-valid numbers) and scan logs for PANs.</blockquote>`,
@@ -1429,7 +1429,7 @@ $ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \
 </table>
 <p><strong>Tokenization</strong>: ה-processor (או vault כמו VGS, Basis Theory) שומר את ה-PAN ונותן לך token (<code>pm_1Q2w3E…</code>) שאין לו ערך מחוץ ל-processor הזה. ה-DB, הלוגים והאנליטיקה שלך מחזיקים רק tokens ← מחוץ ל-scope. אם אתה חייב להחזיק PANs, תבודד את ה-CDE: חשבון AWS נפרד (או כמה), VPC משלו בלי peering ל-workloads כלליים, קלאסטר ייעודי, allow-list ל-egress, MFA לכל גישה (דרישה 8.4.2), ו-<strong>segmentation testing</strong> שמוכיח שרשתות מחוץ ל-CDE לא מגיעות אליו (פעם בשנה ל-merchants, כל 6 חודשים ל-service providers).</p>
 <pre># scope check you can automate: nothing outside the CDE account may reach it
-$ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \
+$ aws ec2 describe-security-groups --filters Name=tag:pci,Values=cde \\
     --query 'SecurityGroups[].IpPermissions[].IpRanges[].CidrIp' --output text | sort -u
 10.40.0.0/16          &lt;- CDE VPC only. A 10.0.0.0/8 here would pull half the company into scope.</pre>
 <blockquote>💡 Real world: דרך נפוצה שבה חברות חוזרות בטעות ל-scope של PCI היא לוגים. שורת debug אחת עם ה-body הגולמי של הבקשה מכניסה ל-scope את ה-pipeline של הלוגים, את ה-SIEM ואת כל מי שיש לו גישה ללוגים. תעשה redaction בקצה (הגדרות הלוגים של WAF/LB, פילטרים בלוגים של האפליקציה למספרים של 13-19 ספרות שעוברים Luhn) ותסרוק את הלוגים לחיפוש PANs.</blockquote>`
@@ -1452,8 +1452,8 @@ Check: CKV_AWS_67: "Ensure CloudTrail is enabled in all Regions"
         PASSED for resource: aws_cloudtrail.org
 
 # detect: org-wide compliance at a glance
-$ aws securityhub get-findings --filters \
-    '{"ComplianceStatus":[{"Value":"FAILED","Comparison":"EQUALS"}],"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}],"RecordState":[{"Value":"ACTIVE","Comparison":"EQUALS"}]}' \
+$ aws securityhub get-findings --filters \\
+    '{"ComplianceStatus":[{"Value":"FAILED","Comparison":"EQUALS"}],"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}],"RecordState":[{"Value":"ACTIVE","Comparison":"EQUALS"}]}' \\
     --query 'Findings[].[AwsAccountId,Title]' --output table
 $ aws configservice get-compliance-summary-by-config-rule</pre>
 <blockquote>⚠️ Production tip: a compliance tool is a mirror, not a fix. Teams that connect Vanta and then mark tests as "not applicable" to get green dashboards fail the Type II sample. Treat each failing test like a bug with an owner and SLA, and keep a documented exceptions register (risk accepted by whom, until when).</blockquote>`,
@@ -1471,8 +1471,8 @@ Check: CKV_AWS_67: "Ensure CloudTrail is enabled in all Regions"
         PASSED for resource: aws_cloudtrail.org
 
 # detect: org-wide compliance at a glance
-$ aws securityhub get-findings --filters \
-    '{"ComplianceStatus":[{"Value":"FAILED","Comparison":"EQUALS"}],"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}],"RecordState":[{"Value":"ACTIVE","Comparison":"EQUALS"}]}' \
+$ aws securityhub get-findings --filters \\
+    '{"ComplianceStatus":[{"Value":"FAILED","Comparison":"EQUALS"}],"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}],"RecordState":[{"Value":"ACTIVE","Comparison":"EQUALS"}]}' \\
     --query 'Findings[].[AwsAccountId,Title]' --output table
 $ aws configservice get-compliance-summary-by-config-rule</pre>
 <blockquote>⚠️ Production tip: כלי compliance הוא מראה, לא תיקון. צוותים שמחברים Vanta ואז מסמנים בדיקות כ-"not applicable" כדי לקבל dashboard ירוק נכשלים ב-sample של Type II. תתייחס לכל בדיקה שנכשלת כמו לבאג עם owner ו-SLA, ותחזיק רישום exceptions מתועד (מי קיבל את הסיכון, ועד מתי).</blockquote>`

@@ -223,13 +223,13 @@ jobs:
 <li>Separate runner groups per trust level (PR builds vs prod deploys), restricted to specific repos.</li>
 </ul>
 <p><strong>Actions Runner Controller (ARC)</strong> runs ephemeral runners as Pods on Kubernetes, autoscaled from the job queue:</p>
-<pre>helm install arc --namespace arc-systems --create-namespace \
+<pre>helm install arc --namespace arc-systems --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 
-helm install arc-linux --namespace arc-runners --create-namespace \
-  --set githubConfigUrl="https://github.com/acme" \
-  --set githubConfigSecret=gh-app-secret \
-  --set minRunners=0 --set maxRunners=50 \
+helm install arc-linux --namespace arc-runners --create-namespace \\
+  --set githubConfigUrl="https://github.com/acme" \\
+  --set githubConfigSecret=gh-app-secret \\
+  --set minRunners=0 --set maxRunners=50 \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
 
 # workflow:  runs-on: arc-linux</pre>
@@ -242,13 +242,13 @@ helm install arc-linux --namespace arc-runners --create-namespace \
 <li>Runner groups נפרדים לכל רמת אמון (builds של PR מול deploys לפרוד), מוגבלים ל-repos ספציפיים.</li>
 </ul>
 <p><strong>Actions Runner Controller (ARC)</strong> מריץ runners ephemeral כ-Pods על Kubernetes, עם autoscaling לפי תור ה-jobs:</p>
-<pre>helm install arc --namespace arc-systems --create-namespace \
+<pre>helm install arc --namespace arc-systems --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 
-helm install arc-linux --namespace arc-runners --create-namespace \
-  --set githubConfigUrl="https://github.com/acme" \
-  --set githubConfigSecret=gh-app-secret \
-  --set minRunners=0 --set maxRunners=50 \
+helm install arc-linux --namespace arc-runners --create-namespace \\
+  --set githubConfigUrl="https://github.com/acme" \\
+  --set githubConfigSecret=gh-app-secret \\
+  --set minRunners=0 --set maxRunners=50 \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
 
 # workflow:  runs-on: arc-linux</pre>
