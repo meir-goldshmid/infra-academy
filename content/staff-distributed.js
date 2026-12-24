@@ -1169,14 +1169,20 @@ window.INFRA.lessons.push({
   order: 5,
   icon: "📈",
   level: 3,
-  minutes: 17,
+  minutes: 21,
   title: {
     en: "Queueing & Tail Latency: Little's Law, the Utilization Cliff, Fan-out, Hedging",
     he: "Queueing ו-Tail Latency: חוק Little, צוק הניצולת, Fan-out ו-Hedging"
   },
   tldr: {
     en: "Latency explodes non-linearly as utilization approaches 100% (wait time grows like 1/(1-ρ)), fan-out turns rare slow responses into common slow requests, and averages hide all of it: size with Little's law, run hot paths well below saturation, measure p99/p99.9 correctly (no coordinated omission), and cut the tail with hedging, timeouts and load balancing that avoids slow nodes.",
-    he: "ה-latency מתפוצץ באופן לא לינארי כשהניצולת מתקרבת ל-100% (זמן ההמתנה גדל כמו 1/(1-ρ)), fan-out הופך תגובות איטיות נדירות לבקשות איטיות נפוצות, וממוצעים מסתירים את כל זה. מתכננים גודל עם חוק Little, מריצים נתיבים חמים הרחק מרוויה, מודדים p99/p99.9 נכון (בלי coordinated omission), וחותכים את הזנב עם hedging, timeouts ו-load balancing שנמנע מ-nodes איטיים."
+    he: "ה-latency מתפוצץ באופן לא לינארי כשהניצולת מתקרבת ל-100% (זמן ההמתנה גדל ביחס הפוך לקיבולת שנשארה פנויה), fan-out הופך תגובות איטיות נדירות לבקשות איטיות נפוצות, וממוצעים מסתירים את כל זה. מתכננים גודל עם חוק Little, מריצים נתיבים חמים הרחק מרוויה, מודדים p99/p99.9 נכון (בלי coordinated omission), וחותכים את הזנב עם hedging, timeouts ו-load balancing שנמנע מ-nodes איטיים."
+  },
+  intro: {
+    en: `<p>Your search API answers in 50 ms on average, the dashboard is calm, and customers keep writing that the site is slow. Then a product manager asks to run the servers at 90% CPU instead of 60%, because "we're paying for machines that do nothing". Everyone in the room looks at you.</p>
+<p>Both subjects are really one: how waiting works. A little queueing math, no more than two formulas, tells you why the average lies, why the last 10% of utilization is so expensive, and why a page that calls many services is slower than each of them. By the end you'll be able to answer the product manager with numbers.</p>`,
+    he: `<p>ה-API של החיפוש עונה ב-50 ms בממוצע, ה-dashboard רגוע, ולקוחות ממשיכים לכתוב שהאתר איטי. ואז מנהל המוצר מבקש להריץ את השרתים ב-90% CPU במקום 60%, כי "אנחנו משלמים על מכונות שלא עושות כלום". כל החדר מסתכל עליך.</p>
+<p>שני הנושאים הם בעצם נושא אחד: איך עובדת המתנה. קצת מתמטיקה של תורים, לא יותר משתי נוסחאות, מסבירה למה הממוצע משקר, למה ה-10% האחרונים של הניצולת כל כך יקרים, ולמה דף שקורא להרבה שירותים איטי יותר מכל אחד מהם. בסוף תוכל לענות למנהל המוצר עם מספרים.</p>`
   },
   analogy: {
     en: "A supermarket checkout at 50% busy: you rarely wait. At 90%: queues appear from nowhere when three big carts arrive together. At 99%: one coupon dispute and the line reaches the bakery. Now imagine a recipe that needs one item from each of 100 shops: even if each shop is slow only 1% of the time, you are stuck behind someone in at least one shop on most trips.",
@@ -1186,7 +1192,8 @@ window.INFRA.lessons.push({
     {
       h: { en: "Little's law: the one formula you always need", he: "חוק Little: הנוסחה היחידה שתמיד צריך" },
       body: {
-        en: `<p><strong>L = λ × W</strong>: average number of items in a system = arrival rate × average time each spends inside. It holds for any stable system regardless of distribution, so it is perfect for back-of-envelope sizing.</p>
+        en: `<p>Start with the formula you'll use most. Little's law says <strong>L = λ × W</strong>: the average number of items in a system equals the arrival rate times the average time each one spends inside. It holds for any stable system, whatever the distribution looks like, so it's perfect for a calculation on a napkin.</p>
+<p>Here it is on our API. In the second block only one thing changes, the time a dependency takes. See what that does to the number of requests in flight:</p>
 <pre>Service: 2,000 req/s, average latency 50 ms
   in-flight requests L = 2000 × 0.050 = 100   -&gt; need at least 100 concurrent workers/connections
 
@@ -1195,8 +1202,11 @@ Same service when a dependency slows to 400 ms:
 
 DB pool: 20 pods × 10 conns = 200 conns; query time 5 ms -&gt; max ~40,000 q/s
          query time 50 ms (lock contention)           -&gt; max ~4,000 q/s</pre>
-<p>Staff-level uses: sizing thread pools, connection pools and Kafka consumer concurrency; explaining why "the DB got slower" becomes "the API ran out of threads"; and estimating queue drain time (backlog / (service rate - arrival rate)).</p>`,
-        he: `<p><strong>L = λ × W</strong>: מספר הפריטים הממוצע במערכת = קצב ההגעה × הזמן הממוצע שכל אחד מבלה בפנים. זה נכון לכל מערכת יציבה בלי קשר להתפלגות, ולכן מושלם לחישובי מעטפה.</p>
+<p>Traffic didn't grow at all, and the service still went from 100 requests in flight to 800. That's how "the DB got slower" turns into "the API ran out of threads". The third block is the same law for a connection pool: when each query holds its connection ten times longer, the pool can do a tenth of the queries.</p>
+<p>Use it to size thread pools, connection pools and Kafka consumer concurrency. It also gives you the time to drain a queue: backlog / (service rate - arrival rate).</p>
+<p>Little's law takes the latency as given. What decides the latency itself?</p>`,
+        he: `<p>נתחיל מהנוסחה שתשתמש בה הכי הרבה. חוק Little אומר <strong>L = λ × W</strong>: מספר הפריטים הממוצע במערכת שווה לקצב ההגעה כפול הזמן הממוצע שכל אחד מבלה בפנים. זה נכון לכל מערכת יציבה, לא משנה איך נראית ההתפלגות, ולכן זה מושלם לחישוב על מפית.</p>
+<p>הנה הוא על ה-API שלנו. בבלוק השני משתנה רק דבר אחד, הזמן שלוקח לתלות לענות. ראה מה זה עושה למספר הבקשות בטיפול:</p>
 <pre>Service: 2,000 req/s, average latency 50 ms
   in-flight requests L = 2000 × 0.050 = 100   -&gt; need at least 100 concurrent workers/connections
 
@@ -1205,13 +1215,15 @@ Same service when a dependency slows to 400 ms:
 
 DB pool: 20 pods × 10 conns = 200 conns; query time 5 ms -&gt; max ~40,000 q/s
          query time 50 ms (lock contention)           -&gt; max ~4,000 q/s</pre>
-<p>שימושים ברמת staff: לקבוע גודל ל-thread pools, connection pools ולמקביליות של consumers ב-Kafka; להסביר איך "ה-DB נהיה איטי" הופך ל"ל-API נגמרו ה-threads"; ולהעריך זמן ריקון של תור (backlog / (קצב שירות פחות קצב הגעה)).</p>`
+<p>התנועה לא גדלה בכלל, ובכל זאת השירות עבר מ-100 בקשות בטיפול ל-800. ככה "ה-DB נהיה איטי" הופך ל"ל-API נגמרו ה-threads". הבלוק השלישי הוא אותו חוק על connection pool: כשכל שאילתה מחזיקה את ה-connection שלה פי עשרה זמן, ה-pool מספיק עשירית מהשאילתות.</p>
+<p>השתמש בו כדי לקבוע גודל ל-thread pools, ל-connection pools ולמקביליות של consumers ב-Kafka. הוא נותן גם את הזמן לריקון של תור: גודל ה-backlog, חלקי ההפרש בין קצב השירות לקצב ההגעה.</p>
+<p>חוק Little מקבל את ה-latency כנתון. מה קובע את ה-latency עצמו?</p>`
       }
     },
     {
       h: { en: "The utilization cliff: why 80% is where it bends", he: "צוק הניצולת: למה ב-80% זה מתעקם" },
       body: {
-        en: `<p>For the simplest queue (M/M/1: random arrivals, random service times, one server) with utilization ρ = λ/μ, the average time in system is <code>W = S / (1 - ρ)</code> where S is the service time:</p>
+        en: `<p>Mostly, how busy the server is. Take the simplest queue there is, called M/M/1: random arrivals, random service times and one server. If S is the service time and the utilization is ρ = λ/μ (arrival rate divided by service rate), the average time in the system is <code>W = S / (1 - ρ)</code>. Before you look at the table, guess: how much slower is 90% than 50%?</p>
 <table>
 <tr><th>Utilization ρ</th><th>Avg latency (× service time)</th><th>Avg queue length</th></tr>
 <tr><td>50%</td><td>2×</td><td>0.5</td></tr>
@@ -1221,13 +1233,13 @@ DB pool: 20 pods × 10 conns = 200 conns; query time 5 ms -&gt; max ~40,000 q/s
 <tr><td>95%</td><td>20×</td><td>18</td></tr>
 <tr><td>99%</td><td>100×</td><td>98</td></tr>
 </table>
-<p>Going from 80% to 90% <em>doubles</em> latency; 90% to 99% multiplies it by 10. Tail percentiles bend even earlier, because they are driven by bursts. Real systems are often worse than M/M/1: higher variance in service time (GC pauses, cache misses, a few huge requests) increases waiting time; the Pollaczek-Khinchine formula shows waiting time grows with <code>(1 + C²)/2</code>, where C is the coefficient of variation of service time.</p>
-<ul>
-<li><strong>Multiple servers help</strong> (M/M/c): with 16 cores or many pods behind one queue, you can run at higher utilization (75-85%) before the knee, because one slow job doesn't block everyone. Pooling queues beats separate per-server queues.</li>
-<li><strong>Headroom is not waste.</strong> Targeting 50-65% CPU on latency-sensitive services is standard (HPA <code>averageUtilization: 60</code>). Batch and async workers can run at 90%+ because nobody waits on them interactively.</li>
-<li>Capacity planning must include failure: with 3 AZs, if you lose one, the other two take 1.5× load. 60% becomes 90%, right on the cliff.</li>
-</ul>`,
-        he: `<p>בתור הכי פשוט (M/M/1: הגעות אקראיות, זמני שירות אקראיים, שרת אחד) עם ניצולת ρ = λ/μ, הזמן הממוצע במערכת הוא <code>W = S / (1 - ρ)</code>, כש-S הוא זמן השירות:</p>
+<p>It's five times slower. From 80% to 90% the latency <em>doubles</em>, and from 90% to 99% it grows by another 10. The tail percentiles bend even earlier, because bursts drive them.</p>
+<p>Real systems are often worse than M/M/1, because their service times vary more: GC pauses, cache misses, a few huge requests. The Pollaczek-Khinchine formula shows that the waiting time grows with <code>(1 + C²)/2</code>, where C is the coefficient of variation of the service time. In simple words, irregular work makes everybody wait longer.</p>
+<p>One thing works in your favour: <strong>multiple servers behind one queue</strong> (M/M/c). With 16 cores, or many pods behind a shared queue, you can run at 75-85% before the knee of the curve, because one slow job doesn't block everyone. For the same reason one shared queue beats a separate queue per server.</p>
+<p>So here is the first half of the answer to the product manager: <strong>headroom is not waste</strong>. A target of 50-65% CPU is standard for latency-sensitive services (in HPA, <code>averageUtilization: 60</code>). Batch and async workers can run at 90%+, because nobody is sitting and waiting for them.</p>
+<p>The second half is failure. With 3 AZs, losing one means that the other two take 1.5× the load. A comfortable 60% becomes 90%, right on the cliff. If you start at 90%, there is nowhere to go.</p>
+<p>That was one server and one queue. A real page calls many of them.</p>`,
+        he: `<p>בעיקר, כמה השרת עסוק. ניקח את התור הכי פשוט שיש, שנקרא M/M/1: הגעות אקראיות, זמני שירות אקראיים ושרת אחד. אם S הוא זמן השירות, והניצולת היא ρ = λ/μ (קצב ההגעה חלקי קצב השירות), הזמן הממוצע במערכת הוא <code>W = S / (1 - ρ)</code>. לפני שאתה מסתכל בטבלה, נחש: פי כמה 90% איטי מ-50%?</p>
 <table>
 <tr><th>ניצולת ρ</th><th>latency ממוצע (× זמן שירות)</th><th>אורך תור ממוצע</th></tr>
 <tr><td>50%</td><td>2×</td><td>0.5</td></tr>
@@ -1237,74 +1249,84 @@ DB pool: 20 pods × 10 conns = 200 conns; query time 5 ms -&gt; max ~40,000 q/s
 <tr><td>95%</td><td>20×</td><td>18</td></tr>
 <tr><td>99%</td><td>100×</td><td>98</td></tr>
 </table>
-<p>מעבר מ-80% ל-90% <em>מכפיל</em> את ה-latency; מ-90% ל-99% מכפיל אותו פי 10. אחוזוני הזנב מתעקמים אפילו מוקדם יותר, כי הם מונעים ע״י bursts. מערכות אמיתיות לרוב גרועות מ-M/M/1: שונות גבוהה יותר בזמן השירות (GC pauses, cache misses, כמה בקשות ענקיות) מגדילה את זמן ההמתנה; נוסחת Pollaczek-Khinchine מראה שזמן ההמתנה גדל עם <code>(1 + C²)/2</code>, כש-C הוא מקדם השונות של זמן השירות.</p>
-<ul>
-<li><strong>כמה שרתים עוזרים</strong> (M/M/c): עם 16 cores או הרבה pods מאחורי תור אחד אפשר לרוץ בניצולת גבוהה יותר (75-85%) לפני הברך, כי job איטי אחד לא חוסם את כולם. תור משותף עדיף על תורים נפרדים לכל שרת.</li>
-<li><strong>Headroom זה לא בזבוז.</strong> יעד של 50-65% CPU לשירותים רגישים ל-latency הוא סטנדרטי (ב-HPA <code>averageUtilization: 60</code>). workers של batch ו-async יכולים לרוץ ב-90%+ כי אף אחד לא מחכה להם באופן אינטראקטיבי.</li>
-<li>תכנון קיבולת חייב לכלול כשל: עם 3 AZs, אם אחד נופל, השניים האחרים לוקחים פי 1.5 עומס. 60% הופך ל-90%, בדיוק על הצוק.</li>
-</ul>`
+<p>פי חמישה. מ-80% ל-90% ה-latency <em>מוכפל</em>, ומ-90% ל-99% הוא גדל עוד פי 10. אחוזוני הזנב מתעקמים אפילו מוקדם יותר, כי bursts הם שקובעים אותם.</p>
+<p>מערכות אמיתיות גרועות לרוב מ-M/M/1, כי זמני השירות שלהן משתנים יותר: GC pauses, cache misses, כמה בקשות ענקיות. נוסחת Pollaczek-Khinchine מראה שזמן ההמתנה גדל עם <code>(1 + C²)/2</code>, כש-C הוא מקדם השונות של זמן השירות. במילים פשוטות, עבודה לא אחידה גורמת לכולם לחכות יותר.</p>
+<p>דבר אחד עובד לטובתך: <strong>כמה שרתים מאחורי תור אחד</strong> (M/M/c). עם 16 cores, או הרבה pods מאחורי תור משותף, אפשר לרוץ ב-75-85% לפני הברך של העקומה, כי job איטי אחד לא חוסם את כולם. מאותה סיבה תור משותף אחד עדיף על תור נפרד לכל שרת.</p>
+<p>זה החצי הראשון של התשובה למנהל המוצר: <strong>headroom הוא לא בזבוז</strong>. יעד של 50-65% CPU הוא סטנדרטי לשירותים שרגישים ל-latency (ב-HPA כותבים <code>averageUtilization: 60</code>). workers של batch ו-async יכולים לרוץ ב-90%+, כי אף אחד לא יושב ומחכה להם.</p>
+<p>החצי השני הוא כשל. עם 3 AZs, כשאחד נופל, השניים האחרים מקבלים פי 1.5 עומס. 60% נוחים הופכים ל-90%, בדיוק על קצה הצוק. אם התחלת ב-90%, אין לאן ללכת.</p>
+<p>זה היה שרת אחד ותור אחד. דף אמיתי קורא להרבה כאלה.</p>`
       }
     },
     {
       h: { en: "Tail latency amplification with fan-out", he: "הגברת tail latency עם fan-out" },
       body: {
-        en: `<p>If a request fans out to N backends in parallel and waits for all of them, its latency is the <em>max</em> of N samples. If each backend is slow (above its p99) 1% of the time:</p>
+        en: `<p>When a request fans out to N backends in parallel and waits for all of them, it's as slow as the slowest one. Its latency is the <em>max</em> of N samples. Say each backend is slow, meaning above its p99, only 1% of the time. That sounds excellent, until you do this:</p>
 <pre>P(request is slow) = 1 - 0.99^N
   N=1    -&gt; 1%
   N=10   -&gt; 9.6%
   N=100  -&gt; 63%      &lt;- the backend's p99 is now the request's MEDIAN experience
   N=1000 -&gt; 99.996%</pre>
-<p>This is the core of Dean &amp; Barroso's <em>The Tail at Scale</em> (2013). Same effect in microservice call chains: a page that makes 30 sequential/parallel calls, a search scatter-gather over 200 shards, a GraphQL resolver fan-out. Mitigations:</p>
+<p>With 100 backends, 63% of the requests meet at least one slow answer. The rare case of the backend became the normal case of the user. This is the main idea of <em>The Tail at Scale</em> by Dean and Barroso (2013), and you'll meet it wherever there is fan-out: a page that makes 30 calls, a search over 200 shards, a GraphQL query with many resolvers. It's also why our customers complain while each service looks fine.</p>
+<p>You can't remove every slow answer, but you can avoid waiting for it. These are the usual ways:</p>
 <ul>
-<li><strong>Hedged requests:</strong> send to one replica; if no reply by ~p95, send a second copy to another replica and take the first answer. Google reported p99.9 for a BigTable 1,000-key read dropping from 1,800 ms to 74 ms for just 2% extra requests. Only for idempotent reads; cap the hedge rate (e.g. max 5% extra) so you don't double load during an incident.</li>
-<li><strong>Tied requests:</strong> send to two replicas, each tagged with the other; whichever starts first cancels the other. Cuts queueing delay with almost no extra work.</li>
-<li><strong>Good-enough responses:</strong> return after 95% of shards answer (search, recommendations) instead of waiting for the slowest.</li>
-<li><strong>Load balancing that sees latency:</strong> least-outstanding-requests / power-of-two-choices (Envoy <code>LEAST_REQUEST</code>) and outlier ejection avoid sending to the replica that is in a GC pause.</li>
-<li><strong>Reduce variance at the source:</strong> smaller, uniform shards, background work throttled, GC tuning, separate queues for big vs small requests.</li>
-</ul>`,
-        he: `<p>אם בקשה מתפצלת ל-N backends במקביל ומחכה לכולם, ה-latency שלה הוא ה-<em>מקסימום</em> מתוך N דגימות. אם כל backend איטי (מעל ה-p99 שלו) ב-1% מהזמן:</p>
+<li><strong>Hedged requests:</strong> send to one replica. If there is no reply by about the p95, send a second copy to another replica and take the first answer. Google reported that the p99.9 of a BigTable read of 1,000 keys dropped from 1,800 ms to 74 ms, for just 2% extra requests. Use it only for idempotent reads, and cap it (for example at 5% extra), so that you don't double the load during an incident.</li>
+<li><strong>Tied requests:</strong> send to two replicas, each tagged with the other. The one that starts first cancels the other. It cuts the queueing delay with almost no extra work.</li>
+<li><strong>Good-enough responses:</strong> answer when 95% of the shards have replied (search, recommendations), and don't wait for the slowest.</li>
+<li><strong>Load balancing that sees latency:</strong> least-outstanding-requests or power-of-two-choices (in Envoy, <code>LEAST_REQUEST</code>), together with outlier ejection, avoid the replica that is in the middle of a GC pause.</li>
+<li><strong>Less variance at the source:</strong> smaller and uniform shards, throttled background work, GC tuning, and separate queues for big and small requests.</li>
+</ul>
+<p>To know if any of this helped, you have to measure the tail, and that's surprisingly easy to get wrong.</p>`,
+        he: `<p>כשבקשה מתפצלת ל-N backends במקביל ומחכה לכולם, היא איטית כמו האיטי שבהם. ה-latency שלה הוא ה-<em>מקסימום</em> מתוך N דגימות. נניח שכל backend איטי, כלומר מעל ה-p99 שלו, רק ב-1% מהזמן. זה נשמע מצוין, עד שמחשבים:</p>
 <pre>P(request is slow) = 1 - 0.99^N
   N=1    -&gt; 1%
   N=10   -&gt; 9.6%
   N=100  -&gt; 63%      &lt;- the backend's p99 is now the request's MEDIAN experience
   N=1000 -&gt; 99.996%</pre>
-<p>זה הלב של <em>The Tail at Scale</em> של Dean ו-Barroso (2013). אותו אפקט בשרשראות קריאות של מיקרו-שירותים: דף שעושה 30 קריאות טוריות/מקבילות, חיפוש scatter-gather על 200 shards, fan-out של resolvers ב-GraphQL. דרכי התמודדות:</p>
+<p>כשיש 100 backends, יותר ממחצית הבקשות (63%) פוגשות לפחות תשובה איטית אחת. המקרה הנדיר של ה-backend הפך למקרה הרגיל של המשתמש. זה הרעיון המרכזי של <em>The Tail at Scale</em> מאת Dean ו-Barroso (2013), ותפגוש אותו בכל מקום שיש בו fan-out: דף שעושה 30 קריאות, חיפוש על 200 shards, שאילתת GraphQL עם הרבה resolvers. זאת גם הסיבה שהלקוחות שלנו מתלוננים כשכל שירות לבדו נראה תקין.</p>
+<p>אי אפשר להעלים כל תשובה איטית, אבל אפשר לא לחכות לה. אלה הדרכים המקובלות:</p>
 <ul>
-<li><strong>Hedged requests:</strong> שולחים ל-replica אחת; אם אין תשובה עד בערך ה-p95, שולחים עותק שני ל-replica אחרת ולוקחים את התשובה הראשונה. Google דיווחו שה-p99.9 של קריאת 1,000 keys מ-BigTable ירד מ-1,800 ms ל-74 ms במחיר של 2% בקשות נוספות בלבד. רק ל-reads שהם idempotent; מגבילים את קצב ה-hedging (למשל עד 5% תוספת) כדי לא להכפיל עומס באמצע תקלה.</li>
-<li><strong>Tied requests:</strong> שולחים לשתי replicas, כל אחת מסומנת עם השנייה; מי שמתחילה לעבד ראשונה מבטלת את השנייה. חותך זמן המתנה בתור כמעט בלי עבודה נוספת.</li>
-<li><strong>תשובות מספיק טובות:</strong> מחזירים אחרי ש-95% מה-shards ענו (חיפוש, המלצות) במקום לחכות לאיטי ביותר.</li>
-<li><strong>Load balancing שרואה latency:</strong> least-outstanding-requests / power-of-two-choices (ב-Envoy זה <code>LEAST_REQUEST</code>) ו-outlier ejection נמנעים משליחה ל-replica שנמצאת באמצע GC pause.</li>
-<li><strong>להקטין שונות במקור:</strong> shards קטנים ואחידים, עבודת רקע מוגבלת, כיוונון GC, תורים נפרדים לבקשות גדולות וקטנות.</li>
-</ul>`
+<li><strong>Hedged requests:</strong> שולחים ל-replica אחת. אם אין תשובה עד בערך ה-p95, שולחים עותק שני ל-replica אחרת ולוקחים את התשובה הראשונה. ב-Google דיווחו שה-p99.9 של קריאת 1,000 keys מ-BigTable ירד מ-1,800 ms ל-74 ms, במחיר של 2% בקשות נוספות בלבד. השתמש בזה רק ל-reads שהם idempotent, והגבל את הכמות (למשל עד 5% תוספת), כדי לא להכפיל עומס באמצע תקלה.</li>
+<li><strong>Tied requests:</strong> שולחים לשתי replicas, וכל אחת מסומנת עם השנייה. מי שמתחילה ראשונה מבטלת את השנייה. זה חותך את ההמתנה בתור כמעט בלי עבודה נוספת.</li>
+<li><strong>תשובות מספיק טובות:</strong> עונים כש-95% מה-shards החזירו תשובה (חיפוש, המלצות), ולא מחכים לאיטי ביותר.</li>
+<li><strong>Load balancing שרואה latency:</strong> least-outstanding-requests או power-of-two-choices (ב-Envoy זה <code>LEAST_REQUEST</code>), יחד עם outlier ejection, נמנעים מה-replica שנמצאת באמצע GC pause.</li>
+<li><strong>פחות שונות במקור:</strong> shards קטנים ואחידים, עבודת רקע מוגבלת, כיוונון GC, ותורים נפרדים לבקשות גדולות ולבקשות קטנות.</li>
+</ul>
+<p>כדי לדעת אם משהו מזה עזר צריך למדוד את הזנב, וזה משהו שקל מאוד לעשות לא נכון.</p>`
       }
     },
     {
       h: { en: "Measuring it right: percentiles and coordinated omission", he: "למדוד נכון: אחוזונים ו-coordinated omission" },
       body: {
-        en: `<ul>
-<li><strong>Averages lie.</strong> 99 requests at 10 ms + 1 at 5 s = mean 60 ms, which no user ever experienced. Report p50, p99, p99.9 and max. SLOs should be written on percentiles or as "fraction of requests under X ms".</li>
-<li><strong>You can't average percentiles.</strong> The mean of 10 pods' p99 is not the service's p99. Aggregate histograms, then compute: in Prometheus, <code>histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</code>, and choose bucket boundaries around your SLO threshold (e.g. 0.1, 0.25, 0.3, 0.5, 1). Native histograms remove most of that pain.</li>
-<li><strong>Coordinated omission</strong> (Gil Tene): a closed-loop load tester sends a request, waits for the reply, then sends the next. When the server stalls for 2 s, the tester also stops sending, so it records <em>one</em> slow sample instead of the ~200 requests real users would have sent during the stall. Result: reported p99 can be 10-100× too optimistic.</li>
-</ul>
+        en: `<p>There are three classic mistakes, and all of them make you look better than you are.</p>
+<p>The first is <strong>the average</strong>. Take 99 requests at 10 ms and 1 at 5 s. The mean is 60 ms, a number that no user ever experienced. Report p50, p99, p99.9 and max, and write SLOs on percentiles or as "the fraction of requests under X ms".</p>
+<p>The second is <strong>averaging percentiles</strong>. The mean of the p99 of 10 pods is not the p99 of the service. Add up the histograms first, and only then compute. In Prometheus that's <code>histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</code>. Choose bucket boundaries around your SLO threshold (for example 0.1, 0.25, 0.3, 0.5, 1). Native histograms remove most of that pain.</p>
+<p>The third one hides inside the load test, and Gil Tene gave it a name: <strong>coordinated omission</strong>. A closed-loop tester sends a request, waits for the reply and sends the next one. When the server stalls for 2 s, the tester stops too. It records <em>one</em> slow sample, instead of the ~200 requests that real users would have sent during the stall. The p99 in the report can be 10-100× too optimistic.</p>
+<p>The solution is a tool that keeps sending at a constant rate, whatever the server does. Compare the first command with the other two:</p>
 <pre># closed loop, suffers from coordinated omission:
 wrk -t4 -c64 -d60s https://api.internal/search
 # constant-throughput, corrects for it (HdrHistogram):
 wrk2 -t4 -c64 -d60s -R 2000 --latency https://api.internal/search
 # k6: open model with constant arrival rate
 executor: 'constant-arrival-rate', rate: 2000, timeUnit: '1s', preAllocatedVUs: 200</pre>
-<blockquote>💡 Real world: client-side latency is what users feel. Server histograms miss time spent in the load balancer queue, TCP accept backlog, and retries. Measure at the edge (LB/ingress metrics) and from synthetic probes in addition to app metrics.</blockquote>`,
-        he: `<ul>
-<li><strong>ממוצעים משקרים.</strong> 99 בקשות של 10 ms ועוד אחת של 5 שניות = ממוצע של 60 ms, שאף משתמש לא חווה. מדווחים p50, p99, p99.9 ו-max. SLOs נכתבים על אחוזונים או כ"שיעור הבקשות מתחת ל-X ms".</li>
-<li><strong>אי אפשר למצע אחוזונים.</strong> הממוצע של ה-p99 של 10 pods הוא לא ה-p99 של השירות. מאחדים histograms ואז מחשבים: ב-Prometheus, <code>histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</code>, ובוחרים גבולות buckets סביב סף ה-SLO (למשל 0.1, 0.25, 0.3, 0.5, 1). Native histograms מורידים את רוב הכאב הזה.</li>
-<li><strong>Coordinated omission</strong> (Gil Tene): כלי עומס בלולאה סגורה שולח בקשה, מחכה לתשובה, ואז שולח את הבאה. כשהשרת נתקע ל-2 שניות, גם הכלי מפסיק לשלוח, אז הוא רושם דגימה איטית <em>אחת</em> במקום ~200 הבקשות שמשתמשים אמיתיים היו שולחים בזמן התקיעה. התוצאה: ה-p99 המדווח יכול להיות אופטימי פי 10-100.</li>
-</ul>
+<p><code>wrk</code> only gets a number of connections, so the server sets the pace. <code>wrk2</code> and k6 get a rate, 2,000 per second, and a stall shows up in the results as it would for users.</p>
+<blockquote>💡 Real world: client-side latency is what users feel. Server histograms miss time spent in the load balancer queue, TCP accept backlog, and retries. Measure at the edge (LB/ingress metrics) and from synthetic probes in addition to app metrics.</blockquote>
+<p>Now you can go back to that room. The 50 ms was an average, the search fans out to many shards, and customers live in the tail. And 90% CPU isn't "using what we pay for": the same work would take about four times longer than at 60%, and one lost AZ would push the rest past 100%.</p>
+<p>The sentence to remember: waiting grows slowly, and then all at once, so stay away from the edge and look at the tail. What happens when you fall over that edge anyway is the subject of <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>. For turning these numbers into a plan, read <a href="#/lesson/rel-capacity-planning">capacity planning</a>.</p>`,
+        he: `<p>יש שלוש טעויות קלאסיות, וכולן גורמות לך להיראות טוב יותר ממה שאתה.</p>
+<p>הראשונה היא <strong>הממוצע</strong>. קח 99 בקשות של 10 ms ועוד אחת של 5 שניות. הממוצע הוא 60 ms, מספר שאף משתמש לא חווה. דווח על p50, p99, p99.9 ו-max, וכתוב SLOs על אחוזונים, או בתור "שיעור הבקשות מתחת ל-X ms".</p>
+<p>השנייה היא <strong>למצע אחוזונים</strong>. הממוצע של ה-p99 של 10 pods הוא לא ה-p99 של השירות. קודם מאחדים את ה-histograms, ורק אז מחשבים. ב-Prometheus זה <code>histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</code>. בחר גבולות buckets סביב הסף של ה-SLO שלך (למשל 0.1, 0.25, 0.3, 0.5, 1). Native histograms מורידים את רוב הכאב הזה.</p>
+<p>השלישית מסתתרת בתוך ה-load test, ו-Gil Tene נתן לה שם: <strong>coordinated omission</strong>. כלי עומס בלולאה סגורה שולח בקשה, מחכה לתשובה ושולח את הבאה. כשהשרת נתקע ל-2 שניות, גם הכלי עוצר. הוא רושם דגימה איטית <em>אחת</em>, במקום בערך 200 הבקשות שמשתמשים אמיתיים היו שולחים בזמן התקיעה. ה-p99 שבדוח יכול להיות אופטימי פי 10-100.</p>
+<p>הפתרון הוא כלי שממשיך לשלוח בקצב קבוע, לא משנה מה השרת עושה. השווה את הפקודה הראשונה לשתיים האחרות:</p>
 <pre># closed loop, suffers from coordinated omission:
 wrk -t4 -c64 -d60s https://api.internal/search
 # constant-throughput, corrects for it (HdrHistogram):
 wrk2 -t4 -c64 -d60s -R 2000 --latency https://api.internal/search
 # k6: open model with constant arrival rate
 executor: 'constant-arrival-rate', rate: 2000, timeUnit: '1s', preAllocatedVUs: 200</pre>
-<blockquote>💡 מהשטח: ה-latency בצד הלקוח הוא מה שמשתמשים מרגישים. histograms בשרת מפספסים זמן בתור של ה-load balancer, ב-accept backlog של TCP וב-retries. מודדים בקצה (metrics של LB/ingress) ומ-synthetic probes בנוסף ל-metrics של האפליקציה.</blockquote>`
+<p>הכלי <code>wrk</code> מקבל רק מספר connections, ולכן השרת הוא שקובע את הקצב. הכלים <code>wrk2</code> ו-k6 מקבלים קצב, 2,000 בשנייה, ולכן תקיעה מופיעה בתוצאות כמו שמשתמשים היו מרגישים אותה.</p>
+<blockquote>💡 מהשטח: ה-latency בצד הלקוח הוא מה שמשתמשים מרגישים. histograms בשרת מפספסים את הזמן בתור של ה-load balancer, ב-accept backlog של TCP וב-retries. מדוד בקצה (metrics של LB או ingress) ומ-synthetic probes, בנוסף ל-metrics של האפליקציה.</blockquote>
+<p>עכשיו אפשר לחזור לחדר ההוא. ה-50 ms היו ממוצע, החיפוש מתפצל להרבה shards, והלקוחות חיים בזנב. ו-90% CPU זה לא "לנצל את מה שמשלמים עליו": אותה עבודה תיקח בערך פי ארבעה זמן לעומת 60%, ונפילה של AZ אחד תדחוף את השאר מעבר ל-100%.</p>
+<p>המשפט לזכור: ההמתנה גדלה לאט, ואז בבת אחת, אז התרחק מהקצה והסתכל על הזנב. מה קורה כשנופלים מהקצה בכל זאת? על זה השיעור על <a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>. כדי להפוך את המספרים האלה לתוכנית, קרא את השיעור על <a href="#/lesson/rel-capacity-planning">תכנון קיבולת</a>.</p>`
       }
     }
   ],
@@ -1405,7 +1427,7 @@ window.INFRA.lessons.push({
   order: 6,
   icon: "🌊",
   level: 3,
-  minutes: 19,
+  minutes: 23,
   title: {
     en: "Overload & Metastable Failures: Load Shedding, Backpressure, Retry Budgets, Breakers",
     he: "עומס יתר ו-Metastable Failures: Load Shedding, Backpressure, Retry Budgets ו-Circuit Breakers"
@@ -1413,6 +1435,12 @@ window.INFRA.lessons.push({
   tldr: {
     en: "Systems rarely die from the initial spike; they die because retries, cold caches and queued work keep them overloaded after the trigger is gone (a metastable failure). Defend in layers: bounded queues and backpressure, load shedding by priority, retry budgets with jittered backoff, circuit breakers, and admission control that keeps goodput flat when load exceeds capacity.",
     he: "מערכות כמעט אף פעם לא מתות מהקפיצה הראשונית; הן מתות כי retries, caches קרים ועבודה שמחכה בתור משאירים אותן בעומס יתר גם אחרי שהטריגר נעלם (metastable failure). מתגוננים בשכבות: תורים חסומים ו-backpressure, load shedding לפי עדיפות, retry budgets עם backoff ו-jitter, circuit breakers, ו-admission control ששומר על goodput שטוח כשהעומס עובר את הקיבולת."
+  },
+  intro: {
+    en: `<p>At 14:00 somebody flushes the cache by mistake. At 14:02 the mistake is fixed. At 15:30 the site is still down. The traffic is the same as every afternoon, the cache is working, the servers are at 100% CPU, and almost no request succeeds. Restarting helps for a minute, and then it falls again.</p>
+<p>The question everyone asks is "what's still broken?", and the answer is that nothing is. The system is busy with work that it created for itself. In this lesson we'll see how a system gets stuck like that, how to get it out, and which protections you should build before it happens: retries with a budget, bounded queues, load shedding and circuit breakers.</p>`,
+    he: `<p>ב-14:00 מישהו מנקה את ה-cache בטעות. ב-14:02 הטעות מתוקנת. ב-15:30 האתר עדיין למטה. התנועה היא כמו בכל אחר צהריים, ה-cache עובד, השרתים ב-100% CPU, וכמעט אף בקשה לא מצליחה. restart עוזר לדקה, ואז הכול נופל שוב.</p>
+<p>כולם שואלים "מה עוד שבור?", והתשובה היא ששום דבר. המערכת עסוקה בעבודה שהיא יצרה לעצמה. בשיעור הזה נראה איך מערכת נתקעת ככה, איך מוציאים אותה, ואילו הגנות כדאי לבנות לפני שזה קורה: retries עם תקציב, תורים חסומים, load shedding ו-circuit breakers.</p>`
   },
   analogy: {
     en: "A highway at rush hour: an accident blocks one lane for ten minutes, but the jam lasts two hours, because the queue itself keeps the road at capacity long after the wreck is towed. Retries are drivers who, when stuck, call three friends to also drive the same route. Load shedding is the on-ramp traffic light that holds cars back so the highway keeps moving at full speed instead of grinding to a halt.",
@@ -1422,38 +1450,42 @@ window.INFRA.lessons.push({
     {
       h: { en: "Goodput collapse and metastable failures", he: "קריסת goodput ו-metastable failures" },
       body: {
-        en: `<p>Plot <em>goodput</em> (successful, useful responses per second) against offered load. A healthy system rises to capacity and stays flat. An unprotected one rises, then <strong>collapses</strong>: requests time out after consuming resources, clients retry, queues fill with work whose callers already gave up, and goodput falls to near zero while CPU sits at 100%.</p>
-<p>A <strong>metastable failure</strong> (Bronson et al., HotOS 2021; Huang et al., OSDI 2022) is when a system has two stable states at the same load: healthy, and a degraded state that a <em>trigger</em> (deploy, traffic spike, a dependency blip, cache flush) pushes it into, and that a <em>sustaining effect</em> keeps it in after the trigger is removed. Common sustaining loops:</p>
+        en: `<p>To see the problem, measure <em>goodput</em>: the successful and useful responses per second. Draw it against the load that arrives. A healthy system rises up to its capacity and stays flat there. An unprotected one rises and then <strong>collapses</strong>. Requests use resources and then time out, clients retry, and queues fill with work whose callers already gave up. Goodput falls to almost zero while the CPU stays at 100%.</p>
+<p>If the system stays there after the cause is gone, it's a <strong>metastable failure</strong> (Bronson et al., HotOS 2021; Huang et al., OSDI 2022). At the same load the system has two stable states, a healthy one and a degraded one. A <em>trigger</em> pushes it into the second: a deploy, a traffic spike, a flushed cache. A <em>sustaining effect</em> keeps it there. In our story the trigger lasted two minutes. The loop that followed is what kept the site down, and it's usually one of these:</p>
 <ul>
-<li><strong>Retry amplification:</strong> slow → timeouts → retries → more load → slower. 3 layers each doing 3 attempts = 3³ = <strong>27× load</strong> on the bottom service.</li>
-<li><strong>Cache collapse:</strong> cache hit ratio falls 95% → 50% after a flush or a restart; DB load goes 10× and the DB is too slow to repopulate the cache.</li>
-<li><strong>Queue of dead work:</strong> a backlog of requests whose clients timed out; the server processes them in FIFO order and every response is too late.</li>
+<li><strong>Retry amplification:</strong> slow → timeouts → retries → more load → slower. With 3 layers that each make 3 attempts, the bottom service gets 3³ = <strong>27× load</strong>.</li>
+<li><strong>Cache collapse:</strong> the hit ratio falls from 95% to 50% after a flush or a restart. DB load goes 10×, and the DB is too slow to fill the cache again.</li>
+<li><strong>Queue of dead work:</strong> there is a backlog of requests whose clients timed out. The server handles them in FIFO order, so every response is too late.</li>
 <li><strong>GC / memory pressure:</strong> more in-flight requests → more heap → longer GC pauses → slower → even more in-flight.</li>
 </ul>
-<p>Recovery from a metastable state requires <strong>removing load below the healthy threshold</strong> (not just back to the pre-trigger level): shed traffic, disable retries, block a client, scale far above normal, then ramp up gradually.</p>
-<blockquote>💡 Real world: the AWS us-east-1 outage of December 2021 had exactly this shape: an automated scaling event triggered a surge of connection activity on the internal network, retries and backoff-less clients kept the network devices congested for hours, and internal monitoring itself was impaired.</blockquote>`,
-        he: `<p>תשרטט <em>goodput</em> (תשובות מוצלחות ושימושיות לשנייה) מול העומס המוצע. מערכת בריאה עולה עד הקיבולת ונשארת שטוחה. מערכת לא מוגנת עולה ואז <strong>קורסת</strong>: בקשות עושות timeout אחרי שכבר צרכו משאבים, לקוחות עושים retry, התורים מתמלאים בעבודה שמי ששלח אותה כבר ויתר, וה-goodput צונח לכמעט אפס כשה-CPU ב-100%.</p>
-<p><strong>Metastable failure</strong> (Bronson ואחרים, HotOS 2021; Huang ואחרים, OSDI 2022) זה מצב שבו למערכת יש שני מצבים יציבים באותו עומס: בריא, ומצב מושפל ש<em>טריגר</em> (deploy, קפיצת תנועה, תקלה רגעית בתלות, ניקוי cache) דוחף אותה אליו, ו<em>אפקט מקיים</em> משאיר אותה בו גם אחרי שהטריגר הוסר. לולאות מקיימות נפוצות:</p>
+<p>This also explains why fixing the trigger wasn't enough. To recover you must <strong>bring the load below the healthy threshold</strong>, lower than it was before the trigger. Shed traffic, disable retries, block a client or scale far above normal, and then ramp up gradually.</p>
+<blockquote>💡 Real world: the AWS us-east-1 outage of December 2021 had exactly this shape: an automated scaling event triggered a surge of connection activity on the internal network, retries and backoff-less clients kept the network devices congested for hours, and internal monitoring itself was impaired.</blockquote>
+<p>The most common loop is also the easiest one to prevent, so let's start with retries.</p>`,
+        he: `<p>כדי לראות את הבעיה, מדוד <em>goodput</em>: התשובות המוצלחות והשימושיות לשנייה. שרטט אותו מול העומס שמגיע. מערכת בריאה עולה עד הקיבולת שלה ונשארת שטוחה. מערכת לא מוגנת עולה ואז <strong>קורסת</strong>. בקשות צורכות משאבים ואז עושות timeout, לקוחות עושים retry, והתורים מתמלאים בעבודה שמי ששלח אותה כבר ויתר. ה-goodput צונח כמעט לאפס, וה-CPU נשאר ב-100%.</p>
+<p>אם המערכת נשארת שם גם אחרי שהסיבה נעלמה, זה <strong>metastable failure</strong> (Bronson ואחרים, HotOS 2021; Huang ואחרים, OSDI 2022). באותו עומס יש למערכת שני מצבים יציבים, אחד בריא ואחד פגוע. <em>טריגר</em> דוחף אותה אל השני: deploy, קפיצת תנועה, cache שנוקה. <em>אפקט מקיים</em> משאיר אותה שם. בסיפור שלנו הטריגר נמשך שתי דקות. מה שהשאיר את האתר למטה הוא הלולאה שבאה אחריו, ובדרך כלל זאת אחת מאלה:</p>
 <ul>
-<li><strong>הגברת retries:</strong> איטי ← timeouts ← retries ← עוד עומס ← יותר איטי. 3 שכבות שכל אחת עושה 3 ניסיונות = 3³ = <strong>פי 27 עומס</strong> על השירות התחתון.</li>
-<li><strong>קריסת cache:</strong> ה-hit ratio יורד מ-95% ל-50% אחרי flush או restart; העומס על ה-DB קופץ פי 10, וה-DB איטי מדי כדי למלא את ה-cache מחדש.</li>
-<li><strong>תור של עבודה מתה:</strong> backlog של בקשות שהלקוחות שלהן כבר עשו timeout; השרת מעבד אותן ב-FIFO וכל תשובה מגיעה מאוחר מדי.</li>
+<li><strong>הגברת retries:</strong> איטי ← timeouts ← retries ← עוד עומס ← יותר איטי. עם 3 שכבות שכל אחת עושה 3 ניסיונות, השירות התחתון מקבל 3³ = <strong>פי 27 עומס</strong>.</li>
+<li><strong>קריסת cache:</strong> ה-hit ratio יורד מ-95% ל-50% אחרי flush או restart. העומס על ה-DB קופץ פי 10, וה-DB איטי מדי כדי למלא את ה-cache מחדש.</li>
+<li><strong>תור של עבודה מתה:</strong> יש backlog של בקשות שהלקוחות שלהן כבר עשו timeout. השרת מטפל בהן ב-FIFO, ולכן כל תשובה מגיעה מאוחר מדי.</li>
 <li><strong>לחץ GC / זיכרון:</strong> יותר בקשות בטיפול ← יותר heap ← GC pauses ארוכים יותר ← יותר איטי ← עוד יותר בקשות בטיפול.</li>
 </ul>
-<p>יציאה ממצב metastable דורשת <strong>להוריד את העומס מתחת לסף הבריא</strong> (לא רק חזרה לרמה שלפני הטריגר): לזרוק תנועה, לכבות retries, לחסום לקוח, לעשות scale הרבה מעל הרגיל, ואז להעלות בהדרגה.</p>
-<blockquote>💡 מהשטח: ההשבתה של AWS ב-us-east-1 בדצמבר 2021 הייתה בדיוק בצורה הזו: אירוע scaling אוטומטי הפעיל גל של פעילות חיבורים ברשת הפנימית, retries ולקוחות בלי backoff השאירו את רכיבי הרשת עמוסים לשעות, וגם הניטור הפנימי עצמו נפגע.</blockquote>`
+<p>זה מסביר גם למה לא הספיק לתקן את הטריגר. כדי להתאושש חייבים <strong>להוריד את העומס מתחת לסף הבריא</strong>, נמוך יותר ממה שהיה לפני הטריגר. זרוק תנועה, כבה retries, חסום לקוח או עשה scale הרבה מעל הרגיל, ואז העלה בהדרגה.</p>
+<blockquote>💡 מהשטח: ההשבתה של AWS ב-us-east-1 בדצמבר 2021 הייתה בדיוק בצורה הזאת: אירוע scaling אוטומטי הפעיל גל של פעילות חיבורים ברשת הפנימית, retries ולקוחות בלי backoff השאירו את רכיבי הרשת עמוסים לשעות, וגם הניטור הפנימי עצמו נפגע.</blockquote>
+<p>הלולאה הכי נפוצה היא גם זאת שהכי קל למנוע, אז נתחיל ב-retries.</p>`
       }
     },
     {
       h: { en: "Retries done right: backoff, jitter, budgets", he: "Retries נכון: backoff, jitter ו-budgets" },
       body: {
-        en: `<ul>
-<li><strong>Retry at one layer only</strong>, usually the one closest to the user or the one that knows the operation is idempotent. Inner layers fail fast.</li>
-<li><strong>Exponential backoff with full jitter</strong> (AWS Architecture Blog): <code>sleep = random(0, min(cap, base × 2^attempt))</code>. Without jitter, all clients that failed together retry together, in synchronized waves.</li>
-<li><strong>Retry budget:</strong> cap retries as a fraction of traffic, e.g. retries may add at most 10% to the request rate. When the budget is exhausted, fail immediately. This turns 27× amplification into at most 1.1×.</li>
-<li><strong>Don't retry</strong> 4xx (except 408/429), non-idempotent calls without a key, or when the deadline has passed. Propagate deadlines (gRPC <code>grpc-timeout</code>) so servers drop work nobody waits for.</li>
-<li>Honor <code>Retry-After</code> and 429/503 as backpressure signals.</li>
+        en: `<p>A retry is a small selfish act. For one client it's a good idea; when everybody does it at once, it's an attack. These rules keep it useful:</p>
+<ul>
+<li><strong>Retry at one layer only</strong>, usually the one closest to the user, or the one that knows the operation is idempotent. The inner layers fail fast.</li>
+<li><strong>Use exponential backoff with full jitter</strong> (from the AWS Architecture Blog): <code>sleep = random(0, min(cap, base × 2^attempt))</code>. Without the random part, all the clients that failed together retry together, in synchronized waves.</li>
+<li><strong>Set a retry budget:</strong> cap retries as a fraction of the traffic. For example, they may add at most 10% to the request rate, and when the budget is used up, you fail immediately. This turns 27× amplification into at most 1.1×.</li>
+<li><strong>Don't retry</strong> 4xx (except 408/429), calls that aren't idempotent and have no key, or anything whose deadline has passed. Pass deadlines on (in gRPC, <code>grpc-timeout</code>), so that servers drop work nobody waits for.</li>
+<li><strong>Listen to the server:</strong> honor <code>Retry-After</code>, and treat 429 and 503 as a request to slow down.</li>
 </ul>
+<p>You rarely write this yourself. Here is the same policy in gRPC and in Envoy. In each of them, look for the line that is the budget:</p>
 <pre># gRPC service config: retries + retry throttling (a token-bucket retry budget)
 {
   "methodConfig": [{
@@ -1471,14 +1503,18 @@ retry_policy: { retry_on: "5xx,reset,connect-failure", num_retries: 2,
                 retry_back_off: { base_interval: 0.025s, max_interval: 0.25s } }
 circuit_breakers:
   thresholds: [{ retry_budget: { budget_percent: { value: 10.0 }, min_retry_concurrency: 3 } }]</pre>
-<p>AWS SDKs ship this built in: "standard" retry mode = 3 attempts, jittered exponential backoff, and a client-side retry quota (500 tokens, 5 per retry, 10 per timeout retry) that stops retrying when a dependency is clearly down.</p>`,
-        he: `<ul>
-<li><strong>Retry רק בשכבה אחת</strong>, בדרך כלל הקרובה ביותר למשתמש או זו שיודעת שהפעולה idempotent. שכבות פנימיות נכשלות מהר.</li>
-<li><strong>Exponential backoff עם full jitter</strong> (מהבלוג של AWS Architecture): <code>sleep = random(0, min(cap, base × 2^attempt))</code>. בלי jitter, כל הלקוחות שנכשלו ביחד עושים retry ביחד, בגלים מסונכרנים.</li>
-<li><strong>Retry budget:</strong> מגבילים retries כאחוז מהתנועה, למשל retries יכולים להוסיף לכל היותר 10% לקצב הבקשות. כשהתקציב נגמר, נכשלים מיד. זה הופך הגברה של פי 27 ללכל היותר פי 1.1.</li>
-<li><strong>לא עושים retry</strong> על 4xx (חוץ מ-408/429), על קריאות שאינן idempotent בלי key, או כשה-deadline עבר. מעבירים deadlines הלאה (<code>grpc-timeout</code> ב-gRPC) כדי שהשרתים יזרקו עבודה שאף אחד לא מחכה לה.</li>
-<li>מכבדים <code>Retry-After</code> ומתייחסים ל-429/503 כאותות backpressure.</li>
+<p>In gRPC it's <code>retryThrottling</code>: a token bucket that empties on failures and stops the retries when it's low. In Envoy it's <code>retry_budget</code>, 10% of the active requests. The number of attempts alone, 3 or 2, doesn't protect anybody during an outage.</p>
+<p>AWS SDKs have this built in. The "standard" retry mode makes 3 attempts with jittered exponential backoff, and has a client-side retry quota (500 tokens, 5 per retry, 10 per timeout retry) that stops retrying when a dependency is clearly down.</p>
+<p>Good retries depend on polite clients. What can the server do when the clients aren't yours?</p>`,
+        he: `<p>retry הוא מעשה קטן ואנוכי. ללקוח אחד זה רעיון טוב, וכשכולם עושים את זה בבת אחת זאת התקפה. הכללים האלה שומרים עליו שימושי:</p>
+<ul>
+<li><strong>עשה retry רק בשכבה אחת</strong>, בדרך כלל הקרובה ביותר למשתמש, או זאת שיודעת שהפעולה idempotent. השכבות הפנימיות נכשלות מהר.</li>
+<li><strong>השתמש ב-exponential backoff עם full jitter</strong> (מהבלוג של AWS Architecture): <code>sleep = random(0, min(cap, base × 2^attempt))</code>. בלי החלק האקראי, כל הלקוחות שנכשלו ביחד עושים retry ביחד, בגלים מסונכרנים.</li>
+<li><strong>הגדר retry budget:</strong> הגבל את ה-retries כאחוז מהתנועה. למשל, מותר להם להוסיף לכל היותר 10% לקצב הבקשות, וכשהתקציב נגמר נכשלים מיד. זה הופך הגברה של פי 27 ללכל היותר פי 1.1.</li>
+<li><strong>אל תעשה retry</strong> על 4xx (חוץ מ-408 ו-429), על קריאות שאינן idempotent ואין להן key, או על משהו שה-deadline שלו עבר. העבר deadlines הלאה (ב-gRPC זה <code>grpc-timeout</code>), כדי ששרתים יזרקו עבודה שאף אחד לא מחכה לה.</li>
+<li><strong>הקשב לשרת:</strong> כבד <code>Retry-After</code>, והתייחס ל-429 ול-503 כבקשה להאט.</li>
 </ul>
+<p>לעתים רחוקות כותבים את זה לבד. הנה אותה מדיניות ב-gRPC וב-Envoy. בכל אחד מהם, חפש את השורה שהיא התקציב:</p>
 <pre># gRPC service config: retries + retry throttling (a token-bucket retry budget)
 {
   "methodConfig": [{
@@ -1496,38 +1532,43 @@ retry_policy: { retry_on: "5xx,reset,connect-failure", num_retries: 2,
                 retry_back_off: { base_interval: 0.025s, max_interval: 0.25s } }
 circuit_breakers:
   thresholds: [{ retry_budget: { budget_percent: { value: 10.0 }, min_retry_concurrency: 3 } }]</pre>
-<p>ה-SDKs של AWS כוללים את זה מובנה: מצב retry "standard" = 3 ניסיונות, exponential backoff עם jitter, ו-retry quota בצד הלקוח (500 tokens, 5 לכל retry, 10 ל-retry אחרי timeout) שמפסיק לעשות retries כשתלות ברור שלמטה.</p>`
+<p>ב-gRPC זה <code>retryThrottling</code>: token bucket שמתרוקן כשיש כישלונות, ועוצר את ה-retries כשנשאר בו מעט. ב-Envoy זה <code>retry_budget</code>, 10% מהבקשות הפעילות. מספר הניסיונות לבדו, 3 או 2, לא מגן על אף אחד בזמן השבתה.</p>
+<p>ב-SDKs של AWS זה מובנה. מצב ה-retry שנקרא "standard" עושה 3 ניסיונות עם exponential backoff ו-jitter, ויש לו retry quota בצד הלקוח (יש בה 500 tokens. כל retry עולה 5, ו-retry אחרי timeout עולה 10) שמפסיק לנסות כשברור שהתלות למטה.</p>
+<p>retries טובים תלויים בלקוחות מנומסים. מה השרת יכול לעשות כשהלקוחות לא שלך?</p>`
       }
     },
     {
       h: { en: "Backpressure, load shedding and admission control", he: "Backpressure, load shedding ו-admission control" },
       body: {
-        en: `<p><strong>Backpressure</strong> = a slow consumer can make a fast producer slow down, instead of letting buffers grow without bound. Mechanisms: bounded queues that block or reject when full, TCP flow control, gRPC/HTTP2 flow-control windows, Reactive Streams <code>request(n)</code>, Kafka consumers that simply pull slower (the log is the buffer), 429 + Retry-After at the edge.</p>
-<p><strong>Every queue must be bounded.</strong> An unbounded queue converts overload into latency and then into OOM. Size it from Little's law: if the latency SLO is 500 ms and the server processes 200 req/s, more than ~100 queued requests can never meet the SLO, so reject the 101st.</p>
-<p><strong>Load shedding</strong> = deliberately rejecting some work early and cheaply to protect the rest:</p>
+        en: `<p>It can say "slower" or "no". Saying slower is <strong>backpressure</strong>: a slow consumer makes a fast producer slow down, instead of letting buffers grow forever. You already use it in many places: TCP flow control, the flow-control windows of gRPC/HTTP2, <code>request(n)</code> in Reactive Streams, Kafka consumers that simply pull slower (the log is the buffer), and 429 + Retry-After at the edge.</p>
+<p>For it to work, <strong>every queue must be bounded</strong>. An unbounded queue turns overload into latency, and then into OOM. The size comes from Little's law. If the latency SLO is 500 ms and the server handles 200 req/s, a request behind ~100 others can't make it in time, so reject the 101st.</p>
+<p>That rejection is <strong>load shedding</strong>: refusing some of the work, on purpose, to protect the rest. A good "no" is chosen carefully:</p>
 <ul>
-<li><strong>Shed early and cheaply</strong>: at the LB/gateway or before deserializing the body, not after doing 80% of the work.</li>
-<li><strong>By priority/criticality</strong>: Google tags requests CRITICAL_PLUS / CRITICAL / SHEDDABLE_PLUS / SHEDDABLE; under pressure, batch and prefetch traffic is dropped first, checkout last.</li>
-<li><strong>By age</strong>: drop requests whose deadline already passed; use <strong>adaptive LIFO</strong> under overload (Facebook): serve newest first so at least some users get fast answers instead of everyone getting slow ones; CoDel-style queue delay targets.</li>
-<li><strong>Per-tenant fairness</strong>: quotas/rate limits per customer so one noisy tenant can't consume the whole capacity.</li>
+<li><strong>Early and cheap:</strong> at the LB or gateway, or before you deserialize the body. Not after doing 80% of the work.</li>
+<li><strong>By priority:</strong> Google tags requests CRITICAL_PLUS / CRITICAL / SHEDDABLE_PLUS / SHEDDABLE. Under pressure batch and prefetch traffic goes first, and checkout goes last.</li>
+<li><strong>By age:</strong> drop requests whose deadline has passed. Under overload use <strong>adaptive LIFO</strong> (Facebook), which serves the newest first, so that some users get fast answers instead of everyone getting slow ones. CoDel-style targets for queue delay follow the same idea.</li>
+<li><strong>Per tenant:</strong> quotas and rate limits per customer, so that one noisy tenant can't use the whole capacity.</li>
 </ul>
-<p><strong>Admission control / adaptive concurrency</strong>: instead of a fixed limit, measure latency and adjust the allowed in-flight count like TCP congestion control (Netflix <code>concurrency-limits</code> with Vegas/Gradient algorithms; Envoy <code>adaptive_concurrency</code> filter; Envoy <code>admission_control</code> filter that rejects probabilistically based on recent success rate).</p>`,
-        he: `<p><strong>Backpressure</strong> = consumer איטי יכול לגרום ל-producer מהיר להאט, במקום לתת ל-buffers לגדול בלי סוף. מנגנונים: תורים חסומים שחוסמים או דוחים כשהם מלאים, flow control של TCP, חלונות flow-control ב-gRPC/HTTP2, <code>request(n)</code> של Reactive Streams, consumers של Kafka שפשוט מושכים לאט יותר (ה-log הוא ה-buffer), 429 + Retry-After בקצה.</p>
-<p><strong>כל תור חייב להיות חסום.</strong> תור בלי גבול הופך עומס יתר ל-latency ואחר כך ל-OOM. קובעים גודל לפי חוק Little: אם ה-SLO ל-latency הוא 500 ms והשרת מעבד 200 בקשות לשנייה, יותר מ-~100 בקשות בתור לעולם לא יעמדו ב-SLO, אז דוחים את ה-101.</p>
-<p><strong>Load shedding</strong> = לדחות בכוונה חלק מהעבודה מוקדם ובזול כדי להגן על השאר:</p>
+<p>How many requests should you let in? A fixed limit is wrong the day after you measure it. <strong>Admission control</strong> with adaptive concurrency measures the latency and adjusts the allowed number in flight, like TCP congestion control does. Examples are Netflix <code>concurrency-limits</code> (Vegas/Gradient algorithms) and the <code>adaptive_concurrency</code> filter in Envoy. Envoy also has an <code>admission_control</code> filter, which rejects with a probability based on the recent success rate.</p>
+<p>So far the server protected itself. The caller needs protection too, from a dependency that doesn't answer.</p>`,
+        he: `<p>הוא יכול להגיד "לאט יותר" או "לא". להגיד לאט יותר זה <strong>backpressure</strong>: consumer איטי גורם ל-producer מהיר להאט, במקום לתת ל-buffers לגדול בלי סוף. אתה כבר משתמש בזה בהרבה מקומות: flow control של TCP, חלונות ה-flow-control של gRPC/HTTP2, <code>request(n)</code> ב-Reactive Streams, consumers של Kafka שפשוט מושכים לאט יותר (ה-log הוא ה-buffer), ו-429 + Retry-After בקצה.</p>
+<p>כדי שזה יעבוד, <strong>כל תור חייב להיות חסום</strong>. תור בלי גבול הופך עומס יתר ל-latency, ואחר כך ל-OOM. הגודל מגיע מחוק Little. אם ה-SLO ל-latency הוא 500 ms והשרת מטפל ב-200 בקשות לשנייה, בקשה שמחכה אחרי בערך 100 אחרות לא תספיק בזמן, אז דוחים את ה-101.</p>
+<p>הדחייה הזאת היא <strong>load shedding</strong>: לסרב לחלק מהעבודה, בכוונה, כדי להגן על השאר. "לא" טוב בוחרים בזהירות:</p>
 <ul>
-<li><strong>לזרוק מוקדם ובזול</strong>: ב-LB/gateway או לפני deserialize של ה-body, לא אחרי שעשית 80% מהעבודה.</li>
-<li><strong>לפי עדיפות/קריטיות</strong>: ב-Google מתייגים בקשות CRITICAL_PLUS / CRITICAL / SHEDDABLE_PLUS / SHEDDABLE; תחת לחץ, תנועת batch ו-prefetch נזרקת ראשונה, checkout אחרון.</li>
-<li><strong>לפי גיל</strong>: זורקים בקשות שה-deadline שלהן כבר עבר; משתמשים ב-<strong>adaptive LIFO</strong> בעומס יתר (Facebook): משרתים את החדשות קודם, כך שלפחות חלק מהמשתמשים מקבלים תשובות מהירות במקום שכולם יקבלו תשובות איטיות; יעדי queue delay בסגנון CoDel.</li>
-<li><strong>הוגנות לכל tenant</strong>: quotas/rate limits לכל לקוח כדי ש-tenant רועש אחד לא יאכל את כל הקיבולת.</li>
+<li><strong>מוקדם ובזול:</strong> ב-LB או ב-gateway, או לפני deserialize של ה-body. לא אחרי שעשית 80% מהעבודה.</li>
+<li><strong>לפי עדיפות:</strong> ב-Google מתייגים בקשות CRITICAL_PLUS / CRITICAL / SHEDDABLE_PLUS / SHEDDABLE. תחת לחץ, תנועת batch ו-prefetch נזרקת ראשונה, ו-checkout אחרון.</li>
+<li><strong>לפי גיל:</strong> זרוק בקשות שה-deadline שלהן עבר. בעומס יתר השתמש ב-<strong>adaptive LIFO</strong> (Facebook), שמשרת קודם את החדשות, כך שחלק מהמשתמשים מקבלים תשובה מהירה במקום שכולם יקבלו תשובה איטית. יעדי queue delay בסגנון CoDel הולכים לפי אותו רעיון.</li>
+<li><strong>לכל tenant:</strong> quotas ו-rate limits לכל לקוח, כדי ש-tenant רועש אחד לא יאכל את כל הקיבולת.</li>
 </ul>
-<p><strong>Admission control / adaptive concurrency</strong>: במקום limit קבוע, מודדים latency ומכווננים את מספר הבקשות המותר בטיפול כמו congestion control של TCP (<code>concurrency-limits</code> של Netflix עם אלגוריתמי Vegas/Gradient; filter של <code>adaptive_concurrency</code> ב-Envoy; filter של <code>admission_control</code> ב-Envoy שדוחה באופן הסתברותי לפי שיעור ההצלחה האחרון).</p>`
+<p>כמה בקשות להכניס? limit קבוע כבר לא נכון יום אחרי שמדדת אותו. <strong>Admission control</strong> עם adaptive concurrency מודד את ה-latency ומכוונן את המספר המותר בטיפול, כמו congestion control של TCP. דוגמאות הן <code>concurrency-limits</code> של Netflix (עם אלגוריתמי Vegas/Gradient), וה-filter של <code>adaptive_concurrency</code> ב-Envoy. יש ב-Envoy גם filter בשם <code>admission_control</code>, שדוחה בהסתברות שנקבעת לפי שיעור ההצלחה האחרון.</p>
+<p>עד כאן השרת הגן על עצמו. גם הקורא צריך הגנה, מתלות שלא עונה.</p>`
       }
     },
     {
       h: { en: "Circuit breakers and outlier ejection", he: "Circuit breakers ו-outlier ejection" },
       body: {
-        en: `<p>A <strong>circuit breaker</strong> wraps calls to a dependency. <em>Closed</em>: calls flow, failures are counted. When the error rate over a window crosses a threshold (e.g. 50% of at least 20 calls in 10 s) it <em>opens</em>: calls fail instantly (or use a fallback) without touching the dependency. After a cool-down (e.g. 30 s) it goes <em>half-open</em> and lets a few probe calls through; success closes it, failure re-opens it.</p>
+        en: `<p>That protection is a <strong>circuit breaker</strong>, a wrapper around the calls to one dependency. It has three states. While it's <em>closed</em>, calls go through and failures are counted. When the error rate in a window crosses a threshold (for example 50% of at least 20 calls in 10 s) it <em>opens</em>, and calls fail instantly, or use a fallback, without touching the dependency. After a cool-down (for example 30 s) it becomes <em>half-open</em> and lets a few test calls through. Success closes it, and a failure opens it again.</p>
+<p>The first block below is a breaker inside a Java service, with those same numbers. The second does something similar in the mesh, but for each host separately:</p>
 <pre># resilience4j (Java)
 resilience4j.circuitbreaker.instances.inventory:
   slidingWindowType: TIME_BASED
@@ -1545,8 +1586,12 @@ outlierDetection:
   interval: 10s
   baseEjectionTime: 30s
   maxEjectionPercent: 50     # never eject more than half the pool</pre>
-<p>Note Envoy's <code>circuit_breakers</code> are actually <em>concurrency limits</em> (max_connections, max_pending_requests, max_requests, all default 1024; max_retries default 3), and <code>outlier_detection</code> is the per-host "stop sending to the broken one" mechanism. Breakers protect the <em>caller</em> (no threads stuck waiting) and give the callee room to recover. They must be paired with a meaningful fallback: cached data, a default, a degraded feature, or a fast clear error.</p>`,
-        he: `<p><strong>Circuit breaker</strong> עוטף קריאות לתלות. <em>Closed</em>: הקריאות זורמות, וכשלים נספרים. כששיעור השגיאות בחלון זמן עובר סף (למשל 50% מתוך לפחות 20 קריאות ב-10 שניות) הוא <em>נפתח</em>: קריאות נכשלות מיד (או עוברות ל-fallback) בלי לגעת בתלות. אחרי זמן צינון (למשל 30 שניות) הוא עובר ל-<em>half-open</em> ומעביר כמה קריאות בדיקה; הצלחה סוגרת אותו, כשל פותח שוב.</p>
+<p>Notice <code>slowCallDurationThreshold</code>: slow calls also count as failures, and that's important, because a slow dependency hurts more than a dead one. In the mesh, <code>maxEjectionPercent</code> is the safety net. If every host looks broken, the problem is probably not the hosts.</p>
+<p>The names in Envoy are confusing, so be careful. Its <code>circuit_breakers</code> are really <em>concurrency limits</em> (max_connections, max_pending_requests and max_requests default to 1024, max_retries to 3). The "stop sending to the broken one" mechanism is <code>outlier_detection</code>.</p>
+<p>A breaker protects the <em>caller</em>, whose threads don't get stuck, and gives the other side room to recover. It only makes sense together with a real fallback: cached data, a default value, a reduced feature, or a fast and clear error.</p>
+<p>One group of problems is left, and it's the one that started our story.</p>`,
+        he: `<p>ההגנה הזאת היא <strong>circuit breaker</strong>, מעטפת סביב הקריאות לתלות אחת. יש לה שלושה מצבים. כשהוא <em>closed</em>, הקריאות עוברות וכישלונות נספרים. כששיעור השגיאות בחלון זמן עובר סף (למשל 50% מתוך לפחות 20 קריאות ב-10 שניות) הוא <em>נפתח</em>, והקריאות נכשלות מיד, או עוברות ל-fallback, בלי לגעת בתלות. אחרי זמן צינון (למשל 30 שניות) הוא עובר ל-<em>half-open</em> ונותן לכמה קריאות בדיקה לעבור. הצלחה סוגרת אותו, וכישלון פותח אותו שוב.</p>
+<p>הבלוק הראשון כאן הוא breaker בתוך שירות Java, עם אותם מספרים בדיוק. השני עושה משהו דומה ב-mesh, אבל לכל host בנפרד:</p>
 <pre># resilience4j (Java)
 resilience4j.circuitbreaker.instances.inventory:
   slidingWindowType: TIME_BASED
@@ -1564,26 +1609,35 @@ outlierDetection:
   interval: 10s
   baseEjectionTime: 30s
   maxEjectionPercent: 50     # never eject more than half the pool</pre>
-<p>שים לב שה-<code>circuit_breakers</code> של Envoy הם בעצם <em>concurrency limits</em> (max_connections, max_pending_requests, max_requests, כולם 1024 כברירת מחדל; max_retries ברירת מחדל 3), ו-<code>outlier_detection</code> הוא המנגנון לכל host של "תפסיק לשלוח לזה שמקולקל". Breakers מגינים על <em>הקורא</em> (אין threads תקועים בהמתנה) ונותנים לנקרא מקום להתאושש. חייבים לשלב אותם עם fallback בעל משמעות: דאטה מה-cache, ערך ברירת מחדל, פיצ'ר מוחלש, או שגיאה מהירה וברורה.</p>`
+<p>שים לב ל-<code>slowCallDurationThreshold</code>: גם קריאות איטיות נחשבות כישלון, וזה חשוב, כי תלות איטית מזיקה יותר מתלות מתה. ב-mesh, <code>maxEjectionPercent</code> הוא רשת הביטחון. אם כל ה-hosts נראים מקולקלים, הבעיה כנראה לא ב-hosts.</p>
+<p>השמות ב-Envoy מבלבלים, אז היזהר. ה-<code>circuit_breakers</code> שלו הם בעצם <em>concurrency limits</em> (ברירת המחדל של max_connections, max_pending_requests ו-max_requests היא 1024, ושל max_retries היא 3). המנגנון של "תפסיק לשלוח לזה שמקולקל" הוא <code>outlier_detection</code>.</p>
+<p>ה-breaker מגן על <em>הקורא</em>, שה-threads שלו לא נתקעים, ונותן לצד השני מקום להתאושש. יש בו היגיון רק יחד עם fallback אמיתי: דאטה מה-cache, ערך ברירת מחדל, פיצ'ר מצומצם, או שגיאה מהירה וברורה.</p>
+<p>נשארה קבוצה אחת של בעיות, וממנה התחיל הסיפור שלנו.</p>`
       }
     },
     {
       h: { en: "Thundering herds and cold starts", he: "Thundering herds ו-cold starts" },
       body: {
-        en: `<ul>
-<li><strong>Cache stampede:</strong> a hot key expires and 5,000 requests miss at once and all hit the DB. Fix: request coalescing / single-flight (one fetch per key per instance, others wait), probabilistic early expiration (refresh before TTL with rising probability), serve-stale-while-revalidate, and TTL jitter (±10%) so keys don't expire together.</li>
-<li><strong>Cold cache after restart or failover:</strong> a new cache cluster at 0% hit ratio forwards everything to the DB. Warm it before shifting traffic, shift traffic gradually (10% → 50% → 100%), and keep the DB provisioned for the realistic miss rate during recovery, not steady state.</li>
-<li><strong>Synchronized clients:</strong> cron jobs at :00, mobile apps reconnecting after an outage, every pod's sidecar refreshing a token at the same second. Add jitter to schedules and reconnects; spread with <code>H(...)</code>-style hashing of instance id.</li>
-<li><strong>Autoscaling lag:</strong> HPA reacts in 1-3 minutes, node provisioning 1-5 minutes; a 5× spike in 10 s must be absorbed by headroom and shedding, not by scaling. And new pods start cold (JIT, connection pools, caches): use startup probes, warm-up requests, and slow-start in the LB (Envoy <code>slow_start_config</code>).</li>
+        en: `<p>Sometimes nobody sends more traffic than usual, and everybody just arrives at the same second. There are four common versions of this:</p>
+<ul>
+<li><strong>Cache stampede:</strong> a hot key expires, 5,000 requests miss at once, and all of them hit the DB. The fixes are request coalescing, also called single-flight (one fetch per key per instance, and the others wait for it), probabilistic early expiration (refresh before the TTL, with a rising probability), serve-stale-while-revalidate, and TTL jitter (±10%) so that keys don't expire together.</li>
+<li><strong>Cold cache after a restart or failover:</strong> a new cache cluster with a 0% hit ratio sends everything to the DB. Warm it before you shift traffic, shift gradually (10% → 50% → 100%), and size the DB for the miss rate you'll have during recovery, not on a normal day.</li>
+<li><strong>Synchronized clients:</strong> cron jobs at :00, mobile apps that reconnect after an outage, the sidecar of every pod refreshing a token in the same second. Add jitter to schedules and reconnects, or spread them with a hash of the instance id, in the style of <code>H(...)</code>.</li>
+<li><strong>Autoscaling lag:</strong> HPA reacts in 1-3 minutes and new nodes take 1-5 minutes, so a 5× spike in 10 s has to be absorbed by headroom and shedding, not by scaling. New pods also start cold (JIT, connection pools, caches). Use startup probes, warm-up requests and slow-start in the LB (Envoy <code>slow_start_config</code>).</li>
 </ul>
-<blockquote>⚠️ Production tip: after an outage, don't open the floodgates. Re-enable traffic in steps with rate limits at the edge, and watch DB and cache hit ratio. "It came back up and immediately fell over again" is the signature of a metastable failure.</blockquote>`,
-        he: `<ul>
-<li><strong>Cache stampede:</strong> key חם פג ו-5,000 בקשות מפספסות בבת אחת וכולן פוגעות ב-DB. פתרון: request coalescing / single-flight (fetch אחד לכל key בכל instance, השאר מחכים), probabilistic early expiration (רענון לפני ה-TTL בהסתברות עולה), serve-stale-while-revalidate, ו-jitter ל-TTL (±10%) כדי ש-keys לא יפוגו ביחד.</li>
-<li><strong>Cache קר אחרי restart או failover:</strong> cluster cache חדש עם hit ratio של 0% מעביר הכול ל-DB. מחממים אותו לפני העברת תנועה, מעבירים תנועה בהדרגה (10% ← 50% ← 100%), ומחזיקים את ה-DB בגודל שמתאים לשיעור ה-miss הריאלי בזמן התאוששות, לא במצב יציב.</li>
-<li><strong>לקוחות מסונכרנים:</strong> cron jobs ב-:00, אפליקציות מובייל שמתחברות מחדש אחרי השבתה, ה-sidecar של כל pod שמרענן token באותה שנייה. מוסיפים jitter ללוחות זמנים ולחיבורים מחדש; מפזרים עם hashing של ה-instance id בסגנון <code>H(...)</code>.</li>
-<li><strong>עיכוב ב-autoscaling:</strong> HPA מגיב תוך 1-3 דקות, provisioning של nodes 1-5 דקות; קפיצה של פי 5 תוך 10 שניות צריכה להיספג ב-headroom וב-shedding, לא ב-scaling. ו-pods חדשים עולים קרים (JIT, connection pools, caches): משתמשים ב-startup probes, בבקשות חימום וב-slow-start ב-LB (<code>slow_start_config</code> ב-Envoy).</li>
+<blockquote>⚠️ Production tip: after an outage, don't open the floodgates. Re-enable traffic in steps with rate limits at the edge, and watch DB and cache hit ratio. "It came back up and immediately fell over again" is the signature of a metastable failure.</blockquote>
+<p>Now we know how to end the afternoon at 14:10 instead of 15:30. The empty cache pushed the DB over the edge, and timeouts and retries kept it there. So we let in 10% of the traffic at the gateway, the DB gets some air and fills the cache, and then we open to 50% and to 100%. With coalescing and a retry budget in place, the flush would probably have been a short bump in the graph.</p>
+<p>What to remember: the trigger starts the outage, and the loop keeps it going, so break the loop. To limit how many users one such failure can reach, continue with <a href="#/lesson/staff-cells-blast-radius">cells and blast radius</a>. If the math behind the edge interests you, go back to <a href="#/lesson/staff-queueing-tail-latency">queueing and tail latency</a>.</p>`,
+        he: `<p>לפעמים אף אחד לא שולח יותר תנועה מהרגיל, ופשוט כולם מגיעים באותה שנייה. יש לזה ארבע גרסאות נפוצות:</p>
+<ul>
+<li><strong>Cache stampede:</strong> key חם פג, 5,000 בקשות מפספסות בבת אחת, וכולן פוגעות ב-DB. הפתרונות הם request coalescing, שנקרא גם single-flight (פנייה אחת לכל key בכל instance, והשאר מחכים לה), probabilistic early expiration (רענון לפני ה-TTL, בהסתברות עולה), serve-stale-while-revalidate, ו-jitter ל-TTL (±10%) כדי ש-keys לא יפוגו ביחד.</li>
+<li><strong>Cache קר אחרי restart או failover:</strong> cluster חדש של cache, עם hit ratio של 0%, שולח הכול ל-DB. חמם אותו לפני שאתה מעביר תנועה, העבר בהדרגה (10% ← 50% ← 100%), וקבע את גודל ה-DB לפי שיעור ה-miss שיהיה בזמן התאוששות, לא ביום רגיל.</li>
+<li><strong>לקוחות מסונכרנים:</strong> cron jobs ב-:00, אפליקציות מובייל שמתחברות מחדש אחרי השבתה, ה-sidecar של כל pod שמרענן token באותה שנייה. הוסף jitter ללוחות זמנים ולחיבורים מחדש, או פזר אותם לפי hash של ה-instance id, בסגנון <code>H(...)</code>.</li>
+<li><strong>עיכוב ב-autoscaling:</strong> HPA מגיב תוך 1-3 דקות ו-nodes חדשים עולים תוך 1-5 דקות, ולכן קפיצה של פי 5 תוך 10 שניות צריכה להיספג ב-headroom וב-shedding, לא ב-scaling. גם pods חדשים עולים קרים (JIT, connection pools, caches). השתמש ב-startup probes, בבקשות חימום וב-slow-start ב-LB (ב-Envoy זה <code>slow_start_config</code>).</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: אחרי השבתה, לא פותחים את הסכר בבת אחת. מחזירים תנועה בשלבים עם rate limits בקצה, ומסתכלים על ה-DB ועל ה-hit ratio של ה-cache. "זה עלה ומיד נפל שוב" זו החתימה של metastable failure.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אחרי השבתה, אל תפתח את הסכר בבת אחת. החזר תנועה בשלבים עם rate limits בקצה, והסתכל על ה-DB ועל ה-hit ratio של ה-cache. "זה עלה ומיד נפל שוב" זאת החתימה של metastable failure.</blockquote>
+<p>עכשיו אנחנו יודעים איך לסיים את אחר הצהריים ב-14:10 ולא ב-15:30. ה-cache הריק דחף את ה-DB מעבר לקצה, ו-timeouts ו-retries השאירו אותו שם. לכן מכניסים ב-gateway רק 10% מהתנועה, ה-DB מקבל אוויר וממלא את ה-cache, ואז פותחים ל-50% ול-100%. עם coalescing ו-retry budget, הניקוי היה כנראה רק בליטה קצרה בגרף.</p>
+<p>מה לזכור: הטריגר מתחיל את ההשבתה והלולאה ממשיכה אותה, אז שבור את הלולאה. כדי להגביל לכמה משתמשים תקלה כזאת יכולה להגיע, המשך אל השיעור על <a href="#/lesson/staff-cells-blast-radius">cells ו-blast radius</a>. אם המתמטיקה שמאחורי הקצה מעניינת אותך, חזור אל השיעור על <a href="#/lesson/staff-queueing-tail-latency">תורים ו-tail latency</a>.</p>`
       }
     }
   ],
@@ -1613,7 +1667,7 @@ breaker:  CLOSED --(50% errors)--> OPEN --(30s)--> HALF-OPEN --ok--> CLOSED`,
   pitfalls: [
     { en: "Retrying at every layer (client SDK, API gateway, service mesh, application code). Amplification multiplies: 4 layers × 3 attempts = 81 requests for one user click during an outage.", he: "לעשות retry בכל שכבה (SDK של הלקוח, API gateway, service mesh, קוד האפליקציה). ההגברה מוכפלת: 4 שכבות × 3 ניסיונות = 81 בקשות ללחיצה אחת של משתמש בזמן השבתה." },
     { en: "Unbounded in-memory queues or thread pools 'so we never drop requests'. You drop them anyway, later, after wasting work, and often via OOM that takes healthy requests down too.", he: "תורים או thread pools בזיכרון בלי גבול 'כדי שלא נזרוק בקשות לעולם'. אתה זורק אותן בכל מקרה, מאוחר יותר, אחרי שבזבזת עבודה, והרבה פעמים דרך OOM שמפיל גם בקשות בריאות." },
-    { en: "Timeouts longer downstream than upstream (gateway 5 s, service 10 s, DB 30 s). Inner work continues long after the caller gave up; deadlines must shrink as you go deeper.", he: "Timeouts ארוכים יותר במורד הזרם מאשר במעלה (gateway 5 שניות, שירות 10, DB 30). העבודה הפנימית ממשיכה הרבה אחרי שהקורא ויתר; deadlines חייבים להצטמצם ככל שיורדים לעומק." },
+    { en: "Timeouts longer downstream than upstream (gateway 5 s, service 10 s, DB 30 s). Inner work continues long after the caller gave up; deadlines must shrink as you go deeper.", he: "Timeouts ארוכים יותר במורד הזרם מאשר במעלה (gateway 5 שניות, שירות 10, ו-DB עם 30). העבודה הפנימית ממשיכה הרבה אחרי שהקורא ויתר; deadlines חייבים להצטמצם ככל שיורדים לעומק." },
     { en: "Recovering from an outage by restoring 100% of traffic at once onto cold caches and freshly started pods, which re-triggers the collapse.", he: "להתאושש מהשבתה ע״י החזרה של 100% מהתנועה בבת אחת על caches קרים ו-pods שרק עלו, מה שמפעיל שוב את הקריסה." }
   ],
   interview: [
@@ -1689,7 +1743,7 @@ window.INFRA.lessons.push({
   order: 7,
   icon: "🧱",
   level: 3,
-  minutes: 17,
+  minutes: 21,
   title: {
     en: "Blast Radius Engineering: Cells, Shuffle Sharding, Static Stability, Control vs Data Plane",
     he: "הנדסת Blast Radius: Cells, Shuffle Sharding, Static Stability, Control Plane מול Data Plane"
@@ -1697,6 +1751,12 @@ window.INFRA.lessons.push({
   tldr: {
     en: "You can't prevent every failure, so cap how many customers each failure can touch: split the system into independent cells behind a thin router, give each customer a random subset of resources (shuffle sharding), keep the data plane working when the control plane is down (static stability), and contain failures to one AZ.",
     he: "אי אפשר למנוע כל כשל, אז מגבילים כמה לקוחות כל כשל יכול לפגוע בהם: מחלקים את המערכת ל-cells עצמאיים מאחורי router דק, נותנים לכל לקוח תת-קבוצה אקראית של משאבים (shuffle sharding), דואגים שה-data plane ימשיך לעבוד כשה-control plane למטה (static stability), ומכילים כשלים ל-AZ אחד."
+  },
+  intro: {
+    en: `<p>One customer uploads a strange file. The worker that parses it crashes, the queue hands the same file to the next worker, and that one crashes too. A few minutes later all the workers are gone, and every customer is down because of one file. The system had three availability zones, spare capacity and automatic restarts, and none of it helped.</p>
+<p>In the postmortem somebody writes "make sure it never happens again". A staff engineer adds a second line: "and when something like it does happen, let it hurt one customer in a hundred". This lesson is about that second line. We'll build the walls that keep a failure small: cells, shuffle sharding, static stability and isolated zones.</p>`,
+    he: `<p>לקוח אחד מעלה קובץ מוזר. ה-worker שמפרסר אותו קורס, התור נותן את אותו קובץ ל-worker הבא, וגם הוא קורס. כמה דקות אחר כך כל ה-workers נפלו, וכל הלקוחות למטה בגלל קובץ אחד. למערכת היו שלושה availability zones, קיבולת עודפת ו-restart אוטומטי, ושום דבר מזה לא עזר.</p>
+<p>ב-postmortem מישהו כותב "לוודא שזה לא יקרה שוב". מהנדס staff מוסיף שורה שנייה: "וכשמשהו דומה כן יקרה, שיפגע בלקוח אחד ממאה". השיעור הזה הוא על השורה השנייה. נבנה את הקירות ששומרים על תקלה קטנה: cells, shuffle sharding, static stability ו-zones מבודדים.</p>`
   },
   analogy: {
     en: "A ship is built with watertight compartments: a hole floods one compartment, not the whole hull. Cells are compartments for your service. Shuffle sharding is giving each passenger a different random pair of lifeboats, so even if two lifeboats sink, almost nobody lost both. Static stability is a lighthouse that keeps shining when the harbour office (control plane) burns down: it just can't change its pattern until the office is rebuilt.",
@@ -1706,32 +1766,36 @@ window.INFRA.lessons.push({
     {
       h: { en: "Blast radius as a design metric", he: "Blast radius כמדד עיצובי" },
       body: {
-        en: `<p>At scale, something is always broken: a bad deploy, a poison request, a noisy tenant, a corrupted config, an AZ power event. Redundancy (N+1, multi-AZ) protects against <em>independent</em> hardware failures, but most big outages are <strong>correlated</strong>: the same bad config pushed everywhere, the same query of death hitting every replica, the same global dependency failing. Staff-level architecture asks: <strong>"When (not if) X fails, what percentage of customers is affected, and for how long?"</strong></p>
-<p>Tools to shrink that number, from coarse to fine:</p>
+        en: `<p>At scale, something is always broken: a bad deploy, a poison request, a noisy tenant, a corrupted config, a power event in one AZ. We usually answer with redundancy, N+1 or multi-AZ, and it works well against <em>independent</em> hardware failures.</p>
+<p>But most big outages are <strong>correlated</strong>. The same bad config was pushed everywhere, the same query of death reached every replica, or a global dependency failed for everybody. Our strange file is one of those: a third copy of the worker is just a third victim. So a different question is needed: <strong>"When (not if) X fails, what percentage of customers is affected, and for how long?"</strong> That percentage is the blast radius, and you can design for it like you design for latency.</p>
+<p>These are the tools that make it smaller, from coarse to fine:</p>
 <ul>
-<li><strong>Regions</strong> fully independent (no cross-region dependencies on the request path).</li>
+<li><strong>Regions</strong> that are fully independent, with no cross-region dependency on the request path.</li>
 <li><strong>Availability zones</strong> as isolation units: zonal deployments, zonal shift.</li>
-<li><strong>Cells</strong>: many independent copies of the full stack, each serving a fraction of customers.</li>
-<li><strong>Shuffle sharding</strong> inside shared fleets.</li>
-<li><strong>Bulkheads</strong> inside a process: separate thread/connection pools per dependency or tenant class, so one slow dependency can't exhaust all threads.</li>
-<li><strong>Progressive delivery</strong>: deploy to one cell / one AZ / one region at a time with bake time, so a bad change has a small radius by construction (AWS deploys region by region in "waves", starting with a single box, then one AZ).</li>
-</ul>`,
-        he: `<p>בסקייל, תמיד משהו שבור: deploy רע, בקשה רעילה, tenant רועש, קונפיג משובש, אירוע חשמל ב-AZ. יתירות (N+1, multi-AZ) מגינה מפני כשלי חומרה <em>בלתי תלויים</em>, אבל רוב ההשבתות הגדולות הן <strong>מתואמות</strong>: אותו קונפיג רע שנדחף לכל מקום, אותה query of death שפוגעת בכל replica, אותה תלות גלובלית שנופלת. ארכיטקטורה ברמת staff שואלת: <strong>"כש-X נכשל (לא אם), כמה אחוז מהלקוחות נפגעים, ולכמה זמן?"</strong></p>
-<p>כלים להקטין את המספר הזה, מגס לעדין:</p>
+<li><strong>Cells</strong>: many independent copies of the full stack, each serving a part of the customers.</li>
+<li><strong>Shuffle sharding</strong> inside a fleet that customers share.</li>
+<li><strong>Bulkheads</strong> inside a process: separate thread or connection pools per dependency or tenant class, so that one slow dependency can't use up all the threads.</li>
+<li><strong>Progressive delivery</strong>: deploy to one cell, one AZ or one region at a time, and wait (bake time) before the next. A bad change then has a small radius by construction. AWS deploys region by region in "waves", starting with a single box and then one AZ.</li>
+</ul>
+<p>The one that changes an architecture most is the cell, so we'll start there.</p>`,
+        he: `<p>בסקייל, תמיד משהו שבור: deploy רע, בקשה רעילה, tenant רועש, קונפיג משובש, אירוע חשמל ב-AZ אחד. בדרך כלל עונים על זה ביתירות, N+1 או multi-AZ, והיא עובדת טוב נגד כשלי חומרה <em>בלתי תלויים</em>.</p>
+<p>אבל רוב ההשבתות הגדולות הן <strong>מתואמות</strong>. אותו קונפיג רע נדחף לכל מקום, אותה query of death הגיעה לכל replica, או שתלות גלובלית נפלה לכולם. הקובץ המוזר שלנו הוא אחת מאלה: עותק שלישי של ה-worker הוא פשוט קורבן שלישי. לכן צריך שאלה אחרת: <strong>"כש-X נכשל (לא אם), כמה אחוז מהלקוחות נפגעים, ולכמה זמן?"</strong> האחוז הזה הוא ה-blast radius, ואפשר לתכנן אותו כמו שמתכננים latency.</p>
+<p>אלה הכלים שמקטינים אותו, מהגס לעדין:</p>
 <ul>
-<li><strong>Regions</strong> עצמאיים לגמרי (בלי תלויות בין regions בנתיב הבקשה).</li>
+<li><strong>Regions</strong> עצמאיים לגמרי, בלי תלות בין regions בנתיב הבקשה.</li>
 <li><strong>Availability zones</strong> כיחידות בידוד: deployments לפי zone, zonal shift.</li>
 <li><strong>Cells</strong>: הרבה עותקים עצמאיים של כל ה-stack, שכל אחד משרת חלק מהלקוחות.</li>
-<li><strong>Shuffle sharding</strong> בתוך fleets משותפים.</li>
-<li><strong>Bulkheads</strong> בתוך תהליך: thread/connection pools נפרדים לכל תלות או סוג tenant, כך שתלות איטית אחת לא יכולה לגמור את כל ה-threads.</li>
-<li><strong>Progressive delivery</strong>: deploy ל-cell אחד / AZ אחד / region אחד בכל פעם עם זמן bake, כך שלשינוי רע יש רדיוס קטן מעצם המבנה (AWS עושים deploy region אחרי region ב"גלים", מתחילים ב-box בודד ואז AZ אחד).</li>
-</ul>`
+<li><strong>Shuffle sharding</strong> בתוך fleet שהלקוחות חולקים.</li>
+<li><strong>Bulkheads</strong> בתוך תהליך: thread pools או connection pools נפרדים לכל תלות או סוג tenant, כדי שתלות איטית אחת לא תגמור את כל ה-threads.</li>
+<li><strong>Progressive delivery</strong>: deploy ל-cell אחד, ל-AZ אחד או ל-region אחד בכל פעם, והמתנה (bake time) לפני הבא. ככה לשינוי רע יש רדיוס קטן מעצם המבנה. ב-AWS עושים deploy ל-region אחרי region ב"גלים", ומתחילים ב-box בודד ואז ב-AZ אחד.</li>
+</ul>
+<p>הכלי שמשנה ארכיטקטורה הכי הרבה הוא ה-cell, אז נתחיל בו.</p>`
       }
     },
     {
       h: { en: "Cell-based architecture", he: "ארכיטקטורה מבוססת cells" },
       body: {
-        en: `<p>A <strong>cell</strong> is a complete, independent instance of your service (compute, data store, queues, caches) sized for a bounded number of customers. A thin <strong>cell router</strong> maps each request's partition key (customer/tenant/account id) to a cell. Cells share nothing on the request path.</p>
+        en: `<p>A <strong>cell</strong> is a complete and independent instance of your service, with its own compute, data store, queues and caches, sized for a limited number of customers. In front there is a thin <strong>cell router</strong>. It takes the partition key of the request (customer, tenant or account id) and finds the right cell. As you look at the picture, check what the cells share:</p>
 <pre>             ┌──────── cell router (thin, highly available, mostly static) ────────┐
  request ──▶ │ lookup tenant_id -&gt; cell  (cached mapping, DynamoDB/Route 53/config)│
              └──────┬──────────────────────┬──────────────────────┬────────────────┘
@@ -1739,15 +1803,17 @@ window.INFRA.lessons.push({
              cell-01 (3 AZ)         cell-02 (3 AZ)         cell-03 (3 AZ) ...
              API + workers          API + workers          API + workers
              own DB, own queue      own DB, own queue      own DB, own queue</pre>
+<p>Only the router. So if a cell gets a bad deploy, a corrupted DB or our poison file, the damage is 1/N of the customers. With 100 cells, that's the "one in a hundred" from the postmortem.</p>
+<p>There is a second benefit that people notice later: a cell has a <strong>fixed maximum size</strong> (for example 5,000 tenants or 50k req/s) that you have tested. You grow by adding cells, not by making them bigger, so you never discover what happens at a scale you've never been at.</p>
+<p>In return, some things need care:</p>
 <ul>
-<li><strong>Blast radius</strong> = 1/N of customers for any cell-local failure (bad deploy to one cell, DB corruption, poison tenant).</li>
-<li><strong>Fixed maximum size</strong>: a cell never grows beyond a tested size (e.g. 5,000 tenants or 50k req/s). You scale by adding cells, so you always operate at a scale you have load-tested. No "we've never been this big" surprises.</li>
-<li><strong>Router must be the simplest, most robust component</strong>: minimal logic, cached mapping, no dependency on cells being healthy. If the router fails, everything fails.</li>
-<li><strong>Cell placement</strong>: hash, or an explicit mapping table so you can move a whale tenant to its own cell or rebalance. Moving tenants between cells requires a data migration story (dual-write or export/import with a short freeze).</li>
-<li><strong>Costs</strong>: duplicated fixed overhead per cell, cross-cell features are hard (global search, cross-tenant analytics need a separate aggregation plane), and you need fleet-wide tooling for deploys, observability and migrations.</li>
+<li><strong>The router must be the simplest and most robust component.</strong> Minimal logic, a cached mapping, and no dependency on healthy cells. If the router fails, everything fails.</li>
+<li><strong>Placement:</strong> use a hash, or an explicit mapping table, which lets you move a whale tenant to its own cell. Moving a tenant means migrating its data, with dual-write or with export/import and a short freeze.</li>
+<li><strong>Costs:</strong> the fixed overhead is paid again in every cell. Features that cross cells are hard, so global search and cross-tenant analytics need a separate aggregation plane. Deploys, observability and migrations need tooling for the whole fleet.</li>
 </ul>
-<blockquote>💡 Real world: AWS builds many services this way (Lambda, DynamoDB's storage nodes, Route 53, EC2 control planes), and Slack moved to cellular, AZ-aligned architecture after AZ-related incidents in 2021-2022. Salesforce "pods" and Atlassian's per-region shards are the same idea.</blockquote>`,
-        he: `<p><strong>Cell</strong> הוא מופע מלא ועצמאי של השירות שלך (compute, data store, תורים, caches) בגודל שמתאים למספר חסום של לקוחות. <strong>Cell router</strong> דק ממפה את ה-partition key של כל בקשה (customer/tenant/account id) ל-cell. ל-cells אין שום דבר משותף בנתיב הבקשה.</p>
+<blockquote>💡 Real world: AWS builds many services this way (Lambda, DynamoDB's storage nodes, Route 53, EC2 control planes), and Slack moved to cellular, AZ-aligned architecture after AZ-related incidents in 2021-2022. Salesforce "pods" and Atlassian's per-region shards are the same idea.</blockquote>
+<p>Cells are a big investment. If your customers share one fleet and that won't change this year, there is a cheaper trick.</p>`,
+        he: `<p><strong>Cell</strong> הוא מופע מלא ועצמאי של השירות שלך, עם compute, data store, תורים ו-caches משלו, בגודל שמתאים למספר מוגבל של לקוחות. לפניו עומד <strong>cell router</strong> דק. הוא לוקח את ה-partition key של הבקשה (customer, tenant או account id) ומוצא את ה-cell הנכון. כשאתה מסתכל בציור, בדוק מה משותף ל-cells:</p>
 <pre>             ┌──────── cell router (thin, highly available, mostly static) ────────┐
  request ──▶ │ lookup tenant_id -&gt; cell  (cached mapping, DynamoDB/Route 53/config)│
              └──────┬──────────────────────┬──────────────────────┬────────────────┘
@@ -1755,20 +1821,24 @@ window.INFRA.lessons.push({
              cell-01 (3 AZ)         cell-02 (3 AZ)         cell-03 (3 AZ) ...
              API + workers          API + workers          API + workers
              own DB, own queue      own DB, own queue      own DB, own queue</pre>
+<p>רק ה-router. לכן אם cell מקבל deploy רע, DB מושחת או את הקובץ הרעיל שלנו, הנזק הוא 1/N מהלקוחות. עם 100 cells, זה ה"אחד ממאה" מה-postmortem.</p>
+<p>יש יתרון שני, שאנשים שמים לב אליו מאוחר יותר: ל-cell יש <strong>גודל מקסימלי קבוע</strong> (למשל 5,000 tenants או 50 אלף בקשות לשנייה) שכבר בדקת. גדלים בהוספה של cells, לא בהגדלה שלהם, ולכן אף פעם לא מגלים בפרודקשן מה קורה בסקייל שעוד לא היית בו.</p>
+<p>בתמורה, יש דברים שדורשים תשומת לב:</p>
 <ul>
-<li><strong>Blast radius</strong> = 1/N מהלקוחות לכל כשל מקומי ל-cell (deploy רע ל-cell אחד, השחתת DB, tenant רעיל).</li>
-<li><strong>גודל מקסימלי קבוע</strong>: cell אף פעם לא גדל מעבר לגודל שנבדק (למשל 5,000 tenants או 50 אלף בקשות לשנייה). גדלים ע״י הוספת cells, כך שתמיד עובדים בסקייל שעשית לו load test. אין הפתעות של "אף פעם לא היינו כל כך גדולים".</li>
-<li><strong>ה-router חייב להיות הרכיב הכי פשוט והכי עמיד</strong>: מינימום לוגיקה, mapping ב-cache, בלי תלות בכך שה-cells בריאים. אם ה-router נופל, הכול נופל.</li>
-<li><strong>שיבוץ cells</strong>: hash, או טבלת mapping מפורשת כדי שאפשר יהיה להעביר tenant לוויתן ל-cell משלו או לאזן מחדש. העברת tenants בין cells דורשת סיפור של מיגרציית דאטה (dual-write או export/import עם הקפאה קצרה).</li>
-<li><strong>מחירים</strong>: overhead קבוע משוכפל לכל cell, פיצ'רים שחוצים cells קשים (חיפוש גלובלי ואנליטיקס בין tenants צריכים מישור אגרגציה נפרד), וצריך tooling לכל הצי ל-deploys, observability ומיגרציות.</li>
+<li><strong>ה-router חייב להיות הרכיב הכי פשוט והכי עמיד.</strong> מינימום לוגיקה, mapping ב-cache, ובלי תלות בכך שה-cells בריאים. אם ה-router נופל, הכול נופל.</li>
+<li><strong>שיבוץ:</strong> השתמש ב-hash, או בטבלת mapping מפורשת, שמאפשרת להעביר tenant ענק ל-cell משלו. להעביר tenant זה גם להעביר את הדאטה שלו, עם dual-write או עם export/import והקפאה קצרה.</li>
+<li><strong>מחירים:</strong> על ה-overhead הקבוע משלמים שוב בכל cell. פיצ'רים שחוצים cells הם קשים, ולכן חיפוש גלובלי ואנליטיקס בין tenants צריכים מישור אגרגציה נפרד. גם deploys, observability ומיגרציות צריכים tooling לכל הצי.</li>
 </ul>
-<blockquote>💡 מהשטח: AWS בונים הרבה שירותים ככה (Lambda, ה-storage nodes של DynamoDB, Route 53, control planes של EC2), ו-Slack עברו לארכיטקטורה תאית שמיושרת ל-AZs אחרי תקלות שקשורות ל-AZ ב-2021-2022. ה-"pods" של Salesforce וה-shards לפי region של Atlassian הם אותו רעיון.</blockquote>`
+<blockquote>💡 מהשטח: ב-AWS בונים הרבה שירותים ככה (Lambda, ה-storage nodes של DynamoDB, וגם Route 53 וה-control planes של EC2), ו-Slack עברו לארכיטקטורה תאית שמיושרת ל-AZs אחרי תקלות שקשורות ל-AZ ב-2021-2022. ה-"pods" של Salesforce וה-shards לפי region של Atlassian הם אותו רעיון.</blockquote>
+<p>cells הם השקעה גדולה. אם הלקוחות שלך חולקים fleet אחד וזה לא ישתנה השנה, יש טריק זול יותר.</p>`
       }
     },
     {
       h: { en: "Shuffle sharding: combinatorial isolation", he: "Shuffle sharding: בידוד קומבינטורי" },
       body: {
-        en: `<p>Plain sharding: 8 workers in 4 shards of 2. A poison customer kills their shard → 1/4 of all customers down. <strong>Shuffle sharding</strong>: assign each customer a random combination of 2 out of 8 workers. Number of combinations: C(8,2) = <strong>28</strong>. A poison customer kills only its own 2 workers; another customer is fully down only if it got the <em>exact same pair</em> (1/28 ≈ 3.6%), and most customers lose at most one worker and keep serving from the other (with client retry to the other worker).</p>
+        en: `<p>Take 8 workers. The ordinary way to split them is 4 shards of 2. The customer with the poison file kills its own shard, and a quarter of the customers go down with it. Better than all of them, but still a lot.</p>
+<p>With <strong>shuffle sharding</strong> each customer gets a random combination of 2 workers out of the 8. There are C(8,2) = <strong>28</strong> combinations. The poison customer still kills its 2 workers, but another customer is fully down only if it got the <em>exact same pair</em>, which is 1/28 ≈ 3.6%. Most of the others lose one worker at most, and continue with the second.</p>
+<p>The nice part is how fast the number of combinations grows. Compare the three lines at the top, and then see how short the code is:</p>
 <pre>workers = 8, shard size k = 2  -&gt; C(8,2) = 28 shuffle shards
 workers = 100, k = 5           -&gt; C(100,5) = 75,287,520
 Route 53: 2,048 name servers, 4 per hosted zone -&gt; ~730 billion combinations
@@ -1776,8 +1846,13 @@ Route 53: 2,048 name servers, 4 per hosted zone -&gt; ~730 billion combinations
 def shard_for(customer_id, workers, k):
     rnd = random.Random(hash64(customer_id))   # deterministic per customer
     return sorted(rnd.sample(workers, k))</pre>
-<p>Requirements for it to work: clients must <strong>retry/fail over across the k members</strong> of their shard (otherwise losing 1 of 2 still hurts), and the poison must be confined to the attacker's workers (e.g. resource limits so a bad request can only kill its own worker). Combine with cells: shuffle-shard tenants across cells or across nodes within a cell. Used by Route 53, CloudFront, Lambda workers, and in Kubernetes-land, by spreading tenants across node pools.</p>`,
-        he: `<p>Sharding רגיל: 8 workers ב-4 shards של 2. לקוח רעיל הורג את ה-shard שלו ← רבע מכל הלקוחות למטה. <strong>Shuffle sharding</strong>: לכל לקוח משבצים צירוף אקראי של 2 מתוך 8 workers. מספר הצירופים: C(8,2) = <strong>28</strong>. לקוח רעיל הורג רק את ה-2 workers שלו; לקוח אחר נופל לגמרי רק אם קיבל <em>בדיוק את אותו זוג</em> (1/28 ≈ 3.6%), ורוב הלקוחות מאבדים לכל היותר worker אחד וממשיכים לקבל שירות מהשני (עם retry של הלקוח ל-worker השני).</p>
+<p>With 100 workers and 5 per customer there are 75 million combinations, so almost nobody shares all five with the poison customer. The random generator is seeded with the customer id, so each customer always gets the same workers and there is no table to keep.</p>
+<p>Two conditions must hold, or the math doesn't help you. Clients have to <strong>retry across the k members</strong> of their shard, because otherwise losing 1 of 2 still hurts. And the poison has to stay on the workers it was given: resource limits, and no shared queue that passes the file on to everybody.</p>
+<p>You can combine it with cells, and shuffle tenants across cells or across the nodes inside a cell. Route 53, CloudFront and Lambda workers use it, and in Kubernetes you get something similar by spreading tenants over node pools.</p>
+<p>So far we limited who gets hurt. The next question is what continues to work while something is broken.</p>`,
+        he: `<p>ניקח 8 workers. הדרך הרגילה לחלק אותם היא 4 shards של 2. הלקוח עם הקובץ הרעיל הורג את ה-shard שלו, ורבע מהלקוחות נופלים יחד איתו. זה טוב יותר מכולם, אבל עדיין הרבה.</p>
+<p>עם <strong>shuffle sharding</strong> כל לקוח מקבל צירוף אקראי של 2 workers מתוך ה-8. יש C(8,2) = <strong>28</strong> צירופים. הלקוח הרעיל עדיין הורג את ה-2 שלו, אבל לקוח אחר נופל לגמרי רק אם קיבל <em>בדיוק את אותו זוג</em>, כלומר 1/28 ≈ 3.6%. רוב האחרים מאבדים לכל היותר worker אחד, וממשיכים עם השני.</p>
+<p>החלק היפה הוא כמה מהר מספר הצירופים גדל. השווה את שלוש השורות הראשונות, ואז ראה כמה הקוד קצר:</p>
 <pre>workers = 8, shard size k = 2  -&gt; C(8,2) = 28 shuffle shards
 workers = 100, k = 5           -&gt; C(100,5) = 75,287,520
 Route 53: 2,048 name servers, 4 per hosted zone -&gt; ~730 billion combinations
@@ -1785,13 +1860,16 @@ Route 53: 2,048 name servers, 4 per hosted zone -&gt; ~730 billion combinations
 def shard_for(customer_id, workers, k):
     rnd = random.Random(hash64(customer_id))   # deterministic per customer
     return sorted(rnd.sample(workers, k))</pre>
-<p>תנאים כדי שזה יעבוד: הלקוחות חייבים <strong>לעשות retry/failover בין k החברים</strong> של ה-shard שלהם (אחרת אובדן של 1 מתוך 2 עדיין כואב), והרעל חייב להיות מוגבל ל-workers של התוקף (למשל resource limits כך שבקשה רעה יכולה להרוג רק את ה-worker שלה). משלבים עם cells: shuffle-shard ל-tenants בין cells או בין nodes בתוך cell. בשימוש ב-Route 53, CloudFront, workers של Lambda, ובעולם של Kubernetes – פיזור tenants בין node pools.</p>`
+<p>עם 100 workers ו-5 לכל לקוח יש 75 מיליון צירופים, ולכן כמעט אף אחד לא חולק את כל החמישה עם הלקוח הרעיל. ה-seed של המחולל האקראי הוא ה-id של הלקוח, ולכן כל לקוח מקבל תמיד את אותם workers, ואין טבלה לתחזק.</p>
+<p>שני תנאים חייבים להתקיים, אחרת החשבון לא עוזר. הלקוחות צריכים <strong>לעשות retry בין k החברים</strong> של ה-shard שלהם, כי אחרת אובדן של 1 מתוך 2 עדיין כואב. והרעל צריך להישאר על ה-workers שהוא קיבל: resource limits, ובלי תור משותף שמעביר את הקובץ לכולם.</p>
+<p>אפשר לשלב את זה עם cells, ולערבב tenants בין cells או בין ה-nodes בתוך cell. משתמשים בזה Route 53, CloudFront וה-workers של Lambda, וב-Kubernetes מקבלים משהו דומה כשמפזרים tenants בין node pools.</p>
+<p>עד עכשיו הגבלנו את מי זה פוגע. השאלה הבאה היא מה ממשיך לעבוד בזמן שמשהו שבור.</p>`
       }
     },
     {
       h: { en: "Control plane vs data plane, and static stability", he: "Control plane מול data plane, ו-static stability" },
       body: {
-        en: `<p>The <strong>data plane</strong> does the real-time work (route packets, serve requests, store bytes). The <strong>control plane</strong> changes configuration (create, scale, update, deploy). Control planes are more complex, change more often and fail more often; data planes must be simpler and far more available.</p>
+        en: `<p>Every big system has two halves. The <strong>data plane</strong> does the work in real time: it routes packets, serves requests, stores bytes. The <strong>control plane</strong> changes things: create, scale, update, deploy. Control planes are more complex, change more often and fail more often, so the data plane must be simpler and much more available. You already know several pairs:</p>
 <table>
 <tr><th>System</th><th>Control plane</th><th>Data plane</th></tr>
 <tr><td>Kubernetes</td><td>API server, etcd, scheduler, controllers</td><td>kubelet, running containers, kube-proxy/CNI rules</td></tr>
@@ -1799,14 +1877,16 @@ def shard_for(customer_id, workers, k):
 <tr><td>Route 53</td><td>Changing records (single region, us-east-1)</td><td>DNS answers (global, 100% SLA)</td></tr>
 <tr><td>Service mesh</td><td>istiod pushing xDS config</td><td>Envoy sidecars forwarding requests</td></tr>
 </table>
-<p><strong>Static stability</strong>: the data plane keeps working, with its last known good configuration, when the control plane is impaired. And the system keeps working through an expected failure <em>without needing to make changes</em> (no scaling, no provisioning) because changes are exactly what may be unavailable during the failure.</p>
+<p>Look at the Kubernetes row. When the API server is down you can't deploy, but your Pods keep answering users. This property has a name, <strong>static stability</strong>. The data plane continues with its last known good configuration, and the system survives an expected failure <em>without needing to make changes</em>. No scaling and no provisioning, because changes are exactly what may not work during the failure.</p>
+<p>In practice it means four things:</p>
 <ul>
-<li>Pre-provision for AZ loss: with 3 AZs, run each at ≤66% so the remaining two absorb the load without launching anything (or provision 150% of need across 3 AZs).</li>
-<li>Data plane caches config locally and does not call the control plane on the request path. If the K8s API server is down, existing Pods keep serving; Envoy keeps its last xDS config.</li>
-<li>Failover that depends on a control-plane action in the failing region (e.g. updating DNS through an API in the region that is down) is not statically stable. Prefer health-check-driven data-plane failover (Route 53 health checks, anycast), or AWS Route 53 ARC routing controls whose data plane is spread across 5 regions.</li>
-<li>Avoid modal behaviour: code paths that only run during failure are the least tested. "Constant work" designs (always push the full config every N seconds, whether changed or not) remove the surprise mode.</li>
-</ul>`,
-        he: `<p>ה-<strong>data plane</strong> עושה את העבודה בזמן אמת (לנתב packets, לשרת בקשות, לאחסן bytes). ה-<strong>control plane</strong> משנה קונפיגורציה (ליצור, לעשות scale, לעדכן, deploy). control planes מורכבים יותר, משתנים יותר ונכשלים יותר; data planes חייבים להיות פשוטים יותר וזמינים הרבה יותר.</p>
+<li><strong>Pay for the failure in advance.</strong> With 3 AZs, run each at ≤66%, so that the other two take the load without launching anything (in other words, provision 150% of the need).</li>
+<li><strong>Keep the config local.</strong> The data plane never calls the control plane on the request path. Envoy, for example, keeps its last xDS config.</li>
+<li><strong>Don't fail over with a tool that's down.</strong> If your failover updates DNS through an API in the failing region, it isn't statically stable. Prefer failover that lives in the data plane, such as Route 53 health checks or anycast, or AWS Route 53 ARC routing controls, whose data plane is spread across 5 regions.</li>
+<li><strong>Avoid special modes.</strong> Code that runs only during a failure is the least tested code you have. A "constant work" design always pushes the full config every N seconds, changed or not, so the bad day looks like every other day.</li>
+</ul>
+<p>The 66% rule assumes that a broken AZ is cleanly gone. What if it's only half broken?</p>`,
+        he: `<p>לכל מערכת גדולה יש שני חצאים. ה-<strong>data plane</strong> עושה את העבודה בזמן אמת: מנתב packets, משרת בקשות, מאחסן bytes. ה-<strong>control plane</strong> משנה דברים: ליצור, לעשות scale, לעדכן, deploy. control planes מורכבים יותר, משתנים יותר ונכשלים יותר, ולכן ה-data plane חייב להיות פשוט יותר והרבה יותר זמין. כמה זוגות כאלה אתה כבר מכיר:</p>
 <table>
 <tr><th>מערכת</th><th>Control plane</th><th>Data plane</th></tr>
 <tr><td>Kubernetes</td><td>API server, etcd, scheduler, controllers</td><td>kubelet, הקונטיינרים שרצים, חוקי kube-proxy/CNI</td></tr>
@@ -1814,25 +1894,23 @@ def shard_for(customer_id, workers, k):
 <tr><td>Route 53</td><td>שינוי רשומות (region יחיד, us-east-1)</td><td>תשובות DNS (גלובלי, SLA של 100%)</td></tr>
 <tr><td>Service mesh</td><td>istiod שדוחף קונפיג xDS</td><td>sidecars של Envoy שמעבירים בקשות</td></tr>
 </table>
-<p><strong>Static stability</strong>: ה-data plane ממשיך לעבוד, עם הקונפיגורציה התקינה האחרונה שהוא מכיר, כשה-control plane פגוע. והמערכת ממשיכה לעבוד דרך כשל צפוי <em>בלי צורך לבצע שינויים</em> (בלי scaling, בלי provisioning), כי שינויים הם בדיוק מה שעלול להיות לא זמין בזמן הכשל.</p>
+<p>הסתכל על השורה של Kubernetes. כשה-API server למטה אי אפשר לעשות deploy, אבל ה-Pods שלך ממשיכים לענות למשתמשים. לתכונה הזאת יש שם, <strong>static stability</strong>. ה-data plane ממשיך עם הקונפיגורציה התקינה האחרונה שהוא מכיר, והמערכת שורדת כשל צפוי <em>בלי שצריך לשנות משהו</em>. בלי scaling ובלי provisioning, כי שינויים הם בדיוק מה שאולי לא יעבוד בזמן הכשל.</p>
+<p>בפועל זה אומר ארבעה דברים:</p>
 <ul>
-<li>מקצים מראש לאובדן AZ: עם 3 AZs, מריצים כל אחד ב-66% לכל היותר כדי ששני הנותרים יספגו את העומס בלי להרים כלום (או מקצים 150% מהצורך על פני 3 AZs).</li>
-<li>ה-data plane שומר קונפיג מקומית ולא קורא ל-control plane בנתיב הבקשה. אם ה-API server של K8s למטה, Pods קיימים ממשיכים לשרת; Envoy שומר את קונפיג ה-xDS האחרון שלו.</li>
-<li>Failover שתלוי בפעולת control plane ב-region שנכשל (למשל עדכון DNS דרך API ב-region שלמטה) הוא לא statically stable. עדיף failover מבוסס health checks ב-data plane (health checks של Route 53, anycast), או routing controls של AWS Route 53 ARC שה-data plane שלהם מפוזר על 5 regions.</li>
-<li>להימנע מהתנהגות מודאלית: נתיבי קוד שרצים רק בזמן כשל הם הכי פחות נבדקים. עיצובים של "constant work" (תמיד לדחוף את כל הקונפיג כל N שניות, בין אם השתנה ובין אם לא) מעלימים את מצב ההפתעה.</li>
-</ul>`
+<li><strong>שלם על הכשל מראש.</strong> עם 3 AZs, הרץ כל אחד ב-66% לכל היותר, כדי ששני האחרים ייקחו את העומס בלי להרים כלום (במילים אחרות, הקצה 150% מהצורך).</li>
+<li><strong>שמור את הקונפיג מקומית.</strong> ה-data plane אף פעם לא קורא ל-control plane בנתיב הבקשה. Envoy, למשל, שומר את קונפיג ה-xDS האחרון שלו.</li>
+<li><strong>אל תעשה failover עם כלי שנפל.</strong> אם ה-failover שלך מעדכן DNS דרך API ב-region שנכשל, הוא לא statically stable. עדיף failover שחי ב-data plane, כמו health checks של Route 53 או anycast, או routing controls של AWS Route 53 ARC, שה-data plane שלהם מפוזר על 5 regions.</li>
+<li><strong>הימנע ממצבים מיוחדים.</strong> קוד שרץ רק בזמן כשל הוא הקוד הכי פחות בדוק שיש לך. תכנון של "constant work" דוחף תמיד את כל הקונפיג כל N שניות, בין אם השתנה ובין אם לא, ולכן היום הרע נראה כמו כל יום אחר.</li>
+</ul>
+<p>הכלל של 66% מניח ש-AZ שבור פשוט נעלם. מה אם הוא שבור רק למחצה?</p>`
       }
     },
     {
       h: { en: "Zonal isolation", he: "בידוד לפי zone" },
       body: {
-        en: `<p>Multi-AZ is not automatically AZ-<em>independent</em>. If service A in AZ-a calls service B through a regional load balancer that sends to all AZs, a gray failure in AZ-c (packet loss, slow disks) degrades requests from <em>every</em> AZ. <strong>AZ affinity</strong> keeps a request inside the AZ where it entered:</p>
-<ul>
-<li>Zonal endpoints / topology-aware routing: K8s <code>service.kubernetes.io/topology-mode: Auto</code> (or <code>trafficDistribution: PreferClose</code> since 1.31), Istio locality load balancing, disabling cross-zone LB on NLB.</li>
-<li>Bonus: cross-AZ data transfer costs ~$0.01/GB each way on AWS; AZ affinity often saves real money.</li>
-<li><strong>Zonal shift</strong>: when one AZ is unhealthy, evacuate it by shifting traffic away instead of debugging under fire. AWS Route 53 ARC zonal shift / zonal autoshift for ALB/NLB/EKS; equivalent: drain the AZ's nodes and set its LB targets' weight to 0.</li>
-<li>Stateful tiers still need cross-AZ replication (DB synchronous standby, Kafka RF=3 over 3 racks); isolate the <em>stateless request path</em>, replicate the <em>state</em>.</li>
-</ul>
+        en: `<p>That's a <strong>gray failure</strong>, for example packet loss or slow disks in AZ-c. Now suppose service A in AZ-a calls service B through a regional load balancer that sends to all the AZs. Requests from <em>every</em> AZ pass through the sick one, and all the customers feel it. Being multi-AZ didn't make you AZ-<em>independent</em>.</p>
+<p>The answer is <strong>AZ affinity</strong>: a request stays inside the AZ where it entered. In Kubernetes you set <code>trafficDistribution: PreferClose</code> on the Service (since 1.31; newer versions call the same thing <code>PreferSameZone</code>). The older annotation <code>service.kubernetes.io/topology-mode: Auto</code> still exists as a legacy option. In Istio there is locality load balancing, and on an NLB you disable cross-zone load balancing. It often saves real money too, because data between AZs costs ~$0.01/GB each way on AWS.</p>
+<p>Once the zones are separate, you can give one up. A <strong>zonal shift</strong> moves the traffic away from the sick AZ, and you debug it later, without users on it. On AWS that's Route 53 ARC zonal shift, or zonal autoshift, for ALB/NLB/EKS. Elsewhere you drain the nodes of that AZ and set the weight of its LB targets to 0. Here are both steps, the affinity and the evacuation:</p>
 <pre># Kubernetes: keep traffic in-zone when possible (1.31+)
 apiVersion: v1
 kind: Service
@@ -1844,14 +1922,14 @@ spec:
 
 # AWS: evacuate a sick AZ from an ALB for 2 hours
 aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \\
-  --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>`,
-        he: `<p>Multi-AZ זה לא אוטומטית <em>עצמאות</em> בין AZs. אם שירות A ב-AZ-a קורא לשירות B דרך load balancer אזורי ששולח לכל ה-AZs, gray failure ב-AZ-c (packet loss, דיסקים איטיים) פוגע בבקשות מ<em>כל</em> ה-AZs. <strong>AZ affinity</strong> שומר בקשה בתוך ה-AZ שבו היא נכנסה:</p>
-<ul>
-<li>Endpoints לפי zone / topology-aware routing: ב-K8s <code>service.kubernetes.io/topology-mode: Auto</code> (או <code>trafficDistribution: PreferClose</code> מאז 1.31), locality load balancing ב-Istio, ביטול cross-zone LB ב-NLB.</li>
-<li>בונוס: העברת דאטה בין AZs עולה בערך $0.01 ל-GB לכל כיוון ב-AWS; AZ affinity הרבה פעמים חוסך כסף אמיתי.</li>
-<li><strong>Zonal shift</strong>: כש-AZ אחד לא בריא, מפנים אותו ע״י הסטת תנועה במקום לדבג תחת אש. zonal shift / zonal autoshift של AWS Route 53 ARC ל-ALB/NLB/EKS; המקבילה: לעשות drain ל-nodes של ה-AZ ולתת ל-targets שלו ב-LB משקל 0.</li>
-<li>שכבות stateful עדיין צריכות replication בין AZs (standby סינכרוני ל-DB, Kafka עם RF=3 על 3 racks); מבודדים את <em>נתיב הבקשה ה-stateless</em>, ומשכפלים את <em>ה-state</em>.</li>
-</ul>
+  --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>
+<p>Notice <code>--expires-in 2h</code>: the shift ends by itself, so nobody forgets an AZ outside. And it works only because the other two have the room we paid for in the previous section.</p>
+<p>State is the exception. The database still needs a synchronous standby in another AZ, and Kafka still needs RF=3 over 3 racks. Isolate the <em>stateless request path</em>, and replicate the <em>state</em>.</p>
+<p>Let's send the strange file again. It arrives in one cell. Inside the cell it reaches the two workers of that customer, and they crash. One customer opens a ticket, its cell-mates may see a retry, and the other cells know nothing about it. The bug is the same bug. Only the size of the event changed.</p>
+<p>The question to take with you to the next design review: when this fails, who feels it? For the next wall up, whole regions and the data in them, continue with <a href="#/lesson/staff-multi-region-data">multi-region data</a>. For failures that grow by themselves, read <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>`,
+        he: `<p>זה <strong>gray failure</strong>, למשל packet loss או דיסקים איטיים ב-AZ-c. נניח ששירות A ב-AZ-a קורא לשירות B דרך load balancer אזורי ששולח לכל ה-AZs. בקשות מ<em>כל</em> AZ עוברות דרך החולה, וכל הלקוחות מרגישים את זה. העובדה שאתה multi-AZ לא הפכה את ה-AZs ל<em>עצמאיים</em>.</p>
+<p>התשובה היא <strong>AZ affinity</strong>: בקשה נשארת בתוך ה-AZ שבו היא נכנסה. ב-Kubernetes מגדירים על ה-Service את <code>trafficDistribution: PreferClose</code> (מאז 1.31; בגרסאות חדשות יותר אותו דבר נקרא <code>PreferSameZone</code>). ה-annotation הישן <code>service.kubernetes.io/topology-mode: Auto</code> עדיין קיים כאפשרות legacy. ב-Istio יש locality load balancing, וב-NLB מבטלים את ה-cross-zone load balancing. הרבה פעמים זה גם חוסך כסף אמיתי, כי דאטה בין AZs עולה ב-AWS בערך $0.01 ל-GB לכל כיוון.</p>
+<p>כשה-zones נפרדים, אפשר לוותר על אחד. <strong>zonal shift</strong> מזיז את התנועה מה-AZ החולה, ומדבגים אותו אחר כך, בלי משתמשים עליו. ב-AWS זה zonal shift של Route 53 ARC, או zonal autoshift, ל-ALB/NLB/EKS. במקומות אחרים עושים drain ל-nodes של אותו AZ ונותנים ל-targets שלו ב-LB משקל 0. הנה שני הצעדים, ה-affinity והפינוי:</p>
 <pre># Kubernetes: keep traffic in-zone when possible (1.31+)
 apiVersion: v1
 kind: Service
@@ -1863,7 +1941,11 @@ spec:
 
 # AWS: evacuate a sick AZ from an ALB for 2 hours
 aws arc-zonal-shift start-zonal-shift --resource-identifier $ALB_ARN \\
-  --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>`
+  --away-from use1-az4 --expires-in 2h --comment "gray failure: elevated p99 in az4"</pre>
+<p>שים לב ל-<code>--expires-in 2h</code>: ה-shift נגמר מעצמו, כדי שאף אחד לא ישכח AZ בחוץ. והוא עובד רק כי לשני האחרים יש את המקום ששילמנו עליו בסעיף הקודם.</p>
+<p>ה-state הוא היוצא מן הכלל. ה-database עדיין צריך standby סינכרוני ב-AZ אחר, ו-Kafka עדיין צריך RF=3 על 3 racks. בודד את <em>נתיב הבקשה ה-stateless</em>, ושכפל את <em>ה-state</em>.</p>
+<p>בוא נשלח שוב את הקובץ המוזר. הוא מגיע ל-cell אחד. בתוך ה-cell הוא מגיע לשני ה-workers של אותו לקוח, והם קורסים. לקוח אחד פותח ticket, השכנים שלו ב-cell אולי רואים retry, וה-cells האחרים לא יודעים על זה כלום. הבאג הוא אותו באג. רק הגודל של האירוע השתנה.</p>
+<p>השאלה שכדאי לקחת ל-design review הבא: כשזה נכשל, מי מרגיש? לקיר הבא, regions שלמים והדאטה שבהם, המשך אל השיעור על <a href="#/lesson/staff-multi-region-data">דאטה ב-multi-region</a>. על תקלות שגדלות מעצמן, קרא את השיעור על <a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>.</p>`
       }
     }
   ],
@@ -1963,7 +2045,7 @@ window.INFRA.lessons.push({
   order: 8,
   icon: "🌍",
   level: 3,
-  minutes: 19,
+  minutes: 23,
   title: {
     en: "Multi-Region Data: Active-Active vs Active-Passive, LWW & CRDTs, Global Databases, Residency",
     he: "דאטה ב-Multi-Region: Active-Active מול Active-Passive, LWW ו-CRDTs, DBs גלובליים, Data Residency"
@@ -1971,6 +2053,12 @@ window.INFRA.lessons.push({
   tldr: {
     en: "Multi-region compute is easy; multi-region data is where physics (70-200 ms between regions) forces a choice: async replication with non-zero RPO and conflicts to resolve, or synchronous consensus with higher write latency. Pick per data type, keep a 'home region' per entity where you can, and prove failover with drills, not diagrams.",
     he: "Compute ב-multi-region זה קל; דאטה ב-multi-region זה המקום שבו הפיזיקה (70-200 ms בין regions) מכריחה לבחור: replication אסינכרוני עם RPO שאינו אפס וקונפליקטים לפתור, או consensus סינכרוני עם latency גבוה יותר ל-writes. בוחרים לכל סוג דאטה, שומרים 'home region' לכל entity איפה שאפשר, ומוכיחים failover עם תרגילים, לא עם דיאגרמות."
+  },
+  intro: {
+    en: `<p>The company signs its first big customer in Europe, and the contract has two sentences that reach your desk. "The service must survive the loss of a region." "No confirmed order may ever be lost." Somebody says it's easy: we already run in two regions, we'll just make it active-active.</p>
+<p>For the servers it really is easy. For the data, there are 70 milliseconds of ocean in the way. Either you wait for the other side before you confirm an order, or you confirm now and accept that some orders exist in one place only. In this lesson we'll go over the options with their prices, look at what the popular databases chose, and finish with the only proof that any of it works.</p>`,
+    he: `<p>החברה חותמת עם הלקוח הגדול הראשון שלה באירופה, ובחוזה יש שני משפטים שמגיעים לשולחן שלך. "השירות חייב לשרוד אובדן של region." "אסור לאבד אף הזמנה שאושרה." מישהו אומר שזה קל: אנחנו כבר רצים בשני regions, פשוט נעבור ל-active-active.</p>
+<p>בשביל השרתים זה באמת קל. בשביל הדאטה, יש בדרך 70 אלפיות שנייה של אוקיינוס. או שמחכים לצד השני לפני שמאשרים הזמנה, או שמאשרים עכשיו ומקבלים את זה שיש הזמנות שקיימות רק במקום אחד. בשיעור הזה נעבור על האפשרויות עם המחיר של כל אחת, נראה מה בחרו ה-databases המוכרים, ונסיים בהוכחה היחידה שמשהו מזה עובד.</p>`
   },
   analogy: {
     en: "Two branches of a bank in Tel Aviv and New York sharing customer accounts. Active-passive: New York only keeps a copy and opens the doors if Tel Aviv burns down, possibly missing the last few minutes of deposits. Active-active: both branches take deposits and phone each other to reconcile; a customer who withdraws in both cities in the same minute is a conflict someone has to resolve. Spanner is both branches agreeing by phone before every transaction: always right, a bit slower.",
@@ -1980,7 +2068,8 @@ window.INFRA.lessons.push({
     {
       h: { en: "Topologies and what they cost", he: "טופולוגיות ומה הן עולות" },
       body: {
-        en: `<table>
+        en: `<p>Two numbers describe each option. <strong>RPO</strong> is how much data you may lose, measured in time, and <strong>RTO</strong> is how long you may be down. Go down the RPO column and watch what happens to the cost column:</p>
+<table>
 <tr><th>Pattern</th><th>Writes</th><th>RPO on region loss</th><th>RTO</th><th>Main cost / risk</th></tr>
 <tr><td><strong>Backup &amp; restore</strong> to another region</td><td>1 region</td><td>Hours (last backup / PITR shipping)</td><td>Hours</td><td>Cheap; slow restore, untested restores</td></tr>
 <tr><td><strong>Active-passive (warm standby)</strong>, async replica</td><td>1 region</td><td>Seconds (= replication lag)</td><td>Minutes</td><td>Idle capacity, failover runbook rot, lag spikes</td></tr>
@@ -1988,9 +2077,12 @@ window.INFRA.lessons.push({
 <tr><td><strong>Active-active multi-writer</strong> (async, conflict resolution)</td><td>Every region, any record</td><td>Seconds</td><td>~0 (just route away)</td><td>Conflicts, LWW data loss, invariants hard</td></tr>
 <tr><td><strong>Synchronous consensus</strong> (Spanner, CockroachDB, DynamoDB MRSC)</td><td>Every region</td><td>0</td><td>~0 for reads/writes in surviving majority</td><td>Write latency = cross-region quorum; 3+ regions needed</td></tr>
 </table>
-<p>Typical inter-region RTTs: us-east-1 ↔ us-west-2 ~60-70 ms, us-east-1 ↔ eu-west-1 ~70-80 ms, eu-west-1 ↔ ap-southeast-1 ~150-170 ms, Tel Aviv (il-central-1) ↔ Frankfurt ~45-55 ms. Synchronous replication to a far region adds at least one RTT to every commit.</p>
-<blockquote>💡 Real world: most companies that say "active-active" mean active-active <em>compute</em> with a single primary database region, plus read replicas elsewhere. That is fine and much simpler, just say it explicitly and know your RPO.</blockquote>`,
-        he: `<table>
+<p>Only the last row has an RPO of 0, and it pays with write latency and with a third region. All the others lose the last seconds when a region dies suddenly. So the sentence in our contract, "no confirmed order may ever be lost", just removed four rows from the table.</p>
+<p>Why does the last row pay? Because of physics. Typical RTTs between regions are us-east-1 ↔ us-west-2 ~60-70 ms, us-east-1 ↔ eu-west-1 ~70-80 ms, eu-west-1 ↔ ap-southeast-1 ~150-170 ms, and Tel Aviv (il-central-1) ↔ Frankfurt ~45-55 ms. Synchronous replication to a far region adds at least one RTT to every commit.</p>
+<blockquote>💡 Real world: most companies that say "active-active" mean active-active <em>compute</em> with a single primary database region, plus read replicas elsewhere. That is fine and much simpler, just say it explicitly and know your RPO.</blockquote>
+<p>You don't have to choose one row for the whole company. Orders may need the last one, while the "recently viewed" list can live with the fourth. But the fourth row has a problem of its own: two regions can change the same record.</p>`,
+        he: `<p>שני מספרים מתארים כל אפשרות. <strong>RPO</strong> הוא כמה דאטה מותר לאבד, במונחים של זמן, ו-<strong>RTO</strong> הוא כמה זמן מותר להיות למטה. רד לאורך העמודה של ה-RPO, וראה מה קורה לעמודת המחיר:</p>
+<table>
 <tr><th>תבנית</th><th>Writes</th><th>RPO באובדן region</th><th>RTO</th><th>המחיר / הסיכון העיקרי</th></tr>
 <tr><td><strong>Backup &amp; restore</strong> ל-region אחר</td><td>region אחד</td><td>שעות (גיבוי אחרון / שילוח PITR)</td><td>שעות</td><td>זול; שחזור איטי, שחזורים שלא נבדקו</td></tr>
 <tr><td><strong>Active-passive (warm standby)</strong>, replica אסינכרונית</td><td>region אחד</td><td>שניות (= replication lag)</td><td>דקות</td><td>קיבולת בטלה, runbook של failover שמתיישן, קפיצות lag</td></tr>
@@ -1998,57 +2090,67 @@ window.INFRA.lessons.push({
 <tr><td><strong>Active-active multi-writer</strong> (אסינכרוני, פתרון קונפליקטים)</td><td>כל region, כל רשומה</td><td>שניות</td><td>בערך 0 (רק לנתב החוצה)</td><td>קונפליקטים, אובדן דאטה ב-LWW, אינווריאנטים קשים</td></tr>
 <tr><td><strong>Consensus סינכרוני</strong> (Spanner, CockroachDB, DynamoDB MRSC)</td><td>כל region</td><td>0</td><td>בערך 0 ל-reads/writes ברוב ששרד</td><td>latency של write = quorum בין regions; צריך 3+ regions</td></tr>
 </table>
-<p>RTTs טיפוסיים בין regions: us-east-1 ↔ us-west-2 בערך 60-70 ms, us-east-1 ↔ eu-west-1 בערך 70-80 ms, eu-west-1 ↔ ap-southeast-1 בערך 150-170 ms, תל אביב (il-central-1) ↔ פרנקפורט בערך 45-55 ms. replication סינכרוני ל-region רחוק מוסיף לפחות RTT אחד לכל commit.</p>
-<blockquote>💡 מהשטח: רוב החברות שאומרות "active-active" מתכוונות ל-active-active ב-<em>compute</em> עם region אחד ל-DB הראשי, ועוד read replicas במקומות אחרים. זה בסדר והרבה יותר פשוט – רק תגיד את זה במפורש ותדע מה ה-RPO שלך.</blockquote>`
+<p>רק בשורה האחרונה ה-RPO הוא 0, והיא משלמת על זה ב-latency של כתיבה וב-region שלישי. כל האחרות מאבדות את השניות האחרונות כש-region נופל פתאום. כלומר המשפט מהחוזה שלנו, "אסור לאבד אף הזמנה שאושרה", מחק עכשיו ארבע שורות מהטבלה.</p>
+<p>למה השורה האחרונה משלמת? בגלל הפיזיקה. אלה ה-RTTs הטיפוסיים בין regions:</p>
+<ul>
+<li>us-east-1 ↔ us-west-2: בערך 60-70 ms</li>
+<li>us-east-1 ↔ eu-west-1: בערך 70-80 ms</li>
+<li>eu-west-1 ↔ ap-southeast-1: בערך 150-170 ms</li>
+<li>תל אביב (il-central-1) ↔ פרנקפורט: בערך 45-55 ms</li>
+</ul>
+<p>replication סינכרוני ל-region רחוק מוסיף לפחות RTT אחד לכל commit.</p>
+<blockquote>💡 מהשטח: רוב החברות שאומרות "active-active" מתכוונות ל-active-active ב-<em>compute</em>, עם region אחד ל-DB הראשי ו-read replicas במקומות אחרים. זה בסדר והרבה יותר פשוט, רק תגיד את זה במפורש ותדע מה ה-RPO שלך.</blockquote>
+<p>לא חייבים לבחור שורה אחת לכל החברה. הזמנות אולי צריכות את האחרונה, ורשימת "נצפו לאחרונה" יכולה לחיות עם הרביעית. אבל לשורה הרביעית יש בעיה משלה: שני regions יכולים לשנות את אותה רשומה.</p>`
       }
     },
     {
       h: { en: "Conflict resolution: LWW, CRDTs and avoiding conflicts", he: "פתרון קונפליקטים: LWW, CRDTs והימנעות מקונפליקטים" },
       body: {
-        en: `<p>With multiple writers and async replication, two regions can update the same record concurrently. Options, from crude to precise:</p>
+        en: `<p>A user changes their address in Frankfurt, and in the same second support changes it in Virginia. Replication is asynchronous, so each region accepts its own version. A moment later they meet. Who wins?</p>
+<p>The simplest rule is <strong>last-writer-wins (LWW)</strong>: the highest timestamp stays. DynamoDB global tables (in MREC mode), Cassandra and Cosmos DB (by default, on <code>_ts</code>) work this way. All the regions converge, but the losing write is <strong>silently discarded</strong>, and "latest" is only as good as your clocks. It's fine for user preferences, last-seen and caches. It's dangerous for counters, balances, inventory and sets.</p>
+<p>If you can't lose a write, you can write a <strong>custom merge</strong>. The database hands both versions to your code: a stored procedure in Cosmos DB, revisions in CouchDB, siblings in the Dynamo style.</p>
+<p>Or you use a data type that can't conflict. <strong>CRDTs</strong> (Conflict-free Replicated Data Types) have a merge that is commutative, associative and idempotent, so the replicas converge whatever the order, and duplicates do no harm. The common ones:</p>
 <ul>
-<li><strong>Last-writer-wins (LWW)</strong>: highest timestamp wins (DynamoDB global tables MREC, Cassandra, Cosmos DB default on <code>_ts</code>). Simple and convergent, but <strong>silently discards</strong> the losing write, and "latest" depends on clock quality. Fine for user preferences, last-seen, caches; dangerous for counters, balances, inventory, sets.</li>
-<li><strong>Custom merge</strong>: application-defined resolver (Cosmos DB stored-procedure conflict resolution, CouchDB revisions surfaced to the app, Dynamo-style siblings).</li>
-<li><strong>CRDTs</strong> (Conflict-free Replicated Data Types): data structures whose merge is commutative, associative and idempotent, so replicas converge regardless of order or duplicates.
-<ul>
-<li><em>G-Counter</em>: one counter per region, value = sum; merge = per-region max. <em>PN-Counter</em>: two G-Counters (increments, decrements).</li>
-<li><em>OR-Set</em> (observed-remove): add-wins set; a remove only deletes the adds it has seen.</li>
-<li><em>LWW-Register</em>, <em>MV-Register</em> (keeps all concurrent values), sequence CRDTs for collaborative text (Automerge, Yjs).</li>
-<li>Used by Redis Enterprise Active-Active, Riak, Azure Cosmos DB (some types), Figma/Linear-style collaborative apps.</li>
-</ul></li>
-<li><strong>Avoid conflicts by design</strong> (usually best): give each entity a <strong>home region</strong> that owns writes (user's region, tenant's region); other regions forward writes or read async copies. Conflicts become impossible except during re-homing. Use append-only events instead of in-place updates where you can.</li>
+<li><em>G-Counter</em>: one counter per region. The value is the sum, and the merge takes the maximum per region. A <em>PN-Counter</em> is two of them, for increments and decrements.</li>
+<li><em>OR-Set</em> (observed-remove): a set where add wins. A remove only deletes the adds it has seen.</li>
+<li><em>LWW-Register</em>, <em>MV-Register</em> (keeps all the concurrent values), and sequence CRDTs for collaborative text (Automerge, Yjs).</li>
 </ul>
+<p>You'll find them in Redis Enterprise Active-Active, Riak, Azure Cosmos DB (some types) and collaborative apps in the style of Figma and Linear. The counter is the easiest to follow by hand. Try to do the merge before you read the result:</p>
 <pre>G-Counter "likes" (3 regions)
   us: {us:5, eu:2, ap:0}    eu: {us:4, eu:3, ap:1}
   merge = per-key max -&gt; {us:5, eu:3, ap:1}  value = 9   (order/duplicates don't matter)
 
 CRDTs can't enforce invariants like "balance &gt;= 0" or "username unique": those need
-coordination (a single owner region or consensus).</pre>`,
-        he: `<p>עם כמה כותבים ו-replication אסינכרוני, שני regions יכולים לעדכן את אותה רשומה במקביל. אפשרויות, מגס למדויק:</p>
+coordination (a single owner region or consensus).</pre>
+<p>No "like" was lost and none was counted twice, although the two regions never agreed on an order. But read the last lines of the sample too. A rule like "the balance is never negative" can't be merged, it has to be checked, and that takes coordination.</p>
+<p>That's why the best solution is usually to <strong>avoid the conflict</strong>. Give each entity a <strong>home region</strong> that owns its writes, by the user's or the tenant's location. Other regions forward writes to it, or read an async copy. Conflicts then become impossible, except while you move an entity to a new home. And where you can, append events instead of updating in place.</p>
+<p>These are the ideas. Which of them does your database already implement?</p>`,
+        he: `<p>משתמש משנה את הכתובת שלו בפרנקפורט, ובאותה שנייה ה-support משנה אותה בווירג'יניה. ה-replication אסינכרוני, ולכן כל region מקבל את הגרסה שלו. רגע אחר כך הן נפגשות. מי מנצחת?</p>
+<p>הכלל הכי פשוט הוא <strong>last-writer-wins (LWW)</strong>: ה-timestamp הגבוה נשאר. ככה עובדים DynamoDB global tables (במצב MREC), Cassandra ו-Cosmos DB (כברירת מחדל, לפי <code>_ts</code>). כל ה-regions מתכנסים, אבל ה-write שהפסיד <strong>נזרק בשקט</strong>, ו"אחרון" טוב רק כמו השעונים שלך. זה בסדר להעדפות משתמש, ל-last-seen ול-caches. זה מסוכן ל-counters, ליתרות, למלאי ול-sets.</p>
+<p>אם אסור לאבד write, אפשר לכתוב <strong>merge מותאם</strong>. ה-database נותן את שתי הגרסאות לקוד שלך: stored procedure ב-Cosmos DB, revisions ב-CouchDB, siblings בסגנון Dynamo.</p>
+<p>או שמשתמשים במבנה נתונים שלא יכול להתנגש. ל-<strong>CRDTs</strong> (Conflict-free Replicated Data Types) יש merge קומוטטיבי, אסוציאטיבי ו-idempotent, ולכן ה-replicas מתכנסות בכל סדר, וכפילויות לא מזיקות. הנפוצים:</p>
 <ul>
-<li><strong>Last-writer-wins (LWW)</strong>: ה-timestamp הגבוה מנצח (DynamoDB global tables במצב MREC, Cassandra, ברירת המחדל של Cosmos DB לפי <code>_ts</code>). פשוט ומתכנס, אבל <strong>זורק בשקט</strong> את ה-write שהפסיד, ו"אחרון" תלוי באיכות השעונים. בסדר להעדפות משתמש, last-seen, caches; מסוכן ל-counters, יתרות, מלאי, sets.</li>
-<li><strong>Merge מותאם</strong>: resolver שהאפליקציה מגדירה (פתרון קונפליקטים ב-stored procedure ב-Cosmos DB, revisions של CouchDB שעולות לאפליקציה, siblings בסגנון Dynamo).</li>
-<li><strong>CRDTs</strong> (Conflict-free Replicated Data Types): מבני נתונים שה-merge שלהם קומוטטיבי, אסוציאטיבי ו-idempotent, כך שה-replicas מתכנסות בלי קשר לסדר או לכפילויות.
-<ul>
-<li><em>G-Counter</em>: counter לכל region, הערך = הסכום; merge = max לכל region. <em>PN-Counter</em>: שני G-Counters (הוספות, הורדות).</li>
-<li><em>OR-Set</em> (observed-remove): set שבו add מנצח; remove מוחק רק את ה-adds שהוא ראה.</li>
-<li><em>LWW-Register</em>, <em>MV-Register</em> (שומר את כל הערכים המקבילים), sequence CRDTs לטקסט שיתופי (Automerge, Yjs).</li>
-<li>בשימוש ב-Redis Enterprise Active-Active, Riak, Azure Cosmos DB (חלק מהסוגים), ואפליקציות שיתופיות בסגנון Figma/Linear.</li>
-</ul></li>
-<li><strong>להימנע מקונפליקטים מראש</strong> (בדרך כלל הכי טוב): לתת לכל entity <strong>home region</strong> שהוא הבעלים של ה-writes (ה-region של המשתמש, של ה-tenant); regions אחרים מעבירים אליו writes או קוראים עותקים אסינכרוניים. קונפליקטים הופכים לבלתי אפשריים חוץ מבזמן re-homing. איפה שאפשר, events שרק מתווספים במקום עדכונים במקום.</li>
+<li><em>G-Counter</em>: counter אחד לכל region. הערך הוא הסכום, וה-merge לוקח את המקסימום לכל region. <em>PN-Counter</em> הוא שניים כאלה, להוספות ולהורדות.</li>
+<li><em>OR-Set</em> (observed-remove): set שבו add מנצח. remove מוחק רק את ה-adds שהוא ראה.</li>
+<li><em>LWW-Register</em>, <em>MV-Register</em> (שומר את כל הערכים המקבילים), ו-sequence CRDTs לטקסט שיתופי (Automerge, Yjs).</li>
 </ul>
+<p>תמצא אותם ב-Redis Enterprise Active-Active, ב-Riak, ב-Azure Cosmos DB (חלק מהסוגים) ובאפליקציות שיתופיות בסגנון Figma ו-Linear. את ה-counter הכי קל לעקוב ביד. נסה לעשות את ה-merge לפני שאתה קורא את התוצאה:</p>
 <pre>G-Counter "likes" (3 regions)
   us: {us:5, eu:2, ap:0}    eu: {us:4, eu:3, ap:1}
   merge = per-key max -&gt; {us:5, eu:3, ap:1}  value = 9   (order/duplicates don't matter)
 
 CRDTs can't enforce invariants like "balance &gt;= 0" or "username unique": those need
-coordination (a single owner region or consensus).</pre>`
+coordination (a single owner region or consensus).</pre>
+<p>אף "like" לא אבד ואף אחד לא נספר פעמיים, אף על פי ששני ה-regions מעולם לא הסכימו על סדר. אבל קרא גם את השורות האחרונות בדוגמה. כלל כמו "היתרה אף פעם לא שלילית" אי אפשר למזג, צריך לבדוק אותו, ובשביל זה צריך תיאום.</p>
+<p>לכן הפתרון הכי טוב הוא בדרך כלל <strong>להימנע מהקונפליקט</strong>. תן לכל entity <strong>home region</strong> שהוא הבעלים של ה-writes שלו, לפי המיקום של המשתמש או של ה-tenant. regions אחרים מעבירים אליו writes, או קוראים עותק אסינכרוני. ככה קונפליקטים הם בלתי אפשריים, חוץ מאשר בזמן שמעבירים entity לבית חדש. ואיפה שאפשר, הוסף events במקום לעדכן במקום.</p>
+<p>אלה הרעיונות. אילו מהם ה-database שלך כבר מממש?</p>`
       }
     },
     {
       h: { en: "Global databases compared", he: "השוואת DBs גלובליים" },
       body: {
-        en: `<table>
+        en: `<p>Each global database is one answer to the question "wait or don't wait?". When you read the table, look for that answer in the "Model" column, and for the small print in "Notes":</p>
+<table>
 <tr><th>Database</th><th>Model</th><th>Writes</th><th>Notes</th></tr>
 <tr><td><strong>Google Spanner</strong></td><td>Synchronous Paxos + TrueTime, strict serializability</td><td>Multi-region configs (e.g. nam-eur-asia1) with a leader region; writes pay a quorum across voting regions (tens of ms)</td><td>99.999% SLA for multi-region; stale reads (<code>max_staleness</code>) served locally and fast</td></tr>
 <tr><td><strong>CockroachDB</strong></td><td>Raft per range + HLC, serializable</td><td>Table localities: <code>REGIONAL BY ROW</code> (row homed by a <code>crdb_region</code> column), <code>GLOBAL</code> tables (fast reads everywhere, slow writes)</td><td><code>SURVIVE REGION FAILURE</code> needs 3+ regions, RPO 0</td></tr>
@@ -2056,14 +2158,20 @@ coordination (a single owner region or consensus).</pre>`
 <tr><td><strong>DynamoDB global tables</strong></td><td>MREC: async multi-writer, LWW. MRSC (2025): strongly consistent across 3 regions</td><td>Every replica region writable</td><td>MREC replication usually under 1 s; conditional writes are only checked in the local region under MREC</td></tr>
 <tr><td><strong>Azure Cosmos DB</strong></td><td>5 consistency levels: Strong, Bounded Staleness, Session (default), Consistent Prefix, Eventual</td><td>Single-write or multi-region writes (LWW or custom resolver)</td><td>Strong is not available with multi-region writes; Session gives read-your-writes per client token</td></tr>
 </table>
+<p>Spanner, CockroachDB and DynamoDB in MRSC mode wait for a quorum of regions, so they can promise an RPO of 0. Aurora Global and DynamoDB in MREC mode don't wait, so they're fast, and they lose the lag if a region dies without warning. Cosmos DB lets you choose, but not everything together: strong consistency isn't available with multi-region writes.</p>
+<p>One line there causes real bugs. In MREC mode a conditional write is checked in the local region only. "Create this username if it doesn't exist" can succeed in two regions at once.</p>
+<p>CockroachDB shows nicely how you can decide per table. In this sample, compare the last two lines:</p>
 <pre>-- CockroachDB: rows live in the user's region, survive a full region loss
 ALTER DATABASE shop SET PRIMARY REGION "eu-west-1";
 ALTER DATABASE shop ADD REGION "us-east-1";
 ALTER DATABASE shop ADD REGION "ap-southeast-1";
 ALTER DATABASE shop SURVIVE REGION FAILURE;
 ALTER TABLE users SET LOCALITY REGIONAL BY ROW;      -- hidden crdb_region column
-ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference data</pre>`,
-        he: `<table>
+ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference data</pre>
+<p>The users live near their owner, so local writes don't need to go to another continent to find the row. The currencies are read everywhere and almost never change, so they pay with slow writes for fast reads. And <code>SURVIVE REGION FAILURE</code> is the reason there are three regions here and not two: a majority needs a third vote.</p>
+<p>Until now the engineers were choosing. Often, though, a lawyer has already chosen.</p>`,
+        he: `<p>כל database גלובלי הוא תשובה אחת לשאלה "לחכות או לא לחכות?". כשאתה קורא את הטבלה, חפש את התשובה הזאת בעמודת המודל, ואת האותיות הקטנות בעמודת ההערות:</p>
+<table>
 <tr><th>Database</th><th>מודל</th><th>Writes</th><th>הערות</th></tr>
 <tr><td><strong>Google Spanner</strong></td><td>Paxos סינכרוני + TrueTime, strict serializability</td><td>קונפיגורציות multi-region (למשל nam-eur-asia1) עם leader region; writes משלמים quorum בין ה-regions המצביעים (עשרות ms)</td><td>SLA של 99.999% ל-multi-region; stale reads (<code>max_staleness</code>) מוגשים מקומית ומהר</td></tr>
 <tr><td><strong>CockroachDB</strong></td><td>Raft לכל range + HLC, serializable</td><td>localities לטבלאות: <code>REGIONAL BY ROW</code> (שורה שייכת ל-region לפי עמודת <code>crdb_region</code>), טבלאות <code>GLOBAL</code> (reads מהירים בכל מקום, writes איטיים)</td><td><code>SURVIVE REGION FAILURE</code> דורש 3+ regions, RPO 0</td></tr>
@@ -2071,40 +2179,47 @@ ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference d
 <tr><td><strong>DynamoDB global tables</strong></td><td>MREC: multi-writer אסינכרוני, LWW. MRSC (2025): strongly consistent על 3 regions</td><td>כל region עם replica ניתן לכתיבה</td><td>replication ב-MREC בדרך כלל מתחת לשנייה; conditional writes נבדקים רק ב-region המקומי ב-MREC</td></tr>
 <tr><td><strong>Azure Cosmos DB</strong></td><td>5 רמות עקביות: Strong, Bounded Staleness, Session (ברירת מחדל), Consistent Prefix, Eventual</td><td>single-write או multi-region writes (LWW או resolver מותאם)</td><td>Strong לא זמין עם multi-region writes; Session נותן read-your-writes לכל לקוח לפי token</td></tr>
 </table>
+<p>שלושה מהם, Spanner, CockroachDB ו-DynamoDB במצב MRSC, מחכים ל-quorum של regions, ולכן יכולים להבטיח RPO של 0. מצד שני, Aurora Global ו-DynamoDB במצב MREC לא מחכים, ולכן הם מהירים, ומאבדים את ה-lag אם region נופל בלי אזהרה. Cosmos DB נותן לך לבחור, אבל לא הכול ביחד: strong consistency לא זמין עם כתיבה בכמה regions.</p>
+<p>שורה אחת שם גורמת לבאגים אמיתיים. במצב MREC, כל conditional write נבדק רק ב-region המקומי. "צור את ה-username הזה אם הוא לא קיים" יכול להצליח בשני regions בבת אחת.</p>
+<p>CockroachDB מראה יפה איך אפשר להחליט לכל טבלה בנפרד. בדוגמה הזאת, השווה בין שתי השורות האחרונות:</p>
 <pre>-- CockroachDB: rows live in the user's region, survive a full region loss
 ALTER DATABASE shop SET PRIMARY REGION "eu-west-1";
 ALTER DATABASE shop ADD REGION "us-east-1";
 ALTER DATABASE shop ADD REGION "ap-southeast-1";
 ALTER DATABASE shop SURVIVE REGION FAILURE;
 ALTER TABLE users SET LOCALITY REGIONAL BY ROW;      -- hidden crdb_region column
-ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference data</pre>`
+ALTER TABLE currencies SET LOCALITY GLOBAL;           -- read-mostly reference data</pre>
+<p>המשתמשים גרים קרוב לבעלים שלהם, ולכן כתיבה מקומית לא צריכה לנסוע ליבשת אחרת כדי למצוא את השורה. את המטבעות קוראים בכל מקום וכמעט אף פעם לא משנים, ולכן הם משלמים בכתיבה איטית על קריאה מהירה. ו-<code>SURVIVE REGION FAILURE</code> הוא הסיבה שיש כאן שלושה regions ולא שניים: בשביל רוב צריך קול שלישי.</p>
+<p>עד עכשיו המהנדסים בחרו. אבל הרבה פעמים עורך דין כבר בחר לפניהם.</p>`
       }
     },
     {
       h: { en: "Data residency and sovereignty", he: "Data residency וריבונות" },
       body: {
-        en: `<p>Regulation often decides topology before latency does. GDPR (and Schrems II for EU→US transfers), Israel's Privacy Protection regulations and financial/health rules in many countries can require that personal data of residents is <strong>stored and/or processed</strong> in a given jurisdiction.</p>
+        en: `<p>Our customer is European, so there is a third requirement that nobody wrote in the first two sentences: where the data is allowed to be. GDPR (and Schrems II for transfers from the EU to the US), Israel's Privacy Protection regulations, and financial and health rules in many countries can require that the personal data of residents is <strong>stored and/or processed</strong> in a certain jurisdiction.</p>
+<p>The home region from before fits this well. The data of EU tenants lives only in EU cells, and the global layer keeps only routing metadata that isn't personal (tenant_id → region). The hard part is remembering everything else:</p>
 <ul>
-<li>Model it as <strong>regional cells / home regions</strong>: EU tenants' data lives only in EU cells; the global layer holds only non-personal routing metadata (tenant_id → region).</li>
-<li><strong>Everything</strong> counts: backups, logs, traces, analytics copies, search indexes, support tooling, LLM prompts. The usual leak is not the primary DB but the logging pipeline shipping PII to a US-hosted SaaS.</li>
-<li>Global features (cross-region search, global admin views) must be designed as federated queries or aggregates without personal data.</li>
-<li>Disaster recovery must stay inside the boundary: EU primary in Frankfurt, DR in Ireland or Paris, not in Virginia.</li>
-<li>Encryption with region-scoped keys (KMS per region, customer-managed keys) gives a technical control and an audit story: data copied elsewhere is unreadable.</li>
-</ul>`,
-        he: `<p>רגולציה הרבה פעמים מחליטה על הטופולוגיה לפני שה-latency מחליט. GDPR (ו-Schrems II להעברות מה-EU לארה״ב), תקנות הגנת הפרטיות בישראל, וחוקים פיננסיים ורפואיים בהרבה מדינות יכולים לחייב שהמידע האישי של תושבים <strong>יאוחסן ו/או יעובד</strong> בתחום שיפוט מסוים.</p>
+<li><strong>Every copy counts:</strong> backups, logs, traces, analytics copies, search indexes, support tooling, LLM prompts. The usual leak isn't the primary DB. It's the logging pipeline that ships PII to a SaaS hosted in the US.</li>
+<li><strong>Global features</strong>, such as search across regions or a global admin view, have to be federated queries, or aggregates without personal data.</li>
+<li><strong>Disaster recovery stays inside the border:</strong> primary in Frankfurt and DR in Ireland or Paris, not in Virginia.</li>
+<li><strong>Keys per region</strong> (KMS in each region, customer-managed keys) give you a technical control and a story for the auditor: data that was copied elsewhere can't be read.</li>
+</ul>
+<p>So now there is a design: EU regions, a home for each tenant, and a chosen RPO. It's still only a diagram.</p>`,
+        he: `<p>הלקוח שלנו אירופי, ולכן יש דרישה שלישית שאף אחד לא כתב בשני המשפטים הראשונים: איפה מותר לדאטה להיות. GDPR (ו-Schrems II להעברות מה-EU לארה״ב), תקנות הגנת הפרטיות בישראל, וחוקים פיננסיים ורפואיים בהרבה מדינות יכולים לחייב שהמידע האישי של תושבים <strong>יאוחסן ו/או יעובד</strong> בתחום שיפוט מסוים.</p>
+<p>ה-home region מקודם מתאים לזה היטב. הדאטה של tenants מה-EU חי רק ב-cells ב-EU, והשכבה הגלובלית מחזיקה רק מטא-דאטה של ניתוב שאינו אישי (לאיזה region שייך כל tenant_id). החלק הקשה הוא לזכור את כל השאר:</p>
 <ul>
-<li>ממדלים את זה כ-<strong>cells אזוריים / home regions</strong>: הדאטה של tenants מה-EU חי רק ב-cells ב-EU; השכבה הגלובלית מחזיקה רק מטא-דאטה של ניתוב בלי מידע אישי (tenant_id ← region).</li>
-<li><strong>הכול</strong> נחשב: גיבויים, לוגים, traces, עותקים לאנליטיקס, אינדקסים של חיפוש, כלי support, prompts ל-LLM. הדליפה הרגילה היא לא ה-DB הראשי אלא ה-pipeline של הלוגים ששולח PII ל-SaaS שמתארח בארה״ב.</li>
-<li>פיצ'רים גלובליים (חיפוש בין regions, תצוגות אדמין גלובליות) חייבים להיות מתוכננים כ-federated queries או אגרגטים בלי מידע אישי.</li>
-<li>DR חייב להישאר בתוך הגבול: primary ב-EU בפרנקפורט, DR באירלנד או בפריז, לא בווירג'יניה.</li>
-<li>הצפנה עם מפתחות לפי region (KMS לכל region, customer-managed keys) נותנת בקרה טכנית וסיפור ל-audit: דאטה שהועתק למקום אחר לא קריא.</li>
-</ul>`
+<li><strong>כל עותק נחשב:</strong> גיבויים, לוגים, traces, עותקים לאנליטיקס, אינדקסים של חיפוש, כלי support, וגם prompts ל-LLM. הדליפה הרגילה היא לא ה-DB הראשי. היא ה-pipeline של הלוגים, ששולח PII ל-SaaS שמתארח בארה״ב.</li>
+<li><strong>פיצ'רים גלובליים</strong>, כמו חיפוש בין regions או תצוגת אדמין גלובלית, חייבים להיות federated queries, או אגרגטים בלי מידע אישי.</li>
+<li><strong>ה-DR נשאר בתוך הגבול:</strong> primary בפרנקפורט ו-DR באירלנד או בפריז, לא בווירג'יניה.</li>
+<li><strong>מפתחות לכל region</strong> (KMS בכל region, עם customer-managed keys) נותנים לך בקרה טכנית וסיפור ל-auditor: דאטה שהועתק למקום אחר אי אפשר לקרוא.</li>
+</ul>
+<p>אז עכשיו יש תכנון: regions ב-EU, בית לכל tenant, ו-RPO שנבחר. זה עדיין רק ציור.</p>`
       }
     },
     {
       h: { en: "RPO trade-offs and failover drills", he: "Trade-offs של RPO ותרגילי failover" },
       body: {
-        en: `<p><strong>RPO is a business decision expressed in seconds of lost acknowledged writes.</strong> Async replication's RPO equals replication lag <em>at the moment of failure</em>, which is worst exactly when the primary is struggling (lag spikes under load). Make it visible:</p>
+        en: `<p>Say it to the business in plain words: <strong>RPO is the number of seconds of confirmed writes that we agree to lose.</strong> With async replication it equals the replication lag <em>at the moment of the failure</em>. That's the worst possible moment, because the lag jumps exactly when the primary is struggling. So don't promise the average lag, measure the maximum. The first two blocks here do that, and the last one shows the two ways to change regions:</p>
 <pre># Aurora Global DB: replication lag to each secondary (ms)
 aws cloudwatch get-metric-statistics --namespace AWS/RDS \\
   --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \\
@@ -2119,14 +2234,19 @@ aws rds switchover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:aws:rds:us-east-1:111122223333:cluster:shop-us
 aws rds failover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:...:cluster:shop-us --allow-data-loss</pre>
-<p><strong>Failover drills</strong> are the only proof that a DR design works:</p>
+<p>A <em>switchover</em> is planned: Aurora waits until the other side has everything, and nothing is lost. A <em>failover</em> is for a region that is gone, and AWS makes you type <code>--allow-data-loss</code>, so that nobody can say later that they didn't know.</p>
+<p>And the diagram? Only a <strong>failover drill</strong> proves it. Run one at least every quarter, in production or in an identical environment, with real traffic, and compare the RTO and RPO you got with the targets. Don't practise only the easy part:</p>
 <ul>
-<li>Run them on a schedule (quarterly at least) in production or a production-identical environment, with real traffic, and measure actual RTO/RPO against targets.</li>
-<li>Test the hard parts: DNS/routing changes when the primary region's control plane is down; secrets, certificates, IAM and quotas in the DR region; capacity (can the DR region absorb 100%, and do you have quota reserved?); the re-sync and <strong>failback</strong> path; split-brain prevention (fence the old primary so it cannot accept writes when it returns).</li>
-<li>Write down what happens to the writes in the lag window: are they lost, reconciled from logs/Kafka, or replayed by clients with idempotency keys?</li>
-<li>Track "time since last successful drill" as a reliability metric; an untested failover is a hope, not a plan.</li>
-</ul>`,
-        he: `<p><strong>RPO הוא החלטה עסקית שמבוטאת בשניות של writes שקיבלו ack ואבדו.</strong> ה-RPO של replication אסינכרוני שווה ל-replication lag <em>ברגע הכשל</em>, והוא הכי גרוע בדיוק כשה-primary מתקשה (ה-lag קופץ תחת עומס). הופכים אותו לגלוי:</p>
+<li>Change DNS or routing while the control plane of the primary region is down.</li>
+<li>Check secrets, certificates, IAM and quotas in the DR region. Can it take 100% of the traffic, and is the quota reserved?</li>
+<li>Go back too. The re-sync and the <strong>failback</strong> are usually harder than the way there.</li>
+<li>Prevent split brain: fence the old primary, so that it can't accept writes when it returns.</li>
+<li>Decide what happens to the writes in the lag window. Are they lost, reconciled from logs or Kafka, or sent again by clients with idempotency keys?</li>
+</ul>
+<p>Track the "time since last successful drill" like any other reliability metric. A failover that nobody tested is a hope, not a plan.</p>
+<p>Back to the contract. "Never lose a confirmed order" means synchronous replication for the orders, between three regions inside the EU, at the price of one short RTT per commit. Everything else in the product can be asynchronous, with a home region and an RPO of seconds that the business signed. That's a very different answer from "we'll make it active-active".</p>
+<p>What to remember: between two far places you can either wait or lose, so choose for each type of data. For the theory behind the quorum, continue with <a href="#/lesson/staff-consensus-consistency">consensus and consistency</a>. To plan the drill itself, read <a href="#/lesson/rel-dr-drills">DR drills</a>.</p>`,
+        he: `<p>אמור את זה לביזנס במילים פשוטות: <strong>RPO הוא מספר השניות של writes מאושרים שאנחנו מסכימים לאבד.</strong> ב-replication אסינכרוני הוא שווה ל-replication lag <em>ברגע הכשל</em>. זה הרגע הכי גרוע שיש, כי ה-lag קופץ בדיוק כשה-primary מתקשה. לכן אל תבטיח את ה-lag הממוצע, מדוד את המקסימום. שני הבלוקים הראשונים כאן עושים את זה, והאחרון מראה את שתי הדרכים להחליף region:</p>
 <pre># Aurora Global DB: replication lag to each secondary (ms)
 aws cloudwatch get-metric-statistics --namespace AWS/RDS \\
   --metric-name AuroraGlobalDBReplicationLag --dimensions Name=DBClusterIdentifier,Value=shop-eu \\
@@ -2141,13 +2261,18 @@ aws rds switchover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:aws:rds:us-east-1:111122223333:cluster:shop-us
 aws rds failover-global-cluster --global-cluster-identifier shop-global \\
   --target-db-cluster-identifier arn:...:cluster:shop-us --allow-data-loss</pre>
-<p><strong>תרגילי failover</strong> הם ההוכחה היחידה שתכנון DR עובד:</p>
+<p>ה-<em>switchover</em> הוא מתוכנן: Aurora מחכה עד שהכול הגיע לצד השני, ושום דבר לא אובד. ה-<em>failover</em> מיועד ל-region שנעלם, ו-AWS מכריחה אותך להקליד <code>--allow-data-loss</code>, כדי שאף אחד לא יוכל להגיד אחר כך שלא ידע.</p>
+<p>והציור? רק <strong>תרגיל failover</strong> מוכיח אותו. הרץ תרגיל לפחות פעם ברבעון, בפרודקשן או בסביבה זהה, עם תנועה אמיתית, והשווה את ה-RTO וה-RPO שקיבלת ליעדים. אל תתרגל רק את החלק הקל:</p>
 <ul>
-<li>מריצים אותם לפי לוח זמנים (לפחות פעם ברבעון) בפרודקשן או בסביבה זהה לפרודקשן, עם תנועה אמיתית, ומודדים RTO/RPO בפועל מול היעדים.</li>
-<li>בודקים את החלקים הקשים: שינויי DNS/ניתוב כשה-control plane של ה-region הראשי למטה; secrets, תעודות, IAM ו-quotas ב-region של ה-DR; קיבולת (האם ה-region של ה-DR יכול לספוג 100%, ויש לך quota שמור?); מסלול ה-re-sync וה-<strong>failback</strong>; מניעת split brain (לעשות fencing ל-primary הישן כדי שלא יוכל לקבל writes כשהוא חוזר).</li>
-<li>לכתוב מה קורה ל-writes בחלון ה-lag: הם אובדים, מתיישרים מלוגים/Kafka, או נשלחים שוב ע״י הלקוחות עם idempotency keys?</li>
-<li>עוקבים אחרי "זמן מאז התרגיל המוצלח האחרון" כמדד אמינות; failover שלא נבדק הוא תקווה, לא תוכנית.</li>
-</ul>`
+<li>שנה DNS או ניתוב כשה-control plane של ה-region הראשי למטה.</li>
+<li>בדוק secrets, תעודות, IAM ו-quotas ב-region של ה-DR. האם הוא יכול לקחת 100% מהתנועה, וה-quota שמור?</li>
+<li>תרגל גם את הדרך חזרה. ה-re-sync וה-<strong>failback</strong> בדרך כלל קשים יותר מהדרך לשם.</li>
+<li>מנע split brain: עשה fencing ל-primary הישן, כדי שלא יוכל לקבל writes כשהוא חוזר.</li>
+<li>החלט מה קורה ל-writes שבחלון ה-lag. הם אובדים, משוחזרים מלוגים או מ-Kafka, או נשלחים שוב על ידי הלקוחות עם idempotency keys?</li>
+</ul>
+<p>עקוב אחרי "זמן מאז התרגיל המוצלח האחרון" כמו אחרי כל מדד אמינות אחר. failover שאף אחד לא בדק הוא תקווה, לא תוכנית.</p>
+<p>נחזור לחוזה. "לא לאבד אף הזמנה שאושרה" אומר replication סינכרוני להזמנות, בין שלושה regions בתוך ה-EU, במחיר של RTT קצר אחד לכל commit. כל השאר במוצר יכול להיות אסינכרוני, עם home region ו-RPO של שניות שהביזנס חתם עליו. זאת תשובה שונה מאוד מ"פשוט נעבור ל-active-active".</p>
+<p>מה לזכור: בין שני מקומות רחוקים אפשר או לחכות או לאבד, אז בחר לכל סוג דאטה בנפרד. לתאוריה שמאחורי ה-quorum, המשך אל השיעור על <a href="#/lesson/staff-consensus-consistency">consensus ו-consistency</a>. כדי לתכנן את התרגיל עצמו, קרא את השיעור על <a href="#/lesson/rel-dr-drills">תרגילי DR</a>.</p>`
       }
     }
   ],

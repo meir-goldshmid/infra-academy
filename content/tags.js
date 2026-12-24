@@ -538,6 +538,7 @@ INFRA.lessonTags = {
   "sre-screening-production": ["reliability","kubernetes","slo","iac","terraform","incidents","deployments"],
   "k8s-cni-compared": ["kubernetes","networking","isolation","security"],
   "dist-sys-rapid-fire": ["distributed-systems","replication-sharding","reliability","ai-agents","interview"],
+  "net-policy-vs-firewalls": ["networking","isolation","security","kubernetes"],
   "cloud-cross-tenant": ["azure","aws","gcp","iam","multi-tenancy","security"],
   "azure-hybrid-onprem": ["networking","azure","dns","reliability","isolation","backup-dr"],
   "saas-private-connectivity": ["networking","aws","azure","load-balancing","multi-tenancy","iam","gcp"],

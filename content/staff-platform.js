@@ -734,11 +734,17 @@ INFRA.lessons.push({
   order: 12,
   icon: "🔐",
   level: 3,
-  minutes: 19,
+  minutes: 24,
   title: { en: "Zero Trust, Workload Identity & Secrets at Scale", he: "Zero Trust, Workload Identity וסודות בקנה מידה" },
   tldr: {
     en: "Stop distributing long-lived secrets. Give every workload a cryptographic identity (cloud workload identity, SPIFFE), exchange it for short-lived credentials (OIDC federation, Vault dynamic secrets), sync the few remaining static secrets from one store (ESO), and make rotation a non-event you rehearse.",
     he: "מפסיקים להפיץ סודות ארוכי-חיים. נותנים לכל workload זהות קריפטוגרפית (cloud workload identity, SPIFFE), מחליפים אותה ב-credentials קצרי-חיים (OIDC federation, Vault dynamic secrets), מסנכרנים את מעט הסודות הסטטיים שנשארו מ-store אחד (ESO), והופכים rotation לאירוע שגרתי שמתרגלים."
+  },
+  intro: {
+    en: `<p>A security scanner sends a message on a Tuesday morning: an AWS access key of yours is in a public repository. Somebody pasted it into a test script two years ago. You open IAM to see what it can do, and it can do a lot. Then comes the question nobody can answer: who else uses this key? If you delete it now, what breaks?</p>
+<p>The leak is not the real problem. The real problem is a key that was still valid after two years and belongs to nobody. In this lesson we'll remove such keys one place at a time: from the pods, from the CI, from the database, and finally from the few places where a static secret must stay. At the end you'll be able to plan the same cleanup for your own company.</p>`,
+    he: `<p>סורק אבטחה שולח הודעה ביום שלישי בבוקר: access key שלכם ל-AWS נמצא ב-repository ציבורי. מישהו הדביק אותו בסקריפט בדיקה לפני שנתיים. אתה פותח את IAM כדי לראות מה הוא יכול לעשות, והוא יכול הרבה. ואז באה השאלה שאף אחד לא יודע לענות עליה: מי עוד משתמש במפתח הזה? אם תמחק אותו עכשיו, מה יישבר?</p>
+<p>הדליפה היא לא הבעיה האמיתית. הבעיה האמיתית היא מפתח שעדיין תקף אחרי שנתיים ולא שייך לאף אחד. בשיעור הזה נסלק מפתחות כאלה, מקום אחרי מקום: מה-pods, מה-CI, מה-database, ובסוף מהמקומות המעטים שבהם סוד סטטי חייב להישאר. בסוף תוכל לתכנן את אותו ניקיון גם בחברה שלך.</p>`
   },
   analogy: {
     en: "Old security is a castle with one gate: once inside, you're trusted, and the master key is copied onto a hundred keychains. Zero trust is a hotel: your face is checked at the desk (identity), you get a key card that opens only your room and expires at checkout (short-lived, scoped credential), and losing it is a non-event — the desk just issues a new one and the old card dies.",
@@ -748,79 +754,121 @@ INFRA.lessons.push({
     {
       h: { en: "Zero trust in practice: identity is the new perimeter", he: "Zero trust בפועל: הזהות היא ה-perimeter החדש" },
       body: {
-        en: `<p>Zero trust (NIST SP 800-207) means no implicit trust from network location: every request is authenticated, authorized and encrypted based on <strong>identity + context</strong>, with least privilege and continuous verification. For infra that translates into concrete controls:</p>
+        en: `<p>The leaked key worked for everybody who had it, from any place in the world. Nothing checked who was asking. <strong>Zero trust</strong> (NIST SP 800-207) is the opposite idea: being inside the network gives you nothing. Every request is authenticated, authorized and encrypted based on <strong>identity + context</strong>, with least privilege, and this is checked continuously.</p>
+<p>That sounds like a slide, so let's turn it into concrete controls for infrastructure:</p>
 <ul>
-<li><strong>Humans</strong>: SSO + phishing-resistant MFA (FIDO2/passkeys), identity-aware proxies instead of VPN (Google BeyondCorp/IAP, Cloudflare Access, Teleport, Tailscale), just-in-time elevated access with expiry and audit.</li>
-<li><strong>Workloads</strong>: each service has its own identity (Kubernetes SA → cloud role, SPIFFE ID), mTLS between services, authz by identity, not by IP.</li>
-<li><strong>Machines/CI</strong>: OIDC federation — CI proves who it is with a signed token, cloud trades it for 15-60 minute credentials. No access keys in CI secrets.</li>
-<li><strong>Secrets</strong>: short TTLs, one source of truth, automatic rotation, every read audited.</li>
+<li><strong>Humans</strong> log in with SSO and phishing-resistant MFA (FIDO2/passkeys). An identity-aware proxy replaces the VPN (Google BeyondCorp/IAP, Cloudflare Access, Teleport, Tailscale). Elevated access is just-in-time: it expires and it's audited.</li>
+<li><strong>Workloads</strong> each have their own identity (a Kubernetes SA mapped to a cloud role, or a SPIFFE ID). Services talk over mTLS, and authorization is by identity, not by IP.</li>
+<li><strong>Machines and CI</strong> use OIDC federation. The CI proves who it is with a signed token, and the cloud trades it for credentials that live 15-60 minutes. There are no access keys in the CI secrets.</li>
+<li><strong>Secrets</strong> that remain have short TTLs, one source of truth, automatic rotation, and an audit record for every read.</li>
 </ul>
-<p>The metric that matters: <strong>number of long-lived credentials in existence</strong> (IAM user access keys, SA JSON keys, static DB passwords, PATs). Track it like a burn-down. Leaked static keys remain one of the most common root causes of cloud breaches; a credential that expires in an hour is a much smaller prize.</p>
-<blockquote>⚠️ Production tip: enforce it with org policy, not good intentions — AWS SCP denying <code>iam:CreateAccessKey</code>, GCP org policy <code>iam.disableServiceAccountKeyCreation</code>, Azure policy against client secrets on app registrations. Exceptions go through a reviewed, expiring allow-list.</blockquote>`,
-        he: `<p>Zero trust (NIST SP 800-207) אומר שאין אמון מובלע בגלל מיקום ברשת: כל בקשה עוברת authentication, authorization והצפנה לפי <strong>זהות + הקשר</strong>, עם least privilege ואימות מתמשך. בתשתיות זה מתורגם לבקרות קונקרטיות:</p>
+<p>How do you know you're making progress? Count the <strong>long-lived credentials that exist</strong>: IAM user access keys, SA JSON keys, static DB passwords, PATs. Track the number like a burn-down. Leaked static keys are still one of the most common root causes of cloud breaches, and a credential that expires in an hour is a much smaller prize.</p>
+<blockquote>⚠️ Production tip: enforce it with org policy, not good intentions. An AWS SCP that denies <code>iam:CreateAccessKey</code>, the GCP org policy <code>iam.disableServiceAccountKeyCreation</code>, an Azure policy against client secrets on app registrations. Exceptions go through a reviewed allow-list with an expiry date.</blockquote>
+<p>Let's start the burn-down with the biggest group, the pods. If a pod has no key, how does it prove who it is?</p>`,
+        he: `<p>המפתח שדלף עבד לכל מי שהחזיק בו, מכל מקום בעולם. שום דבר לא בדק מי מבקש. <strong>Zero trust</strong> (NIST SP 800-207) הוא הרעיון ההפוך: העובדה שאתה בתוך הרשת לא נותנת לך כלום. כל בקשה עוברת authentication, authorization והצפנה לפי <strong>זהות + הקשר</strong>, עם least privilege, והבדיקה הזאת נמשכת כל הזמן.</p>
+<p>זה נשמע כמו שקף במצגת, אז בוא נהפוך את זה לבקרות קונקרטיות בתשתיות:</p>
 <ul>
-<li><strong>בני אדם</strong>: SSO + MFA עמיד ל-phishing (FIDO2/passkeys), identity-aware proxies במקום VPN (Google BeyondCorp/IAP, Cloudflare Access, Teleport, Tailscale), גישה מוגברת just-in-time עם תפוגה ו-audit.</li>
-<li><strong>Workloads</strong>: לכל שירות זהות משלו (Kubernetes SA ← role בענן, SPIFFE ID), mTLS בין שירותים, authz לפי זהות ולא לפי IP.</li>
-<li><strong>מכונות/CI</strong>: OIDC federation – ה-CI מוכיח מי הוא עם token חתום, והענן מחליף אותו ב-credentials ל-15-60 דקות. בלי access keys ב-secrets של ה-CI.</li>
-<li><strong>סודות</strong>: TTLs קצרים, מקור אמת אחד, rotation אוטומטי, וכל קריאה עוברת audit.</li>
+<li><strong>בני אדם</strong> נכנסים עם SSO ו-MFA עמיד ל-phishing (FIDO2/passkeys). במקום VPN יש identity-aware proxy (Google BeyondCorp/IAP, Cloudflare Access, Teleport, Tailscale). גישה מוגברת ניתנת just-in-time: היא פגה, והיא עוברת audit.</li>
+<li><strong>ל-Workloads</strong> יש זהות משלהם (SA של Kubernetes שממופה ל-role בענן, או SPIFFE ID). השירותים מדברים ב-mTLS, וההרשאה היא לפי זהות ולא לפי IP.</li>
+<li><strong>מכונות ו-CI</strong> משתמשים ב-OIDC federation. ה-CI מוכיח מי הוא עם token חתום, והענן מחליף אותו ב-credentials שחיים 15-60 דקות. אין access keys ב-secrets של ה-CI.</li>
+<li><strong>לסודות</strong> שנשארים יש TTL קצר, מקור אמת אחד, rotation אוטומטי, ורישום audit לכל קריאה.</li>
 </ul>
-<p>המדד שחשוב: <strong>מספר ה-credentials ארוכי-החיים שקיימים</strong> (access keys של IAM users, מפתחות JSON של SA, סיסמאות DB סטטיות, PATs). עוקבים אחריו כמו burn-down. מפתחות סטטיים שדלפו הם עדיין אחד ה-root causes הנפוצים ביותר לפריצות ענן; credential שפג תוך שעה הוא שלל קטן בהרבה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אוכפים את זה עם org policy, לא עם כוונות טובות – SCP ב-AWS שחוסם <code>iam:CreateAccessKey</code>, org policy ב-GCP <code>iam.disableServiceAccountKeyCreation</code>, Azure policy נגד client secrets על app registrations. חריגים עוברים דרך allow-list עם review ותאריך תפוגה.</blockquote>`
+<p>איך יודעים שמתקדמים? סופרים את <strong>ה-credentials ארוכי-החיים שקיימים</strong>: access keys של IAM users, מפתחות JSON של SA, סיסמאות DB סטטיות, PATs. עקוב אחרי המספר כמו אחרי burn-down. מפתחות סטטיים שדלפו הם עדיין אחד ה-root causes הנפוצים לפריצות ענן, ו-credential שפג תוך שעה הוא שלל קטן בהרבה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אכוף את זה עם org policy, לא עם כוונות טובות. ב-AWS זה SCP שחוסם <code>iam:CreateAccessKey</code>, ב-GCP זה ה-org policy <code>iam.disableServiceAccountKeyCreation</code>, וב-Azure זה policy נגד client secrets על app registrations. חריגים עוברים דרך allow-list עם review ותאריך תפוגה.</blockquote>
+<p>נתחיל את ה-burn-down בקבוצה הכי גדולה, ה-pods. אם ל-pod אין מפתח, איך הוא מוכיח מי הוא?</p>`
       }
     },
     {
       h: { en: "Workload identity on all three clouds", he: "Workload identity בשלושת העננים" },
       body: {
-        en: `<p>Same idea everywhere: the Kubernetes API server signs a projected ServiceAccount token (a JWT with <code>sub=system:serviceaccount:ns:sa</code>, short-lived, audience-bound); the cloud trusts that issuer and exchanges the JWT for temporary credentials. The SDK's default credential chain picks it up from env vars and a mounted token file — no code change.</p>
+        en: `<p>Kubernetes already knows who each pod is: it runs with a ServiceAccount. All three clouds use this fact, and the idea is the same. The API server signs a projected ServiceAccount token, a short-lived JWT with <code>sub=system:serviceaccount:ns:sa</code> that is bound to one audience. The cloud trusts this issuer, and exchanges the JWT for temporary credentials.</p>
+<p>Your code doesn't change. The default credential chain of the SDK finds the token by itself, from environment variables and a mounted file. What changes is the setup, and that differs per cloud. In each block, look for the place where a namespace and a ServiceAccount are tied to a cloud role:</p>
 ${ZT_WI}
+<p>In all four you wrote the same sentence: "the ServiceAccount <code>payments-api</code> in the namespace <code>payments</code> may be this role". There's no secret in any of them, so you can commit all of it to git.</p>
+<p>The differences start to matter when you have many clusters. Look at the last row of the table:</p>
 <table>
 <tr><th></th><th>EKS Pod Identity</th><th>IRSA</th><th>Azure WI</th><th>GKE WIF</th></tr>
 <tr><td>Trust setup</td><td>association via EKS API + agent DaemonSet</td><td>IAM OIDC provider per cluster</td><td>federated credential per (issuer, subject)</td><td>built-in pool PROJECT.svc.id.goog</td></tr>
 <tr><td>Scale limit to watch</td><td>associations per cluster</td><td>trust policy size; OIDC providers per account</td><td>federated credentials per identity (20)</td><td>IAM policy bindings size</td></tr>
 <tr><td>Reuse a role across clusters</td><td>easy, no trust policy edit</td><td>edit trust policy per cluster</td><td>one credential per cluster issuer</td><td>same pool per project</td></tr>
 </table>
-<blockquote>💡 Real world: in a 50-cluster fleet, IRSA's "add every new cluster's OIDC issuer to every role's trust policy" becomes the bottleneck — the trust policy hits its size limit. That operational pain is exactly what EKS Pod Identity removes. Migrate role by role; both can coexist in the same cluster.</blockquote>`,
-        he: `<p>אותו רעיון בכל מקום: ה-API server של Kubernetes חותם על projected ServiceAccount token (JWT עם <code>sub=system:serviceaccount:ns:sa</code>, קצר-חיים, מוגבל ל-audience); הענן סומך על ה-issuer הזה ומחליף את ה-JWT ב-credentials זמניים. ה-default credential chain של ה-SDK מרים את זה ממשתני סביבה ומקובץ token שמוצמד ל-pod – בלי שינוי קוד.</p>
+<blockquote>💡 Real world: in a fleet of 50 clusters, IRSA makes you add the OIDC issuer of every new cluster to the trust policy of every role, until the trust policy hits its size limit. EKS Pod Identity removes exactly this pain. Migrate role by role, because both can live in the same cluster.</blockquote>
+<p>The pods are clean now. But the leaked key was in a script, and scripts usually run in the CI.</p>`,
+        he: `<p>Kubernetes כבר יודע מי כל pod: הוא רץ עם ServiceAccount. שלושת העננים משתמשים בעובדה הזאת, והרעיון זהה. ה-API server חותם על projected ServiceAccount token, כלומר JWT קצר-חיים עם <code>sub=system:serviceaccount:ns:sa</code> שמוגבל ל-audience אחד. הענן סומך על ה-issuer הזה, ומחליף את ה-JWT ב-credentials זמניים.</p>
+<p>הקוד שלך לא משתנה. ה-default credential chain של ה-SDK מוצא את ה-token לבד, ממשתני סביבה ומקובץ שמחובר ל-pod. מה שמשתנה הוא ההגדרה, והיא שונה בכל ענן. בכל בלוק, חפש את המקום שבו namespace ו-ServiceAccount נקשרים ל-role בענן:</p>
 ${ZT_WI}
+<p>בכל הארבעה כתבת את אותו משפט: "ה-ServiceAccount בשם <code>payments-api</code> ב-namespace בשם <code>payments</code> רשאי להיות ה-role הזה". באף אחד מהם אין סוד, ולכן אפשר לעשות commit להכול.</p>
+<p>ההבדלים מתחילים להיות חשובים כשיש הרבה clusters. הסתכל על השורה האחרונה בטבלה:</p>
 <table>
 <tr><th></th><th>EKS Pod Identity</th><th>IRSA</th><th>Azure WI</th><th>GKE WIF</th></tr>
 <tr><td>הקמת אמון</td><td>association דרך EKS API + agent DaemonSet</td><td>IAM OIDC provider לכל cluster</td><td>federated credential לכל (issuer, subject)</td><td>pool מובנה PROJECT.svc.id.goog</td></tr>
 <tr><td>מגבלת scale לשים לב אליה</td><td>associations לכל cluster</td><td>גודל trust policy; OIDC providers לכל account</td><td>federated credentials לכל identity (20)</td><td>גודל IAM policy bindings</td></tr>
 <tr><td>שימוש חוזר ב-role בין clusters</td><td>קל, בלי לערוך trust policy</td><td>עריכת trust policy לכל cluster</td><td>credential אחד לכל issuer של cluster</td><td>אותו pool לכל project</td></tr>
 </table>
-<blockquote>💡 מהשטח: ב-fleet של 50 clusters, ה-"להוסיף את ה-OIDC issuer של כל cluster חדש ל-trust policy של כל role" של IRSA הופך לצוואר בקבוק – ה-trust policy מגיע למגבלת הגודל. בדיוק את הכאב התפעולי הזה EKS Pod Identity מעלים. מעבירים role אחרי role; שניהם יכולים לחיות יחד באותו cluster.</blockquote>`
+<blockquote>💡 מהשטח: ב-fleet של 50 clusters, השיטה של IRSA מכריחה אותך להוסיף את ה-OIDC issuer של כל cluster חדש ל-trust policy של כל role, עד שה-trust policy מגיע למגבלת הגודל. בדיוק את הכאב הזה EKS Pod Identity מסלק. העבר role אחרי role, כי שניהם יכולים לחיות באותו cluster.</blockquote>
+<p>ה-pods נקיים עכשיו. אבל המפתח שדלף היה בסקריפט, וסקריפטים רצים בדרך כלל ב-CI.</p>`
       }
     },
     {
       h: { en: "OIDC federation from CI: kill the deploy keys", he: "OIDC federation מה-CI: להרוג את מפתחות ה-deploy" },
       body: {
-        en: `<p>GitHub Actions, GitLab CI, Buildkite, CircleCI and Azure DevOps all mint OIDC tokens per job. The cloud validates signature, issuer and claims, then issues credentials for that one job.</p>
+        en: `<p>The CI is the best place to steal a key from. It can deploy to production, and many people can change what it runs. The good news is that the same trick works here: GitHub Actions, GitLab CI, Buildkite, CircleCI and Azure DevOps can all mint an OIDC token for each job. The cloud checks the signature, the issuer and the claims, and gives credentials to that one job.</p>
+<p>The sample has two halves, the workflow and the trust policy. Follow the word <code>prod</code> from the first to the second:</p>
 ${ZT_GHA}
-<p>The <code>sub</code> condition <em>is</em> the security boundary. Common mistakes: <code>StringLike "repo:acme/*"</code> (any repo in the org — including a fork-happy intern's test repo — can deploy prod), or matching on a branch when PR workflows from forks can run. Bind production roles to a GitHub <strong>environment</strong> with required reviewers and branch protection, so the token for <code>environment:prod</code> can only be minted after approval. GCP (Workload Identity Federation pools with an attribute condition like <code>assertion.repository_owner=='acme'</code>) and Azure (federated credentials on an app registration or managed identity) follow the same pattern.</p>`,
-        he: `<p>GitHub Actions, GitLab CI, Buildkite, CircleCI ו-Azure DevOps כולם מנפיקים OIDC tokens לכל job. הענן מאמת חתימה, issuer ו-claims, ואז מנפיק credentials לאותו job בלבד.</p>
+<p>The workflow asks for a token with <code>id-token: write</code> and says that it runs in the environment <code>prod</code>. GitHub writes this into the <code>sub</code> claim, and AWS accepts only that exact <code>sub</code>. So the <code>sub</code> condition <em>is</em> the security boundary. Everything else in the policy only says "a real GitHub token".</p>
+<p>That's why the two common mistakes are both about it:</p>
+<ul>
+<li><code>StringLike "repo:acme/*"</code>. Now any repo in the org can deploy to production, including the test repo that an intern opened yesterday.</li>
+<li>Matching on a branch while workflows of PRs from forks can run.</li>
+</ul>
+<p>Bind production roles to a GitHub <strong>environment</strong> with required reviewers and branch protection. Then a token for <code>environment:prod</code> can be minted only after somebody approved.</p>
+<p>The other clouds follow the same pattern. GCP has Workload Identity Federation pools with an attribute condition such as <code>assertion.repository_owner=='acme'</code>, and Azure has federated credentials on an app registration or a managed identity.</p>
+<p>So far everything we replaced talks to a cloud API. Your database password doesn't, and neither does the key of your payment provider. What do we do with those?</p>`,
+        he: `<p>ה-CI הוא המקום הכי טוב לגנוב ממנו מפתח. הוא יכול לעשות deploy לפרודקשן, והרבה אנשים יכולים לשנות את מה שהוא מריץ. החדשות הטובות הן שאותו טריק עובד גם כאן: GitHub Actions, GitLab CI, Buildkite, CircleCI ו-Azure DevOps יודעים להנפיק OIDC token לכל job. הענן בודק את החתימה, את ה-issuer ואת ה-claims, ונותן credentials לאותו job בלבד.</p>
+<p>בדוגמה יש שני חצאים, ה-workflow וה-trust policy. עקוב אחרי המילה <code>prod</code> מהראשון אל השני:</p>
 ${ZT_GHA}
-<p>תנאי ה-<code>sub</code> <em>הוא</em> גבול האבטחה. טעויות נפוצות: <code>StringLike "repo:acme/*"</code> (כל repo בארגון – כולל repo בדיקות של מתמחה – יכול לעשות deploy לפרודקשן), או התאמה לפי branch כשאפשר להריץ workflows של PRs מ-forks. קושרים roles של פרודקשן ל-<strong>environment</strong> של GitHub עם required reviewers ו-branch protection, כך שה-token של <code>environment:prod</code> יכול להיות מונפק רק אחרי אישור. GCP (Workload Identity Federation pools עם attribute condition כמו <code>assertion.repository_owner=='acme'</code>) ו-Azure (federated credentials על app registration או managed identity) עובדים באותה תבנית.</p>`
+<p>ה-workflow מבקש token עם <code>id-token: write</code> ואומר שהוא רץ ב-environment בשם <code>prod</code>. GitHub כותב את זה ב-claim שנקרא <code>sub</code>, ו-AWS מקבל רק את ה-<code>sub</code> המדויק הזה. לכן התנאי על <code>sub</code> <em>הוא</em> גבול האבטחה. כל השאר ב-policy אומר רק "זה token אמיתי של GitHub".</p>
+<p>לכן גם שתי הטעויות הנפוצות קשורות אליו:</p>
+<ul>
+<li><code>StringLike "repo:acme/*"</code>. עכשיו כל repo בארגון יכול לעשות deploy לפרודקשן, כולל repo הבדיקות שמתמחה פתח אתמול.</li>
+<li>התאמה לפי branch, כשאפשר להריץ workflows של PRs מ-forks.</li>
+</ul>
+<p>קשור roles של פרודקשן ל-<strong>environment</strong> ב-GitHub עם required reviewers ו-branch protection. ככה token של <code>environment:prod</code> יונפק רק אחרי שמישהו אישר.</p>
+<p>בעננים האחרים התבנית זהה. ב-GCP יש Workload Identity Federation pools עם attribute condition כמו <code>assertion.repository_owner=='acme'</code>, וב-Azure יש federated credentials על app registration או על managed identity.</p>
+<p>עד עכשיו כל מה שהחלפנו מדבר עם API של ענן. הסיסמה של ה-database שלך לא, וגם לא המפתח של ספק התשלומים. מה עושים איתם?</p>`
       }
     },
     {
       h: { en: "Vault, External Secrets Operator and SPIFFE/SPIRE", he: "Vault, External Secrets Operator ו-SPIFFE/SPIRE" },
       body: {
-        en: `<p><strong>HashiCorp Vault</strong> (BSL-licensed since 2023, now part of IBM; <strong>OpenBao</strong> is the open-source fork under the Linux Foundation) shines at <em>dynamic secrets</em>: credentials created on demand, unique per consumer, with a <strong>lease</strong> that expires or is revoked.</p>
+        en: `<p>For the database there's a surprising answer: don't store the password, create one when it's needed. This is what <strong>HashiCorp Vault</strong> does best (BSL-licensed since 2023, now part of IBM; <strong>OpenBao</strong> is the open-source fork under the Linux Foundation). Its <em>dynamic secrets</em> are credentials created on demand, unique to each consumer, with a <strong>lease</strong> that expires or can be revoked.</p>
+<p>Read the sample as a story. Vault gets the admin password once and replaces it, it learns how to create a user, and then a pod asks for one:</p>
 ${ZT_VAULT}
-<p>Unique credentials per pod mean the DB audit log tells you exactly which pod ran a query, and an incident response is one <code>revoke -prefix</code>. The price: Vault is now tier-0 — run it HA (integrated Raft storage, 3 or 5 nodes), auto-unseal with cloud KMS, and plan for "Vault down": cached leases keep running apps alive, new pods can't start.</p>
-<p><strong>External Secrets Operator</strong> is the pragmatic bridge for static secrets (third-party API keys): the source of truth stays in AWS Secrets Manager / Azure Key Vault / GCP Secret Manager / Vault, and ESO syncs it into a Kubernetes Secret on a schedule, authenticating with workload identity.</p>
+<p>The username belongs to one pod only, so the audit log of the database tells you exactly which pod ran a query. And if something leaks, the whole incident response is one <code>revoke -prefix</code>. Compare that with our Tuesday morning.</p>
+<p>The price is that Vault is now tier-0. Run it HA (integrated Raft storage, 3 or 5 nodes), auto-unseal it with the cloud KMS, and plan for "Vault is down": apps with a cached lease continue to run, but new pods can't start.</p>
+<p>Some secrets can't be dynamic. The API key of a third party is a static string that they gave you. For these, the <strong>External Secrets Operator</strong> is the pragmatic bridge. The source of truth stays in AWS Secrets Manager, Azure Key Vault, GCP Secret Manager or Vault, and ESO copies it into a Kubernetes Secret on a schedule. The first object says where the store is, and the second says which secret to bring:</p>
 ${ZT_ESO}
-<p><strong>SPIFFE/SPIRE</strong> gives workloads a platform-neutral identity across Kubernetes, VMs and clouds — useful when a mesh's built-in CA isn't enough (multi-cluster, VMs, cross-org federation). Istio and Linkerd already issue SPIFFE-format IDs; SPIRE is the standalone implementation.</p>
+<p>ESO itself logs in to AWS with workload identity, so we didn't add a new key in order to protect the old ones. And <code>refreshInterval</code> means that a rotated key reaches the cluster within an hour.</p>
+<p>What about workloads outside Kubernetes, or in several clouds? <strong>SPIFFE/SPIRE</strong> gives them one identity format that doesn't depend on the platform. It's useful when the CA inside your mesh isn't enough: multi-cluster, VMs, federation between organizations. Istio and Linkerd already issue IDs in SPIFFE format, and SPIRE is the standalone implementation. Here is how a workload gets its identity, from top to bottom:</p>
 ${ZT_SPIFFE}
-<p><strong>Rotation</strong>: design every consumer for two valid credentials at once (dual secrets / overlap window), reload without restart (watch file, or Reloader/stakater to roll pods on Secret change), and rehearse — a rotation you've never done is a future outage.</p>`,
-        he: `<p><strong>HashiCorp Vault</strong> (ברישיון BSL מאז 2023, היום חלק מ-IBM; <strong>OpenBao</strong> הוא ה-fork הפתוח תחת Linux Foundation) מצטיין ב-<em>dynamic secrets</em>: credentials שנוצרים לפי דרישה, ייחודיים לכל צרכן, עם <strong>lease</strong> שפג או מבוטל.</p>
+<p>Again the workload never holds a long-lived secret. The agent checks what it is, and gives it a certificate for about an hour.</p>
+<p>For everything that still rotates, design each consumer to accept <strong>two valid credentials at once</strong> (dual secrets, an overlap window). Reload without a restart, by watching the file or with Stakater's Reloader, which rolls the pods when a Secret changes. And rehearse it, because a rotation you've never done is a future outage.</p>
+<p>Now return to the message from the scanner. The script uses OIDC, so there is no key to paste. The pods have identities. The database users live for an hour. The Stripe key can still leak, but you know where it's kept, who reads it and how to replace it, because you practised last month. And "who else uses this key?" has an answer.</p>
+<p>What to remember: the best secret is the one that doesn't exist, and the second best expires soon. To check that the code running with these identities is really yours, continue with <a href="#/lesson/staff-supply-chain">the software supply chain</a>. For identity between services, read <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`,
+        he: `<p>ל-database יש תשובה מפתיעה: אל תשמור את הסיסמה, צור אחת כשצריך אותה. את זה <strong>HashiCorp Vault</strong> עושה הכי טוב (ברישיון BSL מאז 2023, היום חלק מ-IBM; <strong>OpenBao</strong> הוא ה-fork הפתוח תחת Linux Foundation). ה-<em>dynamic secrets</em> שלו הם credentials שנוצרים לפי דרישה, ייחודיים לכל צרכן, עם <strong>lease</strong> שפג או שאפשר לבטל.</p>
+<p>קרא את הדוגמה כמו סיפור. Vault מקבל את סיסמת האדמין פעם אחת ומחליף אותה, לומד איך יוצרים משתמש, ואז pod מבקש אחד:</p>
 ${ZT_VAULT}
-<p>Credentials ייחודיים לכל pod אומרים שה-audit log של ה-DB מספר בדיוק איזה pod הריץ שאילתה, ותגובה לאירוע היא <code>revoke -prefix</code> אחד. המחיר: Vault נהיה tier-0 – מריצים אותו HA (Raft storage מובנה, 3 או 5 nodes), auto-unseal עם KMS של הענן, ומתכננים ל-"Vault למטה": leases שכבר נשמרו מחזיקים אפליקציות רצות בחיים, pods חדשים לא יכולים לעלות.</p>
-<p><strong>External Secrets Operator</strong> הוא הגשר הפרגמטי לסודות סטטיים (API keys של צד שלישי): מקור האמת נשאר ב-AWS Secrets Manager / Azure Key Vault / GCP Secret Manager / Vault, ו-ESO מסנכרן אותו ל-Secret של Kubernetes לפי לוח זמנים, עם authentication דרך workload identity.</p>
+<p>שם המשתמש שייך ל-pod אחד בלבד, ולכן ה-audit log של ה-database מספר בדיוק איזה pod הריץ שאילתה. ואם משהו דולף, כל התגובה לאירוע היא <code>revoke -prefix</code> אחד. השווה את זה ליום שלישי בבוקר שלנו.</p>
+<p>המחיר הוא ש-Vault הוא עכשיו tier-0. הרץ אותו ב-HA (עם Raft storage מובנה, 3 או 5 nodes), עשה auto-unseal עם ה-KMS של הענן, ותכנן מה קורה כש-Vault למטה: אפליקציות עם lease שמור ממשיכות לרוץ, אבל pods חדשים לא יכולים לעלות.</p>
+<p>יש סודות שלא יכולים להיות דינמיים. ה-API key של צד שלישי הוא מחרוזת סטטית שהם נתנו לך. בשבילם, <strong>External Secrets Operator</strong> הוא הגשר הפרגמטי. מקור האמת נשאר ב-AWS Secrets Manager, ב-Azure Key Vault, ב-GCP Secret Manager או ב-Vault, ו-ESO מעתיק אותו ל-Secret של Kubernetes לפי לוח זמנים. האובייקט הראשון אומר איפה ה-store, והשני אומר איזה סוד להביא:</p>
 ${ZT_ESO}
-<p><strong>SPIFFE/SPIRE</strong> נותן ל-workloads זהות נייטרלית לפלטפורמה על פני Kubernetes, VMs ועננים – שימושי כשה-CA המובנה של ה-mesh לא מספיק (multi-cluster, VMs, federation בין ארגונים). Istio ו-Linkerd כבר מנפיקים IDs בפורמט SPIFFE; SPIRE הוא המימוש העצמאי.</p>
+<p>גם ESO עצמו נכנס ל-AWS עם workload identity, כך שלא הוספנו מפתח חדש כדי להגן על הישנים. ו-<code>refreshInterval</code> אומר שמפתח שהוחלף מגיע ל-cluster תוך שעה.</p>
+<p>ומה עם workloads מחוץ ל-Kubernetes, או בכמה עננים? <strong>SPIFFE/SPIRE</strong> נותן להם פורמט זהות אחד שלא תלוי בפלטפורמה. הוא שימושי כשה-CA שבתוך ה-mesh לא מספיק: כמה clusters, או VMs, או federation בין ארגונים. Istio ו-Linkerd כבר מנפיקים IDs בפורמט של SPIFFE, ו-SPIRE הוא המימוש העצמאי. ככה workload מקבל את הזהות שלו, מלמעלה למטה:</p>
 ${ZT_SPIFFE}
-<p><strong>Rotation</strong>: מתכננים כל צרכן לשני credentials תקפים במקביל (dual secrets / חלון חפיפה), reload בלי restart (watch על הקובץ, או Reloader של stakater שמגלגל pods כשה-Secret משתנה), ומתרגלים – rotation שמעולם לא עשית הוא outage עתידי.</p>`
+<p>גם כאן ה-workload אף פעם לא מחזיק סוד ארוך-חיים. ה-agent בודק מה הוא, ונותן לו תעודה לשעה בערך.</p>
+<p>בכל מה שעדיין עובר rotation, תכנן כל צרכן כך שיקבל <strong>שני credentials תקפים במקביל</strong> (dual secrets, חלון חפיפה). עשה reload בלי restart, עם watch על הקובץ או עם Reloader של Stakater, שמגלגל את ה-pods כשה-Secret משתנה. ותתרגל את זה, כי rotation שמעולם לא עשית הוא outage עתידי.</p>
+<p>עכשיו חזור להודעה מהסורק. הסקריפט משתמש ב-OIDC, ולכן אין מפתח להדביק. ל-pods יש זהויות. המשתמשים ב-database חיים שעה. המפתח של Stripe עדיין יכול לדלוף, אבל אתה יודע איפה הוא נשמר, מי קורא אותו ואיך מחליפים אותו, כי תרגלת את זה בחודש שעבר. ולשאלה "מי עוד משתמש במפתח הזה?" יש תשובה.</p>
+<p>מה לזכור: הסוד הכי טוב הוא זה שלא קיים, והשני הכי טוב הוא זה שפג בקרוב. כדי לוודא שהקוד שרץ עם הזהויות האלה הוא באמת שלך, המשך אל השיעור על <a href="#/lesson/staff-supply-chain">software supply chain</a>. על זהות בין שירותים, קרא את השיעור על <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`
       }
     }
   ],
@@ -948,34 +996,44 @@ cosign verify ghcr.io/acme/api@sha256:9b2f... \\
 
 gh attestation verify oci://ghcr.io/acme/api@sha256:9b2f... --owner acme</pre>`;
 
-const SC_KYVERNO = `<pre>apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+const SC_KYVERNO = `<pre>apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata: { name: verify-acme-images }
 spec:
-  webhookTimeoutSeconds: 15
-  rules:
-  - name: signed-by-release-workflow
-    match: { any: [{ resources: { kinds: [Pod] } }] }
-    verifyImages:
-    - imageReferences: ["ghcr.io/acme/*"]
-      failureAction: Enforce            # start with Audit
-      mutateDigest: true                # rewrite tag -&gt; digest in the admitted pod
-      verifyDigest: true
-      attestors:
-      - entries:
-        - keyless:
-            issuer: https://token.actions.githubusercontent.com
-            subjectRegExp: "^https://github.com/acme/.+/\\\\.github/workflows/release\\\\.yml@refs/tags/v.*$"
-            rekor: { url: https://rekor.sigstore.dev }
-      attestations:
-      - type: https://slsa.dev/provenance/v1
-        attestors: [{ entries: [{ keyless: { issuer: https://token.actions.githubusercontent.com,
-                                              subjectRegExp: "^https://github.com/acme/.+$" } }] }]
-        conditions:
-        - all:
-          - key: "{{ buildDefinition.externalParameters.workflow.repository }}"
-            operator: Equals
-            value: "https://github.com/acme/api"</pre>`;
+  validationActions: [Deny]             # start with [Audit]
+  webhookConfiguration: { timeoutSeconds: 15 }
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  matchImageReferences:
+  - glob: "ghcr.io/acme/*"
+  validationConfigurations:
+    mutateDigest: true                  # rewrite tag -&gt; digest in the admitted pod
+    verifyDigest: true
+  attestors:
+  - name: release
+    cosign:
+      keyless:
+        identities:
+        - issuer: https://token.actions.githubusercontent.com
+          subjectRegExp: '^https://github.com/acme/.+/\\.github/workflows/release\\.yml@refs/tags/v.*$'
+      ctlog: { url: https://rekor.sigstore.dev }
+  attestations:
+  - name: provenance
+    intoto: { type: https://slsa.dev/provenance/v1 }
+  validations:
+  - message: "Image must be signed by our release workflow."
+    expression: >-
+      images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(e, e &gt; 0)
+  - message: "Image must have signed SLSA provenance."
+    expression: >-
+      images.containers.map(image,
+        verifyAttestationSignatures(image, attestations.provenance, [attestors.release])).all(e, e &gt; 0)
+  - message: "Image must be built from a repository of ours."
+    expression: >-
+      images.containers.map(image, extractPayload(image, attestations.provenance)
+        .predicate.buildDefinition.externalParameters.workflow.repository
+        .startsWith('https://github.com/acme/')).all(e, e)</pre>`;
 
 const SC_PIN = `<pre># Dockerfile: base image pinned by digest (tag kept as a comment for humans/Renovate)
 FROM golang:1.25@sha256:2c8b...a91f AS build
@@ -995,11 +1053,17 @@ INFRA.lessons.push({
   order: 13,
   icon: "⛓️",
   level: 3,
-  minutes: 18,
+  minutes: 24,
   title: { en: "Software Supply Chain: SBOM, Signing, SLSA & Admission", he: "Software Supply Chain: SBOM, חתימות, SLSA ו-Admission" },
   tldr: {
-    en: "Know what's in it (SBOM), know it's not vulnerable (scan + VEX), know who built it and how (signed SLSA provenance), and refuse to run anything that can't prove all three (admission verifyImages on digests). Pin every dependency by digest or hash — tags are mutable promises.",
-    he: "יודעים מה יש בפנים (SBOM), יודעים שזה לא פגיע (סריקה + VEX), יודעים מי בנה ואיך (SLSA provenance חתום), ומסרבים להריץ כל דבר שלא מוכיח את שלושתם (admission verifyImages על digests). מצמידים כל תלות לפי digest או hash – tags הם הבטחות שאפשר לשנות."
+    en: "Know what's in it (SBOM), know it's not vulnerable (scan + VEX), know who built it and how (signed SLSA provenance), and refuse to run anything that can't prove all three (image verification at admission, on digests). Pin every dependency by digest or hash — tags are mutable promises.",
+    he: "יודעים מה יש בפנים (SBOM), יודעים שזה לא פגיע (סריקה + VEX), יודעים מי בנה ואיך (SLSA provenance חתום), ומסרבים להריץ כל דבר שלא מוכיח את שלושתם (אימות images ב-admission, לפי digests). מצמידים כל תלות לפי digest או hash – tags הם הבטחות שאפשר לשנות."
+  },
+  intro: {
+    en: `<p>Nobody attacked your servers. Your code was reviewed, the tests passed and the deploy was green. But one step in the pipeline uses a popular GitHub Action, written as <code>@v45</code>. Last night somebody took over that action and moved the tag to a different commit. This morning your CI ran it, and printed its own secrets to the build log.</p>
+<p>You didn't change a line. You only trusted a name that somebody else can move. In this lesson we'll walk the whole road from source to the running pod and ask one question at each step: how do I know this is what I think it is? By the end, the cluster itself will refuse an image that can't answer.</p>`,
+    he: `<p>אף אחד לא תקף את השרתים שלך. הקוד עבר review, הטסטים עברו וה-deploy היה ירוק. אבל צעד אחד ב-pipeline משתמש ב-GitHub Action פופולרי, שכתוב אצלך בתור <code>@v45</code>. אתמול בלילה מישהו השתלט על ה-action והזיז את ה-tag ל-commit אחר. הבוקר ה-CI שלך הריץ אותו, והדפיס את הסודות של עצמו ללוג של ה-build.</p>
+<p>לא שינית שורה. רק סמכת על שם שמישהו אחר יכול להזיז. בשיעור הזה נלך לאורך כל הדרך, מה-source ועד ל-pod שרץ, ובכל צעד נשאל שאלה אחת: איך אני יודע שזה מה שאני חושב שזה? בסוף, ה-cluster עצמו יסרב ל-image שלא יודע לענות.</p>`
   },
   analogy: {
     en: "Food safety. The ingredients label is the SBOM. The health inspection is the vulnerability scan. The sealed packaging with a tamper-evident sticker from a certified factory is the signature plus provenance. And the supermarket that refuses any delivery without the seal and certificate is your admission controller. A label alone doesn't stop someone from swapping the contents in the truck.",
@@ -1009,115 +1073,167 @@ INFRA.lessons.push({
     {
       h: { en: "The threat model: every arrow is an attack surface", he: "ה-threat model: כל חץ הוא משטח תקיפה" },
       body: {
-        en: `<p>Supply chain attacks hit the steps between a developer's intent and what runs in prod: compromised dependencies (event-stream, the xz-utils backdoor in 2024, malicious npm/PyPI typosquats), compromised build systems (SolarWinds, Codecov's bash uploader), hijacked CI actions (tj-actions/changed-files in 2025 had its tags repointed to a commit that dumped CI secrets), and registry tampering (a tag repointed to a malicious image).</p>
+        en: `<p>The story above really happened, to <code>tj-actions/changed-files</code> in 2025. It's one of a family. Supply chain attacks hit the steps between what the developer meant and what runs in production:</p>
+<ul>
+<li><strong>Compromised dependencies:</strong> event-stream, the backdoor in xz-utils in 2024, malicious typosquats on npm and PyPI.</li>
+<li><strong>Compromised build systems:</strong> SolarWinds, and the bash uploader of Codecov.</li>
+<li><strong>Hijacked CI actions:</strong> tags moved to a commit that dumped the CI secrets.</li>
+<li><strong>Registry tampering:</strong> an image tag that was moved to a malicious image.</li>
+</ul>
+<p>Put them on a map and each one lands on an arrow. In this drawing the top line is the road, and under each station are the controls that protect it:</p>
 ${SC_FLOW}
-<p>The controls map to the arrows: SBOM + scanning for <em>what's inside</em>, signing for <em>integrity + who</em>, provenance for <em>how and from which source</em>, admission for <em>enforcement</em>, pinning for <em>immutability</em>. Each alone is weak — a signed image built from a poisoned dependency is still poisoned.</p>`,
-        he: `<p>מתקפות supply chain פוגעות בצעדים שבין הכוונה של המפתח למה שרץ בפרודקשן: תלויות שנפרצו (event-stream, ה-backdoor ב-xz-utils ב-2024, typosquats זדוניים ב-npm/PyPI), מערכות build שנפרצו (SolarWinds, ה-bash uploader של Codecov), CI actions שנחטפו (ב-tj-actions/changed-files ב-2025 ה-tags הוזזו ל-commit שהדפיס את סודות ה-CI), ושינוי ב-registry (tag שהוזז ל-image זדוני).</p>
+<p>Each control answers a different question. SBOM and scanning tell you <em>what's inside</em>. Signing tells you it's <em>intact, and who made it</em>. Provenance tells you <em>how it was built and from which source</em>. Admission is the <em>enforcement</em>, and pinning gives you <em>immutability</em>.</p>
+<p>You need them together, because each one alone is weak. An image that was built from a poisoned dependency and then signed is still poisoned, just with a nice signature. So let's go one by one, and start with the simplest question: what is actually in this image?</p>`,
+        he: `<p>הסיפור למעלה באמת קרה, ל-<code>tj-actions/changed-files</code> ב-2025. הוא אחד ממשפחה. מתקפות supply chain פוגעות בצעדים שבין מה שהמפתח התכוון למה שרץ בפרודקשן:</p>
+<ul>
+<li><strong>תלויות שנפרצו:</strong> event-stream, ה-backdoor ב-xz-utils ב-2024, וגם typosquats זדוניים ב-npm וב-PyPI.</li>
+<li><strong>מערכות build שנפרצו:</strong> SolarWinds, וה-bash uploader של Codecov.</li>
+<li><strong>CI actions שנחטפו:</strong> tags שהוזזו ל-commit שהדפיס את סודות ה-CI.</li>
+<li><strong>שינוי ב-registry:</strong> tag של image שהוזז ל-image זדוני.</li>
+</ul>
+<p>שים אותן על מפה, וכל אחת נופלת על חץ. בציור הזה השורה העליונה היא הדרך, ומתחת לכל תחנה נמצאות הבקרות ששומרות עליה:</p>
 ${SC_FLOW}
-<p>הבקרות ממופות לחצים: SBOM + סריקה בשביל <em>מה יש בפנים</em>, חתימה בשביל <em>שלמות + מי</em>, provenance בשביל <em>איך ומאיזה source</em>, admission בשביל <em>אכיפה</em>, ו-pinning בשביל <em>immutability</em>. כל אחד לבד חלש – image חתום שנבנה מתלות מורעלת עדיין מורעל.</p>`
+<p>כל בקרה עונה על שאלה אחרת. SBOM וסריקה אומרים <em>מה יש בפנים</em>. חתימה אומרת שזה <em>שלם, ומי עשה את זה</em>. provenance אומר <em>איך זה נבנה ומאיזה source</em>. admission הוא ה<em>אכיפה</em>, ו-pinning נותן <em>immutability</em>.</p>
+<p>צריך את כולן ביחד, כי כל אחת לבד חלשה. image שנבנה מתלות מורעלת ואז נחתם הוא עדיין מורעל, רק עם חתימה יפה. אז נעבור אחת אחת, ונתחיל בשאלה הכי פשוטה: מה בעצם נמצא ב-image הזה?</p>`
       }
     },
     {
       h: { en: "SBOMs and vulnerability scanning without drowning", he: "SBOMs וסריקת פגיעויות בלי לטבוע" },
       body: {
-        en: `<p>An <strong>SBOM</strong> (SPDX or CycloneDX) lists every component with a package URL (<code>pkg:deb/debian/libssl3@3.0.14-1</code>). Its real value shows on day zero of the next Log4Shell: "which running images contain log4j-core 2.14?" becomes a query over stored SBOMs instead of a week of grepping.</p>
+        en: `<p>Remember the day of Log4Shell? Everybody asked the same thing, "do we have it?", and many companies needed a week of grepping to answer. An <strong>SBOM</strong> (in SPDX or CycloneDX format) is a list of every component in the image, each with a package URL such as <code>pkg:deb/debian/libssl3@3.0.14-1</code>. If you store one per image, "which running images contain log4j-core 2.14?" becomes a query.</p>
+<p>The same list can go into a vulnerability scanner. Follow the sample from top to bottom: create the list, scan, and then record a decision about a CVE that isn't relevant.</p>
 ${SC_SBOM}
-<p>Scanning policy that teams can live with:</p>
+<p>Turning on a scanner is easy. The hard part is that on the first day it finds hundreds of CVEs, and in the second week somebody turns it off. This policy is one that teams can live with:</p>
 <ul>
-<li>Block in CI only on <strong>fixable</strong> HIGH/CRITICAL in <em>new</em> images; report the rest. Blocking on unfixable CVEs teaches people to disable the scanner.</li>
-<li><strong>Rescan continuously</strong> what is running — a clean image today has CVEs next month. Trivy Operator or your registry's scanner (ECR enhanced scanning, Artifact Registry, ACR with Defender) do this.</li>
-<li>Shrink the surface: distroless/chiseled/Wolfi-style minimal base images routinely cut CVE counts from hundreds to near zero; the cheapest vulnerability to triage is the package you don't ship.</li>
-<li>Use <strong>VEX</strong> to record triage decisions ("not_affected: vulnerable_code_not_in_execute_path") so the same CVE isn't re-litigated in every repo.</li>
-<li>SLA by severity: e.g. CRITICAL fixable within 7 days, HIGH within 30, tracked as a metric.</li>
-</ul>`,
-        he: `<p><strong>SBOM</strong> (בפורמט SPDX או CycloneDX) מפרט כל רכיב עם package URL (<code>pkg:deb/debian/libssl3@3.0.14-1</code>). הערך האמיתי שלו מתגלה ביום אפס של ה-Log4Shell הבא: "אילו images שרצים מכילים log4j-core 2.14?" הופך לשאילתה על SBOMs שמורים במקום שבוע של grep.</p>
+<li><strong>Block only what can be fixed.</strong> In CI, fail on <strong>fixable</strong> HIGH/CRITICAL in <em>new</em> images, and report the rest. Blocking on CVEs without a fix teaches people to disable the scanner.</li>
+<li><strong>Rescan what is running.</strong> An image that's clean today has CVEs next month. Trivy Operator does this, or the scanner of your registry (ECR enhanced scanning, Artifact Registry, ACR with Defender).</li>
+<li><strong>Ship less.</strong> Minimal base images in the style of distroless, chiseled or Wolfi routinely take the CVE count from hundreds to almost zero. The cheapest vulnerability to handle is in the package you didn't ship.</li>
+<li><strong>Write decisions down with VEX</strong> ("not_affected: vulnerable_code_not_in_execute_path"), so the same CVE isn't discussed again in every repo.</li>
+<li><strong>Set an SLA by severity</strong>, for example fixable CRITICAL within 7 days and HIGH within 30, and track it as a metric.</li>
+</ul>
+<p>Now you know what's in the image you scanned. But is it the image that will run? Somebody could replace it on the way.</p>`,
+        he: `<p>זוכר את היום של Log4Shell? כולם שאלו אותו דבר, "יש לנו את זה?", והרבה חברות היו צריכות שבוע של grep כדי לענות. <strong>SBOM</strong> (בפורמט SPDX או CycloneDX) הוא רשימה של כל הרכיבים ב-image, כל אחד עם package URL כמו <code>pkg:deb/debian/libssl3@3.0.14-1</code>. אם שומרים אחד לכל image, השאלה "אילו images שרצים מכילים log4j-core 2.14?" הופכת לשאילתה.</p>
+<p>את אותה רשימה אפשר לתת לסורק פגיעויות. עקוב אחרי הדוגמה מלמעלה למטה: יוצרים את הרשימה, סורקים, ואז מתעדים החלטה על CVE שלא רלוונטי.</p>
 ${SC_SBOM}
-<p>מדיניות סריקה שצוותים יכולים לחיות איתה:</p>
+<p>להפעיל סורק זה קל. החלק הקשה הוא שביום הראשון הוא מוצא מאות CVEs, ובשבוע השני מישהו מכבה אותו. זאת מדיניות שצוותים יכולים לחיות איתה:</p>
 <ul>
-<li>חוסמים ב-CI רק על HIGH/CRITICAL <strong>שיש להם תיקון</strong> ב-images <em>חדשים</em>; את השאר מדווחים. חסימה על CVEs בלי תיקון מלמדת אנשים לכבות את הסורק.</li>
-<li><strong>סורקים מחדש באופן רציף</strong> את מה שרץ – image נקי היום יקבל CVEs בחודש הבא. Trivy Operator או הסורק של ה-registry (ECR enhanced scanning, Artifact Registry, ACR עם Defender) עושים את זה.</li>
-<li>מקטינים את המשטח: base images מינימליים בסגנון distroless/chiseled/Wolfi מורידים באופן שגרתי את מספר ה-CVEs ממאות לכמעט אפס; הפגיעות הכי זולה לטפל בה היא החבילה שלא שולחים.</li>
-<li>משתמשים ב-<strong>VEX</strong> כדי לתעד החלטות triage ("not_affected: vulnerable_code_not_in_execute_path"), כדי שאותו CVE לא יידון מחדש בכל repo.</li>
-<li>SLA לפי חומרה: למשל CRITICAL עם תיקון תוך 7 ימים, HIGH תוך 30, ונמדד כמדד.</li>
-</ul>`
+<li><strong>חסום רק מה שאפשר לתקן.</strong> ב-CI, היכשל על HIGH/CRITICAL <strong>שיש להם תיקון</strong> ב-images <em>חדשים</em>, ודווח על השאר. חסימה על CVEs בלי תיקון מלמדת אנשים לכבות את הסורק.</li>
+<li><strong>סרוק שוב את מה שרץ.</strong> image שנקי היום יקבל CVEs בחודש הבא. Trivy Operator עושה את זה, או הסורק של ה-registry שלך (ECR enhanced scanning, Artifact Registry, ACR עם Defender).</li>
+<li><strong>שלח פחות.</strong> base images מינימליים בסגנון distroless, chiseled או Wolfi מורידים באופן שגרתי את מספר ה-CVEs ממאות לכמעט אפס. הפגיעות הכי זולה לטיפול היא בחבילה שלא שלחת.</li>
+<li><strong>תעד החלטות עם VEX</strong> (<code>not_affected: vulnerable_code_not_in_execute_path</code>), כדי שלא ידונו שוב באותו CVE בכל repo.</li>
+<li><strong>קבע SLA לפי חומרה</strong>, למשל CRITICAL עם תיקון תוך 7 ימים ו-HIGH תוך 30, ועקוב אחריו כמדד.</li>
+</ul>
+<p>עכשיו אתה יודע מה יש ב-image שסרקת. אבל האם זה ה-image שירוץ? מישהו יכול להחליף אותו בדרך.</p>`
       }
     },
     {
       h: { en: "Signing with Sigstore (keyless) and SLSA provenance", he: "חתימה עם Sigstore (keyless) ו-SLSA provenance" },
       body: {
-        en: `<p><strong>Keyless signing</strong> removes the hardest part of signing — protecting a private key. cosign generates an ephemeral key pair, proves the CI job's OIDC identity to <strong>Fulcio</strong>, which issues a ~10-minute certificate binding the key to that identity (e.g. the workflow file and ref), signs the image digest, and records everything in the <strong>Rekor</strong> transparency log. The private key is thrown away; verification relies on the certificate identity + the log.</p>
+        en: `<p>A signature solves that, and for years most teams didn't sign, because of the key. Where do you keep it, who can use it, and what do you do when it leaks? <strong>Keyless signing</strong> with Sigstore removes the question. It goes like this:</p>
+<ol>
+<li>cosign creates a key pair for this one signature.</li>
+<li>It proves the OIDC identity of the CI job to <strong>Fulcio</strong>, which issues a certificate for about 10 minutes. The certificate ties the key to the identity, for example the workflow file and the ref.</li>
+<li>cosign signs the digest of the image and records everything in <strong>Rekor</strong>, a public transparency log.</li>
+<li>The private key is thrown away. Later, verification relies on the identity in the certificate and on the log.</li>
+</ol>
+<p>In the workflow it's a few lines after the build. Pay attention to the last part, the verification, and to how much it asks for:</p>
 ${SC_SIGN}
-<p><strong>SLSA</strong> (Supply-chain Levels for Software Artifacts) v1.x defines a Build track:</p>
+<p>It doesn't ask only "is it signed?". It asks "was it signed by the file <code>release.yml</code> in our repo, on a version tag?". That's the whole point.</p>
+<blockquote>⚠️ Production tip: "verify that it's signed" means nothing with keyless, because anyone with a GitHub account can sign anything. Always verify the <em>identity</em> (the exact workflow path and the ref pattern) and the <em>issuer</em>.</blockquote>
+<p>The sample also created <strong>provenance</strong>: a signed statement of how the image was built and from which source. How much can you trust that statement? <strong>SLSA</strong> (Supply-chain Levels for Software Artifacts) v1.x answers with the levels of its Build track:</p>
 <table>
 <tr><th>Level</th><th>Requirement</th><th>Stops</th></tr>
 <tr><td>Build L1</td><td>Provenance exists (how it was built)</td><td>Mistakes, unknown origin</td></tr>
 <tr><td>Build L2</td><td>Hosted build platform generates and signs provenance</td><td>Tampering after the build</td></tr>
 <tr><td>Build L3</td><td>Hardened platform: isolated, ephemeral builds; signing keys unreachable from user build steps</td><td>Tampering during the build, forged provenance</td></tr>
 </table>
-<p>GitHub artifact attestations on GitHub-hosted runners or the SLSA GitHub generator (reusable workflows) get you to L2-L3 quickly. Later SLSA versions add a Source track (branch protection, review requirements) — check the current spec for the exact level names.</p>
-<blockquote>⚠️ Production tip: "verify that it's signed" is meaningless with keyless — anyone with a GitHub account can sign anything. Always verify the <em>identity</em> (exact workflow path, ref pattern) and the <em>issuer</em>.</blockquote>`,
-        he: `<p><strong>Keyless signing</strong> מוריד את החלק הכי קשה בחתימה – הגנה על private key. cosign מייצר זוג מפתחות זמני, מוכיח ל-<strong>Fulcio</strong> את זהות ה-OIDC של ה-job ב-CI, ו-Fulcio מנפיק תעודה לכ-10 דקות שקושרת את המפתח לזהות הזאת (למשל קובץ ה-workflow וה-ref), חותם על ה-digest של ה-image, ורושם הכל ב-transparency log של <strong>Rekor</strong>. ה-private key נזרק; האימות נשען על זהות התעודה + ה-log.</p>
+<p>Each level stops an attacker who is a bit closer to your build. With GitHub artifact attestations on GitHub-hosted runners, or with the SLSA GitHub generator (reusable workflows), you get to L2-L3 quickly. Later versions of SLSA add a Source track (branch protection, review requirements), so check the current spec for the exact names of the levels.</p>
+<p>We now have images with a signature, an SBOM and provenance. And the cluster still runs anything you give it.</p>`,
+        he: `<p>חתימה פותרת את זה, ובמשך שנים רוב הצוותים לא חתמו, בגלל המפתח. איפה שומרים אותו, מי יכול להשתמש בו, ומה עושים כשהוא דולף? <strong>Keyless signing</strong> עם Sigstore מסלק את השאלה. זה הולך ככה:</p>
+<ol>
+<li>הכלי cosign יוצר זוג מפתחות לחתימה האחת הזאת.</li>
+<li>הוא מוכיח את זהות ה-OIDC של ה-job ל-<strong>Fulcio</strong>, שמנפיק תעודה ל-10 דקות בערך. התעודה קושרת את המפתח לזהות, למשל לקובץ ה-workflow ול-ref.</li>
+<li>הוא חותם על ה-digest של ה-image ורושם הכול ב-<strong>Rekor</strong>, שהוא transparency log ציבורי.</li>
+<li>ה-private key נזרק. אחר כך האימות נשען על הזהות שבתעודה ועל ה-log.</li>
+</ol>
+<p>ב-workflow אלה כמה שורות אחרי ה-build. שים לב לחלק האחרון, האימות, ולכמה הוא דורש:</p>
 ${SC_SIGN}
-<p><strong>SLSA</strong> (Supply-chain Levels for Software Artifacts) בגרסה v1.x מגדיר Build track:</p>
+<p>הוא לא שואל רק "זה חתום?". הוא שואל "זה נחתם על ידי הקובץ <code>release.yml</code> ב-repo שלנו, על tag של גרסה?". זה כל העניין.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "לוודא שזה חתום" לא אומר כלום ב-keyless, כי כל מי שיש לו חשבון GitHub יכול לחתום על כל דבר. אמת תמיד את ה-<em>identity</em> (נתיב ה-workflow המדויק ותבנית ה-ref) ואת ה-<em>issuer</em>.</blockquote>
+<p>הדוגמה יצרה גם <strong>provenance</strong>: הצהרה חתומה על איך ה-image נבנה ומאיזה source. כמה אפשר לסמוך על ההצהרה הזאת? <strong>SLSA</strong> (Supply-chain Levels for Software Artifacts) בגרסה v1.x עונה עם הרמות של ה-Build track:</p>
 <table>
 <tr><th>רמה</th><th>דרישה</th><th>מה זה עוצר</th></tr>
 <tr><td>Build L1</td><td>קיים provenance (איך זה נבנה)</td><td>טעויות, מקור לא ידוע</td></tr>
 <tr><td>Build L2</td><td>פלטפורמת build מנוהלת מייצרת וחותמת על ה-provenance</td><td>שינוי אחרי ה-build</td></tr>
 <tr><td>Build L3</td><td>פלטפורמה מוקשחת: builds מבודדים וזמניים; מפתחות החתימה לא נגישים מצעדי ה-build של המשתמש</td><td>שינוי בזמן ה-build, provenance מזויף</td></tr>
 </table>
-<p>GitHub artifact attestations על runners מנוהלים של GitHub או ה-SLSA GitHub generator (reusable workflows) מביאים ל-L2-L3 מהר. גרסאות SLSA מאוחרות יותר מוסיפות Source track (branch protection, דרישות review) – בדוק את ה-spec העדכני לשמות הרמות המדויקים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "לוודא שזה חתום" חסר משמעות ב-keyless – כל מי שיש לו חשבון GitHub יכול לחתום על כל דבר. תמיד מאמתים את ה-<em>identity</em> (נתיב ה-workflow המדויק, תבנית ה-ref) ואת ה-<em>issuer</em>.</blockquote>`
+<p>כל רמה עוצרת תוקף שקרוב קצת יותר ל-build שלך. עם GitHub artifact attestations על runners מנוהלים של GitHub, או עם ה-SLSA GitHub generator (reusable workflows), מגיעים מהר ל-L2 או ל-L3. גרסאות מאוחרות יותר של SLSA מוסיפות Source track (branch protection, דרישות review), אז בדוק ב-spec העדכני את השמות המדויקים של הרמות.</p>
+<p>עכשיו יש לנו images עם חתימה, SBOM ו-provenance. וה-cluster עדיין מריץ כל דבר שנותנים לו.</p>`
       }
     },
     {
       h: { en: "Enforcement at admission and pinning by digest", he: "אכיפה ב-admission ו-pinning לפי digest" },
       body: {
-        en: `<p>Signatures nobody checks are decoration. Enforce at the cluster edge with Kyverno <code>verifyImages</code>, the Sigstore policy-controller, or OPA Gatekeeper with an external data provider (e.g. Ratify). Kyverno can also rewrite tags to the verified digest, so what runs is exactly what was verified:</p>
+        en: `<p>Signatures that nobody checks are decoration. The check belongs at the entrance to the cluster, at admission. You can do it with Kyverno's <code>ImageValidatingPolicy</code>, with the policy-controller of Sigstore, or with OPA Gatekeeper and an external data provider such as Ratify.</p>
+<p>This Kyverno policy has three checks at the end. Read those first, and then go up to see who the attestor <code>release</code> is:</p>
 ${SC_KYVERNO}
-<p>Roll out like any admission policy: Audit mode, a dashboard of violations by namespace, fix pipelines, then Enforce namespace by namespace. Set <code>webhookTimeoutSeconds</code> sensibly — signature verification calls registries and Rekor, and a slow webhook delays every pod creation. Have a documented break-glass (a labelled namespace excluded, audited) for incidents.</p>
-<p><strong>Pin everything by immutable reference</strong> — tags, branches and "latest" can be repointed:</p>
+<p>An image from our registry gets in only if our release workflow signed it, the provenance is signed too, and the provenance says that it was built from one of our repositories. <code>mutateDigest</code> adds one more thing: it replaces the tag with the digest that was just verified. So what runs is exactly what was checked, even if somebody moves the tag a second later.</p>
+<blockquote>⚠️ If you know the older form, a <code>ClusterPolicy</code> with <code>verifyImages</code> rules: Kyverno 1.20 removed it, and such policies no longer run. Migrate them to <code>ImageValidatingPolicy</code> before you upgrade.</blockquote>
+<p>Roll it out like any admission policy. Start with <code>Audit</code>, build a dashboard of violations by namespace, fix the pipelines, and then move to <code>Deny</code>, one namespace after another. Choose <code>timeoutSeconds</code> with care: verification calls registries and Rekor, and a slow webhook delays the creation of every pod. And keep a documented break-glass for incidents, such as a labelled namespace that is excluded and audited.</p>
+<p>That protects your images. The Action from the opening story isn't an image, though. The answer there is to <strong>pin everything to a reference that can't move</strong>. Tags, branches and "latest" can all be repointed. Here are the three places to do it:</p>
 ${SC_PIN}
-<p>Pinning without updating freezes vulnerabilities in place, so pair it with Renovate/Dependabot, which bump the digest and SHA in PRs with changelogs — and let your CI (scan + tests) gate the merge.</p>`,
-        he: `<p>חתימות שאף אחד לא בודק הן קישוט. אוכפים בכניסה ל-cluster עם <code>verifyImages</code> של Kyverno, ה-policy-controller של Sigstore, או OPA Gatekeeper עם external data provider (למשל Ratify). Kyverno יכול גם לשכתב tags ל-digest המאומת, כך שמה שרץ הוא בדיוק מה שאומת:</p>
+<p>With a full commit SHA, the attacker who moved the tag changes nothing for you. But pinning without updating also freezes the vulnerabilities in place. So add Renovate or Dependabot, which bump the digest and the SHA in a PR with a changelog, and let your CI (scan and tests) guard the merge.</p>
+<p>One door is still open: the packages your code installs during the build.</p>`,
+        he: `<p>חתימות שאף אחד לא בודק הן קישוט. המקום של הבדיקה הוא בכניסה ל-cluster, ב-admission. אפשר לעשות אותה עם <code>ImageValidatingPolicy</code> של Kyverno, עם ה-policy-controller של Sigstore, או עם OPA Gatekeeper ו-external data provider כמו Ratify.</p>
+<p>ב-policy הזה של Kyverno יש שלוש בדיקות בסוף. קרא קודם אותן, ואז עלה למעלה כדי לראות מי זה ה-attestor בשם <code>release</code>:</p>
 ${SC_KYVERNO}
-<p>מגלגלים כמו כל admission policy: מצב Audit, dashboard של הפרות לפי namespace, מתקנים pipelines, ואז Enforce namespace אחרי namespace. מגדירים <code>webhookTimeoutSeconds</code> בהיגיון – אימות חתימה פונה ל-registries ול-Rekor, ו-webhook איטי מעכב כל יצירת pod. מחזיקים break-glass מתועד (namespace עם label שמוחרג, עם audit) לזמן תקלה.</p>
-<p><strong>מצמידים הכל לפי reference שלא משתנה</strong> – tags, branches ו-"latest" אפשר להזיז:</p>
+<p>image מה-registry שלנו נכנס רק אם ה-release workflow שלנו חתם עליו, אם גם ה-provenance חתום, ואם ה-provenance אומר שהוא נבנה מ-repository שלנו. השדה <code>mutateDigest</code> מוסיף עוד דבר: הוא מחליף את ה-tag ב-digest שאומת הרגע. ככה מה שרץ הוא בדיוק מה שנבדק, גם אם מישהו מזיז את ה-tag שנייה אחר כך.</p>
+<blockquote>⚠️ אם אתה מכיר את הצורה הישנה, <code>ClusterPolicy</code> עם חוקי <code>verifyImages</code>: היא הוסרה ב-Kyverno 1.20, ו-policies כאלה כבר לא רצים. העבר אותם ל-<code>ImageValidatingPolicy</code> לפני השדרוג.</blockquote>
+<p>הכנס את זה לשימוש כמו כל admission policy. התחל ב-<code>Audit</code>, בנה dashboard של הפרות לפי namespace, תקן את ה-pipelines, ואז עבור ל-<code>Deny</code>, namespace אחרי namespace. בחר את <code>timeoutSeconds</code> בזהירות: האימות פונה ל-registries ול-Rekor, ו-webhook איטי מעכב את היצירה של כל pod. ושמור break-glass מתועד לזמן תקלה, למשל namespace עם label שמוחרג ועובר audit.</p>
+<p>זה מגן על ה-images שלך. אבל ה-Action מהסיפור בפתיחה הוא לא image. שם התשובה היא <strong>להצמיד הכול ל-reference שלא יכול לזוז</strong>. את כל אלה אפשר להזיז: tags, וגם branches, וגם "latest". הנה שלושת המקומות שבהם עושים את זה:</p>
 ${SC_PIN}
-<p>Pinning בלי עדכונים מקפיא פגיעויות במקום, אז מצמידים לזה Renovate/Dependabot, שמעלים את ה-digest וה-SHA ב-PRs עם changelogs – ונותנים ל-CI (סריקה + טסטים) לשמור על ה-merge.</p>`
+<p>עם commit SHA מלא, התוקף שהזיז את ה-tag לא משנה אצלך כלום. אבל pinning בלי עדכונים מקפיא במקום גם את הפגיעויות. לכן הוסף Renovate או Dependabot, שמעלים את ה-digest ואת ה-SHA ב-PR עם changelog, ותן ל-CI שלך (סריקה וטסטים) לשמור על ה-merge.</p>
+<p>דלת אחת עדיין פתוחה: ה-packages שהקוד שלך מתקין בזמן ה-build.</p>`
       }
     },
     {
       h: { en: "Dependency confusion, in-toto, Scorecard and SSDF", he: "Dependency confusion, in-toto, Scorecard ו-SSDF" },
       body: {
-        en: `<p><strong>Dependency confusion.</strong> Your code imports an internal package, say <code>acme-billing</code>. An attacker publishes <code>acme-billing</code> with a higher version to the public registry (npm, PyPI). If the build resolver checks both registries and picks the highest version, it installs the attacker's package and runs its install script inside your CI. In 2021 a researcher got code running inside dozens of large companies this way. Defenses:</p>
+        en: `<p>Your code imports an internal package, let's say <code>acme-billing</code>. An attacker finds the name and publishes <code>acme-billing</code> to the public registry (npm, PyPI), with a higher version. If your build looks in both registries and takes the highest version, it installs the attacker's package and runs its install script inside your CI. This is <strong>dependency confusion</strong>. In 2021 a researcher got code running inside dozens of large companies this way. The defenses are mostly about where names are looked up:</p>
 <ul>
-<li>Use a <strong>scope or namespace you own</strong> (<code>@acme/billing</code> on npm) and map that scope to your private registry only.</li>
-<li>Route all installs through <strong>one proxy registry</strong> (Artifactory, Nexus, CodeArtifact) that never falls back to the public registry for internal names.</li>
-<li>Pip: never use <code>--extra-index-url</code> for private packages (it merges indexes); use <code>--index-url</code> to the proxy, and <code>--require-hashes</code> with a lock file.</li>
-<li>Commit lock files and install with <code>npm ci</code>, so CI never resolves versions on its own.</li>
+<li>Use a <strong>scope or namespace that you own</strong> (<code>@acme/billing</code> on npm), and map it to your private registry only.</li>
+<li>Send all installs through <strong>one proxy registry</strong> (Artifactory, Nexus, CodeArtifact) that never falls back to the public registry for internal names.</li>
+<li>In pip, never use <code>--extra-index-url</code> for private packages, because it merges the indexes. Use <code>--index-url</code> with the proxy, and <code>--require-hashes</code> with a lock file.</li>
+<li>Commit the lock files and install with <code>npm ci</code>, so the CI never chooses versions by itself.</li>
 </ul>
-<p><strong>in-toto</strong> is the framework underneath SLSA provenance. It defines a signed <em>layout</em> (which steps must happen, by whom) and signed <em>links</em> (what each step actually consumed and produced), so a verifier can prove the artifact came out of exactly that chain. Today you mostly meet it as the attestation format: the JSON that <code>cosign attest</code> stores is an in-toto statement with a predicate (SLSA provenance, an SBOM, a scan result).</p>
-<p><strong>OpenSSF Scorecard</strong> grades an open-source repo on about 18 automated checks: branch protection, code review, pinned dependencies, dangerous workflow patterns, signed releases, maintained or not. Run it on dependencies you're about to adopt and on your own repos (<code>scorecard --repo=github.com/org/repo</code>), and gate new dependencies on a minimum score.</p>
-<p><strong>NIST SSDF (SP 800-218)</strong> is the checklist regulators and big customers refer to: prepare the organization, protect the software, produce well-secured software, respond to vulnerabilities. US federal suppliers attest to it, and the EU Cyber Resilience Act asks for similar practices plus SBOMs. Map your controls (SBOM, signing, scanning, review) to its practice IDs once, and that mapping answers most customer security questionnaires.</p>`,
-        he: `<p><strong>Dependency confusion.</strong> הקוד שלך מייבא package פנימי, נגיד <code>acme-billing</code>. תוקף מפרסם package באותו שם עם גרסה גבוהה יותר ב-registry הציבורי (npm, PyPI). אם ה-resolver ב-build בודק את שני ה-registries ובוחר את הגרסה הגבוהה, הוא מתקין את ה-package של התוקף ומריץ את ה-install script שלו בתוך ה-CI שלך. ב-2021 חוקר הצליח להריץ קוד ככה בתוך עשרות חברות גדולות. ההגנות:</p>
+<p>Three more names will come up when you work on this, so here is what each one gives you.</p>
+<p><strong>in-toto</strong> is the framework under SLSA provenance. It defines a signed <em>layout</em> (which steps must happen, and by whom) and signed <em>links</em> (what each step really consumed and produced), so a verifier can prove that the artifact came out of exactly that chain. Today you mostly meet it as a format: the JSON that <code>cosign attest</code> stores is an in-toto statement with a predicate, which can be SLSA provenance, an SBOM or a scan result.</p>
+<p><strong>OpenSSF Scorecard</strong> helps before you adopt a dependency. It grades an open-source repo on about 18 automated checks: branch protection, code review, pinned dependencies, dangerous workflow patterns, signed releases, and whether anyone maintains it. Run it on candidates and on your own repos (<code>scorecard --repo=github.com/org/repo</code>), and set a minimum score for new dependencies.</p>
+<p><strong>NIST SSDF (SP 800-218)</strong> is the checklist that regulators and big customers refer to: prepare the organization, protect the software, produce well-secured software, respond to vulnerabilities. Suppliers of the US federal government attest to it, and the EU Cyber Resilience Act asks for similar practices plus SBOMs. Map your controls to its practice IDs once, and the mapping answers most security questionnaires from customers.</p>
+<p>Let's run last night's attack again. The tag of the Action moves, and your workflow doesn't notice, because it uses a SHA. Suppose that something bad got into another repo's build anyway. Its image isn't signed by a release workflow of yours, so the cluster refuses it. And if a bad package did get into a signed image, the SBOMs tell you in a minute where it runs.</p>
+<p>What to remember: names can move and digests can't, and a signature is worth something only when somebody checks who signed. The OIDC identity that made keyless signing possible is explained in <a href="#/lesson/staff-zero-trust-secrets">zero trust and secrets</a>. For more admission policies, see <a href="#/lesson/k8s-security-policy">Kubernetes security policy</a>.</p>`,
+        he: `<p>הקוד שלך מייבא package פנימי, נגיד <code>acme-billing</code>. תוקף מגלה את השם ומפרסם package באותו שם ב-registry הציבורי (npm, PyPI), עם גרסה גבוהה יותר. אם ה-build שלך מחפש בשני ה-registries ולוקח את הגרסה הגבוהה, הוא מתקין את ה-package של התוקף ומריץ את ה-install script שלו בתוך ה-CI שלך. זה <strong>dependency confusion</strong>. ב-2021 חוקר הצליח להריץ קוד בתוך עשרות חברות גדולות בדרך הזאת. ההגנות עוסקות בעיקר בשאלה איפה מחפשים שמות:</p>
 <ul>
-<li>משתמשים ב-<strong>scope או namespace שבבעלותך</strong> (<code>@acme/billing</code> ב-npm) וממפים את ה-scope הזה רק ל-registry הפרטי.</li>
-<li>מעבירים כל התקנה דרך <strong>proxy registry אחד</strong> (Artifactory, Nexus, CodeArtifact) שלעולם לא נופל ל-registry הציבורי בשמות פנימיים.</li>
-<li>ב-pip: אף פעם לא משתמשים ב-<code>--extra-index-url</code> ל-packages פרטיים (הוא ממזג indexes). משתמשים ב-<code>--index-url</code> מול ה-proxy, וב-<code>--require-hashes</code> עם lock file.</li>
-<li>עושים commit ל-lock files ומתקינים עם <code>npm ci</code>, כדי שה-CI אף פעם לא יבחר גרסאות בעצמו.</li>
+<li>השתמש ב-<strong>scope או namespace שבבעלותך</strong> (<code>@acme/billing</code> ב-npm), ומפה אותו רק ל-registry הפרטי.</li>
+<li>העבר כל התקנה דרך <strong>proxy registry אחד</strong> (Artifactory, Nexus, CodeArtifact) שאף פעם לא פונה ל-registry הציבורי בשביל שמות פנימיים.</li>
+<li>ב-pip, אף פעם אל תשתמש ב-<code>--extra-index-url</code> בשביל packages פרטיים, כי הוא ממזג את ה-indexes. השתמש ב-<code>--index-url</code> עם ה-proxy, וב-<code>--require-hashes</code> עם lock file.</li>
+<li>עשה commit ל-lock files והתקן עם <code>npm ci</code>, כדי שה-CI אף פעם לא יבחר גרסאות בעצמו.</li>
 </ul>
-<p><strong>in-toto</strong> הוא ה-framework שמתחת ל-SLSA provenance. הוא מגדיר <em>layout</em> חתום (אילו צעדים חייבים לקרות ומי מבצע אותם) ו-<em>links</em> חתומים (מה כל צעד באמת קיבל והוציא), כך שמי שמאמת יכול להוכיח שה-artifact יצא בדיוק מהשרשרת הזו. היום פוגשים אותו בעיקר כפורמט ה-attestation: ה-JSON ש-<code>cosign attest</code> שומר הוא in-toto statement עם predicate (SLSA provenance, SBOM או תוצאת סריקה).</p>
-<p><strong>OpenSSF Scorecard</strong> נותן ציון ל-repo של קוד פתוח לפי כ-18 בדיקות אוטומטיות: branch protection, code review, dependencies מוצמדים, דפוסי workflow מסוכנים, releases חתומים, והאם הפרויקט מתוחזק. מריצים אותו על dependencies לפני שמאמצים אותם ועל ה-repos שלך (<code>scorecard --repo=github.com/org/repo</code>), וקובעים ציון מינימום ל-dependency חדש.</p>
-<p><strong>NIST SSDF (SP 800-218)</strong> היא רשימת התיוג שרגולטורים ולקוחות גדולים מפנים אליה: להכין את הארגון, להגן על התוכנה, לייצר תוכנה מאובטחת ולהגיב לפגיעויות. ספקים של ממשל ארה"ב מצהירים עליה, וה-Cyber Resilience Act של האיחוד האירופי דורש פרקטיקות דומות ועוד SBOM. ממפים פעם אחת את הבקרות שלך (SBOM, חתימות, סריקה, review) למזהי הפרקטיקות שלה, והמיפוי הזה עונה על רוב שאלוני האבטחה של לקוחות.</p>`
+<p>עוד שלושה שמות יעלו כשתעבוד על זה, אז הנה מה שכל אחד נותן לך.</p>
+<p><strong>in-toto</strong> הוא ה-framework שמתחת ל-SLSA provenance. הוא מגדיר <em>layout</em> חתום (אילו צעדים חייבים לקרות, ומי מבצע אותם) ו-<em>links</em> חתומים (מה כל צעד באמת קיבל והוציא), וככה מי שמאמת יכול להוכיח שה-artifact יצא בדיוק מהשרשרת הזאת. היום פוגשים אותו בעיקר כפורמט: ה-JSON ש-<code>cosign attest</code> שומר הוא in-toto statement עם predicate, שיכול להיות SLSA provenance, או SBOM, או תוצאת סריקה.</p>
+<p><strong>OpenSSF Scorecard</strong> עוזר לפני שמאמצים תלות. הוא נותן ציון ל-repo של קוד פתוח לפי כ-18 בדיקות אוטומטיות: branch protection, code review, וגם dependencies מוצמדים, דפוסי workflow מסוכנים, releases חתומים, והאם מישהו מתחזק אותו. הרץ אותו על מועמדים ועל ה-repos שלך (<code>scorecard --repo=github.com/org/repo</code>), וקבע ציון מינימום לתלות חדשה.</p>
+<p><strong><bdi dir="ltr">NIST SSDF (SP 800-218)</bdi></strong> היא רשימת התיוג שרגולטורים ולקוחות גדולים מפנים אליה: להכין את הארגון, להגן על התוכנה, לייצר תוכנה מאובטחת ולהגיב לפגיעויות. ספקים של ממשל ארה״ב מצהירים עליה, וה-Cyber Resilience Act של האיחוד האירופי דורש פרקטיקות דומות ועוד SBOM. מפה פעם אחת את הבקרות שלך למזהי הפרקטיקות שלה, והמיפוי יענה על רוב שאלוני האבטחה של לקוחות.</p>
+<p>בוא נריץ שוב את המתקפה של אתמול בלילה. ה-tag של ה-Action זז, וה-workflow שלך לא שם לב, כי הוא משתמש ב-SHA. נניח שמשהו רע בכל זאת נכנס ל-build של repo אחר. ה-image שלו לא חתום על ידי release workflow שלך, ולכן ה-cluster מסרב לו. ואם package רע כן נכנס ל-image חתום, ה-SBOMs יגידו לך תוך דקה איפה הוא רץ.</p>
+<p>מה לזכור: שמות יכולים לזוז ו-digests לא, וחתימה שווה משהו רק כשמישהו בודק מי חתם. את זהות ה-OIDC שמאפשרת keyless signing תמצא בשיעור על <a href="#/lesson/staff-zero-trust-secrets">zero trust וסודות</a>. לעוד policies של admission, קרא את השיעור על <a href="#/lesson/k8s-security-policy">אבטחה ו-policy ב-Kubernetes</a>.</p>`
       }
     }
   ],
-  diagram: "git (signed, reviewed) -> CI (ephemeral runner, OIDC) -> image@sha256 -> [cosign sign | SBOM attest | SLSA provenance] -> Rekor log\nkubectl apply -> Kyverno verifyImages (identity+issuer+provenance) -> mutate tag->digest -> admitted | denied",
+  diagram: "git (signed, reviewed) -> CI (ephemeral runner, OIDC) -> image@sha256 -> [cosign sign | SBOM attest | SLSA provenance] -> Rekor log\nkubectl apply -> Kyverno image policy (identity+issuer+provenance) -> mutate tag->digest -> admitted | denied",
   handsOn: [
     { cmd: "syft nginx:1.27 -o table | head -20 && trivy image --severity CRITICAL,HIGH --ignore-unfixed nginx:1.27", what: { en: "See what's inside a popular image and which fixable HIGH/CRITICAL CVEs it carries.", he: "רואים מה יש בתוך image פופולרי ואילו CVEs ב-HIGH/CRITICAL עם תיקון הוא נושא." } },
     { cmd: "cosign verify ghcr.io/sigstore/cosign/cosign:latest --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github.com/sigstore/cosign/' | jq '.[0].optional'", what: { en: "Verify a real keyless signature and inspect the identity claims inside the certificate.", he: "מאמתים חתימת keyless אמיתית ובוחנים את ה-claims של הזהות בתוך התעודה." } },
     { cmd: "crane digest nginx:1.27 && docker buildx imagetools inspect nginx:1.27", what: { en: "Resolve a tag to its immutable digest (and per-platform manifests) for pinning.", he: "מתרגמים tag ל-digest הקבוע שלו (ול-manifests לכל פלטפורמה) בשביל pinning." } },
-    { cmd: "kubectl get policyreport -A -o custom-columns=NS:.metadata.namespace,PASS:.summary.pass,FAIL:.summary.fail", what: { en: "During Audit rollout, see which namespaces would be blocked by verifyImages.", he: "בזמן rollout במצב Audit, רואים אילו namespaces היו נחסמים ע״י verifyImages." } }
+    { cmd: "kubectl get policyreport -A -o custom-columns=NS:.metadata.namespace,PASS:.summary.pass,FAIL:.summary.fail", what: { en: "During Audit rollout, see which namespaces would be blocked by the image policy.", he: "בזמן rollout במצב Audit, רואים אילו namespaces היו נחסמים על ידי ה-image policy." } }
   ],
   mnemonic: { en: "Know it, Sign it, Prove it, Gate it, Pin it.", he: "לדעת (SBOM), לחתום, להוכיח (provenance), לחסום (admission), להצמיד (digest)." },
   pitfalls: [
@@ -1137,7 +1253,7 @@ ${SC_PIN}
     },
     {
       q: { en: "Kyverno or Sigstore policy-controller or Gatekeeper for image verification?", he: "Kyverno, policy-controller של Sigstore או Gatekeeper לאימות images?" },
-      a: { en: "If Kyverno is already your policy engine, use its verifyImages: one engine, policy reports, digest mutation and attestation conditions in YAML. Sigstore policy-controller is purpose-built and minimal — good if you want only signature policy without a general engine. Gatekeeper needs an external data provider such as Ratify for signatures, which adds a moving part; choose it if Rego/OPA is your org standard. Whatever you choose: HA replicas, PDB, sensible failurePolicy and timeouts, exclusions for kube-system, caching of verification results, and an audit-first rollout.", he: "אם Kyverno כבר מנוע ה-policy שלך, משתמשים ב-verifyImages שלו: מנוע אחד, policy reports, מוטציה ל-digest ותנאים על attestations ב-YAML. ה-policy-controller של Sigstore בנוי ייעודית ומינימלי – טוב אם רוצים רק policy של חתימות בלי מנוע כללי. Gatekeeper צריך external data provider כמו Ratify לחתימות, וזה עוד חלק נע; בוחרים בו אם Rego/OPA הוא הסטנדרט הארגוני. מה שלא תבחר: replicas ל-HA, PDB, failurePolicy ו-timeouts הגיוניים, החרגה ל-kube-system, caching של תוצאות אימות, ו-rollout שמתחיל ב-audit." }
+      a: { en: "If Kyverno is already your policy engine, use its ImageValidatingPolicy: one engine, policy reports, digest mutation and CEL conditions on attestations. Sigstore policy-controller is purpose-built and minimal — good if you want only signature policy without a general engine. Gatekeeper needs an external data provider such as Ratify for signatures, which adds a moving part; choose it if Rego/OPA is your org standard. Whatever you choose: HA replicas, PDB, sensible failurePolicy and timeouts, exclusions for kube-system, caching of verification results, and an audit-first rollout.", he: "אם Kyverno כבר מנוע ה-policy שלך, משתמשים ב-ImageValidatingPolicy שלו: מנוע אחד, policy reports, מוטציה ל-digest ותנאי CEL על attestations. ה-policy-controller של Sigstore בנוי ייעודית ומינימלי – טוב אם רוצים רק policy של חתימות בלי מנוע כללי. Gatekeeper צריך external data provider כמו Ratify לחתימות, וזה עוד חלק נע; בוחרים בו אם Rego/OPA הוא הסטנדרט הארגוני. מה שלא תבחר: replicas ל-HA, PDB, failurePolicy ו-timeouts הגיוניים, החרגה ל-kube-system, caching של תוצאות אימות, ו-rollout שמתחיל ב-audit." }
     }
   ],
   quiz: [
@@ -1294,11 +1410,17 @@ INFRA.lessons.push({
   order: 14,
   icon: "🐝",
   level: 3,
-  minutes: 18,
+  minutes: 23,
   title: { en: "eBPF in Production: Cilium, Runtime Security & Perf Tracing", he: "eBPF בפרודקשן: Cilium, Runtime Security ו-Perf Tracing" },
   tldr: {
     en: "eBPF runs verified, sandboxed programs inside the Linux kernel at hooks (syscalls, network, functions) with near-native speed. It powers Cilium's kube-proxy-free networking and L7 policy with Hubble flow visibility, Tetragon/Falco runtime security, and bpftrace/BCC tools that answer 'why is it slow?' on a live production box without restarts.",
     he: "eBPF מריץ תוכניות מאומתות ומבודדות בתוך ה-kernel של Linux על hooks (syscalls, רשת, פונקציות) במהירות כמעט native. הוא מניע את הרשת בלי kube-proxy ואת ה-policy ב-L7 של Cilium עם נראות flows של Hubble, את ה-runtime security של Tetragon/Falco, ואת כלי bpftrace/BCC שעונים על 'למה זה איטי?' על מכונת פרודקשן חיה בלי restarts."
+  },
+  intro: {
+    en: `<p>The dashboard says that p99 doubled an hour ago. The application logs show nothing unusual. CPU looks fine, the network looks fine, and the team that owns the service says "it's the infrastructure". You log in to the node, run <code>top</code>, and it also looks fine. Something under the application is slow, and none of your tools looks there.</p>
+<p>The kernel knows the answer. It sees every packet, every disk write and every thread that waits. eBPF is the way to ask it, on a live production machine, without a restart. In this lesson we'll see how it works, and then three things that were built on it: a network for Kubernetes, a security guard, and a set of tools that will find our slow service.</p>`,
+    he: `<p>ה-dashboard אומר שה-p99 הוכפל לפני שעה. בלוגים של האפליקציה אין שום דבר חריג. ה-CPU נראה בסדר, הרשת נראית בסדר, והצוות שאחראי על השירות אומר "זה התשתית". אתה נכנס ל-node, מריץ <code>top</code>, וגם שם הכול נראה בסדר. משהו מתחת לאפליקציה איטי, ואף אחד מהכלים שלך לא מסתכל לשם.</p>
+<p>ה-kernel יודע את התשובה. הוא רואה כל packet, כל כתיבה לדיסק וכל thread שמחכה. eBPF הוא הדרך לשאול אותו, על מכונת פרודקשן חיה, בלי restart. בשיעור הזה נראה איך הוא עובד, ואז שלושה דברים שנבנו עליו: רשת ל-Kubernetes, שומר אבטחה, וסט כלים שימצא את השירות האיטי שלנו.</p>`
   },
   analogy: {
     en: "The kernel is a busy highway. Before eBPF, to watch traffic you either rebuilt the road (kernel modules — one bug crashes everything) or stood outside reading the news (logs). eBPF lets you install certified smart cameras and toll gates at any junction: an inspector (the verifier) checks each device can't block or damage the road before it's bolted on, and the devices report to a dashboard (maps) or close a lane instantly.",
@@ -1308,73 +1430,107 @@ INFRA.lessons.push({
     {
       h: { en: "What eBPF is, mechanically", he: "מה זה eBPF, מכנית" },
       body: {
-        en: `<p>eBPF programs are small bytecode programs loaded via the <code>bpf()</code> syscall. The <strong>verifier</strong> proves they terminate and only touch memory they're allowed to; then they're JIT-compiled to native code and attached to a hook. State and results live in <strong>maps</strong> shared with user space. <strong>CO-RE</strong> (compile once, run everywhere) with kernel <strong>BTF</strong> type info lets one binary run across kernel versions.</p>
+        en: `<p>In the past, if you wanted your own code inside the kernel, you wrote a kernel module, and one bug in it could take the whole node down. eBPF programs are different. They're small bytecode programs that you load with the <code>bpf()</code> syscall, and before one runs, the <strong>verifier</strong> must prove that it terminates and touches only memory it's allowed to touch. Only then is it compiled to native code (JIT) and attached to a hook.</p>
+<p>The right side of the drawing shows this path, and then the list of hooks. As you read the list, think which one would see a slow disk and which one would see a dropped packet:</p>
 ${EB_MODEL}
+<p>The answers are probes on kernel functions or tracepoints for the disk, and XDP or tc for the packet. The results return to user space through <strong>maps</strong>, which are data structures that both sides can read. And <strong>CO-RE</strong> (compile once, run everywhere), together with the <strong>BTF</strong> type information of the kernel, lets one binary run on different kernel versions.</p>
+<p>Before you load anything in production, know three things:</p>
 <ul>
-<li><strong>Safety</strong>: unlike a kernel module, a buggy eBPF program is rejected at load time instead of panicking the node. It's not risk-free (verifier bugs, CPU cost of hot hooks), but it's production-grade.</li>
-<li><strong>Kernel versions matter</strong>: features arrive per kernel release. Use a modern LTS kernel (5.15+/6.x; check your CNI's documented minimum) — managed node images (Bottlerocket, AL2023, COS, Ubuntu) are fine; ancient RHEL 7-era kernels are not.</li>
-<li><strong>Privileges</strong>: loading programs needs <code>CAP_BPF</code> + <code>CAP_PERFMON</code>/<code>CAP_NET_ADMIN</code> (or root). Any pod that can load eBPF can see everything on the node — treat eBPF agents as privileged, trusted components.</li>
-</ul>`,
-        he: `<p>תוכניות eBPF הן תוכניות bytecode קטנות שנטענות דרך ה-syscall <code>bpf()</code>. ה-<strong>verifier</strong> מוכיח שהן מסתיימות ונוגעות רק בזיכרון שמותר להן; אחר כך הן עוברות JIT לקוד native ומחוברות ל-hook. ה-state והתוצאות חיים ב-<strong>maps</strong> שמשותפים עם user space. <strong>CO-RE</strong> (compile once, run everywhere) יחד עם מידע הטיפוסים <strong>BTF</strong> של ה-kernel מאפשרים לבינארי אחד לרוץ על פני גרסאות kernel.</p>
+<li><strong>It's safe, but not free.</strong> A buggy program is rejected when it loads, instead of panicking the node. There is still some risk: bugs in the verifier, and the CPU cost of a hook that fires very often.</li>
+<li><strong>The kernel version matters</strong>, because features arrive with kernel releases. Use a modern LTS kernel (5.15+/6.x) and check the minimum that your CNI documents. Managed node images (Bottlerocket, AL2023, COS, Ubuntu) are fine. Old kernels from the days of RHEL 7 are not.</li>
+<li><strong>It needs strong privileges:</strong> <code>CAP_BPF</code> with <code>CAP_PERFMON</code> or <code>CAP_NET_ADMIN</code>, or root. A pod that can load eBPF can see everything on the node, so treat eBPF agents as privileged, trusted components.</li>
+</ul>
+<p>So we can run our own code at the point where packets enter and leave each pod. What if we built the whole network of the cluster there?</p>`,
+        he: `<p>פעם, אם רצית קוד משלך בתוך ה-kernel, כתבת kernel module, ובאג אחד בו יכול היה להפיל את כל ה-node. תוכניות eBPF שונות. אלה תוכניות bytecode קטנות שטוענים עם ה-syscall <code>bpf()</code>, ולפני שאחת מהן רצה, ה-<strong>verifier</strong> חייב להוכיח שהיא מסתיימת ושהיא נוגעת רק בזיכרון שמותר לה. רק אז היא עוברת קומפילציה לקוד native (JIT) ומתחברת ל-hook.</p>
+<p>בצד ימין של הציור רואים את המסלול הזה, ואז את רשימת ה-hooks. כשאתה קורא את הרשימה, חשוב איזה מהם יראה דיסק איטי ואיזה יראה packet שנזרק:</p>
 ${EB_MODEL}
+<p>התשובות הן probes על פונקציות kernel או tracepoints בשביל הדיסק, ו-XDP או tc בשביל ה-packet. התוצאות חוזרות ל-user space דרך <strong>maps</strong>, שהם מבני נתונים ששני הצדדים יכולים לקרוא. ו-<strong>CO-RE</strong> (compile once, run everywhere), ביחד עם מידע הטיפוסים <strong>BTF</strong> של ה-kernel, מאפשר לבינארי אחד לרוץ על גרסאות kernel שונות.</p>
+<p>לפני שאתה טוען משהו בפרודקשן, דע שלושה דברים:</p>
 <ul>
-<li><strong>בטיחות</strong>: בניגוד ל-kernel module, תוכנית eBPF עם באג נדחית בזמן הטעינה במקום להפיל את ה-node ב-panic. זה לא נטול סיכון (באגים ב-verifier, עלות CPU של hooks חמים), אבל זה ברמת פרודקשן.</li>
-<li><strong>גרסאות kernel חשובות</strong>: פיצ'רים מגיעים לפי release של ה-kernel. משתמשים ב-kernel LTS מודרני (5.15+/6.x; בדוק את המינימום המתועד של ה-CNI) – images מנוהלים ל-nodes (Bottlerocket, AL2023, COS, Ubuntu) בסדר; kernels עתיקים מתקופת RHEL 7 לא.</li>
-<li><strong>הרשאות</strong>: טעינת תוכניות דורשת <code>CAP_BPF</code> + <code>CAP_PERFMON</code>/<code>CAP_NET_ADMIN</code> (או root). כל pod שיכול לטעון eBPF רואה הכל על ה-node – מתייחסים ל-agents של eBPF כרכיבים privileged ומהימנים.</li>
-</ul>`
+<li><strong>זה בטוח, אבל לא בחינם.</strong> תוכנית עם באג נדחית בזמן הטעינה, במקום להפיל את ה-node ב-panic. עדיין יש קצת סיכון: באגים ב-verifier, ועלות ה-CPU של hook שמופעל לעיתים קרובות מאוד.</li>
+<li><strong>גרסת ה-kernel חשובה</strong>, כי פיצ'רים מגיעים עם גרסאות kernel. השתמש ב-kernel LTS מודרני (5.15+/6.x) ובדוק מה המינימום שה-CNI שלך מתעד. images מנוהלים ל-nodes (Bottlerocket, AL2023, COS, Ubuntu) הם בסדר. kernels ישנים מהימים של RHEL 7 לא.</li>
+<li><strong>זה דורש הרשאות חזקות:</strong> <code>CAP_BPF</code> עם <code>CAP_PERFMON</code> או <code>CAP_NET_ADMIN</code>, או root. כל pod שיכול לטעון eBPF רואה הכול על ה-node, אז התייחס ל-agents של eBPF כרכיבים privileged שסומכים עליהם.</li>
+</ul>
+<p>אז אפשר להריץ קוד משלנו בנקודה שבה packets נכנסים ויוצאים מכל pod. מה אם נבנה שם את כל הרשת של ה-cluster?</p>`
       }
     },
     {
       h: { en: "Cilium: kube-proxy replacement, L7 policy and Hubble", he: "Cilium: החלפת kube-proxy, policy ב-L7 ו-Hubble" },
       body: {
-        en: `<p><strong>Cilium</strong> (CNCF graduated) is the eBPF-native CNI. It is the dataplane behind GKE Dataplane V2 and Azure CNI Powered by Cilium, and a common choice on EKS and self-managed clusters.</p>
+        en: `<p>This is what <strong>Cilium</strong> (CNCF graduated) did. It's the CNI that was built on eBPF from the start, the dataplane behind GKE Dataplane V2 and Azure CNI Powered by Cilium, and a common choice on EKS and on clusters you manage yourself.</p>
+<p>Its first big change is that it can replace kube-proxy. The sample shows the Helm values, a check that it's active, and in the comments at the end the reason for doing it:</p>
 ${EB_KPR}
-<p>At small scale kube-proxy (iptables, or the newer nftables mode, GA in Kubernetes 1.33) is fine. At thousands of Services the eBPF path wins on update latency, node CPU and connection setup. Identity-based policy is the other big idea: Cilium assigns a numeric <strong>security identity</strong> per label set, so policy doesn't depend on ever-changing pod IPs.</p>
+<p>With iptables the kernel walks a list of rules to find a Service, and the list grows with the cluster. With eBPF it's one lookup in a hash map. At a small scale you won't feel a difference, and kube-proxy (iptables, or the newer nftables mode, GA in Kubernetes 1.33) is fine. With thousands of Services the eBPF path wins on update latency, node CPU and connection setup.</p>
+<p>The second change is about security. Pod IPs change all the time, so a policy written with IPs is always late. Cilium gives each set of labels a numeric <strong>security identity</strong>, and the policy speaks about identities. It can also look inside HTTP and DNS. In this sample, try to answer before you reach the output: what happens when the frontend sends a DELETE?</p>
 ${EB_POLICY}
-<p>L3/L4 policy is enforced purely in eBPF. L7 rules (HTTP, gRPC, DNS) redirect matching traffic to a per-node Envoy — powerful, but it adds proxy latency and CPU only for the flows you select. <strong>Hubble</strong> exposes every flow with verdicts and L7 metadata; <code>hubble observe</code> is the fastest answer to "is NetworkPolicy dropping my traffic?", and its metrics give per-service golden signals without app instrumentation.</p>
-<blockquote>⚠️ Production tip: migrating CNI on a live cluster is the riskiest part. Prefer building a new node pool / cluster with Cilium and shifting workloads, or use Cilium's documented per-node migration mode. Remove kube-proxy only after verifying <code>KubeProxyReplacement: True</code> on every node, and keep NodePort/HostPort/externalTrafficPolicy behaviours in your test plan.</blockquote>`,
-        he: `<p><strong>Cilium</strong> (CNCF graduated) הוא ה-CNI ה-native ל-eBPF. הוא ה-dataplane שמאחורי GKE Dataplane V2 ו-Azure CNI Powered by Cilium, ובחירה נפוצה ב-EKS וב-clusters בניהול עצמי.</p>
+<p>It's dropped, and Hubble shows it with the method and the path. The second line in the output is a different case: the pod tried to leave the cluster to an address that isn't on the list.</p>
+<p>These two kinds of rules cost differently. L3/L4 rules are enforced only in eBPF. L7 rules (HTTP, gRPC, DNS) send the matching traffic through one Envoy per node, which adds the latency and CPU of a proxy, but only to the flows you selected.</p>
+<p><strong>Hubble</strong> is worth having even without policies. <code>hubble observe</code> is the fastest answer to "is a NetworkPolicy dropping my traffic?", and its metrics give golden signals for each service without touching the application.</p>
+<blockquote>⚠️ Production tip: replacing the CNI of a live cluster is the riskiest part. Prefer to build a new node pool or cluster with Cilium and move the workloads, or use the per-node migration mode that Cilium documents. Remove kube-proxy only after you've verified <code>KubeProxyReplacement: True</code> on every node, and put the behaviour of NodePort, HostPort and externalTrafficPolicy in the test plan.</blockquote>
+<p>Cilium watches what pods say to each other. It doesn't see what a process does inside its own container.</p>`,
+        he: `<p>את זה <strong>Cilium</strong> (CNCF graduated) עשה. זה ה-CNI שנבנה על eBPF מההתחלה, ה-dataplane שמאחורי GKE Dataplane V2 ו-Azure CNI Powered by Cilium, ובחירה נפוצה ב-EKS וב-clusters בניהול עצמי.</p>
+<p>השינוי הגדול הראשון שלו הוא שהוא יכול להחליף את kube-proxy. בדוגמה יש את ה-Helm values, בדיקה שזה פעיל, ובהערות שבסוף את הסיבה לעשות את זה:</p>
 ${EB_KPR}
-<p>בקנה מידה קטן kube-proxy (iptables, או מצב nftables החדש, GA ב-Kubernetes 1.33) בסדר גמור. באלפי Services מסלול ה-eBPF מנצח ב-latency של עדכונים, ב-CPU של ה-node ובהקמת connections. הרעיון הגדול השני הוא policy מבוסס זהות: Cilium מקצה <strong>security identity</strong> מספרית לכל סט labels, כך שה-policy לא תלוי בכתובות IP של pods שמשתנות כל הזמן.</p>
+<p>עם iptables ה-kernel עובר על רשימת חוקים כדי למצוא Service, והרשימה גדלה עם ה-cluster. עם eBPF זה חיפוש אחד ב-hash map. בקנה מידה קטן לא תרגיש הבדל, ו-kube-proxy (עם iptables, או עם מצב nftables החדש יותר, GA ב-Kubernetes 1.33) הוא בסדר גמור. עם אלפי Services, המסלול של eBPF מנצח ב-latency של עדכונים, ב-CPU של ה-node ובהקמת connections.</p>
+<p>השינוי השני הוא באבטחה. כתובות IP של pods משתנות כל הזמן, ולכן policy שכתוב עם כתובות IP תמיד מאחר. Cilium נותן לכל סט של labels <strong>security identity</strong> מספרית, וה-policy מדבר על זהויות. הוא גם יודע להסתכל בתוך HTTP ו-DNS. בדוגמה הזאת, נסה לענות לפני שאתה מגיע לפלט: מה קורה כשה-frontend שולח DELETE?</p>
 ${EB_POLICY}
-<p>Policy של L3/L4 נאכף כולו ב-eBPF. חוקי L7 (HTTP, gRPC, DNS) מפנים את התעבורה המתאימה ל-Envoy אחד לכל node – חזק, אבל מוסיף latency ו-CPU של proxy רק ל-flows שבחרת. <strong>Hubble</strong> חושף כל flow עם verdict ו-metadata של L7; <code>hubble observe</code> הוא התשובה הכי מהירה ל-"האם NetworkPolicy מפיל לי תעבורה?", והמטריקות שלו נותנות golden signals לכל שירות בלי instrumentation באפליקציה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: החלפת CNI ב-cluster חי היא החלק המסוכן ביותר. עדיף לבנות node pool / cluster חדש עם Cilium ולהעביר workloads, או להשתמש במצב ה-migration המתועד של Cilium לכל node. מורידים את kube-proxy רק אחרי שמוודאים <code>KubeProxyReplacement: True</code> בכל node, ומכניסים לתוכנית הבדיקות את ההתנהגות של NodePort/HostPort/externalTrafficPolicy.</blockquote>`
+<p>הבקשה נזרקת, ו-Hubble מראה אותה עם ה-method וה-path. השורה השנייה בפלט היא מקרה אחר: ה-pod ניסה לצאת מה-cluster לכתובת שלא נמצאת ברשימה.</p>
+<p>לשני סוגי החוקים יש מחיר שונה. חוקי L3/L4 נאכפים כולם ב-eBPF. חוקי L7 (HTTP, gRPC, DNS) מעבירים את התעבורה המתאימה דרך Envoy אחד לכל node, וזה מוסיף latency ו-CPU של proxy, אבל רק ל-flows שבחרת.</p>
+<p>כדאי להחזיק את <strong>Hubble</strong> גם בלי policies. הפקודה <code>hubble observe</code> היא התשובה הכי מהירה לשאלה "האם NetworkPolicy זורק לי תעבורה?", והמטריקות שלו נותנות golden signals לכל שירות בלי לגעת באפליקציה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: החלפת ה-CNI ב-cluster חי היא החלק הכי מסוכן. עדיף לבנות node pool או cluster חדש עם Cilium ולהעביר את ה-workloads, או להשתמש במצב ה-migration לכל node ש-Cilium מתעד. הסר את kube-proxy רק אחרי שווידאת <code>KubeProxyReplacement: True</code> בכל node, והכנס לתוכנית הבדיקות את ההתנהגות של NodePort, של HostPort ושל externalTrafficPolicy.</blockquote>
+<p>Cilium רואה מה pods אומרים זה לזה. הוא לא רואה מה תהליך עושה בתוך ה-container שלו.</p>`
       }
     },
     {
       h: { en: "Runtime security: Tetragon vs Falco", he: "Runtime security: Tetragon מול Falco" },
       body: {
-        en: `<p>Admission control decides what may start; runtime security watches what it actually does. Both tools hook syscalls and kernel functions with eBPF and enrich events with Kubernetes metadata (pod, namespace, labels, image):</p>
+        en: `<p>Admission control decides what may start. After that, somebody can open a shell in the container, and nobody will know. <strong>Runtime security</strong> watches what the process really does. Two tools lead here, and both hook syscalls and kernel functions with eBPF and add the Kubernetes details to each event (pod, namespace, labels, image).</p>
+<p>They don't do the same thing with what they see. Compare the last action in the first policy with the last lines of the second rule:</p>
 ${EB_RUNTIME}
+<p><strong>Tetragon</strong> stops the process, inside the kernel, at the moment it tries to write. <strong>Falco</strong> writes an alert, and a person decides. The table puts the two side by side:</p>
 <table>
 <tr><th></th><th>Falco (CNCF graduated)</th><th>Tetragon (Cilium project)</th></tr>
 <tr><td>Main mode</td><td>Detection: rules over a syscall event stream, rich default ruleset</td><td>Observability + <em>enforcement</em>: filtering and actions (Sigkill, override return) in-kernel</td></tr>
 <tr><td>Output</td><td>Alerts to Falcosidekick → Slack, SIEM, PagerDuty</td><td>JSON events (process exec tree, network, file), export to SIEM</td></tr>
 <tr><td>Strength</td><td>Mature rules for common attack patterns</td><td>Low overhead filtering in kernel, can stop the action synchronously</td></tr>
 </table>
-<p>Enforcing (killing processes) is powerful and dangerous: a too-broad policy kills your own package manager during a debug session or a legitimate init script. Run detection for weeks, baseline normal behaviour per workload, then enforce narrowly (e.g. "no writes to /etc, no exec of shells in payment pods").</p>`,
-        he: `<p>Admission control מחליט מה מותר להתחיל; runtime security מסתכל מה זה עושה בפועל. שני הכלים מתחברים ל-syscalls ולפונקציות kernel עם eBPF ומעשירים את האירועים ב-metadata של Kubernetes (pod, namespace, labels, image):</p>
+<p>It's tempting to go straight to enforcement, because it stops the attack. It also stops you. A policy that's too broad kills the package manager in the middle of a debug session, or a legitimate init script. So run detection for a few weeks, learn what's normal for each workload, and then enforce something narrow, such as "no writes to /etc, and no shells in the payment pods".</p>
+<p>We have a network and a guard. The slow service from the beginning is still slow.</p>`,
+        he: `<p>Admission control מחליט מה מותר להתחיל. אחרי זה, מישהו יכול לפתוח shell ב-container, ואף אחד לא יידע. <strong>Runtime security</strong> מסתכל על מה שהתהליך באמת עושה. שני כלים מובילים כאן, ושניהם מתחברים ל-syscalls ולפונקציות kernel עם eBPF ומוסיפים לכל אירוע את הפרטים מ-Kubernetes (pod, namespace, labels, image).</p>
+<p>הם לא עושים את אותו דבר עם מה שהם רואים. השווה בין ה-action האחרון ב-policy הראשון לשורות האחרונות של החוק השני:</p>
 ${EB_RUNTIME}
+<p>הכלי <strong>Tetragon</strong> עוצר את התהליך, בתוך ה-kernel, ברגע שהוא מנסה לכתוב. לעומתו, <strong>Falco</strong> כותב התראה, ואדם מחליט. הטבלה שמה את השניים זה ליד זה:</p>
 <table>
 <tr><th></th><th>Falco (CNCF graduated)</th><th>Tetragon (פרויקט של Cilium)</th></tr>
 <tr><td>מצב עיקרי</td><td>זיהוי: חוקים על זרם אירועי syscalls, סט חוקים ברירת מחדל עשיר</td><td>Observability + <em>אכיפה</em>: סינון ופעולות (Sigkill, override return) בתוך ה-kernel</td></tr>
 <tr><td>פלט</td><td>Alerts ל-Falcosidekick ← Slack, SIEM, PagerDuty</td><td>אירועי JSON (עץ exec של תהליכים, רשת, קבצים), ייצוא ל-SIEM</td></tr>
 <tr><td>חוזקה</td><td>חוקים בשלים לדפוסי תקיפה נפוצים</td><td>סינון ב-kernel עם overhead נמוך, יכול לעצור את הפעולה באופן סינכרוני</td></tr>
 </table>
-<p>אכיפה (הריגת תהליכים) חזקה ומסוכנת: policy רחב מדי יהרוג את ה-package manager שלך באמצע session דיבאג או init script לגיטימי. מריצים זיהוי כמה שבועות, בונים baseline של התנהגות נורמלית לכל workload, ורק אז אוכפים בצורה צרה (למשל "בלי כתיבה ל-/etc, בלי exec של shells ב-pods של payments").</p>`
+<p>מפתה לעבור ישר לאכיפה, כי היא עוצרת את המתקפה. היא עוצרת גם אותך. policy רחב מדי הורג את ה-package manager באמצע דיבאג, או init script לגיטימי. לכן הרץ זיהוי כמה שבועות, למד מה נורמלי לכל workload, ואז אכוף משהו צר, למשל "בלי כתיבה ל-<code>/etc</code>, ובלי shell ב-pods של payments".</p>
+<p>יש לנו רשת ויש לנו שומר. השירות האיטי מההתחלה עדיין איטי.</p>`
       }
     },
     {
       h: { en: "Performance debugging with BCC and bpftrace", he: "דיבאג ביצועים עם BCC ו-bpftrace" },
       body: {
-        en: `<p>When metrics say "p99 is up" but not why, eBPF tools give kernel-level truth on a live box, with overhead usually in the low single-digit percent (measure before running high-frequency probes on hot paths). Brendan Gregg's workflow: start with the 60-second checklist (uptime, vmstat, iostat, sar), then reach for targeted tools:</p>
+        en: `<p>Metrics told us that p99 is up, but not why. eBPF tools show what happens in the kernel on the live machine, and their overhead is usually a few percent. Measure it first if you plan to put a probe on something that runs very often.</p>
+<p>Brendan Gregg's workflow is a good habit: start with the 60-second checklist (uptime, vmstat, iostat, sar), and only then take a tool with a specific question. Each line in the first part of this sample is one such question. Read the comments, and choose the two you'd run for our slow service:</p>
 ${EB_PERF}
-<p>Inside Kubernetes run them from a privileged debug pod on the node (<code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>, or an image with bcc), or use Inspektor Gadget which wraps these as <code>kubectl gadget</code> commands with pod/namespace filters. Continuous profilers (Parca, Pyroscope, Grafana Beyla/OTel eBPF profiler) use the same mechanism always-on, giving fleet-wide flame graphs for a few percent CPU.</p>
-<blockquote>💡 Real world: a classic find — p99 spikes every 30s on a Java service; <code>offcputime</code> shows threads blocked in <code>futex</code> under a logging lock, and <code>biolatency</code> shows 200ms writes when the log volume flushes to an EBS volume hitting its IOPS limit. No app metric would have shown that chain.</blockquote>`,
-        he: `<p>כשהמטריקות אומרות "ה-p99 עלה" אבל לא למה, כלי eBPF נותנים אמת ברמת ה-kernel על מכונה חיה, עם overhead שבדרך כלל של אחוזים בודדים (מדוד לפני שמריצים probes בתדירות גבוהה על נתיבים חמים). ה-workflow של Brendan Gregg: מתחילים מצ'קליסט 60 השניות (uptime, vmstat, iostat, sar), ואז שולפים כלים ממוקדים:</p>
+<p>The histogram at the end is a nice example. An average would hide it, but here you see a second hill at 4-8 ms: threads that are ready to run and wait for a CPU.</p>
+<p>In Kubernetes, run these from a privileged debug pod on the node: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>, or with an image that has bcc. Inspektor Gadget wraps them as <code>kubectl gadget</code> commands with filters by pod and namespace. And continuous profilers (Parca, Pyroscope, Grafana Beyla/OTel eBPF profiler) use the same mechanism all the time, so you have flame graphs of the whole fleet for a few percent of CPU.</p>
+<p>Which two would you choose? I would take <code>offcputime</code>, to see where the threads wait, and <code>biolatency</code>, to see the disk.</p>
+<blockquote>💡 Real world: a classic find. p99 of a Java service spikes every 30s. <code>offcputime</code> shows threads blocked in <code>futex</code> on a logging lock, and <code>biolatency</code> shows writes of 200ms when the logs are flushed to an EBS volume that hits its IOPS limit.</blockquote>
+<p>This could be our service. The application waited for a lock, the lock waited for a log line, and the log line waited for a disk. Every dashboard looked fine because no application metric measures that chain. The kernel saw all of it.</p>
+<p>What to remember: eBPF lets you ask the kernel a question safely, and Cilium, Tetragon and bpftrace are different questions to the same place. To practise the first minute of such an investigation, continue with <a href="#/lesson/linux-performance-60s">Linux performance in 60 seconds</a>. For another way to get L7 policy and identity, compare with <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`,
+        he: `<p>המטריקות אמרו לנו שה-p99 עלה, אבל לא למה. כלי eBPF מראים מה קורה ב-kernel על המכונה החיה, וה-overhead שלהם הוא בדרך כלל אחוזים בודדים. מדוד אותו קודם אם אתה מתכנן לשים probe על משהו שרץ לעיתים קרובות מאוד.</p>
+<p>ה-workflow של Brendan Gregg הוא הרגל טוב: התחל בצ'קליסט של 60 השניות (uptime, vmstat, iostat, sar), ורק אז קח כלי עם שאלה מסוימת. כל שורה בחלק הראשון של הדוגמה היא שאלה כזאת. קרא את ההערות, ובחר את השתיים שהיית מריץ בשביל השירות האיטי שלנו:</p>
 ${EB_PERF}
-<p>בתוך Kubernetes מריצים אותם מ-debug pod עם הרשאות על ה-node (<code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>, או image עם bcc), או משתמשים ב-Inspektor Gadget שעוטף אותם כפקודות <code>kubectl gadget</code> עם סינון לפי pod/namespace. Continuous profilers (Parca, Pyroscope, Grafana Beyla/OTel eBPF profiler) משתמשים באותו מנגנון כל הזמן, ונותנים flame graphs לכל ה-fleet בעלות של כמה אחוזי CPU.</p>
-<blockquote>💡 מהשטח: ממצא קלאסי – p99 קופץ כל 30 שניות בשירות Java; <code>offcputime</code> מראה threads שחסומים ב-<code>futex</code> על lock של logging, ו-<code>biolatency</code> מראה כתיבות של 200ms כשנפח הלוגים נשטף ל-volume של EBS שמגיע למגבלת ה-IOPS שלו. שום מטריקה של האפליקציה לא הייתה מראה את השרשרת הזאת.</blockquote>`
+<p>ההיסטוגרמה בסוף היא דוגמה יפה. ממוצע היה מסתיר את זה, אבל כאן רואים גבעה שנייה באזור 4-8 ms, כלומר threads שמוכנים לרוץ ומחכים ל-CPU.</p>
+<p>ב-Kubernetes, הרץ אותם מ-debug pod עם הרשאות על ה-node: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>, או עם image שיש בו bcc. הכלי Inspektor Gadget עוטף אותם כפקודות <code>kubectl gadget</code> עם סינון לפי pod ו-namespace. ויש גם continuous profilers (Parca, Pyroscope, Grafana Beyla/OTel eBPF profiler) שמשתמשים באותו מנגנון כל הזמן, וככה יש לך flame graphs של כל ה-fleet בכמה אחוזי CPU.</p>
+<p>באילו שתיים היית בוחר? אני הייתי לוקח את <code>offcputime</code>, כדי לראות איפה ה-threads מחכים, ואת <code>biolatency</code>, כדי לראות את הדיסק.</p>
+<blockquote>💡 מהשטח: ממצא קלאסי. ה-p99 של שירות Java קופץ כל 30 שניות. הכלי <code>offcputime</code> מראה threads שחסומים ב-<code>futex</code> על lock של logging, והכלי <code>biolatency</code> מראה כתיבות של 200ms כשהלוגים נכתבים ל-volume של EBS שמגיע למגבלת ה-IOPS שלו.</blockquote>
+<p>זה יכול להיות השירות שלנו. האפליקציה חיכתה ל-lock, ה-lock חיכה לשורת לוג, ושורת הלוג חיכתה לדיסק. כל ה-dashboards נראו בסדר, כי שום מטריקה של האפליקציה לא מודדת את השרשרת הזאת. ה-kernel ראה את כולה.</p>
+<p>מה לזכור: eBPF מאפשר לשאול את ה-kernel שאלה בצורה בטוחה, והכלים Cilium, Tetragon ו-bpftrace הם שאלות שונות לאותו מקום. כדי לתרגל את הדקה הראשונה של חקירה כזאת, המשך אל השיעור על <a href="#/lesson/linux-performance-60s">ביצועים ב-Linux ב-60 שניות</a>. לדרך אחרת לקבל policy ב-L7 וזהות, השווה עם השיעור על <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`
       }
     }
   ],
@@ -1385,7 +1541,7 @@ ${EB_PERF}
     { cmd: "sudo bpftrace -e 'tracepoint:syscalls:sys_enter_execve { printf(\"%s -> %s\\n\", comm, str(args->filename)); }'", what: { en: "Print every exec on the node — find the cron job or sidecar spawning thousands of short processes.", he: "מדפיסים כל exec על ה-node – מוצאים את ה-cron job או ה-sidecar שמוליד אלפי תהליכים קצרים." } },
     { cmd: "sudo bpftool prog show | head -20 && sudo bpftool map show | head", what: { en: "List eBPF programs and maps loaded on the node (Cilium, Tetragon, profilers) — know what runs in your kernel.", he: "מציגים את תוכניות וה-maps של eBPF שטעונים על ה-node (Cilium, Tetragon, profilers) – לדעת מה רץ לך ב-kernel." } }
   ],
-  mnemonic: { en: "eBPF = Verify, JIT, Hook, Map. Cilium = see (Hubble), route (no kube-proxy), guard (identity policy).", he: "eBPF = Verify, JIT, Hook, Map. Cilium = לראות (Hubble), לנתב (בלי kube-proxy), לשמור (policy מבוסס זהות)." },
+  mnemonic: { en: "eBPF = Verify, JIT, Hook, Map. Cilium = see (Hubble), route (no kube-proxy), guard (identity policy).", he: "eBPF = Verify, JIT, Hook, Map. וב-Cilium: לראות (Hubble), לנתב (בלי kube-proxy), לשמור (policy מבוסס זהות)." },
   pitfalls: [
     { en: "Assuming any kernel works: missing BTF or old kernels silently disable features or force fallbacks. Pin node images and test kernel upgrades with your CNI.", he: "להניח שכל kernel עובד: BTF חסר או kernels ישנים מבטלים פיצ'רים בשקט או מכריחים fallbacks. מצמידים node images ובודקים שדרוגי kernel יחד עם ה-CNI." },
     { en: "Turning on L7 policy everywhere: every L7-matched flow goes through a node Envoy, adding latency and CPU. Use L7 only where you need path/method control.", he: "להפעיל policy של L7 בכל מקום: כל flow שתואם L7 עובר דרך Envoy של ה-node, ומוסיף latency ו-CPU. משתמשים ב-L7 רק איפה שצריך שליטה לפי path/method." },
@@ -1586,11 +1742,17 @@ INFRA.lessons.push({
   order: 15,
   icon: "🐘",
   level: 3,
-  minutes: 20,
+  minutes: 25,
   title: { en: "PostgreSQL at Scale: MVCC, Vacuum, Pooling, Replication & Locks", he: "PostgreSQL בקנה מידה: MVCC, Vacuum, Pooling, Replication ו-Locks" },
   tldr: {
     en: "Postgres never updates in place: every UPDATE writes a new row version, and vacuum must clean up — unless a long transaction pins the horizon. Most large-scale Postgres incidents are one of five things: bloat/autovacuum lag, XID wraparound, connection exhaustion, replication lag/slots, or a lock queue behind DDL. Know the queries that detect each.",
-    he: "Postgres אף פעם לא מעדכן במקום: כל UPDATE כותב גרסת שורה חדשה, ו-vacuum צריך לנקות – אלא אם טרנזקציה ארוכה מקבעת את ה-horizon. רוב התקלות של Postgres בקנה מידה גדול הן אחד מחמישה: bloat/פיגור של autovacuum, XID wraparound, מיצוי connections, replication lag/slots, או תור locks מאחורי DDL. הכר את השאילתות שמזהות כל אחד."
+    he: "Postgres אף פעם לא מעדכן במקום: כל UPDATE כותב גרסת שורה חדשה, ו-vacuum צריך לנקות – אלא אם טרנזקציה ארוכה מקבעת את ה-horizon. רוב התקלות של Postgres בקנה מידה גדול הן אחד מחמישה: bloat או פיגור של autovacuum, XID wraparound, מיצוי connections, replication lag/slots, או תור locks מאחורי DDL. הכר את השאילתות שמזהות כל אחד."
+  },
+  intro: {
+    en: `<p>The product is two years old and Postgres never gave you trouble. Then in one month everything happens. A table with 40 GB of data takes 200 GB on disk. After a deploy that added more pods, the database answers "too many connections". On Thursday a migration that took 50 ms in staging blocks the whole application for twenty minutes.</p>
+<p>It looks like three unlucky accidents. In fact large Postgres systems nearly always fail in the same few ways: bloat, transaction ID wraparound, connections, replicas and locks. In this lesson we'll go through them, and for each one you'll get the query that shows it coming.</p>`,
+    he: `<p>המוצר בן שנתיים, ו-Postgres אף פעם לא עשה לך בעיות. ואז בחודש אחד הכול קורה. טבלה עם 40 GB של דאטה תופסת 200 GB בדיסק. אחרי deploy שהוסיף pods, ה-database עונה "too many connections". וביום חמישי מיגרציה שלקחה 50 ms ב-staging חוסמת את כל האפליקציה לעשרים דקות.</p>
+<p>זה נראה כמו שלוש תאונות של חוסר מזל. בפועל, מערכות Postgres גדולות נכשלות כמעט תמיד באותן דרכים בודדות: bloat, או transaction ID wraparound, או connections, או replicas, או locks. בשיעור הזה נעבור עליהן, ולכל אחת תקבל את השאילתה שמראה שהיא מתקרבת.</p>`
   },
   analogy: {
     en: "MVCC is a library that never erases a book: every edit prints a new edition and shelves it next to the old one, so readers who started with the old edition can finish. Vacuum is the librarian who removes editions nobody can still be reading. One reader who fell asleep in the reading room for six hours (an idle transaction) blocks the librarian from clearing anything newer than his book — and the shelves overflow.",
@@ -1600,71 +1762,109 @@ INFRA.lessons.push({
     {
       h: { en: "MVCC, vacuum and bloat", he: "MVCC, vacuum ו-bloat" },
       body: {
-        en: `<p>Every row version carries <code>xmin</code> (creating txid) and <code>xmax</code> (deleting/updating txid). Readers use a snapshot to decide visibility, so readers never block writers. The cost: UPDATE = INSERT new version + mark old dead, and index entries are added too unless it's a <strong>HOT</strong> update (no indexed column changed and free space on the same page — set <code>fillfactor=80-90</code> on hot update-heavy tables to make room).</p>
+        en: `<p>Start with the table that takes 200 GB. To understand it, you need one fact: Postgres never updates a row in place. An UPDATE writes a <em>new version</em> of the row and marks the old one as dead. Each version carries <code>xmin</code>, the transaction that created it, and <code>xmax</code>, the one that deleted or replaced it. A reader takes a snapshot and decides by these numbers what it can see. That's MVCC, and it's why readers never block writers.</p>
+<p>Follow one row through one UPDATE:</p>
 ${PG_MVCC}
-<p><strong>Autovacuum</strong> reclaims dead tuples for reuse (it does not shrink files), updates the visibility map (enabling index-only scans) and freezes old rows. The default trigger — 20% of the table dead — is fine for 10k rows and terrible for 400M rows.</p>
+<p>The old version can't go away while anybody might still need it. That's the last line of the sample, and it's the most common reason for a table that grows: one session that was left "idle in transaction".</p>
+<p>The new version usually needs new index entries as well. The exception is a <strong>HOT</strong> update, when no indexed column changed and there is free space on the same page. On hot tables with many updates, set <code>fillfactor=80-90</code> to leave that space.</p>
+<p>Who cleans up? <strong>Autovacuum</strong>. It makes dead tuples available for reuse (it doesn't shrink the files), updates the visibility map, which makes index-only scans possible, and freezes old rows. By default it starts when 20% of the table is dead. That's fine for 10k rows and terrible for 400M. This query shows who is waiting, and below it are the settings to change:</p>
 ${PG_VACUUM}
-<p><strong>Bloat</strong> is space held by dead tuples or emptied pages. It inflates I/O, cache misses and backup size. Plain VACUUM makes space reusable; returning it to the OS needs <code>VACUUM FULL</code> (AccessExclusive lock, rewrites table — an outage on big tables) or <strong>pg_repack</strong>/pg_squeeze online. Better: prevent it with per-table autovacuum tuning, short transactions and partitioning (drop old partitions instead of DELETE).</p>`,
-        he: `<p>כל גרסת שורה נושאת <code>xmin</code> (ה-txid שיצר) ו-<code>xmax</code> (ה-txid שמחק/עדכן). קוראים משתמשים ב-snapshot כדי להחליט מה גלוי, כך שקוראים אף פעם לא חוסמים כותבים. המחיר: UPDATE = INSERT של גרסה חדשה + סימון הישנה כמתה, ונוספות גם רשומות אינדקס אלא אם זה עדכון <strong>HOT</strong> (שום עמודה מאונדקסת לא השתנתה ויש מקום פנוי באותו page – מגדירים <code>fillfactor=80-90</code> בטבלאות עם הרבה updates כדי להשאיר מקום).</p>
+<p>Look at <code>events</code>: 61 million dead rows, and autovacuum isn't even planning to start until about 82 million. With a scale factor of 0.01 it runs often, and each run is small.</p>
+<p>The space held by dead tuples and emptied pages is called <strong>bloat</strong>. You pay for it in I/O, in cache misses and in the size of backups. A plain VACUUM lets Postgres reuse the space. To give it back to the OS you need <code>VACUUM FULL</code>, which rewrites the table under an AccessExclusive lock (an outage on a big table), or <strong>pg_repack</strong>/pg_squeeze, which work online. It's better not to get there: tune autovacuum per table, keep transactions short, and use partitions, so you can drop an old partition instead of running DELETE.</p>
+<p>Vacuum has one more job, freezing old rows. Skip it, and the price is much higher than disk space.</p>`,
+        he: `<p>נתחיל בטבלה שתופסת 200 GB. כדי להבין אותה צריך עובדה אחת: Postgres אף פעם לא מעדכן שורה במקום. UPDATE כותב <em>גרסה חדשה</em> של השורה ומסמן את הישנה כמתה. כל גרסה נושאת <code>xmin</code>, הטרנזקציה שיצרה אותה, ו-<code>xmax</code>, זאת שמחקה או החליפה אותה. מי שקורא לוקח snapshot ומחליט לפי המספרים האלה מה הוא רואה. זה MVCC, ובגללו קוראים אף פעם לא חוסמים כותבים.</p>
+<p>עקוב אחרי שורה אחת לאורך UPDATE אחד:</p>
 ${PG_MVCC}
-<p><strong>Autovacuum</strong> משחרר dead tuples לשימוש חוזר (הוא לא מקטין קבצים), מעדכן את ה-visibility map (מה שמאפשר index-only scans) ועושה freeze לשורות ישנות. טריגר ברירת המחדל – 20% מהטבלה מתים – בסדר ל-10k שורות ונוראי ל-400M שורות.</p>
+<p>הגרסה הישנה לא יכולה להיעלם כל עוד מישהו אולי צריך אותה. זאת השורה האחרונה בדוגמה, וזאת הסיבה הנפוצה ביותר לטבלה שגדלה: session אחד שנשאר "idle in transaction".</p>
+<p>בדרך כלל הגרסה החדשה צריכה גם רשומות אינדקס חדשות. היוצא מן הכלל הוא עדכון <strong>HOT</strong>, כשאף עמודה מאונדקסת לא השתנתה ויש מקום פנוי באותו page. בטבלאות חמות עם הרבה updates, הגדר <code>fillfactor=80-90</code> כדי להשאיר את המקום הזה.</p>
+<p>מי מנקה? <strong>Autovacuum</strong>. הוא משחרר dead tuples לשימוש חוזר (הוא לא מקטין את הקבצים), מעדכן את ה-visibility map, שמאפשר index-only scans, ועושה freeze לשורות ישנות. כברירת מחדל הוא מתחיל כש-20% מהטבלה מתים. זה בסדר ל-10k שורות ונוראי ל-400M. השאילתה הזאת מראה מי מחכה, ומתחתיה ההגדרות שכדאי לשנות:</p>
 ${PG_VACUUM}
-<p><strong>Bloat</strong> הוא מקום שמוחזק ע״י dead tuples או pages שהתרוקנו. הוא מנפח I/O, cache misses וגודל גיבויים. VACUUM רגיל הופך את המקום לזמין לשימוש חוזר; כדי להחזיר אותו למערכת ההפעלה צריך <code>VACUUM FULL</code> (lock מסוג AccessExclusive, כותב את הטבלה מחדש – outage בטבלאות גדולות) או <strong>pg_repack</strong>/pg_squeeze אונליין. עדיף: למנוע מראש עם כוונון autovacuum לכל טבלה, טרנזקציות קצרות ו-partitioning (לעשות drop ל-partitions ישנים במקום DELETE).</p>`
+<p>הסתכל על <code>events</code>: יש בה 61 מיליון שורות מתות, ו-autovacuum אפילו לא מתכנן להתחיל עד 82 מיליון בערך. עם scale factor של 0.01 הוא רץ הרבה, וכל ריצה קטנה.</p>
+<p>המקום שמוחזק על ידי dead tuples ו-pages שהתרוקנו נקרא <strong>bloat</strong>. משלמים עליו ב-I/O, ב-cache misses ובגודל הגיבויים. VACUUM רגיל מאפשר ל-Postgres להשתמש שוב במקום. כדי להחזיר אותו למערכת ההפעלה צריך <code>VACUUM FULL</code>, שכותב את הטבלה מחדש תחת lock מסוג AccessExclusive (זה outage בטבלה גדולה), או <strong>pg_repack</strong>/pg_squeeze, שעובדים אונליין. עדיף לא להגיע לשם: כוון autovacuum לכל טבלה, שמור על טרנזקציות קצרות, והשתמש ב-partitions, כדי שתוכל לעשות drop ל-partition ישן במקום להריץ DELETE.</p>
+<p>ל-vacuum יש עוד תפקיד, freeze לשורות ישנות. אם מדלגים עליו, המחיר גבוה הרבה יותר ממקום בדיסק.</p>`
       }
     },
     {
       h: { en: "Transaction ID wraparound: the slow-motion outage", he: "Transaction ID wraparound: ה-outage בהילוך איטי" },
       body: {
-        en: `<p>Transaction IDs are 32-bit and compared modulo 2^32, so only ~2.1 billion transactions can be "in the past". Rows older than that must be <strong>frozen</strong> or they'd suddenly appear to be in the future (invisible = data loss). Postgres protects itself by escalating — and finally refusing writes:</p>
+        en: `<p>Transaction IDs have 32 bits, and Postgres compares them in a circle (modulo 2^32). So at any moment only about 2.1 billion transactions can be "in the past". A row that's older than that would suddenly look like it comes from the future. It would become invisible, which for you means data loss. To prevent it, vacuum <strong>freezes</strong> old rows, and marks them as visible to everybody forever.</p>
+<p>If freezing falls behind, Postgres protects itself in stages, and in the last one it refuses to write. The first query shows how close you are:</p>
 ${PG_WRAP}
-<p>A write-heavy system burning 5,000 txid/s consumes 432M XIDs per day; you have days, not months, if freezing stalls. What stalls it: a long-running transaction or forgotten prepared transaction, an inactive replication slot, <code>hot_standby_feedback</code> from a replica with long queries, or autovacuum too throttled to finish a multi-TB table.</p>
-<blockquote>⚠️ Production tip: alert on <code>age(datfrozenxid)</code> above ~40-50% of 2^31 (well past the 200M routine trigger, but early enough to act calmly), and on the oldest transaction age in <code>pg_stat_activity</code>. If you're near the cliff: kill horizon holders, drop dead slots, then run a manual <code>VACUUM (FREEZE, VERBOSE)</code> on the oldest tables — without <code>FULL</code>.</blockquote>`,
-        he: `<p>Transaction IDs הם 32-bit ומושווים מודולו 2^32, כך שרק כ-2.1 מיליארד טרנזקציות יכולות להיות "בעבר". שורות ישנות מזה חייבות לעבור <strong>freeze</strong>, אחרת הן פתאום ייראו כאילו הן בעתיד (בלתי נראות = אובדן מידע). Postgres מגן על עצמו בהסלמה – ובסוף מסרב לכתיבות:</p>
+<p>This isn't a theoretical number. A system that burns 5,000 txid/s uses 432M XIDs per day. If freezing is stuck, you have days, not months.</p>
+<p>What makes it stuck? Mostly the same things that keep dead rows alive: a long transaction or a forgotten prepared transaction, an inactive replication slot, or <code>hot_standby_feedback</code> from a replica with long queries. Another cause is an autovacuum that's too throttled to finish a table of several TB.</p>
+<blockquote>⚠️ Production tip: alert when <code>age(datfrozenxid)</code> passes ~40-50% of 2^31. That's well past the routine trigger at 200M, and still early enough to act calmly. Alert also on the age of the oldest transaction in <code>pg_stat_activity</code>. If you're near the edge, kill whatever holds the horizon, drop dead slots, and run a manual <code>VACUUM (FREEZE, VERBOSE)</code> on the oldest tables, without <code>FULL</code>.</blockquote>
+<p>That failure takes weeks to arrive. The next one arrives in the minute you scale out.</p>`,
+        he: `<p>ל-transaction IDs יש 32 ביט, ו-Postgres משווה אותם במעגל (מודולו <bdi dir="ltr">2^32</bdi>). לכן בכל רגע רק 2.1 מיליארד טרנזקציות בערך יכולות להיות "בעבר". שורה ישנה יותר מזה הייתה נראית פתאום כאילו היא מהעתיד. היא הייתה הופכת לבלתי נראית, ומבחינתך זה אובדן מידע. כדי למנוע את זה, vacuum עושה <strong>freeze</strong> לשורות ישנות, ומסמן אותן כגלויות לכולם לתמיד.</p>
+<p>אם ה-freeze מפגר, Postgres מגן על עצמו בשלבים, ובאחרון הוא מסרב לכתוב. השאילתה הראשונה מראה כמה אתה קרוב:</p>
 ${PG_WRAP}
-<p>מערכת עם הרבה כתיבות ששורפת 5,000 txid בשנייה צורכת 432M XIDs ביום; יש לך ימים, לא חודשים, אם ה-freeze נתקע. מה תוקע אותו: טרנזקציה ארוכה או prepared transaction שנשכחה, replication slot לא פעיל, <code>hot_standby_feedback</code> מ-replica עם שאילתות ארוכות, או autovacuum שמוגבל מדי בשביל לסיים טבלה של כמה TB.</p>
-<blockquote>⚠️ טיפ לפרודקשן: מתריעים על <code>age(datfrozenxid)</code> מעל 40-50% מ-2^31 בערך (הרבה אחרי הטריגר השגרתי של 200M, אבל מוקדם מספיק כדי לפעול ברוגע), ועל גיל הטרנזקציה הכי ישנה ב-<code>pg_stat_activity</code>. אם אתה קרוב לצוק: הורגים את מי שמחזיק את ה-horizon, מוחקים slots מתים, ואז מריצים ידנית <code>VACUUM (FREEZE, VERBOSE)</code> על הטבלאות הכי ישנות – בלי <code>FULL</code>.</blockquote>`
+<p>זה לא מספר תאורטי. מערכת ששורפת 5,000 txid בשנייה משתמשת ב-432M XIDs ביום. אם ה-freeze תקוע, יש לך ימים, לא חודשים.</p>
+<p>מה תוקע אותו? בעיקר אותם דברים שמשאירים שורות מתות בחיים: טרנזקציה ארוכה או prepared transaction שנשכחה, replication slot לא פעיל, או <code>hot_standby_feedback</code> מ-replica עם שאילתות ארוכות. סיבה נוספת היא autovacuum שמוגבל מדי בשביל לסיים טבלה של כמה TB.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר התראה כש-<code>age(datfrozenxid)</code> עובר 40-50% מ-<bdi dir="ltr">2^31</bdi> בערך. זה הרבה אחרי הטריגר השגרתי ב-200M, ועדיין מוקדם מספיק כדי לפעול ברוגע. הגדר התראה גם על הגיל של הטרנזקציה הכי ישנה ב-<code>pg_stat_activity</code>. אם אתה קרוב לקצה, הרוג את מי שמחזיק את ה-horizon, מחק slots מתים, והרץ ידנית <code>VACUUM (FREEZE, VERBOSE)</code> על הטבלאות הכי ישנות, בלי <code>FULL</code>.</blockquote>
+<p>לתקלה הזאת לוקח שבועות להגיע. הבאה מגיעה באותה דקה שבה עושים scale out.</p>`
       }
     },
     {
       h: { en: "Connections and pooling (PgBouncer)", he: "Connections ו-pooling (PgBouncer)" },
       body: {
-        en: `<p>Each Postgres connection is a forked OS process with its own memory (typically a few MB idle, much more with large <code>work_mem</code> sorts or many cached plans). Thousands of connections cause memory pressure and snapshot/lock-manager contention long before the CPU is busy. With 200 pods x 20-connection app pools you already have 4,000 connections. Throughput usually peaks around a small multiple of CPU cores of <em>active</em> queries.</p>
+        en: `<p>Now "too many connections". In Postgres every connection is a separate process of the operating system with its own memory: a few MB when idle, and much more with big <code>work_mem</code> sorts or many cached plans. Do the math for our deploy: 200 pods with a pool of 20 connections each are already 4,000 processes. Memory gets tight, and they compete over snapshots and the lock manager long before the CPU is busy.</p>
+<p>But most of these connections do nothing at any given moment. Throughput usually peaks when the number of <em>active</em> queries is a small multiple of the CPU cores. So put a pooler in the middle, which gives thousands of clients a few real connections. In the config, compare the two sizes, and then look at the output at the bottom:</p>
 ${PG_POOL}
+<p>10,000 clients may connect, and only 40 backends exist. In the output, <code>cl_waiting</code> is 240 and <code>maxwait</code> is 3 seconds. That's how a pool that is too small, or queries that are too slow, looks from here.</p>
+<p>How can 40 serve so many? It depends on when a client gives its connection back:</p>
 <table>
 <tr><th>pool_mode</th><th>Server conn held for</th><th>Multiplexing</th><th>Caveat</th></tr>
 <tr><td>session</td><td>whole client session</td><td>none (just reuse)</td><td>fully compatible</td></tr>
 <tr><td>transaction</td><td>one transaction</td><td>high: 10,000 clients → 40 backends</td><td>no session state (SET, advisory locks, LISTEN)</td></tr>
 <tr><td>statement</td><td>one statement</td><td>highest</td><td>multi-statement transactions forbidden</td></tr>
 </table>
-<p>Managed alternatives: RDS Proxy, Azure Flexible Server's built-in PgBouncer, and Cloud SQL's managed connection pooling; also PgCat/Odyssey/Supavisor for sharding-aware or multi-tenant pooling. Run PgBouncer close to the app (sidecar or per-node) or as a central HA tier behind a Service — the central tier is easier to cap globally.</p>`,
-        he: `<p>כל connection ל-Postgres הוא תהליך OS שעבר fork עם זיכרון משלו (בדרך כלל כמה MB כשהוא idle, והרבה יותר עם sorts גדולים של <code>work_mem</code> או הרבה plans ב-cache). אלפי connections גורמים ל-memory pressure ולתחרות ב-snapshot וב-lock manager הרבה לפני שה-CPU עסוק. עם 200 pods כפול pool של 20 connections באפליקציה כבר יש 4,000 connections. ה-throughput בדרך כלל מגיע לשיא סביב כפולה קטנה של מספר ה-cores בשאילתות <em>פעילות</em>.</p>
+<p><code>transaction</code> is the mode most people need, and the caveat column is the bug you'll meet. Two transactions of the same client may run on two different backends, so anything you set on the session is lost, or worse, stays there for somebody else.</p>
+<p>If you don't want to run PgBouncer yourself, there are RDS Proxy, the built-in PgBouncer of Azure Flexible Server and the managed connection pooling of Cloud SQL. PgCat, Odyssey and Supavisor add sharding or multi-tenant pooling. You can place PgBouncer near the application (sidecar or per node), or as a central HA tier behind a Service. The central tier makes a global limit easier.</p>
+<p>When one server isn't enough for the reads, people add replicas. That brings a new kind of surprise.</p>`,
+        he: `<p>עכשיו "too many connections". ב-Postgres כל connection הוא תהליך נפרד של מערכת ההפעלה עם זיכרון משלו: כמה MB כשהוא idle, והרבה יותר עם sorts גדולים של <code>work_mem</code> או עם הרבה plans ב-cache. עשה את החשבון ל-deploy שלנו: 200 pods עם pool של 20 connections כל אחד הם כבר 4,000 תהליכים. הזיכרון נהיה צפוף, והם מתחרים על snapshots ועל ה-lock manager הרבה לפני שה-CPU עסוק.</p>
+<p>אבל רוב ה-connections האלה לא עושים כלום ברגע נתון. ה-throughput מגיע בדרך כלל לשיא כשמספר השאילתות <em>הפעילות</em> הוא כפולה קטנה של מספר ה-cores. לכן שמים באמצע pooler, שנותן לאלפי לקוחות מעט connections אמיתיים. בקונפיג, השווה בין שני הגדלים, ואז הסתכל על הפלט למטה:</p>
 ${PG_POOL}
+<p>עד 10,000 לקוחות יכולים להתחבר, וקיימים רק 40 backends. בפלט, <code>cl_waiting</code> הוא 240 ו-<code>maxwait</code> הוא 3 שניות. ככה נראים מכאן pool קטן מדי, או שאילתות איטיות מדי.</p>
+<p>איך 40 יכולים לשרת כל כך הרבה? זה תלוי מתי הלקוח מחזיר את ה-connection שלו:</p>
 <table>
 <tr><th>pool_mode</th><th>ה-connection לשרת מוחזק למשך</th><th>Multiplexing</th><th>הסתייגות</th></tr>
 <tr><td>session</td><td>כל ה-session של ה-client</td><td>אין (רק reuse)</td><td>תואם לחלוטין</td></tr>
 <tr><td>transaction</td><td>טרנזקציה אחת</td><td>גבוה: 10,000 clients ← 40 backends</td><td>בלי session state (SET, advisory locks, LISTEN)</td></tr>
 <tr><td>statement</td><td>statement אחד</td><td>הכי גבוה</td><td>טרנזקציות עם כמה statements אסורות</td></tr>
 </table>
-<p>חלופות מנוהלות: RDS Proxy, ה-PgBouncer המובנה ב-Azure Flexible Server, ו-managed connection pooling של Cloud SQL; וגם PgCat/Odyssey/Supavisor ל-pooling שמודע ל-sharding או multi-tenant. מריצים PgBouncer קרוב לאפליקציה (sidecar או לכל node) או כשכבה מרכזית ב-HA מאחורי Service – בשכבה מרכזית קל יותר להגביל גלובלית.</p>`
+<p>המצב <code>transaction</code> הוא מה שרוב האנשים צריכים, ועמודת המגבלות היא הבאג שתפגוש. שתי טרנזקציות של אותו לקוח יכולות לרוץ על שני backends שונים, ולכן כל מה שהגדרת על ה-session הולך לאיבוד, או גרוע יותר, נשאר שם בשביל מישהו אחר.</p>
+<p>אם אתה לא רוצה להריץ PgBouncer בעצמך, יש את RDS Proxy, את ה-PgBouncer המובנה של Azure Flexible Server ואת ה-managed connection pooling של Cloud SQL. הכלים PgCat, Odyssey ו-Supavisor מוסיפים sharding או pooling ל-multi-tenant. אפשר לשים את PgBouncer קרוב לאפליקציה (sidecar או אחד לכל node), או כשכבה מרכזית ב-HA מאחורי Service. בשכבה מרכזית קל יותר להגדיר מגבלה גלובלית.</p>
+<p>כששרת אחד לא מספיק לקריאות, מוסיפים replicas. זה מביא סוג חדש של הפתעה.</p>`
       }
     },
     {
       h: { en: "Replicas, replication lag and lock contention", he: "Replicas, replication lag ותחרות על locks" },
       body: {
-        en: `<p>Streaming replicas apply WAL asynchronously by default, so reads from replicas are <strong>eventually consistent</strong>: a user who just saved a profile and reads from a replica may see the old one. Patterns: route read-your-writes to the primary for N seconds after a write, or wait for the replica to pass the write's LSN (<code>pg_last_wal_replay_lsn()</code> &gt;= the commit LSN).</p>
+        en: `<p>A user saves a new profile picture, the page reloads, and the old one is there. The write went to the primary, and the read went to a replica that hadn't received it yet. Streaming replicas apply the WAL asynchronously by default, so reads from them are <strong>eventually consistent</strong>.</p>
+<p>There are two common fixes. After a write, send the reads of that user to the primary for N seconds. Or wait until the replica passes the LSN of the write (<code>pg_last_wal_replay_lsn()</code> &gt;= the LSN of the commit). In both cases you need to know how far behind the replicas are:</p>
 ${PG_REPL}
-<p>Replica queries conflict with WAL replay (vacuum removed rows the query needs). After <code>max_standby_streaming_delay</code> (default 30s) Postgres cancels the query: <em>"canceling statement due to conflict with recovery"</em>. <code>hot_standby_feedback=on</code> stops the cancellations but makes the replica's long queries hold back vacuum on the primary — bloat moves to the primary. Separate OLTP replicas from analytics replicas (or use logical replication / CDC into a warehouse).</p>
-<p><strong>Locks</strong> are where "it was a 50ms migration" becomes a 20-minute outage — the lock queue is FIFO:</p>
+<p>Don't skip the third query. A replication slot keeps WAL until somebody reads it, so a slot that everybody forgot fills the disk of the primary.</p>
+<p>A replica has a second problem. A long query there may need rows that vacuum already removed on the primary. After <code>max_standby_streaming_delay</code> (30s by default) Postgres cancels it: <em>"canceling statement due to conflict with recovery"</em>. You can set <code>hot_standby_feedback=on</code>, and the cancellations stop, but now the long queries of the replica hold back vacuum on the primary, and the bloat moves there. The clean solution is separate replicas for OLTP and for analytics, or logical replication / CDC into a warehouse.</p>
+<p>Which leaves us with Thursday, and the 50 ms migration that blocked everybody for 20 minutes. The reason is in the <strong>lock</strong> queue, which is FIFO. The first query below shows who blocks whom. Then read the three sessions in the comments, slowly:</p>
 ${PG_LOCKS}
-<p>And always read the plan with real numbers, not guesses:</p>
-${PG_EXPLAIN}`,
-        he: `<p>Replicas של streaming מחילים WAL באופן אסינכרוני כברירת מחדל, כך שקריאות מ-replicas הן <strong>eventually consistent</strong>: משתמש ששמר עכשיו פרופיל וקורא מ-replica עלול לראות את הישן. דפוסים: לנתב read-your-writes ל-primary למשך N שניות אחרי כתיבה, או לחכות שה-replica יעבור את ה-LSN של הכתיבה (<code>pg_last_wal_replay_lsn()</code> &gt;= ה-LSN של ה-commit).</p>
+<p>The ALTER wasn't slow. It <em>waited</em> for a long report, and while it waited, every new SELECT stood in line behind it. With <code>lock_timeout = '3s'</code> the migration would have failed after three seconds, and you'd run it again later.</p>
+<p>The last query in that sample tells you which statements take the most time in total. When you have a suspect, don't guess. Look at its plan with real numbers. Compare the <code>Buffers</code> line before and after the index:</p>
+${PG_EXPLAIN}
+<p>From 3.4 GB to 5 pages for the same 9 rows. The two comments at the end are what to look for in any plan.</p>
+<p>So the month in the opening wasn't bad luck. A forgotten transaction kept the garbage, the pods opened more processes than the server could carry, and the ALTER had no <code>lock_timeout</code>. Each of them was visible earlier: in <code>pg_stat_user_tables</code>, in <code>SHOW POOLS</code>, in <code>pg_blocking_pids</code>.</p>
+<p>What to remember: keep transactions short. A long one blocks vacuum, brings wraparound closer and makes the lock queue longer, so it's behind most of this lesson. To change a schema without a Thursday like ours, continue with <a href="#/lesson/staff-zero-downtime-migrations">zero-downtime migrations</a>. For more on replicas, read <a href="#/lesson/db-replication">database replication</a>.</p>`,
+        he: `<p>משתמש שומר תמונת פרופיל חדשה, הדף נטען מחדש, והתמונה הישנה עדיין שם. הכתיבה הלכה ל-primary, והקריאה הלכה ל-replica שעוד לא קיבל אותה. streaming replicas מחילים את ה-WAL באופן אסינכרוני כברירת מחדל, ולכן קריאות מהם הן <strong>eventually consistent</strong>.</p>
+<p>יש שני תיקונים נפוצים. אחרי כתיבה, שלח את הקריאות של אותו משתמש ל-primary למשך N שניות. או חכה שה-replica יעבור את ה-LSN של הכתיבה (כלומר ש-<code>pg_last_wal_replay_lsn()</code> יגיע לפחות ל-LSN של ה-commit). בשני המקרים צריך לדעת כמה ה-replicas מפגרים:</p>
 ${PG_REPL}
-<p>שאילתות על replica מתנגשות עם החלת ה-WAL (vacuum מחק שורות שהשאילתה צריכה). אחרי <code>max_standby_streaming_delay</code> (ברירת מחדל 30s) Postgres מבטל את השאילתה: <em>"canceling statement due to conflict with recovery"</em>. <code>hot_standby_feedback=on</code> מפסיק את הביטולים, אבל גורם לשאילתות הארוכות של ה-replica לעכב את ה-vacuum ב-primary – ה-bloat עובר ל-primary. מפרידים replicas של OLTP מ-replicas של אנליטיקה (או משתמשים ב-logical replication / CDC ל-warehouse).</p>
-<p><strong>Locks</strong> הם המקום שבו "זו הייתה מיגרציה של 50ms" הופכת ל-outage של 20 דקות – תור ה-locks הוא FIFO:</p>
+<p>אל תדלג על השאילתה השלישית. replication slot שומר WAL עד שמישהו קורא אותו, ולכן slot שכולם שכחו ממלא את הדיסק של ה-primary.</p>
+<p>ל-replica יש בעיה שנייה. שאילתה ארוכה שם אולי צריכה שורות ש-vacuum כבר מחק ב-primary. אחרי <code>max_standby_streaming_delay</code> (כברירת מחדל 30 שניות) Postgres מבטל אותה, עם ההודעה <em>"canceling statement due to conflict with recovery"</em>. אפשר להגדיר <code>hot_standby_feedback=on</code>, והביטולים נפסקים, אבל עכשיו השאילתות הארוכות של ה-replica מעכבות את ה-vacuum ב-primary, וה-bloat עובר לשם. הפתרון הנקי הוא replicas נפרדים ל-OLTP ולאנליטיקה, או logical replication / CDC לתוך warehouse.</p>
+<p>נשאר לנו יום חמישי, והמיגרציה של 50 ms שחסמה את כולם ל-20 דקות. הסיבה נמצאת בתור של ה-<strong>locks</strong>, שהוא FIFO. השאילתה הראשונה כאן מראה מי חוסם את מי. אחריה קרא לאט את שלושת ה-sessions שבהערות:</p>
 ${PG_LOCKS}
-<p>ותמיד קוראים את ה-plan עם מספרים אמיתיים, לא ניחושים:</p>
-${PG_EXPLAIN}`
+<p>ה-ALTER לא היה איטי. הוא <em>חיכה</em> לדוח ארוך, ובזמן שהוא חיכה, כל SELECT חדש עמד בתור מאחוריו. עם <code>lock_timeout = '3s'</code> המיגרציה הייתה נכשלת אחרי שלוש שניות, והיית מריץ אותה שוב אחר כך.</p>
+<p>השאילתה האחרונה בדוגמה אומרת אילו פקודות לוקחות הכי הרבה זמן בסך הכול. כשיש לך חשוד, אל תנחש. הסתכל על ה-plan שלו עם מספרים אמיתיים. השווה את השורה <code>Buffers</code> לפני האינדקס ואחריו:</p>
+${PG_EXPLAIN}
+<p>ירדנו מ-3.4 GB ל-5 pages בשביל אותן 9 שורות. שתי ההערות בסוף הן מה שכדאי לחפש בכל plan.</p>
+<p>אז החודש מהפתיחה לא היה חוסר מזל. טרנזקציה שנשכחה שמרה את הזבל, ה-pods פתחו יותר תהליכים ממה שהשרת יכול לשאת, ול-ALTER לא היה <code>lock_timeout</code>. את כל אחד מהם אפשר היה לראות קודם: ב-<code>pg_stat_user_tables</code>, ב-<code>SHOW POOLS</code>, ב-<code>pg_blocking_pids</code>.</p>
+<p>מה לזכור: שמור על טרנזקציות קצרות. טרנזקציה ארוכה חוסמת vacuum, מקרבת wraparound ומאריכה את תור ה-locks, ולכן היא עומדת מאחורי רוב השיעור הזה. כדי לשנות סכמה בלי יום חמישי כמו שלנו, המשך אל השיעור על <a href="#/lesson/staff-zero-downtime-migrations">מיגרציות בלי downtime</a>. לעוד על replicas, קרא את השיעור על <a href="#/lesson/db-replication">database replication</a>.</p>`
       }
     }
   ],
@@ -1857,11 +2057,17 @@ INFRA.lessons.push({
   order: 16,
   icon: "🔀",
   level: 3,
-  minutes: 18,
+  minutes: 22,
   title: { en: "Zero-Downtime Schema & Data Migrations", he: "מיגרציות סכמה ונתונים ב-Zero Downtime" },
   tldr: {
     en: "Never make a breaking change in one step. Expand the schema compatibly, make the code tolerate both shapes, backfill in small throttled batches, switch reads behind a flag, and contract only when no running or rollback-able version needs the old shape. Every step must be independently deployable and reversible — and every DDL needs a lock_timeout.",
     he: "אף פעם לא עושים שינוי שובר בצעד אחד. מרחיבים את הסכמה באופן תואם, גורמים לקוד לסבול את שתי הצורות, עושים backfill ב-batches קטנים ומווסתים, מעבירים קריאות מאחורי flag, ומכווצים רק כשאף גרסה שרצה או שאפשר לחזור אליה לא צריכה את הצורה הישנה. כל צעד חייב להיות ניתן ל-deploy ולהחזרה באופן עצמאי – ולכל DDL צריך lock_timeout."
+  },
+  intro: {
+    en: `<p>The ticket says "rename <code>fullname</code> to <code>display_name</code>". One line of SQL, one small change in the code, and everything passes in staging. In production the migration runs, and then the rolling deploy starts. For the next six minutes half of the pods run the old code, and the old code asks for a column that no longer exists. Somebody clicks rollback. Now <em>all</em> the pods ask for a column that no longer exists.</p>
+<p>The SQL was right and the code was right. What was wrong is the idea that they change together. In this lesson we'll do the same rename without one failed request, and then use the same method for bigger things: a table with 200 million rows, and a move to a different database.</p>`,
+    he: `<p>ב-ticket כתוב "לשנות את השם של <code>fullname</code> ל-<code>display_name</code>". שורת SQL אחת, שינוי קטן בקוד, והכול עובר ב-staging. בפרודקשן המיגרציה רצה, ואז מתחיל ה-rolling deploy. בשש הדקות הבאות חצי מה-pods מריצים את הקוד הישן, והקוד הישן מבקש עמודה שכבר לא קיימת. מישהו לוחץ rollback. עכשיו <em>כל</em> ה-pods מבקשים עמודה שכבר לא קיימת.</p>
+<p>ה-SQL היה נכון והקוד היה נכון. מה שלא היה נכון הוא הרעיון שהם משתנים ביחד. בשיעור הזה נעשה את אותו שינוי שם בלי בקשה אחת שנכשלת, ואז נשתמש באותה שיטה לדברים גדולים יותר: טבלה עם 200 מיליון שורות, ומעבר ל-database אחר.</p>`
   },
   analogy: {
     en: "Replacing a bridge on a busy highway. You don't close it and rebuild: you build the new bridge next to the old one (expand), open both and split traffic (dual write), move lanes over a few at a time while watching the traffic cameras (backfill + flagged reads), and only demolish the old bridge after weeks of nobody using it (contract). At every stage you can send cars back to the old bridge.",
@@ -1871,73 +2077,99 @@ INFRA.lessons.push({
     {
       h: { en: "Why one-step migrations break: rolling deploys and rollbacks", he: "למה מיגרציות בצעד אחד נשברות: rolling deploys ו-rollbacks" },
       body: {
-        en: `<p>During a rolling deploy, old and new versions run <em>at the same time</em> against the same database — for minutes, or for days with canaries and multiple regions. And a rollback puts the old code back on the new schema. So every schema state must be compatible with at least two adjacent app versions. Renaming a column in one migration breaks whichever version doesn't know the new name.</p>
+        en: `<p>During a rolling deploy the old and the new version run <em>at the same time</em>, against one database. This lasts minutes, or days if you have canaries and several regions. And a rollback puts the old code on the new schema. So every state of the schema must work with at least two neighbouring versions of the application.</p>
+<p>A rename in one step can't do that, because one of the two versions always has the wrong name. The way out is to have both columns for a while. Read the table by rows, and at each row ask: if I stop here for a week, does everything still work?</p>
 ${ZD_PHASES}
-<p>The <strong>expand/contract</strong> (parallel change) pattern turns one risky change into several boring ones. Rules of thumb:</p>
+<p>The answer is yes in every row. That's the <strong>expand/contract</strong> pattern (also called parallel change). One risky change became six boring ones, and you can go back from almost all of them. Only the last step can't be undone, and by then nobody uses the old column.</p>
+<p>A few rules make it work in daily life:</p>
 <ul>
-<li>Schema migrations run <em>separately</em> from app deploys (a pipeline step or job before the rollout), and are always backward-compatible with the currently running version.</li>
-<li>Additive first: new columns nullable or with constant defaults, new tables, new indexes concurrently.</li>
-<li>Destructive last, delayed: drop columns/tables only after the code that used them is gone from every environment and the rollback window has passed. ORMs that <code>SELECT *</code> into strict structs can crash on dropped columns — deploy "stop reading it" before "drop it".</li>
-</ul>`,
-        he: `<p>במהלך rolling deploy, הגרסה הישנה והחדשה רצות <em>באותו זמן</em> מול אותו database – לכמה דקות, או לכמה ימים עם canaries וכמה regions. ו-rollback מחזיר את הקוד הישן על הסכמה החדשה. אז כל מצב סכמה חייב להיות תואם לפחות לשתי גרסאות אפליקציה צמודות. שינוי שם של עמודה במיגרציה אחת שובר את הגרסה שלא מכירה את השם החדש.</p>
+<li>Schema migrations run <em>separately</em> from the application deploy, as a pipeline step or a job before the rollout, and they're always compatible with the version that's running now.</li>
+<li>Additions come first: new columns that are nullable or have a constant default, new tables, and new indexes built concurrently.</li>
+<li>Destruction comes last, and late. Drop a column only when the code that used it is gone from every environment and the rollback window has passed. An ORM that does <code>SELECT *</code> into a strict struct can crash on a dropped column, so deploy "stop reading it" before "drop it".</li>
+</ul>
+<p>The plan is good. But the first step is an <code>ALTER TABLE</code> on a busy table, and that alone can take the site down.</p>`,
+        he: `<p>במהלך rolling deploy הגרסה הישנה והחדשה רצות <em>באותו זמן</em>, מול database אחד. זה נמשך דקות, או ימים אם יש canaries וכמה regions. ו-rollback מחזיר את הקוד הישן על הסכמה החדשה. לכן כל מצב של הסכמה חייב לעבוד עם לפחות שתי גרסאות סמוכות של האפליקציה.</p>
+<p>שינוי שם בצעד אחד לא יכול לעשות את זה, כי לאחת משתי הגרסאות תמיד יש את השם הלא נכון. הפתרון הוא להחזיק את שתי העמודות לזמן מה. קרא את הטבלה לפי שורות, ובכל שורה שאל: אם אני עוצר כאן לשבוע, הכול עדיין עובד?</p>
 ${ZD_PHASES}
-<p>התבנית של <strong>expand/contract</strong> (parallel change) הופכת שינוי מסוכן אחד לכמה שינויים משעממים. כללי אצבע:</p>
+<p>התשובה היא כן בכל שורה. זאת התבנית <strong>expand/contract</strong> (שנקראת גם parallel change). שינוי מסוכן אחד הפך לשישה משעממים, וכמעט מכולם אפשר לחזור. רק את הצעד האחרון אי אפשר לבטל, ועד אז אף אחד לא משתמש בעמודה הישנה.</p>
+<p>כמה כללים גורמים לזה לעבוד ביום-יום:</p>
 <ul>
-<li>מיגרציות סכמה רצות <em>בנפרד</em> מ-deploy של האפליקציה (צעד ב-pipeline או job לפני ה-rollout), ותמיד תואמות לאחור לגרסה שרצה כרגע.</li>
-<li>קודם תוספות: עמודות חדשות nullable או עם default קבוע, טבלאות חדשות, אינדקסים חדשים ב-CONCURRENTLY.</li>
-<li>הרסני אחרון, ובאיחור: מוחקים עמודות/טבלאות רק אחרי שהקוד שהשתמש בהן נעלם מכל הסביבות וחלון ה-rollback עבר. ORMs שעושים <code>SELECT *</code> לתוך structs קשיחים יכולים לקרוס על עמודות שנמחקו – עושים deploy של "להפסיק לקרוא" לפני "למחוק".</li>
-</ul>`
+<li>מיגרציות סכמה רצות <em>בנפרד</em> מה-deploy של האפליקציה, כצעד ב-pipeline או כ-job לפני ה-rollout, והן תמיד תואמות לגרסה שרצה עכשיו.</li>
+<li>תוספות באות קודם: עמודות חדשות שהן nullable או עם default קבוע, טבלאות חדשות, ואינדקסים חדשים שנבנים ב-CONCURRENTLY.</li>
+<li>מחיקות באות בסוף, ומאוחר. מחק עמודה רק כשהקוד שהשתמש בה נעלם מכל הסביבות וחלון ה-rollback עבר. ORM שעושה <code>SELECT *</code> לתוך struct קשיח יכול לקרוס על עמודה שנמחקה, אז עשה deploy של "להפסיק לקרוא אותה" לפני "למחוק אותה".</li>
+</ul>
+<p>התוכנית טובה. אבל הצעד הראשון הוא <code>ALTER TABLE</code> על טבלה עמוסה, וזה לבד יכול להפיל את האתר.</p>`
       }
     },
     {
       h: { en: "Safe DDL in PostgreSQL", he: "DDL בטוח ב-PostgreSQL" },
       body: {
-        en: `<p>The danger in DDL is rarely the work itself — it's the lock. Most <code>ALTER TABLE</code> forms take <strong>AccessExclusiveLock</strong>, which conflicts even with SELECT, and the lock queue is FIFO: one blocked ALTER freezes the table for everyone behind it.</p>
+        en: `<p>The danger in DDL is rarely the work itself. It's the lock. Most forms of <code>ALTER TABLE</code> take an <strong>AccessExclusiveLock</strong>, which conflicts even with SELECT. And the lock queue is FIFO, so one ALTER that waits freezes the table for everybody who comes after it.</p>
+<p>So every DDL session starts with a <code>lock_timeout</code>. After that, the question is which commands only change metadata and which ones rewrite or scan the whole table. The sample goes through the common ones. Compare SAFE with UNSAFE, and then see how a dangerous command is split into two that aren't:</p>
 ${ZD_PG}
-<p>Linters catch these before review: <strong>squawk</strong> for raw SQL migrations, <code>strong_migrations</code> (Rails), <code>django-pg-zero-downtime-migrations</code>, Atlas lint. Make them a required CI check — humans don't reliably remember which ALTER forms rewrite the table.</p>
-<blockquote>⚠️ Production tip: test migrations against a production-sized copy (restore of a snapshot) and time them. "It took 40ms in staging" means nothing when staging has 10,000 rows and prod has 400 million.</blockquote>`,
-        he: `<p>הסכנה ב-DDL היא כמעט אף פעם לא העבודה עצמה – היא ה-lock. רוב הצורות של <code>ALTER TABLE</code> לוקחות <strong>AccessExclusiveLock</strong>, שמתנגש אפילו עם SELECT, ותור ה-locks הוא FIFO: ALTER חסום אחד מקפיא את הטבלה לכל מי שמאחוריו.</p>
+<p>The same trick appears three times. For NOT NULL, for a foreign key and for a unique constraint, you do the long work under a weak lock (<code>VALIDATE</code>, <code>CONCURRENTLY</code>), and take the strong lock only for a moment at the end. And remember that <code>CREATE INDEX CONCURRENTLY</code> can fail and leave an INVALID index behind, which still costs you on every write.</p>
+<p>Nobody remembers this list reliably, so let a linter do it, as a required check in the CI: <strong>squawk</strong> for raw SQL, <code>strong_migrations</code> for Rails, <code>django-pg-zero-downtime-migrations</code>, or Atlas lint.</p>
+<blockquote>⚠️ Production tip: run migrations against a copy with the size of production (a restored snapshot), and measure the time. "It took 40ms in staging" means nothing when staging has 10,000 rows and production has 400 million.</blockquote>
+<p>The new column exists now, and it's empty. How do you fill 200 million rows without anybody noticing?</p>`,
+        he: `<p>הסכנה ב-DDL היא כמעט אף פעם לא העבודה עצמה. היא ה-lock. רוב הצורות של <code>ALTER TABLE</code> לוקחות <strong>AccessExclusiveLock</strong>, שמתנגש אפילו עם SELECT. ותור ה-locks הוא FIFO, ולכן ALTER אחד שמחכה מקפיא את הטבלה לכל מי שבא אחריו.</p>
+<p>לכן כל session של DDL מתחיל ב-<code>lock_timeout</code>. אחרי זה, השאלה היא אילו פקודות משנות רק metadata ואילו כותבות מחדש או סורקות את כל הטבלה. הדוגמה עוברת על הנפוצות. השווה בין SAFE ל-UNSAFE, ואז ראה איך פקודה מסוכנת מתפצלת לשתיים שלא:</p>
 ${ZD_PG}
-<p>Linters תופסים את אלה לפני ה-review: <strong>squawk</strong> למיגרציות SQL גולמיות, <code>strong_migrations</code> (Rails), <code>django-pg-zero-downtime-migrations</code>, Atlas lint. הופכים אותם ל-check חובה ב-CI – בני אדם לא זוכרים באופן אמין אילו צורות ALTER כותבות את הטבלה מחדש.</p>
-<blockquote>⚠️ טיפ לפרודקשן: בודקים מיגרציות מול עותק בגודל פרודקשן (שחזור של snapshot) ומודדים זמן. "זה לקח 40ms ב-staging" לא אומר כלום כשב-staging יש 10,000 שורות ובפרודקשן 400 מיליון.</blockquote>`
+<p>אותו טריק מופיע שלוש פעמים. בשביל NOT NULL, בשביל foreign key ובשביל unique constraint, עושים את העבודה הארוכה תחת lock חלש (<code>VALIDATE</code>, <code>CONCURRENTLY</code>), ולוקחים את ה-lock החזק רק לרגע בסוף. וזכור ש-<code>CREATE INDEX CONCURRENTLY</code> יכול להיכשל ולהשאיר מאחוריו אינדקס INVALID, שעדיין עולה לך בכל כתיבה.</p>
+<p>אף אחד לא זוכר את הרשימה הזאת באופן אמין, אז תן ל-linter לעשות את זה, כ-check חובה ב-CI: <strong>squawk</strong> ל-SQL גולמי, <code>strong_migrations</code> ל-Rails, <code>django-pg-zero-downtime-migrations</code>, או Atlas lint.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הרץ מיגרציות מול עותק בגודל של פרודקשן (snapshot משוחזר), ומדוד את הזמן. "זה לקח 40ms ב-staging" לא אומר כלום כשב-staging יש 10,000 שורות ובפרודקשן 400 מיליון.</blockquote>
+<p>העמודה החדשה קיימת עכשיו, והיא ריקה. איך ממלאים 200 מיליון שורות בלי שאף אחד ירגיש?</p>`
       }
     },
     {
       h: { en: "Backfills and online schema change tools", he: "Backfills וכלי online schema change" },
       body: {
-        en: `<p>One giant <code>UPDATE users SET display_name = fullname</code> on 200M rows is a single multi-hour transaction: it holds row locks, generates a WAL tsunami that lags every replica, doubles the table size in dead tuples and pins the vacuum horizon. Backfill in small, idempotent, throttled batches:</p>
+        en: `<p>The obvious way is <code>UPDATE users SET display_name = fullname</code>. On 200M rows this is one transaction of several hours. It holds the row locks, writes so much WAL that every replica falls behind, doubles the size of the table with dead tuples, and doesn't let vacuum clean anything until it ends.</p>
+<p>Do it in small batches instead. As you read the script, check what happens if you kill it in the middle and start again:</p>
 ${ZD_BACKFILL}
-<p>On MySQL, where many DDLs historically copied the table, use the online schema change tools (or check if INSTANT applies first):</p>
+<p>Nothing bad happens. The condition <code>display_name IS NULL</code> skips the rows that are already done, so the script is idempotent. Each batch is a short transaction, and the <code>sleep</code> gives the replicas time to breathe. At the speed in the last line, 200 million rows take a bit more than three hours, and nobody feels it.</p>
+<p>In MySQL many DDL commands used to copy the whole table. So first check whether INSTANT works for your change, and if not, use an online schema change tool. The sample shows all three options:</p>
 ${ZD_MYSQL}
-<p>gh-ost is generally preferred at scale because it avoids triggers and can be throttled, paused and postponed at cut-over; pt-osc is simpler and works where you can't read the binlog. Both need extra disk for the full shadow copy of the table.</p>`,
-        he: `<p><code>UPDATE users SET display_name = fullname</code> ענק אחד על 200M שורות הוא טרנזקציה אחת של כמה שעות: היא מחזיקה row locks, מייצרת צונאמי של WAL שגורם לפיגור בכל replica, מכפילה את גודל הטבלה ב-dead tuples ומקבעת את ה-horizon של vacuum. עושים backfill ב-batches קטנים, idempotent ומווסתים:</p>
+<p>Both tools build a shadow copy of the table and swap the names at the end, so both need disk space for a full copy. At a large scale people usually prefer gh-ost. It doesn't use triggers, and you can throttle it, pause it and postpone the cut-over. pt-osc is simpler, and works where you can't read the binlog.</p>
+<p>So far the old and the new shape were in the same database. What if the new one is somewhere else?</p>`,
+        he: `<p>הדרך המתבקשת היא <code>UPDATE users SET display_name = fullname</code>. על 200M שורות זאת טרנזקציה אחת של כמה שעות. היא מחזיקה את ה-row locks, כותבת כל כך הרבה WAL שכל replica מתחיל לפגר, מכפילה את גודל הטבלה ב-dead tuples, ולא נותנת ל-vacuum לנקות כלום עד שהיא מסתיימת.</p>
+<p>במקום זה, עשה את זה ב-batches קטנים. כשאתה קורא את הסקריפט, בדוק מה קורה אם הורגים אותו באמצע ומתחילים שוב:</p>
 ${ZD_BACKFILL}
-<p>ב-MySQL, שבו הרבה DDLs היסטורית העתיקו את הטבלה, משתמשים בכלי online schema change (או בודקים קודם אם INSTANT רלוונטי):</p>
+<p>לא קורה שום דבר רע. התנאי <code>display_name IS NULL</code> מדלג על השורות שכבר טופלו, ולכן הסקריפט הוא idempotent. כל batch הוא טרנזקציה קצרה, וה-<code>sleep</code> נותן ל-replicas זמן לנשום. בקצב שבשורה האחרונה, 200 מיליון שורות לוקחות קצת יותר משלוש שעות, ואף אחד לא מרגיש.</p>
+<p>ב-MySQL הרבה פקודות DDL היו מעתיקות את כל הטבלה. לכן בדוק קודם אם INSTANT עובד לשינוי שלך, ואם לא, השתמש בכלי online schema change. הדוגמה מראה את שלוש האפשרויות:</p>
 ${ZD_MYSQL}
-<p>בקנה מידה גדול בדרך כלל מעדיפים gh-ost כי הוא נמנע מ-triggers ואפשר לווסת, לעצור ולדחות אותו בשלב ה-cut-over; pt-osc פשוט יותר ועובד איפה שאי אפשר לקרוא את ה-binlog. שניהם צריכים דיסק נוסף לעותק הצל המלא של הטבלה.</p>`
+<p>שני הכלים בונים עותק צל של הטבלה ומחליפים את השמות בסוף, ולכן שניהם צריכים מקום בדיסק לעותק מלא. בקנה מידה גדול מעדיפים בדרך כלל את gh-ost. הוא לא משתמש ב-triggers, ואפשר לווסת אותו, לעצור אותו ולדחות את ה-cut-over. הכלי pt-osc פשוט יותר, ועובד במקומות שבהם אי אפשר לקרוא את ה-binlog.</p>
+<p>עד עכשיו הצורה הישנה והחדשה היו באותו database. מה אם החדשה נמצאת במקום אחר?</p>`
       }
     },
     {
       h: { en: "Data store moves: dual writes, shadow reads, flags and rollback plans", he: "העברת data store: dual writes, shadow reads, flags ותוכניות rollback" },
       body: {
-        en: `<p>Moving data between systems (monolith DB → service DB, MySQL → Postgres, self-hosted → managed) follows the same expand/contract arc, with verification in the middle:</p>
+        en: `<p>Moving orders out of the monolith's database, going from MySQL to Postgres, or from self-hosted to managed: all of these follow the same path of expand and contract. There's one addition in the middle, because now you must prove that the two stores say the same thing.</p>
+<p>In this Go code, look at what happens when the <em>new</em> store fails:</p>
 ${ZD_DUAL}
+<p>The user doesn't feel it. The old store is still the source of truth, and the new one is only a follower that gets repaired. From this code come four tools:</p>
 <ul>
-<li><strong>Dual writes</strong> in application code are not atomic across two stores — one write can succeed and the other fail. Treat the new store as a follower: repair through an outbox/queue, or better, use <strong>CDC</strong> (Debezium reading the WAL/binlog) to stream changes, which gives ordering and doesn't depend on every code path remembering to dual-write.</li>
-<li><strong>Shadow reads</strong> compare results without serving them; a mismatch rate dashboard is your go/no-go signal.</li>
-<li><strong>Feature flags</strong> make the cut-over gradual (1% of tenants → 10% → 100%) and the rollback a config change instead of a deploy.</li>
-<li><strong>Rollback plan</strong>, written before you start: for each phase, how to go back, how long it takes, and the point of no return. Keep reverse sync (new → old) running for a while after cut-over so rollback doesn't lose writes made on the new store.</li>
+<li><strong>Dual writes</strong> aren't atomic across two stores, so one write can succeed while the other fails. Repair through an outbox or a queue. Better, use <strong>CDC</strong> (Debezium that reads the WAL or the binlog) to stream the changes. It keeps the order, and doesn't depend on every code path remembering to write twice.</li>
+<li><strong>Shadow reads</strong> compare the results without returning them to the user. A dashboard of the mismatch rate is your go/no-go signal.</li>
+<li><strong>Feature flags</strong> make the cut-over gradual (1% of tenants → 10% → 100%), and make the rollback a config change instead of a deploy.</li>
+<li><strong>A rollback plan</strong> that's written before you start: for each phase, how you go back, how long it takes, and where the point of no return is. After the cut-over keep a reverse sync (new → old) for a while, so a rollback won't lose the writes that were made on the new store.</li>
 </ul>
-<blockquote>💡 Real world: the riskiest moment is the step you can't undo — dropping the old column or stopping reverse sync. Put it on the calendar weeks later, behind a checklist: no reads of the old path in metrics for 14 days, backups verified, owner sign-off.</blockquote>`,
-        he: `<p>העברת מידע בין מערכות (DB של המונוליט ← DB של שירות, MySQL ← Postgres, self-hosted ← מנוהל) הולכת באותה קשת של expand/contract, עם אימות באמצע:</p>
+<blockquote>💡 Real world: the riskiest moment is the step you can't undo, when you drop the old column or stop the reverse sync. Put it in the calendar for some weeks later, behind a checklist: no reads of the old path in the metrics for 14 days, backups verified, sign-off from the owner.</blockquote>
+<p>Now do the rename from the ticket again. You add <code>display_name</code> with a <code>lock_timeout</code>. You deploy code that writes both columns, fill the old rows over one afternoon, and move the reads with a flag. Halfway through, somebody clicks rollback for a different reason, and nothing happens, because the old code still finds its column. Three weeks later you drop <code>fullname</code>, and nobody notices.</p>
+<p>What to remember: old and new code always run together, so never make them disagree about the schema. To understand the locks and the vacuum behind these rules, read <a href="#/lesson/staff-postgres-at-scale">Postgres at scale</a>. For the deploy side of the story, continue with <a href="#/lesson/rel-deployments">deployment strategies</a>.</p>`,
+        he: `<p>להוציא את ההזמנות מה-database של המונוליט, לעבור מ-MySQL ל-Postgres, או מ-self-hosted למנוהל: כל אלה הולכים באותו מסלול של expand ו-contract. יש תוספת אחת באמצע, כי עכשיו צריך להוכיח ששני ה-stores אומרים אותו דבר.</p>
+<p>בקוד ה-Go הזה, הסתכל מה קורה כשה-store <em>החדש</em> נכשל:</p>
 ${ZD_DUAL}
+<p>המשתמש לא מרגיש. ה-store הישן הוא עדיין מקור האמת, והחדש הוא רק follower שמתקנים אותו. מהקוד הזה יוצאים ארבעה כלים:</p>
 <ul>
-<li><strong>Dual writes</strong> בקוד האפליקציה אינם אטומיים בין שני stores – כתיבה אחת יכולה להצליח והשנייה להיכשל. מתייחסים ל-store החדש כ-follower: מתקנים דרך outbox/תור, או עדיף, משתמשים ב-<strong>CDC</strong> (Debezium שקורא את ה-WAL/binlog) כדי להזרים שינויים, מה שנותן סדר ולא תלוי בזה שכל נתיב קוד יזכור לעשות dual write.</li>
-<li><strong>Shadow reads</strong> משווים תוצאות בלי להגיש אותן; dashboard של שיעור mismatch הוא אות ה-go/no-go שלך.</li>
-<li><strong>Feature flags</strong> הופכים את ה-cut-over להדרגתי (1% מה-tenants ← 10% ← 100%) ואת ה-rollback לשינוי קונפיג במקום deploy.</li>
-<li><strong>תוכנית rollback</strong>, כתובה לפני שמתחילים: לכל שלב, איך חוזרים, כמה זמן זה לוקח, ומהי נקודת האל-חזור. משאירים reverse sync (חדש ← ישן) רץ לזמן מה אחרי ה-cut-over, כדי ש-rollback לא יאבד כתיבות שנעשו ב-store החדש.</li>
+<li><strong>Dual writes</strong> אינם אטומיים בין שני stores, ולכן כתיבה אחת יכולה להצליח בזמן שהשנייה נכשלת. תקן דרך outbox או תור. עדיף להשתמש ב-<strong>CDC</strong> (Debezium שקורא את ה-WAL או את ה-binlog) כדי להזרים את השינויים. הוא שומר על הסדר, ולא תלוי בכך שכל נתיב בקוד יזכור לכתוב פעמיים.</li>
+<li><strong>Shadow reads</strong> משווים את התוצאות בלי להחזיר אותן למשתמש. dashboard של שיעור ה-mismatch הוא אות ה-go/no-go שלך.</li>
+<li><strong>Feature flags</strong> הופכים את ה-cut-over להדרגתי (1% מה-tenants ← 10% ← 100%), ואת ה-rollback לשינוי קונפיג במקום deploy.</li>
+<li><strong>תוכנית rollback</strong> שנכתבת לפני שמתחילים: לכל שלב, איך חוזרים, כמה זמן זה לוקח, ואיפה נקודת האל-חזור. אחרי ה-cut-over השאר reverse sync (מהחדש אל הישן) לזמן מה, כדי ש-rollback לא יאבד את הכתיבות שנעשו ב-store החדש.</li>
 </ul>
-<blockquote>💡 מהשטח: הרגע הכי מסוכן הוא הצעד שאי אפשר לבטל – מחיקת העמודה הישנה או עצירת ה-reverse sync. שמים אותו ביומן כמה שבועות אחר כך, מאחורי checklist: אין קריאות לנתיב הישן במטריקות כבר 14 יום, גיבויים אומתו, ה-owner חתם.</blockquote>`
+<blockquote>💡 מהשטח: הרגע הכי מסוכן הוא הצעד שאי אפשר לבטל, כשמוחקים את העמודה הישנה או עוצרים את ה-reverse sync. שים אותו ביומן כמה שבועות אחר כך, מאחורי checklist: אין קריאות לנתיב הישן במטריקות כבר 14 יום, הגיבויים אומתו, וה-owner חתם.</blockquote>
+<p>עכשיו עשה שוב את שינוי השם מה-ticket. אתה מוסיף את <code>display_name</code> עם <code>lock_timeout</code>. אתה עושה deploy לקוד שכותב לשתי העמודות, ממלא את השורות הישנות באחר צהריים אחד, ומעביר את הקריאות עם flag. באמצע מישהו לוחץ rollback מסיבה אחרת, ולא קורה כלום, כי הקוד הישן עדיין מוצא את העמודה שלו. שלושה שבועות אחר כך אתה מוחק את <code>fullname</code>, ואף אחד לא שם לב.</p>
+<p>מה לזכור: קוד ישן וקוד חדש תמיד רצים ביחד, אז אף פעם אל תגרום להם לא להסכים על הסכמה. כדי להבין את ה-locks ואת ה-vacuum שמאחורי הכללים האלה, קרא את השיעור על <a href="#/lesson/staff-postgres-at-scale">Postgres בסקייל</a>. לצד של ה-deploy בסיפור, המשך אל השיעור על <a href="#/lesson/rel-deployments">אסטרטגיות deployment</a>.</p>`
       }
     }
   ],
@@ -1950,7 +2182,7 @@ ${ZD_DUAL}
   ],
   mnemonic: { en: "Expand, Migrate, Contract — and 'add fast, drop slow'. No DDL without lock_timeout.", he: "Expand, Migrate, Contract – ו-'להוסיף מהר, למחוק לאט'. אין DDL בלי lock_timeout." },
   pitfalls: [
-    { en: "Running migrations inside the app's startup (every pod races to migrate): use one job/pipeline step, with a lock, before the rollout.", he: "להריץ מיגרציות בעליית האפליקציה (כל pod מתחרה על המיגרציה): משתמשים ב-job/צעד pipeline אחד, עם lock, לפני ה-rollout." },
+    { en: "Running migrations inside the app's startup (every pod races to migrate): use one job/pipeline step, with a lock, before the rollout.", he: "להריץ מיגרציות בעליית האפליקציה (כל pod מתחרה על המיגרציה): משתמשים ב-job או בצעד pipeline אחד, עם lock, לפני ה-rollout." },
     { en: "Plain CREATE INDEX on a hot table: it blocks writes for the whole build — minutes to hours.", he: "CREATE INDEX רגיל על טבלה חמה: הוא חוסם כתיבות לכל זמן הבנייה – דקות עד שעות." },
     { en: "Dropping a column in the same release that stops using it: the still-running old pods (and any rollback) crash.", he: "למחוק עמודה באותו release שמפסיק להשתמש בה: ה-pods הישנים שעדיין רצים (וכל rollback) קורסים." },
     { en: "One-shot backfill UPDATE of millions of rows: replica lag, WAL explosion, bloat and a horizon that blocks vacuum.", he: "UPDATE חד-פעמי של backfill על מיליוני שורות: replica lag, פיצוץ של WAL, bloat ו-horizon שחוסם את vacuum." }
@@ -2161,11 +2393,17 @@ INFRA.lessons.push({
   order: 17,
   icon: "🏗️",
   level: 3,
-  minutes: 19,
+  minutes: 24,
   title: { en: "Terraform at Scale: State, Modules, Drift, PR Workflows & Policy", he: "Terraform בקנה מידה: State, מודולים, Drift, PR Workflows ו-Policy" },
   tldr: {
     en: "At scale, Terraform problems are organisational: split state by blast radius and change rate, version modules like APIs, run every plan/apply through a PR workflow (Atlantis, HCP Terraform, Spacelift) with policy-as-code on the plan JSON, detect drift nightly, and refactor with import/moved/removed blocks instead of state surgery. OpenTofu is a drop-in-compatible fork worth evaluating.",
     he: "בקנה מידה, הבעיות של Terraform הן ארגוניות: מפצלים state לפי blast radius וקצב שינויים, מנהלים גרסאות למודולים כמו ל-APIs, מעבירים כל plan/apply דרך PR workflow (Atlantis, HCP Terraform, Spacelift) עם policy-as-code על ה-JSON של ה-plan, מזהים drift כל לילה, ועושים refactor עם בלוקים של import/moved/removed במקום ניתוחים ב-state. OpenTofu הוא fork תואם שכדאי לבחון."
+  },
+  intro: {
+    en: `<p>You need to add one queue. You open a PR with eight lines of Terraform, and the plan takes nine minutes. When it finally ends, it says it will also change a security group you've never heard of. Somebody fixed it by hand in the console last month, and now your queue is going to undo the fix. You ask in the channel whether it's safe to apply. Another team answers that you'll have to wait anyway, because they hold the lock.</p>
+<p>The Terraform code is fine. What doesn't fit any more is how twenty people work on it together. In this lesson we'll fix that in four steps: split the state, protect it, refactor it safely and catch manual changes, and at the end move <code>apply</code> from laptops into the PR.</p>`,
+    he: `<p>אתה צריך להוסיף queue אחד. אתה פותח PR עם שמונה שורות Terraform, וה-plan לוקח תשע דקות. כשהוא סוף סוף נגמר, הוא אומר שהוא ישנה גם security group שמעולם לא שמעת עליו. מישהו תיקן אותו ביד בקונסול בחודש שעבר, ועכשיו ה-queue שלך עומד לבטל את התיקון. אתה שואל בערוץ אם בטוח לעשות apply. צוות אחר עונה שממילא תצטרך לחכות, כי ה-lock אצלם.</p>
+<p>קוד ה-Terraform בסדר. מה שכבר לא מתאים הוא הדרך שבה עשרים אנשים עובדים עליו ביחד. בשיעור הזה נתקן את זה בארבעה צעדים: נפצל את ה-state, נגן עליו, נעשה refactor בטוח ונתפוס שינויים ידניים, ובסוף נעביר את ה-<code>apply</code> מהלפטופים אל ה-PR.</p>`
   },
   analogy: {
     en: "State files are the land registry of your cloud. One registry book for the whole country means every clerk waits for the same book and one coffee spill ruins everything. Split it per district (component/env) and clerks work in parallel, a spill ruins one district. The PR workflow is the notary: no change to the registry without a signed, reviewed deed (the saved plan), and the zoning laws (policy-as-code) are checked automatically before the stamp.",
@@ -2175,79 +2413,105 @@ INFRA.lessons.push({
     {
       h: { en: "State layout and blast radius", he: "מבנה ה-state ו-blast radius" },
       body: {
-        en: `<p>Every <code>terraform apply</code> can touch anything in its state. So the state boundary <em>is</em> your blast radius, your lock granularity and your plan time. Split along three axes: <strong>environment</strong> (prod never shares state with staging), <strong>region</strong>, and <strong>component by change rate and risk</strong> (network and data change rarely and are catastrophic to break; app resources change daily).</p>
+        en: `<p>Every <code>terraform apply</code> can touch anything in its state. So the border of the state decides three things at once: what you can break by mistake, who waits for the lock, and how long a plan takes. Our nine minutes, the stranger's security group and the busy lock are one problem. Too much lives in one state.</p>
+<p>Split it along three lines. By <strong>environment</strong>, because prod never shares a state with staging. By <strong>region</strong>. And by <strong>component, according to how often it changes and how risky it is</strong>: the network changes rarely and is a catastrophe to break, while application resources change every day. In the layout, read the right column, and then compare the two halves at the bottom:</p>
 ${TF_LAYOUT}
+<p>With the split, your queue lives in <code>apps/payments</code>. Its plan takes less than a minute, and it can't touch the network even if you try. Some practical advice for the split:</p>
 <ul>
-<li>Target 50-300 resources per state as a heuristic; a plan over a few minutes kills PR feedback loops and hits provider API rate limits.</li>
-<li>Prefer directories per environment over CLI workspaces for prod separation — workspaces share backend config and code, making "oops, wrong workspace" too easy. Workspaces fit identical ephemeral copies (preview envs).</li>
-<li>Pass data between states via <code>terraform_remote_state</code> or, with looser coupling, published outputs (SSM parameters, tags + data sources). Every cross-state link is a deploy-order dependency — keep the graph shallow.</li>
-<li>Terragrunt (or HCP Terraform Stacks / Terramate) keeps many root modules DRY: shared backend generation, dependency ordering, <code>run --all</code> across components.</li>
-</ul>`,
-        he: `<p>כל <code>terraform apply</code> יכול לגעת בכל דבר ב-state שלו. אז הגבול של ה-state <em>הוא</em> ה-blast radius שלך, הרזולוציה של ה-lock וזמן ה-plan. מפצלים לאורך שלושה צירים: <strong>סביבה</strong> (prod אף פעם לא חולק state עם staging), <strong>region</strong>, ו-<strong>רכיב לפי קצב שינוי וסיכון</strong> (רשת ו-data משתנים לעיתים רחוקות וקטסטרופליים כשנשברים; משאבי אפליקציה משתנים כל יום).</p>
+<li>As a rule of thumb, aim for 50-300 resources per state. A plan of more than a few minutes kills the feedback in the PR and hits the API rate limits of the provider.</li>
+<li>To separate prod, prefer a directory per environment over CLI workspaces. Workspaces share the backend config and the code, so "oops, wrong workspace" is too easy. They do fit identical, short-lived copies such as preview environments.</li>
+<li>To pass data between states, use <code>terraform_remote_state</code>, or published outputs (SSM parameters, tags with data sources) for a looser coupling. Every link between states is a dependency in the deploy order, so keep the graph shallow.</li>
+<li>Many root modules mean repetition. Terragrunt, HCP Terraform Stacks or Terramate reduce it, with a shared backend, ordering of dependencies and <code>run --all</code> over the components.</li>
+</ul>
+<p>Now you have dozens of state files instead of one, and each of them is a sensitive thing. Let's see how to hold them.</p>`,
+        he: `<p>כל <code>terraform apply</code> יכול לגעת בכל דבר ב-state שלו. לכן הגבול של ה-state קובע שלושה דברים בבת אחת: מה אפשר לשבור בטעות, מי מחכה ל-lock, וכמה זמן לוקח plan. תשע הדקות שלנו, ה-security group הזר וה-lock התפוס הם בעיה אחת. יותר מדי דברים חיים ב-state אחד.</p>
+<p>פצל אותו לאורך שלושה קווים. לפי <strong>סביבה</strong>, כי prod אף פעם לא חולק state עם staging. לפי <strong>region</strong>. ולפי <strong>רכיב, בהתאם לקצב השינוי ולסיכון שלו</strong>: הרשת משתנה לעיתים רחוקות וזאת קטסטרופה אם היא נשברת, ומשאבי האפליקציה משתנים כל יום. במבנה הזה, קרא את העמודה הימנית, ואז השווה בין שני החצאים שלמטה:</p>
 ${TF_LAYOUT}
+<p>אחרי הפיצול, ה-queue שלך חי ב-<code>apps/payments</code>. ה-plan שלו לוקח פחות מדקה, והוא לא יכול לגעת ברשת גם אם תנסה. כמה עצות מעשיות לפיצול:</p>
 <ul>
-<li>כהיוריסטיקה, מכוונים ל-50-300 משאבים לכל state; plan של יותר מכמה דקות הורג את לולאת הפידבק ב-PR ונתקע ב-rate limits של ה-API של ה-provider.</li>
-<li>להפרדת prod עדיפות תיקיות לכל סביבה על פני CLI workspaces – workspaces חולקים קונפיג backend וקוד, וזה הופך את "אופס, workspace לא נכון" לקל מדי. Workspaces מתאימים לעותקים זהים וזמניים (סביבות preview).</li>
-<li>מעבירים מידע בין states דרך <code>terraform_remote_state</code> או, עם צימוד רופף יותר, outputs שמפורסמים (SSM parameters, tags + data sources). כל קישור בין states הוא תלות בסדר ה-deploy – שומרים על גרף רדוד.</li>
-<li>Terragrunt (או HCP Terraform Stacks / Terramate) שומר הרבה root modules בלי חזרות: יצירת backend משותפת, סדר תלויות, <code>run --all</code> על פני רכיבים.</li>
-</ul>`
+<li>ככלל אצבע, כוון ל-50-300 משאבים לכל state. ריצת plan של יותר מכמה דקות הורג את הפידבק ב-PR ונתקע ב-rate limits של ה-API של ה-provider.</li>
+<li>כדי להפריד את prod, העדף תיקייה לכל סביבה על פני CLI workspaces. ה-workspaces חולקים את קונפיג ה-backend ואת הקוד, ולכן "אופס, workspace לא נכון" הוא קל מדי. הם כן מתאימים לעותקים זהים וקצרי-חיים, כמו סביבות preview.</li>
+<li>כדי להעביר מידע בין states, השתמש ב-<code>terraform_remote_state</code>, או ב-outputs שמפורסמים (SSM parameters, tags עם data sources) לצימוד רופף יותר. כל קישור בין states הוא תלות בסדר ה-deploy, אז שמור על גרף רדוד.</li>
+<li>הרבה root modules מביאים חזרות. הכלים Terragrunt, HCP Terraform Stacks ו-Terramate מצמצמים אותן, עם backend משותף, סדר של תלויות ו-<code>run --all</code> על כל הרכיבים.</li>
+</ul>
+<p>עכשיו יש לך עשרות קובצי state במקום אחד, וכל אחד מהם הוא דבר רגיש. בוא נראה איך מחזיקים אותם.</p>`
       }
     },
     {
       h: { en: "Remote state, locking and module versioning", he: "Remote state, locking וגרסאות למודולים" },
       body: {
-        en: `<p>State contains secrets in plain text (DB passwords, generated keys) and is the source of truth for what Terraform owns. Treat it as tier-0 data: encrypted, versioned (to roll back a corrupted state), access limited to the CI identity plus a break-glass role, and locked during writes.</p>
+        en: `<p>Open a state file once and you'll see why it needs protection. Database passwords and generated keys are there in plain text. It's also the only record of what Terraform owns. So treat it as tier-0 data: encrypted, versioned (so you can go back from a corrupted state), locked during writes, and readable only by the identity of the CI and one break-glass role.</p>
+<p>The first block in the sample does all of that. The rest shows how to read the outputs of another component, and how to use a module by version:</p>
 ${TF_BACKEND}
-<p>Modules are APIs consumed by other teams, so version them that way: semantic versioning, a CHANGELOG, a breaking change = major bump with a <code>moved</code>-block migration path, and automated tests (<code>terraform test</code> with <code>.tftest.hcl</code>, or Terratest) that create real resources in a sandbox account. Prod pins exact versions; Renovate opens PRs to bump them, and the plan in that PR shows the real effect.</p>
-<blockquote>⚠️ Production tip: commit <code>.terraform.lock.hcl</code> and include hashes for every platform your CI and engineers use (<code>terraform providers lock -platform=linux_amd64 -platform=darwin_arm64</code>). Unpinned providers are how a Monday-morning plan suddenly wants to replace 40 resources.</blockquote>`,
-        he: `<p>ה-state מכיל סודות ב-plain text (סיסמאות DB, מפתחות שנוצרו) והוא מקור האמת למה ש-Terraform מחזיק. מתייחסים אליו כמידע tier-0: מוצפן, עם versioning (כדי לחזור מ-state פגום), גישה מוגבלת לזהות ה-CI ועוד role של break-glass, ונעול בזמן כתיבות.</p>
+<p>If you still use a DynamoDB table for locking, note the <code>use_lockfile</code> line. S3 can do it by itself now.</p>
+<p>Why does the module have an exact version? Because a module is an API that other teams consume, so manage it like one: semantic versions, a CHANGELOG, and a major bump for a breaking change, with <code>moved</code> blocks as the migration path. Test it automatically with <code>terraform test</code> (<code>.tftest.hcl</code> files) or Terratest, which create real resources in a sandbox account. Prod pins exact versions, Renovate opens a PR to bump them, and the plan in that PR shows what will really happen.</p>
+<blockquote>⚠️ Production tip: commit <code>.terraform.lock.hcl</code>, with hashes for every platform that your CI and engineers use (<code>terraform providers lock -platform=linux_amd64 -platform=darwin_arm64</code>). A provider that isn't pinned is how a plan on Monday morning suddenly wants to replace 40 resources.</blockquote>
+<p>All this is easy in a new project. But you have one big state, in production, today. How do you split it without destroying anything?</p>`,
+        he: `<p>פתח פעם אחת קובץ state ותראה למה צריך להגן עליו. סיסמאות של databases ומפתחות שנוצרו נמצאים שם ב-plain text. הוא גם הרישום היחיד של מה ש-Terraform מחזיק. לכן התייחס אליו כמידע tier-0: מוצפן, עם versioning (כדי שאפשר יהיה לחזור מ-state פגום), נעול בזמן כתיבה, ונגיש לקריאה רק לזהות של ה-CI ול-role אחד של break-glass.</p>
+<p>הבלוק הראשון בדוגמה עושה את כל זה. השאר מראה איך קוראים את ה-outputs של רכיב אחר, ואיך משתמשים במודול לפי גרסה:</p>
 ${TF_BACKEND}
-<p>מודולים הם APIs שצוותים אחרים צורכים, אז מנהלים להם גרסאות בהתאם: semantic versioning, CHANGELOG, שינוי שובר = העלאת major עם מסלול מיגרציה של בלוקי <code>moved</code>, וטסטים אוטומטיים (<code>terraform test</code> עם <code>.tftest.hcl</code>, או Terratest) שיוצרים משאבים אמיתיים ב-sandbox account. Prod מצמיד גרסאות מדויקות; Renovate פותח PRs כדי להעלות אותן, וה-plan באותו PR מראה את ההשפעה האמיתית.</p>
-<blockquote>⚠️ טיפ לפרודקשן: עושים commit ל-<code>.terraform.lock.hcl</code> וכוללים hashes לכל פלטפורמה שה-CI והמהנדסים משתמשים בה (<code>terraform providers lock -platform=linux_amd64 -platform=darwin_arm64</code>). Providers לא מוצמדים זה איך ש-plan של יום שני בבוקר פתאום רוצה להחליף 40 משאבים.</blockquote>`
+<p>אם אתה עדיין משתמש בטבלת DynamoDB בשביל locking, שים לב לשורה <code>use_lockfile</code>. היום S3 יודע לעשות את זה לבד.</p>
+<p>למה למודול יש גרסה מדויקת? כי מודול הוא API שצוותים אחרים צורכים, אז נהל אותו בהתאם: semantic versions, קובץ CHANGELOG, והעלאת major לשינוי שובר, עם בלוקי <code>moved</code> כמסלול המיגרציה. בדוק אותו אוטומטית עם <code>terraform test</code> (קבצי <code>.tftest.hcl</code>) או Terratest, שיוצרים משאבים אמיתיים ב-sandbox account. ב-prod מצמידים גרסאות מדויקות, Renovate פותח PR כדי להעלות אותן, וה-plan באותו PR מראה מה באמת יקרה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: עשה commit ל-<code>.terraform.lock.hcl</code>, עם hashes לכל פלטפורמה שה-CI והמהנדסים משתמשים בה (<code>terraform providers lock -platform=linux_amd64 -platform=darwin_arm64</code>). provider שלא הוצמד הוא הדרך שבה plan של יום שני בבוקר רוצה פתאום להחליף 40 משאבים.</blockquote>
+<p>כל זה קל בפרויקט חדש. אבל לך יש state אחד גדול, בפרודקשן, היום. איך מפצלים אותו בלי להרוס כלום?</p>`
       }
     },
     {
       h: { en: "Refactoring safely and detecting drift", he: "Refactor בטוח וזיהוי drift" },
       body: {
-        en: `<p>Large codebases need constant refactoring — splitting states, moving resources into modules, adopting click-ops resources. Do it declaratively so it shows up in the plan and gets reviewed, instead of running <code>terraform state mv</code> by hand against prod:</p>
+        en: `<p>For years the answer was to run <code>terraform state mv</code> by hand against prod and hold your breath. Today you can write the move as code, so it appears in the plan and somebody reviews it. There are three blocks for this, and one setting that protects the resources you can't afford to lose:</p>
 ${TF_REFACTOR}
-<p>Splitting a monolithic state: in the new root module add <code>import</code> blocks for the resources, and in the old one <code>removed { lifecycle { destroy = false } }</code>; apply new then old; both plans must show zero creates/destroys besides the import/forget.</p>
-<p><strong>Drift</strong> — reality changed outside Terraform (console hotfixes, other tools, provider defaults). Detect it continuously, not at the next unrelated PR when someone's plan suddenly wants to revert a hotfix:</p>
+<p>To split a state, combine two of them. In the new root module add <code>import</code> blocks for the resources, and in the old one add <code>removed { lifecycle { destroy = false } }</code>. Apply the new one first and then the old one. Both plans must show zero creates and zero destroys, apart from the import and the forget. If you see anything else, stop.</p>
+<p>Now the stranger's security group. When reality changes outside Terraform, it's called <strong>drift</strong>: a hotfix in the console, another tool, a default that the provider changed. We found ours by accident, in a PR about a queue. It's better to look for it every night, in each state:</p>
 ${TF_DRIFT}
-<p>For each drift, decide: codify it (it was a legit hotfix), revert it (apply), or move ownership (some fields should be <code>ignore_changes</code>, e.g. autoscaling desired counts). Prevent click-ops by making prod console access read-only by default with just-in-time elevation.</p>`,
-        he: `<p>קוד בסיס גדול צריך refactor כל הזמן – פיצול states, העברת משאבים למודולים, אימוץ משאבים שנוצרו ב-click-ops. עושים את זה באופן דקלרטיבי כדי שזה יופיע ב-plan ויעבור review, במקום להריץ <code>terraform state mv</code> ידנית מול prod:</p>
+<p>The exit code 2 does the work here: it lets the CI open an issue for the team that owns the state. And look at what was found: SSH, open to the whole internet, with one click.</p>
+<p>For every drift choose one of three. Put it in the code, if it was a legitimate hotfix. Revert it with an apply. Or give up the ownership of the field with <code>ignore_changes</code>, for example for the desired count that autoscaling changes. To have less of it, make the prod console read-only by default, with just-in-time elevation.</p>
+<p>If people can't change prod from the console, should they be able to do it from their laptop?</p>`,
+        he: `<p>במשך שנים התשובה הייתה להריץ <code>terraform state mv</code> ביד מול prod ולעצור את הנשימה. היום אפשר לכתוב את ההעברה כקוד, וככה היא מופיעה ב-plan ומישהו עושה לה review. יש לזה שלושה בלוקים, והגדרה אחת ששומרת על המשאבים שאסור לך לאבד:</p>
 ${TF_REFACTOR}
-<p>פיצול state מונוליטי: ב-root module החדש מוסיפים בלוקי <code>import</code> למשאבים, ובישן <code>removed { lifecycle { destroy = false } }</code>; עושים apply לחדש ואז לישן; שני ה-plans חייבים להראות אפס creates/destroys מלבד ה-import/forget.</p>
-<p><strong>Drift</strong> – המציאות השתנתה מחוץ ל-Terraform (hotfixes בקונסול, כלים אחרים, ברירות מחדל של ה-provider). מזהים אותו באופן רציף, לא ב-PR הבא שלא קשור כשה-plan של מישהו פתאום רוצה לבטל hotfix:</p>
+<p>כדי לפצל state, שלב שניים מהם. ב-root module החדש הוסף בלוקי <code>import</code> למשאבים, ובישן הוסף <code>removed { lifecycle { destroy = false } }</code>. עשה apply קודם לחדש ואז לישן. שני ה-plans חייבים להראות אפס creates ואפס destroys, חוץ מה-import ומה-forget. אם אתה רואה משהו אחר, עצור.</p>
+<p>עכשיו ה-security group הזר. כשהמציאות משתנה מחוץ ל-Terraform, זה נקרא <strong>drift</strong>: תיקון חם בקונסול, כלי אחר, ברירת מחדל שה-provider שינה. את שלנו מצאנו במקרה, ב-PR על queue. עדיף לחפש אותו כל לילה, בכל state:</p>
 ${TF_DRIFT}
-<p>לכל drift מחליטים: לקודד אותו (זה היה hotfix לגיטימי), לבטל אותו (apply), או להעביר בעלות (חלק מהשדות צריכים להיות <code>ignore_changes</code>, למשל desired count של autoscaling). מונעים click-ops ע״י גישה לקונסול של prod שהיא read-only כברירת מחדל, עם הרשאות מוגברות just-in-time.</p>`
+<p>ה-exit code 2 עושה כאן את העבודה: הוא מאפשר ל-CI לפתוח issue לצוות שה-state שייך לו. והסתכל מה נמצא: SSH, פתוח לכל האינטרנט, בקליק אחד.</p>
+<p>לכל drift בחר אחת משלוש. הכנס אותו לקוד, אם זה היה hotfix לגיטימי. בטל אותו עם apply. או ותר על הבעלות על השדה עם <code>ignore_changes</code>, למשל ה-desired count ש-autoscaling משנה. כדי שיהיה פחות ממנו, הפוך את הקונסול של prod ל-read-only כברירת מחדל, עם הרשאות מוגברות just-in-time.</p>
+<p>אם אנשים לא יכולים לשנות את prod מהקונסול, האם הם צריכים להיות מסוגלים לעשות את זה מהלפטופ?</p>`
       }
     },
     {
       h: { en: "PR workflows, policy-as-code and OpenTofu", he: "PR workflows, policy-as-code ו-OpenTofu" },
       body: {
-        en: `<p>Nobody should run <code>terraform apply</code> from a laptop against prod. A PR-driven workflow gives review of the actual plan, an audit trail, locking per project, and credentials that live only in the runner (via OIDC federation):</p>
+        en: `<p>No. Nobody should run <code>terraform apply</code> against prod from a laptop. When it runs from the PR, somebody reviews the real plan, there is an audit trail, each project has its own lock, and the credentials exist only in the runner (through OIDC federation). This is how it looks with Atlantis. Follow the conversation at the end:</p>
 ${TF_ATLANTIS}
+<p>The important word is SAVED. Atlantis applies exactly the plan that was approved, and not a new one that it calculated a minute ago.</p>
+<p>Atlantis isn't the only choice. The main difference is who runs it and what comes built in:</p>
 <table>
 <tr><th></th><th>Atlantis</th><th>HCP Terraform (ex-Terraform Cloud)</th><th>Spacelift / env0 / Scalr</th></tr>
 <tr><td>Model</td><td>Self-hosted, open source, PR comments</td><td>SaaS (or Terraform Enterprise), workspaces, VCS-driven runs</td><td>SaaS, stacks, multi-IaC (TF, OpenTofu, Pulumi, CFN)</td></tr>
 <tr><td>Policy</td><td>bring your own (conftest, Checkov) in custom workflow steps</td><td>Sentinel or OPA policy sets, built in</td><td>OPA (Rego) built in at plan/approve/push stages</td></tr>
 <tr><td>Trade-off</td><td>cheap, flexible, you run and secure it</td><td>managed, priced per managed resource; Terraform only</td><td>rich features (drift, stack dependencies), vendor cost</td></tr>
 </table>
-<p><strong>Policy-as-code</strong> runs against the plan JSON, so it judges the <em>change</em>, not just static code: block public buckets, deletes of databases, instance types outside an allow-list, missing tags. Static scanners (Checkov, Trivy config, tfsec rules now in Trivy) catch misconfigurations in HCL earlier, in the developer's PR.</p>
+<p>A reviewer gets tired, and a policy doesn't. <strong>Policy-as-code</strong> checks the JSON of the plan, so it judges the <em>change</em> and not only the code: public buckets, deletion of databases, instance types that aren't on the allow-list, missing tags. Static scanners (Checkov, Trivy config, which now includes the tfsec rules) catch mistakes in the HCL even earlier. In this Rego file, two rules block and one only warns:</p>
 ${TF_POLICY}
-<p><strong>OpenTofu</strong> forked from Terraform 1.5 after HashiCorp moved Terraform to the BSL in August 2023; it is under the Linux Foundation, MPL-licensed, and largely compatible with Terraform configs and providers. It has added features of its own, such as client-side state encryption, early variable evaluation in backend and module source blocks, and for_each on provider configurations. The two are diverging slowly, so pick one per codebase. Reasons to switch: licensing/vendor-neutrality requirements, or wanting those features; reasons to wait: reliance on HCP Terraform features or newer Terraform-only language features.</p>`,
-        he: `<p>אף אחד לא אמור להריץ <code>terraform apply</code> מהלפטופ מול prod. Workflow מבוסס PR נותן review ל-plan האמיתי, audit trail, locking לכל project, ו-credentials שחיים רק ב-runner (דרך OIDC federation):</p>
+<p>The rule about databases is the one to copy first. It doesn't say that nobody may ever delete a database. It says that it can't happen by accident, in a PR about something else.</p>
+<p>One more decision will come up. <strong>OpenTofu</strong> forked from Terraform 1.5, after HashiCorp moved Terraform to the BSL in August 2023. It's under the Linux Foundation with an MPL license, and largely compatible with the configs and providers of Terraform. It has also added features of its own, such as client-side encryption of the state, early evaluation of variables in backend and module source blocks, and for_each on provider configurations. The two slowly move apart, so pick one per codebase. Reasons to switch are licensing or vendor neutrality, or that you want those features. Reasons to wait are that you depend on HCP Terraform, or on newer language features that only Terraform has.</p>
+<p>Let's add the queue again. The PR changes eight lines in <code>apps/payments</code>. The plan is back in 40 seconds and shows one resource. There's no strange security group, because the nightly check found it a month ago and its owner put it in the code. Nobody holds your lock. A teammate approves, you comment <code>atlantis apply</code>, and it's done before lunch.</p>
+<p>What to remember: at scale, the state is the border between teams, so draw it like one. To give teams all this without each of them learning Terraform, continue with <a href="#/lesson/staff-platform-engineering">platform engineering</a>. For the credentials of the runner, read <a href="#/lesson/staff-zero-trust-secrets">zero trust and secrets</a>.</p>`,
+        he: `<p>לא. אף אחד לא אמור להריץ <code>terraform apply</code> מול prod מהלפטופ. כשזה רץ מה-PR, מישהו עושה review ל-plan האמיתי, יש audit trail, לכל project יש lock משלו, וה-credentials קיימים רק ב-runner (דרך OIDC federation). ככה זה נראה עם Atlantis. עקוב אחרי השיחה שבסוף:</p>
 ${TF_ATLANTIS}
+<p>המילה החשובה היא SAVED. Atlantis מריץ בדיוק את ה-plan שאושר, ולא אחד חדש שהוא חישב לפני דקה.</p>
+<p>Atlantis הוא לא האפשרות היחידה. ההבדל העיקרי הוא מי מריץ את הכלי ומה מגיע מובנה:</p>
 <table>
 <tr><th></th><th>Atlantis</th><th>HCP Terraform (לשעבר Terraform Cloud)</th><th>Spacelift / env0 / Scalr</th></tr>
 <tr><td>מודל</td><td>Self-hosted, קוד פתוח, תגובות ב-PR</td><td>SaaS (או Terraform Enterprise), workspaces, ריצות מבוססות VCS</td><td>SaaS, stacks, multi-IaC (TF, OpenTofu, Pulumi, CFN)</td></tr>
 <tr><td>Policy</td><td>מביאים לבד (conftest, Checkov) בצעדי workflow מותאמים</td><td>Sentinel או OPA policy sets, מובנה</td><td>OPA (Rego) מובנה בשלבי plan/approve/push</td></tr>
 <tr><td>Trade-off</td><td>זול, גמיש, אתה מריץ ומאבטח</td><td>מנוהל, תמחור לפי משאב מנוהל; רק Terraform</td><td>פיצ'רים עשירים (drift, תלויות בין stacks), עלות ספק</td></tr>
 </table>
-<p><strong>Policy-as-code</strong> רץ מול ה-JSON של ה-plan, כך שהוא שופט את ה-<em>שינוי</em> ולא רק קוד סטטי: חוסם buckets ציבוריים, מחיקת databases, instance types מחוץ ל-allow-list, tags חסרים. סורקים סטטיים (Checkov, Trivy config, חוקי tfsec שעברו ל-Trivy) תופסים misconfigurations ב-HCL מוקדם יותר, ב-PR של המפתח.</p>
+<p>מי שעושה review מתעייף, ו-policy לא. <strong>Policy-as-code</strong> בודק את ה-JSON של ה-plan, ולכן הוא שופט את ה<em>שינוי</em> ולא רק את הקוד: buckets ציבוריים, מחיקה של databases, או instance types שלא נמצאים ב-allow-list, או tags חסרים. סורקים סטטיים (Checkov, וגם Trivy config, שכולל היום את החוקים של tfsec) תופסים טעויות ב-HCL עוד קודם. בקובץ ה-Rego הזה, שני חוקים חוסמים ואחד רק מזהיר:</p>
 ${TF_POLICY}
-<p><strong>OpenTofu</strong> עשה fork מ-Terraform 1.5 אחרי ש-HashiCorp העבירה את Terraform ל-BSL באוגוסט 2023; הוא תחת Linux Foundation, ברישיון MPL, ותואם ברובו לקונפיגים ול-providers של Terraform. הוא הוסיף פיצ'רים משלו, כמו הצפנת state בצד ה-client, הערכה מוקדמת של משתנים בבלוקי backend ו-module source, ו-for_each על קונפיגורציות של providers. השניים מתפצלים לאט, אז בוחרים אחד לכל codebase. סיבות לעבור: דרישות רישוי/נייטרליות ספק, או רצון בפיצ'רים האלה; סיבות לחכות: תלות בפיצ'רים של HCP Terraform או בפיצ'רי שפה חדשים שקיימים רק ב-Terraform.</p>`
+<p>החוק על ה-databases הוא הראשון שכדאי להעתיק. הוא לא אומר שאף פעם אסור למחוק database. הוא אומר שזה לא יכול לקרות בטעות, ב-PR על משהו אחר.</p>
+<p>עוד החלטה אחת תעלה. <strong>OpenTofu</strong> הוא fork של Terraform 1.5, שנוצר אחרי ש-HashiCorp העבירה את Terraform ל-BSL באוגוסט 2023. הוא תחת Linux Foundation ברישיון MPL, ותואם ברובו לקונפיגים ול-providers של Terraform. הוא גם הוסיף פיצ'רים משלו, כמו הצפנה של ה-state בצד הלקוח, הערכה מוקדמת של משתנים בבלוקי backend ו-module source, ו-for_each על קונפיגורציות של providers. השניים מתרחקים לאט, אז בחר אחד לכל codebase. הסיבות לעבור הן רישוי או נייטרליות ספק, או רצון בפיצ'רים האלה. הסיבות לחכות הן תלות ב-HCP Terraform, או בפיצ'רי שפה חדשים שיש רק ב-Terraform.</p>
+<p>בוא נוסיף שוב את ה-queue. ה-PR משנה שמונה שורות ב-<code>apps/payments</code>. ה-plan חוזר אחרי 40 שניות ומראה משאב אחד. אין security group זר, כי הבדיקה הלילית מצאה אותו לפני חודש וה-owner שלו הכניס אותו לקוד. אף אחד לא מחזיק את ה-lock שלך. חבר לצוות מאשר, אתה כותב בתגובה <code>atlantis apply</code>, וזה גמור לפני הצהריים.</p>
+<p>מה לזכור: בסקייל, ה-state הוא הגבול בין צוותים, אז צייר אותו ככה. כדי לתת לצוותים את כל זה בלי שכל אחד מהם ילמד Terraform, המשך אל השיעור על <a href="#/lesson/staff-platform-engineering">platform engineering</a>. על ה-credentials של ה-runner, קרא את השיעור על <a href="#/lesson/staff-zero-trust-secrets">zero trust וסודות</a>.</p>`
       }
     }
   ],

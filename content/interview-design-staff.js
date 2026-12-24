@@ -113,31 +113,33 @@ cost_daily(date, cluster, namespace, workload, cpu_core_h, mem_gb_h, storage_gb,
     {
       h: { en: "Policy and guardrails: paved road, not a gate", he: "Policy ומעקות: כביש סלול, לא מחסום" },
       body: {
-        en: `<p>Guardrails live in three layers: <strong>CI</strong> (conftest/kyverno CLI on the PR, fast feedback), <strong>admission</strong> (Kyverno or Gatekeeper, the real enforcement), and <strong>runtime</strong> (Falco/Tetragon for detection). Every policy ships first in <code>Audit</code> mode with a report per team, then flips to <code>Enforce</code> after the violation count is near zero — rolling out policy is a migration, not a switch.</p>
-<pre>apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+        en: `<p>Guardrails live in three layers: <strong>CI</strong> (conftest/kyverno CLI on the PR, fast feedback), <strong>admission</strong> (Kyverno or Gatekeeper, the real enforcement), and <strong>runtime</strong> (Falco/Tetragon for detection). Every policy ships first in <code>Audit</code> mode with a report per team, then flips to <code>Deny</code> after the violation count is near zero — rolling out policy is a migration, not a switch.</p>
+<pre>apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata: { name: require-cost-labels }
 spec:
-  validationFailureAction: Audit   # -&gt; Enforce after 30 days
-  rules:
-  - name: team-and-cost-center
-    match: { any: [ { resources: { kinds: [Deployment, StatefulSet, Job] } } ] }
-    validate:
-      message: "labels team and cost-center are required"
-      pattern: { metadata: { labels: { team: "?*", cost-center: "?*" } } }</pre>
+  validationActions: [Audit]   # -&gt; [Deny] after 30 days
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [apps], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [deployments, statefulsets] }
+    - { apiGroups: [batch], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [jobs] }
+  validations:
+  - message: "labels team and cost-center are required"
+    expression: "['team', 'cost-center'].all(l, object.metadata.?labels[l].orValue('') != '')"</pre>
 <p>Admission webhooks are on the critical path of every deploy: run them with 3+ replicas, a PDB, <code>timeoutSeconds: 5</code>, and an explicit <code>failurePolicy</code> decision per policy (security = Fail, hygiene = Ignore). Exclude <code>kube-system</code> and the platform namespaces so a broken webhook cannot prevent its own repair.</p>`,
-        he: `<p>המעקות יושבים בשלוש שכבות: <strong>CI</strong> (conftest/kyverno CLI על ה-PR, פידבק מהיר), <strong>admission</strong> (Kyverno או Gatekeeper, האכיפה האמיתית), ו-<strong>runtime</strong> (Falco/Tetragon לזיהוי). כל policy יוצאת קודם במצב <code>Audit</code> עם דוח לכל צוות, ורק כשמספר ההפרות קרוב לאפס עוברת ל-<code>Enforce</code> — להוציא policy זו מיגרציה, לא מתג.</p>
-<pre>apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+        he: `<p>המעקות יושבים בשלוש שכבות: <strong>CI</strong> (conftest/kyverno CLI על ה-PR, פידבק מהיר), <strong>admission</strong> (Kyverno או Gatekeeper, האכיפה האמיתית), ו-<strong>runtime</strong> (Falco/Tetragon לזיהוי). כל policy יוצאת קודם במצב <code>Audit</code> עם דוח לכל צוות, ורק כשמספר ההפרות קרוב לאפס עוברת ל-<code>Deny</code> — להוציא policy זו מיגרציה, לא מתג.</p>
+<pre>apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata: { name: require-cost-labels }
 spec:
-  validationFailureAction: Audit   # -&gt; Enforce after 30 days
-  rules:
-  - name: team-and-cost-center
-    match: { any: [ { resources: { kinds: [Deployment, StatefulSet, Job] } } ] }
-    validate:
-      message: "labels team and cost-center are required"
-      pattern: { metadata: { labels: { team: "?*", cost-center: "?*" } } }</pre>
+  validationActions: [Audit]   # -&gt; [Deny] after 30 days
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [apps], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [deployments, statefulsets] }
+    - { apiGroups: [batch], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [jobs] }
+  validations:
+  - message: "labels team and cost-center are required"
+    expression: "['team', 'cost-center'].all(l, object.metadata.?labels[l].orValue('') != '')"</pre>
 <p>Admission webhooks יושבים על ה-critical path של כל deploy: מריצים אותם עם 3+ replicas, PDB, <code>timeoutSeconds: 5</code>, והחלטה מפורשת על <code>failurePolicy</code> לכל policy (אבטחה = Fail, היגיינה = Ignore). מחריגים את <code>kube-system</code> ואת ה-namespaces של הפלטפורמה, כדי ש-webhook שבור לא ימנע את התיקון של עצמו.</p>`
       }
     },

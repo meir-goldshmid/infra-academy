@@ -193,21 +193,20 @@ deny[msg] {
 }
 # conftest test plan.json</pre>
 <pre># Kyverno — reject Pods without resource limits
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata: { name: require-limits }
 spec:
-  validationFailureAction: Enforce
-  rules:
-  - name: limits
-    match: { any: [ { resources: { kinds: [Pod] } } ] }
-    validate:
-      message: "cpu and memory limits are required"
-      pattern:
-        spec:
-          containers:
-          - resources:
-              limits: { memory: "?*", cpu: "?*" }</pre>
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  validations:
+  - message: "cpu and memory limits are required"
+    expression: &gt;-
+      object.spec.containers.all(c,
+        has(c.resources) &amp;&amp; has(c.resources.limits) &amp;&amp;
+        has(c.resources.limits.cpu) &amp;&amp; has(c.resources.limits.memory))</pre>
 <p><strong>Validate outbound data and LLM output.</strong> Data from your own DB, a partner API or a model is still untrusted when it flows into another sink. An LLM asked for JSON will sometimes return prose, extra fields, or an injected instruction — parse it with the same schema you'd use for a user, reject or retry, and never pass model output straight into SQL, a shell, or a tool call with side effects.</p>`,
         he: `<p><strong>העלאת קבצים:</strong> לא סומכים על הסיומת או על header ה-<code>Content-Type</code> — שניהם בשליטת הלקוח. בודקים <em>magic bytes</em> (PNG מתחיל ב-<code>89 50 4E 47</code>, PDF ב-<code>%PDF</code>), מגבילים גודל, עושים re-encode לתמונות (מוריד polyglots ו-GPS מה-EXIF), שומרים בשם אקראי מחוץ ל-web root, סורקים AV ב-bucket של הסגר, ומגישים מדומיין נפרד עם <code>Content-Disposition: attachment</code>.</p>
 <p><strong>גם config הוא קלט.</strong> שגיאת הקלדה ב-YAML הפילה יותר פרודקשן מהאקרים. בודקים config מול schema ב-CI ובעלייה (fail fast, לפני שמקבלים traffic). לתשתית משתמשים ב-<strong>policy as code</strong>:</p>
@@ -221,21 +220,20 @@ deny[msg] {
 }
 # conftest test plan.json</pre>
 <pre># Kyverno — reject Pods without resource limits
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata: { name: require-limits }
 spec:
-  validationFailureAction: Enforce
-  rules:
-  - name: limits
-    match: { any: [ { resources: { kinds: [Pod] } } ] }
-    validate:
-      message: "cpu and memory limits are required"
-      pattern:
-        spec:
-          containers:
-          - resources:
-              limits: { memory: "?*", cpu: "?*" }</pre>
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  validations:
+  - message: "cpu and memory limits are required"
+    expression: &gt;-
+      object.spec.containers.all(c,
+        has(c.resources) &amp;&amp; has(c.resources.limits) &amp;&amp;
+        has(c.resources.limits.cpu) &amp;&amp; has(c.resources.limits.memory))</pre>
 <p><strong>בודקים גם מידע יוצא ופלט של LLM.</strong> מידע מה-DB שלך, מ-API של שותף או ממודל הוא עדיין לא-אמין כשהוא זורם ליעד אחר. LLM שביקשו ממנו JSON לפעמים יחזיר טקסט חופשי, שדות מיותרים או הוראה מוזרקת — מפרסרים אותו עם אותו schema שהיית משתמש בו למשתמש, דוחים או מנסים שוב, ולעולם לא מעבירים פלט של מודל ישר ל-SQL, ל-shell או ל-tool call עם side effects.</p>`
       }
     },

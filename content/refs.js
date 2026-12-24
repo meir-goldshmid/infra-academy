@@ -2179,6 +2179,11 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     { t: "Control subnet traffic with network access control lists", u: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html" },
     { t: "Azure network security groups overview", u: "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview" }
   ],
+  "net-policy-vs-firewalls": [
+    { t: "Kubernetes docs: Network Policies", u: "https://kubernetes.io/docs/concepts/services-networking/network-policies/" },
+    { t: "AWS docs: Infrastructure security in Amazon VPC (security groups and network ACLs)", u: "https://docs.aws.amazon.com/vpc/latest/userguide/infrastructure-security.html" },
+    { t: "Amazon EKS docs: Assign security groups to individual Pods", u: "https://docs.aws.amazon.com/eks/latest/userguide/security-groups-for-pods.html" }
+  ],
   "iso-4-k8s-networkpolicy": [
     { t: "Kubernetes docs: Network Policies", u: "https://kubernetes.io/docs/concepts/services-networking/network-policies/" },
     { t: "Cilium docs: Layer 7 Policies", u: "https://docs.cilium.io/en/stable/security/policy/layer7/" },

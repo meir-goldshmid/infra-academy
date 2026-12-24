@@ -7062,3 +7062,205 @@ cilium status        # or: calicoctl node status</pre>
     related: ["staff-consensus-consistency", "pr-cap-pacelc", "staff-exactly-once", "arch-durable-execution", "ai-agent-runtime", "staff-queueing-tail-latency", "sre-screening-production"]
   });
 })();
+
+/* ---------- Which firewall is this? NACL vs security group vs NetworkPolicy ---------- */
+(() => {
+  const t = (en, he) => ({ en, he });
+  INFRA.lessons.push({
+    id: "net-policy-vs-firewalls",
+    track: "networking",
+    order: 144.5,
+    icon: "🚧",
+    level: 2,
+    minutes: 11,
+    title: t("NetworkPolicy vs Security Group vs NACL: Which Wall Stops What", "NetworkPolicy מול Security Group מול NACL: איזה קיר עוצר מה"),
+    tldr: t("Each filter stands in a different place and sees different things. A NACL guards a subnet, a security group guards a network interface, a NetworkPolicy guards a Pod, and a mesh or a WAF reads the request itself. They don't replace each other: pick the one that can see the difference you care about.",
+      "כל מסנן עומד במקום אחר ורואה דברים אחרים. NACL שומר על subnet, ו-security group שומר על כרטיס רשת. NetworkPolicy שומר על Pod, ו-mesh או WAF קוראים את הבקשה עצמה. הם לא מחליפים זה את זה: בחר את מי שמסוגל לראות את ההבדל שחשוב לך."),
+    intro: t(`<p>The payments database has a strict security group: port 5432, only from the Kubernetes nodes. The review was quick, because nobody from outside can reach it. A month later a penetration tester breaks into a small marketing Pod and, from there, opens a connection to the payments database. It works on the first try.</p>
+<p>Nobody made a mistake in the security group. It did exactly what it says. The marketing Pod runs on a node, and the nodes are allowed. In this lesson we'll put the common network filters next to each other, see what each of them can and can't see, and find the one that would have stopped this connection.</p>`,
+      `<p>ל-database של התשלומים יש security group קפדני: פורט 5432, רק מה-nodes של Kubernetes. ה-review היה קצר, כי אף אחד מבחוץ לא יכול להגיע אליו. חודש אחר כך בודק חדירות פורץ ל-Pod קטן של השיווק, ומשם פותח חיבור ל-database של התשלומים. זה עובד בניסיון הראשון.</p>
+<p>אף אחד לא טעה ב-security group. הוא עשה בדיוק את מה שכתוב בו. ה-Pod של השיווק רץ על node, וה-nodes מורשים. בשיעור הזה נשים את מסנני הרשת הנפוצים זה ליד זה, נראה מה כל אחד מהם רואה ומה לא, ונמצא את זה שהיה עוצר את החיבור.</p>`),
+    analogy: t("An office building. The fence around the site checks licence plates (NACL). The door of each floor checks who may enter that floor (security group). A lock on each room checks the badge of the person (NetworkPolicy). And the clerk inside reads your form before doing what you asked (mesh, WAF). A strong floor door doesn't help when the thief already works on that floor.",
+      "בניין משרדים. הגדר סביב המתחם בודקת לוחיות רישוי (NACL). הדלת של כל קומה בודקת מי רשאי להיכנס לקומה (security group). המנעול על כל חדר בודק את התג של האדם (NetworkPolicy). והפקיד בפנים קורא את הטופס שלך לפני שהוא עושה מה שביקשת (mesh, WAF). דלת חזקה לקומה לא עוזרת כשהגנב כבר עובד באותה קומה."),
+    sections: [
+      {
+        h: t("Follow the connection, and see who checks it", "עקוב אחרי החיבור, וראה מי בודק אותו"),
+        body: t(`<p>Let's follow the tester's connection from the marketing Pod to the database. On the way it passes several places where something could say no:</p>
+<pre>marketing Pod
+  |  1. NetworkPolicy   sees: Pod labels        no policy: ALLOWED
+node
+  |  2. security group  sees: the node          may go out: ALLOWED
+subnet border
+  |  3. NACL            sees: IPs and ports     inside the VPC: ALLOWED
+payments database
+     4. security group  sees: a node, 5432      that's the rule: ALLOWED</pre>
+<p>Look at step 4. The database can't tell the marketing Pod from the payments Pod, because both arrive with the identity of the node they run on. The information was lost at step 2.</p>
+<p>So the only place that still knew <em>which Pod</em> is asking was step 1, and nothing was written there. By default, Kubernetes lets every Pod talk to every other Pod, and to anything outside that the network allows.</p>
+<p>That gives us the question to ask about each filter: what does it see when it decides?</p>`,
+          `<p>נעקוב אחרי החיבור של בודק החדירות, מה-Pod של השיווק ועד ה-database. בדרך הוא עובר כמה מקומות שבהם משהו יכול להגיד לא:</p>
+<pre>marketing Pod
+  |  1. NetworkPolicy   sees: Pod labels        no policy: ALLOWED
+node
+  |  2. security group  sees: the node          may go out: ALLOWED
+subnet border
+  |  3. NACL            sees: IPs and ports     inside the VPC: ALLOWED
+payments database
+     4. security group  sees: a node, 5432      that's the rule: ALLOWED</pre>
+<p>הסתכל על שלב 4. ה-database לא יכול להבדיל בין ה-Pod של השיווק ל-Pod של התשלומים, כי שניהם מגיעים עם הזהות של ה-node שהם רצים עליו. המידע אבד בשלב 2.</p>
+<p>לכן המקום היחיד שעוד ידע <em>איזה Pod</em> מבקש היה שלב 1, ושם לא היה כתוב כלום. כברירת מחדל, Kubernetes נותן לכל Pod לדבר עם כל Pod אחר, ועם כל דבר בחוץ שהרשת מאפשרת.</p>
+<p>זה נותן לנו את השאלה שכדאי לשאול על כל מסנן: מה הוא רואה כשהוא מחליט?</p>`)
+      },
+      {
+        h: t("Side by side", "זה ליד זה"),
+        body: t(`<p>Here are the six filters you'll meet most, from the outside in. Read the column "Decides by" first, because the other columns follow from it:</p>
+<table>
+<tr><th></th><th>Guards</th><th>Decides by</th><th>Can deny explicitly?</th><th>Remembers connections?</th></tr>
+<tr><td><strong>NACL</strong> (AWS)</td><td>a subnet</td><td>IP ranges and ports</td><td>yes, rules in order</td><td>no, replies need a rule</td></tr>
+<tr><td><strong>Security group</strong> (AWS)</td><td>a network interface</td><td>IP ranges, ports, another security group</td><td>no, allow only</td><td>yes</td></tr>
+<tr><td><strong>NetworkPolicy</strong></td><td>a Pod</td><td>Pod and namespace labels, IP ranges, ports</td><td>no, allow only</td><td>yes, replies pass</td></tr>
+<tr><td><strong>CiliumNetworkPolicy</strong></td><td>a Pod</td><td>the same, plus HTTP method and path, DNS names</td><td>yes</td><td>yes</td></tr>
+<tr><td><strong>Service mesh policy</strong></td><td>a service</td><td>certificate identity (mTLS), HTTP method and path</td><td>yes</td><td>checks requests</td></tr>
+<tr><td><strong>WAF</strong></td><td>the public HTTP entrance</td><td>content of the request, such as SQL injection</td><td>yes</td><td>checks requests</td></tr>
+</table>
+<p>Azure NSGs and GCP firewall rules play a similar role to security groups: they're stateful and they don't know Pods. One difference to remember is that they can also deny explicitly.</p>
+<p>Now the story has a short explanation. The rule we wanted was "payments Pods, but not marketing Pods". Only the filters that see labels or a workload identity can express it. A security group on the node can't, however carefully you write it.</p>
+<p>So let's write the missing rule.</p>`,
+          `<p>אלה ששת המסננים שתפגוש הכי הרבה, מבחוץ פנימה. קרא קודם את העמודה "מחליט לפי", כי שאר העמודות נובעות ממנה:</p>
+<table>
+<tr><th></th><th>שומר על</th><th>מחליט לפי</th><th>יכול לחסום במפורש?</th><th>זוכר חיבורים?</th></tr>
+<tr><td><strong>NACL</strong> (AWS)</td><td>subnet</td><td>טווחי IP ופורטים</td><td>כן, חוקים לפי סדר</td><td>לא, גם תשובות צריכות חוק</td></tr>
+<tr><td><strong>Security group</strong> (AWS)</td><td>כרטיס רשת</td><td>טווחי IP, פורטים, או security group אחר</td><td>לא, רק מתיר</td><td>כן</td></tr>
+<tr><td><strong>NetworkPolicy</strong></td><td>Pod</td><td>labels של Pod ושל namespace, טווחי IP ופורטים</td><td>לא, רק מתיר</td><td>כן, תשובות עוברות</td></tr>
+<tr><td><strong>CiliumNetworkPolicy</strong></td><td>Pod</td><td>אותו דבר, ועוד method ו-path של HTTP ושמות DNS</td><td>כן</td><td>כן</td></tr>
+<tr><td><strong>Policy של service mesh</strong></td><td>שירות</td><td>זהות לפי תעודה (mTLS), וגם method ו-path של HTTP</td><td>כן</td><td>בודק בקשות</td></tr>
+<tr><td><strong>WAF</strong></td><td>הכניסה הציבורית ב-HTTP</td><td>תוכן הבקשה, למשל SQL injection</td><td>כן</td><td>בודק בקשות</td></tr>
+</table>
+<p>ל-NSG של Azure ולחוקי firewall של GCP יש תפקיד דומה לזה של security groups: הם stateful והם לא מכירים Pods. הבדל אחד שכדאי לזכור הוא שהם יכולים גם לחסום במפורש.</p>
+<p>עכשיו יש לסיפור הסבר קצר. החוק שרצינו היה "ה-Pods של התשלומים, אבל לא ה-Pods של השיווק". רק מסננים שרואים labels או זהות של workload יכולים לבטא אותו. security group על ה-node לא יכול, גם אם תכתוב אותו בזהירות רבה.</p>
+<p>אז בוא נכתוב את החוק החסר.</p>`)
+      },
+      {
+        h: t("The rule that was missing", "החוק שהיה חסר"),
+        body: t(`<p>A NetworkPolicy works in an unusual way. As long as no policy selects a Pod, everything is allowed. Once one policy selects it for a direction, everything in that direction is blocked, apart from what the policies allow. So the first step is a policy that selects everybody and allows nothing.</p>
+<p>In the sample, the first policy closes the way out for the whole <code>marketing</code> namespace, and the second opens DNS again:</p>
+<pre>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-egress, namespace: marketing }
+spec:
+  podSelector: {}              # every Pod in this namespace
+  policyTypes: [Egress]        # no egress rules below = nothing may go out
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns, namespace: marketing }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+    ports:
+    - { protocol: UDP, port: 53 }
+    - { protocol: TCP, port: 53 }</pre>
+<p>Now the tester's connection dies at step 1, before it leaves the node. Without the second policy the Pod couldn't even resolve a name, and this is the first thing people break when they start. Whatever else marketing really needs gets its own allow rule.</p>
+<p>Three limits are worth knowing before you rely on it:</p>
+<ul>
+<li><strong>The network plugin does the work.</strong> Kubernetes only stores the object. If your CNI doesn't enforce policies, as with plain Flannel, the policy is accepted and nothing happens.</li>
+<li><strong>It belongs to one namespace.</strong> This one says nothing about the next team's namespace, so make a default deny part of how every namespace is created.</li>
+<li><strong>It protects Pods.</strong> A stolen VM in the same VPC isn't a Pod, so nothing here stops it from reaching the database. The security group does.</li>
+</ul>
+<p>The last limit answers a question people often ask: if I have NetworkPolicy, do I still need security groups?</p>`,
+          `<p>ל-NetworkPolicy יש דרך עבודה לא רגילה. כל עוד שום policy לא בוחר Pod מסוים, הכול מותר לו. ברגע ש-policy אחד בוחר אותו לכיוון מסוים, הכול חסום בכיוון הזה, חוץ ממה שה-policies מתירים. לכן הצעד הראשון הוא policy שבוחר את כולם ולא מתיר כלום.</p>
+<p>בדוגמה, ה-policy הראשון סוגר את היציאה לכל ה-namespace בשם <code>marketing</code>, והשני פותח מחדש את ה-DNS:</p>
+<pre>apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-egress, namespace: marketing }
+spec:
+  podSelector: {}              # every Pod in this namespace
+  policyTypes: [Egress]        # no egress rules below = nothing may go out
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns, namespace: marketing }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+    ports:
+    - { protocol: UDP, port: 53 }
+    - { protocol: TCP, port: 53 }</pre>
+<p>עכשיו החיבור של בודק החדירות מת בשלב 1, לפני שהוא יוצא מה-node. בלי ה-policy השני ה-Pod לא היה יכול אפילו לתרגם שם לכתובת, וזה הדבר הראשון שאנשים שוברים כשהם מתחילים. כל דבר אחר שהשיווק באמת צריך מקבל חוק משלו שמתיר אותו.</p>
+<p>שלוש מגבלות שכדאי להכיר לפני שסומכים עליו:</p>
+<ul>
+<li><strong>ה-network plugin עושה את העבודה.</strong> Kubernetes רק שומר את האובייקט. אם ה-CNI שלך לא אוכף policies, כמו Flannel רגיל, ה-policy מתקבל ולא קורה כלום.</li>
+<li><strong>הוא שייך ל-namespace אחד.</strong> ה-policy הזה לא אומר כלום על ה-namespace של הצוות הבא, אז הפוך default deny לחלק מהיצירה של כל namespace.</li>
+<li><strong>הוא מגן על Pods.</strong> VM גנוב באותו VPC הוא לא Pod, ולכן שום דבר כאן לא מונע ממנו להגיע ל-database. ה-security group כן.</li>
+</ul>
+<p>המגבלה האחרונה עונה על שאלה שאנשים שואלים הרבה: אם יש לי NetworkPolicy, אני עדיין צריך security groups?</p>`)
+      },
+      {
+        h: t("So which one do I use?", "אז באיזה מהם משתמשים?"),
+        body: t(`<p>Yes, you need both. Start from the sentence you want to enforce, and look for the filter that can see all the words in it:</p>
+<table>
+<tr><th>What you want to say</th><th>Use</th></tr>
+<tr><td>"This address range never enters the database subnets"</td><td>NACL</td></tr>
+<tr><td>"Only the cluster may reach the database"</td><td>security group</td></tr>
+<tr><td>"Only the payments Pods may leave for the database"</td><td>NetworkPolicy</td></tr>
+<tr><td>"This Pod may call only <code>api.stripe.com</code>"</td><td>Cilium policy with DNS names, or an egress proxy</td></tr>
+<tr><td>"The frontend may read orders but not delete them"</td><td>mesh policy or Cilium L7</td></tr>
+<tr><td>"Block SQL injection from the Internet"</td><td>WAF</td></tr>
+</table>
+<p>On EKS there is also a bridge between the two worlds. <strong>Security groups for Pods</strong> gives chosen Pods a security group of their own. The database can then allow only the group of the payments Pods, and step 4 in our path finally sees the difference. It works on many instance types, but not all, so check the documentation first.</p>
+<blockquote>⚠️ Production tip: don't trust any of these walls until you've seen it block something. Open a connection that should fail, and one that should work, from the Pod itself. A timeout means it was dropped. "Connection refused" means the packet arrived, so the path is open.</blockquote>
+<p>Back to the payments database. The security group stays as it was, and it still keeps out everything that isn't the cluster. A default deny in each namespace, and one allow rule for the payments Pods, take care of what's inside. The tester tries again and gets a timeout.</p>
+<p>What to remember: a filter can only separate things that look different to it. To write the four policies that every namespace should have, continue with <a href="#/lesson/iso-4-k8s-networkpolicy">Kubernetes NetworkPolicy, step by step</a>. For stateful, stateless and rule order, read <a href="#/lesson/net-firewalls">firewalls</a>.</p>`,
+          `<p>כן, צריך את שניהם. התחל מהמשפט שאתה רוצה לאכוף, וחפש את המסנן שיכול לראות את כל המילים שבו:</p>
+<table>
+<tr><th>מה אתה רוצה להגיד</th><th>במה להשתמש</th></tr>
+<tr><td>"טווח הכתובות הזה אף פעם לא נכנס ל-subnets של ה-database"</td><td>NACL</td></tr>
+<tr><td>"רק ה-cluster רשאי להגיע ל-database"</td><td>security group</td></tr>
+<tr><td>"רק ה-Pods של התשלומים רשאים לצאת אל ה-database"</td><td>NetworkPolicy</td></tr>
+<tr><td>"ה-Pod הזה רשאי לקרוא רק ל-<code>api.stripe.com</code>"</td><td>policy של Cilium עם שמות DNS, או egress proxy</td></tr>
+<tr><td>"ה-frontend רשאי לקרוא הזמנות אבל לא למחוק אותן"</td><td>policy של mesh, או L7 של Cilium</td></tr>
+<tr><td>"לחסום SQL injection מהאינטרנט"</td><td>WAF</td></tr>
+</table>
+<p>ב-EKS יש גם גשר בין שני העולמות. <strong>Security groups for Pods</strong> נותן ל-Pods שבחרת security group משלהם. אז ה-database יכול להתיר רק את הקבוצה של ה-Pods של התשלומים, ושלב 4 במסלול שלנו סוף סוף רואה את ההבדל. זה עובד על הרבה סוגי instances, אבל לא על כולם, אז בדוק קודם בתיעוד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תסמוך על אף אחד מהקירות האלה לפני שראית אותו חוסם משהו. פתח מה-Pod עצמו חיבור שאמור להיכשל, וחיבור שאמור לעבוד. timeout אומר שהחיבור נזרק. התשובה "Connection refused" אומרת שה-packet הגיע, כלומר הדרך פתוחה.</blockquote>
+<p>נחזור ל-database של התשלומים. ה-security group נשאר כמו שהיה, והוא עדיין משאיר בחוץ את כל מה שאינו ה-cluster. default deny בכל namespace, וחוק אחד שמתיר את ה-Pods של התשלומים, מטפלים במה שבפנים. בודק החדירות מנסה שוב ומקבל timeout.</p>
+<p>מה לזכור: מסנן יכול להפריד רק בין דברים שנראים לו שונים. כדי לכתוב את ארבעת ה-policies שכל namespace צריך, המשך אל השיעור על <a href="#/lesson/iso-4-k8s-networkpolicy">NetworkPolicy ב-Kubernetes, צעד אחר צעד</a>. על stateful, על stateless ועל סדר החוקים, קרא את השיעור על <a href="#/lesson/net-firewalls">firewalls</a>.</p>`)
+      }
+    ],
+    diagram: "Internet -> [WAF] -> LB -> [NACL: subnet] -> [SG: node interface] -> [NetworkPolicy: Pod] -> [mesh: service identity] -> app\n             content         IP + port         IP / SG + port            labels + port           certificate + HTTP",
+    handsOn: [
+      { cmd: "kubectl get networkpolicy -A", what: t("See which namespaces have any policy. A namespace that isn't in the list is wide open inside the cluster.", "ראה באילו namespaces יש policy כלשהו. namespace שלא מופיע ברשימה פתוח לגמרי בתוך ה-cluster.") },
+      { cmd: "kubectl -n marketing run probe --rm -it --restart=Never --image=busybox:1.36 -- nc -zv -w 3 payments-db.internal 5432", what: t("Try the forbidden connection from inside the namespace, with your own host name. Before the policy it says open, and after it, a timeout.", "נסה את החיבור האסור מתוך ה-namespace, עם שם השרת שלך. לפני ה-policy כתוב open, ואחריו מקבלים timeout.") },
+      { cmd: "aws ec2 describe-security-groups --group-ids sg-0123456789abcdef0 --query 'SecurityGroups[0].IpPermissions'", what: t("Read who may reach the database. If the source is the group of the nodes, every Pod on them is included.", "קרא מי רשאי להגיע ל-database. אם המקור הוא הקבוצה של ה-nodes, כל Pod שרץ עליהם כלול.") }
+    ],
+    mnemonic: t("Subnet, interface, Pod, request: each wall sees one level more, and a wall can't stop what it can't tell apart.", "subnet, כרטיס רשת, Pod, בקשה: כל קיר רואה רמה אחת יותר, וקיר לא יכול לעצור את מה שהוא לא מבדיל."),
+    pitfalls: [
+      t("Allowing the whole node group in the database's security group and thinking that only one application can connect. Every Pod on those nodes can.", "להתיר את כל קבוצת ה-nodes ב-security group של ה-database ולחשוב שרק אפליקציה אחת יכולה להתחבר. כל Pod על ה-nodes האלה יכול."),
+      t("Writing NetworkPolicies on a cluster whose CNI doesn't enforce them. There is no error, so test with a connection that must fail.", "לכתוב NetworkPolicies ב-cluster שה-CNI שלו לא אוכף אותם. אין שגיאה, אז בדוק עם חיבור שחייב להיכשל."),
+      t("Adding a default deny for egress without an allow rule for DNS. Everything seems to break at once, with name resolution errors.", "להוסיף default deny ליציאה בלי חוק שמתיר DNS. נראה שהכול נשבר בבת אחת, עם שגיאות של תרגום שמות.")
+    ],
+    interview: [
+      { q: t("We already have security groups. Why would we need NetworkPolicy?", "כבר יש לנו security groups. למה צריך NetworkPolicy?"),
+        a: t("Because a security group normally sits on the node's interface, so it sees all the Pods on that node as one. It can't separate two applications that share a node, and it doesn't see traffic that stays inside the node. NetworkPolicy decides by Pod and namespace labels. I'd keep the security groups for everything outside the cluster, such as databases and VMs, and add a default deny per namespace for what's inside.", "כי security group יושב בדרך כלל על כרטיס הרשת של ה-node, ולכן הוא רואה את כל ה-Pods על אותו node כאחד. הוא לא יכול להפריד בין שתי אפליקציות שחולקות node, והוא לא רואה תעבורה שנשארת בתוך ה-node. NetworkPolicy מחליט לפי labels של Pod ושל namespace. הייתי משאיר את ה-security groups לכל מה שמחוץ ל-cluster, כמו databases ו-VMs, ומוסיף default deny לכל namespace בשביל מה שבפנים.") },
+      { q: t("You applied a NetworkPolicy and nothing changed. What do you check?", "החלת NetworkPolicy ושום דבר לא השתנה. מה אתה בודק?"),
+        a: t("First, that the CNI enforces policies at all, because the API server accepts the object either way. Then that the podSelector matches the labels of the real Pods, in the right namespace. Then the direction: a policy with only Ingress doesn't limit what the Pod sends. And finally other policies, because they add up, and any of them can allow the connection.", "קודם, שה-CNI בכלל אוכף policies, כי ה-API server מקבל את האובייקט בכל מקרה. אחר כך, שה-podSelector מתאים ל-labels של ה-Pods האמיתיים, ב-namespace הנכון. אחר כך את הכיוון: policy שיש בו רק Ingress לא מגביל את מה שה-Pod שולח. ובסוף policies אחרים, כי הם מצטברים, וכל אחד מהם יכול להתיר את החיבור.") }
+    ],
+    quiz: [
+      { q: t("The database's security group allows port 5432 from the nodes' security group. Who can connect?", "ה-security group של ה-database מתיר את פורט 5432 מה-security group של ה-nodes. מי יכול להתחבר?"),
+        options: [t("Only the Pods that have a database password", "רק ה-Pods שיש להם סיסמה ל-database"), t("Any Pod on those nodes, unless something else blocks it", "כל Pod על ה-nodes האלה, אלא אם משהו אחר חוסם אותו"), t("Only Pods in the same namespace as the database", "רק Pods באותו namespace כמו ה-database"), t("Nobody, because Pods have their own IPs", "אף אחד, כי ל-Pods יש כתובות IP משלהם")], answer: 1,
+        explain: t("The security group sees the node's interface and not the Pod behind it. The password is checked later, by the database itself.", "ה-security group רואה את כרטיס הרשת של ה-node ולא את ה-Pod שמאחוריו. את הסיסמה בודק אחר כך ה-database עצמו.") },
+      { q: t("Which filter can block one bad IP address explicitly while everything else stays allowed?", "איזה מסנן יכול לחסום במפורש כתובת IP אחת רעה, בזמן שכל השאר נשאר מותר?"),
+        options: [t("An AWS security group", "security group של AWS"), t("A Kubernetes NetworkPolicy with a deny rule", "NetworkPolicy של Kubernetes עם חוק deny"), t("An AWS NACL", "NACL של AWS"), t("None of them", "אף אחד מהם")], answer: 2,
+        explain: t("Security groups and NetworkPolicies only have allow rules. A NACL has deny rules too, and reads them in order, so the deny needs a lower number than the allow.", "ל-security groups ול-NetworkPolicies יש רק חוקים שמתירים. ל-NACL יש גם חוקי deny, והוא קורא אותם לפי הסדר, ולכן ה-deny צריך מספר נמוך יותר מה-allow.") },
+      { q: t("You want to allow GET on /orders and block DELETE, between two services in the cluster. What can do it?", "בין שני שירותים ב-cluster, אתה רוצה להתיר קריאה של הזמנות (GET) ולחסום מחיקה שלהן (DELETE). מה יכול לעשות את זה?"),
+        options: [t("A NetworkPolicy with a port rule", "NetworkPolicy עם חוק של פורט"), t("A security group on the node", "security group על ה-node"), t("A NACL on the subnet", "NACL על ה-subnet"), t("A mesh policy or a Cilium L7 rule", "policy של mesh או חוק L7 של Cilium")], answer: 3,
+        explain: t("Both requests use the same port and the same Pods. Only a filter that reads HTTP can tell them apart.", "שתי הבקשות משתמשות באותו פורט ובאותם Pods. רק מסנן שקורא HTTP יכול להבדיל ביניהן.") }
+    ],
+    related: ["iso-4-k8s-networkpolicy", "net-firewalls", "cilium-network-policy", "pr-network-isolation-deep", "iso-0-map", "staff-service-mesh"]
+  });
+})();

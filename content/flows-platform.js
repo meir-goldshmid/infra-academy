@@ -66,21 +66,27 @@ INFRA.lessons.push({
 <li><strong>Runtime</strong>: least-privilege service accounts, NetworkPolicy, runtime detection (Falco/Tetragon).</li>
 </ul>
 <pre># Kyverno: only signed images from our registry may run
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata: { name: verify-signed-images }
 spec:
-  validationFailureAction: Enforce
-  rules:
-  - name: verify-cosign
-    match: { any: [ { resources: { kinds: [Pod] } } ] }
-    verifyImages:
-    - imageReferences: ["ghcr.io/acme/*"]
-      attestors:
-      - entries:
-        - keyless:
-            issuer: https://token.actions.githubusercontent.com
-            subject: https://github.com/acme/*</pre>`,
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  matchImageReferences:
+  - glob: "ghcr.io/acme/*"
+  attestors:
+  - name: ci
+    cosign:
+      keyless:
+        identities:
+        - issuer: https://token.actions.githubusercontent.com
+          subjectRegExp: "^https://github.com/acme/.+$"
+      ctlog: { url: https://rekor.sigstore.dev }
+  validations:
+  - message: "The image must be signed by our CI."
+    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>`,
         he: `<ul>
 <li><strong>קוד מקור</strong>: branch protection, reviews חובה (CODEOWNERS), commits חתומים, אין push ישיר ל-main.</li>
 <li><strong>זהות ה-CI</strong>: ה-runner מזדהה מול הענן וה-registry עם טוקני <strong>OIDC</strong> קצרי-חיים — בלי מפתחות ארוכי-טווח בסודות של ה-CI.</li>
@@ -90,21 +96,27 @@ spec:
 <li><strong>Runtime</strong>: service accounts עם הרשאות מינימליות, NetworkPolicy, זיהוי בזמן ריצה (Falco/Tetragon).</li>
 </ul>
 <pre># Kyverno: only signed images from our registry may run
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata: { name: verify-signed-images }
 spec:
-  validationFailureAction: Enforce
-  rules:
-  - name: verify-cosign
-    match: { any: [ { resources: { kinds: [Pod] } } ] }
-    verifyImages:
-    - imageReferences: ["ghcr.io/acme/*"]
-      attestors:
-      - entries:
-        - keyless:
-            issuer: https://token.actions.githubusercontent.com
-            subject: https://github.com/acme/*</pre>`
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  matchImageReferences:
+  - glob: "ghcr.io/acme/*"
+  attestors:
+  - name: ci
+    cosign:
+      keyless:
+        identities:
+        - issuer: https://token.actions.githubusercontent.com
+          subjectRegExp: "^https://github.com/acme/.+$"
+      ctlog: { url: https://rekor.sigstore.dev }
+  validations:
+  - message: "The image must be signed by our CI."
+    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>`
       }
     },
     {
