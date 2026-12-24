@@ -307,7 +307,7 @@ server {
         limit_req_status 429;
 
         proxy_pass http://app;
-        proxy_http_version 1.1;                # required for upstream keepalive
+        proxy_http_version 1.1;                # for upstream keepalive (default since 1.29.7)
         proxy_set_header Connection $connection_upgrade;   # "" for normal requests
         proxy_set_header Upgrade $http_upgrade;            # websockets
         proxy_set_header Host $host;
@@ -489,11 +489,19 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     order: 30,
     icon: "🧱",
     level: 3,
-    minutes: 16,
+    minutes: 19,
     title: { en: "cgroups v2 Hands-On", he: "cgroups v2 בידיים" },
     tldr: {
       en: "Every container limit is just a number in a file under /sys/fs/cgroup: cpu.max, cpu.weight, memory.max/high, io.max, pids.max. Learn to read those files, memory.events and PSI, and you can explain any throttling or OOM kill in minutes.",
       he: "כל limit של קונטיינר הוא בסך הכול מספר בקובץ תחת /sys/fs/cgroup: cpu.max, cpu.weight, memory.max/high, io.max, pids.max. כשאתה יודע לקרוא את הקבצים האלה, את memory.events ואת PSI, אתה מסביר כל throttling או OOM kill תוך דקות."
+    },
+    intro: {
+      en: `<p>A Pod was OOMKilled three times today. The memory graph never came near the limit. Another service has a p99 of a full second, while its average CPU is 40%. Both teams are sure that the dashboard is wrong, and in a way they're right.</p>
+<p>A container limit isn't a Kubernetes thing. It's a number in a file on the node, and the kernel is the one that enforces it. The same directory also holds counters that say exactly how many times the limit was hit, how long the process was throttled and how much time it spent waiting. No averages, no sampling.</p>
+<p>In this lesson we'll open that directory. By the end you'll be able to go from a Pod spec to the files behind it, and explain a throttled or killed container from the kernel's own numbers.</p>`,
+      he: `<p>Pod אחד קיבל היום OOMKilled שלוש פעמים, וגרף הזיכרון לא התקרב ל-limit. בשירות אחר ה-p99 הוא שנייה שלמה, וה-CPU הממוצע רק 40%. שני הצוותים בטוחים שה-dashboard טועה, ובמובן מסוים הם צודקים.</p>
+<p>limit של קונטיינר הוא לא עניין של Kubernetes. הוא מספר בקובץ על ה-node, ומי שאוכף אותו הוא ה-kernel. באותה תיקייה יש גם counters שאומרים בדיוק כמה פעמים הגיעו ל-limit, כמה זמן התהליך היה ב-throttling וכמה זמן הוא חיכה. בלי ממוצעים ובלי דגימה.</p>
+<p>בשיעור הזה נפתח את התיקייה הזו. בסוף תדע לעבור מ-Pod spec לקבצים שמאחוריו, ולהסביר קונטיינר שנחנק או נהרג לפי המספרים של ה-kernel עצמו.</p>`
     },
     analogy: {
       en: "Think of a shared office building. cgroups v1 had a separate manager per utility: one for electricity, one for water, one for parking, each with their own floor plan of who belongs where. v2 is one building directory: every team sits in exactly one office, and that office has one meter panel with all the dials (power cap, water cap, guaranteed parking) plus a 'how long did people wait in line' gauge - that's PSI.",
@@ -501,98 +509,130 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     },
     sections: [
       {
-        h: { en: "The unified hierarchy", he: "ההיררכיה המאוחדת" },
+        h: { en: "One tree, and every process has one place in it", he: "עץ אחד, ולכל תהליך יש בו מקום אחד" },
         body: {
-          en: `<p>cgroup v2 is a single tree mounted at <code>/sys/fs/cgroup</code>. Each directory is a cgroup; a process belongs to exactly one (listed in <code>cgroup.procs</code>). <code>cgroup.controllers</code> lists what is available, and <code>cgroup.subtree_control</code> lists what is <em>enabled for children</em> - a controller must be enabled in the parent before a child gets its files.</p>
+          en: `<p>A cgroup (control group) is a group of processes that share limits. In v2 all the groups form a single tree, mounted at <code>/sys/fs/cgroup</code>. Each directory is a cgroup, and a process belongs to exactly one of them, listed in the file <code>cgroup.procs</code>.</p>
+<p>The resources are managed by <em>controllers</em>: cpu, memory, io and so on. <code>cgroup.controllers</code> lists what's available, and <code>cgroup.subtree_control</code> lists what's <em>enabled for the children</em>. A child gets the files of a controller only if its parent enabled it. Look at both, and then at the tree itself:</p>
 <pre>${CG_TREE}</pre>
-<p>Two rules that surprise people coming from v1: the <strong>"no internal processes"</strong> rule (a non-root cgroup that distributes resources to children cannot also hold processes itself), and <strong>systemd owns the tree</strong>. systemd organizes everything into <em>slices</em> (<code>system.slice</code>, <code>user.slice</code>, <code>kubepods.slice</code>), <em>services</em> and <em>scopes</em>. That's why the kubelet and containerd should use the <code>systemd</code> cgroup driver - two managers writing the same tree end in tears.</p>
-<p>Check what you're on: <code>stat -fc %T /sys/fs/cgroup</code> prints <code>cgroup2fs</code> on v2. Defaults: RHEL 9, Ubuntu 21.10+, Debian 11+, Amazon Linux 2023, Bottlerocket and COS are v2; Amazon Linux 2 and CentOS 7 are v1.</p>`,
-          he: `<p>cgroup v2 הוא עץ אחד שמותקן ב-<code>/sys/fs/cgroup</code>. כל תיקייה היא cgroup; כל תהליך שייך בדיוק לאחד (רשום ב-<code>cgroup.procs</code>). <code>cgroup.controllers</code> מראה מה זמין, ו-<code>cgroup.subtree_control</code> מראה מה <em>מופעל לילדים</em> - controller חייב להיות מופעל באבא לפני שהילד מקבל את הקבצים שלו.</p>
+<p>The bottom of the output shows who lives here: your login session in <code>user.slice</code>, the system services in <code>system.slice</code>, and every Pod under <code>kubepods.slice</code>.</p>
+<p>Two rules surprise people who come from v1. The first is <strong>"no internal processes"</strong>: a cgroup (other than the root) that distributes resources to children can't hold processes itself. The second is that <strong>systemd owns the tree</strong>, and arranges it in <em>slices</em>, <em>services</em> and <em>scopes</em>. That's why the kubelet and containerd should use the <code>systemd</code> cgroup driver. Two managers that write to the same tree end in tears.</p>
+<p>To check which version you're on, run <code>stat -fc %T /sys/fs/cgroup</code>; on v2 it prints <code>cgroup2fs</code>. RHEL 9, Ubuntu 21.10+, Debian 11+, Amazon Linux 2023, Bottlerocket and COS use v2 by default. Amazon Linux 2 and CentOS 7 are v1.</p>
+<p>Now let's go into one of these directories.</p>`,
+          he: `<p>cgroup (קיצור של control group) הוא קבוצת תהליכים שחולקים מגבלות. ב-v2 כל הקבוצות יוצרות עץ אחד, שמותקן ב-<code>/sys/fs/cgroup</code>. כל תיקייה היא cgroup, וכל תהליך שייך בדיוק לאחת מהן, ורשום בקובץ <code>cgroup.procs</code> שלה.</p>
+<p>את המשאבים מנהלים <em>controllers</em>: cpu, memory, io ועוד. הקובץ <code>cgroup.controllers</code> מראה מה זמין, ו-<code>cgroup.subtree_control</code> מראה מה <em>מופעל לילדים</em>. ילד מקבל את הקבצים של controller רק אם האבא הפעיל אותו. הסתכל על שניהם, ואז על העץ עצמו:</p>
 <pre>${CG_TREE}</pre>
-<p>שני כללים שמפתיעים מי שמגיע מ-v1: כלל <strong>"no internal processes"</strong> (cgroup שאינו ה-root ומחלק משאבים לילדים לא יכול להחזיק תהליכים בעצמו), ו-<strong>systemd הוא הבעלים של העץ</strong>. systemd מארגן הכול ב-<em>slices</em> (<code>system.slice</code>, <code>user.slice</code>, <code>kubepods.slice</code>), <em>services</em> ו-<em>scopes</em>. לכן ה-kubelet ו-containerd צריכים לעבוד עם ה-cgroup driver של <code>systemd</code> - שני מנהלים שכותבים לאותו עץ זה מתכון לבלגן.</p>
-<p>בדוק על מה אתה רץ: <code>stat -fc %T /sys/fs/cgroup</code> מדפיס <code>cgroup2fs</code> ב-v2. ברירות מחדל: RHEL 9, Ubuntu 21.10 ומעלה, Debian 11 ומעלה, Amazon Linux 2023, Bottlerocket ו-COS הם v2; Amazon Linux 2 ו-CentOS 7 הם v1.</p>`
+<p>בתחתית הפלט רואים מי גר כאן: ה-session שלך ב-<code>user.slice</code>, שירותי המערכת ב-<code>system.slice</code>, וכל Pod תחת <code>kubepods.slice</code>.</p>
+<p>שני כללים מפתיעים מי שמגיע מ-v1. הראשון הוא <strong>"no internal processes"</strong>: cgroup (חוץ מה-root) שמחלק משאבים לילדים לא יכול להחזיק תהליכים בעצמו. השני הוא ש-<strong>systemd הוא הבעלים של העץ</strong>, והוא מסדר אותו ב-<em>slices</em>, ב-<em>services</em> וב-<em>scopes</em>. לכן ה-kubelet ו-containerd צריכים לעבוד עם ה-cgroup driver של <code>systemd</code>. שני מנהלים שכותבים לאותו עץ זה מתכון לבלגן.</p>
+<p>כדי לבדוק על איזו גרסה אתה רץ, הרץ <code>stat -fc %T /sys/fs/cgroup</code>; ב-v2 הוא מדפיס <code>cgroup2fs</code>. ברירת המחדל היא v2 ב-RHEL 9, Ubuntu 21.10 ומעלה, Debian 11 ומעלה, Amazon Linux 2023, Bottlerocket ו-COS. לעומתם Amazon Linux 2 ו-CentOS 7 הם v1.</p>
+<p>עכשיו ניכנס לאחת התיקיות האלה.</p>`
         }
       },
       {
-        h: { en: "The controller files that matter", he: "קבצי ה-controllers שחשובים באמת" },
+        h: { en: "The files: a cap, a share, a wall and a warning", he: "הקבצים: תקרה, חלק, קיר ואזהרה" },
         body: {
-          en: `<pre>${CG_FILES}</pre>
-<p><strong>CPU:</strong> <code>cpu.max</code> is a hard cap enforced per period (default 100 ms): a 2-CPU quota is 200 ms of CPU time per 100 ms window across all threads. A 16-thread JVM can burn that in 12.5 ms and then sit throttled for 87.5 ms - that's the p99 spike you see even at "40% average CPU". <code>cpu.weight</code> only matters under contention: two busy siblings with weights 100 and 300 split a saturated CPU 25/75, but an idle sibling's share is free for the taking.</p>
-<p><strong>Memory</strong> has a ladder: <code>memory.min</code>/<code>memory.low</code> protect a cgroup from reclaim, <code>memory.high</code> is the throttle point (the kernel reclaims aggressively and slows allocations, but never kills), and <code>memory.max</code> is the wall (reclaim fails → OOM kill inside this cgroup only). Setting <code>memory.high</code> ~10-20% under <code>memory.max</code> turns a sudden OOM kill into a visible slowdown plus <code>high</code> events you can alert on.</p>
-<p><strong>pids.max</strong> stops fork bombs and thread leaks: beyond it, <code>fork()</code>/<code>clone()</code> fail with EAGAIN ("Resource temporarily unavailable" or Java's "unable to create native thread"). <strong>io.max</strong> caps bytes/IOPS per device by <code>major:minor</code> (from <code>lsblk</code>). Unlike v1, v2 charges page cache writeback to the cgroup that dirtied it, so buffered writes are finally throttled correctly.</p>
-<blockquote>⚠️ Production tip: memory usage in <code>memory.current</code> <em>includes page cache</em>. A container reading big files looks "near its limit" while being perfectly healthy - the kernel reclaims clean cache before it kills anything. Look at <code>anon</code> vs <code>file</code> in <code>memory.stat</code> before panicking.</blockquote>`,
-          he: `<pre>${CG_FILES}</pre>
-<p><strong>CPU:</strong> <code>cpu.max</code> הוא תקרה קשיחה שנאכפת בכל period (ברירת מחדל 100 ms): quota של 2 CPU זה 200 ms של זמן CPU בכל חלון של 100 ms, על פני כל ה-threads. JVM עם 16 threads יכול לשרוף את זה ב-12.5 ms ואז לשבת ב-throttling במשך 87.5 ms - זה ה-spike ב-p99 שאתה רואה גם ב-"40% CPU בממוצע". <code>cpu.weight</code> משנה רק כשיש תחרות: שני אחים עסוקים עם weights של 100 ו-300 מתחלקים ב-CPU רווי 25/75, אבל החלק של אח שלא עושה כלום פנוי לכל מי שרוצה.</p>
-<p>ל-<strong>Memory</strong> יש סולם: <code>memory.min</code>/<code>memory.low</code> מגינים על cgroup מ-reclaim, <code>memory.high</code> הוא נקודת ה-throttle (ה-kernel עושה reclaim אגרסיבי ומאט הקצאות, אבל אף פעם לא הורג), ו-<code>memory.max</code> הוא הקיר (ה-reclaim נכשל ← OOM kill רק בתוך ה-cgroup הזה). אם אתה מגדיר <code>memory.high</code> בערך 10-20% מתחת ל-<code>memory.max</code>, OOM kill פתאומי הופך להאטה שרואים, ועוד events של <code>high</code> שאפשר להתריע עליהם.</p>
-<p><strong>pids.max</strong> עוצר fork bombs ודליפות threads: מעבר לו, <code>fork()</code>/<code>clone()</code> נכשלים עם EAGAIN ("Resource temporarily unavailable" או ב-Java "unable to create native thread"). <strong>io.max</strong> מגביל bytes/IOPS לכל device לפי <code>major:minor</code> (מ-<code>lsblk</code>). בניגוד ל-v1, ב-v2 ה-writeback של ה-page cache נזקף ל-cgroup שלכלך אותו, אז כתיבות buffered סוף סוף נחנקות כמו שצריך.</p>
-<blockquote>⚠️ טיפ מהשטח: הצריכה ב-<code>memory.current</code> <em>כוללת page cache</em>. קונטיינר שקורא קבצים גדולים נראה "קרוב ל-limit" למרות שהוא בריא לגמרי - ה-kernel משחרר cache נקי לפני שהוא הורג משהו. תסתכל על <code>anon</code> מול <code>file</code> ב-<code>memory.stat</code> לפני שאתה נכנס ללחץ.</blockquote>`
+          en: `<p>These are the files that matter, with what each one means. Don't memorize them; read them once and come back when you need one.</p>
+<pre>${CG_FILES}</pre>
+<p><strong>CPU has a cap and a share.</strong> <code>cpu.max</code> is a hard cap for each period, 100 ms by default. A quota of 2 CPUs is 200 ms of CPU time per 100 ms window, for all the threads together. A JVM with 16 threads can burn that in 12.5 ms, and then sit throttled for 87.5 ms. That's the p99 spike you see even at "40% average CPU".</p>
+<p><code>cpu.weight</code> matters only when there's competition. Two busy siblings with weights 100 and 300 split a saturated CPU 25/75. If one of them is idle, its share is free for the other.</p>
+<p><strong>Memory has a ladder.</strong> <code>memory.min</code> and <code>memory.low</code> protect a cgroup from reclaim. <code>memory.high</code> is the warning: the kernel reclaims aggressively and slows allocations, but never kills. <code>memory.max</code> is the wall: if reclaim fails there, the OOM killer runs inside this cgroup only. Setting <code>memory.high</code> ~10-20% under <code>memory.max</code> turns a sudden kill into a slowdown you can see, with <code>high</code> events you can alert on.</p>
+<p><strong><code>pids.max</code></strong> stops fork bombs and thread leaks. Beyond it, <code>fork()</code>/<code>clone()</code> fail with EAGAIN: "Resource temporarily unavailable", or in Java "unable to create native thread". <strong><code>io.max</code></strong> caps bytes and IOPS per device, by its <code>major:minor</code> number (from <code>lsblk</code>). In v2, page cache writeback is charged to the cgroup that dirtied the pages, so buffered writes are finally throttled correctly.</p>
+<blockquote>⚠️ Production tip: <code>memory.current</code> <em>includes page cache</em>. A container that reads big files looks "near its limit" while it's perfectly healthy, because the kernel drops clean cache before it kills anything. Compare <code>anon</code> with <code>file</code> in <code>memory.stat</code> before you panic.</blockquote>
+<p>Who writes the numbers into these files? For a Pod, the kubelet and the container runtime do.</p>`,
+          he: `<p>אלה הקבצים החשובים, ומה כל אחד אומר. אל תשנן אותם; קרא פעם אחת, וחזור כשתצטרך.</p>
+<pre>${CG_FILES}</pre>
+<p><strong>ל-CPU יש תקרה ויש חלק.</strong> <code>cpu.max</code> הוא תקרה קשיחה לכל period, כברירת מחדל 100 ms. quota של 2 CPU הוא 200 ms של זמן CPU בכל חלון של 100 ms, לכל ה-threads ביחד. JVM עם 16 threads יכול לשרוף את זה ב-12.5 ms, ואז לשבת ב-throttling במשך 87.5 ms. זה ה-spike ב-p99 שרואים גם ב-"40% CPU בממוצע".</p>
+<p>הקובץ <code>cpu.weight</code> משנה רק כשיש תחרות. שני אחים עסוקים עם weights של 100 ו-300 מתחלקים ב-CPU רווי 25/75. אם אחד מהם לא עושה כלום, החלק שלו פנוי לשני.</p>
+<p><strong>לזיכרון יש סולם.</strong> <code>memory.min</code> ו-<code>memory.low</code> מגינים על cgroup מ-reclaim. <code>memory.high</code> הוא האזהרה: ה-kernel עושה reclaim אגרסיבי ומאט הקצאות, אבל אף פעם לא הורג. <code>memory.max</code> הוא הקיר: אם ה-reclaim נכשל שם, ה-OOM killer פועל רק בתוך ה-cgroup הזה. אם קובעים את <code>memory.high</code> בערך 10-20% מתחת ל-<code>memory.max</code>, הריגה פתאומית הופכת להאטה שרואים, עם events של <code>high</code> שאפשר להתריע עליהם.</p>
+<p><strong><code>pids.max</code></strong> עוצר fork bombs ודליפות threads. מעבר לו <code>fork()</code>/<code>clone()</code> נכשלים עם EAGAIN: "Resource temporarily unavailable", או ב-Java "unable to create native thread". <strong><code>io.max</code></strong> מגביל bytes ו-IOPS לכל device, לפי מספר ה-<code>major:minor</code> שלו (מ-<code>lsblk</code>). ב-v2, ה-writeback של ה-page cache נזקף ל-cgroup שלכלך את הדפים, ולכן כתיבות buffered סוף סוף נחנקות כמו שצריך.</p>
+<blockquote>⚠️ טיפ מהשטח: <code>memory.current</code> <em>כולל page cache</em>. קונטיינר שקורא קבצים גדולים נראה "קרוב ל-limit" למרות שהוא בריא לגמרי, כי ה-kernel משחרר cache נקי לפני שהוא הורג משהו. השווה בין <code>anon</code> ל-<code>file</code> ב-<code>memory.stat</code> לפני שאתה נכנס ללחץ.</blockquote>
+<p>ומי כותב את המספרים לקבצים האלה? ל-Pod, עושים את זה ה-kubelet וה-container runtime.</p>`
         }
       },
       {
-        h: { en: "Reading a Pod's cgroup: how requests/limits become files", he: "לקרוא את ה-cgroup של Pod: איך requests/limits הופכים לקבצים" },
+        h: { en: "From a Pod spec to files on the node", he: "מ-Pod spec לקבצים על ה-node" },
         body: {
-          en: `<p>The kubelet creates a slice per QoS class (<code>kubepods-burstable.slice</code>, <code>kubepods-besteffort.slice</code>; Guaranteed Pods sit directly under <code>kubepods.slice</code>), a slice per Pod (UID with dashes turned into underscores) and a scope per container. Find the container ID with <code>crictl ps</code>, or just read from inside the container.</p>
+          en: `<p>The kubelet mirrors your cluster in the tree. There's a slice for each QoS class (<code>kubepods-burstable.slice</code>, <code>kubepods-besteffort.slice</code>; Guaranteed Pods sit directly under <code>kubepods.slice</code>), a slice for each Pod (its UID, with underscores instead of dashes), and a scope for each container. <code>crictl ps</code> gives you the container ID, or you can just read the files from inside the container.</p>
+<p>Here is a Burstable container with 1 CPU and 1Gi as limits. Watch <code>memory.events</code> near the end:</p>
 <pre>${CG_POD}</pre>
+<p><code>oom_kill 3</code> is our Pod from the beginning. It reached the limit 1873 times, and usually reclaim was enough. Three times it wasn't. The full mapping between the spec and the files:</p>
 <table>
 <tr><th>Pod spec</th><th>cgroup v2 file</th></tr>
-<tr><td><code>requests.cpu</code></td><td><code>cpu.weight</code> (millicores → shares → weight; 1 CPU ≈ 39, 250m ≈ 10)</td></tr>
+<tr><td><code>requests.cpu</code></td><td><code>cpu.weight</code> (millicores → shares → weight; 1 CPU ≈ 39, 250m ≈ 10 in the older formula)</td></tr>
 <tr><td><code>limits.cpu</code></td><td><code>cpu.max</code> = limit × period (no limit → <code>max 100000</code>)</td></tr>
 <tr><td><code>limits.memory</code></td><td><code>memory.max</code> on container and Pod</td></tr>
-<tr><td><code>requests.memory</code></td><td>Scheduling only - unless the MemoryQoS feature gate (alpha) is on, which sets <code>memory.min</code> and a <code>memory.high</code> throttle point</td></tr>
+<tr><td><code>requests.memory</code></td><td>Scheduling only by default. The MemoryQoS settings of the kubelet (beta since 1.37, opt-in) can also turn it into <code>memory.min</code> / <code>memory.low</code> and set a <code>memory.high</code> throttle point</td></tr>
 <tr><td>Pod PID limit (kubelet <code>podPidsLimit</code>)</td><td><code>pids.max</code> on the Pod slice</td></tr>
 </table>
-<p>On cgroup v2 the kubelet (1.28+) sets <code>memory.oom.group=1</code>, so an OOM kills the <em>whole container</em> instead of one random worker process, which used to leave a zombie-ish half-alive app. That's what <code>oom_group_kill</code> in <code>memory.events</code> counts.</p>
-<blockquote>💡 Real world: "OOMKilled but our memory graph never touched the limit." The graph was a 60-second average of working set; the burst (loading a 700 MB report into memory) lasted 3 seconds. <code>memory.events</code> doesn't average - <code>oom_kill 3</code> is ground truth. Alert on the counter (cAdvisor exposes <code>container_oom_events_total</code>), not on a smoothed gauge.</blockquote>`,
-          he: `<p>ה-kubelet יוצר slice לכל QoS class (<code>kubepods-burstable.slice</code>, <code>kubepods-besteffort.slice</code>; Pods של Guaranteed יושבים ישירות תחת <code>kubepods.slice</code>), slice לכל Pod (ה-UID כשהמקפים הופכים לקו תחתון) ו-scope לכל קונטיינר. את ה-ID של הקונטיינר מוצאים עם <code>crictl ps</code>, או פשוט קוראים מתוך הקונטיינר.</p>
+<p>The formula that turns CPU requests into a weight changed recently. The numbers here (1 CPU ≈ 39) are the old linear one. Since runc 1.3.2 and crun 1.23 the curve is different, and 1 CPU lands around the cgroup default of 100. The order between Pods is the same, so just don't hardcode these values in a script.</p>
+<p>On cgroup v2 the kubelet (1.28+) also sets <code>memory.oom.group=1</code>. An OOM then kills the <em>whole container</em> and not one random worker, which used to leave an app half alive. That's what <code>oom_group_kill</code> counts.</p>
+<blockquote>💡 Real world: "OOMKilled, but our memory graph never touched the limit." The graph was a 60-second average of the working set, and the burst (loading a 700 MB report into memory) lasted 3 seconds. <code>memory.events</code> doesn't average, so <code>oom_kill 3</code> is the truth. Alert on the counter (cAdvisor exposes <code>container_oom_events_total</code>), not on a smoothed gauge.</blockquote>
+<p>Counters tell you that a limit was hit. But a service can suffer long before that, just by waiting.</p>`,
+          he: `<p>ה-kubelet משקף את ה-cluster שלך בתוך העץ. יש slice לכל QoS class (<code>kubepods-burstable.slice</code>, <code>kubepods-besteffort.slice</code>; Pods של Guaranteed יושבים ישירות תחת <code>kubepods.slice</code>), slice לכל Pod (ה-UID שלו, עם קו תחתון במקום מקף), ו-scope לכל קונטיינר. את ה-ID של הקונטיינר נותן <code>crictl ps</code>, ואפשר גם פשוט לקרוא את הקבצים מתוך הקונטיינר.</p>
+<p>הנה קונטיינר Burstable שה-limits שלו הם 1 CPU ו-1Gi. שים לב ל-<code>memory.events</code> לקראת הסוף:</p>
 <pre>${CG_POD}</pre>
+<p>השורה <code>oom_kill 3</code> היא ה-Pod שלנו מההתחלה. הוא הגיע ל-limit 1873 פעמים, ובדרך כלל ה-reclaim הספיק. שלוש פעמים לא. הנה המיפוי המלא בין ה-spec לקבצים:</p>
 <table>
 <tr><th>Pod spec</th><th>קובץ cgroup v2</th></tr>
-<tr><td><code>requests.cpu</code></td><td><code>cpu.weight</code> (millicores ← shares ← weight; 1 CPU ≈ 39, 250m ≈ 10)</td></tr>
+<tr><td><code>requests.cpu</code></td><td><code>cpu.weight</code> (millicores ← shares ← weight; 1 CPU ≈ 39, 250m ≈ 10 בנוסחה הישנה)</td></tr>
 <tr><td><code>limits.cpu</code></td><td><code>cpu.max</code> = limit × period (בלי limit ← <code>max 100000</code>)</td></tr>
 <tr><td><code>limits.memory</code></td><td><code>memory.max</code> על הקונטיינר ועל ה-Pod</td></tr>
-<tr><td><code>requests.memory</code></td><td>רק ל-scheduling - אלא אם ה-feature gate של MemoryQoS (alpha) דולק, ואז הוא קובע <code>memory.min</code> ונקודת throttle ב-<code>memory.high</code></td></tr>
+<tr><td><code>requests.memory</code></td><td>כברירת מחדל רק ל-scheduling. הגדרות MemoryQoS של ה-kubelet (beta מ-1.37, ב-opt-in) יכולות להפוך אותו גם ל-<code>memory.min</code> / <code>memory.low</code> ולקבוע נקודת throttle ב-<code>memory.high</code></td></tr>
 <tr><td>PID limit של Pod (ב-kubelet: <code>podPidsLimit</code>)</td><td><code>pids.max</code> על ה-slice של ה-Pod</td></tr>
 </table>
-<p>על cgroup v2 ה-kubelet (מגרסה 1.28) מגדיר <code>memory.oom.group=1</code>, כך ש-OOM הורג את <em>כל הקונטיינר</em> במקום worker אקראי אחד, מה שפעם השאיר אפליקציה חצי חיה. את זה סופר <code>oom_group_kill</code> ב-<code>memory.events</code>.</p>
-<blockquote>💡 מהשטח: "קיבלנו OOMKilled אבל גרף הזיכרון אף פעם לא נגע ב-limit." הגרף היה ממוצע של 60 שניות על working set; ה-burst (טעינת דוח של 700 MB לזיכרון) נמשך 3 שניות. <code>memory.events</code> לא עושה ממוצע - <code>oom_kill 3</code> זו האמת. תתריע על ה-counter (cAdvisor חושף <code>container_oom_events_total</code>), לא על gauge מוחלק.</blockquote>`
+<p>הנוסחה שהופכת CPU requests ל-weight השתנתה לא מזמן. המספרים כאן (1 CPU ≈ 39) הם מהנוסחה הלינארית הישנה. מאז runc 1.3.2 ו-crun 1.23 העקומה אחרת, ו-1 CPU יוצא בסביבות 100, ברירת המחדל של cgroup. הסדר בין ה-Pods נשאר אותו דבר, אז פשוט אל תקבע את הערכים האלה בסקריפט.</p>
+<p>על cgroup v2 ה-kubelet (מגרסה 1.28) גם קובע <code>memory.oom.group=1</code>. כך OOM הורג את <em>כל הקונטיינר</em> ולא worker אקראי אחד, מה שפעם השאיר אפליקציה חצי חיה. את זה סופר <code>oom_group_kill</code>.</p>
+<blockquote>💡 מהשטח: "קיבלנו OOMKilled, אבל גרף הזיכרון אף פעם לא נגע ב-limit." הגרף היה ממוצע של 60 שניות על ה-working set, וה-burst (טעינת דוח של 700 MB לזיכרון) נמשך 3 שניות. <code>memory.events</code> לא עושה ממוצע, ולכן <code>oom_kill 3</code> הוא האמת. התרע על ה-counter (cAdvisor חושף את <code>container_oom_events_total</code>), לא על gauge מוחלק.</blockquote>
+<p>counters אומרים לך שהגיעו ל-limit. אבל שירות יכול לסבול הרבה לפני זה, רק מהמתנה.</p>`
         }
       },
       {
-        h: { en: "PSI: measure waiting, not usage", he: "PSI: למדוד המתנה, לא צריכה" },
+        h: { en: "PSI: how much time was lost waiting", he: "PSI: כמה זמן הלך על המתנה" },
         body: {
-          en: `<p>Utilization tells you a resource is busy; <strong>Pressure Stall Information</strong> (kernel 4.20+) tells you whether work is <em>waiting</em> for it. It exists system-wide in <code>/proc/pressure/{cpu,memory,io}</code> and per cgroup in <code>cpu.pressure</code>, <code>memory.pressure</code>, <code>io.pressure</code>.</p>
+          en: `<p>Utilization tells you that a resource is busy. <strong>Pressure Stall Information</strong> (kernel 4.20+) tells you whether work is <em>waiting</em> for it. You'll find it for the whole system in <code>/proc/pressure/{cpu,memory,io}</code>, and for each cgroup in <code>cpu.pressure</code>, <code>memory.pressure</code> and <code>io.pressure</code>.</p>
 <pre>${CG_PSI}</pre>
-<p>Read it as "percent of wall time lost": <code>some</code> = at least one task stalled, <code>full</code> = every runnable task stalled at once (total throughput loss). Rough guide: CPU <code>some avg10</code> above ~20-30% for a Pod means it needs more CPU or its <code>cpu.max</code> is throttling it; memory <code>full</code> above a few percent means it's thrashing in reclaim long before any OOM kill. Some distros ship PSI compiled in but disabled - enable with the <code>psi=1</code> boot parameter.</p>
-<blockquote>💡 Real world: Meta's <strong>oomd</strong> and its systemd successor <strong>systemd-oomd</strong> kill workloads based on memory PSI (e.g. <code>ManagedOOMMemoryPressureLimit=60%</code> over 30 s) instead of waiting for the kernel OOM killer - the box stays responsive. Kubernetes exposes PSI via the kubelet's cAdvisor metrics (<code>container_pressure_*</code>) from 1.34 on, behind a feature gate in earlier versions.</blockquote>`,
-          he: `<p>Utilization אומר לך שמשאב עסוק; <strong>Pressure Stall Information</strong> (מ-kernel 4.20) אומר לך אם עבודה <em>מחכה</em> לו. הוא קיים ברמת המערכת ב-<code>/proc/pressure/{cpu,memory,io}</code> וברמת cgroup ב-<code>cpu.pressure</code>, <code>memory.pressure</code>, <code>io.pressure</code>.</p>
+<p>Read it as "percent of wall time lost". <code>some</code> means that at least one task was stalled, and <code>full</code> means that all of them were stalled at once, so nothing moved.</p>
+<p>A rough guide: if <code>some avg10</code> for the CPU of a Pod is above ~20-30%, it needs more CPU, or its <code>cpu.max</code> is throttling it. If <code>full</code> for memory is above a few percent, the Pod is thrashing in reclaim, long before any OOM kill. Some distros ship PSI compiled in but disabled; the boot parameter <code>psi=1</code> turns it on.</p>
+<blockquote>💡 Real world: <strong>oomd</strong> from Meta and its systemd successor, <strong>systemd-oomd</strong>, kill workloads by memory PSI (for example <code>ManagedOOMMemoryPressureLimit=60%</code> over 30 s) and don't wait for the kernel OOM killer, so the machine stays responsive. Kubernetes exposes PSI in the cAdvisor metrics of the kubelet (<code>container_pressure_*</code>) from 1.34 on, and behind a feature gate in earlier versions.</blockquote>
+<p>None of this needs Kubernetes. The same files are there for any service on a plain VM.</p>`,
+          he: `<p>Utilization אומר לך שמשאב עסוק. <strong>Pressure Stall Information</strong> (מ-kernel 4.20) אומר לך אם עבודה <em>מחכה</em> לו. לכל המערכת הוא נמצא ב-<code>/proc/pressure/{cpu,memory,io}</code>, ולכל cgroup ב-<code>cpu.pressure</code>, <code>memory.pressure</code> ו-<code>io.pressure</code>.</p>
 <pre>${CG_PSI}</pre>
-<p>תקרא את זה כ"אחוז זמן שהלך לפח": <code>some</code> = לפחות task אחד תקוע, <code>full</code> = כל ה-tasks שמוכנים לרוץ תקועים בבת אחת (אובדן throughput מלא). כלל אצבע: <code>some avg10</code> של CPU מעל 20-30% ב-Pod אומר שהוא צריך עוד CPU או שה-<code>cpu.max</code> חונק אותו; <code>full</code> של memory מעל אחוזים בודדים אומר שהוא עושה thrashing ב-reclaim הרבה לפני כל OOM kill. בחלק מההפצות PSI מקומפל אבל כבוי - מדליקים עם פרמטר ה-boot <code>psi=1</code>.</p>
-<blockquote>💡 מהשטח: ה-<strong>oomd</strong> של Meta והיורש שלו ב-systemd, <strong>systemd-oomd</strong>, הורגים workloads לפי memory PSI (למשל <code>ManagedOOMMemoryPressureLimit=60%</code> לאורך 30 שניות) במקום לחכות ל-OOM killer של ה-kernel - והמכונה נשארת רספונסיבית. Kubernetes חושף PSI דרך מטריקות cAdvisor של ה-kubelet (<code>container_pressure_*</code>) מגרסה 1.34, ומאחורי feature gate בגרסאות קודמות.</blockquote>`
+<p>קרא את זה כ"אחוז הזמן שהלך לפח". <code>some</code> אומר שלפחות task אחד היה תקוע, ו-<code>full</code> אומר שכולם היו תקועים בבת אחת, כלומר שום דבר לא זז.</p>
+<p>כלל אצבע: אם <code>some avg10</code> של ה-CPU ב-Pod מעל 20-30%, הוא צריך עוד CPU, או שה-<code>cpu.max</code> חונק אותו. אם <code>full</code> של הזיכרון מעל אחוזים בודדים, ה-Pod עושה thrashing ב-reclaim, הרבה לפני כל OOM kill. בחלק מההפצות PSI מקומפל אבל כבוי, ומדליקים אותו עם פרמטר ה-boot בשם <code>psi=1</code>.</p>
+<blockquote>💡 מהשטח: ה-<strong>oomd</strong> של Meta והיורש שלו ב-systemd, <strong>systemd-oomd</strong>, הורגים workloads לפי memory PSI (למשל <code>ManagedOOMMemoryPressureLimit=60%</code> לאורך 30 שניות) ולא מחכים ל-OOM killer של ה-kernel, ולכן המכונה נשארת רספונסיבית. Kubernetes חושף PSI במטריקות cAdvisor של ה-kubelet (<code>container_pressure_*</code>) מגרסה 1.34, ומאחורי feature gate בגרסאות קודמות.</blockquote>
+<p>בשביל כל זה לא צריך Kubernetes. אותם קבצים קיימים לכל שירות על VM רגיל.</p>`
         }
       },
       {
-        h: { en: "systemd slices, and the v1 → v2 migration gotchas", he: "systemd slices, והמוקשים במעבר מ-v1 ל-v2" },
+        h: { en: "The same limits with systemd, and moving from v1 to v2", he: "אותן מגבלות עם systemd, והמעבר מ-v1 ל-v2" },
         body: {
-          en: `<p>You don't need containers to use cgroups. systemd properties map 1:1 to v2 files: <code>MemoryMax</code> → <code>memory.max</code>, <code>MemoryHigh</code> → <code>memory.high</code>, <code>CPUQuota=150%</code> → <code>cpu.max "150000 100000"</code>, <code>CPUWeight</code> → <code>cpu.weight</code>, <code>TasksMax</code> → <code>pids.max</code>, <code>IOReadBandwidthMax</code> → <code>io.max</code>.</p>
+          en: `<p>systemd gives these files friendly names, one to one: <code>MemoryMax</code> → <code>memory.max</code>, <code>MemoryHigh</code> → <code>memory.high</code>, <code>CPUQuota=150%</code> → <code>cpu.max "150000 100000"</code>, <code>CPUWeight</code> → <code>cpu.weight</code>, <code>TasksMax</code> → <code>pids.max</code>, <code>IOReadBandwidthMax</code> → <code>io.max</code>. You can put a limit on one command, on a running service, or in a unit file:</p>
 <pre>${CG_SYSTEMD}</pre>
-<p>Moving a fleet from v1 to v2:</p>
+<p>The first form is worth remembering. Before you run a heavy import on a production machine, wrap it in <code>systemd-run</code>, and it can't take the rest of the machine down with it.</p>
+<p>If you still have v1 machines, the names are different and there's no single tree:</p>
 <pre>${CG_V1V2}</pre>
+<p>When a fleet moves from v1 to v2, the kernel is rarely the problem. The programs that read the old files are:</p>
 <ul>
-<li><strong>Old runtimes are blind to v2.</strong> JDK container support for v2 arrived in JDK 15 and was backported to 11.0.16 and 8u372. An older JVM on a v2 node sees the <em>host's</em> RAM and cores: default heap = 1/4 of a 64 GB node = 16 GB inside a 2 GB container → OOM kill. Check with <code>java -XshowSettings:system -version</code> (prints "Provider: cgroupv2").</li>
-<li><strong>Agents and scripts reading v1 paths</strong> (<code>/sys/fs/cgroup/memory/memory.usage_in_bytes</code>) silently return nothing: old cAdvisor, Datadog/New Relic agents, custom entrypoint scripts that size worker pools.</li>
-<li><strong>Go</strong> got cgroup-aware GOMAXPROCS only in 1.25; before that use <code>uber-go/automaxprocs</code> or set <code>GOMAXPROCS</code> explicitly. Node and Python size thread pools from host cores too.</li>
-<li><strong>Kubernetes</strong> put v1 support in maintenance mode in 1.31, and recent kubelets refuse to start on v1 nodes by default. Switch a node with the kernel parameter <code>systemd.unified_cgroup_hierarchy=1</code> and a reboot, and roll node pools rather than flipping in place.</li>
-</ul>`,
-          he: `<p>לא צריך קונטיינרים כדי להשתמש ב-cgroups. ה-properties של systemd ממופים 1:1 לקבצי v2: <code>MemoryMax</code> ← <code>memory.max</code>, <code>MemoryHigh</code> ← <code>memory.high</code>, <code>CPUQuota=150%</code> ← <code>cpu.max "150000 100000"</code>, <code>CPUWeight</code> ← <code>cpu.weight</code>, <code>TasksMax</code> ← <code>pids.max</code>, <code>IOReadBandwidthMax</code> ← <code>io.max</code>.</p>
+<li><strong>Old runtimes are blind to v2.</strong> The JDK learned v2 in JDK 15, with backports to 11.0.16 and 8u372. An older JVM on a v2 node sees the RAM and cores of <em>the host</em>. The default heap is 1/4 of a 64 GB node, so 16 GB inside a 2 GB container → OOM kill. Check with <code>java -XshowSettings:system -version</code>, which prints "Provider: cgroupv2".</li>
+<li><strong>Agents and scripts that read v1 paths</strong> (<code>/sys/fs/cgroup/memory/memory.usage_in_bytes</code>) silently get nothing: old cAdvisor, Datadog/New Relic agents, entrypoint scripts that compute the size of a worker pool.</li>
+<li><strong>Go</strong> respects the cgroup CPU limit in GOMAXPROCS only since 1.25. Before that, use <code>uber-go/automaxprocs</code> or set <code>GOMAXPROCS</code> yourself. Node and Python also size thread pools from the cores of the host.</li>
+<li><strong>Kubernetes</strong> moved v1 support to maintenance mode in 1.31, and recent kubelets refuse to start on v1 nodes by default. The kernel parameter <code>systemd.unified_cgroup_hierarchy=1</code> and a reboot switch a node, but it's better to roll new node pools than to flip nodes in place.</li>
+</ul>
+<p>Back to the two teams. The first one opens <code>memory.events</code>, sees <code>oom_kill 3</code>, and looks for a short burst. The second opens <code>cpu.stat</code>, sees <code>nr_throttled</code> growing, and understands how 40% on average can still mean a second of waiting. The dashboards weren't lying, they were just averaging.</p>
+<p>Remember: a limit is a file, <code>memory.events</code> and <code>cpu.stat</code> are the truth, and PSI shows the wait. To choose good values for the spec, go to <a href="#/lesson/k8s-resources">requests and limits</a>. If the memory grows and never comes back, continue to <a href="#/lesson/linux-memory-leaks">memory leaks</a>.</p>`,
+          he: `<p>systemd נותן לקבצים האלה שמות ידידותיים, אחד לאחד: <code>MemoryMax</code> ← <code>memory.max</code>, <code>MemoryHigh</code> ← <code>memory.high</code>, <code>CPUQuota=150%</code> ← <code>cpu.max "150000 100000"</code>, <code>CPUWeight</code> ← <code>cpu.weight</code>, <code>TasksMax</code> ← <code>pids.max</code>, <code>IOReadBandwidthMax</code> ← <code>io.max</code>. אפשר לשים limit על פקודה אחת, על שירות שרץ, או בקובץ של יוניט:</p>
 <pre>${CG_SYSTEMD}</pre>
-<p>כשמעבירים fleet מ-v1 ל-v2:</p>
+<p>את הצורה הראשונה כדאי לזכור. לפני שאתה מריץ import כבד על מכונת production, עטוף אותו ב-<code>systemd-run</code>, והוא לא יוכל להפיל איתו את שאר המכונה.</p>
+<p>אם עוד יש לך מכונות v1, השמות שם אחרים ואין עץ אחד:</p>
 <pre>${CG_V1V2}</pre>
+<p>כש-fleet עובר מ-v1 ל-v2, ה-kernel הוא כמעט אף פעם לא הבעיה. הבעיה היא התוכנות שקוראות את הקבצים הישנים:</p>
 <ul>
-<li><strong>Runtimes ישנים עיוורים ל-v2.</strong> התמיכה של ה-JDK ב-v2 הגיעה ב-JDK 15 ועברה backport ל-11.0.16 ול-8u372. JVM ישן על node עם v2 רואה את ה-RAM וה-cores של <em>ה-host</em>: heap ברירת מחדל = רבע מ-node של 64 GB = 16 GB בתוך קונטיינר של 2 GB ← OOM kill. בדוק עם <code>java -XshowSettings:system -version</code> (מדפיס "Provider: cgroupv2").</li>
-<li><strong>Agents וסקריפטים שקוראים נתיבים של v1</strong> (<code>/sys/fs/cgroup/memory/memory.usage_in_bytes</code>) מחזירים כלום בשקט: cAdvisor ישן, agents של Datadog/New Relic, סקריפטי entrypoint שמחשבים גודל של worker pool.</li>
-<li><strong>Go</strong> קיבל GOMAXPROCS שמודע ל-cgroup רק ב-1.25; לפני זה השתמש ב-<code>uber-go/automaxprocs</code> או קבע <code>GOMAXPROCS</code> ידנית. גם Node ו-Python מחשבים thread pools לפי ה-cores של ה-host.</li>
-<li><strong>Kubernetes</strong> העביר את התמיכה ב-v1 ל-maintenance mode ב-1.31, ו-kubelets חדשים מסרבים לעלות על nodes עם v1 כברירת מחדל. מעבירים node עם פרמטר ה-kernel <code>systemd.unified_cgroup_hierarchy=1</code> ו-reboot, ועדיף לגלגל node pools חדשים במקום להחליף במקום.</li>
-</ul>`
+<li><strong>Runtimes ישנים עיוורים ל-v2.</strong> ה-JDK למד v2 ב-JDK 15, עם backport ל-11.0.16 ול-8u372. JVM ישן על node עם v2 רואה את ה-RAM וה-cores של <em>ה-host</em>. ה-heap ברירת המחדל הוא רבע מ-node של 64 GB, כלומר 16 GB בתוך קונטיינר של 2 GB ← OOM kill. בדוק עם <code>java -XshowSettings:system -version</code>, שמדפיס "Provider: cgroupv2".</li>
+<li><strong>Agents וסקריפטים שקוראים נתיבים של v1</strong> (<code>/sys/fs/cgroup/memory/memory.usage_in_bytes</code>) לא מקבלים כלום, בשקט: cAdvisor ישן, agents של Datadog/New Relic, סקריפטי entrypoint שמחשבים גודל של worker pool.</li>
+<li><strong>Go</strong> מכבד את ה-CPU limit של ה-cgroup ב-GOMAXPROCS רק מגרסה 1.25. לפני זה השתמש ב-<code>uber-go/automaxprocs</code>, או קבע את <code>GOMAXPROCS</code> בעצמך. גם Node ו-Python מחשבים thread pools לפי ה-cores של ה-host.</li>
+<li><strong>Kubernetes</strong> העביר את התמיכה ב-v1 ל-maintenance mode ב-1.31, ו-kubelets חדשים מסרבים לעלות על nodes עם v1 כברירת מחדל. פרמטר ה-kernel <code>systemd.unified_cgroup_hierarchy=1</code> ו-reboot מעבירים node, אבל עדיף לגלגל node pools חדשים מאשר להחליף במקום.</li>
+</ul>
+<p>נחזור לשני הצוותים. הראשון פותח את <code>memory.events</code>, רואה <code>oom_kill 3</code>, ומחפש burst קצר. השני פותח את <code>cpu.stat</code>, רואה את <code>nr_throttled</code> גדל, ומבין איך 40% בממוצע עדיין יכולים להיות שנייה של המתנה. ה-dashboards לא שיקרו, הם רק עשו ממוצע.</p>
+<p>זכור: limit הוא קובץ, <code>memory.events</code> ו-<code>cpu.stat</code> הם האמת, ו-PSI מראה את ההמתנה. כדי לבחור ערכים טובים ל-spec, עבור לשיעור על <a href="#/lesson/k8s-resources">requests ו-limits</a>. אם הזיכרון גדל ואף פעם לא חוזר, המשך ל<a href="#/lesson/linux-memory-leaks">דליפות זיכרון</a>.</p>`
         }
       }
     ],
@@ -681,11 +721,19 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     order: 31,
     icon: "🔬",
     level: 3,
-    minutes: 16,
+    minutes: 18,
     title: { en: "Profiling & Tracing: perf, bpftrace, BCC", he: "Profiling ו-Tracing: perf, bpftrace, BCC" },
     tldr: {
       en: "Sample to find where CPU time goes (perf record + flame graph), count to understand why (perf stat), and trace to see individual events and latencies (bpftrace, BCC) - with eBPF overhead in the low percent, while strace can slow a process 10-100x.",
       he: "דוגמים כדי למצוא לאן הולך זמן ה-CPU (perf record ו-flame graph), סופרים כדי להבין למה (perf stat), ועושים trace כדי לראות אירועים ו-latency בודדים (bpftrace, BCC) - עם overhead של אחוזים בודדים ב-eBPF, בזמן ש-strace יכול להאט תהליך פי 10-100."
+    },
+    intro: {
+      en: `<p>After Tuesday's deploy, the API needs twice the CPU. <code>top</code> shows the process <code>api</code> at the head of the list. You knew that already. The logs are clean, the metrics show the same doubled line on every Pod, and the diff between the versions has thousands of lines.</p>
+<p><code>top</code> answers "who", and you need "where". Which function burns the CPU? And if the CPU is fine but the requests are slow, what are they waiting for? Linux can answer both questions about a running process, without a restart and without changing the code.</p>
+<p>In this lesson we'll take samples of a live process, turn them into a picture, trace single events in the kernel, and learn which tools are safe on a machine that serves customers.</p>`,
+      he: `<p>אחרי ה-deploy של יום שלישי, ה-API צריך פי שניים CPU. <code>top</code> מראה את התהליך <code>api</code> בראש הרשימה. את זה כבר ידעת. הלוגים נקיים, המטריקות מראות את אותו קו כפול בכל Pod, וב-diff בין הגרסאות יש אלפי שורות.</p>
+<p><code>top</code> עונה על "מי", ואתה צריך "איפה". איזו פונקציה שורפת את ה-CPU? ואם ה-CPU בסדר אבל הבקשות איטיות, למה הן מחכות? לינוקס יודע לענות על שתי השאלות לגבי תהליך שרץ, בלי restart ובלי לשנות קוד.</p>
+<p>בשיעור הזה ניקח דגימות מתהליך חי, נהפוך אותן לתמונה, נעקוב אחרי אירועים בודדים ב-kernel, ונלמד אילו כלים בטוחים על מכונה שמשרתת לקוחות.</p>`
     },
     analogy: {
       en: "perf record is a photographer snapping the kitchen 99 times a second: count how many photos show a cook at the grill and you know where time goes. perf stat is the electricity meter. bpftrace is a stopwatch you can clip onto any door in the restaurant. strace is a manager who stops every waiter at the kitchen door to write down the order - accurate, but service grinds to a halt.",
@@ -693,54 +741,66 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     },
     sections: [
       {
-        h: { en: "perf: sampling, reports, flame graphs, counters", he: "perf: דגימה, דוחות, flame graphs, counters" },
+        h: { en: "Ninety-nine photos a second: perf and flame graphs", he: "תשעים ותשע תמונות בשנייה: perf ו-flame graphs" },
         body: {
-          en: `<p><code>perf</code> (package <code>linux-tools-$(uname -r)</code> or <code>perf</code>) samples stacks on a timer and reads hardware performance counters. Sample at <strong>99 Hz</strong>, not 100, to avoid lock-step with periodic activity; 99 Hz × 32 CPUs × 30 s ≈ 95k samples, a few MB and well under 1% overhead.</p>
+          en: `<p><code>perf</code> (package <code>linux-tools-$(uname -r)</code> or <code>perf</code>) interrupts the CPU at a fixed rate and writes down the stack: which function is running, and who called it. A function that appears in 30% of the samples uses about 30% of the CPU.</p>
+<p>We sample at <strong>99 Hz</strong> and not 100, so that we don't march in step with work that repeats at a round rate. 99 Hz × 32 CPUs × 30 s ≈ 95k samples: a few MB, and well under 1% overhead.</p>
 <pre>${PF_PERF}</pre>
-<p>A flame graph's x-axis is <em>not time</em>: frames are sorted alphabetically and width = share of samples. Look for wide plateaus near the top - that's where CPU is burned. <code>perf stat</code> answers the next question: an IPC (instructions per cycle) of 0.5 means the code is stalled on memory (cache misses, pointer chasing), so "faster CPU" won't help but better data layout will.</p>
-<blockquote>⚠️ Production tip: unprivileged perf is gated by <code>kernel.perf_event_paranoid</code> (2 by default, Debian/Ubuntu patch it to 4 = root only) and <code>kernel.kptr_restrict</code> hides kernel symbols. Run as root or grant <code>CAP_PERFMON</code> (kernel 5.8+) rather than setting paranoid to -1 on shared hosts.</blockquote>`,
-          he: `<p><code>perf</code> (חבילה <code>linux-tools-$(uname -r)</code> או <code>perf</code>) דוגם stacks לפי טיימר וקורא hardware performance counters. דוגמים ב-<strong>99 Hz</strong> ולא 100, כדי לא להיות מסונכרן עם פעילות מחזורית; 99 Hz × 32 CPUs × 30 שניות ≈ 95 אלף דגימות, כמה MB ו-overhead הרבה מתחת ל-1%.</p>
+<p>The report already gives an answer: 31.20% of the time goes to copying memory and 18.75% to encoding JSON. The flame graph shows the same data as a picture, with the callers. Its x-axis is <em>not time</em>. The frames are sorted alphabetically, and the width is the share of samples. Look for wide plateaus near the top, because that's where the CPU is burned.</p>
+<p><code>perf stat</code> answers the next question, which is why it's slow. IPC is the number of instructions per cycle. A value around 0.5, as here, means that the code is stalled on memory (cache misses, chasing pointers). A faster CPU won't help it, but a better data layout will.</p>
+<blockquote>⚠️ Production tip: perf without privileges is controlled by <code>kernel.perf_event_paranoid</code> (2 by default; Debian/Ubuntu patch it to 4, root only), and <code>kernel.kptr_restrict</code> hides kernel symbols. Run as root or grant <code>CAP_PERFMON</code> (kernel 5.8+), and don't set paranoid to -1 on shared hosts.</blockquote>
+<p>That's when everything works. The first time you try it on your own service, you may see only "[unknown]".</p>`,
+          he: `<p>הכלי <code>perf</code> (חבילה <code>linux-tools-$(uname -r)</code> או <code>perf</code>) עוצר את ה-CPU בקצב קבוע ורושם את ה-stack: איזו פונקציה רצה, ומי קרא לה. פונקציה שמופיעה ב-30% מהדגימות משתמשת בערך ב-30% מה-CPU.</p>
+<p>דוגמים ב-<strong>99 Hz</strong> ולא ב-100, כדי לא לצעוד באותו קצב עם עבודה שחוזרת בתדר עגול. 99 Hz × 32 CPUs × 30 שניות ≈ 95 אלף דגימות: כמה MB, ו-overhead הרבה מתחת ל-1%.</p>
 <pre>${PF_PERF}</pre>
-<p>ציר ה-x של flame graph הוא <em>לא זמן</em>: ה-frames ממוינים לפי א"ב והרוחב = החלק מהדגימות. מחפשים מישורים רחבים קרוב לחלק העליון - שם ה-CPU נשרף. <code>perf stat</code> עונה על השאלה הבאה: IPC (instructions per cycle) של 0.5 אומר שהקוד תקוע על זיכרון (cache misses, מעבר על pointers), אז "CPU מהיר יותר" לא יעזור, אבל מבנה נתונים טוב יותר כן.</p>
-<blockquote>⚠️ טיפ מהשטח: perf בלי הרשאות נשלט ע"י <code>kernel.perf_event_paranoid</code> (ברירת מחדל 2, ו-Debian/Ubuntu מעלים ל-4 = רק root) ו-<code>kernel.kptr_restrict</code> מסתיר symbols של ה-kernel. הרץ כ-root או תן <code>CAP_PERFMON</code> (מ-kernel 5.8) במקום לקבוע את paranoid על מינוס 1 על hosts משותפים.</blockquote>`
+<p>הדוח כבר נותן תשובה: 31.20% מהזמן הולך על העתקת זיכרון ו-18.75% על קידוד JSON. ה-flame graph מראה את אותו מידע כתמונה, עם הקוראים. ציר ה-x שלו הוא <em>לא זמן</em>. ה-frames ממוינים לפי א"ב, והרוחב הוא החלק מהדגימות. חפש מישורים רחבים קרוב לחלק העליון, כי שם נשרף ה-CPU.</p>
+<p>הפקודה <code>perf stat</code> עונה על השאלה הבאה: למה זה איטי. IPC הוא מספר ה-instructions לכל cycle. ערך של בערך 0.5, כמו כאן, אומר שהקוד תקוע על זיכרון (cache misses, מעבר על pointers). מעבד מהיר יותר לא יעזור לו, אבל מבנה נתונים טוב יותר כן.</p>
+<blockquote>⚠️ טיפ מהשטח: על perf בלי הרשאות שולט <code>kernel.perf_event_paranoid</code> (ברירת מחדל 2; ב-Debian/Ubuntu מעלים ל-4, רק root), ו-<code>kernel.kptr_restrict</code> מסתיר symbols של ה-kernel. הרץ כ-root או תן <code>CAP_PERFMON</code> (מ-kernel 5.8), ואל תקבע את paranoid על מינוס 1 על hosts משותפים.</blockquote>
+<p>ככה זה כשהכול עובד. בפעם הראשונה שתנסה את זה על השירות שלך, אולי תראה רק "[unknown]".</p>`
         }
       },
       {
-        h: { en: "Symbols, stacks and JIT languages", he: "Symbols, stacks ושפות JIT" },
+        h: { en: "Why the profile says \"[unknown]\"", he: "למה ה-profile אומר \"[unknown]\"" },
         body: {
-          en: `<p>A profile is only as good as its stacks. Three things break them:</p>
+          en: `<p>A profile is only as good as its stacks, and three things break them.</p>
 <ul>
-<li><strong>Missing frame pointers.</strong> Compilers used to omit them (<code>-fomit-frame-pointer</code>), so perf can't walk the stack and you get one-frame "[unknown]" towers. Fixes: build with <code>-fno-omit-frame-pointer</code>, or record with <code>--call-graph dwarf</code> (bigger files, more overhead). Fedora 38+ and Ubuntu 24.04+ build their packages with frame pointers again for exactly this reason.</li>
-<li><strong>Stripped binaries.</strong> Install debug symbols (<code>-dbgsym</code> / <code>debuginfo</code> packages, or debuginfod) or you see hex addresses.</li>
-<li><strong>JIT code</strong> (Java, Node, .NET, Python 3.12+) lives in anonymous memory the kernel knows nothing about. The runtime must publish a map file <code>/tmp/perf-&lt;PID&gt;.map</code>:
-<ul>
-<li>Java: <code>-XX:+PreserveFramePointer</code> plus a map agent, or simply use <strong>async-profiler</strong> (<code>asprof -d 30 -e cpu -f cpu.html &lt;pid&gt;</code>), which also handles safepoint bias.</li>
-<li>Node: <code>node --perf-basic-prof</code> (or <code>--perf-basic-prof-only-functions</code>; the map file grows forever, so don't leave it on for weeks).</li>
-<li>Python 3.12+: <code>python -X perf app.py</code> or <code>PYTHONPERFSUPPORT=1</code>; for any version, <strong>py-spy</strong> (<code>py-spy record -o out.svg --pid 4121</code>) reads interpreter frames directly.</li>
-</ul></li>
+<li><strong>Missing frame pointers.</strong> Compilers used to omit them (<code>-fomit-frame-pointer</code>), and then perf can't walk the stack. You get towers with a single "[unknown]" frame. Build with <code>-fno-omit-frame-pointer</code>, or record with <code>--call-graph dwarf</code>, which makes bigger files and adds overhead. Fedora 38+ and Ubuntu 24.04+ build their packages with frame pointers again for exactly this reason.</li>
+<li><strong>Stripped binaries.</strong> You see hex addresses instead of names. Install the debug symbols (<code>-dbgsym</code> or <code>debuginfo</code> packages, or debuginfod).</li>
+<li><strong>JIT code.</strong> Java, Node, .NET and Python 3.12+ generate machine code in anonymous memory, and the kernel knows nothing about it. The runtime has to publish a map from addresses to names, in <code>/tmp/perf-&lt;PID&gt;.map</code>.</li>
 </ul>
-<p>Language-native profilers (pprof for Go, async-profiler, py-spy, rbspy) are usually the fastest path to an answer for app code; perf and eBPF win when the time is in the kernel, in libc, or spread across processes.</p>`,
-          he: `<p>profile טוב רק כמו ה-stacks שלו. שלושה דברים שוברים אותם:</p>
+<p>Each runtime has its own way to do that:</p>
 <ul>
-<li><strong>חסרים frame pointers.</strong> קומפיילרים נהגו להשמיט אותם (<code>-fomit-frame-pointer</code>), אז perf לא מצליח ללכת על ה-stack ואתה מקבל מגדלים של frame אחד "[unknown]". פתרונות: לבנות עם <code>-fno-omit-frame-pointer</code>, או להקליט עם <code>--call-graph dwarf</code> (קבצים גדולים יותר, יותר overhead). Fedora 38 ומעלה ו-Ubuntu 24.04 ומעלה חזרו לבנות חבילות עם frame pointers בדיוק בגלל זה.</li>
-<li><strong>Binaries בלי symbols.</strong> התקן debug symbols (חבילות <code>-dbgsym</code> / <code>debuginfo</code>, או debuginfod), אחרת תראה כתובות hex.</li>
-<li><strong>קוד JIT</strong> (Java, Node, .NET, Python 3.12 ומעלה) חי בזיכרון אנונימי שה-kernel לא יודע עליו כלום. ה-runtime צריך לפרסם קובץ מיפוי <code>/tmp/perf-&lt;PID&gt;.map</code>:
-<ul>
-<li>Java: <code>-XX:+PreserveFramePointer</code> ועוד agent של מיפוי, או פשוט <strong>async-profiler</strong> (<code>asprof -d 30 -e cpu -f cpu.html &lt;pid&gt;</code>), שגם מטפל ב-safepoint bias.</li>
-<li>Node: <code>node --perf-basic-prof</code> (או <code>--perf-basic-prof-only-functions</code>; קובץ המיפוי גדל בלי סוף, אז אל תשאיר את זה דלוק שבועות).</li>
-<li>Python 3.12 ומעלה: <code>python -X perf app.py</code> או <code>PYTHONPERFSUPPORT=1</code>; לכל גרסה, <strong>py-spy</strong> (<code>py-spy record -o out.svg --pid 4121</code>) קורא את ה-frames של ה-interpreter ישירות.</li>
-</ul></li>
+<li>Java: <code>-XX:+PreserveFramePointer</code> with a map agent. Or simply use <strong>async-profiler</strong> (<code>asprof -d 30 -e cpu -f cpu.html &lt;pid&gt;</code>), which also handles the safepoint bias.</li>
+<li>Node: <code>node --perf-basic-prof</code>, or <code>--perf-basic-prof-only-functions</code>. The map file grows forever, so don't leave it on for weeks.</li>
+<li>Python 3.12+: <code>python -X perf app.py</code> or <code>PYTHONPERFSUPPORT=1</code>. For any version, <strong>py-spy</strong> (<code>py-spy record -o out.svg --pid 4121</code>) reads the frames of the interpreter directly.</li>
 </ul>
-<p>Profilers של השפה עצמה (pprof ל-Go, async-profiler, py-spy, rbspy) הם בדרך כלל הדרך הכי מהירה לתשובה על קוד אפליקציה; perf ו-eBPF מנצחים כשהזמן הולך ב-kernel, ב-libc או מפוזר בין תהליכים.</p>`
+<p>For application code, the profiler of the language is usually the fastest way to an answer: pprof for Go, async-profiler, py-spy, rbspy. perf and eBPF win when the time goes to the kernel, to libc, or is spread over several processes.</p>
+<p>Sampling shows where time goes on average. It won't show you the one slow read out of ten thousand.</p>`,
+          he: `<p>profile טוב רק כמו ה-stacks שלו, ושלושה דברים שוברים אותם.</p>
+<ul>
+<li><strong>חסרים frame pointers.</strong> קומפיילרים נהגו להשמיט אותם (<code>-fomit-frame-pointer</code>), ואז perf לא מצליח ללכת על ה-stack. מקבלים מגדלים עם frame אחד של "[unknown]". בנה עם <code>-fno-omit-frame-pointer</code>, או הקלט עם <code>--call-graph dwarf</code>, שיוצר קבצים גדולים יותר ומוסיף overhead. ב-Fedora 38 ומעלה וב-Ubuntu 24.04 ומעלה חזרו לבנות חבילות עם frame pointers בדיוק בגלל זה.</li>
+<li><strong>Binaries בלי symbols.</strong> רואים כתובות hex במקום שמות. התקן את ה-debug symbols (חבילות <code>-dbgsym</code> או <code>debuginfo</code>, או debuginfod).</li>
+<li><strong>קוד JIT.</strong> Java, Node, .NET ו-Python 3.12 ומעלה מייצרים קוד מכונה בזיכרון אנונימי, וה-kernel לא יודע עליו כלום. ה-runtime צריך לפרסם מיפוי מכתובות לשמות, בקובץ <code>/tmp/perf-&lt;PID&gt;.map</code>.</li>
+</ul>
+<p>לכל runtime יש דרך משלו לעשות את זה:</p>
+<ul>
+<li>Java: הדגל <code>-XX:+PreserveFramePointer</code> עם agent של מיפוי. או פשוט <strong>async-profiler</strong> (<code>asprof -d 30 -e cpu -f cpu.html &lt;pid&gt;</code>), שגם מטפל ב-safepoint bias.</li>
+<li>Node: <code>node --perf-basic-prof</code>, או <code>--perf-basic-prof-only-functions</code>. קובץ המיפוי גדל בלי סוף, אז אל תשאיר את זה דלוק שבועות.</li>
+<li>Python 3.12 ומעלה: <code>python -X perf app.py</code> או <code>PYTHONPERFSUPPORT=1</code>. לכל גרסה, <strong>py-spy</strong> (<code>py-spy record -o out.svg --pid 4121</code>) קורא ישירות את ה-frames של ה-interpreter.</li>
+</ul>
+<p>לקוד אפליקציה, ה-profiler של השפה הוא בדרך כלל הדרך הכי מהירה לתשובה: pprof ל-Go, async-profiler, py-spy, rbspy. perf ו-eBPF מנצחים כשהזמן הולך ל-kernel, ל-libc, או מתפזר בין כמה תהליכים.</p>
+<p>דגימה מראה לאן הזמן הולך בממוצע. היא לא תראה לך את הקריאה האיטית האחת מתוך עשרת אלפים.</p>`
         }
       },
       {
-        h: { en: "bpftrace one-liners and BCC tools", he: "One-liners ב-bpftrace וכלי BCC" },
+        h: { en: "A stopwatch on any door: bpftrace and BCC", he: "סטופר על כל דלת: bpftrace ו-BCC" },
         body: {
-          en: `<p><strong>bpftrace</strong> is awk for the kernel: attach to a tracepoint, kprobe, uprobe or timer, filter with <code>/predicate/</code>, aggregate into maps (<code>@</code>) and print histograms when you hit Ctrl-C. Prefer <em>tracepoints</em> (stable ABI) over kprobes (kernel function names change between versions).</p>
+          en: `<p>For single events we need to trace, and eBPF makes that cheap. <strong>bpftrace</strong> is awk for the kernel. You attach to a tracepoint, kprobe, uprobe or timer, filter with <code>/predicate/</code>, collect into maps (<code>@</code>), and get a summary or a histogram when you press Ctrl-C. Prefer <em>tracepoints</em>, whose interface is stable, over kprobes, because the names of kernel functions change between versions.</p>
 <pre>${PF_BPFTRACE}</pre>
-<p><strong>BCC</strong> ships ~100 ready-made tools. The ones you'll use in incidents:</p>
+<p>Look at the histogram. Almost all the reads finish within a few microseconds, and 37 of them took 8-16 ms. An average would hide them completely, and they may be the whole p99.</p>
+<p>You don't have to write your own scripts. <strong>BCC</strong> ships ~100 ready-made tools, and these are the ones for incidents:</p>
 <pre>${PF_BCC}</pre>
+<p>Choose by the question you're asking:</p>
 <table>
 <tr><th>Question</th><th>Tool</th></tr>
 <tr><td>Something keeps spawning short-lived processes</td><td><code>execsnoop</code></td></tr>
@@ -749,11 +809,14 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>Network blips, retries, timeouts</td><td><code>tcpretrans</code>, <code>tcpconnlat</code>, <code>tcpdrop</code></td></tr>
 <tr><td>Load is high but CPU isn't 100%?</td><td><code>runqlat</code> (scheduler wait), <code>offcputime</code></td></tr>
 </table>
-<blockquote>💡 Real world: <code>runqlat</code> showing a big bucket at 4-8 ms on a node with 60% CPU usage is the signature of CFS throttling or noisy neighbors - threads are runnable but not running. That's invisible in <code>top</code>.</blockquote>`,
-          he: `<p><strong>bpftrace</strong> זה awk ל-kernel: מתחברים ל-tracepoint, kprobe, uprobe או טיימר, מסננים עם <code>/predicate/</code>, מצברים ל-maps (<code>@</code>) ומדפיסים histograms כשלוחצים Ctrl-C. עדיף <em>tracepoints</em> (ABI יציב) על פני kprobes (שמות פונקציות ב-kernel משתנים בין גרסאות).</p>
+<blockquote>💡 Real world: <code>runqlat</code> with a big bucket at 4-8 ms, on a node with 60% CPU usage, is the signature of CFS throttling or noisy neighbors. The threads are ready to run and aren't running. You can't see that in <code>top</code>.</blockquote>
+<p>Many people skip all this and reach for <code>strace</code>. On a production server, that can hurt.</p>`,
+          he: `<p>לאירועים בודדים צריך tracing, ו-eBPF עושה את זה זול. <strong>bpftrace</strong> הוא awk ל-kernel. מתחברים ל-tracepoint, kprobe, uprobe או טיימר, מסננים עם <code>/predicate/</code>, אוספים ל-maps (<code>@</code>), ומקבלים סיכום או histogram כשלוחצים Ctrl-C. העדף <em>tracepoints</em>, שהממשק שלהם יציב, על פני kprobes, כי השמות של פונקציות ב-kernel משתנים בין גרסאות.</p>
 <pre>${PF_BPFTRACE}</pre>
-<p><strong>BCC</strong> מגיע עם כ-100 כלים מוכנים. אלה שתשתמש בהם באירועים:</p>
+<p>הסתכל על ה-histogram. כמעט כל הקריאות מסתיימות תוך כמה מיקרו-שניות, ו-37 מהן לקחו 8-16 ms. ממוצע היה מסתיר אותן לגמרי, ואולי הן כל ה-p99.</p>
+<p>לא חייבים לכתוב סקריפטים לבד. <strong>BCC</strong> מגיע עם כ-100 כלים מוכנים, ואלה הכלים לתקלות:</p>
 <pre>${PF_BCC}</pre>
+<p>בחר לפי השאלה שאתה שואל:</p>
 <table>
 <tr><th>שאלה</th><th>כלי</th></tr>
 <tr><td>משהו כל הזמן מריץ תהליכים קצרים</td><td><code>execsnoop</code></td></tr>
@@ -762,39 +825,46 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>קפיצות ברשת, retries, timeouts</td><td><code>tcpretrans</code>, <code>tcpconnlat</code>, <code>tcpdrop</code></td></tr>
 <tr><td>ה-load גבוה אבל ה-CPU לא ב-100%?</td><td><code>runqlat</code> (המתנה ל-scheduler), <code>offcputime</code></td></tr>
 </table>
-<blockquote>💡 מהשטח: <code>runqlat</code> שמראה bucket גדול ב-4-8 ms על node עם 60% CPU זו החתימה של CFS throttling או שכנים רועשים - ה-threads מוכנים לרוץ אבל לא רצים. ב-<code>top</code> לא רואים את זה.</blockquote>`
+<blockquote>💡 מהשטח: <code>runqlat</code> עם bucket גדול ב-4-8 ms, על node עם 60% CPU, הוא החתימה של CFS throttling או של שכנים רועשים. ה-threads מוכנים לרוץ ולא רצים. ב-<code>top</code> לא רואים את זה.</blockquote>
+<p>הרבה אנשים מדלגים על כל זה ושולפים <code>strace</code>. על שרת production זה יכול לכאוב.</p>`
         }
       },
       {
-        h: { en: "strace vs ltrace vs eBPF, and off-CPU analysis", he: "strace מול ltrace מול eBPF, וניתוח off-CPU" },
+        h: { en: "The cost of strace, and the time a thread spends off the CPU", he: "המחיר של strace, והזמן ש-thread מבלה מחוץ ל-CPU" },
         body: {
-          en: `<p><strong>strace</strong> uses ptrace: the kernel stops the process <em>twice per syscall</em> and context-switches to strace. A syscall-heavy process can run 10-100x slower (Brendan Gregg measured a <code>dd</code> loop ~440x slower). <strong>ltrace</strong> is worse - it plants breakpoints on library calls. Both are fine on a dev box or for a few seconds with a tight <code>-e</code> filter; on a production hot path, prefer <code>perf trace</code> or bpftrace, which aggregate in the kernel without stopping the process.</p>
+          en: `<p><strong>strace</strong> is built on ptrace: the kernel stops the process <em>twice per syscall</em> and switches to strace each time. A process with many syscalls can run 10-100x slower (Brendan Gregg measured a <code>dd</code> loop at ~440x). <strong>ltrace</strong> is worse, because it plants breakpoints on library calls. Both are fine on a dev machine, or for a few seconds with a tight <code>-e</code> filter. On a hot path in production, prefer <code>perf trace</code> or bpftrace, which aggregate inside the kernel and never stop the process.</p>
 <pre>${PF_STRACE}</pre>
-<p><strong>Off-CPU analysis.</strong> On-CPU profiles only show time spent <em>running</em>. If a request takes 800 ms but the thread runs 40 ms, the other 760 ms is off-CPU: blocked on a lock (<code>futex</code>), disk, network, a connection pool, or waiting for a CPU. <code>offcputime</code> records the stack at the moment a thread blocks and how long it stayed blocked; render it as a flame graph and the widest towers are your latency. Combine both views (or use a "wall-clock" mode like async-profiler's <code>-e wall</code>) to see the whole request.</p>
-<blockquote>⚠️ Production tip: <code>offcputime</code> traces every context switch; on a box doing 500k switches/s it can cost 10%+ CPU. Filter by PID (<code>-p</code>) and keep runs to 10-30 s.</blockquote>`,
-          he: `<p><strong>strace</strong> משתמש ב-ptrace: ה-kernel עוצר את התהליך <em>פעמיים בכל syscall</em> ועושה context switch ל-strace. תהליך עם הרבה syscalls יכול לרוץ פי 10-100 יותר לאט (Brendan Gregg מדד לולאת <code>dd</code> שרצה בערך פי 440 יותר לאט). <strong>ltrace</strong> גרוע יותר - הוא שותל breakpoints על קריאות לספריות. שניהם בסדר על מכונת פיתוח או לכמה שניות עם פילטר <code>-e</code> צר; על נתיב חם ב-production עדיף <code>perf trace</code> או bpftrace, שמצברים ב-kernel בלי לעצור את התהליך.</p>
+<p>The summary is a good hint in itself: 71.22% of the syscall time is <code>futex</code>, which means threads that wait for a lock. The CPU isn't the problem in that process. Waiting is.</p>
+<p>That leads to the second half of performance work, <strong>off-CPU analysis</strong>. A normal profile shows only the time spent <em>running</em>. If a request takes 800 ms and its thread runs for 40 ms, the other 760 ms are off-CPU: blocked on a lock (<code>futex</code>), on the disk, on the network or on a connection pool, or waiting for a free CPU.</p>
+<p><code>offcputime</code> records the stack when a thread blocks, and how long it stayed blocked. Draw it as a flame graph, and the widest towers are your latency. To see the whole request, look at both pictures, or use a "wall-clock" mode such as <code>-e wall</code> in async-profiler.</p>
+<blockquote>⚠️ Production tip: <code>offcputime</code> traces every context switch, and at 500k switches/s that can cost 10%+ CPU. Filter by PID (<code>-p</code>) and keep the runs to 10-30 s.</blockquote>
+<p>One practical question is left. Your process runs in a container, and these tools want the kernel of the host.</p>`,
+          he: `<p><strong>strace</strong> בנוי על ptrace: ה-kernel עוצר את התהליך <em>פעמיים בכל syscall</em>, ובכל פעם עובר ל-strace. תהליך עם הרבה syscalls יכול לרוץ פי 10-100 יותר לאט (Brendan Gregg מדד לולאת <code>dd</code> שהואטה בערך פי 440). <strong>ltrace</strong> גרוע יותר, כי הוא שותל breakpoints על קריאות לספריות. שניהם בסדר על מכונת פיתוח, או לכמה שניות עם פילטר <code>-e</code> צר. על נתיב חם ב-production עדיף <code>perf trace</code> או bpftrace, שמסכמים בתוך ה-kernel ואף פעם לא עוצרים את התהליך.</p>
 <pre>${PF_STRACE}</pre>
-<p><strong>ניתוח Off-CPU.</strong> profiles של on-CPU מראים רק זמן שבו ה-thread <em>רץ</em>. אם בקשה לוקחת 800 ms אבל ה-thread רץ 40 ms, שאר ה-760 ms הם off-CPU: חסום על lock (<code>futex</code>), דיסק, רשת, connection pool, או מחכה ל-CPU. <code>offcputime</code> רושם את ה-stack ברגע שה-thread נחסם וכמה זמן הוא נשאר חסום; תצייר את זה כ-flame graph והמגדלים הכי רחבים הם ה-latency שלך. תשלב את שתי התצוגות (או תשתמש במצב "wall-clock" כמו <code>-e wall</code> של async-profiler) כדי לראות את כל הבקשה.</p>
-<blockquote>⚠️ טיפ מהשטח: <code>offcputime</code> עושה trace לכל context switch; על מכונה שעושה 500 אלף switches בשנייה זה יכול לעלות 10% CPU ויותר. תסנן לפי PID (<code>-p</code>) ותחזיק ריצות של 10-30 שניות.</blockquote>`
+<p>הסיכום הוא רמז טוב בפני עצמו: 71.22% מזמן ה-syscalls הולך ל-<code>futex</code>, כלומר threads שמחכים ל-lock. בתהליך הזה ה-CPU הוא לא הבעיה. ההמתנה היא הבעיה.</p>
+<p>זה מביא אותנו לחצי השני של עבודת הביצועים, <strong>ניתוח off-CPU</strong>. profile רגיל מראה רק את הזמן שבו ה-thread <em>רץ</em>. אם בקשה לוקחת 800 ms וה-thread שלה רץ 40 ms, שאר ה-760 ms הם off-CPU: חסום על lock (<code>futex</code>), על הדיסק, על הרשת או על connection pool, או מחכה ל-CPU פנוי.</p>
+<p>הכלי <code>offcputime</code> רושם את ה-stack כשה-thread נחסם, וכמה זמן הוא נשאר חסום. צייר את זה כ-flame graph, והמגדלים הכי רחבים הם ה-latency שלך. כדי לראות את כל הבקשה, הסתכל על שתי התמונות, או השתמש במצב "wall-clock" כמו <code>-e wall</code> ב-async-profiler.</p>
+<blockquote>⚠️ טיפ מהשטח: <code>offcputime</code> עושה trace לכל context switch, וב-500 אלף switches בשנייה זה יכול לעלות 10% CPU ויותר. סנן לפי PID (<code>-p</code>) והגבל את הריצות ל-10-30 שניות.</blockquote>
+<p>נשארה שאלה מעשית אחת. התהליך שלך רץ בקונטיינר, והכלים האלה רוצים את ה-kernel של ה-host.</p>`
         }
       },
       {
-        h: { en: "Profiling inside containers and Kubernetes", he: "Profiling בתוך קונטיינרים ו-Kubernetes" },
+        h: { en: "From a container, from the node, or all the time", he: "מתוך קונטיינר, מה-node, או כל הזמן" },
         body: {
-          en: `<ul>
-<li><strong>From the host</strong> you see every container's processes (by host PID). Modern perf resolves symbols through <code>/proc/&lt;pid&gt;/root</code>, but JIT map files must exist at <code>/tmp/perf-&lt;host PID&gt;.map</code> on the <em>host</em> - the container writes them with its own PID inside its own <code>/tmp</code>. Tools like async-profiler and py-spy handle the namespace translation for you.</li>
-<li><strong>Inside an unprivileged container</strong> perf usually fails: Docker's default seccomp profile blocks <code>perf_event_open</code> and <code>bpf()</code> unless the container has <code>CAP_PERFMON</code>/<code>CAP_BPF</code> (or <code>CAP_SYS_ADMIN</code>).</li>
-<li><strong>In Kubernetes</strong>, run a node debug Pod: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code> (host namespaces, node FS at <code>/host</code>). For one Pod, an ephemeral container that shares its process namespace: <code>kubectl debug -it api-7f9c --image=busybox --target=api</code>. Inspektor Gadget wraps the BCC-style tools with Pod filters.</li>
-<li><strong>Always-on</strong>: continuous profilers (Parca, Grafana Pyroscope, the OpenTelemetry eBPF profiler) sample the whole fleet at ~19-100 Hz for 1-3% CPU, so you can diff "flame graph now vs last Tuesday" instead of trying to catch the problem live.</li>
-</ul>
-<blockquote>💡 Real world: a Node service's CPU doubled after a dependency bump. A Pyroscope diff view showed 38% of CPU in a regex inside a logging library that was now evaluated on every request - a one-line fix found in 10 minutes, no reproduction needed.</blockquote>`,
-          he: `<ul>
-<li><strong>מה-host</strong> אתה רואה את התהליכים של כל הקונטיינרים (לפי PID של ה-host). perf מודרני פותר symbols דרך <code>/proc/&lt;pid&gt;/root</code>, אבל קבצי מיפוי של JIT חייבים להיות ב-<code>/tmp/perf-&lt;host PID&gt;.map</code> על <em>ה-host</em> - הקונטיינר כותב אותם עם ה-PID הפנימי שלו בתוך ה-<code>/tmp</code> שלו. כלים כמו async-profiler ו-py-spy מתרגמים את ה-namespaces בשבילך.</li>
-<li><strong>בתוך קונטיינר בלי הרשאות</strong> perf בדרך כלל נכשל: ה-seccomp profile ברירת המחדל של Docker חוסם את <code>perf_event_open</code> ואת <code>bpf()</code> אלא אם לקונטיינר יש <code>CAP_PERFMON</code>/<code>CAP_BPF</code> (או <code>CAP_SYS_ADMIN</code>).</li>
-<li><strong>ב-Kubernetes</strong> מריצים debug Pod על ה-node: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code> (namespaces של ה-host, ה-FS של ה-node ב-<code>/host</code>). ל-Pod בודד, ephemeral container שחולק איתו process namespace: <code>kubectl debug -it api-7f9c --image=busybox --target=api</code>. Inspektor Gadget עוטף את כלי ה-BCC עם סינון לפי Pod.</li>
-<li><strong>Always-on</strong>: continuous profilers (Parca, Grafana Pyroscope, ה-eBPF profiler של OpenTelemetry) דוגמים את כל ה-fleet ב-19-100 Hz בעלות של 1-3% CPU, כך שאפשר לעשות diff של "flame graph עכשיו מול יום שלישי שעבר" במקום לנסות לתפוס את הבעיה בזמן אמת.</li>
-</ul>
-<blockquote>💡 מהשטח: ה-CPU של שירות Node הוכפל אחרי שדרוג של dependency. תצוגת diff ב-Pyroscope הראתה 38% מה-CPU ב-regex בתוך ספריית logging שעכשיו רץ על כל בקשה - תיקון של שורה אחת שנמצא תוך 10 דקות, בלי לשחזר.</blockquote>`
+          en: `<p><strong>From the host</strong> it's simple: you see the processes of all the containers, by their host PIDs. Modern perf finds the symbols through <code>/proc/&lt;pid&gt;/root</code>. JIT map files are the exception. perf looks for <code>/tmp/perf-&lt;host PID&gt;.map</code> on <em>the host</em>, while the container wrote the file in its own <code>/tmp</code>, with the PID it sees inside. async-profiler and py-spy translate the namespaces for you.</p>
+<p><strong>Inside an unprivileged container</strong> perf usually fails. The default seccomp profile of Docker blocks <code>perf_event_open</code> and <code>bpf()</code>, unless the container has <code>CAP_PERFMON</code>/<code>CAP_BPF</code> (or <code>CAP_SYS_ADMIN</code>).</p>
+<p><strong>In Kubernetes</strong> you start a debug Pod on the node: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>. It gets the namespaces of the host, and the filesystem of the node at <code>/host</code>. For a single Pod, use an ephemeral container that shares its process namespace: <code>kubectl debug -it api-7f9c --image=busybox --target=api</code>. Inspektor Gadget wraps the BCC-style tools and lets you filter by Pod.</p>
+<p><strong>All the time</strong> is the most comfortable option. Continuous profilers (Parca, Grafana Pyroscope, the OpenTelemetry eBPF profiler) sample the whole fleet at ~19-100 Hz for 1-3% CPU. Then you don't have to catch the problem live, you just compare "flame graph now" with "last Tuesday".</p>
+<blockquote>💡 Real world: the CPU of a Node service doubled after a dependency bump. The diff view in Pyroscope showed 38% of the CPU in a regex, inside a logging library, that now ran on every request. It was a one-line fix, found in 10 minutes and without reproducing anything.</blockquote>
+<p>That's also the answer to Tuesday's deploy. You don't read a diff of thousands of lines. You take 30 seconds of samples from the new version, put them next to the old one, and look for the tower that got wider.</p>
+<p>Remember: sample to find where, count to understand why, trace to catch single events, and keep <code>strace</code> away from hot processes. Before you profile, run the <a href="#/lesson/linux-performance-60s">60-second checklist</a> to see which resource is the problem. If it turns out to be memory, continue to <a href="#/lesson/linux-memory-leaks">memory leaks</a>.</p>`,
+          he: `<p><strong>מה-host</strong> זה פשוט: רואים את התהליכים של כל הקונטיינרים, לפי ה-PID של ה-host. perf מודרני מוצא את ה-symbols דרך <code>/proc/&lt;pid&gt;/root</code>. קבצי המיפוי של JIT הם החריג. perf מחפש את <code>/tmp/perf-&lt;host PID&gt;.map</code> על <em>ה-host</em>, אבל הקונטיינר כתב את הקובץ ב-<code>/tmp</code> שלו, עם ה-PID שהוא רואה מבפנים. async-profiler ו-py-spy מתרגמים את ה-namespaces בשבילך.</p>
+<p><strong>בתוך קונטיינר בלי הרשאות</strong> perf בדרך כלל נכשל. ה-seccomp profile ברירת המחדל של Docker חוסם את <code>perf_event_open</code> ואת <code>bpf()</code>, אלא אם לקונטיינר יש <code>CAP_PERFMON</code>/<code>CAP_BPF</code> (או <code>CAP_SYS_ADMIN</code>).</p>
+<p><strong>ב-Kubernetes</strong> מריצים debug Pod על ה-node: <code>kubectl debug node/ip-10-0-1-5 -it --image=quay.io/iovisor/bpftrace --profile=sysadmin</code>. הוא מקבל את ה-namespaces של ה-host, ואת ה-filesystem של ה-node ב-<code>/host</code>. ל-Pod בודד, השתמש ב-ephemeral container שחולק איתו process namespace: <code>kubectl debug -it api-7f9c --image=busybox --target=api</code>. הכלי Inspektor Gadget עוטף את הכלים בסגנון BCC ומאפשר לסנן לפי Pod.</p>
+<p><strong>כל הזמן</strong> היא האפשרות הכי נוחה. continuous profilers (Parca, Grafana Pyroscope, ה-eBPF profiler של OpenTelemetry) דוגמים את כל ה-fleet ב-19-100 Hz בעלות של 1-3% CPU. אז לא צריך לתפוס את הבעיה בזמן אמת, רק להשוות בין "flame graph עכשיו" ל"יום שלישי שעבר".</p>
+<blockquote>💡 מהשטח: ה-CPU של שירות Node הוכפל אחרי שדרוג של dependency. תצוגת ה-diff ב-Pyroscope הראתה 38% מה-CPU ב-regex, בתוך ספריית logging, שעכשיו רץ על כל בקשה. זה היה תיקון של שורה אחת, שנמצא תוך 10 דקות ובלי לשחזר כלום.</blockquote>
+<p>זו גם התשובה ל-deploy של יום שלישי. לא קוראים diff של אלפי שורות. לוקחים 30 שניות של דגימות מהגרסה החדשה, שמים אותן ליד הישנה, ומחפשים את המגדל שהתרחב.</p>
+<p>זכור: דוגמים כדי למצוא איפה, סופרים כדי להבין למה, עושים trace כדי לתפוס אירועים בודדים, ומרחיקים את <code>strace</code> מתהליכים חמים. לפני שאתה עושה profiling, עבור על <a href="#/lesson/linux-performance-60s">הצ'קליסט של 60 שניות</a> כדי לראות איזה משאב הוא הבעיה. אם מתברר שזה הזיכרון, המשך ל<a href="#/lesson/linux-memory-leaks">דליפות זיכרון</a>.</p>`
         }
       }
     ],
@@ -883,11 +953,19 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     order: 32,
     icon: "🕳️",
     level: 3,
-    minutes: 17,
+    minutes: 19,
     title: { en: "Hunting Memory Leaks", he: "לצוד דליפות זיכרון" },
     tldr: {
       en: "Before calling it a leak, prove the growth is anonymous memory and unbounded (not page cache, not a warming cache, not fragmentation). Then take two heap profiles hours apart with the runtime's own tool and diff them - the allocation site that only grows is your leak.",
       he: "לפני שקוראים לזה דליפה, מוכיחים שהגדילה היא זיכרון anonymous ושהיא לא נעצרת (לא page cache, לא cache שמתחמם, לא fragmentation). אחר כך לוקחים שני heap profiles בהפרש של כמה שעות עם הכלי של ה-runtime ועושים להם diff - ה-allocation site שרק גדל הוא הדליפה."
+    },
+    intro: {
+      en: `<p>The memory graph of one service looks like a staircase that only goes up. Every week and a half the Pod reaches its limit, gets OOMKilled, restarts, and the staircase begins again. Somebody opens a ticket called "memory leak". Somebody else raises the limit.</p>
+<p>Maybe it's a leak. It may also be the page cache, an application cache that's still filling up, or an allocator that doesn't give memory back. They all look the same on a graph of "memory usage", and each one has a different fix. So the first job is to find out which memory is growing, and only the second is to find who holds it.</p>
+<p>In this lesson we'll do both. By the end you'll know which number to trust, how to compare two heap profiles in your language, and how to prove that the fix worked.</p>`,
+      he: `<p>גרף הזיכרון של שירות אחד נראה כמו מדרגות שרק עולות. כל שבוע וחצי ה-Pod מגיע ל-limit, מקבל OOMKilled, עולה מחדש, והמדרגות מתחילות שוב. מישהו פותח טיקט בשם "memory leak". מישהו אחר מעלה את ה-limit.</p>
+<p>אולי זו דליפה. אולי זה ה-page cache, או cache של האפליקציה שעוד מתמלא, או allocator שלא מחזיר זיכרון. על גרף של "שימוש בזיכרון" כולם נראים אותו דבר, ולכל אחד יש תיקון אחר. לכן העבודה הראשונה היא לגלות איזה זיכרון גדל, ורק השנייה היא למצוא מי מחזיק אותו.</p>
+<p>בשיעור הזה נעשה את שתיהן. בסוף תדע על איזה מספר לסמוך, איך להשוות שני heap profiles בשפה שלך, ואיך להוכיח שהתיקון עבד.</p>`
     },
     analogy: {
       en: "Your apartment keeps getting more crowded. It could be groceries in the fridge (page cache - the landlord can clear it anytime), a pantry you're deliberately stocking up to a fixed size (an app cache), furniture arranged so badly that half the room is unusable gaps (fragmentation), or a roommate who brings home a box every day and never throws one out (a leak). Only the last one ends with the door not opening. To find him, photograph the room on Monday and Thursday and compare.",
@@ -895,22 +973,29 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     },
     sections: [
       {
-        h: { en: "RSS vs PSS vs USS: measure the right number", he: "RSS מול PSS מול USS: למדוד את המספר הנכון" },
+        h: { en: "Three answers to \"how much memory does it use?\"", he: "שלוש תשובות לשאלה \"כמה זיכרון זה צורך?\"" },
         body: {
-          en: `<p><strong>RSS</strong> (resident set size) counts every page a process has in RAM, including shared libraries and shared memory - fully, for <em>every</em> process that maps them. Sum RSS over 30 forked workers and you can "use" more RAM than the machine has. <strong>PSS</strong> (proportional) divides each shared page by the number of processes sharing it, so PSS sums to real usage. <strong>USS</strong> (unique) is private pages only - what you'd get back by killing that process.</p>
+          en: `<p>Processes share memory, so there's more than one honest way to count it.</p>
+<p><strong>RSS</strong> (resident set size) counts every page that the process has in RAM, including shared libraries and shared memory. It counts them in full, for <em>every</em> process that maps them. Add up the RSS of 30 forked workers, and you can "use" more RAM than the machine has. <strong>PSS</strong> (proportional) divides each shared page between the processes that share it, so the sum of PSS is the real usage. <strong>USS</strong> (unique) counts only the private pages, which is what you'd get back by killing the process.</p>
 <pre>${ML_SMAPS}</pre>
-<p><code>/proc/PID/smaps_rollup</code> (kernel 4.14+) gives all of it in one cheap read; <code>/proc/PID/smaps</code> breaks it down per mapping, and <code>pmap -x PID</code> shows the biggest regions. For leak hunting, watch <strong><code>Pss_Anon</code> / <code>Private_Dirty</code></strong> over time: heap and stack growth lives there. Growth in <code>Pss_File</code> is mapped files, rarely a leak.</p>
-<blockquote>💡 Real world: a prefork app server (gunicorn, Puma, PHP-FPM) "uses 12 GB" by RSS on an 8 GB box and nothing is wrong - copy-on-write sharing makes the RSS sum lie. USS per worker × workers + master PSS is the real budget. The genuine trap is the opposite: Python's refcounting writes to every object it touches, so CoW pages slowly unshare and USS grows for a while after fork even with no leak.</blockquote>`,
-          he: `<p><strong>RSS</strong> (resident set size) סופר כל page שיש לתהליך ב-RAM, כולל ספריות משותפות וזיכרון משותף - במלואו, לכל תהליך ש-map-ים אותם. תסכום RSS על 30 workers שעשו fork ותוכל "להשתמש" ביותר RAM ממה שיש למכונה. <strong>PSS</strong> (proportional) מחלק כל page משותף במספר התהליכים שחולקים אותו, כך שסכום ה-PSS הוא הצריכה האמיתית. <strong>USS</strong> (unique) זה רק pages פרטיים - מה שתקבל בחזרה אם תהרוג את התהליך.</p>
+<p>The last line of <code>smem</code> shows the difference: the same three processes add up to 780.7M by RSS and 469.0M by PSS.</p>
+<p>You can read it all in one cheap file, <code>/proc/PID/smaps_rollup</code> (kernel 4.14+). <code>/proc/PID/smaps</code> breaks it down by mapping, and <code>pmap -x PID</code> shows the biggest regions. When you hunt a leak, follow <strong><code>Pss_Anon</code></strong> or <strong><code>Private_Dirty</code></strong> over time, because the heap and the stacks live there. Growth in <code>Pss_File</code> is mapped files, and it's rarely a leak.</p>
+<blockquote>💡 Real world: a prefork app server (gunicorn, Puma, PHP-FPM) "uses 12 GB" by RSS on an 8 GB machine, and nothing is wrong. Copy-on-write sharing makes the sum lie. The real budget is USS per worker × workers + the PSS of the master. The real trap is the opposite one: Python's refcounting writes to every object it touches, so shared pages slowly become private, and USS grows for a while after a fork even with no leak.</blockquote>
+<p>That's one process on a machine. The Pod from the beginning was killed by a different number.</p>`,
+          he: `<p>תהליכים חולקים זיכרון, ולכן יש יותר מדרך ישרה אחת לספור אותו.</p>
+<p><strong>RSS</strong> (resident set size) סופר כל page שיש לתהליך ב-RAM, כולל ספריות משותפות וזיכרון משותף. הוא סופר אותם במלואם, לכל תהליך ש<em>ממפה</em> אותם. סכום של RSS על 30 workers שעשו fork יכול "להשתמש" ביותר RAM ממה שיש למכונה. <strong>PSS</strong> (proportional) מחלק כל page משותף בין התהליכים שחולקים אותו, ולכן סכום ה-PSS הוא הצריכה האמיתית. <strong>USS</strong> (unique) סופר רק pages פרטיים, כלומר מה שתקבל בחזרה אם תהרוג את התהליך.</p>
 <pre>${ML_SMAPS}</pre>
-<p><code>/proc/PID/smaps_rollup</code> (מ-kernel 4.14) נותן את כל זה בקריאה זולה אחת; <code>/proc/PID/smaps</code> מפרק את זה לכל mapping, ו-<code>pmap -x PID</code> מראה את האזורים הכי גדולים. בציד דליפות, עוקבים אחרי <strong><code>Pss_Anon</code> / <code>Private_Dirty</code></strong> לאורך זמן: שם חיה הגדילה של ה-heap וה-stack. גדילה ב-<code>Pss_File</code> היא קבצים ממופים, ונדיר שזו דליפה.</p>
-<blockquote>💡 מהשטח: שרת אפליקציה עם prefork (gunicorn, Puma, PHP-FPM) "צורך 12 GB" לפי RSS על מכונה של 8 GB ושום דבר לא שבור - שיתוף copy-on-write גורם לסכום ה-RSS לשקר. USS לכל worker × מספר ה-workers ועוד ה-PSS של ה-master זה התקציב האמיתי. המלכודת האמיתית היא הפוכה: ה-refcounting של Python כותב לכל אובייקט שהוא נוגע בו, אז pages של CoW מפסיקים להיות משותפים לאט וה-USS גדל לזמן מה אחרי fork גם בלי דליפה.</blockquote>`
+<p>השורה האחרונה של <code>smem</code> מראה את ההבדל: אותם שלושה תהליכים מסתכמים ב-780.7M לפי RSS וב-469.0M לפי PSS.</p>
+<p>את כל זה אפשר לקרוא בקובץ זול אחד, <code>/proc/PID/smaps_rollup</code> (מ-kernel 4.14). הקובץ <code>/proc/PID/smaps</code> מפרק את זה לפי mapping, ו-<code>pmap -x PID</code> מראה את האזורים הכי גדולים. כשאתה צד דליפה, עקוב לאורך זמן אחרי <strong><code>Pss_Anon</code></strong> או <strong><code>Private_Dirty</code></strong>, כי שם חיים ה-heap וה-stacks. גדילה ב-<code>Pss_File</code> היא קבצים ממופים, ונדיר שזו דליפה.</p>
+<blockquote>💡 מהשטח: שרת אפליקציה עם prefork (gunicorn, Puma, PHP-FPM) "צורך 12 GB" לפי RSS על מכונה של 8 GB, ושום דבר לא שבור. שיתוף copy-on-write גורם לסכום לשקר. התקציב האמיתי הוא USS לכל worker × מספר ה-workers, ועוד ה-PSS של ה-master. המלכודת האמיתית הפוכה: ה-refcounting של Python כותב לכל אובייקט שהוא נוגע בו, ולכן pages משותפים הופכים לאט לפרטיים, וה-USS גדל זמן מה אחרי fork גם בלי דליפה.</blockquote>
+<p>זה היה תהליך אחד על מכונה. את ה-Pod מההתחלה הרג מספר אחר.</p>`
         }
       },
       {
-        h: { en: "Leak vs cache vs fragmentation, and container memory", he: "דליפה מול cache מול fragmentation, וזיכרון של קונטיינר" },
+        h: { en: "Is it a leak at all? Cache, sawtooth and fragmentation", he: "זו בכלל דליפה? cache, sawtooth ו-fragmentation" },
         body: {
-          en: `<table>
+          en: `<p>Five different things make memory grow, and the shape of the graph over days usually tells them apart:</p>
+<table>
 <tr><th>Pattern</th><th>What you see</th><th>Verdict</th></tr>
 <tr><td>Page cache</td><td><code>file</code> grows in memory.stat; drops under pressure</td><td>Healthy; the kernel reclaims it</td></tr>
 <tr><td>App cache warming</td><td>anon grows fast, then <strong>plateaus</strong></td><td>Fine if bounded (LRU with max size)</td></tr>
@@ -918,11 +1003,15 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>Leak</td><td>The post-GC floor / anon keeps rising, proportional to traffic or time</td><td>Leak - find the retainer</td></tr>
 <tr><td>Fragmentation</td><td>RSS grows, but the runtime's heap "in use" stays flat</td><td>Allocator problem, not your objects</td></tr>
 </table>
-<p>In a container, the number that gets you killed and evicted is the cgroup's, not the process's:</p>
+<p>In a container, the number that gets you killed or evicted belongs to the cgroup and not to the process. This is how to split it:</p>
 <pre>${ML_CGROUP}</pre>
-<p><strong>Working set</strong> = <code>memory.current − inactive_file</code>. That's what <code>kubectl top</code> (via metrics-server), the kubelet's eviction logic and <code>container_memory_working_set_bytes</code> report. It still includes <em>active</em> page cache, so a service that repeatedly reads files or mmaps a big index can look like it's "leaking" while anon is flat. That's why <code>kubectl top</code> differs from <code>ps</code> RSS (which excludes cache but double-counts shared pages) and from <code>free</code> inside the container (host-wide numbers). Note: tmpfs and <code>emptyDir: {medium: Memory}</code> are counted as <code>shmem</code> and can't be reclaimed - a log file in a memory-backed volume is a classic "leak" outside the app.</p>
-<p><strong>Native fragmentation</strong>: glibc malloc creates up to 8 arenas per core for threaded apps, often visible as many ~64 MB anonymous regions in <code>pmap</code>, and freed memory inside them isn't always returned to the OS. <code>MALLOC_ARENA_MAX=2</code>, or switching to jemalloc/tcmalloc, often cuts RSS 30-50% with zero code change (Ruby, Java with heavy native use, Python with C extensions).</p>`,
-          he: `<table>
+<p>The total is 1.78 GiB, but only 1.12 GiB of it is <code>anon</code>, the memory of the process itself. The rest is mostly files that the kernel can drop.</p>
+<p><strong>Working set</strong> = <code>memory.current − inactive_file</code>, and that's what you see in <code>kubectl top</code> (through metrics-server), in the eviction logic of the kubelet, and in <code>container_memory_working_set_bytes</code>. It still includes <em>active</em> page cache. A service that reads the same files again and again, or mmaps a big index, can look as if it's leaking while its anon is flat.</p>
+<p>This also explains why <code>kubectl top</code> doesn't match other tools. The RSS in <code>ps</code> has no cache but counts shared pages twice, and <code>free</code> inside a container shows the whole host. One more trap: tmpfs and <code>emptyDir: {medium: Memory}</code> are counted as <code>shmem</code> and can't be reclaimed. A log file on a memory-backed volume is a classic "leak" outside the app.</p>
+<p><strong>Fragmentation</strong> has a different cause. The malloc of glibc creates up to 8 arenas per core for threaded apps, and you often see them in <code>pmap</code> as many ~64 MB anonymous regions. Memory that was freed inside them doesn't always return to the OS. Setting <code>MALLOC_ARENA_MAX=2</code>, or moving to jemalloc/tcmalloc, often cuts RSS by 30-50% with no code change (Ruby, Java with heavy native use, Python with C extensions).</p>
+<p>If anon keeps rising and never levels off, you have a real suspect. Now find the code that allocates.</p>`,
+          he: `<p>חמישה דברים שונים גורמים לזיכרון לגדול, ובדרך כלל צורת הגרף לאורך ימים מבדילה ביניהם:</p>
+<table>
 <tr><th>תבנית</th><th>מה רואים</th><th>מסקנה</th></tr>
 <tr><td>Page cache</td><td><code>file</code> גדל ב-memory.stat; יורד תחת לחץ</td><td>בריא; ה-kernel משחרר אותו</td></tr>
 <tr><td>Cache של האפליקציה מתחמם</td><td>anon גדל מהר, ואז <strong>מתייצב</strong></td><td>בסדר אם הוא חסום (LRU עם גודל מקסימלי)</td></tr>
@@ -930,75 +1019,92 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>דליפה</td><td>הרצפה אחרי GC / ה-anon ממשיכים לעלות, ביחס לתעבורה או לזמן</td><td>דליפה - מוצאים מי מחזיק</td></tr>
 <tr><td>Fragmentation</td><td>RSS גדל, אבל ה-heap "in use" של ה-runtime שטוח</td><td>בעיה של ה-allocator, לא של האובייקטים שלך</td></tr>
 </table>
-<p>בקונטיינר, המספר שגורם לך לקבל kill ו-eviction הוא של ה-cgroup, לא של התהליך:</p>
+<p>בקונטיינר, המספר שגורם ל-kill או ל-eviction שייך ל-cgroup ולא לתהליך. ככה מפרקים אותו:</p>
 <pre>${ML_CGROUP}</pre>
-<p><strong>Working set</strong> = <code>memory.current − inactive_file</code>. את זה מדווחים <code>kubectl top</code> (דרך metrics-server), לוגיקת ה-eviction של ה-kubelet ו-<code>container_memory_working_set_bytes</code>. הוא עדיין כולל page cache <em>פעיל</em>, אז שירות שקורא קבצים שוב ושוב או עושה mmap לאינדקס גדול יכול להיראות כאילו הוא "דולף" בזמן שה-anon שטוח. בגלל זה <code>kubectl top</code> שונה מה-RSS של <code>ps</code> (שלא כולל cache אבל סופר pages משותפים פעמיים) ומ-<code>free</code> בתוך הקונטיינר (מספרים של כל ה-host). שים לב: tmpfs ו-<code>emptyDir: {medium: Memory}</code> נספרים כ-<code>shmem</code> ואי אפשר לשחרר אותם - קובץ לוג ב-volume שמגובה בזיכרון הוא "דליפה" קלאסית מחוץ לאפליקציה.</p>
-<p><strong>Fragmentation ב-native</strong>: ה-malloc של glibc יוצר עד 8 arenas לכל core באפליקציות עם threads, ולרוב רואים את זה כהרבה אזורים anonymous של בערך 64 MB ב-<code>pmap</code>, וזיכרון ששוחרר בתוכם לא תמיד חוזר ל-OS. <code>MALLOC_ARENA_MAX=2</code>, או מעבר ל-jemalloc/tcmalloc, מוריד לעתים קרובות 30-50% מה-RSS בלי לשנות שורת קוד (Ruby, Java עם הרבה שימוש native, Python עם C extensions).</p>`
+<p>הסך הכול הוא 1.78 GiB, אבל רק 1.12 GiB מתוכו הם <code>anon</code>, הזיכרון של התהליך עצמו. רוב השאר הוא קבצים שה-kernel יכול לשחרר.</p>
+<p><strong>Working set</strong> = <code>memory.current − inactive_file</code>, וזה מה שרואים ב-<code>kubectl top</code> (דרך metrics-server), בלוגיקת ה-eviction של ה-kubelet וב-<code>container_memory_working_set_bytes</code>. הוא עדיין כולל page cache <em>פעיל</em>. שירות שקורא את אותם קבצים שוב ושוב, או עושה mmap לאינדקס גדול, יכול להיראות כאילו הוא דולף בזמן שה-anon שלו שטוח.</p>
+<p>זה גם מסביר למה <code>kubectl top</code> לא תואם לכלים אחרים. ה-RSS ב-<code>ps</code> לא כולל cache אבל סופר pages משותפים פעמיים, ו-<code>free</code> בתוך קונטיינר מראה את כל ה-host. ועוד מלכודת: tmpfs ו-<code>emptyDir: {medium: Memory}</code> נספרים כ-<code>shmem</code>, ואי אפשר לעשות להם reclaim. קובץ לוג על volume שמגובה בזיכרון הוא "דליפה" קלאסית מחוץ לאפליקציה.</p>
+<p>ל-<strong>fragmentation</strong> יש סיבה אחרת. ה-malloc של glibc יוצר עד 8 arenas לכל core באפליקציות עם threads, ולרוב רואים אותם ב-<code>pmap</code> כהרבה אזורים anonymous של בערך 64 MB. זיכרון ששוחרר בתוכם לא תמיד חוזר ל-OS. הגדרה של <code>MALLOC_ARENA_MAX=2</code>, או מעבר ל-jemalloc/tcmalloc, מורידים לעתים קרובות 30-50% מה-RSS בלי לשנות קוד (Ruby, Java עם הרבה שימוש native, Python עם C extensions).</p>
+<p>אם ה-anon ממשיך לעלות ואף פעם לא מתייצב, יש לך חשוד אמיתי. עכשיו מחפשים את הקוד שמקצה.</p>`
         }
       },
       {
-        h: { en: "Native leaks: massif, heaptrack, jemalloc", he: "דליפות native: massif, heaptrack, jemalloc" },
+        h: { en: "Native code: who called malloc and never called free?", he: "קוד native: מי קרא ל-malloc ולא קרא ל-free?" },
         body: {
-          en: `<pre>${ML_NATIVE}</pre>
+          en: `<p>In C, C++ or Rust, and in the native libraries under other languages, you follow the allocations themselves. There are several tools, and they differ mostly in how much they slow the process:</p>
+<pre>${ML_NATIVE}</pre>
 <ul>
-<li><strong>Valgrind massif</strong> records heap snapshots and the allocation trees behind the peak. Precise, but 10-50x slower: run it on a replayed workload in a test env. (<code>valgrind --leak-check=full</code> finds memory that's <em>unreachable</em> at exit - but most production leaks are still reachable, e.g. a growing map.)</li>
-<li><strong>heaptrack</strong> hooks malloc/free with much lower overhead and can attach to a running process; its report lists "peak memory consumers" and "most leaked" call stacks.</li>
-<li><strong>jemalloc/tcmalloc profiling</strong> samples allocations (every ~512 KB with <code>lg_prof_sample:19</code>), cheap enough for production canaries, and dumps periodic heap profiles you diff with <code>jeprof --base</code>.</li>
-<li>eBPF: BCC's <code>memleak -p PID</code> traces outstanding allocations by stack without restarting - expect noticeable overhead on allocation-heavy processes.</li>
-</ul>`,
-          he: `<pre>${ML_NATIVE}</pre>
+<li><strong>Valgrind massif</strong> records snapshots of the heap, and the trees of calls behind the peak. It's precise but 10-50x slower, so run it on a replayed workload in a test environment. (<code>valgrind --leak-check=full</code> finds memory that nobody can <em>reach</em> at exit. Most production leaks are still reachable, such as a map that keeps growing.)</li>
+<li><strong>heaptrack</strong> hooks malloc/free with a much lower overhead, and can attach to a running process. Its report lists the call stacks of the "peak memory consumers" and of the "most leaked".</li>
+<li><strong>jemalloc/tcmalloc profiling</strong> samples the allocations (one every ~512 KB with <code>lg_prof_sample:19</code>), which is cheap enough for a canary in production. It writes a heap profile periodically, and <code>jeprof --base</code> shows the difference between two of them.</li>
+<li><strong>eBPF</strong>: <code>memleak -p PID</code> from BCC follows the allocations that weren't freed, by stack, without a restart. Expect noticeable overhead on a process that allocates a lot.</li>
+</ul>
+<p>In a language with a garbage collector nobody calls free, and there are still leaks.</p>`,
+          he: `<p>ב-C, ב-C++ או ב-Rust, וגם בספריות ה-native שמתחת לשפות אחרות, עוקבים אחרי ההקצאות עצמן. יש כמה כלים, וההבדל ביניהם הוא בעיקר כמה הם מאטים את התהליך:</p>
+<pre>${ML_NATIVE}</pre>
 <ul>
-<li><strong>Valgrind massif</strong> מקליט snapshots של ה-heap ואת עצי ההקצאות שמאחורי השיא. מדויק, אבל פי 10-50 יותר איטי: מריצים אותו על workload משוחזר בסביבת בדיקות. (<code>valgrind --leak-check=full</code> מוצא זיכרון ש<em>אין אליו גישה</em> ביציאה - אבל רוב הדליפות ב-production עדיין נגישות, למשל map שגדל.)</li>
-<li><strong>heaptrack</strong> מתחבר ל-malloc/free עם overhead הרבה יותר נמוך ויכול להתחבר לתהליך רץ; הדוח שלו מראה call stacks של "peak memory consumers" ו-"most leaked".</li>
-<li><strong>Profiling ב-jemalloc/tcmalloc</strong> דוגם הקצאות (כל בערך 512 KB עם <code>lg_prof_sample:19</code>), זול מספיק ל-canaries ב-production, ושומר heap profiles מחזוריים שעושים להם diff עם <code>jeprof --base</code>.</li>
-<li>eBPF: הכלי <code>memleak -p PID</code> של BCC עוקב אחרי הקצאות שלא שוחררו לפי stack בלי restart - תצפה ל-overhead מורגש על תהליכים שמקצים הרבה.</li>
-</ul>`
+<li><strong>Valgrind massif</strong> מקליט snapshots של ה-heap, ואת עצי הקריאות שמאחורי השיא. הוא מדויק אבל איטי פי 10-50, ולכן מריצים אותו על workload משוחזר בסביבת בדיקות. (<code>valgrind --leak-check=full</code> מוצא זיכרון שאף אחד לא יכול <em>להגיע</em> אליו ביציאה. רוב הדליפות ב-production עדיין נגישות, למשל map שהולך וגדל.)</li>
+<li><strong>heaptrack</strong> מתחבר ל-malloc/free עם overhead נמוך בהרבה, ויכול להתחבר לתהליך שרץ. הדוח שלו מראה את ה-call stacks של ה-"peak memory consumers" ושל ה-"most leaked".</li>
+<li><strong>Profiling ב-jemalloc/tcmalloc</strong> דוגם את ההקצאות (אחת לכל 512 KB בערך עם <code>lg_prof_sample:19</code>), וזה זול מספיק ל-canary ב-production. הוא כותב heap profile מדי פעם, ו-<code>jeprof --base</code> מראה את ההבדל בין שניים.</li>
+<li><strong>eBPF</strong>: הכלי <code>memleak -p PID</code> של BCC עוקב אחרי הקצאות שלא שוחררו, לפי stack, בלי restart. צפה ל-overhead מורגש על תהליך שמקצה הרבה.</li>
+</ul>
+<p>בשפה עם garbage collector אף אחד לא קורא ל-free, ועדיין יש דליפות.</p>`
         }
       },
       {
-        h: { en: "Managed runtimes: JVM, Node, Python, Go", he: "Runtimes מנוהלים: JVM, Node, Python, Go" },
+        h: { en: "With a garbage collector, ask who still holds it", he: "עם garbage collector, שאל מי עדיין מחזיק" },
         body: {
-          en: `<pre>${ML_RUNTIMES}</pre>
-<p><strong>JVM</strong>: process RSS = heap + metaspace + thread stacks (~1 MB each by default) + code cache + direct/NIO buffers + GC structures + malloc'd native memory. If <code>GC.heap_info</code> shows a healthy heap but RSS grows, it's off-heap: turn on NMT and diff, or check direct buffers (Netty) and thread count. Size the heap with <code>-XX:MaxRAMPercentage=70-75</code>, leaving headroom for the rest.</p>
-<p><strong>Node</strong>: compare three heap snapshots (baseline, after load, after more load) in DevTools' "Comparison" view and sort by retained size; the "Retainers" panel shows the chain keeping objects alive (often a module-level Map, an event listener never removed, or a closure in a timer). <code>process.memoryUsage()</code> separates <code>heapUsed</code> from <code>external</code>/<code>arrayBuffers</code> (Buffers live outside the V8 heap).</p>
-<p><strong>Python</strong>: <code>tracemalloc</code> is in the stdlib and shows growth by file:line; <strong>memray</strong> also sees native allocations from C extensions (numpy, lxml) and can attach to a live PID.</p>
-<p><strong>Go</strong>: the heap profile has <code>inuse_space</code> (what's live now - use this for leaks) and <code>alloc_space</code> (total allocated since start - use it for GC pressure). <code>-base</code> subtracts the old profile so only growth remains. Most "Go memory leaks" are actually <strong>goroutine leaks</strong>: goroutines blocked forever on a channel or a request with no timeout, each pinning its stack (2 KB minimum, often much more) and everything it references.</p>`,
-          he: `<pre>${ML_RUNTIMES}</pre>
-<p><strong>JVM</strong>: ה-RSS של התהליך = heap + metaspace + stacks של threads (בערך 1 MB לכל אחד כברירת מחדל) + code cache + direct/NIO buffers + מבני GC + זיכרון native שהוקצה ב-malloc. אם <code>GC.heap_info</code> מראה heap בריא אבל ה-RSS גדל, זה off-heap: מדליקים NMT ועושים diff, או בודקים direct buffers (Netty) ומספר threads. קובעים את ה-heap עם <code>-XX:MaxRAMPercentage=70-75</code> ומשאירים מקום לשאר.</p>
-<p><strong>Node</strong>: משווים שלושה heap snapshots (baseline, אחרי עומס, אחרי עוד עומס) בתצוגת "Comparison" של DevTools וממיינים לפי retained size; הפאנל "Retainers" מראה את השרשרת שמחזיקה את האובייקטים בחיים (הרבה פעמים Map ברמת המודול, event listener שאף פעם לא הוסר, או closure בתוך טיימר). <code>process.memoryUsage()</code> מפריד בין <code>heapUsed</code> לבין <code>external</code>/<code>arrayBuffers</code> (Buffers חיים מחוץ ל-heap של V8).</p>
-<p><strong>Python</strong>: <code>tracemalloc</code> נמצא ב-stdlib ומראה גדילה לפי file:line; <strong>memray</strong> רואה גם הקצאות native מ-C extensions (numpy, lxml) ויכול להתחבר ל-PID חי.</p>
-<p><strong>Go</strong>: ב-heap profile יש <code>inuse_space</code> (מה שחי עכשיו - בזה משתמשים לדליפות) ו-<code>alloc_space</code> (כל מה שהוקצה מאז העלייה - בזה משתמשים ללחץ על ה-GC). <code>-base</code> מחסר את ה-profile הישן כך שנשארת רק הגדילה. רוב "דליפות הזיכרון ב-Go" הן בעצם <strong>דליפות goroutines</strong>: goroutines שחסומות לנצח על channel או על בקשה בלי timeout, וכל אחת מחזיקה את ה-stack שלה (מינימום 2 KB, לרוב הרבה יותר) וכל מה שהיא מצביעה עליו.</p>`
+          en: `<p>A garbage collector frees only what nobody references. So a leak here is an object that you forgot about and that something else still points to. The method is the same in every runtime: take a snapshot, wait, take another one, and compare. Find your language in the sample:</p>
+<pre>${ML_RUNTIMES}</pre>
+<p><strong>JVM.</strong> The RSS of the process is the heap + metaspace + thread stacks (~1 MB each by default) + code cache + direct/NIO buffers + GC structures + native memory from malloc. If <code>GC.heap_info</code> shows a healthy heap and RSS still grows, the problem is off-heap: turn on NMT and diff, or check the direct buffers (Netty) and the number of threads. Set the heap with <code>-XX:MaxRAMPercentage=70-75</code>, to leave room for the rest.</p>
+<p><strong>Node.</strong> Take three heap snapshots: a baseline, after load, and after more load. Compare them in the "Comparison" view of DevTools and sort by retained size. The "Retainers" panel shows the chain that keeps an object alive. It's often a Map at module level, an event listener that was never removed, or a closure inside a timer. <code>process.memoryUsage()</code> separates <code>heapUsed</code> from <code>external</code>/<code>arrayBuffers</code>, because Buffers live outside the V8 heap.</p>
+<p><strong>Python.</strong> <code>tracemalloc</code> is in the stdlib and shows the growth by file:line. <strong>memray</strong> also sees native allocations of C extensions (numpy, lxml), and can attach to a live PID.</p>
+<p><strong>Go.</strong> The heap profile has two views: <code>inuse_space</code>, what's alive now, which is the one for leaks, and <code>alloc_space</code>, everything allocated since the start, which is for GC pressure. <code>-base</code> subtracts the old profile, so only the growth remains. In the sample, a single function, <code>main.(*Cache).Put</code>, holds 81.20% of it.</p>
+<p>Most "Go memory leaks" are really <strong>goroutine leaks</strong>. A goroutine that's blocked forever on a channel, or on a request with no timeout, keeps its stack (2 KB minimum, often much more) and everything that it references.</p>
+<p>Goroutines aren't the only thing besides bytes that can leak.</p>`,
+          he: `<p>garbage collector משחרר רק את מה שאף אחד לא מצביע עליו. לכן דליפה כאן היא אובייקט ששכחת ממנו, ומשהו אחר עדיין מצביע עליו. השיטה זהה בכל runtime: לוקחים snapshot, מחכים, לוקחים עוד אחד ומשווים. מצא את השפה שלך בדוגמה:</p>
+<pre>${ML_RUNTIMES}</pre>
+<p><strong>JVM.</strong> ה-RSS של התהליך הוא heap + metaspace + stacks של threads (בערך 1 MB לכל אחד כברירת מחדל) + code cache + direct/NIO buffers + מבני GC + זיכרון native מ-malloc. אם <code>GC.heap_info</code> מראה heap בריא וה-RSS עדיין גדל, הבעיה היא off-heap: הדלק NMT ועשה diff, או בדוק את ה-direct buffers (Netty) ואת מספר ה-threads. קבע את ה-heap עם <code>-XX:MaxRAMPercentage=70-75</code>, כדי להשאיר מקום לשאר.</p>
+<p><strong>Node.</strong> קח שלושה heap snapshots: baseline, אחרי עומס, ואחרי עוד עומס. השווה אותם בתצוגת "Comparison" של DevTools ומיין לפי retained size. הפאנל "Retainers" מראה את השרשרת שמחזיקה אובייקט בחיים. לעתים קרובות זה Map ברמת המודול, event listener שאף פעם לא הוסר, או closure בתוך טיימר. <code>process.memoryUsage()</code> מפריד בין <code>heapUsed</code> לבין <code>external</code>/<code>arrayBuffers</code>, כי Buffers חיים מחוץ ל-heap של V8.</p>
+<p><strong>Python.</strong> הכלי <code>tracemalloc</code> נמצא ב-stdlib ומראה את הגדילה לפי file:line. <strong>memray</strong> רואה גם הקצאות native של C extensions (numpy, lxml), ויכול להתחבר ל-PID חי.</p>
+<p><strong>Go.</strong> ב-heap profile יש שתי תצוגות: <code>inuse_space</code>, מה שחי עכשיו, היא זו שמתאימה לדליפות, ו-<code>alloc_space</code>, כל מה שהוקצה מאז העלייה, מתאימה ללחץ על ה-GC. הדגל <code>-base</code> מחסר את ה-profile הישן, ולכן נשארת רק הגדילה. בדוגמה, פונקציה אחת, <code>main.(*Cache).Put</code>, מחזיקה 81.20% ממנה.</p>
+<p>רוב "דליפות הזיכרון ב-Go" הן בעצם <strong>דליפות goroutines</strong>. goroutine שחסומה לנצח על channel, או על בקשה בלי timeout, מחזיקה את ה-stack שלה (מינימום 2 KB, לרוב הרבה יותר) ואת כל מה שהיא מצביעה עליו.</p>
+<p>goroutines הן לא הדבר היחיד חוץ מ-bytes שיכול לדלוף.</p>`
         }
       },
       {
-        h: { en: "Not only bytes: FD leaks, and a step-by-step method", he: "לא רק bytes: דליפות FD, ושיטה צעד אחרי צעד" },
+        h: { en: "Leaking sockets, and a method for the whole hunt", he: "sockets שדולפים, ושיטה לכל הציד" },
         body: {
-          en: `<p>File descriptors, sockets and threads leak too, and they often drag memory along (each socket has kernel buffers, each thread a stack):</p>
+          en: `<p>File descriptors, sockets and threads leak too, and they drag memory with them: every socket has buffers in the kernel, and every thread has a stack. This process has another kind of problem:</p>
 <pre>${ML_FD}</pre>
-<p>Thousands of <code>CLOSE-WAIT</code> sockets = the app never closes connections the peer already closed (typically an HTTP client response body that's never read/closed). The failure is "too many open files" (EMFILE) long before memory runs out.</p>
-<p><strong>The method</strong>:</p>
+<p>It has 63211 open files out of 65536, and almost all of them are sockets in <code>CLOSE-WAIT</code>. That state means that the other side closed the connection and your app never did. The usual cause is an HTTP client whose response body is never read or closed. It will fail with "too many open files" (EMFILE), long before the memory runs out.</p>
+<p>Now put everything together. <strong>The method:</strong></p>
 <ol>
-<li><strong>Confirm the trend</strong> over days, not minutes: working set and anon (or post-GC heap) vs traffic. Plateau = cache; sawtooth with a flat floor = GC; steady ramp = suspect.</li>
-<li><strong>Classify</strong>: anon vs file vs shmem (memory.stat); managed heap vs native (heap_info / NMT / process.memoryUsage); FDs, threads, goroutines.</li>
-<li><strong>Correlate</strong> the slope with something: deploy date, a feature flag, request type, tenant. A leak that grows per request of type X has a different fix than one per hour.</li>
-<li><strong>Two profiles, hours apart</strong>, same process, with the runtime's tool; diff them. Run it on one canary Pod with a raised limit so it lives long enough to grow.</li>
-<li><strong>Find the retainer</strong>, not just the allocator: who holds the reference (an unbounded map keyed by user/request ID, a listener, a cache without TTL, a goroutine blocked forever).</li>
-<li><strong>Fix + prove</strong>: bound it (max size + TTL, timeouts, close/defer), then a soak test showing a flat floor over 24h+. Keep an alert on the slope.</li>
+<li><strong>Confirm the trend</strong> over days, not minutes. Compare the working set and anon (or the heap after GC) with the traffic. A plateau is a cache, a sawtooth with a flat floor is the GC, and a steady climb is a suspect.</li>
+<li><strong>Classify it.</strong> anon, file or shmem (memory.stat)? Managed heap or native (heap_info / NMT / process.memoryUsage)? FDs, threads or goroutines?</li>
+<li><strong>Correlate</strong> the slope with something: a deploy date, a feature flag, a type of request, a tenant. A leak per request of type X has a different fix from a leak per hour.</li>
+<li><strong>Take two profiles, hours apart</strong>, of the same process, with the tool of the runtime, and diff them. Do it on one canary Pod with a raised limit, so that it lives long enough to grow.</li>
+<li><strong>Find the retainer</strong>, not only the allocator. Who holds the reference? A map with no bound, keyed by user or request ID; a listener; a cache without TTL; a goroutine that's blocked forever.</li>
+<li><strong>Fix it and prove it.</strong> Add a bound (maximum size + TTL, timeouts, close/defer), and then run a soak test that shows a flat floor for 24h+. Keep an alert on the slope.</li>
 </ol>
-<blockquote>⚠️ Production tip: until the fix ships, mitigate deliberately - a scheduled rolling restart before the predicted OOM, or a <code>memory.high</code>/limit with enough replicas that one restart doesn't hurt. Don't just raise the limit: it only moves the OOM a few days later and hides the slope.</blockquote>`,
-          he: `<p>גם file descriptors, sockets ו-threads דולפים, ולרוב הם גוררים איתם זיכרון (לכל socket יש buffers ב-kernel, לכל thread יש stack):</p>
+<blockquote>⚠️ Production tip: until the fix ships, mitigate on purpose. Schedule a rolling restart before the predicted OOM, or use <code>memory.high</code> or a limit with enough replicas, so that one restart doesn't hurt. Don't just raise the limit. It moves the OOM a few days later and hides the slope.</blockquote>
+<p>That's what happened to the service with the staircase: the limit went up, and the question stayed. With this method the ticket changes from "memory leak" to "the cache in this function has no maximum size", and that one can be fixed in an afternoon.</p>
+<p>Remember: first find out which memory grows, then compare two profiles, then find who holds it. To understand the numbers in <code>memory.stat</code> better, go to <a href="#/lesson/linux-cgroups-v2">cgroups v2</a>. To see how a collector decides what to free, go to <a href="#/lesson/pr-garbage-collection">garbage collection</a>.</p>`,
+          he: `<p>גם file descriptors, sockets ו-threads דולפים, והם גוררים איתם זיכרון: לכל socket יש buffers ב-kernel, ולכל thread יש stack. לתהליך הזה יש בעיה מסוג אחר:</p>
 <pre>${ML_FD}</pre>
-<p>אלפי sockets ב-<code>CLOSE-WAIT</code> = האפליקציה אף פעם לא סוגרת חיבורים שהצד השני כבר סגר (בדרך כלל body של תשובה ב-HTTP client שאף פעם לא נקרא/נסגר). הכשל הוא "too many open files" (EMFILE) הרבה לפני שהזיכרון נגמר.</p>
-<p><strong>השיטה</strong>:</p>
+<p>פתוחים אצלו 63211 קבצים מתוך 65536, וכמעט כולם sockets במצב <code>CLOSE-WAIT</code>. המצב הזה אומר שהצד השני סגר את החיבור והאפליקציה שלך לא. הסיבה הרגילה היא HTTP client שאף פעם לא קורא או סוגר את ה-body של התשובה. הוא ייכשל עם "too many open files" (EMFILE), הרבה לפני שהזיכרון ייגמר.</p>
+<p>עכשיו מחברים הכול. <strong>השיטה:</strong></p>
 <ol>
-<li><strong>מאשרים את המגמה</strong> לאורך ימים, לא דקות: working set ו-anon (או heap אחרי GC) מול תעבורה. מתייצב = cache; sawtooth עם רצפה שטוחה = GC; עלייה קבועה = חשוד.</li>
-<li><strong>מסווגים</strong>: anon מול file מול shmem (memory.stat); heap מנוהל מול native (heap_info / NMT / process.memoryUsage); FDs, threads, goroutines.</li>
-<li><strong>מחפשים קורלציה</strong> בין השיפוע למשהו: תאריך deploy, feature flag, סוג בקשה, tenant. לדליפה שגדלה לכל בקשה מסוג X יש תיקון אחר מדליפה שגדלה כל שעה.</li>
-<li><strong>שני profiles בהפרש של שעות</strong>, אותו תהליך, עם הכלי של ה-runtime; עושים להם diff. מריצים את זה על Pod אחד של canary עם limit מוגדל כדי שיחיה מספיק זמן כדי לגדול.</li>
-<li><strong>מוצאים את מי שמחזיק</strong>, לא רק את מי שהקצה: מי מחזיק את ה-reference (map בלי גבול שה-key שלו הוא user או request ID, listener, cache בלי TTL, goroutine שחסומה לנצח).</li>
-<li><strong>מתקנים ומוכיחים</strong>: שמים גבול (גודל מקסימלי ו-TTL, timeouts, close/defer), ואז soak test שמראה רצפה שטוחה לאורך 24 שעות ויותר. משאירים alert על השיפוע.</li>
+<li><strong>אשר את המגמה</strong> לאורך ימים, לא דקות. השווה את ה-working set ואת ה-anon (או את ה-heap אחרי GC) לתעבורה. קו שמתייצב הוא cache, sawtooth עם רצפה שטוחה הוא ה-GC, ועלייה קבועה היא חשוד.</li>
+<li><strong>סווג.</strong> anon, file או shmem (memory.stat)? heap מנוהל או native (heap_info / NMT / process.memoryUsage)? FDs, threads או goroutines?</li>
+<li><strong>חפש קורלציה</strong> בין השיפוע למשהו: תאריך deploy, feature flag, סוג בקשה, tenant. לדליפה על כל בקשה מסוג X יש תיקון אחר מאשר לדליפה על כל שעה.</li>
+<li><strong>קח שני profiles בהפרש של שעות</strong>, מאותו תהליך, עם הכלי של ה-runtime, ועשה להם diff. הרץ את זה על Pod אחד של canary עם limit מוגדל, כדי שיחיה מספיק זמן כדי לגדול.</li>
+<li><strong>מצא מי מחזיק</strong>, לא רק מי הקצה. אצל מי ה-reference? map בלי גבול שה-key שלו הוא user או request ID; listener; cache בלי TTL; goroutine שחסומה לנצח.</li>
+<li><strong>תקן והוכח.</strong> הוסף גבול (גודל מקסימלי + TTL, timeouts, close/defer), ואז הרץ soak test שמראה רצפה שטוחה לאורך 24 שעות ויותר. השאר alert על השיפוע.</li>
 </ol>
-<blockquote>⚠️ טיפ מהשטח: עד שהתיקון עולה, מטפלים בכוונה - rolling restart מתוזמן לפני ה-OOM הצפוי, או <code>memory.high</code>/limit עם מספיק replicas כך ש-restart אחד לא כואב. אל תעלה רק את ה-limit: זה רק דוחה את ה-OOM בכמה ימים ומסתיר את השיפוע.</blockquote>`
+<blockquote>⚠️ טיפ מהשטח: עד שהתיקון עולה, הקל על הבעיה בכוונה. תזמן rolling restart לפני ה-OOM הצפוי, או השתמש ב-<code>memory.high</code> או ב-limit עם מספיק replicas, כך ש-restart אחד לא כואב. אל תעלה רק את ה-limit. זה דוחה את ה-OOM בכמה ימים ומסתיר את השיפוע.</blockquote>
+<p>זה מה שקרה לשירות עם המדרגות: ה-limit עלה, והשאלה נשארה. עם השיטה הזו הטיקט משתנה מ-"memory leak" ל"ל-cache בפונקציה הזו אין גודל מקסימלי", ואת זה אפשר לתקן באחר צהריים אחד.</p>
+<p>זכור: קודם מגלים איזה זיכרון גדל, אחר כך משווים שני profiles, ואז מוצאים מי מחזיק. כדי להבין טוב יותר את המספרים ב-<code>memory.stat</code>, עבור ל-<a href="#/lesson/linux-cgroups-v2">cgroups v2</a>. כדי לראות איך collector מחליט מה לשחרר, עבור ל-<a href="#/lesson/pr-garbage-collection">garbage collection</a>.</p>`
         }
       }
     ],
@@ -1087,11 +1193,19 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     order: 51,
     icon: "🚦",
     level: 3,
-    minutes: 18,
+    minutes: 21,
     title: { en: "nginx, HAProxy & Envoy Hands-On", he: "nginx, HAProxy ו-Envoy בידיים" },
     tldr: {
       en: "All three do the same job - terminate TLS, pick a healthy upstream, reuse connections, retry and log - but most 502/504s come from just three things: a proxy timeout shorter than the slowest request, an upstream idle timeout shorter than the proxy's keepalive, and retries that aren't safe.",
       he: "שלושתם עושים את אותה עבודה - TLS termination, בחירת upstream בריא, שימוש חוזר בחיבורים, retries ו-logging - אבל רוב ה-502/504 מגיעים משלושה דברים בלבד: timeout של ה-proxy שקצר מהבקשה הכי איטית, idle timeout של ה-upstream שקצר מה-keepalive של ה-proxy, ו-retries שלא בטוחים."
+    },
+    intro: {
+      en: `<p>A few users say that the site "sometimes" returns 502. You try it twenty times and it works. The application log shows no error at all, not even the request. The error happened one step earlier, in the proxy that stands in front of the application, and it's the only one that knows what went wrong.</p>
+<p>nginx, HAProxy and Envoy all do the same basic job. They terminate TLS, choose a healthy server, reuse connections, retry and write a log. What differs is how you configure them, and the words they use when something breaks.</p>
+<p>In this lesson we'll read a production config of each one, and then look at the timeouts that cause most 502s and 504s. By the end you'll be able to read one log line and say who ended the connection, and choose the proxy that fits your system.</p>`,
+      he: `<p>כמה משתמשים אומרים שהאתר מחזיר "לפעמים" 502. אתה מנסה עשרים פעם וזה עובד. בלוג של האפליקציה אין שום שגיאה, אפילו לא את הבקשה עצמה. השגיאה קרתה צעד אחד קודם, ב-proxy שעומד לפני האפליקציה, ורק הוא יודע מה השתבש.</p>
+<p>nginx, HAProxy ו-Envoy עושים אותה עבודה בסיסית. הם מסיימים TLS, בוחרים שרת בריא, משתמשים שוב בחיבורים, מנסים שוב וכותבים לוג. ההבדל הוא איך מגדירים אותם, ובאילו מילים הם משתמשים כשמשהו נשבר.</p>
+<p>בשיעור הזה נקרא קונפיגורציית production של כל אחד מהם, ואז נסתכל על ה-timeouts שגורמים לרוב ה-502 וה-504. בסוף תדע לקרוא שורת לוג אחת ולהגיד מי סגר את החיבור, ולבחור את ה-proxy שמתאים למערכת שלך.</p>`
     },
     analogy: {
       en: "A reverse proxy is a restaurant host. nginx is the veteran host who also runs the bakery counter (static files) - simple, everywhere. HAProxy is the maître d' obsessed with seating: exact table stats, who's waiting, can send a waiter on break mid-shift without anyone noticing. Envoy is a host with an earpiece taking instructions live from head office (xDS) - perfect for a chain of 300 branches, overkill for one bistro. The 504 is the host giving up after waiting too long at the kitchen door; the 502 is the kitchen slamming the door in the host's face.",
@@ -1099,83 +1213,127 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
     },
     sections: [
       {
-        h: { en: "nginx: a production reverse proxy config", he: "nginx: קונפיגורציית reverse proxy ל-production" },
+        h: { en: "nginx: what a production config really contains", he: "nginx: מה באמת יש בקונפיגורציה של production" },
         body: {
-          en: `<pre>${PX_NGINX}</pre>
+          en: `<p>A tutorial config of nginx has five lines. This one is closer to what runs in production. Read the comments first; each one is there because of an incident:</p>
+<pre>${PX_NGINX}</pre>
+<p>Five parts of it deserve an explanation:</p>
 <ul>
-<li><strong>Upstream keepalive</strong> needs all three: <code>keepalive N</code> in the upstream, <code>proxy_http_version 1.1</code>, and a cleared <code>Connection</code> header. Without them nginx opens a new TCP (and TLS, if upstream is https) connection per request - thousands of TIME_WAIT sockets and an extra RTT on every call.</li>
-<li><strong>Health checks</strong>: open-source nginx only has <em>passive</em> checks (<code>max_fails</code>/<code>fail_timeout</code>: after 3 failures, skip the server for 30 s). Active <code>health_check</code> is NGINX Plus only - in OSS rely on Kubernetes readiness or an external checker.</li>
-<li><strong>Retries</strong>: <code>proxy_next_upstream</code> retries on another server; since 1.9.13 non-idempotent requests (POST, PATCH, LOCK) are not retried once sent, unless you add <code>non_idempotent</code> - don't, unless the endpoint uses idempotency keys.</li>
-<li><strong>Real client IP</strong>: <code>$proxy_add_x_forwarded_for</code> appends the peer address to the incoming header; <code>set_real_ip_from</code> + <code>real_ip_recursive on</code> makes <code>$remote_addr</code> the first <em>untrusted</em> address, so rate limits and logs key on the real client, not your load balancer.</li>
-<li><strong>Rate limiting</strong> is a leaky bucket: <code>rate=20r/s burst=40 nodelay</code> lets a client spike 40 requests immediately, then 20/s; everything above gets <code>429</code>. It's per nginx instance - 3 replicas means 3× the rate.</li>
-</ul>`,
-          he: `<pre>${PX_NGINX}</pre>
+<li><strong>Upstream keepalive</strong> saves a new TCP connection (and TLS, if the upstream is https) on every request. It needs three things: <code>keepalive N</code> in the upstream, <code>proxy_http_version 1.1</code>, and an empty <code>Connection</code> header. Since nginx 1.29.7 this is the default. On older versions you have to write all three, or you'll see thousands of TIME_WAIT sockets and an extra RTT on every call.</li>
+<li><strong>Health checks</strong> in open-source nginx are only <em>passive</em>. With <code>max_fails</code>/<code>fail_timeout</code>, a server that failed 3 times is skipped for 30 s. The active <code>health_check</code> exists only in NGINX Plus, so in the open version rely on Kubernetes readiness or an external checker.</li>
+<li><strong>Retries</strong>: <code>proxy_next_upstream</code> tries another server. Since 1.9.13, requests that aren't idempotent (POST, PATCH, LOCK) aren't retried once they were sent, unless you add <code>non_idempotent</code>. Don't add it, unless the endpoint uses idempotency keys.</li>
+<li><strong>The real client IP</strong>: <code>$proxy_add_x_forwarded_for</code> appends the address of the peer to the header. <code>set_real_ip_from</code> with <code>real_ip_recursive on</code> turns <code>$remote_addr</code> into the first address you <em>don't trust</em>. Rate limits and logs then see the client, and not your load balancer.</li>
+<li><strong>Rate limiting</strong> is a leaky bucket. <code>rate=20r/s burst=40 nodelay</code> lets a client jump by 40 requests immediately and then 20/s, and everything above gets <code>429</code>. The count is per nginx instance, so 3 replicas mean 3× the rate.</li>
+</ul>
+<p>nginx learned to be a proxy after it was a web server. The next one was built only for this.</p>`,
+          he: `<p>קונפיגורציית nginx של tutorial היא חמש שורות. זו כאן קרובה יותר למה שרץ ב-production. קרא קודם את ההערות; כל אחת נמצאת שם בגלל תקלה:</p>
+<pre>${PX_NGINX}</pre>
+<p>חמישה חלקים בה דורשים הסבר:</p>
 <ul>
-<li><strong>Upstream keepalive</strong> צריך את שלושתם: <code>keepalive N</code> ב-upstream, <code>proxy_http_version 1.1</code>, ו-header של <code>Connection</code> ריק. בלעדיהם nginx פותח חיבור TCP חדש (ו-TLS, אם ה-upstream ב-https) לכל בקשה - אלפי sockets ב-TIME_WAIT ו-RTT נוסף על כל קריאה.</li>
-<li><strong>Health checks</strong>: ב-nginx הפתוח יש רק בדיקות <em>פסיביות</em> (<code>max_fails</code>/<code>fail_timeout</code>: אחרי 3 כשלונות, מדלגים על השרת ל-30 שניות). <code>health_check</code> אקטיבי קיים רק ב-NGINX Plus - בגרסה הפתוחה סומכים על readiness של Kubernetes או על בודק חיצוני.</li>
-<li><strong>Retries</strong>: <code>proxy_next_upstream</code> מנסה שוב על שרת אחר; מגרסה 1.9.13 בקשות שאינן idempotent (POST, PATCH, LOCK) לא נשלחות שוב אחרי שנשלחו, אלא אם מוסיפים <code>non_idempotent</code> - אל תוסיף, אלא אם ה-endpoint משתמש ב-idempotency keys.</li>
-<li><strong>ה-IP האמיתי של הקליינט</strong>: <code>$proxy_add_x_forwarded_for</code> מוסיף את כתובת ה-peer ל-header שהגיע; <code>set_real_ip_from</code> ביחד עם <code>real_ip_recursive on</code> הופכים את <code>$remote_addr</code> לכתובת הראשונה <em>שלא סומכים עליה</em>, כך ש-rate limits ולוגים עובדים לפי הקליינט האמיתי ולא לפי ה-load balancer שלך.</li>
-<li><strong>Rate limiting</strong> הוא leaky bucket: <code>rate=20r/s burst=40 nodelay</code> נותן לקליינט לקפוץ ל-40 בקשות מיד, ואז 20 בשנייה; כל מה שמעל מקבל <code>429</code>. זה לכל instance של nginx - 3 replicas זה פי 3 מהקצב.</li>
-</ul>`
+<li><strong>Upstream keepalive</strong> חוסך חיבור TCP חדש (ו-TLS, אם ה-upstream ב-https) על כל בקשה. הוא צריך שלושה דברים: <code>keepalive N</code> ב-upstream, <code>proxy_http_version 1.1</code>, ו-header של <code>Connection</code> ריק. מ-nginx 1.29.7 זו ברירת המחדל. בגרסאות ישנות יותר צריך לכתוב את שלושתם, אחרת תראה אלפי sockets ב-TIME_WAIT ו-RTT נוסף על כל קריאה.</li>
+<li><strong>Health checks</strong> ב-nginx הפתוח הם רק <em>פסיביים</em>. עם <code>max_fails</code>/<code>fail_timeout</code>, מדלגים ל-30 שניות על שרת שנכשל 3 פעמים. <code>health_check</code> אקטיבי קיים רק ב-NGINX Plus, ולכן בגרסה הפתוחה סומכים על readiness של Kubernetes או על בודק חיצוני.</li>
+<li><strong>Retries</strong>: ההגדרה <code>proxy_next_upstream</code> מנסה שרת אחר. מגרסה 1.9.13, בקשות שאינן idempotent (POST, PATCH, LOCK) לא נשלחות שוב אחרי שכבר נשלחו, אלא אם מוסיפים <code>non_idempotent</code>. אל תוסיף, אלא אם ה-endpoint משתמש ב-idempotency keys.</li>
+<li><strong>ה-IP האמיתי של הקליינט</strong>: <code>$proxy_add_x_forwarded_for</code> מוסיף ל-header את כתובת ה-peer. <code>set_real_ip_from</code> עם <code>real_ip_recursive on</code> הופך את <code>$remote_addr</code> לכתובת הראשונה <em>שלא סומכים עליה</em>. כך rate limits ולוגים רואים את הקליינט, ולא את ה-load balancer שלך.</li>
+<li><strong>Rate limiting</strong> הוא leaky bucket. <code>rate=20r/s burst=40 nodelay</code> נותן לקליינט לקפוץ ב-40 בקשות מיד ואז 20 בשנייה, וכל מה שמעל מקבל <code>429</code>. הספירה היא לכל instance של nginx, ולכן 3 replicas הם פי 3 מהקצב.</li>
+</ul>
+<p>nginx למד להיות proxy אחרי שהיה web server. הבא בתור נבנה רק בשביל זה.</p>`
         }
       },
       {
-        h: { en: "HAProxy: the load balancer's load balancer", he: "HAProxy: ה-load balancer של ה-load balancers" },
+        h: { en: "HAProxy: precise balancing, and a log line that names the guilty", he: "HAProxy: איזון מדויק, ושורת לוג שאומרת מי אשם" },
         body: {
-          en: `<pre>${PX_HAPROXY}</pre>
-<p>HAProxy's strengths are precise load balancing and runtime control: <strong>active health checks</strong> in the free version (<code>check inter 2s fall 3 rise 2</code> = down after 6 s, back after 4 s), <strong>per-server <code>maxconn</code></strong> that queues excess requests in HAProxy instead of overloading the app, <strong>stick tables</strong> for rate limiting and abuse detection, and a <strong>runtime API</strong> to drain or disable servers without a reload.</p>
-<p>Its log line is a debugging goldmine. The timers <code>TR/Tw/Tc/Tr/Ta</code> say where time went (request read / queue wait / connect / server response / total), and the 4-letter termination state says who ended the session:</p>
+          en: `<p>The same service in HAProxy looks different: a <code>frontend</code> that accepts, a <code>backend</code> that serves, and the timeouts together at the top.</p>
+<pre>${PX_HAPROXY}</pre>
+<p>What you get here for free:</p>
+<ul>
+<li><strong>Active health checks</strong>. <code>check inter 2s fall 3 rise 2</code> means that a server is down after 6 s and back after 4 s.</li>
+<li><strong><code>maxconn</code> per server</strong>. Extra requests wait in a queue in HAProxy, and the app isn't overloaded.</li>
+<li><strong>Stick tables</strong>, for rate limiting and abuse detection.</li>
+<li><strong>A runtime API</strong>, to drain or disable a server without a reload.</li>
+</ul>
+<p>But the best reason to know HAProxy is its log. Each line has timers, <code>TR/Tw/Tc/Tr/Ta</code>, that say where the time went (reading the request / waiting in the queue / connecting / the server's response / total). Next to them, four letters say who ended the session. Try to read this one before the explanation under it:</p>
 <pre>10.1.4.7:51234 [14/Nov/2026:10:02:11.381] fe_api~ be_app/app2 0/0/1/-1/30002 504 198 - - sH-- 812/790/12/6/0 0/0 "POST /v1/reports HTTP/1.1"
 #                                                      Tr=-1: no response headers in 30 s     sH = server-side timeout while waiting for headers</pre>
-<p>WebSockets just work: after the <code>101 Switching Protocols</code>, <code>timeout tunnel</code> replaces client/server timeouts. <code>http-reuse safe</code> (the default) shares idle server connections between clients, only reusing for a client's first request when it's safe.</p>`,
-          he: `<pre>${PX_HAPROXY}</pre>
-<p>החוזקות של HAProxy הן load balancing מדויק ושליטה בזמן ריצה: <strong>health checks אקטיביים</strong> בגרסה החינמית (<code>check inter 2s fall 3 rise 2</code> = למטה אחרי 6 שניות, חוזר אחרי 4), <strong><code>maxconn</code> לכל שרת</strong> שמחזיק בקשות עודפות בתור ב-HAProxy במקום להעמיס על האפליקציה, <strong>stick tables</strong> ל-rate limiting וזיהוי ניצול לרעה, ו-<strong>runtime API</strong> כדי לעשות drain או לנטרל שרתים בלי reload.</p>
-<p>שורת הלוג שלו היא מכרה זהב לדיבאג. הטיימרים <code>TR/Tw/Tc/Tr/Ta</code> אומרים לאן הלך הזמן (קריאת הבקשה / המתנה בתור / connect / תשובת השרת / סך הכול), ו-termination state של 4 אותיות אומר מי סיים את ה-session:</p>
+<p>Connecting took 1 ms, then the server said nothing for 30 seconds, and HAProxy gave up. So this 504 isn't a network problem. The app accepted the request and was too slow.</p>
+<p>WebSockets need nothing special. After the <code>101 Switching Protocols</code>, <code>timeout tunnel</code> replaces the client and server timeouts. And <code>http-reuse safe</code>, the default, shares idle server connections between clients, and uses one for a client's first request only when it's safe.</p>
+<p>Both of these are files that you edit and reload. What if the list of servers changes every minute?</p>`,
+          he: `<p>אותו שירות ב-HAProxy נראה אחרת: <code>frontend</code> שמקבל, <code>backend</code> שמשרת, וה-timeouts מרוכזים למעלה.</p>
+<pre>${PX_HAPROXY}</pre>
+<p>מה מקבלים כאן בחינם:</p>
+<ul>
+<li><strong>Health checks אקטיביים</strong>. <code>check inter 2s fall 3 rise 2</code> אומר ששרת יורד אחרי 6 שניות וחוזר אחרי 4.</li>
+<li><strong><code>maxconn</code> לכל שרת</strong>. בקשות עודפות מחכות בתור ב-HAProxy, ולא מעמיסים על האפליקציה.</li>
+<li><strong>Stick tables</strong>, ל-rate limiting ולזיהוי ניצול לרעה.</li>
+<li><strong>Runtime API</strong>, כדי לעשות drain לשרת או לנטרל אותו בלי reload.</li>
+</ul>
+<p>אבל הסיבה הכי טובה להכיר את HAProxy היא הלוג שלו. בכל שורה יש טיימרים, <code>TR/Tw/Tc/Tr/Ta</code>, שאומרים לאן הלך הזמן (קריאת הבקשה / המתנה בתור / connect / תשובת השרת / סך הכול). לידם, ארבע אותיות אומרות מי סיים את ה-session. נסה לקרוא את השורה הזו לפני ההסבר שמתחתיה:</p>
 <pre>10.1.4.7:51234 [14/Nov/2026:10:02:11.381] fe_api~ be_app/app2 0/0/1/-1/30002 504 198 - - sH-- 812/790/12/6/0 0/0 "POST /v1/reports HTTP/1.1"
 #                                                      Tr=-1: no response headers in 30 s     sH = server-side timeout while waiting for headers</pre>
-<p>WebSockets פשוט עובדים: אחרי ה-<code>101 Switching Protocols</code>, <code>timeout tunnel</code> מחליף את ה-timeouts של client/server. <code>http-reuse safe</code> (ברירת המחדל) חולק חיבורים פנויים לשרת בין קליינטים, ומשתמש שוב לבקשה הראשונה של קליינט רק כשזה בטוח.</p>`
+<p>ה-connect לקח 1 ms, אחר כך השרת שתק 30 שניות, ו-HAProxy ויתר. כלומר ה-504 הזה הוא לא בעיית רשת. האפליקציה קיבלה את הבקשה והייתה איטית מדי.</p>
+<p>WebSockets לא דורשים שום דבר מיוחד. אחרי ה-<code>101 Switching Protocols</code>, ה-<code>timeout tunnel</code> מחליף את ה-timeouts של client ו-server. ו-<code>http-reuse safe</code>, ברירת המחדל, חולק חיבורים פנויים לשרת בין קליינטים, ומשתמש בהם לבקשה הראשונה של קליינט רק כשזה בטוח.</p>
+<p>שני אלה הם קבצים שעורכים ועושים להם reload. מה אם רשימת השרתים משתנה כל דקה?</p>`
         }
       },
       {
-        h: { en: "Envoy: API-driven proxy with retries, outlier detection and flags", he: "Envoy: proxy שמנוהל ב-API עם retries, outlier detection ו-flags" },
+        h: { en: "Envoy: a proxy that gets its config over an API", he: "Envoy: proxy שמקבל את הקונפיגורציה שלו ב-API" },
         body: {
-          en: `<pre>${PX_ENVOY}</pre>
-<p>Envoy's model: <strong>listeners</strong> accept connections, the <strong>HTTP connection manager</strong> parses HTTP and runs filters, <strong>routes</strong> map requests to <strong>clusters</strong>, clusters hold endpoints with health checks, outlier detection and circuit breakers. In a mesh (Istio, Consul) or gateway (Envoy Gateway, Contour) you never write this YAML: a control plane streams it over <strong>xDS</strong> (LDS/RDS/CDS/EDS), and changes apply in-process without restarting.</p>
+          en: `<p>Envoy was built for that. <strong>Listeners</strong> accept connections. The <strong>HTTP connection manager</strong> parses HTTP and runs filters. <strong>Routes</strong> send each request to a <strong>cluster</strong>, and the cluster holds the endpoints, with health checks, outlier detection and circuit breakers. Look for those words in this static config:</p>
+<pre>${PX_ENVOY}</pre>
+<p>It's long, and in practice you rarely write it. In a mesh (Istio, Consul) or a gateway (Envoy Gateway, Contour), a control plane streams this config over <strong>xDS</strong> (LDS/RDS/CDS/EDS). The changes apply inside the running process, with no restart.</p>
+<p>You do need to know how it behaves, because its defaults will meet you in production:</p>
 <ul>
-<li><strong>Route timeout defaults to 15 s</strong> - long exports and uploads through Envoy fail at exactly 15 s with <code>504 upstream request timeout</code> until you raise it per route. Streaming/gRPC long calls: set <code>timeout: 0s</code> and rely on <code>stream_idle_timeout</code>.</li>
-<li><strong>Retries</strong> are bounded by <code>per_try_timeout</code> and the cluster's <code>max_retries</code> circuit breaker (default 3 concurrent), which stops retry storms. Envoy only retries when the request is safe to replay for the given <code>retry_on</code> condition - you still own idempotency.</li>
-<li><strong>Response flags</strong> in the access log explain every failure: <code>UT</code> upstream timeout, <code>UF</code> connect failure, <code>UC</code> upstream closed, <code>UH</code> no healthy host, <code>UO</code> circuit breaker overflow, <code>URX</code> retries exhausted, <code>NR</code> no route. Note Envoy returns <strong>503</strong> (not 502) for upstream connect failures and resets.</li>
-<li>Rate limiting: the <code>local_ratelimit</code> filter (token bucket per Envoy) or the global rate limit service for cluster-wide quotas.</li>
-</ul>`,
-          he: `<pre>${PX_ENVOY}</pre>
-<p>המודל של Envoy: <strong>listeners</strong> מקבלים חיבורים, ה-<strong>HTTP connection manager</strong> מפרסר HTTP ומריץ filters, <strong>routes</strong> ממפים בקשות ל-<strong>clusters</strong>, וה-clusters מחזיקים endpoints עם health checks, outlier detection ו-circuit breakers. ב-mesh (Istio, Consul) או ב-gateway (Envoy Gateway, Contour) אתה אף פעם לא כותב את ה-YAML הזה: control plane מזרים אותו דרך <strong>xDS</strong> (LDS/RDS/CDS/EDS), והשינויים נכנסים לתוך התהליך בלי restart.</p>
+<li><strong>The route timeout is 15 s by default.</strong> Long exports and uploads fail after exactly 15 s with <code>504 upstream request timeout</code>, until you raise it for that route. For streaming and long gRPC calls, set <code>timeout: 0s</code> and rely on <code>stream_idle_timeout</code>.</li>
+<li><strong>Retries</strong> are limited by <code>per_try_timeout</code> and by the <code>max_retries</code> circuit breaker of the cluster (3 at the same time by default), which stops retry storms. Envoy retries only when the <code>retry_on</code> condition says that it's safe to send again. Idempotency is still your job.</li>
+<li><strong>Response flags</strong> in the access log explain every failure: <code>UT</code> upstream timeout, <code>UF</code> connect failure, <code>UC</code> upstream closed, <code>UH</code> no healthy host, <code>UO</code> circuit breaker overflow, <code>URX</code> retries exhausted, <code>NR</code> no route. Note that for connect failures and resets Envoy returns <strong>503</strong> and not 502.</li>
+<li><strong>Rate limiting</strong> has two forms: the <code>local_ratelimit</code> filter, a token bucket in each Envoy, or the global rate limit service, for a quota across the whole cluster.</li>
+</ul>
+<p>Three proxies, three vocabularies. The failures behind them are the same.</p>`,
+          he: `<p>Envoy נבנה בדיוק בשביל זה. <strong>Listeners</strong> מקבלים חיבורים. ה-<strong>HTTP connection manager</strong> מפרסר HTTP ומריץ filters. <strong>Routes</strong> שולחים כל בקשה ל-<strong>cluster</strong>, וה-cluster מחזיק את ה-endpoints, עם health checks, outlier detection ו-circuit breakers. חפש את המילים האלה בקונפיגורציה הסטטית הזו:</p>
+<pre>${PX_ENVOY}</pre>
+<p>היא ארוכה, ובפועל כמעט לא כותבים אותה ביד. ב-mesh (Istio, Consul) או ב-gateway (Envoy Gateway, Contour), ה-control plane מזרים את הקונפיגורציה הזו דרך <strong>xDS</strong> (LDS/RDS/CDS/EDS). השינויים נכנסים לתוך התהליך שרץ, בלי restart.</p>
+<p>כן צריך לדעת איך הוא מתנהג, כי את ברירות המחדל שלו תפגוש ב-production:</p>
 <ul>
-<li><strong>ה-route timeout ברירת המחדל הוא 15 שניות</strong> - exports ו-uploads ארוכים דרך Envoy נכשלים בדיוק אחרי 15 שניות עם <code>504 upstream request timeout</code> עד שמעלים אותו ב-route. לקריאות streaming/gRPC ארוכות: <code>timeout: 0s</code> וסומכים על <code>stream_idle_timeout</code>.</li>
-<li><strong>Retries</strong> מוגבלים ע"י <code>per_try_timeout</code> וע"י ה-circuit breaker של <code>max_retries</code> ב-cluster (ברירת מחדל 3 במקביל), שעוצר retry storms. Envoy עושה retry רק כשבטוח לשלוח שוב לפי תנאי ה-<code>retry_on</code> - את ה-idempotency אתה עדיין צריך לפתור.</li>
-<li><strong>Response flags</strong> ב-access log מסבירים כל כשל: <code>UT</code> timeout של ה-upstream, <code>UF</code> כשל ב-connect, <code>UC</code> ה-upstream סגר, <code>UH</code> אין host בריא, <code>UO</code> circuit breaker מלא, <code>URX</code> נגמרו ה-retries, <code>NR</code> אין route. שים לב ש-Envoy מחזיר <strong>503</strong> (לא 502) על כשלי connect ו-resets מה-upstream.</li>
-<li>Rate limiting: ה-filter של <code>local_ratelimit</code> (token bucket לכל Envoy) או שירות ה-rate limit הגלובלי למכסות ברמת כל ה-cluster.</li>
-</ul>`
+<li><strong>ה-route timeout הוא 15 שניות כברירת מחדל.</strong> exports ו-uploads ארוכים נכשלים בדיוק אחרי 15 שניות עם <code>504 upstream request timeout</code>, עד שמעלים אותו ב-route הזה. ל-streaming ולקריאות gRPC ארוכות, קבע <code>timeout: 0s</code> וסמוך על <code>stream_idle_timeout</code>.</li>
+<li><strong>Retries</strong> מוגבלים על ידי <code>per_try_timeout</code> ועל ידי ה-circuit breaker בשם <code>max_retries</code> של ה-cluster (ברירת מחדל 3 במקביל), שעוצר retry storms. Envoy מנסה שוב רק כשתנאי ה-<code>retry_on</code> אומר שבטוח לשלוח שוב. ה-idempotency היא עדיין העבודה שלך.</li>
+<li><strong>Response flags</strong> ב-access log מסבירים כל כשל: <code>UT</code> הוא timeout של ה-upstream, <code>UF</code> כשל ב-connect, <code>UC</code> ה-upstream סגר, <code>UH</code> אין host בריא, <code>UO</code> ה-circuit breaker מלא, <code>URX</code> נגמרו ה-retries, <code>NR</code> אין route. שים לב שעל כשלי connect ועל resets מוחזר מ-Envoy <strong>503</strong> ולא 502.</li>
+<li><strong>Rate limiting</strong> מגיע בשתי צורות: ה-filter בשם <code>local_ratelimit</code>, שהוא token bucket בכל Envoy, או שירות ה-rate limit הגלובלי, למכסה על כל ה-cluster.</li>
+</ul>
+<p>שלושה proxies, שלושה מילונים. הכשלים שמאחוריהם זהים.</p>`
         }
       },
       {
-        h: { en: "The timeouts behind 502/504, and the keepalive race", he: "ה-timeouts שמאחורי 502/504, וה-race של keepalive" },
+        h: { en: "504 means \"I waited too long\", 502 means \"it hung up on me\"", he: "504 זה \"חיכיתי יותר מדי\", 502 זה \"ניתקו לי\"" },
         body: {
-          en: `<pre>${PX_TIMEOUTS}</pre>
-<p><strong>504 = the proxy gave up waiting.</strong> The upstream accepted the request but didn't answer within <code>proxy_read_timeout</code> / <code>timeout server</code> / the route timeout. Either the backend is slow (look at <code>$upstream_response_time</code>, <code>Tr</code>) or the timeout is shorter than a legitimately slow endpoint. Timeouts must <em>shrink</em> as you go deeper: CDN 60 s &gt; LB 55 s &gt; proxy 50 s &gt; app 45 s &gt; DB query 30 s - otherwise an outer layer gives up while inner layers keep burning resources on a request nobody's waiting for.</p>
-<p><strong>502 = the upstream broke the conversation</strong>: connection refused (nothing listening, Pod not ready), reset, or closed mid-response (crash, OOM kill). The sneakiest 502 is the <strong>keepalive race</strong>: the proxy keeps an idle connection for 60 s, but the app closes idle connections after 5 s (Node.js <code>server.keepAliveTimeout</code> default). At 5.000 s the app sends FIN just as the proxy writes a new request into that socket → "upstream prematurely closed connection" / RST → 502 at low, random rates that correlate with idle periods. <strong>Rule: the upstream's idle timeout must be longer than the proxy's.</strong> For Node behind an ALB (60 s idle): <code>server.keepAliveTimeout = 65000; server.headersTimeout = 66000;</code></p>
-<blockquote>💡 Real world: a team saw 0.05% 502s only at night. Traffic was low, so pooled connections sat idle past gunicorn's 2 s keepalive and got closed under nginx's feet. Raising gunicorn <code>--keep-alive 75</code> above nginx's <code>keepalive_timeout 60s</code> took 502s to zero - no retries needed.</blockquote>`,
-          he: `<pre>${PX_TIMEOUTS}</pre>
-<p><strong>504 = ה-proxy התייאש מלחכות.</strong> ה-upstream קיבל את הבקשה אבל לא ענה בתוך <code>proxy_read_timeout</code> / <code>timeout server</code> / ה-route timeout. או שה-backend איטי (תסתכל על <code>$upstream_response_time</code>, <code>Tr</code>) או שה-timeout קצר מ-endpoint שאיטי באופן לגיטימי. ה-timeouts צריכים <em>לקטון</em> ככל שנכנסים פנימה: CDN 60 שניות &gt; LB 55 &gt; proxy 50 &gt; app 45 &gt; query ל-DB 30 - אחרת שכבה חיצונית מוותרת בזמן שהשכבות הפנימיות ממשיכות לשרוף משאבים על בקשה שאף אחד כבר לא מחכה לה.</p>
-<p><strong>502 = ה-upstream שבר את השיחה</strong>: connection refused (אף אחד לא מאזין, Pod לא ready), reset, או סגירה באמצע התשובה (crash, OOM kill). ה-502 הכי ערמומי הוא <strong>ה-race של keepalive</strong>: ה-proxy מחזיק חיבור פנוי 60 שניות, אבל האפליקציה סוגרת חיבורים פנויים אחרי 5 שניות (ברירת המחדל של <code>server.keepAliveTimeout</code> ב-Node.js). ב-5.000 שניות האפליקציה שולחת FIN בדיוק כשה-proxy כותב בקשה חדשה ל-socket הזה ← "upstream prematurely closed connection" / RST ← 502 בקצב נמוך ואקראי שמתואם עם תקופות שקטות. <strong>הכלל: ה-idle timeout של ה-upstream חייב להיות ארוך יותר משל ה-proxy.</strong> ל-Node מאחורי ALB (idle של 60 שניות): <code>server.keepAliveTimeout = 65000; server.headersTimeout = 66000;</code></p>
-<blockquote>💡 מהשטח: צוות ראה 0.05% של 502 רק בלילה. התעבורה הייתה נמוכה, אז חיבורים ב-pool ישבו פנויים יותר מה-keepalive של 2 שניות ב-gunicorn ונסגרו מתחת לרגליים של nginx. העלאה של <code>--keep-alive 75</code> ב-gunicorn מעל <code>keepalive_timeout 60s</code> של nginx הורידה את ה-502 לאפס - בלי צורך ב-retries.</blockquote>`
+          en: `<p>Here is the dictionary. Each row is one failure, and the columns are how each proxy describes it:</p>
+<pre>${PX_TIMEOUTS}</pre>
+<p><strong>504: the proxy gave up waiting.</strong> The upstream accepted the request but didn't answer within <code>proxy_read_timeout</code>, <code>timeout server</code> or the route timeout. Either the backend is slow (check <code>$upstream_response_time</code> or <code>Tr</code>), or the timeout is too short for an endpoint that's slow for a good reason.</p>
+<p>Timeouts have to <em>shrink</em> as you go deeper: CDN 60 s > LB 55 s > proxy 50 s > app 45 s > DB query 30 s. Otherwise an outer layer gives up while the inner ones keep working on a request that nobody is waiting for.</p>
+<p><strong>502: the upstream broke the conversation.</strong> The connection was refused (nothing listens, or the Pod isn't ready), was reset, or was closed in the middle of the response (a crash, an OOM kill).</p>
+<p>The sneakiest 502 is the <strong>keepalive race</strong>, and it matches our "sometimes". The proxy keeps an idle connection for 60 s. The app closes idle connections after 5 s, the default of <code>server.keepAliveTimeout</code> in Node.js. At 5.000 s the app sends FIN, exactly when the proxy writes a new request into the same socket → "upstream prematurely closed connection" / RST → 502. It happens rarely, at random, and mostly after quiet periods.</p>
+<p><strong>The rule: the idle timeout of the upstream must be longer than the one of the proxy.</strong> For Node behind an ALB (60 s idle): <code>server.keepAliveTimeout = 65000; server.headersTimeout = 66000;</code></p>
+<blockquote>💡 Real world: a team saw 0.05% of 502s, only at night. The traffic was low, so pooled connections sat idle for longer than the 2 s keepalive of gunicorn, and were closed under nginx's feet. Raising gunicorn to <code>--keep-alive 75</code>, above the <code>keepalive_timeout 60s</code> of nginx, took the 502s to zero with no retries.</blockquote>
+<p>To find such a thing you need the right numbers from the proxy, and a safe way to change its config.</p>`,
+          he: `<p>הנה המילון. כל שורה היא כשל אחד, והעמודות הן איך כל proxy מתאר אותו:</p>
+<pre>${PX_TIMEOUTS}</pre>
+<p><strong>504: ה-proxy התייאש מלחכות.</strong> ה-upstream קיבל את הבקשה אבל לא ענה בתוך <code>proxy_read_timeout</code>, <code>timeout server</code> או ה-route timeout. או שה-backend איטי (בדוק את <code>$upstream_response_time</code> או את <code>Tr</code>), או שה-timeout קצר מדי ל-endpoint שאיטי מסיבה טובה.</p>
+<p>ה-timeouts צריכים <em>לקטון</em> ככל שנכנסים פנימה: CDN 60 שניות > LB 55 > proxy 50 > app 45 > query ל-DB 30. אחרת שכבה חיצונית מוותרת, והפנימיות ממשיכות לעבוד על בקשה שאף אחד כבר לא מחכה לה.</p>
+<p><strong>502: ה-upstream שבר את השיחה.</strong> החיבור נדחה (אף אחד לא מאזין, או שה-Pod לא ready), קיבל reset, או נסגר באמצע התשובה (crash, OOM kill).</p>
+<p>ה-502 הכי ערמומי הוא <strong>ה-race של keepalive</strong>, והוא מתאים ל"לפעמים" שלנו. ה-proxy מחזיק חיבור פנוי 60 שניות. האפליקציה סוגרת חיבורים פנויים אחרי 5 שניות, ברירת המחדל של <code>server.keepAliveTimeout</code> ב-Node.js. ב-5.000 שניות האפליקציה שולחת FIN, בדיוק כשה-proxy כותב בקשה חדשה לאותו socket ← "upstream prematurely closed connection" / RST ← 502. זה קורה לעתים רחוקות, באקראי, ובעיקר אחרי תקופות שקטות.</p>
+<p><strong>הכלל: ה-idle timeout של ה-upstream חייב להיות ארוך מזה של ה-proxy.</strong> ל-Node מאחורי ALB (idle של 60 שניות): <code>server.keepAliveTimeout = 65000; server.headersTimeout = 66000;</code></p>
+<blockquote>💡 מהשטח: צוות ראה 0.05% של 502, רק בלילה. התעבורה הייתה נמוכה, ולכן חיבורים ב-pool ישבו פנויים יותר מה-keepalive של 2 שניות ב-gunicorn, ונסגרו מתחת לרגליים של nginx. העלאת gunicorn ל-<code>--keep-alive 75</code>, מעל <code>keepalive_timeout 60s</code> של nginx, הורידה את ה-502 לאפס בלי retries.</blockquote>
+<p>כדי למצוא דבר כזה צריך את המספרים הנכונים מה-proxy, ודרך בטוחה לשנות לו את הקונפיגורציה.</p>`
         }
       },
       {
-        h: { en: "Reloads, observability, and when to choose which", he: "Reloads, observability, ומתי לבחור במה" },
+        h: { en: "Change it safely, watch it, and choose one", he: "לשנות בבטחה, לעקוב, ולבחור אחד" },
         body: {
-          en: `<pre>${PX_RELOAD}</pre>
+          en: `<p>All three can take a new config without dropping connections, each in its own way:</p>
+<pre>${PX_RELOAD}</pre>
+<p>The pattern is the same: validate first, then let the old workers finish what they started. Watch out for long websockets, which can keep the old processes alive for hours.</p>
+<p>And this is how you ask each one how it's doing:</p>
 <pre>${PX_OBS}</pre>
-<p>In nginx stub_status, <code>accepts</code> &gt; <code>handled</code> means you hit <code>worker_connections</code> and dropped connections; <code>Waiting</code> is idle keepalive clients. For per-upstream metrics in OSS nginx you need logs (<code>$upstream_response_time</code>, <code>$upstream_status</code>) or the Prometheus exporter fed by them. HAProxy and Envoy give per-backend/per-host counters natively.</p>
+<p>In nginx, compare <code>accepts</code> with <code>handled</code>. If <code>accepts</code> > <code>handled</code>, you reached <code>worker_connections</code> and connections were dropped. <code>Waiting</code> is idle keepalive clients, and it's normal. Open-source nginx has no metrics per upstream, so you take them from the logs (<code>$upstream_response_time</code>, <code>$upstream_status</code>) or from a Prometheus exporter that reads them. HAProxy and Envoy count per backend and per host out of the box.</p>
+<p>So which one should you choose?</p>
 <table>
 <tr><th></th><th>nginx</th><th>HAProxy</th><th>Envoy</th></tr>
 <tr><td>Best at</td><td>Web server + proxy, static files, simple edge</td><td>Pure L4/L7 load balancing, huge connection counts</td><td>Dynamic, API-driven service-to-service and gateways</td></tr>
@@ -1183,12 +1341,19 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>Active health checks</td><td>Plus only</td><td>Yes</td><td>Yes + outlier detection</td></tr>
 <tr><td>Observability</td><td>stub_status + logs</td><td>Stats page, CSV, Prometheus, runtime API</td><td>Thousands of stats, admin API, tracing built in</td></tr>
 <tr><td>gRPC / HTTP/2 upstream</td><td>Yes (grpc_pass)</td><td>Yes</td><td>First-class</td></tr>
-<tr><td>You'll meet it in</td><td>ingress-nginx (retiring - many teams move to Gateway API), every VM</td><td>On-prem LBs, HAProxy ingress, DB proxies</td><td>Istio, Envoy Gateway, Contour, AWS App Mesh legacy</td></tr>
+<tr><td>You'll meet it in</td><td>ingress-nginx (retired in March 2026 - teams move to Gateway API), every VM</td><td>On-prem LBs, HAProxy ingress, DB proxies</td><td>Istio, Envoy Gateway, Contour, AWS App Mesh legacy</td></tr>
 </table>
-<blockquote>⚠️ Production tip: whatever you pick, standardize the access log to include upstream address, upstream status, upstream time and total time (or Envoy's <code>%RESPONSE_FLAGS%</code>). During a 502 storm, "which upstream, how long, who closed" is the whole investigation.</blockquote>`,
-          he: `<pre>${PX_RELOAD}</pre>
+<p>If you have no special need, take the one that your team already knows. The differences matter at the edges: a very dynamic environment pulls towards Envoy, pure load balancing towards HAProxy, and a site with static files towards nginx.</p>
+<blockquote>⚠️ Production tip: whatever you choose, make the access log include the upstream address, the upstream status, the upstream time and the total time (or <code>%RESPONSE_FLAGS%</code> in Envoy). In a storm of 502s, "which upstream, how long, who closed" is the whole investigation.</blockquote>
+<p>With such a log, the 502 that happens "sometimes" stops being a mystery. You filter the failures, see that the upstream closed the connection, notice that they come after quiet minutes, and compare two idle timeouts.</p>
+<p>Remember: 504 is waiting, 502 is a broken conversation, and the upstream must keep idle connections longer than the proxy. To see what happens on the wire, continue to <a href="#/lesson/net-tcp-deep">TCP in depth</a>. For the algorithms behind <code>leastconn</code> and friends, go to <a href="#/lesson/net-load-balancing">load balancing</a>.</p>`,
+          he: `<p>שלושתם יודעים לקבל קונפיגורציה חדשה בלי להפיל חיבורים, כל אחד בדרכו:</p>
+<pre>${PX_RELOAD}</pre>
+<p>התבנית זהה: קודם בודקים תקינות, ואז נותנים ל-workers הישנים לסיים את מה שהתחילו. היזהר מ-websockets ארוכים, שיכולים להשאיר את התהליכים הישנים בחיים שעות.</p>
+<p>וככה שואלים כל אחד מה שלומו:</p>
 <pre>${PX_OBS}</pre>
-<p>ב-stub_status של nginx, <code>accepts</code> &gt; <code>handled</code> אומר שהגעת ל-<code>worker_connections</code> וחיבורים נזרקו; <code>Waiting</code> זה קליינטים פנויים ב-keepalive. למטריקות לכל upstream ב-nginx הפתוח צריך לוגים (<code>$upstream_response_time</code>, <code>$upstream_status</code>) או exporter של Prometheus שניזון מהם. HAProxy ו-Envoy נותנים counters לכל backend ולכל host מהקופסה.</p>
+<p>ב-nginx, השווה בין <code>accepts</code> ל-<code>handled</code>. אם <code>accepts</code> > <code>handled</code>, הגעת ל-<code>worker_connections</code> וחיבורים נזרקו. <code>Waiting</code> הם קליינטים פנויים ב-keepalive, וזה תקין. ל-nginx הפתוח אין מטריקות לכל upstream, ולכן לוקחים אותן מהלוגים (<code>$upstream_response_time</code>, <code>$upstream_status</code>) או מ-exporter של Prometheus שקורא אותם. HAProxy ו-Envoy סופרים לכל backend ולכל host מהקופסה.</p>
+<p>אז במי לבחור?</p>
 <table>
 <tr><th></th><th>nginx</th><th>HAProxy</th><th>Envoy</th></tr>
 <tr><td>הכי טוב ב</td><td>Web server ו-proxy, קבצים סטטיים, edge פשוט</td><td>Load balancing טהור ב-L4/L7, כמויות חיבורים עצומות</td><td>שירות-לשירות ו-gateways דינמיים שמנוהלים ב-API</td></tr>
@@ -1196,9 +1361,12 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
 <tr><td>Health checks אקטיביים</td><td>רק ב-Plus</td><td>כן</td><td>כן, ועוד outlier detection</td></tr>
 <tr><td>Observability</td><td>stub_status ולוגים</td><td>דף stats, CSV, Prometheus, runtime API</td><td>אלפי stats, admin API, tracing מובנה</td></tr>
 <tr><td>gRPC / HTTP/2 ל-upstream</td><td>כן (grpc_pass)</td><td>כן</td><td>ברמה הכי גבוהה</td></tr>
-<tr><td>איפה תפגוש אותו</td><td>ingress-nginx (בדרך לפרישה - הרבה צוותים עוברים ל-Gateway API), כל VM</td><td>LBs ב-on-prem, HAProxy ingress, proxies ל-DB</td><td>Istio, Envoy Gateway, Contour, AWS App Mesh הישן</td></tr>
+<tr><td>איפה תפגוש אותו</td><td>ingress-nginx (פרש במרץ 2026 - צוותים עוברים ל-Gateway API), כל VM</td><td>LBs ב-on-prem, HAProxy ingress, proxies ל-DB</td><td>Istio, Envoy Gateway, Contour, AWS App Mesh הישן</td></tr>
 </table>
-<blockquote>⚠️ טיפ מהשטח: לא משנה מה תבחר, תעשה סטנדרט ל-access log שיכלול כתובת upstream, סטטוס upstream, זמן upstream וזמן כולל (או <code>%RESPONSE_FLAGS%</code> של Envoy). בזמן סערת 502, "איזה upstream, כמה זמן, מי סגר" זו כל החקירה.</blockquote>`
+<p>אם אין לך צורך מיוחד, קח את זה שהצוות שלך כבר מכיר. ההבדלים חשובים בקצוות: סביבה דינמית מאוד מושכת ל-Envoy, load balancing טהור ל-HAProxy, ואתר עם קבצים סטטיים ל-nginx.</p>
+<blockquote>⚠️ טיפ מהשטח: לא משנה במה תבחר, דאג שב-access log יהיו כתובת ה-upstream, הסטטוס שלו, הזמן שלו והזמן הכולל (או <code>%RESPONSE_FLAGS%</code> ב-Envoy). בסערת 502, "איזה upstream, כמה זמן, מי סגר" זו כל החקירה.</blockquote>
+<p>עם לוג כזה, ה-502 שקורה "לפעמים" מפסיק להיות תעלומה. מסננים את הכשלים, רואים שה-upstream סגר את החיבור, שמים לב שהם מגיעים אחרי דקות שקטות, ומשווים שני idle timeouts.</p>
+<p>זכור: 504 הוא המתנה, 502 הוא שיחה שנשברה, וה-upstream צריך להחזיק חיבורים פנויים יותר זמן מה-proxy. כדי לראות מה קורה על הקו, המשך ל-<a href="#/lesson/net-tcp-deep">TCP לעומק</a>. על האלגוריתמים שמאחורי <code>leastconn</code> וחבריו, קרא בשיעור על <a href="#/lesson/net-load-balancing">load balancing</a>.</p>`
         }
       }
     ],
@@ -1215,7 +1383,7 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
       he: "504 = ה-proxy חיכה יותר מדי; 502 = ה-upstream ניתק את הקו. Timeouts קטנים פנימה, idle timeouts גדלים פנימה."
     },
     pitfalls: [
-      { en: "Upstream keepalive configured but proxy_http_version left at 1.0 or Connection header passed through: nginx silently opens a new connection per request.", he: "להגדיר upstream keepalive אבל להשאיר proxy_http_version על 1.0 או להעביר את ה-header של Connection: nginx פותח בשקט חיבור חדש לכל בקשה." },
+      { en: "nginx before 1.29.7: upstream keepalive configured but proxy_http_version left at 1.0 or Connection header passed through: nginx silently opens a new connection per request.", he: "ב-nginx לפני 1.29.7: להגדיר upstream keepalive אבל להשאיר proxy_http_version על 1.0 או להעביר את ה-header של Connection: nginx פותח בשקט חיבור חדש לכל בקשה." },
       { en: "App idle timeout shorter than the proxy's keepalive (Node's 5 s default behind a 60 s pool): rare, random 502s that no amount of retries fully fixes.", he: "idle timeout של האפליקציה קצר מה-keepalive של ה-proxy (ברירת המחדל של 5 שניות ב-Node מאחורי pool של 60 שניות): 502 נדירים ואקראיים שאף כמות של retries לא פותרת לגמרי." },
       { en: "Enabling retries on non-idempotent requests (nginx non_idempotent, Envoy retry_on 5xx for POST): a timed-out payment gets charged twice.", he: "להדליק retries על בקשות שאינן idempotent (non_idempotent ב-nginx, retry_on 5xx ב-Envoy עבור POST): תשלום שקיבל timeout מחויב פעמיים." },
       { en: "Trusting X-Forwarded-For from anyone: without set_real_ip_from / xff_num_trusted_hops limits, clients spoof their IP and bypass rate limits and allowlists.", he: "לסמוך על X-Forwarded-For מכל אחד: בלי הגבלה של set_real_ip_from / xff_num_trusted_hops, קליינטים מזייפים את ה-IP שלהם ועוקפים rate limits ו-allowlists." }
@@ -1265,7 +1433,7 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
         explain: { en: "First letter 's' = server-side timeout, second 'H' = while waiting for response headers. Tr shows -1 because no headers arrived.", he: "האות הראשונה 's' = timeout בצד השרת, השנייה 'H' = בזמן המתנה ל-headers של התשובה. Tr מראה מינוס 1 כי לא הגיעו headers." }
       },
       {
-        q: { en: "Which nginx settings are ALL required for upstream connection reuse?", he: "אילו הגדרות של nginx נדרשות ביחד כדי לעשות שימוש חוזר בחיבורים ל-upstream?" },
+        q: { en: "On nginx before 1.29.7, which settings are ALL required for upstream connection reuse?", he: "ב-nginx לפני גרסה 1.29.7, אילו הגדרות נדרשות ביחד כדי לעשות שימוש חוזר בחיבורים ל-upstream?" },
         options: [
           { en: "keepalive in upstream, proxy_http_version 1.1, and clearing the Connection header", he: "keepalive ב-upstream, proxy_http_version 1.1, ו-header של Connection ריק" },
           { en: "Only keepalive_timeout in the server block", he: "רק keepalive_timeout בבלוק של server" },
@@ -1273,7 +1441,7 @@ $ curl -s -X POST 127.0.0.1:9901/drain_listeners?graceful   # before stopping a 
           { en: "proxy_buffering off", he: "proxy_buffering off" }
         ],
         answer: 0,
-        explain: { en: "nginx talks HTTP/1.0 to upstreams by default and passes 'Connection: close'. You need the upstream keepalive pool, HTTP/1.1 and an empty (or upgrade-aware) Connection header.", he: "nginx מדבר HTTP/1.0 עם upstreams כברירת מחדל ושולח 'Connection: close'. צריך pool של keepalive ב-upstream, HTTP/1.1 ו-header של Connection ריק (או כזה שמכיר upgrade)." }
+        explain: { en: "Before 1.29.7, nginx talks HTTP/1.0 to upstreams by default and passes 'Connection: close' (newer versions reuse connections by default). You need the upstream keepalive pool, HTTP/1.1 and an empty (or upgrade-aware) Connection header.", he: "לפני 1.29.7, nginx מדבר HTTP/1.0 עם upstreams כברירת מחדל ושולח 'Connection: close' (גרסאות חדשות משתמשות שוב בחיבורים כברירת מחדל). צריך pool של keepalive ב-upstream, HTTP/1.1 ו-header של Connection ריק (או כזה שמכיר upgrade)." }
       }
     ],
     playground: "lb",

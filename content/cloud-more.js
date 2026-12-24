@@ -11,11 +11,19 @@ window.INFRA.lessons.push({
   order: 20,
   icon: "🗝️",
   level: 2,
-  minutes: 15,
+  minutes: 18,
   title: { en: "Secrets Management: Vault, Cloud Secret Stores & Rotation", he: "ניהול Secrets: Vault, secret stores בענן ו-rotation" },
   tldr: {
     en: "A secret in git, a Dockerfile or a CI log is already leaked. Keep secrets in one store (Vault / Secrets Manager / Key Vault / Secret Manager), let workloads authenticate with their identity, prefer dynamic short-lived credentials, rotate with two valid credentials overlapping, and scan every push.",
     he: "Secret שנמצא ב-git, ב-Dockerfile או בלוג של CI כבר דלף. שומרים secrets ב-store אחד (Vault / Secrets Manager / Key Vault / Secret Manager), נותנים ל-workloads להזדהות עם ה-identity שלהם, מעדיפים credentials דינמיים קצרי-חיים, עושים rotation עם שני credentials תקפים בחפיפה, וסורקים כל push."
+  },
+  intro: {
+    en: `<p>A colleague asks for the password of the orders database. You find it in seconds: it's in a <code>.env</code> file on your laptop, in a CI variable, in a chat message from last year, and in the Kubernetes manifests of two services. Then somebody asks the harder question: "When did we last change it?" Nobody has, because nobody knows what would break.</p>
+<p>A password that everybody can find and nobody dares to change is the normal starting point. In this lesson we'll see how such secrets leak, and then replace them step by step: one store, credentials that live for an hour, and a safe way to get them into Pods.</p>
+<p>By the end you'll be able to rotate a database password while the service is running, and you'll know what to do in the first minutes after a key leaks.</p>`,
+    he: `<p>קולגה מבקש ממך את הסיסמה לדאטהבייס של orders. אתה מוצא אותה תוך שניות: היא בקובץ <code>.env</code> על הלפטופ, במשתנה של ה-CI, בהודעת צ'אט משנה שעברה וב-manifests של שני services ב-Kubernetes. ואז מישהו שואל את השאלה הקשה יותר: "מתי החלפנו אותה בפעם האחרונה?" אף פעם, כי אף אחד לא יודע מה יישבר.</p>
+<p>סיסמה שכולם יכולים למצוא ואף אחד לא מעז להחליף היא נקודת ההתחלה הרגילה. בשיעור הזה נראה איך secrets כאלה דולפים, ואז נחליף אותם צעד אחר צעד: store אחד, credentials שחיים שעה, ודרך בטוחה להעביר אותם ל-Pods.</p>
+<p>בסוף תדע לעשות rotation לסיסמה של דאטהבייס בזמן שהשירות רץ, וגם מה עושים בדקות הראשונות אחרי שמפתח דלף.</p>`
   },
   analogy: {
     en: "Static passwords are copies of the office master key handed out on day one — after three years nobody knows how many copies exist. A secrets manager is a key desk with a camera: you show your badge (identity), you get a key that opens one door and self-destructs at 18:00 (dynamic credential with a TTL), and every handout is written in the log book. Rotation is changing the lock while the old key keeps working for one more hour, so nobody gets locked out mid-shift.",
@@ -23,32 +31,34 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Why env vars in git and CI are leaks", he: "למה env vars ב-git וב-CI הם דליפה" },
+      h: { en: "Where the password leaks from", he: "מאיפה הסיסמה דולפת" },
       body: {
-        en: `<p>Environment variables are a fine <em>delivery</em> mechanism at runtime, but a terrible <em>storage</em> mechanism. The common leak paths:</p>
+        en: `<p>Environment variables are a reasonable way to <em>deliver</em> a secret to a running process, but a terrible place to <em>store</em> one.The common leaks:</p>
 <ul>
-<li><strong>Git history</strong>: <code>.env</code> committed once and "deleted" next commit is still in every clone, fork and CI cache forever.</li>
-<li><strong>Docker image layers</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> or a <code>COPY .env</code> lives in a layer; <code>docker history</code> or unpacking the tarball reveals it, even if a later layer removes the file.</li>
-<li><strong>CI logs</strong>: <code>set -x</code>, a debug print, or a tool that echoes its config. Masking only catches exact matches — base64 or URL-encoded copies slip through.</li>
-<li><strong>Process inspection</strong>: <code>/proc/&lt;pid&gt;/environ</code>, <code>kubectl describe pod</code> for literal env values, crash dumps and error trackers (Sentry) that capture the environment.</li>
+<li><strong>Git history</strong>: a <code>.env</code> file that was committed once and "deleted" in the next commit is still in every clone, fork and CI cache, forever.</li>
+<li><strong>Docker image layers</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> or a <code>COPY .env</code> stays in its layer. Anyone who runs <code>docker history</code> or unpacks the tarball can read it, even if a later layer removes the file.</li>
+<li><strong>CI logs</strong>: <code>set -x</code>, a debug print, or a tool that echoes its own config. Masking catches only exact matches, so a base64 or URL-encoded copy slips through.</li>
+<li><strong>Process inspection</strong>: <code>/proc/&lt;pid&gt;/environ</code>, <code>kubectl describe pod</code> when the env value is written literally, and crash dumps or error trackers (such as Sentry) that capture the whole environment.</li>
 </ul>
-<p>Public GitHub is scraped by bots within <strong>seconds to minutes</strong> of a push. If a credential touched a public place, assume it's in someone's database already.</p>
-<blockquote>💡 Real world: Kubernetes <code>Secret</code> objects are only base64-encoded, not encrypted. Turn on encryption at rest for etcd (KMS provider) and restrict <code>get/list secrets</code> in RBAC — <code>list</code> on secrets in a namespace means reading all of them.</blockquote>`,
-        he: `<p>משתני סביבה הם מנגנון <em>העברה</em> סביר בזמן ריצה, אבל מנגנון <em>אחסון</em> גרוע. נתיבי הדליפה הנפוצים:</p>
+<p>How fast does it matter? Bots scan public GitHub and find a new key within <strong>seconds to minutes</strong> of the push. If a credential has touched a public place, assume it's already in somebody's database.</p>
+<blockquote>💡 Real world: moving the password into a Kubernetes <code>Secret</code> isn't enough by itself. The object is only base64-encoded, not encrypted. Turn on encryption at rest for etcd (with a KMS provider) and restrict <code>get/list secrets</code> in RBAC. Permission to <code>list</code> secrets in a namespace is really permission to read all of them.</blockquote>
+<p>So we want one place that keeps the secret, checks who is asking, and writes down every access. Let's look at the best-known one.</p>`,
+        he: `<p>משתני סביבה הם דרך סבירה <em>להעביר</em> secret לתהליך שרץ, אבל מקום גרוע <em>לאחסן</em> אותו.הדליפות הנפוצות:</p>
 <ul>
-<li><strong>היסטוריית Git</strong>: קובץ <code>.env</code> שעשו לו commit פעם אחת ו"מחקו" ב-commit הבא עדיין נמצא בכל clone, fork ו-cache של CI לנצח.</li>
-<li><strong>Layers של Docker image</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> או <code>COPY .env</code> נשארים ב-layer; <code>docker history</code> או פתיחת ה-tarball חושפים אותם, גם אם layer מאוחר יותר מוחק את הקובץ.</li>
-<li><strong>לוגים של CI</strong>: <code>set -x</code>, הדפסת debug, או כלי שמדפיס את ה-config שלו. Masking תופס רק התאמה מדויקת — עותק ב-base64 או ב-URL encoding עובר.</li>
-<li><strong>בדיקת תהליכים</strong>: <code>/proc/&lt;pid&gt;/environ</code>, <code>kubectl describe pod</code> לערכי env מפורשים, crash dumps ו-error trackers (Sentry) שתופסים את הסביבה.</li>
+<li><strong>היסטוריית Git</strong>: קובץ <code>.env</code> שנכנס פעם אחת ב-commit ו"נמחק" ב-commit הבא עדיין נמצא בכל clone, בכל fork ובכל cache של CI, לנצח.</li>
+<li><strong>Layers של Docker image</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> או <code>COPY .env</code> נשארים ב-layer שלהם. כל מי שמריץ <code>docker history</code> או פותח את ה-tarball יכול לקרוא אותם, גם אם layer מאוחר יותר מוחק את הקובץ.</li>
+<li><strong>לוגים של CI</strong>: <code>set -x</code>, הדפסת debug, או כלי שמדפיס את ה-config של עצמו. Masking תופס רק התאמה מדויקת, ולכן עותק ב-base64 או ב-URL encoding עובר.</li>
+<li><strong>הצצה לתהליך</strong>: <code>/proc/&lt;pid&gt;/environ</code>, <code>kubectl describe pod</code> כשערך ה-env כתוב במפורש, ו-crash dumps או error trackers (כמו Sentry) ששומרים את כל הסביבה.</li>
 </ul>
-<p>GitHub הציבורי נסרק ע"י בוטים תוך <strong>שניות עד דקות</strong> מה-push. אם credential נגע במקום ציבורי, תניח שהוא כבר בדאטהבייס של מישהו.</p>
-<blockquote>💡 Real world: אובייקטים של <code>Secret</code> ב-Kubernetes הם רק base64, לא מוצפנים. תפעיל encryption at rest ל-etcd (KMS provider) ותגביל <code>get/list secrets</code> ב-RBAC — <code>list</code> על secrets ב-namespace זה בעצם לקרוא את כולם.</blockquote>`
+<p>כמה מהר זה קורה? בוטים סורקים את GitHub הציבורי ומוצאים מפתח חדש תוך <strong>שניות עד דקות</strong> מה-push. אם credential נגע במקום ציבורי, תניח שהוא כבר בדאטהבייס של מישהו.</p>
+<blockquote>💡 מהשטח: להעביר את הסיסמה ל-<code>Secret</code> של Kubernetes זה לא מספיק בפני עצמו. האובייקט רק מקודד ב-base64, לא מוצפן. הפעל encryption at rest ל-etcd (עם KMS provider) והגבל <code>get/list secrets</code> ב-RBAC. הרשאת <code>list</code> על secrets ב-namespace היא בעצם הרשאה לקרוא את כולם.</blockquote>
+<p>אז אנחנו רוצים מקום אחד ששומר את ה-secret, בודק מי מבקש ורושם כל גישה. נסתכל על המוכר ביותר.</p>`
       }
     },
     {
-      h: { en: "HashiCorp Vault: KV v2, dynamic secrets, leases, auth", he: "HashiCorp Vault: KV v2, dynamic secrets, leases ו-auth" },
+      h: { en: "Vault: a password that lives for one hour", he: "Vault: סיסמה שחיה שעה אחת" },
       body: {
-        en: `<p><strong>KV v2</strong> is the versioned static-secret engine. Note the hidden <code>data/</code> segment in policy paths:</p>
+        en: `<p>HashiCorp Vault can simply store the password you already have. That's the <strong>KV v2</strong> engine, which keeps versions of every value.Compare the path in the commands with the path in the policy:</p>
 <pre>vault kv put secret/orders/stripe api_key=sk_live_...
 vault kv get -version=3 secret/orders/stripe
 vault kv rollback -version=2 secret/orders/stripe
@@ -56,7 +66,8 @@ vault kv rollback -version=2 secret/orders/stripe
 # policy: orders.hcl
 path "secret/data/orders/*" { capabilities = ["read"] }
 path "database/creds/orders-app" { capabilities = ["read"] }</pre>
-<p><strong>Dynamic secrets</strong> are the real superpower: Vault creates a unique DB user on demand and drops it when the lease expires.</p>
+<p>The policy says <code>secret/data/orders/*</code>, with a <code>data/</code> segment that you never type in the CLI. Forgetting it is a classic reason for "permission denied" on a policy that looks right.</p>
+<p>But a stored password is still shared by everybody. The real power of Vault is <strong>dynamic secrets</strong>: it creates a unique DB user when somebody asks, and drops the user when its time is up. We tell Vault how to connect to Postgres and which SQL creates a user, and then ask for credentials:</p>
 <pre>vault secrets enable database
 vault write database/config/orders \\
   plugin_name=postgresql-database-plugin \\
@@ -73,16 +84,18 @@ lease_duration     1h
 lease_renewable    true
 password           A1a-8nWq...
 username           v-kubernet-orders-a-x7Tq2</pre>
-<p>Every dynamic secret has a <strong>lease</strong>: the app (or Vault Agent) renews it up to <code>max_ttl</code>, then must fetch a new one. Incident? <code>vault lease revoke -prefix database/creds/orders-app</code> kills every credential issued for that role in one command.</p>
-<p><strong>Auth methods</strong> turn an existing identity into a Vault token: <code>kubernetes</code> (ServiceAccount JWT), <code>aws</code> (IAM signed request), <code>jwt/oidc</code> (CI runners, SSO for humans), <code>approle</code> (legacy machines). Kubernetes auth:</p>
+<p>The username in the output was invented for this request, and it's valid for one hour. Every dynamic secret comes with such a <strong>lease</strong>. The app (or Vault Agent) renews it, but only up to <code>max_ttl</code>, and then it must fetch a new one. During an incident, <code>vault lease revoke -prefix database/creds/orders-app</code> kills every credential issued for that role in one command.</p>
+<p>But how does Vault know who is asking? If the app needs a password to get a password, we've gained nothing. <strong>Auth methods</strong> solve this by turning an identity the workload already has into a Vault token: <code>kubernetes</code> (a ServiceAccount JWT), <code>aws</code> (a signed IAM request), <code>jwt/oidc</code> (CI runners, and SSO for humans) and <code>approle</code> (legacy machines).Kubernetes auth looks like this:</p>
 <pre>vault auth enable kubernetes
 vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443
 vault write auth/kubernetes/role/orders \\
   bound_service_account_names=orders \\
   bound_service_account_namespaces=prod \\
   token_policies=orders token_ttl=1h</pre>
-<p><strong>Seal/unseal</strong>: Vault starts sealed — its storage is encrypted with a root key it doesn't hold in plain text. <code>vault operator init</code> by default splits the unseal key into <strong>5 Shamir shares, threshold 3</strong>; every restart needs 3 humans. In production use <strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS, or an HSM) so pods can restart at 3 AM without a quorum of people — you then get recovery keys instead of unseal keys.</p>`,
-        he: `<p><strong>KV v2</strong> הוא ה-engine לסודות סטטיים עם גרסאות. שים לב לסגמנט ה-<code>data/</code> הנסתר בנתיבי ה-policy:</p>
+<p>Now only Pods that run as the ServiceAccount <code>orders</code> in the namespace <code>prod</code> can log in, and they get exactly the <code>orders</code> policy.</p>
+<p>One operational detail: Vault starts <strong>sealed</strong>. Its storage is encrypted with a root key that it doesn't keep in plain text. By default <code>vault operator init</code> splits the unseal key into <strong>5 Shamir shares with a threshold of 3</strong>, so every restart needs 3 humans. In production, use <strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS or an HSM), so that Pods can restart at 3 AM without gathering people.You then get recovery keys instead of unseal keys.</p>
+<p>Vault is powerful, and it's also one more system to run. If you live in one cloud, there's a simpler option.</p>`,
+        he: `<p>HashiCorp Vault יכול פשוט לשמור את הסיסמה שכבר יש לך. זה ה-engine שנקרא <strong>KV v2</strong>, והוא שומר גרסאות של כל ערך.השווה בין הנתיב שבפקודות לנתיב שב-policy:</p>
 <pre>vault kv put secret/orders/stripe api_key=sk_live_...
 vault kv get -version=3 secret/orders/stripe
 vault kv rollback -version=2 secret/orders/stripe
@@ -90,7 +103,8 @@ vault kv rollback -version=2 secret/orders/stripe
 # policy: orders.hcl
 path "secret/data/orders/*" { capabilities = ["read"] }
 path "database/creds/orders-app" { capabilities = ["read"] }</pre>
-<p><strong>Dynamic secrets</strong> הם כוח העל האמיתי: Vault יוצר DB user ייחודי לפי דרישה ומוחק אותו כשה-lease פג.</p>
+<p>ב-policy כתוב <code>secret/data/orders/*</code>, עם סגמנט <code>data/</code> שלא מקלידים אף פעם ב-CLI. לשכוח אותו זאת סיבה קלאסית ל-"permission denied" על policy שנראה תקין.</p>
+<p>אבל סיסמה ששמורה ב-store היא עדיין משותפת לכולם. הכוח האמיתי של Vault הוא <strong>dynamic secrets</strong>: הוא יוצר DB user ייחודי כשמישהו מבקש, ומוחק אותו כשהזמן שלו נגמר. אומרים ל-Vault איך להתחבר ל-Postgres ואיזה SQL יוצר user, ואז מבקשים credentials:</p>
 <pre>vault secrets enable database
 vault write database/config/orders \\
   plugin_name=postgresql-database-plugin \\
@@ -107,50 +121,60 @@ lease_duration     1h
 lease_renewable    true
 password           A1a-8nWq...
 username           v-kubernet-orders-a-x7Tq2</pre>
-<p>לכל dynamic secret יש <strong>lease</strong>: האפליקציה (או Vault Agent) מחדשת אותו עד <code>max_ttl</code>, ואז חייבת להביא חדש. יש incident? <code>vault lease revoke -prefix database/creds/orders-app</code> הורג כל credential שהונפק ל-role הזה בפקודה אחת.</p>
-<p><strong>Auth methods</strong> הופכים identity קיים ל-Vault token: <code>kubernetes</code> (JWT של ServiceAccount), <code>aws</code> (בקשה חתומה של IAM), <code>jwt/oidc</code> (CI runners, SSO לבני אדם), <code>approle</code> (מכונות legacy). Kubernetes auth:</p>
+<p>שם המשתמש שבפלט הומצא בשביל הבקשה הזאת, והוא תקף לשעה. כל dynamic secret מגיע עם <strong>lease</strong> כזה. האפליקציה (או Vault Agent) מחדשת אותו, אבל רק עד <code>max_ttl</code>, ואחר כך היא חייבת להביא חדש. בזמן incident, הפקודה <code>vault lease revoke -prefix database/creds/orders-app</code> מבטלת בבת אחת כל credential שהונפק ל-role הזה.</p>
+<p>אבל איך Vault יודע מי מבקש? אם האפליקציה צריכה סיסמה כדי לקבל סיסמה, לא הרווחנו כלום. את זה פותרות ה-<strong>auth methods</strong>, שהופכות identity שכבר יש ל-workload ל-token של Vault: <code>kubernetes</code> (JWT של ServiceAccount), <code>aws</code> (בקשה חתומה של IAM), <code>jwt/oidc</code> (CI runners, ו-SSO לבני אדם) ו-<code>approle</code> (מכונות legacy). כך נראית השיטה של Kubernetes:</p>
 <pre>vault auth enable kubernetes
 vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443
 vault write auth/kubernetes/role/orders \\
   bound_service_account_names=orders \\
   bound_service_account_namespaces=prod \\
   token_policies=orders token_ttl=1h</pre>
-<p><strong>Seal/unseal</strong>: Vault עולה במצב sealed — ה-storage שלו מוצפן עם root key שהוא לא מחזיק בטקסט גלוי. <code>vault operator init</code> כברירת מחדל מפצל את ה-unseal key ל-<strong>5 חלקי Shamir, עם סף של 3</strong>; כל restart דורש 3 בני אדם. בפרודקשן משתמשים ב-<strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS או HSM) כדי ש-pods יוכלו לעלות מחדש ב-3 בלילה בלי quorum של אנשים — ואז מקבלים recovery keys במקום unseal keys.</p>`
+<p>עכשיו רק Pods שרצים עם ה-ServiceAccount בשם <code>orders</code> ב-namespace <code>prod</code> יכולים להתחבר, והם מקבלים בדיוק את ה-policy <code>orders</code>.</p>
+<p>פרט תפעולי אחד: Vault עולה במצב <strong>sealed</strong>. ה-storage שלו מוצפן עם root key שהוא לא מחזיק בטקסט גלוי. כברירת מחדל, <code>vault operator init</code> מפצל את ה-unseal key ל-<strong>5 חלקי Shamir עם סף של 3</strong>, ולכן כל restart דורש 3 בני אדם. בפרודקשן השתמש ב-<strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS או HSM), כדי ש-Pods יוכלו לעלות מחדש ב-3 בלילה בלי לאסוף אנשים.אז מקבלים recovery keys במקום unseal keys.</p>
+<p>Vault חזק מאוד, והוא גם עוד מערכת שצריך לתפעל. אם אתה חי בענן אחד, יש אפשרות פשוטה יותר.</p>`
       }
     },
     {
-      h: { en: "Cloud-native stores: AWS, Azure, GCP", he: "Stores מנוהלים: AWS, Azure, GCP" },
+      h: { en: "The store your cloud already has", he: "ה-store שכבר יש בענן שלך" },
       body: {
-        en: `<table>
+        en: `<p>Every cloud has a managed store. You don't run it or unseal it, and access goes through the IAM you already have.They differ mainly in the rotation row:</p>
+<table>
 <tr><th></th><th>AWS Secrets Manager</th><th>AWS SSM Parameter Store</th><th>Azure Key Vault</th><th>GCP Secret Manager</th></tr>
 <tr><td>Price</td><td>$0.40/secret/month + $0.05 per 10K calls</td><td>Standard: free (10K params, 4 KB). Advanced: $0.05/param/month, 8 KB</td><td>Per 10K operations; Premium tier for HSM-backed keys</td><td>~$0.06 per active version/month + $0.03 per 10K accesses</td></tr>
 <tr><td>Rotation</td><td>Built-in, Lambda-based, managed for RDS/Aurora/Redshift</td><td>None built-in</td><td>Rotation policies for keys; secrets via Event Grid "near expiry" events</td><td>Rotation <em>schedule</em> sends Pub/Sub notifications; you write the rotator</td></tr>
 <tr><td>Notable</td><td>Cross-account resource policies, multi-region replicas, staging labels</td><td>Hierarchical paths, SecureString via KMS, great for non-secret config</td><td>Secrets + keys + certificates; soft-delete (7-90 days) and purge protection</td><td>Versions, IAM per secret, automatic or user-managed replication</td></tr>
 </table>
-<p>Rule of thumb on AWS: <strong>Secrets Manager</strong> for anything that needs rotation or cross-account sharing (DB passwords, third-party API keys); <strong>Parameter Store</strong> for config and low-value secrets where $0.40 × 3,000 parameters adds up.</p>
+<p>On AWS you have to choose between two. Take <strong>Secrets Manager</strong> for anything that needs rotation or sharing between accounts, such as DB passwords and third-party API keys. Take <strong>Parameter Store</strong> for config and low-value secrets, because $0.40 × 3,000 parameters adds up.</p>
+<p>Reading the same password looks almost identical in AWS, Azure and GCP:</p>
 <pre>aws secretsmanager get-secret-value --secret-id prod/orders/db \\
   --query SecretString --output text
 az keyvault secret show --vault-name kv-prod-weu --name orders-db --query value -o tsv
 gcloud secrets versions access latest --secret=orders-db</pre>
-<blockquote>⚠️ Production tip: Azure Key Vault purge protection cannot be turned off once enabled — good. Without it, a compromised admin can delete <em>and purge</em> your vault, and every app depending on it dies.</blockquote>`,
-        he: `<table>
+<p>None of these commands contains a password. The caller is identified by its cloud identity, and each read can be found later in the audit log.</p>
+<blockquote>⚠️ Production tip: once you enable purge protection in Azure Key Vault, you can't turn it off, and that's good. Without it, a compromised admin can delete <em>and purge</em> your vault, and every app that depends on it goes down with it.</blockquote>
+<p>Our orders service, though, runs as a Pod, and it expects a Kubernetes Secret or a file.</p>`,
+        he: `<p>לכל ענן יש store מנוהל. אתה לא מתפעל אותו ולא עושה לו unseal, והגישה עוברת דרך ה-IAM שכבר יש לך.ההבדל העיקרי ביניהם הוא בשורה של ה-rotation:</p>
+<table>
 <tr><th></th><th>AWS Secrets Manager</th><th>AWS SSM Parameter Store</th><th>Azure Key Vault</th><th>GCP Secret Manager</th></tr>
 <tr><td>מחיר</td><td>$0.40 ל-secret לחודש + $0.05 ל-10K קריאות</td><td>Standard: חינם (10K פרמטרים, 4 KB). Advanced: $0.05 לפרמטר לחודש, 8 KB</td><td>לפי 10K פעולות; Premium למפתחות מגובי HSM</td><td>בערך $0.06 לגרסה פעילה לחודש + $0.03 ל-10K גישות</td></tr>
 <tr><td>Rotation</td><td>מובנה, מבוסס Lambda, מנוהל ל-RDS/Aurora/Redshift</td><td>אין מובנה</td><td>Rotation policies למפתחות; ל-secrets דרך אירועי Event Grid של "near expiry"</td><td><em>Schedule</em> של rotation שולח הודעות Pub/Sub; את ה-rotator אתה כותב</td></tr>
 <tr><td>בולט</td><td>Resource policies בין accounts, replicas במספר regions, staging labels</td><td>נתיבים היררכיים, SecureString דרך KMS, מעולה ל-config שאינו סודי</td><td>Secrets + keys + certificates; soft-delete (7-90 יום) ו-purge protection</td><td>גרסאות, IAM לכל secret, replication אוטומטי או ידני</td></tr>
 </table>
-<p>כלל אצבע ב-AWS: <strong>Secrets Manager</strong> לכל מה שצריך rotation או שיתוף בין accounts (סיסמאות DB, API keys של צד שלישי); <strong>Parameter Store</strong> ל-config ולסודות פחות קריטיים, כי $0.40 כפול 3,000 פרמטרים מצטבר.</p>
+<p>ב-AWS צריך לבחור בין שניים. קח את <strong>Secrets Manager</strong> לכל מה שצריך rotation או שיתוף בין accounts, כמו סיסמאות DB ו-API keys של צד שלישי. קח את <strong>Parameter Store</strong> ל-config ולסודות פחות קריטיים, כי $0.40 כפול 3,000 פרמטרים מצטבר.</p>
+<p>הקריאה של אותה סיסמה נראית כמעט זהה ב-AWS, ב-Azure וב-GCP:</p>
 <pre>aws secretsmanager get-secret-value --secret-id prod/orders/db \\
   --query SecretString --output text
 az keyvault secret show --vault-name kv-prod-weu --name orders-db --query value -o tsv
 gcloud secrets versions access latest --secret=orders-db</pre>
-<blockquote>⚠️ Production tip: אי אפשר לכבות purge protection ב-Azure Key Vault אחרי שהפעלת אותו — וזה טוב. בלעדיו, admin שנפרץ יכול למחוק <em>וגם לעשות purge</em> ל-vault שלך, וכל אפליקציה שתלויה בו מתה.</blockquote>`
+<p>באף אחת מהפקודות אין סיסמה. מי שקורא מזוהה לפי ה-identity שלו בענן, ואפשר למצוא כל קריאה אחר כך ב-audit log.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אחרי שהפעלת purge protection ב-Azure Key Vault אי אפשר לכבות אותו, וזה טוב. בלעדיו, admin שנפרץ יכול למחוק את ה-vault שלך <em>וגם לעשות לו purge</em>, וכל אפליקציה שתלויה בו נופלת איתו.</blockquote>
+<p>אבל שירות ה-orders שלנו רץ כ-Pod, והוא מצפה ל-Secret של Kubernetes או לקובץ.</p>`
       }
     },
     {
-      h: { en: "Getting secrets into Kubernetes: ESO vs CSI driver", he: "איך secrets מגיעים ל-Kubernetes: ESO מול CSI driver" },
+      h: { en: "Getting the secret into a Pod", he: "להביא את ה-secret לתוך Pod" },
       body: {
-        en: `<p><strong>External Secrets Operator (ESO)</strong> reads from the external store and writes a normal Kubernetes <code>Secret</code>, refreshing it on an interval. Apps consume it as env or a volume — zero code changes.</p>
+        en: `<p>There are two common ways. The first is the <strong>External Secrets Operator (ESO)</strong>. It reads from the external store and writes a normal Kubernetes <code>Secret</code>, and it refreshes that Secret on an interval.The app needs no code change. One object says where the store is, and the other which secret to copy:</p>
 <pre>apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
@@ -177,7 +201,8 @@ spec:
   data:
     - secretKey: password
       remoteRef: { key: prod/orders/db, property: password }</pre>
-<p><strong>Secrets Store CSI driver</strong> mounts secrets as files directly from the store into the pod at start (provider plugins for AWS, Azure, GCP, Vault). No etcd copy by default; optional sync to a k8s Secret if you need env vars.</p>
+<p>ESO now keeps a Secret called <code>orders-db</code> up to date every hour. The YAML holds no secret value, so it can safely live in git.</p>
+<p>The second way is the <strong>Secrets Store CSI driver</strong>. It mounts the secrets as files directly from the store when the Pod starts, using provider plugins for AWS, Azure, GCP and Vault:</p>
 <pre>apiVersion: secrets-store.csi.x-k8s.io/v1
 kind: SecretProviderClass
 metadata:
@@ -188,9 +213,11 @@ spec:
     objects: |
       - objectName: "prod/orders/db"
         objectType: "secretsmanager"</pre>
-<p>Trade-off: ESO is simpler and GitOps-friendly but the value lands in etcd; CSI keeps it out of etcd but the pod fails to start if the store is unreachable, and rotation needs the app to re-read the file. A third option: <strong>Vault Agent injector</strong> sidecar that renders templates and renews leases.</p>
-<blockquote>⚠️ Production tip: env vars are read once at process start. If you rotate a secret consumed as an env var, nothing changes until the pod restarts. Use a mounted file and reload on change, or pair ESO with Reloader (stakater) to roll the Deployment.</blockquote>`,
-        he: `<p><strong>External Secrets Operator (ESO)</strong> קורא מה-store החיצוני וכותב <code>Secret</code> רגיל של Kubernetes, ומרענן אותו כל פרק זמן. האפליקציות צורכות אותו כ-env או כ-volume — בלי שום שינוי קוד.</p>
+<p>By default nothing is copied to etcd. You can ask the driver to sync the value into a Kubernetes Secret as well, if the app must have env vars.</p>
+<p>So which one? ESO is simpler and works well with GitOps, but the value ends up in etcd. CSI keeps it out of etcd, but the Pod doesn't start if the store is unreachable, and after a rotation the app has to read the file again. There is also a third option, the <strong>Vault Agent injector</strong>: a sidecar that renders templates and renews leases.</p>
+<blockquote>⚠️ Production tip: a process reads its env vars once, when it starts. If you rotate a secret that is consumed as an env var, nothing changes until the Pod restarts. Use a mounted file and reload it when it changes, or pair ESO with Reloader (by stakater), which rolls the Deployment for you.</blockquote>
+<p>So how do we change the password without breaking the service?</p>`,
+        he: `<p>יש שתי דרכים נפוצות. הראשונה היא <strong>External Secrets Operator (ESO)</strong>. הוא קורא מה-store החיצוני, כותב <code>Secret</code> רגיל של Kubernetes ומרענן אותו כל פרק זמן קבוע.האפליקציה משתמשת בו כ-env var או כ-volume, בלי שינוי בקוד. אובייקט אחד אומר איפה ה-store, והשני איזה secret להעתיק:</p>
 <pre>apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
@@ -217,7 +244,8 @@ spec:
   data:
     - secretKey: password
       remoteRef: { key: prod/orders/db, property: password }</pre>
-<p><strong>Secrets Store CSI driver</strong> מעלה secrets כקבצים ישירות מה-store לתוך ה-pod בזמן העלייה (provider plugins ל-AWS, Azure, GCP, Vault). כברירת מחדל אין עותק ב-etcd; אפשר לסנכרן ל-Secret של k8s אם צריך env vars.</p>
+<p>מכאן והלאה ESO מעדכן כל שעה Secret בשם <code>orders-db</code>. ב-YAML אין שום ערך סודי, ולכן אפשר לשמור אותו ב-git בלי חשש.</p>
+<p>הדרך השנייה היא <strong>Secrets Store CSI driver</strong>. הוא מעלה את ה-secrets כקבצים ישירות מה-store כשה-Pod עולה, בעזרת provider plugins ל-AWS, Azure, GCP ו-Vault:</p>
 <pre>apiVersion: secrets-store.csi.x-k8s.io/v1
 kind: SecretProviderClass
 metadata:
@@ -228,22 +256,24 @@ spec:
     objects: |
       - objectName: "prod/orders/db"
         objectType: "secretsmanager"</pre>
-<p>ה-trade-off: ESO פשוט יותר וידידותי ל-GitOps אבל הערך נוחת ב-etcd; CSI משאיר אותו מחוץ ל-etcd אבל ה-pod לא עולה אם ה-store לא זמין, ו-rotation דורש שהאפליקציה תקרא את הקובץ מחדש. אופציה שלישית: sidecar של <strong>Vault Agent injector</strong> שמרנדר templates ומחדש leases.</p>
-<blockquote>⚠️ Production tip: env vars נקראים פעם אחת בעליית התהליך. אם עשית rotation ל-secret שנצרך כ-env var, שום דבר לא משתנה עד שה-pod עולה מחדש. תשתמש בקובץ mounted ותעשה reload בשינוי, או תחבר ל-ESO את Reloader (stakater) שיעשה rollout ל-Deployment.</blockquote>`
+<p>כברירת מחדל שום דבר לא מועתק ל-etcd. אם האפליקציה חייבת env vars, אפשר לבקש מה-driver לסנכרן את הערך גם ל-Secret של Kubernetes.</p>
+<p>אז במה לבחור? ESO פשוט יותר ומשתלב היטב ב-GitOps, אבל הערך נוחת ב-etcd. CSI משאיר אותו מחוץ ל-etcd, אבל ה-Pod לא עולה כשה-store לא זמין, ואחרי rotation האפליקציה צריכה לקרוא את הקובץ מחדש. יש גם אפשרות שלישית, <strong>Vault Agent injector</strong>: sidecar שמרנדר templates ומחדש leases.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תהליך קורא את ה-env vars שלו פעם אחת, כשהוא עולה. אם עשית rotation ל-secret שנצרך כ-env var, שום דבר לא משתנה עד שה-Pod עולה מחדש. השתמש בקובץ mounted וטען אותו מחדש כשהוא משתנה, או חבר ל-ESO את Reloader (של stakater), שעושה rollout ל-Deployment בשבילך.</blockquote>
+<p>אז איך מחליפים את הסיסמה בלי לשבור את השירות?</p>`
       }
     },
     {
-      h: { en: "Rotation without downtime, scanning, and what to do after a leak", he: "Rotation בלי downtime, סריקה, ומה עושים אחרי דליפה" },
+      h: { en: "Changing it safely, and what to do when it leaks anyway", he: "להחליף אותה בבטחה, ומה עושים כשהיא דולפת בכל זאת" },
       body: {
-        en: `<p><strong>The dual-credential pattern</strong>: never have a moment where only one credential exists and it's the wrong one.</p>
+        en: `<p>The trick is called the <strong>dual-credential pattern</strong>. There must never be a moment when only one credential exists and somebody holds the wrong one. So the old and the new overlap for a while:</p>
 <ol>
-<li>Create credential B while A is still valid (DB: second user, or <code>ALTER ROLE ... PASSWORD</code> on an alternate user; API: second key).</li>
-<li>Publish B to the store. Consumers pick it up over the next refresh interval.</li>
-<li>Verify B is in use (DB connections by user, API key last-used timestamp).</li>
-<li>Revoke A. Next rotation, swap roles.</li>
+<li>Create credential B while A is still valid. In a DB that's a second user, or <code>ALTER ROLE ... PASSWORD</code> on an alternate user; for an API it's a second key.</li>
+<li>Publish B to the store. Consumers pick it up during the next refresh interval.</li>
+<li>Verify that B is really in use: look at DB connections by user, or at the last-used time of the API key.</li>
+<li>Revoke A. In the next rotation they swap roles.</li>
 </ol>
-<p>AWS Secrets Manager models this with staging labels <code>AWSPENDING</code> → <code>AWSCURRENT</code> → <code>AWSPREVIOUS</code> and an "alternating users" rotation strategy for databases.</p>
-<p><strong>Secret scanning</strong> at three layers:</p>
+<p>AWS Secrets Manager has this pattern built in. The staging labels move <code>AWSPENDING</code> → <code>AWSCURRENT</code> → <code>AWSPREVIOUS</code>, and for databases there is an "alternating users" rotation strategy.</p>
+<p>It's even better to catch a leak before it happens. Run <strong>secret scanning</strong> in pre-commit and CI, and let GitHub block the push.The last lines are what a developer sees when the push is blocked:</p>
 <pre># pre-commit / CI: scan the working tree and full history
 gitleaks git -v --redact .
 gitleaks dir ./build-output
@@ -252,24 +282,25 @@ gitleaks dir ./build-output
 remote: error: GH013: Repository rule violations found
 remote: - Push cannot contain secrets
 remote:   —— Amazon AWS Access Key ID ——</pre>
-<p>Plus provider-side: GitHub's partner program notifies AWS, Slack, Stripe, etc. — AWS attaches an <code>AWSCompromisedKeyQuarantine</code> policy to a leaked key and opens a support case.</p>
-<p><strong>After a leak, in this order:</strong></p>
+<p>There is a third layer on the provider's side. Through GitHub's partner program, companies such as AWS, Slack and Stripe are told about leaked keys. AWS then attaches a policy called <code>AWSCompromisedKeyQuarantine</code> to the key and opens a support case.</p>
+<p>And if a key leaks anyway? <strong>Work in this order:</strong></p>
 <ol>
-<li><strong>Revoke/rotate</strong> the credential first (deactivate AWS key, regenerate token). Minutes matter.</li>
-<li><strong>Investigate</strong> what it was used for: CloudTrail by <code>AccessKeyId</code>, DB audit logs, provider dashboards. Look for persistence (new users, keys, roles, Lambdas).</li>
-<li><strong>Fix the source</strong>: move to workload identity / the store, fix the pipeline that leaked it.</li>
-<li><strong>Clean history</strong> (<code>git filter-repo</code>, rebuild images) — hygiene only; it never un-leaks anything.</li>
+<li><strong>Revoke or rotate</strong> the credential first (deactivate the AWS key, regenerate the token). Minutes matter.</li>
+<li><strong>Investigate</strong> what it was used for: CloudTrail by <code>AccessKeyId</code>, DB audit logs, the provider's dashboards. Look for persistence, meaning new users, keys, roles or Lambdas.</li>
+<li><strong>Fix the source</strong>: move to workload identity or to the store, and repair the pipeline that leaked it.</li>
+<li><strong>Clean the history</strong> (<code>git filter-repo</code>, rebuild the images). This is only hygiene; it never un-leaks anything.</li>
 </ol>
-<blockquote>💡 Real world: in 2022 a contractor's leaked token gave attackers access to Uber's internal systems after they found hard-coded admin credentials in a PowerShell script on a network share. One store + scanning would have broken that chain at two points.</blockquote>`,
-        he: `<p><strong>תבנית ה-dual-credential</strong>: אף פעם לא להגיע לרגע שבו קיים רק credential אחד והוא הלא נכון.</p>
+<blockquote>💡 Real world: in 2022 attackers got into Uber's internal systems through a contractor's account, and then found hard-coded admin credentials in a PowerShell script on a network share. One store plus scanning would have broken that chain at two points.</blockquote>
+<p>Now go back to the password that nobody dared to change. It moves into one store, the Pod gets it through its own identity, and changing it means adding B before removing A. Better still, a dynamic credential replaces it, and there is nothing left to remember. To see the same idea without any secrets at all, continue to <a href="#/lesson/staff-zero-trust-secrets">workload identity and zero trust</a>, or read <a href="#/lesson/cloud-iam-security">Cloud IAM and security</a> for the permissions behind it.</p>`,
+        he: `<p>לטריק קוראים <strong>dual-credential</strong>. אסור שיהיה רגע שבו קיים רק credential אחד ומישהו מחזיק בלא נכון. לכן הישן והחדש חיים במקביל לזמן מה:</p>
 <ol>
-<li>יוצרים credential B כש-A עדיין תקף (DB: user שני, או <code>ALTER ROLE ... PASSWORD</code> על user חלופי; API: מפתח שני).</li>
-<li>מפרסמים את B ב-store. הצרכנים מרימים אותו במהלך ה-refresh interval הבא.</li>
-<li>מוודאים ש-B בשימוש (חיבורי DB לפי user, last-used של ה-API key).</li>
-<li>מבטלים את A. ב-rotation הבא מחליפים תפקידים.</li>
+<li>יוצרים credential B כש-A עדיין תקף. בדאטהבייס זה user שני, או <code>ALTER ROLE ... PASSWORD</code> על user חלופי; ב-API זה מפתח שני.</li>
+<li>מפרסמים את B ב-store. הצרכנים מקבלים אותו במהלך ה-refresh interval הבא.</li>
+<li>מוודאים ש-B באמת בשימוש: מסתכלים על החיבורים ל-DB לפי user, או על זמן השימוש האחרון ב-API key.</li>
+<li>מבטלים את A. ב-rotation הבא הם מחליפים תפקידים.</li>
 </ol>
-<p>AWS Secrets Manager ממדל את זה עם staging labels <code>AWSPENDING</code> → <code>AWSCURRENT</code> → <code>AWSPREVIOUS</code> ועם אסטרטגיית rotation של "alternating users" לדאטהבייסים.</p>
-<p><strong>Secret scanning</strong> בשלוש שכבות:</p>
+<p>ב-AWS Secrets Manager התבנית הזאת מובנית. ה-staging labels עוברים <code>AWSPENDING</code> ← <code>AWSCURRENT</code> ← <code>AWSPREVIOUS</code>, ולדאטהבייסים יש אסטרטגיית rotation בשם "alternating users".</p>
+<p>עדיף עוד יותר לתפוס דליפה לפני שהיא קורית. הרץ <strong>secret scanning</strong> ב-pre-commit וב-CI, ותן ל-GitHub לחסום את ה-push.השורות האחרונות הן מה שמפתח רואה כשה-push נחסם:</p>
 <pre># pre-commit / CI: scan the working tree and full history
 gitleaks git -v --redact .
 gitleaks dir ./build-output
@@ -278,15 +309,16 @@ gitleaks dir ./build-output
 remote: error: GH013: Repository rule violations found
 remote: - Push cannot contain secrets
 remote:   —— Amazon AWS Access Key ID ——</pre>
-<p>ובנוסף בצד הספק: תוכנית השותפים של GitHub מודיעה ל-AWS, Slack, Stripe וכו' — AWS מצמיד policy בשם <code>AWSCompromisedKeyQuarantine</code> למפתח שדלף ופותח support case.</p>
-<p><strong>אחרי דליפה, בסדר הזה:</strong></p>
+<p>שכבה שלישית נמצאת בצד הספק. דרך תוכנית השותפים של GitHub, חברות כמו AWS, Slack ו-Stripe מקבלות הודעה על מפתחות שדלפו. AWS מצמיד אז למפתח policy בשם <code>AWSCompromisedKeyQuarantine</code> ופותח support case.</p>
+<p>ואם מפתח דלף בכל זאת? <strong>עובדים בסדר הזה:</strong></p>
 <ol>
-<li><strong>Revoke/rotate</strong> ל-credential קודם כל (deactivate ל-AWS key, יצירת token מחדש). דקות קובעות.</li>
-<li><strong>חקירה</strong> — במה השתמשו בו: CloudTrail לפי <code>AccessKeyId</code>, audit logs של ה-DB, דשבורדים של הספק. מחפשים persistence (users, keys, roles, Lambdas חדשים).</li>
-<li><strong>תיקון המקור</strong>: מעבר ל-workload identity / ל-store, תיקון ה-pipeline שהדליף.</li>
-<li><strong>ניקוי היסטוריה</strong> (<code>git filter-repo</code>, בנייה מחדש של images) — היגיינה בלבד; זה אף פעם לא מבטל דליפה.</li>
+<li>קודם כל <strong>Revoke או rotate</strong> ל-credential (deactivate ל-AWS key, יצירת token חדש). כל דקה חשובה.</li>
+<li><strong>חוקרים</strong> במה השתמשו בו: CloudTrail לפי <code>AccessKeyId</code>, audit logs של ה-DB, הדשבורדים של הספק. מחפשים persistence, כלומר users, keys, roles או Lambdas חדשים.</li>
+<li><strong>מתקנים את המקור</strong>: עוברים ל-workload identity או ל-store, ומתקנים את ה-pipeline שהדליף.</li>
+<li><strong>מנקים את ההיסטוריה</strong> (<code>git filter-repo</code>, בנייה מחדש של images). זאת היגיינה בלבד; היא אף פעם לא מבטלת דליפה.</li>
 </ol>
-<blockquote>💡 Real world: ב-2022 תוקפים נכנסו למערכות הפנימיות של Uber דרך חשבון של קבלן, ואז מצאו credentials של admin שהיו hard-coded בסקריפט PowerShell על network share. store אחד + סריקה היו שוברים את השרשרת הזו בשתי נקודות.</blockquote>`
+<blockquote>💡 מהשטח: ב-2022 תוקפים נכנסו למערכות הפנימיות של Uber דרך חשבון של קבלן, ואז מצאו credentials של admin כתובים בתוך סקריפט PowerShell על network share. store אחד וסריקה היו שוברים את השרשרת הזאת בשתי נקודות.</blockquote>
+<p>עכשיו חזור לסיסמה שאף אחד לא העז להחליף. היא עוברת ל-store אחד, ה-Pod מקבל אותה לפי ה-identity שלו, ולהחליף אותה פירושו להוסיף את B לפני שמסירים את A. עדיף עוד יותר שיחליף אותה credential דינמי, ואז לא נשאר מה לזכור. כדי לראות את אותו רעיון בלי secrets בכלל, המשך אל <a href="#/lesson/staff-zero-trust-secrets">workload identity ו-zero trust</a>, או קרא על ההרשאות שמאחוריו בשיעור <a href="#/lesson/cloud-iam-security">אבטחה ו-IAM בענן</a>.</p>`
       }
     }
   ],
@@ -373,11 +405,19 @@ window.INFRA.lessons.push({
   order: 21,
   icon: "🏙️",
   level: 3,
-  minutes: 15,
+  minutes: 18,
   title: { en: "Multi-Account Landing Zones", he: "Landing Zones עם הרבה accounts" },
   tldr: {
     en: "An account (subscription, project) is the strongest isolation boundary the cloud gives you. A landing zone is the pre-built city plan: an org hierarchy with guardrail policies, account vending, central logging and security accounts, a shared network hub, SSO and break-glass — so every new team starts safe by default.",
     he: "Account (subscription, project) הוא גבול הבידוד הכי חזק שהענן נותן. Landing zone הוא תוכנית העיר המוכנה מראש: היררכיית org עם guardrail policies, account vending, accounts מרכזיים ל-logging ואבטחה, network hub משותף, SSO ו-break-glass — כך שכל צוות חדש מתחיל בטוח כברירת מחדל."
+  },
+  intro: {
+    en: `<p>A developer runs a load test in "dev". Ten minutes later production stops scaling, and nobody understands the connection. There is one: both environments live in the same AWS account, and the test used up the account's vCPU quota.</p>
+<p>The obvious fix is to split the account. Then the next questions arrive. Who creates the new accounts? How do we make sure nobody turns off the audit logs in one of them? How do people log in to thirty accounts, and what happens on the day the login system itself is down?</p>
+<p>A landing zone is the prepared answer to all of these. In this lesson we'll build one piece by piece, mostly on AWS, with the Azure and GCP equivalents next to it. By the end you'll be able to sketch an account structure for your own company and explain what each part protects.</p>`,
+    he: `<p>מפתח מריץ load test ב-"dev". עשר דקות אחר כך הפרודקשן מפסיק לעשות scale, ואף אחד לא מבין מה הקשר. יש קשר: שתי הסביבות יושבות באותו AWS account, והבדיקה גמרה את quota ה-vCPU של ה-account.</p>
+<p>הפתרון המתבקש הוא לפצל את ה-account. ואז מגיעות השאלות הבאות. מי יוצר את ה-accounts החדשים? איך מוודאים שאף אחד לא מכבה את ה-audit logs באחד מהם? איך אנשים מתחברים לשלושים accounts, ומה קורה ביום שבו מערכת ההתחברות עצמה נופלת?</p>
+<p>Landing zone היא התשובה המוכנה מראש לכל אלה. בשיעור הזה נבנה אחת חלק אחרי חלק, בעיקר ב-AWS, עם המקבילות ב-Azure וב-GCP לצידה. בסוף תוכל לשרטט מבנה accounts לחברה שלך ולהסביר על מה כל חלק מגן.</p>`
   },
   analogy: {
     en: "One cloud account for everything is a shared apartment with one key and one electricity bill: someone's experiment floods the kitchen and you can't tell who ran up the bill. A landing zone is a planned neighborhood: every family gets its own house (account), the city sets building codes nobody can override (SCPs/policies), water and roads come from shared infrastructure (network hub), there's a central police station with cameras on every street (log archive + security account), and the fire department holds a master key in a sealed box (break-glass).",
@@ -387,31 +427,36 @@ window.INFRA.lessons.push({
     {
       h: { en: "Why one account is a trap", he: "למה account אחד הוא מלכודת" },
       body: {
-        en: `<ul>
-<li><strong>Blast radius</strong>: IAM is scoped per account. One over-privileged CI role or leaked admin key in a shared account reaches prod, dev and the data lake at once. A separate account is a hard wall — cross-account access must be granted explicitly on both sides.</li>
-<li><strong>Quotas are per account per region</strong>: a load test in "dev" exhausts the shared vCPU quota, Lambda concurrency (default 1,000) or API rate limits — and prod can't scale.</li>
-<li><strong>IAM sprawl and limits</strong>: default 1,000 roles per account (raise-able to 5,000), 10 managed policies per role, 6,144-character managed policy size. Hundreds of teams in one account means policies full of <code>Condition</code> tags that nobody can audit.</li>
-<li><strong>Billing</strong>: account is the cleanest cost boundary. Tags are always incomplete; account-level cost is 100% accurate.</li>
-<li><strong>Compliance scope</strong>: put PCI workloads in their own accounts and only those are in audit scope.</li>
+        en: `<p>A quota is only one of the things that everyone in an account shares:</p>
+<ul>
+<li><strong>Blast radius</strong>: IAM is scoped to the account. One CI role with too many permissions, or one leaked admin key, reaches prod, dev and the data lake at once. A separate account is a hard wall, because access between accounts must be granted explicitly on both sides.</li>
+<li><strong>Quotas are per account per region</strong>: this is our load test. It can exhaust the vCPU quota, Lambda concurrency (1,000 by default) or an API rate limit, and then prod can't scale.</li>
+<li><strong>IAM sprawl and limits</strong>: an account gets 1,000 roles by default (you can raise it to 10,000), 20 managed policies per role, and 6,144 characters per managed policy. With hundreds of teams in one account, the policies fill up with <code>Condition</code> rules on tags that nobody can audit.</li>
+<li><strong>Billing</strong>: the account is the cleanest cost boundary. Tags are always incomplete, while the cost of an account is 100% accurate.</li>
+<li><strong>Compliance scope</strong>: put the PCI workloads in their own accounts, and only those accounts are in the scope of the audit.</li>
 </ul>
-<p>The common layout: one account per <strong>workload × environment</strong> (<code>payments-prod</code>, <code>payments-staging</code>), plus shared platform accounts. Companies with 50 engineers often run 20-40 accounts; large enterprises run thousands.</p>
-<blockquote>💡 Real world: AWS Organizations starts with a default quota of 10 accounts per org — request an increase on day one, account vending will hit it fast.</blockquote>`,
-        he: `<ul>
-<li><strong>Blast radius</strong>: IAM הוא per account. CI role אחד עם יותר מדי הרשאות או admin key שדלף ב-account משותף מגיע ל-prod, ל-dev ול-data lake בבת אחת. Account נפרד הוא קיר אמיתי — גישה בין accounts חייבת להינתן במפורש בשני הצדדים.</li>
-<li><strong>Quotas הם per account per region</strong>: load test ב-"dev" מכלה את quota ה-vCPU המשותפת, את ה-concurrency של Lambda (ברירת מחדל 1,000) או rate limits של API — ו-prod לא יכול לעשות scale.</li>
-<li><strong>IAM sprawl ומגבלות</strong>: ברירת מחדל 1,000 roles ל-account (אפשר להעלות ל-5,000), 10 managed policies ל-role, managed policy עד 6,144 תווים. מאות צוותים ב-account אחד זה policies מלאים ב-<code>Condition</code> על tags שאף אחד לא מסוגל לעשות להם audit.</li>
-<li><strong>Billing</strong>: account הוא גבול העלות הכי נקי. Tags תמיד חסרים; עלות ברמת account מדויקת ב-100%.</li>
-<li><strong>Compliance scope</strong>: שמים workloads של PCI ב-accounts משלהם ורק הם נכנסים ל-scope של ה-audit.</li>
+<p>The common layout is one account per <strong>workload × environment</strong>, for example <code>payments-prod</code> and <code>payments-staging</code>, plus a few shared platform accounts. Companies with 50 engineers often run 20-40 accounts, and large enterprises run thousands.</p>
+<blockquote>💡 Real world: AWS Organizations starts with a default quota of 10 accounts per org. Request an increase on the first day, because you'll reach it quickly.</blockquote>
+<p>Forty accounts without rules are forty places to make the same mistake. So before we create more, we need rules that apply to all of them.</p>`,
+        he: `<p>Quota היא רק אחד מהדברים שכל מי שבתוך account חולק:</p>
+<ul>
+<li><strong>Blast radius</strong>: ה-IAM תחום ל-account. CI role אחד עם יותר מדי הרשאות, או admin key אחד שדלף, מגיע ל-prod, ל-dev ול-data lake בבת אחת. Account נפרד הוא קיר אמיתי, כי גישה בין accounts חייבת להינתן במפורש בשני הצדדים.</li>
+<li><strong>Quotas הן per account per region</strong>: זה ה-load test שלנו. הוא יכול לגמור את quota ה-vCPU, את ה-concurrency של Lambda (1,000 כברירת מחדל) או rate limit של API, ואז prod לא יכול לעשות scale.</li>
+<li><strong>IAM sprawl ומגבלות</strong>: account מקבל 1,000 roles כברירת מחדל (אפשר להעלות ל-10,000), 20 managed policies ל-role ו-6,144 תווים ל-managed policy. כשיש מאות צוותים ב-account אחד, ה-policies מתמלאים בתנאי <code>Condition</code> על tags שאף אחד לא מסוגל לעשות להם audit.</li>
+<li><strong>Billing</strong>: account הוא גבול העלות הנקי ביותר. Tags תמיד חסרים, ואילו העלות של account מדויקת ב-100%.</li>
+<li><strong>Compliance scope</strong>: שמים את ה-workloads של PCI ב-accounts משלהם, ורק ה-accounts האלה נכנסים ל-scope של ה-audit.</li>
 </ul>
-<p>המבנה הנפוץ: account לכל <strong>workload × environment</strong> (<code>payments-prod</code>, <code>payments-staging</code>), ועוד accounts משותפים של הפלטפורמה. חברות עם 50 מהנדסים מריצות לרוב 20-40 accounts; ארגונים גדולים מריצים אלפים.</p>
-<blockquote>💡 Real world: AWS Organizations מתחיל עם quota ברירת מחדל של 10 accounts ל-org — תבקש הגדלה כבר ביום הראשון, account vending יגיע לזה מהר.</blockquote>`
+<p>המבנה הנפוץ הוא account לכל <strong>workload × environment</strong>, למשל <code>payments-prod</code> ו-<code>payments-staging</code>, ועוד כמה accounts משותפים של הפלטפורמה. חברות עם 50 מהנדסים מריצות לרוב 20-40 accounts, וארגונים גדולים מריצים אלפים.</p>
+<blockquote>💡 מהשטח: AWS Organizations מתחיל עם quota ברירת מחדל של 10 accounts ל-org. בקש הגדלה כבר ביום הראשון, כי תגיע אליה מהר.</blockquote>
+<p>ארבעים accounts בלי כללים הם ארבעים מקומות לעשות את אותה טעות. לכן, לפני שיוצרים עוד, צריך כללים שחלים על כולם.</p>`
       }
     },
     {
-      h: { en: "AWS: Organizations, OUs, SCPs, Control Tower", he: "AWS: Organizations, OUs, SCPs, Control Tower" },
+      h: { en: "Rules that nobody can switch off: SCPs on AWS", he: "כללים שאף אחד לא יכול לכבות: SCPs ב-AWS" },
       body: {
-        en: `<p>The <strong>management account</strong> owns the org and billing — run no workloads in it. Accounts are grouped into <strong>OUs</strong> (nesting up to 5 levels): typically <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code>, <code>Suspended</code>.</p>
-<p><strong>SCPs</strong> are permission ceilings on every principal in member accounts, including the account root user. They grant nothing; they only cap. They do <em>not</em> apply to the management account or to service-linked roles. Max 5,120 characters per SCP, up to 5 attached per OU/account.</p>
+        en: `<p>In AWS the accounts are joined in an Organization. The <strong>management account</strong> owns the org and pays the bill, so don't run workloads in it. The other accounts are grouped into <strong>OUs</strong> (organizational units), which can be nested up to 5 levels. Typical ones are <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code> and <code>Suspended</code>.</p>
+<p>On an OU you can attach a <strong>Service Control Policy (SCP)</strong>. It's a ceiling on the permissions of every principal in the member accounts, including the root user of the account. An SCP grants nothing, it only caps. It does <em>not</em> apply to the management account or to service-linked roles. Each SCP can have up to 10,240 characters, and up to 10 can be attached to an OU or an account.</p>
+<p>Here are two rules that almost every org starts with.The first blocks all regions except two, and the second protects the logs. Try to guess why the first one uses <code>NotAction</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [
@@ -436,10 +481,13 @@ window.INFRA.lessons.push({
     }
   ]
 }</pre>
-<p>Global services (IAM, STS, Route 53, CloudFront...) live in us-east-1 endpoints, hence the <code>NotAction</code> — forget it and the region deny breaks IAM. Newer: <strong>RCPs</strong> (resource control policies) cap what <em>resources</em> allow, e.g. "no S3 bucket in the org can be read by principals outside the org".</p>
-<p><strong>Control Tower</strong> packages this: creates the org with a Security OU containing <strong>Log Archive</strong> and <strong>Audit</strong> accounts, an org CloudTrail, AWS Config, IAM Identity Center, and <em>controls</em> — preventive (SCPs), detective (Config rules), proactive (CloudFormation hooks). <strong>Account Factory</strong> (or <strong>AFT</strong>, Account Factory for Terraform) vends new accounts from a request.</p>`,
-        he: `<p>ה-<strong>management account</strong> הוא הבעלים של ה-org וה-billing — לא מריצים בו workloads. Accounts מקובצים ל-<strong>OUs</strong> (קינון עד 5 רמות): בדרך כלל <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code>, <code>Suspended</code>.</p>
-<p><strong>SCPs</strong> הם תקרת הרשאות על כל principal ב-member accounts, כולל ה-root user של ה-account. הם לא נותנים כלום; רק מגבילים. הם <em>לא</em> חלים על ה-management account ולא על service-linked roles. עד 5,120 תווים ל-SCP, עד 5 מחוברים ל-OU/account.</p>
+<p>The reason is that global services (IAM, STS, Route 53, CloudFront...) are served from endpoints in us-east-1. If you forget the <code>NotAction</code>, the region deny breaks IAM itself. Notice also the role <code>OrgBreakGlass</code>, which is exempt from the rule. We'll need it at the end.</p>
+<p>SCPs limit what your <em>principals</em> can do. A newer type, <strong>RCPs</strong> (resource control policies), limits what your <em>resources</em> allow, for example "no S3 bucket in the org can be read by principals outside the org".</p>
+<p><strong>Control Tower</strong> packages all of this: it creates the org with a Security OU that holds the <strong>Log Archive</strong> and <strong>Audit</strong> accounts, an org CloudTrail, AWS Config and IAM Identity Center. It also adds <em>controls</em> of three kinds: preventive (SCPs), detective (Config rules) and proactive (CloudFormation hooks). Its <strong>Account Factory</strong>, or <strong>AFT</strong> (Account Factory for Terraform), creates new accounts from a request.</p>
+<p>If your company is on Azure or GCP, the names change but the idea doesn't.</p>`,
+        he: `<p>ב-AWS ה-accounts מחוברים ל-Organization. ה-<strong>management account</strong> הוא הבעלים של ה-org ומשלם את החשבון, ולכן לא מריצים בו workloads. שאר ה-accounts מקובצים ל-<strong>OUs</strong> (organizational units), עם קינון של עד 5 רמות. נפוצים: <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code> ו-<code>Suspended</code>.</p>
+<p>על OU אפשר לחבר <strong>Service Control Policy (SCP)</strong>. זאת תקרת הרשאות על כל principal ב-member accounts, כולל ה-root user של ה-account. SCP לא נותן שום הרשאה, הוא רק מגביל. הוא <em>לא</em> חל על ה-management account ולא על service-linked roles. כל SCP יכול להכיל עד 10,240 תווים, ואפשר לחבר עד 10 כאלה ל-OU או ל-account.</p>
+<p>הנה שני כללים שכמעט כל org מתחיל איתם. הראשון חוסם את כל ה-regions חוץ משניים, והשני מגן על הלוגים.נסה לנחש למה הראשון משתמש ב-<code>NotAction</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [
@@ -464,14 +512,17 @@ window.INFRA.lessons.push({
     }
   ]
 }</pre>
-<p>שירותים גלובליים (IAM, STS, Route 53, CloudFront...) יושבים על endpoints ב-us-east-1, ולכן ה-<code>NotAction</code> — אם תשכח אותו, ה-deny על regions ישבור את IAM. חדש יותר: <strong>RCPs</strong> (resource control policies) מגבילים מה ה-<em>resources</em> מאפשרים, למשל "אף S3 bucket ב-org לא ניתן לקריאה ע"י principals מחוץ ל-org".</p>
-<p><strong>Control Tower</strong> אורז את כל זה: יוצר את ה-org עם Security OU שמכיל accounts של <strong>Log Archive</strong> ו-<strong>Audit</strong>, CloudTrail ברמת ה-org, AWS Config, IAM Identity Center, ו-<em>controls</em> — preventive (SCPs), detective (Config rules), proactive (CloudFormation hooks). <strong>Account Factory</strong> (או <strong>AFT</strong>, Account Factory for Terraform) מנפיק accounts חדשים מבקשה.</p>`
+<p>הסיבה היא ששירותים גלובליים (IAM, STS, Route 53, CloudFront...) יושבים על endpoints ב-us-east-1. אם תשכח את ה-<code>NotAction</code>, ה-deny על regions ישבור את IAM עצמו. שים לב גם ל-role בשם <code>OrgBreakGlass</code>, שמוחרג מהכלל. נצטרך אותו בסוף.</p>
+<p>SCPs מגבילים מה ה-<em>principals</em> שלך יכולים לעשות. סוג חדש יותר, <strong>RCPs</strong> (resource control policies), מגביל מה ה-<em>resources</em> שלך מאפשרים, למשל "אף S3 bucket ב-org לא ניתן לקריאה ע"י principals מחוץ ל-org".</p>
+<p>את כל זה אורז <strong>Control Tower</strong>: הוא יוצר את ה-org עם Security OU שמכיל את ה-accounts <strong>Log Archive</strong> ו-<strong>Audit</strong>, CloudTrail ברמת ה-org, AWS Config ו-IAM Identity Center. הוא גם מוסיף <em>controls</em> משלושה סוגים: preventive (SCPs), detective (Config rules) ו-proactive (CloudFormation hooks). ה-<strong>Account Factory</strong> שלו, או <strong>AFT</strong> (Account Factory for Terraform), יוצר accounts חדשים מתוך בקשה.</p>
+<p>אם החברה שלך ב-Azure או ב-GCP, השמות משתנים אבל הרעיון לא.</p>`
       }
     },
     {
-      h: { en: "Azure and GCP equivalents", he: "המקבילות ב-Azure וב-GCP" },
+      h: { en: "The same idea on Azure and GCP", he: "אותו רעיון ב-Azure וב-GCP" },
       body: {
-        en: `<table>
+        en: `<p>Each row is one concept, with its name in each cloud:</p>
+<table>
 <tr><th>Concept</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>Top</td><td>Organization (management account)</td><td>Entra tenant, Tenant Root Group</td><td>Organization (tied to a domain)</td></tr>
 <tr><td>Grouping</td><td>OUs (5 levels)</td><td>Management groups (6 levels below root)</td><td>Folders (up to 10 levels)</td></tr>
@@ -479,7 +530,9 @@ window.INFRA.lessons.push({
 <tr><td>Guardrails</td><td>SCPs, RCPs</td><td>Azure Policy (deny, audit, modify, deployIfNotExists)</td><td>Organization Policy constraints</td></tr>
 <tr><td>Blueprint</td><td>Control Tower / LZA</td><td>Azure Landing Zones (CAF accelerator)</td><td>Cloud Foundation / Terraform example foundation</td></tr>
 </table>
-<p><strong>Azure Landing Zones</strong> hierarchy: <code>Platform</code> (Identity, Management, Connectivity subscriptions), <code>Landing Zones</code> (Corp = private, Online = internet-facing), <code>Sandbox</code>, <code>Decommissioned</code>. Azure Policy is more than deny: <code>deployIfNotExists</code> auto-remediates, e.g. "every VNet must send diagnostics to the central Log Analytics workspace".</p>
+<p>In the <strong>Azure Landing Zones</strong> hierarchy, <code>Platform</code> holds the Identity, Management and Connectivity subscriptions. <code>Landing Zones</code> holds the workloads, divided into Corp (private) and Online (internet-facing). Next to them are <code>Sandbox</code> and <code>Decommissioned</code>.</p>
+<p>Azure Policy can do more than deny: with <code>deployIfNotExists</code> it repairs things automatically, for example "every VNet must send diagnostics to the central Log Analytics workspace".</p>
+<p>This is how the region rule from the previous section looks in Azure, followed by two org policies in GCP:</p>
 <pre># Azure: only allow two regions under the Landing Zones MG
 az policy assignment create --name allowed-locations \\
   --scope /providers/Microsoft.Management/managementGroups/landingzones \\
@@ -490,8 +543,11 @@ az policy assignment create --name allowed-locations \\
 gcloud resource-manager org-policies enable-enforce \\
   iam.disableServiceAccountKeyCreation --folder=123456789
 gcloud org-policies set-policy restrict-locations.yaml   # constraints/gcp.resourceLocations</pre>
-<blockquote>⚠️ Production tip: in GCP, <code>iam.disableServiceAccountKeyCreation</code> at the org level is one of the highest-value single settings — downloadable JSON SA keys are the GCP equivalent of leaked AWS access keys.</blockquote>`,
-        he: `<table>
+<p>In all three clouds the rule is attached to a group, and every subscription or project below inherits it.</p>
+<blockquote>⚠️ Production tip: in GCP, <code>iam.disableServiceAccountKeyCreation</code> at the org level is one of the most valuable single settings you can turn on. JSON keys of service accounts that anyone can download are the GCP version of leaked AWS access keys.</blockquote>
+<p>The rules are ready. Now a team asks for a new account. What happens next?</p>`,
+        he: `<p>כל שורה היא מושג אחד, והשם שלו בכל ענן:</p>
+<table>
 <tr><th>מושג</th><th>AWS</th><th>Azure</th><th>GCP</th></tr>
 <tr><td>הקודקוד</td><td>Organization (management account)</td><td>Entra tenant, Tenant Root Group</td><td>Organization (קשור ל-domain)</td></tr>
 <tr><td>קיבוץ</td><td>OUs (5 רמות)</td><td>Management groups (6 רמות מתחת ל-root)</td><td>Folders (עד 10 רמות)</td></tr>
@@ -499,7 +555,9 @@ gcloud org-policies set-policy restrict-locations.yaml   # constraints/gcp.resou
 <tr><td>Guardrails</td><td>SCPs, RCPs</td><td>Azure Policy (deny, audit, modify, deployIfNotExists)</td><td>Organization Policy constraints</td></tr>
 <tr><td>Blueprint</td><td>Control Tower / LZA</td><td>Azure Landing Zones (CAF accelerator)</td><td>Cloud Foundation / Terraform example foundation</td></tr>
 </table>
-<p>ההיררכיה של <strong>Azure Landing Zones</strong>: <code>Platform</code> (subscriptions של Identity, Management, Connectivity), <code>Landing Zones</code> (Corp = פרטי, Online = פונה לאינטרנט), <code>Sandbox</code>, <code>Decommissioned</code>. Azure Policy זה יותר מ-deny: <code>deployIfNotExists</code> מתקן אוטומטית, למשל "כל VNet חייב לשלוח diagnostics ל-Log Analytics workspace המרכזי".</p>
+<p>בהיררכיה של <strong>Azure Landing Zones</strong>, תחת <code>Platform</code> נמצאים ה-subscriptions של Identity, Management ו-Connectivity. תחת <code>Landing Zones</code> נמצאים ה-workloads, מחולקים ל-Corp (פרטי) ול-Online (פונה לאינטרנט). לידם נמצאים <code>Sandbox</code> ו-<code>Decommissioned</code>.</p>
+<p>Azure Policy יודע יותר מ-deny: עם <code>deployIfNotExists</code> הוא מתקן דברים אוטומטית, למשל "כל VNet חייב לשלוח diagnostics ל-Log Analytics workspace המרכזי".</p>
+<p>כך נראה כלל ה-regions מהחלק הקודם ב-Azure, ואחריו שתי org policies ב-GCP:</p>
 <pre># Azure: only allow two regions under the Landing Zones MG
 az policy assignment create --name allowed-locations \\
   --scope /providers/Microsoft.Management/managementGroups/landingzones \\
@@ -510,13 +568,16 @@ az policy assignment create --name allowed-locations \\
 gcloud resource-manager org-policies enable-enforce \\
   iam.disableServiceAccountKeyCreation --folder=123456789
 gcloud org-policies set-policy restrict-locations.yaml   # constraints/gcp.resourceLocations</pre>
-<blockquote>⚠️ Production tip: ב-GCP, <code>iam.disableServiceAccountKeyCreation</code> ברמת ה-org הוא אחת ההגדרות הבודדות עם הערך הכי גבוה — מפתחות JSON של SA שאפשר להוריד הם המקבילה ב-GCP ל-AWS access keys שדלפו.</blockquote>`
+<p>בשלושת העננים מחברים את הכלל לקבוצה, וכל subscription או project שמתחתיה מקבל אותו בירושה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-GCP, ההגדרה <code>iam.disableServiceAccountKeyCreation</code> ברמת ה-org היא אחת ההגדרות הבודדות הכי משתלמות. מפתחות JSON של service accounts שאפשר להוריד הם הגרסה של GCP ל-AWS access keys שדלפו.</blockquote>
+<p>הכללים מוכנים. עכשיו צוות מבקש account חדש. מה קורה?</p>`
       }
     },
     {
-      h: { en: "Account vending, shared accounts and the network hub", he: "Account vending, accounts משותפים וה-network hub" },
+      h: { en: "A new account in under an hour", he: "account חדש בפחות משעה" },
       body: {
-        en: `<p><strong>Account vending</strong>: a team opens a PR (or a portal form) → pipeline creates the account in the right OU, sets the alternate contacts, applies a baseline (Terraform): budget alarm, default-VPC deletion, IAM Identity Center permission sets, GuardDuty/Security Hub enrollment, VPC attached to the hub, and DNS delegation. Target: <strong>new account in under an hour, zero tickets</strong>.</p>
+        en: `<p>If creating an account takes three weeks of tickets, teams will share accounts again. So the creation is automated, and this is called <strong>account vending</strong>. A team opens a PR or fills in a form in a portal, and a pipeline creates the account in the right OU and sets its alternate contacts.</p>
+<p>The pipeline then applies a baseline with Terraform: a budget alarm, deletion of the default VPC, the permission sets of IAM Identity Center, enrollment in GuardDuty and Security Hub, a VPC attached to the hub, and DNS delegation. The target is a <strong>new account in under an hour, with zero tickets</strong>. The request itself is short:</p>
 <pre># AFT-style request (terraform)
 module "payments_prod" {
   source = "./modules/aft-account-request"
@@ -528,15 +589,18 @@ module "payments_prod" {
   }
   account_tags = { team = "payments", env = "prod", cost-center = "cc-4410" }
 }</pre>
-<p><strong>Shared platform accounts</strong>:</p>
+<p>The team decides only the name, the OU and the tags. Everything else comes from the baseline, so account number 40 is as safe as account number 1.</p>
+<p>The baseline connects the account to a few <strong>shared platform accounts</strong>, each with one job:</p>
 <ul>
-<li><strong>Log Archive</strong>: org CloudTrail, Config, VPC Flow Logs into S3 with Object Lock; almost nobody can log in.</li>
-<li><strong>Security / Audit</strong>: delegated admin for GuardDuty, Security Hub, IAM Access Analyzer, Inspector — security sees every account without being org admin.</li>
-<li><strong>Network</strong>: Transit Gateway (shared via RAM) or Cloud WAN, central egress with NAT + firewall, inspection VPC, Route 53 Resolver rules for hybrid DNS, Direct Connect / VPN to on-prem. Azure: hub-spoke or Virtual WAN in the Connectivity subscription. GCP: Shared VPC host project, service projects attach to it.</li>
-<li><strong>Shared services</strong>: CI runners, artifact registry, central observability.</li>
+<li><strong>Log Archive</strong> receives the org CloudTrail, Config and VPC Flow Logs into S3 with Object Lock. Almost nobody can log in to it.</li>
+<li><strong>Security / Audit</strong> is the delegated admin for GuardDuty, Security Hub, IAM Access Analyzer and Inspector. The security team sees every account without being an admin of the org.</li>
+<li><strong>Network</strong> is the hub: Transit Gateway (shared through RAM) or Cloud WAN, central egress with NAT and a firewall, an inspection VPC, Route 53 Resolver rules for hybrid DNS, and Direct Connect or VPN to on-prem. In Azure it's hub-spoke or Virtual WAN in the Connectivity subscription. In GCP it's a Shared VPC host project that service projects attach to.</li>
+<li><strong>Shared services</strong> holds the CI runners, the artifact registry and central observability.</li>
 </ul>
-<blockquote>💡 Real world: plan a non-overlapping IP space (IPAM) <em>before</em> vending account #5. Two VPCs both on 10.0.0.0/16 can never be peered or attached to the same TGW route table without NAT gymnastics.</blockquote>`,
-        he: `<p><strong>Account vending</strong>: צוות פותח PR (או טופס בפורטל) ← pipeline יוצר את ה-account ב-OU הנכון, מגדיר alternate contacts, מחיל baseline (Terraform): budget alarm, מחיקת ה-default VPC, permission sets של IAM Identity Center, רישום ל-GuardDuty/Security Hub, חיבור VPC ל-hub, ו-DNS delegation. היעד: <strong>account חדש בפחות משעה, אפס tickets</strong>.</p>
+<blockquote>💡 Real world: plan an IP space without overlaps (IPAM) <em>before</em> you create account number 5. Two VPCs that both use 10.0.0.0/16 can never be peered, or attached to the same TGW route table, without NAT gymnastics.</blockquote>
+<p>The last piece is people.</p>`,
+        he: `<p>אם לוקח שלושה שבועות של tickets ליצור account, הצוותים יחזרו לחלוק accounts. לכן היצירה אוטומטית, ולזה קוראים <strong>account vending</strong>. צוות פותח PR או ממלא טופס בפורטל, ו-pipeline יוצר את ה-account ב-OU הנכון ומגדיר לו alternate contacts.</p>
+<p>אחר כך ה-pipeline מחיל baseline עם Terraform: budget alarm, מחיקה של ה-default VPC, ה-permission sets של IAM Identity Center, רישום ל-GuardDuty ול-Security Hub, VPC שמחובר ל-hub, ו-DNS delegation. היעד הוא <strong>account חדש בפחות משעה, עם אפס tickets</strong>. הבקשה עצמה קצרה:</p>
 <pre># AFT-style request (terraform)
 module "payments_prod" {
   source = "./modules/aft-account-request"
@@ -548,20 +612,23 @@ module "payments_prod" {
   }
   account_tags = { team = "payments", env = "prod", cost-center = "cc-4410" }
 }</pre>
-<p><strong>Accounts משותפים של הפלטפורמה</strong>:</p>
+<p>הצוות מחליט רק על השם, על ה-OU ועל ה-tags. כל השאר מגיע מה-baseline, ולכן account מספר 40 בטוח בדיוק כמו account מספר 1.</p>
+<p>ה-baseline מחבר את ה-account לכמה <strong>accounts משותפים של הפלטפורמה</strong>, שלכל אחד מהם תפקיד אחד:</p>
 <ul>
-<li><strong>Log Archive</strong>: CloudTrail של ה-org, Config, VPC Flow Logs לתוך S3 עם Object Lock; כמעט אף אחד לא יכול להתחבר אליו.</li>
-<li><strong>Security / Audit</strong>: delegated admin ל-GuardDuty, Security Hub, IAM Access Analyzer, Inspector — צוות האבטחה רואה כל account בלי להיות admin של ה-org.</li>
-<li><strong>Network</strong>: Transit Gateway (משותף דרך RAM) או Cloud WAN, egress מרכזי עם NAT + firewall, inspection VPC, Route 53 Resolver rules ל-DNS היברידי, Direct Connect / VPN ל-on-prem. ב-Azure: hub-spoke או Virtual WAN ב-subscription של Connectivity. ב-GCP: host project של Shared VPC, ו-service projects מתחברים אליו.</li>
-<li><strong>Shared services</strong>: CI runners, artifact registry, observability מרכזי.</li>
+<li><strong>Log Archive</strong> מקבל את ה-CloudTrail של ה-org, את Config ואת VPC Flow Logs לתוך S3 עם Object Lock. כמעט אף אחד לא יכול להתחבר אליו.</li>
+<li><strong>Security / Audit</strong> הוא ה-delegated admin של GuardDuty, Security Hub, IAM Access Analyzer ו-Inspector. צוות האבטחה רואה כל account בלי להיות admin של ה-org.</li>
+<li><strong>Network</strong> הוא ה-hub: Transit Gateway (משותף דרך RAM) או Cloud WAN, egress מרכזי עם NAT ו-firewall, inspection VPC, Route 53 Resolver rules ל-DNS היברידי, ו-Direct Connect או VPN ל-on-prem. ב-Azure זה hub-spoke או Virtual WAN ב-subscription של Connectivity. ב-GCP זה host project של Shared VPC, ש-service projects מתחברים אליו.</li>
+<li><strong>Shared services</strong> מחזיק את ה-CI runners, את ה-artifact registry ואת ה-observability המרכזי.</li>
 </ul>
-<blockquote>💡 Real world: תתכנן מרחב IP בלי חפיפות (IPAM) <em>לפני</em> שאתה מנפיק את account מספר 5. שני VPCs שניהם על 10.0.0.0/16 לא יוכלו אף פעם לעשות peering או להתחבר לאותה TGW route table בלי אקרובטיקות של NAT.</blockquote>`
+<blockquote>💡 מהשטח: תכנן מרחב IP בלי חפיפות (IPAM) <em>לפני</em> שאתה יוצר את account מספר 5. שני VPCs שמשתמשים ב-10.0.0.0/16 לא יוכלו אף פעם לעשות peering, או להתחבר לאותה TGW route table, בלי אקרובטיקה של NAT.</blockquote>
+<p>החלק האחרון הוא האנשים.</p>`
       }
     },
     {
-      h: { en: "Human access: SSO and break-glass", he: "גישה לבני אדם: SSO ו-break-glass" },
+      h: { en: "How people get in, also when the login is down", he: "איך אנשים נכנסים, גם כשההתחברות נופלת" },
       body: {
-        en: `<p><strong>IAM Identity Center</strong> (formerly AWS SSO) federates with your IdP (Entra ID, Okta, Google) via SAML + SCIM. You define <strong>permission sets</strong> (e.g. <code>ReadOnly</code>, <code>PowerUser</code>, <code>PaymentsAdmin</code>) and assign <em>group × permission set × account</em>. Each login yields 1-12 hour role credentials; no IAM users, no long-lived keys.</p>
+        en: `<p>Nobody should have thirty passwords. <strong>IAM Identity Center</strong> (formerly AWS SSO) connects to the identity provider you already have (Entra ID, Okta, Google) through SAML and SCIM. You define <strong>permission sets</strong>, such as <code>ReadOnly</code>, <code>PowerUser</code> and <code>PaymentsAdmin</code>, and assign <em>group × permission set × account</em>. Each login gives credentials of a role for 1-12 hours, so there are no IAM users and no long-lived keys.</p>
+<p>In the terminal, look at the ARN that comes back:</p>
 <pre>$ aws configure sso   # once
 $ aws sso login --profile payments-prod-ro
 $ aws sts get-caller-identity --profile payments-prod-ro
@@ -569,9 +636,12 @@ $ aws sts get-caller-identity --profile payments-prod-ro
   "Account": "210987654321",
   "Arn": "arn:aws:sts::210987654321:assumed-role/AWSReservedSSO_ReadOnly_3f2a.../dana@acme.io"
 }</pre>
-<p><strong>Break-glass</strong>: if the IdP is down or misconfigured, SSO is down too. Keep 2 emergency principals (IAM users with hardware MFA, or a dedicated role) in the management account, credentials split and sealed, excluded from the SCP region-deny via the <code>ArnNotLike</code> condition above. Alert on <em>every</em> use (EventBridge rule on <code>ConsoleLogin</code> for those identities → page security), and test them twice a year.</p>
-<blockquote>⚠️ Production tip: secure the root user of every member account — Organizations now supports centrally managing root access (remove root credentials from member accounts and perform privileged root tasks from the management account). An unmonitored root password reset on a forgotten account is a classic takeover path.</blockquote>`,
-        he: `<p><strong>IAM Identity Center</strong> (לשעבר AWS SSO) מתחבר ל-IdP שלך (Entra ID, Okta, Google) דרך SAML + SCIM. מגדירים <strong>permission sets</strong> (למשל <code>ReadOnly</code>, <code>PowerUser</code>, <code>PaymentsAdmin</code>) ומשייכים <em>group × permission set × account</em>. כל login נותן credentials של role ל-1 עד 12 שעות; בלי IAM users, בלי מפתחות ארוכי-חיים.</p>
+<p>The ARN shows a temporary role and also the person behind it, so CloudTrail always knows who did what.</p>
+<p>There's one weakness. If the identity provider is down or misconfigured, SSO is down too, and usually on the worst day. That's what <strong>break-glass</strong> is for. Keep 2 emergency principals in the management account (IAM users with hardware MFA, or a dedicated role), with their credentials split and sealed. They are excluded from the region-deny SCP through the <code>ArnNotLike</code> condition we saw earlier. Send an alert on <em>every</em> use (an EventBridge rule on <code>ConsoleLogin</code> for these identities that pages the security team), and test them twice a year.</p>
+<blockquote>⚠️ Production tip: secure the root user of every member account too. Organizations now supports central management of root access: you remove the root credentials from the member accounts and perform privileged root tasks from the management account. An unmonitored root password reset on a forgotten account is a classic way to take it over.</blockquote>
+<p>Let's return to the load test. With this structure it runs in <code>payments-staging</code>, hits the quota of that account alone, and production never notices. What to remember: the account is the strongest wall you have, SCPs are rules that hold even against an admin, and vending makes the safe way the quick way. To see how teams limit the damage inside one account as well, continue to <a href="#/lesson/staff-cells-blast-radius">cells and blast radius</a>. To manage dozens of accounts as code, read <a href="#/lesson/staff-terraform-at-scale">Terraform at scale</a>.</p>`,
+        he: `<p>אף אחד לא צריך שלושים סיסמאות. <strong>IAM Identity Center</strong> (לשעבר AWS SSO) מתחבר ל-identity provider שכבר יש לך (Entra ID, Okta, Google) דרך SAML ו-SCIM. מגדירים <strong>permission sets</strong>, כמו <code>ReadOnly</code>, <code>PowerUser</code> ו-<code>PaymentsAdmin</code>, ומשייכים <em>group × permission set × account</em>. כל login נותן credentials של role ל-1 עד 12 שעות, ולכן אין IAM users ואין מפתחות ארוכי-חיים.</p>
+<p>בטרמינל, הסתכל על ה-ARN שחוזר:</p>
 <pre>$ aws configure sso   # once
 $ aws sso login --profile payments-prod-ro
 $ aws sts get-caller-identity --profile payments-prod-ro
@@ -579,8 +649,10 @@ $ aws sts get-caller-identity --profile payments-prod-ro
   "Account": "210987654321",
   "Arn": "arn:aws:sts::210987654321:assumed-role/AWSReservedSSO_ReadOnly_3f2a.../dana@acme.io"
 }</pre>
-<p><strong>Break-glass</strong>: אם ה-IdP נפל או הוגדר לא נכון, גם ה-SSO נפל. שומרים 2 principals לחירום (IAM users עם MFA חומרתי, או role ייעודי) ב-management account, עם credentials מפוצלים וחתומים, ומוחרגים מה-deny על regions ב-SCP דרך תנאי ה-<code>ArnNotLike</code> שלמעלה. מתריעים על <em>כל</em> שימוש (EventBridge rule על <code>ConsoleLogin</code> לזהויות האלה ← page לאבטחה), ובודקים אותם פעמיים בשנה.</p>
-<blockquote>⚠️ Production tip: תאבטח את ה-root user של כל member account — Organizations תומך היום בניהול מרכזי של root access (הסרת root credentials מ-member accounts וביצוע פעולות root מוגנות מה-management account). איפוס סיסמת root בלי ניטור על account נשכח הוא נתיב השתלטות קלאסי.</blockquote>`
+<p>ה-ARN מראה role זמני וגם את האדם שמאחוריו, ולכן CloudTrail תמיד יודע מי עשה מה.</p>
+<p>יש חולשה אחת. אם ה-identity provider נפל או הוגדר לא נכון, גם ה-SSO נופל, ובדרך כלל ביום הכי גרוע. בשביל זה קיים <strong>break-glass</strong>. מחזיקים 2 principals לחירום ב-management account (IAM users עם MFA חומרתי, או role ייעודי), עם credentials מפוצלים וחתומים. הם מוחרגים מה-SCP שחוסם regions דרך התנאי <code>ArnNotLike</code> שראינו קודם. שולחים התראה על <em>כל</em> שימוש (EventBridge rule על <code>ConsoleLogin</code> לזהויות האלה, ששולח page לצוות האבטחה), ובודקים אותם פעמיים בשנה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אבטח גם את ה-root user של כל member account. Organizations תומך היום בניהול מרכזי של root access: מסירים את ה-root credentials מה-member accounts ומבצעים פעולות root מוגנות מה-management account. איפוס סיסמת root בלי ניטור על account נשכח הוא דרך קלאסית להשתלט עליו.</blockquote>
+<p>נחזור ל-load test. במבנה הזה הוא רץ ב-<code>payments-staging</code>, נתקע ב-quota של ה-account הזה בלבד, והפרודקשן לא מרגיש כלום. מה לזכור: account הוא הקיר החזק ביותר שיש לך, SCPs הם כללים שתקפים גם מול admin, ו-vending הופך את הדרך הבטוחה גם לדרך המהירה. כדי לראות איך מצמצמים נזק גם בתוך account אחד, המשך אל <a href="#/lesson/staff-cells-blast-radius">cells ו-blast radius</a>. כדי לנהל עשרות accounts כקוד, קרא על <a href="#/lesson/staff-terraform-at-scale">Terraform ב-scale</a>.</p>`
       }
     }
   ],
@@ -666,11 +738,17 @@ window.INFRA.lessons.push({
   order: 51,
   icon: "🚩",
   level: 2,
-  minutes: 13,
+  minutes: 15,
   title: { en: "Feature Flags & Progressive Delivery", he: "Feature Flags ו-Progressive Delivery" },
   tldr: {
     en: "Deploy puts code on servers; release turns behavior on for users. Feature flags split the two, so you can ship dark, roll out 1% → 100% with consistent bucketing, kill a broken feature in seconds without a rollback — as long as you evaluate locally, default safely, and delete flags when they're done.",
     he: "Deploy שם קוד על השרתים; release מדליק התנהגות למשתמשים. Feature flags מפרידים בין השניים, כך שאפשר לשחרר קוד כבוי, לעשות rollout מ-1% ל-100% עם bucketing עקבי, ולכבות פיצ'ר שבור תוך שניות בלי rollback — כל עוד עושים evaluation מקומי, בוחרים default בטוח, ומוחקים flags כשסיימו איתם."
+  },
+  intro: {
+    en: `<p>The new checkout is ready, and the release is planned for Thursday morning. Somebody asks what happens if it breaks. The honest answer is a rollback: another deploy, perhaps twenty minutes, while customers can't pay.</p>
+<p>What if the code were already in production since Tuesday, switched off, and Thursday were only a matter of turning it on for 1% of the users? That's what a feature flag does. In this lesson we'll see how a flag is evaluated without slowing the request, how to pick that 1% correctly, and why old flags are dangerous. By the end you'll be able to plan a gradual rollout and to turn a broken feature off in seconds.</p>`,
+    he: `<p>ה-checkout החדש מוכן, וה-release מתוכנן ליום חמישי בבוקר. מישהו שואל מה קורה אם הוא נשבר. התשובה הכנה היא rollback: עוד deploy, אולי עשרים דקות, ובינתיים לקוחות לא יכולים לשלם.</p>
+<p>ומה אם הקוד כבר היה בפרודקשן מיום שלישי, כבוי, וביום חמישי רק היה צריך להדליק אותו ל-1% מהמשתמשים? זה מה ש-feature flag עושה. בשיעור הזה נראה איך מחשבים flag בלי להאט את הבקשה, איך בוחרים נכון את אותו 1%, ולמה flags ישנים מסוכנים. בסוף תדע לתכנן rollout הדרגתי ולכבות פיצ'ר שבור תוך שניות.</p>`
   },
   analogy: {
     en: "Deploying is wiring a new room into the house; the flag is the light switch on the wall. The electrician (deploy) can finish on Tuesday, and you flip the switch (release) on Thursday for one room, then the whole floor. If it sparks, you flip it off — no need to rip out the wiring. But a house with 400 unlabeled switches, half of them connected to nothing, is how someone flips the wrong one.",
@@ -678,9 +756,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Release ≠ deploy, and the four flag types", he: "Release ≠ deploy, וארבעה סוגי flags" },
+      h: { en: "Deploy is not release", he: "Deploy הוא לא release" },
       body: {
-        en: `<p>Without flags, every deploy is a release: the riskiest moment (new code under real traffic) is also the hardest to undo (rollback = another deploy, 5-30 minutes). With flags, code ships <strong>dark</strong> and exposure becomes a runtime config change measured in seconds.</p>
+        en: `<p>Without flags, every deploy is also a release. The riskiest moment, when new code meets real traffic, is also the hardest one to undo, because a rollback is another deploy (5-30 minutes). With flags, the code ships <strong>dark</strong>: it's on the servers, but nobody sees it. Exposing it becomes a config change at runtime, measured in seconds.</p>
+<p>Not every flag has the same job, and the job decides how long the flag should live. There are four types:</p>
 <table>
 <tr><th>Type</th><th>Purpose</th><th>Lifetime</th><th>Example</th></tr>
 <tr><td><strong>Release</strong></td><td>Hide unfinished work, progressive rollout</td><td>Days-weeks, then delete</td><td><code>new-checkout-flow</code></td></tr>
@@ -688,8 +767,10 @@ window.INFRA.lessons.push({
 <tr><td><strong>Experiment</strong></td><td>A/B test with metrics per variant</td><td>Until statistical significance</td><td><code>pricing-page-v3</code> (A/B/C)</td></tr>
 <tr><td><strong>Permission / entitlement</strong></td><td>Plan tiers, beta programs, per-tenant features</td><td>Long-lived (arguably product config)</td><td><code>sso-enabled</code> for Enterprise</td></tr>
 </table>
-<p>Name the type in the flag metadata. Release flags that live for a year are debt; kill switches that disappear are a missing safety net.</p>`,
-        he: `<p>בלי flags, כל deploy הוא release: הרגע הכי מסוכן (קוד חדש מול traffic אמיתי) הוא גם הכי קשה לביטול (rollback = עוד deploy, 5-30 דקות). עם flags, הקוד יוצא <strong>כבוי</strong> (dark) והחשיפה הופכת לשינוי config בזמן ריצה שנמדד בשניות.</p>
+<p>Write the type in the flag's metadata, because the same age means different things. A release flag that has lived for a year is debt. A kill switch that disappeared is a missing safety net.</p>
+<p>A flag is checked on every request, though. Doesn't that make every request slower?</p>`,
+        he: `<p>בלי flags, כל deploy הוא גם release. הרגע הכי מסוכן, שבו קוד חדש פוגש traffic אמיתי, הוא גם הכי קשה לביטול, כי rollback הוא עוד deploy (5-30 דקות). עם flags הקוד יוצא <strong>כבוי</strong> (dark): הוא על השרתים, אבל אף אחד לא רואה אותו. החשיפה הופכת לשינוי config בזמן ריצה, שנמדד בשניות.</p>
+<p>לא לכל flag יש אותו תפקיד, והתפקיד קובע כמה זמן הוא צריך לחיות. יש ארבעה סוגים:</p>
 <table>
 <tr><th>סוג</th><th>מטרה</th><th>אורך חיים</th><th>דוגמה</th></tr>
 <tr><td><strong>Release</strong></td><td>להסתיר עבודה לא גמורה, rollout הדרגתי</td><td>ימים-שבועות, ואז מוחקים</td><td><code>new-checkout-flow</code></td></tr>
@@ -697,14 +778,16 @@ window.INFRA.lessons.push({
 <tr><td><strong>Experiment</strong></td><td>A/B test עם מטריקות לכל variant</td><td>עד מובהקות סטטיסטית</td><td><code>pricing-page-v3</code> (A/B/C)</td></tr>
 <tr><td><strong>Permission / entitlement</strong></td><td>שכבות תמחור, תוכניות beta, פיצ'רים לפי tenant</td><td>ארוך (בעצם product config)</td><td><code>sso-enabled</code> ל-Enterprise</td></tr>
 </table>
-<p>תרשום את הסוג ב-metadata של ה-flag. Release flags שחיים שנה הם חוב; kill switches שנעלמים הם רשת ביטחון חסרה.</p>`
+<p>כתוב את הסוג ב-metadata של ה-flag, כי אותו גיל אומר דברים שונים. Release flag שחי כבר שנה הוא חוב. Kill switch שנעלם הוא רשת ביטחון חסרה.</p>
+<p>אבל את ה-flag בודקים בכל בקשה. זה לא מאט כל בקשה?</p>`
       }
     },
     {
-      h: { en: "Evaluation: server vs client SDKs, local evaluation, streaming", he: "Evaluation: SDK בשרת מול לקוח, evaluation מקומי, streaming" },
+      h: { en: "Who decides whether the flag is on?", he: "מי מחליט אם ה-flag דלוק?" },
       body: {
-        en: `<p><strong>Server-side SDKs</strong> (backend services) download the full ruleset at startup and keep it in memory; a <strong>streaming</strong> connection (SSE/gRPC) pushes changes in ~100-500 ms. Every <code>isEnabled()</code> call is a local in-memory lookup — microseconds, no network hop, and it keeps working if the flag service goes down (last-known rules).</p>
-<p><strong>Client-side SDKs</strong> (browser, mobile) must <em>not</em> receive the full ruleset — it would leak targeting rules ("users in segment acquisition-target-acme"). They send the user context to an edge/relay and receive only the evaluated values for that user.</p>
+        en: `<p>It doesn't, because the check is local. A <strong>server-side SDK</strong> (in your backend services) downloads the full ruleset at startup and keeps it in memory. A <strong>streaming</strong> connection (SSE or gRPC) pushes changes within ~100-500 ms. So every <code>isEnabled()</code> call is a lookup in memory that takes microseconds, with no network hop. If the flag service goes down, the SDK continues with the last rules it knows.</p>
+<p>A <strong>client-side SDK</strong> (browser, mobile) is different. It must <em>not</em> receive the full ruleset, because that would expose your targeting rules ("users in segment acquisition-target-acme") to anyone who opens the developer tools. It sends the user's context to an edge or relay, and gets back only the values for that user.</p>
+<p>In code, a flag is an <code>if</code>. This example uses OpenFeature, an API that doesn't depend on a vendor. Pay attention to the <code>False</code> in the call:</p>
 <pre># OpenFeature (vendor-neutral API), Python, provider = flagd / LaunchDarkly / Unleash...
 from openfeature import api
 from openfeature.evaluation_context import EvaluationContext
@@ -715,7 +798,7 @@ ctx = EvaluationContext(targeting_key=user.id,
 if client.get_boolean_value("new-checkout-flow", False, ctx):   # False = safe default
     return new_checkout(cart)
 return legacy_checkout(cart)</pre>
-<p>flagd config (JSON, can live in git / a ConfigMap):</p>
+<p>That <code>False</code> is the default, and we'll come back to it in a moment. The rules live outside the code. This is a config for flagd, a small open-source evaluator, and it can sit in git or in a ConfigMap:</p>
 <pre>{
   "flags": {
     "new-checkout-flow": {
@@ -726,9 +809,12 @@ return legacy_checkout(cart)</pre>
     }
   }
 }</pre>
-<blockquote>⚠️ Production tip: the default value in code is what users get when the SDK can't initialize. For a release flag, default to the <em>old</em> behavior. For a kill switch named <code>disable-x</code>, default to "not disabled" — and decide deliberately.</blockquote>`,
-        he: `<p><strong>SDKs בצד השרת</strong> (שירותי backend) מורידים את כל ה-ruleset בעלייה ומחזיקים אותו בזיכרון; חיבור <strong>streaming</strong> (SSE/gRPC) דוחף שינויים תוך בערך 100-500 ms. כל קריאה ל-<code>isEnabled()</code> היא lookup מקומי בזיכרון — מיקרו-שניות, בלי hop ברשת, וממשיכה לעבוד אם שירות ה-flags נפל (החוקים האחרונים הידועים).</p>
-<p><strong>SDKs בצד הלקוח</strong> (דפדפן, מובייל) <em>לא</em> צריכים לקבל את כל ה-ruleset — זה היה מדליף חוקי targeting ("משתמשים ב-segment acquisition-target-acme"). הם שולחים את ה-context של המשתמש ל-edge/relay ומקבלים רק את הערכים המחושבים למשתמש הזה.</p>
+<p>It says that the flag is active, that its default variant is <code>off</code>, and that 10% of the users get <code>on</code>.</p>
+<blockquote>⚠️ Production tip: the default value in the code is what users get when the SDK can't initialize. For a release flag, the default should be the <em>old</em> behaviour. For a kill switch named <code>disable-x</code>, it should be "not disabled". Decide it deliberately.</blockquote>
+<p>"10% of the users" sounds simple. Which 10%?</p>`,
+        he: `<p>לא, כי הבדיקה מקומית. <strong>SDK בצד השרת</strong> (בשירותי ה-backend) מוריד את כל ה-ruleset בעלייה ומחזיק אותו בזיכרון. חיבור <strong>streaming</strong> (SSE או gRPC) דוחף שינויים תוך בערך 100-500 ms. לכן כל קריאה ל-<code>isEnabled()</code> היא lookup בזיכרון שלוקח מיקרו-שניות, בלי hop ברשת. אם שירות ה-flags נופל, ה-SDK ממשיך עם החוקים האחרונים שהוא מכיר.</p>
+<p><strong>SDK בצד הלקוח</strong> (דפדפן, מובייל) הוא סיפור אחר. אסור שהוא <em>יקבל</em> את כל ה-ruleset, כי זה היה חושף את חוקי ה-targeting שלך ("משתמשים ב-segment acquisition-target-acme") לכל מי שפותח את כלי המפתחים. הוא שולח את ה-context של המשתמש ל-edge או ל-relay, ומקבל בחזרה רק את הערכים של אותו משתמש.</p>
+<p>בקוד, flag הוא <code>if</code>. הדוגמה משתמשת ב-OpenFeature, שהוא API שלא תלוי בספק. שים לב ל-<code>False</code> שבקריאה:</p>
 <pre># OpenFeature (vendor-neutral API), Python, provider = flagd / LaunchDarkly / Unleash...
 from openfeature import api
 from openfeature.evaluation_context import EvaluationContext
@@ -739,7 +825,7 @@ ctx = EvaluationContext(targeting_key=user.id,
 if client.get_boolean_value("new-checkout-flow", False, ctx):   # False = safe default
     return new_checkout(cart)
 return legacy_checkout(cart)</pre>
-<p>Config של flagd (JSON, יכול לשבת ב-git / ב-ConfigMap):</p>
+<p>ה-<code>False</code> הזה הוא ה-default, ועוד רגע נחזור אליו. החוקים עצמם נמצאים מחוץ לקוד. זה config של flagd, evaluator קטן בקוד פתוח, והוא יכול לשבת ב-git או ב-ConfigMap:</p>
 <pre>{
   "flags": {
     "new-checkout-flow": {
@@ -750,13 +836,15 @@ return legacy_checkout(cart)</pre>
     }
   }
 }</pre>
-<blockquote>⚠️ Production tip: ערך ה-default בקוד הוא מה שמשתמשים מקבלים כשה-SDK לא מצליח לעלות. ב-release flag, ה-default הוא ההתנהגות ה<em>ישנה</em>. ב-kill switch בשם <code>disable-x</code>, ה-default הוא "לא מכובה" — ותחליט על זה במודע.</blockquote>`
+<p>כתוב כאן שה-flag פעיל, שה-variant כברירת מחדל הוא <code>off</code>, ושעשרה אחוזים מהמשתמשים (10%) מקבלים <code>on</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ערך ה-default בקוד הוא מה שמשתמשים מקבלים כשה-SDK לא מצליח לעלות. ב-release flag, ה-default צריך להיות ההתנהגות <em>הישנה</em>. ב-kill switch בשם <code>disable-x</code>, הוא צריך להיות "לא מכובה". החלט על זה במודע.</blockquote>
+<p>"10% מהמשתמשים" נשמע פשוט. אילו 10%?</p>`
       }
     },
     {
-      h: { en: "Percentage rollouts and consistent bucketing", he: "Rollout באחוזים ו-bucketing עקבי" },
+      h: { en: "Choosing the 10%: hash, don't roll dice", he: "לבחור את ה-10%: hash, לא קובייה" },
       body: {
-        en: `<p><code>random() &lt; 0.10</code> is wrong: the same user flips between old and new on every request (cart disappears, UI flickers), and you can't attribute metrics. Instead, hash a stable key:</p>
+        en: `<p>The first idea is usually <code>random() &lt; 0.10</code>, and it's wrong. The same user would jump between old and new on every request: the cart disappears, the UI flickers, and you can't attribute metrics to a variant. Instead, compute a hash of something stable:</p>
 <pre>import hashlib
 
 def bucket(flag_key: str, user_id: str) -&gt; int:
@@ -765,14 +853,16 @@ def bucket(flag_key: str, user_id: str) -&gt; int:
 
 def is_on(flag_key, user_id, percent):
     return bucket(flag_key, user_id) &lt; percent</pre>
+<p>The function turns the flag name and the user ID into a number between 0 and 99, and the flag is on when the number is below the percentage. Four useful properties follow:</p>
 <ul>
-<li><strong>Deterministic</strong>: user 42 always lands in the same bucket — no flicker, every server agrees with no shared state.</li>
-<li><strong>Monotonic ramp</strong>: going 10% → 25% keeps the first 10% in and adds buckets 10-24. Nobody who had the feature loses it.</li>
-<li><strong>Salt with the flag key</strong>: otherwise the same 1% of users are guinea pigs for every flag.</li>
-<li><strong>Choose the unit</strong>: <code>user_id</code> for UX, <code>tenant_id</code> for B2B (the whole company sees the same thing), <code>request_id</code> only for stateless backend changes.</li>
+<li><strong>It's deterministic.</strong> User 42 always lands in the same bucket. Nothing flickers, and all the servers agree without any shared state.</li>
+<li><strong>It grows in one direction.</strong> Going from 10% to 25% keeps the first 10% in and adds buckets 10-24. Nobody who had the feature loses it.</li>
+<li><strong>The flag key is the salt.</strong> Without it, the same 1% of users would be the guinea pigs of every flag.</li>
+<li><strong>You choose the unit.</strong> Use <code>user_id</code> for UX, <code>tenant_id</code> for B2B (so that a whole company sees the same thing), and <code>request_id</code> only for stateless backend changes.</li>
 </ul>
-<p>A typical progressive schedule: internal staff → 1% → 5% → 25% → 50% → 100%, holding each step long enough to see p99 latency, error rate and business KPIs per variant. Tools automate the gates: LaunchDarkly guarded releases, Unleash gradual rollout, Argo Rollouts / Flagger for traffic-level canaries.</p>`,
-        he: `<p><code>random() &lt; 0.10</code> זה לא נכון: אותו משתמש קופץ בין ישן לחדש בכל בקשה (העגלה נעלמת, ה-UI מהבהב), ואי אפשר לשייך מטריקות. במקום זה עושים hash למפתח יציב:</p>
+<p>Now Thursday's plan can be written down. A typical schedule is internal staff → 1% → 5% → 25% → 50% → 100%. Hold each step long enough to see p99 latency, error rate and business KPIs for each variant. Tools can automate these gates: guarded releases in LaunchDarkly, gradual rollout in Unleash, and Argo Rollouts or Flagger for canaries at the traffic level.</p>
+<p>Which tool should you take, and what happens to all these flags a year later?</p>`,
+        he: `<p>הרעיון הראשון הוא בדרך כלל <code>random() &lt; 0.10</code>, והוא לא נכון. אותו משתמש יקפוץ בין ישן לחדש בכל בקשה: העגלה נעלמת, ה-UI מהבהב, ואי אפשר לשייך מטריקות ל-variant. במקום זה, מחשבים hash של משהו יציב:</p>
 <pre>import hashlib
 
 def bucket(flag_key: str, user_id: str) -&gt; int:
@@ -781,48 +871,56 @@ def bucket(flag_key: str, user_id: str) -&gt; int:
 
 def is_on(flag_key, user_id, percent):
     return bucket(flag_key, user_id) &lt; percent</pre>
+<p>הפונקציה הופכת את שם ה-flag ואת ה-user ID למספר בין 0 ל-99, וה-flag דלוק כשהמספר קטן מהאחוז. מזה נובעות ארבע תכונות שימושיות:</p>
 <ul>
-<li><strong>דטרמיניסטי</strong>: משתמש 42 תמיד נוחת באותו bucket — בלי הבהובים, וכל השרתים מסכימים בלי state משותף.</li>
-<li><strong>Ramp מונוטוני</strong>: מעבר מ-10% ל-25% משאיר את ה-10% הראשונים בפנים ומוסיף את buckets 10-24. אף אחד שקיבל את הפיצ'ר לא מאבד אותו.</li>
-<li><strong>Salt עם מפתח ה-flag</strong>: אחרת אותו 1% של משתמשים הם שפני ניסיון בכל flag.</li>
-<li><strong>לבחור את היחידה</strong>: <code>user_id</code> ל-UX, <code>tenant_id</code> ל-B2B (כל החברה רואה אותו דבר), <code>request_id</code> רק לשינויי backend stateless.</li>
+<li><strong>זה דטרמיניסטי.</strong> משתמש 42 תמיד נוחת באותו bucket. שום דבר לא מהבהב, וכל השרתים מסכימים בלי state משותף.</li>
+<li><strong>זה גדל בכיוון אחד.</strong> מעבר מ-10% ל-25% משאיר את ה-10% הראשונים בפנים ומוסיף את buckets 10-24. אף אחד שקיבל את הפיצ'ר לא מאבד אותו.</li>
+<li><strong>מפתח ה-flag הוא ה-salt.</strong> בלעדיו, אותו 1% של משתמשים היו שפני הניסיון של כל flag.</li>
+<li><strong>אתה בוחר את היחידה.</strong> <code>user_id</code> ל-UX, <code>tenant_id</code> ל-B2B (כדי שכל החברה תראה אותו דבר), ו-<code>request_id</code> רק לשינויי backend שהם stateless.</li>
 </ul>
-<p>לוח זמנים הדרגתי טיפוסי: עובדים פנימיים ← 1% ← 5% ← 25% ← 50% ← 100%, ומחזיקים כל שלב מספיק זמן כדי לראות p99 latency, error rate ו-KPIs עסקיים לכל variant. הכלים ממכנים את השערים: guarded releases ב-LaunchDarkly, gradual rollout ב-Unleash, Argo Rollouts / Flagger ל-canaries ברמת ה-traffic.</p>`
+<p>עכשיו אפשר לכתוב את התוכנית ליום חמישי. לוח זמנים טיפוסי: עובדים פנימיים ← 1% ← 5% ← 25% ← 50% ← 100%. מחזיקים כל שלב מספיק זמן כדי לראות p99 latency, error rate ו-KPIs עסקיים לכל variant. יש כלים שממכנים את השערים האלה: guarded releases ב-LaunchDarkly, gradual rollout ב-Unleash, ו-Argo Rollouts או Flagger ל-canaries ברמת ה-traffic.</p>
+<p>איזה כלי לקחת, ומה קורה לכל ה-flags האלה אחרי שנה?</p>`
       }
     },
     {
-      h: { en: "Tools, flags in incidents, and flag debt", he: "כלים, flags ב-incidents, וחוב של flags" },
+      h: { en: "The switch that saves you, and the one that doesn't", he: "המתג שמציל אותך, והמתג שלא" },
       body: {
-        en: `<ul>
-<li><strong>LaunchDarkly</strong>: SaaS, streaming SDKs in ~30 languages, relay proxy for air-gapped/edge, experimentation, audit log, code references.</li>
-<li><strong>Unleash</strong>: open source (self-host or cloud), strategies (gradual rollout, user IDs, IPs), Unleash Edge for scale.</li>
-<li><strong>flagd + OpenFeature</strong>: CNCF; OpenFeature is the vendor-neutral SDK API, flagd a lightweight evaluator reading JSON from files, ConfigMaps or HTTP. Swap providers without touching call sites.</li>
-<li>Cloud-native: AWS AppConfig feature flags, Azure App Configuration, Firebase Remote Config.</li>
-</ul>
-<p><strong>Flags as incident mitigation</strong>: the fastest mitigation in most runbooks is "turn off the flag" — seconds, no build, no deploy pipeline, no image pull. Put kill switches on every heavy dependency (recommendations, search suggestions, third-party fraud scoring) so you can <em>degrade gracefully</em> under load. Link the flag in the alert's runbook.</p>
-<p><strong>Flag debt</strong>: every flag doubles the number of code paths. 10 independent booleans = 1,024 combinations; you'll never test them all. Hygiene:</p>
+        en: `<p>Most teams choose one of these:</p>
 <ul>
-<li>Each release flag gets an owner and an expiry date at creation; CI fails or a bot opens a cleanup PR after it passes.</li>
-<li>Track "flags at 100% for &gt; 30 days" and "flags not evaluated in 7 days" (most tools expose this).</li>
+<li><strong>LaunchDarkly</strong> is SaaS, with streaming SDKs in ~30 languages, a relay proxy for air-gapped and edge setups, experimentation, an audit log and code references.</li>
+<li><strong>Unleash</strong> is open source (self-hosted or cloud), with strategies such as gradual rollout, user IDs and IPs, and Unleash Edge for scale.</li>
+<li><strong>flagd + OpenFeature</strong> come from the CNCF. OpenFeature is the vendor-neutral SDK API, and flagd is a lightweight evaluator that reads JSON from files, ConfigMaps or HTTP. You can swap providers without touching the code that checks the flags.</li>
+<li>The clouds have their own: AWS AppConfig feature flags, Azure App Configuration and Firebase Remote Config.</li>
+</ul>
+<p>Whatever you choose, flags pay off most <strong>during an incident</strong>. In many runbooks the fastest mitigation is "turn off the flag". It takes seconds, with no build, no pipeline and no image pull. Put a kill switch on every heavy dependency (recommendations, search suggestions, third-party fraud scoring), so that you can <em>degrade gracefully</em> under load, and link the flag in the alert's runbook.</p>
+<p>The price is <strong>flag debt</strong>. Every flag doubles the number of code paths, so 10 independent booleans make 1,024 combinations, and you'll never test them all. These habits keep it under control:</p>
+<ul>
+<li>Each release flag gets an owner and an expiry date when it's created. After that date CI fails, or a bot opens a cleanup PR.</li>
+<li>Track "flags at 100% for > 30 days" and "flags not evaluated in 7 days". Most tools can show both.</li>
 <li>Test the two states that matter: all flags at their current prod values, and each new flag flipped. Avoid flags that depend on other flags.</li>
-<li>Removing a flag is a deploy: delete the old branch of code, not just the flag in the UI.</li>
+<li>Removing a flag is a deploy. Delete the old branch of the code, not only the flag in the UI.</li>
 </ul>
-<blockquote>💡 Real world: Knight Capital, 1 August 2012. A new order router reused an old flag that once enabled "Power Peg", an old order-routing function unused since 2003. The deploy reached 7 of 8 servers; on the 8th, the flag switched on the dead code, which bought high and sold low in a loop. <strong>over $460 million lost in about 45 minutes</strong> (figures from the SEC order); the firm was sold within months. Lessons: never repurpose a flag, delete dead code behind old flags, verify deploys across all hosts, and have a kill switch that actually stops trading.</blockquote>`,
-        he: `<ul>
-<li><strong>LaunchDarkly</strong>: SaaS, SDKs עם streaming בכ-30 שפות, relay proxy לסביבות air-gapped/edge, experimentation, audit log, code references.</li>
-<li><strong>Unleash</strong>: קוד פתוח (self-host או cloud), אסטרטגיות (gradual rollout, user IDs, IPs), Unleash Edge ל-scale.</li>
-<li><strong>flagd + OpenFeature</strong>: CNCF; OpenFeature הוא API ניטרלי ל-SDK, ו-flagd הוא evaluator קליל שקורא JSON מקבצים, ConfigMaps או HTTP. מחליפים provider בלי לגעת בקוד שקורא ל-flags.</li>
-<li>מנוהל בענן: AWS AppConfig feature flags, Azure App Configuration, Firebase Remote Config.</li>
-</ul>
-<p><strong>Flags כ-mitigation ב-incident</strong>: ה-mitigation הכי מהיר ברוב ה-runbooks הוא "לכבות את ה-flag" — שניות, בלי build, בלי deploy pipeline, בלי image pull. שים kill switch על כל תלות כבדה (recommendations, search suggestions, fraud scoring של צד שלישי) כדי שתוכל <em>להתדרדר בחן</em> תחת עומס. תקשר את ה-flag ב-runbook של ההתראה.</p>
-<p><strong>חוב של flags</strong>: כל flag מכפיל את מספר מסלולי הקוד. 10 booleans בלתי תלויים = 1,024 צירופים; לעולם לא תבדוק את כולם. היגיינה:</p>
+<p>How bad can it get when nobody does this?</p>
+<blockquote>💡 Real world: Knight Capital, 1 August 2012. A new order router reused an old flag. The flag had once enabled "Power Peg", an order-routing function that had not been used since 2003. The deploy reached 7 of 8 servers. On the 8th, the flag switched on the dead code, which bought high and sold low in a loop. The company <strong>lost over $460 million in about 45 minutes</strong> (figures from the SEC order), and it was sold within months. The lessons: never reuse a flag, delete dead code behind old flags, verify the deploy on all hosts, and have a kill switch that really stops trading.</blockquote>
+<p>So on Thursday the new checkout opens for the staff, then for 1%. If the error rate rises, you turn the flag off, and nobody waits for a deploy. When it reaches 100%, open the PR that deletes the flag. The next lesson to read is <a href="#/lesson/feature-flags-operations">operating feature flags</a>, and for the traffic-level version of the same idea, see <a href="#/lesson/k8s-argo-rollouts">Argo Rollouts</a>.</p>`,
+        he: `<p>רוב הצוותים בוחרים אחד מאלה:</p>
 <ul>
-<li>לכל release flag יש owner ותאריך תפוגה כבר ביצירה; ה-CI נכשל או בוט פותח PR לניקוי אחרי שהתאריך עבר.</li>
-<li>עוקבים אחרי "flags על 100% יותר מ-30 יום" ו-"flags שלא נקראו 7 ימים" (רוב הכלים חושפים את זה).</li>
-<li>בודקים את שני המצבים שחשובים: כל ה-flags בערכי ה-prod הנוכחיים, וכל flag חדש הפוך. נמנעים מ-flags שתלויים ב-flags אחרים.</li>
-<li>הסרת flag היא deploy: מוחקים את הענף הישן בקוד, לא רק את ה-flag ב-UI.</li>
+<li><strong>LaunchDarkly</strong> הוא SaaS, עם SDKs עם streaming בכ-30 שפות, relay proxy לסביבות air-gapped ו-edge, experimentation, audit log ו-code references.</li>
+<li><strong>Unleash</strong> הוא קוד פתוח (self-hosted או cloud), עם אסטרטגיות כמו gradual rollout, user IDs ו-IPs, ו-Unleash Edge ל-scale.</li>
+<li><strong>flagd + OpenFeature</strong> מגיעים מה-CNCF. OpenFeature הוא API של SDK שלא תלוי בספק, ו-flagd הוא evaluator קליל שקורא JSON מקבצים, מ-ConfigMaps או מ-HTTP. אפשר להחליף provider בלי לגעת בקוד שבודק את ה-flags.</li>
+<li>לעננים יש כלים משלהם: AWS AppConfig feature flags, Azure App Configuration ו-Firebase Remote Config.</li>
 </ul>
-<blockquote>💡 Real world: Knight Capital, 1 באוגוסט 2012. order router חדש עשה שימוש חוזר ב-flag ישן שפעם הדליק את "Power Peg", פונקציית ניתוב הוראות ישנה שלא היה בה שימוש מאז 2003. ה-deploy הגיע ל-7 מתוך 8 שרתים; בשמיני, ה-flag הדליק את הקוד המת, שקנה ביוקר ומכר בזול בלולאה. <strong>יותר מ-460 מיליון דולר הפסד בכ-45 דקות</strong> (לפי צו ה-SEC); החברה נמכרה תוך חודשים. הלקחים: לעולם לא למחזר flag, למחוק קוד מת מאחורי flags ישנים, לוודא deploy על כל השרתים, ולהחזיק kill switch שבאמת עוצר את המסחר.</blockquote>`
+<p>בכל בחירה, flags משתלמים הכי הרבה <strong>בזמן incident</strong>. בהרבה runbooks ה-mitigation המהיר ביותר הוא "לכבות את ה-flag". זה לוקח שניות, בלי build, בלי pipeline ובלי image pull. שים kill switch על כל תלות כבדה (recommendations, search suggestions, fraud scoring של צד שלישי), כדי שתוכל לעשות <em>graceful degradation</em> תחת עומס, וקשר את ה-flag ב-runbook של ההתראה.</p>
+<p>המחיר הוא <strong>חוב של flags</strong>. כל flag מכפיל את מספר מסלולי הקוד, ולכן 10 booleans בלתי תלויים הם 1,024 צירופים, ואת כולם לא תבדוק אף פעם. ההרגלים האלה שומרים על זה בשליטה:</p>
+<ul>
+<li>לכל release flag יש owner ותאריך תפוגה כבר ביצירה. אחרי התאריך ה-CI נכשל, או שבוט פותח PR לניקוי.</li>
+<li>עוקבים אחרי "flags על 100% יותר מ-30 יום" ואחרי "flags שלא נקראו 7 ימים". רוב הכלים יודעים להראות את שניהם.</li>
+<li>בודקים את שני המצבים שחשובים: כל ה-flags בערכי ה-prod הנוכחיים, וכל flag חדש הפוך. נמנעים מ-flags שתלויים ב-flags אחרים.</li>
+<li>הסרה של flag היא deploy. מוחקים את הענף הישן בקוד, ולא רק את ה-flag ב-UI.</li>
+</ul>
+<p>כמה גרוע זה יכול להיות כשאף אחד לא עושה את זה?</p>
+<blockquote>💡 מהשטח: Knight Capital, 1 באוגוסט 2012. order router חדש עשה שימוש חוזר ב-flag ישן. פעם ה-flag הזה הדליק את "Power Peg", פונקציית ניתוב הוראות שלא היה בה שימוש מאז 2003. ה-deploy הגיע ל-7 מתוך 8 שרתים. בשמיני, ה-flag הדליק את הקוד המת, שקנה ביוקר ומכר בזול בלולאה. החברה <strong>הפסידה יותר מ-460 מיליון דולר בכ-45 דקות</strong> (לפי צו ה-SEC), ונמכרה תוך חודשים. הלקחים: לעולם לא למחזר flag, למחוק קוד מת מאחורי flags ישנים, לוודא את ה-deploy על כל השרתים, ולהחזיק kill switch שבאמת עוצר את המסחר.</blockquote>
+<p>אז ביום חמישי ה-checkout החדש נפתח לעובדים, ואחר כך ל-1%. אם ה-error rate עולה, אתה מכבה את ה-flag, ואף אחד לא מחכה ל-deploy. כשהוא מגיע ל-100%, פתח את ה-PR שמוחק את ה-flag. השיעור הבא לקריאה הוא <a href="#/lesson/feature-flags-operations">תפעול של feature flags</a>, ולגרסה של אותו רעיון ברמת ה-traffic יש את <a href="#/lesson/k8s-argo-rollouts">השיעור על Argo Rollouts</a>.</p>`
       }
     }
   ],
@@ -908,11 +1006,17 @@ window.INFRA.lessons.push({
   order: 52,
   icon: "🧭",
   level: 2,
-  minutes: 13,
+  minutes: 15,
   title: { en: "Service Discovery", he: "Service Discovery" },
   tldr: {
     en: "Instances come and go and IPs change, so callers need a live, health-aware registry: DNS (watch the TTL and client caches), Consul, Kubernetes Services/EndpointSlices, Eureka, or a mesh control plane pushing endpoints over xDS. Most outages here come from stale endpoints, not from the registry itself.",
     he: "Instances עולים ויורדים וכתובות IP משתנות, אז מי שקורא צריך registry חי שמודע ל-health: DNS (שים לב ל-TTL ול-caches בצד הלקוח), Consul, Services/EndpointSlices של Kubernetes, Eureka, או control plane של mesh שדוחף endpoints ב-xDS. רוב התקלות כאן באות מ-endpoints ישנים, לא מה-registry עצמו."
+  },
+  intro: {
+    en: `<p>You moved the <code>orders</code> service to new machines and updated its DNS record. The TTL is 30 seconds, so after a minute everything should be done. Three hours later the old machines still get requests, and all of them come from one Java service.</p>
+<p>Nothing here is broken. The Java service asked for the address once and kept the answer. In a system where instances come and go all day, that's enough to cause an outage. In this lesson we'll look at the ways a service can find another one: DNS, Consul and Eureka, Kubernetes, and a mesh. For each one we'll ask how it learns that an address is no longer good. By the end you'll be able to choose one, and to explain errors that appear only during a deploy.</p>`,
+    he: `<p>העברת את השירות <code>orders</code> למכונות חדשות ועדכנת את רשומת ה-DNS שלו. ה-TTL הוא 30 שניות, אז אחרי דקה הכול אמור להיגמר. שלוש שעות אחר כך המכונות הישנות עדיין מקבלות בקשות, וכולן מגיעות משירות Java אחד.</p>
+<p>שום דבר כאן לא מקולקל. שירות ה-Java שאל על הכתובת פעם אחת ושמר את התשובה. במערכת שבה instances עולים ויורדים כל היום, זה מספיק כדי לגרום לתקלה. בשיעור הזה נעבור על הדרכים שבהן שירות יכול למצוא שירות אחר: DNS, Consul ו-Eureka, Kubernetes, ו-mesh. על כל אחת נשאל איך היא מגלה שכתובת כבר לא טובה. בסוף תדע לבחור ביניהן, וגם להסביר שגיאות שמופיעות רק בזמן deploy.</p>`
   },
   analogy: {
     en: "Service discovery is the hospital switchboard. You don't memorize which doctor sits in which room today — you call 'cardiology' and the operator connects you to whoever is on shift and not in surgery (healthy). The danger isn't the switchboard; it's the nurse who wrote yesterday's room number on her hand and keeps walking into an empty room (stale cache).",
@@ -920,9 +1024,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The problem, and client-side vs server-side discovery", he: "הבעיה, ו-discovery בצד הלקוח מול בצד השרת" },
+      h: { en: "Who keeps the address list?", he: "מי מחזיק את רשימת הכתובות?" },
       body: {
-        en: `<p>In a static world you put <code>10.0.3.17:8080</code> in a config file. In autoscaling groups, Kubernetes, spot instances and rolling deploys, an instance lives minutes to days and its IP is recycled. Discovery needs three parts: <strong>registration</strong> (who exists), <strong>health</strong> (who can take traffic), <strong>lookup</strong> (how callers find them).</p>
+        en: `<p>In a static world you write <code>10.0.3.17:8080</code> in a config file and forget about it. With autoscaling groups, Kubernetes, spot instances and rolling deploys, an instance lives for minutes to days, and then its IP is given to somebody else. So discovery needs three parts: <strong>registration</strong> (who exists), <strong>health</strong> (who can take traffic) and <strong>lookup</strong> (how callers find them).</p>
+<p>The first design question is who picks the instance, the caller or something in the middle:</p>
 <table>
 <tr><th></th><th>Client-side discovery</th><th>Server-side discovery</th></tr>
 <tr><td>How</td><td>Client queries the registry, picks an instance, connects directly</td><td>Client calls a stable address (LB / VIP / proxy); it picks the instance</td></tr>
@@ -930,8 +1035,10 @@ window.INFRA.lessons.push({
 <tr><td>Pros</td><td>No extra hop, smart LB (least-request, zone-aware)</td><td>Language-agnostic, clients stay dumb</td></tr>
 <tr><td>Cons</td><td>A library per language, logic drifts between versions</td><td>Extra hop / component to scale and monitor</td></tr>
 </table>
-<p>A service mesh is the hybrid: the logic is client-side, but lives in a sidecar (or node proxy) instead of your code.</p>`,
-        he: `<p>בעולם סטטי שמים <code>10.0.3.17:8080</code> בקובץ config. ב-autoscaling groups, Kubernetes, spot instances ו-rolling deploys, instance חי מדקות עד ימים וה-IP שלו ממוחזר. Discovery צריך שלושה חלקים: <strong>registration</strong> (מי קיים), <strong>health</strong> (מי יכול לקבל traffic), <strong>lookup</strong> (איך מי שקורא מוצא אותם).</p>
+<p>A service mesh is a hybrid. The choice is made next to the client, but in a sidecar (or a proxy on the node) and not in your code.</p>
+<p>The simplest lookup is one that every language already has, so let's start there.</p>`,
+        he: `<p>בעולם סטטי כותבים <code>10.0.3.17:8080</code> בקובץ config ושוכחים מזה. עם autoscaling groups, Kubernetes, spot instances ו-rolling deploys, instance חי מדקות עד ימים, ואז ה-IP שלו עובר למישהו אחר. לכן discovery צריך שלושה חלקים: <strong>registration</strong> (מי קיים), <strong>health</strong> (מי יכול לקבל traffic) ו-<strong>lookup</strong> (איך מי שקורא מוצא אותם).</p>
+<p>שאלת התכנון הראשונה היא מי בוחר את ה-instance, מי שקורא או משהו באמצע:</p>
 <table>
 <tr><th></th><th>Discovery בצד הלקוח</th><th>Discovery בצד השרת</th></tr>
 <tr><td>איך</td><td>הלקוח שואל את ה-registry, בוחר instance, ומתחבר ישירות</td><td>הלקוח קורא לכתובת יציבה (LB / VIP / proxy); היא בוחרת את ה-instance</td></tr>
@@ -939,48 +1046,56 @@ window.INFRA.lessons.push({
 <tr><td>יתרונות</td><td>בלי hop נוסף, LB חכם (least-request, מודע ל-zone)</td><td>לא תלוי שפה, הלקוחות נשארים "טיפשים"</td></tr>
 <tr><td>חסרונות</td><td>ספרייה לכל שפה, הלוגיקה מתפצלת בין גרסאות</td><td>hop / רכיב נוסף שצריך לעשות לו scale ומוניטורינג</td></tr>
 </table>
-<p>Service mesh הוא ההיברידי: הלוגיקה בצד הלקוח, אבל יושבת ב-sidecar (או proxy ב-node) במקום בקוד שלך.</p>`
+<p>Service mesh הוא היברידי. הבחירה נעשית ליד הלקוח, אבל ב-sidecar (או ב-proxy על ה-node) ולא בקוד שלך.</p>
+<p>ה-lookup הפשוט ביותר הוא זה שכבר קיים בכל שפה, אז נתחיל ממנו.</p>`
       }
     },
     {
-      h: { en: "DNS-based discovery and its caching traps", he: "Discovery מבוסס DNS ומלכודות ה-caching שלו" },
+      h: { en: "DNS, and why the old address lives on", he: "DNS, ולמה הכתובת הישנה ממשיכה לחיות" },
       body: {
-        en: `<p>DNS is universal — every language can resolve a name. But DNS was built for records that change daily, not every 30 seconds:</p>
+        en: `<p>Every language can resolve a name, so DNS works everywhere. But it was designed for records that change once a day, not every 30 seconds. That leads to five traps, and our Java service fell into at least one of them:</p>
 <ul>
-<li><strong>TTL is a request, not a guarantee</strong>: resolvers, OS caches (nscd, systemd-resolved) and language runtimes may hold records longer.</li>
-<li><strong>JVM</strong>: <code>networkaddress.cache.ttl</code> defaults to 30 s in modern JDKs, but <em>forever</em> when a security manager is installed (older app servers). Negative answers are cached 10 s (<code>networkaddress.cache.negative.ttl</code>). AWS recommends ≤ 60 s.</li>
-<li><strong>Connection pools ignore DNS</strong>: once a keep-alive / gRPC HTTP/2 connection is open, the client never re-resolves. New instances get no traffic; removed instances keep getting it until the TCP connection breaks. Fix: max connection age (<code>MAX_CONNECTION_AGE</code> on gRPC servers, pool max-lifetime).</li>
-<li><strong>No health in plain DNS</strong>: a record stays until someone removes it. Route 53 health checks / Consul DNS fill this gap.</li>
-<li><strong>Response size</strong>: classic UDP DNS answers are limited to 512 bytes without EDNS0; large A-record sets get truncated, so clients see only a subset.</li>
+<li><strong>The TTL is a request, not a guarantee.</strong> Resolvers, OS caches (nscd, systemd-resolved) and language runtimes may keep a record longer.</li>
+<li><strong>The JVM has its own cache.</strong> <code>networkaddress.cache.ttl</code> is 30 s by default in modern JDKs, but <em>forever</em> when a security manager is installed (older app servers). Negative answers are cached for 10 s (<code>networkaddress.cache.negative.ttl</code>). AWS recommends 60 s or less.</li>
+<li><strong>Connection pools ignore DNS.</strong> Once a keep-alive or gRPC (HTTP/2) connection is open, the client never resolves the name again. New instances get no traffic, and removed ones keep getting it until the TCP connection breaks. The fix is a maximum age for connections (<code>MAX_CONNECTION_AGE</code> on gRPC servers, max-lifetime in the pool).</li>
+<li><strong>Plain DNS knows nothing about health.</strong> A record stays until someone removes it. Route 53 health checks and Consul DNS fill this gap.</li>
+<li><strong>The answer has a size limit.</strong> Classic DNS over UDP is limited to 512 bytes without EDNS0. A large set of A records is truncated, and clients see only part of it.</li>
 </ul>
+<p>You can fix the JVM cache with one line at startup. After it, <code>dig</code> shows what DNS itself answers, and the number 30 is the remaining TTL:</p>
 <pre># JVM: set once at startup (or in $JAVA_HOME/conf/security/java.security)
 java.security.Security.setProperty("networkaddress.cache.ttl", "30");
 
 $ dig +noall +answer orders.internal.acme.io
 orders.internal.acme.io. 30 IN A 10.0.1.14
 orders.internal.acme.io. 30 IN A 10.0.2.31</pre>
-<blockquote>⚠️ Production tip: in Kubernetes, the default <code>ndots:5</code> means <code>api.stripe.com</code> is tried as <code>api.stripe.com.prod.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> first — 3+ wasted queries per lookup. Use FQDNs with a trailing dot or lower ndots for heavy external callers.</blockquote>`,
-        he: `<p>DNS הוא אוניברסלי — כל שפה יודעת לעשות resolve לשם. אבל DNS נבנה לרשומות שמשתנות פעם ביום, לא כל 30 שניות:</p>
+<p>If <code>dig</code> shows the new addresses and the service still calls the old ones, the problem is in the client, in its cache or its open connections.</p>
+<blockquote>⚠️ Production tip: in Kubernetes, the default <code>ndots:5</code> means that <code>api.stripe.com</code> is first tried as <code>api.stripe.com.prod.svc.cluster.local</code>, <code>...svc.cluster.local</code> and <code>...cluster.local</code>. That's 3 or more wasted queries for each lookup. Use an FQDN with a trailing dot, or lower ndots, in services that call the outside world a lot.</blockquote>
+<p>What DNS is missing most is health. The next tools were built around it.</p>`,
+        he: `<p>כל שפה יודעת לעשות resolve לשם, ולכן DNS עובד בכל מקום. אבל הוא תוכנן לרשומות שמשתנות פעם ביום, לא כל 30 שניות. מזה נובעות חמש מלכודות, ושירות ה-Java שלנו נפל לפחות באחת מהן:</p>
 <ul>
-<li><strong>TTL הוא בקשה, לא הבטחה</strong>: resolvers, caches של מערכת ההפעלה (nscd, systemd-resolved) ו-runtimes של שפות עלולים להחזיק רשומות יותר זמן.</li>
-<li><strong>JVM</strong>: <code>networkaddress.cache.ttl</code> הוא 30 שניות כברירת מחדל ב-JDKs מודרניים, אבל <em>לנצח</em> כשמותקן security manager (app servers ישנים). תשובות שליליות נשמרות 10 שניות (<code>networkaddress.cache.negative.ttl</code>). AWS ממליצים על 60 שניות או פחות.</li>
-<li><strong>Connection pools מתעלמים מ-DNS</strong>: ברגע שחיבור keep-alive / gRPC HTTP/2 פתוח, הלקוח לא עושה resolve מחדש. Instances חדשים לא מקבלים traffic; instances שהוסרו ממשיכים לקבל עד שחיבור ה-TCP נשבר. התיקון: גיל מקסימלי לחיבור (<code>MAX_CONNECTION_AGE</code> בשרתי gRPC, max-lifetime ב-pool).</li>
-<li><strong>אין health ב-DNS רגיל</strong>: רשומה נשארת עד שמישהו מוחק אותה. health checks של Route 53 / Consul DNS ממלאים את הפער.</li>
-<li><strong>גודל תשובה</strong>: תשובת DNS קלאסית ב-UDP מוגבלת ל-512 בתים בלי EDNS0; סט גדול של A records נחתך, והלקוחות רואים רק חלק.</li>
+<li><strong>ה-TTL הוא בקשה, לא הבטחה.</strong> Resolvers, caches של מערכת ההפעלה (nscd, systemd-resolved) ו-runtimes של שפות עלולים להחזיק רשומה יותר זמן.</li>
+<li><strong>ל-JVM יש cache משלו.</strong> <code>networkaddress.cache.ttl</code> הוא 30 שניות כברירת מחדל ב-JDKs מודרניים, אבל <em>לנצח</em> כשמותקן security manager (app servers ישנים). תשובות שליליות נשמרות 10 שניות (<code>networkaddress.cache.negative.ttl</code>). AWS ממליצים על 60 שניות או פחות.</li>
+<li><strong>Connection pools מתעלמים מ-DNS.</strong> ברגע שחיבור keep-alive או gRPC (HTTP/2) פתוח, הלקוח לא עושה שוב resolve לשם. Instances חדשים לא מקבלים traffic, ואלה שהוסרו ממשיכים לקבל עד שחיבור ה-TCP נשבר. התיקון הוא גיל מקסימלי לחיבור (<code>MAX_CONNECTION_AGE</code> בשרתי gRPC, או max-lifetime ב-pool).</li>
+<li><strong>DNS רגיל לא יודע כלום על health.</strong> רשומה נשארת עד שמישהו מוחק אותה. Health checks של Route 53 ו-Consul DNS ממלאים את הפער.</li>
+<li><strong>לתשובה יש מגבלת גודל.</strong> DNS קלאסי מעל UDP מוגבל ל-512 בתים בלי EDNS0. סט גדול של A records נחתך, והלקוחות רואים רק חלק ממנו.</li>
 </ul>
+<p>את ה-cache של ה-JVM מתקנים בשורה אחת בעלייה. אחריה, <code>dig</code> מראה מה ה-DNS עצמו עונה, והמספר 30 הוא ה-TTL שנשאר:</p>
 <pre># JVM: set once at startup (or in $JAVA_HOME/conf/security/java.security)
 java.security.Security.setProperty("networkaddress.cache.ttl", "30");
 
 $ dig +noall +answer orders.internal.acme.io
 orders.internal.acme.io. 30 IN A 10.0.1.14
 orders.internal.acme.io. 30 IN A 10.0.2.31</pre>
-<blockquote>⚠️ Production tip: ב-Kubernetes, ברירת המחדל <code>ndots:5</code> אומרת ש-<code>api.stripe.com</code> נבדק קודם כ-<code>api.stripe.com.prod.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> — 3 שאילתות מבוזבזות ויותר לכל lookup. תשתמש ב-FQDN עם נקודה בסוף או תוריד את ndots לשירותים שקוראים הרבה החוצה.</blockquote>`
+<p>אם <code>dig</code> מראה את הכתובות החדשות והשירות עדיין פונה לישנות, הבעיה היא בלקוח: ב-cache שלו או בחיבורים הפתוחים שלו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-Kubernetes, ברירת המחדל <code>ndots:5</code> אומרת ש-<code>api.stripe.com</code> נבדק קודם כ-<code>api.stripe.com.prod.svc.cluster.local</code>, כ-<code>...svc.cluster.local</code> וכ-<code>...cluster.local</code>. אלה 3 שאילתות מבוזבזות ויותר לכל lookup. בשירותים שקוראים הרבה החוצה, השתמש ב-FQDN עם נקודה בסוף או הורד את ה-ndots.</blockquote>
+<p>מה שהכי חסר ל-DNS הוא health. הכלים הבאים נבנו סביבו.</p>`
       }
     },
     {
-      h: { en: "Consul and Eureka", he: "Consul ו-Eureka" },
+      h: { en: "A registry that checks health: Consul and Eureka", he: "Registry שבודק health: Consul ו-Eureka" },
       body: {
-        en: `<p><strong>Consul</strong>: a Raft cluster of 3 or 5 servers holds the <strong>catalog</strong>; an agent on every node registers local services and runs their <strong>health checks</strong> (HTTP, TCP, gRPC, TTL, script). Only passing instances are returned by queries. Lookup via HTTP API or the built-in <strong>DNS interface</strong> on port 8600.</p>
+        en: `<p>In <strong>Consul</strong>, a Raft cluster of 3 or 5 servers holds the <strong>catalog</strong>. An agent on every node registers the local services and runs their <strong>health checks</strong> (HTTP, TCP, gRPC, TTL or a script). Queries return only the instances that pass. You ask through an HTTP API, or through a built-in <strong>DNS interface</strong> on port 8600.</p>
+<p>This is a service definition with a check, followed by the two ways to ask who is healthy:</p>
 <pre>service {
   name = "orders"
   port = 8080
@@ -998,9 +1113,13 @@ $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 1 1 8080 0a00021f.addr.dc1.consul.
 
 $ curl -s 'localhost:8500/v1/health/service/orders?passing' | jq '.[].Service.Address'</pre>
-<p>Consul DNS defaults to TTL 0 for service records (no caching), which is accurate but puts every lookup on the agent — tune <code>dns_config.service_ttl</code> for hot paths.</p>
-<p><strong>Eureka</strong> (Netflix, Spring Cloud): instances register and send a heartbeat every <strong>30 s</strong>; the lease expires after <strong>90 s</strong> without one; clients cache the registry and refresh every 30 s. Worst case a dead instance is still handed out for ~2-3 minutes — your client needs retries on another instance. <strong>Self-preservation mode</strong>: if heartbeats drop sharply (more than ~15% missing, typical of a network partition), Eureka stops expiring instances rather than wiping the registry — it favors availability (AP) over accuracy.</p>`,
-        he: `<p><strong>Consul</strong>: cluster של Raft עם 3 או 5 שרתים מחזיק את ה-<strong>catalog</strong>; agent על כל node רושם את השירותים המקומיים ומריץ את ה-<strong>health checks</strong> שלהם (HTTP, TCP, gRPC, TTL, script). שאילתות מחזירות רק instances שעוברים. ה-lookup דרך HTTP API או דרך ה-<strong>DNS interface</strong> המובנה בפורט 8600.</p>
+<p>The SRV answer includes the port as well as the address, and an instance that has failed its check simply isn't there. After a minute in a critical state, it's removed from the catalog altogether.</p>
+<p>Consul's DNS answers for services have a TTL of 0 by default, so nobody caches them. That's accurate, but it puts every lookup on the agent. For hot paths, tune <code>dns_config.service_ttl</code>.</p>
+<p><strong>Eureka</strong> (from Netflix, used in Spring Cloud) works differently: the instances report by themselves. Each one registers and sends a heartbeat every <strong>30 s</strong>, and its lease expires after <strong>90 s</strong> without one. The clients keep a copy of the registry and refresh it every 30 s. Add these up, and in the worst case a dead instance is still handed out for ~2-3 minutes, so the client must retry on another instance.</p>
+<p>What if a network problem hides many instances at once? Eureka then enters <strong>self-preservation mode</strong>. When heartbeats drop sharply (more than ~15% missing, typical of a network partition), it stops expiring instances and keeps the registry. It prefers availability (AP) over accuracy.</p>
+<p>In Kubernetes you usually install neither of these, because the platform does the same job.</p>`,
+        he: `<p>ב-<strong>Consul</strong>, cluster של Raft עם 3 או 5 שרתים מחזיק את ה-<strong>catalog</strong>. Agent על כל node רושם את השירותים המקומיים ומריץ את ה-<strong>health checks</strong> שלהם (HTTP, TCP, gRPC, TTL או script). שאילתות מחזירות רק instances שעוברים את הבדיקה. שואלים דרך HTTP API, או דרך <strong>DNS interface</strong> מובנה בפורט 8600.</p>
+<p>זאת הגדרה של שירות עם בדיקה, ואחריה שתי הדרכים לשאול מי בריא:</p>
 <pre>service {
   name = "orders"
   port = 8080
@@ -1018,14 +1137,18 @@ $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 1 1 8080 0a00021f.addr.dc1.consul.
 
 $ curl -s 'localhost:8500/v1/health/service/orders?passing' | jq '.[].Service.Address'</pre>
-<p>Consul DNS מחזיר כברירת מחדל TTL 0 לרשומות שירות (בלי caching), שזה מדויק אבל שם כל lookup על ה-agent — תכוונן את <code>dns_config.service_ttl</code> למסלולים חמים.</p>
-<p><strong>Eureka</strong> (Netflix, Spring Cloud): instances נרשמים ושולחים heartbeat כל <strong>30 שניות</strong>; ה-lease פג אחרי <strong>90 שניות</strong> בלי heartbeat; הלקוחות מחזיקים cache של ה-registry ומרעננים כל 30 שניות. במקרה הגרוע instance מת עדיין מחולק כ-2-3 דקות — הלקוח שלך צריך retries ל-instance אחר. <strong>Self-preservation mode</strong>: אם ה-heartbeats צונחים בחדות (יותר מ-15% חסרים בערך, טיפוסי ל-network partition), Eureka מפסיק להפקיע instances במקום למחוק את ה-registry — הוא מעדיף זמינות (AP) על פני דיוק.</p>`
+<p>תשובת ה-SRV כוללת גם את הפורט וגם את הכתובת, ו-instance שנכשל בבדיקה פשוט לא מופיע בה. אחרי דקה במצב critical הוא גם נמחק מה-catalog.</p>
+<p>תשובות ה-DNS של Consul לשירותים מגיעות כברירת מחדל עם TTL 0, ולכן אף אחד לא שומר אותן ב-cache. זה מדויק, אבל שם כל lookup על ה-agent. למסלולים חמים, כוונן את <code>dns_config.service_ttl</code>.</p>
+<p><strong>Eureka</strong> (מבית Netflix, נפוץ ב-Spring Cloud) עובד אחרת: ה-instances מדווחים בעצמם. כל אחד נרשם ושולח heartbeat כל <strong>30 שניות</strong>, וה-lease שלו פג אחרי <strong>90 שניות</strong> בלי heartbeat. הלקוחות מחזיקים עותק של ה-registry ומרעננים אותו כל 30 שניות. ביחד, במקרה הגרוע instance מת עדיין מחולק בערך 2-3 דקות, ולכן הלקוח חייב לעשות retry ל-instance אחר.</p>
+<p>ומה אם בעיית רשת מסתירה הרבה instances בבת אחת? אז Eureka נכנס ל-<strong>self-preservation mode</strong>. כשה-heartbeats צונחים בחדות (יותר מ-15% חסרים בערך, טיפוסי ל-network partition), הוא מפסיק להפקיע instances ושומר על ה-registry. הוא מעדיף זמינות (AP) על פני דיוק.</p>
+<p>ב-Kubernetes בדרך כלל לא מתקינים אף אחד מהם, כי הפלטפורמה עושה את אותה עבודה.</p>`
       }
     },
     {
-      h: { en: "Kubernetes: Services, EndpointSlices, headless", he: "Kubernetes: Services, EndpointSlices, headless" },
+      h: { en: "Kubernetes does it for you", he: "Kubernetes עושה את זה בשבילך" },
       body: {
-        en: `<p>Registration is automatic: the EndpointSlice controller watches pods matching a Service selector and lists those whose <strong>readiness probe</strong> passes. kube-proxy (iptables / IPVS / nftables) or Cilium eBPF programs the ClusterIP → pod IP mapping on every node. CoreDNS answers <code>orders.prod.svc.cluster.local</code> with the ClusterIP.</p>
+        en: `<p>Here registration is automatic. The EndpointSlice controller watches the Pods that match a Service's selector, and lists those whose <strong>readiness probe</strong> passes. On every node, kube-proxy (iptables / IPVS / nftables) or the eBPF programs of Cilium map the ClusterIP to Pod IPs. CoreDNS answers <code>orders.prod.svc.cluster.local</code> with that ClusterIP, so the caller never sees the addresses change.</p>
+<p>You can look at the registry directly. The first command shows the addresses, and the second shows a Pod that is on its way out:</p>
 <pre>$ kubectl get endpointslices -n prod -l kubernetes.io/service-name=orders
 NAME           ADDRESSTYPE   PORTS   ENDPOINTS                      AGE
 orders-7xk2p   IPv4          8080    10.0.1.14,10.0.2.31,10.0.3.9   12d
@@ -1035,8 +1158,8 @@ $ kubectl get endpointslice orders-7xk2p -n prod -o yaml | grep -A3 conditions
     ready: false
     serving: true
     terminating: true      # pod is shutting down, draining</pre>
-<p>EndpointSlices hold up to 100 endpoints each by default, so a 5,000-pod Service updates small slices instead of one giant Endpoints object pushed to every node.</p>
-<p><strong>Headless Service</strong> (<code>clusterIP: None</code>): no VIP; DNS returns the pod IPs directly (A records per ready pod), and with a StatefulSet each pod gets a stable name — <code>kafka-0.kafka.prod.svc.cluster.local</code>. Used for databases, Kafka, Cassandra, and for client-side load balancing of gRPC (which otherwise pins to one pod through a ClusterIP).</p>
+<p>The Pod in the second output isn't <code>ready</code>, so it gets no new traffic, but it's still <code>serving</code> the requests it has while it's <code>terminating</code>. An EndpointSlice holds up to 100 endpoints by default. A Service with 5,000 Pods therefore updates small slices, and doesn't push one giant Endpoints object to every node.</p>
+<p>Sometimes the caller does need the real addresses. A <strong>headless Service</strong> (<code>clusterIP: None</code>) has no VIP, and DNS returns the Pod IPs, one A record per ready Pod. With a StatefulSet each Pod also gets a stable name, such as <code>kafka-0.kafka.prod.svc.cluster.local</code>. This is used for databases, Kafka and Cassandra, and for client-side balancing of gRPC, which otherwise sticks to one Pod behind a ClusterIP. This is one for Kafka:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: kafka, namespace: prod }
@@ -1044,8 +1167,11 @@ spec:
   clusterIP: None
   selector: { app: kafka }
   ports: [{ name: broker, port: 9092 }]
-  publishNotReadyAddresses: true   # peers must find each other before ready</pre>`,
-        he: `<p>ה-registration אוטומטי: ה-EndpointSlice controller עוקב אחרי pods שתואמים ל-selector של ה-Service ומונה את אלה שה-<strong>readiness probe</strong> שלהם עובר. kube-proxy (iptables / IPVS / nftables) או תוכניות eBPF של Cilium מתכנתים את המיפוי ClusterIP ← pod IP על כל node. CoreDNS עונה על <code>orders.prod.svc.cluster.local</code> עם ה-ClusterIP.</p>
+  publishNotReadyAddresses: true   # peers must find each other before ready</pre>
+<p>The last line is there because the brokers have to find each other before any of them is ready.</p>
+<p>Even here there's a delay between "the Pod is gone" and "everybody knows". The last section is about that delay.</p>`,
+        he: `<p>כאן ה-registration אוטומטי. ה-EndpointSlice controller עוקב אחרי ה-Pods שמתאימים ל-selector של ה-Service, ורושם את אלה שה-<strong>readiness probe</strong> שלהם עובר. על כל node, ה-kube-proxy (iptables / IPVS / nftables) או תוכניות ה-eBPF של Cilium ממפים את ה-ClusterIP לכתובות של ה-Pods. CoreDNS עונה על <code>orders.prod.svc.cluster.local</code> עם ה-ClusterIP הזה, ולכן מי שקורא לא רואה שהכתובות מתחלפות.</p>
+<p>אפשר להסתכל על ה-registry ישירות. הפקודה הראשונה מראה את הכתובות, והשנייה מראה Pod שנמצא בדרך החוצה:</p>
 <pre>$ kubectl get endpointslices -n prod -l kubernetes.io/service-name=orders
 NAME           ADDRESSTYPE   PORTS   ENDPOINTS                      AGE
 orders-7xk2p   IPv4          8080    10.0.1.14,10.0.2.31,10.0.3.9   12d
@@ -1055,8 +1181,8 @@ $ kubectl get endpointslice orders-7xk2p -n prod -o yaml | grep -A3 conditions
     ready: false
     serving: true
     terminating: true      # pod is shutting down, draining</pre>
-<p>כל EndpointSlice מחזיק עד 100 endpoints כברירת מחדל, כך ש-Service עם 5,000 pods מעדכן slices קטנים במקום אובייקט Endpoints ענק שנדחף לכל node.</p>
-<p><strong>Headless Service</strong> (<code>clusterIP: None</code>): בלי VIP; ה-DNS מחזיר ישירות את כתובות ה-pods (A record לכל pod שהוא ready), ועם StatefulSet כל pod מקבל שם יציב — <code>kafka-0.kafka.prod.svc.cluster.local</code>. משתמשים בזה לדאטהבייסים, Kafka, Cassandra, ול-load balancing בצד הלקוח של gRPC (שאחרת נצמד ל-pod אחד דרך ClusterIP).</p>
+<p>ה-Pod בפלט השני לא <code>ready</code>, ולכן הוא לא מקבל traffic חדש, אבל הוא עדיין <code>serving</code> את הבקשות שכבר יש לו בזמן שהוא <code>terminating</code>. כל EndpointSlice מחזיק עד 100 endpoints כברירת מחדל. לכן Service עם 5,000 Pods מעדכן slices קטנים, ולא דוחף אובייקט Endpoints ענק לכל node.</p>
+<p>לפעמים מי שקורא כן צריך את הכתובות האמיתיות. ל-<strong>headless Service</strong> (<code>clusterIP: None</code>) אין VIP, וה-DNS מחזיר את כתובות ה-Pods, A record אחד לכל Pod שהוא ready. עם StatefulSet כל Pod מקבל גם שם יציב, כמו <code>kafka-0.kafka.prod.svc.cluster.local</code>. משתמשים בזה לדאטהבייסים, ל-Kafka ול-Cassandra, וגם ל-load balancing של gRPC בצד הלקוח, שאחרת נצמד ל-Pod אחד מאחורי ClusterIP. כך זה נראה ל-Kafka:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: kafka, namespace: prod }
@@ -1064,42 +1190,50 @@ spec:
   clusterIP: None
   selector: { app: kafka }
   ports: [{ name: broker, port: 9092 }]
-  publishNotReadyAddresses: true   # peers must find each other before ready</pre>`
+  publishNotReadyAddresses: true   # peers must find each other before ready</pre>
+<p>השורה האחרונה נמצאת שם כי ה-brokers צריכים למצוא זה את זה לפני שמישהו מהם ready.</p>
+<p>גם כאן יש עיכוב בין "ה-Pod איננו" לבין "כולם יודעים". החלק האחרון עוסק בעיכוב הזה.</p>`
       }
     },
     {
-      h: { en: "Mesh xDS, AWS Cloud Map, and stale-endpoint failures", he: "xDS של mesh, AWS Cloud Map, וכשלים של endpoints ישנים" },
+      h: { en: "Pushing updates, and the outages that remain", he: "לדחוף עדכונים, והתקלות שעדיין נשארות" },
       body: {
-        en: `<p><strong>xDS</strong> is Envoy's discovery API family: LDS (listeners), RDS (routes), CDS (clusters), <strong>EDS</strong> (endpoints). Istiod (or Consul, Linkerd's destination service in its own protocol) watches Kubernetes/registries and <em>pushes</em> endpoint changes to every proxy over a long-lived gRPC stream — no polling, no DNS TTL. gRPC clients can speak xDS directly ("proxyless").</p>
+        en: `<p>All the lookups so far ask a question and keep the answer. A mesh turns this around and pushes. <strong>xDS</strong> is Envoy's family of discovery APIs: LDS (listeners), RDS (routes), CDS (clusters) and <strong>EDS</strong> (endpoints). Istiod (or Consul; Linkerd's destination service does it in its own protocol) watches Kubernetes or another registry, and <em>pushes</em> each change to every proxy over a long-lived gRPC stream. There's no polling and no DNS TTL. gRPC clients can also speak xDS directly ("proxyless").</p>
+<p>You can ask one proxy which endpoints it knows. Look at the OUTLIER CHECK column:</p>
 <pre>$ istioctl proxy-config endpoints deploy/checkout -n prod --cluster "outbound|8080||orders.prod.svc.cluster.local"
 ENDPOINT          STATUS      OUTLIER CHECK   CLUSTER
 10.0.1.14:8080    HEALTHY     OK              outbound|8080||orders.prod...
 10.0.2.31:8080    HEALTHY     EJECTED         outbound|8080||orders.prod...</pre>
-<p><strong>AWS Cloud Map</strong>: a registry for ECS, EKS, EC2 and Lambda resources. Namespaces are DNS-public, DNS-private (Route 53 records) or HTTP-only (query via <code>DiscoverInstances</code> API, no DNS caching issues). ECS Service Connect builds on it. Health via Route 53 health checks (public) or custom health status reported by your code.</p>
-<p><strong>Stale-endpoint failure modes</strong> (the real outages):</p>
+<p>The second endpoint is registered and healthy, but this proxy has <code>EJECTED</code> it because calls to it kept failing.</p>
+<p><strong>AWS Cloud Map</strong> is a registry for resources of ECS, EKS, EC2 and Lambda. Its namespaces are public DNS, private DNS (Route 53 records) or HTTP only, where you query the <code>DiscoverInstances</code> API and avoid DNS caching. ECS Service Connect is built on it. Health comes from Route 53 health checks (public) or from a custom status that your code reports.</p>
+<p>In all of these systems, the real outages come from <strong>stale endpoints</strong>:</p>
 <ul>
-<li><strong>Termination race</strong>: pod gets SIGTERM and exits while kube-proxy on other nodes still routes to it → 502s on every deploy. Fix: <code>preStop: sleep 5-10</code>, keep serving during drain, honor <code>terminationGracePeriodSeconds</code>.</li>
-<li><strong>Zombie registration</strong>: process deadlocked but the agent's TCP check passes. Health checks must exercise the app (HTTP <code>/healthz</code> hitting the request path), not just the port.</li>
-<li><strong>Deregistration never happens</strong>: VM killed without cleanup → registry entry stays until TTL/lease expiry (Eureka 90 s; Consul <code>deregister_critical_service_after</code>).</li>
-<li><strong>IP reuse</strong>: a stale cache points at an IP now owned by a <em>different</em> service. With mTLS + identity checks the call fails safely; without it, you may write to the wrong system.</li>
-<li><strong>Registry outage</strong>: clients must keep their last-known list (Eureka client cache, Envoy keeps endpoints) rather than empty it — fail static, not fail closed.</li>
+<li><strong>A race at termination</strong>: a Pod gets SIGTERM and exits while kube-proxy on other nodes still routes to it, so every deploy produces 502s. Add <code>preStop: sleep 5-10</code>, keep serving during the drain, and respect <code>terminationGracePeriodSeconds</code>.</li>
+<li><strong>A zombie registration</strong>: the process is deadlocked, but the agent's TCP check passes. A health check must exercise the app (HTTP <code>/healthz</code> through the request path), not only the port.</li>
+<li><strong>A deregistration that never happens</strong>: a VM is killed without cleanup, and its entry stays until the TTL or lease expires (90 s in Eureka, <code>deregister_critical_service_after</code> in Consul).</li>
+<li><strong>A reused IP</strong>: a stale cache points to an IP that now belongs to a <em>different</em> service. With mTLS and identity checks the call fails safely. Without them, you may write to the wrong system.</li>
+<li><strong>The registry itself is down</strong>: clients must keep the last list they know (as the Eureka client cache and Envoy do) and not empty it. Fail static, not fail closed.</li>
 </ul>
-<blockquote>💡 Real world: outlier detection (Envoy ejects an endpoint after N consecutive 5xx) plus retries to a different host covers the window between "instance died" and "registry noticed" — discovery is eventually consistent, so your clients must be resilient.</blockquote>`,
-        he: `<p><strong>xDS</strong> היא משפחת ה-APIs של Envoy ל-discovery: LDS (listeners), RDS (routes), CDS (clusters), <strong>EDS</strong> (endpoints). Istiod (או Consul; ה-destination service של Linkerd בפרוטוקול משלו) עוקב אחרי Kubernetes/registries ו<em>דוחף</em> שינויי endpoints לכל proxy על stream של gRPC ארוך-חיים — בלי polling, בלי DNS TTL. לקוחות gRPC יכולים לדבר xDS ישירות ("proxyless").</p>
+<blockquote>💡 Real world: between "the instance died" and "the registry noticed" there's always a window. Outlier detection (Envoy ejects an endpoint after N consecutive 5xx) together with retries to a different host covers it. Discovery is eventually consistent, so your clients must be resilient.</blockquote>
+<p>Back to the Java service that called the old machines for three hours. DNS did its job. The client held on to an old answer, in its cache or in its connections, and nobody told it to let go. When you choose a discovery mechanism, ask how a caller finds out that an address is dead, and how long that takes. To continue, read <a href="#/lesson/service-discovery-deep">service discovery in depth</a>, and <a href="#/lesson/arch-resilience">resilience patterns</a> for the retries that cover the window.</p>`,
+        he: `<p>כל שיטות ה-lookup עד עכשיו שואלות שאלה ושומרות את התשובה. Mesh הופך את זה ודוחף. <strong>xDS</strong> היא משפחת ה-APIs של Envoy ל-discovery: LDS (listeners), RDS (routes), CDS (clusters) ו-<strong>EDS</strong> (endpoints). Istiod (או Consul; ה-destination service של Linkerd עושה את זה בפרוטוקול משלו) עוקב אחרי Kubernetes או registry אחר, ו<em>דוחף</em> כל שינוי לכל proxy על stream של gRPC שנשאר פתוח. אין polling ואין DNS TTL. גם לקוחות gRPC יכולים לדבר xDS ישירות ("proxyless").</p>
+<p>אפשר לשאול proxy אחד אילו endpoints הוא מכיר. הסתכל על העמודה OUTLIER CHECK:</p>
 <pre>$ istioctl proxy-config endpoints deploy/checkout -n prod --cluster "outbound|8080||orders.prod.svc.cluster.local"
 ENDPOINT          STATUS      OUTLIER CHECK   CLUSTER
 10.0.1.14:8080    HEALTHY     OK              outbound|8080||orders.prod...
 10.0.2.31:8080    HEALTHY     EJECTED         outbound|8080||orders.prod...</pre>
-<p><strong>AWS Cloud Map</strong>: registry ל-resources של ECS, EKS, EC2 ו-Lambda. Namespaces הם DNS ציבורי, DNS פרטי (רשומות Route 53) או HTTP בלבד (שאילתה דרך ה-API <code>DiscoverInstances</code>, בלי בעיות של DNS caching). ECS Service Connect בנוי עליו. Health דרך health checks של Route 53 (ציבורי) או health status מותאם שהקוד שלך מדווח.</p>
-<p><strong>כשלים של endpoints ישנים</strong> (התקלות האמיתיות):</p>
+<p>ה-endpoint השני רשום ובריא, אבל ה-proxy הזה סימן אותו <code>EJECTED</code>, כי הקריאות אליו נכשלו שוב ושוב.</p>
+<p><strong>AWS Cloud Map</strong> הוא registry ל-resources של ECS, EKS, EC2 ו-Lambda. ה-namespaces שלו הם DNS ציבורי, DNS פרטי (רשומות Route 53) או HTTP בלבד, ואז שואלים את ה-API <code>DiscoverInstances</code> ונמנעים מ-DNS caching. ECS Service Connect בנוי עליו. ה-health מגיע מ-health checks של Route 53 (ציבורי) או מסטטוס מותאם שהקוד שלך מדווח.</p>
+<p>בכל המערכות האלה, התקלות האמיתיות באות מ-<strong>endpoints ישנים</strong>:</p>
 <ul>
-<li><strong>מרוץ בסיום</strong>: pod מקבל SIGTERM ויוצא בזמן ש-kube-proxy על nodes אחרים עדיין מנתב אליו ← 502 בכל deploy. התיקון: <code>preStop: sleep 5-10</code>, להמשיך לשרת בזמן ה-drain, לכבד את <code>terminationGracePeriodSeconds</code>.</li>
-<li><strong>רישום זומבי</strong>: התהליך ב-deadlock אבל ה-TCP check של ה-agent עובר. Health checks צריכים להפעיל את האפליקציה (HTTP <code>/healthz</code> שעובר במסלול הבקשה), לא רק את הפורט.</li>
-<li><strong>Deregistration שלא קורה</strong>: VM נהרג בלי ניקוי ← הרשומה ב-registry נשארת עד שה-TTL/lease פג (Eureka 90 שניות; ב-Consul <code>deregister_critical_service_after</code>).</li>
-<li><strong>מחזור IP</strong>: cache ישן מצביע על IP ששייך עכשיו לשירות <em>אחר</em>. עם mTLS + בדיקת identity הקריאה נכשלת בבטחה; בלי זה, אתה עלול לכתוב למערכת הלא נכונה.</li>
-<li><strong>השבתה של ה-registry</strong>: הלקוחות צריכים לשמור את הרשימה האחרונה הידועה (cache של לקוח Eureka, Envoy שומר endpoints) ולא לרוקן אותה — fail static, לא fail closed.</li>
+<li><strong>מרוץ בסיום</strong>: Pod מקבל SIGTERM ויוצא בזמן ש-kube-proxy על nodes אחרים עדיין מנתב אליו, ולכן כל deploy מייצר 502. הוסף <code>preStop: sleep 5-10</code>, המשך לשרת בזמן ה-drain, וכבד את <code>terminationGracePeriodSeconds</code>.</li>
+<li><strong>רישום זומבי</strong>: התהליך ב-deadlock, אבל ה-TCP check של ה-agent עובר. Health check צריך להפעיל את האפליקציה (HTTP <code>/healthz</code> שעובר במסלול הבקשה), ולא רק את הפורט.</li>
+<li><strong>Deregistration שלא קורה</strong>: VM נהרג בלי ניקוי, והרשומה שלו נשארת עד שה-TTL או ה-lease פג (90 שניות ב-Eureka, <code>deregister_critical_service_after</code> ב-Consul).</li>
+<li><strong>IP ממוחזר</strong>: cache ישן מצביע על IP ששייך עכשיו לשירות <em>אחר</em>. עם mTLS ובדיקת identity הקריאה נכשלת בבטחה. בלעדיהם, אתה עלול לכתוב למערכת הלא נכונה.</li>
+<li><strong>ה-registry עצמו נפל</strong>: הלקוחות צריכים לשמור את הרשימה האחרונה שהם מכירים (כמו ה-cache של לקוח Eureka וכמו Envoy) ולא לרוקן אותה. כלומר fail static, לא fail closed.</li>
 </ul>
-<blockquote>💡 Real world: outlier detection (Envoy מוציא endpoint אחרי N שגיאות 5xx ברצף) יחד עם retries ל-host אחר מכסים את החלון שבין "ה-instance מת" לבין "ה-registry שם לב" — discovery הוא eventually consistent, אז הלקוחות שלך חייבים להיות עמידים.</blockquote>`
+<blockquote>💡 מהשטח: בין "ה-instance מת" לבין "ה-registry שם לב" תמיד יש חלון. Outlier detection (Envoy מוציא endpoint אחרי N שגיאות 5xx ברצף) יחד עם retries ל-host אחר מכסים אותו. Discovery הוא eventually consistent, ולכן הלקוחות שלך חייבים להיות עמידים.</blockquote>
+<p>נחזור לשירות ה-Java שפנה למכונות הישנות שלוש שעות. ה-DNS עשה את שלו. הלקוח נצמד לתשובה ישנה, ב-cache או בחיבורים שלו, ואף אחד לא אמר לו לשחרר. כשאתה בוחר מנגנון discovery, שאל איך מי שקורא מגלה שכתובת מתה, וכמה זמן זה לוקח. משם המשך אל <a href="#/lesson/service-discovery-deep">service discovery לעומק</a>, ואל <a href="#/lesson/arch-resilience">תבניות resilience</a> בשביל ה-retries שמכסים את החלון.</p>`
       }
     }
   ],

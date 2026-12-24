@@ -9,11 +9,17 @@ INFRA.lessons.push({
   order: 34,
   icon: "📈",
   level: 2,
-  minutes: 13,
+  minutes: 15,
   title: { en: "Time-Series Databases", he: "Time-Series Databases – מסדי נתונים לסדרות זמן" },
   tldr: {
     en: "A TSDB stores (metric + labels, timestamp, value) points append-only, compresses them to ~1.3 bytes/sample and queries by time range — and the thing that kills it is not data volume but the number of unique label combinations (cardinality).",
     he: "TSDB שומר נקודות של (metric + labels, timestamp, value) ב-append-only, דוחס אותן לבערך 1.3 bytes ל-sample ומחפש לפי טווחי זמן — ומה שהורג אותו זה לא נפח ה-data אלא מספר הצירופים הייחודיים של labels (cardinality)."
+  },
+  intro: {
+    en: `<p>A team wants to keep CPU and request metrics from all of its services, and they already run Postgres. So they add a table with four columns: name, labels, time and value. For two weeks it works well. Then the table reaches a few hundred gigabytes, the dashboard takes half a minute to open, and the nightly <code>DELETE</code> of old rows runs into the next morning.</p>
+<p>Nothing is wrong with Postgres. Metrics are simply an unusual kind of data, and a time-series database (TSDB) is built around exactly what makes them unusual. We'll see how it fits a sample into about one byte, where metrics go when you need to keep them for years, and why one innocent label can bring the whole system down.</p>`,
+    he: `<p>צוות רוצה לשמור metrics של CPU ושל בקשות מכל השירותים שלו, וכבר יש לו Postgres. אז מוסיפים טבלה עם ארבע עמודות: שם, labels, זמן וערך. שבועיים הכול עובד יפה. ואז הטבלה מגיעה לכמה מאות ג'יגה, ה-dashboard נפתח אחרי חצי דקה, וה-<code>DELETE</code> הלילי של שורות ישנות נמשך עד הבוקר.</p>
+<p>אין שום בעיה ב-Postgres. פשוט metrics הם סוג לא רגיל של data, ו-time-series database (בקיצור TSDB) בנוי בדיוק סביב מה שמיוחד בהם. נראה איך הוא מכניס sample לבערך byte אחד, לאן עוברים metrics שצריך לשמור שנים, ואיך label תמים אחד יכול להפיל את כל המערכת.</p>`
   },
   analogy: {
     en: "A TSDB is a hospital heart monitor wall. Each patient (series) has its own strip of paper that only ever moves forward; nobody edits yesterday's strip, and nurses ask 'show me bed 12 for the last hour', never 'find every patient whose heartbeat was 72'. Add a new bed and you add a whole new strip printer — add a label like user_id and you just ordered a million printers.",
@@ -21,63 +27,81 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The data model and why Postgres-as-is struggles", he: "מודל ה-data ולמה Postgres רגיל מתקשה" },
+      h: { en: "What is so special about metrics?", he: "מה כל כך מיוחד ב-metrics?" },
       body: {
-        en: `<p>Every point is <strong>series identity + timestamp + value</strong>. The identity is a metric name plus a set of labels (tags):</p>
+        en: `<p>Let's start with a single point. Every point is <strong>series identity + timestamp + value</strong>, and the identity is a metric name plus a set of labels (tags). Here is one in Prometheus notation:</p>
 <pre>http_requests_total{service="checkout", method="POST", status="500", pod="checkout-7d9f-abc12"}  @1763130000  =&gt; 48213</pre>
-<p>A <strong>series</strong> is one unique combination of name + labels. Workload shape: millions of tiny writes per second, almost all for "now"; never updated; read as ranges (<code>last 6h</code>) and aggregated (<code>rate</code>, <code>avg by service</code>); old data is downsampled then deleted.</p>
-<p>A general-purpose row store fights this: one row per sample = ~50-100 bytes with tuple header + index entries (vs ~1.3 bytes in a TSDB), a B-tree index that grows forever, <code>DELETE</code> of old data creating bloat and VACUUM work, and no native <code>rate()</code> over counter resets. At 1M samples/s that is 86 billion rows per day.</p>
+<p>A <strong>series</strong> is one unique combination of name and labels. Change <code>pod</code> to another Pod, and you have a different series.</p>
+<p>This data is used in an unusual way. There are millions of tiny writes per second, almost all of them for "now", and nobody updates them afterwards. Reads ask for a range (<code>last 6h</code>) and aggregate it (<code>rate</code>, <code>avg by service</code>). Old data is reduced to a lower resolution (downsampled), and later deleted.</p>
+<p>A general-purpose row store fights this at every step. A row per sample costs ~50-100 bytes with its tuple header and index entries, against ~1.3 bytes in a TSDB. The B-tree index grows forever. A <code>DELETE</code> of old data leaves bloat and work for VACUUM. And there's no native <code>rate()</code> that understands a counter that was reset. At 1M samples/s, you'd be adding 86 billion rows per day. Side by side:</p>
+
 <table><tr><th></th><th>OLTP DB</th><th>TSDB</th></tr>
 <tr><td>Writes</td><td>random, updates</td><td>append-only, "now"</td></tr>
 <tr><td>Storage/sample</td><td>~50-100 B</td><td>~1-2 B</td></tr>
 <tr><td>Retention</td><td>DELETE (bloat)</td><td>drop whole block/chunk (free)</td></tr>
-<tr><td>Query</td><td>point lookups, joins</td><td>range scans + aggregation</td></tr></table>`,
-        he: `<p>כל נקודה היא <strong>זהות series + timestamp + value</strong>. הזהות היא שם metric ועוד סט של labels (tags):</p>
+<tr><td>Query</td><td>point lookups, joins</td><td>range scans + aggregation</td></tr></table>
+<p>How can a timestamp and a value, 16 bytes together, take less than two? Let's open Prometheus.</p>`,
+        he: `<p>נתחיל מנקודה אחת. כל נקודה היא <strong>זהות series + timestamp + value</strong>, והזהות היא שם של metric ועוד קבוצה של labels (tags). כך היא נראית בכתיב של Prometheus:</p>
 <pre>http_requests_total{service="checkout", method="POST", status="500", pod="checkout-7d9f-abc12"}  @1763130000  =&gt; 48213</pre>
-<p><strong>Series</strong> הוא צירוף ייחודי אחד של שם + labels. צורת ה-workload: מיליוני כתיבות קטנטנות בשנייה, כמעט כולן ל"עכשיו"; אף פעם לא מעדכנים; קוראים טווחים (<code>last 6h</code>) ומאגרגים (<code>rate</code>, <code>avg by service</code>); data ישן עובר downsampling ואז נמחק.</p>
-<p>Row store כללי נלחם בזה: שורה ל-sample = בערך 50-100 bytes עם ה-tuple header וה-index entries (מול בערך 1.3 bytes ב-TSDB), B-tree index שגדל לנצח, <code>DELETE</code> של data ישן שיוצר bloat ועבודת VACUUM, ואין <code>rate()</code> מובנה שמבין איפוס של counter. ב-1M samples לשנייה זה 86 מיליארד שורות ביום.</p>
+<p><strong>Series</strong> הוא צירוף ייחודי אחד של שם ו-labels. החלף את <code>pod</code> ל-Pod אחר, וקיבלת series אחר.</p>
+<p>גם השימוש ב-data כזה מיוחד. יש מיליוני כתיבות קטנטנות בשנייה, כמעט כולן ל"עכשיו", ואף אחד לא מעדכן אותן אחר כך. הקריאות מבקשות טווח (<code>last 6h</code>) ועושות עליו אגרגציה (<code>rate</code>, <code>avg by service</code>). data ישן עובר לרזולוציה נמוכה יותר (downsampling), ובהמשך נמחק.</p>
+<p>Row store כללי נלחם בזה בכל צעד. שורה לכל sample עולה בערך 50-100 bytes יחד עם ה-tuple header וה-index entries, מול בערך 1.3 bytes ב-TSDB. ה-B-tree index גדל לנצח. <code>DELETE</code> של data ישן משאיר bloat ועבודה ל-VACUUM. ואין <code>rate()</code> מובנה שמבין שה-counter התאפס. ב-1M samples לשנייה היית מוסיף 86 מיליארד שורות ביום. זה מול זה:</p>
+
 <table><tr><th></th><th>OLTP DB</th><th>TSDB</th></tr>
 <tr><td>כתיבות</td><td>אקראיות, updates</td><td>append-only, "עכשיו"</td></tr>
 <tr><td>Storage ל-sample</td><td>בערך 50-100 B</td><td>בערך 1-2 B</td></tr>
 <tr><td>Retention</td><td>DELETE (bloat)</td><td>זורקים block/chunk שלם (בחינם)</td></tr>
-<tr><td>Query</td><td>point lookups, joins</td><td>range scans + אגרגציה</td></tr></table>`
+<tr><td>Query</td><td>point lookups, joins</td><td>range scans + אגרגציה</td></tr></table>
+<p>איך timestamp וערך, 16 bytes ביחד, תופסים פחות משניים? נפתח את Prometheus ונראה.</p>`
       }
     },
     {
-      h: { en: "Inside Prometheus TSDB: head, WAL, 2h blocks, Gorilla", he: "בתוך ה-TSDB של Prometheus: head, WAL, בלוקים של 2h, Gorilla" },
+      h: { en: "Inside Prometheus: how 16 bytes become 1.3", he: "בתוך Prometheus: איך 16 bytes הופכים ל-1.3" },
       body: {
-        en: `<ul><li><strong>Head block</strong> — the last ~2-3 hours live in memory. Each active series has an in-memory chunk; a chunk holds up to 120 samples (30 min at a 15s scrape) and is then cut and memory-mapped to disk (<code>chunks_head/</code>).</li>
-<li><strong>WAL</strong> — every sample is first appended to <code>wal/</code> in 128 MB segments, so a crash loses nothing; on restart Prometheus replays it (that is why a big Prometheus takes minutes to become ready).</li>
-<li><strong>Persistent blocks</strong> — every 2h the head is compacted into an immutable block directory: <code>chunks/</code>, an <code>index</code> (label → posting list of series IDs, an inverted index) and <code>meta.json</code>.</li>
-<li><strong>Compaction</strong> — background merges 2h blocks into larger ones (up to 10% of retention, max 31 days). Retention = delete whole block directories: O(1), no bloat.</li></ul>
-<p><strong>Gorilla compression</strong> (Facebook, 2015): timestamps are stored as <em>delta-of-delta</em> — with a steady 15s scrape the delta-of-delta is 0, encoded in 1 bit. Values are XORed with the previous value; a slowly changing gauge shares most bits, so only the few meaningful bits are written. Result: <strong>~1.3 bytes per sample</strong> instead of 16.</p>
+        en: `<p>Follow one sample on its way in. First it's appended to the <strong>WAL</strong>, the <code>wal/</code> directory, in segments of 128 MB, so a crash loses nothing. After a restart Prometheus replays the WAL, and that's why a big Prometheus takes minutes to become ready.</p>
+<p>At the same time the sample enters the <strong>head block</strong>, which keeps the last ~2-3 hours in memory. Each active series has its own chunk there. A chunk holds up to 120 samples (30 min at a 15s scrape), and then it's cut and memory-mapped to disk (<code>chunks_head/</code>).</p>
+<p>Every 2h the head is compacted into a <strong>persistent block</strong>: a directory that never changes again. It holds <code>chunks/</code>, a <code>meta.json</code> and an <code>index</code>, which maps each label to the list of series IDs that have it (an inverted index, with posting lists).</p>
+<p>In the background, <strong>compaction</strong> merges the 2h blocks into larger ones, up to 10% of the retention and at most 31 days. Retention is cheap too: old data is deleted as whole block directories, which is O(1) and leaves no bloat.</p>
+<p>The small size comes from <strong>Gorilla compression</strong>, published by Facebook in 2015. It relies on neighbouring samples being alike:</p>
+<ul><li><strong>Timestamps</strong> are stored as <em>delta-of-delta</em>. With a steady 15s scrape, the gap is always the same, so the difference between gaps is 0, and it's encoded in 1 bit.</li>
+<li><strong>Values</strong> are XORed with the previous value. A gauge that changes slowly shares most of its bits with the last one, so only the few meaningful bits are written.</li></ul>
+<p>The result is <strong>~1.3 bytes per sample</strong> instead of 16. With that number you can estimate the disk of a real server from the metrics that Prometheus reports about itself:</p>
 <pre>prometheus_tsdb_head_series          1,840,221     # active series (THE number to watch)
 prometheus_tsdb_head_samples_appended_total  rate =&gt; 122k/s
 prometheus_tsdb_compactions_failed_total     0
 
 disk ≈ retention_s × samples/s × 1.3 B
      = 15d (1,296,000 s) × 122,000 × 1.3 ≈ 205 GB</pre>
-<blockquote>💡 Real world: memory, not disk, is what tips Prometheus over. Budget roughly 3-4 KB of RAM per active head series (plus query overhead): 2M series ≈ 8 GB just for the head. That is why a cardinality spike shows up as OOMKilled Prometheus pods.</blockquote>`,
-        he: `<ul><li><strong>Head block</strong> — השעתיים-שלוש האחרונות חיות בזיכרון. לכל series פעיל יש chunk בזיכרון; chunk מחזיק עד 120 samples (30 דקות ב-scrape של 15s) ואז נחתך וממופה לדיסק (<code>chunks_head/</code>).</li>
-<li><strong>WAL</strong> — כל sample נכתב קודם ל-<code>wal/</code> ב-segments של 128 MB, כך ש-crash לא מאבד כלום; ב-restart הוא מריץ אותו מחדש (בגלל זה Prometheus גדול לוקח דקות עד שהוא ready).</li>
-<li><strong>בלוקים קבועים</strong> — כל שעתיים ה-head עובר compaction לתיקיית block שלא משתנה: <code>chunks/</code>, <code>index</code> (label ← posting list של series IDs, בעצם inverted index) ו-<code>meta.json</code>.</li>
-<li><strong>Compaction</strong> — ברקע ממזג בלוקים של 2h לבלוקים גדולים יותר (עד 10% מה-retention, מקסימום 31 יום). Retention = מוחקים תיקיות block שלמות: O(1), בלי bloat.</li></ul>
-<p><strong>דחיסת Gorilla</strong> (Facebook, 2015): timestamps נשמרים כ-<em>delta-of-delta</em> — ב-scrape קבוע של 15s ה-delta-of-delta הוא 0, ומקודד בביט אחד. ערכים עוברים XOR עם הערך הקודם; gauge שמשתנה לאט חולק את רוב הביטים, אז נכתבים רק המעטים שמשנים. התוצאה: <strong>בערך 1.3 bytes ל-sample</strong> במקום 16.</p>
+<p>Fifteen days of 122k samples a second fit in about 205 GB, which is an ordinary disk.</p>
+<blockquote>💡 Real world: memory, not disk, is what tips Prometheus over. Budget roughly 3-4 KB of RAM per active head series (plus query overhead): 2M series ≈ 8 GB just for the head. That is why a cardinality spike shows up as OOMKilled Prometheus pods.</blockquote>
+<p>So one server handles a lot. But it's still one server, and it remembers about two weeks.</p>`,
+        he: `<p>נלווה sample אחד בדרך פנימה. קודם כול הוא נכתב בסוף ה-<strong>WAL</strong>, תיקיית <code>wal/</code>, ב-segments של 128 MB, ולכן crash לא מאבד כלום. אחרי restart מריצים את ה-WAL מחדש, ובגלל זה עוברות דקות עד ש-Prometheus גדול נהיה ready.</p>
+<p>במקביל ה-sample נכנס ל-<strong>head block</strong>, ששומר בזיכרון את השעתיים-שלוש האחרונות. לכל series פעיל יש שם chunk משלו. chunk מחזיק עד 120 samples (30 דקות ב-scrape של 15s), ואז הוא נחתך וממופה לדיסק (<code>chunks_head/</code>).</p>
+<p>כל שעתיים ה-head עובר compaction ל-<strong>block קבוע</strong>: תיקייה שלא תשתנה יותר. יש בה <code>chunks/</code>, קובץ <code>meta.json</code> ו-<code>index</code>, שממפה כל label לרשימה של ה-series IDs שיש להם אותו (inverted index עם posting lists).</p>
+<p>ברקע, ה-<strong>compaction</strong> ממזג את הבלוקים של 2h לבלוקים גדולים יותר, עד 10% מה-retention ולכל היותר 31 יום. גם ה-retention זול: data ישן נמחק כתיקיות block שלמות, ב-O(1) ובלי bloat.</p>
+<p>הגודל הקטן מגיע מ<strong>דחיסת Gorilla</strong>, שפורסמה ב-Facebook בשנת 2015. היא מסתמכת על כך ש-samples שכנים דומים זה לזה:</p>
+<ul><li><strong>Timestamps</strong> נשמרים כ-<em>delta-of-delta</em>. ב-scrape קבוע של 15s המרווח תמיד זהה, אז ההפרש בין המרווחים הוא 0, והוא מקודד בביט אחד.</li>
+<li><strong>ערכים</strong> עוברים XOR עם הערך הקודם. gauge שמשתנה לאט חולק עם הקודם את רוב הביטים, ולכן נכתבים רק המעטים שהשתנו.</li></ul>
+<p>התוצאה היא <strong>בערך 1.3 bytes ל-sample</strong> במקום 16. עם המספר הזה אפשר להעריך כמה דיסק צריך שרת אמיתי, לפי ה-metrics ש-Prometheus מדווח על עצמו:</p>
 <pre>prometheus_tsdb_head_series          1,840,221     # active series (THE number to watch)
 prometheus_tsdb_head_samples_appended_total  rate =&gt; 122k/s
 prometheus_tsdb_compactions_failed_total     0
 
 disk ≈ retention_s × samples/s × 1.3 B
      = 15d (1,296,000 s) × 122,000 × 1.3 ≈ 205 GB</pre>
-<blockquote>💡 מהשטח: הזיכרון, לא הדיסק, הוא מה שמפיל את Prometheus. תתקצב בערך 3-4 KB של RAM לכל series פעיל ב-head (ועוד overhead של queries): 2M series ≈ 8 GB רק ל-head. בגלל זה קפיצת cardinality נראית כמו Pods של Prometheus ב-OOMKilled.</blockquote>`
+<p>חמישה-עשר ימים של 122k samples בשנייה נכנסים בערך ב-205 GB, כלומר בדיסק רגיל לגמרי.</p>
+<blockquote>💡 מהשטח: הזיכרון, לא הדיסק, הוא מה שמפיל את Prometheus. תתקצב בערך 3-4 KB של RAM לכל series פעיל ב-head (ועוד overhead של queries): 2M series ≈ 8 GB רק ל-head. בגלל זה קפיצת cardinality נראית כמו Pods של Prometheus ב-OOMKilled.</blockquote>
+<p>אז שרת אחד מספיק להרבה. אבל הוא עדיין שרת אחד, והוא זוכר בערך שבועיים.</p>`
       }
     },
     {
-      h: { en: "InfluxDB, TimescaleDB and the long-term storage layer", he: "InfluxDB, TimescaleDB ושכבת ה-long-term storage" },
+      h: { en: "Beyond one Prometheus: other databases and long-term storage", he: "מעבר ל-Prometheus אחד: databases אחרים ואחסון לטווח ארוך" },
       body: {
-        en: `<p><strong>InfluxDB</strong> — push-based, its own line protocol. 1.x/2.x use the TSM engine (LSM-like) with an in-memory series index that suffers at high cardinality; InfluxDB 3 was rewritten on Apache Arrow + DataFusion + Parquet in object storage, aimed at high cardinality and SQL.</p>
+        en: `<p>Prometheus pulls metrics from your services. Two other databases you'll meet are built for different needs.</p>
+<p><strong>InfluxDB</strong> is push-based: clients send it points in its own line protocol, with the measurement and tags first, then the fields, then the time in nanoseconds:</p>
 <pre>cpu,host=web1,region=eu-west-1 usage_user=12.5,usage_system=3.1 1763130000000000000</pre>
-<p><strong>TimescaleDB</strong> — a Postgres extension. You keep SQL, joins with business tables, and Postgres tooling. A <strong>hypertable</strong> looks like one table but is automatically partitioned into <strong>chunks</strong> by time; retention drops whole chunks, native compression turns old chunks columnar (often 90%+ smaller), and <strong>continuous aggregates</strong> are incrementally refreshed materialized views.</p>
+<p>Versions 1.x/2.x use the TSM engine, which resembles an LSM tree. Its series index lives in memory and suffers at high cardinality. InfluxDB 3 was rewritten on Apache Arrow + DataFusion + Parquet in object storage, and aims at high cardinality and SQL.</p>
+<p><strong>TimescaleDB</strong> is a Postgres extension, so you keep SQL, joins with your business tables, and the Postgres tools. A <strong>hypertable</strong> looks like one table, but it's partitioned automatically into <strong>chunks</strong> by time. Notice how everything that the team from the opening did by hand becomes a policy:</p>
 <pre>CREATE TABLE metrics (time timestamptz NOT NULL, device_id int, temp double precision);
 SELECT create_hypertable('metrics', by_range('time', INTERVAL '1 day'));
 
@@ -88,15 +112,20 @@ CREATE MATERIALIZED VIEW metrics_1h WITH (timescaledb.continuous) AS
 SELECT add_continuous_aggregate_policy('metrics_1h',
   start_offset =&gt; INTERVAL '3 hours', end_offset =&gt; INTERVAL '1 hour',
   schedule_interval =&gt; INTERVAL '30 minutes');
+ALTER TABLE metrics SET (timescaledb.compress, timescaledb.compress_segmentby = 'device_id');
 SELECT add_compression_policy('metrics', INTERVAL '7 days');
 SELECT add_retention_policy('metrics', INTERVAL '90 days');   -- drops chunks</pre>
-<p><strong>Long-term Prometheus</strong>: a single Prometheus is one node with local disk and ~15 days of retention. For a year of metrics across 20 clusters you add:</p>
-<ul><li><strong>Thanos</strong> — a sidecar uploads each 2h block to S3/GCS; Store Gateway serves old blocks; Querier fans out and dedups HA pairs; Compactor downsamples (5m resolution after 40h, 1h after 10d).</li>
-<li><strong>Grafana Mimir</strong> (Cortex successor) — Prometheus <code>remote_write</code>s to a horizontally sharded cluster backed by object storage; multi-tenant, built for 100M+ series.</li>
-<li><strong>VictoriaMetrics</strong> — single binary or cluster, very RAM/disk efficient, PromQL-compatible MetricsQL; a popular cheaper drop-in.</li></ul>`,
-        he: `<p><strong>InfluxDB</strong> — push-based, עם line protocol משלו. גרסאות 1.x/2.x משתמשות במנוע TSM (דומה ל-LSM) עם series index בזיכרון שסובל ב-cardinality גבוה; InfluxDB 3 נכתב מחדש על Apache Arrow + DataFusion + Parquet ב-object storage, ומכוון ל-cardinality גבוה ול-SQL.</p>
+<p>The <strong>continuous aggregate</strong> is a materialized view of hourly averages that's refreshed incrementally, here every 30 minutes. The last two lines turn chunks older than 7 days into compressed columnar storage (often 90%+ smaller), and drop whole chunks after 90 days.</p>
+<p>And <strong>Prometheus</strong>? A single one is a node with a local disk and ~15 days of retention. For a year of metrics across 20 clusters, you add a layer on top of it:</p>
+<ul><li><strong>Thanos</strong>: a sidecar uploads each 2h block to S3/GCS. The Store Gateway serves the old blocks, the Querier fans out to all the sources and removes the duplicates of HA pairs, and the Compactor downsamples (5m resolution after 40h, 1h after 10d).</li>
+<li><strong>Grafana Mimir</strong>, the successor of Cortex: Prometheus sends the data with <code>remote_write</code> to a horizontally sharded cluster backed by object storage. It's multi-tenant and built for 100M+ series.</li>
+<li><strong>VictoriaMetrics</strong>: a single binary or a cluster, very economical with RAM and disk. Its MetricsQL is compatible with PromQL, and it's a popular, cheaper drop-in replacement.</li></ul>
+<p>Thanos keeps old data at a lower resolution, and something is lost on the way. What exactly?</p>`,
+        he: `<p>Prometheus מושך metrics מהשירותים שלך. שני databases נוספים שתפגוש נבנו לצרכים אחרים.</p>
+<p><strong>InfluxDB</strong> עובד ב-push: ה-clients שולחים אליו נקודות ב-line protocol משלו. קודם ה-measurement וה-tags, אחריהם ה-fields, ובסוף הזמן בננו-שניות:</p>
 <pre>cpu,host=web1,region=eu-west-1 usage_user=12.5,usage_system=3.1 1763130000000000000</pre>
-<p><strong>TimescaleDB</strong> — extension של Postgres. נשאר לך SQL, joins עם טבלאות עסקיות וכל הכלים של Postgres. <strong>Hypertable</strong> נראית כמו טבלה אחת אבל מחולקת אוטומטית ל-<strong>chunks</strong> לפי זמן; retention זורק chunks שלמים, דחיסה מובנית הופכת chunks ישנים ל-columnar (לרוב קטן ביותר מ-90%), ו-<strong>continuous aggregates</strong> הם materialized views שמתרעננים באופן incremental.</p>
+<p>גרסאות 1.x/2.x משתמשות במנוע TSM, שדומה ל-LSM tree. ה-series index שלו יושב בזיכרון וסובל ב-cardinality גבוה. InfluxDB 3 נכתב מחדש על Apache Arrow + DataFusion + Parquet ב-object storage, ומכוון ל-cardinality גבוה ול-SQL.</p>
+<p><strong>TimescaleDB</strong> הוא extension של Postgres, ולכן נשארים לך SQL, joins עם הטבלאות העסקיות וכל הכלים של Postgres. <strong>Hypertable</strong> נראית כמו טבלה אחת, אבל היא מחולקת אוטומטית ל-<strong>chunks</strong> לפי זמן. שים לב איך כל מה שהצוות מההתחלה עשה ידנית הופך ל-policy:</p>
 <pre>CREATE TABLE metrics (time timestamptz NOT NULL, device_id int, temp double precision);
 SELECT create_hypertable('metrics', by_range('time', INTERVAL '1 day'));
 
@@ -107,37 +136,46 @@ CREATE MATERIALIZED VIEW metrics_1h WITH (timescaledb.continuous) AS
 SELECT add_continuous_aggregate_policy('metrics_1h',
   start_offset =&gt; INTERVAL '3 hours', end_offset =&gt; INTERVAL '1 hour',
   schedule_interval =&gt; INTERVAL '30 minutes');
+ALTER TABLE metrics SET (timescaledb.compress, timescaledb.compress_segmentby = 'device_id');
 SELECT add_compression_policy('metrics', INTERVAL '7 days');
 SELECT add_retention_policy('metrics', INTERVAL '90 days');   -- drops chunks</pre>
-<p><strong>Prometheus לטווח ארוך</strong>: Prometheus בודד הוא node אחד עם דיסק מקומי ובערך 15 יום retention. בשביל שנה של metrics מ-20 clusters מוסיפים:</p>
-<ul><li><strong>Thanos</strong> — sidecar מעלה כל block של 2h ל-S3/GCS; Store Gateway מגיש בלוקים ישנים; Querier עושה fan-out ו-dedup לזוגות HA; Compactor עושה downsampling (רזולוציה של 5m אחרי 40h, שעה אחרי 10 ימים).</li>
-<li><strong>Grafana Mimir</strong> (היורש של Cortex) — Prometheus עושה <code>remote_write</code> ל-cluster מחולק אופקית על object storage; multi-tenant, בנוי ל-100M+ series.</li>
-<li><strong>VictoriaMetrics</strong> — בינארי בודד או cluster, חסכוני מאוד ב-RAM ובדיסק, MetricsQL תואם PromQL; תחליף זול ופופולרי.</li></ul>`
+<p>ה-<strong>continuous aggregate</strong> הוא materialized view של ממוצעים שעתיים שמתרענן באופן incremental, כאן כל 30 דקות. שתי השורות האחרונות הופכות chunks בני יותר מ-7 ימים ל-storage עמודתי ודחוס (לרוב קטן ביותר מ-90%), וזורקות chunks שלמים אחרי 90 יום.</p>
+<p>ומה עם <strong>Prometheus</strong>? Prometheus בודד הוא node עם דיסק מקומי ובערך 15 יום של retention. בשביל שנה של metrics מ-20 clusters מוסיפים מעליו שכבה:</p>
+<ul><li><strong>Thanos</strong>: sidecar מעלה כל block של 2h ל-S3/GCS. ה-Store Gateway מגיש את הבלוקים הישנים, ה-Querier פונה לכל המקורות ומסיר כפילויות של זוגות HA, וה-Compactor עושה downsampling (רזולוציה של 5m אחרי 40h, ושל שעה אחרי 10 ימים).</li>
+<li><strong>Grafana Mimir</strong>, היורש של Cortex: Prometheus שולח את ה-data עם <code>remote_write</code> ל-cluster שמחולק אופקית ונשען על object storage. הוא multi-tenant ובנוי ל-100M+ series.</li>
+<li><strong>VictoriaMetrics</strong>: בינארי בודד או cluster, חסכוני מאוד ב-RAM ובדיסק. ה-MetricsQL שלו תואם ל-PromQL, והוא תחליף פופולרי וזול יותר.</li></ul>
+<p>Thanos שומר data ישן ברזולוציה נמוכה יותר, ומשהו הולך לאיבוד בדרך. מה בדיוק?</p>`
       }
     },
     {
-      h: { en: "Downsampling and retention tiers", he: "Downsampling ושכבות retention" },
+      h: { en: "Old data can be blurry", he: "data ישן יכול להיות מטושטש" },
       body: {
-        en: `<p>Nobody needs 15-second resolution from 11 months ago. A typical policy:</p>
+        en: `<p>Nobody needs a 15-second resolution from 11 months ago. So a typical policy keeps fewer points as the data gets older:</p>
 <table><tr><th>Age</th><th>Resolution</th><th>Where</th></tr>
 <tr><td>0-15 days</td><td>raw (15s)</td><td>Prometheus local / hot</td></tr>
 <tr><td>15-90 days</td><td>5 min</td><td>object storage</td></tr>
 <tr><td>90 days - 2 years</td><td>1 hour</td><td>object storage</td></tr></table>
-<p>Downsampling keeps <em>aggregates</em> per bucket (Thanos stores count, sum, min, max and counter for each 5m/1h window) so <code>avg</code>, <code>max</code> and <code>rate</code> still work. You lose spikes shorter than the bucket: a 20-second latency spike disappears inside a 1h average.</p>
-<blockquote>⚠️ Production tip: recording rules are cheap downsampling you control. Precompute <code>job:http_requests:rate5m</code> instead of making every dashboard aggregate 400k raw series on load — dashboards go from 12s to 200ms.</blockquote>`,
-        he: `<p>אף אחד לא צריך רזולוציה של 15 שניות מלפני 11 חודשים. מדיניות טיפוסית:</p>
+<p>Downsampling doesn't simply throw points away. It keeps <em>aggregates</em> for each bucket. Thanos, for example, stores count, sum, min, max and counter for every 5m/1h window, so <code>avg</code>, <code>max</code> and <code>rate</code> still work.</p>
+<p>What you do lose is the shape inside the bucket. A 20-second latency spike disappears inside a 1h average. That's fine for planning capacity, and wrong for alerting, so alerts should always read recent raw data.</p>
+<p>The same idea helps with recent data, when a dashboard repeats a heavy calculation:</p>
+<blockquote>⚠️ Production tip: recording rules are cheap downsampling you control. Precompute <code>job:http_requests:rate5m</code> instead of making every dashboard aggregate 400k raw series on load — dashboards go from 12s to 200ms.</blockquote>
+<p>The number of samples, then, is the easy part. What really brings a TSDB down is the number of series.</p>`,
+        he: `<p>אף אחד לא צריך רזולוציה של 15 שניות מלפני 11 חודשים. לכן מדיניות טיפוסית שומרת פחות נקודות ככל שה-data מתיישן:</p>
 <table><tr><th>גיל</th><th>רזולוציה</th><th>איפה</th></tr>
 <tr><td>0-15 ימים</td><td>raw (15s)</td><td>Prometheus מקומי / hot</td></tr>
 <tr><td>15-90 ימים</td><td>5 דקות</td><td>object storage</td></tr>
 <tr><td>90 ימים עד שנתיים</td><td>שעה</td><td>object storage</td></tr></table>
-<p>Downsampling שומר <em>אגרגטים</em> לכל bucket (Thanos שומר count, sum, min, max ו-counter לכל חלון של 5m/1h) כך ש-<code>avg</code>, <code>max</code> ו-<code>rate</code> עדיין עובדים. מה שהולך לאיבוד זה spikes קצרים מה-bucket: spike של latency של 20 שניות נעלם בתוך ממוצע של שעה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: recording rules הם downsampling זול שאתה שולט בו. תחשב מראש <code>job:http_requests:rate5m</code> במקום שכל dashboard יאגרג 400k series גולמיים בטעינה — dashboards יורדים מ-12 שניות ל-200ms.</blockquote>`
+<p>Downsampling לא סתם זורק נקודות. הוא שומר <em>אגרגטים</em> לכל bucket. Thanos, למשל, שומר count, sum, min, max ו-counter לכל חלון של 5m/1h, ולכן <code>avg</code>, <code>max</code> ו-<code>rate</code> ממשיכים לעבוד.</p>
+<p>מה שכן הולך לאיבוד הוא הצורה בתוך ה-bucket. קפיצת latency של 20 שניות נעלמת בתוך ממוצע של שעה. לתכנון capacity זה בסדר, אבל ל-alerting זה לא מתאים, ולכן alerts צריכים תמיד לקרוא data גולמי ועדכני.</p>
+<p>אותו רעיון עוזר גם ב-data טרי, כש-dashboard חוזר שוב ושוב על אותו חישוב כבד:</p>
+<blockquote>⚠️ טיפ לפרודקשן: recording rules הם downsampling זול שאתה שולט בו. תחשב מראש <code>job:http_requests:rate5m</code> במקום שכל dashboard יאגרג 400k series גולמיים בטעינה — dashboards יורדים מ-12 שניות ל-200ms.</blockquote>
+<p>כמות ה-samples, אם כן, היא החלק הקל. מה שבאמת מפיל TSDB הוא מספר ה-series.</p>`
       }
     },
     {
-      h: { en: "Cardinality explosion: the math", he: "פיצוץ cardinality: המתמטיקה" },
+      h: { en: "One label too many: the cardinality math", he: "label אחד יותר מדי: המתמטיקה של cardinality" },
       body: {
-        en: `<p>Series count is the <strong>product</strong> of label value counts, not the sum:</p>
+        en: `<p>Remember that every unique combination of labels is a series, with its own chunk in memory. So the number of series is the <strong>product</strong> of the label value counts, not their sum. Try to guess the total for this ordinary histogram before you read the last lines:</p>
 <pre>http_request_duration_seconds_bucket
   service   20
   endpoint  50
@@ -149,15 +187,23 @@ SELECT add_retention_policy('metrics', INTERVAL '90 days');   -- drops chunks</p
 20 × 50 × 4 × 8 × 30 × 12 = 11,520,000 series   (already too many!)
 
 add user_id (50,000 active users)  ×50,000  = 576 billion  → dead</pre>
-<p>Real culprits: <code>user_id</code>, <code>request_id</code>, raw URL paths (<code>/orders/98123</code> instead of <code>/orders/:id</code>), error message text, pod names under fast autoscaling or CrashLoop churn (each new pod = new series; old ones linger until head compaction).</p>
+<p>Six reasonable labels are already too many, and with <code>user_id</code> the number stops making sense.</p>
+<p>The usual culprits are values that never repeat or keep changing: <code>user_id</code>, <code>request_id</code>, raw URL paths (<code>/orders/98123</code> instead of <code>/orders/:id</code>) and the text of error messages. Pod names join the list under fast autoscaling or a CrashLoop. Each new Pod creates new series, and the old ones stay in memory until the head is compacted.</p>
+<p>When memory jumps, two queries find the label to blame. The first ranks metrics by number of series, and the second counts the values of one label on one metric:</p>
 <pre># top 10 metrics by series count
 topk(10, count by (__name__) ({__name__=~".+"}))
 
 # which label is exploding on one metric
 count(count by (path) (http_requests_total))</pre>
-<p>Fixes: drop/relabel at scrape (<code>metric_relabel_configs</code> with <code>action: labeldrop</code>), normalize paths in the instrumentation, set <code>sample_limit</code> per scrape job so one bad deploy cannot take Prometheus down, and put high-cardinality detail in <strong>logs/traces</strong> (with exemplars linking the two) instead of labels.</p>
-<p><strong>Choosing</strong>: infra/k8s metrics → Prometheus + (Thanos | Mimir | VictoriaMetrics). IoT/business time series that must join relational data → TimescaleDB. Push-based sensors/events with SQL → InfluxDB 3 or ClickHouse. Managed and done → Amazon Managed Prometheus, Grafana Cloud, Azure Monitor managed Prometheus.</p>`,
-        he: `<p>מספר ה-series הוא <strong>המכפלה</strong> של מספר הערכים בכל label, לא הסכום:</p>
+<p>Once you've found it, drop or relabel it at scrape time (<code>metric_relabel_configs</code> with <code>action: labeldrop</code>), and then normalize the paths in the instrumentation itself. Set a <code>sample_limit</code> on every scrape job, so one bad deploy can't take Prometheus down. Details with high cardinality belong in <strong>logs/traces</strong>, and exemplars can link a metric to them.</p>
+<p>Which database to choose depends mostly on the source of the data:</p>
+<ul><li>Infrastructure and k8s metrics → Prometheus + (Thanos | Mimir | VictoriaMetrics).</li>
+<li>IoT or business time series that must join relational data → TimescaleDB.</li>
+<li>Sensors and events in push, with SQL → InfluxDB 3 or ClickHouse.</li>
+<li>You'd rather not run it yourself → Amazon Managed Prometheus, Grafana Cloud, Azure Monitor managed Prometheus.</li></ul>
+<p>Back to the team with the four-column table. They can stay on Postgres and move to a hypertable, or leave the metrics to Prometheus. Either way, the slow <code>DELETE</code> becomes the dropping of a whole block or chunk. What no product will do for them is choose the labels.</p>
+<p>Remember: samples are cheap, series are expensive, and labels multiply. Next, write metrics and queries of your own in <a href="#/lesson/obs-metrics">metrics</a>, or see why append-only writes are so fast in <a href="#/lesson/db-storage-engines">storage engines</a>.</p>`,
+        he: `<p>זכור שכל צירוף ייחודי של labels הוא series, עם chunk משלו בזיכרון. לכן מספר ה-series הוא <strong>המכפלה</strong> של מספר הערכים בכל label, ולא הסכום. נסה לנחש מה יוצא ל-histogram הרגיל הזה לפני שאתה קורא את השורות האחרונות:</p>
 <pre>http_request_duration_seconds_bucket
   service   20
   endpoint  50
@@ -169,14 +215,22 @@ count(count by (path) (http_requests_total))</pre>
 20 × 50 × 4 × 8 × 30 × 12 = 11,520,000 series   (already too many!)
 
 add user_id (50,000 active users)  ×50,000  = 576 billion  → dead</pre>
-<p>האשמים האמיתיים: <code>user_id</code>, <code>request_id</code>, נתיבי URL גולמיים (<code>/orders/98123</code> במקום <code>/orders/:id</code>), טקסט של הודעות שגיאה, שמות Pods ב-autoscaling מהיר או ב-churn של CrashLoop (כל Pod חדש = series חדש; הישנים נשארים עד ה-compaction של ה-head).</p>
+<p>שישה labels סבירים הם כבר יותר מדי, ועם <code>user_id</code> המספר מפסיק להיות הגיוני.</p>
+<p>האשמים הקבועים הם ערכים שלא חוזרים על עצמם או שמשתנים כל הזמן: <code>user_id</code>, <code>request_id</code>, נתיבי URL גולמיים (<code>/orders/98123</code> במקום <code>/orders/:id</code>) וטקסט של הודעות שגיאה. גם שמות של Pods מצטרפים לרשימה כשיש autoscaling מהיר או CrashLoop. כל Pod חדש יוצר series חדשים, והישנים נשארים בזיכרון עד ה-compaction של ה-head.</p>
+<p>כשהזיכרון קופץ, שני queries מוצאים את ה-label האשם. הראשון מדרג metrics לפי מספר ה-series, והשני סופר את הערכים של label אחד ב-metric אחד:</p>
 <pre># top 10 metrics by series count
 topk(10, count by (__name__) ({__name__=~".+"}))
 
 # which label is exploding on one metric
 count(count by (path) (http_requests_total))</pre>
-<p>תיקונים: לזרוק/לעשות relabel ב-scrape (<code>metric_relabel_configs</code> עם <code>action: labeldrop</code>), לנרמל נתיבים כבר ב-instrumentation, להגדיר <code>sample_limit</code> לכל scrape job כדי ש-deploy רע אחד לא יפיל את Prometheus, ולשים פירוט עם cardinality גבוה ב-<strong>logs/traces</strong> (עם exemplars שמקשרים ביניהם) במקום ב-labels.</p>
-<p><strong>איך בוחרים</strong>: metrics של infra/k8s ← Prometheus + (Thanos | Mimir | VictoriaMetrics). IoT או סדרות זמן עסקיות שצריכות join עם data רלציוני ← TimescaleDB. חיישנים/אירועים ב-push עם SQL ← InfluxDB 3 או ClickHouse. רוצה managed וזהו ← Amazon Managed Prometheus, Grafana Cloud, Azure Monitor managed Prometheus.</p>`
+<p>אחרי שמצאת, זרוק את ה-label או עשה לו relabel כבר ב-scrape (<code>metric_relabel_configs</code> עם <code>action: labeldrop</code>), ובהמשך נרמל את הנתיבים ב-instrumentation עצמו. הגדר <code>sample_limit</code> לכל scrape job, כדי ש-deploy רע אחד לא יפיל את Prometheus. פרטים עם cardinality גבוה שייכים ל-<strong>logs/traces</strong>, ו-exemplars יכולים לקשר אליהם מתוך ה-metric.</p>
+<p>הבחירה ב-database תלויה בעיקר במקור של ה-data:</p>
+<ul><li>metrics של תשתית ושל k8s ← Prometheus + (Thanos | Mimir | VictoriaMetrics).</li>
+<li>IoT או סדרות זמן עסקיות שצריכות join עם data רלציוני ← TimescaleDB.</li>
+<li>חיישנים ואירועים ב-push, עם SQL ← InfluxDB 3 או ClickHouse.</li>
+<li>אתה מעדיף לא להריץ את זה בעצמך ← Amazon Managed Prometheus, Grafana Cloud, Azure Monitor managed Prometheus.</li></ul>
+<p>נחזור לצוות עם הטבלה של ארבע העמודות. הוא יכול להישאר ב-Postgres ולעבור ל-hypertable, או להעביר את ה-metrics ל-Prometheus. בשני המקרים ה-<code>DELETE</code> האיטי הופך לזריקה של block או chunk שלם. מה ששום מוצר לא יעשה בשבילו הוא לבחור את ה-labels.</p>
+<p>זכור: samples הם זולים, series הם יקרים, ו-labels מכפילים. כדי לכתוב metrics ו-queries משלך, המשך לשיעור על <a href="#/lesson/obs-metrics">metrics</a>. כדי להבין מה זה LSM tree ולמה כתיבות append-only כל כך מהירות, עבור ל-<a href="#/lesson/db-storage-engines">storage engines</a>.</p>`
       }
     }
   ],
@@ -287,11 +341,19 @@ INFRA.lessons.push({
   order: 35,
   icon: "🛟",
   level: 3,
-  minutes: 15,
+  minutes: 17,
   title: { en: "Restoring from Backup: the Runbook", he: "שחזור מ-Backup: ה-Runbook" },
   tldr: {
     en: "Restore side-by-side into a NEW target, never over prod; replay logs to a precise, timezone-explicit point; verify with counts, checksums and a smoke test; then cut over (swap endpoint or merge rows back) — and write down how long it really took.",
     he: "משחזרים side-by-side ל-target חדש, אף פעם לא על פרודקשן; מריצים logs לנקודה מדויקת עם timezone מפורש; מאמתים עם ספירות, checksums ו-smoke test; ואז עושים cutover (מחליפים endpoint או ממזגים שורות חזרה) — ורושמים כמה זמן זה באמת לקח."
+  },
+  intro: {
+    en: `<p>At 12:32 a cleanup job deleted the wrong rows from <code>orders</code>. Support is already getting calls. There's a backup from two in the morning, the logs since then are archived, and someone in the channel writes: "so let's just restore it".</p>
+<p>That sentence hides a dozen decisions. Restore where? To which second? What about the orders that customers have placed since 12:32? A hurried answer to any of them can turn an hour of trouble into permanent data loss.</p>
+<p>This lesson is the runbook for that moment. By the end, you'll be able to restore Postgres, MySQL, a managed database, S3 objects or a Kubernetes namespace next to production, prove that the result is right, and bring the data back without losing what was written since.</p>`,
+    he: `<p>ב-12:32 job של ניקיון מחק את השורות הלא נכונות מ-<code>orders</code>. התמיכה כבר מקבלת טלפונים. יש backup משתיים בלילה, ה-logs שנכתבו מאז נמצאים בארכיון, ומישהו כותב בערוץ: "אז בוא פשוט נשחזר".</p>
+<p>המשפט הזה מסתיר תריסר החלטות. לשחזר לאן? לאיזו שנייה? ומה עם ההזמנות שלקוחות ביצעו מאז 12:32? תשובה נמהרת לכל אחת מהשאלות האלה יכולה להפוך שעה של בעיות לאובדן data לתמיד.</p>
+<p>השיעור הזה הוא ה-runbook לרגע הזה. בסופו תדע לשחזר Postgres, MySQL, DB מנוהל, אובייקטים ב-S3 או namespace של Kubernetes ליד פרודקשן, להוכיח שהתוצאה נכונה, ולהחזיר את ה-data בלי לאבד את מה שנכתב מאז.</p>`
   },
   analogy: {
     en: "Restoring is like a surgeon re-attaching a finger: you don't operate on the patient while running to the fridge. You prepare a clean table next to him (side-by-side target), check the finger is the right one and still alive (verify), and only then connect it (cutover). Operating directly on prod with an untested backup is surgery with your eyes closed.",
@@ -299,28 +361,32 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Step 0: stop the bleeding, pick the target, start the clock", he: "שלב 0: לעצור את הדימום, לבחור target, להפעיל שעון" },
+      h: { en: "Before any command: stop the bleeding and pick a target", he: "לפני כל פקודה: לעצור את הדימום ולבחור target" },
       body: {
-        en: `<p>Before any command:</p>
-<ol><li><strong>Stop the damage</strong> — disable the bad job, feature flag or migration. Restoring while the bug still writes is pointless.</li>
-<li><strong>Find the exact bad moment</strong> — from app logs, <code>pg_stat_statements</code>, audit log, or by decoding the binlog/WAL. Write it in <strong>UTC with an explicit offset</strong>: <code>2026-11-14 12:31:59+00</code>.</li>
-<li><strong>Choose the target — never the production instance.</strong> Restore <em>side-by-side</em> into a new instance/database. Prod may still hold good data written after the incident, and a failed restore over prod turns a partial outage into total loss.</li>
-<li><strong>Pick the cutover strategy now</strong>: (a) <em>swap</em> — point apps to the restored instance and accept losing post-incident writes or replay them; (b) <em>merge</em> — copy only the damaged rows/tables back into prod. Small blast radius (one table, some rows) → merge. Whole DB corrupted / ransomware → swap.</li>
-<li><strong>Start a timer and an incident channel.</strong> The real RTO is a number you will want for the postmortem.</li></ol>
-<blockquote>⚠️ Production tip: also pause anything that deletes backups or WAL — lifecycle rules, <code>pgbackrest expire</code>, binlog purge (<code>binlog_expire_logs_seconds</code>). The segment you need tomorrow may be scheduled for deletion tonight.</blockquote>`,
-        he: `<p>לפני כל פקודה:</p>
-<ol><li><strong>לעצור את הנזק</strong> — לכבות את ה-job הרע, ה-feature flag או ה-migration. אין טעם לשחזר כשהבאג עדיין כותב.</li>
-<li><strong>למצוא את הרגע הרע המדויק</strong> — מ-logs של האפליקציה, <code>pg_stat_statements</code>, audit log, או מפענוח של ה-binlog/WAL. לכתוב אותו ב-<strong>UTC עם offset מפורש</strong>: <code>2026-11-14 12:31:59+00</code>.</li>
-<li><strong>לבחור target — אף פעם לא את ה-instance של פרודקשן.</strong> משחזרים <em>side-by-side</em> ל-instance או DB חדש. בפרודקשן אולי עדיין יש data טוב שנכתב אחרי האירוע, ושחזור כושל על פרודקשן הופך outage חלקי לאובדן מוחלט.</li>
-<li><strong>לבחור עכשיו אסטרטגיית cutover</strong>: (a) <em>swap</em> — מפנים את האפליקציות ל-instance המשוחזר ומקבלים אובדן של כתיבות מאחרי האירוע או מריצים אותן מחדש; (b) <em>merge</em> — מעתיקים רק את השורות/טבלאות שנפגעו חזרה לפרודקשן. Blast radius קטן (טבלה אחת, כמה שורות) ← merge. כל ה-DB פגוע / ransomware ← swap.</li>
-<li><strong>להפעיל טיימר ולפתוח ערוץ אירוע.</strong> ה-RTO האמיתי הוא מספר שתרצה ב-postmortem.</li></ol>
-<blockquote>⚠️ טיפ לפרודקשן: תעצור גם כל דבר שמוחק backups או WAL — lifecycle rules, <code>pgbackrest expire</code>, purge של binlog (<code>binlog_expire_logs_seconds</code>). ה-segment שתצטרך מחר אולי מתוזמן למחיקה הלילה.</blockquote>`
+        en: `<p>The first minutes contain no restore command at all. Work through these five steps in order:</p>
+<ol><li><strong>Stop the damage.</strong> Disable the bad job, the feature flag or the migration. There's no point in restoring while the bug still writes.</li>
+<li><strong>Find the exact bad moment.</strong> Look in the application logs, <code>pg_stat_statements</code> and the audit log, or decode the binlog/WAL. Write the time in <strong>UTC with an explicit offset</strong>: <code>2026-11-14 12:31:59+00</code>.</li>
+<li><strong>Choose the target, and never the production instance.</strong> Restore <em>side-by-side</em>, into a new instance or database. Production may still hold good data that was written after the incident, and a failed restore on top of it turns a partial outage into a total loss.</li>
+<li><strong>Pick the cutover strategy now.</strong> With a <em>swap</em>, you point the applications at the restored instance, and either lose the writes made after the incident or replay them. With a <em>merge</em>, you copy only the damaged rows or tables back into production. A small blast radius (one table, some rows) calls for a merge. A database that is corrupted as a whole, or ransomware, calls for a swap.</li>
+<li><strong>Start a timer and open an incident channel.</strong> The real RTO, the time it took to recover, is a number you'll want in the postmortem.</li></ol>
+<p>In our story one table was hit and the shop is still selling, so we already know the plan: a new instance, and then a merge. One more thing can't wait, though:</p>
+<blockquote>⚠️ Production tip: also pause anything that deletes backups or WAL — lifecycle rules, <code>pgbackrest expire</code>, binlog purge (<code>binlog_expire_logs_seconds</code>). The segment you need tomorrow may be scheduled for deletion tonight.</blockquote>
+<p>Now we can restore. We'll start with Postgres.</p>`,
+        he: `<p>בדקות הראשונות אין אפילו פקודת שחזור אחת. עבור על חמשת הצעדים האלה לפי הסדר:</p>
+<ol><li><strong>עצור את הנזק.</strong> כבה את ה-job הרע, את ה-feature flag או את ה-migration. אין טעם לשחזר כשהבאג עדיין כותב.</li>
+<li><strong>מצא את הרגע הרע המדויק.</strong> חפש ב-logs של האפליקציה, ב-<code>pg_stat_statements</code> וב-audit log, או פענח את ה-binlog/WAL. כתוב את הזמן ב-<strong>UTC עם offset מפורש</strong>: <code>2026-11-14 12:31:59+00</code>.</li>
+<li><strong>בחר target, ואף פעם לא את ה-instance של פרודקשן.</strong> משחזרים <em>side-by-side</em>, ל-instance או DB חדש. ייתכן שבפרודקשן עדיין יש data טוב שנכתב אחרי האירוע, ושחזור כושל מעליו הופך outage חלקי לאובדן מוחלט.</li>
+<li><strong>בחר כבר עכשיו אסטרטגיית cutover.</strong> ב-<em>swap</em> מפנים את האפליקציות ל-instance המשוחזר, ואז מאבדים את הכתיבות שאחרי האירוע או מריצים אותן מחדש. ב-<em>merge</em> מעתיקים חזרה לפרודקשן רק את השורות או הטבלאות שנפגעו. Blast radius קטן (טבלה אחת, כמה שורות) מתאים ל-merge. DB שכולו פגוע, או ransomware, מתאים ל-swap.</li>
+<li><strong>הפעל טיימר ופתח ערוץ אירוע.</strong> ה-RTO האמיתי, כלומר כמה זמן לקח להתאושש, הוא מספר שתרצה ב-postmortem.</li></ol>
+<p>בסיפור שלנו נפגעה טבלה אחת והחנות ממשיכה למכור, אז התוכנית כבר ברורה: instance חדש, ואחריו merge. אבל יש עוד דבר אחד שלא יכול לחכות:</p>
+<blockquote>⚠️ טיפ לפרודקשן: תעצור גם כל דבר שמוחק backups או WAL — lifecycle rules, <code>pgbackrest expire</code>, purge של binlog (<code>binlog_expire_logs_seconds</code>). ה-segment שתצטרך מחר אולי מתוזמן למחיקה הלילה.</blockquote>
+<p>עכשיו אפשר לשחזר. נתחיל ב-Postgres.</p>`
       }
     },
     {
-      h: { en: "Postgres: pg_restore and base backup + PITR", he: "Postgres: pg_restore ו-base backup + PITR" },
+      h: { en: "Postgres: from a dump, or to an exact second", he: "Postgres: מתוך dump, או לשנייה מדויקת" },
       body: {
-        en: `<p><strong>Logical dump</strong> (small DB, single table, cross-version):</p>
+        en: `<p>Postgres has two kinds of backup, and each has its own restore. A <strong>logical dump</strong> is the simple one. It suits a small database, a single table, or a move between versions:</p>
 <pre># roles/grants are NOT in pg_dump - restore globals first
 psql -h restore-host -f globals.sql            # from: pg_dumpall --globals-only
 createdb -h restore-host shop_restore
@@ -328,7 +394,8 @@ pg_restore -h restore-host -d shop_restore -j 8 --no-owner shop_2026-11-14.dump
 
 # only one table, data only, into an existing schema
 pg_restore -d shop_restore -t orders --data-only shop_2026-11-14.dump</pre>
-<p><strong>Physical + PITR</strong> (Postgres 12+). Restore the base backup to an empty data dir on a new host, tell Postgres how to fetch WAL and where to stop:</p>
+<p>Notice the first command. <code>pg_dump</code> doesn't include roles, so without the globals every <code>GRANT</code> in the restore would fail.</p>
+<p>A dump, however, can only take you to the moment it was made. In our story that's two in the morning, ten hours too early. To reach 12:31:59 you need <strong>physical backup + PITR</strong> (point-in-time recovery, here for Postgres 12+). You restore the base backup into an empty data directory on a new host, tell Postgres how to fetch the WAL and where to stop, and it replays history up to that point:</p>
 <pre># 1. lay down the base backup (pg_basebackup -Ft -z output, or pgbackrest/wal-g)
 mkdir -p /var/lib/postgresql/16/main &amp;&amp; cd /var/lib/postgresql/16/main
 tar xzf /backups/base_2026-11-14_0200/base.tar.gz
@@ -344,14 +411,17 @@ recovery_target_action = 'pause'                       # inspect before promotin
 touch recovery.signal
 pg_ctl -D /var/lib/postgresql/16/main start
 tail -f log/postgresql-*.log</pre>
+
 <pre>LOG:  starting point-in-time recovery to 2026-11-14 12:31:59+00
 LOG:  restored log file "000000010000004A00000016" from archive
 LOG:  recovery stopping before commit of transaction 9182231, time 2026-11-14 12:32:04.118+00
 LOG:  pausing at the end of recovery
 HINT: Execute pg_wal_replay_resume() to promote.</pre>
-<p>With <code>pause</code> you can connect read-only, check the data, and if the target was too early or late, stop, change <code>recovery_target_time</code> and restart (you can move forward, not backward — going earlier means restoring the base backup again). Happy? <code>SELECT pg_wal_replay_resume();</code> promotes it.</p>
-<blockquote>💡 Real world: with pgBackRest the whole thing is one command — <code>pgbackrest --stanza=main --type=time --target="2026-11-14 12:31:59+00" --target-action=pause --delta restore</code>. Know both: the tool hides the mechanics until the mechanics break.</blockquote>`,
-        he: `<p><strong>Dump לוגי</strong> (DB קטן, טבלה בודדת, בין גרסאות):</p>
+<p>Read the third line. Recovery stopped just before a transaction that committed at 12:32:04, and that's our <code>DELETE</code>.</p>
+<p>The <code>pause</code> is your chance to check. Connect read-only and look at the data. If the target was too early, stop, change <code>recovery_target_time</code> and start again. You can move forward but not backward: to go earlier, you have to restore the base backup again. When you're happy, <code>SELECT pg_wal_replay_resume();</code> promotes the server.</p>
+<blockquote>💡 Real world: with pgBackRest the whole thing is one command — <code>pgbackrest --stanza=main --type=time --target="2026-11-14 12:31:59+00" --target-action=pause --delta restore</code>. Know both: the tool hides the mechanics until the mechanics break.</blockquote>
+<p>MySQL follows the same idea with other names, and in the cloud most of the steps are done for you. Most, not all.</p>`,
+        he: `<p>ל-Postgres יש שני סוגי backup, ולכל אחד שחזור משלו. <strong>dump לוגי</strong> הוא הפשוט מביניהם. הוא מתאים ל-DB קטן, לטבלה בודדת או למעבר בין גרסאות:</p>
 <pre># roles/grants are NOT in pg_dump - restore globals first
 psql -h restore-host -f globals.sql            # from: pg_dumpall --globals-only
 createdb -h restore-host shop_restore
@@ -359,7 +429,8 @@ pg_restore -h restore-host -d shop_restore -j 8 --no-owner shop_2026-11-14.dump
 
 # only one table, data only, into an existing schema
 pg_restore -d shop_restore -t orders --data-only shop_2026-11-14.dump</pre>
-<p><strong>פיזי + PITR</strong> (Postgres 12+). משחזרים את ה-base backup לתיקיית data ריקה ב-host חדש, ואומרים ל-Postgres איך להביא WAL ואיפה לעצור:</p>
+<p>שים לב לפקודה הראשונה. <code>pg_dump</code> לא כולל roles, ולכן בלי ה-globals כל <code>GRANT</code> בשחזור היה נכשל.</p>
+<p>אבל dump יכול להחזיר אותך רק לרגע שבו הוא נוצר. בסיפור שלנו זה שתיים בלילה, עשר שעות מוקדם מדי. כדי להגיע ל-12:31:59 צריך <strong>backup פיזי + PITR</strong> (ראשי תיבות של point-in-time recovery, כאן ל-Postgres 12+). משחזרים את ה-base backup לתיקיית data ריקה ב-host חדש, אומרים ל-Postgres מאיפה להביא WAL ואיפה לעצור, והוא מריץ את ההיסטוריה עד הנקודה הזאת:</p>
 <pre># 1. lay down the base backup (pg_basebackup -Ft -z output, or pgbackrest/wal-g)
 mkdir -p /var/lib/postgresql/16/main &amp;&amp; cd /var/lib/postgresql/16/main
 tar xzf /backups/base_2026-11-14_0200/base.tar.gz
@@ -375,19 +446,23 @@ recovery_target_action = 'pause'                       # inspect before promotin
 touch recovery.signal
 pg_ctl -D /var/lib/postgresql/16/main start
 tail -f log/postgresql-*.log</pre>
+
 <pre>LOG:  starting point-in-time recovery to 2026-11-14 12:31:59+00
 LOG:  restored log file "000000010000004A00000016" from archive
 LOG:  recovery stopping before commit of transaction 9182231, time 2026-11-14 12:32:04.118+00
 LOG:  pausing at the end of recovery
 HINT: Execute pg_wal_replay_resume() to promote.</pre>
-<p>עם <code>pause</code> אפשר להתחבר ב-read-only, לבדוק את ה-data, ואם ה-target מוקדם או מאוחר מדי — לעצור, לשנות את <code>recovery_target_time</code> ולהפעיל מחדש (אפשר להתקדם קדימה, לא אחורה — ללכת מוקדם יותר אומר לשחזר את ה-base backup מחדש). מרוצה? <code>SELECT pg_wal_replay_resume();</code> עושה promote.</p>
-<blockquote>💡 מהשטח: עם pgBackRest כל זה פקודה אחת — <code>pgbackrest --stanza=main --type=time --target="2026-11-14 12:31:59+00" --target-action=pause --delta restore</code>. תכיר את שתי הדרכים: הכלי מסתיר את המכניקה עד שהמכניקה נשברת.</blockquote>`
+<p>קרא את השורה השלישית. ה-recovery עצר רגע לפני טרנזקציה שעשתה commit ב-12:32:04, וזה בדיוק ה-<code>DELETE</code> שלנו.</p>
+<p>ה-<code>pause</code> הוא ההזדמנות שלך לבדוק. התחבר ב-read-only והסתכל על ה-data. אם ה-target היה מוקדם מדי, עצור, שנה את <code>recovery_target_time</code> והפעל מחדש. אפשר להתקדם קדימה אבל לא לחזור אחורה: כדי להגיע לזמן מוקדם יותר צריך לשחזר שוב את ה-base backup. כשאתה מרוצה, <code>SELECT pg_wal_replay_resume();</code> עושה promote לשרת.</p>
+<blockquote>💡 מהשטח: עם pgBackRest כל זה פקודה אחת — <code>pgbackrest --stanza=main --type=time --target="2026-11-14 12:31:59+00" --target-action=pause --delta restore</code>. תכיר את שתי הדרכים: הכלי מסתיר את המכניקה עד שהמכניקה נשברת.</blockquote>
+<p>MySQL פועל לפי אותו רעיון בשמות אחרים, ובענן רוב הצעדים נעשים בשבילך. רובם, לא כולם.</p>`
       }
     },
     {
-      h: { en: "MySQL (XtraBackup + binlog) and managed PITR", he: "MySQL (XtraBackup + binlog) ו-PITR מנוהל" },
+      h: { en: "MySQL by hand, and the cloud with one command", he: "MySQL ביד, והענן בפקודה אחת" },
       body: {
-        en: `<pre># 1. prepare (apply redo log) and copy back on the NEW server, mysqld stopped
+        en: `<p>In MySQL the base backup usually comes from XtraBackup, and the log that you replay is the binlog:</p>
+<pre># 1. prepare (apply redo log) and copy back on the NEW server, mysqld stopped
 xtrabackup --prepare   --target-dir=/backups/full_2026-11-14
 xtrabackup --copy-back --target-dir=/backups/full_2026-11-14 --datadir=/var/lib/mysql
 chown -R mysql:mysql /var/lib/mysql &amp;&amp; systemctl start mysqld
@@ -403,8 +478,8 @@ mysqlbinlog --base64-output=decode-rows -vv binlog.000412 | grep -n -B5 "DELETE 
 # 4. replay up to (not including) it
 mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \\
   --stop-position=18833102 | mysql -u root -p</pre>
-<p>Note: <code>--start-position</code> applies to the first file and <code>--stop-position</code> to the last. Positions are more precise than <code>--stop-datetime</code> (one-second granularity, many transactions per second).</p>
-<p><strong>Managed PITR always creates a new instance</strong> — your job is the rest:</p>
+<p>The backup ended at position 73422189 of file 411, and the <code>DELETE</code> starts at 18833102 of file 412. The replay covers exactly that range. <code>--start-position</code> applies to the first file and <code>--stop-position</code> to the last. Prefer positions to <code>--stop-datetime</code>, whose granularity is one second. A busy server commits many transactions in one second, and you want all of them but one.</p>
+<p>In the cloud, all of this is a single command. But <strong>managed PITR always creates a new instance</strong>, and everything around that instance is still your job:</p>
 <pre># AWS RDS - specify network &amp; params, or you get defaults!
 aws rds restore-db-instance-to-point-in-time \\
   --source-db-instance-identifier shop-prod \\
@@ -424,8 +499,11 @@ az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \\
 # Google Cloud SQL
 gcloud sql instances clone shop-prod shop-restore-1114 \\
   --point-in-time '2026-11-14T12:31:59Z'</pre>
-<p>Then: cut over by updating the DNS CNAME / secret / connection string to the new endpoint (a private CNAME like <code>db.shop.internal</code> makes this a one-line change), or rename instances. Re-create what PITR does not copy: alarms, read replicas, IAM auth mappings, deletion protection, backup retention, tags.</p>`,
-        he: `<pre># 1. prepare (apply redo log) and copy back on the NEW server, mysqld stopped
+<p>Look at the first comment. If you leave out the subnet group, the security groups and the parameter group, RDS uses the defaults, and you get a healthy database that nobody can reach.</p>
+<p>When you choose to swap, you cut over by updating the DNS CNAME, the secret or the connection string to the new endpoint, or by renaming the instances. A private CNAME such as <code>db.shop.internal</code> makes it a one-line change. Then re-create what PITR doesn't copy: alarms, read replicas, IAM auth mappings, deletion protection, backup retention and tags.</p>
+<p>We chose a merge, though. How do you take a few rows out of the restored copy?</p>`,
+        he: `<p>ב-MySQL ה-base backup מגיע בדרך כלל מ-XtraBackup, וה-log שמריצים הוא ה-binlog:</p>
+<pre># 1. prepare (apply redo log) and copy back on the NEW server, mysqld stopped
 xtrabackup --prepare   --target-dir=/backups/full_2026-11-14
 xtrabackup --copy-back --target-dir=/backups/full_2026-11-14 --datadir=/var/lib/mysql
 chown -R mysql:mysql /var/lib/mysql &amp;&amp; systemctl start mysqld
@@ -441,8 +519,8 @@ mysqlbinlog --base64-output=decode-rows -vv binlog.000412 | grep -n -B5 "DELETE 
 # 4. replay up to (not including) it
 mysqlbinlog --start-position=73422189 binlog.000411 binlog.000412 \\
   --stop-position=18833102 | mysql -u root -p</pre>
-<p>שים לב: <code>--start-position</code> חל על הקובץ הראשון ו-<code>--stop-position</code> על האחרון. Positions מדויקים יותר מ-<code>--stop-datetime</code> (רזולוציה של שנייה, והרבה טרנזקציות בכל שנייה).</p>
-<p><strong>PITR מנוהל תמיד יוצר instance חדש</strong> — כל השאר עליך:</p>
+<p>ה-backup נגמר ב-position 73422189 של קובץ 411, וה-<code>DELETE</code> מתחיל ב-18833102 של קובץ 412. ה-replay מכסה בדיוק את הטווח הזה. <code>--start-position</code> חל על הקובץ הראשון ו-<code>--stop-position</code> על האחרון. העדף positions על פני <code>--stop-datetime</code>, שהרזולוציה שלו היא שנייה. שרת עמוס עושה commit להרבה טרנזקציות בשנייה אחת, ואתה רוצה את כולן חוץ מאחת.</p>
+<p>בענן כל זה הוא פקודה אחת. אבל <strong>PITR מנוהל תמיד יוצר instance חדש</strong>, וכל מה שמסביב ל-instance הזה עדיין עליך:</p>
 <pre># AWS RDS - specify network &amp; params, or you get defaults!
 aws rds restore-db-instance-to-point-in-time \\
   --source-db-instance-identifier shop-prod \\
@@ -462,13 +540,15 @@ az postgres flexible-server restore -g rg-prod --name shop-restore-1114 \\
 # Google Cloud SQL
 gcloud sql instances clone shop-prod shop-restore-1114 \\
   --point-in-time '2026-11-14T12:31:59Z'</pre>
-<p>ואז: cutover על ידי עדכון ה-DNS CNAME / ה-secret / ה-connection string ל-endpoint החדש (CNAME פרטי כמו <code>db.shop.internal</code> הופך את זה לשינוי של שורה), או rename ל-instances. ליצור מחדש את מה ש-PITR לא מעתיק: alarms, read replicas, מיפויי IAM auth, deletion protection, backup retention, tags.</p>`
+<p>הסתכל על ההערה הראשונה. אם תשמיט את ה-subnet group, את ה-security groups ואת ה-parameter group, המערכת תשתמש בברירות המחדל, ותקבל DB בריא שאף אחד לא יכול להגיע אליו.</p>
+<p>כשבוחרים ב-swap, ה-cutover הוא עדכון של ה-DNS CNAME, של ה-secret או של ה-connection string ל-endpoint החדש, או rename ל-instances. CNAME פרטי כמו <code>db.shop.internal</code> הופך את זה לשינוי של שורה אחת. אחר כך יוצרים מחדש את מה ש-PITR לא מעתיק: alarms, read replicas, מיפויי IAM auth, deletion protection, backup retention ו-tags.</p>
+<p>אבל אנחנו בחרנו ב-merge. אז איך מוציאים כמה שורות מהעותק המשוחזר?</p>`
       }
     },
     {
-      h: { en: "Single rows, S3 objects and Kubernetes (Velero)", he: "שורות בודדות, אובייקטים ב-S3 ו-Kubernetes (Velero)" },
+      h: { en: "Bringing back only what was lost: rows, S3 objects, a namespace", he: "להחזיר רק את מה שאבד: שורות, אובייקטים ב-S3, namespace" },
       body: {
-        en: `<p><strong>Merge a few rows back</strong> — the most common real restore. Never "dump the whole restored DB over prod"; copy only what was damaged, without clobbering newer writes:</p>
+        en: `<p><strong>Merging a few rows back</strong> is the most common restore in real life. You never pour the whole restored database over production. You copy only what was damaged, and take care not to overwrite newer writes. In Postgres, <code>postgres_fdw</code> lets production query the restored copy as if it were a local schema:</p>
 <pre>-- on prod: attach the restored copy
 CREATE EXTENSION IF NOT EXISTS postgres_fdw;
 CREATE SERVER restore_srv FOREIGN DATA WRAPPER postgres_fdw
@@ -482,7 +562,8 @@ INSERT INTO public.orders SELECT * FROM restore.orders
 ON CONFLICT (id) DO NOTHING;          -- keep anything written after the incident
 -- check the count matches what you expect, THEN:
 COMMIT;</pre>
-<p><strong>S3</strong> (requires versioning enabled <em>before</em> the incident). A "deleted" object in a versioned bucket is just hidden behind a delete marker:</p>
+<p>Two lines protect you here. <code>ON CONFLICT (id) DO NOTHING</code> leaves alone any row that already exists, and the open transaction lets you compare the row count with what you expected before the <code>COMMIT</code>.</p>
+<p><strong>S3</strong> has its own way back, but only if versioning was enabled <em>before</em> the incident. In a versioned bucket, a "deleted" object is just hidden behind a delete marker:</p>
 <pre>aws s3api list-object-versions --bucket invoices-prod --prefix 2026/11/inv-8812.pdf
 # remove the delete marker -&gt; previous version is current again
 aws s3api delete-object --bucket invoices-prod --key 2026/11/inv-8812.pdf --version-id "DM_VERSION_ID"
@@ -492,15 +573,16 @@ aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \\
 # Glacier Flexible: Expedited 1-5 min, Standard 3-5 h; Deep Archive: Standard up to 12 h, Bulk up to 48 h
 aws s3api restore-object --bucket archive --key db/base.tar.gz \\
   --restore-request '{"Days":3,"GlacierJobParameters":{"Tier":"Standard"}}'</pre>
-<p>For a mass deletion, script it over <code>list-object-versions</code>, or use S3 Batch Operations; restoring millions of objects takes hours.</p>
-<p><strong>Kubernetes (Velero)</strong> — restore into a new namespace first:</p>
+<p>The last command is for archived data, and its comment matters for your RTO: from Deep Archive you may wait up to 48 h. For a mass deletion, write a script over <code>list-object-versions</code> or use S3 Batch Operations, and tell people that restoring millions of objects takes hours.</p>
+<p><strong>Kubernetes with Velero</strong> follows the same rule as a database: restore into a new namespace first.</p>
 <pre>velero backup get
 velero restore create shop-1114 --from-backup nightly-20261114020000 \\
   --include-namespaces shop --namespace-mappings shop:shop-restore
 velero restore describe shop-1114 --details      # warnings/errors per resource
 kubectl -n shop-restore get pvc,pods</pre>
-<p>Velero restores manifests; volume data only comes back if the backup included CSI snapshots or file-system backup (Kopia). Objects that already exist are skipped by default, not overwritten — another reason to restore into a mapped namespace.</p>`,
-        he: `<p><strong>למזג כמה שורות חזרה</strong> — השחזור הכי נפוץ במציאות. אף פעם לא "לשפוך את כל ה-DB המשוחזר על פרודקשן"; מעתיקים רק את מה שנפגע, בלי לדרוס כתיבות חדשות יותר:</p>
+<p>Velero restores manifests. The data in the volumes comes back only if the backup included CSI snapshots or a file-system backup (Kopia). Also, objects that already exist are skipped by default and not overwritten. A restore over the live namespace may therefore finish and change nothing, which is one more reason to map to a new one.</p>
+<p>The rows are back. Are they the right rows?</p>`,
+        he: `<p><strong>למזג כמה שורות חזרה</strong> זה השחזור הכי נפוץ במציאות. אף פעם לא שופכים את כל ה-DB המשוחזר על פרודקשן. מעתיקים רק את מה שנפגע, ונזהרים לא לדרוס כתיבות חדשות יותר. ב-Postgres, <code>postgres_fdw</code> מאפשר לפרודקשן לתשאל את העותק המשוחזר כאילו היה schema מקומי:</p>
 <pre>-- on prod: attach the restored copy
 CREATE EXTENSION IF NOT EXISTS postgres_fdw;
 CREATE SERVER restore_srv FOREIGN DATA WRAPPER postgres_fdw
@@ -514,7 +596,8 @@ INSERT INTO public.orders SELECT * FROM restore.orders
 ON CONFLICT (id) DO NOTHING;          -- keep anything written after the incident
 -- check the count matches what you expect, THEN:
 COMMIT;</pre>
-<p><strong>S3</strong> (דורש versioning שהופעל <em>לפני</em> האירוע). אובייקט "מחוק" ב-bucket עם versioning פשוט מוסתר מאחורי delete marker:</p>
+<p>שתי שורות מגינות עליך כאן. <code>ON CONFLICT (id) DO NOTHING</code> לא נוגע בשורה שכבר קיימת, והטרנזקציה הפתוחה מאפשרת לך להשוות את מספר השורות למה שציפית לפני ה-<code>COMMIT</code>.</p>
+<p>ל-<strong>S3</strong> יש דרך חזרה משלו, אבל רק אם ה-versioning הופעל <em>לפני</em> האירוע. ב-bucket עם versioning, אובייקט "מחוק" פשוט מוסתר מאחורי delete marker:</p>
 <pre>aws s3api list-object-versions --bucket invoices-prod --prefix 2026/11/inv-8812.pdf
 # remove the delete marker -&gt; previous version is current again
 aws s3api delete-object --bucket invoices-prod --key 2026/11/inv-8812.pdf --version-id "DM_VERSION_ID"
@@ -524,20 +607,21 @@ aws s3api copy-object --bucket invoices-prod --key 2026/11/inv-8812.pdf \\
 # Glacier Flexible: Expedited 1-5 min, Standard 3-5 h; Deep Archive: Standard up to 12 h, Bulk up to 48 h
 aws s3api restore-object --bucket archive --key db/base.tar.gz \\
   --restore-request '{"Days":3,"GlacierJobParameters":{"Tier":"Standard"}}'</pre>
-<p>במחיקה המונית — סקריפט מעל <code>list-object-versions</code>, או S3 Batch Operations; שחזור של מיליוני אובייקטים לוקח שעות.</p>
-<p><strong>Kubernetes (Velero)</strong> — קודם משחזרים ל-namespace חדש:</p>
+<p>הפקודה האחרונה מיועדת ל-data בארכיון, וההערה שמעליה חשובה ל-RTO שלך: מ-Deep Archive אולי תחכה עד 48 שעות. במחיקה המונית כתוב סקריפט מעל <code>list-object-versions</code> או השתמש ב-S3 Batch Operations, ואמור לאנשים ששחזור של מיליוני אובייקטים לוקח שעות.</p>
+<p><strong>Kubernetes עם Velero</strong> פועל לפי אותו כלל כמו DB: קודם משחזרים ל-namespace חדש.</p>
 <pre>velero backup get
 velero restore create shop-1114 --from-backup nightly-20261114020000 \\
   --include-namespaces shop --namespace-mappings shop:shop-restore
 velero restore describe shop-1114 --details      # warnings/errors per resource
 kubectl -n shop-restore get pvc,pods</pre>
-<p>Velero משחזר manifests; ה-data של ה-volumes חוזר רק אם ה-backup כלל CSI snapshots או file-system backup (Kopia). אובייקטים שכבר קיימים מדולגים כברירת מחדל, לא נדרסים — עוד סיבה לשחזר ל-namespace ממופה.</p>`
+<p>Velero משחזר manifests. ה-data של ה-volumes חוזר רק אם ה-backup כלל CSI snapshots או file-system backup (Kopia). חוץ מזה, על אובייקטים שכבר קיימים הוא מדלג כברירת מחדל ולא דורס אותם. לכן שחזור על ה-namespace החי יכול להסתיים בלי לשנות כלום, וזו עוד סיבה למפות ל-namespace חדש.</p>
+<p>השורות חזרו. אבל האם אלה השורות הנכונות?</p>`
       }
     },
     {
-      h: { en: "Verify, cut over, communicate, measure", he: "לאמת, cutover, לתקשר, למדוד" },
+      h: { en: "Prove it, cut over, and write down how long it took", he: "להוכיח, לעבור, ולרשום כמה זמן זה לקח" },
       body: {
-        en: `<p>"The restore command exited 0" proves nothing. Verify in layers:</p>
+        en: `<p>"The restore command exited 0" proves nothing.Check in layers, from the silliest mistake to the subtlest:</p>
 <pre>-- 1. are you even in the right database?  (restores into 'postgres' are a classic)
 SELECT current_database(), pg_is_in_recovery(), now();
 
@@ -550,16 +634,19 @@ SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY n_live_tup DESC LIM
 
 -- 4. content checksum of a critical table, compare with a known-good source
 SELECT md5(string_agg(id::text || ':' || total::text, ',' ORDER BY id)) FROM orders WHERE id &lt; 100000;</pre>
-<p>Then an <strong>app smoke test</strong> against the restored instance: log in, load an order, place a test order in a sandbox tenant. Extensions (<code>postgis</code>, <code>pg_trgm</code>), roles, grants, sequences (<code>setval</code> after data-only loads!) and scheduled jobs are the usual missing pieces.</p>
-<p><strong>Cutover</strong>: freeze writes (maintenance mode), final merge or endpoint swap, flush connection pools (PgBouncer <code>RECONNECT</code> / rolling restart), watch error rate and latency for 30 minutes, keep the old prod instance <em>untouched</em> for days as forensic evidence and fallback.</p>
-<p><strong>Communicate</strong> every 30 min in the incident channel: what is lost (data window), ETA, what users see. After: record the actual RTO broken down — "fetch base backup 38 min, WAL replay 1h52m, verify 25 min, cutover 12 min = 3h07m" — and compare to the RTO you promised.</p>
-<p><strong>Classic failure modes</strong>:</p>
-<ul><li><strong>Missing WAL segment</strong> — <code>could not open file "...4A00000017"</code>: archive gap, recovery cannot continue past it. Check <code>pg_stat_archiver.failed_count</code>; the file may still be in prod's <code>pg_wal/</code>.</li>
-<li><strong>Wrong timezone</strong> — a target without offset is read in the server's <code>TimeZone</code>; "14:31" Israel time read as UTC lands 2 hours <em>after</em> the DELETE, and your restore faithfully contains it.</li>
-<li><strong>Succeeds but empty</strong> — restored into the wrong database, dumped the wrong DB, or a backup job that has been producing 0-byte files for months.</li>
-<li><strong>Encryption key lost</strong> — backups encrypted with a KMS key that was scheduled for deletion, or a GPG passphrase only one person knew.</li>
-<li><strong>Extensions / roles missing</strong> — <code>ERROR: role "app_rw" does not exist</code>, <code>type "geometry" does not exist</code>. Restore globals and install extensions first.</li></ul>`,
-        he: `<p>"פקודת השחזור החזירה 0" לא מוכיחה כלום. מאמתים בשכבות:</p>
+<p>The number to like here is <code>max(created_at)</code>: 12:31:58, one second before the target.</p>
+<p>Then run an <strong>application smoke test</strong> against the restored instance. Log in, load an order, place a test order in a sandbox tenant. This finds what SQL checks miss: extensions (<code>postgis</code>, <code>pg_trgm</code>), roles, grants, scheduled jobs, and sequences, which need a <code>setval</code> after a data-only load.</p>
+<p>Now the <strong>cutover</strong>. Freeze writes (maintenance mode), and do the final merge or swap the endpoint. Flush the connection pools with <code>RECONNECT</code> in PgBouncer or a rolling restart, and watch the error rate and latency for 30 minutes. Keep the old production instance <em>untouched</em> for a few days, as evidence and as a fallback.</p>
+<p>All this time, <strong>communicate</strong>. Every 30 min, write in the incident channel what is lost (the data window), the ETA, and what users see. Afterwards, record the real RTO in parts: "fetch base backup 38 min, WAL replay 1h52m, verify 25 min, cutover 12 min = 3h07m".Compare it to the RTO you promised.</p>
+<p>When a restore does go wrong, it's usually one of these:</p>
+<ul><li><strong>A missing WAL segment</strong>: <code>could not open file "...4A00000017"</code>. There's a gap in the archive, and recovery can't continue past it. Check <code>pg_stat_archiver.failed_count</code>. The file may still be in the <code>pg_wal/</code> of production.</li>
+<li><strong>The wrong timezone.</strong> A target without an offset is read in the <code>TimeZone</code> of the server. "14:31" Israel time that's read as UTC lands 2 hours <em>after</em> the DELETE, and your restore faithfully contains it.</li>
+<li><strong>It succeeds but it's empty.</strong> You restored into the wrong database, the dump was of the wrong one, or a backup job has been producing 0-byte files for months.</li>
+<li><strong>The encryption key is lost.</strong> The backups were encrypted with a KMS key that was scheduled for deletion, or with a GPG passphrase that only one person knew.</li>
+<li><strong>Missing extensions or roles</strong>: <code>ERROR: role "app_rw" does not exist</code>, <code>type "geometry" does not exist</code>. Restore the globals and install the extensions first.</li></ul>
+<p>So "let's just restore it" turned out to mean: stop the job, restore next to production to 12:31:59, check, merge the deleted rows back, and keep the orders that came in since.</p>
+<p>Remember: a new target, UTC with an offset, proof before cutover, and a clock that runs the whole time. Then practise it once before you need it.Next: the backups that make this possible, in <a href="#/lesson/db-backups">database backups</a>, and the plan for losing a whole region, in <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`,
+        he: `<p>"פקודת השחזור החזירה 0" לא מוכיחה כלום.בודקים בשכבות, מהטעות הכי טיפשית עד הכי עדינה:</p>
 <pre>-- 1. are you even in the right database?  (restores into 'postgres' are a classic)
 SELECT current_database(), pg_is_in_recovery(), now();
 
@@ -572,15 +659,18 @@ SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY n_live_tup DESC LIM
 
 -- 4. content checksum of a critical table, compare with a known-good source
 SELECT md5(string_agg(id::text || ':' || total::text, ',' ORDER BY id)) FROM orders WHERE id &lt; 100000;</pre>
-<p>ואז <strong>smoke test של האפליקציה</strong> מול ה-instance המשוחזר: login, טעינת הזמנה, הזמנת בדיקה ב-tenant של sandbox. Extensions (<code>postgis</code>, <code>pg_trgm</code>), roles, grants, sequences (<code>setval</code> אחרי טעינת data-only!) ו-jobs מתוזמנים הם החלקים שבדרך כלל חסרים.</p>
-<p><strong>Cutover</strong>: מקפיאים כתיבות (maintenance mode), merge אחרון או החלפת endpoint, מרעננים connection pools (ב-PgBouncer <code>RECONNECT</code> / rolling restart), עוקבים אחרי error rate ו-latency 30 דקות, ומשאירים את ה-instance הישן של פרודקשן <em>בלי לגעת בו</em> כמה ימים, כראיה פורנזית וכ-fallback.</p>
-<p><strong>לתקשר</strong> כל 30 דקות בערוץ האירוע: מה אבד (חלון ה-data), ETA, מה המשתמשים רואים. אחרי זה: לרשום את ה-RTO האמיתי מפורק — "הבאת base backup 38 דקות, WAL replay שעה ו-52 דקות, אימות 25 דקות, cutover 12 דקות = 3:07 שעות" — ולהשוות ל-RTO שהבטחת.</p>
-<p><strong>תקלות קלאסיות</strong>:</p>
-<ul><li><strong>WAL segment חסר</strong> — <code>could not open file "...4A00000017"</code>: חור בארכוב, ה-recovery לא יכול להמשיך אחריו. בודקים <code>pg_stat_archiver.failed_count</code>; ייתכן שהקובץ עדיין נמצא ב-<code>pg_wal/</code> של פרודקשן.</li>
-<li><strong>Timezone שגוי</strong> — target בלי offset נקרא לפי ה-<code>TimeZone</code> של השרת; "14:31" שעון ישראל שנקרא כ-UTC נוחת שעתיים <em>אחרי</em> ה-DELETE, והשחזור שלך מכיל אותו בנאמנות.</li>
-<li><strong>מצליח אבל ריק</strong> — שוחזר ל-database הלא נכון, נעשה dump ל-DB הלא נכון, או job של backup שמייצר קבצים של 0 bytes כבר חודשים.</li>
-<li><strong>מפתח ההצפנה אבד</strong> — backups מוצפנים עם KMS key שתוזמן למחיקה, או passphrase של GPG שרק אדם אחד ידע.</li>
-<li><strong>Extensions / roles חסרים</strong> — <code>ERROR: role "app_rw" does not exist</code>, <code>type "geometry" does not exist</code>. קודם משחזרים globals ומתקינים extensions.</li></ul>`
+<p>המספר שמשמח לראות כאן הוא <code>max(created_at)</code>: 12:31:58, שנייה לפני ה-target.</p>
+<p>אחר כך הרץ <strong>smoke test של האפליקציה</strong> מול ה-instance המשוחזר. עשה login, טען הזמנה, בצע הזמנת בדיקה ב-tenant של sandbox. כך מוצאים את מה שבדיקות SQL מפספסות: extensions (<code>postgis</code>, <code>pg_trgm</code>), roles, grants, jobs מתוזמנים, ו-sequences, שצריכים <code>setval</code> אחרי טעינה של data-only.</p>
+<p>עכשיו ה-<strong>cutover</strong>. מקפיאים כתיבות (maintenance mode), ועושים את ה-merge האחרון או מחליפים endpoint. מרעננים את ה-connection pools עם <code>RECONNECT</code> ב-PgBouncer או ב-rolling restart, ועוקבים אחרי error rate ו-latency במשך 30 דקות. את ה-instance הישן של פרודקשן משאירים <em>בלי לגעת בו</em> כמה ימים, כראיה וכ-fallback.</p>
+<p>כל הזמן הזה, <strong>תקשר</strong>. כל 30 דקות כתוב בערוץ האירוע מה אבד (חלון ה-data), מה ה-ETA ומה המשתמשים רואים. אחרי שהכול נגמר, רשום את ה-RTO האמיתי מפורק לחלקים: "הבאת base backup 38 דקות, WAL replay שעה ו-52 דקות, אימות 25 דקות, cutover 12 דקות = 3:07 שעות".השווה אותו ל-RTO שהבטחת.</p>
+<p>כששחזור בכל זאת משתבש, זה בדרך כלל אחד מאלה:</p>
+<ul><li><strong>WAL segment חסר</strong>: <code>could not open file "...4A00000017"</code>. יש חור בארכיון, וה-recovery לא יכול להמשיך אחריו. בדוק את <code>pg_stat_archiver.failed_count</code>. ייתכן שהקובץ עדיין נמצא ב-<code>pg_wal/</code> של פרודקשן.</li>
+<li><strong>Timezone שגוי.</strong> target בלי offset נקרא לפי ה-<code>TimeZone</code> של השרת. "14:31" שעון ישראל שנקרא כ-UTC נוחת שעתיים <em>אחרי</em> ה-DELETE, והשחזור שלך מכיל אותו בנאמנות.</li>
+<li><strong>השחזור הצליח אבל ריק.</strong> שחזרת ל-database הלא נכון, ה-dump נלקח מה-DB הלא נכון, או ש-job של backup מייצר כבר חודשים קבצים של 0 bytes.</li>
+<li><strong>מפתח ההצפנה אבד.</strong> ה-backups הוצפנו עם KMS key שתוזמן למחיקה, או עם passphrase של GPG שרק אדם אחד ידע.</li>
+<li><strong>חסרים extensions או roles</strong>: <code>ERROR: role "app_rw" does not exist</code>, <code>type "geometry" does not exist</code>. קודם משחזרים globals ומתקינים extensions.</li></ul>
+<p>אז "בוא פשוט נשחזר" התברר כך: לעצור את ה-job, לשחזר ליד פרודקשן עד 12:31:59, לבדוק, למזג חזרה את השורות שנמחקו, ולשמור על ההזמנות שנכנסו מאז.</p>
+<p>זכור: target חדש, UTC עם offset, הוכחה לפני cutover, ושעון שרץ לכל אורך הדרך. ותרגל את זה פעם אחת לפני שתצטרך. על ה-backups שמאפשרים את כל זה קרא בשיעור על <a href="#/lesson/db-backups">גיבויים של DB</a>. לתוכנית הרחבה יותר, כשאזור שלם נעלם, המשך ל-<a href="#/lesson/rel-bcdr">המשכיות עסקית והתאוששות מאסון</a>.</p>`
       }
     }
   ],
@@ -690,12 +780,18 @@ INFRA.lessons.push({
   order: 36,
   icon: "⚙️",
   level: 3,
-  minutes: 14,
+  minutes: 15,
   playground: "lsm",
   title: { en: "Storage Engines: B-tree vs LSM", he: "Storage Engines: B-tree מול LSM" },
   tldr: {
     en: "B-trees update pages in place (great reads, random writes); LSM trees append to a memtable and merge sorted files later (great writes, compaction debt) — and amplification (write, read, space) explains most 'mysterious' database behavior in production.",
     he: "B-trees מעדכנים דפים במקום (קריאות מעולות, כתיבות אקראיות); LSM trees כותבים ל-memtable וממזגים קבצים ממוינים אחר כך (כתיבות מעולות, חוב של compaction) — ו-amplification (כתיבה, קריאה, מקום) מסביר את רוב ההתנהגויות ה\"מסתוריות\" של DBs בפרודקשן."
+  },
+  intro: {
+    en: `<p>Two teams complain in the same week. One moved its MySQL table to UUID keys, and inserts became several times slower. The other runs Cassandra, its disks are only 55% full, and the on-call engineer is already asking for bigger ones. Nobody changed a query in either place.</p>
+<p>Both answers sit one floor below SQL, in the storage engine: the part that decides how a row reaches the disk. There are two main families, B-tree and LSM. Once you know what each one does on a write, you can explain both complaints, and guess where your own database will hurt.</p>`,
+    he: `<p>שני צוותים מתלוננים באותו שבוע. אחד העביר טבלת MySQL למפתחות UUID, וה-inserts נהיו איטיים פי כמה. השני מריץ Cassandra, הדיסקים שלו מלאים רק ב-55%, ומי שב-on-call כבר מבקש דיסקים גדולים יותר. אף אחד מהם לא שינה query.</p>
+<p>שתי התשובות נמצאות קומה אחת מתחת ל-SQL, ב-storage engine: החלק שמחליט איך שורה מגיעה לדיסק. יש שתי משפחות עיקריות, B-tree ו-LSM. כשתדע מה כל אחת עושה בזמן כתיבה, תוכל להסביר את שתי התלונות, וגם לנחש איפה יכאב ל-DB שלך.</p>`
   },
   analogy: {
     en: "A B-tree is a library where every new book is shelved in its exact alphabetical spot right away — finding is instant, but shelving means walking to a random aisle each time. An LSM tree is a library that throws new books into a returns bin, sorts the bin into a small pile every evening, and on weekends merges piles into big sorted shelves. Returning is instant; finding a book may mean checking the bin and several piles — unless a sign (bloom filter) tells you 'not in this pile'.",
@@ -703,10 +799,11 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The common base: WAL, fsync, pages and the buffer pool", he: "הבסיס המשותף: WAL, fsync, דפים ו-buffer pool" },
+      h: { en: "First the log, then the data", he: "קודם ה-log, אחר כך ה-data" },
       body: {
-        en: `<p>Every durable engine follows one rule: <strong>write the intent to a sequential log and fsync it before acknowledging the commit</strong>. That log is the WAL (Postgres), redo log (InnoDB) or commit log (Cassandra). Data files can be updated lazily later; after a crash the log is replayed.</p>
-<p><code>fsync()</code> is the expensive part: it forces the OS page cache to stable storage. A cloud SSD does a few thousand fsyncs/s; a laptop NVMe with a volatile cache "does" 100k by lying. That is why commit latency is ~0.5-2 ms on EBS gp3 and why <strong>group commit</strong> (many transactions share one fsync) matters.</p>
+        en: `<p>Durable engines share one rule: <strong>write the intent to a sequential log and fsync it before acknowledging the commit</strong>. The log is called WAL in Postgres, redo log in InnoDB and commit log in Cassandra. The data files can be updated later, at leisure, because after a crash the log is replayed. (Cassandra bends the rule by default: it acknowledges first, syncs the commit log periodically, and relies on the other replicas.)</p>
+<p><code>fsync()</code> is the expensive part, since it forces the OS page cache to stable storage. A cloud SSD does a few thousand fsyncs/s. A laptop NVMe with a volatile cache "does" 100k, by lying. That's why a commit takes ~0.5-2 ms on EBS gp3, and why <strong>group commit</strong>, where many transactions share one fsync, matters so much.</p>
+<p>These are the settings that decide how strictly the rule is kept. Pay attention to the values 2 and 0:</p>
 <pre># Postgres
 synchronous_commit = on        # fsync WAL before COMMIT returns (default)
 wal_sync_method = fdatasync
@@ -717,9 +814,12 @@ innodb_flush_log_at_trx_commit = 1   # fsync redo per commit (durable)
                                # 2 = write per commit, fsync ~1/s (lose ~1s on OS crash)
                                # 0 = lose ~1s even on mysqld crash
 sync_binlog = 1</pre>
-<p>Data lives in fixed-size <strong>pages</strong>: 8 KB in Postgres, 16 KB in InnoDB. Hot pages are cached in the <strong>buffer pool</strong>: <code>shared_buffers</code> (typically ~25% of RAM, the rest left to the OS page cache) or <code>innodb_buffer_pool_size</code> (50-75% of RAM, InnoDB bypasses the OS cache with O_DIRECT). A modified ("dirty") page is written back at checkpoint; the WAL covers it until then.</p>`,
-        he: `<p>כל מנוע עמיד עוקב אחרי חוק אחד: <strong>לכתוב את הכוונה ל-log סדרתי ולעשות לו fsync לפני שמאשרים את ה-commit</strong>. ה-log הזה הוא ה-WAL (Postgres), ה-redo log (InnoDB) או ה-commit log (Cassandra). את קבצי ה-data אפשר לעדכן בעצלות אחר כך; אחרי crash מריצים את ה-log מחדש.</p>
-<p><code>fsync()</code> הוא החלק היקר: הוא מכריח את ה-page cache של מערכת ההפעלה לכתוב ל-storage יציב. SSD בענן עושה כמה אלפי fsyncs בשנייה; NVMe של לפטופ עם cache נדיף "עושה" 100k כי הוא משקר. בגלל זה latency של commit הוא בערך 0.5-2ms על EBS gp3, ובגלל זה <strong>group commit</strong> (הרבה טרנזקציות חולקות fsync אחד) חשוב.</p>
+<p>With 1, a commit survives anything. With 2 you may lose about a second of commits when the OS crashes, and with 0 even when only mysqld does. You gain speed by giving up part of the promise.</p>
+<p>The data itself lives in fixed-size <strong>pages</strong>: 8 KB in Postgres, 16 KB in InnoDB. Hot pages are cached in the <strong>buffer pool</strong>. In Postgres it's <code>shared_buffers</code>, typically ~25% of RAM, with the rest left to the OS page cache. In InnoDB it's <code>innodb_buffer_pool_size</code>, 50-75% of RAM, because InnoDB bypasses the OS cache with O_DIRECT. A page that was modified ("dirty") is written back at a checkpoint, and until then the WAL covers it.</p>
+<p>Up to here everyone agrees. The families part ways on the next question: where on disk does the new row go?</p>`,
+        he: `<p>למנועים עמידים יש חוק משותף: <strong>לכתוב את הכוונה ל-log סדרתי ולעשות לו fsync לפני שמאשרים את ה-commit</strong>. ה-log נקרא WAL ב-Postgres, redo log ב-InnoDB ו-commit log ב-Cassandra. את קבצי ה-data אפשר לעדכן אחר כך, בנחת, כי אחרי crash מריצים את ה-log מחדש. (Cassandra מכופפת את החוק כברירת מחדל: היא מאשרת קודם, עושה sync ל-commit log מדי פעם, וסומכת על ה-replicas האחרים.)</p>
+<p><code>fsync()</code> הוא החלק היקר, כי הוא מכריח את ה-page cache של מערכת ההפעלה להיכתב ל-storage יציב. SSD בענן עושה כמה אלפי fsyncs בשנייה. NVMe של לפטופ עם cache נדיף "עושה" 100k, כי הוא משקר. בגלל זה commit לוקח בערך 0.5-2ms על EBS gp3, ובגלל זה <strong>group commit</strong>, שבו הרבה טרנזקציות חולקות fsync אחד, כל כך חשוב.</p>
+<p>אלה ההגדרות שקובעות כמה מקפידים על החוק. שים לב לערכים 2 ו-0:</p>
 <pre># Postgres
 synchronous_commit = on        # fsync WAL before COMMIT returns (default)
 wal_sync_method = fdatasync
@@ -730,49 +830,60 @@ innodb_flush_log_at_trx_commit = 1   # fsync redo per commit (durable)
                                # 2 = write per commit, fsync ~1/s (lose ~1s on OS crash)
                                # 0 = lose ~1s even on mysqld crash
 sync_binlog = 1</pre>
-<p>ה-data יושב ב-<strong>דפים</strong> בגודל קבוע: 8 KB ב-Postgres, 16 KB ב-InnoDB. דפים חמים נשמרים ב-<strong>buffer pool</strong>: <code>shared_buffers</code> (בדרך כלל בערך 25% מה-RAM, השאר נשאר ל-page cache של ה-OS) או <code>innodb_buffer_pool_size</code> (50-75% מה-RAM, InnoDB עוקף את ה-cache של ה-OS עם O_DIRECT). דף ששונה ("dirty") נכתב חזרה ב-checkpoint; עד אז ה-WAL מכסה אותו.</p>`
+<p>עם 1, ה-commit שורד הכול. עם 2 אפשר לאבד בערך שנייה של commits כשמערכת ההפעלה קורסת, ועם 0 גם כשרק mysqld קורס. מרוויחים מהירות ומוותרים על חלק מההבטחה.</p>
+<p>ה-data עצמו יושב ב-<strong>דפים</strong> בגודל קבוע: 8 KB ב-Postgres, 16 KB ב-InnoDB. דפים חמים נשמרים ב-<strong>buffer pool</strong>. ב-Postgres זה <code>shared_buffers</code>, בדרך כלל בערך 25% מה-RAM, והשאר נשאר ל-page cache של מערכת ההפעלה. ב-InnoDB זה <code>innodb_buffer_pool_size</code>, בערך 50-75% מה-RAM, כי InnoDB עוקף את ה-cache של מערכת ההפעלה עם O_DIRECT. דף ששונה ("dirty") נכתב חזרה ב-checkpoint, ועד אז ה-WAL מכסה אותו.</p>
+<p>עד כאן כולם מסכימים. המשפחות נפרדות בשאלה הבאה: איפה בדיסק שמים את השורה החדשה?</p>`
       }
     },
     {
-      h: { en: "B-tree engines: Postgres and InnoDB", he: "מנועי B-tree: Postgres ו-InnoDB" },
+      h: { en: "B-tree: every row goes straight to its place", he: "B-tree: כל שורה הולכת ישר למקום שלה" },
       body: {
-        en: `<p>A B+tree keeps keys sorted in pages linked as a shallow tree. With ~300-500 keys per page, <strong>1 billion rows fit in 3-4 levels</strong> — the top levels are always in memory, so a lookup is ~1 disk read. An insert finds the leaf page and modifies it <em>in place</em>; a full page splits into two.</p>
-<ul><li><strong>InnoDB</strong>: the table <em>is</em> a B+tree clustered on the primary key; secondary indexes store the PK, so a secondary lookup is two tree walks. A random PK (UUIDv4) means inserts land on random leaf pages → constant page splits, half-empty pages, buffer pool thrash. Sequential PKs (auto-increment, UUIDv7) append to the right edge.</li>
-<li><strong>Postgres</strong>: rows live in an unordered <em>heap</em>; every index (B-tree by default) points to a tuple location (ctid). MVCC writes a new tuple version on every UPDATE and leaves the old one for VACUUM — that is the source of bloat and of autovacuum load. HOT updates avoid touching indexes when no indexed column changes and the page has free space (tune <code>fillfactor</code>).</li></ul>
-<p>Cost profile: reads are predictable (log N pages), writes are <strong>random I/O</strong> — changing 100 bytes dirties a whole 8/16 KB page, and the first change after a checkpoint also writes the full page image into the WAL. Write amplification of 10-100x per small row update is normal.</p>`,
-        he: `<p>B+tree שומר מפתחות ממוינים בדפים שמחוברים כעץ רדוד. עם בערך 300-500 מפתחות לדף, <strong>מיליארד שורות נכנסות ב-3-4 רמות</strong> — הרמות העליונות תמיד בזיכרון, אז lookup זה בערך קריאת דיסק אחת. Insert מוצא את דף העלה ומשנה אותו <em>במקום</em>; דף מלא מתפצל לשניים.</p>
-<ul><li><strong>InnoDB</strong>: הטבלה <em>היא</em> B+tree שמסודר (clustered) לפי ה-primary key; secondary indexes שומרים את ה-PK, אז lookup דרך secondary זה שני מעברים על עצים. PK אקראי (UUIDv4) אומר ש-inserts נוחתים על דפי עלים אקראיים ← page splits כל הזמן, דפים חצי ריקים, buffer pool שמתחלף בלי הפסקה. PKs סדרתיים (auto-increment, UUIDv7) מוסיפים לקצה הימני.</li>
-<li><strong>Postgres</strong>: השורות יושבות ב-<em>heap</em> לא ממוין; כל index (B-tree כברירת מחדל) מצביע על מיקום של tuple (ctid). MVCC כותב גרסת tuple חדשה בכל UPDATE ומשאיר את הישנה ל-VACUUM — זה המקור של bloat ושל העומס של autovacuum. HOT updates נמנעים מלגעת ב-indexes כשאף עמודה עם index לא השתנתה ויש מקום פנוי בדף (מכווננים <code>fillfactor</code>).</li></ul>
-<p>פרופיל העלויות: קריאות צפויות (log N דפים), כתיבות הן <strong>random I/O</strong> — שינוי של 100 bytes מלכלך דף שלם של 8/16 KB, והשינוי הראשון אחרי checkpoint כותב גם את תמונת הדף המלאה ל-WAL. Write amplification של פי 10-100 על update של שורה קטנה זה נורמלי.</p>`
+        en: `<p>A B+tree keeps the keys sorted, in pages that are linked as a shallow tree. With ~300-500 keys per page, <strong>1 billion rows fit in 3-4 levels</strong>. The top levels are always in memory, so a lookup costs ~1 disk read. An insert finds the right leaf page and changes it <em>in place</em>, and a full page splits into two.</p>
+<p>In <strong>InnoDB</strong> the table <em>is</em> such a tree, clustered on the primary key. Secondary indexes store the primary key, so a lookup through one of them walks two trees. This also explains our first team. A random key (UUIDv4) sends every insert to a random leaf page, and the result is constant page splits, half-empty pages and a buffer pool that never settles. Sequential keys (auto-increment, UUIDv7) are simply added at the right edge.</p>
+<p>In <strong>Postgres</strong> the rows live in an unordered <em>heap</em>, and every index (B-tree by default) points to the location of a tuple (ctid). Because of MVCC, each UPDATE writes a new version of the tuple and leaves the old one for VACUUM. That's where bloat and the load of autovacuum come from. A HOT update avoids touching the indexes, when no indexed column changed and the page has free space (you can reserve some with <code>fillfactor</code>).</p>
+<p>So reads are predictable (log N pages), and writes are <strong>random I/O</strong>. Changing 100 bytes dirties a whole 8/16 KB page, and the first change after a checkpoint also writes the full page image into the WAL. Writing 10-100x more than the application asked for, on a small row update, is normal. This ratio is called write amplification.</p>
+<p>What if we refused to do random writes at all?</p>`,
+        he: `<p>B+tree שומר את המפתחות ממוינים, בדפים שמחוברים לעץ רדוד. עם בערך 300-500 מפתחות לדף, <strong>מיליארד שורות נכנסות ב-3-4 רמות</strong>. הרמות העליונות תמיד בזיכרון, ולכן lookup עולה בערך קריאת דיסק אחת. insert מוצא את דף העלה המתאים ומשנה אותו <em>במקום</em>, ודף מלא מתפצל לשניים.</p>
+<p>ב-<strong>InnoDB</strong> הטבלה <em>היא</em> עץ כזה, שמסודר (clustered) לפי ה-primary key. ה-secondary indexes שומרים את ה-primary key, ולכן lookup דרך אחד מהם עובר על שני עצים. זה מסביר גם את הצוות הראשון שלנו. מפתח אקראי (UUIDv4) שולח כל insert לדף עלה אקראי, והתוצאה היא page splits כל הזמן, דפים חצי ריקים ו-buffer pool שמתחלף בלי הפסקה. מפתחות סדרתיים (auto-increment, UUIDv7) פשוט מתווספים בקצה הימני.</p>
+<p>ב-<strong>Postgres</strong> השורות יושבות ב-<em>heap</em> לא ממוין, וכל index (B-tree כברירת מחדל) מצביע על המיקום של tuple (ctid). בגלל MVCC, כל UPDATE כותב גרסה חדשה של ה-tuple ומשאיר את הישנה ל-VACUUM. משם מגיעים ה-bloat והעומס של autovacuum. HOT update נמנע מלגעת ב-indexes, אם אף עמודה עם index לא השתנתה ויש מקום פנוי בדף (אפשר לשמור מקום כזה עם <code>fillfactor</code>).</p>
+<p>אז הקריאות צפויות (log N דפים), והכתיבות הן <strong>random I/O</strong>. שינוי של 100 bytes מלכלך דף שלם של 8/16 KB, והשינוי הראשון אחרי checkpoint כותב ל-WAL גם את תמונת הדף המלאה. לכתוב פי 10-100 ממה שהאפליקציה ביקשה, ב-update של שורה קטנה, זה נורמלי. היחס הזה נקרא write amplification.</p>
+<p>ומה אם נסרב בכלל לעשות כתיבות אקראיות?</p>`
       }
     },
     {
-      h: { en: "LSM trees: memtable, SSTables, compaction, bloom filters", he: "LSM trees: memtable, SSTables, compaction, bloom filters" },
+      h: { en: "LSM: write now, sort later", he: "LSM: לכתוב עכשיו, לסדר אחר כך" },
       body: {
-        en: `<ol><li>Write → append to the commit log (WAL) → insert into the <strong>memtable</strong> (sorted in-memory structure, usually a skiplist). Acknowledge. No random I/O at all.</li>
-<li>Memtable full (e.g. 64 MB) → frozen and flushed as an immutable, sorted <strong>SSTable</strong> file. Updates and deletes are just newer entries; a delete writes a <strong>tombstone</strong>.</li>
-<li><strong>Compaction</strong> merges SSTables in the background (merge-sort), keeps the newest version of each key, drops overwritten values and expired tombstones.</li>
-<li>Read → check memtable, then SSTables newest to oldest. Each SSTable has a <strong>bloom filter</strong> (~10 bits/key gives ~1% false positives) that answers "definitely not here" without a disk read, plus a sparse index for "where in the file".</li></ol>
+        en: `<p>An LSM tree never edits a file. Follow a write, and then a read:</p>
+<ol><li>The write is appended to the commit log (WAL) and inserted into the <strong>memtable</strong>, a sorted structure in memory, usually a skiplist. Then it's acknowledged, with no random I/O at all.</li>
+<li>When the memtable is full (e.g. 64 MB), it's frozen and flushed as an immutable, sorted file: an <strong>SSTable</strong>. Updates and deletes are just newer entries, and a delete writes a marker called a <strong>tombstone</strong>.</li>
+<li>In the background, <strong>compaction</strong> merges SSTables (a merge-sort). It keeps the newest version of each key, and drops overwritten values and expired tombstones.</li>
+<li>A read checks the memtable, and then the SSTables from newest to oldest. Each SSTable has a <strong>bloom filter</strong> (~10 bits/key gives ~1% false positives) that can answer "definitely not here" without a disk read, and a sparse index that says where in the file to look.</li></ol>
+<p>The cost has moved to compaction, and you choose how to pay it. "Amp" in the table is amplification: how much extra is written, stored or read for each byte you care about.</p>
 <table><tr><th>Strategy</th><th>How</th><th>Write amp</th><th>Space amp</th><th>Read amp</th></tr>
 <tr><td><strong>Leveled</strong> (RocksDB default, Cassandra LCS)</td><td>L0 then L1..Ln, each level ~10x bigger, non-overlapping key ranges per level</td><td>high (10-30x)</td><td>low (~1.1x)</td><td>low (≈1 file per level)</td></tr>
 <tr><td><strong>Size-tiered</strong> (Cassandra STCS default)</td><td>merge ~4 similar-size SSTables into one bigger</td><td>low</td><td>high: a big compaction temporarily needs as much free disk as its input (keep ~50% free)</td><td>higher (key may be in many files)</td></tr>
 <tr><td><strong>Time-window</strong> (TWCS)</td><td>one bucket per time window, then never touched</td><td>very low</td><td>low</td><td>low for recent-time queries</td></tr></table>
-<p><strong>The RUM conjecture</strong>: you can optimize two of Read, Update (write) and Memory/space amplification, never all three. B-tree favors reads; leveled LSM favors reads+space at the cost of writes; size-tiered favors writes.</p>`,
-        he: `<ol><li>כתיבה ← append ל-commit log (WAL) ← הכנסה ל-<strong>memtable</strong> (מבנה ממוין בזיכרון, בדרך כלל skiplist). אישור. בלי שום random I/O.</li>
-<li>Memtable מלא (למשל 64 MB) ← מוקפא ונכתב לדיסק כקובץ <strong>SSTable</strong> ממוין שלא משתנה. Updates ו-deletes הם פשוט רשומות חדשות יותר; delete כותב <strong>tombstone</strong>.</li>
-<li><strong>Compaction</strong> ממזג SSTables ברקע (merge-sort), שומר את הגרסה החדשה של כל מפתח, זורק ערכים שנדרסו ו-tombstones שפג תוקפם.</li>
-<li>קריאה ← בודקים את ה-memtable, ואז SSTables מהחדש לישן. לכל SSTable יש <strong>bloom filter</strong> (בערך 10 ביטים למפתח נותנים בערך 1% false positives) שעונה "בטוח לא כאן" בלי קריאת דיסק, ועוד sparse index ל"איפה בקובץ".</li></ol>
+<p>No row is good at everything, and that's not an accident. <strong>The RUM conjecture</strong> says that you can optimize two of Read, Update (write) and Memory/space amplification, never all three. A B-tree favors reads. Leveled LSM favors reads and space and pays with writes. Size-tiered favors writes.</p>
+<p>Which of these are you running? You may not have been asked when you chose the database.</p>`,
+        he: `<p>LSM tree אף פעם לא עורך קובץ. עקוב אחרי כתיבה, ואחריה קריאה:</p>
+<ol><li>הכתיבה נוספת בסוף ה-commit log (WAL) ונכנסת ל-<strong>memtable</strong>, מבנה ממוין בזיכרון, בדרך כלל skiplist. ואז היא מאושרת, בלי שום random I/O.</li>
+<li>כשה-memtable מלא (למשל 64 MB), הוא מוקפא ונכתב לדיסק כקובץ ממוין שלא משתנה: <strong>SSTable</strong>. updates ו-deletes הם פשוט רשומות חדשות יותר, ו-delete כותב סימון שנקרא <strong>tombstone</strong>.</li>
+<li>ברקע, <strong>compaction</strong> ממזג SSTables (בעצם merge-sort). הוא שומר את הגרסה החדשה ביותר של כל מפתח, וזורק ערכים שנדרסו ו-tombstones שפג תוקפם.</li>
+<li>קריאה בודקת את ה-memtable, ואז את ה-SSTables מהחדש לישן. לכל SSTable יש <strong>bloom filter</strong> (בערך 10 ביטים למפתח נותנים בערך 1% false positives) שיכול לענות "בטוח לא כאן" בלי קריאת דיסק, ו-sparse index שאומר איפה בקובץ לחפש.</li></ol>
+<p>העלות עברה ל-compaction, ואתה בוחר איך לשלם אותה. "Amp" בטבלה הוא amplification: כמה כותבים, שומרים או קוראים מעבר ל-data שבאמת מעניין אותך.</p>
 <table><tr><th>אסטרטגיה</th><th>איך</th><th>Write amp</th><th>Space amp</th><th>Read amp</th></tr>
 <tr><td><strong>Leveled</strong> (ברירת המחדל של RocksDB, LCS ב-Cassandra)</td><td>L0 ואז L1..Ln, כל רמה גדולה פי 10 בערך, טווחי מפתחות לא חופפים בכל רמה</td><td>גבוה (פי 10-30)</td><td>נמוך (בערך 1.1)</td><td>נמוך (בערך קובץ אחד לרמה)</td></tr>
 <tr><td><strong>Size-tiered</strong> (ברירת המחדל STCS ב-Cassandra)</td><td>ממזגים בערך 4 SSTables בגודל דומה לאחד גדול</td><td>נמוך</td><td>גבוה: compaction גדול צריך זמנית מקום פנוי כמו הקלט שלו (משאירים בערך 50% פנוי)</td><td>גבוה יותר (מפתח יכול להיות בהרבה קבצים)</td></tr>
 <tr><td><strong>Time-window</strong> (TWCS)</td><td>bucket לכל חלון זמן, ואז לא נוגעים בו יותר</td><td>נמוך מאוד</td><td>נמוך</td><td>נמוך ל-queries על זמן אחרון</td></tr></table>
-<p><strong>ה-RUM conjecture</strong>: אפשר לאפטם שניים מתוך Read, Update (כתיבה) ו-Memory/space amplification, אף פעם לא את שלושתם. B-tree מעדיף קריאות; LSM מסוג leveled מעדיף קריאות ומקום על חשבון כתיבות; size-tiered מעדיף כתיבות.</p>`
+<p>אין שורה שטובה בהכול, וזה לא מקרי. <strong>ה-RUM conjecture</strong> אומר שאפשר לאפטם שניים מתוך Read, Update (כתיבה) ו-Memory/space amplification, אף פעם לא את שלושתם. B-tree מעדיף קריאות. LSM מסוג leveled מעדיף קריאות ומקום, ומשלם בכתיבות. size-tiered מעדיף כתיבות.</p>
+<p>ומה מכל זה רץ אצלך? ייתכן שאף אחד לא שאל אותך כשבחרת את ה-DB.</p>`
       }
     },
     {
-      h: { en: "Who uses what", he: "מי משתמש במה" },
+      h: { en: "Which engine are you already running?", he: "איזה מנוע כבר רץ אצלך?" },
       body: {
-        en: `<table><tr><th>Engine</th><th>Structure</th><th>Notes</th></tr>
+        en: `<p>Choosing a database means choosing its engine too. Find yours in the first column, and read the structure next to it:</p>
+<table><tr><th>Engine</th><th>Structure</th><th>Notes</th></tr>
 <tr><td>PostgreSQL</td><td>heap + B-tree indexes</td><td>MVCC in the heap → VACUUM; 8 KB pages</td></tr>
 <tr><td>MySQL InnoDB</td><td>clustered B+tree</td><td>16 KB pages, undo log for MVCC, doublewrite buffer</td></tr>
 <tr><td>SQLite, SQL Server, Oracle</td><td>B-tree</td><td>classic in-place engines</td></tr>
@@ -780,8 +891,10 @@ sync_binlog = 1</pre>
 <tr><td>RocksDB / LevelDB</td><td>LSM (leveled)</td><td>embedded; under MyRocks, TiKV, Kafka Streams state stores; CockroachDB moved to Pebble, its Go RocksDB-like LSM</td></tr>
 <tr><td>Cassandra</td><td>LSM</td><td>STCS default, LCS/TWCS options (UCS in 5.0)</td></tr>
 <tr><td>ScyllaDB</td><td>LSM (C++ Cassandra rewrite)</td><td>shard-per-core, incremental compaction (ICS) to cut space amp</td></tr>
-<tr><td>HBase, Bigtable</td><td>LSM</td><td>the original Bigtable paper design</td></tr></table>`,
-        he: `<table><tr><th>מנוע</th><th>מבנה</th><th>הערות</th></tr>
+<tr><td>HBase, Bigtable</td><td>LSM</td><td>the original Bigtable paper design</td></tr></table>
+<p>As a rule, the classic relational databases are B-trees, and the ones that were born for huge write volumes are LSM. RocksDB is worth remembering, because it hides inside many other products. With the structure in hand, strange behavior in production becomes easier to explain.</p>`,
+        he: `<p>מי שבוחר DB בוחר גם את המנוע שלו. מצא את שלך בעמודה הראשונה, וקרא לידו את המבנה:</p>
+<table><tr><th>מנוע</th><th>מבנה</th><th>הערות</th></tr>
 <tr><td>PostgreSQL</td><td>heap + B-tree indexes</td><td>MVCC בתוך ה-heap ← VACUUM; דפים של 8 KB</td></tr>
 <tr><td>MySQL InnoDB</td><td>clustered B+tree</td><td>דפים של 16 KB, undo log בשביל MVCC, doublewrite buffer</td></tr>
 <tr><td>SQLite, SQL Server, Oracle</td><td>B-tree</td><td>מנועים קלאסיים שמעדכנים במקום</td></tr>
@@ -789,26 +902,33 @@ sync_binlog = 1</pre>
 <tr><td>RocksDB / LevelDB</td><td>LSM (leveled)</td><td>embedded; מתחת ל-MyRocks, TiKV, state stores של Kafka Streams; CockroachDB עבר ל-Pebble, LSM דמוי RocksDB שכתוב ב-Go</td></tr>
 <tr><td>Cassandra</td><td>LSM</td><td>STCS כברירת מחדל, אופציות LCS/TWCS (UCS בגרסה 5.0)</td></tr>
 <tr><td>ScyllaDB</td><td>LSM (Cassandra שנכתב מחדש ב-C++)</td><td>shard-per-core, incremental compaction (ICS) כדי להוריד space amp</td></tr>
-<tr><td>HBase, Bigtable</td><td>LSM</td><td>העיצוב המקורי ממאמר ה-Bigtable</td></tr></table>`
+<tr><td>HBase, Bigtable</td><td>LSM</td><td>העיצוב המקורי ממאמר ה-Bigtable</td></tr></table>
+<p>ככלל, ה-databases הרלציוניים הקלאסיים הם B-tree, ואלה שנולדו בשביל נפחי כתיבה עצומים הם LSM. את RocksDB כדאי לזכור, כי הוא מתחבא בתוך הרבה מוצרים אחרים. כשהמבנה ביד, קל יותר להסביר התנהגויות מוזרות בפרודקשן.</p>`
       }
     },
     {
-      h: { en: "How this explains production behavior", he: "איך זה מסביר התנהגות בפרודקשן" },
+      h: { en: "Six complaints, explained by the engine", he: "שש תלונות, וההסבר של המנוע" },
       body: {
-        en: `<ul><li><strong>"Cassandra disk is 55% full and the team panics"</strong> — with STCS a major compaction can temporarily double the space of the files it merges. Running out of disk mid-compaction stops compaction, SSTable count climbs, reads slow down: a death spiral.</li>
-<li><strong>"Reads got slow but nothing changed"</strong> — LSM compaction is falling behind (pending compactions climbing), so each read touches more SSTables. Or a tombstone-heavy partition: Cassandra warns at 1,000 tombstones scanned per query and aborts at 100,000 (<code>tombstone_failure_threshold</code>); tombstones live at least <code>gc_grace_seconds</code> (10 days default).</li>
-<li><strong>"RocksDB write stalls"</strong> — too many L0 files (slowdown at 20, stop at 36 by default) because compaction can't keep up with ingest; latency spikes in waves.</li>
-<li><strong>"Postgres table is 40 GB but holds 8 GB of data"</strong> — MVCC dead tuples (bloat) from heavy updates and autovacuum that can't keep up or is blocked by a long-running transaction.</li>
-<li><strong>"MySQL insert rate collapsed after switching to UUID keys"</strong> — clustered B+tree + random keys = page splits and buffer pool misses. UUIDv7 or a bigint PK fixes it.</li>
-<li><strong>"Commit latency doubled after moving to a different disk"</strong> — fsync latency. Check <code>pg_stat_wal</code> (<code>wal_sync_time</code>) or <code>iostat -x</code> w_await on the WAL device.</li></ul>
-<blockquote>💡 Real world: choose LSM for write-heavy, append-mostly, key-value-ish workloads (events, time series, messaging, counters) and B-tree for mixed OLTP with range scans, secondary indexes and transactions. Then size disk and IOPS for compaction, not only for data.</blockquote>`,
-        he: `<ul><li><strong>"הדיסק של Cassandra ב-55% והצוות בפאניקה"</strong> — עם STCS, compaction גדול יכול זמנית להכפיל את המקום של הקבצים שהוא ממזג. אם נגמר הדיסק באמצע compaction, ה-compaction נעצר, מספר ה-SSTables עולה והקריאות מאטות: ספירלת מוות.</li>
-<li><strong>"הקריאות האטו אבל כלום לא השתנה"</strong> — ה-compaction של ה-LSM מפגר (pending compactions עולים), אז כל קריאה נוגעת ביותר SSTables. או partition עמוס ב-tombstones: Cassandra מזהיר ב-1,000 tombstones שנסרקו ב-query ומבטל ב-100,000 (<code>tombstone_failure_threshold</code>); tombstones חיים לפחות <code>gc_grace_seconds</code> (10 ימים כברירת מחדל).</li>
-<li><strong>"RocksDB עושה write stalls"</strong> — יותר מדי קבצים ב-L0 (האטה ב-20, עצירה ב-36 כברירת מחדל) כי ה-compaction לא עומד בקצב ה-ingest; קפיצות latency בגלים.</li>
-<li><strong>"טבלת Postgres שוקלת 40 GB אבל יש בה 8 GB של data"</strong> — dead tuples של MVCC (bloat) מהרבה updates ו-autovacuum שלא עומד בקצב או חסום על ידי טרנזקציה ארוכה.</li>
-<li><strong>"קצב ה-inserts ב-MySQL קרס אחרי מעבר למפתחות UUID"</strong> — clustered B+tree + מפתחות אקראיים = page splits ו-misses ב-buffer pool. UUIDv7 או PK מסוג bigint פותר.</li>
-<li><strong>"ה-latency של commit הוכפל אחרי מעבר לדיסק אחר"</strong> — latency של fsync. בודקים <code>pg_stat_wal</code> (<code>wal_sync_time</code>) או את w_await ב-<code>iostat -x</code> על דיסק ה-WAL.</li></ul>
-<blockquote>💡 מהשטח: בוחרים LSM ל-workloads כבדי כתיבה, בעיקר append, בסגנון key-value (אירועים, time series, messaging, counters), ו-B-tree ל-OLTP מעורב עם range scans, secondary indexes וטרנזקציות. ואז מתכננים דיסק ו-IOPS גם ל-compaction, לא רק ל-data.</blockquote>`
+        en: `<p>Here are six complaints that you may hear one day. Before you read each answer, ask yourself which engine it is and where the debt has piled up:</p>
+<ul><li><strong>"The Cassandra disk is 55% full and the team panics."</strong> They're right. With STCS, a major compaction can temporarily double the space of the files it merges. If the disk runs out in the middle, compaction stops, the number of SSTables climbs and reads slow down: a death spiral.</li>
+<li><strong>"Reads got slow but nothing changed."</strong> LSM compaction is falling behind (pending compactions are climbing), so each read touches more SSTables. Or the partition is full of tombstones. Cassandra warns at 1,000 tombstones scanned per query and aborts at 100,000 (<code>tombstone_failure_threshold</code>), and tombstones live for at least <code>gc_grace_seconds</code> (10 days by default).</li>
+<li><strong>"RocksDB has write stalls."</strong> There are too many files in L0 (slowdown at 20, stop at 36 by default), because compaction can't keep up with the ingest. Latency rises in waves.</li>
+<li><strong>"The Postgres table is 40 GB but holds 8 GB of data."</strong> These are the dead tuples of MVCC (bloat). They come from heavy updates, with an autovacuum that can't keep up or is blocked by a long-running transaction.</li>
+<li><strong>"The MySQL insert rate collapsed after we switched to UUID keys."</strong> A clustered B+tree with random keys means page splits and buffer pool misses. UUIDv7 or a bigint primary key fixes it.</li>
+<li><strong>"Commit latency doubled after moving to a different disk."</strong> It's the latency of fsync. Check <code>pg_stat_wal</code> (<code>wal_sync_time</code>; since Postgres 18 these columns are in <code>pg_stat_io</code>) or w_await in <code>iostat -x</code> on the WAL device.</li></ul>
+<blockquote>💡 Real world: choose LSM for write-heavy, append-mostly, key-value-ish workloads (events, time series, messaging, counters) and B-tree for mixed OLTP with range scans, secondary indexes and transactions. Then size disk and IOPS for compaction, not only for data.</blockquote>
+<p>So the two teams from the opening met the same law from both sides. A B-tree does the sorting while you write, and random keys make that expensive. An LSM tree postpones the sorting, and needs free disk for the day it catches up.</p>
+<p>Remember: a B-tree pays at write time, LSM pays later with interest, and out of read, update and space you choose two. To see what a B-tree does for your queries, continue to <a href="#/lesson/db-indexes">indexes</a>. To work with an LSM database in practice, go to <a href="#/lesson/db-wide-column-kv">DynamoDB and Cassandra</a>.</p>`,
+        he: `<p>הנה שש תלונות שאולי תשמע יום אחד. לפני שאתה קורא כל תשובה, שאל את עצמך איזה מנוע זה ואיפה נערם החוב:</p>
+<ul><li><strong>"הדיסק של Cassandra ב-55% והצוות בפאניקה."</strong> הצוות צודק. עם STCS, compaction גדול יכול להכפיל זמנית את המקום של הקבצים שהוא ממזג. אם הדיסק נגמר באמצע, ה-compaction נעצר, מספר ה-SSTables עולה והקריאות מאטות: ספירלת מוות.</li>
+<li><strong>"הקריאות האטו אבל כלום לא השתנה."</strong> ה-compaction של ה-LSM מפגר (ה-pending compactions עולים), ולכן כל קריאה נוגעת ביותר SSTables. או שה-partition מלא ב-tombstones. Cassandra מזהירה ב-1,000 tombstones שנסרקו ב-query ומבטלת ב-100,000 (<code>tombstone_failure_threshold</code>), ו-tombstones חיים לפחות <code>gc_grace_seconds</code> (10 ימים כברירת מחדל).</li>
+<li><strong>"יש write stalls ב-RocksDB."</strong> יש יותר מדי קבצים ב-L0 (האטה ב-20, עצירה ב-36 כברירת מחדל), כי ה-compaction לא עומד בקצב ה-ingest. ה-latency קופץ בגלים.</li>
+<li><strong>"טבלת Postgres שוקלת 40 GB אבל יש בה 8 GB של data."</strong> אלה ה-dead tuples של MVCC (bloat). הם מגיעים מהרבה updates, עם autovacuum שלא עומד בקצב או חסום על ידי טרנזקציה ארוכה.</li>
+<li><strong>"קצב ה-inserts ב-MySQL קרס אחרי שעברנו למפתחות UUID."</strong> clustered B+tree עם מפתחות אקראיים פירושו page splits ו-misses ב-buffer pool. UUIDv7 או primary key מסוג bigint פותר את זה.</li>
+<li><strong>"ה-latency של commit הוכפל אחרי מעבר לדיסק אחר."</strong> זה ה-latency של fsync. בדוק את <code>pg_stat_wal</code> (<code>wal_sync_time</code>; מאז Postgres 18 העמודות האלה נמצאות ב-<code>pg_stat_io</code>) או את w_await ב-<code>iostat -x</code> על דיסק ה-WAL.</li></ul>
+<blockquote>💡 מהשטח: בוחרים LSM ל-workloads כבדי כתיבה, בעיקר append, בסגנון key-value (אירועים, time series, messaging, counters), ו-B-tree ל-OLTP מעורב עם range scans, secondary indexes וטרנזקציות. ואז מתכננים דיסק ו-IOPS גם ל-compaction, לא רק ל-data.</blockquote>
+<p>אז שני הצוותים מההתחלה פגשו את אותו חוק משני הצדדים. B-tree ממיין בזמן הכתיבה, ומפתחות אקראיים מייקרים את זה. LSM tree דוחה את המיון, וצריך דיסק פנוי ליום שבו הוא משלים את הפער.</p>
+<p>זכור: B-tree משלם בזמן הכתיבה, LSM משלם אחר כך עם ריבית, ומתוך קריאה, עדכון ומקום בוחרים שניים. כדי לראות מה B-tree עושה ל-queries שלך, המשך לשיעור על <a href="#/lesson/db-indexes">indexes</a>. כדי לעבוד עם LSM בפועל, עבור ל-<a href="#/lesson/db-wide-column-kv">DynamoDB ו-Cassandra</a>.</p>`
       }
     }
   ],
@@ -915,11 +1035,17 @@ INFRA.lessons.push({
   order: 37,
   icon: "🔎",
   level: 2,
-  minutes: 14,
+  minutes: 16,
   title: { en: "Search Engines: Elasticsearch & OpenSearch", he: "מנועי חיפוש: Elasticsearch ו-OpenSearch" },
   tldr: {
     en: "Elasticsearch/OpenSearch is an inverted index split into Lucene segments across shards: size shards at 10-50 GB, control mappings, understand that writes become searchable only after refresh (~1s), and keep it a derived copy fed from your real database.",
     he: "Elasticsearch/OpenSearch הוא inverted index שמחולק ל-segments של Lucene על פני shards: מכוונים shards ל-10-50 GB, שולטים ב-mappings, מבינים שכתיבות נהיות ניתנות לחיפוש רק אחרי refresh (בערך שנייה), ומשאירים אותו עותק נגזר שמוזן מה-DB האמיתי."
+  },
+  intro: {
+    en: `<p>The shop's search box runs <code>LIKE '%running shoes%'</code> on the products table. It's slow, it doesn't find "run" or "shoe", and the best match appears on page three. Someone suggests Elasticsearch, and a week later search is fast and smart.</p>
+<p>Then the questions begin. A product was added, and the search doesn't find it. The cluster turned yellow, and nobody knows if that's bad. And now that all the products are in there, do we still need Postgres? We'll answer all three, by looking at how a search engine stores text, how it spreads it over machines, and how it keeps up with the real database.</p>`,
+    he: `<p>תיבת החיפוש של החנות מריצה <code>LIKE '%running shoes%'</code> על טבלת המוצרים. היא איטית, לא מוצאת "run" או "shoe", וההתאמה הטובה ביותר מופיעה בעמוד השלישי. מישהו מציע Elasticsearch, ושבוע אחר כך החיפוש מהיר וחכם.</p>
+<p>ואז מתחילות השאלות. הוסיפו מוצר, והחיפוש לא מוצא אותו. ה-cluster נהיה צהוב, ואף אחד לא יודע אם זה רע. ואם כל המוצרים כבר שם, האם עדיין צריך Postgres? נענה על שלושתן, דרך השאלות איך מנוע חיפוש שומר טקסט, איך הוא מפזר אותו בין מכונות, ואיך הוא מתעדכן מה-DB האמיתי.</p>`
   },
   analogy: {
     en: "An inverted index is the index at the back of a textbook: instead of reading every page to find 'Kubernetes', you look up the word and get page numbers 12, 87, 203. Lucene segments are printed appendices — you never edit a printed one, you print a new one and occasionally rebind several into one volume (merge).",
@@ -927,9 +1053,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Inverted index, analyzers and mappings", he: "Inverted index, analyzers ו-mappings" },
+      h: { en: "From words to documents: the inverted index", he: "ממילים למסמכים: ה-inverted index" },
       body: {
-        en: `<p>A relational index maps row → value. An <strong>inverted index</strong> maps <strong>term → posting list</strong> (doc IDs, frequencies, positions):</p>
+        en: `<p>A relational index maps row → value. An <strong>inverted index</strong> turns this around and maps each <strong>term → posting list</strong>: the documents that contain it, how often and where. Two tiny documents are enough to see it:</p>
 <pre>doc1: "Pod stuck in CrashLoopBackOff"
 doc2: "Pod pending: insufficient cpu"
 
@@ -940,8 +1066,9 @@ crashloopbackoff -&gt; [1]
 pending       -&gt;  [2]
 insufficient  -&gt;  [2]
 cpu           -&gt;  [2]</pre>
-<p>Terms come from an <strong>analyzer</strong>: character filters (strip HTML) → <strong>tokenizer</strong> (split into tokens) → token filters (lowercase, stop words, stemming "running"→"run", synonyms). The same analyzer runs on the query, so "PODS" matches "pod".</p>
-<p>A <strong>mapping</strong> is the schema: <code>text</code> fields are analyzed for full-text search; <code>keyword</code> fields are stored as one exact term for filters, aggregations and sorting (backed by doc values on disk). Get this wrong and either search or aggregations break.</p>
+<p>To find "pod", the engine reads one line of this list. It never opens the documents themselves.</p>
+<p>The terms come from an <strong>analyzer</strong>, which works in stages: character filters (strip HTML) → a <strong>tokenizer</strong> (split into tokens) → token filters (lowercase, stop words, stemming "running"→"run", synonyms). The same analyzer runs on the query, and so "PODS" matches "pod".</p>
+<p>The schema of an index is called a <strong>mapping</strong>, and one choice in it matters more than the others. A <code>text</code> field is analyzed for full-text search. A <code>keyword</code> field is stored as one exact term, for filters, aggregations and sorting (it's backed by doc values on disk). In the next sample, notice that <code>title</code> gets both:</p>
 <pre>PUT orders
 { "settings": { "number_of_shards": 3, "number_of_replicas": 1, "refresh_interval": "1s" },
   "mappings": {
@@ -954,8 +1081,10 @@ cpu           -&gt;  [2]</pre>
       "created":  { "type": "date" },
       "attrs":    { "type": "flattened" }
   } } }</pre>
-<p><strong>Mapping explosion</strong>: with dynamic mapping on, every new JSON key becomes a field in the cluster state. Log lines with user-generated keys (<code>headers.x-custom-123</code>) create thousands of fields; the default limit <code>index.mapping.total_fields.limit</code> = 1000 then rejects documents, and huge cluster state slows the master. Use <code>"dynamic": "strict"</code> (or <code>false</code>) and the <code>flattened</code> type for arbitrary key/value bags. Changing a field's type requires a <strong>reindex</strong> into a new index (behind an alias).</p>`,
-        he: `<p>Index רלציוני ממפה שורה ← ערך. <strong>Inverted index</strong> ממפה <strong>term → posting list</strong> (doc IDs, תדירויות, מיקומים):</p>
+<p>You search in <code>title</code> and sort by <code>title.raw</code>. Swap the two types by mistake, and either the search or the aggregations break.</p>
+<p>The setting <code>"dynamic": "strict"</code> is there for a reason. With dynamic mapping on, every new JSON key becomes a field in the cluster state. Log lines with keys that users invent (<code>headers.x-custom-123</code>) create thousands of fields. This is a <strong>mapping explosion</strong>: at the default <code>index.mapping.total_fields.limit</code> = 1000, documents are rejected, and the huge cluster state slows the master. Use <code>"dynamic": "strict"</code> (or <code>false</code>), and the <code>flattened</code> type for arbitrary key/value bags.</p>
+<p>Think about types in advance, because changing one requires a <strong>reindex</strong> into a new index (behind an alias). And now to the product that was added and can't be found.</p>`,
+        he: `<p>index רלציוני ממפה שורה ← ערך. <strong>Inverted index</strong> הופך את זה, וממפה כל <strong>term → posting list</strong>: המסמכים שמכילים אותו, כמה פעמים ואיפה. מספיקים שני מסמכים קטנטנים כדי לראות את זה:</p>
 <pre>doc1: "Pod stuck in CrashLoopBackOff"
 doc2: "Pod pending: insufficient cpu"
 
@@ -966,8 +1095,9 @@ crashloopbackoff -&gt; [1]
 pending       -&gt;  [2]
 insufficient  -&gt;  [2]
 cpu           -&gt;  [2]</pre>
-<p>ה-terms מגיעים מ-<strong>analyzer</strong>: character filters (מורידים HTML) ← <strong>tokenizer</strong> (פיצול ל-tokens) ← token filters (lowercase, stop words, stemming של "running"←"run", synonyms). אותו analyzer רץ גם על ה-query, אז "PODS" תואם ל-"pod".</p>
-<p><strong>Mapping</strong> זה ה-schema: שדות <code>text</code> עוברים ניתוח בשביל full-text search; שדות <code>keyword</code> נשמרים כ-term מדויק אחד בשביל filters, aggregations ומיון (מגובים ב-doc values על הדיסק). טועים בזה — והחיפוש או ה-aggregations נשברים.</p>
+<p>כדי למצוא "pod", המנוע קורא שורה אחת מהרשימה הזאת. את המסמכים עצמם הוא בכלל לא פותח.</p>
+<p>ה-terms מגיעים מ-<strong>analyzer</strong>, שעובד בשלבים: character filters (מורידים HTML) ← <strong>tokenizer</strong> (פיצול ל-tokens) ← token filters (lowercase, stop words, stemming של "running"←"run", synonyms). אותו analyzer רץ גם על ה-query, ולכן "PODS" תואם ל-"pod".</p>
+<p>ה-schema של index נקרא <strong>mapping</strong>, ובחירה אחת בו חשובה מהאחרות. שדה <code>text</code> עובר ניתוח בשביל full-text search. שדה <code>keyword</code> נשמר כ-term מדויק אחד, בשביל filters, aggregations ומיון (הוא מגובה ב-doc values על הדיסק). שים לב בדוגמה הבאה ש-<code>title</code> מקבל את שניהם:</p>
 <pre>PUT orders
 { "settings": { "number_of_shards": 3, "number_of_replicas": 1, "refresh_interval": "1s" },
   "mappings": {
@@ -980,17 +1110,20 @@ cpu           -&gt;  [2]</pre>
       "created":  { "type": "date" },
       "attrs":    { "type": "flattened" }
   } } }</pre>
-<p><strong>Mapping explosion</strong>: כש-dynamic mapping דלוק, כל מפתח JSON חדש הופך לשדה ב-cluster state. שורות log עם מפתחות שמשתמשים יוצרים (<code>headers.x-custom-123</code>) יוצרות אלפי שדות; ה-limit הדיפולטי <code>index.mapping.total_fields.limit</code> = 1000 מתחיל לדחות מסמכים, ו-cluster state ענק מאט את ה-master. משתמשים ב-<code>"dynamic": "strict"</code> (או <code>false</code>) ובטיפוס <code>flattened</code> לשקיות key/value שרירותיות. שינוי טיפוס של שדה דורש <strong>reindex</strong> ל-index חדש (מאחורי alias).</p>`
+<p>מחפשים ב-<code>title</code> וממיינים לפי <code>title.raw</code>. אם מתבלבלים בין שני הטיפוסים, או החיפוש או ה-aggregations נשברים.</p>
+<p>ההגדרה <code>"dynamic": "strict"</code> לא נמצאת שם במקרה. כש-dynamic mapping דלוק, כל מפתח JSON חדש הופך לשדה ב-cluster state. שורות log עם מפתחות שמשתמשים ממציאים (<code>headers.x-custom-123</code>) יוצרות אלפי שדות. זה <strong>mapping explosion</strong>: ב-limit הדיפולטי, <code>index.mapping.total_fields.limit</code> = 1000, מסמכים נדחים, וה-cluster state הענק מאט את ה-master. השתמש ב-<code>"dynamic": "strict"</code> (או <code>false</code>), ובטיפוס <code>flattened</code> לאוספים שרירותיים של key/value.</p>
+<p>חשוב על הטיפוסים מראש, כי שינוי של אחד מהם דורש <strong>reindex</strong> ל-index חדש (מאחורי alias). ועכשיו למוצר שהוסיפו ולא מוצאים.</p>`
       }
     },
     {
-      h: { en: "Lucene segments, refresh, flush and merges", he: "Segments של Lucene, refresh, flush ו-merges" },
+      h: { en: "I indexed it, so why can't I find it?", he: "עשיתי לו index, אז למה הוא לא נמצא?" },
       body: {
-        en: `<p>Each shard is a Lucene index made of immutable <strong>segments</strong>. The write path:</p>
-<ol><li>Document → in-memory indexing buffer + appended to the <strong>translog</strong> (the durability log; fsynced per request by default, <code>index.translog.durability: request</code>).</li>
-<li><strong>Refresh</strong> (default every 1s) writes the buffer as a new small segment into the OS cache and opens it for search. That is why ES is <em>near-real-time</em>: a document you just indexed is invisible to search for up to 1 second. (Indices with no searches for 30s skip scheduled refreshes — <code>index.search.idle.after</code>.)</li>
-<li><strong>Flush</strong> = Lucene commit: fsync segments to disk and trim the translog.</li>
-<li><strong>Merges</strong>: many small segments are merged into bigger ones in the background. Deletes and updates only mark docs as deleted (an update = delete + new doc); space is reclaimed at merge time.</li></ol>
+        en: `<p>Elasticsearch stores data in shards, and each shard is a Lucene index made of <strong>segments</strong>: small files that never change after they're written. A new document goes through four stages:</p>
+<ol><li>It enters an indexing buffer in memory, and is appended to the <strong>translog</strong>. This is the durability log, and by default it's fsynced on every request (<code>index.translog.durability: request</code>).</li>
+<li>A <strong>refresh</strong>, every 1s by default, writes the buffer as a small new segment into the OS cache and opens it for search. Until then the document is safe but invisible. That's why ES is called <em>near-real-time</em>. (An index that nobody has searched for 30s skips the scheduled refreshes: <code>index.search.idle.after</code>.)</li>
+<li>A <strong>flush</strong> is a Lucene commit: it fsyncs the segments to disk and trims the translog.</li>
+<li><strong>Merges</strong> combine many small segments into bigger ones in the background. Deletes and updates only mark documents as deleted (an update is a delete and a new document), and the space is reclaimed at merge time.</li></ol>
+<p>So the missing product was simply waiting for the next refresh. Refreshes also cost work, and when you load a lot of data it pays to turn them off for a while:</p>
 <pre># bulk load 2 billion docs faster: no refreshes, no replicas, then restore
 PUT logs-reindex/_settings { "index": { "refresh_interval": "-1", "number_of_replicas": 0 } }
 # ... _bulk in 5-15 MB batches ...
@@ -998,12 +1131,15 @@ PUT logs-reindex/_settings { "index": { "refresh_interval": "1s", "number_of_rep
 
 # read-only old index: merge down to 1 segment (never on indices still being written)
 POST logs-2026.10/_forcemerge?max_num_segments=1</pre>
-<blockquote>⚠️ Production tip: "I indexed it but GET-search returns nothing" in a test is refresh, not a bug. In tests use <code>?refresh=wait_for</code>; in production don't set <code>refresh=true</code> on every write — it creates a tiny segment per request and merges eat your CPU.</blockquote>`,
-        he: `<p>כל shard הוא Lucene index שבנוי מ-<strong>segments</strong> שלא משתנים. מסלול הכתיבה:</p>
-<ol><li>מסמך ← indexing buffer בזיכרון + append ל-<strong>translog</strong> (ה-log של העמידות; עושים לו fsync בכל request כברירת מחדל, <code>index.translog.durability: request</code>).</li>
-<li><strong>Refresh</strong> (ברירת מחדל כל שנייה) כותב את ה-buffer כ-segment קטן וחדש ל-cache של ה-OS ופותח אותו לחיפוש. בגלל זה ES הוא <em>near-real-time</em>: מסמך שהרגע עשית לו index לא נראה בחיפוש עד שנייה. (Indices שלא חיפשו בהם 30 שניות מדלגים על refreshes מתוזמנים — <code>index.search.idle.after</code>.)</li>
-<li><strong>Flush</strong> = commit של Lucene: fsync ל-segments בדיסק וקיצוץ ה-translog.</li>
-<li><strong>Merges</strong>: הרבה segments קטנים ממוזגים לגדולים יותר ברקע. Deletes ו-updates רק מסמנים מסמכים כמחוקים (update = delete + מסמך חדש); המקום מתפנה בזמן ה-merge.</li></ol>
+<p>The last command merges an old index into one segment, which makes it smaller and faster to search. Do it only on an index that's no longer written to.</p>
+<blockquote>⚠️ Production tip: "I indexed it but GET-search returns nothing" in a test is refresh, not a bug. In tests use <code>?refresh=wait_for</code>; in production don't set <code>refresh=true</code> on every write — it creates a tiny segment per request and merges eat your CPU.</blockquote>
+<p>All of this happens inside one shard. How many of them should you have?</p>`,
+        he: `<p>Elasticsearch שומר data ב-shards, וכל shard הוא Lucene index שבנוי מ-<strong>segments</strong>: קבצים קטנים שלא משתנים אחרי שנכתבו. מסמך חדש עובר ארבעה שלבים:</p>
+<ol><li>הוא נכנס ל-indexing buffer בזיכרון, ונוסף ל-<strong>translog</strong>. זה ה-log שמבטיח עמידות, וכברירת מחדל עושים לו fsync בכל request (<code>index.translog.durability: request</code>).</li>
+<li><strong>Refresh</strong>, כברירת מחדל כל שנייה, כותב את ה-buffer כ-segment קטן וחדש ל-cache של מערכת ההפעלה ופותח אותו לחיפוש. עד אז המסמך בטוח אבל לא נראה. בגלל זה אומרים ש-ES הוא <em>near-real-time</em>. (index שלא חיפשו בו 30 שניות מדלג על ה-refreshes המתוזמנים: <code>index.search.idle.after</code>.)</li>
+<li><strong>Flush</strong> הוא commit של Lucene: הוא עושה fsync ל-segments בדיסק ומקצץ את ה-translog.</li>
+<li><strong>Merges</strong> מאחדים ברקע הרבה segments קטנים לגדולים יותר. deletes ו-updates רק מסמנים מסמכים כמחוקים (update הוא delete ועוד מסמך חדש), והמקום מתפנה בזמן ה-merge.</li></ol>
+<p>אז המוצר החסר פשוט חיכה ל-refresh הבא. גם ה-refreshes עצמם עולים בעבודה, וכשטוענים הרבה data משתלם לכבות אותם לזמן מה:</p>
 <pre># bulk load 2 billion docs faster: no refreshes, no replicas, then restore
 PUT logs-reindex/_settings { "index": { "refresh_interval": "-1", "number_of_replicas": 0 } }
 # ... _bulk in 5-15 MB batches ...
@@ -1011,98 +1147,124 @@ PUT logs-reindex/_settings { "index": { "refresh_interval": "1s", "number_of_rep
 
 # read-only old index: merge down to 1 segment (never on indices still being written)
 POST logs-2026.10/_forcemerge?max_num_segments=1</pre>
-<blockquote>⚠️ טיפ לפרודקשן: "עשיתי index אבל החיפוש לא מחזיר כלום" בטסט זה refresh, לא באג. בטסטים משתמשים ב-<code>?refresh=wait_for</code>; בפרודקשן לא שמים <code>refresh=true</code> על כל כתיבה — זה יוצר segment קטנטן לכל request וה-merges אוכלים לך את ה-CPU.</blockquote>`
+<p>הפקודה האחרונה ממזגת index ישן ל-segment אחד, וכך הוא קטן יותר ומהיר יותר לחיפוש. עשה את זה רק ב-index שכבר לא כותבים אליו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "עשיתי index אבל החיפוש לא מחזיר כלום" בטסט זה refresh, לא באג. בטסטים משתמשים ב-<code>?refresh=wait_for</code>; בפרודקשן לא שמים <code>refresh=true</code> על כל כתיבה — זה יוצר segment קטנטן לכל request וה-merges אוכלים לך את ה-CPU.</blockquote>
+<p>כל זה קורה בתוך shard אחד. כמה כאלה כדאי שיהיו?</p>`
       }
     },
     {
-      h: { en: "Shards and replicas: sizing", he: "Shards ו-replicas: sizing" },
+      h: { en: "How many shards?", he: "כמה shards?" },
       body: {
-        en: `<p>An index is split into <strong>primary shards</strong> (fixed at creation; change only via <code>_split</code>, <code>_shrink</code> or reindex) and each primary has N <strong>replicas</strong> on other nodes (HA + read throughput). Every shard costs heap, file handles and cluster-state entries, and every search fans out to one copy of every shard.</p>
-<ul><li><strong>Target 10-50 GB per shard</strong> (search-heavy: lower end; logs: up to 50 GB) and under ~200M documents per shard.</li>
-<li>Thousands of tiny shards (daily indices × 5 shards × 3 years) is the most common ES performance problem — "oversharding". The older rule of thumb: at most ~20 shards per GB of JVM heap.</li>
-<li>JVM heap: ≤ 50% of RAM (the rest is OS cache for segments) and below ~31 GB to keep compressed object pointers.</li></ul>
+        en: `<p>An index is split into <strong>primary shards</strong>. Their number is fixed at creation, and you can change it only with <code>_split</code>, <code>_shrink</code> or a reindex. Each primary has N <strong>replicas</strong> on other nodes, for high availability and for read throughput.</p>
+<p>It's tempting to create many shards, just in case. But every shard costs heap, file handles and entries in the cluster state, and every search goes out to one copy of every shard. Three rules keep the number sane:</p>
+<ul><li><strong>Target 10-50 GB per shard</strong> (the lower end for heavy search, up to 50 GB for logs), and under ~200M documents per shard.</li>
+<li>Avoid <strong>oversharding</strong>, the most common ES performance problem: thousands of tiny shards, such as daily indices × 5 shards × 3 years. The older rule of thumb is at most ~20 shards per GB of JVM heap.</li>
+<li>Keep the JVM heap ≤ 50% of RAM, since the rest serves as OS cache for the segments, and below ~31 GB, to keep compressed object pointers.</li></ul>
+<p>Here is the whole calculation for a real log cluster. Follow it once, and then replace the first line with your own numbers:</p>
 <pre>Sizing example: 200 GB/day of logs, 30 days hot, 1 replica
   primary data:  200 GB × 30 = 6 TB      × 2 (replica) = 12 TB on disk
   + ~15% overhead, keep disk under the 85% watermark  → ~16 TB raw disk
   shards: 200 GB/day ÷ 40 GB ≈ 5 primaries per daily index (or rollover at 40 GB)
-          5 × 30 days × 2 copies = 300 shards  → fine for 6-8 data nodes</pre>`,
-        he: `<p>Index מחולק ל-<strong>primary shards</strong> (נקבע ביצירה; משנים רק עם <code>_split</code>, <code>_shrink</code> או reindex) ולכל primary יש N <strong>replicas</strong> על nodes אחרים (HA ו-throughput של קריאות). כל shard עולה heap, file handles ורשומות ב-cluster state, וכל חיפוש עושה fan-out לעותק אחד של כל shard.</p>
-<ul><li><strong>יעד: 10-50 GB ל-shard</strong> (כבד חיפושים: הקצה הנמוך; logs: עד 50 GB) ופחות מבערך 200M מסמכים ל-shard.</li>
-<li>אלפי shards קטנטנים (indices יומיים × 5 shards × 3 שנים) זו בעיית הביצועים הכי נפוצה ב-ES — "oversharding". כלל האצבע הישן: לכל היותר בערך 20 shards לכל GB של JVM heap.</li>
-<li>JVM heap: עד 50% מה-RAM (השאר הוא OS cache בשביל ה-segments) ומתחת לבערך 31 GB כדי לשמור על compressed object pointers.</li></ul>
+          5 × 30 days × 2 copies = 300 shards  → fine for 6-8 data nodes</pre>
+<p>Notice that 6 TB of logs turned into 16 TB of disk. The replica doubles it, and the free space isn't waste: as you'll see now, the cluster changes its behavior when a disk fills up.</p>`,
+        he: `<p>index מחולק ל-<strong>primary shards</strong>. המספר שלהם נקבע ביצירה, ואפשר לשנות אותו רק עם <code>_split</code>, <code>_shrink</code> או reindex. לכל primary יש N <strong>replicas</strong> על nodes אחרים, בשביל HA ובשביל throughput של קריאות.</p>
+<p>מפתה ליצור הרבה shards, ליתר ביטחון. אבל כל shard עולה heap, file handles ורשומות ב-cluster state, וכל חיפוש יוצא לעותק אחד של כל shard. שלושה כללים שומרים על מספר הגיוני:</p>
+<ul><li><strong>היעד הוא 10-50 GB ל-shard</strong> (הקצה הנמוך כשיש הרבה חיפושים, עד 50 GB ל-logs), ופחות מבערך 200M מסמכים ל-shard.</li>
+<li>הימנע מ-<strong>oversharding</strong>, בעיית הביצועים הכי נפוצה ב-ES: אלפי shards קטנטנים, למשל indices יומיים × 5 shards × 3 שנים. כלל האצבע הישן הוא לכל היותר בערך 20 shards לכל GB של JVM heap.</li>
+<li>השאר את ה-JVM heap עד 50% מה-RAM, כי השאר משמש כ-OS cache ל-segments, ומתחת לבערך 31 GB, כדי לשמור על compressed object pointers.</li></ul>
+<p>הנה כל החישוב ל-cluster אמיתי של logs. עבור עליו פעם אחת, ואז החלף את השורה הראשונה במספרים שלך:</p>
 <pre>Sizing example: 200 GB/day of logs, 30 days hot, 1 replica
   primary data:  200 GB × 30 = 6 TB      × 2 (replica) = 12 TB on disk
   + ~15% overhead, keep disk under the 85% watermark  → ~16 TB raw disk
   shards: 200 GB/day ÷ 40 GB ≈ 5 primaries per daily index (or rollover at 40 GB)
-          5 × 30 days × 2 copies = 300 shards  → fine for 6-8 data nodes</pre>`
+          5 × 30 days × 2 copies = 300 shards  → fine for 6-8 data nodes</pre>
+<p>שים לב ש-6 TB של logs הפכו ל-16 TB של דיסק. ה-replica מכפיל, והמקום הפנוי הוא לא בזבוז: כמו שתראה עכשיו, ה-cluster משנה את ההתנהגות שלו כשדיסק מתמלא.</p>`
       }
     },
     {
-      h: { en: "Cluster health red / yellow / green and how to fix each", he: "Cluster health אדום / צהוב / ירוק ואיך מתקנים כל אחד" },
+      h: { en: "The cluster is yellow. Is that bad?", he: "ה-cluster צהוב. זה רע?" },
       body: {
-        en: `<table><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr>
+        en: `<p>The color tells you one thing only: whether every shard has found a node to live on.</p>
+<table><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr>
 <tr><td>🟢 green</td><td>all primaries and replicas assigned</td><td>none</td></tr>
 <tr><td>🟡 yellow</td><td>all primaries assigned, ≥1 replica unassigned</td><td>search/write work, but reduced redundancy</td></tr>
 <tr><td>🔴 red</td><td>≥1 primary unassigned</td><td>data in that shard unavailable; writes to it fail</td></tr></table>
+<p>So yellow means "all the data is here, but a spare copy is missing". Red means that part of the data is missing. In both cases, start with these four commands, and read the third one carefully, because it usually gives you the answer:</p>
 <pre>GET _cluster/health?filter_path=status,unassigned_shards,number_of_nodes
 GET _cat/shards?v&amp;h=index,shard,prirep,state,node,unassigned.reason&amp;s=state
 GET _cluster/allocation/explain          # THE command: tells you why, in English
 GET _cat/allocation?v                    # disk per node vs watermarks</pre>
-<p><strong>Yellow</strong> causes &amp; fixes:</p>
-<ul><li>Single-node cluster with <code>number_of_replicas: 1</code> — a replica can never sit on the same node as its primary. Add a node or set replicas to 0 (dev only).</li>
-<li>Disk <strong>watermarks</strong>: low 85% (no new shards allocated to the node), high 90% (shards moved away), flood stage 95% (indices with a shard there become read-only: <code>index.blocks.read_only_allow_delete</code>; since 7.4 auto-released once usage drops below the high watermark). Free disk, delete old indices, add nodes.</li>
-<li>Node restarted — replicas recover automatically after <code>index.unassigned.node_left.delayed_timeout</code> (1m). Just watch.</li></ul>
-<p><strong>Red</strong> causes &amp; fixes:</p>
-<ul><li>Node holding the only copy of a primary is down → bring it back; data returns with it.</li>
-<li>Allocation failed after retries (corruption, max_retries reached) → fix the cause, then <code>POST _cluster/reroute?retry_failed=true</code>.</li>
-<li>All copies truly lost → restore that index from a snapshot (<code>POST _snapshot/repo/snap/_restore</code>), or as a last resort <code>allocate_stale_primary</code> / <code>allocate_empty_primary</code> via reroute with <code>accept_data_loss: true</code> — you lose data, so try snapshots first.</li></ul>`,
-        he: `<table><tr><th>סטטוס</th><th>משמעות</th><th>השפעה</th></tr>
+<p><strong>Yellow</strong> usually has one of these causes:</p>
+<ul><li>A single-node cluster with <code>number_of_replicas: 1</code>. A replica can never sit on the same node as its primary. Add a node, or set the replicas to 0 (in dev only).</li>
+<li>Disk <strong>watermarks</strong>. At 85% (low) the node gets no new shards. At 90% (high) shards are moved away from it. At 95% (flood stage) the indices with a shard there become read-only: <code>index.blocks.read_only_allow_delete</code>. Since 7.4 this is released automatically once usage drops below the high watermark. Free some disk, delete old indices or add nodes.</li>
+<li>A node restarted. The replicas recover by themselves after <code>index.unassigned.node_left.delayed_timeout</code> (1m), so just watch.</li></ul>
+<p><strong>Red</strong> needs you right away:</p>
+<ul><li>The node that holds the only copy of a primary is down → bring it back, and the data returns with it.</li>
+<li>Allocation failed after retries (corruption, or max_retries was reached) → fix the cause, and then run <code>POST _cluster/reroute?retry_failed=true</code>.</li>
+<li>All the copies are truly lost → restore that index from a snapshot (<code>POST _snapshot/repo/snap/_restore</code>). The last resort is <code>allocate_stale_primary</code> / <code>allocate_empty_primary</code>, through reroute with <code>accept_data_loss: true</code>. The name is honest: you lose data, so try snapshots first.</li></ul>
+<p>An index that you can rebuild makes this last case much less scary. That brings us to the third question.</p>`,
+        he: `<p>הצבע אומר לך דבר אחד בלבד: האם לכל shard נמצא node לגור בו.</p>
+<table><tr><th>סטטוס</th><th>משמעות</th><th>השפעה</th></tr>
 <tr><td>🟢 green</td><td>כל ה-primaries וה-replicas מוקצים</td><td>אין</td></tr>
 <tr><td>🟡 yellow</td><td>כל ה-primaries מוקצים, לפחות replica אחד לא מוקצה</td><td>חיפוש וכתיבה עובדים, אבל פחות redundancy</td></tr>
 <tr><td>🔴 red</td><td>לפחות primary אחד לא מוקצה</td><td>ה-data ב-shard הזה לא זמין; כתיבות אליו נכשלות</td></tr></table>
+<p>אז צהוב אומר "כל ה-data כאן, אבל חסר עותק רזרבי". אדום אומר שחלק מה-data חסר. בשני המקרים התחל מארבע הפקודות האלה, וקרא היטב את השלישית, כי בדרך כלל היא נותנת לך את התשובה:</p>
 <pre>GET _cluster/health?filter_path=status,unassigned_shards,number_of_nodes
 GET _cat/shards?v&amp;h=index,shard,prirep,state,node,unassigned.reason&amp;s=state
 GET _cluster/allocation/explain          # THE command: tells you why, in English
 GET _cat/allocation?v                    # disk per node vs watermarks</pre>
-<p><strong>Yellow</strong> — סיבות ותיקונים:</p>
-<ul><li>Cluster של node אחד עם <code>number_of_replicas: 1</code> — replica אף פעם לא יכול לשבת על אותו node כמו ה-primary שלו. מוסיפים node או שמים replicas על 0 (רק ב-dev).</li>
-<li><strong>Watermarks</strong> של דיסק: low ב-85% (לא מקצים shards חדשים ל-node), high ב-90% (מזיזים shards משם), flood stage ב-95% (indices עם shard שם נהיים read-only: <code>index.blocks.read_only_allow_delete</code>; מאז 7.4 משתחרר אוטומטית כשהשימוש יורד מתחת ל-high watermark). מפנים דיסק, מוחקים indices ישנים, מוסיפים nodes.</li>
-<li>Node עשה restart — ה-replicas מתאוששים לבד אחרי <code>index.unassigned.node_left.delayed_timeout</code> (דקה). פשוט עוקבים.</li></ul>
-<p><strong>Red</strong> — סיבות ותיקונים:</p>
-<ul><li>ה-node שמחזיק את העותק היחיד של primary נפל ← מחזירים אותו; ה-data חוזר איתו.</li>
-<li>ההקצאה נכשלה אחרי retries (corruption, הגיע ל-max_retries) ← מתקנים את הסיבה, ואז <code>POST _cluster/reroute?retry_failed=true</code>.</li>
-<li>כל העותקים באמת אבדו ← משחזרים את ה-index מ-snapshot (<code>POST _snapshot/repo/snap/_restore</code>), או כמוצא אחרון <code>allocate_stale_primary</code> / <code>allocate_empty_primary</code> דרך reroute עם <code>accept_data_loss: true</code> — מאבדים data, אז קודם מנסים snapshots.</li></ul>`
+<p>ל-<strong>yellow</strong> יש בדרך כלל אחת מהסיבות האלה:</p>
+<ul><li>cluster של node אחד עם <code>number_of_replicas: 1</code>. replica אף פעם לא יכול לשבת על אותו node כמו ה-primary שלו. הוסף node, או קבע 0 replicas (רק ב-dev).</li>
+<li><strong>Watermarks</strong> של דיסק. ב-85% (low) ה-node לא מקבל shards חדשים. ב-90% (high) מזיזים ממנו shards. ב-95% (flood stage) ה-indices שיש להם שם shard נהיים read-only: <code>index.blocks.read_only_allow_delete</code>. מאז 7.4 זה משתחרר אוטומטית כשהשימוש יורד מתחת ל-high watermark. פנה דיסק, מחק indices ישנים או הוסף nodes.</li>
+<li>node עשה restart. ה-replicas מתאוששים לבד אחרי <code>index.unassigned.node_left.delayed_timeout</code> (דקה), אז פשוט עקוב.</li></ul>
+<p><strong>Red</strong> דורש אותך מיד:</p>
+<ul><li>ה-node שמחזיק את העותק היחיד של primary נפל ← החזר אותו, וה-data חוזר איתו.</li>
+<li>ההקצאה נכשלה אחרי retries (corruption, או שהגיעו ל-max_retries) ← תקן את הסיבה, ואז הרץ <code>POST _cluster/reroute?retry_failed=true</code>.</li>
+<li>כל העותקים באמת אבדו ← שחזר את ה-index מ-snapshot (<code>POST _snapshot/repo/snap/_restore</code>). המוצא האחרון הוא <code>allocate_stale_primary</code> / <code>allocate_empty_primary</code>, דרך reroute עם <code>accept_data_loss: true</code>. השם ישר: מאבדים data, ולכן קודם מנסים snapshots.</li></ul>
+<p>index שאפשר לבנות מחדש הופך את המקרה האחרון להרבה פחות מפחיד. וזה מביא אותנו לשאלה השלישית.</p>`
       }
     },
     {
-      h: { en: "Relevance (BM25), ILM, and why search is not your primary DB", he: "Relevance (BM25), ILM, ולמה מנוע חיפוש הוא לא ה-DB הראשי" },
+      h: { en: "Good ranking, old logs, and why Postgres stays", he: "דירוג טוב, logs ישנים, ולמה Postgres נשאר" },
       body: {
-        en: `<p><strong>BM25</strong> (default since ES 5 / Lucene 6) scores a document per query term by: <em>term frequency</em> with saturation (the 10th "kubernetes" adds little; <code>k1 = 1.2</code>), <em>inverse document frequency</em> (rare terms weigh more than "the"), and <em>field length normalization</em> (a match in a 5-word title beats one in a 5,000-word body; <code>b = 0.75</code>). Tune with field boosts (<code>title^3</code>), <code>function_score</code> (recency, popularity) and use <code>_explain</code> to see why a doc ranked where it did. Filters (<code>bool.filter</code>) don't score and are cached — put exact conditions there, not in <code>must</code>.</p>
-<p><strong>ILM</strong> (Index Lifecycle Management; OpenSearch calls it ISM) automates time-based indices with a data stream:</p>
+        en: `<p>First, why does the best match now come first? Search results are scored with <strong>BM25</strong> (the default since ES 5 / Lucene 6), which combines three ideas for each term in the query:</p>
+<ul><li><em>Term frequency</em>, with saturation: the 10th "kubernetes" in a document adds little (<code>k1 = 1.2</code>).</li>
+<li><em>Inverse document frequency</em>: rare terms weigh more than "the".</li>
+<li><em>Field length normalization</em>: a match in a 5-word title beats one in a 5,000-word body (<code>b = 0.75</code>).</li></ul>
+<p>You can tune the result with field boosts (<code>title^3</code>) or <code>function_score</code> (recency, popularity), and <code>_explain</code> shows why a document ranked where it did. Put exact conditions in <code>bool.filter</code> and not in <code>must</code>, since filters don't compute a score and are cached.</p>
+<p>For logs the problem isn't ranking but age. <strong>ILM</strong> (Index Lifecycle Management; OpenSearch calls it ISM) moves time-based indices through phases, together with a data stream:</p>
 <pre>PUT _ilm/policy/logs
 { "policy": { "phases": {
   "hot":    { "actions": { "rollover": { "max_primary_shard_size": "50gb", "max_age": "1d" } } },
   "warm":   { "min_age": "7d",  "actions": { "shrink": { "number_of_shards": 1 }, "forcemerge": { "max_num_segments": 1 } } },
   "cold":   { "min_age": "30d", "actions": { "searchable_snapshot": { "snapshot_repository": "s3-repo" } } },
   "delete": { "min_age": "90d", "actions": { "delete": {} } } } } }</pre>
-<p>Hot nodes: fast NVMe, all writes. Warm: bigger cheaper disks, read-only. Cold/frozen: data backed by snapshots in S3, slow but cheap.</p>
-<p><strong>Not a primary database</strong>: no multi-document transactions, near-real-time visibility, mapping changes need a reindex, and a red cluster can lose acknowledged writes in edge cases. Treat it as a <em>derived, rebuildable projection</em>:</p>
-<ul><li><strong>CDC</strong>: Postgres/MySQL → Debezium → Kafka → sink connector / consumer → ES (idempotent upserts by primary key, use the source version with <code>version_type=external</code> to avoid out-of-order overwrites).</li>
-<li><strong>Transactional outbox</strong>: write the row + an outbox event in one DB transaction; a relay publishes it and an indexer updates ES. Never "write to DB, then write to ES" in the request — the second write will eventually fail and the two drift.</li>
-<li>Always keep a <strong>full reindex</strong> path (from the DB into a new index, then flip the alias) — it is your recovery plan and your mapping-migration plan.</li></ul>`,
-        he: `<p><strong>BM25</strong> (ברירת המחדל מאז ES 5 / Lucene 6) נותן ניקוד למסמך לכל term ב-query לפי: <em>term frequency</em> עם רוויה (ה-"kubernetes" העשירי מוסיף מעט; <code>k1 = 1.2</code>), <em>inverse document frequency</em> (terms נדירים שוקלים יותר מ-"the"), ו-<em>נרמול לפי אורך השדה</em> (התאמה בכותרת של 5 מילים מנצחת התאמה בגוף של 5,000 מילים; <code>b = 0.75</code>). מכווננים עם boosts לשדות (<code>title^3</code>), <code>function_score</code> (עדכניות, פופולריות) ומשתמשים ב-<code>_explain</code> כדי לראות למה מסמך דורג איפה שדורג. Filters (<code>bool.filter</code>) לא נותנים ניקוד ונשמרים ב-cache — שם שמים תנאים מדויקים, לא ב-<code>must</code>.</p>
-<p><strong>ILM</strong> (Index Lifecycle Management; ב-OpenSearch זה נקרא ISM) מנהל אוטומטית indices מבוססי זמן עם data stream:</p>
+<p>New data is written to the hot nodes, with fast NVMe. After 7 days it moves to warm nodes, with bigger, cheaper disks, and becomes read-only. Cold and frozen data is backed by snapshots in S3, slow but cheap, and after 90 days the index is deleted.</p>
+<p>And do we still need Postgres? Yes. A search engine is <strong>not a primary database</strong>. It has no multi-document transactions, new data is visible only after a refresh, a mapping change needs a reindex, and in edge cases a red cluster can lose writes that were already acknowledged. Treat it as a <em>derived projection that you can rebuild</em>. There are two good ways to feed it, and a safety net:</p>
+<ul><li><strong>CDC</strong>: Postgres/MySQL → Debezium → Kafka → sink connector / consumer → ES. The upserts are idempotent, by primary key. Pass the version from the source with <code>version_type=external</code>, so a late event can't overwrite a newer one.</li>
+<li><strong>Transactional outbox</strong>: write the row and an outbox event in one DB transaction. A relay publishes the event, and an indexer updates ES. Never "write to the DB, then write to ES" inside the request. One day the second write will fail, and the two will drift apart.</li>
+<li>A <strong>full reindex</strong> path, from the DB into a new index, followed by a flip of the alias. It's both your recovery plan and your way to change mappings.</li></ul>
+<p>So here are the answers for the shop. The new product appears within a second, after the refresh. Yellow means a spare copy is missing. And Postgres stays the source of truth.</p>
+<p>Remember: the search engine is a mirror, not the source. To see how the event pipeline that feeds it works, continue to <a href="#/lesson/arch-event-driven">event-driven architecture</a>. If your search should also understand meaning and not only words, go to <a href="#/lesson/db-vector">vector databases</a>.</p>`,
+        he: `<p>קודם כול, למה ההתאמה הטובה ביותר מופיעה עכשיו ראשונה? התוצאות מקבלות ניקוד לפי <strong>BM25</strong> (ברירת המחדל מאז ES 5 / Lucene 6), שמשלב שלושה רעיונות לכל term ב-query:</p>
+<ul><li><em>Term frequency</em>, עם רוויה: ה-"kubernetes" העשירי במסמך מוסיף מעט (<code>k1 = 1.2</code>).</li>
+<li><em>Inverse document frequency</em>: terms נדירים שוקלים יותר מ-"the".</li>
+<li><em>נרמול לפי אורך השדה</em>: התאמה בכותרת של 5 מילים מנצחת התאמה בגוף של 5,000 מילים (<code>b = 0.75</code>).</li></ul>
+<p>אפשר לכוונן את התוצאה עם boosts לשדות (<code>title^3</code>) או עם <code>function_score</code> (עדכניות, פופולריות), ו-<code>_explain</code> מראה למה מסמך דורג איפה שדורג. תנאים מדויקים שמים ב-<code>bool.filter</code> ולא ב-<code>must</code>, כי filters לא מחשבים ניקוד ונשמרים ב-cache.</p>
+<p>ב-logs הבעיה היא לא דירוג אלא גיל. <strong>ILM</strong> (כלומר Index Lifecycle Management; ב-OpenSearch זה נקרא ISM) מעביר indices מבוססי זמן בין שלבים, יחד עם data stream:</p>
 <pre>PUT _ilm/policy/logs
 { "policy": { "phases": {
   "hot":    { "actions": { "rollover": { "max_primary_shard_size": "50gb", "max_age": "1d" } } },
   "warm":   { "min_age": "7d",  "actions": { "shrink": { "number_of_shards": 1 }, "forcemerge": { "max_num_segments": 1 } } },
   "cold":   { "min_age": "30d", "actions": { "searchable_snapshot": { "snapshot_repository": "s3-repo" } } },
   "delete": { "min_age": "90d", "actions": { "delete": {} } } } } }</pre>
-<p>Hot nodes: NVMe מהיר, כל הכתיבות. Warm: דיסקים גדולים וזולים, read-only. Cold/frozen: data שמגובה ב-snapshots ב-S3, איטי אבל זול.</p>
-<p><strong>לא DB ראשי</strong>: אין טרנזקציות על כמה מסמכים, הנראות היא near-real-time, שינוי mapping דורש reindex, ו-cluster אדום יכול במקרי קצה לאבד כתיבות שכבר אושרו. מתייחסים אליו כ-<em>projection נגזר שאפשר לבנות מחדש</em>:</p>
-<ul><li><strong>CDC</strong>: Postgres/MySQL ← Debezium ← Kafka ← sink connector / consumer ← ES (upserts אידמפוטנטיים לפי primary key, עם הגרסה מהמקור ו-<code>version_type=external</code> כדי שכתיבה שהגיעה באיחור לא תדרוס חדשה).</li>
-<li><strong>Transactional outbox</strong>: כותבים את השורה ואירוע outbox באותה טרנזקציה ב-DB; relay מפרסם אותו ו-indexer מעדכן את ES. אף פעם לא "כותבים ל-DB ואז כותבים ל-ES" בתוך ה-request — הכתיבה השנייה תיכשל מתישהו והשניים יתרחקו.</li>
-<li>תמיד שומרים מסלול של <strong>reindex מלא</strong> (מה-DB ל-index חדש, ואז מעבירים את ה-alias) — זו תוכנית ההתאוששות שלך וגם תוכנית המיגרציה של ה-mappings.</li></ul>`
+<p>data חדש נכתב ל-hot nodes, עם NVMe מהיר. אחרי 7 ימים הוא עובר ל-warm nodes, עם דיסקים גדולים וזולים יותר, ונהיה read-only. data במצב cold או frozen מגובה ב-snapshots ב-S3, איטי אבל זול, ואחרי 90 יום ה-index נמחק.</p>
+<p>והאם עדיין צריך Postgres? כן. מנוע חיפוש הוא <strong>לא DB ראשי</strong>. אין בו טרנזקציות על כמה מסמכים, data חדש נראה רק אחרי refresh, שינוי mapping דורש reindex, ובמקרי קצה cluster אדום יכול לאבד כתיבות שכבר אושרו. התייחס אליו כ-<em>projection נגזר שאפשר לבנות מחדש</em>. יש שתי דרכים טובות להזין אותו, ורשת ביטחון אחת:</p>
+<ul><li><strong>CDC</strong>: Postgres/MySQL ← Debezium ← Kafka ← sink connector / consumer ← ES. ה-upserts אידמפוטנטיים, לפי primary key. העבר את הגרסה מהמקור עם <code>version_type=external</code>, כדי שאירוע שהגיע באיחור לא ידרוס חדש ממנו.</li>
+<li><strong>Transactional outbox</strong>: כותבים את השורה ואירוע outbox באותה טרנזקציה ב-DB. relay מפרסם את האירוע, ו-indexer מעדכן את ES. אף פעם לא "כותבים ל-DB ואז כותבים ל-ES" בתוך ה-request. יום אחד הכתיבה השנייה תיכשל, והשניים יתרחקו זה מזה.</li>
+<li>מסלול של <strong>reindex מלא</strong>, מה-DB ל-index חדש, ואחריו העברה של ה-alias. זו גם תוכנית ההתאוששות שלך וגם הדרך לשנות mappings.</li></ul>
+<p>אז אלה התשובות לחנות. המוצר החדש מופיע תוך שנייה, אחרי ה-refresh. צהוב אומר שחסר עותק רזרבי. ו-Postgres נשאר מקור האמת.</p>
+<p>זכור: מנוע החיפוש הוא מראה, לא המקור. כדי לראות איך עובד ה-pipeline של אירועים שמזין אותו, המשך ל-<a href="#/lesson/arch-event-driven">event-driven architecture</a>. אם החיפוש שלך צריך להבין גם משמעות ולא רק מילים, עבור ל-<a href="#/lesson/db-vector">vector databases</a>.</p>`
       }
     }
   ],

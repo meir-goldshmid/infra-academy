@@ -12,11 +12,17 @@ INFRA.lessons.push({
   order: 30,
   icon: "🧯",
   level: 3,
-  minutes: 14,
+  minutes: 16,
   title: { en: "DR Drills & Game Days", he: "DR Drills ו-Game Days – לתרגל את היום הגרוע" },
   tldr: {
     en: "A DR plan you have never executed is a hypothesis, not a plan: drills turn RPO/RTO from slideware into measured numbers and surface the missing IAM role, the exhausted quota and the hardcoded endpoint before a real disaster does.",
     he: "תוכנית DR שאף פעם לא הרצת היא השערה, לא תוכנית: drill-ים הופכים את ה-RPO/RTO משקף במצגת למספר מדוד, ומוציאים לאור את ה-IAM role החסר, ה-quota שנגמרה וה-endpoint הקשיח לפני שאסון אמיתי עושה את זה."
+  },
+  intro: {
+    en: `<p>An auditor asks how long it would take you to move checkout to another region. "Thirty minutes," you say, because that's the number in the DR document. "And when did you last do it?" The room goes quiet. The document was written two years ago, and nobody has ever run it.</p>
+<p>Until you've executed it, a DR plan is a guess, and so are its RTO (how long you may be down) and RPO (how much data you may lose). A drill replaces the guess with a measurement. In this lesson we'll plan one, run a region failover step by step, measure both numbers, and go over the surprises that drills almost always uncover. By the end you'll be able to write a one-page drill plan and a report that answers the auditor.</p>`,
+    he: `<p>מבקר שואל כמה זמן ייקח לכם להעביר את ה-checkout ל-region אחר. "שלושים דקות," אתה עונה, כי זה המספר במסמך ה-DR. "ומתי עשיתם את זה בפעם האחרונה?" שקט בחדר. המסמך נכתב לפני שנתיים, ואף אחד מעולם לא הריץ אותו.</p>
+<p>עד שמבצעים אותה, תוכנית DR היא ניחוש, וכך גם ה-RTO שלה (כמה זמן מותר להיות למטה) וה-RPO (כמה מידע מותר לאבד). drill מחליף את הניחוש במדידה. בשיעור הזה נתכנן אחד, נריץ region failover צעד אחר צעד, נמדוד את שני המספרים, ונעבור על ההפתעות ש-drill-ים חושפים כמעט תמיד. בסוף תדע לכתוב תוכנית drill בעמוד אחד, ודו"ח שעונה למבקר.</p>`
   },
   analogy: {
     en: "A fire drill in an office building. Everyone 'knows' where the stairs are, until the drill reveals the emergency door is locked, the assembly point is a construction site and nobody knows who counts heads. Nobody blames the people; you fix the door. The drill is cheap; discovering the locked door during a real fire is not.",
@@ -24,9 +30,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Planning a drill: scope, hypothesis, abort criteria, comms", he: "תכנון drill: scope, השערה, תנאי עצירה ותקשורת" },
+      h: { en: "Write it down like an experiment", he: "כותבים את זה כמו ניסוי" },
       body: {
-        en: `<p>A drill is an experiment, so write it down like one (one page is enough) and get it reviewed a week before:</p>
+        en: `<p>A drill is an experiment, so plan it like one: what you believe, how you'll measure it, and when you'll stop. One page is enough. Get it reviewed a week before.</p>
 <table><tr><th>Field</th><th>Example</th></tr>
 <tr><td>Scope</td><td>checkout + payments + their Aurora cluster, eu-west-1 → eu-central-1. Out of scope: analytics, internal tools.</td></tr>
 <tr><td>Hypothesis</td><td>"We can serve checkout from eu-central-1 within RTO 30 min with RPO ≤ 5 s, using only the runbook."</td></tr>
@@ -35,9 +41,11 @@ INFRA.lessons.push({
 <tr><td>Roles</td><td>Drill lead (IC), operator(s), scribe with timestamps, observer from another team, comms owner.</td></tr>
 <tr><td>Comms</td><td>Announce in #eng + status page "scheduled maintenance" for customer-visible drills; tell support; tell the cloud TAM for big ones.</td></tr>
 <tr><td>Rollback plan</td><td>Tested fail-back path. If you can't fail back, it's not a drill, it's a migration.</td></tr></table>
-<p>The golden rule: <strong>operators follow only the written runbook</strong>. Every time someone says "oh, you also need to..." the scribe writes a finding. Tribal knowledge is exactly what a real disaster at 03:00 won't have.</p>
-<blockquote>⚠️ Production tip: pick the operator who did <em>not</em> write the runbook — ideally the newest person on the rotation. If they can do it, the runbook works.</blockquote>`,
-        he: `<p>Drill הוא ניסוי, אז כותבים אותו כמו ניסוי (עמוד אחד מספיק) ומעבירים review שבוע לפני:</p>
+<p>The abort criteria are what makes it safe to try this at all. They are numbers agreed in a calm meeting, so nobody has to argue about them while customers are failing to pay.</p>
+<p>During the drill there is one golden rule: <strong>operators follow only the written runbook</strong>. Every time someone says "oh, you also need to...", the scribe writes a finding. That kind of tribal knowledge is exactly what you won't have in a real disaster at 03:00.</p>
+<blockquote>⚠️ Production tip: pick an operator who did <em>not</em> write the runbook, ideally the newest person on the rotation. If they can do it, the runbook works.</blockquote>
+<p>The page is approved. What happens on the day itself?</p>`,
+        he: `<p>Drill הוא ניסוי, ולכן מתכננים אותו כמו ניסוי: מה אתה מאמין שיקרה, איך תמדוד, ומתי תעצור. עמוד אחד מספיק. העבר אותו review שבוע לפני.</p>
 <table><tr><th>שדה</th><th>דוגמה</th></tr>
 <tr><td>Scope</td><td>checkout ו-payments עם ה-Aurora cluster שלהם, מ-eu-west-1 ל-eu-central-1. מחוץ ל-scope: analytics, כלים פנימיים.</td></tr>
 <tr><td>השערה</td><td>"אנחנו יכולים להגיש checkout מ-eu-central-1 תוך RTO של 30 דקות עם RPO של עד 5 שניות, רק לפי ה-runbook."</td></tr>
@@ -46,25 +54,28 @@ INFRA.lessons.push({
 <tr><td>תפקידים</td><td>מוביל ה-drill (IC), operators, scribe שרושם זמנים, observer מצוות אחר, אחראי תקשורת.</td></tr>
 <tr><td>תקשורת</td><td>הודעה ב-#eng ו-"scheduled maintenance" ב-status page כשהלקוחות עלולים להרגיש; עדכון ל-support; ל-drill-ים גדולים גם ל-TAM של ספק הענן.</td></tr>
 <tr><td>תוכנית חזרה</td><td>מסלול fail-back שנבדק. אם אי אפשר לחזור, זה לא drill — זו מיגרציה.</td></tr></table>
-<p>חוק הזהב: <strong>ה-operators עובדים רק לפי ה-runbook הכתוב</strong>. כל פעם שמישהו אומר "אה, צריך גם..." ה-scribe רושם finding. ידע שבטי זה בדיוק מה שלא יהיה זמין באסון אמיתי ב-03:00.</p>
-<blockquote>⚠️ Production tip: תבחר operator שלא כתב את ה-runbook — עדיף את האדם הכי חדש ב-rotation. אם הוא מצליח, ה-runbook עובד.</blockquote>`
+<p>תנאי העצירה הם מה שהופך את הניסיון לבטוח. אלה מספרים שסוכמו בישיבה רגועה, כדי שאף אחד לא יצטרך להתווכח עליהם בזמן שלקוחות לא מצליחים לשלם.</p>
+<p>בזמן ה-drill יש חוק זהב אחד: <strong>ה-operators עובדים רק לפי ה-runbook הכתוב</strong>. בכל פעם שמישהו אומר "אה, צריך גם...", ה-scribe רושם finding. ידע שבטי כזה הוא בדיוק מה שלא יהיה לך באסון אמיתי ב-03:00.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בחר operator שלא כתב את ה-runbook, ועדיף האדם הכי חדש ברוטציה. אם הוא מצליח, ה-runbook עובד.</blockquote>
+<p>העמוד אושר. מה קורה ביום עצמו?</p>`
       }
     },
     {
-      h: { en: "A region failover drill, step by step", he: "Drill של region failover, צעד אחר צעד" },
+      h: { en: "The day itself: failing over a region", he: "היום עצמו: failover ל-region שלם" },
       body: {
-        en: `<p>A typical warm-standby drill on AWS (same shape on GCP/Azure, different CLI):</p>
+        en: `<p>This is a typical warm-standby drill on AWS. On GCP and Azure the shape is the same and the CLI is different.</p>
 <ol>
-<li><strong>T-60 min — pre-checks.</strong> DR replication lag healthy, DR capacity/quotas OK, on-call and DB owner present, abort dashboard open.</li>
-<li><strong>T0 — declare.</strong> Scribe writes the timestamp. This is where RTO starts, not when the first command runs.</li>
-<li><strong>Freeze writes in primary</strong> (feature flag / maintenance mode) for a planned drill, so you measure a clean RPO.</li>
-<li><strong>Promote the database.</strong> Planned: switchover (no data loss). Real disaster simulation: failover with data loss allowed.</li>
-<li><strong>Scale DR compute</strong> from pilot size to production size (this is where quotas bite).</li>
-<li><strong>Shift traffic</strong> — DNS weights, Route 53 ARC routing control, or global LB backend change.</li>
-<li><strong>Verify</strong> with synthetic checks + real traffic SLIs, not "the pods are Running".</li>
-<li><strong>Soak</strong> 30-60 min in DR (catches cron jobs, batch, cache warmup, cert and secret issues).</li>
-<li><strong>Fail back</strong> using the same discipline. Fail-back is often harder: the old primary must resync.</li>
+<li><strong>T-60 min: pre-checks.</strong> The DR replication lag is healthy, DR capacity and quotas are OK, on-call and the DB owner are present, and the abort dashboard is open.</li>
+<li><strong>T0: declare.</strong> The scribe writes the timestamp. RTO starts here, not when the first command runs.</li>
+<li><strong>Freeze writes in the primary</strong> (feature flag / maintenance mode). In a planned drill this lets you measure a clean RPO.</li>
+<li><strong>Promote the database.</strong> A planned drill uses a switchover, with no data loss. To simulate a real disaster, use a failover with data loss allowed.</li>
+<li><strong>Scale the DR compute</strong> from pilot size to production size. This is where quotas bite.</li>
+<li><strong>Shift traffic</strong> with DNS weights, Route 53 ARC routing control, or a backend change in the global LB.</li>
+<li><strong>Verify</strong> with synthetic checks and SLIs of real traffic. "The pods are Running" is not verification.</li>
+<li><strong>Soak</strong> for 30-60 min in DR. This catches problems with cron jobs, batch, cache warmup, certs and secrets.</li>
+<li><strong>Fail back</strong> with the same discipline. It's often harder than the failover, because the old primary must resync.</li>
 </ol>
+<p>In commands, the database and traffic steps look like this. Compare the first two: apart from the verb, the difference is <code>--allow-data-loss</code>, and it's a decision for a person, not for a script:</p>
 <pre># Aurora Global Database
 # planned drill: no data loss, waits for replicas to catch up
 aws rds switchover-global-cluster \\
@@ -81,19 +92,22 @@ aws rds failover-global-cluster \\
 aws route53-recovery-cluster update-routing-control-state \\
   --routing-control-arn arn:aws:route53-recovery-control::111122223333:controlpanel/abc/routingcontrol/eu-west-1 \\
   --routing-control-state Off --endpoint-url https://&lt;cluster-endpoint&gt;/v1 --region eu-central-1</pre>
-<blockquote>💡 Real world: Route 53 ARC's data plane is spread over five regional endpoints precisely so you can flip traffic while the Route 53 control plane (homed in us-east-1) is impaired. Keep the cluster endpoints in the runbook — you won't be able to look them up in a console that's down.</blockquote>`,
-        he: `<p>Drill טיפוסי של warm standby ב-AWS (אותו מבנה ב-GCP וב-Azure, CLI אחר):</p>
+<p>Look at the <code>--region</code> in the last command too. It talks to the healthy region, because you can't count on the failed one to help you leave it.</p>
+<blockquote>💡 Real world: Route 53 ARC's data plane is spread over five regional endpoints precisely so you can flip traffic while the Route 53 control plane (homed in us-east-1) is impaired. Keep the cluster endpoints in the runbook, because you won't be able to look them up in a console that's down.</blockquote>
+<p>The traffic has moved and the shop works. Did you meet the thirty minutes?</p>`,
+        he: `<p>זה drill טיפוסי של warm standby ב-AWS. ב-GCP וב-Azure המבנה זהה וה-CLI אחר.</p>
 <ol>
-<li><strong>T-60 דקות — בדיקות מקדימות.</strong> replication lag ל-DR תקין, capacity ו-quotas ב-DR בסדר, ה-on-call ובעל ה-DB זמינים, דשבורד העצירה פתוח.</li>
-<li><strong>T0 — הכרזה.</strong> ה-scribe רושם את השעה. מכאן מתחיל ה-RTO, לא מהפקודה הראשונה.</li>
-<li><strong>הקפאת כתיבות ב-primary</strong> (feature flag או maintenance mode) ב-drill מתוכנן, כדי למדוד RPO נקי.</li>
-<li><strong>Promote ל-DB.</strong> מתוכנן: switchover (בלי איבוד מידע). סימולציה של אסון אמיתי: failover עם איבוד מידע מותר.</li>
-<li><strong>Scale ל-compute ב-DR</strong> מגודל pilot לגודל production (פה ה-quotas נושכים).</li>
-<li><strong>העברת traffic</strong> — משקלי DNS, routing control של Route 53 ARC, או שינוי backend ב-global LB.</li>
-<li><strong>אימות</strong> עם synthetic checks ו-SLI-ים של traffic אמיתי, לא "ה-Pod-ים ב-Running".</li>
-<li><strong>Soak</strong> של 30-60 דקות ב-DR (תופס cron jobs, batch, חימום cache, בעיות cert ו-secret).</li>
-<li><strong>Fail back</strong> באותה משמעת. fail-back הוא לרוב קשה יותר: ה-primary הישן צריך להסתנכרן מחדש.</li>
+<li><strong>T-60 דקות: בדיקות מקדימות.</strong> ה-replication lag ל-DR תקין, ה-capacity וה-quotas ב-DR בסדר, ה-on-call ובעל ה-DB זמינים, ו-dashboard העצירה פתוח.</li>
+<li><strong>T0: הכרזה.</strong> ה-scribe רושם את השעה. ה-RTO מתחיל כאן, לא בפקודה הראשונה.</li>
+<li><strong>הקפאת כתיבות ב-primary</strong> (feature flag או maintenance mode). ב-drill מתוכנן זה מאפשר למדוד RPO נקי.</li>
+<li><strong>Promote ל-DB.</strong> ב-drill מתוכנן עושים switchover, בלי איבוד מידע. כדי לדמות אסון אמיתי עושים failover עם איבוד מידע מותר.</li>
+<li><strong>Scale ל-compute ב-DR</strong> מגודל pilot לגודל production. פה ה-quotas נושכים.</li>
+<li><strong>העברת traffic</strong> עם משקלי DNS, routing control של Route 53 ARC, או שינוי backend ב-global LB.</li>
+<li><strong>אימות</strong> עם synthetic checks ו-SLI-ים של traffic אמיתי. "ה-Pods ב-Running" זה לא אימות.</li>
+<li><strong>Soak</strong> של 30-60 דקות ב-DR. ככה תופסים בעיות ב-cron jobs, ב-batch, בחימום cache, ב-certs וב-secrets.</li>
+<li><strong>Fail back</strong> באותה משמעת. לרוב זה קשה יותר מה-failover, כי ה-primary הישן צריך להסתנכרן מחדש.</li>
 </ol>
+<p>כך נראים בפקודות השלבים של ה-DB ושל ה-traffic. השווה בין השתיים הראשונות: ההבדל המרכזי הוא <code>--allow-data-loss</code>, וזאת החלטה של אדם, לא של סקריפט:</p>
 <pre># Aurora Global Database
 # planned drill: no data loss, waits for replicas to catch up
 aws rds switchover-global-cluster \\
@@ -110,13 +124,15 @@ aws rds failover-global-cluster \\
 aws route53-recovery-cluster update-routing-control-state \\
   --routing-control-arn arn:aws:route53-recovery-control::111122223333:controlpanel/abc/routingcontrol/eu-west-1 \\
   --routing-control-state Off --endpoint-url https://&lt;cluster-endpoint&gt;/v1 --region eu-central-1</pre>
-<blockquote>💡 Real world: ה-data plane של Route 53 ARC פרוס על חמישה endpoints אזוריים בדיוק כדי שתוכל להעביר traffic גם כשה-control plane של Route 53 (שיושב ב-us-east-1) בבעיה. תשמור את ה-cluster endpoints בתוך ה-runbook — לא תוכל לחפש אותם בקונסולה שלא עובדת.</blockquote>`
+<p>הסתכל גם על ה-<code>--region</code> בפקודה האחרונה. היא פונה ל-region הבריא, כי אי אפשר לסמוך על זה שנפל שיעזור לך לצאת ממנו.</p>
+<blockquote>💡 מהשטח: ה-data plane של Route 53 ARC פרוס על חמישה endpoints אזוריים בדיוק כדי שתוכל להעביר traffic גם כשה-control plane של Route 53 (שיושב ב-us-east-1) בבעיה. שמור את ה-cluster endpoints בתוך ה-runbook, כי לא תוכל לחפש אותם בקונסולה שלא עובדת.</blockquote>
+<p>ה-traffic עבר והחנות עובדת. האם עמדת בשלושים הדקות?</p>`
       }
     },
     {
-      h: { en: "Measuring real RPO and RTO", he: "למדוד RPO ו-RTO אמיתיים" },
+      h: { en: "Measuring your own RPO and RTO", he: "מודדים את ה-RPO וה-RTO שלך" },
       body: {
-        en: `<p>"Aurora Global lag is usually under a second" is a vendor number. Your RPO is what <em>your</em> data shows after the drill. The trick is a <strong>heartbeat writer</strong>:</p>
+        en: `<p>"Aurora Global lag is usually under a second" is a vendor's number. Your RPO is what <em>your</em> data shows after the drill. A simple trick measures it, a <strong>heartbeat writer</strong>: a tiny job that writes a row every second in the primary. After the failover, you look for the last row that arrived:</p>
 <pre>-- primary: a tiny job writes one row per second
 CREATE TABLE dr_heartbeat (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now());
 -- every 1s:  INSERT INTO dr_heartbeat DEFAULT VALUES;
@@ -124,7 +140,8 @@ CREATE TABLE dr_heartbeat (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEF
 -- after failover, in the promoted DR database:
 SELECT max(ts) AS last_replicated FROM dr_heartbeat;
 -- RPO = (time primary was cut off) - last_replicated</pre>
-<p>RTO is a timeline from the scribe's log, broken into phases so you know what to optimize:</p>
+<p>If the primary was cut off at 14:00:05 and the last row says 14:00:03, you lost two seconds of data.</p>
+<p>RTO comes from the scribe's log. Break it into phases, so you know what to improve. Here are two drills of the same team:</p>
 <table><tr><th>Phase</th><th>Drill #1</th><th>Drill #3</th></tr>
 <tr><td>Detect + decide to fail over</td><td>18 min</td><td>6 min</td></tr>
 <tr><td>DB promotion</td><td>2 min</td><td>1.5 min</td></tr>
@@ -132,9 +149,10 @@ SELECT max(ts) AS last_replicated FROM dr_heartbeat;
 <tr><td>Traffic shift + DNS convergence</td><td>14 min</td><td>4 min</td></tr>
 <tr><td>Verification to SLO-good</td><td>9 min</td><td>5 min</td></tr>
 <tr><td><strong>Total RTO</strong></td><td><strong>64 min</strong> (target 30)</td><td><strong>23.5 min</strong></td></tr></table>
-<p>Notice the biggest chunk is usually <strong>the human decision</strong>, not the tech. Pre-agreed failover criteria ("if region X has &gt;50% errors for 15 min and AWS Health confirms, IC may fail over without VP approval") cut it dramatically.</p>
-<blockquote>💡 Real world: also measure <em>RPO for every data store</em>, not just the main DB: S3 Cross-Region Replication (without RTC, most objects replicate in seconds but there is no SLA; with Replication Time Control, 99.99% within 15 min), Redis, Kafka MirrorMaker offsets, search indexes. The one nobody measured is the one that's 6 hours behind.</blockquote>`,
-        he: `<p>"ה-lag של Aurora Global בדרך כלל מתחת לשנייה" זה מספר של הספק. ה-RPO שלך הוא מה שה-data <em>שלך</em> מראה אחרי ה-drill. הטריק הוא <strong>heartbeat writer</strong>:</p>
+<p>In the first drill the longest phase was a quota request, and right behind it 18 minutes of deciding. That second one is typical: in many drills the biggest chunk is <strong>the human decision</strong>, not the technology. Criteria agreed in advance cut it dramatically ("if region X has &gt; 50% errors for 15 min and AWS Health confirms, the IC may fail over without VP approval").</p>
+<blockquote>💡 Real world: measure <em>RPO for every data store</em>, not only the main DB: S3 Cross-Region Replication, Redis, Kafka MirrorMaker offsets, search indexes. (In S3, without RTC most objects replicate in seconds but there is no SLA; with Replication Time Control it's 99.99% within 15 min.) The store nobody measured is the one that's 6 hours behind.</blockquote>
+<p>Drill #1 took 64 minutes, twice the promise. Where do such surprises come from?</p>`,
+        he: `<p>"ה-lag של Aurora Global הוא בדרך כלל מתחת לשנייה" זה מספר של הספק. ה-RPO שלך הוא מה שהנתונים <em>שלך</em> מראים אחרי ה-drill. מודדים אותו בטריק פשוט, <strong>heartbeat writer</strong>: job קטנטן שכותב שורה בכל שנייה ב-primary. אחרי ה-failover מחפשים את השורה האחרונה שהגיעה:</p>
 <pre>-- primary: a tiny job writes one row per second
 CREATE TABLE dr_heartbeat (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now());
 -- every 1s:  INSERT INTO dr_heartbeat DEFAULT VALUES;
@@ -142,7 +160,8 @@ CREATE TABLE dr_heartbeat (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEF
 -- after failover, in the promoted DR database:
 SELECT max(ts) AS last_replicated FROM dr_heartbeat;
 -- RPO = (time primary was cut off) - last_replicated</pre>
-<p>ה-RTO הוא ציר זמן מהלוג של ה-scribe, מפורק לשלבים כדי שתדע מה לשפר:</p>
+<p>אם ה-primary נותק ב-14:00:05 והשורה האחרונה היא מ-14:00:03, איבדת שתי שניות של מידע.</p>
+<p>ה-RTO מגיע מהלוג של ה-scribe. פרק אותו לשלבים, כדי שתדע מה לשפר. הנה שני drill-ים של אותו צוות:</p>
 <table><tr><th>שלב</th><th>Drill #1</th><th>Drill #3</th></tr>
 <tr><td>זיהוי + החלטה לעשות failover</td><td>18 דק'</td><td>6 דק'</td></tr>
 <tr><td>Promotion של ה-DB</td><td>2 דק'</td><td>1.5 דק'</td></tr>
@@ -150,56 +169,61 @@ SELECT max(ts) AS last_replicated FROM dr_heartbeat;
 <tr><td>העברת traffic והתכנסות DNS</td><td>14 דק'</td><td>4 דק'</td></tr>
 <tr><td>אימות עד מצב תקין לפי SLO</td><td>9 דק'</td><td>5 דק'</td></tr>
 <tr><td><strong>RTO כולל</strong></td><td><strong>64 דק'</strong> (יעד 30)</td><td><strong>23.5 דק'</strong></td></tr></table>
-<p>שים לב שהחתיכה הכי גדולה היא בדרך כלל <strong>ההחלטה האנושית</strong>, לא הטכנולוגיה. קריטריונים מוסכמים מראש ("אם ב-region X יש מעל 50% שגיאות במשך 15 דקות ו-AWS Health מאשר, ה-IC רשאי לעשות failover בלי אישור VP") מקצרים את זה דרמטית.</p>
-<blockquote>💡 Real world: תמדוד <em>RPO לכל data store</em>, לא רק ל-DB הראשי: S3 Cross-Region Replication (בלי RTC רוב האובייקטים משוכפלים תוך שניות אבל אין SLA; עם Replication Time Control — 99.99% תוך 15 דקות), Redis, offsets של Kafka MirrorMaker, אינדקסים של search. זה שאף אחד לא מדד הוא זה שמפגר ב-6 שעות.</blockquote>`
+<p>ב-drill הראשון השלב הארוך ביותר היה בקשת quota, ומיד אחריו 18 דקות של החלטה. השני טיפוסי: בהרבה drill-ים החתיכה הכי גדולה היא <strong>ההחלטה האנושית</strong>, לא הטכנולוגיה. קריטריונים שסוכמו מראש מקצרים אותה דרמטית ("אם ב-region X יש מעל 50% שגיאות במשך 15 דקות ו-AWS Health מאשר, ה-IC רשאי לעשות failover בלי אישור VP").</p>
+<blockquote>💡 מהשטח: מדוד <em>RPO לכל data store</em>, לא רק ל-DB הראשי: S3 Cross-Region Replication, Redis, offsets של Kafka MirrorMaker, אינדקסים של search. (ב-S3, בלי RTC רוב האובייקטים משוכפלים תוך שניות אבל אין SLA, ועם Replication Time Control מקבלים 99.99% תוך 15 דקות.) ה-store שאף אחד לא מדד הוא זה שמפגר ב-6 שעות.</blockquote>
+<p>Drill #1 לקח 64 דקות, פי שניים מההבטחה. מאיפה מגיעות הפתעות כאלה?</p>`
       }
     },
     {
-      h: { en: "Tabletop vs live, and what drills always find", he: "Tabletop מול live, ומה drill-ים תמיד מגלים" },
+      h: { en: "What drills always find", he: "מה drill-ים מגלים תמיד" },
       body: {
-        en: `<table><tr><th></th><th>Tabletop</th><th>Live (component)</th><th>Live (full region)</th></tr>
+        en: `<p>You don't have to move production to find problems. There are three kinds of drill, and each one finds more and costs more than the one before:</p>
+<table><tr><th></th><th>Tabletop</th><th>Live (component)</th><th>Live (full region)</th></tr>
 <tr><td>What</td><td>Walk through the runbook in a room: "region is gone, what do you do?"</td><td>Fail over one service or DB for real</td><td>Move production traffic to the DR region</td></tr>
 <tr><td>Cost / risk</td><td>2 hours, zero risk</td><td>Low-medium</td><td>High, needs exec sign-off</td></tr>
 <tr><td>Finds</td><td>Missing roles, unclear decisions, comms gaps</td><td>Technical gaps in one path</td><td>Everything, including the unknown unknowns</td></tr></table>
-<p>The classic discoveries (every company finds at least three on its first live drill):</p>
+<p>Start with the tabletop, because two hours in a room already expose missing roles and unclear decisions. The live drills are where the classic discoveries appear, and every company finds at least three of these the first time:</p>
 <ul>
-<li><strong>IAM in the DR region</strong> — the role, KMS key policy or secret exists only in the primary region. KMS keys are regional; a snapshot encrypted with a primary-region key can't be restored without a multi-Region key or re-encryption.</li>
-<li><strong>Quotas</strong> — DR account has the default vCPU quota (e.g., a few hundred vCPUs for On-Demand Standard instances) while production needs 2,000. Quota increases can take hours to days.</li>
-<li><strong>DNS TTL</strong> — the record's TTL is 300 s, but clients cache longer: JVMs with a security manager cache forever by default, some SDKs pin connections, and connection pools keep talking to the old IPs until they're recycled.</li>
-<li><strong>Hardcoded endpoints</strong> — <code>eu-west-1</code> in a config map, an S3 bucket name, a third-party allow-list with only primary NAT IPs.</li>
-<li><strong>Stale images and AMIs</strong> — the DR region's ECR replica or AMI copy is three months old.</li>
-<li><strong>Certificates</strong> — the ACM certificate was issued only in the primary region (ACM certs are regional).</li>
-<li><strong>Runbook rot</strong> — commands reference a tool that was replaced a year ago.</li>
+<li><strong>IAM in the DR region.</strong> The role, KMS key policy or secret exists only in the primary region. KMS keys are regional, so a snapshot encrypted with a primary-region key can't be restored without a multi-Region key or re-encryption.</li>
+<li><strong>Quotas.</strong> The DR account has the default vCPU quota (e.g., a few hundred vCPUs for On-Demand Standard instances) while production needs 2,000. An increase can take hours to days.</li>
+<li><strong>DNS TTL.</strong> The record's TTL is 300 s, but clients cache longer. JVMs with a security manager cache forever by default, some SDKs pin connections, and connection pools keep talking to the old IPs until they're recycled.</li>
+<li><strong>Hardcoded endpoints.</strong> There is an <code>eu-west-1</code> in a config map, an S3 bucket name, or a third-party allow-list with only the primary NAT IPs.</li>
+<li><strong>Stale images and AMIs.</strong> The DR region's ECR replica or AMI copy is three months old.</li>
+<li><strong>Certificates.</strong> The ACM certificate was issued only in the primary region (ACM certs are regional).</li>
+<li><strong>Runbook rot.</strong> The commands use a tool that was replaced a year ago.</li>
 </ul>
+<p>None of these shows up in an architecture review, because on the diagram everything is there.</p>
 <blockquote>⚠️ Production tip: a finding without an owner and a date is a wish. Every drill ends with tickets, and the next drill's first checklist item is "verify all previous findings are closed".</blockquote>`,
-        he: `<table><tr><th></th><th>Tabletop</th><th>Live (רכיב)</th><th>Live (region מלא)</th></tr>
+        he: `<p>לא חייבים להזיז את production כדי למצוא בעיות. יש שלושה סוגי drill, וכל אחד מגלה יותר ועולה יותר מהקודם:</p>
+<table><tr><th></th><th>Tabletop</th><th>Live (רכיב)</th><th>Live (region מלא)</th></tr>
 <tr><td>מה</td><td>עוברים על ה-runbook בחדר: "ה-region נעלם, מה אתה עושה?"</td><td>failover אמיתי לשירות או DB אחד</td><td>מעבירים traffic של production ל-region ה-DR</td></tr>
 <tr><td>עלות / סיכון</td><td>שעתיים, אפס סיכון</td><td>נמוך-בינוני</td><td>גבוה, צריך אישור הנהלה</td></tr>
 <tr><td>מגלה</td><td>תפקידים חסרים, החלטות לא ברורות, חורים בתקשורת</td><td>פערים טכניים במסלול אחד</td><td>הכל, כולל ה-unknown unknowns</td></tr></table>
-<p>הממצאים הקלאסיים (כל חברה מוצאת לפחות שלושה ב-live drill הראשון):</p>
+<p>התחל ב-tabletop, כי שעתיים בחדר כבר חושפות תפקידים חסרים והחלטות לא ברורות. ב-drill-ים ה-live מופיעים הממצאים הקלאסיים, וכל חברה מוצאת לפחות שלושה מהם בפעם הראשונה:</p>
 <ul>
-<li><strong>IAM ב-region ה-DR</strong> — ה-role, ה-key policy של KMS או ה-secret קיימים רק ב-region הראשי. מפתחות KMS הם אזוריים; snapshot שהוצפן עם מפתח של ה-region הראשי לא ישוחזר בלי multi-Region key או הצפנה מחדש.</li>
-<li><strong>Quotas</strong> — לחשבון ה-DR יש quota ברירת מחדל של vCPU (למשל כמה מאות vCPU ל-On-Demand Standard) כש-production צריך 2,000. הגדלת quota יכולה לקחת שעות עד ימים.</li>
-<li><strong>DNS TTL</strong> — ה-TTL של הרשומה הוא 300 שניות, אבל לקוחות שומרים יותר: JVM עם security manager שומר לנצח כברירת מחדל, חלק מה-SDK-ים מצמידים connections, ו-connection pools ממשיכים לדבר עם ה-IP-ים הישנים עד שממחזרים אותם.</li>
-<li><strong>Endpoints קשיחים</strong> — <code>eu-west-1</code> בתוך config map, שם של S3 bucket, allow-list אצל צד שלישי עם רק כתובות ה-NAT של ה-primary.</li>
-<li><strong>Images ו-AMI-ים ישנים</strong> — ה-replica של ECR או העותק של ה-AMI ב-region ה-DR בן שלושה חודשים.</li>
-<li><strong>Certificates</strong> — ה-certificate של ACM הונפק רק ב-region הראשי (certificates של ACM הם אזוריים).</li>
-<li><strong>Runbook rot</strong> — הפקודות מפנות לכלי שהוחלף לפני שנה.</li>
+<li><strong>IAM ב-region של ה-DR.</strong> ה-role, ה-key policy של KMS או ה-secret קיימים רק ב-region הראשי. מפתחות KMS הם אזוריים, ולכן snapshot שהוצפן במפתח של ה-region הראשי לא ישוחזר בלי multi-Region key או הצפנה מחדש.</li>
+<li><strong>Quotas.</strong> לחשבון ה-DR יש quota ברירת מחדל של vCPU (למשל כמה מאות vCPU ל-On-Demand Standard), ו-production צריך 2,000. הגדלה יכולה לקחת שעות עד ימים.</li>
+<li><strong>DNS TTL.</strong> ה-TTL של הרשומה הוא 300 שניות, אבל לקוחות שומרים אותה יותר. JVM עם security manager שומר לנצח כברירת מחדל, חלק מה-SDK-ים מצמידים connections, ו-connection pools ממשיכים לדבר עם ה-IP-ים הישנים עד שממחזרים אותם.</li>
+<li><strong>Endpoints קשיחים.</strong> יש <code>eu-west-1</code> בתוך config map, שם של S3 bucket, או allow-list אצל צד שלישי עם כתובות ה-NAT של ה-primary בלבד.</li>
+<li><strong>Images ו-AMI-ים ישנים.</strong> ה-replica של ECR או העותק של ה-AMI ב-region של ה-DR בני שלושה חודשים.</li>
+<li><strong>Certificates.</strong> ה-certificate של ACM הונפק רק ב-region הראשי (certificates של ACM הם אזוריים).</li>
+<li><strong>Runbook rot.</strong> הפקודות משתמשות בכלי שהוחלף לפני שנה.</li>
 </ul>
-<blockquote>⚠️ Production tip: finding בלי owner ותאריך הוא משאלה. כל drill נגמר עם tickets, והסעיף הראשון ב-checklist של ה-drill הבא הוא "לוודא שכל הממצאים הקודמים נסגרו".</blockquote>`
+<p>אף אחד מאלה לא עולה ב-architecture review, כי בדיאגרמה הכול נמצא.</p>
+<blockquote>⚠️ טיפ לפרודקשן: finding בלי owner ותאריך הוא משאלה. כל drill נגמר עם tickets, והסעיף הראשון ב-checklist של ה-drill הבא הוא "לוודא שכל הממצאים הקודמים נסגרו".</blockquote>`
       }
     },
     {
-      h: { en: "Cadence and reporting", he: "תדירות ודיווח" },
+      h: { en: "Making it routine, and answering the auditor", he: "הופכים את זה לשגרה, ועונים למבקר" },
       body: {
-        en: `<p>A sustainable program for a mid-size company:</p>
+        en: `<p>One heroic drill proves that things worked that day. To stay ready you need a rhythm. This one is sustainable for a mid-size company:</p>
 <ul>
-<li><strong>Monthly</strong>: one component drill (restore a DB backup to a scratch instance and checksum it; fail over one Redis; rotate one secret).</li>
-<li><strong>Quarterly</strong>: tabletop with a new scenario (ransomware, cloud account compromise, SaaS auth provider down) + one live service-level failover.</li>
-<li><strong>Once or twice a year</strong>: full region failover, ideally running in DR for a day or more.</li>
-<li><strong>After every major architecture change</strong>: re-drill the affected path.</li>
+<li><strong>Monthly</strong>: one component drill. Restore a DB backup to a scratch instance and checksum it, fail over one Redis, or rotate one secret.</li>
+<li><strong>Quarterly</strong>: a tabletop with a new scenario (ransomware, cloud account compromise, SaaS auth provider down) and one live service-level failover.</li>
+<li><strong>Once or twice a year</strong>: a full region failover, ideally staying in DR for a day or more.</li>
+<li><strong>After every major architecture change</strong>: drill the affected path again.</li>
 </ul>
-<p>The drill report (one page, goes to engineering leadership and, for SOC 2 / ISO 27001 / DORA, to auditors):</p>
+<p>Each drill ends with a one-page report. It goes to engineering leadership and, for SOC 2 / ISO 27001 / DORA, to the auditors:</p>
 <pre>DR Drill 2026-Q4 — checkout, eu-west-1 → eu-central-1
 Hypothesis: RTO ≤ 30 min, RPO ≤ 5 s            Result: PARTIAL
 Measured:  RTO 41 min (target 30)   RPO 1.8 s
@@ -210,15 +234,18 @@ Findings:
   F3 [P2] runbook step 7 references retired 'flipper' CLI → owner: SRE, due 11-21
   F4 [P3] status page template missing for 'regional failover' → owner: support
 Next drill: 2027-Q1 (re-verify F1-F3, add fail-back under load)</pre>
-<blockquote>💡 Real world: Netflix's region evacuation exercises and Google's annual DiRT (Disaster Recovery Testing) program made drills routine rather than heroic. The cultural goal is that a failover is boring.</blockquote>`,
-        he: `<p>תוכנית שאפשר להחזיק לאורך זמן בחברה בגודל בינוני:</p>
+<p>The result here is PARTIAL, and that's a good report. It gives measured numbers next to the targets, and every finding has a priority, an owner and a date. An honest 41 minutes is worth more than an untested 30.</p>
+<blockquote>💡 Real world: Netflix's region evacuation exercises and Google's annual DiRT (Disaster Recovery Testing) program made drills routine rather than heroic. The goal is a culture where a failover is boring.</blockquote>
+<p>So the next time the auditor asks when you last did it, you give a date, a number and a list of what you fixed since.</p>
+<p>What to remember: start the clock at the declaration, let the newest person run the runbook, measure RPO with your own data, and don't fail over without a tested way back. To choose the DR strategy that you'll be drilling, read <a href="#/lesson/rel-bcdr">business continuity and DR</a>. To break smaller things more often, continue with <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`,
+        he: `<p>drill הרואי אחד מוכיח שבאותו יום הדברים עבדו. כדי להישאר מוכנים צריך קצב קבוע. בקצב הזה חברה בגודל בינוני יכולה לעמוד לאורך זמן:</p>
 <ul>
-<li><strong>כל חודש</strong>: drill לרכיב אחד (לשחזר backup של DB ל-instance זמני ולבדוק checksum; failover ל-Redis אחד; רוטציה ל-secret אחד).</li>
-<li><strong>כל רבעון</strong>: tabletop עם תרחיש חדש (ransomware, פריצה לחשבון ענן, ספק ה-auth ב-SaaS נפל) ועוד failover אמיתי ברמת שירות.</li>
+<li><strong>כל חודש</strong>: drill לרכיב אחד. לשחזר backup של DB ל-instance זמני ולבדוק checksum, לעשות failover ל-Redis אחד, או רוטציה ל-secret אחד.</li>
+<li><strong>כל רבעון</strong>: tabletop עם תרחיש חדש (ransomware, פריצה לחשבון ענן, ספק ה-auth ב-SaaS נפל), ועוד failover אמיתי אחד ברמת שירות.</li>
 <li><strong>פעם-פעמיים בשנה</strong>: failover מלא ל-region, ועדיף להישאר ב-DR יום או יותר.</li>
 <li><strong>אחרי כל שינוי ארכיטקטורה משמעותי</strong>: לתרגל שוב את המסלול שהשתנה.</li>
 </ul>
-<p>דו"ח ה-drill (עמוד אחד, הולך להנהלת ההנדסה, ובשביל SOC 2, ISO 27001 או DORA גם לאודיטורים):</p>
+<p>כל drill נגמר בדו"ח של עמוד אחד. הוא הולך להנהלת ההנדסה, ובשביל SOC 2, ISO 27001 או DORA גם לאודיטורים:</p>
 <pre>DR Drill 2026-Q4 — checkout, eu-west-1 → eu-central-1
 Hypothesis: RTO ≤ 30 min, RPO ≤ 5 s            Result: PARTIAL
 Measured:  RTO 41 min (target 30)   RPO 1.8 s
@@ -229,7 +256,10 @@ Findings:
   F3 [P2] runbook step 7 references retired 'flipper' CLI → owner: SRE, due 11-21
   F4 [P3] status page template missing for 'regional failover' → owner: support
 Next drill: 2027-Q1 (re-verify F1-F3, add fail-back under load)</pre>
-<blockquote>💡 Real world: תרגילי ה-region evacuation של Netflix ותוכנית ה-DiRT (Disaster Recovery Testing) השנתית של Google הפכו drill-ים לשגרה ולא למבצע הרואי. המטרה התרבותית היא ש-failover יהיה משעמם.</blockquote>`
+<p>התוצאה כאן היא PARTIAL, וזה דו"ח טוב. יש בו מספרים שנמדדו ליד היעדים, ולכל ממצא יש עדיפות, owner ותאריך. 41 דקות כנות שוות יותר מ-30 שאף אחד לא בדק.</p>
+<blockquote>💡 מהשטח: תרגילי ה-region evacuation של Netflix ותוכנית ה-DiRT (Disaster Recovery Testing) השנתית של Google הפכו drill-ים לשגרה ולא למבצע הרואי. המטרה היא תרבות שבה failover הוא משעמם.</blockquote>
+<p>כך, בפעם הבאה שהמבקר ישאל מתי עשיתם את זה, תענה בתאריך, במספר וברשימה של מה שתיקנתם מאז.</p>
+<p>מה לזכור: הפעל את השעון ברגע ההכרזה, תן לאדם הכי חדש להריץ את ה-runbook, מדוד RPO על הנתונים שלך, ואל תעשה failover בלי דרך חזרה שנבדקה. כדי לבחור את אסטרטגיית ה-DR שתתרגל, קרא את השיעור על <a href="#/lesson/rel-bcdr">המשכיות עסקית ו-DR</a>. כדי לשבור דברים קטנים יותר ולעתים קרובות יותר, המשך אל <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`
       }
     }
   ],
@@ -300,11 +330,17 @@ INFRA.lessons.push({
   order: 31,
   icon: "📜",
   level: 3,
-  minutes: 14,
+  minutes: 16,
   title: { en: "Certificate Operations: Never Get Paged for Expiry Again", he: "Certificate Operations – לא לקבל עוד page על תפוגה" },
   tldr: {
     en: "Certificate expiry is a 100% predictable outage that still takes down big companies, because certs are scattered, owned by nobody and renewed by hand. Inventory everything, alert at 30/14/7 days, automate issuance (ACME, cert-manager) — and get ready for public certs that live only 47 days by 2029.",
     he: "תפוגת certificate היא תקלה צפויה ב-100% שעדיין מפילה חברות גדולות, כי ה-certs מפוזרים, אין להם owner ומחדשים אותם ידנית. עושים inventory לכל דבר, alert ב-30/14/7 ימים, אוטומציה להנפקה (ACME, cert-manager) — ומתכוננים ל-certs ציבוריים שחיים רק 47 יום עד 2029."
+  },
+  intro: {
+    en: `<p>On Saturday morning every service in the cluster stops talking to every other service. Nothing was deployed. The logs repeat one line, <code>x509: certificate has expired or is not yet valid</code>, and after an hour somebody finds the cause: a certificate that was created by hand during the installation, exactly one year ago, by a person who has since left.</p>
+<p>What hurts most is that the date was known from the first day. Of all outages, this is the one you can see coming a year ahead. In this lesson we'll look at why it still happens to big companies, then find all your certificates, watch them, and renew them without people. By the end you'll be able to rotate even a root CA without downtime, and you'll have a runbook for the day a certificate slips through.</p>`,
+    he: `<p>בשבת בבוקר כל השירותים ב-cluster מפסיקים לדבר זה עם זה. שום דבר לא עלה לאוויר. הלוגים חוזרים על שורה אחת, <code>x509: certificate has expired or is not yet valid</code>, ואחרי שעה מישהו מוצא את הסיבה: certificate שנוצר ידנית בזמן ההתקנה, לפני שנה בדיוק, על ידי אדם שבינתיים עזב.</p>
+<p>הכי כואב שהתאריך היה ידוע מהיום הראשון. מכל התקלות, את זאת אפשר לראות שנה מראש. בשיעור הזה נבין למה היא עדיין קורית לחברות גדולות, ואז נמצא את כל ה-certificates שלך, ננטר אותם ונחדש אותם בלי אנשים. בסוף תדע לעשות רוטציה אפילו ל-root CA בלי downtime, ויהיה לך runbook ליום שבו certificate אחד בכל זאת חמק.</p>`
   },
   analogy: {
     en: "Certificates are like passports for your services. Everyone knows passports expire, the date is printed right on them, yet people still get turned away at the airport. Now imagine a family of 400 passports, each issued by a different office, kept in different drawers, with nobody responsible for checking dates. That's certificate sprawl. The fix isn't remembering harder; it's an automatic renewal office plus a calendar that nags.",
@@ -312,44 +348,46 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Why expiry outages keep happening", he: "למה תקלות תפוגה ממשיכות לקרות" },
+      h: { en: "Why does an outage with a known date keep happening?", he: "למה תקלה עם תאריך ידוע ממשיכה לקרות?" },
       body: {
-        en: `<p>Some famous ones:</p>
+        en: `<p>You'd be in good company. A few famous cases:</p>
 <ul>
-<li><strong>Ericsson / O2 (Dec 2018)</strong> — an expired certificate in Ericsson's SGSN-MME software knocked out data for ~32 million O2 customers in the UK (plus networks in other countries) for most of a day.</li>
-<li><strong>Microsoft Teams (Feb 2020)</strong> — an authentication certificate expired; Teams was down for hours.</li>
-<li><strong>Equifax (2017)</strong> — an expired certificate on a traffic-inspection device meant exfiltration went unnoticed for ~76 days. Expired certs break <em>security monitoring</em>, not just availability.</li>
-<li><strong>Starlink (Apr 2023)</strong> — global outage attributed to an expired ground-station certificate.</li>
+<li><strong>Ericsson / O2 (Dec 2018)</strong>: an expired certificate in Ericsson's SGSN-MME software knocked out data for ~32 million O2 customers in the UK (plus networks in other countries) for most of a day.</li>
+<li><strong>Microsoft Teams (Feb 2020)</strong>: an authentication certificate expired, and Teams was down for hours.</li>
+<li><strong>Equifax (2017)</strong>: because of an expired certificate on a traffic-inspection device, data was being stolen for ~76 days without anyone noticing. Expired certs break <em>security monitoring</em>, not just availability.</li>
+<li><strong>Starlink (Apr 2023)</strong>: a global outage was attributed to an expired ground-station certificate.</li>
 </ul>
-<p>The root causes are always the same:</p>
+<p>The root causes are always the same four:</p>
 <ol>
-<li><strong>Long lifetimes</strong> — a 1-year cert is renewed so rarely that the person who did it last time has left.</li>
-<li><strong>No inventory</strong> — certs live in load balancers, Kubernetes Secrets, JKS keystores, IoT firmware, SaaS consoles, CDN configs, VPN appliances, SAML IdP metadata.</li>
-<li><strong>Alerts go to a person, not a rotation</strong> — the CA's reminder emails go to an ex-employee's mailbox. (Let's Encrypt stopped sending expiry emails altogether in 2025 — you must monitor yourself.)</li>
-<li><strong>Renewal ≠ deployment</strong> — the new cert was issued but the process holding the old one in memory was never reloaded.</li>
+<li><strong>Long lifetimes.</strong> A 1-year cert is renewed so rarely that the person who did it last time has left.</li>
+<li><strong>No inventory.</strong> Certs live in load balancers, Kubernetes Secrets, JKS keystores, IoT firmware, SaaS consoles, CDN configs, VPN appliances and SAML IdP metadata.</li>
+<li><strong>Alerts go to a person, not a rotation.</strong> The CA's reminders reach an ex-employee's mailbox. (Let's Encrypt stopped sending expiry emails altogether in 2025, so you must monitor yourself.)</li>
+<li><strong>Renewal ≠ deployment.</strong> The new cert was issued, but the process that holds the old one in memory was never reloaded.</li>
 </ol>
-<blockquote>💡 Real world: internal certs are worse than public ones. Public certs show up in Certificate Transparency logs and every scanner sees them; the internal mTLS cert someone created with <code>openssl req</code> and a 365-day lifetime is invisible until it breaks.</blockquote>`,
-        he: `<p>כמה מפורסמות:</p>
+<blockquote>💡 Real world: internal certs are worse than public ones. Public certs appear in Certificate Transparency logs, where every scanner sees them. The internal mTLS cert that someone created with <code>openssl req</code> and a 365-day lifetime is invisible until it breaks.</blockquote>
+<p>You can't renew what you don't know about, so we start by looking.</p>`,
+        he: `<p>אתה בחברה טובה. כמה מקרים מפורסמים:</p>
 <ul>
-<li><strong>Ericsson / O2 (דצמבר 2018)</strong> — certificate שפג בתוכנת ה-SGSN-MME של Ericsson הפיל את ה-data לכ-32 מיליון לקוחות של O2 בבריטניה (ועוד רשתות במדינות אחרות) לרוב היום.</li>
-<li><strong>Microsoft Teams (פברואר 2020)</strong> — certificate של authentication פג; Teams היה למטה שעות.</li>
-<li><strong>Equifax (2017)</strong> — certificate שפג על מכשיר traffic inspection גרם לכך שהזלגת המידע לא זוהתה כ-76 יום. certs שפגו שוברים <em>ניטור אבטחה</em>, לא רק זמינות.</li>
-<li><strong>Starlink (אפריל 2023)</strong> — תקלה עולמית שיוחסה ל-certificate שפג בתחנת קרקע.</li>
+<li><strong>Ericsson / O2 (דצמבר 2018)</strong>: certificate שפג בתוכנת ה-SGSN-MME של Ericsson הפיל את ה-data לכ-32 מיליון לקוחות של O2 בבריטניה (ועוד רשתות במדינות אחרות) לרוב היום.</li>
+<li><strong>Microsoft Teams (פברואר 2020)</strong>: certificate של authentication פג, ו-Teams היה למטה שעות.</li>
+<li><strong>Equifax (2017)</strong>: בגלל certificate שפג על מכשיר traffic inspection, מידע נגנב במשך כ-76 יום בלי שאף אחד שם לב. certs שפגו שוברים <em>ניטור אבטחה</em>, לא רק זמינות.</li>
+<li><strong>Starlink (אפריל 2023)</strong>: תקלה עולמית שיוחסה ל-certificate שפג בתחנת קרקע.</li>
 </ul>
-<p>שורש הבעיה תמיד אותו דבר:</p>
+<p>הסיבות הן תמיד אותן ארבע:</p>
 <ol>
-<li><strong>תוקף ארוך</strong> — cert לשנה מחודש כל כך לעיתים רחוקות שמי שעשה את זה בפעם הקודמת כבר עזב.</li>
-<li><strong>אין inventory</strong> — certs יושבים ב-load balancers, ב-Secrets של Kubernetes, ב-JKS keystores, בקושחת IoT, בקונסולות SaaS, בהגדרות CDN, ב-VPN appliances, ב-metadata של SAML IdP.</li>
-<li><strong>ה-alerts הולכים לאדם, לא ל-rotation</strong> — מיילי התזכורת של ה-CA הולכים לתיבה של עובד לשעבר. (Let's Encrypt הפסיקו לשלוח מיילי תפוגה לגמרי ב-2025 — אתה חייב לנטר בעצמך.)</li>
-<li><strong>חידוש ≠ פריסה</strong> — ה-cert החדש הונפק, אבל התהליך שמחזיק את הישן בזיכרון אף פעם לא עשה reload.</li>
+<li><strong>תוקף ארוך.</strong> cert לשנה מתחדש כל כך לעתים רחוקות, שמי שעשה את זה בפעם הקודמת כבר עזב.</li>
+<li><strong>אין inventory.</strong> ה-certs יושבים ב-load balancers, ב-Secrets של Kubernetes, ב-JKS keystores, בקושחת IoT, בקונסולות SaaS, בהגדרות CDN, ב-VPN appliances וב-metadata של SAML IdP.</li>
+<li><strong>ה-alerts הולכים לאדם, לא לרוטציה.</strong> התזכורות של ה-CA מגיעות לתיבה של עובד לשעבר. (Let's Encrypt הפסיקו לגמרי לשלוח מיילי תפוגה ב-2025, אז אתה חייב לנטר בעצמך.)</li>
+<li><strong>חידוש ≠ פריסה.</strong> ה-cert החדש הונפק, אבל התהליך שמחזיק את הישן בזיכרון אף פעם לא עשה reload.</li>
 </ol>
-<blockquote>💡 Real world: certs פנימיים גרועים יותר מציבוריים. certs ציבוריים מופיעים ב-Certificate Transparency logs וכל סורק רואה אותם; ה-cert של mTLS פנימי שמישהו יצר עם <code>openssl req</code> ותוקף של 365 יום בלתי נראה עד שהוא נשבר.</blockquote>`
+<blockquote>💡 מהשטח: certs פנימיים גרועים יותר מציבוריים. certs ציבוריים מופיעים ב-Certificate Transparency logs, וכל סורק רואה אותם. ה-cert הפנימי של mTLS שמישהו יצר עם <code>openssl req</code> ותוקף של 365 יום בלתי נראה עד שהוא נשבר.</blockquote>
+<p>אי אפשר לחדש את מה שלא מכירים, אז מתחילים בחיפוש.</p>`
       }
     },
     {
-      h: { en: "Inventory and expiry monitoring", he: "Inventory וניטור תפוגה" },
+      h: { en: "Finding every certificate and watching its date", he: "מוצאים כל certificate ועוקבים אחרי התאריך שלו" },
       body: {
-        en: `<p>Check one endpoint by hand (note <code>-servername</code> for SNI — without it you may get the default cert):</p>
+        en: `<p>Begin with a single endpoint. The command below asks a server for its certificate and prints the dates. Don't skip <code>-servername</code>: it sends the name (SNI), and without it you may get the server's default cert instead of yours.</p>
 <pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com &lt;/dev/null 2&gt;/dev/null \\
     | openssl x509 -noout -subject -issuer -dates
 subject=CN = api.example.com
@@ -359,7 +397,8 @@ notAfter=Jan 18 08:12:02 2027 GMT
 
 # exit code 1 if the cert expires within 14 days (1209600 s) — perfect for scripts
 $ openssl x509 -in tls.crt -noout -checkend 1209600 || echo "RENEW NOW"</pre>
-<p>At scale, use the Prometheus <strong>blackbox exporter</strong> for endpoints and <strong>x509-certificate-exporter</strong> (or cert-manager's own metrics) for files and Kubernetes Secrets:</p>
+<p>The last command is made for scripts, because its exit code already answers the question "does this expire within 14 days?".</p>
+<p>You can't do that by hand for 400 certificates. At scale, use the Prometheus <strong>blackbox exporter</strong> for endpoints, and <strong>x509-certificate-exporter</strong> (or cert-manager's own metrics) for files and Kubernetes Secrets. With those in place, four alerts cover most of the risk:</p>
 <pre>groups:
 - name: certificates
   rules:
@@ -378,9 +417,10 @@ $ openssl x509 -in tls.crt -noout -checkend 1209600 || echo "RENEW NOW"</pre>
     labels: { severity: ticket }
   - alert: SecretCertExpiring          # x509-certificate-exporter
     expr: (x509_cert_not_after - time()) / 86400 &lt; 14</pre>
-<p><code>probe_ssl_earliest_cert_expiry</code> is the earliest <code>notAfter</code> in the <em>whole presented chain</em>, so it also catches an expiring intermediate. Alert thresholds should be relative to lifetime: for a 90-day cert renewed at 60 days, "less than 14 days left" already means automation has been broken for two weeks.</p>
-<blockquote>⚠️ Production tip: also alert on "the cert being served is older than expected". If cert-manager renewed at day 60 but the endpoint still serves the old cert, renewal works and <em>reload</em> is broken — a common silent failure.</blockquote>`,
-        he: `<p>בדיקה ידנית של endpoint אחד (שים לב ל-<code>-servername</code> בשביל SNI — בלעדיו אולי תקבל את ה-cert הדיפולטי):</p>
+<p><code>probe_ssl_earliest_cert_expiry</code> is the earliest <code>notAfter</code> in the <em>whole presented chain</em>, so it also catches an intermediate that is about to expire. Choose the thresholds relative to the lifetime. If a 90-day cert is renewed at day 60, then "less than 14 days left" means the automation has already been broken for two weeks.</p>
+<blockquote>⚠️ Production tip: also alert on "the cert being served is older than expected". If cert-manager renewed at day 60 but the endpoint still serves the old cert, renewal works and <em>reload</em> is broken, which is a common silent failure.</blockquote>
+<p>Now you know about an expiry in advance. The better goal is to have nothing to do about it.</p>`,
+        he: `<p>התחל מ-endpoint אחד. הפקודה הבאה מבקשת מהשרת את ה-certificate שלו ומדפיסה את התאריכים. אל תוותר על <code>-servername</code>: הוא שולח את השם (SNI), ובלעדיו אתה עלול לקבל את ה-cert הדיפולטי של השרת במקום את שלך.</p>
 <pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com &lt;/dev/null 2&gt;/dev/null \\
     | openssl x509 -noout -subject -issuer -dates
 subject=CN = api.example.com
@@ -390,7 +430,8 @@ notAfter=Jan 18 08:12:02 2027 GMT
 
 # exit code 1 if the cert expires within 14 days (1209600 s) — perfect for scripts
 $ openssl x509 -in tls.crt -noout -checkend 1209600 || echo "RENEW NOW"</pre>
-<p>בקנה מידה, משתמשים ב-<strong>blackbox exporter</strong> של Prometheus בשביל endpoints וב-<strong>x509-certificate-exporter</strong> (או במטריקות של cert-manager עצמו) בשביל קבצים ו-Secrets של Kubernetes:</p>
+<p>הפקודה האחרונה נוחה לסקריפטים, כי ה-exit code שלה כבר עונה על השאלה "האם זה פג בתוך 14 יום?".</p>
+<p>אי אפשר לעשות את זה ביד ל-400 certificates. בקנה מידה גדול משתמשים ב-<strong>blackbox exporter</strong> של Prometheus בשביל endpoints, וב-<strong>x509-certificate-exporter</strong> (או ב-metrics של cert-manager עצמו) בשביל קבצים ו-Secrets של Kubernetes. כשהם במקום, ארבעה alerts מכסים את רוב הסיכון:</p>
 <pre>groups:
 - name: certificates
   rules:
@@ -409,21 +450,22 @@ $ openssl x509 -in tls.crt -noout -checkend 1209600 || echo "RENEW NOW"</pre>
     labels: { severity: ticket }
   - alert: SecretCertExpiring          # x509-certificate-exporter
     expr: (x509_cert_not_after - time()) / 86400 &lt; 14</pre>
-<p><code>probe_ssl_earliest_cert_expiry</code> הוא ה-<code>notAfter</code> המוקדם ביותר <em>בכל ה-chain שהוצג</em>, אז הוא תופס גם intermediate שעומד לפוג. ספי ה-alert צריכים להיות יחסיים לתוקף: ל-cert של 90 יום שמתחדש ביום 60, "פחות מ-14 יום נשארו" אומר שהאוטומציה שבורה כבר שבועיים.</p>
-<blockquote>⚠️ Production tip: תוסיף alert גם על "ה-cert שמוגש ישן מהצפוי". אם cert-manager חידש ביום 60 וה-endpoint עדיין מגיש את הישן, החידוש עובד וה-<em>reload</em> שבור — כשל שקט ונפוץ.</blockquote>`
+<p><code>probe_ssl_earliest_cert_expiry</code> הוא ה-<code>notAfter</code> המוקדם ביותר <em>בכל ה-chain שהוצג</em>, ולכן הוא תופס גם intermediate שעומד לפוג. בחר את הספים ביחס לתוקף. אם cert של 90 יום מתחדש ביום 60, אז "נשארו פחות מ-14 יום" אומר שהאוטומציה שבורה כבר שבועיים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הוסף alert גם על "ה-cert שמוגש ישן מהצפוי". אם cert-manager חידש ביום 60 וה-endpoint עדיין מגיש את הישן, החידוש עובד וה-<em>reload</em> שבור. זה כשל שקט ונפוץ.</blockquote>
+<p>עכשיו אתה יודע על תפוגה מראש. מטרה טובה יותר היא שלא תצטרך לעשות שום דבר בעניין.</p>`
       }
     },
     {
-      h: { en: "ACME, cert-manager and the shrinking lifetime", he: "ACME, cert-manager והתוקף שהולך ומתקצר" },
+      h: { en: "Letting machines renew: ACME and cert-manager", he: "נותנים למכונות לחדש: ACME ו-cert-manager" },
       body: {
-        en: `<p><strong>The lifetime schedule (CA/Browser Forum ballot SC-081, adopted April 2025)</strong> for publicly trusted TLS certificates:</p>
+        en: `<p>Automation used to be nice to have. The CA/Browser Forum changed that with ballot SC-081, adopted in April 2025, which shortens the lifetime of publicly trusted TLS certificates in steps:</p>
 <table><tr><th>Issued on/after</th><th>Max validity</th><th>Domain validation reuse</th></tr>
 <tr><td>before 15 Mar 2026</td><td>398 days</td><td>398 days</td></tr>
 <tr><td>15 Mar 2026</td><td>200 days</td><td>200 days</td></tr>
 <tr><td>15 Mar 2027</td><td>100 days</td><td>100 days</td></tr>
 <tr><td>15 Mar 2029</td><td>47 days</td><td>10 days</td></tr></table>
-<p>As of late 2026 the 200-day cap is already in force. Let's Encrypt already issues 90-day certs by default, offers an opt-in 6-day "short-lived" profile, and has announced a move toward 45-day certs over the coming years. The message is clear: <strong>manual renewal is dead</strong>; anything that can't do ACME (or an equivalent API) becomes an outage generator.</p>
-<p>In Kubernetes, <strong>cert-manager</strong> is the standard. Defaults: <code>duration</code> 90 days (2160h), renewal at 2/3 of lifetime unless you set <code>renewBefore</code>:</p>
+<p>As of late 2026 the 200-day cap is already in force. Let's Encrypt issues 90-day certs by default, offers an opt-in 6-day "short-lived" profile, and has announced a gradual move to 45-day certs. Imagine doing by hand, every six weeks, what your team forgets to do once a year. <strong>Manual renewal is dead</strong>, and anything that can't speak ACME (the protocol for requesting certificates automatically) or a similar API will generate outages.</p>
+<p>In Kubernetes the standard tool is <strong>cert-manager</strong>. By default a cert gets a <code>duration</code> of 90 days (2160h) and is renewed at 2/3 of its lifetime, unless you set <code>renewBefore</code>. You describe the certificate you want:</p>
 <pre>apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata: { name: api-tls, namespace: shop }
@@ -434,20 +476,22 @@ spec:
   renewBefore: 720h    # renew 30d before expiry
   privateKey: { algorithm: ECDSA, size: 256, rotationPolicy: Always }
   issuerRef: { kind: ClusterIssuer, name: letsencrypt-prod }</pre>
+<p>cert-manager then requests it, stores it in the Secret <code>api-tls</code>, and keeps renewing it. To check that this really happens, and to force a renewal:</p>
 <pre>$ kubectl get certificate -A
 NAMESPACE  NAME      READY  SECRET    AGE
 shop       api-tls   True   api-tls   41d
 $ cmctl status certificate api-tls -n shop      # renewal time, last failure, Order/Challenge state
 $ cmctl renew api-tls -n shop                   # force renewal now</pre>
-<blockquote>💡 Real world: with ACME, the risky dependency moves from "a human remembering" to "the ACME path working": DNS-01 needs DNS API credentials, HTTP-01 needs <code>/.well-known/acme-challenge/</code> reachable through your WAF and redirects. A WAF rule change can silently break renewals 60 days before the outage.</blockquote>`,
-        he: `<p><strong>לוח הזמנים לתוקף (ballot SC-081 של ה-CA/Browser Forum, אושר באפריל 2025)</strong> ל-certificates ציבוריים של TLS:</p>
+<blockquote>💡 Real world: with ACME, the risk moves from "a human remembering" to "the ACME path working". DNS-01 needs credentials for the DNS API, and HTTP-01 needs <code>/.well-known/acme-challenge/</code> to be reachable through your WAF and redirects. A change to a WAF rule can silently break renewals 60 days before the outage.</blockquote>
+<p>That covers the certificates the world sees. The one from our Saturday morning was internal.</p>`,
+        he: `<p>פעם אוטומציה הייתה תוספת נחמדה. ה-CA/Browser Forum שינה את זה עם ballot SC-081, שאושר באפריל 2025 ומקצר בשלבים את התוקף של TLS certificates ציבוריים:</p>
 <table><tr><th>הונפק מתאריך</th><th>תוקף מקסימלי</th><th>שימוש חוזר ב-domain validation</th></tr>
 <tr><td>לפני 15 במרץ 2026</td><td>398 יום</td><td>398 יום</td></tr>
 <tr><td>15 במרץ 2026</td><td>200 יום</td><td>200 יום</td></tr>
 <tr><td>15 במרץ 2027</td><td>100 יום</td><td>100 יום</td></tr>
 <tr><td>15 במרץ 2029</td><td>47 יום</td><td>10 ימים</td></tr></table>
-<p>נכון לסוף 2026, תקרת ה-200 יום כבר בתוקף. Let's Encrypt כבר מנפיקים certs של 90 יום כברירת מחדל, מציעים profile אופציונלי "short-lived" של 6 ימים, והודיעו על מעבר הדרגתי ל-certs של 45 יום בשנים הקרובות. המסר ברור: <strong>חידוש ידני מת</strong>; כל דבר שלא יודע ACME (או API שקול) הופך למחולל תקלות.</p>
-<p>ב-Kubernetes, <strong>cert-manager</strong> הוא הסטנדרט. ברירות מחדל: <code>duration</code> של 90 יום (2160h), וחידוש ב-2/3 מהתוקף אלא אם הגדרת <code>renewBefore</code>:</p>
+<p>נכון לסוף 2026, תקרת ה-200 יום כבר בתוקף. Let's Encrypt מנפיקים certs של 90 יום כברירת מחדל, מציעים profile אופציונלי "short-lived" של 6 ימים, והודיעו על מעבר הדרגתי ל-certs של 45 יום. דמיין שאתה עושה ידנית, כל שישה שבועות, את מה שהצוות שוכח לעשות פעם בשנה. <strong>חידוש ידני מת</strong>, וכל דבר שלא יודע לדבר ACME (הפרוטוקול לבקשת certificates אוטומטית) או API דומה יהפוך למחולל תקלות.</p>
+<p>ב-Kubernetes הכלי הסטנדרטי הוא <strong>cert-manager</strong>. כברירת מחדל cert מקבל <code>duration</code> של 90 יום (2160h) ומתחדש ב-2/3 מהתוקף, אלא אם הגדרת <code>renewBefore</code>. אתה מתאר את ה-certificate שאתה רוצה:</p>
 <pre>apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata: { name: api-tls, namespace: shop }
@@ -458,30 +502,33 @@ spec:
   renewBefore: 720h    # renew 30d before expiry
   privateKey: { algorithm: ECDSA, size: 256, rotationPolicy: Always }
   issuerRef: { kind: ClusterIssuer, name: letsencrypt-prod }</pre>
+<p>ה-cert-manager מבקש אותו, שומר אותו ב-Secret בשם <code>api-tls</code> וממשיך לחדש אותו. כדי לבדוק שזה באמת קורה, וכדי לכפות חידוש:</p>
 <pre>$ kubectl get certificate -A
 NAMESPACE  NAME      READY  SECRET    AGE
 shop       api-tls   True   api-tls   41d
 $ cmctl status certificate api-tls -n shop      # renewal time, last failure, Order/Challenge state
 $ cmctl renew api-tls -n shop                   # force renewal now</pre>
-<blockquote>💡 Real world: עם ACME, התלות המסוכנת עוברת מ"בן אדם שזוכר" ל"מסלול ה-ACME עובד": DNS-01 צריך credentials ל-API של ה-DNS, HTTP-01 צריך ש-<code>/.well-known/acme-challenge/</code> יהיה נגיש דרך ה-WAF וה-redirects. שינוי חוק ב-WAF יכול לשבור חידושים בשקט 60 יום לפני התקלה.</blockquote>`
+<blockquote>💡 מהשטח: עם ACME הסיכון עובר מ"אדם שזוכר" ל"מסלול ה-ACME עובד". DNS-01 צריך credentials ל-API של ה-DNS, ו-HTTP-01 צריך ש-<code>/.well-known/acme-challenge/</code> יהיה נגיש דרך ה-WAF וה-redirects. שינוי בחוק WAF יכול לשבור חידושים בשקט 60 יום לפני התקלה.</blockquote>
+<p>זה מכסה את ה-certificates שהעולם רואה. זה מהשבת בבוקר שלנו היה פנימי.</p>`
       }
     },
     {
-      h: { en: "Internal CA and mTLS rotation", he: "CA פנימי ורוטציה של mTLS" },
+      h: { en: "The internal CA: rotating the thing everyone trusts", he: "ה-CA הפנימי: להחליף את מה שכולם סומכים עליו" },
       body: {
-        en: `<p>Internal PKI has three layers, each with its own rotation story:</p>
+        en: `<p>An internal PKI has three layers, and each one is replaced at a different pace:</p>
 <table><tr><th>Layer</th><th>Typical lifetime</th><th>Rotation</th></tr>
 <tr><td>Root CA (trust anchor)</td><td>5-20 years, key offline/HSM</td><td>Rare, planned, needs <em>trust bundle overlap</em></td></tr>
 <tr><td>Intermediate / issuing CA</td><td>1-3 years (mesh issuer often 1 year)</td><td>Yearly, the one teams forget</td></tr>
 <tr><td>Workload (leaf) certs</td><td>Hours to days (Istio and Linkerd default ~24h)</td><td>Fully automatic</td></tr></table>
-<p>Short leaf lifetimes are great — but they make you <em>totally dependent</em> on the issuer: if the mesh's issuing CA expires, every workload cert renewal fails and within ~24h every service-to-service call breaks at once.</p>
-<p>Rotating a CA without an outage is a <strong>trust-bundle overlap</strong>:</p>
+<p>Short-lived leaf certs are great, because a stolen one is soon worthless. But they make you <em>totally dependent</em> on the issuer. If the mesh's issuing CA expires, every renewal of a workload cert fails, and within ~24h every service-to-service call breaks at once. This is what happened to our cluster: the certificate that expired was the issuer's.</p>
+<p>Replacing a CA sounds dangerous, because every client has to trust the new one before any server uses it. The solution is a <strong>trust-bundle overlap</strong>, a period in which clients trust both:</p>
 <ol>
-<li>Create the new CA. Distribute a bundle containing <strong>old + new</strong> roots to every client (trust-manager <code>Bundle</code>, mesh root config, OS trust store).</li>
-<li>Wait until every workload has picked up the bundle (verify! check pods restarted / files reloaded).</li>
-<li>Switch the issuer to sign with the new CA. Leaves gradually rotate.</li>
+<li>Create the new CA. Distribute a bundle with the <strong>old + new</strong> roots to every client (trust-manager <code>Bundle</code>, mesh root config, OS trust store).</li>
+<li>Wait until every workload has picked up the bundle. Verify it: check that pods restarted or files were reloaded.</li>
+<li>Switch the issuer to sign with the new CA. The leaves rotate gradually.</li>
 <li>After the longest leaf lifetime has passed, remove the old root from the bundle.</li>
 </ol>
+<p>To see where a pod stands in this process, ask the mesh which cert it presents and until when it's valid:</p>
 <pre># who signed the cert this pod presents, and when does it expire?
 $ istioctl proxy-config secret deploy/payments -n shop
 RESOURCE NAME   TYPE         STATUS   VALID CERT   SERIAL NUMBER   NOT AFTER              NOT BEFORE
@@ -489,20 +536,23 @@ default         Cert Chain   ACTIVE   true         7c1e...         2026-11-15T09
 ROOTCA          CA           ACTIVE   true         a913...         2035-03-02T11:20:45Z   2025-03-04T11:20:45Z
 
 $ linkerd check --proxy      # warns when the identity issuer / trust anchor nears expiry</pre>
-<blockquote>⚠️ Production tip: the Linkerd and Istio "bring your own CA" setups are where the issuer cert is a plain Secret someone created during installation with a 1-year lifetime. Put it under cert-manager (and monitor it) on day one.</blockquote>`,
-        he: `<p>ל-PKI פנימי יש שלוש שכבות, ולכל אחת סיפור רוטציה משלה:</p>
+<p>In this output the pod's own cert lives for one day, while the root has almost ten years. The number to look for in your cluster is the one in the middle, the issuer.</p>
+<blockquote>⚠️ Production tip: in Linkerd and Istio setups with "bring your own CA", the issuer cert is a plain Secret that someone created during installation with a 1-year lifetime. Put it under cert-manager (and monitor it) on day one.</blockquote>
+<p>Sometimes nothing has expired, and clients still refuse the certificate.</p>`,
+        he: `<p>ל-PKI פנימי יש שלוש שכבות, וכל אחת מתחלפת בקצב אחר:</p>
 <table><tr><th>שכבה</th><th>תוקף טיפוסי</th><th>רוטציה</th></tr>
 <tr><td>Root CA (trust anchor)</td><td>5-20 שנה, המפתח offline או ב-HSM</td><td>נדירה, מתוכננת, צריכה <em>חפיפה ב-trust bundle</em></td></tr>
 <tr><td>Intermediate / issuing CA</td><td>1-3 שנים (ה-issuer של mesh לרוב שנה)</td><td>שנתית, זו שצוותים שוכחים</td></tr>
 <tr><td>Workload (leaf) certs</td><td>שעות עד ימים (ב-Istio וב-Linkerd ברירת המחדל בערך 24 שעות)</td><td>אוטומטית לגמרי</td></tr></table>
-<p>תוקף קצר ל-leaf זה מצוין — אבל זה הופך אותך <em>תלוי לגמרי</em> ב-issuer: אם ה-issuing CA של ה-mesh פג, כל חידוש של workload cert נכשל, ותוך כ-24 שעות כל הקריאות בין השירותים נשברות בבת אחת.</p>
-<p>רוטציה של CA בלי תקלה היא <strong>חפיפה ב-trust bundle</strong>:</p>
+<p>leaf certs קצרי תוקף הם דבר מצוין, כי אחד שנגנב מאבד מהר את ערכו. אבל הם הופכים אותך <em>תלוי לגמרי</em> ב-issuer. אם ה-issuing CA של ה-mesh פג, כל חידוש של workload cert נכשל, ותוך כ-24 שעות כל הקריאות בין השירותים נשברות בבת אחת. זה מה שקרה ל-cluster שלנו: ה-certificate שפג היה של ה-issuer.</p>
+<p>החלפת CA נשמעת מסוכנת, כי כל לקוח חייב לסמוך על החדש לפני שאיזשהו שרת משתמש בו. הפתרון הוא <strong>חפיפה ב-trust bundle</strong>, תקופה שבה הלקוחות סומכים על שניהם:</p>
 <ol>
-<li>יוצרים את ה-CA החדש. מפיצים bundle שמכיל root <strong>ישן + חדש</strong> לכל הלקוחות (Bundle של trust-manager, הגדרת root של ה-mesh, ה-trust store של מערכת ההפעלה).</li>
-<li>מחכים שכל ה-workloads קלטו את ה-bundle (לוודא! לבדוק שה-Pod-ים עלו מחדש או שהקבצים נטענו).</li>
+<li>יוצרים את ה-CA החדש ומפיצים bundle עם ה-roots <strong>ישן + חדש</strong> לכל הלקוחות (<code>Bundle</code> של trust-manager, הגדרת ה-root של ה-mesh, ה-trust store של מערכת ההפעלה).</li>
+<li>מחכים שכל ה-workloads יקלטו את ה-bundle. מוודאים את זה: בודקים שה-Pods עלו מחדש או שהקבצים נטענו.</li>
 <li>מעבירים את ה-issuer לחתום עם ה-CA החדש. ה-leafs מתחלפים בהדרגה.</li>
-<li>אחרי שעבר התוקף של ה-leaf הכי ארוך, מוציאים את ה-root הישן מה-bundle.</li>
+<li>אחרי שעבר התוקף של ה-leaf הארוך ביותר, מוציאים את ה-root הישן מה-bundle.</li>
 </ol>
+<p>כדי לראות איפה Pod נמצא בתהליך הזה, שאל את ה-mesh איזה cert הוא מציג ועד מתי הוא תקף:</p>
 <pre># who signed the cert this pod presents, and when does it expire?
 $ istioctl proxy-config secret deploy/payments -n shop
 RESOURCE NAME   TYPE         STATUS   VALID CERT   SERIAL NUMBER   NOT AFTER              NOT BEFORE
@@ -510,13 +560,15 @@ default         Cert Chain   ACTIVE   true         7c1e...         2026-11-15T09
 ROOTCA          CA           ACTIVE   true         a913...         2035-03-02T11:20:45Z   2025-03-04T11:20:45Z
 
 $ linkerd check --proxy      # warns when the identity issuer / trust anchor nears expiry</pre>
-<blockquote>⚠️ Production tip: ההתקנות של Linkerd ו-Istio עם "bring your own CA" הן המקום שבו ה-issuer cert הוא Secret רגיל שמישהו יצר בהתקנה עם תוקף של שנה. תכניס אותו ל-cert-manager (ותנטר אותו) מהיום הראשון.</blockquote>`
+<p>בפלט הזה ה-cert של ה-Pod עצמו חי יום אחד, ול-root יש כמעט עשר שנים. המספר שכדאי לחפש ב-cluster שלך הוא זה שבאמצע, של ה-issuer.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בהתקנות של Linkerd ו-Istio עם "bring your own CA", ה-issuer cert הוא Secret רגיל שמישהו יצר בזמן ההתקנה עם תוקף של שנה. הכנס אותו ל-cert-manager (ונטר אותו) מהיום הראשון.</blockquote>
+<p>לפעמים שום דבר לא פג, והלקוחות עדיין מסרבים ל-certificate.</p>`
       }
     },
     {
-      h: { en: "Chains, intermediates and root expiry events", he: "Chains, intermediates ואירועי תפוגה של root" },
+      h: { en: "\"It works in my browser\": chains and old roots", he: "\"אצלי בדפדפן זה עובד\": chains ו-roots ישנים" },
       body: {
-        en: `<p><strong>Missing intermediate</strong> is the classic "works in my browser, fails in curl/Java/Python" bug. Browsers can fetch the missing intermediate via the AIA extension or have it cached; most TLS libraries don't. The server must send <code>leaf + intermediate(s)</code> (never the root):</p>
+        en: `<p>A <strong>missing intermediate</strong> gives the classic bug that works in the browser and fails in curl, Java or Python. A client trusts root CAs, and your leaf cert was signed by an intermediate, so somebody has to supply the link between them. Browsers can fetch it through the AIA extension or have it cached, and most TLS libraries can't. That's why the server must send <code>leaf + intermediate(s)</code> (never the root). Count the certificates in this output:</p>
 <pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com -showcerts &lt;/dev/null | grep -E '^ [0-9] s:|i:'
  0 s:CN = api.example.com
    i:C = US, O = Let's Encrypt, CN = R11
@@ -528,13 +580,15 @@ curl: (60) SSL certificate problem: unable to get local issuer certificate
 # fix for nginx: ssl_certificate must point to the FULL chain file
 ssl_certificate     /etc/ssl/api/fullchain.pem;   # leaf first, then intermediate
 ssl_certificate_key /etc/ssl/api/privkey.pem;</pre>
-<p><strong>Root expiry events</strong> break <em>clients</em>, not servers, and especially old ones:</p>
+<p>There is only a depth 0 line, so the chain stops at the leaf, and curl says it can't find the issuer. The fix is one line in nginx, a file that contains the full chain.</p>
+<p><strong>Root expiry events</strong> are a different story. They break <em>clients</em>, not servers, and especially old clients:</p>
 <ul>
-<li><strong>AddTrust External CA Root (30 May 2020)</strong> — Sectigo's old cross-sign root expired; servers still sending the expired cross-signed intermediate broke old OpenSSL/GnuTLS clients (Roku devices, payment integrations, curl on old distros) even though a valid path existed.</li>
-<li><strong>Let's Encrypt DST Root CA X3 (30 Sep 2021)</strong> — the IdenTrust cross-sign expired. Clients with old trust stores or OpenSSL 1.0.2's path-building bug failed; Let's Encrypt kept old Android working with a cross-sign trick, but many IoT devices and old Java/Python containers broke.</li>
+<li><strong>AddTrust External CA Root (30 May 2020)</strong>: Sectigo's old cross-sign root expired. Servers that still sent the expired cross-signed intermediate broke old OpenSSL/GnuTLS clients (Roku devices, payment integrations, curl on old distros), even though a valid path existed.</li>
+<li><strong>Let's Encrypt DST Root CA X3 (30 Sep 2021)</strong>: the IdenTrust cross-sign expired. Clients with old trust stores, or with the path-building bug of OpenSSL 1.0.2, failed. Let's Encrypt kept old Android working with a cross-sign trick, but many IoT devices and old Java/Python containers broke.</li>
 </ul>
-<blockquote>💡 Real world: your container base image <em>is</em> a trust store (<code>ca-certificates</code> package). A distroless image built in 2019 and never rebuilt will fail against servers that moved to new roots. Rebuild images regularly, and treat root programs' distrust announcements (e.g., Chrome distrusting a CA) as change notices for your clients.</blockquote>`,
-        he: `<p><strong>Intermediate חסר</strong> הוא הבאג הקלאסי של "עובד אצלי בדפדפן, נכשל ב-curl, Java או Python". דפדפנים יודעים להביא את ה-intermediate החסר דרך ה-extension של AIA או שהוא כבר שמור אצלם; רוב ספריות ה-TLS לא. השרת חייב לשלוח <code>leaf + intermediate(s)</code> (אף פעם לא את ה-root):</p>
+<blockquote>💡 Real world: your container base image <em>is</em> a trust store (the <code>ca-certificates</code> package). A distroless image built in 2019 and never rebuilt will fail against servers that moved to new roots. Rebuild images regularly, and treat distrust announcements of root programs (e.g., Chrome distrusting a CA) as change notices for your clients.</blockquote>
+<p>You're now prepared for almost everything. What's left is the morning when it happens anyway.</p>`,
+        he: `<p><strong>Intermediate חסר</strong> יוצר את הבאג הקלאסי שעובד בדפדפן ונכשל ב-curl, ב-Java או ב-Python. הלקוח סומך על root CAs, וה-leaf cert שלך נחתם על ידי intermediate, ולכן מישהו צריך לספק את החוליה שביניהם. דפדפנים יודעים להביא אותה דרך ה-extension של AIA, או שהיא כבר שמורה אצלם, ורוב ספריות ה-TLS לא. לכן השרת חייב לשלוח <code>leaf + intermediate(s)</code> (אף פעם לא את ה-root). ספור את ה-certificates בפלט הזה:</p>
 <pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com -showcerts &lt;/dev/null | grep -E '^ [0-9] s:|i:'
  0 s:CN = api.example.com
    i:C = US, O = Let's Encrypt, CN = R11
@@ -546,18 +600,21 @@ curl: (60) SSL certificate problem: unable to get local issuer certificate
 # fix for nginx: ssl_certificate must point to the FULL chain file
 ssl_certificate     /etc/ssl/api/fullchain.pem;   # leaf first, then intermediate
 ssl_certificate_key /etc/ssl/api/privkey.pem;</pre>
-<p><strong>אירועי תפוגה של root</strong> שוברים <em>לקוחות</em>, לא שרתים, ובמיוחד ישנים:</p>
+<p>יש רק שורה של depth 0, כלומר ה-chain נעצר ב-leaf, ו-curl אומר שהוא לא מוצא את מי שהנפיק. התיקון הוא שורה אחת ב-nginx, קובץ שמכיל את ה-chain המלא.</p>
+<p><strong>אירועי תפוגה של root</strong> הם סיפור אחר. הם שוברים <em>לקוחות</em>, לא שרתים, ובמיוחד לקוחות ישנים:</p>
 <ul>
-<li><strong>AddTrust External CA Root (30 במאי 2020)</strong> — ה-root הישן של Sectigo ל-cross-sign פג; שרתים שעדיין שלחו את ה-intermediate החתום-בהצלבה שפג שברו לקוחות OpenSSL ו-GnuTLS ישנים (מכשירי Roku, אינטגרציות תשלומים, curl בהפצות ישנות) למרות שהיה מסלול תקין.</li>
-<li><strong>DST Root CA X3 של Let's Encrypt (30 בספטמבר 2021)</strong> — ה-cross-sign של IdenTrust פג. לקוחות עם trust store ישן או עם באג בניית המסלול של OpenSSL 1.0.2 נכשלו; Let's Encrypt השאירו Android ישן עובד בעזרת טריק של cross-sign, אבל הרבה מכשירי IoT וקונטיינרים ישנים של Java ו-Python נשברו.</li>
+<li><strong>AddTrust External CA Root (30 במאי 2020)</strong>: ה-root הישן של Sectigo ל-cross-sign פג. שרתים שעדיין שלחו את ה-intermediate שנחתם ב-cross-sign ופג שברו לקוחות OpenSSL/GnuTLS ישנים (מכשירי Roku, אינטגרציות תשלומים, curl בהפצות ישנות), למרות שהיה מסלול תקין.</li>
+<li><strong>DST Root CA X3 של Let's Encrypt (30 בספטמבר 2021)</strong>: ה-cross-sign של IdenTrust פג. לקוחות עם trust store ישן, או עם הבאג בבניית המסלול של OpenSSL 1.0.2, נכשלו. Let's Encrypt השאירו Android ישן עובד בעזרת טריק של cross-sign, אבל הרבה מכשירי IoT וקונטיינרים ישנים של Java/Python נשברו.</li>
 </ul>
-<blockquote>💡 Real world: ה-base image של הקונטיינר שלך <em>הוא</em> trust store (החבילה <code>ca-certificates</code>). image של distroless שנבנה ב-2019 ולא נבנה מחדש ייכשל מול שרתים שעברו ל-roots חדשים. תבנה images מחדש באופן קבוע, ותתייחס להודעות distrust של root programs (למשל Chrome שמפסיק לסמוך על CA) כהודעות שינוי ללקוחות שלך.</blockquote>`
+<blockquote>💡 מהשטח: ה-base image של הקונטיינר שלך <em>הוא</em> trust store (החבילה <code>ca-certificates</code>). image של distroless שנבנה ב-2019 ולא נבנה מחדש ייכשל מול שרתים שעברו ל-roots חדשים. בנה images מחדש באופן קבוע, והתייחס להודעות distrust של root programs (למשל Chrome שמפסיק לסמוך על CA) כהודעות שינוי ללקוחות שלך.</blockquote>
+<p>אתה מוכן עכשיו כמעט לכול. מה שנשאר הוא הבוקר שבו זה קורה בכל זאת.</p>`
       }
     },
     {
-      h: { en: "The expired-cert runbook", he: "ה-runbook ל-cert שפג" },
+      h: { en: "The runbook for the morning it happens", he: "ה-runbook לבוקר שבו זה קורה" },
       body: {
-        en: `<pre>1. CONFIRM   openssl s_client ... | openssl x509 -noout -dates -issuer
+        en: `<p>Keep this one next to your alerts. Step 1 is there because the first guess is often wrong: the certificate that expired may be the intermediate or the client's, and sometimes the cert is fine and the clock is not.</p>
+<pre>1. CONFIRM   openssl s_client ... | openssl x509 -noout -dates -issuer
              Errors look like: "x509: certificate has expired or is not yet valid",
              "CERT_HAS_EXPIRED", "PKIX path validation failed", "SSL routines::certificate expired"
              Check WHICH cert: leaf? intermediate? client cert (mTLS)? And check the clock (NTP)!
@@ -570,8 +627,12 @@ ssl_certificate_key /etc/ssl/api/privkey.pem;</pre>
 6. SWEEP     Query inventory for anything else expiring in the next 30 days — expiries cluster
              (everything created by the same person on the same day expires on the same day)
 7. FOLLOW-UP Automate this cert, add it to monitoring, postmortem</pre>
-<blockquote>⚠️ Production tip: never "fix" an expired internal cert by disabling verification (<code>InsecureSkipVerify</code>, <code>verify=False</code>, <code>-k</code>). It always outlives the incident and turns mTLS into encryption-without-authentication.</blockquote>`,
-        he: `<pre>1. CONFIRM   openssl s_client ... | openssl x509 -noout -dates -issuer
+<p>Two steps are easy to forget under pressure. DEPLOY, because a renewed cert does nothing until the process loads it. And SWEEP, because certificates that were created on the same day also expire on the same day, so another one may be due this week.</p>
+<blockquote>⚠️ Production tip: never "fix" an expired internal cert by disabling verification (<code>InsecureSkipVerify</code>, <code>verify=False</code>, <code>-k</code>). The workaround always outlives the incident, and it turns mTLS into encryption without authentication.</blockquote>
+<p>Our Saturday could have been an ordinary one. An inventory would have listed the issuer cert, an alert would have opened a ticket weeks earlier, and with cert-manager even the ticket would have been unnecessary.</p>
+<p>What to remember: list everything, alert relative to the lifetime, let ACME do the renewing, and check from the client's side that the new cert is really being served. For how ingress, DNS and certificates fit together in a cluster, continue with <a href="#/lesson/k8s-ingress-certs-dns">Ingress, certificates and DNS</a>. For the cryptography behind the chain, see <a href="#/lesson/pr-applied-crypto-pki">applied crypto and PKI</a>.</p>`,
+        he: `<p>שמור את זה ליד ה-alerts שלך. צעד 1 נמצא שם כי הניחוש הראשון שגוי לא פעם: ייתכן שמה שפג הוא ה-intermediate או ה-cert של הלקוח, ולפעמים ה-cert בסדר והשעון לא.</p>
+<pre>1. CONFIRM   openssl s_client ... | openssl x509 -noout -dates -issuer
              Errors look like: "x509: certificate has expired or is not yet valid",
              "CERT_HAS_EXPIRED", "PKIX path validation failed", "SSL routines::certificate expired"
              Check WHICH cert: leaf? intermediate? client cert (mTLS)? And check the clock (NTP)!
@@ -584,7 +645,10 @@ ssl_certificate_key /etc/ssl/api/privkey.pem;</pre>
 6. SWEEP     Query inventory for anything else expiring in the next 30 days — expiries cluster
              (everything created by the same person on the same day expires on the same day)
 7. FOLLOW-UP Automate this cert, add it to monitoring, postmortem</pre>
-<blockquote>⚠️ Production tip: אף פעם לא "לתקן" cert פנימי שפג על ידי ביטול האימות (<code>InsecureSkipVerify</code>, <code>verify=False</code>, <code>-k</code>). זה תמיד שורד את האינסידנט והופך mTLS להצפנה בלי אימות זהות.</blockquote>`
+<p>שני צעדים קל לשכוח תחת לחץ. DEPLOY, כי cert שחודש לא עושה כלום עד שהתהליך טוען אותו. ו-SWEEP, כי certificates שנוצרו באותו יום גם פגים באותו יום, אז אולי עוד אחד עומד לפוג השבוע.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל "תתקן" cert פנימי שפג על ידי ביטול האימות (<code>InsecureSkipVerify</code>, <code>verify=False</code>, <code>-k</code>). המעקף הזה תמיד שורד את האינסידנט, והוא הופך mTLS להצפנה בלי אימות זהות.</blockquote>
+<p>השבת שלנו הייתה יכולה להיות שבת רגילה. ב-inventory היה מופיע ה-cert של ה-issuer, alert היה פותח ticket שבועות קודם, ועם cert-manager גם ה-ticket היה מיותר.</p>
+<p>מה לזכור: רשום הכול, הגדר alerts ביחס לתוקף, תן ל-ACME לחדש, ובדוק מהצד של הלקוח שה-cert החדש באמת מוגש. כדי לראות איך ingress, DNS ו-certificates מתחברים בתוך cluster, המשך אל השיעור על <a href="#/lesson/k8s-ingress-certs-dns">Ingress, certificates ו-DNS</a>. על הקריפטוגרפיה שמאחורי ה-chain קרא בשיעור על <a href="#/lesson/pr-applied-crypto-pki">קריפטו יישומי ו-PKI</a>.</p>`
       }
     }
   ],
@@ -654,11 +718,17 @@ INFRA.lessons.push({
   order: 32,
   icon: "📣",
   level: 2,
-  minutes: 12,
+  minutes: 14,
   title: { en: "Incident Communication", he: "תקשורת בזמן אינסידנט" },
   tldr: {
     en: "During an incident, silence is interpreted as incompetence: publish early, say what users experience (not your guesses about causes), commit to the next update time and keep it — and give communication its own owner so the people fixing things can keep fixing.",
     he: "בזמן אינסידנט, שתיקה נתפסת כחוסר שליטה: מפרסמים מוקדם, אומרים מה המשתמשים חווים (לא ניחושים על הסיבה), מתחייבים לשעת העדכון הבא ועומדים בה — ונותנים לתקשורת owner משלה כדי שמי שמתקן ימשיך לתקן."
+  },
+  intro: {
+    en: `<p>Card payments in Europe have been failing for forty minutes. Five engineers are on a call and are close to finding the reason. Meanwhile support has dozens of open tickets and no answer to give, a customer has posted a screenshot on social media, and the CEO joins the call to ask when it will be fixed. The technical work is going well, and from the outside it looks as if nobody noticed the outage.</p>
+<p>People can live with bad news. What they can't stand is not knowing. In this lesson we'll replay that incident with the messages it should have had: who writes, to whom, how often, and in which words. By the end you'll have templates for a status page, an internal update and an executive summary, and you'll know which sentences to keep out of all three.</p>`,
+    he: `<p>תשלומים בכרטיס אשראי באירופה נכשלים כבר ארבעים דקות. חמישה מהנדסים בשיחה, והם קרובים למצוא את הסיבה. בינתיים ל-support יש עשרות פניות פתוחות ואין להם מה לענות, לקוח פרסם צילום מסך ברשת חברתית, וה-CEO מצטרף לשיחה כדי לשאול מתי זה יתוקן. העבודה הטכנית מתקדמת יפה, ומבחוץ זה נראה כאילו אף אחד לא שם לב להשבתה.</p>
+<p>אנשים יכולים לחיות עם חדשות רעות. מה שהם לא סובלים זה לא לדעת. בשיעור הזה נריץ מחדש את אותו אינסידנט, עם ההודעות שהיו צריכות לצאת בו: מי כותב, למי, כל כמה זמן ובאילו מילים. בסוף יהיו לך תבניות ל-status page, לעדכון פנימי ולסיכום להנהלה, ותדע אילו משפטים להשאיר מחוץ לשלושתם.</p>`
   },
   analogy: {
     en: "A flight delay. The airline that announces 'technical issue, we'll update you at 14:30' and actually updates at 14:30 keeps passengers calm even if the delay grows to three hours. The airline that says nothing for 90 minutes has a riot at the gate, even if the delay ends up shorter. Passengers can tolerate bad news; they can't tolerate not knowing.",
@@ -666,29 +736,35 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Who communicates, to whom, by severity", he: "מי מתקשר, למי, לפי חומרה" },
+      h: { en: "Who writes, and to whom?", he: "מי כותב, ולמי?" },
       body: {
-        en: `<p>The Incident Commander owns the response; a separate <strong>Communications Lead</strong> owns updates. One person cannot debug and write customer-safe prose at the same time.</p>
+        en: `<p>Not the person who is fixing it. The Incident Commander owns the response, and a separate <strong>Communications Lead</strong> owns the updates, because nobody can debug and write customer-safe text at the same time.</p>
+<p>How much to say depends on the severity. Agree on a table like this one before you need it:</p>
 <table><tr><th>Severity</th><th>Internal</th><th>Customers</th><th>Execs</th><th>Cadence</th></tr>
 <tr><td>SEV1 (major outage, data risk)</td><td>#inc channel + eng-wide announce, support leads</td><td>Status page within 10-15 min, proactive email to affected enterprise accounts</td><td>Page the exec on-call; CEO informed within 30 min</td><td>Every 30 min (even "no change")</td></tr>
 <tr><td>SEV2 (partial degradation)</td><td>#inc channel, owning teams, support</td><td>Status page if customer-visible</td><td>Summary to VP Eng</td><td>Every 60 min</td></tr>
 <tr><td>SEV3 (minor, workaround exists)</td><td>Team channel</td><td>Usually none, support macro if asked</td><td>None</td><td>At resolution</td></tr></table>
-<p>Pre-wire this in your incident tooling (incident.io, FireHydrant, PagerDuty, Rootly): declaring a SEV1 should automatically create the channel, page the Comms Lead and open a status-page draft.</p>
-<blockquote>💡 Real world: "when in doubt, post" — a status-page notice for something that turns out minor costs almost nothing. A wave of customers discovering an outage on social media before you acknowledge it costs trust you rebuild over months.</blockquote>`,
-        he: `<p>ה-Incident Commander אחראי על הטיפול; <strong>Communications Lead</strong> נפרד אחראי על העדכונים. אדם אחד לא יכול לדבג ובמקביל לכתוב טקסט שבטוח לשלוח ללקוחות.</p>
+<p>Notice the cadence for SEV1: every 30 minutes, even when the message is "no change". An update without news still says that somebody is on it.</p>
+<p>At three in the morning nobody will remember this table, so wire it into your incident tooling (incident.io, FireHydrant, PagerDuty, Rootly). Declaring a SEV1 should automatically create the channel, page the Comms Lead and open a status-page draft.</p>
+<blockquote>💡 Real world: when in doubt, post. A status-page notice about something that turns out to be minor costs almost nothing. A wave of customers who discover an outage on social media before you acknowledge it costs trust that takes months to rebuild.</blockquote>
+<p>The Comms Lead opens the draft. What goes in it?</p>`,
+        he: `<p>לא מי שמתקן. ה-Incident Commander אחראי על הטיפול, ו-<strong>Communications Lead</strong> נפרד אחראי על העדכונים, כי אף אחד לא יכול לדבג ובאותו זמן לכתוב טקסט שבטוח לשלוח ללקוחות.</p>
+<p>כמה לספר תלוי בחומרה. הסכימו על טבלה כזאת לפני שצריך אותה:</p>
 <table><tr><th>חומרה</th><th>פנימי</th><th>לקוחות</th><th>הנהלה</th><th>תדירות</th></tr>
 <tr><td>SEV1 (השבתה, סיכון ל-data)</td><td>ערוץ #inc והודעה לכל ההנדסה, ראשי ה-support</td><td>Status page תוך 10-15 דקות, מייל יזום ללקוחות enterprise שנפגעו</td><td>page ל-exec on-call; ה-CEO מעודכן תוך 30 דקות</td><td>כל 30 דקות (גם "אין שינוי")</td></tr>
 <tr><td>SEV2 (פגיעה חלקית)</td><td>ערוץ #inc, הצוותים הרלוונטיים, support</td><td>Status page אם הלקוחות מרגישים</td><td>סיכום ל-VP Eng</td><td>כל 60 דקות</td></tr>
 <tr><td>SEV3 (קטן, יש workaround)</td><td>ערוץ הצוות</td><td>בדרך כלל כלום, macro ל-support אם שואלים</td><td>אין</td><td>בסגירה</td></tr></table>
-<p>תחווט את זה מראש בכלי האינסידנטים (incident.io, FireHydrant, PagerDuty, Rootly): הכרזה על SEV1 צריכה ליצור אוטומטית את הערוץ, לעשות page ל-Comms Lead ולפתוח טיוטה ב-status page.</p>
-<blockquote>💡 Real world: "בספק — מפרסמים". הודעה ב-status page על משהו שהתברר כקטן עולה כמעט כלום. גל של לקוחות שמגלים השבתה ברשתות החברתיות לפני שהודית בה עולה אמון שבונים מחדש חודשים.</blockquote>`
+<p>שים לב לתדירות ב-SEV1: כל 30 דקות, גם כשההודעה היא "אין שינוי". עדכון בלי חדשות עדיין אומר שמישהו מטפל בזה.</p>
+<p>בשלוש לפנות בוקר אף אחד לא יזכור את הטבלה, אז חווט אותה לתוך כלי האינסידנטים (incident.io, FireHydrant, PagerDuty, Rootly). הכרזה על SEV1 צריכה ליצור אוטומטית את הערוץ, לשלוח page ל-Comms Lead ולפתוח טיוטה ב-status page.</p>
+<blockquote>💡 מהשטח: בספק, מפרסמים. הודעה ב-status page על משהו שהתברר כקטן עולה כמעט כלום. גל של לקוחות שמגלים השבתה ברשתות החברתיות לפני שהודית בה עולה אמון, ואותו בונים מחדש חודשים.</blockquote>
+<p>ה-Comms Lead פותח את הטיוטה. מה כותבים בה?</p>`
       }
     },
     {
-      h: { en: "Status pages: what to say and how often", he: "Status pages: מה לכתוב וכל כמה זמן" },
+      h: { en: "The status page: four answers and a time", he: "ה-status page: ארבע תשובות ושעה" },
       body: {
-        en: `<p>The standard lifecycle (Atlassian Statuspage, instatus, Better Stack all use it): <strong>Investigating → Identified → Monitoring → Resolved</strong>, with component states <em>Operational / Degraded performance / Partial outage / Major outage</em>.</p>
-<p>A good update answers four things: <strong>what's affected, who's affected, what we're doing, when the next update is</strong>.</p>
+        en: `<p>Most status pages (Atlassian Statuspage, instatus, Better Stack) use the same lifecycle: <strong>Investigating → Identified → Monitoring → Resolved</strong>. Next to it, each component has a state: <em>Operational / Degraded performance / Partial outage / Major outage</em>.</p>
+<p>A good update answers four questions: <strong>what's affected, who's affected, what we're doing, and when the next update is</strong>. Here is our incident from start to finish. Read it as a customer, and look for the four answers in each message:</p>
 <pre>[Investigating] 14:07 UTC
 We're seeing elevated errors when checking out with credit cards in Europe.
 Some payments may fail; no charges are made for failed attempts.
@@ -708,17 +784,18 @@ you can safely retry it.
 [Resolved] 15:45 UTC
 This incident is resolved. Card checkouts in Europe were degraded from
 13:52 to 14:58 UTC. We'll publish a summary of what happened within 5 business days.</pre>
-<p>Rules that make this work:</p>
+<p>You never learn from it what broke inside, and as a customer you don't miss it. You do learn whether you were charged, whether PayPal works, and when to come back. These are the rules behind the text:</p>
 <ul>
-<li>Describe <strong>symptoms in user terms</strong> ("payments may fail"), not internals ("pgbouncer pool exhausted on shard 3").</li>
-<li><strong>Always state the next update time</strong> and beat it. Missing your own deadline is worse than a long gap you announced.</li>
-<li>Say what's <strong>not</strong> affected; it shrinks support load.</li>
-<li>Tell people what to <strong>do</strong>: retry, wait, use a workaround.</li>
-<li>Use UTC (or show the user's local time); "3pm" means nothing to a global customer base.</li>
+<li>Describe <strong>symptoms in the user's terms</strong> ("payments may fail"), not internals ("pgbouncer pool exhausted on shard 3").</li>
+<li><strong>Always state the time of the next update</strong>, and beat it. Missing your own deadline is worse than a long gap that you announced.</li>
+<li>Say what is <strong>not</strong> affected. It takes load off support.</li>
+<li>Tell people what to <strong>do</strong>: retry, wait, or use a workaround.</li>
+<li>Use UTC (or show the user's local time). "3pm" means nothing to customers around the world.</li>
 </ul>
-<blockquote>⚠️ Production tip: host the status page on infrastructure that doesn't share your failure domain. AWS's own status dashboard couldn't show the 2017 S3 outage properly because it depended on S3 — the canonical lesson.</blockquote>`,
-        he: `<p>מחזור החיים הסטנדרטי (Atlassian Statuspage, instatus ו-Better Stack כולם משתמשים בו): <strong>Investigating → Identified → Monitoring → Resolved</strong>, עם מצבי רכיב <em>Operational / Degraded performance / Partial outage / Major outage</em>.</p>
-<p>עדכון טוב עונה על ארבעה דברים: <strong>מה נפגע, מי נפגע, מה אנחנו עושים, מתי העדכון הבא</strong>.</p>
+<blockquote>⚠️ Production tip: host the status page on infrastructure that doesn't share your failure domain. The classic lesson is from 2017, when AWS's own status dashboard couldn't show the S3 outage properly because it depended on S3.</blockquote>
+<p>Customers know what they need. Your colleagues need something else.</p>`,
+        he: `<p>רוב ה-status pages (Atlassian Statuspage, instatus, Better Stack) משתמשים באותו מחזור חיים: <strong>Investigating → Identified → Monitoring → Resolved</strong>. לידו, לכל רכיב יש מצב: <em>Operational / Degraded performance / Partial outage / Major outage</em>.</p>
+<p>עדכון טוב עונה על ארבע שאלות: <strong>מה נפגע, מי נפגע, מה אנחנו עושים, ומתי העדכון הבא</strong>. הנה האינסידנט שלנו מהתחלה ועד הסוף. קרא אותו כמו לקוח, וחפש בכל הודעה את ארבע התשובות:</p>
 <pre>[Investigating] 14:07 UTC
 We're seeing elevated errors when checking out with credit cards in Europe.
 Some payments may fail; no charges are made for failed attempts.
@@ -738,21 +815,22 @@ you can safely retry it.
 [Resolved] 15:45 UTC
 This incident is resolved. Card checkouts in Europe were degraded from
 13:52 to 14:58 UTC. We'll publish a summary of what happened within 5 business days.</pre>
-<p>החוקים שגורמים לזה לעבוד:</p>
+<p>אי אפשר ללמוד מזה מה נשבר בפנים, וכלקוח זה לא חסר לך. אתה כן לומד אם חויבת, אם PayPal עובד, ומתי לחזור. אלה החוקים שמאחורי הטקסט:</p>
 <ul>
-<li>מתארים <strong>סימפטומים במונחים של המשתמש</strong> ("תשלומים עלולים להיכשל"), לא פנימיות ("ה-pool של pgbouncer נגמר ב-shard 3").</li>
-<li><strong>תמיד מציינים את שעת העדכון הבא</strong> ומקדימים אותה. לפספס דדליין שקבעת בעצמך גרוע יותר מפער ארוך שהודעת עליו.</li>
-<li>אומרים מה <strong>לא</strong> נפגע; זה מוריד עומס מה-support.</li>
-<li>אומרים לאנשים מה <strong>לעשות</strong>: retry, לחכות, להשתמש ב-workaround.</li>
-<li>משתמשים ב-UTC (או מציגים את השעה המקומית של המשתמש); "בשלוש" לא אומר כלום ללקוחות בכל העולם.</li>
+<li>מתארים <strong>סימפטומים במונחים של המשתמש</strong> ("תשלומים עלולים להיכשל"), לא פרטים פנימיים ("ה-pool של pgbouncer נגמר ב-shard 3").</li>
+<li><strong>תמיד מציינים את שעת העדכון הבא</strong>, ומקדימים אותה. לפספס דדליין שקבעת בעצמך גרוע יותר מפער ארוך שהודעת עליו.</li>
+<li>אומרים מה <strong>לא</strong> נפגע. זה מוריד עומס מה-support.</li>
+<li>אומרים לאנשים מה <strong>לעשות</strong>: לנסות שוב, לחכות, או להשתמש ב-workaround.</li>
+<li>משתמשים ב-UTC (או מציגים את השעה המקומית של המשתמש). "בשלוש" לא אומר כלום ללקוחות בכל העולם.</li>
 </ul>
-<blockquote>⚠️ Production tip: תארח את ה-status page על תשתית שלא חולקת איתך failure domain. דשבורד הסטטוס של AWS עצמו לא הצליח להציג כמו שצריך את השבתת S3 ב-2017 כי הוא היה תלוי ב-S3 — זה השיעור הקלאסי.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ארח את ה-status page על תשתית שלא חולקת איתך failure domain. השיעור הקלאסי הוא מ-2017, כשדשבורד הסטטוס של AWS עצמה לא הצליח להציג כמו שצריך את השבתת S3, כי הוא היה תלוי ב-S3.</blockquote>
+<p>הלקוחות יודעים מה שהם צריכים. הקולגות שלך צריכים משהו אחר.</p>`
       }
     },
     {
-      h: { en: "Internal and exec updates", he: "עדכונים פנימיים ולהנהלה" },
+      h: { en: "Updates for colleagues and for management", he: "עדכונים לקולגות ולהנהלה" },
       body: {
-        en: `<p>Internal updates are more technical but still structured, so people joining late can catch up without asking "what's going on?" in the channel:</p>
+        en: `<p>Internal updates can be technical, but they still need a fixed structure, so that someone who joins late can catch up without asking "what's going on?" in the channel. This is the same incident at 14:40:</p>
 <pre>:rotating_light: SEV1 — EU card checkout failures — update #3 (14:40 UTC)
 IC: @dana   Comms: @yossi   Ops: @avi, @maya   Bridge: meet.example/inc-4821
 Impact:   ~30% of EU card checkouts failing since 13:52 (≈ 1,900 failed orders, ~€140k GMV at risk)
@@ -761,13 +839,16 @@ Doing:    rollback of payments-gateway v2.31 → v2.30 in progress (ETA 14:50)
 Next:     verify success rate &gt; 99%, then decide on retry job for failed orders
 Need:     nobody else deploy payments-* until all-clear
 Next update: 15:10 UTC</pre>
-<p>Execs need a different shape: <strong>business impact, customer exposure, ETA confidence, and whether they need to do anything</strong> (call a big customer, approve a decision). Three to five lines, no jargon:</p>
+<p>The most useful line for the rest of the company is <code>Need</code>: it tells everybody what not to do.</p>
+<p>Executives read the same event with other questions: <strong>what's the business impact, how exposed are the customers, how sure are we about the ETA, and do they need to do something</strong> (call a big customer, approve a decision). Three to five lines without jargon are enough:</p>
 <pre>Checkout for card payments in Europe is partly down since 13:52 (about 1 in 3 fail).
 Cause found (today's release), rollback underway, expect recovery by ~15:00.
 Money: ~€140k in orders delayed; customers can retry, nothing is double-charged.
 No action needed from you. Two enterprise accounts informed by their CSMs.</pre>
-<blockquote>💡 Real world: a common anti-pattern is execs joining the war-room bridge and asking for ETAs every five minutes. A reliable exec update cadence is the best defense: give them a predictable channel and they stay out of the responders' way.</blockquote>`,
-        he: `<p>עדכונים פנימיים יותר טכניים אבל עדיין מובנים, כדי שמי שמצטרף מאוחר יוכל להשלים פערים בלי לשאול "מה קורה?" בערוץ:</p>
+<p>The pool, the version number and the rollback details are gone. What stayed is money, time and "No action needed from you".</p>
+<blockquote>💡 Real world: a common anti-pattern is executives who join the war-room bridge and ask for an ETA every five minutes. The best defense is a reliable update cadence. Give them a predictable channel, and they stay out of the responders' way.</blockquote>
+<p>All these messages were careful with words. Which words, exactly, are dangerous?</p>`,
+        he: `<p>עדכונים פנימיים יכולים להיות טכניים, אבל גם הם צריכים מבנה קבוע, כדי שמי שמצטרף מאוחר יוכל להשלים פערים בלי לשאול בערוץ "מה קורה?". זה אותו אינסידנט ב-14:40:</p>
 <pre>:rotating_light: SEV1 — EU card checkout failures — update #3 (14:40 UTC)
 IC: @dana   Comms: @yossi   Ops: @avi, @maya   Bridge: meet.example/inc-4821
 Impact:   ~30% of EU card checkouts failing since 13:52 (≈ 1,900 failed orders, ~€140k GMV at risk)
@@ -776,70 +857,85 @@ Doing:    rollback of payments-gateway v2.31 → v2.30 in progress (ETA 14:50)
 Next:     verify success rate &gt; 99%, then decide on retry job for failed orders
 Need:     nobody else deploy payments-* until all-clear
 Next update: 15:10 UTC</pre>
-<p>הנהלה צריכה מבנה אחר: <strong>השפעה עסקית, חשיפה של לקוחות, כמה בטוחים ב-ETA, והאם הם צריכים לעשות משהו</strong> (להתקשר ללקוח גדול, לאשר החלטה). שלוש עד חמש שורות, בלי ז'רגון:</p>
+<p>השורה הכי שימושית לשאר החברה היא <code>Need</code>: היא אומרת לכולם מה לא לעשות.</p>
+<p>מנהלים קוראים את אותו אירוע עם שאלות אחרות: <strong>מה ההשפעה העסקית, כמה הלקוחות חשופים, כמה אנחנו בטוחים ב-ETA, והאם הם צריכים לעשות משהו</strong> (להתקשר ללקוח גדול, לאשר החלטה). מספיקות שלוש עד חמש שורות בלי ז'רגון:</p>
 <pre>Checkout for card payments in Europe is partly down since 13:52 (about 1 in 3 fail).
 Cause found (today's release), rollback underway, expect recovery by ~15:00.
 Money: ~€140k in orders delayed; customers can retry, nothing is double-charged.
 No action needed from you. Two enterprise accounts informed by their CSMs.</pre>
-<blockquote>💡 Real world: anti-pattern נפוץ הוא מנהלים שמצטרפים ל-bridge של ה-war room ושואלים על ETA כל חמש דקות. תדירות קבועה ואמינה של עדכוני הנהלה היא ההגנה הכי טובה: תן להם ערוץ צפוי והם לא יפריעו למי שמטפל.</blockquote>`
+<p>ה-pool, מספר הגרסה ופרטי ה-rollback נעלמו. נשארו כסף, זמן ו"אתם לא צריכים לעשות כלום".</p>
+<blockquote>💡 מהשטח: anti-pattern נפוץ הוא מנהלים שמצטרפים ל-bridge של ה-war room ושואלים על ETA כל חמש דקות. ההגנה הכי טובה היא תדירות עדכונים קבועה ואמינה. תן להם ערוץ צפוי, והם לא יפריעו למי שמטפל.</blockquote>
+<p>כל ההודעות האלה נזהרו במילים. אילו מילים, בעצם, מסוכנות?</p>`
       }
     },
     {
-      h: { en: "No blame, no speculation, no premature root cause", he: "בלי האשמות, בלי ספקולציות, בלי root cause מוקדם" },
+      h: { en: "Sentences you'll regret", he: "משפטים שתתחרט עליהם" },
       body: {
-        en: `<table><tr><th>Don't write</th><th>Write instead</th><th>Why</th></tr>
+        en: `<p>Under pressure it's tempting to name a culprit, a cause or a time. Each row below is a sentence that somebody really wants to write at that moment, and a version that will still be true tomorrow:</p>
+<table><tr><th>Don't write</th><th>Write instead</th><th>Why</th></tr>
 <tr><td>"An engineer pushed a bad config"</td><td>"A configuration change caused..."</td><td>Blameless externally <em>and</em> internally; systems allowed it</td></tr>
 <tr><td>"AWS is down"</td><td>"We're seeing errors from an upstream provider and are working with them"</td><td>Until the provider confirms, you might be wrong — and it reads as deflection</td></tr>
 <tr><td>"Root cause: DNS"</td><td>"We've identified a likely cause and are applying a fix"</td><td>Early root-cause claims get retracted; retractions destroy credibility</td></tr>
 <tr><td>"Fixed in 10 minutes"</td><td>"Next update by 14:40"</td><td>Commit to updates, not to ETAs you don't control</td></tr>
 <tr><td>"No data was affected"</td><td>"We have no indication that data was accessed; investigation is ongoing"</td><td>Absolute statements become legal liabilities if later proven wrong</td></tr>
 <tr><td>"We apologize for any inconvenience"</td><td>"We're sorry — we know checkout is critical for your business"</td><td>Specific, sincere, owns the impact</td></tr></table>
-<blockquote>⚠️ Production tip: anything that might be a <strong>security incident</strong> (unauthorized access, data exposure) goes through security + legal before a single public word. Availability incidents: speed matters most. Security incidents: accuracy and legal privilege matter most.</blockquote>`,
-        he: `<table><tr><th>לא לכתוב</th><th>לכתוב במקום</th><th>למה</th></tr>
+<p>What the left column has in common is certainty that you don't have yet. A retracted root cause or a missed ETA costs more trust than admitting that you're still checking. The same goes for blame: write what changed, not who changed it, inside the company as well.</p>
+<blockquote>⚠️ Production tip: anything that might be a <strong>security incident</strong> (unauthorized access, data exposure) goes through security and legal before a single public word. In availability incidents speed matters most. In security incidents, accuracy and legal privilege matter most.</blockquote>
+<p>At 15:45 the incident is resolved, and one message is still missing.</p>`,
+        he: `<p>תחת לחץ מפתה לנקוב באשם, בסיבה או בשעה. כל שורה כאן היא משפט שמישהו באמת רוצה לכתוב ברגע כזה, ולידו גרסה שתהיה נכונה גם מחר:</p>
+<table><tr><th>לא לכתוב</th><th>לכתוב במקום</th><th>למה</th></tr>
 <tr><td>"מהנדס דחף config שבור"</td><td>"שינוי configuration גרם ל..."</td><td>blameless גם החוצה <em>וגם</em> פנימה; המערכת אפשרה את זה</td></tr>
 <tr><td>"AWS נפל"</td><td>"אנחנו רואים שגיאות מספק upstream ועובדים מולו"</td><td>עד שהספק מאשר, אתה עלול לטעות — וזה נשמע כמו התחמקות</td></tr>
 <tr><td>"Root cause: DNS"</td><td>"זיהינו סיבה סבירה ומיישמים תיקון"</td><td>טענות root cause מוקדמות נחזרות; חזרות הורסות אמינות</td></tr>
 <tr><td>"יתוקן תוך 10 דקות"</td><td>"העדכון הבא עד 14:40"</td><td>מתחייבים לעדכונים, לא ל-ETA שאתה לא שולט בו</td></tr>
 <tr><td>"שום data לא נפגע"</td><td>"אין לנו אינדיקציה שהייתה גישה ל-data; החקירה נמשכת"</td><td>הצהרות מוחלטות הופכות לחבות משפטית אם יתברר שטעית</td></tr>
 <tr><td>"אנו מתנצלים על אי הנוחות"</td><td>"אנחנו מצטערים — אנחנו יודעים ש-checkout קריטי לעסק שלך"</td><td>ספציפי, כן, לוקח אחריות על ההשפעה</td></tr></table>
-<blockquote>⚠️ Production tip: כל דבר שעלול להיות <strong>אירוע אבטחה</strong> (גישה לא מורשית, חשיפת data) עובר דרך security ו-legal לפני מילה אחת בפומבי. באינסידנטים של זמינות — מהירות הכי חשובה. באירועי אבטחה — דיוק ו-legal privilege הכי חשובים.</blockquote>`
+<p>מה שמשותף לעמודה הראשונה הוא ודאות שעדיין אין לך. root cause שחזרת בך ממנו או ETA שפספסת עולים יותר אמון מאשר להודות שאתם עדיין בודקים. כך גם עם אשמה: כתוב מה השתנה, לא מי שינה, גם בתוך החברה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כל דבר שעלול להיות <strong>אירוע אבטחה</strong> (גישה לא מורשית, חשיפת data) עובר דרך security ו-legal לפני מילה אחת בפומבי. באינסידנטים של זמינות המהירות הכי חשובה. באירועי אבטחה הדיוק וה-legal privilege הכי חשובים.</blockquote>
+<p>ב-15:45 האינסידנט נסגר, והודעה אחת עדיין חסרה.</p>`
       }
     },
     {
-      h: { en: "Customer post-incident reports and regulated disclosures", he: "דו\"חות אחרי אינסידנט ללקוחות ודיווחים רגולטוריים" },
+      h: { en: "After it's over: the public report and the regulator", he: "אחרי שנגמר: הדו\"ח הפומבי והרגולטור" },
       body: {
-        en: `<p>A public post-incident report (a.k.a. RFO, "Reason for Outage") is <em>not</em> your internal postmortem. It's shorter, customer-focused and reviewed by legal. Structure:</p>
+        en: `<p>We promised customers a summary. This public report, also called an RFO ("Reason for Outage"), is <em>not</em> your internal postmortem. It's shorter, it's written for customers, and legal reviews it. It has five parts:</p>
 <ol>
-<li><strong>Summary</strong> — what happened, when (UTC start/end), who was affected, in 3 sentences.</li>
-<li><strong>Impact</strong> — concrete numbers: duration, % of requests, regions, data impact (or explicitly none).</li>
-<li><strong>What happened</strong> — a factual timeline at the right altitude ("a configuration change to our load balancing layer...").</li>
-<li><strong>What we're doing</strong> — specific, verifiable commitments ("we will stage this class of change by region, completed by Q1"), not "we'll be more careful".</li>
-<li><strong>Apology</strong> — once, sincere, without hedging.</li>
+<li><strong>Summary</strong>: what happened, when (start and end in UTC) and who was affected, in 3 sentences.</li>
+<li><strong>Impact</strong>: concrete numbers, such as duration, % of requests, regions, and data impact (or explicitly none).</li>
+<li><strong>What happened</strong>: a factual timeline at the right altitude ("a configuration change to our load balancing layer...").</li>
+<li><strong>What we're doing</strong>: specific commitments that can be verified ("we will stage this class of change by region, completed by Q1"), not "we'll be more careful".</li>
+<li><strong>Apology</strong>: once, sincere, without hedging.</li>
 </ol>
-<p>Common targets: publish within 3-7 business days; enterprise customers often have contractual RFO deadlines and SLA credit processes.</p>
-<p><strong>Regulated disclosures</strong> (always run by legal; deadlines are from awareness/determination and differ by regime):</p>
+<p>A common target is to publish within 3-7 business days. Enterprise customers often have an RFO deadline in the contract, and a process for SLA credits.</p>
+<p>Some incidents also have to be reported by law. Legal always runs these <strong>regulated disclosures</strong>, but the engineers must know that the clocks exist, because they start at awareness or determination and are short:</p>
 <table><tr><th>Regime</th><th>Trigger</th><th>Deadline</th></tr>
 <tr><td>GDPR Art. 33</td><td>Personal data breach</td><td>Supervisory authority within 72 h of awareness; data subjects "without undue delay" if high risk</td></tr>
 <tr><td>NIS2 (EU)</td><td>Significant incident at essential/important entities</td><td>Early warning 24 h, notification 72 h, final report within 1 month</td></tr>
 <tr><td>DORA (EU financial)</td><td>Major ICT-related incident</td><td>Initial notification within hours of classification (4 h, max 24 h from awareness), intermediate and final reports follow</td></tr>
 <tr><td>SEC Form 8-K Item 1.05 (US public cos.)</td><td>Material cybersecurity incident</td><td>4 business days after determining materiality</td></tr></table>
-<blockquote>💡 Real world: the best public RFOs (Cloudflare's blog posts are the reference) are detailed enough that engineers trust them and plain enough that customers understand them. Transparency after an outage often <em>increases</em> customer trust.</blockquote>`,
-        he: `<p>דו"ח אחרי אינסידנט פומבי (נקרא גם RFO, "Reason for Outage") הוא <em>לא</em> ה-postmortem הפנימי שלך. הוא קצר יותר, ממוקד לקוח ועובר review של legal. מבנה:</p>
+<p>An on-call engineer who writes "looks like someone accessed the table" may have just started a 72-hour clock, so legal needs to hear about it that same hour.</p>
+<blockquote>💡 Real world: the best public RFOs (Cloudflare's blog posts are the reference) are detailed enough for engineers to trust them and plain enough for customers to understand them. Being open after an outage often <em>increases</em> customer trust.</blockquote>
+<p>Go back to those forty silent minutes. The engineers would have worked in exactly the same way, but with one more person writing, support would have had an answer, the screenshot would have met a status page, and the CEO would have had five lines to read.</p>
+<p>What to remember: publish early, describe what users feel, promise a time for the next update and keep it. Next, read about the roles around the Comms Lead in <a href="#/lesson/rel-incident-management">incident management</a>, or follow one incident all the way in <a href="#/lesson/flow-alert-to-postmortem">from alert to postmortem</a>.</p>`,
+        he: `<p>הבטחנו ללקוחות סיכום. הדו"ח הפומבי הזה, שנקרא גם RFO ("Reason for Outage"), הוא <em>לא</em> ה-postmortem הפנימי שלך. הוא קצר יותר, כתוב ללקוחות, ועובר review של legal. יש בו חמישה חלקים:</p>
 <ol>
-<li><strong>סיכום</strong> — מה קרה, מתי (התחלה וסוף ב-UTC), מי נפגע, בשלושה משפטים.</li>
-<li><strong>השפעה</strong> — מספרים קונקרטיים: משך, אחוז בקשות, regions, השפעה על data (או במפורש — אין).</li>
-<li><strong>מה קרה</strong> — timeline עובדתי בגובה הנכון ("שינוי configuration בשכבת ה-load balancing שלנו...").</li>
-<li><strong>מה אנחנו עושים</strong> — התחייבויות ספציפיות שאפשר לבדוק ("נפרוס סוג שינויים כזה region אחרי region, עד Q1"), לא "נהיה זהירים יותר".</li>
-<li><strong>התנצלות</strong> — פעם אחת, כנה, בלי הסתייגויות.</li>
+<li><strong>סיכום</strong>: מה קרה, מתי (התחלה וסוף ב-UTC) ומי נפגע, ב-3 משפטים.</li>
+<li><strong>השפעה</strong>: מספרים קונקרטיים, כמו משך, אחוז בקשות, regions, והשפעה על data (או במפורש שלא הייתה).</li>
+<li><strong>מה קרה</strong>: timeline עובדתי בגובה הנכון ("שינוי configuration בשכבת ה-load balancing שלנו...").</li>
+<li><strong>מה אנחנו עושים</strong>: התחייבויות ספציפיות שאפשר לבדוק ("נפרוס סוג שינויים כזה region אחרי region, עד Q1"), לא "נהיה זהירים יותר".</li>
+<li><strong>התנצלות</strong>: פעם אחת, כנה, בלי הסתייגויות.</li>
 </ol>
-<p>יעדים נפוצים: לפרסם תוך 3-7 ימי עסקים; ללקוחות enterprise יש לרוב דדליין חוזי ל-RFO ותהליך של SLA credits.</p>
-<p><strong>דיווחים רגולטוריים</strong> (תמיד דרך legal; הדדליינים נספרים מרגע המודעות או הקביעה ושונים בין משטרים):</p>
+<p>יעד נפוץ הוא לפרסם תוך 3-7 ימי עסקים. ללקוחות enterprise יש לרוב דדליין ל-RFO בחוזה, ותהליך של SLA credits.</p>
+<p>יש אינסידנטים שחייבים לדווח עליהם גם לפי חוק. את <strong>הדיווחים הרגולטוריים</strong> תמיד מוביל legal, אבל המהנדסים צריכים לדעת שהשעונים האלה קיימים, כי הם מתחילים ברגע המודעות או הקביעה, והם קצרים:</p>
 <table><tr><th>משטר</th><th>טריגר</th><th>דדליין</th></tr>
 <tr><td>GDPR סעיף 33</td><td>דליפת מידע אישי</td><td>לרשות הפיקוח תוך 72 שעות מרגע המודעות; לנושאי המידע "ללא דיחוי מיותר" אם הסיכון גבוה</td></tr>
 <tr><td>NIS2 (EU)</td><td>אירוע משמעותי בגופים חיוניים או חשובים</td><td>התרעה מוקדמת תוך 24 שעות, הודעה תוך 72 שעות, דו"ח סופי תוך חודש</td></tr>
 <tr><td>DORA (פיננסים ב-EU)</td><td>אירוע ICT מהותי</td><td>הודעה ראשונית תוך שעות מהסיווג (4 שעות, ולכל היותר 24 מרגע המודעות), אחריה דו"ח ביניים וסופי</td></tr>
 <tr><td>SEC Form 8-K Item 1.05 (חברות ציבוריות בארה"ב)</td><td>אירוע סייבר מהותי</td><td>4 ימי עסקים אחרי הקביעה שהוא מהותי</td></tr></table>
-<blockquote>💡 Real world: ה-RFO-ים הפומביים הכי טובים (הפוסטים בבלוג של Cloudflare הם הרפרנס) מפורטים מספיק כדי שמהנדסים יסמכו עליהם, ופשוטים מספיק כדי שלקוחות יבינו. שקיפות אחרי השבתה לרוב <em>מגדילה</em> את אמון הלקוחות.</blockquote>`
+<p>מהנדס on-call שכותב "נראה שמישהו ניגש לטבלה" אולי הפעיל הרגע שעון של 72 שעות, ולכן legal צריכים לשמוע על זה באותה שעה.</p>
+<blockquote>💡 מהשטח: ה-RFO-ים הפומביים הכי טובים (הפוסטים בבלוג של Cloudflare הם הרפרנס) מפורטים מספיק כדי שמהנדסים יסמכו עליהם, ופשוטים מספיק כדי שלקוחות יבינו. שקיפות אחרי השבתה לרוב <em>מגדילה</em> את אמון הלקוחות.</blockquote>
+<p>חזור לאותן ארבעים דקות של שקט. המהנדסים היו עובדים בדיוק באותה צורה, אבל עם עוד אדם אחד שכותב, ל-support הייתה תשובה, צילום המסך היה פוגש status page, ול-CEO היו חמש שורות לקרוא.</p>
+<p>מה לזכור: פרסם מוקדם, תאר מה המשתמשים מרגישים, הבטח שעה לעדכון הבא ועמוד בה. בהמשך קרא על התפקידים שמסביב ל-Comms Lead בשיעור על <a href="#/lesson/rel-incident-management">ניהול אינסידנטים</a>, או עקוב אחרי אינסידנט אחד לכל אורכו בשיעור <a href="#/lesson/flow-alert-to-postmortem">מ-alert ועד postmortem</a>.</p>`
       }
     }
   ],
@@ -900,11 +996,17 @@ INFRA.lessons.push({
   order: 33,
   icon: "🕸️",
   level: 3,
-  minutes: 14,
+  minutes: 16,
   title: { en: "Finding SPOFs: Dependency Analysis & FMEA", he: "למצוא SPOF-ים: ניתוח תלויות ו-FMEA" },
   tldr: {
     en: "Your availability is capped by the product of everything you depend on in series — including the boring stuff nobody draws (DNS, IAM/STS, the auth provider, the container registry, NTP). Map dependencies, score failure modes with FMEA, and design each dependency's degrade mode so the data plane keeps working when the control plane doesn't.",
     he: "הזמינות שלך מוגבלת למכפלה של כל מה שאתה תלוי בו בטור — כולל הדברים המשעממים שאף אחד לא מצייר (DNS, IAM/STS, ספק ה-auth, ה-container registry, NTP). ממפים תלויות, מדרגים failure modes עם FMEA, ומתכננים degrade mode לכל תלות כך שה-data plane ימשיך לעבוד גם כשה-control plane לא."
+  },
+  intro: {
+    en: `<p>The design review is going well. Three availability zones, two database replicas, autoscaling, and "99.99%" on the last slide. Then someone asks: "What happens if the login provider is down?" After a long silence, a second question: "And if we can't pull images?" Nobody had drawn those boxes.</p>
+<p>Single points of failure (SPOFs) are rarely the parts you thought about. They are the assumptions behind them. In this lesson we'll calculate what availability a design can really promise, discover the dependencies that aren't on the diagram, rank them, and decide what the product does when each one disappears. By the end you'll be able to walk into that review with a list instead of a silence.</p>`,
+    he: `<p>ה-design review מתקדם יפה. שלושה availability zones, שתי רפליקות של ה-DB, autoscaling, ו-"99.99%" בשקף האחרון. ואז מישהו שואל: "מה קורה אם ספק ה-login למטה?" אחרי שתיקה ארוכה מגיעה שאלה שנייה: "ואם אי אפשר למשוך images?" את הקופסאות האלה אף אחד לא צייר.</p>
+<p>נקודות כשל יחידות (SPOFs) הן רק לעתים רחוקות החלקים שחשבת עליהם. הן ההנחות שמאחוריהם. בשיעור הזה נחשב איזו זמינות תכנון באמת יכול להבטיח, נגלה את התלויות שלא מופיעות בדיאגרמה, נדרג אותן, ונחליט מה המוצר עושה כשכל אחת מהן נעלמת. בסוף תוכל להגיע ל-review כזה עם רשימה במקום עם שתיקה.</p>`
   },
   analogy: {
     en: "A wedding. You planned two caterers and backup generators, but the whole thing still collapses because the only road to the venue is closed, or the one person with the hall keys is stuck abroad. SPOFs are rarely the things you thought about; they're the assumptions you didn't know you were making.",
@@ -912,58 +1014,64 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Availability math: serial vs parallel", he: "מתמטיקת זמינות: בטור מול במקביל" },
+      h: { en: "What can the design promise? Serial and parallel", he: "מה התכנון יכול להבטיח? בטור ובמקביל" },
       body: {
-        en: `<p><strong>Serial</strong> (request needs A <em>and</em> B <em>and</em> C): multiply availabilities.</p>
+        en: `<p>Start with that 99.99%. When a request needs A <em>and</em> B <em>and</em> C, the parts are in <strong>series</strong>, and you multiply their availabilities:</p>
 <pre>A_total = A1 × A2 × ... × An
 
 checkout → API GW (99.99) → auth (99.95) → payments (99.9) → Postgres (99.95) → PSP (99.9)
 = 0.9999 × 0.9995 × 0.999 × 0.9995 × 0.999 ≈ 0.9969  → 99.69%  (~27 h downtime/year)
 Five "three-nines-ish" hops ≈ two and a half nines.</pre>
-<p><strong>Parallel / redundant</strong> (works if <em>any</em> replica works): multiply the unavailabilities.</p>
+<p>Each hop looks fine alone, and together they give about 27 hours of downtime a year. The result is always worse than the weakest link.</p>
+<p>Redundancy works in the other direction. If <em>any</em> replica is enough, the parts are in <strong>parallel</strong>, and you multiply the unavailabilities:</p>
 <pre>A_total = 1 − (1 − A)^n
 
 two independent replicas at 99%:   1 − 0.01²  = 99.99%
 three AZs at 99.9% each:           1 − 0.001³ = 99.9999999%  (on paper!)</pre>
-<p>The "on paper" matters. Parallel math assumes <strong>independent failures</strong>. Replicas sharing a deploy pipeline, a config push, a DNS name, a region, a kernel bug or a certificate fail <em>together</em>. Real redundancy is usually limited by the common-mode failure, not the replica count.</p>
+<p>Nine nines from three ordinary zones sounds too good, and it is. The parallel formula assumes <strong>independent failures</strong>. Replicas that share a deploy pipeline, a config push, a DNS name, a region, a kernel bug or a certificate fail <em>together</em>. In practice the common-mode failure limits your redundancy, not the number of replicas.</p>
+<p>To get a feeling for the numbers, translate them into time:</p>
 <table><tr><th>Availability</th><th>Downtime / year</th><th>Downtime / 30 days</th></tr>
 <tr><td>99%</td><td>3.65 days</td><td>7.2 h</td></tr>
 <tr><td>99.9%</td><td>8.76 h</td><td>43.2 min</td></tr>
 <tr><td>99.95%</td><td>4.38 h</td><td>21.6 min</td></tr>
 <tr><td>99.99%</td><td>52.6 min</td><td>4.3 min</td></tr></table>
-<blockquote>💡 Real world: this is why a service can't promise a higher SLO than its critical serial dependencies allow. If your auth provider's SLA is 99.9%, a 99.99% SLO for login is fiction — unless you design login to survive the provider being down (cached sessions, offline token validation).</blockquote>`,
-        he: `<p><strong>בטור</strong> (הבקשה צריכה את A <em>וגם</em> B <em>וגם</em> C): מכפילים את הזמינויות.</p>
+<blockquote>💡 Real world: a service can't promise a higher SLO than its critical serial dependencies allow. If your auth provider's SLA is 99.9%, a 99.99% SLO for login is fiction, unless you design login to survive the provider being down (cached sessions, offline token validation).</blockquote>
+<p>The formula is only as good as the list of parts you put in it. Is your list complete?</p>`,
+        he: `<p>נתחיל מה-99.99% הזה. כשבקשה צריכה את A <em>וגם</em> B <em>וגם</em> C, החלקים מחוברים <strong>בטור</strong>, ומכפילים את הזמינויות שלהם:</p>
 <pre>A_total = A1 × A2 × ... × An
 
 checkout → API GW (99.99) → auth (99.95) → payments (99.9) → Postgres (99.95) → PSP (99.9)
 = 0.9999 × 0.9995 × 0.999 × 0.9995 × 0.999 ≈ 0.9969  → 99.69%  (~27 h downtime/year)
 Five "three-nines-ish" hops ≈ two and a half nines.</pre>
-<p><strong>במקביל / redundant</strong> (עובד אם <em>לפחות</em> replica אחת עובדת): מכפילים את אי-הזמינויות.</p>
+<p>כל תחנה נראית בסדר לבד, וביחד הן נותנות בערך 27 שעות downtime בשנה. התוצאה תמיד גרועה מהחוליה החלשה ביותר.</p>
+<p>redundancy עובד בכיוון ההפוך. אם מספיקה רפליקה <em>אחת כלשהי</em>, החלקים מחוברים <strong>במקביל</strong>, ומכפילים את אי-הזמינויות:</p>
 <pre>A_total = 1 − (1 − A)^n
 
 two independent replicas at 99%:   1 − 0.01²  = 99.99%
 three AZs at 99.9% each:           1 − 0.001³ = 99.9999999%  (on paper!)</pre>
-<p>ה"על הנייר" חשוב. המתמטיקה של מקביל מניחה <strong>כשלים בלתי תלויים</strong>. replicas שחולקות deploy pipeline, דחיפת config, שם DNS, region, באג ב-kernel או certificate נופלות <em>ביחד</em>. redundancy אמיתית מוגבלת בדרך כלל על ידי ה-common-mode failure, לא על ידי מספר ה-replicas.</p>
+<p>תשע תשיעיות משלושה zones רגילים נשמע טוב מדי, ובצדק. הנוסחה של "במקביל" מניחה <strong>כשלים בלתי תלויים</strong>. רפליקות שחולקות deploy pipeline, דחיפת config, שם DNS, region, באג ב-kernel או certificate נופלות <em>ביחד</em>. בפועל, מה שמגביל את ה-redundancy הוא ה-common-mode failure, ולא מספר הרפליקות.</p>
+<p>כדי לקבל תחושה של המספרים, תרגם אותם לזמן:</p>
 <table><tr><th>זמינות</th><th>Downtime בשנה</th><th>Downtime ב-30 יום</th></tr>
 <tr><td>99%</td><td>3.65 ימים</td><td>7.2 שעות</td></tr>
 <tr><td>99.9%</td><td>8.76 שעות</td><td>43.2 דקות</td></tr>
 <tr><td>99.95%</td><td>4.38 שעות</td><td>21.6 דקות</td></tr>
 <tr><td>99.99%</td><td>52.6 דקות</td><td>4.3 דקות</td></tr></table>
-<blockquote>💡 Real world: בגלל זה שירות לא יכול להבטיח SLO גבוה ממה שהתלויות הקריטיות שלו בטור מאפשרות. אם ה-SLA של ספק ה-auth שלך הוא 99.9%, SLO של 99.99% ל-login הוא פנטזיה — אלא אם תתכנן את ה-login לשרוד נפילה של הספק (sessions ב-cache, אימות token בלי לפנות לספק).</blockquote>`
+<blockquote>💡 מהשטח: שירות לא יכול להבטיח SLO גבוה ממה שהתלויות הקריטיות שלו בטור מאפשרות. אם ה-SLA של ספק ה-auth שלך הוא 99.9%, SLO של 99.99% ל-login הוא פנטזיה, אלא אם תכננת את ה-login לשרוד נפילה של הספק (sessions ב-cache, אימות token בלי לפנות לספק).</blockquote>
+<p>הנוסחה טובה רק כמו רשימת החלקים שהכנסת אליה. האם הרשימה שלך מלאה?</p>`
       }
     },
     {
-      h: { en: "Dependency mapping: draw the real graph", he: "מיפוי תלויות: לצייר את הגרף האמיתי" },
+      h: { en: "Drawing the graph that really exists", he: "לצייר את הגרף שבאמת קיים" },
       body: {
-        en: `<p>Architecture diagrams show what people <em>intended</em>. Build the real graph from evidence:</p>
+        en: `<p>Architecture diagrams show what people <em>intended</em>. The real graph has to be built from evidence, and there are several sources for it:</p>
 <ul>
-<li><strong>Traces</strong>: Jaeger/Tempo service graphs, or the <code>servicegraph</code> connector in the OTel Collector, show actual call edges and error rates.</li>
-<li><strong>Network flows</strong>: VPC Flow Logs, Cilium Hubble, Istio/Kiali — catch calls that aren't traced (legacy, third-party SDKs).</li>
-<li><strong>DNS query logs</strong>: Route 53 Resolver query logs or CoreDNS logs list every hostname you resolve — the best way to find external dependencies nobody declared.</li>
-<li><strong>Startup path</strong>: what must be reachable for a pod to <em>start</em>? (registry, secrets manager, config service, IAM/STS, license server). Often different from the request path.</li>
-<li><strong>Humans and processes</strong>: deploys need CI + registry + Git host; incident response needs Slack, PagerDuty, SSO, VPN.</li>
+<li><strong>Traces</strong> show the actual call edges and their error rates: the service graphs of Jaeger/Tempo, or the <code>servicegraph</code> connector in the OTel Collector.</li>
+<li><strong>Network flows</strong> catch the calls that aren't traced, such as legacy code and third-party SDKs. Look at VPC Flow Logs, Cilium Hubble or Istio/Kiali.</li>
+<li><strong>DNS query logs</strong> (Route 53 Resolver query logs or CoreDNS logs) list every hostname you resolve. This is the best way to find external dependencies that nobody declared.</li>
+<li><strong>The startup path</strong> is what must be reachable for a pod to <em>start</em>: registry, secrets manager, config service, IAM/STS, license server. It's often different from the request path.</li>
+<li><strong>Humans and processes</strong> depend on things too. Deploys need CI, a registry and a Git host, and incident response needs Slack, PagerDuty, SSO and VPN.</li>
 </ul>
-<p>Classify each edge: <strong>hard</strong> (request fails without it), <strong>soft</strong> (degraded but works), <strong>async</strong> (queue absorbs outages), <strong>startup-only</strong>, <strong>control-plane only</strong>.</p>
+<p>The DNS logs are a good first step, because one pipeline of commands gives you a ranked list. See if anything here surprises you:</p>
 <pre>$ dig +short @169.254.169.253 ... # or, better, analyze resolver logs:
 $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -rn | head
  812331 payments-db.internal.example.
@@ -971,17 +1079,20 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
  233871 secretsmanager.eu-west-1.amazonaws.com.
   91002 api.stripe.com.
   40511 hooks.slack.com.            ← in the request path?! (sync alert on every refund)
-  12090 sts.amazonaws.com.          ← global STS endpoint = us-east-1 dependency</pre>
-<blockquote>💡 Real world: Facebook's 4 October 2021 outage: a BGP withdrawal made their DNS unreachable — and the internal tools, remote access and even badge systems engineers needed to fix it depended on the same network. The recovery path shared the failure domain.</blockquote>`,
-        he: `<p>דיאגרמות ארכיטקטורה מראות מה אנשים <em>התכוונו</em>. בונים את הגרף האמיתי מראיות:</p>
+  12090 sts.amazonaws.com.          ← global STS endpoint: can still mean us-east-1</pre>
+<p>Two lines should. <code>hooks.slack.com</code> means that a chat tool sits in the path of every refund. And <code>sts.amazonaws.com</code> is the global STS endpoint. AWS now answers it from the caller's own Region when that Region is enabled by default, but opt-in Regions and lookups that don't go through the Amazon DNS server still reach us-east-1.</p>
+<p>Once you have the edges, classify each one: <strong>hard</strong> (the request fails without it), <strong>soft</strong> (degraded but works), <strong>async</strong> (a queue absorbs outages), <strong>startup-only</strong> or <strong>control-plane only</strong>. Only the hard ones belong in the multiplication from before.</p>
+<blockquote>💡 Real world: in Facebook's outage of 4 October 2021, a BGP withdrawal made their DNS unreachable. The internal tools, the remote access and even the badge systems that engineers needed for the fix depended on the same network. The recovery path shared the failure domain.</blockquote>
+<p>You now have thirty edges and time to fix three. Which three?</p>`,
+        he: `<p>דיאגרמות ארכיטקטורה מראות למה אנשים <em>התכוונו</em>. את הגרף האמיתי בונים מראיות, ויש לו כמה מקורות:</p>
 <ul>
-<li><strong>Traces</strong>: ה-service graphs של Jaeger או Tempo, או ה-connector <code>servicegraph</code> ב-OTel Collector, מראים קשתות קריאה אמיתיות ואחוזי שגיאות.</li>
-<li><strong>Network flows</strong>: VPC Flow Logs, Cilium Hubble, Istio עם Kiali — תופסים קריאות שאין להן traces (legacy, SDK-ים של צד שלישי).</li>
-<li><strong>לוגים של שאילתות DNS</strong>: ה-query logs של Route 53 Resolver או לוגים של CoreDNS מראים כל hostname שאתה עושה לו resolve — הדרך הכי טובה למצוא תלויות חיצוניות שאף אחד לא הצהיר עליהן.</li>
-<li><strong>מסלול ה-startup</strong>: מה חייב להיות נגיש כדי ש-Pod <em>יעלה</em>? (registry, secrets manager, שירות config, IAM/STS, שרת רישוי). לרוב שונה ממסלול הבקשה.</li>
-<li><strong>אנשים ותהליכים</strong>: deploy צריך CI, registry ו-Git host; טיפול באינסידנט צריך Slack, PagerDuty, SSO, VPN.</li>
+<li><strong>Traces</strong> מראים את הקריאות שקורות בפועל ואת שיעורי השגיאות שלהן: ה-service graphs של Jaeger/Tempo, או ה-connector <code>servicegraph</code> ב-OTel Collector.</li>
+<li><strong>Network flows</strong> תופסים קריאות שאין להן traces, כמו קוד legacy ו-SDK-ים של צד שלישי. הסתכל ב-VPC Flow Logs, ב-Cilium Hubble או ב-Istio/Kiali.</li>
+<li><strong>לוגים של שאילתות DNS</strong> (ה-query logs של Route 53 Resolver או הלוגים של CoreDNS) מראים כל hostname שאתה עושה לו resolve. זאת הדרך הכי טובה למצוא תלויות חיצוניות שאף אחד לא הצהיר עליהן.</li>
+<li><strong>מסלול ה-startup</strong> הוא מה שחייב להיות נגיש כדי ש-Pod <em>יעלה</em>: registry, secrets manager, שירות config, IAM/STS, שרת רישוי. לרוב הוא שונה ממסלול הבקשה.</li>
+<li><strong>גם אנשים ותהליכים</strong> תלויים בדברים. deploy צריך CI, registry ו-Git host, וטיפול באינסידנט צריך Slack, PagerDuty, SSO ו-VPN.</li>
 </ul>
-<p>מסווגים כל קשת: <strong>hard</strong> (הבקשה נכשלת בלעדיה), <strong>soft</strong> (פגיעה, אבל עובד), <strong>async</strong> (תור סופג השבתות), <strong>startup-only</strong>, <strong>control-plane only</strong>.</p>
+<p>הלוגים של ה-DNS הם צעד ראשון טוב, כי שורת פקודות אחת נותנת רשימה מדורגת. בדוק אם משהו כאן מפתיע אותך:</p>
 <pre>$ dig +short @169.254.169.253 ... # or, better, analyze resolver logs:
 $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -rn | head
  812331 payments-db.internal.example.
@@ -989,14 +1100,17 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
  233871 secretsmanager.eu-west-1.amazonaws.com.
   91002 api.stripe.com.
   40511 hooks.slack.com.            ← in the request path?! (sync alert on every refund)
-  12090 sts.amazonaws.com.          ← global STS endpoint = us-east-1 dependency</pre>
-<blockquote>💡 Real world: ההשבתה של Facebook ב-4 באוקטובר 2021: withdrawal של BGP הפך את ה-DNS שלהם לבלתי נגיש — וגם הכלים הפנימיים, הגישה מרחוק ואפילו מערכות הכרטיסים שהמהנדסים היו צריכים כדי לתקן היו תלויים באותה רשת. מסלול ההתאוששות חלק את אותו failure domain.</blockquote>`
+  12090 sts.amazonaws.com.          ← global STS endpoint: can still mean us-east-1</pre>
+<p>שתי שורות אמורות להפתיע. <code>hooks.slack.com</code> אומר שכלי צ'אט יושב במסלול של כל זיכוי. ו-<code>sts.amazonaws.com</code> הוא ה-endpoint הגלובלי של STS. היום AWS עונה לו מתוך ה-Region של מי שקרא, אם ה-Region הזה מופעל כברירת מחדל, אבל Regions שהם opt-in ופניות שלא עוברות דרך שרת ה-DNS של Amazon עדיין מגיעות ל-us-east-1.</p>
+<p>אחרי שיש לך את הקשתות, סווג כל אחת: <strong>hard</strong> (הבקשה נכשלת בלעדיה), <strong>soft</strong> (פגיעה, אבל עובד), <strong>async</strong> (תור סופג השבתות), <strong>startup-only</strong> או <strong>control-plane only</strong>. רק ה-hard שייכות למכפלה שעשינו קודם.</p>
+<blockquote>💡 מהשטח: בהשבתה של Facebook ב-4 באוקטובר 2021, withdrawal של BGP הפך את ה-DNS שלהם לבלתי נגיש. הכלים הפנימיים, הגישה מרחוק ואפילו מערכות הכרטיסים שהמהנדסים היו צריכים בשביל התיקון היו תלויים באותה רשת. מסלול ההתאוששות חלק את אותו failure domain.</blockquote>
+<p>יש לך עכשיו שלושים קשתות וזמן לתקן שלוש. אילו שלוש?</p>`
       }
     },
     {
-      h: { en: "FMEA: a worked example", he: "FMEA: דוגמה מלאה" },
+      h: { en: "Deciding what to fix first: FMEA", he: "מחליטים מה לתקן קודם: FMEA" },
       body: {
-        en: `<p><strong>Failure Mode and Effects Analysis</strong> comes from aerospace/automotive. For each component, list how it can fail, the effect, and score 1-10: <strong>Severity (S)</strong>, <strong>Occurrence (O)</strong> likelihood, <strong>Detection (D)</strong> (10 = we'd never notice). <strong>RPN = S × O × D</strong> ranks what to fix first.</p>
+        en: `<p>Aerospace and car engineers had this problem long before us, and their method is <strong>Failure Mode and Effects Analysis</strong>. For each component you write how it can fail and what the effect is. Then you give three scores from 1 to 10: <strong>Severity (S)</strong>, <strong>Occurrence (O)</strong>, meaning how likely it is, and <strong>Detection (D)</strong>, where 10 means "we'd never notice". The product, <strong>RPN = S × O × D</strong>, ranks the work. Here is a worked example:</p>
 <table><tr><th>Component</th><th>Failure mode</th><th>Effect</th><th>S</th><th>O</th><th>D</th><th>RPN</th><th>Mitigation</th></tr>
 <tr><td>Internal mTLS CA</td><td>Issuer cert expires</td><td>All service-to-service calls fail within 24 h</td><td>10</td><td>3</td><td>8</td><td><strong>240</strong></td><td>cert-manager + expiry alert, yearly rotation drill</td></tr>
 <tr><td>Container registry</td><td>Unavailable / rate-limited</td><td>No scale-out, no new nodes, deploys blocked</td><td>7</td><td>4</td><td>6</td><td><strong>168</strong></td><td>Pull-through cache in-region, pre-pulled images</td></tr>
@@ -1004,9 +1118,10 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
 <tr><td>Postgres primary</td><td>Instance failure</td><td>~60 s writes fail during failover</td><td>8</td><td>3</td><td>2</td><td>48</td><td>Multi-AZ, client retries with backoff</td></tr>
 <tr><td>Feature flag service</td><td>Timeout</td><td>Every request waits 2 s for flags</td><td>6</td><td>4</td><td>5</td><td>120</td><td>Local cache + defaults, 50 ms timeout</td></tr>
 <tr><td>NTP</td><td>Clock drift on nodes</td><td>TLS "not yet valid", JWT rejects, SigV4 skew errors</td><td>7</td><td>2</td><td>8</td><td>112</td><td>chrony + Amazon Time Sync, alert on offset</td></tr></table>
-<p>Notice how <strong>Detection</strong> pushes the "boring" items up: the Postgres failover is severe but well-detected and well-rehearsed; the CA expiry is rare but invisible until it detonates.</p>
-<blockquote>⚠️ Production tip: don't argue over 6 vs 7. FMEA's value is the conversation — forcing a team to enumerate failure modes per dependency. Re-run it in design reviews for new dependencies and after every incident ("was this failure mode on our list?").</blockquote>`,
-        he: `<p><strong>Failure Mode and Effects Analysis</strong> מגיע מתעשיית התעופה והרכב. לכל רכיב רושמים איך הוא יכול להיכשל, מה ההשפעה, ומדרגים 1-10: <strong>Severity (S)</strong> חומרה, <strong>Occurrence (O)</strong> סבירות, <strong>Detection (D)</strong> זיהוי (10 = לא היינו שמים לב). <strong>RPN = S × O × D</strong> מדרג מה לתקן קודם.</p>
+<p>Look at what <strong>Detection</strong> does to the order. The Postgres failover is severe, but it's well detected and well rehearsed, so it ends up last. The expiry of the CA is rare, but it's invisible until it detonates, and it comes out first.</p>
+<blockquote>⚠️ Production tip: don't argue over 6 vs 7. The value of FMEA is the conversation, because it forces a team to list the failure modes of every dependency. Run it again in design reviews for new dependencies and after every incident ("was this failure mode on our list?").</blockquote>
+<p>Of course, a table like this can only rank what somebody remembered to add.</p>`,
+        he: `<p>למהנדסי תעופה ורכב הייתה הבעיה הזאת הרבה לפנינו, והשיטה שלהם היא <strong>Failure Mode and Effects Analysis</strong>. לכל רכיב כותבים איך הוא יכול להיכשל ומה ההשפעה. אחר כך נותנים שלושה ציונים מ-1 עד 10: <strong>Severity (S)</strong> לחומרה, <strong>Occurrence (O)</strong> לסבירות, ו-<strong>Detection (D)</strong> לזיהוי, כש-10 אומר "לא היינו שמים לב". המכפלה, <strong>RPN = S × O × D</strong>, מדרגת את העבודה. הנה דוגמה מלאה:</p>
 <table><tr><th>רכיב</th><th>Failure mode</th><th>השפעה</th><th>S</th><th>O</th><th>D</th><th>RPN</th><th>Mitigation</th></tr>
 <tr><td>CA פנימי ל-mTLS</td><td>ה-issuer cert פג</td><td>כל הקריאות בין שירותים נכשלות תוך 24 שעות</td><td>10</td><td>3</td><td>8</td><td><strong>240</strong></td><td>cert-manager ו-alert על תפוגה, drill רוטציה שנתי</td></tr>
 <tr><td>Container registry</td><td>לא זמין או rate-limited</td><td>אין scale-out, אין nodes חדשים, deploys חסומים</td><td>7</td><td>4</td><td>6</td><td><strong>168</strong></td><td>pull-through cache באותו region, images שנמשכו מראש</td></tr>
@@ -1014,43 +1129,50 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
 <tr><td>Postgres primary</td><td>כשל instance</td><td>כ-60 שניות של כתיבות שנכשלות בזמן failover</td><td>8</td><td>3</td><td>2</td><td>48</td><td>Multi-AZ, retries עם backoff בצד הלקוח</td></tr>
 <tr><td>שירות feature flags</td><td>Timeout</td><td>כל בקשה מחכה 2 שניות ל-flags</td><td>6</td><td>4</td><td>5</td><td>120</td><td>cache מקומי וברירות מחדל, timeout של 50ms</td></tr>
 <tr><td>NTP</td><td>סטיית שעון ב-nodes</td><td>TLS "not yet valid", דחיות JWT, שגיאות skew של SigV4</td><td>7</td><td>2</td><td>8</td><td>112</td><td>chrony ו-Amazon Time Sync, alert על offset</td></tr></table>
-<p>שים לב איך ה-<strong>Detection</strong> דוחף את הפריטים ה"משעממים" למעלה: ה-failover של Postgres חמור אבל מזוהה היטב ומתורגל; התפוגה של ה-CA נדירה אבל בלתי נראית עד שהיא מתפוצצת.</p>
-<blockquote>⚠️ Production tip: אל תתווכח על 6 מול 7. הערך של FMEA הוא השיחה — להכריח צוות למנות failure modes לכל תלות. תריץ את זה שוב ב-design reviews לתלויות חדשות ואחרי כל אינסידנט ("האם ה-failure mode הזה היה ברשימה שלנו?").</blockquote>`
+<p>הסתכל מה ה-<strong>Detection</strong> עושה לסדר. ה-failover של Postgres חמור, אבל הוא מזוהה היטב ומתורגל, ולכן הוא אחרון. התפוגה של ה-CA נדירה, אבל היא בלתי נראית עד שהיא מתפוצצת, ולכן היא ראשונה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תתווכח על 6 מול 7. הערך של FMEA הוא השיחה, כי היא מכריחה צוות למנות את ה-failure modes של כל תלות. הרץ את זה שוב ב-design reviews לתלויות חדשות ואחרי כל אינסידנט ("האם ה-failure mode הזה היה ברשימה שלנו?").</blockquote>
+<p>כמובן, טבלה כזאת יכולה לדרג רק את מה שמישהו זכר להכניס.</p>`
       }
     },
     {
-      h: { en: "Hidden dependencies everyone forgets", he: "תלויות נסתרות שכולם שוכחים" },
+      h: { en: "The dependencies everyone forgets", he: "התלויות שכולם שוכחים" },
       body: {
-        en: `<table><tr><th>Dependency</th><th>How it bites</th><th>Defense</th></tr>
+        en: `<p>These are the ones that people usually don't remember. They have something in common: they work so well that they stopped looking like dependencies. Go over the table with your own system in mind, and mark every row you have no defense for:</p>
+<table><tr><th>Dependency</th><th>How it bites</th><th>Defense</th></tr>
 <tr><td><strong>DNS</strong></td><td>Resolver overload, CoreDNS crash, provider outage; the October 2025 us-east-1 incident started with a DNS automation bug that emptied DynamoDB's regional endpoint record, and cascaded through services built on it</td><td>NodeLocal DNSCache, sane ndots, multiple providers for public zones, serve-stale</td></tr>
-<tr><td><strong>IAM / STS</strong></td><td>Global endpoint <code>sts.amazonaws.com</code> is served from us-east-1; IAM <em>control plane</em> (create/modify roles) lives in us-east-1; credential refresh failing = pods lose access after token expiry</td><td>Regional STS endpoints (<code>AWS_STS_REGIONAL_ENDPOINTS=regional</code>, default in new SDKs), no IAM changes in the recovery path</td></tr>
+<tr><td><strong>IAM / STS</strong></td><td>Global endpoint <code>sts.amazonaws.com</code> can still be served from us-east-1 (opt-in Regions, or when the query doesn't use the Amazon DNS server); IAM <em>control plane</em> (create/modify roles) lives in us-east-1; credential refresh failing = pods lose access after token expiry</td><td>Regional STS endpoints (<code>AWS_STS_REGIONAL_ENDPOINTS=regional</code>, default in new SDKs), no IAM changes in the recovery path</td></tr>
 <tr><td><strong>Auth provider</strong></td><td>Okta/Auth0/Entra outage blocks logins for customers <em>and</em> your engineers (SSO to AWS console, Grafana, Slack)</td><td>Cached JWKS, longer sessions, break-glass accounts outside SSO</td></tr>
 <tr><td><strong>CI/CD + Git host</strong></td><td>GitHub Actions down = you can't ship the fix</td><td>Documented manual deploy path, tested quarterly</td></tr>
 <tr><td><strong>Container registry</strong></td><td>Docker Hub rate limits, ECR regional issue — autoscaling launches nodes that can't pull images</td><td>Pull-through cache / mirror in-region, <code>imagePullPolicy: IfNotPresent</code>, pinned digests</td></tr>
 <tr><td><strong>NTP / time</strong></td><td>Skew breaks TLS validity, JWT <code>exp</code>/<code>nbf</code>, Kerberos (5 min default tolerance), AWS SigV4 (requests rejected beyond ~15 min skew)</td><td>chrony with a reliable source (169.254.169.123 on AWS), alert on offset &gt; 100 ms</td></tr>
 <tr><td><strong>Secrets manager / KMS</strong></td><td>Pods fetch secrets at startup: KMS throttling or outage = nothing new starts</td><td>Cache secrets, stagger restarts, quota headroom</td></tr></table>
-<blockquote>💡 Real world: after big us-east-1 events, many teams discovered they were "multi-region" for their own services but single-region for the control planes, consoles, SSO and CI that their failover runbook needed.</blockquote>`,
-        he: `<table><tr><th>תלות</th><th>איך זה נושך</th><th>הגנה</th></tr>
+<p>The two questions from the design review are here, the login provider and the registry. The registry is a nasty one, because it fails you when you scale out, which is exactly when you're already under load.</p>
+<blockquote>💡 Real world: after big us-east-1 events, many teams discovered that they were "multi-region" for their own services, but single-region for the control planes, consoles, SSO and CI that their failover runbook needed.</blockquote>
+<p>Some of these you can't remove. You can decide in advance what happens without them.</p>`,
+        he: `<p>אלה התלויות שבדרך כלל לא זוכרים. יש להן משהו משותף: הן עובדות כל כך טוב, שהן הפסיקו להיראות כמו תלויות. עבור על הטבלה עם המערכת שלך בראש, וסמן כל שורה שאין לך הגנה בשבילה:</p>
+<table><tr><th>תלות</th><th>איך זה נושך</th><th>הגנה</th></tr>
 <tr><td><strong>DNS</strong></td><td>עומס על ה-resolver, CoreDNS קורס, השבתה אצל הספק; האירוע ב-us-east-1 באוקטובר 2025 התחיל בבאג באוטומציה של DNS שרוקן את הרשומה של ה-endpoint האזורי של DynamoDB, ומשם התגלגל לשירותים שבנויים עליו</td><td>NodeLocal DNSCache, ndots שפוי, כמה ספקים ל-zones ציבוריים, serve-stale</td></tr>
-<tr><td><strong>IAM / STS</strong></td><td>ה-endpoint הגלובלי <code>sts.amazonaws.com</code> מוגש מ-us-east-1; ה-<em>control plane</em> של IAM (יצירה ושינוי של roles) יושב ב-us-east-1; כשל ברענון credentials = Pod-ים מאבדים גישה כשה-token פג</td><td>STS endpoints אזוריים (<code>AWS_STS_REGIONAL_ENDPOINTS=regional</code>, ברירת מחדל ב-SDK-ים חדשים), בלי שינויי IAM במסלול ההתאוששות</td></tr>
+<tr><td><strong>IAM / STS</strong></td><td>ה-endpoint הגלובלי <code>sts.amazonaws.com</code> עדיין יכול להיות מוגש מ-us-east-1 (ב-Regions שהם opt-in, או כשהשאילתה לא עוברת דרך שרת ה-DNS של Amazon); ה-<em>control plane</em> של IAM (יצירה ושינוי של roles) יושב ב-us-east-1; כשל ברענון credentials = Pod-ים מאבדים גישה כשה-token פג</td><td>STS endpoints אזוריים (<code>AWS_STS_REGIONAL_ENDPOINTS=regional</code>, ברירת מחדל ב-SDK-ים חדשים), בלי שינויי IAM במסלול ההתאוששות</td></tr>
 <tr><td><strong>ספק auth</strong></td><td>השבתה של Okta, Auth0 או Entra חוסמת logins ללקוחות <em>וגם</em> למהנדסים שלך (SSO לקונסולת AWS, ל-Grafana, ל-Slack)</td><td>JWKS ב-cache, sessions ארוכים יותר, חשבונות break-glass מחוץ ל-SSO</td></tr>
 <tr><td><strong>CI/CD ו-Git host</strong></td><td>GitHub Actions למטה = אתה לא יכול לשחרר את התיקון</td><td>מסלול deploy ידני מתועד שנבדק כל רבעון</td></tr>
 <tr><td><strong>Container registry</strong></td><td>rate limits של Docker Hub, בעיה אזורית ב-ECR — ה-autoscaling מעלה nodes שלא מצליחים למשוך images</td><td>pull-through cache או mirror באותו region, <code>imagePullPolicy: IfNotPresent</code>, digests נעוצים</td></tr>
 <tr><td><strong>NTP / זמן</strong></td><td>skew שובר תוקף TLS, את <code>exp</code> ו-<code>nbf</code> של JWT, את Kerberos (סבילות ברירת מחדל של 5 דקות), את AWS SigV4 (בקשות נדחות מעבר ל-skew של כ-15 דקות)</td><td>chrony עם מקור אמין (169.254.169.123 ב-AWS), alert על offset מעל 100ms</td></tr>
 <tr><td><strong>Secrets manager / KMS</strong></td><td>Pod-ים מושכים secrets ב-startup: throttling או השבתה של KMS = שום דבר חדש לא עולה</td><td>cache ל-secrets, restarts מדורגים, מרווח ב-quota</td></tr></table>
-<blockquote>💡 Real world: אחרי אירועים גדולים ב-us-east-1, הרבה צוותים גילו שהם "multi-region" לשירותים של עצמם, אבל single-region ל-control planes, לקונסולות, ל-SSO ול-CI שה-runbook של ה-failover שלהם היה צריך.</blockquote>`
+<p>שתי השאלות מה-design review נמצאות כאן, ספק ה-login וה-registry. ה-registry מרגיז במיוחד, כי הוא מכשיל אותך כשאתה עושה scale-out, בדיוק כשאתה כבר תחת עומס.</p>
+<blockquote>💡 מהשטח: אחרי אירועים גדולים ב-us-east-1, הרבה צוותים גילו שהם "multi-region" בשירותים של עצמם, אבל single-region ב-control planes, בקונסולות, ב-SSO וב-CI שה-runbook של ה-failover שלהם היה צריך.</blockquote>
+<p>על חלק מהתלויות האלה אי אפשר לוותר. אפשר להחליט מראש מה קורה בלעדיהן.</p>`
       }
     },
     {
-      h: { en: "Static stability and degrade modes per dependency", he: "Static stability ו-degrade mode לכל תלות" },
+      h: { en: "Staying up without them: static stability and degrade modes", he: "להישאר למעלה בלעדיהן: static stability ו-degrade modes" },
       body: {
-        en: `<p><strong>Static stability</strong> (the AWS Builders' Library term): a system is statically stable if it keeps working, <em>without making changes</em>, when a dependency fails. Concretely:</p>
+        en: `<p>The AWS Builders' Library has a name for the goal: <strong>static stability</strong>. A system is statically stable if it keeps working, <em>without making changes</em>, when a dependency fails. In practice this means three habits:</p>
 <ul>
-<li><strong>Pre-provision instead of react</strong>: run 3 AZs with enough capacity that losing one AZ needs no scaling (150% of peak spread over 3 AZs → 100% with 2 left). Autoscaling during an outage depends on the very control planes that are struggling.</li>
-<li><strong>Data plane independent of control plane</strong>: EC2 instances keep running when the EC2 API is down; your service mesh should keep routing with the last-known config when istiod is down; pods should keep serving when the API server is unreachable.</li>
-<li><strong>Push, don't pull at request time</strong>: config, flags and secrets cached locally with last-known-good fallback.</li>
+<li><strong>Provision in advance instead of reacting.</strong> Run 3 AZs with enough capacity that losing one needs no scaling (150% of peak spread over 3 AZs → 100% with 2 left). Autoscaling during an outage depends on the very control planes that are struggling.</li>
+<li><strong>Keep the data plane independent of the control plane.</strong> EC2 instances keep running when the EC2 API is down. In the same way, your service mesh should keep routing with the last-known config when istiod is down, and pods should keep serving when the API server is unreachable.</li>
+<li><strong>Push, don't pull at request time.</strong> Config, flags and secrets are cached locally, with a fallback to the last-known-good version.</li>
 </ul>
-<p>Then write a <strong>degrade-mode table</strong> — for each dependency, what the product does when it's gone:</p>
+<p>For the dependencies that can still hurt a request, write a <strong>degrade-mode table</strong>. For each one it says what the product does when the dependency is gone:</p>
 <table><tr><th>Dependency down</th><th>Degrade mode</th><th>Mechanism</th></tr>
 <tr><td>Recommendations</td><td>Show bestsellers list</td><td>Timeout 150 ms → static fallback</td></tr>
 <tr><td>Feature flags</td><td>Last-known flags, else safe defaults</td><td>Local cache, SDK bootstrap file</td></tr>
@@ -1058,14 +1180,17 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
 <tr><td>Email provider</td><td>Queue and send later</td><td>Async outbox</td></tr>
 <tr><td>Search cluster</td><td>Category browsing only</td><td>UI hides search box via flag</td></tr>
 <tr><td>Payment provider A</td><td>Fail over to provider B for card payments</td><td>Routing in payment gateway</td></tr></table>
-<blockquote>⚠️ Production tip: a degrade mode that's never exercised doesn't work. Test each one in staging with fault injection (block the dependency with a NetworkPolicy or a Toxiproxy toxic) and, once confident, in production game days.</blockquote>`,
-        he: `<p><strong>Static stability</strong> (המונח מה-Builders' Library של AWS): מערכת היא statically stable אם היא ממשיכה לעבוד, <em>בלי לבצע שינויים</em>, כשתלות נכשלת. בפועל:</p>
+<p>Many of these rows are product decisions, not technical ones. Whether to accept an order of under €100 without a fraud check is a question for the business, and it's better to ask it now than during the outage.</p>
+<blockquote>⚠️ Production tip: a degrade mode that's never exercised doesn't work. Test each one in staging with fault injection (block the dependency with a NetworkPolicy or a Toxiproxy toxic) and, once you're confident, in production game days.</blockquote>
+<p>Now replay the design review. "What if the login provider is down?" Existing sessions keep working, new logins fail, and the break-glass account doesn't use SSO. "And if we can't pull images?" There's a pull-through cache in the region. The 99.99% on the last slide has probably become a lower number, and one you can defend.</p>
+<p>What to remember: serial parts multiply, replicas help only if they fail independently, and the dangerous dependency is the one nobody drew. To test your degrade modes for real, continue with <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>. To limit how far one failure spreads, see <a href="#/lesson/staff-cells-blast-radius">cells and blast radius</a>.</p>`,
+        he: `<p>ב-Builders' Library של AWS יש שם למטרה: <strong>static stability</strong>. מערכת היא statically stable אם היא ממשיכה לעבוד, <em>בלי לבצע שינויים</em>, כשתלות נכשלת. בפועל אלה שלושה הרגלים:</p>
 <ul>
-<li><strong>להקצות מראש במקום להגיב</strong>: להריץ 3 AZs עם מספיק capacity כך שאיבוד AZ אחד לא דורש scaling (150% מה-peak על פני 3 AZs = 100% כשנשארו 2). autoscaling בזמן השבתה תלוי בדיוק ב-control planes שמתקשים.</li>
-<li><strong>Data plane בלתי תלוי ב-control plane</strong>: instances של EC2 ממשיכים לרוץ כשה-API של EC2 למטה; ה-service mesh צריך להמשיך לנתב עם ה-config האחרון הידוע כש-istiod למטה; Pod-ים צריכים להמשיך לשרת כשה-API server לא נגיש.</li>
-<li><strong>לדחוף, לא למשוך בזמן הבקשה</strong>: config, flags ו-secrets שמורים מקומית עם fallback ל-last-known-good.</li>
+<li><strong>להקצות מראש במקום להגיב.</strong> להריץ 3 AZs עם מספיק capacity כך שאיבוד של אחד לא דורש scaling (150% מה-peak על פני 3 AZs ← 100% כשנשארו 2). autoscaling בזמן השבתה תלוי בדיוק ב-control planes שמתקשים.</li>
+<li><strong>להשאיר את ה-data plane בלתי תלוי ב-control plane.</strong> instances של EC2 ממשיכים לרוץ כשה-API של EC2 למטה. באותה צורה, ה-service mesh צריך להמשיך לנתב עם ה-config האחרון הידוע כש-istiod למטה, ו-Pods צריכים להמשיך לשרת כשה-API server לא נגיש.</li>
+<li><strong>לדחוף, לא למשוך בזמן הבקשה.</strong> config, flags ו-secrets שמורים מקומית, עם fallback לגרסה האחרונה שעבדה (last-known-good).</li>
 </ul>
-<p>אחר כך כותבים <strong>טבלת degrade modes</strong> — לכל תלות, מה המוצר עושה כשהיא נעלמת:</p>
+<p>לתלויות שעדיין יכולות לפגוע בבקשה, כתוב <strong>טבלת degrade modes</strong>. לכל תלות היא אומרת מה המוצר עושה כשהיא נעלמת:</p>
 <table><tr><th>תלות למטה</th><th>Degrade mode</th><th>מנגנון</th></tr>
 <tr><td>Recommendations</td><td>מציגים רשימת רבי-מכר</td><td>timeout של 150ms ואז fallback סטטי</td></tr>
 <tr><td>Feature flags</td><td>ה-flags האחרונים הידועים, אחרת ברירות מחדל בטוחות</td><td>cache מקומי, קובץ bootstrap ל-SDK</td></tr>
@@ -1073,7 +1198,10 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
 <tr><td>ספק מיילים</td><td>שמים בתור ושולחים אחר כך</td><td>async outbox</td></tr>
 <tr><td>Search cluster</td><td>רק דפדוף בקטגוריות</td><td>ה-UI מסתיר את תיבת החיפוש דרך flag</td></tr>
 <tr><td>ספק תשלומים A</td><td>failover לספק B לתשלומי כרטיס</td><td>ניתוב ב-payment gateway</td></tr></table>
-<blockquote>⚠️ Production tip: degrade mode שאף פעם לא הופעל לא עובד. תבדוק כל אחד ב-staging עם fault injection (לחסום את התלות עם NetworkPolicy או toxic של Toxiproxy) וכשאתה בטוח — גם ב-game days ב-production.</blockquote>`
+<p>הרבה מהשורות האלה הן החלטות של מוצר, לא של טכנולוגיה. האם לקבל הזמנה מתחת ל-€100 בלי בדיקת fraud זאת שאלה עסקית, ועדיף לשאול אותה עכשיו מאשר בזמן ההשבתה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: degrade mode שאף פעם לא הופעל לא עובד. בדוק כל אחד ב-staging עם fault injection (לחסום את התלות עם NetworkPolicy או toxic של Toxiproxy), וכשאתה בטוח, גם ב-game days ב-production.</blockquote>
+<p>עכשיו נריץ מחדש את ה-design review. "מה אם ספק ה-login למטה?" ה-sessions הקיימים ממשיכים לעבוד, logins חדשים נכשלים, וחשבון ה-break-glass לא עובר דרך SSO. "ואם אי אפשר למשוך images?" יש pull-through cache באותו region. ה-99.99% מהשקף האחרון כנראה הפך למספר נמוך יותר, אבל כזה שאפשר להגן עליו.</p>
+<p>מה לזכור: חלקים בטור מוכפלים, רפליקות עוזרות רק אם הן נכשלות באופן בלתי תלוי, והתלות המסוכנת היא זאת שאף אחד לא צייר. כדי לבדוק באמת את ה-degrade modes שלך, המשך אל <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>. כדי להגביל עד כמה כשל אחד מתפשט, קרא את השיעור על <a href="#/lesson/staff-cells-blast-radius">cells ו-blast radius</a>.</p>`
       }
     }
   ],
@@ -1143,11 +1271,17 @@ INFRA.lessons.push({
   order: 30,
   icon: "🔬",
   level: 3,
-  minutes: 14,
+  minutes: 16,
   title: { en: "Continuous Profiling, Synthetic Monitoring & RUM", he: "Continuous Profiling, Synthetic Monitoring ו-RUM" },
   tldr: {
     en: "Metrics, logs and traces tell you THAT something is slow; continuous profiling tells you WHICH line of code burns the CPU. Synthetics tell you the site is broken before users do (even at 3 a.m. with zero traffic), and RUM tells you what real users on real phones actually experienced.",
     he: "מטריקות, לוגים ו-traces אומרים לך ש-משהו איטי; continuous profiling אומר לך איזו שורת קוד שורפת את ה-CPU. Synthetics אומרים לך שהאתר שבור לפני שהמשתמשים מגלים (גם ב-3 בלילה בלי traffic), ו-RUM אומר לך מה משתמשים אמיתיים על טלפונים אמיתיים חוו בפועל."
+  },
+  intro: {
+    en: `<p>The dashboards are green. Server p99 is a flat 120 ms, the error rate is close to zero, and nobody has been paged. In the same hour a support engineer forwards three complaints: the site is slow on phones, the checkout button does nothing in Safari, and one customer couldn't reach the site at all last night. And the compute bill went up again, with no explanation.</p>
+<p>Metrics, logs and traces look at your system from the server's side, and at the level of requests. Three other tools look from different places. Profiling looks inside the code, synthetic monitoring looks from outside on a schedule, and RUM looks from the user's own device. By the end of this lesson you'll be able to read a flame graph, set up a probe that doesn't page you for nothing, and match each of these complaints to the tool that would have caught it.</p>`,
+    he: `<p>ה-dashboards ירוקים. ה-p99 בשרת הוא 120 ms יציב, שיעור השגיאות קרוב לאפס, ואף אחד לא קיבל page. באותה שעה מישהו מה-support מעביר שלוש תלונות: האתר איטי בטלפונים, כפתור ה-checkout לא עושה כלום ב-Safari, ולקוח אחד לא הצליח אתמול בלילה להגיע לאתר בכלל. וחשבון ה-compute שוב עלה, בלי הסבר.</p>
+<p>metrics, לוגים ו-traces מסתכלים על המערכת מהצד של השרת, וברמה של בקשות. שלושה כלים אחרים מסתכלים ממקומות אחרים. ה-profiling מסתכל אל תוך הקוד, ה-synthetic monitoring מסתכל מבחוץ לפי לוח זמנים, וה-RUM מסתכל מהמכשיר של המשתמש. בסוף השיעור תדע לקרוא flame graph, להגדיר probe שלא יעיר אותך לחינם, ולהתאים לכל אחת מהתלונות האלה את הכלי שהיה תופס אותה.</p>`
   },
   analogy: {
     en: "Running a restaurant. Synthetic monitoring is a mystery shopper who orders the same dish every 5 minutes from three different branches: you know immediately if the kitchen is closed. RUM is reading every real customer's receipt timestamps: slow on Fridays, slow for delivery to the far suburbs. Profiling is a camera in the kitchen showing that 40% of the chef's time goes to peeling garlic by hand.",
@@ -1155,9 +1289,11 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Continuous profiling in production", he: "Continuous profiling ב-production" },
+      h: { en: "Which code burns the CPU? Continuous profiling", he: "איזה קוד שורף את ה-CPU? continuous profiling" },
       body: {
-        en: `<p>A profiler samples stack traces (typically ~100 times per second per CPU for CPU profiles) and aggregates them. <strong>Continuous</strong> profiling does this all the time, in production, at ~1-3% overhead, and stores profiles like time series, so you can ask "what was the API doing at 14:05 when p99 spiked?" and diff before/after a deploy.</p>
+        en: `<p>Start with the bill. A trace can tell you that a request spent 80 ms inside your service, but not in which function. A <strong>profiler</strong> can. It samples stack traces (typically ~100 times per second per CPU, for CPU profiles) and adds them up, so the functions that run most appear most.</p>
+<p><strong>Continuous</strong> profiling does this all the time, in production, at ~1-3% overhead, and stores the profiles like time series. You can then ask "what was the API doing at 14:05 when p99 spiked?", or compare the hour before a deploy with the hour after it.</p>
+<p>The tool depends on your language and on how much you want to touch the code:</p>
 <table><tr><th>Tool</th><th>How</th><th>Notes</th></tr>
 <tr><td><strong>Go pprof</strong></td><td>Built-in; <code>net/http/pprof</code> exposes <code>/debug/pprof/</code></td><td>CPU, heap, goroutine, mutex, block profiles</td></tr>
 <tr><td><strong>async-profiler</strong> (JVM)</td><td>Uses <code>perf_events</code> + AsyncGetCallTrace, no safepoint bias</td><td>CPU, alloc, lock, wall-clock; outputs HTML flame graphs / JFR</td></tr>
@@ -1165,6 +1301,7 @@ INFRA.lessons.push({
 <tr><td><strong>Grafana Pyroscope</strong></td><td>SDK push or Alloy agent (incl. eBPF); stores and queries profiles</td><td>Integrates with Grafana, trace-to-profile links</td></tr>
 <tr><td><strong>Parca</strong></td><td>eBPF agent, whole-node, zero instrumentation</td><td>Samples at 19 Hz by default to keep overhead tiny</td></tr>
 <tr><td><strong>OpenTelemetry eBPF profiler</strong></td><td>Donated by Elastic (2024); feeds OTel's new profiles signal</td><td>Profiles signal still maturing — check its status before relying on it</td></tr></table>
+<p>You don't need a platform to try it. Each of these commands takes a profile from a process that is already running:</p>
 <pre># Go: grab a 30 s CPU profile from a running service and open the web UI
 $ go tool pprof -http=:8080 'http://payments:6060/debug/pprof/profile?seconds=30'
 $ go tool pprof -top 'http://payments:6060/debug/pprof/heap'     # who holds memory now
@@ -1176,8 +1313,11 @@ $ asprof -d 30 -e alloc -f /tmp/alloc.html 4242               # allocation hot s
 # Python: live top-like view, then a flame graph
 $ py-spy top --pid 1234
 $ py-spy record -o profile.svg --pid 1234 --duration 30</pre>
-<blockquote>⚠️ Production tip: eBPF profilers need to unwind stacks. Binaries compiled without frame pointers (common for C/C++ and older runtimes) give broken stacks unless the profiler supports DWARF-based unwinding; interpreted/JIT languages need runtime-specific support for symbols. And never expose <code>/debug/pprof</code> on a public port — it leaks internals and can be used to burn CPU.</blockquote>`,
-        he: `<p>Profiler דוגם stack traces (בדרך כלל בערך 100 פעמים בשנייה לכל CPU בפרופיל CPU) ומצרף אותם. <strong>Continuous</strong> profiling עושה את זה כל הזמן, ב-production, ב-overhead של בערך 1-3%, ושומר פרופילים כמו time series, כך שאפשר לשאול "מה ה-API עשה ב-14:05 כשה-p99 קפץ?" ולעשות diff לפני ואחרי deploy.</p>
+<blockquote>⚠️ Production tip: eBPF profilers need to unwind stacks. Binaries compiled without frame pointers (common for C/C++ and older runtimes) give broken stacks, unless the profiler supports DWARF-based unwinding, and interpreted/JIT languages need runtime-specific support for symbols. And never expose <code>/debug/pprof</code> on a public port: it leaks internals and can be used to burn CPU.</blockquote>
+<p>The result usually opens as a colourful picture that few people were ever taught to read.</p>`,
+        he: `<p>נתחיל מהחשבון. trace יכול להגיד לך שבקשה בילתה 80 ms בתוך השירות שלך, אבל לא באיזו פונקציה. <strong>profiler</strong> יכול. הוא דוגם stack traces (בדרך כלל בערך 100 פעמים בשנייה לכל CPU, בפרופיל CPU) ומסכם אותם, כך שהפונקציות שרצות הכי הרבה מופיעות הכי הרבה.</p>
+<p><strong>Continuous</strong> profiling עושה את זה כל הזמן, ב-production, ב-overhead של בערך 1-3%, ושומר את הפרופילים כמו time series. אז אפשר לשאול "מה ה-API עשה ב-14:05 כשה-p99 קפץ?", או להשוות את השעה שלפני deploy לשעה שאחריו.</p>
+<p>הכלי תלוי בשפה שלך ובכמה אתה רוצה לגעת בקוד:</p>
 <table><tr><th>כלי</th><th>איך</th><th>הערות</th></tr>
 <tr><td><strong>Go pprof</strong></td><td>מובנה; <code>net/http/pprof</code> חושף את <code>/debug/pprof/</code></td><td>פרופילים של CPU, heap, goroutine, mutex, block</td></tr>
 <tr><td><strong>async-profiler</strong> (JVM)</td><td>משתמש ב-<code>perf_events</code> וב-AsyncGetCallTrace, בלי safepoint bias</td><td>CPU, alloc, lock, wall-clock; מוציא flame graphs ב-HTML או JFR</td></tr>
@@ -1185,6 +1325,7 @@ $ py-spy record -o profile.svg --pid 1234 --duration 30</pre>
 <tr><td><strong>Grafana Pyroscope</strong></td><td>push מ-SDK או agent של Alloy (כולל eBPF); שומר ומתשאל פרופילים</td><td>משתלב ב-Grafana, קישורים מ-trace לפרופיל</td></tr>
 <tr><td><strong>Parca</strong></td><td>agent מבוסס eBPF, על כל ה-node, בלי אינסטרומנטציה</td><td>דוגם ב-19 Hz כברירת מחדל כדי לשמור על overhead זעיר</td></tr>
 <tr><td><strong>OpenTelemetry eBPF profiler</strong></td><td>נתרם על ידי Elastic (2024); מזין את ה-profiles signal החדש של OTel</td><td>ה-profiles signal עדיין מתבגר — תבדוק את הסטטוס שלו לפני שאתה נשען עליו</td></tr></table>
+<p>לא צריך פלטפורמה כדי לנסות. כל אחת מהפקודות האלה לוקחת פרופיל מתהליך שכבר רץ:</p>
 <pre># Go: grab a 30 s CPU profile from a running service and open the web UI
 $ go tool pprof -http=:8080 'http://payments:6060/debug/pprof/profile?seconds=30'
 $ go tool pprof -top 'http://payments:6060/debug/pprof/heap'     # who holds memory now
@@ -1196,53 +1337,50 @@ $ asprof -d 30 -e alloc -f /tmp/alloc.html 4242               # allocation hot s
 # Python: live top-like view, then a flame graph
 $ py-spy top --pid 1234
 $ py-spy record -o profile.svg --pid 1234 --duration 30</pre>
-<blockquote>⚠️ Production tip: profilers מבוססי eBPF צריכים לפרוש את ה-stack. בינאריים שקומפלו בלי frame pointers (נפוץ ב-C/C++ וב-runtimes ישנים) נותנים stacks שבורים, אלא אם ה-profiler תומך ב-unwinding מבוסס DWARF; שפות interpreted ו-JIT צריכות תמיכה ספציפית ל-runtime בשביל symbols. ואף פעם לא לחשוף את <code>/debug/pprof</code> על פורט ציבורי — זה מדליף פנימיות ואפשר לנצל את זה כדי לשרוף CPU.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: profilers מבוססי eBPF צריכים לפרוש את ה-stack. בינאריים שקומפלו בלי frame pointers (נפוץ ב-C/C++ וב-runtimes ישנים) נותנים stacks שבורים, אלא אם ה-profiler תומך ב-unwinding מבוסס DWARF, ושפות interpreted/JIT צריכות תמיכה ספציפית ל-runtime בשביל symbols. ואף פעם אל תחשוף את <code>/debug/pprof</code> על port ציבורי: זה מדליף פרטים פנימיים, ואפשר לנצל את זה כדי לשרוף CPU.</blockquote>
+<p>התוצאה נפתחת בדרך כלל כתמונה צבעונית שמעט אנשים למדו אי פעם לקרוא.</p>`
       }
     },
     {
-      h: { en: "Reading a flame graph", he: "לקרוא flame graph" },
+      h: { en: "Reading a flame graph", he: "איך קוראים flame graph" },
       body: {
-        en: `<pre>|                    main.handleCheckout (100%)                               |
+        en: `<p>Here is a small one, drawn in text. Before you read the explanation, try to guess which box you would fix first:</p>
+<pre>|                    main.handleCheckout (100%)                               |
 |   json.Marshal (38%)          |  db.Query (22%)   | tax.Calculate (31%) |gc|
 | reflect.Value (29%) |encode..|  pgx.read..        | regexp.Compile (27%)|  |</pre>
-<ul>
-<li><strong>Y axis = stack depth</strong>: callers below, callees above (icicle graphs flip this).</li>
-<li><strong>X axis is NOT time</strong>: frames are sorted alphabetically and merged; <strong>width = share of samples</strong> (time on CPU for a CPU profile, bytes for an alloc profile).</li>
-<li>Look for <strong>wide plateaus at the top</strong> — functions that are themselves burning CPU ("self time"). Above: <code>regexp.Compile</code> at 27% inside <code>tax.Calculate</code> — someone compiles a regex on every request. Hoist it to a package-level variable and you save a quarter of the CPU.</li>
-<li><code>json.Marshal</code> → <code>reflect</code> at 29%: reflection-heavy serialization; consider a code-generated encoder or smaller payloads.</li>
-<li><strong>Differential flame graphs</strong> (Pyroscope "diff" view): red = grew after the deploy, green = shrank. The fastest way to answer "why did CPU go up 20% after v2.31?".</li>
-</ul>
-<p>Pick the right profile type for the question:</p>
+<p>The <strong>Y axis is stack depth</strong>, with callers below and callees above. (Icicle graphs, like this drawing, are flipped, with the caller on top.) The <strong>X axis is NOT time</strong>. The frames are sorted alphabetically and merged, and the <strong>width is the share of samples</strong>: time on CPU in a CPU profile, bytes in an alloc profile.</p>
+<p>So you look for <strong>wide plateaus at the far end of the stack</strong>, functions that burn CPU themselves ("self time"). The one to fix here is <code>regexp.Compile</code>, at 27% inside <code>tax.Calculate</code>. Somebody compiles a regex on every request. Move it to a package-level variable, and you save a quarter of the CPU. The next candidate is <code>json.Marshal</code>, which spends 29% in <code>reflect</code>. That's serialization based on reflection, so consider a code-generated encoder or smaller payloads.</p>
+<p>When you compare two versions, use a <strong>differential flame graph</strong> (the "diff" view in Pyroscope): red grew after the deploy, green shrank. It's the fastest way to answer "why did CPU go up 20% after v2.31?".</p>
+<p>One warning before you profile everything as CPU. A function that waits for a lock doesn't use the CPU, so it won't appear there. Choose the profile by the symptom:</p>
 <table><tr><th>Symptom</th><th>Profile</th></tr>
 <tr><td>High CPU, throttling</td><td>CPU (on-CPU)</td></tr>
 <tr><td>High latency but low CPU</td><td>Off-CPU / wall-clock (waiting on locks, I/O, network)</td></tr>
 <tr><td>GC pauses, memory growth</td><td>Allocation + heap (in-use)</td></tr>
 <tr><td>Goroutine/thread pileup</td><td>Goroutine dump / lock (mutex, block) profile</td></tr></table>
-<blockquote>💡 Real world: teams routinely cut 20-40% of their compute bill after turning on continuous profiling fleet-wide, because the top few hot spots (JSON, regex, logging, compression, TLS handshakes without session reuse) are similar everywhere and were invisible in metrics.</blockquote>`,
-        he: `<pre>|                    main.handleCheckout (100%)                               |
+<blockquote>💡 Real world: teams routinely cut 20-40% of their compute bill after turning on continuous profiling fleet-wide. The top hot spots (JSON, regex, logging, compression, TLS handshakes without session reuse) are similar everywhere, and they were invisible in metrics.</blockquote>
+<p>That explains the bill. The customer who couldn't reach the site left no trace at all, because the request never arrived.</p>`,
+        he: `<p>הנה אחד קטן, מצויר בטקסט. לפני שתקרא את ההסבר, נסה לנחש איזו קופסה היית מתקן קודם:</p>
+<pre>|                    main.handleCheckout (100%)                               |
 |   json.Marshal (38%)          |  db.Query (22%)   | tax.Calculate (31%) |gc|
 | reflect.Value (29%) |encode..|  pgx.read..        | regexp.Compile (27%)|  |</pre>
-<ul>
-<li><strong>ציר Y = עומק ה-stack</strong>: הקוראים למטה, הנקראים למעלה (icicle graphs הופכים את זה).</li>
-<li><strong>ציר X הוא לא זמן</strong>: ה-frames ממוינים לפי א"ב וממוזגים; <strong>רוחב = החלק מה-samples</strong> (זמן על ה-CPU בפרופיל CPU, bytes בפרופיל alloc).</li>
-<li>מחפשים <strong>רמות רחבות בחלק העליון</strong> — פונקציות שבעצמן שורפות CPU ("self time"). למעלה: <code>regexp.Compile</code> ב-27% בתוך <code>tax.Calculate</code> — מישהו מקמפל regex בכל בקשה. תעביר את זה למשתנה ברמת ה-package ותחסוך רבע מה-CPU.</li>
-<li><code>json.Marshal</code> → <code>reflect</code> ב-29%: serialization שנשען על reflection; כדאי לשקול encoder שנוצר בקוד או payloads קטנים יותר.</li>
-<li><strong>Differential flame graphs</strong> (תצוגת ה-"diff" ב-Pyroscope): אדום = גדל אחרי ה-deploy, ירוק = קטן. הדרך הכי מהירה לענות על "למה ה-CPU עלה ב-20% אחרי v2.31?".</li>
-</ul>
-<p>בוחרים את סוג הפרופיל לפי השאלה:</p>
+<p><strong>ציר Y הוא עומק ה-stack</strong>, הקוראים למטה והנקראים למעלה. (ב-icicle graphs, כמו בציור הזה, זה הפוך, והקורא למעלה.) <strong>ציר X הוא לא זמן</strong>. ה-frames ממוינים לפי א"ב וממוזגים, ו<strong>הרוחב הוא החלק מה-samples</strong>: זמן על ה-CPU בפרופיל CPU, bytes בפרופיל alloc.</p>
+<p>לכן מחפשים <strong>רמות רחבות בקצה הרחוק של ה-stack</strong>, פונקציות ששורפות CPU בעצמן ("self time"). מה שכדאי לתקן כאן הוא <code>regexp.Compile</code>, ב-27% בתוך <code>tax.Calculate</code>. מישהו מקמפל regex בכל בקשה. העבר אותו למשתנה ברמת ה-package, וחסכת רבע מה-CPU. המועמד הבא הוא <code>json.Marshal</code>, שמבלה 29% ב-<code>reflect</code>. זה serialization שנשען על reflection, אז שקול encoder שנוצר מראש כקוד או payloads קטנים יותר.</p>
+<p>כשמשווים שתי גרסאות, משתמשים ב-<strong>differential flame graph</strong> (תצוגת ה-"diff" ב-Pyroscope): אדום גדל אחרי ה-deploy, ירוק קטן. זאת הדרך הכי מהירה לענות על "למה ה-CPU עלה ב-20% אחרי v2.31?".</p>
+<p>אזהרה אחת לפני שתעשה לכול פרופיל CPU. פונקציה שמחכה ל-lock לא משתמשת ב-CPU, ולכן היא לא תופיע שם. בחר את הפרופיל לפי הסימפטום:</p>
 <table><tr><th>סימפטום</th><th>פרופיל</th></tr>
 <tr><td>CPU גבוה, throttling</td><td>CPU (on-CPU)</td></tr>
 <tr><td>latency גבוה אבל CPU נמוך</td><td>Off-CPU או wall-clock (המתנה ל-locks, I/O, רשת)</td></tr>
 <tr><td>GC pauses, זיכרון שגדל</td><td>Allocation ו-heap (in-use)</td></tr>
 <tr><td>הצטברות goroutines או threads</td><td>goroutine dump או פרופיל lock (mutex, block)</td></tr></table>
-<blockquote>💡 Real world: צוותים מורידים באופן קבוע 20-40% מחשבון ה-compute אחרי שהם מדליקים continuous profiling על כל הצי, כי ה-hot spots המובילים (JSON, regex, logging, דחיסה, TLS handshakes בלי session reuse) דומים בכל מקום והיו בלתי נראים במטריקות.</blockquote>`
+<blockquote>💡 מהשטח: צוותים מורידים באופן קבוע 20-40% מחשבון ה-compute אחרי שהם מדליקים continuous profiling על כל הצי. ה-hot spots המובילים (JSON, regex, logging, דחיסה, TLS handshakes בלי session reuse) דומים בכל מקום, ובמטריקות הם היו בלתי נראים.</blockquote>
+<p>זה מסביר את החשבון. הלקוח שלא הצליח להגיע לאתר לא השאיר שום עקבה, כי הבקשה שלו אף פעם לא הגיעה.</p>`
       }
     },
     {
-      h: { en: "Synthetic monitoring: probes and browser journeys", he: "Synthetic monitoring: probes ומסעות בדפדפן" },
+      h: { en: "Asking from outside, on a schedule: synthetic monitoring", he: "לשאול מבחוץ, לפי לוח זמנים: synthetic monitoring" },
       body: {
-        en: `<p>Synthetics run scripted checks from outside, on a schedule, from multiple locations. They work when there's <strong>no traffic</strong> (night, new region, a broken DNS record that sends users nowhere — your server-side metrics just go quiet).</p>
-<p><strong>Level 1 — protocol probes</strong> with the Prometheus blackbox exporter:</p>
+        en: `<p>When a DNS record breaks, users are sent nowhere and your server-side metrics just go quiet. At night, or in a new region without users, quiet looks normal. <strong>Synthetic monitoring</strong> fills the silence: it runs scripted checks from outside, on a schedule, from several locations, so there is always at least one "user".</p>
+<p><strong>Level 1 is a protocol probe.</strong> The Prometheus blackbox exporter sends a request and checks the answer. The config has three parts, what a good answer is, whom to ask, and when to alert:</p>
 <pre># blackbox.yml
 modules:
   http_2xx_json:
@@ -1267,8 +1405,9 @@ modules:
 - alert: EndpointDown
   expr: count by (instance) (probe_success == 0) &gt;= 2
   for: 3m</pre>
-<p>Useful series: <code>probe_success</code>, <code>probe_duration_seconds</code>, <code>probe_http_status_code</code>, <code>probe_http_duration_seconds{phase="resolve|connect|tls|processing|transfer"}</code> (breaks latency down per phase), <code>probe_ssl_earliest_cert_expiry</code>.</p>
-<p><strong>Level 2 — multi-step browser checks</strong>: a real headless browser runs a user journey (login → search → add to cart → checkout with a test card). Tools: Checkly (Playwright), Datadog Synthetics, Grafana Synthetic Monitoring (k6 browser), AWS CloudWatch Synthetics canaries, New Relic.</p>
+<p>The relabeling in the middle looks strange at first. Prometheus really scrapes the exporter, and passes the site's address as a parameter. The alert at the end waits for failures from at least 2 locations, so one flaky probe region won't wake you up.</p>
+<p>The probe also gives you useful series: <code>probe_success</code>, <code>probe_duration_seconds</code>, <code>probe_http_status_code</code>, <code>probe_ssl_earliest_cert_expiry</code>, and <code>probe_http_duration_seconds{phase="resolve|connect|tls|processing|transfer"}</code>, which breaks the latency down by phase.</p>
+<p><strong>Level 2 is a browser journey.</strong> A health endpoint can return 200 while the checkout is broken, so a real headless browser walks through what a user does: login → search → add to cart → checkout with a test card. Checkly (Playwright), Datadog Synthetics, Grafana Synthetic Monitoring (k6 browser), AWS CloudWatch Synthetics canaries and New Relic all do it, with scripts that look like this:</p>
 <pre>// Playwright-style journey (Checkly / k6 browser are very similar)
 test('checkout journey', async ({ page }) =&gt; {
   await page.goto('https://shop.example.com');
@@ -1279,9 +1418,10 @@ test('checkout journey', async ({ page }) =&gt; {
   await page.goto('https://shop.example.com/checkout');
   await expect(page.getByText('Order summary')).toBeVisible({ timeout: 5000 });
 });</pre>
-<blockquote>⚠️ Production tip: synthetic users need care: tag their traffic (header or test accounts) so it's excluded from business analytics and fraud models, use a sandbox payment method, and don't let a 1-minute browser check from 10 locations quietly become your most expensive monitoring line item.</blockquote>`,
-        he: `<p>Synthetics מריצים בדיקות מתוסרטות מבחוץ, לפי לוח זמנים, מכמה מיקומים. הם עובדים גם כש<strong>אין traffic</strong> (לילה, region חדש, רשומת DNS שבורה ששולחת משתמשים לשום מקום — המטריקות בצד השרת פשוט משתתקות).</p>
-<p><strong>רמה 1 — probes ברמת הפרוטוקול</strong> עם blackbox exporter של Prometheus:</p>
+<blockquote>⚠️ Production tip: synthetic users need care. Tag their traffic (header or test accounts), so it's excluded from business analytics and fraud models. Use a sandbox payment method. And don't let a 1-minute browser check from 10 locations quietly become your most expensive monitoring line item.</blockquote>
+<p>A script runs from a clean data center on a fast network. Your customers don't.</p>`,
+        he: `<p>כשרשומת DNS נשברת, המשתמשים נשלחים לשום מקום והמטריקות בצד השרת פשוט משתתקות. בלילה, או ב-region חדש בלי משתמשים, שקט נראה נורמלי. <strong>Synthetic monitoring</strong> ממלא את השקט: הוא מריץ בדיקות מתוסרטות מבחוץ, לפי לוח זמנים ומכמה מיקומים, כך שתמיד יש לפחות "משתמש" אחד.</p>
+<p><strong>רמה 1 היא probe ברמת הפרוטוקול.</strong> ה-blackbox exporter של Prometheus שולח בקשה ובודק את התשובה. בקונפיגורציה יש שלושה חלקים, מהי תשובה טובה, את מי שואלים, ומתי שולחים alert:</p>
 <pre># blackbox.yml
 modules:
   http_2xx_json:
@@ -1306,8 +1446,9 @@ modules:
 - alert: EndpointDown
   expr: count by (instance) (probe_success == 0) &gt;= 2
   for: 3m</pre>
-<p>series שימושיים: <code>probe_success</code>, <code>probe_duration_seconds</code>, <code>probe_http_status_code</code>, <code>probe_http_duration_seconds{phase="resolve|connect|tls|processing|transfer"}</code> (מפרק את ה-latency לפי שלב), <code>probe_ssl_earliest_cert_expiry</code>.</p>
-<p><strong>רמה 2 — בדיקות דפדפן מרובות שלבים</strong>: דפדפן headless אמיתי מריץ מסע משתמש (login ← חיפוש ← הוספה לעגלה ← checkout עם כרטיס בדיקה). כלים: Checkly (Playwright), Datadog Synthetics, Grafana Synthetic Monitoring (k6 browser), canaries של AWS CloudWatch Synthetics, New Relic.</p>
+<p>ה-relabeling שבאמצע נראה מוזר בהתחלה. בפועל Prometheus עושה scrape ל-exporter, ומעביר לו את כתובת האתר כפרמטר. ה-alert שבסוף מחכה לכשל מ-2 מיקומים לפחות, כך ש-region אחד לא יציב של probes לא יעיר אותך.</p>
+<p>ה-probe נותן גם series שימושיים: <code>probe_success</code>, <code>probe_duration_seconds</code>, <code>probe_http_status_code</code>, <code>probe_ssl_earliest_cert_expiry</code>, ו-<code>probe_http_duration_seconds{phase="resolve|connect|tls|processing|transfer"}</code>, שמפרק את ה-latency לפי שלבים.</p>
+<p><strong>רמה 2 היא מסע בדפדפן.</strong> endpoint של health יכול להחזיר 200 בזמן שה-checkout שבור, ולכן דפדפן headless אמיתי עובר על מה שמשתמש עושה: login ← חיפוש ← הוספה לעגלה ← checkout עם כרטיס בדיקה. Checkly (Playwright), Datadog Synthetics, Grafana Synthetic Monitoring (k6 browser), canaries של AWS CloudWatch Synthetics ו-New Relic עושים את זה, עם סקריפטים שנראים ככה:</p>
 <pre>// Playwright-style journey (Checkly / k6 browser are very similar)
 test('checkout journey', async ({ page }) =&gt; {
   await page.goto('https://shop.example.com');
@@ -1318,18 +1459,20 @@ test('checkout journey', async ({ page }) =&gt; {
   await page.goto('https://shop.example.com/checkout');
   await expect(page.getByText('Order summary')).toBeVisible({ timeout: 5000 });
 });</pre>
-<blockquote>⚠️ Production tip: משתמשים סינתטיים צריכים טיפול: לתייג את ה-traffic שלהם (header או חשבונות בדיקה) כדי שלא ייכנס ל-analytics העסקי ולמודלים של fraud, להשתמש באמצעי תשלום של sandbox, ולא לתת לבדיקת דפדפן כל דקה מ-10 מיקומים להפוך בשקט לשורה הכי יקרה בחשבון המוניטורינג.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: משתמשים סינתטיים צריכים טיפול. תייג את ה-traffic שלהם (header או חשבונות בדיקה), כדי שלא ייכנס ל-analytics העסקי ולמודלים של fraud. השתמש באמצעי תשלום של sandbox. ואל תיתן לבדיקת דפדפן כל דקה מ-10 מיקומים להפוך בשקט לשורה הכי יקרה בחשבון ה-monitoring.</blockquote>
+<p>סקריפט רץ מ-data center נקי על רשת מהירה. הלקוחות שלך לא.</p>`
       }
     },
     {
-      h: { en: "RUM and Core Web Vitals", he: "RUM ו-Core Web Vitals" },
+      h: { en: "What real users feel: RUM and Core Web Vitals", he: "מה משתמשים אמיתיים מרגישים: RUM ו-Core Web Vitals" },
       body: {
-        en: `<p><strong>Real User Monitoring</strong> is JavaScript (or a mobile SDK) in the real client that reports what each user experienced: page loads, errors, long tasks, slow API calls — sliced by country, device, browser, connection type and release.</p>
-<p>Google's <strong>Core Web Vitals</strong> (assessed at the <strong>75th percentile</strong> of page loads, separately for mobile and desktop):</p>
+        en: `<p><strong>Real User Monitoring</strong> is a piece of JavaScript (or a mobile SDK) in the real client that reports what each user experienced: page loads, errors, long tasks and slow API calls. You can slice it by country, device, browser, connection type and release.</p>
+<p>What should it measure? Google's <strong>Core Web Vitals</strong> are a good default. They are assessed at the <strong>75th percentile</strong> of page loads, separately for mobile and desktop:</p>
 <table><tr><th>Metric</th><th>Measures</th><th>Good</th><th>Poor</th></tr>
 <tr><td><strong>LCP</strong> Largest Contentful Paint</td><td>Loading: when the main content appears</td><td>≤ 2.5 s</td><td>&gt; 4 s</td></tr>
 <tr><td><strong>INP</strong> Interaction to Next Paint</td><td>Responsiveness to clicks/taps/keys (replaced FID in March 2024)</td><td>≤ 200 ms</td><td>&gt; 500 ms</td></tr>
 <tr><td><strong>CLS</strong> Cumulative Layout Shift</td><td>Visual stability: content jumping around</td><td>≤ 0.1</td><td>&gt; 0.25</td></tr></table>
+<p>In code, collecting them takes a few lines. Look at how <code>send</code> leaves the browser:</p>
 <pre>import { onLCP, onINP, onCLS, onTTFB } from 'web-vitals';
 
 function send(metric) {
@@ -1340,14 +1483,17 @@ function send(metric) {
   navigator.sendBeacon('/rum', body);   // survives page unload, unlike fetch() without keepalive
 }
 onLCP(send); onINP(send); onCLS(send); onTTFB(send);</pre>
-<p>RUM also links the front end to the back end: propagate a <code>traceparent</code> header from the browser and a slow click becomes a distributed trace through your API. OpenTelemetry has browser instrumentation; commercial RUM (Datadog, Sentry, New Relic, Grafana Faro, Elastic) does this out of the box.</p>
-<blockquote>💡 Real world: your server p99 can be a flat 120 ms while users in India on mid-range Android phones see an LCP of 5 s, because the problem is a 2 MB JavaScript bundle and a hero image without <code>fetchpriority="high"</code> — invisible to every server-side signal. Only RUM shows it.</blockquote>`,
-        he: `<p><strong>Real User Monitoring</strong> הוא JavaScript (או SDK במובייל) בתוך הלקוח האמיתי שמדווח מה כל משתמש חווה: טעינות עמוד, שגיאות, long tasks, קריאות API איטיות — מפולח לפי מדינה, מכשיר, דפדפן, סוג חיבור וגרסה.</p>
-<p>ה-<strong>Core Web Vitals</strong> של Google (נמדדים ב-<strong>אחוזון 75</strong> של טעינות העמוד, בנפרד ל-mobile ול-desktop):</p>
+<p>Many measurements are final only when the user leaves the page, and that is why the code uses <code>sendBeacon</code>: the request survives the page being closed.</p>
+<p>RUM can also connect the front end to the back end. If the browser sends a <code>traceparent</code> header, a slow click becomes a distributed trace through your API. OpenTelemetry has browser instrumentation, and commercial RUM (Datadog, Sentry, New Relic, Grafana Faro, Elastic) does this out of the box.</p>
+<blockquote>💡 Real world: your server p99 can be a flat 120 ms while users in India on mid-range Android phones see an LCP of 5 s. The problem is a 2 MB JavaScript bundle and a hero image without <code>fetchpriority="high"</code>, which no server-side signal can see. Only RUM shows it.</blockquote>
+<p>We now have all the tools. Let's go back to the complaints.</p>`,
+        he: `<p><strong>Real User Monitoring</strong> הוא קטע JavaScript (או SDK במובייל) בתוך הלקוח האמיתי, שמדווח מה כל משתמש חווה: טעינות עמוד, שגיאות, long tasks וקריאות API איטיות. אפשר לפלח את זה לפי מדינה, מכשיר, דפדפן, סוג חיבור וגרסה.</p>
+<p>מה כדאי למדוד? ה-<strong>Core Web Vitals</strong> של Google הם ברירת מחדל טובה. הם נבחנים ב<strong>אחוזון 75</strong> של טעינות העמוד, בנפרד ל-mobile ול-desktop:</p>
 <table><tr><th>מטריקה</th><th>מודדת</th><th>טוב</th><th>גרוע</th></tr>
 <tr><td><strong>LCP</strong> Largest Contentful Paint</td><td>טעינה: מתי התוכן המרכזי מופיע</td><td>≤ 2.5 s</td><td>&gt; 4 s</td></tr>
 <tr><td><strong>INP</strong> Interaction to Next Paint</td><td>תגובתיות ללחיצות, נגיעות ומקשים (החליף את FID במרץ 2024)</td><td>≤ 200 ms</td><td>&gt; 500 ms</td></tr>
 <tr><td><strong>CLS</strong> Cumulative Layout Shift</td><td>יציבות ויזואלית: תוכן שקופץ</td><td>≤ 0.1</td><td>&gt; 0.25</td></tr></table>
+<p>בקוד, האיסוף שלהם הוא כמה שורות. הסתכל איך <code>send</code> יוצא מהדפדפן:</p>
 <pre>import { onLCP, onINP, onCLS, onTTFB } from 'web-vitals';
 
 function send(metric) {
@@ -1358,14 +1504,17 @@ function send(metric) {
   navigator.sendBeacon('/rum', body);   // survives page unload, unlike fetch() without keepalive
 }
 onLCP(send); onINP(send); onCLS(send); onTTFB(send);</pre>
-<p>RUM גם מחבר את ה-front end ל-back end: מעבירים header של <code>traceparent</code> מהדפדפן, ולחיצה איטית הופכת ל-distributed trace שעובר דרך ה-API. ל-OpenTelemetry יש אינסטרומנטציה לדפדפן; RUM מסחרי (Datadog, Sentry, New Relic, Grafana Faro, Elastic) עושה את זה מהקופסה.</p>
-<blockquote>💡 Real world: ה-p99 בשרת שלך יכול להיות 120ms יציב בזמן שמשתמשים בהודו עם טלפוני Android בינוניים רואים LCP של 5 שניות, כי הבעיה היא bundle של JavaScript במשקל 2MB ותמונת hero בלי <code>fetchpriority="high"</code> — בלתי נראה לכל אות בצד השרת. רק RUM מראה את זה.</blockquote>`
+<p>הרבה מהמדידות סופיות רק כשהמשתמש עוזב את העמוד, ולכן הקוד משתמש ב-<code>sendBeacon</code>: הבקשה שורדת גם כשהעמוד נסגר.</p>
+<p>ה-RUM גם יכול לחבר את ה-front end ל-back end. אם הדפדפן שולח header של <code>traceparent</code>, לחיצה איטית הופכת ל-distributed trace שעובר דרך ה-API שלך. ל-OpenTelemetry יש instrumentation לדפדפן, ו-RUM מסחרי (Datadog, Sentry, New Relic, Grafana Faro, Elastic) עושה את זה מהקופסה.</p>
+<blockquote>💡 מהשטח: ה-p99 בשרת שלך יכול להיות 120ms יציב בזמן שמשתמשים בהודו עם טלפוני Android בינוניים רואים LCP של 5 שניות. הבעיה היא bundle של JavaScript במשקל 2MB ותמונת hero בלי <code>fetchpriority="high"</code>, ושום סיגנל בצד השרת לא רואה את זה. רק RUM מראה את זה.</blockquote>
+<p>יש לנו עכשיו את כל הכלים. נחזור לתלונות.</p>`
       }
     },
     {
-      h: { en: "When each catches what", he: "מה כל כלי תופס ומתי" },
+      h: { en: "Which tool would have caught it?", he: "איזה כלי היה תופס את זה?" },
       body: {
-        en: `<table><tr><th>Failure</th><th>Server metrics/traces</th><th>Synthetics</th><th>RUM</th><th>Profiling</th></tr>
+        en: `<p>Find our complaints in this table: the slow phones, the Safari button, the site that was unreachable at night, and the bill. Read each row from left to right, and see how few failures one tool covers alone:</p>
+<table><tr><th>Failure</th><th>Server metrics/traces</th><th>Synthetics</th><th>RUM</th><th>Profiling</th></tr>
 <tr><td>DNS record deleted / CDN misrouted</td><td>❌ (traffic just drops)</td><td>✅ immediately</td><td>⚠️ only if beacons reach you</td><td>❌</td></tr>
 <tr><td>Site down at 03:00, zero traffic</td><td>❌</td><td>✅</td><td>❌</td><td>❌</td></tr>
 <tr><td>Expiring cert, broken login flow</td><td>⚠️</td><td>✅</td><td>⚠️ after users hit it</td><td>❌</td></tr>
@@ -1373,9 +1522,18 @@ onLCP(send); onINP(send); onCLS(send); onTTFB(send);</pre>
 <tr><td>JS error breaking checkout button on Safari</td><td>❌</td><td>⚠️ if you test Safari</td><td>✅</td><td>❌</td></tr>
 <tr><td>CPU up 30% after deploy, cost spike</td><td>✅ that it happened</td><td>❌</td><td>❌</td><td>✅ which function</td></tr>
 <tr><td>p99 latency from lock contention</td><td>✅ trace shows the slow span</td><td>⚠️</td><td>⚠️</td><td>✅ off-CPU / mutex profile shows why</td></tr></table>
-<p>A practical rollout order: <strong>1)</strong> blackbox probes for every public endpoint + cert expiry, <strong>2)</strong> 3-5 browser journeys for revenue-critical flows (login, checkout, signup), <strong>3)</strong> RUM with Core Web Vitals per release, <strong>4)</strong> continuous profiling on the top services by compute cost, then fleet-wide.</p>
-<blockquote>💡 Real world: synthetics are your <em>availability SLI from the outside</em>, RUM is your <em>experience SLI</em>; they disagree often, and both are right. Synthetics run from clean data centers on fast networks, so they show best-case; RUM shows the real long tail.</blockquote>`,
-        he: `<table><tr><th>כשל</th><th>מטריקות/traces בשרת</th><th>Synthetics</th><th>RUM</th><th>Profiling</th></tr>
+<p>None of the four appears as a clear ✅ in the server column, except that you'd know the CPU went up. That's how the dashboards could be green and the customers unhappy at the same time.</p>
+<p>You don't have to add everything at once. A practical order is:</p>
+<ol>
+<li>Blackbox probes for every public endpoint, plus cert expiry.</li>
+<li>3-5 browser journeys for the flows that bring in money (login, checkout, signup).</li>
+<li>RUM with Core Web Vitals per release.</li>
+<li>Continuous profiling on the services that cost the most compute, and then fleet-wide.</li>
+</ol>
+<blockquote>💡 Real world: synthetics are your <em>availability SLI from the outside</em>, and RUM is your <em>experience SLI</em>. They often disagree, and both are right. Synthetics show the best case, from clean data centers on fast networks, and RUM shows the real long tail.</blockquote>
+<p>What to remember: metrics tell you that something is slow, a profile tells you which code, a synthetic check speaks up when nobody is there, and RUM tells you what it felt like. Next, see how to turn these signals into alerts that deserve attention in <a href="#/lesson/obs-alerting">alerting</a>, or follow one slow request through many services in <a href="#/lesson/obs-traces">distributed tracing</a>.</p>`,
+        he: `<p>חפש בטבלה את התלונות שלנו: הטלפונים האיטיים, הכפתור ב-Safari, האתר שלא היה נגיש בלילה, והחשבון. קרא כל שורה מתחילתה ועד סופה, וראה כמה מעט כשלים כלי אחד מכסה לבדו:</p>
+<table><tr><th>כשל</th><th>מטריקות/traces בשרת</th><th>Synthetics</th><th>RUM</th><th>Profiling</th></tr>
 <tr><td>רשומת DNS נמחקה / CDN מנתב לא נכון</td><td>❌ (ה-traffic פשוט יורד)</td><td>✅ מיד</td><td>⚠️ רק אם ה-beacons מגיעים אליך</td><td>❌</td></tr>
 <tr><td>האתר למטה ב-03:00, אפס traffic</td><td>❌</td><td>✅</td><td>❌</td><td>❌</td></tr>
 <tr><td>cert שעומד לפוג, login flow שבור</td><td>⚠️</td><td>✅</td><td>⚠️ אחרי שמשתמשים נתקלים</td><td>❌</td></tr>
@@ -1383,8 +1541,16 @@ onLCP(send); onINP(send); onCLS(send); onTTFB(send);</pre>
 <tr><td>שגיאת JS ששוברת את כפתור ה-checkout ב-Safari</td><td>❌</td><td>⚠️ אם בודקים ב-Safari</td><td>✅</td><td>❌</td></tr>
 <tr><td>CPU עלה ב-30% אחרי deploy, קפיצה בעלות</td><td>✅ שזה קרה</td><td>❌</td><td>❌</td><td>✅ איזו פונקציה</td></tr>
 <tr><td>p99 latency בגלל lock contention</td><td>✅ ה-trace מראה את ה-span האיטי</td><td>⚠️</td><td>⚠️</td><td>✅ פרופיל off-CPU או mutex מראה למה</td></tr></table>
-<p>סדר rollout מעשי: <strong>1)</strong> blackbox probes לכל endpoint ציבורי ועל תפוגת certs, <strong>2)</strong> 3-5 מסעות דפדפן ל-flows שמכניסים כסף (login, checkout, signup), <strong>3)</strong> RUM עם Core Web Vitals לכל release, <strong>4)</strong> continuous profiling על השירותים המובילים בעלות compute, ואז על כל הצי.</p>
-<blockquote>💡 Real world: synthetics הם ה-<em>availability SLI מבחוץ</em>, RUM הוא ה-<em>experience SLI</em>; הם לא מסכימים הרבה פעמים, ושניהם צודקים. synthetics רצים מ-data centers נקיים על רשתות מהירות, אז הם מראים את המקרה הטוב; RUM מראה את ה-long tail האמיתי.</blockquote>`
+<p>לאף אחת מהארבע אין ✅ ברור בעמודה של השרת, חוץ מזה שהיית יודע שה-CPU עלה. כך ה-dashboards יכלו להיות ירוקים והלקוחות לא מרוצים, באותו זמן.</p>
+<p>לא חייבים להוסיף הכול בבת אחת. סדר מעשי הוא:</p>
+<ol>
+<li>blackbox probes לכל endpoint ציבורי, ועל תפוגת certs.</li>
+<li>3-5 מסעות דפדפן ל-flows שמכניסים כסף (login, checkout, signup).</li>
+<li>RUM עם Core Web Vitals לכל release.</li>
+<li>continuous profiling על השירותים שעולים הכי הרבה compute, ואז על כל הצי.</li>
+</ol>
+<blockquote>💡 מהשטח: synthetics הם ה-<em>availability SLI מבחוץ</em>, ו-RUM הוא ה-<em>experience SLI</em>. לעתים קרובות הם לא מסכימים, ושניהם צודקים. synthetics מראים את המקרה הטוב, מ-data centers נקיים על רשתות מהירות, ו-RUM מראה את ה-long tail האמיתי.</blockquote>
+<p>מה לזכור: metrics אומרים לך שמשהו איטי, פרופיל אומר איזה קוד, בדיקה סינתטית מדברת גם כשאף אחד לא נמצא, ו-RUM אומר איך זה הרגיש. בהמשך תוכל לראות איך הופכים את הסיגנלים האלה ל-alerts שראויים לתשומת לב בשיעור על <a href="#/lesson/obs-alerting">alerting</a>, או לעקוב אחרי בקשה איטית אחת דרך הרבה שירותים בשיעור על <a href="#/lesson/obs-traces">distributed tracing</a>.</p>`
       }
     }
   ],

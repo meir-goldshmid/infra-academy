@@ -15,11 +15,19 @@ INFRA.lessons.push({
   order: 10,
   icon: "🧮",
   level: 3,
-  minutes: 22,
+  minutes: 25,
   title: t("DynamoDB in Depth: Keys, Indexes, Capacity Math and the Surprise Bill", "DynamoDB לעומק: keys, אינדקסים, חשבון capacity והחשבונית המפתיעה"),
   tldr: t(
     "DynamoDB is a key-value store that is fast only along the keys you designed: list the access patterns first, then pick partition key, sort key and GSIs to serve them. Reads cost 1 RCU per 4 KB (half for eventually consistent), writes 1 WCU per 1 KB, transactions double it, each partition tops out at 3,000 RCU / 1,000 WCU, and a Scan reads (and bills) the whole table.",
     "DynamoDB הוא key-value store שמהיר רק לאורך ה-keys שתכננת: קודם כותבים את ה-access patterns, ורק אז בוחרים partition key, sort key ו-GSI-ים שישרתו אותם. קריאה עולה RCU אחד לכל 4 KB (חצי ל-eventually consistent), כתיבה WCU אחד לכל 1 KB, טרנזקציה מכפילה, כל partition נעצר ב-3,000 RCU ו-1,000 WCU, ו-Scan קורא (ומחייב) את כל הטבלה."
+  ),
+  intro: t(
+`<p>A shop moves its orders from Postgres to DynamoDB. Launch day goes well: every page loads in a few milliseconds and there are no servers to look after. Then someone adds a small admin screen, "open orders by status". It works on the test table with a hundred orders. In production it reads the entire table on every refresh, and at the end of the month the bill has a line nobody can explain.</p>
+<p>Nothing broke. DynamoDB did exactly what it was asked to do, and charged for it. It is a database where the design of the keys decides both the speed and the price.</p>
+<p>In this lesson we'll build that orders table properly. By the end you'll be able to turn a list of screens into keys and indexes, calculate what a read or a write costs, and find out why a table throttles when most of its capacity is unused.</p>`,
+`<p>חנות מעבירה את ההזמנות שלה מ-Postgres ל-DynamoDB. יום ההשקה עובר יפה: כל דף נטען תוך מילישניות, ואין שרתים לתחזק. ואז מישהו מוסיף מסך ניהול קטן, "הזמנות פתוחות לפי סטטוס". על טבלת הבדיקות, עם מאה הזמנות, הוא עובד. ב-production הוא קורא את כל הטבלה בכל רענון, ובסוף החודש מופיעה בחשבונית שורה שאף אחד לא יודע להסביר.</p>
+<p>שום דבר לא התקלקל. DynamoDB עשה בדיוק מה שביקשו ממנו, וחייב על זה. זה מסד נתונים שבו תכנון ה-keys קובע גם את המהירות וגם את המחיר.</p>
+<p>בשיעור הזה נבנה את טבלת ההזמנות כמו שצריך. בסוף תדע להפוך רשימה של מסכים ל-keys ולאינדקסים, לחשב כמה עולה קריאה או כתיבה, ולהבין למה טבלה עושה throttle כשרוב ה-capacity שלה לא מנוצל.</p>`
   ),
   analogy: t(
     "DynamoDB is a giant warehouse of numbered shelves run by robots. You give the robot a shelf number (partition key) and optionally a position on the shelf (sort key), and it fetches in milliseconds no matter how big the warehouse gets. Ask it for 'all red boxes' and it has to walk every aisle, and you pay for every step. Each shelf also has a forklift with a fixed speed: if everyone wants shelf 42, the line forms there while the rest of the warehouse sits idle.",
@@ -27,30 +35,37 @@ INFRA.lessons.push({
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+      h: t("What you get, and what you give up", "מה מקבלים, ועל מה מוותרים"),
       body: t(
-`<p><strong>db-sql-vs-nosql</strong> placed DynamoDB among the database families. This lesson is the working manual: how to model, size, secure and pay for it.</p>
-<p>DynamoDB is a fully managed, serverless key-value and document database: no instances, no patching, no connection pools, single-digit millisecond latency at any size, and an HTTPS API (<code>GetItem</code>, <code>Query</code>, <code>PutItem</code>...) instead of SQL connections. That last part is why it fits Lambda so well: no connection storms.</p>
-<p><strong>Use it when:</strong> the access patterns are known and key-shaped (get the user, list the user's orders by date, look up a session), traffic is spiky or huge, and you want zero servers. Typical: sessions, carts, user profiles, idempotency keys, IoT device state, leaderboards with a GSI, metadata for S3 objects.</p>
-<p><strong>Don't use it when:</strong> you need ad-hoc queries, joins, reporting, or the access patterns are still unknown. Every new screen that filters by a non-key attribute becomes a Scan or a new index.</p>
-<blockquote>💡 Pick <strong>Aurora/RDS (Postgres)</strong> instead when the product is still finding its queries or needs joins and reporting; pick <strong>ElastiCache/Redis</strong> when you need sub-millisecond reads and can lose data; pick <strong>OpenSearch</strong> for full-text search (fed from DynamoDB Streams).</blockquote>`,
-`<p>השיעור <strong>db-sql-vs-nosql</strong> מיקם את DynamoDB בין משפחות מסדי הנתונים. השיעור הזה הוא המדריך המעשי: איך ממדלים, מתכננים גודל, מאבטחים ומשלמים.</p>
-<p>DynamoDB הוא מסד key-value ו-document מנוהל לגמרי ו-serverless: אין instances, אין patching, אין connection pools, latency של מילישניות בודדות בכל גודל, ו-API של HTTPS (<code>GetItem</code>, <code>Query</code>, <code>PutItem</code>...) במקום חיבורי SQL. החלק האחרון הוא הסיבה שהוא מתאים כל כך ל-Lambda: אין סערות חיבורים.</p>
-<p><strong>משתמשים בו כש:</strong> ה-access patterns ידועים ובנויים סביב key (שלוף את המשתמש, הצג את ההזמנות שלו לפי תאריך, חפש session), התנועה קופצנית או ענקית, ואתה רוצה אפס שרתים. דוגמאות: sessions, עגלות קניות, פרופילי משתמש, idempotency keys, מצב של מכשירי IoT, טבלאות ניקוד עם GSI, metadata לאובייקטים ב-S3.</p>
-<p><strong>לא משתמשים בו כש:</strong> צריך שאילתות אד-הוק, joins או דוחות, או שה-access patterns עוד לא ידועים. כל מסך חדש שמסנן לפי שדה שאינו key הופך ל-Scan או לאינדקס חדש.</p>
-<blockquote>💡 בחר <strong>Aurora/RDS (Postgres)</strong> כשהמוצר עדיין מחפש את השאילתות שלו או צריך joins ודוחות; בחר <strong>ElastiCache/Redis</strong> כשצריך קריאות מתחת למילישנייה ומותר לאבד מידע; בחר <strong>OpenSearch</strong> לחיפוש טקסט חופשי (שמוזן מ-DynamoDB Streams).</blockquote>`
+`<p>The lesson on <a href="#/lesson/db-sql-vs-nosql">SQL vs NoSQL</a> placed DynamoDB among the database families. Here we learn to work with it.</p>
+<p>DynamoDB is a fully managed, serverless store for key-value data and documents. There are no instances, no patching and no connection pools, and latency stays in single-digit milliseconds at any size. Your code talks to it through an HTTPS API (<code>GetItem</code>, <code>Query</code>, <code>PutItem</code>...) instead of an SQL connection. That is why it fits Lambda so well: a thousand functions starting at once don't open a thousand database connections.</p>
+<p>In return, you give up free-form queries. <strong>It's a good choice when</strong> the access patterns are known and look like a key: get the user, list the user's orders by date, look up a session. Spiky or huge traffic, and a wish for zero servers, are two more reasons. Typical uses are sessions, carts, user profiles, idempotency keys, IoT device state, leaderboards with a GSI, and metadata for S3 objects.</p>
+<p><strong>It's a poor choice when</strong> you need ad-hoc queries, joins or reporting, or when nobody knows the access patterns yet. Every new screen that filters by an attribute which isn't a key becomes a Scan or a new index, exactly like our admin screen.</p>
+<blockquote>💡 If the product is still finding its queries, or needs joins and reports, start with <strong>Aurora/RDS (Postgres)</strong>. If you need sub-millisecond reads and can afford to lose data, use <strong>ElastiCache/Redis</strong>. For full-text search use <strong>OpenSearch</strong>, fed from DynamoDB Streams.</blockquote>
+<p>Our orders shop knows its screens, so DynamoDB can work. To see why the admin screen went wrong, we need to know what a key does.</p>`,
+`<p>השיעור על <a href="#/lesson/db-sql-vs-nosql">SQL מול NoSQL</a> מיקם את DynamoDB בין משפחות מסדי הנתונים. כאן נלמד לעבוד איתו.</p>
+<p>DynamoDB הוא מסד מנוהל לגמרי ו-serverless, לנתוני key-value ול-documents. אין instances, אין patching ואין connection pools, וה-latency נשאר מילישניות בודדות בכל גודל. הקוד שלך מדבר איתו דרך API של HTTPS (<code>GetItem</code>, <code>Query</code>, <code>PutItem</code>...) ולא דרך חיבור SQL. לכן הוא מתאים כל כך ל-Lambda: אלף פונקציות שעולות בבת אחת לא פותחות אלף חיבורים למסד.</p>
+<p>בתמורה אתה מוותר על שאילתות חופשיות. <strong>הוא בחירה טובה כש</strong>ה-access patterns ידועים ונראים כמו key: שלוף את המשתמש, הצג את ההזמנות שלו לפי תאריך, חפש session. תנועה קופצנית או ענקית, ורצון באפס שרתים, הם שתי סיבות נוספות. שימושים נפוצים הם sessions, עגלות קניות, פרופילי משתמש, idempotency keys, מצב של מכשירי IoT, טבלאות ניקוד עם GSI ו-metadata לאובייקטים ב-S3.</p>
+<p><strong>הוא בחירה גרועה כש</strong>צריך שאילתות אד-הוק, joins או דוחות, או כשאף אחד עוד לא יודע מה ה-access patterns. כל מסך חדש שמסנן לפי שדה שאינו key הופך ל-Scan או לאינדקס חדש, בדיוק כמו מסך הניהול שלנו.</p>
+<blockquote>💡 אם המוצר עדיין מחפש את השאילתות שלו, או צריך joins ודוחות, התחל עם <strong>Aurora/RDS (Postgres)</strong>. אם צריך קריאות מתחת למילישנייה ומותר לאבד מידע, בחר <strong>ElastiCache/Redis</strong>. לחיפוש טקסט חופשי בחר <strong>OpenSearch</strong>, שמוזן מ-DynamoDB Streams.</blockquote>
+<p>חנות ההזמנות שלנו מכירה את המסכים שלה, אז DynamoDB יכול להתאים. כדי להבין מה השתבש במסך הניהול, צריך לדעת מה key עושה.</p>`
       )
     },
     {
-      h: t("The core model: keys, indexes, capacity units and limits", "המודל: keys, אינדקסים, יחידות capacity ומגבלות"),
+      h: t("What a key does, and what a read costs", "מה key עושה, וכמה עולה קריאה"),
       body: t(
-`<ul>
-<li><strong>Table</strong> = items (rows) with flexible attributes. Only the primary key is fixed.</li>
-<li><strong>Partition key (PK)</strong>: hashed to pick the physical partition. <strong>Sort key (SK)</strong>, optional: orders items inside one partition key, so <code>Query</code> can do ranges (<code>begins_with</code>, <code>between</code>, newest first).</li>
-<li><strong>Item collection</strong>: all items that share one PK. A <code>Query</code> reads one collection; a <code>Scan</code> reads the whole table.</li>
-<li><strong>GSI</strong> (global secondary index): a different PK/SK over the same data, kept in sync <em>asynchronously</em>, so GSI reads are always eventually consistent. Add or drop any time. It has its own capacity, and every base-table write that touches it costs extra WCUs.</li>
-<li><strong>LSI</strong> (local secondary index): same PK, different SK. Supports strongly consistent reads, but <em>must be defined when the table is created</em>, and it caps each item collection at 10 GB. Most teams avoid LSIs.</li>
+`<p>A <strong>table</strong> holds items (rows) with flexible attributes. Only the primary key is fixed, and it has one or two parts:</p>
+<ul>
+<li>The <strong>partition key (PK)</strong> is hashed, and the hash picks the physical partition where the item lives.</li>
+<li>The <strong>sort key (SK)</strong> is optional. It orders the items that share one partition key, so a <code>Query</code> can ask for a range: <code>begins_with</code>, <code>between</code>, or newest first.</li>
 </ul>
+<p>All the items with the same PK are called an <strong>item collection</strong>. A <code>Query</code> reads one collection, and a <code>Scan</code> reads the whole table. The admin screen had no key that starts with a status, so all it could do was Scan.</p>
+<p>When you need to look at the same data by another key, you add an index. There are two kinds:</p>
+<ul>
+<li>A <strong>GSI</strong> (global secondary index) has a different PK and SK over the same data. DynamoDB copies changes into it <em>asynchronously</em>, so reads from a GSI are always eventually consistent. You can add or drop one at any time. It has its own capacity, and every write to the table that touches it costs extra WCUs.</li>
+<li>An <strong>LSI</strong> (local secondary index) keeps the PK and changes only the SK. It supports strongly consistent reads, but it <em>must be defined when the table is created</em>, and it limits each item collection to 10 GB. Most teams avoid LSIs.</li>
+</ul>
+<p>A few limits shape every design. The second row will matter most later on:</p>
 <table>
 <tr><th>Limit (as of 2026)</th><th>Value</th></tr>
 <tr><td>Max item size (all attribute names + values)</td><td>400 KB</td></tr>
@@ -60,21 +75,28 @@ INFRA.lessons.push({
 <tr><td>Query / Scan page</td><td>1 MB of data read per call, then paginate</td></tr>
 <tr><td>Tables per region</td><td>2,500 initial quota</td></tr>
 </table>
-<p><strong>Capacity math</strong> (the part every interview and every bill tests):</p>
+<p><strong>Now the capacity math.</strong> DynamoDB counts work in two units:</p>
 <ul>
-<li>1 <strong>RCU</strong> = one strongly consistent read of up to 4 KB per second, or two eventually consistent reads. Transactional read = 2 RCUs per 4 KB.</li>
-<li>1 <strong>WCU</strong> = one write of up to 1 KB per second. Transactional write = 2 WCUs per 1 KB.</li>
-<li>Sizes round <em>up</em> per item: a 6 KB item costs 2 RCU strong, 1 RCU eventual, 4 RCU transactional. A 2.5 KB write costs 3 WCU, or 6 inside a transaction.</li>
-<li><code>Query</code> sums the sizes of all items it read and rounds up once, so 100 items of 400 bytes = 40 KB = 10 RCU strong. A <code>FilterExpression</code> runs <em>after</em> the read: you pay for what was read, not what was returned.</li>
+<li>One <strong>RCU</strong> is one strongly consistent read of up to 4 KB per second, or two eventually consistent reads. A transactional read costs 2 RCUs per 4 KB.</li>
+<li>One <strong>WCU</strong> is one write of up to 1 KB per second. A transactional write costs 2 WCUs per 1 KB.</li>
 </ul>
-<p><strong>Capacity modes:</strong> <strong>on-demand</strong> bills per request (as of 2026 in us-east-1: $0.125 per million read request units, $0.625 per million write request units) and scales instantly up to about double the previous peak; you can cap it with a maximum throughput setting. <strong>Provisioned</strong> bills per RCU/WCU-hour whether used or not, plus Application Auto Scaling on a target utilization (70% is typical); it reacts in minutes, not seconds, and you can lower capacity only a limited number of times per day. Rule of thumb: start on-demand, move steady and predictable tables to provisioned (plus reserved capacity) once you know the curve.</p>`,
-`<ul>
-<li><strong>Table</strong> = אוסף items (שורות) עם attributes גמישים. רק ה-primary key קבוע.</li>
-<li><strong>Partition key (PK)</strong>: עובר hash כדי לבחור את ה-partition הפיזי. <strong>Sort key (SK)</strong>, אופציונלי: מסדר items בתוך אותו partition key, כך ש-<code>Query</code> יכול לעשות טווחים (<code>begins_with</code>, <code>between</code>, החדש ביותר קודם).</li>
-<li><strong>Item collection</strong>: כל ה-items שחולקים PK אחד. <code>Query</code> קורא collection אחד; <code>Scan</code> קורא את כל הטבלה.</li>
-<li><strong>GSI</strong> (global secondary index): PK/SK אחרים על אותו מידע, שמסונכרן <em>באופן אסינכרוני</em>, ולכן קריאה מ-GSI היא תמיד eventually consistent. מוסיפים ומורידים מתי שרוצים. יש לו capacity משלו, וכל כתיבה לטבלה שנוגעת בו עולה WCU-ים נוספים.</li>
-<li><strong>LSI</strong> (local secondary index): אותו PK, SK אחר. תומך בקריאות strongly consistent, אבל <em>חייבים להגדיר אותו ביצירת הטבלה</em>, והוא מגביל כל item collection ל-10 GB. רוב הצוותים נמנעים מ-LSI.</li>
+<p>Sizes are rounded <em>up</em> for each item. A 6 KB item therefore costs 2 RCU with a strong read, 1 RCU with an eventual one, and 4 RCU in a transaction. A write of 2.5 KB costs 3 WCU, or 6 inside a transaction.</p>
+<p><code>Query</code> is kinder. It adds up the sizes of all the items it read and rounds once, so 100 items of 400 bytes are 40 KB, which is 10 RCU with strong reads. Be careful with <code>FilterExpression</code>: it runs <em>after</em> the read, so you pay for what was read and not for what was returned.</p>
+<p><strong>You can pay for these units in two ways.</strong> With <strong>on-demand</strong> you pay per request (as of 2026 in us-east-1: $0.125 per million read request units and $0.625 per million write request units). It scales instantly up to about double the previous peak, and you can put a ceiling on it with the maximum throughput setting.</p>
+<p>With <strong>provisioned</strong> you pay for each RCU and WCU by the hour, used or not. Application Auto Scaling adjusts the number towards a target utilization, typically 70%. It reacts in minutes rather than seconds, and you can lower capacity only a limited number of times per day. A good rule is to start on-demand, and to move steady, predictable tables to provisioned (with reserved capacity) once you know their curve.</p>
+<p>We know how keys and prices work. Let's design the table.</p>`,
+`<p><strong>טבלה</strong> מחזיקה items (שורות) עם attributes גמישים. רק ה-primary key קבוע, ויש בו חלק אחד או שניים:</p>
+<ul>
+<li>ה-<strong>partition key (PK)</strong> עובר hash, וה-hash בוחר את ה-partition הפיזי שבו ה-item יושב.</li>
+<li>ה-<strong>sort key (SK)</strong> הוא אופציונלי. הוא מסדר את ה-items שחולקים partition key אחד, ולכן <code>Query</code> יכול לבקש טווח: <code>begins_with</code>, <code>between</code>, או מהחדש לישן.</li>
 </ul>
+<p>כל ה-items עם אותו PK נקראים יחד <strong>item collection</strong>. פעולת <code>Query</code> קוראת collection אחד, ו-<code>Scan</code> קורא את כל הטבלה. למסך הניהול לא היה key שמתחיל בסטטוס, ולכן כל מה שנשאר לו היה Scan.</p>
+<p>כשצריך להסתכל על אותו מידע לפי key אחר, מוסיפים אינדקס. יש שני סוגים:</p>
+<ul>
+<li>ל-<strong>GSI</strong> (global secondary index) יש PK ו-SK אחרים על אותו מידע. DynamoDB מעתיק אליו את השינויים <em>באופן אסינכרוני</em>, ולכן קריאה מ-GSI היא תמיד eventually consistent. אפשר להוסיף ולהסיר אותו בכל רגע. יש לו capacity משלו, וכל כתיבה לטבלה שנוגעת בו עולה WCU-ים נוספים.</li>
+<li>ה-<strong>LSI</strong> (local secondary index) משאיר את ה-PK ומחליף רק את ה-SK. הוא תומך בקריאות strongly consistent, אבל <em>חייבים להגדיר אותו ביצירת הטבלה</em>, והוא מגביל כל item collection ל-10 GB. רוב הצוותים נמנעים ממנו.</li>
+</ul>
+<p>כמה מגבלות מעצבות כל תכנון. השורה השנייה תהיה החשובה ביותר בהמשך:</p>
 <table>
 <tr><th>מגבלה (נכון ל-2026)</th><th>ערך</th></tr>
 <tr><td>גודל item מקסימלי (שמות ה-attributes והערכים יחד)</td><td>400 KB</td></tr>
@@ -84,27 +106,32 @@ INFRA.lessons.push({
 <tr><td>עמוד של Query / Scan</td><td>1 MB של מידע שנקרא בכל קריאה, ואז pagination</td></tr>
 <tr><td>טבלאות ל-region</td><td>מכסה התחלתית של 2,500</td></tr>
 </table>
-<p><strong>חשבון capacity</strong> (החלק שכל ראיון וכל חשבונית בודקים):</p>
+<p><strong>עכשיו לחשבון ה-capacity.</strong> DynamoDB סופר עבודה בשתי יחידות:</p>
 <ul>
-<li>RCU אחד = קריאה strongly consistent אחת של עד 4 KB בשנייה, או שתי קריאות eventually consistent. קריאה בטרנזקציה = 2 RCU לכל 4 KB.</li>
-<li>WCU אחד = כתיבה אחת של עד 1 KB בשנייה. כתיבה בטרנזקציה = 2 WCU לכל 1 KB.</li>
-<li>הגודל מעוגל <em>למעלה</em> לכל item: item של 6 KB עולה 2 RCU ב-strong, RCU אחד ב-eventual ו-4 RCU בטרנזקציה. כתיבה של 2.5 KB עולה 3 WCU, או 6 בתוך טרנזקציה.</li>
-<li><code>Query</code> סוכם את הגודל של כל ה-items שקרא ומעגל פעם אחת, כך ש-100 items של 400 bytes = 40 KB = 10 RCU ב-strong. <code>FilterExpression</code> רץ <em>אחרי</em> הקריאה: משלמים על מה שנקרא, לא על מה שהוחזר.</li>
+<li>יחידת <strong>RCU</strong> אחת היא קריאה strongly consistent אחת של עד 4 KB בשנייה, או שתי קריאות eventually consistent. קריאה בטרנזקציה עולה 2 RCU לכל 4 KB.</li>
+<li>יחידת <strong>WCU</strong> אחת היא כתיבה אחת של עד 1 KB בשנייה. כתיבה בטרנזקציה עולה 2 WCU לכל 1 KB.</li>
 </ul>
-<p><strong>מצבי capacity:</strong> <strong>on-demand</strong> מחייב לפי בקשה (נכון ל-2026 ב-us-east-1: $0.125 למיליון read request units ו-$0.625 למיליון write request units) וגדל מיד עד בערך פי שניים מה-peak הקודם; אפשר לשים לו תקרה עם הגדרת maximum throughput. <strong>Provisioned</strong> מחייב לכל RCU/WCU לשעה בין אם השתמשת ובין אם לא, ועובד עם Application Auto Scaling על יעד ניצולת (70% זה מקובל); הוא מגיב בדקות ולא בשניות, ומותר להוריד capacity רק מספר מוגבל של פעמים ביום. כלל אצבע: מתחילים ב-on-demand, ומעבירים טבלאות יציבות וצפויות ל-provisioned (עם reserved capacity) כשמכירים את העקומה.</p>`
+<p>הגודל מעוגל <em>למעלה</em> לכל item. לכן item של 6 KB עולה 2 RCU בקריאה strong, 1 RCU בקריאה eventual, ו-4 RCU בטרנזקציה. כתיבה של 2.5 KB עולה 3 WCU, או 6 בתוך טרנזקציה.</p>
+<p><code>Query</code> נדיב יותר. הוא סוכם את הגודל של כל ה-items שקרא ומעגל פעם אחת, כך ש-100 items של 400 bytes הם 40 KB, כלומר 10 RCU בקריאה strong. היזהר עם <code>FilterExpression</code>: הוא רץ <em>אחרי</em> הקריאה, ולכן משלמים על מה שנקרא ולא על מה שהוחזר.</p>
+<p><strong>אפשר לשלם על היחידות האלה בשתי דרכים.</strong> במצב <strong>on-demand</strong> משלמים לפי בקשה (נכון ל-2026 ב-us-east-1: $0.125 למיליון read request units ו-$0.625 למיליון write request units). הוא גדל מיד עד בערך פי שניים מה-peak הקודם, ואפשר לשים לו תקרה עם ההגדרה maximum throughput.</p>
+<p>במצב <strong>provisioned</strong> משלמים על כל RCU ו-WCU לפי שעה, בין אם השתמשת ובין אם לא. Application Auto Scaling מכוון את המספר ליעד ניצולת, בדרך כלל 70%. הוא מגיב תוך דקות ולא שניות, ומותר להוריד capacity רק מספר מוגבל של פעמים ביום. כלל טוב הוא להתחיל ב-on-demand, ולהעביר טבלאות יציבות וצפויות ל-provisioned (עם reserved capacity) כשכבר מכירים את העקומה שלהן.</p>
+<p>אנחנו יודעים איך keys ומחירים עובדים. בוא נתכנן את הטבלה.</p>`
       )
     },
     {
-      h: t("Hands-on: model by access pattern, then create and use it", "Hands-on: ממדלים לפי access pattern, ואז יוצרים ומשתמשים"),
+      h: t("Building the orders table, starting from the screens", "בונים את טבלת ההזמנות, ומתחילים מהמסכים"),
       body: t(
-`<p><strong>Access-pattern-first, single-table design.</strong> Write the list before the schema: (1) get customer by id, (2) list a customer's orders newest first, (3) get an order with its line items, (4) list open orders by status. Then overload generic keys so one <code>Query</code> answers each pattern:</p>
+`<p><strong>With DynamoDB you write the questions before the schema.</strong> Our shop has four: (1) get a customer by id, (2) list a customer's orders, newest first, (3) get an order with its line items, (4) list open orders by status.</p>
+<p>Now choose keys so that one <code>Query</code> answers each question. The trick is to give the keys generic names, PK and SK, and to put different kinds of items in the same table. This is called <strong>single-table design</strong>:</p>
 <table>
 <tr><th>PK</th><th>SK</th><th>Item</th><th>GSI1PK / GSI1SK</th></tr>
 <tr><td>CUST#42</td><td>PROFILE</td><td>customer</td><td></td></tr>
 <tr><td>CUST#42</td><td>ORDER#2026-11-30#981</td><td>order summary</td><td>STATUS#OPEN / 2026-11-30</td></tr>
 <tr><td>ORDER#981</td><td>ITEM#001</td><td>line item</td><td></td></tr>
 </table>
-<p>Pattern 2 = <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code>, descending. Pattern 4 = Query the GSI with <code>GSI1PK=STATUS#OPEN</code>. Single-table is not mandatory: one table per entity is fine when entities are never fetched together. What matters is that every pattern is a <code>GetItem</code> or a <code>Query</code>, never a Scan.</p>
+<p>Question 2 is now <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code> in descending order. Question 4, the admin screen, is a Query on the GSI with <code>GSI1PK=STATUS#OPEN</code>. No Scan is left.</p>
+<p>You don't have to use a single table. One table per entity is fine when the entities are never fetched together. What matters is that every question becomes a <code>GetItem</code> or a <code>Query</code>, and never a Scan.</p>
+<p>These two commands create the table and then ask question 2 for customer 42:</p>
 <pre>$ aws dynamodb create-table --table-name app-orders \\
     --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \\
         AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \\
@@ -119,8 +146,8 @@ $ aws dynamodb query --table-name app-orders \\
 ...
 "Count": 20, "ScannedCount": 20,
 "ConsumedCapacity": { "TableName": "app-orders", "CapacityUnits": 2.0 }</pre>
-<p><code>ScannedCount</code> equal to <code>Count</code> means you paid only for what you used. If ScannedCount is 50,000 and Count is 3, your filter is doing the work an index should do.</p>
-<p><strong>Terraform</strong> (TTL, PITR and a stream included):</p>
+<p>Look at the last lines of the output. <code>ScannedCount</code> equals <code>Count</code>, so you paid only for what you used. If ScannedCount were 50,000 and Count were 3, your filter would be doing the work that an index should do.</p>
+<p>In a real project the table lives in <strong>Terraform</strong>. This version also turns on TTL, point-in-time recovery (PITR) and a stream, which we'll use shortly:</p>
 <pre>resource "aws_dynamodb_table" "orders" {
   name                        = "app-orders"
   billing_mode                = "PAY_PER_REQUEST"
@@ -130,10 +157,22 @@ $ aws dynamodb query --table-name app-orders \\
   stream_enabled              = true
   stream_view_type            = "NEW_AND_OLD_IMAGES"
 
-  attribute { name = "PK"     type = "S" }
-  attribute { name = "SK"     type = "S" }
-  attribute { name = "GSI1PK" type = "S" }
-  attribute { name = "GSI1SK" type = "S" }
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+  attribute {
+    name = "GSI1PK"
+    type = "S"
+  }
+  attribute {
+    name = "GSI1SK"
+    type = "S"
+  }
 
   global_secondary_index {
     name            = "GSI1"
@@ -141,11 +180,18 @@ $ aws dynamodb query --table-name app-orders \\
     range_key       = "GSI1SK"
     projection_type = "KEYS_ONLY"
   }
-  ttl { attribute_name = "expiresAt"  enabled = true }
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
   point_in_time_recovery { enabled = true }
-  server_side_encryption { enabled = true  kms_key_arn = aws_kms_key.ddb.arn }
+  server_side_encryption {
+    enabled     = true
+    kms_key_arn = aws_kms_key.ddb.arn
+  }
 }</pre>
-<p><strong>Conditional write + optimistic locking</strong> (Python, boto3): read the item with its <code>version</code>, write only if nobody changed it in between.</p>
+<p>Notice that the index here is <code>KEYS_ONLY</code>. It holds only the keys and stays cheap to write, while the CLI version copied every attribute with <code>ALL</code>.</p>
+<p>The next problem is two people who update the same order. The usual answer is a <strong>conditional write with optimistic locking</strong>: read the item together with its <code>version</code>, and write only if nobody changed it in between. In Python with boto3:</p>
 <pre>import boto3
 from botocore.exceptions import ClientError
 table = boto3.resource("dynamodb").Table("app-orders")
@@ -163,15 +209,19 @@ def set_status(order_pk, order_sk, new_status, expected_version):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             raise RuntimeError("someone else updated this order, re-read and retry")
         raise</pre>
-<p>Same trick for idempotency: <code>PutItem</code> with <code>attribute_not_exists(PK)</code> on the request id makes a retried request a no-op.</p>`,
-`<p><strong>קודם access patterns, ואז single-table design.</strong> כותבים את הרשימה לפני ה-schema: (1) שלוף לקוח לפי id, (2) הצג את ההזמנות של לקוח מהחדשה לישנה, (3) שלוף הזמנה עם השורות שלה, (4) הצג הזמנות פתוחות לפי סטטוס. ואז מעמיסים משמעות על keys גנריים כך ש-<code>Query</code> אחד עונה על כל pattern:</p>
+<p>If another process got there first, the version no longer matches, and DynamoDB rejects the write with <code>ConditionalCheckFailedException</code>. Your code reads again and retries. The same trick gives you idempotency: a <code>PutItem</code> with <code>attribute_not_exists(PK)</code> on the request id turns a repeated request into one that does nothing.</p>
+<p>The table works. Before real customers use it, let's decide who is allowed to touch it.</p>`,
+`<p><strong>ב-DynamoDB כותבים את השאלות לפני ה-schema.</strong> לחנות שלנו יש ארבע: (1) שלוף לקוח לפי id, (2) הצג את ההזמנות של לקוח מהחדשה לישנה, (3) שלוף הזמנה עם השורות שלה, (4) הצג הזמנות פתוחות לפי סטטוס.</p>
+<p>עכשיו בוחרים keys כך ש-<code>Query</code> אחד יענה על כל שאלה. הטריק הוא לתת ל-keys שמות גנריים, PK ו-SK, ולשים סוגים שונים של items באותה טבלה. לזה קוראים <strong>single-table design</strong>:</p>
 <table>
 <tr><th>PK</th><th>SK</th><th>Item</th><th>GSI1PK / GSI1SK</th></tr>
 <tr><td>CUST#42</td><td>PROFILE</td><td>לקוח</td><td></td></tr>
 <tr><td>CUST#42</td><td>ORDER#2026-11-30#981</td><td>תקציר הזמנה</td><td>STATUS#OPEN / 2026-11-30</td></tr>
 <tr><td>ORDER#981</td><td>ITEM#001</td><td>שורת הזמנה</td><td></td></tr>
 </table>
-<p>Pattern 2 הוא <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code> בסדר יורד. Pattern 4 הוא Query על ה-GSI עם <code>GSI1PK=STATUS#OPEN</code>. Single-table זו לא חובה: טבלה לכל ישות זה בסדר כשאף פעם לא שולפים אותן יחד. מה שחשוב הוא שכל pattern יהיה <code>GetItem</code> או <code>Query</code>, אף פעם לא Scan.</p>
+<p>שאלה 2 היא עכשיו <code>Query PK=CUST#42, begins_with(SK, "ORDER#")</code> בסדר יורד. שאלה 4, מסך הניהול, היא Query על ה-GSI עם <code>GSI1PK=STATUS#OPEN</code>. לא נשאר אף Scan.</p>
+<p>לא חייבים טבלה אחת. טבלה לכל ישות זה בסדר גמור כשאף פעם לא שולפים את הישויות יחד. מה שחשוב הוא שכל שאלה תהפוך ל-<code>GetItem</code> או ל-<code>Query</code>, ואף פעם לא ל-Scan.</p>
+<p>שתי הפקודות האלה יוצרות את הטבלה, ואז שואלות את שאלה 2 על לקוח 42:</p>
 <pre>$ aws dynamodb create-table --table-name app-orders \\
     --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \\
         AttributeName=GSI1PK,AttributeType=S AttributeName=GSI1SK,AttributeType=S \\
@@ -186,8 +236,8 @@ $ aws dynamodb query --table-name app-orders \\
 ...
 "Count": 20, "ScannedCount": 20,
 "ConsumedCapacity": { "TableName": "app-orders", "CapacityUnits": 2.0 }</pre>
-<p>כש-<code>ScannedCount</code> שווה ל-<code>Count</code>, שילמת רק על מה שהשתמשת. אם ScannedCount הוא 50,000 ו-Count הוא 3, ה-filter שלך עושה את העבודה שאינדקס היה צריך לעשות.</p>
-<p><strong>Terraform</strong> (כולל TTL, PITR ו-stream):</p>
+<p>הסתכל על השורות האחרונות בפלט. ה-<code>ScannedCount</code> שווה ל-<code>Count</code>, כלומר שילמת רק על מה שהשתמשת בו. אם ScannedCount היה 50,000 ו-Count היה 3, ה-filter שלך היה עושה את העבודה שאינדקס צריך לעשות.</p>
+<p>בפרויקט אמיתי הטבלה נמצאת ב-<strong>Terraform</strong>. הגרסה הזאת גם מדליקה TTL, שחזור לנקודת זמן (PITR) ו-stream, שנשתמש בהם עוד מעט:</p>
 <pre>resource "aws_dynamodb_table" "orders" {
   name                        = "app-orders"
   billing_mode                = "PAY_PER_REQUEST"
@@ -197,10 +247,22 @@ $ aws dynamodb query --table-name app-orders \\
   stream_enabled              = true
   stream_view_type            = "NEW_AND_OLD_IMAGES"
 
-  attribute { name = "PK"     type = "S" }
-  attribute { name = "SK"     type = "S" }
-  attribute { name = "GSI1PK" type = "S" }
-  attribute { name = "GSI1SK" type = "S" }
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+  attribute {
+    name = "GSI1PK"
+    type = "S"
+  }
+  attribute {
+    name = "GSI1SK"
+    type = "S"
+  }
 
   global_secondary_index {
     name            = "GSI1"
@@ -208,11 +270,18 @@ $ aws dynamodb query --table-name app-orders \\
     range_key       = "GSI1SK"
     projection_type = "KEYS_ONLY"
   }
-  ttl { attribute_name = "expiresAt"  enabled = true }
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
   point_in_time_recovery { enabled = true }
-  server_side_encryption { enabled = true  kms_key_arn = aws_kms_key.ddb.arn }
+  server_side_encryption {
+    enabled     = true
+    kms_key_arn = aws_kms_key.ddb.arn
+  }
 }</pre>
-<p><strong>Conditional write ו-optimistic locking</strong> (Python עם boto3): קוראים את ה-item עם ה-<code>version</code> שלו, וכותבים רק אם אף אחד לא שינה אותו בינתיים.</p>
+<p>שים לב שהאינדקס כאן הוא <code>KEYS_ONLY</code>. הוא מחזיק רק את ה-keys והכתיבה אליו נשארת זולה, בעוד שגרסת ה-CLI העתיקה את כל ה-attributes עם <code>ALL</code>.</p>
+<p>הבעיה הבאה היא שני אנשים שמעדכנים את אותה הזמנה. הפתרון המקובל הוא <strong>conditional write עם optimistic locking</strong>: קוראים את ה-item יחד עם ה-<code>version</code> שלו, וכותבים רק אם אף אחד לא שינה אותו בינתיים. ב-Python עם boto3 זה נראה כך:</p>
 <pre>import boto3
 from botocore.exceptions import ClientError
 table = boto3.resource("dynamodb").Table("app-orders")
@@ -230,68 +299,105 @@ def set_status(order_pk, order_sk, new_status, expected_version):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             raise RuntimeError("someone else updated this order, re-read and retry")
         raise</pre>
-<p>אותו טריק עובד ל-idempotency: <code>PutItem</code> עם <code>attribute_not_exists(PK)</code> על ה-request id הופך בקשה שנשלחה שוב לפעולה שלא עושה כלום.</p>`
+<p>אם תהליך אחר הקדים אותך, ה-version כבר לא תואם, ו-DynamoDB דוחה את הכתיבה עם <code>ConditionalCheckFailedException</code>. הקוד שלך קורא שוב ומנסה מחדש. אותו טריק נותן גם idempotency: פעולת <code>PutItem</code> עם <code>attribute_not_exists(PK)</code> על ה-request id הופכת בקשה חוזרת לבקשה שלא עושה כלום.</p>
+<p>הטבלה עובדת. לפני שלקוחות אמיתיים משתמשים בה, צריך להחליט למי מותר לגעת בה.</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Who may touch the table, and by which road", "למי מותר לגעת בטבלה, ובאיזו דרך"),
       body: t(
-`<ul>
-<li><strong>Identity:</strong> there are no database users. Access is IAM: the Lambda execution role, the ECS task role, the EKS Pod Identity role. Scope actions to the table ARN <em>and</em> its indexes (<code>arn:...:table/app-orders/index/*</code>). For multi-tenant tables, the <code>dynamodb:LeadingKeys</code> condition limits a role to items whose PK matches the tenant or user id.</li>
-<li><strong>Resource-based policies</strong> on tables and streams allow cross-account access without assuming a role. Treat them like bucket policies: review every <code>Principal</code>.</li>
-<li><strong>Network:</strong> DynamoDB is a public regional endpoint. From private subnets, add a <strong>gateway VPC endpoint</strong> (free, route-table based) so traffic skips the NAT gateway, or an <strong>interface endpoint</strong> (PrivateLink, hourly + per-GB) when on-premises or another VPC must reach it privately. An endpoint policy plus the <code>aws:SourceVpce</code> condition can deny access from anywhere else.</li>
-<li><strong>Encryption at rest</strong> is always on. Choose between the AWS owned key (default, free), the AWS managed key, or a customer managed KMS key (you control rotation and can revoke access; each KMS request costs, mostly cached).</li>
-<li><strong>Protect against yourself:</strong> deletion protection on every production table, PITR on, and IAM that denies <code>DeleteTable</code> outside the pipeline role.</li>
+`<p>DynamoDB has no database users and no passwords. All access goes through <strong>IAM</strong>: the Lambda execution role, the ECS task role, or the EKS Pod Identity role. Allow only the actions you need, on the ARN of the table <em>and</em> of its indexes (<code>arn:...:table/app-orders/index/*</code>), because a permission on the table alone doesn't cover a Query on the GSI. In a multi-tenant table, the condition <code>dynamodb:LeadingKeys</code> limits a role to items whose PK matches the tenant or user id.</p>
+<p><strong>Resource-based policies</strong> on tables and streams let another account in without assuming a role. Treat them like bucket policies, and review every <code>Principal</code>.</p>
+<p><strong>The network</strong> needs one decision. DynamoDB is a public regional endpoint, so traffic from a private subnet leaves through the NAT gateway, and you pay for each GB. Add a <strong>gateway VPC endpoint</strong> and it goes directly: it's free and works through the route table. When on-premises machines or another VPC must reach DynamoDB privately, use an <strong>interface endpoint</strong> (PrivateLink), which costs per hour and per GB. An endpoint policy together with the <code>aws:SourceVpce</code> condition can deny access from anywhere else.</p>
+<p><strong>Encryption at rest</strong> is always on, and you only choose the key. The AWS owned key is the default and is free. Next comes the AWS managed key. With a customer managed KMS key you control rotation and can revoke access, and you pay for KMS requests, although most of them are cached.</p>
+<p>Finally, protect the table from yourself. Turn on deletion protection and PITR for every production table, and use IAM to deny <code>DeleteTable</code> to everyone except the pipeline role.</p>
+<blockquote>⚠️ Mistakes we see again and again: <code>dynamodb:*</code> on <code>*</code> in an application role; a NAT gateway carrying terabytes of DynamoDB traffic because nobody added the free gateway endpoint; DAX clusters with encryption in transit turned off; and a forgotten resource policy that gives another account <code>Scan</code>.</blockquote>
+<p>The table is modelled and protected. What happens to it when the traffic grows?</p>`,
+`<p>ב-DynamoDB אין משתמשי מסד נתונים ואין סיסמאות. כל הגישה עוברת דרך <strong>IAM</strong>: ה-execution role של Lambda, ה-task role של ECS, או ה-role של EKS Pod Identity. אפשר רק את הפעולות שצריך, על ה-ARN של הטבלה <em>וגם</em> של האינדקסים שלה (<code>arn:...:table/app-orders/index/*</code>), כי הרשאה על הטבלה לבדה לא מכסה Query על ה-GSI. בטבלת multi-tenant, התנאי <code>dynamodb:LeadingKeys</code> מגביל role ל-items שה-PK שלהם תואם ל-tenant או ל-user id.</p>
+<p><strong>Resource-based policies</strong> על טבלאות ועל streams מכניסות account אחר בלי assume role. התייחס אליהן כמו ל-bucket policies, ובדוק כל <code>Principal</code>.</p>
+<p><strong>ברשת</strong> יש החלטה אחת. ל-DynamoDB יש endpoint ציבורי אזורי, ולכן תעבורה מ-subnet פרטי יוצאת דרך ה-NAT gateway, ואתה משלם על כל GB. הוסף <strong>gateway VPC endpoint</strong> והיא תעבור ישירות: הוא חינמי ועובד דרך ה-route table. כשמכונות on-premises או VPC אחר צריכים להגיע ל-DynamoDB באופן פרטי, משתמשים ב-<strong>interface endpoint</strong> (PrivateLink), שעולה לפי שעה ולפי GB. שילוב של endpoint policy עם התנאי <code>aws:SourceVpce</code> יכול לחסום גישה מכל מקום אחר.</p>
+<p><strong>הצפנה at rest</strong> תמיד דלוקה, ואתה רק בוחר את המפתח. ה-AWS owned key הוא ברירת המחדל, והוא חינם. אחריו יש AWS managed key. עם customer managed key ב-KMS אתה שולט ב-rotation ויכול לבטל גישה, ומשלם על בקשות ל-KMS, אם כי רובן נשמרות ב-cache.</p>
+<p>ולבסוף, הגן על הטבלה מעצמך. הדלק deletion protection ו-PITR בכל טבלת production, וחסום ב-IAM את <code>DeleteTable</code> לכולם חוץ מה-role של ה-pipeline.</p>
+<blockquote>⚠️ טעויות שחוזרות שוב ושוב: <code>dynamodb:*</code> על <code>*</code> ב-role של אפליקציה; NAT gateway שמעביר טרה-בייטים של תעבורת DynamoDB כי אף אחד לא הוסיף את ה-gateway endpoint החינמי; DAX cluster עם הצפנה בתעבורה כבויה; ו-resource policy נשכח שנותן ל-account אחר הרשאת <code>Scan</code>.</blockquote>
+<p>הטבלה ממודלת ומוגנת. מה קורה לה כשהתנועה גדלה?</p>`
+      )
+    },
+    {
+      h: t("When it grows: hot keys, copies, and the Scan bill", "כשזה גדל: hot keys, עותקים וחשבונית ה-Scan"),
+      body: t(
+`<p><strong>One hot key can stop a big table.</strong> DynamoDB splits the data into partitions of roughly 10 GB each, and splits again when a partition gets busy. <em>Adaptive capacity</em> moves unused throughput to busy partitions, and can isolate a hot item on a partition of its own. <em>Burst capacity</em> keeps up to 300 seconds of unused provisioned capacity.</p>
+<p>Neither removes the hard ceiling: <strong>a single partition key value can never exceed 3,000 RCU or 1,000 WCU</strong>. A table with 40,000 WCU will throttle at 1,000 writes a second if every write goes to <code>PK=COUNTER#global</code>. To fix it, spread the writes over several keys (write sharding: <code>COUNTER#global#0..9</code> with a random suffix, and sum them when you read), choose a key with more distinct values, or cache hot reads with DAX.</p>
+<p><strong>Old data can delete itself.</strong> With <strong>TTL</strong> you store an expiry time in epoch seconds, and DynamoDB deletes expired items for free. It doesn't do it at once, usually within a few days, so also filter by <code>expiresAt &gt; now</code> when you read. These deletions appear in the stream as deletes by the service, which is handy for archiving to S3.</p>
+<p><strong>Every change can become an event.</strong> <strong>Streams</strong> are a change log, ordered per item and kept for 24 hours. Lambda reads it through an event source mapping. Teams use it for outbox-style events, search indexing, aggregates and pipelines between regions. Only 2 readers can read a shard at the same time, so to reach more consumers, fan out from Lambda or EventBridge Pipes instead of adding readers.</p>
+<p><strong>Global tables</strong> keep copies in several regions. As of 2026 you choose one of two modes when you create them:</p>
+<ul>
+<li><strong>MREC</strong>, the default, replicates asynchronously, typically within a second. For each item the last writer wins, so the RPO is greater than zero.</li>
+<li><strong>MRSC</strong> (multi-Region strong consistency) replicates synchronously across exactly three regions: three replicas, or two replicas and a witness. You get an RPO of zero and strongly consistent reads everywhere. You pay with higher write latency, and there are no TTL, LSIs or transactions.</li>
 </ul>
-<blockquote>⚠️ Classic misconfigurations: <code>dynamodb:*</code> on <code>*</code> in an app role; a NAT gateway carrying terabytes of DynamoDB traffic because nobody added the free gateway endpoint; DAX clusters with encryption in transit off; a forgotten resource policy granting another account <code>Scan</code>.</blockquote>`,
-`<ul>
-<li><strong>זהות:</strong> אין משתמשי מסד נתונים. ההרשאות הן IAM: ה-execution role של ה-Lambda, ה-task role של ECS, ה-role של EKS Pod Identity. מגבילים פעולות ל-ARN של הטבלה <em>וגם</em> לאינדקסים שלה (<code>arn:...:table/app-orders/index/*</code>). בטבלאות multi-tenant, התנאי <code>dynamodb:LeadingKeys</code> מגביל role רק ל-items שה-PK שלהם תואם ל-tenant או ל-user id.</li>
-<li><strong>Resource-based policies</strong> על טבלאות ו-streams מאפשרות גישה בין accounts בלי assume role. מתייחסים אליהן כמו ל-bucket policies: בודקים כל <code>Principal</code>.</li>
-<li><strong>רשת:</strong> ל-DynamoDB יש endpoint ציבורי אזורי. מ-subnets פרטיים מוסיפים <strong>gateway VPC endpoint</strong> (חינם, מבוסס route table) כדי שהתעבורה לא תעבור דרך ה-NAT gateway, או <strong>interface endpoint</strong> (PrivateLink, תשלום לשעה ולכל GB) כשצריך להגיע אליו באופן פרטי מ-on-premises או מ-VPC אחר. Endpoint policy יחד עם התנאי <code>aws:SourceVpce</code> יכולים לחסום גישה מכל מקום אחר.</li>
-<li><strong>הצפנה at rest</strong> תמיד דלוקה. בוחרים בין AWS owned key (ברירת המחדל, חינם), AWS managed key, או customer managed key ב-KMS (אתה שולט ב-rotation ויכול לבטל גישה; כל בקשה ל-KMS עולה כסף, ורובן נשמרות ב-cache).</li>
-<li><strong>הגנה מעצמך:</strong> deletion protection על כל טבלת production, PITR דלוק, ו-IAM שחוסם <code>DeleteTable</code> לכל מי שאינו ה-role של ה-pipeline.</li>
+<p>The availability SLA is 99.999% for global tables, compared with 99.99% for a table in one region.</p>
+<p><strong>Copies are not backups</strong>, because a mistaken delete is replicated too. PITR restores the table to any second in a window of up to 35 days, always into a <em>new</em> table. On-demand backups stay until you delete them, and AWS Backup adds copies in other accounts and regions.</p>
+<p><strong>DAX</strong> is a write-through cache inside your VPC. It answers eventually consistent reads in microseconds, and passes strongly consistent reads through to the table. It pays off only for a few hot items under a heavy read load.</p>
+<p><strong>Back to the surprising bill.</strong> Take a table of 200 GB and one full, eventually consistent Scan: 200 GB / 4 KB × 0.5 ≈ 26 million read units, about $3.30 on-demand. Once, that's harmless. Now imagine an analytics job, or an admin screen that refreshes itself, doing it every minute: 1,440 × $3.30 ≈ <strong>$4,700 a day</strong>, and the real users get throttled as well.</p>
+<p>For analytics, use <em>Export to S3</em>, which consumes no capacity from the table, and query the files with Athena. Two other classic surprises are a GSI with <code>ProjectionType=ALL</code> that doubles every write, and an on-demand table without a ceiling that absorbs a runaway retry loop.</p>
+<p>To notice these problems early, <strong>alert on</strong>:</p>
+<ul>
+<li><code>ThrottledRequests</code>, <code>ReadThrottleEvents</code> and <code>WriteThrottleEvents</code>, for each table <em>and</em> each GSI.</li>
+<li><code>ConsumedRead/WriteCapacityUnits</code> compared with what you provisioned.</li>
+<li><code>SuccessfulRequestLatency</code> at p99, and <code>SystemErrors</code>.</li>
+<li><code>ReplicationLatency</code> for MREC global tables, and the Lambda <code>IteratorAge</code> for stream consumers.</li>
 </ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: <code>dynamodb:*</code> על <code>*</code> ב-role של אפליקציה; NAT gateway שמעביר טרה-בייטים של תעבורת DynamoDB כי אף אחד לא הוסיף את ה-gateway endpoint החינמי; DAX cluster עם הצפנה בתעבורה כבויה; resource policy נשכח שנותן ל-account אחר הרשאת <code>Scan</code>.</blockquote>`
+<p>Also turn on CloudWatch Contributor Insights: it names the hot keys, so you don't have to guess.</p>`,
+`<p><strong>מפתח חם אחד יכול לעצור טבלה גדולה.</strong> DynamoDB מחלק את המידע ל-partitions של בערך 10 GB כל אחד, ומפצל שוב כש-partition נהיה עמוס. <em>Adaptive capacity</em> מעביר throughput לא מנוצל ל-partitions עמוסים, ויכול לבודד item חם ב-partition משלו. <em>Burst capacity</em> שומר עד 300 שניות של provisioned capacity שלא נוצל.</p>
+<p>אף אחד מהם לא מסיר את התקרה הקשיחה: <strong>ערך אחד של partition key לא יעבור אף פעם 3,000 RCU או 1,000 WCU</strong>. טבלה עם 40,000 WCU תעשה throttle ב-1,000 כתיבות בשנייה אם כל כתיבה הולכת ל-<code>PK=COUNTER#global</code>. כדי לתקן, מפזרים את הכתיבות על כמה keys (write sharding: <code>COUNTER#global#0..9</code> עם סיומת אקראית, וסוכמים בקריאה), בוחרים key עם יותר ערכים שונים, או שמים cache לקריאות חמות עם DAX.</p>
+<p><strong>מידע ישן יכול למחוק את עצמו.</strong> עם <strong>TTL</strong> אתה שומר זמן תפוגה ב-epoch בשניות, ו-DynamoDB מוחק בחינם items שפג תוקפם. הוא לא עושה את זה מיד, אלא בדרך כלל תוך כמה ימים, ולכן מסננים גם לפי <code>expiresAt &gt; now</code> בקריאה. המחיקות האלה מופיעות ב-stream כמחיקות של השירות, וזה שימושי לארכוב ל-S3.</p>
+<p><strong>כל שינוי יכול להפוך ל-event.</strong> ה-<strong>Streams</strong> הם יומן שינויים, מסודר לכל item ונשמר 24 שעות. Lambda קוראת אותו דרך event source mapping. צוותים משתמשים בו לאירועים בסגנון outbox, לאינדוקס לחיפוש, לצבירות ול-pipelines בין regions. רק 2 קוראים יכולים לקרוא shard במקביל, אז כדי להגיע לעוד consumers מפזרים הלאה מ-Lambda או מ-EventBridge Pipes, ולא מוסיפים קוראים.</p>
+<p><strong>Global tables</strong> מחזיקות עותקים בכמה regions. נכון ל-2026 בוחרים ביצירה אחד משני מצבים:</p>
+<ul>
+<li>מצב <strong>MREC</strong>, ברירת המחדל, משכפל באופן אסינכרוני, בדרך כלל תוך שנייה. בכל item הכותב האחרון מנצח (last writer wins), ולכן ה-RPO גדול מאפס.</li>
+<li>מצב <strong>MRSC</strong> (multi-Region strong consistency) משכפל באופן סינכרוני בין בדיוק שלושה regions: שלושה replicas, או שניים ו-witness. מקבלים RPO של אפס וקריאות strongly consistent בכל מקום. משלמים ב-latency גבוה יותר בכתיבה, ואין TTL, LSI או טרנזקציות.</li>
+</ul>
+<p>ה-SLA לזמינות הוא 99.999% ל-global tables, לעומת 99.99% לטבלה ב-region אחד.</p>
+<p><strong>עותקים הם לא גיבוי</strong>, כי גם מחיקה בטעות משוכפלת. PITR משחזר את הטבלה לכל שנייה בחלון של עד 35 ימים, תמיד לטבלה <em>חדשה</em>. גיבויי on-demand נשמרים עד שמוחקים אותם, ו-AWS Backup מוסיף העתקים ב-accounts וב-regions אחרים.</p>
+<p><strong>DAX</strong> הוא write-through cache בתוך ה-VPC שלך. הוא עונה על קריאות eventually consistent במיקרו-שניות, ומעביר קריאות strongly consistent ישר לטבלה. כדאי לשלם עליו רק כשכמה items חמים מקבלים עומס קריאה כבד.</p>
+<p><strong>בחזרה לחשבונית המפתיעה.</strong> קח טבלה של 200 GB ו-Scan מלא אחד ב-eventually consistent: 200 GB / 4 KB × 0.5 ≈ 26 מיליון read units, בערך $3.30 ב-on-demand. פעם אחת זה לא מזיק. עכשיו דמיין job של אנליטיקה, או מסך ניהול שמרענן את עצמו, שעושה את זה כל דקה: 1,440 × $3.30 ≈ <strong>$4,700 ביום</strong>, וגם המשתמשים האמיתיים מקבלים throttling.</p>
+<p>לאנליטיקה משתמשים ב-<em>Export to S3</em>, שלא צורך capacity מהטבלה, ושואלים את הקבצים עם Athena. עוד שתי הפתעות קלאסיות הן GSI עם <code>ProjectionType=ALL</code> שמכפיל כל כתיבה, וטבלת on-demand בלי תקרה שסופגת לולאת retries משתוללת.</p>
+<p>כדי לגלות את הבעיות האלה מוקדם, <strong>הגדר התראות</strong> על:</p>
+<ul>
+<li><code>ThrottledRequests</code>, <code>ReadThrottleEvents</code> ו-<code>WriteThrottleEvents</code>, לכל טבלה <em>וגם</em> לכל GSI.</li>
+<li><code>ConsumedRead/WriteCapacityUnits</code> מול מה שהקצית.</li>
+<li>ה-p99 של <code>SuccessfulRequestLatency</code>, וגם <code>SystemErrors</code>.</li>
+<li><code>ReplicationLatency</code> ל-global tables במצב MREC, ו-<code>IteratorAge</code> של ה-Lambda שצורכת את ה-stream.</li>
+</ul>
+<p>הדלק גם את CloudWatch Contributor Insights: הוא מראה את ה-hot keys בשמם, ולא צריך לנחש.</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost: hot keys, streams, global tables, the Scan bill", "Scale, אמינות ועלות: hot keys, streams, global tables, וחשבונית ה-Scan"),
+      h: t("The same idea in other clouds", "אותו רעיון בעננים האחרים"),
       body: t(
-`<p><strong>Partitions and hot keys.</strong> DynamoDB splits data into partitions (roughly 10 GB each) and splits again for heat. <em>Adaptive capacity</em> shifts unused throughput to busy partitions and can isolate a hot item on its own partition; <em>burst capacity</em> keeps up to 300 seconds of unused provisioned capacity. None of that lifts the hard ceiling: <strong>one partition key value can never exceed 3,000 RCU / 1,000 WCU</strong>. A table with 40,000 WCU throttles at 1,000 writes/s if every write goes to <code>PK=COUNTER#global</code>. Fixes: write sharding (<code>COUNTER#global#0..9</code> with a random suffix, sum on read), better key cardinality, or caching hot reads (DAX).</p>
-<p><strong>TTL</strong>: set an epoch-seconds attribute and DynamoDB deletes expired items for free, but not instantly (typically within a few days), so filter <code>expiresAt &gt; now</code> on reads. TTL deletes show up in Streams as service deletes, handy for archiving to S3.</p>
-<p><strong>Streams</strong>: an ordered (per item) change log kept for 24 hours, consumed by Lambda through an event source mapping. Use it for outbox-style events, search indexing, aggregates and cross-region pipelines. At most 2 concurrent readers per shard, so fan out through Lambda or EventBridge Pipes instead of adding readers.</p>
-<p><strong>Global tables</strong> (as of 2026) come in two consistency modes chosen at creation: <strong>MREC</strong> (default) replicates asynchronously, typically within a second, last writer wins per item, RPO greater than zero; <strong>MRSC</strong> (multi-Region strong consistency) replicates synchronously across exactly three regions (three replicas, or two replicas plus a witness), gives RPO zero and strongly consistent reads everywhere, but has higher write latency and no TTL, LSIs or transactions. Availability SLA: 99.999% for global tables vs 99.99% for single-region.</p>
-<p><strong>Backups</strong>: PITR restores to any second in a window of up to 35 days (into a <em>new</em> table); on-demand backups stay until you delete them; AWS Backup adds cross-account and cross-region copies. <strong>DAX</strong> is an in-VPC write-through cache with microsecond reads for eventually consistent reads; strongly consistent reads pass through to the table. Only worth it for read-heavy hot items.</p>
-<p><strong>The Scan surprise bill.</strong> A 200 GB table, one full eventually consistent Scan: 200 GB / 4 KB × 0.5 ≈ 26 million read units ≈ $3.30 on-demand. Harmless once. Now an analytics job runs it every minute: 1,440 × $3.30 ≈ <strong>$4,700 a day</strong>, plus throttling for real users. Use <em>Export to S3</em> (no table capacity consumed) and query with Athena instead. Other classics: a GSI with <code>ProjectionType=ALL</code> doubling every write, and on-demand tables absorbing a runaway retry loop with no cap.</p>
-<p><strong>Alert on:</strong> <code>ThrottledRequests</code> / <code>ReadThrottleEvents</code> / <code>WriteThrottleEvents</code> (per table <em>and</em> GSI), <code>ConsumedRead/WriteCapacityUnits</code> vs provisioned, <code>SuccessfulRequestLatency</code> p99, <code>SystemErrors</code>, <code>ReplicationLatency</code> for MREC global tables, and the Lambda <code>IteratorAge</code> on stream consumers. Turn on CloudWatch Contributor Insights to find the hot keys by name.</p>`,
-`<p><strong>Partitions ו-hot keys.</strong> DynamoDB מחלק את המידע ל-partitions (בערך 10 GB כל אחד) ומפצל שוב לפי עומס. <em>Adaptive capacity</em> מעביר throughput לא מנוצל ל-partitions עמוסים ויכול לבודד item חם ב-partition משלו; <em>burst capacity</em> שומר עד 300 שניות של provisioned capacity שלא נוצל. אף אחד מהם לא מרים את התקרה הקשיחה: <strong>ערך אחד של partition key לא יעבור אף פעם 3,000 RCU או 1,000 WCU</strong>. טבלה עם 40,000 WCU תעשה throttle ב-1,000 כתיבות בשנייה אם כל כתיבה הולכת ל-<code>PK=COUNTER#global</code>. פתרונות: write sharding (<code>COUNTER#global#0..9</code> עם סיומת אקראית, וסכימה בקריאה), keys עם cardinality גבוה יותר, או cache לקריאות חמות (DAX).</p>
-<p><strong>TTL</strong>: שמים attribute של epoch בשניות ו-DynamoDB מוחק items שפג תוקפם בחינם, אבל לא מיד (בדרך כלל תוך כמה ימים), אז מסננים <code>expiresAt &gt; now</code> בקריאה. מחיקות TTL מופיעות ב-Streams כמחיקות של השירות, וזה שימושי לארכוב ל-S3.</p>
-<p><strong>Streams</strong>: יומן שינויים מסודר (לכל item) שנשמר 24 שעות, ונצרך על ידי Lambda דרך event source mapping. משתמשים בו לאירועים בסגנון outbox, לאינדוקס לחיפוש, לצבירות ול-pipelines בין regions. מותרים לכל היותר 2 קוראים במקביל ל-shard, אז מפזרים הלאה דרך Lambda או EventBridge Pipes במקום להוסיף קוראים.</p>
-<p><strong>Global tables</strong> (נכון ל-2026) מגיעות בשני מצבי consistency שבוחרים ביצירה: <strong>MREC</strong> (ברירת המחדל) משכפל באופן אסינכרוני, בדרך כלל תוך שנייה, ה-last writer wins לכל item, ו-RPO גדול מאפס; <strong>MRSC</strong> (multi-Region strong consistency) משכפל באופן סינכרוני בין בדיוק שלושה regions (שלושה replicas, או שניים ועוד witness), נותן RPO אפס וקריאות strongly consistent בכל מקום, אבל עם latency כתיבה גבוה יותר ובלי TTL, LSI או טרנזקציות. ה-SLA לזמינות: 99.999% ל-global tables מול 99.99% לטבלה ב-region אחד.</p>
-<p><strong>גיבויים</strong>: PITR משחזר לכל שנייה בחלון של עד 35 ימים (לטבלה <em>חדשה</em>); on-demand backups נשמרים עד שמוחקים אותם; AWS Backup מוסיף העתקים ל-account אחר ול-region אחר. <strong>DAX</strong> הוא write-through cache בתוך ה-VPC עם קריאות במיקרו-שניות לקריאות eventually consistent; קריאות strongly consistent עוברות ישר לטבלה. שווה את זה רק ל-items חמים בעומס קריאה כבד.</p>
-<p><strong>חשבונית ה-Scan המפתיעה.</strong> טבלה של 200 GB ו-Scan מלא אחד ב-eventually consistent: 200 GB / 4 KB × 0.5 ≈ 26 מיליון read units, כלומר בערך $3.30 ב-on-demand. פעם אחת זה לא מזיק. עכשיו job של אנליטיקה מריץ את זה כל דקה: 1,440 × $3.30 ≈ <strong>$4,700 ביום</strong>, ועוד throttling למשתמשים האמיתיים. משתמשים ב-<em>Export to S3</em> (לא צורך capacity מהטבלה) ושואלים עם Athena. קלאסיקות נוספות: GSI עם <code>ProjectionType=ALL</code> שמכפיל כל כתיבה, וטבלת on-demand שסופגת לולאת retries משתוללת בלי תקרה.</p>
-<p><strong>מתריעים על:</strong> <code>ThrottledRequests</code>, <code>ReadThrottleEvents</code> ו-<code>WriteThrottleEvents</code> (לכל טבלה <em>וגם</em> לכל GSI), <code>ConsumedRead/WriteCapacityUnits</code> מול ה-provisioned, p99 של <code>SuccessfulRequestLatency</code>, <code>SystemErrors</code>, <code>ReplicationLatency</code> ל-global tables במצב MREC, ו-<code>IteratorAge</code> של ה-Lambda שצורכת את ה-stream. מדליקים CloudWatch Contributor Insights כדי למצוא את ה-hot keys בשם.</p>`
-      )
-    },
-    {
-      h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
-      body: t(
-`<table>
+`<p>Other clouds have close relatives of DynamoDB. The thinking about partition keys carries over, but the units and the defaults don't:</p>
+<table>
 <tr><th>Cloud</th><th>Service</th><th>Key difference</th></tr>
 <tr><td>Azure</td><td>Cosmos DB (NoSQL API)</td><td>Request Units (RU/s) instead of RCU/WCU, 2 MB item limit, five consistency levels, every field indexed by default, multi-region writes built in</td></tr>
 <tr><td>GCP</td><td>Firestore</td><td>Document DB with automatic single-field indexes and real-time listeners for mobile and web; 1 MiB document limit; billed per document read, write and delete</td></tr>
 <tr><td>GCP</td><td>Bigtable</td><td>Wide-column for huge throughput and time series; you pay for nodes, row-key design rules are the same as DynamoDB partition keys</td></tr>
 <tr><td>Open source</td><td>Cassandra / ScyllaDB (Amazon Keyspaces)</td><td>Same partition + clustering key idea with CQL; Keyspaces is the serverless AWS flavor</td></tr>
 </table>
-<p><strong>Migrating from Cosmos DB:</strong> partition key maps to PK, <code>id</code> to SK. You lose automatic indexing, so every query that relied on it needs a GSI or a redesign; items above 400 KB go to S3 with a pointer. <strong>From MongoDB:</strong> list the queries first, there are no aggregation pipelines; run analytics from an S3 export instead.</p>`,
-`<table>
+<p><strong>If you migrate from Cosmos DB</strong>, the partition key becomes the PK and <code>id</code> becomes the SK. You lose the automatic indexing, so every query that relied on it needs a GSI or a new design. Items above 400 KB move to S3, and the table keeps a pointer. <strong>If you come from MongoDB</strong>, list the queries first, because there are no aggregation pipelines here. Run analytics from an export to S3.</p>
+<p>Now return to the admin screen from the beginning. Its author asked a question that no key could answer, and DynamoDB answered it by reading everything. One GSI with the status as its key turns the same screen into a cheap <code>Query</code>.</p>
+<blockquote>💡 What to remember: write the questions before the keys. Reads are counted per 4 KB, writes per 1 KB, and transactions cost double. One key value stops at 3,000 RCU and 1,000 WCU however big the table is. And you pay for what was read, not for what came back.</blockquote>
+<p>DynamoDB Streams showed how a change becomes an event. To see how events travel between services, continue with <a href="#/lesson/aws-sqs-sns">SQS and SNS</a>. For more on the conditional write we used, read about <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`,
+`<p>גם בעננים האחרים יש קרובי משפחה של DynamoDB. דרך החשיבה על partition keys עוברת איתך, אבל היחידות וברירות המחדל לא:</p>
+<table>
 <tr><th>ענן</th><th>שירות</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Azure</td><td>Cosmos DB (NoSQL API)</td><td>Request Units (RU/s) במקום RCU/WCU, מגבלה של 2 MB ל-item, חמש רמות consistency, כל שדה מאונדקס כברירת מחדל, כתיבה מכמה regions מובנית</td></tr>
 <tr><td>GCP</td><td>Firestore</td><td>מסד documents עם אינדקסים אוטומטיים לכל שדה ו-listeners בזמן אמת למובייל ולווב; מגבלה של 1 MiB ל-document; חיוב לכל קריאה, כתיבה ומחיקה של document</td></tr>
 <tr><td>GCP</td><td>Bigtable</td><td>Wide-column ל-throughput ענק ול-time series; משלמים על nodes, וכללי תכנון ה-row key זהים לאלה של partition key ב-DynamoDB</td></tr>
 <tr><td>קוד פתוח</td><td>Cassandra / ScyllaDB (Amazon Keyspaces)</td><td>אותו רעיון של partition key ו-clustering key עם CQL; Keyspaces היא הגרסה ה-serverless של AWS</td></tr>
 </table>
-<p><strong>מעבר מ-Cosmos DB:</strong> ה-partition key הופך ל-PK, וה-<code>id</code> ל-SK. מאבדים את האינדוקס האוטומטי, אז כל שאילתה שנשענה עליו צריכה GSI או תכנון מחדש; items מעל 400 KB עוברים ל-S3 עם מצביע. <strong>מעבר מ-MongoDB:</strong> קודם כותבים את השאילתות, כי אין aggregation pipelines; אנליטיקה מריצים מ-export ל-S3.</p>`
+<p><strong>אם אתה עובר מ-Cosmos DB</strong>, ה-partition key הופך ל-PK, וה-<code>id</code> הופך ל-SK. האינדוקס האוטומטי נעלם, ולכן כל שאילתה שנשענה עליו צריכה GSI או תכנון חדש. את ה-items שגדולים מ-400 KB מעבירים ל-S3, ובטבלה נשאר מצביע. <strong>אם אתה מגיע מ-MongoDB</strong>, רשום קודם את השאילתות, כי כאן אין aggregation pipelines. אנליטיקה מריצים מ-export ל-S3.</p>
+<p>עכשיו חזור למסך הניהול מתחילת השיעור. מי שכתב אותו שאל שאלה שאף key לא יכול לענות עליה, ו-DynamoDB ענה בכך שקרא הכול. GSI אחד שהסטטוס הוא ה-key שלו הופך את אותו מסך ל-<code>Query</code> זול.</p>
+<blockquote>💡 מה לזכור: כותבים את השאלות לפני ה-keys. קריאות נספרות לפי 4 KB, כתיבות לפי 1 KB, וטרנזקציות עולות כפול. ערך אחד של key נעצר ב-3,000 RCU וב-1,000 WCU, לא משנה כמה הטבלה גדולה. ומשלמים על מה שנקרא, לא על מה שחזר.</blockquote>
+<p>ב-DynamoDB Streams ראינו איך שינוי הופך ל-event. כדי לראות איך events עוברים בין שירותים, המשך אל השיעור על <a href="#/lesson/aws-sqs-sns">SQS ו-SNS</a>. על ה-conditional write שהשתמשנו בו אפשר לקרוא עוד בשיעור על <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`
       )
     }
   ],
@@ -372,11 +478,19 @@ INFRA.lessons.push({
   order: 11,
   icon: "📬",
   level: 2,
-  minutes: 20,
+  minutes: 23,
   title: t("SQS and SNS: Queues, Topics, Fan-out, DLQs and Lambda", "SQS ו-SNS: queues, topics, fan-out, DLQ ו-Lambda"),
   tldr: t(
     "SQS is a pull queue (each message handled by one consumer, at-least-once, up to 14 days); SNS is a push topic (every subscriber gets a copy). Combine them as SNS to SQS fan-out with filter policies, put a DLQ with maxReceiveCount on every queue, set the visibility timeout above your processing time, long-poll, batch, and remember that you pay per 64 KB chunk.",
     "SQS הוא queue שמושכים ממנו (כל הודעה מטופלת על ידי consumer אחד, at-least-once, עד 14 ימים); SNS הוא topic שדוחף (כל subscriber מקבל עותק). משלבים אותם כ-fan-out של SNS ל-SQS עם filter policies, שמים DLQ עם maxReceiveCount על כל queue, מגדירים visibility timeout ארוך מזמן העיבוד, עושים long polling ו-batching, וזוכרים שמשלמים לכל חתיכה של 64 KB."
+  ),
+  intro: t(
+`<p>A customer places an order. The checkout service saves it, then calls billing, then the email service, then analytics. One evening the email provider slows down, and suddenly customers can't pay. The order was fine and the card was fine, but checkout was waiting for an email.</p>
+<p>Checkout shouldn't have to know who cares about an order, or wait for them. It should announce "order created" and go back to its customer. On AWS two old and simple services do that together: SNS makes the announcement, and SQS keeps a copy for each listener until that listener is ready.</p>
+<p>We'll build exactly that for our shop. By the end you'll be able to connect a topic to queues, choose the timeouts that prevent double processing, and find out where a message went when it didn't arrive.</p>`,
+`<p>לקוח מבצע הזמנה. שירות ה-checkout שומר אותה, אחר כך קורא ל-billing, אחר כך לשירות המיילים ואחר כך לאנליטיקה. ערב אחד ספק המיילים מאט, ופתאום לקוחות לא מצליחים לשלם. ההזמנה הייתה תקינה וגם הכרטיס, אבל ה-checkout חיכה למייל.</p>
+<p>שירות ה-checkout לא אמור לדעת את מי הזמנה מעניינת, ובטח לא לחכות להם. הוא צריך להכריז "נוצרה הזמנה" ולחזור ללקוח שלו. ב-AWS שני שירותים ותיקים ופשוטים עושים את זה יחד: SNS מכריז, ו-SQS שומר עותק לכל מאזין עד שהוא מתפנה.</p>
+<p>נבנה בדיוק את זה לחנות שלנו. בסוף תדע לחבר topic ל-queues, לבחור timeouts שמונעים עיבוד כפול, ולמצוא לאן נעלמה הודעה שלא הגיעה.</p>`
   ),
   analogy: t(
     "SQS is the ticket rail in a restaurant kitchen: a cook pulls a ticket, and while he is cooking it is hidden from the other cooks (visibility timeout). If he finishes, he spikes it (delete); if he walks away, the ticket reappears on the rail for someone else. After five failed attempts the ticket goes to the manager's tray (DLQ). SNS is the restaurant PA system: one announcement, and every station that is listening hears it, the grill, the bar and the cashier, each with its own rail.",
@@ -384,29 +498,33 @@ INFRA.lessons.push({
   ),
   sections: [
     {
-      h: t("What they are and when to use them", "מה הם ומתי להשתמש בהם"),
+      h: t("A queue holds work, a topic spreads news", "ה-queue שומר עבודה, ה-topic מפיץ חדשות"),
       body: t(
-`<p><strong>cloud-event-services</strong> mapped queue vs topic vs stream vs bus across clouds. This lesson is the AWS operating manual for the first two.</p>
-<ul>
-<li><strong>SQS</strong>: a fully managed queue. Producers <code>SendMessage</code>, consumers poll with <code>ReceiveMessage</code>, process, then <code>DeleteMessage</code>. Each message goes to one consumer (at a time). Use it to buffer spikes, decouple a slow worker, spread background jobs over a fleet, or protect a database from bursts.</li>
-<li><strong>SNS</strong>: a fully managed pub/sub topic that <em>pushes</em> each message to all subscribers: SQS queues, Lambda, HTTPS endpoints, Firehose, email, SMS, mobile push. No storage: if a subscriber is down, SNS retries according to its delivery policy and then drops (or sends to a subscription DLQ).</li>
-<li><strong>Together</strong>: SNS to SQS fan-out is the default AWS pattern for "one event, many independent consumers", each with its own queue, retries, DLQ and pace.</li>
-</ul>
-<blockquote>💡 Pick <strong>EventBridge</strong> instead when you route on rich event content across many services or SaaS sources, need schema discovery or archive and replay of any event; pick <strong>Kinesis or MSK</strong> when consumers must replay history or need ordered high-throughput streams (see aws-kinesis); pick <strong>Step Functions</strong> when the "queue" is really a multi-step workflow with state.</blockquote>`,
-`<p>השיעור <strong>cloud-event-services</strong> מיפה queue מול topic מול stream מול bus בכל העננים. השיעור הזה הוא מדריך ההפעלה של AWS לשני הראשונים.</p>
-<ul>
-<li><strong>SQS</strong>: queue מנוהל לגמרי. Producers שולחים עם <code>SendMessage</code>, ה-consumers מושכים עם <code>ReceiveMessage</code>, מעבדים, ואז מוחקים עם <code>DeleteMessage</code>. כל הודעה הולכת ל-consumer אחד (בכל רגע). משתמשים בו כדי לספוג קפיצות עומס, לנתק worker איטי, לפזר jobs ברקע על צי של workers, או להגן על מסד נתונים מ-bursts.</li>
-<li><strong>SNS</strong>: topic של pub/sub מנוהל לגמרי ש<em>דוחף</em> כל הודעה לכל ה-subscribers: SQS queues, Lambda, HTTPS endpoints, Firehose, email, SMS ו-mobile push. אין אחסון: אם subscriber נפל, SNS מנסה שוב לפי ה-delivery policy שלו ואז מוותר (או שולח ל-DLQ של ה-subscription).</li>
-<li><strong>ביחד</strong>: fan-out של SNS ל-SQS הוא הדפוס הדיפולטי ב-AWS ל"event אחד, הרבה consumers עצמאיים", כשלכל אחד יש queue משלו, retries משלו, DLQ משלו וקצב משלו.</li>
-</ul>
-<blockquote>💡 בחר <strong>EventBridge</strong> כשמנתבים לפי תוכן עשיר של ה-event בין הרבה שירותים או מקורות SaaS, או כשצריך schema discovery או archive ו-replay של כל event; בחר <strong>Kinesis או MSK</strong> כשה-consumers צריכים לנגן היסטוריה מחדש או צריכים streams מסודרים עם throughput גבוה (ראה aws-kinesis); בחר <strong>Step Functions</strong> כשה"queue" הוא בעצם workflow של כמה שלבים עם state.</blockquote>`
+`<p>The lesson on <a href="#/lesson/cloud-event-services">event services</a> compared queues, topics, streams and buses across the clouds. Here we look closely at the first two on AWS.</p>
+<p><strong>SQS</strong> is a fully managed queue, and consumers <em>pull</em> from it. A producer calls <code>SendMessage</code>. A consumer polls with <code>ReceiveMessage</code>, does the work, and calls <code>DeleteMessage</code>. Each message goes to one consumer at a time. Use a queue to absorb spikes, to separate yourself from a slow worker, to spread background jobs over a fleet, or to protect a database from bursts.</p>
+<p><strong>SNS</strong> is a fully managed pub/sub topic, and it <em>pushes</em> every message to all its subscribers. A subscriber can be an SQS queue, a Lambda function, an HTTPS endpoint, Firehose, email, SMS or a mobile push. A topic stores nothing. If a subscriber is down, SNS retries according to its delivery policy and then drops the message, or sends it to a DLQ if the subscription has one.</p>
+<p><strong>Together</strong> they solve our problem. The topic makes one copy for each queue, and each queue keeps its copy safe. This <em>SNS to SQS fan-out</em> is the default AWS pattern for "one event, many independent consumers": billing and email each get their own queue, retries, DLQ and pace. A slow email provider now fills only the email queue.</p>
+<blockquote>💡 Sometimes another service fits better. Pick <strong>EventBridge</strong> to route by rich event content between many services or SaaS sources, or when you need schema discovery or archive and replay. Pick <strong>Kinesis or MSK</strong> when consumers must replay history or need ordered streams with high throughput (see the <a href="#/lesson/aws-kinesis">Kinesis lesson</a>). Pick <strong>Step Functions</strong> when the "queue" is really a workflow of several steps with state.</blockquote>
+<p>Pulling from a queue sounds trivial. But what happens when a consumer takes a message and then crashes?</p>`,
+`<p>השיעור על <a href="#/lesson/cloud-event-services">שירותי events</a> השווה בין queues, topics, streams ו-buses בכל העננים. כאן נסתכל מקרוב על שני הראשונים ב-AWS.</p>
+<p><strong>SQS</strong> הוא queue מנוהל לגמרי, וה-consumers <em>מושכים</em> ממנו. ה-producer קורא ל-<code>SendMessage</code>. ה-consumer מושך עם <code>ReceiveMessage</code>, עושה את העבודה, וקורא ל-<code>DeleteMessage</code>. כל הודעה הולכת ל-consumer אחד בכל רגע. משתמשים ב-queue כדי לספוג קפיצות עומס, להתנתק מ-worker איטי, לפזר jobs ברקע על צי של workers, או להגן על מסד נתונים מ-bursts.</p>
+<p><strong>SNS</strong> הוא topic של pub/sub מנוהל לגמרי, והוא <em>דוחף</em> כל הודעה לכל ה-subscribers שלו. ה-subscriber יכול להיות SQS queue, פונקציית Lambda, HTTPS endpoint, Firehose, email, SMS או mobile push. ה-topic לא שומר כלום. אם subscriber נפל, SNS מנסה שוב לפי ה-delivery policy שלו ואז זורק את ההודעה, או שולח אותה ל-DLQ אם הוגדר כזה ל-subscription.</p>
+<p><strong>ביחד</strong> הם פותרים את הבעיה שלנו. ה-topic יוצר עותק אחד לכל queue, וכל queue שומר על העותק שלו. ה-<em>fan-out של SNS ל-SQS</em> הוא הדפוס המקובל ב-AWS ל"event אחד, הרבה consumers עצמאיים": גם ל-billing וגם למיילים יש queue, retries, DLQ וקצב משלהם. ספק מיילים איטי ממלא עכשיו רק את ה-queue של המיילים.</p>
+<blockquote>💡 לפעמים שירות אחר מתאים יותר. בחר <strong>EventBridge</strong> כדי לנתב לפי תוכן עשיר של ה-event בין הרבה שירותים או מקורות SaaS, או כשצריך schema discovery או archive ו-replay. בחר <strong>Kinesis או MSK</strong> כשה-consumers צריכים לנגן היסטוריה מחדש או צריכים streams מסודרים עם throughput גבוה (ראה את <a href="#/lesson/aws-kinesis">השיעור על Kinesis</a>). בחר <strong>Step Functions</strong> כשה"queue" הוא בעצם workflow של כמה שלבים עם state.</blockquote>
+<p>למשוך מ-queue נשמע פשוט. אבל מה קורה כש-consumer לוקח הודעה ואז קורס?</p>`
       )
     },
     {
-      h: t("The core model: standard vs FIFO, visibility, polling, limits", "המודל: standard מול FIFO, visibility, polling ומגבלות"),
+      h: t("What happens to a message between \"receive\" and \"delete\"", "מה קורה להודעה בין \"קיבלתי\" ל\"מחקתי\""),
       body: t(
-`<p><strong>Standard queue</strong>: nearly unlimited throughput, at-least-once delivery (rare duplicates), best-effort ordering. <strong>FIFO queue</strong> (name ends in <code>.fifo</code>): strict order <em>within a message group</em> (<code>MessageGroupId</code>) and exactly-once <em>processing</em> through deduplication (a <code>MessageDeduplicationId</code> or content-based hash, remembered for 5 minutes). Different groups are processed in parallel; one group is processed one batch at a time.</p>
-<p><strong>Visibility timeout</strong>: after <code>ReceiveMessage</code>, the message is hidden for N seconds. Delete it before N, or it reappears and another consumer gets it (that is your retry). Long job? Call <code>ChangeMessageVisibility</code> as a heartbeat. <strong>Long polling</strong> (<code>WaitTimeSeconds</code> up to 20) waits for messages instead of returning empty at once: fewer empty receives, lower bill, lower latency. <strong>Delay queues</strong> hide new messages for up to 15 minutes (per queue, or per message on standard queues).</p>
+`<p><strong>The message isn't removed when you receive it. It's hidden.</strong> After <code>ReceiveMessage</code>, SQS hides it for N seconds, and this time is the <strong>visibility timeout</strong>. If you delete the message before N passes, it's done. If you crashed, it reappears and another consumer gets it, so a retry costs you no code at all. The danger is a job that takes longer than N: the message comes back while you're still working on it, and it runs twice. For long jobs, call <code>ChangeMessageVisibility</code> from time to time as a heartbeat.</p>
+<p><strong>When the queue is empty, wait for messages.</strong> With <strong>long polling</strong> (<code>WaitTimeSeconds</code> up to 20) a receive call waits for a message instead of returning empty at once. You make fewer empty calls, pay less, and get messages sooner. The opposite tool is a <strong>delay queue</strong>, which hides new messages for up to 15 minutes. You can set the delay for the whole queue, or per message on standard queues.</p>
+<p><strong>There are two kinds of queue</strong>, and the difference is order:</p>
+<ul>
+<li>A <strong>standard queue</strong> has nearly unlimited throughput. Delivery is at-least-once, so duplicates are rare but possible, and the order is best-effort.</li>
+<li>A <strong>FIFO queue</strong> (its name ends in <code>.fifo</code>) keeps strict order <em>within a message group</em>, which you set with <code>MessageGroupId</code>. It also gives exactly-once <em>processing</em> through deduplication: SQS remembers the <code>MessageDeduplicationId</code>, or a hash of the content, for 5 minutes. Different groups are processed in parallel, but one group is processed one batch at a time.</li>
+</ul>
+<p>Keep these limits next to you when you design:</p>
 <table>
 <tr><th>Limit (as of 2026)</th><th>Value</th></tr>
 <tr><td>Max message size</td><td>1 MiB (raised from 256 KiB in 2025); larger payloads go to S3 through the Extended Client Library (up to 2 GB)</td></tr>
@@ -419,10 +537,18 @@ INFRA.lessons.push({
 <tr><td>SNS FIFO topic</td><td>3,000 msg/s or 20 MB/s per topic (300 msg/s per message group), 100 subscriptions per topic</td></tr>
 <tr><td>SNS filter policies</td><td>200 per topic, 10,000 per account</td></tr>
 </table>
-<p><strong>DLQ and redrive</strong>: a redrive policy with <code>maxReceiveCount</code> (3-5 is typical) moves a message that failed that many times into a dead-letter queue. A FIFO queue needs a FIFO DLQ. After fixing the bug, <em>DLQ redrive</em> (<code>StartMessageMoveTask</code>) moves messages back to the source queue. For standard queues the expiry clock keeps the <em>original</em> enqueue time, so give the DLQ a longer retention (14 days) than the source.</p>
-<p><strong>SNS filter policies</strong> let each subscription receive only matching messages, on message attributes or (with <code>FilterPolicyScope=MessageBody</code>) on the JSON body: <code>{"eventType":["order.created"],"amount":[{"numeric":["&gt;=",1000]}]}</code>. Filtering happens in SNS, so unmatched messages cost the subscriber nothing. <strong>SNS FIFO</strong> topics keep order per message group and can only deliver to SQS (FIFO or standard) queues; they also support archive and replay.</p>`,
-`<p><strong>Standard queue</strong>: throughput כמעט בלתי מוגבל, מסירה at-least-once (כפילויות נדירות), סדר best-effort. <strong>FIFO queue</strong> (השם מסתיים ב-<code>.fifo</code>): סדר קפדני <em>בתוך message group</em> (<code>MessageGroupId</code>) ו<em>עיבוד</em> exactly-once בזכות deduplication (לפי <code>MessageDeduplicationId</code> או hash של התוכן, שנזכר 5 דקות). קבוצות שונות מעובדות במקביל; קבוצה אחת מעובדת batch אחד בכל פעם.</p>
-<p><strong>Visibility timeout</strong>: אחרי <code>ReceiveMessage</code> ההודעה מוסתרת ל-N שניות. אם לא מחקת אותה לפני N, היא חוזרת ו-consumer אחר מקבל אותה (זה ה-retry שלך). Job ארוך? קוראים ל-<code>ChangeMessageVisibility</code> בתור heartbeat. <strong>Long polling</strong> (<code>WaitTimeSeconds</code> עד 20) מחכה להודעות במקום לחזור מיד ריק: פחות receives ריקים, חשבונית נמוכה יותר ו-latency נמוך יותר. <strong>Delay queues</strong> מסתירים הודעות חדשות עד 15 דקות (לכל ה-queue, או לכל הודעה ב-standard queues).</p>
+<p><strong>Some messages will never succeed</strong>, and without a limit they return forever. A redrive policy with <code>maxReceiveCount</code> (3-5 is typical) moves a message that failed that many times to a <strong>dead-letter queue (DLQ)</strong>. A FIFO queue needs a FIFO DLQ. After you fix the bug, <em>DLQ redrive</em> (<code>StartMessageMoveTask</code>) sends the messages back to the source queue. One detail catches people: in standard queues the expiry clock keeps the <em>original</em> enqueue time, so give the DLQ a longer retention (14 days) than the source queue.</p>
+<p><strong>On the topic side, filter before you deliver.</strong> An SNS <strong>filter policy</strong> lets each subscription receive only the messages that match, by message attributes or (with <code>FilterPolicyScope=MessageBody</code>) by the JSON body. For example: <code>{"eventType":["order.created"],"amount":[{"numeric":["&gt;=",1000]}]}</code>. The filtering happens inside SNS, so messages that don't match cost the subscriber nothing.</p>
+<p><strong>SNS FIFO</strong> topics keep the order per message group. They can deliver only to SQS queues (FIFO or standard), and they also support archive and replay.</p>
+<p>Now we can build the shop's fan-out.</p>`,
+`<p><strong>ההודעה לא נמחקת כשמקבלים אותה. היא מוסתרת.</strong> אחרי <code>ReceiveMessage</code>, ה-SQS מסתיר אותה ל-N שניות, והזמן הזה הוא ה-<strong>visibility timeout</strong>. אם מחקת את ההודעה לפני ש-N עבר, סיימת. אם קרסת, היא חוזרת ו-consumer אחר מקבל אותה, כך שה-retry לא עולה לך שורת קוד. הסכנה היא job שלוקח יותר מ-N: ההודעה חוזרת בזמן שאתה עדיין עובד עליה, והיא רצה פעמיים. ב-jobs ארוכים קוראים מדי פעם ל-<code>ChangeMessageVisibility</code> בתור heartbeat.</p>
+<p><strong>כשה-queue ריק, מחכים להודעות.</strong> עם <strong>long polling</strong> (הפרמטר <code>WaitTimeSeconds</code>, עד 20) הקריאה מחכה להודעה במקום לחזור מיד ריקה. יש פחות קריאות ריקות, משלמים פחות, וההודעות מגיעות מהר יותר. הכלי ההפוך הוא <strong>delay queue</strong>, שמסתיר הודעות חדשות עד 15 דקות. את ההשהיה מגדירים לכל ה-queue, או לכל הודעה ב-standard queues.</p>
+<p><strong>יש שני סוגים של queue</strong>, וההבדל ביניהם הוא הסדר:</p>
+<ul>
+<li>ל-<strong>standard queue</strong> יש throughput כמעט בלתי מוגבל. המסירה היא at-least-once, כלומר כפילויות נדירות אבל אפשריות, והסדר הוא best-effort.</li>
+<li>ה-<strong>FIFO queue</strong> (השם שלו מסתיים ב-<code>.fifo</code>) שומר על סדר קפדני <em>בתוך message group</em>, שקובעים עם <code>MessageGroupId</code>. הוא גם נותן <em>עיבוד</em> exactly-once בעזרת deduplication: ה-SQS זוכר את ה-<code>MessageDeduplicationId</code>, או hash של התוכן, במשך 5 דקות. קבוצות שונות מעובדות במקביל, אבל קבוצה אחת מעובדת batch אחד בכל פעם.</li>
+</ul>
+<p>שמור את המגבלות האלה לידך כשאתה מתכנן:</p>
 <table>
 <tr><th>מגבלה (נכון ל-2026)</th><th>ערך</th></tr>
 <tr><td>גודל הודעה מקסימלי</td><td>1 MiB (עלה מ-256 KiB ב-2025); payloads גדולים יותר הולכים ל-S3 דרך ה-Extended Client Library (עד 2 GB)</td></tr>
@@ -435,28 +561,31 @@ INFRA.lessons.push({
 <tr><td>SNS FIFO topic</td><td>3,000 הודעות בשנייה או 20 MB בשנייה ל-topic (300 הודעות בשנייה ל-message group), 100 subscriptions ל-topic</td></tr>
 <tr><td>SNS filter policies</td><td>200 ל-topic, 10,000 ל-account</td></tr>
 </table>
-<p><strong>DLQ ו-redrive</strong>: redrive policy עם <code>maxReceiveCount</code> (בדרך כלל 3-5) מעבירה הודעה שנכשלה כמספר הזה של פעמים ל-dead-letter queue. FIFO queue צריך DLQ מסוג FIFO. אחרי שתיקנת את הבאג, <em>DLQ redrive</em> (<code>StartMessageMoveTask</code>) מחזיר את ההודעות ל-queue המקורי. ב-standard queues שעון התפוגה נשאר לפי זמן ההכנסה <em>המקורי</em>, אז תן ל-DLQ retention ארוך יותר (14 ימים) מזה של ה-queue המקורי.</p>
-<p><strong>SNS filter policies</strong> מאפשרות לכל subscription לקבל רק הודעות שמתאימות, לפי message attributes או (עם <code>FilterPolicyScope=MessageBody</code>) לפי גוף ה-JSON: <code>{"eventType":["order.created"],"amount":[{"numeric":["&gt;=",1000]}]}</code>. הסינון קורה בתוך SNS, אז הודעות שלא מתאימות לא עולות ל-subscriber כלום. <strong>SNS FIFO</strong> topics שומרים סדר לכל message group ויכולים למסור רק ל-SQS queues (FIFO או standard); הם גם תומכים ב-archive ו-replay.</p>`
+<p><strong>יש הודעות שלעולם לא יצליחו</strong>, ובלי הגבלה הן חוזרות לנצח. מדיניות redrive עם <code>maxReceiveCount</code> (בדרך כלל 3-5) מעבירה הודעה שנכשלה כמספר הזה של פעמים ל-<strong>dead-letter queue (DLQ)</strong>. ל-FIFO queue צריך DLQ מסוג FIFO. אחרי שתיקנת את הבאג, <em>DLQ redrive</em> (<code>StartMessageMoveTask</code>) מחזיר את ההודעות ל-queue המקורי. פרט אחד תופס אנשים: ב-standard queues שעון התפוגה ממשיך לפי זמן ההכנסה <em>המקורי</em>, ולכן תן ל-DLQ זמן retention ארוך יותר (14 ימים) מזה של ה-queue המקורי.</p>
+<p><strong>בצד של ה-topic, מסננים לפני שמוסרים.</strong> ה-<strong>filter policy</strong> של SNS מאפשר לכל subscription לקבל רק הודעות שמתאימות לו, לפי message attributes או (עם <code>FilterPolicyScope=MessageBody</code>) לפי גוף ה-JSON. לדוגמה: <code>{"eventType":["order.created"],"amount":[{"numeric":["&gt;=",1000]}]}</code>. הסינון קורה בתוך SNS, ולכן הודעות שלא מתאימות לא עולות ל-subscriber כלום.</p>
+<p>ה-topics מסוג <strong>SNS FIFO</strong> שומרים סדר לכל message group. הם יכולים למסור רק ל-SQS queues (FIFO או standard), והם תומכים גם ב-archive ו-replay.</p>
+<p>עכשיו אפשר לבנות את ה-fan-out של החנות.</p>`
       )
     },
     {
-      h: t("Hands-on: fan-out with a DLQ and a Lambda consumer", "Hands-on: fan-out עם DLQ ו-consumer של Lambda"),
+      h: t("Building it: one topic, a billing queue and a Lambda", "בונים: topic אחד, queue ל-billing ו-Lambda"),
       body: t(
-`<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
+`<p>We start with the DLQ, because the billing queue needs its ARN. Then come the queue itself, the topic <code>orders</code>, and a subscription that lets through only the two event types billing cares about:</p>
+<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
 $ aws sqs create-queue --queue-name billing \\
     --attributes '{"VisibilityTimeout":"180","ReceiveMessageWaitTimeSeconds":"20",
-      "RedrivePolicy":"{\"deadLetterTargetArn\":\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\",\"maxReceiveCount\":\"5\"}"}'
+      "RedrivePolicy":"{\\"deadLetterTargetArn\\":\\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\\",\\"maxReceiveCount\\":\\"5\\"}"}'
 $ aws sns create-topic --name orders
 $ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \\
     --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \\
     --attributes '{"RawMessageDelivery":"true","FilterPolicyScope":"MessageBody",
-      "FilterPolicy":"{\"eventType\":[\"order.created\",\"order.refunded\"]}"}'
+      "FilterPolicy":"{\\"eventType\\":[\\"order.created\\",\\"order.refunded\\"]}"}'
 
 $ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \\
     --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 { "Attributes": { "ApproximateNumberOfMessages": "1824", "ApproximateNumberOfMessagesNotVisible": "40" } }</pre>
-<p><code>RawMessageDelivery=true</code> delivers your JSON as-is instead of wrapping it in the SNS envelope. <code>NotVisible</code> = in flight right now.</p>
-<p><strong>CloudFormation</strong> for the fan-out pair, including the queue policy that lets only this topic send:</p>
+<p>The last command is the one you'll run most. It says that 1824 messages are waiting, and 40 are <code>NotVisible</code>, which means that consumers are working on them right now. On the subscription, <code>RawMessageDelivery=true</code> delivers your JSON as it is, without the SNS envelope around it.</p>
+<p>If you try this by hand, nothing arrives yet. A queue doesn't accept messages from a topic just because a subscription exists. It needs a queue policy that allows this topic, and only this topic, to send. In <strong>CloudFormation</strong> the policy and the subscription look like this:</p>
 <pre>BillingQueuePolicy:
   Type: AWS::SQS::QueuePolicy
   Properties:
@@ -478,7 +607,14 @@ BillingSubscription:
     RawMessageDelivery: true
     FilterPolicyScope: MessageBody
     FilterPolicy: { eventType: [order.created, order.refunded] }</pre>
-<p><strong>Lambda event source mapping</strong>: Lambda polls the queue for you, invokes your function with a batch, and deletes the messages on success. Key settings: <code>BatchSize</code> (up to 10,000 for standard queues with a batching window, 10 for FIFO), <code>MaximumBatchingWindowInSeconds</code> (up to 300), <code>ScalingConfig.MaximumConcurrency</code> (2-1,000, so one queue can't eat the account's concurrency), and <code>FunctionResponseTypes=ReportBatchItemFailures</code> so a single bad message doesn't make the whole batch retry. By default Lambda scales SQS pollers up to 1,250 concurrent invocations per mapping; provisioned mode adds dedicated pollers for faster scaling.</p>
+<p>The line to notice is the <code>Condition</code>. Without it, any topic in AWS could write to your queue.</p>
+<p><strong>Now the consumer.</strong> With a <strong>Lambda event source mapping</strong> you don't write a polling loop. Lambda polls the queue, invokes your function with a batch, and deletes the messages when the function succeeds. These settings decide how it behaves under load:</p>
+<ul>
+<li><code>BatchSize</code> goes up to 10,000 for standard queues with a batching window, and up to 10 for FIFO. <code>MaximumBatchingWindowInSeconds</code> goes up to 300.</li>
+<li><code>ScalingConfig.MaximumConcurrency</code> (2-1,000) keeps one queue from using all the concurrency of the account. By default Lambda scales up to 1,250 concurrent invocations per mapping, and provisioned mode adds dedicated pollers for faster scaling.</li>
+<li><code>FunctionResponseTypes=ReportBatchItemFailures</code> lets the function report which messages failed. Without it, a single bad message makes the whole batch run again.</li>
+</ul>
+<p>Here is a function that uses the last setting:</p>
 <pre>def handler(event, context):
     failures = []
     for record in event["Records"]:
@@ -487,22 +623,25 @@ BillingSubscription:
         except Exception:
             failures.append({"itemIdentifier": record["messageId"]})
     return {"batchItemFailures": failures}         # only these come back</pre>
-<p>Set the queue's visibility timeout to at least <strong>6 times the function timeout</strong> (AWS guidance): otherwise throttled or slow batches reappear while still being processed, and you get duplicates.</p>`,
-`<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
+<p>It returns the ids of the failed messages, and only those go back to the queue. Notice the comment "must be idempotent": SQS may deliver twice, so running <code>process</code> twice must be safe.</p>
+<p>One number remains. Set the visibility timeout of the queue to at least <strong>6 times the function timeout</strong>, as AWS recommends. Otherwise slow or throttled batches reappear while they're still being processed, and you create the duplicates yourself.</p>
+<p>The fan-out works in our account. Next we make sure that nobody else can write to it.</p>`,
+`<p>מתחילים מה-DLQ, כי ה-queue של billing צריך את ה-ARN שלו. אחריו באים ה-queue עצמו, ה-topic בשם <code>orders</code>, ו-subscription שמעביר רק את שני סוגי ה-events שמעניינים את billing:</p>
+<pre>$ aws sqs create-queue --queue-name billing-dlq --attributes MessageRetentionPeriod=1209600
 $ aws sqs create-queue --queue-name billing \\
     --attributes '{"VisibilityTimeout":"180","ReceiveMessageWaitTimeSeconds":"20",
-      "RedrivePolicy":"{\"deadLetterTargetArn\":\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\",\"maxReceiveCount\":\"5\"}"}'
+      "RedrivePolicy":"{\\"deadLetterTargetArn\\":\\"arn:aws:sqs:eu-west-1:111122223333:billing-dlq\\",\\"maxReceiveCount\\":\\"5\\"}"}'
 $ aws sns create-topic --name orders
 $ aws sns subscribe --topic-arn arn:aws:sns:eu-west-1:111122223333:orders --protocol sqs \\
     --notification-endpoint arn:aws:sqs:eu-west-1:111122223333:billing \\
     --attributes '{"RawMessageDelivery":"true","FilterPolicyScope":"MessageBody",
-      "FilterPolicy":"{\"eventType\":[\"order.created\",\"order.refunded\"]}"}'
+      "FilterPolicy":"{\\"eventType\\":[\\"order.created\\",\\"order.refunded\\"]}"}'
 
 $ aws sqs get-queue-attributes --queue-url https://sqs.eu-west-1.amazonaws.com/111122223333/billing \\
     --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
 { "Attributes": { "ApproximateNumberOfMessages": "1824", "ApproximateNumberOfMessagesNotVisible": "40" } }</pre>
-<p><code>RawMessageDelivery=true</code> מוסר את ה-JSON שלך כמו שהוא, בלי לעטוף אותו במעטפה של SNS. <code>NotVisible</code> = הודעות שנמצאות בעיבוד ברגע זה.</p>
-<p><strong>CloudFormation</strong> לזוג ה-fan-out, כולל ה-queue policy שמרשה רק ל-topic הזה לשלוח:</p>
+<p>את הפקודה האחרונה תריץ הכי הרבה. היא אומרת ש-1824 הודעות מחכות, ו-40 הן <code>NotVisible</code>, כלומר consumers עובדים עליהן ברגע זה. ב-subscription, ההגדרה <code>RawMessageDelivery=true</code> מוסרת את ה-JSON שלך כמו שהוא, בלי המעטפה של SNS מסביב.</p>
+<p>אם תנסה את זה ביד, עדיין לא יגיע כלום. ה-queue לא מקבל הודעות מ-topic רק כי קיים subscription. הוא צריך queue policy שמרשה ל-topic הזה, ורק לו, לשלוח. ב-<strong>CloudFormation</strong> ה-policy וה-subscription נראים כך:</p>
 <pre>BillingQueuePolicy:
   Type: AWS::SQS::QueuePolicy
   Properties:
@@ -524,7 +663,14 @@ BillingSubscription:
     RawMessageDelivery: true
     FilterPolicyScope: MessageBody
     FilterPolicy: { eventType: [order.created, order.refunded] }</pre>
-<p><strong>Lambda event source mapping</strong>: Lambda מושך מה-queue בשבילך, מפעיל את הפונקציה עם batch, ומוחק את ההודעות כשהיא מצליחה. ההגדרות החשובות: <code>BatchSize</code> (עד 10,000 ב-standard queues עם batching window, ו-10 ב-FIFO), <code>MaximumBatchingWindowInSeconds</code> (עד 300), <code>ScalingConfig.MaximumConcurrency</code> (בין 2 ל-1,000, כדי ש-queue אחד לא יאכל את כל ה-concurrency של ה-account), ו-<code>FunctionResponseTypes=ReportBatchItemFailures</code> כדי שהודעה רעה אחת לא תגרום לכל ה-batch לחזור. כברירת מחדל Lambda מגדיל את ה-pollers של SQS עד 1,250 הפעלות במקביל לכל mapping; provisioned mode מוסיף pollers ייעודיים ל-scaling מהיר יותר.</p>
+<p>השורה שחשוב לשים לב אליה היא ה-<code>Condition</code>. בלעדיה כל topic ב-AWS היה יכול לכתוב ל-queue שלך.</p>
+<p><strong>עכשיו ה-consumer.</strong> עם <strong>Lambda event source mapping</strong> לא כותבים לולאת polling. Lambda מושכת מה-queue, מפעילה את הפונקציה שלך עם batch, ומוחקת את ההודעות כשהפונקציה מצליחה. ההגדרות האלה קובעות איך זה מתנהג תחת עומס:</p>
+<ul>
+<li><code>BatchSize</code> מגיע עד 10,000 ב-standard queues עם batching window, ועד 10 ב-FIFO. <code>MaximumBatchingWindowInSeconds</code> מגיע עד 300.</li>
+<li><code>ScalingConfig.MaximumConcurrency</code> (בין 2 ל-1,000) מונע מ-queue אחד לצרוך את כל ה-concurrency של ה-account. כברירת מחדל Lambda גדלה עד 1,250 הפעלות במקביל לכל mapping, ו-provisioned mode מוסיף pollers ייעודיים ל-scaling מהיר יותר.</li>
+<li><code>FunctionResponseTypes=ReportBatchItemFailures</code> מאפשר לפונקציה לדווח אילו הודעות נכשלו. בלעדיו, הודעה רעה אחת גורמת לכל ה-batch לרוץ שוב.</li>
+</ul>
+<p>הנה פונקציה שמשתמשת בהגדרה האחרונה:</p>
 <pre>def handler(event, context):
     failures = []
     for record in event["Records"]:
@@ -533,62 +679,86 @@ BillingSubscription:
         except Exception:
             failures.append({"itemIdentifier": record["messageId"]})
     return {"batchItemFailures": failures}         # only these come back</pre>
-<p>מגדירים את ה-visibility timeout של ה-queue לפחות <strong>פי 6 מה-timeout של הפונקציה</strong> (ההמלצה של AWS): אחרת batches איטיים או כאלה שעברו throttle חוזרים בזמן שהם עדיין בעיבוד, ומקבלים כפילויות.</p>`
+<p>היא מחזירה את ה-ids של ההודעות שנכשלו, ורק הן חוזרות ל-queue. שים לב להערה "must be idempotent": ה-SQS יכול למסור פעמיים, ולכן הרצה כפולה של <code>process</code> חייבת להיות בטוחה.</p>
+<p>נשאר מספר אחד. הגדר את ה-visibility timeout של ה-queue לפחות ל-<strong>פי 6 מה-timeout של הפונקציה</strong>, כמו ש-AWS ממליצה. אחרת batches איטיים, או כאלה שעברו throttle, חוזרים בזמן שהם עדיין בעיבוד, ואתה יוצר את הכפילויות בעצמך.</p>
+<p>ה-fan-out עובד ב-account שלנו. עכשיו נוודא שאף אחד אחר לא יכול לכתוב אליו.</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Who may send, who may read, and which key encrypts", "מי רשאי לשלוח, מי רשאי לקרוא, ואיזה מפתח מצפין"),
       body: t(
-`<ul>
-<li><strong>Identity:</strong> producers and consumers use IAM roles (<code>sqs:SendMessage</code>, <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code>, <code>sns:Publish</code>) scoped to the queue or topic ARN. Cross-account and service-to-service access goes through the <strong>queue policy</strong> or <strong>topic policy</strong>, always with an <code>aws:SourceArn</code> or <code>aws:SourceAccount</code> condition so no other topic or bucket can write to you (the confused-deputy problem).</li>
-<li><strong>Encryption at rest:</strong> new queues get <strong>SSE-SQS</strong> (SQS-managed keys, free, no key policy work). <strong>SSE-KMS</strong> gives you audit in CloudTrail and revocation, but: the producer needs <code>kms:GenerateDataKey</code>, the consumer needs <code>kms:Decrypt</code>, and when SNS, S3 or EventBridge write to the queue, the <em>key policy</em> must allow that service principal. You can't use the AWS managed <code>aws/sqs</code> key for those, because you can't edit its key policy. Tune <code>KmsDataKeyReusePeriodSeconds</code> (default 5 minutes) to cut KMS calls.</li>
-<li><strong>In transit:</strong> deny plain HTTP with <code>aws:SecureTransport=false</code> in the queue policy.</li>
-<li><strong>Network:</strong> both have public regional endpoints; from private subnets use <strong>interface VPC endpoints</strong> (PrivateLink) for <code>sqs</code> and <code>sns</code>, and add <code>aws:SourceVpce</code> conditions to keep traffic private. SNS to HTTPS subscribers leaves your VPC, so verify message signatures on the receiving side.</li>
-</ul>
-<blockquote>⚠️ Classic misconfigurations: a queue policy with <code>"Principal": "*"</code> and no condition (anyone on AWS can send); SNS to an SSE-KMS queue with the default key, so deliveries fail silently (watch <code>NumberOfNotificationsFailed</code>); consumers that hold <code>sqs:*</code> and can purge the queue.</blockquote>`,
-`<ul>
-<li><strong>זהות:</strong> producers ו-consumers משתמשים ב-IAM roles (<code>sqs:SendMessage</code>, <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code>, <code>sns:Publish</code>) מוגבלים ל-ARN של ה-queue או ה-topic. גישה בין accounts ומשירות לשירות עוברת דרך ה-<strong>queue policy</strong> או ה-<strong>topic policy</strong>, תמיד עם תנאי <code>aws:SourceArn</code> או <code>aws:SourceAccount</code>, כדי ששום topic או bucket אחר לא יוכל לכתוב אליך (בעיית ה-confused deputy).</li>
-<li><strong>הצפנה at rest:</strong> queues חדשים מקבלים <strong>SSE-SQS</strong> (מפתחות שמנוהלים על ידי SQS, חינם, בלי עבודה על key policy). <strong>SSE-KMS</strong> נותן audit ב-CloudTrail ואפשרות לבטל גישה, אבל: ה-producer צריך <code>kms:GenerateDataKey</code>, ה-consumer צריך <code>kms:Decrypt</code>, וכש-SNS, S3 או EventBridge כותבים ל-queue, ה-<em>key policy</em> חייבת לאפשר ל-service principal שלהם. אי אפשר להשתמש בשביל זה במפתח המנוהל <code>aws/sqs</code>, כי אי אפשר לערוך את ה-key policy שלו. מכווננים את <code>KmsDataKeyReusePeriodSeconds</code> (ברירת מחדל 5 דקות) כדי לחסוך קריאות ל-KMS.</li>
-<li><strong>בתעבורה:</strong> חוסמים HTTP לא מוצפן עם <code>aws:SecureTransport=false</code> ב-queue policy.</li>
-<li><strong>רשת:</strong> לשניהם יש endpoints ציבוריים אזוריים; מ-subnets פרטיים משתמשים ב-<strong>interface VPC endpoints</strong> (PrivateLink) ל-<code>sqs</code> ול-<code>sns</code>, ומוסיפים תנאי <code>aws:SourceVpce</code> כדי שהתעבורה תישאר פרטית. SNS שמוסר ל-HTTPS subscribers יוצא מה-VPC שלך, אז בצד המקבל מאמתים את החתימה של ההודעה.</li>
-</ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: queue policy עם <code>"Principal": "*"</code> בלי תנאי (כל אחד ב-AWS יכול לשלוח); SNS ל-queue עם SSE-KMS ומפתח ברירת המחדל, כך שהמסירות נכשלות בשקט (עוקבים אחרי <code>NumberOfNotificationsFailed</code>); consumers שמחזיקים <code>sqs:*</code> ויכולים לעשות purge ל-queue.</blockquote>`
+`<p><strong>Two kinds of policy work together here.</strong> Your producers and consumers use IAM roles, limited to the ARN of the queue or topic: <code>sqs:SendMessage</code>, <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code> and <code>sns:Publish</code>. Access from another account or from an AWS service goes through the <strong>queue policy</strong> or the <strong>topic policy</strong>. Always add an <code>aws:SourceArn</code> or <code>aws:SourceAccount</code> condition there. Without it a stranger's topic or bucket can use the service to write to you, which is known as the confused-deputy problem.</p>
+<p><strong>Encryption is where messages disappear.</strong> New queues use <strong>SSE-SQS</strong>: the keys are managed by SQS, free, and need no work. <strong>SSE-KMS</strong> adds an audit trail in CloudTrail and lets you revoke access, but now everybody needs permission on the key as well. The producer needs <code>kms:GenerateDataKey</code> and the consumer needs <code>kms:Decrypt</code>.</p>
+<p>When SNS, S3 or EventBridge write to the queue, the <em>key policy</em> must allow that service principal. You can't do this with the AWS managed <code>aws/sqs</code> key, because its policy can't be edited, so you need a customer managed key. To reduce KMS calls, tune <code>KmsDataKeyReusePeriodSeconds</code> (5 minutes by default).</p>
+<p><strong>On the network</strong>, start by refusing plain HTTP, with <code>aws:SecureTransport=false</code> in a deny statement of the queue policy. Both services have public regional endpoints. From private subnets use <strong>interface VPC endpoints</strong> (PrivateLink) for <code>sqs</code> and <code>sns</code>, and add <code>aws:SourceVpce</code> conditions to keep the traffic private. When SNS delivers to an HTTPS subscriber the message leaves your VPC, so the receiver should verify its signature.</p>
+<blockquote>⚠️ Classic mistakes: a queue policy with <code>"Principal": "*"</code> and no condition, so anyone on AWS can send; SNS delivering to an SSE-KMS queue that uses the default key, so deliveries fail silently (watch <code>NumberOfNotificationsFailed</code>); and consumers with <code>sqs:*</code>, who can purge the whole queue.</blockquote>
+<p>Now the messages arrive, and only from us. What happens when there are a lot of them?</p>`,
+`<p><strong>שני סוגי policy עובדים כאן יחד.</strong> ה-producers וה-consumers שלך משתמשים ב-IAM roles שמוגבלים ל-ARN של ה-queue או ה-topic: <code>sqs:SendMessage</code>, <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code> ו-<code>sns:Publish</code>. גישה מ-account אחר או משירות של AWS עוברת דרך ה-<strong>queue policy</strong> או ה-<strong>topic policy</strong>. הוסף שם תמיד תנאי <code>aws:SourceArn</code> או <code>aws:SourceAccount</code>. בלעדיו topic או bucket של מישהו זר יכולים להשתמש בשירות כדי לכתוב אליך, וזו בעיית ה-confused deputy.</p>
+<p><strong>ההצפנה היא המקום שבו הודעות נעלמות.</strong> ה-queues החדשים משתמשים ב-<strong>SSE-SQS</strong>: המפתחות מנוהלים על ידי SQS, בחינם ובלי עבודה מצדך. <strong>SSE-KMS</strong> מוסיף תיעוד ב-CloudTrail ומאפשר לבטל גישה, אבל עכשיו כולם צריכים הרשאה גם על המפתח. ה-producer צריך <code>kms:GenerateDataKey</code>, וה-consumer צריך <code>kms:Decrypt</code>.</p>
+<p>כש-SNS, S3 או EventBridge כותבים ל-queue, ה-<em>key policy</em> חייב לאשר את ה-service principal שלהם. עם המפתח המנוהל <code>aws/sqs</code> אי אפשר לעשות את זה, כי ה-policy שלו לא ניתן לעריכה, ולכן צריך customer managed key. כדי להפחית קריאות ל-KMS, מכווננים את <code>KmsDataKeyReusePeriodSeconds</code> (5 דקות כברירת מחדל).</p>
+<p><strong>ברשת</strong>, התחל בחסימה של HTTP לא מוצפן, עם <code>aws:SecureTransport=false</code> ב-statement מסוג deny ב-queue policy. לשני השירותים יש endpoints ציבוריים אזוריים. מ-subnets פרטיים משתמשים ב-<strong>interface VPC endpoints</strong> (PrivateLink) ל-<code>sqs</code> ול-<code>sns</code>, ומוסיפים תנאי <code>aws:SourceVpce</code> כדי שהתעבורה תישאר פרטית. כש-SNS מוסר ל-HTTPS subscriber ההודעה יוצאת מה-VPC שלך, ולכן הצד המקבל צריך לאמת את החתימה שלה.</p>
+<blockquote>⚠️ טעויות קלאסיות: queue policy עם <code>"Principal": "*"</code> בלי תנאי, כך שכל אחד ב-AWS יכול לשלוח; SNS שמוסר ל-queue עם SSE-KMS ומפתח ברירת המחדל, כך שהמסירות נכשלות בשקט (עקוב אחרי <code>NumberOfNotificationsFailed</code>); ו-consumers עם <code>sqs:*</code>, שיכולים לעשות purge לכל ה-queue.</blockquote>
+<p>עכשיו ההודעות מגיעות, ורק מאיתנו. מה קורה כשיש הרבה מהן?</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+      h: t("Under load: scaling the workers and reading the bill", "תחת עומס: מגדילים workers וקוראים את החשבונית"),
       body: t(
-`<p><strong>Scaling</strong> is the consumer's job: SQS standard absorbs whatever you send; you scale workers on backlog. For ECS or EKS, scale on <em>backlog per worker</em> (<code>ApproximateNumberOfMessagesVisible</code> divided by running tasks, for example KEDA's SQS scaler) rather than CPU. For FIFO, parallelism equals the number of active message groups: one group id for everything = one consumer at a time.</p>
-<p><strong>Reliability:</strong> SQS and SNS store messages redundantly across availability zones within a region. They are regional: for a regional failover you publish to a topic in the second region or replicate with EventBridge. Design for at-least-once everywhere: idempotent consumers (pr-idempotency), a DLQ on every queue <em>and</em> on SNS subscriptions to Lambda or HTTPS.</p>
-<p><strong>Pricing (as of 2026, us-east-1):</strong> SQS standard $0.40 per million requests, FIFO $0.50 per million (cheaper tiers above 100 billion a month), first million free. Every API call is a request, and every <strong>64 KB chunk</strong> of payload counts as one request, so a 1 MiB message is billed as 16. SNS: $0.50 per million publishes after the free million; deliveries to SQS and Lambda are free, HTTPS deliveries are $0.06 per 100,000. Data transfer inside a region is free.</p>
-<p><strong>The classic surprise bill:</strong> short polling. A worker looping <code>ReceiveMessage</code> with <code>WaitTimeSeconds=0</code> and a 100 ms sleep on an empty queue makes about 10 calls a second: 26 million requests a month, roughly $10 per worker per month for nothing, times 200 Pods. With 20-second long polling the same idle worker makes about 130,000 calls a month. Second classic: sending one message per call instead of batches of 10, which multiplies the request count by up to 10.</p>
-<p><strong>Alert on:</strong> <code>ApproximateAgeOfOldestMessage</code> (the best "we're falling behind" signal), <code>ApproximateNumberOfMessagesVisible</code> trend, <em>any</em> message in a DLQ (<code>ApproximateNumberOfMessagesVisible &gt; 0</code> on the DLQ), <code>NumberOfMessagesSent</code> dropping to zero (producer broke), and SNS <code>NumberOfNotificationsFailed</code> and <code>NumberOfNotificationsFilteredOut-InvalidAttributes</code>.</p>`,
-`<p><strong>Scaling</strong> הוא תפקיד של ה-consumer: SQS standard סופג כל מה ששולחים; מגדילים workers לפי ה-backlog. ב-ECS או EKS עושים scaling לפי <em>backlog לכל worker</em> (<code>ApproximateNumberOfMessagesVisible</code> חלקי מספר ה-tasks שרצים, למשל עם ה-SQS scaler של KEDA) ולא לפי CPU. ב-FIFO, רמת המקביליות שווה למספר ה-message groups הפעילים: group id אחד לכל ההודעות = consumer אחד בכל רגע.</p>
-<p><strong>אמינות:</strong> SQS ו-SNS שומרים הודעות בכמה עותקים על פני availability zones בתוך ה-region. הם אזוריים: ל-failover בין regions מפרסמים ל-topic ב-region השני או משכפלים עם EventBridge. מתכננים ל-at-least-once בכל מקום: consumers אידמפוטנטיים (pr-idempotency), DLQ על כל queue <em>וגם</em> על subscriptions של SNS ל-Lambda או ל-HTTPS.</p>
-<p><strong>תמחור (נכון ל-2026, us-east-1):</strong> SQS standard עולה $0.40 למיליון בקשות, FIFO עולה $0.50 למיליון (מדרגות זולות יותר מעל 100 מיליארד בחודש), והמיליון הראשון חינם. כל קריאת API היא בקשה, וכל <strong>חתיכה של 64 KB</strong> מה-payload נספרת כבקשה, כך שהודעה של 1 MiB מחויבת כ-16. ב-SNS משלמים $0.50 למיליון publishes אחרי המיליון החינמי; מסירה ל-SQS ול-Lambda חינם, ומסירה ל-HTTPS עולה $0.06 לכל 100,000. העברת מידע בתוך ה-region חינם.</p>
-<p><strong>החשבונית המפתיעה הקלאסית:</strong> short polling. Worker שמריץ <code>ReceiveMessage</code> בלולאה עם <code>WaitTimeSeconds=0</code> ו-sleep של 100 ms על queue ריק עושה בערך 10 קריאות בשנייה: 26 מיליון בקשות בחודש, בערך $10 ל-worker לחודש על כלום, כפול 200 Pod-ים. עם long polling של 20 שניות אותו worker בטל עושה בערך 130,000 קריאות בחודש. הקלאסיקה השנייה: לשלוח הודעה אחת בכל קריאה במקום batches של 10, וזה מכפיל את מספר הבקשות עד פי 10.</p>
-<p><strong>מתריעים על:</strong> <code>ApproximateAgeOfOldestMessage</code> (הסימן הכי טוב ל"אנחנו מפגרים"), המגמה של <code>ApproximateNumberOfMessagesVisible</code>, <em>כל</em> הודעה ב-DLQ (<code>ApproximateNumberOfMessagesVisible &gt; 0</code> על ה-DLQ), <code>NumberOfMessagesSent</code> שיורד לאפס (ה-producer נשבר), ו-<code>NumberOfNotificationsFailed</code> ו-<code>NumberOfNotificationsFilteredOut-InvalidAttributes</code> של SNS.</p>`
+`<p><strong>Scaling is the consumer's job.</strong> A standard queue absorbs whatever you send, so the question is only how many workers empty it. On ECS or EKS, scale by <em>backlog per worker</em>: <code>ApproximateNumberOfMessagesVisible</code> divided by the number of running tasks, for example with KEDA's SQS scaler. CPU is a poor signal, because a worker that waits for a slow API looks idle. With FIFO, parallelism equals the number of active message groups, so one group id for everything means one consumer at a time.</p>
+<p><strong>Both services survive the loss of an availability zone</strong>, because they store messages redundantly across zones. They are regional, however. For failover to another region you publish to a topic there, or replicate with EventBridge. Plan for at-least-once everywhere: <a href="#/lesson/pr-idempotency">idempotent consumers</a>, a DLQ on every queue, <em>and</em> a DLQ on SNS subscriptions that go to Lambda or HTTPS.</p>
+<p><strong>What you pay (as of 2026, us-east-1).</strong> SQS costs $0.40 per million requests for standard queues and $0.50 for FIFO, with cheaper tiers above 100 billion a month, and the first million is free. Every API call is a request, and every <strong>64 KB chunk</strong> of the payload counts as one more, so a message of 1 MiB is billed as 16.</p>
+<p>SNS costs $0.50 per million publishes after the free million. Delivery to SQS and Lambda is free, and delivery to HTTPS costs $0.06 per 100,000. Data transfer inside a region is free.</p>
+<p><strong>The classic surprise is paying for an empty queue.</strong> A worker calls <code>ReceiveMessage</code> in a loop with <code>WaitTimeSeconds=0</code> and sleeps 100 ms between calls. That is about 10 calls a second, or 26 million requests a month: roughly $10 per worker, for nothing, times 200 Pods. With long polling of 20 seconds the same idle worker makes about 130,000 calls. The second classic is sending one message per call instead of batches of 10, which multiplies the requests by up to 10.</p>
+<p><strong>Alert on</strong> these signals:</p>
+<ul>
+<li><code>ApproximateAgeOfOldestMessage</code> is the best sign that you're falling behind.</li>
+<li><em>Any</em> message in a DLQ: <code>ApproximateNumberOfMessagesVisible &gt; 0</code> on the DLQ itself.</li>
+<li>The trend of <code>ApproximateNumberOfMessagesVisible</code> on the main queue.</li>
+<li><code>NumberOfMessagesSent</code> dropping to zero, which means that the producer broke.</li>
+<li>For SNS, <code>NumberOfNotificationsFailed</code> and <code>NumberOfNotificationsFilteredOut-InvalidAttributes</code>.</li>
+</ul>`,
+`<p><strong>ה-scaling הוא תפקיד של ה-consumer.</strong> ה-standard queue סופג כל מה ששולחים אליו, ולכן השאלה היא רק כמה workers מרוקנים אותו. ב-ECS או EKS עושים scaling לפי <em>backlog לכל worker</em>: מחלקים את <code>ApproximateNumberOfMessagesVisible</code> במספר ה-tasks שרצים, למשל עם ה-SQS scaler של KEDA. ה-CPU הוא סימן גרוע, כי worker שמחכה ל-API איטי נראה בטל. ב-FIFO המקביליות שווה למספר ה-message groups הפעילים, ולכן group id אחד לכל ההודעות פירושו consumer אחד בכל רגע.</p>
+<p><strong>שני השירותים שורדים נפילה של availability zone</strong>, כי הם שומרים כל הודעה בכמה עותקים על פני ה-zones. אבל הם אזוריים. ל-failover ל-region אחר מפרסמים ל-topic שנמצא שם, או משכפלים עם EventBridge. תכנן ל-at-least-once בכל מקום: <a href="#/lesson/pr-idempotency">consumers אידמפוטנטיים</a>, DLQ על כל queue, <em>וגם</em> DLQ על subscriptions של SNS שהולכים ל-Lambda או ל-HTTPS.</p>
+<p><strong>כמה משלמים (נכון ל-2026, us-east-1).</strong> ב-SQS מיליון בקשות עולות $0.40 ב-standard queue ו-$0.50 ב-FIFO, עם מדרגות זולות יותר מעל 100 מיליארד בחודש, והמיליון הראשון חינם. כל קריאת API היא בקשה, וכל <strong>חתיכה של 64 KB</strong> מה-payload נספרת כבקשה נוספת, כך שהודעה של 1 MiB מחויבת כ-16.</p>
+<p>ב-SNS משלמים $0.50 למיליון publishes אחרי המיליון החינמי. מסירה ל-SQS ול-Lambda היא בחינם, ומסירה ל-HTTPS עולה $0.06 לכל 100,000. העברת מידע בתוך region היא בחינם.</p>
+<p><strong>ההפתעה הקלאסית היא לשלם על queue ריק.</strong> Worker קורא ל-<code>ReceiveMessage</code> בלולאה עם <code>WaitTimeSeconds=0</code> וישן 100 ms בין קריאות. אלה בערך 10 קריאות בשנייה, או 26 מיליון בקשות בחודש: בערך $10 לכל worker, על כלום, כפול 200 Pod-ים. עם long polling של 20 שניות אותו worker בטל עושה בערך 130,000 קריאות. ההפתעה השנייה היא לשלוח הודעה אחת בכל קריאה במקום batches של 10, וזה מכפיל את הבקשות עד פי 10.</p>
+<p><strong>הגדר התראות</strong> על הסימנים האלה:</p>
+<ul>
+<li><code>ApproximateAgeOfOldestMessage</code> הוא הסימן הטוב ביותר לכך שאתה מפגר.</li>
+<li><em>כל</em> הודעה ב-DLQ: <code>ApproximateNumberOfMessagesVisible &gt; 0</code> על ה-DLQ עצמו.</li>
+<li>המגמה של <code>ApproximateNumberOfMessagesVisible</code> ב-queue הראשי.</li>
+<li><code>NumberOfMessagesSent</code> שיורד לאפס, כלומר ה-producer נשבר.</li>
+<li>ב-SNS, המדדים <code>NumberOfNotificationsFailed</code> ו-<code>NumberOfNotificationsFilteredOut-InvalidAttributes</code>.</li>
+</ul>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
+      h: t("The same pattern in other clouds", "אותו דפוס בעננים האחרים"),
       body: t(
-`<table>
+`<p>Every cloud has a queue and a topic, but the line between them is drawn in a different place:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>SQS standard</td><td>Storage Queues</td><td>Pub/Sub pull subscription, Cloud Tasks</td><td>Storage Queues: 64 KB messages, cheap and simple; Cloud Tasks dispatches HTTP calls with rate limits</td></tr>
 <tr><td>SQS FIFO</td><td>Service Bus queues with sessions</td><td>Pub/Sub with ordering keys (+ exactly-once delivery)</td><td>Service Bus adds transactions, scheduled messages and peek-lock; Premium supports up to 100 MB messages</td></tr>
 <tr><td>SNS</td><td>Service Bus topics + subscriptions; Event Grid for push</td><td>Pub/Sub topic + push subscriptions</td><td>Pub/Sub subscriptions store messages (7 days by default), so a topic plus subscriptions is both SNS and SQS in one; 10 MB messages</td></tr>
 <tr><td>SNS filter policy</td><td>Service Bus SQL/correlation filters</td><td>Pub/Sub subscription filters</td><td>Same idea: filter in the broker, not in the consumer</td></tr>
 </table>
-<p><strong>Migrating from Service Bus:</strong> peek-lock maps to the visibility timeout, <code>MaxDeliveryCount</code> to <code>maxReceiveCount</code>, sessions to FIFO message groups, topics with subscriptions to SNS to SQS fan-out. There are no broker transactions across queues and no scheduled enqueue beyond 15 minutes, so use EventBridge Scheduler for long delays.</p>`,
-`<table>
+<p><strong>If you migrate from Service Bus</strong>, most ideas have a direct match. Peek-lock becomes the visibility timeout, <code>MaxDeliveryCount</code> becomes <code>maxReceiveCount</code>, sessions become FIFO message groups, and topics with subscriptions become SNS to SQS fan-out. Two things have no match: broker transactions across queues, and scheduled messages beyond 15 minutes. For long delays use EventBridge Scheduler.</p>
+<p>Go back to the evening when the email provider slowed down. Checkout now publishes once and answers its customer. The email queue grows, its age alarm rings for the email team, and billing notices nothing. When the provider recovers, the queue empties by itself.</p>
+<blockquote>💡 What to remember: SNS pushes a copy to everyone, and SQS keeps each copy until it's deleted. A visibility timeout that's too short creates duplicates. Give every queue a DLQ, and poll with a 20-second wait.</blockquote>
+<p>When consumers need to read the same events again, or in strict order at high volume, a queue isn't enough. That's the subject of <a href="#/lesson/aws-kinesis">Kinesis</a>. To route by the content of the event, continue to <a href="#/lesson/aws-eventbridge">EventBridge</a>.</p>`,
+`<p>בכל ענן יש queue ויש topic, אבל הגבול ביניהם עובר במקום אחר:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>SQS standard</td><td>Storage Queues</td><td>Pub/Sub pull subscription, Cloud Tasks</td><td>Storage Queues: הודעות של 64 KB, זול ופשוט; Cloud Tasks שולח קריאות HTTP עם rate limits</td></tr>
 <tr><td>SQS FIFO</td><td>Service Bus queues עם sessions</td><td>Pub/Sub עם ordering keys (ועם exactly-once delivery)</td><td>Service Bus מוסיף טרנזקציות, הודעות מתוזמנות ו-peek-lock; Premium תומך בהודעות עד 100 MB</td></tr>
 <tr><td>SNS</td><td>Service Bus topics עם subscriptions; Event Grid ל-push</td><td>Pub/Sub topic עם push subscriptions</td><td>ב-Pub/Sub ה-subscriptions שומרות הודעות (7 ימים כברירת מחדל), כך ש-topic עם subscriptions הוא SNS ו-SQS ביחד; הודעות עד 10 MB</td></tr>
 <tr><td>SNS filter policy</td><td>SQL/correlation filters של Service Bus</td><td>Pub/Sub subscription filters</td><td>אותו רעיון: מסננים ב-broker, לא ב-consumer</td></tr>
 </table>
-<p><strong>מעבר מ-Service Bus:</strong> peek-lock הופך ל-visibility timeout, <code>MaxDeliveryCount</code> הופך ל-<code>maxReceiveCount</code>, sessions הופכות ל-message groups של FIFO, ו-topics עם subscriptions הופכים ל-fan-out של SNS ל-SQS. אין טרנזקציות של ה-broker בין queues ואין תזמון הכנסה מעבר ל-15 דקות, אז להשהיות ארוכות משתמשים ב-EventBridge Scheduler.</p>`
+<p><strong>אם אתה עובר מ-Service Bus</strong>, לרוב הרעיונות יש מקבילה ישירה. Peek-lock הופך ל-visibility timeout, הפרמטר <code>MaxDeliveryCount</code> הופך ל-<code>maxReceiveCount</code>, sessions הופכות ל-message groups של FIFO, ו-topics עם subscriptions הופכים ל-fan-out של SNS ל-SQS. לשני דברים אין מקבילה: טרנזקציות של ה-broker בין queues, והודעות מתוזמנות מעבר ל-15 דקות. להשהיות ארוכות משתמשים ב-EventBridge Scheduler.</p>
+<p>חזור לערב שבו ספק המיילים האט. ה-checkout מפרסם עכשיו פעם אחת ועונה ללקוח שלו. ה-queue של המיילים גדל, ההתראה על הגיל שלו מגיעה לצוות המיילים, ו-billing לא מרגיש כלום. כשהספק מתאושש, ה-queue מתרוקן מעצמו.</p>
+<blockquote>💡 מה לזכור: SNS דוחף עותק לכולם, ו-SQS שומר כל עותק עד שמוחקים אותו. ערך קצר מדי של visibility timeout יוצר כפילויות. לכל queue מגיע DLQ, ואת ה-polling עושים עם המתנה של 20 שניות.</blockquote>
+<p>כש-consumers צריכים לקרוא שוב את אותם events, או לקבל אותם בסדר קפדני ובנפח גבוה, queue לא מספיק. על זה מדבר השיעור על <a href="#/lesson/aws-kinesis">Kinesis</a>. כדי לנתב לפי התוכן של ה-event, המשך אל <a href="#/lesson/aws-eventbridge">EventBridge</a>.</p>`
       )
     }
   ],

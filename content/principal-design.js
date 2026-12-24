@@ -8,11 +8,17 @@ INFRA.lessons.push({
   order: 1,
   icon: "❓",
   level: 3,
-  minutes: 16,
+  minutes: 18,
   title: { en: "The Questions a Principal Asks Before Drawing a Box", he: "השאלות ש-Principal שואל לפני שמציירים קופסה אחת" },
   tldr: {
     en: "Architecture starts with questions, not boxes: who uses it, how much, how fast, how correct, how available, what it may cost — and, just as important, what we are explicitly NOT building.",
     he: "ארכיטקטורה מתחילה בשאלות, לא בקופסאות: מי משתמש, כמה, כמה מהר, כמה נכון, כמה זמין, כמה מותר לזה לעלות — ולא פחות חשוב, מה אנחנו במפורש לא בונים."
+  },
+  intro: {
+    en: `<p>A ticket arrives with one line in it: "Build us a notification service." Two good engineers read it.One comes back with a cron job, the other with Kafka and four new services. Both could be right, because each engineer quietly answered questions that nobody had asked.</p>
+<p>In this lesson we'll go through them in order: what the system does, which numbers it must meet, what we are deliberately leaving out, and which decisions we can't take back. At the end there is a checklist of 15 questions, and we'll use it on that one-line ticket.</p>`,
+    he: `<p>מגיע טיקט עם שורה אחת: "תבנו לנו notification service." שני מהנדסים טובים קוראים אותו.אחד חוזר עם cron job, והשני עם Kafka וארבעה שירותים חדשים. שניהם יכולים לצדוק, כי כל מהנדס ענה בשקט על שאלות שאף אחד לא שאל.</p>
+<p>בשיעור הזה נעבור עליהן לפי הסדר: מה המערכת עושה, באילו מספרים היא צריכה לעמוד, מה אנחנו משאירים בחוץ בכוונה, ואילו החלטות אי אפשר לקחת בחזרה. בסוף יש צ'קליסט של 15 שאלות, ונפעיל אותו על הטיקט הזה בדיוק.</p>`
   },
   analogy: {
     en: "A good architect of houses doesn't start by drawing walls. They ask: how many people live here, do you work from home, are you planning kids, what's the budget, is this a flood zone, do you want to sell in 5 years? Two families asking for 'a house' can need a studio apartment or a 6-bedroom villa. Software is the same: 'build a notification service' could mean 100 emails a day or 2 billion pushes — and the right design differs by orders of magnitude.",
@@ -20,34 +26,36 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Functional: who, what, and the core flows", he: "פונקציונלי: מי, מה, והזרימות המרכזיות" },
+      h: { en: "Who uses it, and for what?", he: "מי משתמש בזה, ובשביל מה?" },
       body: {
-        en: `<p>Start with <strong>actors</strong> and <strong>use cases</strong>. Write each flow as one sentence: "A <em>customer</em> places an order and receives a confirmation within 2 seconds." Then ask the uncomfortable questions:</p>
+        en: `<p>Start with the <strong>actors</strong> (whoever or whatever calls the system) and the <strong>use cases</strong>. Write each flow as one sentence that somebody could test: "A <em>customer</em> places an order and receives a confirmation within 2 seconds." Then ask the uncomfortable questions:</p>
 <ul>
-<li><strong>Who are the users?</strong> End users, internal operators, other services, partners via API, batch jobs? Each one is a different entry point with different auth, rate limits and SLOs.</li>
-<li><strong>What are the 3 most important flows?</strong> Not 30. Design for the top 3; the rest must merely not break them.</li>
-<li><strong>What's the read/write ratio?</strong> A feed is 100:1 reads; a metrics ingester is 1:100. This alone decides caching, replicas and storage engine.</li>
-<li><strong>What's the data?</strong> Shape (relational, documents, blobs, time series), size per item, lifetime, who owns it, can it be deleted (GDPR)?</li>
-<li><strong>What already exists?</strong> Existing auth, existing Postgres, existing Kafka, existing on-call team. Reusing boring infra beats introducing a shiny new one.</li>
-<li><strong>What are the integrations?</strong> Payment provider, email/SMS vendor, legacy ERP, partner webhooks — each is a failure mode and a contract.</li>
+<li><strong>Who are the users?</strong> They may be end users, internal operators, other services, partners who use an API, or batch jobs. Each one is a different entry point, with its own auth, rate limits and SLOs.</li>
+<li><strong>What are the 3 most important flows?</strong> Not 30. You design for the top 3, and the rest only have to avoid breaking them.</li>
+<li><strong>What's the read/write ratio?</strong> A feed is 100:1 in favour of reads, and a metrics ingester is 1:100.This alone decides caching, replicas and the storage engine.</li>
+<li><strong>What's the data?</strong> Ask about its shape (relational, documents, blobs, time series), the size of one item, how long it lives, who owns it, and whether it can be deleted when GDPR requires it.</li>
+<li><strong>What already exists?</strong> There may already be auth, Postgres, Kafka and an on-call team. Reusing boring infrastructure beats introducing something new and shiny.</li>
+<li><strong>What are the integrations?</strong> A payment provider, an email or SMS vendor, a legacy ERP and partner webhooks are each a contract to respect, and each one is also a way to fail.</li>
 </ul>
-<blockquote>💡 Real world: At Amazon, many teams start with a "PR/FAQ" — the press release of the finished product and the FAQ a customer would ask. If you can't write the press release, you don't understand the functional requirements yet.</blockquote>`,
-        he: `<p>מתחילים ב-<strong>actors</strong> וב-<strong>use cases</strong>. כותבים כל זרימה במשפט אחד: "<em>לקוח</em> מבצע הזמנה ומקבל אישור תוך 2 שניות." ואז שואלים את השאלות הלא נוחות:</p>
+<blockquote>💡 Real world: At Amazon, many teams start with a "PR/FAQ": the press release of the finished product, together with the questions a customer would ask. If you can't write the press release, you don't understand the functional requirements yet.</blockquote>
+<p>Two systems that do the same thing can still need completely different designs. The difference is in the numbers.</p>`,
+        he: `<p>מתחילים ב-<strong>actors</strong> (מי או מה שקורא למערכת) וב-<strong>use cases</strong>. כתוב כל זרימה במשפט אחד שאפשר לבדוק: "<em>לקוח</em> מבצע הזמנה ומקבל אישור תוך 2 שניות." אחר כך שאל את השאלות הלא נוחות:</p>
 <ul>
-<li><strong>מי המשתמשים?</strong> משתמשי קצה, אופרטורים פנימיים, שירותים אחרים, שותפים דרך API, batch jobs? כל אחד הוא נקודת כניסה אחרת עם auth, rate limits ו-SLOs שונים.</li>
-<li><strong>מה 3 הזרימות הכי חשובות?</strong> לא 30. מתכננים בשביל ה-3 הראשונות; השאר רק צריכות לא לשבור אותן.</li>
-<li><strong>מה יחס הקריאות לכתיבות?</strong> Feed זה 100:1 קריאות; ingester של metrics זה 1:100. רק זה כבר מכריע caching, replicas ומנוע אחסון.</li>
-<li><strong>מה הדאטה?</strong> צורה (רלציוני, documents, blobs, time series), גודל לפריט, משך חיים, מי הבעלים, אפשר למחוק (GDPR)?</li>
-<li><strong>מה כבר קיים?</strong> Auth קיים, Postgres קיים, Kafka קיים, צוות on-call קיים. שימוש חוזר בתשתית משעממת עדיף על להכניס משהו נוצץ.</li>
-<li><strong>מה האינטגרציות?</strong> ספק תשלומים, ספק מייל/SMS, ERP ישן, webhooks של שותפים — כל אחד הוא failure mode וחוזה.</li>
+<li><strong>מי המשתמשים?</strong> אלה יכולים להיות משתמשי קצה, אופרטורים פנימיים, שירותים אחרים, שותפים שמשתמשים ב-API, או batch jobs. כל אחד מהם הוא נקודת כניסה אחרת, עם auth, rate limits ו-SLOs משלו.</li>
+<li><strong>מהן 3 הזרימות הכי חשובות?</strong> לא 30. מתכננים בשביל 3 הראשונות, והשאר רק צריכות לא לשבור אותן.</li>
+<li><strong>מה היחס בין קריאות לכתיבות?</strong> ב-feed היחס הוא 100:1 לטובת הקריאות, ובמערכת שקולטת metrics הוא 1:100. התשובה הזאת לבדה כבר מכריעה הרבה לגבי caching, replicas ומנוע האחסון.</li>
+<li><strong>מה הדאטה?</strong> שאל על הצורה שלו (רלציוני, documents, blobs, time series), על הגודל של פריט אחד, כמה זמן הוא חי, מי הבעלים שלו, ואם אפשר למחוק אותו כש-GDPR דורש.</li>
+<li><strong>מה כבר קיים?</strong> אולי כבר יש auth, Postgres, Kafka וצוות on-call. שימוש חוזר בתשתית משעממת עדיף על להכניס משהו חדש ונוצץ.</li>
+<li><strong>מה האינטגרציות?</strong> ספק תשלומים, ספק מייל או SMS, מערכת ERP ישנה ו-webhooks של שותפים: כל אחד מהם הוא חוזה שצריך לכבד, וגם עוד דרך להיכשל.</li>
 </ul>
-<blockquote>💡 מהשטח: ב-Amazon הרבה צוותים מתחילים ב-"PR/FAQ" — הודעה לעיתונות על המוצר הגמור וה-FAQ שלקוח היה שואל. אם אי אפשר לכתוב את ההודעה לעיתונות, עוד לא הבנת את הדרישות הפונקציונליות.</blockquote>`
+<blockquote>💡 מהשטח: ב-Amazon הרבה צוותים מתחילים ב-"PR/FAQ": ההודעה לעיתונות על המוצר הגמור, יחד עם השאלות שלקוח היה שואל. אם אתה לא מצליח לכתוב את ההודעה לעיתונות, עוד לא הבנת את הדרישות הפונקציונליות.</blockquote>
+<p>שתי מערכות שעושות את אותו הדבר עדיין יכולות להצטרך תכנונים שונים לגמרי. ההבדל נמצא במספרים.</p>`
       }
     },
     {
-      h: { en: "Non-functional requirements: the numbers that shape everything", he: "דרישות לא-פונקציונליות: המספרים שמעצבים הכול" },
+      h: { en: "The numbers that shape everything", he: "המספרים שמעצבים הכול" },
       body: {
-        en: `<p>NFRs are where architecture actually lives. Always get a <strong>number</strong>, never an adjective ("fast", "scalable", "secure").</p>
+        en: `<p>Requirements such as speed, availability and cost are called <strong>non-functional requirements</strong>, or NFRs, and they decide most of the architecture. The rule is simple: always leave the room with a <strong>number</strong>, never with an adjective such as "fast", "scalable" or "secure".Here are the questions, with useful answers:</p>
 <table>
 <tr><th>NFR</th><th>Question to ask</th><th>Example answer</th></tr>
 <tr><td>Scale</td><td>DAU, peak QPS, growth in 12/36 months?</td><td>2M DAU, 3k QPS peak, x3 in 2 years</td></tr>
@@ -60,9 +68,11 @@ INFRA.lessons.push({
 <tr><td>Cost</td><td>Monthly budget? Cost per request/user?</td><td>&lt; $25k/month, &lt; $0.01 per order</td></tr>
 <tr><td>Operability</td><td>Who is on-call? What's their skill set?</td><td>4 backend devs, no dedicated SRE</td></tr>
 </table>
-<p>Two hidden NFRs people forget: <strong>time-to-market</strong> (a 6-week deadline kills any design needing a new database) and <strong>team size</strong> (5 engineers cannot operate 30 microservices — Conway's law will punish you).</p>
-<blockquote>⚠️ Production tip: "99.99%" is often said casually. Translate it immediately: 4.3 minutes of downtime per month, which means no manual failover, multi-AZ everything, and zero-downtime deploys. Ask: "Are you willing to pay ~3x for that last nine?" Most stakeholders downgrade to 99.9% on the spot.</blockquote>`,
-        he: `<p>ה-NFRs הם המקום שבו הארכיטקטורה באמת חיה. תמיד מבקשים <strong>מספר</strong>, אף פעם לא תואר ("מהיר", "scalable", "מאובטח").</p>
+<p>Every answer in the right column can be tested, and every one rules out some designs.</p>
+<p>Two more NFRs hide in plain sight.One is <strong>time-to-market</strong>: a 6-week deadline kills any design that needs a new database.The other is <strong>team size</strong>: 5 engineers can't operate 30 microservices. Conway's law says a system ends up looking like the organization that builds it, and it will punish you if you ignore it.</p>
+<blockquote>⚠️ Production tip: People say "99.99%" casually. Translate it immediately: it is 4.3 minutes of downtime per month, which means no manual failover, multi-AZ everything and zero-downtime deploys. Then ask: "Are you willing to pay ~3x for that last nine?" Most stakeholders move down to 99.9% on the spot.</blockquote>
+<p>With numbers on the table, everybody starts adding wishes. That is the moment to decide what you won't do.</p>`,
+        he: `<p>דרישות כמו מהירות, זמינות ועלות נקראות <strong>דרישות לא-פונקציונליות</strong>, או NFRs, והן קובעות את רוב הארכיטקטורה. הכלל פשוט: תמיד צא מהחדר עם <strong>מספר</strong>, אף פעם לא עם תואר כמו "מהיר", "scalable" או "מאובטח".אלה השאלות, עם תשובות שימושיות:</p>
 <table>
 <tr><th>NFR</th><th>שאלה לשאול</th><th>תשובה לדוגמה</th></tr>
 <tr><td>סקייל</td><td>DAU, QPS בשיא, צמיחה ב-12/36 חודשים?</td><td>2M DAU, 3k QPS בשיא, x3 בשנתיים</td></tr>
@@ -75,14 +85,16 @@ INFRA.lessons.push({
 <tr><td>עלות</td><td>תקציב חודשי? עלות לבקשה/משתמש?</td><td>&lt; $25k לחודש, &lt; $0.01 להזמנה</td></tr>
 <tr><td>תפעול</td><td>מי ב-on-call? מה הסקילים שלהם?</td><td>4 מפתחי backend, אין SRE ייעודי</td></tr>
 </table>
-<p>שתי NFRs נסתרות ששוכחים: <strong>time-to-market</strong> (דדליין של 6 שבועות הורג כל תכנון שדורש database חדש) ו-<strong>גודל הצוות</strong> (5 מהנדסים לא יכולים לתפעל 30 microservices — חוק Conway יעניש אותך).</p>
-<blockquote>⚠️ טיפ לפרודקשן: "99.99%" נאמר הרבה פעמים בקלות. תרגם מיד: 4.3 דקות השבתה בחודש, כלומר אין failover ידני, multi-AZ להכול, ו-deploys בלי downtime. שאל: "אתם מוכנים לשלם בערך פי 3 על התשעה האחרונה?" רוב בעלי העניין יורדים ל-99.9% במקום.</blockquote>`
+<p>כל תשובה בעמודה האחרונה ניתנת לבדיקה, וכל אחת פוסלת חלק מהתכנונים.</p>
+<p>יש עוד שתי NFRs שמסתתרות מול העיניים.אחת היא <strong>time-to-market</strong>: דדליין של 6 שבועות הורג כל תכנון שדורש database חדש. השנייה היא <strong>גודל הצוות</strong>: 5 מהנדסים לא יכולים לתפעל 30 microservices. חוק Conway אומר שהמערכת נראית בסוף כמו הארגון שבונה אותה, ומי שמתעלם ממנו משלם על זה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אנשים זורקים "99.99%" בקלות. תרגם את זה מיד: מדובר ב-4.3 דקות השבתה בחודש, כלומר אין failover ידני, הכול multi-AZ, וכל deploy הוא בלי downtime. אחר כך שאל: "אתם מוכנים לשלם בערך פי 3 על התשעה האחרונה?" רוב בעלי העניין יורדים ל-99.9% במקום.</blockquote>
+<p>ברגע שיש מספרים על השולחן, כולם מתחילים להוסיף משאלות. זה הרגע להחליט מה לא תעשה.</p>`
       }
     },
     {
-      h: { en: "Goals vs non-goals, MoSCoW, important vs nice-to-have", he: "Goals מול non-goals, MoSCoW, חשוב מול nice-to-have" },
+      h: { en: "What are we not building?", he: "מה אנחנו לא בונים?" },
       body: {
-        en: `<p>The most powerful section of any design doc is <strong>Non-goals</strong>. It is a list of reasonable things a reader might expect — that you are deliberately not doing. It prevents scope creep, ends arguments early, and tells reviewers what not to critique.</p>
+        en: `<p>The most powerful section of a design doc is <strong>Non-goals</strong>. It lists reasonable things that a reader might expect, and that you are deliberately not doing.It stops scope creep, ends arguments early, and tells reviewers what not to criticize:</p>
 <pre>## Goals
 - Customers can place an order and get a confirmation in &lt; 2 s (p99).
 - No acknowledged order is ever lost (RPO = 0 for orders).
@@ -93,16 +105,19 @@ INFRA.lessons.push({
 - Active-active multi-region (single region, multi-AZ is enough for 99.95%).
 - Replacing the legacy invoicing system (we integrate via its existing API).
 - Real-time analytics dashboards (nightly export to the warehouse is fine).</pre>
-<p><strong>MoSCoW</strong> prioritization for features:</p>
+<p>Notice that none of the non-goals is silly.Each one is a good idea that somebody will ask for, and the line only says "not now".</p>
+<p>For the features that stay inside, <strong>MoSCoW</strong> gives a simple order of priority:</p>
 <ul>
-<li><strong>Must</strong> — without it the launch is pointless or illegal (checkout, payment, audit log for PCI).</li>
-<li><strong>Should</strong> — important, painful to skip, but there is a workaround (order cancellation via support ticket).</li>
-<li><strong>Could</strong> — nice-to-have; ship only if it's cheap (saved carts, dark mode).</li>
-<li><strong>Won't (this time)</strong> — explicitly out; becomes a non-goal.</li>
+<li><strong>Must</strong>: without it the launch is pointless or illegal (checkout, payment, an audit log for PCI).</li>
+<li><strong>Should</strong>: it is important and painful to skip, but there is a workaround (cancelling an order through a support ticket).</li>
+<li><strong>Could</strong>: a nice-to-have, which ships only if it's cheap (saved carts, dark mode).</li>
+<li><strong>Won't (this time)</strong>: explicitly out, so it becomes a non-goal.</li>
 </ul>
-<p>How to tell <em>important</em> from <em>nice-to-have</em>: ask "If we launch without it, what breaks, who complains, and how much does it cost?" If the answer is "a few people are mildly annoyed", it's nice-to-have. Also: "Is it hard to add later?" — data model, IDs, auth, multi-tenancy and audit trails are hard to retrofit, so they move up even if users don't ask for them.</p>
-<blockquote>💡 Real world: A rule many principals use — "Must" items should be ≤ 60% of the estimated effort. If everything is a Must, nothing is, and the deadline will decide for you in the worst possible way.</blockquote>`,
-        he: `<p>החלק הכי חזק בכל design doc הוא <strong>Non-goals</strong>. זו רשימה של דברים סבירים שקורא עשוי לצפות להם — ושאתה בכוונה לא עושה. זה מונע זחילת scope, סוגר ויכוחים מוקדם, ואומר ל-reviewers מה לא לבקר.</p>
+<p>How do you tell an <em>important</em> feature from a <em>nice-to-have</em>? Ask: "If we launch without it, what breaks, who complains, and how much does it cost?" If the answer is "a few people are mildly annoyed", it's a nice-to-have.</p>
+<p>Then ask a second question: "Is it hard to add later?" The data model, IDs, auth, multi-tenancy and audit trails are all hard to retrofit, so they move up the list even when no user asks for them.</p>
+<blockquote>💡 Real world: Many principals use a rule of thumb that the "Must" items should be ≤ 60% of the estimated effort. If everything is a Must, nothing is, and the deadline will choose for you in the worst possible way.</blockquote>
+<p>So some decisions are much more expensive to change than others, and they deserve different treatment.</p>`,
+        he: `<p>הסעיף הכי חזק ב-design doc הוא <strong>Non-goals</strong>. יש בו רשימה של דברים סבירים שקורא יכול לצפות להם, ושאתה בכוונה לא עושה. הוא עוצר זחילת scope, סוגר ויכוחים מוקדם, ואומר ל-reviewers על מה לא להעיר.למשל:</p>
 <pre>## Goals
 - Customers can place an order and get a confirmation in &lt; 2 s (p99).
 - No acknowledged order is ever lost (RPO = 0 for orders).
@@ -113,21 +128,25 @@ INFRA.lessons.push({
 - Active-active multi-region (single region, multi-AZ is enough for 99.95%).
 - Replacing the legacy invoicing system (we integrate via its existing API).
 - Real-time analytics dashboards (nightly export to the warehouse is fine).</pre>
-<p>תעדוף <strong>MoSCoW</strong> לפיצ'רים:</p>
+<p>שים לב שאף אחד מה-non-goals לא טיפשי.כל אחד מהם הוא רעיון טוב שמישהו עוד יבקש, והשורה רק אומרת "לא עכשיו".</p>
+<p>לפיצ'רים שנשארים בפנים, <strong>MoSCoW</strong> נותן סדר עדיפויות פשוט:</p>
 <ul>
-<li><strong>Must</strong> — בלעדיו ההשקה חסרת טעם או לא חוקית (checkout, תשלום, audit log בשביל PCI).</li>
-<li><strong>Should</strong> — חשוב, כואב לוותר, אבל יש workaround (ביטול הזמנה דרך פנייה לתמיכה).</li>
-<li><strong>Could</strong> — nice-to-have; משחררים רק אם זה זול (עגלות שמורות, dark mode).</li>
-<li><strong>Won't (הפעם)</strong> — בחוץ במפורש; הופך ל-non-goal.</li>
+<li><strong>Must</strong>: בלעדיו ההשקה חסרת טעם או לא חוקית (checkout, תשלום, audit log בשביל PCI).</li>
+<li><strong>Should</strong>: חשוב וכואב לוותר עליו, אבל יש workaround (ביטול הזמנה דרך פנייה לתמיכה).</li>
+<li><strong>Could</strong>: פיצ'ר מסוג nice-to-have, שיוצא רק אם הוא זול (עגלות שמורות, dark mode).</li>
+<li><strong>Won't (הפעם)</strong>: בחוץ במפורש, ולכן הופך ל-non-goal.</li>
 </ul>
-<p>איך מבדילים בין <em>חשוב</em> ל-<em>nice-to-have</em>: שואלים "אם נשיק בלי זה, מה נשבר, מי מתלונן, וכמה זה עולה?" אם התשובה היא "כמה אנשים קצת מתעצבנים" — זה nice-to-have. ועוד שאלה: "קשה להוסיף את זה אחר כך?" — מודל הדאטה, IDs, auth, multi-tenancy ו-audit trails קשים להוספה בדיעבד, אז הם עולים בעדיפות גם אם משתמשים לא מבקשים אותם.</p>
-<blockquote>💡 מהשטח: כלל שהרבה principals משתמשים בו — פריטי Must צריכים להיות ≤ 60% מהמאמץ המוערך. אם הכול Must, אז כלום לא Must, והדדליין יחליט בשבילך בדרך הכי גרועה.</blockquote>`
+<p>איך מבדילים בין פיצ'ר <em>חשוב</em> לבין <em>nice-to-have</em>? שאל: "אם נשיק בלי זה, מה נשבר, מי מתלונן, וכמה זה עולה?" אם התשובה היא "כמה אנשים קצת מתעצבנים", זה nice-to-have.</p>
+<p>אחר כך שאל שאלה שנייה: "קשה להוסיף את זה בהמשך?" מודל הדאטה, IDs, auth, multi-tenancy ו-audit trails קשים להוספה בדיעבד, ולכן הם עולים ברשימה גם כשאף משתמש לא ביקש אותם.</p>
+<blockquote>💡 מהשטח: הרבה principals עובדים לפי כלל אצבע שלפיו פריטי ה-Must צריכים להיות ≤ 60% מהמאמץ המוערך. אם הכול Must, אז כלום לא Must, והדדליין יבחר בשבילך בדרך הכי גרועה.</blockquote>
+<p>כלומר, יש החלטות שהרבה יותר יקר לשנות מאחרות, ומגיע להן יחס אחר.</p>`
       }
     },
     {
-      h: { en: "One-way vs two-way doors, and 'what would make this fail?'", he: "דלתות חד-כיווניות מול דו-כיווניות, ו'מה יגרום לזה להיכשל?'" },
+      h: { en: "Which decisions can't we take back?", he: "אילו החלטות אי אפשר לקחת בחזרה?" },
       body: {
-        en: `<p>Jeff Bezos' framing: a <strong>two-way door</strong> is a decision you can reverse cheaply (library choice inside a service, cache TTL, instance type). Decide fast, delegate it. A <strong>one-way door</strong> is expensive or impossible to reverse: the primary database, the public API contract, the ID format, the tenancy model, the cloud provider, event schemas others consume. Slow down, write it down, get review.</p>
+        en: `<p>Jeff Bezos describes decisions as doors. A <strong>two-way door</strong> is a decision you can reverse cheaply, such as a library inside one service, a cache TTL or an instance type. Decide fast, or delegate it.</p>
+<p>A <strong>one-way door</strong> is expensive or impossible to reverse. The primary database, the public API contract, the ID format, the tenancy model, the cloud provider and the event schemas that other teams consume are all like that. Here you slow down, write the decision down, and get a review.Some examples:</p>
 <table>
 <tr><th>Usually one-way</th><th>Usually two-way</th></tr>
 <tr><td>Public API shape &amp; auth model</td><td>Internal function signatures</td></tr>
@@ -136,17 +155,20 @@ INFRA.lessons.push({
 <tr><td>Event schemas consumed by other teams</td><td>Instance sizes, autoscaling thresholds</td></tr>
 <tr><td>Data residency / region choice</td><td>CI pipeline steps</td></tr>
 </table>
-<p>Then run the <strong>failure questions</strong> — the principal's favourite part:</p>
+<p>The pattern is simple: once other people or stored data depend on a choice, the door closes behind you.</p>
+<p>Then be pessimistic, and go over the design with the <strong>failure questions</strong>:</p>
 <ul>
-<li>What happens when each dependency is slow (not down — slow)?</li>
-<li>What happens at 10x traffic? At 0.1x (are we paying for idle)?</li>
-<li>What happens if a message is delivered twice? Out of order? Never?</li>
-<li>What happens if a region/AZ disappears? If the DB fails over mid-transaction?</li>
-<li>What happens when a bad deploy goes out at 3 a.m.? Who notices, how fast, how do we roll back?</li>
-<li>What happens when the main engineer leaves? Is it documented and boring enough for someone else?</li>
+<li>What happens when each dependency is slow? Not down, just slow.</li>
+<li>What happens at 10x the traffic? And at 0.1x, are we paying for idle machines?</li>
+<li>What happens if a message is delivered twice, out of order, or never?</li>
+<li>What happens if an AZ or a region disappears, or the DB fails over in the middle of a transaction?</li>
+<li>What happens when a bad deploy goes out at 3 a.m.? Who notices, how fast, and how do we roll back?</li>
+<li>What happens when the main engineer leaves? Is the system documented and boring enough for somebody else?</li>
 </ul>
-<blockquote>⚠️ Production tip: Ask "who gets paged, and what will they see?" before the design is approved. If the answer is "uh, the dev team, and logs maybe", the design is not done.</blockquote>`,
-        he: `<p>המסגור של Jeff Bezos: <strong>דלת דו-כיוונית</strong> היא החלטה שאפשר להפוך בזול (ספרייה בתוך service, TTL של cache, סוג instance). מחליטים מהר ומאצילים. <strong>דלת חד-כיוונית</strong> היא יקרה או בלתי אפשרית להפיכה: ה-database הראשי, חוזה ה-API הציבורי, פורמט ה-ID, מודל ה-tenancy, ספק הענן, schemas של events שאחרים צורכים. מאטים, כותבים, מקבלים review.</p>
+<blockquote>⚠️ Production tip: Before the design is approved, ask "who gets paged, and what will they see?" If the answer is "uh, the dev team, and logs maybe", the design is not done.</blockquote>
+<p>That's a lot to keep in your head, so let's put it all on one page.</p>`,
+        he: `<p>Jeff Bezos מתאר החלטות כדלתות. <strong>דלת דו-כיוונית</strong> היא החלטה שאפשר להפוך בזול, כמו ספרייה בתוך service אחד, TTL של cache או סוג instance. החלט מהר, או האצל אותה למישהו אחר.</p>
+<p><strong>דלת חד-כיוונית</strong> היא החלטה שיקר או בלתי אפשרי להפוך. כאלה הם ה-database הראשי, חוזה ה-API הציבורי, פורמט ה-ID, מודל ה-tenancy, ספק הענן, וה-schemas של events שצוותים אחרים צורכים. כאן מאטים, כותבים את ההחלטה ומבקשים review.כמה דוגמאות:</p>
 <table>
 <tr><th>בדרך כלל חד-כיוונית</th><th>בדרך כלל דו-כיוונית</th></tr>
 <tr><td>צורת ה-API הציבורי ומודל ה-auth</td><td>חתימות של פונקציות פנימיות</td></tr>
@@ -155,22 +177,25 @@ INFRA.lessons.push({
 <tr><td>Schemas של events שצוותים אחרים צורכים</td><td>גדלי instances, ספי autoscaling</td></tr>
 <tr><td>Data residency / בחירת region</td><td>שלבים ב-CI pipeline</td></tr>
 </table>
-<p>ואז מריצים את <strong>שאלות הכישלון</strong> — החלק האהוב על principals:</p>
+<p>הדפוס פשוט: ברגע שאנשים אחרים או דאטה שמור תלויים בבחירה, הדלת נסגרת מאחוריך.</p>
+<p>אחר כך תהיה פסימי, ועבור על התכנון עם <strong>שאלות הכישלון</strong>:</p>
 <ul>
-<li>מה קורה כשכל dependency איטי (לא נפל — איטי)?</li>
-<li>מה קורה ב-x10 תנועה? ב-x0.1 (אנחנו משלמים על idle)?</li>
-<li>מה קורה אם הודעה נמסרת פעמיים? לא לפי הסדר? אף פעם?</li>
-<li>מה קורה אם region/AZ נעלם? אם ה-DB עושה failover באמצע טרנזקציה?</li>
-<li>מה קורה כש-deploy רע יוצא ב-3 בלילה? מי שם לב, כמה מהר, איך עושים rollback?</li>
-<li>מה קורה כשהמהנדס המרכזי עוזב? זה מתועד ומשעמם מספיק בשביל מישהו אחר?</li>
+<li>מה קורה כשכל dependency איטי? לא נפל, רק איטי.</li>
+<li>מה קורה כשהתנועה גדלה פי 10 (x10)? וכשהיא יורדת ל-x0.1, אנחנו משלמים על מכונות שעומדות idle?</li>
+<li>מה קורה אם הודעה נמסרת פעמיים, לא לפי הסדר, או אף פעם?</li>
+<li>מה קורה אם AZ או region נעלם, או אם ה-DB עושה failover באמצע טרנזקציה?</li>
+<li>מה קורה כש-deploy רע יוצא ב-3 בלילה? מי שם לב, כמה מהר, ואיך עושים rollback?</li>
+<li>מה קורה כשהמהנדס המרכזי עוזב? האם המערכת מתועדת ומשעממת מספיק בשביל מישהו אחר?</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: שאל "מי מקבל page, ומה הוא יראה?" לפני שהתכנון מאושר. אם התשובה היא "אה, צוות הפיתוח, ואולי לוגים", התכנון לא גמור.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: לפני שהתכנון מאושר, שאל "מי מקבל page, ומה הוא יראה?" אם התשובה היא "אה, צוות הפיתוח, ואולי לוגים", התכנון עוד לא גמור.</blockquote>
+<p>אלה הרבה שאלות להחזיק בראש, אז בוא נרכז הכול בעמוד אחד.</p>`
       }
     },
     {
-      h: { en: "The printable checklist", he: "הצ'קליסט להדפסה" },
+      h: { en: "The checklist, and back to the one-line ticket", he: "הצ'קליסט, ובחזרה לטיקט של שורה אחת" },
       body: {
-        en: `<table>
+        en: `<p>Print this table, or paste it at the top of your next design doc. A row you can't fill is a question to ask, not a line to delete.</p>
+<table>
 <tr><th>#</th><th>Area</th><th>Must-answer question</th></tr>
 <tr><td>1</td><td>Problem</td><td>What problem, for whom, and how do we measure success?</td></tr>
 <tr><td>2</td><td>Actors</td><td>Who/what calls us? Who do we call?</td></tr>
@@ -188,15 +213,19 @@ INFRA.lessons.push({
 <tr><td>14</td><td>Scope</td><td>Goals, non-goals, MoSCoW</td></tr>
 <tr><td>15</td><td>Doors</td><td>Which decisions are one-way?</td></tr>
 </table>
-<p><strong>Worked example</strong> — "Build us a notification service." Five questions flip the design:</p>
+<p>Now back to the ticket, "Build us a notification service." Five of these questions are enough to flip the design:</p>
 <ul>
-<li>Volume? 500/day → a cron + SendGrid call. 50M/day → queue, fan-out workers, per-provider rate limiting.</li>
-<li>Channels? Email only vs email+SMS+push → provider abstraction layer.</li>
-<li>Latency? OTP codes need &lt; 10 s; marketing digests can wait hours → two priority queues.</li>
-<li>Duplicates OK? A double "your order shipped" is annoying; a double SMS charge is money → idempotency keys.</li>
-<li>User preferences/quiet hours/unsubscribe? → legal requirement (CAN-SPAM, GDPR), a Must.</li>
-</ul>`,
-        he: `<table>
+<li><strong>How many?</strong> With 500 notifications a day, a cron job and a call to SendGrid will do. With 50M a day you need a queue, fan-out workers and rate limiting per provider.</li>
+<li><strong>Which channels?</strong> Email alone needs nothing special. Email, SMS and push together need a layer that hides the differences between the providers.</li>
+<li><strong>How fast?</strong> OTP codes must arrive in &lt; 10 s, while marketing digests can wait for hours. That means two queues with different priorities.</li>
+<li><strong>Are duplicates OK?</strong> Getting "your order shipped" twice is annoying. Paying twice for the same SMS costs money, so you need idempotency keys.</li>
+<li><strong>Preferences, quiet hours and unsubscribe?</strong> This one is a legal requirement (CAN-SPAM, GDPR), so it is a Must.</li>
+</ul>
+<p>Both engineers from the beginning could have been right. The first answered the ticket for 500 messages a day and the second for 50M, and one question would have told them which system they were building.</p>
+<blockquote>💡 What to remember: ask who, how much, how fast, how correct, how available and at what cost, and then write down what you are not doing. Prefer numbers to adjectives, and slow down in front of one-way doors.</blockquote>
+<p>The next step is to turn the answers into servers and money. Continue to <a href="#/lesson/pr-sizing">sizing a system on a napkin</a>.To see how the answers become a document, read about <a href="#/lesson/staff-design-docs">design docs</a>.</p>`,
+        he: `<p>הדפס את הטבלה הזאת, או הדבק אותה בראש ה-design doc הבא שלך. שורה שאתה לא יודע למלא היא שאלה שצריך לשאול, לא שורה שצריך למחוק.</p>
+<table>
 <tr><th>#</th><th>תחום</th><th>שאלה שחייבים לענות עליה</th></tr>
 <tr><td>1</td><td>הבעיה</td><td>איזו בעיה, למי, ואיך מודדים הצלחה?</td></tr>
 <tr><td>2</td><td>Actors</td><td>מי/מה קורא לנו? למי אנחנו קוראים?</td></tr>
@@ -214,14 +243,17 @@ INFRA.lessons.push({
 <tr><td>14</td><td>Scope</td><td>Goals, non-goals, MoSCoW</td></tr>
 <tr><td>15</td><td>דלתות</td><td>אילו החלטות הן חד-כיווניות?</td></tr>
 </table>
-<p><strong>דוגמה מלאה</strong> — "תבנו לנו notification service." חמש שאלות הופכות את התכנון:</p>
+<p>עכשיו נחזור לטיקט מהפתיחה, "תבנו לנו notification service." חמש מהשאלות האלה מספיקות כדי להפוך את התכנון:</p>
 <ul>
-<li>נפח? 500 ביום ← cron + קריאה ל-SendGrid. 50M ביום ← תור, workers של fan-out, rate limiting לכל ספק.</li>
-<li>ערוצים? רק מייל מול מייל+SMS+push ← שכבת אבסטרקציה לספקים.</li>
-<li>Latency? קודי OTP צריכים &lt; 10 שניות; סיכומי שיווק יכולים לחכות שעות ← שני תורים לפי עדיפות.</li>
-<li>כפילויות בסדר? "ההזמנה נשלחה" כפול זה מעצבן; חיוב SMS כפול זה כסף ← idempotency keys.</li>
-<li>העדפות משתמש/שעות שקט/הסרה מרשימה? ← דרישה חוקית (CAN-SPAM, GDPR), Must.</li>
-</ul>`
+<li><strong>כמה הודעות?</strong> עם 500 הודעות ביום מספיקים cron job וקריאה ל-SendGrid. עם 50M ביום צריך תור, workers שעושים fan-out, ו-rate limiting לכל ספק.</li>
+<li><strong>אילו ערוצים?</strong> מייל לבדו לא דורש משהו מיוחד. מייל, SMS ו-push ביחד דורשים שכבה שמסתירה את ההבדלים בין הספקים.</li>
+<li><strong>כמה מהר?</strong> קודי OTP חייבים להגיע תוך &lt; 10 שניות, וסיכומי שיווק יכולים לחכות שעות. לכן צריך שני תורים עם עדיפויות שונות.</li>
+<li><strong>כפילויות בסדר?</strong> לקבל "ההזמנה נשלחה" פעמיים זה מעצבן. לשלם פעמיים על אותו SMS זה כסף, ולכן צריך idempotency keys.</li>
+<li><strong>העדפות, שעות שקט והסרה מרשימה?</strong> זו דרישה חוקית (CAN-SPAM, GDPR), ולכן היא Must.</li>
+</ul>
+<p>שני המהנדסים מההתחלה יכלו להיות צודקים. הראשון ענה על הטיקט בשביל 500 הודעות ביום והשני בשביל 50M, ושאלה אחת הייתה מגלה להם איזו מערכת הם בונים.</p>
+<blockquote>💡 מה לזכור: שאל מי, כמה, כמה מהר, כמה נכון, כמה זמין ובאיזו עלות, ואז כתוב מה אתה לא עושה. העדף מספרים על תארים, והאט מול דלתות חד-כיווניות.</blockquote>
+<p>השלב הבא הוא להפוך את התשובות לשרתים ולכסף. המשך אל <a href="#/lesson/pr-sizing">sizing על מפית</a>.כדי לראות איך התשובות הופכות למסמך, קרא על <a href="#/lesson/staff-design-docs">design docs</a>.</p>`
       }
     }
   ],
@@ -251,7 +283,7 @@ INFRA.lessons.push({
   handsOn: [
     { cmd: "printf '## Goals\\n- \\n\\n## Non-goals\\n- \\n\\n## NFRs\\n| NFR | Target |\\n|---|---|\\n| p99 latency | |\\n| SLO | |\\n| RPO/RTO | |\\n' > design-scope.md", what: { en: "Create a scope skeleton for your current project and fill in at least 3 non-goals. If you can't name any, the scope isn't understood yet.", he: "צור שלד scope לפרויקט הנוכחי שלך ומלא לפחות 3 non-goals. אם אתה לא מצליח לחשוב על אף אחד — עוד לא הבנת את ה-scope." } },
     { cmd: "python -c \"slo=0.9995; print(round((1-slo)*30*24*60,1),'min/month')\"", what: { en: "Translate any availability target into minutes of downtime per month before you agree to it (99.95% = 21.6 min).", he: "תרגם כל יעד זמינות לדקות השבתה בחודש לפני שאתה מסכים לו (99.95% = 21.6 דקות)." } },
-    { cmd: "grep -iE 'fast|scalable|secure|real-?time|robust' design-doc.md", what: { en: "Hunt adjectives in a design doc. Every hit should be replaced by a number (ms, QPS, SLO, RPO).", he: "צדו תארים ב-design doc. כל התאמה צריכה להיות מוחלפת במספר (ms, QPS, SLO, RPO)." } }
+    { cmd: "grep -iE 'fast|scalable|secure|real-?time|robust' design-doc.md", what: { en: "Hunt adjectives in a design doc. Every hit should be replaced by a number (ms, QPS, SLO, RPO).", he: "חפש תארים ב-design doc. כל התאמה צריכה להיות מוחלפת במספר (ms, QPS, SLO, RPO)." } }
   ],
   mnemonic: {
     en: "\"Who, How much, How fast, How right, How up, How much $ — and What NOT.\" Numbers over adjectives; non-goals over wishlists.",
@@ -294,11 +326,17 @@ INFRA.lessons.push({
   order: 2,
   icon: "🧮",
   level: 3,
-  minutes: 18,
+  minutes: 20,
   title: { en: "Sizing a System on a Napkin: QPS, Storage, Servers, Cost", he: "Sizing על מפית: QPS, אחסון, שרתים ועלות" },
   tldr: {
     en: "Turn users into requests/second, requests into cores, data into terabytes and all of it into dollars — with peak factors, replication and headroom — before anyone buys a single server.",
     he: "הופכים משתמשים לבקשות לשנייה, בקשות ל-cores, דאטה לטרהבייטים, והכול לדולרים — עם מקדם שיא, replication ו-headroom — לפני שמישהו קונה שרת אחד."
+  },
+  intro: {
+    en: `<p>You present a design for a new photo-sharing app.The reviewers nod, and then somebody from finance asks two short questions: "How many servers is that? And how much will it cost per month?" The room goes quiet, because nobody has done the arithmetic.</p>
+<p>The arithmetic fits on a napkin.In this lesson we'll take that app and go from users to requests per second, storage, servers, and finally dollars. You won't get an exact answer. You will know whether this is one Postgres or a sharded cluster, and which line of the bill is worth your time.</p>`,
+    he: `<p>אתה מציג תכנון לאפליקציה חדשה לשיתוף תמונות.ה-reviewers מהנהנים, ואז מישהו מהכספים שואל שתי שאלות קצרות: "כמה שרתים זה? וכמה זה יעלה בחודש?" החדר משתתק, כי אף אחד לא עשה את החשבון.</p>
+<p>החשבון נכנס על מפית.בשיעור הזה ניקח את האפליקציה הזאת ונתקדם ממשתמשים לבקשות לשנייה, לאחסון, לשרתים ולבסוף לדולרים. לא תקבל תשובה מדויקת, אבל תדע אם מדובר ב-Postgres אחד או ב-cluster עם sharding, ואיזו שורה בחשבון שווה את הזמן שלך.</p>`
   },
   analogy: {
     en: "Planning a wedding: 400 guests (DAU), but they don't all arrive at once — 70% show up in the first 30 minutes (peak factor). Each eats ~600 g of food (payload), the caterer needs a cook per 50 guests (per-server throughput), you book a hall for 450 just in case (headroom), and you multiply it all by the price per plate (cost). Nobody plans a wedding by 'let's see how many people come and buy food then'. Sizing is that arithmetic for systems.",
@@ -306,9 +344,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The cheat sheet: numbers to keep in your head", he: "השליף: המספרים שצריך להחזיק בראש" },
+      h: { en: "A few numbers to keep in your head", he: "כמה מספרים שכדאי להחזיק בראש" },
       body: {
-        en: `<table>
+        en: `<p>Napkin math works because the same few numbers keep coming back. Read the first three rows now, and return for the others as we use them:</p>
+<table>
 <tr><th>Quantity</th><th>Value</th><th>Use it for</th></tr>
 <tr><td>Seconds per day</td><td>86,400 ≈ <strong>10^5</strong></td><td>daily → per second (divide by 100k)</td></tr>
 <tr><td>Seconds per month</td><td>~2.6M ≈ 2.5 × 10^6</td><td>monthly volumes, SLO budgets</td></tr>
@@ -321,8 +360,10 @@ INFRA.lessons.push({
 <tr><td>Redis single shard</td><td>~100k ops/s</td><td>cache sizing</td></tr>
 <tr><td>Kafka partition</td><td>~5–10 MB/s write per partition</td><td>partition count</td></tr>
 </table>
-<blockquote>⚠️ Production tip: These are order-of-magnitude anchors, not benchmarks. The goal is to be within 2–3x, which is enough to tell "one Postgres" from "a sharded cluster". Validate with a load test before committing money (see pr-validate-yourself).</blockquote>`,
-        he: `<table>
+<p>The first row is the most useful: round a day to 10^5 seconds, and you can turn "per day" into "per second" without a calculator.</p>
+<blockquote>⚠️ Production tip: These numbers show the order of magnitude. They are not benchmarks. The goal is to be within 2–3x of the truth, which is enough to tell "one Postgres" from "a sharded cluster". Before you commit money, check them with a load test (see <a href="#/lesson/pr-validate-yourself">validating your own design</a>).</blockquote>`,
+        he: `<p>חשבון על מפית עובד כי אותם מספרים חוזרים שוב ושוב. קרא עכשיו את שלוש השורות הראשונות, וחזור לאחרות כשנשתמש בהן:</p>
+<table>
 <tr><th>גודל</th><th>ערך</th><th>משתמשים בו ל-</th></tr>
 <tr><td>שניות ביום</td><td>86,400 ≈ <strong>10^5</strong></td><td>מיומי לשנייה (מחלקים ב-100k)</td></tr>
 <tr><td>שניות בחודש</td><td>~2.6M ≈ 2.5 × 10^6</td><td>נפחים חודשיים, תקציבי SLO</td></tr>
@@ -335,17 +376,20 @@ INFRA.lessons.push({
 <tr><td>Redis shard יחיד</td><td>~100k ops/s</td><td>sizing ל-cache</td></tr>
 <tr><td>Kafka partition</td><td>~5–10 MB/s כתיבה לכל partition</td><td>מספר partitions</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: אלה עוגנים של סדר גודל, לא benchmarks. המטרה היא להיות בטווח של פי 2–3, וזה מספיק כדי להבדיל בין "Postgres אחד" ל-"cluster עם sharding". מאמתים עם load test לפני שמתחייבים לכסף (ראה pr-validate-yourself).</blockquote>`
+<p>השורה הראשונה היא הכי שימושית: אם מעגלים יום ל-10^5 שניות, אפשר להפוך "ליום" ל"לשנייה" בלי מחשבון.</p>
+<blockquote>⚠️ טיפ לפרודקשן: המספרים האלה מראים סדר גודל. הם לא benchmarks. המטרה היא להיות בטווח של פי 2–3 מהאמת, וזה מספיק כדי להבדיל בין "Postgres אחד" לבין "cluster עם sharding". לפני שאתה מתחייב לכסף, בדוק אותם עם load test (ראה <a href="#/lesson/pr-validate-yourself">לאמת את התכנון של עצמך</a>).</blockquote>`
       }
     },
     {
-      h: { en: "Steps 1–3: users → QPS → peak", he: "שלבים 1–3: משתמשים ← QPS ← שיא" },
+      h: { en: "From users to requests per second (steps 1–3)", he: "ממשתמשים לבקשות לשנייה (שלבים 1–3)" },
       body: {
-        en: `<ol>
-<li><strong>Actions per user per day.</strong> DAU × actions = daily requests. Split reads and writes.</li>
-<li><strong>Average QPS</strong> = daily requests / 86,400 (≈ /10^5).</li>
-<li><strong>Peak QPS</strong> = average × peak factor. Typical: 2–3x for global consumer apps (diurnal), 5–10x for single-timezone apps, 10–50x for flash sales, ticket drops, push-notification-triggered spikes.</li>
+        en: `<p>Three small steps take you from a user count to the load on your servers:</p>
+<ol>
+<li><strong>Count actions per user per day.</strong> DAU (daily active users) times actions gives daily requests. Keep reads and writes apart, because they are solved differently.</li>
+<li><strong>Compute the average QPS.</strong> Divide the daily requests by 86,400, or roughly by 10^5.</li>
+<li><strong>Multiply by a peak factor</strong>, because nobody's traffic is flat. It is typically 2–3x for global consumer apps, which follow the daily cycle, and 5–10x for an app in a single time zone. Flash sales, ticket drops and push notifications can cause spikes of 10–50x.</li>
 </ol>
+<p>For our app, try to guess the read peak before you reach the last line:</p>
 <pre>Example: "Snapshot" photo-sharing app
 DAU                 = 10M
 uploads/user/day    = 2      -&gt; 20M uploads/day
@@ -356,13 +400,17 @@ avg read  QPS = 500M / 86,400 ≈ 5,800/s
 peak factor   = 3 (evening in one main region)
 peak write    ≈   700/s
 peak read     ≈ 17,500/s</pre>
-<p>Then <strong>Little's Law</strong> tells you concurrency: <code>L = λ × W</code>. At 17,500 req/s and 80 ms average latency, about <strong>1,400 requests are in flight</strong> at once — that's your thread/connection pool sizing input.</p>
-<blockquote>💡 Real world: Peak factor is the number most often guessed wrong. If there's history, take the real p99 of per-minute traffic over the last 90 days divided by the daily average. If there's marketing, ask when the push notification goes out — a push to 5M users can create 50x for 2 minutes.</blockquote>`,
-        he: `<ol>
-<li><strong>פעולות למשתמש ביום.</strong> DAU × פעולות = בקשות ביום. מפרידים קריאות וכתיבות.</li>
-<li><strong>QPS ממוצע</strong> = בקשות ביום / 86,400 (≈ /10^5).</li>
-<li><strong>QPS בשיא</strong> = ממוצע × מקדם שיא. טיפוסי: 2–3x לאפליקציות צרכניות גלובליות (מחזור יומי), 5–10x לאפליקציה באזור זמן אחד, 10–50x ל-flash sales, פתיחת כרטיסים, קפיצות שנגרמות מ-push notification.</li>
+<p>So "10 million users" became about 17,500 reads and 700 writes per second.</p>
+<p>One more formula turns them into <strong>concurrency</strong>, meaning how many requests are inside the system at the same moment. It is called <strong>Little's Law</strong>: <code>L = λ × W</code>, the arrival rate times the time each request stays. At 17,500 req/s and 80 ms of average latency, about <strong>1,400 requests are in flight</strong> at once. That is the number you need when you size thread pools and connection pools.</p>
+<blockquote>💡 Real world: The peak factor is the number people guess wrong most often. If there is history, take the real p99 of per-minute traffic over the last 90 days and divide it by the daily average. If there is a marketing team, ask when the push notification goes out. A push to 5M users can create 50x for 2 minutes.</blockquote>
+<p>Next: how much data do all these people leave behind?</p>`,
+        he: `<p>שלושה שלבים קטנים מובילים ממספר המשתמשים אל העומס על השרתים:</p>
+<ol>
+<li><strong>ספור פעולות למשתמש ביום.</strong> DAU (משתמשים פעילים ביום) כפול מספר הפעולות נותן את הבקשות ביום. הפרד בין קריאות לכתיבות, כי פותרים אותן אחרת.</li>
+<li><strong>חשב QPS ממוצע.</strong> חלק את הבקשות ביום ב-86,400, או בערך ב-10^5.</li>
+<li><strong>הכפל במקדם שיא</strong>, כי אף תנועה לא שטוחה. הוא בדרך כלל 2–3x באפליקציות צרכניות גלובליות, שעוקבות אחרי המחזור היומי, ו-5–10x באפליקציה שחיה באזור זמן אחד. מבצעי flash sale, פתיחת מכירת כרטיסים ו-push notification יכולים לגרום לקפיצות של 10–50x.</li>
 </ol>
+<p>באפליקציה שלנו, נסה לנחש את שיא הקריאות לפני שתגיע לשורה האחרונה:</p>
 <pre>Example: "Snapshot" photo-sharing app
 DAU                 = 10M
 uploads/user/day    = 2      -&gt; 20M uploads/day
@@ -373,14 +421,17 @@ avg read  QPS = 500M / 86,400 ≈ 5,800/s
 peak factor   = 3 (evening in one main region)
 peak write    ≈   700/s
 peak read     ≈ 17,500/s</pre>
-<p>אחר כך <strong>Little's Law</strong> נותן concurrency: <code>L = λ × W</code>. ב-17,500 בקשות לשנייה ו-latency ממוצע של 80 ms, בערך <strong>1,400 בקשות נמצאות באוויר</strong> בו-זמנית — זה ה-input לגודל ה-thread/connection pool.</p>
-<blockquote>💡 מהשטח: מקדם השיא הוא המספר שהכי הרבה טועים בו. אם יש היסטוריה, לוקחים את ה-p99 האמיתי של תנועה לדקה ב-90 הימים האחרונים חלקי הממוצע היומי. אם יש שיווק, שואלים מתי יוצא ה-push — push ל-5M משתמשים יכול לייצר x50 לשתי דקות.</blockquote>`
+<p>כלומר "10 מיליון משתמשים" הפכו לבערך 17,500 קריאות ו-700 כתיבות לשנייה.</p>
+<p>נוסחה אחת נוספת הופכת אותם ל-<strong>concurrency</strong>, כלומר כמה בקשות נמצאות בתוך המערכת באותו רגע. היא נקראת <strong>Little's Law</strong>: <code>L = λ × W</code>, קצב ההגעה כפול הזמן שכל בקשה נשארת. ב-17,500 בקשות לשנייה ועם latency ממוצע של 80 ms, בערך <strong>1,400 בקשות נמצאות באוויר</strong> בו-זמנית. זה המספר שצריך כשקובעים גודל של thread pool ושל connection pool.</p>
+<blockquote>💡 מהשטח: מקדם השיא הוא המספר שהכי הרבה טועים בו. אם יש היסטוריה, קח את ה-p99 האמיתי של התנועה לדקה ב-90 הימים האחרונים וחלק בממוצע היומי. אם יש צוות שיווק, שאל מתי יוצא ה-push. הודעת push ל-5M משתמשים יכולה לייצר x50 במשך 2 דקות.</blockquote>
+<p>השאלה הבאה היא כמה דאטה כל האנשים האלה משאירים אחריהם.</p>`
       }
     },
     {
-      h: { en: "Steps 4–5: storage and bandwidth", he: "שלבים 4–5: אחסון ורוחב פס" },
+      h: { en: "How much data, and how much bandwidth? (steps 4–5)", he: "כמה דאטה, וכמה רוחב פס? (שלבים 4–5)" },
       body: {
-        en: `<pre>Photo: original 2 MB + 3 thumbnails (200 KB total) ≈ 2.2 MB
+        en: `<p>Storage is the size of one item times the number of items, multiplied by the days you keep it. We separate the photos from the <strong>metadata</strong> (the small row that describes each photo), because they will live in different places:</p>
+<pre>Photo: original 2 MB + 3 thumbnails (200 KB total) ≈ 2.2 MB
 Metadata row: id, owner, caption, geo, timestamps ≈ 1 KB
 
 Blob storage/day  = 20M × 2.2 MB  = 44 TB/day
@@ -392,15 +443,19 @@ Metadata/year     ≈ 7.3 TB raw
 Bandwidth (egress, reads): each feed view loads ~10 thumbnails × 60 KB = 600 KB
 peak egress = 17,500 × 600 KB ≈ 10.5 GB/s ≈ 84 Gbps  -&gt; this MUST come from a CDN
 ingress (uploads) peak = 700 × 2.2 MB ≈ 1.5 GB/s ≈ 12 Gbps</pre>
-<p>Rules of thumb for the multipliers:</p>
+<p>Two results stand out. The photos reach about 16 PB a year, so they belong in object storage and nowhere else. The metadata starts at a harmless 7.3 TB and becomes 33 TB once you count indexes and copies.</p>
+<p>The raw size is never what you pay for. These are the usual multipliers:</p>
 <ul>
-<li><strong>Replication</strong>: ×3 for most DBs and object stores (object stores hide it in the price).</li>
-<li><strong>Indexes</strong>: +30–100% of table size in OLTP databases.</li>
-<li><strong>Free space</strong>: keep disks &lt; 70% full; Postgres needs room for VACUUM, Kafka for retention spikes, Elasticsearch stops writing at 95% (flood stage).</li>
-<li><strong>Backups</strong>: full + incrementals ≈ 1.5–2x the DB size, often in another region.</li>
+<li><strong>Replication</strong> adds ×3 in most databases and object stores. Object stores hide it in the price.</li>
+<li><strong>Indexes</strong> add 30–100% of the table size in OLTP databases.</li>
+<li><strong>Free space</strong> matters too, so keep disks &lt; 70% full. Postgres needs room for VACUUM, Kafka for spikes in retained data, and Elasticsearch stops writing at 95% (the flood stage).</li>
+<li><strong>Backups</strong>, full and incremental together, take about 1.5–2x the size of the DB, and often sit in another region.</li>
 </ul>
-<blockquote>💡 Real world: The storage number often decides the architecture more than QPS. 16 PB/year of photos means object storage with lifecycle tiers (hot → infrequent → archive) — moving 1-year-old photos to an archive tier can cut that line item 4–5x.</blockquote>`,
-        he: `<pre>Photo: original 2 MB + 3 thumbnails (200 KB total) ≈ 2.2 MB
+<p>The bandwidth line decides something too: at 84 Gbps, a CDN is part of the design before anybody argues about it.</p>
+<blockquote>💡 Real world: The storage number often decides the architecture more than QPS does. With 16 PB of photos a year you need lifecycle tiers (hot → infrequent → archive). Moving photos to an archive tier after 1 year can cut that line of the bill 4–5x.</blockquote>
+<p>What's left is the machinery that serves the requests.</p>`,
+        he: `<p>אחסון הוא הגודל של פריט אחד כפול מספר הפריטים, כפול מספר הימים ששומרים אותם. אנחנו מפרידים בין התמונות לבין ה-<strong>metadata</strong> (השורה הקטנה שמתארת כל תמונה), כי הם יגורו במקומות שונים:</p>
+<pre>Photo: original 2 MB + 3 thumbnails (200 KB total) ≈ 2.2 MB
 Metadata row: id, owner, caption, geo, timestamps ≈ 1 KB
 
 Blob storage/day  = 20M × 2.2 MB  = 44 TB/day
@@ -412,51 +467,59 @@ Metadata/year     ≈ 7.3 TB raw
 Bandwidth (egress, reads): each feed view loads ~10 thumbnails × 60 KB = 600 KB
 peak egress = 17,500 × 600 KB ≈ 10.5 GB/s ≈ 84 Gbps  -&gt; this MUST come from a CDN
 ingress (uploads) peak = 700 × 2.2 MB ≈ 1.5 GB/s ≈ 12 Gbps</pre>
-<p>כללי אצבע למכפילים:</p>
+<p>שתי תוצאות בולטות כאן. התמונות מגיעות לבערך 16 PB בשנה, ולכן מקומן ב-object storage ורק שם. ה-metadata מתחיל ב-7.3 TB תמימים, והופך ל-33 TB אחרי שסופרים אינדקסים ועותקים.</p>
+<p>הגודל הגולמי הוא אף פעם לא מה שמשלמים עליו. אלה המכפילים הרגילים:</p>
 <ul>
-<li><strong>Replication</strong>: ×3 לרוב ה-DBs וה-object stores (ב-object stores זה מוחבא במחיר).</li>
-<li><strong>Indexes</strong>: +30–100% מגודל הטבלה ב-DBs של OLTP.</li>
-<li><strong>מקום פנוי</strong>: שומרים דיסקים מתחת ל-70% מלאים; Postgres צריך מקום ל-VACUUM, Kafka לקפיצות ב-retention, Elasticsearch מפסיק לכתוב ב-95% (flood stage).</li>
-<li><strong>גיבויים</strong>: full + incrementals ≈ פי 1.5–2 מגודל ה-DB, לרוב ב-region אחר.</li>
+<li><strong>Replication</strong> מוסיף ×3 ברוב ה-databases וה-object stores. ב-object stores הוא מוחבא במחיר.</li>
+<li><strong>אינדקסים</strong> מוסיפים 30–100% מגודל הטבלה ב-databases של OLTP.</li>
+<li><strong>מקום פנוי</strong> נחשב גם הוא, ולכן שומרים את הדיסקים &lt; 70% מלאים. ל-Postgres צריך להשאיר מקום בשביל VACUUM, ל-Kafka בשביל קפיצות בדאטה השמור, ו-Elasticsearch מפסיק לכתוב ב-95% (שלב שנקרא flood stage).</li>
+<li><strong>גיבויים</strong>, מלאים ואינקרמנטליים ביחד, תופסים בערך פי 1.5–2 מגודל ה-DB, ולרוב יושבים ב-region אחר.</li>
 </ul>
-<blockquote>💡 מהשטח: מספר האחסון מכריע הרבה פעמים את הארכיטקטורה יותר מה-QPS. 16 PB בשנה של תמונות זה object storage עם lifecycle tiers (hot ← infrequent ← archive) — העברת תמונות בנות שנה ל-archive יכולה להוריד את השורה הזו בחשבון פי 4–5.</blockquote>`
+<p>גם שורת רוחב הפס מכריעה משהו: ב-84 Gbps, ה-CDN הוא חלק מהתכנון עוד לפני שמישהו מתווכח עליו.</p>
+<blockquote>💡 מהשטח: מספר האחסון קובע הרבה פעמים את הארכיטקטורה יותר מה-QPS. עם 16 PB של תמונות בשנה צריך lifecycle tiers (hot ← infrequent ← archive). העברת תמונות ל-archive אחרי שנה יכולה להוריד את השורה הזאת בחשבון פי 4–5.</blockquote>
+<p>נשארו הרכיבים שמשרתים את הבקשות עצמן.</p>`
       }
     },
     {
-      h: { en: "Steps 6–8: cache, servers, DB connections, partitions", he: "שלבים 6–8: cache, שרתים, connections ל-DB, partitions" },
+      h: { en: "Cache, servers, connections and partitions (steps 6–8)", he: "Cache, שרתים, connections ו-partitions (שלבים 6–8)" },
       body: {
-        en: `<p><strong>Cache</strong> (80/20 rule: 20% of items get 80% of reads). Cache the hot feed entries and metadata, not the blobs (that's the CDN's job).</p>
+        en: `<p>Start with the <strong>cache</strong>. The usual assumption is the 80/20 rule: 20% of the items get 80% of the reads.We cache the hot feed entries and the metadata, and leave the photos to the CDN.</p>
 <pre>hot metadata = 20% × (~50M distinct items read/day) × 1 KB ≈ 10 GB
 + precomputed feeds: 10M DAU × 200 ids × 8 B ≈ 16 GB
 =&gt; ~30 GB working set -&gt; 3 Redis shards × 16 GB (+ replicas) = room to grow
 cache ops at peak ≈ 17,500 × ~3 lookups ≈ 52k ops/s -&gt; fine for 3 shards</pre>
-<p><strong>App servers</strong>: required cores = peak QPS / per-core throughput, then add headroom.</p>
+<p>The working set is only about 30 GB, so three Redis shards hold it comfortably. Next come the <strong>app servers</strong>. Divide the peak QPS by what one core can handle, and then add headroom:</p>
 <pre>feed API in Go: ~800 req/s per core (measured, includes cache + JSON)
 17,500 / 800 ≈ 22 cores
 target 60% CPU at peak (spikes + one AZ loss) -&gt; 22 / 0.6 ≈ 37 cores
 =&gt; 10 × 4-vCPU pods over 3 AZs (losing one AZ still leaves ~27 cores)</pre>
-<p><strong>DB connections</strong>: Little's Law again. If 700 writes/s take 5 ms of DB time each, only ~3.5 connections are busy on average — a pool of 20 per service is plenty. The classic mistake is 200 pods × 50 connections = 10,000 connections against a Postgres that's happy at ~300–500 → put PgBouncer in front.</p>
-<p><strong>Queue partitions</strong>: thumbnail jobs at peak 700/s, 300 ms each → 700 × 0.3 = 210 concurrent jobs. If one consumer runs 10 in parallel, ~21 consumers → use ≥ 24–32 partitions (a partition is consumed by at most one consumer per group, so partitions cap parallelism).</p>
-<blockquote>⚠️ Production tip: Size for <em>N+1</em>: the system must survive peak load with one AZ (or one node) gone. With 3 AZs, each AZ must be able to carry 50% of peak, not 33%.</blockquote>`,
-        he: `<p><strong>Cache</strong> (כלל 80/20: 20% מהפריטים מקבלים 80% מהקריאות). שומרים ב-cache את רשומות ה-feed החמות וה-metadata, לא את ה-blobs (זה התפקיד של ה-CDN).</p>
+<p>We don't stop at 22 cores, because the service must survive a traffic spike or the loss of a whole AZ.</p>
+<p>For <strong>DB connections</strong>, Little's Law helps again. If 700 writes/s take 5 ms of DB time each, only ~3.5 connections are busy on average, so a pool of 20 per service is plenty. The classic mistake is 200 pods × 50 connections = 10,000 connections, against a Postgres that is happy at ~300–500. The usual fix is to put PgBouncer in front.</p>
+<p>The same formula sizes the <strong>queue partitions</strong>. Thumbnail jobs arrive at 700/s at peak and take 300 ms each, so 700 × 0.3 = 210 jobs run at the same time. If one consumer runs 10 of them in parallel, you need ~21 consumers. In a consumer group, each partition is read by at most one consumer, so the number of partitions limits the parallelism. Take ≥ 24–32 partitions.</p>
+<blockquote>⚠️ Production tip: Size for <em>N+1</em>, which means the system must survive peak load with one AZ (or one node) gone. With 3 AZs, each AZ must be able to carry 50% of the peak, not 33%.</blockquote>
+<p>Every box now has a size, so we can answer the question from finance.</p>`,
+        he: `<p>נתחיל ב-<strong>cache</strong>. ההנחה הרגילה היא כלל 80/20: 20% מהפריטים מקבלים 80% מהקריאות. שומרים ב-cache את רשומות ה-feed החמות ואת ה-metadata. התמונות עצמן הן העבודה של ה-CDN.</p>
 <pre>hot metadata = 20% × (~50M distinct items read/day) × 1 KB ≈ 10 GB
 + precomputed feeds: 10M DAU × 200 ids × 8 B ≈ 16 GB
 =&gt; ~30 GB working set -&gt; 3 Redis shards × 16 GB (+ replicas) = room to grow
 cache ops at peak ≈ 17,500 × ~3 lookups ≈ 52k ops/s -&gt; fine for 3 shards</pre>
-<p><strong>שרתי אפליקציה</strong>: cores נדרשים = QPS בשיא / throughput ל-core, ואז מוסיפים headroom.</p>
+<p>כל הדאטה החם הוא רק בערך 30 GB, ולכן שלושה shards של Redis מחזיקים אותו בנוחות. אחר כך מגיעים <strong>שרתי האפליקציה</strong>. חלק את ה-QPS בשיא במה ש-core אחד מסוגל לשרת, ואז הוסף headroom:</p>
 <pre>feed API in Go: ~800 req/s per core (measured, includes cache + JSON)
 17,500 / 800 ≈ 22 cores
 target 60% CPU at peak (spikes + one AZ loss) -&gt; 22 / 0.6 ≈ 37 cores
 =&gt; 10 × 4-vCPU pods over 3 AZs (losing one AZ still leaves ~27 cores)</pre>
-<p><strong>Connections ל-DB</strong>: שוב Little's Law. אם 700 כתיבות לשנייה לוקחות 5 ms של זמן DB כל אחת, רק ~3.5 connections עסוקים בממוצע — pool של 20 לכל service זה מספיק ויותר. הטעות הקלאסית היא 200 pods × 50 connections = 10,000 connections מול Postgres שמרגיש טוב ב-~300–500 ← שמים PgBouncer לפניו.</p>
-<p><strong>Partitions לתור</strong>: jobs של thumbnails בשיא 700/s, 300 ms כל אחד ← 700 × 0.3 = 210 jobs במקביל. אם consumer אחד מריץ 10 במקביל, ~21 consumers ← משתמשים ב-≥ 24–32 partitions (partition נצרך ע"י consumer אחד לכל היותר בכל group, אז ה-partitions מגבילים את המקביליות).</p>
-<blockquote>⚠️ טיפ לפרודקשן: עושים sizing ל-<em>N+1</em>: המערכת חייבת לשרוד עומס שיא כשאחד ה-AZs (או node אחד) נעלם. עם 3 AZs, כל AZ חייב להחזיק 50% מהשיא, לא 33%.</blockquote>`
+<p>לא עוצרים ב-22 cores, כי השירות חייב לשרוד קפיצה בתנועה או נפילה של AZ שלם.</p>
+<p>בשביל <strong>connections ל-DB</strong>, הנוסחה של Little עוזרת שוב. אם 700 כתיבות לשנייה לוקחות 5 ms של זמן DB כל אחת, רק ~3.5 connections עסוקים בממוצע, ולכן pool של 20 לכל service מספיק ויותר. הטעות הקלאסית היא 200 pods × 50 connections = 10,000 connections, מול Postgres שמרגיש טוב ב-~300–500. הפתרון המקובל הוא לשים לפניו PgBouncer.</p>
+<p>אותה נוסחה קובעת גם את מספר ה-<strong>partitions בתור</strong>. בשיא מגיעים 700 jobs של thumbnails בשנייה, וכל אחד לוקח 300 ms, כלומר 700 × 0.3 = 210 jobs רצים בו-זמנית. אם consumer אחד מריץ 10 כאלה במקביל, צריך ~21 consumers. בתוך consumer group, כל partition נקרא על ידי consumer אחד לכל היותר, ולכן מספר ה-partitions מגביל את המקביליות. קח ≥ 24–32 partitions.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תכנן ל-<em>N+1</em>, כלומר המערכת חייבת לשרוד עומס שיא גם כש-AZ אחד (או node אחד) נעלם. עם 3 AZs, כל AZ חייב להיות מסוגל לשאת 50% מהשיא, לא 33%.</blockquote>
+<p>לכל קופסה יש עכשיו גודל, אז אפשר לענות על השאלה מהכספים.</p>`
       }
     },
     {
-      h: { en: "Step 9: turn it into money", he: "שלב 9: להפוך את זה לכסף" },
+      h: { en: "How much will it cost? (step 9)", he: "כמה זה יעלה? (שלב 9)" },
       body: {
-        en: `<pre>Monthly cost sketch (list prices, order of magnitude)
+        en: `<p>Multiply each size by a unit price. List prices are good enough, because we're looking for the biggest lines:</p>
+<pre>Monthly cost sketch (list prices, order of magnitude)
 compute: ~70 vCPU (app + workers) × ~$30/vCPU-month            ≈   $2,100
 database: primary + replica, 16 vCPU each                       ≈   $3,000
 redis: 3 shards + replicas                                      ≈   $1,500
@@ -464,10 +527,13 @@ object storage: avg ~8 PB in year 1 × ~$0.02/GB-month           ≈ $160,000
 CDN egress: ~10 PB/month × ~$0.02/GB                            ≈ $200,000
 -------------------------------------------------------------------------
 total ≈ $370k/month; compute &lt; 2% -&gt; optimize STORAGE &amp; EGRESS, not pods</pre>
-<p>This is the real power of sizing: it tells you <strong>where to spend engineering time</strong>. Here, shrinking thumbnails from 60 KB to 30 KB (WebP/AVIF) saves ~$100k/month; tuning the Go code saves ~$500.</p>
-<p>Present the result as a table with assumptions explicit, so reviewers attack an assumption ("50 feed views/day is too high") instead of the conclusion.</p>
-<blockquote>💡 Real world: Cost per unit is the metric executives understand: "$0.037 per DAU per month" or "$0.002 per order". Track it after launch — if it grows faster than usage, something is wrong (often logs, egress, or idle overprovisioning).</blockquote>`,
-        he: `<pre>Monthly cost sketch (list prices, order of magnitude)
+<p>The answer is about $370k a month, and almost none of it is servers. This is the real value of sizing: it tells you <strong>where to spend engineering time</strong>. Shrinking thumbnails from 60 KB to 30 KB (with WebP or AVIF) saves ~$100k a month. Tuning the Go code saves ~$500.</p>
+<p>Present the result as a table with the assumptions written next to it.Then a reviewer can attack an assumption ("50 feed views a day is too high") and not the conclusion.</p>
+<blockquote>💡 Real world: Executives understand cost per unit: "$0.037 per DAU per month", or "$0.002 per order". Keep tracking it after launch. If it grows faster than usage, something is wrong, and often it is logs, egress or idle overprovisioning.</blockquote>
+<p>So the next time the room goes quiet, you have a path: users, seconds, peak, bytes, cores, dollars. The numbers will be off by some factor, and that's fine, as long as you wrote down what you assumed.</p>
+<p>To find out how far off they are, read about <a href="#/lesson/pr-validate-yourself">validating your own design</a>. For headroom and growth in a live system, continue to <a href="#/lesson/rel-capacity-planning">capacity planning</a>.</p>`,
+        he: `<p>הכפל כל גודל במחיר ליחידה. מחירי מחירון מספיקים כאן, כי אנחנו מחפשים את השורות הגדולות ולא מוציאים חשבונית:</p>
+<pre>Monthly cost sketch (list prices, order of magnitude)
 compute: ~70 vCPU (app + workers) × ~$30/vCPU-month            ≈   $2,100
 database: primary + replica, 16 vCPU each                       ≈   $3,000
 redis: 3 shards + replicas                                      ≈   $1,500
@@ -475,9 +541,11 @@ object storage: avg ~8 PB in year 1 × ~$0.02/GB-month           ≈ $160,000
 CDN egress: ~10 PB/month × ~$0.02/GB                            ≈ $200,000
 -------------------------------------------------------------------------
 total ≈ $370k/month; compute &lt; 2% -&gt; optimize STORAGE &amp; EGRESS, not pods</pre>
-<p>זה הכוח האמיתי של sizing: הוא אומר לך <strong>איפה להשקיע את זמן ההנדסה</strong>. כאן, הקטנת thumbnails מ-60 KB ל-30 KB (WebP/AVIF) חוסכת ~$100k בחודש; כיוונון קוד ה-Go חוסך ~$500.</p>
-<p>מציגים את התוצאה כטבלה עם הנחות מפורשות, כדי ש-reviewers יתקפו הנחה ("50 צפיות ב-feed ביום זה יותר מדי") ולא את המסקנה.</p>
-<blockquote>💡 מהשטח: עלות ליחידה היא המטריקה שמנהלים מבינים: "$0.037 ל-DAU לחודש" או "$0.002 להזמנה". עוקבים אחריה אחרי ההשקה — אם היא גדלה מהר יותר מהשימוש, משהו לא בסדר (לרוב לוגים, egress, או overprovisioning שעומד idle).</blockquote>`
+<p>התשובה היא בערך $370k בחודש, וכמעט כלום מזה לא הולך לשרתים. זה הערך האמיתי של sizing: הוא אומר לך <strong>איפה להשקיע את זמן ההנדסה</strong>. הקטנת thumbnails מ-60 KB ל-30 KB (עם WebP או AVIF) חוסכת ~$100k בחודש. כיוונון של קוד ה-Go חוסך ~$500.</p>
+<p>הצג את התוצאה כטבלה, עם ההנחות כתובות לידה. ככה reviewer יכול לתקוף הנחה ("50 צפיות ב-feed ביום זה יותר מדי")ולא את המסקנה.</p>
+<blockquote>💡 מהשטח: מנהלים מבינים עלות ליחידה: "$0.037 ל-DAU לחודש", או "$0.002 להזמנה". המשך לעקוב אחריה גם אחרי ההשקה. אם היא גדלה מהר יותר מהשימוש, משהו לא בסדר, והרבה פעמים אלה לוגים, egress או משאבים מיותרים שעומדים idle (overprovisioning).</blockquote>
+<p>אז בפעם הבאה שהחדר משתתק, יש לך מסלול: משתמשים, שניות, שיא, בייטים, cores, דולרים. המספרים יטעו בפקטור כלשהו, וזה בסדר, כל עוד כתבת מה הנחת.</p>
+<p>כדי לגלות בכמה הם טועים, קרא איך <a href="#/lesson/pr-validate-yourself">לאמת את התכנון של עצמך</a>.על headroom וצמיחה במערכת חיה, המשך אל <a href="#/lesson/rel-capacity-planning">תכנון קיבולת</a>.</p>`
       }
     }
   ],
@@ -494,7 +562,7 @@ peak reads x response size -> egress Gbps -> CDN?
   handsOn: [
     { cmd: "python -c \"dau=10e6; r=dau*50/86400; print('avg',round(r),'peak',round(r*3))\"", what: { en: "Compute average and peak read QPS for the worked example. Change DAU and peak factor and watch what moves.", he: "חשב QPS ממוצע ובשיא לקריאות בדוגמה. שנה DAU ומקדם שיא ותראה מה זז." } },
     { cmd: "python -c \"print('in-flight =', 17500*0.080)\"", what: { en: "Little's Law: requests in flight = arrival rate × latency. Use it to size thread pools and DB connection pools.", he: "Little's Law: בקשות באוויר = קצב הגעה × latency. משתמשים בזה כדי לקבוע גודל של thread pools ו-connection pools ל-DB." } },
-    { cmd: "psql -c \"SELECT pg_size_pretty(pg_total_relation_size('orders')) AS total, pg_size_pretty(pg_relation_size('orders')) AS heap;\"", what: { en: "Measure the real index overhead on an existing table (total vs heap) to calibrate your multipliers.", he: "מדדו את ה-overhead האמיתי של אינדקסים בטבלה קיימת (total מול heap) כדי לכייל את המכפילים." } },
+    { cmd: "psql -c \"SELECT pg_size_pretty(pg_total_relation_size('orders')) AS total, pg_size_pretty(pg_relation_size('orders')) AS heap;\"", what: { en: "Measure the real index overhead on an existing table (total vs heap) to calibrate your multipliers.", he: "מדוד את ה-overhead האמיתי של אינדקסים בטבלה קיימת (total מול heap) כדי לכייל את המכפילים." } },
     { cmd: "k6 run --vus 200 --duration 2m load.js", what: { en: "Measure the real per-core throughput of your service instead of trusting the cheat sheet; divide RPS by cores used.", he: "מדוד throughput אמיתי ל-core של השירות שלך במקום לסמוך על השליף; מחלקים RPS במספר ה-cores שנוצלו." } }
   ],
   mnemonic: {
@@ -537,11 +605,17 @@ INFRA.lessons.push({
   order: 3,
   icon: "🗺️",
   level: 3,
-  minutes: 16,
+  minutes: 17,
   title: { en: "Planning the Network for a New System", he: "תכנון הרשת למערכת חדשה" },
   tldr: {
     en: "Plan IP space for 5 years and every environment up front (no overlaps, ever), split public/private/data subnets per AZ, control egress, keep service traffic private, and choose peering vs transit hub before the third VPC exists.",
     he: "מתכננים מרחב IP ל-5 שנים ולכל הסביבות מראש (בלי חפיפות, אף פעם), מפרידים subnets ציבוריים/פרטיים/דאטה לכל AZ, שולטים ב-egress, שומרים תנועה בין שירותים פרטית, ובוחרים בין peering ל-transit hub לפני שקיים ה-VPC השלישי."
+  },
+  intro: {
+    en: `<p>Your company buys a smaller one, and the first joint task looks easy: connect the two networks so that their billing service can call yours. Then somebody compares the address ranges. Both companies built their production VPC on <code>10.0.0.0/16</code>, so the two networks can't be connected at all until one of them moves every server to new addresses.</p>
+<p>Nobody made a mistake on that day. The mistake was made years earlier, when a default was accepted without a plan. In this lesson we'll plan the network of a new system: its address space, the subnets inside a VPC, the ways in and out, and the links to other networks. At the end we'll write it all as one page of a design doc.</p>`,
+    he: `<p>החברה שלך קונה חברה קטנה יותר, והמשימה המשותפת הראשונה נראית קלה: לחבר בין שתי הרשתות, כדי ששירות החיובים שלהם יוכל לקרוא לשלך. ואז מישהו משווה את טווחי הכתובות. שתי החברות בנו את ה-VPC של הפרודקשן על <code>10.0.0.0/16</code>, ולכן אי אפשר לחבר בין הרשתות עד שאחת מהן תעביר את כל השרתים לכתובות חדשות.</p>
+<p>אף אחד לא טעה באותו יום. הטעות נעשתה שנים קודם, כשמישהו קיבל ברירת מחדל בלי תוכנית. בשיעור הזה נתכנן את הרשת של מערכת חדשה: מרחב הכתובות, ה-subnets בתוך ה-VPC, הדרכים פנימה והחוצה, והחיבורים לרשתות אחרות. בסוף נכתוב את הכול כעמוד אחד ב-design doc.</p>`
   },
   analogy: {
     en: "Planning a new city. You reserve land for future neighborhoods before anyone builds (CIDR plan); residential streets don't open directly onto the highway (private subnets); the bank vault is in a building with no street entrance at all (data subnets); there's one guarded city gate for trucks leaving (NAT/egress proxy); and you decide early whether cities connect by private roads between every pair (peering) or via one central interchange (transit gateway). Re-zoning a built city is ten times harder than planning it.",
@@ -549,15 +623,16 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The IP address plan (the one-way door of networking)", he: "תוכנית כתובות ה-IP (הדלת החד-כיוונית של הרשת)" },
+      h: { en: "The address plan: a one-way door", he: "תוכנית הכתובות: דלת חד-כיוונית" },
       body: {
-        en: `<p>Overlapping CIDRs are the #1 networking regret: two VPCs with <code>10.0.0.0/16</code> can never be peered or routed together, and an acquisition or a VPN to on-prem will one day need exactly that. Rules:</p>
+        en: `<p>Overlapping CIDRs are the #1 regret in networking. Two VPCs with <code>10.0.0.0/16</code> can never be peered or routed together, and one day an acquisition or a VPN to on-prem will need exactly that. Four habits prevent it:</p>
 <ul>
-<li>Reserve a big block per <strong>organization</strong> (e.g. <code>10.0.0.0/8</code>) and carve it hierarchically: region → environment → VPC.</li>
-<li>Ask the on-prem/IT team which ranges are taken (offices, VPN pools, Docker's default <code>172.17.0.0/16</code>, Kubernetes service CIDRs).</li>
-<li>Size generously: a <code>/16</code> per VPC (65k IPs) is cheap; running out of IPs in an EKS cluster (each pod takes a VPC IP with the AWS VPC CNI) is painful.</li>
-<li>Write the plan in a single source of truth (IPAM: AWS VPC IPAM, NetBox, or a Terraform module) — not a wiki.</li>
+<li>Reserve one big block for the whole <strong>organization</strong> (for example <code>10.0.0.0/8</code>) and divide it hierarchically: region → environment → VPC.</li>
+<li>Ask the on-prem or IT team which ranges are already taken. Think of offices, VPN pools, Docker's default <code>172.17.0.0/16</code> and the Kubernetes service CIDRs.</li>
+<li>Be generous. A <code>/16</code> per VPC (65k IPs) is cheap, while running out of IPs in an EKS cluster is painful, because with the AWS VPC CNI each pod takes an IP from the VPC.</li>
+<li>Keep the plan in a single source of truth, called an IPAM (IP address management). It can be AWS VPC IPAM, NetBox or a Terraform module, but not a wiki page.</li>
 </ul>
+<p>Here is what such a plan looks like. Notice how much of it is reserved for things that don't exist yet:</p>
 <pre>10.0.0.0/8  company
  ├─ 10.0.0.0/12   eu-west-1          (10.0.0.0 - 10.15.255.255)
  │   ├─ 10.0.0.0/16   prod-core
@@ -568,14 +643,17 @@ INFRA.lessons.push({
  ├─ 10.32.0.0/12  reserved: future region
  └─ 10.200.0.0/14 on-prem + office + VPN pools (owned by IT)
 k8s pod CIDR (overlay or secondary range): 100.64.0.0/10 (CGNAT space, non-routable outside)</pre>
-<blockquote>💡 Real world: Many companies use <code>100.64.0.0/10</code> (CGNAT) as a secondary VPC CIDR just for Kubernetes pods, so pods don't burn the routable <code>10.x</code> space. EKS supports this with "custom networking".</blockquote>`,
-        he: `<p>CIDRs חופפים הם החרטה מספר 1 ברשתות: שני VPCs עם <code>10.0.0.0/16</code> לעולם לא יוכלו לעשות peering או routing ביניהם, ורכישה של חברה או VPN ל-on-prem יצטרכו בדיוק את זה יום אחד. כללים:</p>
+<p>Every region gets the same layout, so an engineer who sees <code>10.1.x.x</code> knows immediately that it is production data in eu-west-1.</p>
+<blockquote>💡 Real world: Many companies use <code>100.64.0.0/10</code> (CGNAT) as a secondary VPC CIDR only for Kubernetes pods, so that pods don't burn the routable <code>10.x</code> space. EKS supports this with "custom networking".</blockquote>
+<p>We have a range for our VPC. Now let's divide it.</p>`,
+        he: `<p>CIDRs חופפים הם החרטה מספר 1 ברשתות. שני VPCs עם <code>10.0.0.0/16</code> לעולם לא יוכלו לעשות ביניהם peering או routing, ויום אחד רכישה של חברה או VPN ל-on-prem יצטרכו בדיוק את זה. ארבעה הרגלים מונעים את הבעיה:</p>
 <ul>
-<li>שומרים בלוק גדול לכל <strong>הארגון</strong> (למשל <code>10.0.0.0/8</code>) ומחלקים אותו היררכית: region ← סביבה ← VPC.</li>
-<li>שואלים את צוות ה-on-prem/IT אילו טווחים תפוסים (משרדים, pools של VPN, ברירת המחדל של Docker <code>172.17.0.0/16</code>, CIDRs של services ב-Kubernetes).</li>
-<li>עושים sizing נדיב: <code>/16</code> ל-VPC (65k כתובות) זה זול; להיגמר מ-IPs ב-cluster של EKS (כל pod לוקח IP מה-VPC עם AWS VPC CNI) זה כואב.</li>
-<li>כותבים את התוכנית במקור אמת אחד (IPAM: AWS VPC IPAM, NetBox, או מודול Terraform) — לא בוויקי.</li>
+<li>שמור בלוק אחד גדול לכל <strong>הארגון</strong> (למשל <code>10.0.0.0/8</code>) וחלק אותו היררכית: region ← סביבה ← VPC.</li>
+<li>שאל את צוות ה-on-prem או ה-IT אילו טווחים כבר תפוסים. חשוב על משרדים, pools של VPN, ברירת המחדל של Docker <code>172.17.0.0/16</code> וה-CIDRs של services ב-Kubernetes.</li>
+<li>היה נדיב. טווח <code>/16</code> לכל VPC (65k כתובות) הוא זול, ולהישאר בלי IPs ב-cluster של EKS זה כואב, כי עם AWS VPC CNI כל pod לוקח IP מה-VPC.</li>
+<li>החזק את התוכנית במקור אמת אחד, שנקרא IPAM (ניהול כתובות IP). הוא יכול להיות AWS VPC IPAM, NetBox או מודול Terraform, אבל לא עמוד בוויקי.</li>
 </ul>
+<p>ככה נראית תוכנית כזאת. שים לב כמה ממנה שמור לדברים שעוד לא קיימים:</p>
 <pre>10.0.0.0/8  company
  ├─ 10.0.0.0/12   eu-west-1          (10.0.0.0 - 10.15.255.255)
  │   ├─ 10.0.0.0/16   prod-core
@@ -586,88 +664,103 @@ k8s pod CIDR (overlay or secondary range): 100.64.0.0/10 (CGNAT space, non-routa
  ├─ 10.32.0.0/12  reserved: future region
  └─ 10.200.0.0/14 on-prem + office + VPN pools (owned by IT)
 k8s pod CIDR (overlay or secondary range): 100.64.0.0/10 (CGNAT space, non-routable outside)</pre>
-<blockquote>💡 מהשטח: הרבה חברות משתמשות ב-<code>100.64.0.0/10</code> (CGNAT) כ-CIDR משני ל-VPC רק בשביל pods של Kubernetes, כדי שה-pods לא ישרפו את מרחב ה-<code>10.x</code> הניתן לניתוב. EKS תומך בזה עם "custom networking".</blockquote>`
+<p>כל region מקבל את אותו מבנה, ולכן מהנדס שרואה <code>10.1.x.x</code> יודע מיד שזה דאטה של פרודקשן ב-eu-west-1.</p>
+<blockquote>💡 מהשטח: הרבה חברות משתמשות ב-<code>100.64.0.0/10</code> (CGNAT) כ-CIDR משני ל-VPC רק בשביל pods של Kubernetes, כדי שה-pods לא ישרפו את מרחב ה-<code>10.x</code> שאפשר לנתב. EKS תומך בזה עם "custom networking".</blockquote>
+<p>יש לנו טווח ל-VPC שלנו. עכשיו נחלק אותו.</p>`
       }
     },
     {
       h: { en: "Inside one VPC: three tiers × three AZs", he: "בתוך VPC אחד: שלוש שכבות × שלושה AZs" },
       body: {
-        en: `<table>
+        en: `<p>The idea is that each part of the system gets exactly the internet access it needs. A load balancer must be reachable from outside, an application only needs to call out, and a database needs neither. So we create one tier of subnets for each, and repeat it in three AZs:</p>
+<table>
 <tr><th>Tier</th><th>What lives here</th><th>Route to internet</th><th>Example /20 per AZ (a, b, c)</th></tr>
 <tr><td>Public</td><td>Load balancers, NAT gateways, bastion (ideally none)</td><td>Internet Gateway</td><td>10.0.0.0/22, 10.0.4.0/22, 10.0.8.0/22</td></tr>
 <tr><td>Private (app)</td><td>K8s nodes/pods, VMs, Lambdas in VPC</td><td>via NAT (egress only)</td><td>10.0.16.0/20, 10.0.32.0/20, 10.0.48.0/20</td></tr>
 <tr><td>Data</td><td>RDS, ElastiCache, Kafka, OpenSearch</td><td>none</td><td>10.0.64.0/22, 10.0.68.0/22, 10.0.72.0/22</td></tr>
 <tr><td>Spare</td><td>Future tiers (e.g. firewall, endpoints)</td><td>—</td><td>10.0.128.0/17 left unallocated</td></tr>
 </table>
-<p>Public subnets are small (LBs need few IPs); app subnets are big (pods!); data subnets are medium. Security groups enforce tier-to-tier rules: <code>LB-sg → app-sg:8080</code>, <code>app-sg → db-sg:5432</code>, nothing else. The DB has no route to or from the internet at all.</p>
-<p>One VPC per environment, ideally one <strong>account/subscription/project per environment</strong> too: it's the strongest blast-radius and IAM boundary you get for free. Dev must never be able to reach prod data by routing.</p>
-<blockquote>⚠️ Production tip: NAT gateways are per-AZ resources. One NAT for all AZs = cross-AZ data charges and a single point of failure; one NAT per AZ costs ~$32/month each plus $0.045/GB processed — at high egress that per-GB line can be thousands per month, so send S3/DynamoDB traffic through free gateway endpoints instead.</blockquote>`,
-        he: `<table>
+<p>The sizes follow from who lives there. Public subnets are small, because load balancers need few IPs. App subnets are big because of the pods, and data subnets are in the middle.</p>
+<p>Security groups then allow only the traffic between neighbouring tiers: <code>LB-sg → app-sg:8080</code>, <code>app-sg → db-sg:5432</code>, and nothing else. The DB has no route to the internet or from it, so even a wrong firewall rule doesn't expose it.</p>
+<p>Use one VPC per environment, and ideally one <strong>account, subscription or project per environment</strong> too. It is the strongest boundary for blast radius and IAM that you get for free. Dev must never be able to reach prod data by routing.</p>
+<blockquote>⚠️ Production tip: NAT gateways are per-AZ resources. One NAT for all AZs means cross-AZ data charges and a single point of failure. One per AZ costs ~$32/month each, plus $0.045 per GB processed. With high egress that per-GB line can reach thousands per month, so send S3 and DynamoDB traffic through the free gateway endpoints.</blockquote>
+<p>That tip already touches the next question: how traffic enters and leaves.</p>`,
+        he: `<p>הרעיון הוא שכל חלק במערכת מקבל בדיוק את הגישה לאינטרנט שהוא צריך. load balancer חייב להיות נגיש מבחוץ, אפליקציה צריכה רק לקרוא החוצה, ו-database לא צריך אף אחד מהם. לכן יוצרים שכבת subnets לכל אחד, וחוזרים עליה בשלושה AZs:</p>
+<table>
 <tr><th>שכבה</th><th>מה גר כאן</th><th>נתיב לאינטרנט</th><th>דוגמה ל-AZ (a, b, c)</th></tr>
 <tr><td>Public</td><td>Load balancers, NAT gateways, bastion (עדיף שאין)</td><td>Internet Gateway</td><td>10.0.0.0/22, 10.0.4.0/22, 10.0.8.0/22</td></tr>
 <tr><td>Private (app)</td><td>Nodes/pods של K8s, VMs, Lambdas בתוך VPC</td><td>דרך NAT (רק יציאה)</td><td>10.0.16.0/20, 10.0.32.0/20, 10.0.48.0/20</td></tr>
 <tr><td>Data</td><td>RDS, ElastiCache, Kafka, OpenSearch</td><td>אין</td><td>10.0.64.0/22, 10.0.68.0/22, 10.0.72.0/22</td></tr>
 <tr><td>Spare</td><td>שכבות עתידיות (firewall, endpoints)</td><td>—</td><td>10.0.128.0/17 לא מוקצה</td></tr>
 </table>
-<p>Subnets ציבוריים קטנים (ל-LBs צריך מעט IPs); subnets של אפליקציה גדולים (pods!); subnets של דאטה בינוניים. Security groups אוכפים חוקים בין שכבות: <code>LB-sg → app-sg:8080</code>, <code>app-sg → db-sg:5432</code>, ותו לא. ל-DB אין שום נתיב לאינטרנט או ממנו.</p>
-<p>VPC אחד לכל סביבה, ועדיף גם <strong>account/subscription/project לכל סביבה</strong>: זה גבול ה-blast radius וה-IAM הכי חזק שמקבלים בחינם. Dev לעולם לא אמור להגיע לדאטה של prod דרך routing.</p>
-<blockquote>⚠️ טיפ לפרודקשן: NAT gateways הם משאבים ברמת AZ. NAT אחד לכל ה-AZs = חיובי תעבורה בין AZs ו-single point of failure; NAT לכל AZ עולה ~$32 לחודש כל אחד ועוד $0.045 ל-GB שעובר — ב-egress גבוה השורה הזו יכולה להגיע לאלפים בחודש, אז מעבירים תנועה ל-S3/DynamoDB דרך gateway endpoints שהם בחינם.</blockquote>`
+<p>הגדלים נגזרים ממי שגר שם. ה-subnets הציבוריים קטנים, כי load balancers צריכים מעט IPs. ה-subnets של האפליקציה גדולים בגלל ה-pods, ואלה של הדאטה באמצע.</p>
+<p>אחר כך ה-security groups מאשרים רק תנועה בין שכבות שכנות: <code>LB-sg → app-sg:8080</code>, <code>app-sg → db-sg:5432</code>, ותו לא. ל-DB אין שום נתיב לאינטרנט או ממנו, ולכן גם חוק firewall שגוי לא חושף אותו.</p>
+<p>הקם VPC אחד לכל סביבה, ועדיף גם <strong>account, subscription או project לכל סביבה</strong>. זה הגבול הכי חזק ל-blast radius ול-IAM שמקבלים בחינם. אסור שמ-dev אפשר יהיה להגיע לדאטה של prod דרך routing.</p>
+<blockquote>⚠️ טיפ לפרודקשן: NAT gateway הוא משאב ברמת AZ. NAT אחד לכל ה-AZs אומר חיובי תעבורה בין AZs ו-single point of failure. NAT לכל AZ עולה ~$32 לחודש כל אחד, ועוד $0.045 לכל GB שעובר. ב-egress גבוה השורה הזאת יכולה להגיע לאלפי דולרים בחודש, ולכן העבר את התנועה ל-S3 ול-DynamoDB דרך ה-gateway endpoints החינמיים.</blockquote>
+<p>הטיפ הזה כבר נוגע בשאלה הבאה: איך תנועה נכנסת ויוצאת.</p>`
       }
     },
     {
-      h: { en: "Ingress, egress and private endpoints", he: "Ingress, egress ו-private endpoints" },
+      h: { en: "One way in, one guarded way out", he: "דרך אחת פנימה, ודרך שמורה אחת החוצה" },
       body: {
-        en: `<p><strong>Ingress path</strong> for a public system: <code>DNS → CDN (cache, DDoS absorb) → WAF (OWASP rules, rate limits, bot control) → L7 load balancer (TLS termination) → service</code>. Only the LB is in a public subnet. Internal admin tools go behind an identity-aware proxy (Cloudflare Access, IAP, Pomerium) — not a public IP with a password.</p>
-<p><strong>Egress control</strong> is where most designs are lazy. Default "allow all outbound via NAT" means a compromised pod can exfiltrate data anywhere. Better:</p>
+        en: `<p>The <strong>ingress path</strong> of a public system passes through several layers, and each one filters something: <code>DNS → CDN (cache, DDoS absorb) → WAF (OWASP rules, rate limits, bot control) → L7 load balancer (TLS termination) → service</code>. Only the load balancer sits in a public subnet. Put internal admin tools behind an identity-aware proxy (Cloudflare Access, IAP, Pomerium), and not behind a public IP with a password.</p>
+<p><strong>Egress</strong> is where most designs get lazy. The default, "allow all outbound via NAT", means that a compromised pod can send your data anywhere. Three things make it better:</p>
 <ul>
-<li>Egress through a proxy/firewall with an <strong>allowlist of domains</strong> (Stripe, SendGrid, your registry): AWS Network Firewall, Squid, or Cilium FQDN policies.</li>
-<li>Stable egress IPs (NAT EIPs) that partners can allowlist — ask the partners if they need them.</li>
-<li><strong>Private endpoints</strong> (AWS PrivateLink/VPC endpoints, Azure Private Link, GCP Private Service Connect) for cloud APIs and SaaS: traffic to S3, KMS, ECR, Snowflake stays off the internet and off the NAT bill.</li>
+<li>Send egress through a proxy or firewall with an <strong>allowlist of domains</strong> (Stripe, SendGrid, your registry). AWS Network Firewall, Squid and Cilium FQDN policies can all do it.</li>
+<li>Keep stable egress IPs (the EIPs of the NAT), so that partners can put you in their allowlist. Ask them whether they need it.</li>
+<li>Use <strong>private endpoints</strong> for cloud APIs and SaaS (AWS PrivateLink and VPC endpoints, Azure Private Link, GCP Private Service Connect). Traffic to S3, KMS, ECR or Snowflake then stays off the internet and off the NAT bill.</li>
 </ul>
-<p><strong>DNS</strong>: private hosted zones for internal names (<code>orders.internal.example.com</code>), split-horizon when the same name must resolve differently inside and outside, and Route 53 Resolver / conditional forwarders for hybrid on-prem name resolution. Decide the internal naming convention now: <code>&lt;service&gt;.&lt;env&gt;.&lt;region&gt;.internal</code>.</p>
-<blockquote>💡 Real world: The Capital One 2019 breach combined an SSRF in a WAF with broad outbound access and a permissive IAM role. Egress allowlists + IMDSv2 + least-privilege roles would each have broken the chain.</blockquote>`,
-        he: `<p><strong>מסלול ה-ingress</strong> למערכת ציבורית: <code>DNS → CDN (cache, ספיגת DDoS) → WAF (חוקי OWASP, rate limits, bot control) → L7 load balancer (סיום TLS) → service</code>. רק ה-LB נמצא ב-subnet ציבורי. כלי אדמין פנימיים עומדים מאחורי identity-aware proxy (Cloudflare Access, IAP, Pomerium) — לא IP ציבורי עם סיסמה.</p>
-<p><strong>שליטה ב-egress</strong> זה המקום שבו רוב התכנונים עצלנים. ברירת מחדל של "הכול מותר החוצה דרך NAT" אומרת ש-pod שנפרץ יכול להוציא דאטה לכל מקום. עדיף:</p>
+<p>The last piece is <strong>DNS</strong>. Private hosted zones hold internal names such as <code>orders.internal.example.com</code>. Split-horizon DNS lets the same name resolve differently inside and outside, and Route 53 Resolver or conditional forwarders connect you to the names of on-prem. Decide on the internal naming convention now, for example <code>&lt;service&gt;.&lt;env&gt;.&lt;region&gt;.internal</code>, because names are hard to change later.</p>
+<blockquote>💡 Real world: The Capital One breach of 2019 combined an SSRF in a WAF with broad outbound access and a permissive IAM role. An egress allowlist, IMDSv2 and least-privilege roles would each have broken the chain.</blockquote>
+<p>One VPC is now complete. Very few companies stop at one.</p>`,
+        he: `<p><strong>מסלול ה-ingress</strong> של מערכת ציבורית עובר בכמה שכבות, וכל אחת מסננת משהו: <code>DNS → CDN (cache, ספיגת DDoS) → WAF (חוקי OWASP, rate limits, bot control) → L7 load balancer (סיום TLS) → service</code>. רק ה-load balancer יושב ב-subnet ציבורי. שים כלי אדמין פנימיים מאחורי identity-aware proxy (Cloudflare Access, IAP, Pomerium), ולא מאחורי IP ציבורי עם סיסמה.</p>
+<p><strong>ה-egress</strong> הוא המקום שבו רוב התכנונים מתעצלים. ברירת המחדל, "הכול מותר החוצה דרך NAT", אומרת ש-pod שנפרץ יכול לשלוח את הדאטה שלך לכל מקום. שלושה דברים משפרים את המצב:</p>
 <ul>
-<li>Egress דרך proxy/firewall עם <strong>allowlist של דומיינים</strong> (Stripe, SendGrid, ה-registry שלך): AWS Network Firewall, Squid, או policies של FQDN ב-Cilium.</li>
-<li>כתובות IP יציבות ליציאה (EIPs של NAT) ששותפים יכולים לשים ב-allowlist — שואלים את השותפים אם הם צריכים את זה.</li>
-<li><strong>Private endpoints</strong> (AWS PrivateLink/VPC endpoints, Azure Private Link, GCP Private Service Connect) ל-APIs של הענן ול-SaaS: תנועה ל-S3, KMS, ECR, Snowflake נשארת מחוץ לאינטרנט ומחוץ לחשבון ה-NAT.</li>
+<li>העבר את ה-egress דרך proxy או firewall עם <strong>allowlist של דומיינים</strong> (Stripe, SendGrid, ה-registry שלך). AWS Network Firewall, Squid ו-policies של FQDN ב-Cilium יודעים לעשות את זה.</li>
+<li>שמור על כתובות יציאה יציבות (ה-EIPs של ה-NAT), כדי ששותפים יוכלו להכניס אותך ל-allowlist שלהם. שאל אותם אם הם צריכים את זה.</li>
+<li>השתמש ב-<strong>private endpoints</strong> ל-APIs של הענן ול-SaaS (AWS PrivateLink ו-VPC endpoints, Azure Private Link, GCP Private Service Connect). התנועה ל-S3, KMS, ECR או Snowflake נשארת אז מחוץ לאינטרנט ומחוץ לחשבון ה-NAT.</li>
 </ul>
-<p><strong>DNS</strong>: private hosted zones לשמות פנימיים (<code>orders.internal.example.com</code>), split-horizon כשאותו שם צריך להיפתר אחרת בפנים ובחוץ, ו-Route 53 Resolver / conditional forwarders לפתרון שמות היברידי מול on-prem. מחליטים על מוסכמת שמות פנימית עכשיו: <code>&lt;service&gt;.&lt;env&gt;.&lt;region&gt;.internal</code>.</p>
-<blockquote>💡 מהשטח: הפריצה ל-Capital One ב-2019 שילבה SSRF ב-WAF עם גישה רחבה החוצה ו-IAM role מתירני. Allowlist ל-egress + IMDSv2 + roles עם least privilege — כל אחד מהם לבד היה שובר את השרשרת.</blockquote>`
+<p>החלק האחרון הוא <strong>DNS</strong>. ה-private hosted zones מחזיקים שמות פנימיים כמו <code>orders.internal.example.com</code>. בזכות split-horizon אותו שם יכול להיפתר אחרת בפנים ובחוץ, ו-Route 53 Resolver או conditional forwarders מחברים אותך לשמות של ה-on-prem. קבע כבר עכשיו מוסכמה לשמות פנימיים, למשל <code>&lt;service&gt;.&lt;env&gt;.&lt;region&gt;.internal</code>, כי קשה לשנות שמות אחר כך.</p>
+<blockquote>💡 מהשטח: הפריצה ל-Capital One ב-2019 שילבה SSRF ב-WAF עם גישה רחבה החוצה ו-IAM role מתירני. allowlist ל-egress, או IMDSv2, או roles עם least privilege: כל אחד מהם לבדו היה שובר את השרשרת.</blockquote>
+<p>VPC אחד כבר שלם. מעט מאוד חברות נשארות עם אחד.</p>`
       }
     },
     {
       h: { en: "Connecting VPCs, regions and on-prem", he: "חיבור VPCs, regions ו-on-prem" },
       body: {
-        en: `<table>
+        en: `<p>There are several ways to join networks, and they differ mostly in how many networks they can handle and in what they expose:</p>
+<table>
 <tr><th>Option</th><th>Good for</th><th>Watch out</th></tr>
 <tr><td>VPC peering</td><td>2–3 VPCs, simple, no extra hop</td><td>Not transitive; N VPCs need N(N-1)/2 peerings (10 VPCs = 45)</td></tr>
 <tr><td>Transit Gateway / Virtual WAN / NCC hub</td><td>Many VPCs + on-prem, central routing &amp; inspection</td><td>~$0.02/GB processing + attachment fees; a shared critical component</td></tr>
-<tr><td>PrivateLink (service endpoint)</td><td>Expose ONE service to other VPCs/tenants, even with overlapping CIDRs</td><td>One-directional, per-service; TCP only</td></tr>
-<tr><td>Site-to-site VPN</td><td>Hybrid start, backup link</td><td>~1.25 Gbps per tunnel, internet jitter</td></tr>
+<tr><td>PrivateLink (service endpoint)</td><td>Expose ONE service to other VPCs/tenants, even with overlapping CIDRs</td><td>One-directional, per-service; TCP, and UDP since October 2024</td></tr>
+<tr><td>Site-to-site VPN</td><td>Hybrid start, backup link</td><td>~1.25 Gbps per standard tunnel (AWS also has large ones, up to 5 Gbps), internet jitter</td></tr>
 <tr><td>Direct Connect / ExpressRoute / Interconnect</td><td>Steady high-volume hybrid, predictable latency</td><td>Weeks to provision; buy two in different locations</td></tr>
 </table>
-<p><strong>Service-to-service</strong> inside the platform: decide early between plain SG/NetworkPolicy rules and a <strong>service mesh / mTLS</strong> (Istio, Linkerd, Cilium) that gives identity-based authz (<code>orders</code> may call <code>payments</code>, nobody else may). For a 5-service system, NetworkPolicies + TLS are often enough; at 50 services, identity-based policy pays off.</p>
-<p><strong>IPv6</strong>: dual-stack is now cheap on all clouds and avoids IPv4 exhaustion in huge k8s clusters; AWS also charges for every public IPv4 (~$3.6/month each since 2024). Decide whether your edge is dual-stack on day 1.</p>
-<blockquote>⚠️ Production tip: Draw the expected <em>traffic matrix</em> (who talks to whom, how many Gbps, same or cross AZ/region). Cross-AZ traffic costs ~$0.01–0.02/GB in each direction — a chatty service pair at 1 Gbps across AZs is ~$6k/month.</blockquote>`,
-        he: `<table>
+<p>The word to notice in the first row is "transitive". If A is peered with B, and B with C, then A still can't reach C. That is why a mesh of peerings stops being fun after a few VPCs, and a central hub takes over.</p>
+<p><strong>Service-to-service</strong> traffic inside the platform needs an early decision too. You can use plain SG and NetworkPolicy rules, or a <strong>service mesh with mTLS</strong> (Istio, Linkerd, Cilium), which decides by identity: <code>orders</code> may call <code>payments</code>, and nobody else may. For a system of 5 services, NetworkPolicies and TLS are often enough. At 50 services, identity-based policy pays off.</p>
+<p>Decide about <strong>IPv6</strong> on day 1 as well, at least for your edge. Dual-stack is now cheap on all clouds, and it avoids running out of IPv4 in huge k8s clusters. AWS also charges for every public IPv4 address, ~$3.6/month each since 2024.</p>
+<blockquote>⚠️ Production tip: Draw the expected <em>traffic matrix</em>: who talks to whom, at how many Gbps, and whether it stays in the same AZ or region. Cross-AZ traffic costs ~$0.01–0.02/GB in each direction, so one chatty pair of services at 1 Gbps across AZs is ~$6k/month.</blockquote>`,
+        he: `<p>יש כמה דרכים לחבר בין רשתות, וההבדלים ביניהן הם בעיקר כמה רשתות הן מסוגלות לחבר ומה הן חושפות:</p>
+<table>
 <tr><th>אפשרות</th><th>טובה ל-</th><th>לשים לב</th></tr>
 <tr><td>VPC peering</td><td>2–3 VPCs, פשוט, בלי hop נוסף</td><td>לא טרנזיטיבי; N VPCs צריכים N(N-1)/2 peerings (10 VPCs = 45)</td></tr>
 <tr><td>Transit Gateway / Virtual WAN / NCC hub</td><td>הרבה VPCs + on-prem, routing ו-inspection מרכזיים</td><td>~$0.02 ל-GB + עמלות attachment; רכיב קריטי משותף</td></tr>
-<tr><td>PrivateLink (service endpoint)</td><td>לחשוף service <strong>אחד</strong> ל-VPCs/לקוחות אחרים, גם עם CIDRs חופפים</td><td>חד-כיווני, לכל service; רק TCP</td></tr>
-<tr><td>Site-to-site VPN</td><td>התחלה היברידית, קו גיבוי</td><td>~1.25 Gbps ל-tunnel, jitter של אינטרנט</td></tr>
+<tr><td>PrivateLink (service endpoint)</td><td>לחשוף service <strong>אחד</strong> ל-VPCs/לקוחות אחרים, גם עם CIDRs חופפים</td><td>חד-כיווני, לכל service; TCP, ומאז אוקטובר 2024 גם UDP</td></tr>
+<tr><td>Site-to-site VPN</td><td>התחלה היברידית, קו גיבוי</td><td>~1.25 Gbps ל-tunnel רגיל (ב-AWS יש גם גדולים, עד 5 Gbps), jitter של אינטרנט</td></tr>
 <tr><td>Direct Connect / ExpressRoute / Interconnect</td><td>היברידי יציב בנפח גבוה, latency צפוי</td><td>שבועות להקמה; קונים שניים במיקומים שונים</td></tr>
 </table>
-<p><strong>Service-to-service</strong> בתוך הפלטפורמה: מחליטים מוקדם בין חוקי SG/NetworkPolicy פשוטים לבין <strong>service mesh / mTLS</strong> (Istio, Linkerd, Cilium) שנותן authz מבוסס זהות (<code>orders</code> מותר לקרוא ל-<code>payments</code>, לאף אחד אחר לא). במערכת של 5 שירותים, NetworkPolicies + TLS הרבה פעמים מספיקים; ב-50 שירותים, policy מבוסס זהות משתלם.</p>
-<p><strong>IPv6</strong>: dual-stack היום זול בכל העננים ומונע מיצוי IPv4 ב-clusters ענקיים של k8s; AWS גם גובה על כל IPv4 ציבורי (~$3.6 לחודש לכל אחד מאז 2024). מחליטים אם ה-edge שלך dual-stack מהיום הראשון.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ציירו את <em>מטריצת התנועה</em> הצפויה (מי מדבר עם מי, כמה Gbps, באותו AZ/region או בין). תנועה בין AZs עולה ~$0.01–0.02 ל-GB לכל כיוון — זוג שירותים פטפטני ב-1 Gbps בין AZs זה ~$6k בחודש.</blockquote>`
+<p>המילה שכדאי לשים לב אליה בשורה הראשונה היא "טרנזיטיבי". אם יש peering בין A ל-B ובין B ל-C, עדיין אין דרך להגיע מ-A ל-C. לכן רשת של peerings מפסיקה להיות נוחה אחרי כמה VPCs, ואז עוברים ל-hub מרכזי.</p>
+<p>גם תנועת <strong>service-to-service</strong> בתוך הפלטפורמה דורשת החלטה מוקדמת. אפשר להשתמש בחוקי SG ו-NetworkPolicy פשוטים, או ב-<strong>service mesh עם mTLS</strong> (Istio, Linkerd, Cilium), שמחליט לפי זהות: ל-<code>orders</code> מותר לקרוא ל-<code>payments</code>, ולאף אחד אחר לא. במערכת של 5 שירותים, NetworkPolicies ו-TLS מספיקים הרבה פעמים. ב-50 שירותים, policy לפי זהות כבר משתלם.</p>
+<p>החלט גם על <strong>IPv6</strong> ביום הראשון, לפחות עבור ה-edge. היום dual-stack זול בכל העננים, והוא מונע מצב שבו נגמרות כתובות IPv4 ב-clusters ענקיים של k8s. AWS גם גובה על כל כתובת IPv4 ציבורית, ~$3.6 לחודש לכל אחת מאז 2024.</p>
+<blockquote>⚠️ טיפ לפרודקשן: צייר את <em>מטריצת התנועה</em> הצפויה: מי מדבר עם מי, בכמה Gbps, והאם זה נשאר באותו AZ או region. תנועה בין AZs עולה ~$0.01–0.02 ל-GB בכל כיוון, ולכן זוג אחד של שירותים פטפטניים ב-1 Gbps בין AZs הוא ~$6k בחודש.</blockquote>`
       }
     },
     {
-      h: { en: "Worked example: the network section of a design doc", he: "דוגמה מלאה: סעיף הרשת ב-design doc" },
+      h: { en: "The whole plan on one page", he: "כל התוכנית בעמוד אחד" },
       body: {
-        en: `<pre>Network — "Orders platform", eu-west-1, prod
+        en: `<p>All these decisions fit in one section of a design doc. Here it is for an orders platform. As you read, try to match each line to a part of this lesson:</p>
+<pre>Network — "Orders platform", eu-west-1, prod
 - Account: orders-prod (separate from orders-staging, shared-network)
 - VPC: 10.0.0.0/16 (from IPAM pool eu-west-1/prod), secondary 100.64.0.0/16 for pods
 - Subnets: public /22 ×3, app /20 ×3, data /22 ×3; 50% of space unallocated
@@ -680,8 +773,12 @@ k8s pod CIDR (overlay or secondary range): 100.64.0.0/10 (CGNAT space, non-routa
 - East-west: Cilium NetworkPolicies default-deny; mTLS via Linkerd for payments path
 - Traffic matrix: app&lt;-&gt;db ~200 Mbps (same-AZ preferred), egress to Stripe &lt; 5 Mbps
 - Non-goals: multi-region active-active; IPv6 internally (edge is dual-stack)</pre>
-<p>Notice what it answers: where IPs come from, what's reachable from where, how data leaves, how cost is controlled, and what's explicitly out.</p>`,
-        he: `<pre>Network — "Orders platform", eu-west-1, prod
+<p>A reviewer can now answer the important questions without a meeting: where the IPs come from, what can reach what, how data leaves, how the cost is controlled, and what is explicitly out.</p>
+<p>The first two lines would also have saved the companies from the opening. An account and a range taken from a central pool take five minutes to write down on the first day, and months to change later.</p>
+<blockquote>💡 What to remember: plan big and never overlap. The load balancer is public, the app is private and the data is hidden. Give traffic one guarded gate out, and use private roads to everything else.</blockquote>
+<p>If the CIDR arithmetic is still slow for you, practise it in <a href="#/lesson/net-ip-cidr">IP addresses and CIDR</a>. For the service-to-service side, continue to <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`,
+        he: `<p>כל ההחלטות האלה נכנסות לסעיף אחד ב-design doc. הנה הוא עבור פלטפורמת הזמנות. תוך כדי קריאה, נסה להתאים כל שורה לחלק אחר בשיעור:</p>
+<pre>Network — "Orders platform", eu-west-1, prod
 - Account: orders-prod (separate from orders-staging, shared-network)
 - VPC: 10.0.0.0/16 (from IPAM pool eu-west-1/prod), secondary 100.64.0.0/16 for pods
 - Subnets: public /22 ×3, app /20 ×3, data /22 ×3; 50% of space unallocated
@@ -694,7 +791,10 @@ k8s pod CIDR (overlay or secondary range): 100.64.0.0/10 (CGNAT space, non-routa
 - East-west: Cilium NetworkPolicies default-deny; mTLS via Linkerd for payments path
 - Traffic matrix: app&lt;-&gt;db ~200 Mbps (same-AZ preferred), egress to Stripe &lt; 5 Mbps
 - Non-goals: multi-region active-active; IPv6 internally (edge is dual-stack)</pre>
-<p>שים לב על מה זה עונה: מאיפה מגיעים ה-IPs, מה נגיש ממה, איך דאטה יוצא, איך שולטים בעלות, ומה במפורש בחוץ.</p>`
+<p>עכשיו reviewer יכול לענות על השאלות החשובות בלי פגישה: מאיפה מגיעים ה-IPs, מה יכול להגיע למה, איך דאטה יוצא, איך שולטים בעלות, ומה נשאר במפורש בחוץ.</p>
+<p>שתי השורות הראשונות היו חוסכות את כל הבעיה גם לחברות מהפתיחה. לרשום account וטווח שנלקח ממאגר מרכזי לוקח חמש דקות ביום הראשון, וחודשים אם מתקנים אחר כך.</p>
+<blockquote>💡 מה לזכור: תכנן גדול ואף פעם אל תחפוף. ה-load balancer ציבורי, האפליקציה פרטית והדאטה מוסתר. תן לתנועה שער יציאה אחד עם שומר, ולכל השאר כבישים פרטיים.</blockquote>
+<p>אם חשבון ה-CIDR עדיין איטי אצלך, תרגל אותו בשיעור <a href="#/lesson/net-ip-cidr">כתובות IP ו-CIDR</a>. לצד של service-to-service, המשך אל <a href="#/lesson/staff-service-mesh">service mesh</a>.</p>`
       }
     }
   ],
@@ -761,11 +861,17 @@ INFRA.lessons.push({
   order: 4,
   icon: "🧪",
   level: 3,
-  minutes: 17,
+  minutes: 18,
   title: { en: "Test Strategy: From Unit Tests to Testing in Production", he: "אסטרטגיית בדיקות: מ-Unit Tests ועד בדיקות בפרודקשן" },
   tldr: {
     en: "Tests are a portfolio: many fast unit tests for logic, real-dependency integration tests for wiring, contract tests between teams, few end-to-end tests for critical journeys, load tests for the numbers you promised, and canaries for everything you couldn't predict.",
     he: "בדיקות הן תיק השקעות: הרבה unit tests מהירים ללוגיקה, integration tests מול dependencies אמיתיים לחיווט, contract tests בין צוותים, מעט end-to-end לזרימות קריטיות, load tests למספרים שהבטחת, ו-canaries לכל מה שלא יכולת לחזות."
+  },
+  intro: {
+    en: `<p>The pull request is green. Coverage is 94%, hundreds of tests passed in a few seconds, and the release goes out. Ten minutes later every order fails, because a migration renamed a column and the tests never talked to a real database. They talked to a mock, and the mock was happy.</p>
+<p>The number of tests was not the problem. They were all of one kind, and no single kind can catch everything. In this lesson we'll see what each kind of test is good at, how to choose fakes that don't lie, and how load tests and canaries cover what the others can't. At the end we'll write a test plan for that orders service.</p>`,
+    he: `<p>ה-pull request ירוק. ה-coverage הוא 94%, מאות בדיקות עברו תוך כמה שניות, והגרסה יוצאת. אחרי עשר דקות כל ההזמנות נכשלות, כי migration שינה שם של עמודה והבדיקות אף פעם לא דיברו עם database אמיתי. הן דיברו עם mock, וה-mock היה מרוצה.</p>
+<p>הבעיה לא הייתה מספר הבדיקות. כולן היו מאותו סוג, ואין סוג אחד שתופס הכול. בשיעור הזה נראה במה כל סוג של בדיקה טוב, איך לבחור fakes שלא משקרים, ואיך load tests ו-canaries מכסים את מה שהאחרות לא יכולות. בסוף נכתוב תוכנית בדיקות לשירות ההזמנות הזה.</p>`
   },
   analogy: {
     en: "Building a car. You test each bolt and each spark plug on the bench (unit). You test that the engine starts when bolted to the real gearbox (integration). You check the tire matches the rim spec the supplier promised (contract). You do a few full test drives on a track (end-to-end). You put it on a dyno at 200 km/h for 10 hours (load/soak). You crash it into a wall on purpose (chaos). And after it ships, you still collect telemetry from the first 1,000 cars before shipping a million (canary). Skipping any layer doesn't save time — it moves the discovery to the customer.",
@@ -773,9 +879,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The pyramid, the trophy, and what each layer buys", he: "הפירמידה, הגביע, ומה כל שכבה קונה" },
+      h: { en: "What does each kind of test catch?", he: "מה כל סוג של בדיקה תופס?" },
       body: {
-        en: `<table>
+        en: `<p>Think of tests as layers. The lower ones are fast and see a small piece of code, and the higher ones are slow and see more of the system. Look at the "Catches" column, and find the row that would have stopped our bad release:</p>
+<table>
 <tr><th>Layer</th><th>Scope</th><th>Speed</th><th>Catches</th><th>Typical share</th></tr>
 <tr><td>Static (types, lint, SAST)</td><td>source</td><td>seconds</td><td>typos, nulls, injection patterns</td><td>always on</td></tr>
 <tr><td>Unit</td><td>one function/class, no I/O</td><td>ms</td><td>logic, edge cases</td><td>~60–70%</td></tr>
@@ -784,9 +891,13 @@ INFRA.lessons.push({
 <tr><td>End-to-end</td><td>whole system via UI/API</td><td>minutes</td><td>wiring of critical journeys</td><td>~5–10 tests</td></tr>
 <tr><td>Non-functional</td><td>load, stress, soak, spike, chaos, security</td><td>minutes–hours</td><td>capacity, leaks, resilience</td><td>before launch + regularly</td></tr>
 </table>
-<p>The <strong>pyramid</strong> (Mike Cohn) says: many cheap tests at the bottom, few expensive at the top. The <strong>testing trophy</strong> (Kent C. Dodds) argues that for modern services integration tests give the best confidence per minute, because most bugs live in the seams (SQL, JSON, config), not in pure logic. Principal answer: both — <em>pure logic</em> gets unit tests, <em>I/O-heavy glue code</em> gets integration tests, and you avoid the <strong>ice-cream cone</strong> anti-pattern (mostly manual + E2E, few units).</p>
-<blockquote>💡 Real world: Google's guidance is ~70/20/10 (small/medium/large) and classifies tests by <em>resources</em> they use (small = single process, no network), not by name. That definition is easier to enforce in CI.</blockquote>`,
-        he: `<table>
+<p>It's the integration row. A unit test doesn't touch SQL, so it can't notice a renamed column.</p>
+<p>How many of each do you need? Two pictures compete here. The <strong>pyramid</strong> (Mike Cohn) says: many cheap tests at the bottom, few expensive ones at the top. The <strong>testing trophy</strong> (Kent C. Dodds) argues that in modern services the integration tests give the most confidence per minute, because most bugs live in the seams (SQL, JSON, config) and not in pure logic.</p>
+<p>In practice you use both. <em>Pure logic</em> gets unit tests, and <em>glue code with a lot of I/O</em> gets integration tests. The shape to avoid is the <strong>ice-cream cone</strong>: mostly manual and E2E tests, with few units under them.</p>
+<blockquote>💡 Real world: Google's guidance is ~70/20/10 for small, medium and large tests. It classifies a test by the <em>resources</em> it uses (small means a single process and no network) and not by its name, which is easier to enforce in CI.</blockquote>
+<p>A small test must replace the database, the email provider and everything else outside the process. The question is with what.</p>`,
+        he: `<p>חשוב על בדיקות כשכבות. התחתונות מהירות ורואות חתיכת קוד קטנה, והעליונות איטיות ורואות יותר מהמערכת. הסתכל על העמודה "תופסת", ומצא את השורה שהייתה עוצרת את הגרסה הרעה שלנו:</p>
+<table>
 <tr><th>שכבה</th><th>היקף</th><th>מהירות</th><th>תופסת</th><th>חלק טיפוסי</th></tr>
 <tr><td>Static (types, lint, SAST)</td><td>קוד מקור</td><td>שניות</td><td>טעויות הקלדה, nulls, דפוסי injection</td><td>תמיד פועל</td></tr>
 <tr><td>Unit</td><td>פונקציה/מחלקה אחת, בלי I/O</td><td>ms</td><td>לוגיקה, edge cases</td><td>~60–70%</td></tr>
@@ -795,14 +906,18 @@ INFRA.lessons.push({
 <tr><td>End-to-end</td><td>כל המערכת דרך UI/API</td><td>דקות</td><td>חיווט של זרימות קריטיות</td><td>~5–10 בדיקות</td></tr>
 <tr><td>Non-functional</td><td>load, stress, soak, spike, chaos, אבטחה</td><td>דקות–שעות</td><td>קיבולת, דליפות, חוסן</td><td>לפני השקה + באופן קבוע</td></tr>
 </table>
-<p>ה-<strong>פירמידה</strong> (Mike Cohn) אומרת: הרבה בדיקות זולות למטה, מעט יקרות למעלה. ה-<strong>testing trophy</strong> (Kent C. Dodds) טוען שבשירותים מודרניים integration tests נותנים הכי הרבה ביטחון לדקה, כי רוב הבאגים חיים בתפרים (SQL, JSON, קונפיג), לא בלוגיקה טהורה. תשובת Principal: שניהם — <em>לוגיקה טהורה</em> מקבלת unit tests, <em>קוד דבק עם הרבה I/O</em> מקבל integration tests, ונמנעים מה-anti-pattern של <strong>גביע גלידה</strong> (בעיקר ידני + E2E, מעט units).</p>
-<blockquote>💡 מהשטח: ההנחיה של Google היא ~70/20/10 (small/medium/large) והם מסווגים בדיקות לפי <em>המשאבים</em> שהן משתמשות בהם (small = process יחיד, בלי רשת), לא לפי שם. קל יותר לאכוף את ההגדרה הזו ב-CI.</blockquote>`
+<p>זו השורה של integration. בדיקת unit לא נוגעת ב-SQL, ולכן היא לא יכולה לשים לב שעמודה שינתה שם.</p>
+<p>כמה צריך מכל סוג? שתי תמונות מתחרות כאן. ה-<strong>פירמידה</strong> (Mike Cohn) אומרת: הרבה בדיקות זולות למטה, מעט יקרות למעלה. ה-<strong>testing trophy</strong> (Kent C. Dodds) טוען שבשירותים מודרניים ה-integration tests נותנים הכי הרבה ביטחון לדקה, כי רוב הבאגים חיים בתפרים (SQL, JSON, קונפיג) ולא בלוגיקה טהורה.</p>
+<p>בפועל משתמשים בשניהם. <em>לוגיקה טהורה</em> מקבלת unit tests, ו<em>קוד דבק עם הרבה I/O</em> מקבל integration tests. הצורה שצריך להימנע ממנה היא <strong>גביע הגלידה</strong>: בעיקר בדיקות ידניות ו-E2E, ומעט units מתחתיהן.</p>
+<blockquote>💡 מהשטח: ההנחיה של Google היא ~70/20/10 לבדיקות small, medium ו-large. הם מסווגים בדיקה לפי <em>המשאבים</em> שהיא משתמשת בהם (small אומר process יחיד, בלי רשת) ולא לפי השם שלה, וככה קל יותר לאכוף את זה ב-CI.</blockquote>
+<p>בדיקה קטנה חייבת להחליף את ה-database, את ספק המיילים ואת כל מה שמחוץ ל-process. השאלה היא במה.</p>`
       }
     },
     {
-      h: { en: "Test doubles: dummy, stub, fake, spy, mock", he: "Test doubles: dummy, stub, fake, spy, mock" },
+      h: { en: "Five kinds of stand-ins", he: "חמישה סוגים של מחליפים" },
       body: {
-        en: `<table>
+        en: `<p>Many people call every replacement a "mock". There are really five kinds of <strong>test doubles</strong>, and the differences matter:</p>
+<table>
 <tr><th>Double</th><th>What it is</th><th>Example</th></tr>
 <tr><td>Dummy</td><td>Passed but never used</td><td><code>new OrderService(null_logger)</code></td></tr>
 <tr><td>Stub</td><td>Returns canned answers</td><td>FX rate client that always returns 3.7</td></tr>
@@ -810,6 +925,7 @@ INFRA.lessons.push({
 <tr><td>Spy</td><td>Stub that records how it was called</td><td>Email sender that stores sent messages for assertions</td></tr>
 <tr><td>Mock</td><td>Pre-programmed with expectations; fails if not called as expected</td><td><code>payment.expect(charge(42, 1000)).once()</code></td></tr>
 </table>
+<p>Here are two of them in one test. The email sender is a spy, the exchange rate is a stub, and the test places the same order twice on purpose:</p>
 <pre># Python: unit test with a stub + spy, no network
 class FakeEmail:                     # spy
     def __init__(self): self.sent = []
@@ -822,9 +938,12 @@ def test_order_confirmation_sent_once():
     svc.place(order_id="o-1", user="dana@x.com", total=100)
     svc.place(order_id="o-1", user="dana@x.com", total=100)   # retry
     assert email.sent == [("dana@x.com", "Order o-1 confirmed")]  # idempotent!</pre>
-<p>Rule: <strong>mock what you own, fake what you don't</strong> — and prefer fakes/state assertions over mocks/interaction assertions. Over-mocked tests verify the implementation, not the behavior, and break on every refactor while bugs still pass.</p>
-<blockquote>⚠️ Production tip: Don't mock the database in tests of repository code. Use <strong>Testcontainers</strong> to start real Postgres/Kafka/Redis in Docker per test suite (~2–5 s). SQLite-instead-of-Postgres fakes hide real differences (JSONB, locking, isolation levels).</blockquote>`,
-        he: `<table>
+<p>The assertion compares the list of sent emails with exactly one email. So the test doesn't care how <code>OrderService</code> avoids the duplicate, only that a retry doesn't bother the customer again.</p>
+<p>That is the idea behind the rule <strong>mock what you own, fake what you don't</strong>. Prefer fakes and assertions about state to mocks and assertions about calls. Tests with too many mocks check the implementation and not the behavior: they break on every refactor, and the bugs still pass.</p>
+<blockquote>⚠️ Production tip: Don't mock the database when you test repository code. <strong>Testcontainers</strong> starts a real Postgres, Kafka or Redis in Docker for each test suite in ~2–5 s. SQLite in place of Postgres hides real differences such as JSONB, locking and isolation levels.</blockquote>
+<p>Both of these tests use examples that somebody thought of. The next three techniques find what nobody thought of.</p>`,
+        he: `<p>הרבה אנשים קוראים לכל תחליף "mock". בעצם יש חמישה סוגים של <strong>test doubles</strong>, וההבדלים ביניהם חשובים:</p>
+<table>
 <tr><th>Double</th><th>מה זה</th><th>דוגמה</th></tr>
 <tr><td>Dummy</td><td>מועבר אבל אף פעם לא בשימוש</td><td><code>new OrderService(null_logger)</code></td></tr>
 <tr><td>Stub</td><td>מחזיר תשובות קבועות</td><td>Client של שערי מטבע שתמיד מחזיר 3.7</td></tr>
@@ -832,6 +951,7 @@ def test_order_confirmation_sent_once():
 <tr><td>Spy</td><td>Stub שרושם איך קראו לו</td><td>שולח מיילים ששומר את ההודעות שנשלחו בשביל assertions</td></tr>
 <tr><td>Mock</td><td>מתוכנת מראש עם ציפיות; נכשל אם לא קראו לו כמצופה</td><td><code>payment.expect(charge(42, 1000)).once()</code></td></tr>
 </table>
+<p>הנה שניים מהם בבדיקה אחת. שולח המיילים הוא spy, שער המטבע הוא stub, והבדיקה מבצעת את אותה הזמנה פעמיים בכוונה:</p>
 <pre># Python: unit test with a stub + spy, no network
 class FakeEmail:                     # spy
     def __init__(self): self.sent = []
@@ -844,15 +964,18 @@ def test_order_confirmation_sent_once():
     svc.place(order_id="o-1", user="dana@x.com", total=100)
     svc.place(order_id="o-1", user="dana@x.com", total=100)   # retry
     assert email.sent == [("dana@x.com", "Order o-1 confirmed")]  # idempotent!</pre>
-<p>כלל: <strong>עושים mock למה שבבעלותכם, fake למה שלא</strong> — ומעדיפים fakes/assertions על state על פני mocks/assertions על אינטראקציה. בדיקות עם יותר מדי mocks בודקות את המימוש, לא את ההתנהגות, ונשברות בכל refactor בזמן שבאגים עדיין עוברים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לא עושים mock ל-database בבדיקות של קוד repository. משתמשים ב-<strong>Testcontainers</strong> כדי להרים Postgres/Kafka/Redis אמיתיים ב-Docker לכל suite (~2–5 שניות). Fakes של SQLite-במקום-Postgres מסתירים הבדלים אמיתיים (JSONB, נעילות, isolation levels).</blockquote>`
+<p>ה-assertion משווה את רשימת המיילים שנשלחו למייל אחד בדיוק. כלומר לבדיקה לא אכפת איך <code>OrderService</code> נמנע מהכפילות, רק ש-retry לא מטריד את הלקוח שוב.</p>
+<p>זה הרעיון מאחורי הכלל <strong>עושים mock למה שבבעלותך, ו-fake למה שלא</strong>. העדף fakes ובדיקה של ה-state על פני mocks ובדיקה של הקריאות. בדיקות עם יותר מדי mocks בודקות את המימוש ולא את ההתנהגות: הן נשברות בכל refactor, והבאגים עדיין עוברים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תעשה mock ל-database כשאתה בודק קוד של repository. <strong>Testcontainers</strong> מרים Postgres, Kafka או Redis אמיתיים ב-Docker לכל test suite תוך ~2–5 שניות. SQLite במקום Postgres מסתיר הבדלים אמיתיים כמו JSONB, נעילות ו-isolation levels.</blockquote>
+<p>הבדיקות האלה משתמשות בדוגמאות שמישהו חשב עליהן. שלוש הטכניקות הבאות מוצאות את מה שאף אחד לא חשב עליו.</p>`
       }
     },
     {
-      h: { en: "Contract, property-based and mutation testing", he: "Contract, property-based ו-mutation testing" },
+      h: { en: "Catching what nobody thought of", he: "לתפוס את מה שאף אחד לא חשב עליו" },
       body: {
-        en: `<p><strong>Contract tests (consumer-driven, e.g. Pact)</strong>: the consumer writes down what it needs from the provider ("GET /users/42 returns <code>id</code> and <code>email</code> as strings"). The provider's CI replays these contracts against its real code. A provider can then remove a field only when no consumer contract uses it. This replaces the slow, flaky "deploy everything to staging and run E2E" for cross-team APIs.</p>
-<p><strong>Property-based testing</strong> (Hypothesis, fast-check, QuickCheck): instead of 5 hand-picked examples, state a property and let the tool generate thousands of inputs and shrink failures to the minimal case.</p>
+        en: `<p><strong>Contract tests</strong> protect the border between two teams. The common style is consumer-driven, for example with Pact. The consumer writes down what it needs from the provider ("GET /users/42 returns <code>id</code> and <code>email</code> as strings"), and the provider's CI replays these contracts against its real code.</p>
+<p>A provider can then remove a field only when no consumer's contract uses it. For APIs between teams, this replaces the slow and flaky habit of deploying everything to staging and running E2E tests.</p>
+<p><strong>Property-based testing</strong> (Hypothesis, fast-check, QuickCheck) replaces 5 hand-picked examples with a rule that must always hold. The tool generates thousands of inputs, and when one fails it shrinks it to the smallest failing case. Here are three rules about a sort function:</p>
 <pre>from hypothesis import given, strategies as st
 @given(st.lists(st.integers()))
 def test_sort_properties(xs):
@@ -860,10 +983,13 @@ def test_sort_properties(xs):
     assert len(out) == len(xs)                       # nothing lost
     assert all(a &lt;= b for a, b in zip(out, out[1:]))  # ordered
     assert sorted(xs) == out                          # same as oracle</pre>
-<p>Great for serializers (<code>decode(encode(x)) == x</code>), parsers, money math, idempotency (<code>f(f(x)) == f(x)</code>).</p>
-<p><strong>Mutation testing</strong> (Stryker, PIT, mutmut): the tool changes your code (<code>&gt;</code> to <code>&gt;=</code>, removes a line) and checks whether any test fails. Surviving mutants reveal tests that execute code without asserting on it. It's the honest answer to "is 85% coverage good?" — coverage measures lines <em>run</em>, not behavior <em>checked</em>.</p>`,
-        he: `<p><strong>Contract tests (consumer-driven, למשל Pact)</strong>: ה-consumer כותב מה הוא צריך מה-provider ("GET /users/42 מחזיר <code>id</code> ו-<code>email</code> כמחרוזות"). ה-CI של ה-provider מריץ את החוזים האלה מול הקוד האמיתי שלו. ה-provider יכול להסיר שדה רק כשאף חוזה של consumer לא משתמש בו. זה מחליף את ה"נעשה deploy להכול ב-staging ונריץ E2E" האיטי וה-flaky עבור APIs בין צוותים.</p>
-<p><strong>Property-based testing</strong> (Hypothesis, fast-check, QuickCheck): במקום 5 דוגמאות שנבחרו ביד, מגדירים תכונה ונותנים לכלי לייצר אלפי inputs ולכווץ כישלונות למקרה המינימלי.</p>
+<p>There isn't a single example list in this test. The style fits serializers (<code>decode(encode(x)) == x</code>), parsers, money calculations and idempotency (<code>f(f(x)) == f(x)</code>).</p>
+<p><strong>Mutation testing</strong> (Stryker, PIT, mutmut) tests the tests. The tool changes your code, for example turning <code>&gt;</code> into <code>&gt;=</code> or removing a line, and checks whether any test fails. A mutant that survives shows you code that the tests run without checking.</p>
+<p>This is the honest answer to "is 85% coverage good?" Coverage measures which lines <em>ran</em>, not which behavior was <em>checked</em>.</p>
+<p>So far we asked whether the code is correct. We still don't know whether it is fast enough.</p>`,
+        he: `<p><strong>Contract tests</strong> שומרים על הגבול בין שני צוותים. הסגנון הנפוץ הוא consumer-driven, למשל עם Pact. ה-consumer כותב מה הוא צריך מה-provider ("GET /users/42 מחזיר <code>id</code> ו-<code>email</code> כמחרוזות"), וה-CI של ה-provider מריץ את החוזים האלה מול הקוד האמיתי שלו.</p>
+<p>ככה ה-provider יכול להסיר שדה רק כשאף חוזה של consumer לא משתמש בו. ב-APIs בין צוותים, זה מחליף את ההרגל האיטי וה-flaky של לעשות deploy להכול ב-staging ולהריץ E2E.</p>
+<p><strong>Property-based testing</strong> (Hypothesis, fast-check, QuickCheck) מחליף 5 דוגמאות שנבחרו ביד בכלל שחייב להתקיים תמיד. הכלי מייצר אלפי inputs, וכשאחד מהם נכשל הוא מכווץ אותו למקרה הקטן ביותר שנכשל. הנה שלושה כללים על פונקציית מיון:</p>
 <pre>from hypothesis import given, strategies as st
 @given(st.lists(st.integers()))
 def test_sort_properties(xs):
@@ -871,20 +997,24 @@ def test_sort_properties(xs):
     assert len(out) == len(xs)                       # nothing lost
     assert all(a &lt;= b for a, b in zip(out, out[1:]))  # ordered
     assert sorted(xs) == out                          # same as oracle</pre>
-<p>מצוין ל-serializers (<code>decode(encode(x)) == x</code>), parsers, חישובי כסף, אידמפוטנטיות (<code>f(f(x)) == f(x)</code>).</p>
-<p><strong>Mutation testing</strong> (Stryker, PIT, mutmut): הכלי משנה את הקוד (<code>&gt;</code> ל-<code>&gt;=</code>, מוחק שורה) ובודק אם בדיקה כלשהי נכשלת. Mutants ששורדים חושפים בדיקות שמריצות קוד בלי לבדוק אותו. זו התשובה הכנה ל"85% coverage זה טוב?" — coverage מודד שורות <em>שרצו</em>, לא התנהגות <em>שנבדקה</em>.</p>`
+<p>אין בבדיקה הזאת אפילו רשימה אחת לדוגמה. הסגנון מתאים ל-serializers (<code>decode(encode(x)) == x</code>), ל-parsers, לחישובי כסף ולאידמפוטנטיות (<code>f(f(x)) == f(x)</code>).</p>
+<p><strong>Mutation testing</strong> (Stryker, PIT, mutmut) בודק את הבדיקות עצמן. הכלי משנה את הקוד שלך, למשל הופך <code>&gt;</code> ל-<code>&gt;=</code> או מוחק שורה, ובודק אם בדיקה כלשהי נכשלת. mutant ששורד מראה לך קוד שהבדיקות מריצות בלי לבדוק.</p>
+<p>זו התשובה הכנה לשאלה "85% coverage זה טוב?" ה-coverage מודד אילו שורות <em>רצו</em>, לא איזו התנהגות <em>נבדקה</em>.</p>
+<p>עד כאן שאלנו אם הקוד נכון. עדיין לא ברור אם הוא מהיר מספיק.</p>`
       }
     },
     {
-      h: { en: "Performance tests: load, stress, soak, spike", he: "בדיקות ביצועים: load, stress, soak, spike" },
+      h: { en: "Will it hold the load?", he: "זה יחזיק את העומס?" },
       body: {
-        en: `<table>
+        en: `<p>Performance tests come in four shapes, and each one answers a different question:</p>
+<table>
 <tr><th>Type</th><th>Question</th><th>Shape</th></tr>
 <tr><td>Load</td><td>Do we meet the SLO at expected peak?</td><td>ramp to 1x peak, hold 15–30 min</td></tr>
 <tr><td>Stress</td><td>Where and how do we break? Gracefully?</td><td>ramp beyond peak until errors</td></tr>
 <tr><td>Soak</td><td>Leaks, GC creep, connection exhaustion?</td><td>~70% peak for 8–24 h</td></tr>
 <tr><td>Spike</td><td>Does autoscaling/queueing absorb a burst?</td><td>0 → 10x in 30 s</td></tr>
 </table>
+<p>Here is a load test written for k6. The part to read is <code>thresholds</code>, where the SLO becomes a rule that a machine can check:</p>
 <pre>// k6: load test with SLO thresholds (CI fails if violated)
 import http from 'k6/http';
 import { check } from 'k6';
@@ -904,15 +1034,19 @@ export default function () {
                  'Idempotency-Key': crypto.randomUUID() } });
   check(r, { '201': (x) =&gt; x.status === 201 });
 }</pre>
-<p>Load-test against production-like data volume (a 10-row table is always fast), from outside the cluster, and watch the <em>dependencies</em> — the DB usually breaks before your pods.</p>
-<blockquote>⚠️ Production tip: <strong>Chaos experiments</strong> (kill a pod, add 300 ms latency to the DB, drop an AZ) are tests of your resilience <em>claims</em>. Run them in staging first, then in prod during business hours with a stop button (Gremlin, Litmus, AWS FIS, Chaos Mesh).</blockquote>`,
-        he: `<table>
+<p>The load ramps up for 2 minutes, holds the expected peak for 20, and ramps down. If the p99 goes over 400 ms, or if 0.1% of the requests or more fail, k6 exits with an error and CI fails. Nobody has to stare at a graph.</p>
+<p>Two conditions make the numbers honest. Use a data volume similar to production, because a table with 10 rows is always fast, and send the load from outside the cluster. Watch the <em>dependencies</em> too, since the DB usually breaks before your pods do.</p>
+<blockquote>⚠️ Production tip: <strong>Chaos experiments</strong> test your <em>claims</em> about resilience: kill a pod, add 300 ms of latency to the DB, drop an AZ. Run them in staging first, and then in prod during business hours with a stop button (Gremlin, Litmus, AWS FIS, Chaos Mesh).</blockquote>
+<p>The word "prod" in that tip may have surprised you. It's the last layer.</p>`,
+        he: `<p>בדיקות ביצועים מגיעות בארבע צורות, וכל אחת עונה על שאלה אחרת:</p>
+<table>
 <tr><th>סוג</th><th>שאלה</th><th>צורה</th></tr>
 <tr><td>Load</td><td>עומדים ב-SLO בשיא הצפוי?</td><td>ramp ל-1x שיא, להחזיק 15–30 דק'</td></tr>
 <tr><td>Stress</td><td>איפה ואיך נשברים? בחן?</td><td>ramp מעבר לשיא עד שגיאות</td></tr>
 <tr><td>Soak</td><td>דליפות, זחילת GC, מיצוי connections?</td><td>~70% מהשיא ל-8–24 שעות</td></tr>
 <tr><td>Spike</td><td>Autoscaling/תורים סופגים פרץ?</td><td>0 ← x10 תוך 30 שניות</td></tr>
 </table>
+<p>הנה load test שכתוב ל-k6. החלק שכדאי לקרוא הוא <code>thresholds</code>, שבו ה-SLO הופך לכלל שמכונה יכולה לבדוק:</p>
 <pre>// k6: load test with SLO thresholds (CI fails if violated)
 import http from 'k6/http';
 import { check } from 'k6';
@@ -932,22 +1066,24 @@ export default function () {
                  'Idempotency-Key': crypto.randomUUID() } });
   check(r, { '201': (x) =&gt; x.status === 201 });
 }</pre>
-<p>מריצים load test מול נפח דאטה דמוי-פרודקשן (טבלה עם 10 שורות תמיד מהירה), מחוץ ל-cluster, ומסתכלים על ה-<em>dependencies</em> — ה-DB בדרך כלל נשבר לפני ה-pods שלך.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <strong>ניסויי Chaos</strong> (להרוג pod, להוסיף 300 ms latency ל-DB, להפיל AZ) הם בדיקות של <em>הטענות</em> שלך על חוסן. מריצים קודם ב-staging, אחר כך ב-prod בשעות עבודה עם כפתור עצירה (Gremlin, Litmus, AWS FIS, Chaos Mesh).</blockquote>`
+<p>העומס עולה במשך 2 דקות, מחזיק את השיא הצפוי 20 דקות, ויורד. אם ה-p99 עובר 400 ms, או אם 0.1% מהבקשות או יותר נכשלות, k6 יוצא עם שגיאה וה-CI נכשל. אף אחד לא צריך לבהות בגרף.</p>
+<p>שני תנאים הופכים את המספרים לכנים. השתמש בנפח דאטה שדומה לפרודקשן, כי טבלה עם 10 שורות תמיד מהירה, ושלח את העומס מחוץ ל-cluster. עקוב גם אחרי ה-<em>dependencies</em>, כי ה-DB בדרך כלל נשבר לפני ה-pods שלך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <strong>ניסויי Chaos</strong> בודקים את <em>הטענות</em> שלך על חוסן: להרוג pod, להוסיף 300 ms של latency ל-DB, להפיל AZ. הרץ אותם קודם ב-staging, ואחר כך ב-prod בשעות העבודה ועם כפתור עצירה (Gremlin, Litmus, AWS FIS, Chaos Mesh).</blockquote>
+<p>אולי המילה "prod" בטיפ הזה הפתיעה אותך. זו השכבה האחרונה.</p>`
       }
     },
     {
-      h: { en: "Testing in production, flaky tests, and the plan for a new service", he: "בדיקות בפרודקשן, בדיקות flaky, והתוכנית לשירות חדש" },
+      h: { en: "Testing in production, and a plan for the orders service", he: "בדיקות בפרודקשן, ותוכנית לשירות ההזמנות" },
       body: {
-        en: `<p>Staging never equals production (data, traffic shape, scale, neighbors). So the last layer of testing happens in prod, <em>safely</em>:</p>
+        en: `<p>Staging never equals production: the data, the shape of the traffic, the scale and the neighbours are all different. So the last layer of testing happens in prod, <em>safely</em>:</p>
 <ul>
-<li><strong>Canary</strong>: 1% → 5% → 25% → 100% with automated analysis of error rate/latency vs baseline (Argo Rollouts, Flagger).</li>
-<li><strong>Shadow / dark traffic</strong>: mirror real requests to the new version, discard its responses, diff results. Perfect for rewrites.</li>
-<li><strong>Feature flags</strong>: deploy dark, enable for employees, then 1% of users; kill switch in seconds.</li>
-<li><strong>Synthetic probes</strong>: a bot places a real test order every minute from 3 regions.</li>
+<li>A <strong>canary</strong> sends 1% → 5% → 25% → 100% of the traffic to the new version, while a tool compares its error rate and latency with the baseline (Argo Rollouts, Flagger).</li>
+<li><strong>Shadow (dark) traffic</strong> copies real requests to the new version, throws its responses away and compares the results. It's perfect for rewrites.</li>
+<li><strong>Feature flags</strong> let you deploy the code turned off, enable it for employees and then for 1% of the users, and turn it off again in seconds.</li>
+<li><strong>Synthetic probes</strong> are bots that place a real test order every minute from 3 regions.</li>
 </ul>
-<p><strong>Flaky tests</strong> are a reliability problem, not an annoyance: once people learn to "just re-run", real failures get ignored. Quarantine within a day (tag + ticket + owner), fix root causes (time, ordering, shared state, sleeps instead of waits, port collisions), and track a flake rate.</p>
-<p><strong>Test plan for a new "orders" service</strong> (what a principal writes in the design doc):</p>
+<p>All of this is worth something only if people trust a red build, and <strong>flaky tests</strong> destroy that trust. Once people learn to "just re-run", they ignore real failures too. Quarantine a flaky test within a day, with a tag, a ticket and an owner. Then fix the cause (time, ordering, shared state, sleeps in place of waits, port collisions), and track the flake rate.</p>
+<p>Now we can write the <strong>test plan for the orders service</strong>, the way it would appear in a design doc:</p>
 <pre>Unit:        pricing, discounts, state machine transitions, idempotency logic (+ property tests for money)
 Integration: repository vs Postgres (Testcontainers), outbox -&gt; Kafka, migrations up/down
 Contract:    Pact with web/mobile consumers; provider verification vs payments API sandbox
@@ -956,16 +1092,19 @@ Load:        300 orders/s for 20 min, p99 &lt; 400 ms, DB CPU &lt; 60%
 Soak:        12 h at 200/s, no memory growth &gt; 5%
 Chaos:       kill 1 of 3 pods; payments +2 s latency -&gt; circuit opens, orders queue
 Security:    SAST + dependency scan in CI, DAST weekly, authz tests per role
-Prod:        canary 5% for 30 min with auto-rollback; synthetic order every 60 s</pre>`,
-        he: `<p>Staging אף פעם לא שווה לפרודקשן (דאטה, צורת תנועה, סקייל, שכנים). לכן שכבת הבדיקות האחרונה קורית ב-prod, <em>בבטחה</em>:</p>
+Prod:        canary 5% for 30 min with auto-rollback; synthetic order every 60 s</pre>
+<p>Look at the second line. "Repository vs Postgres" and "migrations up/down" are the two checks that were missing on the day of the bad release. If something still slips through, the last line limits the damage to 5% of the customers.</p>
+<blockquote>💡 What to remember: units for logic, containers for the seams, contracts between teams, a few E2E tests for the critical journeys, load tests for what you promised, and canaries for surprises.</blockquote>
+<p>To see how canaries and rollbacks work in detail, continue to <a href="#/lesson/rel-deployments">deployment strategies</a>. For the experiments that break things on purpose, read about <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`,
+        he: `<p>סביבת staging אף פעם לא שווה לפרודקשן: הדאטה, צורת התנועה, הסקייל והשכנים שונים. לכן שכבת הבדיקות האחרונה קורית ב-prod, <em>בבטחה</em>:</p>
 <ul>
-<li><strong>Canary</strong>: 1% ← 5% ← 25% ← 100% עם ניתוח אוטומטי של error rate/latency מול baseline (Argo Rollouts, Flagger).</li>
-<li><strong>Shadow / dark traffic</strong>: משכפלים בקשות אמיתיות לגרסה החדשה, זורקים את התשובות שלה, ומשווים תוצאות. מושלם ל-rewrites.</li>
-<li><strong>Feature flags</strong>: עושים deploy כבוי, מפעילים לעובדים, אחר כך ל-1% מהמשתמשים; kill switch תוך שניות.</li>
-<li><strong>Synthetic probes</strong>: בוט מבצע הזמנת בדיקה אמיתית כל דקה מ-3 regions.</li>
+<li><strong>Canary</strong> שולח 1% ← 5% ← 25% ← 100% מהתנועה לגרסה החדשה, וכלי אוטומטי משווה את ה-error rate וה-latency שלה ל-baseline (Argo Rollouts, Flagger).</li>
+<li><strong>Shadow (dark) traffic</strong> מעתיק בקשות אמיתיות לגרסה החדשה, זורק את התשובות שלה ומשווה את התוצאות. הוא מושלם ל-rewrites.</li>
+<li><strong>Feature flags</strong> מאפשרים לעשות deploy לקוד כבוי, להפעיל אותו לעובדים ואחר כך ל-1% מהמשתמשים, ולכבות אותו שוב תוך שניות.</li>
+<li><strong>Synthetic probes</strong> הם בוטים שמבצעים הזמנת בדיקה אמיתית כל דקה מ-3 regions.</li>
 </ul>
-<p><strong>בדיקות flaky</strong> הן בעיית אמינות, לא מטרד: ברגע שאנשים לומדים "פשוט להריץ שוב", כישלונות אמיתיים מתעלמים מהם. מכניסים להסגר תוך יום (tag + טיקט + בעלים), מתקנים שורש (זמן, סדר, state משותף, sleeps במקום waits, התנגשויות פורטים), ועוקבים אחרי flake rate.</p>
-<p><strong>תוכנית בדיקות לשירות "orders" חדש</strong> (מה ש-Principal כותב ב-design doc):</p>
+<p>כל זה שווה משהו רק אם אנשים מאמינים ל-build אדום, ו-<strong>בדיקות flaky</strong> הורסות את האמון הזה. ברגע שאנשים לומדים "פשוט להריץ שוב", הם מתעלמים גם מכישלונות אמיתיים. הכנס בדיקה כזאת להסגר תוך יום, עם tag, טיקט ובעלים. אחר כך תקן את הסיבה (זמן, סדר, state משותף, sleeps במקום waits, התנגשויות פורטים), ועקוב אחרי ה-flake rate.</p>
+<p>עכשיו אפשר לכתוב את <strong>תוכנית הבדיקות לשירות ההזמנות</strong>, כמו שהיא תופיע ב-design doc:</p>
 <pre>Unit:        pricing, discounts, state machine transitions, idempotency logic (+ property tests for money)
 Integration: repository vs Postgres (Testcontainers), outbox -&gt; Kafka, migrations up/down
 Contract:    Pact with web/mobile consumers; provider verification vs payments API sandbox
@@ -974,7 +1113,10 @@ Load:        300 orders/s for 20 min, p99 &lt; 400 ms, DB CPU &lt; 60%
 Soak:        12 h at 200/s, no memory growth &gt; 5%
 Chaos:       kill 1 of 3 pods; payments +2 s latency -&gt; circuit opens, orders queue
 Security:    SAST + dependency scan in CI, DAST weekly, authz tests per role
-Prod:        canary 5% for 30 min with auto-rollback; synthetic order every 60 s</pre>`
+Prod:        canary 5% for 30 min with auto-rollback; synthetic order every 60 s</pre>
+<p>הסתכל על השורה השנייה. "Repository vs Postgres" ו-"migrations up/down" הן שתי הבדיקות שחסרו ביום של הגרסה הרעה. אם משהו בכל זאת יחמוק, השורה האחרונה מגבילה את הנזק ל-5% מהלקוחות.</p>
+<blockquote>💡 מה לזכור: units ללוגיקה, containers לתפרים, contracts בין צוותים, מעט בדיקות E2E למסעות הקריטיים, load tests למה שהבטחת, ו-canaries להפתעות.</blockquote>
+<p>כדי לראות איך canary ו-rollback עובדים לפרטים, המשך אל <a href="#/lesson/rel-deployments">אסטרטגיות deployment</a>. על ניסויים ששוברים דברים בכוונה, קרא בשיעור <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`
       }
     }
   ],

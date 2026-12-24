@@ -95,11 +95,17 @@ INFRA.lessons.push({
   order: 10,
   icon: "🕸️",
   level: 3,
-  minutes: 18,
+  minutes: 20,
   title: { en: "Service Mesh at Scale: Istio, Linkerd, Ambient & When Not To", he: "Service Mesh בקנה מידה: Istio, Linkerd, Ambient ומתי לא" },
   tldr: {
     en: "A mesh moves mTLS, retries, timeouts, traffic shifting and golden-signal telemetry out of app code into proxies. Ambient (ztunnel + optional waypoints) cut the per-pod sidecar tax; the real cost is still operational: another control plane, another upgrade train, another place for latency and outages to hide.",
     he: "Mesh מוציא mTLS, retries, timeouts, traffic shifting וטלמטריה של golden signals מקוד האפליקציה אל proxies. Ambient (ztunnel + waypoints אופציונליים) חתך את המס של sidecar לכל pod; המחיר האמיתי עדיין תפעולי: עוד control plane, עוד רכבת שדרוגים, ועוד מקום שבו latency ותקלות מתחבאים."
+  },
+  intro: {
+    en: `<p>The security team wants encryption between all your services. The backend teams want canary releases. The on-call team wants the same latency graph for every service. In the planning meeting somebody says one sentence that seems to answer all three: "let's install a service mesh".</p>
+<p>It may be the right answer. It's also a system in the path of every request, and somebody will have to upgrade it for years. We'll see what a mesh really gives you, shift traffic without causing a retry storm, and add up the bill. At the end you'll be able to say "yes", "only this part" or "not yet", and explain why.</p>`,
+    he: `<p>צוות האבטחה רוצה הצפנה בין כל השירותים. צוותי ה-backend רוצים canary releases. ה-on-call רוצה את אותו גרף latency לכל שירות. ואז, בישיבת התכנון, מישהו אומר משפט אחד שנשמע כמו תשובה לשלושתם: "בוא נתקין service mesh".</p>
+<p>ייתכן שזו התשובה הנכונה. זו גם מערכת שיושבת בנתיב של כל בקשה, ומישהו יצטרך לשדרג אותה במשך שנים. נראה מה mesh באמת נותן, נזיז איתו תעבורה בלי ליצור סערת retries, ואז נחשב את החשבון. בסוף תוכל להגיד "כן", "רק את החלק הזה" או "עוד לא", ולהסביר למה.</p>`
   },
   analogy: {
     en: "A sidecar mesh gives every employee a personal bodyguard who checks IDs, carries the phone and redials when a call drops — great protection, but you pay a salary per employee. Ambient replaces them with a security desk on every floor (ztunnel) for ID checks, and only hires a concierge (waypoint) for departments that need call routing. Both are pointless if your company is five people in one room.",
@@ -107,84 +113,102 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What a mesh actually buys you (and the data plane options)", he: "מה mesh באמת נותן (ואפשרויות ה-data plane)" },
+      h: { en: "Four things you get, and four ways to run them", he: "ארבעה דברים שמקבלים, וארבע דרכים להריץ אותם" },
       body: {
-        en: `<p>Strip the marketing and a mesh gives you four things without touching app code: <strong>identity + mTLS</strong> between workloads (SPIFFE IDs like <code>spiffe://cluster.local/ns/shop/sa/checkout</code>, certs rotated every ~24h), <strong>L7 traffic control</strong> (weighted routing, retries, timeouts, outlier detection), <strong>authorization</strong> by workload identity ("only <code>sa/frontend</code> may <code>POST /orders</code>") and <strong>uniform telemetry</strong> (request rate, errors, latency per service pair, plus trace header propagation — the app must still forward <code>traceparent</code>).</p>
-${MESH_MODES}
+        en: `<p>Take away the marketing, and a mesh gives you four things without touching application code:</p>
 <ul>
-<li><strong>Istio sidecar</strong> — Envoy in every pod, injected by a mutating webhook. Most features, most knobs, highest per-pod cost. With native sidecars (Kubernetes SidecarContainers, GA in 1.33) the old "app starts before proxy / Job never finishes" problems are largely gone.</li>
-<li><strong>Istio ambient</strong> — a per-node <code>ztunnel</code> (Rust, L4 only) does mTLS via the HBONE tunnel (HTTP CONNECT over mTLS on port 15008). L7 features need a <em>waypoint</em> Envoy, deployed per namespace or service account and scaled like a normal Deployment. You pay for L7 only where you use it.</li>
-<li><strong>Linkerd</strong> — sidecar with a purpose-built Rust micro-proxy; smaller feature set, consistently lower overhead and simpler ops. Note the licensing shift: since 2024 open-source stable release artifacts come from Buoyant's distribution (free for small orgs, paid for larger ones), while edge releases stay open — check the current terms before you standardise on it.</li>
-<li><strong>Cilium service mesh</strong> — eBPF for L3/L4 + a per-node Envoy for L7, sidecar-free; attractive if Cilium is already your CNI.</li>
+<li><strong>Identity and mTLS</strong> between workloads. Each one gets a SPIFFE ID such as <code>spiffe://cluster.local/ns/shop/sa/checkout</code>, and a certificate that is rotated every ~24h.</li>
+<li><strong>L7 traffic control</strong>: weighted routing, retries, timeouts and outlier detection.</li>
+<li><strong>Authorization</strong> by workload identity, for example "only <code>sa/frontend</code> may <code>POST /orders</code>".</li>
+<li><strong>Uniform telemetry</strong>: request rate, errors and latency for every pair of services, plus trace headers. One part stays with you: the app must still forward <code>traceparent</code> from the incoming request to the outgoing ones.</li>
 </ul>
-${MESH_AMBIENT}`,
-        he: `<p>אם מורידים את השיווק, mesh נותן ארבעה דברים בלי לגעת בקוד: <strong>identity + mTLS</strong> בין workloads (SPIFFE IDs כמו <code>spiffe://cluster.local/ns/shop/sa/checkout</code>, תעודות שמתחלפות בערך כל 24 שעות), <strong>שליטה בתעבורת L7</strong> (ניתוב משוקלל, retries, timeouts, outlier detection), <strong>authorization</strong> לפי זהות ה-workload ("רק <code>sa/frontend</code> רשאי לעשות <code>POST /orders</code>") ו-<strong>טלמטריה אחידה</strong> (rate, errors, latency לכל זוג שירותים, ו-propagation של trace headers – האפליקציה עדיין חייבת להעביר את <code>traceparent</code> הלאה).</p>
+<p>All of this happens in proxies. The design question is where those proxies live, so compare the two sides of this drawing:</p>
 ${MESH_MODES}
+<p>On the left is the classic model. <strong>Istio sidecar</strong> puts an Envoy in every pod, injected by a mutating webhook. It has the most features, and the highest cost per pod. Two old problems, "the app starts before the proxy" and "the Job never finishes", are largely gone since native sidecars (Kubernetes SidecarContainers, GA in 1.33).</p>
+<p>On the right is <strong>Istio ambient</strong>. One <code>ztunnel</code> per node, written in Rust and working only at L4, does the mTLS. It carries traffic through the HBONE tunnel, which is HTTP CONNECT over mTLS on port 15008. L7 features need a <em>waypoint</em>, an Envoy that you deploy per namespace or service account and scale like a normal Deployment. You pay for L7 only where you use it.</p>
+<p><strong>Linkerd</strong> also uses sidecars, but with a small Rust proxy built for this one job, so it has fewer features, lower overhead and simpler operations. Its licensing changed: since 2024 the open-source stable release artifacts come from Buoyant's distribution (free for small organizations, paid for larger ones), while edge releases stay open. Check the current terms before you standardise on it. <strong>Cilium service mesh</strong> has no sidecars at all. It uses eBPF for L3/L4 and one Envoy per node for L7, which is attractive if Cilium is already your CNI.</p>
+<p>Here is a whole namespace joining an ambient mesh. Notice what's missing, which is any restart of the pods:</p>
+${MESH_AMBIENT}
+<p>After the label, traffic between the pods in <code>shop</code> is already encrypted. The waypoint is a separate and optional step, and <code>PROGRAMMED True</code> tells you that it's ready. The last object makes mTLS mandatory in the whole mesh, so keep it for the end, when no client still speaks plaintext.</p>
+<p>Encryption is on. Now to the part that everyone is excited about: control over the traffic itself.</p>`,
+        he: `<p>אם מורידים את השיווק, mesh נותן ארבעה דברים בלי לגעת בקוד של האפליקציה:</p>
 <ul>
-<li><strong>Istio sidecar</strong> – Envoy בכל pod, מוזרק ע״י mutating webhook. הכי הרבה פיצ'רים, הכי הרבה כפתורים, העלות הכי גבוהה לכל pod. עם native sidecars (SidecarContainers של Kubernetes, GA ב-1.33) הבעיות הישנות של "האפליקציה עולה לפני ה-proxy" ו-"Job שלא נגמר לעולם" כמעט נעלמו.</li>
-<li><strong>Istio ambient</strong> – <code>ztunnel</code> אחד לכל node (Rust, רק L4) עושה mTLS דרך מנהרת HBONE (HTTP CONNECT מעל mTLS בפורט 15008). פיצ'רים של L7 דורשים <em>waypoint</em> – Envoy שנפרס לכל namespace או service account ועושה scale כמו Deployment רגיל. משלמים על L7 רק איפה שמשתמשים בו.</li>
-<li><strong>Linkerd</strong> – sidecar עם micro-proxy ייעודי ב-Rust; פחות פיצ'רים, overhead נמוך יותר באופן עקבי ותפעול פשוט יותר. שים לב לשינוי הרישוי: מאז 2024 ה-artifacts של גרסאות stable מגיעים מההפצה של Buoyant (חינם לארגונים קטנים, בתשלום לגדולים), בעוד ש-edge releases נשארו פתוחים – בדוק את התנאים העדכניים לפני שמתקננים עליו.</li>
-<li><strong>Cilium service mesh</strong> – eBPF ל-L3/L4 + Envoy אחד לכל node ל-L7, בלי sidecars; אטרקטיבי אם Cilium כבר ה-CNI שלך.</li>
+<li><strong>זהות ו-mTLS</strong> בין workloads. כל אחד מקבל SPIFFE ID, למשל <code>spiffe://cluster.local/ns/shop/sa/checkout</code>, ותעודה שמתחלפת בערך כל 24 שעות.</li>
+<li><strong>שליטה בתעבורת L7</strong>: ניתוב משוקלל, retries, timeouts ו-outlier detection.</li>
+<li><strong>הרשאות (authorization)</strong> לפי זהות ה-workload, למשל "רק <code>sa/frontend</code> רשאי לעשות <code>POST /orders</code>".</li>
+<li><strong>טלמטריה אחידה</strong>: קצב בקשות, שגיאות ו-latency לכל זוג שירותים, וגם trace headers. חלק אחד נשאר אצלך: האפליקציה עדיין חייבת להעביר את <code>traceparent</code> מהבקשה הנכנסת לבקשות היוצאות.</li>
 </ul>
-${MESH_AMBIENT}`
+<p>כל זה קורה בתוך proxies. שאלת התכנון הגדולה היא איפה הם יושבים, אז השווה בין שני הצדדים של השרטוט:</p>
+${MESH_MODES}
+<p>בצד שמאל נמצא המודל הקלאסי. <strong>Istio sidecar</strong> שם Envoy בכל pod, ומי שמזריק אותו הוא mutating webhook. יש לו הכי הרבה פיצ'רים, וגם העלות הגבוהה ביותר לכל pod. שתי בעיות ישנות, "האפליקציה עולה לפני ה-proxy" ו"ה-Job לא נגמר לעולם", כמעט נעלמו מאז native sidecars (ה-SidecarContainers של Kubernetes, GA בגרסה 1.33).</p>
+<p>בצד ימין נמצא <strong>Istio ambient</strong>. <code>ztunnel</code> אחד לכל node, כתוב ב-Rust ועובד רק ב-L4, עושה את ה-mTLS. הוא מעביר את התעבורה במנהרת HBONE, שהיא HTTP CONNECT מעל mTLS בפורט 15008. בשביל פיצ'רים של L7 צריך <em>waypoint</em>: Envoy שפורסים לכל namespace או service account, ועושים לו scale כמו ל-Deployment רגיל. ככה משלמים על L7 רק איפה שמשתמשים בו.</p>
+<p>גם <strong>Linkerd</strong> עובד עם sidecars, אבל עם proxy קטן ב-Rust שנבנה רק למשימה הזאת. לכן יש לו פחות פיצ'רים, overhead נמוך יותר באופן עקבי ותפעול פשוט יותר. הרישוי שלו השתנה: מאז 2024 ה-artifacts של גרסאות ה-stable בקוד פתוח מגיעים מההפצה של Buoyant (חינם לארגונים קטנים, בתשלום לגדולים), וגרסאות ה-edge נשארו פתוחות. בדוק את התנאים העדכניים לפני שאתה הופך אותו לסטנדרט. ב-<strong>Cilium service mesh</strong> אין sidecars בכלל. הוא משתמש ב-eBPF ל-L3/L4 וב-Envoy אחד לכל node ל-L7, וזה מושך אם Cilium כבר משמש אצלך כ-CNI.</p>
+<p>הנה namespace שלם שמצטרף ל-mesh במצב ambient. שים לב למה שחסר כאן, וזה restart כלשהו ל-pods:</p>
+${MESH_AMBIENT}
+<p>אחרי ה-label, התעבורה בין ה-pods ב-<code>shop</code> כבר מוצפנת. ה-waypoint הוא צעד נפרד ואופציונלי, ו-<code>PROGRAMMED True</code> אומר שהוא מוכן. האובייקט האחרון הופך mTLS לחובה בכל ה-mesh, אז שמור אותו לסוף, כשאין יותר client שמדבר ב-plaintext.</p>
+<p>ההצפנה פועלת. עכשיו נשתמש בחלק שכולם מתלהבים ממנו: השליטה בתעבורה עצמה.</p>`
       }
     },
     {
-      h: { en: "Traffic shifting, retries and timeouts — done right", he: "Traffic shifting, retries ו-timeouts – כמו שצריך" },
+      h: { en: "Sending 5% to v2 without starting a retry storm", he: "לשלוח 5% ל-v2 בלי להתחיל סערת retries" },
       body: {
-        en: `<p>The mesh is where progressive delivery becomes cheap: 5% of real traffic to v2, header-based routing for internal testers, automatic ejection of hosts that start returning 5xx. Argo Rollouts and Flagger drive these weights for you based on Prometheus analysis.</p>
+        en: `<p>A mesh makes progressive delivery cheap. You can send 5% of the real traffic to v2, let internal testers reach it with a header, and automatically eject hosts that return 5xx. Argo Rollouts and Flagger can move the weights for you, based on Prometheus analysis.</p>
+<p>In Istio's own API this takes two objects. The DestinationRule describes the versions and when to eject a bad endpoint. The VirtualService decides who goes where:</p>
 ${MESH_SHIFT}
-<p>Prefer the <strong>Gateway API</strong> (HTTPRoute attached to a Service — the "GAMMA" mesh profile) for new configs: it is portable across Istio, Linkerd and Cilium, so a future mesh swap doesn't mean rewriting every route.</p>
+<p>Read the <code>http</code> list from the top. A request with the header <code>x-canary: 1</code> always goes to v2, and everything else is split 95/5. Below that is the part to copy with care: the whole call has 2 seconds, and that includes both retry attempts of 600ms each.</p>
+<p>For new configuration, prefer the <strong>Gateway API</strong>. An HTTPRoute that is attached to a Service (the mesh profile called "GAMMA") works in Istio, Linkerd and Cilium, so replacing the mesh one day doesn't mean rewriting every route. The same split is shorter there:</p>
 ${MESH_GATEWAY_API}
-<p>Retries are the most dangerous feature in the mesh. Istio applies a <strong>default retry policy of 2 attempts</strong> to HTTP routes even if you never configured one, and every tier that retries multiplies load on the tier below:</p>
+<p>Now the dangerous part. Retries look like free reliability, and Istio already applies a <strong>default retry policy of 2 attempts</strong> to HTTP routes, even if you never configured one. But each tier that retries multiplies the load on the tier below it. Before you read the result, try to guess how many calls one user request can cause here:</p>
 ${MESH_RETRY_MATH}
-<blockquote>⚠️ Production tip: write a timeout budget top-down. If the edge SLO is p99 &lt; 1s, give the api 800ms, orders 500ms, db 200ms. A downstream timeout that is <em>longer</em> than its caller's is pure waste: the caller has already given up while the callee keeps burning a thread and a DB connection.</blockquote>`,
-        he: `<p>ב-mesh, progressive delivery נהיה זול: 5% מהתעבורה האמיתית ל-v2, ניתוב לפי header לבודקים פנימיים, והוצאה אוטומטית של hosts שמתחילים להחזיר 5xx. Argo Rollouts ו-Flagger מזיזים את המשקלים האלה בשבילך לפי ניתוח של Prometheus.</p>
+<p>So a slow database gets 27 times the load, exactly when it can't handle it. Retry at one layer, with a budget, and only what is safe to repeat.</p>
+<blockquote>⚠️ Production tip: write the timeout budget from the top down. If the edge SLO is p99 &lt; 1s, give the api 800ms, orders 500ms and db 200ms. A downstream timeout that is <em>longer</em> than its caller's is pure waste: the caller has already given up, and the callee keeps burning a thread and a DB connection.</blockquote>
+<p>That's what a mesh does. Each of those proxies also costs something.</p>`,
+        he: `<p>עם mesh, השקה הדרגתית (progressive delivery) נהיית זולה. אפשר לשלוח 5% מהתעבורה האמיתית ל-v2, לתת לבודקים פנימיים להגיע אליה עם header, ולהוציא אוטומטית hosts שמתחילים להחזיר 5xx. Argo Rollouts ו-Flagger יכולים להזיז את המשקלים בשבילך, לפי ניתוח של Prometheus.</p>
+<p>ב-API המקורי של Istio צריך לזה שני אובייקטים. ה-DestinationRule מתאר את הגרסאות ומתי להוציא endpoint בעייתי. ה-VirtualService מחליט מי הולך לאן:</p>
 ${MESH_SHIFT}
-<p>לקונפיגים חדשים עדיף <strong>Gateway API</strong> (HTTPRoute שמחובר ל-Service – פרופיל ה-mesh שנקרא "GAMMA"): הוא נייד בין Istio, Linkerd ו-Cilium, כך שהחלפת mesh בעתיד לא אומרת לשכתב כל route.</p>
+<p>קרא את הרשימה <code>http</code> מלמעלה. בקשה עם ה-header <code>x-canary: 1</code> תמיד הולכת ל-v2, וכל השאר מתחלק ביחס 95/5. מתחת נמצא החלק שכדאי להעתיק בזהירות: לכל הקריאה יש 2 שניות, וזה כולל את שני ה-retries, של 600ms כל אחד.</p>
+<p>לקונפיגורציה חדשה עדיף <strong>Gateway API</strong>. אובייקט HTTPRoute שמחובר ל-Service (פרופיל ה-mesh שנקרא "GAMMA") עובד ב-Istio, ב-Linkerd וב-Cilium, ולכן החלפה של ה-mesh יום אחד לא תחייב לשכתב כל route. אותו פיצול קצר יותר שם:</p>
 ${MESH_GATEWAY_API}
-<p>Retries הם הפיצ'ר הכי מסוכן ב-mesh. Istio מפעיל <strong>retry policy ברירת מחדל של 2 ניסיונות</strong> על HTTP routes גם אם מעולם לא הגדרת, וכל שכבה שעושה retry מכפילה את העומס על השכבה שמתחתיה:</p>
+<p>ועכשיו לחלק המסוכן. Retries נראים כמו אמינות בחינם, ו-Istio כבר מפעיל <strong>retry policy ברירת מחדל של 2 ניסיונות</strong> על HTTP routes, גם אם מעולם לא הגדרת כזה. אבל כל שכבה שעושה retry מכפילה את העומס על השכבה שמתחתיה. לפני שאתה קורא את התוצאה, נסה לנחש כמה קריאות יכולה ליצור כאן בקשת משתמש אחת:</p>
 ${MESH_RETRY_MATH}
-<blockquote>⚠️ טיפ לפרודקשן: כותבים timeout budget מלמעלה למטה. אם ה-SLO ב-edge הוא p99 &lt; 1s, נותנים ל-api 800ms, ל-orders 500ms, ל-db 200ms. timeout של שירות downstream שהוא <em>ארוך</em> יותר משל מי שקורא לו הוא בזבוז נטו: הקורא כבר ויתר, והנקרא ממשיך לשרוף thread ו-connection ל-DB.</blockquote>`
+<p>כלומר, database איטי מקבל פי 27 עומס, בדיוק כשהוא לא יכול לעמוד בזה. לכן עושים retry בשכבה אחת, עם budget, ורק למה שבטוח לחזור עליו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כתוב את ה-timeout budget מלמעלה למטה. אם ה-SLO ב-edge הוא p99 &lt; 1s, תן ל-api 800ms, ל-orders 500ms ול-db 200ms. timeout של שירות downstream ש<em>ארוך</em> משל מי שקרא לו הוא בזבוז נטו: הקורא כבר ויתר, והשירות שנקרא ממשיך לשרוף thread ו-connection ל-DB.</blockquote>
+<p>זה מה ש-mesh עושה. כל אחד מה-proxies האלה גם עולה משהו.</p>`
       }
     },
     {
-      h: { en: "The bill: CPU, memory, latency and operational load", he: "החשבון: CPU, זיכרון, latency ועומס תפעולי" },
+      h: { en: "The bill: CPU, memory, latency and your time", he: "החשבון: CPU, זיכרון, latency והזמן שלך" },
       body: {
-        en: `<p>Numbers to have in your head (they vary by version, payload and features, so measure your own):</p>
+        en: `<p>Keep these numbers in your head. They change with the version, the payload and the features you turn on, so measure your own cluster too:</p>
 <table>
 <tr><th>Cost</th><th>Sidecar (Envoy)</th><th>Ambient L4 (ztunnel)</th><th>Ambient + waypoint</th></tr>
 <tr><td>CPU</td><td>~0.2-0.5 vCPU per 1000 rps per proxy, x2 hops per call</td><td>small, shared per node</td><td>waypoint scales with L7 traffic only</td></tr>
 <tr><td>Memory</td><td>50-100 MiB per pod (more with big configs)</td><td>tens of MiB per node</td><td>per waypoint replica</td></tr>
 <tr><td>Added latency</td><td>~1-3 ms p99 per hop (two proxies per call)</td><td>sub-ms</td><td>one extra L7 hop</td></tr>
 </table>
-<p>Do the math: 2,000 pods x 80 MiB = 160 GiB of RAM, and with a typical 100m CPU request each, 200 vCPU reserved just for proxies. That is often 10-20% of a cluster, which is exactly why ambient exists.</p>
-<p>The hidden costs matter more than the CPU:</p>
-<ul>
-<li><strong>Config scale</strong> — by default every sidecar receives config for every service in the mesh. In a 5,000-service cluster that is hundreds of MiB per proxy and slow pushes. Use the Istio <code>Sidecar</code> resource (or <code>discoverySelectors</code>) to scope what each namespace sees.</li>
-<li><strong>Upgrades</strong> — the control plane supports a narrow version window; use revision-based canary upgrades (<code>istio.io/rev=1-27</code> labels) and budget a quarterly upgrade train. Sidecar upgrades need pod restarts; ambient ztunnel upgrades restart a DaemonSet that every pod on the node depends on.</li>
-<li><strong>Debuggability</strong> — a 503 now has twice as many suspects. Learn <code>istioctl proxy-status</code>, <code>istioctl analyze</code> and Envoy's response flags (<code>UF</code> upstream failure, <code>UO</code> overflow/circuit open, <code>NR</code> no route, <code>URX</code> retry limit exceeded).</li>
-</ul>`,
-        he: `<p>מספרים שכדאי שיהיו לך בראש (משתנים לפי גרסה, גודל payload ופיצ'רים – מדוד אצלך):</p>
+<p>They look small until you multiply. 2,000 pods x 80 MiB is 160 GiB of RAM. With a typical request of 100m CPU for each sidecar, another 200 vCPU are reserved only for proxies. That is often 10-20% of a cluster, and it's exactly why ambient exists.</p>
+<p>The costs that don't show up in the table matter more. The first is <strong>configuration size</strong>. By default every sidecar receives the configuration of every service in the mesh. In a cluster with 5,000 services that means hundreds of MiB per proxy, and slow pushes. The Istio <code>Sidecar</code> resource (or <code>discoverySelectors</code>) limits what each namespace sees.</p>
+<p>The second is <strong>upgrades</strong>. The control plane supports a narrow window of versions, so plan an upgrade every quarter, and do it as a canary with revisions (labels such as <code>istio.io/rev=1-27</code>). Upgrading sidecars means restarting pods. Upgrading ztunnel in ambient restarts a DaemonSet that every pod on the node depends on.</p>
+<p>The third is <strong>debugging</strong>. A 503 now has twice as many suspects. Two commands narrow it down, <code>istioctl proxy-status</code> and <code>istioctl analyze</code>, and Envoy's access log carries a short flag that names the reason: <code>UF</code> is an upstream failure, <code>UO</code> is overflow (the circuit is open), <code>NR</code> means no route, and <code>URX</code> means the retry limit was exceeded.</p>
+<p>So the mesh costs hardware, but mostly it costs attention. When is it worth it?</p>`,
+        he: `<p>כדאי שהמספרים האלה יהיו לך בראש. הם משתנים לפי הגרסה, גודל ה-payload והפיצ'רים שהפעלת, אז מדוד גם ב-cluster שלך:</p>
 <table>
 <tr><th>עלות</th><th>Sidecar (Envoy)</th><th>Ambient L4 (ztunnel)</th><th>Ambient + waypoint</th></tr>
 <tr><td>CPU</td><td>בערך 0.2-0.5 vCPU לכל 1000 rps לכל proxy, כפול 2 hops לכל קריאה</td><td>קטן, משותף לכל node</td><td>ה-waypoint גדל רק עם תעבורת L7</td></tr>
 <tr><td>זיכרון</td><td>50-100 MiB לכל pod (יותר עם קונפיג גדול)</td><td>עשרות MiB לכל node</td><td>לכל replica של waypoint</td></tr>
 <tr><td>Latency נוסף</td><td>בערך 1-3 ms ב-p99 לכל hop (שני proxies לכל קריאה)</td><td>פחות ממילישנייה</td><td>hop נוסף של L7</td></tr>
 </table>
-<p>עשה חשבון: 2,000 pods כפול 80 MiB = 160 GiB זיכרון, ועם requests של 100m CPU לכל אחד = 200 vCPU שמוקצים רק ל-proxies. זה הרבה פעמים 10-20% מה-cluster, ובדיוק בגלל זה ambient קיים.</p>
-<p>העלויות הנסתרות חשובות יותר מה-CPU:</p>
-<ul>
-<li><strong>Config scale</strong> – כברירת מחדל כל sidecar מקבל קונפיג של כל השירותים ב-mesh. ב-cluster עם 5,000 שירותים זה מאות MiB לכל proxy ו-pushes איטיים. משתמשים במשאב <code>Sidecar</code> של Istio (או ב-<code>discoverySelectors</code>) כדי לצמצם מה כל namespace רואה.</li>
-<li><strong>שדרוגים</strong> – ה-control plane תומך בחלון גרסאות צר; עושים canary upgrades מבוססי revision (labels של <code>istio.io/rev=1-27</code>) ומתקצבים רכבת שדרוגים רבעונית. שדרוג sidecars דורש restart ל-pods; שדרוג ztunnel ב-ambient עושה restart ל-DaemonSet שכל pod על ה-node תלוי בו.</li>
-<li><strong>Debuggability</strong> – ל-503 יש עכשיו פי שניים חשודים. למד את <code>istioctl proxy-status</code>, <code>istioctl analyze</code> ואת ה-response flags של Envoy (<code>UF</code> כשל upstream, <code>UO</code> overflow/circuit פתוח, <code>NR</code> אין route, <code>URX</code> עברנו את מגבלת ה-retries).</li>
-</ul>`
+<p>הם נראים קטנים עד שמכפילים. 2,000 pods כפול 80 MiB הם 160 GiB של זיכרון. עם request טיפוסי של 100m CPU לכל sidecar, עוד 200 vCPU שמורים רק ל-proxies. הרבה פעמים זה 10-20% מה-cluster, ובדיוק בגלל זה ambient קיים.</p>
+<p>העלויות שלא מופיעות בטבלה חשובות יותר. הראשונה היא <strong>גודל הקונפיגורציה</strong>. כברירת מחדל כל sidecar מקבל את הקונפיגורציה של כל השירותים ב-mesh. ב-cluster עם 5,000 שירותים זה מאות MiB לכל proxy, ו-pushes איטיים. המשאב <code>Sidecar</code> של Istio (או <code>discoverySelectors</code>) מגביל מה כל namespace רואה.</p>
+<p>השנייה היא <strong>שדרוגים</strong>. ה-control plane תומך בחלון גרסאות צר, אז תכנן שדרוג בכל רבעון, ועשה אותו כ-canary עם revisions (labels כמו <code>istio.io/rev=1-27</code>). שדרוג של sidecars מחייב restart ל-pods. שדרוג של ztunnel ב-ambient עושה restart ל-DaemonSet שכל pod על ה-node תלוי בו.</p>
+<p>השלישית היא <strong>דיבאג</strong>. ל-503 יש עכשיו פי שניים חשודים. שתי פקודות מצמצמות את החיפוש, <code>istioctl proxy-status</code> ו-<code>istioctl analyze</code>, וב-access log של Envoy יש דגל קצר שאומר מה הסיבה: <code>UF</code> הוא כשל ב-upstream, <code>UO</code> הוא overflow (ה-circuit פתוח), <code>NR</code> אומר שאין route, ו-<code>URX</code> אומר שעברנו את מגבלת ה-retries.</p>
+<p>אז mesh עולה בחומרה, אבל בעיקר הוא עולה בתשומת לב. מתי זה משתלם?</p>`
       }
     },
     {
-      h: { en: "The adoption decision: when NOT to run a mesh", he: "החלטת האימוץ: מתי לא להריץ mesh" },
+      h: { en: "Back to the meeting: when not to run a mesh", he: "בחזרה לישיבה: מתי לא להריץ mesh" },
       body: {
-        en: `<p>A staff engineer's job here is mostly saying "not yet" with data. Ask which concrete problem you are buying the mesh for:</p>
+        en: `<p>Your most useful answer in that meeting may be "not yet", with data. Ask which concrete problem the mesh should solve, and look for something cheaper first:</p>
 <table>
 <tr><th>Need</th><th>Cheaper alternative first</th></tr>
 <tr><td>Encryption in transit (compliance)</td><td>Cilium/WireGuard transparent encryption, or cloud VPC encryption — no L7 needed</td></tr>
@@ -193,9 +217,12 @@ ${MESH_RETRY_MATH}
 <tr><td>Retries/timeouts</td><td>Well-configured client libraries (gRPC service config, resilience4j)</td></tr>
 <tr><td>Golden signals per service</td><td>OpenTelemetry auto-instrumentation, or Hubble/Beyla (eBPF)</td></tr>
 </table>
-<p><strong>Adopt</strong> when several of these are true at once: dozens+ of services in many languages, a zero-trust/mTLS mandate with identity-based authz, multi-cluster traffic, and a platform team that can own the mesh as a product. <strong>Don't</strong> when you have a handful of services, one language with a good RPC framework, no one to own upgrades, or latency-critical paths (trading, real-time bidding) where every extra hop shows up in p99.</p>
-<blockquote>💡 Real world: the successful pattern is incremental — start with ambient L4 (mTLS + telemetry, zero app restarts), prove value, then add waypoints only for namespaces that need L7 policy or traffic shifting. Have an exit plan: keep routing in Gateway API, keep authz intent documented, so leaving the mesh is a migration, not a rewrite.</blockquote>`,
-        he: `<p>התפקיד של staff engineer כאן הוא בעיקר להגיד "עוד לא" עם נתונים. שואלים איזו בעיה קונקרטית קונים את ה-mesh בשבילה:</p>
+<p>Encryption, canaries and golden signals, the three wishes from the beginning, each have a row here. If you have only one of these needs, take the alternative.</p>
+<p><strong>Adopt a mesh</strong> when several things are true at once: dozens of services or more in many languages, a zero-trust or mTLS mandate with authorization by identity, traffic between clusters, and a platform team that can own the mesh as a product. <strong>Don't adopt it</strong> when you have a handful of services, one language with a good RPC framework, or nobody to own the upgrades. The same goes for paths where every extra hop shows up in p99, such as trading and real-time bidding.</p>
+<blockquote>💡 Real world: what works is a gradual start. Begin with ambient at L4, which gives you mTLS and telemetry with zero app restarts. Prove the value, and then add waypoints only for namespaces that need L7 policy or traffic shifting. Keep a way out as well: routes in Gateway API and documented authorization rules turn leaving the mesh into a migration, not a rewrite.</blockquote>
+<p>So the answer to "let's install a service mesh" is a question: for which problem? Remember that you pay per hop, that the largest cost is the upgrades, and that retries belong in one layer only.</p>
+<p>Many of the cheaper alternatives are built on eBPF, so continue with <a href="#/lesson/staff-ebpf-cilium">eBPF in production</a>. If identity is what brought you here, read <a href="#/lesson/staff-zero-trust-secrets">zero trust and workload identity</a>.</p>`,
+        he: `<p>ייתכן שהתשובה הכי מועילה שלך בישיבה ההיא היא "עוד לא", עם נתונים. שאל איזו בעיה קונקרטית ה-mesh אמור לפתור, ובדוק אם משהו זול יותר פותר אותה קודם:</p>
 <table>
 <tr><th>צורך</th><th>חלופה זולה יותר שכדאי לבדוק קודם</th></tr>
 <tr><td>הצפנה in transit (compliance)</td><td>הצפנה שקופה של Cilium/WireGuard, או הצפנת VPC של הענן – לא צריך L7</td></tr>
@@ -204,8 +231,11 @@ ${MESH_RETRY_MATH}
 <tr><td>Retries/timeouts</td><td>client libraries מוגדרות טוב (gRPC service config, resilience4j)</td></tr>
 <tr><td>Golden signals לכל שירות</td><td>OpenTelemetry auto-instrumentation, או Hubble/Beyla (eBPF)</td></tr>
 </table>
-<p><strong>מאמצים</strong> כשכמה מאלה נכונים ביחד: עשרות שירותים ומעלה בהרבה שפות, דרישת zero-trust/mTLS עם authz מבוסס זהות, תעבורה multi-cluster, וצוות פלטפורמה שיכול להחזיק את ה-mesh כמוצר. <strong>לא מאמצים</strong> כשיש קומץ שירותים, שפה אחת עם RPC framework טוב, אין מי שיחזיק שדרוגים, או נתיבים קריטיים ל-latency (trading, real-time bidding) שבהם כל hop נוסף מופיע ב-p99.</p>
-<blockquote>💡 מהשטח: הדפוס שעובד הוא הדרגתי – מתחילים עם ambient ב-L4 (mTLS + טלמטריה, אפס restarts לאפליקציות), מוכיחים ערך, ואז מוסיפים waypoints רק ל-namespaces שצריכים policy של L7 או traffic shifting. ותחזיק exit plan: routing ב-Gateway API, כוונות ה-authz מתועדות, כך שיציאה מה-mesh היא מיגרציה ולא שכתוב.</blockquote>`
+<p>לשלוש הבקשות מההתחלה, הצפנה, canary ו-golden signals, יש כאן שורה משלהן. אם יש לך רק אחד מהצרכים האלה, קח את החלופה.</p>
+<p><strong>מאמצים mesh</strong> כשכמה דברים נכונים ביחד: עשרות שירותים ומעלה בהרבה שפות, דרישת zero-trust או mTLS עם הרשאות לפי זהות, תעבורה בין clusters, וצוות פלטפורמה שיכול להחזיק את ה-mesh כמוצר. <strong>לא מאמצים</strong> כשיש קומץ שירותים, שפה אחת עם RPC framework טוב, או כשאין מי שיהיה אחראי על השדרוגים. אותו דבר נכון לנתיבים שבהם כל hop נוסף מופיע ב-p99, כמו trading ו-real-time bidding.</p>
+<blockquote>💡 מהשטח: מה שעובד הוא התחלה הדרגתית. מתחילים עם ambient ב-L4, שנותן mTLS וטלמטריה עם אפס restarts לאפליקציות. מוכיחים את הערך, ורק אז מוסיפים waypoints ל-namespaces שצריכים policy של L7 או הזזת תעבורה. שמור גם דרך החוצה: routes ב-Gateway API וכללי הרשאה מתועדים הופכים יציאה מה-mesh למיגרציה ולא לשכתוב.</blockquote>
+<p>אז התשובה ל"בוא נתקין service mesh" היא שאלה: בשביל איזו בעיה? זכור שמשלמים על כל hop, שהעלות הגדולה ביותר היא השדרוגים, ושהמקום של retries הוא בשכבה אחת בלבד.</p>
+<p>הרבה מהחלופות הזולות בנויות על eBPF, אז המשך אל השיעור על <a href="#/lesson/staff-ebpf-cilium">eBPF בפרודקשן</a>. אם הגעת לכאן בגלל נושא הזהות, המשך אל <a href="#/lesson/staff-zero-trust-secrets">zero trust ו-workload identity</a>.</p>`
       }
     }
   ],
@@ -371,11 +401,17 @@ INFRA.lessons.push({
   order: 11,
   icon: "🛤️",
   level: 3,
-  minutes: 17,
+  minutes: 19,
   title: { en: "Platform Engineering: IDPs, Golden Paths & Multi-Tenancy", he: "Platform Engineering: IDP, Golden Paths ו-Multi-Tenancy" },
   tldr: {
     en: "An Internal Developer Platform is a product whose customers are your engineers: paved golden paths (repo + CI + deploy + observability in minutes), self-service APIs behind guardrails, a catalog that knows who owns what, and a tenancy model chosen per isolation need — measured by adoption and DORA, not by how many tools you installed.",
     he: "Internal Developer Platform הוא מוצר שהלקוחות שלו הם המהנדסים שלך: golden paths סלולים (repo + CI + deploy + observability תוך דקות), APIs של self-service מאחורי guardrails, catalog שיודע מי הבעלים של מה, ומודל tenancy שנבחר לפי צורך הבידוד – ונמדד ב-adoption וב-DORA, לא בכמה כלים התקנת."
+  },
+  intro: {
+    en: `<p>A new developer joins the company and gets a simple first task: put a small Go service in production. The code takes two days. The rest takes three weeks. There is a ticket for the repo, a ticket for the database, a ticket for DNS, somebody's old Helm chart to copy, and a dashboard that nobody remembers how to create.</p>
+<p>Platform engineering turns those three weeks into less than an hour, without giving every developer admin rights. We'll see what an internal platform is made of, build a golden path with Backstage, decide how teams share a cluster, and measure whether it helps. By the end you'll know where to start, and it's usually not with the portal.</p>`,
+    he: `<p>מפתח חדש מצטרף לחברה ומקבל משימה ראשונה פשוטה: להעלות שירות Go קטן לפרודקשן. הקוד לוקח יומיים. כל השאר לוקח שלושה שבועות: ticket ל-repo, ticket ל-database, ticket ל-DNS, איזה Helm chart ישן להעתיק ממנו, ו-dashboard שאף אחד לא זוכר איך יוצרים.</p>
+<p>Platform engineering הופכת את שלושת השבועות האלה לפחות משעה, בלי לתת לכל מפתח הרשאות admin. נראה ממה בנויה פלטפורמה פנימית, נבנה golden path עם Backstage, נחליט איך צוותים חולקים cluster, ונמדוד אם כל זה עוזר. בסוף תדע מאיפה להתחיל, ובדרך כלל זה לא מהפורטל.</p>`
   },
   analogy: {
     en: "A city planner doesn't forbid walking on the grass; she paves the paths people already walk, adds lights and signs, and the grass survives on its own. A golden path is the paved route: so much easier than the alternative that nobody needs a policy to force it. Ticket-ops is the opposite: a guard at every junction asking you to fill a form.",
@@ -383,47 +419,59 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What an IDP is (and isn't)", he: "מה זה IDP (ומה לא)" },
+      h: { en: "What the developer sees, and what's underneath", he: "מה המפתח רואה, ומה נמצא מתחת" },
       body: {
-        en: `<p>An <strong>Internal Developer Platform</strong> is the sum of tools, APIs and paved workflows that let a product team go from idea to production — and operate it — without filing tickets. It is <em>not</em> "we installed Backstage". A portal is just one interface; the value is in the layers beneath it:</p>
+        en: `<p>An <strong>Internal Developer Platform</strong> (IDP) is all the tools, APIs and ready workflows that let a product team go from an idea to production, and operate the result, without filing tickets. It is <em>not</em> "we installed Backstage". A portal is one interface, and the value is in the layers below it. Read this drawing from the top down:</p>
 ${IDP_LAYERS}
-<p>The core idea from <em>Team Topologies</em>: the platform team exists to reduce the <strong>cognitive load</strong> of stream-aligned teams. If every team must understand Karpenter, IRSA, Argo CD sync waves and Prometheus recording rules to ship a service, you've built a toolbox, not a platform.</p>
+<p>Our new developer touches only the top line. The three weeks were spent in the middle ones, because each layer had a different team and a different ticket queue.</p>
+<p>The idea behind the layers comes from <em>Team Topologies</em>: a platform team exists to reduce the <strong>cognitive load</strong> of the product teams. If every team must understand Karpenter, IRSA, Argo CD sync waves and Prometheus recording rules to ship one service, you've built a toolbox and not a platform. Three terms will come back later:</p>
 <ul>
-<li><strong>Golden path</strong> — an opinionated, supported, end-to-end route for a common case. Optional but so convenient that 80%+ of new services choose it. Off-path is allowed, but then the team owns the extra support.</li>
-<li><strong>Self-service with guardrails</strong> — developers can create a database or namespace in minutes because policy (quotas, admission rules, cost labels, encryption defaults) is enforced automatically, not by a reviewer.</li>
-<li><strong>Thinnest viable platform</strong> — start with a wiki page and a template repo if that solves the pain. Build abstractions only where you see repeated toil.</li>
+<li>A <strong>golden path</strong> is a supported route, from start to finish, for a common case. Somebody has already made the choices. It's optional, but so convenient that 80%+ of new services choose it. A team may leave the path, and then it owns the extra support.</li>
+<li><strong>Self-service with guardrails</strong> means that developers create a database or a namespace in minutes. That's safe because quotas, admission rules, cost labels and encryption defaults are enforced automatically and not by a reviewer.</li>
+<li>The <strong>thinnest viable platform</strong> is the smallest thing that removes the pain. If a wiki page and a template repo do it, start there, and build abstractions only where you see the same toil again and again.</li>
 </ul>
-<blockquote>⚠️ Production tip: avoid the leaky "abstraction over Kubernetes" trap. A custom 30-field YAML that compiles into a Deployment hides nothing when the pod crashloops at 3 AM. Good abstractions hide <em>decisions</em> (which node pool, which IAM wiring, which dashboards), not <em>debugging</em>.</blockquote>`,
-        he: `<p><strong>Internal Developer Platform</strong> הוא סך הכלים, ה-APIs וה-workflows הסלולים שמאפשרים לצוות מוצר להגיע מרעיון לפרודקשן – ולתפעל את זה – בלי לפתוח tickets. זה <em>לא</em> "התקנו Backstage". פורטל הוא רק ממשק אחד; הערך נמצא בשכבות שמתחתיו:</p>
+<blockquote>⚠️ Production tip: be careful with "our own abstraction over Kubernetes". A custom YAML with 30 fields that compiles into a Deployment hides nothing when the pod crashloops at 3 AM. Good abstractions hide <em>decisions</em> (which node pool, which IAM wiring, which dashboards) and not <em>debugging</em>.</blockquote>
+<p>Now let's build the top layers, usually with Backstage. The order of the steps matters.</p>`,
+        he: `<p><strong>Internal Developer Platform</strong> (או IDP) הוא כל הכלים, ה-APIs והתהליכים המוכנים שמאפשרים לצוות מוצר להגיע מרעיון לפרודקשן, ולתפעל את התוצאה, בלי לפתוח tickets. זה <em>לא</em> "התקנו Backstage". פורטל הוא ממשק אחד, והערך נמצא בשכבות שמתחתיו. קרא את השרטוט מלמעלה למטה:</p>
 ${IDP_LAYERS}
-<p>הרעיון המרכזי מ-<em>Team Topologies</em>: צוות הפלטפורמה קיים כדי להוריד את ה-<strong>cognitive load</strong> של צוותי המוצר. אם כל צוות צריך להבין Karpenter, IRSA, sync waves של Argo CD ו-recording rules של Prometheus כדי להעלות שירות, בנית ארגז כלים, לא פלטפורמה.</p>
+<p>המפתח החדש שלנו נוגע רק בשורה העליונה. שלושת השבועות התבזבזו באמצע, כי לכל שכבה היה צוות אחר ותור tickets אחר.</p>
+<p>הרעיון שמאחורי השכבות מגיע מ-<em>Team Topologies</em>: צוות פלטפורמה קיים כדי להוריד את ה-<strong>cognitive load</strong> של צוותי המוצר. אם כל צוות חייב להבין Karpenter, IRSA, sync waves של Argo CD ו-recording rules של Prometheus כדי להעלות שירות אחד, בנית ארגז כלים ולא פלטפורמה. שלושה מושגים יחזרו בהמשך:</p>
 <ul>
-<li><strong>Golden path</strong> – מסלול מקצה לקצה, דעתני ונתמך, למקרה נפוץ. אופציונלי, אבל כל כך נוח ש-80%+ מהשירותים החדשים בוחרים בו. מותר לצאת מהמסלול, אבל אז הצוות לוקח על עצמו את התמיכה הנוספת.</li>
-<li><strong>Self-service עם guardrails</strong> – מפתחים יכולים ליצור database או namespace תוך דקות, כי ה-policy (quotas, חוקי admission, cost labels, הצפנה כברירת מחדל) נאכף אוטומטית, לא ע״י reviewer.</li>
-<li><strong>Thinnest viable platform</strong> – אם דף wiki ו-template repo פותרים את הכאב, מתחילים משם. בונים אבסטרקציות רק איפה שרואים toil חוזר.</li>
+<li><strong>Golden path</strong> הוא מסלול נתמך, מההתחלה ועד הסוף, למקרה נפוץ. מישהו כבר קיבל בו את ההחלטות. הוא אופציונלי, אבל כל כך נוח ש-80%+ מהשירותים החדשים בוחרים בו. לצוות מותר לצאת מהמסלול, ואז התמיכה הנוספת עליו.</li>
+<li><strong>Self-service עם guardrails</strong> אומר שמפתחים יוצרים database או namespace תוך דקות. זה בטוח כי quotas, חוקי admission, תוויות עלות והצפנה כברירת מחדל נאכפים אוטומטית, ולא ע״י reviewer.</li>
+<li><strong>Thinnest viable platform</strong> הוא הדבר הקטן ביותר שמוריד את הכאב. אם דף wiki ו-template repo מספיקים, התחל שם, ובנה אבסטרקציות רק איפה שאותה עבודה ידנית חוזרת שוב ושוב.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: היזהר ממלכודת ה-"אבסטרקציה מעל Kubernetes" שדולפת. YAML מותאם עם 30 שדות שמתקמפל ל-Deployment לא מסתיר כלום כשה-pod עושה crashloop בשלוש בלילה. אבסטרקציות טובות מסתירות <em>החלטות</em> (איזה node pool, איזה חיווט IAM, אילו dashboards), לא <em>דיבאגינג</em>.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: היזהר מ"אבסטרקציה משלנו מעל Kubernetes". קובץ YAML מותאם עם 30 שדות שהופך ל-Deployment לא מסתיר כלום כשה-pod עושה crashloop בשלוש בלילה. אבסטרקציות טובות מסתירות <em>החלטות</em> (איזה node pool, איזה חיווט IAM, אילו dashboards) ולא <em>דיבאג</em>.</blockquote>
+<p>עכשיו נבנה את השכבות העליונות. רוב הצוותים עושים את זה עם Backstage, ויש חשיבות לסדר הצעדים.</p>`
       }
     },
     {
-      h: { en: "Backstage: catalog first, templates second", he: "Backstage: קודם catalog, אחר כך templates" },
+      h: { en: "Backstage: the catalog first, the button second", he: "Backstage: קודם ה-catalog, אחר כך הכפתור" },
       body: {
-        en: `<p><strong>Backstage</strong> (Spotify, CNCF incubating) is a framework for building a developer portal: a <em>software catalog</em>, <em>software templates</em> (scaffolder), <em>TechDocs</em> (docs-as-code) and a plugin ecosystem (Argo CD, PagerDuty, Kubernetes, cost, scorecards). Commercial alternatives — Port, Cortex, OpsLevel, Roadie (hosted Backstage) — trade flexibility for much less engineering effort.</p>
+        en: `<p><strong>Backstage</strong> was created at Spotify and is a CNCF incubating project. It's a framework for building a developer portal, with four main parts: a <em>software catalog</em>, <em>software templates</em> (the scaffolder), <em>TechDocs</em> (docs-as-code), and plugins for Argo CD, PagerDuty, Kubernetes, cost and scorecards. Commercial products such as Port, Cortex, OpsLevel and Roadie (hosted Backstage) give you less flexibility and ask for much less engineering work.</p>
+<p>Start with the catalog. Every repo gets one small file that says what this service is and who owns it:</p>
 ${IDP_CATALOG}
-<p>The catalog is the foundation: ownership, dependencies, on-call and docs in one graph. That alone answers incident questions like "who owns the service calling <code>payments-db</code>?" Then templates turn the golden path into one click:</p>
+<p>The most valuable line is <code>owner</code>. Together with <code>dependsOn</code>, <code>providesApis</code> and the annotations, it connects ownership, dependencies, on-call and docs in one graph. During an incident you can now answer "who owns the service that calls <code>payments-db</code>?" without asking in five Slack channels.</p>
+<p>Only then add the button that our new developer needed. A software template asks a few questions, and then creates everything the golden path includes:</p>
 ${IDP_TEMPLATE}
-<blockquote>💡 Real world: Backstage is a React + Node.js app you must build, upgrade (monthly releases) and staff — expect at least 1-2 engineers ongoing for a serious deployment. Teams that fail with it usually launched a portal with an empty, stale catalog. Auto-ingest <code>catalog-info.yaml</code> from all repos, fail CI when it is missing, and use scorecards (has owner, has runbook, has SLO, on latest base image) to keep it alive.</blockquote>`,
-        he: `<p><strong>Backstage</strong> (של Spotify, ב-CNCF בשלב incubating) הוא framework לבניית developer portal: <em>software catalog</em>, <em>software templates</em> (scaffolder), <em>TechDocs</em> (docs-as-code) ו-ecosystem של plugins (Argo CD, PagerDuty, Kubernetes, עלויות, scorecards). חלופות מסחריות – Port, Cortex, OpsLevel, Roadie (Backstage מנוהל) – מחליפות גמישות בהרבה פחות עבודת הנדסה.</p>
+<p>Look at the three steps at the end. The template copies a ready skeleton, creates the GitHub repo, and registers the new service in the catalog. So each new service arrives with an owner.</p>
+<blockquote>💡 Real world: Backstage is a React + Node.js application that you must build, upgrade (there are monthly releases) and staff. For a serious deployment expect at least 1-2 engineers, permanently. The teams that failed with it usually launched a portal with an empty or stale catalog. Collect <code>catalog-info.yaml</code> from all the repos automatically, fail CI when it's missing, and use scorecards (has an owner, has a runbook, has an SLO, is on the latest base image) to keep the catalog alive.</blockquote>
+<p>The template also needs somewhere to deploy to. Does each team get a namespace, or a whole cluster?</p>`,
+        he: `<p><strong>Backstage</strong> נוצר ב-Spotify, והוא פרויקט של CNCF בשלב incubating. זה framework לבניית פורטל למפתחים, עם ארבעה חלקים עיקריים: <em>software catalog</em>, <em>software templates</em> (ה-scaffolder), <em>TechDocs</em> (תיעוד כקוד), ו-plugins ל-Argo CD, ל-PagerDuty, ל-Kubernetes, לעלויות ול-scorecards. מוצרים מסחריים כמו Port, Cortex, OpsLevel ו-Roadie (Backstage מנוהל) נותנים פחות גמישות ודורשים הרבה פחות עבודת הנדסה.</p>
+<p>התחל מה-catalog. כל repo מקבל קובץ קטן אחד שאומר מה השירות הזה ומי הבעלים שלו:</p>
 ${IDP_CATALOG}
-<p>ה-catalog הוא היסוד: ownership, תלויות, on-call ותיעוד בגרף אחד. רק זה כבר עונה על שאלות בזמן תקלה כמו "מי הבעלים של השירות שקורא ל-<code>payments-db</code>?". אחר כך ה-templates הופכים את ה-golden path לקליק אחד:</p>
+<p>השורה הכי חשובה היא <code>owner</code>. ביחד עם <code>dependsOn</code>, <code>providesApis</code> וה-annotations, היא מחברת בעלות, תלויות, on-call ותיעוד לגרף אחד. עכשיו אפשר לענות בזמן תקלה על השאלה "מי הבעלים של השירות שקורא ל-<code>payments-db</code>?" בלי לשאול בחמישה ערוצי Slack.</p>
+<p>רק אז מוסיפים את הכפתור שהמפתח החדש היה צריך. software template שואל כמה שאלות, ואז יוצר את כל מה שה-golden path כולל:</p>
 ${IDP_TEMPLATE}
-<blockquote>💡 מהשטח: Backstage הוא אפליקציית React + Node.js שצריך לבנות, לשדרג (releases חודשיים) ולאייש – צפה לפחות ל-1-2 מהנדסים באופן שוטף להטמעה רצינית. צוותים שנכשלים איתו בדרך כלל השיקו פורטל עם catalog ריק ולא מעודכן. עשה ingest אוטומטי של <code>catalog-info.yaml</code> מכל ה-repos, הכשל CI כשהוא חסר, והשתמש ב-scorecards (יש owner, יש runbook, יש SLO, על base image עדכני) כדי לשמור אותו חי.</blockquote>`
+<p>הסתכל על שלושת הצעדים בסוף. ה-template מעתיק שלד מוכן, יוצר את ה-repo ב-GitHub, ורושם את השירות החדש ב-catalog. ככה כל שירות חדש מגיע עם בעלים.</p>
+<blockquote>💡 מהשטח: Backstage הוא אפליקציית React + Node.js שצריך לבנות, לשדרג (יש releases חודשיים) ולאייש. להטמעה רצינית צפה לפחות ל-1-2 מהנדסים, באופן קבוע. הצוותים שנכשלו איתו בדרך כלל השיקו פורטל עם catalog ריק או לא מעודכן. אסוף את <code>catalog-info.yaml</code> מכל ה-repos אוטומטית, הכשל את ה-CI כשהוא חסר, והשתמש ב-scorecards (יש owner, יש runbook, יש SLO, נמצא על ה-base image האחרון) כדי לשמור על ה-catalog חי.</blockquote>
+<p>ה-template גם צריך לאן לעשות deploy. האם כל צוות מקבל namespace, או cluster שלם?</p>`
       }
     },
     {
-      h: { en: "Multi-tenancy on Kubernetes: namespace vs vcluster vs cluster-per-tenant", he: "Multi-tenancy ב-Kubernetes: namespace מול vcluster מול cluster לכל tenant" },
+      h: { en: "How much of a cluster does each team get?", he: "כמה מה-cluster מקבל כל צוות?" },
       body: {
-        en: `<p>The tenancy model is one of the most expensive decisions to reverse. Choose by isolation need and trust level, not by fashion:</p>
+        en: `<p>This decision is very expensive to reverse, so choose by the isolation you need and the trust you have in the tenants, not by fashion. There are three common models. A <strong>vcluster</strong>, the middle one, is a virtual cluster: a separate API server that runs inside a namespace of a real cluster.</p>
 <table>
 <tr><th></th><th>Namespace per tenant</th><th>vcluster (virtual cluster)</th><th>Cluster per tenant</th></tr>
 <tr><td>Isolation</td><td>Soft: shared API server, CRDs, nodes, kernel</td><td>Own API server/etcd (or SQLite/k8s-backed), shared nodes &amp; kernel</td><td>Hard: separate control plane, nodes, often account</td></tr>
@@ -432,9 +480,12 @@ ${IDP_TEMPLATE}
 <tr><td>Ops burden</td><td>Lowest</td><td>Medium (sync quirks, version per vcluster)</td><td>Highest: N upgrades, N sets of add-ons — needs fleet tooling</td></tr>
 <tr><td>Fits</td><td>Internal teams that trust each other</td><td>Dev/preview envs, CI, teams needing own CRDs</td><td>Untrusted/regulated tenants, noisy neighbours, per-customer SaaS isolation</td></tr>
 </table>
+<p>As you move to the right you get stronger isolation, and you pay with money and work. For internal teams that trust each other, namespaces are usually enough, if you add the protections yourself. The first half of this sample shows some of them, and the second half creates a vcluster:</p>
 ${IDP_TENANCY}
-<p>Namespace tenancy only works with the full kit: ResourceQuota + LimitRange, default-deny NetworkPolicy, PSA <code>restricted</code>, RBAC bound to IdP groups, Argo CD AppProjects limiting destinations, and dedicated node pools (taints) for noisy or sensitive tenants. Shared kernel means a container escape is a cross-tenant breach; for truly hostile code add sandboxed runtimes (gVisor, Kata) or separate clusters.</p>`,
-        he: `<p>מודל ה-tenancy הוא אחת ההחלטות היקרות ביותר לשנות אחורה. בוחרים לפי צורך הבידוד ורמת האמון, לא לפי אופנה:</p>
+<p>A namespace alone isolates very little, and only the full kit makes the model work: ResourceQuota and LimitRange, a default-deny NetworkPolicy, PSA <code>restricted</code>, RBAC bound to the groups in your IdP, Argo CD AppProjects that limit the destinations, and dedicated node pools (with taints) for noisy or sensitive tenants.</p>
+<p>One thing stays shared in both of the first two models, and that's the kernel. A container escape there is a breach across tenants. For code that is really hostile, add sandboxed runtimes (gVisor, Kata) or use separate clusters.</p>
+<p>We have a path, a catalog and a place to run. Did it help?</p>`,
+        he: `<p>זאת אחת ההחלטות שהכי יקר להתחרט עליהן, אז בחר לפי מידת הבידוד שאתה צריך ומידת האמון ב-tenants, ולא לפי אופנה. יש שלושה מודלים נפוצים. האמצעי, <strong>vcluster</strong>, הוא cluster וירטואלי: API server נפרד שרץ בתוך namespace של cluster אמיתי.</p>
 <table>
 <tr><th></th><th>Namespace לכל tenant</th><th>vcluster (cluster וירטואלי)</th><th>Cluster לכל tenant</th></tr>
 <tr><td>בידוד</td><td>רך: API server, CRDs, nodes ו-kernel משותפים</td><td>API server/etcd משלו (או SQLite/מגובה k8s), nodes ו-kernel משותפים</td><td>קשיח: control plane, nodes ולרוב גם account נפרדים</td></tr>
@@ -443,39 +494,46 @@ ${IDP_TENANCY}
 <tr><td>עומס תפעולי</td><td>הכי נמוך</td><td>בינוני (quirks של sync, גרסה לכל vcluster)</td><td>הכי גבוה: N שדרוגים, N סטים של add-ons – צריך fleet tooling</td></tr>
 <tr><td>מתאים ל</td><td>צוותים פנימיים שסומכים זה על זה</td><td>סביבות dev/preview, CI, צוותים שצריכים CRDs משלהם</td><td>tenants לא אמינים/רגולטוריים, noisy neighbours, בידוד לכל לקוח ב-SaaS</td></tr>
 </table>
+<p>ככל שמתקדמים בטבלה מהמודל הראשון לאחרון, הבידוד מתחזק, ומשלמים עליו בכסף ובעבודה. לצוותים פנימיים שסומכים זה על זה, המודל הראשון בדרך כלל מספיק, בתנאי שתוסיף את ההגנות בעצמך. החצי הראשון של הדוגמה מראה חלק מהן, והחצי השני יוצר vcluster:</p>
 ${IDP_TENANCY}
-<p>Tenancy לפי namespace עובד רק עם הערכה המלאה: ResourceQuota + LimitRange, NetworkPolicy של default-deny, PSA <code>restricted</code>, RBAC שמחובר לקבוצות מה-IdP, AppProjects של Argo CD שמגבילים יעדים, ו-node pools ייעודיים (taints) ל-tenants רועשים או רגישים. Kernel משותף אומר ש-container escape הוא פריצה בין tenants; לקוד באמת עוין מוסיפים sandboxed runtimes (gVisor, Kata) או clusters נפרדים.</p>`
+<p>namespace לבדו מבודד מעט מאוד, ורק הערכה המלאה גורמת למודל לעבוד: ResourceQuota ו-LimitRange, NetworkPolicy של default-deny, PSA <code>restricted</code>, RBAC שמחובר לקבוצות ב-IdP, AppProjects של Argo CD שמגבילים את היעדים, ו-node pools ייעודיים (עם taints) ל-tenants רועשים או רגישים.</p>
+<p>דבר אחד נשאר משותף בשני המודלים הראשונים, וזה ה-kernel. container escape שם הוא פריצה מ-tenant אחד לאחר. לקוד שהוא באמת עוין, הוסף sandboxed runtimes (כמו gVisor או Kata) או השתמש ב-clusters נפרדים.</p>
+<p>יש לנו מסלול, catalog ומקום לרוץ בו. האם זה עזר?</p>`
       }
     },
     {
-      h: { en: "Platform as a product: metrics that matter", he: "Platform as a product: המדדים שחשובים" },
+      h: { en: "Did it help? Running the platform like a product", he: "אז זה עזר? להריץ את הפלטפורמה כמו מוצר" },
       body: {
-        en: `<p>A platform without users is a cost center. Run it like a product: user research (shadow a team shipping their first service), a public roadmap, SLOs for the platform itself, deprecation policy, and metrics on three levels:</p>
-<ul>
-<li><strong>Delivery outcomes (DORA)</strong> — deployment frequency, lead time for changes (commit to prod), change failure rate, and failed-deployment recovery time (the renamed MTTR). Recent DORA reports also track <em>rework rate</em> (unplanned deploys to fix user-facing issues). Measure per team, compare golden-path vs off-path services.</li>
-<li><strong>Adoption</strong> — % of services on the golden path, % on the latest template version, time-to-first-deploy for a new service (target: under a day, ideally under an hour), number of tickets to the platform team per month (should go <em>down</em>).</li>
-<li><strong>Experience</strong> — quarterly developer survey / NPS, SPACE-style satisfaction, top-3 friction points.</li>
-</ul>
+        en: `<p>A platform without users is just a cost, so run it like a product. Watch a team ship its first service, publish a roadmap, set SLOs for the platform itself, and have a policy for retiring old parts. Then measure at three levels.</p>
+<p>The first level is <strong>delivery outcomes, the DORA metrics</strong>: deployment frequency, lead time for changes (from commit to prod), change failure rate, and failed-deployment recovery time, which is the new name of MTTR. Recent DORA reports also follow the <em>rework rate</em>, meaning unplanned deploys that fix problems users see. Measure per team, and compare services on the golden path with services outside it.</p>
+<p>The second is <strong>adoption</strong>. How many services (in %) are on the golden path, and how many are on the latest version of the template? How long does the first deploy of a new service take? The target is under a day, and ideally under an hour. Count the monthly tickets to the platform team too. That number should go <em>down</em>.</p>
+<p>The third is <strong>experience</strong>: a survey of the developers every quarter (NPS, or satisfaction questions in the style of SPACE) and the top-3 friction points.</p>
+<p>Here is an example, before and after:</p>
 <pre>Before IDP                        After 9 months (golden path)
 time to first prod deploy: 3 wks  -&gt; 45 min
 platform tickets / month:  220    -&gt; 60
 deploys / service / week:  1.5    -&gt; 9
 change failure rate:       18%    -&gt; 7%  (standard canary + auto-rollback in template)
 services on golden path:   0%     -&gt; 72%</pre>
-<blockquote>💡 Real world: mandates kill platforms. If teams must be forced onto the path, the path is worse than what they have. Win the next three teams one at a time, publish their before/after numbers, and let adoption pull. Keep an "escape hatch" (raw Helm/Terraform) so power users don't fork the platform out of frustration.</blockquote>`,
-        he: `<p>פלטפורמה בלי משתמשים היא cost center. מריצים אותה כמו מוצר: מחקר משתמשים (ללוות צוות שמעלה את השירות הראשון שלו), roadmap פומבי, SLOs לפלטפורמה עצמה, מדיניות deprecation, ומדדים בשלוש רמות:</p>
-<ul>
-<li><strong>תוצאות delivery (DORA)</strong> – deployment frequency, lead time for changes (מ-commit לפרודקשן), change failure rate, ו-failed-deployment recovery time (ה-MTTR בשם החדש). דוחות DORA האחרונים עוקבים גם אחרי <em>rework rate</em> (deploys לא מתוכננים לתיקון בעיות שמשתמשים רואים). מודדים לכל צוות, ומשווים שירותים על ה-golden path מול כאלה שמחוצה לו.</li>
-<li><strong>Adoption</strong> – % שירותים על ה-golden path, % על הגרסה העדכנית של ה-template, time-to-first-deploy לשירות חדש (יעד: פחות מיום, באידיאל פחות משעה), מספר tickets לצוות הפלטפורמה בחודש (צריך <em>לרדת</em>).</li>
-<li><strong>חוויה</strong> – סקר מפתחים רבעוני / NPS, שביעות רצון בסגנון SPACE, שלוש נקודות החיכוך המובילות.</li>
-</ul>
+<p>The first line is the story of our new developer. The fourth is often the one that convinces management: the template came with a standard canary and automatic rollback, so fewer changes failed, even with many more deploys.</p>
+<blockquote>💡 Real world: mandates kill platforms. If you have to force teams onto the path, the path is worse than what they have. Win the next three teams one at a time, publish their before/after numbers, and let the results attract the others. Keep an "escape hatch" (raw Helm or Terraform), so that advanced users don't fork the platform out of frustration.</blockquote>
+<p>So where do you start on the first day? Not with a portal. Follow one developer through those three weeks, find the longest wait, and remove it with the tools you already have. Remember the order: a real pain, one golden path, a catalog with owners, and only then a nice screen.</p>
+<p>A golden path usually ends in a GitOps deploy, so continue with <a href="#/lesson/k8s-argocd">Argo CD</a>. For the "give me a Postgres" layer, read <a href="#/lesson/staff-terraform-at-scale">Terraform at scale</a>.</p>`,
+        he: `<p>פלטפורמה בלי משתמשים היא רק הוצאה, אז הרץ אותה כמו מוצר. לווה צוות שמעלה את השירות הראשון שלו, פרסם roadmap, הגדר SLOs לפלטפורמה עצמה, וקבע מדיניות להוצאה משימוש של חלקים ישנים. אחר כך מדוד בשלוש רמות.</p>
+<p>הרמה הראשונה היא <strong>תוצאות ה-delivery, כלומר מדדי DORA</strong>: deployment frequency, lead time for changes (מ-commit ועד פרודקשן), change failure rate, ו-failed-deployment recovery time, שהוא השם החדש של MTTR. דוחות DORA האחרונים עוקבים גם אחרי ה-<em>rework rate</em>, כלומר deploys לא מתוכננים שמתקנים בעיות שמשתמשים רואים. מדוד לכל צוות, והשווה בין שירותים על ה-golden path לשירותים מחוצה לו.</p>
+<p>השנייה היא <strong>אימוץ</strong>. כמה מהשירותים (ב-%) נמצאים על ה-golden path, וכמה על הגרסה האחרונה של ה-template? כמה זמן לוקח ה-deploy הראשון של שירות חדש? היעד הוא פחות מיום, ובמצב אידיאלי פחות משעה. ספור גם את ה-tickets החודשיים לצוות הפלטפורמה. המספר הזה צריך <em>לרדת</em>.</p>
+<p>השלישית היא <strong>חוויה</strong>: סקר מפתחים בכל רבעון (NPS, או שאלות שביעות רצון בסגנון SPACE) ושלוש נקודות החיכוך המובילות.</p>
+<p>הנה דוגמה, לפני ואחרי:</p>
 <pre>Before IDP                        After 9 months (golden path)
 time to first prod deploy: 3 wks  -&gt; 45 min
 platform tickets / month:  220    -&gt; 60
 deploys / service / week:  1.5    -&gt; 9
 change failure rate:       18%    -&gt; 7%  (standard canary + auto-rollback in template)
 services on golden path:   0%     -&gt; 72%</pre>
-<blockquote>💡 מהשטח: חובות (mandates) הורגים פלטפורמות. אם צריך להכריח צוותים לעלות על המסלול, המסלול גרוע ממה שיש להם. מנצחים את שלושת הצוותים הבאים אחד אחד, מפרסמים את מספרי ה-before/after שלהם, ונותנים ל-adoption למשוך. משאירים "escape hatch" (Helm/Terraform גולמי) כדי ש-power users לא יעשו fork לפלטפורמה מתוך תסכול.</blockquote>`
+<p>השורה הראשונה היא הסיפור של המפתח החדש שלנו. השורה שמשכנעת הנהלה היא הרבה פעמים הרביעית: ה-template הגיע עם canary סטנדרטי ו-rollback אוטומטי, ולכן פחות שינויים נכשלו, למרות שהיו הרבה יותר deploys.</p>
+<blockquote>💡 מהשטח: כפייה הורגת פלטפורמות. אם צריך להכריח צוותים לעלות על המסלול, המסלול גרוע ממה שיש להם. שכנע את שלושת הצוותים הבאים אחד אחד, פרסם את מספרי הלפני והאחרי שלהם, ותן לתוצאות למשוך את השאר. השאר "escape hatch" (Helm או Terraform גולמי), כדי שמשתמשים מתקדמים לא יעשו fork לפלטפורמה מתוך תסכול.</blockquote>
+<p>אז מאיפה מתחילים ביום הראשון? לא מפורטל. לווה מפתח אחד לאורך שלושת השבועות האלה, מצא את ההמתנה הארוכה ביותר, והורד אותה עם הכלים שכבר יש לך. זכור את הסדר: כאב אמיתי, golden path אחד, catalog עם בעלים, ורק אז מסך יפה.</p>
+<p>בדרך כלל golden path נגמר ב-deploy של GitOps, אז המשך אל <a href="#/lesson/k8s-argocd">Argo CD</a>. בשביל השכבה של "תן לי Postgres", קרא את השיעור על <a href="#/lesson/staff-terraform-at-scale">Terraform בקנה מידה גדול</a>.</p>`
       }
     }
   ],

@@ -212,7 +212,7 @@ Stateful firewall sees only half the flow -&gt; drops it</pre>
 <li>Each endpoint needs its own dedicated subnet, /28 to /24, delegated to <code>Microsoft.Network/dnsResolvers</code>. Limits: 10,000 QPS per endpoint, 1,000 rules per ruleset, 5 inbound endpoints per resolver. One resolver per VNet, same region.</li>
 </ul>
 <pre># from an on-prem server, BEFORE the conditional forwarder
-C:\&gt; nslookup stbankprod.blob.core.windows.net
+C:\\&gt; nslookup stbankprod.blob.core.windows.net
 Non-authoritative answer:
 Name:    blob.tlv21prdstr05a.store.core.windows.net
 Address: 20.60.x.x                 # public: wrong path
@@ -220,7 +220,7 @@ Aliases: stbankprod.blob.core.windows.net
          stbankprod.privatelink.blob.core.windows.net
 
 # AFTER: forwarder blob.core.windows.net -&gt; 10.0.250.4 (inbound endpoint)
-C:\&gt; nslookup stbankprod.blob.core.windows.net
+C:\\&gt; nslookup stbankprod.blob.core.windows.net
 Name:    stbankprod.privatelink.blob.core.windows.net
 Address: 10.20.4.5                 # private endpoint: goes over ER
 Aliases: stbankprod.blob.core.windows.net</pre>
@@ -233,7 +233,7 @@ Aliases: stbankprod.blob.core.windows.net</pre>
 <li>לכל endpoint צריך subnet ייעודי משלו, בגודל /28 עד /24, עם delegation ל-<code>Microsoft.Network/dnsResolvers</code>. מגבלות: 10,000 QPS לכל endpoint, 1,000 כללים לכל ruleset, 5 inbound endpoints לכל resolver. Resolver אחד לכל VNet, באותו region.</li>
 </ul>
 <pre># from an on-prem server, BEFORE the conditional forwarder
-C:\&gt; nslookup stbankprod.blob.core.windows.net
+C:\\&gt; nslookup stbankprod.blob.core.windows.net
 Non-authoritative answer:
 Name:    blob.tlv21prdstr05a.store.core.windows.net
 Address: 20.60.x.x                 # public: wrong path
@@ -241,7 +241,7 @@ Aliases: stbankprod.blob.core.windows.net
          stbankprod.privatelink.blob.core.windows.net
 
 # AFTER: forwarder blob.core.windows.net -&gt; 10.0.250.4 (inbound endpoint)
-C:\&gt; nslookup stbankprod.blob.core.windows.net
+C:\\&gt; nslookup stbankprod.blob.core.windows.net
 Name:    stbankprod.privatelink.blob.core.windows.net
 Address: 10.20.4.5                 # private endpoint: goes over ER
 Aliases: stbankprod.blob.core.windows.net</pre>

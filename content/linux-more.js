@@ -11,11 +11,19 @@ INFRA.lessons.push({
   order: 20,
   icon: "🗄️",
   level: 2,
-  minutes: 14,
+  minutes: 18,
   title: { en: "Filesystems, RAID & LVM", he: "Filesystems, RAID ו-LVM" },
   tldr: {
     en: "A filesystem turns raw blocks into files (inodes + journal + extents), RAID trades capacity for survival and speed, LVM lets you resize without downtime — and none of them is a backup.",
     he: "ה-filesystem הופך בלוקים גולמיים לקבצים (inodes + journal + extents), RAID מחליף נפח בשרידות ומהירות, LVM נותן לך לשנות גודל בלי downtime — ואף אחד מהם הוא לא גיבוי."
+  },
+  intro: {
+    en: `<p>An order was paid, the customer got a confirmation, and thirty seconds later the server lost power. After the reboot, the database is healthy and the order isn't there. The application had written it, and the write had returned success. So where was it?</p>
+<p>It was in RAM. Between "the program wrote it" and "it's on the disk" there are several layers, and each one makes its own promise: the page cache, the filesystem, the volume, the RAID array, and the disk itself.</p>
+<p>In this lesson we'll go through those layers from the inside out. By the end you'll be able to say when a write is really safe, choose a filesystem and a RAID level with numbers, and grow a full cloud disk with no downtime.</p>`,
+    he: `<p>הזמנה שולמה, הלקוח קיבל אישור, ושלושים שניות אחר כך נפל החשמל בשרת. אחרי ה-reboot ה-database בריא, וההזמנה לא שם. האפליקציה כתבה אותה, והכתיבה חזרה בהצלחה. אז איפה היא הייתה?</p>
+<p>היא הייתה ב-RAM. בין "התוכנה כתבה" לבין "זה על הדיסק" יש כמה שכבות, וכל אחת מבטיחה משהו אחר: ה-page cache, ה-filesystem, ה-volume, מערך ה-RAID והדיסק עצמו.</p>
+<p>בשיעור הזה נעבור על השכבות האלה מבפנים החוצה. בסוף תדע להגיד מתי כתיבה באמת בטוחה, לבחור filesystem ו-RAID level עם מספרים, ולהגדיל דיסק מלא בענן בלי downtime.</p>`
   },
   analogy: {
     en: "The disk is a huge warehouse of numbered shelves. The filesystem is the warehouse manager: an index card (inode) per item saying which shelves it sits on, and a logbook (journal) where he writes 'about to move X' before moving it, so a power cut never leaves the index half-updated. RAID is building several warehouses that mirror or share the load. LVM is movable walls: you can make a room bigger on a Tuesday afternoon without emptying it.",
@@ -23,14 +31,13 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What a filesystem actually does: inodes, journaling, extents", he: "מה filesystem עושה בפועל: inodes, journaling, extents" },
+      h: { en: "How blocks become files: inodes, extents and the journal", he: "איך בלוקים הופכים לקבצים: inodes, extents ו-journal" },
       body: {
-        en: `<p>A block device is just an array of 4 KiB blocks. The filesystem adds structure:</p>
-<ul>
-<li><strong>Inode</strong> — per-file metadata: owner, mode, timestamps, size and <em>where the data lives</em>. The file name is NOT in the inode; it lives in the directory entry that points to the inode number (that's why hard links work).</li>
-<li><strong>Extents</strong> — instead of listing every block (old ext2/ext3 indirect blocks), ext4/XFS store ranges: "blocks 1,000,000–1,032,767". One ext4 extent covers up to 128 MiB, so a 1 GB file needs ~8 entries instead of 262,144 block pointers. Less metadata, less fragmentation.</li>
-<li><strong>Journal</strong> — a write-ahead log for metadata. Before changing the inode table/bitmaps, the FS writes the intent to the journal; after a crash it replays the journal in seconds instead of a full <code>fsck</code> that took hours on big disks. ext4 default is <code>data=ordered</code>: metadata is journaled, data blocks are written before the metadata that points at them.</li>
-</ul>
+        en: `<p>A block device is just an array of 4 KiB blocks. It doesn't know what a file is. The filesystem adds that idea with three structures.</p>
+<p>The first is the <strong>inode</strong>, a small record for each file: the owner, the mode, the timestamps, the size, and <em>where the data lives</em>. One thing is missing from it on purpose: the file name. The name lives in the directory entry, which points to the inode number. That's why hard links work: two names, one inode.</p>
+<p>The second is the <strong>extent</strong>. The old ext2/ext3 kept a list of every single block of the file (indirect blocks). ext4 and XFS store ranges instead: "blocks 1,000,000–1,032,767". One ext4 extent covers up to 128 MiB, so a 1 GB file needs about 8 entries instead of 262,144 block pointers. That means less metadata and less fragmentation.</p>
+<p>The third is the <strong>journal</strong>, a write-ahead log for the metadata. Before the filesystem changes the inode table or the bitmaps, it writes what it's about to do. After a crash it replays the journal in seconds, instead of running a full <code>fsck</code> that took hours on big disks. The ext4 default is <code>data=ordered</code>: only the metadata goes through the journal, and the data blocks are written before the metadata that points at them.</p>
+<p>You can see all three on a live machine:</p>
 <pre>$ stat /var/log/syslog
   File: /var/log/syslog
   Size: 1849302     Blocks: 3616   IO Block: 4096  regular file
@@ -40,13 +47,14 @@ $ sudo filefrag -v /var/lib/mysql/ibdata1 | tail -2
 ibdata1: 3 extents found
 $ sudo dumpe2fs -h /dev/nvme0n1p1 | grep -E 'features|Journal size'
 Filesystem features:      has_journal ext_attr resize_inode dir_index extent ...
-Journal size:             64M</pre>`,
-        he: `<p>block device הוא בסך הכל מערך של בלוקים של 4 KiB. ה-filesystem מוסיף מבנה:</p>
-<ul>
-<li><strong>Inode</strong> — metadata לכל קובץ: בעלים, הרשאות, זמנים, גודל ו<em>איפה הדאטה יושב</em>. שם הקובץ לא נמצא ב-inode; הוא יושב ב-directory entry שמצביע על מספר ה-inode (בגלל זה hard links עובדים).</li>
-<li><strong>Extents</strong> — במקום לרשום כל בלוק (ה-indirect blocks של ext2/ext3), ext4/XFS שומרים טווחים: "בלוקים 1,000,000–1,032,767". extent אחד ב-ext4 מכסה עד 128 MiB, אז קובץ של 1GB צריך בערך 8 רשומות במקום 262,144 מצביעים. פחות metadata, פחות פרגמנטציה.</li>
-<li><strong>Journal</strong> — write-ahead log ל-metadata. לפני שמשנים את טבלת ה-inodes/bitmaps, ה-FS כותב את הכוונה ל-journal; אחרי קריסה הוא עושה replay לג'ורנל בשניות במקום <code>fsck</code> מלא שלקח שעות על דיסקים גדולים. ברירת המחדל ב-ext4 היא <code>data=ordered</code>: ה-metadata עובר journal, ובלוקי הדאטה נכתבים לפני ה-metadata שמצביע עליהם.</li>
-</ul>
+Journal size:             64M</pre>
+<p><code>stat</code> prints the inode number and the link count. <code>filefrag</code> says the whole MySQL file is made of 3 extents, so it's barely fragmented. <code>dumpe2fs</code> confirms that the filesystem has a journal (<code>has_journal</code>) and uses extents.</p>
+<p>Notice what the journal protects: the structure of the filesystem, not the last thing your application wrote. For that we need to see where a write waits.</p>`,
+        he: `<p>block device הוא בסך הכול מערך של בלוקים של 4 KiB. הוא לא יודע מה זה קובץ. את הרעיון הזה מוסיף ה-filesystem, עם שלושה מבנים.</p>
+<p>הראשון הוא ה-<strong>inode</strong>, רשומה קטנה לכל קובץ: הבעלים, ההרשאות, הזמנים, הגודל ו<em>איפה הדאטה יושב</em>. דבר אחד חסר בה בכוונה: שם הקובץ. השם נמצא ב-directory entry, שמצביע על מספר ה-inode. שני שמות יכולים להצביע על אותו inode, וזה כל הסוד של hard link.</p>
+<p>השני הוא ה-<strong>extent</strong>. המערכות הישנות, ext2/ext3, החזיקו רשימה של כל בלוק ובלוק בקובץ (indirect blocks). ב-ext4 וב-XFS שומרים במקום זה טווחים: "בלוקים 1,000,000–1,032,767". extent אחד ב-ext4 מכסה עד 128 MiB, ולכן לקובץ של 1GB מספיקות בערך 8 רשומות במקום 262,144 מצביעים. התוצאה היא פחות metadata ופחות פרגמנטציה.</p>
+<p>השלישי הוא ה-<strong>journal</strong>, שהוא write-ahead log ל-metadata. לפני שה-filesystem משנה את טבלת ה-inodes או את ה-bitmaps, הוא רושם מה הוא עומד לעשות. אחרי קריסה הוא עושה replay ל-journal בשניות, במקום להריץ <code>fsck</code> מלא שלקח שעות על דיסקים גדולים. ברירת המחדל ב-ext4 היא <code>data=ordered</code>: רק ה-metadata עובר דרך ה-journal, ובלוקי הדאטה נכתבים לפני ה-metadata שמצביע עליהם.</p>
+<p>את שלושתם אפשר לראות על מכונה חיה:</p>
 <pre>$ stat /var/log/syslog
   File: /var/log/syslog
   Size: 1849302     Blocks: 3616   IO Block: 4096  regular file
@@ -56,38 +64,48 @@ $ sudo filefrag -v /var/lib/mysql/ibdata1 | tail -2
 ibdata1: 3 extents found
 $ sudo dumpe2fs -h /dev/nvme0n1p1 | grep -E 'features|Journal size'
 Filesystem features:      has_journal ext_attr resize_inode dir_index extent ...
-Journal size:             64M</pre>`
+Journal size:             64M</pre>
+<p>הפקודה <code>stat</code> מדפיסה את מספר ה-inode ואת מספר ה-links. לפי <code>filefrag</code>, כל הקובץ של MySQL בנוי מ-3 extents, כלומר הוא כמעט לא מפורגמנט. ו-<code>dumpe2fs</code> מאשר שיש journal (<code>has_journal</code>) ושמשתמשים ב-extents.</p>
+<p>שים לב על מה ה-journal מגן: על המבנה של ה-filesystem, לא על הדבר האחרון שהאפליקציה שלך כתבה. בשביל זה צריך לראות איפה כתיבה מחכה.</p>`
       }
     },
     {
-      h: { en: "ext4 vs XFS vs btrfs/ZFS — and the page cache, fsync, O_DIRECT", he: "ext4 מול XFS מול btrfs/ZFS — וה-page cache, fsync, O_DIRECT" },
+      h: { en: "\"Written\" is not \"saved\": choosing a filesystem, the page cache and fsync", he: "\"נכתב\" זה לא \"נשמר\": בחירת filesystem, ה-page cache ו-fsync" },
       body: {
-        en: `<table>
+        en: `<p>First, which filesystem are you standing on? These are the ones you'll meet:</p>
+<table>
 <tr><th>FS</th><th>Strengths</th><th>Watch out</th></tr>
 <tr><td>ext4</td><td>Default on Ubuntu/Debian, rock solid, can shrink (offline)</td><td>Inode count fixed at mkfs; max 16 TiB file</td></tr>
 <tr><td>XFS</td><td>Default on RHEL/Amazon Linux, great with big files and parallel IO, dynamic inodes</td><td><strong>Cannot shrink</strong>, ever</td></tr>
 <tr><td>btrfs / ZFS</td><td>Copy-on-write, checksums on every block (detects bit rot), cheap snapshots, built-in RAID &amp; compression</td><td>More RAM/CPU (ZFS ARC), CoW fragments DB files; btrfs RAID5/6 still not recommended</td></tr>
 </table>
-<p><strong>The page cache.</strong> <code>write()</code> returns as soon as the data is copied into RAM (a "dirty page"). The kernel flushes it later — dirty pages older than ~30s (<code>vm.dirty_expire_centisecs=3000</code>) or when dirty memory crosses <code>vm.dirty_ratio</code>. Pull the power before that and the "written" data is gone. <code>fsync(fd)</code> blocks until the data and metadata are on stable storage. That's why databases fsync their WAL on every commit, and why fsync latency (~0.1 ms on local NVMe, ~0.5–2 ms on network disks) caps your commit rate.</p>
-<p><strong>O_DIRECT</strong> bypasses the page cache entirely. Databases with their own buffer pool use it to avoid caching every page twice: MySQL <code>innodb_flush_method=O_DIRECT</code>. PostgreSQL does the opposite — it leans on the page cache (<code>shared_buffers</code> ≈ 25% of RAM, the OS caches the rest).</p>
-<p><strong>Mount options:</strong> by default Linux uses <code>relatime</code> (atime updated at most once a day); <code>noatime</code> removes the write-on-read entirely — a free win for data volumes. Others you'll meet: <code>nofail</code>, <code>discard</code> (online TRIM; many prefer a weekly <code>fstrim.timer</code>), <code>nodev,nosuid,noexec</code> for <code>/tmp</code>.</p>
-<blockquote>💡 Real world: a team ran Kafka on btrfs with default CoW and saw throughput collapse as segment files fragmented. Moving to XFS + <code>noatime</code> fixed it. For databases and log-structured systems, XFS or ext4 is the boring, correct default.</blockquote>`,
-        he: `<table>
+<p>For most servers the default of your distribution is the right answer. Just don't put XFS on a volume you may want to make smaller.</p>
+<p><strong>The page cache.</strong> All of them share the same behaviour on writes. <code>write()</code> returns as soon as the data is copied into RAM, as a "dirty page". The kernel flushes it later: when the page is older than ~30s (<code>vm.dirty_expire_centisecs=3000</code>), or when dirty memory crosses <code>vm.dirty_ratio</code>. If the power goes out before that, the "written" data is gone. That's our lost order.</p>
+<p>To get a real promise, a program calls <code>fsync(fd)</code>, which blocks until the data and the metadata are on stable storage. Databases fsync their WAL on every commit for exactly this reason. It also means that the fsync latency caps your commit rate: about 0.1 ms on local NVMe, about 0.5–2 ms on network disks.</p>
+<p><strong>O_DIRECT</strong> bypasses the page cache entirely. A database with its own buffer pool uses it so that each page isn't cached twice; in MySQL it's <code>innodb_flush_method=O_DIRECT</code>. PostgreSQL does the opposite and leans on the page cache: <code>shared_buffers</code> is about 25% of RAM, and the OS caches the rest.</p>
+<p><strong>Mount options</strong> are the last small choice. By default Linux uses <code>relatime</code>, which updates the access time of a file at most once a day. <code>noatime</code> removes this write-on-read entirely, a free win for data volumes. You'll also meet <code>nofail</code> (don't block the boot if the disk is missing), <code>discard</code> (online TRIM; many prefer a weekly <code>fstrim.timer</code>), and <code>nodev,nosuid,noexec</code> for <code>/tmp</code>.</p>
+<blockquote>💡 Real world: a team ran Kafka on btrfs with the default CoW and saw throughput collapse as the segment files fragmented. Moving to XFS + <code>noatime</code> fixed it. For databases and log-structured systems, XFS or ext4 is the boring, correct default.</blockquote>
+<p>With fsync, the data reached the disk. But a disk can die too.</p>`,
+        he: `<p>קודם כול, על איזה filesystem אתה עומד? אלה שתפגוש:</p>
+<table>
 <tr><th>FS</th><th>חוזקות</th><th>שים לב</th></tr>
 <tr><td>ext4</td><td>ברירת מחדל ב-Ubuntu/Debian, יציב כמו סלע, אפשר להקטין (offline)</td><td>מספר ה-inodes קבוע ב-mkfs; קובץ מקסימלי 16 TiB</td></tr>
 <tr><td>XFS</td><td>ברירת מחדל ב-RHEL/Amazon Linux, מצוין לקבצים גדולים ו-IO מקבילי, inodes דינמיים</td><td><strong>אי אפשר להקטין</strong>, אף פעם</td></tr>
 <tr><td>btrfs / ZFS</td><td>Copy-on-write, checksum לכל בלוק (מזהה bit rot), snapshots זולים, RAID ודחיסה מובנים</td><td>יותר RAM/CPU (ה-ARC של ZFS), CoW מפרגמנט קבצי DB; RAID5/6 ב-btrfs עדיין לא מומלץ</td></tr>
 </table>
-<p><strong>ה-page cache.</strong> <code>write()</code> חוזר ברגע שהדאטה הועתק ל-RAM ("dirty page"). ה-kernel עושה flush אחר כך — dirty pages שגילם מעל ~30 שניות (<code>vm.dirty_expire_centisecs=3000</code>) או כשהזיכרון המלוכלך עובר את <code>vm.dirty_ratio</code>. תנתק חשמל לפני זה והדאטה ש"נכתב" נעלם. <code>fsync(fd)</code> חוסם עד שהדאטה וה-metadata על אחסון יציב. בגלל זה דאטאבייסים עושים fsync ל-WAL בכל commit, ובגלל זה ה-latency של fsync (~0.1ms על NVMe מקומי, ~0.5–2ms על דיסק רשת) מגביל את קצב ה-commits.</p>
-<p><strong>O_DIRECT</strong> עוקף את ה-page cache לגמרי. דאטאבייסים עם buffer pool משלהם משתמשים בו כדי לא לשמור כל דף פעמיים: MySQL <code>innodb_flush_method=O_DIRECT</code>. PostgreSQL עושה הפוך — נשען על ה-page cache (<code>shared_buffers</code> ≈ 25% מה-RAM, ומערכת ההפעלה מחזיקה את השאר).</p>
-<p><strong>Mount options:</strong> כברירת מחדל לינוקס משתמש ב-<code>relatime</code> (atime מתעדכן לכל היותר פעם ביום); <code>noatime</code> מבטל את הכתיבה-בזמן-קריאה לגמרי — רווח חינמי ל-data volumes. עוד כאלה שתפגוש: <code>nofail</code>, <code>discard</code> (TRIM אונליין; רבים מעדיפים <code>fstrim.timer</code> שבועי), <code>nodev,nosuid,noexec</code> ל-<code>/tmp</code>.</p>
-<blockquote>💡 מהשטח: צוות הריץ Kafka על btrfs עם CoW דיפולטי וראה את ה-throughput קורס ככל שקבצי ה-segment התפרגמנטו. מעבר ל-XFS + <code>noatime</code> פתר את זה. לדאטאבייסים ומערכות log-structured, XFS או ext4 הם ברירת המחדל המשעממת והנכונה.</blockquote>`
+<p>ברוב השרתים התשובה הנכונה היא ברירת המחדל של ההפצה. רק אל תשים XFS על volume שאולי תרצה להקטין.</p>
+<p><strong>ה-page cache.</strong> בכתיבה כולם מתנהגים אותו דבר. <code>write()</code> חוזר ברגע שהדאטה הועתק ל-RAM, בתור "dirty page". ה-kernel עושה לו flush מאוחר יותר: כשהדף בן יותר מ-30 שניות בערך (<code>vm.dirty_expire_centisecs=3000</code>), או כשהזיכרון המלוכלך עובר את <code>vm.dirty_ratio</code>. אם החשמל נופל לפני זה, הדאטה ש"נכתב" נעלם. זו ההזמנה האבודה שלנו.</p>
+<p>כדי לקבל הבטחה אמיתית, התוכנה קוראת ל-<code>fsync(fd)</code>, שחוסם עד שהדאטה וה-metadata נמצאים על אחסון יציב. בדיוק בגלל זה databases עושים fsync ל-WAL בכל commit. מכאן גם שה-latency של fsync מגביל את קצב ה-commits: בערך 0.1ms על NVMe מקומי, ובערך 0.5–2ms על דיסק רשת.</p>
+<p><strong>O_DIRECT</strong> עוקף את ה-page cache לגמרי. database עם buffer pool משלו משתמש בו כדי לא לשמור כל דף פעמיים; ב-MySQL זה <code>innodb_flush_method=O_DIRECT</code>. לעומתו PostgreSQL עושה הפוך ונשען על ה-page cache: ה-<code>shared_buffers</code> הוא בערך 25% מה-RAM, ואת השאר מחזיקה מערכת ההפעלה.</p>
+<p><strong>Mount options</strong> הן הבחירה הקטנה האחרונה. כברירת מחדל לינוקס משתמש ב-<code>relatime</code>, שמעדכן את זמן הגישה לקובץ לכל היותר פעם ביום. עם <code>noatime</code> הכתיבה-בזמן-קריאה הזו נעלמת לגמרי, וזה רווח חינם ל-data volumes. תפגוש גם את <code>nofail</code> (לא לחסום את ה-boot אם הדיסק חסר), את <code>discard</code> (TRIM אונליין; רבים מעדיפים <code>fstrim.timer</code> שבועי) ואת <code>nodev,nosuid,noexec</code> בשביל <code>/tmp</code>.</p>
+<blockquote>💡 מהשטח: צוות הריץ Kafka על btrfs עם ה-CoW של ברירת המחדל וראה את ה-throughput קורס ככל שקבצי ה-segment התפרגמנטו. מעבר ל-XFS עם <code>noatime</code> פתר את זה. ל-databases ולמערכות log-structured, הבחירה המשעממת והנכונה היא XFS או ext4.</blockquote>
+<p>עם fsync הדאטה הגיע לדיסק. אבל גם דיסק יכול למות.</p>`
       }
     },
     {
-      h: { en: "RAID 0/1/5/6/10: capacity, failure math, write penalty", he: "RAID 0/1/5/6/10: נפח, חשבון כשלים, write penalty" },
+      h: { en: "When a disk dies: RAID levels, the write penalty and the rebuild", he: "כשדיסק מת: רמות RAID, ה-write penalty וה-rebuild" },
       body: {
-        en: `<p>Example array: <strong>6 × 4 TB disks, ~200 random IOPS each</strong> (HDD) = 1,200 raw IOPS.</p>
+        en: `<p>RAID combines several disks into one, and every level makes a different deal between capacity, speed and survival. To compare them, take one array: <strong>6 × 4 TB disks, ~200 random IOPS each</strong> (HDD), which is 1,200 raw IOPS.</p>
 <table>
 <tr><th>Level</th><th>Usable</th><th>Survives</th><th>Write penalty</th><th>100% random-write IOPS</th></tr>
 <tr><td>RAID 0 (stripe)</td><td>24 TB (n)</td><td>0 disks — one dies, all data dies</td><td>1</td><td>1,200</td></tr>
@@ -96,16 +114,20 @@ Journal size:             64M</pre>`
 <tr><td>RAID 6 (2 parity)</td><td>16 TB (n-2)</td><td>any 2 disks</td><td>6</td><td>200</td></tr>
 <tr><td>RAID 10 (mirrored stripes)</td><td>12 TB (n/2)</td><td>1 per mirror pair (up to 3 if lucky)</td><td>2</td><td>600</td></tr>
 </table>
-<p><strong>Why the penalty?</strong> A small RAID 5 write = read old data + read old parity + write new data + write new parity = 4 IOs. RAID 6 has two parities = 6 IOs. RAID 10 just writes both mirrors = 2.</p>
-<p><strong>The rebuild problem:</strong> when a 16 TB disk dies in RAID 5, the rebuild reads every other disk end to end — often 24+ hours of heavy load on disks of the same age and batch. A second failure or an unrecoverable read error (spec'd ~1 per 10<sup>14</sup>–10<sup>15</sup> bits on HDDs) during that window = array lost. That's why large HDD arrays use RAID 6 or RAID 10, never RAID 5.</p>
+<p>Look at the last column: the same six disks give 1,200 write IOPS or 200, depending only on the level.</p>
+<p><strong>Why is there a penalty?</strong> A small write in RAID 5 has to keep the parity correct, so it reads the old data and the old parity, then writes the new data and the new parity: 4 IOs. RAID 6 has two parities, so 6 IOs. RAID 10 just writes to both mirrors: 2.</p>
+<p><strong>The rebuild is the dangerous part.</strong> When a 16 TB disk dies in RAID 5, the rebuild reads every other disk from end to end. That's often 24+ hours of heavy load, on disks of the same age and the same batch. If a second disk fails in that window, or a sector can't be read (the spec for HDDs is about 1 error per 10<sup>14</sup>–10<sup>15</sup> bits), the array is lost. That's why large HDD arrays use RAID 6 or RAID 10, never RAID 5.</p>
+<p>In Linux, software RAID is managed with <code>mdadm</code>. Here we build a RAID 10 from four disks and watch it synchronize:</p>
 <pre>$ sudo mdadm --create /dev/md0 --level=10 --raid-devices=4 /dev/nvme{1..4}n1
 $ cat /proc/mdstat
 md0 : active raid10 nvme4n1[3] nvme3n1[2] nvme2n1[1] nvme1n1[0]
       3750481920 blocks super 1.2 512K chunks 2 near-copies [4/4] [UUUU]
       [=====&gt;...............]  resync = 27.4% (1027.../3750...) finish=41.2min
 $ sudo mdadm --detail /dev/md0 | grep -E 'State|Failed'</pre>
-<blockquote>⚠️ Production tip: <strong>RAID is not a backup.</strong> RAID protects against a disk dying. It faithfully mirrors <code>rm -rf</code>, ransomware, a bad migration and filesystem corruption to every disk instantly. Backups = separate copies, separate account/location, tested restores.</blockquote>`,
-        he: `<p>מערך לדוגמה: <strong>6 דיסקים × 4TB, בערך 200 random IOPS כל אחד</strong> (HDD) = 1,200 IOPS גולמיים.</p>
+<p>In <code>/proc/mdstat</code>, <code>[4/4] [UUUU]</code> means that all four disks are up. A failed disk appears as an underscore instead of a <code>U</code>, and that's what you should alert on. The <code>resync</code> line shows the progress; the array is already usable while it runs.</p>
+<blockquote>⚠️ Production tip: <strong>RAID is not a backup.</strong> It protects you from a disk dying. An <code>rm -rf</code>, ransomware, a bad migration or filesystem corruption is copied faithfully to every disk, instantly. A backup is a separate copy, in a separate account or location, with a restore that you've tested.</blockquote>
+<p>RAID decides how disks survive. It doesn't help when you simply run out of space.</p>`,
+        he: `<p>RAID מחבר כמה דיסקים לאחד, וכל level עושה עסקה אחרת בין נפח, מהירות ושרידות. כדי להשוות, קח מערך אחד: <strong>6 דיסקים × 4TB, בערך 200 random IOPS כל אחד</strong> (HDD), כלומר 1,200 IOPS גולמיים.</p>
 <table>
 <tr><th>Level</th><th>נפח שמיש</th><th>שורד</th><th>Write penalty</th><th>IOPS ב-100% כתיבה רנדומלית</th></tr>
 <tr><td>RAID 0 (stripe)</td><td>24TB (n)</td><td>0 דיסקים — אחד מת, כל הדאטה מת</td><td>1</td><td>1,200</td></tr>
@@ -114,21 +136,26 @@ $ sudo mdadm --detail /dev/md0 | grep -E 'State|Failed'</pre>
 <tr><td>RAID 6 (שני parity)</td><td>16TB (n-2)</td><td>כל 2 דיסקים</td><td>6</td><td>200</td></tr>
 <tr><td>RAID 10 (stripe של mirrors)</td><td>12TB (n/2)</td><td>1 בכל זוג mirror (עד 3 אם יש מזל)</td><td>2</td><td>600</td></tr>
 </table>
-<p><strong>למה יש penalty?</strong> כתיבה קטנה ב-RAID 5 = קריאת הדאטה הישן + קריאת ה-parity הישן + כתיבת הדאטה החדש + כתיבת ה-parity החדש = 4 פעולות IO. ב-RAID 6 יש שני parity = 6. RAID 10 פשוט כותב לשני ה-mirrors = 2.</p>
-<p><strong>בעיית ה-rebuild:</strong> כשדיסק של 16TB מת ב-RAID 5, ה-rebuild קורא כל דיסק אחר מתחילתו ועד סופו — לרוב 24+ שעות של עומס כבד על דיסקים באותו גיל ומאותה סדרת ייצור. כשל שני או unrecoverable read error (לפי ה-spec בערך 1 ל-10<sup>14</sup>–10<sup>15</sup> ביטים ב-HDD) בחלון הזה = המערך אבוד. בגלל זה מערכי HDD גדולים רצים על RAID 6 או RAID 10, אף פעם לא RAID 5.</p>
+<p>הסתכל על העמודה האחרונה: אותם שישה דיסקים נותנים 1,200 IOPS בכתיבה או 200, ומה שקובע הוא רק ה-level.</p>
+<p><strong>למה יש penalty?</strong> כתיבה קטנה ב-RAID 5 חייבת לשמור על parity נכון, ולכן היא קוראת את הדאטה הישן ואת ה-parity הישן, ואז כותבת את הדאטה החדש ואת ה-parity החדש: 4 פעולות IO. ב-RAID 6 יש שני parity, ולכן 6. ב-RAID 10 פשוט כותבים לשני ה-mirrors: 2.</p>
+<p><strong>החלק המסוכן הוא ה-rebuild.</strong> כשדיסק של 16TB מת ב-RAID 5, ה-rebuild קורא כל דיסק אחר מתחילתו ועד סופו. לרוב אלה 24+ שעות של עומס כבד, על דיסקים באותו גיל ומאותה סדרת ייצור. אם בחלון הזה נופל דיסק שני, או שיש סקטור שאי אפשר לקרוא (לפי ה-spec של HDD, בערך שגיאה אחת ל-10<sup>14</sup>–10<sup>15</sup> ביטים), המערך אבוד. לכן מערכי HDD גדולים רצים על RAID 6 או RAID 10, אף פעם לא על RAID 5.</p>
+<p>בלינוקס מנהלים software RAID עם <code>mdadm</code>. כאן בונים RAID 10 מארבעה דיסקים ומסתכלים עליו מסתנכרן:</p>
 <pre>$ sudo mdadm --create /dev/md0 --level=10 --raid-devices=4 /dev/nvme{1..4}n1
 $ cat /proc/mdstat
 md0 : active raid10 nvme4n1[3] nvme3n1[2] nvme2n1[1] nvme1n1[0]
       3750481920 blocks super 1.2 512K chunks 2 near-copies [4/4] [UUUU]
       [=====&gt;...............]  resync = 27.4% (1027.../3750...) finish=41.2min
 $ sudo mdadm --detail /dev/md0 | grep -E 'State|Failed'</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <strong>RAID זה לא גיבוי.</strong> RAID מגן מפני דיסק שמת. הוא משכפל בנאמנות <code>rm -rf</code>, ransomware, מיגרציה גרועה ו-corruption של ה-filesystem לכל הדיסקים, מיידית. גיבוי = עותקים נפרדים, ב-account/מיקום נפרד, עם restore שנבדק.</blockquote>`
+<p>בתוך <code>/proc/mdstat</code>, הסימון <code>[4/4] [UUUU]</code> אומר שכל ארבעת הדיסקים למעלה. דיסק שנפל מופיע כקו תחתון במקום <code>U</code>, ועל זה כדאי להתריע. שורת ה-<code>resync</code> מראה את ההתקדמות; במערך אפשר להשתמש כבר בזמן שהיא רצה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <strong>RAID זה לא גיבוי.</strong> הוא מגן עליך מדיסק שמת. את <code>rm -rf</code>, את ה-ransomware, את המיגרציה הגרועה ואת ה-corruption של ה-filesystem הוא משכפל בנאמנות לכל הדיסקים, מיד. גיבוי הוא עותק נפרד, ב-account או במיקום נפרד, עם restore שבדקת.</blockquote>
+<p>RAID קובע איך דיסקים שורדים. הוא לא עוזר כשפשוט נגמר המקום.</p>`
       }
     },
     {
-      h: { en: "LVM: PV → VG → LV, online extend, snapshots", he: "LVM: PV ← VG ← LV, הגדלה אונליין, snapshots" },
+      h: { en: "Movable walls: LVM, from PV to VG to LV", he: "קירות ניידים: LVM, מ-PV ל-VG ול-LV" },
       body: {
-        en: `<p>LVM adds a layer between disks and filesystems: <strong>Physical Volumes</strong> (disks/partitions) are pooled into a <strong>Volume Group</strong>, which is carved into <strong>Logical Volumes</strong> that you format and mount. Add a disk to the pool, grow any LV — online.</p>
+        en: `<p>LVM adds a layer between the disks and the filesystems. Disks or partitions become <strong>Physical Volumes</strong>. These are pooled into a <strong>Volume Group</strong>, and from the pool you carve <strong>Logical Volumes</strong>, which you format and mount like any disk. When space runs out, you add a disk to the pool and grow any LV, online.</p>
+<p>Here a Postgres volume is created and grown, gets another disk, and is snapshotted before an upgrade.</p>
 <pre>$ sudo pvcreate /dev/nvme1n1 /dev/nvme2n1
 $ sudo vgcreate data /dev/nvme1n1 /dev/nvme2n1
 $ sudo lvcreate -n pg -L 300G data
@@ -143,9 +170,12 @@ $ sudo pvcreate /dev/nvme3n1 &amp;&amp; sudo vgextend data /dev/nvme3n1
 # Snapshot (copy-on-write) before a risky upgrade:
 $ sudo lvcreate -s -n pg-pre-upgrade -L 20G /dev/data/pg
 $ sudo lvs   # watch Data% of the snapshot</pre>
-<p><code>-r</code> (<code>--resizefs</code>) calls <code>resize2fs</code> or <code>xfs_growfs</code> for you. An LVM snapshot stores only changed blocks; if it fills its reserved space (20G above) it becomes <strong>invalid</strong> — size it for the change rate and delete it soon. CoW snapshots also slow writes to the origin while they exist.</p>
-<blockquote>💡 Real world: in the cloud you often don't need LVM for a single disk — EBS/PD/Managed Disks resize online and have their own snapshots. LVM still shines for striping several volumes together (<code>lvcreate -i 4</code>) to multiply IOPS/throughput, and on bare metal.</blockquote>`,
-        he: `<p>LVM מוסיף שכבה בין הדיסקים ל-filesystems: <strong>Physical Volumes</strong> (דיסקים/מחיצות) מאוגדים ל-<strong>Volume Group</strong>, שממנו חותכים <strong>Logical Volumes</strong> שאותם אתה מפרמט ועושה להם mount. מוסיפים דיסק ל-pool, מגדילים כל LV — אונליין.</p>
+<p>In the output of <code>vgs</code>, look at <code>VFree</code>: the pool has 99.99g that no LV uses yet. That's why <code>lvextend</code> can add 50G on the spot. The <code>-r</code> flag (<code>--resizefs</code>) also grows the filesystem, by calling <code>resize2fs</code> or <code>xfs_growfs</code> for you.</p>
+<p>A snapshot needs more care. It stores only the blocks that changed since it was taken (copy-on-write), in the space that you reserved: 20G here. If that space fills up, the snapshot becomes <strong>invalid</strong>. So size it for the rate of change, watch <code>Data%</code>, and delete it soon, because writes to the original volume are slower as long as it exists.</p>
+<blockquote>💡 Real world: in the cloud you often don't need LVM for a single disk, because EBS, PD and Managed Disks resize online and have their own snapshots. LVM still shines when you stripe several volumes together (<code>lvcreate -i 4</code>) to multiply IOPS and throughput, and on bare metal.</blockquote>
+<p>So how do you grow a disk in the cloud, without LVM?</p>`,
+        he: `<p>LVM מוסיף שכבה בין הדיסקים ל-filesystems. דיסקים או מחיצות הופכים ל-<strong>Physical Volumes</strong>. אותם מאגדים ל-<strong>Volume Group</strong>, ומה-pool הזה חותכים <strong>Logical Volumes</strong>, שמפרמטים ועושים להם mount כמו לכל דיסק. כשנגמר המקום, מוסיפים דיסק ל-pool ומגדילים כל LV, אונליין.</p>
+<p>כאן יוצרים volume ל-Postgres, מגדילים אותו, מוסיפים דיסק, ולוקחים snapshot לפני שדרוג.</p>
 <pre>$ sudo pvcreate /dev/nvme1n1 /dev/nvme2n1
 $ sudo vgcreate data /dev/nvme1n1 /dev/nvme2n1
 $ sudo lvcreate -n pg -L 300G data
@@ -160,14 +190,16 @@ $ sudo pvcreate /dev/nvme3n1 &amp;&amp; sudo vgextend data /dev/nvme3n1
 # Snapshot (copy-on-write) before a risky upgrade:
 $ sudo lvcreate -s -n pg-pre-upgrade -L 20G /dev/data/pg
 $ sudo lvs   # watch Data% of the snapshot</pre>
-<p><code>-r</code> (<code>--resizefs</code>) קורא בשבילך ל-<code>resize2fs</code> או <code>xfs_growfs</code>. snapshot של LVM שומר רק בלוקים שהשתנו; אם הוא ממלא את המקום ששמרת לו (20G למעלה) הוא הופך ל-<strong>invalid</strong> — תגדיר לו גודל לפי קצב השינויים ותמחק אותו מהר. snapshots מסוג CoW גם מאטים כתיבות ל-origin כל עוד הם קיימים.</p>
-<blockquote>💡 מהשטח: בענן לרוב אין צורך ב-LVM לדיסק בודד — EBS/PD/Managed Disks גדלים אונליין ויש להם snapshots משלהם. LVM עדיין מבריק כשעושים striping לכמה volumes יחד (<code>lvcreate -i 4</code>) כדי להכפיל IOPS/throughput, וב-bare metal.</blockquote>`
+<p>בפלט של <code>vgs</code> הסתכל על <code>VFree</code>: ב-pool יש 99.99g שאף LV עוד לא משתמש בהם. לכן <code>lvextend</code> יכול להוסיף 50G במקום. הדגל <code>-r</code> (או <code>--resizefs</code>) מגדיל גם את ה-filesystem, וקורא בשבילך ל-<code>resize2fs</code> או ל-<code>xfs_growfs</code>.</p>
+<p>עם snapshot צריך יותר זהירות. הוא שומר רק את הבלוקים שהשתנו מאז שנלקח (copy-on-write), בתוך המקום ששמרת לו: כאן 20G. אם המקום מתמלא, ה-snapshot הופך ל-<strong>invalid</strong>. לכן קבע לו גודל לפי קצב השינויים, עקוב אחרי <code>Data%</code>, ומחק אותו מהר, כי הכתיבות ל-volume המקורי איטיות יותר כל עוד הוא קיים.</p>
+<blockquote>💡 מהשטח: בענן לרוב אין צורך ב-LVM לדיסק בודד, כי EBS, PD ו-Managed Disks גדלים אונליין ויש להם snapshots משלהם. LVM עדיין מצוין כשעושים striping לכמה volumes יחד (<code>lvcreate -i 4</code>) כדי להכפיל IOPS ו-throughput, וב-bare metal.</blockquote>
+<p>אז איך מגדילים דיסק בענן, בלי LVM?</p>`
       }
     },
     {
-      h: { en: "Growing a cloud disk end to end — and ephemeral NVMe vs network storage", he: "הגדלת דיסק בענן מקצה לקצה — ו-NVMe אפמרלי מול אחסון רשת" },
+      h: { en: "Growing a full cloud disk, and the disk that forgets", he: "להגדיל דיסק מלא בענן, והדיסק ששוכח" },
       body: {
-        en: `<p>Root disk at 95% on an EC2 instance, no downtime allowed. Three layers must grow: the <strong>volume</strong>, the <strong>partition</strong>, the <strong>filesystem</strong>.</p>
+        en: `<p>The root disk of an EC2 instance is at 95%, and downtime isn't allowed. Three layers have to grow, in this order: the <strong>volume</strong>, the <strong>partition</strong>, and the <strong>filesystem</strong>.</p>
 <pre># 1. Volume (from your laptop / IaC). No reboot needed on Nitro.
 $ aws ec2 modify-volume --volume-id vol-0abc123 --size 200
 $ aws ec2 describe-volumes-modifications --volume-ids vol-0abc123 \\
@@ -184,7 +216,9 @@ $ df -hT /  → ext4?  sudo resize2fs /dev/nvme0n1p1
             → xfs?   sudo xfs_growfs -d /        # XFS takes the MOUNT POINT
 $ df -h /
 /dev/nvme0n1p1  197G   48G  149G  25% /</pre>
-<p>Gotchas: you can grow but <strong>never shrink</strong> an EBS volume; after a modification you must wait ~6 hours before modifying the same volume again; a data disk with no partition table skips step 2. Azure and GCP follow the same 3 steps (<code>az disk update --size-gb</code>, <code>gcloud compute disks resize</code>).</p>
+<p>After step 1, <code>lsblk</code> tells the story: the disk is 200G, but the partition on it is still 50G. <code>growpart</code> fixes the partition, and the last command fixes the filesystem. If you stop after step 1, <code>df</code> keeps showing the old size, and that's the most common mistake here.</p>
+<p>A few limits to know in advance. You can grow an EBS volume but <strong>never shrink</strong> it. You can modify the same volume up to four times in a rolling 24 hours, and each modification has to complete before the next one. A data disk with no partition table skips step 2. In Azure and GCP the same 3 steps apply (<code>az disk update --size-gb</code>, <code>gcloud compute disks resize</code>).</p>
+<p>All this assumed a network disk. Many instances also have a local NVMe disk, and it follows other rules:</p>
 <table>
 <tr><th></th><th>Local / ephemeral NVMe (instance store, i4i, Lsv3)</th><th>Network block storage (EBS gp3/io2, PD, Managed Disk)</th></tr>
 <tr><td>Latency</td><td>~50–100 µs</td><td>~0.5–1 ms (io2 Block Express sub-ms)</td></tr>
@@ -192,8 +226,10 @@ $ df -h /
 <tr><td>Durability</td><td><strong>Gone</strong> on stop, terminate, host failure (survives reboot)</td><td>Survives instance death, snapshots, re-attach elsewhere</td></tr>
 <tr><td>Use for</td><td>Caches, scratch, replicated DBs (Cassandra, Kafka, Elasticsearch with replicas)</td><td>Anything that must survive the VM</td></tr>
 </table>
-<blockquote>⚠️ Production tip: if you put data on instance store, the replication <em>is</em> your durability. A single-node Postgres on ephemeral NVMe is a data-loss incident waiting for the next instance stop.</blockquote>`,
-        he: `<p>דיסק ה-root על EC2 ב-95%, אסור downtime. שלוש שכבות צריכות לגדול: ה-<strong>volume</strong>, ה-<strong>partition</strong>, ה-<strong>filesystem</strong>.</p>
+<blockquote>⚠️ Production tip: if you put data on instance store, the replication <em>is</em> your durability. A single-node Postgres on ephemeral NVMe is a data-loss incident waiting for the next instance stop.</blockquote>
+<p>Back to the lost order. The write returned success from the page cache, and nobody called fsync. No RAID level would have saved it, because the data never left RAM.</p>
+<p>Remember: written is safe only after fsync, RAID survives disks and not people, and growing means volume, then partition, then filesystem. Next, see how to find what fills a disk in <a href="#/lesson/linux-disks-storage">disks and storage</a>, or what the IOPS numbers mean in <a href="#/lesson/storage-io">storage and IO</a>.</p>`,
+        he: `<p>דיסק ה-root של EC2 instance ב-95%, ואסור downtime. שלוש שכבות צריכות לגדול, לפי הסדר: ה-<strong>volume</strong>, ה-<strong>partition</strong> וה-<strong>filesystem</strong>.</p>
 <pre># 1. Volume (from your laptop / IaC). No reboot needed on Nitro.
 $ aws ec2 modify-volume --volume-id vol-0abc123 --size 200
 $ aws ec2 describe-volumes-modifications --volume-ids vol-0abc123 \\
@@ -210,7 +246,9 @@ $ df -hT /  → ext4?  sudo resize2fs /dev/nvme0n1p1
             → xfs?   sudo xfs_growfs -d /        # XFS takes the MOUNT POINT
 $ df -h /
 /dev/nvme0n1p1  197G   48G  149G  25% /</pre>
-<p>מוקשים: אפשר להגדיל אבל <strong>אף פעם לא להקטין</strong> EBS volume; אחרי שינוי צריך לחכות בערך 6 שעות לפני ששוב משנים את אותו volume; דיסק דאטה בלי partition table מדלג על שלב 2. ב-Azure וב-GCP זה אותם 3 שלבים (<code>az disk update --size-gb</code>, <code>gcloud compute disks resize</code>).</p>
+<p>אחרי שלב 1, הפלט של <code>lsblk</code> מספר הכול: הדיסק כבר 200G, אבל המחיצה שעליו עדיין 50G. את המחיצה מתקן <code>growpart</code>, ואת ה-filesystem מתקנת הפקודה האחרונה. אם תעצור אחרי שלב 1, <code>df</code> ימשיך להראות את הגודל הישן, וזו הטעות הכי נפוצה כאן.</p>
+<p>כמה מגבלות שכדאי להכיר מראש. אפשר להגדיל EBS volume אבל <strong>אף פעם לא להקטין</strong>. את אותו volume אפשר לשנות עד ארבע פעמים בחלון נע של 24 שעות, וכל שינוי צריך להסתיים לפני הבא. דיסק דאטה בלי partition table מדלג על שלב 2. ב-Azure וב-GCP אלה אותם 3 שלבים (<code>az disk update --size-gb</code>, <code>gcloud compute disks resize</code>).</p>
+<p>כל זה היה על דיסק רשת. להרבה instances יש גם דיסק NVMe מקומי, והוא משחק לפי כללים אחרים:</p>
 <table>
 <tr><th></th><th>NVMe מקומי / אפמרלי (instance store, i4i, Lsv3)</th><th>אחסון block ברשת (EBS gp3/io2, PD, Managed Disk)</th></tr>
 <tr><td>Latency</td><td>~50–100 µs</td><td>~0.5–1ms (io2 Block Express מתחת למילישנייה)</td></tr>
@@ -218,7 +256,9 @@ $ df -h /
 <tr><td>שרידות</td><td><strong>נעלם</strong> ב-stop, terminate, כשל של ה-host (שורד reboot)</td><td>שורד מוות של ה-instance, snapshots, אפשר לחבר למכונה אחרת</td></tr>
 <tr><td>מתאים ל</td><td>Caches, scratch, דאטאבייסים משוכפלים (Cassandra, Kafka, Elasticsearch עם replicas)</td><td>כל מה שחייב לשרוד את ה-VM</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: אם שמת דאטה על instance store, ה-replication <em>הוא</em> השרידות שלך. Postgres בודד על NVMe אפמרלי זו תקלת איבוד דאטה שמחכה ל-stop הבא של ה-instance.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אם שמת דאטה על instance store, ה-replication <em>הוא</em> השרידות שלך. Postgres בודד על NVMe אפמרלי הוא תקלת איבוד דאטה שמחכה ל-stop הבא של ה-instance.</blockquote>
+<p>נחזור להזמנה האבודה. הכתיבה חזרה בהצלחה מה-page cache, ואף אחד לא קרא ל-fsync. שום RAID לא היה מציל אותה, כי הדאטה מעולם לא יצא מה-RAM.</p>
+<p>זכור: כתיבה בטוחה רק אחרי fsync, RAID שורד דיסקים ולא אנשים, ומגדילים volume, אחר כך partition, אחר כך filesystem. מכאן אפשר להמשיך לשיעור על <a href="#/lesson/linux-disks-storage">דיסקים ואחסון בלינוקס</a>, שמראה איך מוצאים מה ממלא דיסק, או לשיעור על <a href="#/lesson/storage-io">storage ו-IO</a>, שמסביר מה אומרים מספרי ה-IOPS.</p>`
       }
     }
   ],
@@ -311,11 +351,19 @@ INFRA.lessons.push({
   order: 20,
   icon: "🎛️",
   level: 3,
-  minutes: 13,
+  minutes: 17,
   title: { en: "Kernel & limits tuning: sysctl, ulimits, THP, NUMA", he: "כיוונון kernel ו-limits: sysctl, ulimits, THP, NUMA" },
   tldr: {
     en: "Kernel defaults are tuned for a generic laptop-to-server world; a handful of sysctls and limits matter for busy servers — change them only when a metric proves you hit them, and persist them in /etc/sysctl.d.",
     he: "ברירות המחדל של ה-kernel מכוונות לעולם גנרי מלפטופ עד שרת; קומץ sysctls ו-limits באמת משנים בשרתים עמוסים — תשנה אותם רק כשמטריקה מוכיחה שנתקעת בהם, ותקבע אותם ב-/etc/sysctl.d."
+  },
+  intro: {
+    en: `<p>Someone finds a file called <code>99-tuning.conf</code> on a server. It has forty lines, no comments, and it came from a blog post from 2012. Nobody knows which lines matter. Nobody dares to delete it either, because "it was put there after the big outage".</p>
+<p>The kernel defaults are good for most machines. Still, a busy proxy or a database does hit some of them, and then you see strange errors: "Too many open files" with plenty of free memory, or "Cannot assign requested address" on a healthy network.</p>
+<p>In this lesson we'll see which few settings really matter and what it looks like when you hit them. By the end you'll be able to write a tuning file in which every line has a reason.</p>`,
+    he: `<p>מישהו מוצא על שרת קובץ בשם <code>99-tuning.conf</code>. יש בו ארבעים שורות, אין בו הערות, והוא הועתק מפוסט בבלוג מ-2012. אף אחד לא יודע אילו שורות חשובות, ואף אחד גם לא מעז למחוק אותו, כי "שמו את זה שם אחרי התקלה הגדולה".</p>
+<p>ברירות המחדל של ה-kernel טובות לרוב המכונות. ובכל זאת, proxy עמוס או database באמת נתקעים בחלק מהן, ואז רואים שגיאות מוזרות: "Too many open files" כשיש המון זיכרון פנוי, או "Cannot assign requested address" על רשת בריאה.</p>
+<p>בשיעור הזה נעבור על קבוצת ההגדרות הקטנה שבאמת משנה, ונראה איך כל אחת נראית כשנתקעים בה. בסוף תדע לכתוב קובץ tuning שבו לכל שורה יש סיבה.</p>`
   },
   analogy: {
     en: "The kernel is a restaurant with house rules set by the franchise: 1,024 tables per waiter, a waiting line of 4,096 people at the door, a policy to move unused food to the freezer (swap) fairly early. For a wedding hall you change some rules — but only after you've seen people turned away at the door, not because a blog post said '65535 is faster'.",
@@ -323,9 +371,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Measure before tuning: how to read and set sysctls", he: "קודם מודדים: איך קוראים וקובעים sysctls" },
+      h: { en: "Measure first: reading and setting a sysctl", he: "קודם מודדים: איך קוראים וקובעים sysctl" },
       body: {
-        en: `<p>Every sysctl is a file under <code>/proc/sys</code>: <code>net.core.somaxconn</code> = <code>/proc/sys/net/core/somaxconn</code>. Change at runtime with <code>sysctl -w</code> (lost on reboot); persist in <code>/etc/sysctl.d/*.conf</code>.</p>
+        en: `<p>A sysctl is a kernel parameter, and each one is simply a file under <code>/proc/sys</code>: <code>net.core.somaxconn</code> is <code>/proc/sys/net/core/somaxconn</code>. You can change it at runtime with <code>sysctl -w</code>, but that change is lost on reboot. To keep it, write it in a file under <code>/etc/sysctl.d/*.conf</code>.</p>
+<p>Here is the full cycle: read, change, persist, reload. Look at the comment inside the file.</p>
 <pre>$ sysctl net.core.somaxconn vm.swappiness
 net.core.somaxconn = 4096
 vm.swappiness = 60
@@ -337,8 +386,11 @@ net.ipv4.ip_local_port_range = 10240 65535
 $ sudo sysctl --system                             # reload all sysctl.d files
 $ sudo sysctl -a 2&gt;/dev/null | wc -l
 1187</pre>
-<p><strong>The philosophy:</strong> every line in that file should have a comment pointing to the evidence. Copy-pasted "ultimate Linux tuning" blocks from 2012 (<code>tcp_tw_recycle</code>, giant TCP buffers, <code>swappiness=0</code>) cause more outages than they prevent. Signal first: <code>nstat</code>, <code>ss -s</code>, <code>/proc/PID/limits</code>, <code>vmstat 1</code>, dmesg — then tune — then verify the metric moved.</p>`,
-        he: `<p>כל sysctl הוא קובץ תחת <code>/proc/sys</code>: <code>net.core.somaxconn</code> = <code>/proc/sys/net/core/somaxconn</code>. משנים בזמן ריצה עם <code>sysctl -w</code> (נעלם ב-reboot); קובעים לתמיד ב-<code>/etc/sysctl.d/*.conf</code>.</p>
+<p>There are 1187 parameters on this machine, and we changed two. The comment says which symptom led to the change, and in which incident.</p>
+<p><strong>The rule:</strong> every line should point to its evidence. Blocks of "ultimate Linux tuning" copied from 2012 (<code>tcp_tw_recycle</code>, giant TCP buffers, <code>swappiness=0</code>) cause more outages than they prevent. So start from a signal: <code>nstat</code>, <code>ss -s</code>, <code>/proc/PID/limits</code>, <code>vmstat 1</code> or dmesg. Then tune, and then check that the metric really moved.</p>
+<p>Most people meet these limits first in the network, so let's start there.</p>`,
+        he: `<p>sysctl הוא פרמטר של ה-kernel, וכל אחד הוא פשוט קובץ תחת <code>/proc/sys</code>: הפרמטר <code>net.core.somaxconn</code> הוא הקובץ <code>/proc/sys/net/core/somaxconn</code>. אפשר לשנות אותו בזמן ריצה עם <code>sysctl -w</code>, אבל השינוי נעלם ב-reboot. כדי שיישאר, כותבים אותו בקובץ תחת <code>/etc/sysctl.d/*.conf</code>.</p>
+<p>הנה כל המחזור: קוראים, משנים, מקבעים, טוענים מחדש. הסתכל על ההערה שבתוך הקובץ.</p>
 <pre>$ sysctl net.core.somaxconn vm.swappiness
 net.core.somaxconn = 4096
 vm.swappiness = 60
@@ -350,17 +402,19 @@ net.ipv4.ip_local_port_range = 10240 65535
 $ sudo sysctl --system                             # reload all sysctl.d files
 $ sudo sysctl -a 2&gt;/dev/null | wc -l
 1187</pre>
-<p><strong>הפילוסופיה:</strong> לכל שורה בקובץ הזה צריכה להיות הערה שמצביעה על הראיה. בלוקים של "ultimate Linux tuning" מ-2012 שהועתקו (<code>tcp_tw_recycle</code>, באפרים ענקיים ל-TCP, <code>swappiness=0</code>) גורמים ליותר תקלות ממה שהם מונעים. קודם סיגנל: <code>nstat</code>, <code>ss -s</code>, <code>/proc/PID/limits</code>, <code>vmstat 1</code>, dmesg — אז מכווננים — ואז מוודאים שהמטריקה זזה.</p>`
+<p>יש 1187 פרמטרים על המכונה הזו, ושינינו שניים. ההערה אומרת איזה סימפטום הביא לשינוי ובאיזו תקלה.</p>
+<p><strong>הכלל:</strong> כל שורה צריכה להצביע על הראיה שלה. בלוקים של "ultimate Linux tuning" שהועתקו מ-2012 (<code>tcp_tw_recycle</code>, באפרים ענקיים ל-TCP, <code>swappiness=0</code>) גורמים ליותר תקלות משהם מונעים. לכן מתחילים מסיגנל: <code>nstat</code>, <code>ss -s</code>, <code>/proc/PID/limits</code>, <code>vmstat 1</code> או dmesg. אחר כך מכווננים, ואז בודקים שהמטריקה באמת זזה.</p>
+<p>ברשת רוב האנשים פוגשים את המגבלות האלה לראשונה, אז נתחיל שם.</p>`
       }
     },
     {
-      h: { en: "Network sysctls that actually matter", he: "ה-sysctls של הרשת שבאמת משנים" },
+      h: { en: "The full waiting line and the missing ports: network sysctls", he: "התור המלא והפורטים שנגמרו: ה-sysctls של הרשת" },
       body: {
-        en: `<ul>
-<li><strong><code>net.core.somaxconn</code></strong> — cap on the accept queue (fully-established connections the app hasn't <code>accept()</code>ed yet). Default 4096 since kernel 5.4 (128 before — old distros still bite). The effective backlog is <code>min(app's listen backlog, somaxconn)</code>, so nginx needs <code>listen 443 backlog=8192</code> too. Evidence: <code>nstat -az TcpExtListenOverflows</code> increasing, or <code>ss -lnt</code> Recv-Q near Send-Q.</li>
-<li><strong><code>net.ipv4.ip_local_port_range</code></strong> — ephemeral ports for <em>outgoing</em> connections. Default <code>32768 60999</code> ≈ 28k ports per (src IP, dst IP, dst port). A proxy hammering one upstream with short connections, each sitting 60s in TIME_WAIT, tops out near 28,000/60 ≈ 470 new conns/s → <code>EADDRNOTAVAIL: Cannot assign requested address</code>. Widen to <code>10240 65535</code>, but reserve ports your services listen on (<code>net.ipv4.ip_local_reserved_ports</code>). The real fix is usually keep-alive / connection pooling.</li>
-<li><strong><code>net.ipv4.tcp_tw_reuse</code></strong> — <code>1</code> lets new <em>outgoing</em> connections reuse TIME_WAIT sockets (safe, needs TCP timestamps). Newer kernels default to <code>2</code> = loopback only. Its evil twin <code>tcp_tw_recycle</code> broke clients behind NAT and was <strong>removed in 4.12</strong> — delete it if you see it.</li>
-</ul>
+        en: `<p><strong><code>net.core.somaxconn</code></strong> caps the accept queue: connections that are fully established, but that the app hasn't <code>accept()</code>ed yet. The default is 4096 since kernel 5.4. Before that it was 128, and old distros still bite. The queue you really get is <code>min(app's listen backlog, somaxconn)</code>, so raising the sysctl isn't enough: nginx also needs <code>listen 443 backlog=8192</code>. The evidence is <code>nstat -az TcpExtListenOverflows</code> going up, or a Recv-Q close to Send-Q in <code>ss -lnt</code>.</p>
+<p><strong><code>net.ipv4.ip_local_port_range</code></strong> sets the ephemeral ports, which are used for <em>outgoing</em> connections. The default, <code>32768 60999</code>, gives about 28k ports for each (src IP, dst IP, dst port). Think of a proxy that opens short connections to one upstream. Each closed connection stays 60s in TIME_WAIT, so the proxy tops out near 28,000/60 ≈ 470 new connections per second, and then fails with <code>EADDRNOTAVAIL: Cannot assign requested address</code>.</p>
+<p>You can widen the range to <code>10240 65535</code>, as long as you reserve the ports that your services listen on (<code>net.ipv4.ip_local_reserved_ports</code>). But the real fix is usually keep-alive or connection pooling, so that you don't need so many ports.</p>
+<p><strong><code>net.ipv4.tcp_tw_reuse</code></strong> set to <code>1</code> lets new <em>outgoing</em> connections reuse sockets in TIME_WAIT. It's safe and needs TCP timestamps. Newer kernels default to <code>2</code>, which means loopback only. Don't confuse it with <code>tcp_tw_recycle</code>, which broke clients behind NAT and was <strong>removed in 4.12</strong>. If you find that one in a file, delete it.</p>
+<p>The first two problems on a real machine:</p>
 <pre>$ nstat -az TcpExtListenOverflows TcpExtListenDrops
 TcpExtListenOverflows           18342              0.0
 $ ss -lnt 'sport = :8080'
@@ -368,12 +422,14 @@ State   Recv-Q  Send-Q   Local Address:Port
 LISTEN  4097    4096     0.0.0.0:8080         # queue full: app not accepting fast enough
 $ ss -tan state time-wait | wc -l
 27911                                          # near the 28k ephemeral range</pre>
-<blockquote>💡 Real world: a full accept queue is usually a <em>symptom</em> — the app's accept loop is starved (blocked event loop, too few workers). Raising somaxconn buys burst tolerance, not throughput.</blockquote>`,
-        he: `<ul>
-<li><strong><code>net.core.somaxconn</code></strong> — תקרה ל-accept queue (חיבורים שהושלמו שהאפליקציה עוד לא עשתה להם <code>accept()</code>). ברירת מחדל 4096 מאז kernel 5.4 (לפני זה 128 — הפצות ישנות עדיין נושכות). ה-backlog האפקטיבי הוא <code>min(ה-backlog של האפליקציה, somaxconn)</code>, אז גם nginx צריך <code>listen 443 backlog=8192</code>. ראיה: <code>nstat -az TcpExtListenOverflows</code> עולה, או ב-<code>ss -lnt</code> ה-Recv-Q קרוב ל-Send-Q.</li>
-<li><strong><code>net.ipv4.ip_local_port_range</code></strong> — פורטים אפמרליים לחיבורים <em>יוצאים</em>. ברירת מחדל <code>32768 60999</code> ≈ 28 אלף פורטים לכל (src IP, dst IP, dst port). proxy שמפציץ upstream אחד בחיבורים קצרים, שכל אחד יושב 60 שניות ב-TIME_WAIT, נתקע בסביבות 28,000/60 ≈ 470 חיבורים חדשים בשנייה ← <code>EADDRNOTAVAIL: Cannot assign requested address</code>. מרחיבים ל-<code>10240 65535</code>, אבל שומרים את הפורטים שהשירותים שלך מאזינים עליהם (<code>net.ipv4.ip_local_reserved_ports</code>). התיקון האמיתי לרוב הוא keep-alive / connection pooling.</li>
-<li><strong><code>net.ipv4.tcp_tw_reuse</code></strong> — <code>1</code> מאפשר לחיבורים <em>יוצאים</em> חדשים למחזר sockets ב-TIME_WAIT (בטוח, דורש TCP timestamps). ב-kernels חדשים ברירת המחדל היא <code>2</code> = רק loopback. התאום הרשע שלו <code>tcp_tw_recycle</code> שבר לקוחות מאחורי NAT ו<strong>הוסר ב-4.12</strong> — אם אתה רואה אותו, תמחק.</li>
-</ul>
+<p>18342 connections found the queue full. <code>ss</code> shows it live: for a listening socket, Recv-Q is how many wait now (4097) and Send-Q is the maximum (4096). The last command is a different problem: 27911 sockets in TIME_WAIT, just under the 28k ports of the default range.</p>
+<blockquote>💡 Real world: a full accept queue is usually a <em>symptom</em>. The accept loop of the app is starved, by a blocked event loop or by too few workers. Raising somaxconn buys tolerance for bursts, not throughput.</blockquote>
+<p>Every one of these connections also costs something else inside the process: a file descriptor.</p>`,
+        he: `<p><strong><code>net.core.somaxconn</code></strong> הוא התקרה של ה-accept queue: חיבורים שכבר הושלמו, אבל שהאפליקציה עוד לא עשתה להם <code>accept()</code>. ברירת המחדל היא 4096 מאז kernel 5.4. לפני זה היא הייתה 128, והפצות ישנות עדיין נושכות. התור שתקבל בפועל הוא <code>min(backlog, somaxconn)</code>, כש-<code>backlog</code> הוא הערך שהאפליקציה ביקשה. לכן לא מספיק להעלות את ה-sysctl: גם nginx צריך <code>listen 443 backlog=8192</code>. הראיה היא <code>nstat -az TcpExtListenOverflows</code> שעולה, או Recv-Q שקרוב ל-Send-Q בפלט של <code>ss -lnt</code>.</p>
+<p><strong><code>net.ipv4.ip_local_port_range</code></strong> קובע את הפורטים האפמרליים, שמשמשים לחיבורים <em>יוצאים</em>. ברירת המחדל, <code>32768 60999</code>, נותנת בערך 28 אלף פורטים לכל (src IP, dst IP, dst port). דמיין proxy שפותח חיבורים קצרים ל-upstream אחד. כל חיבור שנסגר נשאר 60 שניות ב-TIME_WAIT, ולכן ה-proxy נתקע בסביבות 28,000/60 ≈ 470 חיבורים חדשים בשנייה, ואז נכשל עם <code>EADDRNOTAVAIL: Cannot assign requested address</code>.</p>
+<p>אפשר להרחיב את הטווח ל-<code>10240 65535</code>, כל עוד שומרים בצד את הפורטים שהשירותים שלך מאזינים עליהם (<code>net.ipv4.ip_local_reserved_ports</code>). אבל התיקון האמיתי הוא בדרך כלל keep-alive או connection pooling, כדי שלא תצטרך כל כך הרבה פורטים.</p>
+<p><strong><code>net.ipv4.tcp_tw_reuse</code></strong> עם הערך <code>1</code> מאפשר לחיבורים <em>יוצאים</em> חדשים למחזר sockets ב-TIME_WAIT. זה בטוח, ודורש TCP timestamps. ב-kernels חדשים ברירת המחדל היא <code>2</code>, כלומר רק loopback. אל תתבלבל עם <code>tcp_tw_recycle</code>, ששבר לקוחות מאחורי NAT ו<strong>הוסר ב-4.12</strong>. אם אתה מוצא אותו בקובץ, מחק אותו.</p>
+<p>ככה נראות שתי הבעיות הראשונות על מכונה אמיתית:</p>
 <pre>$ nstat -az TcpExtListenOverflows TcpExtListenDrops
 TcpExtListenOverflows           18342              0.0
 $ ss -lnt 'sport = :8080'
@@ -381,13 +437,17 @@ State   Recv-Q  Send-Q   Local Address:Port
 LISTEN  4097    4096     0.0.0.0:8080         # queue full: app not accepting fast enough
 $ ss -tan state time-wait | wc -l
 27911                                          # near the 28k ephemeral range</pre>
-<blockquote>💡 מהשטח: accept queue מלא הוא בדרך כלל <em>סימפטום</em> — לולאת ה-accept של האפליקציה מורעבת (event loop חסום, מעט מדי workers). הגדלת somaxconn קונה עמידות ל-bursts, לא throughput.</blockquote>`
+<p>18342 חיבורים מצאו את התור מלא. <code>ss</code> מראה את זה בזמן אמת: ב-socket שמאזין, Recv-Q הוא כמה מחכים עכשיו (4097) ו-Send-Q הוא המקסימום (4096). הפקודה האחרונה מראה בעיה אחרת: 27911 sockets ב-TIME_WAIT, ממש מתחת ל-28 אלף הפורטים של טווח ברירת המחדל.</p>
+<blockquote>💡 מהשטח: accept queue מלא הוא בדרך כלל <em>סימפטום</em>. לולאת ה-accept של האפליקציה מורעבת, בגלל event loop חסום או מעט מדי workers. הגדלת somaxconn קונה עמידות ל-bursts, לא throughput.</blockquote>
+<p>כל אחד מהחיבורים האלה עולה עוד משהו בתוך התהליך: file descriptor.</p>`
       }
     },
     {
-      h: { en: "File descriptors: fs.file-max, ulimit nofile, systemd LimitNOFILE", he: "File descriptors: fs.file-max, ulimit nofile, LimitNOFILE של systemd" },
+      h: { en: "\"Too many open files\": the limit your shell doesn't show", he: "\"Too many open files\": ה-limit שה-shell שלך לא מראה" },
       body: {
-        en: `<p>Every socket and file is a file descriptor. Two ceilings: <code>fs.file-max</code> (system-wide, already huge on modern distros — check <code>/proc/sys/fs/file-nr</code>) and the <strong>per-process <code>RLIMIT_NOFILE</code></strong>, which is what actually bites: soft limit 1024 by default. Hit it and you get <code>EMFILE: Too many open files</code> — new connections fail while CPU and memory look fine.</p>
+        en: `<p>In Linux every open file and every socket is a file descriptor (fd), and there are two ceilings on them. <code>fs.file-max</code> is for the whole system. It's already huge on modern distros, and you can check the usage in <code>/proc/sys/fs/file-nr</code>.</p>
+<p>The one that really bites is <strong>per process, <code>RLIMIT_NOFILE</code></strong>, with a default soft limit of 1024. When a process reaches it, you get <code>EMFILE: Too many open files</code>. New connections fail while CPU and memory look fine.</p>
+<p>Follow the comments in the middle of this sample, because there's a trap:</p>
 <pre>$ cat /proc/$(pgrep -f 'java.*api' | head -1)/limits | grep 'open files'
 Max open files            1024                 524288               files
 $ ls /proc/4121/fd | wc -l
@@ -400,9 +460,13 @@ LimitNOFILE=65536
 $ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart api
 $ systemctl show api -p LimitNOFILE
 LimitNOFILE=65536</pre>
-<p>Containers inherit from the runtime (containerd/dockerd unit's <code>LimitNOFILE</code>, or <code>docker run --ulimit nofile=65536:65536</code>). Rule of thumb: max expected connections × 2 (each proxied request = client fd + upstream fd), plus files.</p>
-<blockquote>⚠️ Production tip: verify on the <em>running process</em> via <code>/proc/PID/limits</code>, never by running <code>ulimit -n</code> in your SSH shell — your shell's limit tells you nothing about the service.</blockquote>`,
-        he: `<p>כל socket וכל קובץ הם file descriptor. שתי תקרות: <code>fs.file-max</code> (לכל המערכת, כבר ענק בהפצות מודרניות — תבדוק ב-<code>/proc/sys/fs/file-nr</code>) וה-<strong><code>RLIMIT_NOFILE</code> לכל תהליך</strong>, שהוא מה שבאמת נושך: soft limit של 1024 כברירת מחדל. נתקעת בו ותקבל <code>EMFILE: Too many open files</code> — חיבורים חדשים נכשלים בזמן שה-CPU והזיכרון נראים מצוין.</p>
+<p>The process is allowed 1024 files and has 1021 open. The natural reaction is to edit <code>/etc/security/limits.conf</code>, but that file applies only to login sessions that go through PAM. A systemd service never reads it. That's why the limit is set in the unit, with <code>LimitNOFILE</code>.</p>
+<p>Containers inherit the limit from the runtime: from <code>LimitNOFILE</code> in the unit of containerd or dockerd, or from <code>docker run --ulimit nofile=65536:65536</code>. To choose a number, take the maximum number of connections you expect × 2, because each proxied request holds one fd for the client and one for the upstream, and add the files.</p>
+<blockquote>⚠️ Production tip: verify on the <em>running process</em>, through <code>/proc/PID/limits</code>. Running <code>ulimit -n</code> in your SSH shell shows the limit of your shell, and that says nothing about the service.</blockquote>
+<p>Next come the memory settings, where the right value depends on what runs on the machine.</p>`,
+        he: `<p>בלינוקס כל קובץ פתוח וכל socket הם file descriptor (או fd), ויש עליהם שתי תקרות. <code>fs.file-max</code> הוא לכל המערכת. בהפצות מודרניות הוא כבר ענק, ואת השימוש אפשר לבדוק ב-<code>/proc/sys/fs/file-nr</code>.</p>
+<p>זה שבאמת נושך הוא <strong>ה-limit לכל תהליך, <code>RLIMIT_NOFILE</code></strong>, עם soft limit של 1024 כברירת מחדל. כשתהליך מגיע אליו מקבלים <code>EMFILE: Too many open files</code>. חיבורים חדשים נכשלים, בזמן שה-CPU והזיכרון נראים מצוין.</p>
+<p>עכשיו למלכודת. עקוב אחרי ההערות באמצע הדוגמה:</p>
 <pre>$ cat /proc/$(pgrep -f 'java.*api' | head -1)/limits | grep 'open files'
 Max open files            1024                 524288               files
 $ ls /proc/4121/fd | wc -l
@@ -415,19 +479,22 @@ LimitNOFILE=65536
 $ sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart api
 $ systemctl show api -p LimitNOFILE
 LimitNOFILE=65536</pre>
-<p>קונטיינרים יורשים מה-runtime (<code>LimitNOFILE</code> ביוניט של containerd/dockerd, או <code>docker run --ulimit nofile=65536:65536</code>). כלל אצבע: מקסימום חיבורים צפוי × 2 (כל בקשה שעוברת proxy = fd ללקוח + fd ל-upstream), ועוד קבצים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תוודא על <em>התהליך שרץ</em> דרך <code>/proc/PID/limits</code>, אף פעם לא ע"י <code>ulimit -n</code> ב-shell של ה-SSH שלך — ה-limit של ה-shell שלך לא אומר כלום על השירות.</blockquote>`
+<p>לתהליך מותר לפתוח 1024 קבצים, ופתוחים אצלו 1021. התגובה הטבעית היא לערוך את <code>/etc/security/limits.conf</code>, אבל הקובץ הזה חל רק על login sessions שעוברים דרך PAM. שירות של systemd לא קורא אותו אף פעם. לכן קובעים את ה-limit ביוניט, עם <code>LimitNOFILE</code>.</p>
+<p>קונטיינרים יורשים את ה-limit מה-runtime: מ-<code>LimitNOFILE</code> ביוניט של containerd או dockerd, או מ-<code>docker run --ulimit nofile=65536:65536</code>. כדי לבחור מספר, קח את מקסימום החיבורים שאתה מצפה לו × 2, כי כל בקשה שעוברת דרך proxy מחזיקה fd אחד ללקוח ואחד ל-upstream, והוסף את הקבצים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ודא על <em>התהליך שרץ</em>, דרך <code>/proc/PID/limits</code>. להריץ <code>ulimit -n</code> ב-shell של ה-SSH שלך מראה את ה-limit של ה-shell, וזה לא אומר כלום על השירות.</blockquote>
+<p>אחרי זה באות הגדרות הזיכרון, ובהן הערך הנכון תלוי במה שרץ על המכונה.</p>`
       }
     },
     {
-      h: { en: "Memory: swappiness, overcommit, max_map_count, Transparent Huge Pages", he: "זיכרון: swappiness, overcommit, max_map_count, Transparent Huge Pages" },
+      h: { en: "What Redis, Elasticsearch and Postgres ask of your memory", he: "מה Redis, Elasticsearch ו-Postgres מבקשים מהזיכרון" },
       body: {
-        en: `<ul>
-<li><strong><code>vm.swappiness</code></strong> (default 60) — how eagerly the kernel swaps anonymous memory vs dropping page cache. DB hosts often use <code>1</code>–<code>10</code>: keep the heap in RAM, sacrifice cache first. <code>0</code> doesn't mean "never" and can trigger OOM earlier. Kubernetes nodes traditionally run with swap off (swap support in the kubelet is newer and opt-in).</li>
-<li><strong><code>vm.overcommit_memory</code></strong> — <code>0</code> heuristic (default), <code>1</code> always allow, <code>2</code> strict (commit limit = swap + RAM × <code>overcommit_ratio</code>%). Redis asks for <code>1</code>: <code>BGSAVE</code> forks a 20 GB process; with heuristic overcommit the fork can fail even though copy-on-write means it will touch far less. Mode <code>2</code> breaks many JVM/Go apps that reserve big virtual ranges.</li>
-<li><strong><code>vm.max_map_count</code></strong> (default 65530) — max memory-mapped areas per process. Elasticsearch/OpenSearch mmap every Lucene segment and refuse to start in production mode below <strong>262144</strong>: <code>max virtual memory areas vm.max_map_count [65530] is too low</code>.</li>
-<li><strong>Transparent Huge Pages</strong> — kernel auto-promotes memory to 2 MiB pages to save TLB misses. Great for big sequential workloads, bad for fork-heavy or sparse-access ones: Redis warns at startup (latency spikes + memory bloat during fork CoW, since a 1-byte write copies 2 MiB) and recommends <code>never</code>. MongoDB said "disable THP" for years — but <strong>MongoDB 8.0 reversed it</strong> and recommends enabling THP. Read the docs for your version.</li>
-</ul>
+        en: `<p>You'll usually meet these four settings because an application asks for them.</p>
+<p><strong><code>vm.swappiness</code></strong> (default 60) sets how eagerly the kernel swaps process memory instead of dropping page cache. Database hosts often use <code>1</code>–<code>10</code>, which keeps the heap in RAM and sacrifices the cache first. <code>0</code> doesn't mean "never", and it can trigger the OOM killer earlier. Kubernetes nodes traditionally run with swap off; swap support in the kubelet is newer and opt-in.</p>
+<p><strong><code>vm.overcommit_memory</code></strong> decides whether the kernel may promise more memory than it has: <code>0</code> is a heuristic (the default), <code>1</code> always allows, and <code>2</code> is strict (commit limit = swap + RAM × <code>overcommit_ratio</code>%). Redis asks for <code>1</code>, because <code>BGSAVE</code> forks the whole process. If it holds 20 GB, the heuristic may refuse the fork, although copy-on-write means that far less memory will really be touched. Be careful with mode <code>2</code>: it breaks many JVM and Go apps that reserve big virtual ranges.</p>
+<p><strong><code>vm.max_map_count</code></strong> (default 65530) is the maximum number of memory-mapped areas per process. Elasticsearch and OpenSearch mmap every Lucene segment, and in production mode they refuse to start below <strong>262144</strong>: <code>max virtual memory areas vm.max_map_count [65530] is too low</code>.</p>
+<p><strong>Transparent Huge Pages (THP)</strong> let the kernel promote memory automatically to 2 MiB pages, which saves TLB misses. That's great for big sequential workloads and bad for ones that fork a lot or access memory sparsely. After a fork, a write of 1 byte copies 2 MiB, so Redis suffers latency spikes and memory bloat. It warns about this at startup and recommends <code>never</code>.</p>
+<p>The recommendations change, too. MongoDB said "disable THP" for years, but <strong>MongoDB 8.0 reversed it</strong> and recommends enabling THP. Read the docs for your version.</p>
+<p>The first command below shows the current THP mode, in square brackets. The last file collects the other three:</p>
 <pre>$ cat /sys/kernel/mm/transparent_hugepage/enabled
 [always] madvise never
 $ echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled  # runtime
@@ -435,13 +502,16 @@ $ echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled  # runtime
 $ cat /etc/sysctl.d/90-data.conf
 vm.swappiness = 10            # PG host: keep shared_buffers in RAM
 vm.overcommit_memory = 1      # Redis BGSAVE fork
-vm.max_map_count = 262144     # Elasticsearch bootstrap check</pre>`,
-        he: `<ul>
-<li><strong><code>vm.swappiness</code></strong> (ברירת מחדל 60) — כמה ה-kernel להוט לעשות swap לזיכרון אנונימי לעומת לזרוק page cache. בשרתי DB נהוג <code>1</code>–<code>10</code>: להשאיר את ה-heap ב-RAM, להקריב cache קודם. <code>0</code> לא אומר "אף פעם" ויכול להקדים OOM. nodes של Kubernetes רצים מסורתית עם swap כבוי (תמיכת swap ב-kubelet חדשה יותר ודורשת opt-in).</li>
-<li><strong><code>vm.overcommit_memory</code></strong> — <code>0</code> היוריסטי (ברירת מחדל), <code>1</code> תמיד לאשר, <code>2</code> קפדני (commit limit = swap + RAM × <code>overcommit_ratio</code>%). Redis מבקש <code>1</code>: <code>BGSAVE</code> עושה fork לתהליך של 20GB; עם overcommit היוריסטי ה-fork יכול להיכשל למרות שבזכות copy-on-write הוא ייגע בהרבה פחות. מצב <code>2</code> שובר הרבה אפליקציות JVM/Go ששומרות טווחים וירטואליים גדולים.</li>
-<li><strong><code>vm.max_map_count</code></strong> (ברירת מחדל 65530) — מקסימום אזורי memory-map לתהליך. Elasticsearch/OpenSearch עושים mmap לכל segment של Lucene ומסרבים לעלות במצב production מתחת ל-<strong>262144</strong>: <code>max virtual memory areas vm.max_map_count [65530] is too low</code>.</li>
-<li><strong>Transparent Huge Pages</strong> — ה-kernel מקדם זיכרון אוטומטית לדפים של 2 MiB כדי לחסוך TLB misses. מצוין לעומסים גדולים וסדרתיים, רע לעומסים עם הרבה fork או גישה דלילה: Redis מזהיר כבר בעלייה (קפיצות latency וניפוח זיכרון בזמן CoW של fork, כי כתיבה של בייט אחד מעתיקה 2 MiB) וממליץ <code>never</code>. MongoDB אמרו "תכבו THP" במשך שנים — אבל <strong>MongoDB 8.0 הפכו את ההמלצה</strong> וממליצים להפעיל THP. תקרא את התיעוד של הגרסה שלך.</li>
-</ul>
+vm.max_map_count = 262144     # Elasticsearch bootstrap check</pre>
+<p>Here THP was <code>always</code>, and we changed it to <code>madvise</code>: only programs that ask for huge pages get them. THP isn't a sysctl, so it needs a kernel parameter or a systemd unit to survive a reboot.</p>
+<p>So far we treated memory as one big pool. On large servers, it isn't.</p>`,
+        he: `<p>את ארבע ההגדרות האלה תפגוש בדרך כלל כי אפליקציה מבקשת אותן.</p>
+<p><strong><code>vm.swappiness</code></strong> (ברירת מחדל 60) קובע כמה ה-kernel להוט לעשות swap לזיכרון של תהליכים במקום לזרוק page cache. בשרתי DB נהוג <code>1</code>–<code>10</code>, ששומר את ה-heap ב-RAM ומקריב קודם את ה-cache. הערך <code>0</code> לא אומר "אף פעם", והוא עלול להקדים את ה-OOM killer. nodes של Kubernetes רצים מסורתית עם swap כבוי; התמיכה ב-swap ב-kubelet חדשה יותר ודורשת opt-in.</p>
+<p><strong><code>vm.overcommit_memory</code></strong> קובע אם ה-kernel רשאי להבטיח יותר זיכרון ממה שיש לו: <code>0</code> הוא היוריסטיקה (ברירת המחדל), <code>1</code> תמיד מאשר, ו-<code>2</code> קפדני (commit limit = swap + RAM × <code>overcommit_ratio</code>%). את <code>1</code> מבקש Redis, כי <code>BGSAVE</code> עושה fork לכל התהליך. אם הוא מחזיק 20GB, ההיוריסטיקה עלולה לסרב ל-fork, למרות שבזכות copy-on-write ייגעו בפועל בהרבה פחות זיכרון. היזהר ממצב <code>2</code>: הוא שובר הרבה אפליקציות JVM ו-Go ששומרות טווחים וירטואליים גדולים.</p>
+<p><strong><code>vm.max_map_count</code></strong> (ברירת מחדל 65530) הוא המספר המקסימלי של אזורי memory-map לתהליך. Elasticsearch ו-OpenSearch עושים mmap לכל segment של Lucene, ובמצב production הם מסרבים לעלות מתחת ל-<strong>262144</strong>: <code>max virtual memory areas vm.max_map_count [65530] is too low</code>.</p>
+<p><strong>Transparent Huge Pages (THP)</strong> נותן ל-kernel לקדם זיכרון אוטומטית לדפים של 2 MiB, וזה חוסך TLB misses. זה מצוין לעומסים גדולים וסדרתיים, ורע לעומסים שעושים הרבה fork או ניגשים לזיכרון בדלילות. אחרי fork, כתיבה של בייט 1 מעתיקה 2 MiB, ולכן Redis סובל מקפיצות latency ומניפוח זיכרון. הוא מזהיר מזה כבר בעלייה וממליץ <code>never</code>.</p>
+<p>גם ההמלצות משתנות. ב-MongoDB אמרו "תכבו THP" במשך שנים, אבל <strong>MongoDB 8.0 הפכה את ההמלצה</strong> וממליצה להפעיל. קרא את התיעוד של הגרסה שלך.</p>
+<p>הפקודה הראשונה כאן מראה את מצב ה-THP הנוכחי, בסוגריים מרובעים. הקובץ בסוף אוסף את שלוש ההגדרות האחרות:</p>
 <pre>$ cat /sys/kernel/mm/transparent_hugepage/enabled
 [always] madvise never
 $ echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled  # runtime
@@ -449,13 +519,16 @@ $ echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled  # runtime
 $ cat /etc/sysctl.d/90-data.conf
 vm.swappiness = 10            # PG host: keep shared_buffers in RAM
 vm.overcommit_memory = 1      # Redis BGSAVE fork
-vm.max_map_count = 262144     # Elasticsearch bootstrap check</pre>`
+vm.max_map_count = 262144     # Elasticsearch bootstrap check</pre>
+<p>כאן ה-THP היה <code>always</code>, ושינינו אותו ל-<code>madvise</code>: רק תוכנות שמבקשות huge pages מקבלות אותם. THP הוא לא sysctl, ולכן כדי שישרוד reboot צריך פרמטר kernel או יוניט של systemd.</p>
+<p>עד עכשיו התייחסנו לזיכרון כאל מאגר אחד גדול. בשרתים גדולים הוא לא כזה.</p>`
       }
     },
     {
-      h: { en: "NUMA and the CPU governor", he: "NUMA ו-CPU governor" },
+      h: { en: "Memory that is far away: NUMA and the CPU governor", he: "הזיכרון שנמצא רחוק: NUMA ו-CPU governor" },
       body: {
-        en: `<p>On 2-socket servers (and big cloud instances like 96+ vCPU), memory is attached to a specific CPU socket — a <strong>NUMA node</strong>. Local memory access ~80–100 ns, remote (across the interconnect) ~1.5–2× slower. A database whose threads run on node 0 while its memory sits on node 1 loses 20–30% for no visible reason.</p>
+        en: `<p>A server with 2 sockets (or a big cloud instance, such as 96+ vCPU) has its memory split. Each part is attached to one CPU socket, and together they form a <strong>NUMA node</strong>. Reaching local memory takes ~80–100 ns. Reaching the memory of the other socket goes through the interconnect and is ~1.5–2× slower.</p>
+<p>The problem is quiet: a database whose threads run on node 0 while its memory sits on node 1 loses 20–30% for no visible reason. To see the layout of your machine, and to pin a process to one node:</p>
 <pre>$ numactl --hardware
 available: 2 nodes (0-1)
 node 0 cpus: 0-23 48-71     node 0 size: 192000 MB
@@ -466,11 +539,14 @@ node distances:   0   1
 $ numastat -p mysqld          # memory per node for a process
 $ numactl --cpunodebind=0 --membind=0 ./redis-server    # pin to one node
 $ sysctl vm.zone_reclaim_mode   # keep 0 for most DB/cache workloads</pre>
-<p><strong>CPU governor:</strong> on bare metal, <code>powersave</code>/<code>ondemand</code> scales frequency down at idle, adding latency on bursts. Latency-sensitive hosts use <code>performance</code>:</p>
+<p>The table at the bottom of the <code>numactl</code> output is the point: distance 10 to your own node, 21 to the other one. If <code>numastat</code> shows that most of the memory of a process is on the far side, pin it.</p>
+<p><strong>The CPU governor.</strong> On bare metal, <code>powersave</code> or <code>ondemand</code> lowers the frequency when the machine is idle, and that adds latency when a burst arrives. Hosts that are sensitive to latency use <code>performance</code>:</p>
 <pre>$ cpupower frequency-info | grep governor
 $ sudo cpupower frequency-set -g performance</pre>
-<p>On most cloud VMs the hypervisor owns P-states and <code>cpupower</code> reports nothing to change — that's normal. In Kubernetes, NUMA alignment is done by the kubelet's <strong>CPU Manager (static)</strong> + <strong>Topology Manager</strong> for Guaranteed pods with integer CPUs.</p>`,
-        he: `<p>בשרתים עם 2 sockets (וב-instances גדולים בענן כמו 96+ vCPU), הזיכרון מחובר ל-socket ספציפי — <strong>NUMA node</strong>. גישה לזיכרון מקומי ~80–100ns, מרוחק (דרך ה-interconnect) איטי פי ~1.5–2. דאטאבייס שה-threads שלו רצים על node 0 והזיכרון שלו יושב על node 1 מפסיד 20–30% בלי סיבה נראית לעין.</p>
+<p>On most cloud VMs the hypervisor owns the P-states, and <code>cpupower</code> finds nothing to change. That's normal. In Kubernetes you don't pin by hand either: the <strong>CPU Manager (static)</strong> and the <strong>Topology Manager</strong> of the kubelet align NUMA for Guaranteed Pods that ask for integer CPUs.</p>
+<p>That brings us to the last question: who is allowed to change all this inside a cluster?</p>`,
+        he: `<p>בשרת עם 2 sockets (או ב-instance גדול בענן, כמו 96+ vCPU) הזיכרון מחולק. כל חלק מחובר ל-socket אחד, ויחד הם <strong>NUMA node</strong>. גישה לזיכרון המקומי לוקחת ~80–100ns. גישה לזיכרון של ה-socket השני עוברת דרך ה-interconnect, והיא איטית פי ~1.5–2.</p>
+<p>הבעיה שקטה: database שה-threads שלו רצים על node 0 בזמן שהזיכרון שלו יושב על node 1 מפסיד 20–30% בלי שום סיבה נראית לעין. כדי לראות את המבנה של המכונה, ולקבע תהליך ל-node אחד:</p>
 <pre>$ numactl --hardware
 available: 2 nodes (0-1)
 node 0 cpus: 0-23 48-71     node 0 size: 192000 MB
@@ -481,16 +557,20 @@ node distances:   0   1
 $ numastat -p mysqld          # memory per node for a process
 $ numactl --cpunodebind=0 --membind=0 ./redis-server    # pin to one node
 $ sysctl vm.zone_reclaim_mode   # keep 0 for most DB/cache workloads</pre>
-<p><strong>CPU governor:</strong> ב-bare metal, <code>powersave</code>/<code>ondemand</code> מורידים תדר כשהמכונה idle, ומוסיפים latency ב-bursts. שרתים רגישים ל-latency משתמשים ב-<code>performance</code>:</p>
+<p>העיקר הוא הטבלה בתחתית הפלט של <code>numactl</code>: מרחק 10 ל-node שלך, ו-21 לשני. אם <code>numastat</code> מראה שרוב הזיכרון של תהליך נמצא בצד הרחוק, קבע אותו ל-node.</p>
+<p><strong>ה-CPU governor.</strong> ב-bare metal, המצבים <code>powersave</code> ו-<code>ondemand</code> מורידים את התדר כשהמכונה idle, וזה מוסיף latency כשמגיע burst. בשרתים רגישים ל-latency משתמשים ב-<code>performance</code>:</p>
 <pre>$ cpupower frequency-info | grep governor
 $ sudo cpupower frequency-set -g performance</pre>
-<p>ברוב ה-VMs בענן ה-hypervisor שולט ב-P-states ו-<code>cpupower</code> לא מראה מה לשנות — זה תקין. ב-Kubernetes, יישור NUMA נעשה ע"י <strong>CPU Manager (static)</strong> + <strong>Topology Manager</strong> של ה-kubelet עבור Pods מסוג Guaranteed עם CPUs שלמים.</p>`
+<p>ברוב ה-VMs בענן ה-hypervisor שולט ב-P-states, ו-<code>cpupower</code> לא מוצא מה לשנות. זה תקין. גם ב-Kubernetes לא מקבעים ביד: ה-<strong>CPU Manager (static)</strong> וה-<strong>Topology Manager</strong> של ה-kubelet מיישרים את ה-NUMA ל-Pods מסוג Guaranteed שמבקשים CPUs שלמים.</p>
+<p>זה מביא אותנו לשאלה האחרונה: מי בכלל רשאי לשנות את כל זה בתוך cluster?</p>`
       }
     },
     {
-      h: { en: "Doing it in Kubernetes: safe vs unsafe sysctls, init containers", he: "לעשות את זה ב-Kubernetes: sysctls בטוחים מול לא בטוחים, init containers" },
+      h: { en: "One Pod, or the whole node? Sysctls in Kubernetes", he: "Pod אחד או כל ה-node? sysctls ב-Kubernetes" },
       body: {
-        en: `<p>Some sysctls are <strong>namespaced</strong> (per network namespace = per Pod): most <code>net.*</code>. Others are <strong>node-wide</strong>: all <code>vm.*</code>, <code>fs.file-max</code>. Kubernetes splits namespaced ones into <em>safe</em> (allowed by default: <code>net.ipv4.ip_local_port_range</code>, <code>net.ipv4.tcp_syncookies</code>, <code>net.ipv4.ping_group_range</code>, <code>net.ipv4.ip_unprivileged_port_start</code>, <code>kernel.shm_rmid_forced</code>, and in newer versions <code>tcp_keepalive_*</code>, <code>ip_local_reserved_ports</code>) and <em>unsafe</em> (everything else, e.g. <code>net.core.somaxconn</code>) which the kubelet must allow with <code>--allowed-unsafe-sysctls</code>.</p>
+        en: `<p>Sysctls in Kubernetes come in two kinds. Some are <strong>namespaced</strong>: each network namespace has its own value, so each Pod does. That's most of <code>net.*</code>. Others are <strong>node-wide</strong>, such as all of <code>vm.*</code> and <code>fs.file-max</code>, and one value serves everyone on the node.</p>
+<p>The namespaced ones are split again. The <em>safe</em> ones are allowed by default: <code>net.ipv4.ip_local_port_range</code>, <code>net.ipv4.tcp_syncookies</code>, <code>net.ipv4.ping_group_range</code>, <code>net.ipv4.ip_unprivileged_port_start</code>, <code>kernel.shm_rmid_forced</code>, and in newer versions <code>tcp_keepalive_*</code> and <code>ip_local_reserved_ports</code>. Everything else, for example <code>net.core.somaxconn</code>, is <em>unsafe</em>, and the kubelet has to allow it with <code>--allowed-unsafe-sysctls</code>.</p>
+<p>This Pod asks for one of each:</p>
 <pre>apiVersion: v1
 kind: Pod
 spec:
@@ -500,14 +580,20 @@ spec:
       value: "10240 65535"
     - name: net.core.somaxconn                # unsafe: Pod is rejected (SysctlForbidden)
       value: "8192"                           # unless kubelet allows it on that node</pre>
-<p>Node-wide settings (<code>vm.max_map_count</code> for Elasticsearch) can't be set per Pod. Options, best first: bake it into the node image / node bootstrap (Karpenter <code>userData</code>, EKS launch template, GKE <code>linuxConfig.sysctls</code>, AKS custom node config); a privileged DaemonSet; or a privileged init container — which changes the <em>whole node</em> for everyone:</p>
+<p>The first sysctl works on every cluster. Because of the second, the Pod is rejected with <code>SysctlForbidden</code>, unless it lands on a node whose kubelet allows it.</p>
+<p>Node-wide settings, such as <code>vm.max_map_count</code> for Elasticsearch, can't be set per Pod at all. The best option is to bake them into the node image or its bootstrap (Karpenter <code>userData</code>, an EKS launch template, GKE <code>linuxConfig.sysctls</code>, an AKS custom node config). A privileged DaemonSet comes next. The last option is a privileged init container, which is common in examples because it's short:</p>
 <pre>initContainers:
 - name: sysctl
   image: busybox:1.36
   securityContext: { privileged: true }
   command: ["sysctl", "-w", "vm.max_map_count=262144"]</pre>
-<blockquote>⚠️ Production tip: Pod Security "restricted"/"baseline" blocks privileged init containers. Prefer node-level config with a dedicated node pool (taints) for the workloads that need it — and document it, because the next engineer will not guess why OpenSearch only runs on that pool.</blockquote>`,
-        he: `<p>חלק מה-sysctls הם <strong>namespaced</strong> (לכל network namespace = לכל Pod): רוב ה-<code>net.*</code>. אחרים הם <strong>ברמת ה-node</strong>: כל ה-<code>vm.*</code>, <code>fs.file-max</code>. Kubernetes מחלק את ה-namespaced ל-<em>safe</em> (מותרים כברירת מחדל: <code>net.ipv4.ip_local_port_range</code>, <code>net.ipv4.tcp_syncookies</code>, <code>net.ipv4.ping_group_range</code>, <code>net.ipv4.ip_unprivileged_port_start</code>, <code>kernel.shm_rmid_forced</code>, ובגרסאות חדשות גם <code>tcp_keepalive_*</code>, <code>ip_local_reserved_ports</code>) ו-<em>unsafe</em> (כל השאר, למשל <code>net.core.somaxconn</code>) שה-kubelet צריך לאשר עם <code>--allowed-unsafe-sysctls</code>.</p>
+<p>It works, but it changes the <em>whole node</em>, for everyone.</p>
+<blockquote>⚠️ Production tip: Pod Security at the "restricted" or "baseline" level blocks privileged init containers. Prefer node-level config on a dedicated node pool (with taints) for the workloads that need it. And document it, because the next engineer won't guess why OpenSearch runs only on that pool.</blockquote>
+<p>Now go back to the file with the forty lines. For each line you can ask two things: which metric shows that this machine hits the limit, and which application asked for it. A line with no answer is a candidate for removal, one at a time, while you watch the metric.</p>
+<p>Remember the order: evidence, change, verify, persist with a comment. To collect the evidence quickly, continue to <a href="#/lesson/linux-performance-60s">Linux performance in 60 seconds</a>. To see how containers get their own CPU and memory limits, go to <a href="#/lesson/linux-cgroups-v2">cgroups v2</a>.</p>`,
+        he: `<p>ב-Kubernetes יש שני סוגים של sysctls. חלק הם <strong>namespaced</strong>: לכל network namespace יש ערך משלו, ולכן גם לכל Pod. אלה רוב ה-<code>net.*</code>. אחרים הם <strong>ברמת ה-node</strong>, כמו כל ה-<code>vm.*</code> ו-<code>fs.file-max</code>, וערך אחד משרת את כולם על ה-node.</p>
+<p>את ה-namespaced מחלקים שוב. ה-<em>safe</em> מותרים כברירת מחדל: <code>net.ipv4.ip_local_port_range</code>, <code>net.ipv4.tcp_syncookies</code>, <code>net.ipv4.ping_group_range</code>, <code>net.ipv4.ip_unprivileged_port_start</code>, <code>kernel.shm_rmid_forced</code>, ובגרסאות חדשות גם <code>tcp_keepalive_*</code> ו-<code>ip_local_reserved_ports</code>. כל השאר, למשל <code>net.core.somaxconn</code>, הם <em>unsafe</em>, וה-kubelet צריך לאשר אותם עם <code>--allowed-unsafe-sysctls</code>.</p>
+<p>ה-Pod הזה מבקש אחד מכל סוג:</p>
 <pre>apiVersion: v1
 kind: Pod
 spec:
@@ -517,13 +603,17 @@ spec:
       value: "10240 65535"
     - name: net.core.somaxconn                # unsafe: Pod is rejected (SysctlForbidden)
       value: "8192"                           # unless kubelet allows it on that node</pre>
-<p>הגדרות ברמת node (<code>vm.max_map_count</code> ל-Elasticsearch) אי אפשר לקבוע per Pod. האפשרויות, מהטובה ביותר: לאפות את זה ב-image של ה-node / ב-bootstrap (<code>userData</code> של Karpenter, launch template ב-EKS, <code>linuxConfig.sysctls</code> ב-GKE, custom node config ב-AKS); DaemonSet עם privileged; או init container עם privileged — שמשנה את <em>כל ה-node</em> לכולם:</p>
+<p>ה-sysctl הראשון עובד בכל cluster. בגלל השני ה-Pod נדחה עם <code>SysctlForbidden</code>, אלא אם הוא נוחת על node שה-kubelet שלו מאשר אותו.</p>
+<p>הגדרות ברמת ה-node, כמו <code>vm.max_map_count</code> ל-Elasticsearch, אי אפשר לקבוע ל-Pod בודד בכלל. הדרך הטובה ביותר היא לאפות אותן ב-image של ה-node או ב-bootstrap שלו (<code>userData</code> של Karpenter, launch template ב-EKS, <code>linuxConfig.sysctls</code> ב-GKE, custom node config ב-AKS). אחריה בא DaemonSet עם privileged. האפשרות האחרונה היא init container עם privileged, שנפוץ בדוגמאות כי הוא קצר:</p>
 <pre>initContainers:
 - name: sysctl
   image: busybox:1.36
   securityContext: { privileged: true }
   command: ["sysctl", "-w", "vm.max_map_count=262144"]</pre>
-<blockquote>⚠️ טיפ לפרודקשן: Pod Security ברמת "restricted"/"baseline" חוסם init containers עם privileged. עדיף config ברמת ה-node עם node pool ייעודי (taints) לעומסים שצריכים את זה — ותתעד, כי המהנדס הבא לא ינחש למה OpenSearch רץ רק על ה-pool הזה.</blockquote>`
+<p>זה עובד, אבל זה משנה את <em>כל ה-node</em>, גם לכל שאר ה-Pods שעליו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Pod Security ברמת "restricted" או "baseline" חוסם init containers עם privileged. עדיף config ברמת ה-node, על node pool ייעודי (עם taints) לעומסים שצריכים אותו. ותעד את זה, כי המהנדס הבא לא ינחש למה OpenSearch רץ רק על ה-pool הזה.</blockquote>
+<p>עכשיו חזור לקובץ עם ארבעים השורות. על כל שורה אפשר לשאול שני דברים: איזו מטריקה מראה שהמכונה הזו נתקעת במגבלה, ואיזו אפליקציה ביקשה אותה. שורה בלי תשובה היא מועמדת למחיקה, אחת בכל פעם, עם עין על המטריקה.</p>
+<p>זכור את הסדר: ראיה, שינוי, אימות, קיבוע עם הערה. כדי לאסוף ראיות מהר, המשך לשיעור על <a href="#/lesson/linux-performance-60s">ביצועי לינוקס ב-60 שניות</a>. כדי לראות איך קונטיינרים מקבלים מגבלות CPU וזיכרון משלהם, עבור ל-<a href="#/lesson/linux-cgroups-v2">cgroups v2</a>.</p>`
       }
     }
   ],
@@ -616,11 +706,19 @@ INFRA.lessons.push({
   order: 21,
   icon: "🛟",
   level: 3,
-  minutes: 13,
+  minutes: 16,
   title: { en: "Boot process & rescue: GRUB, initramfs, systemd, serial consoles", he: "תהליך ה-boot וחילוץ: GRUB, initramfs, systemd, serial console" },
   tldr: {
     en: "Firmware → GRUB → kernel + initramfs → systemd → targets: know where in that chain it died (the serial console tells you), and you'll know whether to fix fstab, the kernel cmdline, or detach the disk to a helper VM.",
     he: "Firmware ← GRUB ← kernel + initramfs ← systemd ← targets: תדע איפה בשרשרת זה מת (ה-serial console יגיד לך), ותדע אם לתקן את ה-fstab, את ה-cmdline של ה-kernel, או לנתק את הדיסק ל-VM עזר."
+  },
+  intro: {
+    en: `<p>A routine kernel update, a reboot, and the VM doesn't come back. The cloud console says "running", so the machine has power. But SSH times out, and there's no screen to look at. Is it the disk? The network? Is it still booting?</p>
+<p>Booting is a chain of programs, and each one loads the next. A machine that "won't boot" stopped at one link of that chain, and it usually printed exactly why. The message is waiting on the serial console.</p>
+<p>In this lesson we'll follow the chain, learn to recognize where it broke by the last line on the screen, and fix the common failures. At the end we'll rescue a VM that nobody can log in to.</p>`,
+    he: `<p>עדכון kernel שגרתי, reboot, וה-VM לא חוזר. הקונסולה של הענן אומרת "running", כלומר למכונה יש חשמל. אבל SSH עושה timeout, ואין מסך להסתכל בו. זה הדיסק? הרשת? או שהיא עדיין עולה?</p>
+<p>boot הוא שרשרת של תוכנות, וכל אחת טוענת את הבאה. מכונה ש"לא עולה" נעצרה בחוליה אחת בשרשרת, ובדרך כלל היא גם הדפיסה בדיוק למה. ההודעה מחכה ב-serial console.</p>
+<p>בשיעור הזה נעקוב אחרי השרשרת, נלמד לזהות לפי השורה האחרונה על המסך איפה היא נשברה, ונתקן את הכשלים הנפוצים. בסוף נחלץ VM שאף אחד לא יכול להתחבר אליו.</p>`
   },
   analogy: {
     en: "Booting is a relay race. The firmware hands the baton to GRUB, GRUB to the kernel, the kernel uses a tiny backpack (initramfs) with just enough tools to reach the real root disk, then hands off to systemd, who wakes up every service. When a VM 'won't boot', your first job is to find which runner dropped the baton — and in the cloud, the serial console is the only camera on the track.",
@@ -628,14 +726,16 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The chain: UEFI/BIOS → GRUB → kernel + initramfs → systemd", he: "השרשרת: UEFI/BIOS ← GRUB ← kernel + initramfs ← systemd" },
+      h: { en: "Four programs, each loading the next", he: "ארבע תוכנות, וכל אחת טוענת את הבאה" },
       body: {
-        en: `<ol>
-<li><strong>Firmware</strong> — BIOS reads the first 512 bytes of the disk (MBR); UEFI reads a bootloader file from the FAT32 <strong>EFI System Partition</strong> (<code>/boot/efi/EFI/ubuntu/shimx64.efi</code>), optionally verified by Secure Boot.</li>
-<li><strong>GRUB</strong> — reads <code>/boot/grub/grub.cfg</code> (generated from <code>/etc/default/grub</code> by <code>update-grub</code> / <code>grub2-mkconfig</code>), shows the menu, loads <code>vmlinuz</code> + <code>initramfs</code> into RAM and passes the <strong>kernel command line</strong>: <code>root=UUID=... ro console=ttyS0,115200</code>.</li>
-<li><strong>Kernel</strong> — initializes CPU, memory, devices, then unpacks the <strong>initramfs</strong>: a small root filesystem with the drivers and tools needed to find the real root (NVMe/virtio drivers, LVM, LUKS, RAID). It mounts root and <code>switch_root</code>s into it.</li>
-<li><strong>systemd (PID 1)</strong> — reads units, mounts <code>/etc/fstab</code> entries, starts services in parallel by dependency until it reaches the default <strong>target</strong> (<code>multi-user.target</code> on servers, <code>graphical.target</code> on desktops).</li>
+        en: `<p>From power-on to a login prompt, four programs run in order:</p>
+<ol>
+<li><strong>Firmware.</strong> An old BIOS reads the first 512 bytes of the disk (the MBR). UEFI reads a bootloader file from a FAT32 partition, the <strong>EFI System Partition</strong> (<code>/boot/efi/EFI/ubuntu/shimx64.efi</code>), and Secure Boot can verify its signature.</li>
+<li><strong>GRUB.</strong> It reads <code>/boot/grub/grub.cfg</code>, which <code>update-grub</code> or <code>grub2-mkconfig</code> generates from <code>/etc/default/grub</code>. It shows the menu, loads <code>vmlinuz</code> and the <code>initramfs</code> into RAM, and passes the <strong>kernel command line</strong>: <code>root=UUID=... ro console=ttyS0,115200</code>.</li>
+<li><strong>The kernel.</strong> It initializes the CPU, the memory and the devices. Then it has a chicken-and-egg problem: the drivers for the root disk are on the root disk. The <strong>initramfs</strong> solves it. It's a small root filesystem in RAM with just the drivers and tools needed to find the real one (NVMe/virtio drivers, LVM, LUKS, RAID). It mounts the real root and moves into it with <code>switch_root</code>.</li>
+<li><strong>systemd (PID 1).</strong> It reads the units, mounts what's in <code>/etc/fstab</code>, and starts services in parallel, by their dependencies, until it reaches the default <strong>target</strong>: <code>multi-user.target</code> on servers, <code>graphical.target</code> on desktops.</li>
 </ol>
+<p>On a machine that did boot, you can look back at this process:</p>
 <pre>$ cat /proc/cmdline
 BOOT_IMAGE=/boot/vmlinuz-6.8.0-1015-aws root=PARTUUID=4f1c... ro console=tty1 console=ttyS0 nvme_core.io_timeout=4294967295
 $ systemctl get-default
@@ -646,13 +746,17 @@ $ systemd-analyze blame | head -3
 6.211s cloud-init.service
 2.003s systemd-networkd-wait-online.service
  812ms docker.service
-$ systemd-analyze critical-chain docker.service</pre>`,
-        he: `<ol>
-<li><strong>Firmware</strong> — BIOS קורא את 512 הבייטים הראשונים בדיסק (MBR); UEFI קורא קובץ bootloader מה-<strong>EFI System Partition</strong> שהיא FAT32 (<code>/boot/efi/EFI/ubuntu/shimx64.efi</code>), ואופציונלית מאמת אותו עם Secure Boot.</li>
-<li><strong>GRUB</strong> — קורא את <code>/boot/grub/grub.cfg</code> (נוצר מ-<code>/etc/default/grub</code> ע"י <code>update-grub</code> / <code>grub2-mkconfig</code>), מציג תפריט, טוען <code>vmlinuz</code> + <code>initramfs</code> ל-RAM ומעביר את <strong>ה-command line של ה-kernel</strong>: <code>root=UUID=... ro console=ttyS0,115200</code>.</li>
-<li><strong>Kernel</strong> — מאתחל CPU, זיכרון, התקנים, ואז פורס את ה-<strong>initramfs</strong>: root filesystem קטן עם ה-drivers והכלים שצריך כדי למצוא את ה-root האמיתי (drivers של NVMe/virtio, LVM, LUKS, RAID). הוא עושה mount ל-root ו-<code>switch_root</code> אליו.</li>
-<li><strong>systemd (PID 1)</strong> — קורא units, עושה mount לרשומות ב-<code>/etc/fstab</code>, מעלה שירותים במקביל לפי תלויות עד שהוא מגיע ל-<strong>target</strong> ברירת המחדל (<code>multi-user.target</code> בשרתים, <code>graphical.target</code> בדסקטופ).</li>
+$ systemd-analyze critical-chain docker.service</pre>
+<p><code>/proc/cmdline</code> is what GRUB passed to the kernel. Notice <code>console=ttyS0</code>, which we'll need soon. <code>systemd-analyze</code> says that this boot took 11.9s, most of it in userspace, and <code>blame</code> shows that <code>cloud-init</code> took more than half of the time.</p>
+<p>Now that you know the links, the error messages start to make sense.</p>`,
+        he: `<p>מההדלקה ועד login prompt רצות ארבע תוכנות, לפי הסדר:</p>
+<ol>
+<li><strong>Firmware.</strong> ב-BIOS ישן קוראים את 512 הבייטים הראשונים בדיסק (ה-MBR). ב-UEFI קוראים קובץ bootloader ממחיצת FAT32 שנקראת <strong>EFI System Partition</strong> (<code>/boot/efi/EFI/ubuntu/shimx64.efi</code>), ו-Secure Boot יכול לאמת את החתימה שלו.</li>
+<li><strong>GRUB.</strong> הוא קורא את <code>/boot/grub/grub.cfg</code>, קובץ ש-<code>update-grub</code> או <code>grub2-mkconfig</code> מייצרים מ-<code>/etc/default/grub</code>. הוא מציג תפריט, טוען את <code>vmlinuz</code> ואת ה-<code>initramfs</code> ל-RAM, ומעביר את <strong>ה-command line של ה-kernel</strong>: <code>root=UUID=... ro console=ttyS0,115200</code>.</li>
+<li><strong>ה-kernel.</strong> הוא מאתחל את ה-CPU, הזיכרון וההתקנים. ואז יש לו בעיה של ביצה ותרנגולת: ה-drivers של דיסק ה-root נמצאים על דיסק ה-root. את זה פותר ה-<strong>initramfs</strong>, שהוא root filesystem קטן ב-RAM עם בדיוק ה-drivers והכלים שצריך כדי למצוא את האמיתי (drivers של NVMe/virtio, LVM, LUKS, RAID). הוא עושה mount ל-root האמיתי ועובר אליו עם <code>switch_root</code>.</li>
+<li><strong>systemd (PID 1).</strong> הוא קורא את ה-units, עושה mount למה שכתוב ב-<code>/etc/fstab</code>, ומעלה שירותים במקביל לפי התלויות שלהם, עד שהוא מגיע ל-<strong>target</strong> ברירת המחדל: <code>multi-user.target</code> בשרתים, <code>graphical.target</code> בדסקטופ.</li>
 </ol>
+<p>על מכונה שכן עלתה, אפשר להסתכל אחורה על התהליך:</p>
 <pre>$ cat /proc/cmdline
 BOOT_IMAGE=/boot/vmlinuz-6.8.0-1015-aws root=PARTUUID=4f1c... ro console=tty1 console=ttyS0 nvme_core.io_timeout=4294967295
 $ systemctl get-default
@@ -663,13 +767,16 @@ $ systemd-analyze blame | head -3
 6.211s cloud-init.service
 2.003s systemd-networkd-wait-online.service
  812ms docker.service
-$ systemd-analyze critical-chain docker.service</pre>`
+$ systemd-analyze critical-chain docker.service</pre>
+<p>הקובץ <code>/proc/cmdline</code> מראה מה GRUB העביר ל-kernel. שים לב ל-<code>console=ttyS0</code>, שנצטרך עוד מעט. לפי <code>systemd-analyze</code> ה-boot הזה לקח 11.9 שניות, רובן ב-userspace, ו-<code>blame</code> מראה ש-<code>cloud-init</code> לקח יותר מחצי מהזמן.</p>
+<p>עכשיו, כשאתה מכיר את החוליות, הודעות השגיאה מתחילות להיות הגיוניות.</p>`
       }
     },
     {
-      h: { en: "Where it breaks: reading the failure", he: "איפה זה נשבר: לקרוא את הכשל" },
+      h: { en: "The last line on the screen tells you which link broke", he: "השורה האחרונה על המסך אומרת איזו חוליה נשברה" },
       body: {
-        en: `<table>
+        en: `<p>Each stage fails in its own words. Find the last thing that was printed, and you know where to look:</p>
+<table>
 <tr><th>Last thing you see</th><th>Stage</th><th>Usual cause</th></tr>
 <tr><td><code>grub rescue&gt;</code> / <code>error: no such partition</code></td><td>GRUB</td><td>Partition table changed, /boot deleted, wrong disk order</td></tr>
 <tr><td><code>Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)</code></td><td>Kernel/initramfs</td><td>Missing/broken initramfs, missing storage driver (e.g. changed instance type to Nitro without the NVMe driver), wrong <code>root=</code></td></tr>
@@ -677,13 +784,17 @@ $ systemd-analyze critical-chain docker.service</pre>`
 <tr><td><code>You are in emergency mode</code></td><td>systemd</td><td>A non-<code>nofail</code> fstab entry failed to mount, or fsck failed</td></tr>
 <tr><td>Boots, but no SSH</td><td>Userspace</td><td>Network config, sshd failed, firewall, disk full, cloud-init failure</td></tr>
 </table>
-<p><strong>Kernel panic</strong> = the kernel hit an unrecoverable error and stopped. Make machines reboot themselves instead of hanging forever (<code>kernel.panic = 10</code> → reboot after 10s), and capture a crash dump with <strong>kdump</strong> for root-cause analysis. A panic in the middle of uptime (not at boot) is usually hardware, a buggy driver/module, or an OOM with <code>panic_on_oom</code>.</p>
+<p>Notice how the table moves along the chain: the later the failure, the more of the system you already have to work with.</p>
+<p>A <strong>kernel panic</strong> means that the kernel hit an error it can't recover from, and stopped. By default the machine then hangs forever, so set <code>kernel.panic = 10</code> to make it reboot after 10s, and use <strong>kdump</strong> to capture a crash dump for the root-cause analysis. A panic in the middle of normal work, and not at boot, is usually hardware, a buggy driver or module, or an OOM with <code>panic_on_oom</code>.</p>
+<p>If the machine did come back, ask it what happened last time:</p>
 <pre>$ journalctl -b -1 -p err          # errors from the PREVIOUS boot
 $ journalctl --list-boots | tail -3
 $ systemctl --failed
   UNIT          LOAD   ACTIVE SUB    DESCRIPTION
-● data.mount    loaded failed failed /data</pre>`,
-        he: `<table>
+● data.mount    loaded failed failed /data</pre>
+<p>The flag <code>-b -1</code> means "the previous boot", which is where the evidence is. Here <code>systemctl --failed</code> points at <code>data.mount</code>: a data disk that didn't mount. That's the most common failure of all, so let's fix it.</p>`,
+        he: `<p>כל שלב נכשל במילים שלו. מצא את הדבר האחרון שהודפס, ותדע איפה לחפש:</p>
+<table>
 <tr><th>הדבר האחרון שאתה רואה</th><th>שלב</th><th>סיבה נפוצה</th></tr>
 <tr><td><code>grub rescue&gt;</code> / <code>error: no such partition</code></td><td>GRUB</td><td>טבלת המחיצות השתנתה, /boot נמחק, סדר דיסקים שגוי</td></tr>
 <tr><td><code>Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)</code></td><td>Kernel/initramfs</td><td>initramfs חסר/שבור, driver אחסון חסר (למשל שינית instance type ל-Nitro בלי driver של NVMe), <code>root=</code> שגוי</td></tr>
@@ -691,25 +802,28 @@ $ systemctl --failed
 <tr><td><code>You are in emergency mode</code></td><td>systemd</td><td>רשומה ב-fstab בלי <code>nofail</code> נכשלה ב-mount, או ש-fsck נכשל</td></tr>
 <tr><td>עולה, אבל אין SSH</td><td>Userspace</td><td>config רשת, sshd נפל, firewall, דיסק מלא, כשל של cloud-init</td></tr>
 </table>
-<p><strong>Kernel panic</strong> = ה-kernel נתקל בשגיאה שאי אפשר להתאושש ממנה ועצר. תגרום למכונות לעשות reboot לבד במקום להיתקע לנצח (<code>kernel.panic = 10</code> ← reboot אחרי 10 שניות), ותאסוף crash dump עם <strong>kdump</strong> לניתוח root cause. panic באמצע uptime (לא ב-boot) הוא בדרך כלל חומרה, driver/module באגי, או OOM עם <code>panic_on_oom</code>.</p>
+<p>שים לב שהטבלה מתקדמת לאורך השרשרת: ככל שהכשל מאוחר יותר, כבר יש לך יותר מערכת לעבוד איתה.</p>
+<p><strong>Kernel panic</strong> אומר שה-kernel נתקל בשגיאה שאי אפשר להתאושש ממנה, ועצר. כברירת מחדל המכונה נתקעת ככה לנצח, ולכן קבע <code>kernel.panic = 10</code> כדי שתעשה reboot אחרי 10 שניות, והשתמש ב-<strong>kdump</strong> כדי לאסוף crash dump לניתוח ה-root cause. panic באמצע עבודה רגילה, ולא ב-boot, הוא בדרך כלל חומרה, driver או module באגי, או OOM עם <code>panic_on_oom</code>.</p>
+<p>אם המכונה כן חזרה, שאל אותה מה קרה בפעם הקודמת:</p>
 <pre>$ journalctl -b -1 -p err          # errors from the PREVIOUS boot
 $ journalctl --list-boots | tail -3
 $ systemctl --failed
   UNIT          LOAD   ACTIVE SUB    DESCRIPTION
-● data.mount    loaded failed failed /data</pre>`
+● data.mount    loaded failed failed /data</pre>
+<p>הדגל <code>-b -1</code> אומר "ה-boot הקודם", ושם נמצאות הראיות. כאן <code>systemctl --failed</code> מצביע על <code>data.mount</code>, כלומר דיסק דאטה שלא עלה. זה הכשל הכי נפוץ מכולם, אז בוא נתקן אותו.</p>`
       }
     },
     {
-      h: { en: "Rescue and emergency mode, a bad fstab, a lost root password", he: "Rescue ו-emergency mode, fstab שבור, סיסמת root שאבדה" },
+      h: { en: "Getting in when nothing works: rescue mode, fstab and a lost password", he: "להיכנס כששום דבר לא עובד: rescue mode, fstab וסיסמה שאבדה" },
       body: {
-        en: `<p>At the GRUB menu press <code>e</code>, go to the line starting with <code>linux</code>, append a parameter, boot with <code>Ctrl+X</code>:</p>
+        en: `<p>You can ask GRUB for a smaller system. In the menu press <code>e</code>, go to the line that starts with <code>linux</code>, add a parameter at the end, and boot with <code>Ctrl+X</code>. There are four useful ones:</p>
 <ul>
-<li><code>systemd.unit=rescue.target</code> — single-user: root fs mounted, basic services, no network. Needs the root password.</li>
-<li><code>systemd.unit=emergency.target</code> — even less: root mounted <strong>read-only</strong>, almost nothing else. Also needs root's password.</li>
-<li><code>rd.break</code> (RHEL/dracut) — stop inside the initramfs before switching to the real root. <strong>No password</strong> — this is how you reset root's.</li>
-<li><code>init=/bin/bash</code> — the kernel runs bash as PID 1 instead of systemd. No password, no services.</li>
+<li><code>systemd.unit=rescue.target</code> is single-user mode: the root fs is mounted and basic services run, with no network. It asks for the root password.</li>
+<li><code>systemd.unit=emergency.target</code> is even less: root is mounted <strong>read-only</strong> and almost nothing else runs. It also asks for the root password.</li>
+<li><code>rd.break</code> (RHEL/dracut) stops inside the initramfs, before the switch to the real root. It needs <strong>no password</strong>, so this is how you reset one.</li>
+<li><code>init=/bin/bash</code> makes the kernel run bash as PID 1 instead of systemd. No password, and no services.</li>
 </ul>
-<p><strong>Fixing a bad fstab</strong> (the #1 "won't boot after reboot" cause):</p>
+<p><strong>Fixing a bad fstab</strong> is the #1 repair after a reboot that failed. A line in <code>/etc/fstab</code> points to a disk that isn't there, and systemd refuses to go on without it. It drops you here:</p>
 <pre>You are in emergency mode. After logging in, type "journalctl -xb" to view
 system logs, "systemctl reboot" to reboot, "systemctl default" or "exit"
 to boot into default mode.
@@ -719,22 +833,24 @@ Give root password for maintenance
 # vi /etc/fstab
 UUID=5e7a...-c901  /data  xfs  defaults,nofail,x-systemd.device-timeout=10s  0 2
 # mount -a &amp;&amp; systemctl daemon-reload &amp;&amp; reboot</pre>
-<p><strong>Resetting root's password (RHEL family)</strong>: boot with <code>rd.break</code>, then:</p>
+<p>Root is read-only, so the first command makes it writable. The important change is in the fstab line: <code>nofail</code> lets the boot continue without this disk, and <code>x-systemd.device-timeout=10s</code> stops it from waiting too long. <code>mount -a</code> tests the file before the reboot does.</p>
+<p><strong>Resetting the root password (RHEL family).</strong> Boot with <code>rd.break</code>, and then:</p>
 <pre>switch_root:/# mount -o remount,rw /sysroot
 switch_root:/# chroot /sysroot
 sh-5.1# passwd root
 sh-5.1# touch /.autorelabel        # SELinux: relabel on next boot, or login breaks
 sh-5.1# exit; exit</pre>
-<p>On Debian/Ubuntu: <code>init=/bin/bash</code>, then <code>mount -o remount,rw /</code>, <code>passwd</code>, <code>sync</code>, <code>reboot -f</code>.</p>
-<blockquote>⚠️ Production tip: physical/console access = root. That's why serial console access in the cloud is gated by IAM, and why disk encryption matters for anything that can be stolen.</blockquote>`,
-        he: `<p>בתפריט של GRUB לוחצים <code>e</code>, הולכים לשורה שמתחילה ב-<code>linux</code>, מוסיפים פרמטר, ועושים boot עם <code>Ctrl+X</code>:</p>
+<p>The real root is mounted at <code>/sysroot</code>, so you enter it with <code>chroot</code> and change the password there. Don't skip <code>touch /.autorelabel</code>: without it the password file gets a wrong SELinux label, and nobody can log in. On Debian/Ubuntu, boot with <code>init=/bin/bash</code> and run <code>mount -o remount,rw /</code>, <code>passwd</code>, <code>sync</code>, <code>reboot -f</code>.</p>
+<blockquote>⚠️ Production tip: physical or console access means root. That's why the cloud puts the serial console behind IAM, and why disk encryption matters for anything that can be stolen.</blockquote>
+<p>All this assumed a keyboard and a screen. Our VM has neither.</p>`,
+        he: `<p>אפשר לבקש מ-GRUB מערכת קטנה יותר. בתפריט לוחצים <code>e</code>, הולכים לשורה שמתחילה ב-<code>linux</code>, מוסיפים פרמטר בסוף, ועושים boot עם <code>Ctrl+X</code>. יש ארבעה שימושיים:</p>
 <ul>
-<li><code>systemd.unit=rescue.target</code> — single-user: ה-root fs עושה mount, שירותים בסיסיים, בלי רשת. דורש סיסמת root.</li>
-<li><code>systemd.unit=emergency.target</code> — עוד פחות: ה-root עושה mount <strong>read-only</strong>, כמעט כלום מעבר. גם דורש סיסמת root.</li>
-<li><code>rd.break</code> (RHEL/dracut) — עוצר בתוך ה-initramfs לפני המעבר ל-root האמיתי. <strong>בלי סיסמה</strong> — ככה מאפסים את סיסמת ה-root.</li>
-<li><code>init=/bin/bash</code> — ה-kernel מריץ bash בתור PID 1 במקום systemd. בלי סיסמה, בלי שירותים.</li>
+<li><code>systemd.unit=rescue.target</code> הוא single-user mode: ה-root fs עולה, רצים שירותים בסיסיים, ואין רשת. הוא מבקש סיסמת root.</li>
+<li><code>systemd.unit=emergency.target</code> הוא עוד פחות: ה-root עולה <strong>read-only</strong> וכמעט שום דבר אחר לא רץ. גם הוא מבקש סיסמת root.</li>
+<li><code>rd.break</code> (ב-RHEL/dracut) עוצר בתוך ה-initramfs, לפני המעבר ל-root האמיתי. הוא עובד <strong>בלי סיסמה</strong>, ולכן ככה מאפסים אחת.</li>
+<li><code>init=/bin/bash</code> גורם ל-kernel להריץ bash בתור PID 1 במקום systemd. אין סיסמה, ואין שירותים.</li>
 </ul>
-<p><strong>תיקון fstab שבור</strong> (הסיבה מספר 1 ל-"לא עולה אחרי reboot"):</p>
+<p><strong>תיקון fstab שבור</strong> הוא התיקון מספר 1 אחרי reboot שנכשל. שורה ב-<code>/etc/fstab</code> מצביעה על דיסק שלא קיים, ו-systemd מסרב להמשיך בלעדיו. אתה מוצא את עצמך כאן:</p>
 <pre>You are in emergency mode. After logging in, type "journalctl -xb" to view
 system logs, "systemctl reboot" to reboot, "systemctl default" or "exit"
 to boot into default mode.
@@ -744,57 +860,65 @@ Give root password for maintenance
 # vi /etc/fstab
 UUID=5e7a...-c901  /data  xfs  defaults,nofail,x-systemd.device-timeout=10s  0 2
 # mount -a &amp;&amp; systemctl daemon-reload &amp;&amp; reboot</pre>
-<p><strong>איפוס סיסמת root (משפחת RHEL)</strong>: boot עם <code>rd.break</code>, ואז:</p>
+<p>ה-root הוא read-only, ולכן הפקודה הראשונה פותחת אותו לכתיבה. השינוי החשוב הוא בשורת ה-fstab: <code>nofail</code> נותן ל-boot להמשיך בלי הדיסק הזה, ו-<code>x-systemd.device-timeout=10s</code> מגביל את ההמתנה. הפקודה <code>mount -a</code> בודקת את הקובץ לפני שה-reboot יבדוק אותו.</p>
+<p><strong>איפוס סיסמת root (משפחת RHEL).</strong> עושים boot עם <code>rd.break</code>, ואז:</p>
 <pre>switch_root:/# mount -o remount,rw /sysroot
 switch_root:/# chroot /sysroot
 sh-5.1# passwd root
 sh-5.1# touch /.autorelabel        # SELinux: relabel on next boot, or login breaks
 sh-5.1# exit; exit</pre>
-<p>ב-Debian/Ubuntu: <code>init=/bin/bash</code>, ואז <code>mount -o remount,rw /</code>, <code>passwd</code>, <code>sync</code>, <code>reboot -f</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: גישה פיזית/קונסולה = root. בגלל זה הגישה ל-serial console בענן מוגנת ב-IAM, ובגלל זה הצפנת דיסק חשובה לכל דבר שאפשר לגנוב.</blockquote>`
+<p>ה-root האמיתי נמצא ב-<code>/sysroot</code>, ולכן נכנסים אליו עם <code>chroot</code> ומחליפים שם את הסיסמה. אל תדלג על <code>touch /.autorelabel</code>: בלעדיו קובץ הסיסמאות מקבל label שגוי של SELinux, ואף אחד לא יכול להתחבר. ב-Debian/Ubuntu עולים עם <code>init=/bin/bash</code> ומריצים <code>mount -o remount,rw /</code>, <code>passwd</code>, <code>sync</code>, <code>reboot -f</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גישה פיזית או גישה לקונסולה פירושה root. בגלל זה הענן שם את ה-serial console מאחורי IAM, ובגלל זה הצפנת דיסק חשובה לכל דבר שאפשר לגנוב.</blockquote>
+<p>כל זה הניח שיש מקלדת ומסך. ל-VM שלנו אין לא את זה ולא את זה.</p>`
       }
     },
     {
-      h: { en: "Cloud specifics: serial consoles and cloud-init", he: "ספציפי לענן: serial consoles ו-cloud-init" },
+      h: { en: "A screen for a machine without a screen: serial consoles and cloud-init", he: "מסך למכונה בלי מסך: serial consoles ו-cloud-init" },
       body: {
-        en: `<p>No keyboard, no monitor — the kernel and systemd write to the serial port (<code>console=ttyS0</code>), and every cloud lets you read it:</p>
+        en: `<p>In the cloud, the kernel and systemd write to the serial port (that's the <code>console=ttyS0</code> we saw), and every cloud lets you read it. This is the first thing to open when a VM doesn't come back:</p>
 <table>
 <tr><th>Cloud</th><th>Read-only output</th><th>Interactive console</th></tr>
 <tr><td>AWS</td><td><code>aws ec2 get-console-output --instance-id i-0abc --latest</code>, <code>get-console-screenshot</code></td><td>EC2 Serial Console (Nitro): <code>aws ec2 enable-serial-console-access</code> once per region, then connect from the console or <code>ec2-instance-connect send-serial-console-ssh-public-key</code></td></tr>
 <tr><td>Azure</td><td>Boot diagnostics (screenshot + serial log)</td><td>Serial Console in the portal — requires boot diagnostics enabled</td></tr>
 <tr><td>GCP</td><td><code>gcloud compute instances get-serial-port-output vm-1</code></td><td><code>gcloud compute connect-to-serial-port vm-1</code> after metadata <code>serial-port-enable=TRUE</code></td></tr>
 </table>
-<p>The catch: an interactive console still needs a <strong>local user with a password</strong> to log in. Cloud images ship key-only users, so plan ahead: a break-glass user with a vaulted password, or accept that rescue = helper VM.</p>
-<p><strong>cloud-init</strong> is what turns a generic image into <em>your</em> VM on first boot: sets hostname, injects SSH keys, writes files, runs <code>user-data</code>. Stages: <code>init-local</code> → <code>init</code> (network) → <code>modules:config</code> → <code>modules:final</code> (your <code>runcmd</code> scripts). User-data runs <strong>once per instance</strong> by default — editing it and rebooting does nothing.</p>
+<p>There's a catch in the right column. An interactive console still asks for a <strong>local user with a password</strong>, and cloud images come only with users that log in by key. So plan ahead: keep a break-glass user whose password is in a vault, or accept that a rescue means a helper VM.</p>
+<p>Sometimes the VM did boot, but it isn't <em>your</em> VM: no user, no packages, wrong hostname. That's the job of <strong>cloud-init</strong>, which turns a generic image into your machine on the first boot. It sets the hostname, injects SSH keys, writes files and runs the <code>user-data</code>, in four stages: <code>init-local</code> → <code>init</code> (network) → <code>modules:config</code> → <code>modules:final</code> (your <code>runcmd</code> scripts).</p>
+<p>By default the user-data runs <strong>once per instance</strong>. Editing it and rebooting does nothing, and that surprises almost everyone. To see what happened on the first boot:</p>
 <pre>$ cloud-init status --long
 status: error
 detail: ('scripts_user', RuntimeError('Runparts: 1 failures (part-001) in /var/lib/cloud/instance/scripts'))
 $ sudo tail -50 /var/log/cloud-init-output.log     # stdout/stderr of your scripts
 $ sudo grep -i error /var/log/cloud-init.log       # cloud-init's own log
 $ cloud-init analyze blame | head -3
-$ sudo cloud-init clean --logs &amp;&amp; sudo reboot      # re-run as if first boot (testing only)</pre>`,
-        he: `<p>אין מקלדת, אין מסך — ה-kernel ו-systemd כותבים לפורט הסריאלי (<code>console=ttyS0</code>), וכל ענן נותן לך לקרוא אותו:</p>
+$ sudo cloud-init clean --logs &amp;&amp; sudo reboot      # re-run as if first boot (testing only)</pre>
+<p>The status is <code>error</code>, and the detail names <code>scripts_user</code>: your own script failed, not cloud-init. Its output is in <code>cloud-init-output.log</code>, so read that file first. The last command makes the VM behave as if it never booted, so keep it for tests.</p>
+<p>If the console shows an emergency prompt and you have no password, one way is left.</p>`,
+        he: `<p>בענן, ה-kernel ו-systemd כותבים לפורט הסריאלי (זה ה-<code>console=ttyS0</code> שראינו), וכל ענן נותן לך לקרוא אותו. זה הדבר הראשון לפתוח כש-VM לא חוזר:</p>
 <table>
 <tr><th>ענן</th><th>פלט לקריאה בלבד</th><th>קונסולה אינטראקטיבית</th></tr>
 <tr><td>AWS</td><td><code>aws ec2 get-console-output --instance-id i-0abc --latest</code>, <code>get-console-screenshot</code></td><td>EC2 Serial Console (Nitro): <code>aws ec2 enable-serial-console-access</code> פעם אחת לכל region, ואז מתחברים מהקונסולה או עם <code>ec2-instance-connect send-serial-console-ssh-public-key</code></td></tr>
 <tr><td>Azure</td><td>Boot diagnostics (צילום מסך + serial log)</td><td>Serial Console בפורטל — דורש boot diagnostics פעיל</td></tr>
 <tr><td>GCP</td><td><code>gcloud compute instances get-serial-port-output vm-1</code></td><td><code>gcloud compute connect-to-serial-port vm-1</code> אחרי metadata <code>serial-port-enable=TRUE</code></td></tr>
 </table>
-<p>המלכודת: קונסולה אינטראקטיבית עדיין צריכה <strong>משתמש מקומי עם סיסמה</strong> כדי להתחבר. ה-images בענן מגיעים עם משתמשים של key בלבד, אז תתכנן מראש: משתמש break-glass עם סיסמה בכספת, או שתקבל ש-rescue = VM עזר.</p>
-<p><strong>cloud-init</strong> הוא מה שהופך image גנרי ל-VM <em>שלך</em> ב-boot הראשון: קובע hostname, מזריק מפתחות SSH, כותב קבצים, מריץ <code>user-data</code>. שלבים: <code>init-local</code> ← <code>init</code> (רשת) ← <code>modules:config</code> ← <code>modules:final</code> (סקריפטי ה-<code>runcmd</code> שלך). ה-user-data רץ <strong>פעם אחת לכל instance</strong> כברירת מחדל — לערוך אותו ולעשות reboot לא עושה כלום.</p>
+<p>בעמודה האחרונה יש מלכודת. קונסולה אינטראקטיבית עדיין מבקשת <strong>משתמש מקומי עם סיסמה</strong>, וה-images בענן מגיעים רק עם משתמשים שמתחברים עם מפתח. לכן תכנן מראש: החזק משתמש break-glass שהסיסמה שלו בכספת, או קבל את זה שחילוץ פירושו VM עזר.</p>
+<p>לפעמים ה-VM דווקא עלה, אבל הוא לא ה-VM <em>שלך</em>: אין משתמש, אין חבילות, וה-hostname שגוי. זו העבודה של <strong>cloud-init</strong>, שהופך image גנרי למכונה שלך ב-boot הראשון. הוא קובע hostname, מזריק מפתחות SSH, כותב קבצים ומריץ את ה-<code>user-data</code>, בארבעה שלבים: <code>init-local</code> ← <code>init</code> (רשת) ← <code>modules:config</code> ← <code>modules:final</code> (סקריפטי ה-<code>runcmd</code> שלך).</p>
+<p>כברירת מחדל ה-user-data רץ <strong>פעם אחת לכל instance</strong>. לערוך אותו ולעשות reboot לא עושה כלום, וזה מפתיע כמעט את כולם. כדי לראות מה קרה ב-boot הראשון:</p>
 <pre>$ cloud-init status --long
 status: error
 detail: ('scripts_user', RuntimeError('Runparts: 1 failures (part-001) in /var/lib/cloud/instance/scripts'))
 $ sudo tail -50 /var/log/cloud-init-output.log     # stdout/stderr of your scripts
 $ sudo grep -i error /var/log/cloud-init.log       # cloud-init's own log
 $ cloud-init analyze blame | head -3
-$ sudo cloud-init clean --logs &amp;&amp; sudo reboot      # re-run as if first boot (testing only)</pre>`
+$ sudo cloud-init clean --logs &amp;&amp; sudo reboot      # re-run as if first boot (testing only)</pre>
+<p>הסטטוס הוא <code>error</code>, והפירוט מזכיר את <code>scripts_user</code>: הסקריפט שלך נכשל, לא cloud-init. הפלט שלו נמצא ב-<code>cloud-init-output.log</code>, אז קרא קודם את הקובץ הזה. הפקודה האחרונה גורמת ל-VM להתנהג כאילו מעולם לא עלה, אז שמור אותה לבדיקות.</p>
+<p>אם הקונסולה מראה emergency prompt ואין לך סיסמה, נשארה דרך אחת.</p>`
       }
     },
     {
-      h: { en: "Rescuing an unbootable VM: detach the disk to a helper VM", he: "חילוץ VM שלא עולה: לנתק את הדיסק ל-VM עזר" },
+      h: { en: "Operating from outside: the broken disk on a helper VM", he: "לנתח מבחוץ: הדיסק השבור על VM עזר" },
       body: {
-        en: `<p>When you can't log in through the console, operate on the disk from outside:</p>
+        en: `<p>A disk is just a disk. If its own machine can't use it, attach it to a machine that can, fix the file, and bring it back. Go over the steps before you run anything, and notice that the first one is a snapshot:</p>
 <pre># 0. Snapshot the broken root volume first. Always.
 $ aws ec2 create-snapshot --volume-id vol-0broken --description "pre-rescue"
 # 1. Stop the instance (stop, NOT terminate — DeleteOnTermination may be true)
@@ -815,9 +939,13 @@ $ sudo umount /mnt
 $ aws ec2 detach-volume --volume-id vol-0broken
 $ aws ec2 attach-volume --volume-id vol-0broken --instance-id i-0broken --device /dev/xvda
 $ aws ec2 start-instances --instance-ids i-0broken</pre>
-<p>Need to rebuild the initramfs or GRUB? <code>for d in dev proc sys; do mount --bind /$d /mnt/$d; done; chroot /mnt</code>, then <code>dracut -f --kver 6.x</code> or <code>update-initramfs -u</code> / <code>grub2-install</code>. Azure automates this flow with <code>az vm repair create</code> / <code>az vm repair restore</code>; AWS has EC2Rescue and the AWSSupport-ExecuteEC2Rescue automation; on GCP you do the same detach/attach with <code>gcloud compute instances detach-disk / attach-disk</code>.</p>
-<blockquote>💡 Real world: the best rescue is not needing one. Cattle, not pets: if the VM is stateless and built from an image + IaC, replacing it is faster than rescuing it. Rescue is for the pets you still have — the old database box, the license server.</blockquote>`,
-        he: `<p>כשאי אפשר להתחבר דרך הקונסולה, עובדים על הדיסק מבחוץ:</p>
+<p>Three details save a lot of time. Stop the instance and don't terminate it, because a terminate may delete the root volume. The helper has to be in the same AZ, since an EBS volume can't leave it. And if both machines came from the same AMI, their XFS filesystems have the same UUID, so the mount fails until you add <code>-o nouuid</code>. The disk is fine.</p>
+<p>If the problem is the initramfs or GRUB and not a text file, enter the broken system with <code>for d in dev proc sys; do mount --bind /$d /mnt/$d; done; chroot /mnt</code>, and rebuild from inside: <code>dracut -f --kver 6.x</code>, <code>update-initramfs -u</code> or <code>grub2-install</code>.</p>
+<p>The other clouds offer the same path. Azure automates it with <code>az vm repair create</code> and <code>az vm repair restore</code>. AWS has EC2Rescue and the AWSSupport-ExecuteEC2Rescue automation. In GCP you detach and attach by hand, with <code>gcloud compute instances detach-disk / attach-disk</code>.</p>
+<blockquote>💡 Real world: the best rescue is one you don't need. Cattle, not pets: if the VM is stateless and built from an image + IaC, replacing it is faster than rescuing it. Rescue is for the pets you still have, such as the old database box or the license server.</blockquote>
+<p>So, back to the VM that says "running" and doesn't answer. You no longer have to guess. Open the serial console, find the last line, match it to a link in the chain, and choose the fix: fstab, the kernel command line, or the helper VM.</p>
+<p>Remember to add <code>nofail</code> to every mount that isn't root, today, while everything still works. To go deeper into the last link, continue to <a href="#/lesson/linux-systemd-logs">systemd and logs</a>. For the disks behind fstab, see <a href="#/lesson/linux-disks-storage">disks and storage</a>.</p>`,
+        he: `<p>דיסק הוא בסך הכול דיסק. אם המכונה שלו לא מצליחה להשתמש בו, חבר אותו למכונה שכן, תקן את הקובץ והחזר אותו. עבור על השלבים לפני שאתה מריץ משהו, ושים לב שהראשון הוא snapshot:</p>
 <pre># 0. Snapshot the broken root volume first. Always.
 $ aws ec2 create-snapshot --volume-id vol-0broken --description "pre-rescue"
 # 1. Stop the instance (stop, NOT terminate — DeleteOnTermination may be true)
@@ -838,8 +966,12 @@ $ sudo umount /mnt
 $ aws ec2 detach-volume --volume-id vol-0broken
 $ aws ec2 attach-volume --volume-id vol-0broken --instance-id i-0broken --device /dev/xvda
 $ aws ec2 start-instances --instance-ids i-0broken</pre>
-<p>צריך לבנות מחדש initramfs או GRUB? <code>for d in dev proc sys; do mount --bind /$d /mnt/$d; done; chroot /mnt</code>, ואז <code>dracut -f --kver 6.x</code> או <code>update-initramfs -u</code> / <code>grub2-install</code>. Azure עושה אוטומציה לכל הזרימה הזו עם <code>az vm repair create</code> / <code>az vm repair restore</code>; ב-AWS יש EC2Rescue וה-automation AWSSupport-ExecuteEC2Rescue; ב-GCP עושים אותו detach/attach עם <code>gcloud compute instances detach-disk / attach-disk</code>.</p>
-<blockquote>💡 מהשטח: החילוץ הכי טוב הוא כזה שלא צריך. Cattle, not pets: אם ה-VM הוא stateless ונבנה מ-image + IaC, להחליף אותו מהיר יותר מלחלץ אותו. rescue זה בשביל ה-pets שעוד נשארו לך — קופסת הדאטאבייס הישנה, שרת הרישיונות.</blockquote>`
+<p>שלושה פרטים חוסכים כאן הרבה זמן. עשה stop ל-instance ולא terminate, כי terminate עלול למחוק את ה-root volume. ה-VM העזר חייב להיות באותו AZ, כי EBS volume לא יכול לצאת ממנו. ואם שתי המכונות נוצרו מאותו AMI, ל-XFS שלהן יש אותו UUID, ולכן ה-mount נכשל עד שמוסיפים <code>-o nouuid</code>. הדיסק עצמו תקין.</p>
+<p>אם הבעיה היא ב-initramfs או ב-GRUB ולא בקובץ טקסט, היכנס למערכת השבורה עם <code>for d in dev proc sys; do mount --bind /$d /mnt/$d; done; chroot /mnt</code>, ובנה מחדש מבפנים: <code>dracut -f --kver 6.x</code>, <code>update-initramfs -u</code> או <code>grub2-install</code>.</p>
+<p>העננים האחרים מציעים אותו מסלול. ב-Azure יש לו אוטומציה, עם <code>az vm repair create</code> ו-<code>az vm repair restore</code>. ב-AWS יש EC2Rescue ואת ה-automation בשם AWSSupport-ExecuteEC2Rescue. ב-GCP מנתקים ומחברים ביד, עם <code>gcloud compute instances detach-disk / attach-disk</code>.</p>
+<blockquote>💡 מהשטח: החילוץ הכי טוב הוא זה שלא צריך. Cattle, not pets: אם ה-VM הוא stateless ונבנה מ-image + IaC, להחליף אותו מהיר יותר מלחלץ אותו. חילוץ הוא בשביל ה-pets שעוד נשארו לך, כמו קופסת ה-database הישנה או שרת הרישיונות.</blockquote>
+<p>נחזור ל-VM שאומר "running" ולא עונה. אתה כבר לא צריך לנחש. פתח את ה-serial console, מצא את השורה האחרונה, התאם אותה לחוליה בשרשרת, ובחר את התיקון: ה-fstab, ה-command line של ה-kernel, או VM עזר.</p>
+<p>זכור להוסיף <code>nofail</code> לכל mount שהוא לא root, עוד היום, כשהכול עדיין עובד. כדי להעמיק בחוליה האחרונה, המשך לשיעור על <a href="#/lesson/linux-systemd-logs">systemd ולוגים</a>. על הדיסקים שמאחורי ה-fstab, קרא בשיעור על <a href="#/lesson/linux-disks-storage">דיסקים ואחסון</a>.</p>`
       }
     }
   ],
@@ -928,11 +1060,19 @@ INFRA.lessons.push({
   order: 22,
   icon: "🛡️",
   level: 3,
-  minutes: 14,
+  minutes: 18,
   title: { en: "Linux hardening: SSH, firewall, SELinux/AppArmor, auditing", he: "Hardening ללינוקס: SSH, firewall, SELinux/AppArmor, auditing" },
   tldr: {
     en: "Hardening is shrinking the attack surface layer by layer: keys-only SSH (or no SSH), default-deny firewall, SELinux/AppArmor left ON, auto security patches, least-privilege sudo, audit logs — measured against CIS, and ideally on an immutable minimal OS.",
     he: "Hardening זה לצמצם את משטח התקיפה שכבה אחרי שכבה: SSH עם מפתחות בלבד (או בלי SSH בכלל), firewall עם default-deny, SELinux/AppArmor נשארים דלוקים, עדכוני אבטחה אוטומטיים, sudo עם least privilege, לוגים של audit — נמדד מול CIS, ובאידיאל על OS מינימלי ו-immutable."
+  },
+  intro: {
+    en: `<p>You start a new VM with a public IP and go to make coffee. When you come back, the SSH log already has hundreds of failed logins: root, admin, test, ubuntu. Nobody chose you. Scanners go over the whole internet all day, and your address was next.</p>
+<p>No single setting makes a server safe. Hardening means adding layers, so that when one of them fails (a leaked key, a bug in nginx), the next one still stands in the way. Most of the layers are already installed on your machine, and some of them are turned off by the people who should be using them.</p>
+<p>In this lesson we'll go through the layers from the outside in: SSH, the firewall, SELinux or AppArmor, auditing and patching. By the end you'll know what to do on a fresh server, how to measure the result, and why the best answer may be a server that nobody logs in to.</p>`,
+    he: `<p>אתה מרים VM חדש עם IP ציבורי והולך להכין קפה. כשאתה חוזר, בלוג של SSH כבר יש מאות ניסיונות כניסה שנכשלו: root, admin, test, ubuntu. אף אחד לא בחר דווקא בך. סורקים עוברים על כל האינטרנט כל היום, והכתובת שלך הייתה הבאה בתור.</p>
+<p>אין הגדרה אחת שהופכת שרת לבטוח. hardening פירושו להוסיף שכבות, כך שכשאחת מהן נופלת (מפתח שדלף, באג ב-nginx), הבאה עדיין עומדת בדרך. רוב השכבות כבר מותקנות על המכונה שלך, וחלק מהן מכובות על ידי מי שאמור להשתמש בהן.</p>
+<p>בשיעור הזה נעבור על השכבות מבחוץ פנימה: SSH, ה-firewall, ה-SELinux או AppArmor, ה-auditing והעדכונים. בסוף תדע מה לעשות על שרת חדש, איך למדוד את התוצאה, ולמה התשובה הטובה ביותר היא אולי שרת שאף אחד לא מתחבר אליו.</p>`
   },
   analogy: {
     en: "A hardened server is a bank branch, not a single big lock. A guarded entrance that only accepts badges (SSH keys), a door policy of 'closed unless listed' (default-deny firewall), staff who can only enter their own rooms even with a valid badge (SELinux/AppArmor), cameras recording who opened the vault (auditd), a guard who bans someone after 5 wrong badges (fail2ban), and the best branches have no back door at all (no SSH, immutable OS).",
@@ -940,9 +1080,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "SSH: keys only, no root — or no SSH at all", he: "SSH: מפתחות בלבד, בלי root — או בלי SSH בכלל" },
+      h: { en: "The front door: SSH with keys only, or no SSH", he: "דלת הכניסה: SSH עם מפתחות בלבד, או בלי SSH" },
       body: {
-        en: `<p>An internet-facing port 22 gets thousands of password guesses per day within minutes of boot. Put your policy in a drop-in file so package upgrades don't overwrite it:</p>
+        en: `<p>A port 22 that faces the internet gets thousands of password guesses per day, starting within minutes of the boot. The answer is to have no passwords to guess. Put your policy in a drop-in file, so that a package upgrade doesn't overwrite it:</p>
 <pre>$ sudo tee /etc/ssh/sshd_config.d/10-hardening.conf &lt;&lt;'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -961,9 +1101,12 @@ $ sudo sshd -t &amp;&amp; sudo systemctl reload ssh     # sshd on RHEL
 $ sudo sshd -T | grep -E 'permitrootlogin|passwordauthentication'
 permitrootlogin no
 passwordauthentication no</pre>
-<p>Prefer <strong>ed25519</strong> keys, and for fleets use <strong>SSH certificates</strong> (short-lived, signed by a CA: <code>TrustedUserCAKeys</code>) instead of copying public keys everywhere. Better still, remove inbound SSH: <strong>AWS SSM Session Manager</strong>, <strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong> — IAM-authenticated, logged, and port 22 stays closed.</p>
-<blockquote>⚠️ Production tip: keep your current session open, test the new config with <code>sshd -t</code> and a <em>second</em> login before closing it. Locking yourself out of a VM is how you end up in the boot-rescue lesson.</blockquote>`,
-        he: `<p>פורט 22 שפתוח לאינטרנט מקבל אלפי ניחושי סיסמה ביום, תוך דקות מה-boot. תשים את המדיניות בקובץ drop-in כדי שעדכוני חבילות לא ידרסו אותה:</p>
+<p>Three lines do most of the work: no root login, no passwords, and only members of <code>ssh-users</code> may enter. <code>sshd -t</code> checks the syntax before the reload. <code>sshd -T</code> prints the configuration that's really in effect, after all the files were merged, and that's the only output to trust.</p>
+<p>For the keys themselves, prefer <strong>ed25519</strong>. For a fleet, use <strong>SSH certificates</strong>, which are short-lived and signed by a CA (<code>TrustedUserCAKeys</code>), instead of copying public keys to every server.</p>
+<p>Better still, remove inbound SSH completely. <strong>AWS SSM Session Manager</strong>, <strong>GCP IAP TCP forwarding</strong> and <strong>Azure Bastion</strong> authenticate through IAM and log every session, while port 22 stays closed.</p>
+<blockquote>⚠️ Production tip: keep your current session open. Test the new config with <code>sshd -t</code> and with a <em>second</em> login before you close it. Locking yourself out of a VM is how you end up in the boot-rescue lesson.</blockquote>
+<p>SSH is only one door. What else is open?</p>`,
+        he: `<p>פורט 22 שפונה לאינטרנט מקבל אלפי ניחושי סיסמה ביום, תוך דקות מה-boot. התשובה היא שלא יהיו סיסמאות לנחש. שים את המדיניות בקובץ drop-in, כדי שעדכון חבילה לא ידרוס אותה:</p>
 <pre>$ sudo tee /etc/ssh/sshd_config.d/10-hardening.conf &lt;&lt;'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -982,14 +1125,19 @@ $ sudo sshd -t &amp;&amp; sudo systemctl reload ssh     # sshd on RHEL
 $ sudo sshd -T | grep -E 'permitrootlogin|passwordauthentication'
 permitrootlogin no
 passwordauthentication no</pre>
-<p>תעדיף מפתחות <strong>ed25519</strong>, ולצי של שרתים תשתמש ב-<strong>SSH certificates</strong> (קצרי חיים, חתומים ע"י CA: <code>TrustedUserCAKeys</code>) במקום להעתיק public keys לכל מקום. עוד יותר טוב — תסיר SSH נכנס: <strong>AWS SSM Session Manager</strong>, <strong>GCP IAP TCP forwarding</strong>, <strong>Azure Bastion</strong> — אימות דרך IAM, הכל נרשם, ופורט 22 נשאר סגור.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תשאיר את ה-session הנוכחי פתוח, תבדוק את ה-config החדש עם <code>sshd -t</code> ועם login <em>שני</em> לפני שאתה סוגר. לנעול את עצמך מחוץ ל-VM זו הדרך להגיע לשיעור על boot rescue.</blockquote>`
+<p>שלוש שורות עושות את רוב העבודה: בלי login של root, בלי סיסמאות, ורק חברים בקבוצת <code>ssh-users</code> נכנסים. הפקודה <code>sshd -t</code> בודקת את ה-syntax לפני ה-reload. לעומתה <code>sshd -T</code> מדפיסה את ה-config שבאמת בתוקף, אחרי שכל הקבצים אוחדו, וזה הפלט היחיד שכדאי לסמוך עליו.</p>
+<p>למפתחות עצמם, העדף <strong>ed25519</strong>. לצי של שרתים, השתמש ב-<strong>SSH certificates</strong>, קצרי חיים וחתומים על ידי CA (<code>TrustedUserCAKeys</code>), במקום להעתיק public keys לכל שרת.</p>
+<p>עוד יותר טוב הוא להסיר לגמרי SSH נכנס. <strong>AWS SSM Session Manager</strong>, <strong>GCP IAP TCP forwarding</strong> ו-<strong>Azure Bastion</strong> מאמתים דרך IAM ורושמים כל session, ופורט 22 נשאר סגור.</p>
+<blockquote>⚠️ טיפ לפרודקשן: השאר את ה-session הנוכחי פתוח. בדוק את ה-config החדש עם <code>sshd -t</code> ועם login <em>שני</em> לפני שאתה סוגר אותו. לנעול את עצמך מחוץ ל-VM זו הדרך להגיע לשיעור על boot rescue.</blockquote>
+<p>SSH הוא רק דלת אחת. מה עוד פתוח?</p>`
       }
     },
     {
-      h: { en: "Host firewall: nftables, ufw, firewalld", he: "Firewall ברמת ה-host: nftables, ufw, firewalld" },
+      h: { en: "Closed unless listed: the host firewall", he: "סגור אלא אם ברשימה: ה-firewall על ה-host" },
       body: {
-        en: `<p>Cloud security groups filter at the hypervisor; a host firewall is defense in depth (and the only filter on bare metal). Modern Linux uses <strong>nftables</strong> (iptables commands are often a compatibility shim on top). <code>ufw</code> (Ubuntu) and <code>firewalld</code> (RHEL) are friendlier front-ends.</p>
+        en: `<p>Before you write a single rule, see what's really listening, with <code>ss -tulpn</code>. Every listener that you can remove is better than a rule that blocks it.</p>
+<p>In the cloud, security groups already filter traffic at the hypervisor. A firewall on the host is defense in depth, and on bare metal it's the only filter. Modern Linux uses <strong>nftables</strong>, and the iptables commands are often a compatibility layer on top of it. <code>ufw</code> (Ubuntu) and <code>firewalld</code> (RHEL) are friendlier front-ends.</p>
+<p>The same policy, "drop everything except what's listed", in all three:</p>
 <pre>$ cat /etc/nftables.conf
 table inet filter {
   chain input {
@@ -1001,7 +1149,7 @@ table inet filter {
     meta l4proto ipv6-icmp accept
     tcp dport 22 ip saddr 10.0.0.0/8 accept        # SSH only from the VPC
     tcp dport { 80, 443 } accept
-    counter log prefix "nft-drop: " limit rate 5/minute
+    counter limit rate 5/minute log prefix "nft-drop: "
   }
 }
 $ sudo nft -c -f /etc/nftables.conf &amp;&amp; sudo systemctl enable --now nftables
@@ -1014,9 +1162,12 @@ $ sudo ufw allow 443/tcp &amp;&amp; sudo ufw enable
 $ sudo firewall-cmd --permanent --add-service=https
 $ sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=10.0.0.0/8 service name=ssh accept'
 $ sudo firewall-cmd --permanent --remove-service=ssh &amp;&amp; sudo firewall-cmd --reload</pre>
-<p>Before writing rules, see what's actually listening: <code>ss -tulpn</code>. Every listener you can remove beats a rule that blocks it.</p>
-<blockquote>💡 Real world: Docker inserts its own nat/filter rules for published ports (<code>-p 8080:80</code>) that are evaluated before ufw's chains — a "blocked" port is still reachable from the internet. Bind to <code>127.0.0.1:8080:80</code> or filter in the <code>DOCKER-USER</code> chain.</blockquote>`,
-        he: `<p>Security groups בענן מסננים ברמת ה-hypervisor; firewall על ה-host הוא defense in depth (והמסנן היחיד ב-bare metal). לינוקס מודרני משתמש ב-<strong>nftables</strong> (פקודות iptables הן לרוב שכבת תאימות מעליו). <code>ufw</code> (Ubuntu) ו-<code>firewalld</code> (RHEL) הם ממשקים ידידותיים יותר.</p>
+<p>The key is <code>policy drop</code> in the first lines: a packet that matches no rule is dropped. The <code>established,related</code> rule lets the answers to your own connections come back. SSH is accepted only from <code>10.0.0.0/8</code>, which is the internal network, while 80 and 443 are open to all. <code>nft -c</code> checks the file without loading it.</p>
+<blockquote>💡 Real world: Docker inserts its own nat/filter rules for published ports (<code>-p 8080:80</code>), and they're evaluated before ufw's chains. A port that you "blocked" is still reachable from the internet. Bind to <code>127.0.0.1:8080:80</code>, or filter in the <code>DOCKER-USER</code> chain.</blockquote>
+<p>But port 443 has to stay open. What if the attacker comes in through nginx itself?</p>`,
+        he: `<p>לפני שאתה כותב חוק אחד, בדוק מה באמת מאזין, עם <code>ss -tulpn</code>. כל listener שאפשר להסיר עדיף על חוק שחוסם אותו.</p>
+<p>בענן, security groups כבר מסננים תעבורה ברמת ה-hypervisor. ה-firewall על ה-host הוא defense in depth, וב-bare metal הוא המסנן היחיד. לינוקס מודרני משתמש ב-<strong>nftables</strong>, ופקודות iptables הן לרוב שכבת תאימות מעליו. <code>ufw</code> (ב-Ubuntu) ו-<code>firewalld</code> (ב-RHEL) הם ממשקים ידידותיים יותר.</p>
+<p>אותה מדיניות, "חסום הכול חוץ ממה שברשימה", בשלושתם:</p>
 <pre>$ cat /etc/nftables.conf
 table inet filter {
   chain input {
@@ -1028,7 +1179,7 @@ table inet filter {
     meta l4proto ipv6-icmp accept
     tcp dport 22 ip saddr 10.0.0.0/8 accept        # SSH only from the VPC
     tcp dport { 80, 443 } accept
-    counter log prefix "nft-drop: " limit rate 5/minute
+    counter limit rate 5/minute log prefix "nft-drop: "
   }
 }
 $ sudo nft -c -f /etc/nftables.conf &amp;&amp; sudo systemctl enable --now nftables
@@ -1041,14 +1192,15 @@ $ sudo ufw allow 443/tcp &amp;&amp; sudo ufw enable
 $ sudo firewall-cmd --permanent --add-service=https
 $ sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=10.0.0.0/8 service name=ssh accept'
 $ sudo firewall-cmd --permanent --remove-service=ssh &amp;&amp; sudo firewall-cmd --reload</pre>
-<p>לפני שכותבים חוקים, תראה מה באמת מאזין: <code>ss -tulpn</code>. כל listener שאפשר להסיר עדיף על חוק שחוסם אותו.</p>
-<blockquote>💡 מהשטח: Docker מכניס חוקי nat/filter משלו לפורטים שעושים publish (<code>-p 8080:80</code>) שנבדקים לפני ה-chains של ufw — פורט "חסום" עדיין נגיש מהאינטרנט. תעשה bind ל-<code>127.0.0.1:8080:80</code> או תסנן ב-chain של <code>DOCKER-USER</code>.</blockquote>`
+<p>המפתח הוא <code>policy drop</code> בשורות הראשונות: packet שלא מתאים לאף חוק נזרק. החוק <code>established,related</code> נותן לתשובות של החיבורים שלך לחזור. SSH מתקבל רק מ-<code>10.0.0.0/8</code>, כלומר מהרשת הפנימית, ופורטים 80 ו-443 פתוחים לכולם. הפקודה <code>nft -c</code> בודקת את הקובץ בלי לטעון אותו.</p>
+<blockquote>💡 מהשטח: Docker מכניס חוקי nat/filter משלו לפורטים שעושים להם publish (<code>-p 8080:80</code>), והם נבדקים לפני ה-chains של ufw. פורט ש"חסמת" עדיין נגיש מהאינטרנט. עשה bind ל-<code>127.0.0.1:8080:80</code>, או סנן ב-chain של <code>DOCKER-USER</code>.</blockquote>
+<p>אבל פורט 443 חייב להישאר פתוח. מה אם התוקף נכנס דרך nginx עצמו?</p>`
       }
     },
     {
-      h: { en: "SELinux vs AppArmor: read the denial, don't disable it", he: "SELinux מול AppArmor: תקרא את ה-denial, אל תכבה" },
+      h: { en: "SELinux and AppArmor: read the denial, don't turn it off", he: "SELinux ו-AppArmor: קרא את ה-denial, אל תכבה" },
       body: {
-        en: `<p>Both are <strong>Mandatory Access Control</strong>: even root-owned processes are limited to what their policy allows. If nginx is exploited, SELinux/AppArmor stops it from reading <code>/etc/shadow</code> or opening outbound connections, regardless of Unix permissions.</p>
+        en: `<p>This is the layer for exactly that case. SELinux and AppArmor are <strong>Mandatory Access Control</strong>: even a process that runs as root can do only what its policy allows. If someone exploits nginx, it still can't read <code>/etc/shadow</code> or open outbound connections, whatever the Unix permissions say.</p>
 <table>
 <tr><th></th><th>SELinux (RHEL, Fedora, Amazon Linux, Android)</th><th>AppArmor (Ubuntu, Debian, SUSE)</th></tr>
 <tr><td>Model</td><td>Labels on every file/process/port (<code>httpd_t</code>, <code>httpd_sys_content_t</code>)</td><td>Path-based profiles per program</td></tr>
@@ -1056,7 +1208,7 @@ $ sudo firewall-cmd --permanent --remove-service=ssh &amp;&amp; sudo firewall-cm
 <tr><td>Status</td><td><code>getenforce</code>, <code>sestatus</code></td><td><code>aa-status</code></td></tr>
 <tr><td>Denials in</td><td><code>/var/log/audit/audit.log</code> (type=AVC)</td><td>journal / dmesg (<code>apparmor="DENIED"</code>)</td></tr>
 </table>
-<p>The classic: you move the web root to <code>/srv/www</code> and nginx gets 403 even though permissions look right.</p>
+<p>Many people meet SELinux through the same small puzzle. You move the web root to <code>/srv/www</code>, the permissions look right, and nginx returns 403. Don't guess, ask for the denial:</p>
 <pre>$ sudo ausearch -m AVC -ts recent
 type=AVC msg=audit(1731580000.123:812): avc:  denied  { read } for  pid=2211 comm="nginx"
   name="index.html" scontext=system_u:system_r:httpd_t:s0
@@ -1070,9 +1222,11 @@ $ sudo semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?"
 $ sudo restorecon -Rv /srv/www
 # App must call an upstream? There's a boolean for that:
 $ sudo setsebool -P httpd_can_network_connect on</pre>
-<p>Order of fixes: <code>restorecon</code> (wrong label, e.g. after <code>mv</code>) → <code>semanage fcontext</code>/<code>semanage port</code> → <code>setsebool</code> → only then a custom module via <code>audit2allow -M</code>, reviewed like code. Debugging a single service? <code>semanage permissive -a httpd_t</code> makes just that domain permissive instead of the whole box.</p>
-<blockquote>⚠️ Production tip: <code>setenforce 0</code> "to make it work" is the Linux version of disabling the smoke detector because toast set it off. Container escapes in the wild have been blocked by SELinux on hosts that kept it enforcing.</blockquote>`,
-        he: `<p>שניהם <strong>Mandatory Access Control</strong>: גם תהליכים של root מוגבלים למה שה-policy שלהם מתיר. אם פרצו ל-nginx, SELinux/AppArmor מונעים ממנו לקרוא את <code>/etc/shadow</code> או לפתוח חיבורים החוצה, בלי קשר להרשאות Unix.</p>
+<p>Read the first denial slowly. A process of type <code>httpd_t</code> tried to <code>read</code> a file of type <code>var_t</code>, and that isn't allowed. The file just carries the wrong label. <code>semanage fcontext</code> records the correct label for this path, and <code>restorecon</code> applies it to the files. If the problem is a known behaviour, like calling an upstream, there's often a boolean for it.</p>
+<p>Try the fixes from the narrowest to the widest: <code>restorecon</code> (a wrong label, for example after <code>mv</code>) → <code>semanage fcontext</code> or <code>semanage port</code> → <code>setsebool</code> → and only then a custom module with <code>audit2allow -M</code>, reviewed like code. If you need time to debug one service, <code>semanage permissive -a httpd_t</code> relaxes only that domain and not the whole machine.</p>
+<blockquote>⚠️ Production tip: <code>setenforce 0</code> "to make it work" is the Linux version of disconnecting the smoke detector because the toast set it off. Real container escapes were blocked by SELinux on hosts that kept it enforcing.</blockquote>
+<p>These layers block. You also need to know what happened, and to keep the layers up to date.</p>`,
+        he: `<p>זו השכבה בדיוק למקרה הזה. SELinux ו-AppArmor הם <strong>Mandatory Access Control</strong>: גם תהליך שרץ כ-root יכול לעשות רק מה שה-policy שלו מתירה. אם מישהו פרץ ל-nginx, הוא עדיין לא יכול לקרוא את <code>/etc/shadow</code> או לפתוח חיבורים החוצה, בלי קשר להרשאות Unix.</p>
 <table>
 <tr><th></th><th>SELinux (RHEL, Fedora, Amazon Linux, Android)</th><th>AppArmor (Ubuntu, Debian, SUSE)</th></tr>
 <tr><td>מודל</td><td>Labels על כל קובץ/תהליך/פורט (<code>httpd_t</code>, <code>httpd_sys_content_t</code>)</td><td>Profiles מבוססי path לכל תוכנה</td></tr>
@@ -1080,7 +1234,7 @@ $ sudo setsebool -P httpd_can_network_connect on</pre>
 <tr><td>סטטוס</td><td><code>getenforce</code>, <code>sestatus</code></td><td><code>aa-status</code></td></tr>
 <tr><td>Denials ב-</td><td><code>/var/log/audit/audit.log</code> (type=AVC)</td><td>journal / dmesg (<code>apparmor="DENIED"</code>)</td></tr>
 </table>
-<p>הקלאסיקה: אתה מעביר את ה-web root ל-<code>/srv/www</code> ו-nginx מחזיר 403 למרות שההרשאות נראות תקינות.</p>
+<p>הרבה אנשים פוגשים את SELinux דרך אותה חידה קטנה. אתה מעביר את ה-web root ל-<code>/srv/www</code>, ההרשאות נראות תקינות, ו-nginx מחזיר 403. אל תנחש, בקש לראות את ה-denial:</p>
 <pre>$ sudo ausearch -m AVC -ts recent
 type=AVC msg=audit(1731580000.123:812): avc:  denied  { read } for  pid=2211 comm="nginx"
   name="index.html" scontext=system_u:system_r:httpd_t:s0
@@ -1094,14 +1248,17 @@ $ sudo semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?"
 $ sudo restorecon -Rv /srv/www
 # App must call an upstream? There's a boolean for that:
 $ sudo setsebool -P httpd_can_network_connect on</pre>
-<p>סדר התיקונים: <code>restorecon</code> (label שגוי, למשל אחרי <code>mv</code>) ← <code>semanage fcontext</code>/<code>semanage port</code> ← <code>setsebool</code> ← רק אז module מותאם דרך <code>audit2allow -M</code>, שעובר review כמו קוד. מדבג שירות בודד? <code>semanage permissive -a httpd_t</code> הופך רק את ה-domain הזה ל-permissive במקום את כל המכונה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>setenforce 0</code> "כדי שזה יעבוד" זו הגרסה הלינוקסית של לנתק את גלאי העשן כי הטוסט הפעיל אותו. בריחות מקונטיינרים בעולם האמיתי נחסמו ע"י SELinux בשרתים שהשאירו אותו ב-enforcing.</blockquote>`
+<p>קרא לאט את ה-denial הראשון. תהליך מסוג <code>httpd_t</code> ניסה לעשות <code>read</code> לקובץ מסוג <code>var_t</code>, וזה אסור. לקובץ פשוט יש label שגוי. <code>semanage fcontext</code> רושם את ה-label הנכון לנתיב הזה, ו-<code>restorecon</code> מחיל אותו על הקבצים. אם מדובר בהתנהגות מוכרת, כמו פנייה ל-upstream, יש לה לעתים קרובות boolean מוכן.</p>
+<p>נסה את התיקונים מהצר לרחב: <code>restorecon</code> (label שגוי, למשל אחרי <code>mv</code>) ← <code>semanage fcontext</code> או <code>semanage port</code> ← <code>setsebool</code> ← ורק אז module מותאם עם <code>audit2allow -M</code>, שעובר review כמו קוד. אם אתה צריך זמן לדבג שירות אחד, <code>semanage permissive -a httpd_t</code> משחרר רק את ה-domain הזה ולא את כל המכונה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>setenforce 0</code> "כדי שזה יעבוד" הוא הגרסה הלינוקסית של לנתק את גלאי העשן כי הטוסט הפעיל אותו. בריחות אמיתיות מקונטיינרים נחסמו על ידי SELinux, בשרתים שהשאירו אותו ב-enforcing.</blockquote>
+<p>השכבות האלה חוסמות. צריך גם לדעת מה קרה, ולשמור על השכבות מעודכנות.</p>`
       }
     },
     {
-      h: { en: "auditd, fail2ban, patching, least-privilege sudo, file integrity", he: "auditd, fail2ban, patching, sudo עם least privilege, file integrity" },
+      h: { en: "The daily routine: auditing, bans, patches and narrow sudo", he: "השגרה: auditing, חסימות, עדכונים ו-sudo צר" },
       body: {
-        en: `<pre># auditd: who touched what (kernel-level, survives log tampering by apps)
+        en: `<p>Four tools cover the routine. Here are their configurations, one after the other:</p>
+<pre># auditd: who touched what (kernel-level, survives log tampering by apps)
 $ cat /etc/audit/rules.d/50-identity.rules
 -w /etc/passwd -p wa -k identity
 -w /etc/sudoers -p wa -k sudoers
@@ -1128,14 +1285,18 @@ $ needs-restarting -r   # RHEL: reboot needed for new kernel/glibc?
 $ sudo visudo -f /etc/sudoers.d/deploy
 deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart api.service, /usr/bin/journalctl -u api.service
 $ sudo visudo -c</pre>
+<p>The <strong>auditd</strong> rules record two things: writes to the files that define users and sudo, and every command that a real person ran as root (<code>auid&gt;=1000</code> is the user who logged in, even after sudo). The events come from the kernel, so an application can't tamper with them. The key after <code>-k</code> is what you search by later.</p>
+<p>The other tools need some judgment:</p>
 <ul>
-<li><strong>fail2ban</strong> is noise reduction; with keys-only SSH the real protection is already in place. It's more valuable for web logins and mail.</li>
-<li><strong>Patching</strong>: a new kernel or glibc isn't active until reboot (or livepatch: Ubuntu Pro Livepatch, kpatch). Track "reboot required" as a metric.</li>
-<li><strong>sudo</strong>: never grant editors, pagers, <code>find</code>, <code>tar</code>, or interpreters via sudo — they can spawn a root shell (<code>vim</code> → <code>:!sh</code>). Check GTFOBins before allowing a binary.</li>
-<li><strong>File integrity</strong>: AIDE builds a hash database of system files (<code>aide --init</code>) and reports changes (<code>aide --check</code>) — a cron job that tells you someone replaced <code>/usr/bin/ssh</code>.</li>
-<li><strong>Minimal packages</strong>: no compilers, no telnet/ftp, no unused daemons. <code>dnf list installed | wc -l</code> — every package is a CVE you'll have to patch.</li>
-</ul>`,
-        he: `<pre># auditd: who touched what (kernel-level, survives log tampering by apps)
+<li><strong>fail2ban</strong> reduces noise. If SSH accepts only keys, the real protection is already there. It's worth more for web logins and mail.</li>
+<li><strong>Patching</strong> isn't done when the package is installed. A new kernel or glibc isn't active until a reboot, or a livepatch (Ubuntu Pro Livepatch, kpatch). Track "reboot required" as a metric.</li>
+<li><strong>sudo</strong> rules should allow exact commands. Never grant editors, pagers, <code>find</code>, <code>tar</code> or interpreters, because each can open a root shell (<code>vim</code> → <code>:!sh</code>). Check GTFOBins before you allow a binary.</li>
+<li><strong>File integrity</strong>: AIDE builds a database of hashes of the system files (<code>aide --init</code>) and reports changes (<code>aide --check</code>). Run it from cron, and it tells you when someone replaced <code>/usr/bin/ssh</code>.</li>
+<li><strong>Minimal packages</strong>: no compilers, no telnet/ftp, no daemons that nobody uses. Count them with <code>dnf list installed | wc -l</code>. Every package is a CVE you'll have to patch one day.</li>
+</ul>
+<p>That's a long list to do by hand, on every server. How do you know that you didn't miss anything?</p>`,
+        he: `<p>ארבעה כלים מכסים את השגרה. הנה ה-configs שלהם, אחד אחרי השני:</p>
+<pre># auditd: who touched what (kernel-level, survives log tampering by apps)
 $ cat /etc/audit/rules.d/50-identity.rules
 -w /etc/passwd -p wa -k identity
 -w /etc/sudoers -p wa -k sudoers
@@ -1162,19 +1323,22 @@ $ needs-restarting -r   # RHEL: reboot needed for new kernel/glibc?
 $ sudo visudo -f /etc/sudoers.d/deploy
 deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart api.service, /usr/bin/journalctl -u api.service
 $ sudo visudo -c</pre>
+<p>החוקים של <strong>auditd</strong> רושמים שני דברים: כתיבות לקבצים שמגדירים משתמשים ו-sudo, וכל פקודה שאדם אמיתי הריץ כ-root (<code>auid&gt;=1000</code> הוא המשתמש שהתחבר, גם אחרי sudo). האירועים מגיעים מה-kernel, ולכן אפליקציה לא יכולה לזייף אותם. לפי המפתח שאחרי <code>-k</code> מחפשים אותם אחר כך.</p>
+<p>שאר הכלים דורשים קצת שיקול דעת:</p>
 <ul>
-<li><strong>fail2ban</strong> זה הפחתת רעש; עם SSH של מפתחות בלבד ההגנה האמיתית כבר במקום. הוא שווה יותר ל-logins של אתרים ולמייל.</li>
-<li><strong>Patching</strong>: kernel או glibc חדשים לא פעילים עד reboot (או livepatch: Ubuntu Pro Livepatch, kpatch). תעקוב אחרי "reboot required" כמטריקה.</li>
-<li><strong>sudo</strong>: אף פעם לא לתת דרך sudo עורכים, pagers, <code>find</code>, <code>tar</code> או interpreters — הם יכולים לפתוח shell של root (<code>vim</code> ← <code>:!sh</code>). תבדוק ב-GTFOBins לפני שאתה מאשר binary.</li>
-<li><strong>File integrity</strong>: AIDE בונה מסד hashes של קבצי מערכת (<code>aide --init</code>) ומדווח על שינויים (<code>aide --check</code>) — cron job שאומר לך שמישהו החליף את <code>/usr/bin/ssh</code>.</li>
-<li><strong>מינימום חבילות</strong>: בלי compilers, בלי telnet/ftp, בלי daemons שלא בשימוש. <code>dnf list installed | wc -l</code> — כל חבילה היא CVE שתצטרך לעשות לו patch.</li>
-</ul>`
+<li><strong>fail2ban</strong> מפחית רעש. אם SSH מקבל רק מפתחות, ההגנה האמיתית כבר שם. הוא שווה יותר ל-logins של אתרים ולמייל.</li>
+<li><strong>Patching</strong> לא נגמר כשהחבילה הותקנה. kernel או glibc חדשים לא פעילים עד reboot, או livepatch (Ubuntu Pro Livepatch, kpatch). עקוב אחרי "reboot required" כמטריקה.</li>
+<li><strong>חוקי sudo</strong> צריכים לאשר פקודות מדויקות. אף פעם אל תיתן עורכים, pagers, <code>find</code>, <code>tar</code> או interpreters, כי כל אחד מהם יכול לפתוח shell של root (<code>vim</code> ← <code>:!sh</code>). בדוק ב-GTFOBins לפני שאתה מאשר binary.</li>
+<li><strong>File integrity</strong>: הכלי AIDE בונה מסד hashes של קבצי המערכת (<code>aide --init</code>) ומדווח על שינויים (<code>aide --check</code>). הרץ אותו מ-cron, והוא יגיד לך כשמישהו החליף את <code>/usr/bin/ssh</code>.</li>
+<li><strong>מינימום חבילות</strong>: בלי compilers, בלי telnet/ftp, בלי daemons שאף אחד לא משתמש בהם. ספור אותן עם <code>dnf list installed | wc -l</code>. כל חבילה היא CVE שתצטרך יום אחד לעשות לו patch.</li>
+</ul>
+<p>זו רשימה ארוכה לביצוע ידני, על כל שרת. איך תדע שלא פספסת משהו?</p>`
       }
     },
     {
-      h: { en: "Measure it (CIS, Lynis) — and the immutable OS endgame", he: "למדוד (CIS, Lynis) — וסוף המשחק: OS immutable" },
+      h: { en: "Measure it, and then ask why anyone logs in at all", he: "למדוד, ואז לשאול למה בכלל מתחברים" },
       body: {
-        en: `<p><strong>CIS Benchmarks</strong> are consensus hardening checklists per OS (Level 1 = safe baseline, Level 2 = stricter, may break things). Auditors ask for them (SOC 2, PCI). Don't hand-apply 300 controls — use CIS-hardened images (AWS/Azure/GCP marketplaces), Ansible roles, or OpenSCAP:</p>
+        en: `<p><strong>CIS Benchmarks</strong> are agreed hardening checklists for each OS. Level 1 is a safe baseline, and Level 2 is stricter and may break things. Auditors ask for them (SOC 2, PCI). Nobody applies 300 controls by hand, so use CIS-hardened images from the AWS/Azure/GCP marketplaces, Ansible roles, or OpenSCAP. To find out where you stand:</p>
 <pre>$ sudo lynis audit system --quick
   Hardening index : 64 [############        ]
   Tests performed : 262
@@ -1183,16 +1347,19 @@ $ sudo visudo -c</pre>
   * Install a file integrity tool [FINT-4350]
 $ sudo oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_cis_server_l1 \\
     --report /tmp/cis.html /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml</pre>
-<p><strong>The endgame — don't harden a general-purpose OS, run one with nothing to harden:</strong></p>
+<p>Lynis gives a score (64 here) and, more usefully, a list of what to fix, starting with the root login we closed in the first section. OpenSCAP checks the machine against the CIS profile and writes a report that you can hand to an auditor.</p>
+<p>There's also a completely different approach: <strong>don't harden a general-purpose OS, run one with nothing to harden.</strong></p>
 <table>
 <tr><th>OS</th><th>Idea</th></tr>
 <tr><td><strong>Bottlerocket</strong> (AWS)</td><td>Container-only host. Read-only root verified by dm-verity, A/B partition atomic updates, no SSH and no package manager by default — access via an admin container through SSM. SELinux enforcing.</td></tr>
 <tr><td><strong>Talos Linux</strong></td><td>Kubernetes-only. No SSH, no shell at all — managed entirely through a gRPC API (<code>talosctl</code>). Config is a YAML document.</td></tr>
 <tr><td><strong>Flatcar Container Linux</strong></td><td>CoreOS successor. Immutable <code>/usr</code>, A/B auto-updates, provisioned by Ignition on first boot.</td></tr>
 </table>
-<p>Fewer binaries = fewer CVEs, no configuration drift (nothing to change by hand), and an attacker who gets in finds no shell, no curl, no package manager. You replace nodes instead of patching them.</p>
-<blockquote>💡 Real world: the most effective hardening program most teams can run is "golden image + IaC + no SSH + replace weekly". Every node is freshly patched and identical, and drift can't accumulate because nothing lives long enough.</blockquote>`,
-        he: `<p><strong>CIS Benchmarks</strong> הם רשימות hardening בהסכמה רחבה לכל OS (Level 1 = בסיס בטוח, Level 2 = קפדני יותר, עלול לשבור דברים). אודיטורים מבקשים אותם (SOC 2, PCI). אל תחיל ידנית 300 בקרות — תשתמש ב-images מוקשחים לפי CIS (ב-marketplaces של AWS/Azure/GCP), ב-Ansible roles, או ב-OpenSCAP:</p>
+<p>Fewer binaries mean fewer CVEs. Nothing can be changed by hand, so there's no configuration drift. And an attacker who gets in finds no shell, no curl and no package manager. You replace the nodes instead of patching them.</p>
+<blockquote>💡 Real world: the most effective hardening program that most teams can run is "golden image + IaC + no SSH + replace weekly". Every node is freshly patched and identical, and drift can't accumulate because nothing lives long enough.</blockquote>
+<p>Think again about the VM from the beginning. With keys only, or with port 22 closed, those hundreds of guesses are just noise. If something does get in through the application, SELinux holds it in place, and auditd tells you about it.</p>
+<p>Remember: remove what you don't need, close the rest by default, and never turn a layer off to make an error go away. Continue to <a href="#/lesson/linux-permissions-users">permissions and users</a> for the base of all this, or to <a href="#/lesson/container-security">container security</a> to apply the same thinking to images.</p>`,
+        he: `<p><strong>CIS Benchmarks</strong> הם רשימות hardening מוסכמות לכל OS. ב-Level 1 יש בסיס בטוח, ו-Level 2 קפדני יותר ועלול לשבור דברים. אודיטורים מבקשים אותם (SOC 2, PCI). אף אחד לא מחיל 300 בקרות ביד, ולכן השתמש ב-images מוקשחים לפי CIS מה-marketplaces של AWS/Azure/GCP, ב-Ansible roles או ב-OpenSCAP. כדי לדעת איפה אתה עומד:</p>
 <pre>$ sudo lynis audit system --quick
   Hardening index : 64 [############        ]
   Tests performed : 262
@@ -1201,15 +1368,18 @@ $ sudo oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_cis_serve
   * Install a file integrity tool [FINT-4350]
 $ sudo oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_cis_server_l1 \\
     --report /tmp/cis.html /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml</pre>
-<p><strong>סוף המשחק — לא להקשיח OS כללי, אלא להריץ OS שאין בו מה להקשיח:</strong></p>
+<p>Lynis נותן ציון (כאן 64), וחשוב מזה, רשימה של מה לתקן, שמתחילה ב-login של root שסגרנו בסעיף הראשון. OpenSCAP בודק את המכונה מול ה-profile של CIS וכותב דוח שאפשר לתת לאודיטור.</p>
+<p>יש גם גישה אחרת לגמרי: <strong>לא להקשיח OS כללי, אלא להריץ OS שאין בו מה להקשיח.</strong></p>
 <table>
 <tr><th>OS</th><th>הרעיון</th></tr>
 <tr><td><strong>Bottlerocket</strong> (AWS)</td><td>host לקונטיינרים בלבד. root לקריאה בלבד שמאומת ע"י dm-verity, עדכונים אטומיים עם מחיצות A/B, בלי SSH ובלי package manager כברירת מחדל — גישה דרך admin container ב-SSM. SELinux ב-enforcing.</td></tr>
 <tr><td><strong>Talos Linux</strong></td><td>Kubernetes בלבד. בלי SSH, בלי shell בכלל — מנוהל כולו דרך gRPC API (<code>talosctl</code>). ה-config הוא מסמך YAML.</td></tr>
 <tr><td><strong>Flatcar Container Linux</strong></td><td>היורש של CoreOS. <code>/usr</code> immutable, עדכונים אוטומטיים A/B, provisioning עם Ignition ב-boot הראשון.</td></tr>
 </table>
-<p>פחות binaries = פחות CVEs, אין configuration drift (אין מה לשנות ביד), ותוקף שנכנס לא מוצא shell, לא curl, לא package manager. מחליפים nodes במקום לעשות להם patch.</p>
-<blockquote>💡 מהשטח: תוכנית ה-hardening הכי אפקטיבית שרוב הצוותים יכולים להריץ היא "golden image + IaC + בלי SSH + החלפה שבועית". כל node מעודכן וזהה, ו-drift לא יכול להצטבר כי שום דבר לא חי מספיק זמן.</blockquote>`
+<p>פחות binaries פירושם פחות CVEs. אי אפשר לשנות כלום ביד, ולכן אין configuration drift. ותוקף שנכנס לא מוצא shell, לא curl ולא package manager. מחליפים את ה-nodes במקום לעשות להם patch.</p>
+<blockquote>💡 מהשטח: תוכנית ה-hardening הכי אפקטיבית שרוב הצוותים יכולים להריץ היא "golden image + IaC + בלי SSH + החלפה שבועית". כל node מעודכן וזהה לאחרים, ו-drift לא מצטבר כי שום דבר לא חי מספיק זמן.</blockquote>
+<p>חשוב שוב על ה-VM מההתחלה. עם מפתחות בלבד, או עם פורט 22 סגור, מאות הניחושים האלה הם סתם רעש. אם משהו בכל זאת נכנס דרך האפליקציה, SELinux מחזיק אותו במקום, ו-auditd מספר לך על זה.</p>
+<p>זכור: הסר מה שלא צריך, סגור את השאר כברירת מחדל, ואף פעם אל תכבה שכבה כדי ששגיאה תיעלם. המשך לשיעור על <a href="#/lesson/linux-permissions-users">הרשאות ומשתמשים</a>, שהוא הבסיס לכל זה, או לשיעור על <a href="#/lesson/container-security">אבטחת קונטיינרים</a>, שמחיל את אותה חשיבה על images.</p>`
       }
     }
   ],

@@ -15,11 +15,17 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
     order: 30,
     icon: "🌐",
     level: 2,
-    minutes: 13,
+    minutes: 17,
     title: t("IPv6 in Practice", "IPv6 בפרקטיקה"),
     tldr: t(
       "IPv6 gives every device a globally routable 128-bit address, every subnet is a /64, hosts configure themselves (SLAAC), NAT disappears and a stateful firewall does the protecting - and since AWS charges for every public IPv4, dual-stack is now a cost decision, not a hobby.",
       "IPv6 נותן לכל מכשיר כתובת גלובלית של 128 ביט, כל subnet הוא /64, ה-hosts מגדירים את עצמם לבד (SLAAC), ה-NAT נעלם ו-firewall עם state עושה את ההגנה - ומאז ש-AWS גובה כסף על כל IPv4 ציבורי, dual-stack הוא החלטה כלכלית ולא תחביב."
+    ),
+    intro: t(
+`<p>The AWS bill has a line you haven't noticed before: public IPv4 addresses. Somebody suggests IPv6, you enable it on the load balancer and add an AAAA record, and everything seems fine. A week later one customer writes that the site "sometimes takes a moment to open", and another can't download large files.</p>
+<p>IPv6 isn't IPv4 with longer addresses. Subnets, address assignment and protection all work a little differently, and those differences are where the surprises come from. In this lesson we'll read the addresses, see how a host gets one, what replaces NAT, and what each cloud offers. By the end you'll know how to find both of those customers' problems.</p>`,
+`<p>בחשבון של AWS יש שורה שלא שמת לב אליה קודם: כתובות IPv4 ציבוריות. מישהו מציע IPv6, אתה מפעיל אותו על ה-load balancer ומוסיף רשומת AAAA, והכול נראה בסדר. שבוע אחר כך לקוח אחד כותב שהאתר "לפעמים לוקח רגע להיפתח", ולקוח אחר לא מצליח להוריד קבצים גדולים.</p>
+<p>IPv6 הוא לא IPv4 עם כתובות ארוכות יותר. ה-subnets, חלוקת הכתובות וההגנה עובדים קצת אחרת, ומההבדלים האלה מגיעות ההפתעות. בשיעור הזה נקרא את הכתובות, נראה איך host מקבל אחת, מה מחליף את ה-NAT ומה כל ענן מציע. בסוף תדע איך למצוא את הבעיות של שני הלקוחות האלה.</p>`
     ),
     analogy: t(
       "IPv4 is a crowded apartment building with one street address: everyone shares the front door (NAT) and the doorman keeps a notebook of who ordered which pizza. IPv6 gives every apartment its own street address - so many that each building gets more addresses than there are grains of sand. You don't need the doorman's notebook anymore, but you still need a lock on every door (the firewall).",
@@ -27,18 +33,20 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
     ),
     sections: [
       {
-        h: t("Reading and writing an IPv6 address", "לקרוא ולכתוב כתובת IPv6"),
+        h: t("Reading an IPv6 address without fear", "לקרוא כתובת IPv6 בלי להיבהל"),
         body: t(
-`<p>An IPv6 address is <strong>128 bits</strong>, written as 8 groups of 16 bits in hex, separated by colons. Two shortening rules:</p>
+`<p>An IPv6 address is <strong>128 bits</strong>, written as 8 groups of 16 bits in hex, separated by colons. Nobody wants to write all of that, so there are two shortening rules:</p>
 <ol>
-<li>Drop leading zeros in each group: <code>0db8</code> → <code>db8</code>, <code>0000</code> → <code>0</code>.</li>
-<li>Replace <strong>one</strong> run of consecutive all-zero groups with <code>::</code> (only once, otherwise the address is ambiguous).</li>
+<li>Drop the leading zeros in each group: <code>0db8</code> → <code>db8</code>, <code>0000</code> → <code>0</code>.</li>
+<li>Replace <strong>one</strong> run of consecutive all-zero groups with <code>::</code>. You can do it only once, otherwise the address is ambiguous.</li>
 </ol>
+<p>Here is one address, shortened step by step, and two special ones that you'll see everywhere:</p>
 <pre>2001:0db8:0000:0000:0000:ff00:0042:8329
 2001:db8:0:0:0:ff00:42:8329      # rule 1
 2001:db8::ff00:42:8329           # rule 2
 ::1                              # loopback (like 127.0.0.1)
 ::                               # unspecified (like 0.0.0.0)</pre>
+<p>The beginning of an address tells you what kind it is. These are the prefixes worth recognizing:</p>
 <table>
 <tr><th>Prefix</th><th>Meaning</th></tr>
 <tr><td><code>2000::/3</code></td><td>Global unicast (public, routable)</td></tr>
@@ -48,17 +56,20 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td><code>2001:db8::/32</code></td><td>Documentation only (like 203.0.113.0/24)</td></tr>
 <tr><td><code>64:ff9b::/96</code></td><td>NAT64 well-known prefix (IPv4 embedded in the last 32 bits)</td></tr>
 </table>
-<p>In URLs and host:port strings you need brackets: <code>http://[2001:db8::10]:8080/</code>. Link-local addresses also need a zone: <code>ping fe80::1%eth0</code>, because the same fe80 address can exist on every link.</p>`,
-`<p>כתובת IPv6 היא <strong>128 ביט</strong>, נכתבת כ-8 קבוצות של 16 ביט ב-hex, מופרדות בנקודתיים. שני כללי קיצור:</p>
+<p>Two small syntax traps remain. In URLs and host:port strings the address needs brackets, <code>http://[2001:db8::10]:8080/</code>, or the port gets lost among the colons. And a link-local address needs a zone, <code>ping fe80::1%eth0</code>, because the same fe80 address can exist on every link.</p>
+<p>You'd never type such an address by hand on every machine. So where does a host get it?</p>`,
+`<p>כתובת IPv6 היא <strong>128 ביט</strong>, שנכתבים כ-8 קבוצות של 16 ביט ב-hex, מופרדות בנקודתיים. אף אחד לא רוצה לכתוב את כל זה, ולכן יש שני כללי קיצור:</p>
 <ol>
-<li>מורידים אפסים מובילים בכל קבוצה: <code>0db8</code> → <code>db8</code>, <code>0000</code> → <code>0</code>.</li>
-<li>מחליפים רצף <strong>אחד</strong> של קבוצות שכולן אפס ב-<code>::</code> (רק פעם אחת, אחרת הכתובת דו-משמעית).</li>
+<li>מורידים אפסים מובילים בכל קבוצה: <code>0db8</code> ← <code>db8</code>, <code>0000</code> ← <code>0</code>.</li>
+<li>מחליפים רצף <strong>אחד</strong> של קבוצות שכולן אפס ב-<code>::</code>. מותר לעשות את זה רק פעם אחת, אחרת הכתובת דו-משמעית.</li>
 </ol>
+<p>הנה כתובת אחת שמתקצרת צעד אחר צעד, ושתי כתובות מיוחדות שתראה בכל מקום:</p>
 <pre>2001:0db8:0000:0000:0000:ff00:0042:8329
 2001:db8:0:0:0:ff00:42:8329      # rule 1
 2001:db8::ff00:42:8329           # rule 2
 ::1                              # loopback (like 127.0.0.1)
 ::                               # unspecified (like 0.0.0.0)</pre>
+<p>תחילת הכתובת אומרת לך מאיזה סוג היא. אלה ה-prefixes ששווה לזהות:</p>
 <table>
 <tr><th>Prefix</th><th>משמעות</th></tr>
 <tr><td><code>2000::/3</code></td><td>Global unicast (ציבורי, ניתן לניתוב)</td></tr>
@@ -68,72 +79,83 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td><code>2001:db8::/32</code></td><td>לתיעוד בלבד (כמו 203.0.113.0/24)</td></tr>
 <tr><td><code>64:ff9b::/96</code></td><td>ה-prefix הידוע של NAT64 (כתובת IPv4 משובצת ב-32 הביטים האחרונים)</td></tr>
 </table>
-<p>ב-URL ובמחרוזות host:port צריך סוגריים מרובעים: <code>http://[2001:db8::10]:8080/</code>. כתובות link-local צריכות גם zone: <code>ping fe80::1%eth0</code>, כי אותה כתובת fe80 יכולה להופיע על כל link.</p>`
+<p>נשארו שתי מלכודות תחביר קטנות. ב-URL ובמחרוזות host:port הכתובת צריכה סוגריים מרובעים, <code>http://[2001:db8::10]:8080/</code>, אחרת ה-port הולך לאיבוד בין הנקודתיים. וכתובת link-local צריכה zone, <code>ping fe80::1%eth0</code>, כי אותה כתובת fe80 יכולה להופיע על כל link.</p>
+<p>ברור שלא תקליד כתובת כזאת ידנית על כל מכונה. אז מאיפה host מקבל אותה?</p>`
         )
       },
       {
-        h: t("Subnets are /64, hosts configure themselves: SLAAC vs DHCPv6", "כל subnet הוא /64, וה-hosts מגדירים את עצמם: SLAAC מול DHCPv6"),
+        h: t("Every subnet is a /64, and hosts configure themselves", "כל subnet הוא /64, וה-hosts מגדירים את עצמם"),
         body: t(
-`<p>The first 64 bits are the <strong>network prefix</strong>, the last 64 bits are the <strong>interface ID</strong>. A LAN/subnet is a <strong>/64</strong> - always. That is 2<sup>64</sup> ≈ 1.8×10<sup>19</sup> addresses per subnet; you never "run out" inside a subnet, and you never size subnets by host count again. A typical allocation: ISP or cloud gives you a <strong>/48</strong> or <strong>/56</strong>, you carve /64s out of it (a /56 = 256 subnets, a /48 = 65,536).</p>
-<p>How does a host get its address?</p>
+`<p>The first 64 bits of an address are the <strong>network prefix</strong>, and the last 64 are the <strong>interface ID</strong>. A LAN or subnet is always a <strong>/64</strong>, which holds 2<sup>64</sup> ≈ 1.8×10<sup>19</sup> addresses. So you never run out inside a subnet, and you never size subnets by host count again. Your ISP or cloud typically gives you a <strong>/48</strong> or a <strong>/56</strong>, and you cut /64s out of it (a /56 = 256 subnets, a /48 = 65,536).</p>
+<p>A host can get its address in one of four ways:</p>
 <ul>
-<li><strong>SLAAC</strong> (Stateless Address Autoconfiguration): the router multicasts a <strong>Router Advertisement (RA)</strong> with the /64 prefix; the host invents its own interface ID (random per RFC 7217 / privacy addresses per RFC 4941, or the old MAC-based EUI-64), checks for duplicates (DAD) and is done. DNS servers can come in the RA too (RDNSS, RFC 8106). SLAAC only works on a /64.</li>
-<li><strong>DHCPv6 stateful</strong> (RA "M" flag): a server hands out addresses and keeps leases - what enterprises with IPAM want. Note: <strong>Android does not support stateful DHCPv6</strong>, so phones on such a network get no IPv6.</li>
-<li><strong>DHCPv6 stateless</strong> (RA "O" flag): address via SLAAC, extra options (DNS, NTP) via DHCPv6.</li>
-<li><strong>DHCPv6-PD</strong> (prefix delegation): a router asks upstream for a whole prefix (e.g. a /56) - how home routers and Kubernetes CNIs get ranges.</li>
+<li><strong>SLAAC</strong> (Stateless Address Autoconfiguration): the router multicasts a <strong>Router Advertisement (RA)</strong> with the /64 prefix, and the host invents its own interface ID. It's random per RFC 7217, or a privacy address per RFC 8981 (which replaced RFC 4941), or the old EUI-64 that is based on the MAC. The host checks for duplicates (DAD) and is done. DNS servers can come in the RA too (RDNSS, RFC 8106). SLAAC only works on a /64.</li>
+<li><strong>DHCPv6 stateful</strong> (RA "M" flag): a server hands out addresses and keeps leases, which is what enterprises with IPAM want. Note that <strong>Android does not support stateful DHCPv6</strong>, so phones on such a network get no IPv6.</li>
+<li><strong>DHCPv6 stateless</strong> (RA "O" flag): the address comes from SLAAC, and extra options (DNS, NTP) come from DHCPv6.</li>
+<li><strong>DHCPv6-PD</strong> (prefix delegation): a router asks upstream for a whole prefix, e.g. a /56. This is how home routers and Kubernetes CNIs get ranges.</li>
 </ul>
-<p><strong>Neighbor Discovery (NDP)</strong> over ICMPv6 replaces ARP. Every interface also has a <strong>link-local</strong> fe80:: address, and the default gateway is usually the router's link-local address - so <code>ip -6 route</code> shows <code>default via fe80::1 dev eth0</code>. That's normal, not a bug.</p>
-<blockquote>⚠️ Production tip: never blanket-block ICMPv6. NDP (types 133-137) is how hosts find the router and each other, and routers never fragment IPv6 packets - Path MTU Discovery depends on ICMPv6 type 2 "Packet Too Big". Block it and you get the classic black hole: TCP handshake works, large responses hang forever.</blockquote>`,
-`<p>64 הביטים הראשונים הם ה-<strong>network prefix</strong>, 64 האחרונים הם ה-<strong>interface ID</strong>. LAN או subnet הוא <strong>/64</strong> - תמיד. זה 2<sup>64</sup> ≈ 1.8×10<sup>19</sup> כתובות ל-subnet; אף פעם לא "נגמרות" כתובות בתוך subnet, ואף פעם לא מתכננים יותר גודל subnet לפי מספר hosts. הקצאה טיפוסית: ספק האינטרנט או הענן נותן לך <strong>/48</strong> או <strong>/56</strong>, ואתה חותך ממנו /64-ים (/56 = 256 subnets, /48 = 65,536).</p>
-<p>איך host מקבל כתובת?</p>
+<p>There is no ARP. <strong>Neighbor Discovery (NDP)</strong>, which runs over ICMPv6, replaces it. Every interface also has a <strong>link-local</strong> fe80:: address, and the default gateway is usually the router's link-local address. So when <code>ip -6 route</code> shows <code>default via fe80::1 dev eth0</code>, that's normal, not a bug.</p>
+<blockquote>⚠️ Production tip: never block all of ICMPv6. NDP (types 133-137) is how hosts find the router and each other. Routers also never fragment IPv6 packets, so Path MTU Discovery depends on ICMPv6 type 2, "Packet Too Big". Block it and you get the classic black hole: the TCP handshake works, and large responses hang forever.</blockquote>
+<p>That's the customer who can't download large files. But if every host has a public address, who protects it?</p>`,
+`<p>64 הביטים הראשונים בכתובת הם ה-<strong>network prefix</strong>, ו-64 האחרונים הם ה-<strong>interface ID</strong>. LAN או subnet הוא תמיד <strong>/64</strong>, ויש בו <bdi dir="ltr">2<sup>64</sup> ≈ 1.8×10<sup>19</sup></bdi> כתובות. לכן אף פעם לא נגמרות כתובות בתוך subnet, ואף פעם לא מתכננים יותר גודל subnet לפי מספר hosts. ספק האינטרנט או הענן נותן לך בדרך כלל <strong>/48</strong> או <strong>/56</strong>, ואתה חותך ממנו טווחי /64 (ב-/56 יש 256 subnets, וב-/48 יש 65,536).</p>
+<p>host יכול לקבל את הכתובת שלו באחת מארבע דרכים:</p>
 <ul>
-<li><strong>SLAAC</strong> (Stateless Address Autoconfiguration): הראוטר שולח ב-multicast הודעת <strong>Router Advertisement (RA)</strong> עם ה-prefix של ה-/64; ה-host ממציא לעצמו interface ID (אקראי לפי RFC 7217, כתובות פרטיות לפי RFC 4941, או ה-EUI-64 הישן שמבוסס על ה-MAC), בודק שאין כפילות (DAD) וזהו. גם שרתי DNS יכולים להגיע ב-RA (RDNSS, RFC 8106). SLAAC עובד רק על /64.</li>
-<li><strong>DHCPv6 stateful</strong> (דגל "M" ב-RA): שרת מחלק כתובות ומחזיק leases - מה שארגונים עם IPAM רוצים. שים לב: <strong>Android לא תומך ב-DHCPv6 stateful</strong>, כך שטלפונים ברשת כזו לא מקבלים IPv6 בכלל.</li>
-<li><strong>DHCPv6 stateless</strong> (דגל "O"): כתובת דרך SLAAC, והגדרות נוספות (DNS, NTP) דרך DHCPv6.</li>
-<li><strong>DHCPv6-PD</strong> (prefix delegation): ראוטר מבקש מלמעלה prefix שלם (למשל /56) - ככה ראוטרים ביתיים ו-CNI-ים של Kubernetes מקבלים טווחים.</li>
+<li><strong>SLAAC</strong> (Stateless Address Autoconfiguration): הראוטר שולח ב-multicast הודעת <strong>Router Advertisement (RA)</strong> עם ה-prefix של ה-/64, וה-host ממציא לעצמו interface ID. הוא אקראי לפי RFC 7217, או כתובת פרטיות לפי RFC 8981 (שהחליף את RFC 4941), או ה-EUI-64 הישן שמבוסס על ה-MAC. ה-host בודק שאין כפילות (DAD), וזהו. גם שרתי DNS יכולים להגיע ב-RA (RDNSS, RFC 8106). SLAAC עובד רק על /64.</li>
+<li><strong>DHCPv6 stateful</strong> (דגל "M" ב-RA): שרת מחלק כתובות ומחזיק leases, וזה מה שארגונים עם IPAM רוצים. שים לב ש-<strong>Android לא תומך ב-DHCPv6 stateful</strong>, כך שטלפונים ברשת כזאת לא מקבלים IPv6 בכלל.</li>
+<li><strong>DHCPv6 stateless</strong> (דגל "O" ב-RA): הכתובת מגיעה מ-SLAAC, והגדרות נוספות (DNS, NTP) מגיעות מ-DHCPv6.</li>
+<li><strong>DHCPv6-PD</strong> (prefix delegation): ראוטר מבקש מלמעלה prefix שלם, למשל /56. ככה ראוטרים ביתיים ו-CNI-ים של Kubernetes מקבלים טווחים.</li>
 </ul>
-<p><strong>Neighbor Discovery (NDP)</strong> מעל ICMPv6 מחליף את ARP. לכל interface יש גם כתובת <strong>link-local</strong> מסוג fe80::, וה-default gateway הוא בדרך כלל כתובת ה-link-local של הראוטר - ולכן <code>ip -6 route</code> מראה <code>default via fe80::1 dev eth0</code>. זה תקין, לא באג.</p>
-<blockquote>⚠️ Production tip: אף פעם אל תחסום ICMPv6 גורף. NDP (סוגים 133-137) זה איך hosts מוצאים את הראוטר ואחד את השני, וראוטרים אף פעם לא מפצלים חבילות IPv6 - ה-Path MTU Discovery תלוי ב-ICMPv6 סוג 2, "Packet Too Big". תחסום אותו ותקבל את ה-black hole הקלאסי: ה-handshake של TCP עובד, ותשובות גדולות נתקעות לנצח.</blockquote>`
+<p>אין כאן ARP. מחליף אותו <strong>Neighbor Discovery (NDP)</strong>, שרץ מעל ICMPv6. לכל interface יש גם כתובת <strong>link-local</strong> מסוג fe80::, וה-default gateway הוא בדרך כלל כתובת ה-link-local של הראוטר. לכן כש-<code>ip -6 route</code> מראה <code>default via fe80::1 dev eth0</code>, זה תקין ולא באג.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תחסום את כל ה-ICMPv6. דרך NDP (סוגים 133-137) ה-hosts מוצאים את הראוטר ואחד את השני. חוץ מזה, ראוטרים אף פעם לא מפצלים חבילות IPv6, ולכן ה-Path MTU Discovery תלוי ב-ICMPv6 סוג 2, "Packet Too Big". חסום אותו ותקבל את ה-black hole הקלאסי: ה-handshake של TCP עובד, ותשובות גדולות נתקעות לנצח.</blockquote>
+<p>זה הלקוח שלא מצליח להוריד קבצים גדולים. אבל אם לכל host יש כתובת ציבורית, מי מגן עליו?</p>`
         )
       },
       {
-        h: t("No NAT: what protects you, and how IPv6-only reaches IPv4", "בלי NAT: מה מגן עליך, ואיך IPv6-only מגיע ל-IPv4"),
+        h: t("Without NAT, who protects you?", "בלי NAT, מי מגן עליך?"),
         body: t(
-`<p>With IPv6 every instance and Pod can have a <strong>globally unique, routable</strong> address. NAT in IPv4 gave an accidental side effect - "nobody can connect in" - that people mistook for security. In IPv6 you get the same effect explicitly:</p>
+`<p>With IPv6 every instance and Pod can have a <strong>globally unique, routable</strong> address. In IPv4, NAT had an accidental side effect, "nobody can connect in", and people mistook it for security. In IPv6 you ask for the same effect explicitly, with these pieces:</p>
 <ul>
-<li><strong>Stateful firewall</strong>: Security Groups / NSGs / firewall rules allow outbound and return traffic, deny unsolicited inbound. Remember that IPv4 and IPv6 rules are separate: a rule for <code>0.0.0.0/0</code> does <em>not</em> cover <code>::/0</code>.</li>
-<li><strong>AWS Egress-Only Internet Gateway</strong>: outbound-only IPv6 for private subnets - the IPv6 equivalent of a NAT Gateway, but with no per-GB processing charge and no address translation.</li>
-<li><strong>NAT64 + DNS64</strong>: lets an IPv6-only workload reach an IPv4-only service (GitHub's API was famously IPv4-only for years). DNS64 synthesizes an AAAA record like <code>64:ff9b::8c52:7904</code> (= 140.82.121.4) and a NAT64 gateway translates. On AWS: enable DNS64 on the subnet and route <code>64:ff9b::/96</code> to a NAT Gateway.</li>
+<li>A <strong>stateful firewall</strong> (Security Groups, NSGs, firewall rules) allows outbound and return traffic and denies unsolicited inbound. Remember that IPv4 and IPv6 rules are separate: a rule for <code>0.0.0.0/0</code> does <em>not</em> cover <code>::/0</code>.</li>
+<li>The <strong>AWS Egress-Only Internet Gateway</strong> gives private subnets outbound-only IPv6. It's the equivalent of a NAT Gateway, but without address translation and without a per-GB processing charge.</li>
+<li><strong>NAT64 + DNS64</strong> lets an IPv6-only workload reach an IPv4-only service. (GitHub's API was famously IPv4-only for years.) DNS64 synthesizes an AAAA record like <code>64:ff9b::8c52:7904</code> (= 140.82.121.4), and a NAT64 gateway translates. On AWS, you enable DNS64 on the subnet and route <code>64:ff9b::/96</code> to a NAT Gateway.</li>
 </ul>
+<p>Together, on AWS, they become three routes in the route table of a private subnet:</p>
 <pre># AWS: route table for an IPv6 private subnet
 ::/0            -> eigw-0abc...      # egress-only IGW
 64:ff9b::/96    -> nat-0def...       # NAT64 for IPv4-only destinations
 0.0.0.0/0       -> nat-0def...       # (if the subnet is dual-stack)</pre>
-<blockquote>💡 Real world: per-IP rate limiting breaks on IPv6. One home or one VM can rotate through 2<sup>64</sup> addresses, so a limiter keyed on the full address is trivially bypassed. Key IPv6 clients on their <strong>/64</strong> (some WAFs use /56 or /48 for aggressive cases).</blockquote>`,
-`<p>ב-IPv6 לכל instance ולכל Pod יכולה להיות כתובת <strong>ייחודית גלובלית וניתנת לניתוב</strong>. ה-NAT ב-IPv4 נתן תופעת לוואי מקרית - "אף אחד לא יכול להתחבר פנימה" - שאנשים התבלבלו וחשבו שהיא אבטחה. ב-IPv6 מקבלים את אותו אפקט במפורש:</p>
+<p>Native IPv6 traffic leaves through the egress-only gateway. Only destinations that still speak nothing but IPv4 go through the NAT Gateway, and only they pay for it.</p>
+<blockquote>💡 Real world: per-IP rate limiting breaks on IPv6. One home or one VM can rotate through 2<sup>64</sup> addresses, so a limiter keyed on the full address is trivially bypassed. Key IPv6 clients on their <strong>/64</strong> (some WAFs use /56 or /48 for aggressive cases).</blockquote>
+<p>That already saves some NAT money. How large is the rest of the bill?</p>`,
+`<p>ב-IPv6 לכל instance ולכל Pod יכולה להיות כתובת <strong>ייחודית גלובלית וניתנת לניתוב</strong>. ב-IPv4 הייתה ל-NAT תופעת לוואי מקרית, "אף אחד לא יכול להתחבר פנימה", ואנשים חשבו בטעות שהיא אבטחה. ב-IPv6 מבקשים את אותו אפקט במפורש, בעזרת החלקים האלה:</p>
 <ul>
-<li><strong>Stateful firewall</strong>: Security Groups, NSGs וחוקי firewall מאפשרים יציאה ותעבורה חוזרת, וחוסמים כניסה שלא התבקשה. זכור שחוקי IPv4 ו-IPv6 נפרדים: חוק ל-<code>0.0.0.0/0</code> <em>לא</em> מכסה את <code>::/0</code>.</li>
-<li><strong>AWS Egress-Only Internet Gateway</strong>: יציאה בלבד ב-IPv6 ל-subnets פרטיים - המקבילה של NAT Gateway ב-IPv6, אבל בלי חיוב לפי GB ובלי תרגום כתובות.</li>
-<li><strong>NAT64 + DNS64</strong>: מאפשר ל-workload שהוא IPv6-only להגיע לשירות שהוא IPv4-only (ה-API של GitHub היה מפורסם בתור IPv4-only במשך שנים). ה-DNS64 מייצר רשומת AAAA כמו <code>64:ff9b::8c52:7904</code> (= 140.82.121.4) ו-gateway של NAT64 מתרגם. ב-AWS: מפעילים DNS64 על ה-subnet ומנתבים את <code>64:ff9b::/96</code> ל-NAT Gateway.</li>
+<li><strong>Stateful firewall</strong> (Security Groups, NSGs, חוקי firewall) מאפשר יציאה ותעבורה חוזרת, וחוסם כניסה שלא התבקשה. זכור שחוקי IPv4 ו-IPv6 נפרדים: חוק ל-<code>0.0.0.0/0</code> <em>לא</em> מכסה את <code>::/0</code>.</li>
+<li>ה-<strong>Egress-Only Internet Gateway</strong> של AWS נותן ל-subnets פרטיים יציאה בלבד ב-IPv6. הוא המקבילה של NAT Gateway, אבל בלי תרגום כתובות ובלי חיוב לפי GB.</li>
+<li>השילוב <strong>NAT64 + DNS64</strong> מאפשר ל-workload שהוא IPv6-only להגיע לשירות שהוא IPv4-only. (ה-API של GitHub היה מפורסם בתור IPv4-only במשך שנים.) ה-DNS64 מייצר רשומת AAAA כמו <code>64:ff9b::8c52:7904</code> (= 140.82.121.4), ו-gateway של NAT64 מתרגם. ב-AWS מפעילים DNS64 על ה-subnet ומנתבים את <code>64:ff9b::/96</code> ל-NAT Gateway.</li>
 </ul>
+<p>ב-AWS, כל אלה ביחד הופכים לשלושה routes ב-route table של subnet פרטי:</p>
 <pre># AWS: route table for an IPv6 private subnet
 ::/0            -> eigw-0abc...      # egress-only IGW
 64:ff9b::/96    -> nat-0def...       # NAT64 for IPv4-only destinations
 0.0.0.0/0       -> nat-0def...       # (if the subnet is dual-stack)</pre>
-<blockquote>💡 Real world: rate limiting לפי IP נשבר ב-IPv6. בית אחד או VM אחד יכולים להחליף בין 2<sup>64</sup> כתובות, אז limiter שהמפתח שלו הוא הכתובת המלאה נעקף בקלות. במקום זה, המפתח ללקוחות IPv6 צריך להיות ה-<strong>/64</strong> שלהם (חלק מה-WAF-ים משתמשים ב-/56 או /48 במקרים אגרסיביים).</blockquote>`
+<p>תעבורת IPv6 רגילה יוצאת דרך ה-egress-only gateway. רק יעדים שעדיין מדברים IPv4 בלבד עוברים דרך ה-NAT Gateway, ורק עליהם משלמים.</p>
+<blockquote>💡 מהשטח: rate limiting לפי IP נשבר ב-IPv6. בית אחד או VM אחד יכולים להחליף בין <bdi dir="ltr">2<sup>64</sup></bdi> כתובות, ולכן limiter שהמפתח שלו הוא הכתובת המלאה נעקף בקלות. במקום זה, המפתח ללקוחות IPv6 צריך להיות ה-<strong>/64</strong> שלהם (חלק מה-WAF-ים משתמשים ב-/56 או /48 במקרים אגרסיביים).</blockquote>
+<p>זה כבר חוסך חלק מהכסף על NAT. כמה גדול שאר החשבון?</p>`
         )
       },
       {
-        h: t("IPv4 exhaustion, the AWS IPv4 bill, and dual-stack in the clouds", "מחסור ב-IPv4, החשבון של AWS, ו-dual-stack בעננים"),
+        h: t("What IPv4 costs now, and dual-stack in each cloud", "כמה עולה היום IPv4, ואיך נראה dual-stack בכל ענן"),
         body: t(
-`<p>IANA handed out its last IPv4 blocks in 2011; RIPE (Europe/Middle East) ran out in November 2019. Addresses now trade on a market for tens of dollars each. Since <strong>1 Feb 2024 AWS charges $0.005/hour for every public IPv4</strong> - in use or idle, Elastic IP or auto-assigned, on EC2, ALB, NAT Gateway, RDS... That's ~$3.65/month, ~$44/year per address. An ALB across 3 AZs holds at least 3; a fleet of 400 instances with public IPs costs ~$17.5k/year just in addresses. Use the free <strong>Public IP Insights</strong> in VPC IPAM to find them.</p>
+`<p>IPv4 addresses have run out. IANA handed out its last blocks in 2011, RIPE (Europe/Middle East) ran out in November 2019, and addresses now trade on a market for tens of dollars each. Since <strong>1 Feb 2024 AWS charges $0.005/hour for every public IPv4</strong>, in use or idle, Elastic IP or auto-assigned, on EC2, ALB, NAT Gateway, RDS and so on.</p>
+<p>That's ~$3.65/month, or ~$44/year per address. It sounds small until you count: an ALB across 3 AZs holds at least 3, and a fleet of 400 instances with public IPs costs ~$17.5k/year just in addresses. The free <strong>Public IP Insights</strong> in VPC IPAM will find them for you.</p>
+<p>In practice the way out is <strong>dual-stack</strong>, where a resource has both an IPv4 and an IPv6 address. The clouds don't model it in the same way:</p>
 <table>
 <tr><th>Cloud</th><th>Dual-stack model</th></tr>
 <tr><td>AWS</td><td>Associate a /56 (Amazon-provided or BYOIP) to the VPC, a /64 per subnet. IPv6-only subnets exist. ALB/NLB support <code>dualstack</code>; ALB can even be dual-stack "without public IPv4". IPv6 addresses are free.</td></tr>
 <tr><td>Azure</td><td>Add an IPv6 range to the VNet (/48 typical) and a /64 per subnet; NICs get IPv4 + IPv6 ipconfigs; Standard Load Balancer and public IPv6 addresses. IPv6-only VNets are not supported - dual-stack only.</td></tr>
 <tr><td>GCP</td><td>Subnet stack type <code>IPV4_IPV6</code> (or IPv6-only) with internal (ULA) or external IPv6; each VM interface gets a <strong>/96</strong>. Global external LB terminates IPv6 and proxies to IPv4 backends.</td></tr>
 </table>
-<p><strong>Kubernetes</strong> dual-stack is GA since 1.23: the cluster gets both Pod and Service CIDRs, Pods get two IPs, and Services choose families:</p>
+<p><strong>Kubernetes</strong> dual-stack is GA since 1.23. The cluster gets Pod and Service CIDRs of both families, every Pod gets two IPs, and each Service chooses its families:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: web }
@@ -142,15 +164,19 @@ spec:
   ipFamilies: [IPv6, IPv4]            # first = primary (.spec.clusterIP)
   selector: { app: web }
   ports: [{ port: 80, targetPort: 8080 }]</pre>
-<p>EKS takes another path: an <strong>IPv6 cluster</strong> is IPv6-only for Pods (assigned from a per-node /80 prefix), which ends Pod IP exhaustion in your VPC; egress to IPv4 destinations is SNATed to the node's IPv4 address.</p>`,
-`<p>IANA חילקה את בלוקי ה-IPv4 האחרונים שלה ב-2011; RIPE (אירופה והמזרח התיכון) נגמרה בנובמבר 2019. היום כתובות נסחרות בשוק בעשרות דולרים כל אחת. מאז <strong>1 בפברואר 2024 AWS גובה $0.005 לשעה על כל IPv4 ציבורי</strong> - בשימוש או לא, Elastic IP או אוטומטי, על EC2, ALB, NAT Gateway, RDS... זה בערך $3.65 לחודש, בערך $44 לשנה לכתובת. ALB על 3 AZs מחזיק לפחות 3; צי של 400 instances עם IP ציבורי עולה בערך $17.5k בשנה רק על כתובות. כדי למצוא אותן, השתמש ב-<strong>Public IP Insights</strong> החינמי שב-VPC IPAM.</p>
+<p><code>PreferDualStack</code> means "both if the cluster can, one if it can't", and the first family in the list decides what <code>.spec.clusterIP</code> shows.</p>
+<p>EKS takes another path. An <strong>IPv6 cluster</strong> is IPv6-only for Pods, which get addresses from a per-node /80 prefix. That ends Pod IP exhaustion in your VPC, and egress to IPv4 destinations is SNATed to the node's IPv4 address.</p>
+<p>So now a name has both an A and an AAAA record. Which one will the client use?</p>`,
+`<p>כתובות ה-IPv4 נגמרו. IANA חילקה את הבלוקים האחרונים שלה ב-2011, אצל RIPE (אירופה והמזרח התיכון) הן נגמרו בנובמבר 2019, והיום כתובות נסחרות בשוק בעשרות דולרים כל אחת. מאז <strong>1 בפברואר 2024 AWS גובה $0.005 לשעה על כל IPv4 ציבורי</strong>, בשימוש או לא, Elastic IP או אוטומטי, על EC2, ALB, NAT Gateway, RDS ועוד.</p>
+<p>זה בערך $3.65 לחודש, או בערך $44 לשנה לכתובת. זה נשמע קטן עד שסופרים: ALB על 3 AZs מחזיק לפחות 3, וצי של 400 instances עם IP ציבורי עולה בערך $17.5k בשנה רק על כתובות. הכלי החינמי <strong>Public IP Insights</strong>, שנמצא ב-VPC IPAM, ימצא לך אותן.</p>
+<p>בפועל הדרך החוצה היא <strong>dual-stack</strong>, שבה למשאב יש גם כתובת IPv4 וגם כתובת IPv6. כל ענן בנה את זה קצת אחרת:</p>
 <table>
 <tr><th>ענן</th><th>מודל dual-stack</th></tr>
 <tr><td>AWS</td><td>משייכים /56 (של Amazon או BYOIP) ל-VPC, ו-/64 לכל subnet. יש גם subnets שהם IPv6-only. ALB ו-NLB תומכים ב-<code>dualstack</code>; ALB יכול אפילו להיות dual-stack "בלי IPv4 ציבורי". כתובות IPv6 בחינם.</td></tr>
 <tr><td>Azure</td><td>מוסיפים טווח IPv6 ל-VNet (בדרך כלל /48) ו-/64 לכל subnet; ל-NIC יש ipconfig של IPv4 ושל IPv6; Standard Load Balancer וכתובות IPv6 ציבוריות. VNet שהוא IPv6-only לא נתמך - רק dual-stack.</td></tr>
 <tr><td>GCP</td><td>ל-subnet יש stack type <code>IPV4_IPV6</code> (או IPv6-only) עם IPv6 פנימי (ULA) או חיצוני; כל interface של VM מקבל <strong>/96</strong>. ה-LB החיצוני הגלובלי מסיים IPv6 ומעביר ל-backends ב-IPv4.</td></tr>
 </table>
-<p>ב-<strong>Kubernetes</strong> ה-dual-stack הוא GA מאז 1.23: ל-cluster יש CIDR של Pods ושל Services בשתי המשפחות, כל Pod מקבל שתי כתובות, וכל Service בוחר משפחות:</p>
+<p>ב-<strong>Kubernetes</strong> ה-dual-stack הוא GA מאז 1.23. ל-cluster יש CIDR של Pods ושל Services בשתי המשפחות, כל Pod מקבל שתי כתובות, וכל Service בוחר את המשפחות שלו:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: web }
@@ -159,44 +185,56 @@ spec:
   ipFamilies: [IPv6, IPv4]            # first = primary (.spec.clusterIP)
   selector: { app: web }
   ports: [{ port: 80, targetPort: 8080 }]</pre>
-<p>ב-EKS הלכו בדרך אחרת: <strong>cluster מסוג IPv6</strong> הוא IPv6-only ל-Pods (מוקצים מ-prefix של /80 לכל node), מה שמסיים את בעיית המחסור בכתובות Pod ב-VPC; יציאה ליעדי IPv4 עוברת SNAT לכתובת ה-IPv4 של ה-node.</p>`
+<p>הערך <code>PreferDualStack</code> אומר "שתיהן אם ה-cluster יכול, אחת אם לא", והמשפחה הראשונה ברשימה קובעת מה יופיע ב-<code>.spec.clusterIP</code>.</p>
+<p>ב-EKS הלכו בדרך אחרת. <strong>cluster מסוג IPv6</strong> הוא IPv6-only ל-Pods, שמקבלים כתובות מ-prefix של /80 לכל node. זה מסיים את המחסור בכתובות ל-Pods ב-VPC, ויציאה ליעדי IPv4 עוברת SNAT לכתובת ה-IPv4 של ה-node.</p>
+<p>עכשיו לשם אחד יש גם רשומת A וגם AAAA. באיזו מהן ישתמש הלקוח?</p>`
         )
       },
       {
-        h: t("Happy Eyeballs and the classic breakages", "Happy Eyeballs והתקלות הקלאסיות"),
+        h: t("The page that takes a moment to open", "הדף שלוקח לו רגע להיפתח"),
         body: t(
-`<p>When a name has both AAAA and A records, clients use <strong>Happy Eyeballs v2 (RFC 8305)</strong>: query both, prefer IPv6, but if the IPv6 connection hasn't succeeded within ~<strong>250 ms</strong>, start an IPv4 attempt in parallel and use whichever connects first. Browsers, curl, Go's net package and Java do this. The upside: broken IPv6 is <em>masked</em>. The downside: broken IPv6 is masked - you just see an extra 250 ms on some requests and never notice. Old clients without Happy Eyeballs hang for a full TCP timeout (often 20+ s) before falling back.</p>
-<p>Breakages seen in real migrations:</p>
+`<p>Clients solve this with <strong>Happy Eyeballs v2 (RFC 8305)</strong>. They query both records and prefer IPv6. If the IPv6 connection hasn't succeeded within ~<strong>250 ms</strong>, they start an IPv4 attempt in parallel, and use whichever connects first. Browsers, curl and Go's net package do this.</p>
+<p>The good news is that broken IPv6 is <em>masked</em>, and that's the bad news as well. You see an extra 250 ms on some requests, and nobody notices. That was our first customer, whose page "sometimes takes a moment". Old clients without Happy Eyeballs are worse off: they hang for a full TCP timeout (often 20+ s) before falling back.</p>
+<p>So what breaks IPv6 in real migrations? Usually one of these:</p>
 <ul>
-<li><strong>AAAA published, service not reachable on v6</strong>: the Security Group only has <code>0.0.0.0/0</code>, or nginx listens on <code>listen 80;</code> without <code>listen [::]:80;</code>, or the app binds <code>0.0.0.0</code>.</li>
-<li><strong>ICMPv6 blocked</strong> → PMTUD black hole (small requests fine, big downloads stall).</li>
-<li><strong>Code and schemas assume IPv4</strong>: <code>VARCHAR(15)</code> IP columns, regexes like <code>\d+\.\d+\.\d+\.\d+</code>, splitting host:port on the first colon, allowlists and geo-IP lookups with no IPv6 data.</li>
-<li><strong>Logs/X-Forwarded-For</strong> suddenly contain <code>2a02:...</code> and the parser drops them.</li>
-<li><strong>Different paths</strong>: IPv6 traffic may take a different route/peering than IPv4, so latency differs per family - test both explicitly.</li>
+<li><strong>The AAAA record is published, but the service isn't reachable on v6.</strong> The Security Group only has <code>0.0.0.0/0</code>, or nginx has <code>listen 80;</code> without <code>listen [::]:80;</code>, or the app binds <code>0.0.0.0</code>.</li>
+<li><strong>ICMPv6 is blocked</strong>, which creates the PMTUD black hole: small requests are fine, big downloads stall.</li>
+<li><strong>Code and schemas assume IPv4</strong>: <code>VARCHAR(15)</code> columns, regexes like <code>\\d+\\.\\d+\\.\\d+\\.\\d+</code>, splitting host:port on the first colon, or allowlists and geo-IP lookups with no IPv6 data.</li>
+<li><strong>Logs and X-Forwarded-For</strong> suddenly contain <code>2a02:...</code>, and the parser drops them.</li>
+<li><strong>The paths differ.</strong> IPv6 traffic may take a different route or peering than IPv4, so the latency differs per family.</li>
 </ul>
+<p>Because clients hide the problem, you have to test each family explicitly. Check the record, force IPv6 with <code>-6</code>, and look at the addresses of the interface:</p>
 <pre>$ dig +short AAAA example.com
 2606:2800:21f:cb07:6820:80da:af6b:8b2c
 $ curl -6 -sv https://example.com -o /dev/null 2&gt;&amp;1 | grep -i connected
 * Connected to example.com (2606:2800:21f:cb07:6820:80da:af6b:8b2c) port 443
 $ ip -6 addr show dev eth0
     inet6 2a05:d018:abc:1200:5e3c:1f2a:9b0e:4d11/128 scope global dynamic
-    inet6 fe80::8ff:fe12:3456/64 scope link</pre>`,
-`<p>כשלשם יש גם AAAA וגם A, הלקוחות משתמשים ב-<strong>Happy Eyeballs v2 (RFC 8305)</strong>: שואלים את שתיהן, מעדיפים IPv6, אבל אם החיבור ב-IPv6 לא הצליח תוך בערך <strong>250ms</strong>, מתחילים במקביל ניסיון ב-IPv4 ולוקחים את מי שמתחבר ראשון. דפדפנים, curl, ה-net package של Go ו-Java עושים את זה. היתרון: IPv6 שבור <em>מוסתר</em>. החיסרון: IPv6 שבור מוסתר - אתה רק רואה עוד 250ms על חלק מהבקשות ואף פעם לא שם לב. לקוחות ישנים בלי Happy Eyeballs נתקעים לכל אורך ה-timeout של TCP (לרוב 20 שניות ומעלה) לפני שהם עוברים ל-IPv4.</p>
-<p>תקלות שרואים במיגרציות אמיתיות:</p>
+    inet6 fe80::8ff:fe12:3456/64 scope link</pre>
+<p>The word "Connected" with an IPv6 address is the proof you want. If this command fails and the same one with <code>-4</code> works, you've found what your customer feels as a short delay.</p>
+<blockquote>💡 What to remember: every subnet is a /64, IPv6 rules are separate from IPv4 rules, never block all of ICMPv6, and test with <code>curl -6</code>, because the browser won't tell you.</blockquote>
+<p>To compare with how IPv4 gets by with so few addresses, read <a href="#/lesson/net-nat-conntrack">NAT and conntrack</a>. To see how Pods get their addresses, continue with <a href="#/lesson/k8s-networking-cni">Kubernetes networking and CNI</a>.</p>`,
+`<p>הלקוחות פותרים את זה עם <strong>Happy Eyeballs v2 (RFC 8305)</strong>. הם שואלים על שתי הרשומות ומעדיפים IPv6. אם החיבור ב-IPv6 לא הצליח תוך בערך <strong>250ms</strong>, הם מתחילים במקביל ניסיון ב-IPv4, ומשתמשים במי שמתחבר ראשון. דפדפנים, curl וה-net package של Go עושים את זה.</p>
+<p>החדשות הטובות הן ש-IPv6 שבור <em>מוסתר</em>, ואלה גם החדשות הרעות. אתה רואה עוד 250ms על חלק מהבקשות, ואף אחד לא שם לב. זה היה הלקוח הראשון שלנו, זה שהאתר "לפעמים לוקח רגע" אצלו. לקוחות ישנים בלי Happy Eyeballs סובלים יותר: הם נתקעים לכל אורך ה-timeout של TCP (לרוב 20 שניות ומעלה) לפני שהם עוברים ל-IPv4.</p>
+<p>אז מה שובר IPv6 במיגרציות אמיתיות? בדרך כלל אחד מאלה:</p>
 <ul>
-<li><strong>רשומת AAAA פורסמה, והשירות לא נגיש ב-v6</strong>: ב-Security Group יש רק <code>0.0.0.0/0</code>, או ש-nginx מאזין עם <code>listen 80;</code> בלי <code>listen [::]:80;</code>, או שהאפליקציה עושה bind ל-<code>0.0.0.0</code>.</li>
-<li><strong>ICMPv6 חסום</strong> ← black hole של PMTUD (בקשות קטנות עובדות, הורדות גדולות נתקעות).</li>
-<li><strong>קוד וסכמות שמניחים IPv4</strong>: עמודות IP מסוג <code>VARCHAR(15)</code>, ביטויים רגולריים כמו <code>\d+\.\d+\.\d+\.\d+</code>, פיצול host:port לפי הנקודתיים הראשונות, allowlists ו-geo-IP בלי נתוני IPv6.</li>
-<li><strong>לוגים ו-X-Forwarded-For</strong> פתאום מכילים <code>2a02:...</code> וה-parser זורק אותם.</li>
-<li><strong>מסלולים שונים</strong>: תעבורת IPv6 יכולה לעבור ב-route או ב-peering אחר מ-IPv4, כך שה-latency שונה לפי משפחה - בדוק את שתיהן במפורש.</li>
+<li><strong>רשומת ה-AAAA פורסמה, אבל השירות לא נגיש ב-v6.</strong> ב-Security Group יש רק <code>0.0.0.0/0</code>, או שב-nginx כתוב <code>listen 80;</code> בלי <code>listen [::]:80;</code>, או שהאפליקציה עושה bind ל-<code>0.0.0.0</code>.</li>
+<li><strong>ICMPv6 חסום</strong>, וזה יוצר את ה-black hole של PMTUD: בקשות קטנות עובדות, הורדות גדולות נתקעות.</li>
+<li><strong>קוד וסכמות מניחים IPv4</strong>: עמודות <code>VARCHAR(15)</code>, ביטויים רגולריים כמו <code>\\d+\\.\\d+\\.\\d+\\.\\d+</code>, פיצול host:port לפי הנקודתיים הראשונות, או allowlists ו-geo-IP בלי נתוני IPv6.</li>
+<li><strong>לוגים ו-X-Forwarded-For</strong> מכילים פתאום <code>2a02:...</code>, וה-parser זורק אותם.</li>
+<li><strong>המסלולים שונים.</strong> תעבורת IPv6 יכולה לעבור ב-route או ב-peering אחר מ-IPv4, ולכן ה-latency שונה בין המשפחות.</li>
 </ul>
+<p>מכיוון שהלקוחות מסתירים את הבעיה, צריך לבדוק כל משפחה במפורש. בדוק את הרשומה, הכרח IPv6 עם <code>-6</code>, והסתכל על הכתובות של ה-interface:</p>
 <pre>$ dig +short AAAA example.com
 2606:2800:21f:cb07:6820:80da:af6b:8b2c
 $ curl -6 -sv https://example.com -o /dev/null 2&gt;&amp;1 | grep -i connected
 * Connected to example.com (2606:2800:21f:cb07:6820:80da:af6b:8b2c) port 443
 $ ip -6 addr show dev eth0
     inet6 2a05:d018:abc:1200:5e3c:1f2a:9b0e:4d11/128 scope global dynamic
-    inet6 fe80::8ff:fe12:3456/64 scope link</pre>`
+    inet6 fe80::8ff:fe12:3456/64 scope link</pre>
+<p>המילה "Connected" ליד כתובת IPv6 היא ההוכחה שאתה מחפש. אם הפקודה הזאת נכשלת ואותה פקודה עם <code>-4</code> עובדת, מצאת את מה שהלקוח שלך מרגיש כעיכוב קצר.</p>
+<blockquote>💡 מה לזכור: כל subnet הוא /64, חוקי IPv6 נפרדים מחוקי IPv4, אף פעם לא חוסמים את כל ה-ICMPv6, ובודקים עם <code>curl -6</code>, כי הדפדפן לא יספר לך.</blockquote>
+<p>כדי להשוות לדרך שבה IPv4 מסתדר עם כל כך מעט כתובות, קרא את השיעור על <a href="#/lesson/net-nat-conntrack">NAT ו-conntrack</a>. כדי לראות איך Pods מקבלים כתובות, המשך אל <a href="#/lesson/k8s-networking-cni">רשת ו-CNI ב-Kubernetes</a>.</p>`
         )
       }
     ],
@@ -267,11 +305,17 @@ $ ip -6 addr show dev eth0
     order: 31,
     icon: "🗄️",
     level: 2,
-    minutes: 14,
+    minutes: 17,
     title: t("HTTP Caching & CDN Rules", "HTTP Caching וחוקי CDN"),
     tldr: t(
       "The origin decides caching with Cache-Control: max-age for browsers, s-maxage for CDNs, no-cache means 'revalidate', no-store means 'never keep'. Hash your asset filenames and cache them for a year, keep HTML short-lived, and remember that every header you add to the cache key (or Vary) splits your hit ratio.",
       "ה-origin מחליט על caching עם Cache-Control: max-age לדפדפנים, s-maxage ל-CDN-ים, no-cache אומר 'תאמת מחדש', no-store אומר 'אל תשמור בכלל'. שים hash בשמות קבצי ה-assets ותשמור אותם לשנה, תשאיר את ה-HTML קצר-חיים, וזכור שכל header שאתה מוסיף ל-cache key (או ל-Vary) מפצל לך את ה-hit ratio."
+    ),
+    intro: t(
+`<p>You deploy a new version of the site. In your browser everything looks right, but a colleague sees the old page, and a customer sees something worse: the new HTML with the old JavaScript, and a blank screen. "Clear your cache" fixes it for each of them, and you can't ask that of all your customers.</p>
+<p>Between your server and the reader there are at least two caches, and both follow orders from you, whether you meant to give them or not. In this lesson we'll write those orders properly, see how a cache checks that its copy is still good, and find out why hit ratios drop. By the end you'll have a two-line policy that prevents this deploy problem, and you'll be able to read from the headers who answered a request.</p>`,
+`<p>אתה מעלה גרסה חדשה של האתר. אצלך בדפדפן הכול נראה נכון, אבל קולגה רואה את הדף הישן, ולקוח רואה משהו גרוע יותר: ה-HTML החדש עם ה-JavaScript הישן, ומסך ריק. "תנקה את ה-cache" פותר את זה לכל אחד מהם, אבל אי אפשר לבקש את זה מכל הלקוחות.</p>
+<p>בין השרת שלך לקורא יש לפחות שני caches, ושניהם ממלאים הוראות שלך, גם אם לא התכוונת לתת אותן. בשיעור הזה נכתוב את ההוראות האלה כמו שצריך, נראה איך cache בודק שהעותק שלו עדיין טוב, ונגלה למה hit ratio יורד. בסוף תהיה לך מדיניות של שתי שורות שמונעת את הבעיה הזאת ב-deploy, ותדע לקרוא מה-headers מי ענה לבקשה.</p>`
     ),
     analogy: t(
       "A newspaper stand. The publisher prints 'valid until 6 pm' on each copy (max-age). The stand may keep selling it until then without calling the printer. 'no-cache' is a paper stamped 'call us before selling each copy - we'll just say yes or send a new edition' (304 vs 200). 'no-store' is a classified letter: never put it on the shelf. And versioned URLs are like printing the date in the title - yesterday's paper and today's paper can sit side by side without confusion.",
@@ -279,9 +323,9 @@ $ ip -6 addr show dev eth0
     ),
     sections: [
       {
-        h: t("Cache-Control directives, precisely", "ה-directives של Cache-Control, בדיוק"),
+        h: t("Telling the caches what to do: Cache-Control", "להגיד ל-caches מה לעשות: Cache-Control"),
         body: t(
-`<p>Two kinds of caches: <strong>private</strong> (the browser) and <strong>shared</strong> (CDN, reverse proxy, corporate proxy). <code>Cache-Control</code> (RFC 9111) tells each what it may do:</p>
+`<p>There are two kinds of caches: <strong>private</strong>, which is the browser, and <strong>shared</strong>, which is a CDN, a reverse proxy or a corporate proxy. The response header <code>Cache-Control</code> (RFC 9111) tells each of them what it may do:</p>
 <table>
 <tr><th>Directive</th><th>Meaning</th></tr>
 <tr><td><code>max-age=600</code></td><td>Fresh for 600 s in any cache.</td></tr>
@@ -295,13 +339,17 @@ $ ip -6 addr show dev eth0
 <tr><td><code>stale-while-revalidate=60</code></td><td>After expiry, serve stale for up to 60 s while refreshing in the background (RFC 5861). Hides origin latency.</td></tr>
 <tr><td><code>stale-if-error=86400</code></td><td>If the origin errors (5xx/timeout), serve stale for up to a day. Free availability.</td></tr>
 </table>
-<p>CDN-only knobs also exist: <code>CDN-Cache-Control</code> (RFC 9213, honored by Cloudflare, Akamai, Fastly) and Fastly's <code>Surrogate-Control</code>; CDNs strip them before the browser. Without any of these, caches may apply <strong>heuristic freshness</strong> (often 10% of the time since <code>Last-Modified</code>) - which is why "we didn't set caching" still gets cached.</p>
+<p>The names are misleading in one place, and it causes real incidents: <code>no-cache</code> allows storing and only demands a check before use. If the content must never be written anywhere, you want <code>no-store</code>.</p>
+<p>There are also orders for the CDN only: <code>CDN-Cache-Control</code> (RFC 9213, honored by Cloudflare, Akamai and Fastly) and Fastly's <code>Surrogate-Control</code>. The CDN strips them before the response reaches the browser.</p>
+<p>What if you send nothing? Then a cache may apply <strong>heuristic freshness</strong>, often 10% of the time since <code>Last-Modified</code>. That's why "we didn't set caching" still gets cached, and probably why your colleague saw the old page.</p>
+<p>You don't need all ten directives. Two policies cover 90% of sites:</p>
 <pre># The two policies that cover 90% of sites
 # 1) Fingerprinted assets: /static/app.3f9a1c.js
 Cache-Control: public, max-age=31536000, immutable
 # 2) HTML entry points and their aliases (/ and /index.html)
-Cache-Control: no-cache            # or: max-age=0, s-maxage=60, stale-while-revalidate=30</pre>`,
-`<p>יש שני סוגי caches: <strong>private</strong> (הדפדפן) ו-<strong>shared</strong> (CDN, reverse proxy, proxy ארגוני). <code>Cache-Control</code> (RFC 9111) אומר לכל אחד מה מותר לו:</p>
+Cache-Control: no-cache            # or: max-age=0, s-maxage=60, stale-while-revalidate=30</pre>
+<p>An asset has a hash in its name, so it can be kept for a year: a new version gets a new name. The HTML that points to it is checked every time. But doesn't checking every time make caching useless?</p>`,
+`<p>יש שני סוגים של caches: <strong>private</strong>, שהוא הדפדפן, ו-<strong>shared</strong>, שהוא CDN, reverse proxy או proxy ארגוני. ה-header בשם <code>Cache-Control</code> (RFC 9111) אומר לכל אחד מהם מה מותר לו:</p>
 <table>
 <tr><th>Directive</th><th>משמעות</th></tr>
 <tr><td><code>max-age=600</code></td><td>טרי ל-600 שניות בכל cache.</td></tr>
@@ -315,18 +363,22 @@ Cache-Control: no-cache            # or: max-age=0, s-maxage=60, stale-while-rev
 <tr><td><code>stale-while-revalidate=60</code></td><td>אחרי שפג התוקף, אפשר להגיש stale עד 60 שניות בזמן שמרעננים ברקע (RFC 5861). מסתיר את ה-latency של ה-origin.</td></tr>
 <tr><td><code>stale-if-error=86400</code></td><td>אם ה-origin מחזיר שגיאה (5xx או timeout), אפשר להגיש stale עד יום. זמינות בחינם.</td></tr>
 </table>
-<p>יש גם כפתורים ל-CDN בלבד: <code>CDN-Cache-Control</code> (RFC 9213, נתמך ב-Cloudflare, Akamai, Fastly) וה-<code>Surrogate-Control</code> של Fastly; ה-CDN מוריד אותם לפני שהתשובה מגיעה לדפדפן. בלי אף אחד מאלה, caches רשאים להפעיל <strong>heuristic freshness</strong> (לרוב 10% מהזמן שעבר מאז <code>Last-Modified</code>) - ולכן גם "לא הגדרנו caching" עדיין נשמר ב-cache.</p>
+<p>במקום אחד השמות מטעים, וזה גורם לתקלות אמיתיות: <code>no-cache</code> מרשה לשמור, ורק דורש בדיקה לפני שימוש. אם אסור שהתוכן ייכתב בשום מקום, אתה צריך <code>no-store</code>.</p>
+<p>יש גם הוראות ל-CDN בלבד: <code>CDN-Cache-Control</code> (RFC 9213, נתמך ב-Cloudflare, Akamai ו-Fastly) וה-<code>Surrogate-Control</code> של Fastly. ה-CDN מוריד אותן לפני שהתשובה מגיעה לדפדפן.</p>
+<p>ומה אם לא שולחים כלום? אז ל-cache מותר להפעיל <strong>heuristic freshness</strong>, לרוב 10% מהזמן שעבר מאז <code>Last-Modified</code>. לכן גם "לא הגדרנו caching" נשמר ב-cache, וכנראה בגלל זה הקולגה שלך ראה את הדף הישן.</p>
+<p>לא צריך את כל עשרת ה-directives. שתי מדיניויות מכסות 90% מהאתרים:</p>
 <pre># The two policies that cover 90% of sites
 # 1) Fingerprinted assets: /static/app.3f9a1c.js
 Cache-Control: public, max-age=31536000, immutable
 # 2) HTML entry points and their aliases (/ and /index.html)
-Cache-Control: no-cache            # or: max-age=0, s-maxage=60, stale-while-revalidate=30</pre>`
+Cache-Control: no-cache            # or: max-age=0, s-maxage=60, stale-while-revalidate=30</pre>
+<p>ל-asset יש hash בשם, ולכן אפשר לשמור אותו שנה: גרסה חדשה מקבלת שם חדש. ה-HTML שמצביע עליו נבדק בכל פעם. אבל אם בודקים בכל פעם, מה הטעם ב-cache?</p>`
         )
       },
       {
-        h: t("Validation: ETag, Last-Modified and 304", "Validation: ETag, Last-Modified ו-304"),
+        h: t("\"Is my copy still good?\" ETag and 304", "\"העותק שלי עדיין טוב?\" ETag ו-304"),
         body: t(
-`<p>When a cached copy is stale (or <code>no-cache</code>), the cache doesn't refetch blindly - it <strong>revalidates</strong> with a conditional request. If nothing changed, the origin answers <code>304 Not Modified</code> with no body: a few hundred bytes instead of 2 MB.</p>
+`<p>The check is cheap. When a cached copy is stale (or marked <code>no-cache</code>), the cache doesn't refetch blindly. It <strong>revalidates</strong> with a conditional request, which says "I have this version, is it still the one?" If nothing changed, the origin answers <code>304 Not Modified</code> with no body, a few hundred bytes instead of 2 MB:</p>
 <pre>GET /app.css HTTP/1.1
 If-None-Match: "5e3c-1f2a9b"
 If-Modified-Since: Tue, 10 Nov 2026 08:00:00 GMT
@@ -334,12 +386,14 @@ If-Modified-Since: Tue, 10 Nov 2026 08:00:00 GMT
 HTTP/1.1 304 Not Modified
 ETag: "5e3c-1f2a9b"
 Cache-Control: max-age=600</pre>
+<p>The client sent two descriptions of its copy, and each has its own character:</p>
 <ul>
-<li><strong>ETag</strong>: an opaque version tag. Strong (<code>"abc"</code>) = byte-identical; weak (<code>W/"abc"</code>) = semantically equivalent (e.g. same content, different gzip). <code>If-None-Match</code> wins over <code>If-Modified-Since</code>.</li>
-<li><strong>Last-Modified</strong>: 1-second resolution, so two deploys in the same second look identical.</li>
+<li>An <strong>ETag</strong> is an opaque version tag. A strong one (<code>"abc"</code>) means byte-identical. A weak one (<code>W/"abc"</code>) means semantically equivalent, e.g. the same content with a different gzip. <code>If-None-Match</code> wins over <code>If-Modified-Since</code>.</li>
+<li><strong>Last-Modified</strong> has a 1-second resolution, so two deploys in the same second look identical.</li>
 </ul>
-<blockquote>⚠️ Production tip: nginx and Apache build default ETags from mtime + size. Behind a load balancer, each node has a different mtime for the "same" file → different ETags → revalidations return 200 instead of 304 at random. Hash the content (most build tools do), or disable ETag and rely on fingerprinted URLs.</blockquote>`,
-`<p>כשעותק ב-cache הוא stale (או מסומן <code>no-cache</code>), ה-cache לא מושך מחדש בעיוורון - הוא <strong>מאמת מחדש</strong> עם בקשה מותנית. אם כלום לא השתנה, ה-origin עונה <code>304 Not Modified</code> בלי body: כמה מאות bytes במקום 2MB.</p>
+<blockquote>⚠️ Production tip: nginx and Apache build their default ETags from mtime + size. Behind a load balancer each node has a different mtime for the "same" file, so the ETags differ, and revalidations randomly return 200 instead of 304. Hash the content (most build tools do), or disable ETag and rely on fingerprinted URLs.</blockquote>
+<p>So far we've talked about one copy. A CDN may hold thousands of copies of the same page, and usually it's by accident.</p>`,
+`<p>הבדיקה זולה. כשעותק ב-cache הוא stale (או מסומן <code>no-cache</code>), ה-cache לא מושך מחדש בעיוורון. הוא <strong>מאמת מחדש</strong> עם בקשה מותנית, שאומרת "יש לי את הגרסה הזאת, היא עדיין הנכונה?" אם כלום לא השתנה, ה-origin עונה <code>304 Not Modified</code> בלי body, כמה מאות bytes במקום 2MB:</p>
 <pre>GET /app.css HTTP/1.1
 If-None-Match: "5e3c-1f2a9b"
 If-Modified-Since: Tue, 10 Nov 2026 08:00:00 GMT
@@ -347,75 +401,83 @@ If-Modified-Since: Tue, 10 Nov 2026 08:00:00 GMT
 HTTP/1.1 304 Not Modified
 ETag: "5e3c-1f2a9b"
 Cache-Control: max-age=600</pre>
+<p>ה-client שלח שני תיאורים של העותק שלו, ולכל אחד יש אופי משלו:</p>
 <ul>
-<li><strong>ETag</strong>: תג גרסה אטום. Strong (<code>"abc"</code>) = זהה byte אחר byte; weak (<code>W/"abc"</code>) = שקול סמנטית (למשל אותו תוכן, gzip אחר). <code>If-None-Match</code> גובר על <code>If-Modified-Since</code>.</li>
-<li><strong>Last-Modified</strong>: רזולוציה של שנייה, אז שני deploys באותה שנייה נראים זהים.</li>
+<li>ה-<strong>ETag</strong> הוא תג גרסה אטום. תג strong (<code>"abc"</code>) אומר זהות byte אחר byte. תג weak (<code>W/"abc"</code>) אומר שקילות סמנטית, למשל אותו תוכן עם gzip אחר. <code>If-None-Match</code> גובר על <code>If-Modified-Since</code>.</li>
+<li>ל-<strong>Last-Modified</strong> יש רזולוציה של שנייה, ולכן שני deploys באותה שנייה נראים זהים.</li>
 </ul>
-<blockquote>⚠️ Production tip: nginx ו-Apache בונים ETag ברירת מחדל מ-mtime וגודל. מאחורי load balancer, לכל node יש mtime אחר לאותו קובץ "זהה" ← ETags שונים ← אימותים מחזירים 200 במקום 304 באופן אקראי. תעשה hash לתוכן (רוב כלי ה-build עושים את זה), או תכבה ETag ותסתמך על URLs עם fingerprint.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: nginx ו-Apache בונים כברירת מחדל ETag מ-mtime וגודל. מאחורי load balancer יש לכל node mtime אחר לאותו קובץ "זהה", ולכן ה-ETags שונים, והאימותים מחזירים באקראי 200 במקום 304. עשה hash לתוכן (רוב כלי ה-build עושים את זה), או כבה ETag והסתמך על URLs עם fingerprint.</blockquote>
+<p>עד עכשיו דיברנו על עותק אחד. CDN יכול להחזיק אלפי עותקים של אותו דף, ובדרך כלל זה קורה בטעות.</p>`
         )
       },
       {
-        h: t("Cache keys and Vary: where hit ratios go to die", "Cache keys ו-Vary: איפה ה-hit ratio הולך למות"),
+        h: t("Why the hit ratio drops: cache keys and Vary", "למה ה-hit ratio יורד: cache keys ו-Vary"),
         body: t(
-`<p>A CDN stores each object under a <strong>cache key</strong> - by default roughly <code>scheme + host + path + query string</code>. Anything that changes the key creates a new copy and a new origin fetch:</p>
+`<p>A CDN stores each object under a <strong>cache key</strong>, which by default is roughly <code>scheme + host + path + query string</code>. Anything that changes the key creates a new copy and another trip to the origin. Three things do it most often:</p>
 <ul>
-<li><strong>Query strings</strong>: <code>?utm_source=x&amp;fbclid=y</code> makes every ad click a cache miss. Strip marketing params from the key, or whitelist only the ones that change the response.</li>
-<li><strong>Vary</strong>: the origin says "the response depends on this request header". <code>Vary: Accept-Encoding</code> is fine (2-3 variants). <code>Vary: User-Agent</code> means thousands of variants - effectively no cache. <code>Vary: Cookie</code> means one copy per user.</li>
-<li><strong>Forwarded headers / cookies</strong>: in CloudFront, every header, cookie or query param in the <em>cache policy</em> becomes part of the key. Forward <code>Authorization</code> or all cookies "just in case" and your hit ratio drops to ~0.</li>
+<li><strong>Query strings.</strong> <code>?utm_source=x&amp;fbclid=y</code> makes every ad click a cache miss. Strip marketing params from the key, or whitelist only the ones that change the response.</li>
+<li><strong>Vary.</strong> With this header the origin says "the response depends on this request header". <code>Vary: Accept-Encoding</code> is fine (2-3 variants). <code>Vary: User-Agent</code> means thousands of variants, which is effectively no cache, and <code>Vary: Cookie</code> means one copy per user.</li>
+<li><strong>Forwarded headers and cookies.</strong> In CloudFront, every header, cookie or query param in the <em>cache policy</em> becomes part of the key. Forward <code>Authorization</code> or all cookies "just in case", and your hit ratio drops to ~0.</li>
 </ul>
-<p>CDNs differ: Cloudflare largely ignores Vary except <code>Accept-Encoding</code> (and image content negotiation on some plans); CloudFront builds the key only from its cache policy rather than from <code>Vary</code>; Fastly and Varnish honor Vary fully. Know your CDN before relying on Vary for correctness.</p>
-<blockquote>💡 Real world: a site added <code>Vary: Accept-Language</code> for i18n. Browsers send hundreds of combinations (<code>he-IL,he;q=0.9,en-US;q=0.8</code>...). Hit ratio fell from 94% to 31% and origin CPU tripled. The fix: normalize the header at the edge to 2 values (<code>he</code>/<code>en</code>) and key on that.</blockquote>`,
-`<p>CDN שומר כל אובייקט תחת <strong>cache key</strong> - ברירת המחדל היא בערך <code>scheme + host + path + query string</code>. כל דבר שמשנה את ה-key יוצר עותק חדש ובקשה חדשה ל-origin:</p>
+<p>CDNs also disagree about Vary. Cloudflare largely ignores it, except for <code>Accept-Encoding</code> (and image content negotiation on some plans). CloudFront builds the key only from its cache policy, not from <code>Vary</code>. Fastly and Varnish honor it fully. Know your CDN before you rely on Vary for correctness.</p>
+<blockquote>💡 Real world: a site added <code>Vary: Accept-Language</code> for i18n. Browsers send hundreds of combinations (<code>he-IL,he;q=0.9,en-US;q=0.8</code>...). The hit ratio fell from 94% to 31% and origin CPU tripled. The fix was to normalize the header at the edge to 2 values (<code>he</code>/<code>en</code>) and key on that.</blockquote>
+<p>Now the CDN holds the right copies. Then the content changes, and they're all wrong.</p>`,
+`<p>CDN שומר כל אובייקט תחת <strong>cache key</strong>, שהוא כברירת מחדל בערך <code>scheme + host + path + query string</code>. כל דבר שמשנה את ה-key יוצר עותק חדש ועוד נסיעה ל-origin. שלושה דברים עושים את זה הכי הרבה:</p>
 <ul>
-<li><strong>Query strings</strong>: <code>?utm_source=x&amp;fbclid=y</code> הופך כל קליק על מודעה ל-cache miss. תוריד פרמטרים שיווקיים מה-key, או תאשר רק את אלה שבאמת משנים את התשובה.</li>
-<li><strong>Vary</strong>: ה-origin אומר "התשובה תלויה ב-header הזה של הבקשה". <code>Vary: Accept-Encoding</code> זה בסדר (2-3 גרסאות). <code>Vary: User-Agent</code> זה אלפי גרסאות - בפועל אין cache. <code>Vary: Cookie</code> זה עותק לכל משתמש.</li>
-<li><strong>Headers ו-cookies שמועברים</strong>: ב-CloudFront, כל header, cookie או query param שב-<em>cache policy</em> הופך לחלק מה-key. תעביר <code>Authorization</code> או את כל ה-cookies "ליתר ביטחון" וה-hit ratio שלך יורד לבערך 0.</li>
+<li><strong>Query strings.</strong> הפרמטרים <code>?utm_source=x&amp;fbclid=y</code> הופכים כל קליק על מודעה ל-cache miss. הורד פרמטרים שיווקיים מה-key, או אשר רק את אלה שבאמת משנים את התשובה.</li>
+<li><strong>Vary.</strong> עם ה-header הזה ה-origin אומר "התשובה תלויה ב-header הזה של הבקשה". <code>Vary: Accept-Encoding</code> זה בסדר (2-3 גרסאות). <code>Vary: User-Agent</code> זה אלפי גרסאות, כלומר בפועל אין cache, ו-<code>Vary: Cookie</code> זה עותק לכל משתמש.</li>
+<li><strong>Headers ו-cookies שמועברים.</strong> ב-CloudFront, כל header, cookie או query param שנמצא ב-<em>cache policy</em> הופך לחלק מה-key. העבר <code>Authorization</code> או את כל ה-cookies "ליתר ביטחון", וה-hit ratio שלך יורד לבערך 0.</li>
 </ul>
-<p>ה-CDN-ים שונים: Cloudflare ברובו מתעלם מ-Vary חוץ מ-<code>Accept-Encoding</code> (ומ-content negotiation לתמונות בחלק מהתוכניות); CloudFront בונה את ה-key רק מה-cache policy שלו ולא מ-<code>Vary</code>; Fastly ו-Varnish מכבדים Vary במלואו. תכיר את ה-CDN שלך לפני שאתה סומך על Vary בשביל נכונות.</p>
-<blockquote>💡 Real world: אתר הוסיף <code>Vary: Accept-Language</code> בשביל i18n. דפדפנים שולחים מאות צירופים (<code>he-IL,he;q=0.9,en-US;q=0.8</code>...). ה-hit ratio ירד מ-94% ל-31% וה-CPU של ה-origin שולש. התיקון: לנרמל את ה-header ב-edge לשני ערכים (<code>he</code> או <code>en</code>) ולבנות את ה-key לפיהם.</blockquote>`
+<p>ה-CDN-ים גם לא מסכימים ביניהם על Vary. Cloudflare ברובו מתעלם ממנו, חוץ מ-<code>Accept-Encoding</code> (ומ-content negotiation לתמונות בחלק מהתוכניות). CloudFront בונה את ה-key רק מה-cache policy שלו, ולא מ-<code>Vary</code>. Fastly ו-Varnish מכבדים אותו במלואו. הכר את ה-CDN שלך לפני שאתה סומך על Vary בשביל נכונות.</p>
+<blockquote>💡 מהשטח: אתר הוסיף <code>Vary: Accept-Language</code> בשביל i18n. דפדפנים שולחים מאות צירופים (<code>he-IL,he;q=0.9,en-US;q=0.8</code>...). ה-hit ratio ירד מ-94% ל-31% וה-CPU של ה-origin שולש. התיקון היה לנרמל את ה-header ב-edge לשני ערכים (<code>he</code> או <code>en</code>) ולבנות את ה-key לפיהם.</blockquote>
+<p>עכשיו ה-CDN מחזיק את העותקים הנכונים. ואז התוכן משתנה, וכולם שגויים.</p>`
         )
       },
       {
-        h: t("Invalidation, versioned URLs and caching APIs", "Invalidation, URLs עם גרסה, ו-caching ל-APIs"),
+        h: t("When the content changes: new names, purges and APIs", "כשהתוכן משתנה: שמות חדשים, purge ו-APIs"),
         body: t(
-`<p>"There are only two hard things in CS: cache invalidation and naming things." The cheapest invalidation is <strong>never needing one</strong>: put a content hash in the filename (<code>app.3f9a1c.js</code>), cache it for a year with <code>immutable</code>, and only the small, short-lived HTML points at the new names. Old and new versions coexist, so users mid-session don't break.</p>
-<p>When you must purge:</p>
+`<p>"There are only two hard things in CS: cache invalidation and naming things." The cheapest invalidation is <strong>never needing one</strong>, and naming solves it. Put a hash of the content in the filename (<code>app.3f9a1c.js</code>), cache it for a year with <code>immutable</code>, and let only the small, short-lived HTML point at the new names. Old and new versions exist side by side, so a user in the middle of a session doesn't get our blank screen.</p>
+<p>Some content has a fixed URL, such as a product page, and then you must purge. The CDNs differ in speed and price:</p>
 <table>
 <tr><th>CDN</th><th>Purge mechanics</th></tr>
 <tr><td>CloudFront</td><td><code>create-invalidation</code>; first 1,000 paths/month free, then <strong>$0.005 per path</strong>; <code>/*</code> counts as one path. Usually completes in under a minute to a few minutes.</td></tr>
 <tr><td>Cloudflare</td><td>Purge by URL, by prefix/host, by <code>Cache-Tag</code>, or "everything"; propagates globally in seconds.</td></tr>
 <tr><td>Fastly</td><td>Instant purge (~150 ms global) by URL or <strong>surrogate key</strong>; soft purge marks stale instead of deleting, so <code>stale-if-error</code> still works.</td></tr>
 </table>
-<p>Tag-based purge is the grown-up pattern: the origin returns <code>Surrogate-Key: product-123 category-9</code>, and when product 123 changes you purge one tag instead of guessing URLs. "Purge everything" after each deploy is an anti-pattern: every edge refills from origin at once - a self-inflicted thundering herd.</p>
-<p><strong>Caching APIs</strong> is safe when you are explicit:</p>
+<p>Purging by tag is the mature pattern. The origin returns <code>Surrogate-Key: product-123 category-9</code>, and when product 123 changes you purge one tag instead of guessing URLs. "Purge everything" after each deploy is an anti-pattern: every edge refills from the origin at once, a thundering herd that you caused yourself.</p>
+<p><strong>APIs</strong> can be cached too, as long as you're explicit about who the response belongs to:</p>
 <pre># Public, same for everyone (catalog, prices list)
 Cache-Control: public, s-maxage=30, stale-while-revalidate=30, stale-if-error=600
 # Per-user (GET /api/me, cart)
 Cache-Control: private, no-store
 # Never cache responses that set a cookie - most CDNs bypass, a "cache everything" rule won't</pre>
-<p>Shared caches won't store a response to a request with <code>Authorization</code> unless you add <code>public</code> or <code>s-maxage</code>. Even 1-5 seconds of edge caching on a hot public endpoint collapses thousands of identical requests per second into one origin request (pair it with request coalescing / "origin shield").</p>`,
-`<p>"יש רק שני דברים קשים במדעי המחשב: cache invalidation ומתן שמות." ה-invalidation הכי זול הוא <strong>כזה שלא צריך</strong>: שים hash של התוכן בשם הקובץ (<code>app.3f9a1c.js</code>), תשמור אותו לשנה עם <code>immutable</code>, ורק ה-HTML הקטן וקצר-החיים מצביע על השמות החדשים. הגרסה הישנה והחדשה חיות במקביל, אז משתמשים באמצע session לא נשברים.</p>
-<p>כשחייבים לעשות purge:</p>
+<p>The catalog is the same for everyone, so it may live at the edge. The cart belongs to one user, so it's stored nowhere. As a safety net, shared caches won't store a response to a request with <code>Authorization</code>, unless you add <code>public</code> or <code>s-maxage</code>.</p>
+<p>Even 1-5 seconds at the edge are worth it. On a hot public endpoint they collapse thousands of identical requests per second into one origin request, especially together with request coalescing / "origin shield".</p>
+<p>The policy is written. How do you know that the CDN really follows it?</p>`,
+`<p>"יש רק שני דברים קשים במדעי המחשב: cache invalidation ומתן שמות." ה-invalidation הכי זול הוא <strong>כזה שלא צריך</strong>, ומתן שמות פותר אותו. שים hash של התוכן בשם הקובץ (<code>app.3f9a1c.js</code>), שמור אותו לשנה עם <code>immutable</code>, ותן רק ל-HTML הקטן וקצר-החיים להצביע על השמות החדשים. הגרסה הישנה והחדשה חיות זו לצד זו, ולכן משתמש באמצע session לא מקבל את המסך הריק שלנו.</p>
+<p>יש תוכן עם URL קבוע, כמו דף מוצר, ואז חייבים לעשות purge. ה-CDN-ים שונים במהירות ובמחיר:</p>
 <table>
 <tr><th>CDN</th><th>איך עובד ה-purge</th></tr>
 <tr><td>CloudFront</td><td><code>create-invalidation</code>; 1,000 ה-paths הראשונים בחודש בחינם, ואז <strong>$0.005 לכל path</strong>; <code>/*</code> נספר כ-path אחד. בדרך כלל מסתיים תוך פחות מדקה עד כמה דקות.</td></tr>
 <tr><td>Cloudflare</td><td>Purge לפי URL, לפי prefix או host, לפי <code>Cache-Tag</code>, או "הכול"; מתפשט גלובלית תוך שניות.</td></tr>
 <tr><td>Fastly</td><td>Purge מיידי (בערך 150ms גלובלית) לפי URL או לפי <strong>surrogate key</strong>; soft purge מסמן כ-stale במקום למחוק, כך ש-<code>stale-if-error</code> ממשיך לעבוד.</td></tr>
 </table>
-<p>Purge לפי tags זו התבנית הבוגרת: ה-origin מחזיר <code>Surrogate-Key: product-123 category-9</code>, וכשמוצר 123 משתנה אתה עושה purge ל-tag אחד במקום לנחש URLs. "Purge everything" אחרי כל deploy זה anti-pattern: כל ה-edges מתמלאים מה-origin בבת אחת - thundering herd שהבאת על עצמך.</p>
-<p><strong>Caching ל-APIs</strong> בטוח כשאתה מפורש:</p>
+<p>Purge לפי tags הוא התבנית הבוגרת. ה-origin מחזיר <code>Surrogate-Key: product-123 category-9</code>, וכשמוצר 123 משתנה אתה עושה purge ל-tag אחד במקום לנחש URLs. "Purge everything" אחרי כל deploy הוא anti-pattern: כל ה-edges מתמלאים מה-origin בבת אחת, thundering herd שהבאת על עצמך.</p>
+<p>גם <strong>APIs</strong> אפשר לשמור ב-cache, כל עוד אתה מפורש לגבי מי הבעלים של התשובה:</p>
 <pre># Public, same for everyone (catalog, prices list)
 Cache-Control: public, s-maxage=30, stale-while-revalidate=30, stale-if-error=600
 # Per-user (GET /api/me, cart)
 Cache-Control: private, no-store
 # Never cache responses that set a cookie - most CDNs bypass, a "cache everything" rule won't</pre>
-<p>caches משותפים לא ישמרו תשובה לבקשה עם <code>Authorization</code> אלא אם תוסיף <code>public</code> או <code>s-maxage</code>. אפילו 1-5 שניות של caching ב-edge על endpoint ציבורי חם מכווצות אלפי בקשות זהות בשנייה לבקשה אחת ל-origin (בשילוב request coalescing או "origin shield").</p>`
+<p>הקטלוג זהה לכולם, ולכן מותר לו לחיות ב-edge. העגלה שייכת למשתמש אחד, ולכן היא לא נשמרת בשום מקום. כרשת ביטחון, caches משותפים לא ישמרו תשובה לבקשה עם <code>Authorization</code>, אלא אם תוסיף <code>public</code> או <code>s-maxage</code>.</p>
+<p>אפילו 1-5 שניות ב-edge שוות את זה. על endpoint ציבורי חם הן מכווצות אלפי בקשות זהות בשנייה לבקשה אחת ל-origin, במיוחד בשילוב request coalescing או "origin shield".</p>
+<p>המדיניות כתובה. איך תדע שה-CDN באמת פועל לפיה?</p>`
         )
       },
       {
-        h: t("Debugging with curl, and cache poisoning", "Debugging עם curl, ו-cache poisoning"),
+        h: t("Who answered this request? Debugging and cache poisoning", "מי ענה לבקשה הזאת? דיבוג ו-cache poisoning"),
         body: t(
-`<p>Always look at the response headers before theorizing:</p>
+`<p>Look at the response headers before you build theories. Here are the same two questions, once to CloudFront and once to Cloudflare:</p>
 <pre>$ curl -sI https://www.example.com/static/app.3f9a1c.js
 HTTP/2 200
 cache-control: public, max-age=31536000, immutable
@@ -426,14 +488,24 @@ x-amz-cf-pop: TLV50-C1             # which edge answered (Tel Aviv)
 $ curl -sI https://www.example.com/ | grep -i -E 'cf-cache-status|age|cache-control'
 cf-cache-status: HIT               # Cloudflare: HIT MISS EXPIRED REVALIDATED STALE UPDATING BYPASS DYNAMIC
 age: 120</pre>
+<p>The first response came from the CloudFront edge in Tel Aviv, and the copy has been sitting there for 48211 seconds. For a file that is allowed to live a year, that's exactly right. When something isn't right, these are the usual meanings:</p>
 <ul>
-<li><code>Age</code> growing past your intended TTL → the CDN is using a different TTL (edge override / min TTL), not your header.</li>
-<li><code>cf-cache-status: DYNAMIC</code> → Cloudflare decided not to cache (e.g. HTML by default); <code>BYPASS</code> → a rule or <code>Set-Cookie</code>/<code>no-store</code> prevented it.</li>
-<li>Test as a browser does: <code>-H 'Accept-Encoding: gzip, br'</code> - a compressed variant can be cached separately from the plain one.</li>
+<li>If <code>Age</code> grows past the TTL you intended, the CDN is using another TTL (an edge override or a min TTL), not your header.</li>
+<li><code>cf-cache-status: DYNAMIC</code> means that Cloudflare decided not to cache, e.g. HTML by default. <code>BYPASS</code> means that a rule, <code>Set-Cookie</code> or <code>no-store</code> prevented it.</li>
+<li>Test as a browser does, with <code>-H 'Accept-Encoding: gzip, br'</code>. A compressed variant can be cached separately from the plain one.</li>
 </ul>
-<p><strong>Web cache poisoning</strong>: an attacker sends a request with an <em>unkeyed</em> input that the origin reflects into the response, e.g. <code>X-Forwarded-Host: evil.com</code> turning into <code>&lt;script src="https://evil.com/app.js"&gt;</code>. The poisoned response is cached under the normal key and served to everyone. <strong>Cache deception</strong> is the reverse: tricking the CDN into caching a private page, e.g. <code>/account/profile.css</code> served by a lenient router and cached because of a <code>.css</code> extension rule.</p>
-<blockquote>⚠️ Production tip: defenses - never reflect unkeyed headers into responses; strip <code>X-Forwarded-Host</code>/<code>X-Original-URL</code> at the edge; cache by explicit path rules, not file extensions; make the origin send <code>private, no-store</code> on authenticated pages so a misconfigured CDN rule can't silently override intent; and enable "cache deception armor"-style checks (content type must match the extension).</blockquote>`,
-`<p>תמיד תסתכל על ה-headers של התשובה לפני שאתה בונה תיאוריות:</p>
+<p>A cache that serves the wrong thing can also be an attack. In <strong>web cache poisoning</strong>, an attacker sends an input that is <em>not part of the key</em> and that the origin reflects into the response. For example, <code>X-Forwarded-Host: evil.com</code> turns into <code>&lt;script src="https://evil.com/app.js"&gt;</code>. The poisoned response is cached under the normal key and served to everyone.</p>
+<p><strong>Cache deception</strong> is the reverse. The attacker tricks the CDN into caching a private page, e.g. <code>/account/profile.css</code>, which a lenient router serves as the profile page and a <code>.css</code> extension rule stores.</p>
+<p>⚠️ The defenses are short, and worth adding to every CDN configuration:</p>
+<ul>
+<li>Never reflect unkeyed headers into responses, and strip <code>X-Forwarded-Host</code>/<code>X-Original-URL</code> at the edge.</li>
+<li>Cache by explicit path rules, not by file extension.</li>
+<li>Make the origin send <code>private, no-store</code> on authenticated pages, so that a wrong CDN rule can't silently override your intent.</li>
+<li>Enable checks in the style of "cache deception armor", where the content type must match the extension.</li>
+</ul>
+<p>Go back to the deploy we started with. Assets with a hash in their name and a year of <code>max-age</code>, HTML with <code>no-cache</code>, and nobody has to clear anything. If you remember one thing, remember that <code>no-cache</code> means "check first" and <code>no-store</code> means "don't keep".</p>
+<p>Continue with <a href="#/lesson/net-proxies-cdn">proxies and CDNs</a> for the machines that hold these copies, or with <a href="#/lesson/arch-caching">caching in system design</a> for the caches inside your own system.</p>`,
+`<p>הסתכל על ה-headers של התשובה לפני שאתה בונה תיאוריות. הנה אותה בדיקה, פעם מול CloudFront ופעם מול Cloudflare:</p>
 <pre>$ curl -sI https://www.example.com/static/app.3f9a1c.js
 HTTP/2 200
 cache-control: public, max-age=31536000, immutable
@@ -444,13 +516,23 @@ x-amz-cf-pop: TLV50-C1             # which edge answered (Tel Aviv)
 $ curl -sI https://www.example.com/ | grep -i -E 'cf-cache-status|age|cache-control'
 cf-cache-status: HIT               # Cloudflare: HIT MISS EXPIRED REVALIDATED STALE UPDATING BYPASS DYNAMIC
 age: 120</pre>
+<p>התשובה הראשונה הגיעה מה-edge של CloudFront בתל אביב, והעותק יושב שם כבר 48211 שניות. לקובץ שמותר לו לחיות שנה, זה בדיוק מה שצריך. כשמשהו לא בסדר, אלה המשמעויות הרגילות:</p>
 <ul>
-<li><code>Age</code> שעולה מעבר ל-TTL שהתכוונת אליו ← ה-CDN משתמש ב-TTL אחר (override ב-edge או min TTL), לא ב-header שלך.</li>
-<li><code>cf-cache-status: DYNAMIC</code> ← Cloudflare החליט לא לשמור (למשל HTML כברירת מחדל); <code>BYPASS</code> ← חוק, או <code>Set-Cookie</code> או <code>no-store</code>, מנעו את השמירה.</li>
-<li>תבדוק כמו שדפדפן עושה: <code>-H 'Accept-Encoding: gzip, br'</code> - גרסה דחוסה יכולה להישמר בנפרד מהגרסה הרגילה.</li>
+<li>אם <code>Age</code> עולה מעבר ל-TTL שהתכוונת אליו, ה-CDN משתמש ב-TTL אחר (override ב-edge או min TTL), ולא ב-header שלך.</li>
+<li><code>cf-cache-status: DYNAMIC</code> אומר ש-Cloudflare החליט לא לשמור, למשל HTML כברירת מחדל. <code>BYPASS</code> אומר שחוק, <code>Set-Cookie</code> או <code>no-store</code> מנעו את השמירה.</li>
+<li>בדוק כמו שדפדפן עושה, עם <code>-H 'Accept-Encoding: gzip, br'</code>. גרסה דחוסה יכולה להישמר בנפרד מהגרסה הרגילה.</li>
 </ul>
-<p><strong>Web cache poisoning</strong>: תוקף שולח בקשה עם קלט שהוא <em>לא חלק מה-key</em>, וה-origin משקף אותו בתשובה, למשל <code>X-Forwarded-Host: evil.com</code> שהופך ל-<code>&lt;script src="https://evil.com/app.js"&gt;</code>. התשובה המורעלת נשמרת תחת ה-key הרגיל ומוגשת לכולם. <strong>Cache deception</strong> זה ההפך: לגרום ל-CDN לשמור דף פרטי, למשל <code>/account/profile.css</code> שמוגש על ידי router סלחני ונשמר בגלל חוק לפי סיומת <code>.css</code>.</p>
-<blockquote>⚠️ Production tip: ההגנות - אף פעם לא לשקף headers שאינם חלק מה-key; להוריד <code>X-Forwarded-Host</code> ו-<code>X-Original-URL</code> ב-edge; לעשות cache לפי חוקי path מפורשים, לא לפי סיומות; לגרום ל-origin לשלוח <code>private, no-store</code> בדפים מאומתים כדי שחוק CDN שגוי לא ידרוס בשקט את הכוונה; ולהפעיל בדיקות בסגנון "cache deception armor" (ה-content type חייב להתאים לסיומת).</blockquote>`
+<p>cache שמגיש את הדבר הלא נכון יכול להיות גם מתקפה. ב-<strong>web cache poisoning</strong> התוקף שולח קלט שהוא <em>לא חלק מה-key</em>, וה-origin משקף אותו בתשובה. למשל, <code>X-Forwarded-Host: evil.com</code> הופך ל-<code>&lt;script src="https://evil.com/app.js"&gt;</code>. התשובה המורעלת נשמרת תחת ה-key הרגיל ומוגשת לכולם.</p>
+<p>ההפך הוא <strong>cache deception</strong>. התוקף גורם ל-CDN לשמור דף פרטי, למשל <code>/account/profile.css</code>, ש-router סלחני מגיש כדף הפרופיל וחוק לפי סיומת <code>.css</code> שומר.</p>
+<p>⚠️ ההגנות קצרות, ושווה להוסיף אותן לכל קונפיגורציה של CDN:</p>
+<ul>
+<li>לעולם אל תשקף בתשובות headers שאינם חלק מה-key, והורד את <code>X-Forwarded-Host</code> ו-<code>X-Original-URL</code> ב-edge.</li>
+<li>שמור ב-cache לפי חוקי path מפורשים, ולא לפי סיומת הקובץ.</li>
+<li>גרום ל-origin לשלוח <code>private, no-store</code> בדפים מאומתים, כדי שחוק CDN שגוי לא ידרוס בשקט את הכוונה שלך.</li>
+<li>הפעל בדיקות בסגנון "cache deception armor", שבהן ה-content type חייב להתאים לסיומת.</li>
+</ul>
+<p>חזור ל-deploy שהתחלנו בו. assets עם hash בשם ושנה של <code>max-age</code>, HTML עם <code>no-cache</code>, ואף אחד לא צריך לנקות כלום. אם תזכור דבר אחד, זכור ש-<code>no-cache</code> אומר "בדוק קודם" ו-<code>no-store</code> אומר "אל תשמור".</p>
+<p>המשך אל <a href="#/lesson/net-proxies-cdn">proxies ו-CDNs</a>, המכונות שמחזיקות את העותקים האלה, או אל <a href="#/lesson/arch-caching">caching בתכנון מערכות</a>, על ה-caches שבתוך המערכת שלך.</p>`
         )
       }
     ],
@@ -518,11 +600,17 @@ age: 120</pre>
     order: 32,
     icon: "🛡️",
     level: 3,
-    minutes: 14,
+    minutes: 16,
     title: t("DDoS & Edge Protection", "DDoS והגנה ב-edge"),
     tldr: t(
       "Volumetric L3/4 attacks (SYN floods, UDP amplification) are absorbed by anycast networks with Tbps of capacity; L7 floods look like real users and need WAF rate rules, challenges and bot scoring. None of it helps if attackers can reach your origin directly - so lock the origin to the CDN, and cap autoscaling so an attack doesn't become a bill.",
       "מתקפות נפח ב-L3/4 (SYN floods, UDP amplification) נספגות ברשתות anycast עם קיבולת של Tbps; מתקפות ב-L7 נראות כמו משתמשים אמיתיים ודורשות חוקי rate ב-WAF, challenges ו-bot scoring. שום דבר מזה לא עוזר אם התוקף יכול להגיע ישר ל-origin - אז נעל את ה-origin כך שיקבל רק מה-CDN, ושים תקרה ל-autoscaling כדי שמתקפה לא תהפוך לחשבונית."
+    ),
+    intro: t(
+`<p>Requests to your search page have jumped twentyfold in ten minutes. No campaign was launched. The HPA has already reached <code>maxReplicas</code>, Karpenter keeps adding nodes, and the site is slow but alive. Every single request looks legitimate: valid TLS, a normal user agent, status 200.</p>
+<p>Is this an attack? And if it is, what do you do first? In this lesson we'll sort attacks by what they exhaust, see who absorbs each kind, and write rules for the ones that look like real users. Then we'll close the back door that makes all of it useless, and finish with a runbook for the first 30 minutes.</p>`,
+`<p>הבקשות לדף החיפוש שלך קפצו פי עשרים בתוך עשר דקות. שום קמפיין לא עלה. ה-HPA כבר הגיע ל-<code>maxReplicas</code>, Karpenter ממשיך להוסיף nodes, והאתר איטי אבל חי. כל בקשה בפני עצמה נראית לגיטימית: TLS תקין, user agent רגיל, status 200.</p>
+<p>זאת מתקפה? ואם כן, מה עושים קודם? בשיעור הזה נמיין מתקפות לפי מה שהן מכלות, נראה מי סופג כל סוג, ונכתוב חוקים לאלה שנראות כמו משתמשים אמיתיים. אחר כך נסגור את הדלת האחורית שהופכת את כל זה לחסר ערך, ונסיים ב-runbook ל-30 הדקות הראשונות.</p>`
     ),
     analogy: t(
       "A stadium on match day. A volumetric attack is 100,000 people blocking the highway - you need a wider road network (anycast) to spread them out. An L7 attack is 5,000 fake fans with forged tickets walking calmly to the gates - you need ticket scanners and bouncers (WAF, bot checks). And origin cloaking means the players' locker room has no street door at all: the only way in is through the stadium gates.",
@@ -530,67 +618,78 @@ age: 120</pre>
     ),
     sections: [
       {
-        h: t("Attack types: L3/4 volumetric vs L7 application", "סוגי מתקפות: נפח ב-L3/4 מול אפליקציה ב-L7"),
+        h: t("What is being exhausted? Four kinds of attack", "מה נגמר לך? ארבעה סוגי מתקפות"),
         body: t(
-`<table>
+`<p>Every denial-of-service attack uses up something: the link, a table in the kernel, or the application's own work. The last column shows how each is measured, and that tells you which resource is the target:</p>
+<table>
 <tr><th>Attack</th><th>How it works</th><th>Measured in</th></tr>
 <tr><td><strong>SYN flood</strong></td><td>Millions of TCP SYNs with spoofed sources; the server allocates half-open connections until the backlog is full and real clients can't connect.</td><td>packets/s (Mpps)</td></tr>
 <tr><td><strong>UDP reflection / amplification</strong></td><td>Attacker spoofs the victim's IP and sends small queries to open UDP services, which send big replies to the victim. Amplification factors: DNS ~28-54×, NTP <code>monlist</code> ~556×, memcached up to ~51,000× (the 1.35 Tbps attack on GitHub, 2018).</td><td>bits/s (Tbps)</td></tr>
 <tr><td><strong>HTTP flood (L7)</strong></td><td>Botnets send valid HTTPS requests - often to expensive, uncacheable endpoints (search, login, <code>/cart</code>). Each request is legit-looking.</td><td>requests/s (rps)</td></tr>
 <tr><td><strong>Protocol abuse</strong></td><td>HTTP/2 <strong>Rapid Reset</strong> (CVE-2023-44487): open and immediately cancel streams, so the server does work but the client's concurrency limit never fills. Peaks: 398M rps at Google, 201M at Cloudflare, 155M at AWS (Oct 2023). Slowloris holds connections open with trickling headers.</td><td>rps / connections</td></tr>
 </table>
-<p>Scale today: multi-Tbps volumetric attacks are routine (Cloudflare reported mitigating 7.3 Tbps in 2025, and larger ones since), mostly from IoT botnets in the Mirai family. No single data center can absorb that - only a global anycast network can, by letting every PoP soak up its share.</p>
-<p>On a single Linux host, the classic SYN-flood defense is <strong>SYN cookies</strong>: the server encodes connection state into the SYN-ACK sequence number and allocates nothing until the final ACK arrives.</p>
+<p>The first two are volumetric attacks at L3/4, and the scale is hard to imagine. Multi-Tbps attacks are routine (Cloudflare reported mitigating 7.3 Tbps in 2025, and larger ones since), mostly from IoT botnets in the Mirai family. No single data center can absorb that. Only a global anycast network can, by letting every PoP take its share.</p>
+<p>A smaller SYN flood can be handled on the host itself. The classic defense is <strong>SYN cookies</strong>: the server encodes the connection's state into the sequence number of the SYN-ACK, and allocates nothing until the final ACK arrives. The last command here tells you whether you're under that kind of pressure:</p>
 <pre>sysctl net.ipv4.tcp_syncookies=1          # default on in most distros
 sysctl net.ipv4.tcp_max_syn_backlog=8192
-netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?</pre>`,
-`<table>
+netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?</pre>
+<p>For everything larger you need a bigger network than your own, and there are several to choose from.</p>`,
+`<p>כל מתקפת denial-of-service מכלה משהו: את הקו, טבלה ב-kernel, או את העבודה של האפליקציה עצמה. העמודה האחרונה מראה איך כל אחת נמדדת, וזה אומר לך איזה משאב הוא המטרה:</p>
+<table>
 <tr><th>מתקפה</th><th>איך היא עובדת</th><th>נמדדת ב-</th></tr>
 <tr><td><strong>SYN flood</strong></td><td>מיליוני SYN של TCP עם כתובות מקור מזויפות; השרת מקצה חיבורים חצי-פתוחים עד שה-backlog מתמלא ולקוחות אמיתיים לא מצליחים להתחבר.</td><td>חבילות לשנייה (Mpps)</td></tr>
 <tr><td><strong>UDP reflection / amplification</strong></td><td>התוקף מזייף את ה-IP של הקורבן ושולח שאילתות קטנות לשירותי UDP פתוחים, שעונים לקורבן בתשובות גדולות. פקטורי הגברה: DNS בערך 28-54×, <code>monlist</code> של NTP בערך 556×, memcached עד בערך 51,000× (המתקפה של 1.35Tbps על GitHub ב-2018).</td><td>ביטים לשנייה (Tbps)</td></tr>
 <tr><td><strong>HTTP flood (L7)</strong></td><td>botnets שולחים בקשות HTTPS תקינות - לרוב ל-endpoints יקרים שאי אפשר לשמור ב-cache (חיפוש, login, <code>/cart</code>). כל בקשה נראית לגיטימית.</td><td>בקשות לשנייה (rps)</td></tr>
 <tr><td><strong>ניצול פרוטוקול</strong></td><td><strong>Rapid Reset</strong> של HTTP/2 (CVE-2023-44487): פותחים streams ומבטלים מיד, כך שהשרת עושה עבודה אבל מגבלת ה-concurrency של הלקוח אף פעם לא מתמלאת. שיאים: 398M rps ב-Google, 201M ב-Cloudflare, 155M ב-AWS (אוקטובר 2023). Slowloris מחזיק חיבורים פתוחים עם headers שמטפטפים לאט.</td><td>rps וחיבורים</td></tr>
 </table>
-<p>הסדר גודל היום: מתקפות נפח של כמה Tbps הן שגרה (Cloudflare דיווחו על מתקפה של 7.3Tbps שנבלמה ב-2025, ועל גדולות יותר מאז), בעיקר מ-botnets של מכשירי IoT ממשפחת Mirai. אף data center בודד לא יכול לספוג את זה - רק רשת anycast גלובלית יכולה, כשכל PoP סופג את החלק שלו.</p>
-<p>על host בודד של Linux, ההגנה הקלאסית מ-SYN flood היא <strong>SYN cookies</strong>: השרת מקודד את מצב החיבור לתוך ה-sequence number של ה-SYN-ACK ולא מקצה כלום עד שה-ACK הסופי מגיע.</p>
+<p>שתי הראשונות הן מתקפות נפח ב-L3/4, וקשה לדמיין את סדר הגודל שלהן. מתקפות של כמה Tbps הן שגרה (Cloudflare דיווחו על מתקפה של 7.3Tbps שנבלמה ב-2025, ועל גדולות יותר מאז), בעיקר מ-botnets של מכשירי IoT ממשפחת Mirai. אף data center בודד לא יכול לספוג את זה. רק רשת anycast גלובלית יכולה, כשכל PoP לוקח את החלק שלו.</p>
+<p>ב-SYN flood קטן יותר אפשר לטפל על ה-host עצמו. ההגנה הקלאסית היא <strong>SYN cookies</strong>: השרת מקודד את מצב החיבור לתוך ה-sequence number של ה-SYN-ACK, ולא מקצה כלום עד שה-ACK הסופי מגיע. הפקודה האחרונה כאן אומרת לך אם אתה תחת לחץ כזה:</p>
 <pre>sysctl net.ipv4.tcp_syncookies=1          # default on in most distros
 sysctl net.ipv4.tcp_max_syn_backlog=8192
-netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?</pre>`
+netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?</pre>
+<p>לכל מה שגדול יותר צריך רשת גדולה מזו שלך, ויש כמה לבחור מהן.</p>`
         )
       },
       {
-        h: t("The providers: Shield, Azure DDoS, Cloud Armor, Cloudflare", "הספקים: Shield, Azure DDoS, Cloud Armor, Cloudflare"),
+        h: t("Who absorbs it for you?", "מי סופג את זה בשבילך?"),
         body: t(
-`<table>
+`<p>Each large provider sells its edge network as a shield. The free tiers already absorb most L3/4 attacks. What you pay for is mainly the rest: L7 detection, people to call, and protection of the bill.</p>
+<table>
 <tr><th>Service</th><th>What you get</th><th>Price shape</th></tr>
 <tr><td>AWS Shield Standard</td><td>Automatic L3/4 protection for everyone, strongest on CloudFront, Route 53 and Global Accelerator (edge locations).</td><td>Free</td></tr>
 <tr><td>AWS Shield Advanced</td><td>L7 detection with automatic WAF mitigation, 24/7 Shield Response Team (SRT), health-based detection, <strong>cost protection</strong> (credits for scaling charges caused by a DDoS), WAF fees included for protected resources.</td><td>$3,000/month per organization, 1-year commitment, plus data transfer</td></tr>
 <tr><td>Azure DDoS Protection</td><td>Basic infra protection free; <em>Network Protection</em> adds adaptive tuning per public IP, telemetry, Rapid Response team and cost protection. <em>IP Protection</em> is a per-IP SKU for small estates.</td><td>~$2,900/month covering 100 public IPs, or per-IP pricing</td></tr>
-<tr><td>Google Cloud Armor</td><td>WAF + DDoS on the global external Application LB; <strong>Adaptive Protection</strong> uses ML to detect L7 anomalies and propose rules. Managed Protection Plus adds DDoS response support and bill protection.</td><td>Per policy/rule/request, or ~$3,000/month subscription (Plus)</td></tr>
+<tr><td>Google Cloud Armor</td><td>WAF + DDoS on the global external Application LB; <strong>Adaptive Protection</strong> uses ML to detect L7 anomalies and propose rules. Cloud Armor Enterprise (formerly Managed Protection Plus) adds DDoS response support and bill protection.</td><td>Per policy/rule/request, or ~$3,000/month subscription (Enterprise Annual)</td></tr>
 <tr><td>Cloudflare</td><td>Anycast network with hundreds of Tbps of capacity; unmetered DDoS mitigation on every plan, WAF, Bot Management, "Under Attack" mode.</td><td>Plan-based (free tier included)</td></tr>
 </table>
-<blockquote>💡 Real world: Shield Advanced's real value for many teams isn't the mitigation (the edge already absorbs most L3/4) - it's <strong>cost protection</strong> and having the SRT write WAF rules with you at 03:00. For a $5k/month AWS bill it's overkill; for a payments platform whose attack-driven scale-out could cost $50k in a weekend, it's insurance.</blockquote>`,
-`<table>
+<p>Two of the services stand out in price: roughly $3,000 a month, whether you're attacked or not. Is it worth it?</p>
+<blockquote>💡 Real world: for many teams the real value of Shield Advanced isn't the mitigation, because the edge already absorbs most L3/4. It's the <strong>cost protection</strong>, and having the SRT write WAF rules with you at 03:00. For a $5k/month AWS bill it's overkill. For a payments platform whose attack-driven scale-out could cost $50k in a weekend, it's insurance.</blockquote>
+<p>Our search page, however, isn't being hit by volume. The requests are small and correct, so the network lets them pass.</p>`,
+`<p>כל ספק גדול מוכר את רשת ה-edge שלו כמגן. השכבות החינמיות כבר סופגות את רוב מתקפות ה-L3/4. מה שמשלמים עליו הוא בעיקר השאר: זיהוי ב-L7, אנשים להתקשר אליהם, והגנה על החשבון.</p>
+<table>
 <tr><th>שירות</th><th>מה מקבלים</th><th>מבנה מחיר</th></tr>
 <tr><td>AWS Shield Standard</td><td>הגנת L3/4 אוטומטית לכולם, הכי חזקה על CloudFront, Route 53 ו-Global Accelerator (אתרי edge).</td><td>חינם</td></tr>
 <tr><td>AWS Shield Advanced</td><td>זיהוי L7 עם mitigation אוטומטי ב-WAF, Shield Response Team (SRT) זמין 24/7, זיהוי לפי health, <strong>cost protection</strong> (קרדיטים על חיובי scaling שנגרמו מ-DDoS), ועלויות WAF כלולות למשאבים המוגנים.</td><td>$3,000 לחודש לארגון, התחייבות לשנה, ועוד data transfer</td></tr>
 <tr><td>Azure DDoS Protection</td><td>הגנת תשתית בסיסית בחינם; <em>Network Protection</em> מוסיף כיוונון אדפטיבי לכל IP ציבורי, טלמטריה, צוות Rapid Response ו-cost protection. <em>IP Protection</em> הוא SKU לפי IP לסביבות קטנות.</td><td>בערך $2,900 לחודש שמכסים 100 כתובות IP ציבוריות, או תמחור לפי IP</td></tr>
-<tr><td>Google Cloud Armor</td><td>WAF ו-DDoS על ה-Application LB החיצוני הגלובלי; <strong>Adaptive Protection</strong> משתמש ב-ML כדי לזהות אנומליות ב-L7 ולהציע חוקים. Managed Protection Plus מוסיף תמיכת DDoS response והגנה על החשבון.</td><td>לפי policy, חוק ובקשה, או מנוי של בערך $3,000 לחודש (Plus)</td></tr>
+<tr><td>Google Cloud Armor</td><td>WAF ו-DDoS על ה-Application LB החיצוני הגלובלי; <strong>Adaptive Protection</strong> משתמש ב-ML כדי לזהות אנומליות ב-L7 ולהציע חוקים. Cloud Armor Enterprise (לשעבר Managed Protection Plus) מוסיף תמיכת DDoS response והגנה על החשבון.</td><td>לפי policy, חוק ובקשה, או מנוי של בערך $3,000 לחודש (Enterprise Annual)</td></tr>
 <tr><td>Cloudflare</td><td>רשת anycast עם מאות Tbps של קיבולת; mitigation של DDoS בלי הגבלת נפח בכל תוכנית, WAF, Bot Management, מצב "Under Attack".</td><td>לפי תוכנית (כולל tier חינמי)</td></tr>
 </table>
-<blockquote>💡 Real world: הערך האמיתי של Shield Advanced להרבה צוותים הוא לא ה-mitigation (ה-edge ממילא סופג את רוב ה-L3/4) - אלא ה-<strong>cost protection</strong> וזה שה-SRT כותב איתך חוקי WAF ב-03:00. לחשבון AWS של $5k לחודש זה overkill; לפלטפורמת תשלומים שה-scale-out בגלל מתקפה יכול לעלות לה $50k בסוף שבוע, זה ביטוח.</blockquote>`
+<p>המחיר של המסלולים היקרים בולט: בערך $3,000 לחודש, גם אם תקפו אותך וגם אם לא. זה שווה?</p>
+<blockquote>💡 מהשטח: להרבה צוותים הערך האמיתי של Shield Advanced הוא לא ה-mitigation, כי ה-edge ממילא סופג את רוב ה-L3/4. הערך הוא ה-<strong>cost protection</strong>, וזה שה-SRT כותב איתך חוקי WAF ב-03:00. לחשבון AWS של $5k לחודש זה overkill. לפלטפורמת תשלומים שה-scale-out בגלל מתקפה יכול לעלות לה $50k בסוף שבוע, זה ביטוח.</blockquote>
+<p>אבל דף החיפוש שלנו לא מותקף בנפח. הבקשות קטנות ותקינות, ולכן הרשת נותנת להן לעבור.</p>`
         )
       },
       {
-        h: t("WAF managed rules, rate-based rules and bot management", "חוקים מנוהלים ב-WAF, חוקי rate, ו-bot management"),
+        h: t("Filtering requests that look real", "לסנן בקשות שנראות אמיתיות"),
         body: t(
-`<p>L7 attacks pass every network check - they are real TLS connections with real HTTP. You filter on <em>behavior</em>:</p>
+`<p>L7 attacks pass every network check, because they are real TLS connections with real HTTP. What's left to filter on is <em>behavior</em>, and a WAF gives you four tools, from the broad to the precise:</p>
 <ul>
-<li><strong>Managed rule groups</strong>: AWS <code>AWSManagedRulesCommonRuleSet</code> (OWASP-style), <code>KnownBadInputsRuleSet</code>, <code>AmazonIpReputationList</code>, <code>AnonymousIpList</code> (VPNs, Tor, hosting providers); Cloudflare/Azure/Cloud Armor have equivalents (OWASP CRS based).</li>
-<li><strong>Rate-based rules</strong>: count requests per key (IP, forwarded IP, or custom keys like header + path) over a window and block/challenge above a limit. In AWS WAF the window is 1, 2, 5 or 10 minutes, the minimum limit is 10, and enforcement kicks in with some delay (tens of seconds) - it's a flood brake, not a precise per-second limiter.</li>
-<li><strong>Challenges</strong>: CAPTCHA, or silent JS/proof-of-work challenges (AWS <code>Challenge</code>, Cloudflare Managed Challenge / Turnstile). Browsers pass, simple scripts don't.</li>
-<li><strong>Bot management</strong>: scores each request using TLS fingerprints (JA3/JA4), header order, behavior and IP reputation; lets you allow verified bots (Googlebot) and block "likely automated".</li>
+<li><strong>Managed rule groups</strong> are ready-made lists. AWS has <code>AWSManagedRulesCommonRuleSet</code> (OWASP-style), <code>KnownBadInputsRuleSet</code>, <code>AmazonIpReputationList</code> and <code>AnonymousIpList</code> (VPNs, Tor, hosting providers). Cloudflare, Azure and Cloud Armor have equivalents based on the OWASP CRS.</li>
+<li><strong>Rate-based rules</strong> count requests per key (IP, forwarded IP, or custom keys like header + path) over a window, and block or challenge above a limit. In AWS WAF the window is 1, 2, 5 or 10 minutes, the minimum limit is 10, and enforcement starts with a delay of tens of seconds. It's a flood brake, not a precise per-second limiter.</li>
+<li><strong>Challenges</strong> ask the client to prove that it's a browser: a CAPTCHA, or a silent JS/proof-of-work challenge (AWS <code>Challenge</code>, Cloudflare Managed Challenge / Turnstile). Browsers pass, simple scripts don't.</li>
+<li><strong>Bot management</strong> scores each request by TLS fingerprints (JA3/JA4), header order, behavior and IP reputation. It lets you allow verified bots (Googlebot) and block "likely automated" ones.</li>
 </ul>
+<p>Here is a rate-based rule for AWS WAF. It allows 100 requests per IP in 300 seconds, but only where it hurts, on paths that start with <code>/api/login</code>:</p>
 <pre>{
   "Name": "login-rate-limit",
   "Priority": 10,
@@ -612,14 +711,17 @@ netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?<
   },
   "VisibilityConfig": { "SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "login-rate" }
 }</pre>
-<blockquote>⚠️ Production tip: deploy every new WAF rule in <strong>Count</strong> mode first and look at what it would have blocked. Behind a CDN or corporate NAT, thousands of real users share one IP - key on the client IP header the CDN sets (e.g. <code>X-Forwarded-For</code> via <code>FORWARDED_IP</code>) and expect false positives from offices, schools and mobile carriers (CGNAT).</blockquote>`,
-`<p>מתקפות L7 עוברות כל בדיקת רשת - הן חיבורי TLS אמיתיים עם HTTP אמיתי. מסננים לפי <em>התנהגות</em>:</p>
+<p>The <code>ScopeDownStatement</code> is what makes it usable. Nobody logs in 100 times in five minutes, while the same limit on the whole site would block an office that shares one IP.</p>
+<blockquote>⚠️ Production tip: deploy every new WAF rule in <strong>Count</strong> mode first, and look at what it would have blocked. Behind a CDN or a corporate NAT, thousands of real users share one IP. Key on the client IP header that the CDN sets (e.g. <code>X-Forwarded-For</code> via <code>FORWARDED_IP</code>), and expect false positives from offices, schools and mobile carriers (CGNAT).</blockquote>
+<p>All these rules live at the edge. What if the attacker doesn't go through the edge at all?</p>`,
+`<p>מתקפות L7 עוברות כל בדיקת רשת, כי הן חיבורי TLS אמיתיים עם HTTP אמיתי. מה שנשאר לסנן לפיו הוא <em>התנהגות</em>, ול-WAF יש בשביל זה ארבעה כלים, מהרחב למדויק:</p>
 <ul>
-<li><strong>Managed rule groups</strong>: ב-AWS יש <code>AWSManagedRulesCommonRuleSet</code> (בסגנון OWASP), <code>KnownBadInputsRuleSet</code>, <code>AmazonIpReputationList</code>, <code>AnonymousIpList</code> (VPNs, Tor, ספקי hosting); ל-Cloudflare, Azure ו-Cloud Armor יש מקבילים (מבוססי OWASP CRS).</li>
-<li><strong>Rate-based rules</strong>: סופרים בקשות לפי מפתח (IP, forwarded IP, או מפתחות מותאמים כמו header ועוד path) לאורך חלון זמן, וחוסמים או מציגים challenge מעל הגבול. ב-AWS WAF החלון הוא 1, 2, 5 או 10 דקות, הגבול המינימלי הוא 10, והאכיפה נכנסת עם עיכוב (עשרות שניות) - זה בלם לשטפונות, לא limiter מדויק לשנייה.</li>
-<li><strong>Challenges</strong>: CAPTCHA, או challenges שקטים של JS או proof-of-work (ה-<code>Challenge</code> של AWS, Managed Challenge ו-Turnstile של Cloudflare). דפדפנים עוברים, סקריפטים פשוטים לא.</li>
-<li><strong>Bot management</strong>: נותן ציון לכל בקשה לפי TLS fingerprints (JA3 או JA4), סדר ה-headers, התנהגות ומוניטין ה-IP; מאפשר להתיר בוטים מאומתים (Googlebot) ולחסום את מה ש"כנראה אוטומטי".</li>
+<li><strong>Managed rule groups</strong> הן רשימות מוכנות. ב-AWS יש <code>AWSManagedRulesCommonRuleSet</code> (בסגנון OWASP), <code>KnownBadInputsRuleSet</code>, <code>AmazonIpReputationList</code> ו-<code>AnonymousIpList</code> (VPNs, Tor, ספקי hosting). ל-Cloudflare, Azure ו-Cloud Armor יש מקבילים שמבוססים על OWASP CRS.</li>
+<li><strong>Rate-based rules</strong> סופרים בקשות לפי מפתח (IP, forwarded IP, או מפתחות מותאמים כמו header ועוד path) לאורך חלון זמן, וחוסמים או מציגים challenge מעל הגבול. ב-AWS WAF החלון הוא 1, 2, 5 או 10 דקות, הגבול המינימלי הוא 10, והאכיפה מתחילה בעיכוב של עשרות שניות. זה בלם לשיטפונות, לא limiter מדויק לשנייה.</li>
+<li><strong>Challenges</strong> מבקשים מה-client להוכיח שהוא דפדפן: CAPTCHA, או challenge שקט של JS או proof-of-work (ה-<code>Challenge</code> של AWS, Managed Challenge ו-Turnstile של Cloudflare). דפדפנים עוברים, סקריפטים פשוטים לא.</li>
+<li><strong>Bot management</strong> נותן ציון לכל בקשה לפי TLS fingerprints (JA3 או JA4), סדר ה-headers, התנהגות ומוניטין ה-IP. הוא מאפשר להתיר בוטים מאומתים (Googlebot) ולחסום את מה ש"כנראה אוטומטי".</li>
 </ul>
+<p>הנה חוק rate-based ל-AWS WAF. הוא מרשה 100 בקשות לכל IP ב-300 שניות, אבל רק במקום שכואב, ב-paths שמתחילים ב-<code>/api/login</code>:</p>
 <pre>{
   "Name": "login-rate-limit",
   "Priority": 10,
@@ -641,65 +743,77 @@ netstat -s | grep -i -E 'SYNs to LISTEN|cookies'   # are we under SYN pressure?<
   },
   "VisibilityConfig": { "SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "login-rate" }
 }</pre>
-<blockquote>⚠️ Production tip: תעלה כל חוק WAF חדש קודם במצב <strong>Count</strong> ותבדוק מה הוא היה חוסם. מאחורי CDN או NAT ארגוני, אלפי משתמשים אמיתיים חולקים IP אחד - תבנה את המפתח לפי ה-header של IP הלקוח שה-CDN מוסיף (למשל <code>X-Forwarded-For</code> דרך <code>FORWARDED_IP</code>) ותצפה ל-false positives ממשרדים, בתי ספר וספקי סלולר (CGNAT).</blockquote>`
+<p>ה-<code>ScopeDownStatement</code> הוא מה שהופך את החוק לשימושי. אף אחד לא עושה login מאה פעמים בחמש דקות, אבל אותו גבול על כל האתר היה חוסם משרד שלם שחולק IP אחד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: העלה כל חוק WAF חדש קודם במצב <strong>Count</strong>, ובדוק מה הוא היה חוסם. מאחורי CDN או NAT ארגוני, אלפי משתמשים אמיתיים חולקים IP אחד. בנה את המפתח לפי ה-header של IP הלקוח שה-CDN מוסיף (למשל <code>X-Forwarded-For</code> דרך <code>FORWARDED_IP</code>), וצפה ל-false positives ממשרדים, בתי ספר וספקי סלולר (CGNAT).</blockquote>
+<p>כל החוקים האלה חיים ב-edge. ומה אם התוקף בכלל לא עובר דרך ה-edge?</p>`
         )
       },
       {
-        h: t("Origin cloaking: the CDN must be the only door", "Origin cloaking: ה-CDN חייב להיות הדלת היחידה"),
+        h: t("The back door: your origin's IP address", "הדלת האחורית: כתובת ה-IP של ה-origin"),
         body: t(
-`<p>All edge protection is bypassed the moment an attacker finds your origin IP. They find it via old DNS records (DNS history sites), an un-proxied subdomain (<code>origin.example.com</code>, <code>mail.example.com</code>), certificate scans (Censys/Shodan index every IPv4 host's TLS cert), or outbound requests (webhooks reveal your egress IP).</p>
-<p>Lock it down in layers:</p>
+`<p>All the edge protection is bypassed the moment an attacker finds your origin's IP, and there are many ways to find it. Old DNS records are kept by DNS history sites. A subdomain may not go through the proxy (<code>origin.example.com</code>, <code>mail.example.com</code>). Censys and Shodan index the TLS certificate of every IPv4 host. Even your own webhooks reveal your egress IP.</p>
+<p>So the goal isn't to hide the address but to make it useless. You do that in layers:</p>
 <ul>
-<li><strong>Network allowlist</strong>: on AWS, allow inbound 443 only from the managed prefix list <code>com.amazonaws.global.cloudfront.origin-facing</code>; for Cloudflare, only from its published IP ranges.</li>
-<li><strong>Prove it's <em>your</em> distribution</strong>: an IP allowlist admits every CloudFront/Cloudflare customer. Add a secret header the CDN injects (<code>X-Origin-Verify: &lt;rotated secret&gt;</code>) and have the ALB/WAF reject requests without it - or use Cloudflare <strong>Authenticated Origin Pulls</strong> (mTLS client cert from the edge).</li>
-<li><strong>No public origin at all</strong>: CloudFront <strong>VPC origins</strong> reach an ALB/NLB/EC2 in a private subnet; Cloudflare Tunnel (<code>cloudflared</code>) makes an outbound-only connection, so the origin has no inbound ports.</li>
-<li>Rotate the origin IP after moving behind a CDN - the old one is already in DNS history.</li>
+<li><strong>Allow only the CDN's network.</strong> On AWS, allow inbound 443 only from the managed prefix list <code>com.amazonaws.global.cloudfront.origin-facing</code>. For Cloudflare, allow only its published IP ranges.</li>
+<li><strong>Prove that it's <em>your</em> distribution.</strong> An IP allowlist admits every CloudFront or Cloudflare customer. Add a secret header that the CDN injects (<code>X-Origin-Verify: &lt;rotated secret&gt;</code>), and have the ALB/WAF reject requests without it. Or use Cloudflare <strong>Authenticated Origin Pulls</strong> (an mTLS client cert from the edge).</li>
+<li><strong>Have no public origin at all.</strong> CloudFront <strong>VPC origins</strong> reach an ALB/NLB/EC2 in a private subnet. Cloudflare Tunnel (<code>cloudflared</code>) makes an outbound-only connection, so the origin has no inbound ports.</li>
+<li><strong>Rotate the origin IP</strong> after you move behind a CDN, because the old one is already in DNS history.</li>
 </ul>
+<p>The first layer takes two commands on AWS. One finds the ID of the prefix list in your region, and the other opens the Security Group to that list only:</p>
 <pre># Security Group: only CloudFront may reach the ALB
 aws ec2 describe-managed-prefix-lists \\
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
 aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
-  --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>`,
-`<p>כל ההגנה ב-edge נעקפת ברגע שתוקף מוצא את ה-IP של ה-origin שלך. הוא מוצא אותו דרך רשומות DNS ישנות (אתרי DNS history), subdomain שלא עובר דרך ה-proxy (<code>origin.example.com</code>, <code>mail.example.com</code>), סריקות תעודות (Censys ו-Shodan ממפים את תעודת ה-TLS של כל host ב-IPv4), או בקשות יוצאות (webhooks חושפים את ה-IP היוצא שלך).</p>
-<p>נועלים בשכבות:</p>
+  --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>
+<p>Make sure that the old rule for <code>0.0.0.0/0</code> is gone. Security Group rules only add permissions, so if it stays, the new one changes nothing.</p>
+<p>The edge filters and the origin is locked. There's one more thing an attack can drain.</p>`,
+`<p>כל ההגנה ב-edge נעקפת ברגע שתוקף מוצא את ה-IP של ה-origin שלך, ויש הרבה דרכים למצוא אותו. רשומות DNS ישנות נשמרות באתרי DNS history. ייתכן ש-subdomain לא עובר דרך ה-proxy (<code>origin.example.com</code>, <code>mail.example.com</code>). Censys ו-Shodan ממפים את תעודת ה-TLS של כל host ב-IPv4. אפילו ה-webhooks שלך חושפים את ה-IP היוצא.</p>
+<p>לכן המטרה היא לא להסתיר את הכתובת אלא להפוך אותה לחסרת ערך. עושים את זה בשכבות:</p>
 <ul>
-<li><strong>Allowlist ברמת הרשת</strong>: ב-AWS, מתירים כניסה ב-443 רק מה-managed prefix list <code>com.amazonaws.global.cloudfront.origin-facing</code>; ב-Cloudflare, רק מטווחי ה-IP שהם מפרסמים.</li>
-<li><strong>להוכיח שזה ה-distribution <em>שלך</em></strong>: allowlist לפי IP מכניס כל לקוח של CloudFront או Cloudflare. מוסיפים header סודי שה-CDN מזריק (<code>X-Origin-Verify: &lt;rotated secret&gt;</code>) וה-ALB או ה-WAF דוחים בקשות בלעדיו - או משתמשים ב-<strong>Authenticated Origin Pulls</strong> של Cloudflare (תעודת לקוח ב-mTLS מה-edge).</li>
-<li><strong>בלי origin ציבורי בכלל</strong>: <strong>VPC origins</strong> של CloudFront מגיעים ל-ALB, NLB או EC2 ב-subnet פרטי; Cloudflare Tunnel (<code>cloudflared</code>) פותח חיבור יוצא בלבד, כך שאין ל-origin שום port פתוח פנימה.</li>
-<li>תחליף את ה-IP של ה-origin אחרי שעברת לעבוד מאחורי CDN - הישן כבר נמצא ב-DNS history.</li>
+<li><strong>להתיר רק את הרשת של ה-CDN.</strong> ב-AWS מתירים כניסה ב-443 רק מה-managed prefix list בשם <code>com.amazonaws.global.cloudfront.origin-facing</code>. ב-Cloudflare מתירים רק את טווחי ה-IP שהם מפרסמים.</li>
+<li><strong>להוכיח שזה ה-distribution <em>שלך</em>.</strong> allowlist לפי IP מכניס כל לקוח של CloudFront או Cloudflare. הוסף header סודי שה-CDN מזריק (<code>X-Origin-Verify: &lt;rotated secret&gt;</code>), ודאג שה-ALB או ה-WAF ידחו בקשות בלעדיו. אפשר גם להשתמש ב-<strong>Authenticated Origin Pulls</strong> של Cloudflare (תעודת לקוח ב-mTLS מה-edge).</li>
+<li><strong>לא להחזיק origin ציבורי בכלל.</strong> <strong>VPC origins</strong> של CloudFront מגיעים ל-ALB, NLB או EC2 ב-subnet פרטי. Cloudflare Tunnel (<code>cloudflared</code>) פותח חיבור יוצא בלבד, כך שאין ל-origin שום port פתוח פנימה.</li>
+<li><strong>להחליף את ה-IP של ה-origin</strong> אחרי שעברת לעבוד מאחורי CDN, כי הישן כבר נמצא ב-DNS history.</li>
 </ul>
+<p>השכבה הראשונה דורשת שתי פקודות ב-AWS. אחת מוצאת את ה-ID של ה-prefix list ב-region שלך, והשנייה פותחת את ה-Security Group רק לרשימה הזאת:</p>
 <pre># Security Group: only CloudFront may reach the ALB
 aws ec2 describe-managed-prefix-lists \\
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
 aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
-  --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>`
+  --ip-permissions 'IpProtocol=tcp,FromPort=443,ToPort=443,PrefixListIds=[{PrefixListId=pl-3b927c52}]'</pre>
+<p>ודא שהחוק הישן ל-<code>0.0.0.0/0</code> נמחק. חוקים ב-Security Group רק מוסיפים הרשאות, ולכן אם הוא נשאר, החדש לא משנה כלום.</p>
+<p>ה-edge מסנן וה-origin נעול. יש עוד דבר אחד שמתקפה יכולה לרוקן.</p>`
         )
       },
       {
-        h: t("Denial of wallet, and the runbook during an attack", "Denial of wallet, וה-runbook בזמן מתקפה"),
+        h: t("Your wallet, and the first 30 minutes", "הארנק שלך, ו-30 הדקות הראשונות"),
         body: t(
-`<p>In the cloud, an L7 attack that gets past the cache doesn't always take you down - autoscaling "saves" you and sends the bill. HPA scales Pods to <code>maxReplicas</code>, Karpenter adds nodes, Lambda scales to its concurrency limit, the DB scales up, and egress is billed per GB. This is <strong>denial of wallet</strong>. Defenses: cache aggressively (even 1 s on hot public endpoints), set sane <code>maxReplicas</code>/concurrency caps and budget alerts, rate-limit expensive endpoints harder than cheap ones, and consider provider cost protection.</p>
-<p><strong>Runbook - first 30 minutes:</strong></p>
+`<p>In the cloud, an L7 attack that gets past the cache doesn't always take you down. Autoscaling "saves" you and sends the bill. HPA scales Pods to <code>maxReplicas</code>, Karpenter adds nodes, Lambda scales to its concurrency limit, the DB scales up, and egress is billed per GB. This is <strong>denial of wallet</strong>, and it's what was happening to our search page.</p>
+<p>The defenses are prepared in advance. Cache aggressively, even 1 s on hot public endpoints. Set sane caps on <code>maxReplicas</code> and concurrency, and add budget alerts. Rate-limit expensive endpoints harder than cheap ones, and consider the provider's cost protection.</p>
+<p>And when it happens anyway, this is a <strong>runbook for the first 30 minutes</strong>:</p>
 <ol>
-<li><strong>Confirm it's an attack</strong>, not a launch or a viral post: look at top client IPs, ASNs, countries, user agents, JA3/JA4 fingerprints and paths in CDN/WAF logs. A real spike follows your marketing; an attack hammers one path from hosting ASNs with identical fingerprints.</li>
-<li><strong>Protect the origin first</strong>: verify the origin isn't being hit directly (origin logs with non-CDN source IPs → fix the allowlist now).</li>
-<li><strong>Turn up the edge</strong>: Cloudflare "Under Attack"/challenge on the targeted path; AWS WAF rate rule + <code>Challenge</code> action scoped to that path; geo/ASN blocks if traffic is clearly foreign to your user base.</li>
-<li><strong>Shed load gracefully</strong>: cache the attacked page, return a static response, disable expensive features (search suggestions) behind flags, and keep checkout/login working.</li>
-<li><strong>Escalate</strong>: open a case with AWS SRT / Azure DDoS Rapid Response / Cloudflare support; post status-page updates.</li>
-<li><strong>Don't</strong> switch DNS to point straight at the origin "to bypass the CDN" - you just announce your origin IP to the attacker.</li>
+<li><strong>Confirm it's an attack</strong>, not a launch or a viral post. In the CDN/WAF logs, look at the top client IPs, ASNs, countries, user agents, JA3/JA4 fingerprints and paths. A real spike follows your marketing. An attack hammers one path from hosting ASNs with identical fingerprints.</li>
+<li><strong>Protect the origin first.</strong> If the origin's logs show source IPs that aren't the CDN's, it's being hit directly, so fix the allowlist now.</li>
+<li><strong>Turn up the edge.</strong> On Cloudflare, use "Under Attack" or a challenge on the targeted path. On AWS WAF, use a rate rule + the <code>Challenge</code> action, scoped to that path. Block by geo or ASN if the traffic is clearly foreign to your user base.</li>
+<li><strong>Shed load gracefully.</strong> Cache the attacked page, return a static response, disable expensive features (search suggestions) behind flags, and keep checkout and login working.</li>
+<li><strong>Escalate.</strong> Open a case with AWS SRT / Azure DDoS Rapid Response / Cloudflare support, and post updates on the status page.</li>
+<li><strong>Don't</strong> switch DNS to point straight at the origin "to bypass the CDN". You'd simply announce your origin's IP to the attacker.</li>
 </ol>
-<blockquote>💡 Real world: attacks often come in waves and change vectors when blocked (from <code>/</code> to <code>/search?q=random</code> to POST <code>/login</code>). Keep the war room open for hours after it "stops", and write the rules you improvised into IaC afterwards.</blockquote>`,
-`<p>בענן, מתקפת L7 שעוברת את ה-cache לא תמיד מפילה אותך - ה-autoscaling "מציל" אותך ושולח חשבונית. HPA מגדיל Pods עד <code>maxReplicas</code>, Karpenter מוסיף nodes, Lambda גדל עד מגבלת ה-concurrency, ה-DB גדל, וה-egress מחויב לפי GB. זה <strong>denial of wallet</strong>. ההגנות: cache אגרסיבי (אפילו שנייה אחת על endpoints ציבוריים חמים), תקרות סבירות ל-<code>maxReplicas</code> ול-concurrency והתראות תקציב, rate limit חזק יותר על endpoints יקרים מאשר על זולים, ושקילת ה-cost protection של הספק.</p>
-<p><strong>Runbook - 30 הדקות הראשונות:</strong></p>
+<blockquote>💡 Real world: attacks often come in waves and change vectors when blocked (from <code>/</code> to <code>/search?q=random</code> to POST <code>/login</code>). Keep the war room open for hours after it "stops", and write the rules you improvised into IaC afterwards.</blockquote>
+<p>What to remember: volume is a job for the edge network, behavior is a job for your WAF rules, and both are worth nothing if the origin answers strangers. For the anycast that absorbs the volume, read <a href="#/lesson/net-bgp-anycast">BGP and anycast</a>. For limits inside your own service, continue with <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>`,
+`<p>בענן, מתקפת L7 שעוברת את ה-cache לא תמיד מפילה אותך. ה-autoscaling "מציל" אותך ושולח חשבונית. HPA מגדיל Pods עד <code>maxReplicas</code>, Karpenter מוסיף nodes, Lambda גדל עד מגבלת ה-concurrency, ה-DB גדל, וה-egress מחויב לפי GB. לזה קוראים <strong>denial of wallet</strong>, וזה מה שקרה לדף החיפוש שלנו.</p>
+<p>את ההגנות מכינים מראש. שמור הרבה ב-cache, אפילו שנייה אחת על endpoints ציבוריים חמים. קבע תקרות סבירות ל-<code>maxReplicas</code> ול-concurrency, והוסף התראות תקציב. שים rate limit חזק יותר על endpoints יקרים מאשר על זולים, ושקול את ה-cost protection של הספק.</p>
+<p>וכשזה קורה בכל זאת, הנה <strong>runbook ל-30 הדקות הראשונות</strong>:</p>
 <ol>
-<li><strong>לוודא שזו מתקפה</strong>, ולא השקה או פוסט ויראלי: בודקים ב-logs של ה-CDN וה-WAF את כתובות ה-IP המובילות, ASNs, מדינות, user agents, JA3 או JA4 fingerprints ו-paths. קפיצה אמיתית באה אחרי שיווק; מתקפה דופקת path אחד מ-ASNs של hosting עם fingerprints זהים.</li>
-<li><strong>להגן על ה-origin קודם</strong>: לוודא שאף אחד לא פונה ל-origin ישירות (logs של ה-origin עם כתובות מקור שאינן של ה-CDN ← לתקן את ה-allowlist עכשיו).</li>
-<li><strong>להגביר את ה-edge</strong>: מצב "Under Attack" או challenge ב-Cloudflare על ה-path המותקף; ב-AWS WAF חוק rate ופעולת <code>Challenge</code> מוגבלים ל-path הזה; חסימות לפי מדינה או ASN אם התעבורה בבירור זרה לבסיס המשתמשים שלך.</li>
-<li><strong>להוריד עומס בצורה מסודרת</strong>: לשמור ב-cache את הדף המותקף, להחזיר תשובה סטטית, לכבות פיצ'רים יקרים (הצעות חיפוש) מאחורי flags, ולשמור על checkout ו-login עובדים.</li>
-<li><strong>להסלים</strong>: לפתוח case מול AWS SRT, Azure DDoS Rapid Response או התמיכה של Cloudflare; לעדכן את ה-status page.</li>
-<li><strong>לא</strong> להפנות את ה-DNS ישירות ל-origin "כדי לעקוף את ה-CDN" - בזה הרגע הודעת לתוקף מה ה-IP של ה-origin שלך.</li>
+<li><strong>ודא שזו מתקפה</strong>, ולא השקה או פוסט ויראלי. בלוגים של ה-CDN וה-WAF, הסתכל על כתובות ה-IP המובילות, ASNs, מדינות, user agents, JA3 או JA4 fingerprints ו-paths. קפיצה אמיתית באה אחרי שיווק. מתקפה דופקת path אחד מ-ASNs של hosting עם fingerprints זהים.</li>
+<li><strong>הגן קודם על ה-origin.</strong> אם בלוגים של ה-origin יש כתובות מקור שאינן של ה-CDN, פונים אליו ישירות, אז תקן את ה-allowlist עכשיו.</li>
+<li><strong>הגבר את ה-edge.</strong> ב-Cloudflare, הפעל מצב "Under Attack" או challenge על ה-path המותקף. ב-AWS WAF, הפעל חוק rate ופעולת <code>Challenge</code> שמוגבלים ל-path הזה. חסום לפי מדינה או ASN אם התעבורה זרה בבירור לבסיס המשתמשים שלך.</li>
+<li><strong>הורד עומס בצורה מסודרת.</strong> שמור ב-cache את הדף המותקף, החזר תשובה סטטית, כבה פיצ'רים יקרים (הצעות חיפוש) מאחורי flags, ושמור על checkout ו-login עובדים.</li>
+<li><strong>הסלם.</strong> פתח case מול AWS SRT, Azure DDoS Rapid Response או התמיכה של Cloudflare, ועדכן את ה-status page.</li>
+<li><strong>אל</strong> תפנה את ה-DNS ישירות ל-origin "כדי לעקוף את ה-CDN". ככה פשוט תודיע לתוקף מה ה-IP של ה-origin שלך.</li>
 </ol>
-<blockquote>💡 Real world: מתקפות מגיעות לרוב בגלים ומחליפות וקטור כשחוסמים אותן (מ-<code>/</code> ל-<code>/search?q=random</code> ואז ל-POST על <code>/login</code>). תשאיר את ה-war room פתוח כמה שעות אחרי שזה "נגמר", ואחר כך תכניס ל-IaC את החוקים שאלתרת.</blockquote>`
+<blockquote>💡 מהשטח: מתקפות מגיעות לרוב בגלים ומחליפות וקטור כשחוסמים אותן (מ-<code>/</code> ל-<code>/search?q=random</code> ואז ל-POST על <code>/login</code>). השאר את ה-war room פתוח כמה שעות אחרי שזה "נגמר", ואחר כך הכנס ל-IaC את החוקים שאלתרת.</blockquote>
+<p>מה לזכור: בנפח מטפלת רשת ה-edge, בהתנהגות מטפלים חוקי ה-WAF שלך, ושניהם לא שווים כלום אם ה-origin עונה לזרים. על ה-anycast שסופג את הנפח, קרא את השיעור על <a href="#/lesson/net-bgp-anycast">BGP ו-anycast</a>. למגבלות בתוך השירות שלך, המשך אל <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>`
         )
       }
     ],
@@ -767,11 +881,17 @@ aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
     order: 33,
     icon: "📡",
     level: 3,
-    minutes: 15,
+    minutes: 18,
     title: t("gRPC in Production", "gRPC בפרודקשן"),
     tldr: t(
       "gRPC runs many RPCs as streams over one long-lived HTTP/2 connection - great for latency, terrible for L4 load balancers, which pin all of a client's traffic to one backend. Balance per request (L7 proxy, client-side LB, xDS) or recycle connections with MAX_CONNECTION_AGE, always set deadlines, retry only UNAVAILABLE, and evolve protobuf by adding fields, never renumbering them.",
       "gRPC מריץ הרבה RPCs כ-streams על חיבור HTTP/2 אחד וארוך-חיים - מעולה ל-latency, נורא ל-load balancers ב-L4, שמצמידים את כל התעבורה של לקוח ל-backend אחד. תעשה איזון לפי בקשה (L7 proxy, client-side LB, xDS) או תמחזר חיבורים עם MAX_CONNECTION_AGE, תמיד תגדיר deadlines, תעשה retry רק על UNAVAILABLE, ותפתח את ה-protobuf על ידי הוספת שדות, אף פעם לא שינוי מספרים."
+    ),
+    intro: t(
+`<p>The orders service was slow, so the HPA scaled it from 10 Pods to 30. Nothing improved. The dashboard shows ten Pods sweating and twenty that do nothing at all. The Service is configured correctly, readiness is green, and the same setup works perfectly for your REST services.</p>
+<p>The difference is gRPC. It's fast because it keeps one connection open and sends everything over it, and that same decision breaks load balancing, health checks and dashboards that were built for short HTTP requests. We'll start with what travels on the wire, fix the idle Pods, and then go through deadlines, debugging and keepalive. By the end you'll know what to configure before a gRPC service goes to production.</p>`,
+`<p>שירות ההזמנות היה איטי, ולכן ה-HPA הגדיל אותו מ-10 Pods ל-30. שום דבר לא השתפר. בדשבורד רואים עשרה Pods מזיעים ועשרים שלא עושים כלום. ה-Service מוגדר נכון, ה-readiness ירוק, ואותו setup עובד מצוין עם שירותי ה-REST שלך.</p>
+<p>ההבדל הוא gRPC. הוא מהיר כי הוא מחזיק חיבור אחד פתוח ושולח עליו הכול, ואותה החלטה שוברת load balancing, health checks ודשבורדים שנבנו לבקשות HTTP קצרות. נתחיל במה שעובר על החוט, נתקן את ה-Pods הבטלים, ואז נעבור על deadlines, דיבוג ו-keepalive. בסוף תדע מה להגדיר לפני ששירות gRPC עולה לפרודקשן.</p>`
     ),
     analogy: t(
       "HTTP/1.1 is a taxi per trip: each request finds its own ride, so a dispatcher (L4 LB) naturally spreads trips across drivers. gRPC is a private shuttle: the client books one driver in the morning and sends every trip through them all day. The dispatcher sees one booking and thinks the load is balanced - while one driver is exhausted and the new drivers hired at noon sit idle.",
@@ -779,9 +899,11 @@ aws ec2 authorize-security-group-ingress --group-id sg-0abc \\
     ),
     sections: [
       {
-        h: t("On the wire: HTTP/2 streams and protobuf contracts", "על החוט: streams של HTTP/2 וחוזי protobuf"),
+        h: t("What travels on the wire, and the contract behind it", "מה עובר על החוט, והחוזה שמאחוריו"),
         body: t(
-`<p>Every RPC is one <strong>HTTP/2 stream</strong>: a <code>POST /package.Service/Method</code> with <code>content-type: application/grpc</code>, length-prefixed protobuf messages (1-byte compression flag + 4-byte length) in DATA frames, and the result in <strong>trailers</strong>: <code>grpc-status</code> and <code>grpc-message</code>. Four shapes: unary, server-streaming, client-streaming, bidirectional. Default max inbound message size is <strong>4 MB</strong> in most implementations.</p>
+`<p>Every RPC is one <strong>HTTP/2 stream</strong>: a <code>POST /package.Service/Method</code> with <code>content-type: application/grpc</code>. The protobuf messages travel in DATA frames, each with a prefix (a 1-byte compression flag + a 4-byte length). The result comes at the end, in <strong>trailers</strong> called <code>grpc-status</code> and <code>grpc-message</code>.</p>
+<p>There are four shapes: unary, server-streaming, client-streaming and bidirectional. The default maximum for an inbound message is <strong>4 MB</strong> in most implementations.</p>
+<p>The contract is a <code>.proto</code> file. Look at the numbers after the equals signs, because they matter more than the names:</p>
 <pre>syntax = "proto3";
 package shop.v1;
 
@@ -803,15 +925,18 @@ enum OrderStatus {
   ORDER_STATUS_UNSPECIFIED = 0;   // zero value must be a safe default
   ORDER_STATUS_PAID = 1;
 }</pre>
-<p><strong>Compatibility rules</strong> (the wire format only knows field <em>numbers</em> and types):</p>
+<p>Only the field <em>numbers</em> and types are sent, never the names. The <strong>compatibility rules</strong> follow from that:</p>
 <ul>
-<li>Adding a field: safe. Old readers skip unknown fields; new readers see the default value.</li>
-<li>Removing a field: mark its number (and name) <code>reserved</code>. Reusing a number makes old clients decode new data as the wrong thing - silent corruption.</li>
-<li>Changing a field number or most type changes: breaking. (A few are wire-compatible, e.g. <code>int32</code>↔<code>int64</code>, but truncation bites.)</li>
-<li>Renaming a field: wire-safe, but breaks JSON transcoding and generated code.</li>
-<li>Enforce it in CI: <code>buf breaking --against '.git#branch=main'</code>.</li>
-</ul>`,
-`<p>כל RPC הוא <strong>stream אחד של HTTP/2</strong>: <code>POST /package.Service/Method</code> עם <code>content-type: application/grpc</code>, הודעות protobuf עם קידומת אורך (byte אחד לדגל דחיסה ועוד 4 bytes לאורך) בתוך DATA frames, והתוצאה ב-<strong>trailers</strong>: <code>grpc-status</code> ו-<code>grpc-message</code>. ארבע צורות: unary, server-streaming, client-streaming, ודו-כיווני. גודל ההודעה הנכנסת המקסימלי ברירת מחדל הוא <strong>4MB</strong> ברוב המימושים.</p>
+<li><strong>Adding a field</strong> is safe. Old readers skip unknown fields, and new readers see the default value.</li>
+<li><strong>Removing a field</strong> means marking its number (and name) as <code>reserved</code>. If somebody reuses the number, old clients decode the new data as the wrong thing, and the corruption is silent.</li>
+<li><strong>Changing a field number</strong>, and most type changes, break the contract. A few are wire-compatible, e.g. <code>int32</code>↔<code>int64</code>, but values may be truncated.</li>
+<li><strong>Renaming a field</strong> is safe on the wire, but it breaks JSON transcoding and generated code.</li>
+</ul>
+<p>Don't rely on people to remember this. Let CI enforce it with <code>buf breaking --against '.git#branch=main'</code>.</p>
+<p>The key words in this section were "one stream". Where does the stream live, and for how long?</p>`,
+`<p>כל RPC הוא <strong>stream אחד של HTTP/2</strong>: <code>POST /package.Service/Method</code> עם <code>content-type: application/grpc</code>. הודעות ה-protobuf עוברות ב-DATA frames, ולכל אחת יש קידומת (byte אחד לדגל דחיסה ועוד 4 bytes לאורך). התוצאה מגיעה בסוף, ב-<strong>trailers</strong> בשם <code>grpc-status</code> ו-<code>grpc-message</code>.</p>
+<p>יש ארבע צורות: unary, server-streaming, client-streaming ודו-כיווני. הגודל המקסימלי של הודעה נכנסת הוא כברירת מחדל <strong>4MB</strong> ברוב המימושים.</p>
+<p>החוזה הוא קובץ <code>.proto</code>. הסתכל על המספרים שאחרי סימני השוויון, כי הם חשובים יותר מהשמות:</p>
 <pre>syntax = "proto3";
 package shop.v1;
 
@@ -833,25 +958,27 @@ enum OrderStatus {
   ORDER_STATUS_UNSPECIFIED = 0;   // zero value must be a safe default
   ORDER_STATUS_PAID = 1;
 }</pre>
-<p><strong>כללי תאימות</strong> (ה-wire format מכיר רק <em>מספרים</em> של שדות וטיפוסים):</p>
+<p>רק ה<em>מספרים</em> של השדות והטיפוסים נשלחים, ואף פעם לא השמות. מכאן נובעים <strong>כללי התאימות</strong>:</p>
 <ul>
-<li>הוספת שדה: בטוח. קוראים ישנים מדלגים על שדות לא מוכרים; קוראים חדשים רואים ערך ברירת מחדל.</li>
-<li>הסרת שדה: לסמן את המספר (והשם) כ-<code>reserved</code>. שימוש חוזר במספר גורם ללקוחות ישנים לפענח מידע חדש כמשהו אחר - השחתה שקטה.</li>
-<li>שינוי מספר שדה או רוב שינויי הטיפוס: שובר. (כמה כן תואמים ברמת ה-wire, למשל <code>int32</code>↔<code>int64</code>, אבל truncation נושך.)</li>
-<li>שינוי שם של שדה: בטוח ב-wire, אבל שובר JSON transcoding וקוד מג'ונרט.</li>
-<li>אוכפים את זה ב-CI: <code>buf breaking --against '.git#branch=main'</code>.</li>
-</ul>`
+<li><strong>הוספת שדה</strong> בטוחה. קוראים ישנים מדלגים על שדות לא מוכרים, וקוראים חדשים רואים ערך ברירת מחדל.</li>
+<li><strong>בהסרת שדה</strong> מסמנים את המספר (והשם) כ-<code>reserved</code>. אם מישהו ישתמש שוב במספר, לקוחות ישנים יפענחו את המידע החדש כמשהו אחר, וההשחתה שקטה.</li>
+<li><strong>שינוי מספר של שדה</strong>, ורוב שינויי הטיפוס, שוברים את החוזה. כמה מהם תואמים ברמת ה-wire, למשל <code>int32</code>↔<code>int64</code>, אבל ערכים עלולים להיחתך.</li>
+<li><strong>שינוי שם של שדה</strong> בטוח ב-wire, אבל שובר JSON transcoding וקוד מג'ונרט.</li>
+</ul>
+<p>אל תסמוך על אנשים שיזכרו את זה. תן ל-CI לאכוף עם <code>buf breaking --against '.git#branch=main'</code>.</p>
+<p>המילים החשובות בחלק הזה היו "stream אחד". איפה ה-stream הזה חי, וכמה זמן?</p>`
         )
       },
       {
-        h: t("The load-balancing problem with long-lived connections", "בעיית ה-load balancing עם חיבורים ארוכי-חיים"),
+        h: t("Why twenty Pods sit idle", "למה עשרים Pods יושבים בטלים"),
         body: t(
-`<p>A gRPC client opens <strong>one</strong> HTTP/2 connection per backend address and multiplexes every RPC over it for hours. An L4 load balancer - AWS NLB, a Kubernetes <code>ClusterIP</code> Service via kube-proxy/iptables - balances <em>connections</em>, not requests. Result:</p>
+`<p>A gRPC client opens <strong>one</strong> HTTP/2 connection per backend address and sends every RPC over it, for hours. An L4 load balancer, such as an AWS NLB or a Kubernetes <code>ClusterIP</code> Service via kube-proxy/iptables, balances <em>connections</em>, not requests. Now follow the numbers:</p>
 <ul>
-<li>10 client Pods → 10 connections → spread over 10 of your 30 server Pods; 20 sit idle.</li>
-<li>After HPA scales servers from 10 to 30, the new Pods get <strong>zero</strong> traffic - existing connections never move.</li>
+<li>10 client Pods open 10 connections, which reach at most 10 of your 30 server Pods. The other 20 sit idle.</li>
+<li>After the HPA scales the servers from 10 to 30, the new Pods get <strong>zero</strong> traffic, because existing connections never move.</li>
 <li>One busy client pins one server at 100% CPU while the "average" looks fine.</li>
 </ul>
+<p>So either something must understand streams, or connections must not live forever. These are the options:</p>
 <table>
 <tr><th>Fix</th><th>How</th><th>Trade-off</th></tr>
 <tr><td><strong>L7 proxy</strong></td><td>Envoy, Linkerd/Istio sidecars, AWS ALB (target group protocol version <code>gRPC</code>), GCP/Azure L7 LBs balance per <em>stream</em>.</td><td>Extra hop and CPU; simplest operationally.</td></tr>
@@ -859,22 +986,26 @@ enum OrderStatus {
 <tr><td><strong>xDS (proxyless)</strong></td><td>gRPC library gets endpoints, weights and policies from a control plane (Istio, Traffic Director / Cloud Service Mesh) over the xDS API.</td><td>Needs a control plane; library support varies by language.</td></tr>
 <tr><td><strong>MAX_CONNECTION_AGE</strong></td><td>Server sends GOAWAY after e.g. 5 min (+ grace), clients reconnect and re-balance through the L4 LB.</td><td>Cheap mitigation, not true per-request balancing.</td></tr>
 </table>
+<p>The second and the fourth need only code. First the client that connects to every Pod, and then the server that retires old connections:</p>
 <pre>// Go client: client-side round robin over a headless Service
 conn, _ := grpc.NewClient("dns:///orders-headless.shop.svc.cluster.local:9090",
-    grpc.WithDefaultServiceConfig(`+"`"+`{"loadBalancingConfig":[{"round_robin":{}}]}`+"`"+`),
+    grpc.WithDefaultServiceConfig(\`{"loadBalancingConfig":[{"round_robin":{}}]}\`),
     grpc.WithTransportCredentials(creds))
 
 // Go server: force periodic reconnects so new Pods get traffic
 grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
     MaxConnectionAge:      5 * time.Minute,
     MaxConnectionAgeGrace: 30 * time.Second, // let in-flight RPCs finish
-}))</pre>`,
-`<p>לקוח gRPC פותח חיבור HTTP/2 <strong>אחד</strong> לכל כתובת backend ומעביר עליו את כל ה-RPCs במשך שעות. load balancer ב-L4 - AWS NLB, Service מסוג <code>ClusterIP</code> ב-Kubernetes דרך kube-proxy ו-iptables - מאזן <em>חיבורים</em>, לא בקשות. התוצאה:</p>
+}))</pre>
+<p>Notice the <code>dns:///</code> and the headless Service in the first part. With a normal ClusterIP, DNS returns a single address, and <code>round_robin</code> would have nothing to choose from. In the second part, <code>MaxConnectionAgeGrace</code> gives running RPCs time to finish.</p>
+<p>The traffic is now spread. Next question: what happens to a call when its server hangs?</p>`,
+`<p>לקוח gRPC פותח חיבור HTTP/2 <strong>אחד</strong> לכל כתובת backend ושולח עליו את כל ה-RPCs, במשך שעות. load balancer ב-L4, כמו AWS NLB או Service מסוג <code>ClusterIP</code> ב-Kubernetes דרך kube-proxy ו-iptables, מאזן <em>חיבורים</em> ולא בקשות. עכשיו עקוב אחרי המספרים:</p>
 <ul>
-<li>10 Pods של לקוח ← 10 חיבורים ← מתפזרים על 10 מתוך 30 ה-Pods של השרת; 20 יושבים בטלים.</li>
-<li>אחרי שה-HPA מגדיל את השרתים מ-10 ל-30, ה-Pods החדשים מקבלים <strong>אפס</strong> תעבורה - חיבורים קיימים אף פעם לא זזים.</li>
+<li>10 Pods של לקוח פותחים 10 חיבורים, שמגיעים לכל היותר ל-10 מתוך 30 ה-Pods של השרת. 20 האחרים יושבים בטלים.</li>
+<li>אחרי שה-HPA מגדיל את השרתים מ-10 ל-30, ה-Pods החדשים מקבלים <strong>אפס</strong> תעבורה, כי חיבורים קיימים אף פעם לא זזים.</li>
 <li>לקוח עמוס אחד מצמיד שרת אחד ל-100% CPU בזמן שה"ממוצע" נראה בסדר.</li>
 </ul>
+<p>כלומר, או שמישהו צריך להבין streams, או שחיבורים לא יכולים לחיות לנצח. אלה האפשרויות:</p>
 <table>
 <tr><th>תיקון</th><th>איך</th><th>Trade-off</th></tr>
 <tr><td><strong>L7 proxy</strong></td><td>Envoy, sidecars של Linkerd או Istio, AWS ALB (target group עם protocol version <code>gRPC</code>), LBs של L7 ב-GCP וב-Azure מאזנים לפי <em>stream</em>.</td><td>עוד hop ו-CPU; הכי פשוט תפעולית.</td></tr>
@@ -882,23 +1013,27 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 <tr><td><strong>xDS (proxyless)</strong></td><td>ספריית ה-gRPC מקבלת endpoints, משקלים ו-policies מ-control plane (Istio, Traffic Director או Cloud Service Mesh) דרך ה-API של xDS.</td><td>צריך control plane; התמיכה בספריות משתנה לפי שפה.</td></tr>
 <tr><td><strong>MAX_CONNECTION_AGE</strong></td><td>השרת שולח GOAWAY אחרי למשל 5 דקות (ועוד grace), הלקוחות מתחברים מחדש ומתאזנים מחדש דרך ה-L4 LB.</td><td>mitigation זול, לא איזון אמיתי לפי בקשה.</td></tr>
 </table>
+<p>השנייה והרביעית דורשות רק קוד. קודם ה-client שמתחבר לכל Pod, ואחריו השרת שמוציא חיבורים ישנים לפנסיה:</p>
 <pre>// Go client: client-side round robin over a headless Service
 conn, _ := grpc.NewClient("dns:///orders-headless.shop.svc.cluster.local:9090",
-    grpc.WithDefaultServiceConfig(`+"`"+`{"loadBalancingConfig":[{"round_robin":{}}]}`+"`"+`),
+    grpc.WithDefaultServiceConfig(\`{"loadBalancingConfig":[{"round_robin":{}}]}\`),
     grpc.WithTransportCredentials(creds))
 
 // Go server: force periodic reconnects so new Pods get traffic
 grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
     MaxConnectionAge:      5 * time.Minute,
     MaxConnectionAgeGrace: 30 * time.Second, // let in-flight RPCs finish
-}))</pre>`
+}))</pre>
+<p>שים לב ל-<code>dns:///</code> ול-headless Service בחלק הראשון. עם ClusterIP רגיל ה-DNS מחזיר כתובת אחת, ול-<code>round_robin</code> לא היה בין מה לבחור. בחלק השני, <code>MaxConnectionAgeGrace</code> נותן ל-RPCs שרצים זמן לסיים.</p>
+<p>התעבורה מתחלקת עכשיו. השאלה הבאה: מה קורה לקריאה כשהשרת שלה נתקע?</p>`
         )
       },
       {
-        h: t("Deadlines, retries, hedging and status codes", "Deadlines, retries, hedging וקודי סטטוס"),
+        h: t("Deadlines, retries and an outage that looks like 200 OK", "Deadlines, retries, והשבתה שנראית כמו 200 OK"),
         body: t(
-`<p><strong>Deadlines</strong>: gRPC has <em>no default deadline</em> - a call to a hung server waits forever, holding a goroutine/thread and a stream. Set one on every call. It travels as the <code>grpc-timeout</code> header (e.g. <code>grpc-timeout: 250m</code> = 250 ms). In Go (via <code>context</code>) and Java (via <code>Context</code>), passing the incoming context to outgoing calls <strong>propagates</strong> the remaining budget: if the edge gave 300 ms and 120 ms are used, the downstream call gets ~180 ms - no point working on an answer nobody will wait for.</p>
-<p><strong>Retries and hedging</strong> are configured declaratively in the <em>service config</em>:</p>
+`<p>By default it waits forever. gRPC has <em>no default deadline</em>, so a call to a hung server holds a goroutine or thread and a stream until somebody gives up. Set a deadline on every call. It travels as the <code>grpc-timeout</code> header (e.g. <code>grpc-timeout: 250m</code> = 250 ms).</p>
+<p>A deadline also <strong>propagates</strong>. In Go (via <code>context</code>) and Java (via <code>Context</code>), passing the incoming context to outgoing calls passes on the remaining budget. If the edge gave 300 ms and 120 ms are used, the downstream call gets ~180 ms. There's no point working on an answer that nobody will wait for.</p>
+<p>Retries don't need code. You declare them in the <em>service config</em>, together with the timeout:</p>
 <pre>{
   "methodConfig": [{
     "name": [{ "service": "shop.v1.OrderService", "method": "GetOrder" }],
@@ -915,7 +1050,8 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 }
 // hedging alternative (idempotent reads only): send a 2nd copy if no answer in 30 ms
 // "hedgingPolicy": { "maxAttempts": 2, "hedgingDelay": "0.03s", "nonFatalStatusCodes": ["UNAVAILABLE"] }</pre>
-<p><code>retryThrottling</code> stops retrying when too many calls fail (a token bucket) - your protection against retry storms. <code>maxAttempts</code> is capped at 5.</p>
+<p>This retries only on <code>UNAVAILABLE</code>, up to three attempts in total, with a growing pause between them. (<code>maxAttempts</code> is capped at 5.) The part that protects you is <code>retryThrottling</code>, a token bucket that stops retrying when too many calls fail, so that you don't cause a retry storm. The comment shows <strong>hedging</strong>: instead of waiting for a failure, it sends a second copy when the first is slow. Use it for idempotent reads only.</p>
+<p>Why only <code>UNAVAILABLE</code>? Because the status code tells you whether trying again can help:</p>
 <table>
 <tr><th>Code</th><th>Meaning / retry?</th></tr>
 <tr><td>0 OK</td><td>Success</td></tr>
@@ -928,9 +1064,11 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 <tr><td>13 INTERNAL / 2 UNKNOWN</td><td>Server bug. Usually no.</td></tr>
 <tr><td>14 UNAVAILABLE</td><td>Transient - connection refused, GOAWAY, overloaded. <strong>The</strong> retryable code.</td></tr>
 </table>
-<blockquote>⚠️ Production tip: failed gRPC calls usually return <strong>HTTP 200</strong> with <code>grpc-status</code> ≠ 0 in the trailers. An ALB or ingress dashboard that counts HTTP 5xx will show 0% errors during a full outage. Alert on <code>grpc_server_handled_total{grpc_code!="OK"}</code> (or the OTel <code>rpc.grpc.status_code</code>) instead.</blockquote>`,
-`<p><strong>Deadlines</strong>: ל-gRPC <em>אין deadline ברירת מחדל</em> - קריאה לשרת תקוע מחכה לנצח, ותופסת goroutine או thread ו-stream. תגדיר deadline על כל קריאה. הוא עובר ב-header <code>grpc-timeout</code> (למשל <code>grpc-timeout: 250m</code> = 250ms). ב-Go (דרך <code>context</code>) וב-Java (דרך <code>Context</code>), העברת ה-context הנכנס לקריאות יוצאות <strong>מעבירה הלאה</strong> את התקציב שנשאר: אם ה-edge נתן 300ms ו-120ms כבר נוצלו, הקריאה ל-downstream מקבלת בערך 180ms - אין טעם לעבוד על תשובה שאף אחד לא יחכה לה.</p>
-<p><strong>Retries ו-hedging</strong> מוגדרים באופן הצהרתי ב-<em>service config</em>:</p>
+<blockquote>⚠️ Production tip: failed gRPC calls usually return <strong>HTTP 200</strong>, with <code>grpc-status</code> ≠ 0 in the trailers. An ALB or ingress dashboard that counts HTTP 5xx will show 0% errors during a full outage. Alert on <code>grpc_server_handled_total{grpc_code!="OK"}</code> (or the OTel <code>rpc.grpc.status_code</code>) instead.</blockquote>
+<p>If HTTP tools can't see the errors, what can?</p>`,
+`<p>כברירת מחדל היא מחכה לנצח. ל-gRPC <em>אין deadline ברירת מחדל</em>, ולכן קריאה לשרת תקוע תופסת goroutine או thread ו-stream עד שמישהו מוותר. הגדר deadline על כל קריאה. הוא עובר ב-header בשם <code>grpc-timeout</code> (למשל <code>grpc-timeout: 250m</code> = 250ms).</p>
+<p>ה-deadline גם <strong>עובר הלאה</strong>. ב-Go (דרך <code>context</code>) וב-Java (דרך <code>Context</code>), כשמעבירים את ה-context הנכנס לקריאות יוצאות, עובר איתו התקציב שנשאר. אם ה-edge נתן 300ms ו-120ms כבר נוצלו, הקריאה ל-downstream מקבלת בערך 180ms. אין טעם לעבוד על תשובה שאף אחד לא יחכה לה.</p>
+<p>בשביל retries לא צריך קוד. מצהירים עליהם ב-<em>service config</em>, יחד עם ה-timeout:</p>
 <pre>{
   "methodConfig": [{
     "name": [{ "service": "shop.v1.OrderService", "method": "GetOrder" }],
@@ -947,7 +1085,8 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 }
 // hedging alternative (idempotent reads only): send a 2nd copy if no answer in 30 ms
 // "hedgingPolicy": { "maxAttempts": 2, "hedgingDelay": "0.03s", "nonFatalStatusCodes": ["UNAVAILABLE"] }</pre>
-<p><code>retryThrottling</code> מפסיק לעשות retry כשיותר מדי קריאות נכשלות (token bucket) - ההגנה שלך מפני retry storms. <code>maxAttempts</code> מוגבל ל-5.</p>
+<p>ההגדרה הזאת עושה retry רק על <code>UNAVAILABLE</code>, עד שלושה ניסיונות בסך הכול, עם הפסקה שהולכת וגדלה ביניהם. (<code>maxAttempts</code> מוגבל ל-5.) החלק ששומר עליך הוא <code>retryThrottling</code>, token bucket שמפסיק לעשות retry כשיותר מדי קריאות נכשלות, כדי שלא תגרום ל-retry storm. בהערה מופיע <strong>hedging</strong>: במקום לחכות לכישלון, הוא שולח עותק שני כשהראשון איטי. השתמש בו רק לקריאות idempotent.</p>
+<p>למה רק <code>UNAVAILABLE</code>? כי קוד הסטטוס אומר לך אם ניסיון נוסף יכול לעזור:</p>
 <table>
 <tr><th>קוד</th><th>משמעות, retry?</th></tr>
 <tr><td>0 OK</td><td>הצלחה</td></tr>
@@ -960,13 +1099,15 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 <tr><td>13 INTERNAL / 2 UNKNOWN</td><td>באג בשרת. בדרך כלל לא.</td></tr>
 <tr><td>14 UNAVAILABLE</td><td>זמני - connection refused, GOAWAY, עומס. <strong>ה</strong>קוד שעושים עליו retry.</td></tr>
 </table>
-<blockquote>⚠️ Production tip: קריאות gRPC שנכשלו מחזירות בדרך כלל <strong>HTTP 200</strong> עם <code>grpc-status</code> ≠ 0 ב-trailers. דשבורד של ALB או ingress שסופר HTTP 5xx יראה 0% שגיאות בזמן השבתה מלאה. במקום זה, תתריע על <code>grpc_server_handled_total{grpc_code!="OK"}</code> (או על <code>rpc.grpc.status_code</code> של OTel).</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: קריאות gRPC שנכשלו מחזירות בדרך כלל <strong>HTTP 200</strong>, עם <code>grpc-status</code> ≠ 0 ב-trailers. דשבורד של ALB או ingress שסופר HTTP 5xx יראה 0% שגיאות בזמן השבתה מלאה. במקום זה, הגדר התראה על <code>grpc_server_handled_total{grpc_code!="OK"}</code> (או על <code>rpc.grpc.status_code</code> של OTel).</blockquote>
+<p>אם כלי HTTP לא רואים את השגיאות, מי כן?</p>`
         )
       },
       {
-        h: t("Health checks, grpcurl and debugging", "Health checks, grpcurl ו-debugging"),
+        h: t("Asking the server directly: health checks and grpcurl", "לשאול את השרת ישירות: health checks ו-grpcurl"),
         body: t(
-`<p>The standard <strong>health checking protocol</strong> is the <code>grpc.health.v1.Health</code> service with <code>Check</code> (unary) and <code>Watch</code> (streaming) returning <code>SERVING</code> / <code>NOT_SERVING</code>, per service name or overall (<code>""</code>). Flip to <code>NOT_SERVING</code> on SIGTERM so balancers drain you before shutdown. Kubernetes has native gRPC probes (GA in 1.27):</p>
+`<p>gRPC defines a standard <strong>health checking protocol</strong>, so nobody needs an extra HTTP endpoint. The service <code>grpc.health.v1.Health</code> has <code>Check</code> (unary) and <code>Watch</code> (streaming), which return <code>SERVING</code> or <code>NOT_SERVING</code>, per service name or overall (<code>""</code>). Switch to <code>NOT_SERVING</code> on SIGTERM, so that balancers drain you before the shutdown.</p>
+<p>Kubernetes can call it directly, with native gRPC probes (GA in 1.27):</p>
 <pre>readinessProbe:
   grpc:
     port: 9090
@@ -975,22 +1116,25 @@ grpc.NewServer(grpc.KeepaliveParams(keepalive.ServerParameters{
 livenessProbe:
   grpc: { port: 9090 }
   initialDelaySeconds: 10</pre>
-<p><strong>grpcurl</strong> is curl for gRPC. It needs either <em>server reflection</em> enabled or the <code>.proto</code> files:</p>
+<p>Readiness asks about one service, and liveness about the process as a whole. For your own questions there is <strong>grpcurl</strong>, the curl of gRPC. It needs either <em>server reflection</em> or the <code>.proto</code> files:</p>
 <pre>$ grpcurl -plaintext localhost:9090 list
 grpc.health.v1.Health
 grpc.reflection.v1alpha.ServerReflection
 shop.v1.OrderService
 $ grpcurl -plaintext localhost:9090 describe shop.v1.OrderService
-$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \\
+$ grpcurl -d '{"id":"ord_42"}' -H "authorization: Bearer $TOKEN" \\
     -max-time 0.5 orders.example.com:443 shop.v1.OrderService/GetOrder
 ERROR:
   Code: Unavailable
   Message: connection error: desc = "transport: authentication handshake failed"
 $ grpcurl -plaintext -d '{"service":""}' localhost:9090 grpc.health.v1.Health/Check
 { "status": "SERVING" }</pre>
-<p>For transport-level debugging: <code>GRPC_GO_LOG_SEVERITY_LEVEL=info GRPC_GO_LOG_VERBOSITY_LEVEL=99</code> (Go), <code>GRPC_TRACE=all GRPC_VERBOSITY=DEBUG</code> (C-core: Python, Ruby, PHP).</p>
-<blockquote>💡 Real world: disable reflection on public-facing endpoints (it lists your entire API) or require auth for it; keep it on internal ones - it turns grpcurl into a 10-second debugging tool during incidents.</blockquote>`,
-`<p>ה-<strong>health checking protocol</strong> הסטנדרטי הוא השירות <code>grpc.health.v1.Health</code> עם <code>Check</code> (unary) ו-<code>Watch</code> (streaming) שמחזירים <code>SERVING</code> או <code>NOT_SERVING</code>, לפי שם שירות או באופן כללי (<code>""</code>). תעבור ל-<code>NOT_SERVING</code> כשמגיע SIGTERM כדי שה-balancers ינקזו אותך לפני הכיבוי. ל-Kubernetes יש probes מובנים ל-gRPC (GA ב-1.27):</p>
+<p>Read it as an investigation. <code>list</code> shows that the server is up and what it offers. The call through the public name fails with <code>Unavailable</code>, but the message says that the TLS handshake failed, so the request never reached the service. The last command asks the server itself, which says <code>SERVING</code>. The fault is between the client and the server, not in the code.</p>
+<p>When even that isn't enough, turn on transport logs: <code>GRPC_GO_LOG_SEVERITY_LEVEL=info GRPC_GO_LOG_VERBOSITY_LEVEL=99</code> (Go), or <code>GRPC_TRACE=all GRPC_VERBOSITY=DEBUG</code> (C-core: Python, Ruby, PHP).</p>
+<blockquote>💡 Real world: disable reflection on public-facing endpoints, or require auth for it, because it lists your entire API. Keep it on internal ones, where it turns grpcurl into a 10-second debugging tool during incidents.</blockquote>
+<p>Two clients are left that behave differently from the rest: the browser, and the client that has been silent for a while.</p>`,
+`<p>ב-gRPC מוגדר <strong>health checking protocol</strong> סטנדרטי, ולכן לא צריך endpoint נוסף ב-HTTP. לשירות <code>grpc.health.v1.Health</code> יש <code>Check</code> (unary) ו-<code>Watch</code> (streaming), שמחזירים <code>SERVING</code> או <code>NOT_SERVING</code>, לפי שם שירות או באופן כללי (<code>""</code>). עבור ל-<code>NOT_SERVING</code> כשמגיע SIGTERM, כדי שה-balancers ינקזו אותך לפני הכיבוי.</p>
+<p>ל-Kubernetes יש probes מובנים ל-gRPC (GA ב-1.27), והוא יכול לקרוא לו ישירות:</p>
 <pre>readinessProbe:
   grpc:
     port: 9090
@@ -999,33 +1143,36 @@ $ grpcurl -plaintext -d '{"service":""}' localhost:9090 grpc.health.v1.Health/Ch
 livenessProbe:
   grpc: { port: 9090 }
   initialDelaySeconds: 10</pre>
-<p><strong>grpcurl</strong> הוא ה-curl של gRPC. הוא צריך <em>server reflection</em> מופעל או את קבצי ה-<code>.proto</code>:</p>
+<p>ה-readiness שואל על שירות אחד, וה-liveness על ה-process כולו. לשאלות שלך יש את <strong>grpcurl</strong>, ה-curl של gRPC. הוא צריך <em>server reflection</em> מופעל או את קבצי ה-<code>.proto</code>:</p>
 <pre>$ grpcurl -plaintext localhost:9090 list
 grpc.health.v1.Health
 grpc.reflection.v1alpha.ServerReflection
 shop.v1.OrderService
 $ grpcurl -plaintext localhost:9090 describe shop.v1.OrderService
-$ grpcurl -d '{"id":"ord_42"}' -H 'authorization: Bearer $TOKEN' \\
+$ grpcurl -d '{"id":"ord_42"}' -H "authorization: Bearer $TOKEN" \\
     -max-time 0.5 orders.example.com:443 shop.v1.OrderService/GetOrder
 ERROR:
   Code: Unavailable
   Message: connection error: desc = "transport: authentication handshake failed"
 $ grpcurl -plaintext -d '{"service":""}' localhost:9090 grpc.health.v1.Health/Check
 { "status": "SERVING" }</pre>
-<p>ל-debugging ברמת ה-transport: <code>GRPC_GO_LOG_SEVERITY_LEVEL=info GRPC_GO_LOG_VERBOSITY_LEVEL=99</code> (Go), <code>GRPC_TRACE=all GRPC_VERBOSITY=DEBUG</code> (C-core: Python, Ruby, PHP).</p>
-<blockquote>💡 Real world: תכבה reflection ב-endpoints שפונים לאינטרנט (הוא מציג את כל ה-API שלך) או תדרוש עליו auth; תשאיר אותו דולק ב-endpoints פנימיים - הוא הופך את grpcurl לכלי debugging של 10 שניות בזמן תקלות.</blockquote>`
+<p>קרא את זה כמו חקירה. <code>list</code> מראה שהשרת למעלה ומה הוא מציע. הקריאה דרך השם הציבורי נכשלת עם <code>Unavailable</code>, אבל בהודעה כתוב שה-handshake של TLS נכשל, כלומר הבקשה לא הגיעה בכלל לשירות. הפקודה האחרונה שואלת את השרת עצמו, והוא עונה <code>SERVING</code>. התקלה היא בין ה-client לשרת, ולא בקוד.</p>
+<p>כשגם זה לא מספיק, הדלק לוגים ברמת ה-transport: <code>GRPC_GO_LOG_SEVERITY_LEVEL=info GRPC_GO_LOG_VERBOSITY_LEVEL=99</code> (Go), או <code>GRPC_TRACE=all GRPC_VERBOSITY=DEBUG</code> (C-core: Python, Ruby, PHP).</p>
+<blockquote>💡 מהשטח: כבה reflection ב-endpoints שפונים לאינטרנט, או דרוש עליו auth, כי הוא מציג את כל ה-API שלך. השאר אותו דולק ב-endpoints פנימיים, שם הוא הופך את grpcurl לכלי דיבוג של 10 שניות בזמן תקלות.</blockquote>
+<p>נשארו שני לקוחות שמתנהגים אחרת מהשאר: הדפדפן, והלקוח ששתק זמן מה.</p>`
         )
       },
       {
-        h: t("Browsers (gRPC-Web, Connect) and keepalive pitfalls", "דפדפנים (gRPC-Web, Connect) ומלכודות keepalive"),
+        h: t("Browsers, and connections that went quiet", "דפדפנים, וחיבורים שהשתתקו"),
         body: t(
-`<p>Browsers can't speak native gRPC: <code>fetch</code> gives no access to HTTP/2 framing or trailers. Options:</p>
+`<p>Browsers can't speak native gRPC, because <code>fetch</code> gives no access to HTTP/2 framing or trailers. You need one of these in between:</p>
 <ul>
-<li><strong>gRPC-Web</strong>: a variant that encodes trailers in the body; needs a translating proxy (Envoy's <code>envoy.filters.http.grpc_web</code>, or built into some servers). Supports unary and server-streaming only - no client or bidi streaming.</li>
-<li><strong>Connect</strong> (Buf): a protocol that works over HTTP/1.1 or HTTP/2, with plain <code>POST</code> + JSON or protobuf - you can call it with curl. Connect servers also speak gRPC and gRPC-Web on the same port.</li>
-<li><strong>JSON transcoding</strong> (<code>google.api.http</code> annotations via Envoy or grpc-gateway) to expose REST from the same proto.</li>
+<li><strong>gRPC-Web</strong> is a variant that encodes the trailers in the body. It needs a translating proxy (Envoy's <code>envoy.filters.http.grpc_web</code>, or one that is built into some servers), and it supports only unary and server-streaming.</li>
+<li><strong>Connect</strong> (Buf) is a protocol that works over HTTP/1.1 or HTTP/2, with a plain <code>POST</code> + JSON or protobuf, so you can call it with curl. Connect servers also speak gRPC and gRPC-Web on the same port.</li>
+<li><strong>JSON transcoding</strong> (<code>google.api.http</code> annotations via Envoy or grpc-gateway) exposes REST from the same proto.</li>
 </ul>
-<p><strong>Keepalive</strong> keeps idle long-lived connections from being silently killed by NATs, firewalls and LBs (AWS NLB drops idle TCP flows after 350 s; many corporate firewalls sooner). Client side: send HTTP/2 PINGs every <code>keepalive_time</code>. But the server enforces a minimum ping interval (Go default <code>MinTime</code> = <strong>5 minutes</strong>, and no pings without active streams unless permitted). Ping more often and the server replies <code>GOAWAY ENHANCE_YOUR_CALM</code> with debug data <code>too_many_pings</code> and closes the connection - every N minutes, for every client.</p>
+<p>The quiet client is a subtler problem. NATs, firewalls and LBs silently kill idle connections (AWS NLB drops idle TCP flows after 350 s, and many corporate firewalls sooner). <strong>Keepalive</strong> prevents that: the client sends an HTTP/2 PING every <code>keepalive_time</code>.</p>
+<p>But the server has an opinion too. It enforces a minimum interval between pings (Go's default <code>MinTime</code> is <strong>5 minutes</strong>), and allows no pings without active streams unless you permit them. A client that pings more often gets <code>GOAWAY ENHANCE_YOUR_CALM</code> with the debug data <code>too_many_pings</code>, and the connection is closed. This repeats every N minutes, for every client. So the two sides must be configured together:</p>
 <pre>// client: ping every 60s, even when idle
 grpc.WithKeepaliveParams(keepalive.ClientParameters{
     Time: 60 * time.Second, Timeout: 10 * time.Second, PermitWithoutStream: true })
@@ -1033,14 +1180,18 @@ grpc.WithKeepaliveParams(keepalive.ClientParameters{
 // server: must explicitly allow that, or clients get GOAWAY too_many_pings
 grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
     MinTime: 30 * time.Second, PermitWithoutStream: true })</pre>
-<blockquote>⚠️ Production tip: configure keepalive on <strong>both</strong> ends as a pair, and keep <code>keepalive_time</code> below the smallest idle timeout on the path (NLB 350 s, ALB default 60 s idle, NAT gateways 350 s). Symptoms of getting it wrong: periodic bursts of <code>UNAVAILABLE</code> on the first call after a quiet period.</blockquote>`,
-`<p>דפדפנים לא יכולים לדבר gRPC רגיל: <code>fetch</code> לא נותן גישה ל-framing של HTTP/2 או ל-trailers. האפשרויות:</p>
+<p>The client pings every 60 seconds, and the server accepts anything slower than one ping in 30. The gap between the two numbers is deliberate.</p>
+<blockquote>⚠️ Production tip: configure keepalive on <strong>both</strong> ends as a pair, and keep <code>keepalive_time</code> below the smallest idle timeout on the path (NLB 350 s, ALB default 60 s idle, NAT gateways 350 s). When it's wrong, you see periodic bursts of <code>UNAVAILABLE</code> on the first call after a quiet period.</blockquote>
+<p>Back to our twenty idle Pods. The HPA was right and the Service was right. They just counted connections, while gRPC counts streams. Before the next gRPC service goes live, check four things: balancing per request, a deadline on every call, alerts on <code>grpc_code</code>, and keepalive on both sides.</p>
+<p>If you'd rather get the balancing and retries without touching the code, read about the <a href="#/lesson/staff-service-mesh">service mesh</a>. For what HTTP/2 itself does underneath, see <a href="#/lesson/pr-http-versions">HTTP versions</a>.</p>`,
+`<p>דפדפנים לא יכולים לדבר gRPC רגיל, כי <code>fetch</code> לא נותן גישה ל-framing של HTTP/2 או ל-trailers. צריך אחד מאלה באמצע:</p>
 <ul>
-<li><strong>gRPC-Web</strong>: וריאנט שמקודד את ה-trailers בתוך ה-body; צריך proxy מתרגם (ה-<code>envoy.filters.http.grpc_web</code> של Envoy, או מובנה בחלק מהשרתים). תומך רק ב-unary וב-server-streaming - בלי client streaming ובלי דו-כיווני.</li>
-<li><strong>Connect</strong> (של Buf): פרוטוקול שעובד מעל HTTP/1.1 או HTTP/2, עם <code>POST</code> רגיל ו-JSON או protobuf - אפשר לקרוא לו עם curl. שרתי Connect מדברים גם gRPC ו-gRPC-Web על אותו port.</li>
-<li><strong>JSON transcoding</strong> (אנוטציות <code>google.api.http</code> דרך Envoy או grpc-gateway) כדי לחשוף REST מאותו proto.</li>
+<li><strong>gRPC-Web</strong> הוא וריאנט שמקודד את ה-trailers בתוך ה-body. הוא צריך proxy מתרגם (ה-<code>envoy.filters.http.grpc_web</code> של Envoy, או אחד שמובנה בחלק מהשרתים), ותומך רק ב-unary וב-server-streaming.</li>
+<li><strong>Connect</strong> (של Buf) הוא פרוטוקול שעובד מעל HTTP/1.1 או HTTP/2, עם <code>POST</code> רגיל ו-JSON או protobuf, ולכן אפשר לקרוא לו עם curl. שרתי Connect מדברים גם gRPC ו-gRPC-Web על אותו port.</li>
+<li><strong>JSON transcoding</strong> (אנוטציות <code>google.api.http</code> דרך Envoy או grpc-gateway) חושף REST מאותו proto.</li>
 </ul>
-<p><strong>Keepalive</strong> שומר על חיבורים ארוכי-חיים ובטלים מלהיהרג בשקט על ידי NATs, firewalls ו-LBs (AWS NLB זורק זרימות TCP בטלות אחרי 350 שניות; הרבה firewalls ארגוניים מוקדם יותר). בצד הלקוח: שולחים PING של HTTP/2 כל <code>keepalive_time</code>. אבל השרת אוכף מרווח מינימלי בין pings (ב-Go ברירת המחדל של <code>MinTime</code> היא <strong>5 דקות</strong>, ובלי pings כשאין streams פעילים אלא אם מתירים). תשלח pings לעתים קרובות יותר והשרת יענה <code>GOAWAY ENHANCE_YOUR_CALM</code> עם debug data <code>too_many_pings</code> ויסגור את החיבור - כל N דקות, לכל לקוח.</p>
+<p>הלקוח השקט הוא בעיה עדינה יותר. NATs, firewalls ו-LBs הורגים בשקט חיבורים בטלים (AWS NLB זורק זרימות TCP בטלות אחרי 350 שניות, והרבה firewalls ארגוניים מוקדם יותר). <strong>Keepalive</strong> מונע את זה: ה-client שולח PING של HTTP/2 כל <code>keepalive_time</code>.</p>
+<p>אבל גם לשרת יש דעה. הוא אוכף מרווח מינימלי בין pings (ב-Go ברירת המחדל של <code>MinTime</code> היא <strong>5 דקות</strong>), ולא מרשה pings בלי streams פעילים אלא אם מתירים לו. client ששולח pings לעתים קרובות יותר מקבל <code>GOAWAY ENHANCE_YOUR_CALM</code> עם debug data של <code>too_many_pings</code>, והחיבור נסגר. זה חוזר כל N דקות, אצל כל לקוח. לכן צריך להגדיר את שני הצדדים יחד:</p>
 <pre>// client: ping every 60s, even when idle
 grpc.WithKeepaliveParams(keepalive.ClientParameters{
     Time: 60 * time.Second, Timeout: 10 * time.Second, PermitWithoutStream: true })
@@ -1048,7 +1199,10 @@ grpc.WithKeepaliveParams(keepalive.ClientParameters{
 // server: must explicitly allow that, or clients get GOAWAY too_many_pings
 grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
     MinTime: 30 * time.Second, PermitWithoutStream: true })</pre>
-<blockquote>⚠️ Production tip: תגדיר keepalive בשני הצדדים <strong>כזוג</strong>, ותשאיר את <code>keepalive_time</code> מתחת ל-idle timeout הקטן ביותר במסלול (NLB 350 שניות, ALB 60 שניות idle כברירת מחדל, NAT gateways 350 שניות). הסימפטומים כשזה לא נכון: פרצים מחזוריים של <code>UNAVAILABLE</code> על הקריאה הראשונה אחרי תקופה שקטה.</blockquote>`
+<p>ה-client שולח ping כל 60 שניות, והשרת מקבל כל קצב שאיטי מ-ping אחד ב-30 שניות. הפער בין שני המספרים מכוון.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר keepalive בשני הצדדים <strong>כזוג</strong>, והשאר את <code>keepalive_time</code> מתחת ל-idle timeout הקטן ביותר במסלול (NLB 350 שניות, ALB 60 שניות idle כברירת מחדל, NAT gateways 350 שניות). כשזה לא נכון, רואים פרצים מחזוריים של <code>UNAVAILABLE</code> על הקריאה הראשונה אחרי תקופה שקטה.</blockquote>
+<p>נחזור לעשרים ה-Pods הבטלים שלנו. ה-HPA צדק וגם ה-Service צדק. הם פשוט ספרו חיבורים, ו-gRPC סופר streams. לפני ששירות ה-gRPC הבא עולה לאוויר, בדוק ארבעה דברים: איזון לפי בקשה, deadline על כל קריאה, התראות על <code>grpc_code</code>, ו-keepalive בשני הצדדים.</p>
+<p>אם אתה מעדיף לקבל את האיזון ואת ה-retries בלי לגעת בקוד, קרא על <a href="#/lesson/staff-service-mesh">service mesh</a>. על מה ש-HTTP/2 עצמו עושה מתחת, קרא את השיעור על <a href="#/lesson/pr-http-versions">גרסאות HTTP</a>.</p>`
         )
       }
     ],
@@ -1116,11 +1270,17 @@ grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
     order: 34,
     icon: "🧭",
     level: 3,
-    minutes: 14,
+    minutes: 17,
     title: t("DNS Operations", "DNS Operations - לתפעל DNS בפרודקשן"),
     tldr: t(
       "Operating DNS is mostly about time: lower TTLs a full old-TTL before a migration, remember that NXDOMAIN is cached too (SOA minimum), and that NS changes ride on the parent's 48-hour TTL. Use ALIAS at the apex, CAA to pin your CAs, private zones carefully, DNSSEC only with automated signing - and lock the domain at the registrar.",
       "לתפעל DNS זה בעיקר עניין של זמן: להוריד TTLs זמן TTL ישן שלם לפני מיגרציה, לזכור שגם NXDOMAIN נשמר ב-cache (ה-SOA minimum), ושינויי NS תלויים ב-TTL של 48 שעות אצל ה-parent. משתמשים ב-ALIAS ב-apex, ב-CAA כדי לנעול את ה-CAs שלך, ב-private zones בזהירות, ב-DNSSEC רק עם חתימה אוטומטית - ונועלים את הדומיין אצל ה-registrar."
+    ),
+    intro: t(
+`<p>Tonight you're moving <code>api.example.com</code> to a new load balancer. The plan has one line: "change the DNS record". You change it, <code>dig</code> on your laptop shows the new address, and you go to sleep. In the morning a fifth of the traffic still goes to the old load balancer, which somebody has already deleted.</p>
+<p>Changing a record is easy. The hard part is all the copies of the old answer that you don't control. In this lesson we'll plan that move properly, and then go through the other things that surprise people who run DNS: names that "don't exist" after you created them, private zones that hide public ones, DNSSEC, and domains lost at the registrar.</p>`,
+`<p>הלילה אתה מעביר את <code>api.example.com</code> ל-load balancer חדש. בתוכנית יש שורה אחת: "לשנות את רשומת ה-DNS". אתה משנה, <code>dig</code> בלפטופ שלך מראה את הכתובת החדשה, ואתה הולך לישון. בבוקר חמישית מהתעבורה עדיין הולכת ל-load balancer הישן, שמישהו כבר הספיק למחוק.</p>
+<p>לשנות רשומה זה קל. החלק הקשה הוא כל העותקים של התשובה הישנה, שהם לא בשליטתך. בשיעור הזה נתכנן את המעבר הזה כמו שצריך, ואז נעבור על שאר הדברים שמפתיעים את מי שמתפעל DNS: שמות ש"לא קיימים" אחרי שיצרת אותם, private zones שמסתירים zones ציבוריים, DNSSEC, ודומיינים שהולכים לאיבוד אצל ה-registrar.</p>`
     ),
     analogy: t(
       "DNS is a city's street signs printed on millions of tourist maps. Changing a sign is instant, but the maps already in pockets (resolver caches) keep showing the old street until they expire. So before you move a shop you hand out maps that expire in a minute instead of a day - and you do it a day before the move, because the old day-long maps must run out first. DNSSEC is a hologram on every sign; brilliant against forgeries, but if the hologram printer breaks, careful tourists refuse to read any sign at all.",
@@ -1128,40 +1288,47 @@ grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
     ),
     sections: [
       {
-        h: t("TTL strategy for migrations (and the TTLs you don't control)", "אסטרטגיית TTL למיגרציות (וה-TTLs שלא בשליטתך)"),
+        h: t("Moving a record without losing traffic", "להעביר רשומה בלי לאבד תעבורה"),
         body: t(
-`<p>A resolver that cached a record with TTL 86400 will keep it for up to 24 h no matter what you change. So the playbook for moving <code>api.example.com</code> to a new LB:</p>
+`<p>A resolver that cached a record with TTL 86400 keeps it for up to 24 h, no matter what you change. So the work starts two days before the move:</p>
 <ol>
-<li><strong>T-48h</strong>: lower TTL from 86400 to 60. You must wait at least one <em>old</em> TTL (24 h) for every cache to pick up the short TTL - lowering it 10 minutes before the cutover does nothing.</li>
-<li><strong>T-0</strong>: change the record. Within ~60 s most traffic moves; keep the old target running.</li>
-<li><strong>T+1h to T+days</strong>: watch the old target's traffic decay. A long tail always remains: JVMs with <code>networkaddress.cache.ttl=-1</code>, apps that resolve once at startup, connection pools that never reconnect, resolvers that clamp TTLs upward.</li>
-<li><strong>Afterwards</strong>: raise TTL back (300-3600 s) - short TTLs mean more queries (Route 53 bills ~$0.40 per million standard queries; alias queries to AWS resources are free) and more exposure if your DNS provider has a bad hour.</li>
+<li><strong>T-48h</strong>: lower the TTL from 86400 to 60. You must wait at least one <em>old</em> TTL (24 h) until every cache picks up the short one. Lowering it 10 minutes before the cutover does nothing.</li>
+<li><strong>T-0</strong>: change the record. Within ~60 s most of the traffic moves. Keep the old target running.</li>
+<li><strong>T+1h to T+days</strong>: watch the traffic of the old target decay. A long tail always remains: JVMs with <code>networkaddress.cache.ttl=-1</code>, apps that resolve once at startup, connection pools that never reconnect, and resolvers that clamp TTLs upward.</li>
+<li><strong>Afterwards</strong>: raise the TTL back to 300-3600 s. Short TTLs mean more queries (Route 53 bills ~$0.40 per million standard queries, while alias queries to AWS resources are free) and more exposure if your DNS provider has a bad hour.</li>
 </ol>
-<p>TTLs you don't control: <strong>NS delegation</strong> lives in the parent zone - <code>.com</code> serves NS and glue with a <strong>172800 s (48 h)</strong> TTL, so changing DNS providers takes up to 2 days to fully converge. Keep the old provider serving identical records during that window.</p>
+<p>The third step is the one we skipped. That fifth of the traffic was the long tail, and it needed the old load balancer alive.</p>
+<p>Some TTLs aren't yours to lower at all. The <strong>NS delegation</strong> lives in the parent zone, and <code>.com</code> serves NS and glue with a TTL of <strong>172800 s (48 h)</strong>. Changing DNS providers therefore takes up to 2 days to converge fully, and the old provider must serve identical records during that window. You can see both kinds of TTL with <code>dig</code>:</p>
 <pre>$ dig +noall +answer api.example.com
 api.example.com.   86400  IN  CNAME  old-lb-123.eu-west-1.elb.amazonaws.com.
 #                  ^ remaining TTL in this resolver's cache (counts down)
 $ dig +noall +authority example.com NS @a.gtld-servers.net
-example.com.       172800 IN  NS  ns-1234.awsdns-26.org.</pre>`,
-`<p>resolver ששמר ב-cache רשומה עם TTL של 86400 יחזיק אותה עד 24 שעות, לא משנה מה תשנה. אז ה-playbook להעברת <code>api.example.com</code> ל-LB חדש:</p>
+example.com.       172800 IN  NS  ns-1234.awsdns-26.org.</pre>
+<p>The number in the first answer is what remains in this resolver's cache, and it counts down when you ask again. The second answer comes straight from the <code>.com</code> servers, so it shows the full 48 hours.</p>
+<p>We've moved one record. Which other types will you need?</p>`,
+`<p>resolver ששמר ב-cache רשומה עם TTL של 86400 מחזיק אותה עד 24 שעות, לא משנה מה תשנה. לכן העבודה מתחילה יומיים לפני המעבר:</p>
 <ol>
-<li><strong>T-48h</strong>: מורידים TTL מ-86400 ל-60. חייבים לחכות לפחות TTL <em>ישן</em> אחד (24 שעות) כדי שכל cache יקלוט את ה-TTL הקצר - להוריד אותו 10 דקות לפני ה-cutover לא עושה כלום.</li>
-<li><strong>T-0</strong>: משנים את הרשומה. תוך בערך 60 שניות רוב התעבורה עוברת; משאירים את היעד הישן רץ.</li>
-<li><strong>T+1h עד T+ימים</strong>: עוקבים אחרי דעיכת התעבורה ליעד הישן. תמיד נשאר זנב ארוך: JVMs עם <code>networkaddress.cache.ttl=-1</code>, אפליקציות שעושות resolve פעם אחת בעלייה, connection pools שאף פעם לא מתחברים מחדש, ו-resolvers שמעגלים TTLs כלפי מעלה.</li>
-<li><strong>אחר כך</strong>: מעלים את ה-TTL בחזרה (300-3600 שניות) - TTLs קצרים אומרים יותר שאילתות (Route 53 גובה בערך $0.40 למיליון שאילתות רגילות; שאילתות alias למשאבי AWS בחינם) ויותר חשיפה אם לספק ה-DNS שלך יש שעה רעה.</li>
+<li><strong>T-48h</strong>: מורידים את ה-TTL מ-86400 ל-60. חייבים לחכות לפחות TTL <em>ישן</em> אחד (24 שעות) עד שכל cache יקלוט את הקצר. להוריד אותו 10 דקות לפני ה-cutover לא עושה כלום.</li>
+<li><strong>T-0</strong>: משנים את הרשומה. תוך בערך 60 שניות רוב התעבורה עוברת. משאירים את היעד הישן רץ.</li>
+<li><strong>T+1h, ובימים שאחרי</strong>: עוקבים אחרי התעבורה ליעד הישן בזמן שהיא דועכת. תמיד נשאר זנב ארוך: JVMs עם <code>networkaddress.cache.ttl=-1</code>, אפליקציות שעושות resolve פעם אחת בעלייה, connection pools שאף פעם לא מתחברים מחדש, ו-resolvers שמעגלים TTLs כלפי מעלה.</li>
+<li><strong>אחר כך</strong>: מעלים את ה-TTL בחזרה ל-300-3600 שניות. TTLs קצרים אומרים יותר שאילתות (Route 53 גובה בערך $0.40 למיליון שאילתות רגילות, ושאילתות alias למשאבי AWS בחינם) ויותר חשיפה אם לספק ה-DNS שלך יש שעה רעה.</li>
 </ol>
-<p>TTLs שלא בשליטתך: ה-<strong>NS delegation</strong> נמצא ב-zone של ה-parent - <code>.com</code> מגיש NS ו-glue עם TTL של <strong>172800 שניות (48 שעות)</strong>, כך שהחלפת ספק DNS לוקחת עד יומיים להתכנס לגמרי. תשאיר את הספק הישן מגיש רשומות זהות לאורך כל החלון הזה.</p>
+<p>הצעד השלישי הוא זה שדילגנו עליו. אותה חמישית מהתעבורה הייתה הזנב הארוך, והיא הייתה צריכה את ה-load balancer הישן בחיים.</p>
+<p>יש TTLs שבכלל לא אתה קובע. ה-<strong>NS delegation</strong> נמצא ב-zone של ה-parent, ו-<code>.com</code> מגיש NS ו-glue עם TTL של <strong>172800 שניות (48 שעות)</strong>. לכן החלפת ספק DNS לוקחת עד יומיים להתכנס לגמרי, והספק הישן חייב להגיש רשומות זהות לאורך כל החלון הזה. אפשר לראות את שני הסוגים של TTL עם <code>dig</code>:</p>
 <pre>$ dig +noall +answer api.example.com
 api.example.com.   86400  IN  CNAME  old-lb-123.eu-west-1.elb.amazonaws.com.
 #                  ^ remaining TTL in this resolver's cache (counts down)
 $ dig +noall +authority example.com NS @a.gtld-servers.net
-example.com.       172800 IN  NS  ns-1234.awsdns-26.org.</pre>`
+example.com.       172800 IN  NS  ns-1234.awsdns-26.org.</pre>
+<p>המספר בתשובה הראשונה הוא מה שנשאר ב-cache של ה-resolver הזה, והוא יורד כששואלים שוב. התשובה השנייה מגיעה ישר מהשרתים של <code>.com</code>, ולכן היא מראה את כל 48 השעות.</p>
+<p>העברנו רשומה אחת. אילו עוד סוגים תצטרך?</p>`
         )
       },
       {
-        h: t("Record types in practice: ALIAS, CAA, SRV, TXT", "סוגי רשומות בפרקטיקה: ALIAS, CAA, SRV, TXT"),
+        h: t("The records you'll actually use: ALIAS, CAA, SRV, TXT", "הרשומות שבאמת תשתמש בהן: ALIAS, CAA, SRV, TXT"),
         body: t(
-`<pre>; Apex pointing at a load balancer: CNAME is illegal at the apex, so use a provider ALIAS
+`<p>Here is a small zone with one example of each. Read the comments first, because each record is there to solve a specific problem:</p>
+<pre>; Apex pointing at a load balancer: CNAME is illegal at the apex, so use a provider ALIAS
 example.com.         ALIAS  d111abcdef8.cloudfront.net.   ; Route 53 Alias / Cloudflare CNAME flattening / Azure alias record
 ; Only these CAs may issue certs for this domain (CAs must check since Sept 2017)
 example.com.         CAA    0 issue "letsencrypt.org"
@@ -1173,12 +1340,13 @@ _sip._tcp.example.com. SRV  10 60 5060 sip1.example.com.
 ; Ownership proofs
 example.com.         TXT    "google-site-verification=3fGk..."
 _acme-challenge.example.com. TXT "q8Jx...nZ"                ; ACME DNS-01 (wildcard certs)</pre>
-<ul>
-<li><strong>ALIAS/ANAME</strong> is not a real DNS type on the wire - the provider resolves the target and answers with A/AAAA records. Route 53 aliases also follow target IP changes automatically and cost nothing for AWS targets.</li>
-<li><strong>CAA</strong> is cheap insurance: a phished or misconfigured CA can't issue for you. Gotcha: forget to list the CA your CDN uses (e.g. CloudFront/ACM = <code>amazon.com</code>) and certificate renewal fails weeks later.</li>
-<li><strong>TXT verification records</strong> pile up: every SaaS asks for one. Audit them - a stale verification for a deprovisioned service can enable <strong>subdomain takeover</strong> if a CNAME still points at a resource you no longer own (deleted S3 bucket, Heroku app, Azure app).</li>
-</ul>`,
-`<pre>; Apex pointing at a load balancer: CNAME is illegal at the apex, so use a provider ALIAS
+<p>Three of them need more than a comment.</p>
+<p><strong>ALIAS/ANAME</strong> isn't a real DNS type on the wire. The provider resolves the target itself and answers with A/AAAA records, and that's how it gets around the ban on a CNAME at the apex. Route 53 aliases also follow IP changes of the target automatically, and cost nothing for AWS targets.</p>
+<p><strong>CAA</strong> is cheap insurance: a phished or misconfigured CA can't issue a certificate for you. The gotcha is forgetting the CA that your CDN uses (e.g. CloudFront/ACM = <code>amazon.com</code>). Nothing breaks on that day, and the certificate renewal fails weeks later.</p>
+<p><strong>TXT verification records</strong> pile up, because every SaaS asks for one. Audit them, and look for CNAMEs too. A stale verification for a deprovisioned service can enable a <strong>subdomain takeover</strong> if a CNAME still points at a resource you no longer own (a deleted S3 bucket, a Heroku app, an Azure app).</p>
+<p>So far everybody who asks gets the same answer. That's not always true.</p>`,
+`<p>הנה zone קטן עם דוגמה אחת מכל סוג. קרא קודם את ההערות, כי כל רשומה נמצאת שם כדי לפתור בעיה מסוימת:</p>
+<pre>; Apex pointing at a load balancer: CNAME is illegal at the apex, so use a provider ALIAS
 example.com.         ALIAS  d111abcdef8.cloudfront.net.   ; Route 53 Alias / Cloudflare CNAME flattening / Azure alias record
 ; Only these CAs may issue certs for this domain (CAs must check since Sept 2017)
 example.com.         CAA    0 issue "letsencrypt.org"
@@ -1190,59 +1358,95 @@ _sip._tcp.example.com. SRV  10 60 5060 sip1.example.com.
 ; Ownership proofs
 example.com.         TXT    "google-site-verification=3fGk..."
 _acme-challenge.example.com. TXT "q8Jx...nZ"                ; ACME DNS-01 (wildcard certs)</pre>
+<p>לשלוש מהן לא מספיקה הערה.</p>
+<p><strong>ALIAS/ANAME</strong> הוא לא סוג רשומה אמיתי על החוט. הספק עושה בעצמו resolve ליעד ועונה עם רשומות A או AAAA, וככה הוא עוקף את האיסור על CNAME ב-apex. aliases של Route 53 גם עוקבים אוטומטית אחרי שינויי IP ביעד, ולא עולים כלום ליעדי AWS.</p>
+<p><strong>CAA</strong> הוא ביטוח זול: CA שעבר phishing או שמוגדר לא נכון לא יכול להנפיק תעודה בשמך. המלכודת היא לשכוח את ה-CA שה-CDN שלך משתמש בו (למשל CloudFront או ACM = <code>amazon.com</code>). באותו יום שום דבר לא נשבר, וחידוש התעודה נכשל כמה שבועות אחר כך.</p>
+<p><strong>רשומות TXT לאימות</strong> מצטברות, כי כל SaaS מבקש אחת. עשה להן audit, וחפש גם CNAMEs. אימות ישן לשירות שכבר הורד יכול לאפשר <strong>subdomain takeover</strong>, אם CNAME עדיין מצביע על משאב שכבר לא שלך (S3 bucket שנמחק, אפליקציית Heroku, אפליקציה ב-Azure).</p>
+<p>עד עכשיו כל מי ששאל קיבל אותה תשובה. זה לא תמיד נכון.</p>`
+        )
+      },
+      {
+        h: t("One name, two answers, and names that \"don't exist\"", "שם אחד, שתי תשובות, ושמות ש\"לא קיימים\""),
+        body: t(
+`<p>With <strong>split-horizon</strong> DNS, the answer depends on who asks: <code>api.example.com</code> resolves to a private 10.x IP inside the VPC, and to the public LB outside. In AWS this is a Route 53 <strong>private hosted zone</strong> associated with a VPC. In Azure it's a Private DNS zone linked to VNets, which is also how Private Endpoints resolve <code>*.privatelink.blob.core.windows.net</code>. In GCP it's a private Cloud DNS zone. In hybrid networks, Route 53 Resolver inbound/outbound endpoints (or Azure DNS Private Resolver) forward queries between on-prem and the cloud.</p>
+<blockquote>⚠️ Production tip: a private zone for <code>example.com</code> makes the VPC resolver <strong>authoritative for the whole domain</strong>. Any record that exists only in the public zone returns <strong>NXDOMAIN</strong> from inside the VPC, and there's no fallback. Create private zones for narrow subdomains (<code>internal.example.com</code>) and don't shadow the apex.</blockquote>
+<p>NXDOMAIN has another surprise. "This name doesn't exist" is an answer as well, so it's cached too. This is <strong>negative caching</strong> (RFC 2308), and it lasts for the lower of the SOA record's TTL and its <strong>MINIMUM</strong> field. In Route 53's default SOA the minimum is <strong>86400 s</strong>:</p>
+<pre>$ dig +noall +answer example.com SOA
+example.com. 900 IN SOA ns-2048.awsdns-64.net. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400
+#                                                                       serial refresh retry expire MINIMUM
+$ dig newsvc.example.com      # queried BEFORE the record was created
+;; status: NXDOMAIN ... (cached by the resolver for min(900, 86400) = 900 s here)</pre>
+<p>The SOA's own TTL is 900, which is lower than the minimum of 86400, so the "doesn't exist" is kept for 15 minutes.</p>
+<p>Here's how you fall into it. A deploy pipeline health-checks <code>newsvc.example.com</code> before Terraform has created the record. The resolver caches NXDOMAIN, and the service is "missing" for 15 minutes after the record exists, or for hours with a high SOA TTL. Many resolvers cap negative TTLs (BIND's <code>max-ncache-ttl</code> defaults to 3 h), but don't count on it. Create records first, query second, and keep the SOA TTL/minimum modest (300-900 s).</p>
+<p>Caches repeat what they were told. How can a resolver know that the answer was genuine in the first place?</p>`,
+`<p>ב-<strong>split-horizon</strong> DNS התשובה תלויה במי ששואל: <code>api.example.com</code> מתורגם ל-IP פרטי של 10.x בתוך ה-VPC, ול-LB הציבורי מבחוץ. ב-AWS זה <strong>private hosted zone</strong> של Route 53 שמשויך ל-VPC. ב-Azure זה Private DNS zone שמקושר ל-VNets, וככה מתורגמים גם Private Endpoints, עם <code>*.privatelink.blob.core.windows.net</code>. ב-GCP זה private zone של Cloud DNS. ברשתות היברידיות, inbound ו-outbound endpoints של Route 53 Resolver (או Azure DNS Private Resolver) מעבירים שאילתות בין on-prem לענן.</p>
+<blockquote>⚠️ טיפ לפרודקשן: private zone ל-<code>example.com</code> הופך את ה-resolver של ה-VPC ל-<strong>authoritative על כל הדומיין</strong>. כל רשומה שקיימת רק ב-zone הציבורי מחזירה <strong>NXDOMAIN</strong> מתוך ה-VPC, ואין fallback. צור private zones ל-subdomains צרים (<code>internal.example.com</code>), ואל תסתיר את ה-apex.</blockquote>
+<p>ל-NXDOMAIN יש עוד הפתעה. גם "השם הזה לא קיים" הוא תשובה, ולכן גם הוא נשמר ב-cache. לזה קוראים <strong>negative caching</strong> (RFC 2308), וזה נמשך לפי הנמוך מבין ה-TTL של רשומת ה-SOA ושדה ה-<strong>MINIMUM</strong> שלה. ב-SOA שמגיע כברירת מחדל ב-Route 53 ה-minimum הוא <strong>86400 שניות</strong>:</p>
+<pre>$ dig +noall +answer example.com SOA
+example.com. 900 IN SOA ns-2048.awsdns-64.net. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400
+#                                                                       serial refresh retry expire MINIMUM
+$ dig newsvc.example.com      # queried BEFORE the record was created
+;; status: NXDOMAIN ... (cached by the resolver for min(900, 86400) = 900 s here)</pre>
+<p>ה-TTL של ה-SOA עצמה הוא 900, נמוך מה-minimum של 86400, ולכן ה"לא קיים" נשמר 15 דקות.</p>
+<p>ככה נופלים בזה. pipeline של deploy עושה health check ל-<code>newsvc.example.com</code> לפני ש-Terraform יצר את הרשומה. ה-resolver שומר NXDOMAIN ב-cache, והשירות "חסר" 15 דקות אחרי שהרשומה כבר קיימת, או שעות אם ה-TTL של ה-SOA גבוה. הרבה resolvers מגבילים negative TTLs (ה-<code>max-ncache-ttl</code> של BIND הוא 3 שעות כברירת מחדל), אבל אל תסמוך על זה. קודם צור רשומות, אחר כך שאל, ושמור על TTL ו-minimum צנועים ב-SOA (300-900 שניות).</p>
+<p>caches חוזרים על מה שנאמר להם. איך resolver יכול לדעת שהתשובה הייתה אמיתית מלכתחילה?</p>`
+        )
+      },
+      {
+        h: t("Signed answers and automatic failover: what you really get", "תשובות חתומות ו-failover אוטומטי: מה באמת מקבלים"),
+        body: t(
+`<p><strong>DNSSEC</strong> answers that. Each record set is signed (<code>RRSIG</code>) with the zone's key (<code>DNSKEY</code>), and the parent publishes a hash of your key (<code>DS</code>), so there's a chain of trust up to the root. Validating resolvers (Google 8.8.8.8, Cloudflare 1.1.1.1, Quad9 and many ISPs) reject forged answers. This defeats cache poisoning (Kaminsky-style) and tampering on the way. It does <strong>not</strong> encrypt queries (that's DoT/DoH), and it doesn't protect the last hop to a non-validating stub.</p>
+<p>The price is operational risk. If signatures expire, keys rotate wrongly, or the <code>DS</code> at the parent doesn't match your new provider's key, validating resolvers return <strong>SERVFAIL</strong>. Your domain disappears for a large share of users, while it still works from networks that don't validate, which is very confusing to debug. Slack's DNSSEC rollout in Sept 2021 caused up to ~24 h of failures for some users, and botched key rollovers have taken down entire TLDs (.nz in 2023).</p>
+<p>So use your provider's managed signing (Route 53, Cloud DNS, Cloudflare). Remove the DS record <em>before</em> you migrate providers, and wait out its TTL. Monitor with <code>delv</code> or DNSViz. A quick check looks like this:</p>
+<pre>$ dig +dnssec +multi example.com A | grep -E 'RRSIG|flags'
+;; flags: qr rd ra ad;           # 'ad' = Authenticated Data: the resolver validated it
+$ delv example.com A             # local validation with a verbose verdict
+; fully validated</pre>
+<p>The <code>ad</code> flag means that the resolver validated the answer for you, and <code>delv</code> validates it on your own machine.</p>
+<p>The other promise that DNS makes is <strong>failover</strong>: Route 53 failover/latency/weighted records with health checks, Azure Traffic Manager, or Cloudflare LB. Health checkers probe every 30 s (or 10 s "fast"), mark the target unhealthy after 3 failures, and stop returning that answer. The time to fail over ≈ detection (30-90 s) + the record's TTL (keep 60 s) + client caching (browsers, JVMs, pooled connections: minutes to forever).</p>
+<p>That's good for failing over a region, and too slow for failing over an instance, which is the load balancer's job.</p>
+<p>All of this depends on one thing we haven't checked: that the world still asks <em>your</em> servers.</p>`,
+`<p>על זה עונה <strong>DNSSEC</strong>. כל קבוצת רשומות חתומה (<code>RRSIG</code>) עם המפתח של ה-zone (<code>DNSKEY</code>), וה-parent מפרסם hash של המפתח שלך (<code>DS</code>), וכך נוצרת שרשרת אמון עד ה-root. resolvers שמאמתים (Google 8.8.8.8, Cloudflare 1.1.1.1, Quad9 והרבה ספקי אינטרנט) דוחים תשובות מזויפות. זה מנטרל cache poisoning (בסגנון Kaminsky) ושינוי בדרך. זה <strong>לא</strong> מצפין שאילתות (זה DoT או DoH), ולא מגן על ה-hop האחרון ל-stub שלא מאמת.</p>
+<p>המחיר הוא סיכון תפעולי. אם החתימות פגות, מפתחות מתחלפים לא נכון, או שה-<code>DS</code> אצל ה-parent לא תואם למפתח של הספק החדש, resolvers שמאמתים מחזירים <strong>SERVFAIL</strong>. הדומיין שלך נעלם לחלק גדול מהמשתמשים, ובאותו זמן הוא עובד מרשתות שלא מאמתות, וזה מבלבל מאוד בדיבוג. ה-rollout של DNSSEC אצל Slack בספטמבר 2021 גרם לכשלים של עד בערך 24 שעות לחלק מהמשתמשים, ו-key rollovers שהשתבשו הפילו TLDs שלמים (.nz ב-2023).</p>
+<p>לכן השתמש בחתימה המנוהלת של הספק (Route 53, Cloud DNS, Cloudflare). הסר את רשומת ה-DS <em>לפני</em> מעבר ספק, וחכה שה-TTL שלה יעבור. נטר עם <code>delv</code> או DNSViz. בדיקה מהירה נראית ככה:</p>
+<pre>$ dig +dnssec +multi example.com A | grep -E 'RRSIG|flags'
+;; flags: qr rd ra ad;           # 'ad' = Authenticated Data: the resolver validated it
+$ delv example.com A             # local validation with a verbose verdict
+; fully validated</pre>
+<p>הדגל <code>ad</code> אומר שה-resolver אימת את התשובה בשבילך, ו-<code>delv</code> מאמת אותה על המכונה שלך.</p>
+<p>ההבטחה השנייה של DNS היא <strong>failover</strong>: רשומות failover, latency או weighted של Route 53 עם health checks, Azure Traffic Manager או Cloudflare LB. ה-health checkers בודקים כל 30 שניות (או 10 שניות במצב "fast"), מסמנים את היעד כ-unhealthy אחרי 3 כשלים, ומפסיקים להחזיר את התשובה הזאת. זמן ה-failover הוא בערך הסכום של הזיהוי (30-90 שניות), ה-TTL של הרשומה (השאר 60 שניות) וה-caching בצד הלקוח (דפדפנים, JVMs, חיבורים ב-pool: מדקות ועד לנצח).</p>
+<p>זה מתאים ל-failover של region, ואיטי מדי ל-failover של instance, שהוא התפקיד של ה-load balancer.</p>
+<p>כל זה תלוי בדבר אחד שעוד לא בדקנו: שהעולם עדיין שואל את השרתים <em>שלך</em>.</p>`
+        )
+      },
+      {
+        h: t("Who does the world ask? Delegation, outages and the registrar", "את מי העולם שואל? delegation, תקלות וה-registrar"),
+        body: t(
+`<p><code>dig +trace</code> walks the chain from the root by itself and bypasses every cache, so it's the fastest way to see <em>where</em> resolution breaks. The other commands here compare your servers with each other:</p>
+<pre>$ dig +trace +nodnssec api.example.com
+.            518400 IN NS a.root-servers.net.         ;; from root hints
+com.         172800 IN NS a.gtld-servers.net.         ;; root says: ask .com
+example.com. 172800 IN NS ns-1234.awsdns-26.org.     ;; .com says: ask Route 53
+api.example.com. 60 IN A  203.0.113.10                ;; authoritative answer
+# Do all authoritative servers agree? Compare SOA serials
+$ for ns in $(dig +short NS example.com); do echo "$ns $(dig +short SOA example.com @$ns | awk '{print $3}')"; done
+# Ask an authoritative server directly, no recursion
+$ dig +norec api.example.com @ns-1234.awsdns-26.org</pre>
+<p>Each line of the trace hands the question to the next level. If the names at the <code>.com</code> level aren't your provider's current servers, you've found the problem. The common version is a <strong>lame delegation</strong>, where the parent lists an NS that doesn't serve the zone. For example, you deleted and recreated a Route 53 hosted zone, which got <em>new</em> NS names, and the registrar still has the old ones. Other versions are missing or stale <strong>glue</strong> for in-zone nameservers, and NS records that differ between the parent and the zone.</p>
+<p>Three outages show how much depends on this layer:</p>
 <ul>
-<li><strong>ALIAS/ANAME</strong> הוא לא סוג רשומה אמיתי על החוט - הספק עושה resolve ליעד ועונה עם רשומות A או AAAA. aliases של Route 53 גם עוקבים אוטומטית אחרי שינויי IP ביעד ולא עולים כלום ליעדי AWS.</li>
-<li><strong>CAA</strong> זה ביטוח זול: CA שעבר phishing או מוגדר לא נכון לא יכול להנפיק בשמך. מלכודת: תשכח לרשום את ה-CA שה-CDN שלך משתמש בו (למשל CloudFront או ACM = <code>amazon.com</code>) וחידוש התעודה ייכשל כמה שבועות אחר כך.</li>
-<li><strong>רשומות TXT לאימות</strong> מצטברות: כל SaaS מבקש אחת. תעשה להן audit - אימות ישן לשירות שכבר הורד, ובמיוחד CNAME שעדיין מצביע על משאב שכבר לא שלך (S3 bucket שנמחק, אפליקציית Heroku, אפליקציה ב-Azure), יכולים לאפשר <strong>subdomain takeover</strong>.</li>
-</ul>`
-        )
-      },
-      {
-        h: t("Split-horizon, private zones and negative caching", "Split-horizon, private zones ו-negative caching"),
-        body: t(
-`<p><strong>Split-horizon</strong>: the same name returns different answers depending on who asks - <code>api.example.com</code> resolves to a private 10.x IP inside the VPC and to the public LB outside. In AWS, a Route 53 <strong>private hosted zone</strong> associated with a VPC; in Azure, Private DNS zones linked to VNets (also how Private Endpoints resolve <code>*.privatelink.blob.core.windows.net</code>); in GCP, private Cloud DNS zones. For hybrid networks, Route 53 Resolver inbound/outbound endpoints (or Azure DNS Private Resolver) forward queries between on-prem and cloud.</p>
-<blockquote>⚠️ Production tip: a private zone for <code>example.com</code> makes the VPC resolver <strong>authoritative for the whole domain</strong>. Any record that exists only in the public zone returns <strong>NXDOMAIN</strong> from inside the VPC - there's no fallback. Create private zones for narrow subdomains (<code>internal.example.com</code>) rather than shadowing the apex.</blockquote>
-<p><strong>Negative caching</strong> (RFC 2308): "this name doesn't exist" is cached too, for the lower of the SOA record's TTL and its <strong>MINIMUM</strong> field. Route 53's default SOA has a minimum of <strong>86400 s</strong>:</p>
-<pre>$ dig +noall +answer example.com SOA
-example.com. 900 IN SOA ns-2048.awsdns-64.net. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400
-#                                                                       serial refresh retry expire MINIMUM
-$ dig newsvc.example.com      # queried BEFORE the record was created
-;; status: NXDOMAIN ... (cached by the resolver for min(900, 86400) = 900 s here)</pre>
-<p>The classic trap: a deploy pipeline health-checks <code>newsvc.example.com</code> before Terraform created the record; the resolver caches NXDOMAIN, and the service is "missing" for 15 minutes (or hours with a high SOA TTL) after the record exists. Many resolvers cap negative TTLs (BIND's <code>max-ncache-ttl</code> defaults to 3 h), but don't count on it - create records first, query second, and keep the SOA TTL/minimum modest (300-900 s).</p>`,
-`<p><strong>Split-horizon</strong>: אותו שם מחזיר תשובות שונות לפי מי ששואל - <code>api.example.com</code> מתורגם ל-IP פרטי של 10.x בתוך ה-VPC ול-LB הציבורי מבחוץ. ב-AWS זה <strong>private hosted zone</strong> של Route 53 שמשויך ל-VPC; ב-Azure אלה Private DNS zones שמקושרים ל-VNets (וככה גם Private Endpoints מתורגמים, <code>*.privatelink.blob.core.windows.net</code>); ב-GCP אלה private zones של Cloud DNS. ברשתות היברידיות, inbound ו-outbound endpoints של Route 53 Resolver (או Azure DNS Private Resolver) מעבירים שאילתות בין on-prem לענן.</p>
-<blockquote>⚠️ Production tip: private zone ל-<code>example.com</code> הופך את ה-resolver של ה-VPC ל-<strong>authoritative על כל הדומיין</strong>. כל רשומה שקיימת רק ב-zone הציבורי מחזירה <strong>NXDOMAIN</strong> מתוך ה-VPC - אין fallback. תיצור private zones ל-subdomains צרים (<code>internal.example.com</code>) במקום להצל על ה-apex.</blockquote>
-<p><strong>Negative caching</strong> (RFC 2308): גם "השם הזה לא קיים" נשמר ב-cache, לנמוך מבין ה-TTL של רשומת ה-SOA ושדה ה-<strong>MINIMUM</strong> שלה. ב-SOA ברירת המחדל של Route 53 ה-minimum הוא <strong>86400 שניות</strong>:</p>
-<pre>$ dig +noall +answer example.com SOA
-example.com. 900 IN SOA ns-2048.awsdns-64.net. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400
-#                                                                       serial refresh retry expire MINIMUM
-$ dig newsvc.example.com      # queried BEFORE the record was created
-;; status: NXDOMAIN ... (cached by the resolver for min(900, 86400) = 900 s here)</pre>
-<p>המלכודת הקלאסית: pipeline של deploy עושה health check ל-<code>newsvc.example.com</code> לפני ש-Terraform יצר את הרשומה; ה-resolver שומר NXDOMAIN ב-cache, והשירות "חסר" 15 דקות (או שעות עם TTL גבוה ל-SOA) אחרי שהרשומה כבר קיימת. הרבה resolvers מגבילים negative TTLs (ה-<code>max-ncache-ttl</code> של BIND הוא 3 שעות כברירת מחדל), אבל אל תסמוך על זה - קודם יוצרים רשומות, אחר כך שואלים, ושומרים על TTL ו-minimum צנועים ב-SOA (300-900 שניות).</p>`
-        )
-      },
-      {
-        h: t("DNSSEC and DNS failover: what they really buy you", "DNSSEC ו-DNS failover: מה הם באמת נותנים"),
-        body: t(
-`<p><strong>DNSSEC</strong> signs each record set (<code>RRSIG</code>) with the zone's key (<code>DNSKEY</code>); the parent publishes a hash of your key (<code>DS</code>), forming a chain of trust up to the root. Validating resolvers (Google 8.8.8.8, Cloudflare 1.1.1.1, Quad9 and many ISPs) reject forged answers - it defeats cache poisoning (Kaminsky-style) and on-path tampering. It does <strong>not</strong> encrypt queries (that's DoT/DoH) or protect the last hop to a non-validating stub.</p>
-<p>The risk is operational: if signatures expire, keys rotate wrongly, or the <code>DS</code> at the parent doesn't match your new provider's key, validating resolvers return <strong>SERVFAIL</strong> - your domain disappears for a large share of users while it works from non-validating networks (confusing to debug). Slack's Sept 2021 DNSSEC rollout caused up to ~24 h of failures for some users; botched key rollovers have taken down entire TLDs (.se in 2022). Rules: use your provider's managed signing (Route 53, Cloud DNS, Cloudflare), remove the DS record <em>before</em> migrating providers (and wait out its TTL), and monitor with <code>delv</code> or DNSViz.</p>
-<p><strong>DNS failover</strong> (Route 53 failover/latency/weighted records with health checks, Azure Traffic Manager, Cloudflare LB): health checkers probe every 30 s (or 10 s "fast"), mark unhealthy after 3 failures, and stop returning that answer. Time to fail over ≈ detection (30-90 s) + record TTL (keep 60 s) + client caching (browsers, JVMs, pooled connections - minutes to forever). Good for regional failover; too slow for instance failover - that's the load balancer's job.</p>
-<pre>$ dig +dnssec +multi example.com A | grep -E 'RRSIG|flags'
-;; flags: qr rd ra ad;           # 'ad' = Authenticated Data: the resolver validated it
-$ delv example.com A             # local validation with a verbose verdict
-; fully validated</pre>`,
-`<p><strong>DNSSEC</strong> חותם על כל קבוצת רשומות (<code>RRSIG</code>) עם המפתח של ה-zone (<code>DNSKEY</code>); ה-parent מפרסם hash של המפתח שלך (<code>DS</code>), וכך נוצרת שרשרת אמון עד ה-root. resolvers שמאמתים (Google 8.8.8.8, Cloudflare 1.1.1.1, Quad9 והרבה ספקי אינטרנט) דוחים תשובות מזויפות - זה מנטרל cache poisoning (בסגנון Kaminsky) ושינוי בדרך. זה <strong>לא</strong> מצפין שאילתות (זה DoT או DoH) ולא מגן על ה-hop האחרון ל-stub שלא מאמת.</p>
-<p>הסיכון הוא תפעולי: אם החתימות פגות, מפתחות מתחלפים לא נכון, או שה-<code>DS</code> אצל ה-parent לא תואם למפתח של הספק החדש, resolvers שמאמתים מחזירים <strong>SERVFAIL</strong> - הדומיין שלך נעלם לחלק גדול מהמשתמשים בזמן שהוא עובד מרשתות שלא מאמתות (מבלבל מאוד ל-debug). ה-rollout של DNSSEC אצל Slack בספטמבר 2021 גרם לכשלים של עד בערך 24 שעות לחלק מהמשתמשים; key rollovers שהשתבשו הפילו TLDs שלמים (.se ב-2022). הכללים: להשתמש בחתימה המנוהלת של הספק (Route 53, Cloud DNS, Cloudflare), להסיר את רשומת ה-DS <em>לפני</em> מעבר ספק (ולחכות שה-TTL שלה יעבור), ולנטר עם <code>delv</code> או DNSViz.</p>
-<p><strong>DNS failover</strong> (רשומות failover, latency או weighted של Route 53 עם health checks, Azure Traffic Manager, Cloudflare LB): ה-health checkers בודקים כל 30 שניות (או 10 שניות במצב "fast"), מסמנים unhealthy אחרי 3 כשלים, ומפסיקים להחזיר את התשובה הזו. זמן ה-failover ≈ זיהוי (30-90 שניות) + ה-TTL של הרשומה (תשאיר 60 שניות) + caching בצד הלקוח (דפדפנים, JVMs, חיבורים ב-pool - מדקות ועד לנצח). מתאים ל-failover בין regions; איטי מדי ל-failover בין instances - זה התפקיד של ה-load balancer.</p>
-<pre>$ dig +dnssec +multi example.com A | grep -E 'RRSIG|flags'
-;; flags: qr rd ra ad;           # 'ad' = Authenticated Data: the resolver validated it
-$ delv example.com A             # local validation with a verbose verdict
-; fully validated</pre>`
-        )
-      },
-      {
-        h: t("Debugging delegation, famous outages, and registrar lock", "Debugging של delegation, תקלות מפורסמות, ונעילה אצל ה-registrar"),
-        body: t(
-`<p><code>dig +trace</code> walks the chain from the root yourself, bypassing every cache - the fastest way to see <em>where</em> resolution breaks:</p>
+<li><strong>Dyn, Oct 2016.</strong> A DDoS by the Mirai botnet on a single managed DNS provider took Twitter, GitHub, Netflix and others offline. The lesson is to have secondary DNS from a second provider.</li>
+<li><strong>Facebook, Oct 2021.</strong> A backbone change cut off its DNS servers, which were designed to withdraw their BGP routes when unhealthy. They did, and ~6 h of global outage followed.</li>
+<li><strong>AWS us-east-1, Oct 2025.</strong> A race condition in DynamoDB's DNS automation left the regional endpoint's record empty, and dependent services failed one after the other for hours.</li>
+</ul>
+<p>Finally, the domain itself is the root of all your DNS, and it's kept at the <strong>registrar</strong>. Enable <code>clientTransferProhibited</code>, <code>clientUpdateProhibited</code> and <code>clientDeleteProhibited</code>. For critical domains buy a <strong>registry lock</strong> (<code>server*Prohibited</code>), where changes need human verification out of band. Enforce MFA and SSO on the account, turn on auto-renew with a valid card, and alert 60 days before expiry. You can check the state from outside:</p>
+<pre>$ whois example.com | grep -i -E 'status|expir'
+Domain Status: clientTransferProhibited
+Domain Status: serverDeleteProhibited
+Registry Expiry Date: 2027-08-13T04:00:00Z</pre>
+<p>Now replace the one-line plan from the beginning. Lower the TTL two days ahead, change the record, keep the old target until its traffic is really gone, and only then raise the TTL. With DNS you don't push a change to the world. You publish it, and wait for the world to ask again.</p>
+<p>Continue with <a href="#/lesson/dns-records-resolution-lab">the DNS lab</a> to practice reading <code>dig</code>, or with <a href="#/lesson/dns-failover-in-practice">DNS failover in practice</a> to measure how long clients really take to move.</p>`,
+`<p>הפקודה <code>dig +trace</code> עוברת בעצמה על השרשרת מה-root ועוקפת כל cache, ולכן היא הדרך הכי מהירה לראות <em>איפה</em> ה-resolution נשבר. שאר הפקודות כאן משוות בין השרתים שלך:</p>
 <pre>$ dig +trace +nodnssec api.example.com
 .            518400 IN NS a.root-servers.net.         ;; from root hints
 com.         172800 IN NS a.gtld-servers.net.         ;; root says: ask .com
@@ -1252,30 +1456,20 @@ api.example.com. 60 IN A  203.0.113.10                ;; authoritative answer
 $ for ns in $(dig +short NS example.com); do echo "$ns $(dig +short SOA example.com @$ns | awk '{print $3}')"; done
 # Ask an authoritative server directly, no recursion
 $ dig +norec api.example.com @ns-1234.awsdns-26.org</pre>
-<p>Common delegation bugs: <strong>lame delegation</strong> (the parent lists an NS that doesn't serve the zone - e.g. you deleted and recreated a Route 53 hosted zone, which gets <em>new</em> NS names, but the registrar still has the old ones); missing or stale <strong>glue</strong> for in-zone nameservers; NS records at the parent and in the zone disagreeing.</p>
-<p>Outages worth knowing: <strong>Dyn, Oct 2016</strong> - a Mirai botnet DDoS on a single managed DNS provider took Twitter, GitHub, Netflix and others offline (lesson: secondary DNS from a second provider). <strong>Facebook, Oct 2021</strong> - a backbone change withdrew BGP routes; their DNS servers, designed to withdraw themselves when unhealthy, disappeared, and ~6 h of global outage followed. <strong>AWS us-east-1, Oct 2025</strong> - a race condition in DynamoDB's DNS automation left the regional endpoint's record empty, and dependent services cascaded for hours.</p>
-<p><strong>Registrar security</strong>: the domain itself is the root of all your DNS. Enable <code>clientTransferProhibited</code>, <code>clientUpdateProhibited</code> and <code>clientDeleteProhibited</code>; for critical domains buy a <strong>registry lock</strong> (<code>server*Prohibited</code>, changes need out-of-band human verification); enforce MFA and SSO on the registrar account; turn on auto-renew with a valid card and alert 60 days before expiry.</p>
+<p>כל שורה ב-trace מעבירה את השאלה לרמה הבאה. אם השמות ברמה של <code>.com</code> הם לא השרתים הנוכחיים של הספק שלך, מצאת את הבעיה. הגרסה הנפוצה היא <strong>lame delegation</strong>, כשה-parent מפרט NS שלא מגיש את ה-zone. למשל, מחקת ויצרת מחדש hosted zone ב-Route 53, הוא קיבל שמות NS <em>חדשים</em>, ואצל ה-registrar עדיין רשומים הישנים. גרסאות אחרות הן <strong>glue</strong> חסר או ישן ל-nameservers שנמצאים בתוך ה-zone, ורשומות NS ששונות בין ה-parent ל-zone.</p>
+<p>שלוש תקלות מראות כמה דברים תלויים בשכבה הזאת:</p>
+<ul>
+<li><strong>Dyn, אוקטובר 2016.</strong> מתקפת DDoS של botnet Mirai על ספק DNS מנוהל אחד הורידה את Twitter, GitHub, Netflix ואחרים. הלקח הוא להחזיק secondary DNS מספק שני.</li>
+<li><strong>Facebook, אוקטובר 2021.</strong> שינוי ב-backbone ניתק את שרתי ה-DNS שלהם, שתוכננו לבטל את ה-routes שלהם ב-BGP כשהם לא בריאים. הם עשו את זה, ואחרי זה הגיעו בערך 6 שעות של השבתה גלובלית.</li>
+<li><strong>AWS us-east-1, אוקטובר 2025.</strong> race condition באוטומציית ה-DNS של DynamoDB השאיר את הרשומה של ה-endpoint האזורי ריקה, ושירותים תלויים נפלו בזה אחר זה במשך שעות.</li>
+</ul>
+<p>ולבסוף, הדומיין עצמו הוא השורש של כל ה-DNS שלך, והוא נשמר אצל ה-<strong>registrar</strong>. הפעל <code>clientTransferProhibited</code>, <code>clientUpdateProhibited</code> ו-<code>clientDeleteProhibited</code>. לדומיינים קריטיים קנה <strong>registry lock</strong> (<code>server*Prohibited</code>), שבו שינויים דורשים אימות אנושי בערוץ נפרד. אכוף MFA ו-SSO על החשבון, הפעל auto-renew עם כרטיס אשראי בתוקף, והגדר התראה 60 יום לפני התפוגה. אפשר לבדוק את המצב מבחוץ:</p>
 <pre>$ whois example.com | grep -i -E 'status|expir'
 Domain Status: clientTransferProhibited
 Domain Status: serverDeleteProhibited
-Registry Expiry Date: 2027-08-13T04:00:00Z</pre>`,
-`<p><code>dig +trace</code> עובר בעצמו על השרשרת מה-root, ועוקף כל cache - הדרך הכי מהירה לראות <em>איפה</em> ה-resolution נשבר:</p>
-<pre>$ dig +trace +nodnssec api.example.com
-.            518400 IN NS a.root-servers.net.         ;; from root hints
-com.         172800 IN NS a.gtld-servers.net.         ;; root says: ask .com
-example.com. 172800 IN NS ns-1234.awsdns-26.org.     ;; .com says: ask Route 53
-api.example.com. 60 IN A  203.0.113.10                ;; authoritative answer
-# Do all authoritative servers agree? Compare SOA serials
-$ for ns in $(dig +short NS example.com); do echo "$ns $(dig +short SOA example.com @$ns | awk '{print $3}')"; done
-# Ask an authoritative server directly, no recursion
-$ dig +norec api.example.com @ns-1234.awsdns-26.org</pre>
-<p>באגים נפוצים ב-delegation: <strong>lame delegation</strong> (ה-parent מפרט NS שלא מגיש את ה-zone - למשל מחקת ויצרת מחדש hosted zone ב-Route 53, שמקבל שמות NS <em>חדשים</em>, אבל אצל ה-registrar עדיין רשומים הישנים); <strong>glue</strong> חסר או ישן ל-nameservers שנמצאים בתוך ה-zone; רשומות NS אצל ה-parent ובתוך ה-zone שלא מסכימות.</p>
-<p>תקלות ששווה להכיר: <strong>Dyn, אוקטובר 2016</strong> - מתקפת DDoS של botnet Mirai על ספק DNS מנוהל אחד הורידה את Twitter, GitHub, Netflix ואחרים (הלקח: secondary DNS מספק שני). <strong>Facebook, אוקטובר 2021</strong> - שינוי ב-backbone משך routes של BGP; שרתי ה-DNS שלהם, שתוכננו להסיר את עצמם כשהם לא בריאים, נעלמו, ואחרי זה הגיעו בערך 6 שעות של השבתה גלובלית. <strong>AWS us-east-1, אוקטובר 2025</strong> - race condition באוטומציית ה-DNS של DynamoDB השאיר את הרשומה של ה-endpoint האזורי ריקה, ושירותים תלויים קרסו בשרשרת במשך שעות.</p>
-<p><strong>אבטחה אצל ה-registrar</strong>: הדומיין עצמו הוא השורש של כל ה-DNS שלך. תפעיל <code>clientTransferProhibited</code>, <code>clientUpdateProhibited</code> ו-<code>clientDeleteProhibited</code>; לדומיינים קריטיים תקנה <strong>registry lock</strong> (<code>server*Prohibited</code>, שינויים דורשים אימות אנושי מחוץ לערוץ); תאכוף MFA ו-SSO על חשבון ה-registrar; תפעיל auto-renew עם כרטיס אשראי בתוקף והתראה 60 יום לפני תפוגה.</p>
-<pre>$ whois example.com | grep -i -E 'status|expir'
-Domain Status: clientTransferProhibited
-Domain Status: serverDeleteProhibited
-Registry Expiry Date: 2027-08-13T04:00:00Z</pre>`
+Registry Expiry Date: 2027-08-13T04:00:00Z</pre>
+<p>עכשיו החלף את התוכנית של שורה אחת שהתחלנו בה. הורד את ה-TTL יומיים מראש, שנה את הרשומה, השאר את היעד הישן עד שהתעבורה שלו באמת נעלמת, ורק אז העלה את ה-TTL. ב-DNS לא דוחפים שינוי לעולם. מפרסמים אותו, ומחכים שהעולם ישאל שוב.</p>
+<p>המשך אל <a href="#/lesson/dns-records-resolution-lab">מעבדת ה-DNS</a> כדי להתאמן בקריאת <code>dig</code>, או אל <a href="#/lesson/dns-failover-in-practice">DNS failover בפועל</a> כדי למדוד כמה זמן באמת לוקח ללקוחות לעבור.</p>`
         )
       }
     ],

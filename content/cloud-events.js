@@ -9,11 +9,17 @@ INFRA.lessons.push({
   order: 30,
   icon: "📨",
   level: 2,
-  minutes: 14,
+  minutes: 17,
   title: { en: "Cloud Eventing Services: SQS, SNS, EventBridge, Service Bus, Event Grid, Pub/Sub", he: "שירותי Eventing בענן: SQS, SNS, EventBridge, Service Bus, Event Grid, Pub/Sub" },
   tldr: {
     en: "Every cloud sells four shapes — queue, topic, stream, event bus — under confusing names. Pick by the question 'who consumes, how many times, in what order, and do I need replay?', then design for at-least-once: idempotent consumers, a DLQ on everything, and timeouts that match your processing time.",
     he: "כל ענן מוכר ארבע צורות — queue, topic, stream, event bus — תחת שמות מבלבלים. בוחרים לפי השאלה 'מי צורך, כמה פעמים, באיזה סדר, והאם צריך replay?', ואז מתכננים ל-at-least-once: consumers אידמפוטנטיים, DLQ על כל דבר, ו-timeouts שמתאימים לזמן העיבוד."
+  },
+  intro: {
+    en: `<p>An order is placed, and five services need to know about it: billing, email, analytics, the warehouse and fraud detection. In the design meeting somebody says SQS, somebody else says EventBridge, and a third person asks why not Kinesis. On Azure the same meeting has Service Bus, Event Grid and Event Hubs.</p>
+<p>The names are confusing, but behind them there are only four shapes. In this lesson we'll map every service to its shape, learn the settings that decide whether you'll be woken up at night, and finish with a table that answers the question in the meeting. By the end you'll be able to choose a service, and to explain what happens to a message when its consumer fails.</p>`,
+    he: `<p>מישהו ביצע הזמנה, וחמישה שירותים צריכים לדעת על זה: billing, מיילים, analytics, המחסן וזיהוי הונאות. בפגישת התכנון אחד אומר SQS, אחר אומר EventBridge, ושלישי שואל למה לא Kinesis. ב-Azure באותה פגישה מדברים על Service Bus, על Event Grid ועל Event Hubs.</p>
+<p>השמות מבלבלים, אבל מאחוריהם יש רק ארבע צורות. בשיעור הזה נמפה כל שירות לצורה שלו, נלמד את ההגדרות שקובעות אם יעירו אותך בלילה, ונסיים בטבלה שעונה על השאלה מהפגישה. בסוף תדע לבחור שירות, ולהסביר מה קורה להודעה כשה-consumer שלה נכשל.</p>`
   },
   analogy: {
     en: "A queue is the deli ticket machine: each ticket is served by exactly one clerk. A topic is the PA system: everyone subscribed hears every announcement. A stream is the CCTV recording: anyone can rewind and watch from any point. An event bus is the building's mail room: it reads the envelope and routes each letter to whichever departments asked for that kind of mail.",
@@ -21,9 +27,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The four shapes and every cloud's name for them", he: "ארבע הצורות והשם שכל ענן נותן להן" },
+      h: { en: "Four shapes, many names", he: "ארבע צורות, הרבה שמות" },
       body: {
-        en: `<p><code>arch-brokers</code> covers the theory of queue vs pub/sub vs log. Here is the managed-service map — the thing you actually click in the console:</p>
+        en: `<p>The theory of queue, pub/sub and log is covered in <code>arch-brokers</code> (<a href="#/lesson/arch-brokers">read it here</a>). This is the map of the managed services, the things you actually click in the console. Start from the last column, find your situation, and then look for the name in your cloud:</p>
 <table>
 <tr><th>Shape</th><th>AWS</th><th>Azure</th><th>GCP</th><th>Use when</th></tr>
 <tr><td>Queue (work distribution, 1 consumer per msg)</td><td>SQS (Standard / FIFO)</td><td>Service Bus queues (Storage Queues for the cheap/simple case)</td><td>Pub/Sub with one pull subscription (Cloud Tasks for HTTP task dispatch)</td><td>Background jobs, buffering spikes, decoupling a slow worker</td></tr>
@@ -31,9 +37,10 @@ INFRA.lessons.push({
 <tr><td>Stream (ordered, retained, replayable log)</td><td>Kinesis Data Streams (or MSK = managed Kafka)</td><td>Event Hubs (Kafka-compatible endpoint)</td><td>Pub/Sub with seek, or Managed Service for Apache Kafka</td><td>Clickstream, telemetry, CDC, many readers at their own pace</td></tr>
 <tr><td>Event bus (content-based routing of discrete events)</td><td>EventBridge</td><td>Event Grid</td><td>Eventarc</td><td>React to cloud/SaaS events, route by event content, cross-account integration</td></tr>
 </table>
-<p>Delivery guarantee across almost all of them: <strong>at-least-once</strong>. Duplicates will happen (a consumer crashes after doing the work but before acking). "Exactly-once" offerings (SQS FIFO dedup, Pub/Sub exactly-once, Service Bus duplicate detection) shrink the window — they do not remove the need for idempotent consumers once your side effects leave the broker (DB writes, emails, payments).</p>
-<blockquote>💡 Real world: the most common production architecture on AWS is still the boring one — SNS topic fanned out to one SQS queue per consuming service, each with its own DLQ. Each team scales, pauses and replays its own queue without touching anyone else.</blockquote>`,
-        he: `<p>את התאוריה של queue מול pub/sub מול log מכסה <code>arch-brokers</code>. כאן המפה של השירותים המנוהלים — מה שבאמת לוחצים עליו ב-console:</p>
+<p>Almost all of them give the same delivery guarantee, <strong>at-least-once</strong>. So duplicates will happen, for example when a consumer finishes the work and crashes before the ack. The "exactly-once" features (SQS FIFO dedup, Pub/Sub exactly-once, Service Bus duplicate detection) make this rarer. They don't free you from writing idempotent consumers once the side effects leave the broker: a DB write, an email, a payment.</p>
+<blockquote>💡 Real world: the most common production architecture on AWS is still the boring one. An SNS topic fans out to one SQS queue per consuming service, and each queue has its own DLQ. Every team scales, pauses and replays its own queue without touching anyone else.</blockquote>
+<p>Since that pair is so common, let's look at it closely.</p>`,
+        he: `<p>את התאוריה של queue, pub/sub ו-log מכסה <code>arch-brokers</code> (<a href="#/lesson/arch-brokers">לשיעור</a>). זאת המפה של השירותים המנוהלים, מה שבאמת לוחצים עליו ב-console. התחל מהעמודה האחרונה, מצא את המצב שלך, ואז חפש את השם בענן שלך:</p>
 <table>
 <tr><th>צורה</th><th>AWS</th><th>Azure</th><th>GCP</th><th>מתי</th></tr>
 <tr><td>Queue (חלוקת עבודה, consumer אחד להודעה)</td><td>SQS (Standard / FIFO)</td><td>Service Bus queues (ו-Storage Queues למקרה הזול והפשוט)</td><td>Pub/Sub עם pull subscription אחד (Cloud Tasks ל-dispatch של משימות HTTP)</td><td>Background jobs, ספיגת קפיצות עומס, ניתוק worker איטי</td></tr>
@@ -41,28 +48,31 @@ INFRA.lessons.push({
 <tr><td>Stream (log מסודר, נשמר, אפשר replay)</td><td>Kinesis Data Streams (או MSK = Kafka מנוהל)</td><td>Event Hubs (עם endpoint תואם Kafka)</td><td>Pub/Sub עם seek, או Managed Service for Apache Kafka</td><td>Clickstream, טלמטריה, CDC, הרבה קוראים כל אחד בקצב שלו</td></tr>
 <tr><td>Event bus (ניתוב לפי תוכן של events בודדים)</td><td>EventBridge</td><td>Event Grid</td><td>Eventarc</td><td>תגובה ל-events של הענן או של SaaS, ניתוב לפי תוכן ה-event, אינטגרציה בין accounts</td></tr>
 </table>
-<p>הבטחת המסירה כמעט בכולם: <strong>at-least-once</strong>. כפילויות יקרו (consumer קורס אחרי שעשה את העבודה ולפני ה-ack). ההצעות של "exactly-once" (dedup ב-SQS FIFO, exactly-once ב-Pub/Sub, duplicate detection ב-Service Bus) מקטינות את החלון — הן לא פוטרות אותך מ-consumers אידמפוטנטיים ברגע שה-side effects יוצאים מה-broker (כתיבה ל-DB, מיילים, תשלומים).</p>
-<blockquote>💡 Real world: הארכיטקטורה הנפוצה ביותר ב-production על AWS היא עדיין המשעממת — SNS topic שעושה fan-out ל-SQS queue אחד לכל שירות צורך, לכל אחד DLQ משלו. כל צוות עושה scale, עוצר ועושה replay ל-queue שלו בלי לגעת באף אחד אחר.</blockquote>`
+<p>כמעט כולם נותנים אותה הבטחת מסירה, <strong>at-least-once</strong>. לכן כפילויות יקרו, למשל כש-consumer מסיים את העבודה וקורס לפני ה-ack. יכולות ה-"exactly-once" (dedup ב-SQS FIFO, exactly-once ב-Pub/Sub, duplicate detection ב-Service Bus) הופכות את זה לנדיר יותר. הן לא פוטרות אותך מ-consumers אידמפוטנטיים ברגע שה-side effects יוצאים מה-broker: כתיבה ל-DB, מייל, תשלום.</p>
+<blockquote>💡 מהשטח: הארכיטקטורה הנפוצה ביותר ב-production על AWS היא עדיין המשעממת. SNS topic עושה fan-out ל-SQS queue אחד לכל שירות צורך, ולכל queue יש DLQ משלו. כל צוות עושה scale, עוצר ועושה replay ל-queue שלו בלי לגעת באף אחד אחר.</blockquote>
+<p>הזוג הזה כל כך נפוץ, שכדאי להסתכל עליו מקרוב.</p>`
       }
     },
     {
-      h: { en: "SQS and SNS: the knobs that decide your incidents", he: "SQS ו-SNS: הכפתורים שקובעים את התקלות שלך" },
+      h: { en: "SQS and SNS: the settings behind most incidents", he: "SQS ו-SNS: ההגדרות שמאחורי רוב התקלות" },
       body: {
-        en: `<table>
+        en: `<p>SQS comes in two types. Take Standard unless you really need order:</p>
+<table>
 <tr><th></th><th>SQS Standard</th><th>SQS FIFO</th></tr>
 <tr><td>Ordering</td><td>Best effort</td><td>Strict within a <code>MessageGroupId</code></td></tr>
 <tr><td>Duplicates</td><td>Possible</td><td>Deduplicated for 5 min (<code>MessageDeduplicationId</code> or content-based)</td></tr>
 <tr><td>Throughput</td><td>Nearly unlimited</td><td>300 API calls/s per action (3,000 msg/s with batches of 10); high-throughput mode goes far higher, per region — check current quotas</td></tr>
 </table>
-<p>The settings that matter:</p>
+<p>Most SQS incidents come from the settings, not from the type. The first one is worth understanding well. When a worker calls <code>ReceiveMessage</code>, the message is hidden, not deleted. If the worker doesn't call <code>DeleteMessage</code> before the <strong>visibility timeout</strong> ends (30 s by default, 12 h at most), the message appears again and another worker takes it. Set it comfortably above your p99 processing time. For Lambda triggers, AWS recommends at least 6x the function timeout.</p>
+<p>The rest are shorter:</p>
 <ul>
-<li><strong>Visibility timeout</strong> (default 30 s, max 12 h): after <code>ReceiveMessage</code> the message is hidden, not deleted. If you don't <code>DeleteMessage</code> in time, it reappears and another worker gets it. Rule: set it comfortably above your p99 processing time; for Lambda triggers AWS recommends ≥ 6x the function timeout.</li>
-<li><strong>Long polling</strong>: <code>WaitTimeSeconds</code> up to 20 s. Short polling returns immediately (often empty) and you pay per request — long polling cuts empty receives and cost dramatically.</li>
-<li><strong>Batch</strong>: up to 10 messages per receive/send/delete call. Pricing is per request (each 64 KB chunk counts as a request), so batching is a direct cost lever.</li>
-<li><strong>Message size</strong>: the classic limit was 256 KiB; AWS raised SQS to 1 MiB and EventBridge events to 1 MB, and SNS can be configured up to 1 MiB (256 KiB by default) — check current quotas and remember the smallest hop wins. For larger payloads use the claim-check pattern: put the blob in S3 and send the key (the SQS Extended Client Library does this for you).</li>
-<li><strong>Retention</strong>: default 4 days, max 14 days. <strong>Delay</strong>: up to 15 min per queue or per message (Standard).</li>
-<li><strong>DLQ</strong> via a redrive policy: after <code>maxReceiveCount</code> receives, the message moves to the DLQ. Set the DLQ retention to the max — the age clock does not reset on Standard queues when a message moves.</li>
+<li><strong>Long polling</strong>: set <code>WaitTimeSeconds</code> to up to 20 s. Short polling returns immediately, often with nothing, and you pay for each request.</li>
+<li><strong>Batch</strong>: up to 10 messages in one receive, send or delete call. You pay per request (each 64 KB chunk counts as one), so batching cuts the cost directly.</li>
+<li><strong>Message size</strong>: the classic limit was 256 KiB. AWS raised SQS to 1 MiB and EventBridge events to 1 MB, and SNS can be configured up to 1 MiB (256 KiB by default). Check current quotas, and remember that the smallest hop wins. For larger payloads use the claim-check pattern: put the blob in S3 and send its key. The SQS Extended Client Library does this for you.</li>
+<li><strong>Retention and delay</strong>: messages are kept for 4 days by default and 14 at most. You can delay them by up to 15 min, per queue or per message (Standard).</li>
+<li><strong>DLQ</strong>: with a redrive policy, a message moves to the DLQ after <code>maxReceiveCount</code> receives. Give the DLQ the maximum retention, because on Standard queues the message's age isn't reset when it moves.</li>
 </ul>
+<p>Here they are together. We create a DLQ with 14 days of retention, connect the main queue to it, and at the end move the messages back once the bug is fixed:</p>
 <pre>aws sqs create-queue --queue-name orders-dlq --attributes MessageRetentionPeriod=1209600
 aws sqs set-queue-attributes --queue-url $Q --attributes '{
   "VisibilityTimeout": "180",
@@ -71,23 +81,27 @@ aws sqs set-queue-attributes --queue-url $Q --attributes '{
 }'
 # after fixing the bug, move messages back:
 aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:111122223333:orders-dlq</pre>
-<p><strong>SNS</strong> pushes each publish to every subscription (SQS, Lambda, HTTPS, email, SMS, Firehose). Use <strong>subscription filter policies</strong> so each queue only receives what it cares about, and enable <strong>raw message delivery</strong> to SQS so consumers don't have to unwrap the SNS JSON envelope. SNS FIFO topics fan out to SQS queues with ordering per message group.</p>
-<blockquote>⚠️ Production tip: with Lambda + SQS, enable <code>ReportBatchItemFailures</code>. Without it, one bad message in a batch of 10 makes the whole batch fail and all 10 get retried — and the 9 good ones get processed again and again.</blockquote>`,
-        he: `<table>
+<p>With these values a message gets 5 attempts of up to 3 minutes each, and then waits in the DLQ for a person.</p>
+<p><strong>SNS</strong> pushes each message to every subscription: SQS, Lambda, HTTPS, email, SMS or Firehose. Use <strong>subscription filter policies</strong>, so that each queue receives only what it cares about. Enable <strong>raw message delivery</strong> to SQS as well, so that consumers don't have to unwrap SNS's JSON envelope. SNS FIFO topics fan out to SQS queues and keep the order within each message group.</p>
+<blockquote>⚠️ Production tip: with Lambda + SQS, enable <code>ReportBatchItemFailures</code>. Without it, one bad message in a batch of 10 fails the whole batch. All 10 are retried, and the 9 good ones are processed again and again.</blockquote>
+<p>SNS filters are fairly simple. When the routing itself becomes the problem, there's another service.</p>`,
+        he: `<p>SQS מגיע בשני סוגים. קח Standard, אלא אם אתה באמת צריך סדר:</p>
+<table>
 <tr><th></th><th>SQS Standard</th><th>SQS FIFO</th></tr>
 <tr><td>סדר</td><td>Best effort</td><td>קפדני בתוך <code>MessageGroupId</code></td></tr>
 <tr><td>כפילויות</td><td>אפשריות</td><td>Dedup לחלון של 5 דקות (<code>MessageDeduplicationId</code> או לפי תוכן)</td></tr>
 <tr><td>Throughput</td><td>כמעט בלי גבול</td><td>300 קריאות API לשנייה לפעולה (3,000 הודעות לשנייה ב-batches של 10); high-throughput mode מגיע להרבה יותר, תלוי region — בדוק quotas עדכניים</td></tr>
 </table>
-<p>ההגדרות שחשובות:</p>
+<p>רוב התקלות ב-SQS מגיעות מההגדרות ולא מהסוג. את הראשונה כדאי להבין היטב. כש-worker קורא ל-<code>ReceiveMessage</code>, ההודעה מוסתרת, לא נמחקת. אם ה-worker לא קורא ל-<code>DeleteMessage</code> לפני שה-<strong>visibility timeout</strong> נגמר (30 שניות כברירת מחדל, 12 שעות לכל היותר), ההודעה מופיעה שוב ו-worker אחר לוקח אותה. הגדר אותו ברווח נוח מעל ה-p99 של זמן העיבוד. ל-triggers של Lambda, AWS ממליצים על לפחות פי 6 מה-timeout של הפונקציה.</p>
+<p>השאר קצרות יותר:</p>
 <ul>
-<li><strong>Visibility timeout</strong> (ברירת מחדל 30 שניות, מקסימום 12 שעות): אחרי <code>ReceiveMessage</code> ההודעה מוסתרת, לא נמחקת. אם לא עשית <code>DeleteMessage</code> בזמן, היא חוזרת ו-worker אחר מקבל אותה. הכלל: לשים אותו בנוחות מעל ה-p99 של זמן העיבוד; ל-trigger של Lambda, AWS ממליצים על לפחות פי 6 מה-timeout של הפונקציה.</li>
-<li><strong>Long polling</strong>: <code>WaitTimeSeconds</code> עד 20 שניות. Short polling חוזר מיד (הרבה פעמים ריק) ומשלמים לכל request — long polling מוריד דרמטית את ה-receives הריקים ואת העלות.</li>
-<li><strong>Batch</strong>: עד 10 הודעות לקריאת receive/send/delete. התמחור הוא לפי request (כל 64 KB נספרים כ-request), אז batching הוא מנוף עלות ישיר.</li>
-<li><strong>גודל הודעה</strong>: הגבול הקלאסי היה 256 KiB; AWS העלו את SQS ל-1 MiB ואת ה-events של EventBridge ל-1 MB, וב-SNS אפשר להגדיר עד 1 MiB (ברירת המחדל 256 KiB) — בדוק quotas עדכניים, ותזכור שה-hop הקטן ביותר קובע. ל-payloads גדולים משתמשים ב-claim-check pattern: שמים את ה-blob ב-S3 ושולחים את ה-key (ה-SQS Extended Client Library עושה את זה בשבילך).</li>
-<li><strong>Retention</strong>: ברירת מחדל 4 ימים, מקסימום 14. <strong>Delay</strong>: עד 15 דקות לכל queue או לכל הודעה (ב-Standard).</li>
-<li><strong>DLQ</strong> דרך redrive policy: אחרי <code>maxReceiveCount</code> קבלות, ההודעה עוברת ל-DLQ. שים ל-DLQ את ה-retention המקסימלי — בתורי Standard שעון הגיל של ההודעה לא מתאפס כשהיא עוברת.</li>
+<li><strong>Long polling</strong>: הגדר <code>WaitTimeSeconds</code> עד 20 שניות. Short polling חוזר מיד, הרבה פעמים בלי כלום, ומשלמים על כל request.</li>
+<li><strong>Batch</strong>: עד 10 הודעות בקריאת receive, send או delete אחת. משלמים לפי request (כל 64 KB נספרים כאחד), ולכן batching מוריד עלות ישירות.</li>
+<li><strong>גודל הודעה</strong>: הגבול הקלאסי היה 256 KiB. ב-AWS העלו את SQS ל-1 MiB ואת ה-events של EventBridge ל-1 MB, וב-SNS אפשר להגדיר עד 1 MiB (ברירת המחדל 256 KiB). בדוק quotas עדכניים, וזכור שה-hop הקטן ביותר קובע. ל-payloads גדולים יותר משתמשים ב-claim-check pattern: שמים את ה-blob ב-S3 ושולחים את ה-key שלו. ה-SQS Extended Client Library עושה את זה בשבילך.</li>
+<li><strong>Retention ו-delay</strong>: הודעות נשמרות 4 ימים כברירת מחדל ו-14 לכל היותר. אפשר לעכב אותן עד 15 דקות, לכל queue או לכל הודעה (ב-Standard).</li>
+<li><strong>DLQ</strong>: עם redrive policy, הודעה עוברת ל-DLQ אחרי <code>maxReceiveCount</code> קבלות. תן ל-DLQ את ה-retention המקסימלי, כי בתורי Standard גיל ההודעה לא מתאפס כשהיא עוברת.</li>
 </ul>
+<p>הנה הכול ביחד. יוצרים DLQ עם 14 ימי retention, מחברים אליו את ה-queue הראשי, ובסוף מחזירים את ההודעות אחרי שהבאג תוקן:</p>
 <pre>aws sqs create-queue --queue-name orders-dlq --attributes MessageRetentionPeriod=1209600
 aws sqs set-queue-attributes --queue-url $Q --attributes '{
   "VisibilityTimeout": "180",
@@ -96,14 +110,17 @@ aws sqs set-queue-attributes --queue-url $Q --attributes '{
 }'
 # after fixing the bug, move messages back:
 aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:111122223333:orders-dlq</pre>
-<p><strong>SNS</strong> דוחף כל publish לכל subscription (SQS, Lambda, HTTPS, מייל, SMS, Firehose). משתמשים ב-<strong>subscription filter policies</strong> כדי שכל queue יקבל רק מה שמעניין אותו, ומפעילים <strong>raw message delivery</strong> ל-SQS כדי שה-consumers לא יצטרכו לפרק את מעטפת ה-JSON של SNS. SNS FIFO topics עושים fan-out ל-SQS queues עם סדר לפי message group.</p>
-<blockquote>⚠️ Production tip: עם Lambda + SQS, תפעיל <code>ReportBatchItemFailures</code>. בלי זה, הודעה רעה אחת ב-batch של 10 מכשילה את כל ה-batch וכל ה-10 חוזרים — וה-9 הטובות מעובדות שוב ושוב.</blockquote>`
+<p>עם הערכים האלה הודעה מקבלת 5 ניסיונות של עד 3 דקות כל אחד, ואז מחכה ב-DLQ לאדם.</p>
+<p><strong>SNS</strong> דוחף כל הודעה לכל subscription: SQS, Lambda, HTTPS, מייל, SMS או Firehose. השתמש ב-<strong>subscription filter policies</strong>, כדי שכל queue יקבל רק מה שמעניין אותו. הפעל גם <strong>raw message delivery</strong> ל-SQS, כדי שה-consumers לא יצטרכו לפרק את מעטפת ה-JSON של SNS. SNS FIFO topics עושים fan-out ל-SQS queues ושומרים על הסדר בתוך כל message group.</p>
+<blockquote>⚠️ טיפ לפרודקשן: עם Lambda + SQS, הפעל <code>ReportBatchItemFailures</code>. בלי זה, הודעה רעה אחת ב-batch של 10 מכשילה את כל ה-batch. כל ה-10 חוזרות, ו-9 הטובות מעובדות שוב ושוב.</blockquote>
+<p>הסינון של SNS די פשוט. כשהניתוב עצמו הופך לבעיה, יש שירות אחר.</p>`
       }
     },
     {
-      h: { en: "EventBridge: buses, patterns, Scheduler, Pipes, archive & replay", he: "EventBridge: buses, patterns, Scheduler, Pipes, archive ו-replay" },
+      h: { en: "EventBridge routes, Kinesis remembers", he: "EventBridge מנתב, Kinesis זוכר" },
       body: {
-        en: `<p>EventBridge is a router, not a queue. Events land on a <strong>bus</strong> (the <code>default</code> bus receives AWS service events; you create custom buses for your own domain events; partner buses receive SaaS events like Zendesk or Datadog). <strong>Rules</strong> match events with a JSON <strong>pattern</strong> and send them to up to 5 targets each (Lambda, SQS, Step Functions, API destinations, another bus, cross-account).</p>
+        en: `<p>EventBridge is a router, not a queue. Events arrive on a <strong>bus</strong>. The <code>default</code> bus receives events from AWS services, you create custom buses for the events of your own domain, and partner buses receive events from SaaS such as Zendesk or Datadog. <strong>Rules</strong> match events by a JSON <strong>pattern</strong>, and each rule sends them to up to 5 targets (Lambda, SQS, Step Functions, API destinations, another bus, another account).</p>
+<p>This pattern matches expensive orders of gift cards from outside the US:</p>
 <pre>{
   "source": ["shop.orders"],
   "detail-type": ["OrderPlaced"],
@@ -113,6 +130,7 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:111122223333:
     "sku":     [{ "prefix": "GIFT-" }]
   }
 }</pre>
+<p>And this is how a service sends an event, and how you test the pattern before you deploy the rule:</p>
 <pre>aws events put-events --entries '[{
   "EventBusName": "shop",
   "Source": "shop.orders",
@@ -120,16 +138,20 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:111122223333:
   "Detail": "{\\"orderId\\":\\"o-981\\",\\"total\\":1250,\\"country\\":\\"IL\\",\\"sku\\":\\"GIFT-50\\"}"
 }]'
 aws events test-event-pattern --event file://event.json --event-pattern file://pattern.json</pre>
+<p>The event has a total of 1250, the country IL and an SKU that starts with GIFT-, so it matches. All the fields must match, while the values inside one list are alternatives.</p>
+<p>A router doesn't keep messages, so the important question is what happens on failure. These are the features to know:</p>
 <ul>
-<li><strong>Retries</strong>: failed target deliveries are retried with backoff for up to 24 h / 185 attempts by default (both configurable). Attach a <strong>DLQ (SQS) per target</strong>, or failed events are silently dropped after the retry window.</li>
-<li><strong>Archive &amp; replay</strong>: archive all or a filtered subset of events on a bus (retention you choose), then replay a time range back onto the bus — great after fixing a consumer bug. Replayed events carry a <code>replay-name</code> field; make sure consumers are idempotent.</li>
-<li><strong>EventBridge Scheduler</strong>: a separate service for one-off (<code>at(...)</code>), <code>rate(...)</code> and <code>cron(...)</code> schedules with time zones and flexible windows, scaling to millions of schedules — the modern replacement for scheduled rules.</li>
-<li><strong>Pipes</strong>: point-to-point source → filter → optional enrichment (Lambda, Step Functions, API) → target. Sources include SQS, Kinesis, DynamoDB Streams, MSK. It replaces the "glue Lambda" that just reads from a queue and forwards.</li>
-<li><strong>Schema registry</strong> can discover event shapes and generate code bindings.</li>
+<li><strong>Retries</strong>: a failed delivery is retried with backoff for up to 24 h / 185 attempts by default (you can configure both). After that the event is dropped silently, unless you attached a <strong>DLQ (SQS) to the target</strong>.</li>
+<li><strong>Archive and replay</strong>: keep all the events on a bus, or a filtered part of them, for as long as you choose. Then replay a time range back onto the bus, for example after you fixed a bug in a consumer. Replayed events carry a <code>replay-name</code> field, and the consumers must be idempotent.</li>
+<li><strong>EventBridge Scheduler</strong> is a separate service for one-off (<code>at(...)</code>), <code>rate(...)</code> and <code>cron(...)</code> schedules, with time zones and flexible windows. It scales to millions of schedules, and replaces the older scheduled rules.</li>
+<li><strong>Pipes</strong> connect one source to one target: source → filter → optional enrichment (Lambda, Step Functions, API) → target. Sources include SQS, Kinesis, DynamoDB Streams and MSK. A pipe replaces the "glue Lambda" that only reads from a queue and forwards.</li>
+<li>The <strong>schema registry</strong> can discover the shapes of your events and generate code bindings.</li>
 </ul>
-<p>Limits to know: up to 1 MB per <code>PutEvents</code> request, which one event may use in full (billed in 64 KB chunks); <code>PutEvents</code> throughput is a region-dependent soft quota; delivery latency is typically sub-second but not guaranteed — don't put EventBridge in a latency-critical synchronous path.</p>
-<p><strong>Kinesis Data Streams</strong> is the stream option: each shard ingests 1 MB/s or 1,000 records/s and serves 2 MB/s of reads (shared, or 2 MB/s per consumer with enhanced fan-out). Ordering is per partition key/shard; retention 24 h by default, extendable to 365 days. On-demand mode autoscales shards; provisioned mode is cheaper when traffic is steady.</p>`,
-        he: `<p>EventBridge הוא router, לא queue. Events נוחתים על <strong>bus</strong> (ה-bus ה-<code>default</code> מקבל events של שירותי AWS; יוצרים custom buses ל-domain events שלך; partner buses מקבלים events של SaaS כמו Zendesk או Datadog). <strong>Rules</strong> מתאימים events לפי <strong>pattern</strong> של JSON ושולחים אותם לעד 5 targets כל אחד (Lambda, SQS, Step Functions, API destinations, bus אחר, account אחר).</p>
+<p>There are limits as well. A <code>PutEvents</code> request can be up to 1 MB, and one event may use all of it (billed in 64 KB chunks). The throughput of <code>PutEvents</code> is a soft quota that depends on the region. Delivery usually takes less than a second, but it isn't guaranteed, so keep EventBridge out of a synchronous path where latency is critical.</p>
+<p>If you need history and high volume, the shape is a stream. In <strong>Kinesis Data Streams</strong>, each shard takes in 1 MB/s or 1,000 records/s, and serves 2 MB/s of reads (shared, or 2 MB/s per consumer with enhanced fan-out). Order is kept per partition key. Data is kept for 24 h by default, and up to 365 days. On-demand mode scales the shards for you, and provisioned mode is cheaper when traffic is steady.</p>
+<p>What if your company isn't on AWS?</p>`,
+        he: `<p>EventBridge הוא router, לא queue. Events מגיעים ל-<strong>bus</strong>. ה-bus בשם <code>default</code> מקבל events של שירותי AWS, אתה יוצר custom buses ל-events של ה-domain שלך, ו-partner buses מקבלים events מ-SaaS כמו Zendesk או Datadog. <strong>Rules</strong> מתאימים events לפי <strong>pattern</strong> ב-JSON, וכל rule שולח אותם לעד 5 targets (Lambda, SQS, Step Functions, API destinations, bus אחר, account אחר).</p>
+<p>ה-pattern הזה תופס הזמנות יקרות של כרטיסי מתנה מחוץ לארה"ב:</p>
 <pre>{
   "source": ["shop.orders"],
   "detail-type": ["OrderPlaced"],
@@ -139,6 +161,7 @@ aws events test-event-pattern --event file://event.json --event-pattern file://p
     "sku":     [{ "prefix": "GIFT-" }]
   }
 }</pre>
+<p>וכך שירות שולח event, וכך בודקים את ה-pattern לפני שעושים deploy ל-rule:</p>
 <pre>aws events put-events --entries '[{
   "EventBusName": "shop",
   "Source": "shop.orders",
@@ -146,21 +169,24 @@ aws events test-event-pattern --event file://event.json --event-pattern file://p
   "Detail": "{\\"orderId\\":\\"o-981\\",\\"total\\":1250,\\"country\\":\\"IL\\",\\"sku\\":\\"GIFT-50\\"}"
 }]'
 aws events test-event-pattern --event file://event.json --event-pattern file://pattern.json</pre>
+<p>ב-event יש total של 1250, מדינה IL ו-SKU שמתחיל ב-GIFT-, ולכן הוא מתאים. כל השדות חייבים להתאים, ואילו הערכים בתוך רשימה אחת הם חלופות.</p>
+<p>Router לא שומר הודעות, ולכן השאלה החשובה היא מה קורה בכישלון. אלה היכולות שצריך להכיר:</p>
 <ul>
-<li><strong>Retries</strong>: מסירות שנכשלו ל-target מקבלות retry עם backoff עד 24 שעות / 185 ניסיונות כברירת מחדל (שניהם ניתנים להגדרה). תצמיד <strong>DLQ (SQS) לכל target</strong>, אחרת events שנכשלו נזרקים בשקט אחרי חלון ה-retry.</li>
-<li><strong>Archive ו-replay</strong>: שומרים את כל ה-events על bus או תת-קבוצה מסוננת (עם retention שאתה בוחר), ואז עושים replay לטווח זמן בחזרה ל-bus — מצוין אחרי תיקון באג ב-consumer. ל-events שעברו replay יש שדה <code>replay-name</code>; תוודא שה-consumers אידמפוטנטיים.</li>
-<li><strong>EventBridge Scheduler</strong>: שירות נפרד ל-schedules חד-פעמיים (<code>at(...)</code>), <code>rate(...)</code> ו-<code>cron(...)</code> עם time zones וחלונות גמישים, שמגיע למיליוני schedules — המחליף המודרני ל-scheduled rules.</li>
-<li><strong>Pipes</strong>: חיבור נקודה-לנקודה source ← filter ← enrichment אופציונלי (Lambda, Step Functions, API) ← target. ה-sources כוללים SQS, Kinesis, DynamoDB Streams, MSK. זה מחליף את ה-"Lambda דבק" שרק קורא מ-queue ומעביר הלאה.</li>
-<li><strong>Schema registry</strong> יודע לגלות את מבנה ה-events ולייצר code bindings.</li>
+<li><strong>Retries</strong>: מסירה שנכשלה מקבלת retry עם backoff עד 24 שעות / 185 ניסיונות כברירת מחדל (אפשר להגדיר את שניהם). אחר כך ה-event נזרק בשקט, אלא אם הצמדת <strong>DLQ (SQS) ל-target</strong>.</li>
+<li><strong>Archive ו-replay</strong>: שומרים את כל ה-events על bus, או חלק מסונן מהם, לכמה זמן שתבחר. אחר כך עושים replay לטווח זמן בחזרה ל-bus, למשל אחרי שתיקנת באג ב-consumer. ל-events כאלה יש שדה <code>replay-name</code>, וה-consumers חייבים להיות אידמפוטנטיים.</li>
+<li><strong>EventBridge Scheduler</strong> הוא שירות נפרד ל-schedules חד-פעמיים (<code>at(...)</code>), ל-<code>rate(...)</code> ול-<code>cron(...)</code>, עם time zones וחלונות גמישים. הוא מגיע למיליוני schedules, ומחליף את ה-scheduled rules הישנים.</li>
+<li><strong>Pipes</strong> מחברים source אחד ל-target אחד: source ← filter ← enrichment אופציונלי (Lambda, Step Functions, API) ← target. ה-sources כוללים SQS, Kinesis, DynamoDB Streams ו-MSK. Pipe מחליף את "Lambda הדבק" שרק קורא מ-queue ומעביר הלאה.</li>
+<li>ה-<strong>schema registry</strong> יודע לגלות את המבנה של ה-events שלך ולייצר code bindings.</li>
 </ul>
-<p>גבולות שכדאי להכיר: עד 1 MB לבקשת <code>PutEvents</code>, ו-event אחד יכול לנצל את כולה (חיוב ביחידות של 64 KB); ה-throughput של <code>PutEvents</code> הוא soft quota שתלוי ב-region; ה-latency של המסירה בדרך כלל מתחת לשנייה אבל לא מובטח — אל תשים את EventBridge במסלול סינכרוני קריטי ל-latency.</p>
-<p><strong>Kinesis Data Streams</strong> הוא האופציה של stream: כל shard קולט 1 MB/s או 1,000 records לשנייה ומגיש 2 MB/s לקריאה (משותף, או 2 MB/s לכל consumer עם enhanced fan-out). הסדר הוא לפי partition key/shard; retention של 24 שעות כברירת מחדל, אפשר להאריך עד 365 ימים. On-demand mode עושה autoscale ל-shards; provisioned mode זול יותר כשהתעבורה יציבה.</p>`
+<p>יש גם גבולות. בקשת <code>PutEvents</code> יכולה להגיע ל-1 MB, ו-event אחד יכול לנצל את כולה (החיוב ביחידות של 64 KB). ה-throughput של <code>PutEvents</code> הוא soft quota שתלוי ב-region. המסירה לוקחת בדרך כלל פחות משנייה, אבל זה לא מובטח, ולכן אל תשים את EventBridge במסלול סינכרוני שבו ה-latency קריטי.</p>
+<p>אם צריך היסטוריה ונפח גבוה, הצורה היא stream. ב-<strong>Kinesis Data Streams</strong>, כל shard קולט 1 MB/s או 1,000 records לשנייה, ומגיש 2 MB/s לקריאה (משותף, או 2 MB/s לכל consumer עם enhanced fan-out). הסדר נשמר לפי partition key. הנתונים נשמרים 24 שעות כברירת מחדל, ועד 365 ימים. On-demand mode עושה scale ל-shards בשבילך, ו-provisioned mode זול יותר כשהתעבורה יציבה.</p>
+<p>ומה אם החברה שלך לא ב-AWS?</p>`
       }
     },
     {
-      h: { en: "Azure and GCP: Service Bus vs Event Grid vs Event Hubs, Pub/Sub & Eventarc", he: "Azure ו-GCP: Service Bus מול Event Grid מול Event Hubs, Pub/Sub ו-Eventarc" },
+      h: { en: "The same choice on Azure and GCP", he: "אותה בחירה ב-Azure וב-GCP" },
       body: {
-        en: `<p>Azure splits by intent, and Microsoft's own guidance is "messages vs events vs event streams":</p>
+        en: `<p>Azure divides the services by intent. Microsoft describes it as "messages vs events vs event streams", and the row "Payload intent" is the one that decides:</p>
 <table>
 <tr><th></th><th>Service Bus</th><th>Event Grid</th><th>Event Hubs</th></tr>
 <tr><td>Shape</td><td>Queue + topics (enterprise broker)</td><td>Push-based event router</td><td>Partitioned stream (Kafka API)</td></tr>
@@ -168,8 +194,15 @@ aws events test-event-pattern --event file://event.json --event-pattern file://p
 <tr><td>Key features</td><td>Peek-lock, sessions (FIFO per session), duplicate detection, scheduled messages, transactions, built-in DLQ, max delivery count (default 10)</td><td>Filters, CloudEvents 1.0 native, retries up to 24 h (default 30 attempts), dead-letter to Blob storage</td><td>Partitions, consumer groups, Capture to Storage/Data Lake, retention 1-7 days (Standard), longer on Premium/Dedicated</td></tr>
 <tr><td>Size/scale</td><td>256 KB msgs on Standard, up to 100 MB on Premium</td><td>1 MB events (billed in 64 KB units)</td><td>1 throughput unit ≈ 1 MB/s in, 2 MB/s out</td></tr>
 </table>
-<p>A classic combo: Blob Storage emits <code>BlobCreated</code> → Event Grid → Service Bus queue → worker. Event Grid gives reach; Service Bus gives durability, retries and backpressure.</p>
-<p><strong>GCP Pub/Sub</strong> is one service that covers queue and topic: a topic with one subscription is a queue; N subscriptions is fan-out. Subscription types: pull, push (HTTPS), BigQuery and Cloud Storage (write directly, no code). Knobs: ack deadline (default 10 s, max 600 s; client libraries extend it automatically), <strong>ordering keys</strong> (ordered per key, per region), <strong>exactly-once delivery</strong> (pull subscriptions only), <strong>dead-letter topic</strong> with max delivery attempts 5-100, retry policy with exponential backoff, message size up to 10 MB, subscription retention 7 days by default (up to 31), and <strong>seek</strong> to a timestamp or snapshot for replay.</p>
+<p>They're often used together. Blob Storage emits <code>BlobCreated</code> → Event Grid → a Service Bus queue → a worker. Event Grid brings the event from anywhere, and Service Bus adds durability, retries and backpressure.</p>
+<p><strong>GCP Pub/Sub</strong> covers both the queue and the topic. A topic with one subscription is a queue, and with N subscriptions it's a fan-out. A subscription can be pull, push (HTTPS), or a direct write to BigQuery or Cloud Storage with no code. These settings match the ones we saw in SQS:</p>
+<ul>
+<li>The ack deadline is 10 s by default and 600 s at most. The client libraries extend it automatically.</li>
+<li><strong>Ordering keys</strong> keep the order per key and per region. <strong>Exactly-once delivery</strong> works only with pull subscriptions.</li>
+<li>A <strong>dead-letter topic</strong> takes a message after 5-100 delivery attempts, and the retry policy uses exponential backoff.</li>
+<li>Messages can be up to 10 MB. A subscription keeps them for 7 days by default (up to 31), and <strong>seek</strong> replays from a timestamp or a snapshot.</li>
+</ul>
+<p>This creates a billing subscription with a dead-letter topic, and the last line rewinds it to 08:00:</p>
 <pre>gcloud pubsub topics create orders
 gcloud pubsub topics create orders-dlq
 gcloud pubsub subscriptions create billing-sub --topic=orders \\
@@ -177,9 +210,10 @@ gcloud pubsub subscriptions create billing-sub --topic=orders \\
   --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \\
   --min-retry-delay=10s --max-retry-delay=600s
 gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
-<p><strong>Eventarc</strong> is GCP's event bus: it routes Google Cloud events (direct events like Cloud Storage object finalize, or almost anything via Cloud Audit Logs), Pub/Sub messages and third-party events to Cloud Run, GKE, Workflows or Cloud Functions — delivered as <strong>CloudEvents</strong>, over Pub/Sub under the hood. Eventarc Advanced adds a central message bus with filtering and transformation.</p>
-<blockquote>⚠️ Production tip: Pub/Sub push subscriptions retry on any non-2xx (and on timeouts). A Cloud Run handler that returns 500 for a malformed message will be hammered until the delivery-attempt limit — only if you configured a dead-letter topic. Without one, it retries until retention expires.</blockquote>`,
-        he: `<p>Azure מפצל לפי כוונה, וההנחיה של Microsoft עצמה היא "messages מול events מול event streams":</p>
+<p><strong>Eventarc</strong> is the event bus of GCP. It routes Google Cloud events (direct ones such as a finalized object in Cloud Storage, or almost anything through Cloud Audit Logs), Pub/Sub messages and third-party events. The destinations are Cloud Run, GKE, Workflows or Cloud Functions. Events are delivered as <strong>CloudEvents</strong>, over Pub/Sub under the hood. Eventarc Advanced adds a central message bus with filtering and transformation.</p>
+<blockquote>⚠️ Production tip: Pub/Sub push subscriptions retry on any response that isn't 2xx, and on timeouts. If a Cloud Run handler returns 500 for a malformed message, it will be hit again and again. The retries stop at the delivery-attempt limit only if you configured a dead-letter topic. Without one, they continue until the retention expires.</blockquote>
+<p>Event Grid and Eventarc both mention CloudEvents. What is it?</p>`,
+        he: `<p>Azure מחלק את השירותים לפי כוונה. ב-Microsoft מתארים את זה כ-"messages מול events מול event streams", והשורה "כוונת ה-payload" היא זו שמכריעה:</p>
 <table>
 <tr><th></th><th>Service Bus</th><th>Event Grid</th><th>Event Hubs</th></tr>
 <tr><td>צורה</td><td>Queue + topics (broker ארגוני)</td><td>Event router מבוסס push</td><td>Stream מחולק ל-partitions (Kafka API)</td></tr>
@@ -187,8 +221,15 @@ gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
 <tr><td>יכולות מפתח</td><td>Peek-lock, sessions (FIFO לכל session), duplicate detection, scheduled messages, transactions, DLQ מובנה, max delivery count (ברירת מחדל 10)</td><td>Filters, תמיכה native ב-CloudEvents 1.0, retries עד 24 שעות (ברירת מחדל 30 ניסיונות), dead-letter ל-Blob storage</td><td>Partitions, consumer groups, Capture ל-Storage/Data Lake, retention של 1-7 ימים (Standard), יותר ב-Premium/Dedicated</td></tr>
 <tr><td>גודל/scale</td><td>הודעות של 256 KB ב-Standard, עד 100 MB ב-Premium</td><td>Events של 1 MB (חיוב ביחידות של 64 KB)</td><td>Throughput unit אחד ≈ 1 MB/s פנימה, 2 MB/s החוצה</td></tr>
 </table>
-<p>קומבינציה קלאסית: Blob Storage פולט <code>BlobCreated</code> ← Event Grid ← Service Bus queue ← worker. Event Grid נותן טווח הגעה; Service Bus נותן עמידות, retries ו-backpressure.</p>
-<p><strong>GCP Pub/Sub</strong> הוא שירות אחד שמכסה גם queue וגם topic: topic עם subscription אחד הוא queue; N subscriptions זה fan-out. סוגי subscription: pull, push (HTTPS), BigQuery ו-Cloud Storage (כותבים ישירות, בלי קוד). הכפתורים: ack deadline (ברירת מחדל 10 שניות, מקסימום 600; ה-client libraries מאריכים אוטומטית), <strong>ordering keys</strong> (סדר לפי key, לפי region), <strong>exactly-once delivery</strong> (רק ב-pull subscriptions), <strong>dead-letter topic</strong> עם max delivery attempts בין 5 ל-100, retry policy עם exponential backoff, הודעות עד 10 MB, retention ב-subscription של 7 ימים כברירת מחדל (עד 31), ו-<strong>seek</strong> ל-timestamp או snapshot בשביל replay.</p>
+<p>הרבה פעמים משתמשים בהם ביחד. Blob Storage פולט <code>BlobCreated</code> ← Event Grid ← Service Bus queue ← worker. Event Grid מביא את ה-event מכל מקום, ו-Service Bus מוסיף עמידות, retries ו-backpressure.</p>
+<p><strong>GCP Pub/Sub</strong> מכסה גם את ה-queue וגם את ה-topic. Topic עם subscription אחד הוא queue, ועם N subscriptions הוא fan-out. Subscription יכול להיות pull, push (HTTPS), או כתיבה ישירה ל-BigQuery או ל-Cloud Storage בלי קוד. ההגדרות מקבילות לאלה שראינו ב-SQS:</p>
+<ul>
+<li>ה-ack deadline הוא 10 שניות כברירת מחדל ו-600 לכל היותר. ה-client libraries מאריכים אותו אוטומטית.</li>
+<li><strong>Ordering keys</strong> שומרים על סדר לפי key ולפי region. <strong>Exactly-once delivery</strong> עובד רק עם pull subscriptions.</li>
+<li><strong>Dead-letter topic</strong> מקבל הודעה אחרי 5-100 ניסיונות מסירה, וה-retry policy משתמש ב-exponential backoff.</li>
+<li>הודעה יכולה להגיע ל-10 MB. Subscription שומר הודעות 7 ימים כברירת מחדל (עד 31), ו-<strong>seek</strong> עושה replay מ-timestamp או מ-snapshot.</li>
+</ul>
+<p>הפקודות האלה יוצרות subscription ל-billing עם dead-letter topic, והשורה האחרונה מחזירה אותו אחורה ל-08:00:</p>
 <pre>gcloud pubsub topics create orders
 gcloud pubsub topics create orders-dlq
 gcloud pubsub subscriptions create billing-sub --topic=orders \\
@@ -196,14 +237,15 @@ gcloud pubsub subscriptions create billing-sub --topic=orders \\
   --dead-letter-topic=orders-dlq --max-delivery-attempts=5 \\
   --min-retry-delay=10s --max-retry-delay=600s
 gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
-<p><strong>Eventarc</strong> הוא ה-event bus של GCP: הוא מנתב events של Google Cloud (direct events כמו object finalize ב-Cloud Storage, או כמעט כל דבר דרך Cloud Audit Logs), הודעות Pub/Sub ו-events של צד שלישי ל-Cloud Run, GKE, Workflows או Cloud Functions — בפורמט <strong>CloudEvents</strong>, ומתחת למכסה זה רץ על Pub/Sub. Eventarc Advanced מוסיף message bus מרכזי עם סינון וטרנספורמציה.</p>
-<blockquote>⚠️ Production tip: Pub/Sub push subscriptions עושים retry על כל תשובה שאינה 2xx (וגם על timeouts). Handler ב-Cloud Run שמחזיר 500 על הודעה פגומה יופצץ עד לגבול ה-delivery attempts — רק אם הגדרת dead-letter topic. בלי זה, ה-retries ממשיכים עד שה-retention נגמר.</blockquote>`
+<p><strong>Eventarc</strong> הוא ה-event bus של GCP. הוא מנתב events של Google Cloud (ישירים, כמו object finalize ב-Cloud Storage, או כמעט כל דבר דרך Cloud Audit Logs), הודעות Pub/Sub ו-events של צד שלישי. היעדים הם Cloud Run, GKE, Workflows או Cloud Functions. ה-events נמסרים כ-<strong>CloudEvents</strong>, ומתחת למכסה זה רץ על Pub/Sub. Eventarc Advanced מוסיף message bus מרכזי עם סינון וטרנספורמציה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Pub/Sub push subscriptions עושים retry על כל תשובה שאינה 2xx, וגם על timeouts. אם handler ב-Cloud Run מחזיר 500 על הודעה פגומה, יפנו אליו שוב ושוב. ה-retries נעצרים בגבול ה-delivery attempts רק אם הגדרת dead-letter topic. בלי זה, הם ממשיכים עד שה-retention נגמר.</blockquote>
+<p>גם Event Grid וגם Eventarc מזכירים CloudEvents. מה זה?</p>`
       }
     },
     {
-      h: { en: "CloudEvents and the decision table", he: "CloudEvents וטבלת ההחלטה" },
+      h: { en: "One envelope, and the answer to the meeting", he: "מעטפה אחת, והתשובה לפגישה" },
       body: {
-        en: `<p><strong>CloudEvents</strong> (CNCF graduated) is a vendor-neutral envelope for event metadata. Required attributes: <code>specversion</code>, <code>id</code>, <code>source</code>, <code>type</code>; common optional ones: <code>subject</code>, <code>time</code>, <code>datacontenttype</code>, <code>dataschema</code>. Over HTTP it comes in <em>structured</em> mode (whole thing in a JSON body) or <em>binary</em> mode (attributes as <code>ce-*</code> headers, payload as body). Event Grid, Eventarc and Knative speak it natively; EventBridge uses its own envelope (<code>source</code>, <code>detail-type</code>, <code>detail</code>) but maps cleanly.</p>
+        en: `<p><strong>CloudEvents</strong> (a graduated CNCF project) is a standard envelope for events that doesn't belong to any vendor. It has four required attributes: <code>specversion</code>, <code>id</code>, <code>source</code> and <code>type</code>. The common optional ones are <code>subject</code>, <code>time</code>, <code>datacontenttype</code> and <code>dataschema</code>. This is our order as a CloudEvent:</p>
 <pre>{
   "specversion": "1.0",
   "id": "8f2c1a9e-0b7d-4c55-9a51-2f1f8d3b7c10",
@@ -214,8 +256,9 @@ gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
   "datacontenttype": "application/json",
   "data": { "orderId": "o-981", "total": 1250 }
 }</pre>
-<p>Use <code>id</code> + <code>source</code> as your dedup key, and version the <code>type</code> — it makes idempotency and schema evolution boring.</p>
-<p><strong>The decision table</strong>:</p>
+<p>Use <code>id</code> + <code>source</code> as the key for deduplication, and put a version in the <code>type</code>. Then idempotency and changes to the schema become boring, which is what you want.</p>
+<p>Over HTTP the event is sent in <em>structured</em> mode (everything in a JSON body) or in <em>binary</em> mode (the attributes as <code>ce-*</code> headers, and the payload as the body). Event Grid, Eventarc and Knative speak it natively. EventBridge has its own envelope (<code>source</code>, <code>detail-type</code>, <code>detail</code>), but it maps cleanly.</p>
+<p>Now we can go back to the meeting. <strong>Find your requirement in the table</strong>:</p>
 <table>
 <tr><th>Requirement</th><th>Pick</th></tr>
 <tr><td>One worker must do each job; absorb spikes; retries + DLQ</td><td>Queue (SQS, Service Bus queue, Pub/Sub pull sub)</td></tr>
@@ -225,8 +268,17 @@ gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
 <tr><td>Strict order per entity</td><td>FIFO with group IDs / sessions / ordering keys / partition key — and accept lower throughput per key</td></tr>
 <tr><td>Run something at a time</td><td>EventBridge Scheduler, Cloud Scheduler, Service Bus scheduled messages</td></tr>
 </table>
-<p><strong>Non-negotiables on every option</strong>: a DLQ with an alarm on its depth; idempotent consumers (dedup table keyed by event id, or conditional writes); a retry policy with backoff and a cap; timeouts (visibility / lock / ack deadline) above p99 processing time; and a runbook for redrive.</p>`,
-        he: `<p><strong>CloudEvents</strong> (CNCF graduated) הוא מעטפה ניטרלית-לספק ל-metadata של events. שדות חובה: <code>specversion</code>, <code>id</code>, <code>source</code>, <code>type</code>; אופציונליים נפוצים: <code>subject</code>, <code>time</code>, <code>datacontenttype</code>, <code>dataschema</code>. מעל HTTP זה מגיע ב-mode <em>structured</em> (הכל ב-body של JSON) או ב-mode <em>binary</em> (השדות כ-headers של <code>ce-*</code>, ה-payload כ-body). Event Grid, Eventarc ו-Knative מדברים את זה native; EventBridge משתמש במעטפה משלו (<code>source</code>, <code>detail-type</code>, <code>detail</code>) אבל המיפוי נקי.</p>
+<p>For our order, the second row fits: five independent services need the same message, so it's a topic with a queue per consumer. If you also need to route by content or between accounts, put EventBridge in front of the queues. If analytics wants to replay a month of history, give it a stream.</p>
+<p><strong>Whatever you choose, five things are not optional</strong>:</p>
+<ul>
+<li>a DLQ, with an alarm on its depth;</li>
+<li>idempotent consumers (a dedup table keyed by event id, or conditional writes);</li>
+<li>a retry policy with backoff and a cap;</li>
+<li>timeouts (visibility, lock or ack deadline) above the p99 processing time;</li>
+<li>a runbook for redrive.</li>
+</ul>
+<p>To practise the failure, open the on-call scenario about a <a href="#/oncall/sqs-poison-message">poison message in SQS</a>. To design the services around the events, continue to <a href="#/lesson/arch-event-driven">event-driven architecture</a>.</p>`,
+        he: `<p><strong>CloudEvents</strong> (פרויקט graduated ב-CNCF) היא מעטפה סטנדרטית ל-events שלא שייכת לאף ספק. יש לה ארבעה שדות חובה: <code>specversion</code>, <code>id</code>, <code>source</code> ו-<code>type</code>. האופציונליים הנפוצים הם <code>subject</code>, <code>time</code>, <code>datacontenttype</code> ו-<code>dataschema</code>. זאת ההזמנה שלנו כ-CloudEvent:</p>
 <pre>{
   "specversion": "1.0",
   "id": "8f2c1a9e-0b7d-4c55-9a51-2f1f8d3b7c10",
@@ -237,8 +289,9 @@ gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
   "datacontenttype": "application/json",
   "data": { "orderId": "o-981", "total": 1250 }
 }</pre>
-<p>תשתמש ב-<code>id</code> + <code>source</code> כמפתח ה-dedup, ותעשה versioning ל-<code>type</code> — זה הופך אידמפוטנטיות ואבולוציה של schema למשעממות.</p>
-<p><strong>טבלת ההחלטה</strong>:</p>
+<p>השתמש ב-<code>id</code> + <code>source</code> כמפתח ל-dedup, ושים גרסה בתוך ה-<code>type</code>. כך אידמפוטנטיות ושינויי schema הופכים למשעממים, וזה מה שרוצים.</p>
+<p>מעל HTTP ה-event נשלח ב-mode <em>structured</em> (הכול ב-body של JSON) או ב-mode <em>binary</em> (השדות כ-headers של <code>ce-*</code>, וה-payload כ-body). Event Grid, Eventarc ו-Knative מדברים את זה native. ל-EventBridge יש מעטפה משלו (<code>source</code>, <code>detail-type</code>, <code>detail</code>), אבל המיפוי נקי.</p>
+<p>עכשיו אפשר לחזור לפגישה. <strong>מצא את הדרישה שלך בטבלה</strong>:</p>
 <table>
 <tr><th>דרישה</th><th>בחירה</th></tr>
 <tr><td>Worker אחד חייב לבצע כל job; לספוג קפיצות; retries + DLQ</td><td>Queue (SQS, Service Bus queue, Pub/Sub pull sub)</td></tr>
@@ -248,7 +301,16 @@ gcloud pubsub subscriptions seek billing-sub --time=2026-11-14T08:00:00Z</pre>
 <tr><td>סדר קפדני לכל ישות</td><td>FIFO עם group IDs / sessions / ordering keys / partition key — ולקבל throughput נמוך יותר לכל key</td></tr>
 <tr><td>להריץ משהו בזמן מסוים</td><td>EventBridge Scheduler, Cloud Scheduler, Service Bus scheduled messages</td></tr>
 </table>
-<p><strong>מה שלא מתפשרים עליו בשום אופציה</strong>: DLQ עם alarm על העומק שלו; consumers אידמפוטנטיים (טבלת dedup לפי event id, או conditional writes); retry policy עם backoff ותקרה; timeouts (visibility / lock / ack deadline) מעל ה-p99 של זמן העיבוד; ו-runbook ל-redrive.</p>`
+<p>להזמנה שלנו מתאימה השורה השנייה: חמישה שירותים בלתי תלויים צריכים אותה הודעה, ולכן זה topic עם queue לכל consumer. אם צריך גם לנתב לפי תוכן או בין accounts, שים את EventBridge לפני ה-queues. אם analytics רוצים replay לחודש של היסטוריה, תן להם stream.</p>
+<p><strong>בכל בחירה, על חמישה דברים לא מוותרים</strong>:</p>
+<ul>
+<li>DLQ, עם alarm על העומק שלו;</li>
+<li>consumers אידמפוטנטיים (טבלת dedup לפי event id, או conditional writes);</li>
+<li>retry policy עם backoff ותקרה;</li>
+<li>timeouts (visibility, lock או ack deadline) מעל ה-p99 של זמן העיבוד;</li>
+<li>runbook ל-redrive.</li>
+</ul>
+<p>כדי להתאמן על הכישלון, פתח את תרחיש ה-on-call על <a href="#/oncall/sqs-poison-message">poison message ב-SQS</a>. כדי לתכנן את השירותים שסביב ה-events, המשך אל <a href="#/lesson/arch-event-driven">ארכיטקטורת event-driven</a>.</p>`
       }
     }
   ],
@@ -336,11 +398,17 @@ INFRA.lessons.push({
   order: 31,
   icon: "☸️",
   level: 3,
-  minutes: 14,
+  minutes: 17,
   title: { en: "EKS vs AKS vs GKE: Managed Kubernetes Compared", he: "EKS מול AKS מול GKE: השוואת Kubernetes מנוהל" },
   tldr: {
     en: "All three run the same upstream Kubernetes, but they differ where it hurts: what the control plane costs after a version ages out, how pods get IPs, how pods get cloud credentials, and how much of the node layer you still own. GKE is the most 'managed', EKS the most 'bring your own pieces', AKS sits between with the tightest Entra ID story.",
     he: "שלושתם מריצים אותו Kubernetes upstream, אבל הם שונים איפה שכואב: כמה עולה ה-control plane אחרי שגרסה מתיישנת, איך Pods מקבלים IPs, איך Pods מקבלים credentials לענן, וכמה משכבת ה-nodes עדיין שלך. GKE הוא ה'מנוהל' ביותר, EKS הוא 'תביא את החלקים בעצמך', ו-AKS באמצע עם האינטגרציה הכי הדוקה ל-Entra ID."
+  },
+  intro: {
+    en: `<p>"It's all Kubernetes, so it doesn't matter which cloud." You'll hear this sentence early in most platform discussions. For the YAML it's nearly true. Then the first invoice arrives and the control plane costs six times what you expected, or Pods stop starting because the subnet has no more addresses.</p>
+<p>The three managed services run the same upstream Kubernetes, and differ in everything around it. In this lesson we'll compare EKS, AKS and GKE in the places where the difference hurts: price and upgrades, nodes, networking, identity and add-ons. By the end you'll know which questions to ask before you create a cluster, and what to check in the one you already have.</p>`,
+    he: `<p>"הכול Kubernetes, אז לא משנה איזה ענן." את המשפט הזה שומעים מוקדם ברוב הדיונים על פלטפורמה. לגבי ה-YAML זה כמעט נכון. ואז מגיעה החשבונית הראשונה וה-control plane עולה פי שישה מהצפוי, או ש-Pods מפסיקים לעלות כי נגמרו הכתובות ב-subnet.</p>
+<p>שלושת השירותים המנוהלים מריצים אותו Kubernetes upstream, ונבדלים בכל מה שמסביב. בשיעור הזה נשווה את EKS, AKS ו-GKE במקומות שבהם ההבדל כואב: מחיר ו-upgrades, nodes, רשת, identity ו-add-ons. בסוף תדע אילו שאלות לשאול לפני שיוצרים cluster, ומה לבדוק ב-cluster שכבר יש לך.</p>`
   },
   analogy: {
     en: "Three car leasing companies all give you the same engine (Kubernetes). One (GKE Autopilot) also drives, refuels and services the car. One (AKS) services it and hands you a company badge that opens every door in the office. One (EKS) gives you the engine, a catalogue of parts, and an invoice that quietly multiplies by six if you forget to bring it in for its scheduled service.",
@@ -348,69 +416,82 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Control plane: price, SLA, and the extended-support trap", he: "Control plane: מחיר, SLA, ומלכודת ה-extended support" },
+      h: { en: "The control plane, and the price of being late", he: "ה-control plane, והמחיר של לאחר" },
       body: {
-        en: `<table>
+        en: `<p>In all three, somebody else runs etcd and the API server for you. Compare what you pay for it, what's promised, and especially the last row, which shows what happens when you don't upgrade:</p>
+<table>
 <tr><th></th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
 <tr><td>Control plane fee</td><td>$0.10/h per cluster (~$73/month)</td><td>Free tier: $0 (no SLA). Standard tier: $0.10/h. Premium: $0.60/h (includes LTS)</td><td>$0.10/h per cluster (Standard and Autopilot); a monthly free-tier credit covers one zonal or Autopilot cluster per billing account</td></tr>
 <tr><td>Control plane SLA</td><td>99.95%</td><td>99.95% with availability zones, 99.9% without (Standard/Premium only)</td><td>99.95% regional, 99.5% zonal; Autopilot also has a pod-level SLA</td></tr>
 <tr><td>Version support</td><td>14 months standard + 12 months extended</td><td>~12 months per minor (N-2); LTS adds a second year on Premium</td><td>14 months standard; Extended channel up to 24 months</td></tr>
 <tr><td>Cost when you fall behind</td><td>Extended support: $0.60/h per cluster — 6x, automatically</td><td>Must be on Premium tier for LTS</td><td>Extended period charged extra (check current pricing)</td></tr>
 </table>
-<p>The famous surprise: an EKS cluster left on an old version silently enters extended support and the control plane bill goes from ~$73 to ~$438 per month — per cluster. Fifty forgotten dev clusters is ~$18k/month for nothing. You can set the cluster's <code>upgradePolicy.supportType</code> to <code>STANDARD</code> so EKS auto-upgrades at end of standard support instead of charging you.</p>
+<p>The last row surprises people most on EKS. A cluster on an old version enters extended support silently, and its control plane goes from ~$73 to ~$438 a month. Fifty forgotten dev clusters are ~$18k/month for nothing. If you set the cluster's <code>upgradePolicy.supportType</code> to <code>STANDARD</code>, EKS upgrades it automatically at the end of standard support, and doesn't charge you extra.</p>
+<p>These commands tell you where you stand: the version and the support policy on EKS, what blocks the upgrade, and the available versions on AKS and GKE:</p>
 <pre>aws eks describe-cluster --name prod --query 'cluster.{v:version,support:upgradePolicy.supportType}'
 aws eks list-insights --cluster-name prod        # upgrade blockers: deprecated APIs, add-on versions
 az aks get-upgrades -g rg-prod -n aks-prod -o table
 gcloud container get-server-config --region europe-west1 --format='yaml(channels)'</pre>
-<blockquote>💡 Real world: GKE upgrades you automatically (release channels + maintenance windows/exclusions); EKS never upgrades the control plane until end of support; AKS has opt-in auto-upgrade channels (patch, stable, rapid, node-image). The same "upgrade discipline" therefore looks very different per cloud — see <code>k8s-day2-upgrades</code>.</blockquote>`,
-        he: `<table>
+<blockquote>💡 Real world: the clouds upgrade differently. GKE upgrades you automatically (release channels, with maintenance windows and exclusions). EKS never upgrades the control plane until the end of support. AKS has auto-upgrade channels that you opt in to (patch, stable, rapid, node-image). So the same "upgrade discipline" looks very different in each cloud. The process itself is in <code>k8s-day2-upgrades</code> (<a href="#/lesson/k8s-day2-upgrades">read it here</a>).</blockquote>
+<p>The control plane is theirs. The nodes are a more interesting negotiation.</p>`,
+        he: `<p>בשלושתם מישהו אחר מריץ בשבילך את etcd ואת ה-API server. השווה מה משלמים על זה, מה מובטח, ובעיקר את השורה האחרונה, שמראה מה קורה כשלא משדרגים:</p>
+<table>
 <tr><th></th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
 <tr><td>עלות control plane</td><td>$0.10 לשעה ל-cluster (~$73 לחודש)</td><td>Free tier: $0 (בלי SLA). Standard tier: $0.10 לשעה. Premium: $0.60 לשעה (כולל LTS)</td><td>$0.10 לשעה ל-cluster (Standard ו-Autopilot); קרדיט free tier חודשי מכסה cluster zonal או Autopilot אחד לכל billing account</td></tr>
 <tr><td>SLA ל-control plane</td><td>99.95%</td><td>99.95% עם availability zones, 99.9% בלי (רק Standard/Premium)</td><td>99.95% ב-regional, 99.5% ב-zonal; ל-Autopilot יש גם SLA ברמת ה-Pod</td></tr>
 <tr><td>תמיכה בגרסה</td><td>14 חודשי standard + 12 חודשי extended</td><td>~12 חודשים לכל minor (N-2); LTS מוסיף שנה שנייה ב-Premium</td><td>14 חודשי standard; Extended channel עד 24 חודשים</td></tr>
 <tr><td>מחיר כשנשארים מאחור</td><td>Extended support: $0.60 לשעה ל-cluster — פי 6, אוטומטית</td><td>צריך Premium tier בשביל LTS</td><td>תקופת ה-extended בתשלום נוסף (בדוק תמחור עדכני)</td></tr>
 </table>
-<p>ההפתעה המפורסמת: cluster של EKS שנשאר על גרסה ישנה נכנס בשקט ל-extended support וחשבון ה-control plane קופץ מ-~$73 ל-~$438 לחודש — לכל cluster. חמישים clusters של dev ששכחו מהם זה ~$18k לחודש על כלום. אפשר להגדיר ב-cluster את <code>upgradePolicy.supportType</code> ל-<code>STANDARD</code> כדי ש-EKS יעשה auto-upgrade בסוף ה-standard support במקום לחייב אותך.</p>
+<p>השורה האחרונה מפתיעה אנשים בעיקר ב-EKS. Cluster על גרסה ישנה נכנס בשקט ל-extended support, וה-control plane שלו קופץ מ-~$73 ל-~$438 לחודש. חמישים clusters של dev ששכחו מהם הם ~$18k לחודש על כלום. אם מגדירים ל-cluster את <code>upgradePolicy.supportType</code> ל-<code>STANDARD</code>, ה-EKS משדרג אותו אוטומטית בסוף ה-standard support, ולא מחייב אותך בתוספת.</p>
+<p>הפקודות האלה אומרות לך איפה אתה עומד: הגרסה ומדיניות התמיכה ב-EKS, מה חוסם את ה-upgrade, והגרסאות הזמינות ב-AKS וב-GKE:</p>
 <pre>aws eks describe-cluster --name prod --query 'cluster.{v:version,support:upgradePolicy.supportType}'
 aws eks list-insights --cluster-name prod        # upgrade blockers: deprecated APIs, add-on versions
 az aks get-upgrades -g rg-prod -n aks-prod -o table
 gcloud container get-server-config --region europe-west1 --format='yaml(channels)'</pre>
-<blockquote>💡 Real world: GKE משדרג אותך אוטומטית (release channels + maintenance windows/exclusions); EKS אף פעם לא משדרג את ה-control plane עד סוף התמיכה; ל-AKS יש auto-upgrade channels שבוחרים בהם (patch, stable, rapid, node-image). לכן אותה "משמעת upgrades" נראית שונה מאוד בכל ענן — ראה <code>k8s-day2-upgrades</code>.</blockquote>`
+<blockquote>💡 מהשטח: כל ענן משדרג אחרת. GKE משדרג אותך אוטומטית (release channels, עם maintenance windows ו-exclusions). EKS אף פעם לא משדרג את ה-control plane עד סוף התמיכה. ב-AKS יש auto-upgrade channels שבוחרים להפעיל (patch, stable, rapid, node-image). לכן אותה "משמעת upgrades" נראית שונה מאוד בכל ענן. התהליך עצמו נמצא ב-<code>k8s-day2-upgrades</code> (<a href="#/lesson/k8s-day2-upgrades">לשיעור</a>).</blockquote>
+<p>ה-control plane שלהם. ה-nodes הם משא ומתן מעניין יותר.</p>`
       }
     },
     {
-      h: { en: "Nodes: how much of the data plane do you still own?", he: "Nodes: כמה מה-data plane עדיין שלך?" },
+      h: { en: "How much of the nodes do you still own?", he: "כמה מה-nodes עדיין שלך?" },
       body: {
-        en: `<table>
+        en: `<p>Each row in this table gives the provider more of the work, from VMs that you patch yourself to no nodes at all:</p>
+<table>
 <tr><th>Level of management</th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
 <tr><td>You manage VMs</td><td>Self-managed node groups (ASG)</td><td>—</td><td>—</td></tr>
 <tr><td>Managed pools, you pick sizes</td><td>Managed node groups</td><td>Node pools (VMSS), system vs user pools</td><td>Standard node pools</td></tr>
 <tr><td>Autoscaler picks instance types</td><td>Karpenter (you run it) or <strong>EKS Auto Mode</strong> (AWS runs Karpenter, core add-ons and node OS, for a per-instance management fee on top of EC2)</td><td><strong>NAP</strong> (Node Auto Provisioning, Karpenter-based); <strong>AKS Automatic</strong> bundles it with opinionated defaults</td><td>Node auto-provisioning / ComputeClasses</td></tr>
 <tr><td>No nodes at all, pay per pod</td><td>Fargate (1 pod per micro-VM, no DaemonSets, no GPUs)</td><td>Virtual nodes (ACI)</td><td><strong>Autopilot</strong>: billed on pod requests; Google owns nodes, security posture, upgrades</td></tr>
 </table>
-<p>Autopilot and Fargate change your design: no privileged pods, no host access, requests are mandatory (Autopilot adjusts them up to minimums), DaemonSets are limited. Great for app teams; a problem if your security agent needs <code>hostPID</code>.</p>
-<blockquote>⚠️ Production tip: on AKS, keep a dedicated <strong>system node pool</strong> (with the <code>CriticalAddonsOnly</code> taint) for CoreDNS, metrics-server and konnectivity. A user workload that starves the only pool takes cluster DNS down with it.</blockquote>`,
-        he: `<table>
+<p>The bottom row changes your design. With Autopilot or Fargate there are no privileged Pods and no access to the host. Requests are mandatory (Autopilot raises them to its minimums), and DaemonSets are limited. That's great for application teams, and a problem if your security agent needs <code>hostPID</code>.</p>
+<blockquote>⚠️ Production tip: on AKS, keep a dedicated <strong>system node pool</strong> (with the <code>CriticalAddonsOnly</code> taint) for CoreDNS, metrics-server and konnectivity. If there's only one pool and a user workload starves it, the DNS of the cluster goes down with it.</blockquote>
+<p>Whoever owns the node, each Pod on it needs an IP. This is where many clusters hit their first wall.</p>`,
+        he: `<p>כל שורה בטבלה מעבירה עוד מהעבודה לספק, מ-VMs שאתה עושה להם patching לבד ועד בלי nodes בכלל:</p>
+<table>
 <tr><th>רמת ניהול</th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
 <tr><td>אתה מנהל VMs</td><td>Self-managed node groups (ASG)</td><td>—</td><td>—</td></tr>
 <tr><td>Pools מנוהלים, אתה בוחר גדלים</td><td>Managed node groups</td><td>Node pools (VMSS), system מול user pools</td><td>Standard node pools</td></tr>
 <tr><td>ה-autoscaler בוחר instance types</td><td>Karpenter (אתה מריץ) או <strong>EKS Auto Mode</strong> (AWS מריצים את Karpenter, את ה-core add-ons ואת ה-OS של ה-nodes, תמורת management fee לכל instance מעל מחיר ה-EC2)</td><td><strong>NAP</strong> (Node Auto Provisioning, מבוסס Karpenter); <strong>AKS Automatic</strong> אורז את זה עם defaults דעתניים</td><td>Node auto-provisioning / ComputeClasses</td></tr>
 <tr><td>בלי nodes בכלל, תשלום לפי Pod</td><td>Fargate (Pod אחד ל-micro-VM, בלי DaemonSets, בלי GPUs)</td><td>Virtual nodes (ACI)</td><td><strong>Autopilot</strong>: חיוב לפי ה-requests של ה-Pods; Google מחזיקים את ה-nodes, ה-security posture וה-upgrades</td></tr>
 </table>
-<p>Autopilot ו-Fargate משנים את התכנון: אין Pods privileged, אין גישה ל-host, requests הם חובה (Autopilot מעלה אותם למינימום), DaemonSets מוגבלים. מעולה לצוותי אפליקציה; בעיה אם ה-security agent שלך צריך <code>hostPID</code>.</p>
-<blockquote>⚠️ Production tip: ב-AKS, תחזיק <strong>system node pool</strong> ייעודי (עם ה-taint <code>CriticalAddonsOnly</code>) ל-CoreDNS, metrics-server ו-konnectivity. Workload של משתמש שמרעיב את ה-pool היחיד מפיל איתו את ה-DNS של ה-cluster.</blockquote>`
+<p>השורה התחתונה משנה את התכנון שלך. עם Autopilot או Fargate אין Pods שהם privileged ואין גישה ל-host. Requests הם חובה (Autopilot מעלה אותם למינימום שלו), ו-DaemonSets מוגבלים. זה מעולה לצוותי אפליקציה, ובעיה אם ה-security agent שלך צריך <code>hostPID</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-AKS, החזק <strong>system node pool</strong> ייעודי (עם ה-taint <code>CriticalAddonsOnly</code>) ל-CoreDNS, ל-metrics-server ול-konnectivity. אם יש רק pool אחד ו-workload של משתמש מרעיב אותו, ה-DNS של ה-cluster נופל איתו.</blockquote>
+<p>בלי קשר לשאלה של מי ה-node, כל Pod שעליו צריך IP. כאן הרבה clusters נתקעים בפעם הראשונה.</p>`
       }
     },
     {
-      h: { en: "Networking: who gives the pod its IP", he: "רשת: מי נותן ל-Pod את ה-IP" },
+      h: { en: "Who gives the Pod its IP?", he: "מי נותן ל-Pod את ה-IP?" },
       body: {
-        en: `<table>
+        en: `<p>Each cloud answers this differently, and each answer has its own risk:</p>
+<table>
 <tr><th></th><th>EKS — Amazon VPC CNI</th><th>AKS — Azure CNI Overlay (default today)</th><th>GKE — VPC-native + Dataplane V2</th></tr>
 <tr><td>Pod IP from</td><td>The VPC subnet itself (secondary IPs on ENIs)</td><td>A private overlay CIDR, separate from the VNet (flat VNet-IP mode also exists)</td><td>A secondary (alias) range on the subnet</td></tr>
 <tr><td>Main risk</td><td>Subnet IP exhaustion; max pods per node limited by ENIs (e.g. ~29 on m5.large without prefix delegation)</td><td>Pods aren't directly routable from on-prem — traffic is SNATed to the node IP</td><td>Pod range sizing: by default a /24 per node (110 pods) — a /20 pod range only fits 16 nodes</td></tr>
 <tr><td>Fixes</td><td>Prefix delegation (/28 per ENI slot), custom networking with 100.64.0.0/10 secondary CIDRs</td><td>Plan CIDRs; Azure CNI powered by Cilium for eBPF dataplane &amp; network policy</td><td>Lower max-pods-per-node, add secondary ranges (discontiguous multi-pod CIDR)</td></tr>
-<tr><td>NetworkPolicy</td><td>Built into VPC CNI (enable it) or Calico/Cilium</td><td>Cilium, Azure NPM or Calico</td><td>Dataplane V2 (Cilium-based eBPF) enforces it natively</td></tr>
+<tr><td>NetworkPolicy</td><td>Built into VPC CNI (enable it) or Calico/Cilium</td><td>Cilium or Calico (Azure NPM is being retired)</td><td>Dataplane V2 (Cilium-based eBPF) enforces it natively</td></tr>
 </table>
+<p>On EKS a Pod takes a real address from your VPC, so a large cluster can empty the subnet. On AKS the addresses come from a private range, so they never run out, but the on-prem network can't reach a Pod directly. On GKE you choose a range in advance, and a small one limits the number of nodes: with a /24 per node, a /20 range is full after 16 nodes.</p>
+<p>The fixes are best done when the cluster is created. Here is one for each cloud:</p>
 <pre># EKS: turn on prefix delegation (needs Nitro instances)
 kubectl set env daemonset aws-node -n kube-system ENABLE_PREFIX_DELEGATION=true
 # AKS: overlay + Cilium
@@ -419,14 +500,18 @@ az aks create -g rg -n aks --network-plugin azure --network-plugin-mode overlay 
 # GKE: Dataplane V2, smaller per-node pod ranges
 gcloud container clusters create prod --region europe-west1 \\
   --enable-dataplane-v2 --enable-ip-alias --default-max-pods-per-node 48</pre>
-<blockquote>⚠️ Production tip: AKS <code>kubenet</code> is being retired (March 2028) — migrate to Azure CNI Overlay. On AKS, outbound traffic through the default load balancer can hit SNAT port exhaustion at scale; a NAT Gateway on the subnet is the usual fix.</blockquote>`,
-        he: `<table>
+<blockquote>⚠️ Production tip: AKS <code>kubenet</code> is being retired (March 2028), so migrate to Azure CNI Overlay. Also on AKS, outbound traffic through the default load balancer can run out of SNAT ports at scale. The usual fix is a NAT Gateway on the subnet.</blockquote>
+<p>The Pod is running and has an address. Now it wants to read a bucket.</p>`,
+        he: `<p>כל ענן עונה על זה אחרת, ולכל תשובה יש סיכון משלה:</p>
+<table>
 <tr><th></th><th>EKS — Amazon VPC CNI</th><th>AKS — Azure CNI Overlay (ברירת המחדל היום)</th><th>GKE — VPC-native + Dataplane V2</th></tr>
 <tr><td>מאיפה ה-IP של ה-Pod</td><td>מה-subnet של ה-VPC עצמו (secondary IPs על ENIs)</td><td>מ-CIDR overlay פרטי, נפרד מה-VNet (קיים גם mode של VNet IPs שטוח)</td><td>מ-range משני (alias) על ה-subnet</td></tr>
 <tr><td>הסיכון העיקרי</td><td>מיצוי IPs ב-subnet; מספר Pods מקסימלי ל-node מוגבל לפי ENIs (למשל ~29 ב-m5.large בלי prefix delegation)</td><td>Pods לא ניתנים לניתוב ישיר מ-on-prem — התעבורה עוברת SNAT ל-IP של ה-node</td><td>גודל ה-pod range: כברירת מחדל /24 לכל node (110 Pods) — pod range של /20 מספיק רק ל-16 nodes</td></tr>
 <tr><td>פתרונות</td><td>Prefix delegation (/28 לכל slot ב-ENI), custom networking עם secondary CIDRs מ-100.64.0.0/10</td><td>לתכנן CIDRs; Azure CNI powered by Cilium בשביל dataplane של eBPF ו-network policy</td><td>להוריד max-pods-per-node, להוסיף ranges משניים (discontiguous multi-pod CIDR)</td></tr>
-<tr><td>NetworkPolicy</td><td>מובנה ב-VPC CNI (צריך להפעיל) או Calico/Cilium</td><td>Cilium, Azure NPM או Calico</td><td>Dataplane V2 (eBPF מבוסס Cilium) אוכף native</td></tr>
+<tr><td>NetworkPolicy</td><td>מובנה ב-VPC CNI (צריך להפעיל) או Calico/Cilium</td><td>Cilium או Calico (Azure NPM יוצא משימוש)</td><td>Dataplane V2 (eBPF מבוסס Cilium) אוכף native</td></tr>
 </table>
+<p>ב-EKS ה-Pod לוקח כתובת אמיתית מה-VPC שלך, ולכן cluster גדול יכול לרוקן את ה-subnet. ב-AKS הכתובות מגיעות מטווח פרטי ולכן לא נגמרות, אבל הרשת ב-on-prem לא יכולה להגיע ל-Pod ישירות. ב-GKE בוחרים טווח מראש, וטווח קטן מגביל את מספר ה-nodes: עם /24 לכל node, טווח של /20 מתמלא אחרי 16 nodes.</p>
+<p>את התיקונים הכי טוב לעשות כשיוצרים את ה-cluster. הנה אחד לכל ענן:</p>
 <pre># EKS: turn on prefix delegation (needs Nitro instances)
 kubectl set env daemonset aws-node -n kube-system ENABLE_PREFIX_DELEGATION=true
 # AKS: overlay + Cilium
@@ -435,18 +520,20 @@ az aks create -g rg -n aks --network-plugin azure --network-plugin-mode overlay 
 # GKE: Dataplane V2, smaller per-node pod ranges
 gcloud container clusters create prod --region europe-west1 \\
   --enable-dataplane-v2 --enable-ip-alias --default-max-pods-per-node 48</pre>
-<blockquote>⚠️ Production tip: ה-<code>kubenet</code> של AKS יוצא משימוש (מרץ 2028) — תעבור ל-Azure CNI Overlay. ב-AKS, תעבורה יוצאת דרך ה-load balancer ברירת המחדל יכולה להגיע ל-SNAT port exhaustion ב-scale; NAT Gateway על ה-subnet הוא הפתרון הרגיל.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ה-<code>kubenet</code> של AKS יוצא משימוש (מרץ 2028), אז עבור ל-Azure CNI Overlay. בנוסף, ב-AKS תעבורה יוצאת דרך ה-load balancer של ברירת המחדל יכולה לגמור את ה-SNAT ports ב-scale. הפתרון הרגיל הוא NAT Gateway על ה-subnet.</blockquote>
+<p>ה-Pod רץ ויש לו כתובת. עכשיו הוא רוצה לקרוא bucket.</p>`
       }
     },
     {
-      h: { en: "Identity: pods talking to cloud APIs without keys", he: "Identity: Pods שמדברים עם APIs של הענן בלי keys" },
+      h: { en: "Letting a Pod call the cloud without a key", he: "לתת ל-Pod לקרוא לענן בלי key" },
       body: {
-        en: `<p>All three solve the same problem — "this ServiceAccount may read that bucket" — with no static keys in Secrets:</p>
+        en: `<p>The requirement is the same everywhere: "this ServiceAccount may read that bucket", with no static key in a Secret. In all three clouds, the Pod's ServiceAccount token is exchanged for short-lived cloud credentials. The details differ:</p>
 <table>
 <tr><th></th><th>EKS Pod Identity (or IRSA)</th><th>AKS — Microsoft Entra Workload ID</th><th>GKE — Workload Identity Federation for GKE</th></tr>
 <tr><td>Mechanism</td><td>Pod Identity agent add-on + an association (cluster, namespace, SA → IAM role). IRSA: OIDC provider + role trust policy + SA annotation</td><td>OIDC issuer on the cluster + federated identity credential on a user-assigned managed identity</td><td>Cluster workload pool <code>PROJECT_ID.svc.id.goog</code>; grant IAM directly to the KSA principal</td></tr>
 <tr><td>On the pod</td><td>Nothing (Pod Identity) / <code>eks.amazonaws.com/role-arn</code> annotation (IRSA)</td><td>SA annotation <code>azure.workload.identity/client-id</code> + pod label <code>azure.workload.identity/use: "true"</code></td><td>Nothing for direct grants (older pattern: annotate the KSA to impersonate a GSA)</td></tr>
 </table>
+<p>Here is the same permission, for the ServiceAccount <code>invoicer</code> in the namespace <code>billing</code>, in each cloud. Notice where the namespace and the ServiceAccount appear in each command:</p>
 <pre># EKS Pod Identity
 aws eks create-pod-identity-association --cluster-name prod \\
   --namespace billing --service-account invoicer --role-arn arn:aws:iam::111122223333:role/invoicer
@@ -458,13 +545,16 @@ az identity federated-credential create --name invoicer --identity-name id-invoi
 gcloud storage buckets add-iam-policy-binding gs://invoices \\
   --role roles/storage.objectViewer \\
   --member "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/my-proj.svc.id.goog/subject/ns/billing/sa/invoicer"</pre>
-<p>Why Pod Identity over IRSA on new EKS clusters: no per-cluster OIDC provider to manage (IAM limits how many an account can have), the role's trust policy doesn't hard-code a cluster, and one role is reusable across clusters. IRSA still matters for Fargate and some older SDKs. And who can call the Kubernetes API itself? EKS now uses <strong>access entries</strong> instead of editing the <code>aws-auth</code> ConfigMap; AKS integrates with Entra ID + Azure RBAC; GKE maps Google identities via IAM + RBAC.</p>`,
-        he: `<p>שלושתם פותרים את אותה בעיה — "ה-ServiceAccount הזה רשאי לקרוא את ה-bucket הזה" — בלי keys סטטיים ב-Secrets:</p>
+<p>On a new EKS cluster, prefer Pod Identity over IRSA. There's no OIDC provider to manage for each cluster (IAM limits how many an account can have), the role's trust policy doesn't name a specific cluster, and one role can serve several clusters. IRSA still matters for Fargate and for some older SDKs.</p>
+<p>The opposite direction is who may call the Kubernetes API itself. EKS uses <strong>access entries</strong> now, and you no longer edit the <code>aws-auth</code> ConfigMap. AKS integrates with Entra ID and Azure RBAC, and GKE maps Google identities through IAM and RBAC.</p>
+<p>What's left is everything that surrounds a cluster on a normal day.</p>`,
+        he: `<p>הדרישה זהה בכל מקום: "ה-ServiceAccount הזה רשאי לקרוא את ה-bucket הזה", בלי key סטטי ב-Secret. בשלושת העננים מחליפים את ה-token של ה-ServiceAccount ב-credentials קצרי-חיים לענן. הפרטים שונים:</p>
 <table>
 <tr><th></th><th>EKS Pod Identity (או IRSA)</th><th>AKS — Microsoft Entra Workload ID</th><th>GKE — Workload Identity Federation for GKE</th></tr>
 <tr><td>מנגנון</td><td>Add-on של Pod Identity agent + association (cluster, namespace, SA ← IAM role). IRSA: OIDC provider + trust policy על ה-role + annotation על ה-SA</td><td>OIDC issuer על ה-cluster + federated identity credential על user-assigned managed identity</td><td>Workload pool של ה-cluster <code>PROJECT_ID.svc.id.goog</code>; נותנים IAM ישירות ל-principal של ה-KSA</td></tr>
 <tr><td>על ה-Pod</td><td>כלום (Pod Identity) / annotation <code>eks.amazonaws.com/role-arn</code> (IRSA)</td><td>Annotation על ה-SA <code>azure.workload.identity/client-id</code> + label על ה-Pod <code>azure.workload.identity/use: "true"</code></td><td>כלום ב-grant ישיר (התבנית הישנה: annotation על ה-KSA כדי לעשות impersonation ל-GSA)</td></tr>
 </table>
+<p>הנה אותה הרשאה, ל-ServiceAccount בשם <code>invoicer</code> ב-namespace <code>billing</code>, בכל אחד מהעננים. שים לב איפה ה-namespace וה-ServiceAccount מופיעים בכל פקודה:</p>
 <pre># EKS Pod Identity
 aws eks create-pod-identity-association --cluster-name prod \\
   --namespace billing --service-account invoicer --role-arn arn:aws:iam::111122223333:role/invoicer
@@ -476,38 +566,46 @@ az identity federated-credential create --name invoicer --identity-name id-invoi
 gcloud storage buckets add-iam-policy-binding gs://invoices \\
   --role roles/storage.objectViewer \\
   --member "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/my-proj.svc.id.goog/subject/ns/billing/sa/invoicer"</pre>
-<p>למה Pod Identity ולא IRSA ב-clusters חדשים של EKS: אין OIDC provider לכל cluster לנהל (ל-IAM יש גבול על כמה כאלה ב-account), ה-trust policy של ה-role לא מקודדת cluster ספציפי, ו-role אחד ניתן לשימוש בכמה clusters. IRSA עדיין רלוונטי ל-Fargate ולחלק מה-SDKs הישנים. ומי רשאי לקרוא ל-Kubernetes API עצמו? EKS משתמש היום ב-<strong>access entries</strong> במקום לערוך את ה-ConfigMap <code>aws-auth</code>; AKS משתלב עם Entra ID + Azure RBAC; GKE ממפה זהויות של Google דרך IAM + RBAC.</p>`
+<p>ב-cluster חדש של EKS, העדף Pod Identity על פני IRSA. אין OIDC provider לנהל לכל cluster (ל-IAM יש גבול על כמה כאלה ב-account), ה-trust policy של ה-role לא מזכירה cluster מסוים, ו-role אחד יכול לשרת כמה clusters. IRSA עדיין רלוונטי ל-Fargate ולחלק מה-SDKs הישנים.</p>
+<p>הכיוון ההפוך הוא מי רשאי לקרוא ל-Kubernetes API עצמו. EKS משתמש היום ב-<strong>access entries</strong>, וכבר לא עורכים את ה-ConfigMap <code>aws-auth</code>. AKS משתלב עם Entra ID ועם Azure RBAC, ו-GKE ממפה זהויות של Google דרך IAM ו-RBAC.</p>
+<p>מה שנשאר הוא כל מה שמקיף cluster ביום רגיל.</p>`
       }
     },
     {
-      h: { en: "Add-ons, observability and the gotchas per provider", he: "Add-ons, observability והמוקשים של כל ספק" },
+      h: { en: "Add-ons, logs, and what bites in each cloud", he: "Add-ons, לוגים, ומה נושך בכל ענן" },
       body: {
-        en: `<table>
+        en: `<p>The last comparison is about who installs and upgrades the parts around the cluster. Look at the Logs row, because the defaults are opposite:</p>
+<table>
 <tr><th></th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
-<tr><td>Managed add-ons</td><td>EKS add-ons: vpc-cni, coredns, kube-proxy, ebs-csi, pod-identity-agent, observability agents — <em>you</em> bump their versions (Auto Mode does it for you)</td><td>Extensions &amp; add-ons: KEDA, Istio-based service mesh, app routing (NGINX), Key Vault CSI, Flux GitOps</td><td>Most core components managed and upgraded with the cluster; Gateway API controller, Config Sync, Backup for GKE</td></tr>
+<tr><td>Managed add-ons</td><td>EKS add-ons: vpc-cni, coredns, kube-proxy, ebs-csi, pod-identity-agent, observability agents — <em>you</em> bump their versions (Auto Mode does it for you)</td><td>Extensions &amp; add-ons: KEDA, Istio-based service mesh, app routing (Gateway API; the NGINX version ended in November 2026), Key Vault CSI, Flux GitOps</td><td>Most core components managed and upgraded with the cluster; Gateway API controller, Config Sync, Backup for GKE</td></tr>
 <tr><td>Logs</td><td>Control plane logs (api, audit, authenticator, controllerManager, scheduler) are <strong>off by default</strong> → CloudWatch</td><td>Diagnostic settings → Log Analytics (audit logs cost real money at volume)</td><td>Cloud Logging on by default, system + workload logs</td></tr>
 <tr><td>Metrics</td><td>CloudWatch Container Insights, Amazon Managed Prometheus/Grafana</td><td>Azure Monitor managed Prometheus + Managed Grafana, Container Insights</td><td>Cloud Monitoring, Managed Service for Prometheus (on by default in new clusters)</td></tr>
 </table>
-<p><strong>Gotchas that bite:</strong></p>
+<p>On EKS, nobody recorded the audit log unless somebody turned it on. You usually find that out during an investigation.</p>
+<p>Finally, here is what goes wrong most often in each one:</p>
 <ul>
-<li><strong>EKS</strong>: extended-support billing; subnet IP exhaustion with VPC CNI; add-on versions drift because nobody owns them; manage cluster access explicitly with access entries (don't rely on whoever created the cluster); cross-AZ traffic between pods costs money.</li>
-<li><strong>AKS</strong>: the auto-created <code>MC_*</code> node resource group — don't hand-edit it; Free tier has no SLA (don't run prod on it); SNAT exhaustion; upgrades with too-small <code>max-surge</code> are slow, too-big ones blow your VM quota.</li>
-<li><strong>GKE</strong>: forced auto-upgrades at end of support — set maintenance windows and exclusions or a patch lands on Black Friday; pod CIDR sizing is hard to change later; Autopilot rejects privileged workloads and rewrites requests; zonal clusters have a lower SLA and a control plane that's unavailable during its own upgrade.</li>
+<li><strong>EKS</strong>: billing for extended support, and subnets that run out of IPs with the VPC CNI. Add-on versions fall behind because nobody owns them. Manage access to the cluster explicitly with access entries, and don't rely on whoever created it. Traffic between Pods in different AZs costs money.</li>
+<li><strong>AKS</strong>: don't edit the <code>MC_*</code> node resource group by hand, because AKS manages it. The Free tier has no SLA, so don't run prod on it. Watch for SNAT exhaustion. In upgrades, a small <code>max-surge</code> is slow, and a big one can exceed your VM quota.</li>
+<li><strong>GKE</strong>: upgrades are forced at the end of support, so set maintenance windows and exclusions, or a patch will land on Black Friday. The size of the pod CIDR is hard to change later. Autopilot rejects privileged workloads and rewrites requests. Zonal clusters have a lower SLA, and their control plane is unavailable during its own upgrade.</li>
 </ul>
-<blockquote>💡 Real world: the "right" choice is usually the cloud the rest of your estate is in — IAM, networking, data gravity and the committed-spend discount outweigh managed-K8s feature deltas. Multi-cloud Kubernetes is a portability tax paid every day for an exit you may never take.</blockquote>`,
-        he: `<table>
+<blockquote>💡 Real world: the "right" choice is usually the cloud where the rest of your systems are. IAM, networking, data gravity and the committed-spend discount matter more than the differences between the managed services. Multi-cloud Kubernetes is a portability tax that you pay every day, for an exit you may never take.</blockquote>
+<p>So does it matter which cloud? For the YAML, hardly. For the bill, the subnets, the identities and the upgrades, a lot. If you already have a cluster, check two things today: its support policy, and how many free IPs are left. Then continue to <a href="#/lesson/k8s-day2-upgrades">Kubernetes upgrades</a> and <a href="#/lesson/k8s-cost">Kubernetes cost</a>.</p>`,
+        he: `<p>ההשוואה האחרונה היא מי מתקין ומשדרג את החלקים שמסביב ל-cluster. הסתכל על השורה של הלוגים, כי ברירות המחדל הפוכות:</p>
+<table>
 <tr><th></th><th>EKS</th><th>AKS</th><th>GKE</th></tr>
-<tr><td>Add-ons מנוהלים</td><td>EKS add-ons: vpc-cni, coredns, kube-proxy, ebs-csi, pod-identity-agent, agents של observability — <em>אתה</em> מעלה את הגרסאות שלהם (Auto Mode עושה את זה בשבילך)</td><td>Extensions ו-add-ons: KEDA, service mesh מבוסס Istio, app routing (NGINX), Key Vault CSI, Flux GitOps</td><td>רוב רכיבי הליבה מנוהלים ומשודרגים עם ה-cluster; Gateway API controller, Config Sync, Backup for GKE</td></tr>
-<tr><td>Logs</td><td>הלוגים של ה-control plane (api, audit, authenticator, controllerManager, scheduler) <strong>כבויים כברירת מחדל</strong> → CloudWatch</td><td>Diagnostic settings ← Log Analytics (audit logs עולים כסף אמיתי בנפח)</td><td>Cloud Logging פעיל כברירת מחדל, לוגים של המערכת ושל ה-workloads</td></tr>
+<tr><td>Add-ons מנוהלים</td><td>EKS add-ons: vpc-cni, coredns, kube-proxy, ebs-csi, pod-identity-agent, agents של observability — <em>אתה</em> מעלה את הגרסאות שלהם (Auto Mode עושה את זה בשבילך)</td><td>Extensions ו-add-ons: KEDA, service mesh מבוסס Istio, app routing (Gateway API; גרסת ה-NGINX הסתיימה בנובמבר 2026), Key Vault CSI, Flux GitOps</td><td>רוב רכיבי הליבה מנוהלים ומשודרגים עם ה-cluster; Gateway API controller, Config Sync, Backup for GKE</td></tr>
+<tr><td>Logs</td><td>הלוגים של ה-control plane (api, audit, authenticator, controllerManager, scheduler) <strong>כבויים כברירת מחדל</strong>, היעד הוא CloudWatch</td><td>Diagnostic settings ← Log Analytics (audit logs עולים כסף אמיתי בנפח)</td><td>Cloud Logging פעיל כברירת מחדל, לוגים של המערכת ושל ה-workloads</td></tr>
 <tr><td>Metrics</td><td>CloudWatch Container Insights, Amazon Managed Prometheus/Grafana</td><td>Azure Monitor managed Prometheus + Managed Grafana, Container Insights</td><td>Cloud Monitoring, Managed Service for Prometheus (פעיל כברירת מחדל ב-clusters חדשים)</td></tr>
 </table>
-<p><strong>מוקשים שנושכים:</strong></p>
+<p>ב-EKS אף אחד לא שמר את ה-audit log אלא אם מישהו הפעיל אותו. בדרך כלל מגלים את זה באמצע חקירה.</p>
+<p>ולבסוף, מה שמשתבש הכי הרבה בכל אחד:</p>
 <ul>
-<li><strong>EKS</strong>: חיוב extended support; מיצוי IPs ב-subnet עם VPC CNI; גרסאות add-ons שזזות כי לאף אחד הן לא שייכות; לנהל גישה ל-cluster במפורש עם access entries (ולא לסמוך על מי שיצר את ה-cluster); תעבורה בין AZs בין Pods עולה כסף.</li>
-<li><strong>AKS</strong>: ה-node resource group האוטומטי <code>MC_*</code> — לא עורכים אותו ידנית; ב-Free tier אין SLA (לא מריצים עליו prod); SNAT exhaustion; upgrades עם <code>max-surge</code> קטן מדי איטיים, וגדול מדי מפוצץ לך את ה-quota של ה-VMs.</li>
-<li><strong>GKE</strong>: auto-upgrades כפויים בסוף התמיכה — תגדיר maintenance windows ו-exclusions, אחרת patch נוחת ב-Black Friday; קשה לשנות אחר כך את גודל ה-pod CIDR; Autopilot דוחה workloads privileged ומשכתב requests; ל-clusters zonal יש SLA נמוך יותר ו-control plane שלא זמין בזמן ה-upgrade שלו.</li>
+<li><strong>EKS</strong>: חיוב על extended support, ו-subnets שנגמרים בהם ה-IPs עם VPC CNI. גרסאות של add-ons נשארות מאחור כי הן לא שייכות לאף אחד. נהל גישה ל-cluster במפורש עם access entries, ואל תסמוך על מי שיצר אותו. תעבורה בין Pods ב-AZs שונים עולה כסף.</li>
+<li><strong>AKS</strong>: לא עורכים ידנית את ה-node resource group <code>MC_*</code>, כי AKS מנהל אותו. ב-Free tier אין SLA, אז לא מריצים עליו prod. שים לב ל-SNAT exhaustion. ב-upgrades, <code>max-surge</code> קטן הוא איטי, וגדול יכול לחרוג מה-quota של ה-VMs.</li>
+<li><strong>GKE</strong>: ה-upgrades כפויים בסוף התמיכה, אז הגדר maintenance windows ו-exclusions, אחרת patch ינחת ב-Black Friday. קשה לשנות אחר כך את גודל ה-pod CIDR. Autopilot דוחה workloads שהם privileged ומשכתב requests. ל-clusters שהם zonal יש SLA נמוך יותר, וה-control plane שלהם לא זמין בזמן ה-upgrade שלו.</li>
 </ul>
-<blockquote>💡 Real world: הבחירה ה"נכונה" היא בדרך כלל הענן שבו נמצא שאר ה-estate שלך — IAM, רשת, data gravity וההנחה על committed spend שוקלים יותר מהבדלי פיצ'רים ב-K8s מנוהל. Kubernetes multi-cloud זה מס portability שמשלמים כל יום בשביל יציאה שאולי לעולם לא תקרה.</blockquote>`
+<blockquote>💡 מהשטח: הבחירה ה"נכונה" היא בדרך כלל הענן שבו נמצאות שאר המערכות שלך. IAM, רשת, data gravity וההנחה על committed spend חשובים יותר מההבדלים בין השירותים המנוהלים. Kubernetes multi-cloud הוא מס portability שמשלמים כל יום, בשביל יציאה שאולי אף פעם לא תקרה.</blockquote>
+<p>אז האם משנה איזה ענן? ל-YAML, כמעט לא. לחשבון, ל-subnets, לזהויות ול-upgrades, מאוד. אם כבר יש לך cluster, בדוק היום שני דברים: את ה-support policy שלו, וכמה IPs פנויים נשארו. אחר כך המשך אל <a href="#/lesson/k8s-day2-upgrades">upgrades ב-Kubernetes</a> ואל <a href="#/lesson/k8s-cost">עלויות ב-Kubernetes</a>.</p>`
       }
     }
   ],
@@ -595,11 +693,17 @@ INFRA.lessons.push({
   order: 32,
   icon: "🤖",
   level: 3,
-  minutes: 15,
+  minutes: 17,
   title: { en: "Cloud AI Platforms: Bedrock, Azure AI Foundry / Azure OpenAI, Vertex AI", he: "פלטפורמות AI בענן: Bedrock, Azure AI Foundry / Azure OpenAI, Vertex AI" },
   tldr: {
     en: "The cloud AI platforms sell frontier models behind your cloud's IAM, network and bill. The infra work is the same on all three: get quota (TPM/RPM) before launch, choose on-demand vs provisioned vs batch per workload, keep traffic private, pin the data region, and add guardrails and cost alarms — the model call itself is the easy part.",
     he: "פלטפורמות ה-AI של העננים מוכרות מודלים מובילים מאחורי ה-IAM, הרשת והחשבונית של הענן שלך. העבודה התשתיתית זהה בשלושתם: להשיג quota (TPM/RPM) לפני ה-launch, לבחור on-demand מול provisioned מול batch לכל workload, לשמור על תעבורה פרטית, לקבע את ה-region של הנתונים, ולהוסיף guardrails ו-alarms על עלות — הקריאה למודל עצמה היא החלק הקל."
+  },
+  intro: {
+    en: `<p>The demo of the new AI feature went well. One API call, a good answer, and the product manager has already set a launch date. Then marketing sends the first email, forty requests a second arrive, and most of the users get a 429.</p>
+<p>Calling the model was the easy part. What's missing is infrastructure work that you already know from other services: quotas, capacity, a private network path, data location and cost control. In this lesson we'll go through it on the platforms of AWS, Azure and Google, where it's almost the same. By the end you'll be able to calculate the quota a launch needs, and to choose how to pay for it.</p>`,
+    he: `<p>ה-demo של פיצ'ר ה-AI החדש הלך מצוין. קריאת API אחת, תשובה טובה, ומנהל המוצר כבר קבע תאריך launch. ואז השיווק שולח את המייל הראשון, מגיעות ארבעים בקשות בשנייה, ורוב המשתמשים מקבלים 429.</p>
+<p>הקריאה למודל הייתה החלק הקל. מה שחסר הוא עבודת תשתית שאתה כבר מכיר משירותים אחרים: quotas, קיבולת, נתיב רשת פרטי, מיקום הנתונים ושליטה בעלות. בשיעור הזה נעבור עליה בפלטפורמות של AWS, של Azure ושל Google, ובשלושתן היא כמעט זהה. בסוף תדע לחשב את ה-quota ש-launch צריך, ולבחור איך לשלם עליו.</p>`
   },
   analogy: {
     en: "Calling a model provider directly is ordering from a restaurant's own website. A cloud AI platform is the same food through your company cafeteria contract: it's on the company card, it arrives through the staff entrance (private networking), legal already signed the contract, and there's a daily meal limit (quota) you must raise before the whole department shows up at once.",
@@ -607,94 +711,125 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The three platforms side by side", he: "שלוש הפלטפורמות זו לצד זו" },
+      h: { en: "Three platforms, one job", he: "שלוש פלטפורמות, תפקיד אחד" },
       body: {
-        en: `<table>
+        en: `<p>All three do the same thing: they put models from several vendors behind your cloud's IAM, network and bill. The table shows what each piece is called. If you're new to this, read the first three rows and come back to the others when you need them:</p>
+<table>
 <tr><th></th><th>Amazon Bedrock</th><th>Azure AI Foundry + Azure OpenAI</th><th>Google Vertex AI</th></tr>
 <tr><td>Flagship models</td><td>Anthropic Claude, Amazon Nova, Meta Llama, Mistral, Cohere, DeepSeek, OpenAI open-weight and more</td><td>OpenAI GPT and reasoning models (Azure OpenAI), plus a large Foundry catalog (Llama, Mistral, DeepSeek, Grok, and others)</td><td>Gemini, plus Model Garden (Claude, Llama, Mistral, open models you deploy on endpoints)</td></tr>
 <tr><td>Unit of deployment</td><td>Call a model ID or an <em>inference profile</em> (cross-region: <code>us.</code>/<code>eu.</code>/<code>global.</code> prefixes)</td><td>You create a named <em>deployment</em> of a model in a resource, with a deployment type</td><td>Call a publisher model on a regional or global endpoint; self-deploy open models to an endpoint</td></tr>
 <tr><td>Capacity options</td><td>On-demand, cross-region inference, Provisioned Throughput (model units), batch</td><td>Standard / Global Standard / Data Zone Standard, Provisioned (PTU: global, data zone, regional), Global/Data Zone Batch</td><td>Pay-as-you-go (dynamic shared quota for Gemini), Provisioned Throughput (GSUs), batch prediction</td></tr>
 <tr><td>Managed RAG</td><td>Knowledge Bases (vector store: OpenSearch Serverless, Aurora pgvector, S3 Vectors, Pinecone…)</td><td>Azure AI Search ("on your data"), Foundry knowledge tools</td><td>Vertex AI RAG Engine, Vertex AI Search</td></tr>
-<tr><td>Agents</td><td>Bedrock Agents, AgentCore (runtime, memory, gateway, identity)</td><td>Foundry Agent Service</td><td>Vertex AI Agent Engine, Agent Development Kit (ADK)</td></tr>
+<tr><td>Agents</td><td>AgentCore (runtime, memory, gateway, identity); the older Bedrock Agents is closed to new customers</td><td>Foundry Agent Service</td><td>Vertex AI Agent Engine, Agent Development Kit (ADK)</td></tr>
 <tr><td>Safety layer</td><td>Guardrails (content filters, denied topics, PII redaction, contextual grounding checks)</td><td>Content filters (on by default), Prompt Shields, groundedness detection</td><td>Safety settings, Model Armor</td></tr>
 </table>
-<p>Names and catalogs change every quarter (Azure AI Foundry has been rebranded more than once). What doesn't change is the infra checklist below.</p>`,
-        he: `<table>
+<p>The names and catalogs change every quarter, so check the docs before you rely on one. Azure AI Foundry is now called Microsoft Foundry, for example, and Google's documentation now presents Vertex AI under the Gemini platform. The infrastructure checklist below doesn't change.</p>
+<p>The first item on it is the one that failed our launch.</p>`,
+        he: `<p>שלושתן עושות אותו דבר: הן שמות מודלים של כמה ספקים מאחורי ה-IAM, הרשת והחשבונית של הענן שלך. הטבלה מראה איך קוראים לכל חלק. אם זה חדש לך, קרא את שלוש השורות הראשונות וחזור לשאר כשתצטרך:</p>
+<table>
 <tr><th></th><th>Amazon Bedrock</th><th>Azure AI Foundry + Azure OpenAI</th><th>Google Vertex AI</th></tr>
 <tr><td>מודלים מובילים</td><td>Anthropic Claude, Amazon Nova, Meta Llama, Mistral, Cohere, DeepSeek, מודלי open-weight של OpenAI ועוד</td><td>מודלי GPT ו-reasoning של OpenAI (Azure OpenAI), ועוד catalog גדול ב-Foundry (Llama, Mistral, DeepSeek, Grok ואחרים)</td><td>Gemini, ועוד Model Garden (Claude, Llama, Mistral, מודלים פתוחים שעושים להם deploy על endpoints)</td></tr>
 <tr><td>יחידת ה-deployment</td><td>קוראים ל-model ID או ל-<em>inference profile</em> (cross-region: prefixes של <code>us.</code>/<code>eu.</code>/<code>global.</code>)</td><td>יוצרים <em>deployment</em> עם שם למודל בתוך resource, עם deployment type</td><td>קוראים למודל של publisher על endpoint אזורי או גלובלי; מודלים פתוחים מעלים ל-endpoint בעצמך</td></tr>
 <tr><td>אפשרויות קיבולת</td><td>On-demand, cross-region inference, Provisioned Throughput (model units), batch</td><td>Standard / Global Standard / Data Zone Standard, Provisioned (PTU: global, data zone, regional), Global/Data Zone Batch</td><td>Pay-as-you-go (dynamic shared quota ל-Gemini), Provisioned Throughput (GSUs), batch prediction</td></tr>
 <tr><td>RAG מנוהל</td><td>Knowledge Bases (vector store: OpenSearch Serverless, Aurora pgvector, S3 Vectors, Pinecone…)</td><td>Azure AI Search ("on your data"), כלי knowledge של Foundry</td><td>Vertex AI RAG Engine, Vertex AI Search</td></tr>
-<tr><td>Agents</td><td>Bedrock Agents, AgentCore (runtime, memory, gateway, identity)</td><td>Foundry Agent Service</td><td>Vertex AI Agent Engine, Agent Development Kit (ADK)</td></tr>
+<tr><td>Agents</td><td>AgentCore (runtime, memory, gateway, identity); ה-Bedrock Agents הישן סגור ללקוחות חדשים</td><td>Foundry Agent Service</td><td>Vertex AI Agent Engine, Agent Development Kit (ADK)</td></tr>
 <tr><td>שכבת בטיחות</td><td>Guardrails (content filters, denied topics, PII redaction, contextual grounding checks)</td><td>Content filters (פעילים כברירת מחדל), Prompt Shields, groundedness detection</td><td>Safety settings, Model Armor</td></tr>
 </table>
-<p>השמות וה-catalogs משתנים כל רבעון (Azure AI Foundry כבר עבר rebranding יותר מפעם אחת). מה שלא משתנה זה ה-checklist התשתיתי שבהמשך.</p>`
+<p>השמות וה-catalogs משתנים כל רבעון, אז בדוק ב-docs לפני שאתה מסתמך עליהם. למשל, Azure AI Foundry נקרא היום Microsoft Foundry, והתיעוד של Google מציג היום את Vertex AI תחת Gemini platform. ה-checklist התשתיתי שבהמשך לא משתנה.</p>
+<p>הפריט הראשון בו הוא זה שהפיל את ה-launch שלנו.</p>`
       }
     },
     {
-      h: { en: "Quotas: TPM, RPM and how not to launch into a 429", he: "Quotas: TPM, RPM ואיך לא לעשות launch לתוך 429" },
+      h: { en: "The 429 on launch day", he: "ה-429 ביום ה-launch" },
       body: {
-        en: `<p>Every platform meters <strong>TPM</strong> (tokens per minute — input + output, often counting <code>max_tokens</code> against the limit at request time) and <strong>RPM</strong> (requests per minute), per model, per region, per account/subscription/project. Exceed either and you get <code>429 ThrottlingException</code> / <code>429 Too Many Requests</code> / <code>RESOURCE_EXHAUSTED</code>.</p>
+        en: `<p>Every platform counts two things. <strong>TPM</strong> is tokens per minute, input + output, and <code>max_tokens</code> is often counted against the limit already when the request arrives. <strong>RPM</strong> is requests per minute. Both are per model, per region and per account, subscription or project. If you exceed either of them you get <code>429 ThrottlingException</code>, <code>429 Too Many Requests</code> or <code>RESOURCE_EXHAUSTED</code>, depending on the cloud.</p>
+<p>Where the limit is set, and how you raise it, differs:</p>
 <ul>
-<li><strong>Bedrock</strong>: quotas live in Service Quotas per model and region (separate ones for cross-region profiles). Request increases there or via support — new accounts often start low, and big increases can take days.</li>
-<li><strong>Azure OpenAI</strong>: TPM is assigned per model, per region, per subscription, and you split it across deployments; RPM is derived from TPM (for many chat models ~6 RPM per 1,000 TPM). Increases via the quota request form.</li>
-<li><strong>Vertex AI</strong>: newer Gemini models use <strong>dynamic shared quota</strong> — no per-project limit, but you can get 429s when the shared pool is busy; Provisioned Throughput is the guarantee. Other models still have per-project quotas in the console.</li>
+<li><strong>Bedrock</strong>: the quotas are in Service Quotas, per model and region, with separate ones for cross-region profiles. Request an increase there or through support. New accounts often start low, and a big increase can take days.</li>
+<li><strong>Azure OpenAI</strong>: TPM is assigned per model, region and subscription, and you divide it between your deployments. RPM is derived from TPM (~6 RPM per 1,000 TPM for many chat models). You ask for more with the quota request form.</li>
+<li><strong>Vertex AI</strong>: newer Gemini models use a <strong>dynamic shared quota</strong>. There's no limit per project, but you can get a 429 when the shared pool is busy, and only Provisioned Throughput is a guarantee. Other models still have quotas per project in the console.</li>
 </ul>
+<p>The first two commands show what you have today. The last line is the calculation that should have been done before the email:</p>
 <pre># AWS: what can I actually use?
 aws service-quotas list-service-quotas --service-code bedrock \\
   --query "Quotas[?contains(QuotaName,'tokens per minute')].[QuotaName,Value]" --output table
 # Azure: how much quota is left per model in a region
 az cognitiveservices usage list --location swedencentral -o table
 # Size it: 40 req/s peak × (1,500 in + 500 out tokens) × 60 = 4.8M TPM  ← request this BEFORE launch</pre>
-<blockquote>⚠️ Production tip: client retries with exponential backoff + jitter are mandatory, but they don't create capacity. For a launch, multiply peak RPS × tokens per request × 60, compare to quota, request the gap weeks ahead, and spread load with cross-region inference / Global deployments where your data-residency rules allow.</blockquote>`,
-        he: `<p>כל פלטפורמה מודדת <strong>TPM</strong> (tokens per minute — input + output, ולפעמים <code>max_tokens</code> נספר מול הגבול כבר בזמן ה-request) ו-<strong>RPM</strong> (requests per minute), לכל מודל, לכל region, לכל account/subscription/project. חורגים מאחד מהם ומקבלים <code>429 ThrottlingException</code> / <code>429 Too Many Requests</code> / <code>RESOURCE_EXHAUSTED</code>.</p>
+<p>Forty requests a second look small. They come to 4.8 million tokens a minute, and a new account may have a small part of that.</p>
+<blockquote>⚠️ Production tip: retries in the client with exponential backoff and jitter are mandatory, but they don't create capacity. Before a launch, calculate peak RPS × tokens per request × 60, compare it to the quota, and request the difference weeks ahead. Spread the load with cross-region inference or Global deployments, where your data-residency rules allow it.</blockquote>
+<p>A quota is only permission to use capacity. The next decision is how you buy it.</p>`,
+        he: `<p>כל פלטפורמה סופרת שני דברים. <strong>TPM</strong> הוא tokens לדקה, input + output, והרבה פעמים <code>max_tokens</code> נספר מול הגבול כבר כשהבקשה מגיעה. <strong>RPM</strong> הוא בקשות לדקה. שניהם נמדדים לכל מודל, לכל region ולכל account, subscription או project. אם חורגים מאחד מהם מקבלים <code>429 ThrottlingException</code>, <code>429 Too Many Requests</code> או <code>RESOURCE_EXHAUSTED</code>, תלוי בענן.</p>
+<p>המקום שבו הגבול מוגדר, והדרך להעלות אותו, שונים:</p>
 <ul>
-<li><strong>Bedrock</strong>: ה-quotas נמצאים ב-Service Quotas לכל מודל ו-region (נפרדים ל-cross-region profiles). מבקשים הגדלה שם או דרך support — accounts חדשים מתחילים הרבה פעמים נמוך, והגדלות גדולות יכולות לקחת ימים.</li>
-<li><strong>Azure OpenAI</strong>: ה-TPM מוקצה לכל מודל, region ו-subscription, ואתה מחלק אותו בין deployments; ה-RPM נגזר מה-TPM (בהרבה מודלי chat ~6 RPM לכל 1,000 TPM). הגדלה דרך טופס בקשת quota.</li>
-<li><strong>Vertex AI</strong>: מודלי Gemini חדשים משתמשים ב-<strong>dynamic shared quota</strong> — אין גבול לכל project, אבל אפשר לקבל 429 כשה-pool המשותף עמוס; Provisioned Throughput הוא ההבטחה. למודלים אחרים עדיין יש quotas לכל project ב-console.</li>
+<li><strong>Bedrock</strong>: ה-quotas נמצאים ב-Service Quotas, לכל מודל ו-region, ונפרדים ל-cross-region profiles. מבקשים הגדלה שם או דרך support. Accounts חדשים מתחילים הרבה פעמים נמוך, והגדלה משמעותית יכולה לקחת ימים.</li>
+<li><strong>Azure OpenAI</strong>: ה-TPM מוקצה לכל מודל, region ו-subscription, ואתה מחלק אותו בין ה-deployments שלך. ה-RPM נגזר מה-TPM (~6 RPM לכל 1,000 TPM בהרבה מודלי chat). מבקשים עוד בטופס בקשת quota.</li>
+<li><strong>Vertex AI</strong>: מודלי Gemini חדשים משתמשים ב-<strong>dynamic shared quota</strong>. אין גבול לכל project, אבל אפשר לקבל 429 כשה-pool המשותף עמוס, ורק Provisioned Throughput הוא הבטחה. למודלים אחרים עדיין יש quotas לכל project ב-console.</li>
 </ul>
+<p>שתי הפקודות הראשונות מראות מה יש לך היום. השורה האחרונה היא החישוב שהיה צריך לעשות לפני המייל:</p>
 <pre># AWS: what can I actually use?
 aws service-quotas list-service-quotas --service-code bedrock \\
   --query "Quotas[?contains(QuotaName,'tokens per minute')].[QuotaName,Value]" --output table
 # Azure: how much quota is left per model in a region
 az cognitiveservices usage list --location swedencentral -o table
 # Size it: 40 req/s peak × (1,500 in + 500 out tokens) × 60 = 4.8M TPM  ← request this BEFORE launch</pre>
-<blockquote>⚠️ Production tip: retries בצד ה-client עם exponential backoff + jitter הם חובה, אבל הם לא יוצרים קיבולת. לקראת launch, תכפיל peak RPS × tokens לבקשה × 60, תשווה ל-quota, תבקש את הפער שבועות מראש, ותפזר עומס עם cross-region inference / Global deployments איפה שחוקי ה-data residency שלך מאפשרים.</blockquote>`
+<p>ארבעים בקשות בשנייה נראות מעט. הן מגיעות ל-4.8 מיליון tokens לדקה, ול-account חדש יש אולי חלק קטן מזה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: retries בצד ה-client עם exponential backoff ו-jitter הם חובה, אבל הם לא יוצרים קיבולת. לפני launch, חשב peak RPS × tokens לבקשה × 60, השווה ל-quota, ובקש את ההפרש שבועות מראש. פזר את העומס עם cross-region inference או Global deployments, איפה שכללי ה-data residency שלך מאפשרים.</blockquote>
+<p>Quota היא רק רשות להשתמש בקיבולת. ההחלטה הבאה היא איך קונים אותה.</p>`
       }
     },
     {
-      h: { en: "Capacity and cost: on-demand vs provisioned vs batch, and GPUs", he: "קיבולת ועלות: on-demand מול provisioned מול batch, ו-GPUs" },
+      h: { en: "On-demand, reserved or overnight?", he: "On-demand, שמור, או בלילה?" },
       body: {
-        en: `<table>
+        en: `<p>There are four ways to pay, and one product usually needs more than one of them:</p>
+<table>
 <tr><th>Mode</th><th>You pay</th><th>Good for</th><th>Watch out</th></tr>
 <tr><td>On-demand / pay-as-you-go</td><td>Per input/output token (output is typically several times pricier)</td><td>Spiky or unknown traffic, prototypes</td><td>Throttling at peak; no latency guarantee</td></tr>
 <tr><td>Provisioned throughput (Bedrock model units, Azure PTUs, Vertex GSUs)</td><td>Per unit per hour, usually with a term commitment (Azure PTU reservations monthly/yearly; Bedrock 1 or 6 months; Vertex from 1 week up)</td><td>Steady high volume, predictable latency, custom/fine-tuned models</td><td>You pay when idle; sizing in units is model-specific — use the vendor's capacity calculator</td></tr>
 <tr><td>Batch</td><td>Typically ~50% off on-demand</td><td>Evals, backfills, document enrichment, embeddings of a corpus</td><td>Async: results within a window (often up to 24 h), not for users waiting</td></tr>
 <tr><td>Prompt caching</td><td>Cached input tokens billed at a steep discount</td><td>Long, repeated system prompts / documents</td><td>Needs a stable prefix; check per-model support</td></tr>
 </table>
-<p><strong>GPU capacity for self-hosted or fine-tuning work</strong> is its own market: AWS On-Demand Capacity Reservations, <strong>EC2 Capacity Blocks for ML</strong> (reserve GPU instances for a fixed future window), Savings Plans and Spot; Azure on-demand capacity reservations, reserved instances and Spot VMs; GCP reservations, committed use discounts, Spot VMs and the Dynamic Workload Scheduler (flex-start and calendar mode). Spot is great for batch and training with checkpoints, terrible for latency-sensitive inference. High-end GPUs are often capacity-constrained per region — reserve before you promise a date.</p>
-<blockquote>💡 Real world: a common cost profile is "chat on on-demand with a small provisioned floor for the busiest model, nightly enrichment on batch at half price, and prompt caching on the 6k-token system prompt" — that mix routinely cuts the bill 40-60% versus everything on-demand.</blockquote>`,
-        he: `<table>
+<p>To choose, ask whether a person is waiting for the answer. If nobody is, use batch and pay about half. If somebody is, start on-demand, and add provisioned capacity only for the part of the load that is always there. Prompt caching helps in both cases when the start of the prompt repeats.</p>
+<blockquote>💡 Real world: a common mix is chat on on-demand with a small provisioned floor for the busiest model, nightly enrichment on batch at half the price, and prompt caching on the 6k-token system prompt. It routinely cuts the bill by 40-60% compared to everything on on-demand.</blockquote>
+<p>If you <strong>host a model yourself or fine-tune one</strong>, you have to find the GPUs, and that's a separate market:</p>
+<ul>
+<li><strong>AWS</strong>: On-Demand Capacity Reservations, <strong>EC2 Capacity Blocks for ML</strong> (GPU instances reserved for a fixed window in the future), Savings Plans and Spot.</li>
+<li><strong>Azure</strong>: on-demand capacity reservations, reserved instances and Spot VMs.</li>
+<li><strong>GCP</strong>: reservations, committed use discounts, Spot VMs, and the Dynamic Workload Scheduler (flex-start and calendar mode).</li>
+</ul>
+<p>Spot is great for batch and for training with checkpoints, and terrible for inference that is sensitive to latency. High-end GPUs are often short in a given region, so reserve them before you promise a date.</p>
+<p>Now the capacity is there. Next the security team asks where the prompts go.</p>`,
+        he: `<p>יש ארבע דרכים לשלם, ומוצר אחד בדרך כלל צריך יותר מאחת:</p>
+<table>
 <tr><th>Mode</th><th>משלמים</th><th>מתאים ל</th><th>להיזהר</th></tr>
 <tr><td>On-demand / pay-as-you-go</td><td>לכל token של input/output (output בדרך כלל יקר כמה מונים)</td><td>תעבורה קופצנית או לא ידועה, prototypes</td><td>Throttling בשיא; אין הבטחת latency</td></tr>
 <tr><td>Provisioned throughput (model units ב-Bedrock, PTUs ב-Azure, GSUs ב-Vertex)</td><td>לכל יחידה לשעה, בדרך כלל עם התחייבות לתקופה (reservations של PTU ב-Azure חודשיות/שנתיות; Bedrock חודש או 6 חודשים; Vertex משבוע ומעלה)</td><td>נפח גבוה ויציב, latency צפוי, מודלים custom/fine-tuned</td><td>משלמים גם כשזה idle; ה-sizing ביחידות תלוי מודל — תשתמש ב-capacity calculator של הספק</td></tr>
 <tr><td>Batch</td><td>בדרך כלל ~50% הנחה מ-on-demand</td><td>Evals, backfills, העשרת מסמכים, embeddings ל-corpus</td><td>אסינכרוני: תוצאות בתוך חלון (הרבה פעמים עד 24 שעות), לא למשתמשים שמחכים</td></tr>
 <tr><td>Prompt caching</td><td>Input tokens שב-cache מחויבים בהנחה גדולה</td><td>System prompts / מסמכים ארוכים שחוזרים</td><td>צריך prefix יציב; תבדוק תמיכה לכל מודל</td></tr>
 </table>
-<p><strong>קיבולת GPU ל-self-hosting או ל-fine-tuning</strong> היא שוק בפני עצמו: ב-AWS יש On-Demand Capacity Reservations, <strong>EC2 Capacity Blocks for ML</strong> (שריון GPU instances לחלון עתידי קבוע), Savings Plans ו-Spot; ב-Azure on-demand capacity reservations, reserved instances ו-Spot VMs; ב-GCP reservations, committed use discounts, Spot VMs וה-Dynamic Workload Scheduler (flex-start ו-calendar mode). Spot מעולה ל-batch ול-training עם checkpoints, נוראי ל-inference רגיש ל-latency. GPUs מהשורה הראשונה הרבה פעמים מוגבלים בקיבולת לכל region — תשריין לפני שאתה מבטיח תאריך.</p>
-<blockquote>💡 Real world: פרופיל עלות נפוץ הוא "chat על on-demand עם רצפת provisioned קטנה למודל הכי עמוס, העשרה לילית על batch בחצי מחיר, ו-prompt caching על ה-system prompt של 6k tokens" — השילוב הזה מוריד שוב ושוב 40-60% מהחשבון לעומת הכל on-demand.</blockquote>`
+<p>כדי לבחור, שאל אם אדם מחכה לתשובה. אם אף אחד לא מחכה, השתמש ב-batch ושלם בערך חצי. אם מישהו מחכה, התחל ב-on-demand, והוסף provisioned רק לחלק של העומס שקיים תמיד. Prompt caching עוזר בשני המקרים כשתחילת ה-prompt חוזרת על עצמה.</p>
+<blockquote>💡 מהשטח: תמהיל נפוץ הוא chat על on-demand עם רצפת provisioned קטנה למודל העמוס ביותר, העשרה לילית על batch בחצי מחיר, ו-prompt caching על ה-system prompt של 6k tokens. הוא מוריד באופן קבוע 40-60% מהחשבון לעומת הכול ב-on-demand.</blockquote>
+<p>אם אתה <strong>מריץ מודל בעצמך או עושה fine-tuning</strong>, צריך למצוא GPUs, וזה שוק נפרד:</p>
+<ul>
+<li><strong>AWS</strong>: On-Demand Capacity Reservations, <strong>EC2 Capacity Blocks for ML</strong> (שריון GPU instances לחלון קבוע בעתיד), Savings Plans ו-Spot.</li>
+<li><strong>Azure</strong>: on-demand capacity reservations, reserved instances ו-Spot VMs.</li>
+<li><strong>GCP</strong>: reservations, committed use discounts, Spot VMs וה-Dynamic Workload Scheduler (flex-start ו-calendar mode).</li>
+</ul>
+<p>Spot מעולה ל-batch ול-training עם checkpoints, ונורא ל-inference שרגיש ל-latency. GPUs מהשורה הראשונה חסרים הרבה פעמים ב-region מסוים, אז שריין אותם לפני שאתה מבטיח תאריך.</p>
+<p>הקיבולת כבר שם. עכשיו צוות האבטחה שואל לאן ה-prompts הולכים.</p>`
       }
     },
     {
-      h: { en: "Privacy, residency and private networking", he: "פרטיות, residency ו-private networking" },
+      h: { en: "Where do the prompts go?", he: "לאן ה-prompts הולכים?" },
       body: {
-        en: `<p>The headline promise on all three: <strong>your prompts and completions aren't used to train the foundation models</strong>, and the model provider doesn't get your data. Read the details that matter for your compliance team:</p>
+        en: `<p>All three platforms promise that <strong>your prompts and completions aren't used to train the foundation models</strong>, and that the model's vendor doesn't get your data. The details below the headline are what your compliance team needs:</p>
 <ul>
-<li><strong>Residency</strong>: a regional deployment keeps processing in-region; <em>global</em> routing (Bedrock <code>global.</code> profiles, Azure Global Standard, Vertex global endpoint) may process anywhere. Geographic options sit between (Bedrock <code>eu.</code>/<code>us.</code> profiles, Azure Data Zone). Pick per workload — PII in the EU usually means a geo-bounded option.</li>
-<li><strong>Retention/abuse monitoring</strong>: Azure OpenAI may store prompts for abuse monitoring unless you're approved for modified abuse monitoring; Vertex AI zero-data-retention requires turning off specific caching/logging features. Bedrock doesn't store prompts by default, but <em>your</em> model invocation logging (to S3/CloudWatch) will — protect it like production data.</li>
-<li><strong>Private networking</strong>: AWS interface VPC endpoint (PrivateLink) for <code>bedrock-runtime</code>; Azure private endpoint on the AI resource + <code>publicNetworkAccess: Disabled</code>; GCP Private Service Connect + VPC Service Controls perimeter to stop data exfiltration.</li>
-<li><strong>Identity</strong>: use IAM roles / managed identities / service accounts, not API keys. Disable key-based auth where the platform allows it (Azure: <code>disableLocalAuth</code>).</li>
+<li><strong>Residency</strong>: a regional deployment processes the data in its region. <em>Global</em> routing (Bedrock <code>global.</code> profiles, Azure Global Standard, the Vertex global endpoint) may process it anywhere. In between there are geographic options (Bedrock <code>eu.</code>/<code>us.</code> profiles, Azure Data Zone). Choose for each workload. PII from the EU usually means an option that stays in a geography.</li>
+<li><strong>Retention</strong>: Azure OpenAI may store prompts for abuse monitoring, unless you were approved for modified abuse monitoring. In Vertex AI, zero data retention requires turning off specific caching and logging features. Bedrock doesn't store prompts by default, but <em>your own</em> model invocation logging (to S3 or CloudWatch) does. Protect that log like production data.</li>
+<li><strong>Private networking</strong>: in AWS, an interface VPC endpoint (PrivateLink) for <code>bedrock-runtime</code>. In Azure, a private endpoint on the AI resource with <code>publicNetworkAccess: Disabled</code>. In GCP, Private Service Connect with a VPC Service Controls perimeter that stops data exfiltration.</li>
+<li><strong>Identity</strong>: use IAM roles, managed identities or service accounts, and not API keys. Where the platform allows it, disable keys completely (in Azure, <code>disableLocalAuth</code>).</li>
 </ul>
+<p>Here is the private path for Bedrock in Terraform. The comment at the end is the part that enforces it:</p>
 <pre>resource "aws_vpc_endpoint" "bedrock_runtime" {
   vpc_id              = aws_vpc.main.id
   service_name        = "com.amazonaws.eu-central-1.bedrock-runtime"
@@ -704,14 +839,17 @@ az cognitiveservices usage list --location swedencentral -o table
   private_dns_enabled = true
 }
 # IAM: allow only specific models + only via the endpoint
-# "Condition": { "StringEquals": { "aws:sourceVpce": "vpce-0abc123" } }</pre>`,
-        he: `<p>ההבטחה הראשית בשלושתם: <strong>ה-prompts וה-completions שלך לא משמשים לאימון ה-foundation models</strong>, וספק המודל לא מקבל את הנתונים שלך. תקרא את הפרטים שחשובים לצוות ה-compliance:</p>
+# "Condition": { "StringEquals": { "aws:sourceVpce": "vpce-0abc123" } }</pre>
+<p>With <code>private_dns_enabled</code>, the application's code doesn't change: the same hostname now resolves to private addresses in your subnets. The IAM condition then rejects any call that didn't come through this endpoint.</p>
+<p>One question is still open. Do you need such a platform at all?</p>`,
+        he: `<p>שלוש הפלטפורמות מבטיחות ש<strong>ה-prompts וה-completions שלך לא משמשים לאימון ה-foundation models</strong>, ושספק המודל לא מקבל את הנתונים שלך. צוות ה-compliance שלך צריך את הפרטים שמתחת לכותרת:</p>
 <ul>
-<li><strong>Residency</strong>: deployment אזורי שומר את העיבוד בתוך ה-region; ניתוב <em>global</em> (profiles של <code>global.</code> ב-Bedrock, Global Standard ב-Azure, global endpoint ב-Vertex) יכול לעבד בכל מקום. אפשרויות גיאוגרפיות באמצע (profiles של <code>eu.</code>/<code>us.</code> ב-Bedrock, Data Zone ב-Azure). בוחרים לכל workload — PII באירופה בדרך כלל אומר אופציה שתחומה גיאוגרפית.</li>
-<li><strong>Retention ו-abuse monitoring</strong>: Azure OpenAI עשוי לשמור prompts ל-abuse monitoring אלא אם אושרת ל-modified abuse monitoring; zero data retention ב-Vertex AI דורש לכבות פיצ'רים מסוימים של caching/logging. Bedrock לא שומר prompts כברירת מחדל, אבל ה-model invocation logging <em>שלך</em> (ל-S3/CloudWatch) כן — תגן עליו כמו על נתוני production.</li>
-<li><strong>Private networking</strong>: ב-AWS interface VPC endpoint (PrivateLink) ל-<code>bedrock-runtime</code>; ב-Azure private endpoint על ה-AI resource + <code>publicNetworkAccess: Disabled</code>; ב-GCP Private Service Connect + perimeter של VPC Service Controls כדי לעצור exfiltration של נתונים.</li>
-<li><strong>Identity</strong>: משתמשים ב-IAM roles / managed identities / service accounts, לא ב-API keys. מבטלים auth מבוסס keys איפה שהפלטפורמה מאפשרת (Azure: <code>disableLocalAuth</code>).</li>
+<li><strong>Residency</strong>: deployment אזורי מעבד את הנתונים ב-region שלו. ניתוב <em>global</em> (profiles של <code>global.</code> ב-Bedrock, Global Standard ב-Azure, ה-global endpoint ב-Vertex) יכול לעבד אותם בכל מקום. באמצע יש אפשרויות גיאוגרפיות (profiles של <code>eu.</code>/<code>us.</code> ב-Bedrock, Data Zone ב-Azure). בוחרים לכל workload. PII מאירופה בדרך כלל דורש אפשרות שנשארת באזור הגיאוגרפי.</li>
+<li><strong>Retention</strong>: Azure OpenAI עשוי לשמור prompts בשביל abuse monitoring, אלא אם אושרת ל-modified abuse monitoring. ב-Vertex AI, zero data retention דורש לכבות פיצ'רים מסוימים של caching ושל logging. Bedrock לא שומר prompts כברירת מחדל, אבל ה-model invocation logging <em>שלך</em> (ל-S3 או ל-CloudWatch) כן. הגן על הלוג הזה כמו על נתוני production.</li>
+<li><strong>Private networking</strong>: ב-AWS, interface VPC endpoint (PrivateLink) ל-<code>bedrock-runtime</code>. ב-Azure, private endpoint על ה-AI resource עם <code>publicNetworkAccess: Disabled</code>. ב-GCP, Private Service Connect עם perimeter של VPC Service Controls שעוצר exfiltration של נתונים.</li>
+<li><strong>Identity</strong>: משתמשים ב-IAM roles, ב-managed identities או ב-service accounts, ולא ב-API keys. איפה שהפלטפורמה מאפשרת, מבטלים keys לגמרי (ב-Azure, <code>disableLocalAuth</code>).</li>
 </ul>
+<p>הנה הנתיב הפרטי ל-Bedrock ב-Terraform. ההערה בסוף היא החלק שאוכף אותו:</p>
 <pre>resource "aws_vpc_endpoint" "bedrock_runtime" {
   vpc_id              = aws_vpc.main.id
   service_name        = "com.amazonaws.eu-central-1.bedrock-runtime"
@@ -721,26 +859,32 @@ az cognitiveservices usage list --location swedencentral -o table
   private_dns_enabled = true
 }
 # IAM: allow only specific models + only via the endpoint
-# "Condition": { "StringEquals": { "aws:sourceVpce": "vpce-0abc123" } }</pre>`
+# "Condition": { "StringEquals": { "aws:sourceVpce": "vpce-0abc123" } }</pre>
+<p>עם <code>private_dns_enabled</code>, קוד האפליקציה לא משתנה: אותו hostname מתורגם עכשיו לכתובות פרטיות ב-subnets שלך. תנאי ה-IAM דוחה אחר כך כל קריאה שלא הגיעה דרך ה-endpoint הזה.</p>
+<p>נשארה שאלה פתוחה אחת. האם בכלל צריך פלטפורמה כזאת?</p>`
       }
     },
     {
-      h: { en: "Platform vs direct model API vs self-hosting", he: "פלטפורמה מול API ישיר של ספק המודל מול self-hosting" },
+      h: { en: "Platform, direct API or your own GPUs?", he: "פלטפורמה, API ישיר או GPUs משלך?" },
       body: {
-        en: `<table>
+        en: `<p>There are two alternatives: call the model's vendor directly, or run an open model yourself. Each is right in a different situation:</p>
+<table>
 <tr><th></th><th>Cloud AI platform</th><th>Direct model-provider API</th><th>Self-host open models (vLLM on K8s/VMs)</th></tr>
 <tr><td>Choose when</td><td>Enterprise controls: existing cloud IAM, private networking, residency, consolidated bill / committed-spend drawdown, multiple model vendors behind one API</td><td>You want the newest models and features first, the vendor's own SDK/tooling, simplest setup</td><td>Very high steady volume, strict air-gap/sovereignty, custom/fine-tuned open models, latency control</td></tr>
 <tr><td>Trade-off</td><td>New models/features can lag; quotas per region; per-platform API differences</td><td>Another vendor contract, data leaves your cloud boundary over the internet (unless private connectivity is offered)</td><td>You own GPUs, scaling, upgrades, evals and on-call; idle GPUs burn money</td></tr>
 </table>
-<p>Many teams end up with a thin <strong>AI gateway</strong> in front of all of it (routing, retries/failover between regions or providers, per-team quotas, token metering, logging/redaction) so application code doesn't care which option serves a request.</p>
-<blockquote>⚠️ Production tip: treat model IDs like dependencies. Pin exact versions, track deprecation dates (platforms retire model versions on a schedule), and keep an eval suite so swapping models is a measured change, not a vibe.</blockquote>`,
-        he: `<table>
+<p>You don't have to choose only one. Many teams end up with a thin <strong>AI gateway</strong> in front of all of them. It handles routing, retries and failover between regions or providers, quotas per team, token metering, and logging with redaction. The application's code doesn't care which option served the request.</p>
+<blockquote>⚠️ Production tip: treat model IDs like dependencies. Pin exact versions, follow the deprecation dates (platforms retire model versions on a schedule), and keep an eval suite, so that replacing a model is a measured change and not a gut feeling.</blockquote>
+<p>Let's plan our launch again. Three weeks before the date, we multiply 40 requests by the tokens and by 60, compare the result to the quota, and request the difference. Chat runs on-demand with a small provisioned floor, the offline work moves to batch, and the calls go through a private endpoint in a region we chose. Then marketing can send the email. To see what happens inside such a request, continue to <a href="#/lesson/flow-llm-request">the path of an LLM request</a>, and if you're considering your own GPUs, to <a href="#/lesson/k8s-gpu-inference">GPU inference on Kubernetes</a>.</p>`,
+        he: `<p>יש שתי חלופות: לקרוא ישירות לספק המודל, או להריץ מודל פתוח בעצמך. כל אחת נכונה במצב אחר:</p>
+<table>
 <tr><th></th><th>פלטפורמת AI בענן</th><th>API ישיר של ספק המודל</th><th>Self-host למודלים פתוחים (vLLM על K8s/VMs)</th></tr>
 <tr><td>בוחרים כש</td><td>צריך בקרות ארגוניות: ה-IAM הקיים בענן, private networking, residency, חשבונית אחת / ניצול committed spend, כמה ספקי מודלים מאחורי API אחד</td><td>רוצים את המודלים והפיצ'רים הכי חדשים קודם, את ה-SDK והכלים של הספק עצמו, setup הכי פשוט</td><td>נפח יציב גבוה מאוד, air-gap/ריבונות קפדניים, מודלים פתוחים custom/fine-tuned, שליטה ב-latency</td></tr>
 <tr><td>המחיר</td><td>מודלים ופיצ'רים חדשים יכולים לפגר; quotas לכל region; הבדלי API בין פלטפורמות</td><td>עוד חוזה ספק, הנתונים יוצאים מגבולות הענן שלך דרך האינטרנט (אלא אם מוצעת קישוריות פרטית)</td><td>ה-GPUs, ה-scaling, ה-upgrades, ה-evals וה-on-call שלך; GPUs ב-idle שורפים כסף</td></tr>
 </table>
-<p>הרבה צוותים מגיעים בסוף ל-<strong>AI gateway</strong> דק מול הכל (routing, retries/failover בין regions או ספקים, quotas לכל צוות, מדידת tokens, logging/redaction) כדי שלקוד האפליקציה לא יהיה אכפת איזו אופציה משרתת את ה-request.</p>
-<blockquote>⚠️ Production tip: תתייחס ל-model IDs כמו ל-dependencies. תקבע גרסאות מדויקות, תעקוב אחרי תאריכי deprecation (הפלטפורמות מוציאות גרסאות מודל משימוש לפי לוח זמנים), ותחזיק eval suite כדי שהחלפת מודל תהיה שינוי מדוד, לא תחושת בטן.</blockquote>`
+<p>לא חייבים לבחור רק אחת. הרבה צוותים מגיעים בסוף ל-<strong>AI gateway</strong> דק מול כולן. הוא מטפל ב-routing, ב-retries וב-failover בין regions או ספקים, ב-quotas לכל צוות, במדידת tokens וב-logging עם redaction. לקוד של האפליקציה לא אכפת איזו אפשרות שירתה את הבקשה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: התייחס ל-model IDs כמו ל-dependencies. קבע גרסאות מדויקות, עקוב אחרי תאריכי ה-deprecation (הפלטפורמות מוציאות גרסאות משימוש לפי לוח זמנים), והחזק eval suite, כדי שהחלפת מודל תהיה שינוי מדוד ולא תחושת בטן.</blockquote>
+<p>נתכנן שוב את ה-launch שלנו. שלושה שבועות לפני התאריך מכפילים 40 בקשות ב-tokens וב-60, משווים את התוצאה ל-quota, ומבקשים את ההפרש. ה-chat רץ על on-demand עם רצפת provisioned קטנה, העבודה שלא דחופה עוברת ל-batch, והקריאות עוברות דרך private endpoint ב-region שבחרנו. עכשיו השיווק יכול לשלוח את המייל. כדי לראות מה קורה בתוך בקשה כזאת, המשך אל <a href="#/lesson/flow-llm-request">המסלול של בקשת LLM</a>, ואם אתה שוקל GPUs משלך, אל <a href="#/lesson/k8s-gpu-inference">GPU inference על Kubernetes</a>.</p>`
       }
     }
   ],
@@ -827,11 +971,17 @@ INFRA.lessons.push({
   order: 33,
   icon: "🏛️",
   level: 2,
-  minutes: 13,
+  minutes: 15,
   title: { en: "Well-Architected Reviews: Pillars, Process, Findings", he: "Well-Architected Reviews: עמודי תווך, תהליך, ממצאים" },
   tldr: {
     en: "A Well-Architected review is a structured health check of a real workload against six pillars — operational excellence, security, reliability, performance efficiency, cost optimization, sustainability. The value isn't the questionnaire; it's a short, prioritized list of high-risk issues with owners and dates, re-checked every few months.",
     he: "Well-Architected review זה בדיקת בריאות מובנית של workload אמיתי מול שישה עמודי תווך — operational excellence, security, reliability, performance efficiency, cost optimization, sustainability. הערך הוא לא השאלון; הוא רשימה קצרה ומתועדפת של high-risk issues עם בעלים ותאריכים, שנבדקת מחדש כל כמה חודשים."
+  },
+  intro: {
+    en: `<p>You join a team, and after a week your manager asks: "So, how good is our system?" There are dashboards, there are backups, and people say it's fine. But is it? What would you check first, and how would you turn "it's fine" into something you can prove?</p>
+<p>A Well-Architected review is a ready-made way to ask. It's a fixed set of questions about one real system, and its result is a short list of things to fix. In this lesson we'll go through the questions, run a review from preparation to tickets, and see a full example with seven findings. By the end you'll be able to lead one yourself, in about half a day of meetings.</p>`,
+    he: `<p>הצטרפת לצוות, ואחרי שבוע המנהל שלך שואל: "נו, כמה המערכת שלנו טובה?" יש dashboards, יש גיבויים, ואנשים אומרים שזה בסדר. אבל האם זה באמת בסדר? מה היית בודק קודם, ואיך הופכים "זה בסדר" למשהו שאפשר להוכיח?</p>
+<p>Well-Architected review היא דרך מוכנה לשאול. זה סט קבוע של שאלות על מערכת אמיתית אחת, והתוצאה שלו היא רשימה קצרה של דברים לתקן. בשיעור הזה נעבור על השאלות, נריץ review מההכנה ועד ה-tickets, ונראה דוגמה מלאה עם שבעה ממצאים. בסוף תוכל להוביל אחד בעצמך, בערך בחצי יום של פגישות.</p>`
   },
   analogy: {
     en: "It's the annual vehicle inspection (טסט) for your system. The inspector doesn't redesign your car; they check brakes, lights, tires and emissions against a fixed list, flag what's dangerous today, and you come back next year. Nobody fails for an old radio — you fail for brakes. Same here: one untested backup outweighs ten 'nice-to-haves'.",
@@ -839,9 +989,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The pillars and each cloud's framework", he: "עמודי התווך וה-framework של כל ענן" },
+      h: { en: "Six questions about your system", he: "שש שאלות על המערכת שלך" },
       body: {
-        en: `<table>
+        en: `<p>The framework divides quality into pillars. Each pillar is really one question, and the third column shows the evidence that answers it. Try to answer the second column for a system you know:</p>
+<table>
 <tr><th>Pillar</th><th>Core question</th><th>Typical evidence</th></tr>
 <tr><td>Operational excellence</td><td>Can we deploy, observe and recover safely and repeatably?</td><td>IaC, CI/CD with rollback, runbooks, SLOs and alerts, post-incident reviews</td></tr>
 <tr><td>Security</td><td>Who can do what, and would we know if they did?</td><td>SSO + MFA, least-privilege roles, no long-lived keys, encryption, audit logs, patching, guardrail policies</td></tr>
@@ -850,13 +1001,17 @@ INFRA.lessons.push({
 <tr><td>Cost optimization</td><td>Do we know what we spend, per team/feature, and is it justified?</td><td>Tags, budgets + anomaly alerts, rightsizing, commitments, lifecycle policies</td></tr>
 <tr><td>Sustainability</td><td>Are we minimizing resources (and energy) per unit of work?</td><td>High utilization, Graviton/efficient instances, data lifecycle, region choice</td></tr>
 </table>
+<p>Each cloud has its own version of this list, with its own tool:</p>
 <ul>
-<li><strong>AWS Well-Architected Framework</strong>: all six pillars (sustainability added in 2021); free <strong>Well-Architected Tool</strong> in the console with lenses (Serverless, SaaS, Machine Learning, Generative AI, and more), records answers and flags <strong>HRIs</strong> (high-risk issues) and MRIs (medium).</li>
-<li><strong>Azure Well-Architected Framework</strong>: five pillars (reliability, security, cost optimization, operational excellence, performance efficiency); sustainability is covered as separate guidance. Run the <strong>Well-Architected Review</strong> assessment; <strong>Azure Advisor</strong> scores live resources per pillar.</li>
-<li><strong>Google Cloud Well-Architected Framework</strong> (formerly the Architecture Framework): operational excellence; security, privacy and compliance; reliability; cost optimization; performance optimization; sustainability. Active Assist / Recommender surfaces concrete findings.</li>
+<li><strong>AWS Well-Architected Framework</strong> has all six pillars (sustainability was added in 2021). The free <strong>Well-Architected Tool</strong> in the console has lenses for specific kinds of systems (Serverless, SaaS, Machine Learning, Generative AI and more). It records your answers and flags <strong>HRIs</strong> (high-risk issues) and MRIs (medium).</li>
+<li><strong>Azure Well-Architected Framework</strong> has five: reliability, security, cost optimization, operational excellence and performance efficiency. Sustainability is covered by separate guidance. You run the <strong>Well-Architected Review</strong> assessment, and <strong>Azure Advisor</strong> scores your live resources per pillar.</li>
+<li><strong>Google Cloud Well-Architected Framework</strong> (formerly the Architecture Framework) has operational excellence; security, privacy and compliance; reliability; cost optimization; performance optimization; and sustainability. Active Assist and Recommender show concrete findings.</li>
 </ul>
-<blockquote>💡 Real world: the automated advisors (Trusted Advisor, Azure Advisor, Recommender, Security Hub / Defender for Cloud / Security Command Center) find <em>resource-level</em> issues. The review finds <em>process-level</em> issues they can't see: "nobody has ever restored this DB", "only Dana knows how to deploy".</blockquote>`,
-        he: `<table>
+<p>Why hold a review if a tool can scan the account?</p>
+<blockquote>💡 Real world: the automated advisors (Trusted Advisor, Azure Advisor, Recommender, Security Hub / Defender for Cloud / Security Command Center) find problems <em>in resources</em>. A review finds problems <em>in the process</em>, which they can't see: "nobody has ever restored this DB", "only Dana knows how to deploy".</blockquote>
+<p>You find those by talking to people, so let's see how to run the conversation.</p>`,
+        he: `<p>ה-framework מחלק את האיכות לעמודי תווך. כל עמוד הוא בעצם שאלה אחת, והעמודה השלישית מראה את הראיות שעונות עליה. נסה לענות על העמודה השנייה לגבי מערכת שאתה מכיר:</p>
+<table>
 <tr><th>עמוד תווך</th><th>שאלת הליבה</th><th>ראיות טיפוסיות</th></tr>
 <tr><td>Operational excellence</td><td>האם אפשר לעשות deploy, לצפות ולהתאושש בבטחה ובאופן חוזר?</td><td>IaC, CI/CD עם rollback, runbooks, SLOs ו-alerts, תחקירי incidents</td></tr>
 <tr><td>Security</td><td>מי יכול לעשות מה, והאם נדע אם עשה?</td><td>SSO + MFA, roles עם least privilege, בלי keys ארוכי חיים, הצפנה, audit logs, patching, guardrail policies</td></tr>
@@ -865,55 +1020,62 @@ INFRA.lessons.push({
 <tr><td>Cost optimization</td><td>האם אנחנו יודעים כמה מוציאים, לכל צוות/פיצ'ר, והאם זה מוצדק?</td><td>Tags, budgets + anomaly alerts, rightsizing, commitments, lifecycle policies</td></tr>
 <tr><td>Sustainability</td><td>האם אנחנו ממזערים משאבים (ואנרגיה) ליחידת עבודה?</td><td>ניצולת גבוהה, Graviton/instances יעילים, lifecycle לנתונים, בחירת region</td></tr>
 </table>
+<p>לכל ענן יש גרסה משלו לרשימה הזאת, עם כלי משלו:</p>
 <ul>
-<li><strong>AWS Well-Architected Framework</strong>: כל ששת עמודי התווך (sustainability נוסף ב-2021); <strong>Well-Architected Tool</strong> חינמי ב-console עם lenses (Serverless, SaaS, Machine Learning, Generative AI ועוד), ששומר תשובות ומסמן <strong>HRIs</strong> (high-risk issues) ו-MRIs (medium).</li>
-<li><strong>Azure Well-Architected Framework</strong>: חמישה עמודי תווך (reliability, security, cost optimization, operational excellence, performance efficiency); sustainability מכוסה כהנחיות נפרדות. מריצים את ה-assessment של <strong>Well-Architected Review</strong>; <strong>Azure Advisor</strong> נותן ציון למשאבים חיים לפי עמוד תווך.</li>
-<li><strong>Google Cloud Well-Architected Framework</strong> (לשעבר Architecture Framework): operational excellence; security, privacy and compliance; reliability; cost optimization; performance optimization; sustainability. Active Assist / Recommender מציפים ממצאים קונקרטיים.</li>
+<li>ב-<strong>AWS Well-Architected Framework</strong> יש את כל ששת עמודי התווך (sustainability נוסף ב-2021). ל-<strong>Well-Architected Tool</strong> החינמי ב-console יש lenses לסוגי מערכות מסוימים (Serverless, SaaS, Machine Learning, Generative AI ועוד). הוא שומר את התשובות שלך ומסמן <strong>HRIs</strong> (high-risk issues) ו-MRIs (medium).</li>
+<li>ב-<strong>Azure Well-Architected Framework</strong> יש חמישה: reliability, security, cost optimization, operational excellence ו-performance efficiency. Sustainability מכוסה בהנחיות נפרדות. מריצים את ה-assessment של <strong>Well-Architected Review</strong>, ו-<strong>Azure Advisor</strong> נותן ציון למשאבים החיים שלך לפי עמוד תווך.</li>
+<li>ב-<strong>Google Cloud Well-Architected Framework</strong> (לשעבר Architecture Framework) יש operational excellence; security, privacy and compliance; reliability; cost optimization; performance optimization; ו-sustainability. Active Assist ו-Recommender מציגים ממצאים קונקרטיים.</li>
 </ul>
-<blockquote>💡 Real world: ה-advisors האוטומטיים (Trusted Advisor, Azure Advisor, Recommender, Security Hub / Defender for Cloud / Security Command Center) מוצאים בעיות <em>ברמת המשאב</em>. ה-review מוצא בעיות <em>ברמת התהליך</em> שהם לא רואים: "אף אחד אף פעם לא שחזר את ה-DB הזה", "רק דנה יודעת לעשות deploy".</blockquote>`
+<p>למה לעשות review אם כלי יכול לסרוק את ה-account?</p>
+<blockquote>💡 מהשטח: ה-advisors האוטומטיים (Trusted Advisor, Azure Advisor, Recommender, Security Hub / Defender for Cloud / Security Command Center) מוצאים בעיות <em>במשאבים</em>. Review מוצא בעיות <em>בתהליך</em>, שהם לא יכולים לראות: "אף אחד אף פעם לא שחזר את ה-DB הזה", "רק דנה יודעת לעשות deploy".</blockquote>
+<p>את אלה מוצאים בשיחה עם אנשים, אז נראה איך מנהלים אותה.</p>`
       }
     },
     {
-      h: { en: "How to run a review on a real system", he: "איך מריצים review על מערכת אמיתית" },
+      h: { en: "Running the review: ask for evidence", he: "מריצים את ה-review: מבקשים ראיות" },
       body: {
-        en: `<ol>
-<li><strong>Scope one workload</strong> (e.g. "checkout API + its DB + queues"), not "our AWS". Name the business owner and the criticality (revenue per hour of downtime).</li>
-<li><strong>Prep (1-2 days)</strong>: architecture diagram, IaC repo, SLOs, last 3 incident reports, cost per month, account/org structure. Pull automated findings first (Trusted Advisor / Advisor / Security Hub) so the meeting isn't spent discovering public buckets.</li>
-<li><strong>Workshop (2-4 h)</strong> with the people who run it — dev lead, on-call, security, FinOps. Go pillar by pillar; ask for <em>evidence</em> ("show me the last restore test"), not opinions.</li>
-<li><strong>Rate each finding</strong>: HRI (could cause major outage, breach or cost blow-up soon) / MRI / improvement. Estimate effort (S/M/L).</li>
-<li><strong>Output</strong>: top 5-10 HRIs with an owner and date, as backlog tickets; set a milestone in the WA Tool; schedule the re-review (every 6-12 months or after a major change).</li>
+        en: `<p>The process has five steps, and the first one decides whether it will work:</p>
+<ol>
+<li><strong>Choose one workload</strong>, such as "the checkout API, its DB and its queues", and not "our AWS". Name the business owner and how critical it is (revenue per hour of downtime).</li>
+<li><strong>Prepare (1-2 days).</strong> Collect the architecture diagram, the IaC repo, the SLOs, the last 3 incident reports, the monthly cost and the account structure. Run the automated tools first (Trusted Advisor, Advisor, Security Hub), so that the meeting isn't spent on discovering public buckets.</li>
+<li><strong>Hold the workshop (2-4 h)</strong> with the people who run the system: the dev lead, on-call, security and FinOps. Go pillar by pillar, and ask for <em>evidence</em> ("show me the last restore test"), not for opinions.</li>
+<li><strong>Rate each finding</strong> as an HRI (it could soon cause a major outage, a breach or a cost explosion), an MRI or an improvement. Estimate the effort (S/M/L).</li>
+<li><strong>Write the output</strong>: the top 5-10 HRIs as backlog tickets, each with an owner and a date. Set a milestone in the WA Tool, and schedule the next review in 6-12 months or after a major change.</li>
 </ol>
-<p><strong>Questions that find real problems</strong> (a few per pillar):</p>
+<p>The questions make the difference in step 3. <strong>These find real problems</strong>, and most of them can't be answered with "yes":</p>
 <ul>
-<li>Ops: How do you roll back a bad deploy, and how long does it take? What alert would wake someone if checkout broke at 3 a.m.? Is anything changed by hand in the console?</li>
-<li>Security: Who has admin, and with MFA? Any IAM user access keys older than 90 days? Is CloudTrail/Activity Log/Audit Log on in every account and region, stored where attackers can't delete it?</li>
-<li>Reliability: What happens if one AZ disappears? When did you last restore a backup <em>and verify data</em>? What's the RPO/RTO, and who agreed to it? Which quotas would you hit at 3x traffic?</li>
-<li>Performance: When was the last load test, and what broke first? What's p99 latency vs the SLO?</li>
-<li>Cost: Is there a budget with alerts? What % of spend is untagged? What does a 2x traffic month cost?</li>
-<li>Sustainability: What's the average CPU utilization of the fleet? Are old snapshots and logs expired?</li>
-</ul>`,
-        he: `<ol>
-<li><strong>מגדירים workload אחד</strong> (למשל "ה-checkout API + ה-DB שלו + ה-queues"), לא "ה-AWS שלנו". קובעים בעלים עסקי ורמת קריטיות (הכנסה לשעת downtime).</li>
-<li><strong>הכנה (1-2 ימים)</strong>: דיאגרמת ארכיטקטורה, repo של IaC, SLOs, 3 דוחות ה-incidents האחרונים, עלות חודשית, מבנה accounts/org. מושכים קודם ממצאים אוטומטיים (Trusted Advisor / Advisor / Security Hub) כדי שהפגישה לא תתבזבז על גילוי buckets ציבוריים.</li>
-<li><strong>Workshop (2-4 שעות)</strong> עם האנשים שמתפעלים — ה-dev lead, ה-on-call, security, FinOps. עוברים עמוד תווך אחרי עמוד תווך; מבקשים <em>ראיות</em> ("תראה לי את בדיקת השחזור האחרונה"), לא דעות.</li>
-<li><strong>מדרגים כל ממצא</strong>: HRI (עלול לגרום ל-outage גדול, לפריצה או לפיצוץ עלויות בקרוב) / MRI / שיפור. מעריכים מאמץ (S/M/L).</li>
-<li><strong>תוצר</strong>: 5-10 ה-HRIs המובילים עם בעלים ותאריך, כ-tickets ב-backlog; קובעים milestone ב-WA Tool; קובעים re-review (כל 6-12 חודשים או אחרי שינוי גדול).</li>
+<li><strong>Ops</strong>: How do you roll back a bad deploy, and how long does it take? Which alert would wake someone if checkout broke at 3 a.m.? Is anything changed by hand in the console?</li>
+<li><strong>Security</strong>: Who has admin, and with MFA? Are there access keys of IAM users older than 90 days? Is CloudTrail, Activity Log or Audit Log on in every account and region, and stored where an attacker can't delete it?</li>
+<li><strong>Reliability</strong>: What happens if one AZ disappears? When did you last restore a backup <em>and verify the data</em>? What are the RPO and RTO, and who agreed to them? Which quotas would you hit at 3x traffic?</li>
+<li><strong>Performance</strong>: When was the last load test, and what broke first? What's the p99 latency compared to the SLO?</li>
+<li><strong>Cost</strong>: Is there a budget with alerts? What percentage of the spend has no tags? What does a month with 2x traffic cost?</li>
+<li><strong>Sustainability</strong>: What's the average CPU utilization of the fleet? Do old snapshots and logs expire?</li>
+</ul>
+<p>Let's see what such a meeting produces.</p>`,
+        he: `<p>בתהליך יש חמישה צעדים, והראשון קובע אם זה יעבוד:</p>
+<ol>
+<li><strong>בוחרים workload אחד</strong>, למשל "ה-checkout API, ה-DB שלו וה-queues שלו", ולא "ה-AWS שלנו". קובעים מי הבעלים העסקי וכמה זה קריטי (הכנסה לשעת downtime).</li>
+<li><strong>מתכוננים (1-2 ימים).</strong> אוספים את דיאגרמת הארכיטקטורה, את ה-repo של ה-IaC, את ה-SLOs, את 3 דוחות ה-incidents האחרונים, את העלות החודשית ואת מבנה ה-accounts. מריצים קודם את הכלים האוטומטיים (Trusted Advisor, Advisor, Security Hub), כדי שהפגישה לא תתבזבז על גילוי buckets ציבוריים.</li>
+<li><strong>עושים workshop (2-4 שעות)</strong> עם האנשים שמתפעלים את המערכת: ה-dev lead, ה-on-call, security ו-FinOps. עוברים עמוד אחרי עמוד, ומבקשים <em>ראיות</em> ("תראה לי את בדיקת השחזור האחרונה"), לא דעות.</li>
+<li><strong>מדרגים כל ממצא</strong> כ-HRI (עלול לגרום בקרוב ל-outage גדול, לפריצה או לפיצוץ עלויות), כ-MRI או כשיפור. מעריכים מאמץ (S/M/L).</li>
+<li><strong>כותבים את התוצר</strong>: 5-10 ה-HRIs המובילים כ-tickets ב-backlog, לכל אחד בעלים ותאריך. קובעים milestone ב-WA Tool, ומתאמים את ה-review הבא בעוד 6-12 חודשים או אחרי שינוי גדול.</li>
 </ol>
-<p><strong>שאלות שמוצאות בעיות אמיתיות</strong> (כמה לכל עמוד תווך):</p>
+<p>בצעד 3 השאלות עושות את ההבדל. <strong>אלה מוצאות בעיות אמיתיות</strong>, ועל רובן אי אפשר לענות "כן":</p>
 <ul>
-<li>Ops: איך עושים rollback ל-deploy רע, וכמה זמן זה לוקח? איזה alert יעיר מישהו אם ה-checkout נשבר ב-3 בלילה? משהו משתנה ידנית ב-console?</li>
-<li>Security: למי יש admin, ועם MFA? יש access keys של IAM users שגילם מעל 90 יום? CloudTrail/Activity Log/Audit Log פעילים בכל account ו-region, ונשמרים במקום שתוקף לא יכול למחוק?</li>
-<li>Reliability: מה קורה אם AZ אחד נעלם? מתי לאחרונה שחזרת גיבוי <em>ואימתת את הנתונים</em>? מה ה-RPO/RTO, ומי הסכים להם? באילו quotas תיתקל ב-3x תעבורה?</li>
-<li>Performance: מתי היה ה-load test האחרון, ומה נשבר ראשון? מה ה-p99 latency מול ה-SLO?</li>
-<li>Cost: יש budget עם alerts? כמה אחוז מההוצאה בלי tags? כמה עולה חודש עם פי 2 תעבורה?</li>
-<li>Sustainability: מה ניצולת ה-CPU הממוצעת של ה-fleet? snapshots ולוגים ישנים פגים?</li>
-</ul>`
+<li><strong>Ops</strong>: איך עושים rollback ל-deploy רע, וכמה זמן זה לוקח? איזה alert יעיר מישהו אם ה-checkout נשבר ב-3 בלילה? יש משהו שמשנים ידנית ב-console?</li>
+<li><strong>Security</strong>: למי יש admin, ועם MFA? יש access keys של IAM users שגילם מעל 90 יום? האם CloudTrail, Activity Log או Audit Log פעילים בכל account ו-region, ונשמרים במקום שתוקף לא יכול למחוק?</li>
+<li><strong>Reliability</strong>: מה קורה אם AZ אחד נעלם? מתי לאחרונה שחזרת גיבוי <em>ואימתת את הנתונים</em>? מה ה-RPO וה-RTO, ומי הסכים להם? באילו quotas תיתקל ב-3x תעבורה?</li>
+<li><strong>Performance</strong>: מתי היה ה-load test האחרון, ומה נשבר ראשון? מה ה-p99 latency לעומת ה-SLO?</li>
+<li><strong>Cost</strong>: יש budget עם alerts? כמה אחוז מההוצאה בלי tags? כמה עולה חודש עם פי 2 תעבורה?</li>
+<li><strong>Sustainability</strong>: מה ניצולת ה-CPU הממוצעת של ה-fleet? האם snapshots ולוגים ישנים נמחקים בזמן?</li>
+</ul>
+<p>נראה מה יוצא מפגישה כזאת.</p>`
       }
     },
     {
-      h: { en: "Worked example: findings and prioritized fixes", he: "דוגמה מלאה: ממצאים ותיקונים מתועדפים" },
+      h: { en: "A full example: seven findings", he: "דוגמה מלאה: שבעה ממצאים" },
       body: {
-        en: `<p>Workload: a B2B SaaS "orders" service on AWS — ALB → ECS Fargate → RDS PostgreSQL, SQS for async jobs, ~$38k/month, 99.9% SLO. Findings after a half-day workshop:</p>
+        en: `<p>The workload is the "orders" service of a B2B SaaS on AWS: ALB → ECS Fargate → RDS PostgreSQL, with SQS for async jobs. It costs ~$38k/month and has an SLO of 99.9%. These are the findings after a workshop of half a day. Before you read on, choose which one you'd fix first:</p>
 <table>
 <tr><th>#</th><th>Finding</th><th>Pillar</th><th>Risk</th><th>Fix</th><th>Effort</th></tr>
 <tr><td>1</td><td>RDS is single-AZ; ECS tasks pinned to one subnet</td><td>Reliability</td><td>HRI</td><td>Enable Multi-AZ on RDS; spread tasks across 3 AZ subnets</td><td>S</td></tr>
@@ -924,14 +1086,17 @@ INFRA.lessons.push({
 <tr><td>6</td><td>Alerts on CPU only, none on 5xx rate or latency SLO</td><td>Ops</td><td>MRI</td><td>SLO-based burn-rate alerts on ALB 5xx and p99</td><td>M</td></tr>
 <tr><td>7</td><td>Fargate tasks average 12% CPU</td><td>Cost / Sustainability</td><td>Improve</td><td>Rightsize task sizes; consider Graviton (ARM) images</td><td>M</td></tr>
 </table>
-<p>Prioritize by <strong>risk × ease</strong>: items 1, 3, 4 are HRIs <em>and</em> small — do them this sprint. Item 2 is the most important finding (backups you can't restore aren't backups) but needs a plan; schedule the first restore drill within 30 days. Items 5-7 go into the regular backlog with dates.</p>
+<p>We prioritize by <strong>risk × ease</strong>. Items 1, 3 and 4 are HRIs <em>and</em> small, so they go into this sprint. Item 2 is the most important finding, because backups you can't restore aren't backups, but it needs a plan. Schedule the first restore drill within 30 days. Items 5-7 go into the regular backlog, with dates.</p>
+<p>On AWS you can record all this in the Well-Architected Tool, so that the next review has something to compare to:</p>
 <pre>aws wellarchitected create-workload --workload-name orders-prod --environment PRODUCTION \\
   --aws-regions eu-west-1 --lenses wellarchitected --review-owner platform@example.com \\
   --description "Orders service review" --pillar-priorities reliability security costOptimization
 aws wellarchitected create-milestone --workload-id $WID --milestone-name "2026-Q4 baseline"
 aws wellarchitected get-lens-review --workload-id $WID --lens-alias wellarchitected \\
-  --query 'LensReview.RiskCounts'      # {"HIGH": 4, "MEDIUM": 2, "NONE": ..., "UNANSWERED": ...}</pre>`,
-        he: `<p>ה-workload: שירות "orders" של B2B SaaS על AWS — ALB ← ECS Fargate ← RDS PostgreSQL, SQS ל-jobs אסינכרוניים, ~$38k לחודש, SLO של 99.9%. הממצאים אחרי workshop של חצי יום:</p>
+  --query 'LensReview.RiskCounts'      # {"HIGH": 4, "MEDIUM": 2, "NONE": ..., "UNANSWERED": ...}</pre>
+<p>The last command returns the number of open risks at each level. We start with 4 high ones, and after this sprint there should be 1.</p>
+<p>These seven findings weren't chosen at random. You'll see most of them again in other systems.</p>`,
+        he: `<p>ה-workload הוא שירות "orders" של B2B SaaS על AWS: ALB ← ECS Fargate ← RDS PostgreSQL, עם SQS ל-jobs אסינכרוניים. הוא עולה ~$38k לחודש, ויש לו SLO של 99.9%. אלה הממצאים אחרי workshop של חצי יום. לפני שתמשיך, בחר איזה מהם היית מתקן ראשון:</p>
 <table>
 <tr><th>#</th><th>ממצא</th><th>עמוד תווך</th><th>סיכון</th><th>תיקון</th><th>מאמץ</th></tr>
 <tr><td>1</td><td>RDS ב-AZ יחיד; ה-tasks של ECS מקובעים ל-subnet אחד</td><td>Reliability</td><td>HRI</td><td>להפעיל Multi-AZ ב-RDS; לפזר tasks על subnets ב-3 AZs</td><td>S</td></tr>
@@ -942,40 +1107,47 @@ aws wellarchitected get-lens-review --workload-id $WID --lens-alias wellarchitec
 <tr><td>6</td><td>Alerts רק על CPU, אין על שיעור 5xx או על ה-SLO של latency</td><td>Ops</td><td>MRI</td><td>Burn-rate alerts מבוססי SLO על 5xx ב-ALB ועל p99</td><td>M</td></tr>
 <tr><td>7</td><td>ה-tasks ב-Fargate בממוצע 12% CPU</td><td>Cost / Sustainability</td><td>שיפור</td><td>Rightsizing לגודל ה-tasks; לשקול images של Graviton (ARM)</td><td>M</td></tr>
 </table>
-<p>מתעדפים לפי <strong>סיכון × קלות</strong>: סעיפים 1, 3, 4 הם HRIs <em>וגם</em> קטנים — עושים אותם בספרינט הזה. סעיף 2 הוא הממצא הכי חשוב (גיבויים שאי אפשר לשחזר הם לא גיבויים) אבל צריך תוכנית; קובעים את תרגיל השחזור הראשון בתוך 30 יום. סעיפים 5-7 נכנסים ל-backlog הרגיל עם תאריכים.</p>
+<p>מתעדפים לפי <strong>סיכון × קלות</strong>. סעיפים 1, 3 ו-4 הם HRIs <em>וגם</em> קטנים, ולכן הם נכנסים לספרינט הזה. סעיף 2 הוא הממצא החשוב ביותר, כי גיבויים שאי אפשר לשחזר הם לא גיבויים, אבל הוא צריך תוכנית. קבע את תרגיל השחזור הראשון בתוך 30 יום. סעיפים 5-7 נכנסים ל-backlog הרגיל, עם תאריכים.</p>
+<p>ב-AWS אפשר לתעד את כל זה ב-Well-Architected Tool, כדי של-review הבא יהיה למה להשוות:</p>
 <pre>aws wellarchitected create-workload --workload-name orders-prod --environment PRODUCTION \\
   --aws-regions eu-west-1 --lenses wellarchitected --review-owner platform@example.com \\
   --description "Orders service review" --pillar-priorities reliability security costOptimization
 aws wellarchitected create-milestone --workload-id $WID --milestone-name "2026-Q4 baseline"
 aws wellarchitected get-lens-review --workload-id $WID --lens-alias wellarchitected \\
-  --query 'LensReview.RiskCounts'      # {"HIGH": 4, "MEDIUM": 2, "NONE": ..., "UNANSWERED": ...}</pre>`
+  --query 'LensReview.RiskCounts'      # {"HIGH": 4, "MEDIUM": 2, "NONE": ..., "UNANSWERED": ...}</pre>
+<p>הפקודה האחרונה מחזירה את מספר הסיכונים הפתוחים בכל רמה. מתחילים עם 4 גבוהים, ואחרי הספרינט הזה אמור להישאר 1.</p>
+<p>שבעת הממצאים האלה לא נבחרו במקרה. את רובם תפגוש שוב במערכות אחרות.</p>`
       }
     },
     {
-      h: { en: "The high-risk issues you'll find almost every time", he: "ה-high-risk issues שתמצא כמעט כל פעם" },
+      h: { en: "What you'll find almost every time", he: "מה תמצא כמעט כל פעם" },
       body: {
-        en: `<ul>
-<li><strong>Single AZ</strong> somewhere critical: the DB, a NAT Gateway shared by all AZs, a self-managed Redis, or "multi-AZ" ASG with a minimum of 1.</li>
-<li><strong>Backups never restored</strong>: snapshots exist, restores were never tested, nobody knows the real RTO; or backups live in the same account an attacker (or a bad script) can wipe — no cross-account copy or immutability.</li>
-<li><strong>Admin keys</strong>: long-lived access keys with admin, root account without MFA or with access keys, shared break-glass passwords in a wiki.</li>
-<li><strong>No budgets/alerts</strong>: the first sign of a runaway cost is the invoice; no anomaly detection, no per-team visibility.</li>
-<li><strong>Alerting on causes, not symptoms</strong>: CPU alerts everywhere, no alert on error rate or latency, no on-call rotation.</li>
-<li><strong>Click-ops and drift</strong>: production changed in the console, IaC out of date, no way to rebuild the environment.</li>
-<li><strong>Quotas ignored</strong>: service quotas (vCPU, IPs, Lambda concurrency, AI TPM) that would block a scale-out at 2-3x traffic.</li>
-<li><strong>No DLQs / retries without limits</strong> on queues and event targets.</li>
+        en: `<p>If you have only an hour, go straight to this list. These high-risk issues appear in almost every review:</p>
+<ul>
+<li><strong>A single AZ</strong> somewhere critical: the DB, one NAT Gateway for all the AZs, a self-managed Redis, or a "multi-AZ" ASG with a minimum of 1.</li>
+<li><strong>Backups that were never restored</strong>: the snapshots exist, and nobody knows the real RTO. Or the backups are in the same account, where an attacker (or a bad script) can wipe them, with no cross-account copy and no immutability.</li>
+<li><strong>Admin keys</strong>: long-lived access keys with admin, a root account without MFA or with access keys, and shared break-glass passwords in a wiki.</li>
+<li><strong>No budgets or alerts</strong>: the first sign of a cost problem is the invoice. There's no anomaly detection, and no team can see its own spend.</li>
+<li><strong>Alerts on causes, not on symptoms</strong>: CPU alerts everywhere, nothing on error rate or latency, and no on-call rotation.</li>
+<li><strong>Click-ops and drift</strong>: production was changed in the console, the IaC is out of date, and there's no way to rebuild the environment.</li>
+<li><strong>Quotas that nobody checks</strong> (vCPU, IPs, Lambda concurrency, AI TPM), which would block a scale-out at 2-3x traffic.</li>
+<li><strong>No DLQs, or retries without a limit</strong>, on queues and event targets.</li>
 </ul>
-<blockquote>⚠️ Production tip: write the review output as tickets in the team's normal backlog with the WA pillar as a label — not a PDF. A PDF of findings has a half-life of about two weeks; a ticket with an owner and a due date gets done. Track "open HRIs per workload" as a platform KPI.</blockquote>`,
-        he: `<ul>
-<li><strong>AZ יחיד</strong> במקום קריטי: ה-DB, NAT Gateway אחד שכל ה-AZs משתמשים בו, Redis בניהול עצמי, או ASG "multi-AZ" עם מינימום של 1.</li>
-<li><strong>גיבויים שאף פעם לא שוחזרו</strong>: יש snapshots, שחזורים אף פעם לא נבדקו, אף אחד לא יודע את ה-RTO האמיתי; או שהגיבויים יושבים באותו account שתוקף (או script רע) יכול למחוק — בלי עותק ב-account אחר ובלי immutability.</li>
-<li><strong>Admin keys</strong>: access keys ארוכי חיים עם admin, root account בלי MFA או עם access keys, סיסמאות break-glass משותפות ב-wiki.</li>
-<li><strong>אין budgets/alerts</strong>: הסימן הראשון לעלות שיצאה משליטה הוא החשבונית; אין anomaly detection, אין נראות לכל צוות.</li>
-<li><strong>Alerts על סיבות, לא על סימפטומים</strong>: alerts על CPU בכל מקום, אין alert על שיעור שגיאות או על latency, אין on-call rotation.</li>
-<li><strong>Click-ops ו-drift</strong>: production שונה ב-console, ה-IaC לא מעודכן, אין דרך לבנות את הסביבה מחדש.</li>
-<li><strong>Quotas שאף אחד לא בודק</strong>: service quotas (vCPU, IPs, Lambda concurrency, TPM של AI) שיחסמו scale-out בפי 2-3 תעבורה.</li>
-<li><strong>אין DLQs / retries בלי גבול</strong> על queues ועל event targets.</li>
+<blockquote>⚠️ Production tip: write the result as tickets in the team's normal backlog, with the pillar as a label, and not as a PDF. A PDF of findings has a half-life of about two weeks. A ticket with an owner and a due date gets done. Track "open HRIs per workload" as a KPI of the platform.</blockquote>
+<p>Now you can answer your manager. Not "it's fine", but "we have four high-risk issues, three will be closed this sprint, and the restore drill is on the calendar". That's a much better answer, and in half a year you can show the difference. Most of the fixes have a lesson of their own. Start with <a href="#/lesson/rel-bcdr">disaster recovery</a> and <a href="#/lesson/rel-ha">high availability</a>.</p>`,
+        he: `<p>אם יש לך רק שעה, לך ישר לרשימה הזאת. ה-high-risk issues האלה מופיעים כמעט בכל review:</p>
+<ul>
+<li><strong>AZ יחיד</strong> במקום קריטי: ה-DB, NAT Gateway אחד לכל ה-AZs, Redis בניהול עצמי, או ASG "multi-AZ" עם מינימום של 1.</li>
+<li><strong>גיבויים שאף פעם לא שוחזרו</strong>: יש snapshots, ואף אחד לא יודע את ה-RTO האמיתי. או שהגיבויים נמצאים באותו account, ותוקף (או script רע) יכול למחוק אותם, בלי עותק ב-account אחר ובלי immutability.</li>
+<li><strong>Admin keys</strong>: access keys ארוכי-חיים עם admin, root account בלי MFA או עם access keys, וסיסמאות break-glass משותפות ב-wiki.</li>
+<li><strong>אין budgets או alerts</strong>: הסימן הראשון לבעיית עלות הוא החשבונית. אין anomaly detection, ואף צוות לא רואה את ההוצאה שלו.</li>
+<li><strong>Alerts על סיבות ולא על סימפטומים</strong>: alerts על CPU בכל מקום, כלום על שיעור שגיאות או על latency, ואין on-call rotation.</li>
+<li><strong>Click-ops ו-drift</strong>: ה-production שונה ב-console, ה-IaC לא מעודכן, ואין דרך לבנות את הסביבה מחדש.</li>
+<li><strong>Quotas שאף אחד לא בודק</strong> (vCPU, IPs, Lambda concurrency, TPM של AI), שיחסמו scale-out בפי 2-3 תעבורה.</li>
+<li><strong>אין DLQs, או retries בלי גבול</strong>, על queues ועל event targets.</li>
 </ul>
-<blockquote>⚠️ Production tip: תכתוב את התוצר של ה-review כ-tickets ב-backlog הרגיל של הצוות, עם עמוד התווך כ-label — לא כ-PDF. ל-PDF של ממצאים יש זמן מחצית חיים של שבועיים בערך; ticket עם בעלים ותאריך יעד נסגר. תעקוב אחרי "HRIs פתוחים לכל workload" כ-KPI של ה-platform.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כתוב את התוצאה כ-tickets ב-backlog הרגיל של הצוות, עם עמוד התווך כ-label, ולא כ-PDF. ל-PDF של ממצאים יש זמן מחצית חיים של שבועיים בערך. Ticket עם בעלים ותאריך יעד נסגר. עקוב אחרי "HRIs פתוחים לכל workload" כ-KPI של הפלטפורמה.</blockquote>
+<p>עכשיו אפשר לענות למנהל שלך. לא "זה בסדר", אלא "יש לנו ארבעה סיכונים גבוהים, שלושה ייסגרו בספרינט הזה, ותרגיל השחזור כבר ביומן". זאת תשובה הרבה יותר טובה, ובעוד חצי שנה תוכל להראות את ההבדל. לרוב התיקונים יש שיעור משלהם. התחל עם <a href="#/lesson/rel-bcdr">disaster recovery</a> ועם <a href="#/lesson/rel-ha">זמינות גבוהה</a>.</p>`
       }
     }
   ],

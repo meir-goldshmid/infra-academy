@@ -8,11 +8,19 @@ INFRA.lessons.push({
   order: 5,
   icon: "🏗️",
   level: 3,
-  minutes: 16,
+  minutes: 19,
   title: { en: "Monorepos & Large Repos", he: "Monorepos ו-repos ענקיים" },
   tldr: {
     en: "A monorepo trades repo-boundary pain for tooling pain: it only scales if CI builds just what changed (Bazel/Nx/Turborepo/Pants), developers check out just what they need (partial clone + sparse-checkout), binaries live outside Git history (LFS), and ownership is encoded in CODEOWNERS.",
     he: "Monorepo מחליף כאב של גבולות בין repos בכאב של tooling: הוא עובד בקנה מידה רק אם ה-CI בונה רק מה שהשתנה (Bazel/Nx/Turborepo/Pants), מפתחים מושכים רק מה שהם צריכים (partial clone + sparse-checkout), קבצים בינאריים יושבים מחוץ להיסטוריה של Git (LFS), והבעלות כתובה ב-CODEOWNERS."
+  },
+  intro: {
+    en: `<p>A new developer joins on Sunday. They run <code>git clone</code>, and twenty minutes later it's still going. Then they open their first PR, a change of one line in one service, and the CI runs every test of every team for 45 minutes. By the end of the week they've learned how to skip the CI.</p>
+<p>Nobody planned this. The company put all its code in one repository, because changes that cross services became much easier, and that part works well. But Git and CI don't stay fast by themselves when a repository grows. By default, both do everything: all the history, all the files, all the tests.</p>
+<p>In this lesson we'll teach them to do less. By the end you'll be able to decide between a monorepo and many repos, build only what changed, clone only what you need, and keep large files and ownership under control.</p>`,
+    he: `<p>מפתח חדש מתחיל ביום ראשון. הוא מריץ <code>git clone</code>, ואחרי עשרים דקות זה עדיין רץ. אחר כך הוא פותח את ה-PR הראשון שלו, שינוי של שורה אחת בשירות אחד, וה-CI מריץ את כל הטסטים של כל הצוותים במשך 45 דקות. עד סוף השבוע הוא כבר למד איך לדלג על ה-CI.</p>
+<p>אף אחד לא תכנן את זה. החברה שמה את כל הקוד ב-repo אחד, כי שינויים שחוצים כמה שירותים נעשו הרבה יותר קלים, והחלק הזה עובד טוב. אבל Git ו-CI לא נשארים מהירים מעצמם כש-repo גדל. כברירת מחדל שניהם עושים הכול: כל ההיסטוריה, כל הקבצים, כל הטסטים.</p>
+<p>בשיעור הזה נלמד אותם לעשות פחות. בסוף תדע לבחור בין monorepo להרבה repos, לבנות רק מה שהשתנה, לשכפל רק מה שצריך, ולשמור על קבצים גדולים ועל בעלות בשליטה.</p>`
   },
   analogy: {
     en: "A monorepo is one giant warehouse; a polyrepo setup is 200 small storage units around town. In the warehouse you can move a shelf and relabel every box in one afternoon (atomic refactor), but you need forklifts, aisle signs and a rule that you only walk the aisles you need. With storage units, each one is easy, but changing the label format means 200 car trips and 200 keys.",
@@ -20,9 +28,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Monorepo vs polyrepo: the real tradeoffs", he: "Monorepo מול polyrepo: הטרייד-אופים האמיתיים" },
+      h: { en: "One repo or many? Choose where the pain goes", he: "repo אחד או הרבה? לבחור איפה יכאב" },
       body: {
-        en: `<p>The choice is not about Git; it is about where you want coordination cost to live.</p>
+        en: `<p>This choice isn't really about Git. Teams that work together have to coordinate somewhere, and the question is where you want that cost to live. In many small repos (polyrepo) you pay on every change that crosses a boundary. In one big repo (monorepo) you pay with tooling.</p>
 <table>
 <tr><th></th><th>Monorepo</th><th>Polyrepo</th></tr>
 <tr><td>Cross-cutting change (rename an API, bump a lib)</td><td>One atomic PR, one CI run</td><td>N PRs, release ordering, version skew</td></tr>
@@ -32,9 +40,11 @@ INFRA.lessons.push({
 <tr><td>Git performance</td><td>Needs partial clone, sparse-checkout, fsmonitor</td><td>Usually a non-issue</td></tr>
 <tr><td>Discoverability / reuse</td><td>grep the whole company</td><td>Need an internal catalog</td></tr>
 </table>
-<p>Famous data points: Google's Piper monorepo held ~2 billion lines and 86 TB in 2015 (not Git); Microsoft moved Windows (~3.5M files, ~300 GB) to Git and built VFS for Git, later replaced by <strong>Scalar</strong>; Meta runs a monorepo on Sapling (its Mercurial descendant). Most companies sit in between: a few domain monorepos (frontend, backend, infra) instead of one or 400.</p>
-<blockquote>💡 Real world: the most common monorepo failure is not Git speed — it is a CI pipeline that runs all 4,000 tests on every PR. Teams wait 45 minutes, then start bypassing CI. Affected-only builds are the entry ticket, not an optimization.</blockquote>`,
-        he: `<p>הבחירה היא לא על Git; היא על איפה אתה רוצה שעלות התיאום תחיה.</p>
+<p>Read the first and third rows together, because they are the whole deal. A monorepo lets you rename an API and fix all its users in one PR. In return, the CI must know how to run only what's relevant.</p>
+<p>Can Git handle it? The famous examples needed help. Google's monorepo, Piper, held ~2 billion lines and 86 TB in 2015, and it isn't Git. Microsoft moved Windows (~3.5M files, ~300 GB) to Git and built VFS for Git for it, later replaced by <strong>Scalar</strong>. Meta runs its monorepo on Sapling, a descendant of Mercurial. Most companies are somewhere in between, with a few monorepos by domain (frontend, backend, infra) and not one repo or 400.</p>
+<blockquote>💡 Real world: the most common failure of a monorepo isn't the speed of Git. It's a CI pipeline that runs all 4,000 tests on every PR. Teams wait 45 minutes, and then start to bypass the CI. Affected-only builds are the entry ticket, not an optimization.</blockquote>
+<p>So let's start with that ticket.</p>`,
+        he: `<p>הבחירה הזו היא לא באמת על Git. צוותים שעובדים יחד צריכים לתאם איפשהו, והשאלה היא איפה אתה רוצה שהעלות הזו תחיה. עם הרבה repos קטנים (polyrepo) משלמים על כל שינוי שחוצה גבול. עם repo גדול אחד (monorepo) משלמים ב-tooling.</p>
 <table>
 <tr><th></th><th>Monorepo</th><th>Polyrepo</th></tr>
 <tr><td>שינוי רוחבי (שינוי שם של API, שדרוג lib)</td><td>PR אטומי אחד, ריצת CI אחת</td><td>N PR-ים, סדר releases, version skew</td></tr>
@@ -44,14 +54,16 @@ INFRA.lessons.push({
 <tr><td>ביצועי Git</td><td>צריך partial clone, sparse-checkout, fsmonitor</td><td>בדרך כלל לא בעיה</td></tr>
 <tr><td>גילוי ושימוש חוזר</td><td>grep על כל הקוד של החברה</td><td>צריך קטלוג פנימי</td></tr>
 </table>
-<p>נקודות ידועות: ה-monorepo של Google (Piper) החזיק בערך 2 מיליארד שורות ו-86 TB ב-2015 (לא Git); Microsoft העבירה את Windows (בערך 3.5 מיליון קבצים, בערך 300 GB) ל-Git ובנתה את VFS for Git, שהוחלף אחר כך ב-<strong>Scalar</strong>; Meta מריצה monorepo על Sapling (צאצא של Mercurial). רוב החברות נמצאות באמצע: כמה monorepos לפי domain (frontend, backend, infra) במקום אחד או 400.</p>
-<blockquote>💡 Real world: הכשל הכי נפוץ של monorepo הוא לא מהירות של Git — זה pipeline שמריץ את כל 4,000 הטסטים על כל PR. צוותים מחכים 45 דקות ואז מתחילים לעקוף את ה-CI. Build של affected-only הוא כרטיס הכניסה, לא אופטימיזציה.</blockquote>`
+<p>קרא את השורה הראשונה ואת השלישית ביחד, כי הן כל העסקה. ב-monorepo אפשר לשנות שם של API ולתקן את כל מי שמשתמש בו ב-PR אחד. בתמורה, ה-CI חייב לדעת להריץ רק מה שרלוונטי.</p>
+<p>האם Git עומד בזה? הדוגמאות המפורסמות היו צריכות עזרה. ה-monorepo של Google, בשם Piper, החזיק בערך 2 מיליארד שורות ו-86 TB ב-2015, והוא לא Git. Microsoft העבירה את Windows (בערך 3.5 מיליון קבצים, בערך 300 GB) ל-Git ובנתה בשבילו את VFS for Git, שהוחלף אחר כך ב-<strong>Scalar</strong>. Meta מריצה את ה-monorepo שלה על Sapling, צאצא של Mercurial. רוב החברות נמצאות באמצע, עם כמה monorepos לפי domain (frontend, backend, infra), ולא עם repo אחד או 400.</p>
+<blockquote>💡 מהשטח: הכשל הכי נפוץ של monorepo הוא לא המהירות של Git. הוא pipeline שמריץ את כל 4,000 הטסטים על כל PR. צוותים מחכים 45 דקות, ואז מתחילים לעקוף את ה-CI. Build של affected-only הוא כרטיס הכניסה, לא אופטימיזציה.</blockquote>
+<p>אז נתחיל מהכרטיס הזה.</p>`
       }
     },
     {
-      h: { en: "Build tools and affected-only CI", he: "כלי build ו-CI של affected-only" },
+      h: { en: "Which projects did this PR touch?", he: "באילו פרויקטים ה-PR הזה נגע?" },
       body: {
-        en: `<p>Monorepo build tools know the <strong>dependency graph</strong> between packages, so they can answer "given the files changed since <code>origin/main</code>, which projects are affected?" and cache everything else.</p>
+        en: `<p>If you change one service, only its tests matter. If you change a shared library, so do the tests of everyone who uses it. To know the difference, a tool needs the <strong>dependency graph</strong> between the packages. The monorepo build tools have it, so they can answer: "given the files that changed since <code>origin/main</code>, which projects are affected?" Everything else comes from a cache.</p>
 <table>
 <tr><th>Tool</th><th>Sweet spot</th><th>Affected / cache</th></tr>
 <tr><td><strong>Bazel</strong></td><td>Polyglot, huge (Java, Go, C++, Python); hermetic builds</td><td>Content-hashed actions + remote cache &amp; remote execution</td></tr>
@@ -59,6 +71,7 @@ INFRA.lessons.push({
 <tr><td><strong>Turborepo</strong></td><td>JS/TS workspaces, simple to adopt</td><td><code>--filter=...[origin/main]</code> + remote cache</td></tr>
 <tr><td><strong>Pants</strong></td><td>Python-heavy (also Go, Java, Shell)</td><td><code>--changed-since</code> with dependents</td></tr>
 </table>
+<p>The same question looks like this in each of them:</p>
 <pre>
 # Nx: test only what the PR touches (needs history back to the merge-base!)
 npx nx affected -t lint test build --base=origin/main --head=HEAD
@@ -72,9 +85,11 @@ pants --changed-since=origin/main --changed-dependents=transitive test
 # Bazel: query reverse deps of a changed package, then test them
 bazel query "rdeps(//..., //libs/auth/...)" --output=label | xargs bazel test
 </pre>
-<p>With a shared <strong>remote cache</strong>, a PR that touches one service can finish in 3 minutes instead of 40, because unchanged targets are downloaded, not rebuilt. The price: builds must be deterministic — an undeclared input (an env var, the current time, a file outside the graph) causes either stale cache hits or zero hits.</p>
-<blockquote>⚠️ Production tip: always have a path that runs <em>everything</em> — on <code>main</code> nightly, or when root files change (<code>package-lock.json</code>, <code>WORKSPACE</code>, CI config). Affected detection only sees edges it knows about; a changed shared config file it doesn't model will let breakage slip.</blockquote>`,
-        he: `<p>כלי build ל-monorepo מכירים את <strong>גרף התלויות</strong> בין ה-packages, ולכן יכולים לענות על "בהינתן הקבצים שהשתנו מאז <code>origin/main</code>, אילו פרויקטים מושפעים?" ולשלוף את כל השאר מ-cache.</p>
+<p>Notice that all four compare with <code>origin/main</code>. They look for the commit where your branch started (the merge-base), so they need some history, and we'll see soon how this breaks in CI.</p>
+<p>When the cache is <strong>remote</strong> and shared by everyone, a PR that touches one service can finish in 3 minutes instead of 40. Targets that didn't change are downloaded and not rebuilt. The price is that builds must be deterministic. An input that nobody declared (an environment variable, the current time, a file outside the graph) gives you either stale results or no cache hits at all.</p>
+<blockquote>⚠️ Production tip: always keep a path that runs <em>everything</em>, nightly on <code>main</code>, or when root files change (<code>package-lock.json</code>, <code>MODULE.bazel</code>, the CI config). Affected detection sees only the connections it knows about. If a shared config file isn't in its model, a breakage slips through.</blockquote>
+<p>The tests are faster now. The clone still takes twenty minutes.</p>`,
+        he: `<p>אם שינית שירות אחד, רק הטסטים שלו חשובים. אם שינית ספרייה משותפת, חשובים גם הטסטים של כל מי שמשתמש בה. כדי לדעת את ההבדל, כלי צריך את <strong>גרף התלויות</strong> בין ה-packages. לכלי ה-build של monorepo יש אותו, ולכן הם יכולים לענות: "בהינתן הקבצים שהשתנו מאז <code>origin/main</code>, אילו פרויקטים מושפעים?" כל השאר מגיע מ-cache.</p>
 <table>
 <tr><th>כלי</th><th>איפה הוא חזק</th><th>Affected ו-cache</th></tr>
 <tr><td><strong>Bazel</strong></td><td>הרבה שפות, ענק (Java, Go, C++, Python); builds הרמטיים</td><td>Actions עם hash של התוכן + remote cache ו-remote execution</td></tr>
@@ -82,6 +97,7 @@ bazel query "rdeps(//..., //libs/auth/...)" --output=label | xargs bazel test
 <tr><td><strong>Turborepo</strong></td><td>JS/TS workspaces, קל לאמץ</td><td><code>--filter=...[origin/main]</code> + remote cache</td></tr>
 <tr><td><strong>Pants</strong></td><td>בעיקר Python (גם Go, Java, Shell)</td><td><code>--changed-since</code> כולל dependents</td></tr>
 </table>
+<p>אותה שאלה נראית ככה בכל אחד מהם:</p>
 <pre>
 # Nx: test only what the PR touches (needs history back to the merge-base!)
 npx nx affected -t lint test build --base=origin/main --head=HEAD
@@ -95,19 +111,22 @@ pants --changed-since=origin/main --changed-dependents=transitive test
 # Bazel: query reverse deps of a changed package, then test them
 bazel query "rdeps(//..., //libs/auth/...)" --output=label | xargs bazel test
 </pre>
-<p>עם <strong>remote cache</strong> משותף, PR שנוגע בשירות אחד יכול להסתיים ב-3 דקות במקום 40, כי targets שלא השתנו יורדים מה-cache ולא נבנים מחדש. המחיר: ה-builds חייבים להיות דטרמיניסטיים — input שלא הוצהר (משתנה סביבה, השעה הנוכחית, קובץ מחוץ לגרף) גורם או ל-cache hits ישנים או לאפס hits.</p>
-<blockquote>⚠️ Production tip: תמיד תשאיר מסלול שמריץ <em>הכל</em> — על <code>main</code> כל לילה, או כשקבצי root משתנים (<code>package-lock.json</code>, <code>WORKSPACE</code>, הגדרות ה-CI). זיהוי affected רואה רק קשתות שהוא מכיר; קובץ config משותף שהוא לא ממדל יתן לשבירה לחמוק.</blockquote>`
+<p>שים לב שכל הארבעה משווים מול <code>origin/main</code>. הם מחפשים את ה-commit שבו ה-branch שלך התחיל (ה-merge-base), ולכן הם צריכים קצת היסטוריה. עוד מעט נראה איך זה נשבר ב-CI.</p>
+<p>כשה-cache הוא <strong>remote</strong> ומשותף לכולם, PR שנוגע בשירות אחד יכול להסתיים ב-3 דקות במקום 40. targets שלא השתנו יורדים מוכנים ולא נבנים מחדש. המחיר הוא שה-builds חייבים להיות דטרמיניסטיים. input שאף אחד לא הצהיר עליו (משתנה סביבה, השעה הנוכחית, קובץ מחוץ לגרף) נותן או תוצאות ישנות, או אפס cache hits.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד השאר מסלול שמריץ <em>הכול</em>, כל לילה על <code>main</code>, או כשמשתנים קבצי root (<code>package-lock.json</code>, <code>MODULE.bazel</code>, הגדרות ה-CI). זיהוי affected רואה רק את הקשרים שהוא מכיר. אם קובץ config משותף לא נמצא במודל שלו, שבירה חומקת.</blockquote>
+<p>הטסטים מהירים עכשיו. ה-clone עדיין לוקח עשרים דקות.</p>`
       }
     },
     {
-      h: { en: "Cloning less: partial clone, sparse-checkout, shallow clones", he: "לשכפל פחות: partial clone, sparse-checkout ו-shallow clone" },
+      h: { en: "Clone less: three independent knobs", he: "לשכפל פחות: שלושה כפתורים בלתי תלויים" },
       body: {
-        en: `<p>Three independent knobs, often combined:</p>
+        en: `<p><code>git clone</code> brings all the commits, all the versions of all the files, and puts the whole tree on your disk. You can cut each of these separately:</p>
 <ul>
-<li><strong>Partial clone</strong> (<code>--filter=blob:none</code>): download all commits and trees, but file contents (blobs) only on demand at checkout. Full <code>git log</code> works; <code>git blame</code> on an old file fetches its blobs lazily. <code>--filter=tree:0</code> (treeless) is even smaller but painful for humans — fine for throwaway CI.</li>
-<li><strong>Sparse-checkout</strong> (cone mode): only materialize some directories in the working tree. The index stays small, so <code>git status</code> is fast.</li>
-<li><strong>Shallow clone</strong> (<code>--depth=1</code>): truncate history. Great for "build this commit", bad for anything that needs history (merge-base, <code>git describe</code>, affected detection).</li>
+<li><strong>Partial clone</strong> (<code>--filter=blob:none</code>) downloads all the commits and trees, but fetches the contents of files (blobs) only when a checkout needs them. A full <code>git log</code> works, and <code>git blame</code> on an old file fetches its blobs on the way. <code>--filter=tree:0</code> (treeless) is even smaller but painful for humans, so keep it for throwaway CI.</li>
+<li><strong>Sparse-checkout</strong> (cone mode) puts only some directories in your working tree. The index stays small, so <code>git status</code> is fast.</li>
+<li><strong>Shallow clone</strong> (<code>--depth=1</code>) cuts the history. It's great for "build this commit", and bad for anything that needs history: merge-base, <code>git describe</code>, affected detection.</li>
 </ul>
+<p>A developer usually wants the first two together: the full history, with only their own directories.</p>
 <pre>
 # Developer on a big monorepo: full history, blobs on demand, only my dirs
 git clone --filter=blob:none --sparse git@github.com:acme/mono.git
@@ -119,20 +138,23 @@ git sparse-checkout add tools/ci        # widen later
 scalar register                 # enables fsmonitor, commit-graph, maintenance, etc.
 git maintenance start           # background prefetch / commit-graph / incremental repack
 </pre>
-<p>In GitHub Actions, <code>actions/checkout</code> defaults to <code>fetch-depth: 1</code>. That breaks <code>nx affected --base=origin/main</code> (no merge-base). Fix it without paying for full history:</p>
+<p>The last commands turn on the features that keep a big repo fast over time: a file watcher (fsmonitor), a commit-graph, and maintenance in the background.</p>
+<p>In CI there's a trap. <code>actions/checkout</code> in GitHub Actions uses <code>fetch-depth: 1</code> by default. There's no merge-base in a history of one commit, so <code>nx affected --base=origin/main</code> breaks. This brings the history back without paying for all of it:</p>
 <pre>
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0          # full history (simple, slower on huge repos)
     filter: blob:none       # ...but no old file contents: still fast
 </pre>
-<blockquote>💡 Real world: on a 15 GB repo, <code>--filter=blob:none</code> typically cuts clone time from ~20 minutes to 1-2, and <code>git status</code> on a sparse 5% of the tree goes from seconds to tens of milliseconds. Self-hosted runners that keep a warm clone and just <code>git fetch</code> beat any filter.</blockquote>`,
-        he: `<p>שלושה כפתורים בלתי תלויים, שלרוב משלבים:</p>
+<blockquote>💡 Real world: on a 15 GB repo, <code>--filter=blob:none</code> typically cuts the clone from ~20 minutes to 1-2, and <code>git status</code> on a sparse 5% of the tree goes from seconds to tens of milliseconds. Self-hosted runners that keep a warm clone and only run <code>git fetch</code> beat any filter.</blockquote>
+<p>Filters hide old versions of large files. It's better not to put them in the history to begin with.</p>`,
+        he: `<p><code>git clone</code> מביא את כל ה-commits, את כל הגרסאות של כל הקבצים, ושם את כל העץ על הדיסק. אפשר לצמצם כל אחד מאלה בנפרד:</p>
 <ul>
-<li><strong>Partial clone</strong> (<code>--filter=blob:none</code>): מורידים את כל ה-commits וה-trees, אבל את תוכן הקבצים (blobs) רק לפי דרישה ב-checkout. <code>git log</code> מלא עובד; <code>git blame</code> על קובץ ישן מושך את ה-blobs שלו בעצלות. <code>--filter=tree:0</code> (treeless) קטן עוד יותר אבל כואב לבני אדם — מתאים ל-CI חד-פעמי.</li>
-<li><strong>Sparse-checkout</strong> (cone mode): רק חלק מהתיקיות קיימות בפועל ב-working tree. ה-index נשאר קטן, אז <code>git status</code> מהיר.</li>
-<li><strong>Shallow clone</strong> (<code>--depth=1</code>): חותכים את ההיסטוריה. מעולה ל-"תבנה את ה-commit הזה", גרוע לכל מה שצריך היסטוריה (merge-base, <code>git describe</code>, זיהוי affected).</li>
+<li><strong>Partial clone</strong> (<code>--filter=blob:none</code>) מוריד את כל ה-commits וה-trees, אבל מביא את תוכן הקבצים (blobs) רק כש-checkout צריך אותם. <code>git log</code> מלא עובד, ו-<code>git blame</code> על קובץ ישן מושך את ה-blobs שלו בדרך. <code>--filter=tree:0</code> (treeless) קטן עוד יותר אבל כואב לבני אדם, אז שמור אותו ל-CI חד-פעמי.</li>
+<li><strong>Sparse-checkout</strong> (cone mode) שם ב-working tree רק חלק מהתיקיות. ה-index נשאר קטן, ולכן <code>git status</code> מהיר.</li>
+<li><strong>Shallow clone</strong> (<code>--depth=1</code>) חותך את ההיסטוריה. הוא מעולה ל"תבנה את ה-commit הזה", וגרוע לכל מה שצריך היסטוריה: merge-base, <code>git describe</code>, זיהוי affected.</li>
 </ul>
+<p>מפתח רוצה בדרך כלל את שני הראשונים ביחד: כל ההיסטוריה, ורק התיקיות שלו.</p>
 <pre>
 # Developer on a big monorepo: full history, blobs on demand, only my dirs
 git clone --filter=blob:none --sparse git@github.com:acme/mono.git
@@ -144,21 +166,23 @@ git sparse-checkout add tools/ci        # widen later
 scalar register                 # enables fsmonitor, commit-graph, maintenance, etc.
 git maintenance start           # background prefetch / commit-graph / incremental repack
 </pre>
-<p>ב-GitHub Actions, ברירת המחדל של <code>actions/checkout</code> היא <code>fetch-depth: 1</code>. זה שובר את <code>nx affected --base=origin/main</code> (אין merge-base). אפשר לתקן בלי לשלם על כל ההיסטוריה:</p>
+<p>הפקודות האחרונות מדליקות את מה ששומר על repo גדול מהיר לאורך זמן: מעקב אחרי קבצים (fsmonitor), commit-graph, ותחזוקה ברקע.</p>
+<p>ב-CI יש מלכודת. <code>actions/checkout</code> ב-GitHub Actions משתמש ב-<code>fetch-depth: 1</code> כברירת מחדל. בהיסטוריה של commit אחד אין merge-base, ולכן <code>nx affected --base=origin/main</code> נשבר. ככה מחזירים את ההיסטוריה בלי לשלם על כולה:</p>
 <pre>
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0          # full history (simple, slower on huge repos)
     filter: blob:none       # ...but no old file contents: still fast
 </pre>
-<blockquote>💡 Real world: על repo של 15 GB, <code>--filter=blob:none</code> מוריד בדרך כלל את זמן ה-clone מבערך 20 דקות ל-1-2, ו-<code>git status</code> על 5% sparse מה-tree יורד משניות לעשרות מילישניות. Runners בניהול עצמי שמחזיקים clone חם ורק עושים <code>git fetch</code> מנצחים כל filter.</blockquote>`
+<blockquote>💡 מהשטח: על repo של 15 GB, <code>--filter=blob:none</code> מוריד בדרך כלל את ה-clone מבערך 20 דקות ל-1-2, ו-<code>git status</code> על 5% sparse מהעץ יורד משניות לעשרות מילישניות. Runners בניהול עצמי, שמחזיקים clone חם ומריצים רק <code>git fetch</code>, מנצחים כל filter.</blockquote>
+<p>ה-filters מסתירים גרסאות ישנות של קבצים גדולים. עדיף לא להכניס אותן להיסטוריה מלכתחילה.</p>`
       }
     },
     {
-      h: { en: "Big files: Git LFS and its costs", he: "קבצים גדולים: Git LFS והעלויות שלו" },
+      h: { en: "Big files: what Git LFS solves and what it costs", he: "קבצים גדולים: מה Git LFS פותר וכמה הוא עולה" },
       body: {
-        en: `<p>Git stores every version of every file forever, and every clone downloads that history. A 200 MB model file changed 50 times = 10 GB that every new clone pays for. GitHub warns at 50 MB and <strong>hard-rejects files over 100 MB</strong>.</p>
-<p><strong>Git LFS</strong> replaces the file in Git with a tiny <strong>pointer</strong>; the real content goes to a separate LFS store over HTTPS. A clean/smudge filter swaps them on <code>add</code> and checkout:</p>
+        en: `<p>Git keeps every version of every file forever, and every full clone downloads that history. A 200 MB model that changed 50 times is 10 GB that each new clone pays for. GitHub warns you at 50 MB and <strong>rejects files over 100 MB</strong>.</p>
+<p><strong>Git LFS</strong> keeps only a tiny <strong>pointer</strong> in Git, and puts the real content in a separate store, over HTTPS. A clean/smudge filter swaps them for you on <code>add</code> and on checkout. Look at what Git really stores at the end:</p>
 <pre>
 git lfs install
 git lfs track "*.onnx" "assets/**/*.psd"     # writes .gitattributes
@@ -170,16 +194,17 @@ version https://git-lfs.github.com/spec/v1
 oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
 size 209715200
 </pre>
-<p>Costs and limits to plan for:</p>
+<p>Three lines of text instead of 200 MB. The history stays small, but the cost didn't disappear, it moved:</p>
 <ul>
-<li><strong>Storage and bandwidth are metered</strong> on GitHub, GitLab and Bitbucket. Every CI job that checks out with <code>lfs: true</code> downloads the objects again — a 2 GB asset set × 300 CI runs/day is 600 GB/day of LFS egress. Cache <code>.git/lfs</code> or fetch only what the job needs (<code>git lfs pull --include="models/prod/*"</code>).</li>
-<li><strong>Per-file max</strong> on GitHub LFS: 2 GB (Free/Pro), 4 GB (Team), 5 GB (Enterprise Cloud).</li>
-<li><strong>Deleting is hard</strong>: removing the file from history doesn't free LFS storage; on GitHub you delete the repo or ask Support.</li>
-<li>Converting an existing repo rewrites history: <code>git lfs migrate import --include="*.bin" --everything</code> — every clone must re-clone.</li>
+<li><strong>Storage and bandwidth are metered</strong> on GitHub, GitLab and Bitbucket. Every CI job that checks out with <code>lfs: true</code> downloads the objects again. A 2 GB set of assets × 300 CI runs/day is 600 GB/day of LFS egress. Cache <code>.git/lfs</code>, or fetch only what the job needs (<code>git lfs pull --include="models/prod/*"</code>).</li>
+<li><strong>There's a maximum per file</strong> on GitHub LFS: 2 GB (Free/Pro), 4 GB (Team), 5 GB (Enterprise Cloud).</li>
+<li><strong>Deleting is hard.</strong> Removing the file from the history doesn't free the LFS storage. On GitHub you delete the repo or ask Support.</li>
+<li><strong>Converting an existing repo rewrites its history</strong>: <code>git lfs migrate import --include="*.bin" --everything</code>. Everyone has to clone again.</li>
 </ul>
-<blockquote>⚠️ Production tip: LFS is for assets that are versioned with code (game art, test fixtures). Build outputs, datasets and ML checkpoints belong in an artifact registry or object storage (S3 + a manifest/hash in Git), not in Git at all.</blockquote>`,
-        he: `<p>Git שומר כל גרסה של כל קובץ לתמיד, וכל clone מוריד את ההיסטוריה הזו. קובץ מודל של 200 MB שהשתנה 50 פעם = 10 GB שכל clone חדש משלם עליהם. GitHub מזהיר ב-50 MB ו-<strong>דוחה לגמרי קבצים מעל 100 MB</strong>.</p>
-<p><strong>Git LFS</strong> מחליף את הקובץ ב-Git ב-<strong>pointer</strong> קטנטן; התוכן האמיתי הולך ל-LFS store נפרד על HTTPS. Filter של clean/smudge מחליף ביניהם ב-<code>add</code> וב-checkout:</p>
+<blockquote>⚠️ Production tip: LFS is for assets that are versioned with the code, such as game art or test fixtures. Build outputs, datasets and ML checkpoints don't belong in Git at all. Put them in an artifact registry or in object storage (S3 + a manifest/hash in Git).</blockquote>
+<p>Two questions are left: what to do with code that lives in another repo, and who approves changes in yours.</p>`,
+        he: `<p>Git שומר כל גרסה של כל קובץ לתמיד, וכל clone מלא מוריד את ההיסטוריה הזו. מודל של 200 MB שהשתנה 50 פעם הוא 10 GB שכל clone חדש משלם עליהם. GitHub מזהיר ב-50 MB ו<strong>דוחה קבצים מעל 100 MB</strong>.</p>
+<p><strong>Git LFS</strong> משאיר ב-Git רק <strong>pointer</strong> קטנטן, ושם את התוכן האמיתי ב-store נפרד, על HTTPS. filter של clean/smudge מחליף ביניהם בשבילך ב-<code>add</code> וב-checkout. הסתכל בסוף על מה ש-Git באמת שומר:</p>
 <pre>
 git lfs install
 git lfs track "*.onnx" "assets/**/*.psd"     # writes .gitattributes
@@ -191,20 +216,22 @@ version https://git-lfs.github.com/spec/v1
 oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
 size 209715200
 </pre>
-<p>עלויות ומגבלות שצריך לתכנן:</p>
+<p>שלוש שורות טקסט במקום 200 MB. ההיסטוריה נשארת קטנה, אבל העלות לא נעלמה, היא עברה מקום:</p>
 <ul>
-<li><strong>Storage ו-bandwidth נמדדים ומחויבים</strong> ב-GitHub, GitLab ו-Bitbucket. כל job ב-CI שעושה checkout עם <code>lfs: true</code> מוריד את האובייקטים שוב — סט assets של 2 GB כפול 300 ריצות CI ביום זה 600 GB ביום של LFS egress. תעשה cache ל-<code>.git/lfs</code> או תמשוך רק מה שה-job צריך (<code>git lfs pull --include="models/prod/*"</code>).</li>
-<li><strong>גודל מקסימלי לקובץ</strong> ב-GitHub LFS: 2 GB (Free/Pro), 4 GB (Team), 5 GB (Enterprise Cloud).</li>
-<li><strong>מחיקה קשה</strong>: הסרת הקובץ מההיסטוריה לא משחררת LFS storage; ב-GitHub צריך למחוק את ה-repo או לפנות ל-Support.</li>
-<li>המרה של repo קיים משכתבת היסטוריה: <code>git lfs migrate import --include="*.bin" --everything</code> — כל אחד צריך לעשות clone מחדש.</li>
+<li><strong>על storage ו-bandwidth משלמים</strong> ב-GitHub, ב-GitLab וב-Bitbucket. כל job ב-CI שעושה checkout עם <code>lfs: true</code> מוריד את האובייקטים שוב. סט assets של 2 GB × 300 ריצות CI ביום הוא 600 GB ביום של LFS egress. עשה cache ל-<code>.git/lfs</code>, או משוך רק מה שה-job צריך (<code>git lfs pull --include="models/prod/*"</code>).</li>
+<li><strong>יש גודל מקסימלי לקובץ</strong> ב-GitHub LFS: 2 GB (Free/Pro), 4 GB (Team), 5 GB (Enterprise Cloud).</li>
+<li><strong>קשה למחוק.</strong> הסרת הקובץ מההיסטוריה לא משחררת את ה-LFS storage. ב-GitHub מוחקים את ה-repo או פונים ל-Support.</li>
+<li><strong>המרה של repo קיים משכתבת את ההיסטוריה שלו</strong>: <code>git lfs migrate import --include="*.bin" --everything</code>. כולם צריכים לעשות clone מחדש.</li>
 </ul>
-<blockquote>⚠️ Production tip: LFS מתאים ל-assets שמנוהלים יחד עם הקוד (גרפיקה למשחקים, test fixtures). תוצרי build, datasets ו-checkpoints של ML שייכים ל-artifact registry או ל-object storage (S3 + manifest או hash ב-Git), לא ל-Git בכלל.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: LFS מתאים ל-assets שמנוהלים יחד עם הקוד, כמו גרפיקה למשחקים או test fixtures. תוצרי build, datasets ו-checkpoints של ML לא שייכים ל-Git בכלל. שים אותם ב-artifact registry או ב-object storage (S3 + manifest או hash ב-Git).</blockquote>
+<p>נשארו שתי שאלות: מה עושים עם קוד שנמצא ב-repo אחר, ומי מאשר שינויים ב-repo שלך.</p>`
       }
     },
     {
-      h: { en: "Submodules vs subtrees, and CODEOWNERS at scale", he: "Submodules מול subtrees, ו-CODEOWNERS בקנה מידה" },
+      h: { en: "Code from another repo, and an owner for every directory", he: "קוד מ-repo אחר, ובעלים לכל תיקייה" },
       body: {
-        en: `<p><strong>Submodule</strong>: the parent repo stores a <em>gitlink</em> (tree entry mode <code>160000</code>) pointing at one exact commit of another repo, plus a URL in <code>.gitmodules</code>. <strong>Subtree</strong>: the other repo's files are copied (optionally squashed) into a subdirectory as normal commits.</p>
+        en: `<p>Sometimes you need code from another repo inside yours. There are two ways, and they differ in what your repo stores.</p>
+<p>A <strong>submodule</strong> is a pointer. The parent repo stores a <em>gitlink</em> (a tree entry with mode <code>160000</code>) to one exact commit of the other repo, and its URL in <code>.gitmodules</code>. A <strong>subtree</strong> is a copy. The files of the other repo go into a subdirectory as normal commits, squashed if you like.</p>
 <pre>
 # Submodule: pinned pointer, separate repo
 git submodule add git@github.com:acme/proto.git vendor/proto
@@ -215,13 +242,14 @@ git submodule update --init --recursive      # after pull, or CI shows an empty 
 git subtree add  --prefix=vendor/proto git@github.com:acme/proto.git main --squash
 git subtree pull --prefix=vendor/proto git@github.com:acme/proto.git main --squash
 </pre>
+<p>The comment about the empty directory is the most common support question about submodules: someone cloned without <code>--recurse-submodules</code>. The rest of the comparison:</p>
 <table>
 <tr><th></th><th>Submodule</th><th>Subtree</th></tr>
 <tr><td>Consumers need to know?</td><td>Yes (<code>--recurse-submodules</code>, CI auth to the 2nd repo)</td><td>No — it's just files</td></tr>
 <tr><td>Classic pitfalls</td><td>Detached HEAD inside, forgotten <code>update</code>, pointer to an unpushed commit, CI token can't read the private submodule</td><td>Noisy history, pushing changes back upstream is awkward (<code>subtree split</code>)</td></tr>
 <tr><td>Good for</td><td>Large third-party code pinned rarely</td><td>Vendoring small shared code</td></tr>
 </table>
-<p><strong>CODEOWNERS</strong> (in <code>.github/</code>, the root, or <code>docs/</code>; GitLab also supports it) maps paths to required reviewers. The <strong>last matching pattern wins</strong>, owners need write access, and GitHub ignores the file above 3 MB.</p>
+<p>Inside your own repo, the question is who has to approve a change. <strong>CODEOWNERS</strong> maps paths to required reviewers. It lives in <code>.github/</code>, in the root or in <code>docs/</code>, and GitLab supports it too. Remember one rule: <strong>the last matching pattern wins</strong>. That's why the file goes from the general to the specific:</p>
 <pre>
 # .github/CODEOWNERS  (last match wins: generic first, specific last)
 *                         @acme/platform-reviewers
@@ -230,8 +258,12 @@ git subtree pull --prefix=vendor/proto git@github.com:acme/proto.git main --squa
 /.github/workflows/       @acme/platform-security
 /infra/terraform/prod/    @acme/sre
 </pre>
-<blockquote>⚠️ Production tip: at 300+ engineers, CODEOWNERS with individuals rots within months (people leave, PRs block). Use teams only, give every directory a single owning team, and lint it in CI (GitHub shows syntax errors in the file view; tools like <code>codeowners-validator</code> catch unowned paths and missing teams).</blockquote>`,
-        he: `<p><strong>Submodule</strong>: ה-repo האב שומר <em>gitlink</em> (רשומה ב-tree עם mode <code>160000</code>) שמצביע על commit מדויק אחד של repo אחר, ועוד URL ב-<code>.gitmodules</code>. <strong>Subtree</strong>: הקבצים של ה-repo השני מועתקים (אפשר עם squash) לתוך תת-תיקייה כ-commits רגילים.</p>
+<p>A change in <code>/libs/auth/</code> needs a review from identity or security, and the first line covers everything that has no owner of its own. The owners must have write access, and GitHub ignores the file above 3 MB.</p>
+<blockquote>⚠️ Production tip: at 300+ engineers, a CODEOWNERS file with names of people rots within months, because people leave and PRs get stuck. Use only teams, give every directory one owning team, and lint the file in CI. GitHub shows syntax errors in the file view, and tools like <code>codeowners-validator</code> find paths with no owner and teams that don't exist.</blockquote>
+<p>Now think about the new developer again. The clone is partial and sparse, so it takes a minute or two. The PR of one line runs the tests of one service, and the right team is asked to review it. Nobody has a reason to skip the CI.</p>
+<p>Remember: a big repo stays fast only when every tool does less, builds only what's affected, clones only what's needed, and keeps big files outside the history. To understand why these tricks work, read <a href="#/lesson/git-internals">Git internals</a>. To see how the platforms run such CI and reviews, continue to <a href="#/lesson/git-hosting-compare">GitHub, GitLab and Bitbucket</a>.</p>`,
+        he: `<p>לפעמים צריך קוד מ-repo אחר בתוך ה-repo שלך. יש שתי דרכים, וההבדל ביניהן הוא מה ה-repo שלך שומר.</p>
+<p><strong>Submodule</strong> הוא מצביע. ה-repo האב שומר <em>gitlink</em> (רשומה ב-tree עם mode <code>160000</code>) ל-commit מדויק אחד של ה-repo השני, ואת ה-URL שלו ב-<code>.gitmodules</code>. <strong>Subtree</strong> הוא עותק. הקבצים של ה-repo השני נכנסים לתת-תיקייה כ-commits רגילים, ואם רוצים עם squash.</p>
 <pre>
 # Submodule: pinned pointer, separate repo
 git submodule add git@github.com:acme/proto.git vendor/proto
@@ -242,13 +274,14 @@ git submodule update --init --recursive      # after pull, or CI shows an empty 
 git subtree add  --prefix=vendor/proto git@github.com:acme/proto.git main --squash
 git subtree pull --prefix=vendor/proto git@github.com:acme/proto.git main --squash
 </pre>
+<p>ההערה על התיקייה הריקה היא השאלה הכי נפוצה על submodules: מישהו עשה clone בלי <code>--recurse-submodules</code>. הנה שאר ההשוואה:</p>
 <table>
 <tr><th></th><th>Submodule</th><th>Subtree</th></tr>
 <tr><td>הצרכנים צריכים לדעת?</td><td>כן (<code>--recurse-submodules</code>, הרשאת CI ל-repo השני)</td><td>לא — אלה סתם קבצים</td></tr>
 <tr><td>פספוסים קלאסיים</td><td>Detached HEAD בפנים, <code>update</code> שנשכח, pointer ל-commit שלא נדחף, token של CI שלא יכול לקרוא את ה-submodule הפרטי</td><td>היסטוריה רועשת, להחזיר שינויים upstream זה מסורבל (<code>subtree split</code>)</td></tr>
 <tr><td>מתאים ל-</td><td>קוד צד שלישי גדול שמעדכנים לעיתים רחוקות</td><td>Vendoring של קוד משותף קטן</td></tr>
 </table>
-<p><strong>CODEOWNERS</strong> (ב-<code>.github/</code>, ב-root או ב-<code>docs/</code>; גם GitLab תומך) ממפה נתיבים ל-reviewers חובה. <strong>ה-pattern האחרון שמתאים מנצח</strong>, ה-owners צריכים הרשאת write, ו-GitHub מתעלם מהקובץ מעל 3 MB.</p>
+<p>בתוך ה-repo שלך, השאלה היא מי צריך לאשר שינוי. <strong>CODEOWNERS</strong> ממפה נתיבים ל-reviewers חובה. הוא נמצא ב-<code>.github/</code>, ב-root או ב-<code>docs/</code>, וגם GitLab תומך בו. זכור כלל אחד: <strong>ה-pattern האחרון שמתאים מנצח</strong>. לכן הקובץ הולך מהכללי לספציפי:</p>
 <pre>
 # .github/CODEOWNERS  (last match wins: generic first, specific last)
 *                         @acme/platform-reviewers
@@ -257,7 +290,10 @@ git subtree pull --prefix=vendor/proto git@github.com:acme/proto.git main --squa
 /.github/workflows/       @acme/platform-security
 /infra/terraform/prod/    @acme/sre
 </pre>
-<blockquote>⚠️ Production tip: מעל 300 מהנדסים, CODEOWNERS עם אנשים בודדים נרקב תוך חודשים (אנשים עוזבים, PR-ים נתקעים). תשתמש רק ב-teams, תן לכל תיקייה team בעלים אחד, ותעשה לו lint ב-CI (GitHub מראה שגיאות syntax בתצוגת הקובץ; כלים כמו <code>codeowners-validator</code> תופסים נתיבים בלי בעלים ו-teams שלא קיימים).</blockquote>`
+<p>שינוי ב-<code>/libs/auth/</code> צריך review מ-identity או מ-security, והשורה הראשונה מכסה כל מה שאין לו בעלים משלו. ל-owners חייבת להיות הרשאת write, ו-GitHub מתעלם מהקובץ מעל 3 MB.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מעל 300 מהנדסים, קובץ CODEOWNERS עם שמות של אנשים נרקב תוך חודשים, כי אנשים עוזבים ו-PR-ים נתקעים. השתמש רק ב-teams, תן לכל תיקייה team בעלים אחד, ועשה לקובץ lint ב-CI. GitHub מראה שגיאות syntax בתצוגת הקובץ, וכלים כמו <code>codeowners-validator</code> מוצאים נתיבים בלי בעלים ו-teams שלא קיימים.</blockquote>
+<p>עכשיו חשוב שוב על המפתח החדש. ה-clone הוא partial ו-sparse, ולכן הוא לוקח דקה או שתיים. ה-PR של שורה אחת מריץ את הטסטים של שירות אחד, וה-team הנכון מתבקש לעשות לו review. לאף אחד אין סיבה לדלג על ה-CI.</p>
+<p>זכור: repo גדול נשאר מהיר רק כשכל כלי עושה פחות, בונה רק מה שמושפע, משכפל רק מה שצריך, ומשאיר קבצים גדולים מחוץ להיסטוריה. כדי להבין למה הטריקים האלה עובדים, קרא על <a href="#/lesson/git-internals">Git מבפנים</a>. כדי לראות איך הפלטפורמות מריצות CI ו-reviews כאלה, המשך להשוואה בין <a href="#/lesson/git-hosting-compare">GitHub, GitLab ו-Bitbucket</a>.</p>`
       }
     }
   ],
@@ -343,11 +379,19 @@ INFRA.lessons.push({
   order: 6,
   icon: "🏢",
   level: 2,
-  minutes: 15,
+  minutes: 18,
   title: { en: "GitHub vs GitLab vs Bitbucket (and Azure DevOps)", he: "GitHub מול GitLab מול Bitbucket (ו-Azure DevOps)" },
   tldr: {
     en: "All four host Git the same way; they differ in the layer around it: review rules (branch protection/rulesets vs approval rules), merge queues, built-in CI (Actions vs GitLab CI vs Pipelines), registries, and whether you can self-host. Pick on CI, compliance and ecosystem, not on Git.",
     he: "כל הארבעה מארחים Git באותה צורה; ההבדל הוא בשכבה שמסביב: חוקי review (branch protection/rulesets מול approval rules), merge queues, CI מובנה (Actions מול GitLab CI מול Pipelines), registries, והאם אפשר להריץ בעצמך. בוחרים לפי CI, compliance ואקוסיסטם, לא לפי Git."
+  },
+  intro: {
+    en: `<p>Your company buys another one. You work on GitHub, they work on GitLab, and someone in the room asks: "It's all Git, right? How long can it take to move?" Copying the repositories takes an afternoon. Everything else takes months.</p>
+<p>Git itself is the same everywhere. What you really use every day is the layer around it: who has to approve a change, which checks must pass, where the pipelines run, where the images are stored. The platforms solve the same problems there, with different names and different defaults.</p>
+<p>In this lesson we'll translate between them. By the end you'll be able to read the settings of a platform you haven't used, protect <code>main</code> on it, and know which parts of a migration are the hard ones.</p>`,
+    he: `<p>החברה שלך קונה חברה אחרת. אתם עובדים ב-GitHub, הם ב-GitLab, ומישהו בחדר שואל: "זה הכול Git, נכון? כמה זמן כבר לוקח לעבור?" להעתיק את ה-repositories לוקח צהריים אחד. כל השאר לוקח חודשים.</p>
+<p>Git עצמו זהה בכל מקום. מה שבאמת משתמשים בו כל יום הוא השכבה שמסביב: מי צריך לאשר שינוי, אילו checks חייבים לעבור, איפה רצים ה-pipelines, איפה נשמרים ה-images. הפלטפורמות פותרות שם את אותן בעיות, בשמות אחרים ועם ברירות מחדל אחרות.</p>
+<p>בשיעור הזה נתרגם ביניהן. בסוף תדע לקרוא הגדרות של פלטפורמה שלא עבדת בה, להגן בה על <code>main</code>, ולדעת אילו חלקים במיגרציה הם הקשים.</p>`
   },
   analogy: {
     en: "Git is the shipping container standard; the hosting platforms are ports. Any container fits any port, but the ports differ in cranes (CI), customs rules (branch protection, approvals), warehouses (package registries) and whether you can build a private port on your own land (self-managed). Moving ports is easy for the containers and hard for the paperwork.",
@@ -355,57 +399,69 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Same idea, different names", he: "אותו רעיון, שמות שונים" },
+      h: { en: "The dictionary: same idea, different names", he: "המילון: אותו רעיון, שמות שונים" },
       body: {
-        en: `<table>
+        en: `<p>Start with the vocabulary. A PR in GitHub is an MR in GitLab, and an organization is a group. Find the column that you know, and read across:</p>
+<table>
 <tr><th>Concept</th><th>GitHub</th><th>GitLab</th><th>Bitbucket Cloud</th><th>Azure DevOps</th></tr>
 <tr><td>Change proposal</td><td>Pull Request (PR)</td><td>Merge Request (MR)</td><td>Pull request</td><td>Pull request</td></tr>
 <tr><td>Grouping</td><td>Organization / Enterprise</td><td>Group / subgroup (nested)</td><td>Workspace / project</td><td>Organization / project</td></tr>
 <tr><td>Protecting main</td><td>Branch protection rules, <strong>rulesets</strong></td><td>Protected branches + MR approval rules</td><td>Branch restrictions + merge checks</td><td>Branch policies</td></tr>
-<tr><td>Wait-for-green merging</td><td>Merge queue</td><td>Merge trains (Premium)</td><td>— (no native queue)</td><td>— (auto-complete only)</td></tr>
+<tr><td>Wait-for-green merging</td><td>Merge queue</td><td>Merge trains (Premium)</td><td>Merge queues (Standard/Premium)</td><td>— (auto-complete only)</td></tr>
 <tr><td>Built-in CI</td><td>GitHub Actions</td><td>GitLab CI/CD</td><td>Bitbucket Pipelines</td><td>Azure Pipelines</td></tr>
-<tr><td>Packages / images</td><td>GitHub Packages, ghcr.io</td><td>Package + Container Registry</td><td>— (use JFrog/Nexus/cloud registry)</td><td>Azure Artifacts</td></tr>
+<tr><td>Packages / images</td><td>GitHub Packages, ghcr.io</td><td>Package + Container Registry</td><td>Bitbucket Packages (container images only)</td><td>Azure Artifacts</td></tr>
 <tr><td>Self-hosted edition</td><td>GitHub Enterprise Server (GHES)</td><td>Self-managed CE/EE, GitLab Dedicated</td><td>Bitbucket Data Center</td><td>Azure DevOps Server</td></tr>
 </table>
-<p>Merge strategies are configured per repo/project everywhere:</p>
+<p>The merge strategy is another place where the names differ. Each platform lets you set it per repo or project:</p>
 <ul>
-<li><strong>GitHub</strong>: allow any of merge commit / squash / rebase-and-merge; optional "require linear history".</li>
-<li><strong>GitLab</strong>: merge commit, merge commit with semi-linear history, or fast-forward; squash can be off / allowed / encouraged / required.</li>
-<li><strong>Bitbucket</strong>: merge commit, squash, fast-forward (plus rebase variants).</li>
-<li><strong>Azure DevOps</strong>: basic merge (no-ff), squash, rebase + fast-forward, semi-linear merge — and branch policy can restrict which ones are allowed.</li>
+<li><strong>GitHub</strong> lets you allow any of merge commit / squash / rebase-and-merge, with an optional "require linear history".</li>
+<li><strong>GitLab</strong> offers a merge commit, a merge commit with semi-linear history, or fast-forward. Squash can be off / allowed / encouraged / required.</li>
+<li><strong>Bitbucket</strong> has merge commit, squash and fast-forward, plus rebase variants.</li>
+<li><strong>Azure DevOps</strong> has basic merge (no-ff), squash, rebase + fast-forward, and semi-linear merge, and a branch policy can restrict which ones are allowed.</li>
 </ul>
-<blockquote>💡 Real world: in Israel the common pattern is GitHub (Team/Enterprise Cloud) for startups, GitLab self-managed in regulated companies (banks, defense, health) that need code on-prem, Bitbucket where Jira/Confluence already rule, and Azure DevOps in Microsoft-heavy enterprises.</blockquote>`,
-        he: `<table>
+<blockquote>💡 Real world: in Israel the common pattern is GitHub (Team/Enterprise Cloud) in startups, GitLab self-managed in regulated companies (banks, defense, health) that need their code on-prem, Bitbucket where Jira/Confluence already rule, and Azure DevOps in Microsoft-heavy enterprises.</blockquote>
+<p>The most important row in the table is "protecting main", so let's open it.</p>`,
+        he: `<p>נתחיל מאוצר המילים. PR ב-GitHub הוא MR ב-GitLab, ו-organization הוא group. מצא את העמודה שאתה מכיר, וקרא לרוחב:</p>
+<table>
 <tr><th>מושג</th><th>GitHub</th><th>GitLab</th><th>Bitbucket Cloud</th><th>Azure DevOps</th></tr>
 <tr><td>הצעת שינוי</td><td>Pull Request (PR)</td><td>Merge Request (MR)</td><td>Pull request</td><td>Pull request</td></tr>
 <tr><td>קיבוץ</td><td>Organization / Enterprise</td><td>Group / subgroup (מקוננים)</td><td>Workspace / project</td><td>Organization / project</td></tr>
 <tr><td>הגנה על main</td><td>Branch protection rules, <strong>rulesets</strong></td><td>Protected branches + MR approval rules</td><td>Branch restrictions + merge checks</td><td>Branch policies</td></tr>
-<tr><td>Merge רק כשירוק</td><td>Merge queue</td><td>Merge trains (Premium)</td><td>— (אין תור מובנה)</td><td>— (רק auto-complete)</td></tr>
+<tr><td>Merge רק כשירוק</td><td>Merge queue</td><td>Merge trains (Premium)</td><td>Merge queues (ב-Standard/Premium)</td><td>— (רק auto-complete)</td></tr>
 <tr><td>CI מובנה</td><td>GitHub Actions</td><td>GitLab CI/CD</td><td>Bitbucket Pipelines</td><td>Azure Pipelines</td></tr>
-<tr><td>Packages ו-images</td><td>GitHub Packages, ghcr.io</td><td>Package + Container Registry</td><td>— (משתמשים ב-JFrog/Nexus/registry של הענן)</td><td>Azure Artifacts</td></tr>
+<tr><td>Packages ו-images</td><td>GitHub Packages, ghcr.io</td><td>Package + Container Registry</td><td>Bitbucket Packages (רק container images)</td><td>Azure Artifacts</td></tr>
 <tr><td>גרסה בניהול עצמי</td><td>GitHub Enterprise Server (GHES)</td><td>Self-managed CE/EE, GitLab Dedicated</td><td>Bitbucket Data Center</td><td>Azure DevOps Server</td></tr>
 </table>
-<p>אסטרטגיות merge מוגדרות בכל הפלטפורמות לכל repo או project:</p>
+<p>גם ב-merge strategy השמות שונים. בכל פלטפורמה מגדירים אותה לכל repo או project:</p>
 <ul>
-<li><strong>GitHub</strong>: מאפשרים כל אחד מ-merge commit / squash / rebase-and-merge; אפשר גם "require linear history".</li>
-<li><strong>GitLab</strong>: merge commit, merge commit עם היסטוריה semi-linear, או fast-forward; squash יכול להיות כבוי / מותר / מומלץ / חובה.</li>
-<li><strong>Bitbucket</strong>: merge commit, squash, fast-forward (ועוד וריאציות של rebase).</li>
-<li><strong>Azure DevOps</strong>: basic merge (no-ff), squash, rebase + fast-forward, semi-linear merge — ו-branch policy יכולה להגביל אילו מהם מותרים.</li>
+<li><strong>GitHub</strong> נותן לאפשר כל אחד מ-merge commit / squash / rebase-and-merge, ואפשר להוסיף "require linear history".</li>
+<li><strong>GitLab</strong> מציע merge commit, merge commit עם היסטוריה semi-linear, או fast-forward. squash יכול להיות כבוי / מותר / מומלץ / חובה.</li>
+<li><strong>Bitbucket</strong> כולל merge commit, squash ו-fast-forward, ועוד וריאציות של rebase.</li>
+<li><strong>Azure DevOps</strong> כולל basic merge (no-ff), squash, rebase + fast-forward ו-semi-linear merge, ו-branch policy יכולה להגביל אילו מהם מותרים.</li>
 </ul>
-<blockquote>💡 Real world: בארץ הדפוס הנפוץ הוא GitHub (Team או Enterprise Cloud) בסטארטאפים, GitLab בניהול עצמי בחברות מפוקחות (בנקים, ביטחון, בריאות) שצריכות את הקוד on-prem, Bitbucket איפה ש-Jira ו-Confluence כבר שולטים, ו-Azure DevOps בארגונים שחיים בעולם של Microsoft.</blockquote>`
+<blockquote>💡 מהשטח: בארץ הדפוס הנפוץ הוא GitHub (Team או Enterprise Cloud) בסטארטאפים, GitLab בניהול עצמי בחברות מפוקחות (בנקים, ביטחון, בריאות) שצריכות את הקוד on-prem, Bitbucket איפה ש-Jira ו-Confluence כבר שולטים, ו-Azure DevOps בארגונים שחיים בעולם של Microsoft.</blockquote>
+<p>השורה הכי חשובה בטבלה היא "הגנה על main", אז בוא נפתח אותה.</p>`
       }
     },
     {
-      h: { en: "Reviews, approvals, branch protection vs rulesets", he: "Reviews, אישורים, ו-branch protection מול rulesets" },
+      h: { en: "What stands between a push and main", he: "מה עומד בין push ל-main" },
       body: {
-        en: `<p>On GitHub, the classic <strong>branch protection rule</strong> applies one rule per branch pattern, per repo. <strong>Rulesets</strong> (GA 2023) are the newer model: several rulesets can apply to the same branch and <em>stack</em> (the strictest wins), they can target tags too, they can be defined at <strong>org level</strong> across hundreds of repos (Enterprise plan), have an explicit <strong>bypass list</strong> (roles, teams, GitHub Apps), and can run in <em>Evaluate</em> mode to see what would be blocked before enforcing. They're visible to anyone with read access, so devs can see why a push was rejected.</p>
+        en: `<p>GitHub has two mechanisms, and you'll meet both. The classic <strong>branch protection rule</strong> is one rule per branch pattern, per repo. <strong>Rulesets</strong> (GA 2023) are the newer model, and they're better in several ways:</p>
+<ul>
+<li>Several rulesets can apply to the same branch and <em>stack</em>, and the strictest wins. They can also target tags.</li>
+<li>They can be defined at the <strong>org level</strong>, across hundreds of repos (Enterprise plan).</li>
+<li>They have an explicit <strong>bypass list</strong> of roles, teams and GitHub Apps.</li>
+<li>They can run in <em>Evaluate</em> mode, so you see what would be blocked before you enforce it.</li>
+<li>Anyone with read access can see them, so a developer understands why a push was rejected.</li>
+</ul>
 <p>A typical ruleset for <code>main</code>:</p>
 <ul>
-<li>Restrict deletions, block force pushes</li>
-<li>Require a pull request: 1-2 approvals, <strong>dismiss stale approvals on new commits</strong>, require review from Code Owners, <strong>require approval of the most recent reviewable push</strong> (so the author can't push after approval)</li>
-<li>Require status checks: e.g. <code>build</code>, <code>test</code>, <code>security/codeql</code> — matched by check <em>name</em></li>
-<li>Require linear history and/or signed commits; require merge queue</li>
+<li>Restrict deletions and block force pushes.</li>
+<li>Require a pull request with 1-2 approvals, <strong>dismiss stale approvals on new commits</strong>, and require a review from Code Owners. Also <strong>require approval of the most recent reviewable push</strong>, so that the author can't push something new after the approval.</li>
+<li>Require status checks, such as <code>build</code>, <code>test</code> and <code>security/codeql</code>. They're matched by the <em>name</em> of the check.</li>
+<li>Require linear history and/or signed commits, and a merge queue.</li>
 </ul>
+<p>To see what really protects a branch, after everything is combined, ask the API:</p>
 <pre>
 # Inspect what actually protects main (rulesets + legacy protection)
 gh api repos/acme/api/rules/branches/main | jq '.[].type'
@@ -415,22 +471,31 @@ gh api repos/acme/api/rules/branches/main | jq '.[].type'
 "required_status_checks"
 "merge_queue"
 </pre>
-<p><strong>GitLab</strong> splits it into <em>protected branches</em> (who may push/merge, force push allowed or not) and <em>MR approval rules</em> (how many approvals from which groups; enforced rules and CODEOWNERS approvals are Premium). "Pipelines must succeed" is a project setting. <strong>Merge trains</strong> are GitLab's merge queue.</p>
-<p><strong>Merge queue</strong> on GitHub: when a PR is queued, GitHub creates a temporary <code>gh-readonly-queue/main/...</code> branch with main + PRs ahead of it and runs CI there. Your workflows must listen to the <code>merge_group</code> event or the required checks never report and the queue stalls.</p>
+<p><strong>GitLab</strong> splits the same thing in two. <em>Protected branches</em> say who may push or merge, and whether a force push is allowed. <em>MR approval rules</em> say how many approvals are needed, and from which groups; enforced rules and CODEOWNERS approvals are Premium. "Pipelines must succeed" is a setting of the project.</p>
+<p>One more problem appears when a repo gets busy. Two PRs are both green, but together they break main. A <strong>merge queue</strong> solves it by testing them together: GitHub creates a temporary <code>gh-readonly-queue/main/...</code> branch, with main and the PRs ahead of yours, and runs the CI there. In GitLab the same idea is called <strong>merge trains</strong>. On GitHub your workflows have to listen to the <code>merge_group</code> event, or the required checks never report and the queue stalls:</p>
 <pre>
 on:
   pull_request:
   merge_group:          # without this, queued PRs wait forever for "build"
 </pre>
-<blockquote>⚠️ Production tip: a required status check whose job is skipped by a <code>paths:</code> filter stays "Expected — Waiting for status to be reported" and blocks the PR forever. Either make the check always run (and exit early inside), or use a final aggregator job that is always required.</blockquote>`,
-        he: `<p>ב-GitHub, ה-<strong>branch protection rule</strong> הקלאסי מפעיל חוק אחד לכל pattern של branch, לכל repo. <strong>Rulesets</strong> (GA ב-2023) הם המודל החדש: כמה rulesets יכולים לחול על אותו branch ו-<em>להצטבר</em> (המחמיר מנצח), הם יכולים לחול גם על tags, אפשר להגדיר אותם <strong>ברמת ה-org</strong> על מאות repos (בתוכנית Enterprise), יש להם <strong>bypass list</strong> מפורש (roles, teams, GitHub Apps), ואפשר להריץ אותם במצב <em>Evaluate</em> כדי לראות מה היה נחסם לפני האכיפה. כל מי שיש לו read רואה אותם, כך שמפתח יכול להבין למה ה-push שלו נדחה.</p>
-<p>Ruleset טיפוסי ל-<code>main</code>:</p>
+<blockquote>⚠️ Production tip: if a required check belongs to a job that a <code>paths:</code> filter skipped, it stays on "Expected — Waiting for status to be reported" and blocks the PR forever. Make the check always run (and exit early inside), or require one final aggregator job that always runs.</blockquote>
+<p>All these rules wait for checks, and the checks come from the CI.</p>`,
+        he: `<p>ב-GitHub יש שני מנגנונים, ותפגוש את שניהם. ה-<strong>branch protection rule</strong> הקלאסי הוא חוק אחד לכל pattern של branch, בכל repo. <strong>Rulesets</strong> (GA ב-2023) הם המודל החדש, והוא טוב יותר בכמה דברים:</p>
 <ul>
-<li>חסימת מחיקות, חסימת force push</li>
-<li>חובת pull request: 1-2 אישורים, <strong>ביטול אישורים ישנים כשנכנס commit חדש</strong>, חובת review מ-Code Owners, <strong>חובת אישור של ה-push האחרון</strong> (כדי שה-author לא יוכל לדחוף אחרי האישור)</li>
-<li>חובת status checks: למשל <code>build</code>, <code>test</code>, <code>security/codeql</code> — לפי <em>שם</em> ה-check</li>
-<li>חובת היסטוריה לינארית ו/או commits חתומים; חובת merge queue</li>
+<li>כמה rulesets יכולים לחול על אותו branch ו<em>להצטבר</em>, והמחמיר מנצח. הם יכולים לחול גם על tags.</li>
+<li>אפשר להגדיר אותם <strong>ברמת ה-org</strong>, על מאות repos (בתוכנית Enterprise).</li>
+<li>יש להם <strong>bypass list</strong> מפורש של roles, teams ו-GitHub Apps.</li>
+<li>אפשר להריץ אותם במצב <em>Evaluate</em>, ולראות מה היה נחסם לפני שאוכפים.</li>
+<li>כל מי שיש לו read רואה אותם, ולכן מפתח מבין למה ה-push שלו נדחה.</li>
 </ul>
+<p>הנה ruleset טיפוסי ל-<code>main</code>:</p>
+<ul>
+<li>חסימת מחיקות וחסימת force push.</li>
+<li>חובת pull request עם 1-2 אישורים, <strong>ביטול אישורים ישנים כשנכנס commit חדש</strong>, וחובת review מ-Code Owners. בנוסף <strong>חובת אישור של ה-push האחרון</strong>, כדי שה-author לא יוכל לדחוף משהו חדש אחרי האישור.</li>
+<li>חובת status checks, כמו <code>build</code>, <code>test</code> ו-<code>security/codeql</code>. ההתאמה היא לפי ה<em>שם</em> של ה-check.</li>
+<li>חובת היסטוריה לינארית ו/או commits חתומים, ו-merge queue.</li>
+</ul>
+<p>כדי לראות מה באמת מגן על branch, אחרי שהכול התחבר, שאל את ה-API:</p>
 <pre>
 # Inspect what actually protects main (rulesets + legacy protection)
 gh api repos/acme/api/rules/branches/main | jq '.[].type'
@@ -440,20 +505,22 @@ gh api repos/acme/api/rules/branches/main | jq '.[].type'
 "required_status_checks"
 "merge_queue"
 </pre>
-<p><strong>GitLab</strong> מפצל את זה ל-<em>protected branches</em> (מי מורשה לדחוף ולעשות merge, האם force push מותר) ול-<em>MR approval rules</em> (כמה אישורים מאילו groups; חוקים נאכפים ואישורי CODEOWNERS הם ב-Premium). "Pipelines must succeed" היא הגדרה של ה-project. <strong>Merge trains</strong> הם ה-merge queue של GitLab.</p>
-<p><strong>Merge queue</strong> ב-GitHub: כש-PR נכנס לתור, GitHub יוצר branch זמני <code>gh-readonly-queue/main/...</code> עם main ועוד ה-PR-ים שלפניו ומריץ עליו CI. ה-workflows שלך חייבים להאזין ל-event של <code>merge_group</code>, אחרת ה-checks החובה אף פעם לא מדווחים והתור נתקע.</p>
+<p><strong>GitLab</strong> מפצל את אותו דבר לשניים. <em>Protected branches</em> אומרים מי מורשה לדחוף או לעשות merge, והאם force push מותר. <em>MR approval rules</em> אומרים כמה אישורים צריך ומאילו groups; חוקים נאכפים ואישורי CODEOWNERS הם ב-Premium. "Pipelines must succeed" היא הגדרה של ה-project.</p>
+<p>כש-repo נעשה עמוס מופיעה עוד בעיה. שני PR-ים ירוקים, אבל ביחד הם שוברים את main. <strong>Merge queue</strong> פותר את זה בכך שהוא בודק אותם יחד: GitHub יוצר branch זמני <code>gh-readonly-queue/main/...</code>, עם main ועם ה-PR-ים שלפניך, ומריץ שם את ה-CI. ב-GitLab קוראים לאותו רעיון <strong>merge trains</strong>. ב-GitHub ה-workflows שלך חייבים להאזין ל-event בשם <code>merge_group</code>, אחרת ה-checks החובה אף פעם לא מדווחים והתור נתקע:</p>
 <pre>
 on:
   pull_request:
   merge_group:          # without this, queued PRs wait forever for "build"
 </pre>
-<blockquote>⚠️ Production tip: required status check שה-job שלו מדולג בגלל filter של <code>paths:</code> נשאר על "Expected — Waiting for status to be reported" וחוסם את ה-PR לנצח. או שתגרום ל-check לרוץ תמיד (ולצאת מוקדם בפנים), או שתשתמש ב-job מסכם בסוף שהוא תמיד ה-check החובה.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אם check חובה שייך ל-job ש-filter של <code>paths:</code> דילג עליו, הוא נשאר על "Expected — Waiting for status to be reported" וחוסם את ה-PR לנצח. גרום ל-check לרוץ תמיד (ולצאת מוקדם מבפנים), או דרוש job מסכם אחד בסוף שתמיד רץ.</blockquote>
+<p>כל החוקים האלה מחכים ל-checks, וה-checks מגיעים מה-CI.</p>`
       }
     },
     {
-      h: { en: "CI side by side: Actions vs GitLab CI vs Pipelines", he: "CI זה מול זה: Actions מול GitLab CI מול Pipelines" },
+      h: { en: "The same pipeline in another dialect", he: "אותו pipeline בניב אחר" },
       body: {
-        en: `<p>The same "test on MR, deploy main" pipeline in GitLab CI (<code>.gitlab-ci.yml</code>). Jobs belong to <strong>stages</strong>; stages run in order, jobs in a stage in parallel; <code>needs:</code> builds a DAG that skips stage ordering.</p>
+        en: `<p>If you know GitHub Actions, GitLab CI will look half familiar. Everything is in one file, <code>.gitlab-ci.yml</code>. Each job belongs to a <strong>stage</strong>. The stages run in order, and the jobs inside a stage run in parallel. <code>needs:</code> connects jobs directly and builds a DAG that skips the order of the stages.</p>
+<p>Here is "run tests on an MR, deploy from main":</p>
 <pre>
 stages: [test, build, deploy]
 
@@ -492,22 +559,27 @@ deploy-prod:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 </pre>
+<p>The part to read is <code>rules:</code>, which does the job of <code>on:</code> in GitHub, but separately for each job. <code>test</code> runs on merge requests and on the default branch, while the image is built only on the default branch. The deploy has <code>when: manual</code>, which means that a person has to press a button. Notice the ready-made variables such as <code>$CI_REGISTRY_IMAGE</code>: every project comes with its own registry.</p>
+<p>The rest of the translation:</p>
 <table>
 <tr><th></th><th>GitHub Actions</th><th>GitLab CI</th><th>Bitbucket Pipelines</th></tr>
 <tr><td>File</td><td><code>.github/workflows/*.yml</code> (many)</td><td><code>.gitlab-ci.yml</code> (one, with <code>include:</code>)</td><td><code>bitbucket-pipelines.yml</code></td></tr>
 <tr><td>Reuse</td><td>Marketplace actions, reusable workflows</td><td><code>include:</code> templates, CI/CD components catalog</td><td>Pipes</td></tr>
 <tr><td>Self-hosted runners</td><td>Actions runner; ARC on Kubernetes</td><td><code>gitlab-runner</code> with shell/docker/kubernetes executors</td><td>Linux/Windows/macOS runners</td></tr>
 <tr><td>Cloud auth</td><td>OIDC (<code>id-token: write</code>)</td><td>OIDC (<code>id_tokens:</code>)</td><td>OIDC</td></tr>
-<tr><td>Built-in registry</td><td>ghcr.io</td><td><code>$CI_REGISTRY</code> per project</td><td>none</td></tr>
+<tr><td>Built-in registry</td><td>ghcr.io</td><td><code>$CI_REGISTRY</code> per project</td><td>Bitbucket Packages (container images)</td></tr>
 </table>
+<p>On all of them you can bring your own machines. In GitLab, a runner is registered with a token and an executor, which decides how the jobs run:</p>
 <pre>
 # Register a GitLab runner on a k8s-capable VM (token from Settings &gt; CI/CD &gt; Runners)
 gitlab-runner register --non-interactive \\
   --url https://gitlab.example.com --token glrt-XXXXXXXX \\
   --executor docker --docker-image alpine:3.20
 </pre>
-<blockquote>💡 Real world: GitLab's single-file pipeline with <code>rules:</code> is easy to reason about but turns into a 2,000-line monster; use <code>include:</code> and components early. GitHub's many-small-workflows model scales better per team but makes "what runs on this PR?" harder to answer.</blockquote>`,
-        he: `<p>אותו pipeline של "טסטים על MR, deploy מ-main" ב-GitLab CI (<code>.gitlab-ci.yml</code>). Jobs שייכים ל-<strong>stages</strong>; ה-stages רצים לפי הסדר, jobs באותו stage רצים במקביל; <code>needs:</code> בונה DAG שעוקף את סדר ה-stages.</p>
+<blockquote>💡 Real world: a single GitLab file with <code>rules:</code> is easy to reason about, until it becomes a 2,000-line monster, so use <code>include:</code> and components early. The GitHub model of many small workflows scales better per team, but makes it harder to answer "what runs on this PR?".</blockquote>
+<p>Until now we compared features. The next question is who runs the platform itself.</p>`,
+        he: `<p>אם אתה מכיר את GitHub Actions, את GitLab CI תזהה בערך חצי. הכול נמצא בקובץ אחד, <code>.gitlab-ci.yml</code>. כל job שייך ל-<strong>stage</strong>. ה-stages רצים לפי הסדר, וה-jobs בתוך stage רצים במקביל. <code>needs:</code> מחבר jobs ישירות, ובונה DAG שעוקף את סדר ה-stages.</p>
+<p>הנה "להריץ טסטים על MR, ולעשות deploy מ-main":</p>
 <pre>
 stages: [test, build, deploy]
 
@@ -546,29 +618,33 @@ deploy-prod:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 </pre>
+<p>החלק שכדאי לקרוא הוא <code>rules:</code>, שעושה את העבודה של <code>on:</code> ב-GitHub, אבל בנפרד לכל job. <code>test</code> רץ על merge requests ועל ה-branch הראשי, וה-image נבנה רק על ה-branch הראשי. ל-deploy יש <code>when: manual</code>, כלומר אדם צריך ללחוץ על כפתור. שים לב למשתנים המוכנים כמו <code>$CI_REGISTRY_IMAGE</code>: כל project מגיע עם registry משלו.</p>
+<p>הנה שאר התרגום:</p>
 <table>
 <tr><th></th><th>GitHub Actions</th><th>GitLab CI</th><th>Bitbucket Pipelines</th></tr>
 <tr><td>קובץ</td><td><code>.github/workflows/*.yml</code> (הרבה)</td><td><code>.gitlab-ci.yml</code> (אחד, עם <code>include:</code>)</td><td><code>bitbucket-pipelines.yml</code></td></tr>
 <tr><td>שימוש חוזר</td><td>Actions מה-Marketplace, reusable workflows</td><td>Templates עם <code>include:</code>, קטלוג CI/CD components</td><td>Pipes</td></tr>
 <tr><td>Runners בניהול עצמי</td><td>Actions runner; ARC על Kubernetes</td><td><code>gitlab-runner</code> עם executors של shell/docker/kubernetes</td><td>Runners ל-Linux/Windows/macOS</td></tr>
 <tr><td>אימות מול הענן</td><td>OIDC (<code>id-token: write</code>)</td><td>OIDC (<code>id_tokens:</code>)</td><td>OIDC</td></tr>
-<tr><td>Registry מובנה</td><td>ghcr.io</td><td><code>$CI_REGISTRY</code> לכל project</td><td>אין</td></tr>
+<tr><td>Registry מובנה</td><td>ghcr.io</td><td><code>$CI_REGISTRY</code> לכל project</td><td>Bitbucket Packages (container images)</td></tr>
 </table>
+<p>בכולן אפשר להביא מכונות משלך. ב-GitLab רושמים runner עם token ועם executor, שקובע איך ה-jobs רצים:</p>
 <pre>
 # Register a GitLab runner on a k8s-capable VM (token from Settings &gt; CI/CD &gt; Runners)
 gitlab-runner register --non-interactive \\
   --url https://gitlab.example.com --token glrt-XXXXXXXX \\
   --executor docker --docker-image alpine:3.20
 </pre>
-<blockquote>💡 Real world: ה-pipeline של GitLab בקובץ אחד עם <code>rules:</code> קל להבנה אבל הופך למפלצת של 2,000 שורות; תתחיל עם <code>include:</code> ו-components מוקדם. המודל של GitHub עם הרבה workflows קטנים מתרחב טוב יותר לכל צוות, אבל מקשה לענות על "מה רץ על ה-PR הזה?".</blockquote>`
+<blockquote>💡 מהשטח: קובץ GitLab אחד עם <code>rules:</code> קל להבנה, עד שהוא הופך למפלצת של 2,000 שורות, אז התחל עם <code>include:</code> ו-components מוקדם. המודל של GitHub, עם הרבה workflows קטנים, מתרחב טוב יותר לכל צוות, אבל מקשה לענות על "מה רץ על ה-PR הזה?".</blockquote>
+<p>עד עכשיו השווינו פיצ'רים. השאלה הבאה היא מי מריץ את הפלטפורמה עצמה.</p>`
       }
     },
     {
-      h: { en: "SaaS vs self-managed, and migrating between platforms", he: "SaaS מול ניהול עצמי, ומיגרציה בין פלטפורמות" },
+      h: { en: "Who runs it, and what happens when you move", he: "מי מריץ את זה, ומה קורה כשעוברים" },
       body: {
-        en: `<p><strong>SaaS</strong> (github.com, gitlab.com, bitbucket.org, dev.azure.com): no upgrades, no backups to run, newest features first; you accept their uptime and data location (GitHub Enterprise Cloud now offers data residency on <code>GHE.com</code>, GitLab offers <strong>Dedicated</strong> single-tenant SaaS).</p>
-<p><strong>Self-managed</strong> (GHES appliance VM, GitLab Omnibus or Helm chart, Bitbucket Data Center, Azure DevOps Server): code never leaves your network, but you own HA, backups, upgrades (GHES ships a feature release roughly quarterly and supports each for about a year; GitLab ships monthly) and runner fleets. Budget roughly one platform engineer per few thousand users just to keep it healthy and upgraded.</p>
-<p><strong>Migration</strong>: the Git part is trivial; everything around it is not.</p>
+        en: `<p>With <strong>SaaS</strong> (github.com, gitlab.com, bitbucket.org, dev.azure.com) there are no upgrades and no backups to run, and the newest features arrive first. In return you accept their uptime and the location of the data. If location is the problem, there's a middle way: GitHub Enterprise Cloud now offers data residency on <code>GHE.com</code>, and GitLab offers <strong>Dedicated</strong>, a SaaS for a single tenant.</p>
+<p>With a <strong>self-managed</strong> installation (the GHES appliance VM, GitLab Omnibus or Helm chart, Bitbucket Data Center, Azure DevOps Server) the code never leaves your network. But HA, backups, upgrades and the fleet of runners are yours. GHES ships a feature release roughly quarterly and supports each one for about a year; GitLab ships monthly. Plan for roughly one platform engineer per few thousand users, only to keep it healthy and up to date.</p>
+<p>Now to the question from the meeting: how long does it take to move? The Git part really is short, as you can see in the first step:</p>
 <pre>
 # 1) Git data: all branches, tags and refs
 git clone --mirror https://gitlab.example.com/acme/api.git
@@ -585,11 +661,21 @@ gh gei migrate-repo --github-source-org old-org --source-repo api \\
 # 3) CI: convert pipelines, then fix by hand
 gh actions-importer dry-run gitlab --project acme/api --output-dir out/
 </pre>
-<p>What does <em>not</em> move by itself: CI secrets (never exported — re-create them), webhooks and integrations, runners, branch protection/approval rules, user identity mapping (commit authors map by email; reviews map by account), and every hardcoded <code>git@gitlab...</code> URL in submodules, Terraform modules, Helm charts and Dockerfiles.</p>
-<blockquote>⚠️ Production tip: migrate in waves, freeze writes on the source repo during its cutover (archive or read-only), and leave the old repo archived with a README pointing to the new location for at least a few months — scripts and bookmarks will hit it.</blockquote>`,
-        he: `<p><strong>SaaS</strong> (github.com, gitlab.com, bitbucket.org, dev.azure.com): אין upgrades, אין backups להריץ, הפיצ'רים החדשים מגיעים קודם; אתה מקבל את ה-uptime ואת מיקום המידע שלהם (GitHub Enterprise Cloud מציע היום data residency ב-<code>GHE.com</code>, ו-GitLab מציע <strong>Dedicated</strong> — SaaS ייעודי ל-tenant אחד).</p>
-<p><strong>ניהול עצמי</strong> (VM appliance של GHES, GitLab ב-Omnibus או Helm chart, Bitbucket Data Center, Azure DevOps Server): הקוד אף פעם לא יוצא מהרשת שלך, אבל ה-HA, ה-backups, ה-upgrades (GHES מוציא feature release בערך כל רבעון ותומך בכל אחד בערך שנה; GitLab מוציא גרסה כל חודש) וצי ה-runners — הכל עליך. תתקצב בערך מהנדס platform אחד לכל כמה אלפי משתמשים רק כדי לשמור אותו בריא ומעודכן.</p>
-<p><strong>מיגרציה</strong>: החלק של Git טריוויאלי; כל מה שמסביב — לא.</p>
+<p>Steps 2 and 3 are where the time goes. The importers move PRs and issues, and the CI converter gives you a draft that a person has to finish.</p>
+<p>And some things <em>don't move at all</em>:</p>
+<ul>
+<li>CI secrets. They're never exported, so you create them again.</li>
+<li>Webhooks, integrations and runners.</li>
+<li>Branch protection and approval rules.</li>
+<li>The mapping of identities. Commit authors are matched by email, and reviews by account.</li>
+<li>Every hardcoded <code>git@gitlab...</code> URL, in submodules, Terraform modules, Helm charts and Dockerfiles.</li>
+</ul>
+<blockquote>⚠️ Production tip: migrate in waves. Freeze writes on the source repo during its cutover (archive or read-only). Then leave the old repo archived for at least a few months, with a README that points to the new location, because scripts and bookmarks will still go there.</blockquote>
+<p>So the honest answer in that room is: "The code, today. The rules, the pipelines, the secrets and the habits, one team at a time." Make that list before you promise a date.</p>
+<p>Remember: Git is portable, and the layer around it isn't. Choose a platform by its CI, its compliance and its ecosystem. To go deeper into the pipelines, continue to <a href="#/lesson/cicd-github-actions">GitHub Actions</a>. To lock down whichever platform you chose, go to <a href="#/lesson/git-repo-security">securing repos</a>.</p>`,
+        he: `<p>ב-<strong>SaaS</strong> (github.com, gitlab.com, bitbucket.org, dev.azure.com) אין upgrades ואין backups להריץ, והפיצ'רים החדשים מגיעים קודם. בתמורה אתה מקבל את ה-uptime שלהם ואת מיקום המידע. אם המיקום הוא הבעיה, יש דרך ביניים: GitHub Enterprise Cloud מציע היום data residency ב-<code>GHE.com</code>, ו-GitLab מציע את <strong>Dedicated</strong>, שהוא SaaS ל-tenant אחד.</p>
+<p>ב<strong>ניהול עצמי</strong> (ה-VM appliance של GHES, GitLab ב-Omnibus או ב-Helm chart, Bitbucket Data Center, Azure DevOps Server) הקוד אף פעם לא יוצא מהרשת שלך. אבל ה-HA, ה-backups, ה-upgrades וצי ה-runners הם עליך. GHES מוציא feature release בערך כל רבעון ותומך בכל אחד בערך שנה; GitLab מוציא גרסה כל חודש. תכנן בערך מהנדס platform אחד לכל כמה אלפי משתמשים, רק כדי לשמור אותו בריא ומעודכן.</p>
+<p>ועכשיו לשאלה מהפגישה: כמה זמן לוקח לעבור? החלק של Git באמת קצר, כמו שרואים בשלב הראשון:</p>
 <pre>
 # 1) Git data: all branches, tags and refs
 git clone --mirror https://gitlab.example.com/acme/api.git
@@ -606,8 +692,18 @@ gh gei migrate-repo --github-source-org old-org --source-repo api \\
 # 3) CI: convert pipelines, then fix by hand
 gh actions-importer dry-run gitlab --project acme/api --output-dir out/
 </pre>
-<p>מה <em>לא</em> עובר לבד: secrets של CI (אף פעם לא מיוצאים — יוצרים מחדש), webhooks ואינטגרציות, runners, חוקי branch protection ואישורים, מיפוי זהויות (authors של commits ממופים לפי email; reviews לפי חשבון), וכל URL קשיח של <code>git@gitlab...</code> ב-submodules, מודולים של Terraform, Helm charts ו-Dockerfiles.</p>
-<blockquote>⚠️ Production tip: תעשה מיגרציה בגלים, תקפיא כתיבה ל-repo המקור בזמן המעבר שלו (archive או read-only), ותשאיר את ה-repo הישן ב-archive עם README שמפנה למיקום החדש לפחות כמה חודשים — סקריפטים ו-bookmarks עוד יגיעו אליו.</blockquote>`
+<p>בשלבים 2 ו-3 הולך הזמן. ה-importers מעבירים PR-ים ו-issues, וממיר ה-CI נותן טיוטה שאדם צריך לסיים.</p>
+<p>ויש דברים ש<em>לא עוברים בכלל</em>:</p>
+<ul>
+<li>secrets של CI. הם אף פעם לא מיוצאים, ולכן יוצרים אותם מחדש.</li>
+<li>webhooks, אינטגרציות ו-runners.</li>
+<li>חוקי branch protection ואישורים.</li>
+<li>מיפוי הזהויות. authors של commits מותאמים לפי email, ו-reviews לפי חשבון.</li>
+<li>כל URL קשיח של <code>git@gitlab...</code>, ב-submodules, במודולים של Terraform, ב-Helm charts וב-Dockerfiles.</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: עשה את המיגרציה בגלים. הקפא כתיבה ל-repo המקור בזמן המעבר שלו (archive או read-only). אחר כך השאר את ה-repo הישן ב-archive לפחות כמה חודשים, עם README שמפנה למיקום החדש, כי סקריפטים ו-bookmarks עוד יגיעו אליו.</blockquote>
+<p>אז התשובה הכנה בחדר ההוא היא: "הקוד, היום. החוקים, ה-pipelines, הסודות וההרגלים, צוות אחרי צוות." הכן את הרשימה הזו לפני שאתה מבטיח תאריך.</p>
+<p>זכור: Git הוא נייד, והשכבה שמסביבו לא. בחר פלטפורמה לפי ה-CI, ה-compliance והאקוסיסטם שלה. כדי להעמיק ב-pipelines, המשך ל-<a href="#/lesson/cicd-github-actions">GitHub Actions</a>. כדי לנעול את הפלטפורמה שבחרת, עבור ל<a href="#/lesson/git-repo-security">אבטחת repos</a>.</p>`
       }
     }
   ],
@@ -688,11 +784,19 @@ INFRA.lessons.push({
   order: 7,
   icon: "🔐",
   level: 3,
-  minutes: 17,
+  minutes: 20,
   title: { en: "Securing Repos & the Git Server", he: "אבטחת repos ושרת ה-Git" },
   tldr: {
     en: "Your Git host is a production system holding your IP and the keys to deploy it: short-lived, scoped credentials (GitHub Apps, fine-grained PATs, SSO), protected main with no bypass, signed commits, secret scanning with push protection, automated dependency updates, audit logs streamed out, and backups you actually tested.",
     he: "שרת ה-Git שלך הוא מערכת production שמחזיקה את ה-IP שלך ואת המפתחות ל-deploy שלו: credentials קצרי חיים ומוגבלים (GitHub Apps, fine-grained PATs, SSO), main מוגן בלי עקיפות, commits חתומים, secret scanning עם push protection, עדכוני תלויות אוטומטיים, audit logs שיוצאים החוצה, ו-backups שבאמת בדקת."
+  },
+  intro: {
+    en: `<p>An engineer left the company three months ago. IT disabled the laptop, the email and the VPN on the same day. Yesterday a deploy job failed, and while looking for the reason, someone noticed that it had been running all along with that engineer's personal token. The token still works. It can read every repository that the engineer could see.</p>
+<p>We guard the servers and forget the place that decides what runs on them. Whoever can push to <code>main</code> can usually deploy to production, and whoever can read the repos knows how everything is built. The Git host is a production system, and it deserves the same care.</p>
+<p>In this lesson we'll go over it in the order an attacker would: the credentials, the identity on a commit, the secrets in the code, the rules on <code>main</code>, and what's left when a person or a platform disappears. By the end you'll have a checklist that you can run on your own organization this week.</p>`,
+    he: `<p>מהנדס עזב את החברה לפני שלושה חודשים. ה-IT סגרו את הלפטופ, את המייל ואת ה-VPN באותו יום. אתמול job של deploy נכשל, וכשחיפשו למה, מישהו שם לב שכל הזמן הזה הוא רץ עם ה-token האישי של אותו מהנדס. ה-token עדיין עובד. הוא יכול לקרוא כל repository שהמהנדס ראה.</p>
+<p>אנחנו שומרים על השרתים, ושוכחים את המקום שמחליט מה ירוץ עליהם. מי שיכול לדחוף ל-<code>main</code> יכול בדרך כלל לעשות deploy ל-production, ומי שיכול לקרוא את ה-repos יודע איך הכול בנוי. שרת ה-Git הוא מערכת production, ומגיע לו אותו יחס.</p>
+<p>בשיעור הזה נעבור עליו בסדר שבו תוקף היה עובר: ה-credentials, הזהות על commit, הסודות בקוד, החוקים על <code>main</code>, ומה נשאר כשאדם או פלטפורמה נעלמים. בסוף תהיה לך רשימה שאפשר להריץ על הארגון שלך עוד השבוע.</p>`
   },
   analogy: {
     en: "The repo is a bank vault. SSH keys and tokens are the keys — prefer keys that open one door and expire tonight (GitHub App tokens) over a master key cut years ago (a classic PAT). Signed commits are signatures on every deposit slip. Push protection is the guard who stops you at the door with cash sticking out of your pocket. Audit logs are the CCTV — useless if nobody stores the tapes.",
@@ -700,17 +804,20 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Who can push: SSH keys, PATs, deploy keys, GitHub Apps", he: "מי יכול לדחוף: SSH keys, PATs, deploy keys ו-GitHub Apps" },
+      h: { en: "Who can push? Prefer keys that open one door and expire", he: "מי יכול לדחוף? עדיף מפתח שפותח דלת אחת ופג" },
       body: {
-        en: `<table>
+        en: `<p>There are six kinds of credentials that can reach a GitHub repo. For each one, ask what it opens and when it dies:</p>
+<table>
 <tr><th>Credential</th><th>Scope</th><th>Lifetime</th><th>Use for</th></tr>
 <tr><td>User SSH key</td><td>Everything the user can access</td><td>Until removed</td><td>Humans; prefer <code>ed25519-sk</code> (FIDO hardware key)</td></tr>
 <tr><td>Classic PAT</td><td>Coarse scopes (<code>repo</code> = all repos you can see)</td><td>Optional expiry</td><td>Avoid; block at org level</td></tr>
-<tr><td>Fine-grained PAT</td><td>Selected repos + specific permissions</td><td>Expiry required; org can cap it and require approval</td><td>Personal automation</td></tr>
+<tr><td>Fine-grained PAT</td><td>Selected repos + specific permissions</td><td>Set an expiry; an org can cap it (366 days by default) and require approval</td><td>Personal automation</td></tr>
 <tr><td>Deploy key</td><td>One repo, read-only by default</td><td>Until removed</td><td>A server that pulls one repo</td></tr>
 <tr><td>GitHub App</td><td>Installed repos + declared permissions; acts as a bot</td><td>Installation token: <strong>1 hour</strong></td><td>CI, bots, integrations</td></tr>
 <tr><td>OAuth App</td><td>Acts <em>as the user</em> with granted scopes</td><td>Until revoked</td><td>"Sign in with GitHub" tools</td></tr>
 </table>
+<p>The story from the introduction is the second row: a classic PAT opens everything that its owner can see, and may never expire. The row to aim for in CI is the GitHub App. It isn't tied to a person, it sees only the repos where it was installed, and its token lives for <strong>1 hour</strong>.</p>
+<p>People still need to push, and a hardware key makes that safe. The private key never leaves the device, and every push asks for a touch:</p>
 <pre>
 # Hardware-backed SSH key (touch required for every push)
 ssh-keygen -t ed25519-sk -C "dana@acme laptop" -O resident
@@ -719,17 +826,22 @@ ssh -T git@github.com        # "Hi dana! You've successfully authenticated..."
 # Org policy (Settings &gt; Personal access tokens): restrict classic PATs,
 # require approval + max 90-day lifetime for fine-grained PATs.
 </pre>
-<p><strong>SSO + SCIM</strong>: SAML/OIDC SSO forces login through your IdP (Entra ID, Okta, Google), and PATs/SSH keys must be explicitly authorized for the SSO org. SCIM provisioning means removing a user in the IdP removes them from the org within minutes. GitHub <strong>Enterprise Managed Users</strong> goes further: accounts are created and owned by the IdP and can't contribute to public repos.</p>
-<blockquote>💡 Real world: the top source of repo compromise is not Git itself but long-lived tokens in CI systems, laptops and third-party tools (the 2022 Heroku/Travis CI OAuth token theft let attackers clone private repos of dozens of orgs). Inventory them: <code>gh api orgs/ORG/personal-access-tokens</code> and the org's authorized OAuth apps list.</blockquote>`,
-        he: `<table>
+<p>The comment at the end is the policy that solves the problem for everyone at once: restrict classic PATs in the organization, and limit the lifetime of the fine-grained ones.</p>
+<p>The next step is to tie accounts to your company's login. <strong>SSO</strong> (SAML/OIDC) forces people through your IdP (Entra ID, Okta, Google), and their PATs and SSH keys must be explicitly authorized for the org. <strong>SCIM</strong> does the provisioning, so removing a user in the IdP removes them from the org within minutes. GitHub <strong>Enterprise Managed Users</strong> goes further: the accounts are created and owned by the IdP, and can't contribute to public repos.</p>
+<blockquote>💡 Real world: most compromised repos aren't lost through Git itself, but through long-lived tokens in CI systems, laptops and third-party tools. In the 2022 Heroku/Travis CI theft, stolen OAuth tokens let attackers clone private repos of dozens of orgs. Take an inventory: <code>gh api orgs/ORG/personal-access-tokens</code>, and the list of authorized OAuth apps of the org.</blockquote>
+<p>Now you know who can push. But does the name on a commit prove who wrote it?</p>`,
+        he: `<p>יש שישה סוגי credentials שיכולים להגיע ל-repo ב-GitHub. על כל אחד שאל מה הוא פותח ומתי הוא מת:</p>
+<table>
 <tr><th>Credential</th><th>Scope</th><th>אורך חיים</th><th>שימוש</th></tr>
 <tr><td>SSH key של משתמש</td><td>כל מה שהמשתמש רואה</td><td>עד שמוחקים</td><td>בני אדם; עדיף <code>ed25519-sk</code> (מפתח חומרה FIDO)</td></tr>
 <tr><td>Classic PAT</td><td>Scopes גסים (<code>repo</code> = כל ה-repos שאתה רואה)</td><td>תפוגה אופציונלית</td><td>להימנע; לחסום ברמת ה-org</td></tr>
-<tr><td>Fine-grained PAT</td><td>Repos נבחרים + הרשאות ספציפיות</td><td>תפוגה חובה; ה-org יכול להגביל ולדרוש אישור</td><td>אוטומציה אישית</td></tr>
+<tr><td>Fine-grained PAT</td><td>Repos נבחרים + הרשאות ספציפיות</td><td>קבע תפוגה; ה-org יכול להגביל אותה (ברירת מחדל 366 ימים) ולדרוש אישור</td><td>אוטומציה אישית</td></tr>
 <tr><td>Deploy key</td><td>Repo אחד, read-only כברירת מחדל</td><td>עד שמוחקים</td><td>שרת שמושך repo אחד</td></tr>
 <tr><td>GitHub App</td><td>Repos שהותקן עליהם + הרשאות מוצהרות; פועל כ-bot</td><td>Installation token: <strong>שעה</strong></td><td>CI, bots, אינטגרציות</td></tr>
 <tr><td>OAuth App</td><td>פועל <em>בשם המשתמש</em> עם ה-scopes שאושרו</td><td>עד ביטול</td><td>כלים עם "Sign in with GitHub"</td></tr>
 </table>
+<p>הסיפור מהפתיחה הוא השורה השנייה: classic PAT פותח כל מה שהבעלים שלו רואה, ואולי לא פג אף פעם. השורה שכדאי לשאוף אליה ב-CI היא GitHub App. הוא לא קשור לאדם, הוא רואה רק את ה-repos שהותקן עליהם, וה-token שלו חי <strong>שעה</strong>.</p>
+<p>אנשים עדיין צריכים לדחוף, ומפתח חומרה הופך את זה לבטוח. המפתח הפרטי אף פעם לא יוצא מההתקן, וכל push מבקש נגיעה:</p>
 <pre>
 # Hardware-backed SSH key (touch required for every push)
 ssh-keygen -t ed25519-sk -C "dana@acme laptop" -O resident
@@ -738,14 +850,17 @@ ssh -T git@github.com        # "Hi dana! You've successfully authenticated..."
 # Org policy (Settings &gt; Personal access tokens): restrict classic PATs,
 # require approval + max 90-day lifetime for fine-grained PATs.
 </pre>
-<p><strong>SSO + SCIM</strong>: SSO של SAML/OIDC מכריח התחברות דרך ה-IdP שלך (Entra ID, Okta, Google), ו-PATs ו-SSH keys חייבים אישור מפורש ל-org עם SSO. SCIM provisioning אומר שהסרת משתמש ב-IdP מוציאה אותו מה-org תוך דקות. <strong>Enterprise Managed Users</strong> של GitHub הולך רחוק יותר: החשבונות נוצרים ושייכים ל-IdP ולא יכולים לתרום ל-repos ציבוריים.</p>
-<blockquote>💡 Real world: המקור המוביל לפריצה ל-repos הוא לא Git עצמו אלא tokens ארוכי חיים במערכות CI, בלפטופים ובכלים של צד שלישי (גניבת ה-OAuth tokens של Heroku ו-Travis CI ב-2022 אפשרה לתוקפים לעשות clone ל-repos פרטיים של עשרות ארגונים). תעשה להם מצאי: <code>gh api orgs/ORG/personal-access-tokens</code> ורשימת ה-OAuth apps המאושרים של ה-org.</blockquote>`
+<p>ההערה בסוף היא המדיניות שפותרת את הבעיה לכולם בבת אחת: להגביל classic PATs בארגון, ולהגביל את אורך החיים של ה-fine-grained.</p>
+<p>השלב הבא הוא לחבר את החשבונות ל-login של החברה. <strong>SSO</strong> (SAML/OIDC) מעביר את האנשים דרך ה-IdP שלך (Entra ID, Okta, Google), וה-PATs וה-SSH keys שלהם צריכים אישור מפורש ל-org. <strong>SCIM</strong> עושה את ה-provisioning, ולכן הסרה של משתמש ב-IdP מוציאה אותו מה-org תוך דקות. <strong>Enterprise Managed Users</strong> של GitHub הולך רחוק יותר: החשבונות נוצרים ושייכים ל-IdP, ולא יכולים לתרום ל-repos ציבוריים.</p>
+<blockquote>💡 מהשטח: רוב ה-repos שנפרצים לא אובדים דרך Git עצמו, אלא דרך tokens ארוכי חיים במערכות CI, בלפטופים ובכלים של צד שלישי. בגניבה מ-Heroku ומ-Travis CI ב-2022, OAuth tokens גנובים אפשרו לתוקפים לעשות clone ל-repos פרטיים של עשרות ארגונים. עשה מצאי: <code>gh api orgs/ORG/personal-access-tokens</code>, ורשימת ה-OAuth apps המאושרים של ה-org.</blockquote>
+<p>עכשיו אתה יודע מי יכול לדחוף. אבל האם השם על commit מוכיח מי כתב אותו?</p>`
       }
     },
     {
-      h: { en: "Signed commits and tags: GPG, SSH, gitsign", he: "Commits ו-tags חתומים: GPG, SSH ו-gitsign" },
+      h: { en: "The name on a commit is free text; a signature isn't", he: "השם על commit הוא טקסט חופשי; חתימה לא" },
       body: {
-        en: `<p><code>user.name</code> and <code>user.email</code> are free text — anyone can commit as your CTO. A signature proves the commit was made by someone holding a key the platform links to that account, and that the content wasn't altered.</p>
+        en: `<p>It doesn't. <code>user.name</code> and <code>user.email</code> are free text, so anyone can create a commit in the name of your CTO. A signature proves two things: whoever made the commit holds a key that the platform links to that account, and nobody changed the content since.</p>
+<p>The easiest way today is to sign with the SSH key that you already have. The sample also shows how to verify, and a third option with no key at all:</p>
 <pre>
 # SSH signing (Git 2.34+): reuse the key you already have
 git config --global gpg.format ssh
@@ -764,14 +879,17 @@ git tag -s v2.4.0 -m "release" &amp;&amp; git tag -v v2.4.0
 git config --local gpg.x509.program gitsign
 git config --local gpg.format x509
 </pre>
+<p>Don't miss the comment in the middle: on GitHub you upload the same public key a second time, as a "Signing key". If you skip this, the commits are signed but don't show as verified. The three methods compare like this:</p>
 <table>
 <tr><th></th><th>GPG</th><th>SSH</th><th>gitsign (Sigstore)</th></tr>
 <tr><td>Key management</td><td>Painful (keyrings, expiry, subkeys)</td><td>Easy, often the same key</td><td>No long-lived key: ~10-minute Fulcio cert</td></tr>
 <tr><td>Platform "Verified" badge</td><td>GitHub, GitLab, Bitbucket</td><td>GitHub, GitLab</td><td>Not natively on GitHub (verify with <code>gitsign verify</code> / policy)</td></tr>
 </table>
-<p><strong>Vigilant mode</strong> (GitHub profile setting) flips the default: any commit attributed to you that <em>isn't</em> signed shows as "Unverified", so impersonation becomes visible. Enforce with the ruleset rule <strong>Require signed commits</strong> (commits made in the web UI are signed by GitHub's key and pass).</p>
-<blockquote>⚠️ Production tip: "require signed commits" plus rebase-merge breaks — GitHub can't re-sign your rebased commits with your key. Use squash or merge commits (GitHub signs those) when you enforce signatures.</blockquote>`,
-        he: `<p><code>user.name</code> ו-<code>user.email</code> הם טקסט חופשי — כל אחד יכול לעשות commit בתור ה-CTO שלך. חתימה מוכיחה שה-commit נוצר ע"י מי שמחזיק מפתח שהפלטפורמה מקשרת לחשבון הזה, ושהתוכן לא שונה.</p>
+<p>A signature helps only if a missing one is noticed. <strong>Vigilant mode</strong>, a setting in your GitHub profile, marks every commit that's attributed to you and <em>isn't</em> signed as "Unverified", so impersonation becomes visible. To enforce signatures, add the rule <strong>Require signed commits</strong> to a ruleset. Commits made in the web UI are signed with GitHub's key, and they pass.</p>
+<blockquote>⚠️ Production tip: "require signed commits" doesn't work together with rebase-merge, because GitHub can't sign your rebased commits again with your key. When you enforce signatures, use squash or merge commits, which GitHub signs itself.</blockquote>
+<p>So the right person wrote the commit. The next question is what they put in it.</p>`,
+        he: `<p>לא. <code>user.name</code> ו-<code>user.email</code> הם טקסט חופשי, ולכן כל אחד יכול ליצור commit בשם ה-CTO שלך. חתימה מוכיחה שני דברים: שמי שיצר את ה-commit מחזיק מפתח שהפלטפורמה מקשרת לחשבון הזה, ושאף אחד לא שינה את התוכן מאז.</p>
+<p>הדרך הכי קלה היום היא לחתום עם ה-SSH key שכבר יש לך. הדוגמה מראה גם איך מאמתים, ואפשרות שלישית בלי מפתח בכלל:</p>
 <pre>
 # SSH signing (Git 2.34+): reuse the key you already have
 git config --global gpg.format ssh
@@ -790,24 +908,27 @@ git tag -s v2.4.0 -m "release" &amp;&amp; git tag -v v2.4.0
 git config --local gpg.x509.program gitsign
 git config --local gpg.format x509
 </pre>
+<p>אל תפספס את ההערה באמצע: ב-GitHub מעלים את אותו public key פעם שנייה, בתור "Signing key". אם מדלגים על זה, ה-commits חתומים אבל לא מופיעים כמאומתים. ככה שלוש השיטות נראות זו מול זו:</p>
 <table>
 <tr><th></th><th>GPG</th><th>SSH</th><th>gitsign (Sigstore)</th></tr>
 <tr><td>ניהול מפתחות</td><td>כואב (keyrings, תפוגה, subkeys)</td><td>קל, לרוב אותו מפתח</td><td>אין מפתח ארוך חיים: cert של Fulcio לבערך 10 דקות</td></tr>
 <tr><td>תג "Verified" בפלטפורמה</td><td>GitHub, GitLab, Bitbucket</td><td>GitHub, GitLab</td><td>לא באופן מובנה ב-GitHub (מאמתים עם <code>gitsign verify</code> או policy)</td></tr>
 </table>
-<p><strong>Vigilant mode</strong> (הגדרה בפרופיל ב-GitHub) הופך את ברירת המחדל: כל commit שמשויך אליך ו-<em>לא</em> חתום מוצג כ-"Unverified", כך שהתחזות הופכת לגלויה. אוכפים עם החוק <strong>Require signed commits</strong> ב-ruleset (commits שנוצרו ב-web UI נחתמים במפתח של GitHub ועוברים).</p>
-<blockquote>⚠️ Production tip: "require signed commits" ביחד עם rebase-merge נשבר — GitHub לא יכול לחתום מחדש על ה-commits אחרי rebase עם המפתח שלך. כשאוכפים חתימות, תשתמש ב-squash או ב-merge commits (את אלה GitHub חותם).</blockquote>`
+<p>חתימה עוזרת רק אם שמים לב כשהיא חסרה. <strong>Vigilant mode</strong>, הגדרה בפרופיל שלך ב-GitHub, מסמן כל commit שמשויך אליך ו<em>לא</em> חתום כ-"Unverified", וכך התחזות הופכת לגלויה. כדי לאכוף חתימות, הוסף ל-ruleset את החוק <strong>Require signed commits</strong>. commits שנוצרו ב-web UI נחתמים במפתח של GitHub, והם עוברים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "require signed commits" לא עובד יחד עם rebase-merge, כי GitHub לא יכול לחתום שוב במפתח שלך על ה-commits אחרי ה-rebase. כשאתה אוכף חתימות, השתמש ב-squash או ב-merge commits, ש-GitHub חותם עליהם בעצמו.</blockquote>
+<p>אז האדם הנכון כתב את ה-commit. השאלה הבאה היא מה הוא שם בתוכו.</p>`
       }
     },
     {
-      h: { en: "Secrets and dependencies: push protection, Dependabot, Renovate", he: "סודות ותלויות: push protection, Dependabot ו-Renovate" },
+      h: { en: "A leaked key has minutes: secrets and dependencies", he: "למפתח שדלף יש דקות: סודות ותלויות" },
       body: {
-        en: `<p>Bots scan every public push to GitHub in near real time; an AWS key pushed to a public repo is typically tried within <strong>minutes</strong>. Defense in layers:</p>
+        en: `<p>Bots scan every public push to GitHub in almost real time. An AWS key that's pushed to a public repo is typically tried within <strong>minutes</strong>, so the best defense is that it never gets there. There are three layers, and each one catches what the previous one missed:</p>
 <ol>
-<li><strong>Pre-commit</strong> on the laptop: <code>gitleaks</code> or <code>trufflehog</code> as a hook — fastest feedback, but optional by nature.</li>
-<li><strong>Push protection</strong> on the server: GitHub (and GitLab's secret push protection) rejects the push if it contains a recognized secret. Bypass requires a reason and is logged/alerted.</li>
-<li><strong>Secret scanning</strong> of history + partner program: GitHub notifies providers (AWS, Slack, Stripe…) who may auto-revoke or quarantine the credential.</li>
+<li><strong>Pre-commit</strong>, on the laptop: <code>gitleaks</code> or <code>trufflehog</code> as a hook. It gives the fastest feedback, but every developer can skip it.</li>
+<li><strong>Push protection</strong>, on the server: GitHub, and the secret push protection of GitLab, reject a push that contains a secret they recognize. A bypass needs a reason, and is logged.</li>
+<li><strong>Secret scanning</strong> of the history, with the partner program: GitHub notifies the provider (AWS, Slack, Stripe…), which may revoke or quarantine the credential automatically.</li>
 </ol>
+<p>This is what the second layer looks like to a developer, and below it, how to scan the history yourself:</p>
 <pre>
 $ git push origin feat/s3-upload
 remote: error: GH013: Repository rule violations found for refs/heads/feat/s3-upload.
@@ -821,7 +942,8 @@ remote:       - commit: 8c1f2e7  path: config/settings.py:12
 gitleaks git --redact -v .
 trufflehog git file://. --only-verified
 </pre>
-<p><strong>Dependency updates</strong>: Dependabot (built into GitHub) or Renovate (any platform, far more configurable: grouping, schedules, automerge for patch, digest pinning).</p>
+<p>The push was rejected, and the message gives the commit, the file and the line: <code>config/settings.py:12</code>. Because the secret never reached the server, removing it from the local commit is enough here.</p>
+<p>Other people's code gets into your repo too, through the dependencies. <strong>Dependabot</strong> is built into GitHub. <strong>Renovate</strong> works on any platform and is far more configurable: grouping, schedules, automerge for patches, pinning by digest. Both open PRs with updates:</p>
 <pre>
 # .github/dependabot.yml
 version: 2
@@ -839,13 +961,16 @@ updates:
 { "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "packageRules": [ { "matchUpdateTypes": ["patch"], "automerge": true } ] }
 </pre>
-<blockquote>⚠️ Production tip: a secret removed in a later commit is still in history, in every clone and fork, and in GitHub's cached views. <strong>Rotate first</strong>, clean history second — rewriting history never "un-leaks" a key.</blockquote>`,
-        he: `<p>Bots סורקים כל push ציבורי ל-GitHub כמעט בזמן אמת; מפתח AWS שנדחף ל-repo ציבורי בדרך כלל נוסה תוך <strong>דקות</strong>. הגנה בשכבות:</p>
+<p>Grouping the minor and patch updates matters. Without it you get dozens of small PRs a week, and people learn to ignore them.</p>
+<blockquote>⚠️ Production tip: a secret that you removed in a later commit is still in the history, in every clone and fork, and in the cached views of GitHub. <strong>Rotate first</strong>, and clean the history second. Rewriting history never "un-leaks" a key.</blockquote>
+<p>Good code from known people still has to go through the door, and the door is <code>main</code>.</p>`,
+        he: `<p>Bots סורקים כל push ציבורי ל-GitHub כמעט בזמן אמת. מפתח AWS שנדחף ל-repo ציבורי בדרך כלל נוסה תוך <strong>דקות</strong>, ולכן ההגנה הטובה ביותר היא שהוא לא יגיע לשם בכלל. יש שלוש שכבות, וכל אחת תופסת מה שהקודמת פספסה:</p>
 <ol>
-<li><strong>Pre-commit</strong> על הלפטופ: <code>gitleaks</code> או <code>trufflehog</code> כ-hook — הפידבק הכי מהיר, אבל מטבעו אופציונלי.</li>
-<li><strong>Push protection</strong> בשרת: GitHub (וגם ה-secret push protection של GitLab) דוחה את ה-push אם יש בו סוד מזוהה. עקיפה דורשת סיבה, ונרשמת ומתריעה.</li>
-<li><strong>Secret scanning</strong> של ההיסטוריה + partner program: GitHub מודיע לספקים (AWS, Slack, Stripe…) שיכולים לבטל או להכניס להסגר את ה-credential אוטומטית.</li>
+<li><strong>Pre-commit</strong>, על הלפטופ: <code>gitleaks</code> או <code>trufflehog</code> בתור hook. זה הפידבק הכי מהיר, אבל כל מפתח יכול לדלג עליו.</li>
+<li><strong>Push protection</strong>, בשרת: GitHub, וגם ה-secret push protection של GitLab, דוחים push שיש בו סוד שהם מזהים. עקיפה דורשת סיבה, ונרשמת.</li>
+<li><strong>Secret scanning</strong> של ההיסטוריה, עם ה-partner program: GitHub מודיע לספק (AWS, Slack, Stripe…), והוא יכול לבטל את ה-credential או להכניס אותו להסגר אוטומטית.</li>
 </ol>
+<p>ככה השכבה השנייה נראית למפתח, ומתחתיה איך סורקים את ההיסטוריה לבד:</p>
 <pre>
 $ git push origin feat/s3-upload
 remote: error: GH013: Repository rule violations found for refs/heads/feat/s3-upload.
@@ -859,7 +984,8 @@ remote:       - commit: 8c1f2e7  path: config/settings.py:12
 gitleaks git --redact -v .
 trufflehog git file://. --only-verified
 </pre>
-<p><strong>עדכוני תלויות</strong>: Dependabot (מובנה ב-GitHub) או Renovate (בכל פלטפורמה, הרבה יותר גמיש: קיבוץ, לוחות זמנים, automerge ל-patch, pinning לפי digest).</p>
+<p>ה-push נדחה, וההודעה נותנת את ה-commit, את הקובץ ואת השורה: <code>config/settings.py:12</code>. מכיוון שהסוד לא הגיע לשרת, כאן מספיק להסיר אותו מה-commit המקומי.</p>
+<p>גם קוד של אחרים נכנס ל-repo שלך, דרך התלויות. <strong>Dependabot</strong> מובנה ב-GitHub. <strong>Renovate</strong> עובד בכל פלטפורמה וגמיש הרבה יותר: קיבוץ, לוחות זמנים, automerge ל-patch, pinning לפי digest. שניהם פותחים PR-ים עם עדכונים:</p>
 <pre>
 # .github/dependabot.yml
 version: 2
@@ -877,53 +1003,58 @@ updates:
 { "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "packageRules": [ { "matchUpdateTypes": ["patch"], "automerge": true } ] }
 </pre>
-<blockquote>⚠️ Production tip: סוד שנמחק ב-commit מאוחר יותר עדיין נמצא בהיסטוריה, בכל clone ו-fork, וב-cache של התצוגות של GitHub. <strong>קודם rotate</strong>, אחר כך ניקוי היסטוריה — שכתוב היסטוריה אף פעם לא "מבטל דליפה" של מפתח.</blockquote>`
+<p>הקיבוץ של עדכוני minor ו-patch חשוב. בלעדיו מקבלים עשרות PR-ים קטנים בשבוע, ואנשים לומדים להתעלם מהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: סוד שהסרת ב-commit מאוחר יותר עדיין נמצא בהיסטוריה, בכל clone ובכל fork, וב-cache של התצוגות של GitHub. <strong>קודם rotate</strong>, ורק אחר כך ניקוי היסטוריה. שכתוב היסטוריה אף פעם לא "מבטל דליפה" של מפתח.</blockquote>
+<p>גם קוד טוב מאנשים מוכרים צריך לעבור בדלת, והדלת היא <code>main</code>.</p>`
       }
     },
     {
-      h: { en: "Protecting main, forks and public-repo risks", he: "הגנה על main, forks וסיכונים של repo ציבורי" },
+      h: { en: "Protecting main, and what forks and public repos give away", he: "להגן על main, ומה forks ו-repos ציבוריים מגלים" },
       body: {
-        en: `<p>Minimum ruleset for <code>main</code> (and release tags): no deletion, <strong>no force push</strong>, PR required with ≥1 approval from someone other than the last pusher, Code Owners review for sensitive paths (<code>.github/workflows/</code>, <code>infra/</code>), required status checks, and a bypass list that is empty or a single break-glass team whose use alerts.</p>
-<p>Fork and public-repo risks people underestimate:</p>
+        en: `<p>The minimum ruleset for <code>main</code>, and for release tags, is short: no deletion, <strong>no force push</strong>, and a PR with ≥1 approval from someone who isn't the last pusher. Add a Code Owners review for sensitive paths (<code>.github/workflows/</code>, <code>infra/</code>) and the required status checks. Keep the bypass list empty, or give it to a single break-glass team whose every use raises an alert.</p>
+<p>That protects the front. Some risks come from the side, and people underestimate them:</p>
 <ul>
-<li><strong>Commits never really disappear on GitHub</strong>: after a force push, the old commit is still reachable by SHA (<code>github.com/org/repo/commit/&lt;sha&gt;</code>) until GitHub garbage-collects it; forks share the object network, so data from a deleted fork or from a private repo before it was made public can be read by SHA (the "Cross Fork Object Reference" issue). Purging needs GitHub Support.</li>
-<li><strong>Making a private repo public</strong> publishes its entire history, not just HEAD. Scan with gitleaks/trufflehog first; consider a fresh repo with squashed history.</li>
-<li><strong>Fork PRs and CI</strong>: <code>pull_request_target</code> + checking out the PR head runs attacker code with your secrets. Require approval for first-time contributors' workflows.</li>
-<li><strong>Private repo forks</strong>: disable "Allow forking" at org level, or forks of private repos live in personal accounts beyond your policies.</li>
+<li><strong>Commits never really disappear on GitHub.</strong> After a force push, the old commit can still be reached by its SHA (<code>github.com/org/repo/commit/&lt;sha&gt;</code>), until GitHub garbage-collects it. Forks share a network of objects. So data from a deleted fork, or from a private repo before it became public, can be read by SHA (the "Cross Fork Object Reference" issue). To purge it, you need GitHub Support.</li>
+<li><strong>Making a private repo public</strong> publishes its whole history, not only HEAD. Scan it first with gitleaks/trufflehog, or consider a new repo with a squashed history.</li>
+<li><strong>PRs from forks can reach your CI.</strong> <code>pull_request_target</code> with a checkout of the PR head runs the attacker's code with your secrets. Require approval for the workflows of first-time contributors.</li>
+<li><strong>Forks of private repos</strong> live in personal accounts, outside your policies, unless you turn off "Allow forking" at the org level.</li>
 </ul>
-<p><strong>Audit logs</strong>: who changed a ruleset, added a deploy key, disabled push protection, or cloned 400 repos at 3 AM. The UI retains ~180 days (Git events far less), so stream to your SIEM (Enterprise: S3, Splunk, Datadog, Azure Event Hubs…).</p>
+<p>When something does happen, the <strong>audit log</strong> tells the story: who changed a ruleset, added a deploy key, turned off push protection, or cloned 400 repos at 3 AM. The UI keeps ~180 days, and far less for Git events. So stream the log to your SIEM (in Enterprise: S3, Splunk, Datadog, Azure Event Hubs…). You can also query it directly:</p>
 <pre>
 gh api "orgs/acme/audit-log?phrase=action:repository_ruleset.update" --paginate
 gh api "orgs/acme/audit-log?phrase=action:protected_branch.policy_override"
 </pre>
-<blockquote>💡 Real world: alert on <code>repo.access</code> (visibility changed to public), <code>repository_ruleset.destroy</code>, <code>secret_scanning_push_protection.bypass</code>, <code>org.add_member</code> outside SCIM, and <code>public_key.create</code> / <code>deploy_key.create</code> — those five catch most real incidents.</blockquote>`,
-        he: `<p>Ruleset מינימלי ל-<code>main</code> (ול-tags של releases): בלי מחיקה, <strong>בלי force push</strong>, חובת PR עם אישור אחד לפחות ממישהו שהוא לא מי שדחף אחרון, review של Code Owners לנתיבים רגישים (<code>.github/workflows/</code>, <code>infra/</code>), status checks חובה, ו-bypass list ריק או עם team אחד של break-glass שכל שימוש בו מתריע.</p>
-<p>סיכונים של forks ו-repos ציבוריים שמזלזלים בהם:</p>
+<blockquote>💡 Real world: alert on <code>repo.access</code> (visibility changed to public), <code>repository_ruleset.destroy</code>, <code>secret_scanning_push_protection.bypass</code>, <code>org.add_member</code> outside SCIM, and <code>public_key.create</code> / <code>deploy_key.create</code>. Those five catch most real incidents.</blockquote>
+<p>One thing is left: the engineer who isn't here anymore, and the day when GitHub isn't either.</p>`,
+        he: `<p>ה-ruleset המינימלי ל-<code>main</code>, וגם ל-tags של releases, הוא קצר: בלי מחיקה, <strong>בלי force push</strong>, ו-PR עם אישור אחד לפחות ממישהו שהוא לא מי שדחף אחרון. הוסף review של Code Owners לנתיבים רגישים (<code>.github/workflows/</code>, <code>infra/</code>) ואת ה-status checks החובה. השאר את ה-bypass list ריק, או תן אותו ל-team אחד של break-glass, שכל שימוש שלו מקפיץ alert.</p>
+<p>זה מגן מלפנים. יש סיכונים שבאים מהצד, ומזלזלים בהם:</p>
 <ul>
-<li><strong>Commits אף פעם לא באמת נעלמים ב-GitHub</strong>: אחרי force push, ה-commit הישן עדיין נגיש לפי SHA (<code>github.com/org/repo/commit/&lt;sha&gt;</code>) עד ש-GitHub עושה לו garbage collection; forks חולקים את רשת האובייקטים, אז מידע מ-fork שנמחק או מ-repo פרטי לפני שהפך לציבורי אפשר לקרוא לפי SHA (בעיית ה-"Cross Fork Object Reference"). ניקוי דורש פנייה ל-GitHub Support.</li>
-<li><strong>להפוך repo פרטי לציבורי</strong> מפרסם את כל ההיסטוריה שלו, לא רק את ה-HEAD. תסרוק קודם עם gitleaks/trufflehog; תשקול repo חדש עם היסטוריה מכווצת.</li>
-<li><strong>PR-ים מ-forks ו-CI</strong>: <code>pull_request_target</code> + checkout של ה-head של ה-PR מריץ קוד של תוקף עם ה-secrets שלך. תדרוש אישור ל-workflows של תורמים בפעם הראשונה.</li>
-<li><strong>Forks של repos פרטיים</strong>: תכבה "Allow forking" ברמת ה-org, אחרת forks של repos פרטיים חיים בחשבונות אישיים מחוץ למדיניות שלך.</li>
+<li><strong>Commits אף פעם לא באמת נעלמים ב-GitHub.</strong> אחרי force push אפשר עדיין להגיע ל-commit הישן לפי ה-SHA שלו (<code>github.com/org/repo/commit/&lt;sha&gt;</code>), עד ש-GitHub עושה לו garbage collection. forks חולקים רשת אובייקטים. לכן מידע מ-fork שנמחק, או מ-repo פרטי לפני שהפך לציבורי, אפשר לקרוא לפי SHA (בעיית ה-"Cross Fork Object Reference"). כדי לנקות צריך את GitHub Support.</li>
+<li><strong>להפוך repo פרטי לציבורי</strong> מפרסם את כל ההיסטוריה שלו, לא רק את ה-HEAD. סרוק אותו קודם עם gitleaks/trufflehog, או שקול repo חדש עם היסטוריה מכווצת.</li>
+<li><strong>PR-ים מ-forks יכולים להגיע ל-CI שלך.</strong> <code>pull_request_target</code> עם checkout של ה-head של ה-PR מריץ קוד של תוקף עם הסודות שלך. דרוש אישור ל-workflows של מי שתורם בפעם הראשונה.</li>
+<li><strong>Forks של repos פרטיים</strong> חיים בחשבונות אישיים, מחוץ למדיניות שלך, אלא אם מכבים את "Allow forking" ברמת ה-org.</li>
 </ul>
-<p><strong>Audit logs</strong>: מי שינה ruleset, הוסיף deploy key, כיבה push protection, או עשה clone ל-400 repos בשלוש לפנות בוקר. ה-UI שומר בערך 180 יום (אירועי Git הרבה פחות), אז תעשה streaming ל-SIEM שלך (ב-Enterprise: S3, Splunk, Datadog, Azure Event Hubs…).</p>
+<p>כשמשהו כן קורה, ה-<strong>audit log</strong> מספר את הסיפור: מי שינה ruleset, הוסיף deploy key, כיבה push protection, או עשה clone ל-400 repos בשלוש לפנות בוקר. ה-UI שומר בערך 180 יום, והרבה פחות לאירועי Git. לכן הזרם את הלוג ל-SIEM שלך (ב-Enterprise: S3, Splunk, Datadog, Azure Event Hubs…). אפשר גם לשאול אותו ישירות:</p>
 <pre>
 gh api "orgs/acme/audit-log?phrase=action:repository_ruleset.update" --paginate
 gh api "orgs/acme/audit-log?phrase=action:protected_branch.policy_override"
 </pre>
-<blockquote>💡 Real world: תתריע על <code>repo.access</code> (שינוי visibility לציבורי), <code>repository_ruleset.destroy</code>, <code>secret_scanning_push_protection.bypass</code>, <code>org.add_member</code> מחוץ ל-SCIM, ו-<code>public_key.create</code> / <code>deploy_key.create</code> — החמישה האלה תופסים את רוב האירועים האמיתיים.</blockquote>`
+<blockquote>💡 מהשטח: התרע על <code>repo.access</code> (שינוי visibility לציבורי), <code>repository_ruleset.destroy</code>, <code>secret_scanning_push_protection.bypass</code>, <code>org.add_member</code> מחוץ ל-SCIM, ו-<code>public_key.create</code> / <code>deploy_key.create</code>. החמישה האלה תופסים את רוב האירועים האמיתיים.</blockquote>
+<p>נשאר דבר אחד: המהנדס שכבר לא כאן, והיום שבו גם GitHub לא יהיה.</p>`
       }
     },
     {
-      h: { en: "Offboarding and backups", he: "Offboarding ו-backups" },
+      h: { en: "When a person leaves, and when a repo disappears", he: "כשאדם עוזב, וכש-repo נעלם" },
       body: {
-        en: `<p><strong>Offboarding</strong> checklist when an engineer leaves:</p>
+        en: `<p>Closing the laptop isn't enough. When an engineer leaves, go through this list:</p>
 <ul>
-<li>Disable in the IdP → SCIM removes org membership; with SSO, their PATs and SSH keys lose access to SSO-protected orgs (with EMU the account itself is suspended).</li>
-<li>Remove them as <strong>outside collaborator</strong> on any repo (not covered by SCIM).</li>
-<li>Rotate secrets they could read: CI/CD secrets in repos they administered, deploy keys they created, shared bot tokens.</li>
-<li>Transfer ownership of their GitHub Apps / OAuth apps / personal-account forks of company code; replace them in CODEOWNERS.</li>
+<li><strong>Disable them in the IdP</strong> → SCIM removes the org membership. With SSO, their PATs and SSH keys lose access to the protected orgs. With EMU, the account itself is suspended.</li>
+<li><strong>Remove them as an outside collaborator</strong> from any repo, because SCIM doesn't cover that.</li>
+<li><strong>Rotate the secrets that they could read</strong>: CI/CD secrets in repos they administered, deploy keys they created, shared bot tokens.</li>
+<li><strong>Transfer what they own</strong>: GitHub Apps, OAuth apps, forks of company code in their personal account. Replace them in CODEOWNERS.</li>
 </ul>
-<p><strong>Backups</strong>: GitHub/GitLab SaaS are highly redundant, but shared responsibility means accidental deletion, a malicious admin or a ransomware'd account is <em>your</em> problem. A <code>git clone --mirror</code> covers code only — not issues, PRs, wikis (a separate <code>.wiki.git</code> repo), Actions secrets or settings.</p>
+<p>The third item is the one that was missed in our story, and it's easier to do if the CI never ran with a personal token.</p>
+<p><strong>Backups</strong> have a similar gap between what people assume and what's true. GitHub and GitLab as SaaS are highly redundant, but the responsibility is shared: an accidental deletion, a malicious admin or an account hit by ransomware is <em>your</em> problem. And <code>git clone --mirror</code> covers the code only. It doesn't include issues, PRs, wikis (a separate <code>.wiki.git</code> repo), Actions secrets or settings.</p>
 <pre>
 # Nightly code mirror of every repo in the org (to immutable storage, e.g. S3 Object Lock)
 gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
@@ -936,18 +1067,22 @@ gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
 gh api -X POST orgs/acme/migrations -f "repositories[]=api" -F exclude_attachments=false
 
 # Self-managed
-ghe-backup                          # GHES: backup-utils on a separate host
+ghe-backup                          # GHES: backup-utils on a separate host (3.20+: use the built-in backup service)
 sudo gitlab-backup create           # GitLab: plus /etc/gitlab/gitlab-secrets.json!
 </pre>
-<blockquote>⚠️ Production tip: a GitLab backup without <code>gitlab-secrets.json</code> restores repos but not CI variables, 2FA or runner tokens — it's encrypted with keys that live only in that file. Back it up separately, and do a timed restore drill at least yearly.</blockquote>`,
-        he: `<p>צ'קליסט <strong>Offboarding</strong> כשמהנדס עוזב:</p>
+<p>The first part copies the code every night to storage that can't be changed. The second asks GitHub for an archive with the issues and PRs as well. The third is for a server that you run yourself.</p>
+<blockquote>⚠️ Production tip: a GitLab backup without <code>gitlab-secrets.json</code> restores the repos, but not the CI variables, 2FA or runner tokens. They're encrypted with keys that exist only in that file. Back it up separately, and do a timed restore drill at least once a year.</blockquote>
+<p>Now go back to the token that kept working for three months. With a GitHub App in the CI, there would have been no personal token to forget. With SSO, it would have died on the day the engineer left. And an alert or an inventory would have found it. No single one of these is perfect, which is why you want several.</p>
+<p>Remember: short-lived credentials, a protected <code>main</code>, rotate before you clean, and a backup that you've restored at least once. To continue from the repo to what you build out of it, go to <a href="#/lesson/staff-supply-chain">supply chain security</a>. For a place to keep the secrets themselves, see <a href="#/lesson/cloud-secrets-management">secrets management</a>.</p>`,
+        he: `<p>לסגור את הלפטופ לא מספיק. כשמהנדס עוזב, עבור על הרשימה הזו:</p>
 <ul>
-<li>לנטרל ב-IdP ← SCIM מסיר את החברות ב-org; עם SSO, ה-PATs וה-SSH keys שלו מאבדים גישה ל-orgs שמוגנים ב-SSO (ב-EMU החשבון עצמו מושעה).</li>
-<li>להסיר אותו כ-<strong>outside collaborator</strong> מכל repo (SCIM לא מכסה את זה).</li>
-<li>לעשות rotate לסודות שהוא יכול היה לקרוא: secrets של CI/CD ב-repos שהוא ניהל, deploy keys שהוא יצר, tokens משותפים של bots.</li>
-<li>להעביר בעלות על GitHub Apps / OAuth apps / forks של קוד החברה בחשבון האישי שלו; להחליף אותו ב-CODEOWNERS.</li>
+<li><strong>נטרל אותו ב-IdP</strong> ← SCIM מסיר את החברות ב-org. עם SSO, ה-PATs וה-SSH keys שלו מאבדים גישה ל-orgs המוגנים. עם EMU, החשבון עצמו מושעה.</li>
+<li><strong>הסר אותו כ-outside collaborator</strong> מכל repo, כי SCIM לא מכסה את זה.</li>
+<li><strong>עשה rotate לסודות שהוא יכול היה לקרוא</strong>: secrets של CI/CD ב-repos שהוא ניהל, deploy keys שהוא יצר, tokens משותפים של bots.</li>
+<li><strong>העבר את מה ששייך לו</strong>: GitHub Apps, OAuth apps, forks של קוד החברה בחשבון האישי שלו. החלף אותו ב-CODEOWNERS.</li>
 </ul>
-<p><strong>Backups</strong>: GitHub ו-GitLab כ-SaaS מאוד redundant, אבל במודל ה-shared responsibility מחיקה בטעות, admin זדוני או חשבון שנפגע מ-ransomware הם הבעיה <em>שלך</em>. <code>git clone --mirror</code> מכסה רק קוד — לא issues, PR-ים, wikis (repo נפרד של <code>.wiki.git</code>), secrets של Actions או הגדרות.</p>
+<p>הסעיף השלישי הוא זה שפספסו בסיפור שלנו, והוא קל יותר אם ה-CI אף פעם לא רץ עם token אישי.</p>
+<p>גם ב-<strong>backups</strong> יש פער בין מה שאנשים מניחים לבין המציאות. GitHub ו-GitLab כ-SaaS מאוד redundant, אבל האחריות משותפת: מחיקה בטעות, admin זדוני או חשבון שנפגע מ-ransomware הם הבעיה <em>שלך</em>. ו-<code>git clone --mirror</code> מכסה רק את הקוד. הוא לא כולל issues, PR-ים, wikis (repo נפרד של <code>.wiki.git</code>), secrets של Actions או הגדרות.</p>
 <pre>
 # Nightly code mirror of every repo in the org (to immutable storage, e.g. S3 Object Lock)
 gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
@@ -960,10 +1095,13 @@ gh repo list acme --limit 2000 --json nameWithOwner -q '.[].nameWithOwner' |
 gh api -X POST orgs/acme/migrations -f "repositories[]=api" -F exclude_attachments=false
 
 # Self-managed
-ghe-backup                          # GHES: backup-utils on a separate host
+ghe-backup                          # GHES: backup-utils on a separate host (3.20+: use the built-in backup service)
 sudo gitlab-backup create           # GitLab: plus /etc/gitlab/gitlab-secrets.json!
 </pre>
-<blockquote>⚠️ Production tip: backup של GitLab בלי <code>gitlab-secrets.json</code> משחזר repos אבל לא משתני CI, 2FA או tokens של runners — הם מוצפנים עם מפתחות שקיימים רק בקובץ הזה. תגבה אותו בנפרד, ותעשה תרגיל שחזור עם שעון לפחות פעם בשנה.</blockquote>`
+<p>החלק הראשון מעתיק את הקוד כל לילה לאחסון שאי אפשר לשנות. השני מבקש מ-GitHub ארכיון שכולל גם את ה-issues וה-PR-ים. השלישי הוא לשרת שאתה מריץ בעצמך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: backup של GitLab בלי <code>gitlab-secrets.json</code> משחזר את ה-repos, אבל לא את משתני ה-CI, ה-2FA או ה-tokens של ה-runners. הם מוצפנים במפתחות שקיימים רק בקובץ הזה. גבה אותו בנפרד, ועשה תרגיל שחזור עם שעון לפחות פעם בשנה.</blockquote>
+<p>עכשיו חזור ל-token שהמשיך לעבוד שלושה חודשים. עם GitHub App ב-CI, לא היה שם token אישי לשכוח. עם SSO, הוא היה מת ביום שבו המהנדס עזב. ו-alert או מצאי היו מוצאים אותו. אף אחד מאלה לא מושלם לבדו, ולכן כדאי שיהיו כמה.</p>
+<p>זכור: credentials קצרי חיים, <code>main</code> מוגן, קודם rotate ואחר כך ניקוי, ו-backup ששחזרת לפחות פעם אחת. כדי להמשיך מה-repo אל מה שבונים ממנו, עבור לשיעור על <a href="#/lesson/staff-supply-chain">אבטחת שרשרת האספקה</a>. למקום שבו שומרים את הסודות עצמם, קרא על <a href="#/lesson/cloud-secrets-management">ניהול סודות</a>.</p>`
       }
     }
   ],

@@ -9,11 +9,17 @@ INFRA.lessons.push({
   order: 30,
   icon: "🗂️",
   level: 3,
-  minutes: 16,
+  minutes: 18,
   title: { en: "Every Kind of Index (and When Indexes Hurt)", he: "כל סוגי ה-indexes (ומתי index מזיק)" },
   tldr: {
     en: "B-tree is the default for a reason, but GIN, GiST, BRIN, partial, covering and expression indexes each solve a query shape B-tree can't — and every index you add is a tax on every write, so measure usage and build them CONCURRENTLY.",
     he: "B-tree הוא ברירת המחדל מסיבה טובה, אבל GIN, GiST, BRIN, partial, covering ו-expression indexes פותרים כל אחד צורת query ש-B-tree לא יודע לפתור — וכל index שאתה מוסיף הוא מס על כל כתיבה, אז מודדים שימוש ובונים CONCURRENTLY."
+  },
+  intro: {
+    en: `<p>Your slow query has an index. You checked, and it's there. But the search is <code>LIKE '%cohen%'</code>, or it looks inside a jsonb column, or it asks for free rooms between two dates, and the plan still says Seq Scan.</p>
+<p>A regular B-tree sorts values, and these questions aren't about order. Postgres has other kinds of index for them, plus a few ways to make an ordinary index a hundred times smaller. We'll match each question to its index, see how MySQL and MongoDB do the same, and finish with the other side: the indexes that nobody uses, and how to build a new one without stopping writes.</p>`,
+    he: `<p>ל-query האיטי שלך יש index. בדקת, והוא שם. אבל החיפוש הוא <code>LIKE '%cohen%'</code>, או שהוא מחפש בתוך עמודת jsonb, או שהוא שואל על חדרים פנויים בין שני תאריכים, וה-plan עדיין אומר Seq Scan.</p>
+<p>B-tree רגיל ממיין ערכים, והשאלות האלה לא עוסקות בסדר. ל-Postgres יש בשבילן סוגים אחרים של index, ועוד כמה דרכים להקטין index רגיל פי מאה. נתאים לכל שאלה את ה-index שלה, נראה איך MySQL ו-MongoDB עושים את אותו דבר, ונסיים בצד השני: ה-indexes שאף אחד לא משתמש בהם, ואיך בונים אחד חדש בלי לעצור כתיבות.</p>`
   },
   analogy: {
     en: "A library has many catalogs. The alphabetical card catalog (B-tree) finds any title or range of titles. The back-of-book index listing every page a word appears on (GIN) finds 'all books mentioning Kafka'. The map with shelves drawn as areas (GiST) answers 'what's near me'. And the sign on each aisle saying 'books from 1990-1995 here' (BRIN) is one line per aisle but lets you skip 95% of the building — as long as books were shelved in order.",
@@ -21,32 +27,38 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "B-tree and Hash: the workhorses", he: "B-tree ו-Hash: סוסי העבודה" },
+      h: { en: "B-tree, a little deeper, and Hash", he: "B-tree, קצת יותר לעומק, ו-Hash" },
       body: {
-        en: `<p>Lesson <code>db-indexes</code> covered how a B-tree works and the leftmost-prefix rule. Going deeper on composite order: the index on <code>(tenant_id, status, created_at)</code> is <em>one</em> sorted list. Equality on a leading column narrows to a contiguous slice; the first <strong>range</strong> column ends the "seek" part and everything after it becomes a filter applied while scanning. So for <code>WHERE tenant_id = 7 AND created_at &gt; now() - interval '1 day' AND status = 'open'</code>, an index on <code>(tenant_id, created_at, status)</code> reads every row of the last day for tenant 7 and filters status, while <code>(tenant_id, status, created_at)</code> seeks straight to the exact slice. In <code>EXPLAIN</code> you see the difference as <code>Index Cond</code> (used for seeking) vs <code>Filter</code> (checked after reading).</p>
-<p>Two more B-tree details that matter in production:</p>
-<ul><li><strong>Sort direction</strong>: a B-tree can be scanned backwards, so <code>ORDER BY created_at DESC</code> works on an ascending index. But mixed order like <code>ORDER BY a ASC, b DESC</code> needs an index declared <code>(a ASC, b DESC)</code>.</li>
+        en: `<p>The lesson <a href="#/lesson/db-indexes"><code>db-indexes</code></a> covered how a B-tree works and the leftmost-prefix rule. Let's take the order of columns one step further. An index on <code>(tenant_id, status, created_at)</code> is <em>one</em> sorted list. Equality on the leading columns narrows it to a contiguous slice. The first <strong>range</strong> column ends the "seek", and every column after it is only a filter, checked while scanning.</p>
+<p>Take the condition <code>WHERE tenant_id = 7 AND created_at &gt; now() - interval '1 day' AND status = 'open'</code>. With an index on <code>(tenant_id, created_at, status)</code>, Postgres reads all the rows of tenant 7 from the last day and filters by status. With <code>(tenant_id, status, created_at)</code> it goes straight to the exact slice. <code>EXPLAIN</code> shows the difference: <code>Index Cond</code> was used for seeking, <code>Filter</code> was checked after reading.</p>
+<p>Two more details matter in production:</p>
+<ul><li><strong>Sort direction.</strong> A B-tree can be scanned backwards, so <code>ORDER BY created_at DESC</code> works on an ascending index. A mixed order such as <code>ORDER BY a ASC, b DESC</code> needs an index declared <code>(a ASC, b DESC)</code>.</li>
 <li><strong>Deduplication</strong> (Postgres 13+) stores repeated keys once, so an index on a low-cardinality column can be 3x smaller than in PG 12.</li></ul>
-<p><strong>Hash indexes</strong> store a 32-bit hash of the key: equality only, no ranges, no sorting, no multi-column, no uniqueness. In Postgres they were not WAL-logged (not crash-safe, not replicated) until <strong>version 10</strong>, which is why old blog posts say "never use them". Today they can be smaller than a B-tree for long keys (URLs, tokens) looked up by <code>=</code> only — but the win is usually modest, so B-tree remains the default.</p>
+<p>The other simple type is the <strong>hash index</strong>. It stores a 32-bit hash of the key, and so it supports equality only: no ranges, no sorting, no multi-column, no uniqueness. Until <strong>version 10</strong> Postgres didn't write hash indexes to the WAL, so they didn't survive a crash and weren't replicated. That's why old blog posts say "never use them". Today they make sense for long keys (URLs, tokens) that you look up only with <code>=</code>:</p>
 <pre>-- same query, two index types on a 40M-row table of 120-byte URLs
 CREATE INDEX idx_url_btree ON links USING btree (url);   -- 5.1 GB
 CREATE INDEX idx_url_hash  ON links USING hash  (url);   -- 1.3 GB
--- WHERE url = $1 uses either; WHERE url LIKE 'https://a%' only the btree</pre>`,
-        he: `<p>השיעור <code>db-indexes</code> הסביר איך B-tree עובד ואת חוק ה-leftmost prefix. נעמיק בסדר של composite: ה-index על <code>(tenant_id, status, created_at)</code> הוא רשימה ממוינת <em>אחת</em>. שוויון על עמודה מובילה מצמצם לפרוסה רציפה; עמודת ה<strong>טווח</strong> הראשונה מסיימת את חלק ה-"seek", וכל מה שאחריה הופך ל-filter שנבדק תוך כדי סריקה. אז עבור <code>WHERE tenant_id = 7 AND created_at &gt; now() - interval '1 day' AND status = 'open'</code>, index על <code>(tenant_id, created_at, status)</code> קורא את כל השורות של היום האחרון של tenant 7 ומסנן status, בעוד ש-<code>(tenant_id, status, created_at)</code> קופץ ישר לפרוסה המדויקת. ב-<code>EXPLAIN</code> רואים את ההבדל כ-<code>Index Cond</code> (משמש ל-seek) מול <code>Filter</code> (נבדק אחרי הקריאה).</p>
-<p>עוד שני פרטים על B-tree שחשובים בפרודקשן:</p>
-<ul><li><strong>כיוון מיון</strong>: אפשר לסרוק B-tree אחורה, אז <code>ORDER BY created_at DESC</code> עובד על index עולה. אבל סדר מעורב כמו <code>ORDER BY a ASC, b DESC</code> צריך index שהוגדר <code>(a ASC, b DESC)</code>.</li>
+-- WHERE url = $1 uses either; WHERE url LIKE 'https://a%' only the btree</pre>
+<p>The hash index is about a quarter of the size here, but it can't serve the <code>LIKE</code>. The win is usually more modest than this, so B-tree remains the default.</p>
+<p>Neither of them can look <em>inside</em> a value. For that we need the specialists.</p>`,
+        he: `<p>השיעור <a href="#/lesson/db-indexes"><code>db-indexes</code></a> הסביר איך B-tree עובד ואת חוק ה-leftmost prefix. ניקח את סדר העמודות צעד אחד קדימה. index על <code>(tenant_id, status, created_at)</code> הוא רשימה ממוינת <em>אחת</em>. שוויון על העמודות המובילות מצמצם אותה לפרוסה רציפה. עמודת ה<strong>טווח</strong> הראשונה מסיימת את ה-"seek", וכל עמודה שאחריה היא רק filter, שנבדק תוך כדי הסריקה.</p>
+<p>קח את התנאי <code>WHERE tenant_id = 7 AND created_at &gt; now() - interval '1 day' AND status = 'open'</code>. עם index על <code>(tenant_id, created_at, status)</code>, Postgres קורא את כל השורות של tenant 7 מהיום האחרון ומסנן לפי status. עם <code>(tenant_id, status, created_at)</code> הוא קופץ ישר לפרוסה המדויקת. ב-<code>EXPLAIN</code> רואים את ההבדל: <code>Index Cond</code> שימש ל-seek, ו-<code>Filter</code> נבדק אחרי הקריאה.</p>
+<p>עוד שני פרטים חשובים בפרודקשן:</p>
+<ul><li><strong>כיוון המיון.</strong> אפשר לסרוק B-tree אחורה, ולכן <code>ORDER BY created_at DESC</code> עובד על index עולה. סדר מעורב כמו <code>ORDER BY a ASC, b DESC</code> צריך index שהוגדר <code>(a ASC, b DESC)</code>.</li>
 <li><strong>Deduplication</strong> (Postgres 13+) שומר keys חוזרים פעם אחת, כך ש-index על עמודה עם cardinality נמוך יכול להיות קטן פי 3 מאשר ב-PG 12.</li></ul>
-<p><strong>Hash index</strong> שומר hash של 32 ביט של ה-key: שוויון בלבד, בלי טווחים, בלי מיון, בלי כמה עמודות, בלי unique. ב-Postgres הם לא נכתבו ל-WAL (לא שרדו crash, לא שוכפלו ל-replicas) עד <strong>גרסה 10</strong>, ולכן פוסטים ישנים אומרים "אף פעם אל תשתמש בהם". היום הם יכולים להיות קטנים מ-B-tree עבור keys ארוכים (URLs, tokens) שמחפשים רק ב-<code>=</code> — אבל הרווח בדרך כלל צנוע, אז B-tree נשאר ברירת המחדל.</p>
+<p>הסוג הפשוט השני הוא <strong>hash index</strong>. הוא שומר hash של 32 ביט של ה-key, ולכן תומך רק בשוויון: בלי טווחים, בלי מיון, בלי כמה עמודות, בלי unique. עד <strong>גרסה 10</strong> Postgres לא כתב hash indexes ל-WAL, ולכן הם לא שרדו crash ולא שוכפלו ל-replicas. בגלל זה פוסטים ישנים אומרים "אף פעם אל תשתמש בהם". היום הם הגיוניים ל-keys ארוכים (URLs, tokens) שמחפשים רק עם <code>=</code>:</p>
 <pre>-- same query, two index types on a 40M-row table of 120-byte URLs
 CREATE INDEX idx_url_btree ON links USING btree (url);   -- 5.1 GB
 CREATE INDEX idx_url_hash  ON links USING hash  (url);   -- 1.3 GB
--- WHERE url = $1 uses either; WHERE url LIKE 'https://a%' only the btree</pre>`
+-- WHERE url = $1 uses either; WHERE url LIKE 'https://a%' only the btree</pre>
+<p>ה-hash index שוקל כאן בערך רבע, אבל הוא לא יכול לשרת את ה-<code>LIKE</code>. בדרך כלל הרווח צנוע יותר, ולכן B-tree נשאר ברירת המחדל.</p>
+<p>אף אחד מהשניים לא יודע להסתכל <em>בתוך</em> ערך. בשביל זה צריך את המומחים.</p>`
       }
     },
     {
-      h: { en: "GIN, GiST, SP-GiST, BRIN: the specialists", he: "GIN, GiST, SP-GiST, BRIN: המומחים" },
+      h: { en: "The specialists: GIN, GiST, SP-GiST and BRIN", he: "המומחים: GIN, GiST, SP-GiST ו-BRIN" },
       body: {
-        en: `<p><strong>GIN (Generalized Inverted Index)</strong> maps each <em>element</em> (a jsonb key/value, an array item, a word) to the list of rows containing it. It's what makes "contains" queries fast:</p>
+        en: `<p><strong>GIN (Generalized Inverted Index)</strong> answers "which rows contain this?". It maps each <em>element</em> (a key/value in jsonb, an item in an array, a word) to the list of rows that contain it. The sample shows four uses, and the last one solves the <code>LIKE</code> from the opening:</p>
 <pre>CREATE INDEX idx_ev_payload ON events USING gin (payload jsonb_path_ops);
 SELECT * FROM events WHERE payload @&gt; '{"type":"refund","country":"IL"}';
 
@@ -58,15 +70,19 @@ SELECT * FROM docs WHERE to_tsvector('english', body) @@ to_tsquery('vacuum &amp
 
 CREATE EXTENSION pg_trgm;                                        -- LIKE '%abc%'
 CREATE INDEX idx_users_name_trgm ON users USING gin (name gin_trgm_ops);</pre>
-<p><code>jsonb_path_ops</code> supports only <code>@&gt;</code> but is typically 2-3x smaller than the default <code>jsonb_ops</code> (which also supports the key-exists operators <code>?</code>, <code>?|</code>, <code>?&amp;</code>). GIN's cost is on writes: one row can produce dozens of index entries, so Postgres buffers them in a <em>pending list</em> (<code>fastupdate</code>, flushed at <code>gin_pending_list_limit</code> = 4 MB or by vacuum). That makes inserts cheap but occasionally a random insert or query pays for a big flush — a classic source of p99 spikes.</p>
-<p><strong>GiST</strong> is a balanced tree of <em>bounding boxes</em> rather than sorted keys, so it answers overlap / containment / nearest-neighbor: PostGIS geometry, range types, and <strong>exclusion constraints</strong> ("no two bookings of the same room overlap"):</p>
+<p>For jsonb you choose between two variants. <code>jsonb_path_ops</code> supports only <code>@&gt;</code>, but it's typically 2-3x smaller than the default <code>jsonb_ops</code>, which also supports the key-exists operators <code>?</code>, <code>?|</code>, <code>?&amp;</code>.</p>
+<p>GIN is expensive to write, because one row can produce dozens of entries. Postgres therefore collects them in a <em>pending list</em> (<code>fastupdate</code>), which is flushed at <code>gin_pending_list_limit</code> = 4 MB or by vacuum. Inserts become cheap, but once in a while a random insert or query pays for the whole flush. It's a classic source of p99 spikes.</p>
+<p><strong>GiST</strong> answers "what overlaps this, and what's near it?". It's a balanced tree of <em>bounding boxes</em> instead of sorted keys. It's used by PostGIS geometry, by range types, and by <strong>exclusion constraints</strong>, such as "no two bookings of the same room overlap":</p>
 <pre>CREATE EXTENSION btree_gist;
 ALTER TABLE bookings ADD CONSTRAINT no_overlap
   EXCLUDE USING gist (room_id WITH =, during WITH &amp;&amp;);       -- during is tstzrange
 SELECT * FROM shops ORDER BY geom &lt;-&gt; ST_MakePoint(34.78, 32.08) LIMIT 5;  -- KNN</pre>
-<p><strong>SP-GiST</strong> (space-partitioned) builds non-balanced structures like quadtrees, k-d trees and radix tries — good for points, IP ranges (<code>inet</code>) and text prefixes where data clusters unevenly.</p>
-<p><strong>BRIN (Block Range INdex)</strong> stores only the <em>min/max</em> per range of pages (default <code>pages_per_range = 128</code> = 1 MB of table). For a 2 TB append-only <code>events</code> table where <code>created_at</code> grows with physical position, a B-tree on <code>created_at</code> is ~40 GB; a BRIN is a few MB, and a 1-hour query skips all but a handful of block ranges. It only works when the column is <strong>physically correlated</strong> with row order — check <code>SELECT correlation FROM pg_stats WHERE tablename='events' AND attname='created_at';</code> (near 1.0 = great; near 0 = BRIN is useless). Updates that move rows or bulk backfills of old dates destroy the correlation.</p>`,
-        he: `<p><strong>GIN (Generalized Inverted Index)</strong> ממפה כל <em>אלמנט</em> (key/value ב-jsonb, איבר במערך, מילה) לרשימת השורות שמכילות אותו. זה מה שהופך queries של "מכיל" למהירים:</p>
+<p>The database itself now rejects a double booking, even when two requests arrive together. The last line finds the 5 shops nearest to a point.</p>
+<p><strong>SP-GiST</strong> (space-partitioned) builds unbalanced structures such as quadtrees, k-d trees and radix tries. It suits data that clusters unevenly: points, IP ranges (<code>inet</code>) and text prefixes.</p>
+<p><strong>BRIN (Block Range INdex)</strong> is the smallest of all. It stores only the <em>min/max</em> of each range of pages (by default <code>pages_per_range = 128</code>, 1 MB of table). Think of a 2 TB append-only <code>events</code> table, where <code>created_at</code> grows together with the physical position. A B-tree on it is ~40 GB. A BRIN is a few MB, and a query over 1 hour still skips all but a handful of block ranges.</p>
+<p>The condition is that the column is <strong>physically correlated</strong> with the order of the rows. Check with <code>SELECT correlation FROM pg_stats WHERE tablename='events' AND attname='created_at';</code>. Near 1.0 is great, and near 0 makes BRIN useless. Updates that move rows, or a bulk backfill of old dates, destroy the correlation.</p>
+<p>These types serve special questions. Most of the time, though, you'll gain more by shaping an ordinary B-tree.</p>`,
+        he: `<p><strong>GIN (Generalized Inverted Index)</strong> עונה על "אילו שורות מכילות את זה?". הוא ממפה כל <em>אלמנט</em> (key/value ב-jsonb, איבר במערך, מילה) לרשימת השורות שמכילות אותו. בדוגמה יש ארבעה שימושים, והאחרון פותר את ה-<code>LIKE</code> מההתחלה:</p>
 <pre>CREATE INDEX idx_ev_payload ON events USING gin (payload jsonb_path_ops);
 SELECT * FROM events WHERE payload @&gt; '{"type":"refund","country":"IL"}';
 
@@ -78,20 +94,24 @@ SELECT * FROM docs WHERE to_tsvector('english', body) @@ to_tsquery('vacuum &amp
 
 CREATE EXTENSION pg_trgm;                                        -- LIKE '%abc%'
 CREATE INDEX idx_users_name_trgm ON users USING gin (name gin_trgm_ops);</pre>
-<p><code>jsonb_path_ops</code> תומך רק ב-<code>@&gt;</code> אבל בדרך כלל קטן פי 2-3 מ-<code>jsonb_ops</code> הדיפולטי (שתומך גם באופרטורים של קיום key: <code>?</code>, <code>?|</code>, <code>?&amp;</code>). המחיר של GIN הוא בכתיבה: שורה אחת יכולה לייצר עשרות entries ב-index, אז Postgres צובר אותם ב-<em>pending list</em> (<code>fastupdate</code>, שמתרוקן ב-<code>gin_pending_list_limit</code> = 4 MB או ע״י vacuum). זה הופך inserts לזולים, אבל מדי פעם insert או query אקראי משלם על flush גדול — מקור קלאסי ל-spikes ב-p99.</p>
-<p><strong>GiST</strong> הוא עץ מאוזן של <em>bounding boxes</em> ולא של keys ממוינים, ולכן הוא עונה על חפיפה / הכלה / השכן הקרוב: גיאומטריה של PostGIS, range types, ו-<strong>exclusion constraints</strong> ("אין שתי הזמנות של אותו חדר שחופפות"):</p>
+<p>ב-jsonb בוחרים בין שתי גרסאות. <code>jsonb_path_ops</code> תומך רק ב-<code>@&gt;</code>, אבל בדרך כלל קטן פי 2-3 מ-<code>jsonb_ops</code> הדיפולטי, שתומך גם באופרטורים של קיום key: <code>?</code>, <code>?|</code>, <code>?&amp;</code>.</p>
+<p>יקר לכתוב ל-GIN, כי שורה אחת יכולה לייצר עשרות entries. לכן Postgres צובר אותם ב-<em>pending list</em> (<code>fastupdate</code>), שמתרוקן ב-<code>gin_pending_list_limit</code> = 4 MB או על ידי vacuum. ה-inserts נהיים זולים, אבל מדי פעם insert או query אקראי משלם על כל ה-flush. זה מקור קלאסי ל-spikes ב-p99.</p>
+<p><strong>GiST</strong> עונה על "מה חופף לזה, ומה קרוב אליו?". הוא עץ מאוזן של <em>bounding boxes</em> במקום keys ממוינים. משתמשים בו בגיאומטריה של PostGIS, ב-range types וב-<strong>exclusion constraints</strong>, כמו "אין שתי הזמנות חופפות של אותו חדר":</p>
 <pre>CREATE EXTENSION btree_gist;
 ALTER TABLE bookings ADD CONSTRAINT no_overlap
   EXCLUDE USING gist (room_id WITH =, during WITH &amp;&amp;);       -- during is tstzrange
 SELECT * FROM shops ORDER BY geom &lt;-&gt; ST_MakePoint(34.78, 32.08) LIMIT 5;  -- KNN</pre>
-<p><strong>SP-GiST</strong> (space-partitioned) בונה מבנים לא מאוזנים כמו quadtrees, k-d trees ו-radix tries — טוב לנקודות, טווחי IP (<code>inet</code>) ו-prefixes של טקסט, כשה-data מתקבץ בצורה לא אחידה.</p>
-<p><strong>BRIN (Block Range INdex)</strong> שומר רק <em>min/max</em> לכל טווח של דפים (ברירת מחדל <code>pages_per_range = 128</code> = 1 MB מהטבלה). בטבלת <code>events</code> של 2 TB שהיא append-only, שבה <code>created_at</code> גדל יחד עם המיקום הפיזי, B-tree על <code>created_at</code> שוקל בערך 40 GB; BRIN שוקל כמה MB, ו-query על שעה אחת מדלג על כל טווחי הבלוקים חוץ מקומץ. זה עובד רק כשהעמודה <strong>מתואמת פיזית</strong> עם סדר השורות — בודקים <code>SELECT correlation FROM pg_stats WHERE tablename='events' AND attname='created_at';</code> (קרוב ל-1.0 = מצוין; קרוב ל-0 = BRIN חסר תועלת). updates שמזיזים שורות או backfill גדול של תאריכים ישנים הורסים את ה-correlation.</p>`
+<p>עכשיו ה-database עצמו דוחה הזמנה כפולה, גם כששתי בקשות מגיעות ביחד. השורה האחרונה מוצאת את 5 החנויות הקרובות לנקודה.</p>
+<p><strong>SP-GiST</strong> (space-partitioned) בונה מבנים לא מאוזנים כמו quadtrees, k-d trees ו-radix tries. הוא מתאים ל-data שמתקבץ בצורה לא אחידה: נקודות, טווחי IP (<code>inet</code>) ו-prefixes של טקסט.</p>
+<p><strong>BRIN (Block Range INdex)</strong> הוא הקטן מכולם. הוא שומר רק את ה-<em>min/max</em> של כל טווח דפים (כברירת מחדל <code>pages_per_range = 128</code>, שהם 1 MB מהטבלה). חשוב על טבלת <code>events</code> של 2 TB שהיא append-only, שבה <code>created_at</code> גדל יחד עם המיקום הפיזי. B-tree עליו שוקל בערך 40 GB. BRIN שוקל כמה MB, ו-query על שעה אחת עדיין מדלג על כל טווחי הבלוקים חוץ מקומץ.</p>
+<p>התנאי הוא שהעמודה <strong>מתואמת פיזית</strong> עם סדר השורות. בודקים עם <code>SELECT correlation FROM pg_stats WHERE tablename='events' AND attname='created_at';</code>. קרוב ל-1.0 זה מצוין, וקרוב ל-0 אומר ש-BRIN חסר תועלת. updates שמזיזים שורות, או backfill גדול של תאריכים ישנים, הורסים את ה-correlation.</p>
+<p>הסוגים האלה משרתים שאלות מיוחדות. אבל ברוב המקרים תרוויח יותר מהתאמה של B-tree רגיל.</p>`
       }
     },
     {
-      h: { en: "Partial, covering, expression, unique — shaping the index to the query", he: "Partial, covering, expression, unique — לתפור את ה-index ל-query" },
+      h: { en: "Shaping an ordinary index to the query", he: "לתפור index רגיל לפי ה-query" },
       body: {
-        en: `<p>These are not separate index <em>types</em> — they are options on (mostly) B-trees, and they're where senior engineers win the most:</p>
+        en: `<p>Partial, covering and expression aren't separate <em>types</em>. They're options, mostly on B-trees, and experienced engineers gain the most from them. Read the comments in this sample, they hold the point of each:</p>
 <pre>-- PARTIAL: index only the rows the hot query touches
 CREATE INDEX idx_jobs_pending ON jobs (run_at) WHERE status = 'pending';
 -- 200M jobs, 30k pending -&gt; a 1 MB index instead of 6 GB.
@@ -108,13 +128,14 @@ CREATE INDEX idx_orders_cust ON orders (customer_id, created_at DESC) INCLUDE (t
 -- EXPRESSION: index the result of an IMMUTABLE function
 CREATE INDEX idx_users_email_lower ON users (lower(email));
 CREATE INDEX idx_ev_type ON events ((payload-&gt;&gt;'type'));       -- double parens required</pre>
-<p>Precise details people get wrong:</p>
-<ul><li>An <strong>Index Only Scan</strong> still visits the heap for any page not marked all-visible in the <em>visibility map</em>. Watch <code>Heap Fetches</code> in <code>EXPLAIN ANALYZE</code>; if it's high, vacuum isn't keeping up and the "covering" index isn't covering.</li>
-<li><code>INCLUDE</code> columns can't be used for seeking or sorting, but they don't make the key wider, so the internal pages stay dense. Putting <code>total</code> in the key instead works too, but bloats every level of the tree.</li>
-<li>Expression indexes only match if the query uses the <em>exact same expression</em>: an index on <code>lower(email)</code> doesn't help <code>WHERE email ILIKE $1</code>. They also get their own statistics after <code>ANALYZE</code> — a bonus for estimates.</li>
-<li>Unique indexes treat NULLs as distinct by default (many rows with <code>NULL</code> allowed). Postgres 15 added <code>UNIQUE NULLS NOT DISTINCT</code>.</li></ul>
-<blockquote>💡 Real world: A job queue table polled every 100 ms by 50 workers (<code>SELECT ... WHERE status='pending' ORDER BY run_at LIMIT 10 FOR UPDATE SKIP LOCKED</code>) went from 180 ms to 0.3 ms per poll by replacing an index on <code>(status, run_at)</code> with a partial index on <code>(run_at) WHERE status='pending'</code>. The full index was mostly dead entries from finished jobs.</blockquote>`,
-        he: `<p>אלה לא <em>סוגים</em> נפרדים של index — אלה אפשרויות על (בעיקר) B-trees, ודווקא שם מהנדסים בכירים מרוויחים הכי הרבה:</p>
+<p>The partial index is tiny because it holds only the rows that the hot query needs. The covering index lets the query finish without touching the table. The expression index makes <code>lower(email)</code> searchable. Each has a detail that people get wrong:</p>
+<ul><li>An <strong>Index Only Scan</strong> still visits the heap for every page that isn't marked all-visible in the <em>visibility map</em>. If <code>Heap Fetches</code> in <code>EXPLAIN ANALYZE</code> is high, vacuum isn't keeping up, and the "covering" index isn't covering.</li>
+<li>Columns in <code>INCLUDE</code> can't be used for seeking or sorting. On the other hand they don't make the key wider, so the internal pages stay dense. Putting <code>total</code> in the key would work too, but it bloats every level of the tree.</li>
+<li>An expression index matches only if the query uses the <em>exact same expression</em>. An index on <code>lower(email)</code> doesn't help <code>WHERE email ILIKE $1</code>. As a bonus, the expression gets its own statistics after <code>ANALYZE</code>.</li>
+<li>A unique index treats NULLs as distinct by default, so many rows with <code>NULL</code> are allowed. Postgres 15 added <code>UNIQUE NULLS NOT DISTINCT</code>.</li></ul>
+<blockquote>💡 Real world: A job queue table polled every 100 ms by 50 workers (<code>SELECT ... WHERE status='pending' ORDER BY run_at LIMIT 10 FOR UPDATE SKIP LOCKED</code>) went from 180 ms to 0.3 ms per poll by replacing an index on <code>(status, run_at)</code> with a partial index on <code>(run_at) WHERE status='pending'</code>. The full index was mostly dead entries from finished jobs.</blockquote>
+<p>All these indexes point to a row somewhere. Where the row really lives depends on the database, and it changes the price of a lookup.</p>`,
+        he: `<p>partial, covering ו-expression הם לא <em>סוגים</em> נפרדים. אלה אפשרויות, בעיקר על B-trees, ומהנדסים מנוסים מרוויחים מהן הכי הרבה. קרא את ההערות בדוגמה, בהן נמצא העיקר של כל אחת:</p>
 <pre>-- PARTIAL: index only the rows the hot query touches
 CREATE INDEX idx_jobs_pending ON jobs (run_at) WHERE status = 'pending';
 -- 200M jobs, 30k pending -&gt; a 1 MB index instead of 6 GB.
@@ -131,27 +152,29 @@ CREATE INDEX idx_orders_cust ON orders (customer_id, created_at DESC) INCLUDE (t
 -- EXPRESSION: index the result of an IMMUTABLE function
 CREATE INDEX idx_users_email_lower ON users (lower(email));
 CREATE INDEX idx_ev_type ON events ((payload-&gt;&gt;'type'));       -- double parens required</pre>
-<p>פרטים מדויקים שאנשים מפספסים:</p>
-<ul><li><strong>Index Only Scan</strong> עדיין ניגש ל-heap עבור כל דף שלא מסומן all-visible ב-<em>visibility map</em>. שים לב ל-<code>Heap Fetches</code> ב-<code>EXPLAIN ANALYZE</code>; אם הוא גבוה, ה-vacuum לא עומד בקצב וה-index ה"מכסה" לא באמת מכסה.</li>
-<li>עמודות ב-<code>INCLUDE</code> לא משמשות ל-seek או למיון, אבל הן לא מרחיבות את ה-key, אז הדפים הפנימיים נשארים דחוסים. לשים את <code>total</code> בתוך ה-key גם עובד, אבל מנפח כל רמה בעץ.</li>
-<li>Expression index מתאים רק אם ה-query משתמש <em>בדיוק באותו ביטוי</em>: index על <code>lower(email)</code> לא עוזר ל-<code>WHERE email ILIKE $1</code>. הוא גם מקבל סטטיסטיקות משלו אחרי <code>ANALYZE</code> — בונוס להערכות של ה-planner.</li>
-<li>Unique index מתייחס ל-NULLs כשונים כברירת מחדל (מותרות הרבה שורות עם <code>NULL</code>). Postgres 15 הוסיף <code>UNIQUE NULLS NOT DISTINCT</code>.</li></ul>
-<blockquote>💡 מהשטח: טבלת job queue ש-50 workers עושים לה poll כל 100 ms (<code>SELECT ... WHERE status='pending' ORDER BY run_at LIMIT 10 FOR UPDATE SKIP LOCKED</code>) ירדה מ-180 ms ל-0.3 ms ל-poll, רק מהחלפת index על <code>(status, run_at)</code> ב-partial index על <code>(run_at) WHERE status='pending'</code>. ה-index המלא היה ברובו entries מתים של jobs שכבר הסתיימו.</blockquote>`
+<p>ה-partial index קטנטן כי הוא מחזיק רק את השורות שה-query החם צריך. ה-covering index מאפשר ל-query לסיים בלי לגעת בטבלה. ה-expression index מאפשר לחפש לפי <code>lower(email)</code>. לכל אחד יש פרט שמפספסים:</p>
+<ul><li><strong>Index Only Scan</strong> עדיין ניגש ל-heap בכל דף שלא מסומן all-visible ב-<em>visibility map</em>. אם <code>Heap Fetches</code> ב-<code>EXPLAIN ANALYZE</code> גבוה, ה-vacuum לא עומד בקצב, וה-index ה"מכסה" לא באמת מכסה.</li>
+<li>עמודות ב-<code>INCLUDE</code> לא משמשות ל-seek או למיון. מצד שני הן לא מרחיבות את ה-key, ולכן הדפים הפנימיים נשארים דחוסים. לשים את <code>total</code> בתוך ה-key גם יעבוד, אבל ינפח כל רמה בעץ.</li>
+<li>expression index מתאים רק אם ה-query משתמש <em>בדיוק באותו ביטוי</em>. index על <code>lower(email)</code> לא עוזר ל-<code>WHERE email ILIKE $1</code>. כבונוס, הביטוי מקבל סטטיסטיקות משלו אחרי <code>ANALYZE</code>.</li>
+<li>unique index מתייחס ל-NULLs כשונים כברירת מחדל, ולכן מותרות הרבה שורות עם <code>NULL</code>. ב-Postgres 15 נוסף <code>UNIQUE NULLS NOT DISTINCT</code>.</li></ul>
+<blockquote>💡 מהשטח: טבלת job queue ש-50 workers עושים לה poll כל 100 ms (<code>SELECT ... WHERE status='pending' ORDER BY run_at LIMIT 10 FOR UPDATE SKIP LOCKED</code>) ירדה מ-180 ms ל-0.3 ms ל-poll, רק מהחלפת index על <code>(status, run_at)</code> ב-partial index על <code>(run_at) WHERE status='pending'</code>. ה-index המלא היה ברובו entries מתים של jobs שכבר הסתיימו.</blockquote>
+<p>כל ה-indexes האלה מצביעים לשורה שנמצאת איפשהו. המקום שבו השורה באמת יושבת תלוי ב-database, והוא משנה את המחיר של חיפוש.</p>`
       }
     },
     {
-      h: { en: "Clustered vs heap, bitmap scans, and MySQL / Mongo equivalents", he: "Clustered מול heap, bitmap scans, והמקבילות ב-MySQL / Mongo" },
+      h: { en: "Where the row lives: Postgres, MySQL and MongoDB", he: "איפה השורה יושבת: Postgres, MySQL ו-MongoDB" },
       body: {
-        en: `<p><strong>InnoDB is clustered</strong>: the table <em>is</em> a B+tree ordered by the primary key, with full rows in the leaves. Secondary indexes store the <em>PK value</em>, so a secondary lookup is two tree descents (secondary → PK → row). Consequences: a fat PK (e.g. a 36-char UUID string) is copied into every secondary index; and a <strong>random</strong> PK (UUIDv4) inserts into random leaf pages, causing page splits, ~50%-full pages and a working set that no longer fits the buffer pool. Sequential keys (auto-increment, UUIDv7) append to the right edge.</p>
-<p><strong>Postgres uses a heap</strong>: rows live wherever there's free space, and <em>every</em> index (including the PK) points to a physical location (<code>ctid</code>). Range scans on a non-correlated index jump randomly around the heap. <code>CLUSTER orders USING idx_orders_cust</code> physically reorders once — but takes an <code>ACCESS EXCLUSIVE</code> lock for the whole rewrite and isn't maintained afterwards (<code>pg_repack</code> does it online).</p>
-<p>When a query matches too many rows for an index scan but too few for a seq scan, Postgres uses a <strong>Bitmap Index Scan</strong>: collect matching TIDs, sort them by page, then read each heap page once in physical order. It can also <em>combine</em> indexes:</p>
+        en: `<p><strong>InnoDB is clustered.</strong> The table <em>is</em> a B+tree ordered by the primary key, with the full rows in its leaves. A secondary index stores the <em>value of the PK</em>, so a lookup through it descends two trees (secondary → PK → row). A fat PK, such as a UUID stored as a 36-char string, is copied into every secondary index. A <strong>random</strong> PK (UUIDv4) lands in random leaf pages, and causes page splits, ~50%-full pages, and a working set that no longer fits the buffer pool. Sequential keys (auto-increment, UUIDv7) append at the right edge.</p>
+<p><strong>Postgres uses a heap.</strong> Rows live wherever there's free space, and <em>every</em> index, including the PK, points to a physical location (<code>ctid</code>). A range scan on an index that isn't correlated with that order jumps all around the heap. <code>CLUSTER orders USING idx_orders_cust</code> reorders the table once, but it takes an <code>ACCESS EXCLUSIVE</code> lock for the whole rewrite and isn't maintained afterwards. <code>pg_repack</code> does it online.</p>
+<p>To soften the jumping, Postgres has a middle way between an index scan and a seq scan: the <strong>Bitmap Index Scan</strong>. It collects the matching TIDs, sorts them by page, and reads each heap page once, in physical order. It can also <em>combine</em> two indexes. Read this plan from the bottom up:</p>
 <pre>Bitmap Heap Scan on orders  (actual rows=8120 loops=1)
   Recheck Cond: ((status = 'open') AND (region = 'eu'))
   Heap Blocks: exact=6210
   -&gt;  BitmapAnd
         -&gt;  Bitmap Index Scan on idx_orders_status  (actual rows=91233)
         -&gt;  Bitmap Index Scan on idx_orders_region  (actual rows=402118)</pre>
-<p>If the bitmap exceeds <code>work_mem</code> it becomes <em>lossy</em> (<code>Heap Blocks: exact=... lossy=...</code>), remembering only pages, and every row on those pages is rechecked. A BitmapAnd of two single-column indexes works but is usually slower than one composite index.</p>
+<p>Two indexes gave 91,233 and 402,118 candidates, and only 8,120 rows are in both. This works, but one composite index is usually faster. If the bitmap grows beyond <code>work_mem</code> it becomes <em>lossy</em> (<code>Heap Blocks: exact=... lossy=...</code>): it remembers only pages, and every row on them is checked again.</p>
+<p>If you work with more than one database, this table translates the names:</p>
 <table><tr><th>Need</th><th>Postgres</th><th>MySQL (InnoDB)</th><th>MongoDB</th></tr>
 <tr><td>Default</td><td>B-tree</td><td>B+tree (clustered PK)</td><td>B-tree; compound follows ESR</td></tr>
 <tr><td>Arrays / docs</td><td>GIN</td><td>multi-valued index on JSON arrays (8.0.17+)</td><td>multikey (automatic on arrays), wildcard</td></tr>
@@ -160,17 +183,19 @@ CREATE INDEX idx_ev_type ON events ((payload-&gt;&gt;'type'));       -- double p
 <tr><td>Partial</td><td>WHERE clause</td><td>not supported</td><td>partialFilterExpression</td></tr>
 <tr><td>Expression</td><td>yes</td><td>functional index (8.0.13+)</td><td>no (store a computed field)</td></tr>
 <tr><td>Hash</td><td>hash</td><td>only internal Adaptive Hash Index</td><td>hashed (also for hashed sharding)</td></tr></table>
-<p>MySQL 8 also has <strong>invisible indexes</strong> (<code>ALTER TABLE t ALTER INDEX idx INVISIBLE</code>): the optimizer ignores it but it's still maintained — a safe, instantly reversible way to test dropping it. Mongo adds <strong>TTL indexes</strong> that delete expired documents in the background.</p>`,
-        he: `<p><strong>InnoDB הוא clustered</strong>: הטבלה <em>היא</em> B+tree ממוין לפי ה-primary key, עם שורות מלאות בעלים. secondary indexes שומרים את <em>ערך ה-PK</em>, אז חיפוש דרך secondary הוא שתי ירידות בעץ (secondary ← PK ← שורה). ההשלכות: PK שמן (למשל UUID כמחרוזת של 36 תווים) מועתק לכל secondary index; ו-PK <strong>אקראי</strong> (UUIDv4) נכנס לדפי עלים אקראיים, גורם ל-page splits, לדפים מלאים רק ב-50% ול-working set שכבר לא נכנס ל-buffer pool. keys סדרתיים (auto-increment, UUIDv7) נכתבים לקצה הימני.</p>
-<p><strong>Postgres משתמש ב-heap</strong>: שורות יושבות איפה שיש מקום פנוי, ו<em>כל</em> index (כולל ה-PK) מצביע למיקום פיזי (<code>ctid</code>). סריקת טווח על index שלא מתואם עם הסדר הפיזי קופצת אקראית בכל ה-heap. <code>CLUSTER orders USING idx_orders_cust</code> מסדר פיזית פעם אחת — אבל לוקח lock מסוג <code>ACCESS EXCLUSIVE</code> לכל זמן הכתיבה מחדש, והסדר לא נשמר אחר כך (<code>pg_repack</code> עושה את זה online).</p>
-<p>כש-query מתאים ליותר מדי שורות בשביל index scan אבל מעט מדי בשביל seq scan, Postgres משתמש ב-<strong>Bitmap Index Scan</strong>: אוסף את ה-TIDs המתאימים, ממיין לפי דף, ואז קורא כל דף ב-heap פעם אחת לפי הסדר הפיזי. הוא יכול גם <em>לשלב</em> indexes:</p>
+<p>Each also has a trick worth knowing. MySQL 8 has <strong>invisible indexes</strong> (<code>ALTER TABLE t ALTER INDEX idx INVISIBLE</code>). The optimizer ignores the index but it's still maintained, so you can test life without it, and go back instantly. MongoDB has <strong>TTL indexes</strong>, which delete expired documents in the background.</p>
+<p>Why would you want to live without an index? Because of its price.</p>`,
+        he: `<p><strong>InnoDB הוא clustered.</strong> הטבלה <em>היא</em> B+tree שממוין לפי ה-primary key, עם השורות המלאות בעלים. secondary index שומר את <em>הערך של ה-PK</em>, ולכן חיפוש דרכו יורד בשני עצים (secondary ← PK ← שורה). PK שמן, כמו UUID שנשמר כמחרוזת של 36 תווים, מועתק לכל secondary index. PK <strong>אקראי</strong> (UUIDv4) נוחת בדפי עלים אקראיים, וגורם ל-page splits, לדפים מלאים רק ב-50% בערך, ול-working set שכבר לא נכנס ל-buffer pool. keys סדרתיים (auto-increment, UUIDv7) נכתבים בקצה הימני.</p>
+<p><strong>Postgres משתמש ב-heap.</strong> שורות יושבות איפה שיש מקום פנוי, ו<em>כל</em> index, כולל ה-PK, מצביע למיקום פיזי (<code>ctid</code>). סריקת טווח על index שלא מתואם עם הסדר הזה קופצת בכל ה-heap. <code>CLUSTER orders USING idx_orders_cust</code> מסדר את הטבלה פעם אחת, אבל לוקח lock מסוג <code>ACCESS EXCLUSIVE</code> לכל זמן הכתיבה מחדש, והסדר לא נשמר אחר כך. <code>pg_repack</code> עושה את זה online.</p>
+<p>כדי לרכך את הקפיצות, ל-Postgres יש דרך ביניים בין index scan ל-seq scan: <strong>Bitmap Index Scan</strong>. הוא אוסף את ה-TIDs המתאימים, ממיין אותם לפי דף, וקורא כל דף ב-heap פעם אחת, לפי הסדר הפיזי. הוא יכול גם <em>לשלב</em> שני indexes. קרא את ה-plan הזה מלמטה למעלה:</p>
 <pre>Bitmap Heap Scan on orders  (actual rows=8120 loops=1)
   Recheck Cond: ((status = 'open') AND (region = 'eu'))
   Heap Blocks: exact=6210
   -&gt;  BitmapAnd
         -&gt;  Bitmap Index Scan on idx_orders_status  (actual rows=91233)
         -&gt;  Bitmap Index Scan on idx_orders_region  (actual rows=402118)</pre>
-<p>אם ה-bitmap חורג מ-<code>work_mem</code> הוא הופך ל-<em>lossy</em> (<code>Heap Blocks: exact=... lossy=...</code>), זוכר רק דפים, וכל שורה בדפים האלה נבדקת מחדש. BitmapAnd של שני indexes של עמודה אחת עובד, אבל בדרך כלל איטי יותר מ-composite index אחד.</p>
+<p>שני indexes נתנו 91,233 ו-402,118 מועמדים, ורק 8,120 שורות נמצאות בשניהם. זה עובד, אבל composite index אחד בדרך כלל מהיר יותר. אם ה-bitmap גדל מעבר ל-<code>work_mem</code> הוא הופך ל-<em>lossy</em> (<code>Heap Blocks: exact=... lossy=...</code>): הוא זוכר רק דפים, וכל שורה בהם נבדקת שוב.</p>
+<p>אם אתה עובד עם יותר מ-database אחד, הטבלה הזאת מתרגמת את השמות:</p>
 <table><tr><th>צורך</th><th>Postgres</th><th>MySQL (InnoDB)</th><th>MongoDB</th></tr>
 <tr><td>ברירת מחדל</td><td>B-tree</td><td>B+tree (PK clustered)</td><td>B-tree; compound לפי ESR</td></tr>
 <tr><td>מערכים / מסמכים</td><td>GIN</td><td>multi-valued index על מערכי JSON (8.0.17+)</td><td>multikey (אוטומטי על מערכים), wildcard</td></tr>
@@ -179,13 +204,15 @@ CREATE INDEX idx_ev_type ON events ((payload-&gt;&gt;'type'));       -- double p
 <tr><td>Partial</td><td>סעיף WHERE</td><td>לא נתמך</td><td>partialFilterExpression</td></tr>
 <tr><td>Expression</td><td>כן</td><td>functional index (8.0.13+)</td><td>לא (שומרים שדה מחושב)</td></tr>
 <tr><td>Hash</td><td>hash</td><td>רק Adaptive Hash Index פנימי</td><td>hashed (גם ל-hashed sharding)</td></tr></table>
-<p>ב-MySQL 8 יש גם <strong>invisible indexes</strong> (<code>ALTER TABLE t ALTER INDEX idx INVISIBLE</code>): ה-optimizer מתעלם מה-index אבל הוא עדיין מתוחזק — דרך בטוחה, הפיכה מיידית, לבדוק מה קורה אם מוחקים אותו. ב-Mongo יש <strong>TTL indexes</strong> שמוחקים מסמכים שפג תוקפם ברקע.</p>`
+<p>לכל אחד יש גם טריק ששווה להכיר. ב-MySQL 8 יש <strong>invisible indexes</strong> (<code>ALTER TABLE t ALTER INDEX idx INVISIBLE</code>). ה-optimizer מתעלם מה-index אבל הוא עדיין מתוחזק, ולכן אפשר לבדוק איך החיים בלעדיו ולחזור מיד. ב-MongoDB יש <strong>TTL indexes</strong>, שמוחקים ברקע מסמכים שפג תוקפם.</p>
+<p>ולמה שתרצה לחיות בלי index? בגלל המחיר שלו.</p>`
       }
     },
     {
-      h: { en: "When indexes hurt, and building them without an outage", he: "מתי indexes מזיקים, ואיך בונים אותם בלי outage" },
+      h: { en: "The price, and building one without an outage", he: "המחיר, ואיך בונים index בלי outage" },
       body: {
-        en: `<p>Every index costs on every <code>INSERT</code>, on <code>DELETE</code> (vacuum must clean it), and on any <code>UPDATE</code> that isn't <strong>HOT</strong>. A HOT (heap-only tuple) update is possible only when <em>no indexed column changes</em> and the new row version fits on the same page — so adding an index on a frequently updated column (<code>last_seen_at</code>) can silently turn 95% HOT updates into 0%, multiplying WAL volume and replica lag. Check <code>n_tup_hot_upd / n_tup_upd</code> in <code>pg_stat_user_tables</code> before and after.</p>
+        en: `<p>Every index costs on every <code>INSERT</code>, on <code>DELETE</code> (vacuum must clean it), and on every <code>UPDATE</code> that isn't <strong>HOT</strong>. A HOT (heap-only tuple) update skips the indexes, but it's possible only when <em>no indexed column changes</em> and the new version fits on the same page. So one new index on a column that's updated all the time (<code>last_seen_at</code>) can silently turn 95% HOT updates into 0%, and multiply the WAL volume and the replica lag. Compare <code>n_tup_hot_upd / n_tup_upd</code> in <code>pg_stat_user_tables</code> before and after.</p>
+<p>The first saving is to find what nobody uses. This query lists indexes with zero scans, biggest first:</p>
 <pre>-- Unused and oversized indexes (reset time matters: see pg_stat_database.stats_reset)
 SELECT s.relname AS table, s.indexrelname AS index, s.idx_scan,
        pg_size_pretty(pg_relation_size(s.indexrelid)) AS size
@@ -198,13 +225,17 @@ ORDER BY pg_relation_size(s.indexrelid) DESC LIMIT 10;
 --------+----------------------+----------+--------
  events | idx_events_session   |        0 | 38 GB
  orders | idx_orders_coupon    |        0 | 4120 MB</pre>
-<p>Stats are <strong>per node</strong>: an index with 0 scans on the primary may serve every report on a replica. Unique indexes enforce constraints even with 0 scans — never drop those by this query alone.</p>
-<p><strong>Building safely</strong>: plain <code>CREATE INDEX</code> takes a <code>SHARE</code> lock — reads continue, all writes block for the whole build (minutes to hours). <code>CREATE INDEX CONCURRENTLY</code> instead scans the table twice and waits for every transaction that could see old snapshots, so it takes 2-3x longer, can't run inside a transaction block (so not inside most migration frameworks' default transaction), and if it fails or is cancelled it leaves an <strong>INVALID</strong> index that still slows writes:</p>
+<p>38 GB that every insert into <code>events</code> pays for, and no query has read. Before you drop it, check two things. The statistics are <strong>per node</strong>, so an index with 0 scans on the primary may serve every report on a replica. And unique indexes enforce a constraint even with 0 scans, so never drop them by this query alone.</p>
+<p>The second risk is in <strong>building</strong>. A plain <code>CREATE INDEX</code> takes a <code>SHARE</code> lock: reads continue, and all writes are blocked for the whole build, minutes to hours. <code>CREATE INDEX CONCURRENTLY</code> doesn't block them. It scans the table twice and waits for every transaction that could see old snapshots, so it takes 2-3x longer.</p>
+<p>It also can't run inside a transaction block, which is what most migration frameworks open by default. And if it fails or is cancelled, it leaves an <strong>INVALID</strong> index that no query uses and every write still updates. Look for these leftovers and clean them up:</p>
 <pre>SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
 DROP INDEX CONCURRENTLY idx_orders_coupon;          -- then retry the build
 REINDEX INDEX CONCURRENTLY idx_orders_cust;         -- PG 12+: rebuild a bloated index online</pre>
-<blockquote>⚠️ Production tip: <code>CREATE INDEX CONCURRENTLY</code> waits for <em>all</em> older transactions to finish — one session stuck "idle in transaction" for 3 hours makes your index build hang for 3 hours. MySQL's equivalent is online DDL (<code>ALGORITHM=INPLACE, LOCK=NONE</code>) or gh-ost / pt-online-schema-change; MongoDB 4.2+ index builds hold an exclusive lock only briefly at the start and end.</blockquote>`,
-        he: `<p>כל index עולה על כל <code>INSERT</code>, על <code>DELETE</code> (ה-vacuum צריך לנקות אותו), ועל כל <code>UPDATE</code> שאינו <strong>HOT</strong>. עדכון HOT (heap-only tuple) אפשרי רק כש<em>אף עמודה מאונדקסת לא משתנה</em> וגרסת השורה החדשה נכנסת באותו דף — כך שהוספת index על עמודה שמתעדכנת כל הזמן (<code>last_seen_at</code>) יכולה בשקט להפוך 95% עדכוני HOT ל-0%, להכפיל את נפח ה-WAL ואת ה-replica lag. בודקים <code>n_tup_hot_upd / n_tup_upd</code> ב-<code>pg_stat_user_tables</code> לפני ואחרי.</p>
+<blockquote>⚠️ Production tip: <code>CREATE INDEX CONCURRENTLY</code> waits for <em>all</em> older transactions to finish — one session stuck "idle in transaction" for 3 hours makes your index build hang for 3 hours. MySQL's equivalent is online DDL (<code>ALGORITHM=INPLACE, LOCK=NONE</code>) or gh-ost / pt-online-schema-change; MongoDB 4.2+ index builds hold an exclusive lock only briefly at the start and end.</blockquote>
+<p>Back to the three queries from the opening. <code>LIKE '%cohen%'</code> needs GIN with trigrams, the search inside jsonb needs GIN too, and the free rooms need GiST. None of them needed a bigger server.</p>
+<p>Remember: start from the shape of the question, index only the rows and columns it needs, and build with <code>CONCURRENTLY</code>. To find which query deserves all this, continue to <a href="#/lesson/db-query-debugging">query debugging</a>. When the table is so big that even its indexes are a burden, go to <a href="#/lesson/db-partitioning">partitioning</a>.</p>`,
+        he: `<p>כל index עולה על כל <code>INSERT</code>, על <code>DELETE</code> (ה-vacuum צריך לנקות אותו), ועל כל <code>UPDATE</code> שאינו <strong>HOT</strong>. עדכון HOT (heap-only tuple) מדלג על ה-indexes, אבל הוא אפשרי רק כש<em>אף עמודה מאונדקסת לא משתנה</em> והגרסה החדשה נכנסת באותו דף. לכן index חדש אחד על עמודה שמתעדכנת כל הזמן (<code>last_seen_at</code>) יכול בשקט להפוך 95% עדכוני HOT ל-0%, ולהכפיל את נפח ה-WAL ואת ה-replica lag. השווה את <code>n_tup_hot_upd / n_tup_upd</code> ב-<code>pg_stat_user_tables</code> לפני ואחרי.</p>
+<p>החיסכון הראשון הוא למצוא את מה שאף אחד לא משתמש בו. ה-query הזה מציג indexes עם אפס scans, מהגדול לקטן:</p>
 <pre>-- Unused and oversized indexes (reset time matters: see pg_stat_database.stats_reset)
 SELECT s.relname AS table, s.indexrelname AS index, s.idx_scan,
        pg_size_pretty(pg_relation_size(s.indexrelid)) AS size
@@ -217,12 +248,15 @@ ORDER BY pg_relation_size(s.indexrelid) DESC LIMIT 10;
 --------+----------------------+----------+--------
  events | idx_events_session   |        0 | 38 GB
  orders | idx_orders_coupon    |        0 | 4120 MB</pre>
-<p>הסטטיסטיקות הן <strong>לכל node בנפרד</strong>: index עם 0 scans על ה-primary יכול לשרת כל דוח על replica. Unique indexes אוכפים constraint גם עם 0 scans — אף פעם אל תמחק אותם רק לפי ה-query הזה.</p>
-<p><strong>בנייה בטוחה</strong>: <code>CREATE INDEX</code> רגיל לוקח lock מסוג <code>SHARE</code> — קריאות ממשיכות, כל הכתיבות חסומות לכל זמן הבנייה (דקות עד שעות). <code>CREATE INDEX CONCURRENTLY</code> סורק את הטבלה פעמיים ומחכה לכל transaction שיכולה לראות snapshots ישנים, אז הוא לוקח פי 2-3 יותר זמן, לא יכול לרוץ בתוך transaction block (כלומר לא בתוך ה-transaction הדיפולטית של רוב כלי ה-migrations), ואם הוא נכשל או בוטל הוא משאיר index <strong>INVALID</strong> שעדיין מאט כתיבות:</p>
+<p>38 GB שכל insert ל-<code>events</code> משלם עליהם, ואף query לא קרא. לפני שאתה מוחק, בדוק שני דברים. הסטטיסטיקות הן <strong>לכל node בנפרד</strong>, ולכן index עם 0 scans על ה-primary יכול לשרת כל דוח על replica. ו-unique indexes אוכפים constraint גם עם 0 scans, אז אף פעם אל תמחק אותם רק לפי ה-query הזה.</p>
+<p>הסיכון השני הוא ב<strong>בנייה</strong>. <code>CREATE INDEX</code> רגיל לוקח lock מסוג <code>SHARE</code>: קריאות ממשיכות, וכל הכתיבות חסומות לכל זמן הבנייה, דקות עד שעות. <code>CREATE INDEX CONCURRENTLY</code> לא חוסם אותן. הוא סורק את הטבלה פעמיים ומחכה לכל transaction שיכולה לראות snapshots ישנים, ולכן לוקח פי 2-3 יותר זמן.</p>
+<p>הוא גם לא יכול לרוץ בתוך transaction block, וזה מה שרוב כלי ה-migrations פותחים כברירת מחדל. ואם הוא נכשל או בוטל, הוא משאיר index <strong>INVALID</strong> שאף query לא משתמש בו וכל כתיבה עדיין מעדכנת. חפש שאריות כאלה ונקה אותן:</p>
 <pre>SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
 DROP INDEX CONCURRENTLY idx_orders_coupon;          -- then retry the build
 REINDEX INDEX CONCURRENTLY idx_orders_cust;         -- PG 12+: rebuild a bloated index online</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>CREATE INDEX CONCURRENTLY</code> מחכה ש<em>כל</em> ה-transactions הישנות יותר יסתיימו — session אחד שתקוע "idle in transaction" שלוש שעות יגרום לבניית ה-index שלך להיתקע שלוש שעות. המקבילה ב-MySQL היא online DDL (<code>ALGORITHM=INPLACE, LOCK=NONE</code>) או gh-ost / pt-online-schema-change; ב-MongoDB 4.2+ בניית index מחזיקה lock בלעדי רק לרגע בהתחלה ובסוף.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: <code>CREATE INDEX CONCURRENTLY</code> מחכה ש<em>כל</em> ה-transactions הישנות יותר יסתיימו — session אחד שתקוע "idle in transaction" שלוש שעות יגרום לבניית ה-index שלך להיתקע שלוש שעות. המקבילה ב-MySQL היא online DDL (<code>ALGORITHM=INPLACE, LOCK=NONE</code>) או gh-ost / pt-online-schema-change; ב-MongoDB 4.2+ בניית index מחזיקה lock בלעדי רק לרגע בהתחלה ובסוף.</blockquote>
+<p>נחזור לשלושת ה-queries מההתחלה. <code>LIKE '%cohen%'</code> צריך GIN עם trigrams, גם החיפוש בתוך jsonb צריך GIN, והחדרים הפנויים צריכים GiST. אף אחד מהם לא היה צריך שרת גדול יותר.</p>
+<p>זכור: מתחילים מהצורה של השאלה, מאנדקסים רק את השורות והעמודות שהיא צריכה, ובונים עם <code>CONCURRENTLY</code>. כדי לגלות לאיזה query מגיע כל זה, המשך ל-<a href="#/lesson/db-query-debugging">דיבוג queries</a>. כשהטבלה כל כך גדולה שגם ה-indexes שלה הם נטל, עבור ל-<a href="#/lesson/db-partitioning">partitioning</a>.</p>`
       }
     }
   ],
@@ -335,11 +369,17 @@ INFRA.lessons.push({
   order: 31,
   icon: "🔬",
   level: 3,
-  minutes: 17,
+  minutes: 19,
   title: { en: "Debugging Slow Queries & Locks", he: "דיבאג של queries איטיים ו-locks" },
   tldr: {
     en: "Find the query that eats the most total time (pg_stat_statements), read its real plan with EXPLAIN (ANALYZE, BUFFERS) looking for estimate-vs-actual gaps, and when everything is slow at once, it's usually not a query but a lock — find the blocker with pg_blocking_pids before you restart anything.",
     he: "מוצאים את ה-query שאוכל הכי הרבה זמן כולל (pg_stat_statements), קוראים את ה-plan האמיתי שלו עם EXPLAIN (ANALYZE, BUFFERS) ומחפשים פערים בין הערכה למציאות, וכשהכול איטי בבת אחת — זה בדרך כלל לא query אלא lock: מוצאים את החוסם עם pg_blocking_pids לפני שעושים restart למשהו."
+  },
+  intro: {
+    en: `<p>"The DB is slow." The message arrives without a query, without a time and without a table name. Someone suggests a restart. Someone else suggests a bigger instance.</p>
+<p>There are two very different situations behind this sentence. In one, a few expensive queries eat the machine. In the other, the machine is almost idle, and everyone is waiting in line behind a single forgotten session. A restart hides both and explains neither. In this lesson you'll learn to tell them apart in a minute, find the query that matters, read its real plan, and find the session at the head of the line.</p>`,
+    he: `<p>"ה-DB איטי". ההודעה מגיעה בלי query, בלי שעה ובלי שם של טבלה. מישהו מציע restart. מישהו אחר מציע instance גדול יותר.</p>
+<p>מאחורי המשפט הזה יש שני מצבים שונים מאוד. באחד, כמה queries יקרים אוכלים את המכונה. בשני, המכונה כמעט לא עובדת, וכולם עומדים בתור מאחורי session אחד שנשכח. restart מסתיר את שניהם ולא מסביר אף אחד. בשיעור הזה תלמד להבדיל ביניהם בדקה, למצוא את ה-query שבאמת חשוב, לקרוא את ה-plan האמיתי שלו, ולמצוא את ה-session שעומד בראש התור.</p>`
   },
   analogy: {
     en: "A traffic jam on the highway. One slow truck (a bad query) slows its own lane; you find it by watching which lane moves least. But when every lane stops dead at once, it's not a slow car — it's a single car stopped at the toll booth with its driver gone for coffee (idle in transaction), and a tow truck (ALTER TABLE) waiting behind it that won't let anyone pass. You don't fix that by adding lanes; you find the abandoned car.",
@@ -347,9 +387,9 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Step 1: find the query that matters (pg_stat_statements)", he: "שלב 1: מוצאים את ה-query שבאמת חשוב (pg_stat_statements)" },
+      h: { en: "Step 1: find the query that matters", he: "שלב 1: מוצאים את ה-query שבאמת חשוב" },
       body: {
-        en: `<p><code>pg_stat_statements</code> normalizes queries (literals become <code>$1</code>) and aggregates per shape. It needs <code>shared_preload_libraries = 'pg_stat_statements'</code> (a restart; it's preloaded by default on RDS, Cloud SQL and Azure) and <code>CREATE EXTENSION pg_stat_statements;</code>. Sort by <strong>total</strong> time, not mean:</p>
+        en: `<p>Postgres can tell you where its time goes. The <code>pg_stat_statements</code> extension groups queries by shape (literals become <code>$1</code>) and adds up their cost. It needs <code>shared_preload_libraries = 'pg_stat_statements'</code>, which means a restart (on RDS, Cloud SQL and Azure it's preloaded by default), and <code>CREATE EXTENSION pg_stat_statements;</code>. Sort by <strong>total</strong> time, not by the mean. Before you read on, decide which row you'd fix first:</p>
 <pre>SELECT round(total_exec_time/1000) AS total_s, calls,
        round(mean_exec_time::numeric,2) AS mean_ms, rows,
        round(100.0*shared_blks_hit/nullif(shared_blks_hit+shared_blks_read,0),1) AS hit_pct,
@@ -362,16 +402,20 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 5;
    29977 |     1204 | 24898.0 |      1204 |    61.3 | SELECT date_trunc($1, created_at), sum
    11506 |  9100883 |    1.26 | 455044150 |    99.8 | SELECT * FROM cart_items WHERE cart_id
     6020 |   402118 |   14.97 |    402118 |    92.0 | UPDATE inventory SET qty = qty - $1 WH</pre>
-<p>How to read it: row 1 is cheap per call but called 18M times — shave 1 ms and you save 5 hours of DB time per day (a cache, or fewer calls). Row 2 is a 25 s report with 61% buffer hits — reading from disk; move it to a replica or fix its plan. Row 3 returns 50 rows per call (455M / 9.1M) — look for N+1. Reset with <code>SELECT pg_stat_statements_reset();</code> after a fix to measure cleanly.</p>
-<p>The <strong>N+1 signature</strong>: one query shape with huge <code>calls</code> and tiny <code>mean_ms</code>, whose call count moves in lockstep with another query's rows. In traces it's a waterfall of 50 identical spans. Fix it in the ORM (eager loading / <code>WHERE id = ANY($1)</code>), not in the database.</p>
-<p>For the plan of a slow query that you can't reproduce by hand, use <strong>auto_explain</strong>, which logs the plan of any statement over a threshold:</p>
+<ul><li><strong>Row 1</strong> is cheap per call but was called 18M times. Shave 1 ms and you save 5 hours of DB time per day, with a cache or with fewer calls.</li>
+<li><strong>Row 2</strong> is a 25 s report with 61% buffer hits, so it reads from disk. Move it to a replica, or fix its plan.</li>
+<li><strong>Row 3</strong> returns 50 rows per call (455M / 9.1M). Look for N+1 around it.</li></ul>
+<p>After a fix, run <code>SELECT pg_stat_statements_reset();</code> to measure from a clean start.</p>
+<p>The <strong>N+1 signature</strong> is worth learning by heart: one query shape with huge <code>calls</code> and tiny <code>mean_ms</code>, whose number of calls moves together with the rows of another query. In a trace it's a waterfall of 50 identical spans. The fix is in the ORM (eager loading, or <code>WHERE id = ANY($1)</code>), not in the database.</p>
+<p>Sometimes a query is slow only at 3 in the morning, and you can't reproduce it. <strong>auto_explain</strong> logs the plan of every statement above a threshold:</p>
 <pre>session_preload_libraries = 'auto_explain'     # or shared_preload_libraries
 auto_explain.log_min_duration = '500ms'
 auto_explain.log_analyze = on                  # real row counts (adds timing overhead)
 auto_explain.log_buffers = on
 auto_explain.log_timing = off                  # keep row counts, drop most of the overhead
-auto_explain.sample_rate = 0.1                 # explain 10% of qualifying statements</pre>`,
-        he: `<p><code>pg_stat_statements</code> מנרמל queries (ערכים קבועים הופכים ל-<code>$1</code>) ומאגד לפי צורה. הוא צריך <code>shared_preload_libraries = 'pg_stat_statements'</code> (restart; ב-RDS, Cloud SQL ו-Azure הוא טעון כברירת מחדל) ו-<code>CREATE EXTENSION pg_stat_statements;</code>. ממיינים לפי זמן <strong>כולל</strong>, לא ממוצע:</p>
+auto_explain.sample_rate = 0.1                 # explain 10% of qualifying statements</pre>
+<p>Turning off the timing keeps the row counts, which are what you need most, and drops most of the overhead. Now you have a plan in your hands. How do you read it?</p>`,
+        he: `<p>Postgres יכול לספר לך לאן הולך הזמן שלו. ה-extension שנקרא <code>pg_stat_statements</code> מאגד queries לפי צורה (ערכים קבועים הופכים ל-<code>$1</code>) ומסכם את העלות שלהם. הוא צריך <code>shared_preload_libraries = 'pg_stat_statements'</code>, כלומר restart (ב-RDS, Cloud SQL ו-Azure הוא טעון כברירת מחדל), ו-<code>CREATE EXTENSION pg_stat_statements;</code>. ממיינים לפי זמן <strong>כולל</strong>, לא לפי הממוצע. לפני שאתה ממשיך לקרוא, החלט איזו שורה היית מתקן קודם:</p>
 <pre>SELECT round(total_exec_time/1000) AS total_s, calls,
        round(mean_exec_time::numeric,2) AS mean_ms, rows,
        round(100.0*shared_blks_hit/nullif(shared_blks_hit+shared_blks_read,0),1) AS hit_pct,
@@ -384,21 +428,25 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 5;
    29977 |     1204 | 24898.0 |      1204 |    61.3 | SELECT date_trunc($1, created_at), sum
    11506 |  9100883 |    1.26 | 455044150 |    99.8 | SELECT * FROM cart_items WHERE cart_id
     6020 |   402118 |   14.97 |    402118 |    92.0 | UPDATE inventory SET qty = qty - $1 WH</pre>
-<p>איך קוראים את זה: שורה 1 זולה לכל קריאה אבל נקראת 18 מיליון פעם — תוריד 1 ms ותחסוך 5 שעות זמן DB ביום (cache, או פחות קריאות). שורה 2 היא דוח של 25 שניות עם 61% buffer hits — קורא מהדיסק; תעביר אותו ל-replica או תתקן את ה-plan. שורה 3 מחזירה 50 שורות לקריאה (455M / 9.1M) — חפש N+1. אחרי תיקון עושים <code>SELECT pg_stat_statements_reset();</code> כדי למדוד נקי.</p>
-<p><strong>החתימה של N+1</strong>: צורת query אחת עם <code>calls</code> ענק ו-<code>mean_ms</code> זעיר, שמספר הקריאות שלה זז יחד עם מספר השורות של query אחר. ב-traces זה מפל של 50 spans זהים. מתקנים ב-ORM (eager loading / <code>WHERE id = ANY($1)</code>), לא ב-DB.</p>
-<p>בשביל ה-plan של query איטי שאתה לא מצליח לשחזר ידנית, משתמשים ב-<strong>auto_explain</strong>, שכותב ללוג את ה-plan של כל statement מעל סף:</p>
+<ul><li><strong>שורה 1</strong> זולה לכל קריאה אבל נקראה 18 מיליון פעם. הורד 1 ms ותחסוך 5 שעות של זמן DB ביום, עם cache או עם פחות קריאות.</li>
+<li><strong>שורה 2</strong> היא דוח של 25 שניות עם 61% buffer hits, כלומר הוא קורא מהדיסק. העבר אותו ל-replica, או תקן את ה-plan.</li>
+<li><strong>שורה 3</strong> מחזירה 50 שורות לקריאה (455M / 9.1M). חפש N+1 סביבה.</li></ul>
+<p>אחרי תיקון הרץ <code>SELECT pg_stat_statements_reset();</code> כדי למדוד מהתחלה נקייה.</p>
+<p>את <strong>החתימה של N+1</strong> כדאי לזכור בעל פה: צורת query אחת עם <code>calls</code> ענק ו-<code>mean_ms</code> זעיר, שמספר הקריאות שלה זז יחד עם מספר השורות של query אחר. ב-trace זה מפל של 50 spans זהים. התיקון הוא ב-ORM (eager loading, או <code>WHERE id = ANY($1)</code>), לא ב-database.</p>
+<p>לפעמים query איטי רק ב-3 לפנות בוקר, ואתה לא מצליח לשחזר אותו. <strong>auto_explain</strong> כותב ללוג את ה-plan של כל statement מעל סף:</p>
 <pre>session_preload_libraries = 'auto_explain'     # or shared_preload_libraries
 auto_explain.log_min_duration = '500ms'
 auto_explain.log_analyze = on                  # real row counts (adds timing overhead)
 auto_explain.log_buffers = on
 auto_explain.log_timing = off                  # keep row counts, drop most of the overhead
-auto_explain.sample_rate = 0.1                 # explain 10% of qualifying statements</pre>`
+auto_explain.sample_rate = 0.1                 # explain 10% of qualifying statements</pre>
+<p>כיבוי ה-timing משאיר את ספירת השורות, שהיא מה שהכי צריך, ומוריד את רוב ה-overhead. עכשיו יש לך plan ביד. איך קוראים אותו?</p>`
       }
     },
     {
-      h: { en: "Step 2: read the real plan — estimates vs actuals", he: "שלב 2: קוראים את ה-plan האמיתי — הערכות מול מציאות" },
+      h: { en: "Step 2: compare what was expected with what happened", he: "שלב 2: להשוות בין מה שציפו למה שקרה" },
       body: {
-        en: `<p>Every plan node shows <code>rows=</code> twice: the planner's <em>estimate</em> and the <em>actual</em>. The single most useful skill is spotting where they diverge by 10x or more — every bad join choice above that node follows from it. Also remember <code>actual time</code> and <code>rows</code> are <strong>per loop</strong>: multiply by <code>loops</code>.</p>
+        en: `<p>Every node in a plan shows <code>rows=</code> twice: the planner's <em>estimate</em>, and the <em>actual</em> number. The most useful skill is to spot where they differ by 10x or more, because every bad join above that node follows from it. Also remember that <code>actual time</code> and <code>rows</code> are <strong>per loop</strong>, so multiply them by <code>loops</code>. Look for the gap here:</p>
 <pre>EXPLAIN (ANALYZE, BUFFERS)
 SELECT o.id, c.email FROM orders o JOIN customers c ON c.id = o.customer_id
 WHERE o.status = 'pending' AND o.region = 'eu';
@@ -415,14 +463,16 @@ Nested Loop  (cost=1.13..58.40 rows=3 width=40)
         (cost=0.56..8.58 rows=1 width=32) (actual time=0.81..0.82 rows=1 loops=48210)
 Planning Time: 0.4 ms
 Execution Time: 41860.1 ms</pre>
-<p>Diagnosis: the planner expected <strong>3</strong> pending EU orders and got <strong>48,210</strong> — a 16,000x miss. With 3 rows a Nested Loop (3 PK lookups) is perfect; with 48k it's 48k random lookups, 0.82 ms each, 151k pages read from disk. Had it known, it would have picked a Hash Join. Two separate causes are visible: <code>status</code> statistics are stale (a backlog of pending orders built up since the last ANALYZE), and <code>status</code> and <code>region</code> are <em>correlated</em>, but the planner multiplies their selectivities as if independent.</p>
-<p>Other things to look for in a plan:</p>
-<ul><li><code>Rows Removed by Filter</code> much larger than rows returned → missing or wrong-order index.</li>
-<li><code>Sort Method: external merge Disk: 812MB</code> → sort spilled; raise <code>work_mem</code> for that session or add an index providing the order.</li>
-<li><code>Buffers: read=</code> high vs <code>hit=</code> → cold data from disk (or a working set larger than RAM).</li>
-<li>Huge <code>Planning Time</code> → too many partitions not pruned, or a giant <code>IN</code> list.</li></ul>
-<blockquote>⚠️ Production tip: <code>EXPLAIN ANALYZE</code> <em>executes</em> the statement. For an <code>UPDATE</code>/<code>DELETE</code>, wrap it: <code>BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;</code> — and remember it still takes row locks while it runs. Paste big plans into explain.dalibo.com or explain.depesz.com to find the expensive node fast.</blockquote>`,
-        he: `<p>כל node ב-plan מראה <code>rows=</code> פעמיים: ה<em>הערכה</em> של ה-planner וה<em>מציאות</em>. המיומנות הכי שימושית היא לזהות איפה הן מתרחקות פי 10 ויותר — כל בחירת join גרועה מעל אותו node נובעת מזה. וזכור ש-<code>actual time</code> ו-<code>rows</code> הם <strong>לכל loop</strong>: מכפילים ב-<code>loops</code>.</p>
+<p>The planner expected <strong>3</strong> pending orders in the EU and got <strong>48,210</strong>, a 16,000x miss. For 3 rows, a Nested Loop with 3 lookups by PK is perfect. For 48k rows it's 48k random lookups at 0.82 ms each, with 151k pages read from disk. Had it known, it would have chosen a Hash Join.</p>
+<p>The miss has two separate causes. The statistics of <code>status</code> are stale, since a backlog of pending orders built up after the last ANALYZE. And <code>status</code> and <code>region</code> are <em>correlated</em>, while the planner multiplies their selectivities as if they were independent.</p>
+<p>Four more signs to look for in a plan:</p>
+<ul><li><code>Rows Removed by Filter</code> is much larger than the rows returned → an index is missing, or its columns are in the wrong order.</li>
+<li><code>Sort Method: external merge Disk: 812MB</code> → the sort spilled to disk. Raise <code>work_mem</code> for that session, or add an index that provides the order.</li>
+<li><code>Buffers: read=</code> is high compared to <code>hit=</code> → cold data from disk, or a working set larger than RAM.</li>
+<li><code>Planning Time</code> is huge → too many partitions that weren't pruned, or a giant <code>IN</code> list.</li></ul>
+<blockquote>⚠️ Production tip: <code>EXPLAIN ANALYZE</code> <em>executes</em> the statement. For an <code>UPDATE</code>/<code>DELETE</code>, wrap it: <code>BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;</code> — and remember it still takes row locks while it runs. Paste big plans into explain.dalibo.com or explain.depesz.com to find the expensive node fast.</blockquote>
+<p>So a wrong estimate caused a slow query. Where do estimates come from?</p>`,
+        he: `<p>כל node ב-plan מראה <code>rows=</code> פעמיים: את ה<em>הערכה</em> של ה-planner, ואת המספר <em>בפועל</em>. המיומנות הכי שימושית היא לזהות איפה הם מתרחקים פי 10 ויותר, כי כל join גרוע מעל אותו node נובע מזה. זכור גם ש-<code>actual time</code> ו-<code>rows</code> הם <strong>לכל loop</strong>, אז הכפל אותם ב-<code>loops</code>. חפש כאן את הפער:</p>
 <pre>EXPLAIN (ANALYZE, BUFFERS)
 SELECT o.id, c.email FROM orders o JOIN customers c ON c.id = o.customer_id
 WHERE o.status = 'pending' AND o.region = 'eu';
@@ -439,19 +489,22 @@ Nested Loop  (cost=1.13..58.40 rows=3 width=40)
         (cost=0.56..8.58 rows=1 width=32) (actual time=0.81..0.82 rows=1 loops=48210)
 Planning Time: 0.4 ms
 Execution Time: 41860.1 ms</pre>
-<p>אבחנה: ה-planner ציפה ל-<strong>3</strong> הזמנות pending באירופה וקיבל <strong>48,210</strong> — פספוס של פי 16,000. עם 3 שורות, Nested Loop (שלושה חיפושי PK) מושלם; עם 48 אלף זה 48 אלף קפיצות אקראיות, 0.82 ms כל אחת, 151 אלף דפים מהדיסק. אילו ידע, היה בוחר Hash Join. רואים כאן שתי סיבות נפרדות: הסטטיסטיקות של <code>status</code> ישנות (הצטבר backlog של הזמנות pending מאז ה-ANALYZE האחרון), ו-<code>status</code> ו-<code>region</code> <em>מתואמות</em>, אבל ה-planner מכפיל את ה-selectivity שלהן כאילו הן בלתי תלויות.</p>
-<p>עוד דברים לחפש ב-plan:</p>
-<ul><li><code>Rows Removed by Filter</code> הרבה יותר גדול מהשורות שחזרו ← index חסר או בסדר עמודות לא נכון.</li>
-<li><code>Sort Method: external merge Disk: 812MB</code> ← המיון גלש לדיסק; הגדל <code>work_mem</code> ל-session הזה או הוסף index שנותן את הסדר.</li>
-<li><code>Buffers: read=</code> גבוה ביחס ל-<code>hit=</code> ← data קר מהדיסק (או working set גדול מה-RAM).</li>
+<p>ה-planner ציפה ל-<strong>3</strong> הזמנות pending באירופה וקיבל <strong>48,210</strong>, פספוס של פי 16,000. ל-3 שורות, Nested Loop עם שלושה חיפושי PK הוא מושלם. ל-48 אלף שורות זה 48 אלף קפיצות אקראיות, 0.82 ms כל אחת, עם 151 אלף דפים מהדיסק. אילו ידע, היה בוחר Hash Join.</p>
+<p>לפספוס יש שתי סיבות נפרדות. הסטטיסטיקות של <code>status</code> ישנות, כי הצטבר backlog של הזמנות pending אחרי ה-ANALYZE האחרון. ו-<code>status</code> ו-<code>region</code> <em>מתואמות</em>, בזמן שה-planner מכפיל את ה-selectivity שלהן כאילו אין ביניהן קשר.</p>
+<p>עוד ארבעה סימנים שכדאי לחפש ב-plan:</p>
+<ul><li><code>Rows Removed by Filter</code> הרבה יותר גדול מהשורות שחזרו ← חסר index, או שהעמודות שלו בסדר לא נכון.</li>
+<li><code>Sort Method: external merge Disk: 812MB</code> ← המיון גלש לדיסק. הגדל <code>work_mem</code> ל-session הזה, או הוסף index שנותן את הסדר.</li>
+<li><code>Buffers: read=</code> גבוה ביחס ל-<code>hit=</code> ← data קר מהדיסק, או working set גדול מה-RAM.</li>
 <li><code>Planning Time</code> ענק ← יותר מדי partitions שלא עברו pruning, או רשימת <code>IN</code> ענקית.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: <code>EXPLAIN ANALYZE</code> <em>מריץ</em> את ה-statement. עבור <code>UPDATE</code>/<code>DELETE</code> עוטפים: <code>BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;</code> — וזכור שהוא עדיין לוקח row locks בזמן הריצה. plans גדולים מדביקים ב-explain.dalibo.com או explain.depesz.com כדי למצוא מהר את ה-node היקר.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: <code>EXPLAIN ANALYZE</code> <em>מריץ</em> את ה-statement. עבור <code>UPDATE</code>/<code>DELETE</code> עוטפים: <code>BEGIN; EXPLAIN ANALYZE UPDATE ...; ROLLBACK;</code> — וזכור שהוא עדיין לוקח row locks בזמן הריצה. plans גדולים מדביקים ב-explain.dalibo.com או explain.depesz.com כדי למצוא מהר את ה-node היקר.</blockquote>
+<p>אז הערכה שגויה גרמה ל-query איטי. מאיפה מגיעות ההערכות?</p>`
       }
     },
     {
-      h: { en: "Statistics: the planner is only as smart as its stats", he: "סטטיסטיקות: ה-planner חכם בדיוק כמו הסטטיסטיקות שלו" },
+      h: { en: "The planner is only as smart as its statistics", he: "ה-planner חכם בדיוק כמו הסטטיסטיקות שלו" },
       body: {
-        en: `<p>The planner estimates from <code>pg_statistic</code> (readable via <code>pg_stats</code>): null fraction, distinct count, the most common values with their frequencies, and a histogram — sampled from <code>300 × default_statistics_target</code> rows (100 → 30,000 rows). Autovacuum re-analyzes a table after <code>autovacuum_analyze_scale_factor</code> (10%) of rows change. On a 500M-row table that's 50M changes — days of drift during which "pending" might go from 0.001% to 5% of rows.</p>
+        en: `<p>The planner doesn't look at your table. It looks at a summary in <code>pg_statistic</code> (you can read it through <code>pg_stats</code>): the fraction of NULLs, the number of distinct values, the most common values with their frequencies, and a histogram. The summary comes from a sample of <code>300 × default_statistics_target</code> rows (100 → 30,000 rows).</p>
+<p>Autovacuum analyzes a table again after <code>autovacuum_analyze_scale_factor</code> (10%) of its rows change. On a 500M-row table that's 50M changes, which may take days. Meanwhile "pending" can go from 0.001% to 5% of the rows, and the planner doesn't know. Here is how to see what it believes, and how to teach it better:</p>
 <pre>-- what the planner believes
 SELECT most_common_vals, most_common_freqs, n_distinct
 FROM pg_stats WHERE tablename = 'orders' AND attname = 'status';
@@ -465,9 +518,15 @@ ALTER TABLE orders SET (autovacuum_analyze_scale_factor = 0.01);  -- re-analyze 
 -- teach it that columns are correlated (PG 10+; mcv in 12+)
 CREATE STATISTICS orders_status_region (dependencies, mcv) ON status, region FROM orders;
 ANALYZE orders;</pre>
-<p>When does this bite? After a big bulk load or <code>pg_restore</code> (no stats at all until analyze — always run <code>ANALYZE</code> or <code>vacuumdb --analyze-in-stages</code> after a restore or a major upgrade with <code>pg_upgrade</code>, which does not carry stats over before PG 18); with "moving" values like <code>created_at &gt; now() - '5 min'</code> where the newest values are past the histogram's top; and with parameterized queries that switch to a <strong>generic plan</strong> after 5 executions (<code>plan_cache_mode</code>) — fine for uniform data, terrible for skewed tenants.</p>
-<blockquote>💡 Real world: "The query got slow overnight with no deploy" is very often a plan flip: data crossed a threshold, stats changed, and the planner switched Hash Join → Nested Loop. Compare the plan now vs the one auto_explain logged yesterday; the fix is usually better stats, not a hint.</blockquote>`,
-        he: `<p>ה-planner מעריך לפי <code>pg_statistic</code> (נקרא דרך <code>pg_stats</code>): אחוז NULLs, מספר ערכים שונים, הערכים הנפוצים והתדירות שלהם, ו-histogram — שנדגמים מ-<code>300 × default_statistics_target</code> שורות (100 ← 30,000 שורות). Autovacuum עושה analyze מחדש לטבלה אחרי ש-<code>autovacuum_analyze_scale_factor</code> (10%) מהשורות השתנו. בטבלה של 500 מיליון שורות זה 50 מיליון שינויים — ימים של סטייה, שבהם "pending" יכול לעבור מ-0.001% ל-5% מהשורות.</p>
+<p>The two problems of our slow query are both solved here: <code>ANALYZE</code> refreshes the stale numbers, and <code>CREATE STATISTICS</code> teaches the planner that status and region go together.</p>
+<p>There are three moments when statistics tend to fail you:</p>
+<ul><li><strong>After a big load or a restore.</strong> After <code>pg_restore</code> there are no statistics at all, so always run <code>ANALYZE</code> or <code>vacuumdb --analyze-in-stages</code>. The same goes for a major upgrade with <code>pg_upgrade</code>, which doesn't carry the stats over before PG 18.</li>
+<li><strong>With values that "move".</strong> In <code>created_at &gt; now() - '5 min'</code>, the newest values are past the end of the histogram.</li>
+<li><strong>With parameterized queries.</strong> After 5 executions they can switch to a <strong>generic plan</strong> (<code>plan_cache_mode</code>). That's fine for uniform data and terrible for skewed tenants.</li></ul>
+<blockquote>💡 Real world: "The query got slow overnight with no deploy" is very often a plan flip: data crossed a threshold, stats changed, and the planner switched Hash Join → Nested Loop. Compare the plan now vs the one auto_explain logged yesterday; the fix is usually better stats, not a hint.</blockquote>
+<p>This covers the busy database. What about the other situation, where nothing is running and everything is stuck?</p>`,
+        he: `<p>ה-planner לא מסתכל על הטבלה שלך. הוא מסתכל על סיכום ב-<code>pg_statistic</code> (אפשר לקרוא אותו דרך <code>pg_stats</code>): אחוז ה-NULLs, מספר הערכים השונים, הערכים הנפוצים והתדירות שלהם, ו-histogram. הסיכום מגיע מדגימה של <code>300 × default_statistics_target</code> שורות (100 ← 30,000 שורות).</p>
+<p>Autovacuum עושה שוב analyze לטבלה אחרי ש-<code>autovacuum_analyze_scale_factor</code> (10%) מהשורות שלה השתנו. בטבלה של 500 מיליון שורות אלה 50 מיליון שינויים, וזה יכול לקחת ימים. בינתיים "pending" יכול לעבור מ-0.001% ל-5% מהשורות, וה-planner לא יודע. כך רואים מה הוא חושב, וכך מלמדים אותו טוב יותר:</p>
 <pre>-- what the planner believes
 SELECT most_common_vals, most_common_freqs, n_distinct
 FROM pg_stats WHERE tablename = 'orders' AND attname = 'status';
@@ -481,14 +540,19 @@ ALTER TABLE orders SET (autovacuum_analyze_scale_factor = 0.01);  -- re-analyze 
 -- teach it that columns are correlated (PG 10+; mcv in 12+)
 CREATE STATISTICS orders_status_region (dependencies, mcv) ON status, region FROM orders;
 ANALYZE orders;</pre>
-<p>מתי זה נושך? אחרי bulk load גדול או <code>pg_restore</code> (אין סטטיסטיקות בכלל עד analyze — תמיד מריצים <code>ANALYZE</code> או <code>vacuumdb --analyze-in-stages</code> אחרי restore או major upgrade עם <code>pg_upgrade</code>, שלא מעביר סטטיסטיקות לפני PG 18); עם ערכים "זזים" כמו <code>created_at &gt; now() - '5 min'</code> שבהם הערכים החדשים נמצאים מעבר לקצה ה-histogram; ועם queries עם פרמטרים שעוברים ל-<strong>generic plan</strong> אחרי 5 הרצות (<code>plan_cache_mode</code>) — בסדר ל-data אחיד, נוראי ל-tenants מוטים.</p>
-<blockquote>💡 מהשטח: "ה-query נהיה איטי בלילה בלי deploy" הוא הרבה פעמים plan flip: ה-data עבר סף, הסטטיסטיקות השתנו, וה-planner החליף Hash Join ב-Nested Loop. משווים את ה-plan של עכשיו לזה ש-auto_explain כתב אתמול; התיקון הוא בדרך כלל סטטיסטיקות טובות יותר, לא hint.</blockquote>`
+<p>שתי הבעיות של ה-query האיטי שלנו נפתרות כאן: <code>ANALYZE</code> מרענן את המספרים הישנים, ו-<code>CREATE STATISTICS</code> מלמד את ה-planner ש-status ו-region הולכים יחד.</p>
+<p>יש שלושה רגעים שבהם הסטטיסטיקות נוטות להכשיל אותך:</p>
+<ul><li><strong>אחרי טעינה גדולה או restore.</strong> אחרי <code>pg_restore</code> אין סטטיסטיקות בכלל, אז תמיד הרץ <code>ANALYZE</code> או <code>vacuumdb --analyze-in-stages</code>. כך גם אחרי major upgrade עם <code>pg_upgrade</code>, שלא מעביר את הסטטיסטיקות לפני PG 18.</li>
+<li><strong>עם ערכים ש"זזים".</strong> בתנאי <code>created_at &gt; now() - '5 min'</code>, הערכים החדשים נמצאים מעבר לקצה ה-histogram.</li>
+<li><strong>עם queries שמקבלים פרמטרים.</strong> אחרי 5 הרצות הם יכולים לעבור ל-<strong>generic plan</strong> (<code>plan_cache_mode</code>). זה בסדר ל-data אחיד, ונוראי ל-tenants מוטים.</li></ul>
+<blockquote>💡 מהשטח: "ה-query נהיה איטי בלילה בלי deploy" הוא הרבה פעמים plan flip: ה-data עבר סף, הסטטיסטיקות השתנו, וה-planner החליף Hash Join ב-Nested Loop. משווים את ה-plan של עכשיו לזה ש-auto_explain כתב אתמול; התיקון הוא בדרך כלל סטטיסטיקות טובות יותר, לא hint.</blockquote>
+<p>זה מכסה את ה-database העמוס. ומה עם המצב השני, שבו כלום לא רץ והכול תקוע?</p>`
       }
     },
     {
-      h: { en: "Locks: when everything is slow at once", he: "Locks: כשהכול איטי בבת אחת" },
+      h: { en: "When everything stops at once: find the head of the line", he: "כשהכול נעצר בבת אחת: למצוא את ראש התור" },
       body: {
-        en: `<p>The signature of a lock pile-up: DB CPU <em>drops</em>, active connections climb to the pool limit, and every query touching one table times out. Find the tree of who blocks whom:</p>
+        en: `<p>A lock pile-up has a clear signature. The CPU of the database <em>drops</em>, active connections climb to the pool limit, and every query that touches one table times out. This query shows who is blocking whom:</p>
 <pre>SELECT pid, pg_blocking_pids(pid) AS blocked_by, state,
        wait_event_type || ':' || wait_event AS waiting_on,
        now() - xact_start AS xact_age, left(query, 60) AS query
@@ -504,16 +568,19 @@ ORDER BY xact_start;
  20561 | {20544}    | active              | Lock:relation   | 00:02:01 | SELECT * FROM orders WHERE customer_id
  20577 | {20544}    | active              | Lock:relation   | 00:02:01 | UPDATE orders SET status = $1 WHERE id
    ... 380 more rows blocked_by {20544}</pre>
-<p>Read it bottom-up. Hundreds of ordinary queries are blocked by <strong>20544</strong>, the <code>ALTER TABLE</code>. The ALTER needs <code>ACCESS EXCLUSIVE</code>, and it's blocked by <strong>18211</strong> — a session that ran a <code>SELECT</code> 47 minutes ago inside a transaction and never committed, still holding <code>ACCESS SHARE</code>. Postgres's lock queue is <strong>fair</strong>: once the ALTER is waiting, every new request that conflicts with it (even a plain <code>SELECT</code>) queues <em>behind</em> it. So a 1 ms metadata change plus one forgotten transaction equals a full outage.</p>
+<p>Read it from the bottom up. Hundreds of ordinary queries are blocked by <strong>20544</strong>, the <code>ALTER TABLE</code>. The ALTER needs <code>ACCESS EXCLUSIVE</code>, and it's blocked by <strong>18211</strong>. That session ran a <code>SELECT</code> 47 minutes ago inside a transaction, never committed, and still holds <code>ACCESS SHARE</code>.</p>
+<p>But why would a <code>SELECT</code> wait for an ALTER that hasn't even started? Because the lock queue of Postgres is <strong>fair</strong>. Once the ALTER is waiting, every new request that conflicts with it gets in line <em>behind</em> it. So a 1 ms change of metadata and one forgotten transaction add up to a full outage. Two commands release it:</p>
 <pre>SELECT pg_cancel_backend(20544);     -- cancel the ALTER: queue drains instantly
 SELECT pg_terminate_backend(18211);  -- kill the idle-in-transaction root (rolls it back)</pre>
-<p>Prevent it with timeouts (per role or in the migration session):</p>
+<p>The first is enough to bring the site back. The second removes the root cause. To prevent the next one, set timeouts, per role or in the migration session:</p>
 <pre>SET lock_timeout = '3s';                        -- DDL gives up instead of queueing everyone
 SET statement_timeout = '15min';                -- cap runaway queries
 ALTER ROLE app SET idle_in_transaction_session_timeout = '60s';
 ALTER ROLE app SET statement_timeout = '30s';</pre>
-<p>Then retry the DDL in a loop with backoff until it gets its lock in a quiet moment. Remember the row-level counterpart too: <code>UPDATE</code>s on the same hot row (a counter, an inventory row) serialize on <code>Lock:transactionid</code> — the fix there is design (sharded counters, queueing), not timeouts.</p>`,
-        he: `<p>החתימה של הצטברות locks: ה-CPU של ה-DB <em>יורד</em>, ה-connections הפעילים מטפסים עד גבול ה-pool, וכל query שנוגע בטבלה אחת נופל על timeout. מוצאים את העץ של מי חוסם את מי:</p>
+<p>With <code>lock_timeout</code>, the DDL gives up after 3 seconds, and the line behind it drains. Run it again in a loop with backoff, until it gets its lock in a quiet moment.</p>
+<p>There's a smaller version of the same problem at the level of a row. <code>UPDATE</code>s of one hot row (a counter, an inventory row) wait for each other on <code>Lock:transactionid</code>. The fix there is in the design, such as sharded counters or a queue, not in timeouts.</p>
+<p>All that's left is MySQL, and an order of work for 3 AM.</p>`,
+        he: `<p>להצטברות של locks יש חתימה ברורה. ה-CPU של ה-database <em>יורד</em>, ה-connections הפעילים מטפסים עד גבול ה-pool, וכל query שנוגע בטבלה אחת נופל על timeout. ה-query הזה מראה מי חוסם את מי:</p>
 <pre>SELECT pid, pg_blocking_pids(pid) AS blocked_by, state,
        wait_event_type || ':' || wait_event AS waiting_on,
        now() - xact_start AS xact_age, left(query, 60) AS query
@@ -529,21 +596,24 @@ ORDER BY xact_start;
  20561 | {20544}    | active              | Lock:relation   | 00:02:01 | SELECT * FROM orders WHERE customer_id
  20577 | {20544}    | active              | Lock:relation   | 00:02:01 | UPDATE orders SET status = $1 WHERE id
    ... 380 more rows blocked_by {20544}</pre>
-<p>קוראים מלמטה למעלה. מאות queries רגילים חסומים ע״י <strong>20544</strong>, ה-<code>ALTER TABLE</code>. ה-ALTER צריך <code>ACCESS EXCLUSIVE</code>, והוא חסום ע״י <strong>18211</strong> — session שהריץ <code>SELECT</code> לפני 47 דקות בתוך transaction ואף פעם לא עשה commit, ועדיין מחזיק <code>ACCESS SHARE</code>. תור ה-locks של Postgres הוא <strong>הוגן</strong>: ברגע שה-ALTER מחכה, כל בקשה חדשה שמתנגשת איתו (אפילו <code>SELECT</code> רגיל) נעמדת בתור <em>מאחוריו</em>. אז שינוי metadata של 1 ms ועוד transaction אחת שנשכחה = outage מלא.</p>
+<p>קרא מלמטה למעלה. מאות queries רגילים חסומים על ידי <strong>20544</strong>, ה-<code>ALTER TABLE</code>. ה-ALTER צריך <code>ACCESS EXCLUSIVE</code>, והוא חסום על ידי <strong>18211</strong>. ה-session הזה הריץ <code>SELECT</code> לפני 47 דקות בתוך transaction, אף פעם לא עשה commit, ועדיין מחזיק <code>ACCESS SHARE</code>.</p>
+<p>אבל למה ש-<code>SELECT</code> יחכה ל-ALTER שעוד לא התחיל? כי תור ה-locks של Postgres הוא <strong>הוגן</strong>. ברגע שה-ALTER מחכה, כל בקשה חדשה שמתנגשת איתו נעמדת בתור <em>מאחוריו</em>. לכן שינוי metadata של 1 ms ו-transaction אחת שנשכחה מצטברים ל-outage מלא. שתי פקודות משחררות אותו:</p>
 <pre>SELECT pg_cancel_backend(20544);     -- cancel the ALTER: queue drains instantly
 SELECT pg_terminate_backend(18211);  -- kill the idle-in-transaction root (rolls it back)</pre>
-<p>מונעים את זה עם timeouts (לכל role או ב-session של ה-migration):</p>
+<p>הראשונה מספיקה כדי להחזיר את האתר. השנייה מסירה את שורש הבעיה. כדי למנוע את הפעם הבאה, מגדירים timeouts, לכל role או ב-session של ה-migration:</p>
 <pre>SET lock_timeout = '3s';                        -- DDL gives up instead of queueing everyone
 SET statement_timeout = '15min';                -- cap runaway queries
 ALTER ROLE app SET idle_in_transaction_session_timeout = '60s';
 ALTER ROLE app SET statement_timeout = '30s';</pre>
-<p>ואז מריצים את ה-DDL שוב בלולאה עם backoff עד שהוא תופס את ה-lock ברגע שקט. זכור גם את המקבילה ברמת השורה: <code>UPDATE</code>s על אותה שורה חמה (counter, שורת מלאי) עומדים בתור על <code>Lock:transactionid</code> — שם הפתרון הוא design (sharded counters, תור), לא timeouts.</p>`
+<p>עם <code>lock_timeout</code>, ה-DDL מוותר אחרי 3 שניות, והתור שמאחוריו מתפנה. מריצים אותו שוב בלולאה עם backoff, עד שהוא תופס את ה-lock ברגע שקט.</p>
+<p>יש גרסה קטנה יותר של אותה בעיה ברמת השורה. פקודות <code>UPDATE</code> על שורה חמה אחת (counter, שורת מלאי) מחכים זה לזה על <code>Lock:transactionid</code>. שם הפתרון הוא בתכנון, כמו sharded counters או תור, לא ב-timeouts.</p>
+<p>נשארו רק MySQL, וסדר עבודה ל-3 לפנות בוקר.</p>`
       }
     },
     {
-      h: { en: "MySQL tooling, and the on-call playbook", he: "הכלים של MySQL, וה-playbook ל-on-call" },
+      h: { en: "The same in MySQL, and a playbook for 3 AM", he: "אותו דבר ב-MySQL, ו-playbook ל-3 לפנות בוקר" },
       body: {
-        en: `<p>MySQL has the same ideas under different names:</p>
+        en: `<p>MySQL has the same ideas under other names. This block goes in the same order as the lesson: the slow log, the top statements, and the locks:</p>
 <pre># slow log (my.cnf or SET GLOBAL)
 slow_query_log = ON
 long_query_time = 0.25
@@ -559,15 +629,17 @@ SELECT * FROM sys.innodb_lock_waits\\G       -- row-lock waits: who blocks whom
 SHOW ENGINE INNODB STATUS\\G                 -- LATEST DETECTED DEADLOCK, TRANSACTIONS
 SHOW PROCESSLIST;  -- "Waiting for table metadata lock" = the ALTER pile-up, MySQL edition
 SELECT * FROM sys.schema_unused_indexes;</pre>
-<p>Key MySQL facts: row-lock waits time out after <code>innodb_lock_wait_timeout</code> = <strong>50 s</strong>, but metadata-lock waits use <code>lock_wait_timeout</code>, which defaults to <strong>31,536,000 s (one year)</strong> — so set it to a few seconds in migration sessions. <code>EXPLAIN ANALYZE</code> exists since 8.0.18; <code>EXPLAIN FORMAT=TREE</code> gives Postgres-like output.</p>
-<p><strong>The playbook</strong> when "the DB is slow":</p>
-<ol><li><strong>Is it everyone or one query?</strong> DB CPU high → expensive queries; CPU low + connections maxed → locks or pool exhaustion; IOPS at the cap → disk-bound (see Performance Insights / wait events).</li>
-<li><strong>Locks first</strong> (it's the fastest to fix): run the blocker query. Cancel the DDL or terminate the idle-in-transaction root. Don't restart the DB — it kills everything and comes back with a cold cache.</li>
-<li><strong>Top queries</strong>: <code>pg_stat_statements</code> by total time, compare with a baseline snapshot. New entry at the top → recent deploy (roll back). Same query, higher mean → plan flip or data growth.</li>
-<li><strong>Plan</strong>: <code>EXPLAIN (ANALYZE, BUFFERS)</code> on a replica or in a rolled-back transaction; find the first 10x estimate miss.</li>
-<li><strong>Fix the cause</strong>: <code>ANALYZE</code> / extended statistics, an index built <code>CONCURRENTLY</code>, rewrite, or fix N+1 in code.</li>
-<li><strong>Prevent</strong>: timeouts per role, auto_explain on, a migration linter (squawk, strong_migrations) that rejects DDL without <code>lock_timeout</code>, alert on <code>max(now() - xact_start)</code>.</li></ol>`,
-        he: `<p>ב-MySQL יש את אותם רעיונות בשמות אחרים:</p>
+<p>One default deserves attention. Waiting for a row lock times out after <code>innodb_lock_wait_timeout</code> = <strong>50 s</strong>. Waiting for a metadata lock uses <code>lock_wait_timeout</code>, and its default is <strong>31,536,000 s (one year)</strong>. So in migration sessions, set it to a few seconds. For plans, <code>EXPLAIN ANALYZE</code> exists since 8.0.18, and <code>EXPLAIN FORMAT=TREE</code> gives output that resembles Postgres.</p>
+<p>And now the whole lesson as <strong>one playbook</strong>, for the next time someone writes "the DB is slow":</p>
+<ol><li><strong>Is it everyone or one query?</strong> High DB CPU → expensive queries. Low CPU with maxed connections → locks or an exhausted pool. IOPS at the cap → the disk (look at Performance Insights / wait events).</li>
+<li><strong>Locks first</strong>, because they're the fastest to fix. Run the blocker query, and cancel the DDL or terminate the idle-in-transaction root. Don't restart the DB: it kills everything and comes back with a cold cache.</li>
+<li><strong>Top queries.</strong> Sort <code>pg_stat_statements</code> by total time and compare it with a baseline snapshot. A new entry at the top → a recent deploy, so roll back. The same query with a higher mean → a plan flip, or more data.</li>
+<li><strong>The plan.</strong> Run <code>EXPLAIN (ANALYZE, BUFFERS)</code> on a replica or in a transaction that you roll back, and find the first estimate that misses by 10x.</li>
+<li><strong>Fix the cause</strong>: <code>ANALYZE</code> or extended statistics, an index built <code>CONCURRENTLY</code>, a rewrite, or an N+1 fix in the code.</li>
+<li><strong>Prevent the next one</strong>: timeouts per role, auto_explain on, a migration linter (squawk, strong_migrations) that rejects DDL without <code>lock_timeout</code>, and an alert on <code>max(now() - xact_start)</code>.</li></ol>
+<p>So when the next "the DB is slow" arrives, you have a first question to ask instead of a restart: is the CPU high or low?</p>
+<p>Remember: total time finds the query, the gap between estimate and actual explains it, and a quiet database with full connections means locks. To run schema changes that never create such a line, continue to <a href="#/lesson/db-migrations-zero-downtime">zero-downtime migrations</a>. To choose the right index for the query you've found, go to <a href="#/lesson/db-index-kinds">every kind of index</a>.</p>`,
+        he: `<p>ב-MySQL יש את אותם רעיונות בשמות אחרים. הבלוק הזה הולך באותו סדר כמו השיעור: ה-slow log, ה-statements המובילים, וה-locks:</p>
 <pre># slow log (my.cnf or SET GLOBAL)
 slow_query_log = ON
 long_query_time = 0.25
@@ -583,14 +655,16 @@ SELECT * FROM sys.innodb_lock_waits\\G       -- row-lock waits: who blocks whom
 SHOW ENGINE INNODB STATUS\\G                 -- LATEST DETECTED DEADLOCK, TRANSACTIONS
 SHOW PROCESSLIST;  -- "Waiting for table metadata lock" = the ALTER pile-up, MySQL edition
 SELECT * FROM sys.schema_unused_indexes;</pre>
-<p>עובדות מפתח ב-MySQL: המתנה ל-row lock נופלת אחרי <code>innodb_lock_wait_timeout</code> = <strong>50 שניות</strong>, אבל המתנה ל-metadata lock משתמשת ב-<code>lock_wait_timeout</code>, שברירת המחדל שלו היא <strong>31,536,000 שניות (שנה!)</strong> — אז קובעים אותו לכמה שניות ב-sessions של migrations. <code>EXPLAIN ANALYZE</code> קיים מאז 8.0.18; <code>EXPLAIN FORMAT=TREE</code> נותן פלט דומה ל-Postgres.</p>
-<p><strong>ה-playbook</strong> כש"ה-DB איטי":</p>
-<ol><li><strong>זה כולם או query אחד?</strong> CPU של ה-DB גבוה ← queries יקרים; CPU נמוך + connections בתקרה ← locks או מיצוי pool; IOPS בתקרה ← חסום על דיסק (תסתכל ב-Performance Insights / wait events).</li>
-<li><strong>קודם locks</strong> (הכי מהיר לתקן): מריצים את ה-query של החוסמים. מבטלים את ה-DDL או הורגים את ה-root שתקוע idle in transaction. לא עושים restart ל-DB — זה הורג הכול וחוזר עם cache קר.</li>
-<li><strong>Top queries</strong>: <code>pg_stat_statements</code> לפי זמן כולל, משווים ל-snapshot של baseline. רשומה חדשה בראש ← deploy אחרון (rollback). אותו query עם ממוצע גבוה יותר ← plan flip או גידול ב-data.</li>
-<li><strong>Plan</strong>: <code>EXPLAIN (ANALYZE, BUFFERS)</code> על replica או בתוך transaction שעושה rollback; מוצאים את פספוס ההערכה הראשון של פי 10.</li>
-<li><strong>מתקנים את הסיבה</strong>: <code>ANALYZE</code> / extended statistics, index שנבנה <code>CONCURRENTLY</code>, שכתוב, או תיקון N+1 בקוד.</li>
-<li><strong>מונעים</strong>: timeouts לכל role, auto_explain דולק, migration linter (squawk, strong_migrations) שדוחה DDL בלי <code>lock_timeout</code>, alert על <code>max(now() - xact_start)</code>.</li></ol>`
+<p>ברירת מחדל אחת ראויה לתשומת לב. המתנה ל-row lock נופלת אחרי <code>innodb_lock_wait_timeout</code> = <strong>50 שניות</strong>. המתנה ל-metadata lock משתמשת ב-<code>lock_wait_timeout</code>, וברירת המחדל שלו היא <strong>31,536,000 שניות (שנה!)</strong>. לכן ב-sessions של migrations קבע אותו לכמה שניות. בשביל plans, <code>EXPLAIN ANALYZE</code> קיים מאז 8.0.18, ו-<code>EXPLAIN FORMAT=TREE</code> נותן פלט שדומה ל-Postgres.</p>
+<p>ועכשיו כל השיעור כ-<strong>playbook אחד</strong>, לפעם הבאה שמישהו כותב "ה-DB איטי":</p>
+<ol><li><strong>זה כולם או query אחד?</strong> CPU גבוה ב-DB ← queries יקרים. CPU נמוך ו-connections בתקרה ← locks או pool שהתמלא. IOPS בתקרה ← הדיסק (הסתכל ב-Performance Insights / wait events).</li>
+<li><strong>קודם locks</strong>, כי אותם הכי מהיר לתקן. הרץ את ה-query של החוסמים, ובטל את ה-DDL או הרוג את ה-root שתקוע idle in transaction. אל תעשה restart ל-DB: זה הורג הכול וחוזר עם cache קר.</li>
+<li><strong>Top queries.</strong> מיין את <code>pg_stat_statements</code> לפי זמן כולל והשווה ל-snapshot של baseline. רשומה חדשה בראש ← deploy אחרון, אז עשה rollback. אותו query עם ממוצע גבוה יותר ← plan flip, או יותר data.</li>
+<li><strong>ה-plan.</strong> הרץ <code>EXPLAIN (ANALYZE, BUFFERS)</code> על replica או בתוך transaction שתעשה לה rollback, ומצא את ההערכה הראשונה שמפספסת פי 10.</li>
+<li><strong>תקן את הסיבה</strong>: <code>ANALYZE</code> או extended statistics, index שנבנה <code>CONCURRENTLY</code>, שכתוב, או תיקון N+1 בקוד.</li>
+<li><strong>מנע את הפעם הבאה</strong>: timeouts לכל role, auto_explain דולק, migration linter (squawk, strong_migrations) שדוחה DDL בלי <code>lock_timeout</code>, ו-alert על <code>max(now() - xact_start)</code>.</li></ol>
+<p>אז כשיגיע ה-"DB איטי" הבא, יש לך שאלה ראשונה לשאול במקום לעשות restart: ה-CPU גבוה או נמוך?</p>
+<p>זכור: הזמן הכולל מוצא את ה-query, הפער בין ההערכה למציאות מסביר אותו, ו-database שקט עם connections מלאים אומר locks. כדי להריץ שינויי schema שלא יוצרים תור כזה, המשך ל-<a href="#/lesson/db-migrations-zero-downtime">migrations בלי downtime</a>. כדי לבחור את ה-index הנכון ל-query שמצאת, עבור ל-<a href="#/lesson/db-index-kinds">כל סוגי ה-indexes</a>.</p>`
       }
     }
   ],
@@ -696,11 +770,17 @@ INFRA.lessons.push({
   order: 32,
   icon: "🗃️",
   level: 3,
-  minutes: 15,
+  minutes: 16,
   title: { en: "Table Partitioning (vs Sharding)", he: "Partitioning של טבלאות (מול sharding)" },
   tldr: {
     en: "Partitioning splits one big table into many smaller tables on the same server so queries prune irrelevant partitions and retention becomes DROP instead of DELETE; it doesn't add capacity like sharding does, and the partition key must appear in your queries and in every unique constraint.",
     he: "Partitioning מפצל טבלה אחת גדולה להרבה טבלאות קטנות על אותו שרת, כך ש-queries עושים pruning ל-partitions לא רלוונטיים ו-retention הופך ל-DROP במקום DELETE; זה לא מוסיף קיבולת כמו sharding, וה-partition key חייב להופיע ב-queries שלך ובכל unique constraint."
+  },
+  intro: {
+    en: `<p>The rule is simple: keep events for 90 days. So a job runs every night and deletes the old ones. In the first year it took two minutes. Now it runs for six hours, the replicas fall behind until morning, and the strangest part is that the table on disk doesn't get any smaller.</p>
+<p>Deleting row by row is the expensive way to forget. If the table were built from separate pieces, one per day, forgetting a day would mean throwing away one piece. That's partitioning. We'll build such a table, see which queries benefit and which get slower, and move a live 2 TB table to the new structure. First, one confusion to clear up.</p>`,
+    he: `<p>הכלל פשוט: שומרים events במשך 90 יום. אז בכל לילה רץ job שמוחק את הישנים. בשנה הראשונה זה לקח שתי דקות. עכשיו הוא רץ שש שעות, ה-replicas מפגרים עד הבוקר, והכי מוזר, הטבלה בדיסק בכלל לא קטנה.</p>
+<p>למחוק שורה-שורה זו הדרך היקרה לשכוח. אילו הטבלה הייתה בנויה מחלקים נפרדים, אחד לכל יום, לשכוח יום היה אומר לזרוק חלק אחד. זה partitioning. נבנה טבלה כזאת, נראה אילו queries מרוויחים ואילו נהיים איטיים יותר, ונעביר טבלה חיה של 2 TB למבנה החדש. אבל קודם צריך לנקות בלבול אחד.</p>`
   },
   analogy: {
     en: "An accounting firm keeps one giant binder of all invoices since 2015. Splitting it into one binder per month — on the same shelf — makes 'show March 2026' fast and lets you shred 2015 by throwing out whole binders. But it's still one shelf in one office: if the office is too small, you need a second office (sharding). And a question like 'all invoices for client X' still means opening every binder, unless client is how you split.",
@@ -708,32 +788,34 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Partitioning vs sharding: one node vs many", he: "Partitioning מול sharding: node אחד מול הרבה" },
+      h: { en: "Partitioning isn't sharding", he: "partitioning הוא לא sharding" },
       body: {
-        en: `<p>Lesson <code>db-sharding</code> introduced the distinction; here's the precise version:</p>
+        en: `<p>Both split a big table, and that's why people mix them up. The difference is where the pieces live. (Sharding has its own lesson: <a href="#/lesson/db-sharding"><code>db-sharding</code></a>.)</p>
 <table><tr><th></th><th>Partitioning</th><th>Sharding</th></tr>
 <tr><td>Where</td><td>One database server, one catalog</td><td>Many servers, each owns a subset</td></tr>
 <tr><td>Adds CPU/RAM/IOPS?</td><td>No — same machine</td><td>Yes — that's the point</td></tr>
 <tr><td>Transactions, FKs, JOINs</td><td>Normal, ACID across partitions</td><td>Cross-shard = distributed (2PC / sagas)</td></tr>
 <tr><td>Routing</td><td>The planner, automatically</td><td>App, proxy (Vitess) or extension (Citus)</td></tr>
 <tr><td>Main wins</td><td>Pruning, cheap retention, smaller indexes, per-partition maintenance</td><td>Write throughput, storage beyond one box</td></tr></table>
-<p>Partitioning solves <strong>manageability</strong> problems of a big table: a 4 TB table whose vacuum takes 30 hours, whose indexes don't fit in RAM, and whose daily retention <code>DELETE</code> creates 200M dead tuples. It does not make a CPU-bound primary faster. The two compose: Citus shards a table across workers, and each shard can itself be partitioned by time.</p>
-<blockquote>💡 Real world: The usual trigger isn't query speed — it's retention and vacuum. "We must keep 90 days of events and the nightly DELETE runs for 6 hours and bloats the table" is the textbook case for monthly or daily partitions.</blockquote>`,
-        he: `<p>השיעור <code>db-sharding</code> הציג את ההבחנה; הנה הגרסה המדויקת:</p>
+<p>The second row is the one to remember. Partitioning solves <strong>manageability</strong> problems: a 4 TB table whose vacuum takes 30 hours, whose indexes don't fit in RAM, and whose daily retention <code>DELETE</code> creates 200M dead tuples. It doesn't make a CPU-bound primary faster. The two also work together. Citus shards a table across workers, and each shard can itself be partitioned by time.</p>
+<blockquote>💡 Real world: The usual trigger isn't query speed — it's retention and vacuum. "We must keep 90 days of events and the nightly DELETE runs for 6 hours and bloats the table" is the textbook case for monthly or daily partitions.</blockquote>
+<p>That's exactly our table. Let's build it properly.</p>`,
+        he: `<p>שניהם מפצלים טבלה גדולה, ולכן מתבלבלים ביניהם. ההבדל הוא איפה החלקים יושבים. (ל-sharding יש שיעור משלו: <a href="#/lesson/db-sharding"><code>db-sharding</code></a>.)</p>
 <table><tr><th></th><th>Partitioning</th><th>Sharding</th></tr>
 <tr><td>איפה</td><td>שרת DB אחד, catalog אחד</td><td>הרבה שרתים, כל אחד מחזיק חלק</td></tr>
 <tr><td>מוסיף CPU/RAM/IOPS?</td><td>לא — אותה מכונה</td><td>כן — זה כל העניין</td></tr>
 <tr><td>Transactions, FKs, JOINs</td><td>רגיל, ACID בין partitions</td><td>בין shards = מבוזר (2PC / sagas)</td></tr>
 <tr><td>ניתוב</td><td>ה-planner, אוטומטית</td><td>האפליקציה, proxy (Vitess) או extension (Citus)</td></tr>
 <tr><td>הרווח העיקרי</td><td>Pruning, retention זול, indexes קטנים, תחזוקה לכל partition</td><td>throughput של כתיבה, storage מעבר לקופסה אחת</td></tr></table>
-<p>Partitioning פותר בעיות <strong>ניהול</strong> של טבלה גדולה: טבלה של 4 TB שה-vacuum שלה לוקח 30 שעות, שה-indexes שלה לא נכנסים ל-RAM, ושה-<code>DELETE</code> היומי של ה-retention שלה יוצר 200 מיליון dead tuples. הוא לא הופך primary שחסום על CPU למהיר יותר. השניים משתלבים: Citus עושה sharding לטבלה על פני workers, וכל shard יכול בעצמו להיות מחולק ל-partitions לפי זמן.</p>
-<blockquote>💡 מהשטח: הטריגר הרגיל הוא לא מהירות queries — זה retention ו-vacuum. "אנחנו חייבים לשמור 90 יום של events וה-DELETE הלילי רץ 6 שעות ומנפח את הטבלה" זה מקרה ספר הלימוד ל-partitions חודשיים או יומיים.</blockquote>`
+<p>השורה השנייה היא זו שכדאי לזכור. partitioning פותר בעיות <strong>ניהול</strong>: טבלה של 4 TB שה-vacuum שלה לוקח 30 שעות, שה-indexes שלה לא נכנסים ל-RAM, ושה-<code>DELETE</code> היומי של ה-retention שלה יוצר 200 מיליון dead tuples. הוא לא הופך primary שחסום על CPU למהיר יותר. השניים גם משתלבים. Citus עושה sharding לטבלה על פני workers, וכל shard יכול בעצמו להיות מחולק ל-partitions לפי זמן.</p>
+<blockquote>💡 מהשטח: הטריגר הרגיל הוא לא מהירות queries — זה retention ו-vacuum. "אנחנו חייבים לשמור 90 יום של events וה-DELETE הלילי רץ 6 שעות ומנפח את הטבלה" זה מקרה ספר הלימוד ל-partitions חודשיים או יומיים.</blockquote>
+<p>זו בדיוק הטבלה שלנו. בוא נבנה אותה כמו שצריך.</p>`
       }
     },
     {
-      h: { en: "Range, list, hash: real Postgres DDL", he: "Range, list, hash: DDL אמיתי ב-Postgres" },
+      h: { en: "Three ways to cut: range, list and hash", he: "שלוש דרכים לחתוך: range, list ו-hash" },
       body: {
-        en: `<p>Declarative partitioning exists since Postgres 10 (hash partitioning, default partitions and PKs on partitioned tables since 11). The parent holds no data; each partition is a real table.</p>
+        en: `<p>Declarative partitioning exists since Postgres 10. (Hash partitioning, default partitions and PKs on partitioned tables came in 11.) The parent table holds no data, and each partition is a real table. The first example is our events table. Notice its primary key:</p>
 <pre>-- RANGE: time series, the 90% case
 CREATE TABLE events (
   id         bigint GENERATED ALWAYS AS IDENTITY,
@@ -757,9 +839,11 @@ CREATE TABLE accounts_eu PARTITION OF accounts FOR VALUES IN ('eu-west','eu-cent
 CREATE TABLE sessions (...) PARTITION BY HASH (user_id);
 CREATE TABLE sessions_p0 PARTITION OF sessions FOR VALUES WITH (MODULUS 16, REMAINDER 0);
 -- ... p1..p15</pre>
-<p>You can sub-partition (range by month, then hash by tenant), but every level multiplies the partition count. Inserts whose key has no partition fail with <code>ERROR: no partition of relation "events" found for row</code> — which is why pre-creating future partitions matters. A <code>DEFAULT</code> partition prevents that error but has a trap: when you later create a partition for a range, Postgres must scan the default partition to make sure no rows belong to the new range, under a lock.</p>
-<p>Hash partitioning is for spreading I/O and vacuum work, not for pruning by range; changing the modulus later means rewriting everything. It's also the closest single-node analogue of hash sharding.</p>`,
-        he: `<p>Declarative partitioning קיים מאז Postgres 10 (hash partitioning, default partitions ו-PK על טבלאות מחולקות מאז 11). ה-parent לא מחזיק data; כל partition הוא טבלה אמיתית.</p>
+<p><strong>Range</strong> fits anything that grows with time, and that's the common case. <strong>List</strong> fits a small set of known values. <strong>Hash</strong> spreads rows evenly when there's no natural range. It's good for spreading I/O and vacuum work, not for pruning by range, and changing the modulus later means rewriting everything. It's the closest thing to hash sharding on a single node.</p>
+<p>You can also partition a partition (by month, and then by a hash of the tenant), but every level multiplies the number of partitions.</p>
+<p>What happens to a row that has no matching partition? The insert fails with <code>ERROR: no partition of relation "events" found for row</code>. So future partitions must be created in advance. A <code>DEFAULT</code> partition prevents the error, but it has a trap. When you later create a partition for some range, Postgres must scan the default one to make sure that no row belongs to the new range, and it does so under a lock.</p>
+<p>The table is cut into pieces. Which queries will notice?</p>`,
+        he: `<p>declarative partitioning קיים מאז Postgres 10. (hash partitioning, default partitions ו-PK על טבלאות מחולקות הגיעו ב-11.) טבלת ה-parent לא מחזיקה data, וכל partition הוא טבלה אמיתית. הדוגמה הראשונה היא טבלת ה-events שלנו. שים לב ל-primary key שלה:</p>
 <pre>-- RANGE: time series, the 90% case
 CREATE TABLE events (
   id         bigint GENERATED ALWAYS AS IDENTITY,
@@ -783,50 +867,57 @@ CREATE TABLE accounts_eu PARTITION OF accounts FOR VALUES IN ('eu-west','eu-cent
 CREATE TABLE sessions (...) PARTITION BY HASH (user_id);
 CREATE TABLE sessions_p0 PARTITION OF sessions FOR VALUES WITH (MODULUS 16, REMAINDER 0);
 -- ... p1..p15</pre>
-<p>אפשר לעשות sub-partitioning (range לפי חודש, ואז hash לפי tenant), אבל כל רמה מכפילה את מספר ה-partitions. inserts שאין partition ל-key שלהם נכשלים עם <code>ERROR: no partition of relation "events" found for row</code> — ולכן חשוב ליצור מראש partitions עתידיים. partition מסוג <code>DEFAULT</code> מונע את השגיאה אבל יש בו מלכודת: כשאתה יוצר אחר כך partition לטווח, Postgres חייב לסרוק את ה-default כדי לוודא שאין בו שורות ששייכות לטווח החדש — תחת lock.</p>
-<p>Hash partitioning נועד לפזר I/O ועבודת vacuum, לא ל-pruning לפי טווח; לשנות את ה-modulus אחר כך אומר לכתוב הכול מחדש. זו גם האנלוגיה הכי קרובה, על node אחד, ל-hash sharding.</p>`
+<p><strong>Range</strong> מתאים לכל מה שגדל עם הזמן, וזה המקרה הנפוץ. <strong>List</strong> מתאים לקבוצה קטנה של ערכים ידועים. <strong>Hash</strong> מפזר שורות באופן אחיד כשאין טווח טבעי. הוא טוב לפיזור I/O ועבודת vacuum, לא ל-pruning לפי טווח, ולשנות את ה-modulus אחר כך אומר לכתוב הכול מחדש. על node אחד זה הדבר הכי קרוב ל-hash sharding.</p>
+<p>אפשר גם לחלק partition ל-partitions (לפי חודש, ואז לפי hash של ה-tenant), אבל כל רמה מכפילה את מספר ה-partitions.</p>
+<p>מה קורה לשורה שאין לה partition מתאים? ה-insert נכשל עם <code>ERROR: no partition of relation "events" found for row</code>. לכן חייבים ליצור partitions עתידיים מראש. partition מסוג <code>DEFAULT</code> מונע את השגיאה, אבל יש בו מלכודת. כשתיצור אחר כך partition לטווח כלשהו, Postgres חייב לסרוק את ה-default כדי לוודא שאין בו שורות ששייכות לטווח החדש, והוא עושה את זה תחת lock.</p>
+<p>הטבלה חתוכה לחלקים. אילו queries ירגישו בזה?</p>`
       }
     },
     {
-      h: { en: "Pruning, partition-wise joins, and global uniqueness", he: "Pruning, partition-wise joins, ו-uniqueness גלובלי" },
+      h: { en: "Fast queries, slow queries, and a problem with uniqueness", he: "queries מהירים, queries איטיים, ובעיה עם uniqueness" },
       body: {
-        en: `<p><strong>Partition pruning</strong> removes partitions that can't match. It happens at plan time for constants and at execution time (PG 11+) for parameters and stable functions like <code>now()</code>:</p>
+        en: `<p>The gain for reads is <strong>partition pruning</strong>: Postgres skips the partitions that can't match. It does so at plan time for constants, and at execution time (PG 11+) for parameters and stable functions such as <code>now()</code>. In the plan it looks like this:</p>
 <pre>EXPLAIN SELECT count(*) FROM events WHERE created_at &gt;= now() - interval '1 day';
  Aggregate
    -&gt;  Append
          Subplans Removed: 34                       &lt;-- runtime pruning worked
          -&gt;  Index Only Scan using events_2026_11_created_at_idx on events_2026_11</pre>
-<p>Pruning does <strong>not</strong> happen when:</p>
-<ul><li>The query doesn't filter on the partition key: <code>WHERE tenant_id = 7</code> on a table partitioned by time scans all 36 partitions (36 index lookups, 36x planning work).</li>
-<li>The key is wrapped in an expression: <code>WHERE date_trunc('day', created_at) = '2026-11-14'</code> or <code>WHERE created_at::date = ...</code>. Rewrite as a range: <code>created_at &gt;= '2026-11-14' AND created_at &lt; '2026-11-15'</code>.</li>
-<li><code>enable_partition_pruning</code> is off, or a type mismatch blocks it (comparing timestamptz with a text parameter through a cast on the column).</li>
-<li>The filter comes from a join (<code>JOIN dates d ON e.created_at = d.day WHERE d.flag</code>): runtime pruning only happens for nested loop parameters, not for hash joins.</li></ul>
-<p><strong>Partition-wise joins and aggregates</strong>: if two tables are partitioned identically (same key, same bounds) and joined on the key, Postgres can join partition-to-partition instead of building one giant hash table. Both <code>enable_partitionwise_join</code> and <code>enable_partitionwise_aggregate</code> are <strong>off by default</strong> because they increase planning time; turn them on per session for analytics.</p>
-<p><strong>Uniqueness</strong>: Postgres has no global indexes. A <code>PRIMARY KEY</code> or <code>UNIQUE</code> constraint must include all partition key columns, because each partition enforces it locally. So "email is unique across all of <code>users</code>" can't be enforced if users is partitioned by <code>created_at</code>. Options: partition by the unique key instead, keep a small non-partitioned lookup table (<code>user_emails(email PRIMARY KEY, user_id)</code>), or rely on globally unique generated ids (identity/UUIDv7) and accept <code>(id, created_at)</code> as the PK. Foreign keys <em>referencing</em> a partitioned table are supported since PG 12, but they need that composite key.</p>
-<blockquote>⚠️ Production tip: Count the cost of unpruned queries. A query that touches 1,000 partitions has to plan and lock all 1,000 (each partition and each of its indexes needs a lock), which overflows the per-backend fast-path lock slots and causes <code>LWLock:LockManager</code> contention at high QPS. Keep partitions in the hundreds, not tens of thousands, and make every hot query filter on the key.</blockquote>`,
-        he: `<p><strong>Partition pruning</strong> מוציא partitions שלא יכולים להתאים. זה קורה בזמן ה-planning לקבועים, ובזמן הריצה (PG 11+) לפרמטרים ולפונקציות stable כמו <code>now()</code>:</p>
+<p>"Subplans Removed: 34" means that 34 partitions weren't touched. If you don't see pruning in the plan of a hot query, look for one of these reasons:</p>
+<ul><li>The query doesn't filter on the partition key. <code>WHERE tenant_id = 7</code> on a table partitioned by time goes through all 36 partitions: 36 index lookups, and 36x the planning work.</li>
+<li>The key is wrapped in an expression: <code>WHERE date_trunc('day', created_at) = '2026-11-14'</code> or <code>WHERE created_at::date = ...</code>. Rewrite it as a range: <code>created_at &gt;= '2026-11-14' AND created_at &lt; '2026-11-15'</code>.</li>
+<li><code>enable_partition_pruning</code> is off, or a type mismatch puts a cast on the column (timestamptz compared with a text parameter).</li>
+<li>The filter comes from a join (<code>JOIN dates d ON e.created_at = d.day WHERE d.flag</code>). Runtime pruning works for the parameters of a nested loop, not for hash joins.</li></ul>
+<p><strong>Partition-wise joins and aggregates</strong> are a bonus for analytics. If two tables are partitioned identically (same key, same bounds) and joined on that key, Postgres can join them piece by piece instead of building one giant hash table. Both <code>enable_partitionwise_join</code> and <code>enable_partitionwise_aggregate</code> are <strong>off by default</strong>, because they increase planning time. Turn them on per session.</p>
+<p>And there's a real cost: <strong>uniqueness</strong>. Postgres has no global indexes. Each partition enforces a <code>PRIMARY KEY</code> or <code>UNIQUE</code> constraint only for itself, so the constraint must include all the columns of the partition key. If <code>users</code> is partitioned by <code>created_at</code>, "email is unique across all users" can't be enforced.</p>
+<p>You have three ways out. Partition by the unique key instead. Keep a small non-partitioned lookup table (<code>user_emails(email PRIMARY KEY, user_id)</code>). Or rely on ids that are globally unique when generated (identity/UUIDv7), and accept <code>(id, created_at)</code> as the PK. Foreign keys that <em>reference</em> a partitioned table are supported since PG 12, but they need that composite key too.</p>
+<blockquote>⚠️ Production tip: Count the cost of unpruned queries. A query that touches 1,000 partitions has to plan and lock all 1,000 (each partition and each of its indexes needs a lock), which overflows the per-backend fast-path lock slots and causes <code>LWLock:LockManager</code> contention at high QPS. Keep partitions in the hundreds, not tens of thousands, and make every hot query filter on the key.</blockquote>
+<p>The reads are clear. Now for the reason we came: forgetting old data.</p>`,
+        he: `<p>הרווח לקריאות הוא <strong>partition pruning</strong>: Postgres מדלג על partitions שלא יכולים להתאים. הוא עושה את זה בזמן ה-planning לקבועים, ובזמן הריצה (PG 11+) לפרמטרים ולפונקציות stable כמו <code>now()</code>. ב-plan זה נראה כך:</p>
 <pre>EXPLAIN SELECT count(*) FROM events WHERE created_at &gt;= now() - interval '1 day';
  Aggregate
    -&gt;  Append
          Subplans Removed: 34                       &lt;-- runtime pruning worked
          -&gt;  Index Only Scan using events_2026_11_created_at_idx on events_2026_11</pre>
-<p>Pruning <strong>לא</strong> קורה כש:</p>
-<ul><li>ה-query לא מסנן לפי ה-partition key: <code>WHERE tenant_id = 7</code> על טבלה שמחולקת לפי זמן סורק את כל 36 ה-partitions (36 חיפושים ב-index, פי 36 עבודת planning).</li>
-<li>ה-key עטוף בביטוי: <code>WHERE date_trunc('day', created_at) = '2026-11-14'</code> או <code>WHERE created_at::date = ...</code>. כותבים מחדש כטווח: <code>created_at &gt;= '2026-11-14' AND created_at &lt; '2026-11-15'</code>.</li>
-<li><code>enable_partition_pruning</code> כבוי, או אי-התאמה של טיפוסים חוסמת אותו (השוואה של timestamptz לפרמטר טקסט דרך cast על העמודה).</li>
-<li>הסינון מגיע מ-join (<code>JOIN dates d ON e.created_at = d.day WHERE d.flag</code>): runtime pruning קורה רק לפרמטרים של nested loop, לא ל-hash joins.</li></ul>
-<p><strong>Partition-wise joins ו-aggregates</strong>: אם שתי טבלאות מחולקות באופן זהה (אותו key, אותם גבולות) ומחוברות לפי ה-key, Postgres יכול לעשות join של partition מול partition במקום לבנות hash table ענק אחד. גם <code>enable_partitionwise_join</code> וגם <code>enable_partitionwise_aggregate</code> <strong>כבויים כברירת מחדל</strong> כי הם מגדילים את זמן ה-planning; מדליקים אותם ל-session של analytics.</p>
-<p><strong>Uniqueness</strong>: ב-Postgres אין global indexes. <code>PRIMARY KEY</code> או <code>UNIQUE</code> חייבים לכלול את כל עמודות ה-partition key, כי כל partition אוכף אותם מקומית. אז "email ייחודי בכל טבלת <code>users</code>" לא ניתן לאכיפה אם users מחולקת לפי <code>created_at</code>. אפשרויות: לחלק לפי ה-key הייחודי, להחזיק טבלת lookup קטנה לא מחולקת (<code>user_emails(email PRIMARY KEY, user_id)</code>), או לסמוך על ids ייחודיים גלובלית (identity/UUIDv7) ולקבל את <code>(id, created_at)</code> כ-PK. Foreign keys ש<em>מצביעים</em> לטבלה מחולקת נתמכים מאז PG 12, אבל הם צריכים את ה-key המורכב הזה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תחשב את המחיר של queries בלי pruning. query שנוגע ב-1,000 partitions צריך לתכנן ולנעול את כל ה-1,000 (כל partition וכל index שלו צריכים lock), וזה גולש מעבר ל-slots של fast-path locks לכל backend וגורם לתחרות על <code>LWLock:LockManager</code> ב-QPS גבוה. תחזיק partitions במאות, לא בעשרות אלפים, ותדאג שכל query חם יסנן לפי ה-key.</blockquote>`
+<p>"Subplans Removed: 34" אומר שב-34 partitions לא נגעו. אם אתה לא רואה pruning ב-plan של query חם, חפש אחת מהסיבות האלה:</p>
+<ul><li>ה-query לא מסנן לפי ה-partition key. <code>WHERE tenant_id = 7</code> על טבלה שמחולקת לפי זמן עובר על כל 36 ה-partitions, כלומר עושה 36 חיפושים ב-index ופי 36 עבודת planning.</li>
+<li>ה-key עטוף בביטוי: <code>WHERE date_trunc('day', created_at) = '2026-11-14'</code> או <code>WHERE created_at::date = ...</code>. כתוב אותו מחדש כטווח: <code>created_at &gt;= '2026-11-14' AND created_at &lt; '2026-11-15'</code>.</li>
+<li><code>enable_partition_pruning</code> כבוי, או שאי-התאמה של טיפוסים מכניסה cast על העמודה (timestamptz מול פרמטר טקסט).</li>
+<li>הסינון מגיע מ-join (<code>JOIN dates d ON e.created_at = d.day WHERE d.flag</code>). runtime pruning עובד לפרמטרים של nested loop, לא ל-hash joins.</li></ul>
+<p><strong>Partition-wise joins ו-aggregates</strong> הם בונוס ל-analytics. אם שתי טבלאות מחולקות באופן זהה (אותו key, אותם גבולות) ומחוברות לפי ה-key הזה, Postgres יכול לחבר אותן חלק מול חלק במקום לבנות hash table ענק אחד. גם <code>enable_partitionwise_join</code> וגם <code>enable_partitionwise_aggregate</code> <strong>כבויים כברירת מחדל</strong>, כי הם מגדילים את זמן ה-planning. מדליקים אותם לכל session בנפרד.</p>
+<p>ויש גם מחיר אמיתי: <strong>uniqueness</strong>. ב-Postgres אין global indexes. כל partition אוכף <code>PRIMARY KEY</code> או <code>UNIQUE</code> רק אצלו, ולכן ה-constraint חייב לכלול את כל העמודות של ה-partition key. אם <code>users</code> מחולקת לפי <code>created_at</code>, אי אפשר לאכוף "email ייחודי בין כל המשתמשים".</p>
+<p>יש שלוש דרכים לצאת מזה. לחלק לפי ה-key הייחודי. להחזיק טבלת lookup קטנה ולא מחולקת (<code>user_emails(email PRIMARY KEY, user_id)</code>). או לסמוך על ids שנוצרים ייחודיים גלובלית (identity/UUIDv7), ולקבל את <code>(id, created_at)</code> כ-PK. foreign keys ש<em>מצביעים</em> לטבלה מחולקת נתמכים מאז PG 12, אבל גם הם צריכים את ה-key המורכב הזה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תחשב את המחיר של queries בלי pruning. query שנוגע ב-1,000 partitions צריך לתכנן ולנעול את כל ה-1,000 (כל partition וכל index שלו צריכים lock), וזה גולש מעבר ל-slots של fast-path locks לכל backend וגורם לתחרות על <code>LWLock:LockManager</code> ב-QPS גבוה. תחזיק partitions במאות, לא בעשרות אלפים, ותדאג שכל query חם יסנן לפי ה-key.</blockquote>
+<p>הקריאות ברורות. עכשיו לסיבה שבגללה באנו: לשכוח data ישן.</p>`
       }
     },
     {
-      h: { en: "Retention, pg_partman, and choosing key & size", he: "Retention, pg_partman, ובחירת key וגודל" },
+      h: { en: "From six hours to milliseconds: retention by DROP", he: "משש שעות למילישניות: retention עם DROP" },
       body: {
-        en: `<p><strong>Retention by DROP vs DELETE</strong>: deleting 30 days of a 3B-row table (~250M rows) writes 250M dead tuples, generates tens of GB of WAL (replicas lag), and leaves bloat that vacuum must clean for hours — while the table never shrinks on disk. Dropping a partition is a catalog operation: milliseconds, no WAL for the data, disk space returned immediately.</p>
+        en: `<p>Deleting 30 days from a 3B-row table (~250M rows) writes 250M dead tuples and tens of GB of WAL, so the replicas lag. Then vacuum cleans the bloat for hours, and the table still doesn't shrink on disk. That's our nightly job. Dropping a partition only changes the catalog. It takes milliseconds, writes no WAL for the data, and returns the disk space immediately:</p>
 <pre>ALTER TABLE events DETACH PARTITION events_2026_08 CONCURRENTLY;  -- PG 14+, no long lock on parent
 DROP TABLE events_2026_08;            -- or: pg_dump it to S3 first, then drop</pre>
-<p><strong>pg_partman</strong> automates creating future partitions and dropping old ones (v5 syntax):</p>
+<p>There's one catch. <code>DETACH ... CONCURRENTLY</code> isn't allowed while the table has a <code>DEFAULT</code> partition, like the one in our first example. In that case use a plain <code>DETACH</code> with a short <code>lock_timeout</code>, or do without the default.</p>
+<p>Nobody should create tomorrow's partition by hand. <strong>pg_partman</strong> creates future partitions and drops old ones (this is the v5 syntax):</p>
 <pre>CREATE EXTENSION pg_partman SCHEMA partman;
 SELECT partman.create_parent(
   p_parent_table =&gt; 'public.events',
@@ -838,12 +929,15 @@ UPDATE partman.part_config
  WHERE parent_table = 'public.events';
 -- run maintenance hourly: pg_partman_bgw background worker, or pg_cron:
 SELECT cron.schedule('@hourly', $$CALL partman.run_maintenance_proc()$$);</pre>
-<p>Monitor it: if maintenance silently stops, you'll hit "no partition found" errors the day premake runs out — alert on "newest partition upper bound - now() &lt; 2 days".</p>
-<p><strong>Choosing the key</strong>: it must be (1) in the <code>WHERE</code> of your hot queries, (2) the axis you expire data on, and (3) immutable — updating the key moves the row between partitions (a delete + insert). <code>created_at</code> fits almost every event/log/audit table. <strong>Choosing the size</strong>: aim for partitions of roughly a few GB to ~50 GB, and a total count in the tens to low hundreds. 1 TB/month → daily partitions (~33 GB each). 20 GB/month → monthly. Thousands of tiny daily partitions make planning slower than the scan you saved.</p>`,
-        he: `<p><strong>Retention ע״י DROP מול DELETE</strong>: מחיקה של 30 יום מטבלה של 3 מיליארד שורות (בערך 250 מיליון שורות) כותבת 250 מיליון dead tuples, מייצרת עשרות GB של WAL (ה-replicas מפגרים), ומשאירה bloat שה-vacuum צריך לנקות שעות — והטבלה אף פעם לא מתכווצת בדיסק. מחיקת partition היא פעולת catalog: מילישניות, בלי WAL ל-data, והמקום בדיסק חוזר מיד.</p>
+<p>From here on, seven days are always ready in advance, and anything older than 90 days disappears. Monitor it, though. If the maintenance silently stops, inserts start failing with "no partition found" on the day the premade partitions run out. Alert on "newest partition upper bound - now() &lt; 2 days".</p>
+<p>Two choices remain, and both are hard to change later. <strong>The key</strong> must be (1) in the <code>WHERE</code> of your hot queries, (2) the axis on which data expires, and (3) immutable, because updating it moves the row to another partition (a delete + insert). <code>created_at</code> fits almost every table of events, logs or audit.</p>
+<p><strong>The size</strong> should be roughly a few GB to ~50 GB per partition, with a total in the tens to low hundreds. For 1 TB/month choose daily partitions (~33 GB each), and for 20 GB/month choose monthly. With thousands of tiny daily partitions, planning takes longer than the scan you saved.</p>
+<p>All this assumed a new table. Yours probably already exists, and it's full.</p>`,
+        he: `<p>מחיקה של 30 יום מטבלה של 3 מיליארד שורות (בערך 250 מיליון שורות) כותבת 250 מיליון dead tuples ועשרות GB של WAL, ולכן ה-replicas מפגרים. אחר כך ה-vacuum מנקה את ה-bloat במשך שעות, והטבלה עדיין לא מתכווצת בדיסק. זה ה-job הלילי שלנו. מחיקה של partition משנה רק את ה-catalog. היא לוקחת מילישניות, לא כותבת WAL ל-data, ומחזירה את המקום בדיסק מיד:</p>
 <pre>ALTER TABLE events DETACH PARTITION events_2026_08 CONCURRENTLY;  -- PG 14+, no long lock on parent
 DROP TABLE events_2026_08;            -- or: pg_dump it to S3 first, then drop</pre>
-<p><strong>pg_partman</strong> עושה אוטומציה ליצירת partitions עתידיים ולמחיקת ישנים (תחביר v5):</p>
+<p>יש מלכוד אחד. <code>DETACH ... CONCURRENTLY</code> אסור כל עוד יש לטבלה partition מסוג <code>DEFAULT</code>, כמו בדוגמה הראשונה שלנו. במקרה כזה השתמש ב-<code>DETACH</code> רגיל עם <code>lock_timeout</code> קצר, או ותר על ה-default.</p>
+<p>אף אחד לא אמור ליצור ביד את ה-partition של מחר. <strong>pg_partman</strong> יוצר partitions עתידיים ומוחק ישנים (זה התחביר של v5):</p>
 <pre>CREATE EXTENSION pg_partman SCHEMA partman;
 SELECT partman.create_parent(
   p_parent_table =&gt; 'public.events',
@@ -855,17 +949,20 @@ UPDATE partman.part_config
  WHERE parent_table = 'public.events';
 -- run maintenance hourly: pg_partman_bgw background worker, or pg_cron:
 SELECT cron.schedule('@hourly', $$CALL partman.run_maintenance_proc()$$);</pre>
-<p>תנטר את זה: אם ה-maintenance מפסיק בשקט, תקבל שגיאות "no partition found" ביום שה-premake נגמר — alert על "הגבול העליון של ה-partition החדש ביותר פחות now() קטן מיומיים".</p>
-<p><strong>בחירת ה-key</strong>: הוא חייב להיות (1) ב-<code>WHERE</code> של ה-queries החמים, (2) הציר שלפיו data פג תוקף, ו-(3) קבוע — עדכון ה-key מעביר את השורה בין partitions (delete + insert). <code>created_at</code> מתאים כמעט לכל טבלת events/logs/audit. <strong>בחירת הגודל</strong>: כוון ל-partitions בסדר גודל של כמה GB עד בערך 50 GB, ולמספר כולל של עשרות עד מאות בודדות. 1 TB לחודש ← partitions יומיים (בערך 33 GB כל אחד). 20 GB לחודש ← חודשיים. אלפי partitions יומיים קטנטנים הופכים את ה-planning לאיטי יותר מהסריקה שחסכת.</p>`
+<p>מכאן והלאה, שבעה ימים תמיד מוכנים מראש, וכל מה שישן מ-90 יום נעלם. אבל נטר את זה. אם ה-maintenance מפסיק בשקט, inserts יתחילו להיכשל עם "no partition found" ביום שבו ה-partitions המוכנים נגמרים. הגדר alert על "הגבול העליון של ה-partition החדש ביותר פחות <code>now()</code> קטן מיומיים".</p>
+<p>נשארו שתי בחירות, ואת שתיהן קשה לשנות אחר כך. <strong>ה-key</strong> חייב להיות (1) ב-<code>WHERE</code> של ה-queries החמים, (2) הציר שלפיו ה-data פג תוקף, ו-(3) קבוע, כי עדכון שלו מעביר את השורה ל-partition אחר (delete + insert). <code>created_at</code> מתאים כמעט לכל טבלה של events, לוגים או audit.</p>
+<p><strong>הגודל</strong> צריך להיות בערך כמה GB עד 50 GB ל-partition, עם מספר כולל של עשרות עד מאות בודדות. ל-1 TB לחודש בחר partitions יומיים (בערך 33 GB כל אחד), ול-20 GB לחודש בחר חודשיים. עם אלפי partitions יומיים קטנטנים, ה-planning לוקח יותר זמן מהסריקה שחסכת.</p>
+<p>כל זה הניח טבלה חדשה. שלך כנראה כבר קיימת, והיא מלאה.</p>`
       }
     },
     {
-      h: { en: "MySQL, BigQuery, ClickHouse — and migrating a live table", he: "MySQL, BigQuery, ClickHouse — והעברה של טבלה חיה" },
+      h: { en: "Other databases, and moving a live 2 TB table", he: "databases אחרים, ולהעביר טבלה חיה של 2 TB" },
       body: {
-        en: `<p><strong>MySQL</strong> supports <code>RANGE</code>, <code>LIST</code>, <code>HASH</code> and <code>KEY</code> partitioning, up to 8,192 partitions. Same uniqueness rule, stricter: <em>every</em> unique key (including the PK) must include all partitioning columns, and partitioned InnoDB tables can't have foreign keys at all. Retention is <code>ALTER TABLE logs DROP PARTITION p2026_08;</code> and <code>EXCHANGE PARTITION</code> swaps a partition with a plain table instantly (great for bulk loads and archiving).</p>
-<p><strong>BigQuery</strong> partitions by a DATE/TIMESTAMP column, ingestion time, or integer range (up to 10,000 partitions per table), and <em>clusters</em> within a partition by up to 4 columns. Since you pay per byte scanned, pruning is a cost control: set <code>require_partition_filter = true</code> so a query without a date filter fails instead of scanning 40 TB (~$250 at on-demand pricing).</p>
-<p><strong>ClickHouse</strong>: <code>PARTITION BY toYYYYMM(ts)</code> is for data management (drop, move to cold storage, TTL); the <code>ORDER BY</code> sorting key is what makes queries fast. Over-partitioning (e.g. by user id) creates too many small parts and triggers <code>Too many parts</code> insert errors — monthly or daily is the norm.</p>
-<p><strong>Migrating an existing 2 TB table online</strong> (Postgres): you can't <code>ALTER TABLE ... PARTITION BY</code> in place. The low-downtime pattern:</p>
+        en: `<p>First, a short look around, because the word "partition" means slightly different things elsewhere.</p>
+<p><strong>MySQL</strong> supports <code>RANGE</code>, <code>LIST</code>, <code>HASH</code> and <code>KEY</code>, up to 8,192 partitions. Its uniqueness rule is stricter: <em>every</em> unique key, including the PK, must include all the partitioning columns, and partitioned InnoDB tables can't have foreign keys at all. Retention is <code>ALTER TABLE logs DROP PARTITION p2026_08;</code>. <code>EXCHANGE PARTITION</code> swaps a partition with a plain table instantly, which is great for bulk loads and archiving.</p>
+<p><strong>BigQuery</strong> partitions by a DATE/TIMESTAMP column, by ingestion time or by an integer range (up to 10,000 partitions per table), and <em>clusters</em> inside a partition by up to 4 columns. Since you pay per byte scanned, pruning saves money. Set <code>require_partition_filter = true</code>, and a query without a date filter fails instead of scanning 40 TB (~$250 at on-demand pricing).</p>
+<p>In <strong>ClickHouse</strong>, <code>PARTITION BY toYYYYMM(ts)</code> is for managing data (drop, move to cold storage, TTL), and it's the <code>ORDER BY</code> sorting key that makes queries fast. Partitioning too finely, e.g. by user id, creates many small parts and ends in <code>Too many parts</code> errors. Monthly or daily is the norm.</p>
+<p>Now to <strong>our existing 2 TB table</strong> in Postgres. You can't run <code>ALTER TABLE ... PARTITION BY</code> on it in place. The trick is to turn the whole old table into one big partition of a new one, and the slow part, checking that its rows fit the range, is done in advance without blocking anyone:</p>
 <pre>-- 1. Prove the old data fits one range without a long lock
 ALTER TABLE events ADD CONSTRAINT events_legacy_range
   CHECK (created_at &gt;= '2015-01-01' AND created_at &lt; '2026-12-01') NOT VALID;
@@ -882,11 +979,15 @@ CREATE TABLE events_2026_12 PARTITION OF events FOR VALUES FROM ('2026-12-01') T
 COMMIT;
 -- 3. New rows land in new partitions; the legacy one ages out and is dropped
 --    after the retention window (or is moved out in batches into proper partitions).</pre>
-<p>Watch the details: indexes and the PK must be created on the parent (the legacy partition's matching indexes get attached), the PK must now include <code>created_at</code>, and sequences/identity must keep working. The alternatives — logical replication into a new partitioned table and a cutover, or batch-copying with triggers — take longer but avoid one giant legacy partition.</p>`,
-        he: `<p><strong>MySQL</strong> תומך ב-partitioning מסוג <code>RANGE</code>, <code>LIST</code>, <code>HASH</code> ו-<code>KEY</code>, עד 8,192 partitions. אותו חוק uniqueness, רק קשוח יותר: <em>כל</em> unique key (כולל ה-PK) חייב לכלול את כל עמודות ה-partitioning, וטבלאות InnoDB מחולקות לא יכולות להחזיק foreign keys בכלל. Retention זה <code>ALTER TABLE logs DROP PARTITION p2026_08;</code>, ו-<code>EXCHANGE PARTITION</code> מחליף partition בטבלה רגילה באופן מיידי (מצוין ל-bulk loads ולארכוב).</p>
-<p><strong>BigQuery</strong> מחלק לפי עמודת DATE/TIMESTAMP, זמן ingestion, או טווח של integer (עד 10,000 partitions לטבלה), ועושה <em>clustering</em> בתוך partition לפי עד 4 עמודות. מכיוון שמשלמים לפי bytes שנסרקו, pruning הוא בקרת עלויות: מגדירים <code>require_partition_filter = true</code> כדי ש-query בלי סינון תאריך ייכשל במקום לסרוק 40 TB (בערך $250 במחיר on-demand).</p>
-<p><strong>ClickHouse</strong>: <code>PARTITION BY toYYYYMM(ts)</code> נועד לניהול data (מחיקה, העברה ל-cold storage, TTL); ה-sorting key ב-<code>ORDER BY</code> הוא מה שהופך queries למהירים. over-partitioning (למשל לפי user id) יוצר יותר מדי parts קטנים וגורם לשגיאות insert של <code>Too many parts</code> — חודשי או יומי זה הנורמה.</p>
-<p><strong>להעביר טבלה קיימת של 2 TB ל-partitions online</strong> (Postgres): אי אפשר לעשות <code>ALTER TABLE ... PARTITION BY</code> במקום. הדפוס עם מינימום downtime:</p>
+<p>Step 1 scans the table, but allows reads and writes. Step 2 takes a moment, because the constraint already proves that the old rows fit. From then on, new rows go to new partitions.</p>
+<p>Watch the details. Create the indexes and the PK on the parent (the matching indexes of the legacy partition get attached), include <code>created_at</code> in the PK, and make sure that the sequence or identity keeps working. The alternatives are logical replication into a new partitioned table with a cutover, or copying in batches with triggers. They take longer, but don't leave you with one giant legacy partition.</p>
+<p>After the retention window passes, that legacy partition is dropped too, and the nightly six-hour job is gone. In its place there's a <code>DROP</code> that nobody notices.</p>
+<p>Remember: partition for retention and maintenance, filter every hot query by the key, and keep the count in the hundreds. If one machine really isn't enough, continue to <a href="#/lesson/db-sharding">sharding</a>. For the locks behind such a swap, go to <a href="#/lesson/db-migrations-zero-downtime">zero-downtime migrations</a>.</p>`,
+        he: `<p>קודם מבט קצר מסביב, כי המילה "partition" אומרת במקומות אחרים דברים קצת שונים.</p>
+<p><strong>MySQL</strong> תומך ב-<code>RANGE</code>, <code>LIST</code>, <code>HASH</code> ו-<code>KEY</code>, עד 8,192 partitions. חוק ה-uniqueness שלו קשוח יותר: <em>כל</em> unique key, כולל ה-PK, חייב לכלול את כל עמודות ה-partitioning, וטבלאות InnoDB מחולקות לא יכולות להחזיק foreign keys בכלל. ה-retention הוא <code>ALTER TABLE logs DROP PARTITION p2026_08;</code>. הפקודה <code>EXCHANGE PARTITION</code> מחליפה partition בטבלה רגילה באופן מיידי, וזה מצוין ל-bulk loads ולארכוב.</p>
+<p><strong>BigQuery</strong> מחלק לפי עמודת DATE/TIMESTAMP, לפי זמן ingestion או לפי טווח של integer (עד 10,000 partitions לטבלה), ועושה <em>clustering</em> בתוך partition לפי עד 4 עמודות. משלמים לפי bytes שנסרקו, ולכן pruning חוסך כסף. הגדר <code>require_partition_filter = true</code>, ו-query בלי סינון תאריך ייכשל במקום לסרוק 40 TB (בערך $250 במחיר on-demand).</p>
+<p>ב-<strong>ClickHouse</strong>, <code>PARTITION BY toYYYYMM(ts)</code> נועד לניהול ה-data (מחיקה, העברה ל-cold storage, TTL), ומי שהופך queries למהירים הוא ה-sorting key ב-<code>ORDER BY</code>. חלוקה דקה מדי, למשל לפי user id, יוצרת הרבה parts קטנים ונגמרת בשגיאות <code>Too many parts</code>. חודשי או יומי זה הנורמה.</p>
+<p>ועכשיו ל<strong>טבלה הקיימת שלנו, 2 TB</strong> ב-Postgres. אי אפשר להריץ עליה <code>ALTER TABLE ... PARTITION BY</code> במקום. הטריק הוא להפוך את כל הטבלה הישנה ל-partition אחד גדול של טבלה חדשה. את החלק האיטי, הבדיקה שהשורות שלה נכנסות לטווח, עושים מראש ובלי לחסום אף אחד:</p>
 <pre>-- 1. Prove the old data fits one range without a long lock
 ALTER TABLE events ADD CONSTRAINT events_legacy_range
   CHECK (created_at &gt;= '2015-01-01' AND created_at &lt; '2026-12-01') NOT VALID;
@@ -903,7 +1004,10 @@ CREATE TABLE events_2026_12 PARTITION OF events FOR VALUES FROM ('2026-12-01') T
 COMMIT;
 -- 3. New rows land in new partitions; the legacy one ages out and is dropped
 --    after the retention window (or is moved out in batches into proper partitions).</pre>
-<p>שים לב לפרטים: indexes וה-PK צריכים להיווצר על ה-parent (ה-indexes התואמים של ה-partition הישן מצורפים אליהם), ה-PK חייב עכשיו לכלול את <code>created_at</code>, ו-sequences/identity צריכים להמשיך לעבוד. החלופות — logical replication לטבלה מחולקת חדשה ו-cutover, או העתקה ב-batches עם triggers — לוקחות יותר זמן אבל חוסכות partition ישן אחד ענק.</p>`
+<p>צעד 1 סורק את הטבלה, אבל מאפשר קריאות וכתיבות. צעד 2 לוקח רגע, כי ה-constraint כבר מוכיח שהשורות הישנות נכנסות לטווח. מכאן והלאה שורות חדשות נכנסות ל-partitions חדשים.</p>
+<p>שים לב לפרטים. צור את ה-indexes ואת ה-PK על ה-parent (ה-indexes התואמים של ה-partition הישן מצורפים אליהם), כלול את <code>created_at</code> ב-PK, וודא שה-sequence או ה-identity ממשיכים לעבוד. החלופות הן logical replication לטבלה מחולקת חדשה עם cutover, או העתקה ב-batches עם triggers. הן לוקחות יותר זמן, אבל לא משאירות לך partition ישן אחד ענק.</p>
+<p>אחרי שחלון ה-retention עובר, מוחקים גם את ה-partition הישן, וה-job הלילי של שש השעות נעלם. במקומו יש <code>DROP</code> שאף אחד לא מרגיש.</p>
+<p>זכור: מחלקים בשביל retention ותחזוקה, מסננים כל query חם לפי ה-key, ושומרים על מאות partitions ולא יותר. אם מכונה אחת באמת לא מספיקה, המשך ל-<a href="#/lesson/db-sharding">sharding</a>. על ה-locks שמאחורי החלפה כזאת, עבור ל-<a href="#/lesson/db-migrations-zero-downtime">migrations בלי downtime</a>.</p>`
       }
     }
   ],
@@ -996,11 +1100,17 @@ INFRA.lessons.push({
   order: 33,
   icon: "☁️",
   level: 3,
-  minutes: 16,
+  minutes: 18,
   title: { en: "Managed Databases: RDS, Aurora, Cloud SQL, AlloyDB, Azure", he: "Databases מנוהלים: RDS, Aurora, Cloud SQL, AlloyDB, Azure" },
   tldr: {
     en: "Managed databases take over hardware, patching, backups and failover — not schema, queries, indexes, connection counts or cost. Know the architecture behind the brand (Aurora's 6-way quorum storage vs RDS's standby), the real failover times, and the bills nobody budgets for: IOPS, cross-AZ traffic, snapshots and extended support.",
     he: "Databases מנוהלים לוקחים על עצמם חומרה, patching, backups ו-failover — לא schema, queries, indexes, מספר connections או עלות. תכיר את הארכיטקטורה שמאחורי המותג (ה-storage עם quorum של 6 עותקים ב-Aurora מול ה-standby של RDS), את זמני ה-failover האמיתיים, ואת החשבונות שאף אחד לא מתקצב: IOPS, תעבורה בין AZs, snapshots ו-extended support."
+  },
+  intro: {
+    en: `<p>The team moved its database to a managed service, and there was a small celebration: no more patching, no more backup scripts. Two months later the application was down for five minutes during a failover that should have taken one. A month after that, finance asked about a line in the bill called I/O.</p>
+<p>The service did exactly what it promises. The team just didn't know where the promise ends. This lesson draws that line. We'll compare the five main Postgres services, look inside Aurora, go over the settings, upgrades and costs that remain yours, and finish with an honest question: when is it better to run the database yourself on Kubernetes?</p>`,
+    he: `<p>הצוות העביר את ה-database לשירות מנוהל, והייתה חגיגה קטנה: אין יותר patching, אין יותר סקריפטים של backup. חודשיים אחר כך האפליקציה נפלה לחמש דקות, ב-failover שהיה אמור לקחת אחת. חודש אחרי זה שאלו מהכספים על שורה בחשבון שנקראת I/O.</p>
+<p>השירות עשה בדיוק מה שהוא מבטיח. הצוות פשוט לא ידע איפה ההבטחה נגמרת. השיעור הזה מסמן את הקו. נשווה את חמשת שירותי ה-Postgres העיקריים, נציץ לתוך Aurora, נעבור על ההגדרות, השדרוגים והעלויות שנשארים אצלך, ונסיים בשאלה כנה: מתי עדיף להריץ את ה-database בעצמך על Kubernetes?</p>`
   },
   analogy: {
     en: "Renting a serviced apartment instead of owning a house. Cleaning, repairs and the building's backup generator are someone else's job. But the landlord doesn't tell you to stop leaving every light on (bad queries), won't stop you from inviting 2,000 guests into a 100-person flat (connections), and the minibar charges arrive at the end of the month (IOPS, transfer, snapshots).",
@@ -1008,17 +1118,18 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "What's managed — and what's still your job", he: "מה מנוהל — ומה עדיין התפקיד שלך" },
+      h: { en: "Where the provider's job ends", he: "איפה נגמרת העבודה של הספק" },
       body: {
-        en: `<table><tr><th>The provider does</th><th>You still own</th></tr>
+        en: `<p>Read this table by its right column. It's the list of things that will still wake you up:</p>
+<table><tr><th>The provider does</th><th>You still own</th></tr>
 <tr><td>Hardware, OS, DB engine install &amp; minor patches</td><td>Schema, indexes, query plans, migrations</td></tr>
 <tr><td>Automated backups + PITR (retention 1-35 days on RDS)</td><td>Testing restores; cross-region/account copies; long-term retention</td></tr>
 <tr><td>Standby + automatic failover</td><td>Apps that reconnect and retry; DNS TTL handling</td></tr>
 <tr><td>Storage provisioning, autoscaling</td><td>Bloat, vacuum tuning, table growth, IOPS sizing</td></tr>
 <tr><td>Metrics and dashboards</td><td>Alerts, connection limits, pooling, timeouts</td></tr>
 <tr><td>Major-version upgrade <em>mechanism</em></td><td>Deciding when, testing, extension compatibility</td></tr></table>
-<p>What you give up: no superuser (on RDS you get <code>rds_superuser</code>, not <code>postgres</code>), no OS shell, only allow-listed extensions, some parameters locked, and limited control over the exact failover/upgrade timing.</p>
-<p>The five Postgres offerings compared (MySQL variants exist for RDS, Aurora, Cloud SQL and Azure):</p>
+<p>You also give up some control. There's no superuser (on RDS you get <code>rds_superuser</code>, not <code>postgres</code>) and no OS shell. Only allow-listed extensions can be installed, some parameters are locked, and you have limited control over the exact timing of failovers and upgrades.</p>
+<p>The services themselves differ more than their names suggest. Here are the five Postgres offerings (RDS, Aurora, Cloud SQL and Azure also have MySQL variants). Pay attention to the failover column, and to who serves reads:</p>
 <table><tr><th>Service</th><th>Architecture</th><th>HA failover (typical)</th><th>Read scaling</th></tr>
 <tr><td>Amazon RDS for PostgreSQL</td><td>Postgres on EC2 + EBS. Multi-AZ instance = sync block-level standby (not readable)</td><td>~60-120 s</td><td>Up to 15 async read replicas (own storage each)</td></tr>
 <tr><td>RDS Multi-AZ DB cluster</td><td>Writer + 2 readable standbys in 3 AZs, semi-sync, local NVMe for WAL</td><td>typically under 35 s</td><td>The 2 standbys serve reads</td></tr>
@@ -1026,16 +1137,19 @@ INFRA.lessons.push({
 <tr><td>Cloud SQL for PostgreSQL</td><td>VM + regional persistent disk replicated to a 2nd zone</td><td>~60 s; Enterprise Plus advertises sub-second maintenance downtime</td><td>Read replicas, cross-region replicas</td></tr>
 <tr><td>AlloyDB</td><td>Disaggregated storage (Google's), Postgres compute + columnar engine for analytics</td><td>under 60 s</td><td>Read pool instances on shared storage</td></tr>
 <tr><td>Azure Database for PostgreSQL Flexible Server</td><td>VM + managed disk; zone-redundant HA keeps a sync standby in another zone</td><td>~60-120 s</td><td>Up to 5 read replicas</td></tr></table>
-<blockquote>💡 Real world: Failover time is not just the database. After Multi-AZ promotes the standby, the endpoint's DNS record flips; an app with JVM DNS caching (<code>networkaddress.cache.ttl</code> unset/forever) or a pool that never validates connections keeps talking to the dead IP for minutes. Measure failover from the <em>client's</em> point of view by forcing one: <code>aws rds reboot-db-instance --force-failover</code>.</blockquote>`,
-        he: `<table><tr><th>הספק עושה</th><th>אתה עדיין אחראי על</th></tr>
+<p>The most common surprise is in the first row. The standby of a regular Multi-AZ instance <em>doesn't</em> serve reads, it only waits.</p>
+<blockquote>💡 Real world: Failover time is not just the database. After Multi-AZ promotes the standby, the endpoint's DNS record flips; an app with JVM DNS caching (<code>networkaddress.cache.ttl</code> unset/forever) or a pool that never validates connections keeps talking to the dead IP for minutes. Measure failover from the <em>client's</em> point of view by forcing one: <code>aws rds reboot-db-instance --force-failover</code>.</blockquote>
+<p>That's what happened to our team: the database was back after a minute, and the application kept talking to a dead address. In the table one architecture stands out, where replicas share their storage. How does that work?</p>`,
+        he: `<p>קרא את הטבלה הזאת לפי העמודה השנייה. זו רשימת הדברים שעדיין יעירו אותך:</p>
+<table><tr><th>הספק עושה</th><th>אתה עדיין אחראי על</th></tr>
 <tr><td>חומרה, OS, התקנת המנוע ו-patches קטנים</td><td>Schema, indexes, query plans, migrations</td></tr>
 <tr><td>Backups אוטומטיים + PITR (retention של 1-35 ימים ב-RDS)</td><td>בדיקת restores; עותקים ל-region/account אחר; שמירה לטווח ארוך</td></tr>
 <tr><td>Standby + failover אוטומטי</td><td>אפליקציות שמתחברות מחדש ועושות retry; טיפול ב-DNS TTL</td></tr>
 <tr><td>הקצאת storage ו-autoscaling</td><td>Bloat, כיוונון vacuum, גידול טבלאות, תכנון IOPS</td></tr>
 <tr><td>מטריקות ו-dashboards</td><td>Alerts, מגבלות connections, pooling, timeouts</td></tr>
 <tr><td>ה<em>מנגנון</em> של major upgrade</td><td>להחליט מתי, לבדוק, תאימות של extensions</td></tr></table>
-<p>על מה אתה מוותר: אין superuser (ב-RDS אתה מקבל <code>rds_superuser</code>, לא <code>postgres</code>), אין shell למערכת ההפעלה, רק extensions מרשימה מאושרת, חלק מהפרמטרים נעולים, ושליטה מוגבלת בתזמון המדויק של failover ו-upgrades.</p>
-<p>חמשת שירותי ה-Postgres בהשוואה (גרסאות MySQL קיימות ב-RDS, Aurora, Cloud SQL ו-Azure):</p>
+<p>אתה מוותר גם על קצת שליטה. אין superuser (ב-RDS אתה מקבל <code>rds_superuser</code>, לא <code>postgres</code>) ואין shell למערכת ההפעלה. אפשר להתקין רק extensions מרשימה מאושרת, חלק מהפרמטרים נעולים, והשליטה שלך בתזמון המדויק של failover ו-upgrades מוגבלת.</p>
+<p>השירותים עצמם שונים זה מזה יותר ממה שהשמות מרמזים. הנה חמשת שירותי ה-Postgres (ל-RDS, Aurora, Cloud SQL ו-Azure יש גם גרסאות MySQL). שים לב לעמודת ה-failover, ולשאלה מי משרת קריאות:</p>
 <table><tr><th>שירות</th><th>ארכיטקטורה</th><th>Failover טיפוסי</th><th>Scale לקריאות</th></tr>
 <tr><td>Amazon RDS for PostgreSQL</td><td>Postgres על EC2 + EBS. Multi-AZ instance = standby סינכרוני ברמת הבלוק (לא קריא)</td><td>בערך 60-120 שניות</td><td>עד 15 read replicas אסינכרוניים (storage נפרד לכל אחד)</td></tr>
 <tr><td>RDS Multi-AZ DB cluster</td><td>Writer ועוד 2 standbys קריאים ב-3 AZs, semi-sync, NVMe מקומי ל-WAL</td><td>בדרך כלל פחות מ-35 שניות</td><td>2 ה-standbys משרתים קריאות</td></tr>
@@ -1043,17 +1157,21 @@ INFRA.lessons.push({
 <tr><td>Cloud SQL for PostgreSQL</td><td>VM + regional persistent disk משוכפל ל-zone שני</td><td>בערך 60 שניות; Enterprise Plus מבטיח downtime של פחות משנייה ב-maintenance</td><td>Read replicas, replicas בין regions</td></tr>
 <tr><td>AlloyDB</td><td>Storage מופרד (של Google), compute של Postgres + columnar engine ל-analytics</td><td>פחות מ-60 שניות</td><td>Read pool instances על storage משותף</td></tr>
 <tr><td>Azure Database for PostgreSQL Flexible Server</td><td>VM + managed disk; zone-redundant HA מחזיק standby סינכרוני ב-zone אחר</td><td>בערך 60-120 שניות</td><td>עד 5 read replicas</td></tr></table>
-<blockquote>💡 מהשטח: זמן failover זה לא רק ה-DB. אחרי ש-Multi-AZ מקדם את ה-standby, רשומת ה-DNS של ה-endpoint מתחלפת; אפליקציה עם DNS caching של JVM (<code>networkaddress.cache.ttl</code> לא מוגדר / לנצח) או pool שאף פעם לא בודק connections ממשיכה לדבר עם ה-IP המת דקות. מודדים failover מנקודת המבט של ה<em>client</em> ע״י הפעלה יזומה: <code>aws rds reboot-db-instance --force-failover</code>.</blockquote>`
+<p>ההפתעה הנפוצה ביותר נמצאת בשורה הראשונה. ה-standby של Multi-AZ instance רגיל <em>לא</em> משרת קריאות, הוא רק מחכה.</p>
+<blockquote>💡 מהשטח: זמן failover זה לא רק ה-DB. אחרי ש-Multi-AZ מקדם את ה-standby, רשומת ה-DNS של ה-endpoint מתחלפת; אפליקציה עם DNS caching של JVM (<code>networkaddress.cache.ttl</code> לא מוגדר / לנצח) או pool שאף פעם לא בודק connections ממשיכה לדבר עם ה-IP המת דקות. מודדים failover מנקודת המבט של ה<em>client</em> ע״י הפעלה יזומה: <code>aws rds reboot-db-instance --force-failover</code>.</blockquote>
+<p>זה מה שקרה לצוות שלנו: ה-database חזר אחרי דקה, והאפליקציה המשיכה לדבר עם כתובת מתה. בטבלה בולטת ארכיטקטורה אחת, שבה ה-replicas חולקים storage. איך זה עובד?</p>`
       }
     },
     {
-      h: { en: "Aurora's storage: 6 copies, 3 AZs, quorum 4/6", he: "ה-storage של Aurora: 6 עותקים, 3 AZs, quorum של 4/6" },
+      h: { en: "Aurora: the log is the database", he: "Aurora: ה-log הוא ה-database" },
       body: {
-        en: `<p>Aurora's key idea: <strong>the log is the database</strong>. The writer doesn't write data pages to disk; it ships only WAL/redo records to a distributed storage fleet, which applies them to pages on its own. Storage is split into 10 GB <em>protection groups</em>, each replicated <strong>6 times across 3 AZs</strong> (2 per AZ).</p>
-<ul><li><strong>Write quorum 4/6</strong>: a commit is durable once 4 of the 6 copies acknowledge. Lose a whole AZ (2 copies) and writes continue.</li>
-<li><strong>Read quorum 3/6</strong> (used for repair; normal reads go to one up-to-date copy). Lose an AZ <em>plus</em> one more node and data is still readable and repairable.</li>
-<li>Segments are re-replicated from peers in seconds, so the window of reduced redundancy is short.</li></ul>
-<p>Consequences you can use: replicas read the same storage, so adding one doesn't copy terabytes and lag is typically under 100 ms; there's no checkpoint/full-page-write I/O on the writer; storage grows automatically in 10 GB steps up to 128 TiB and you pay for what's used; and crash recovery doesn't replay a long WAL tail, so restart is fast. <strong>Aurora Global Database</strong> replicates storage to up to 5 secondary regions with typical lag under 1 s (RPO ≈ 1 s, managed failover ~1 min).</p>
+        en: `<p>An ordinary Postgres writes to the WAL, and later writes the data pages too. In Aurora, <strong>the log is the database</strong>. The writer ships only WAL/redo records to a distributed fleet of storage nodes, and these apply them to the pages on their own. The storage is split into 10 GB <em>protection groups</em>, and each is replicated <strong>6 times across 3 AZs</strong> (2 per AZ).</p>
+<ul><li><strong>Write quorum 4/6.</strong> A commit is durable once 4 of the 6 copies acknowledge. Lose a whole AZ (2 copies), and writes continue.</li>
+<li><strong>Read quorum 3/6.</strong> It's used for repair; normal reads go to one up-to-date copy. Lose an AZ <em>plus</em> one more node, and the data is still readable and repairable.</li>
+<li>A lost segment is copied again from its peers in seconds, so the time with fewer copies is short.</li></ul>
+<p>You feel this design in daily work. Replicas read the same storage, so adding one doesn't copy terabytes, and the lag is typically under 100 ms. The writer has no checkpoint or full-page-write I/O. A restart after a crash is fast, since there's no long WAL tail to replay. Storage grows automatically in 10 GB steps, up to 128 TiB or 256 TiB depending on the engine version, and you pay for what you use.</p>
+<p><strong>Aurora Global Database</strong> extends the idea and replicates the storage to up to 10 secondary regions. The typical lag is under 1 s (RPO ≈ 1 s), and a managed failover takes ~1 min.</p>
+<p>From the outside you see a cluster with members and two endpoints. This command shows who is the writer now:</p>
 <pre>$ aws rds describe-db-clusters --db-cluster-identifier prod-pg \\
     --query 'DBClusters[0].DBClusterMembers[].[DBInstanceIdentifier,IsClusterWriter]' --output text
 prod-pg-1   True
@@ -1061,12 +1179,16 @@ prod-pg-2   False
 prod-pg-3   False
 # Endpoints: prod-pg.cluster-xxxx...      -&gt; always the writer
 #            prod-pg.cluster-ro-xxxx...   -&gt; load-balanced across readers (DNS round-robin)</pre>
-<p><strong>Billing</strong>: Aurora Standard charges per I/O request (on the order of $0.20 per million in us-east-1); <strong>Aurora I/O-Optimized</strong> drops I/O charges for higher instance and storage prices — it usually wins once I/O is more than ~25% of the Aurora bill. <strong>Aurora Serverless v2</strong> scales compute in 0.5 ACU steps (1 ACU ≈ 2 GiB RAM) and can now auto-pause to 0 ACU when idle — great for dev and spiky workloads, more expensive than provisioned for steady 24/7 load.</p>`,
-        he: `<p>הרעיון המרכזי של Aurora: <strong>ה-log הוא ה-database</strong>. ה-writer לא כותב דפי data לדיסק; הוא שולח רק רשומות WAL/redo לצי storage מבוזר, שמחיל אותן על הדפים בעצמו. ה-storage מחולק ל-<em>protection groups</em> של 10 GB, וכל אחד משוכפל <strong>6 פעמים על פני 3 AZs</strong> (2 בכל AZ).</p>
-<ul><li><strong>Write quorum של 4/6</strong>: commit שורד ברגע ש-4 מתוך 6 העותקים אישרו. אם AZ שלם נופל (2 עותקים) — הכתיבות ממשיכות.</li>
-<li><strong>Read quorum של 3/6</strong> (משמש לתיקון; קריאות רגילות הולכות לעותק אחד מעודכן). אם נופל AZ <em>ועוד</em> node אחד, ה-data עדיין קריא וניתן לשחזור.</li>
-<li>Segments משוכפלים מחדש מעמיתים תוך שניות, אז חלון היתירות המופחתת קצר.</li></ul>
-<p>השלכות שאפשר לנצל: ה-replicas קוראים את אותו storage, אז הוספת replica לא מעתיקה טרה-בייטים וה-lag בדרך כלל מתחת ל-100 ms; אין I/O של checkpoint/full-page-writes על ה-writer; ה-storage גדל אוטומטית בצעדים של 10 GB עד 128 TiB ומשלמים על מה שבשימוש; ו-crash recovery לא מריץ מחדש זנב ארוך של WAL, אז ה-restart מהיר. <strong>Aurora Global Database</strong> משכפל storage לעד 5 regions משניים עם lag טיפוסי מתחת לשנייה (RPO ≈ שנייה, failover מנוהל בערך דקה).</p>
+<p>Send writes to the cluster endpoint, which follows the writer through a failover, and reads to the <code>-ro</code> one.</p>
+<p>About the <strong>billing</strong>, and that line called I/O: Aurora Standard charges per I/O request, on the order of $0.20 per million in us-east-1. <strong>Aurora I/O-Optimized</strong> drops this charge in return for higher instance and storage prices, and usually wins once I/O is more than ~25% of the Aurora bill. <strong>Aurora Serverless v2</strong> scales compute in steps of 0.5 ACU (1 ACU ≈ 2 GiB RAM), and can pause at 0 ACU when idle. It's great for dev and spiky workloads, and more expensive than provisioned for a steady 24/7 load.</p>
+<p>In regular RDS the disk is still a disk, and you choose it.</p>`,
+        he: `<p>Postgres רגיל כותב ל-WAL, ואחר כך כותב גם את דפי ה-data. ב-Aurora <strong>ה-log הוא ה-database</strong>. ה-writer שולח רק רשומות WAL/redo לצי מבוזר של storage nodes, והם מחילים אותן על הדפים בעצמם. ה-storage מחולק ל-<em>protection groups</em> של 10 GB, וכל אחד משוכפל <strong>6 פעמים על פני 3 AZs</strong> (2 בכל AZ).</p>
+<ul><li><strong>Write quorum של 4/6.</strong> ה-commit עמיד ברגע ש-4 מתוך 6 העותקים אישרו. אם נופל AZ שלם (2 עותקים), הכתיבות ממשיכות.</li>
+<li><strong>Read quorum של 3/6.</strong> הוא משמש לתיקון; קריאות רגילות הולכות לעותק אחד מעודכן. אם נופל AZ <em>ועוד</em> node אחד, ה-data עדיין קריא וניתן לשחזור.</li>
+<li>segment שאבד מועתק מחדש מהעמיתים שלו תוך שניות, ולכן הזמן עם פחות עותקים קצר.</li></ul>
+<p>את התכנון הזה מרגישים ביומיום. ה-replicas קוראים את אותו storage, ולכן הוספת replica לא מעתיקה טרה-בייטים, וה-lag בדרך כלל מתחת ל-100 ms. ל-writer אין I/O של checkpoint או של full-page-writes. restart אחרי crash הוא מהיר, כי אין זנב ארוך של WAL להריץ מחדש. ה-storage גדל אוטומטית בצעדים של 10 GB, עד 128 TiB או 256 TiB לפי גרסת המנוע, ומשלמים על מה שבשימוש.</p>
+<p><strong>Aurora Global Database</strong> מרחיב את הרעיון ומשכפל את ה-storage לעד 10 regions משניים. ה-lag הטיפוסי מתחת לשנייה (כלומר RPO של שנייה בערך), ו-failover מנוהל לוקח בערך דקה.</p>
+<p>מבחוץ רואים cluster עם חברים ושני endpoints. הפקודה הזאת מראה מי ה-writer עכשיו:</p>
 <pre>$ aws rds describe-db-clusters --db-cluster-identifier prod-pg \\
     --query 'DBClusters[0].DBClusterMembers[].[DBInstanceIdentifier,IsClusterWriter]' --output text
 prod-pg-1   True
@@ -1074,16 +1196,19 @@ prod-pg-2   False
 prod-pg-3   False
 # Endpoints: prod-pg.cluster-xxxx...      -&gt; always the writer
 #            prod-pg.cluster-ro-xxxx...   -&gt; load-balanced across readers (DNS round-robin)</pre>
-<p><strong>חיוב</strong>: Aurora Standard גובה לפי בקשת I/O (בסדר גודל של $0.20 למיליון ב-us-east-1); <strong>Aurora I/O-Optimized</strong> מבטל את חיובי ה-I/O תמורת מחיר גבוה יותר ל-instance ול-storage — בדרך כלל משתלם ברגע שה-I/O הוא יותר מבערך 25% מחשבון ה-Aurora. <strong>Aurora Serverless v2</strong> עושה scale ל-compute בצעדים של 0.5 ACU (ACU אחד ≈ 2 GiB RAM) ויכול היום לעשות auto-pause ל-0 ACU כשהוא idle — מצוין ל-dev ולעומסים קופצניים, יקר יותר מ-provisioned לעומס יציב 24/7.</p>`
+<p>שלח כתיבות ל-cluster endpoint, שעוקב אחרי ה-writer גם ב-failover, וקריאות ל-endpoint של <code>-ro</code>.</p>
+<p>לגבי ה<strong>חיוב</strong>, ואותה שורה שנקראת I/O: גרסת Aurora Standard גובה לפי בקשת I/O, בסדר גודל של $0.20 למיליון ב-us-east-1. <strong>Aurora I/O-Optimized</strong> מבטל את החיוב הזה תמורת מחיר גבוה יותר ל-instance ול-storage, ובדרך כלל משתלם כשה-I/O הוא יותר מבערך 25% מחשבון ה-Aurora. <strong>Aurora Serverless v2</strong> עושה scale ל-compute בצעדים של 0.5 ACU (כל ACU הוא בערך 2 GiB של זיכרון), ויכול להיעצר ב-0 ACU כשאין עבודה. הוא מצוין ל-dev ולעומסים קופצניים, ויקר יותר מ-provisioned לעומס יציב 24/7.</p>
+<p>ב-RDS רגיל הדיסק הוא עדיין דיסק, ואתה בוחר אותו.</p>`
       }
     },
     {
-      h: { en: "Parameters, storage & IOPS, maintenance and major upgrades", he: "פרמטרים, storage ו-IOPS, maintenance ו-major upgrades" },
+      h: { en: "Settings, disks and the upgrade you can't avoid", he: "הגדרות, דיסקים והשדרוג שאי אפשר להתחמק ממנו" },
       body: {
-        en: `<p><strong>Parameter groups</strong> (RDS/Aurora; "flags" on Cloud SQL, "server parameters" on Azure) replace <code>postgresql.conf</code>. <em>Dynamic</em> parameters apply immediately; <em>static</em> ones (<code>shared_buffers</code>, <code>max_connections</code>, <code>shared_preload_libraries</code>) show <code>pending-reboot</code> until you restart. Defaults are formulas: RDS sets <code>shared_buffers = {DBInstanceClassMemory/32768}</code> (in 8 KB pages, i.e. ~25% of RAM) and <code>max_connections</code> from memory too — so changing the instance class changes them. Never edit the <code>default.*</code> group; create your own, version it in Terraform.</p>
-<p><strong>Storage on RDS</strong> (not Aurora): <code>gp3</code> gives a baseline of 3,000 IOPS and 125 MiB/s regardless of size below 400 GiB; for Postgres/MySQL at 400 GiB and above, RDS stripes volumes and the baseline becomes 12,000 IOPS and 500 MiB/s, and you can buy more independently of size. <code>io1</code>/<code>io2</code> provision IOPS explicitly (up to 256,000 on io2 for large instances). The instance class also has its own EBS bandwidth cap — a small instance can't use the IOPS you paid for. Watch <code>ReadIOPS + WriteIOPS</code> against the limit and <code>DiskQueueDepth</code>.</p>
-<p><strong>Storage autoscaling</strong> grows the volume when free space is under 10% for 5 minutes (minimum +10%/5 GiB), up to a max you set, and then not again for ~6 hours. Storage can <strong>never shrink</strong> on RDS — a one-off 2 TB bloat stays on the bill until you migrate to a new instance.</p>
-<p><strong>Maintenance windows</strong>: a weekly 30-minute slot where minor version patches and OS updates may apply (with a failover on Multi-AZ). <strong>Major upgrades</strong> (PG 15 → 17) in place run <code>pg_upgrade</code> with downtime of roughly 10-30+ minutes depending on object count, and stats must be rebuilt afterwards. The safer path is <strong>RDS Blue/Green Deployments</strong>:</p>
+        en: `<p><strong>Parameter groups</strong> replace <code>postgresql.conf</code> (on Cloud SQL they're called "flags", on Azure "server parameters"). <em>Dynamic</em> parameters apply immediately. <em>Static</em> ones (<code>shared_buffers</code>, <code>max_connections</code>, <code>shared_preload_libraries</code>) show <code>pending-reboot</code> until you restart.</p>
+<p>The defaults are formulas. RDS sets <code>shared_buffers = {DBInstanceClassMemory/32768}</code>, in 8 KB pages, which is ~25% of RAM. <code>max_connections</code> also comes from the memory, so changing the instance class changes both. You can't rely on the <code>default.*</code> group for your own settings: create one of your own, and version it in Terraform.</p>
+<p><strong>Storage on RDS</strong> (not Aurora) has a jump in the middle. <code>gp3</code> gives a baseline of 3,000 IOPS and 125 MiB/s at any size below 400 GiB. For Postgres/MySQL at 400 GiB and above, RDS stripes several volumes, and the baseline becomes 12,000 IOPS and 500 MiB/s. You can buy more, independently of the size. <code>io1</code>/<code>io2</code> provision IOPS explicitly (up to 256,000 on io2 for large instances). But the instance class has its own cap on EBS bandwidth, and a small instance can't use all the IOPS you paid for. Watch <code>ReadIOPS + WriteIOPS</code> against the limit, and <code>DiskQueueDepth</code>.</p>
+<p><strong>Storage autoscaling</strong> grows the volume when free space is under 10% for 5 minutes. It adds at least 10% or 10 GiB, up to a maximum that you set, and only a few times a day. It works in one direction: a volume on RDS <strong>never shrinks</strong>. A one-off bloat of 2 TB stays on the bill until you migrate to a new instance.</p>
+<p><strong>Maintenance windows</strong> are a weekly slot of 30 minutes, in which minor version patches and OS updates may be applied (with a failover on Multi-AZ). <strong>Major upgrades</strong> (PG 15 → 17) are your decision. In place, they run <code>pg_upgrade</code> with roughly 10-30+ minutes of downtime, depending on the number of objects, and the statistics must be rebuilt afterwards. The safer path is <strong>RDS Blue/Green Deployments</strong>, where you test the new version on a live copy:</p>
 <pre>aws rds create-blue-green-deployment --blue-green-deployment-name pg17-upgrade \\
   --source arn:aws:rds:eu-west-1:123456789012:db:prod-pg \\
   --target-engine-version 17.2 --target-db-parameter-group-name prod-pg17
@@ -1091,12 +1216,15 @@ prod-pg-3   False
 aws rds switchover-blue-green-deployment --blue-green-deployment-identifier bgd-xxxx \\
   --switchover-timeout 300
 # switchover: blocks writes, waits for green to catch up, swaps endpoints -- usually under a minute</pre>
-<p>Logical replication has caveats: DDL isn't replicated (freeze schema changes), sequences are synced at switchover, and tables without a primary key are a problem. Cloud SQL and Azure have their own in-place major upgrade flows; Cloud SQL Enterprise Plus and AlloyDB minimize maintenance downtime.</p>
-<blockquote>⚠️ Production tip: AWS charges <strong>Extended Support</strong> when you stay on a major version after its end of standard support — on the order of $0.10 per vCPU-hour for the first two years (roughly doubling in year 3). For a 64-vCPU writer plus two replicas that's about $140k per year for doing nothing. Track engine EOL dates like certificate expiry.</blockquote>`,
-        he: `<p><strong>Parameter groups</strong> (RDS/Aurora; "flags" ב-Cloud SQL, "server parameters" ב-Azure) מחליפים את <code>postgresql.conf</code>. פרמטרים <em>דינמיים</em> נכנסים לתוקף מיד; <em>סטטיים</em> (<code>shared_buffers</code>, <code>max_connections</code>, <code>shared_preload_libraries</code>) מראים <code>pending-reboot</code> עד שעושים restart. ברירות המחדל הן נוסחאות: RDS קובע <code>shared_buffers = {DBInstanceClassMemory/32768}</code> (בדפים של 8 KB, כלומר בערך 25% מה-RAM) וגם את <code>max_connections</code> לפי זיכרון — אז שינוי של ה-instance class משנה אותם. אף פעם לא עורכים את ה-group מסוג <code>default.*</code>; יוצרים אחד משלך ומנהלים אותו ב-Terraform.</p>
-<p><strong>Storage ב-RDS</strong> (לא Aurora): <code>gp3</code> נותן baseline של 3,000 IOPS ו-125 MiB/s בלי קשר לגודל מתחת ל-400 GiB; ב-Postgres/MySQL מ-400 GiB ומעלה, RDS עושה striping לכמה volumes וה-baseline הופך ל-12,000 IOPS ו-500 MiB/s, ואפשר לקנות עוד בנפרד מהגודל. <code>io1</code>/<code>io2</code> מקצים IOPS במפורש (עד 256,000 ב-io2 ל-instances גדולים). גם ל-instance class יש תקרת רוחב פס EBS משלו — instance קטן לא יכול לנצל את ה-IOPS ששילמת עליהם. עוקבים אחרי <code>ReadIOPS + WriteIOPS</code> מול הגבול ואחרי <code>DiskQueueDepth</code>.</p>
-<p><strong>Storage autoscaling</strong> מגדיל את ה-volume כשהמקום הפנוי מתחת ל-10% במשך 5 דקות (מינימום +10% או 5 GiB), עד מקסימום שאתה קובע, ואז לא שוב במשך בערך 6 שעות. ב-RDS ה-storage <strong>אף פעם לא מתכווץ</strong> — bloat חד-פעמי של 2 TB נשאר בחשבון עד שאתה עובר ל-instance חדש.</p>
-<p><strong>Maintenance windows</strong>: חלון שבועי של 30 דקות שבו patches של minor version ועדכוני OS יכולים להיכנס (עם failover ב-Multi-AZ). <strong>Major upgrades</strong> (PG 15 ← 17) במקום מריצים <code>pg_upgrade</code> עם downtime של בערך 10-30 דקות ויותר, תלוי במספר האובייקטים, ואחר כך צריך לבנות מחדש סטטיסטיקות. הדרך הבטוחה יותר היא <strong>RDS Blue/Green Deployments</strong>:</p>
+<p>The copy is kept in sync by logical replication, and that has limits. DDL isn't replicated, so freeze schema changes. Sequences are synced only at the switchover, and tables without a primary key are a problem. Cloud SQL and Azure have in-place upgrade flows of their own, and Cloud SQL Enterprise Plus and AlloyDB minimize the downtime of maintenance.</p>
+<p>You can also postpone the upgrade, but not for free:</p>
+<blockquote>⚠️ Production tip: AWS charges <strong>Extended Support</strong> when you stay on a major version after its end of standard support, on the order of $0.10 per vCPU-hour for the first two years (roughly doubling in year 3). For a 64-vCPU writer plus two replicas that's about $168k per year for doing nothing. Track engine EOL dates like certificate expiry.</blockquote>
+<p>That was the first item on the bill. There are more.</p>`,
+        he: `<p><strong>Parameter groups</strong> מחליפים את <code>postgresql.conf</code> (ב-Cloud SQL קוראים להם "flags", וב-Azure קוראים להם "server parameters"). פרמטרים <em>דינמיים</em> נכנסים לתוקף מיד. <em>סטטיים</em> (<code>shared_buffers</code>, <code>max_connections</code>, <code>shared_preload_libraries</code>) מראים <code>pending-reboot</code> עד שעושים restart.</p>
+<p>ברירות המחדל הן נוסחאות. RDS קובע <code>shared_buffers = {DBInstanceClassMemory/32768}</code>, בדפים של 8 KB, וזה בערך 25% מה-RAM. גם <code>max_connections</code> נגזר מהזיכרון, ולכן שינוי של ה-instance class משנה את שניהם. אל תסמוך על ה-group מסוג <code>default.*</code> להגדרות שלך: צור אחד משלך, ונהל אותו ב-Terraform.</p>
+<p>ל-<strong>storage ב-RDS</strong> (לא Aurora) יש קפיצה באמצע. <code>gp3</code> נותן baseline של 3,000 IOPS ו-125 MiB/s בכל גודל מתחת ל-400 GiB. ב-Postgres/MySQL מ-400 GiB ומעלה, RDS עושה striping לכמה volumes, וה-baseline הופך ל-12,000 IOPS ו-500 MiB/s. אפשר לקנות עוד, בנפרד מהגודל. <code>io1</code>/<code>io2</code> מקצים IOPS במפורש (עד 256,000 ב-io2 ל-instances גדולים). אבל ל-instance class יש תקרת רוחב פס EBS משלו, ו-instance קטן לא יכול לנצל את כל ה-IOPS ששילמת עליהם. עקוב אחרי <code>ReadIOPS + WriteIOPS</code> מול הגבול, ואחרי <code>DiskQueueDepth</code>.</p>
+<p><strong>Storage autoscaling</strong> מגדיל את ה-volume כשהמקום הפנוי מתחת ל-10% במשך 5 דקות. הוא מוסיף לפחות 10% או 10 GiB, עד מקסימום שאתה קובע, ורק פעמים בודדות ביום. הוא עובד בכיוון אחד: volume ב-RDS <strong>אף פעם לא מתכווץ</strong>. bloat חד-פעמי של 2 TB נשאר בחשבון עד שאתה עובר ל-instance חדש.</p>
+<p><strong>Maintenance windows</strong> הם חלון שבועי של 30 דקות, שבו patches של minor version ועדכוני OS יכולים להיכנס (עם failover ב-Multi-AZ). <strong>Major upgrades</strong> (PG 15 ← 17) הם החלטה שלך. במקום, הם מריצים <code>pg_upgrade</code> עם downtime של בערך 10-30 דקות ויותר, תלוי במספר האובייקטים, ואחר כך צריך לבנות מחדש סטטיסטיקות. הדרך הבטוחה יותר היא <strong>RDS Blue/Green Deployments</strong>, שבה בודקים את הגרסה החדשה על עותק חי:</p>
 <pre>aws rds create-blue-green-deployment --blue-green-deployment-name pg17-upgrade \\
   --source arn:aws:rds:eu-west-1:123456789012:db:prod-pg \\
   --target-engine-version 17.2 --target-db-parameter-group-name prod-pg17
@@ -1104,36 +1232,51 @@ aws rds switchover-blue-green-deployment --blue-green-deployment-identifier bgd-
 aws rds switchover-blue-green-deployment --blue-green-deployment-identifier bgd-xxxx \\
   --switchover-timeout 300
 # switchover: blocks writes, waits for green to catch up, swaps endpoints -- usually under a minute</pre>
-<p>ל-logical replication יש הסתייגויות: DDL לא משוכפל (מקפיאים שינויי schema), sequences מסונכרנים ב-switchover, וטבלאות בלי primary key הן בעיה. ל-Cloud SQL ול-Azure יש תהליכי major upgrade משלהם; Cloud SQL Enterprise Plus ו-AlloyDB מצמצמים את ה-downtime של maintenance.</p>
-<blockquote>⚠️ טיפ לפרודקשן: AWS גובה <strong>Extended Support</strong> כשנשארים על major version אחרי סוף ה-standard support — בסדר גודל של $0.10 ל-vCPU לשעה בשנתיים הראשונות (ובערך כפול בשנה השלישית). ל-writer של 64 vCPU ועוד שני replicas זה בערך $140k בשנה על כלום. עוקבים אחרי תאריכי EOL של המנוע כמו אחרי תפוגת certificates.</blockquote>`
+<p>העותק מסונכרן ב-logical replication, ויש לזה מגבלות. DDL לא משוכפל, אז הקפא שינויי schema. ה-sequences מסונכרנים רק ב-switchover, וטבלאות בלי primary key הן בעיה. ל-Cloud SQL ול-Azure יש תהליכי שדרוג במקום משלהם, ו-Cloud SQL Enterprise Plus ו-AlloyDB מצמצמים את ה-downtime של maintenance.</p>
+<p>אפשר גם לדחות את השדרוג, אבל לא בחינם:</p>
+<blockquote>⚠️ טיפ לפרודקשן: AWS גובה <strong>Extended Support</strong> כשנשארים על major version אחרי סוף ה-standard support, בסדר גודל של $0.10 ל-vCPU לשעה בשנתיים הראשונות (ובערך כפול בשנה השלישית). ל-writer של 64 vCPU ועוד שני replicas זה בערך $168k בשנה על כלום. עקוב אחרי תאריכי EOL של המנוע כמו אחרי תפוגת certificates.</blockquote>
+<p>זה היה הסעיף הראשון בחשבון. יש עוד.</p>`
       }
     },
     {
-      h: { en: "RDS Proxy, Performance Insights, and the cost traps", he: "RDS Proxy, Performance Insights, ומלכודות העלות" },
+      h: { en: "Connections, visibility and the bill", he: "connections, נראות והחשבון" },
       body: {
-        en: `<p><strong>RDS Proxy</strong> is a managed connection pooler in front of RDS/Aurora: thousands of client connections (Lambdas, many pods) multiplexed onto a small pool, IAM auth / Secrets Manager integration, and it holds client connections during a failover and reconnects to the new writer — AWS cites up to 66% faster failover for apps behind it. Two gotchas: <strong>pinning</strong> — session state (<code>SET</code> outside a transaction, temp tables, advisory locks, prepared statements in some drivers) pins a client to one backend connection, silently killing the multiplexing (check the <code>DatabaseConnectionsCurrentlySessionPinned</code> metric); and price — billed per vCPU (or ACU) of the database behind it, every hour. PgBouncer on k8s or on the app side (see <code>db-operations</code>) is the free alternative; Cloud SQL now has managed connection pooling and Azure Flexible Server ships built-in PgBouncer.</p>
-<p><strong>Performance Insights</strong> (being folded into CloudWatch Database Insights) plots <strong>DB load in Average Active Sessions (AAS)</strong>, sliced by wait event, SQL, user and host. Compare AAS with vCPU count: AAS 3 on 8 vCPUs is healthy; AAS 40 with most of it <code>Lock:relation</code> or <code>LWLock:BufferMapping</code> or <code>IO:DataFileRead</code> tells you exactly which playbook to open. Cloud SQL has Query Insights; Azure has Query Store / Query Performance Insight. These complement — not replace — <code>pg_stat_statements</code>.</p>
-<p><strong>Cost traps</strong> nobody budgets for:</p>
-<ul><li><strong>Cross-AZ traffic</strong>: app pods in AZ-a talking to a writer in AZ-b pay ~$0.01/GB in each direction. A chatty service doing 50 TB/month of query results = ~$1,000/month in transfer alone. Replication traffic for Multi-AZ is not billed, but your own cross-AZ replicas and clients are.</li>
-<li><strong>IOPS</strong>: provisioned io1/io2 IOPS are billed whether used or not; Aurora Standard's per-request I/O on a scan-heavy workload can exceed the instance cost.</li>
-<li><strong>Snapshots</strong>: automated backup storage is free up to 100% of the DB size per region; manual snapshots are kept forever and billed, and cross-region copies are billed again plus transfer.</li>
-<li><strong>Idle replicas and oversized instances</strong>: a db.r6g.8xlarge replica nobody reads from is ~$3.5k/month. Reserved Instances (or Database Savings Plans where offered) cut 30-60% for steady load.</li>
-<li><strong>Extended support</strong> for old major versions (previous section) and <strong>Performance Insights long retention</strong> (free tier is 7 days).</li></ul>`,
-        he: `<p><strong>RDS Proxy</strong> הוא connection pooler מנוהל לפני RDS/Aurora: אלפי connections של clients (Lambdas, הרבה pods) מרובבים על pool קטן, אינטגרציה עם IAM auth / Secrets Manager, והוא מחזיק את ה-connections של ה-clients בזמן failover ומתחבר מחדש ל-writer החדש — AWS מדברים על failover מהיר בעד 66% לאפליקציות שמאחוריו. שתי מלכודות: <strong>pinning</strong> — session state (<code>SET</code> מחוץ ל-transaction, temp tables, advisory locks, prepared statements בחלק מה-drivers) נועץ client ל-connection אחד מאחור ומבטל בשקט את הריבוב (בודקים את המטריקה <code>DatabaseConnectionsCurrentlySessionPinned</code>); ומחיר — חיוב לפי vCPU (או ACU) של ה-DB שמאחוריו, כל שעה. PgBouncer על k8s או בצד האפליקציה (ראה <code>db-operations</code>) הוא החלופה החינמית; ל-Cloud SQL יש היום managed connection pooling ו-Azure Flexible Server מגיע עם PgBouncer מובנה.</p>
-<p><strong>Performance Insights</strong> (שמשתלב עכשיו לתוך CloudWatch Database Insights) מציג <strong>DB load ב-Average Active Sessions (AAS)</strong>, מפולח לפי wait event, SQL, user ו-host. משווים AAS למספר ה-vCPUs: AAS של 3 על 8 vCPUs זה בריא; AAS של 40 שרובו <code>Lock:relation</code> או <code>LWLock:BufferMapping</code> או <code>IO:DataFileRead</code> אומר לך בדיוק איזה playbook לפתוח. ב-Cloud SQL יש Query Insights; ב-Azure יש Query Store / Query Performance Insight. הם משלימים את <code>pg_stat_statements</code>, לא מחליפים אותו.</p>
-<p><strong>מלכודות עלות</strong> שאף אחד לא מתקצב:</p>
-<ul><li><strong>תעבורה בין AZs</strong>: pods ב-AZ-a שמדברים עם writer ב-AZ-b משלמים בערך $0.01 ל-GB בכל כיוון. שירות פטפטן שמעביר 50 TB בחודש של תוצאות queries = בערך $1,000 בחודש רק על תעבורה. תעבורת השכפול של Multi-AZ לא מחויבת, אבל ה-replicas וה-clients שלך בין AZs כן.</li>
-<li><strong>IOPS</strong>: IOPS מוקצים ב-io1/io2 מחויבים בין אם משתמשים בהם או לא; ה-I/O לפי בקשה של Aurora Standard בעומס עם הרבה סריקות יכול לעבור את מחיר ה-instance.</li>
-<li><strong>Snapshots</strong>: storage של backups אוטומטיים חינם עד 100% מגודל ה-DB לכל region; snapshots ידניים נשמרים לנצח ומחויבים, ועותקים ל-region אחר מחויבים שוב ועוד תעבורה.</li>
-<li><strong>Replicas מיותרים ו-instances גדולים מדי</strong>: replica מסוג db.r6g.8xlarge שאף אחד לא קורא ממנו עולה בערך $3.5k בחודש. Reserved Instances (או Database Savings Plans איפה שזמין) חוסכים 30-60% לעומס יציב.</li>
-<li><strong>Extended support</strong> לגרסאות major ישנות (הסעיף הקודם) ו-<strong>retention ארוך של Performance Insights</strong> (ה-free tier הוא 7 ימים).</li></ul>`
+        en: `<p><strong>RDS Proxy</strong> is a managed connection pooler in front of RDS/Aurora. It puts thousands of client connections (Lambdas, many pods) onto a small pool, and integrates with IAM auth and Secrets Manager. During a failover it holds the client connections and reconnects to the new writer. AWS cites up to 66% faster failover for applications behind it, and our team could have used that.</p>
+<p>It has two gotchas. The first is <strong>pinning</strong>. Session state (<code>SET</code> outside a transaction, temp tables, advisory locks, prepared statements in some drivers) ties a client to one backend connection, and silently cancels the benefit. Check the <code>DatabaseConnectionsCurrentlySessionPinned</code> metric. The second is the price, which is per vCPU (or ACU) of the database behind it, every hour. The free alternative is PgBouncer, on k8s or next to the application (see <a href="#/lesson/db-operations"><code>db-operations</code></a>). Cloud SQL now has managed connection pooling, and Azure Flexible Server ships with a built-in PgBouncer.</p>
+<p>To see what the database is busy with, use <strong>Performance Insights</strong>, now part of CloudWatch Database Insights. It plots <strong>DB load in Average Active Sessions (AAS)</strong>, divided by wait event, SQL, user and host. Compare the AAS with the number of vCPUs. An AAS of 3 on 8 vCPUs is healthy. With an AAS of 40, look at the wait event, and it tells you which playbook to open: <code>Lock:relation</code>, <code>LWLock:BufferMapping</code> or <code>IO:DataFileRead</code>. Cloud SQL has Query Insights, and Azure has Query Store / Query Performance Insight. These tools complement <code>pg_stat_statements</code>, they don't replace it.</p>
+<p>And here are the <strong>cost traps</strong> that nobody budgets for:</p>
+<ul><li><strong>Cross-AZ traffic.</strong> Pods in AZ-a that talk to a writer in AZ-b pay ~$0.01/GB in each direction. A chatty service that moves 50 TB/month of query results pays ~$1,000/month for the transfer alone. The replication of Multi-AZ isn't billed, but your own cross-AZ replicas and clients are.</li>
+<li><strong>IOPS.</strong> Provisioned io1/io2 IOPS are billed whether you use them or not. On Aurora Standard, the I/O of a workload with many scans can cost more than the instance.</li>
+<li><strong>Snapshots.</strong> Automated backup storage is free up to 100% of the DB size per region. Manual snapshots are kept forever and billed, and cross-region copies are billed again, plus transfer.</li>
+<li><strong>Idle replicas and oversized instances.</strong> A db.r6g.8xlarge replica that nobody reads from is ~$3.5k/month. Reserved Instances (or Database Savings Plans where offered) cut 30-60% for a steady load.</li>
+<li><strong>Old versions and long history</strong>: extended support, from the previous section, and the long retention of Performance Insights (the free tier is 7 days).</li></ul>
+<p>After seeing the bill, someone will surely ask: why don't we just run it ourselves?</p>`,
+        he: `<p><strong>RDS Proxy</strong> הוא connection pooler מנוהל לפני RDS/Aurora. הוא מרכז אלפי connections של clients (Lambdas, הרבה pods) על pool קטן, ומשתלב עם IAM auth ועם Secrets Manager. בזמן failover הוא מחזיק את ה-connections של ה-clients ומתחבר מחדש ל-writer החדש. AWS מדברים על failover מהיר בעד 66% לאפליקציות שמאחוריו, ולצוות שלנו זה היה עוזר.</p>
+<p>יש לו שתי מלכודות. הראשונה היא <strong>pinning</strong>. session state (<code>SET</code> מחוץ ל-transaction, temp tables, advisory locks, prepared statements בחלק מה-drivers) נועץ client ל-connection אחד מאחור, ומבטל בשקט את התועלת. בדוק את המטריקה <code>DatabaseConnectionsCurrentlySessionPinned</code>. השנייה היא המחיר, שנקבע לפי vCPU (או ACU) של ה-DB שמאחוריו, כל שעה. החלופה החינמית היא PgBouncer, על k8s או ליד האפליקציה (ראה <a href="#/lesson/db-operations"><code>db-operations</code></a>). ל-Cloud SQL יש היום managed connection pooling, ו-Azure Flexible Server מגיע עם PgBouncer מובנה.</p>
+<p>כדי לראות במה ה-database עסוק, השתמש ב-<strong>Performance Insights</strong>, שהוא עכשיו חלק מ-CloudWatch Database Insights. הוא מציג <strong>DB load ב-Average Active Sessions (AAS)</strong>, מפולח לפי wait event, SQL, user ו-host. השווה את ה-AAS למספר ה-vCPUs. ערך AAS של 3 על 8 vCPUs הוא בריא. כשה-AAS הוא 40, הסתכל על ה-wait event, והוא יגיד לך איזה playbook לפתוח: <code>Lock:relation</code>, <code>LWLock:BufferMapping</code> או <code>IO:DataFileRead</code>. ב-Cloud SQL יש Query Insights, וב-Azure יש Query Store / Query Performance Insight. הכלים האלה משלימים את <code>pg_stat_statements</code>, לא מחליפים אותו.</p>
+<p>ואלה <strong>מלכודות העלות</strong> שאף אחד לא מתקצב:</p>
+<ul><li><strong>תעבורה בין AZs.</strong> pods ב-AZ-a שמדברים עם writer ב-AZ-b משלמים בערך $0.01 ל-GB בכל כיוון. שירות פטפטן שמעביר 50 TB בחודש של תוצאות queries משלם בערך $1,000 בחודש רק על התעבורה. השכפול של Multi-AZ לא מחויב, אבל ה-replicas וה-clients שלך בין AZs כן.</li>
+<li><strong>IOPS.</strong> IOPS מוקצים ב-io1/io2 מחויבים בין אם משתמשים בהם או לא. ב-Aurora Standard, ה-I/O של עומס עם הרבה סריקות יכול לעלות יותר מה-instance.</li>
+<li><strong>Snapshots.</strong> ה-storage של backups אוטומטיים חינם עד 100% מגודל ה-DB לכל region. snapshots ידניים נשמרים לנצח ומחויבים, ועותקים ל-region אחר מחויבים שוב, ועוד תעבורה.</li>
+<li><strong>Replicas מיותרים ו-instances גדולים מדי.</strong> replica מסוג db.r6g.8xlarge שאף אחד לא קורא ממנו עולה בערך $3.5k בחודש. Reserved Instances (או Database Savings Plans איפה שזמין) חוסכים 30-60% לעומס יציב.</li>
+<li><strong>גרסאות ישנות והיסטוריה ארוכה</strong>: extended support, מהחלק הקודם, ו-retention ארוך של Performance Insights (ה-free tier הוא 7 ימים).</li></ul>
+<p>אחרי שרואים את החשבון, מישהו בטח ישאל: למה שלא פשוט נריץ את זה בעצמנו?</p>`
       }
     },
     {
-      h: { en: "When to self-host on Kubernetes (CloudNativePG & co.)", he: "מתי לעשות self-host על Kubernetes (CloudNativePG וחברים)" },
+      h: { en: "So why not run it ourselves on Kubernetes?", he: "אז למה לא להריץ את זה בעצמנו על Kubernetes?" },
       body: {
-        en: `<p>Running Postgres yourself used to mean pets on VMs. Kubernetes operators changed that: <strong>CloudNativePG</strong> (CNCF project), Zalando's postgres-operator, Crunchy PGO, and Percona operators for MySQL/Mongo encode failover, backups and upgrades as a controller loop.</p>
-<pre>apiVersion: postgresql.cnpg.io/v1
+        en: `<p>Running Postgres yourself used to mean VMs that someone cared for by hand. Kubernetes operators changed that. <strong>CloudNativePG</strong> (a CNCF project), Zalando's postgres-operator, Crunchy PGO, and Percona's operators for MySQL/Mongo turn failover, backups and upgrades into a controller loop. A cluster with a primary, two replicas, continuous backup and a pooler fits on one screen:</p>
+<pre>apiVersion: barmancloud.cnpg.io/v1     # needs the Barman Cloud plugin for CloudNativePG
+kind: ObjectStore                      # base backups + continuous WAL archive to S3 = PITR
+metadata: { name: orders-backups }
+spec:
+  configuration:
+    destinationPath: s3://pg-backups/orders
+    s3Credentials: { inheritFromIAMRole: true }
+  retentionPolicy: "30d"
+---
+apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: { name: orders-pg }
 spec:
@@ -1142,21 +1285,37 @@ spec:
   storage: { size: 500Gi, storageClass: local-nvme }
   postgresql:
     parameters: { shared_buffers: "16GB", max_connections: "300" }
-  backup:
-    barmanObjectStore:                 # base backups + continuous WAL archive to S3 = PITR
-      destinationPath: s3://pg-backups/orders
-      s3Credentials: { inheritFromIAMRole: true }
-    retentionPolicy: "30d"
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: { barmanObjectName: orders-backups }
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Pooler                           # managed PgBouncer in front of the cluster
 metadata: { name: orders-pg-rw }
 spec: { cluster: { name: orders-pg }, instances: 2, type: rw,
         pgbouncer: { poolMode: transaction } }</pre>
-<p><strong>Self-host when</strong>: the database bill dominates and you have the skills (managed is often 2-3x the cost of equivalent compute; local NVMe gives IOPS no EBS volume matches at that price); you need superuser, custom extensions or specific versions; you run on-prem, multi-cloud, or air-gapped; or you need many small per-tenant databases. <strong>Stay managed when</strong>: you don't have at least two people who can debug replication, WAL archiving and failover at 3 AM; the DB is a small part of the bill; or compliance teams want the provider's certifications.</p>
-<blockquote>⚠️ Production tip: An operator automates the happy path, not judgment. You still own: testing restores from object storage monthly, PodDisruptionBudgets so node drains don't take out the primary and replica at once, storage that survives node loss (local NVMe means the replica must re-clone if the node dies — size the network for it), and monitoring of WAL archive lag. "Operator installed" is not "DBA team replaced".</blockquote>`,
-        he: `<p>להריץ Postgres בעצמך היה פעם אומר pets על VMs. ה-operators של Kubernetes שינו את זה: <strong>CloudNativePG</strong> (פרויקט CNCF), ה-postgres-operator של Zalando, Crunchy PGO, ו-operators של Percona ל-MySQL/Mongo מקודדים failover, backups ו-upgrades כ-controller loop.</p>
-<pre>apiVersion: postgresql.cnpg.io/v1
+<p>The store archives the WAL continuously, and base backups still need a schedule (a <code>ScheduledBackup</code>). Older examples put <code>barmanObjectStore</code> inside the <code>Cluster</code>. This built-in form is deprecated in favor of the plugin, so don't start with it.</p>
+<p>It looks easy, and on a good day it is. <strong>Self-host when</strong> one of these is true:</p>
+<ul><li>The database dominates the bill and you have the skills. Managed is often 2-3x the cost of equivalent compute, and local NVMe gives IOPS that no EBS volume matches at that price.</li>
+<li>You need superuser, custom extensions or specific versions.</li>
+<li>You run on-prem, multi-cloud or air-gapped.</li>
+<li>You need many small databases, one per tenant.</li></ul>
+<p><strong>Stay managed when</strong> you don't have at least two people who can debug replication, WAL archiving and failover at 3 AM, when the database is a small part of the bill, or when compliance wants the certifications of the provider.</p>
+<blockquote>⚠️ Production tip: An operator automates the happy path, not judgment. You still own: testing restores from object storage monthly, PodDisruptionBudgets so node drains don't take out the primary and replica at once, storage that survives node loss (local NVMe means the replica must re-clone if the node dies — size the network for it), and monitoring of WAL archive lag. "Operator installed" is not "DBA team replaced".</blockquote>
+<p>What did our team do in the end? It stayed managed. It fixed the DNS cache and the pool, now forces a failover on staging to measure it, and has an alert on the I/O line. None of that was the provider's job.</p>
+<p>Remember: they manage the box, and you manage the queries, the connections and the bill. For the daily work that stays with you, continue to <a href="#/lesson/db-operations">database operations</a>. To understand what an operator really does, go to <a href="#/lesson/k8s-operators-crds">operators and CRDs</a>.</p>`,
+        he: `<p>להריץ Postgres בעצמך היה פעם אומר VMs שמישהו מטפל בהם ביד. ה-operators של Kubernetes שינו את זה. <strong>CloudNativePG</strong> (פרויקט CNCF), ה-postgres-operator של Zalando, Crunchy PGO, וה-operators של Percona ל-MySQL/Mongo הופכים failover, backups ו-upgrades ל-controller loop. cluster עם primary, שני replicas, backup רציף ו-pooler נכנס במסך אחד:</p>
+<pre>apiVersion: barmancloud.cnpg.io/v1     # needs the Barman Cloud plugin for CloudNativePG
+kind: ObjectStore                      # base backups + continuous WAL archive to S3 = PITR
+metadata: { name: orders-backups }
+spec:
+  configuration:
+    destinationPath: s3://pg-backups/orders
+    s3Credentials: { inheritFromIAMRole: true }
+  retentionPolicy: "30d"
+---
+apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: { name: orders-pg }
 spec:
@@ -1165,19 +1324,26 @@ spec:
   storage: { size: 500Gi, storageClass: local-nvme }
   postgresql:
     parameters: { shared_buffers: "16GB", max_connections: "300" }
-  backup:
-    barmanObjectStore:                 # base backups + continuous WAL archive to S3 = PITR
-      destinationPath: s3://pg-backups/orders
-      s3Credentials: { inheritFromIAMRole: true }
-    retentionPolicy: "30d"
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: { barmanObjectName: orders-backups }
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Pooler                           # managed PgBouncer in front of the cluster
 metadata: { name: orders-pg-rw }
 spec: { cluster: { name: orders-pg }, instances: 2, type: rw,
         pgbouncer: { poolMode: transaction } }</pre>
-<p><strong>Self-host כש</strong>: החשבון על ה-DB דומיננטי ויש לך את הידע (מנוהל עולה הרבה פעמים פי 2-3 מ-compute שווה ערך; NVMe מקומי נותן IOPS שאף EBS volume לא מתקרב אליהם במחיר הזה); אתה צריך superuser, extensions מותאמים או גרסאות ספציפיות; אתה רץ on-prem, multi-cloud או air-gapped; או שאתה צריך הרבה DBs קטנים לכל tenant. <strong>תישאר מנוהל כש</strong>: אין לך לפחות שני אנשים שיודעים לדבג replication, WAL archiving ו-failover ב-3 בלילה; ה-DB הוא חלק קטן מהחשבון; או שצוותי ה-compliance רוצים את ההסמכות של הספק.</p>
-<blockquote>⚠️ טיפ לפרודקשן: Operator עושה אוטומציה ל-happy path, לא לשיקול דעת. אתה עדיין אחראי על: בדיקת restores מה-object storage כל חודש, PodDisruptionBudgets כדי ש-drain של nodes לא יוריד את ה-primary וה-replica ביחד, storage ששורד נפילה של node (NVMe מקומי אומר שה-replica צריך לעשות re-clone אם ה-node מת — תכנן את הרשת בהתאם), וניטור של lag בארכוב ה-WAL. "התקנו operator" זה לא "החלפנו את צוות ה-DBA".</blockquote>`
+<p>ה-store מארכב את ה-WAL באופן רציף, ול-base backups עדיין צריך לוח זמנים (<code>ScheduledBackup</code>). בדוגמאות ישנות תראה <code>barmanObjectStore</code> בתוך ה-<code>Cluster</code>. הצורה המובנית הזאת deprecated לטובת ה-plugin, אז אל תתחיל איתה.</p>
+<p>זה נראה קל, וביום טוב זה באמת קל. <strong>עשה self-host כש</strong>אחד מאלה נכון:</p>
+<ul><li>ה-database הוא החלק הגדול בחשבון ויש לך את הידע. שירות מנוהל עולה הרבה פעמים פי 2-3 מ-compute שווה ערך, ו-NVMe מקומי נותן IOPS שאף EBS volume לא מתקרב אליהם במחיר הזה.</li>
+<li>אתה צריך superuser, extensions מותאמים או גרסאות ספציפיות.</li>
+<li>אתה רץ on-prem, multi-cloud או air-gapped.</li>
+<li>אתה צריך הרבה databases קטנים, אחד לכל tenant.</li></ul>
+<p><strong>הישאר מנוהל כש</strong>אין לך לפחות שני אנשים שיודעים לדבג replication, WAL archiving ו-failover ב-3 בלילה, כשה-database הוא חלק קטן מהחשבון, או כשצוות ה-compliance רוצה את ההסמכות של הספק.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Operator עושה אוטומציה ל-happy path, לא לשיקול דעת. אתה עדיין אחראי על: בדיקת restores מה-object storage כל חודש, PodDisruptionBudgets כדי ש-drain של nodes לא יוריד את ה-primary וה-replica ביחד, storage ששורד נפילה של node (NVMe מקומי אומר שה-replica צריך לעשות re-clone אם ה-node מת — תכנן את הרשת בהתאם), וניטור של lag בארכוב ה-WAL. "התקנו operator" זה לא "החלפנו את צוות ה-DBA".</blockquote>
+<p>ומה הצוות שלנו עשה בסוף? נשאר עם שירות מנוהל. הוא תיקן את ה-DNS cache ואת ה-pool, מפעיל עכשיו failover יזום על staging כדי למדוד אותו, ויש לו alert על שורת ה-I/O. שום דבר מזה לא היה העבודה של הספק.</p>
+<p>זכור: הם מנהלים את הקופסה, ואתה מנהל את ה-queries, את ה-connections ואת החשבון. על העבודה היומיומית שנשארת אצלך, המשך ל-<a href="#/lesson/db-operations">תפעול של databases</a>. כדי להבין מה operator באמת עושה, עבור ל-<a href="#/lesson/k8s-operators-crds">operators ו-CRDs</a>.</p>`
       }
     }
   ],

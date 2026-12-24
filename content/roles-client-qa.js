@@ -124,7 +124,7 @@ Vary: Origin</pre>
 <p>The mistakes seen in real code reviews:</p>
 <ul>
 <li><strong>Reflecting the Origin header blindly</strong> (<code>ACAO = request.headers.origin</code> + credentials). That is "*" with extra steps: <code>https://evil.com</code> can now read <code>/v1/me</code> with the victim's cookies. Use an allow-list.</li>
-<li><strong>Regex allow-lists</strong> like <code>/acme\.com$/</code> that also match <code>evilacme.com</code>. Compare full origins.</li>
+<li><strong>Regex allow-lists</strong> like <code>/acme\\.com$/</code> that also match <code>evilacme.com</code>. Compare full origins.</li>
 <li><strong>Allowing <code>null</code></strong>: sandboxed iframes and <code>file://</code> send <code>Origin: null</code>, and an attacker can produce it too.</li>
 <li><strong>Forgetting <code>Vary: Origin</code></strong>: a CDN caches the response with origin A's header and serves it to origin B, which then fails at random.</li>
 </ul>
@@ -141,7 +141,7 @@ Vary: Origin</pre>
 <p>הטעויות שרואים ב-code review אמיתי:</p>
 <ul>
 <li><strong>החזרה עיוורת של ה-Origin</strong> (<code>ACAO = request.headers.origin</code> ביחד עם credentials). זה בעצם "*" עם יותר עבודה: עכשיו <code>https://evil.com</code> יכול לקרוא את <code>/v1/me</code> עם ה-cookies של הקורבן. משתמשים ב-allow-list.</li>
-<li><strong>Allow-list עם regex</strong> כמו <code>/acme\.com$/</code>, שמתאים גם ל-<code>evilacme.com</code>. משווים origin מלא.</li>
+<li><strong>Allow-list עם regex</strong> כמו <code>/acme\\.com$/</code>, שמתאים גם ל-<code>evilacme.com</code>. משווים origin מלא.</li>
 <li><strong>לאשר את <code>null</code></strong>: iframes עם sandbox ו-<code>file://</code> שולחים <code>Origin: null</code>, ותוקף יכול לייצר את זה בקלות.</li>
 <li><strong>לשכוח <code>Vary: Origin</code></strong>: ה-CDN שומר ב-cache את התשובה עם ה-header של origin א' ומגיש אותה ל-origin ב', שנכשל בצורה אקראית.</li>
 </ul>
@@ -1303,7 +1303,7 @@ page.getByRole("row").filter({ hasText: "ord_42" }).getByRole("button", { name: 
         en: `<p>The fastest, most stable E2E test does as little as possible through the UI except the thing it's testing.</p>
 <pre>// playwright.config.ts (excerpt)
 projects: [
-  { name: "setup", testMatch: /auth\.setup\.ts/ },
+  { name: "setup", testMatch: /auth\\.setup\\.ts/ },
   { name: "chromium", use: { ...devices["Desktop Chrome"], storageState: ".auth/user.json" },
     dependencies: ["setup"] },
 ]
@@ -1344,7 +1344,7 @@ test("customer can cancel an open order", async ({ page, order }) =&gt; {
         he: `<p>בדיקת E2E הכי מהירה ויציבה עושה דרך ה-UI כמה שפחות, חוץ מהדבר שהיא בודקת.</p>
 <pre>// playwright.config.ts (excerpt)
 projects: [
-  { name: "setup", testMatch: /auth\.setup\.ts/ },
+  { name: "setup", testMatch: /auth\\.setup\\.ts/ },
   { name: "chromium", use: { ...devices["Desktop Chrome"], storageState: ".auth/user.json" },
     dependencies: ["setup"] },
 ]

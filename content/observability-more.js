@@ -11,11 +11,17 @@ window.INFRA.lessons.push({
   order: 20,
   icon: "🔥",
   level: 3,
-  minutes: 16,
+  minutes: 19,
   title: { en: "Prometheus in Production", he: "Prometheus בפרודקשן" },
   tldr: {
     en: "Prometheus pulls metrics from targets it discovers, keeps active series in RAM, and evaluates rules locally; in production you tame it with relabeling, recording rules, strict cardinality limits, an HA pair and remote storage (Thanos/Mimir/VictoriaMetrics) for the long term.",
     he: "Prometheus עושה pull ל-metrics מ-targets שהוא מגלה בעצמו, מחזיק את הסדרות הפעילות ב-RAM ומחשב rules מקומית; בפרודקשן מאלפים אותו עם relabeling, recording rules, גבולות cardinality קשוחים, זוג HA ו-remote storage (Thanos/Mimir/VictoriaMetrics) לטווח הארוך."
+  },
+  intro: {
+    en: `<p>A team ships a small change on a Tuesday: one new label, <code>request_id</code>, on an HTTP metric. By the afternoon Prometheus is using twice its usual memory, and then it is killed.The second replica dies in the same minute. The dashboards are empty and no alert goes out, because the thing that sends alerts is the thing that broke.</p>
+<p>In production you have to decide what Prometheus scrapes, what it may keep, who gets woken up, and where a year of history lives. By the end you'll be able to size a Prometheus server, find the metric that is eating its memory, and explain what an HA pair does and doesn't protect.</p>`,
+    he: `<p>צוות משחרר ביום שלישי שינוי קטן: label חדש אחד, <code>request_id</code>, על metric של HTTP. אחר הצהריים Prometheus כבר תופס פי שניים זיכרון מהרגיל, ואז הוא נהרג.הרפליקה השנייה נופלת באותה דקה. ה-dashboards ריקים ואף alert לא יוצא, כי מי ששולח את ה-alerts הוא בדיוק מי שנשבר.</p>
+<p>בפרודקשן צריך להחליט ממה Prometheus עושה scrape, מה מותר לו לשמור, את מי מעירים, ואיפה יושבת שנה של היסטוריה. בסוף השיעור תדע לתכנן את הגודל של שרת Prometheus, למצוא את ה-metric שאוכל לו את הזיכרון, ולהסביר על מה זוג HA מגן ועל מה לא.</p>`
   },
   analogy: {
     en: "Prometheus is a meter reader who walks the building every 15 seconds and writes down every meter he finds. Service discovery is the building directory telling him which apartments exist today; relabeling is the clipboard where he decides which meters to skip and how to name them. If a tenant installs a meter per lightbulb (cardinality), his notebook (RAM) fills up and he collapses in the stairwell, along with his twin brother who walks the exact same route (the HA pair).",
@@ -23,10 +29,12 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Scraping, Kubernetes discovery and relabel_configs", he: "Scrape, discovery ב-Kubernetes ו-relabel_configs" },
+      h: { en: "Deciding what to scrape: discovery and relabeling", he: "להחליט ממה עושים scrape: discovery ו-relabeling" },
       body: {
-        en: `<p>Every <code>scrape_interval</code> (typically 15-30s) Prometheus sends <code>GET /metrics</code> to each target, parses the text exposition, and appends samples to its head block in memory (plus a WAL on disk). Targets come from <strong>service discovery</strong>: <code>kubernetes_sd_configs</code> watches the API server and turns every pod/endpoint/node into a target with a bag of <code>__meta_kubernetes_*</code> labels.</p>
-<p><strong>relabel_configs</strong> run <em>before</em> the scrape, on the target's labels: keep/drop targets, set the address and path, copy metadata into real labels. <strong>metric_relabel_configs</strong> run <em>after</em> the scrape, on every sample: your last line of defense to drop expensive series.</p>
+        en: `<p>Prometheus works by pulling. Every <code>scrape_interval</code> (typically 15-30s) it sends <code>GET /metrics</code> to each target, parses the text it gets back, and appends the samples to its head block in memory, with a WAL (write-ahead log) on disk for safety.</p>
+<p>Pods come and go, so nobody can keep the list of targets by hand. That is the job of <strong>service discovery</strong>: <code>kubernetes_sd_configs</code> watches the API server and turns every pod, endpoint or node into a target. Each target arrives with a bag of labels named <code>__meta_kubernetes_*</code>, which hold everything Kubernetes knows about it.</p>
+<p>You then get two chances to filter, and it's worth remembering which is which. <strong>relabel_configs</strong> run <em>before</em> the scrape and work on the target's labels: keep or drop a target, set its address and path, copy metadata into real labels. <strong>metric_relabel_configs</strong> run <em>after</em> the scrape, on every sample, and they are your last line of defense against expensive series.</p>
+<p>The config below uses both. Read it from top to bottom:</p>
 <pre>scrape_configs:
   - job_name: kubernetes-pods
     scrape_interval: 30s
@@ -57,9 +65,13 @@ window.INFRA.lessons.push({
       # strip a label that exploded
       - regex: request_id
         action: labeldrop</pre>
-<blockquote>💡 Real world: labels starting with <code>__</code> are dropped after relabeling, so anything you want to query (namespace, pod, team) must be copied to a normal label explicitly. Check the result at <code>/targets</code> and <code>/service-discovery</code> in the Prometheus UI: "before relabeling" vs "after".</blockquote>`,
-        he: `<p>בכל <code>scrape_interval</code> (בדרך כלל 15-30 שניות) Prometheus שולח <code>GET /metrics</code> לכל target, מפרסר את פורמט הטקסט ומוסיף את הדגימות ל-head block בזיכרון (ול-WAL על הדיסק). ה-targets מגיעים מ-<strong>service discovery</strong>: <code>kubernetes_sd_configs</code> עושה watch ל-API server והופך כל pod/endpoint/node ל-target עם שק של labels מסוג <code>__meta_kubernetes_*</code>.</p>
-<p><strong>relabel_configs</strong> רצים <em>לפני</em> ה-scrape, על ה-labels של ה-target: keep/drop ל-targets, קביעת כתובת ו-path, העתקת metadata ל-labels אמיתיים. <strong>metric_relabel_configs</strong> רצים <em>אחרי</em> ה-scrape, על כל דגימה: קו ההגנה האחרון שלך כדי להפיל סדרות יקרות.</p>
+<p>A Pod without the <code>prometheus.io/scrape</code> annotation is dropped by the first rule. A Pod that passes gets the port from its annotation, and then two real labels, <code>namespace</code> and <code>pod</code>. Only after the scrape do the last two rules run: one drops a metric nobody uses, and the other removes the <code>request_id</code> label from our opening story.</p>
+<blockquote>💡 Real world: labels that start with <code>__</code> are dropped after relabeling, so anything you want to query (namespace, pod, team) must be copied to a normal label explicitly. You can see the result at <code>/targets</code> and <code>/service-discovery</code> in the Prometheus UI, "before relabeling" next to "after".</blockquote>
+<p>This file is fine for one team. With thirty teams, who edits it?</p>`,
+        he: `<p>Prometheus עובד בשיטת pull. בכל <code>scrape_interval</code> (בדרך כלל 15-30 שניות) הוא שולח <code>GET /metrics</code> לכל target, מפרסר את הטקסט שחזר ומוסיף את הדגימות ל-head block בזיכרון. ליתר ביטחון הוא כותב אותן גם ל-WAL (קיצור של write-ahead log) על הדיסק.</p>
+<p>ה-Pods מתחלפים כל הזמן, ולכן אף אחד לא יכול לתחזק את רשימת ה-targets ביד. זה התפקיד של <strong>service discovery</strong>: <code>kubernetes_sd_configs</code> עושה watch ל-API server והופך כל pod, endpoint או node ל-target. כל target מגיע עם שק של labels בשם <code>__meta_kubernetes_*</code>, ובהם כל מה ש-Kubernetes יודע עליו.</p>
+<p>עכשיו יש לך שתי הזדמנויות לסנן, וכדאי לזכור מי זאת מי. ה-<strong>relabel_configs</strong> רצים <em>לפני</em> ה-scrape ועובדים על ה-labels של ה-target: לשמור או להפיל target, לקבוע כתובת ו-path, להעתיק metadata ל-labels אמיתיים. ה-<strong>metric_relabel_configs</strong> רצים <em>אחרי</em> ה-scrape, על כל דגימה, והם קו ההגנה האחרון שלך מפני סדרות יקרות.</p>
+<p>הקונפיגורציה הבאה משתמשת בשניהם.קרא אותה מלמעלה למטה:</p>
 <pre>scrape_configs:
   - job_name: kubernetes-pods
     scrape_interval: 30s
@@ -90,13 +102,16 @@ window.INFRA.lessons.push({
       # strip a label that exploded
       - regex: request_id
         action: labeldrop</pre>
-<blockquote>💡 מהשטח: labels שמתחילים ב-<code>__</code> נזרקים אחרי ה-relabeling, אז כל דבר שאתה רוצה לשאול עליו (namespace, pod, team) חייב להיות מועתק במפורש ל-label רגיל. תבדוק את התוצאה ב-<code>/targets</code> וב-<code>/service-discovery</code> ב-UI של Prometheus: "before relabeling" מול "after".</blockquote>`
+<p>Pod בלי ה-annotation <code>prometheus.io/scrape</code> נופל כבר בחוק הראשון. Pod שעבר מקבל את ה-port מה-annotation שלו, ואחר כך שני labels אמיתיים, <code>namespace</code> ו-<code>pod</code>. רק אחרי ה-scrape רצים שני החוקים האחרונים: אחד מפיל metric שאף אחד לא משתמש בו, והשני מסיר את ה-label <code>request_id</code> מהסיפור שפתחנו בו.</p>
+<blockquote>💡 מהשטח: labels שמתחילים ב-<code>__</code> נזרקים אחרי ה-relabeling, ולכן כל דבר שתרצה לשאול עליו (namespace, pod, team) חייב להיות מועתק במפורש ל-label רגיל. את התוצאה רואים ב-<code>/targets</code> וב-<code>/service-discovery</code> ב-UI של Prometheus, עם "before relabeling" ליד "after".</blockquote>
+<p>קובץ כזה מספיק לצוות אחד. כשיש שלושים צוותים, מי עורך אותו?</p>`
       }
     },
     {
-      h: { en: "prometheus-operator: ServiceMonitor, recording & alerting rules", he: "prometheus-operator: ServiceMonitor, recording rules ו-alerting rules" },
+      h: { en: "Letting every team own its rules: prometheus-operator", he: "כל צוות מחזיק את החוקים שלו: prometheus-operator" },
       body: {
-        en: `<p>In most clusters you don't hand-edit <code>prometheus.yml</code>. The <strong>prometheus-operator</strong> (shipped in kube-prometheus-stack) generates it from CRDs: a <code>ServiceMonitor</code> says "scrape the endpoints behind Services with these labels", a <code>PrometheusRule</code> holds rules. Teams own their own monitoring next to their Deployment.</p>
+        en: `<p>In most clusters, nobody does. The <strong>prometheus-operator</strong> (shipped in kube-prometheus-stack) generates <code>prometheus.yml</code> from Kubernetes objects. A <code>ServiceMonitor</code> says "scrape the endpoints behind Services with these labels", and a <code>PrometheusRule</code> holds rules.Each team keeps its own monitoring next to its Deployment.</p>
+<p>Here is what the checkout team writes. Two lines deserve attention, and both have comments:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -110,7 +125,8 @@ spec:
     - port: http-metrics          # the *name* of the Service port
       interval: 30s
   sampleLimit: 20000</pre>
-<p><strong>Recording rules</strong> precompute expensive queries every evaluation interval and store the result as a new, small series. Dashboards and alerts then read 1 series instead of aggregating 40,000. Naming convention: <code>level:metric:operations</code>.</p>
+<p>Now to the rules. <strong>Recording rules</strong> compute an expensive query once per evaluation interval and store the result as a new, small series, so dashboards and alerts read 1 series instead of aggregating 40,000. By convention the names follow <code>level:metric:operations</code>.</p>
+<p>In the next sample, see how the alert at the bottom reuses the recorded ratio instead of repeating the calculation:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata: { name: checkout-rules, namespace: shop, labels: { release: kube-prometheus-stack } }
@@ -134,8 +150,11 @@ spec:
           annotations:
             summary: "checkout 5xx ratio {{ $value | humanizePercentage }}"
             runbook_url: https://runbooks.example.com/checkout/high-error-rate</pre>
-<blockquote>⚠️ Production tip: the #1 "my ServiceMonitor does nothing" cause is a label mismatch: the ServiceMonitor's labels must match the Prometheus CR's <code>serviceMonitorSelector</code>, its namespace must be in <code>serviceMonitorNamespaceSelector</code>, and <code>port</code> refers to the Service port <em>name</em>, not the number. Validate rules in CI with <code>promtool check rules</code>.</blockquote>`,
-        he: `<p>ברוב הקלאסטרים לא עורכים <code>prometheus.yml</code> ביד. ה-<strong>prometheus-operator</strong> (שמגיע עם kube-prometheus-stack) מייצר אותו מ-CRDs: <code>ServiceMonitor</code> אומר "תעשה scrape ל-endpoints שמאחורי Services עם ה-labels האלה", ו-<code>PrometheusRule</code> מחזיק rules. כל צוות מחזיק את ה-monitoring שלו ליד ה-Deployment שלו.</p>
+<p>The alert fires only if more than 2% of checkout requests return a 5xx for five minutes in a row. The labels say how serious it is and who owns it.</p>
+<blockquote>⚠️ Production tip: the #1 cause of "my ServiceMonitor does nothing" is a mismatch. The ServiceMonitor's labels must match the <code>serviceMonitorSelector</code> of the Prometheus CR, its namespace must be in <code>serviceMonitorNamespaceSelector</code>, and <code>port</code> is the <em>name</em> of the Service port, not its number. Validate rules in CI with <code>promtool check rules</code>.</blockquote>
+<p>The rule decided that something is wrong. It did not decide whom to wake.</p>`,
+        he: `<p>ברוב ה-clusters, אף אחד. ה-<strong>prometheus-operator</strong> (שמגיע עם kube-prometheus-stack) מייצר את <code>prometheus.yml</code> מתוך אובייקטים של Kubernetes. <code>ServiceMonitor</code> אומר "עשה scrape ל-endpoints שמאחורי Services עם ה-labels האלה", ו-<code>PrometheusRule</code> מחזיק rules. כל צוות מחזיק את ה-monitoring שלוליד ה-Deployment שלו.</p>
+<p>זה מה שצוות ה-checkout כותב. שתי שורות ראויות לתשומת לב, ולשתיהן יש הערה:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -149,7 +168,8 @@ spec:
     - port: http-metrics          # the *name* of the Service port
       interval: 30s
   sampleLimit: 20000</pre>
-<p><strong>Recording rules</strong> מחשבים מראש שאילתות יקרות בכל evaluation interval ושומרים את התוצאה כסדרה חדשה וקטנה. ה-dashboards וה-alerts קוראים אז סדרה אחת במקום לאגרג 40,000. קונבנציית שמות: <code>level:metric:operations</code>.</p>
+<p>ועכשיו ל-rules. ה-<strong>recording rules</strong> מחשבים שאילתה יקרה פעם אחת בכל evaluation interval ושומרים את התוצאה כסדרה חדשה וקטנה, כך ש-dashboards ו-alerts קוראים סדרה אחת במקום לאגרג 40,000. לפי הקונבנציה, השמות בנויים כך: <code>level:metric:operations</code>.</p>
+<p>בדוגמה הבאה, שים לב איך ה-alert שלמטה משתמש ביחס שכבר חושב, במקום לחזור על החישוב:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata: { name: checkout-rules, namespace: shop, labels: { release: kube-prometheus-stack } }
@@ -173,13 +193,16 @@ spec:
           annotations:
             summary: "checkout 5xx ratio {{ $value | humanizePercentage }}"
             runbook_url: https://runbooks.example.com/checkout/high-error-rate</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הסיבה מספר 1 ל-"ה-ServiceMonitor שלי לא עושה כלום" היא אי-התאמה של labels: ה-labels של ה-ServiceMonitor חייבים להתאים ל-<code>serviceMonitorSelector</code> של ה-Prometheus CR, ה-namespace שלו חייב להיות ב-<code>serviceMonitorNamespaceSelector</code>, ו-<code>port</code> מתייחס ל<em>שם</em> של ה-port ב-Service, לא למספר. תבדוק rules ב-CI עם <code>promtool check rules</code>.</blockquote>`
+<p>ה-alert יורה רק אם יותר מ-2% מבקשות ה-checkout מחזירות 5xx במשך חמש דקות רצופות.ה-labels אומרים כמה זה חמור ומי הבעלים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הסיבה מספר 1 ל"ה-ServiceMonitor שלי לא עושה כלום" היא חוסר התאמה. ה-labels של ה-ServiceMonitor חייבים להתאים ל-<code>serviceMonitorSelector</code> של ה-Prometheus CR, ה-namespace שלו חייב להיות ב-<code>serviceMonitorNamespaceSelector</code>, ו-<code>port</code> הוא <em>השם</em> של ה-port ב-Service, לא המספר. בדוק rules ב-CI עם <code>promtool check rules</code>.</blockquote>
+<p>ה-rule החליט שמשהו לא בסדר. הוא לא החליט את מי להעיר.</p>`
       }
     },
     {
-      h: { en: "Alertmanager: routing, grouping, inhibition", he: "Alertmanager: routing, grouping, inhibition" },
+      h: { en: "From \"firing\" to one useful message: Alertmanager", he: "מ\"יורה\" להודעה אחת שימושית: Alertmanager" },
       body: {
-        en: `<p>Prometheus only decides that an alert is <em>firing</em>. <strong>Alertmanager</strong> decides who hears about it, how often, and bundled with what. It walks a routing tree (first matching child wins unless <code>continue: true</code>), groups alerts by labels, and waits before sending so that 200 pods failing together become one notification.</p>
+        en: `<p>Prometheus only decides that an alert is <em>firing</em>. <strong>Alertmanager</strong> decides who hears about it, how often, and bundled with what. It walks a routing tree, where the first matching child wins unless you set <code>continue: true</code>. It groups alerts by labels, and it waits a little before sending, so 200 pods that fail together become one notification.</p>
+<p>Try to follow a critical alert with <code>team="data"</code> through this tree:</p>
 <pre>route:
   receiver: slack-default
   group_by: [alertname, cluster, namespace]
@@ -200,9 +223,13 @@ inhibit_rules:
   - source_matchers: [ alertname="ClusterUnreachable" ]
     target_matchers: [ severity=~"warning|critical" ]
     equal: [ cluster ]</pre>
-<p><strong>Silences</strong> mute matching alerts for a time window (planned maintenance) via <code>amtool silence add alertname=DiskFull instance=db-3 --duration=2h --comment="resize"</code>. Inhibition is automatic and rule-based; silences are manual and time-boxed.</p>
-<blockquote>💡 Real world: run Alertmanager as a 3-replica cluster (gossip on port 9094) and point <em>every</em> Prometheus replica at <em>all</em> Alertmanagers. Both Prometheus replicas send the same alert; Alertmanager deduplicates. Never load-balance Prometheus → Alertmanager through a single Service VIP.</blockquote>`,
-        he: `<p>Prometheus רק מחליט שה-alert <em>יורה</em>. <strong>Alertmanager</strong> מחליט מי שומע עליו, כל כמה זמן ובחבילה עם מה. הוא עובר על עץ routing (ה-child הראשון שמתאים מנצח, אלא אם יש <code>continue: true</code>), מקבץ alerts לפי labels, ומחכה לפני שליחה כדי ש-200 פודים שנופלים ביחד יהפכו להתראה אחת.</p>
+<p>It matches <code>severity="critical"</code> first, then goes one level deeper and lands at <code>pagerduty-data</code>. The three timers control the noise: 30 seconds to collect siblings, 5 minutes before telling you about new alerts in the group, and 4 hours before reminding you that it's still broken.</p>
+<p><code>inhibit_rules</code> is a different tool. When <code>ClusterUnreachable</code> fires, all other alerts from the same cluster are suppressed, because they are symptoms of a cause you already know.</p>
+<p>For planned maintenance you add a <strong>silence</strong>, which mutes matching alerts for a time window: <code>amtool silence add alertname=DiskFull instance=db-3 --duration=2h --comment="resize"</code>. Inhibition is automatic and based on rules; a silence is manual and ends by itself.</p>
+<blockquote>💡 Real world: run Alertmanager as a 3-replica cluster (gossip on port 9094) and point <em>every</em> Prometheus replica at <em>all</em> the Alertmanagers. Both Prometheus replicas send the same alert, and Alertmanager deduplicates it. Never load-balance Prometheus → Alertmanager through a single Service VIP.</blockquote>
+<p>All of this assumes that Prometheus is alive.</p>`,
+        he: `<p>Prometheus רק מחליט שה-alert <em>יורה</em>. <strong>Alertmanager</strong> מחליט מי שומע עליו, כל כמה זמן, ובאיזו חבילה. הוא עובר על עץ routing, ובו ה-child הראשון שמתאים מנצח, אלא אם הגדרת <code>continue: true</code>. הוא מקבץ alerts לפי labels ומחכה קצת לפני השליחה, כך ש-200 Pods שנופלים ביחד הופכים להתראה אחת.</p>
+<p>נסה לעקוב בעץ הזה אחרי alert קריטיעם <code>team="data"</code>:</p>
 <pre>route:
   receiver: slack-default
   group_by: [alertname, cluster, namespace]
@@ -223,15 +250,19 @@ inhibit_rules:
   - source_matchers: [ alertname="ClusterUnreachable" ]
     target_matchers: [ severity=~"warning|critical" ]
     equal: [ cluster ]</pre>
-<p><strong>Silences</strong> משתיקים alerts תואמים לחלון זמן (תחזוקה מתוכננת) עם <code>amtool silence add alertname=DiskFull instance=db-3 --duration=2h --comment="resize"</code>. Inhibition הוא אוטומטי ומבוסס חוקים; silence הוא ידני ומוגבל בזמן.</p>
-<blockquote>💡 מהשטח: תריץ Alertmanager כ-cluster של 3 רפליקות (gossip על port 9094) ותכוון <em>כל</em> רפליקה של Prometheus ל<em>כל</em> ה-Alertmanagers. שתי רפליקות Prometheus שולחות את אותו alert; Alertmanager עושה dedup. אף פעם אל תעשה load balancing מ-Prometheus ל-Alertmanager דרך VIP של Service אחד.</blockquote>`
+<p>קודם הוא מתאים ל-<code>severity="critical"</code>, אחר כך יורד רמה אחת ונוחת ב-<code>pagerduty-data</code>. שלושת הטיימרים שולטים ברעש: 30 שניות לאסוף אחים, 5 דקות לפני שמספרים לך על alerts חדשים בקבוצה, ו-4 שעות לפני תזכורת שזה עדיין שבור.</p>
+<p>ה-<code>inhibit_rules</code> הם כלי אחר. כש-<code>ClusterUnreachable</code> יורה, כל שאר ה-alerts מאותו cluster מושתקים, כי הם סימפטומים של סיבה שאתה כבר מכיר.</p>
+<p>לתחזוקה מתוכננת מוסיפים <strong>silence</strong>, שמשתיק alerts תואמים לחלון זמן: <code>amtool silence add alertname=DiskFull instance=db-3 --duration=2h --comment="resize"</code>. ה-inhibition אוטומטי ומבוסס על חוקים, וה-silence ידני ונגמר מעצמו.</p>
+<blockquote>💡 מהשטח: הרץ Alertmanager כ-cluster של 3 רפליקות (gossip על port 9094) וכוון <em>כל</em> רפליקה של Prometheus אל <em>כל</em> ה-Alertmanagers. שתי הרפליקות של Prometheus שולחות את אותו alert, ו-Alertmanager עושה dedup. אף פעם אל תעשה load balancing מ-Prometheus ל-Alertmanager דרך VIP של Service אחד.</blockquote>
+<p>כל זה מניח ש-Prometheus חי.</p>`
       }
     },
     {
-      h: { en: "Cardinality management & memory sizing", he: "ניהול cardinality ותכנון זיכרון" },
+      h: { en: "Why did it run out of memory? Cardinality and sizing", he: "למה נגמר הזיכרון? cardinality ותכנון גודל" },
       body: {
-        en: `<p>Prometheus memory is driven by <strong>active series in the head block</strong> (the last ~2-3 hours), not by query load or retention. Plan roughly <strong>4-8 KB of RAM per active series</strong> including ingestion and query headroom: 1M series → ~6-8 GB working set, so give the pod a 12-16 GB limit. Disk is cheap by comparison: ~1.3-2 bytes per sample. 1M series at 30s = 33k samples/s ≈ 2.9B samples/day ≈ <strong>4-6 GB/day</strong>.</p>
-<p>Finding the culprit when memory climbs:</p>
+        en: `<p>Prometheus memory depends on the number of <strong>active series in the head block</strong> (the last ~2-3 hours), not on query load or retention. A series is one unique combination of metric name and label values, and the number of combinations is called cardinality. This is why <code>request_id</code> was fatal: every request created a new series.</p>
+<p>For planning, count roughly <strong>4-8 KB of RAM per active series</strong>, including headroom for ingestion and queries. With 1M series that gives a working set of ~6-8 GB, so give the pod a 12-16 GB limit. Disk is cheap by comparison, at ~1.3-2 bytes per sample. 1M series at 30s is 33k samples/s ≈ 2.9B samples/day ≈ <strong>4-6 GB/day</strong>.</p>
+<p>When memory climbs, these queries find the culprit.Start with the first one:</p>
 <pre># total active series right now (and graph it over 7 days)
 prometheus_tsdb_head_series
 
@@ -246,14 +277,23 @@ topk(10, scrape_series_added)
 
 # how many distinct values does one label have?
 count(count by (path) (http_requests_total{job="checkout"}))</pre>
-<p>The UI page <strong>Status → TSDB Status</strong> (API <code>/api/v1/status/tsdb</code>) lists the top metrics by series, top labels by value count and top label-value pairs by memory: usually the culprit jumps out in seconds. Offline: <code>promtool tsdb analyze /prometheus</code>.</p>
-<p>Guardrails, from most to least preferred: fix the instrumentation (route template instead of raw path), <code>metric_relabel_configs</code> drop/labeldrop, per-scrape <code>sample_limit</code> / <code>label_limit</code> (scrape fails and <code>up</code> goes to 0 instead of killing Prometheus), and alerts on growth:</p>
+<p>Even faster is the UI page <strong>Status → TSDB Status</strong> (API: <code>/api/v1/status/tsdb</code>). It lists the top metrics by series, the top labels by value count and the top label-value pairs by memory, and the culprit is usually visible in seconds. If the server is already down, <code>promtool tsdb analyze /prometheus</code> reads the files offline.</p>
+<p>To stop it from happening again, from the most to the least preferred:</p>
+<ul>
+<li>Fix the instrumentation, for example record the route template instead of the raw path.</li>
+<li>Drop the metric or the label with <code>metric_relabel_configs</code> (drop/labeldrop).</li>
+<li>Set <code>sample_limit</code> / <code>label_limit</code> per scrape. The scrape of the bad target fails and its <code>up</code> goes to 0, and Prometheus survives.</li>
+<li>Alert on growth, so you hear about it before the OOM:</li>
+</ul>
 <pre>- alert: PrometheusSeriesGrowth
   expr: prometheus_tsdb_head_series / (prometheus_tsdb_head_series offset 1d) &gt; 1.5
   for: 30m</pre>
-<blockquote>⚠️ Production tip: churn kills too. A Deployment that rolls 50 pods 20 times a day creates new series for every pod name each rollout; old ones linger in the head block for hours. High churn with <code>pod</code> labels on per-pod histograms is a classic slow OOM.</blockquote>`,
-        he: `<p>הזיכרון של Prometheus נקבע לפי <strong>הסדרות הפעילות ב-head block</strong> (בערך 2-3 השעות האחרונות), לא לפי עומס שאילתות ולא לפי retention. תתכנן בערך <strong>4-8 KB של RAM לכל סדרה פעילה</strong> כולל מרווח ל-ingestion ולשאילתות: מיליון סדרות ← בערך 6-8 GB working set, אז תן לפוד limit של 12-16 GB. דיסק זול בהשוואה: בערך 1.3-2 בייט לדגימה. מיליון סדרות כל 30 שניות = 33 אלף דגימות בשנייה ≈ 2.9 מיליארד דגימות ביום ≈ <strong>4-6 GB ביום</strong>.</p>
-<p>איך מוצאים את האשם כשהזיכרון מטפס:</p>
+<p>This one fires when there are 50% more series than at the same time yesterday, for half an hour.</p>
+<blockquote>⚠️ Production tip: churn kills too. A Deployment that rolls 50 pods 20 times a day creates new series for every pod name in each rollout, and the old ones stay in the head block for hours. High churn together with a <code>pod</code> label on per-pod histograms is a classic slow OOM.</blockquote>
+<p>You might still ask why the second replica didn't help.</p>`,
+        he: `<p>הזיכרון של Prometheus נקבע לפי מספר <strong>הסדרות הפעילות ב-head block</strong> (בערך 2-3 השעות האחרונות), ולא לפי עומס השאילתות או ה-retention. סדרה היא צירוף ייחודי אחד של שם metric וערכי labels, ולמספר הצירופים קוראים cardinality. לכן <code>request_id</code> היה קטלני: כל בקשה יצרה סדרה חדשה.</p>
+<p>בתכנון, חשב בערך <strong>4-8 KB של RAM לכל סדרה פעילה</strong>, כולל מרווח ל-ingestion ולשאילתות. עם מיליון סדרות (1M) מתקבל working set של בערך 6-8 GB, אז תן ל-Pod limit של 12-16 GB. הדיסק זול בהשוואה, בערך 1.3-2 בייט לדגימה. מיליון סדרות כל 30 שניות הן 33 אלף דגימות בשנייה ≈ 2.9 מיליארד דגימות ביום ≈ <strong>4-6 GB ביום</strong>.</p>
+<p>כשהזיכרון מטפס, השאילתות האלה מוצאות את האשם.התחל בראשונה:</p>
 <pre># total active series right now (and graph it over 7 days)
 prometheus_tsdb_head_series
 
@@ -268,19 +308,28 @@ topk(10, scrape_series_added)
 
 # how many distinct values does one label have?
 count(count by (path) (http_requests_total{job="checkout"}))</pre>
-<p>הדף <strong>Status → TSDB Status</strong> ב-UI (ה-API הוא <code>/api/v1/status/tsdb</code>) מציג את ה-metrics עם הכי הרבה סדרות, את ה-labels עם הכי הרבה ערכים ואת זוגות label-value שתופסים הכי הרבה זיכרון: בדרך כלל האשם קופץ לעין תוך שניות. בלי חיבור לשרת חי: <code>promtool tsdb analyze /prometheus</code>.</p>
-<p>מנגנוני הגנה, מהמועדף לפחות מועדף: לתקן את ה-instrumentation (תבנית route במקום path גולמי), drop/labeldrop עם <code>metric_relabel_configs</code>, <code>sample_limit</code> / <code>label_limit</code> לכל scrape (ה-scrape נכשל ו-<code>up</code> יורד ל-0 במקום להרוג את Prometheus), ו-alerts על גדילה:</p>
+<p>עוד יותר מהיר הוא הדף <strong>Status → TSDB Status</strong> ב-UI (ה-API הוא <code>/api/v1/status/tsdb</code>). הוא מציג את ה-metrics עם הכי הרבה סדרות, את ה-labels עם הכי הרבה ערכים ואת זוגות ה-label-value שתופסים הכי הרבה זיכרון, ובדרך כלל רואים את האשם תוך שניות. אם השרת כבר למטה, הפקודה <code>promtool tsdb analyze /prometheus</code> קוראת את הקבצים בלי שרת חי.</p>
+<p>כדי למנוע את המקרה הבא, מהדרך המועדפת לפחות מועדפת:</p>
+<ul>
+<li>לתקן את ה-instrumentation, למשל לרשום את תבנית ה-route במקום ה-path הגולמי.</li>
+<li>להפיל את ה-metric או את ה-label עם <code>metric_relabel_configs</code> (הפעולות drop ו-labeldrop).</li>
+<li>להגדיר <code>sample_limit</code> / <code>label_limit</code> לכל scrape. ה-scrape של ה-target הבעייתי נכשל, ה-<code>up</code> שלו יורד ל-0, ו-Prometheus שורד.</li>
+<li>להגדיר alert על גדילה, כדי לשמוע על זה לפני ה-OOM:</li>
+</ul>
 <pre>- alert: PrometheusSeriesGrowth
   expr: prometheus_tsdb_head_series / (prometheus_tsdb_head_series offset 1d) &gt; 1.5
   for: 30m</pre>
-<blockquote>⚠️ טיפ לפרודקשן: גם churn הורג. Deployment שמגלגל 50 פודים 20 פעמים ביום יוצר סדרות חדשות לכל שם פוד בכל rollout; הישנות נשארות ב-head block שעות. Churn גבוה עם label של <code>pod</code> על histograms פר-פוד זה OOM איטי קלאסי.</blockquote>`
+<p>הוא יורה כשיש 50% יותר סדרות מאשר אתמול באותה שעה, במשך חצי שעה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם churn הורג. Deployment שמגלגל 50 Pods 20 פעמים ביום יוצר בכל rollout סדרות חדשות לכל שם של Pod, והישנות נשארות ב-head block שעות. churn גבוה יחד עם label של <code>pod</code> על histograms לכל Pod הוא OOM איטי קלאסי.</blockquote>
+<p>ועדיין אפשר לשאול למה הרפליקה השנייה לא עזרה.</p>`
       }
     },
     {
-      h: { en: "HA pairs, long-term storage, remote_write and federation", he: "זוגות HA, אחסון לטווח ארוך, remote_write ו-federation" },
+      h: { en: "Two copies and a long memory: HA, remote_write, federation", he: "שני עותקים וזיכרון ארוך: HA, remote_write ו-federation" },
       body: {
-        en: `<p><strong>HA</strong> in Prometheus is simple and dumb: run two identical replicas that scrape the same targets independently, differing only in an external label (<code>replica: a</code> / <code>replica: b</code>). Each has a full copy; Alertmanager deduplicates alerts; the query layer deduplicates series. Note what HA does <em>not</em> protect against: a cardinality bomb OOMs both replicas at the same minute.</p>
-<p>Local retention is usually 15d-30d on a single disk. For a global view and a year of history you add a long-term store:</p>
+        en: `<p><strong>HA</strong> in Prometheus is simple, almost naive. You run two identical replicas that scrape the same targets independently and differ only in an external label (<code>replica: a</code> / <code>replica: b</code>). Each has a full copy. Alertmanager deduplicates the alerts, and the query layer deduplicates the series.</p>
+<p>This covers a dead node or an upgrade. It does <em>not</em> cover a cardinality bomb: both replicas scrape the same bad target, so both run out of memory in the same minute.</p>
+<p>The second limit is time. Local retention is usually 15d-30d on a single disk. For a view across clusters and a year of history, you add a long-term store:</p>
 <table>
 <tr><th>Option</th><th>How</th><th>Notes</th></tr>
 <tr><td>Thanos</td><td>Sidecar uploads 2h blocks to S3/GCS; Querier fans out and dedups by <code>replica</code> label; Compactor downsamples (5m, 1h)</td><td>Keeps Prometheus as-is; many components to run</td></tr>
@@ -288,6 +337,7 @@ count(count by (path) (http_requests_total{job="checkout"}))</pre>
 <tr><td>VictoriaMetrics</td><td><code>remote_write</code> to single-node or cluster VM; PromQL-compatible (MetricsQL)</td><td>Very RAM/disk efficient; simplest to run</td></tr>
 <tr><td>Managed</td><td>Amazon Managed Prometheus, Google Managed Prometheus, Azure Monitor managed Prometheus</td><td>Priced per samples ingested + queried: watch cardinality</td></tr>
 </table>
+<p>Thanos uploads finished blocks. Most of the others receive data through <code>remote_write</code>: Prometheus keeps scraping, and also pushes each sample out. In this config, note the external labels, which let the store tell the replicas apart, and the last block, which drops noisy metrics before they are sent:</p>
 <pre>global:
   external_labels: { cluster: prod-eu-1, replica: a }
 remote_write:
@@ -300,16 +350,19 @@ remote_write:
       - source_labels: [__name__]
         regex: "apiserver_request_duration_seconds_bucket|etcd_.*"
         action: drop</pre>
-<p>Watch <code>prometheus_remote_storage_samples_pending</code> and <code>prometheus_remote_storage_highest_timestamp_in_seconds</code> vs <code>prometheus_remote_storage_queue_highest_sent_timestamp_seconds</code>: a growing gap means remote_write is falling behind (the WAL is your only buffer, ~2h).</p>
-<p><strong>Federation</strong> (a global Prometheus scraping <code>/federate</code> of the leaf ones) works only for <em>aggregated</em> series. Federating <code>{__name__=~".+"}</code> means one giant scrape that times out, duplicates every series and gives you all of the cardinality with none of the scalability.</p>
+<p>The pipe can fall behind, so watch it. <code>prometheus_remote_storage_samples_pending</code> should stay low. Also compare <code>prometheus_remote_storage_queue_highest_timestamp_seconds</code> (before 3.7: <code>prometheus_remote_storage_highest_timestamp_in_seconds</code>) with <code>prometheus_remote_storage_queue_highest_sent_timestamp_seconds</code>. A growing gap means remote_write is lagging, and the WAL is your only buffer, ~2h.</p>
+<p>An older way to get a global view is <strong>federation</strong>: a global Prometheus scrapes <code>/federate</code> on the leaf ones. It works only for <em>aggregated</em> series. If you federate <code>{__name__=~".+"}</code> you get one giant scrape that times out, a copy of every series, and all of the cardinality with none of the scalability. Restrict it to the results of recording rules:</p>
 <pre>- job_name: federate
   honor_labels: true
   metrics_path: /federate
   params:
     'match[]': [ '{__name__=~"job:.*"}' ]   # only recording-rule outputs</pre>
-<blockquote>💡 Real world: a common shape is "Prometheus per cluster (HA pair, 15d local) → remote_write to Mimir or VictoriaMetrics (13 months) → Grafana pointed at the global store", with alerting rules still evaluated locally so alerts keep working when the central store is down.</blockquote>`,
-        he: `<p><strong>HA</strong> ב-Prometheus הוא פשוט וטיפש: מריצים שתי רפליקות זהות שעושות scrape לאותם targets באופן עצמאי, ושונות רק ב-external label (<code>replica: a</code> / <code>replica: b</code>). לכל אחת יש עותק מלא; Alertmanager עושה dedup ל-alerts; שכבת השאילתות עושה dedup לסדרות. שים לב ממה HA <em>לא</em> מגן: פצצת cardinality מפילה את שתי הרפליקות באותה דקה בדיוק.</p>
-<p>Retention מקומי הוא בדרך כלל 15-30 יום על דיסק אחד. בשביל תמונה גלובלית ושנה של היסטוריה מוסיפים long-term store:</p>
+<blockquote>💡 Real world: a common shape is "Prometheus per cluster (HA pair, 15d local) → remote_write to Mimir or VictoriaMetrics (13 months) → Grafana pointed at the global store". Alerting rules are still evaluated locally, so alerts keep working when the central store is down.</blockquote>
+<p>Let's replay that Tuesday with everything in place. The new label reaches production, the scrape of that one service passes its <code>sample_limit</code> and fails, and the team gets an alert that its own <code>up</code> is 0. Prometheus, and everybody else's alerts, keep running.</p>
+<p>Remember this much: RAM follows active series, disk follows samples, and a second replica protects you from a dead machine but not from bad data. To see how the same data can travel through a vendor-neutral pipeline, continue with the <a href="#/lesson/obs-otel-collector">OpenTelemetry Collector</a>. To decide which alerts deserve to wake someone, read <a href="#/lesson/rel-runbooks-oncall">runbooks and on-call</a>.</p>`,
+        he: `<p><strong>HA</strong> ב-Prometheus הוא פשוט, כמעט נאיבי. מריצים שתי רפליקות זהות שעושות scrape לאותם targets באופן עצמאי, ונבדלות רק ב-external label (<code>replica: a</code> / <code>replica: b</code>). לכל אחת יש עותק מלא. Alertmanager עושה dedup ל-alerts, ושכבת השאילתות עושה dedup לסדרות.</p>
+<p>זה מכסה node שמת או שדרוג. זה <em>לא</em> מכסה פצצת cardinality: שתי הרפליקות עושות scrape לאותו target בעייתי, ולשתיהן נגמר הזיכרון באותה דקה.</p>
+<p>המגבלה השנייה היא זמן. ה-retention המקומי הוא בדרך כלל 15-30 יום על דיסק אחד. בשביל תמונה על פני כמה clusters ושנה של היסטוריה, מוסיפים store לטווח ארוך:</p>
 <table>
 <tr><th>אפשרות</th><th>איך</th><th>הערות</th></tr>
 <tr><td>Thanos</td><td>Sidecar מעלה blocks של שעתיים ל-S3/GCS; ה-Querier פונה לכולם ועושה dedup לפי label של <code>replica</code>; ה-Compactor עושה downsampling (5m, 1h)</td><td>Prometheus נשאר כמו שהוא; הרבה רכיבים להריץ</td></tr>
@@ -317,6 +370,7 @@ remote_write:
 <tr><td>VictoriaMetrics</td><td><code>remote_write</code> ל-VM בודד או cluster; תואם PromQL (MetricsQL)</td><td>מאוד חסכוני ב-RAM ודיסק; הכי פשוט להריץ</td></tr>
 <tr><td>Managed</td><td>Amazon Managed Prometheus, Google Managed Prometheus, Azure Monitor managed Prometheus</td><td>מתומחר לפי דגימות שנכנסות ונשאלות: תשמור על ה-cardinality</td></tr>
 </table>
+<p>ב-Thanos מעלים blocks מוכנים. רוב האחרות מקבלות את הנתונים דרך <code>remote_write</code>: Prometheus ממשיך לעשות scrape, ובנוסף דוחף כל דגימה החוצה. בקונפיגורציה הזאת, שים לב ל-external labels, שמאפשרים ל-store להבחין בין הרפליקות, ולבלוק האחרון, שמפיל metrics רועשים לפני השליחה:</p>
 <pre>global:
   external_labels: { cluster: prod-eu-1, replica: a }
 remote_write:
@@ -329,14 +383,16 @@ remote_write:
       - source_labels: [__name__]
         regex: "apiserver_request_duration_seconds_bucket|etcd_.*"
         action: drop</pre>
-<p>תעקוב אחרי <code>prometheus_remote_storage_samples_pending</code> ואחרי הפער בין <code>prometheus_remote_storage_highest_timestamp_in_seconds</code> ל-<code>prometheus_remote_storage_queue_highest_sent_timestamp_seconds</code>: פער שגדל אומר ש-remote_write מפגר (ה-WAL הוא הבאפר היחיד שלך, בערך שעתיים).</p>
-<p><strong>Federation</strong> (Prometheus גלובלי שעושה scrape ל-<code>/federate</code> של ה-Prometheus-ים המקומיים) עובד רק לסדרות <em>מאוגרגות</em>. לעשות federation ל-<code>{__name__=~".+"}</code> זה scrape ענק אחד שנופל ב-timeout, משכפל כל סדרה ונותן לך את כל ה-cardinality בלי שום scalability.</p>
+<p>הצינור הזה יכול לפגר, אז עקוב אחריו. <code>prometheus_remote_storage_samples_pending</code> צריך להישאר נמוך. השווה גם בין <code>prometheus_remote_storage_queue_highest_timestamp_seconds</code> (לפני גרסה 3.7: <code>prometheus_remote_storage_highest_timestamp_in_seconds</code>) לבין <code>prometheus_remote_storage_queue_highest_sent_timestamp_seconds</code>. פער שגדל אומר ש-remote_write מפגר, וה-WAL הוא הבאפר היחיד שלך, בערך שעתיים.</p>
+<p>דרך ישנה יותר לקבל תמונה גלובלית היא <strong>federation</strong>: Prometheus גלובלי עושה scrape ל-<code>/federate</code> של המקומיים. היא עובדת רק לסדרות <em>מאוגרגות</em>. אם תעשה federation ל-<code>{__name__=~".+"}</code> תקבל scrape ענק אחד שנופל ב-timeout, עותק של כל סדרה, ואת כל ה-cardinality בלי שום scalability. הגבל אותו לתוצאות של recording rules:</p>
 <pre>- job_name: federate
   honor_labels: true
   metrics_path: /federate
   params:
     'match[]': [ '{__name__=~"job:.*"}' ]   # only recording-rule outputs</pre>
-<blockquote>💡 מהשטח: מבנה נפוץ הוא "Prometheus לכל cluster (זוג HA, 15 יום מקומי) ← remote_write ל-Mimir או VictoriaMetrics (13 חודשים) ← Grafana שמכוון ל-store הגלובלי", כשה-alerting rules עדיין מחושבים מקומית כדי שה-alerts ימשיכו לעבוד גם כשה-store המרכזי למטה.</blockquote>`
+<blockquote>💡 מהשטח: מבנה נפוץ הוא "Prometheus לכל cluster (זוג HA, 15 יום מקומי) ← remote_write ל-Mimir או VictoriaMetrics (13 חודשים) ← Grafana שמכוון ל-store הגלובלי". ה-alerting rules עדיין מחושבים מקומית, ולכן ה-alerts ממשיכים לעבוד גם כשה-store המרכזי למטה.</blockquote>
+<p>בוא נריץ מחדש את יום שלישי ההוא כשהכול במקום. ה-label החדש מגיע לפרודקשן, ה-scrape של השירות האחד הזה עובר את ה-<code>sample_limit</code> ונכשל, והצוות מקבל alert שה-<code>up</code> שלו הוא 0. Prometheus, וה-alerts של כל השאר, ממשיכים לעבוד.</p>
+<p>זה מה שצריך לזכור: ה-RAM הולך אחרי סדרות פעילות, הדיסק הולך אחרי דגימות, ורפליקה שנייה מגנה עליך ממכונה שמתה אבל לא מנתונים גרועים. כדי לראות איך אותם נתונים עוברים ב-pipeline שלא תלוי ב-vendor, המשך אל השיעור על <a href="#/lesson/obs-otel-collector">ה-OpenTelemetry Collector</a>. כדי להחליט אילו alerts ראויים להעיר מישהו, קרא את השיעור על <a href="#/lesson/rel-runbooks-oncall">runbooks ו-on-call</a>.</p>`
       }
     }
   ],
@@ -434,11 +490,17 @@ window.INFRA.lessons.push({
   order: 21,
   icon: "🪵",
   level: 3,
-  minutes: 15,
+  minutes: 17,
   title: { en: "Logging Pipelines at Scale", he: "Logging pipelines בסקייל" },
   tldr: {
     en: "A node agent (Fluent Bit, Vector or OTel Collector) tails container logs, parses and enriches them, buffers through backend hiccups and ships them to Loki, Elasticsearch/OpenSearch or a cloud service; at scale the real work is controlling volume and cost: drop, sample, redact, tier and archive.",
     he: "Agent על כל node (Fluent Bit, Vector או OTel Collector) קורא את הלוגים של הקונטיינרים, מפרסר ומעשיר אותם, עושה buffering כשה-backend מגמגם ושולח ל-Loki, Elasticsearch/OpenSearch או שירות ענן; בסקייל העבודה האמיתית היא שליטה בנפח ובעלות: drop, sampling, redaction, tiers וארכוב."
+  },
+  intro: {
+    en: `<p>Finance sends you a screenshot: the logging bill doubled in a month, and nobody launched anything new. The same week, a developer asks for the logs of a failed payment from last Thursday, and they aren't there. So you're paying for more logs than ever, and the one that mattered is missing.</p>
+<p>Both problems start in the same place, the path a log line takes from <code>stdout</code> to the place where you search for it. We'll walk that path one station at a time. By the end you'll know where lines get lost, which backend fits which kind of search, and how to cut the volume before it reaches the bill.</p>`,
+    he: `<p>ממחלקת הכספים מגיע צילום מסך: החשבון על הלוגים הוכפל בחודש, ואף אחד לא השיק שום דבר חדש. באותו שבוע מפתח מבקש את הלוגים של תשלום שנכשל ביום חמישי שעבר, והם לא שם. כלומר, אתה משלם על יותר לוגים מאי פעם, ודווקא זה שהיה חשוב חסר.</p>
+<p>שתי הבעיות מתחילות באותו מקום: הדרך ששורת לוג עוברת מ-<code>stdout</code> ועד המקום שבו מחפשים אותה. נעבור על הדרך הזאת תחנה אחרי תחנה. בסוף תדע איפה שורות הולכות לאיבוד, איזה backend מתאים לאיזה סוג חיפוש, ואיך לחתוך את הנפח לפני שהוא מגיע לחשבון.</p>`
   },
   analogy: {
     en: "A logging pipeline is a city's mail system. Every building has a mailroom clerk (the DaemonSet agent) who collects envelopes, stamps the address (Kubernetes metadata), staples multi-page letters together (multiline), and keeps a storage room for when the trucks are late (buffer). Loki is a warehouse that only labels boxes by street and building, and you open boxes to search; Elasticsearch reads and indexes every word of every letter, so it finds anything instantly but needs a building ten times bigger. Junk mail goes in the shredder before it ever reaches the warehouse.",
@@ -446,16 +508,18 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The shape: stdout → node agent → (aggregator) → backend", he: "המבנה: stdout ← agent על ה-node ← (aggregator) ← backend" },
+      h: { en: "The journey of a log line: from stdout to the backend", he: "המסע של שורת לוג: מ-stdout ועד ה-backend" },
       body: {
-        en: `<p>In Kubernetes, apps write to stdout/stderr. The container runtime writes each line to <code>/var/log/pods/&lt;ns&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code> (symlinked from <code>/var/log/containers/</code>) in CRI format: <code>2026-11-14T09:12:03.512Z stdout F {"level":"info",...}</code>. The kubelet rotates these files at <code>containerLogMaxSize</code> (default 10Mi) keeping <code>containerLogMaxFiles</code> (default 5).</p>
-<p>A <strong>DaemonSet agent</strong> on every node tails those files, adds Kubernetes metadata (namespace, pod, labels) from the API server, and ships:</p>
+        en: `<p>In Kubernetes, an app just writes to stdout/stderr. The container runtime takes each line and writes it to <code>/var/log/pods/&lt;ns&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code> (symlinked from <code>/var/log/containers/</code>) in CRI format: <code>2026-11-14T09:12:03.512Z stdout F {"level":"info",...}</code>.</p>
+<p>These files don't stay long. The kubelet rotates them at <code>containerLogMaxSize</code> (default 10Mi) and keeps <code>containerLogMaxFiles</code> (default 5). Remember these two numbers, because they set the deadline for everyone who comes next.</p>
+<p>A <strong>DaemonSet agent</strong> runs on every node, tails those files, adds Kubernetes metadata (namespace, pod, labels) from the API server, and ships the result. Three agents are common:</p>
 <table>
 <tr><th>Agent</th><th>Written in</th><th>Typical footprint</th><th>Strengths</th></tr>
 <tr><td>Fluent Bit</td><td>C</td><td>~20-60 MB RAM</td><td>The default in EKS/AKS/GKE add-ons, huge plugin set</td></tr>
 <tr><td>Vector</td><td>Rust</td><td>~50-150 MB</td><td>VRL transform language, strong buffering, also works as aggregator</td></tr>
 <tr><td>OTel Collector</td><td>Go</td><td>~100-200 MB</td><td>One agent for logs, metrics and traces; OTLP end to end</td></tr>
 </table>
+<p>This is what the job looks like in Fluent Bit. The <code>[INPUT]</code> block reads the files, and the <code>[FILTER]</code> block adds the metadata:</p>
 <pre>[INPUT]
     Name              tail
     Path              /var/log/containers/*.log
@@ -473,16 +537,19 @@ window.INFRA.lessons.push({
     Keep_Log            Off
     Labels              On
     Annotations         Off</pre>
-<p>At higher volumes add an <strong>aggregator tier</strong> (Vector or OTel Collector Deployment, or Kafka) between agents and backend: it absorbs backend outages, centralizes redaction/routing rules, and keeps per-node agents thin.</p>
-<blockquote>💡 Real world: the file-offset DB (<code>DB</code> in Fluent Bit, <code>data_dir</code> in Vector, <code>storage</code> extension for the OTel filelog receiver) must live on a hostPath. Without it, every agent restart either re-ships the last 50 MB of every file (duplicates) or skips to the end (loss).</blockquote>`,
-        he: `<p>ב-Kubernetes אפליקציות כותבות ל-stdout/stderr. ה-container runtime כותב כל שורה ל-<code>/var/log/pods/&lt;ns&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code> (עם symlink מ-<code>/var/log/containers/</code>) בפורמט CRI: <code>2026-11-14T09:12:03.512Z stdout F {"level":"info",...}</code>. ה-kubelet עושה rotation לקבצים ב-<code>containerLogMaxSize</code> (ברירת מחדל 10Mi) ושומר <code>containerLogMaxFiles</code> (ברירת מחדל 5).</p>
-<p><strong>Agent ב-DaemonSet</strong> על כל node קורא את הקבצים האלה, מוסיף metadata של Kubernetes (namespace, pod, labels) מה-API server, ושולח:</p>
+<p>At higher volumes, teams add an <strong>aggregator tier</strong> between the agents and the backend: a Vector or OTel Collector Deployment, or Kafka. It absorbs backend outages, keeps the redaction and routing rules in one place, and leaves the agents on the nodes thin.</p>
+<blockquote>💡 Real world: the agent has to remember how far it read in each file. That state (<code>DB</code> in Fluent Bit, <code>data_dir</code> in Vector, the <code>storage</code> extension for the OTel filelog receiver) must live on a hostPath. Without it, every agent restart either ships the last 50 MB of every file again (duplicates) or skips to the end (loss).</blockquote>
+<p>The agent now has lines of text. What it needs is events.</p>`,
+        he: `<p>ב-Kubernetes האפליקציה פשוט כותבת ל-stdout/stderr. ה-container runtime לוקח כל שורה וכותב אותה אל <code>/var/log/pods/&lt;ns&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code> (עם symlink מ-<code>/var/log/containers/</code>) בפורמט CRI: <code>2026-11-14T09:12:03.512Z stdout F {"level":"info",...}</code>.</p>
+<p>הקבצים האלה לא נשארים הרבה זמן. ה-kubelet עושה להם rotation ב-<code>containerLogMaxSize</code> (ברירת מחדל 10Mi) ושומר <code>containerLogMaxFiles</code> (ברירת מחדל 5). זכור את שני המספרים האלה, כי הם קובעים את הדדליין לכל מי שבא אחר כך.</p>
+<p><strong>Agent ב-DaemonSet</strong> רץ על כל node, קורא את הקבצים, מוסיף metadata של Kubernetes (namespace, pod, labels) מה-API server ושולח את התוצאה. שלושה agents נפוצים:</p>
 <table>
 <tr><th>Agent</th><th>כתוב ב-</th><th>צריכה טיפוסית</th><th>חוזקות</th></tr>
 <tr><td>Fluent Bit</td><td>C</td><td>בערך 20-60 MB RAM</td><td>ברירת המחדל ב-add-ons של EKS/AKS/GKE, המון plugins</td></tr>
 <tr><td>Vector</td><td>Rust</td><td>בערך 50-150 MB</td><td>שפת ה-transform VRL, buffering חזק, עובד גם כ-aggregator</td></tr>
 <tr><td>OTel Collector</td><td>Go</td><td>בערך 100-200 MB</td><td>Agent אחד ללוגים, metrics ו-traces; OTLP מקצה לקצה</td></tr>
 </table>
+<p>כך העבודה הזאת נראית ב-Fluent Bit. הבלוק <code>[INPUT]</code> קורא את הקבצים, והבלוק <code>[FILTER]</code> מוסיף את ה-metadata:</p>
 <pre>[INPUT]
     Name              tail
     Path              /var/log/containers/*.log
@@ -500,15 +567,17 @@ window.INFRA.lessons.push({
     Keep_Log            Off
     Labels              On
     Annotations         Off</pre>
-<p>בנפחים גבוהים מוסיפים <strong>שכבת aggregator</strong> (Deployment של Vector או OTel Collector, או Kafka) בין ה-agents ל-backend: היא סופגת נפילות של ה-backend, מרכזת את חוקי ה-redaction וה-routing, ושומרת את ה-agents על ה-nodes רזים.</p>
-<blockquote>💡 מהשטח: ה-DB של ה-offsets (<code>DB</code> ב-Fluent Bit, <code>data_dir</code> ב-Vector, extension של <code>storage</code> ל-filelog receiver של OTel) חייב לשבת על hostPath. בלעדיו, כל ריסטארט של ה-agent או שולח מחדש את ה-50 MB האחרונים של כל קובץ (כפילויות) או קופץ לסוף (אובדן).</blockquote>`
+<p>בנפחים גבוהים מוסיפים <strong>שכבת aggregator</strong> בין ה-agents ל-backend: Deployment של Vector או של OTel Collector, או Kafka. היא סופגת נפילות של ה-backend, מרכזת במקום אחד את חוקי ה-redaction וה-routing, ומשאירה את ה-agents על ה-nodes רזים.</p>
+<blockquote>💡 מהשטח: ה-agent חייב לזכור עד איפה הוא קרא בכל קובץ. ה-state הזה (<code>DB</code> ב-Fluent Bit, <code>data_dir</code> ב-Vector, ה-extension של <code>storage</code> ל-filelog receiver של OTel) חייב לשבת על hostPath. בלעדיו, כל ריסטארט של ה-agent שולח מחדש את ה-50 MB האחרונים של כל קובץ (כפילויות) או קופץ לסוף (אובדן).</blockquote>
+<p>ל-agent יש עכשיו שורות טקסט. מה שהוא צריך זה אירועים.</p>`
       }
     },
     {
-      h: { en: "Parsing, multiline and structure at the source", he: "Parsing, multiline ומבנה כבר במקור" },
+      h: { en: "One event, forty lines: parsing and multiline", he: "אירוע אחד, ארבעים שורות: parsing ו-multiline" },
       body: {
-        en: `<p>The cheapest parsing is the parsing you don't do: <strong>emit JSON from the app</strong> (<code>{"ts":"...","level":"error","msg":"...","trace_id":"..."}</code>). Then the agent only merges fields. Regex parsing of free-text logs at 50k lines/s burns real CPU on every node.</p>
-<p><strong>Multiline</strong>: a Java stack trace is 40 lines on stdout but one event. Without multiline handling each line becomes its own log record, search for the exception finds a fragment, and line counts (and bills) explode.</p>
+        en: `<p>The cheapest parsing is the parsing you don't do. If the app <strong>emits JSON</strong> (<code>{"ts":"...","level":"error","msg":"...","trace_id":"..."}</code>), the agent only has to merge fields. If it writes free text, somebody has to run regular expressions, and at 50k lines/s that burns real CPU on every node.</p>
+<p>Then there is <strong>multiline</strong>. A Java stack trace is 40 lines on stdout, but it is one event. Without special handling each line becomes a log record of its own. A search for the exception finds a fragment, and the line count (and the bill) explodes.</p>
+<p>An agent can glue the lines back together if you tell it what a first line looks like. In this Fluent Bit parser, a record starts with a timestamp, and lines that begin with "at ..." or "Caused by" continue it:</p>
 <pre>[MULTILINE_PARSER]
     name          java_stack
     type          regex
@@ -522,10 +591,12 @@ window.INFRA.lessons.push({
     Match                 kube.*
     multiline.key_content log
     multiline.parser      java_stack, go, python</pre>
-<p>Vector equivalent: a <code>reduce</code> transform or the <code>multiline</code> option on the <code>file</code>/<code>kubernetes_logs</code> source. OTel Collector: <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> on the filelog receiver.</p>
-<blockquote>⚠️ Production tip: the best multiline fix is in the app: a JSON logger serializes the whole stack trace into one <code>"stack"</code> field. Agent-side multiline is a regex guess that breaks the day someone changes the log format.</blockquote>`,
-        he: `<p>ה-parsing הכי זול הוא זה שלא עושים: <strong>תוציא JSON מהאפליקציה</strong> (<code>{"ts":"...","level":"error","msg":"...","trace_id":"..."}</code>). ככה ה-agent רק ממזג שדות. Parsing עם regex ללוגים בטקסט חופשי ב-50 אלף שורות בשנייה שורף CPU אמיתי על כל node.</p>
-<p><strong>Multiline</strong>: stack trace של Java זה 40 שורות ב-stdout אבל אירוע אחד. בלי טיפול ב-multiline כל שורה הופכת לרשומה נפרדת, חיפוש של ה-exception מוצא חתיכה, ומספר השורות (והחשבון) מתפוצץ.</p>
+<p>Other agents have the same idea under another name. In Vector it's a <code>reduce</code> transform, or the <code>multiline</code> option on the <code>file</code>/<code>kubernetes_logs</code> source. In the OTel Collector it's <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> on the filelog receiver.</p>
+<blockquote>⚠️ Production tip: the best multiline fix is in the app: a JSON logger puts the whole stack trace into one <code>"stack"</code> field. Multiline in the agent is a regex guess that breaks the day someone changes the log format.</blockquote>
+<p>The events are clean now. What happens to them when the backend isn't ready to take them?</p>`,
+        he: `<p>ה-parsing הכי זול הוא זה שלא עושים. אם האפליקציה <strong>מוציאה JSON</strong> (<code>{"ts":"...","level":"error","msg":"...","trace_id":"..."}</code>), ה-agent צריך רק למזג שדות. אם היא כותבת טקסט חופשי, מישהו צריך להריץ regex, וב-50 אלף שורות בשנייה זה שורף CPU אמיתי על כל node.</p>
+<p>ויש גם <strong>multiline</strong>. stack trace של Java הוא 40 שורות ב-stdout, אבל הוא אירוע אחד. בלי טיפול מיוחד, כל שורה הופכת לרשומת לוג נפרדת. חיפוש של ה-exception מוצא חתיכה, ומספר השורות (והחשבון) מתפוצץ.</p>
+<p>ה-agent יכול להדביק את השורות בחזרה, אם תגיד לו איך נראית שורה ראשונה. ב-parser הזה של Fluent Bit רשומה מתחילה ב-timestamp, ושורות שמתחילות ב-"at ..." או ב-"Caused by" ממשיכות אותה:</p>
 <pre>[MULTILINE_PARSER]
     name          java_stack
     type          regex
@@ -539,19 +610,21 @@ window.INFRA.lessons.push({
     Match                 kube.*
     multiline.key_content log
     multiline.parser      java_stack, go, python</pre>
-<p>המקבילה ב-Vector: transform של <code>reduce</code> או האופציה <code>multiline</code> על ה-source של <code>file</code>/<code>kubernetes_logs</code>. ב-OTel Collector: <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> על ה-filelog receiver.</p>
-<blockquote>⚠️ טיפ לפרודקשן: התיקון הכי טוב ל-multiline הוא באפליקציה: JSON logger מסדר את כל ה-stack trace לתוך שדה <code>"stack"</code> אחד. Multiline בצד ה-agent זה ניחוש עם regex שנשבר ביום שמישהו משנה את פורמט הלוג.</blockquote>`
+<p>ב-agents אחרים יש אותו רעיון בשם אחר. ב-Vector זה transform של <code>reduce</code>, או האפשרות <code>multiline</code> על ה-source של <code>file</code>/<code>kubernetes_logs</code>. ב-OTel Collector זה <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> על ה-filelog receiver.</p>
+<blockquote>⚠️ טיפ לפרודקשן: התיקון הכי טוב ל-multiline הוא באפליקציה: JSON logger מכניס את כל ה-stack trace לשדה <code>"stack"</code> אחד. ה-multiline ב-agent הוא ניחוש עם regex, והוא נשבר ביום שמישהו משנה את פורמט הלוג.</blockquote>
+<p>האירועים נקיים עכשיו. מה קורה להם כשה-backend לא מוכן לקבל אותם?</p>`
       }
     },
     {
-      h: { en: "Buffering and backpressure: what happens when the backend is slow", he: "Buffering ו-backpressure: מה קורה כשה-backend איטי" },
+      h: { en: "When the backend is slow: buffers and backpressure", he: "כשה-backend איטי: buffers ו-backpressure" },
       body: {
-        en: `<p>Backends hiccup: Elasticsearch rejects bulk requests with <code>429 es_rejected_execution_exception</code>, Loki returns <code>429 rate limit exceeded</code> per tenant, CloudWatch throttles <code>PutLogEvents</code>. The agent must hold data somewhere and slow down its inputs. That is <strong>backpressure</strong>, and you choose what gives.</p>
+        en: `<p>Every backend has bad moments. Elasticsearch rejects bulk requests with <code>429 es_rejected_execution_exception</code>, Loki returns <code>429 rate limit exceeded</code> per tenant, and CloudWatch throttles <code>PutLogEvents</code>. The agent then has to hold the data somewhere and slow down its own inputs. This is called <strong>backpressure</strong>, and the choice you make is what gives way.</p>
 <ul>
-<li><strong>Memory buffer only</strong>: fast, but limited and lost on agent restart. Fluent Bit with <code>Mem_Buf_Limit 50MB</code> <em>pauses</em> the tail input when full.</li>
-<li><strong>Filesystem buffer</strong>: survives restarts, holds hours of logs. Fluent Bit <code>storage.type filesystem</code> + <code>storage.total_limit_size 5G</code> per output.</li>
-<li><strong>When full</strong>: block (stop reading, risk losing lines when kubelet rotates the file away underneath you) or drop (keep reading, discard oldest/newest). Vector makes it explicit:</li>
+<li><strong>Memory buffer only</strong> is fast, but it's small and it is lost when the agent restarts. Fluent Bit with <code>Mem_Buf_Limit 50MB</code> <em>pauses</em> the tail input when the buffer is full.</li>
+<li><strong>A filesystem buffer</strong> survives restarts and holds hours of logs. In Fluent Bit it is <code>storage.type filesystem</code> + <code>storage.total_limit_size 5G</code> per output.</li>
+<li><strong>When the buffer is full</strong> you either block or drop. Blocking means the agent stops reading, and lines are lost if the kubelet rotates the file away in the meantime. Dropping means it keeps reading and throws away the oldest or newest lines.</li>
 </ul>
+<p>Vector makes the choice explicit. Look at <code>when_full</code>:</p>
 <pre>sinks:
   loki:
     type: loki
@@ -565,14 +638,16 @@ window.INFRA.lessons.push({
       when_full: block         # or drop_newest for non-critical streams
     request:
       retry_max_duration_secs: 3600</pre>
-<p>Do the math: a node producing 2 MB/s of logs fills a 5 GiB buffer in ~43 minutes of backend outage. And "block" upstream means the kubelet keeps rotating: a pod writing 10 MB/min with 5 x 10Mi files gives you only ~5 minutes before unread data is deleted.</p>
-<blockquote>💡 Real world: put Kafka (or Kinesis/Event Hubs) between agents and the indexer when log loss is unacceptable. The agent only needs Kafka to be up; indexers consume at their own pace and you can replay after an Elasticsearch outage.</blockquote>`,
-        he: `<p>Backends מגמגמים: Elasticsearch דוחה bulk requests עם <code>429 es_rejected_execution_exception</code>, Loki מחזיר <code>429 rate limit exceeded</code> לכל tenant, CloudWatch עושה throttling ל-<code>PutLogEvents</code>. ה-agent חייב להחזיק את המידע איפשהו ולהאט את ה-inputs שלו. זה <strong>backpressure</strong>, ואתה בוחר מה מוותרים.</p>
+<p>How much time does this buy? A node that writes 2 MB/s of logs fills a 5 GiB buffer in ~43 minutes of backend outage. After that, "block" leaves you with the kubelet's files only. For a pod that writes 10 MB/min, 5 x 10Mi files are just ~5 minutes before unread data is deleted. This is one way last Thursday's payment log can disappear without a single error in the app.</p>
+<blockquote>💡 Real world: when losing logs is not acceptable, put Kafka (or Kinesis/Event Hubs) between the agents and the indexer. The agent only needs Kafka to be up, the indexers consume at their own pace, and you can replay after an Elasticsearch outage.</blockquote>
+<p>So far "the backend" was a box with a name. Its choice decides both what you can search and what you pay.</p>`,
+        he: `<p>לכל backend יש רגעים רעים. Elasticsearch דוחה bulk requests עם <code>429 es_rejected_execution_exception</code>, Loki מחזיר <code>429 rate limit exceeded</code> לכל tenant, ו-CloudWatch עושה throttling ל-<code>PutLogEvents</code>. ה-agent צריך להחזיק את המידע איפשהו ולהאט את ה-inputs שלו. לזה קוראים <strong>backpressure</strong>, ואתה בוחר על מה מוותרים.</p>
 <ul>
-<li><strong>רק buffer בזיכרון</strong>: מהיר, אבל מוגבל והולך לאיבוד בריסטארט של ה-agent. Fluent Bit עם <code>Mem_Buf_Limit 50MB</code> <em>עוצר</em> את ה-tail input כשהוא מלא.</li>
-<li><strong>Buffer על דיסק</strong>: שורד ריסטארטים, מחזיק שעות של לוגים. ב-Fluent Bit: <code>storage.type filesystem</code> + <code>storage.total_limit_size 5G</code> לכל output.</li>
-<li><strong>כשהוא מלא</strong>: block (מפסיקים לקרוא, וסיכון לאבד שורות כשה-kubelet עושה rotation לקובץ מתחתיך) או drop (ממשיכים לקרוא, זורקים את הישן/חדש). Vector עושה את זה מפורש:</li>
+<li><strong>Buffer רק בזיכרון</strong> הוא מהיר, אבל הוא קטן והולך לאיבוד בריסטארט של ה-agent. Fluent Bit עם <code>Mem_Buf_Limit 50MB</code> <em>עוצר</em> את ה-tail input כשה-buffer מלא.</li>
+<li><strong>Buffer על הדיסק</strong> שורד ריסטארטים ומחזיק שעות של לוגים. ב-Fluent Bit זה <code>storage.type filesystem</code> + <code>storage.total_limit_size 5G</code> לכל output.</li>
+<li><strong>כשה-buffer מלא</strong> בוחרים בין block ל-drop. ב-block ה-agent מפסיק לקרוא, ושורות הולכות לאיבוד אם ה-kubelet עושה בינתיים rotation לקובץ. ב-drop הוא ממשיך לקרוא וזורק את השורות הישנות או החדשות.</li>
 </ul>
+<p>ב-Vector הבחירה מפורשת. הסתכל על <code>when_full</code>:</p>
 <pre>sinks:
   loki:
     type: loki
@@ -586,21 +661,24 @@ window.INFRA.lessons.push({
       when_full: block         # or drop_newest for non-critical streams
     request:
       retry_max_duration_secs: 3600</pre>
-<p>תעשה את החשבון: node שמייצר 2 MB/s של לוגים ממלא buffer של 5 GiB תוך בערך 43 דקות של נפילת backend. ו-"block" למעלה אומר שה-kubelet ממשיך לעשות rotation: פוד שכותב 10 MB לדקה עם 5 קבצים של 10Mi נותן לך רק בערך 5 דקות לפני שמידע שלא נקרא נמחק.</p>
-<blockquote>💡 מהשטח: שים Kafka (או Kinesis/Event Hubs) בין ה-agents ל-indexer כשאובדן לוגים לא מקובל. ה-agent צריך רק ש-Kafka יהיה למעלה; ה-indexers צורכים בקצב שלהם ואפשר לעשות replay אחרי נפילה של Elasticsearch.</blockquote>`
+<p>כמה זמן זה קונה לך? node שכותב 2 MB/s של לוגים ממלא buffer של 5 GiB תוך בערך 43 דקות של נפילת backend. אחרי זה, "block" משאיר אותך רק עם הקבצים של ה-kubelet. ל-Pod שכותב 10 MB לדקה, 5 קבצים של 10Mi הם רק בערך 5 דקות עד שמידע שלא נקרא נמחק. זאת אחת הדרכים שבהן הלוג של התשלום מיום חמישי נעלם בלי שום שגיאה באפליקציה.</p>
+<blockquote>💡 מהשטח: כשאובדן לוגים לא מקובל, שים Kafka (או Kinesis/Event Hubs) בין ה-agents ל-indexer. ה-agent צריך רק ש-Kafka יהיה למעלה, ה-indexers צורכים בקצב שלהם, ואפשר לעשות replay אחרי נפילה של Elasticsearch.</blockquote>
+<p>עד עכשיו "ה-backend" היה קופסה עם שם. הבחירה בו קובעת גם מה תוכל לחפש וגם כמה תשלם.</p>`
       }
     },
     {
-      h: { en: "Loki vs Elasticsearch/OpenSearch vs cloud: how they index and what they cost", he: "Loki מול Elasticsearch/OpenSearch מול ענן: איך הם מאנדקסים וכמה זה עולה" },
+      h: { en: "Index the labels or index every word? Choosing a backend", he: "לאנדקס labels או כל מילה? בחירת backend" },
       body: {
-        en: `<p><strong>Loki</strong> indexes only a small set of <em>labels</em> per stream (namespace, app, level) and stores compressed chunks of raw lines in object storage. Queries pick streams by label, then grep chunks in parallel. Ingest and storage are cheap; "find this string across all apps for 30 days" is slow and expensive.</p>
+        en: `<p>The big difference between backends is what they index. <strong>Loki</strong> indexes only a small set of <em>labels</em> per stream (namespace, app, level) and keeps compressed chunks of the raw lines in object storage. A query picks streams by label and then greps their chunks in parallel. You can see both steps in LogQL, the labels in braces and the filters after them:</p>
 <pre># LogQL: errors in checkout in the last hour, parsed as JSON, slow ones only
 {namespace="shop", app="checkout"} |= "error" | json | duration_ms &gt; 500
 
 # metric from logs: 5xx per second per route
 sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
-<p>Loki rule #1: <strong>labels are for low-cardinality routing, content is for filtering</strong>. Never make <code>user_id</code>, <code>trace_id</code> or <code>pod</code> IP a label: each unique combination is a separate stream with its own chunks and index entries. Aim for streams in the thousands to tens of thousands, not millions.</p>
-<p><strong>Elasticsearch/OpenSearch</strong> builds an inverted index of every token: arbitrary full-text search in milliseconds, aggregations on any field, but indexing costs CPU and the index plus replicas take roughly 1-1.5x the raw size (more with replicas), on fast disks, with JVM heaps to tune. Use ILM/ISM to roll hot → warm → cold → delete.</p>
+<p>Ingest and storage are cheap this way. The price is paid in searches such as "find this string across all apps for 30 days", which are slow and expensive.</p>
+<p>Loki's rule #1 follows from this: <strong>labels are for low-cardinality routing, content is for filtering</strong>. Never make <code>user_id</code>, <code>trace_id</code> or a <code>pod</code> IP a label, because each unique combination is a separate stream with its own chunks and index entries. Aim for streams in the thousands to tens of thousands, not millions.</p>
+<p><strong>Elasticsearch/OpenSearch</strong> takes the opposite approach and builds an inverted index of every token. You get arbitrary full-text search in milliseconds and aggregations on any field. In return, indexing costs CPU, and the index takes roughly 1-1.5x the raw size (more with replicas), on fast disks, with JVM heaps to tune. ILM/ISM policies roll the data hot → warm → cold → delete.</p>
+<p>The table puts these next to the cloud services:</p>
 <table>
 <tr><th>Option</th><th>Indexes</th><th>Rough list price (verify, varies by region/contract)</th><th>Best for</th></tr>
 <tr><td>Loki (self-hosted on S3)</td><td>Labels only</td><td>S3 ~$0.023/GB-month + compute; often &lt; $0.10 per GB ingested all-in</td><td>Kubernetes app logs, high volume, label-driven debugging</td></tr>
@@ -608,15 +686,18 @@ sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
 <tr><td>AWS CloudWatch Logs</td><td>Full-text scan (Logs Insights)</td><td>$0.50/GB ingest (Standard), $0.25/GB (Infrequent Access), $0.03/GB-month storage, $0.005/GB scanned</td><td>AWS-native, low ops, moderate volume</td></tr>
 <tr><td>Azure Log Analytics</td><td>KQL over columnar store</td><td>Analytics logs ~$2.30/GB pay-as-you-go (31 days included), Basic/Auxiliary tiers much cheaper with query fees; commitment tiers discount</td><td>Azure-native, Sentinel</td></tr>
 </table>
-<blockquote>⚠️ Production tip: the bill is almost always <em>ingest volume</em>, not storage. 1 TB/day into Log Analytics Analytics tier at list price is ~$70k/month; the same into CloudWatch Standard is ~$15k/month. Cutting 40% of debug/health-check noise at the agent is worth more than any backend tuning.</blockquote>`,
-        he: `<p><strong>Loki</strong> מאנדקס רק סט קטן של <em>labels</em> לכל stream (namespace, app, level) ושומר chunks דחוסים של השורות הגולמיות ב-object storage. שאילתה בוחרת streams לפי labels, ואז עושה grep על ה-chunks במקביל. ingest ואחסון זולים; "תמצא את המחרוזת הזו בכל האפליקציות ב-30 יום האחרונים" זה איטי ויקר.</p>
+<blockquote>⚠️ Production tip: the bill is almost always <em>ingest volume</em>, not storage. 1 TB/day into the Analytics tier of Log Analytics at list price is ~$70k/month, and the same into CloudWatch Standard is ~$15k/month. Cutting 40% of debug and health-check noise in the agent is worth more than any backend tuning.</blockquote>
+<p>That brings us back to the screenshot from Finance.</p>`,
+        he: `<p>ההבדל הגדול בין backends הוא מה הם מאנדקסים. <strong>Loki</strong> מאנדקס רק סט קטן של <em>labels</em> לכל stream (namespace, app, level), ושומר chunks דחוסים של השורות הגולמיות ב-object storage. שאילתה בוחרת streams לפי labels ואז עושה grep על ה-chunks שלהם במקביל. ב-LogQL רואים את שני השלבים, ה-labels בסוגריים המסולסלים והמסננים אחריהם:</p>
 <pre># LogQL: errors in checkout in the last hour, parsed as JSON, slow ones only
 {namespace="shop", app="checkout"} |= "error" | json | duration_ms &gt; 500
 
 # metric from logs: 5xx per second per route
 sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
-<p>חוק מספר 1 ב-Loki: <strong>labels הם ל-routing עם cardinality נמוך, התוכן הוא לסינון</strong>. אף פעם אל תהפוך <code>user_id</code>, <code>trace_id</code> או IP של <code>pod</code> ל-label: כל צירוף ייחודי הוא stream נפרד עם chunks ורשומות index משלו. תכוון לאלפים עד עשרות אלפי streams, לא מיליונים.</p>
-<p><strong>Elasticsearch/OpenSearch</strong> בונה inverted index לכל token: חיפוש full-text שרירותי במילישניות, אגרגציות על כל שדה, אבל האינדוקס עולה CPU וה-index בערך 1-1.5 מהגודל הגולמי (יותר עם רפליקות), על דיסקים מהירים, עם JVM heaps לכוונן. משתמשים ב-ILM/ISM כדי לגלגל hot ← warm ← cold ← delete.</p>
+<p>ככה ה-ingest והאחסון זולים. את המחיר משלמים בחיפושים כמו "מצא את המחרוזת הזאת בכל האפליקציות ב-30 הימים האחרונים", שהם איטיים ויקרים.</p>
+<p>מכאן נובע חוק מספר 1 של Loki: <strong>labels הם ל-routing עם cardinality נמוך, התוכן הוא לסינון</strong>. אף פעם אל תהפוך <code>user_id</code>, <code>trace_id</code> או IP של <code>pod</code> ל-label, כי כל צירוף ייחודי הוא stream נפרד עם chunks ורשומות index משלו. כוון לאלפים עד עשרות אלפי streams, לא למיליונים.</p>
+<p><strong>Elasticsearch/OpenSearch</strong> הולך בכיוון ההפוך ובונה inverted index לכל token. אתה מקבל חיפוש full-text חופשי במילישניות ואגרגציות על כל שדה. בתמורה, האינדוקס עולה CPU, וה-index תופס בערך 1-1.5 מהגודל הגולמי (יותר עם רפליקות), על דיסקים מהירים ועם JVM heaps לכוונן. מדיניות ILM/ISM מגלגלת את הנתונים hot ← warm ← cold ← delete.</p>
+<p>הטבלה שמה אותם ליד שירותי הענן:</p>
 <table>
 <tr><th>אפשרות</th><th>מה מאונדקס</th><th>מחיר מחירון בערך (תבדוק, משתנה לפי region וחוזה)</th><th>הכי מתאים ל-</th></tr>
 <tr><td>Loki (self-hosted על S3)</td><td>רק labels</td><td>S3 בערך $0.023 ל-GB לחודש + compute; לרוב פחות מ-$0.10 ל-GB שנכנס, הכל כלול</td><td>לוגים של אפליקציות ב-Kubernetes, נפח גבוה, דיבאג לפי labels</td></tr>
@@ -624,19 +705,21 @@ sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
 <tr><td>AWS CloudWatch Logs</td><td>סריקת full-text (Logs Insights)</td><td>$0.50 ל-GB ingest (Standard), $0.25 ל-GB (Infrequent Access), $0.03 ל-GB לחודש אחסון, $0.005 ל-GB שנסרק</td><td>AWS-native, מעט תפעול, נפח בינוני</td></tr>
 <tr><td>Azure Log Analytics</td><td>KQL על store עמודתי</td><td>Analytics logs בערך $2.30 ל-GB ב-pay-as-you-go (31 יום כלולים), tiers של Basic/Auxiliary הרבה יותר זולים עם תשלום על שאילתות; commitment tiers נותנים הנחה</td><td>Azure-native, Sentinel</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: החשבון כמעט תמיד הוא <em>נפח ה-ingest</em>, לא האחסון. 1 TB ביום ל-Log Analytics ב-Analytics tier במחיר מחירון זה בערך $70k לחודש; אותו דבר ל-CloudWatch Standard זה בערך $15k לחודש. לחתוך 40% מרעש ה-debug וה-health checks ב-agent שווה יותר מכל כיוונון של ה-backend.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: החשבון הוא כמעט תמיד <em>נפח ה-ingest</em>, לא האחסון. 1 TB ביום ל-Analytics tier של Log Analytics במחיר מחירון עולה בערך $70k לחודש, ואותו נפח ל-CloudWatch Standard עולה בערך $15k לחודש. לחתוך ב-agent 40% מרעש ה-debug וה-health checks שווה יותר מכל כוונון של ה-backend.</blockquote>
+<p>וזה מחזיר אותנו לצילום המסך ממחלקת הכספים.</p>`
       }
     },
     {
-      h: { en: "Cost and compliance: drop, sample, redact, tier, archive, separate audit", he: "עלות ו-compliance: drop, sampling, redaction, tiers, ארכוב והפרדת audit" },
+      h: { en: "Paying less without losing what matters", he: "לשלם פחות בלי לאבד את מה שחשוב" },
       body: {
-        en: `<p>Order of operations in the pipeline, as early as possible (ideally in the agent):</p>
+        en: `<p>The earlier in the pipeline you cut, the less you pay, so do it in the agent if you can. The order matters:</p>
 <ol>
-<li><strong>Drop</strong> what nobody reads: DEBUG in prod, kube-probe health checks, successful <code>GET /healthz</code> access logs. Typical savings: 30-60% of volume.</li>
-<li><strong>Sample</strong> high-volume, low-value INFO (keep 1 in 10 successful access logs; keep 100% of WARN/ERROR).</li>
-<li><strong>Redact</strong> PII and secrets before data leaves the node: once an email or card number sits in 3 replicas and an S3 archive, deleting it for a GDPR request is a project.</li>
+<li><strong>Drop</strong> what nobody reads: DEBUG in prod, kube-probe health checks, access logs of successful <code>GET /healthz</code>. This typically saves 30-60% of the volume.</li>
+<li><strong>Sample</strong> INFO that is high in volume and low in value. Keep 1 in 10 successful access logs, but 100% of WARN/ERROR.</li>
+<li><strong>Redact</strong> PII and secrets before the data leaves the node. Once an email or a card number sits in 3 replicas and an S3 archive, deleting it for a GDPR request is a project.</li>
 <li><strong>Route</strong> by type to different backends and retentions.</li>
 </ol>
+<p>Here are the first three as Vector transforms. Each one takes the previous one as its input:</p>
 <pre>transforms:
   drop_noise:
     type: filter
@@ -653,16 +736,20 @@ sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
     source: |
       .message = redact(string!(.message), filters: [r'\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b', r'\\b(?:\\d[ -]?){13,16}\\b'])
       del(.authorization)</pre>
-<p><strong>Retention tiers</strong>: hot and searchable 7-14 days (that's where 95% of queries land), warm/cheaper 30-90 days, then archive compressed to S3 (gzip/zstd shrinks JSON logs 8-15x) with lifecycle to Glacier Instant/Flexible Retrieval for 1-7 years. Rehydrate on demand (Athena over S3, Loki/Elastic restore) when an investigation needs it.</p>
-<p><strong>Audit logs are different</strong>: Kubernetes API audit, CloudTrail, database access, admin actions. Separate pipeline, <em>never</em> sampled or dropped, written to an append-only destination (S3 Object Lock in compliance mode, separate account), with retention driven by regulation (SOC 2, PCI DSS: 1 year with 3 months immediately available) and access restricted to security.</p>
-<blockquote>💡 Real world: put a per-namespace volume dashboard (bytes/day by namespace from the agent's own metrics, e.g. <code>fluentbit_output_proc_bytes_total</code> or <code>vector_component_sent_event_bytes_total</code>) in front of every team. Showback ends the "one service logs every request body at INFO" problem faster than any policy.</blockquote>`,
-        he: `<p>סדר הפעולות ב-pipeline, כמה שיותר מוקדם (אידיאלית ב-agent):</p>
+<p>The <code>exclude</code> line is the important one: errors, warnings and 5xx responses skip the sampling and are always kept.</p>
+<p>What remains doesn't have to be equally expensive forever. That is the idea of <strong>retention tiers</strong>. Keep logs hot and searchable for 7-14 days, where 95% of queries land, and in a cheaper warm tier for 30-90 days. Then archive them compressed to S3 (gzip/zstd shrinks JSON logs 8-15x), with a lifecycle to Glacier Instant/Flexible Retrieval for 1-7 years. If an investigation needs them, you rehydrate on demand (Athena over S3, or a Loki/Elastic restore).</p>
+<p><strong>Audit logs are different.</strong> Kubernetes API audit, CloudTrail, database access and admin actions get a separate pipeline that is <em>never</em> sampled or dropped. It writes to an append-only destination (S3 Object Lock in compliance mode, in a separate account). Regulation sets the retention (SOC 2, PCI DSS: 1 year with 3 months immediately available), and only security has access.</p>
+<blockquote>💡 Real world: show every team a dashboard of bytes/day per namespace, built from the agent's own metrics (<code>fluentbit_output_proc_bytes_total</code> or <code>vector_component_sent_event_bytes_total</code>). Showback ends the "one service logs every request body at INFO" problem faster than any policy.</blockquote>
+<p>Now you can answer both messages. For the bill, that dashboard names the namespace that grew, and a <code>filter</code> in the agent cuts it. For the missing payment log, check three things: whether the agent paused or dropped, whether its offsets survived the last restart, and whether a sampling rule was too wide.</p>
+<p>In short: tail, tag, trim, tier, and do the trimming at the edge. Next, see how one agent can carry logs, metrics and traces together in the <a href="#/lesson/obs-otel-collector">OpenTelemetry Collector</a>, or go back to the basics of good log lines in <a href="#/lesson/obs-logs">Logs</a>.</p>`,
+        he: `<p>ככל שחותכים מוקדם יותר ב-pipeline, משלמים פחות, אז עשה את זה ב-agent אם אפשר. הסדר חשוב:</p>
 <ol>
-<li><strong>Drop</strong> למה שאף אחד לא קורא: DEBUG בפרודקשן, health checks של kube-probe, access logs של <code>GET /healthz</code> מוצלחים. חיסכון טיפוסי: 30-60% מהנפח.</li>
-<li><strong>Sampling</strong> ל-INFO עם נפח גבוה וערך נמוך (שומרים 1 מכל 10 access logs מוצלחים; שומרים 100% מ-WARN/ERROR).</li>
-<li><strong>Redaction</strong> ל-PII ולסודות לפני שהמידע יוצא מה-node: ברגע שמייל או מספר כרטיס יושבים ב-3 רפליקות ובארכיון ב-S3, למחוק אותם בגלל בקשת GDPR זה פרויקט.</li>
-<li><strong>Routing</strong> לפי סוג ל-backends ו-retentions שונים.</li>
+<li><strong>Drop</strong> למה שאף אחד לא קורא: DEBUG בפרודקשן, health checks של kube-probe, access logs של <code>GET /healthz</code> מוצלחים. החיסכון הטיפוסי הוא 30-60% מהנפח.</li>
+<li><strong>Sampling</strong> ל-INFO שהנפח שלו גבוה והערך שלו נמוך. שמור 1 מכל 10 access logs מוצלחים, אבל 100% מה-WARN/ERROR.</li>
+<li><strong>Redaction</strong> ל-PII ולסודות לפני שהמידע יוצא מה-node. ברגע שמייל או מספר כרטיס יושבים ב-3 רפליקות ובארכיון ב-S3, למחוק אותם בגלל בקשת GDPR זה פרויקט.</li>
+<li><strong>Routing</strong> לפי סוג, ל-backends ול-retentions שונים.</li>
 </ol>
+<p>הנה שלושת הראשונים כ-transforms של Vector. כל אחד מקבל את הקודם כ-input:</p>
 <pre>transforms:
   drop_noise:
     type: filter
@@ -679,9 +766,12 @@ sum by (route) (rate({app="checkout"} | json | status &gt;= 500 [5m]))</pre>
     source: |
       .message = redact(string!(.message), filters: [r'\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b', r'\\b(?:\\d[ -]?){13,16}\\b'])
       del(.authorization)</pre>
-<p><strong>Retention tiers</strong>: hot וניתן לחיפוש 7-14 יום (שם נוחתות 95% מהשאילתות), warm וזול יותר 30-90 יום, ואז ארכוב דחוס ל-S3 (gzip/zstd מכווצים לוגים ב-JSON פי 8-15) עם lifecycle ל-Glacier Instant/Flexible Retrieval ל-1-7 שנים. מחזירים לחיים לפי דרישה (Athena על S3, restore ב-Loki/Elastic) כשחקירה צריכה את זה.</p>
-<p><strong>Audit logs זה סיפור אחר</strong>: Kubernetes API audit, CloudTrail, גישה ל-DB, פעולות admin. Pipeline נפרד, <em>אף פעם</em> בלי sampling או drop, נכתב ליעד append-only (S3 Object Lock ב-compliance mode, account נפרד), עם retention שנקבע לפי רגולציה (SOC 2, PCI DSS: שנה, מתוכה 3 חודשים זמינים מיד) וגישה מוגבלת לצוות ה-security.</p>
-<blockquote>💡 מהשטח: תשים מול כל צוות dashboard של נפח לפי namespace (בייטים ביום לפי namespace מה-metrics של ה-agent עצמו, למשל <code>fluentbit_output_proc_bytes_total</code> או <code>vector_component_sent_event_bytes_total</code>). Showback פותר את הבעיה של "שירות אחד מלגלג כל request body ב-INFO" מהר יותר מכל policy.</blockquote>`
+<p>השורה החשובה היא <code>exclude</code>: שגיאות, אזהרות ותשובות 5xx מדלגות על ה-sampling ותמיד נשמרות.</p>
+<p>מה שנשאר לא חייב להיות יקר באותה מידה לנצח. זה הרעיון של <strong>retention tiers</strong>. שמור לוגים ב-hot, זמינים לחיפוש, 7-14 יום (שם נוחתות 95% מהשאילתות), וב-warm הזול יותר 30-90 יום. אחר כך ארכב אותם דחוסים ל-S3 (gzip/zstd מכווצים לוגים ב-JSON פי 8-15), עם lifecycle ל-Glacier Instant/Flexible Retrieval ל-1-7 שנים. אם חקירה צריכה אותם, מחזירים לפי דרישה (Athena על S3, או restore ב-Loki/Elastic).</p>
+<p><strong>Audit logs הם סיפור אחר.</strong> Kubernetes API audit, CloudTrail, גישה ל-DB ופעולות admin מקבלים pipeline נפרד, <em>אף פעם</em> בלי sampling או drop. הוא כותב ליעד append-only (S3 Object Lock ב-compliance mode, ב-account נפרד). הרגולציה קובעת את ה-retention (SOC 2, PCI DSS: שנה, מתוכה 3 חודשים זמינים מיד), ורק לצוות ה-security יש גישה.</p>
+<blockquote>💡 מהשטח: הראה לכל צוות dashboard של בייטים ביום לפי namespace, מתוך ה-metrics של ה-agent עצמו (<code>fluentbit_output_proc_bytes_total</code> או <code>vector_component_sent_event_bytes_total</code>). showback פותר את הבעיה של "שירות אחד כותב ללוג כל request body ב-INFO" מהר יותר מכל policy.</blockquote>
+<p>עכשיו אתה יכול לענות על שתי ההודעות. בעניין החשבון, ה-dashboard הזה מראה איזה namespace גדל, ו-<code>filter</code> ב-agent חותך אותו. בעניין הלוג החסר של התשלום, בדוק שלושה דברים: אם ה-agent עצר או זרק שורות, אם ה-offsets שלו שרדו את הריסטארט האחרון, ואם חוק sampling היה רחב מדי.</p>
+<p>בקצרה: קוראים, מתייגים, מקצצים ומחלקים ל-tiers, ואת הקיצוץ עושים בקצה. בהמשך תוכל לראות איך agent אחד נושא ביחד לוגים, metrics ו-traces בשיעור על <a href="#/lesson/obs-otel-collector">ה-OpenTelemetry Collector</a>, או לחזור ליסודות של שורת לוג טובה בשיעור על <a href="#/lesson/obs-logs">לוגים</a>.</p>`
       }
     }
   ],
@@ -781,11 +871,17 @@ window.INFRA.lessons.push({
   order: 22,
   icon: "🛰️",
   level: 3,
-  minutes: 15,
+  minutes: 17,
   title: { en: "OpenTelemetry Collector & Sampling", he: "OpenTelemetry Collector ו-sampling" },
   tldr: {
     en: "The OTel Collector is a vendor-neutral telemetry router: receivers → processors → exporters per signal; run it as a node agent for local enrichment and as a gateway for tail sampling, auth and fan-out, always with memory_limiter first and batch near the end.",
     he: "ה-OTel Collector הוא router ל-telemetry שלא קשור לאף vendor: receivers ← processors ← exporters לכל סוג סיגנל; מריצים אותו כ-agent על כל node להעשרה מקומית וכ-gateway ל-tail sampling, אימות ו-fan-out, ותמיד עם memory_limiter ראשון ו-batch קרוב לסוף."
+  },
+  intro: {
+    en: `<p>Your company has 200 services, and all of them send telemetry straight to one vendor through that vendor's SDK. Then the contract comes up for renewal and somebody asks a simple question: "What if we send the traces somewhere else?" The honest answer is that 200 services would need a code change.</p>
+<p>The OpenTelemetry Collector exists so that the answer can be "we change one config file". It sits between the apps and the backends. In this lesson we'll build its config, decide where to run it, keep it alive during a traffic spike, and choose which traces are worth keeping. By the end you'll also be able to explain why a sampling setup that looks correct throws away half of a trace.</p>`,
+    he: `<p>לחברה שלך יש 200 שירותים, וכולם שולחים telemetry ישירות ל-vendor אחד דרך ה-SDK שלו. מגיע מועד חידוש החוזה, ומישהו שואל שאלה פשוטה: "מה אם נשלח את ה-traces למקום אחר?" התשובה הכנה היא שצריך לשנות קוד ב-200 שירותים.</p>
+<p>ה-OpenTelemetry Collector קיים כדי שהתשובה תהיה "נשנה קובץ קונפיגורציה אחד". הוא יושב בין האפליקציות ל-backends. בשיעור הזה נבנה את הקונפיגורציה שלו, נחליט איפה להריץ אותו, נשמור שיישאר חי כשהתעבורה קופצת, ונבחר אילו traces שווה לשמור. בסוף גם תוכל להסביר למה הגדרת sampling שנראית נכונה זורקת חצי trace.</p>`
   },
   analogy: {
     en: "The Collector is an airport hub. Receivers are the arrival gates (OTLP, Prometheus, filelog), processors are security, passport control and baggage tagging (memory_limiter, k8sattributes, batch), exporters are departure gates to any airline (Tempo, Datadog, Jaeger, S3). Tail sampling is the customs officer who waits until the whole family has landed before deciding who gets a closer look: which only works if the whole family lands at the same hub.",
@@ -793,9 +889,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The pipeline model", he: "מודל ה-pipeline" },
+      h: { en: "One config, three kinds of parts", he: "קונפיגורציה אחת, שלושה סוגי חלקים" },
       body: {
-        en: `<p>A Collector config declares components, then wires them into <strong>pipelines</strong> per signal (traces, metrics, logs). Nothing runs unless it's listed under <code>service.pipelines</code>. <strong>Connectors</strong> (e.g. <code>spanmetrics</code>) act as an exporter of one pipeline and a receiver of another.</p>
+        en: `<p>A Collector config first declares components and then connects them. <strong>Receivers</strong> take data in, <strong>processors</strong> change it, and <strong>exporters</strong> send it out. You wire them into <strong>pipelines</strong>, one per signal (traces, metrics, logs).</p>
+<p>Read the config below from the end. The <code>service.pipelines</code> part is the actual flow, and a component that isn't listed there doesn't run, even if it's declared above:</p>
 <pre>receivers:
   otlp:
     protocols:
@@ -835,9 +932,12 @@ service:
       receivers:  [otlp, prometheus, spanmetrics]
       processors: [memory_limiter, k8sattributes, batch]
       exporters:  [prometheusremotewrite]</pre>
-<p>Ship the <code>otelcol-contrib</code> distribution (or build a slim one with <code>ocb</code>, the OpenTelemetry Collector Builder): core <code>otelcol</code> lacks k8sattributes, tail_sampling and most vendor exporters.</p>
-<blockquote>💡 Real world: the Collector exposes its own metrics on <code>:8888</code>. Alert on <code>otelcol_exporter_send_failed_spans</code>, <code>otelcol_exporter_queue_size</code> approaching <code>otelcol_exporter_queue_capacity</code>, and <code>otelcol_processor_refused_spans</code> (memory_limiter pushing back).</blockquote>`,
-        he: `<p>קונפיג של Collector מצהיר על רכיבים, ואז מחבר אותם ל-<strong>pipelines</strong> לכל סוג סיגנל (traces, metrics, logs). שום דבר לא רץ אם הוא לא מופיע תחת <code>service.pipelines</code>. <strong>Connectors</strong> (למשל <code>spanmetrics</code>) משמשים כ-exporter של pipeline אחד וכ-receiver של אחר.</p>
+<p>Follow the traces: they come in through <code>otlp</code>, pass four processors, and leave for Tempo. They also leave for <code>spanmetrics</code>, which is a <strong>connector</strong>: an exporter of one pipeline and a receiver of another. It computes request rates, errors and durations from the spans, and the metrics pipeline picks them up as if they came from an app.</p>
+<p>Some of these components are not in the core <code>otelcol</code> build, for example k8sattributes, tail_sampling and most vendor exporters. Use the <code>otelcol-contrib</code> distribution, or build a slim one with <code>ocb</code>, the OpenTelemetry Collector Builder. Recent releases also rename components to snake_case (<code>k8s_attributes</code>, <code>span_metrics</code>, <code>otlp_grpc</code>). The names in this lesson still work there as deprecated aliases.</p>
+<blockquote>💡 Real world: the Collector exposes its own metrics on <code>:8888</code>. Alert on <code>otelcol_exporter_send_failed_spans</code>, on <code>otelcol_exporter_queue_size</code> approaching <code>otelcol_exporter_queue_capacity</code>, and on <code>otelcol_processor_refused_spans</code> (memory_limiter pushing back).</blockquote>
+<p>We have a config. On which machine should it run?</p>`,
+        he: `<p>קונפיגורציה של Collector קודם מצהירה על רכיבים ואחר כך מחברת אותם. <strong>Receivers</strong> מכניסים מידע, <strong>processors</strong> משנים אותו, ו-<strong>exporters</strong> שולחים אותו החוצה. מחברים אותם ל-<strong>pipelines</strong>, אחד לכל סוג סיגנל (traces, metrics, logs).</p>
+<p>קרא את הקונפיגורציה הבאה מהסוף. החלק <code>service.pipelines</code> הוא הזרימה עצמה, ורכיב שלא מופיע שם לא רץ, גם אם הוא מוצהר למעלה:</p>
 <pre>receivers:
   otlp:
     protocols:
@@ -877,19 +977,23 @@ service:
       receivers:  [otlp, prometheus, spanmetrics]
       processors: [memory_limiter, k8sattributes, batch]
       exporters:  [prometheusremotewrite]</pre>
-<p>תשתמש בהפצה <code>otelcol-contrib</code> (או תבנה הפצה רזה עם <code>ocb</code>, ה-OpenTelemetry Collector Builder): ב-<code>otelcol</code> הבסיסי אין k8sattributes, tail_sampling ורוב ה-exporters של vendors.</p>
-<blockquote>💡 מהשטח: ה-Collector חושף metrics משלו על <code>:8888</code>. תעשה alert על <code>otelcol_exporter_send_failed_spans</code>, על <code>otelcol_exporter_queue_size</code> שמתקרב ל-<code>otelcol_exporter_queue_capacity</code>, ועל <code>otelcol_processor_refused_spans</code> (ה-memory_limiter דוחף אחורה).</blockquote>`
+<p>עקוב אחרי ה-traces: הם נכנסים דרך <code>otlp</code>, עוברים ארבעה processors ויוצאים ל-Tempo. הם יוצאים גם ל-<code>spanmetrics</code>, שהוא <strong>connector</strong>: גם exporter של pipeline אחד וגם receiver של אחר. הוא מחשב מתוך ה-spans את קצב הבקשות, השגיאות וה-duration, וה-pipeline של ה-metrics קולט אותם כאילו הגיעו מאפליקציה.</p>
+<p>חלק מהרכיבים האלה לא נמצאים ב-build הבסיסי, <code>otelcol</code>, למשל k8sattributes, tail_sampling ורוב ה-exporters של vendors. השתמש בהפצה <code>otelcol-contrib</code>, או בנה הפצה רזה עם <code>ocb</code>, ה-OpenTelemetry Collector Builder. בגרסאות האחרונות גם שינו שמות של רכיבים ל-snake_case (<code>k8s_attributes</code>, <code>span_metrics</code>, <code>otlp_grpc</code>). השמות שבשיעור עדיין עובדים שם, כ-aliases שהם deprecated.</p>
+<blockquote>💡 מהשטח: ה-Collector חושף metrics משלו על <code>:8888</code>. הגדר alert על <code>otelcol_exporter_send_failed_spans</code>, על <code>otelcol_exporter_queue_size</code> שמתקרב ל-<code>otelcol_exporter_queue_capacity</code>, ועל <code>otelcol_processor_refused_spans</code> (ה-memory_limiter דוחף אחורה).</blockquote>
+<p>יש לנו קונפיגורציה. על איזו מכונה היא צריכה לרוץ?</p>`
       }
     },
     {
-      h: { en: "Agent vs gateway deployment", he: "פריסת agent מול gateway" },
+      h: { en: "Next to the app or in the middle? Agent and gateway", he: "ליד האפליקציה או באמצע? agent ו-gateway" },
       body: {
-        en: `<table>
+        en: `<p>There are two places to run a Collector, and many teams end up with both. An <strong>agent</strong> runs on every node, close to the apps. A <strong>gateway</strong> is a central pool that everything passes through:</p>
+<table>
 <tr><th></th><th>Agent (DaemonSet / sidecar)</th><th>Gateway (Deployment + HPA)</th></tr>
 <tr><td>Where</td><td>One per node, apps send to the node IP (<code>status.hostIP</code>:4317)</td><td>Central pool behind a Service, per cluster or region</td></tr>
 <tr><td>Jobs</td><td>Receive OTLP locally, hostmetrics, filelog, kubelet stats, k8sattributes enrichment, first batching</td><td>Tail sampling, auth/API keys, redaction, routing and fan-out to multiple backends, cross-cluster aggregation</td></tr>
 <tr><td>Why</td><td>Cheap hop (no cross-AZ), apps offload quickly, node-level context</td><td>One place for secrets and policy; enough memory to hold traces for sampling decisions</td></tr>
 </table>
+<p>For the app, the agent is just an address. It learns the IP of its own node from Kubernetes and sends there:</p>
 <pre># app Deployment: send to the node-local agent
 env:
   - name: NODE_IP
@@ -900,14 +1004,18 @@ env:
     value: checkout
   - name: OTEL_RESOURCE_ATTRIBUTES
     value: deployment.environment=prod,service.version=1.42.0</pre>
-<p>The <strong>OpenTelemetry Operator</strong> manages <code>OpenTelemetryCollector</code> CRs (mode: daemonset / deployment / statefulset / sidecar) and can auto-inject SDKs via the <code>Instrumentation</code> CR plus an annotation like <code>instrumentation.opentelemetry.io/inject-java: "true"</code>.</p>
-<blockquote>⚠️ Production tip: a gateway behind a normal Kubernetes Service breaks tail sampling: spans of one trace land on different replicas, and each sees only fragments. Use a two-tier gateway: tier 1 with the <code>loadbalancing</code> exporter (<code>routing_key: traceID</code>, resolver: k8s or DNS on a headless Service) → tier 2 replicas that run <code>tail_sampling</code>.</blockquote>`,
-        he: `<table>
+<p>Nothing in this Deployment names a vendor. The last two variables describe the service itself, and we'll meet them again at the end.</p>
+<p>If you'd rather not manage all this YAML by hand, the <strong>OpenTelemetry Operator</strong> handles <code>OpenTelemetryCollector</code> CRs (mode: daemonset / deployment / statefulset / sidecar). It can also inject SDKs automatically, with the <code>Instrumentation</code> CR and an annotation like <code>instrumentation.opentelemetry.io/inject-java: "true"</code>.</p>
+<blockquote>⚠️ Production tip: a gateway behind a normal Kubernetes Service breaks tail sampling, because the spans of one trace land on different replicas and each one sees only fragments. Use two tiers. Tier 1 runs the <code>loadbalancing</code> exporter (<code>routing_key: traceID</code>, resolver: k8s or DNS on a headless Service) and sends each trace to one replica of tier 2, where <code>tail_sampling</code> runs.</blockquote>
+<p>Everything now flows through the Collector, so it must not fall over when you need it most.</p>`,
+        he: `<p>יש שני מקומות להריץ בהם Collector, והרבה צוותים מגיעים לשניהם. <strong>Agent</strong> רץ על כל node, קרוב לאפליקציות. <strong>Gateway</strong> הוא pool מרכזי שהכול עובר דרכו:</p>
+<table>
 <tr><th></th><th>Agent (DaemonSet / sidecar)</th><th>Gateway (Deployment + HPA)</th></tr>
 <tr><td>איפה</td><td>אחד לכל node, האפליקציות שולחות ל-IP של ה-node (<code>status.hostIP</code>:4317)</td><td>Pool מרכזי מאחורי Service, לכל cluster או region</td></tr>
 <tr><td>תפקידים</td><td>קבלת OTLP מקומית, hostmetrics, filelog, kubelet stats, העשרה עם k8sattributes, batching ראשוני</td><td>Tail sampling, אימות ו-API keys, redaction, routing ו-fan-out לכמה backends, אגרגציה בין קלאסטרים</td></tr>
 <tr><td>למה</td><td>Hop זול (בלי cross-AZ), האפליקציות מתפנות מהר, הקשר ברמת ה-node</td><td>מקום אחד לסודות ול-policy; מספיק זיכרון להחזיק traces עד החלטת ה-sampling</td></tr>
 </table>
+<p>מבחינת האפליקציה, ה-agent הוא רק כתובת. היא מקבלת מ-Kubernetes את ה-IP של ה-node שלה ושולחת לשם:</p>
 <pre># app Deployment: send to the node-local agent
 env:
   - name: NODE_IP
@@ -918,16 +1026,19 @@ env:
     value: checkout
   - name: OTEL_RESOURCE_ATTRIBUTES
     value: deployment.environment=prod,service.version=1.42.0</pre>
-<p>ה-<strong>OpenTelemetry Operator</strong> מנהל CRs של <code>OpenTelemetryCollector</code> (mode: daemonset / deployment / statefulset / sidecar) ויודע להזריק SDKs אוטומטית דרך ה-CR של <code>Instrumentation</code> יחד עם annotation כמו <code>instrumentation.opentelemetry.io/inject-java: "true"</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: gateway מאחורי Service רגיל של Kubernetes שובר tail sampling: ה-spans של trace אחד נוחתים על רפליקות שונות, וכל אחת רואה רק חתיכות. משתמשים ב-gateway בשתי שכבות: שכבה 1 עם ה-exporter של <code>loadbalancing</code> (<code>routing_key: traceID</code>, resolver של k8s או DNS על headless Service) ← רפליקות בשכבה 2 שמריצות <code>tail_sampling</code>.</blockquote>`
+<p>שום דבר ב-Deployment הזה לא מזכיר vendor. שני המשתנים האחרונים מתארים את השירות עצמו, ונפגוש אותם שוב בסוף.</p>
+<p>אם אתה מעדיף לא לנהל את כל ה-YAML הזה ביד, ה-<strong>OpenTelemetry Operator</strong> מנהל CRs של <code>OpenTelemetryCollector</code> (mode: daemonset / deployment / statefulset / sidecar). הוא גם יודע להזריק SDKs אוטומטית, עם ה-CR <code>Instrumentation</code> ו-annotation כמו <code>instrumentation.opentelemetry.io/inject-java: "true"</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: gateway מאחורי Service רגיל של Kubernetes שובר tail sampling, כי ה-spans של trace אחד נוחתים על רפליקות שונות וכל אחת רואה רק חתיכות. השתמש בשתי שכבות. שכבה 1 מריצה את ה-exporter של <code>loadbalancing</code> (<code>routing_key: traceID</code>, עם resolver של k8s או DNS על headless Service) ושולחת כל trace לרפליקה אחת בשכבה 2, ושם רץ <code>tail_sampling</code>.</blockquote>
+<p>הכול זורם עכשיו דרך ה-Collector, ולכן אסור לו ליפול דווקא כשאתה הכי צריך אותו.</p>`
       }
     },
     {
-      h: { en: "memory_limiter, batch and not losing data", he: "memory_limiter, batch ואיך לא לאבד מידע" },
+      h: { en: "Surviving a spike: memory_limiter, batch and queues", he: "לשרוד spike: memory_limiter, batch ותורים" },
       body: {
-        en: `<p><strong>memory_limiter</strong> must be the <em>first</em> processor in every pipeline. It checks heap usage every <code>check_interval</code>; above the soft limit (<code>limit - spike_limit</code>) it refuses new data (receivers return errors / gRPC <code>RESOURCE_EXHAUSTED</code>, so SDKs retry), above the hard limit it forces GC. With <code>limit_percentage: 80</code> and <code>spike_limit_percentage: 25</code> in a 2 GiB container: soft limit ≈ 1.1 GiB, hard ≈ 1.6 GiB. Also set <code>GOMEMLIMIT</code> to ~80% of the container limit so the Go GC works before the kernel OOM-kills.</p>
-<p><strong>batch</strong> goes <em>after</em> filtering/sampling processors (no point batching what you'll drop) and before exporters. It cuts per-request overhead dramatically: 8192 spans per export instead of thousands of tiny RPCs. <code>timeout: 200ms</code> bounds the added latency.</p>
-<p>Exporters have their own <strong>sending_queue</strong> (in-memory by default) and <strong>retry_on_failure</strong> with exponential backoff. For durability across Collector restarts, back the queue with the <code>file_storage</code> extension:</p>
+        en: `<p>Traffic triples, spans pile up in memory, and the kernel kills the Collector. <strong>memory_limiter</strong> prevents this, and it must be the <em>first</em> processor in every pipeline. It checks heap usage every <code>check_interval</code>. Above the soft limit (<code>limit - spike_limit</code>) it refuses new data: receivers return errors / gRPC <code>RESOURCE_EXHAUSTED</code>, and the SDKs retry. Above the hard limit it forces a garbage collection.</p>
+<p>With <code>limit_percentage: 80</code> and <code>spike_limit_percentage: 25</code> in a 2 GiB container, the soft limit is ≈ 1.1 GiB and the hard one ≈ 1.6 GiB. Also set <code>GOMEMLIMIT</code> to ~80% of the container limit, so that Go's GC works harder before the kernel steps in.</p>
+<p><strong>batch</strong> goes near the end, <em>after</em> filtering and sampling, because there's no point in batching what you're about to drop. It sends 8192 spans per export instead of thousands of tiny RPCs, and <code>timeout: 200ms</code> bounds the latency it adds.</p>
+<p>Then the backend goes down for a minute. Every exporter has a <strong>sending_queue</strong> and <strong>retry_on_failure</strong> with exponential backoff, but the queue is in memory by default, so a restart empties it. To make it survive, back it with the <code>file_storage</code> extension:</p>
 <pre>extensions:
   file_storage: { directory: /var/lib/otelcol/queue }
 exporters:
@@ -936,10 +1047,12 @@ exporters:
     sending_queue: { enabled: true, storage: file_storage, queue_size: 10000 }
 service:
   extensions: [file_storage]</pre>
-<blockquote>💡 Real world: recommended processor order: <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. Getting memory_limiter wrong (last, or missing) is how a traffic spike turns into a crash-looping Collector and dropped telemetry exactly during the incident you need it for.</blockquote>`,
-        he: `<p><strong>memory_limiter</strong> חייב להיות ה-processor ה<em>ראשון</em> בכל pipeline. הוא בודק את ה-heap בכל <code>check_interval</code>; מעל ה-soft limit (<code>limit - spike_limit</code>) הוא מסרב לקבל מידע חדש (ה-receivers מחזירים שגיאות / gRPC <code>RESOURCE_EXHAUSTED</code>, אז ה-SDKs עושים retry), ומעל ה-hard limit הוא מכריח GC. עם <code>limit_percentage: 80</code> ו-<code>spike_limit_percentage: 25</code> בקונטיינר של 2 GiB: soft limit ≈ 1.1 GiB, hard ≈ 1.6 GiB. תגדיר גם <code>GOMEMLIMIT</code> לבערך 80% מה-limit של הקונטיינר כדי שה-GC של Go יעבוד לפני שה-kernel עושה OOM kill.</p>
-<p><strong>batch</strong> בא <em>אחרי</em> processors של סינון ו-sampling (אין טעם לעשות batch למה שתזרוק) ולפני ה-exporters. הוא מוריד דרמטית את ה-overhead לכל request: 8192 spans בכל export במקום אלפי RPCs קטנים. <code>timeout: 200ms</code> מגביל את ה-latency שהוא מוסיף.</p>
-<p>ל-exporters יש <strong>sending_queue</strong> משלהם (בזיכרון כברירת מחדל) ו-<strong>retry_on_failure</strong> עם exponential backoff. בשביל עמידות בריסטארט של ה-Collector, מגבים את התור עם ה-extension של <code>file_storage</code>:</p>
+<blockquote>💡 Real world: the recommended processor order is <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. With memory_limiter last or missing, a traffic spike becomes a crash-looping Collector, and you lose telemetry during exactly the incident you need it for.</blockquote>
+<p>The Collector is safe. The next problem is the amount: do we really need every trace?</p>`,
+        he: `<p>התעבורה גדלה פי שלושה, ה-spans נערמים בזיכרון, וה-kernel הורג את ה-Collector. <strong>memory_limiter</strong> מונע את זה, והוא חייב להיות ה-processor <em>הראשון</em> בכל pipeline. הוא בודק את ה-heap בכל <code>check_interval</code>. מעל ה-soft limit (<code>limit - spike_limit</code>) הוא מסרב לקבל מידע חדש: ה-receivers מחזירים שגיאות / gRPC <code>RESOURCE_EXHAUSTED</code>, וה-SDKs עושים retry. מעל ה-hard limit הוא מכריח garbage collection.</p>
+<p>עם <code>limit_percentage: 80</code> ו-<code>spike_limit_percentage: 25</code> בקונטיינר של 2 GiB, ה-soft limit הוא ≈ 1.1 GiB וה-hard ≈ 1.6 GiB. הגדר גם <code>GOMEMLIMIT</code> לבערך 80% מה-limit של הקונטיינר, כדי שה-GC של Go יעבוד קשה יותר לפני שה-kernel מתערב.</p>
+<p>ה-<strong>batch</strong> בא קרוב לסוף, <em>אחרי</em> סינון ו-sampling, כי אין טעם לארוז מה שאתה עומד לזרוק. הוא שולח 8192 spans בכל export במקום אלפי RPCs קטנים, ו-<code>timeout: 200ms</code> מגביל את ה-latency שהוא מוסיף.</p>
+<p>ואז ה-backend נופל לדקה. לכל exporter יש <strong>sending_queue</strong> ו-<strong>retry_on_failure</strong> עם exponential backoff, אבל כברירת מחדל התור יושב בזיכרון, וריסטארט מרוקן אותו. כדי שהוא ישרוד, גבה אותו עם ה-extension של <code>file_storage</code>:</p>
 <pre>extensions:
   file_storage: { directory: /var/lib/otelcol/queue }
 exporters:
@@ -948,17 +1061,20 @@ exporters:
     sending_queue: { enabled: true, storage: file_storage, queue_size: 10000 }
 service:
   extensions: [file_storage]</pre>
-<blockquote>💡 מהשטח: הסדר המומלץ של ה-processors: <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. לטעות ב-memory_limiter (אחרון, או חסר) זה בדיוק איך ש-spike בתעבורה הופך ל-Collector ב-crash loop ול-telemetry שהולך לאיבוד בדיוק באירוע שאתה צריך אותו.</blockquote>`
+<blockquote>💡 מהשטח: הסדר המומלץ של ה-processors הוא <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. כש-memory_limiter אחרון או חסר, spike בתעבורה הופך ל-Collector ב-crash loop, ואתה מאבד telemetry בדיוק באינסידנט שבשבילו אתה צריך אותו.</blockquote>
+<p>ה-Collector בטוח. הבעיה הבאה היא הכמות: האם באמת צריך כל trace?</p>`
       }
     },
     {
-      h: { en: "Head vs tail sampling", he: "Head sampling מול tail sampling" },
+      h: { en: "Which traces to keep: head and tail sampling", he: "אילו traces לשמור: head sampling ו-tail sampling" },
       body: {
-        en: `<p><strong>Head sampling</strong> decides at the root span, before anything is known about the outcome, and propagates the decision via the <code>sampled</code> flag in <code>traceparent</code>. Cheap, stateless, consistent across services, but blind: at 5% you keep only 5% of your errors too.</p>
+        en: `<p>Most traces are boring: a request came in, everything worked. Sampling keeps some and drops the rest, and the question is <em>when</em> you decide.</p>
+<p><strong>Head sampling</strong> decides at the root span, before anything is known about the outcome, and passes the decision on in the <code>sampled</code> flag of <code>traceparent</code>. It's cheap, stateless and consistent across services, and two environment variables turn it on:</p>
 <pre># SDK env vars: sample 10% of new traces, respect the parent's decision
 OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1</pre>
-<p><strong>Tail sampling</strong> buffers all spans of a trace in the Collector for <code>decision_wait</code>, then decides with full knowledge: keep every error, every slow trace, and a small random slice of the rest.</p>
+<p>It is also blind. If you sample 5% of the traces, you keep only 5% of your errors too.</p>
+<p><strong>Tail sampling</strong> waits. The Collector buffers all spans of a trace for <code>decision_wait</code> and then decides with full knowledge. The policies below keep every error, every slow trace, every trace of a big customer, and a small random slice of the rest:</p>
 <pre>processors:
   tail_sampling:
     decision_wait: 10s          # wait for late spans of the trace
@@ -977,13 +1093,16 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
       - name: baseline
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
-<p>Policies are OR-ed: a trace is kept if any policy says sample (use <code>and</code> / <code>composite</code> policies for more complex logic). Memory math: 5,000 new traces/s × 10s wait × ~20 spans × ~1 KB ≈ <strong>1 GB</strong> of buffered spans per replica if traffic is not split: size accordingly.</p>
-<blockquote>⚠️ Production tip: compute RED metrics (rate, errors, duration) <em>before</em> sampling, e.g. with the <code>spanmetrics</code> connector on the agent or in tier 1. Metrics derived after a 5% sample are wrong by design. Many teams combine both: head sampling at 25-50% in SDKs to cap volume, then tail sampling in the gateway.</blockquote>`,
-        he: `<p><strong>Head sampling</strong> מחליט ב-root span, לפני שידוע משהו על התוצאה, ומעביר את ההחלטה הלאה דרך הדגל <code>sampled</code> ב-<code>traceparent</code>. זול, בלי state, עקבי בין שירותים, אבל עיוור: ב-5% אתה שומר גם רק 5% מהשגיאות שלך.</p>
+<p>The policies are OR-ed: a trace is kept if any of them says "sample" (for more complex logic there are <code>and</code> / <code>composite</code> policies). Waiting has a price in memory: 5,000 new traces/s × 10s wait × ~20 spans × ~1 KB ≈ <strong>1 GB</strong> of buffered spans, per replica if the traffic is not split. Size the replicas accordingly.</p>
+<blockquote>⚠️ Production tip: compute RED metrics (rate, errors, duration) <em>before</em> sampling, for example with the <code>spanmetrics</code> connector on the agent or in tier 1. Metrics derived after a 5% sample are wrong by design. Many teams combine the two methods: head sampling at 25-50% in the SDKs to cap the volume, then tail sampling in the gateway.</blockquote>
+<p>You kept the right trace. Can you tell which Pod it came from?</p>`,
+        he: `<p>רוב ה-traces משעממים: בקשה נכנסה, הכול עבד, אין מה לראות. sampling שומר חלק וזורק את השאר, והשאלה היא <em>מתי</em> מחליטים.</p>
+<p>ה-<strong>head sampling</strong> מחליט ב-root span, לפני שיודעים משהו על התוצאה, ומעביר את ההחלטה הלאה בדגל <code>sampled</code> של <code>traceparent</code>. הוא זול, בלי state ועקבי בין שירותים, ושני משתני סביבה מפעילים אותו:</p>
 <pre># SDK env vars: sample 10% of new traces, respect the parent's decision
 OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=0.1</pre>
-<p><strong>Tail sampling</strong> מחזיק בזיכרון של ה-Collector את כל ה-spans של trace למשך <code>decision_wait</code>, ואז מחליט עם כל המידע: שומר כל שגיאה, כל trace איטי, ופרוסה רנדומלית קטנה מהשאר.</p>
+<p>הוא גם עיוור. אם אתה שומר 5% מה-traces, אתה שומר גם רק 5% מהשגיאות.</p>
+<p>ה-<strong>tail sampling</strong> מחכה. ה-Collector מחזיק את כל ה-spans של trace למשך <code>decision_wait</code> ואז מחליט עם כל המידע. ה-policies הבאים שומרים כל שגיאה, כל trace איטי, כל trace של לקוח גדול, ופרוסה אקראית קטנה מהשאר:</p>
 <pre>processors:
   tail_sampling:
     decision_wait: 10s          # wait for late spans of the trace
@@ -1002,14 +1121,15 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
       - name: baseline
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
-<p>בין ה-policies יש OR: trace נשמר אם policy כלשהו אומר sample (ללוגיקה מורכבת יותר יש policies של <code>and</code> / <code>composite</code>). חשבון זיכרון: 5,000 traces חדשים בשנייה × 10 שניות המתנה × בערך 20 spans × בערך 1 KB ≈ <strong>1 GB</strong> של spans בבאפר לרפליקה אם התעבורה לא מפוצלת: תתכנן בהתאם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תחשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>spanmetrics</code> ב-agent או בשכבה 1. Metrics שנגזרים אחרי sample של 5% שגויים מעצם ההגדרה. הרבה צוותים משלבים: head sampling של 25-50% ב-SDKs כדי להגביל נפח, ואז tail sampling ב-gateway.</blockquote>`
+<p>בין ה-policies יש OR: trace נשמר אם אחד מהם אומר "sample" (ללוגיקה מורכבת יותר יש policies של <code>and</code> / <code>composite</code>). להמתנה יש מחיר בזיכרון: 5,000 traces חדשים בשנייה × 10 שניות המתנה × בערך 20 spans × בערך 1 KB ≈ <strong>1 GB</strong> של spans בבאפר, לכל רפליקה אם התעבורה לא מפוצלת. תכנן את גודל הרפליקות בהתאם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: חשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>spanmetrics</code> ב-agent או בשכבה 1. metrics שנגזרים אחרי sampling של 5% שגויים מעצם ההגדרה. הרבה צוותים משלבים את שתי השיטות: head sampling של 25-50% ב-SDKs כדי להגביל את הנפח, ואז tail sampling ב-gateway.</blockquote>
+<p>שמרת את ה-trace הנכון. האם אתה יודע מאיזה Pod הוא הגיע?</p>`
       }
     },
     {
-      h: { en: "Resource detection, k8sattributes, exemplars and vendor neutrality", he: "Resource detection, k8sattributes, exemplars ו-vendor neutrality" },
+      h: { en: "Where did this span come from? Context, exemplars and freedom to move", he: "מאיפה הגיע ה-span הזה? הקשר, exemplars וחופש לעבור" },
       body: {
-        en: `<p>Telemetry is only useful if you can tell <em>where</em> it came from. <strong>resourcedetection</strong> adds cloud/host attributes (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, <code>k8s.cluster.name</code> on EKS/GKE/AKS). <strong>k8sattributes</strong> maps the sender's pod IP (or <code>k8s.pod.uid</code>) to Kubernetes metadata via the API server:</p>
+        en: `<p>Telemetry is useful only if you can tell <em>where</em> it came from. Two processors add that. <strong>resourcedetection</strong> adds cloud and host attributes (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, <code>k8s.cluster.name</code> on EKS/GKE/AKS). <strong>k8sattributes</strong> asks the API server which Pod has the sender's IP (or <code>k8s.pod.uid</code>), and attaches the Pod's metadata:</p>
 <pre>processors:
   k8sattributes:
     auth_type: serviceAccount
@@ -1022,13 +1142,14 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
     pod_association:
       - sources: [ { from: resource_attribute, name: k8s.pod.ip } ]
       - sources: [ { from: connection } ]</pre>
-<p>It needs a ClusterRole with <code>get/watch/list</code> on pods, namespaces and replicasets. In a gateway behind an agent, the connection IP is the agent's, so the agent must do the enrichment (or set <code>passthrough: true</code> on the agent to forward the pod IP).</p>
-<p><strong>Exemplars</strong> attach a trace ID to a metric sample, so a spike on a latency histogram links to an actual slow trace. In OpenMetrics exposition it looks like:</p>
+<p>It needs a ClusterRole with <code>get/watch/list</code> on pods, namespaces and replicasets. Mind the place where it runs. In a gateway behind an agent, the connection IP is the agent's, so the agent must do the enrichment (or set <code>passthrough: true</code> on the agent, to forward the pod IP).</p>
+<p>The next link is between metrics and traces. An <strong>exemplar</strong> attaches a trace ID to a metric sample, so a spike on a latency histogram leads to a real slow trace. In the OpenMetrics format it is the part after the <code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="0.5"} 9381 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 0.47 1731571200.123</pre>
-<p>Enable storage with Prometheus <code>--enable-feature=exemplar-storage</code> (and scrape with OpenMetrics negotiation), or let spanmetrics/OTLP carry them to Mimir; in Grafana, turn on exemplars on the panel and link the data source to Tempo/Jaeger. Click a dot on the p99 graph → open that trace.</p>
-<p><strong>Vendor neutrality</strong>: apps speak OTLP to the Collector, never to a vendor SDK. Switching from Datadog to Grafana Cloud or Honeycomb (or sending to both during a migration) is a Collector config change, not a code change across 200 services.</p>
-<blockquote>💡 Real world: semantic conventions matter as much as the pipe. Agree on <code>service.name</code>, <code>service.version</code>, <code>deployment.environment</code> everywhere: they are the join keys between metrics, logs and traces in every backend.</blockquote>`,
-        he: `<p>Telemetry שימושי רק אם אפשר לדעת <em>מאיפה</em> הוא הגיע. <strong>resourcedetection</strong> מוסיף attributes של ענן ו-host (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, <code>k8s.cluster.name</code> ב-EKS/GKE/AKS). <strong>k8sattributes</strong> ממפה את ה-IP של הפוד ששלח (או <code>k8s.pod.uid</code>) ל-metadata של Kubernetes דרך ה-API server:</p>
+<p>This says that among the requests under 0.5 seconds there was one of 0.47, and gives its trace ID. To store exemplars, run Prometheus with <code>--enable-feature=exemplar-storage</code> (and scrape with OpenMetrics negotiation), or let spanmetrics/OTLP carry them to Mimir. In Grafana, turn exemplars on in the panel and link the data source to Tempo/Jaeger. Now a click on a dot in the p99 graph opens that trace.</p>
+<p>And so we're back at the contract renewal. <strong>Vendor neutrality</strong> means the apps speak OTLP to the Collector and never to a vendor SDK. Moving from Datadog to Grafana Cloud or Honeycomb, or sending to both during a migration, is one more exporter in one config, not a code change across 200 services.</p>
+<blockquote>💡 Real world: semantic conventions matter as much as the pipe. Agree on <code>service.name</code>, <code>service.version</code> and <code>deployment.environment</code> (<code>deployment.environment.name</code> in newer conventions) everywhere. They are the join keys between metrics, logs and traces in every backend.</blockquote>
+<p>What to remember: memory_limiter first and batch near the end, all the spans of a trace on one replica before tail sampling, and metrics computed before you sample. For the traces themselves, read <a href="#/lesson/obs-traces">distributed tracing</a>. To compare the backends you're now free to choose from, see <a href="#/lesson/obs-landscape">the observability landscape</a>.</p>`,
+        he: `<p>telemetry שימושי רק אם אפשר לדעת <em>מאיפה</em> הוא הגיע. שני processors מוסיפים את זה. ה-<strong>resourcedetection</strong> מוסיף attributes של ענן ו-host (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, ו-<code>k8s.cluster.name</code> ב-EKS/GKE/AKS). ה-<strong>k8sattributes</strong> שואל את ה-API server לאיזה Pod שייך ה-IP של השולח (או <code>k8s.pod.uid</code>), ומצמיד את ה-metadata של ה-Pod:</p>
 <pre>processors:
   k8sattributes:
     auth_type: serviceAccount
@@ -1041,12 +1162,13 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
     pod_association:
       - sources: [ { from: resource_attribute, name: k8s.pod.ip } ]
       - sources: [ { from: connection } ]</pre>
-<p>הוא צריך ClusterRole עם <code>get/watch/list</code> על pods, namespaces ו-replicasets. ב-gateway שמאחורי agent, ה-IP של החיבור הוא של ה-agent, אז ה-agent חייב לעשות את ההעשרה (או להגדיר <code>passthrough: true</code> ב-agent כדי להעביר את ה-IP של הפוד).</p>
-<p><strong>Exemplars</strong> מצמידים trace ID לדגימה של metric, כך ש-spike ב-histogram של latency מקושר ל-trace איטי אמיתי. בפורמט OpenMetrics זה נראה כך:</p>
+<p>הוא צריך ClusterRole עם <code>get/watch/list</code> על pods, namespaces ו-replicasets. שים לב איפה הוא רץ. ב-gateway שמאחורי agent, ה-IP של החיבור הוא של ה-agent, ולכן ה-agent צריך לעשות את ההעשרה (או שמגדירים בו <code>passthrough: true</code>, כדי להעביר הלאה את ה-IP של ה-Pod).</p>
+<p>הקישור הבא הוא בין metrics ל-traces. <strong>exemplar</strong> מצמיד trace ID לדגימה של metric, כך ש-spike ב-histogram של latency מוביל ל-trace איטי אמיתי. בפורמט OpenMetrics זה החלק שאחרי ה-<code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="0.5"} 9381 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 0.47 1731571200.123</pre>
-<p>מפעילים אחסון עם <code>--enable-feature=exemplar-storage</code> ב-Prometheus (ו-scrape עם OpenMetrics), או נותנים ל-spanmetrics/OTLP להעביר אותם ל-Mimir; ב-Grafana מדליקים exemplars בפאנל ומקשרים את ה-data source ל-Tempo/Jaeger. לוחצים על נקודה בגרף ה-p99 ← נפתח ה-trace הזה.</p>
-<p><strong>Vendor neutrality</strong>: האפליקציות מדברות OTLP עם ה-Collector, אף פעם לא עם SDK של vendor. מעבר מ-Datadog ל-Grafana Cloud או Honeycomb (או שליחה לשניהם בזמן מיגרציה) זה שינוי בקונפיג של ה-Collector, לא שינוי קוד ב-200 שירותים.</p>
-<blockquote>💡 מהשטח: ה-semantic conventions חשובים כמו הצנרת. תסכים על <code>service.name</code>, <code>service.version</code>, <code>deployment.environment</code> בכל מקום: הם מפתחות ה-join בין metrics, לוגים ו-traces בכל backend.</blockquote>`
+<p>השורה אומרת שבין הבקשות שמתחת ל-0.5 שניות הייתה אחת של 0.47, ונותנת את ה-trace ID שלה. כדי לשמור exemplars, הרץ את Prometheus עם <code>--enable-feature=exemplar-storage</code> (ו-scrape עם OpenMetrics), או תן ל-spanmetrics/OTLP להעביר אותם ל-Mimir. ב-Grafana הדלק exemplars בפאנל וקשר את ה-data source ל-Tempo/Jaeger. עכשיו לחיצה על נקודה בגרף ה-p99 פותחת את ה-trace הזה.</p>
+<p>וכך חזרנו לחידוש החוזה. המשמעות של <strong>vendor neutrality</strong> היא שהאפליקציות מדברות OTLP עם ה-Collector, ואף פעם לא עם SDK של vendor. מעבר מ-Datadog ל-Grafana Cloud או ל-Honeycomb, או שליחה לשניהם בזמן מיגרציה, הוא עוד exporter בקונפיגורציה אחת, ולא שינוי קוד ב-200 שירותים.</p>
+<blockquote>💡 מהשטח: ה-semantic conventions חשובים כמו הצנרת. הסכימו על <code>service.name</code>, <code>service.version</code> ו-<code>deployment.environment</code> (בגרסאות חדשות של התקן: <code>deployment.environment.name</code>) בכל מקום. הם מפתחות ה-join בין metrics, לוגים ו-traces בכל backend.</blockquote>
+<p>מה לזכור: memory_limiter ראשון ו-batch קרוב לסוף, כל ה-spans של trace על רפליקה אחת לפני tail sampling, ו-metrics שמחושבים לפני שעושים sampling. על ה-traces עצמם קרא בשיעור על <a href="#/lesson/obs-traces">distributed tracing</a>. כדי להשוות בין ה-backends שעכשיו אתה חופשי לבחור מהם, עבור אל <a href="#/lesson/obs-landscape">מפת ה-observability</a>.</p>`
       }
     }
   ],
@@ -1147,11 +1269,17 @@ window.INFRA.lessons.push({
   order: 20,
   icon: "📟",
   level: 2,
-  minutes: 14,
+  minutes: 16,
   title: { en: "Runbooks & On-Call That Works", he: "Runbooks ו-on-call שבאמת עובד" },
   tldr: {
     en: "Every page links to a runbook that tells a tired engineer at 3am what's broken, how bad it is, how to confirm it, how to stop the bleeding and whom to call; on-call stays sustainable when you design rotations, measure pages per shift, and keep turning runbook steps into scripts and safe automation.",
     he: "כל page מקושר ל-runbook שאומר למהנדס עייף ב-3 לפנות בוקר מה שבור, כמה זה חמור, איך לאמת, איך לעצור את הדימום ולמי להתקשר; on-call נשאר בר-קיימא כשמתכננים רוטציות, מודדים pages למשמרת, וכל הזמן הופכים צעדים ב-runbook לסקריפטים ולאוטומציה בטוחה."
+  },
+  intro: {
+    en: `<p>It's your second week in the team and your first night on call. At 03:10 the phone rings: <code>CheckoutHighErrorRate</code>. You've never deployed this service, the person who built it is asleep, and the alert says only that the error rate is high. What do you do in the next five minutes?</p>
+<p>The answer was decided long before the phone rang. Either somebody wrote down what to check and how to stop the damage, or you're on your own. In this lesson we'll read a complete runbook, decide which alerts have the right to wake anyone, and build a rotation people can live with. By the end you'll be able to write a runbook that works for a tired stranger, and to tell from the numbers whether your on-call is healthy.</p>`,
+    he: `<p>זה השבוע השני שלך בצוות והלילה הראשון שלך ב-on-call. ב-03:10 הטלפון מצלצל: <code>CheckoutHighErrorRate</code>. אף פעם לא עשית deploy לשירות הזה, מי שבנה אותו ישן, וה-alert אומר רק ששיעור השגיאות גבוה. מה אתה עושה בחמש הדקות הבאות?</p>
+<p>התשובה נקבעה הרבה לפני שהטלפון צלצל. או שמישהו כתב מה לבדוק ואיך לעצור את הנזק, או שאתה לבד. בשיעור הזה נקרא runbook שלם, נחליט לאילו alerts יש זכות להעיר מישהו, ונבנה רוטציה שאפשר לחיות איתה. בסוף תדע לכתוב runbook שעובד גם בשביל אדם זר ועייף, ולהבין מהמספרים אם ה-on-call שלכם בריא.</p>`
   },
   analogy: {
     en: "A runbook is the emergency card in an airplane cockpit. Pilots are experts, yet when an engine fails they don't improvise from memory: they pull the checklist for exactly that failure, run it step by step, and know when to declare an emergency to ATC (escalation). On-call is the crew roster: two pilots per flight (primary/secondary), mandatory rest between shifts, and a debrief after every incident that updates the cards.",
@@ -1159,9 +1287,10 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Anatomy of a good runbook (full example)", he: "האנטומיה של runbook טוב (דוגמה מלאה)" },
+      h: { en: "What the phone should have given you: a complete runbook", he: "מה הטלפון היה צריך לתת לך: runbook שלם" },
       body: {
-        en: `<p>A runbook is written for the <strong>least-context person who might be paged</strong>: a new hire, at 03:00, half asleep, who has never touched this service. It is not architecture documentation. Fixed sections, copy-pasteable commands, expected output, and clear decision points.</p>
+        en: `<p>A runbook is written for the <strong>least-context person who might be paged</strong>: a new hire, at 03:00, half asleep, who has never touched this service. In other words, for you, tonight. It isn't architecture documentation. It has fixed sections, commands you can copy, the output to expect, and clear decision points.</p>
+<p>Here is a full one. Read it as if the phone has just rung, and see how quickly you know what to type:</p>
 <pre># CheckoutHighErrorRate
 Owner: payments-team   Last reviewed: 2026-10-02   Severity: critical (pages)
 Dashboard: https://grafana.example.com/d/checkout   Alert rule: rules/checkout.yaml
@@ -1200,8 +1329,11 @@ Never run DB migrations backwards during the incident without the DB owner.
 
 ## History
 2026-08-14 bad config map (INC-482), 2026-03-02 provider outage (INC-311)</pre>
-<blockquote>💡 Real world: the most valuable line in most runbooks is "Did something change?" Roughly 70% of production incidents follow a change (deploy, config, flag, infra). Put the "how to see recent changes" commands at step 1.</blockquote>`,
-        he: `<p>Runbook נכתב עבור <strong>האדם עם הכי מעט הקשר שעלול לקבל page</strong>: עובד חדש, ב-03:00, חצי ישן, שמעולם לא נגע בשירות הזה. זה לא תיעוד ארכיטקטורה. סעיפים קבועים, פקודות שאפשר להעתיק, output צפוי, ונקודות החלטה ברורות.</p>
+<p>Look at what the sections do. Symptom and Impact tell you how worried to be. Diagnosis is a numbered list, and each finding sends you to a named mitigation. Most mitigations come with a way to verify or undo them. And Escalation gives you permission to stop trying alone after 15 minutes.</p>
+<blockquote>💡 Real world: the most valuable line in most runbooks is "Did something change?" Roughly 70% of production incidents follow a change (deploy, config, flag, infra), so put the commands that show recent changes at step 1.</blockquote>
+<p>A runbook helps only if you can find it, and only if the alert deserved to wake you.</p>`,
+        he: `<p>Runbook נכתב עבור <strong>האדם עם הכי מעט הקשר שעלול לקבל page</strong>: עובד חדש, ב-03:00, חצי ישן, שמעולם לא נגע בשירות הזה. במילים אחרות, בשבילך, הלילה. הוא לא תיעוד ארכיטקטורה. יש בו סעיפים קבועים, פקודות שאפשר להעתיק, output צפוי ונקודות החלטה ברורות.</p>
+<p>הנה אחד שלם. קרא אותו כאילו הטלפון צלצל עכשיו, ושים לב כמה מהר אתה יודע מה להקליד:</p>
 <pre># CheckoutHighErrorRate
 Owner: payments-team   Last reviewed: 2026-10-02   Severity: critical (pages)
 Dashboard: https://grafana.example.com/d/checkout   Alert rule: rules/checkout.yaml
@@ -1240,13 +1372,15 @@ Never run DB migrations backwards during the incident without the DB owner.
 
 ## History
 2026-08-14 bad config map (INC-482), 2026-03-02 provider outage (INC-311)</pre>
-<blockquote>💡 מהשטח: השורה הכי שווה ברוב ה-runbooks היא "Did something change?". בערך 70% מהתקלות בפרודקשן באות אחרי שינוי (deploy, קונפיג, flag, תשתית). תשים את הפקודות של "איך רואים שינויים אחרונים" בצעד 1.</blockquote>`
+<p>הסתכל מה כל סעיף עושה. Symptom ו-Impact אומרים לך כמה לדאוג. Diagnosis היא רשימה ממוספרת, וכל ממצא שולח אותך ל-mitigation עם שם. לרוב ה-mitigations יש דרך לאמת או לבטל אותם. ו-Escalation נותן לך רשות להפסיק לנסות לבד אחרי 15 דקות.</p>
+<blockquote>💡 מהשטח: השורה הכי שווה ברוב ה-runbooks היא "Did something change?". בערך 70% מהתקלות בפרודקשן באות אחרי שינוי (deploy, קונפיגורציה, flag, תשתית), אז שים בצעד 1 את הפקודות שמראות שינויים אחרונים.</blockquote>
+<p>Runbook עוזר רק אם מוצאים אותו, ורק אם ה-alert היה ראוי להעיר אותך.</p>`
       }
     },
     {
-      h: { en: "Every alert links to a runbook; paging vs ticket", he: "כל alert מקושר ל-runbook; page מול ticket" },
+      h: { en: "Which alerts may wake a person?", he: "לאילו alerts מותר להעיר אדם?" },
       body: {
-        en: `<p>Rule: <strong>no runbook, no page</strong>. Put the link in the alert itself so it lands in PagerDuty/Opsgenie/Slack, and enforce it in CI:</p>
+        en: `<p>Start with a simple rule: <strong>no runbook, no page</strong>. The link goes into the alert itself, so it lands in PagerDuty/Opsgenie/Slack together with the message. The last command here runs in CI and prints every critical alert that has no <code>runbook_url</code>:</p>
 <pre>annotations:
   summary: "checkout-api 5xx ratio {{ $value | humanizePercentage }} (&gt; 2%)"
   description: "Namespace {{ $labels.namespace }}, started firing 5m ago."
@@ -1255,7 +1389,7 @@ Never run DB migrations backwards during the incident without the DB owner.
 
 # CI guard: fail if any critical alert lacks a runbook_url
 yq '.spec.groups[].rules[] | select(.labels.severity == "critical" and .annotations.runbook_url == null) | .alert' rules/*.yaml</pre>
-<p><strong>Page or ticket?</strong> Page a human only if the alert is <em>urgent</em> (users are hurting or will be within hours), <em>actionable</em> (there's something a human can do now) and <em>real</em> (symptom-based, not "CPU at 85%").</p>
+<p>Then decide what counts as a page. Wake a human only if the alert is <em>urgent</em> (users are hurting, or will be within hours), <em>actionable</em> (there's something a person can do now) and <em>real</em> (based on a symptom, not "CPU at 85%"). Everything else is a ticket or a line on a dashboard:</p>
 <table>
 <tr><th>Signal</th><th>Route</th><th>Example</th></tr>
 <tr><td>SLO fast burn (e.g. 14.4x for 1h)</td><td>Page (critical)</td><td>Checkout availability burning 2% of monthly budget per hour</td></tr>
@@ -1263,8 +1397,10 @@ yq '.spec.groups[].rules[] | select(.labels.severity == "critical" and .annotati
 <tr><td>Disk 80% full, fills in 9 days</td><td>Ticket</td><td><code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code> pages; 80% doesn't</td></tr>
 <tr><td>Cause-based, no user impact</td><td>Dashboard / ticket</td><td>One pod restarted, a node's CPU high</td></tr>
 </table>
-<blockquote>⚠️ Production tip: review every page in a weekly on-call review: "Was it actionable? Did the runbook help? Should it be a ticket, auto-remediated, or deleted?" Pages that were ignored three times are training your team to ignore pages.</blockquote>`,
-        he: `<p>כלל: <strong>אין runbook, אין page</strong>. שמים את הלינק בתוך ה-alert עצמו כדי שיגיע ל-PagerDuty/Opsgenie/Slack, ואוכפים את זה ב-CI:</p>
+<p>The disk row shows the difference well. "80% full" sounds alarming, but it's nine days away and can wait for the morning. The query <code>predict_linear</code> asks a better question: at this rate, will the disk be full in four hours?</p>
+<blockquote>⚠️ Production tip: go over every page in a weekly on-call review: "Was it actionable? Did the runbook help? Should it be a ticket, automated, or deleted?" Pages that were ignored three times are training your team to ignore pages.</blockquote>
+<p>The right alerts are in place. Now somebody has to answer them, every night of the year.</p>`,
+        he: `<p>התחל מכלל פשוט: <strong>אין runbook, אין page</strong>. הלינק נכנס לתוך ה-alert עצמו, וכך הוא מגיע ל-PagerDuty/Opsgenie/Slack יחד עם ההודעה. הפקודה האחרונה כאן רצה ב-CI ומדפיסה כל alert קריטי שאין לו <code>runbook_url</code>:</p>
 <pre>annotations:
   summary: "checkout-api 5xx ratio {{ $value | humanizePercentage }} (&gt; 2%)"
   description: "Namespace {{ $labels.namespace }}, started firing 5m ago."
@@ -1273,7 +1409,7 @@ yq '.spec.groups[].rules[] | select(.labels.severity == "critical" and .annotati
 
 # CI guard: fail if any critical alert lacks a runbook_url
 yq '.spec.groups[].rules[] | select(.labels.severity == "critical" and .annotations.runbook_url == null) | .alert' rules/*.yaml</pre>
-<p><strong>Page או ticket?</strong> מעירים בן אדם רק אם ה-alert <em>דחוף</em> (משתמשים סובלים או יסבלו תוך שעות), <em>ניתן לפעולה</em> (יש משהו שבן אדם יכול לעשות עכשיו) ו<em>אמיתי</em> (מבוסס סימפטום, לא "CPU ב-85%").</p>
+<p>אחר כך מחליטים מה נחשב page. מעירים אדם רק אם ה-alert <em>דחוף</em> (משתמשים סובלים, או יסבלו תוך שעות), <em>ניתן לפעולה</em> (יש משהו שאדם יכול לעשות עכשיו) ו<em>אמיתי</em> (מבוסס על סימפטום, לא "CPU ב-85%"). כל השאר הוא ticket או שורה ב-dashboard:</p>
 <table>
 <tr><th>סיגנל</th><th>ניתוב</th><th>דוגמה</th></tr>
 <tr><td>SLO fast burn (למשל 14.4x לשעה)</td><td>Page (critical)</td><td>ה-availability של checkout שורף 2% מהתקציב החודשי בשעה</td></tr>
@@ -1281,50 +1417,58 @@ yq '.spec.groups[].rules[] | select(.labels.severity == "critical" and .annotati
 <tr><td>דיסק מלא ב-80%, יתמלא בעוד 9 ימים</td><td>Ticket</td><td><code>predict_linear(node_filesystem_avail_bytes[6h], 4*3600) &lt; 0</code> מעיר; 80% לא</td></tr>
 <tr><td>מבוסס סיבה, בלי השפעה על משתמשים</td><td>Dashboard / ticket</td><td>פוד אחד עשה ריסטארט, CPU גבוה על node</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: תעבור על כל page ב-on-call review שבועי: "האם הוא היה ניתן לפעולה? ה-runbook עזר? צריך להפוך אותו ל-ticket, לאוטומציה, או למחוק?" Pages שהתעלמו מהם שלוש פעמים מאמנים את הצוות שלך להתעלם מ-pages.</blockquote>`
+<p>השורה של הדיסק מדגימה את ההבדל. "80% מלא" נשמע מבהיל, אבל זה בעוד תשעה ימים ויכול לחכות לבוקר. השאילתה <code>predict_linear</code> שואלת שאלה טובה יותר: בקצב הזה, האם הדיסק יתמלא תוך ארבע שעות?</p>
+<blockquote>⚠️ טיפ לפרודקשן: עבור על כל page ב-on-call review שבועי: "האם היה אפשר לפעול לפיו? האם ה-runbook עזר? האם צריך להפוך אותו ל-ticket, לאוטומציה, או למחוק?" pages שהתעלמו מהם שלוש פעמים מאמנים את הצוות להתעלם מ-pages.</blockquote>
+<p>ה-alerts הנכונים במקום. עכשיו מישהו צריך לענות להם, בכל לילה בשנה.</p>`
       }
     },
     {
-      h: { en: "Rotation design, handoffs and escalation policies", he: "תכנון רוטציה, handoff ו-escalation policies" },
+      h: { en: "Who answers? Rotation, handoff and escalation", he: "מי עונה? רוטציה, handoff ו-escalation" },
       body: {
-        en: `<p><strong>Primary / secondary</strong>: primary gets the page; secondary is the backup if primary doesn't acknowledge, and the second pair of hands in big incidents. Typical shift: one week, handoff on a weekday morning (never Friday night or Monday 09:00 when deploys pile up).</p>
-<p><strong>Team size</strong>: with a weekly rotation, 6-8 engineers means on-call every 6-8 weeks (primary) which is sustainable; fewer than 5 burns people out. Google SRE's guideline: at least 8 people for a single-site 24/7 rotation, or 6 per site for two sites.</p>
-<p><strong>Follow-the-sun</strong>: two or three sites split the day so nobody is paged at night, e.g. Tel Aviv 07:00-19:00 IST and San Francisco 09:00-21:00 PT covering the rest. Requires real handoffs and similar skill on both sides; otherwise one site becomes the "real" on-call.</p>
+        en: `<p>Most teams have two people on duty. The <strong>primary</strong> gets the page. The <strong>secondary</strong> is the backup if the primary doesn't acknowledge, and the second pair of hands in a big incident. A typical shift is one week, with a handoff on a weekday morning, never on Friday night or on Monday at 09:00 when deploys pile up.</p>
+<p>Team size decides whether this is bearable. With a weekly rotation, 6-8 engineers means being primary every 6-8 weeks, which is sustainable. Fewer than 5 burns people out. Google SRE's guideline is at least 8 people for a single-site 24/7 rotation, or 6 per site for two sites.</p>
+<p>With two or three sites you can go further and use <strong>follow-the-sun</strong>, where the sites split the day and nobody is paged at night. For example, Tel Aviv covers 07:00-19:00 IST and San Francisco 09:00-21:00 PT covers the rest. It needs real handoffs and similar skill on both sides, otherwise one site becomes the "real" on-call.</p>
+<p>A handoff is a short note, posted at every shift change. This one takes two minutes to read:</p>
 <pre>Handoff note (posted in #oncall at every shift change)
 - Open incidents: INC-517 (checkout latency, mitigated, RCA pending, owner: Dana)
 - Silences active: DiskFull db-3 until Thu 12:00 (resize in progress, JIRA OPS-221)
 - Noisy alerts this week: KafkaConsumerLag on reconciler (7 pages, not actionable -&gt; OPS-230)
 - Risky changes upcoming: Postgres 16 upgrade Wed 10:00
 - Pages: 9 (2 at night). Toil: manual cert renewal for legacy LB.</pre>
-<p><strong>Escalation policy</strong> (PagerDuty/Opsgenie): defines who is notified if nobody acknowledges.</p>
+<p>The person who takes over knows what is still open, what has been silenced and until when, and which change to worry about on Wednesday.</p>
+<p>And if nobody answers the phone? The <strong>escalation policy</strong> in your paging tool (PagerDuty, or Opsgenie, which is being shut down) says who is notified next:</p>
 <pre>Level 1: payments primary      -&gt; notify by push + SMS, then phone call after 2 min
          escalate if not acknowledged in 5 min
 Level 2: payments secondary    -&gt; escalate if not acknowledged in 10 min
 Level 3: engineering manager + incident-commander rotation
 Repeat policy 2 times, then page the head of engineering</pre>
-<blockquote>💡 Real world: escalation is also a <em>human</em> decision. Teach on-call to escalate by impact and time, not ego: "Customer-facing and no clear mitigation after 15-20 minutes → page secondary / declare an incident." Nobody is ever blamed for escalating early.</blockquote>`,
-        he: `<p><strong>Primary / secondary</strong>: ה-primary מקבל את ה-page; ה-secondary הוא הגיבוי אם ה-primary לא עושה ack, והזוג ידיים השני באירועים גדולים. משמרת טיפוסית: שבוע, handoff באמצע שבוע בבוקר (אף פעם לא שישי בלילה ולא ראשון ב-09:00 כשה-deploys נערמים).</p>
-<p><strong>גודל צוות</strong>: ברוטציה שבועית, 6-8 מהנדסים זה on-call פעם ב-6-8 שבועות (primary), וזה בר-קיימא; פחות מ-5 שורף אנשים. ההנחיה של Google SRE: לפחות 8 אנשים לרוטציה 24/7 באתר אחד, או 6 לכל אתר כשיש שניים.</p>
-<p><strong>Follow-the-sun</strong>: שניים או שלושה אתרים מחלקים את היממה כך שאף אחד לא מקבל page בלילה, למשל תל אביב 07:00-19:00 שעון ישראל וסן פרנסיסקו 09:00-21:00 שעון פסיפיק שמכסה את השאר. זה דורש handoffs אמיתיים ורמת ידע דומה בשני הצדדים; אחרת אתר אחד הופך ל-on-call ה"אמיתי".</p>
+<blockquote>💡 Real world: escalation is also a <em>human</em> decision. Teach on-call to escalate by impact and time, not ego: "Customer-facing and no clear mitigation after 15-20 minutes → page the secondary / declare an incident." Nobody is ever blamed for escalating early.</blockquote>
+<p>This looks good on paper. How would you know if it isn't working?</p>`,
+        he: `<p>ברוב הצוותים יש שני אנשים בתורנות. ה-<strong>primary</strong> מקבל את ה-page. ה-<strong>secondary</strong> הוא הגיבוי אם ה-primary לא עושה ack, וזוג הידיים השני באינסידנט גדול. משמרת טיפוסית היא שבוע, עם handoff בבוקר של אמצע השבוע, אף פעם לא בשישי בלילה ולא בראשון ב-09:00 כשה-deploys נערמים.</p>
+<p>גודל הצוות קובע אם אפשר לעמוד בזה. ברוטציה שבועית, 6-8 מהנדסים פירושם להיות primary פעם ב-6-8 שבועות, וזה בר-קיימא. פחות מ-5 שורף אנשים. ההנחיה של Google SRE היא לפחות 8 אנשים לרוטציה 24/7 באתר אחד, או 6 לכל אתר כשיש שניים.</p>
+<p>עם שניים או שלושה אתרים אפשר לעשות <strong>follow-the-sun</strong>: האתרים מחלקים ביניהם את היממה, ואף אחד לא מקבל page בלילה. למשל, תל אביב מכסה 07:00-19:00 שעון ישראל, וסן פרנסיסקו 09:00-21:00 שעון פסיפיק מכסה את השאר. זה דורש handoffs אמיתיים ורמת ידע דומה בשני הצדדים, אחרת אתר אחד הופך ל-on-call ה"אמיתי".</p>
+<p>ה-handoff הוא הודעה קצרה בכל החלפת משמרת. את זאת קוראים בשתי דקות:</p>
 <pre>Handoff note (posted in #oncall at every shift change)
 - Open incidents: INC-517 (checkout latency, mitigated, RCA pending, owner: Dana)
 - Silences active: DiskFull db-3 until Thu 12:00 (resize in progress, JIRA OPS-221)
 - Noisy alerts this week: KafkaConsumerLag on reconciler (7 pages, not actionable -&gt; OPS-230)
 - Risky changes upcoming: Postgres 16 upgrade Wed 10:00
 - Pages: 9 (2 at night). Toil: manual cert renewal for legacy LB.</pre>
-<p><strong>Escalation policy</strong> (PagerDuty/Opsgenie): מגדיר מי מקבל התראה אם אף אחד לא עושה ack.</p>
+<p>מי שנכנס למשמרת יודע מה עדיין פתוח, מה הושתק ועד מתי, ומאיזה שינוי לדאוג ביום רביעי.</p>
+<p>ואם אף אחד לא עונה לטלפון? ה-<strong>escalation policy</strong> בכלי ה-paging שלכם (PagerDuty, או Opsgenie, שנמצא בתהליך סגירה) קובעת מי מקבל את ההתראה הבאה:</p>
 <pre>Level 1: payments primary      -&gt; notify by push + SMS, then phone call after 2 min
          escalate if not acknowledged in 5 min
 Level 2: payments secondary    -&gt; escalate if not acknowledged in 10 min
 Level 3: engineering manager + incident-commander rotation
 Repeat policy 2 times, then page the head of engineering</pre>
-<blockquote>💡 מהשטח: escalation זו גם החלטה <em>אנושית</em>. תלמד את ה-on-call לעשות escalation לפי השפעה וזמן, לא לפי אגו: "משפיע על לקוחות ואין mitigation ברור אחרי 15-20 דקות ← page ל-secondary / להכריז על incident." אף אחד אף פעם לא מואשם על escalation מוקדם.</blockquote>`
+<blockquote>💡 מהשטח: escalation הוא גם החלטה <em>אנושית</em>. למד את ה-on-call לעשות escalation לפי השפעה וזמן, לא לפי אגו: "זה משפיע על לקוחות ואין mitigation ברור אחרי 15-20 דקות ← page ל-secondary / מכריזים על incident." אף אחד אף פעם לא מואשם על escalation מוקדם.</blockquote>
+<p>על הנייר זה נראה טוב. איך תדע אם זה לא עובד?</p>`
       }
     },
     {
-      h: { en: "Measuring on-call health", he: "מדידת הבריאות של ה-on-call" },
+      h: { en: "Is this on-call healthy? Measure it", he: "האם ה-on-call הזה בריא? מודדים" },
       body: {
-        en: `<p>What you don't measure becomes folklore ("on-call was fine this week"). Track per rotation, every week:</p>
+        en: `<p>What you don't measure becomes folklore ("on-call was fine this week"). A few numbers per rotation, checked every week, replace the feeling with facts:</p>
 <table>
 <tr><th>Metric</th><th>Healthy target</th><th>Why</th></tr>
 <tr><td>Pages per shift (12h)</td><td>≤ 2 incidents (Google SRE guideline)</td><td>Each real incident needs time for mitigation, RCA and follow-up</td></tr>
@@ -1334,7 +1478,7 @@ Repeat policy 2 times, then page the head of engineering</pre>
 <tr><td>Repeat offenders</td><td>Top 5 alerts by count, reviewed weekly</td><td>A handful of alerts usually cause most pages</td></tr>
 <tr><td>Toil / interrupt time</td><td>&lt; 50% of on-call time (SRE cap)</td><td>The rest goes to fixing causes</td></tr>
 </table>
-<p>Data sources: PagerDuty/Opsgenie analytics or API, plus Alertmanager's own metrics. A quick look at which alerts fire most:</p>
+<p>The numbers come from the analytics or API of PagerDuty/Opsgenie, and from Prometheus itself. The first query below ranks the alerts that fired most in the last week, and the second command lists last week's incidents for one service:</p>
 <pre># Alerts that fired most over the last 7 days (from Prometheus' ALERTS series)
 topk(10, sum by (alertname) (changes(ALERTS_FOR_STATE[7d])))
 
@@ -1342,8 +1486,10 @@ topk(10, sum by (alertname) (changes(ALERTS_FOR_STATE[7d])))
 curl -s -H "Authorization: Token token=$PD_TOKEN" \\
   "https://api.pagerduty.com/incidents?since=2026-11-07&amp;until=2026-11-14&amp;service_ids[]=PXXXXXX&amp;limit=100" \\
   | jq '[.incidents[] | {t: .created_at, title: .title, urgency: .urgency}]'</pre>
-<blockquote>⚠️ Production tip: make on-call health a team-level SLO with consequences. If the rotation exceeds its page budget two weeks in a row, the next sprint's top priority is reducing pages, exactly like an error-budget policy for reliability.</blockquote>`,
-        he: `<p>מה שלא מודדים הופך לפולקלור ("ה-on-call היה בסדר השבוע"). עוקבים לכל רוטציה, כל שבוע:</p>
+<p>Usually the top of that list is short. A handful of alerts causes most of the pages, so fixing two or three of them can change everyone's week.</p>
+<blockquote>⚠️ Production tip: make on-call health a team-level SLO with consequences. If the rotation exceeds its page budget two weeks in a row, the next sprint's top priority is reducing pages, exactly like an error-budget policy for reliability.</blockquote>
+<p>Fewer pages is one way to make nights easier. The other is less typing when a page does arrive.</p>`,
+        he: `<p>מה שלא מודדים הופך לפולקלור ("ה-on-call היה בסדר השבוע"). כמה מספרים לכל רוטציה, בבדיקה שבועית, מחליפים את התחושה בעובדות:</p>
 <table>
 <tr><th>מדד</th><th>יעד בריא</th><th>למה</th></tr>
 <tr><td>Pages למשמרת (12 שעות)</td><td>עד 2 incidents (ההנחיה של Google SRE)</td><td>כל incident אמיתי צריך זמן ל-mitigation, RCA ו-follow-up</td></tr>
@@ -1353,7 +1499,7 @@ curl -s -H "Authorization: Token token=$PD_TOKEN" \\
 <tr><td>עבריינים חוזרים</td><td>5 ה-alerts הכי נפוצים, נסקרים כל שבוע</td><td>קומץ alerts בדרך כלל אחראי לרוב ה-pages</td></tr>
 <tr><td>Toil / זמן הפרעות</td><td>פחות מ-50% מזמן ה-on-call (התקרה של SRE)</td><td>השאר הולך לתיקון הסיבות</td></tr>
 </table>
-<p>מקורות מידע: ה-analytics או ה-API של PagerDuty/Opsgenie, וה-metrics של Alertmanager עצמו. מבט מהיר על אילו alerts יורים הכי הרבה:</p>
+<p>המספרים מגיעים מה-analytics או מה-API של PagerDuty/Opsgenie, ומ-Prometheus עצמו. השאילתה הראשונה כאן מדרגת את ה-alerts שירו הכי הרבה בשבוע האחרון, והפקודה השנייה מציגה את ה-incidents של שירות אחד מהשבוע שעבר:</p>
 <pre># Alerts that fired most over the last 7 days (from Prometheus' ALERTS series)
 topk(10, sum by (alertname) (changes(ALERTS_FOR_STATE[7d])))
 
@@ -1361,19 +1507,22 @@ topk(10, sum by (alertname) (changes(ALERTS_FOR_STATE[7d])))
 curl -s -H "Authorization: Token token=$PD_TOKEN" \\
   "https://api.pagerduty.com/incidents?since=2026-11-07&amp;until=2026-11-14&amp;service_ids[]=PXXXXXX&amp;limit=100" \\
   | jq '[.incidents[] | {t: .created_at, title: .title, urgency: .urgency}]'</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תהפוך את הבריאות של ה-on-call ל-SLO ברמת הצוות עם השלכות. אם הרוטציה חורגת מתקציב ה-pages שבועיים ברצף, העדיפות הראשונה בספרינט הבא היא להוריד pages, בדיוק כמו error budget policy לאמינות.</blockquote>`
+<p>בדרך כלל ראש הרשימה קצר. קומץ alerts אחראי לרוב ה-pages, ולכן תיקון של שניים-שלושה מהם יכול לשנות לכולם את השבוע.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הפוך את הבריאות של ה-on-call ל-SLO ברמת הצוות, עם השלכות. אם הרוטציה חורגת מתקציב ה-pages שבועיים ברצף, העדיפות הראשונה בספרינט הבא היא להוריד pages, בדיוק כמו error budget policy לאמינות.</blockquote>
+<p>פחות pages זאת דרך אחת להקל על הלילות. הדרך השנייה היא פחות הקלדה כשה-page כבר מגיע.</p>`
       }
     },
     {
-      h: { en: "From document to script to auto-remediation, and keeping runbooks fresh", he: "ממסמך לסקריפט לאוטו-רמדיאציה, ואיך שומרים runbooks עדכניים" },
+      h: { en: "From a document to a script to automatic repair", he: "ממסמך לסקריפט ולתיקון אוטומטי" },
       body: {
-        en: `<p>Runbooks mature through levels. Each step removes human typing at 3am:</p>
+        en: `<p>Runbooks mature in levels, and each level removes some human typing at 3am:</p>
 <ol>
-<li><strong>Prose</strong>: "check whether the queue is backed up". Better than nothing.</li>
-<li><strong>Copy-paste commands</strong> with expected output and decision points.</li>
-<li><strong>Script / one-click action</strong>: <code>./runbooks/checkout/diagnose.sh</code> gathers rollout history, pod status, top errors and dependency health in one go; Rundeck, AWS Systems Manager Automation, Azure Automation, or Slack-bot buttons run mitigations with audit logs.</li>
-<li><strong>Auto-remediation</strong>: the alert triggers the action itself (Alertmanager webhook → automation, Kubernetes operators, StackStorm). Example: disk &gt; 90% on a log volume → rotate and compress logs, then notify.</li>
+<li><strong>Prose</strong>: "check whether the queue is backed up". It's better than nothing.</li>
+<li><strong>Copy-paste commands</strong> with expected output and decision points, like the one we read.</li>
+<li><strong>A script or a one-click action</strong>. <code>./runbooks/checkout/diagnose.sh</code> gathers rollout history, pod status, top errors and dependency health in one go. Rundeck, AWS Systems Manager Automation, Azure Automation or Slack-bot buttons run mitigations and keep an audit log.</li>
+<li><strong>Auto-remediation</strong>: the alert triggers the action itself (Alertmanager webhook → automation, Kubernetes operators, StackStorm). For example, when a log volume passes 90%, rotate and compress the logs, and then notify.</li>
 </ol>
+<p>Here is level three for our checkout service. It only reads, so it's safe to run at any time, even by someone who is half asleep:</p>
 <pre>#!/usr/bin/env bash
 # runbooks/checkout/diagnose.sh: read-only, safe to run anytime
 set -euo pipefail
@@ -1384,16 +1533,20 @@ echo "== restarts / OOM";    kubectl -n $NS get pods -l app=$APP \\
   -o custom-columns=POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount,REASON:.status.containerStatuses[0].lastState.terminated.reason
 echo "== top errors (15m)";  logcli query "{app=\\"$APP\\"} | json | status &gt;= 500" --since=15m --limit=200 -q \\
   | jq -r '.error // .msg' | sort | uniq -c | sort -rn | head</pre>
-<p>Guardrails for auto-remediation: idempotent actions, a rate limit (max N runs per hour, then page a human), a kill switch, every action logged to the incident channel, and still an alert if the automation fires repeatedly: auto-remediation hides chronic problems if nobody looks.</p>
-<p><strong>Keeping runbooks fresh</strong>: store them in git next to the alert rules (same PR changes both), an owner and <code>Last reviewed</code> date on each, a quarterly review of runbooks older than 6 months, "update the runbook" as a standard postmortem action item, and game days where someone follows a runbook literally on staging: every step that fails becomes a fix.</p>
-<blockquote>💡 Real world: the best test of a runbook is to have the newest person on the team follow it during a game day, without help. Wherever they get stuck is exactly where the 3am engineer will get stuck.</blockquote>`,
-        he: `<p>Runbooks מתבגרים בשלבים. כל שלב מוריד הקלדה אנושית ב-3 לפנות בוקר:</p>
+<p>Compare it with the Diagnosis section: it's the same steps, in one command.</p>
+<p>Level four needs guardrails. Make the actions idempotent, limit the rate (max N runs per hour, then page a human), add a kill switch, and log every action to the incident channel. Also alert when the automation itself fires repeatedly, because auto-remediation hides chronic problems if nobody looks.</p>
+<p>Whatever the level, runbooks go stale. Keep them in git next to the alert rules, so one PR changes both. Give each one an owner and a <code>Last reviewed</code> date, and review every quarter those older than 6 months. Make "update the runbook" a standard postmortem action item. And run game days where someone follows a runbook literally on staging, and every step that fails becomes a fix.</p>
+<blockquote>💡 Real world: the best test of a runbook is to have the newest person on the team follow it during a game day, without help. Wherever they get stuck is exactly where the 3am engineer will get stuck.</blockquote>
+<p>Back to 03:10. The alert opens with a link. The script shows a rollout from an hour ago, mitigation A undoes it, and the error ratio is under 0.5% within five minutes. You write two lines in the channel and go back to sleep.</p>
+<p>If you remember one thing, let it be this: a page is a promise that a human can do something now, and the runbook says what. Next, see how a bigger event is run in <a href="#/lesson/rel-incident-management">incident management</a>, and how to choose symptoms worth alerting on in <a href="#/lesson/obs-alerting">alerting</a>.</p>`,
+        he: `<p>Runbooks מתבגרים בשלבים, וכל שלב מוריד קצת הקלדה אנושית ב-3 לפנות בוקר:</p>
 <ol>
-<li><strong>פרוזה</strong>: "תבדוק אם התור עמוס". עדיף מכלום.</li>
-<li><strong>פקודות להעתקה</strong> עם output צפוי ונקודות החלטה.</li>
-<li><strong>סקריפט / פעולה בלחיצה</strong>: <code>./runbooks/checkout/diagnose.sh</code> אוסף היסטוריית rollouts, סטטוס פודים, השגיאות הנפוצות ובריאות ה-dependencies בבת אחת; Rundeck, AWS Systems Manager Automation, Azure Automation או כפתורים של Slack bot מריצים mitigations עם audit log.</li>
-<li><strong>Auto-remediation</strong>: ה-alert מפעיל את הפעולה בעצמו (webhook של Alertmanager ← אוטומציה, Kubernetes operators, StackStorm). דוגמה: דיסק מעל 90% ב-volume של לוגים ← rotation ודחיסה של הלוגים, ואז התראה.</li>
+<li><strong>פרוזה</strong>: "בדוק אם התור עמוס". עדיף מכלום.</li>
+<li><strong>פקודות להעתקה</strong> עם output צפוי ונקודות החלטה, כמו ה-runbook שקראנו.</li>
+<li><strong>סקריפט או פעולה בלחיצה</strong>. <code>./runbooks/checkout/diagnose.sh</code> אוסף בבת אחת את היסטוריית ה-rollouts, מצב ה-Pods, השגיאות הנפוצות ובריאות ה-dependencies. Rundeck, AWS Systems Manager Automation, Azure Automation או כפתורים של Slack bot מריצים mitigations ושומרים audit log.</li>
+<li><strong>Auto-remediation</strong>: ה-alert מפעיל את הפעולה בעצמו (webhook של Alertmanager ← אוטומציה, Kubernetes operators, StackStorm). למשל, כש-volume של לוגים עובר 90%, עושים rotation ודחיסה ללוגים ואז שולחים התראה.</li>
 </ol>
+<p>הנה השלב השלישי לשירות ה-checkout שלנו. הסקריפט רק קורא, ולכן בטוח להריץ אותו בכל רגע, גם כשאתה חצי ישן:</p>
 <pre>#!/usr/bin/env bash
 # runbooks/checkout/diagnose.sh: read-only, safe to run anytime
 set -euo pipefail
@@ -1404,9 +1557,12 @@ echo "== restarts / OOM";    kubectl -n $NS get pods -l app=$APP \\
   -o custom-columns=POD:.metadata.name,RESTARTS:.status.containerStatuses[0].restartCount,REASON:.status.containerStatuses[0].lastState.terminated.reason
 echo "== top errors (15m)";  logcli query "{app=\\"$APP\\"} | json | status &gt;= 500" --since=15m --limit=200 -q \\
   | jq -r '.error // .msg' | sort | uniq -c | sort -rn | head</pre>
-<p>מעקות בטיחות ל-auto-remediation: פעולות idempotent, rate limit (מקסימום N הרצות בשעה, ואז page לבן אדם), kill switch, כל פעולה נרשמת בערוץ ה-incident, ועדיין alert אם האוטומציה יורה שוב ושוב: auto-remediation מחביא בעיות כרוניות אם אף אחד לא מסתכל.</p>
-<p><strong>איך שומרים runbooks עדכניים</strong>: מחזיקים אותם ב-git ליד ה-alert rules (אותו PR משנה את שניהם), owner ותאריך <code>Last reviewed</code> על כל אחד, סקירה רבעונית של runbooks שלא נגעו בהם יותר מחצי שנה, "לעדכן את ה-runbook" כ-action item קבוע בכל postmortem, ו-game days שבהם מישהו מבצע runbook מילה במילה על staging: כל צעד שנכשל הופך לתיקון.</p>
-<blockquote>💡 מהשטח: המבחן הכי טוב ל-runbook הוא לתת לאדם הכי חדש בצוות לבצע אותו ב-game day, בלי עזרה. איפה שהוא נתקע זה בדיוק איפה שהמהנדס של 3 לפנות בוקר ייתקע.</blockquote>`
+<p>השווה אותו לסעיף Diagnosis: אלה אותם צעדים, בפקודה אחת.</p>
+<p>השלב הרביעי צריך מעקות בטיחות. הפעולות צריכות להיות idempotent, עם rate limit (מקסימום N הרצות בשעה, ואז page לאדם), עם kill switch, וכל פעולה נרשמת בערוץ ה-incident. הגדר alert גם כשהאוטומציה עצמה יורה שוב ושוב, כי auto-remediation מחביא בעיות כרוניות אם אף אחד לא מסתכל.</p>
+<p>בכל שלב, runbooks מתיישנים. שמור אותם ב-git ליד ה-alert rules, כך ש-PR אחד משנה את שניהם. תן לכל אחד owner ותאריך <code>Last reviewed</code>, ועשה סקירה רבעונית לאלה שלא נגעו בהם יותר מחצי שנה. הפוך את "לעדכן את ה-runbook" ל-action item קבוע בכל postmortem. וערוך game days שבהם מישהו מבצע runbook מילה במילה על staging, וכל צעד שנכשל הופך לתיקון.</p>
+<blockquote>💡 מהשטח: המבחן הכי טוב ל-runbook הוא לתת לאדם הכי חדש בצוות לבצע אותו ב-game day, בלי עזרה. איפה שהוא נתקע זה בדיוק איפה שהמהנדס של 3 לפנות בוקר ייתקע.</blockquote>
+<p>חזרה ל-03:10. ה-alert נפתח עם לינק. הסקריפט מראה rollout מלפני שעה, mitigation A מבטל אותו, ויחס השגיאות יורד מתחת ל-0.5% תוך חמש דקות. אתה כותב שתי שורות בערוץ וחוזר לישון.</p>
+<p>אם תזכור דבר אחד, שיהיה זה: page הוא הבטחה שאדם יכול לעשות משהו עכשיו, וה-runbook אומר מה. בהמשך תוכל לראות איך מנהלים אירוע גדול יותר בשיעור על <a href="#/lesson/rel-incident-management">ניהול אינסידנטים</a>, ואיך בוחרים סימפטומים ששווה להתריע עליהם בשיעור על <a href="#/lesson/obs-alerting">alerting</a>.</p>`
       }
     }
   ],

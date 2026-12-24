@@ -1902,7 +1902,7 @@ aws s3api put-object --bucket b --key k --body f \\
 <pre>            root = H(H12 + H34)
            /                    \\
      H12 = H(H1+H2)        H34 = H(H3+H4)
-      /        \             /        \\
+      /        \\             /        \\
    H1(blk1) H2(blk2)    H3(blk3)  H4(blk4)
 replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`,
         he: `<p>תכונות: דטרמיניסטי, גודל קבוע, אפקט מפולת (ביט אחד בקלט ← ~50% מהביטים בפלט מתהפכים), עמידות ל-preimage, עמידות להתנגשויות. <strong>MD5 ו-SHA-1 שבורים לאבטחה</strong> (התנגשויות מעשיות: הנוזקה Flame ב-2012 זייפה תעודה של Microsoft עם MD5; SHAttered ב-2017 ל-SHA-1). בסדר כ-checksums לא עוינים, אף פעם לא לחתימות או לשלמות מול תוקפים.</p>
@@ -1915,7 +1915,7 @@ replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`,
 <pre>            root = H(H12 + H34)
            /                    \\
      H12 = H(H1+H2)        H34 = H(H3+H4)
-      /        \             /        \\
+      /        \\             /        \\
    H1(blk1) H2(blk2)    H3(blk3)  H4(blk4)
 replicas disagree? compare root -&gt; H34 -&gt; H4 -&gt; sync blk4 only</pre>`
       }

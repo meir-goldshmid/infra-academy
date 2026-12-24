@@ -15,68 +15,83 @@ INFRA.lessons.push({
     en: "OCI defines three specs (image, runtime, distribution); Kubernetes talks CRI to a high-level runtime (containerd or CRI-O), which unpacks content-addressed layers and asks a low-level runtime (runc, crun, or a sandbox like gVisor/Kata) to create the process.",
     he: "OCI מגדיר שלושה תקנים (image, runtime, distribution); Kubernetes מדבר CRI עם runtime ברמה גבוהה (containerd או CRI-O), שפורס שכבות שמזוהות לפי hash ומבקש מ-runtime נמוך (runc, crun, או sandbox כמו gVisor/Kata) ליצור את התהליך."
   },
+  intro: {
+    en: `<p>A Pod misbehaves, so you connect to its node, type <code>docker ps</code>, and get <code>command not found</code>. Yet the node is running thirty containers, and some of them were built with <code>docker build</code> on your own laptop. If Docker isn't here, who is running them?</p>
+<p>The answer is a chain of small programs, each with one job, and a set of standards that lets you replace any of them. In this lesson we'll follow an image from the registry until it becomes a process. By the end you'll know which tool to use on a node, what really happens when a container starts, and how to put a stronger wall around code you don't trust.</p>`,
+    he: `<p>Pod אחד מתנהג לא יפה, אז אתה מתחבר ל-node שלו, מקליד <code>docker ps</code>, ומקבל <code>command not found</code>. ובכל זאת רצים על ה-node שלושים קונטיינרים, וחלקם נבנו עם <code>docker build</code> על הלפטופ שלך. אם Docker לא כאן, מי מריץ אותם?</p>
+<p>התשובה היא שרשרת של תוכנות קטנות, שלכל אחת עבודה אחת, ואוסף תקנים שמאפשר להחליף כל אחת מהן. בשיעור הזה נלווה image מה-registry ועד שהוא הופך לתהליך. בסוף תדע באיזה כלי להשתמש על ה-node, מה באמת קורה כשקונטיינר עולה, ואיך לשים קיר חזק יותר סביב קוד שאתה לא סומך עליו.</p>`
+  },
   analogy: {
     en: "Think of a restaurant. The OCI image spec is the standard recipe card format, the distribution spec is how the supplier delivers ingredients, and the runtime spec is the standard kitchen station. The kubelet is the head waiter taking orders (CRI), containerd/CRI-O is the kitchen manager who fetches ingredients and preps stations, and runc is the cook who actually fires the pan — then leaves. A sandboxed runtime is the same cook working inside a fireproof glass booth.",
     he: "תחשוב על מסעדה. ה-image spec של OCI הוא פורמט כרטיס מתכון סטנדרטי, ה-distribution spec הוא איך הספק מביא את חומרי הגלם, וה-runtime spec הוא עמדת מטבח סטנדרטית. ה-kubelet הוא המלצר הראשי שמקבל הזמנות (CRI), containerd או CRI-O הוא מנהל המטבח שמביא חומרי גלם ומכין עמדות, ו-runc הוא הטבח שבאמת מדליק את המחבת — ואז הולך. runtime עם sandbox זה אותו טבח, רק שהוא עובד בתוך תא זכוכית חסין אש."
   },
   sections: [
     {
-      h: { en: "The three OCI specs and content addressing", he: "שלושת התקנים של OCI ו-content addressing" },
+      h: { en: "Three standards that everyone agreed on", he: "שלושה תקנים שכולם הסכימו עליהם" },
       body: {
-        en: `<p>The Open Container Initiative publishes three specs, and every tool in the ecosystem speaks them:</p>
-<ul><li><strong>image-spec</strong> — what an image <em>is</em>: a <strong>manifest</strong> (JSON) pointing to a <strong>config</strong> blob (entrypoint, env, user, architecture) and an ordered list of <strong>layer</strong> blobs (tar archives, gzip or zstd compressed). Multi-arch images add an <strong>image index</strong> that points to one manifest per platform.</li>
-<li><strong>runtime-spec</strong> — how to run an unpacked filesystem bundle: a <code>config.json</code> describing namespaces, cgroups, mounts, capabilities, seccomp, and the process to exec.</li>
-<li><strong>distribution-spec</strong> — the HTTP API registries expose: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, chunked uploads.</li></ul>
-<p>Everything is <strong>content-addressable</strong>: each blob is stored and fetched by its <code>sha256</code>. The manifest lists layer digests, so the manifest's own digest pins the whole image. Two images sharing a base layer share the exact same blob — pulled once, stored once on the node.</p>
+        en: `<p>Your laptop's Docker and the node's runtime understand each other because both follow the Open Container Initiative (OCI). It publishes three specs:</p>
+<ul><li>The <strong>image-spec</strong> says what an image <em>is</em>. A <strong>manifest</strong> (JSON) points to a <strong>config</strong> blob (entrypoint, env, user, architecture) and to an ordered list of <strong>layer</strong> blobs (tar archives, compressed with gzip or zstd). Multi-arch images add an <strong>image index</strong>, which points to one manifest per platform.</li>
+<li>The <strong>runtime-spec</strong> says how to run it after it's unpacked. A <code>config.json</code> file describes the namespaces, cgroups, mounts, capabilities, seccomp, and the process to start.</li>
+<li>The <strong>distribution-spec</strong> is the HTTP API of registries: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, and uploads in chunks.</li></ul>
+<p>One idea connects all three: everything is <strong>content-addressable</strong>. A blob is stored and fetched by its own <code>sha256</code>. Look at the digests in this real manifest:</p>
 <pre>$ crane manifest nginx:1.27 --platform linux/amd64 | jq '.layers[0], .config'
 { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
   "digest": "sha256:a2318d6c47ec...", "size": 28232473 }
 { "mediaType": "application/vnd.oci.image.config.v1+json",
   "digest": "sha256:3b25b682ea82...", "size": 8591 }</pre>
-<blockquote>💡 Real world: a layer has two hashes — the <em>digest</em> of the compressed blob (what the registry stores) and the <em>diffID</em> of the uncompressed tar (what goes in the config). That's why re-compressing the same layer with zstd gives a new digest but the same filesystem.</blockquote>`,
-        he: `<p>ה-Open Container Initiative מפרסם שלושה תקנים, וכל כלי באקוסיסטם מדבר אותם:</p>
-<ul><li><strong>image-spec</strong> — מה זה image: <strong>manifest</strong> (JSON) שמצביע על blob של <strong>config</strong> (entrypoint, env, user, ארכיטקטורה) ועל רשימה מסודרת של blobs של <strong>layers</strong> (קבצי tar, דחוסים ב-gzip או zstd). images מרובי ארכיטקטורות מוסיפים <strong>image index</strong> שמצביע על manifest אחד לכל פלטפורמה.</li>
-<li><strong>runtime-spec</strong> — איך מריצים bundle של filesystem פרוס: קובץ <code>config.json</code> שמתאר namespaces, cgroups, mounts, capabilities, seccomp ואת התהליך שעושים לו exec.</li>
-<li><strong>distribution-spec</strong> — ה-API ב-HTTP ש-registries חושפים: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, uploads בחלקים.</li></ul>
-<p>הכל <strong>content-addressable</strong>: כל blob נשמר ונשלף לפי ה-<code>sha256</code> שלו. ה-manifest מפרט את ה-digests של השכבות, אז ה-digest של ה-manifest עצמו נועל את כל ה-image. שני images שחולקים שכבת base חולקים בדיוק את אותו blob — נמשך פעם אחת ונשמר פעם אחת על ה-node.</p>
+<p>The manifest lists the digests of its layers, so the digest of the manifest itself pins the whole image. It also means that two images with the same base layer share the same blob. It's pulled once, and stored once on the node.</p>
+<blockquote>💡 Real world: a layer has two hashes. The <em>digest</em> belongs to the compressed blob that the registry stores, and the <em>diffID</em> belongs to the uncompressed tar and is written in the config. That's why compressing the same layer again with zstd gives a new digest but the same filesystem.</blockquote>
+<p>The standards say what to run. Which programs do it?</p>`,
+        he: `<p>ה-Docker של הלפטופ שלך וה-runtime של ה-node מבינים זה את זה כי שניהם הולכים לפי ה-Open Container Initiative (OCI). הוא מפרסם שלושה תקנים:</p>
+<ul><li>ה-<strong>image-spec</strong> אומר מה זה image. ה-<strong>manifest</strong> (JSON) מצביע על blob של <strong>config</strong> (entrypoint, env, user, ארכיטקטורה) ועל רשימה מסודרת של blobs של <strong>layers</strong> (קבצי tar, דחוסים ב-gzip או zstd). images מרובי ארכיטקטורות מוסיפים <strong>image index</strong>, שמצביע על manifest אחד לכל פלטפורמה.</li>
+<li>ה-<strong>runtime-spec</strong> אומר איך מריצים אותו אחרי שהוא נפרס. קובץ <code>config.json</code> מתאר את ה-namespaces, ה-cgroups, ה-mounts, ה-capabilities, ה-seccomp ואת התהליך שמפעילים.</li>
+<li>ה-<strong>distribution-spec</strong> הוא ה-API ב-HTTP של registries: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, ו-uploads בחלקים.</li></ul>
+<p>רעיון אחד מחבר את שלושתם: הכול <strong>content-addressable</strong>. כל blob נשמר ונשלף לפי ה-<code>sha256</code> של עצמו. הסתכל על ה-digests ב-manifest האמיתי הזה:</p>
 <pre>$ crane manifest nginx:1.27 --platform linux/amd64 | jq '.layers[0], .config'
 { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
   "digest": "sha256:a2318d6c47ec...", "size": 28232473 }
 { "mediaType": "application/vnd.oci.image.config.v1+json",
   "digest": "sha256:3b25b682ea82...", "size": 8591 }</pre>
-<blockquote>💡 מהשטח: לשכבה יש שני hash-ים — ה-<em>digest</em> של ה-blob הדחוס (מה שה-registry שומר) וה-<em>diffID</em> של ה-tar הלא דחוס (מה שנכנס ל-config). בגלל זה דחיסה מחדש של אותה שכבה ב-zstd נותנת digest חדש אבל אותו filesystem.</blockquote>`
+<p>ה-manifest מונה את ה-digests של השכבות שלו, ולכן ה-digest של ה-manifest עצמו נועל את כל ה-image. זה גם אומר ששני images עם אותה שכבת base חולקים את אותו blob. הוא נמשך פעם אחת, ונשמר פעם אחת על ה-node.</p>
+<blockquote>💡 מהשטח: לכל שכבה יש שני hash-ים. ה-<em>digest</em> שייך ל-blob הדחוס שה-registry שומר, וה-<em>diffID</em> שייך ל-tar הלא דחוס ונכתב ב-config. בגלל זה דחיסה מחדש של אותה שכבה ב-zstd נותנת digest חדש אבל אותו filesystem.</blockquote>
+<p>התקנים אומרים מה להריץ. אילו תוכנות עושות את זה?</p>`
       }
     },
     {
-      h: { en: "High-level vs low-level runtimes", he: "Runtime ברמה גבוהה מול runtime ברמה נמוכה" },
+      h: { en: "The manager and the cook: containerd and runc", he: "המנהל והטבח: containerd ו-runc" },
       body: {
-        en: `<p>"Container runtime" means two different layers:</p>
+        en: `<p>People say "container runtime" about two different layers, and it helps to separate them:</p>
 <table><tr><th>Layer</th><th>Examples</th><th>Job</th></tr>
 <tr><td>High-level (CRI runtime)</td><td>containerd, CRI-O, (dockerd on top of containerd)</td><td>Pull &amp; verify images, unpack layers into snapshots (overlayfs), manage container lifecycle, networking hooks (CNI), logs, exec/attach</td></tr>
 <tr><td>Low-level (OCI runtime)</td><td>runc (Go), crun (C), youki (Rust), runsc (gVisor), kata-runtime</td><td>Take an OCI bundle, create namespaces/cgroups, apply seccomp, exec the process — then exit</td></tr></table>
-<p>The chain on a containerd node: <code>kubelet → (CRI gRPC) → containerd → containerd-shim-runc-v2 → runc → your process</code>. runc exits after start; the <strong>shim</strong> stays as the parent, holding stdio and reporting the exit code — that's why you can restart containerd without killing running containers.</p>
-<p><strong>dockerd</strong> is not a CRI runtime; it is a developer-facing daemon (build, compose, volumes, networks) that itself uses containerd. <strong>CRI-O</strong> is a minimal CRI-only runtime used by OpenShift; it does nothing Kubernetes doesn't need. <strong>crun</strong> is a drop-in runc replacement in C with lower memory and faster start (default on Fedora/RHEL Podman).</p>
+<p>On a node with containerd, the chain is <code>kubelet → (CRI gRPC) → containerd → containerd-shim-runc-v2 → runc → your process</code>. The surprising part is that runc exits as soon as the process has started. What stays is the <strong>shim</strong>, a small parent process that holds stdio and reports the exit code. You can see it in the process list:</p>
 <pre>$ ps -ef --forest | grep -A2 containerd-shim
 root  4121     1  containerd-shim-runc-v2 -namespace k8s.io -id 7f3a...
 65532 4150  4121   \\_ /pause
-65532 4402  4121   \\_ /app/server --port 8080</pre>`,
-        he: `<p>"Container runtime" זה בעצם שתי שכבות שונות:</p>
+65532 4402  4121   \\_ /app/server --port 8080</pre>
+<p>The application's parent is process 4121, the shim, and there's no runc and no containerd above it. That's why you can restart containerd without killing the containers that are running.</p>
+<p>Where do the other names fit? <strong>dockerd</strong> isn't a CRI runtime. It's a daemon for developers (build, compose, volumes, networks), and it uses containerd itself. <strong>CRI-O</strong> is a minimal runtime that implements only what Kubernetes needs, and OpenShift uses it. <strong>crun</strong> is a drop-in replacement for runc, written in C, with less memory and a faster start. It's the default for Podman on Fedora and RHEL.</p>
+<p>So Kubernetes doesn't need Docker at all. How did it lose it?</p>`,
+        he: `<p>אנשים אומרים "container runtime" על שתי שכבות שונות, וכדאי להפריד ביניהן:</p>
 <table><tr><th>שכבה</th><th>דוגמאות</th><th>תפקיד</th></tr>
 <tr><td>רמה גבוהה (CRI runtime)</td><td>containerd, CRI-O, (dockerd מעל containerd)</td><td>pull ואימות של images, פריסת שכבות ל-snapshots (overlayfs), ניהול מחזור חיים של קונטיינר, hooks לרשת (CNI), לוגים, exec/attach</td></tr>
 <tr><td>רמה נמוכה (OCI runtime)</td><td>runc (Go), crun (C), youki (Rust), runsc (gVisor), kata-runtime</td><td>מקבל OCI bundle, יוצר namespaces ו-cgroups, מחיל seccomp, עושה exec לתהליך — ויוצא</td></tr></table>
-<p>השרשרת על node עם containerd: <code>kubelet → (CRI gRPC) → containerd → containerd-shim-runc-v2 → runc → your process</code>. runc יוצא אחרי ה-start; ה-<strong>shim</strong> נשאר כאבא, מחזיק את ה-stdio ומדווח את ה-exit code — ובגלל זה אפשר לעשות restart ל-containerd בלי להרוג קונטיינרים רצים.</p>
-<p><strong>dockerd</strong> הוא לא CRI runtime; הוא daemon למפתחים (build, compose, volumes, רשתות) שבעצמו משתמש ב-containerd. <strong>CRI-O</strong> הוא runtime מינימלי שמממש רק CRI, ו-OpenShift משתמש בו; הוא לא עושה שום דבר ש-Kubernetes לא צריך. <strong>crun</strong> הוא תחליף ל-runc שכתוב ב-C, עם פחות זיכרון ו-start מהיר יותר (ברירת המחדל של Podman ב-Fedora/RHEL).</p>
+<p>ב-node עם containerd, השרשרת היא <code>kubelet → (CRI gRPC) → containerd → containerd-shim-runc-v2 → runc → your process</code>. החלק המפתיע הוא ש-runc יוצא ברגע שהתהליך התחיל. מי שנשאר הוא ה-<strong>shim</strong>, תהליך אב קטן שמחזיק את ה-stdio ומדווח על ה-exit code. אפשר לראות אותו ברשימת התהליכים:</p>
 <pre>$ ps -ef --forest | grep -A2 containerd-shim
 root  4121     1  containerd-shim-runc-v2 -namespace k8s.io -id 7f3a...
 65532 4150  4121   \\_ /pause
-65532 4402  4121   \\_ /app/server --port 8080</pre>`
+65532 4402  4121   \\_ /app/server --port 8080</pre>
+<p>האבא של האפליקציה הוא תהליך 4121, ה-shim, ואין מעליו לא runc ולא containerd. בגלל זה אפשר לעשות restart ל-containerd בלי להרוג את הקונטיינרים שרצים.</p>
+<p>ואיפה נכנסים השמות האחרים? <strong>dockerd</strong> הוא לא CRI runtime. הוא daemon למפתחים (build, compose, volumes, רשתות), ובעצמו משתמש ב-containerd. <strong>CRI-O</strong> הוא runtime מינימלי שמממש רק את מה ש-Kubernetes צריך, ו-OpenShift משתמש בו. <strong>crun</strong> הוא תחליף ישיר ל-runc, כתוב ב-C, עם פחות זיכרון ועלייה מהירה יותר. הוא ברירת המחדל של Podman ב-Fedora וב-RHEL.</p>
+<p>אז Kubernetes בכלל לא צריך את Docker. איך הוא נפרד ממנו?</p>`
       }
     },
     {
-      h: { en: "CRI, dockershim, and the node-side CLIs", he: "CRI, dockershim, וכלי ה-CLI על ה-node" },
+      h: { en: "Why docker ps doesn't work, and what to type instead", he: "למה docker ps לא עובד, ומה מקלידים במקום" },
       body: {
-        en: `<p>The <strong>Container Runtime Interface</strong> (CRI) is a gRPC API (<code>RuntimeService</code> + <code>ImageService</code>) that the kubelet calls: <code>RunPodSandbox</code>, <code>CreateContainer</code>, <code>PullImage</code>... Docker never implemented CRI, so Kubernetes carried an adapter inside the kubelet — <strong>dockershim</strong>. It was deprecated in 1.20 and removed in <strong>1.24</strong> (2022) because it was an extra hop, a maintenance burden, and Docker itself already ran on containerd. Images didn't change; only nodes that depended on <code>/var/run/docker.sock</code> (DinD builds, some log/monitoring agents) broke.</p>
-<p>On a node there's no <code>docker</code> anymore. Know the three CLIs:</p>
+        en: `<p>The kubelet talks to a runtime through a gRPC API called the <strong>Container Runtime Interface</strong> (CRI). It has two services, <code>RuntimeService</code> and <code>ImageService</code>, with calls such as <code>RunPodSandbox</code>, <code>CreateContainer</code> and <code>PullImage</code>. Docker never implemented it, so Kubernetes carried an adapter inside the kubelet, the <strong>dockershim</strong>.</p>
+<p>The adapter was an extra hop and a maintenance burden, and Docker itself already ran on containerd. So dockershim was deprecated in 1.20 and removed in <strong>1.24</strong> (2022). The images didn't change. What broke were things that needed <code>/var/run/docker.sock</code> on the node, such as DinD builds and some logging and monitoring agents.</p>
+<p>That's why your <code>docker ps</code> failed. There are three CLIs that you may use instead:</p>
 <pre># crictl: talks CRI, sees what the kubelet sees (pods + containers) — your first tool
 crictl pods --name api
 crictl ps -a | grep api
@@ -90,9 +105,12 @@ ctr -n k8s.io content ls | wc -l
 
 # nerdctl: docker-compatible UX on containerd (run, build, compose)
 nerdctl -n k8s.io ps</pre>
-<blockquote>⚠️ Production tip: <code>ctr images pull</code> into the <code>default</code> namespace is invisible to the kubelet. If you pre-load images by hand, use <code>ctr -n k8s.io images import</code> or <code>crictl pull</code>.</blockquote>`,
-        he: `<p><strong>Container Runtime Interface</strong> (CRI) הוא API ב-gRPC (<code>RuntimeService</code> + <code>ImageService</code>) שה-kubelet קורא לו: <code>RunPodSandbox</code>, <code>CreateContainer</code>, <code>PullImage</code>... Docker אף פעם לא מימש CRI, אז Kubernetes סחב מתאם בתוך ה-kubelet — <strong>dockershim</strong>. הוא סומן deprecated בגרסה 1.20 והוסר ב-<strong>1.24</strong> (2022), כי הוא היה hop מיותר, נטל תחזוקה, ו-Docker עצמו כבר רץ מעל containerd. ה-images לא השתנו; נשברו רק nodes שהסתמכו על <code>/var/run/docker.sock</code> (builds של DinD, כמה agents של לוגים ומוניטורינג).</p>
-<p>על ה-node כבר אין <code>docker</code>. תכיר את שלושת ה-CLIs:</p>
+<p>Start with <code>crictl</code>, because it shows what the kubelet sees. <code>ctr</code> is for debugging containerd itself, and <code>nerdctl</code> is comfortable if your fingers already know Docker.</p>
+<blockquote>⚠️ Production tip: images that you load with <code>ctr images pull</code> go into the <code>default</code> namespace of containerd, and the kubelet doesn't see them. To pre-load images by hand, use <code>ctr -n k8s.io images import</code> or <code>crictl pull</code>.</blockquote>
+<p>All of this assumes that you trust the code inside the container. Sometimes you don't.</p>`,
+        he: `<p>ה-kubelet מדבר עם ה-runtime דרך API ב-gRPC שנקרא <strong>Container Runtime Interface</strong> (CRI). יש בו שני שירותים, <code>RuntimeService</code> ו-<code>ImageService</code>, עם קריאות כמו <code>RunPodSandbox</code>, <code>CreateContainer</code> ו-<code>PullImage</code>. Docker אף פעם לא מימש אותו, ולכן Kubernetes סחב מתאם בתוך ה-kubelet, ה-<strong>dockershim</strong>.</p>
+<p>המתאם היה hop מיותר ונטל תחזוקה, ו-Docker עצמו כבר רץ מעל containerd. לכן dockershim הוכרז deprecated בגרסה 1.20 והוסר ב-<strong>1.24</strong> (2022). ה-images לא השתנו. מה שנשבר הוא דברים שהיו צריכים את <code>/var/run/docker.sock</code> על ה-node, כמו builds של DinD וכמה agents של לוגים ומוניטורינג.</p>
+<p>בגלל זה ה-<code>docker ps</code> שלך נכשל. יש שלושה כלי CLI שאפשר להשתמש בהם במקום:</p>
 <pre># crictl: talks CRI, sees what the kubelet sees (pods + containers) — your first tool
 crictl pods --name api
 crictl ps -a | grep api
@@ -106,18 +124,20 @@ ctr -n k8s.io content ls | wc -l
 
 # nerdctl: docker-compatible UX on containerd (run, build, compose)
 nerdctl -n k8s.io ps</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>ctr images pull</code> ל-namespace <code>default</code> לא נראה ל-kubelet. אם אתה טוען images ידנית, תשתמש ב-<code>ctr -n k8s.io images import</code> או ב-<code>crictl pull</code>.</blockquote>`
+<p>התחל עם <code>crictl</code>, כי הוא מראה את מה שה-kubelet רואה. הכלי <code>ctr</code> מיועד לתחקור של containerd עצמו, ו-<code>nerdctl</code> נוח אם האצבעות שלך כבר רגילות ל-Docker.</p>
+<blockquote>⚠️ טיפ לפרודקשן: images שטוענים עם <code>ctr images pull</code> נכנסים ל-namespace בשם <code>default</code> של containerd, וה-kubelet לא רואה אותם. כדי לטעון images מראש באופן ידני, השתמש ב-<code>ctr -n k8s.io images import</code> או ב-<code>crictl pull</code>.</blockquote>
+<p>כל זה מניח שאתה סומך על הקוד שבתוך הקונטיינר. לפעמים אתה לא.</p>`
       }
     },
     {
-      h: { en: "Sandboxed runtimes: gVisor, Kata, Firecracker", he: "Runtimes עם sandbox: gVisor, Kata, Firecracker" },
+      h: { en: "When you don't trust the code: gVisor, Kata, Firecracker", he: "כשלא סומכים על הקוד: gVisor, Kata, Firecracker" },
       body: {
-        en: `<p>runc containers share the host kernel: one kernel bug (Dirty Pipe, a runc escape like CVE-2024-21626 "Leaky Vessels") can cross the boundary. When you run <strong>untrusted code</strong> — customer plugins, CI jobs from forks, LLM-generated code — add a stronger boundary:</p>
+        en: `<p>Containers that run with runc share the kernel of the host. One kernel bug (Dirty Pipe), or an escape through runc itself (CVE-2024-21626, "Leaky Vessels"), can cross the boundary. That's a reasonable risk for your own services. For <strong>untrusted code</strong>, such as customers' plugins, CI jobs from forks or code written by an LLM, you want a stronger wall:</p>
 <table><tr><th>Runtime</th><th>How</th><th>Cost</th><th>Seen in</th></tr>
 <tr><td><strong>gVisor</strong> (runsc)</td><td>A user-space kernel (the Sentry, in Go) intercepts syscalls; the app never talks to the host kernel directly</td><td>Syscall-heavy and IO-heavy work slows noticeably; some syscalls unsupported</td><td>GKE Sandbox, Cloud Run (1st gen)</td></tr>
 <tr><td><strong>Kata Containers</strong></td><td>Each pod gets a lightweight VM with its own guest kernel (QEMU, Cloud Hypervisor or Firecracker as VMM)</td><td>~100+ ms extra start, tens of MB memory per pod, needs nested virt or bare metal</td><td>Confidential/multi-tenant clusters</td></tr>
 <tr><td><strong>Firecracker</strong></td><td>Minimal KVM microVM monitor (Rust); boots a microVM in ~125 ms with ~5 MB overhead</td><td>A VMM, not a CRI runtime by itself (use via Kata or firecracker-containerd)</td><td>AWS Lambda, Fargate</td></tr></table>
-<p>Kubernetes selects the low-level runtime per pod with a <strong>RuntimeClass</strong>; the <code>handler</code> must match a runtime configured in containerd/CRI-O on the node:</p>
+<p>In short, gVisor puts another kernel in user space between the application and the host, and Kata gives each Pod a small virtual machine. Both cost something, so you choose them per Pod. In Kubernetes you do it with a <strong>RuntimeClass</strong>. Its <code>handler</code> has to match a runtime that is configured in containerd or CRI-O on the node:</p>
 <pre>apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata:
@@ -137,13 +157,15 @@ spec:
   containers:
   - name: job
     image: registry.example.com/sandbox-runner:1.8.0</pre>
-<blockquote>💡 Real world: inside gVisor, <code>dmesg</code> prints a fake boot log from gVisor's own kernel ("Starting gVisor...") — a quick way to prove the pod really is sandboxed.</blockquote>`,
-        he: `<p>קונטיינרים עם runc חולקים את ה-kernel של ה-host: באג אחד ב-kernel (Dirty Pipe, או בריחה דרך runc כמו CVE-2024-21626 "Leaky Vessels") יכול לחצות את הגבול. כשאתה מריץ <strong>קוד לא אמין</strong> — plugins של לקוחות, ג'ובים של CI מ-forks, קוד שנוצר ע"י LLM — תוסיף גבול חזק יותר:</p>
+<p>The Pod asks for <code>gvisor</code> by name. The <code>nodeSelector</code> sends it only to nodes that have it, and <code>overhead</code> tells the scheduler to count the extra CPU and memory of the sandbox.</p>
+<blockquote>💡 Real world: inside gVisor, <code>dmesg</code> prints a fake boot log from gVisor's own kernel ("Starting gVisor..."). It's a quick way to prove that the Pod really is in a sandbox.</blockquote>
+<p>Whichever runtime you choose, something has to happen before it: the image has to arrive.</p>`,
+        he: `<p>קונטיינרים שרצים עם runc חולקים את ה-kernel של ה-host. באג אחד ב-kernel (Dirty Pipe), או בריחה דרך runc עצמו (CVE-2024-21626, המכונה "Leaky Vessels"), יכולים לחצות את הגבול. לשירותים שלך זה סיכון סביר. ל<strong>קוד לא אמין</strong>, כמו plugins של לקוחות, ג'ובים של CI מ-forks או קוד שכתב LLM, אתה רוצה קיר חזק יותר:</p>
 <table><tr><th>Runtime</th><th>איך</th><th>מחיר</th><th>איפה רואים</th></tr>
 <tr><td><strong>gVisor</strong> (runsc)</td><td>kernel ב-user space (ה-Sentry, כתוב ב-Go) מיירט syscalls; האפליקציה אף פעם לא מדברת ישירות עם ה-kernel של ה-host</td><td>עבודה כבדה ב-syscalls וב-IO מואטת בצורה מורגשת; חלק מה-syscalls לא נתמכים</td><td>GKE Sandbox, Cloud Run (1st gen)</td></tr>
 <tr><td><strong>Kata Containers</strong></td><td>כל pod מקבל VM קל עם guest kernel משלו (QEMU, Cloud Hypervisor או Firecracker בתור VMM)</td><td>בערך 100+ ms תוספת ב-start, עשרות MB זיכרון לכל pod, צריך nested virtualization או bare metal</td><td>clusters מרובי לקוחות או confidential</td></tr>
 <tr><td><strong>Firecracker</strong></td><td>VMM מינימלי מעל KVM (Rust); מעלה microVM בערך ב-125 ms עם overhead של בערך 5 MB</td><td>זה VMM, לא CRI runtime בפני עצמו (משתמשים בו דרך Kata או firecracker-containerd)</td><td>AWS Lambda, Fargate</td></tr></table>
-<p>Kubernetes בוחר את ה-runtime הנמוך לכל pod בעזרת <strong>RuntimeClass</strong>; ה-<code>handler</code> חייב להתאים ל-runtime שמוגדר ב-containerd או ב-CRI-O על ה-node:</p>
+<p>בקצרה, gVisor שם kernel נוסף ב-user space בין האפליקציה ל-host, ו-Kata נותן לכל Pod מכונה וירטואלית קטנה. לשניהם יש מחיר, ולכן בוחרים בהם לכל Pod בנפרד. ב-Kubernetes עושים את זה עם <strong>RuntimeClass</strong>. ה-<code>handler</code> שלו חייב להתאים ל-runtime שמוגדר ב-containerd או ב-CRI-O על ה-node:</p>
 <pre>apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata:
@@ -163,26 +185,32 @@ spec:
   containers:
   - name: job
     image: registry.example.com/sandbox-runner:1.8.0</pre>
-<blockquote>💡 מהשטח: בתוך gVisor, הפקודה <code>dmesg</code> מדפיסה boot log מזויף מה-kernel של gVisor עצמו ("Starting gVisor...") — דרך מהירה להוכיח שה-pod באמת ב-sandbox.</blockquote>`
+<p>ה-Pod מבקש את <code>gvisor</code> בשם. ה-<code>nodeSelector</code> שולח אותו רק ל-nodes שיש בהם gVisor, ו-<code>overhead</code> אומר ל-scheduler לספור גם את ה-CPU ואת הזיכרון הנוספים של ה-sandbox.</p>
+<blockquote>💡 מהשטח: בתוך gVisor, הפקודה <code>dmesg</code> מדפיסה boot log מזויף מה-kernel של gVisor עצמו ("Starting gVisor..."). זאת דרך מהירה להוכיח שה-Pod באמת רץ ב-sandbox.</blockquote>
+<p>לא משנה באיזה runtime בחרת, משהו חייב לקרות לפניו: ה-image צריך להגיע.</p>`
       }
     },
     {
-      h: { en: "Pull, unpack, snapshot: what happens before your process starts", he: "Pull, פריסה, snapshot: מה קורה לפני שהתהליך שלך עולה" },
+      h: { en: "From a tag to a running process", he: "מ-tag לתהליך שרץ" },
       body: {
-        en: `<p>When the kubelet asks containerd to start a container from a new image:</p>
-<ol><li><strong>Resolve</strong> the tag → manifest (or index → pick the manifest for the node's <code>linux/amd64</code> or <code>linux/arm64</code>).</li>
-<li><strong>Fetch</strong> missing blobs by digest into the content store (<code>/var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/</code>), verifying each hash. Layers already present are skipped.</li>
-<li><strong>Unpack</strong> each layer into a snapshot (overlayfs lower dirs under <code>/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/</code>).</li>
-<li><strong>Create</strong> a writable upper snapshot, generate the OCI <code>config.json</code> from the pod spec, hand the bundle to the shim → runc.</li></ol>
-<p>That means a node holds images <strong>twice</strong> (compressed blobs + unpacked snapshots) — a 1 GB compressed image can use 3+ GB of disk. Kubelet image GC kicks in at <code>imageGCHighThresholdPercent</code> (default 85%) and deletes unused images down to the low threshold (80%).</p>
-<blockquote>⚠️ Production tip: "Pulling" taking 90 s on every scale-up is usually a 2 GB image, not the network. Fix the image (see slim images), pre-pull with a DaemonSet, or use lazy pulling (stargz/SOCI) — see the registries lesson.</blockquote>`,
-        he: `<p>כשה-kubelet מבקש מ-containerd להרים קונטיינר מ-image חדש:</p>
-<ol><li><strong>Resolve</strong> של ה-tag ל-manifest (או index ← בוחרים את ה-manifest שמתאים ל-<code>linux/amd64</code> או <code>linux/arm64</code> של ה-node).</li>
-<li><strong>Fetch</strong> של ה-blobs החסרים לפי digest לתוך ה-content store (<code>/var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/</code>), עם אימות hash לכל אחד. שכבות שכבר קיימות מדולגות.</li>
-<li><strong>Unpack</strong> של כל שכבה ל-snapshot (lower dirs של overlayfs תחת <code>/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/</code>).</li>
-<li><strong>Create</strong> של snapshot עליון לכתיבה, יצירת <code>config.json</code> של OCI מתוך ה-pod spec, והעברת ה-bundle ל-shim ומשם ל-runc.</li></ol>
-<p>כלומר node מחזיק images <strong>פעמיים</strong> (blobs דחוסים + snapshots פרוסים) — image דחוס של 1 GB יכול לתפוס 3+ GB דיסק. ה-image GC של ה-kubelet נכנס לפעולה ב-<code>imageGCHighThresholdPercent</code> (ברירת מחדל 85%) ומוחק images שלא בשימוש עד הסף התחתון (80%).</p>
-<blockquote>⚠️ טיפ לפרודקשן: "Pulling" שלוקח 90 שניות בכל scale-up זה בדרך כלל image של 2 GB, לא הרשת. תתקן את ה-image (ראה את השיעור על images רזים), תעשה pre-pull עם DaemonSet, או תשתמש ב-lazy pulling (stargz/SOCI) — ראה את השיעור על registries.</blockquote>`
+        en: `<p>Now we can put the whole story together. The kubelet asks containerd to start a container from an image that isn't on the node yet, and four things happen:</p>
+<ol><li><strong>Resolve</strong>: the tag is turned into a manifest. If it's an index, containerd picks the manifest for the node's platform, <code>linux/amd64</code> or <code>linux/arm64</code>.</li>
+<li><strong>Fetch</strong>: the missing blobs are downloaded by digest into the content store (<code>/var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/</code>), and each hash is verified. Layers that are already there are skipped.</li>
+<li><strong>Unpack</strong>: each layer is extracted into a snapshot (the overlayfs lower dirs under <code>/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/</code>).</li>
+<li><strong>Create</strong>: containerd adds a writable snapshot on top, generates the OCI <code>config.json</code> from the Pod spec, and hands the bundle to the shim, which calls runc.</li></ol>
+<p>Notice that the node keeps every image <strong>twice</strong>, as compressed blobs and as unpacked snapshots. A compressed image of 1 GB can use more than 3 GB of disk. When the disk reaches <code>imageGCHighThresholdPercent</code> (85% by default), the kubelet deletes unused images until it's down to the low threshold (80%).</p>
+<blockquote>⚠️ Production tip: if "Pulling" takes 90 s on every scale-up, the reason is usually a 2 GB image and not the network. Make the image smaller, pre-pull it with a DaemonSet, or use lazy pulling (stargz/SOCI).</blockquote>
+<p>So who runs your thirty containers? The kubelet orders them, containerd prepares them, runc starts them and leaves, and a shim stays with each Pod. Docker built some of the images, and because of the OCI standards nobody needed it after that. Next time, connect to the node and type <code>crictl ps</code>.</p>
+<p>The next lesson, <a href="#/lesson/container-registries">registries</a>, covers the other side of the pull, including lazy pulling. If the image is the problem, go to <a href="#/lesson/container-slim-images">slim images</a>.</p>`,
+        he: `<p>עכשיו אפשר לחבר את כל הסיפור. ה-kubelet מבקש מ-containerd להרים קונטיינר מ-image שעוד לא נמצא על ה-node, וקורים ארבעה דברים:</p>
+<ol><li><strong>Resolve</strong>: ה-tag הופך ל-manifest. אם זה index, ה-containerd בוחר את ה-manifest של הפלטפורמה של ה-node, <code>linux/amd64</code> או <code>linux/arm64</code>.</li>
+<li><strong>Fetch</strong>: ה-blobs החסרים יורדים לפי digest לתוך ה-content store (<code>/var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/</code>), וכל hash מאומת. על שכבות שכבר נמצאות שם מדלגים.</li>
+<li><strong>Unpack</strong>: כל שכבה נפרסת ל-snapshot (ה-lower dirs של overlayfs תחת <code>/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/</code>).</li>
+<li><strong>Create</strong>: ה-containerd מוסיף למעלה snapshot לכתיבה, מייצר את ה-<code>config.json</code> של OCI מתוך ה-Pod spec, ומעביר את ה-bundle ל-shim, שקורא ל-runc.</li></ol>
+<p>שים לב שה-node שומר כל image <strong>פעמיים</strong>, כ-blobs דחוסים וכ-snapshots פרוסים. image דחוס של 1 GB יכול לתפוס יותר מ-3 GB בדיסק. כשהדיסק מגיע ל-<code>imageGCHighThresholdPercent</code> (85% כברירת מחדל), ה-kubelet מוחק images שלא בשימוש עד שהוא יורד לסף התחתון (80%).</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם "Pulling" לוקח 90 שניות בכל scale-up, הסיבה היא בדרך כלל image של 2 GB ולא הרשת. הקטן את ה-image, עשה לו pre-pull עם DaemonSet, או השתמש ב-lazy pulling (stargz/SOCI).</blockquote>
+<p>אז מי מריץ את שלושים הקונטיינרים שלך? ה-kubelet מזמין אותם, ה-containerd מכין אותם, ה-runc מפעיל אותם והולך, ו-shim נשאר עם כל Pod. Docker בנה חלק מה-images, ובזכות התקנים של OCI אף אחד לא היה צריך אותו אחר כך. בפעם הבאה התחבר ל-node והקלד <code>crictl ps</code>.</p>
+<p>השיעור הבא, על <a href="#/lesson/container-registries">registries</a>, מכסה את הצד השני של ה-pull, כולל lazy pulling. אם הבעיה היא ה-image עצמו, עבור אל השיעור על <a href="#/lesson/container-slim-images">images רזים</a>.</p>`
       }
     }
   ],
@@ -284,112 +312,132 @@ INFRA.lessons.push({
     en: "Deploy by digest, pull from a registry close to your nodes with node-level IAM, cache public images behind a pull-through mirror, and treat retention policies as code that can delete what production is still running.",
     he: "עושים deploy לפי digest, מושכים מ-registry קרוב ל-nodes עם IAM ברמת ה-node, שמים cache ל-images ציבוריים מאחורי pull-through mirror, ומתייחסים ל-retention policies כקוד שיכול למחוק מה שפרודקשן עדיין מריץ."
   },
+  intro: {
+    en: `<p>Traffic goes up, the autoscaler adds nodes, and the new Pods sit in <code>ImagePullBackOff</code>. The old Pods run the very same image without a problem. Nobody deployed anything today. How can an image that is running in production be impossible to pull?</p>
+<p>In this lesson we'll choose a registry and let nodes log in without passwords, pin the images that we deploy, avoid the limits of Docker Hub, and clean up without deleting what's still running. At the end there's a table that takes you from the error message to the fix.</p>`,
+    he: `<p>התעבורה עולה, ה-autoscaler מוסיף nodes, וה-Pods החדשים יושבים ב-<code>ImagePullBackOff</code>. ה-Pods הישנים מריצים בדיוק את אותו image בלי בעיה. אף אחד לא עשה היום deploy. איך יכול להיות שאי אפשר למשוך image שרץ בפרודקשן?</p>
+<p>בשיעור הזה נבחר registry וניתן ל-nodes להתחבר בלי סיסמאות, ננעל את ה-images שאנחנו פורסים, נתחמק מהמגבלות של Docker Hub, וננקה בלי למחוק את מה שעדיין רץ. בסוף מחכה טבלה שלוקחת אותך מהודעת השגיאה אל התיקון.</p>`
+  },
   analogy: {
     en: "A registry is a central warehouse. Tags are shelf labels anyone with a marker can move; digests are the serial number stamped into the product. A pull-through cache is the local branch store that orders from the warehouse once and then serves the neighborhood. A retention policy is the warehouse clearing old stock — great, unless a customer still needs a spare part for the model they bought.",
     he: "Registry הוא מחסן מרכזי. Tags הם מדבקות על המדפים שכל מי שיש לו טוש יכול להזיז; digests הם המספר הסידורי שמוטבע במוצר. pull-through cache הוא הסניף השכונתי שמזמין מהמחסן פעם אחת ואז משרת את כל השכונה. retention policy זה המחסן שמפנה מלאי ישן — מעולה, אלא אם לקוח עדיין צריך חלק חילוף לדגם שהוא קנה."
   },
   sections: [
     {
-      h: { en: "Choosing a registry and authenticating nodes", he: "בחירת registry ואימות של nodes" },
+      h: { en: "Choosing a registry, and letting nodes in without passwords", he: "לבחור registry, ולתת ל-nodes להיכנס בלי סיסמאות" },
       body: {
-        en: `<table><tr><th>Registry</th><th>Good at</th><th>Watch out</th></tr>
+        en: `<p>If you work in one cloud, its own registry is usually the natural choice: it's close to your nodes and knows your IAM. The right column of this table shows what tends to surprise people later:</p>
+<table><tr><th>Registry</th><th>Good at</th><th>Watch out</th></tr>
 <tr><td><strong>AWS ECR</strong></td><td>Per-region, IAM-native, lifecycle policies, cross-region/cross-account replication, pull-through cache rules, tag immutability, Inspector scanning</td><td>Private clusters need VPC endpoints (<code>ecr.api</code>, <code>ecr.dkr</code>) <em>and</em> the S3 gateway endpoint — layers are served from S3</td></tr>
 <tr><td><strong>Azure ACR</strong></td><td>Geo-replication (Premium SKU), <code>az aks update --attach-acr</code>, ACR Tasks builds, artifact cache</td><td>SKU limits (throughput, private link and geo-replication need Premium)</td></tr>
 <tr><td><strong>Google Artifact Registry</strong></td><td>Multi-region locations (<code>us</code>, <code>europe</code>), remote repositories (pull-through), cleanup policies, GKE image streaming</td><td>Container Registry (gcr.io) is the legacy product — migrate</td></tr>
 <tr><td><strong>Harbor</strong></td><td>Self-hosted, CNCF graduated: projects, RBAC, proxy-cache projects, replication, built-in Trivy, signing</td><td>You operate it — storage, HA, Postgres, Redis, upgrades</td></tr>
 <tr><td><strong>GHCR</strong></td><td>Next to the code; CI pushes with <code>GITHUB_TOKEN</code></td><td>Not region-local to your clusters; mind egress and availability coupling to GitHub</td></tr></table>
-<p><strong>Prefer node identity over pull secrets.</strong> On EKS the node IAM role gets <code>AmazonEC2ContainerRegistryReadOnly</code> (or the narrower pull-only policy) and the kubelet's ECR credential provider fetches tokens automatically (ECR tokens last 12 h). On GKE the node service account needs <code>roles/artifactregistry.reader</code>; on AKS the kubelet managed identity gets <code>AcrPull</code>. Use <code>imagePullSecrets</code> only for third-party registries:</p>
+<p>Whichever you choose, the nodes have to log in. <strong>Prefer the identity of the node to pull secrets.</strong> On EKS, the node's IAM role gets <code>AmazonEC2ContainerRegistryReadOnly</code> (or the narrower pull-only policy), and the kubelet's ECR credential provider fetches tokens by itself (a token lasts 12 h). On GKE, the node's service account needs <code>roles/artifactregistry.reader</code>. On AKS, the kubelet's managed identity gets <code>AcrPull</code>. In all three, no password is stored in the cluster.</p>
+<p>Keep <code>imagePullSecrets</code> for registries of other companies, where you have no such identity. You create a secret, and then attach it to a Pod or, more conveniently, to the ServiceAccount:</p>
 <pre>kubectl create secret docker-registry vendor-pull \\
   --docker-server=registry.vendor.io --docker-username='robot$ci' \\
   --docker-password="$TOKEN" -n payments
 # then: spec.imagePullSecrets: [{ name: vendor-pull }]  — or attach it to the ServiceAccount
 kubectl patch serviceaccount default -n payments \\
   -p '{"imagePullSecrets":[{"name":"vendor-pull"}]}'</pre>
-<blockquote>⚠️ Production tip: pull secrets are namespaced. The #1 "unauthorized" in a new namespace is a secret that exists only in the old one.</blockquote>`,
-        he: `<table><tr><th>Registry</th><th>חזק ב-</th><th>שים לב</th></tr>
+<blockquote>⚠️ Production tip: a pull secret belongs to one namespace. The most common "unauthorized" in a new namespace is a secret that exists only in the old one.</blockquote>
+<p>The nodes can pull. What exactly should they ask for?</p>`,
+        he: `<p>אם אתה עובד בענן אחד, ה-registry שלו הוא בדרך כלל הבחירה הטבעית: הוא קרוב ל-nodes שלך ומכיר את ה-IAM שלך. העמודה האחרונה בטבלה מראה מה מפתיע אנשים אחר כך:</p>
+<table><tr><th>Registry</th><th>חזק ב-</th><th>שים לב</th></tr>
 <tr><td><strong>AWS ECR</strong></td><td>לכל region, IAM מובנה, lifecycle policies, רפליקציה בין regions ובין accounts, חוקי pull-through cache, tag immutability, סריקה עם Inspector</td><td>clusters פרטיים צריכים VPC endpoints (<code>ecr.api</code>, <code>ecr.dkr</code>) <em>וגם</em> את ה-gateway endpoint של S3 — השכבות מוגשות מ-S3</td></tr>
 <tr><td><strong>Azure ACR</strong></td><td>Geo-replication (SKU Premium), <code>az aks update --attach-acr</code>, builds עם ACR Tasks, artifact cache</td><td>מגבלות SKU (throughput; private link ו-geo-replication דורשים Premium)</td></tr>
 <tr><td><strong>Google Artifact Registry</strong></td><td>מיקומים multi-region (<code>us</code>, <code>europe</code>), remote repositories (pull-through), cleanup policies, image streaming ב-GKE</td><td>Container Registry (gcr.io) הוא המוצר הישן — תעבור</td></tr>
 <tr><td><strong>Harbor</strong></td><td>Self-hosted, CNCF graduated: פרויקטים, RBAC, פרויקטים של proxy cache, רפליקציה, Trivy מובנה, חתימות</td><td>אתה מתפעל אותו — storage, HA, Postgres, Redis, שדרוגים</td></tr>
 <tr><td><strong>GHCR</strong></td><td>ליד הקוד; ה-CI עושה push עם <code>GITHUB_TOKEN</code></td><td>לא נמצא באותו region כמו ה-clusters; שים לב ל-egress ולתלות בזמינות של GitHub</td></tr></table>
-<p><strong>עדיף זהות של node על פני pull secrets.</strong> ב-EKS ה-IAM role של ה-node מקבל <code>AmazonEC2ContainerRegistryReadOnly</code> (או את ה-policy המצומצם יותר שמאפשר רק pull), וה-credential provider של ECR ב-kubelet מביא tokens אוטומטית (token של ECR תקף ל-12 שעות). ב-GKE ה-service account של ה-node צריך <code>roles/artifactregistry.reader</code>; ב-AKS ה-managed identity של ה-kubelet מקבל <code>AcrPull</code>. משתמשים ב-<code>imagePullSecrets</code> רק ל-registries של צד שלישי:</p>
+<p>בכל בחירה, ה-nodes צריכים להתחבר. <strong>העדף את הזהות של ה-node על פני pull secrets.</strong> ב-EKS, ה-IAM role של ה-node מקבל <code>AmazonEC2ContainerRegistryReadOnly</code> (או את ה-policy המצומצם יותר שמאפשר רק pull), וה-credential provider של ECR ב-kubelet מביא tokens בעצמו (token תקף ל-12 שעות). ב-GKE, ה-service account של ה-node צריך <code>roles/artifactregistry.reader</code>. ב-AKS, ה-managed identity של ה-kubelet מקבלת <code>AcrPull</code>. בשלושתם לא שומרים שום סיסמה ב-cluster.</p>
+<p>השאר את <code>imagePullSecrets</code> ל-registries של חברות אחרות, שבהן אין לך זהות כזאת. יוצרים secret, ואז מחברים אותו ל-Pod, או בצורה נוחה יותר ל-ServiceAccount:</p>
 <pre>kubectl create secret docker-registry vendor-pull \\
   --docker-server=registry.vendor.io --docker-username='robot$ci' \\
   --docker-password="$TOKEN" -n payments
 # then: spec.imagePullSecrets: [{ name: vendor-pull }]  — or attach it to the ServiceAccount
 kubectl patch serviceaccount default -n payments \\
   -p '{"imagePullSecrets":[{"name":"vendor-pull"}]}'</pre>
-<blockquote>⚠️ טיפ לפרודקשן: pull secrets שייכים ל-namespace. ה-"unauthorized" הכי נפוץ ב-namespace חדש הוא secret שקיים רק בישן.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: pull secret שייך ל-namespace אחד. ה-"unauthorized" הכי נפוץ ב-namespace חדש הוא secret שקיים רק בישן.</blockquote>
+<p>ה-nodes יכולים למשוך. מה בדיוק הם צריכים לבקש?</p>`
       }
     },
     {
-      h: { en: "Tags, digests and imagePullPolicy", he: "Tags, digests ו-imagePullPolicy" },
+      h: { en: "Which image did we deploy? Tags and digests", he: "איזה image פרסנו? tags ו-digests" },
       body: {
-        en: `<p>Tags are mutable; digests are not (see <em>container-security</em>). The practical pattern: CI tags with the git SHA, and the deploy tool (Argo CD Image Updater, Kustomize, Helm values) writes <strong>tag@digest</strong> into the manifest, so humans read the tag and the kubelet pulls the digest.</p>
+        en: `<p>A tag can move to another image, and a digest can't (see <a href="#/lesson/container-security">container security</a>). But nobody wants to read digests all day. The practical answer is to use both: CI tags the image with the git SHA, and the deploy tool (Argo CD Image Updater, Kustomize, Helm values) writes <strong>tag@digest</strong> into the manifest.</p>
 <pre>image: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/payments:3f9a2c1@sha256:9b2e...c41d
 # If both are given, the digest wins; the tag is only a label.</pre>
-<p><code>imagePullPolicy</code> decides when the kubelet contacts the registry:</p>
+<p>The second question is when the kubelet contacts the registry at all. That's what <code>imagePullPolicy</code> decides, and its default depends on how you wrote the tag:</p>
 <table><tr><th>Policy</th><th>Default when</th><th>Behavior</th></tr>
 <tr><td><code>IfNotPresent</code></td><td>Tag other than <code>:latest</code>, or a digest</td><td>Pull only if the image isn't on the node</td></tr>
 <tr><td><code>Always</code></td><td>Tag is <code>:latest</code> or omitted</td><td>Resolve the tag on every container start (cheap if layers are cached — a manifest HEAD/GET — but fails if the registry is down)</td></tr>
 <tr><td><code>Never</code></td><td>—</td><td>Only use a pre-loaded image (air-gapped, kind/minikube)</td></tr></table>
-<blockquote>💡 Real world: with <code>Always</code>, a registry outage turns every pod restart into <code>ErrImagePull</code> even though the image is sitting on disk. Digests + <code>IfNotPresent</code> make restarts independent of the registry.</blockquote>`,
-        he: `<p>Tags אפשר להזיז; digests לא (ראה <em>container-security</em>). הדפוס הפרקטי: ה-CI מתייג לפי ה-git SHA, וכלי ה-deploy (Argo CD Image Updater, Kustomize, Helm values) כותב <strong>tag@digest</strong> ל-manifest, כך שבני אדם קוראים את ה-tag וה-kubelet מושך את ה-digest.</p>
+<p><code>Always</code> doesn't download the image again every time. When the layers are on the node, it only checks the manifest. But that check needs a registry that answers.</p>
+<blockquote>💡 Real world: with <code>Always</code>, a registry outage turns every Pod restart into <code>ErrImagePull</code>, even though the image is sitting on the disk. A digest with <code>IfNotPresent</code> makes restarts independent of the registry.</blockquote>
+<p>Your own images are now under control. But a cluster also runs a lot of images that you didn't build.</p>`,
+        he: `<p>את ה-tag אפשר להזיז ל-image אחר, ואת ה-digest לא (ראה את השיעור על <a href="#/lesson/container-security">אבטחת קונטיינרים</a>). אבל אף אחד לא רוצה לקרוא digests כל היום. התשובה המעשית היא להשתמש בשניהם: ה-CI מתייג את ה-image לפי ה-git SHA, וכלי ה-deploy (Argo CD Image Updater, Kustomize, Helm values) כותב <strong>tag@digest</strong> ל-manifest.</p>
 <pre>image: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/payments:3f9a2c1@sha256:9b2e...c41d
 # If both are given, the digest wins; the tag is only a label.</pre>
-<p><code>imagePullPolicy</code> קובע מתי ה-kubelet פונה ל-registry:</p>
+<p>השאלה השנייה היא מתי ה-kubelet בכלל פונה ל-registry. את זה קובע <code>imagePullPolicy</code>, וברירת המחדל שלו תלויה באיך כתבת את ה-tag:</p>
 <table><tr><th>Policy</th><th>ברירת מחדל כש-</th><th>התנהגות</th></tr>
 <tr><td><code>IfNotPresent</code></td><td>tag שהוא לא <code>:latest</code>, או digest</td><td>pull רק אם ה-image לא נמצא על ה-node</td></tr>
 <tr><td><code>Always</code></td><td>ה-tag הוא <code>:latest</code> או שאין tag</td><td>resolve ל-tag בכל start של קונטיינר (זול אם השכבות ב-cache — רק HEAD/GET ל-manifest — אבל נכשל אם ה-registry למטה)</td></tr>
 <tr><td><code>Never</code></td><td>—</td><td>משתמש רק ב-image שנטען מראש (air-gapped, kind/minikube)</td></tr></table>
-<blockquote>💡 מהשטח: עם <code>Always</code>, נפילה של ה-registry הופכת כל restart של pod ל-<code>ErrImagePull</code> למרות שה-image יושב על הדיסק. Digests יחד עם <code>IfNotPresent</code> הופכים את ה-restarts לבלתי תלויים ב-registry.</blockquote>`
+<p>המדיניות <code>Always</code> לא מורידה את ה-image מחדש בכל פעם. כשהשכבות כבר על ה-node, היא רק בודקת את ה-manifest. אבל הבדיקה הזאת צריכה registry שעונה.</p>
+<blockquote>💡 מהשטח: עם <code>Always</code>, נפילה של ה-registry הופכת כל restart של Pod ל-<code>ErrImagePull</code>, למרות שה-image יושב על הדיסק. digest יחד עם <code>IfNotPresent</code> הופך את ה-restarts לבלתי תלויים ב-registry.</blockquote>
+<p>ה-images שלך תחת שליטה. אבל ב-cluster רצים גם הרבה images שלא אתה בנית.</p>`
       }
     },
     {
-      h: { en: "Docker Hub limits, pull-through caches and mirrors", he: "המגבלות של Docker Hub, pull-through caches ו-mirrors" },
+      h: { en: "Docker Hub and the 429 that hits everyone at once", he: "Docker Hub וה-429 שפוגע בכולם בבת אחת" },
       body: {
-        en: `<p>Docker Hub rate-limits pulls. Since April 2025 the published limits are roughly <strong>10 pulls/hour per IP</strong> for anonymous users and <strong>100 pulls/hour</strong> for authenticated free accounts (paid plans are higher — check the current docs, they change). A NAT gateway makes your whole cluster <em>one IP</em>: one Karpenter scale-up of 40 nodes running 3 DaemonSets from Docker Hub is 120 pulls. The error looks like:</p>
+        en: `<p>Docker Hub limits how much you can pull. The published limits are <strong>100 pulls per 6 hours per IP</strong> for anonymous users, and <strong>200 pulls per 6 hours</strong> for free accounts that log in. Paid plans have no such limit, but the numbers do change, so check the current docs.</p>
+<p>A hundred sounds like a lot, until you remember the NAT gateway: it makes your whole cluster look like <em>one IP</em>. One Karpenter scale-up of 40 nodes, with 3 DaemonSets from Docker Hub, is 120 pulls. Then you see this:</p>
 <pre>Failed to pull image "fluent/fluent-bit:3.1": ... 429 Too Many Requests
 toomanyrequests: You have reached your unauthenticated pull rate limit.</pre>
-<p>Fix it structurally with a <strong>pull-through cache</strong>: your registry fetches from upstream once and serves everyone after.</p>
+<p>Logging in raises the limit. The fix that lasts is a <strong>pull-through cache</strong>: your own registry fetches the image from Docker Hub once, and then serves it to everybody. In ECR it's one rule:</p>
 <pre># ECR pull-through cache rule (Docker Hub upstream needs a Secrets Manager credential)
 aws ecr create-pull-through-cache-rule \\
   --ecr-repository-prefix docker-hub \\
   --upstream-registry-url registry-1.docker.io \\
   --credential-arn arn:aws:secretsmanager:eu-west-1:123456789012:secret:ecr-pullthroughcache/dockerhub
 # then use: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/docker-hub/fluent/fluent-bit:3.1</pre>
-<p>Or make it transparent at the node level with a containerd <strong>mirror</strong>, so manifests that say <code>docker.io/...</code> still work:</p>
+<p>The image now has a new name that starts with your registry. If you don't want to change all the manifests, do it on the node. A <strong>mirror</strong> in containerd redirects <code>docker.io/...</code> without anybody noticing:</p>
 <pre># /etc/containerd/certs.d/docker.io/hosts.toml   (config_path = "/etc/containerd/certs.d")
 server = "https://registry-1.docker.io"
 
 [host."https://harbor.internal.example.com/v2/dockerhub-proxy"]
   capabilities = ["pull", "resolve"]
   override_path = true</pre>
-<blockquote>⚠️ Production tip: a mirror falls back to upstream if it's down — good for availability, bad if you rely on it for rate limits. Monitor the mirror's hit ratio and upstream 429s.</blockquote>`,
-        he: `<p>Docker Hub מגביל קצב pulls. מאז אפריל 2025 המגבלות שפורסמו הן בערך <strong>10 pulls לשעה לכל IP</strong> למשתמשים אנונימיים ו-<strong>100 pulls לשעה</strong> לחשבונות חינמיים מאומתים (בתוכניות בתשלום יותר — תבדוק את התיעוד העדכני, זה משתנה). NAT gateway הופך את כל ה-cluster שלך ל-<em>IP אחד</em>: scale-up אחד של Karpenter ל-40 nodes שמריצים 3 DaemonSets מ-Docker Hub זה 120 pulls. השגיאה נראית ככה:</p>
+<blockquote>⚠️ Production tip: when a mirror is down, containerd falls back to the upstream. That's good for availability, and bad if you rely on the mirror because of rate limits. Monitor the mirror's hit ratio, and the 429s from upstream.</blockquote>
+<p>A 429 at least says what's wrong. The next problem is quieter, because we cause it ourselves.</p>`,
+        he: `<p>Docker Hub מגביל כמה אפשר למשוך. המגבלות שפורסמו הן <strong>100 pulls ב-6 שעות לכל IP</strong> למשתמשים אנונימיים, ו-<strong>200 pulls ב-6 שעות</strong> לחשבונות חינמיים שמתחברים. בתוכניות בתשלום אין מגבלה כזאת, אבל המספרים משתנים, אז בדוק את התיעוד העדכני.</p>
+<p>מאה נשמע הרבה, עד שנזכרים ב-NAT gateway: הוא גורם לכל ה-cluster שלך להיראות כמו <em>IP אחד</em>. scale-up אחד של Karpenter ל-40 nodes, עם 3 DaemonSets מ-Docker Hub, הוא 120 pulls. ואז רואים את זה:</p>
 <pre>Failed to pull image "fluent/fluent-bit:3.1": ... 429 Too Many Requests
 toomanyrequests: You have reached your unauthenticated pull rate limit.</pre>
-<p>מתקנים את זה מבנית עם <strong>pull-through cache</strong>: ה-registry שלך מושך מה-upstream פעם אחת ומגיש לכולם אחר כך.</p>
+<p>התחברות עם חשבון מעלה את המגבלה. הפתרון שמחזיק לאורך זמן הוא <strong>pull-through cache</strong>: ה-registry שלך מושך את ה-image מ-Docker Hub פעם אחת, ואז מגיש אותו לכולם. ב-ECR זה חוק אחד:</p>
 <pre># ECR pull-through cache rule (Docker Hub upstream needs a Secrets Manager credential)
 aws ecr create-pull-through-cache-rule \\
   --ecr-repository-prefix docker-hub \\
   --upstream-registry-url registry-1.docker.io \\
   --credential-arn arn:aws:secretsmanager:eu-west-1:123456789012:secret:ecr-pullthroughcache/dockerhub
 # then use: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/docker-hub/fluent/fluent-bit:3.1</pre>
-<p>או שהופכים את זה לשקוף ברמת ה-node עם <strong>mirror</strong> של containerd, כך ש-manifests שכתוב בהם <code>docker.io/...</code> עדיין עובדים:</p>
+<p>ל-image יש עכשיו שם חדש, שמתחיל ב-registry שלך. אם אתה לא רוצה לשנות את כל המניפסטים, עשה את זה על ה-node. <strong>Mirror</strong> ב-containerd מפנה את <code>docker.io/...</code> למקום אחר בלי שאף אחד ירגיש:</p>
 <pre># /etc/containerd/certs.d/docker.io/hosts.toml   (config_path = "/etc/containerd/certs.d")
 server = "https://registry-1.docker.io"
 
 [host."https://harbor.internal.example.com/v2/dockerhub-proxy"]
   capabilities = ["pull", "resolve"]
   override_path = true</pre>
-<blockquote>⚠️ טיפ לפרודקשן: mirror חוזר ל-upstream אם הוא למטה — טוב לזמינות, רע אם אתה סומך עליו בשביל ה-rate limits. תנטר את ה-hit ratio של ה-mirror ואת ה-429 מה-upstream.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כשה-mirror למטה, ה-containerd חוזר ל-upstream. זה טוב לזמינות, ורע אם אתה סומך על ה-mirror בגלל ה-rate limits. נטר את ה-hit ratio של ה-mirror ואת ה-429 שמגיעים מה-upstream.</blockquote>
+<p>קוד 429 לפחות אומר מה הבעיה. הבעיה הבאה שקטה יותר, כי אנחנו גורמים לה בעצמנו.</p>`
       }
     },
     {
-      h: { en: "Retention, replication and lazy pulling", he: "Retention, רפליקציה ו-lazy pulling" },
+      h: { en: "Cleaning up without deleting production", he: "לנקות בלי למחוק את פרודקשן" },
       body: {
-        en: `<p>Registries grow forever if you let them: a monorepo pushing 300 images/day × 400 MB is ~3.6 TB/month before dedup. <strong>Lifecycle policies</strong> clean up — and are the most common way teams delete an image production still runs.</p>
+        en: `<p>A registry grows forever if you let it. A monorepo that pushes 300 images a day of 400 MB each adds about 3.6 TB a month before dedup. <strong>Lifecycle policies</strong> clean up, and they're also the most common way in which teams delete an image that production still runs. So read a policy by asking what it might catch by mistake:</p>
 <pre>{ "rules": [
   { "rulePriority": 1, "description": "untagged after 7 days",
     "selection": { "tagStatus": "untagged", "countType": "sinceImagePushed",
@@ -401,10 +449,12 @@ server = "https://registry-1.docker.io"
     "action": { "type": "expire" } }
 ] }
 # Release tags (v*, release-*) have NO rule => kept. Never "keep last N" on everything.</pre>
-<p><strong>Replication</strong>: pull from the registry in the same region as the nodes — faster, no cross-region egress, and a regional outage elsewhere doesn't block scale-ups. ECR has replication rules (cross-region and cross-account), ACR geo-replication, Artifact Registry multi-region repos, Harbor push/pull replication. Gate deploys on "image present in target region" — replication is asynchronous (usually seconds to minutes).</p>
-<p><strong>Lazy pulling</strong>: normally a container can't start until every layer is downloaded and unpacked, though studies show most containers read only a small fraction of their image at startup. <strong>eStargz</strong> (stargz-snapshotter), AWS <strong>SOCI</strong> (Seekable OCI, used by Fargate) and <strong>GKE image streaming</strong> mount the image remotely and fetch file chunks on demand. A 3 GB ML image can go from ~60 s to start to a few seconds; the trade-off is that later file reads hit the network.</p>
-<blockquote>💡 Real world: before reaching for lazy pulling, check image size. Moving a Python service from a 2.1 GB image to 180 MB usually beats any snapshotter.</blockquote>`,
-        he: `<p>Registries גדלים לנצח אם נותנים להם: monorepo שדוחף 300 images ביום × 400 MB זה בערך 3.6 TB בחודש לפני dedup. <strong>Lifecycle policies</strong> מנקים — והם גם הדרך הכי נפוצה שבה צוותים מוחקים image שפרודקשן עדיין מריץ.</p>
+<p>This one deletes untagged images after 7 days and PR builds after 14. The comment at the end is the important part: no rule touches release tags. "Keep the last 30 images" looks simpler, but a busy week of builds pushes out the version that you deployed a month ago.</p>
+<p>The next thing is distance. With <strong>replication</strong>, nodes pull from a registry in their own region. It's faster, there's no cross-region egress, and an outage in another region doesn't block your scale-ups. ECR has replication rules (across regions and accounts), ACR has geo-replication, Artifact Registry has multi-region repositories, and Harbor has push and pull replication. Replication is asynchronous (usually seconds to minutes), so before you deploy, check that the image has arrived in the target region.</p>
+<p>What about huge images? Normally a container can't start until every layer has been downloaded and unpacked, although studies show that most containers read only a small part of their image at startup. <strong>Lazy pulling</strong> uses that: <strong>eStargz</strong> (stargz-snapshotter), AWS <strong>SOCI</strong> (Seekable OCI, used by Fargate) and <strong>GKE image streaming</strong> mount the image remotely, and fetch parts of files when they're needed. A 3 GB ML image can go from about 60 s to a few seconds. The price is that later reads go to the network.</p>
+<blockquote>💡 Real world: before you try lazy pulling, look at the size of the image. Moving a Python service from 2.1 GB to 180 MB usually beats any snapshotter.</blockquote>
+<p>Now you have everything you need to read the error from the beginning.</p>`,
+        he: `<p>Registry גדל לנצח אם נותנים לו. monorepo שדוחף 300 images ביום, כל אחד 400 MB, מוסיף בערך 3.6 TB בחודש לפני dedup. את הניקוי עושות <strong>Lifecycle policies</strong>, והן גם הדרך הכי נפוצה שבה צוותים מוחקים image שפרודקשן עדיין מריץ. לכן קרא policy מתוך השאלה מה הוא עלול לתפוס בטעות:</p>
 <pre>{ "rules": [
   { "rulePriority": 1, "description": "untagged after 7 days",
     "selection": { "tagStatus": "untagged", "countType": "sinceImagePushed",
@@ -416,15 +466,17 @@ server = "https://registry-1.docker.io"
     "action": { "type": "expire" } }
 ] }
 # Release tags (v*, release-*) have NO rule => kept. Never "keep last N" on everything.</pre>
-<p><strong>רפליקציה</strong>: מושכים מה-registry שנמצא באותו region כמו ה-nodes — מהיר יותר, בלי egress בין regions, ונפילה של region אחר לא חוסמת scale-ups. ל-ECR יש replication rules (בין regions ובין accounts), ל-ACR יש geo-replication, ל-Artifact Registry יש repos שהם multi-region, ול-Harbor יש רפליקציה של push/pull. תתנה deploys ב"image קיים ב-region היעד" — הרפליקציה אסינכרונית (בדרך כלל שניות עד דקות).</p>
-<p><strong>Lazy pulling</strong>: בדרך כלל קונטיינר לא יכול לעלות עד שכל השכבות ירדו ונפרסו, למרות שמחקרים מראים שרוב הקונטיינרים קוראים רק חלק קטן מה-image שלהם בזמן העלייה. <strong>eStargz</strong> (stargz-snapshotter), <strong>SOCI</strong> של AWS (Seekable OCI, Fargate משתמש בו) ו-<strong>image streaming של GKE</strong> עושים mount ל-image מרחוק ומביאים חלקים מקבצים לפי דרישה. image של ML בגודל 3 GB יכול לרדת מבערך 60 שניות עלייה לכמה שניות; המחיר הוא שקריאות קבצים מאוחרות יותר הולכות לרשת.</p>
-<blockquote>💡 מהשטח: לפני שאתה מגיע ל-lazy pulling, תבדוק את גודל ה-image. העברה של שירות Python מ-image של 2.1 GB ל-180 MB בדרך כלל מנצחת כל snapshotter.</blockquote>`
+<p>ה-policy הזה מוחק images בלי tag אחרי 7 ימים ו-builds של PR אחרי 14. ההערה בסוף היא החלק החשוב: אף חוק לא נוגע ב-tags של release. "לשמור את 30 ה-images האחרונים" נראה פשוט יותר, אבל שבוע עמוס ב-builds דוחק החוצה את הגרסה שפרסת לפני חודש.</p>
+<p>הדבר הבא הוא מרחק. עם <strong>רפליקציה</strong>, ה-nodes מושכים מ-registry שנמצא ב-region שלהם. זה מהיר יותר, אין egress בין regions, ונפילה ב-region אחר לא חוסמת לך scale-ups. ל-ECR יש replication rules (בין regions ובין accounts), ל-ACR יש geo-replication, ל-Artifact Registry יש repositories שהם multi-region, ול-Harbor יש רפליקציה של push ושל pull. הרפליקציה אסינכרונית (בדרך כלל שניות עד דקות), ולכן לפני deploy בדוק שה-image כבר הגיע ל-region היעד.</p>
+<p>ומה עם images ענקיים? בדרך כלל קונטיינר לא יכול לעלות עד שכל השכבות ירדו ונפרסו, למרות שמחקרים מראים שרוב הקונטיינרים קוראים בעלייה רק חלק קטן מה-image. את זה מנצל <strong>Lazy pulling</strong>: הכלים <strong>eStargz</strong> (stargz-snapshotter), <strong>SOCI</strong> של AWS (Seekable OCI, ש-Fargate משתמש בו) ו-<strong>image streaming של GKE</strong> עושים mount ל-image מרחוק, ומביאים חלקי קבצים כשצריך אותם. image של ML בגודל 3 GB יכול לרדת מבערך 60 שניות לכמה שניות. המחיר הוא שקריאות מאוחרות יותר הולכות לרשת.</p>
+<blockquote>💡 מהשטח: לפני שאתה מנסה lazy pulling, הסתכל על גודל ה-image. מעבר של שירות Python מ-2.1 GB ל-180 MB בדרך כלל מנצח כל snapshotter.</blockquote>
+<p>עכשיו יש לך את כל מה שצריך כדי לקרוא את השגיאה מההתחלה.</p>`
       }
     },
     {
-      h: { en: "ImagePullBackOff: the cause table", he: "ImagePullBackOff: טבלת הסיבות" },
+      h: { en: "ImagePullBackOff: from the message to the cause", he: "ImagePullBackOff: מההודעה אל הסיבה" },
       body: {
-        en: `<p><code>ErrImagePull</code> is the failed attempt; <code>ImagePullBackOff</code> is the kubelet waiting before retrying (exponential back-off up to 5 minutes). The real reason is always in <code>kubectl describe pod</code> → Events:</p>
+        en: `<p><code>ErrImagePull</code> is the attempt that failed. <code>ImagePullBackOff</code> only means that the kubelet is waiting before it tries again, and the wait grows up to 5 minutes. Neither tells you why. The real reason is always in <code>kubectl describe pod</code>, under Events, so find its words in this table:</p>
 <table><tr><th>Event message contains</th><th>Cause</th><th>Fix</th></tr>
 <tr><td><code>not found</code> / <code>manifest unknown</code></td><td>Typo, tag never pushed, or deleted by a lifecycle policy</td><td><code>aws ecr describe-images --image-ids imageTag=...</code>; rebuild/re-push; fix retention</td></tr>
 <tr><td><code>unauthorized</code> / <code>403</code> / <code>no basic auth credentials</code></td><td>Missing pull secret in this namespace, node role lacks pull permission, cross-account repo policy</td><td>Fix IAM/repo policy or secret; check the ServiceAccount</td></tr>
@@ -432,8 +484,11 @@ server = "https://registry-1.docker.io"
 <tr><td><code>no match for platform in manifest</code></td><td>arm64 node, amd64-only image (or vice versa)</td><td>Multi-arch build, or nodeSelector <code>kubernetes.io/arch</code></td></tr>
 <tr><td><code>i/o timeout</code> / <code>dial tcp ... connect: connection refused</code></td><td>No route: missing VPC endpoint/NAT, firewall, DNS, proxy</td><td>Test from the node: <code>crictl pull</code>, <code>curl -v https://&lt;registry&gt;/v2/</code></td></tr>
 <tr><td><code>context deadline exceeded</code> on a huge image</td><td>Slow pull of multi-GB layers</td><td>Smaller image, pre-pull, lazy pulling, raise <code>runtimeRequestTimeout</code> last</td></tr></table>
-<blockquote>⚠️ Production tip: pods already running on old nodes keep working because the image is cached — the incident shows up only on <em>new</em> nodes or rescheduled pods, often hours after the real change.</blockquote>`,
-        he: `<p><code>ErrImagePull</code> זה הניסיון שנכשל; <code>ImagePullBackOff</code> זה ה-kubelet שמחכה לפני ניסיון חוזר (back-off אקספוננציאלי עד 5 דקות). הסיבה האמיתית תמיד נמצאת ב-<code>kubectl describe pod</code> תחת Events:</p>
+<p>The message also tells you how far the request got. <code>not found</code> means that the registry answered, so the network and probably the login are fine. A timeout means that you never reached it. Notice too that a private EKS cluster can log in to ECR and still time out on the layers, because they come from S3 and need an endpoint of their own.</p>
+<blockquote>⚠️ Production tip: Pods on old nodes keep working because the image is cached there. The problem appears only on <em>new</em> nodes or on Pods that move, often hours after the change that caused it.</blockquote>
+<p>And that's the answer to our mystery. A lifecycle policy deleted the image, the old nodes still had a copy, and the first new node told the truth. To prevent it, remember four habits: pull with the node's identity, deploy by digest, cache public images, and never let a cleanup rule touch a release.</p>
+<p>You can practice this exact incident in the on-call scenario <a href="#/oncall/imagepullbackoff-outage">Black Friday scale-up</a>. To make the images quicker to build and pull, continue with <a href="#/lesson/container-builds-buildkit">BuildKit</a>.</p>`,
+        he: `<p>המצב <code>ErrImagePull</code> הוא הניסיון שנכשל. <code>ImagePullBackOff</code> אומר רק שה-kubelet מחכה לפני שהוא מנסה שוב, וההמתנה גדלה עד 5 דקות. אף אחד מהם לא אומר למה. הסיבה האמיתית נמצאת תמיד ב-<code>kubectl describe pod</code>, תחת Events, אז מצא את המילים שלה בטבלה הזאת:</p>
 <table><tr><th>הודעת ה-event מכילה</th><th>סיבה</th><th>תיקון</th></tr>
 <tr><td><code>not found</code> / <code>manifest unknown</code></td><td>שגיאת הקלדה, tag שאף פעם לא נדחף, או שנמחק ע"י lifecycle policy</td><td><code>aws ecr describe-images --image-ids imageTag=...</code>; build ו-push מחדש; לתקן את ה-retention</td></tr>
 <tr><td><code>unauthorized</code> / <code>403</code> / <code>no basic auth credentials</code></td><td>חסר pull secret ב-namespace הזה, ל-role של ה-node אין הרשאת pull, repo policy בין accounts</td><td>לתקן IAM, repo policy או secret; לבדוק את ה-ServiceAccount</td></tr>
@@ -441,7 +496,10 @@ server = "https://registry-1.docker.io"
 <tr><td><code>no match for platform in manifest</code></td><td>node של arm64 ו-image רק ל-amd64 (או הפוך)</td><td>build מרובה ארכיטקטורות, או nodeSelector על <code>kubernetes.io/arch</code></td></tr>
 <tr><td><code>i/o timeout</code> / <code>dial tcp ... connect: connection refused</code></td><td>אין route: חסר VPC endpoint או NAT, firewall, DNS, proxy</td><td>לבדוק מה-node: <code>crictl pull</code>, <code>curl -v https://&lt;registry&gt;/v2/</code></td></tr>
 <tr><td><code>context deadline exceeded</code> על image ענק</td><td>pull איטי של שכבות של כמה GB</td><td>image קטן יותר, pre-pull, lazy pulling, ורק בסוף להגדיל את <code>runtimeRequestTimeout</code></td></tr></table>
-<blockquote>⚠️ טיפ לפרודקשן: pods שכבר רצים על nodes ישנים ממשיכים לעבוד כי ה-image ב-cache — התקלה מופיעה רק על nodes <em>חדשים</em> או ב-pods שעוברים reschedule, הרבה פעמים שעות אחרי השינוי האמיתי.</blockquote>`
+<p>ההודעה גם מגלה עד לאן הבקשה הגיעה. <code>not found</code> אומר שה-registry ענה, ולכן הרשת, וכנראה גם ההתחברות, תקינות. timeout אומר שבכלל לא הגעת אליו. שים לב גם ש-cluster פרטי של EKS יכול להתחבר ל-ECR ועדיין לקבל timeout על השכבות, כי הן מגיעות מ-S3 וצריכות endpoint משלהן.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Pods על nodes ישנים ממשיכים לעבוד כי ה-image נמצא שם ב-cache. התקלה מופיעה רק על nodes <em>חדשים</em> או ב-Pods שעוברים מקום, הרבה פעמים שעות אחרי השינוי שגרם לה.</blockquote>
+<p>וזאת התשובה לתעלומה שלנו. ה-lifecycle policy מחק את ה-image, ל-nodes הישנים עדיין היה עותק, וה-node החדש הראשון גילה את האמת. כדי למנוע את זה, זכור ארבעה הרגלים: למשוך עם הזהות של ה-node, לפרוס לפי digest, לשים cache ל-images ציבוריים, ואף פעם לא לתת לחוק ניקוי לגעת ב-release.</p>
+<p>אפשר לתרגל בדיוק את האינסידנט הזה בתרחיש ה-on-call של <a href="#/oncall/imagepullbackoff-outage">ה-scale-up של Black Friday</a>. כדי שיהיה מהיר יותר לבנות ולמשוך את ה-images, המשך אל השיעור על <a href="#/lesson/container-builds-buildkit">BuildKit</a>.</p>`
       }
     }
   ],
@@ -541,15 +599,21 @@ INFRA.lessons.push({
     en: "BuildKit gives you cache mounts, secret mounts and a registry-backed cache that survives ephemeral CI runners; order layers for cache hits, build multi-arch on native runners instead of QEMU when you can, and build rootless — no Docker socket in CI.",
     he: "BuildKit נותן לך cache mounts, secret mounts ו-cache שיושב ב-registry ושורד CI runners זמניים; מסדרים שכבות בשביל cache hits, בונים multi-arch על runners native במקום QEMU כשאפשר, ובונים בלי root — בלי Docker socket ב-CI."
   },
+  intro: {
+    en: `<p>You fix a typo, push, and go to make coffee. When you come back, CI is still installing the same packages that it installed an hour ago for the previous commit. Ten minutes for one changed line, many times a day, for everybody on the team.</p>
+<p>The builder can do much better, but you have to tell it what to keep and where. In this lesson we'll take a build of almost ten minutes down to under two, build for ARM without waiting 40 minutes, and see how to do it without leaking a token or giving CI root on your nodes.</p>`,
+    he: `<p>תיקנת שגיאת כתיב, עשית push והלכת להכין קפה. כשחזרת, ה-CI עדיין מתקין את אותן חבילות שהוא התקין לפני שעה בשביל ה-commit הקודם. עשר דקות על שורה אחת שהשתנתה, הרבה פעמים ביום, לכל אחד בצוות.</p>
+<p>ה-builder מסוגל להרבה יותר, אבל צריך להגיד לו מה לשמור ואיפה. בשיעור הזה נוריד build של כמעט עשר דקות לפחות משתיים, נבנה ל-ARM בלי לחכות 40 דקות, ונראה איך עושים את זה בלי להדליף token ובלי לתת ל-CI הרשאות root על ה-nodes שלך.</p>`
+  },
   analogy: {
     en: "The classic builder is a cook who throws away the whole kitchen after every meal and re-buys spices each morning. BuildKit keeps a pantry (cache mounts), hands the cook the safe key only while cooking and takes it back (secret mounts), and keeps a photo of each finished prep step at the central warehouse so any new kitchen can skip straight to the steps that changed (registry cache).",
     he: "ה-builder הקלאסי הוא טבח שזורק את כל המטבח אחרי כל ארוחה וקונה תבלינים מחדש כל בוקר. BuildKit שומר מזווה (cache mounts), נותן לטבח את המפתח לכספת רק בזמן הבישול ולוקח אותו בחזרה (secret mounts), ושומר תמונה של כל שלב הכנה גמור במחסן המרכזי, כך שכל מטבח חדש יכול לקפוץ ישר לשלבים שהשתנו (registry cache)."
   },
   sections: [
     {
-      h: { en: "BuildKit: cache mounts and secret mounts", he: "BuildKit: cache mounts ו-secret mounts" },
+      h: { en: "Cache mounts and secret mounts", he: "cache mounts ו-secret mounts" },
       body: {
-        en: `<p>BuildKit has been the default builder since Docker Engine 23.0. It builds a DAG (independent stages run in parallel, unused stages are skipped) and adds <code>RUN --mount</code>:</p>
+        en: `<p>BuildKit has been the default builder since Docker Engine 23.0. It looks at the Dockerfile as a graph: stages that don't depend on each other run in parallel, and stages that nobody uses are skipped. It also adds <code>RUN --mount</code>, which lends a step something that never enters the image. Look at the two kinds here, a cache and a secret:</p>
 <pre># syntax=docker/dockerfile:1
 FROM python:3.12-slim AS build
 WORKDIR /app
@@ -567,10 +631,12 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \\
     npm ci
 COPY . .
 RUN npm run build</pre>
+<p>pip and npm keep their downloads between builds, and the image doesn't grow. The token in <code>.npmrc</code> exists only while that one <code>RUN</code> is running. You hand it over on the command line:</p>
 <pre>docker buildx build --secret id=npmrc,src=$HOME/.npmrc -t api:dev .</pre>
-<p>Other useful mounts: <code>type=ssh</code> (forward your SSH agent for <code>git clone</code> of private repos), <code>type=bind</code> (read files from another stage or the context without a <code>COPY</code> layer). Cache mount targets per ecosystem: <code>/root/.cache/go-build</code> + <code>/go/pkg/mod</code> (Go), <code>/root/.m2</code> (Maven), <code>/var/cache/apt</code> (apt, with <code>sharing=locked</code>).</p>
-<blockquote>⚠️ Production tip: <code>ARG NPM_TOKEN</code> or <code>ENV</code> leaks into image history (<code>docker history --no-trunc</code>) and build provenance. Secrets go in <code>--mount=type=secret</code>, full stop.</blockquote>`,
-        he: `<p>BuildKit הוא ה-builder ברירת המחדל מאז Docker Engine 23.0. הוא בונה DAG (שלבים בלתי תלויים רצים במקביל, שלבים שלא בשימוש מדולגים) ומוסיף <code>RUN --mount</code>:</p>
+<p>Two other mounts are useful: <code>type=ssh</code> forwards your SSH agent, for a <code>git clone</code> of private repos, and <code>type=bind</code> reads files from another stage or from the context without a <code>COPY</code> layer. For other languages, point the cache mount at <code>/root/.cache/go-build</code> and <code>/go/pkg/mod</code> (Go), <code>/root/.m2</code> (Maven), or <code>/var/cache/apt</code> (apt, with <code>sharing=locked</code>).</p>
+<blockquote>⚠️ Production tip: <code>ARG NPM_TOKEN</code> or <code>ENV</code> leaks into the image history (<code>docker history --no-trunc</code>) and into the build provenance. Secrets go in <code>--mount=type=secret</code>, full stop.</blockquote>
+<p>On your laptop this already makes builds fast. In CI you may not feel any difference.</p>`,
+        he: `<p>BuildKit הוא ה-builder ברירת המחדל מאז Docker Engine 23.0. הוא מסתכל על ה-Dockerfile כעל גרף: stages שלא תלויים זה בזה רצים במקביל, ועל stages שאף אחד לא משתמש בהם הוא מדלג. הוא גם מוסיף את <code>RUN --mount</code>, שמשאיל לשלב משהו שאף פעם לא נכנס ל-image. הסתכל על שני הסוגים כאן, cache ו-secret:</p>
 <pre># syntax=docker/dockerfile:1
 FROM python:3.12-slim AS build
 WORKDIR /app
@@ -588,121 +654,137 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \\
     npm ci
 COPY . .
 RUN npm run build</pre>
+<p>pip ו-npm שומרים את ההורדות שלהם בין builds, וה-image לא גדל. ה-token שב-<code>.npmrc</code> קיים רק בזמן שאותו <code>RUN</code> רץ. מעבירים אותו בשורת הפקודה:</p>
 <pre>docker buildx build --secret id=npmrc,src=$HOME/.npmrc -t api:dev .</pre>
-<p>עוד mounts שימושיים: <code>type=ssh</code> (מעביר את ה-SSH agent שלך בשביל <code>git clone</code> של repos פרטיים), <code>type=bind</code> (קורא קבצים מ-stage אחר או מה-context בלי שכבת <code>COPY</code>). יעדי cache mount לפי אקוסיסטם: <code>/root/.cache/go-build</code> + <code>/go/pkg/mod</code> (Go), <code>/root/.m2</code> (Maven), <code>/var/cache/apt</code> (apt, עם <code>sharing=locked</code>).</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>ARG NPM_TOKEN</code> או <code>ENV</code> דולפים להיסטוריה של ה-image (<code>docker history --no-trunc</code>) ול-build provenance. Secrets הולכים ל-<code>--mount=type=secret</code>, נקודה.</blockquote>`
+<p>יש עוד שני mounts שימושיים: <code>type=ssh</code> מעביר את ה-SSH agent שלך, בשביל <code>git clone</code> של repos פרטיים, ו-<code>type=bind</code> קורא קבצים מ-stage אחר או מה-context בלי שכבת <code>COPY</code>. בשפות אחרות, הפנה את ה-cache mount אל <code>/root/.cache/go-build</code> ו-<code>/go/pkg/mod</code> (ב-Go), אל <code>/root/.m2</code> (ב-Maven), או אל <code>/var/cache/apt</code> (ב-apt, עם <code>sharing=locked</code>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>ARG NPM_TOKEN</code> או <code>ENV</code> דולפים להיסטוריה של ה-image (<code>docker history --no-trunc</code>) ול-build provenance. Secrets הולכים ל-<code>--mount=type=secret</code>, נקודה.</blockquote>
+<p>בלפטופ שלך זה כבר הופך את ה-builds למהירים. ב-CI יכול להיות שלא תרגיש שום הבדל.</p>`
       }
     },
     {
-      h: { en: "Layer cache that survives ephemeral CI runners", he: "Cache של שכבות ששורד CI runners זמניים" },
+      h: { en: "Why CI forgets everything, and how to remind it", he: "למה ה-CI שוכח הכול, ואיך מזכירים לו" },
       body: {
-        en: `<p>On a hosted CI runner every job starts with an empty Docker cache, so the "order your layers" trick from <em>docker-images</em> buys nothing — unless you export the cache. BuildKit can push it to a registry and pull it back next run:</p>
+        en: `<p>On a hosted CI runner, every job starts on a clean machine with an empty Docker cache. Ordering your layers well, as we did in <a href="#/lesson/docker-images">Docker images</a>, gives nothing if yesterday's layers are gone. So export the cache. BuildKit can push it to a registry, and pull it back on the next run:</p>
 <pre>docker buildx create --use --name ci --driver docker-container
 docker buildx build \\
   --cache-from type=registry,ref=$REG/api:buildcache \\
   --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \\
   -t $REG/api:$GIT_SHA --push .
 # GitHub Actions alternative: --cache-from type=gha --cache-to type=gha,mode=max</pre>
-<p><code>mode=min</code> (default) exports only layers of the final image; <code>mode=max</code> also exports intermediate stages (the expensive <code>build</code> stage of a multi-stage file) — usually what you want. Note that cache <em>mounts</em> (<code>--mount=type=cache</code>) are <strong>not</strong> exported this way; on ephemeral runners, layer cache does the heavy lifting.</p>
-<p>Real numbers from a typical Node + Go monorepo service on GitHub-hosted runners:</p>
+<p>The word that matters is <code>mode</code>. The default, <code>min</code>, exports only the layers of the final image. <code>max</code> also exports the stages in the middle, including the expensive <code>build</code> stage, and that's usually what you want. Cache <em>mounts</em> are <strong>not</strong> exported this way, so on ephemeral runners the layer cache does the heavy lifting.</p>
+<p>Here are typical numbers for a Node + Go service in a monorepo, on GitHub-hosted runners. The "Code-only change" column is the one you feel every day:</p>
 <table><tr><th>Setup</th><th>Clean build</th><th>Code-only change</th><th>Dependency change</th></tr>
 <tr><td>Classic, no cache export</td><td>9m 40s</td><td>9m 40s</td><td>9m 40s</td></tr>
 <tr><td>Layer order fixed + registry cache (mode=max)</td><td>9m 40s</td><td>1m 50s</td><td>5m 10s</td></tr>
 <tr><td>+ persistent builder with cache mounts (self-hosted)</td><td>9m 40s</td><td>1m 20s</td><td>2m 05s</td></tr></table>
-<blockquote>💡 Real world: a single <code>COPY . .</code> before <code>npm ci</code>, or a <code>.git</code> directory missing from <code>.dockerignore</code>, invalidates everything below it on every commit. <code>docker buildx build --progress=plain</code> shows <code>CACHED</code> per step — read it.</blockquote>`,
-        he: `<p>ב-CI runner מנוהל כל ג'וב מתחיל עם cache ריק של Docker, אז הטריק של "תסדר את השכבות" מ-<em>docker-images</em> לא נותן כלום — אלא אם מייצאים את ה-cache. BuildKit יודע לדחוף אותו ל-registry ולמשוך אותו בחזרה בריצה הבאה:</p>
+<blockquote>💡 Real world: a single <code>COPY . .</code> before <code>npm ci</code>, or a <code>.git</code> directory missing from <code>.dockerignore</code>, invalidates everything below it on every commit. Run <code>docker buildx build --progress=plain</code> and read which steps say <code>CACHED</code>.</blockquote>
+<p>The build is fast now, for one architecture. Then somebody asks for ARM.</p>`,
+        he: `<p>ב-CI runner מנוהל, כל ג'וב מתחיל על מכונה נקייה עם cache ריק של Docker. סדר שכבות טוב, כמו שעשינו בשיעור על <a href="#/lesson/docker-images">Docker images</a>, לא נותן כלום אם השכבות של אתמול נעלמו. לכן מייצאים את ה-cache. BuildKit יודע לדחוף אותו ל-registry, ולמשוך אותו בחזרה בריצה הבאה:</p>
 <pre>docker buildx create --use --name ci --driver docker-container
 docker buildx build \\
   --cache-from type=registry,ref=$REG/api:buildcache \\
   --cache-to   type=registry,ref=$REG/api:buildcache,mode=max \\
   -t $REG/api:$GIT_SHA --push .
 # GitHub Actions alternative: --cache-from type=gha --cache-to type=gha,mode=max</pre>
-<p><code>mode=min</code> (ברירת מחדל) מייצא רק שכבות של ה-image הסופי; <code>mode=max</code> מייצא גם stages ביניים (ה-stage היקר של ה-build בקובץ multi-stage) — בדרך כלל זה מה שאתה רוצה. שים לב ש-cache <em>mounts</em> (<code>--mount=type=cache</code>) <strong>לא</strong> מיוצאים ככה; ב-runners זמניים, ה-cache של השכבות עושה את העבודה הכבדה.</p>
-<p>מספרים אמיתיים משירות טיפוסי של Node ו-Go ב-monorepo על runners מנוהלים של GitHub:</p>
+<p>המילה החשובה היא <code>mode</code>. ברירת המחדל, <code>min</code>, מייצאת רק את השכבות של ה-image הסופי. <code>max</code> מייצא גם את ה-stages שבאמצע, כולל ה-stage היקר של ה-<code>build</code>, ובדרך כלל זה מה שאתה רוצה. ה-cache <em>mounts</em> <strong>לא</strong> מיוצאים ככה, ולכן ב-runners זמניים ה-cache של השכבות עושה את העבודה הכבדה.</p>
+<p>הנה מספרים טיפוסיים לשירות של Node ו-Go ב-monorepo, על runners מנוהלים של GitHub. את העמודה "שינוי רק בקוד" אתה מרגיש כל יום:</p>
 <table><tr><th>הגדרה</th><th>Build נקי</th><th>שינוי רק בקוד</th><th>שינוי בתלויות</th></tr>
 <tr><td>קלאסי, בלי ייצוא cache</td><td>9m 40s</td><td>9m 40s</td><td>9m 40s</td></tr>
 <tr><td>סדר שכבות מתוקן + registry cache (mode=max)</td><td>9m 40s</td><td>1m 50s</td><td>5m 10s</td></tr>
 <tr><td>+ builder קבוע עם cache mounts (self-hosted)</td><td>9m 40s</td><td>1m 20s</td><td>2m 05s</td></tr></table>
-<blockquote>💡 מהשטח: <code>COPY . .</code> אחד לפני <code>npm ci</code>, או תיקיית <code>.git</code> שחסרה ב-<code>.dockerignore</code>, פוסלים את כל מה שמתחתם בכל commit. <code>docker buildx build --progress=plain</code> מראה <code>CACHED</code> לכל שלב — תקרא אותו.</blockquote>`
+<blockquote>💡 מהשטח: <code>COPY . .</code> אחד לפני <code>npm ci</code>, או תיקיית <code>.git</code> שחסרה ב-<code>.dockerignore</code>, פוסלים את כל מה שמתחתם בכל commit. הרץ <code>docker buildx build --progress=plain</code> וקרא ליד אילו שלבים כתוב <code>CACHED</code>.</blockquote>
+<p>ה-build מהיר עכשיו, לארכיטקטורה אחת. ואז מישהו מבקש ARM.</p>`
       }
     },
     {
-      h: { en: "Multi-arch: buildx + QEMU vs native ARM runners", he: "Multi-arch: buildx עם QEMU מול runners native של ARM" },
+      h: { en: "One tag for Intel and ARM", he: "tag אחד ל-Intel ול-ARM" },
       body: {
-        en: `<p>Graviton/Ampere/Axion ARM nodes are often ~20% cheaper for similar performance, so you want images for both <code>linux/amd64</code> and <code>linux/arm64</code> behind one tag (an OCI image index).</p>
+        en: `<p>It's a reasonable request: ARM nodes (Graviton, Ampere, Axion) are often about 20% cheaper for similar performance. You want images for both <code>linux/amd64</code> and <code>linux/arm64</code> behind one tag, which is an OCI image index. The easy way is to let your amd64 runner pretend to be ARM, with QEMU:</p>
 <pre># Easy path: emulate arm64 on an amd64 runner via QEMU binfmt
 docker run --privileged --rm tonistiigi/binfmt --install arm64
 docker buildx build --platform linux/amd64,linux/arm64 -t $REG/api:$GIT_SHA --push .</pre>
-<p>QEMU works, but every <code>RUN</code> of the foreign arch is emulated: compiling (Go, Rust, C extensions, <code>npm</code> native modules) is commonly <strong>5-20× slower</strong>. A 4-minute native build becomes 40+ minutes. Better options:</p>
-<ul><li><strong>Cross-compile</strong> in a native stage: <code>FROM --platform=$BUILDPLATFORM golang:1.23 AS build</code> + <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code> — the compiler runs native, only the output is arm64.</li>
-<li><strong>Native runners per arch</strong>, then stitch: GitHub offers hosted ARM Linux runners (<code>ubuntu-24.04-arm</code>), or attach remote buildx nodes (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
+<p>It works, but every <code>RUN</code> of the foreign architecture is emulated. Compiling (Go, Rust, C extensions, native <code>npm</code> modules) is commonly <strong>5-20× slower</strong>, so a native build of 4 minutes becomes 40 or more. There are two better ways:</p>
+<ul><li><strong>Cross-compile</strong>: start the stage with <code>FROM --platform=$BUILDPLATFORM golang:1.27 AS build</code> and run <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code>. The compiler runs natively, and only its output is for arm64.</li>
+<li><strong>A native runner for each architecture</strong>: GitHub offers hosted ARM Linux runners (<code>ubuntu-24.04-arm</code>), or you can attach remote nodes to buildx (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
+<p>With separate runners you get two images, so the last step joins them under one tag:</p>
 <pre># job matrix: build amd64 on x86 runner, arm64 on ARM runner, push by digest, then:
 docker buildx imagetools create -t $REG/api:$GIT_SHA \\
   $REG/api@sha256:aaa...(amd64)  $REG/api@sha256:bbb...(arm64)</pre>
-<blockquote>⚠️ Production tip: verify the index before shipping: <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> must list both platforms, or arm64 nodes fail with <code>no match for platform in manifest</code> (or worse, <code>exec format error</code> for a single-arch image mislabeled).</blockquote>`,
-        he: `<p>nodes של ARM (Graviton, Ampere, Axion) לרוב זולים בערך ב-20% לביצועים דומים, אז אתה רוצה images גם ל-<code>linux/amd64</code> וגם ל-<code>linux/arm64</code> מאחורי tag אחד (image index של OCI).</p>
+<blockquote>⚠️ Production tip: check the index before you ship. <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> must list both platforms. Otherwise arm64 nodes fail with <code>no match for platform in manifest</code>, or worse, with <code>exec format error</code> when a single-arch image is mislabeled.</blockquote>
+<p>We know what to build. On which machine, and with what permissions?</p>`,
+        he: `<p>זאת בקשה הגיונית: nodes של ARM (Graviton, Ampere, Axion) לרוב זולים בערך ב-20% לביצועים דומים. אתה רוצה images גם ל-<code>linux/amd64</code> וגם ל-<code>linux/arm64</code> מאחורי tag אחד, וזה image index של OCI. הדרך הקלה היא לתת ל-runner שלך, שהוא amd64, להעמיד פני ARM בעזרת QEMU:</p>
 <pre># Easy path: emulate arm64 on an amd64 runner via QEMU binfmt
 docker run --privileged --rm tonistiigi/binfmt --install arm64
 docker buildx build --platform linux/amd64,linux/arm64 -t $REG/api:$GIT_SHA --push .</pre>
-<p>QEMU עובד, אבל כל <code>RUN</code> של הארכיטקטורה הזרה רץ באמולציה: קומפילציה (Go, Rust, הרחבות C, מודולים native של <code>npm</code>) לרוב <strong>איטית פי 5-20</strong>. build של 4 דקות native הופך ל-40+ דקות. אפשרויות טובות יותר:</p>
-<ul><li><strong>Cross-compile</strong> ב-stage שרץ native: <code>FROM --platform=$BUILDPLATFORM golang:1.23 AS build</code> + <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code> — הקומפיילר רץ native, ורק התוצר הוא arm64.</li>
-<li><strong>Runners native לכל ארכיטקטורה</strong>, ואז מחברים: ל-GitHub יש runners מנוהלים של Linux על ARM (<code>ubuntu-24.04-arm</code>), או שמחברים nodes מרוחקים ל-buildx (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
+<p>זה עובד, אבל כל <code>RUN</code> של הארכיטקטורה הזרה רץ באמולציה. קומפילציה (Go, Rust, הרחבות C, מודולים native של <code>npm</code>) לרוב <strong>איטית פי 5-20</strong>, ולכן build native של 4 דקות הופך ל-40 ויותר. יש שתי דרכים טובות יותר:</p>
+<ul><li><strong>Cross-compile</strong>: מתחילים את ה-stage עם <code>FROM --platform=$BUILDPLATFORM golang:1.27 AS build</code> ומריצים <code>GOOS=$TARGETOS GOARCH=$TARGETARCH go build</code>. הקומפיילר רץ native, ורק התוצר שלו מיועד ל-arm64.</li>
+<li><strong>Runner native לכל ארכיטקטורה</strong>: ל-GitHub יש runners מנוהלים של Linux על ARM (<code>ubuntu-24.04-arm</code>), ואפשר גם לחבר nodes מרוחקים ל-buildx (<code>docker buildx create --append ssh://arm-builder</code>).</li></ul>
+<p>עם runners נפרדים מקבלים שני images, ולכן הצעד האחרון מחבר אותם תחת tag אחד:</p>
 <pre># job matrix: build amd64 on x86 runner, arm64 on ARM runner, push by digest, then:
 docker buildx imagetools create -t $REG/api:$GIT_SHA \\
   $REG/api@sha256:aaa...(amd64)  $REG/api@sha256:bbb...(arm64)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תאמת את ה-index לפני שמשחררים: <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> חייב להראות את שתי הפלטפורמות, אחרת nodes של arm64 נכשלים עם <code>no match for platform in manifest</code> (או גרוע יותר, <code>exec format error</code> כש-image של ארכיטקטורה אחת מתויג לא נכון).</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: בדוק את ה-index לפני שמשחררים. הפקודה <code>docker buildx imagetools inspect $REG/api:$GIT_SHA</code> חייבת להראות את שתי הפלטפורמות. אחרת nodes של arm64 נכשלים עם <code>no match for platform in manifest</code>, או גרוע יותר, עם <code>exec format error</code> כש-image של ארכיטקטורה אחת מתויג לא נכון.</blockquote>
+<p>אנחנו יודעים מה לבנות. על איזו מכונה, ועם אילו הרשאות?</p>`
       }
     },
     {
-      h: { en: "Rootless builds in CI: no Docker socket", he: "Builds בלי root ב-CI: בלי Docker socket" },
+      h: { en: "Building in CI without giving it the node", he: "לבנות ב-CI בלי לתת לו את ה-node" },
       body: {
-        en: `<p>Mounting <code>/var/run/docker.sock</code> into a CI pod, or running Docker-in-Docker with <code>privileged: true</code>, gives every pipeline root on the node. On Kubernetes runners (and on containerd nodes there is no socket anyway), use a daemonless/rootless builder:</p>
+        en: `<p>The quick way to build inside a CI Pod is to mount <code>/var/run/docker.sock</code>, or to run Docker-in-Docker with <code>privileged: true</code>. Both give every pipeline root on the node, and on containerd nodes there is no such socket anyway. Use a builder that needs no daemon and no root:</p>
 <table><tr><th>Tool</th><th>Notes</th></tr>
 <tr><td><strong>BuildKit rootless</strong> (<code>moby/buildkit:rootless</code>)</td><td>Same engine as <code>docker buildx</code>, same cache features. Runs as UID 1000 with user namespaces; on k8s typically needs seccomp/AppArmor <code>Unconfined</code>, or <code>--oci-worker-no-process-sandbox</code>. Or run a shared buildkitd Deployment and connect with <code>buildctl --addr tcp://...</code> (mTLS).</td></tr>
 <tr><td><strong>Buildah</strong></td><td>Daemonless, Dockerfile-compatible (<code>buildah build</code>), the engine behind <code>podman build</code>. Rootless with <code>/etc/subuid</code> + fuse-overlayfs, or <code>--isolation chroot</code> inside an unprivileged pod.</td></tr>
 <tr><td><strong>Kaniko</strong></td><td>Was the go-to for in-cluster builds without privileges. Google archived the upstream repo in 2025; a community/Chainguard-maintained fork continues. Fine to keep running, but evaluate BuildKit or Buildah for new pipelines.</td></tr>
 <tr><td><strong>Podman</strong></td><td>Daemonless, rootless-by-default Docker-compatible CLI (<code>alias docker=podman</code>); great on dev machines and VM-based CI runners.</td></tr></table>
+<p>For a new pipeline on Kubernetes, rootless BuildKit is a good first choice, because it's the same engine that you already use on your laptop. This builds, pushes and uses the registry cache, all without a daemon:</p>
 <pre># GitLab/any k8s runner: rootless BuildKit, daemonless, push with registry cache
 buildctl-daemonless.sh build \\
   --frontend dockerfile.v0 --local context=. --local dockerfile=. \\
   --output type=image,name=$REG/api:$GIT_SHA,push=true \\
   --export-cache type=registry,ref=$REG/api:buildcache,mode=max \\
   --import-cache type=registry,ref=$REG/api:buildcache</pre>
-<blockquote>💡 Real world: a common platform setup is one dedicated buildkitd pool (on its own nodes, with persistent cache volumes) shared by all pipelines over mTLS — fast warm caches and no privileged CI pods.</blockquote>`,
-        he: `<p>Mount של <code>/var/run/docker.sock</code> לתוך pod של CI, או הרצת Docker-in-Docker עם <code>privileged: true</code>, נותן לכל pipeline הרשאות root על ה-node. ב-runners על Kubernetes (וב-nodes עם containerd אין socket בכלל), משתמשים ב-builder בלי daemon ובלי root:</p>
+<blockquote>💡 Real world: a common platform setup is one dedicated buildkitd pool, on its own nodes and with persistent cache volumes, that all pipelines share over mTLS. The cache is always warm, and no CI Pod is privileged.</blockquote>
+<p>One question is left: how will you prove later what's inside this image?</p>`,
+        he: `<p>הדרך המהירה לבנות בתוך Pod של CI היא לעשות mount ל-<code>/var/run/docker.sock</code>, או להריץ Docker-in-Docker עם <code>privileged: true</code>. שתיהן נותנות לכל pipeline הרשאות root על ה-node, וב-nodes עם containerd ממילא אין socket כזה. השתמש ב-builder שלא צריך daemon ולא צריך root:</p>
 <table><tr><th>כלי</th><th>הערות</th></tr>
 <tr><td><strong>BuildKit rootless</strong> (<code>moby/buildkit:rootless</code>)</td><td>אותו מנוע כמו <code>docker buildx</code>, אותן יכולות cache. רץ כ-UID 1000 עם user namespaces; ב-k8s בדרך כלל צריך seccomp או AppArmor במצב <code>Unconfined</code>, או <code>--oci-worker-no-process-sandbox</code>. אפשר גם להריץ Deployment משותף של buildkitd ולהתחבר עם <code>buildctl --addr tcp://...</code> (mTLS).</td></tr>
 <tr><td><strong>Buildah</strong></td><td>בלי daemon, תואם Dockerfile (<code>buildah build</code>), המנוע שמאחורי <code>podman build</code>. בלי root עם <code>/etc/subuid</code> ו-fuse-overlayfs, או <code>--isolation chroot</code> בתוך pod בלי הרשאות.</td></tr>
 <tr><td><strong>Kaniko</strong></td><td>היה הבחירה הקלאסית ל-builds בתוך ה-cluster בלי הרשאות. Google העבירו את ה-repo המקורי לארכיון ב-2025; fork שמתוחזק ע"י הקהילה ו-Chainguard ממשיך. אפשר להמשיך להריץ, אבל ל-pipelines חדשים כדאי לבחון BuildKit או Buildah.</td></tr>
 <tr><td><strong>Podman</strong></td><td>CLI תואם Docker, בלי daemon ובלי root כברירת מחדל (<code>alias docker=podman</code>); מעולה על מחשבי פיתוח וב-CI runners שרצים על VMs.</td></tr></table>
+<p>ל-pipeline חדש על Kubernetes, BuildKit rootless הוא בחירה ראשונה טובה, כי זה אותו מנוע שאתה כבר משתמש בו בלפטופ. הפקודה הזאת בונה, דוחפת ומשתמשת ב-registry cache, והכול בלי daemon:</p>
 <pre># GitLab/any k8s runner: rootless BuildKit, daemonless, push with registry cache
 buildctl-daemonless.sh build \\
   --frontend dockerfile.v0 --local context=. --local dockerfile=. \\
   --output type=image,name=$REG/api:$GIT_SHA,push=true \\
   --export-cache type=registry,ref=$REG/api:buildcache,mode=max \\
   --import-cache type=registry,ref=$REG/api:buildcache</pre>
-<blockquote>💡 מהשטח: setup נפוץ בפלטפורמות הוא pool ייעודי של buildkitd (על nodes משלו, עם volumes קבועים ל-cache) שכל ה-pipelines חולקים דרך mTLS — cache חם ומהיר ובלי pods של CI עם privileged.</blockquote>`
+<blockquote>💡 מהשטח: setup נפוץ בפלטפורמות הוא pool ייעודי של buildkitd, על nodes משלו ועם volumes קבועים ל-cache, שכל ה-pipelines חולקים דרך mTLS. ה-cache תמיד חם, ואף Pod של CI לא רץ עם privileged.</blockquote>
+<p>נשארה שאלה אחת: איך תוכיח אחר כך מה יש בתוך ה-image הזה?</p>`
       }
     },
     {
-      h: { en: "Reproducible builds and provenance", he: "Builds שאפשר לשחזר ו-provenance" },
+      h: { en: "Same source, same image, and a proof", he: "אותו מקור, אותו image, והוכחה" },
       body: {
-        en: `<p>Reproducible = same source → same image digest. It lets you verify that the image in prod really came from commit <code>3f9a2c1</code>, and it means a deleted image can be rebuilt bit-for-bit. The usual sources of drift and their fixes:</p>
-<ul><li><strong>Floating base images</strong> → pin <code>FROM python:3.12-slim@sha256:...</code> and let Renovate/Dependabot bump the digest via PRs.</li>
-<li><strong>Unpinned packages</strong> → lockfiles (<code>package-lock.json</code>, <code>poetry.lock</code>, <code>go.sum</code>); <code>npm ci</code> not <code>npm install</code>; avoid <code>apt-get upgrade</code> in the Dockerfile.</li>
-<li><strong>Timestamps</strong> → set <code>SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)</code>; recent BuildKit can rewrite file timestamps in layers (<code>--output type=image,rewrite-timestamp=true</code>).</li></ul>
-<p>Attach supply-chain metadata at build time — BuildKit generates SLSA <strong>provenance</strong> and an <strong>SBOM</strong> as attestations stored next to the image in the registry, and you can sign the digest with cosign:</p>
+        en: `<p>A build is <strong>reproducible</strong> when the same source always gives the same image digest. Then you can verify that the image in production really came from commit <code>3f9a2c1</code>, and you can rebuild a deleted image bit for bit. Three things usually get in the way:</p>
+<ul><li><strong>Floating base images</strong>. Pin <code>FROM python:3.12-slim@sha256:...</code>, and let Renovate or Dependabot update the digest through PRs.</li>
+<li><strong>Unpinned packages</strong>. Use lockfiles (<code>package-lock.json</code>, <code>poetry.lock</code>, <code>go.sum</code>), run <code>npm ci</code> and not <code>npm install</code>, and avoid <code>apt-get upgrade</code> in the Dockerfile.</li>
+<li><strong>Timestamps</strong>. Set <code>SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)</code>. Recent versions of BuildKit can also rewrite the timestamps of files in the layers (<code>--output type=image,rewrite-timestamp=true</code>).</li></ul>
+<p>The build is also the best moment to write down where the image came from. BuildKit creates SLSA <strong>provenance</strong> and an <strong>SBOM</strong>, and stores them as attestations next to the image in the registry. Then cosign signs the digest:</p>
 <pre>docker buildx build --provenance=mode=max --sbom=true -t $REG/api:$GIT_SHA --push .
 cosign sign --yes $REG/api@sha256:9b2e...c41d       # keyless via OIDC in CI</pre>
-<blockquote>⚠️ Production tip: <code>--provenance=mode=max</code> records build args. One more reason secrets never go in <code>ARG</code>.</blockquote>`,
-        he: `<p>Reproducible = אותו מקור ← אותו digest של image. זה מאפשר לאמת שה-image בפרודקשן באמת הגיע מ-commit <code>3f9a2c1</code>, וזה אומר ש-image שנמחק אפשר לבנות מחדש עד הביט. המקורות הנפוצים לסטייה והתיקונים שלהם:</p>
-<ul><li><strong>Base images שזזים</strong> ← נועלים <code>FROM python:3.12-slim@sha256:...</code> ונותנים ל-Renovate או Dependabot לעדכן את ה-digest דרך PRs.</li>
-<li><strong>חבילות לא נעולות</strong> ← lockfiles (<code>package-lock.json</code>, <code>poetry.lock</code>, <code>go.sum</code>); <code>npm ci</code> ולא <code>npm install</code>; להימנע מ-<code>apt-get upgrade</code> ב-Dockerfile.</li>
-<li><strong>Timestamps</strong> ← מגדירים <code>SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)</code>; גרסאות חדשות של BuildKit יודעות לשכתב timestamps של קבצים בשכבות (<code>--output type=image,rewrite-timestamp=true</code>).</li></ul>
-<p>מצרפים metadata של supply chain בזמן ה-build — BuildKit מייצר <strong>provenance</strong> של SLSA ו-<strong>SBOM</strong> בתור attestations שנשמרים ליד ה-image ב-registry, ואפשר לחתום על ה-digest עם cosign:</p>
+<blockquote>⚠️ Production tip: <code>--provenance=mode=max</code> records the build args. That's one more reason why secrets never go in <code>ARG</code>.</blockquote>
+<p>Now fix that typo again. The runner is still empty, but it pulls yesterday's layers from the registry, rebuilds only the code, and finishes in under two minutes. If you do just one thing after this lesson, add <code>--cache-to</code> with <code>mode=max</code> and read the output with <code>--progress=plain</code>.</p>
+<p>A fast build of a huge image is still a slow deploy, so continue with <a href="#/lesson/container-slim-images">slim images</a>. To see where the build fits in the whole pipeline, follow <a href="#/lesson/flow-commit-to-prod">a commit all the way to production</a>.</p>`,
+        he: `<p>build הוא <strong>reproducible</strong> כשאותו מקור נותן תמיד את אותו digest של image. ככה אפשר לאמת שה-image בפרודקשן באמת הגיע מ-commit <code>3f9a2c1</code>, ואפשר לבנות מחדש image שנמחק, עד הביט. שלושה דברים מפריעים בדרך כלל:</p>
+<ul><li><strong>Base images שזזים</strong>. נעל <code>FROM python:3.12-slim@sha256:...</code>, ותן ל-Renovate או ל-Dependabot לעדכן את ה-digest דרך PRs.</li>
+<li><strong>חבילות לא נעולות</strong>. השתמש ב-lockfiles (<code>package-lock.json</code>, <code>poetry.lock</code>, <code>go.sum</code>), הרץ <code>npm ci</code> ולא <code>npm install</code>, והימנע מ-<code>apt-get upgrade</code> ב-Dockerfile.</li>
+<li><strong>Timestamps</strong>. הגדר <code>SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)</code>. גרסאות חדשות של BuildKit יודעות גם לשכתב את ה-timestamps של הקבצים בשכבות (<code>--output type=image,rewrite-timestamp=true</code>).</li></ul>
+<p>ה-build הוא גם הרגע הטוב ביותר לרשום מאיפה ה-image הגיע. BuildKit מייצר <strong>provenance</strong> של SLSA ו-<strong>SBOM</strong>, ושומר אותם כ-attestations ליד ה-image ב-registry. אחר כך cosign חותם על ה-digest:</p>
 <pre>docker buildx build --provenance=mode=max --sbom=true -t $REG/api:$GIT_SHA --push .
 cosign sign --yes $REG/api@sha256:9b2e...c41d       # keyless via OIDC in CI</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>--provenance=mode=max</code> מתעד את ה-build args. עוד סיבה לכך ש-secrets אף פעם לא נכנסים ל-<code>ARG</code>.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: <code>--provenance=mode=max</code> מתעד את ה-build args. זאת עוד סיבה לכך ש-secrets אף פעם לא נכנסים ל-<code>ARG</code>.</blockquote>
+<p>עכשיו תקן שוב את שגיאת הכתיב. ה-runner עדיין ריק, אבל הוא מושך מה-registry את השכבות של אתמול, בונה מחדש רק את הקוד, ומסיים תוך פחות משתי דקות. אם תעשה רק דבר אחד אחרי השיעור הזה, הוסף <code>--cache-to</code> עם <code>mode=max</code> וקרא את הפלט עם <code>--progress=plain</code>.</p>
+<p>build מהיר של image ענק הוא עדיין deploy איטי, אז המשך אל השיעור על <a href="#/lesson/container-slim-images">images רזים</a>. כדי לראות איפה ה-build נמצא בתוך כל ה-pipeline, לווה <a href="#/lesson/flow-commit-to-prod">commit אחד עד פרודקשן</a>.</p>`
       }
     }
   ],
@@ -793,25 +875,32 @@ INFRA.lessons.push({
     en: "Ship only what the process needs: a static binary on scratch, a runtime on distroless/Chainguard/chiseled, or a slim Debian base — run as non-root with a read-only rootfs, debug with ephemeral containers instead of a shell, and triage scanner output by fixability and reachability, not raw count.",
     he: "שולחים רק מה שהתהליך צריך: בינארי סטטי על scratch, runtime על distroless, Chainguard או chiseled, או base רזה של Debian — מריצים כ-non-root עם rootfs לקריאה בלבד, מדבגים עם ephemeral containers במקום shell, ועושים טריאז' לפלט של הסורק לפי האם יש תיקון והאם הקוד נגיש, לא לפי המספר הגולמי."
   },
+  intro: {
+    en: `<p>The security scanner sends you a report on a small Node service: hundreds of vulnerabilities. You open it and find problems in Perl, in ImageMagick and in Subversion. Your service uses none of them. You didn't install them either. They came with the line <code>FROM node:22</code>.</p>
+<p>That one line also decides how long a new node waits for the image, and what an attacker finds if they get in. In this lesson we'll choose a base that contains only what the process needs, avoid the traps on the way, debug a container that has no shell, and turn a list of hundreds into the few items that are really worth fixing.</p>`,
+    he: `<p>סורק האבטחה שולח לך דוח על שירות Node קטן: מאות פגיעויות. אתה פותח אותו ומוצא בעיות ב-Perl, ב-ImageMagick וב-Subversion. השירות שלך לא משתמש באף אחד מהם. גם לא אתה התקנת אותם. הם הגיעו עם השורה <code>FROM node:22</code>.</p>
+<p>השורה הזאת קובעת גם כמה זמן node חדש מחכה ל-image, ומה תוקף מוצא אם הוא מצליח להיכנס. בשיעור הזה נבחר base שיש בו רק מה שהתהליך צריך, נתחמק מהמלכודות בדרך, נדבג קונטיינר שאין בו shell, ונהפוך רשימה של מאות לכמה הפריטים שבאמת שווה לתקן.</p>`
+  },
   analogy: {
     en: "A full base image is moving house with every drawer and junk box \"just in case\" — every box is something a burglar can use. A slim image is packing a carry-on: only what you'll actually use on this trip. And when you need a screwdriver at the destination, you don't pack one forever — you borrow one from the neighbor for ten minutes (kubectl debug).",
     he: "Base image מלא זה לעבור דירה עם כל מגירה וכל קופסת זבל \"ליתר ביטחון\" — כל קופסה היא משהו שפורץ יכול להשתמש בו. image רזה זה לארוז טרולי: רק מה שבאמת תשתמש בו בטיול הזה. וכשאתה צריך מברג ביעד, אתה לא סוחב אחד לתמיד — אתה שואל מהשכן לעשר דקות (kubectl debug)."
   },
   sections: [
     {
-      h: { en: "The menu of minimal bases", he: "התפריט של base images מינימליים" },
+      h: { en: "Choosing the first line: what's inside each base", he: "לבחור את השורה הראשונה: מה יש בכל base" },
       body: {
-        en: `<table><tr><th>Base</th><th>What's inside</th><th>Typical size</th><th>Use for</th></tr>
-<tr><td><code>scratch</code></td><td>Nothing — empty filesystem</td><td>= your binary (5-20 MB)</td><td>Static Go/Rust binaries</td></tr>
-<tr><td><code>gcr.io/distroless/static-debian12</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> with <code>nonroot</code> (65532)</td><td>~2 MB</td><td>Static binaries that need TLS/timezones</td></tr>
-<tr><td><code>gcr.io/distroless/base-debian12</code>, <code>java21-debian12</code>, <code>nodejs22-debian12</code>, <code>python3-debian12</code></td><td>glibc (+ runtime), no shell, no package manager</td><td>~20-200 MB</td><td>Dynamically linked apps, JVM, Node, Python</td></tr>
+        en: `<p>There are more choices than "full" and "alpine". The table goes roughly from the emptiest to the most familiar:</p>
+<table><tr><th>Base</th><th>What's inside</th><th>Typical size</th><th>Use for</th></tr>
+<tr><td><code>scratch</code></td><td>Nothing, an empty filesystem</td><td>= your binary (5-20 MB)</td><td>Static Go/Rust binaries</td></tr>
+<tr><td><code>gcr.io/distroless/static-debian13</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> with <code>nonroot</code> (65532)</td><td>~2 MB</td><td>Static binaries that need TLS/timezones</td></tr>
+<tr><td><code>gcr.io/distroless/base-debian13</code>, <code>java21-debian13</code>, <code>nodejs22-debian13</code>, <code>python3-debian13</code></td><td>glibc (+ runtime), no shell, no package manager</td><td>~20-200 MB</td><td>Dynamically linked apps, JVM, Node, Python</td></tr>
 <tr><td><strong>Chainguard images</strong> (<code>cgr.dev/chainguard/*</code>)</td><td>Built on <strong>Wolfi</strong> (glibc "undistro"), rebuilt daily, SBOM + signatures; <code>-dev</code> variants include a shell/apk</td><td>Small</td><td>Low-CVE production bases (free tier offers limited tags; pinned versions are commercial)</td></tr>
 <tr><td><strong>Ubuntu chiseled</strong></td><td>Ubuntu packages sliced to only needed files with <code>chisel</code>; no shell</td><td>Small</td><td>.NET (Microsoft ships <code>-chiseled</code> tags), Ubuntu-standardized orgs</td></tr>
 <tr><td><code>*-slim</code> (Debian)</td><td>Debian minus docs/extras; has shell + apt</td><td>~75-150 MB</td><td>Default pragmatic choice</td></tr>
 <tr><td><code>alpine</code></td><td>BusyBox + apk + <strong>musl</strong> libc</td><td>~8 MB</td><td>Small tools; be careful with glibc-assuming apps</td></tr></table>
-<p>Illustrative sizes for the same Node app: <code>node:22</code> ~1.1 GB, <code>node:22-slim</code> ~240 MB, distroless nodejs ~170 MB. Python: <code>python:3.12</code> ~1 GB vs <code>-slim</code> ~150 MB. Go on <code>scratch</code>: 12 MB.</p>
+<p>What does it change in practice? For the same Node application, <code>node:22</code> gives about 1.1 GB, <code>node:22-slim</code> about 240 MB, and the distroless nodejs image about 170 MB. In Python, <code>python:3.12</code> is about 1 GB and <code>-slim</code> about 150 MB. A Go service on <code>scratch</code> can be 12 MB, and this is how you build it:</p>
 <pre># Go on scratch: static binary + certs + non-root user
-FROM golang:1.23 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -823,18 +912,21 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/api /api
 USER 65532:65532
 ENTRYPOINT ["/api"]</pre>
-<blockquote>⚠️ Production tip: on <code>scratch</code> there are no CA certs (TLS fails with <code>x509: certificate signed by unknown authority</code>), no <code>/etc/passwd</code>, no tzdata (<code>time.LoadLocation</code> fails — embed with <code>import _ "time/tzdata"</code>). <code>distroless/static</code> solves all three.</blockquote>`,
-        he: `<table><tr><th>Base</th><th>מה יש בפנים</th><th>גודל טיפוסי</th><th>מתאים ל-</th></tr>
-<tr><td><code>scratch</code></td><td>כלום — filesystem ריק</td><td>= הבינארי שלך (5-20 MB)</td><td>בינאריים סטטיים של Go או Rust</td></tr>
-<tr><td><code>gcr.io/distroless/static-debian12</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> עם <code>nonroot</code> (65532)</td><td>בערך 2 MB</td><td>בינאריים סטטיים שצריכים TLS או timezones</td></tr>
-<tr><td><code>gcr.io/distroless/base-debian12</code>, <code>java21-debian12</code>, <code>nodejs22-debian12</code>, <code>python3-debian12</code></td><td>glibc (+ runtime), בלי shell, בלי מנהל חבילות</td><td>בערך 20-200 MB</td><td>אפליקציות עם linking דינמי, JVM, Node, Python</td></tr>
+<p>The first stage has the whole Go toolchain, and none of it reaches the second. The final image holds two files, the certificates and the binary.</p>
+<blockquote>⚠️ Production tip: on <code>scratch</code> there are no CA certs (TLS fails with <code>x509: certificate signed by unknown authority</code>), no <code>/etc/passwd</code>, and no tzdata (<code>time.LoadLocation</code> fails, unless you embed it with <code>import _ "time/tzdata"</code>). <code>distroless/static</code> solves all three.</blockquote>
+<p>Alpine is on the list too, small and with a shell. Why isn't it simply the answer?</p>`,
+        he: `<p>יש יותר אפשרויות מ"מלא" ו-"alpine". הטבלה מסודרת בערך מהריק ביותר אל המוכר ביותר:</p>
+<table><tr><th>Base</th><th>מה יש בפנים</th><th>גודל טיפוסי</th><th>מתאים ל-</th></tr>
+<tr><td><code>scratch</code></td><td>כלום, filesystem ריק</td><td>= הבינארי שלך (5-20 MB)</td><td>בינאריים סטטיים של Go או Rust</td></tr>
+<tr><td><code>gcr.io/distroless/static-debian13</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> עם <code>nonroot</code> (65532)</td><td>בערך 2 MB</td><td>בינאריים סטטיים שצריכים TLS או timezones</td></tr>
+<tr><td><code>gcr.io/distroless/base-debian13</code>, <code>java21-debian13</code>, <code>nodejs22-debian13</code>, <code>python3-debian13</code></td><td>glibc (+ runtime), בלי shell, בלי מנהל חבילות</td><td>בערך 20-200 MB</td><td>אפליקציות עם linking דינמי, JVM, Node, Python</td></tr>
 <tr><td><strong>Chainguard images</strong> (<code>cgr.dev/chainguard/*</code>)</td><td>בנויים על <strong>Wolfi</strong> ("undistro" עם glibc), נבנים מחדש כל יום, עם SBOM וחתימות; גרסאות <code>-dev</code> כוללות shell ו-apk</td><td>קטן</td><td>bases לפרודקשן עם מעט CVEs (ה-tier החינמי נותן tags מוגבלים; גרסאות נעולות הן מסחריות)</td></tr>
-<tr><td><strong>Ubuntu chiseled</strong></td><td>חבילות Ubuntu שנחתכו רק לקבצים הנחוצים עם <code>chisel</code>; בלי shell</td><td>קטן</td><td>.NET (Microsoft מפרסמים tags של <code>-chiseled</code>), ארגונים שמתוקננים על Ubuntu</td></tr>
+<tr><td><strong>Ubuntu chiseled</strong></td><td>חבילות Ubuntu שנחתכו רק לקבצים הנחוצים עם <code>chisel</code>; בלי shell</td><td>קטן</td><td>.NET (Microsoft מפרסמים tags של <code>-chiseled</code>), ארגונים שעובדים בסטנדרט של Ubuntu</td></tr>
 <tr><td><code>*-slim</code> (Debian)</td><td>Debian בלי docs ותוספות; יש shell ו-apt</td><td>בערך 75-150 MB</td><td>הבחירה הפרגמטית כברירת מחדל</td></tr>
 <tr><td><code>alpine</code></td><td>BusyBox, apk ו-libc של <strong>musl</strong></td><td>בערך 8 MB</td><td>כלים קטנים; זהירות עם אפליקציות שמניחות glibc</td></tr></table>
-<p>גדלים להמחשה לאותה אפליקציית Node: <code>node:22</code> בערך 1.1 GB, <code>node:22-slim</code> בערך 240 MB, distroless של nodejs בערך 170 MB. ב-Python: <code>python:3.12</code> בערך 1 GB מול <code>-slim</code> בערך 150 MB. Go על <code>scratch</code>: 12 MB.</p>
+<p>מה זה משנה בפועל? לאותה אפליקציית Node, <code>node:22</code> נותן בערך 1.1 GB, <code>node:22-slim</code> בערך 240 MB, וה-image של nodejs ב-distroless בערך 170 MB. ב-Python, <code>python:3.12</code> הוא בערך 1 GB ו-<code>-slim</code> בערך 150 MB. שירות Go על <code>scratch</code> יכול להיות 12 MB, וככה בונים אותו:</p>
 <pre># Go on scratch: static binary + certs + non-root user
-FROM golang:1.23 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -846,45 +938,51 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/api /api
 USER 65532:65532
 ENTRYPOINT ["/api"]</pre>
-<blockquote>⚠️ טיפ לפרודקשן: ב-<code>scratch</code> אין CA certs (TLS נכשל עם <code>x509: certificate signed by unknown authority</code>), אין <code>/etc/passwd</code>, ואין tzdata (<code>time.LoadLocation</code> נכשל — מטמיעים עם <code>import _ "time/tzdata"</code>). <code>distroless/static</code> פותר את שלושתם.</blockquote>`
+<p>ב-stage הראשון נמצא כל ה-toolchain של Go, ושום דבר ממנו לא מגיע לשני. ב-image הסופי יש שני קבצים, התעודות והבינארי.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-<code>scratch</code> אין CA certs (TLS נכשל עם <code>x509: certificate signed by unknown authority</code>), אין <code>/etc/passwd</code>, ואין tzdata (<code>time.LoadLocation</code> נכשל, אלא אם מטמיעים אותו עם <code>import _ "time/tzdata"</code>). <code>distroless/static</code> פותר את שלושתם.</blockquote>
+<p>גם Alpine נמצא ברשימה, קטן ועם shell. למה הוא לא פשוט התשובה?</p>`
       }
     },
     {
-      h: { en: "Alpine and musl: the gotchas", he: "Alpine ו-musl: המלכודות" },
+      h: { en: "Alpine: small, but not the same Linux", he: "Alpine: קטן, אבל לא אותו Linux" },
       body: {
-        en: `<p>Alpine is tiny because it uses <strong>musl</strong> libc and BusyBox instead of glibc and GNU coreutils. That's fine for static tools, but bites real apps:</p>
-<ul><li><strong>Prebuilt binaries/wheels</strong>: Python <code>manylinux</code> wheels target glibc. On Alpine pip falls back to <code>musllinux</code> wheels if they exist — otherwise it compiles from source (needs gcc, takes minutes, image grows). Same for Node native modules and some JDK builds.</li>
-<li><strong>DNS</strong>: musl's resolver behaves differently from glibc — it queries all nameservers in parallel, and before musl 1.2.4 (Alpine 3.18) it had no TCP fallback, so DNS answers larger than 512 bytes (big SRV/TXT records, many A records) failed. Combined with Kubernetes <code>ndots:5</code> search domains it produces confusing intermittent lookup failures.</li>
-<li><strong>Performance</strong>: musl's default malloc can be noticeably slower for allocation-heavy, multi-threaded workloads; teams sometimes swap in jemalloc/mimalloc or move to a glibc base.</li>
-<li><strong>Locale/iconv</strong> and other glibc-specific behaviors differ subtly.</li></ul>
+        en: `<p>Alpine is tiny because it uses the <strong>musl</strong> C library and BusyBox instead of glibc and GNU coreutils. For static tools that's fine. Real applications often assume glibc without knowing it, and then you meet these problems:</p>
+<ul><li><strong>Prebuilt binaries and wheels</strong>. Python's <code>manylinux</code> wheels are built for glibc. On Alpine, pip looks for a <code>musllinux</code> wheel, and if there isn't one it compiles from source, which needs gcc, takes minutes and makes the image bigger. The same happens with native Node modules and some JDK builds.</li>
+<li><strong>DNS</strong>. The musl resolver asks all the nameservers in parallel, and before musl 1.2.4 (Alpine 3.18) it couldn't fall back to TCP. Answers larger than 512 bytes (big SRV/TXT records, many A records) simply failed. Together with the search domains and <code>ndots:5</code> of Kubernetes, you get lookup failures that come and go.</li>
+<li><strong>Performance</strong>. The default malloc of musl can be noticeably slower in multi-threaded programs that allocate a lot. Some teams swap in jemalloc or mimalloc, or move to a glibc base.</li>
+<li><strong>Locale, iconv</strong> and other behaviors that are specific to glibc differ in small ways.</li></ul>
+<p>The first problem is the easiest to see. Install the same package on both bases:</p>
 <pre>$ docker run --rm python:3.12-alpine pip install pandas 2>&amp;1 | tail -2
 # without a musllinux wheel: "Building wheel for pandas (pyproject.toml) ..." for minutes
 $ docker run --rm python:3.12-slim pip install pandas 2>&amp;1 | tail -1
 Successfully installed numpy-... pandas-...     # seconds, prebuilt manylinux wheel</pre>
-<blockquote>💡 Real world: if you want small and glibc, pick distroless, Chainguard (Wolfi is glibc-based) or Debian slim. Choose Alpine deliberately, not by default.</blockquote>`,
-        he: `<p>Alpine קטן כי הוא משתמש ב-libc של <strong>musl</strong> וב-BusyBox במקום glibc ו-GNU coreutils. זה בסדר לכלים סטטיים, אבל נושך אפליקציות אמיתיות:</p>
-<ul><li><strong>בינאריים ו-wheels מוכנים מראש</strong>: wheels של <code>manylinux</code> ב-Python מכוונים ל-glibc. על Alpine ה-pip נופל ל-wheels של <code>musllinux</code> אם הם קיימים — ואחרת הוא מקמפל מהמקור (צריך gcc, לוקח דקות, ה-image גדל). אותו דבר למודולים native של Node ולחלק מה-builds של JDK.</li>
-<li><strong>DNS</strong>: ה-resolver של musl מתנהג אחרת מזה של glibc — הוא שואל את כל ה-nameservers במקביל, ולפני musl 1.2.4 (Alpine 3.18) לא היה לו fallback ל-TCP, אז תשובות DNS גדולות מ-512 בייט (רשומות SRV/TXT גדולות, הרבה רשומות A) נכשלו. ביחד עם search domains ו-<code>ndots:5</code> של Kubernetes זה יוצר כישלוני lookup לסירוגין שקשה להבין.</li>
-<li><strong>ביצועים</strong>: ה-malloc ברירת המחדל של musl יכול להיות איטי בצורה מורגשת לעומסים מרובי threads שמקצים הרבה זיכרון; צוותים לפעמים מחליפים ל-jemalloc או mimalloc או עוברים ל-base עם glibc.</li>
-<li><strong>Locale ו-iconv</strong> והתנהגויות אחרות שספציפיות ל-glibc שונות בדקויות.</li></ul>
+<blockquote>💡 Real world: if you want an image that is small and also has glibc, pick distroless, Chainguard (Wolfi is based on glibc) or Debian slim. Choose Alpine deliberately, not by default.</blockquote>
+<p>You have a smaller base. Is it also safer, or does the report just look nicer?</p>`,
+        he: `<p>Alpine קטן כי הוא משתמש בספריית ה-C של <strong>musl</strong> וב-BusyBox במקום glibc ו-GNU coreutils. לכלים סטטיים זה בסדר. אפליקציות אמיתיות הרבה פעמים מניחות glibc בלי לדעת את זה, ואז פוגשים את הבעיות האלה:</p>
+<ul><li><strong>בינאריים ו-wheels מוכנים מראש</strong>. ה-wheels של <code>manylinux</code> ב-Python בנויים ל-glibc. על Alpine, ה-pip מחפש wheel של <code>musllinux</code>, ואם אין כזה הוא מקמפל מהמקור, וזה דורש gcc, לוקח דקות ומגדיל את ה-image. אותו דבר קורה עם מודולים native של Node ועם חלק מה-builds של JDK.</li>
+<li><strong>DNS</strong>. ה-resolver של musl שואל את כל ה-nameservers במקביל, ולפני musl 1.2.4 (Alpine 3.18) הוא לא ידע לעבור ל-TCP. תשובות גדולות מ-512 בייט (רשומות SRV/TXT גדולות, הרבה רשומות A) פשוט נכשלו. ביחד עם ה-search domains ו-<code>ndots:5</code> של Kubernetes, מקבלים כישלונות lookup שבאים והולכים.</li>
+<li><strong>ביצועים</strong>. ה-malloc ברירת המחדל של musl יכול להיות איטי בצורה מורגשת בתוכנות מרובות threads שמקצות הרבה זיכרון. יש צוותים שמחליפים ל-jemalloc או mimalloc, או עוברים ל-base עם glibc.</li>
+<li><strong>Locale, iconv</strong> והתנהגויות אחרות שספציפיות ל-glibc שונות בפרטים קטנים.</li></ul>
+<p>את הבעיה הראשונה הכי קל לראות. התקן את אותה חבילה על שני ה-bases:</p>
 <pre>$ docker run --rm python:3.12-alpine pip install pandas 2>&amp;1 | tail -2
 # without a musllinux wheel: "Building wheel for pandas (pyproject.toml) ..." for minutes
 $ docker run --rm python:3.12-slim pip install pandas 2>&amp;1 | tail -1
 Successfully installed numpy-... pandas-...     # seconds, prebuilt manylinux wheel</pre>
-<blockquote>💡 מהשטח: אם אתה רוצה קטן וגם glibc, תבחר distroless, Chainguard (Wolfi מבוסס glibc) או Debian slim. בוחרים Alpine בכוונה, לא כברירת מחדל.</blockquote>`
+<blockquote>💡 מהשטח: אם אתה רוצה image קטן שיש בו גם glibc, בחר distroless, Chainguard (Wolfi מבוסס על glibc) או Debian slim. בחר ב-Alpine בכוונה, לא כברירת מחדל.</blockquote>
+<p>יש לך base קטן יותר. האם הוא גם בטוח יותר, או שרק הדוח נראה יפה יותר?</p>`
       }
     },
     {
-      h: { en: "Size vs attack surface: what the CVE count really says", he: "גודל מול שטח תקיפה: מה מספר ה-CVEs באמת אומר" },
+      h: { en: "What the number of CVEs really says", he: "מה מספר ה-CVEs באמת אומר" },
       body: {
-        en: `<p>An illustrative Trivy run against bases for the same app (numbers move weekly — run it yourself):</p>
+        en: `<p>Here is an illustration of what Trivy finds in different bases for the same application. The numbers move every week, so run it yourself:</p>
 <table><tr><th>Image</th><th>Packages</th><th>CVEs (all)</th><th>HIGH+CRITICAL</th></tr>
 <tr><td><code>node:22</code> (Debian full)</td><td>~400+</td><td>hundreds</td><td>dozens</td></tr>
 <tr><td><code>node:22-slim</code></td><td>~100</td><td>tens</td><td>a few</td></tr>
 <tr><td>distroless nodejs22</td><td>~20</td><td>a handful</td><td>usually 0-2</td></tr>
 <tr><td>Chainguard node</td><td>~15</td><td>often 0</td><td>often 0</td></tr></table>
-<p>Fewer packages means fewer CVEs to triage and fewer tools for an attacker (no <code>sh</code>, <code>curl</code>, <code>apt</code>). But the count is not the risk: most CVEs in a full image are LOW, unfixed, or in packages your process never loads. Size also matters operationally: smaller images pull faster on every scale-up and node replacement.</p>
-<p>Harden at runtime too — slim image + locked-down pod:</p>
+<p>Fewer packages mean fewer CVEs to go through, and fewer tools for an attacker, who finds no <code>sh</code>, no <code>curl</code> and no <code>apt</code>. But the count isn't the risk. Most of the CVEs in a full image are LOW, have no fix, or sit in packages that your process never loads. There's also a benefit that has nothing to do with security: a smaller image is pulled faster on every scale-up and node replacement.</p>
+<p>A slim image is half of the hardening. The other half is in the Pod, where you limit what the process may do:</p>
 <pre>securityContext:            # container level
   runAsNonRoot: true
   runAsUser: 65532
@@ -896,15 +994,17 @@ volumeMounts:
 - { name: tmp, mountPath: /tmp }    # apps that need scratch space get an emptyDir
 volumes:
 - { name: tmp, emptyDir: { sizeLimit: 256Mi } }</pre>
-<blockquote>⚠️ Production tip: <code>runAsNonRoot: true</code> with an image whose <code>USER</code> is a name (not numeric) fails with <code>container has runAsNonRoot and image has non-numeric user</code>. Use <code>USER 65532</code> or set <code>runAsUser</code>.</blockquote>`,
-        he: `<p>הרצה להמחשה של Trivy מול bases שונים לאותה אפליקציה (המספרים זזים כל שבוע — תריץ בעצמך):</p>
+<p>The process isn't root, can't get more privileges, and can't write to its own filesystem. The <code>emptyDir</code> at the end is there because many applications still need a place for temporary files.</p>
+<blockquote>⚠️ Production tip: <code>runAsNonRoot: true</code> with an image whose <code>USER</code> is a name and not a number fails with <code>container has runAsNonRoot and image has non-numeric user</code>. Use <code>USER 65532</code> or set <code>runAsUser</code>.</blockquote>
+<p>The attacker has no shell now. And neither do you.</p>`,
+        he: `<p>הנה המחשה של מה ש-Trivy מוצא ב-bases שונים לאותה אפליקציה. המספרים זזים כל שבוע, אז הרץ בעצמך:</p>
 <table><tr><th>Image</th><th>חבילות</th><th>CVEs (הכל)</th><th>HIGH+CRITICAL</th></tr>
 <tr><td><code>node:22</code> (Debian מלא)</td><td>בערך 400+</td><td>מאות</td><td>עשרות</td></tr>
 <tr><td><code>node:22-slim</code></td><td>בערך 100</td><td>עשרות</td><td>כמה</td></tr>
 <tr><td>distroless nodejs22</td><td>בערך 20</td><td>קומץ</td><td>בדרך כלל 0-2</td></tr>
 <tr><td>Chainguard node</td><td>בערך 15</td><td>הרבה פעמים 0</td><td>הרבה פעמים 0</td></tr></table>
-<p>פחות חבילות זה פחות CVEs לטריאז' ופחות כלים לתוקף (אין <code>sh</code>, <code>curl</code>, <code>apt</code>). אבל המספר הוא לא הסיכון: רוב ה-CVEs ב-image מלא הם LOW, בלי תיקון, או בחבילות שהתהליך שלך אף פעם לא טוען. גם לגודל יש משמעות תפעולית: images קטנים נמשכים מהר יותר בכל scale-up ובכל החלפת node.</p>
-<p>מקשיחים גם ב-runtime — image רזה ו-pod נעול:</p>
+<p>פחות חבילות אומר פחות CVEs לעבור עליהם, ופחות כלים לתוקף, שלא מוצא <code>sh</code>, <code>curl</code> או <code>apt</code>. אבל המספר הוא לא הסיכון. רוב ה-CVEs ב-image מלא הם LOW, או בלי תיקון, או בחבילות שהתהליך שלך אף פעם לא טוען. יש גם יתרון שלא קשור לאבטחה: image קטן נמשך מהר יותר בכל scale-up ובכל החלפה של node.</p>
+<p>image רזה הוא חצי מההקשחה. החצי השני נמצא ב-Pod, שבו מגבילים מה התהליך רשאי לעשות:</p>
 <pre>securityContext:            # container level
   runAsNonRoot: true
   runAsUser: 65532
@@ -916,13 +1016,15 @@ volumeMounts:
 - { name: tmp, mountPath: /tmp }    # apps that need scratch space get an emptyDir
 volumes:
 - { name: tmp, emptyDir: { sizeLimit: 256Mi } }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>runAsNonRoot: true</code> עם image שה-<code>USER</code> שלו הוא שם (לא מספר) נכשל עם <code>container has runAsNonRoot and image has non-numeric user</code>. תשתמש ב-<code>USER 65532</code> או תגדיר <code>runAsUser</code>.</blockquote>`
+<p>התהליך לא רץ כ-root, לא יכול לקבל עוד הרשאות, ולא יכול לכתוב ל-filesystem של עצמו. ה-<code>emptyDir</code> בסוף נמצא שם כי הרבה אפליקציות עדיין צריכות מקום לקבצים זמניים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>runAsNonRoot: true</code> עם image שה-<code>USER</code> שלו הוא שם ולא מספר נכשל עם <code>container has runAsNonRoot and image has non-numeric user</code>. השתמש ב-<code>USER 65532</code> או הגדר <code>runAsUser</code>.</blockquote>
+<p>לתוקף אין עכשיו shell. וגם לך אין.</p>`
       }
     },
     {
-      h: { en: "Debugging an image with no shell", he: "לדבג image בלי shell" },
+      h: { en: "Debugging a container that has no shell", he: "לדבג קונטיינר שאין בו shell" },
       body: {
-        en: `<p>"But how do I debug it?" is the #1 objection to distroless. Answer: you don't put tools in the image; you <strong>attach</strong> them when needed with an <strong>ephemeral container</strong> (GA since Kubernetes 1.25) that shares the pod's namespaces:</p>
+        en: `<p>"But how do I debug it?" is the first objection to distroless. The answer is that the tools don't have to live in the image. You <strong>attach</strong> them when you need them, in an <strong>ephemeral container</strong> (GA since Kubernetes 1.25) that shares the namespaces of the Pod. First we see the problem, and then three ways around it:</p>
 <pre>$ kubectl exec -it api-7d9f-x2k -- sh
 error: ... exec: "sh": executable file not found in $PATH
 
@@ -939,9 +1041,11 @@ $ kubectl debug api-7d9f-x2k -it --copy-to=api-debug --container=api --image=cgr
 
 # debug the node itself (host fs mounted at /host)
 $ kubectl debug node/ip-10-0-11-87 -it --image=ubuntu:24.04</pre>
-<p>Other options: distroless <code>:debug</code> tags include a BusyBox shell (use in staging only); Chainguard <code>-dev</code> variants include a shell and apk; <code>nsenter</code> from the node for platform engineers.</p>
-<blockquote>💡 Real world: ephemeral containers can't be removed until the pod is deleted, and they ignore resource limits by default — fine for debugging, but restrict <code>pods/ephemeralcontainers</code> in RBAC to the people who should do it.</blockquote>`,
-        he: `<p>"אבל איך אני מדבג את זה?" היא ההתנגדות מספר 1 ל-distroless. התשובה: לא שמים כלים ב-image; <strong>מחברים</strong> אותם כשצריך עם <strong>ephemeral container</strong> (GA מאז Kubernetes 1.25) שחולק את ה-namespaces של ה-pod:</p>
+<p>In the first way, <code>--target=api</code> lets the debug container see the application's processes, and <code>/proc/1/root</code> is the application's filesystem. The second starts a copy of the Pod with another command, which helps when the original crashes right away. The third is for problems of the node itself.</p>
+<p>There are other options as well. Distroless has <code>:debug</code> tags with a BusyBox shell (for staging only), the <code>-dev</code> variants of Chainguard include a shell and apk, and platform engineers can use <code>nsenter</code> from the node.</p>
+<blockquote>💡 Real world: an ephemeral container can't be removed until the Pod is deleted, and by default it has no resource limits. That's fine for debugging, but in RBAC allow <code>pods/ephemeralcontainers</code> only to the people who should do it.</blockquote>
+<p>With that objection answered, let's go back to the scanner's report.</p>`,
+        he: `<p>"אבל איך אני מדבג את זה?" היא ההתנגדות הראשונה ל-distroless. התשובה היא שהכלים לא חייבים לגור ב-image. <strong>מחברים</strong> אותם כשצריך, בתוך <strong>ephemeral container</strong> (GA מאז Kubernetes 1.25) שחולק את ה-namespaces של ה-Pod. קודם רואים את הבעיה, ואחריה שלוש דרכים לעקוף אותה:</p>
 <pre>$ kubectl exec -it api-7d9f-x2k -- sh
 error: ... exec: "sh": executable file not found in $PATH
 
@@ -958,14 +1062,17 @@ $ kubectl debug api-7d9f-x2k -it --copy-to=api-debug --container=api --image=cgr
 
 # debug the node itself (host fs mounted at /host)
 $ kubectl debug node/ip-10-0-11-87 -it --image=ubuntu:24.04</pre>
-<p>אפשרויות נוספות: ל-distroless יש tags של <code>:debug</code> עם shell של BusyBox (רק ב-staging); לגרסאות <code>-dev</code> של Chainguard יש shell ו-apk; ו-<code>nsenter</code> מה-node למהנדסי פלטפורמה.</p>
-<blockquote>💡 מהשטח: אי אפשר להסיר ephemeral containers עד שה-pod נמחק, והם מתעלמים מ-resource limits כברירת מחדל — בסדר לדיבוג, אבל תגביל את <code>pods/ephemeralcontainers</code> ב-RBAC לאנשים שאמורים לעשות את זה.</blockquote>`
+<p>בדרך הראשונה, <code>--target=api</code> נותן לקונטיינר הדיבוג לראות את התהליכים של האפליקציה, ו-<code>/proc/1/root</code> הוא ה-filesystem שלה. השנייה מעלה עותק של ה-Pod עם פקודה אחרת, וזה עוזר כשהמקורי קורס מיד. השלישית מיועדת לבעיות של ה-node עצמו.</p>
+<p>יש גם אפשרויות אחרות. ל-distroless יש tags של <code>:debug</code> עם shell של BusyBox (רק ל-staging), גרסאות ה-<code>-dev</code> של Chainguard כוללות shell ו-apk, ומהנדסי פלטפורמה יכולים להשתמש ב-<code>nsenter</code> מתוך ה-node.</p>
+<blockquote>💡 מהשטח: אי אפשר להסיר ephemeral container עד שה-Pod נמחק, וכברירת מחדל אין לו resource limits. לדיבוג זה בסדר, אבל ב-RBAC תן <code>pods/ephemeralcontainers</code> רק לאנשים שאמורים לעשות את זה.</blockquote>
+<p>אחרי שענינו על ההתנגדות הזאת, נחזור לדוח של הסורק.</p>`
       }
     },
     {
-      h: { en: "Scanning with Trivy/Grype and triaging CVEs", he: "סריקה עם Trivy או Grype וטריאז' של CVEs" },
+      h: { en: "From hundreds of findings to the few that matter", he: "ממאות ממצאים למעטים שחשובים" },
       body: {
-        en: `<pre>$ trivy image --severity HIGH,CRITICAL --ignore-unfixed $REG/api:3f9a2c1
+        en: `<p>The first step is to ask the scanner a better question. <code>--ignore-unfixed</code> hides everything that you can't fix today anyway:</p>
+<pre>$ trivy image --severity HIGH,CRITICAL --ignore-unfixed $REG/api:3f9a2c1
 $REG/api:3f9a2c1 (debian 12.8)
 Total: 2 (HIGH: 1, CRITICAL: 1)
 ┌──────────┬────────────────┬──────────┬───────────────────┬───────────────┐
@@ -975,13 +1082,16 @@ Total: 2 (HIGH: 1, CRITICAL: 1)
 │ zlib1g   │ CVE-2023-XXXXX │ HIGH     │ 1:1.2.13.dfsg-1   │ 1:1.2.13.dfsg-1+deb12u1 │
 └──────────┴────────────────┴──────────┴───────────────────┴───────────────┘
 $ grype $REG/api:3f9a2c1 --only-fixed --fail-on high      # alternative scanner, CI gate</pre>
-<p>A triage flow that keeps the team sane:</p>
-<ol><li><strong>Fixable?</strong> If a fixed version exists, the fix is usually "rebuild on the latest patched base" — automate weekly rebuilds and Renovate base-digest PRs. Gate CI on fixable HIGH/CRITICAL only (<code>--ignore-unfixed</code>, <code>--only-fixed</code>).</li>
-<li><strong>Reachable/exploitable?</strong> A CVE in <code>perl</code> in an image that runs a Go binary isn't on your attack path. Check EPSS and the CISA KEV list to prioritize the ones actually exploited.</li>
-<li><strong>Document "not affected"</strong> with a reason and expiry — <code>.trivyignore</code> entries or, better, <strong>VEX</strong> statements (OpenVEX) that scanners understand: <code>trivy image --vex ./api.openvex.json ...</code></li>
-<li><strong>Rescan what's running</strong>, not just what you build: new CVEs land on old images every day (Trivy Operator, ECR enhanced scanning, Artifact Analysis).</li></ol>
-<blockquote>⚠️ Production tip: a policy of "zero CVEs of any severity" on a Debian full base is unreachable and trains engineers to ignore the scanner. Shrink the base first, then enforce a strict gate on what's left.</blockquote>`,
-        he: `<pre>$ trivy image --severity HIGH,CRITICAL --ignore-unfixed $REG/api:3f9a2c1
+<p>Two findings are left, and next to each one there's a version that fixes it. Work through what remains in this order:</p>
+<ol><li><strong>Is there a fix?</strong> If so, it's usually "rebuild on the latest patched base". Automate it with weekly rebuilds and with Renovate PRs that update the base digest. Let CI fail only on fixable HIGH and CRITICAL findings (<code>--ignore-unfixed</code>, <code>--only-fixed</code>).</li>
+<li><strong>Can anybody reach it?</strong> A CVE in <code>perl</code>, in an image that runs a Go binary, isn't on your attack path. EPSS and the CISA KEV list tell you which ones are really being exploited.</li>
+<li><strong>Not affected? Write it down</strong>, with a reason and an expiry date. Use <code>.trivyignore</code>, or better, <strong>VEX</strong> statements (OpenVEX) that scanners understand: <code>trivy image --vex ./api.openvex.json ...</code></li>
+<li><strong>Rescan what's running</strong>, not only what you build. New CVEs are published for old images every day (Trivy Operator, ECR enhanced scanning, Artifact Analysis).</li></ol>
+<blockquote>⚠️ Production tip: a policy of "zero CVEs of any severity" on a full Debian base is unreachable, and it teaches engineers to ignore the scanner. Shrink the base first, and then enforce a strict gate on what's left.</blockquote>
+<p>Back to the report from the beginning. You change one line to a slim or distroless base, and most of the findings disappear together with Perl and ImageMagick. What's left is short enough to read. So the question for every image is simple: what does this process need in order to run? Everything else is weight, and work for you.</p>
+<p>To continue with what the Pod may do and how to enforce it on everybody, read <a href="#/lesson/k8s-security-policy">Kubernetes security and policy</a>. For the kernel mechanisms underneath, see <a href="#/lesson/container-security">container security</a>.</p>`,
+        he: `<p>הצעד הראשון הוא לשאול את הסורק שאלה טובה יותר. הדגל <code>--ignore-unfixed</code> מסתיר את כל מה שממילא אי אפשר לתקן היום:</p>
+<pre>$ trivy image --severity HIGH,CRITICAL --ignore-unfixed $REG/api:3f9a2c1
 $REG/api:3f9a2c1 (debian 12.8)
 Total: 2 (HIGH: 1, CRITICAL: 1)
 ┌──────────┬────────────────┬──────────┬───────────────────┬───────────────┐
@@ -991,12 +1101,14 @@ Total: 2 (HIGH: 1, CRITICAL: 1)
 │ zlib1g   │ CVE-2023-XXXXX │ HIGH     │ 1:1.2.13.dfsg-1   │ 1:1.2.13.dfsg-1+deb12u1 │
 └──────────┴────────────────┴──────────┴───────────────────┴───────────────┘
 $ grype $REG/api:3f9a2c1 --only-fixed --fail-on high      # alternative scanner, CI gate</pre>
-<p>תהליך טריאז' ששומר על השפיות של הצוות:</p>
-<ol><li><strong>יש תיקון?</strong> אם קיימת גרסה מתוקנת, התיקון בדרך כלל הוא "build מחדש על ה-base המעודכן" — מבצעים אוטומציה ל-builds שבועיים ול-PRs של Renovate שמעדכנים את ה-digest של ה-base. מכשילים את ה-CI רק על HIGH או CRITICAL שיש להם תיקון (<code>--ignore-unfixed</code>, <code>--only-fixed</code>).</li>
-<li><strong>נגיש וניתן לניצול?</strong> CVE ב-<code>perl</code> בתוך image שמריץ בינארי של Go לא נמצא במסלול התקיפה שלך. בודקים EPSS ואת רשימת KEV של CISA כדי לתעדף את אלה שבאמת מנוצלים.</li>
-<li><strong>מתעדים "לא מושפע"</strong> עם סיבה ותאריך תפוגה — רשומות ב-<code>.trivyignore</code> או, עדיף, הצהרות <strong>VEX</strong> (OpenVEX) שהסורקים מבינים: <code>trivy image --vex ./api.openvex.json ...</code></li>
-<li><strong>סורקים מחדש את מה שרץ</strong>, לא רק את מה שבונים: CVEs חדשים נוחתים על images ישנים כל יום (Trivy Operator, ECR enhanced scanning, Artifact Analysis).</li></ol>
-<blockquote>⚠️ טיפ לפרודקשן: מדיניות של "אפס CVEs בכל חומרה" על base מלא של Debian היא בלתי אפשרית ומלמדת מהנדסים להתעלם מהסורק. קודם מקטינים את ה-base, ואז אוכפים gate קשוח על מה שנשאר.</blockquote>`
+<p>נשארו שני ממצאים, וליד כל אחד יש גרסה שמתקנת אותו. עבור על מה שנשאר לפי הסדר הזה:</p>
+<ol><li><strong>יש תיקון?</strong> אם כן, הוא בדרך כלל "build מחדש על ה-base המעודכן". הפוך את זה לאוטומטי עם builds שבועיים ועם PRs של Renovate שמעדכנים את ה-digest של ה-base. תן ל-CI להיכשל רק על HIGH ו-CRITICAL שיש להם תיקון (<code>--ignore-unfixed</code>, <code>--only-fixed</code>).</li>
+<li><strong>מישהו יכול להגיע אליו?</strong> CVE ב-<code>perl</code>, בתוך image שמריץ בינארי של Go, לא נמצא במסלול התקיפה שלך. EPSS ורשימת KEV של CISA אומרים לך אילו מהם באמת מנוצלים.</li>
+<li><strong>לא מושפע? רשום את זה</strong>, עם סיבה ותאריך תפוגה. השתמש ב-<code>.trivyignore</code>, או עדיף, בהצהרות <strong>VEX</strong> (OpenVEX) שהסורקים מבינים: <code>trivy image --vex ./api.openvex.json ...</code></li>
+<li><strong>סרוק מחדש את מה שרץ</strong>, לא רק את מה שאתה בונה. כל יום מתפרסמים CVEs חדשים על images ישנים (Trivy Operator, ECR enhanced scanning, Artifact Analysis).</li></ol>
+<blockquote>⚠️ טיפ לפרודקשן: מדיניות של "אפס CVEs בכל חומרה" על base מלא של Debian היא בלתי אפשרית, ומלמדת מהנדסים להתעלם מהסורק. קודם הקטן את ה-base, ואז אכוף gate קשוח על מה שנשאר.</blockquote>
+<p>נחזור לדוח מההתחלה. אתה משנה שורה אחת ל-base של slim או distroless, ורוב הממצאים נעלמים ביחד עם Perl ו-ImageMagick. מה שנשאר קצר מספיק כדי לקרוא. לכן השאלה על כל image פשוטה: מה התהליך הזה צריך כדי לרוץ? כל השאר הוא משקל, ועבודה בשבילך.</p>
+<p>כדי להמשיך למה שה-Pod רשאי לעשות, ולאיך אוכפים את זה על כולם, קרא את השיעור על <a href="#/lesson/k8s-security-policy">אבטחה ו-policy ב-Kubernetes</a>. על המנגנונים של ה-kernel שמתחת, קרא את השיעור על <a href="#/lesson/container-security">אבטחת קונטיינרים</a>.</p>`
       }
     }
   ],
@@ -1011,7 +1123,7 @@ $ grype $REG/api:3f9a2c1 --only-fixed --fail-on high      # alternative scanner,
    + debug:   kubectl debug --target (ephemeral container), not a shell in the image`,
   handsOn: [
     { cmd: "docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'node|python|distroless'", what: { en: "Compare the sizes of full, slim and distroless bases you have locally.", he: "להשוות גדלים של bases מלאים, slim ו-distroless שיש לך מקומית." } },
-    { cmd: "trivy image --severity HIGH,CRITICAL --ignore-unfixed node:22 && trivy image --severity HIGH,CRITICAL --ignore-unfixed gcr.io/distroless/nodejs22-debian12", what: { en: "See the fixable HIGH/CRITICAL difference between a full and a distroless base.", he: "לראות את ההבדל ב-HIGH/CRITICAL שיש להם תיקון בין base מלא ל-distroless." } },
+    { cmd: "trivy image --severity HIGH,CRITICAL --ignore-unfixed node:22 && trivy image --severity HIGH,CRITICAL --ignore-unfixed gcr.io/distroless/nodejs22-debian13", what: { en: "See the fixable HIGH/CRITICAL difference between a full and a distroless base.", he: "לראות את ההבדל ב-HIGH/CRITICAL שיש להם תיקון בין base מלא ל-distroless." } },
     { cmd: "kubectl debug -it <pod> --image=busybox:1.36 --target=<container> -- sh", what: { en: "Attach an ephemeral debug container to a shell-less pod and inspect /proc/1/root.", he: "לחבר ephemeral container לדיבוג ל-pod בלי shell ולבדוק את /proc/1/root." } },
     { cmd: "docker run --rm --read-only --user 65532 --cap-drop ALL <image>", what: { en: "Test locally that your image works non-root with a read-only rootfs before production does it for you.", he: "לבדוק מקומית שה-image עובד כ-non-root עם rootfs לקריאה בלבד, לפני שפרודקשן יעשה את זה בשבילך." } }
   ],
@@ -1190,8 +1302,8 @@ fluent-bit   24        24        10      24           10
       choices: [
         { label: { en: "Create an ECR pull-through cache rule for Docker Hub (with credentials) and point the DaemonSet at it", he: "ליצור חוק pull-through cache ב-ECR ל-Docker Hub (עם credentials) ולהפנות את ה-DaemonSet אליו" }, next: "s5", score: 15,
           feedback: { en: "Structural fix: one authenticated upstream pull, every node then pulls in-region from ECR via its IAM role.", he: "תיקון מבני: pull מאומת אחד מה-upstream, ואז כל node מושך מ-ECR באותו region דרך ה-IAM role שלו." } },
-        { label: { en: "Wait for the hourly rate-limit window to reset", he: "לחכות שחלון ה-rate limit השעתי יתאפס" }, next: "s5", score: -5,
-          feedback: { en: "It resets — and the 12:00 scale-up burns it again in seconds. 10 pulls/hour per IP doesn't cover 40 nodes.", he: "הוא מתאפס — וה-scale-up של 12:00 שורף אותו שוב תוך שניות. 10 pulls לשעה לכל IP לא מכסים 40 nodes." } },
+        { label: { en: "Wait for the six-hour rate-limit window to reset", he: "לחכות שחלון ה-rate limit של שש השעות יתאפס" }, next: "s5", score: -5,
+          feedback: { en: "The window is six hours, so it may not reset before the 12:00 scale-up. Even if it does, 100 pulls per IP don't last long when new nodes keep arriving behind one NAT gateway.", he: "החלון הוא שש שעות, אז יכול להיות שהוא לא יתאפס לפני ה-scale-up של 12:00. וגם אם כן, 100 pulls לכל IP לא מספיקים להרבה זמן כש-nodes חדשים ממשיכים להגיע מאחורי NAT gateway אחד." } },
         { label: { en: "Set imagePullPolicy: Always on fluent-bit so it keeps retrying", he: "להגדיר imagePullPolicy: Always ל-fluent-bit כדי שימשיך לנסות" }, next: "s5", score: -10,
           feedback: { en: "Always makes it worse: more registry calls on every restart. The kubelet already retries with back-off.", he: "Always מחמיר: יותר פניות ל-registry בכל restart. ה-kubelet כבר מנסה שוב עם back-off." } }
       ]

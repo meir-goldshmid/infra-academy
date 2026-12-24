@@ -2085,7 +2085,7 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
                           /            |             \\
                      AZ-a            AZ-b            AZ-c
                    i-1  i-2        i-3  i-4        i-5  i-6
-                          \            |             /
+                          \\            |             /
                        ALB target group health checks (type ELB)
                           unhealthy -> terminate -> replace
      scale-in -> Terminating:Wait (lifecycle hook: drain) -> CONTINUE -> gone`,

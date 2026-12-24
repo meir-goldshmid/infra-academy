@@ -168,7 +168,7 @@ spec:
   issuerRef: { name: letsencrypt-prod, kind: ClusterIssuer }</pre>
 <p><strong>mTLS</strong>: both sides present certificates, so service B knows <em>which workload</em> is calling. At scale you run an internal CA with very short certs (1–24 h). <strong>SPIFFE</strong> standardizes the identity (<code>spiffe://prod.acme.io/ns/payments/sa/api</code>) and <strong>SPIRE</strong> (or Istio/Linkerd's CA) attests the workload (k8s service account, AWS instance identity) and issues/rotates SVIDs automatically.</p>
 <blockquote>💡 Real world: Expired certificates still cause big outages (Microsoft Teams 2020, Spotify 2020, many Let's Encrypt root-transition breaks in 2021). Monitor <code>notAfter</code> for every endpoint (blackbox exporter <code>probe_ssl_earliest_cert_expiry</code>) and alert at 14 days, not 1.</blockquote>`,
-        he: `<p><strong>תעודה</strong> קושרת public key לשם, חתומה על ידי מנפיק. דפדפנים סומכים על ~150 <strong>root CAs</strong> (שמוחזקים offline); ה-roots חותמים על <strong>intermediates</strong>; ה-intermediates חותמים על ה-<strong>leaf</strong> שלך. השרת חייב לשלוח leaf + intermediates (השרשרת) — intermediate חסר הוא הבאג הקלאסי של "עובד ב-Chrome, נכשל ב-curl/Java".</p>
+        he: `<p><strong>תעודה</strong> קושרת public key לשם, חתומה על ידי מנפיק. דפדפנים סומכים על כ-150 <strong>root CAs</strong> (שמוחזקים offline); ה-roots חותמים על <strong>intermediates</strong>; ה-intermediates חותמים על ה-<strong>leaf</strong> שלך. השרת חייב לשלוח leaf + intermediates (השרשרת) — intermediate חסר הוא הבאג הקלאסי של "עובד ב-Chrome, נכשל ב-curl/Java".</p>
 <pre>$ openssl s_client -connect example.com:443 \\
     -servername example.com -showcerts &lt;/dev/null
  0 s:CN=example.com            i:CN=R11 (Let's Encrypt)

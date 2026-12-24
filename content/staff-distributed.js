@@ -11,7 +11,7 @@ window.INFRA.lessons.push({
   order: 1,
   icon: "🗳️",
   level: 3,
-  minutes: 18,
+  minutes: 22,
   title: {
     en: "Consistency Models, Quorums & Consensus (Raft, etcd, ZooKeeper, Fencing)",
     he: "מודלי עקביות, Quorums ו-Consensus (Raft, etcd, ZooKeeper, Fencing)"
@@ -20,15 +20,23 @@ window.INFRA.lessons.push({
     en: "Every replicated system picks a promise about what readers can see (linearizable, sequential, causal, read-your-writes, eventual); quorums and consensus (Raft/ZAB) are how you keep the strong promises, and fencing tokens are how you keep a deposed leader from corrupting data.",
     he: "כל מערכת משוכפלת בוחרת הבטחה לגבי מה קורא יכול לראות (linearizable, sequential, causal, read-your-writes, eventual). Quorums ו-consensus (Raft/ZAB) הם הדרך לקיים את ההבטחות החזקות, ו-fencing tokens הם מה שמונע מ-leader שהודח להשחית את הדאטה."
   },
+  intro: {
+    en: `<p>A support ticket says: "I changed my address, pressed Save, and the old address came back." You check the database and the new address is there. Reload, and it's correct.</p>
+<p>What happened is that the page was read from a replica that hadn't caught up yet. Whether that's a bug depends on a question nobody asked when the system was built: what exactly did we promise the reader?</p>
+<p>In this lesson we'll give names to those promises, see what the strong ones cost, and follow the machinery that keeps them (quorums, Raft, fencing tokens). At the end you'll be able to choose a promise for each piece of data.</p>`,
+    he: `<p>פנייה מהתמיכה: "שיניתי כתובת, לחצתי שמור, והכתובת הישנה חזרה". אתה בודק ב-database והכתובת החדשה שם. הלקוח מרענן, ועכשיו הכול נכון.</p>
+<p>הדף נקרא מ-replica שעוד לא הדביקה את הפער. האם זה באג? תלוי בשאלה שאף אחד לא שאל כשבנו את המערכת: מה בעצם הבטחנו לקורא?</p>
+<p>בשיעור הזה ניתן שמות להבטחות האלה, נראה כמה עולות החזקות שבהן, ונעקוב אחרי המנגנונים שמקיימים אותן (quorums, Raft ו-fencing tokens). בסוף תדע לבחור הבטחה לכל סוג של דאטה, ולהגן על הבחירה עם מספרים.</p>`
+  },
   analogy: {
     en: "A linearizable system is a single whiteboard in a room: the moment someone writes, everyone who looks sees it. Eventual consistency is five whiteboards in five offices that a courier syncs every few minutes. Raft is the rule that only the person holding this term's marker may write, the marker is handed out by majority vote, and every note is stamped with the term number so a stale marker from last term is rejected at the door.",
     he: "מערכת linearizable היא לוח מחיק אחד בחדר: ברגע שמישהו כותב, כל מי שמסתכל רואה. Eventual consistency זה חמישה לוחות בחמישה משרדים ושליח שמסנכרן ביניהם כל כמה דקות. Raft הוא הכלל שרק מי שמחזיק את הטוש של הקדנציה הנוכחית רשאי לכתוב, הטוש מחולק בהצבעת רוב, וכל פתק מוחתם במספר הקדנציה – כך שטוש ישן מקדנציה קודמת נדחה בכניסה."
   },
   sections: [
     {
-      h: { en: "The consistency ladder: what can a reader observe?", he: "סולם העקביות: מה קורא יכול לראות?" },
+      h: { en: "What exactly did we promise the reader?", he: "מה בעצם הבטחנו לקורא?" },
       body: {
-        en: `<p>A <strong>consistency model</strong> is a contract between a replicated store and its clients about which histories are legal. From strongest to weakest:</p>
+        en: `<p>A <strong>consistency model</strong> is a contract between a replicated store and its clients. It says which histories are legal, that is, what a reader may and may not see while the copies are catching up. From the strongest to the weakest (look for the row that our customer needed):</p>
 <table>
 <tr><th>Model</th><th>Promise</th><th>Real examples</th></tr>
 <tr><td><strong>Linearizable</strong> (atomic)</td><td>Every op appears to take effect at one instant between its call and return, in real-time order. Once a write is acked, every later read (from anyone) sees it.</td><td>etcd (default reads), ZooKeeper writes, Spanner, DynamoDB strongly-consistent reads (single item)</td></tr>
@@ -38,9 +46,11 @@ window.INFRA.lessons.push({
 <tr><td><strong>Monotonic reads</strong></td><td>You never see time go backwards (no newer value followed by an older one).</td><td>Pinning a client to one replica</td></tr>
 <tr><td><strong>Eventual</strong></td><td>If writes stop, replicas converge. No promise about when, or about what you see meanwhile.</td><td>DNS, Cassandra ONE/ONE, S3 cross-region replication, async read replicas</td></tr>
 </table>
-<p>Do not confuse with the <strong>C in ACID</strong> (invariants) or with <strong>serializability</strong> (a property of multi-object transactions). <strong>Strict serializability</strong> = serializable + linearizable: what Spanner and FoundationDB offer.</p>
-<blockquote>💡 Real world: the classic bug is a user updates their profile, the page reloads from an async replica 200 ms behind, and the old value shows up. The fix is rarely "make everything linearizable": it is read-your-writes (route the author's reads to the primary for N seconds, or pass a write LSN/token and wait until the replica has replayed it).</blockquote>`,
-        he: `<p><strong>מודל עקביות</strong> הוא חוזה בין store משוכפל ללקוחות שלו: אילו היסטוריות חוקיות. מהחזק לחלש:</p>
+<p>The customer needed <strong>read-your-writes</strong>, and got <strong>eventual</strong>. It's the classic bug: the user updates a profile, the page reloads from an async replica 200 ms behind, and the old value shows up.</p>
+<blockquote>💡 Real world: the fix is rarely "make everything linearizable". It's to give this one flow read-your-writes. Either route the author's reads to the primary for N seconds, or pass along a token of the write (its LSN) and wait until the replica has replayed it.</blockquote>
+<p>Two similar words cause a lot of confusion here. The <strong>C in ACID</strong> is about invariants inside the database, not about replicas. <strong>Serializability</strong> is a property of transactions that touch several objects. When a system is both serializable and linearizable, it's called <strong>strict serializability</strong>, and that's what Spanner and FoundationDB offer.</p>
+<p>The first idea people reach for when they want more is arithmetic: write to enough copies, read from enough copies.</p>`,
+        he: `<p><strong>מודל עקביות</strong> הוא חוזה בין store משוכפל ללקוחות שלו. הוא קובע אילו היסטוריות חוקיות, כלומר מה מותר ומה אסור לקורא לראות בזמן שהעותקים מדביקים פער. הטבלה יורדת מההבטחה החזקה לחלשה. תוך כדי קריאה, חפש את השורה שהלקוח שלנו היה צריך.</p>
 <table>
 <tr><th>מודל</th><th>ההבטחה</th><th>דוגמאות אמיתיות</th></tr>
 <tr><td><strong>Linearizable</strong> (atomic)</td><td>כל פעולה נראית כאילו קרתה ברגע אחד בין הקריאה לחזרה, לפי סדר הזמן האמיתי. ברגע ש-write קיבל ack, כל read מאוחר יותר (של כל אחד) רואה אותו.</td><td>etcd (reads ברירת מחדל), writes של ZooKeeper, Spanner, strongly-consistent reads של DynamoDB (item בודד)</td></tr>
@@ -50,14 +60,17 @@ window.INFRA.lessons.push({
 <tr><td><strong>Monotonic reads</strong></td><td>הזמן אף פעם לא הולך אחורה בשבילך (לא תראה ערך חדש ואחריו ערך ישן).</td><td>הצמדת לקוח ל-replica אחת</td></tr>
 <tr><td><strong>Eventual</strong></td><td>אם ה-writes נעצרים, ה-replicas מתכנסות. אין הבטחה מתי, ואין הבטחה מה תראה בינתיים.</td><td>DNS, Cassandra ב-ONE/ONE, S3 cross-region replication, read replicas אסינכרוניות</td></tr>
 </table>
-<p>לא לבלבל עם ה-<strong>C של ACID</strong> (אינווריאנטים) או עם <strong>serializability</strong> (תכונה של טרנזקציות על כמה אובייקטים). <strong>Strict serializability</strong> = serializable + linearizable: מה ש-Spanner ו-FoundationDB נותנים.</p>
-<blockquote>💡 מהשטח: הבאג הקלאסי – משתמש מעדכן פרופיל, הדף נטען מחדש מ-replica אסינכרונית שמפגרת ב-200 ms, והערך הישן מופיע. התיקון כמעט אף פעם לא "נעשה הכול linearizable": זה read-your-writes (לנתב את ה-reads של הכותב ל-primary ל-N שניות, או להעביר write LSN/token ולחכות שה-replica תגיע אליו).</blockquote>`
+<p>הלקוח היה צריך <strong>read-your-writes</strong>, וקיבל <strong>eventual</strong>. זו הגרסה הקלאסית של הבאג: משתמש מעדכן פרופיל, הדף נטען מחדש מ-replica אסינכרונית שמפגרת ב-200 ms, והערך הישן מופיע.</p>
+<blockquote>💡 מהשטח: התיקון כמעט אף פעם לא "נעשה הכול linearizable". נותנים read-your-writes רק לזרימה הזאת. אפשר לנתב את ה-reads של הכותב ל-primary למשך N שניות, ואפשר להעביר token של ה-write (ה-LSN שלו) ולחכות שה-replica תגיע אליו.</blockquote>
+<p>שני מושגים דומים מבלבלים כאן הרבה אנשים. ה-<strong>C של ACID</strong> עוסק באינווריאנטים בתוך ה-database, לא ב-replicas. ואילו <strong>serializability</strong> היא תכונה של טרנזקציות שנוגעות בכמה אובייקטים. מערכת שהיא גם serializable וגם linearizable מקיימת <strong>strict serializability</strong>, וזה מה ש-Spanner ו-FoundationDB נותנים.</p>
+<p>אז יש לנו שמות להבטחות. הרעיון הראשון שעולה כשרוצים הבטחה חזקה יותר הוא חשבון פשוט: נכתוב למספיק עותקים, ונקרא ממספיק עותקים.</p>`
       }
     },
     {
-      h: { en: "Quorums: R + W > N and why it is not enough", he: "Quorums: R + W > N ולמה זה לא מספיק" },
+      h: { en: "R + W > N, and why the arithmetic isn't enough", he: "החשבון של R + W > N, ולמה הוא לא מספיק" },
       body: {
-        en: `<p>In leaderless (Dynamo-style) stores you write to <strong>W</strong> of <strong>N</strong> replicas and read from <strong>R</strong>. If <code>R + W &gt; N</code>, every read set overlaps every write set in at least one replica, so the read <em>can</em> see the latest acked write.</p>
+        en: `<p>In leaderless stores (the Dynamo style), a write goes to <strong>W</strong> of the <strong>N</strong> replicas and a read asks <strong>R</strong> of them. If <code>R + W &gt; N</code>, every group of readers shares at least one replica with every group of writers. So the read <em>can</em> see the latest write that was acknowledged.</p>
+<p>Here is what a few common choices buy you, and how Cassandra lets you choose for each query:</p>
 <pre>N=3, W=2, R=2  -&gt; overlap 1   tolerate 1 node down for reads AND writes
 N=3, W=3, R=1  -&gt; fast reads, any single failure blocks writes
 N=3, W=1, R=1  -&gt; eventual; fastest, may read stale
@@ -66,14 +79,16 @@ N=5, W=3, R=3  -&gt; tolerate 2 failures
 -- Cassandra, per query:
 CONSISTENCY LOCAL_QUORUM;   -- floor(RF_local/2)+1 in the local DC only
 SELECT balance FROM accounts WHERE id = 42;</pre>
-<p>Why quorum overlap is <strong>not</strong> linearizability:</p>
+<p>The first line is the popular one, because it survives one dead node on both sides. <code>LOCAL_QUORUM</code> counts replicas only in the local data center, so a query stays local.</p>
+<p>It's tempting to call this linearizable. It isn't, for three reasons:</p>
 <ul>
-<li><strong>Sloppy quorums &amp; hinted handoff:</strong> when home replicas are down, writes land on stand-ins; the overlap guarantee is gone.</li>
-<li><strong>Concurrent writes</strong> resolved by last-write-wins with skewed clocks silently drop data.</li>
-<li><strong>Partial writes:</strong> a write that reached 1 of 3 replicas then "failed" is not rolled back; a later read may or may not see it (the read is not monotonic) unless the reader performs <em>read repair</em> synchronously before returning.</li>
+<li><strong>Sloppy quorums and hinted handoff.</strong> When the home replicas are down, writes land on stand-ins. The guaranteed overlap is gone.</li>
+<li><strong>Concurrent writes.</strong> If they're resolved by last-write-wins and the clocks are skewed, data is dropped silently.</li>
+<li><strong>Partial writes.</strong> A write that reached 1 of 3 replicas and then "failed" isn't rolled back. One read may see it and the next may not, unless the reader performs <em>read repair</em> synchronously before it returns.</li>
 </ul>
-<p>Rule of thumb for interviews: quorums give you <em>probabilistic freshness and availability</em>; for compare-and-set, uniqueness or leader election you need <strong>consensus</strong>.</p>`,
-        he: `<p>ב-stores בלי leader (בסגנון Dynamo) כותבים ל-<strong>W</strong> מתוך <strong>N</strong> replicas וקוראים מ-<strong>R</strong>. אם <code>R + W &gt; N</code>, כל קבוצת קריאה חותכת כל קבוצת כתיבה בלפחות replica אחת, כך שה-read <em>יכול</em> לראות את ה-write האחרון שקיבל ack.</p>
+<p>A good rule of thumb: quorums give you <em>probabilistic freshness and availability</em>. For compare-and-set, uniqueness or leader election, the replicas have to agree on one order of events. That's <strong>consensus</strong>.</p>`,
+        he: `<p>ב-stores בלי leader (בסגנון Dynamo), write נשלח ל-<strong>W</strong> מתוך <strong>N</strong> replicas, ו-read שואל <strong>R</strong> מהן. אם <code>R + W &gt; N</code>, לכל קבוצת קריאה יש לפחות replica אחת משותפת עם כל קבוצת כתיבה. לכן ה-read <em>יכול</em> לראות את ה-write האחרון שקיבל ack.</p>
+<p>הנה מה שקונים כמה צירופים נפוצים, ואיך Cassandra נותן לבחור בנפרד לכל query:</p>
 <pre>N=3, W=2, R=2  -&gt; overlap 1   tolerate 1 node down for reads AND writes
 N=3, W=3, R=1  -&gt; fast reads, any single failure blocks writes
 N=3, W=1, R=1  -&gt; eventual; fastest, may read stale
@@ -82,100 +97,109 @@ N=5, W=3, R=3  -&gt; tolerate 2 failures
 -- Cassandra, per query:
 CONSISTENCY LOCAL_QUORUM;   -- floor(RF_local/2)+1 in the local DC only
 SELECT balance FROM accounts WHERE id = 42;</pre>
-<p>למה חפיפת quorum היא <strong>לא</strong> linearizability:</p>
+<p>השורה הראשונה היא הפופולרית, כי היא שורדת node אחד מת בשני הצדדים. <code>LOCAL_QUORUM</code> סופר replicas רק ב-data center המקומי, כך שה-query לא חוצה אוקיינוס.</p>
+<p>מפתה לקרוא לזה linearizable. זה לא נכון, משלוש סיבות:</p>
 <ul>
-<li><strong>Sloppy quorums ו-hinted handoff:</strong> כשה-replicas הקבועות למטה, ה-writes נוחתים על מחליפים – והבטחת החפיפה נעלמת.</li>
-<li><strong>Writes מקבילים</strong> שנפתרים ב-last-write-wins עם שעונים לא מסונכרנים מאבדים דאטה בשקט.</li>
-<li><strong>Writes חלקיים:</strong> write שהגיע ל-1 מתוך 3 ואז "נכשל" לא מתגלגל אחורה. read מאוחר יותר אולי יראה אותו ואולי לא (ה-read לא monotonic), אלא אם הקורא עושה <em>read repair</em> סינכרוני לפני שהוא מחזיר תשובה.</li>
+<li><strong>Sloppy quorums ו-hinted handoff.</strong> כשה-replicas הקבועות למטה, ה-writes נוחתים על מחליפים. הקוראים שואלים את הקבועות, והבטחת החפיפה נעלמת.</li>
+<li><strong>Writes מקבילים.</strong> כשפותרים אותם ב-last-write-wins והשעונים לא מסונכרנים, דאטה נעלם בשקט.</li>
+<li><strong>Writes חלקיים.</strong> write שהגיע ל-1 מתוך 3 replicas ואז "נכשל" לא מתגלגל אחורה. read אחד אולי יראה אותו והבא אחריו אולי לא, כך שה-reads אפילו לא monotonic. היוצא מן הכלל הוא קורא שעושה <em>read repair</em> סינכרוני לפני שהוא מחזיר תשובה.</li>
 </ul>
-<p>כלל אצבע לראיון: quorums נותנים <em>טריות הסתברותית וזמינות</em>. בשביל compare-and-set, ייחודיות או leader election צריך <strong>consensus</strong>.</p>`
+<p>כלל אצבע טוב: quorums נותנים <em>טריות הסתברותית וזמינות</em>. בשביל compare-and-set, ייחודיות או leader election, ה-replicas חייבות להסכים על סדר אחד של אירועים. זה <strong>consensus</strong>.</p>`
       }
     },
     {
-      h: { en: "Raft in five minutes: terms, elections, the log", he: "Raft בחמש דקות: terms, בחירות, ה-log" },
+      h: { en: "Raft: how a group agrees on one log", he: "Raft: איך קבוצה מסכימה על log אחד" },
       body: {
-        en: `<p><strong>Raft</strong> (etcd, Consul, CockroachDB ranges, TiKV, Kafka KRaft) replicates a log across 2f+1 nodes and tolerates f failures: 3 nodes survive 1, 5 survive 2. Even sizes buy nothing: 4 nodes still need 3 for a majority and survive only 1.</p>
-<ul>
-<li><strong>Term:</strong> a monotonically increasing epoch number. Each term has at most one leader. Every RPC carries the term; a node seeing a higher term steps down immediately.</li>
-<li><strong>Election:</strong> a follower that hears no heartbeat within a <em>randomized</em> election timeout (etcd: heartbeat 100 ms, election 1000 ms) becomes candidate, increments the term, votes for itself and asks for votes. A node votes once per term and only for a candidate whose log is at least as up to date. Randomization avoids split votes.</li>
-<li><strong>Commit:</strong> the leader appends an entry, replicates it with <code>AppendEntries</code>; once a <em>majority</em> has it on disk (fsync), it is committed and applied. That is why etcd is fsync-latency-bound: put it on SSD and watch <code>wal_fsync_duration_seconds</code> p99 (should be under 10 ms).</li>
-<li><strong>Linearizable reads:</strong> the leader must confirm it is still leader before answering (etcd <em>ReadIndex</em>: a heartbeat round to a majority), otherwise a partitioned old leader serves stale data. <code>--consistency=s</code> (serializable) skips this and reads local state.</li>
-</ul>
+        en: `<p><strong>Raft</strong> is the consensus algorithm inside etcd, Consul, CockroachDB ranges, TiKV and Kafka KRaft. It keeps the same log on 2f+1 nodes and tolerates f failures, so 3 nodes survive 1 failure and 5 survive 2. An even number buys nothing: 4 nodes still need 3 for a majority, and still survive only 1.</p>
+<p>Time in Raft is divided into <strong>terms</strong>. A term is a number that only grows, and each term has at most one leader. Every RPC carries the term, and a node that sees a higher one than its own steps down immediately.</p>
+<p>How is a leader chosen? A follower that hears no heartbeat within its <em>randomized</em> election timeout (in etcd: heartbeat 100 ms, election 1000 ms) becomes a candidate. It increments the term, votes for itself and asks the others. A node votes once per term, and only for a candidate whose log is at least as up to date as its own. The randomness avoids split votes.</p>
+<p>Once there's a leader, a <strong>commit</strong> goes like this: the leader appends an entry and sends it with <code>AppendEntries</code>. When a <em>majority</em> has it on disk (fsync), it's committed and applied. That's why etcd is only as fast as its fsync. Put it on SSD and watch the p99 of <code>wal_fsync_duration_seconds</code>, which should be under 10 ms.</p>
+<p>Reads need care too. A leader cut off by a partition may not know it was replaced, and would serve old data. So before a <strong>linearizable read</strong>, the leader confirms with a majority that it's still the leader (in etcd this heartbeat round is called <em>ReadIndex</em>). With <code>--consistency=s</code> (serializable) you skip the check and read the local state.</p>
+<p>You can see all of this from the command line. In the first command look at the leader and the term, and compare the two <code>get</code> lines:</p>
 <pre>etcdctl --endpoints=$EP endpoint status -w table   # leader, raft term, raft index per member
 etcdctl --endpoints=$EP endpoint health
 etcdctl get /config/flag                    # linearizable (default)
 etcdctl get /config/flag --consistency=s    # serializable, may be stale
 etcdctl lease grant 10                      # 10 s lease, used for locks / leader election
 etcdctl elect my-service node-a             # campaign for leadership</pre>
-<p><strong>ZooKeeper</strong> uses ZAB (similar idea, "epoch" instead of term). Writes go through the leader and are linearizable; reads are served locally by any server, so they are only sequentially consistent: call <code>sync</code> before a read when you need the latest value. Ephemeral + sequential znodes give you locks and leader election; session timeout (typically 6-40 s) decides how fast a dead holder's lock is freed.</p>`,
-        he: `<p><strong>Raft</strong> (etcd, Consul, ה-ranges של CockroachDB, TiKV, Kafka KRaft) משכפל log על 2f+1 nodes ושורד f כשלים: 3 nodes שורדים 1, 5 שורדים 2. מספר זוגי לא קונה כלום: 4 nodes עדיין צריכים 3 לרוב ושורדים רק 1.</p>
-<ul>
-<li><strong>Term:</strong> מספר epoch שרק עולה. בכל term יש לכל היותר leader אחד. כל RPC נושא את ה-term, ו-node שרואה term גבוה יותר יורד מיד מהתפקיד.</li>
-<li><strong>בחירות:</strong> follower שלא שומע heartbeat בתוך election timeout <em>אקראי</em> (ב-etcd: heartbeat של 100 ms, election של 1000 ms) הופך ל-candidate, מעלה את ה-term, מצביע לעצמו ומבקש קולות. node מצביע פעם אחת בכל term, ורק ל-candidate שה-log שלו מעודכן לפחות כמו שלו. האקראיות מונעת פיצול קולות.</li>
-<li><strong>Commit:</strong> ה-leader מוסיף entry ומשכפל אותו ב-<code>AppendEntries</code>. ברגע ש<em>רוב</em> ה-nodes כתבו אותו לדיסק (fsync), הוא committed ומיושם. בגלל זה etcd חסום ע״י latency של fsync: שמים אותו על SSD ומסתכלים על p99 של <code>wal_fsync_duration_seconds</code> (צריך להיות מתחת ל-10 ms).</li>
-<li><strong>Reads שהם linearizable:</strong> ה-leader חייב לוודא שהוא עדיין leader לפני שהוא עונה (ב-etcd זה <em>ReadIndex</em>: סבב heartbeat לרוב), אחרת leader ישן שנמצא בצד המנותק של partition יגיש דאטה ישן. <code>--consistency=s</code> (serializable) מדלג על זה וקורא state מקומי.</li>
-</ul>
+<p>A healthy cluster has one leader and a term that stays put. A term that keeps climbing means repeated elections, and the usual suspects are the disk and the network. The last two commands are the building blocks of locks and leader election.</p>
+<p><strong>ZooKeeper</strong> uses ZAB, a similar idea with an "epoch" instead of a term. Writes go through the leader and are linearizable. Reads are answered locally by any server, so they're only sequentially consistent, and you call <code>sync</code> first when you need the latest value. Znodes that are both ephemeral and sequential give you locks and leader election. The session timeout (typically 6-40 s) decides how quickly the lock of a dead holder is freed.</p>
+<p>So Raft guarantees one leader per term. Is that enough to be sure that only one node writes?</p>`,
+        he: `<p><strong>Raft</strong> הוא אלגוריתם ה-consensus שבתוך etcd, Consul, ה-ranges של CockroachDB, TiKV ו-Kafka KRaft. הוא מחזיק את אותו log על 2f+1 nodes ושורד f כשלים, כך ש-3 nodes שורדים כשל 1 ו-5 שורדים 2. מספר זוגי לא קונה כלום: 4 nodes עדיין צריכים 3 בשביל רוב, ועדיין שורדים רק 1.</p>
+<p>הזמן ב-Raft מחולק ל-<strong>terms</strong>. ה-term הוא מספר שרק עולה, ובכל term יש לכל היותר leader אחד. כל RPC נושא את ה-term, ו-node שרואה מספר גבוה משלו יורד מיד מהתפקיד.</p>
+<p>איך בוחרים leader? follower שלא שומע heartbeat בתוך ה-election timeout ה<em>אקראי</em> שלו (ב-etcd: heartbeat של 100 ms, election של 1000 ms) הופך ל-candidate. הוא מעלה את ה-term, מצביע לעצמו ומבקש קולות מהאחרים. node מצביע פעם אחת בכל term, ורק ל-candidate שה-log שלו מעודכן לפחות כמו שלו. האקראיות נועדה לכך ששני nodes כמעט לא יתחילו באותו רגע ויפצלו את הקולות.</p>
+<p>כשיש leader, <strong>commit</strong> נראה כך: ה-leader מוסיף entry ושולח אותו ב-<code>AppendEntries</code>. ברגע ש<em>רוב</em> ה-nodes כתבו אותו לדיסק (fsync), הוא committed ומיושם. לכן etcd מהיר רק כמו ה-fsync שלו. שים אותו על SSD ועקוב אחרי ה-p99 של <code>wal_fsync_duration_seconds</code>, שצריך להיות מתחת ל-10 ms.</p>
+<p>גם reads דורשים זהירות. leader שנותק בגלל partition אולי לא יודע שהחליפו אותו, וימשיך להגיש דאטה ישן בלי להסס. לכן לפני <strong>read שהוא linearizable</strong> ה-leader מוודא מול רוב ה-nodes שהוא עדיין leader (ב-etcd סבב ה-heartbeat הזה נקרא <em>ReadIndex</em>). עם <code>--consistency=s</code> (כלומר serializable) מדלגים על הבדיקה וקוראים את ה-state המקומי.</p>
+<p>את כל זה אפשר לראות מה-command line. בפקודה הראשונה הסתכל על ה-leader ועל ה-term, ואחר כך השווה בין שתי שורות ה-<code>get</code>:</p>
 <pre>etcdctl --endpoints=$EP endpoint status -w table   # leader, raft term, raft index per member
 etcdctl --endpoints=$EP endpoint health
 etcdctl get /config/flag                    # linearizable (default)
 etcdctl get /config/flag --consistency=s    # serializable, may be stale
 etcdctl lease grant 10                      # 10 s lease, used for locks / leader election
 etcdctl elect my-service node-a             # campaign for leadership</pre>
-<p><strong>ZooKeeper</strong> משתמש ב-ZAB (רעיון דומה, "epoch" במקום term). ה-writes עוברים דרך ה-leader והם linearizable. ה-reads מוגשים מקומית מכל שרת, ולכן הם רק sequentially consistent: קוראים ל-<code>sync</code> לפני read כשצריך את הערך האחרון. znodes שהם ephemeral + sequential נותנים locks ו-leader election, וה-session timeout (בדרך כלל 6-40 שניות) קובע כמה מהר lock של מחזיק מת משתחרר.</p>`
+<p>ב-cluster בריא יש leader אחד ו-term שלא זז. אם ה-term ממשיך לטפס, יש בחירות חוזרות, והחשודים הרגילים הם הדיסק והרשת. שתי הפקודות האחרונות הן אבני הבניין של locks ושל leader election, ונצטרך אותן עוד רגע.</p>
+<p><strong>ZooKeeper</strong> משתמש ב-ZAB, רעיון דומה עם "epoch" במקום term. ה-writes עוברים דרך ה-leader והם linearizable. על ה-reads עונה כל שרת מקומית, ולכן הם רק sequentially consistent, וצריך לקרוא קודם ל-<code>sync</code> כשחייבים את הערך האחרון. znodes שהם גם ephemeral וגם sequential נותנים locks ו-leader election. ה-session timeout (בדרך כלל 6-40 שניות) קובע כמה מהר ישתחרר lock של מחזיק שמת.</p>
+<p>אז Raft מבטיח leader אחד לכל term. האם זה מספיק כדי להיות בטוחים שרק node אחד כותב?</p>`
       }
     },
     {
-      h: { en: "Split brain, leases and fencing tokens", he: "Split brain, leases ו-fencing tokens" },
+      h: { en: "The old leader who doesn't know", he: "ה-leader הישן שלא יודע שהודח" },
       body: {
-        en: `<p><strong>Split brain</strong> = two nodes both believe they are leader and both accept writes. Consensus prevents two leaders <em>in the same term</em>, but it cannot stop an old leader that does not yet know it was deposed: a 30 s GC pause, a VM live-migration freeze, or a network partition is enough.</p>
-<p>The classic failure (Kleppmann's lock example):</p>
+        en: `<p>It isn't enough. <strong>Split brain</strong> is the state in which two nodes both believe they're the leader and both accept writes. Consensus prevents two leaders <em>in the same term</em>, but it can't stop an old leader that hasn't heard yet that it was deposed. A 30 s GC pause, a VM that freezes during live migration or a network partition is enough.</p>
+<p>The best-known example is Kleppmann's story about a lock. Follow client A and notice what it knows at t=16:</p>
 <pre>t=0   client A acquires lock (lease 10 s)
 t=1   A enters a 15 s stop-the-world GC pause
 t=11  lease expires; client B acquires lock, writes file
 t=16  A wakes up, still "holds the lock" in its mind, writes file  -&gt; corruption</pre>
-<p><strong>Fix: fencing tokens.</strong> The lock service returns a monotonically increasing number with every grant (etcd: the key's <code>mod_revision</code> or the lease/revision of the election key; ZooKeeper: the <code>zxid</code> or sequential znode number; Raft: the term). Every write to the protected resource carries the token, and the <strong>resource itself</strong> rejects any token lower than the highest it has seen.</p>
+<p>A checked the lock, held it, and lost 15 seconds without noticing. No check on A's side can fix this, because the pause can always fall between the check and the write.</p>
+<p><strong>Fencing tokens</strong> solve it by moving the check. With every grant, the lock service returns a number that only grows. In etcd it can be the <code>mod_revision</code> of the key or the revision of the election key, in ZooKeeper the <code>zxid</code> or the number of the sequential znode, and in Raft the term. Every write to the protected resource carries the token, and the <strong>resource itself</strong> rejects any token lower than the highest it has seen:</p>
 <pre>A: lock -&gt; token 33     B: lock -&gt; token 34
 B: write(token=34) ok   storage remembers max=34
 A: write(token=33)      -&gt; REJECTED (33 &lt; 34)
 
 -- in SQL, fencing as a conditional write:
 UPDATE jobs SET owner='B', epoch=34 WHERE id=7 AND epoch &lt; 34;</pre>
-<p>Other split-brain defenses: <strong>STONITH</strong> (shoot the other node in the head: power-fence via IPMI or cloud API), quorum witnesses (a third tie-breaker in another AZ), and refusing writes when you cannot see a majority (minority side goes read-only).</p>
-<blockquote>⚠️ Production tip: Redis-based locks (including Redlock) do not give you fencing tokens out of the box. Fine for "avoid doing the same work twice" (efficiency), not for "two writers will corrupt data" (correctness). For correctness use etcd/ZooKeeper/a DB row with an epoch column.</blockquote>`,
-        he: `<p><strong>Split brain</strong> = שני nodes שכל אחד חושב שהוא ה-leader ושניהם מקבלים writes. Consensus מונע שני leaders <em>באותו term</em>, אבל הוא לא יכול לעצור leader ישן שעוד לא יודע שהודח: GC pause של 30 שניות, הקפאה בזמן live migration של VM, או network partition – זה מספיק.</p>
-<p>הכשל הקלאסי (הדוגמה של Kleppmann עם lock):</p>
+<p>A still believes it holds the lock, and it no longer matters. In SQL the whole mechanism is one extra condition: the <code>UPDATE</code> matches zero rows if a newer epoch already wrote.</p>
+<p>Other defenses work alongside. <strong>STONITH</strong> ("shoot the other node in the head") cuts the power of the other node through IPMI or the cloud API. A quorum witness in another AZ acts as a third vote that breaks ties. And a side that can't see a majority should refuse writes and go read-only.</p>
+<blockquote>⚠️ Production tip: Redis-based locks, including Redlock, don't give you fencing tokens out of the box. They're fine for "avoid doing the same work twice" (efficiency), and not for "two writers will corrupt the data" (correctness). For correctness use etcd, ZooKeeper, or a database row with an epoch column.</blockquote>
+<p>Why not use these strong tools for everything?</p>`,
+        he: `<p>לא מספיק. <strong>Split brain</strong> הוא מצב שבו שני nodes חושבים שהם ה-leader, ושניהם מקבלים writes. Consensus מונע שני leaders <em>באותו term</em>, אבל הוא לא יכול לעצור leader ישן שעוד לא שמע שהודח. מספיק GC pause של 30 שניות, VM שקופא בזמן live migration או network partition.</p>
+<p>הדוגמה המוכרת ביותר היא הסיפור של Kleppmann על lock. עקוב אחרי client A, ושים לב מה הוא יודע ב-t=16:</p>
 <pre>t=0   client A acquires lock (lease 10 s)
 t=1   A enters a 15 s stop-the-world GC pause
 t=11  lease expires; client B acquires lock, writes file
 t=16  A wakes up, still "holds the lock" in its mind, writes file  -&gt; corruption</pre>
-<p><strong>התיקון: fencing tokens.</strong> שירות ה-lock מחזיר מספר שרק עולה עם כל הענקה (ב-etcd: ה-<code>mod_revision</code> של ה-key או ה-revision של מפתח ה-election; ב-ZooKeeper: ה-<code>zxid</code> או מספר ה-znode הסדרתי; ב-Raft: ה-term). כל write למשאב המוגן נושא את ה-token, ו<strong>המשאב עצמו</strong> דוחה כל token נמוך מהגבוה ביותר שכבר ראה.</p>
+<p>A בדק את ה-lock, החזיק בו, ואז איבד 15 שניות בלי לשים לב. שום בדיקה בצד של A לא תתקן את זה, כי ההקפאה תמיד יכולה ליפול בין הבדיקה לכתיבה.</p>
+<p><strong>Fencing tokens</strong> פותרים את הבעיה בכך שהם מעבירים את הבדיקה למקום אחר. עם כל הענקה, שירות ה-lock מחזיר מספר שרק עולה. ב-etcd זה יכול להיות ה-<code>mod_revision</code> של ה-key או ה-revision של מפתח ה-election, ב-ZooKeeper ה-<code>zxid</code> או המספר של ה-znode הסדרתי, וב-Raft ה-term. כל write למשאב המוגן נושא את ה-token, ו<strong>המשאב עצמו</strong> דוחה כל token נמוך מהגבוה ביותר שראה:</p>
 <pre>A: lock -&gt; token 33     B: lock -&gt; token 34
 B: write(token=34) ok   storage remembers max=34
 A: write(token=33)      -&gt; REJECTED (33 &lt; 34)
 
 -- in SQL, fencing as a conditional write:
 UPDATE jobs SET owner='B', epoch=34 WHERE id=7 AND epoch &lt; 34;</pre>
-<p>הגנות נוספות מ-split brain: <strong>STONITH</strong> (לירות ל-node השני בראש: לכבות אותו דרך IPMI או API של הענן), quorum witness (שובר שוויון שלישי ב-AZ אחר), וסירוב לקבל writes כשלא רואים רוב (הצד של המיעוט עובר ל-read-only).</p>
-<blockquote>⚠️ טיפ לפרודקשן: locks מבוססי Redis (כולל Redlock) לא נותנים fencing tokens מהקופסה. זה בסדר בשביל "לא לעשות את אותה עבודה פעמיים" (יעילות), לא בשביל "שני כותבים ישחיתו דאטה" (נכונות). בשביל נכונות – etcd/ZooKeeper או שורה ב-DB עם עמודת epoch.</blockquote>`
+<p>A עדיין מאמין שהוא מחזיק ב-lock, וזה כבר לא משנה. ב-SQL כל המנגנון הוא תנאי אחד נוסף: ה-<code>UPDATE</code> לא תופס אף שורה אם epoch חדש יותר כבר כתב.</p>
+<p>יש עוד הגנות מ-split brain, ולעיתים קרובות משלבים ביניהן. <strong>STONITH</strong> ("לירות ל-node השני בראש") מכבה את ה-node השני דרך IPMI או דרך ה-API של הענן. quorum witness ב-AZ אחר משמש קול שלישי ששובר שוויון. וצד שלא רואה רוב צריך לסרב ל-writes ולעבור ל-read-only.</p>
+<blockquote>⚠️ טיפ לפרודקשן: locks מבוססי Redis, כולל Redlock, לא נותנים fencing tokens מהקופסה. הם בסדר בשביל "לא לעשות את אותה עבודה פעמיים" (יעילות), ולא בשביל "שני כותבים ישחיתו את הדאטה" (נכונות). בשביל נכונות השתמש ב-etcd, ב-ZooKeeper, או בשורה ב-database עם עמודת epoch.</blockquote>
+<p>עכשיו הכלים החזקים בידיים שלנו. למה לא להשתמש בהם לכול?</p>`
       }
     },
     {
-      h: { en: "Choosing: cost of strong consistency", he: "איך בוחרים: המחיר של עקביות חזקה" },
+      h: { en: "What a strong promise costs, and where to pay for it", he: "כמה עולה הבטחה חזקה, ואיפה שווה לשלם" },
       body: {
-        en: `<p>Strong consistency costs <strong>latency</strong> (at least one majority round trip per write, and per linearizable read unless you use leader leases) and <strong>availability</strong> during partitions (the minority side must stop). PACELC makes this explicit: even with no partition you trade latency for consistency.</p>
-<ul>
-<li>Within one region (3 AZs, ~1-2 ms RTT) a Raft commit costs ~2-5 ms with fsync: cheap. Across regions (us-east-1 to eu-west-1 ~70-80 ms RTT) every write pays it: expensive.</li>
-<li>Keep consensus for <strong>small, critical metadata</strong>: leader election, config, locks, membership, shard maps, schema. etcd's default size limit is 2 GiB (<code>--quota-backend-bytes</code>, max recommended 8 GiB) and 1.5 MiB per request; it is not a database for your business data.</li>
-<li>Use weaker, cheaper models for the bulk: session consistency for user-facing reads, eventual for feeds, counters, analytics.</li>
-</ul>
-<blockquote>💡 Real world: Kubernetes itself is the canonical example. All cluster state lives in etcd (Raft, linearizable). Controllers read from <em>informer caches</em> (eventually consistent) and reconcile, and they use <code>resourceVersion</code> for optimistic concurrency (a CAS). The control loop design tolerates stale reads because every write is conditional.</blockquote>`,
-        he: `<p>עקביות חזקה עולה ב-<strong>latency</strong> (לפחות round trip אחד לרוב בכל write, ובכל read שהוא linearizable אלא אם משתמשים ב-leader leases) וב-<strong>זמינות</strong> בזמן partition (הצד של המיעוט חייב לעצור). PACELC אומר את זה במפורש: גם בלי partition אתה סוחר ב-latency מול consistency.</p>
-<ul>
-<li>בתוך region אחד (3 AZs, RTT של 1-2 ms) commit של Raft עולה בערך 2-5 ms כולל fsync: זול. בין regions (מ-us-east-1 ל-eu-west-1 בערך 70-80 ms RTT) כל write משלם את זה: יקר.</li>
-<li>שומרים את ה-consensus ל<strong>מטא-דאטה קטן וקריטי</strong>: leader election, קונפיגורציה, locks, membership, מפות shards, schema. ה-limit ברירת המחדל של etcd הוא 2 GiB (<code>--quota-backend-bytes</code>, מקסימום מומלץ 8 GiB) ו-1.5 MiB לבקשה – זה לא DB לדאטה העסקי שלך.</li>
-<li>לרוב הדאטה משתמשים במודלים חלשים וזולים יותר: session consistency ל-reads של משתמשים, eventual ל-feeds, counters ואנליטיקס.</li>
-</ul>
-<blockquote>💡 מהשטח: Kubernetes עצמו הוא הדוגמה הקנונית. כל ה-state של ה-cluster יושב ב-etcd (Raft, linearizable). ה-controllers קוראים מ-<em>informer caches</em> (eventually consistent) ועושים reconcile, ומשתמשים ב-<code>resourceVersion</code> ל-optimistic concurrency (בעצם CAS). העיצוב של control loop סובל reads ישנים כי כל write הוא מותנה.</blockquote>`
+        en: `<p>Strong consistency has two prices. The first is <strong>latency</strong>: every write needs at least one round trip to a majority, and so does every linearizable read unless you use leader leases. The second is <strong>availability</strong>: during a partition, the minority side must stop. PACELC says it explicitly: even when there is no partition, you're trading latency for consistency.</p>
+<p>How much latency? It depends on distance. Inside one region (3 AZs, ~1-2 ms RTT), a Raft commit costs ~2-5 ms including the fsync, which is cheap. Between us-east-1 and eu-west-1 the RTT is ~70-80 ms, and every write pays it.</p>
+<p>So the usual design keeps consensus for <strong>small, critical metadata</strong>: leader election, config, locks, membership, shard maps and schema. etcd's own limits push you there. Its default size limit is 2 GiB (<code>--quota-backend-bytes</code>, with a recommended maximum of 8 GiB), and a request can be up to 1.5 MiB. It isn't a database for your business data.</p>
+<p>The rest of the data gets a cheaper promise: session consistency for what users read, and eventual consistency for feeds, counters and analytics.</p>
+<blockquote>💡 Real world: Kubernetes is the canonical example. All cluster state lives in etcd (Raft, linearizable). The controllers read from <em>informer caches</em>, which are eventually consistent, and reconcile. When they write, they send the <code>resourceVersion</code> they read, which is optimistic concurrency (a CAS). Stale reads are harmless in this design because every write is conditional.</blockquote>
+<p>Back to the customer whose address "came back". The address doesn't need Raft or a global lock. It needs read-your-writes, for one user, for a few seconds. So name the promise that the user can feel, and buy exactly that one.</p>
+<p>Remember three things. Overlapping quorums aren't consensus, a majority elects a leader but can't silence the old one, and only the resource itself can reject a stale writer. The skewed clocks we met on the way get their own lesson: <a href="#/lesson/staff-time-ordering">time and ordering</a>. For the choice between regions, continue to <a href="#/lesson/staff-multi-region-data">multi-region data</a>.</p>`,
+        he: `<p>לעקביות חזקה יש שני מחירים. הראשון הוא <strong>latency</strong>: כל write צריך לפחות round trip אחד לרוב ה-nodes, וכך גם כל read שהוא linearizable, אלא אם משתמשים ב-leader leases. השני הוא <strong>זמינות</strong>: בזמן partition, הצד של המיעוט חייב לעצור. PACELC אומר את זה במפורש: גם כשאין partition, אתה משלם ב-latency על consistency.</p>
+<p>כמה latency? תלוי במרחק. בתוך region אחד (3 AZs, RTT של 1-2 ms) commit של Raft עולה בערך 2-5 ms כולל ה-fsync, וזה זול. בין us-east-1 ל-eu-west-1 ה-RTT הוא בערך 70-80 ms, וכל write משלם אותו.</p>
+<p>לכן בעיצוב המקובל שומרים את ה-consensus ל<strong>מטא-דאטה קטן וקריטי</strong>: leader election, קונפיגורציה, locks, membership, מפות shards ו-schema. גם המגבלות של etcd דוחפות לשם. גודל ברירת המחדל שלו הוא 2 GiB (<code>--quota-backend-bytes</code>, עם מקסימום מומלץ של 8 GiB), ובקשה יכולה להגיע עד 1.5 MiB. הוא לא database לדאטה העסקי שלך.</p>
+<p>שאר הדאטה מקבל הבטחה זולה יותר: session consistency למה שמשתמשים קוראים, ו-eventual consistency ל-feeds, ל-counters ולאנליטיקס.</p>
+<blockquote>💡 מהשטח: Kubernetes הוא הדוגמה הקנונית. כל ה-state של ה-cluster יושב ב-etcd (Raft, linearizable). ה-controllers קוראים מ-<em>informer caches</em>, שהם eventually consistent, ועושים reconcile. כשהם כותבים, הם שולחים את ה-<code>resourceVersion</code> שקראו, וזה optimistic concurrency (בעצם CAS). reads ישנים לא מזיקים בעיצוב הזה, כי כל write הוא מותנה.</blockquote>
+<p>נחזור ללקוח שהכתובת הישנה "חזרה" אליו. הכתובת לא צריכה Raft, וגם לא lock גלובלי. היא צריכה read-your-writes, למשתמש אחד, לכמה שניות. אז תן שם להבטחה שהמשתמש מרגיש, וקנה בדיוק אותה.</p>
+<p>זכור שלושה דברים. חפיפה של quorums היא לא consensus, רוב בוחר leader אבל לא יכול להשתיק את הישן, ורק המשאב עצמו יכול לדחות כותב שאיחר. בדרך הזכרנו פעמיים שעונים לא מסונכרנים, ומגיע להם שיעור משלהם: <a href="#/lesson/staff-time-ordering">זמן וסדר</a>. כדי לראות את הבחירה הזאת בין regions, המשך לשיעור על <a href="#/lesson/staff-multi-region-data">דאטה ב-multi-region</a>.</p>`
       }
     }
   ],
@@ -280,7 +304,7 @@ window.INFRA.lessons.push({
   order: 2,
   icon: "⏱️",
   level: 3,
-  minutes: 16,
+  minutes: 20,
   title: {
     en: "Time & Ordering: Clock Skew, Lamport/Vector Clocks, HLC, TrueTime, Leases",
     he: "זמן וסדר: Clock Skew, שעוני Lamport/Vector, HLC, TrueTime ו-Leases"
@@ -289,94 +313,117 @@ window.INFRA.lessons.push({
     en: "Wall clocks on different machines disagree by milliseconds and can jump backwards, so never order events or expire locks by comparing timestamps from different hosts; use logical clocks for causality, HLC for 'causal plus close to real time', and bounded uncertainty (TrueTime) when you truly need real-time order.",
     he: "שעוני קיר במכונות שונות לא מסכימים ביניהם במילישניות ויכולים לקפוץ אחורה, אז אף פעם לא מסדרים אירועים או מפקיעים locks לפי השוואת timestamps ממכונות שונות. משתמשים בשעונים לוגיים בשביל סיבתיות, ב-HLC בשביל 'סיבתי וגם קרוב לזמן אמיתי', ובאי-ודאות חסומה (TrueTime) כשבאמת צריך סדר של זמן אמיתי."
   },
+  intro: {
+    en: `<p>You put the logs of two servers side by side to understand a bug. According to the timestamps, the response was sent 4 milliseconds before the request arrived. Somebody in the room suggests a race condition.</p>
+<p>Nothing is broken. The two servers simply don't agree on what time it is, and they never will, not exactly. For a human reading logs that's a nuisance. For a database that decides which of two writes is newer, or a lock that expires after ten seconds, it's how data disappears.</p>
+<p>In this lesson we'll see how far clocks can be trusted, how to order events without them, and how Spanner and CockroachDB turn "I'm not sure what time it is" into a guarantee.</p>`,
+    he: `<p>אתה שם את הלוגים של שני שרתים זה ליד זה כדי להבין באג. לפי ה-timestamps, התשובה נשלחה 4 מילישניות לפני שהבקשה הגיעה. מישהו בחדר מציע race condition.</p>
+<p>שום דבר לא מקולקל. שני השרתים פשוט לא מסכימים מה השעה, ואף פעם לא יסכימו במדויק. לאדם שקורא לוגים זה מטרד. ל-database שמחליט איזה משני writes חדש יותר, או ל-lock שפג אחרי עשר שניות, ככה נעלם דאטה.</p>
+<p>בשיעור הזה נראה עד כמה אפשר לסמוך על שעונים, איך מסדרים אירועים בלי שום שעון, ואיך מערכות כמו Spanner ו-CockroachDB הופכות את "אני לא בטוח מה השעה" להבטחה.</p>`
+  },
   analogy: {
     en: "Ten people with ten cheap wristwatches each write the time on the notes they pass around. You cannot sort the notes by those times: one watch is 3 minutes fast. A Lamport clock is a rule: 'write a number one higher than any number you have seen'. That ordering never contradicts who-saw-what. TrueTime is everyone carrying an atomic watch that says 'it is 12:00:00, plus or minus 4 ms' and politely waiting 4 ms before announcing anything.",
     he: "עשרה אנשים עם עשרה שעוני יד זולים כותבים את השעה על פתקים שהם מעבירים. אי אפשר למיין את הפתקים לפי השעות האלה: שעון אחד ממהר ב-3 דקות. שעון Lamport הוא כלל: 'תכתוב מספר אחד יותר גבוה מכל מספר שראית'. הסדר הזה אף פעם לא סותר את מי-ראה-מה. TrueTime זה שכל אחד מחזיק שעון אטומי שאומר 'השעה 12:00:00, פלוס-מינוס 4 ms' ומחכה בנימוס 4 ms לפני שהוא מכריז על משהו."
   },
   sections: [
     {
-      h: { en: "Why wall clocks lie", he: "למה שעוני קיר משקרים" },
+      h: { en: "Two servers never agree on the time", he: "שני שרתים אף פעם לא מסכימים מה השעה" },
       body: {
-        en: `<p>Every server has a quartz oscillator that drifts ~10-200 ppm: 200 ppm is up to <strong>17 seconds per day</strong>. NTP disciplines it, but:</p>
-<ul>
-<li><strong>Skew:</strong> NTP over the public internet keeps hosts within ~1-50 ms; inside a cloud with a local time source (AWS Time Sync at 169.254.169.123, GCP metadata NTP, Azure host time) typically under 1 ms; AWS now offers microsecond-accurate PTP on supported instances.</li>
-<li><strong>Steps and jumps:</strong> if the offset is large (chrony <code>makestep</code>, or a VM resumed from pause/snapshot), the clock <em>jumps</em>, possibly backwards. <code>time.Now()</code> called twice can go down.</li>
-<li><strong>Leap seconds:</strong> the 2012 leap second livelocked Linux kernels (hrtimer bug) and took down Reddit, Mozilla and Cassandra clusters; the 2016 one broke Cloudflare DNS (negative duration). Clouds now <em>smear</em> the leap second over 24 h.</li>
-<li><strong>Pauses:</strong> a process can be frozen for seconds (GC, swap, VM steal, SIGSTOP) between reading the clock and acting on it.</li>
-</ul>
-<p>Two clocks, two jobs:</p>
+        en: `<p>Every server keeps time with a quartz oscillator, and quartz drifts by ~10-200 ppm. At 200 ppm that's up to <strong>17 seconds per day</strong>. NTP keeps correcting it, but the correction has limits.</p>
+<p>The first limit is <strong>skew</strong>, the difference between two hosts at the same moment. NTP over the public internet keeps hosts within ~1-50 ms. Inside a cloud, with a local time source (AWS Time Sync at 169.254.169.123, GCP metadata NTP, Azure host time), it's typically under 1 ms. AWS now also offers microsecond-accurate PTP on supported instances.</p>
+<p>The second is <strong>jumps</strong>. When the offset is large (chrony's <code>makestep</code>, or a VM that resumed from a pause or a snapshot), the clock isn't corrected slowly. It <em>jumps</em>, possibly backwards, so two calls to <code>time.Now()</code> can return a smaller number the second time.</p>
+<p><strong>Leap seconds</strong> are a famous case of the same thing. In 2012 one of them drove Linux kernels into a livelock (an hrtimer bug) and took down Reddit, Mozilla and Cassandra clusters. The one in 2016 broke Cloudflare's DNS, because a duration came out negative. Clouds now <em>smear</em> the leap second over 24 h.</p>
+<p>And even a perfect clock doesn't help a process that was <strong>paused</strong>. GC, swap, VM steal or SIGSTOP can freeze it for seconds between reading the clock and acting on what it read.</p>
+<p>Part of the solution is to notice that the operating system gives you two clocks, for two different jobs:</p>
 <table>
 <tr><th>Clock</th><th>Linux</th><th>Use it for</th><th>Never for</th></tr>
 <tr><td>Wall / real-time</td><td><code>CLOCK_REALTIME</code></td><td>Showing a timestamp to humans, log lines, cross-host approximate correlation</td><td>Measuring durations, ordering events across hosts</td></tr>
 <tr><td>Monotonic</td><td><code>CLOCK_MONOTONIC</code></td><td>Timeouts, latency measurement, lease countdown on one host</td><td>Comparing between hosts (arbitrary origin)</td></tr>
 </table>
-<blockquote>⚠️ Production tip: alert on clock offset. With chrony: <code>chronyc tracking</code> shows "System time: 0.000012 seconds fast". Export it (node_exporter <code>node_timex_offset_seconds</code>) and page if any host exceeds ~100 ms; Cassandra, Kerberos (5 min), TLS validation and JWT <code>nbf/exp</code> all break with skew.</blockquote>`,
-        he: `<p>לכל שרת יש מתנד quartz שזז ב-10-200 ppm בערך: 200 ppm זה עד <strong>17 שניות ביום</strong>. NTP מתקן אותו, אבל:</p>
-<ul>
-<li><strong>Skew:</strong> NTP דרך האינטרנט הציבורי מחזיק hosts בטווח של 1-50 ms בערך. בתוך ענן עם מקור זמן מקומי (AWS Time Sync ב-169.254.169.123, NTP של ה-metadata ב-GCP, host time ב-Azure) בדרך כלל מתחת ל-1 ms; ו-AWS מציעה היום PTP ברמת מיקרו-שניות על instances נתמכים.</li>
-<li><strong>קפיצות:</strong> אם ה-offset גדול (<code>makestep</code> של chrony, או VM שחזר מ-pause/snapshot), השעון <em>קופץ</em>, ואולי אחורה. <code>time.Now()</code> שנקרא פעמיים יכול לרדת.</li>
-<li><strong>Leap seconds:</strong> ה-leap second של 2012 הכניס kernels של Linux ל-livelock (באג ב-hrtimer) והפיל את Reddit, Mozilla וקלאסטרים של Cassandra; זה של 2016 שבר את ה-DNS של Cloudflare (duration שלילי). העננים היום <em>מורחים</em> (smear) את ה-leap second על 24 שעות.</li>
-<li><strong>הקפאות:</strong> תהליך יכול לקפוא לשניות (GC, swap, VM steal, SIGSTOP) בין קריאת השעון לבין הפעולה.</li>
-</ul>
-<p>שני שעונים, שני תפקידים:</p>
+<p>The wall clock says what time it is, and can jump. The monotonic clock says how much time has passed, and means nothing on another machine. Many timeout bugs come from using the first where the second was needed.</p>
+<blockquote>⚠️ Production tip: alert on clock offset. With chrony, <code>chronyc tracking</code> shows "System time: 0.000012 seconds fast". Export it (in node_exporter: <code>node_timex_offset_seconds</code>) and page if any host exceeds ~100 ms. Cassandra, Kerberos (which allows 5 min), TLS validation and the <code>nbf/exp</code> fields of a JWT all break with skew.</blockquote>
+<p>If we can't trust the clock to say which event came first, can we manage without one?</p>`,
+        he: `<p>כל שרת מודד זמן עם מתנד quartz, וה-quartz סוטה ב-10-200 ppm בערך. ב-200 ppm זה עד <strong>17 שניות ביום</strong>. NTP מתקן אותו כל הזמן, אבל לתיקון יש גבולות, ויש לו גם הפתעות משלו.</p>
+<p>הגבול הראשון הוא <strong>skew</strong>, ההפרש בין שני hosts באותו רגע. NTP דרך האינטרנט הציבורי מחזיק hosts בטווח של 1-50 ms בערך. בתוך ענן, עם מקור זמן מקומי (AWS Time Sync ב-169.254.169.123, ה-NTP של ה-metadata ב-GCP, ה-host time ב-Azure), זה בדרך כלל מתחת ל-1 ms. ב-AWS יש היום גם PTP ברמת מיקרו-שניות על instances נתמכים.</p>
+<p>השני הוא <strong>קפיצות</strong>. כשה-offset גדול (<code>makestep</code> של chrony, או VM שחזר מ-pause או מ-snapshot), השעון לא מתוקן לאט. הוא <em>קופץ</em>, ואולי אחורה, כך ששתי קריאות ל-<code>time.Now()</code> יכולות להחזיר בפעם השנייה מספר קטן יותר.</p>
+<p><strong>Leap seconds</strong> הן מקרה מפורסם של אותו דבר. ב-2012 אחת מהן הכניסה kernels של Linux ל-livelock (באג ב-hrtimer) והפילה את Reddit, את Mozilla ו-clusters של Cassandra. זו של 2016 שברה את ה-DNS של Cloudflare, כי משך זמן יצא שלילי. העננים היום <em>מורחים</em> (smear) את ה-leap second על פני 24 שעות.</p>
+<p>וגם שעון מושלם לא עוזר לתהליך ש<strong>הוקפא</strong>. GC, swap, VM steal או SIGSTOP יכולים להקפיא אותו לשניות בין הרגע שקרא את השעון לרגע שפעל לפי מה שקרא.</p>
+<p>חלק מהפתרון הוא לשים לב שמערכת ההפעלה נותנת לך שני שעונים, לשני תפקידים שונים:</p>
 <table>
 <tr><th>שעון</th><th>Linux</th><th>משתמשים בו ל-</th><th>אף פעם לא ל-</th></tr>
 <tr><td>Wall / real-time</td><td><code>CLOCK_REALTIME</code></td><td>להציג timestamp לבני אדם, שורות לוג, קורלציה מקורבת בין hosts</td><td>מדידת משכי זמן, סידור אירועים בין hosts</td></tr>
 <tr><td>Monotonic</td><td><code>CLOCK_MONOTONIC</code></td><td>Timeouts, מדידת latency, ספירה לאחור של lease על host אחד</td><td>השוואה בין hosts (נקודת התחלה שרירותית)</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: תעשה alert על clock offset. עם chrony: <code>chronyc tracking</code> מראה "System time: 0.000012 seconds fast". מייצאים את זה (ב-node_exporter זה <code>node_timex_offset_seconds</code>) ומקפיצים page אם host כלשהו עובר ~100 ms. Cassandra, Kerberos (5 דקות), אימות TLS ו-<code>nbf/exp</code> של JWT נשברים כולם עם skew.</blockquote>`
+<p>ה-wall clock אומר מה השעה, והוא יכול לקפוץ. ה-monotonic clock אומר כמה זמן עבר, ואין לו משמעות במכונה אחרת. הרבה באגים ב-timeouts נולדים כשמשתמשים בראשון במקום בשני.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר alert על clock offset. עם chrony, הפקודה <code>chronyc tracking</code> מראה "System time: 0.000012 seconds fast". מייצאים את זה (ב-node_exporter זה <code>node_timex_offset_seconds</code>) ומקפיצים page אם host כלשהו עובר 100 ms בערך. Cassandra, Kerberos (שמרשה 5 דקות), אימות TLS והשדות <code>nbf/exp</code> של JWT נשברים כולם עם skew.</blockquote>
+<p>אם אי אפשר לסמוך על השעון שיגיד איזה אירוע קרה קודם, אפשר להסתדר בלעדיו?</p>`
       }
     },
     {
-      h: { en: "Logical clocks: Lamport and vector clocks", he: "שעונים לוגיים: Lamport ו-vector clocks" },
+      h: { en: "Ordering events without a clock", he: "לסדר אירועים בלי שעון" },
       body: {
-        en: `<p>Lamport (1978) defined <strong>happened-before</strong> (→): a→b if they are on the same process in order, or a is a send and b the matching receive, or transitively. Otherwise the events are <strong>concurrent</strong>.</p>
-<p><strong>Lamport clock:</strong> each node keeps a counter <code>L</code>. On local event or send: <code>L = L + 1</code>. On receive of message stamped <code>m</code>: <code>L = max(L, m) + 1</code>. Guarantee: if a→b then L(a) &lt; L(b). Ties broken by node id give a total order consistent with causality (used for total-order broadcast, mutual exclusion). But the converse is false: L(a) &lt; L(b) does <em>not</em> tell you a caused b.</p>
-<p><strong>Vector clock:</strong> each node keeps a vector with one counter per node. Increment your own slot on each event; on receive take the element-wise max, then increment. Now you can detect concurrency exactly:</p>
+        en: `<p>In 1978 Lamport pointed out that we usually don't care about time. We care about cause. He defined <strong>happened-before</strong> (→): a→b if both are in the same process and a came first, or if a is the sending of a message and b is its receipt, or by a chain of such steps. If neither a→b nor b→a, the events are <strong>concurrent</strong>: neither could have influenced the other.</p>
+<p>A <strong>Lamport clock</strong> captures this with a single counter <code>L</code> per node. On a local event or a send, <code>L = L + 1</code>. On receiving a message stamped <code>m</code>, <code>L = max(L, m) + 1</code>. The guarantee is that if a→b then L(a) &lt; L(b). Break ties by node id and you get a total order that respects causality, which is what total-order broadcast and mutual exclusion need.</p>
+<p>The converse is false: L(a) &lt; L(b) does <em>not</em> tell you that a caused b. They may have been concurrent.</p>
+<p>A <strong>vector clock</strong> can. Each node keeps one counter for every node. It increments its own slot on each event, and on receiving a message it takes the element-wise maximum and then increments. In each pair below, is one vector at least as large in every position?</p>
 <pre>A: [2,0,0]   B: [2,1,0]  -&gt; A &lt;= B element-wise: A happened-before B
 C: [1,0,1]   B: [2,1,0]  -&gt; neither dominates: CONCURRENT -&gt; conflict!
 
 Dynamo / Riak: two siblings with concurrent vectors are both returned
 to the client, which must merge (e.g. union of shopping carts).</pre>
-<p>Cost: O(N) per value where N = number of writers. Riak bounded it with "dotted version vectors" keyed by replica, not client. Use vector clocks when you need to <em>detect</em> conflicts instead of silently picking a winner.</p>`,
-        he: `<p>Lamport (1978) הגדיר <strong>happened-before</strong> (←): a←b אם הם באותו תהליך ובסדר הזה, או ש-a הוא שליחה ו-b הקבלה המתאימה, או בטרנזיטיביות. אחרת האירועים <strong>מקבילים</strong> (concurrent).</p>
-<p><strong>שעון Lamport:</strong> כל node מחזיק counter <code>L</code>. באירוע מקומי או בשליחה: <code>L = L + 1</code>. בקבלת הודעה עם חותמת <code>m</code>: <code>L = max(L, m) + 1</code>. ההבטחה: אם a←b אז L(a) &lt; L(b). שבירת שוויון לפי node id נותנת סדר מלא שעקבי עם סיבתיות (משמש ל-total-order broadcast, mutual exclusion). אבל הכיוון ההפוך לא נכון: L(a) &lt; L(b) <em>לא</em> אומר ש-a גרם ל-b.</p>
-<p><strong>Vector clock:</strong> כל node מחזיק וקטור עם counter לכל node. מעלים את התא שלך בכל אירוע; בקבלה לוקחים max לפי איברים ואז מעלים. עכשיו אפשר לזהות מקביליות בדיוק:</p>
+<p>In the first pair B is, so it has seen everything A saw. In the second, each side knows something the other doesn't: a real conflict, which the system can report instead of guessing.</p>
+<p>The price is O(N) per value, where N is the number of writers. Riak limited it with "dotted version vectors", keyed by replica and not by client. Use vector clocks when you need to <em>detect</em> conflicts instead of silently picking a winner.</p>
+<p>But a counter tells you nothing about when something happened. Can we have both?</p>`,
+        he: `<p>ב-1978 הראה Lamport שבדרך כלל לא אכפת לנו מהזמן. אכפת לנו מהסיבה. הוא הגדיר <strong>happened-before</strong> (←): a←b אם שניהם באותו תהליך ו-a קרה קודם, או אם a הוא שליחה של הודעה ו-b הוא הקבלה שלה, או דרך שרשרת של צעדים כאלה. אם אין קשר כזה באף כיוון, האירועים <strong>מקבילים</strong> (concurrent): אף אחד מהם לא יכול היה להשפיע על השני.</p>
+<p><strong>שעון Lamport</strong> תופס את זה עם counter אחד, <code>L</code>, בכל node. באירוע מקומי או בשליחה, <code>L = L + 1</code>. בקבלת הודעה עם החותמת <code>m</code>, <code>L = max(L, m) + 1</code>. ההבטחה היא שאם a←b אז L(a) &lt; L(b). כששוברים שוויון לפי node id מקבלים סדר מלא שמכבד סיבתיות, וזה מה ש-total-order broadcast ו-mutual exclusion צריכים.</p>
+<p>אבל הכיוון ההפוך לא נכון. L(a) &lt; L(b) <em>לא</em> אומר ש-a גרם ל-b. ייתכן שהם היו מקבילים, ו-counter אחד לא יכול להראות את זה.</p>
+<p><strong>Vector clock</strong> כן יכול. כל node מחזיק counter לכל אחד מה-nodes. בכל אירוע הוא מעלה את התא שלו, ובקבלת הודעה הוא לוקח את המקסימום בכל תא ואז מעלה. השווה בין שני הזוגות כאן, ושאל בכל אחד אם וקטור אחד גדול או שווה בכל התאים:</p>
 <pre>A: [2,0,0]   B: [2,1,0]  -&gt; A &lt;= B element-wise: A happened-before B
 C: [1,0,1]   B: [2,1,0]  -&gt; neither dominates: CONCURRENT -&gt; conflict!
 
 Dynamo / Riak: two siblings with concurrent vectors are both returned
 to the client, which must merge (e.g. union of shopping carts).</pre>
-<p>המחיר: O(N) לכל ערך, כש-N = מספר הכותבים. Riak הגבילה את זה עם "dotted version vectors" לפי replica ולא לפי לקוח. משתמשים ב-vector clocks כשצריך <em>לזהות</em> קונפליקטים במקום לבחור מנצח בשקט.</p>`
+<p>בזוג הראשון B גדול או שווה בכל מקום, כלומר הוא ראה את כל מה ש-A ראה. בזוג השני כל צד יודע משהו שהשני לא יודע. זה קונפליקט אמיתי, והמערכת יכולה לומר זאת במקום לנחש.</p>
+<p>המחיר הוא O(N) לכל ערך, כש-N הוא מספר הכותבים. ב-Riak הגבילו אותו עם "dotted version vectors", לפי replica ולא לפי לקוח. השתמש ב-vector clocks כשצריך <em>לזהות</em> קונפליקטים ולא לבחור מנצח בשקט.</p>
+<p>אבל counter לא מספר כלום על מתי הדבר קרה. אפשר לקבל את שניהם?</p>`
       }
     },
     {
-      h: { en: "Hybrid Logical Clocks and TrueTime", he: "Hybrid Logical Clocks ו-TrueTime" },
+      h: { en: "Turning uncertainty into a guarantee: HLC and TrueTime", he: "להפוך אי-ודאות להבטחה: HLC ו-TrueTime" },
       body: {
-        en: `<p><strong>HLC</strong> (Kulkarni et al., 2014; used by CockroachDB, YugabyteDB, MongoDB cluster time) is a 64-bit-ish timestamp <code>(physical, logical)</code>: the physical part tracks the max wall-clock seen, the logical counter breaks ties and absorbs skew. It gives you Lamport's causality guarantee <em>and</em> timestamps that stay within the clock skew bound of real time, so they are human-meaningful and usable for MVCC snapshots.</p>
+        en: `<p>A <strong>Hybrid Logical Clock</strong> (Kulkarni et al., 2014) combines the two ideas. It's a timestamp of about 64 bits with two parts, <code>(physical, logical)</code>. The physical part follows the highest wall-clock time the node has seen, and the logical counter breaks ties and absorbs skew. CockroachDB, YugabyteDB and MongoDB's cluster time use it. The rules are short:</p>
 <pre>on send/local:   pt = now(); l' = max(l, pt);  c = (l' == l) ? c+1 : 0;  l = l'
 on receive (lm,cm): l' = max(l, lm, now()); c = tie-break on which max won</pre>
-<p>CockroachDB assumes a <strong>max clock offset</strong> (default 500 ms, <code>--max-offset</code>). Reads use an <em>uncertainty interval</em> <code>[ts, ts + max_offset]</code>: if it sees a value in that window it cannot know whether it is in the past or future, so it restarts the read at a higher timestamp ("ReadWithinUncertaintyIntervalError"). A node whose clock drifts beyond 80% of max-offset relative to peers <strong>kills itself</strong> rather than risk violating serializability.</p>
-<p><strong>Google TrueTime</strong> (Spanner) exposes <code>TT.now() = [earliest, latest]</code> backed by GPS receivers and atomic clocks in every datacenter; the uncertainty ε is typically 1-7 ms. Spanner's <strong>commit wait</strong>: pick commit timestamp <code>s = TT.now().latest</code>, then wait until <code>TT.now().earliest &gt; s</code> (about 2ε) before releasing locks and acknowledging. Now any transaction that starts after this one commits is guaranteed a larger timestamp: <strong>external consistency</strong> (strict serializability) without coordination on reads. Your write latency includes ~2ε; that is why investing in better clocks directly buys lower latency.</p>
-<blockquote>💡 Real world: AWS published (2023) the Amazon Time Sync Service with microsecond accuracy and ClockBound, an open-source daemon that exposes TrueTime-style <code>[earliest, latest]</code> to your app. Aurora DSQL and DynamoDB global tables use these bounded clocks internally.</blockquote>`,
-        he: `<p><strong>HLC</strong> (Kulkarni ואחרים, 2014; בשימוש ב-CockroachDB, YugabyteDB, ה-cluster time של MongoDB) הוא timestamp בערך של 64 ביט מהצורה <code>(physical, logical)</code>: החלק הפיזי עוקב אחרי שעון הקיר המקסימלי שנראה, וה-counter הלוגי שובר שוויון וסופג skew. הוא נותן את הבטחת הסיבתיות של Lamport <em>וגם</em> timestamps שנשארים בטווח ה-skew מהזמן האמיתי, אז יש להם משמעות לבני אדם ואפשר להשתמש בהם ל-snapshots של MVCC.</p>
+<p>You get Lamport's causality guarantee, <em>and</em> timestamps that stay within the skew bound of real time. People can read them, and a database can use them for MVCC snapshots.</p>
+<p>But somebody has to assume that bound. CockroachDB assumes a <strong>max clock offset</strong> (default 500 ms, <code>--max-offset</code>). A read at time ts treats <code>[ts, ts + max_offset]</code> as an <em>uncertainty interval</em>. If it finds a value in that window, it can't know whether the value was written before or after the read began, so it restarts at a higher timestamp ("ReadWithinUncertaintyIntervalError"). A node whose clock drifts beyond 80% of the max offset from its peers <strong>kills itself</strong> rather than risk breaking serializability.</p>
+<p><strong>Google TrueTime</strong>, used by Spanner,doesn't pretend to know the time. <code>TT.now()</code> returns an interval, <code>[earliest, latest]</code>, backed by GPS receivers and atomic clocks in every data center. The uncertainty ε is typically 1-7 ms.</p>
+<p>Spanner then simply waits the uncertainty out, which is called <strong>commit wait</strong>. It picks the commit timestamp <code>s = TT.now().latest</code>, and waits until <code>TT.now().earliest &gt; s</code> (about 2ε) before it releases the locks and acknowledges. By then, s is in the past on every clock in the world. Any transaction that starts afterwards gets a larger timestamp. That's <strong>external consistency</strong> (strict serializability), with no coordination on reads.</p>
+<p>The write latency includes those ~2ε, so better clocks directly buy lower latency.</p>
+<blockquote>💡 Real world: in 2023 AWS published the Amazon Time Sync Service with microsecond accuracy and ClockBound, an open-source daemon that gives your app a TrueTime-style <code>[earliest, latest]</code>. Aurora DSQL and DynamoDB global tables use these bounded clocks internally.</blockquote>
+<p>Few of us will write such a database, but almost all of us use another mechanism that depends on clocks: a lock that expires.</p>`,
+        he: `<p><strong>Hybrid Logical Clock</strong> (של Kulkarni ואחרים, 2014) משלב את שני הרעיונות. זה timestamp של בערך 64 ביט עם שני חלקים, <code>(physical, logical)</code>. החלק הפיזי עוקב אחרי ה-wall clock הגבוה ביותר שה-node ראה, וה-counter הלוגי שובר שוויון וסופג skew. משתמשים בו CockroachDB, YugabyteDB וה-cluster time של MongoDB. הכללים קצרים:</p>
 <pre>on send/local:   pt = now(); l' = max(l, pt);  c = (l' == l) ? c+1 : 0;  l = l'
 on receive (lm,cm): l' = max(l, lm, now()); c = tie-break on which max won</pre>
-<p>CockroachDB מניח <strong>max clock offset</strong> (ברירת מחדל 500 ms, <code>--max-offset</code>). Reads משתמשים ב-<em>uncertainty interval</em> של <code>[ts, ts + max_offset]</code>: אם הוא רואה ערך בחלון הזה הוא לא יכול לדעת אם זה בעבר או בעתיד, אז הוא מתחיל את ה-read מחדש ב-timestamp גבוה יותר ("ReadWithinUncertaintyIntervalError"). node שהשעון שלו זז מעבר ל-80% מה-max-offset ביחס לשכנים <strong>מתאבד</strong> במקום להסתכן בשבירת serializability.</p>
-<p><strong>Google TrueTime</strong> (Spanner) חושף <code>TT.now() = [earliest, latest]</code>, מגובה ע״י מקלטי GPS ושעונים אטומיים בכל דאטה-סנטר; אי-הוודאות ε היא בדרך כלל 1-7 ms. ה-<strong>commit wait</strong> של Spanner: בוחרים commit timestamp <code>s = TT.now().latest</code>, ואז מחכים עד ש-<code>TT.now().earliest &gt; s</code> (בערך 2ε) לפני ששחררים locks ומחזירים ack. עכשיו כל טרנזקציה שמתחילה אחרי שזו עשתה commit מקבלת בוודאות timestamp גדול יותר: <strong>external consistency</strong> (strict serializability) בלי תיאום ב-reads. ה-latency של ה-write כולל בערך 2ε – ולכן השקעה בשעונים טובים יותר קונה ישירות latency נמוך יותר.</p>
-<blockquote>💡 מהשטח: AWS פרסמה (2023) את Amazon Time Sync Service עם דיוק של מיקרו-שניות ואת ClockBound, daemon בקוד פתוח שחושף לאפליקציה שלך <code>[earliest, latest]</code> בסגנון TrueTime. Aurora DSQL ו-DynamoDB global tables משתמשים בשעונים החסומים האלה בפנים.</blockquote>`
+<p>מקבלים את הבטחת הסיבתיות של Lamport <em>וגם</em> timestamps שנשארים בתוך טווח ה-skew מהזמן האמיתי. אנשים יכולים לקרוא אותם, ו-database יכול להשתמש בהם ל-snapshots של MVCC.</p>
+<p>המילים החשובות הן "בתוך טווח ה-skew", כי מישהו צריך להניח מה הטווח. CockroachDB מניח <strong>max clock offset</strong> (ברירת מחדל 500 ms, <code>--max-offset</code>). read בזמן ts מתייחס ל-<code>[ts, ts + max_offset]</code> כאל <em>uncertainty interval</em>. אם הוא מוצא ערך בחלון הזה, הוא לא יכול לדעת אם הערך נכתב לפני שה-read התחיל או אחריו, ולכן הוא מתחיל מחדש ב-timestamp גבוה יותר ("ReadWithinUncertaintyIntervalError"). node שהשעון שלו סוטה מהשכנים ביותר מ-80% מה-max offset <strong>מכבה את עצמו</strong> ולא מסתכן בשבירת serializability.</p>
+<p><strong>Google TrueTime</strong>, שמשרת את Spanner, לוקח את הכנות הזאת צעד קדימה. <code>TT.now()</code> לא מחזיר שעה. הוא מחזיר טווח, <code>[earliest, latest]</code>, שמגובה במקלטי GPS ובשעונים אטומיים בכל data center. אי-הוודאות ε היא בדרך כלל 1-7 ms.</p>
+<p>ואז Spanner פשוט מחכה שאי-הוודאות תעבור, וזה נקרא <strong>commit wait</strong>. הוא בוחר commit timestamp של <code>s = TT.now().latest</code>, ומחכה עד ש-<code>TT.now().earliest &gt; s</code> (בערך 2ε) לפני שהוא משחרר את ה-locks ומחזיר ack. ברגע הזה s כבר נמצא בעבר לפי כל שעון בעולם. כל טרנזקציה שמתחילה אחר כך מקבלת timestamp גדול יותר. זו <strong>external consistency</strong> (כלומר strict serializability), בלי שום תיאום ב-reads.</p>
+<p>ה-latency של ה-write כולל את ה-2ε האלה, ולכן שעונים טובים יותר קונים ישירות latency נמוך יותר.</p>
+<blockquote>💡 מהשטח: ב-2023 פרסמה AWS את Amazon Time Sync Service עם דיוק של מיקרו-שניות ואת ClockBound, daemon בקוד פתוח שנותן לאפליקציה שלך <code>[earliest, latest]</code> בסגנון TrueTime. Aurora DSQL ו-DynamoDB global tables משתמשים בפנים בשעונים החסומים האלה.</blockquote>
+<p>רובנו לא נכתוב database כזה. אבל כמעט כולנו משתמשים במנגנון אחר שתלוי בשעון: lock שפג מעצמו.</p>`
       }
     },
     {
-      h: { en: "Leases: time-bounded authority", he: "Leases: סמכות מוגבלת בזמן" },
+      h: { en: "Leases: authority with an expiry date", he: "Leases: סמכות עם תאריך תפוגה" },
       body: {
-        en: `<p>A <strong>lease</strong> is a lock that expires on its own, so a crashed holder does not block the system forever. Used for leader election (Kubernetes <code>coordination.k8s.io/v1 Lease</code>, etcd leases), read leases (a Raft leader serving reads locally while its lease is valid), and cache invalidation.</p>
-<p>Leases are safe only under assumptions about <em>clock rate</em>, not absolute time:</p>
+        en: `<p>A <strong>lease</strong> is a lock that expires on its own, so a holder that crashed doesn't block the system forever. You meet leases in leader election (the Kubernetes <code>coordination.k8s.io/v1 Lease</code>, etcd leases), in read leases (a Raft leader that answers reads locally while its lease is valid), and in cache invalidation.</p>
+<p>How can two machines agree on when a lease ends, if they can't agree on the time? They don't need to. They only need clocks that run at almost the same <em>rate</em>, and three precautions:</p>
 <ul>
-<li>Holder and grantor measure the lease with <strong>monotonic</strong> clocks starting from a known event. The holder starts its countdown <em>before</em> sending the request; the grantor starts after granting, so the holder always believes it expires first.</li>
-<li>Subtract a safety margin for max drift rate (e.g. lease 10 s, holder treats it as 9 s).</li>
-<li>Still assume the holder can pause past expiry: combine with fencing tokens for anything that mutates shared state.</li>
+<li>Both sides measure with a <strong>monotonic</strong> clock, starting from a known event. The holder starts counting <em>before</em> it sends the request and the grantor only after it has granted, so the holder always believes that the lease ends first.</li>
+<li>The holder keeps a safety margin for drift. A lease of 10 s is treated as 9 s.</li>
+<li>The holder can still freeze and wake up after the expiry. So anything that changes shared state also needs fencing tokens.</li>
 </ul>
+<p>This is the lease that the controller-manager in a Kubernetes control plane holds. Look at who holds it, how long it lasts, and how many times it has changed hands:</p>
 <pre>apiVersion: coordination.k8s.io/v1
 kind: Lease
 metadata: { name: kube-controller-manager, namespace: kube-system }
@@ -386,14 +433,17 @@ spec:
   renewTime: "2026-11-12T09:14:03.120000Z"
   leaseTransitions: 4          # how many times leadership moved
 # client-go defaults: lease 15s, renew deadline 10s, retry period 2s</pre>
-<blockquote>💡 Real world: <code>kubectl get lease -n kube-system</code> shows which control-plane node is the active controller-manager and scheduler. A rising <code>leaseTransitions</code> is an early sign of etcd latency or API server overload.</blockquote>`,
-        he: `<p><strong>Lease</strong> הוא lock שפג מעצמו, כך שמחזיק שקרס לא חוסם את המערכת לנצח. משתמשים בו ל-leader election (<code>coordination.k8s.io/v1 Lease</code> ב-Kubernetes, leases ב-etcd), ל-read leases (leader של Raft שמגיש reads מקומית כל עוד ה-lease שלו בתוקף), ול-cache invalidation.</p>
-<p>Leases בטוחים רק תחת הנחות על <em>קצב</em> השעון, לא על זמן מוחלט:</p>
+<p>The holder has to renew within 10 s, trying every 2 s, while everybody else waits for the full 15 s before taking over. That gap is the safety margin.</p>
+<blockquote>💡 Real world: <code>kubectl get lease -n kube-system</code> shows which control-plane node runs the active controller-manager and scheduler. A rising <code>leaseTransitions</code> is an early sign of etcd latency or an overloaded API server.</blockquote>
+<p>What do you do with all this in an ordinary service?</p>`,
+        he: `<p><strong>Lease</strong> הוא lock שפג מעצמו, כך שמחזיק שקרס לא חוסם את המערכת לנצח. פוגשים leases ב-leader election (<code>coordination.k8s.io/v1 Lease</code> ב-Kubernetes, או leases ב-etcd), ב-read leases (leader של Raft שעונה על reads מקומית כל עוד ה-lease שלו בתוקף), וב-cache invalidation.</p>
+<p>איך שתי מכונות מסכימות מתי ה-lease נגמר, אם הן לא מסכימות מה השעה? הן לא צריכות. הן צריכות רק שעונים שרצים כמעט באותו <em>קצב</em>, ושלושה אמצעי זהירות:</p>
 <ul>
-<li>המחזיק והמעניק מודדים את ה-lease עם שעונים <strong>monotonic</strong> מאירוע ידוע. המחזיק מתחיל לספור <em>לפני</em> שהוא שולח את הבקשה; המעניק מתחיל אחרי שהעניק – כך שהמחזיק תמיד חושב שהוא פג קודם.</li>
-<li>מורידים מרווח ביטחון לקצב drift מקסימלי (למשל lease של 10 שניות, המחזיק מתייחס אליו כאל 9).</li>
-<li>ועדיין מניחים שהמחזיק יכול לקפוא אחרי שזה פג: משלבים fencing tokens לכל דבר שמשנה state משותף.</li>
+<li>שני הצדדים מודדים עם שעון <strong>monotonic</strong>, מאירוע ידוע. המחזיק מתחיל לספור <em>לפני</em> שהוא שולח את הבקשה, והמעניק רק אחרי שהעניק, כך שאצל המחזיק ה-lease תמיד נגמר קודם.</li>
+<li>המחזיק שומר מרווח ביטחון ל-drift. ל-lease של 10 שניות הוא מתייחס כאל 9.</li>
+<li>המחזיק עדיין יכול לקפוא ולהתעורר אחרי שה-lease פג. לכן כל דבר שמשנה state משותף צריך גם fencing tokens.</li>
 </ul>
+<p>זה ה-lease שמחזיק ה-controller-manager ב-control plane של Kubernetes. הסתכל מי מחזיק בו, לכמה זמן, וכמה פעמים הוא החליף ידיים:</p>
 <pre>apiVersion: coordination.k8s.io/v1
 kind: Lease
 metadata: { name: kube-controller-manager, namespace: kube-system }
@@ -403,26 +453,30 @@ spec:
   renewTime: "2026-11-12T09:14:03.120000Z"
   leaseTransitions: 4          # how many times leadership moved
 # client-go defaults: lease 15s, renew deadline 10s, retry period 2s</pre>
-<blockquote>💡 מהשטח: <code>kubectl get lease -n kube-system</code> מראה איזה node ב-control plane הוא ה-controller-manager וה-scheduler הפעילים. <code>leaseTransitions</code> שעולה הוא סימן מוקדם ל-latency ב-etcd או לעומס על ה-API server.</blockquote>`
+<p>המחזיק חייב לחדש בתוך 10 שניות, ומנסה כל 2 שניות, וכל השאר מחכים 15 שניות מלאות לפני שהם תופסים את מקומו. הפער הזה הוא מרווח הביטחון.</p>
+<blockquote>💡 מהשטח: הפקודה <code>kubectl get lease -n kube-system</code> מראה על איזה node ב-control plane רצים ה-controller-manager וה-scheduler הפעילים. <code>leaseTransitions</code> שעולה הוא סימן מוקדם ל-latency ב-etcd או ל-API server עמוס.</blockquote>
+<p>מה עושים עם כל זה בשירות רגיל?</p>`
       }
     },
     {
-      h: { en: "Practical ordering patterns", he: "דפוסי סידור פרקטיים" },
+      h: { en: "Five habits that keep order in practice", he: "חמישה הרגלים ששומרים על סדר בפועל" },
       body: {
-        en: `<ul>
-<li><strong>Single writer per key → use its sequence.</strong> A Kafka partition offset, a Postgres LSN, a Raft index or a DB sequence gives a total order for free. Most "ordering" problems disappear when you route all updates for an entity to one partition/leader.</li>
-<li><strong>Version numbers, not timestamps, for concurrency control.</strong> <code>UPDATE ... SET v = v + 1 WHERE id = ? AND v = ?</code>. Elasticsearch <code>if_seq_no/if_primary_term</code>, DynamoDB conditional writes, K8s resourceVersion, HTTP <code>If-Match: ETag</code>.</li>
-<li><strong>Last-write-wins needs a trustworthy clock.</strong> Cassandra LWW uses client/coordinator microsecond timestamps: a node 2 s fast wins every conflict for 2 s, silently dropping newer writes. If you must use LWW, use HLC timestamps or a single sequencer.</li>
-<li><strong>Snowflake-style IDs</strong> (41-bit ms timestamp + 10-bit worker + 12-bit sequence = 4096 IDs/ms/worker) are roughly time-sortable but only k-sorted: across workers, order is only as good as clock sync. Must refuse to generate when the clock goes backwards.</li>
-<li><strong>Distributed tracing</strong> span timestamps from different hosts can show a child starting before its parent; trace UIs clamp this. Do not debug causality by comparing log timestamps from two hosts at sub-10 ms precision.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>כותב יחיד לכל key ← משתמשים ברצף שלו.</strong> offset של partition ב-Kafka, LSN של Postgres, index של Raft או sequence ב-DB נותנים סדר מלא בחינם. רוב בעיות ה"סידור" נעלמות כשמנתבים את כל העדכונים של entity ל-partition/leader אחד.</li>
-<li><strong>מספרי גרסה, לא timestamps, ל-concurrency control.</strong> <code>UPDATE ... SET v = v + 1 WHERE id = ? AND v = ?</code>. ב-Elasticsearch זה <code>if_seq_no/if_primary_term</code>, ב-DynamoDB conditional writes, ב-K8s ה-resourceVersion, וב-HTTP <code>If-Match: ETag</code>.</li>
-<li><strong>Last-write-wins צריך שעון אמין.</strong> LWW ב-Cassandra משתמש ב-timestamps של מיקרו-שניות מהלקוח/coordinator: node שממהר ב-2 שניות מנצח כל קונפליקט במשך 2 שניות ומעיף בשקט writes חדשים יותר. אם חייבים LWW – timestamps של HLC או sequencer יחיד.</li>
-<li><strong>IDs בסגנון Snowflake</strong> (41 ביט timestamp במילישניות + 10 ביט worker + 12 ביט sequence = 4096 IDs למילישנייה ל-worker) ניתנים למיון לפי זמן רק בערך (k-sorted): בין workers הסדר טוב רק כמו סנכרון השעונים. חייבים לסרב לייצר כשהשעון זז אחורה.</li>
-<li><strong>Distributed tracing:</strong> timestamps של spans מ-hosts שונים יכולים להראות child שמתחיל לפני ה-parent שלו; ממשקי tracing מתקנים את זה. לא מדבגים סיבתיות ע״י השוואת timestamps בלוגים משני hosts ברזולוציה של פחות מ-10 ms.</li>
-</ul>`
+        en: `<p>You probably won't implement a clock. You'll make five smaller decisions, and each avoids a class of bugs.</p>
+<p><strong>Use one writer per key, and its sequence.</strong> A Kafka partition offset, a Postgres LSN, a Raft index or a database sequence gives you a total order for free. Most "ordering" problems disappear once all the updates of an entity go through one partition or one leader.</p>
+<p><strong>For concurrency control, compare versions and not timestamps.</strong> The pattern is <code>UPDATE ... SET v = v + 1 WHERE id = ? AND v = ?</code>, and you'll find it everywhere under different names: <code>if_seq_no/if_primary_term</code> in Elasticsearch, conditional writes in DynamoDB, resourceVersion in Kubernetes, <code>If-Match: ETag</code> in HTTP.</p>
+<p><strong>Be suspicious of last-write-wins.</strong> Cassandra decides by microsecond timestamps from the client or the coordinator. A node that is 2 s fast wins every conflict for 2 s, and newer writes are silently dropped. If you must use LWW, use HLC timestamps or a single sequencer.</p>
+<p><strong>Know what a Snowflake-style ID promises.</strong> It packs a 41-bit millisecond timestamp, a 10-bit worker and a 12-bit sequence, which gives 4096 IDs/ms/worker. Sorting by it is only roughly sorting by time (k-sorted), because between workers the order is only as good as the clock sync. And a generator must refuse to work when its clock goes backwards.</p>
+<p><strong>Don't prove causality with timestamps from two hosts.</strong> In distributed tracing a child span can seem to start before its parent, and trace UIs clamp it. The same is true for logs: at a precision below 10 ms, comparing two hosts tells you nothing.</p>
+<p>That last one is the mystery we opened with: a response 4 ms "before" its request isn't a race condition, it's ordinary skew. Follow the trace id or the request id, which record cause, and let the timestamps give you only the neighborhood.</p>
+<p>Remember: wall clocks are for people, monotonic clocks are for durations, and order comes from sequences and versions. To see a sequence used as an ordering guarantee, continue to <a href="#/lesson/staff-kafka-deep">Kafka in depth</a>. Fencing tokens are explained in <a href="#/lesson/staff-consensus-consistency">consistency and consensus</a>.</p>`,
+        he: `<p>ברוב השירותים לא תממש שום שעון. תקבל חמש החלטות קטנות יותר, וכל אחת מהן חוסכת משפחה שלמה של באגים.</p>
+<p><strong>כותב יחיד לכל key, ומשתמשים ברצף שלו.</strong> offset של partition ב-Kafka, LSN של Postgres, index של Raft או sequence ב-database נותנים סדר מלא בחינם. רוב בעיות ה"סידור" נעלמות ברגע שכל העדכונים של entity עוברים דרך partition אחד או leader אחד.</p>
+<p><strong>ל-concurrency control משווים גרסאות ולא timestamps.</strong> הדפוס הוא <code>UPDATE ... SET v = v + 1 WHERE id = ? AND v = ?</code>, והוא נמצא בכל מקום בשמות שונים: <code>if_seq_no/if_primary_term</code> ב-Elasticsearch, conditional writes ב-DynamoDB, resourceVersion ב-Kubernetes, ו-<code>If-Match: ETag</code> ב-HTTP.</p>
+<p><strong>חשדנות כלפי last-write-wins.</strong> Cassandra מכריע לפי timestamps של מיקרו-שניות מהלקוח או מה-coordinator. node שממהר ב-2 שניות מנצח כל קונפליקט במשך 2 שניות, ו-writes חדשים יותר נעלמים בשקט. אם אתה חייב LWW, השתמש ב-timestamps של HLC או ב-sequencer יחיד.</p>
+<p><strong>לדעת מה מבטיח ID בסגנון Snowflake.</strong> הוא אורז timestamp של 41 ביט במילישניות, worker של 10 ביט ו-sequence של 12 ביט, וזה נותן 4096 IDs למילישנייה לכל worker. מיון לפיו הוא מיון לפי זמן רק בערך (k-sorted), כי בין workers הסדר טוב רק כמו סנכרון השעונים. וה-generator חייב לסרב לעבוד כשהשעון שלו זז אחורה.</p>
+<p><strong>לא להוכיח סיבתיות עם timestamps משני hosts.</strong> ב-distributed tracing יכול להיראות ש-child span התחיל לפני ה-parent שלו, וממשקי ה-tracing מתקנים את זה. אותו דבר נכון ללוגים: ברזולוציה של פחות מ-10 ms, השוואה בין שני hosts לא אומרת כלום.</p>
+<p>ההרגל האחרון פותר את התעלומה שפתחנו בה. תשובה שיצאה 4 ms "לפני" הבקשה שלה היא לא race condition אלא skew רגיל. עקוב אחרי ה-trace id או ה-request id, שמתעדים סיבה, ותן ל-timestamps להגיד לך רק באיזו שכונה לחפש.</p>
+<p>זכור: wall clock מיועד לאנשים, monotonic clock מיועד למשכי זמן, והסדר מגיע מ-sequences ומגרסאות. כדי לראות sequence שמשמש הבטחת סדר, המשך לשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>. אם ה-fencing tokens עברו כאן מהר מדי, הם מוסברים בשיעור על <a href="#/lesson/staff-consensus-consistency">עקביות ו-consensus</a>.</p>`
       }
     }
   ],
@@ -514,7 +568,7 @@ window.INFRA.lessons.push({
   order: 3,
   icon: "🎯",
   level: 3,
-  minutes: 18,
+  minutes: 22,
   title: {
     en: "Exactly-Once in Practice: Idempotency, Outbox, CDC, Sagas vs 2PC",
     he: "Exactly-Once בפועל: Idempotency, Outbox, CDC, Sagas מול 2PC"
@@ -523,36 +577,47 @@ window.INFRA.lessons.push({
     en: "Networks only give you at-most-once or at-least-once delivery; 'exactly-once' is at-least-once delivery plus idempotent (or transactional) processing, and the transactional outbox + CDC is how you update a database and publish an event without losing or inventing either.",
     he: "רשתות נותנות רק at-most-once או at-least-once. 'Exactly-once' זה בעצם at-least-once delivery ועוד עיבוד idempotent (או טרנזקציוני), וה-transactional outbox עם CDC הוא הדרך לעדכן DB ולפרסם event בלי לאבד אף אחד מהם ובלי להמציא אחד."
   },
+  intro: {
+    en: `<p>A customer was charged twice. The logs tell a short story: the payment service called the provider, waited, got a timeout, and tried again. The first call had worked. Only the answer was lost on the way back.</p>
+<p>The obvious requirement is "make it exactly once", and there's a surprise in it: over a network, nobody can deliver a message exactly once. What you can do is make the second delivery harmless. In this lesson we'll build that, from an idempotency key in one API to an outbox, a Kafka transaction and a saga that spans several services.</p>`,
+    he: `<p>לקוח חויב פעמיים. הלוגים מספרים סיפור קצר: שירות התשלומים קרא לספק, חיכה, קיבל timeout וניסה שוב. הקריאה הראשונה הצליחה. רק התשובה אבדה בדרך חזרה.</p>
+<p>הדרישה המתבקשת היא "שזה יקרה בדיוק פעם אחת", ויש בה הפתעה: דרך רשת, אף אחד לא יכול למסור הודעה בדיוק פעם אחת. מה שכן אפשר הוא להפוך את המסירה השנייה ללא מזיקה. בשיעור הזה נבנה את זה, מ-idempotency key ב-API אחד ועד outbox, טרנזקציה ב-Kafka ו-saga שעוברת בין כמה שירותים.</p>`
+  },
   analogy: {
     en: "You mail a cheque and never hear back. Mail it again and you might pay twice; don't and you might not pay at all. The fix is not a better post office: it is writing a cheque number on it, so the bank cashes cheque #1047 once no matter how many copies arrive. That number is the idempotency key, and the bank's 'already cashed' ledger is the dedup store.",
     he: "שלחת צ'ק בדואר ולא שמעת כלום. תשלח שוב – אולי תשלם פעמיים; לא תשלח – אולי לא שילמת בכלל. הפתרון הוא לא דואר טוב יותר: זה לכתוב מספר צ'ק, כך שהבנק פורע את צ'ק 1047 פעם אחת לא משנה כמה עותקים הגיעו. המספר הזה הוא ה-idempotency key, וספר ה'כבר נפרע' של הבנק הוא ה-dedup store."
   },
   sections: [
     {
-      h: { en: "The three semantics and the Two Generals", he: "שלוש הסמנטיקות ושני הגנרלים" },
+      h: { en: "A timeout doesn't tell you what happened", he: "timeout לא מספר לך מה קרה" },
       body: {
-        en: `<p>When a request times out, the sender cannot know whether it was <em>lost before</em> processing, <em>processed</em> with the reply lost, or is <em>still running</em>. This is the Two Generals problem: no finite number of acks fixes it. So the sender must choose:</p>
+        en: `<p>When a request times out, the sender can't tell which of three things happened. The request may have been <em>lost before</em> it was processed, it may have been <em>processed</em> and the reply was lost, or it may be <em>still running</em>. This is the Two Generals problem, and no finite number of acks solves it, because the last ack can always be the one that got lost.</p>
+<p>So the sender has to choose which mistake it prefers. The table shows the options and what each does when something fails:</p>
 <table>
 <tr><th>Semantics</th><th>Sender behaviour</th><th>Failure outcome</th><th>Typical use</th></tr>
 <tr><td><strong>At-most-once</strong></td><td>Send once, never retry (or ack/commit offset <em>before</em> processing)</td><td>Loss</td><td>Metrics, UDP telemetry, some notifications</td></tr>
 <tr><td><strong>At-least-once</strong></td><td>Retry until acked (commit offset <em>after</em> processing)</td><td>Duplicates</td><td>Default for SQS, Kafka consumers, webhooks, payments APIs</td></tr>
 <tr><td><strong>Exactly-once (effect)</strong></td><td>At-least-once + dedup/idempotent apply, or atomic commit of output + progress</td><td>Neither, within a boundary</td><td>Kafka EOS (read-process-write inside Kafka), Flink checkpoints + 2PC sinks, payments with idempotency keys</td></tr>
 </table>
-<p>Key phrase for interviews: <strong>"exactly-once processing, not exactly-once delivery"</strong>. The message may be delivered three times; the <em>effect</em> is applied once. And the guarantee only holds inside a boundary you control: once you call an external email API without an idempotency key, all bets are off.</p>`,
-        he: `<p>כשבקשה עושה timeout, השולח לא יכול לדעת אם היא <em>אבדה לפני</em> העיבוד, <em>עובדה</em> והתשובה אבדה, או ש<em>היא עדיין רצה</em>. זו בעיית שני הגנרלים: שום מספר סופי של acks לא פותר אותה. אז השולח חייב לבחור:</p>
+<p>At-most-once risks losing work, and at-least-once risks repeating it. The third row isn't a third way to send. It's at-least-once with a receiver that knows how to ignore repetitions. That's why the precise phrase is <strong>"exactly-once processing, not exactly-once delivery"</strong>: the message may arrive three times, and the <em>effect</em> is applied once.</p>
+<p>The guarantee holds only inside a boundary you control. Call an external email API without an idempotency key, and all bets are off. So how does a receiver recognize a repetition?</p>`,
+        he: `<p>כשבקשה עושה timeout, השולח לא יכול לדעת איזה משלושה דברים קרה. ייתכן שהבקשה <em>אבדה לפני</em> העיבוד, ייתכן שהיא <em>עובדה</em> והתשובה אבדה, וייתכן ש<em>היא עדיין רצה</em>. זו בעיית שני הגנרלים, ושום מספר סופי של acks לא פותר אותה, כי תמיד ייתכן שדווקא ה-ack האחרון אבד.</p>
+<p>לכן השולח צריך לבחור איזו טעות הוא מעדיף. הטבלה מראה את האפשרויות, ומה קורה בכל אחת כשמשהו נכשל:</p>
 <table>
 <tr><th>סמנטיקה</th><th>התנהגות השולח</th><th>מה קורה בכשל</th><th>שימוש טיפוסי</th></tr>
 <tr><td><strong>At-most-once</strong></td><td>שולח פעם אחת, לא עושה retry (או עושה ack/commit ל-offset <em>לפני</em> העיבוד)</td><td>אובדן</td><td>Metrics, טלמטריה ב-UDP, חלק מההתראות</td></tr>
 <tr><td><strong>At-least-once</strong></td><td>retry עד שיש ack (commit ל-offset <em>אחרי</em> העיבוד)</td><td>כפילויות</td><td>ברירת המחדל ב-SQS, ב-consumers של Kafka, webhooks, APIs של תשלומים</td></tr>
 <tr><td><strong>Exactly-once (effect)</strong></td><td>At-least-once ועוד dedup/apply שהוא idempotent, או commit אטומי של הפלט וההתקדמות ביחד</td><td>אף אחד מהם, בתוך גבול מוגדר</td><td>Kafka EOS (read-process-write בתוך Kafka), checkpoints של Flink עם 2PC sinks, תשלומים עם idempotency keys</td></tr>
 </table>
-<p>משפט המפתח לראיון: <strong>"exactly-once processing, לא exactly-once delivery"</strong>. ההודעה יכולה להגיע שלוש פעמים; ה<em>אפקט</em> מיושם פעם אחת. וההבטחה מחזיקה רק בתוך גבול שאתה שולט בו: ברגע שקראת ל-API חיצוני של אימייל בלי idempotency key – אין הבטחות.</p>`
+<p>ב-at-most-once מסתכנים באובדן עבודה, וב-at-least-once מסתכנים בחזרה עליה. השורה השלישית היא לא דרך שלישית לשלוח. זה at-least-once עם צד מקבל שיודע להתעלם מחזרות. לכן הניסוח המדויק הוא <strong>"exactly-once processing, לא exactly-once delivery"</strong>: ההודעה יכולה להגיע שלוש פעמים, וה<em>אפקט</em> מיושם פעם אחת.</p>
+<p>ההבטחה מחזיקה רק בתוך גבול שאתה שולט בו. ברגע שקראת ל-API חיצוני של מיילים בלי idempotency key, אין יותר הבטחות. אז איך הצד המקבל מזהה חזרה?</p>`
       }
     },
     {
-      h: { en: "Idempotency keys and dedup windows", he: "Idempotency keys ו-dedup windows" },
+      h: { en: "Making the second charge harmless: idempotency keys", he: "להפוך את החיוב השני ללא מזיק: idempotency keys" },
       body: {
-        en: `<p>Some operations are naturally idempotent (<code>SET status='shipped'</code>, <code>PUT</code>, <code>DELETE</code>). Others are not (<code>balance = balance - 100</code>, <code>POST /charges</code>, "send email"). For those, the client generates a unique key per <em>logical</em> operation (UUIDv4/v7) and reuses it on every retry; the server records it atomically with the effect.</p>
+        en: `<p>Some operations are idempotent by nature. Running <code>SET status='shipped'</code>, a <code>PUT</code> or a <code>DELETE</code> twice leaves the same result. Others aren't: <code>balance = balance - 100</code>, <code>POST /charges</code>, "send email".</p>
+<p>For those, the client generates a unique key for each <em>logical</em> operation (UUIDv4/v7) and sends the same key on every retry. The server records the key atomically with the effect. In the sample, look at where the transaction begins and ends:</p>
 <pre>POST /v1/charges
 Idempotency-Key: 7c0e1b2a-5d0f-4b6e-9a51-2f3c8e1d0a77
 
@@ -563,15 +628,18 @@ INSERT INTO idempotency (key, request_hash, status, response, created_at)
 UPDATE accounts SET balance = balance - 100 WHERE id = 42;
 UPDATE idempotency SET status='done', response=$3 WHERE key=$1;
 COMMIT;</pre>
-<p>Design details that separate seniors from staff:</p>
+<p>Because the key and the balance change commit together, there's no moment in which the money has moved and the key hasn't been saved. A retry finds the key, changes nothing, and gets the stored response.</p>
+<p>That's the easy part. The details are where such designs usually fail:</p>
 <ul>
-<li><strong>Same key, different payload</strong> → reject with 422 (store a request hash). Stripe does exactly this.</li>
-<li><strong>Concurrent retries</strong> while the first is still in progress → return 409 / "retry later", do not run twice.</li>
-<li><strong>Dedup window / TTL:</strong> you can't keep keys forever. Stripe keeps them 24 h; SQS FIFO dedups for 5 min (<code>MessageDeduplicationId</code>); Kafka idempotent producer dedups by (producerId, epoch, sequence) per partition, within the last 5 in-flight batches. Your window must exceed the maximum retry horizon (client retries + queue redelivery + DLQ replay), or replays from a DLQ a day later will double-apply.</li>
-<li><strong>Consumer-side dedup:</strong> store processed message ids in the same DB transaction as the side effect (<code>processed_messages(consumer, msg_id) PK</code>). A Redis SETNX with TTL is cheaper but not atomic with your DB write.</li>
-<li>Prefer <strong>natural keys</strong> when they exist: order_id + "charge", (account, statement_month). They survive client bugs that regenerate UUIDs.</li>
-</ul>`,
-        he: `<p>חלק מהפעולות idempotent מטבען (<code>SET status='shipped'</code>, <code>PUT</code>, <code>DELETE</code>). אחרות לא (<code>balance = balance - 100</code>, <code>POST /charges</code>, "שלח מייל"). בשבילן, הלקוח מייצר key ייחודי לכל פעולה <em>לוגית</em> (UUIDv4/v7) ומשתמש בו שוב בכל retry; השרת שומר אותו באופן אטומי יחד עם האפקט.</p>
+<li><strong>Same key, different payload.</strong> Store a hash of the request and reject a mismatch, for example with 422. Stripe also compares the parameters and returns an error.</li>
+<li><strong>Concurrent retries.</strong> If the first attempt is still in progress, return 409 or "retry later". Don't run it twice.</li>
+<li><strong>Dedup window (TTL).</strong> You can't keep keys forever. Stripe keeps them 24 h, SQS FIFO dedups for 5 min (<code>MessageDeduplicationId</code>), and the idempotent producer of Kafka dedups per partition by (producerId, epoch, sequence), within the last 5 in-flight batches. Your window must be longer than the longest possible retry: client retries + queue redelivery + DLQ replay. Otherwise a DLQ replayed a day later applies everything twice.</li>
+<li><strong>Dedup in a consumer.</strong> Store the ids of processed messages in the same DB transaction as the side effect (<code>processed_messages(consumer, msg_id) PK</code>). A Redis SETNX with a TTL is cheaper, but it isn't atomic with your DB write.</li>
+<li><strong>Natural keys.</strong> Prefer them when they exist: order_id + "charge", or (account, statement_month). They survive a buggy client that generates a new UUID on every retry.</li>
+</ul>
+<p>All this works because the key and the effect live in one database. What if the effect has to reach two systems?</p>`,
+        he: `<p>יש פעולות שהן idempotent מטבען. אם תריץ פעמיים <code>SET status='shipped'</code>, <code>PUT</code> או <code>DELETE</code>, התוצאה תישאר אותה תוצאה. אחרות לא: <code>balance = balance - 100</code>, <code>POST /charges</code>, "שלח מייל".</p>
+<p>בשבילן הלקוח מייצר key ייחודי לכל פעולה <em>לוגית</em> (UUIDv4/v7), ושולח את אותו key בכל retry. השרת שומר את ה-key באופן אטומי יחד עם האפקט. בדוגמה, שים לב איפה הטרנזקציה מתחילה ואיפה היא נגמרת:</p>
 <pre>POST /v1/charges
 Idempotency-Key: 7c0e1b2a-5d0f-4b6e-9a51-2f3c8e1d0a77
 
@@ -582,27 +650,30 @@ INSERT INTO idempotency (key, request_hash, status, response, created_at)
 UPDATE accounts SET balance = balance - 100 WHERE id = 42;
 UPDATE idempotency SET status='done', response=$3 WHERE key=$1;
 COMMIT;</pre>
-<p>פרטי עיצוב שמבדילים בין senior ל-staff:</p>
+<p>ה-key והשינוי ביתרה נכנסים באותו commit, ולכן אין רגע שבו הכסף כבר זז וה-key עוד לא נשמר. ה-retry מוצא את ה-key, לא משנה כלום, ומקבל את התשובה השמורה.</p>
+<p>זה החלק הקל. עיצובים כאלה נופלים בדרך כלל בפרטים:</p>
 <ul>
-<li><strong>אותו key, payload שונה</strong> ← דוחים עם 422 (שומרים hash של הבקשה). Stripe עושים בדיוק את זה.</li>
-<li><strong>Retries מקבילים</strong> כשהראשון עוד in progress ← מחזירים 409 / "נסה שוב אחר כך", לא מריצים פעמיים.</li>
-<li><strong>Dedup window / TTL:</strong> אי אפשר לשמור keys לנצח. Stripe שומרים 24 שעות; SQS FIFO עושה dedup ל-5 דקות (<code>MessageDeduplicationId</code>); ה-idempotent producer של Kafka עושה dedup לפי (producerId, epoch, sequence) לכל partition, על 5 ה-batches האחרונים שבדרך. החלון שלך חייב להיות ארוך מאופק ה-retry המקסימלי (retries של הלקוח + redelivery של התור + replay מ-DLQ), אחרת replay מ-DLQ יום אחרי יחיל את הפעולה פעמיים.</li>
-<li><strong>Dedup בצד ה-consumer:</strong> שומרים את ה-ids של ההודעות שעובדו באותה טרנזקציית DB של ה-side effect (<code>processed_messages(consumer, msg_id) PK</code>). SETNX ב-Redis עם TTL זול יותר, אבל לא אטומי עם ה-write ל-DB.</li>
-<li>עדיפים <strong>keys טבעיים</strong> כשיש: order_id + "charge", (account, statement_month). הם שורדים באגים בלקוח שמייצר UUID חדש בכל retry.</li>
-</ul>`
+<li><strong>אותו key עם payload שונה.</strong> שומרים hash של הבקשה ודוחים חוסר התאמה, למשל עם 422. גם Stripe משווים את הפרמטרים ומחזירים שגיאה.</li>
+<li><strong>Retries מקבילים.</strong> אם הניסיון הראשון עדיין in progress, מחזירים 409 או "נסה שוב אחר כך". לא מריצים פעמיים.</li>
+<li><strong>Dedup window (TTL).</strong> אי אפשר לשמור keys לנצח. Stripe שומרים 24 שעות, SQS FIFO עושה dedup ל-5 דקות (<code>MessageDeduplicationId</code>), וה-idempotent producer של Kafka עושה dedup לכל partition לפי (producerId, epoch, sequence), על 5 ה-batches האחרונים שבדרך. החלון שלך חייב להיות ארוך מה-retry המאוחר ביותר האפשרי: retries של הלקוח + redelivery של התור + replay מ-DLQ. אחרת replay מ-DLQ יום אחרי יחיל הכול פעמיים.</li>
+<li><strong>Dedup בצד ה-consumer.</strong> שומרים את ה-ids של ההודעות שעובדו באותה טרנזקציית DB של ה-side effect (<code>processed_messages(consumer, msg_id) PK</code>). SETNX ב-Redis עם TTL זול יותר, אבל הוא לא אטומי עם ה-write ל-DB.</li>
+<li><strong>Keys טבעיים.</strong> כשיש כאלה, עדיף להשתמש בהם: order_id + "charge", או (account, statement_month). הם שורדים גם לקוח עם באג שמייצר UUID חדש בכל retry.</li>
+</ul>
+<p>כל זה עובד כי ה-key והאפקט יושבים באותו database. ומה אם האפקט צריך להגיע לשתי מערכות?</p>`
       }
     },
     {
-      h: { en: "The dual-write problem, transactional outbox and CDC", he: "בעיית ה-dual write, transactional outbox ו-CDC" },
+      h: { en: "Two systems, no shared transaction: the outbox", he: "שתי מערכות בלי טרנזקציה משותפת: ה-outbox" },
       body: {
-        en: `<p>Service saves an order to Postgres and publishes <code>OrderCreated</code> to Kafka. Whatever order you do it in, a crash between the two leaves them inconsistent: an order nobody hears about, or an event for an order that doesn't exist. There is no shared transaction between Postgres and Kafka.</p>
-<p><strong>Transactional outbox:</strong> write the event into an <code>outbox</code> table <em>in the same DB transaction</em> as the business change. A separate relay publishes outbox rows to the broker (at-least-once), and consumers dedup by event id.</p>
+        en: `<p>A service saves an order to Postgres and publishes <code>OrderCreated</code> to Kafka. Whichever it does first, a crash between the two leaves them disagreeing: either an order nobody hears about, or an event about an order that doesn't exist. No transaction covers both Postgres and Kafka. This is the <strong>dual-write problem</strong>.</p>
+<p>The <strong>transactional outbox</strong> turns two writes into one. The event is written to an <code>outbox</code> table <em>in the same DB transaction</em> as the order:</p>
 <pre>BEGIN;
 INSERT INTO orders (id, customer_id, total) VALUES ('o-981', 'c-12', 249.00);
 INSERT INTO outbox (id, aggregate_type, aggregate_id, type, payload)
   VALUES (gen_random_uuid(), 'order', 'o-981', 'OrderCreated', '{"total":249.00}');
 COMMIT;</pre>
-<p><strong>Relay options:</strong> (1) a poller (<code>SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500</code>, publish, mark sent): simple, adds DB load and 100 ms-1 s latency; (2) <strong>CDC</strong>: tail the DB's replication log. <strong>Debezium</strong> reads the Postgres WAL via a logical replication slot (pgoutput) or the MySQL binlog, and its <em>Outbox Event Router</em> SMT turns outbox inserts into topic records keyed by aggregate_id.</p>
+<p>Either both rows exist or neither does. A separate relay then publishes the outbox rows to the broker, at least once, and consumers dedup by event id, just as we did a section ago.</p>
+<p>The relay can be built in two ways. The simple one is a poller: <code>SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500</code>, publish, mark as sent. It adds load on the DB and 100 ms-1 s of latency. The other is <strong>CDC</strong> (change data capture), which follows the replication log of the database. <strong>Debezium</strong> reads the Postgres WAL through a logical replication slot (pgoutput), or the MySQL binlog. Its <em>Outbox Event Router</em>, an SMT, turns each insert to the outbox into a topic record keyed by aggregate_id:</p>
 <pre>{
   "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
   "plugin.name": "pgoutput",
@@ -615,15 +686,18 @@ COMMIT;</pre>
   "transforms.outbox.table.field.event.key": "aggregate_id",
   "heartbeat.interval.ms": "10000"
 }</pre>
-<blockquote>⚠️ Production tip: a Postgres replication slot whose consumer is down <strong>retains WAL forever</strong> and will fill the disk and take the primary down. Alert on <code>pg_replication_slots</code> retained bytes and set <code>max_slot_wal_keep_size</code> (PG13+, e.g. 50GB) as a circuit breaker. Also: slots don't fail over to a replica before PG17 (failover slots), so plan Debezium re-snapshots after a primary failover.</blockquote>`,
-        he: `<p>שירות שומר הזמנה ב-Postgres ומפרסם <code>OrderCreated</code> ל-Kafka. לא משנה באיזה סדר עושים את זה, קריסה בין השניים משאירה אותם לא עקביים: הזמנה שאף אחד לא שומע עליה, או event על הזמנה שלא קיימת. אין טרנזקציה משותפת ל-Postgres ול-Kafka.</p>
-<p><strong>Transactional outbox:</strong> כותבים את ה-event לטבלת <code>outbox</code> <em>באותה טרנזקציית DB</em> של השינוי העסקי. relay נפרד מפרסם את השורות מה-outbox ל-broker (at-least-once), וה-consumers עושים dedup לפי event id.</p>
+<p>The two <code>transforms.outbox</code> lines at the end do the routing: the aggregate type chooses the topic, and the aggregate id becomes the key, so the events of one order stay in order.</p>
+<blockquote>⚠️ Production tip: a Postgres replication slot whose consumer is down <strong>retains WAL forever</strong>. It will fill the disk and take the primary down. Alert on the retained bytes in <code>pg_replication_slots</code>, and set <code>max_slot_wal_keep_size</code> (PG13+, e.g. 50GB) as a circuit breaker. Before PG17 (failover slots), slots also don't move to a replica, so plan for a Debezium re-snapshot after the primary fails over.</blockquote>
+<p>The event is now safely in Kafka. Can Kafka carry the guarantee further?</p>`,
+        he: `<p>שירות שומר הזמנה ב-Postgres ומפרסם <code>OrderCreated</code> ל-Kafka. לא משנה מה הוא עושה קודם, קריסה בין השניים משאירה אותם לא מסכימים: או הזמנה שאף אחד לא שומע עליה, או event על הזמנה שלא קיימת. אין טרנזקציה שמכסה גם את Postgres וגם את Kafka. זו <strong>בעיית ה-dual write</strong>.</p>
+<p>ה-<strong>transactional outbox</strong> הופך שתי כתיבות לאחת. את ה-event כותבים לטבלת <code>outbox</code>, <em>באותה טרנזקציית DB</em> של ההזמנה:</p>
 <pre>BEGIN;
 INSERT INTO orders (id, customer_id, total) VALUES ('o-981', 'c-12', 249.00);
 INSERT INTO outbox (id, aggregate_type, aggregate_id, type, payload)
   VALUES (gen_random_uuid(), 'order', 'o-981', 'OrderCreated', '{"total":249.00}');
 COMMIT;</pre>
-<p><strong>אפשרויות ל-relay:</strong> (1) poller (<code>SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500</code>, לפרסם, לסמן כנשלח): פשוט, מוסיף עומס על ה-DB ו-latency של 100 ms עד שנייה; (2) <strong>CDC</strong>: לעקוב אחרי ה-replication log של ה-DB. <strong>Debezium</strong> קורא את ה-WAL של Postgres דרך logical replication slot (pgoutput) או את ה-binlog של MySQL, וה-SMT שנקרא <em>Outbox Event Router</em> הופך inserts ל-outbox לרשומות ב-topic עם key של aggregate_id.</p>
+<p>או ששתי השורות קיימות או ששתיהן לא. אחר כך relay נפרד מפרסם את השורות מה-outbox ל-broker, לפחות פעם אחת, וה-consumers עושים dedup לפי event id, בדיוק כמו בחלק הקודם.</p>
+<p>את ה-relay אפשר לבנות בשתי דרכים. הפשוטה היא poller: <code>SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500</code>, לפרסם, לסמן כנשלח. היא מוסיפה עומס על ה-DB ו-latency של 100 ms עד שנייה. הדרך השנייה היא <strong>CDC</strong> (כלומר change data capture), שעוקבת אחרי ה-replication log של ה-database. <strong>Debezium</strong> קורא את ה-WAL של Postgres דרך logical replication slot (pgoutput), או את ה-binlog של MySQL. ה-SMT שלו שנקרא <em>Outbox Event Router</em> הופך כל insert ל-outbox לרשומה ב-topic, עם aggregate_id בתור key:</p>
 <pre>{
   "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
   "plugin.name": "pgoutput",
@@ -636,61 +710,77 @@ COMMIT;</pre>
   "transforms.outbox.table.field.event.key": "aggregate_id",
   "heartbeat.interval.ms": "10000"
 }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: replication slot של Postgres שה-consumer שלו למטה <strong>מחזיק WAL לנצח</strong>, ימלא את הדיסק ויפיל את ה-primary. עושים alert על ה-bytes שנשמרים ב-<code>pg_replication_slots</code> ומגדירים <code>max_slot_wal_keep_size</code> (PG13+, למשל 50GB) כ-circuit breaker. ועוד: לפני PG17 (failover slots) ה-slots לא עוברים ל-replica ב-failover, אז מתכננים re-snapshot של Debezium אחרי failover של ה-primary.</blockquote>`
+<p>שתי שורות ה-<code>transforms.outbox</code> שלקראת הסוף עושות את הניתוב: סוג ה-aggregate בוחר את ה-topic, וה-id שלו הופך ל-key, כך שה-events של הזמנה אחת נשארים בסדר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: replication slot של Postgres שה-consumer שלו למטה <strong>מחזיק WAL לנצח</strong>. הוא ימלא את הדיסק ויפיל את ה-primary. הגדר alert על ה-bytes שנשמרים ב-<code>pg_replication_slots</code>, ו-<code>max_slot_wal_keep_size</code> (PG13+, למשל 50GB) בתור circuit breaker. לפני PG17 (failover slots) ה-slots גם לא עוברים ל-replica, אז תכנן re-snapshot של Debezium אחרי failover של ה-primary.</blockquote>
+<p>ה-event נמצא עכשיו בבטחה ב-Kafka. האם Kafka יכול להמשיך את ההבטחה הלאה?</p>`
       }
     },
     {
-      h: { en: "Kafka exactly-once semantics (EOS)", he: "Exactly-once semantics ב-Kafka (EOS)" },
+      h: { en: "What Kafka's exactly-once really covers", he: "מה exactly-once של Kafka באמת מכסה" },
       body: {
-        en: `<p>Kafka gives true exactly-once for <strong>read-from-Kafka → process → write-to-Kafka</strong> pipelines:</p>
+        en: `<p>Yes, inside its own walls. For pipelines that <strong>read from Kafka → process → write to Kafka</strong>, it gives true exactly-once. Four settings work together:</p>
 <ul>
-<li><code>enable.idempotence=true</code> (default since Kafka 3.0, requires <code>acks=all</code>): broker dedups producer retries per partition by sequence number. No duplicates from producer retries.</li>
-<li><code>transactional.id</code>: the producer writes output records <em>and</em> the consumer offsets (<code>sendOffsetsToTransaction</code>) in one atomic transaction. A zombie producer with the same transactional.id is fenced by an epoch bump.</li>
-<li>Downstream consumers set <code>isolation.level=read_committed</code> so they skip aborted records.</li>
-<li>Kafka Streams: <code>processing.guarantee=exactly_once_v2</code>.</li>
+<li><code>enable.idempotence=true</code> (the default since Kafka 3.0, requires <code>acks=all</code>). The broker recognizes producer retries in each partition by sequence number and drops the duplicates.</li>
+<li><code>transactional.id</code>. The producer writes the output records <em>and</em> the consumer offsets (<code>sendOffsetsToTransaction</code>) in one atomic transaction. A zombie producer with the same transactional.id is fenced by an epoch bump.</li>
+<li><code>isolation.level=read_committed</code> in the consumers downstream, so that they skip records of aborted transactions.</li>
+<li><code>processing.guarantee=exactly_once_v2</code> in Kafka Streams, which arranges all of the above for you.</li>
 </ul>
-<p>It does <strong>not</strong> cover side effects outside Kafka (DB writes, HTTP calls, emails). For a Kafka → Postgres sink, store the consumed offset in the same DB transaction as the data (and seek to it on startup), or make the write an idempotent upsert keyed by a business id.</p>`,
-        he: `<p>Kafka נותן exactly-once אמיתי לפייפליינים של <strong>קריאה מ-Kafka ← עיבוד ← כתיבה ל-Kafka</strong>:</p>
+<p>The second item is the heart of it. "I read up to here" and "this is what I produced" become one fact, so a crash can't separate them.</p>
+<p>What it does <strong>not</strong> cover is any side effect outside Kafka: DB writes, HTTP calls, emails. For a sink from Kafka to Postgres, use the same idea with the other system. Store the consumed offset in the DB transaction that writes the data, and seek to it on startup. Or make the write an idempotent upsert, keyed by a business id.</p>
+<p>That handles one step. An order, however, is made of several steps, owned by different teams, and one of them may refuse.</p>`,
+        he: `<p>כן, בתוך הקירות של עצמו. לפייפליינים של <strong>קריאה מ-Kafka ← עיבוד ← כתיבה ל-Kafka</strong> הוא נותן exactly-once אמיתי. ארבע הגדרות עובדות יחד:</p>
 <ul>
-<li><code>enable.idempotence=true</code> (ברירת מחדל מאז Kafka 3.0, דורש <code>acks=all</code>): ה-broker עושה dedup ל-retries של ה-producer לכל partition לפי sequence number. אין כפילויות מ-retries של ה-producer.</li>
-<li><code>transactional.id</code>: ה-producer כותב את רשומות הפלט <em>וגם</em> את ה-offsets של ה-consumer (<code>sendOffsetsToTransaction</code>) בטרנזקציה אטומית אחת. producer זומבי עם אותו transactional.id נחסם (fenced) ע״י העלאת epoch.</li>
-<li>Consumers במורד הזרם מגדירים <code>isolation.level=read_committed</code> כדי לדלג על רשומות של טרנזקציות שבוטלו.</li>
-<li>ב-Kafka Streams: <code>processing.guarantee=exactly_once_v2</code>.</li>
+<li><code>enable.idempotence=true</code> (ברירת המחדל מאז Kafka 3.0, דורש <code>acks=all</code>). ה-broker מזהה retries של ה-producer בכל partition לפי sequence number, וזורק את הכפילויות.</li>
+<li><code>transactional.id</code>. ה-producer כותב את רשומות הפלט <em>וגם</em> את ה-offsets של ה-consumer (<code>sendOffsetsToTransaction</code>) בטרנזקציה אטומית אחת. producer זומבי עם אותו transactional.id נחסם (fenced) ע״י העלאת epoch.</li>
+<li><code>isolation.level=read_committed</code> אצל ה-consumers במורד הזרם, כדי שידלגו על רשומות של טרנזקציות שבוטלו.</li>
+<li><code>processing.guarantee=exactly_once_v2</code> ב-Kafka Streams, שמסדר את כל זה בשבילך.</li>
 </ul>
-<p>זה <strong>לא</strong> מכסה side effects מחוץ ל-Kafka (writes ל-DB, קריאות HTTP, מיילים). ל-sink של Kafka ← Postgres, שומרים את ה-offset שנצרך באותה טרנזקציה של הדאטה (ועושים seek אליו בעלייה), או הופכים את ה-write ל-upsert שהוא idempotent לפי business id.</p>`
+<p>הסעיף השני הוא הלב. "קראתי עד כאן" ו"זה מה שהפקתי" הופכים לעובדה אחת, וקריסה לא יכולה להפריד ביניהן.</p>
+<p>מה שזה <strong>לא</strong> מכסה הוא כל side effect מחוץ ל-Kafka: writes ל-DB, קריאות HTTP, מיילים. ב-sink מ-Kafka ל-Postgres משתמשים באותו רעיון עם המערכת השנייה. שומרים את ה-offset שנצרך בטרנזקציית ה-DB שכותבת את הדאטה, ועושים seek אליו בעלייה. לחלופין, הופכים את ה-write ל-upsert שהוא idempotent לפי business id.</p>
+<p>זה פותר שלב אחד. אבל הזמנה מורכבת מכמה שלבים, של צוותים שונים, ואחד מהם עלול לסרב.</p>`
       }
     },
     {
-      h: { en: "Sagas vs 2PC, and compensation", he: "Sagas מול 2PC, ופעולות מפצות" },
+      h: { en: "When a step fails in the middle: 2PC and sagas", he: "כשצעד נכשל באמצע: 2PC ו-sagas" },
       body: {
-        en: `<p><strong>Two-phase commit (2PC / XA):</strong> a coordinator asks all participants to <em>prepare</em> (lock + durably promise), then tells them to <em>commit</em>. Atomic, but blocking: if the coordinator dies after prepare, participants hold locks until it returns. Latency = 2 round trips + fsyncs, and availability is the product of all participants'. It works inside one vendor's system (Spanner, CockroachDB, Postgres <code>PREPARE TRANSACTION</code> for a few nodes) but is a poor fit across microservices owned by different teams.</p>
-<p><strong>Saga:</strong> a sequence of local transactions, each publishing an event or replying; on failure, run <strong>compensating</strong> transactions in reverse. No global isolation: other requests can see intermediate state.</p>
+        en: `<p>The classic answer is <strong>two-phase commit (2PC / XA)</strong>. A coordinator asks every participant to <em>prepare</em>, meaning lock and durably promise, and then tells them all to <em>commit</em>. It's atomic, but it blocks: if the coordinator dies after the prepare, the participants hold their locks until it returns. It costs 2 round trips plus fsyncs, and the availability is the product of all the participants'.</p>
+<p>2PC works well inside one vendor's system (Spanner, CockroachDB, or Postgres <code>PREPARE TRANSACTION</code> for a few nodes). It fits poorly between microservices of different teams.</p>
+<p>A <strong>saga</strong> gives up the global transaction. It's a sequence of local transactions, and when one fails, <strong>compensating</strong> transactions undo the previous ones in reverse order. Here is an order; read the right column as "how do we take this back?":</p>
 <pre>Order saga (orchestrated):
   1 CreateOrder(PENDING)         comp: CancelOrder
   2 ReserveInventory             comp: ReleaseInventory
   3 AuthorizePayment             comp: VoidAuthorization
   4 ConfirmOrder(APPROVED)       -- pivot: after this, only forward recovery
   5 ShipOrder (retry until ok)</pre>
+<p>If payment fails at step 3, the saga releases the inventory and cancels the order. Step 4 is the <em>pivot</em>: from there we only go forward, and shipping is retried until it succeeds. There's no global isolation, so in the meantime other requests can see a PENDING order.</p>
+<p>Who drives the steps? In <strong>orchestration</strong>, a central state machine does (Temporal, AWS Step Functions, Camunda). In <strong>choreography</strong>, services react to each other's events. Once you have more than ~3-4 steps, orchestration is easier to understand and to observe.</p>
+<p>Three rules keep a saga healthy:</p>
 <ul>
-<li><strong>Orchestration</strong> (a central state machine: Temporal, AWS Step Functions, Camunda) vs <strong>choreography</strong> (services react to each other's events). Orchestration is easier to reason about and observe once you have more than ~3-4 steps.</li>
-<li>Compensations are <em>semantic</em>, not rollbacks: you can't unsend an email; you send a correction. Each step and each compensation must be idempotent and retryable.</li>
-<li>Order steps so that the riskiest/most likely to fail run first, and irreversible ones after the <em>pivot</em>.</li>
-<li>Countermeasures for the lack of isolation: semantic locks (status PENDING), commutative updates, re-reading values before acting.</li>
-</ul>`,
-        he: `<p><strong>Two-phase commit (2PC / XA):</strong> coordinator מבקש מכל המשתתפים לעשות <em>prepare</em> (לנעול ולהבטיח באופן durable), ואז אומר להם לעשות <em>commit</em>. אטומי, אבל חוסם: אם ה-coordinator מת אחרי ה-prepare, המשתתפים מחזיקים locks עד שהוא חוזר. Latency = 2 round trips + fsyncs, והזמינות היא המכפלה של הזמינות של כל המשתתפים. זה עובד בתוך מערכת של vendor אחד (Spanner, CockroachDB, <code>PREPARE TRANSACTION</code> של Postgres לכמה nodes), אבל מתאים רע בין מיקרו-שירותים של צוותים שונים.</p>
-<p><strong>Saga:</strong> רצף של טרנזקציות מקומיות, כל אחת מפרסמת event או עונה; בכשל, מריצים טרנזקציות <strong>מפצות</strong> (compensating) בסדר הפוך. אין isolation גלובלי: בקשות אחרות יכולות לראות state ביניים.</p>
+<li>A compensation is <em>semantic</em>, not a rollback. You can't unsend an email, you send a correction. Every step and every compensation must be idempotent and retryable.</li>
+<li>Put the steps that are riskiest or most likely to fail first, and the irreversible ones after the pivot.</li>
+<li>Make up for the missing isolation with semantic locks (the PENDING status), commutative updates, and re-reading values before you act on them.</li>
+</ul>
+<p>Now return to the double charge. The timeout will happen again, and so will the retry. With a key that is stored together with the charge, the second call returns the first answer and the customer never knows. Everything else in this lesson is that same move in larger systems: <strong>commit the effect and the record of the effect together</strong>, and let the network repeat itself.</p>
+<p>To see how Kafka itself keeps order and durability, continue to <a href="#/lesson/staff-kafka-deep">Kafka in depth</a>. For the retries that cause all these duplicates, and how they can bring a system down, go to <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>`,
+        he: `<p>התשובה הקלאסית היא <strong>two-phase commit (2PC / XA)</strong>. ה-coordinator מבקש מכל משתתף לעשות <em>prepare</em>, כלומר לנעול ולהבטיח באופן durable, ואז אומר לכולם לעשות <em>commit</em>. זה אטומי, אבל חוסם: אם ה-coordinator מת אחרי ה-prepare, המשתתפים מחזיקים את ה-locks עד שהוא חוזר. זה עולה 2 round trips ועוד fsyncs, והזמינות היא המכפלה של הזמינות של כל המשתתפים.</p>
+<p>2PC עובד יפה בתוך מערכת של vendor אחד (Spanner, CockroachDB, או <code>PREPARE TRANSACTION</code> של Postgres לכמה nodes). הוא מתאים הרבה פחות בין microservices של צוותים שונים.</p>
+<p><strong>Saga</strong> מוותרת על הטרנזקציה הגלובלית. זה רצף של טרנזקציות מקומיות, וכשאחת נכשלת, טרנזקציות <strong>מפצות</strong> (compensating) מבטלות את הקודמות בסדר הפוך. הנה הזמנה; קרא את העמודה הימנית כתשובה לשאלה "איך לוקחים את זה בחזרה?":</p>
 <pre>Order saga (orchestrated):
   1 CreateOrder(PENDING)         comp: CancelOrder
   2 ReserveInventory             comp: ReleaseInventory
   3 AuthorizePayment             comp: VoidAuthorization
   4 ConfirmOrder(APPROVED)       -- pivot: after this, only forward recovery
   5 ShipOrder (retry until ok)</pre>
+<p>אם התשלום נכשל בשלב 3, ה-saga משחררת את המלאי ומבטלת את ההזמנה. שלב 4 הוא ה-<em>pivot</em>: ממנו והלאה רק מתקדמים, ומנסים את המשלוח שוב עד שהוא מצליח. אין isolation גלובלי, ולכן בינתיים בקשות אחרות יכולות לראות הזמנה במצב PENDING.</p>
+<p>מי מנהל את השלבים? ב-<strong>orchestration</strong> עושה את זה state machine מרכזי (Temporal, AWS Step Functions, Camunda). ב-<strong>choreography</strong> כל שירות מגיב ל-events של האחרים. כשיש יותר מ-3-4 שלבים בערך, orchestration קל יותר להבנה ולניטור.</p>
+<p>שלושה כללים שומרים על saga בריאה:</p>
 <ul>
-<li><strong>Orchestration</strong> (state machine מרכזי: Temporal, AWS Step Functions, Camunda) מול <strong>choreography</strong> (שירותים מגיבים ל-events אחד של השני). Orchestration הרבה יותר קל להבנה ולניטור ברגע שיש יותר מ-3-4 שלבים.</li>
-<li>פעולות מפצות הן <em>סמנטיות</em>, לא rollback: אי אפשר "לבטל שליחה" של מייל; שולחים תיקון. כל שלב וכל פעולה מפצה חייבים להיות idempotent וניתנים ל-retry.</li>
-<li>מסדרים את השלבים כך שהמסוכנים/הכי סבירים להיכשל רצים ראשונים, והבלתי הפיכים אחרי ה-<em>pivot</em>.</li>
-<li>תחליפים להעדר ה-isolation: semantic locks (סטטוס PENDING), עדכונים קומוטטיביים, קריאה מחדש של ערכים לפני פעולה.</li>
-</ul>`
+<li>פעולה מפצה היא <em>סמנטית</em>, לא rollback. אי אפשר לבטל שליחה של מייל, אפשר לשלוח תיקון. כל שלב וכל פעולה מפצה חייבים להיות idempotent וניתנים ל-retry.</li>
+<li>שים ראשונים את השלבים המסוכנים או אלה שסביר שייכשלו, ואת הבלתי הפיכים אחרי ה-pivot.</li>
+<li>פצה על ה-isolation החסר עם semantic locks (הסטטוס PENDING), עם עדכונים קומוטטיביים, ועם קריאה מחדש של ערכים לפני שפועלים לפיהם.</li>
+</ul>
+<p>נחזור לחיוב הכפול. ה-timeout יקרה שוב, וגם ה-retry. עם key שנשמר יחד עם החיוב, הקריאה השנייה מחזירה את התשובה הראשונה והלקוח לא יודע שקרה משהו. כל שאר השיעור הוא אותו מהלך במערכות גדולות יותר: <strong>האפקט והתיעוד של האפקט נכנסים באותו commit</strong>, והרשת יכולה לחזור על עצמה כמה שתרצה.</p>
+<p>כדי לראות איך Kafka עצמו שומר על סדר ועל durability, המשך לשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>. על ה-retries שיוצרים את כל הכפילויות האלה, ואיך הם יכולים להפיל מערכת, קרא בשיעור על <a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>.</p>`
       }
     }
   ],
@@ -797,7 +887,7 @@ window.INFRA.lessons.push({
   order: 4,
   icon: "🪵",
   level: 3,
-  minutes: 20,
+  minutes: 24,
   title: {
     en: "Kafka Deep Dive: Partitions, Rebalancing, ISR & acks, Compaction, Lag, KRaft",
     he: "Kafka לעומק: Partitions, Rebalancing, ISR ו-acks, Compaction, Lag ו-KRaft"
@@ -806,160 +896,176 @@ window.INFRA.lessons.push({
     en: "Kafka is a replicated, partitioned append-only log: the key picks the partition and therefore the ordering and the hot spots; acks=all plus min.insync.replicas=2 on RF=3 is what makes a write durable; consumer groups scale only up to the partition count; and most outages are rebalances, lag and one hot partition.",
     he: "Kafka הוא log משוכפל ומחולק ל-partitions שרק מוסיפים לו: ה-key בוחר את ה-partition ולכן גם את הסדר ואת ה-hot spots; acks=all עם min.insync.replicas=2 על RF=3 זה מה שהופך write ל-durable; consumer groups גדלים רק עד מספר ה-partitions; ורוב התקלות הן rebalances, lag ו-partition חם אחד."
   },
+  intro: {
+    en: `<p>The team doubles the partitions of a busy topic from 24 to 48, to give the consumers more room. An hour later, support reports orders that were "shipped" before they were "paid". No message was lost and no broker failed. The events of the same order simply started landing in a different partition.</p>
+<p>Kafka is a simple idea, an ordered log that many readers share, and most of its incidents come from what the word "ordered" does and doesn't cover. In this lesson we'll follow a record from its key to a partition, to the replicas, to the consumer that reads it. By the end you'll know which settings decide whether you lose data, lose order, or just fall behind.</p>`,
+    he: `<p>הצוות מכפיל את ה-partitions של topic עמוס מ-24 ל-48, כדי לתת ל-consumers יותר מקום. שעה אחר כך התמיכה מדווחת על הזמנות ש"נשלחו" לפני ש"שולמו". אף הודעה לא אבדה ואף broker לא נפל. ה-events של אותה הזמנה פשוט התחילו להגיע ל-partition אחר.</p>
+<p>Kafka הוא רעיון פשוט, log מסודר שהרבה קוראים חולקים, ורוב התקלות בו נובעות ממה שהמילה "מסודר" מכסה ולא מכסה. בשיעור הזה נעקוב אחרי רשומה מה-key ל-partition, משם ל-replicas, ועד ה-consumer שקורא אותה. בסוף תדע אילו הגדרות קובעות אם תאבד דאטה, תאבד סדר, או רק תפגר.</p>`
+  },
   analogy: {
     en: "Kafka is a set of numbered conveyor belts (partitions). Each parcel's address label (key) decides its belt, so all parcels for one address stay in order on one belt. A team of packers (consumer group) splits the belts between them; you can't have more busy packers than belts. Each belt has a live copy on two other floors (replicas); a parcel counts as 'received' only when enough floors have it.",
     he: "Kafka הוא סט של מסועים ממוספרים (partitions). תווית הכתובת של כל חבילה (key) קובעת על איזה מסוע היא עולה, כך שכל החבילות לאותה כתובת נשארות בסדר על מסוע אחד. צוות אורזים (consumer group) מחלק ביניהם את המסועים; אי אפשר שיהיו יותר אורזים עסוקים ממסועים. לכל מסוע יש עותק חי בשתי קומות נוספות (replicas), וחבילה נחשבת 'התקבלה' רק כשמספיק קומות מחזיקות אותה."
   },
   sections: [
     {
-      h: { en: "Partitions, keys and ordering", he: "Partitions, keys וסדר" },
+      h: { en: "The key decides what stays in order", he: "ה-key קובע מה נשאר בסדר" },
       body: {
-        en: `<p>A topic is split into <strong>partitions</strong>; each is an ordered, immutable log with offsets 0,1,2... Ordering is guaranteed <strong>only within a partition</strong>. The default partitioner maps <code>murmur2(key) % numPartitions</code>; records with a null key use the <em>sticky partitioner</em> (fill a batch for one partition, then switch), which is great for throughput and gives no ordering.</p>
-<ul>
-<li><strong>Choose the key = the entity whose events must stay ordered</strong>: account_id, order_id, device_id. Not timestamp, not a constant, not something with 3 values.</li>
-<li><strong>Adding partitions remaps keys</strong> (the modulo changes). Existing keys move to new partitions and per-key order breaks across the cutover; compacted topics end up with the same key in two partitions. Over-provision up front (e.g. 2-3x expected consumer parallelism) or create a new topic and migrate.</li>
-<li><strong>Ordering + retries:</strong> with the idempotent producer (default since 3.0) you can keep <code>max.in.flight.requests.per.connection</code> up to 5 and still preserve order. Without idempotence, in-flight greater than 1 plus retries can reorder.</li>
-<li><strong>How many partitions?</strong> target throughput / per-partition throughput (a partition comfortably does ~5-10 MB/s writes; a consumer often less, depending on processing). More partitions = more parallelism, but more open files, longer leader elections, more memory in clients. KRaft clusters support millions of partitions, but per-broker, keep it in the low thousands.</li>
-</ul>
+        en: `<p>A topic is split into <strong>partitions</strong>. Each one is an ordered, immutable log with offsets 0,1,2... and ordering is guaranteed <strong>only within a partition</strong>. So the interesting question is who lands where.</p>
+<p>The default partitioner computes <code>murmur2(key) % numPartitions</code>, which sends the same key to the same partition every time. Records with a null key go through the <em>sticky partitioner</em>: it fills a batch for one partition and then switches. That's great for throughput and gives no ordering.</p>
+<p>Therefore <strong>the key should be the entity whose events must stay in order</strong>: account_id, order_id, device_id. Not a timestamp, not a constant, and not something with only 3 values.</p>
+<p>The formula also explains our incident. <strong>Adding partitions remaps the keys</strong>, because the modulo changes. Existing keys move, and around the cutover the events of one order sit in two partitions, read by two consumers at different speeds. In compacted topics the same key ends up in both. Either over-provision from the start (e.g. 2-3x the consumer parallelism you expect), or create a new topic and migrate.</p>
+<p>Retries can break order too. With the idempotent producer (the default since 3.0), <code>max.in.flight.requests.per.connection</code> can be up to 5 and order is preserved. Without idempotence, anything greater than 1 plus retries can reorder.</p>
+<p>How many partitions, then? Divide the target throughput by what one partition can do. A partition comfortably takes ~5-10 MB/s of writes, and a consumer often handles less, depending on the processing. More partitions give more parallelism, but also more open files, longer leader elections and more memory in the clients. KRaft clusters support millions of partitions, but keep each broker in the low thousands.</p>
+<p>Here is a topic created with room to grow:</p>
 <pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \\
   --partitions 48 --replication-factor 3 \\
-  --config min.insync.replicas=2 --config retention.ms=604800000</pre>`,
-        he: `<p>topic מחולק ל-<strong>partitions</strong>; כל אחד הוא log מסודר שלא משתנה, עם offsets של 0,1,2... הסדר מובטח <strong>רק בתוך partition</strong>. ה-partitioner ברירת המחדל עושה <code>murmur2(key) % numPartitions</code>; רשומות עם key ריק משתמשות ב-<em>sticky partitioner</em> (ממלא batch ל-partition אחד ואז מחליף) – מצוין ל-throughput ולא נותן שום סדר.</p>
-<ul>
-<li><strong>בוחרים key = ה-entity שה-events שלו חייבים להישאר בסדר</strong>: account_id, order_id, device_id. לא timestamp, לא קבוע, ולא משהו עם 3 ערכים.</li>
-<li><strong>הוספת partitions ממפה keys מחדש</strong> (המודולו משתנה). keys קיימים עוברים ל-partitions חדשים והסדר לכל key נשבר סביב המעבר; ב-topics עם compaction אותו key נגמר בשני partitions. מקצים מראש עם עודף (למשל פי 2-3 מהמקביליות הצפויה של ה-consumers) או יוצרים topic חדש ומהגרים.</li>
-<li><strong>סדר + retries:</strong> עם idempotent producer (ברירת מחדל מאז 3.0) אפשר להשאיר <code>max.in.flight.requests.per.connection</code> עד 5 ועדיין לשמור על סדר. בלי idempotence, in-flight גדול מ-1 יחד עם retries יכול לשנות סדר.</li>
-<li><strong>כמה partitions?</strong> throughput יעד / throughput לכל partition (partition עושה בנוחות 5-10 MB/s של writes; consumer לרוב פחות, תלוי בעיבוד). יותר partitions = יותר מקביליות, אבל יותר קבצים פתוחים, leader elections ארוכים יותר, יותר זיכרון בלקוחות. קלאסטרים של KRaft תומכים במיליוני partitions, אבל לכל broker שומרים על אלפים בודדים.</li>
-</ul>
+  --config min.insync.replicas=2 --config retention.ms=604800000</pre>
+<p>It has 48 partitions, and it keeps data for 7 days (604800000 ms). The other two numbers, a replication factor of 3 and a minimum of 2 in-sync replicas, decide what happens when a broker dies.</p>`,
+        he: `<p>topic מחולק ל-<strong>partitions</strong>. כל אחד הוא log מסודר שלא משתנה, עם offsets של 0,1,2... והסדר מובטח <strong>רק בתוך partition</strong>. לכן השאלה המעניינת היא מי נוחת איפה.</p>
+<p>ה-partitioner שבברירת המחדל מחשב <code>murmur2(key) % numPartitions</code>, וכך אותו key מגיע תמיד לאותו partition. רשומות עם key ריק עוברות דרך ה-<em>sticky partitioner</em>: הוא ממלא batch ל-partition אחד ואז מחליף. זה מצוין ל-throughput ולא נותן שום סדר.</p>
+<p>לכן <strong>ה-key צריך להיות ה-entity שה-events שלו חייבים להישאר בסדר</strong>: account_id, order_id, device_id. לא timestamp, לא קבוע, ולא משהו עם 3 ערכים בלבד.</p>
+<p>הנוסחה גם מסבירה את התקלה שלנו. <strong>הוספת partitions ממפה את ה-keys מחדש</strong>, כי המודולו משתנה. keys קיימים עוברים מקום, וסביב המעבר ה-events של הזמנה אחת יושבים בשני partitions, ושני consumers קוראים אותם במהירות שונה. ב-topics עם compaction אותו key נמצא בסוף בשניהם. אפשר להקצות מראש עם עודף (למשל פי 2-3 מהמקביליות הצפויה של ה-consumers), או ליצור topic חדש ולהגר אליו.</p>
+<p>גם retries יכולים לשבור סדר. עם idempotent producer (ברירת המחדל מאז 3.0) אפשר להשאיר <code>max.in.flight.requests.per.connection</code> עד 5 והסדר נשמר. בלי idempotence, כל ערך גדול מ-1 יחד עם retries יכול לשנות סדר.</p>
+<p>אז כמה partitions צריך? מחלקים את ה-throughput הרצוי במה ש-partition אחד מסוגל לו. partition מקבל בנוחות 5-10 MB/s של writes, ו-consumer מספיק לרוב פחות, תלוי בעיבוד. יותר partitions נותנים יותר מקביליות, אבל גם יותר קבצים פתוחים, leader elections ארוכים יותר ויותר זיכרון בלקוחות. clusters של KRaft תומכים במיליוני partitions, אבל על כל broker כדאי להישאר באלפים בודדים.</p>
+<p>הנה topic שנוצר עם מקום לגדול:</p>
 <pre>kafka-topics.sh --bootstrap-server $BS --create --topic orders \\
   --partitions 48 --replication-factor 3 \\
-  --config min.insync.replicas=2 --config retention.ms=604800000</pre>`
+  --config min.insync.replicas=2 --config retention.ms=604800000</pre>
+<p>יש לו 48 partitions, והוא שומר דאטה ל-7 ימים (604800000 ms). שני המספרים האחרים, replication factor של 3 ומינימום של 2 replicas מסונכרנות, קובעים מה קורה כש-broker מת.</p>`
       }
     },
     {
-      h: { en: "Durability: replication, ISR, acks, min.insync.replicas", he: "Durability: replication, ISR, acks ו-min.insync.replicas" },
+      h: { en: "When is a record really safe?", he: "מתי רשומה באמת בטוחה?" },
       body: {
-        en: `<p>Each partition has one <strong>leader</strong> and RF-1 followers that fetch from it. The <strong>ISR</strong> (in-sync replicas) is the set of replicas caught up within <code>replica.lag.time.max.ms</code> (default 30 s). The <em>high watermark</em> is the offset replicated to all ISR members; consumers only read up to it.</p>
+        en: `<p>Each partition has one <strong>leader</strong> and RF-1 followers that fetch from it. The <strong>ISR</strong> (in-sync replicas) is the set of replicas that caught up within <code>replica.lag.time.max.ms</code> (default 30 s). The <em>high watermark</em> is the offset that all ISR members have, and consumers read only up to it.</p>
+<p>The producer decides how much of this it waits for. In the table, pay attention to the last row, because "all" is less than it sounds:</p>
 <table>
 <tr><th>Producer acks</th><th>Ack when</th><th>Can lose acked data?</th></tr>
 <tr><td><code>acks=0</code></td><td>Sent on the socket</td><td>Yes, freely</td></tr>
 <tr><td><code>acks=1</code></td><td>Leader wrote it (page cache, not fsync)</td><td>Yes: leader dies before followers fetch</td></tr>
 <tr><td><code>acks=all</code> (default since 3.0)</td><td>All <em>current</em> ISR members have it</td><td>Only if ISR had shrunk to 1 → hence min.insync.replicas</td></tr>
 </table>
-<p><code>min.insync.replicas=2</code> with RF=3: if the ISR shrinks below 2, <code>acks=all</code> producers get <code>NotEnoughReplicasException</code> instead of silently writing to a single copy. You tolerate 1 broker down with writes still flowing; 2 down → writes stop (consistency over availability).</p>
-<ul>
-<li><code>unclean.leader.election.enable=false</code> (default): never elect an out-of-sync replica as leader. Setting it true trades data loss for availability.</li>
-<li>Kafka relies on replication, not fsync, for durability (<code>flush.messages</code> defaults to infinite). Correlated failure of all replicas (same rack, same AZ power loss) can lose the page cache: set <code>broker.rack</code> so replicas spread across AZs.</li>
-<li><code>UnderReplicatedPartitions</code> greater than 0 and <code>UnderMinIsrPartitionCount</code> greater than 0 are the two broker metrics to page on.</li>
-</ul>`,
-        he: `<p>לכל partition יש <strong>leader</strong> אחד ו-RF-1 followers שמושכים ממנו. ה-<strong>ISR</strong> (in-sync replicas) הוא סט ה-replicas שמעודכנות בטווח של <code>replica.lag.time.max.ms</code> (ברירת מחדל 30 שניות). ה-<em>high watermark</em> הוא ה-offset ששוכפל לכל חברי ה-ISR, ו-consumers קוראים רק עד אליו.</p>
+<p>"All" means all the replicas that are in sync right now. If the ISR has shrunk to the leader alone, one copy counts as all. That's the hole that <code>min.insync.replicas=2</code> closes. With RF=3, when the ISR drops below 2, <code>acks=all</code> producers get a <code>NotEnoughReplicasException</code> instead of silently writing to a single copy. One broker can be down while writes continue. With 2 down the writes stop, which is choosing consistency over availability.</p>
+<p>Two defaults are worth knowing. <code>unclean.leader.election.enable=false</code> means an out-of-sync replica is never elected as leader; setting it to true buys availability with data loss. And Kafka relies on replication, not on fsync, for durability (<code>flush.messages</code> is infinite by default). If all the replicas lose power together, because they share a rack or an AZ, what was in the page cache is gone. Set <code>broker.rack</code> so that replicas spread across AZs.</p>
+<p>For alerts, start with two broker metrics and page when either is greater than 0: <code>UnderReplicatedPartitions</code> and <code>UnderMinIsrPartitionCount</code>.</p>
+<p>The record is safe on the brokers. Now somebody has to read it.</p>`,
+        he: `<p>לכל partition יש <strong>leader</strong> אחד ו-RF-1 followers שמושכים ממנו. ה-<strong>ISR</strong> (כלומר in-sync replicas) הוא סט ה-replicas שהדביקו את הפער בטווח של <code>replica.lag.time.max.ms</code> (ברירת מחדל 30 שניות). ה-<em>high watermark</em> הוא ה-offset שנמצא אצל כל חברי ה-ISR, ו-consumers קוראים רק עד אליו.</p>
+<p>ה-producer מחליט לכמה מזה הוא מחכה. שים לב לשורה האחרונה בטבלה, כי "all" הוא פחות ממה שזה נשמע:</p>
 <table>
 <tr><th>acks של ה-producer</th><th>ack מתי</th><th>אפשר לאבד דאטה שקיבל ack?</th></tr>
 <tr><td><code>acks=0</code></td><td>נשלח על ה-socket</td><td>כן, בקלות</td></tr>
 <tr><td><code>acks=1</code></td><td>ה-leader כתב (ל-page cache, לא fsync)</td><td>כן: ה-leader מת לפני שה-followers משכו</td></tr>
 <tr><td><code>acks=all</code> (ברירת מחדל מאז 3.0)</td><td>כל חברי ה-ISR <em>הנוכחיים</em> מחזיקים</td><td>רק אם ה-ISR התכווץ ל-1 ← ומכאן min.insync.replicas</td></tr>
 </table>
-<p><code>min.insync.replicas=2</code> עם RF=3: אם ה-ISR קטן מ-2, producers עם <code>acks=all</code> מקבלים <code>NotEnoughReplicasException</code> במקום לכתוב בשקט לעותק יחיד. שורדים broker אחד למטה וה-writes ממשיכים; 2 למטה ← ה-writes נעצרים (עקביות על פני זמינות).</p>
-<ul>
-<li><code>unclean.leader.election.enable=false</code> (ברירת מחדל): אף פעם לא לבחור replica שלא מסונכרנת כ-leader. true = מחליפים אובדן דאטה בזמינות.</li>
-<li>Kafka סומך על replication, לא על fsync, בשביל durability (<code>flush.messages</code> הוא אינסוף כברירת מחדל). כשל מתואם של כל ה-replicas (אותו rack, הפסקת חשמל באותו AZ) יכול לאבד את ה-page cache: מגדירים <code>broker.rack</code> כדי שה-replicas יתפזרו בין AZs.</li>
-<li><code>UnderReplicatedPartitions</code> גדול מ-0 ו-<code>UnderMinIsrPartitionCount</code> גדול מ-0 הם שני מדדי ה-broker שמקפיצים עליהם page.</li>
-</ul>`
+<p>"all" פירושו כל ה-replicas שמסונכרנות ברגע זה. אם ה-ISR התכווץ ל-leader לבדו, עותק אחד נחשב לכולם. את החור הזה סוגר <code>min.insync.replicas=2</code>. עם RF=3, כשה-ISR יורד מתחת ל-2, producers עם <code>acks=all</code> מקבלים <code>NotEnoughReplicasException</code> במקום לכתוב בשקט לעותק יחיד. broker אחד יכול להיות למטה וה-writes ממשיכים. כש-2 למטה ה-writes נעצרים, וזו בחירה בעקביות על פני זמינות.</p>
+<p>כדאי להכיר שתי ברירות מחדל. <code>unclean.leader.election.enable=false</code> אומר ש-replica לא מסונכרנת לעולם לא תיבחר ל-leader; אם משנים ל-true, קונים זמינות במחיר של אובדן דאטה. ו-Kafka סומך על replication, לא על fsync, בשביל durability (<code>flush.messages</code> הוא אינסוף כברירת מחדל). אם כל ה-replicas מאבדות חשמל יחד, כי הן באותו rack או באותו AZ, מה שהיה ב-page cache נעלם. הגדר <code>broker.rack</code> כדי שה-replicas יתפזרו בין AZs.</p>
+<p>ל-alerts, התחל משני מדדים של ה-broker, והקפץ page כשאחד מהם גדול מ-0: <code>UnderReplicatedPartitions</code> ו-<code>UnderMinIsrPartitionCount</code>.</p>
+<p>הרשומה בטוחה על ה-brokers. עכשיו מישהו צריך לקרוא אותה.</p>`
       }
     },
     {
-      h: { en: "Consumer groups and rebalancing", he: "Consumer groups ו-rebalancing" },
+      h: { en: "Every deploy stops the consumers. Why?", he: "כל deploy עוצר את ה-consumers. למה?" },
       body: {
-        en: `<p>Each partition is assigned to exactly one consumer in a group; a consumer can own many partitions. Max useful parallelism = number of partitions; extra consumers sit idle. Progress is stored as committed offsets in <code>__consumer_offsets</code>.</p>
-<p>A <strong>rebalance</strong> reassigns partitions when a member joins, leaves, or is considered dead. Triggers you will meet:</p>
+        en: `<p>In a consumer group, each partition belongs to exactly one consumer, and one consumer can own many partitions. So the number of partitions is the maximum useful parallelism, and extra consumers sit idle. Progress is saved as committed offsets in <code>__consumer_offsets</code>.</p>
+<p>When a member joins, leaves or is considered dead, the partitions are shared out again. This is a <strong>rebalance</strong>, and three things usually trigger it:</p>
 <ul>
-<li><code>session.timeout.ms</code> (default 45 s): no heartbeat → member evicted.</li>
-<li><code>max.poll.interval.ms</code> (default 300 s): the app did not call <code>poll()</code> in time (slow processing of a big batch) → member leaves. Fix with smaller <code>max.poll.records</code> (default 500) or faster processing, not just bigger timeouts.</li>
-<li>Rolling deploys: every pod restart = leave + join = 2 rebalances.</li>
+<li><code>session.timeout.ms</code> (default 45 s) passed without a heartbeat, and the member is evicted.</li>
+<li><code>max.poll.interval.ms</code> (default 300 s) passed without a call to <code>poll()</code>, usually because a big batch is processed slowly. The member leaves. Use a smaller <code>max.poll.records</code> (default 500) or faster processing, and not only bigger timeouts.</li>
+<li>A rolling deploy. Every pod restart is a leave and a join, so 2 rebalances.</li>
 </ul>
-<p><strong>Eager</strong> rebalancing (old default) revokes <em>all</em> partitions from everyone, then reassigns: a stop-the-world pause of seconds to minutes in a big group. Fixes:</p>
+<p>The old default, <strong>eager</strong> rebalancing, revokes <em>all</em> the partitions from everyone and then assigns them again. In a big group that's a full stop of seconds to minutes, for every pod in the deploy. There are three ways out:</p>
 <ul>
-<li><code>partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor</code>: <strong>incremental cooperative</strong> rebalancing; only partitions that actually move are revoked.</li>
-<li><strong>Static membership</strong>: <code>group.instance.id=orders-consumer-3</code> (e.g. the StatefulSet pod name) so a restart within session.timeout does not trigger a rebalance at all.</li>
-<li>The new consumer protocol (KIP-848, GA in Kafka 4.0, <code>group.protocol=consumer</code>) moves assignment to the broker and makes rebalances incremental by default.</li>
+<li><strong>Incremental cooperative</strong> rebalancing revokes only the partitions that really move: <code>partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor</code>.</li>
+<li><strong>Static membership</strong> gives each consumer a fixed name, <code>group.instance.id=orders-consumer-3</code> (e.g. the StatefulSet pod name). A restart that ends within session.timeout triggers no rebalance at all.</li>
+<li>The new consumer protocol (KIP-848, GA in Kafka 4.0, <code>group.protocol=consumer</code>) moves the assignment to the broker, and its rebalances are incremental by default.</li>
 </ul>
+<p>To see how a group is doing, describe it. Compare the LAG column between the two partitions:</p>
 <pre>kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc
 GROUP      TOPIC  PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG    CONSUMER-ID       HOST
 orders-svc orders 0         1840112        1840190        78     consumer-3-a1b... /10.0.4.17
 orders-svc orders 7         902114         1311902        409788 consumer-1-9f2... /10.0.2.9   &lt;- hot/stuck
-kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc --state   # Stable / PreparingRebalance</pre>`,
-        he: `<p>כל partition משויך ל-consumer אחד בדיוק ב-group; consumer יכול להחזיק הרבה partitions. המקביליות המקסימלית השימושית = מספר ה-partitions; consumers עודפים יושבים בטל. ההתקדמות נשמרת כ-committed offsets ב-<code>__consumer_offsets</code>.</p>
-<p><strong>Rebalance</strong> משייך מחדש partitions כש-member מצטרף, עוזב או נחשב מת. טריגרים שתפגוש:</p>
+kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc --state   # Stable / PreparingRebalance</pre>
+<p>Partition 0 is 78 records behind, which is nothing. Partition 7 is 409,788 behind, with a consumer attached. So it isn't a rebalance or a dead pod. Either the consumer is stuck, or this partition gets far more than its share.</p>`,
+        he: `<p>ב-consumer group כל partition שייך ל-consumer אחד בדיוק, ו-consumer אחד יכול להחזיק הרבה partitions. לכן מספר ה-partitions הוא המקביליות המקסימלית השימושית, ו-consumers עודפים יושבים בטל. ההתקדמות נשמרת כ-committed offsets ב-<code>__consumer_offsets</code>.</p>
+<p>כש-member מצטרף, עוזב או נחשב מת, מחלקים את ה-partitions מחדש. זה <strong>rebalance</strong>, ובדרך כלל מפעיל אותו אחד משלושה דברים:</p>
 <ul>
-<li><code>session.timeout.ms</code> (ברירת מחדל 45 שניות): אין heartbeat ← ה-member מועף.</li>
-<li><code>max.poll.interval.ms</code> (ברירת מחדל 300 שניות): האפליקציה לא קראה ל-<code>poll()</code> בזמן (עיבוד איטי של batch גדול) ← ה-member עוזב. מתקנים עם <code>max.poll.records</code> קטן יותר (ברירת מחדל 500) או עיבוד מהיר יותר, לא רק עם timeouts גדולים יותר.</li>
-<li>Rolling deploys: כל restart של pod = עזיבה + הצטרפות = 2 rebalances.</li>
+<li>עבר <code>session.timeout.ms</code> (ברירת מחדל 45 שניות) בלי heartbeat, וה-member מועף.</li>
+<li>עבר <code>max.poll.interval.ms</code> (ברירת מחדל 300 שניות) בלי קריאה ל-<code>poll()</code>, בדרך כלל כי batch גדול מעובד לאט. ה-member עוזב. מתקנים עם <code>max.poll.records</code> קטן יותר (ברירת מחדל 500) או עם עיבוד מהיר יותר, ולא רק עם timeouts גדולים יותר.</li>
+<li>rolling deploy. כל restart של pod הוא עזיבה והצטרפות, כלומר 2 rebalances.</li>
 </ul>
-<p>Rebalancing <strong>eager</strong> (ברירת המחדל הישנה) לוקח את <em>כל</em> ה-partitions מכולם ואז משייך מחדש: עצירה מוחלטת של שניות עד דקות ב-group גדול. תיקונים:</p>
+<p>ברירת המחדל הישנה, rebalancing <strong>eager</strong>, לוקחת את <em>כל</em> ה-partitions מכולם ואז מחלקת מחדש. ב-group גדול זו עצירה מלאה של שניות עד דקות, על כל pod ב-deploy. יש שלוש דרכים החוצה:</p>
 <ul>
-<li><code>partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor</code>: rebalancing <strong>incremental cooperative</strong>; רק partitions שבאמת זזים נלקחים.</li>
-<li><strong>Static membership</strong>: <code>group.instance.id=orders-consumer-3</code> (למשל שם ה-pod ב-StatefulSet) כך ש-restart בתוך ה-session.timeout לא מפעיל rebalance בכלל.</li>
-<li>הפרוטוקול החדש ל-consumers (KIP-848, GA ב-Kafka 4.0, <code>group.protocol=consumer</code>) מעביר את השיוך ל-broker והופך rebalances ל-incremental כברירת מחדל.</li>
+<li>rebalancing שהוא <strong>incremental cooperative</strong> לוקח רק partitions שבאמת זזים: <code>partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor</code>.</li>
+<li><strong>Static membership</strong> נותן לכל consumer שם קבוע, <code>group.instance.id=orders-consumer-3</code> (למשל שם ה-pod ב-StatefulSet). restart שנגמר בתוך ה-session.timeout לא מפעיל rebalance בכלל.</li>
+<li>הפרוטוקול החדש ל-consumers (KIP-848, GA ב-Kafka 4.0, <code>group.protocol=consumer</code>) מעביר את החלוקה ל-broker, וה-rebalances בו incremental כברירת מחדל.</li>
 </ul>
+<p>כדי לראות מה מצב ה-group, מבקשים describe. השווה את עמודת ה-LAG בין שני ה-partitions:</p>
 <pre>kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc
 GROUP      TOPIC  PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG    CONSUMER-ID       HOST
 orders-svc orders 0         1840112        1840190        78     consumer-3-a1b... /10.0.4.17
 orders-svc orders 7         902114         1311902        409788 consumer-1-9f2... /10.0.2.9   &lt;- hot/stuck
-kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc --state   # Stable / PreparingRebalance</pre>`
+kafka-consumer-groups.sh --bootstrap-server $BS --describe --group orders-svc --state   # Stable / PreparingRebalance</pre>
+<p>partition 0 מפגר ב-78 רשומות, וזה כלום. partition 7 מפגר ב-409,788, ויש לו consumer מחובר. אז זה לא rebalance ולא pod מת. או שה-consumer תקוע, או שה-partition הזה מקבל הרבה יותר מהחלק שלו.</p>`
       }
     },
     {
-      h: { en: "Retention vs compaction, lag and hot partitions", he: "Retention מול compaction, lag ו-hot partitions" },
+      h: { en: "How long data stays, and why one partition falls behind", he: "כמה זמן הדאטה נשאר, ולמה partition אחד מפגר" },
       body: {
-        en: `<p><strong>Retention</strong> (<code>cleanup.policy=delete</code>): whole segments are deleted after <code>retention.ms</code> (default 7 days) or <code>retention.bytes</code> per partition. Good for event streams.</p>
-<p><strong>Compaction</strong> (<code>cleanup.policy=compact</code>): keeps at least the <em>latest value per key</em>; a record with a null value is a <strong>tombstone</strong> that deletes the key after <code>delete.retention.ms</code> (default 24 h). Good for changelogs, state stores, CDC tables, config: a new consumer can rebuild current state by reading from the start. <code>compact,delete</code> combines both. Compaction runs only on closed segments (<code>segment.ms</code>, <code>min.cleanable.dirty.ratio</code> 0.5), so duplicates of a key are normal for a while.</p>
-<p><strong>Lag</strong> = log-end-offset − committed offset, per partition. Alert on <em>time</em> lag (how old is the oldest unprocessed record) rather than raw message counts, because 100k messages is 1 s on one topic and 3 hours on another. Tools: Burrow, kafka-lag-exporter / kminion, or KEDA's Kafka scaler that scales consumers on lag (capped at partition count).</p>
-<p><strong>Hot partitions</strong>: one key carries a big share of traffic (a celebrity user, a tenant 100x bigger than others, a null-ish default like "unknown"). Symptoms: lag on one partition, one consumer at 100% CPU, the leader broker's network saturated. Remedies:</p>
+        en: `<p><strong>Lag</strong> is the log-end-offset minus the committed offset, per partition. Alert on lag in <em>time</em> (how old is the oldest unprocessed record) and not on a count, because 100k messages is 1 s in one topic and 3 hours in another. Burrow and kafka-lag-exporter / kminion measure it, and KEDA's Kafka scaler adds consumers by lag, up to the number of partitions.</p>
+<p>Adding consumers doesn't help with a <strong>hot partition</strong>, where one key carries a big share of the traffic: a celebrity user, a tenant 100x bigger than the others, or a default value like "unknown". You'll see lag on one partition, one consumer at 100% CPU, and a saturated network on the leader broker. You can:</p>
 <ul>
-<li>Salt the key for hot entities (<code>tenantId + "#" + (hash(eventId) % 8)</code>) and accept per-sub-key order, or re-aggregate downstream.</li>
-<li>Separate topic for the whale tenant with its own consumers.</li>
-<li>Within a consumer, process a partition with parallelism per key (Confluent parallel-consumer) to keep key order but use more threads.</li>
-</ul>`,
-        he: `<p><strong>Retention</strong> (<code>cleanup.policy=delete</code>): segments שלמים נמחקים אחרי <code>retention.ms</code> (ברירת מחדל 7 ימים) או <code>retention.bytes</code> לכל partition. טוב ל-event streams.</p>
-<p><strong>Compaction</strong> (<code>cleanup.policy=compact</code>): שומר לפחות את <em>הערך האחרון לכל key</em>; רשומה עם value ריק היא <strong>tombstone</strong> שמוחקת את ה-key אחרי <code>delete.retention.ms</code> (ברירת מחדל 24 שעות). טוב ל-changelogs, state stores, טבלאות CDC וקונפיג: consumer חדש יכול לבנות את ה-state הנוכחי ע״י קריאה מההתחלה. <code>compact,delete</code> משלב את שניהם. Compaction רץ רק על segments סגורים (<code>segment.ms</code>, <code>min.cleanable.dirty.ratio</code> של 0.5), אז כפילויות של key הן נורמליות לזמן מה.</p>
-<p><strong>Lag</strong> = log-end-offset פחות committed offset, לכל partition. עושים alert על lag ב<em>זמן</em> (בן כמה הרשומה הכי ישנה שלא עובדה) ולא על מספר הודעות גולמי, כי 100 אלף הודעות זה שנייה ב-topic אחד ו-3 שעות באחר. כלים: Burrow, kafka-lag-exporter / kminion, או ה-scaler של KEDA ל-Kafka שמגדיל consumers לפי lag (עד מספר ה-partitions).</p>
-<p><strong>Hot partitions</strong>: key אחד נושא נתח גדול מהתנועה (משתמש סלב, tenant גדול פי 100 מהשאר, ערך דיפולטי כמו "unknown"). סימפטומים: lag על partition אחד, consumer אחד ב-100% CPU, הרשת של ה-broker שהוא ה-leader רוויה. פתרונות:</p>
+<li>Salt the key of hot entities, <code>tenantId + "#" + (hash(eventId) % 8)</code>, and accept order only per sub-key, or aggregate again downstream.</li>
+<li>Give the whale tenant a topic and consumers of its own.</li>
+<li>Process one partition with parallelism per key inside the consumer (Confluent parallel-consumer). Order per key is kept, and more threads work.</li>
+</ul>
+<p>Lag becomes dangerous when it meets the other clock in the topic, the one that deletes. With <strong>retention</strong> (<code>cleanup.policy=delete</code>), whole segments are deleted after <code>retention.ms</code> (default 7 days) or past <code>retention.bytes</code> per partition, whether or not anyone has read them. This fits event streams.</p>
+<p><strong>Compaction</strong> (<code>cleanup.policy=compact</code>) keeps at least the <em>latest value per key</em>. A record with a null value is a <strong>tombstone</strong>, which deletes the key after <code>delete.retention.ms</code> (default 24 h). It fits changelogs, state stores, CDC tables and config, because a new consumer can rebuild the current state by reading from the start. <code>compact,delete</code> combines the two.</p>
+<p>Compaction runs only on closed segments (<code>segment.ms</code>, <code>min.cleanable.dirty.ratio</code> 0.5), so seeing the same key several times for a while is normal.</p>
+<p>So far we've talked about the data. Where does Kafka keep the information about itself?</p>`,
+        he: `<p><strong>Lag</strong> הוא ה-log-end-offset פחות ה-committed offset, לכל partition. הגדר alert על lag ב<em>זמן</em> (בת כמה הרשומה הכי ישנה שלא עובדה) ולא על כמות, כי 100 אלף הודעות הן שנייה אחת ב-topic אחד ו-3 שעות באחר. Burrow ו-kafka-lag-exporter / kminion מודדים אותו, וה-scaler של KEDA ל-Kafka מוסיף consumers לפי lag, עד מספר ה-partitions.</p>
+<p>הוספת consumers לא עוזרת ל-<strong>hot partition</strong>, שבו key אחד נושא נתח גדול מהתנועה: משתמש סלב, tenant גדול פי 100 מהאחרים, או ערך ברירת מחדל כמו "unknown". הסימנים הם lag על partition אחד, consumer אחד ב-100% CPU, ורשת רוויה ב-broker שהוא ה-leader. מה אפשר לעשות:</p>
 <ul>
-<li>להוסיף salt ל-key של entities חמים (<code>tenantId + "#" + (hash(eventId) % 8)</code>) ולקבל סדר רק לכל sub-key, או לאחד מחדש במורד הזרם.</li>
-<li>topic נפרד ל-tenant הלוויתן עם consumers משלו.</li>
-<li>בתוך ה-consumer, לעבד partition במקביליות לפי key (Confluent parallel-consumer) כדי לשמור על סדר לכל key אבל להשתמש ביותר threads.</li>
-</ul>`
+<li>להוסיף salt ל-key של entities חמים, <code>tenantId + "#" + (hash(eventId) % 8)</code>, ולקבל סדר רק לכל sub-key, או לאחד מחדש במורד הזרם.</li>
+<li>לתת ל-tenant הלוויתן topic משלו עם consumers משלו.</li>
+<li>לעבד partition אחד במקביליות לפי key בתוך ה-consumer (Confluent parallel-consumer). הסדר לכל key נשמר, ויותר threads עובדים.</li>
+</ul>
+<p>ה-lag נהיה מסוכן כשהוא פוגש את השעון השני של ה-topic, זה שמוחק. ב-<strong>retention</strong> (<code>cleanup.policy=delete</code>) segments שלמים נמחקים אחרי <code>retention.ms</code> (ברירת מחדל 7 ימים) או מעבר ל-<code>retention.bytes</code> לכל partition, גם אם אף אחד לא קרא אותם. זה מתאים ל-event streams.</p>
+<p><strong>Compaction</strong> (<code>cleanup.policy=compact</code>) שומר לפחות את <em>הערך האחרון לכל key</em>. רשומה עם value ריק היא <strong>tombstone</strong>, שמוחקת את ה-key אחרי <code>delete.retention.ms</code> (ברירת מחדל 24 שעות). זה מתאים ל-changelogs, ל-state stores, לטבלאות CDC ולקונפיגורציה, כי consumer חדש יכול לבנות את ה-state הנוכחי בקריאה מההתחלה. <code>compact,delete</code> משלב את השניים.</p>
+<p>Compaction רץ רק על segments סגורים (<code>segment.ms</code>, <code>min.cleanable.dirty.ratio</code> של 0.5), ולכן נורמלי לראות את אותו key כמה פעמים לזמן מה.</p>
+<p>עד עכשיו דיברנו על הדאטה. איפה Kafka שומר את המידע על עצמו?</p>`
       }
     },
     {
       h: { en: "KRaft: Kafka without ZooKeeper", he: "KRaft: Kafka בלי ZooKeeper" },
       body: {
-        en: `<p>Since Kafka 3.3 KRaft is production-ready, and <strong>Kafka 4.0 (2025) removed ZooKeeper entirely</strong>. Cluster metadata (topics, partitions, ISR, configs, ACLs) lives in an internal Raft-replicated log <code>__cluster_metadata</code> managed by a quorum of <strong>controllers</strong> (typically 3, or 5 for very large clusters), one of which is the active controller.</p>
-<ul>
-<li>Brokers replicate the metadata log and keep it in memory → controller failover in milliseconds-seconds instead of reloading all state from ZooKeeper, which made partition counts above ~200k painful.</li>
-<li>Run controllers as dedicated nodes (<code>process.roles=controller</code>) in production; combined mode is for dev.</li>
-<li>Migration from ZK mode needs a 3.x bridge release (3.9 is the last) with the ZK→KRaft migration; you cannot jump straight to 4.0 from a ZK cluster.</li>
-</ul>
+        en: `<p>In a log, of course. The metadata of the cluster (topics, partitions, ISR, configs, ACLs) lives in an internal log called <code>__cluster_metadata</code>, replicated with Raft. A quorum of <strong>controllers</strong> manages it, typically 3, or 5 in very large clusters, and one of them is active. This is KRaft. It has been production-ready since Kafka 3.3, and <strong>Kafka 4.0 (2025) removed ZooKeeper entirely</strong>.</p>
+<p>The gain is mostly in failover. Brokers replicate the metadata log and hold it in memory, so a new controller takes over in milliseconds to seconds. Before, it had to reload all the state from ZooKeeper, which made more than ~200k partitions painful.</p>
+<p>In production, run the controllers on dedicated nodes (<code>process.roles=controller</code>); combined mode is for dev. If you still have a ZooKeeper cluster, you can't jump straight to 4.0. You migrate on a 3.x bridge release (3.9 is the last) and upgrade from there.</p>
+<p>Here is the config of one controller, and the command that checks the quorum. Look for a leader and for the follower lag:</p>
 <pre>process.roles=controller
 node.id=3001
 controller.quorum.bootstrap.servers=ctl-a:9093,ctl-b:9093,ctl-c:9093
 
 kafka-metadata-quorum.sh --bootstrap-server $BS describe --status
 ClusterId: q1Sh-9_ISia_zwGINzRvyQ   LeaderId: 3002   LeaderEpoch: 15
-HighWatermark: 4813   MaxFollowerLag: 0   CurrentVoters: [3001,3002,3003]</pre>`,
-        he: `<p>מאז Kafka 3.3 KRaft מוכן לפרודקשן, ו-<strong>Kafka 4.0 (2025) הסיר את ZooKeeper לגמרי</strong>. המטא-דאטה של ה-cluster (topics, partitions, ISR, configs, ACLs) יושב ב-log פנימי שמשוכפל ב-Raft בשם <code>__cluster_metadata</code>, ומנוהל ע״י quorum של <strong>controllers</strong> (בדרך כלל 3, או 5 לקלאסטרים ענקיים), שאחד מהם הוא ה-controller הפעיל.</p>
-<ul>
-<li>ה-brokers משכפלים את ה-log של המטא-דאטה ומחזיקים אותו בזיכרון ← failover של controller במילישניות-שניות במקום לטעון את כל ה-state מחדש מ-ZooKeeper, מה שהפך מספרי partitions מעל ~200 אלף לכואבים.</li>
-<li>בפרודקשן מריצים controllers כ-nodes ייעודיים (<code>process.roles=controller</code>); combined mode זה ל-dev.</li>
-<li>מיגרציה ממצב ZK דורשת גרסת גשר 3.x (3.9 היא האחרונה) עם מיגרציית ZK←KRaft; אי אפשר לקפוץ ישר ל-4.0 מ-cluster על ZK.</li>
-</ul>
+HighWatermark: 4813   MaxFollowerLag: 0   CurrentVoters: [3001,3002,3003]</pre>
+<p>Three voters, one leader, and a lag of 0: the quorum is healthy. A <code>LeaderEpoch</code> that keeps climbing would mean repeated elections.</p>
+<p>Now the incident from the beginning is easy to read. The replicas were fine and the consumers were fine. The key was right, but the number of partitions under it changed, and with it the only place where Kafka promises order. The team should have created the new topic and migrated.</p>
+<p>Remember three pairs: <strong>key and partition</strong> give order, <strong>acks and min.insync.replicas</strong> give durability, <strong>poll and session timeouts</strong> give stability. For duplicates and transactions, continue to <a href="#/lesson/staff-exactly-once">exactly-once in practice</a>. To scale consumers by lag, go to <a href="#/lesson/k8s-keda">KEDA</a>.</p>`,
+        he: `<p>ב-log, כמובן. המטא-דאטה של ה-cluster (topics, partitions, ISR, configs, ACLs) יושב ב-log פנימי בשם <code>__cluster_metadata</code>, שמשוכפל ב-Raft. מנהל אותו quorum של <strong>controllers</strong>, בדרך כלל 3, או 5 ב-clusters גדולים מאוד, ואחד מהם פעיל. זה KRaft. הוא מוכן לפרודקשן מאז Kafka 3.3, ו-<strong>Kafka 4.0 (2025) הסיר את ZooKeeper לגמרי</strong>.</p>
+<p>הרווח הוא בעיקר ב-failover. ה-brokers משכפלים את ה-log של המטא-דאטה ומחזיקים אותו בזיכרון, ולכן controller חדש נכנס לתפקיד במילישניות עד שניות. בעבר הוא היה צריך לטעון את כל ה-state מחדש מ-ZooKeeper, ומעל 200 אלף partitions בערך זה כאב.</p>
+<p>בפרודקשן מריצים את ה-controllers על nodes ייעודיים (<code>process.roles=controller</code>); combined mode מיועד ל-dev. אם עדיין יש לך cluster עם ZooKeeper, אי אפשר לקפוץ ישר ל-4.0. עושים את המיגרציה בגרסת גשר 3.x (האחרונה היא 3.9) ומשדרגים משם.</p>
+<p>הנה הקונפיגורציה של controller אחד, והפקודה שבודקת את ה-quorum. חפש leader ואת ה-lag של ה-followers:</p>
 <pre>process.roles=controller
 node.id=3001
 controller.quorum.bootstrap.servers=ctl-a:9093,ctl-b:9093,ctl-c:9093
 
 kafka-metadata-quorum.sh --bootstrap-server $BS describe --status
 ClusterId: q1Sh-9_ISia_zwGINzRvyQ   LeaderId: 3002   LeaderEpoch: 15
-HighWatermark: 4813   MaxFollowerLag: 0   CurrentVoters: [3001,3002,3003]</pre>`
+HighWatermark: 4813   MaxFollowerLag: 0   CurrentVoters: [3001,3002,3003]</pre>
+<p>שלושה voters, leader אחד ו-lag של 0: ה-quorum בריא. <code>LeaderEpoch</code> שממשיך לטפס היה אומר שיש בחירות חוזרות.</p>
+<p>עכשיו קל לקרוא את התקלה מההתחלה. ה-replicas היו בסדר וגם ה-consumers. ה-key היה נכון, אבל מספר ה-partitions מתחתיו השתנה, ואיתו המקום היחיד שבו Kafka מבטיח סדר. הצוות היה צריך ליצור topic חדש ולהגר אליו.</p>
+<p>זכור שלושה זוגות: <strong>key ו-partition</strong> נותנים סדר, <strong>acks ו-min.insync.replicas</strong> נותנים durability, <strong>poll ו-session timeouts</strong> נותנים יציבות. על כפילויות וטרנזקציות, המשך לשיעור <a href="#/lesson/staff-exactly-once">exactly-once בפועל</a>. כדי להגדיל consumers לפי lag, עבור לשיעור על <a href="#/lesson/k8s-keda">KEDA</a>.</p>`
       }
     }
   ],

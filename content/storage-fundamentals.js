@@ -397,28 +397,28 @@ INFRA.lessons.push({
       h: t("Windows side: NTFS internals (MFT, ADS, ACLs, chkdsk) and ReFS", "הצד של Windows: NTFS מבפנים (MFT, ADS, ACLs, chkdsk) ו-ReFS"),
       body: t(
 `<p>In NTFS <em>everything</em> is a file, including the metadata. The heart is the <strong>Master File Table ($MFT)</strong>: one record (usually 1 KiB) per file or directory, holding its attributes — name, timestamps, security descriptor, and the data itself. Files smaller than ~700 bytes are <strong>resident</strong>: their content lives inside the MFT record and takes no cluster at all. Bigger files store <em>runs</em> (extents) pointing to clusters. Other system files: <code>$LogFile</code> (the journal), <code>$Bitmap</code> (free clusters), <code>$UsnJrnl</code> (change journal that backup and antivirus tools read).</p>
-<pre>C:\&gt; fsutil fsinfo ntfsinfo C:
+<pre>C:\\&gt; fsutil fsinfo ntfsinfo C:
 NTFS Version   :                  3.1
 Bytes Per Cluster :               4096
 Bytes Per FileRecord Segment    : 1024
 Mft Valid Data Length :           1.25 GB
 Mft Zone Size  :                  200.00 MB
 
-C:\&gt; dir /r C:\Users\me\Downloads\setup.exe
+C:\\&gt; dir /r C:\\Users\\me\\Downloads\\setup.exe
      2,481,152 setup.exe
             26 setup.exe:Zone.Identifier:$DATA
 
-PS&gt; Get-Content .\setup.exe -Stream Zone.Identifier
+PS&gt; Get-Content .\\setup.exe -Stream Zone.Identifier
 [ZoneTransfer]
 ZoneId=3
 HostUrl=https://example.com/setup.exe</pre>
 <p>That second entry is an <strong>Alternate Data Stream (ADS)</strong>: a file can carry extra named data streams that <code>dir</code> and Explorer don't show by size. Windows uses one for the "Mark of the Web" (<code>ZoneId=3</code> = Internet → SmartScreen warning). Malware has hidden payloads in streams like <code>notes.txt:evil.exe</code>. ADS are lost when you copy to FAT32/exFAT or upload over most protocols.</p>
 <p><strong>Permissions</strong> are ACLs: an ordered list of allow/deny entries per user/group with fine rights (read, write, modify, delete, change permissions, take ownership) and inheritance down the tree. Much richer than POSIX <code>rwx</code> for owner/group/other:</p>
-<pre>C:\&gt; icacls D:\Shares\Finance
-D:\Shares\Finance CORP\Finance-RW:(OI)(CI)(M)
-                  CORP\Auditors:(OI)(CI)(RX)
-                  BUILTIN\Administrators:(OI)(CI)(F)
-C:\&gt; icacls D:\Shares\Finance /grant "CORP\Interns:(OI)(CI)(RX)"</pre>
+<pre>C:\\&gt; icacls D:\\Shares\\Finance
+D:\\Shares\\Finance CORP\\Finance-RW:(OI)(CI)(M)
+                  CORP\\Auditors:(OI)(CI)(RX)
+                  BUILTIN\\Administrators:(OI)(CI)(F)
+C:\\&gt; icacls D:\\Shares\\Finance /grant "CORP\\Interns:(OI)(CI)(RX)"</pre>
 <p><code>(OI)(CI)</code> = inherited by files and subfolders; <code>M</code> modify, <code>RX</code> read &amp; execute, <code>F</code> full control.</p>
 <p><strong>chkdsk</strong> is NTFS's fsck. Modern Windows does self-healing and online scanning, so you rarely need the old offline marathon:</p>
 <pre>chkdsk C: /scan        &lt;- online scan, volume stays in use
@@ -428,28 +428,28 @@ chkdsk D: /r           &lt;- /f + scan every sector for bad blocks (hours on big
 <p><strong>ReFS</strong> (Resilient FS) is Microsoft's answer to ZFS-style integrity: checksummed metadata, optional integrity streams for data, automatic repair from a Storage Spaces mirror, and <strong>block cloning</strong> — copying a 1 TB VHDX or building a Veeam synthetic full in seconds by sharing blocks. Limits: you can't boot Windows Server from it, and it lacks NTFS features like EFS and disk quotas. Use it for Hyper-V/S2D volumes and backup repositories; keep NTFS for OS and general file servers.</p>
 <blockquote>⚠️ Production tip: a 4 KiB-cluster NTFS volume can't grow past 16 TiB — <code>2^32 clusters × 4 KiB</code>. If a file server volume might ever get big, format with 64 KiB clusters from day one; you can't change cluster size without reformatting.</blockquote>`,
 `<p>ב-NTFS <em>הכול</em> הוא קובץ, כולל ה-metadata. הלב הוא <strong>Master File Table ($MFT)</strong>: רשומה אחת (בדרך כלל 1 KiB) לכל קובץ או תיקייה, עם ה-attributes שלו — שם, חותמות זמן, security descriptor, והמידע עצמו. קבצים קטנים מ-~700 bytes הם <strong>resident</strong>: התוכן שלהם יושב בתוך רשומת ה-MFT ולא תופס cluster בכלל. קבצים גדולים יותר שומרים <em>runs</em> (extents) שמצביעים ל-clusters. קבצי מערכת נוספים: <code>$LogFile</code> (ה-journal), <code>$Bitmap</code> (clusters פנויים), <code>$UsnJrnl</code> (יומן שינויים שכלי גיבוי ואנטי-וירוס קוראים).</p>
-<pre>C:\&gt; fsutil fsinfo ntfsinfo C:
+<pre>C:\\&gt; fsutil fsinfo ntfsinfo C:
 NTFS Version   :                  3.1
 Bytes Per Cluster :               4096
 Bytes Per FileRecord Segment    : 1024
 Mft Valid Data Length :           1.25 GB
 Mft Zone Size  :                  200.00 MB
 
-C:\&gt; dir /r C:\Users\me\Downloads\setup.exe
+C:\\&gt; dir /r C:\\Users\\me\\Downloads\\setup.exe
      2,481,152 setup.exe
             26 setup.exe:Zone.Identifier:$DATA
 
-PS&gt; Get-Content .\setup.exe -Stream Zone.Identifier
+PS&gt; Get-Content .\\setup.exe -Stream Zone.Identifier
 [ZoneTransfer]
 ZoneId=3
 HostUrl=https://example.com/setup.exe</pre>
 <p>השורה השנייה היא <strong>Alternate Data Stream (ADS)</strong>: לקובץ יכולים להיות streams נוספים עם שם, ש-<code>dir</code> וה-Explorer לא מראים בגודל. Windows משתמש באחד כזה בשביל ה-"Mark of the Web" (<code>ZoneId=3</code> = Internet ← אזהרת SmartScreen). Malware כבר החביא payloads ב-streams כמו <code>notes.txt:evil.exe</code>. ה-ADS הולכים לאיבוד כשמעתיקים ל-FAT32/exFAT או מעלים ברוב הפרוטוקולים.</p>
 <p><strong>הרשאות</strong> הן ACLs: רשימה מסודרת של כניסות allow/deny לכל משתמש/קבוצה, עם זכויות מפורטות (read, write, modify, delete, שינוי הרשאות, take ownership) והורשה במורד העץ. הרבה יותר עשיר מ-<code>rwx</code> של POSIX ל-owner/group/other:</p>
-<pre>C:\&gt; icacls D:\Shares\Finance
-D:\Shares\Finance CORP\Finance-RW:(OI)(CI)(M)
-                  CORP\Auditors:(OI)(CI)(RX)
-                  BUILTIN\Administrators:(OI)(CI)(F)
-C:\&gt; icacls D:\Shares\Finance /grant "CORP\Interns:(OI)(CI)(RX)"</pre>
+<pre>C:\\&gt; icacls D:\\Shares\\Finance
+D:\\Shares\\Finance CORP\\Finance-RW:(OI)(CI)(M)
+                  CORP\\Auditors:(OI)(CI)(RX)
+                  BUILTIN\\Administrators:(OI)(CI)(F)
+C:\\&gt; icacls D:\\Shares\\Finance /grant "CORP\\Interns:(OI)(CI)(RX)"</pre>
 <p><code>(OI)(CI)</code> = עובר בהורשה לקבצים ולתתי-תיקיות; <code>M</code> זה modify, <code>RX</code> קריאה והרצה, <code>F</code> שליטה מלאה.</p>
 <p><strong>chkdsk</strong> הוא ה-fsck של NTFS. Windows מודרני עושה self-healing וסריקה online, אז כמעט לא צריך את המרתון הישן במצב offline:</p>
 <pre>chkdsk C: /scan        &lt;- online scan, volume stays in use

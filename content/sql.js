@@ -463,7 +463,7 @@ INFRA.lessons.push({
 <blockquote>⚠️ Production tip: if the FROM table has two rows for the same key, Postgres updates the target with one of them, arbitrarily, and doesn't warn. Make sure the source is unique on the join key (pre-aggregate or <code>DISTINCT ON</code>).</blockquote>
 <p><strong>DELETE / UPDATE on production</strong>: open a transaction, use <code>RETURNING</code> (or check the row count), then decide:</p>
 <pre>${P.del}</pre>
-<blockquote>💡 Real world: run the <code>WHERE</code> as a <code>SELECT COUNT(*)</code> first, set <code>SET lock_timeout = '3s'</code> so you don't queue behind a long transaction, and delete millions of rows in batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> in a loop) to keep locks short and replicas caught up. In psql, <code>\set AUTOCOMMIT off</code> makes every statement wait for COMMIT.</blockquote>`,
+<blockquote>💡 Real world: run the <code>WHERE</code> as a <code>SELECT COUNT(*)</code> first, set <code>SET lock_timeout = '3s'</code> so you don't queue behind a long transaction, and delete millions of rows in batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> in a loop) to keep locks short and replicas caught up. In psql, <code>\\set AUTOCOMMIT off</code> makes every statement wait for COMMIT.</blockquote>`,
         he: `<p><strong>Upsert</strong> — להכניס, או לעדכן אם המפתח כבר קיים — ב-statement אטומי אחד. צריך unique index או constraint על עמודות הקונפליקט:</p>
 <pre>${P.upsert}</pre>
 <p><code>ON CONFLICT DO NOTHING</code> הוא סוס העבודה של insert אידמפוטנטי (dedup לאירועים, "צור אם לא קיים"). ב-MySQL: <code>INSERT … ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)</code>; ב-SQL Server וב-Postgres 15+: <code>MERGE</code>. אף פעם אל תעשה בקוד "SELECT, ואם לא נמצא אז INSERT" — שתי בקשות במקביל יראו שתיהן "לא נמצא".</p>
@@ -472,7 +472,7 @@ INFRA.lessons.push({
 <blockquote>⚠️ Production tip: אם בטבלת ה-FROM יש שני rows לאותו מפתח, Postgres מעדכן את היעד לפי אחד מהם, שרירותית, ולא מזהיר. תוודא שהמקור ייחודי על מפתח ה-join (pre-aggregation או <code>DISTINCT ON</code>).</blockquote>
 <p><strong>DELETE / UPDATE על production</strong>: פותחים טרנזקציה, משתמשים ב-<code>RETURNING</code> (או בודקים את מספר ה-rows), ורק אז מחליטים:</p>
 <pre>${P.del}</pre>
-<blockquote>💡 Real world: תריץ קודם את ה-<code>WHERE</code> כ-<code>SELECT COUNT(*)</code>, תגדיר <code>SET lock_timeout = '3s'</code> כדי לא לעמוד בתור מאחורי טרנזקציה ארוכה, ותמחק מיליוני rows ב-batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> בלולאה) כדי שה-locks יהיו קצרים וה-replicas לא יפגרו. ב-psql, <code>\set AUTOCOMMIT off</code> גורם לכל statement לחכות ל-COMMIT.</blockquote>`
+<blockquote>💡 Real world: תריץ קודם את ה-<code>WHERE</code> כ-<code>SELECT COUNT(*)</code>, תגדיר <code>SET lock_timeout = '3s'</code> כדי לא לעמוד בתור מאחורי טרנזקציה ארוכה, ותמחק מיליוני rows ב-batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> בלולאה) כדי שה-locks יהיו קצרים וה-replicas לא יפגרו. ב-psql, <code>\\set AUTOCOMMIT off</code> גורם לכל statement לחכות ל-COMMIT.</blockquote>`
       }
     }
   ],

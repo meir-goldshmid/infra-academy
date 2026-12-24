@@ -299,7 +299,7 @@ $ aws sesv2 send-email --region eu-west-1 \\
 <li><strong>Testing</strong>: locally, point SMTP at <strong>Mailpit</strong> (MailHog is unmaintained) and look at the rendered mail; in staging use the provider's sandbox or simulator addresses and an allow-list of internal recipients, never a copy of production users; before a big change, send to seed inboxes at Gmail, Outlook and Yahoo and check placement and headers.</li>
 </ul>
 <pre>app request --> outbox row + enqueue --> [queue: otp] [queue: transactional] [queue: marketing]
-                                                 \            |             /
+                                                 \\            |             /
                                      workers: suppression check -> render template -> token bucket
                                                               |
                                               provider API (message id stored) --x--> DLQ + alert
@@ -324,7 +324,7 @@ $ aws sesv2 send-email --region eu-west-1 \\
 <li><strong>בדיקות</strong>: מקומית מכוונים את ה-SMTP ל-<strong>Mailpit</strong> (MailHog כבר לא מתוחזק) ומסתכלים על המייל המרונדר; ב-staging משתמשים ב-sandbox או בכתובות ה-simulator של הספק וברשימת נמענים פנימיים מורשים, אף פעם לא בעותק של משתמשי פרודקשן; לפני שינוי גדול שולחים ל-seed inboxes ב-Gmail, ב-Outlook וב-Yahoo ובודקים לאן הגיע המייל ומה ב-headers.</li>
 </ul>
 <pre>app request --> outbox row + enqueue --> [queue: otp] [queue: transactional] [queue: marketing]
-                                                 \            |             /
+                                                 \\            |             /
                                      workers: suppression check -> render template -> token bucket
                                                               |
                                               provider API (message id stored) --x--> DLQ + alert
