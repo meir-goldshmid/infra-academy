@@ -1177,11 +1177,17 @@ INFRA.lessons.push({
   order: 5,
   icon: "🔍",
   level: 3,
-  minutes: 16,
+  minutes: 19,
   title: { en: "Validating Your Own Design (Before Production Does It for You)", he: "לאמת את התכנון של עצמך (לפני שהפרודקשן יעשה את זה בשבילך)" },
   tldr: {
     en: "A principal assumes their design is wrong somewhere and goes hunting: write it down, run a pre-mortem, threat-model it, list failure modes, prototype the riskiest part, load-test the estimates, invite skeptics — and after launch, compare reality to the prediction.",
     he: "Principal מניח שהתכנון שלו שגוי איפשהו ויוצא לצוד: כותבים אותו, עושים pre-mortem, threat model, רשימת failure modes, prototype לחלק הכי מסוכן, load test להערכות, מזמינים ספקנים — ואחרי ההשקה משווים את המציאות לתחזית."
+  },
+  intro: {
+    en: `<p>You finished the design for the new orders service and sent it to three colleagues you like working with. Ten minutes later all three have answered "LGTM". It feels great, and it should worry you: nobody reads a design in ten minutes, so nobody has checked it yet.</p>
+<p>If the design has a mistake, somebody will find it. It can be you, this week, with a one-page document and a cheap experiment, or it can be production, in three months. By the end of this lesson you'll have six ways to look for the mistake yourself, and you'll know which one to use first.</p>`,
+    he: `<p>סיימת את התכנון של שירות ההזמנות החדש ושלחת אותו לשלושה קולגות שאתה אוהב לעבוד איתם. אחרי עשר דקות שלושתם ענו "LGTM". זאת הרגשה נהדרת, והיא צריכה להדאיג אותך: אף אחד לא קורא design בעשר דקות, כלומר אף אחד עוד לא בדק אותו.</p>
+<p>אם יש בתכנון טעות, מישהו ימצא אותה. זה יכול להיות אתה, השבוע, עם מסמך של עמוד אחד וניסוי זול, וזה יכול להיות הפרודקשן, בעוד שלושה חודשים. בסוף השיעור יהיו לך שש דרכים לחפש את הטעות בעצמך, ותדע באיזו להתחיל.</p>`
   },
   analogy: {
     en: "A pilot doesn't trust their memory or their confidence — they run a checklist before every takeoff, brief 'what we'll do if an engine fails on the runway' before it happens, practice failures in a simulator, and after landing, the flight data is reviewed. Experienced pilots use checklists more, not less. Self-validation is the engineer's pre-flight checklist and simulator.",
@@ -1191,7 +1197,8 @@ INFRA.lessons.push({
     {
       h: { en: "Write it down: design doc and ADRs", he: "לכתוב: design doc ו-ADRs" },
       body: {
-        en: `<p>Writing is the first validation step: vague thinking can't survive being written precisely. A design doc exposes gaps ("wait, what happens on retry?") before code does. For each significant decision, also write an <strong>ADR</strong> (Architecture Decision Record) — one page, immutable, numbered:</p>
+        en: `<p>The first check costs nothing but time: write the design down. A vague idea can feel complete in your head, but it doesn't survive being written precisely. Somewhere in the middle of a paragraph you stop and ask "wait, what happens on retry?", and it's much better to ask that before the code exists.</p>
+<p>The design doc describes the whole system. For each significant decision inside it, also write an <strong>ADR</strong> (Architecture Decision Record): one page, numbered, and never edited after it's accepted. If you change your mind, you write a new one. Here is the ADR for the database of our orders service. As you read, look for the line that will still be useful in three years:</p>
 <pre># ADR-014: Use Postgres (not DynamoDB) for the orders store
 Status: Accepted (2026-11-10)   Deciders: orders team, platform, data
 Context:
@@ -1206,8 +1213,10 @@ Consequences:
   + simple outbox in same transaction; + support can query read replica
   - must plan partitioning (by created_at) at ~2 TB
   - single-writer; failover ~30 s (acceptable per SLO 99.95%)</pre>
-<p>The key line is the <strong>re-evaluation trigger</strong>: it turns "we might outgrow it" into a measurable alarm. Future readers learn <em>why</em>, not only <em>what</em> — which stops the "let's rewrite it, nobody knows why it's like this" cycle.</p>`,
-        he: `<p>כתיבה היא שלב האימות הראשון: חשיבה מעורפלת לא שורדת כתיבה מדויקת. Design doc חושף פערים ("רגע, מה קורה ב-retry?") לפני שהקוד חושף אותם. לכל החלטה משמעותית כותבים גם <strong>ADR</strong> (Architecture Decision Record) — עמוד אחד, לא משתנה, ממוספר:</p>
+<p>The line is the one that starts with "Decision", and specifically its second half, the <strong>re-evaluation trigger</strong>. It turns "we might outgrow it" into an alarm you can measure. The rest of the page tells future readers <em>why</em> and not only <em>what</em>, which stops the familiar cycle of "let's rewrite it, nobody knows why it's like this".</p>
+<p>Now the design is on paper, and it looks convincing. That's a good moment to assume it failed.</p>`,
+        he: `<p>הבדיקה הראשונה עולה רק זמן: לכתוב את התכנון. רעיון מעורפל יכול להרגיש שלם בראש, אבל הוא לא שורד כתיבה מדויקת. באמצע פסקה אתה עוצר ושואל "רגע, מה קורה ב-retry?", והרבה יותר טוב לשאול את זה לפני שיש קוד.</p>
+<p>ה-design doc מתאר את המערכת כולה. לכל החלטה משמעותית בתוכו כותבים גם <strong>ADR</strong> (קיצור של Architecture Decision Record): עמוד אחד, ממוספר, שלא עורכים אחרי שהתקבל. אם שינית את דעתך, אתה כותב ADR חדש. זה ה-ADR על ה-database של שירות ההזמנות שלנו. בזמן הקריאה, חפש את השורה שתהיה שימושית גם בעוד שלוש שנים:</p>
 <pre># ADR-014: Use Postgres (not DynamoDB) for the orders store
 Status: Accepted (2026-11-10)   Deciders: orders team, platform, data
 Context:
@@ -1222,14 +1231,16 @@ Consequences:
   + simple outbox in same transaction; + support can query read replica
   - must plan partitioning (by created_at) at ~2 TB
   - single-writer; failover ~30 s (acceptable per SLO 99.95%)</pre>
-<p>השורה החשובה היא <strong>ה-trigger להערכה מחדש</strong>: היא הופכת "אולי נגדל מעבר לזה" לאזעקה מדידה. קוראים עתידיים לומדים <em>למה</em>, לא רק <em>מה</em> — וזה עוצר את מעגל ה"בואו נשכתב, אף אחד לא יודע למה זה ככה".</p>`
+<p>זאת השורה שמתחילה ב-"Decision", ובעיקר החצי השני שלה, <strong>ה-trigger להערכה מחדש</strong>. הוא הופך את "אולי נגדל מעבר לזה" לאזעקה שאפשר למדוד. שאר העמוד מספר לקוראים עתידיים <em>למה</em> ולא רק <em>מה</em>, וזה עוצר את המעגל המוכר של "בואו נשכתב, אף אחד לא יודע למה זה ככה".</p>
+<p>עכשיו התכנון כתוב, והוא נראה משכנע. זה רגע טוב להניח שהוא נכשל.</p>`
       }
     },
     {
       h: { en: "Pre-mortem, threat model, failure modes", he: "Pre-mortem, threat model, failure modes" },
       body: {
-        en: `<p><strong>Pre-mortem</strong> (Gary Klein): gather the team and say "It's 6 months from now. This project failed badly. Write down why." Imagining failure as a fact unlocks concerns people are too polite to raise in a normal review. Typical outputs: "the vendor's rate limit was 10x lower than we assumed", "the migration took 4 months, not 4 weeks", "nobody owned on-call".</p>
-<p><strong>Threat model (STRIDE)</strong> per data flow:</p>
+        en: `<p>Ask a team "do you see any risks?" and you'll get polite silence. Psychologist Gary Klein suggested a different question, called a <strong>pre-mortem</strong>. Gather the team and say: "It's 6 months from now. This project failed badly. Write down why."</p>
+<p>When the failure is a given, people say what they were too polite to raise in a normal review. Typical answers are "the vendor's rate limit was 10x lower than we assumed", "the migration took 4 months, not 4 weeks" and "nobody owned on-call". Each one is a task you can start today.</p>
+<p>A pre-mortem finds what people already suspect. To find what nobody thought about, you need a checklist. For security, that is a <strong>threat model</strong>, and <strong>STRIDE</strong> is a common one. Take each data flow in your diagram and ask these six questions about it:</p>
 <table>
 <tr><th>Threat</th><th>Question</th><th>Typical mitigation</th></tr>
 <tr><td><strong>S</strong>poofing</td><td>Can someone pretend to be a user/service?</td><td>OIDC, mTLS, signed webhooks</td></tr>
@@ -1239,15 +1250,19 @@ Consequences:
 <tr><td><strong>D</strong>enial of service</td><td>Can it be overwhelmed?</td><td>Rate limits, quotas, WAF, autoscaling caps</td></tr>
 <tr><td><strong>E</strong>levation of privilege</td><td>Can a user become admin?</td><td>Authz checks server-side, tenant isolation tests</td></tr>
 </table>
-<p><strong>FMEA-lite</strong> (failure mode and effects): for each component, list how it fails, the effect, how you detect it, and the mitigation. Score Severity × Likelihood and fix the top ones.</p>
+<p>For the orders service, one flow is the payment provider calling your webhook. The first row alone gives you a question to answer: how do you know that the call really came from the provider?</p>
+<p>Attackers are not the only thing that breaks systems. Parts also fail by themselves, and for that there is <strong>FMEA-lite</strong> (failure mode and effects analysis). For each component, write how it fails, what the effect is, how you would detect it and what reduces the damage. The last column is a score, Severity × Likelihood, and you fix the highest ones first:</p>
 <pre>Component     Failure            Effect                 Detect              Mitigation             S×L
 Payments API  +2 s latency       threads exhausted      p99, pool usage     timeout 800ms + breaker  9
 Postgres      primary failover   30 s write errors      error rate          retry w/ idempotency     6
 Kafka         consumer lag 1h    emails late            lag alert           scale consumers, DLQ     4
 Redis         evicts hot keys    DB load x5             hit ratio drop      size +30%, TTL jitter    6
-Deploy        bad config         100% errors            canary analysis     auto-rollback            8</pre>`,
-        he: `<p><strong>Pre-mortem</strong> (Gary Klein): אוספים את הצוות ואומרים "אנחנו 6 חודשים קדימה. הפרויקט נכשל בגדול. תכתבו למה." לדמיין כישלון כעובדה משחרר חששות שאנשים מנומסים מכדי להעלות ב-review רגיל. תוצרים טיפוסיים: "ה-rate limit של הספק היה נמוך פי 10 ממה שהנחנו", "המיגרציה לקחה 4 חודשים, לא 4 שבועות", "לאף אחד לא היה ownership על ה-on-call".</p>
-<p><strong>Threat model (STRIDE)</strong> לכל זרימת דאטה:</p>
+Deploy        bad config         100% errors            canary analysis     auto-rollback            8</pre>
+<p>In this table the first thing to fix is a payments API that becomes slow, not one that goes down, and right after it comes your own deploy. Many people would have started with the database failover, and that's exactly why you write the scores.</p>
+<p>You now have a list of worries. You can't test them all, so which one comes first?</p>`,
+        he: `<p>תשאל צוות "אתם רואים סיכונים?" ותקבל שתיקה מנומסת. הפסיכולוג Gary Klein הציע שאלה אחרת, שנקראת <strong>pre-mortem</strong>. אוספים את הצוות ואומרים: "אנחנו 6 חודשים קדימה. הפרויקט נכשל בגדול. תכתבו למה."</p>
+<p>כשהכישלון הוא עובדה, אנשים אומרים את מה שהיו מנומסים מכדי להעלות ב-review רגיל. תשובות טיפוסיות הן "ה-rate limit של הספק היה נמוך פי 10 ממה שהנחנו", "המיגרציה לקחה 4 חודשים, לא 4 שבועות" ו"לאף אחד לא היה ownership על ה-on-call". כל תשובה כזאת היא משימה שאפשר להתחיל היום.</p>
+<p>ה-pre-mortem מוצא את מה שאנשים כבר חושדים בו. כדי למצוא את מה שאף אחד לא חשב עליו צריך צ'קליסט. באבטחה זה <strong>threat model</strong>, ואחד הנפוצים הוא <strong>STRIDE</strong>. קח כל זרימת דאטה בדיאגרמה שלך ושאל עליה את שש השאלות האלה:</p>
 <table>
 <tr><th>איום</th><th>שאלה</th><th>מיטיגציה טיפוסית</th></tr>
 <tr><td><strong>S</strong>poofing</td><td>מישהו יכול להתחזות למשתמש/שירות?</td><td>OIDC, mTLS, webhooks חתומים</td></tr>
@@ -1257,51 +1272,53 @@ Deploy        bad config         100% errors            canary analysis     auto
 <tr><td><strong>D</strong>enial of service</td><td>אפשר להציף את זה?</td><td>Rate limits, quotas, WAF, תקרות ל-autoscaling</td></tr>
 <tr><td><strong>E</strong>levation of privilege</td><td>משתמש יכול להפוך לאדמין?</td><td>בדיקות authz בצד השרת, בדיקות בידוד tenants</td></tr>
 </table>
-<p><strong>FMEA-lite</strong> (failure mode and effects): לכל רכיב רושמים איך הוא נכשל, מה ההשפעה, איך מזהים, ומה המיטיגציה. נותנים ציון חומרה × סבירות ומתקנים את העליונים.</p>
+<p>בשירות ההזמנות, אחת הזרימות היא ספק התשלומים שקורא ל-webhook שלך. כבר השורה הראשונה נותנת לך שאלה לענות עליה: איך אתה יודע שהקריאה באמת הגיעה מהספק?</p>
+<p>לא רק תוקפים שוברים מערכות. רכיבים נכשלים גם לבד, ובשביל זה יש <strong>FMEA-lite</strong> (קיצור של failure mode and effects analysis). לכל רכיב רושמים איך הוא נכשל, מה ההשפעה, איך תזהה את זה ומה מקטין את הנזק. העמודה האחרונה היא ציון, חומרה × סבירות, ומתקנים קודם את הציונים הגבוהים:</p>
 <pre>Component     Failure            Effect                 Detect              Mitigation             S×L
 Payments API  +2 s latency       threads exhausted      p99, pool usage     timeout 800ms + breaker  9
 Postgres      primary failover   30 s write errors      error rate          retry w/ idempotency     6
 Kafka         consumer lag 1h    emails late            lag alert           scale consumers, DLQ     4
 Redis         evicts hot keys    DB load x5             hit ratio drop      size +30%, TTL jitter    6
-Deploy        bad config         100% errors            canary analysis     auto-rollback            8</pre>`
+Deploy        bad config         100% errors            canary analysis     auto-rollback            8</pre>
+<p>בטבלה הזאת הדבר הראשון לתקן הוא API של תשלומים שנהיה איטי, לא כזה שנופל, ומיד אחריו ה-deploy שלך עצמך. הרבה אנשים היו מתחילים מה-failover של ה-database, ובדיוק בגלל זה כותבים את הציונים.</p>
+<p>עכשיו יש לך רשימת דאגות. אי אפשר לבדוק את כולן, אז מה קודם?</p>`
       }
     },
     {
       h: { en: "Prove the riskiest assumption first: spikes, prototypes, load tests", he: "להוכיח קודם את ההנחה הכי מסוכנת: spikes, prototypes, load tests" },
       body: {
-        en: `<p>Rank your assumptions by <em>(probability it's wrong) × (cost if wrong)</em>. The top one gets a <strong>spike</strong> — a time-boxed (1–5 days) throwaway experiment that answers one question:</p>
+        en: `<p>Rank your assumptions by <em>(probability it's wrong) × (cost if wrong)</em>. The one at the top gets a <strong>spike</strong>: a throwaway experiment, limited to 1–5 days, that answers one question. Not "is the design good?", but something a measurement can answer:</p>
 <ul>
 <li>"Can Postgres handle 3k inserts/s with our 4 indexes?" → pgbench with a realistic schema, 30 min.</li>
-<li>"Does the vendor's API really support 50 req/s?" → hit their sandbox; read their rate-limit headers.</li>
-<li>"Will p99 stay &lt; 300 ms with 3 sequential service calls?" → stub services with realistic latency distributions, measure.</li>
-<li>"Can we migrate 2 TB online?" → dry-run the backfill on a snapshot, extrapolate time.</li>
+<li>"Does the vendor's API really support 50 req/s?" → call their sandbox and read the rate-limit headers.</li>
+<li>"Will p99 stay &lt; 300 ms with 3 sequential service calls?" → stub the services with realistic latency distributions, and measure.</li>
+<li>"Can we migrate 2 TB online?" → a dry run of the backfill on a snapshot, then extrapolate the time.</li>
 </ul>
-<p>Then compare <strong>measured vs estimated</strong>. If your napkin said 800 req/s/core and the prototype gives 150, the design changes now — cheaply. A principal is rarely right about every number; they're right about knowing which numbers matter and checking them early.</p>
-<p><strong>Architecture fitness functions</strong> keep the design valid over time: automated checks in CI such as "p99 of the checkout benchmark &lt; 300 ms", "no service imports another service's DB package" (ArchUnit, dependency-cruiser), "container image &lt; 300 MB", "no public S3 buckets" (OPA/Conftest).</p>
-<blockquote>💡 Real world: Amazon's "working backwards" and Google's design review both expect the riskiest assumption to be identified explicitly. A reviewer's favourite question is "what's the part you're least sure about, and how did you test it?"</blockquote>`,
-        he: `<p>מדרגים את ההנחות לפי <em>(הסיכוי שהיא שגויה) × (המחיר אם היא שגויה)</em>. העליונה מקבלת <strong>spike</strong> — ניסוי חד-פעמי מוגבל בזמן (1–5 ימים) שעונה על שאלה אחת:</p>
+<p>Then put <strong>measured next to estimated</strong>. If your napkin said 800 req/s per core and the prototype gives 150, the design changes now, while a change is cheap. A principal is rarely right about every number. They know which numbers matter, and they check those early.</p>
+<p>A spike proves that the design is valid today. A year from now, somebody will add a quick import that breaks it. <strong>Architecture fitness functions</strong> are automated checks in CI that keep it valid: "p99 of the checkout benchmark &lt; 300 ms", "no service imports another service's DB package" (ArchUnit, dependency-cruiser), "container image &lt; 300 MB", "no public S3 buckets" (OPA/Conftest).</p>
+<blockquote>💡 Real world: Amazon's "working backwards" and Google's design review both expect you to name the riskiest assumption explicitly. A reviewer's favourite question is "what's the part you're least sure about, and how did you test it?"</blockquote>
+<p>All of this you can do alone, and that is also the weakness. You can't test an assumption that you don't know you made.</p>`,
+        he: `<p>דרג את ההנחות שלך לפי <em>(הסיכוי שהיא שגויה) × (המחיר אם היא שגויה)</em>. ההנחה שבראש הרשימה מקבלת <strong>spike</strong>: ניסוי שזורקים בסופו, מוגבל ל-1-5 ימים, שעונה על שאלה אחת. לא "האם התכנון טוב?", אלא משהו שמדידה יכולה לענות עליו:</p>
 <ul>
 <li>"Postgres יחזיק 3k inserts/s עם 4 האינדקסים שלנו?" ← pgbench עם schema מציאותי, 30 דקות.</li>
-<li>"ה-API של הספק באמת תומך ב-50 req/s?" ← פונים ל-sandbox שלהם; קוראים את ה-headers של rate limit.</li>
-<li>"p99 יישאר מתחת ל-300 ms עם 3 קריאות סדרתיות לשירותים?" ← stubs לשירותים עם התפלגויות latency מציאותיות, מודדים.</li>
-<li>"אפשר להעביר 2 TB online?" ← dry-run של ה-backfill על snapshot, מקרינים זמן.</li>
+<li>"ה-API של הספק באמת תומך ב-50 req/s?" ← קוראים ל-sandbox שלו ומסתכלים ב-headers של ה-rate limit.</li>
+<li>"ה-p99 יישאר מתחת ל-300 ms עם 3 קריאות סדרתיות לשירותים?" ← עושים stubs לשירותים עם התפלגויות latency מציאותיות, ומודדים.</li>
+<li>"אפשר להעביר 2 TB online?" ← עושים dry run של ה-backfill על snapshot, ומחשבים ממנו את הזמן המלא.</li>
 </ul>
-<p>אחר כך משווים <strong>נמדד מול מוערך</strong>. אם המפית אמרה 800 req/s ל-core וה-prototype נותן 150, התכנון משתנה עכשיו — בזול. Principal לא צודק כמעט אף פעם בכל מספר; הוא/היא צודק בלדעת אילו מספרים חשובים ובלבדוק אותם מוקדם.</p>
-<p><strong>Architecture fitness functions</strong> שומרות על תקפות התכנון לאורך זמן: בדיקות אוטומטיות ב-CI כמו "p99 של ה-benchmark של checkout &lt; 300 ms", "אף service לא מייבא את חבילת ה-DB של service אחר" (ArchUnit, dependency-cruiser), "image של container &lt; 300 MB", "אין S3 buckets ציבוריים" (OPA/Conftest).</p>
-<blockquote>💡 מהשטח: ה-"working backwards" של Amazon וה-design review של Google מצפים שההנחה הכי מסוכנת תזוהה במפורש. השאלה האהובה על reviewers: "מה החלק שאתה הכי פחות בטוח בו, ואיך בדקת אותו?"</blockquote>`
+<p>אחר כך שים את <strong>מה שנמדד ליד מה שהוערך</strong>. אם המפית אמרה 800 req/s ל-core וה-prototype נותן 150, התכנון משתנה עכשיו, כשהשינוי עוד זול. principal כמעט אף פעם לא צודק בכל המספרים. הוא יודע אילו מספרים חשובים, ובודק אותם מוקדם.</p>
+<p>ה-spike מוכיח שהתכנון תקף היום. בעוד שנה מישהו יוסיף import מהיר ששובר אותו. <strong>Architecture fitness functions</strong> הן בדיקות אוטומטיות ב-CI ששומרות עליו: "p99 של ה-benchmark של checkout &lt; 300 ms", "אף service לא מייבא את חבילת ה-DB של service אחר" (ArchUnit, dependency-cruiser), "image של container &lt; 300 MB", "אין S3 buckets ציבוריים" (OPA/Conftest).</p>
+<blockquote>💡 מהשטח: גם ה-"working backwards" של Amazon וגם ה-design review של Google מצפים שתגיד במפורש מה ההנחה הכי מסוכנת. השאלה האהובה על reviewers: "מה החלק שאתה הכי פחות בטוח בו, ואיך בדקת אותו?"</blockquote>
+<p>את כל זה אפשר לעשות לבד, וזאת גם החולשה. אי אפשר לבדוק הנחה שאתה לא יודע שהנחת.</p>`
       }
     },
     {
       h: { en: "Invite skeptics: review, red team, explain it to a junior", he: "להזמין ספקנים: review, red team, להסביר לג'וניור" },
       body: {
-        en: `<ul>
-<li><strong>Pick reviewers who will disagree</strong>: the SRE who'll be paged, the security engineer, the DBA, a principal from another org. Friendly reviewers give friendly reviews.</li>
-<li><strong>Ask for specific attacks</strong>: "Please try to break the consistency story in section 4" gets better feedback than "LGTM?".</li>
-<li><strong>Red team the design</strong>: one person's job for an hour is to argue for the rejected option. If they win, you learned something.</li>
-<li><strong>Explain it to a junior in 5 minutes</strong> on a whiteboard. If you can't, it's either not understood or too complex. Complexity you can't explain will be operated badly at 3 a.m.</li>
-<li><strong>Disagree and commit</strong>: record dissent in the doc ("X preferred DynamoDB because...") — it's valuable if the trigger fires later.</li>
-</ul>
-<p><strong>Design smells checklist</strong> — if you see these, look again:</p>
+        en: `<p>This is where the three "LGTM" answers failed you. Friendly reviewers give friendly reviews, so <strong>pick people who will disagree</strong>: the SRE who will be paged, the security engineer, the DBA, a principal from another org.</p>
+<p>Then <strong>ask for a specific attack</strong>. "Please try to break the consistency story in section 4" gets better feedback than "LGTM?", because it gives the reader a place to start and permission to be critical. You can go further and <strong>red team the design</strong>: for one hour, one person's job is to argue for the option you rejected. If they win, you learned something while it was still cheap.</p>
+<p>The opposite audience is just as useful. <strong>Explain the design to a junior in 5 minutes</strong> on a whiteboard. If you can't, either you don't understand it yet or it's too complex, and a system you can't explain will be operated badly at 3 a.m.</p>
+<p>Reviewers won't always agree in the end, and they don't have to. <strong>Disagree and commit</strong>: decide, and record the objection in the doc ("X preferred DynamoDB because..."). If the re-evaluation trigger fires one day, that sentence is where you start.</p>
+<p>Before you send the doc to anybody, go over it with this list of <strong>design smells</strong>. None of them proves a mistake, but each deserves a second look:</p>
 <table>
 <tr><th>Smell</th><th>Usually means</th></tr>
 <tr><td>Two services write the same table</td><td>Hidden coupling; unclear ownership</td></tr>
@@ -1312,15 +1329,14 @@ Deploy        bad config         100% errors            canary analysis     auto
 <tr><td>"Exactly once" claimed casually</td><td>Misunderstanding of delivery semantics</td></tr>
 <tr><td>No rollback plan for the migration</td><td>One-way door taken blindly</td></tr>
 <tr><td>Cost not estimated</td><td>Surprise bill in month 2</td></tr>
-</table>`,
-        he: `<ul>
-<li><strong>בוחרים reviewers שיחלקו עליך</strong>: ה-SRE שיקבל את ה-page, מהנדס האבטחה, ה-DBA, principal מארגון אחר. reviewers ידידותיים נותנים reviews ידידותיים.</li>
-<li><strong>מבקשים התקפות ספציפיות</strong>: "בבקשה תנסה לשבור את סיפור העקביות בסעיף 4" מקבל פידבק טוב יותר מ-"LGTM?".</li>
-<li><strong>Red team לתכנון</strong>: התפקיד של מישהו לשעה הוא לטעון בעד האופציה שנדחתה. אם הוא ניצח — למדת משהו.</li>
-<li><strong>להסביר לג'וניור ב-5 דקות</strong> על לוח. אם אי אפשר, זה או לא מובן או מורכב מדי. מורכבות שאי אפשר להסביר תתופעל רע ב-3 בלילה.</li>
-<li><strong>Disagree and commit</strong>: רושמים התנגדות ב-doc ("X העדיף DynamoDB כי...") — זה שווה זהב אם ה-trigger יופעל בהמשך.</li>
-</ul>
-<p><strong>צ'קליסט design smells</strong> — אם רואים את אלה, מסתכלים שוב:</p>
+</table>
+<p>Try the list on the last design you approved. Most people find at least one row, and very often it's the timeout.</p>
+<p>The design is now written, attacked, tested and reviewed. You build it, it goes live, and most teams stop here.</p>`,
+        he: `<p>כאן שלושת ה-"LGTM" אכזבו אותך. reviewers ידידותיים נותנים reviews ידידותיים, ולכן <strong>בחר אנשים שיחלקו עליך</strong>: ה-SRE שיקבל את ה-page, מהנדס האבטחה, ה-DBA ו-principal מארגון אחר.</p>
+<p>אחר כך <strong>בקש התקפה ספציפית</strong>. "בבקשה תנסה לשבור את סיפור ה-consistency בסעיף 4" מקבל פידבק טוב יותר מ-"LGTM?", כי הוא נותן לקורא מקום להתחיל ממנו ורשות להיות ביקורתי. אפשר ללכת רחוק יותר ולעשות <strong>red team לתכנון</strong>: במשך שעה, התפקיד של אדם אחד הוא לטעון בעד האופציה שדחית. אם הוא ניצח, למדת משהו כשזה עוד היה זול.</p>
+<p>הקהל ההפוך שימושי לא פחות. <strong>הסבר את התכנון לג'וניור ב-5 דקות</strong> על לוח. אם אתה לא מצליח, או שאתה עוד לא מבין אותו או שהוא מורכב מדי, ומערכת שאי אפשר להסביר יתפעלו רע ב-3 בלילה.</p>
+<p>בסוף ה-reviewers לא תמיד יסכימו, והם גם לא חייבים. <strong>Disagree and commit</strong>: מחליטים, ורושמים את ההתנגדות במסמך ("X העדיף DynamoDB כי..."). אם יום אחד ה-trigger להערכה מחדש יופעל, מהמשפט הזה מתחילים.</p>
+<p>לפני שאתה שולח את המסמך למישהו, עבור עליו עם הרשימה הזאת של <strong>design smells</strong>. אף אחד מהם לא מוכיח שיש טעות, אבל כל אחד מצדיק מבט נוסף:</p>
 <table>
 <tr><th>Smell</th><th>בדרך כלל אומר</th></tr>
 <tr><td>שני שירותים כותבים לאותה טבלה</td><td>צימוד נסתר; ownership לא ברור</td></tr>
@@ -1331,30 +1347,38 @@ Deploy        bad config         100% errors            canary analysis     auto
 <tr><td>"Exactly once" נטען בקלות</td><td>אי-הבנה של סמנטיקת מסירה</td></tr>
 <tr><td>אין תוכנית rollback למיגרציה</td><td>דלת חד-כיוונית שנלקחה בעיניים עצומות</td></tr>
 <tr><td>עלות לא הוערכה</td><td>חשבון מפתיע בחודש 2</td></tr>
-</table>`
+</table>
+<p>נסה את הרשימה על התכנון האחרון שאישרת. רוב האנשים מוצאים לפחות שורה אחת, ולעתים קרובות זה ה-timeout.</p>
+<p>עכשיו התכנון כתוב, הותקף, נבדק ועבר review. בונים אותו, הוא עולה לאוויר, ורוב הצוותים עוצרים כאן.</p>`
       }
     },
     {
       h: { en: "After launch: did reality match the prediction?", he: "אחרי ההשקה: המציאות התאימה לתחזית?" },
       body: {
-        en: `<p>The loop most engineers skip. 30 and 90 days after launch, put a table in the design doc:</p>
+        en: `<p>One check is left, and it's the one most engineers skip: was the prediction right? 30 and 90 days after launch, add a table to the design doc with what you predicted next to what happened. This is day 30 of the orders service:</p>
 <pre>Metric               Predicted        Actual (day 30)   Delta  Action
 peak QPS             3,000            4,100             +37%   peak factor was 4, not 3
 p99 POST /orders     &lt; 400 ms         310 ms            ok
 DB CPU at peak       &lt; 60%            72%               +12pt  add read replica for support queries
 cost / month         $28k             $41k              +46%   NAT egress to vendor; add PrivateLink
 pages / week         &lt; 2              6                 x3     4 were noisy lag alerts -&gt; burn-rate</pre>
-<p>This is how your estimates get calibrated (you learn your systematic biases — most people underestimate peak factor and cost), and how the organization learns to trust your numbers. It also closes ADR re-evaluation triggers.</p>
-<blockquote>⚠️ Production tip: Make "prediction vs actual" a standard section of your design-doc template. It costs 30 minutes per project and is one of the strongest signals of principal-level ownership.</blockquote>`,
-        he: `<p>הלולאה שרוב המהנדסים מדלגים עליה. 30 ו-90 יום אחרי ההשקה, שמים טבלה ב-design doc:</p>
+<p>Only one row out of five came out as planned, and that's a normal result. Traffic was higher than expected because the peak factor was 4 and not 3. The cost was 46% higher because nobody had thought about NAT egress to the vendor. Every miss has an action next to it.</p>
+<p>The table does two things for you. It calibrates your estimates, because you learn your own systematic errors; most people underestimate the peak factor and the cost. It also teaches the organization to trust your numbers, since they can see that you check them. While you're there, go over the re-evaluation triggers in your ADRs and see if any of them fired.</p>
+<blockquote>⚠️ Production tip: Make "prediction vs actual" a standard section of your design-doc template. It costs 30 minutes per project and is one of the strongest signals of principal-level ownership.</blockquote>
+<p>So, back to the three "LGTM" answers. Next time, send the same document to the SRE and the DBA, tell them which assumption scares you and what the spike measured, and ask them to break section 4. You'll get fewer compliments and a better design.</p>
+<p>If you remember one thing: assume you're wrong somewhere, and look first where being wrong is both likely and expensive. To write a document that invites this kind of review, continue with <a href="#/lesson/staff-design-docs">design docs</a>. For the last checks before launch, read <a href="#/lesson/staff-production-readiness">production readiness</a>.</p>`,
+        he: `<p>נשארה בדיקה אחת, וזאת הבדיקה שרוב המהנדסים מדלגים עליה: האם התחזית הייתה נכונה? 30 ו-90 יום אחרי ההשקה, הוסף ל-design doc טבלה עם מה שחזית ליד מה שקרה. זה היום ה-30 של שירות ההזמנות:</p>
 <pre>Metric               Predicted        Actual (day 30)   Delta  Action
 peak QPS             3,000            4,100             +37%   peak factor was 4, not 3
 p99 POST /orders     &lt; 400 ms         310 ms            ok
 DB CPU at peak       &lt; 60%            72%               +12pt  add read replica for support queries
 cost / month         $28k             $41k              +46%   NAT egress to vendor; add PrivateLink
 pages / week         &lt; 2              6                 x3     4 were noisy lag alerts -&gt; burn-rate</pre>
-<p>ככה ההערכות שלך מתכיילות (לומדים את ההטיות השיטתיות שלך — רוב האנשים מעריכים בחסר את מקדם השיא ואת העלות), וככה הארגון לומד לסמוך על המספרים שלך. זה גם סוגר triggers להערכה מחדש ב-ADRs.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הפכו את "תחזית מול בפועל" לסעיף סטנדרטי בתבנית ה-design doc. זה עולה 30 דקות לפרויקט וזה אחד הסימנים הכי חזקים ל-ownership ברמת principal.</blockquote>`
+<p>רק שורה אחת מתוך חמש יצאה לפי התכנון, וזאת תוצאה רגילה. ה-traffic היה גבוה מהצפוי כי מקדם השיא היה 4 ולא 3. העלות הייתה גבוהה ב-46% כי אף אחד לא חשב על NAT egress אל הספק. ליד כל פספוס כתובה פעולה.</p>
+<p>הטבלה עושה בשבילך שני דברים. היא מכיילת את ההערכות שלך, כי אתה לומד מה הטעויות הקבועות שלך; רוב האנשים מעריכים בחסר את מקדם השיא ואת העלות. היא גם מלמדת את הארגון לסמוך על המספרים שלך, כי רואים שאתה בודק אותם. באותה הזדמנות, עבור על ה-triggers להערכה מחדש שב-ADRs ובדוק אם אחד מהם הופעל.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הפוך את "תחזית מול בפועל" לסעיף קבוע בתבנית ה-design doc. זה עולה 30 דקות לפרויקט, וזה אחד הסימנים הכי חזקים ל-ownership ברמת principal.</blockquote>
+<p>נחזור לשלושת ה-"LGTM". בפעם הבאה שלח את אותו מסמך ל-SRE ול-DBA, ספר להם איזו הנחה מפחידה אותך ומה ה-spike מדד, ובקש מהם לשבור את סעיף 4. תקבל פחות מחמאות ותכנון טוב יותר.</p>
+<p>אם תזכור דבר אחד: הנח שאתה טועה איפשהו, וחפש קודם במקום שבו הטעות גם סבירה וגם יקרה. כדי לכתוב מסמך שמזמין review כזה, המשך אל השיעור על <a href="#/lesson/staff-design-docs">design docs</a>. על הבדיקות האחרונות לפני ההשקה, קרא את השיעור על <a href="#/lesson/staff-production-readiness">production readiness</a>.</p>`
       }
     }
   ],
@@ -1422,11 +1446,17 @@ INFRA.lessons.push({
   order: 6,
   icon: "📡",
   level: 3,
-  minutes: 17,
+  minutes: 20,
   title: { en: "The Day-1 Monitoring & Logging Plan for a New System", he: "תוכנית ה-Monitoring וה-Logging של היום הראשון למערכת חדשה" },
   tldr: {
     en: "Decide what 'healthy' means (SLIs/SLOs) before you instrument; then give every component its RED/USE metrics, emit structured logs with a trace ID, propagate context everywhere with OpenTelemetry, alert on user-facing symptoms via burn rate, and budget for cardinality and retention.",
     he: "מחליטים מה זה 'בריא' (SLIs/SLOs) לפני שמכשירים; אחר כך נותנים לכל רכיב metrics של RED/USE, מוציאים לוגים מובנים עם trace ID, מעבירים context לכל מקום עם OpenTelemetry, מתריעים על סימפטומים שהמשתמש מרגיש לפי burn rate, ומתקצבים cardinality ו-retention."
+  },
+  intro: {
+    en: `<p>On Friday, support asks a simple question: why haven't customers received order confirmation emails since Tuesday? You open the dashboard. It has 40 panels and every one of them is green. CPU is fine, memory is fine, no alert fired all week.</p>
+<p>The team didn't forget monitoring. They installed a tool, turned on everything it offers, and never decided what "working" means for a customer. In this lesson we'll build the plan in the other order: first what healthy means, then which metrics, logs and traces prove it, and only then who gets woken up. At the end you'll have a plan you can put in a design doc.</p>`,
+    he: `<p>ביום שישי ה-support שואל שאלה פשוטה: למה לקוחות לא מקבלים מיילים של אישור הזמנה מאז יום שלישי? אתה פותח את ה-dashboard. יש בו 40 פאנלים, וכולם ירוקים. ה-CPU בסדר, הזיכרון בסדר, ואף alert לא יצא כל השבוע.</p>
+<p>הצוות לא שכח monitoring. הוא התקין כלי, הדליק את כל מה שיש בו, ואף פעם לא החליט מה זה "עובד" בשביל לקוח. בשיעור הזה נבנה את התוכנית בסדר ההפוך: קודם מה זה בריא, אחר כך אילו metrics, לוגים ו-traces מוכיחים את זה, ורק בסוף את מי מעירים. בסיום תהיה לך תוכנית שאפשר לשים ב-design doc.</p>`
   },
   analogy: {
     en: "A hospital ward. Vital signs on a monitor for every bed (metrics: heart rate, blood pressure — cheap, continuous, numeric). The nurse's chart with timestamped notes (logs: detailed, per event). The patient's wristband ID that follows them from ER to X-ray to surgery so every department's notes can be joined (trace ID). And alarms that ring only for things that need a human now — 'heart stopped', not 'patient turned over' (symptom-based alerting). A ward with monitors but no wristbands can't tell you why a patient got worse.",
@@ -1436,7 +1466,7 @@ INFRA.lessons.push({
     {
       h: { en: "Start from SLIs and SLOs, not from tools", he: "מתחילים מ-SLIs ו-SLOs, לא מכלים" },
       body: {
-        en: `<p>Before choosing Prometheus or Datadog, write down what users experience and what "good" means. For each critical journey:</p>
+        en: `<p>Before you choose Prometheus or Datadog, write down what users experience and what "good" means. An <strong>SLI</strong> (service level indicator) is the measurement, and an <strong>SLO</strong> (service level objective) is the target you set for it. Do it for each critical journey. Our shop has two, and the second one is the email that nobody was watching:</p>
 <pre>Journey: place order
 SLI  availability = good requests / valid requests
        good = HTTP status &lt; 500 AND not timed out, measured at the load balancer
@@ -1447,9 +1477,11 @@ Error budget = 0.1% × ~26M requests/28d ≈ 26,000 failed orders allowed
 Journey: order confirmation email
 SLI  freshness = emails sent within 60 s of order / orders
 SLO  99% within 60 s</pre>
-<p>These SLIs dictate the instrumentation: you now know you need request counts by status at the LB, latency histograms (not averages!), and an "order created → email sent" timestamp delta. Everything else is supporting detail for debugging.</p>
-<blockquote>💡 Real world: Measure SLIs as close to the user as possible (LB or edge, plus synthetic probes), because a service can report itself healthy while the LB in front of it returns 502s.</blockquote>`,
-        he: `<p>לפני שבוחרים Prometheus או Datadog, כותבים מה המשתמשים חווים ומה זה "טוב". לכל מסע קריטי:</p>
+<p>The <strong>error budget</strong> is what the SLO leaves you: 0.1% of the requests may fail, which is about 26,000 orders in 28 days. It gives you a number to compare an incident with.</p>
+<p>These few lines also tell you what to instrument. You need request counts by status at the load balancer, latency histograms (not averages!), and the time between "order created" and "email sent". Everything else is supporting detail for debugging. With the last SLI in place, Tuesday's problem would have been visible on Tuesday.</p>
+<blockquote>💡 Real world: Measure SLIs as close to the user as possible (LB or edge, plus synthetic probes), because a service can report itself healthy while the LB in front of it returns 502s.</blockquote>
+<p>The SLI tells you that something is wrong. Which component is it?</p>`,
+        he: `<p>לפני שאתה בוחר Prometheus או Datadog, כתוב מה המשתמשים חווים ומה זה "טוב". ה-<strong>SLI</strong> (קיצור של service level indicator) הוא המדידה, וה-<strong>SLO</strong> (קיצור של service level objective) הוא היעד שקבעת לה. עושים את זה לכל מסע קריטי. בחנות שלנו יש שניים, והשני הוא המייל שאף אחד לא הסתכל עליו:</p>
 <pre>Journey: place order
 SLI  availability = good requests / valid requests
        good = HTTP status &lt; 500 AND not timed out, measured at the load balancer
@@ -1460,14 +1492,17 @@ Error budget = 0.1% × ~26M requests/28d ≈ 26,000 failed orders allowed
 Journey: order confirmation email
 SLI  freshness = emails sent within 60 s of order / orders
 SLO  99% within 60 s</pre>
-<p>ה-SLIs האלה מכתיבים את ה-instrumentation: עכשיו ידוע שצריך ספירת בקשות לפי status ב-LB, היסטוגרמות של latency (לא ממוצעים!), והפרש זמנים "הזמנה נוצרה ← מייל נשלח". כל השאר הוא פירוט תומך לדיבאג.</p>
-<blockquote>💡 מהשטח: מודדים SLIs הכי קרוב למשתמש שאפשר (LB או edge, ועוד synthetic probes), כי service יכול לדווח על עצמו שהוא בריא בזמן שה-LB שלפניו מחזיר 502.</blockquote>`
+<p>ה-<strong>error budget</strong> הוא מה שה-SLO משאיר לך: מותר ש-0.1% מהבקשות ייכשלו, כלומר בערך 26,000 הזמנות ב-28 יום. זה מספר שאפשר להשוות אליו אירוע.</p>
+<p>השורות המעטות האלה גם אומרות לך מה למדוד. צריך ספירת בקשות לפי status ב-load balancer, היסטוגרמות של latency (לא ממוצעים!), ואת הזמן שעבר בין "ההזמנה נוצרה" לבין "המייל נשלח". כל השאר הוא פירוט שעוזר לדבג. עם ה-SLI האחרון, את הבעיה של יום שלישי היו רואים ביום שלישי.</p>
+<blockquote>💡 מהשטח: מדוד SLIs הכי קרוב למשתמש שאפשר (LB או edge, ועוד synthetic probes), כי service יכול לדווח על עצמו שהוא בריא בזמן שה-LB שלפניו מחזיר 502.</blockquote>
+<p>ה-SLI אומר לך שמשהו לא בסדר. באיזה רכיב?</p>`
       }
     },
     {
       h: { en: "Metrics per component: RED, USE and the specials", he: "Metrics לכל רכיב: RED, USE והמיוחדים" },
       body: {
-        en: `<p><strong>RED</strong> for request-driven things (Rate, Errors, Duration). <strong>USE</strong> for resources (Utilization, Saturation, Errors). Then the component-specific metrics that actually predict incidents:</p>
+        en: `<p>Two short recipes cover most components. For anything that serves requests, use <strong>RED</strong>: Rate, Errors, Duration. For a resource such as a disk or a CPU, use <strong>USE</strong>: Utilization, Saturation, Errors.</p>
+<p>They are a good start, but every kind of component also has its own metric that predicts incidents, and it's usually the one nobody added. Read the last column first and count how many of these you have today:</p>
 <table>
 <tr><th>Component</th><th>Must-have metrics</th><th>The one people forget</th></tr>
 <tr><td>Load balancer</td><td>RPS, 4xx/5xx by target, latency histogram</td><td>Healthy host count; rejected connections</td></tr>
@@ -1479,16 +1514,21 @@ SLO  99% within 60 s</pre>
 <tr><td>Third-party</td><td>Call rate, errors, latency per vendor</td><td>Rate-limit headers remaining; circuit-breaker state</td></tr>
 <tr><td>Business</td><td>Orders/min, payment success rate</td><td>Compare to same time last week (catches silent failures)</td></tr>
 </table>
+<p>Look at the queue row. The email worker may consume messages at a normal rate while the oldest message is three days old, and only the age shows it. That's one way to get a green dashboard and no emails.</p>
+<p>In Prometheus, the building blocks for these metrics are short. The first query is the p99 latency per route, the second is the error ratio, and the third is the consumer lag:</p>
 <pre># Prometheus: latency SLI and burn-rate building blocks
 histogram_quantile(0.99, sum by (le, route) (rate(http_server_duration_seconds_bucket[5m])))
 sum(rate(http_requests_total{code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
 max by (consumergroup) (kafka_consumergroup_lag)</pre>
-<blockquote>⚠️ Production tip: Business metrics are your best detector of silent failures. "Orders/min dropped 60% vs last Tuesday" catches the bug where every request returns 200 but the checkout button is broken.</blockquote>`,
-        he: `<p><strong>RED</strong> לדברים מבוססי בקשות (Rate, Errors, Duration). <strong>USE</strong> למשאבים (Utilization, Saturation, Errors). ואז ה-metrics הספציפיים לרכיב שבאמת חוזים תקלות:</p>
+<p>All three look at the system. The business row in the table looks at the result, and it's worth a separate comment.</p>
+<blockquote>⚠️ Production tip: Business metrics are your best detector of silent failures. "Orders/min dropped 60% vs last Tuesday" catches the bug where every request returns 200 but the checkout button is broken.</blockquote>
+<p>A metric says "812 payments failed". When a customer asks about their own payment, you need something with more detail.</p>`,
+        he: `<p>שני מתכונים קצרים מכסים את רוב הרכיבים. לכל דבר שמשרת בקשות משתמשים ב-<strong>RED</strong> <bdi dir="ltr">(Rate, Errors, Duration)</bdi>. למשאב כמו דיסק או CPU משתמשים ב-<strong>USE</strong> <bdi dir="ltr">(Utilization, Saturation, Errors)</bdi>.</p>
+<p>זאת התחלה טובה, אבל לכל סוג רכיב יש גם metric משלו שחוזה תקלות, ובדרך כלל זה בדיוק ה-metric שאף אחד לא הוסיף. קרא קודם את העמודה האחרונה, וספור כמה מאלה יש לך היום:</p>
 <table>
 <tr><th>רכיב</th><th>Metrics חובה</th><th>זה ששוכחים</th></tr>
 <tr><td>Load balancer</td><td>RPS, 4xx/5xx לפי target, היסטוגרמת latency</td><td>מספר hosts בריאים; connections שנדחו</td></tr>
-<tr><td>App service</td><td>RED לכל endpoint, בקשות באוויר, ניצול pools</td><td>latency/שגיאות לכל downstream</td></tr>
+<tr><td>App service</td><td>RED לכל endpoint, בקשות באוויר, ניצול pools</td><td>latency ושגיאות לכל downstream</td></tr>
 <tr><td>Runtime</td><td>CPU, זיכרון, GC pause, threads/goroutines</td><td>CPU throttling (cgroup), event-loop lag (Node)</td></tr>
 <tr><td>Database</td><td>QPS, latency, connections, replication lag</td><td>המתנות לנעילות, טרנזקציות ארוכות, % דיסק פנוי, autovacuum</td></tr>
 <tr><td>תור/stream</td><td>קצב publish/consume, consumer lag</td><td>הגיל של ההודעה הכי ישנה; עומק DLQ</td></tr>
@@ -1496,17 +1536,21 @@ max by (consumergroup) (kafka_consumergroup_lag)</pre>
 <tr><td>צד שלישי</td><td>קצב קריאות, שגיאות, latency לכל ספק</td><td>Headers של rate-limit שנשאר; מצב ה-circuit breaker</td></tr>
 <tr><td>ביזנס</td><td>הזמנות לדקה, אחוז הצלחת תשלום</td><td>השוואה לאותה שעה בשבוע שעבר (תופס כישלונות שקטים)</td></tr>
 </table>
+<p>הסתכל על השורה של התור. ה-worker של המיילים יכול לצרוך הודעות בקצב רגיל בזמן שההודעה הכי ישנה בת שלושה ימים, ורק הגיל מראה את זה. זאת דרך אחת להגיע ל-dashboard ירוק בלי מיילים.</p>
+<p>ב-Prometheus אבני הבניין של ה-metrics האלה קצרות. השאילתה הראשונה היא ה-p99 של ה-latency לכל route, השנייה היא יחס השגיאות, והשלישית היא ה-consumer lag:</p>
 <pre># Prometheus: latency SLI and burn-rate building blocks
 histogram_quantile(0.99, sum by (le, route) (rate(http_server_duration_seconds_bucket[5m])))
 sum(rate(http_requests_total{code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
 max by (consumergroup) (kafka_consumergroup_lag)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: metrics עסקיים הם הגלאי הכי טוב לכישלונות שקטים. "הזמנות לדקה ירדו ב-60% לעומת שלישי שעבר" תופס את הבאג שבו כל בקשה מחזירה 200 אבל כפתור ה-checkout שבור.</blockquote>`
+<p>שלושתן מסתכלות על המערכת. השורה של הביזנס בטבלה מסתכלת על התוצאה, והיא ראויה להערה נפרדת.</p>
+<blockquote>⚠️ טיפ לפרודקשן: metrics עסקיים הם הגלאי הכי טוב לכישלונות שקטים. "הזמנות לדקה ירדו ב-60% לעומת שלישי שעבר" תופס את הבאג שבו כל בקשה מחזירה 200 אבל כפתור ה-checkout שבור.</blockquote>
+<p>ה-metric אומר "812 תשלומים נכשלו". כשלקוח שואל על התשלום שלו, צריך משהו עם יותר פירוט.</p>`
       }
     },
     {
       h: { en: "Logs: structured, correlated, leveled, redacted", he: "לוגים: מובנים, מקושרים, עם רמות, מושחרים" },
       body: {
-        en: `<p>Log as <strong>JSON events</strong> with a fixed schema, not free text. Every log line carries the trace context so you can jump from a log to the full trace and back.</p>
+        en: `<p>That something is a log, if you can find it. Free text such as "payment failed for user" can't be filtered or joined with anything. Write logs as <strong>JSON events</strong> with a fixed schema instead. In this one, look for the fields that would let you find it among millions of others:</p>
 <pre>{
   "ts": "2026-11-13T09:41:07.123Z", "level": "error",
   "service": "orders", "version": "1.42.0", "env": "prod", "region": "eu-west-1",
@@ -1516,16 +1560,19 @@ max by (consumergroup) (kafka_consumergroup_lag)</pre>
   "provider": "stripe", "provider_code": "card_declined", "duration_ms": 812,
   "msg": "payment declined by provider"
 }</pre>
-<p><strong>Level policy</strong> (write it down, enforce in review):</p>
+<p>With <code>order_id</code> support can answer the customer, and with <code>trace_id</code> you can jump from this line to the full trace of the request, and back.</p>
+<p>Next, agree on what each <strong>level</strong> means. Without a written policy, one team's ERROR is another team's INFO, and nobody trusts either. Write it down and enforce it in review:</p>
 <ul>
-<li><code>ERROR</code> — a request/job failed and someone may need to act. Not for expected business outcomes (a declined card is <code>INFO</code>/<code>WARN</code>).</li>
-<li><code>WARN</code> — degraded but handled: retry succeeded, fallback used, circuit opened.</li>
-<li><code>INFO</code> — business events and state transitions (order placed, deploy started). One or two per request, max.</li>
-<li><code>DEBUG</code> — off in prod by default; enable dynamically per service/tenant for 15 minutes.</li>
+<li><code>ERROR</code>: a request or a job failed and someone may need to act. It's not for expected business outcomes (a declined card is <code>INFO</code>/<code>WARN</code>).</li>
+<li><code>WARN</code>: degraded but handled. A retry succeeded, a fallback was used, a circuit opened.</li>
+<li><code>INFO</code>: business events and state transitions (order placed, deploy started). One or two per request, max.</li>
+<li><code>DEBUG</code>: off in prod by default. Enable it dynamically per service or tenant for 15 minutes.</li>
 </ul>
-<p><strong>PII and secrets</strong>: never log tokens, passwords, card numbers, full emails/phones. Redact at the logger (allowlist of fields) and again at the collector (OpenTelemetry Collector <code>transform</code>/<code>redaction</code> processors). Separate <strong>audit logs</strong> (who did what, immutable, retained years) from operational logs (retained days).</p>
-<blockquote>💡 Real world: Logs are usually the biggest observability cost. At 3k req/s × 5 lines × 1 KB ≈ 1.3 TB/day; at ~$0.50/GB ingested that's ~$20k/month. Sample successful-request DEBUG/INFO lines, keep all errors, and push high-volume data into metrics instead.</blockquote>`,
-        he: `<p>כותבים לוגים כ-<strong>events ב-JSON</strong> עם schema קבוע, לא טקסט חופשי. כל שורת לוג נושאת את ה-trace context כדי שאפשר לקפוץ מלוג ל-trace המלא ובחזרה.</p>
+<p>By this policy the event above is logged one level too high: a declined card is expected, so its <code>"level": "error"</code> should be <code>INFO</code> or <code>WARN</code>. It's a very common mistake, and a review is the place to catch it.</p>
+<p>Some things must never reach a log: tokens, passwords, card numbers, full emails and phones. Redact <strong>PII and secrets</strong> in the logger, with an allowlist of fields, and again in the collector (the OpenTelemetry Collector has <code>transform</code> and <code>redaction</code> processors). Keep <strong>audit logs</strong> (who did what, immutable, retained for years) separate from operational logs, which you keep for days.</p>
+<blockquote>💡 Real world: Logs are usually the biggest observability cost. At 3k req/s × 5 lines × 1 KB ≈ 1.3 TB/day; at ~$0.50/GB ingested that's ~$20k/month. Sample the DEBUG/INFO lines of successful requests, keep all errors, and move high-volume data into metrics instead.</blockquote>
+<p>We used <code>trace_id</code> as if it simply exists in every service. Somebody has to carry it there.</p>`,
+        he: `<p>המשהו הזה הוא לוג, אם תצליח למצוא אותו. טקסט חופשי כמו "payment failed for user" אי אפשר לסנן, ואי אפשר לחבר אותו לשום דבר. לכן כתוב לוגים כ-<strong>events ב-JSON</strong> עם schema קבוע. בלוג הזה, חפש את השדות שיעזרו לך למצוא אותו בין מיליונים אחרים:</p>
 <pre>{
   "ts": "2026-11-13T09:41:07.123Z", "level": "error",
   "service": "orders", "version": "1.42.0", "env": "prod", "region": "eu-west-1",
@@ -1535,46 +1582,54 @@ max by (consumergroup) (kafka_consumergroup_lag)</pre>
   "provider": "stripe", "provider_code": "card_declined", "duration_ms": 812,
   "msg": "payment declined by provider"
 }</pre>
-<p><strong>מדיניות רמות</strong> (כותבים אותה, אוכפים ב-review):</p>
+<p>עם <code>order_id</code> ה-support יכול לענות ללקוח, ועם <code>trace_id</code> אתה קופץ מהשורה הזאת ל-trace המלא של הבקשה, ובחזרה.</p>
+<p>אחר כך מסכימים מה אומרת כל <strong>רמה</strong>. בלי מדיניות כתובה, ה-ERROR של צוות אחד הוא ה-INFO של צוות אחר, ואף אחד לא סומך על שניהם. כתוב אותה ואכוף אותה ב-review:</p>
 <ul>
-<li><code>ERROR</code> — בקשה/job נכשלו ואולי מישהו צריך לפעול. לא לתוצאות עסקיות צפויות (כרטיס שנדחה זה <code>INFO</code>/<code>WARN</code>).</li>
-<li><code>WARN</code> — ירידה בתפקוד אבל טופלה: retry הצליח, נעשה fallback, circuit נפתח.</li>
-<li><code>INFO</code> — אירועים עסקיים ומעברי מצב (הזמנה בוצעה, deploy התחיל). אחד או שניים לבקשה, מקסימום.</li>
-<li><code>DEBUG</code> — כבוי ב-prod כברירת מחדל; מפעילים דינמית לכל service/tenant ל-15 דקות.</li>
+<li><code>ERROR</code>: בקשה או job נכשלו, ואולי מישהו צריך לפעול. לא לתוצאות עסקיות צפויות (כרטיס שנדחה הוא <code>INFO</code>/<code>WARN</code>).</li>
+<li><code>WARN</code>: ירידה בתפקוד שטופלה. ה-retry הצליח, נעשה fallback, נפתח circuit.</li>
+<li><code>INFO</code>: אירועים עסקיים ומעברי מצב (הזמנה בוצעה, deploy התחיל). אחד או שניים לבקשה, מקסימום.</li>
+<li><code>DEBUG</code>: כבוי ב-prod כברירת מחדל. מפעילים אותו דינמית לכל service או tenant, ל-15 דקות.</li>
 </ul>
-<p><strong>PII וסודות</strong>: אף פעם לא כותבים ללוג tokens, סיסמאות, מספרי כרטיס, מיילים/טלפונים מלאים. משחירים ב-logger (allowlist של שדות) ושוב ב-collector (processors של <code>transform</code>/<code>redaction</code> ב-OpenTelemetry Collector). מפרידים <strong>audit logs</strong> (מי עשה מה, בלתי ניתן לשינוי, נשמר שנים) מלוגים תפעוליים (נשמרים ימים).</p>
-<blockquote>💡 מהשטח: לוגים הם בדרך כלל העלות הכי גדולה ב-observability. ב-3k req/s × 5 שורות × 1 KB ≈ 1.3 TB ביום; ב-~$0.50 ל-GB שנקלט זה ~$20k בחודש. עושים sampling לשורות DEBUG/INFO של בקשות מוצלחות, שומרים את כל השגיאות, ודוחפים דאטה בנפח גבוה ל-metrics.</blockquote>`
+<p>לפי המדיניות הזאת, ה-event שלמעלה נכתב ברמה גבוהה מדי: כרטיס שנדחה הוא דבר צפוי, ולכן במקום <code>"level": "error"</code> היה צריך להיות שם <code>INFO</code> או <code>WARN</code>. זאת טעות נפוצה מאוד, וה-review הוא המקום לתפוס אותה.</p>
+<p>יש דברים שאסור להם להגיע ללוג: tokens, סיסמאות, מספרי כרטיס, מיילים וטלפונים מלאים. השחר <strong>PII וסודות</strong> כבר ב-logger, עם allowlist של שדות, ושוב ב-collector (ל-OpenTelemetry Collector יש processors בשם <code>transform</code> ו-<code>redaction</code>). הפרד בין <strong>audit logs</strong> (מי עשה מה, אי אפשר לשנות אותם, נשמרים שנים) לבין לוגים תפעוליים, שנשמרים ימים.</p>
+<blockquote>💡 מהשטח: לוגים הם בדרך כלל העלות הכי גדולה ב-observability. החשבון: <bdi dir="ltr">3k req/s × 5 lines × 1 KB ≈ 1.3 TB</bdi> ביום. במחיר של בערך $0.50 ל-GB שנקלט, זה בערך $20k בחודש. עשה sampling לשורות DEBUG/INFO של בקשות מוצלחות, שמור את כל השגיאות, והעבר דאטה בנפח גבוה ל-metrics.</blockquote>
+<p>השתמשנו ב-<code>trace_id</code> כאילו הוא פשוט קיים בכל service. מישהו צריך להעביר אותו לשם.</p>`
       }
     },
     {
       h: { en: "Traces and context propagation with OpenTelemetry", he: "Traces והעברת context עם OpenTelemetry" },
       body: {
-        en: `<p>A trace follows one request across services. The magic is <strong>context propagation</strong>: every hop forwards the W3C <code>traceparent</code> header, including through queues (as message headers).</p>
+        en: `<p>A trace follows one request across all the services it touches. It works because of <strong>context propagation</strong>: every hop forwards the W3C <code>traceparent</code> header to the next one. Queues are where this usually breaks, because the header has to be copied into the message headers. Follow the trace ID here from the load balancer to the email worker:</p>
 <pre>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver  trace-id (16 bytes)              parent span-id   flags (sampled)
 
 LB -&gt; orders (span) -&gt; payments (span) -&gt; Stripe (client span)
                     -&gt; Kafka publish (span, header carries traceparent)
                          -&gt; email-worker consume (span, same trace)</pre>
-<p>Use <strong>OpenTelemetry</strong> SDKs/auto-instrumentation in every service and send everything to an <strong>OTel Collector</strong>, which batches, redacts, samples and exports to your backends (Prometheus/Mimir, Loki/Elastic, Tempo/Jaeger, or a vendor). This keeps you vendor-neutral — switching backends becomes a collector config change.</p>
-<p><strong>Sampling</strong>: head sampling (decide at the start, e.g. 5%) is cheap but misses rare errors; <strong>tail sampling</strong> in the collector keeps 100% of errors and slow traces plus a small % of normal ones — the usual production choice.</p>
-<p><strong>Cardinality trap</strong>: every unique label combination is a separate time series. <code>http_requests_total{route="/orders/{id}"}</code> is fine; <code>{path="/orders/o-81"}</code> or <code>{user_id=...}</code> creates millions of series and can take down Prometheus or 10x your bill. High-cardinality IDs belong in logs and traces, not metric labels.</p>`,
-        he: `<p>Trace עוקב אחרי בקשה אחת על פני שירותים. הקסם הוא <strong>context propagation</strong>: כל hop מעביר את ה-header <code>traceparent</code> של W3C, כולל דרך תורים (כ-headers של הודעה).</p>
+<p>The email worker's span belongs to the same trace as the order, even though it ran later and in another process. In our Friday story, one trace of a customer's order would show the Kafka publish and then nothing after it.</p>
+<p>To get there, use <strong>OpenTelemetry</strong> SDKs or auto-instrumentation in every service, and send everything to an <strong>OTel Collector</strong>. The Collector batches, redacts, samples and exports to your backends (Prometheus/Mimir, Loki/Elastic, Tempo/Jaeger, or a vendor). Your services don't know which backend you chose, so replacing it is a config change in the Collector.</p>
+<p>Keeping every trace is expensive, so you <strong>sample</strong>. Head sampling decides at the start, for example 5% of requests. It's cheap, but it misses rare errors, because at the start nobody knows that the request will fail. <strong>Tail sampling</strong> in the Collector waits for the end and keeps 100% of errors and slow traces plus a small % of normal ones. It's the usual production choice.</p>
+<p>Once you have IDs everywhere, it's tempting to add them to metrics too. Don't, because of the <strong>cardinality trap</strong>: every unique combination of labels is a separate time series. <code>http_requests_total{route="/orders/{id}"}</code> is fine. <code>{path="/orders/o-81"}</code> or <code>{user_id=...}</code> creates millions of series, and can take down Prometheus or make your bill 10x bigger. IDs belong in logs and traces, not in metric labels.</p>
+<p>All the data is there now. On Tuesday, though, nobody was looking at it.</p>`,
+        he: `<p>ה-trace עוקב אחרי בקשה אחת בכל השירותים שהיא עוברת בהם. זה עובד בזכות <strong>context propagation</strong>: כל hop מעביר לבא אחריו את ה-header של W3C בשם <code>traceparent</code>. בתורים זה בדרך כלל נשבר, כי שם צריך להעתיק את ה-header ל-headers של ההודעה. עקוב כאן אחרי ה-trace ID מה-load balancer ועד ה-worker של המיילים:</p>
 <pre>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver  trace-id (16 bytes)              parent span-id   flags (sampled)
 
 LB -&gt; orders (span) -&gt; payments (span) -&gt; Stripe (client span)
                     -&gt; Kafka publish (span, header carries traceparent)
                          -&gt; email-worker consume (span, same trace)</pre>
-<p>משתמשים ב-SDKs/auto-instrumentation של <strong>OpenTelemetry</strong> בכל service ושולחים הכול ל-<strong>OTel Collector</strong>, שעושה batching, השחרה, sampling ומייצא ל-backends (Prometheus/Mimir, Loki/Elastic, Tempo/Jaeger, או ספק). זה שומר אותך vendor-neutral — החלפת backend הופכת לשינוי קונפיג ב-collector.</p>
-<p><strong>Sampling</strong>: head sampling (מחליטים בהתחלה, למשל 5%) זול אבל מפספס שגיאות נדירות; <strong>tail sampling</strong> ב-collector שומר 100% מהשגיאות וה-traces האיטיים ועוד אחוז קטן מהרגילים — הבחירה הרגילה בפרודקשן.</p>
-<p><strong>מלכודת ה-cardinality</strong>: כל צירוף ייחודי של labels הוא time series נפרד. <code>http_requests_total{route="/orders/{id}"}</code> זה בסדר; <code>{path="/orders/o-81"}</code> או <code>{user_id=...}</code> יוצר מיליוני series ויכול להפיל את Prometheus או להכפיל את החשבון פי 10. IDs עם cardinality גבוה שייכים ללוגים ול-traces, לא ל-labels של metrics.</p>`
+<p>ה-span של ה-worker שייך לאותו trace של ההזמנה, אף על פי שהוא רץ מאוחר יותר וב-process אחר. בסיפור שלנו מיום שישי, trace אחד של הזמנה היה מראה את הפרסום ל-Kafka, ואחריו כלום.</p>
+<p>כדי להגיע לזה, השתמש ב-SDKs או ב-auto-instrumentation של <strong>OpenTelemetry</strong> בכל service, ושלח הכול ל-<strong>OTel Collector</strong>. ה-Collector עושה batching, השחרה ו-sampling, ומייצא ל-backends שלך (Prometheus/Mimir, Loki/Elastic, Tempo/Jaeger, או ספק). השירותים לא יודעים באיזה backend בחרת, ולכן להחליף אותו זה שינוי קונפיגורציה ב-Collector.</p>
+<p>לשמור כל trace זה יקר, ולכן עושים <strong>sampling</strong>. ב-head sampling מחליטים בהתחלה, למשל לשמור 5% מהבקשות. זה זול, אבל מפספס שגיאות נדירות, כי בהתחלה אף אחד לא יודע שהבקשה תיכשל. <strong>tail sampling</strong> ב-Collector מחכה לסוף ושומר 100% מהשגיאות ומה-traces האיטיים, ועוד אחוז קטן מהרגילים. זאת הבחירה הרגילה בפרודקשן.</p>
+<p>כשיש IDs בכל מקום, מפתה להוסיף אותם גם ל-metrics. אל תעשה את זה, בגלל <strong>מלכודת ה-cardinality</strong>: כל צירוף ייחודי של labels הוא time series נפרד. <code>http_requests_total{route="/orders/{id}"}</code> זה בסדר. <code>{path="/orders/o-81"}</code> או <code>{user_id=...}</code> יוצרים מיליוני series, ויכולים להפיל את Prometheus או להגדיל את החשבון פי 10. המקום של IDs הוא בלוגים וב-traces, לא ב-labels של metrics.</p>
+<p>עכשיו כל הדאטה קיים. אבל ביום שלישי אף אחד לא הסתכל עליו.</p>`
       }
     },
     {
       h: { en: "Alerts, dashboards, runbooks: the operational contract", he: "התראות, דשבורדים, runbooks: החוזה התפעולי" },
       body: {
-        en: `<p><strong>Page on symptoms, ticket on causes.</strong> Users feel errors and latency, not "CPU 85%". Page with <strong>multi-window burn-rate</strong> alerts on the SLO; send cause-level signals (disk 80%, cert expires in 14 days, consumer lag rising) to a ticket queue.</p>
+        en: `<p>Somebody has to be told, and the rule is <strong>page on symptoms, ticket on causes</strong>. Users feel errors and latency, not "CPU 85%". So a page comes from the SLO, and cause-level signals (disk 80%, a cert that expires in 14 days, consumer lag rising) go to a ticket queue.</p>
+<p>A good page asks how fast the error budget is burning. This is a <strong>multi-window burn-rate</strong> alert. Notice that the same condition appears twice, with two different windows:</p>
 <pre># Page: burning 2% of the 28-day budget in 1 hour (14.4x burn), confirmed by 5m window
 - alert: OrdersAvailabilityFastBurn
   expr: |
@@ -1585,10 +1640,23 @@ LB -&gt; orders (span) -&gt; payments (span) -&gt; Stripe (client span)
   annotations:
     runbook: https://runbooks.internal/orders/availability
     dashboard: https://grafana.internal/d/orders-overview</pre>
-<p><strong>Dashboard layout</strong> (top to bottom, the order you debug): 1) SLO status + error budget left; 2) RED at the edge; 3) RED per endpoint; 4) dependencies (DB, cache, queue, vendors); 5) resources (USE, pods, GC); 6) recent deploys/flag changes as annotations. One overview dashboard per service, not 40 panels nobody reads.</p>
-<p><strong>Every alert has a runbook</strong>: what it means, how to verify, the first 3 mitigation steps (roll back, shed load, fail over), and who to escalate to. If an alert fired and nobody needed to act, delete or demote it — alert fatigue is how real pages get missed.</p>
-<blockquote>⚠️ Production tip: Retention budget is a design decision: metrics 13 months (year-over-year), traces 7–14 days, operational logs 14–30 days hot then archive, audit logs per compliance (often 1–7 years) in cheap immutable storage (S3 Object Lock).</blockquote>`,
-        he: `<p><strong>Page על סימפטומים, טיקט על סיבות.</strong> משתמשים מרגישים שגיאות ו-latency, לא "CPU 85%". מקפיצים page עם התראות <strong>burn-rate רב-חלונות</strong> על ה-SLO; אותות ברמת סיבה (דיסק 80%, cert פג בעוד 14 יום, consumer lag עולה) הולכים לתור טיקטים.</p>
+<p>The one-hour window proves that the problem is real and not one bad minute. The five-minute window proves that it's still happening, so the alert stops soon after you fix it. 14.4 is the burn rate: the budget disappears 14.4 times faster than the SLO allows.</p>
+<p>The person who wakes up opens the <strong>dashboard</strong> from the annotation, so arrange it in the order you debug, from top to bottom:</p>
+<ol>
+<li>SLO status and the error budget left</li>
+<li>RED at the edge</li>
+<li>RED per endpoint</li>
+<li>Dependencies (DB, cache, queue, vendors)</li>
+<li>Resources (USE, pods, GC)</li>
+<li>Recent deploys and flag changes, as annotations</li>
+</ol>
+<p>One overview dashboard per service is enough. Forty panels are what we had on Friday.</p>
+<p>The second annotation is the <strong>runbook</strong>, and every alert needs one: what it means, how to verify it, the first 3 mitigation steps (roll back, shed load, fail over), and who to escalate to. If an alert fired and nobody needed to act, delete it or demote it. Alert fatigue is how real pages get missed.</p>
+<blockquote>⚠️ Production tip: Retention budget is a design decision: metrics 13 months (year-over-year), traces 7–14 days, operational logs 14–30 days hot then archive, audit logs per compliance (often 1–7 years) in cheap immutable storage (S3 Object Lock).</blockquote>
+<p>Let's run that week again with the plan. On Tuesday the email worker stops, and within the hour the share of emails sent in 60 seconds falls far below 99%. The page links to a runbook, the age of the oldest message shows where it stopped, and one trace shows the last step that worked. Support never has to ask.</p>
+<p>What to remember: decide what a customer calls "working", measure that first, and let everything else explain it. To go deeper on the alerts, continue with <a href="#/lesson/obs-alerting">alerting</a>. For what to do when the budget runs out, read <a href="#/lesson/rel-error-budgets">error budgets</a>.</p>`,
+        he: `<p>מישהו צריך לקבל הודעה, והכלל הוא <strong>page על סימפטומים, ticket על סיבות</strong>. משתמשים מרגישים שגיאות ו-latency, לא "CPU 85%". לכן ה-page מגיע מה-SLO, ואותות ברמת הסיבה (דיסק ב-80%, או cert שפג בעוד 14 יום, או consumer lag שעולה) הולכים לתור של tickets.</p>
+<p>page טוב שואל כמה מהר ה-error budget נשרף. זה alert מסוג <strong>multi-window burn-rate</strong>. שים לב שאותו תנאי מופיע פעמיים, עם שני חלונות זמן שונים:</p>
 <pre># Page: burning 2% of the 28-day budget in 1 hour (14.4x burn), confirmed by 5m window
 - alert: OrdersAvailabilityFastBurn
   expr: |
@@ -1599,9 +1667,21 @@ LB -&gt; orders (span) -&gt; payments (span) -&gt; Stripe (client span)
   annotations:
     runbook: https://runbooks.internal/orders/availability
     dashboard: https://grafana.internal/d/orders-overview</pre>
-<p><strong>Layout של דשבורד</strong> (מלמעלה למטה, בסדר שבו מדבגים): 1) מצב SLO + error budget שנשאר; 2) RED ב-edge; 3) RED לכל endpoint; 4) dependencies (DB, cache, תור, ספקים); 5) משאבים (USE, pods, GC); 6) deploys/שינויי flags אחרונים כ-annotations. דשבורד overview אחד לכל service, לא 40 פאנלים שאף אחד לא קורא.</p>
-<p><strong>לכל התראה יש runbook</strong>: מה היא אומרת, איך מאמתים, 3 צעדי המיטיגציה הראשונים (rollback, הורדת עומס, failover), ולמי מסלימים. אם התראה קפצה ואף אחד לא היה צריך לפעול — מוחקים או מורידים דרגה. עייפות מהתראות זה איך מפספסים pages אמיתיים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תקציב retention הוא החלטת תכנון: metrics ל-13 חודשים (השוואה שנה מול שנה), traces ל-7–14 יום, לוגים תפעוליים 14–30 יום חמים ואז ארכיון, audit logs לפי רגולציה (לרוב 1–7 שנים) באחסון זול ובלתי ניתן לשינוי (S3 Object Lock).</blockquote>`
+<p>החלון של שעה מוכיח שהבעיה אמיתית ולא דקה אחת גרועה. החלון של חמש דקות מוכיח שהיא עדיין קורית, ולכן ה-alert נעצר זמן קצר אחרי התיקון. המספר 14.4 הוא ה-burn rate: התקציב נגמר פי 14.4 יותר מהר ממה שה-SLO מרשה.</p>
+<p>מי שהתעורר פותח את ה-<strong>dashboard</strong> מתוך ה-annotation, ולכן סדר אותו לפי סדר הדיבאג, מלמעלה למטה:</p>
+<ol>
+<li>מצב ה-SLO וה-error budget שנשאר</li>
+<li>RED ב-edge</li>
+<li>RED לכל endpoint</li>
+<li>תלויות: ה-DB, ה-cache, התור והספקים</li>
+<li>משאבים (USE, pods, GC)</li>
+<li>שינויי flags ו-deploys אחרונים, כ-annotations</li>
+</ol>
+<p>מספיק dashboard אחד של overview לכל service. ארבעים פאנלים זה מה שהיה לנו ביום שישי.</p>
+<p>ה-annotation השני הוא ה-<strong>runbook</strong>, וכל alert צריך אחד: מה הוא אומר, איך מאמתים אותו, 3 צעדי ה-mitigation הראשונים (rollback, הורדת עומס, failover), ולמי מסלימים. אם alert יצא ואף אחד לא היה צריך לפעול, מחק אותו או הורד לו דרגה. עייפות מהתראות היא הדרך שבה מפספסים pages אמיתיים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תקציב retention הוא החלטת תכנון: metrics ל-13 חודשים (השוואה שנה מול שנה), traces ל-7-14 יום, לוגים תפעוליים 14-30 יום חמים ואז ארכיון, audit logs לפי הרגולציה (לרוב 1-7 שנים) באחסון זול שאי אפשר לשנות (S3 Object Lock).</blockquote>
+<p>בוא נריץ שוב את אותו שבוע עם התוכנית. ביום שלישי ה-worker של המיילים נעצר, ותוך שעה החלק של המיילים שנשלחו ב-60 שניות יורד הרבה מתחת ל-99%. ב-page יש קישור ל-runbook, הגיל של ההודעה הכי ישנה מראה איפה זה נתקע, ו-trace אחד מראה את הצעד האחרון שעבד. ה-support כבר לא צריך לשאול.</p>
+<p>מה לזכור: החלט מה לקוח קורא "עובד", מדוד קודם את זה, ותן לכל השאר להסביר. כדי להעמיק ב-alerts, המשך אל השיעור על <a href="#/lesson/obs-alerting">alerting</a>. על מה עושים כשהתקציב נגמר, קרא את השיעור על <a href="#/lesson/rel-error-budgets">error budgets</a>.</p>`
       }
     }
   ],
@@ -1663,11 +1743,17 @@ INFRA.lessons.push({
   order: 7,
   icon: "👑",
   level: 3,
-  minutes: 18,
+  minutes: 21,
   title: { en: "The Principal Playbook: From Idea to Production (Capstone)", he: "ה-Playbook של Principal: מרעיון לפרודקשן (פרק מסכם)" },
   tldr: {
     en: "A principal runs the same loop every time — discover, require, estimate, compare options, write, review, build with tests, instrument, roll out safely, operate, learn — and at every step thinks in trade-offs, blast radius, reversibility, simplicity, cost and people.",
     he: "Principal מריץ את אותה לולאה בכל פעם — לגלות, לדרוש, להעריך, להשוות אופציות, לכתוב, לעבור review, לבנות עם בדיקות, להכשיר, להשיק בבטחה, לתפעל, ללמוד — ובכל שלב חושב ב-trade-offs, blast radius, הפיכות, פשטות, עלות ואנשים."
+  },
+  intro: {
+    en: `<p>Your manager stops by with a problem. The nightly batch that sends 3 million invoice emails takes 9 hours, and sometimes a customer gets the same invoice twice. One engineer has already opened a pull request that adds threads. Another says it's time for Kafka. Both look at you.</p>
+<p>What a principal does in the next hour looks unremarkable: they ask a few questions, write a few numbers and compare a few options. The skill is in doing it in the same order every time, without skipping a step because the answer seems obvious. This lesson puts that order on one page, takes the invoice batch through its hardest step, and gives you a map of what to learn next.</p>`,
+    he: `<p>המנהל שלך ניגש אליך עם בעיה. ה-batch הלילי ששולח 3 מיליון מיילים של חשבוניות לוקח 9 שעות, ולפעמים לקוח מקבל את אותה חשבונית פעמיים. מהנדס אחד כבר פתח pull request שמוסיף threads. מהנדס אחר אומר שהגיע הזמן ל-Kafka. שניהם מסתכלים עליך.</p>
+<p>מה ש-principal עושה בשעה הקרובה לא נראה מרשים: הוא שואל כמה שאלות, כותב כמה מספרים ומשווה בין כמה אופציות. המיומנות היא לעשות את זה באותו סדר בכל פעם, בלי לדלג על צעד כי התשובה נראית ברורה. השיעור הזה שם את הסדר הזה על עמוד אחד, מעביר את ה-batch של החשבוניות דרך הצעד הכי קשה, ונותן לך מפה של מה ללמוד הלאה.</p>`
   },
   analogy: {
     en: "A head chef opening a new restaurant doesn't just cook well. They ask who the diners are and what they'll pay (requirements), size the kitchen for Friday night (sizing), choose between a wood oven and a convection oven knowing what each costs and breaks (trade-offs), write the recipes so any cook can repeat them (design doc), taste every dish before service (tests), watch ticket times on the pass (observability), open with a soft launch for friends (canary), and change the menu based on what came back uneaten (retro). Great principals are head chefs: the cooking is necessary but the system is the job.",
@@ -1677,7 +1763,8 @@ INFRA.lessons.push({
     {
       h: { en: "The loop: 11 steps from idea to production", he: "הלולאה: 11 צעדים מרעיון לפרודקשן" },
       body: {
-        en: `<table>
+        en: `<p>Every project goes through the same loop, whether it takes a week or a year. Each step has an output, something you can show to another person, and that's how you know the step is done. The last column is the lesson that covers it. Read down the "Output" column first and ask which of these exist for your current project:</p>
+<table>
 <tr><th>#</th><th>Step</th><th>Output</th><th>Deep dive</th></tr>
 <tr><td>1</td><td><strong>Discover</strong> — the problem, the users, why now</td><td>Problem statement + success metric</td><td>pr-architect-questions</td></tr>
 <tr><td>2</td><td><strong>Require</strong> — functional + NFRs with numbers; goals/non-goals; MoSCoW</td><td>Requirements section</td><td>pr-architect-questions</td></tr>
@@ -1691,13 +1778,15 @@ INFRA.lessons.push({
 <tr><td>10</td><td><strong>Operate</strong> — on-call, error budgets, capacity, cost per unit</td><td>SLO reports, cost reports</td><td>rel-error-budgets, cloud-finops</td></tr>
 <tr><td>11</td><td><strong>Learn</strong> — predicted vs actual, postmortems, ADR triggers</td><td>Day-30/90 review</td><td>pr-validate-yourself</td></tr>
 </table>
-<p>Junior engineers often start at step 7. Senior engineers start at step 4. Principals start at step 1 — and frequently the best outcome of step 1 is "we don't need a new system; we need a config change and a dashboard".</p>`,
-        he: `<table>
+<p>Now look at where people enter the loop. Junior engineers often start at step 7, like the pull request with the threads. Senior engineers start at step 4 and compare tools. Principals start at step 1, and frequently the best outcome of step 1 is "we don't need a new system; we need a config change and a dashboard".</p>
+<p>The steps tell you what to do. They don't tell you what to look at while you do it.</p>`,
+        he: `<p>כל פרויקט עובר באותה לולאה, בין שהוא לוקח שבוע ובין שהוא לוקח שנה. לכל צעד יש תוצר, משהו שאפשר להראות לאדם אחר, וככה יודעים שהצעד הסתיים. בעמודה האחרונה כתוב איזה שיעור מכסה אותו. קרא קודם את עמודת "תוצר" מלמעלה למטה, ושאל אילו מהתוצרים קיימים בפרויקט הנוכחי שלך:</p>
+<table>
 <tr><th>#</th><th>צעד</th><th>תוצר</th><th>העמקה</th></tr>
 <tr><td>1</td><td><strong>לגלות</strong> — הבעיה, המשתמשים, למה עכשיו</td><td>הגדרת בעיה + מדד הצלחה</td><td>pr-architect-questions</td></tr>
 <tr><td>2</td><td><strong>לדרוש</strong> — פונקציונלי + NFRs עם מספרים; goals/non-goals; MoSCoW</td><td>סעיף דרישות</td><td>pr-architect-questions</td></tr>
 <tr><td>3</td><td><strong>להעריך</strong> — QPS, אחסון, שרתים, עלות</td><td>טבלת sizing עם הנחות</td><td>pr-sizing</td></tr>
-<tr><td>4</td><td><strong>אופציות</strong> — 2–3 חלופות אמיתיות כולל "לא לעשות כלום / לקנות"</td><td>מטריצת trade-offs</td><td>pr-db-landscape, pr-scaling-kinds, pr-cap-pacelc</td></tr>
+<tr><td>4</td><td><strong>אופציות</strong> — 2-3 חלופות אמיתיות כולל "לא לעשות כלום / לקנות"</td><td>מטריצת trade-offs</td><td>pr-db-landscape, pr-scaling-kinds, pr-cap-pacelc</td></tr>
 <tr><td>5</td><td><strong>לתכנן</strong> — מודל דאטה, APIs, אינטגרציה, טיפול בכשלים, רשת, אבטחה</td><td>Design doc + ADRs</td><td>pr-integration-styles, pr-idempotency, pr-queue-kinds, pr-network-plan</td></tr>
 <tr><td>6</td><td><strong>לאמת</strong> — pre-mortem, STRIDE, FMEA, spike להנחה המסוכנת, review של ספקנים</td><td>רשימת סיכונים, תוצאות spike</td><td>pr-validate-yourself</td></tr>
 <tr><td>7</td><td><strong>לבנות</strong> — קוד נקי, בדיקות בכל שכבה</td><td>קוד + תוכנית בדיקות</td><td>pr-solid, pr-design-patterns, pr-test-strategy</td></tr>
@@ -1706,40 +1795,47 @@ INFRA.lessons.push({
 <tr><td>10</td><td><strong>לתפעל</strong> — on-call, error budgets, קיבולת, עלות ליחידה</td><td>דוחות SLO, דוחות עלות</td><td>rel-error-budgets, cloud-finops</td></tr>
 <tr><td>11</td><td><strong>ללמוד</strong> — תחזית מול בפועל, postmortems, triggers של ADRs</td><td>Review של יום 30/90</td><td>pr-validate-yourself</td></tr>
 </table>
-<p>מהנדסים ג'וניורים מתחילים הרבה פעמים בצעד 7. סניורים מתחילים בצעד 4. Principals מתחילים בצעד 1 — והרבה פעמים התוצאה הכי טובה של צעד 1 היא "אנחנו לא צריכים מערכת חדשה; אנחנו צריכים שינוי קונפיג ודשבורד".</p>`
+<p>עכשיו שים לב באיזה צעד אנשים נכנסים ללולאה. מהנדסים ג'וניורים מתחילים הרבה פעמים בצעד 7, כמו ה-pull request עם ה-threads. סניורים מתחילים בצעד 4 ומשווים כלים. Principals מתחילים בצעד 1, והרבה פעמים התוצאה הכי טובה שלו היא "אנחנו לא צריכים מערכת חדשה; אנחנו צריכים שינוי קונפיג ו-dashboard".</p>
+<p>הצעדים אומרים לך מה לעשות. הם לא אומרים על מה להסתכל בזמן שאתה עושה את זה.</p>`
       }
     },
     {
       h: { en: "The principal mindset: eight lenses", he: "ה-mindset של Principal: שמונה עדשות" },
       body: {
-        en: `<ol>
-<li><strong>Trade-offs, not answers.</strong> Every choice buys something and costs something. "Kafka gives replay and fan-out; it costs operational complexity and eventual consistency." If you can't name the cost, you don't understand the choice.</li>
-<li><strong>Blast radius.</strong> When (not if) this fails, how many users/tenants/regions are hit? Cells, bulkheads, per-tenant limits and staged rollouts shrink it.</li>
-<li><strong>Reversibility.</strong> One-way doors get slow, written, reviewed decisions; two-way doors get fast, delegated ones. Make doors two-way when you can (feature flags, expand/contract migrations, abstraction at the integration seam).</li>
-<li><strong>Simplicity is a feature.</strong> The best design is the simplest one that meets the NFRs. Boring technology, fewer moving parts, fewer services. Complexity must be paid for by a requirement.</li>
+        en: `<p>Experienced principals look at every design through the same few lenses. There are eight here. You won't need all of them in every meeting, but a design that was never seen through one of them usually has its problem right there.</p>
+<ol>
+<li><strong>Trade-offs, not answers.</strong> Every choice buys something and costs something. "Kafka gives replay and fan-out; it costs operational complexity and eventual consistency." If you can't name the cost, you don't understand the choice yet.</li>
+<li><strong>Blast radius.</strong> When (not if) this fails, how many users, tenants or regions are hit? Cells, bulkheads, per-tenant limits and staged rollouts make the number smaller.</li>
+<li><strong>Reversibility.</strong> A one-way door deserves a slow, written, reviewed decision. A two-way door deserves a fast, delegated one. When you can, turn a door into a two-way one, with feature flags, expand/contract migrations or an abstraction at the integration seam.</li>
+<li><strong>Simplicity is a feature.</strong> The best design is the simplest one that meets the NFRs: boring technology, fewer moving parts, fewer services. A requirement has to pay for every bit of complexity.</li>
 <li><strong>Cost awareness.</strong> Know the cost per unit (per order, per user, per GB) and the biggest line items. A design that meets the SLO at 3x the budget is wrong.</li>
-<li><strong>Operability.</strong> Who's paged, what they see, what they do. Design for the tired engineer at 3 a.m.</li>
-<li><strong>Data outlives code.</strong> Schemas, IDs, events and contracts last for a decade; services are rewritten every 3–5 years. Spend design effort accordingly.</li>
-<li><strong>People and org.</strong> Conway's law: the architecture will mirror the team structure. Ownership, skills, hiring and the migration path for other teams are part of the design.</li>
+<li><strong>Operability.</strong> Who's paged, what do they see, and what do they do? Design for the tired engineer at 3 a.m.</li>
+<li><strong>Data outlives code.</strong> Schemas, IDs, events and contracts last for a decade, while services are rewritten every 3–5 years. Spend your design effort accordingly.</li>
+<li><strong>People and org.</strong> By Conway's law, the architecture will mirror the team structure. Ownership, skills, hiring and the migration path for other teams are part of the design.</li>
 </ol>
-<blockquote>💡 Real world: When principals disagree, the productive move is to make the disagreement concrete: "We differ on whether peak will exceed 5k writes/s within 18 months. If it will, DynamoDB wins; if not, Postgres wins. Let's look at the growth data." Arguments about tools become arguments about numbers.</blockquote>`,
-        he: `<ol>
-<li><strong>Trade-offs, לא תשובות.</strong> כל בחירה קונה משהו ועולה משהו. "Kafka נותן replay ו-fan-out; הוא עולה במורכבות תפעולית וב-eventual consistency." אם אתה לא יודע לנקוב במחיר, לא הבנת את הבחירה.</li>
-<li><strong>Blast radius.</strong> כש(לא אם) זה נכשל, כמה משתמשים/tenants/regions נפגעים? Cells, bulkheads, limits לכל tenant ו-rollouts מדורגים מקטינים אותו.</li>
-<li><strong>הפיכות.</strong> דלתות חד-כיווניות מקבלות החלטות איטיות, כתובות, עם review; דו-כיווניות מקבלות החלטות מהירות ומואצלות. הופכים דלתות לדו-כיווניות כשאפשר (feature flags, מיגרציות expand/contract, אבסטרקציה בתפר האינטגרציה).</li>
-<li><strong>פשטות היא פיצ'ר.</strong> התכנון הכי טוב הוא הפשוט ביותר שעומד ב-NFRs. טכנולוגיה משעממת, פחות חלקים נעים, פחות שירותים. מורכבות צריכה להיות ממומנת ע"י דרישה.</li>
-<li><strong>מודעות לעלות.</strong> יודעים את העלות ליחידה (להזמנה, למשתמש, ל-GB) ואת השורות הכי גדולות. תכנון שעומד ב-SLO בפי 3 מהתקציב — שגוי.</li>
-<li><strong>תפעוליות.</strong> מי מקבל page, מה הוא רואה, מה הוא עושה. מתכננים בשביל המהנדס העייף ב-3 בלילה.</li>
-<li><strong>דאטה חי יותר מקוד.</strong> Schemas, IDs, events וחוזים חיים עשור; שירותים נכתבים מחדש כל 3–5 שנים. מחלקים את מאמץ התכנון בהתאם.</li>
-<li><strong>אנשים וארגון.</strong> חוק Conway: הארכיטקטורה תשקף את מבנה הצוותים. Ownership, סקילים, גיוס ומסלול המיגרציה לצוותים אחרים הם חלק מהתכנון.</li>
+<p>Try the first lens on our two engineers. "Let's use Kafka" and "let's add threads" are both answers. Neither says what it costs, so nobody can compare them yet.</p>
+<blockquote>💡 Real world: When principals disagree, the productive move is to make the disagreement concrete: "We differ on whether peak will exceed 5k writes/s within 18 months. If it will, DynamoDB wins; if not, Postgres wins. Let's look at the growth data." Arguments about tools become arguments about numbers.</blockquote>
+<p>So let's do that for the invoices.</p>`,
+        he: `<p>principals מנוסים מסתכלים על כל תכנון דרך אותן כמה עדשות. כאן יש שמונה. לא תצטרך את כולן בכל פגישה, אבל כשתכנון אף פעם לא נבחן דרך אחת מהן, הבעיה שלו נמצאת בדרך כלל בדיוק שם.</p>
+<ol>
+<li><strong>Trade-offs, לא תשובות.</strong> כל בחירה קונה משהו ועולה משהו. "Kafka נותן replay ו-fan-out; הוא עולה במורכבות תפעולית וב-eventual consistency." אם אתה לא יודע לומר מה המחיר, עוד לא הבנת את הבחירה.</li>
+<li><strong>Blast radius.</strong> כשזה ייכשל (לא אם), כמה משתמשים, tenants או regions ייפגעו? Cells, bulkheads, limits לכל tenant ו-rollouts מדורגים מקטינים את המספר.</li>
+<li><strong>הפיכות.</strong> דלת חד-כיוונית מצדיקה החלטה איטית, כתובה, עם review. דלת דו-כיוונית מצדיקה החלטה מהירה, שאפשר להאציל. כשאפשר, הפוך דלת לדו-כיוונית, עם feature flags, מיגרציות expand/contract או אבסטרקציה בתפר של האינטגרציה.</li>
+<li><strong>פשטות היא פיצ'ר.</strong> התכנון הכי טוב הוא הפשוט ביותר שעומד ב-NFRs: טכנולוגיה משעממת, פחות חלקים נעים, פחות שירותים. על כל טיפת מורכבות צריכה לשלם דרישה.</li>
+<li><strong>מודעות לעלות.</strong> דע מה העלות ליחידה (להזמנה, למשתמש, ל-GB) ומה השורות הכי גדולות בחשבון. תכנון שעומד ב-SLO בפי 3 מהתקציב הוא תכנון שגוי.</li>
+<li><strong>תפעוליות.</strong> מי מקבל page, מה הוא רואה, ומה הוא עושה? תכנן בשביל המהנדס העייף ב-3 בלילה.</li>
+<li><strong>דאטה חי יותר מקוד.</strong> Schemas, IDs, events וחוזים חיים עשור, ושירותים נכתבים מחדש כל 3-5 שנים. חלק את מאמץ התכנון בהתאם.</li>
+<li><strong>אנשים וארגון.</strong> לפי חוק Conway, הארכיטקטורה תשקף את מבנה הצוותים. ownership, סקילים, גיוס ומסלול המיגרציה של צוותים אחרים הם חלק מהתכנון.</li>
 </ol>
-<blockquote>💡 מהשטח: כש-principals חלוקים, המהלך הפרודוקטיבי הוא להפוך את המחלוקת לקונקרטית: "אנחנו חלוקים על האם השיא יעבור 5k כתיבות לשנייה תוך 18 חודשים. אם כן, DynamoDB מנצח; אם לא, Postgres מנצח. בואו נסתכל על נתוני הצמיחה." ויכוחים על כלים הופכים לוויכוחים על מספרים.</blockquote>`
+<p>נסה את העדשה הראשונה על שני המהנדסים שלנו. "בוא נשתמש ב-Kafka" ו"בוא נוסיף threads" הן שתי תשובות. אף אחת מהן לא אומרת כמה היא עולה, ולכן עוד אי אפשר להשוות ביניהן.</p>
+<blockquote>💡 מהשטח: כש-principals חלוקים, המהלך הפרודוקטיבי הוא להפוך את המחלוקת לקונקרטית: "אנחנו חלוקים בשאלה אם השיא יעבור 5k כתיבות לשנייה תוך 18 חודשים. אם כן, DynamoDB מנצח; אם לא, Postgres מנצח. בוא נסתכל על נתוני הצמיחה." ויכוחים על כלים הופכים לוויכוחים על מספרים.</blockquote>
+<p>אז בוא נעשה את זה לחשבוניות.</p>`
       }
     },
     {
       h: { en: "Options and trade-off matrix: a worked example", he: "אופציות ומטריצת trade-offs: דוגמה מלאה" },
       body: {
-        en: `<p>Problem: "Our nightly batch that sends 3M invoice emails takes 9 hours and sometimes double-sends." Three options, scored honestly:</p>
+        en: `<p>The questions of steps 1 and 2 gave us two hard requirements: all the emails go out within a 2-hour window, and no customer gets an invoice twice. In step 4 we put real alternatives side by side. The number next to each criterion is its weight, and it comes from the requirements, so the two Musts weigh the most. Before you read the last row, try to choose:</p>
 <table>
 <tr><th>Criterion (weight)</th><th>A: Tune the batch (parallel threads + dedupe table)</th><th>B: Queue + workers (SQS, idempotency keys, rate limiter)</th><th>C: Buy (vendor bulk API)</th></tr>
 <tr><td>Meets 2-hour window (5)</td><td>⚠️ maybe, 4–5 h</td><td>✅ ~1 h with 40 workers</td><td>✅ vendor does it</td></tr>
@@ -1750,11 +1846,13 @@ INFRA.lessons.push({
 <tr><td>Reversibility (2)</td><td>✅</td><td>✅</td><td>⚠️ lock-in to template format</td></tr>
 <tr><td><strong>Decision</strong></td><td colspan="3">B — meets both Musts, operable, cheap; A as a stop-gap this week (dedupe table) because double-sends hurt now.</td></tr>
 </table>
-<p>Notice the moves: a <strong>"do something small now"</strong> option alongside the real fix, a <strong>buy</strong> option considered seriously, weights tied to the requirements, and the decision explained in one sentence. This table, plus the sizing, is often 80% of a successful design review.</p>`,
-        he: `<p>הבעיה: "ה-batch הלילי ששולח 3M מיילים של חשבוניות לוקח 9 שעות ולפעמים שולח כפול." שלוש אופציות, עם ציון כנה:</p>
+<p>The thread pull request is option A, and the table is fair to it: it's cheap, it takes a week, and it can stop the duplicates. It just doesn't fit in the window. Option C fits the window but costs about 15 times more per month than B, and nobody can promise there won't be duplicates.</p>
+<p>There are four moves here that you can copy. There is a <strong>"do something small now"</strong> option next to the real fix. The <strong>buy</strong> option was considered seriously. The weights are tied to the requirements. And the decision is explained in one sentence. This table, together with the sizing, is often 80% of a successful design review.</p>
+<p>To fill in option B, somebody had to know about queues, idempotency keys and rate limiters. How much does a principal need to know?</p>`,
+        he: `<p>השאלות של צעדים 1 ו-2 נתנו לנו שתי דרישות קשיחות: כל המיילים יוצאים בתוך חלון של שעתיים, ואף לקוח לא מקבל חשבונית פעמיים. בצעד 4 שמים חלופות אמיתיות זו ליד זו. המספר שליד כל קריטריון הוא המשקל שלו, והוא נגזר מהדרישות, ולכן שני ה-Musts שוקלים הכי הרבה. לפני שאתה קורא את השורה האחרונה, נסה לבחור:</p>
 <table>
 <tr><th>קריטריון (משקל)</th><th>A: לכוונן את ה-batch (threads במקביל + טבלת dedupe)</th><th>B: תור + workers (SQS, idempotency keys, rate limiter)</th><th>C: לקנות (bulk API של ספק)</th></tr>
-<tr><td>עומד בחלון של שעתיים (5)</td><td>⚠️ אולי, 4–5 שעות</td><td>✅ ~שעה עם 40 workers</td><td>✅ הספק עושה את זה</td></tr>
+<tr><td>עומד בחלון של שעתיים (5)</td><td>⚠️ אולי, 4-5 שעות</td><td>✅ ~שעה עם 40 workers</td><td>✅ הספק עושה את זה</td></tr>
 <tr><td>בלי כפילויות (5)</td><td>✅ טבלת dedupe</td><td>✅ idempotency key לכל חשבונית</td><td>⚠️ תלוי ב-API של הספק</td></tr>
 <tr><td>מאמץ (3)</td><td>✅ שבוע</td><td>⚠️ 4 שבועות</td><td>⚠️ 3 שבועות + רכש</td></tr>
 <tr><td>תפעוליות (3)</td><td>⚠️ עדיין job אחד גדול, הכול או כלום</td><td>✅ retries, DLQ, נראות לכל הודעה</td><td>✅ דשבורדים של הספק</td></tr>
@@ -1762,13 +1860,16 @@ INFRA.lessons.push({
 <tr><td>הפיכות (2)</td><td>✅</td><td>✅</td><td>⚠️ lock-in לפורמט התבניות</td></tr>
 <tr><td><strong>החלטה</strong></td><td colspan="3">B — עומד בשני ה-Musts, תפעולי, זול; A כפתרון ביניים השבוע (טבלת dedupe) כי השליחות הכפולות כואבות עכשיו.</td></tr>
 </table>
-<p>שים לב למהלכים: אופציה של <strong>"משהו קטן עכשיו"</strong> לצד התיקון האמיתי, אופציית <strong>קנייה</strong> שנשקלת ברצינות, משקלים שקשורים לדרישות, וההחלטה מוסברת במשפט אחד. הטבלה הזו, יחד עם ה-sizing, היא הרבה פעמים 80% מ-design review מוצלח.</p>`
+<p>ה-pull request עם ה-threads הוא אופציה A, והטבלה הוגנת כלפיו: הוא זול, לוקח שבוע, ויכול לעצור את הכפילויות. הוא פשוט לא נכנס בחלון. אופציה C נכנסת בחלון, אבל עולה בחודש בערך פי 15 מאופציה B, ואף אחד לא יכול להבטיח שלא יהיו כפילויות.</p>
+<p>יש כאן ארבעה מהלכים שאפשר להעתיק. ליד התיקון האמיתי יש אופציה של <strong>"משהו קטן עכשיו"</strong>. אופציית <strong>הקנייה</strong> נשקלה ברצינות. המשקלים קשורים לדרישות. וההחלטה מוסברת במשפט אחד. הטבלה הזאת, יחד עם ה-sizing, היא הרבה פעמים 80% מ-design review מוצלח.</p>
+<p>כדי למלא את אופציה B, מישהו היה צריך להכיר תורים, idempotency keys ו-rate limiters. כמה principal צריך לדעת?</p>`
       }
     },
     {
       h: { en: "The mega-checklist (the principal's head knowledge map)", he: "הצ'קליסט הגדול (מפת הידע שבראש של Principal)" },
       body: {
-        en: `<table>
+        en: `<p>Wide, and deep enough to explain. The test for each area below isn't "have I heard of it?" but "can I explain it with an example from a real system?". This is the whole map, with the lessons for each area:</p>
+<table>
 <tr><th>Area</th><th>You should be able to explain, with an example…</th><th>Lessons</th></tr>
 <tr><td>Requirements</td><td>Questions to ask, NFR numbers, goals/non-goals, MoSCoW, one-way doors</td><td>pr-architect-questions</td></tr>
 <tr><td>Estimation</td><td>QPS, peak, storage, Little's Law, servers, cost per unit</td><td>pr-sizing</td></tr>
@@ -1784,8 +1885,11 @@ INFRA.lessons.push({
 <tr><td>Operations</td><td>SLOs, RED/USE, logs, traces, burn-rate alerts, runbooks</td><td>pr-observability-plan, rel-sli-slo-sla</td></tr>
 <tr><td>Leadership</td><td>Design docs, strategy, influence, migrations</td><td>staff-design-docs, staff-tech-strategy, staff-influence</td></tr>
 </table>
-<p>How to use it: pick a system you know (your current job's), and for each row write two sentences about how <em>that</em> system handles it. Every row you can't fill is your next study topic — and probably a risk in that system.</p>`,
-        he: `<table>
+<p>Don't try to study it from top to bottom. Pick a system you know, ideally the one from your current job, and for each row write two sentences about how <em>that</em> system handles it. Every row you can't fill is your next study topic, and probably a risk in that system too.</p>
+<p>The invoice batch would have left the Integration row empty, because nobody had asked what happens when a send is repeated.</p>
+<p>Knowledge like this fades if you don't use it, so the last part is about what you do every week.</p>`,
+        he: `<p>רחב, ומספיק עמוק כדי להסביר. המבחן לכל תחום כאן הוא לא "שמעתי על זה?" אלא "אני יכול להסביר את זה עם דוגמה ממערכת אמיתית?". זאת המפה המלאה, עם השיעורים של כל תחום:</p>
+<table>
 <tr><th>תחום</th><th>צריך לדעת להסביר, עם דוגמה…</th><th>שיעורים</th></tr>
 <tr><td>דרישות</td><td>אילו שאלות לשאול, מספרי NFR, goals/non-goals, MoSCoW, דלתות חד-כיווניות</td><td>pr-architect-questions</td></tr>
 <tr><td>הערכה</td><td>QPS, שיא, אחסון, Little's Law, שרתים, עלות ליחידה</td><td>pr-sizing</td></tr>
@@ -1801,30 +1905,38 @@ INFRA.lessons.push({
 <tr><td>תפעול</td><td>SLOs, RED/USE, לוגים, traces, התראות burn-rate, runbooks</td><td>pr-observability-plan, rel-sli-slo-sla</td></tr>
 <tr><td>מנהיגות</td><td>Design docs, אסטרטגיה, השפעה, מיגרציות</td><td>staff-design-docs, staff-tech-strategy, staff-influence</td></tr>
 </table>
-<p>איך משתמשים: בחר מערכת שאתה מכיר (זו של העבודה הנוכחית), ולכל שורה כתוב שני משפטים על איך <em>המערכת הזו</em> מטפלת בזה. כל שורה שאתה לא מצליח למלא היא נושא הלימוד הבא שלך — וכנראה גם סיכון במערכת הזו.</p>`
+<p>אל תנסה ללמוד אותה מלמעלה למטה. בחר מערכת שאתה מכיר, הכי טוב זו של העבודה הנוכחית, ולכל שורה כתוב שני משפטים על איך <em>המערכת הזאת</em> מטפלת בזה. כל שורה שאתה לא מצליח למלא היא נושא הלימוד הבא שלך, וכנראה גם סיכון במערכת הזאת.</p>
+<p>ה-batch של החשבוניות היה משאיר את השורה של אינטגרציה ריקה, כי אף אחד לא שאל מה קורה כששליחה חוזרת על עצמה.</p>
+<p>ידע כזה דוהה אם לא משתמשים בו, ולכן החלק האחרון הוא על מה שעושים בכל שבוע.</p>`
       }
     },
     {
       h: { en: "Habits that make the difference", he: "ההרגלים שעושים את ההבדל" },
       body: {
-        en: `<ul>
-<li><strong>Read postmortems weekly</strong> (yours and public ones: Cloudflare, GitHub, AWS, Google). Most "new" failures are old ones in new clothes.</li>
-<li><strong>Keep a numbers notebook</strong>: real throughput, latency and cost figures from your systems. Your estimates become sharp because they're grounded.</li>
-<li><strong>Write more than you talk</strong>: a 2-page doc scales your thinking to 50 people; a meeting reaches 8.</li>
-<li><strong>Delete things</strong>: a principal's best PRs often remove a service, a queue, a dashboard, an alert.</li>
-<li><strong>Do on-call occasionally</strong>: nothing calibrates design judgment like being paged by your own design.</li>
-<li><strong>Grow others</strong>: review designs by asking questions, not dictating answers. Your leverage is the quality of decisions you're not in the room for.</li>
+        en: `<p>None of these habits is difficult, and most take less than an hour a week. What makes the difference is that they add up over years.</p>
+<ul>
+<li><strong>Read postmortems weekly</strong>, yours and public ones (Cloudflare, GitHub, AWS, Google). Most "new" failures are old ones in new clothes.</li>
+<li><strong>Keep a numbers notebook</strong> with real throughput, latency and cost figures from your systems. Your estimates become sharp because they're based on something you measured.</li>
+<li><strong>Write more than you talk.</strong> A 2-page doc carries your thinking to 50 people; a meeting reaches 8.</li>
+<li><strong>Delete things.</strong> A principal's best PRs often remove a service, a queue, a dashboard or an alert.</li>
+<li><strong>Do on-call occasionally.</strong> Nothing calibrates design judgment like being paged by your own design.</li>
+<li><strong>Grow others.</strong> Review designs by asking questions, not by dictating answers. Your leverage is the quality of the decisions you're not in the room for.</li>
 </ul>
-<blockquote>⚠️ Production tip: The fastest way to lose principal-level trust is a confident wrong answer. "I don't know — here's how I'd find out in a day" builds more trust than a guess dressed as certainty.</blockquote>`,
-        he: `<ul>
-<li><strong>קוראים postmortems כל שבוע</strong> (שלך וציבוריים: Cloudflare, GitHub, AWS, Google). רוב הכישלונות ה"חדשים" הם ישנים בבגדים חדשים.</li>
-<li><strong>מחזיקים מחברת מספרים</strong>: נתוני throughput, latency ועלות אמיתיים מהמערכות שלך. ההערכות נהיות חדות כי הן מעוגנות.</li>
-<li><strong>כותבים יותר ממדברים</strong>: מסמך של 2 עמודים מגיע ל-50 אנשים; פגישה מגיעה ל-8.</li>
-<li><strong>מוחקים דברים</strong>: ה-PRs הכי טובים של principal מוחקים הרבה פעמים service, תור, דשבורד, התראה.</li>
-<li><strong>עושים on-call מדי פעם</strong>: שום דבר לא מכייל שיקול דעת תכנוני כמו לקבל page מהתכנון של עצמך.</li>
-<li><strong>מצמיחים אחרים</strong>: עושים review לתכנונים ע"י שאלות, לא הכתבת תשובות. המינוף שלך הוא איכות ההחלטות שמתקבלות כשאתה לא בחדר.</li>
+<blockquote>⚠️ Production tip: The fastest way to lose principal-level trust is a confident wrong answer. "I don't know — here's how I'd find out in a day" builds more trust than a guess dressed as certainty.</blockquote>
+<p>Back to the two engineers who are looking at you. You don't pick a winner. You ask what the window is and what a duplicate costs, write three options in a table, and the answer turns out to be both small and large: a dedupe table this week, and a queue with workers in a month. The thread PR gets a kind review and is closed.</p>
+<p>What to remember is the order: problem, numbers, options, and only then tools. If you want to practise the first step, go to <a href="#/lesson/pr-architect-questions">the questions an architect asks</a>. If you already have a design in hand, continue with <a href="#/lesson/pr-validate-yourself">validating your own design</a>.</p>`,
+        he: `<p>אף אחד מההרגלים האלה לא קשה, ורובם לוקחים פחות משעה בשבוע. ההבדל נוצר כי הם מצטברים לאורך שנים.</p>
+<ul>
+<li><strong>קרא postmortems כל שבוע</strong>, שלך וציבוריים (Cloudflare, GitHub, AWS, Google). רוב הכישלונות ה"חדשים" הם ישנים בבגדים חדשים.</li>
+<li><strong>החזק מחברת מספרים</strong> עם נתוני throughput, latency ועלות אמיתיים מהמערכות שלך. ההערכות שלך נהיות חדות כי הן מבוססות על משהו שמדדת.</li>
+<li><strong>כתוב יותר משאתה מדבר.</strong> מסמך של 2 עמודים מביא את החשיבה שלך ל-50 אנשים; פגישה מגיעה ל-8.</li>
+<li><strong>מחק דברים.</strong> ה-PRs הכי טובים של principal מוחקים הרבה פעמים service, תור, dashboard או alert.</li>
+<li><strong>עשה on-call מדי פעם.</strong> שום דבר לא מכייל שיקול דעת תכנוני כמו לקבל page מהתכנון של עצמך.</li>
+<li><strong>הצמח אחרים.</strong> עשה review לתכנונים בעזרת שאלות, לא בהכתבת תשובות. המינוף שלך הוא איכות ההחלטות שמתקבלות כשאתה לא בחדר.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: הדרך הכי מהירה לאבד אמון ברמת principal היא תשובה שגויה בביטחון. "אני לא יודע — ככה הייתי בודק את זה תוך יום" בונה יותר אמון מניחוש שמחופש לוודאות.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: הדרך הכי מהירה לאבד אמון ברמת principal היא תשובה שגויה בביטחון. "אני לא יודע, וככה הייתי בודק את זה תוך יום" בונה יותר אמון מניחוש שמחופש לוודאות.</blockquote>
+<p>נחזור לשני המהנדסים שמסתכלים עליך. אתה לא בוחר מנצח. אתה שואל מה החלון וכמה עולה כפילות, כותב שלוש אופציות בטבלה, ומתברר שהתשובה היא גם קטנה וגם גדולה: טבלת dedupe השבוע, ותור עם workers בעוד חודש. ה-PR עם ה-threads מקבל review אדיב ונסגר.</p>
+<p>מה שצריך לזכור הוא הסדר: בעיה, מספרים, אופציות, ורק אז כלים. כדי לתרגל את הצעד הראשון, עבור אל <a href="#/lesson/pr-architect-questions">השאלות שארכיטקט שואל</a>. אם כבר יש לך תכנון ביד, המשך אל השיעור על <a href="#/lesson/pr-validate-yourself">אימות התכנון של עצמך</a>.</p>`
       }
     }
   ],

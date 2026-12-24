@@ -834,12 +834,18 @@ INFRA.lessons.push({
   order: 12,
   icon: "🌊",
   level: 3,
-  minutes: 20,
+  minutes: 25,
   title: t("Kinesis Data Streams and Firehose: Shards, Consumers and Delivery", "Kinesis Data Streams ו-Firehose: shards, consumers ומסירה"),
   tldr: t(
     "Kinesis Data Streams is an ordered, replayable log split into shards: each shard takes 1 MB/s or 1,000 records/s in and serves 2 MB/s out, keeps data 24 hours by default (up to 365 days), and routes records by partition key, so one hot key means one hot shard. Firehose is the no-code pipe that buffers a stream and lands it in S3, Redshift, OpenSearch or Iceberg, optionally as Parquet.",
     "Kinesis Data Streams הוא log מסודר שאפשר לנגן מחדש, מחולק ל-shards: כל shard מקבל 1 MB או 1,000 records בשנייה ומגיש 2 MB בשנייה, שומר מידע 24 שעות כברירת מחדל (עד 365 ימים), ומנתב records לפי partition key, כך ש-key חם אחד הוא shard חם אחד. Firehose הוא הצינור בלי קוד שאוסף stream ל-buffer ומנחית אותו ב-S3, Redshift, OpenSearch או Iceberg, ואם רוצים גם כ-Parquet."
   ),
+  intro: {
+    en: `<p>It's the first hour of the big sale. Every click on the site goes into a Kinesis stream, and two teams read it: analytics and fraud. The producers start to log <code>ProvisionedThroughputExceededException</code>, although the graph says the stream is using about a third of its capacity. At the same time the fraud team reports that their consumer stopped moving two hours ago, and nothing crashed.</p>
+<p>Both problems have the same root: a stream is not one pipe, it's a set of separate lanes, and one lane can be stuck while the average looks great. By the end of this lesson you'll be able to explain both failures, configure a stream that avoids them, and calculate what it costs.</p>`,
+    he: `<p>השעה הראשונה של המבצע הגדול. כל קליק באתר נכנס ל-stream של Kinesis, ושני צוותים קוראים אותו: אנליטיקה ו-fraud. ה-producers מתחילים לכתוב ללוג <code>ProvisionedThroughputExceededException</code>, אף על פי שלפי הגרף ה-stream מנצל בערך שליש מהקיבולת שלו. באותו זמן צוות ה-fraud מדווח שה-consumer שלו לא מתקדם כבר שעתיים, ושום דבר לא קרס.</p>
+<p>לשתי הבעיות יש שורש אחד: stream הוא לא צינור אחד אלא אוסף של נתיבים נפרדים, ונתיב אחד יכול להיתקע בזמן שהממוצע נראה מצוין. בסוף השיעור תוכל להסביר את שתי התקלות, להגדיר stream שנמנע מהן, ולחשב כמה הוא עולה.</p>`
+  },
   analogy: t(
     "A Kinesis stream is a highway with numbered lanes (shards). Each car (record) is assigned a lane by its license plate (partition key), so cars with the same plate stay in order in the same lane. Each lane has a speed limit; if every car has the same plate, one lane jams while the others are empty. Toll cameras record everything for 24 hours or longer, so any team can rewind the footage. Firehose is the shuttle bus at the end of the highway: it waits until it's full or the timer runs out, then drives everyone to the warehouse (S3).",
     "Stream של Kinesis הוא כביש מהיר עם נתיבים ממוספרים (shards). כל מכונית (record) מקבלת נתיב לפי מספר הרישוי שלה (partition key), כך שמכוניות עם אותו מספר נשארות בסדר באותו נתיב. לכל נתיב יש מגבלת מהירות; אם לכל המכוניות יש אותו מספר, נתיב אחד פקוק והשאר ריקים. מצלמות האגרה מקליטות הכל ל-24 שעות או יותר, כך שכל צוות יכול להריץ אחורה. Firehose הוא השאטל בסוף הכביש: הוא מחכה עד שהוא מלא או שהטיימר נגמר, ואז לוקח את כולם למחסן (S3)."
@@ -848,38 +854,38 @@ INFRA.lessons.push({
     {
       h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
       body: t(
-`<p><strong>cloud-event-services</strong> placed streams next to queues and buses, and <strong>data-stream-processing</strong> covered windows and state. This lesson is the AWS operating manual.</p>
-<ul>
-<li><strong>Kinesis Data Streams (KDS)</strong>: a managed, ordered, replayable log. Producers <code>PutRecord(s)</code>; many independent consumers read the same data at their own position. Records are not deleted when read; they expire after the retention period.</li>
-<li><strong>Amazon Data Firehose</strong> (formerly Kinesis Data Firehose): a managed delivery pipe. No consumers to write: it buffers records (from Direct PUT, a KDS stream or MSK), optionally transforms them with Lambda or converts JSON to Parquet/ORC, and delivers to S3, Redshift, OpenSearch, Splunk, Snowflake, Iceberg tables or any HTTP endpoint.</li>
-</ul>
-<p><strong>Use KDS when:</strong> several consumers need the same events (analytics, fraud, audit), you need per-key ordering, replay after a bug, or real-time clickstream, IoT telemetry, logs and CDC. <strong>Use Firehose when:</strong> the goal is simply "get these events into the lake or the search cluster" with near-real-time latency (seconds to minutes).</p>
+`<p>The lesson on <a href="#/lesson/cloud-event-services">cloud event services</a> placed streams next to queues and buses, and <a href="#/lesson/data-stream-processing">stream processing</a> covered windows and state. This lesson is about running streams on AWS, and there are two services with similar names to tell apart.</p>
+<p><strong>Kinesis Data Streams (KDS)</strong> is a managed, ordered, replayable log. Producers write with <code>PutRecord(s)</code>, and many independent consumers read the same data, each at its own position. Reading a record doesn't delete it. It expires only when the retention period ends.</p>
+<p><strong>Amazon Data Firehose</strong> (formerly Kinesis Data Firehose) is a managed delivery pipe, and you don't write a consumer for it. It buffers records that arrive directly (Direct PUT), from a KDS stream or from MSK. It can transform them with Lambda or convert JSON to Parquet/ORC on the way. Then it delivers them to S3, Redshift, OpenSearch, Splunk, Snowflake, Iceberg tables or any HTTP endpoint.</p>
+<p>Use KDS when several consumers need the same events (analytics, fraud, audit), when you need order per key, when you want to replay after a bug, or for real-time clickstream, IoT telemetry, logs and CDC. Use Firehose when the goal is simply "get these events into the lake or the search cluster", and a latency of seconds to minutes is fine. In between there are two more candidates, so start from the need:</p>
 <table>
 <tr><th>Need</th><th>Pick</th><th>Why</th></tr>
 <tr><td>Work queue, per-message ack and retry, no replay</td><td>SQS</td><td>Simplest, pay per request, scales without shards</td></tr>
 <tr><td>AWS-native stream, Lambda consumers, little ops</td><td>Kinesis Data Streams</td><td>Serverless, IAM, on-demand mode, tight Lambda and Firehose integration</td></tr>
 <tr><td>Kafka API, Kafka Connect / Streams, long retention, portability</td><td>MSK (provisioned, Express or Serverless)</td><td>The Kafka ecosystem and client compatibility; you manage partitions, topics and more knobs</td></tr>
 <tr><td>Just land events in S3 / Redshift / OpenSearch</td><td>Firehose (Direct PUT)</td><td>No consumer code at all</td></tr>
-</table>`,
-`<p>השיעור <strong>cloud-event-services</strong> מיקם streams ליד queues ו-buses, ו-<strong>data-stream-processing</strong> כיסה windows ו-state. השיעור הזה הוא מדריך ההפעלה של AWS.</p>
-<ul>
-<li><strong>Kinesis Data Streams (KDS)</strong>: log מנוהל, מסודר, שאפשר לנגן מחדש. Producers כותבים עם <code>PutRecord(s)</code>; הרבה consumers עצמאיים קוראים את אותו מידע, כל אחד מהמיקום שלו. Records לא נמחקים כשקוראים אותם; הם פגים אחרי תקופת ה-retention.</li>
-<li><strong>Amazon Data Firehose</strong> (לשעבר Kinesis Data Firehose): צינור מסירה מנוהל. אין consumers לכתוב: הוא אוסף records ל-buffer (מ-Direct PUT, מ-stream של KDS או מ-MSK), אפשר להוסיף טרנספורמציה עם Lambda או המרה מ-JSON ל-Parquet/ORC, ומוסר ל-S3, Redshift, OpenSearch, Splunk, Snowflake, טבלאות Iceberg או כל HTTP endpoint.</li>
-</ul>
-<p><strong>משתמשים ב-KDS כש:</strong> כמה consumers צריכים את אותם events (אנליטיקה, fraud, audit), צריך סדר לכל key, replay אחרי באג, או clickstream בזמן אמת, טלמטריה של IoT, לוגים ו-CDC. <strong>משתמשים ב-Firehose כש:</strong> המטרה היא פשוט "להכניס את ה-events ל-lake או ל-cluster של החיפוש" ב-latency כמעט בזמן אמת (שניות עד דקות).</p>
+</table>
+<p>Our site has two teams that read the same clicks, so a queue doesn't fit, and it's KDS. Now we can look at the lanes.</p>`,
+`<p>השיעור על <a href="#/lesson/cloud-event-services">שירותי events בענן</a> מיקם streams ליד queues ו-buses, והשיעור על <a href="#/lesson/data-stream-processing">stream processing</a> כיסה windows ו-state. השיעור הזה הוא על הפעלת streams ב-AWS, ויש שם שני שירותים עם שמות דומים שצריך להבדיל ביניהם.</p>
+<p><strong>Kinesis Data Streams (KDS)</strong> הוא log מנוהל ומסודר, שאפשר לנגן מחדש. Producers כותבים עם <code>PutRecord(s)</code>, והרבה consumers עצמאיים קוראים את אותו מידע, כל אחד מהמיקום שלו. קריאה של record לא מוחקת אותו. הוא פג רק כשתקופת ה-retention נגמרת.</p>
+<p><strong>Amazon Data Firehose</strong> (לשעבר Kinesis Data Firehose) הוא צינור מסירה מנוהל, ולא כותבים לו consumer. הוא אוסף ל-buffer records שמגיעים ישירות (Direct PUT), מ-stream של KDS או מ-MSK. בדרך הוא יכול לעשות להם טרנספורמציה עם Lambda או להמיר JSON ל-Parquet/ORC. אחר כך הוא מוסר אותם ל-S3, Redshift, OpenSearch, Splunk, Snowflake, טבלאות Iceberg או כל HTTP endpoint.</p>
+<p>השתמש ב-KDS כשכמה consumers צריכים את אותם events (אנליטיקה, fraud, audit), כשצריך סדר לכל key, כשרוצים replay אחרי באג, או בשביל clickstream בזמן אמת, טלמטריה של IoT, לוגים ו-CDC. השתמש ב-Firehose כשהמטרה היא פשוט "להכניס את ה-events ל-lake או ל-cluster של החיפוש", ו-latency של שניות עד דקות מספיק טוב. באמצע יש עוד שני מועמדים, אז התחל מהצורך:</p>
 <table>
 <tr><th>צורך</th><th>בחירה</th><th>למה</th></tr>
 <tr><td>Work queue, אישור ו-retry לכל הודעה, בלי replay</td><td>SQS</td><td>הכי פשוט, משלמים לפי בקשה, גדל בלי shards</td></tr>
 <tr><td>Stream של AWS, consumers של Lambda, מעט תפעול</td><td>Kinesis Data Streams</td><td>Serverless, IAM, מצב on-demand, אינטגרציה הדוקה עם Lambda ו-Firehose</td></tr>
 <tr><td>Kafka API, Kafka Connect / Streams, retention ארוך, ניידות</td><td>MSK (provisioned, Express או Serverless)</td><td>האקוסיסטם של Kafka ותאימות ל-clients; אתה מנהל partitions, topics והרבה יותר כפתורים</td></tr>
 <tr><td>רק להנחית events ב-S3 / Redshift / OpenSearch</td><td>Firehose (Direct PUT)</td><td>בלי קוד consumer בכלל</td></tr>
-</table>`
+</table>
+<p>באתר שלנו שני צוותים קוראים את אותם קליקים, ולכן queue לא מתאים, והבחירה היא KDS. עכשיו אפשר להסתכל על הנתיבים.</p>`
       )
     },
     {
       h: t("The core model: shards, partition keys, modes and limits", "המודל: shards, partition keys, מצבים ומגבלות"),
       body: t(
-`<p>A stream is a set of <strong>shards</strong>. Each shard owns a range of the 128-bit hash space; the MD5 hash of a record's <strong>partition key</strong> picks the shard. Inside a shard, records are strictly ordered by <strong>sequence number</strong>. Same key = same shard = in order. Different keys have no ordering guarantee between them.</p>
+`<p>The lanes are called <strong>shards</strong>. When a record arrives, Kinesis takes its <strong>partition key</strong>, calculates an MD5 hash, and gets a number in a 128-bit space. Each shard owns a range of that space, so the hash picks the shard.</p>
+<p>Inside a shard the records are strictly ordered by <strong>sequence number</strong>. So records with the same key go to the same shard and stay in order, and between different keys there is no promise about order.</p>
+<p>Almost every limit is per shard, not per stream. Keep that in mind while you read the first three rows:</p>
 <table>
 <tr><th>Limit (as of 2026)</th><th>Value</th></tr>
 <tr><td>Write per shard</td><td>1 MB/s or 1,000 records/s, whichever comes first</td></tr>
@@ -890,14 +896,19 @@ INFRA.lessons.push({
 <tr><td>Retention</td><td>24 hours default, up to 7 days (extended) or 365 days (long-term)</td></tr>
 <tr><td>On-demand stream ceiling</td><td>Starts at 4 MB/s write; scales to 10 GB/s write in the largest regions (200 MB/s elsewhere unless raised)</td></tr>
 </table>
-<p><strong>Capacity modes:</strong></p>
+<p>The second row explains many slow consumers: all the consumers that poll share the same 2 MB/s and the same 5 calls. With enhanced fan-out each consumer gets its own 2 MB/s.</p>
+<p>Who decides how many shards there are? That depends on the <strong>capacity mode</strong>:</p>
 <ul>
-<li><strong>Provisioned</strong>: you set the shard count and reshard with <code>UpdateShardCount</code> or split/merge. Sizing: <code>shards = ceil(max(write_MB_per_s / 1, read_MB_per_s / 2, records_per_s / 1000))</code>. Granular control: you can split exactly the hot shard.</li>
-<li><strong>On-demand Standard</strong>: no shard math; pay per GB in and out plus a per-stream hour. It absorbs up to double the peak of the last 30 days; traffic that more than doubles within 15 minutes gets throttled while it scales. It splits shards evenly and does <em>not</em> isolate a single hot key.</li>
-<li><strong>On-demand Advantage</strong> (account-level, 2025+): no per-stream charge, much lower per-GB prices, free enhanced fan-out, warm throughput you can pre-set before a launch, but a commitment of 25 MiB/s ingest and 25 MiB/s retrieval across the region's on-demand streams.</li>
+<li><strong>Provisioned</strong>: you set the shard count, and reshard with <code>UpdateShardCount</code> or split/merge. The formula is <code>shards = ceil(max(write_MB_per_s / 1, read_MB_per_s / 2, records_per_s / 1000))</code>. You get exact control, so you can split just the hot shard.</li>
+<li><strong>On-demand Standard</strong>: no shard math. You pay per GB in and out, plus a per-stream hour. It absorbs up to double the peak of the last 30 days, but traffic that more than doubles within 15 minutes is throttled while it scales. It splits shards evenly and does <em>not</em> isolate a single hot key.</li>
+<li><strong>On-demand Advantage</strong> (account-level, 2025+): no per-stream charge, much lower per-GB prices, free enhanced fan-out, and warm throughput that you can set before a launch. In return you commit to 25 MiB/s ingest and 25 MiB/s retrieval across the region's on-demand streams.</li>
 </ul>
-<p><strong>Hot shards:</strong> a partition key like <code>"eu-west"</code> or a single big tenant sends everything to one shard, which throttles at 1 MB/s (<code>ProvisionedThroughputExceededException</code>) while the stream average looks fine. Use high-cardinality keys (device id, user id, order id), or add a random suffix when you don't need per-key order. Partition key choice is <em>also</em> your ordering and parallelism choice: you can't have both global order and scale.</p>`,
-`<p>Stream הוא אוסף של <strong>shards</strong>. כל shard אחראי על טווח במרחב ה-hash של 128 ביט; ה-hash מסוג MD5 של ה-<strong>partition key</strong> של ה-record בוחר את ה-shard. בתוך shard, ה-records מסודרים בקפדנות לפי <strong>sequence number</strong>. אותו key = אותו shard = לפי הסדר. בין keys שונים אין הבטחת סדר.</p>
+<p>Now we can explain the first failure. A partition key like <code>"eu-west"</code>, or one big tenant, sends everything to one shard. That shard throttles at 1 MB/s with <code>ProvisionedThroughputExceededException</code>, the others are almost empty, and the average looks fine. This is a <strong>hot shard</strong>, and adding shards doesn't help, because the key still lands on one of them.</p>
+<p>The fix is a key with many values (device id, user id, order id), or a random suffix when you don't need order per key. When you choose the partition key you <em>also</em> choose your ordering and your parallelism: you can't have both global order and scale.</p>
+<p>With the key chosen, let's build the stream.</p>`,
+`<p>לנתיבים קוראים <strong>shards</strong>. כש-record מגיע, Kinesis לוקח את ה-<strong>partition key</strong> שלו, מחשב hash מסוג MD5 ומקבל מספר במרחב של 128 ביט. כל shard אחראי על טווח במרחב הזה, ולכן ה-hash בוחר את ה-shard.</p>
+<p>בתוך shard ה-records מסודרים בקפדנות לפי <strong>sequence number</strong>. לכן records עם אותו key מגיעים לאותו shard ונשארים לפי הסדר, ובין keys שונים אין שום הבטחה על סדר.</p>
+<p>כמעט כל מגבלה היא לכל shard, לא לכל ה-stream. זכור את זה כשאתה קורא את שלוש השורות הראשונות:</p>
 <table>
 <tr><th>מגבלה (נכון ל-2026)</th><th>ערך</th></tr>
 <tr><td>כתיבה לכל shard</td><td>1 MB בשנייה או 1,000 records בשנייה, מה שמגיע קודם</td></tr>
@@ -908,27 +919,33 @@ INFRA.lessons.push({
 <tr><td>Retention</td><td>24 שעות כברירת מחדל, עד 7 ימים (extended) או 365 ימים (long-term)</td></tr>
 <tr><td>תקרה ל-stream במצב on-demand</td><td>מתחיל ב-4 MB בשנייה לכתיבה; גדל עד 10 GB בשנייה ב-regions הגדולים (200 MB בשנייה בשאר, אלא אם מגדילים)</td></tr>
 </table>
-<p><strong>מצבי capacity:</strong></p>
+<p>השורה השנייה מסבירה הרבה consumers איטיים: כל ה-consumers שעושים polling חולקים את אותם 2 MB בשנייה ואת אותן 5 קריאות. עם enhanced fan-out כל consumer מקבל 2 MB בשנייה משלו.</p>
+<p>מי מחליט כמה shards יש? זה תלוי ב-<strong>capacity mode</strong>:</p>
 <ul>
-<li><strong>Provisioned</strong>: אתה קובע את מספר ה-shards ועושה resharding עם <code>UpdateShardCount</code> או split/merge. חישוב גודל: <code>shards = ceil(max(write_MB_per_s / 1, read_MB_per_s / 2, records_per_s / 1000))</code>. שליטה מדויקת: אפשר לפצל בדיוק את ה-shard החם.</li>
-<li><strong>On-demand Standard</strong>: בלי חשבון shards; משלמים לכל GB שנכנס ויוצא ועוד תשלום לשעת stream. הוא סופג עד פי שניים מה-peak של 30 הימים האחרונים; תנועה שיותר מוכפלת תוך 15 דקות עוברת throttling בזמן שהוא גדל. הוא מפצל shards באופן שווה ו<em>לא</em> מבודד key חם בודד.</li>
-<li><strong>On-demand Advantage</strong> (הגדרה ברמת ה-account, מ-2025): בלי תשלום לכל stream, מחירים לכל GB נמוכים בהרבה, enhanced fan-out בחינם, ו-warm throughput שאפשר לקבוע מראש לפני השקה, אבל עם התחייבות של 25 MiB בשנייה בכתיבה ו-25 MiB בשנייה בקריאה על פני כל ה-streams במצב on-demand ב-region.</li>
+<li><strong>Provisioned</strong>: אתה קובע את מספר ה-shards, ועושה resharding עם <code>UpdateShardCount</code> או split/merge. הנוסחה היא <code>shards = ceil(max(write_MB_per_s / 1, read_MB_per_s / 2, records_per_s / 1000))</code>. השליטה מדויקת, ולכן אפשר לפצל רק את ה-shard החם.</li>
+<li><strong>On-demand Standard</strong>: בלי חשבון shards. משלמים לכל GB שנכנס ויוצא, ועוד תשלום לשעת stream. הוא סופג עד פי שניים מה-peak של 30 הימים האחרונים, אבל תנועה שגדלה ביותר מפי שניים תוך 15 דקות עוברת throttling בזמן שהוא גדל. הוא מפצל shards באופן שווה, ו<em>לא</em> מבודד key חם בודד.</li>
+<li><strong>On-demand Advantage</strong> (הגדרה ברמת ה-account, מ-2025): בלי תשלום לכל stream, מחירים נמוכים בהרבה לכל GB, enhanced fan-out בחינם, ו-warm throughput שאפשר לקבוע לפני השקה. בתמורה אתה מתחייב ל-25 MiB בשנייה בכתיבה ול-25 MiB בשנייה בקריאה, על פני כל ה-streams במצב on-demand ב-region.</li>
 </ul>
-<p><strong>Shards חמים:</strong> partition key כמו <code>"eu-west"</code> או tenant גדול אחד שולח הכל ל-shard אחד, שעושה throttle ב-1 MB בשנייה (<code>ProvisionedThroughputExceededException</code>) בזמן שהממוצע של ה-stream נראה תקין. משתמשים ב-keys עם cardinality גבוה (device id, user id, order id), או מוסיפים סיומת אקראית כשלא צריך סדר לכל key. הבחירה של ה-partition key היא <em>גם</em> הבחירה של הסדר והמקביליות: אי אפשר לקבל גם סדר גלובלי וגם scale.</p>`
+<p>עכשיו אפשר להסביר את התקלה הראשונה. partition key כמו <code>"eu-west"</code>, או tenant גדול אחד, שולח הכול ל-shard אחד. ה-shard הזה עושה throttle ב-1 MB בשנייה עם <code>ProvisionedThroughputExceededException</code>, האחרים כמעט ריקים, והממוצע נראה תקין. זה <strong>hot shard</strong>, ולהוסיף shards לא עוזר, כי ה-key עדיין נוחת על אחד מהם.</p>
+<p>התיקון הוא key עם הרבה ערכים (device id, user id, order id), או סיומת אקראית כשלא צריך סדר לכל key. כשאתה בוחר partition key אתה בוחר <em>גם</em> את הסדר ואת המקביליות: אי אפשר לקבל גם סדר גלובלי וגם scale.</p>
+<p>ה-key נבחר, אז בוא נבנה את ה-stream.</p>`
       )
     },
     {
       h: t("Hands-on: create, produce, consume (KCL and Lambda), deliver with Firehose", "Hands-on: יוצרים, כותבים, צורכים (KCL ו-Lambda) ומוסרים עם Firehose"),
       body: t(
-`<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
+`<p>Start from the CLI: create an on-demand stream, write one click, and look at what you got. In the answer to <code>put-record</code>, look for the shard that the key was sent to:</p>
+<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
 $ aws kinesis put-record --stream-name clicks --partition-key user-42 \\
     --data '{"page":"/checkout","ts":1765612800}' --cli-binary-format raw-in-base64-out
 { "ShardId": "shardId-000000000003", "SequenceNumber": "49657...3554" }
 $ aws kinesis describe-stream-summary --stream-name clicks \\
     --query 'StreamDescriptionSummary.{Mode:StreamModeDetails.StreamMode,Shards:OpenShardCount,RetentionH:RetentionPeriodHours,Consumers:ConsumerCount}'
 { "Mode": "ON_DEMAND", "Shards": 4, "RetentionH": 24, "Consumers": 0 }</pre>
-<p><strong>Consumers, option 1: KCL</strong> (Kinesis Client Library, Java; other languages through the MultiLangDaemon). It assigns shards to workers through <strong>leases</strong> stored in a <strong>DynamoDB table</strong> named after your application, and <strong>checkpoints</strong> the last processed sequence number there. A worker dies, another takes the lease and resumes from the checkpoint. KCL 3.x adds tables for worker metrics and coordinator state and balances leases by worker CPU. Checkpoint <em>after</em> processing (at-least-once), and remember: renaming the application means a new lease table and starting from the wrong position.</p>
-<p><strong>Consumers, option 2: Lambda event source mapping</strong>, which polls each shard (once per second at base rate) or uses an enhanced fan-out consumer:</p>
+<p>The key <code>user-42</code> landed in shard 3, and every later click of that user will go there too, until the stream is resharded. The stream started with 4 shards, keeps data for 24 hours, and nobody is registered to read it yet.</p>
+<p>There are two common ways to read. The first is the <strong>KCL</strong> (Kinesis Client Library, Java; other languages through the MultiLangDaemon), for consumers that run as your own service. It divides the shards between workers with <strong>leases</strong>, stored in a <strong>DynamoDB table</strong> named after your application. In the same table it saves a <strong>checkpoint</strong>, the last sequence number that was processed. When a worker dies, another one takes the lease and continues from the checkpoint. KCL 3.x adds tables for worker metrics and coordinator state, and balances the leases by worker CPU.</p>
+<p>Two rules save trouble here. Checkpoint <em>after</em> processing, which gives you at-least-once. And don't rename the application: a new name means a new lease table, and a start from the wrong position.</p>
+<p>The second way is a <strong>Lambda event source mapping</strong>. AWS polls each shard for you (once per second at the base rate), or uses an enhanced fan-out consumer. Most of the settings below exist for the day a record can't be processed. Look at everything from <code>bisect_batch_on_function_error</code> down:</p>
 <pre>resource "aws_lambda_event_source_mapping" "clicks" {
   event_source_arn                   = aws_kinesis_stream.clicks.arn
   function_name                      = aws_lambda_function.enrich.arn
@@ -944,7 +961,8 @@ $ aws kinesis describe-stream-summary --stream-name clicks \\
     on_failure { destination_arn = aws_sqs_queue.clicks_failed.arn }
   }
 }</pre>
-<p><strong>Firehose to S3 as Parquet</strong>, partitioned by date, with buffering hints (bigger buffers = fewer, larger files = cheaper queries):</p>
+<p>If a batch fails, Lambda splits it in two until it finds the bad record, tries 3 times, and then sends the details to an SQS queue and moves on. Remember these lines, because we'll need them for the fraud team.</p>
+<p>The analytics team doesn't need code at all. They want files in S3, so they get <strong>Firehose</strong>, writing Parquet and partitioned by date. The <code>BufferingHints</code> decide the file size: bigger buffers mean fewer and larger files, and cheaper queries:</p>
 <pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \\
     --delivery-stream-type KinesisStreamAsSource \\
     --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \\
@@ -956,21 +974,27 @@ $ aws kinesis describe-stream-summary --stream-name clicks \\
 "DataFormatConversionConfiguration": { "Enabled": true,
   "SchemaConfiguration": { "DatabaseName": "lake", "TableName": "clicks", "RoleARN": "..." },
   "OutputFormatConfiguration": { "Serializer": { "ParquetSerDe": {} } } }</pre>
-<p><strong>Producer in Python</strong>: batch with <code>put_records</code> and retry only the failed entries, because a 200 response can still contain per-record failures:</p>
+<p>Here Firehose writes a file when it has 128 MB or when 300 seconds have passed, whichever comes first. Records that fail go to the <code>errors/</code> prefix.</p>
+<p>The last piece is the <strong>producer</strong>. It sends events in batches with <code>put_records</code>, and there is a trap here: a 200 response can still contain records that failed. That's why the code checks <code>FailedRecordCount</code>:</p>
 <pre>resp = kinesis.put_records(StreamName="clicks", Records=[
     {"Data": json.dumps(e).encode(), "PartitionKey": e["userId"]} for e in batch])
 if resp["FailedRecordCount"]:
     retry = [batch[i] for i, r in enumerate(resp["Records"]) if "ErrorCode" in r]
-    # back off with jitter, then resend only these</pre>`,
-`<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
+    # back off with jitter, then resend only these</pre>
+<p>Only the failed entries are sent again. A producer without this check loses clicks silently exactly when the shard is throttled.</p>
+<p>The data flows. Who else can read it?</p>`,
+`<p>נתחיל מה-CLI: ניצור stream במצב on-demand, נכתוב קליק אחד, ונראה מה קיבלנו. בתשובה של <code>put-record</code>, חפש לאיזה shard ה-key נשלח:</p>
+<pre>$ aws kinesis create-stream --stream-name clicks --stream-mode-details StreamMode=ON_DEMAND
 $ aws kinesis put-record --stream-name clicks --partition-key user-42 \\
     --data '{"page":"/checkout","ts":1765612800}' --cli-binary-format raw-in-base64-out
 { "ShardId": "shardId-000000000003", "SequenceNumber": "49657...3554" }
 $ aws kinesis describe-stream-summary --stream-name clicks \\
     --query 'StreamDescriptionSummary.{Mode:StreamModeDetails.StreamMode,Shards:OpenShardCount,RetentionH:RetentionPeriodHours,Consumers:ConsumerCount}'
 { "Mode": "ON_DEMAND", "Shards": 4, "RetentionH": 24, "Consumers": 0 }</pre>
-<p><strong>Consumers, אפשרות 1: KCL</strong> (Kinesis Client Library ב-Java; שפות אחרות דרך ה-MultiLangDaemon). הוא מחלק shards ל-workers דרך <strong>leases</strong> שנשמרים ב<strong>טבלת DynamoDB</strong> שנקראת על שם האפליקציה, ושומר שם <strong>checkpoint</strong> של ה-sequence number האחרון שעובד. Worker מת, worker אחר לוקח את ה-lease וממשיך מה-checkpoint. KCL 3.x מוסיף טבלאות ל-metrics של ה-workers ול-state של ה-coordinator, ומאזן leases לפי ה-CPU של ה-workers. עושים checkpoint <em>אחרי</em> העיבוד (at-least-once), וזוכרים: לשנות את שם האפליקציה זה טבלת leases חדשה והתחלה מהמיקום הלא נכון.</p>
-<p><strong>Consumers, אפשרות 2: Lambda event source mapping</strong>, שעושה polling לכל shard (פעם בשנייה בקצב הבסיסי) או משתמש ב-consumer של enhanced fan-out:</p>
+<p>ה-key בשם <code>user-42</code> נחת ב-shard 3, וגם כל קליק עתידי של המשתמש הזה יגיע לשם, עד שה-stream יעבור resharding. ה-stream התחיל עם 4 shards, שומר מידע ל-24 שעות, ועוד אף אחד לא רשום כדי לקרוא אותו.</p>
+<p>יש שתי דרכים נפוצות לקרוא. הראשונה היא ה-<strong>KCL</strong> (Kinesis Client Library ב-Java; שפות אחרות דרך ה-MultiLangDaemon), ל-consumers שרצים כשירות משלך. הוא מחלק את ה-shards בין ה-workers בעזרת <strong>leases</strong>, שנשמרים ב<strong>טבלת DynamoDB</strong> שנקראת על שם האפליקציה. באותה טבלה הוא שומר <strong>checkpoint</strong>, כלומר את ה-sequence number האחרון שעובד. כש-worker מת, worker אחר לוקח את ה-lease וממשיך מה-checkpoint. KCL 3.x מוסיף טבלאות ל-metrics של ה-workers ול-state של ה-coordinator, ומאזן את ה-leases לפי ה-CPU של ה-workers.</p>
+<p>שני כללים חוסכים כאן צרות. עשה checkpoint <em>אחרי</em> העיבוד, וככה מקבלים at-least-once. ואל תשנה את שם האפליקציה: שם חדש אומר טבלת leases חדשה, והתחלה מהמיקום הלא נכון.</p>
+<p>הדרך השנייה היא <strong>Lambda event source mapping</strong>. כאן AWS עושה בשבילך polling לכל shard (פעם בשנייה בקצב הבסיסי), או משתמש ב-consumer של enhanced fan-out. רוב ההגדרות כאן קיימות בשביל היום שבו אי אפשר לעבד record מסוים. הסתכל על כל מה שמתחיל מ-<code>bisect_batch_on_function_error</code> ומטה:</p>
 <pre>resource "aws_lambda_event_source_mapping" "clicks" {
   event_source_arn                   = aws_kinesis_stream.clicks.arn
   function_name                      = aws_lambda_function.enrich.arn
@@ -986,7 +1010,8 @@ $ aws kinesis describe-stream-summary --stream-name clicks \\
     on_failure { destination_arn = aws_sqs_queue.clicks_failed.arn }
   }
 }</pre>
-<p><strong>Firehose ל-S3 כ-Parquet</strong>, עם חלוקה לפי תאריך ו-buffering hints (buffers גדולים יותר = פחות קבצים וגדולים יותר = שאילתות זולות יותר):</p>
+<p>אם batch נכשל, Lambda מפצל אותו לשניים עד שהוא מוצא את ה-record הבעייתי, מנסה 3 פעמים, ואז שולח את הפרטים ל-queue של SQS וממשיך הלאה. זכור את השורות האלה, כי נצטרך אותן בשביל צוות ה-fraud.</p>
+<p>צוות האנליטיקה לא צריך קוד בכלל. הוא רוצה קבצים ב-S3, ולכן הוא מקבל <strong>Firehose</strong> שכותב Parquet עם חלוקה לפי תאריך. ה-<code>BufferingHints</code> קובעים את גודל הקובץ: buffers גדולים יותר נותנים פחות קבצים, גדולים יותר, ושאילתות זולות יותר:</p>
 <pre>$ aws firehose create-delivery-stream --delivery-stream-name clicks-to-lake \\
     --delivery-stream-type KinesisStreamAsSource \\
     --kinesis-stream-source-configuration KinesisStreamARN=arn:aws:kinesis:eu-west-1:111122223333:stream/clicks,RoleARN=arn:aws:iam::111122223333:role/firehose-clicks \\
@@ -998,91 +1023,118 @@ $ aws kinesis describe-stream-summary --stream-name clicks \\
 "DataFormatConversionConfiguration": { "Enabled": true,
   "SchemaConfiguration": { "DatabaseName": "lake", "TableName": "clicks", "RoleARN": "..." },
   "OutputFormatConfiguration": { "Serializer": { "ParquetSerDe": {} } } }</pre>
-<p><strong>Producer ב-Python</strong>: עושים batch עם <code>put_records</code> ומנסים שוב רק את הרשומות שנכשלו, כי גם תשובה 200 יכולה להכיל כישלונות של records בודדים:</p>
+<p>כאן Firehose כותב קובץ כשהצטברו 128 MB או כשעברו 300 שניות, מה שקורה קודם. records שנכשלו הולכים ל-prefix בשם <code>errors/</code>.</p>
+<p>החלק האחרון הוא ה-<strong>producer</strong>. הוא שולח events ב-batches עם <code>put_records</code>, ויש כאן מלכודת: גם תשובה 200 יכולה להכיל records שנכשלו. לכן הקוד בודק את <code>FailedRecordCount</code>:</p>
 <pre>resp = kinesis.put_records(StreamName="clicks", Records=[
     {"Data": json.dumps(e).encode(), "PartitionKey": e["userId"]} for e in batch])
 if resp["FailedRecordCount"]:
     retry = [batch[i] for i, r in enumerate(resp["Records"]) if "ErrorCode" in r]
-    # back off with jitter, then resend only these</pre>`
+    # back off with jitter, then resend only these</pre>
+<p>רק הרשומות שנכשלו נשלחות שוב. producer בלי הבדיקה הזאת מאבד קליקים בשקט, בדיוק כשה-shard עושה throttling.</p>
+<p>המידע זורם. מי עוד יכול לקרוא אותו?</p>`
       )
     },
     {
       h: t("Security and networking", "אבטחה ורשת"),
       body: t(
-`<ul>
-<li><strong>Identity:</strong> producers get <code>kinesis:PutRecord</code> and <code>kinesis:PutRecords</code> on the stream ARN only; consumers get <code>GetRecords</code>, <code>GetShardIterator</code>, <code>DescribeStreamSummary</code>, <code>ListShards</code> (plus <code>SubscribeToShard</code> and the consumer ARN for enhanced fan-out) and, for KCL, read/write on its DynamoDB lease tables. Cross-account access: a <strong>resource-based policy</strong> on the stream or consumer instead of role chaining.</li>
-<li><strong>Encryption:</strong> server-side encryption with KMS (<code>aws/kinesis</code> or a customer managed key). With a customer managed key, every producer and consumer role also needs <code>kms:GenerateDataKey</code> / <code>kms:Decrypt</code>, and the key policy must allow them. Firehose encrypts its S3 output with the bucket's settings or its own KMS key.</li>
-<li><strong>Network:</strong> <strong>interface VPC endpoints</strong> exist for Kinesis Data Streams and Firehose, so producers in private subnets don't pay NAT gateway per-GB charges on every event (at scale that is often the biggest line). Firehose writing into a VPC OpenSearch domain needs subnets and security groups configured on the delivery stream.</li>
-<li><strong>Firehose role:</strong> one IAM role per delivery stream with exactly: read the source stream, write the bucket prefix, read the Glue table for format conversion, invoke the transform Lambda, write CloudWatch error logs.</li>
+`<p>Clicks say a lot about people, so each side of the stream should get only what it needs.</p>
+<ul>
+<li><strong>Identity:</strong> producers get <code>kinesis:PutRecord</code> and <code>kinesis:PutRecords</code>, on this stream's ARN only. Consumers get <code>GetRecords</code>, <code>GetShardIterator</code>, <code>DescribeStreamSummary</code> and <code>ListShards</code>. Enhanced fan-out also needs <code>SubscribeToShard</code> and the consumer ARN, and KCL needs read/write on its DynamoDB lease tables. For another account, put a <strong>resource-based policy</strong> on the stream or the consumer instead of chaining roles.</li>
+<li><strong>Encryption:</strong> server-side encryption uses KMS, with <code>aws/kinesis</code> or a customer managed key. With a customer managed key, every producer and consumer role also needs <code>kms:GenerateDataKey</code> / <code>kms:Decrypt</code>, and the key policy must allow it. Firehose encrypts its S3 output with the bucket's settings or with its own KMS key.</li>
+<li><strong>Network:</strong> Kinesis Data Streams and Firehose both have <strong>interface VPC endpoints</strong>. With them, producers in private subnets don't pay the NAT gateway per GB on every event, which at scale is often the biggest line of the bill. When Firehose writes into an OpenSearch domain inside a VPC, configure subnets and security groups on the delivery stream.</li>
+<li><strong>Firehose role:</strong> one IAM role per delivery stream, with exactly these: read the source stream, write the bucket prefix, read the Glue table for format conversion, invoke the transform Lambda, write CloudWatch error logs.</li>
 </ul>
-<blockquote>⚠️ Classic misconfigurations: IoT devices given long-lived access keys with <code>kinesis:*</code> (use IoT Core rules or Cognito / short-lived credentials instead); Firehose errors going to a prefix nobody monitors, so transform failures silently pile up in <code>errors/</code>; streams carrying PII with 365-day retention and no data classification.</blockquote>`,
-`<ul>
-<li><strong>זהות:</strong> producers מקבלים <code>kinesis:PutRecord</code> ו-<code>kinesis:PutRecords</code> רק על ה-ARN של ה-stream; consumers מקבלים <code>GetRecords</code>, <code>GetShardIterator</code>, <code>DescribeStreamSummary</code> ו-<code>ListShards</code> (ועוד <code>SubscribeToShard</code> וה-ARN של ה-consumer ל-enhanced fan-out), ובשביל KCL גם קריאה וכתיבה לטבלאות ה-lease שלו ב-DynamoDB. גישה בין accounts: <strong>resource-based policy</strong> על ה-stream או ה-consumer במקום שרשור roles.</li>
-<li><strong>הצפנה:</strong> server-side encryption עם KMS (<code>aws/kinesis</code> או customer managed key). עם customer managed key, כל role של producer ו-consumer צריך גם <code>kms:GenerateDataKey</code> או <code>kms:Decrypt</code>, וה-key policy צריכה לאפשר להם. Firehose מצפין את הפלט ל-S3 לפי הגדרות ה-bucket או עם מפתח KMS משלו.</li>
-<li><strong>רשת:</strong> יש <strong>interface VPC endpoints</strong> ל-Kinesis Data Streams ול-Firehose, כך ש-producers ב-subnets פרטיים לא משלמים ל-NAT gateway לכל GB על כל event (ב-scale זו לרוב השורה הכי גדולה בחשבונית). Firehose שכותב ל-domain של OpenSearch בתוך VPC צריך subnets ו-security groups שמוגדרים על ה-delivery stream.</li>
-<li><strong>ה-role של Firehose:</strong> IAM role אחד לכל delivery stream, עם בדיוק: קריאה מה-stream המקורי, כתיבה ל-prefix ב-bucket, קריאה של טבלת ה-Glue להמרת הפורמט, הפעלה של ה-Lambda של הטרנספורמציה, וכתיבת לוגי שגיאות ל-CloudWatch.</li>
+<blockquote>⚠️ Classic misconfigurations: IoT devices given long-lived access keys with <code>kinesis:*</code> (use IoT Core rules or Cognito / short-lived credentials instead); Firehose errors going to a prefix nobody monitors, so transform failures silently pile up in <code>errors/</code>; streams carrying PII with 365-day retention and no data classification.</blockquote>
+<p>The stream is built and closed properly. Now back to the fraud team, whose consumer has been standing still for two hours.</p>`,
+`<p>קליקים מספרים הרבה על אנשים, ולכן כל צד של ה-stream צריך לקבל רק את מה שהוא צריך.</p>
+<ul>
+<li><strong>זהות:</strong> producers מקבלים <code>kinesis:PutRecord</code> ו-<code>kinesis:PutRecords</code>, רק על ה-ARN של ה-stream הזה. consumers מקבלים <code>GetRecords</code>, <code>GetShardIterator</code>, <code>DescribeStreamSummary</code> ו-<code>ListShards</code>. ל-enhanced fan-out צריך גם <code>SubscribeToShard</code> ואת ה-ARN של ה-consumer, ו-KCL צריך קריאה וכתיבה לטבלאות ה-lease שלו ב-DynamoDB. בשביל account אחר, שים <strong>resource-based policy</strong> על ה-stream או על ה-consumer במקום לשרשר roles.</li>
+<li><strong>הצפנה:</strong> server-side encryption משתמש ב-KMS, עם <code>aws/kinesis</code> או עם customer managed key. עם customer managed key, כל role של producer ו-consumer צריך גם <code>kms:GenerateDataKey</code> או <code>kms:Decrypt</code>, וה-key policy צריכה לאפשר את זה. Firehose מצפין את הפלט ל-S3 לפי הגדרות ה-bucket או עם מפתח KMS משלו.</li>
+<li><strong>רשת:</strong> גם ל-Kinesis Data Streams וגם ל-Firehose יש <strong>interface VPC endpoints</strong>. איתם, producers ב-subnets פרטיים לא משלמים ל-NAT gateway לכל GB על כל event, וב-scale זאת לרוב השורה הכי גדולה בחשבון. כש-Firehose כותב ל-domain של OpenSearch בתוך VPC, הגדר subnets ו-security groups על ה-delivery stream.</li>
+<li><strong>ה-role של Firehose:</strong> IAM role אחד לכל delivery stream, עם בדיוק אלה: קריאה מה-stream המקורי, כתיבה ל-prefix ב-bucket, קריאה של טבלת ה-Glue להמרת הפורמט, הפעלה של ה-Lambda של הטרנספורמציה, וכתיבת לוגי שגיאות ל-CloudWatch.</li>
 </ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: מכשירי IoT שמקבלים access keys ארוכי טווח עם <code>kinesis:*</code> (משתמשים במקום זה ב-rules של IoT Core או ב-Cognito ו-credentials קצרי טווח); שגיאות של Firehose שהולכות ל-prefix שאף אחד לא מנטר, כך שכישלונות טרנספורמציה נערמים בשקט ב-<code>errors/</code>; streams שמעבירים PII עם retention של 365 ימים ובלי סיווג מידע.</blockquote>`
+<blockquote>⚠️ טעויות הגדרה קלאסיות: מכשירי IoT שמקבלים access keys ארוכי טווח עם <code>kinesis:*</code> (עדיף rules של IoT Core, או Cognito עם credentials קצרי טווח); שגיאות של Firehose שהולכות ל-prefix שאף אחד לא מנטר, כך שכישלונות טרנספורמציה נערמים בשקט ב-<code>errors/</code>; streams שמעבירים PII עם retention של 365 ימים ובלי סיווג מידע.</blockquote>
+<p>ה-stream בנוי וסגור כמו שצריך. נחזור לצוות ה-fraud, שה-consumer שלו עומד במקום כבר שעתיים.</p>`
       )
     },
     {
       h: t("Scale, reliability and cost: shard-hour math", "Scale, אמינות ועלות: חשבון shard-hours"),
       body: t(
-`<p><strong>Reliability:</strong> KDS replicates synchronously across three availability zones in the region. It is regional; for DR, replicate with a consumer (Lambda or Flink) into a stream in another region. Consumers are at-least-once: KCL retries from the last checkpoint and Lambda retries batches, so make processing idempotent.</p>
-<p><strong>The poison record:</strong> Lambda processes each shard in order, so a record that always fails <em>blocks its shard</em>. With the default <code>maximum_retry_attempts = -1</code> it retries until the record expires (24 hours later), and <code>IteratorAge</code> climbs for the whole time. Always set retries, max record age, bisect on error and an on-failure destination.</p>
-<p><strong>Pricing (as of 2026, us-east-1):</strong></p>
+`<p>Their Lambda met a <strong>poison record</strong>. Lambda processes each shard in order, so a record that always fails <em>blocks its shard</em>. With the default <code>maximum_retry_attempts = -1</code> it tries again until the record expires, 24 hours later, and <code>IteratorAge</code> climbs the whole time. Nothing crashes, so nobody notices. This is what the settings from the previous sample are for: always set retries, a max record age, bisect on error and an on-failure destination.</p>
+<p>The stream itself is <strong>reliable</strong>. KDS replicates synchronously across three availability zones, but only inside its region. For DR, a consumer (Lambda or Flink) copies the records into a stream in another region. Consumers are at-least-once: KCL starts again from the last checkpoint and Lambda retries batches, so your processing must be idempotent.</p>
+<p>Now the money. These are the prices as of 2026 in us-east-1:</p>
 <table>
 <tr><th>Mode</th><th>Price</th></tr>
 <tr><td>Provisioned</td><td>$0.015 per shard-hour + $0.014 per million PUT payload units (25 KB each); extended retention $0.020 per shard-hour; long-term retention $0.023 per GB-month; enhanced fan-out $0.015 per consumer-shard-hour + $0.013 per GB</td></tr>
 <tr><td>On-demand Standard</td><td>$0.04 per stream-hour + $0.08 per GB written + $0.04 per GB read</td></tr>
 <tr><td>On-demand Advantage</td><td>$0.032 per GB written, $0.016 per GB read, no stream-hour charge, 25 MiB/s commitment</td></tr>
 </table>
-<p><strong>Worked example:</strong> 10 MB/s of 1 KB clickstream records = 10,000 records/s, so 10 shards (both the MB and the records limit say 10).</p>
+<p>Price lists are hard to feel, so let's calculate. We have 10 MB/s of clickstream in 1 KB records. That's 10,000 records/s, so 10 shards; both the MB limit and the records limit say 10. Before you read on, guess which part costs more, the shards or the writes:</p>
 <ul>
 <li>Shard-hours: 10 × 730 h × $0.015 = <strong>$110</strong>/month.</li>
 <li>PUT units: each 1 KB record is one 25 KB unit. 10,000/s × 2.63 million s/month = 26.3 billion units × $0.014 per million = <strong>$368</strong>/month. That's 3x the shards.</li>
-<li><strong>Aggregate</strong> (KPL aggregation, or batch events into one record): 25 KB records = 400 records/s, PUT units drop to about $15. Total around $125 instead of $478. Shards stay at 10 because bytes still dominate.</li>
-<li>Same traffic on On-demand Standard: about 26,000 GB in × $0.08 + 26,000 GB read once × $0.04 + $29 ≈ <strong>$3,200</strong>/month. On-demand buys you zero capacity planning; at steady, known volume provisioned is several times cheaper.</li>
+<li>With <strong>aggregation</strong> (by KPL, or several events in one record): 25 KB records = 400 records/s, and the PUT units drop to about $15. The total is around $125 instead of $478. You still need 10 shards, because the bytes didn't change.</li>
+<li>The same traffic on On-demand Standard: about 26,000 GB in × $0.08 + 26,000 GB read once × $0.04 + $29 ≈ <strong>$3,200</strong>/month.</li>
 </ul>
-<p><strong>Firehose</strong> bills per GB ingested, with each record rounded up to 5 KB, plus extra for format conversion, dynamic partitioning and VPC delivery. Tiny records cost more than their bytes: batch them.</p>
-<p><strong>Alert on:</strong> <code>GetRecords.IteratorAgeMilliseconds</code> (or Lambda <code>IteratorAge</code>) max, the number one "consumers are behind" signal; <code>WriteProvisionedThroughputExceeded</code> and <code>ReadProvisionedThroughputExceeded</code>; <code>PutRecords.FailedRecords</code>; per-shard <code>IncomingBytes</code> with enhanced shard-level metrics to spot the hot shard; for Firehose, <code>DeliveryToS3.DataFreshness</code> and <code>DeliveryToS3.Success</code>.</p>`,
-`<p><strong>אמינות:</strong> KDS משכפל באופן סינכרוני על פני שלושה availability zones ב-region. הוא אזורי; ל-DR משכפלים עם consumer (Lambda או Flink) ל-stream ב-region אחר. ה-consumers הם at-least-once: KCL חוזר מה-checkpoint האחרון ו-Lambda מנסה batches שוב, אז העיבוד חייב להיות אידמפוטנטי.</p>
-<p><strong>ה-poison record:</strong> Lambda מעבד כל shard לפי הסדר, אז record שתמיד נכשל <em>חוסם את ה-shard שלו</em>. עם ברירת המחדל <code>maximum_retry_attempts = -1</code> הוא מנסה שוב עד שה-record פג (24 שעות אחר כך), ו-<code>IteratorAge</code> מטפס כל הזמן הזה. תמיד מגדירים retries, גיל record מקסימלי, bisect on error ו-on-failure destination.</p>
-<p><strong>תמחור (נכון ל-2026, us-east-1):</strong></p>
+<p>On-demand buys you zero capacity planning. At a steady, known volume, provisioned is several times cheaper, and small records are the most expensive habit. The same is true for <strong>Firehose</strong>: it bills per GB ingested with each record rounded up to 5 KB, plus extra for format conversion, dynamic partitioning and VPC delivery. So batch tiny records there too.</p>
+<p>Finally, the <strong>alerts</strong> that would have caught both failures before the sale:</p>
+<ul>
+<li>The maximum of <code>GetRecords.IteratorAgeMilliseconds</code> (or Lambda <code>IteratorAge</code>), the number one "consumers are behind" signal.</li>
+<li><code>WriteProvisionedThroughputExceeded</code>, <code>ReadProvisionedThroughputExceeded</code> and <code>PutRecords.FailedRecords</code>.</li>
+<li><code>IncomingBytes</code> per shard, with enhanced shard-level metrics, to find the hot shard that the average hides.</li>
+<li>For Firehose, <code>DeliveryToS3.DataFreshness</code> and <code>DeliveryToS3.Success</code>.</li>
+</ul>
+<p>What if your company runs on more than one cloud?</p>`,
+`<p>ה-Lambda שלהם נתקל ב-<strong>poison record</strong>. Lambda מעבד כל shard לפי הסדר, ולכן record שתמיד נכשל <em>חוסם את ה-shard שלו</em>. עם ברירת המחדל <code>maximum_retry_attempts = -1</code> הוא מנסה שוב ושוב עד שה-record פג, 24 שעות אחר כך, ו-<code>IteratorAge</code> מטפס כל הזמן הזה. שום דבר לא קורס, ולכן אף אחד לא שם לב. בשביל זה קיימות ההגדרות מהדוגמה הקודמת: תמיד הגדר retries, גיל record מקסימלי, bisect on error ו-on-failure destination.</p>
+<p>ה-stream עצמו <strong>אמין</strong>. KDS משכפל באופן סינכרוני על פני שלושה availability zones, אבל רק בתוך ה-region שלו. בשביל DR מוסיפים consumer (עם Lambda או עם Flink) שמעתיק את ה-records ל-stream ב-region אחר. ה-consumers עובדים בשיטת at-least-once, כלומר ה-KCL מתחיל שוב מה-checkpoint האחרון ו-Lambda מנסה batches שוב, ולכן העיבוד שלך חייב להיות אידמפוטנטי.</p>
+<p>עכשיו הכסף. אלה המחירים נכון ל-2026, ב-us-east-1:</p>
 <table>
 <tr><th>מצב</th><th>מחיר</th></tr>
 <tr><td>Provisioned</td><td>$0.015 לשעת shard ועוד $0.014 למיליון PUT payload units (25 KB כל אחת); extended retention עולה $0.020 לשעת shard; long-term retention עולה $0.023 ל-GB לחודש; enhanced fan-out עולה $0.015 לשעת consumer-shard ועוד $0.013 ל-GB</td></tr>
 <tr><td>On-demand Standard</td><td>$0.04 לשעת stream ועוד $0.08 ל-GB שנכתב ועוד $0.04 ל-GB שנקרא</td></tr>
 <tr><td>On-demand Advantage</td><td>$0.032 ל-GB שנכתב, $0.016 ל-GB שנקרא, בלי תשלום לשעת stream, עם התחייבות ל-25 MiB בשנייה</td></tr>
 </table>
-<p><strong>דוגמה מחושבת:</strong> 10 MB בשנייה של records בגודל 1 KB מ-clickstream = 10,000 records בשנייה, כלומר 10 shards (גם מגבלת ה-MB וגם מגבלת ה-records אומרות 10).</p>
+<p>קשה להרגיש מחירון, אז בוא נחשב. יש לנו 10 MB בשנייה של clickstream, ב-records של 1 KB. אלה 10,000 records בשנייה, כלומר 10 shards; גם מגבלת ה-MB וגם מגבלת ה-records אומרות 10. לפני שאתה ממשיך, נחש מה עולה יותר, ה-shards או הכתיבות:</p>
 <ul>
 <li>שעות shard: 10 × 730 שעות × $0.015 = <strong>$110</strong> לחודש.</li>
-<li>PUT units: כל record של 1 KB הוא יחידה אחת של 25 KB. 10,000 בשנייה × 2.63 מיליון שניות בחודש = 26.3 מיליארד יחידות × $0.014 למיליון = <strong>$368</strong> לחודש. פי 3 מה-shards.</li>
-<li><strong>Aggregation</strong> (aggregation של KPL, או לאחד events ל-record אחד): records של 25 KB = 400 records בשנייה, וה-PUT units יורדים לבערך $15. סך הכל בערך $125 במקום $478. ה-shards נשארים 10 כי ה-bytes עדיין קובעים.</li>
-<li>אותה תנועה ב-On-demand Standard: בערך 26,000 GB נכנסים × $0.08, ועוד 26,000 GB שנקראים פעם אחת × $0.04, ועוד $29, כלומר בערך <strong>$3,200</strong> לחודש. On-demand קונה לך אפס תכנון capacity; בנפח יציב וידוע provisioned זול פי כמה.</li>
+<li>PUT units: כל record של 1 KB הוא יחידה אחת של 25 KB. 10,000 בשנייה × 2.63 מיליון שניות בחודש = 26.3 מיליארד יחידות × $0.014 למיליון = <strong>$368</strong> לחודש. זה פי 3 מה-shards.</li>
+<li>עם <strong>aggregation</strong> (של KPL, או כמה events ב-record אחד): records של 25 KB = 400 records בשנייה, וה-PUT units יורדים לבערך $15. סך הכול בערך $125 במקום $478. עדיין צריך 10 shards, כי כמות ה-bytes לא השתנתה.</li>
+<li>אותה תנועה ב-On-demand Standard: בערך 26,000 GB שנכנסים × $0.08, ועוד 26,000 GB שנקראים פעם אחת × $0.04, ועוד $29, כלומר בערך <strong>$3,200</strong> לחודש.</li>
 </ul>
-<p><strong>Firehose</strong> מחייב לכל GB שנכנס, כשכל record מעוגל למעלה ל-5 KB, ועוד תוספת להמרת פורמט, ל-dynamic partitioning ולמסירה לתוך VPC. Records זעירים עולים יותר מה-bytes שלהם: מאחדים אותם ל-batches.</p>
-<p><strong>מתריעים על:</strong> המקסימום של <code>GetRecords.IteratorAgeMilliseconds</code> (או <code>IteratorAge</code> של Lambda), הסימן מספר אחת ל"ה-consumers מפגרים"; <code>WriteProvisionedThroughputExceeded</code> ו-<code>ReadProvisionedThroughputExceeded</code>; <code>PutRecords.FailedRecords</code>; <code>IncomingBytes</code> לכל shard עם enhanced shard-level metrics כדי למצוא את ה-shard החם; וב-Firehose את <code>DeliveryToS3.DataFreshness</code> ו-<code>DeliveryToS3.Success</code>.</p>`
+<p>מצב on-demand קונה לך אפס תכנון capacity. בנפח יציב וידוע, provisioned זול פי כמה, ו-records קטנים הם ההרגל הכי יקר. זה נכון גם ל-<strong>Firehose</strong>: הוא מחייב לכל GB שנכנס, כשכל record מעוגל למעלה ל-5 KB, ועוד תוספת להמרת פורמט, ל-dynamic partitioning ולמסירה לתוך VPC. לכן גם שם כדאי לאחד records זעירים ל-batches.</p>
+<p>ולסיום, ה-<strong>alerts</strong> שהיו תופסים את שתי התקלות עוד לפני המבצע:</p>
+<ul>
+<li>המקסימום של <code>GetRecords.IteratorAgeMilliseconds</code> (או <code>IteratorAge</code> של Lambda), הסימן מספר אחת לכך שה-consumers מפגרים.</li>
+<li><code>WriteProvisionedThroughputExceeded</code>, <code>ReadProvisionedThroughputExceeded</code> ו-<code>PutRecords.FailedRecords</code>.</li>
+<li><code>IncomingBytes</code> לכל shard, עם enhanced shard-level metrics, כדי למצוא את ה-shard החם שהממוצע מסתיר.</li>
+<li>ב-Firehose, את <code>DeliveryToS3.DataFreshness</code> ואת <code>DeliveryToS3.Success</code>.</li>
+</ul>
+<p>ומה אם החברה שלך רצה על יותר מענן אחד?</p>`
       )
     },
     {
       h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
       body: t(
-`<table>
+`<p>The ideas move with you, and mostly the names change. In this table the last column matters most, because it says where the similarity ends:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Kinesis Data Streams</td><td>Event Hubs</td><td>Pub/Sub (or Managed Service for Apache Kafka)</td><td>Event Hubs: partitions + throughput units (a Standard TU is also 1 MB/s in, 2 MB/s out) and a Kafka-compatible endpoint. Pub/Sub has no shards to size; ordering is per ordering key and replay is by seek to a timestamp or snapshot</td></tr>
 <tr><td>Firehose</td><td>Event Hubs Capture (to Blob / ADLS, Avro or Parquet); Stream Analytics</td><td>Pub/Sub BigQuery and Cloud Storage subscriptions; Dataflow templates</td><td>All three give "stream to lake without consumer code"; Firehose has the widest list of destinations</td></tr>
 <tr><td>MSK</td><td>Event Hubs Kafka endpoint, or Confluent on Azure</td><td>Managed Service for Apache Kafka</td><td>Real Kafka brokers vs a Kafka-protocol facade; check feature gaps (transactions, compaction) before migrating</td></tr>
 </table>
-<p><strong>Migrating from Event Hubs:</strong> partitions map to shards, the partition key stays the partition key, consumer groups map to separate KCL applications or enhanced fan-out consumers, checkpoints in Blob Storage become KCL leases in DynamoDB, and Capture becomes a Firehose delivery stream. Watch retention (Event Hubs Standard keeps up to 7 days; KDS defaults to 24 hours).</p>`,
-`<table>
+<p>If you're <strong>migrating from Event Hubs</strong>, the mapping is quite direct. Partitions map to shards, and the partition key stays the partition key. Consumer groups map to separate KCL applications or enhanced fan-out consumers. Checkpoints in Blob Storage become KCL leases in DynamoDB, and Capture becomes a Firehose delivery stream. Watch the retention: Event Hubs Standard keeps up to 7 days, and KDS defaults to 24 hours.</p>
+<p>So, back to the first hour of the sale. The producers were throttled because one partition key sent most of the clicks to one shard, and the fix is a key with many values. The fraud consumer stood still because of one bad record with endless retries, and the fix is a few lines of configuration. In both cases the average said that everything was fine.</p>
+<p>Remember it as one sentence: think per shard, not per stream. When you need a work queue and not a log, read the lesson on <a href="#/lesson/aws-sqs-sns">SQS and SNS</a>. To see the same ideas in Kafka, continue with <a href="#/lesson/staff-kafka-deep">Kafka in depth</a>.</p>`,
+`<p>הרעיונות עוברים איתך, ובעיקר השמות משתנים. בטבלה הזאת העמודה האחרונה היא החשובה, כי היא אומרת איפה הדמיון נגמר:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Kinesis Data Streams</td><td>Event Hubs</td><td>Pub/Sub (או Managed Service for Apache Kafka)</td><td>Event Hubs: partitions ו-throughput units (גם TU של Standard הוא 1 MB בשנייה פנימה ו-2 MB בשנייה החוצה) ו-endpoint תואם Kafka. ב-Pub/Sub אין shards לתכנן; הסדר נשמר לכל ordering key, ו-replay נעשה עם seek לזמן או ל-snapshot</td></tr>
 <tr><td>Firehose</td><td>Event Hubs Capture (ל-Blob / ADLS, ב-Avro או Parquet); Stream Analytics</td><td>BigQuery ו-Cloud Storage subscriptions של Pub/Sub; תבניות של Dataflow</td><td>שלושתם נותנים "stream ל-lake בלי קוד consumer"; ל-Firehose יש את רשימת היעדים הרחבה ביותר</td></tr>
 <tr><td>MSK</td><td>ה-endpoint של Kafka ב-Event Hubs, או Confluent על Azure</td><td>Managed Service for Apache Kafka</td><td>Brokers אמיתיים של Kafka מול חזית שמדברת בפרוטוקול של Kafka; בודקים פערים בפיצ'רים (טרנזקציות, compaction) לפני מעבר</td></tr>
 </table>
-<p><strong>מעבר מ-Event Hubs:</strong> partitions הופכים ל-shards, ה-partition key נשאר partition key, consumer groups הופכים לאפליקציות KCL נפרדות או ל-consumers של enhanced fan-out, checkpoints ב-Blob Storage הופכים ל-leases של KCL ב-DynamoDB, ו-Capture הופך ל-delivery stream של Firehose. שים לב ל-retention (ב-Event Hubs Standard עד 7 ימים; ב-KDS ברירת המחדל היא 24 שעות).</p>`
+<p>ב<strong>מעבר מ-Event Hubs</strong> ההתאמה די ישירה. partitions הופכים ל-shards, וה-partition key נשאר partition key. consumer groups הופכים לאפליקציות KCL נפרדות או ל-consumers של enhanced fan-out. checkpoints ב-Blob Storage הופכים ל-leases של KCL ב-DynamoDB, ו-Capture הופך ל-delivery stream של Firehose. שים לב ל-retention: ב-Event Hubs Standard הוא עד 7 ימים, וב-KDS ברירת המחדל היא 24 שעות.</p>
+<p>נחזור לשעה הראשונה של המבצע. ה-producers עברו throttling כי partition key אחד שלח את רוב הקליקים ל-shard אחד, והתיקון הוא key עם הרבה ערכים. ה-consumer של ה-fraud עמד במקום בגלל record בעייתי אחד עם retries בלי סוף, והתיקון הוא כמה שורות קונפיגורציה. בשני המקרים הממוצע אמר שהכול בסדר.</p>
+<p>זכור את זה במשפט אחד: תחשוב לפי shard, לא לפי stream. כשאתה צריך work queue ולא log, קרא את השיעור על <a href="#/lesson/aws-sqs-sns">SQS ו-SNS</a>. כדי לראות את אותם רעיונות ב-Kafka, המשך אל <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>.</p>`
       )
     }
   ],

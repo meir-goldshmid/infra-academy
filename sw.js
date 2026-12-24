@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "02ee8c2c4553af5b";
+const VERSION = "32d076c7db1065e0";
 const FILES = {
  "content/agents-build.js": "feae3394bbddc326",
  "content/agents-llm.js": "5bfffdf23719821a",
@@ -21,7 +21,7 @@ const FILES = {
  "content/aws-eks.js": "56a9a4faeeffb818",
  "content/aws-resources-2.js": "dc8bf6b3c0ac3163",
  "content/aws-resources-3.js": "9e46f87eba75a31a",
- "content/aws-resources.js": "1161b4605b8a184e",
+ "content/aws-resources.js": "ed8f2e8ebe3c4deb",
  "content/aws-static-site.js": "c13318a210b71155",
  "content/azure-hybrid.js": "6d6be9a3f378bd29",
  "content/azure-resources-2.js": "bc947f8fe95b60d7",
@@ -166,7 +166,7 @@ const FILES = {
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "c0379f11157508c1",
+ "content/lesson-dates.js": "e72083c2b967d4e7",
  "content/libs-ai-ts.js": "25adb48dfcd6b7a1",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "cadec350651bc301",
@@ -204,7 +204,7 @@ const FILES = {
  "content/principal-architecture.js": "4db43f524bbd8e50",
  "content/principal-code.js": "3c61084d63c2e0bc",
  "content/principal-data-scale.js": "cbc2ad9de278950e",
- "content/principal-design.js": "69a8789551ff2ca4",
+ "content/principal-design.js": "9fcbdf4db3ffe491",
  "content/principal-essentials.js": "f235c9c6835266d7",
  "content/principal-integration.js": "4f44702f91b44575",
  "content/principal-isolation.js": "e9e60e9ff917eb1a",
