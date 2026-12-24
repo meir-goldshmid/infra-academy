@@ -18,9 +18,9 @@ window.INFRA.lessons.push({
     he: "Prometheus עושה pull ל-metrics מ-targets שהוא מגלה בעצמו, מחזיק את הסדרות הפעילות ב-RAM ומחשב rules מקומית; בפרודקשן מאלפים אותו עם relabeling, recording rules, גבולות cardinality קשוחים, זוג HA ו-remote storage (Thanos/Mimir/VictoriaMetrics) לטווח הארוך."
   },
   intro: {
-    en: `<p>A team ships a small change on a Tuesday: one new label, <code>request_id</code>, on an HTTP metric. By the afternoon Prometheus is using twice its usual memory, and then it is killed.The second replica dies in the same minute. The dashboards are empty and no alert goes out, because the thing that sends alerts is the thing that broke.</p>
+    en: `<p>A team ships a small change on a Tuesday: one new label, <code>request_id</code>, on an HTTP metric. By the afternoon Prometheus is using twice its usual memory, and then it is killed. The second replica dies in the same minute. The dashboards are empty and no alert goes out, because the thing that sends alerts is the thing that broke.</p>
 <p>In production you have to decide what Prometheus scrapes, what it may keep, who gets woken up, and where a year of history lives. By the end you'll be able to size a Prometheus server, find the metric that is eating its memory, and explain what an HA pair does and doesn't protect.</p>`,
-    he: `<p>צוות משחרר ביום שלישי שינוי קטן: label חדש אחד, <code>request_id</code>, על metric של HTTP. אחר הצהריים Prometheus כבר תופס פי שניים זיכרון מהרגיל, ואז הוא נהרג.הרפליקה השנייה נופלת באותה דקה. ה-dashboards ריקים ואף alert לא יוצא, כי מי ששולח את ה-alerts הוא בדיוק מי שנשבר.</p>
+    he: `<p>צוות משחרר ביום שלישי שינוי קטן: label חדש אחד, <code>request_id</code>, על metric של HTTP. אחר הצהריים Prometheus כבר תופס פי שניים זיכרון מהרגיל, ואז הוא נהרג. הרפליקה השנייה נופלת באותה דקה. ה-dashboards ריקים ואף alert לא יוצא, כי מי ששולח את ה-alerts הוא בדיוק מי שנשבר.</p>
 <p>בפרודקשן צריך להחליט ממה Prometheus עושה scrape, מה מותר לו לשמור, את מי מעירים, ואיפה יושבת שנה של היסטוריה. בסוף השיעור תדע לתכנן את הגודל של שרת Prometheus, למצוא את ה-metric שאוכל לו את הזיכרון, ולהסביר על מה זוג HA מגן ועל מה לא.</p>`
   },
   analogy: {
@@ -70,8 +70,8 @@ window.INFRA.lessons.push({
 <p>This file is fine for one team. With thirty teams, who edits it?</p>`,
         he: `<p>Prometheus עובד בשיטת pull. בכל <code>scrape_interval</code> (בדרך כלל 15-30 שניות) הוא שולח <code>GET /metrics</code> לכל target, מפרסר את הטקסט שחזר ומוסיף את הדגימות ל-head block בזיכרון. ליתר ביטחון הוא כותב אותן גם ל-WAL (קיצור של write-ahead log) על הדיסק.</p>
 <p>ה-Pods מתחלפים כל הזמן, ולכן אף אחד לא יכול לתחזק את רשימת ה-targets ביד. זה התפקיד של <strong>service discovery</strong>: <code>kubernetes_sd_configs</code> עושה watch ל-API server והופך כל pod, endpoint או node ל-target. כל target מגיע עם שק של labels בשם <code>__meta_kubernetes_*</code>, ובהם כל מה ש-Kubernetes יודע עליו.</p>
-<p>עכשיו יש לך שתי הזדמנויות לסנן, וכדאי לזכור מי זאת מי. ה-<strong>relabel_configs</strong> רצים <em>לפני</em> ה-scrape ועובדים על ה-labels של ה-target: לשמור או להפיל target, לקבוע כתובת ו-path, להעתיק metadata ל-labels אמיתיים. ה-<strong>metric_relabel_configs</strong> רצים <em>אחרי</em> ה-scrape, על כל דגימה, והם קו ההגנה האחרון שלך מפני סדרות יקרות.</p>
-<p>הקונפיגורציה הבאה משתמשת בשניהם.קרא אותה מלמעלה למטה:</p>
+<p>עכשיו יש לך שתי הזדמנויות לסנן, וכדאי לזכור איזו היא איזו. ה-<strong>relabel_configs</strong> רצים <em>לפני</em> ה-scrape ועובדים על ה-labels של ה-target: לשמור או להפיל target, לקבוע כתובת ו-path, להעתיק metadata ל-labels אמיתיים. ה-<strong>metric_relabel_configs</strong> רצים <em>אחרי</em> ה-scrape, על כל דגימה, והם קו ההגנה האחרון שלך מפני סדרות יקרות.</p>
+<p>הקונפיגורציה הבאה משתמשת בשניהם. קרא אותה מלמעלה למטה:</p>
 <pre>scrape_configs:
   - job_name: kubernetes-pods
     scrape_interval: 30s
@@ -110,7 +110,7 @@ window.INFRA.lessons.push({
     {
       h: { en: "Letting every team own its rules: prometheus-operator", he: "כל צוות מחזיק את החוקים שלו: prometheus-operator" },
       body: {
-        en: `<p>In most clusters, nobody does. The <strong>prometheus-operator</strong> (shipped in kube-prometheus-stack) generates <code>prometheus.yml</code> from Kubernetes objects. A <code>ServiceMonitor</code> says "scrape the endpoints behind Services with these labels", and a <code>PrometheusRule</code> holds rules.Each team keeps its own monitoring next to its Deployment.</p>
+        en: `<p>In most clusters, nobody does. The <strong>prometheus-operator</strong> (shipped in kube-prometheus-stack) generates <code>prometheus.yml</code> from Kubernetes objects. A <code>ServiceMonitor</code> says "scrape the endpoints behind Services with these labels", and a <code>PrometheusRule</code> holds rules. Each team keeps its own monitoring next to its Deployment.</p>
 <p>Here is what the checkout team writes. Two lines deserve attention, and both have comments:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -153,7 +153,7 @@ spec:
 <p>The alert fires only if more than 2% of checkout requests return a 5xx for five minutes in a row. The labels say how serious it is and who owns it.</p>
 <blockquote>⚠️ Production tip: the #1 cause of "my ServiceMonitor does nothing" is a mismatch. The ServiceMonitor's labels must match the <code>serviceMonitorSelector</code> of the Prometheus CR, its namespace must be in <code>serviceMonitorNamespaceSelector</code>, and <code>port</code> is the <em>name</em> of the Service port, not its number. Validate rules in CI with <code>promtool check rules</code>.</blockquote>
 <p>The rule decided that something is wrong. It did not decide whom to wake.</p>`,
-        he: `<p>ברוב ה-clusters, אף אחד. ה-<strong>prometheus-operator</strong> (שמגיע עם kube-prometheus-stack) מייצר את <code>prometheus.yml</code> מתוך אובייקטים של Kubernetes. <code>ServiceMonitor</code> אומר "עשה scrape ל-endpoints שמאחורי Services עם ה-labels האלה", ו-<code>PrometheusRule</code> מחזיק rules. כל צוות מחזיק את ה-monitoring שלוליד ה-Deployment שלו.</p>
+        he: `<p>ברוב ה-clusters, אף אחד. ה-<strong>prometheus-operator</strong> (שמגיע עם kube-prometheus-stack) מייצר את <code>prometheus.yml</code> מתוך אובייקטים של Kubernetes. <code>ServiceMonitor</code> אומר "עשה scrape ל-endpoints שמאחורי Services עם ה-labels האלה", ו-<code>PrometheusRule</code> מחזיק rules. כל צוות מחזיק את ה-monitoring שלו ליד ה-Deployment שלו.</p>
 <p>זה מה שצוות ה-checkout כותב. שתי שורות ראויות לתשומת לב, ולשתיהן יש הערה:</p>
 <pre>apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -193,7 +193,7 @@ spec:
           annotations:
             summary: "checkout 5xx ratio {{ $value | humanizePercentage }}"
             runbook_url: https://runbooks.example.com/checkout/high-error-rate</pre>
-<p>ה-alert יורה רק אם יותר מ-2% מבקשות ה-checkout מחזירות 5xx במשך חמש דקות רצופות.ה-labels אומרים כמה זה חמור ומי הבעלים.</p>
+<p>ה-alert יורה רק אם יותר מ-2% מבקשות ה-checkout מחזירות 5xx במשך חמש דקות רצופות. ה-labels אומרים כמה זה חמור ומי הבעלים.</p>
 <blockquote>⚠️ טיפ לפרודקשן: הסיבה מספר 1 ל"ה-ServiceMonitor שלי לא עושה כלום" היא חוסר התאמה. ה-labels של ה-ServiceMonitor חייבים להתאים ל-<code>serviceMonitorSelector</code> של ה-Prometheus CR, ה-namespace שלו חייב להיות ב-<code>serviceMonitorNamespaceSelector</code>, ו-<code>port</code> הוא <em>השם</em> של ה-port ב-Service, לא המספר. בדוק rules ב-CI עם <code>promtool check rules</code>.</blockquote>
 <p>ה-rule החליט שמשהו לא בסדר. הוא לא החליט את מי להעיר.</p>`
       }
@@ -229,7 +229,7 @@ inhibit_rules:
 <blockquote>💡 Real world: run Alertmanager as a 3-replica cluster (gossip on port 9094) and point <em>every</em> Prometheus replica at <em>all</em> the Alertmanagers. Both Prometheus replicas send the same alert, and Alertmanager deduplicates it. Never load-balance Prometheus → Alertmanager through a single Service VIP.</blockquote>
 <p>All of this assumes that Prometheus is alive.</p>`,
         he: `<p>Prometheus רק מחליט שה-alert <em>יורה</em>. <strong>Alertmanager</strong> מחליט מי שומע עליו, כל כמה זמן, ובאיזו חבילה. הוא עובר על עץ routing, ובו ה-child הראשון שמתאים מנצח, אלא אם הגדרת <code>continue: true</code>. הוא מקבץ alerts לפי labels ומחכה קצת לפני השליחה, כך ש-200 Pods שנופלים ביחד הופכים להתראה אחת.</p>
-<p>נסה לעקוב בעץ הזה אחרי alert קריטיעם <code>team="data"</code>:</p>
+<p>נסה לעקוב בעץ הזה אחרי alert קריטי עם <code>team="data"</code>:</p>
 <pre>route:
   receiver: slack-default
   group_by: [alertname, cluster, namespace]
@@ -262,7 +262,7 @@ inhibit_rules:
       body: {
         en: `<p>Prometheus memory depends on the number of <strong>active series in the head block</strong> (the last ~2-3 hours), not on query load or retention. A series is one unique combination of metric name and label values, and the number of combinations is called cardinality. This is why <code>request_id</code> was fatal: every request created a new series.</p>
 <p>For planning, count roughly <strong>4-8 KB of RAM per active series</strong>, including headroom for ingestion and queries. With 1M series that gives a working set of ~6-8 GB, so give the pod a 12-16 GB limit. Disk is cheap by comparison, at ~1.3-2 bytes per sample. 1M series at 30s is 33k samples/s ≈ 2.9B samples/day ≈ <strong>4-6 GB/day</strong>.</p>
-<p>When memory climbs, these queries find the culprit.Start with the first one:</p>
+<p>When memory climbs, these queries find the culprit. Start with the first one:</p>
 <pre># total active series right now (and graph it over 7 days)
 prometheus_tsdb_head_series
 
@@ -293,7 +293,7 @@ count(count by (path) (http_requests_total{job="checkout"}))</pre>
 <p>You might still ask why the second replica didn't help.</p>`,
         he: `<p>הזיכרון של Prometheus נקבע לפי מספר <strong>הסדרות הפעילות ב-head block</strong> (בערך 2-3 השעות האחרונות), ולא לפי עומס השאילתות או ה-retention. סדרה היא צירוף ייחודי אחד של שם metric וערכי labels, ולמספר הצירופים קוראים cardinality. לכן <code>request_id</code> היה קטלני: כל בקשה יצרה סדרה חדשה.</p>
 <p>בתכנון, חשב בערך <strong>4-8 KB של RAM לכל סדרה פעילה</strong>, כולל מרווח ל-ingestion ולשאילתות. עם מיליון סדרות (1M) מתקבל working set של בערך 6-8 GB, אז תן ל-Pod limit של 12-16 GB. הדיסק זול בהשוואה, בערך 1.3-2 בייט לדגימה. מיליון סדרות כל 30 שניות הן 33 אלף דגימות בשנייה ≈ 2.9 מיליארד דגימות ביום ≈ <strong>4-6 GB ביום</strong>.</p>
-<p>כשהזיכרון מטפס, השאילתות האלה מוצאות את האשם.התחל בראשונה:</p>
+<p>כשהזיכרון מטפס, השאילתות האלה מוצאות את האשם. התחל בראשונה:</p>
 <pre># total active series right now (and graph it over 7 days)
 prometheus_tsdb_head_series
 
@@ -308,7 +308,7 @@ topk(10, scrape_series_added)
 
 # how many distinct values does one label have?
 count(count by (path) (http_requests_total{job="checkout"}))</pre>
-<p>עוד יותר מהיר הוא הדף <strong>Status → TSDB Status</strong> ב-UI (ה-API הוא <code>/api/v1/status/tsdb</code>). הוא מציג את ה-metrics עם הכי הרבה סדרות, את ה-labels עם הכי הרבה ערכים ואת זוגות ה-label-value שתופסים הכי הרבה זיכרון, ובדרך כלל רואים את האשם תוך שניות. אם השרת כבר למטה, הפקודה <code>promtool tsdb analyze /prometheus</code> קוראת את הקבצים בלי שרת חי.</p>
+<p>עוד יותר מהיר הוא הדף <code>Status → TSDB Status</code> ב-UI (ה-API הוא <code>/api/v1/status/tsdb</code>). הוא מציג את ה-metrics עם הכי הרבה סדרות, את ה-labels עם הכי הרבה ערכים ואת זוגות ה-label-value שתופסים הכי הרבה זיכרון, ובדרך כלל רואים את האשם תוך שניות. אם השרת כבר למטה, הפקודה <code>promtool tsdb analyze /prometheus</code> קוראת את הקבצים בלי שרת חי.</p>
 <p>כדי למנוע את המקרה הבא, מהדרך המועדפת לפחות מועדפת:</p>
 <ul>
 <li>לתקן את ה-instrumentation, למשל לרשום את תבנית ה-route במקום ה-path הגולמי.</li>
@@ -320,7 +320,7 @@ count(count by (path) (http_requests_total{job="checkout"}))</pre>
   expr: prometheus_tsdb_head_series / (prometheus_tsdb_head_series offset 1d) &gt; 1.5
   for: 30m</pre>
 <p>הוא יורה כשיש 50% יותר סדרות מאשר אתמול באותה שעה, במשך חצי שעה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: גם churn הורג. Deployment שמגלגל 50 Pods 20 פעמים ביום יוצר בכל rollout סדרות חדשות לכל שם של Pod, והישנות נשארות ב-head block שעות. churn גבוה יחד עם label של <code>pod</code> על histograms לכל Pod הוא OOM איטי קלאסי.</blockquote>
+<blockquote>⚠️ טיפ לפרודקשן: גם churn הורג. Deployment שמגלגל 20 פעמים ביום 50 Pods יוצר בכל rollout סדרות חדשות לכל שם של Pod, והישנות נשארות ב-head block שעות. churn גבוה יחד עם label של <code>pod</code> על histograms לכל Pod הוא OOM איטי קלאסי.</blockquote>
 <p>ועדיין אפשר לשאול למה הרפליקה השנייה לא עזרה.</p>`
       }
     },
@@ -390,8 +390,8 @@ remote_write:
   metrics_path: /federate
   params:
     'match[]': [ '{__name__=~"job:.*"}' ]   # only recording-rule outputs</pre>
-<blockquote>💡 מהשטח: מבנה נפוץ הוא "Prometheus לכל cluster (זוג HA, 15 יום מקומי) ← remote_write ל-Mimir או VictoriaMetrics (13 חודשים) ← Grafana שמכוון ל-store הגלובלי". ה-alerting rules עדיין מחושבים מקומית, ולכן ה-alerts ממשיכים לעבוד גם כשה-store המרכזי למטה.</blockquote>
-<p>בוא נריץ מחדש את יום שלישי ההוא כשהכול במקום. ה-label החדש מגיע לפרודקשן, ה-scrape של השירות האחד הזה עובר את ה-<code>sample_limit</code> ונכשל, והצוות מקבל alert שה-<code>up</code> שלו הוא 0. Prometheus, וה-alerts של כל השאר, ממשיכים לעבוד.</p>
+<blockquote>💡 מהשטח: מבנה נפוץ הוא "Prometheus לכל cluster (זוג HA עם 15 יום מקומי) ← remote_write ל-Mimir או VictoriaMetrics (13 חודשים) ← Grafana שמכוון ל-store הגלובלי". ה-alerting rules עדיין מחושבים מקומית, ולכן ה-alerts ממשיכים לעבוד גם כשה-store המרכזי למטה.</blockquote>
+<p>בוא נריץ מחדש את יום שלישי ההוא כשהכול במקום. ה-label החדש מגיע לפרודקשן, ה-scrape של השירות האחד הזה עובר את ה-<code>sample_limit</code> ונכשל, והצוות מקבל alert שה-<code>up</code> שלו ירד ל-0. בינתיים Prometheus וה-alerts של כל השאר ממשיכים לעבוד.</p>
 <p>זה מה שצריך לזכור: ה-RAM הולך אחרי סדרות פעילות, הדיסק הולך אחרי דגימות, ורפליקה שנייה מגנה עליך ממכונה שמתה אבל לא מנתונים גרועים. כדי לראות איך אותם נתונים עוברים ב-pipeline שלא תלוי ב-vendor, המשך אל השיעור על <a href="#/lesson/obs-otel-collector">ה-OpenTelemetry Collector</a>. כדי להחליט אילו alerts ראויים להעיר מישהו, קרא את השיעור על <a href="#/lesson/rel-runbooks-oncall">runbooks ו-on-call</a>.</p>`
       }
     }
@@ -1121,8 +1121,8 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
       - name: baseline
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
-<p>בין ה-policies יש OR: trace נשמר אם אחד מהם אומר "sample" (ללוגיקה מורכבת יותר יש policies של <code>and</code> / <code>composite</code>). להמתנה יש מחיר בזיכרון: 5,000 traces חדשים בשנייה × 10 שניות המתנה × בערך 20 spans × בערך 1 KB ≈ <strong>1 GB</strong> של spans בבאפר, לכל רפליקה אם התעבורה לא מפוצלת. תכנן את גודל הרפליקות בהתאם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: חשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>spanmetrics</code> ב-agent או בשכבה 1. metrics שנגזרים אחרי sampling של 5% שגויים מעצם ההגדרה. הרבה צוותים משלבים את שתי השיטות: head sampling של 25-50% ב-SDKs כדי להגביל את הנפח, ואז tail sampling ב-gateway.</blockquote>
+<p>בין ה-policies יש OR: כל trace נשמר אם אחד מהם אומר "sample" (ללוגיקה מורכבת יותר יש policies של <code>and</code> / <code>composite</code>). להמתנה יש מחיר בזיכרון: 5,000 traces חדשים בשנייה × 10 שניות המתנה × בערך 20 spans × בערך 1 KB ≈ <strong>1 GB</strong> של spans בבאפר, לכל רפליקה אם התעבורה לא מפוצלת. תכנן את גודל הרפליקות בהתאם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: חשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>spanmetrics</code> ב-agent או בשכבה 1. כל metric שנגזר אחרי sampling של 5% שגוי מעצם ההגדרה. הרבה צוותים משלבים את שתי השיטות: head sampling של 25-50% ב-SDKs כדי להגביל את הנפח, ואז tail sampling ב-gateway.</blockquote>
 <p>שמרת את ה-trace הנכון. האם אתה יודע מאיזה Pod הוא הגיע?</p>`
       }
     },

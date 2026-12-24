@@ -33,7 +33,7 @@ window.INFRA.lessons.push({
     {
       h: { en: "Where the password leaks from", he: "מאיפה הסיסמה דולפת" },
       body: {
-        en: `<p>Environment variables are a reasonable way to <em>deliver</em> a secret to a running process, but a terrible place to <em>store</em> one.The common leaks:</p>
+        en: `<p>Environment variables are a reasonable way to <em>deliver</em> a secret to a running process, but a terrible place to <em>store</em> one. The common leaks:</p>
 <ul>
 <li><strong>Git history</strong>: a <code>.env</code> file that was committed once and "deleted" in the next commit is still in every clone, fork and CI cache, forever.</li>
 <li><strong>Docker image layers</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> or a <code>COPY .env</code> stays in its layer. Anyone who runs <code>docker history</code> or unpacks the tarball can read it, even if a later layer removes the file.</li>
@@ -43,7 +43,7 @@ window.INFRA.lessons.push({
 <p>How fast does it matter? Bots scan public GitHub and find a new key within <strong>seconds to minutes</strong> of the push. If a credential has touched a public place, assume it's already in somebody's database.</p>
 <blockquote>💡 Real world: moving the password into a Kubernetes <code>Secret</code> isn't enough by itself. The object is only base64-encoded, not encrypted. Turn on encryption at rest for etcd (with a KMS provider) and restrict <code>get/list secrets</code> in RBAC. Permission to <code>list</code> secrets in a namespace is really permission to read all of them.</blockquote>
 <p>So we want one place that keeps the secret, checks who is asking, and writes down every access. Let's look at the best-known one.</p>`,
-        he: `<p>משתני סביבה הם דרך סבירה <em>להעביר</em> secret לתהליך שרץ, אבל מקום גרוע <em>לאחסן</em> אותו.הדליפות הנפוצות:</p>
+        he: `<p>משתני סביבה הם דרך סבירה <em>להעביר</em> secret לתהליך שרץ, אבל מקום גרוע <em>לאחסן</em> אותו. הדליפות הנפוצות:</p>
 <ul>
 <li><strong>היסטוריית Git</strong>: קובץ <code>.env</code> שנכנס פעם אחת ב-commit ו"נמחק" ב-commit הבא עדיין נמצא בכל clone, בכל fork ובכל cache של CI, לנצח.</li>
 <li><strong>Layers של Docker image</strong>: <code>ENV AWS_SECRET_ACCESS_KEY=...</code> או <code>COPY .env</code> נשארים ב-layer שלהם. כל מי שמריץ <code>docker history</code> או פותח את ה-tarball יכול לקרוא אותם, גם אם layer מאוחר יותר מוחק את הקובץ.</li>
@@ -58,7 +58,7 @@ window.INFRA.lessons.push({
     {
       h: { en: "Vault: a password that lives for one hour", he: "Vault: סיסמה שחיה שעה אחת" },
       body: {
-        en: `<p>HashiCorp Vault can simply store the password you already have. That's the <strong>KV v2</strong> engine, which keeps versions of every value.Compare the path in the commands with the path in the policy:</p>
+        en: `<p>HashiCorp Vault can simply store the password you already have. That's the <strong>KV v2</strong> engine, which keeps versions of every value. Compare the path in the commands with the path in the policy:</p>
 <pre>vault kv put secret/orders/stripe api_key=sk_live_...
 vault kv get -version=3 secret/orders/stripe
 vault kv rollback -version=2 secret/orders/stripe
@@ -85,7 +85,7 @@ lease_renewable    true
 password           A1a-8nWq...
 username           v-kubernet-orders-a-x7Tq2</pre>
 <p>The username in the output was invented for this request, and it's valid for one hour. Every dynamic secret comes with such a <strong>lease</strong>. The app (or Vault Agent) renews it, but only up to <code>max_ttl</code>, and then it must fetch a new one. During an incident, <code>vault lease revoke -prefix database/creds/orders-app</code> kills every credential issued for that role in one command.</p>
-<p>But how does Vault know who is asking? If the app needs a password to get a password, we've gained nothing. <strong>Auth methods</strong> solve this by turning an identity the workload already has into a Vault token: <code>kubernetes</code> (a ServiceAccount JWT), <code>aws</code> (a signed IAM request), <code>jwt/oidc</code> (CI runners, and SSO for humans) and <code>approle</code> (legacy machines).Kubernetes auth looks like this:</p>
+<p>But how does Vault know who is asking? If the app needs a password to get a password, we've gained nothing. <strong>Auth methods</strong> solve this by turning an identity the workload already has into a Vault token: <code>kubernetes</code> (a ServiceAccount JWT), <code>aws</code> (a signed IAM request), <code>jwt/oidc</code> (CI runners, and SSO for humans) and <code>approle</code> (legacy machines). Kubernetes auth looks like this:</p>
 <pre>vault auth enable kubernetes
 vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443
 vault write auth/kubernetes/role/orders \\
@@ -93,9 +93,9 @@ vault write auth/kubernetes/role/orders \\
   bound_service_account_namespaces=prod \\
   token_policies=orders token_ttl=1h</pre>
 <p>Now only Pods that run as the ServiceAccount <code>orders</code> in the namespace <code>prod</code> can log in, and they get exactly the <code>orders</code> policy.</p>
-<p>One operational detail: Vault starts <strong>sealed</strong>. Its storage is encrypted with a root key that it doesn't keep in plain text. By default <code>vault operator init</code> splits the unseal key into <strong>5 Shamir shares with a threshold of 3</strong>, so every restart needs 3 humans. In production, use <strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS or an HSM), so that Pods can restart at 3 AM without gathering people.You then get recovery keys instead of unseal keys.</p>
+<p>One operational detail: Vault starts <strong>sealed</strong>. Its storage is encrypted with a root key that it doesn't keep in plain text. By default <code>vault operator init</code> splits the unseal key into <strong>5 Shamir shares with a threshold of 3</strong>, so every restart needs 3 humans. In production, use <strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS or an HSM), so that Pods can restart at 3 AM without gathering people. You then get recovery keys instead of unseal keys.</p>
 <p>Vault is powerful, and it's also one more system to run. If you live in one cloud, there's a simpler option.</p>`,
-        he: `<p>HashiCorp Vault יכול פשוט לשמור את הסיסמה שכבר יש לך. זה ה-engine שנקרא <strong>KV v2</strong>, והוא שומר גרסאות של כל ערך.השווה בין הנתיב שבפקודות לנתיב שב-policy:</p>
+        he: `<p>HashiCorp Vault יכול פשוט לשמור את הסיסמה שכבר יש לך. זה ה-engine שנקרא <strong>KV v2</strong>, והוא שומר גרסאות של כל ערך. השווה בין הנתיב שבפקודות לנתיב שב-policy:</p>
 <pre>vault kv put secret/orders/stripe api_key=sk_live_...
 vault kv get -version=3 secret/orders/stripe
 vault kv rollback -version=2 secret/orders/stripe
@@ -130,14 +130,14 @@ vault write auth/kubernetes/role/orders \\
   bound_service_account_namespaces=prod \\
   token_policies=orders token_ttl=1h</pre>
 <p>עכשיו רק Pods שרצים עם ה-ServiceAccount בשם <code>orders</code> ב-namespace <code>prod</code> יכולים להתחבר, והם מקבלים בדיוק את ה-policy <code>orders</code>.</p>
-<p>פרט תפעולי אחד: Vault עולה במצב <strong>sealed</strong>. ה-storage שלו מוצפן עם root key שהוא לא מחזיק בטקסט גלוי. כברירת מחדל, <code>vault operator init</code> מפצל את ה-unseal key ל-<strong>5 חלקי Shamir עם סף של 3</strong>, ולכן כל restart דורש 3 בני אדם. בפרודקשן השתמש ב-<strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS או HSM), כדי ש-Pods יוכלו לעלות מחדש ב-3 בלילה בלי לאסוף אנשים.אז מקבלים recovery keys במקום unseal keys.</p>
+<p>פרט תפעולי אחד: Vault עולה במצב <strong>sealed</strong>. ה-storage שלו מוצפן עם root key שהוא לא מחזיק בטקסט גלוי. כברירת מחדל, <code>vault operator init</code> מפצל את ה-unseal key ל-<strong>5 חלקי Shamir עם סף של 3</strong>, ולכן כל restart דורש 3 בני אדם. בפרודקשן השתמש ב-<strong>auto-unseal</strong> (<code>seal "awskms"</code>, Azure Key Vault, GCP Cloud KMS או HSM), כדי ש-Pods יוכלו לעלות מחדש ב-3 בלילה בלי לאסוף אנשים. אז מקבלים recovery keys במקום unseal keys.</p>
 <p>Vault חזק מאוד, והוא גם עוד מערכת שצריך לתפעל. אם אתה חי בענן אחד, יש אפשרות פשוטה יותר.</p>`
       }
     },
     {
       h: { en: "The store your cloud already has", he: "ה-store שכבר יש בענן שלך" },
       body: {
-        en: `<p>Every cloud has a managed store. You don't run it or unseal it, and access goes through the IAM you already have.They differ mainly in the rotation row:</p>
+        en: `<p>Every cloud has a managed store. You don't run it or unseal it, and access goes through the IAM you already have. They differ mainly in the rotation row:</p>
 <table>
 <tr><th></th><th>AWS Secrets Manager</th><th>AWS SSM Parameter Store</th><th>Azure Key Vault</th><th>GCP Secret Manager</th></tr>
 <tr><td>Price</td><td>$0.40/secret/month + $0.05 per 10K calls</td><td>Standard: free (10K params, 4 KB). Advanced: $0.05/param/month, 8 KB</td><td>Per 10K operations; Premium tier for HSM-backed keys</td><td>~$0.06 per active version/month + $0.03 per 10K accesses</td></tr>
@@ -153,7 +153,7 @@ gcloud secrets versions access latest --secret=orders-db</pre>
 <p>None of these commands contains a password. The caller is identified by its cloud identity, and each read can be found later in the audit log.</p>
 <blockquote>⚠️ Production tip: once you enable purge protection in Azure Key Vault, you can't turn it off, and that's good. Without it, a compromised admin can delete <em>and purge</em> your vault, and every app that depends on it goes down with it.</blockquote>
 <p>Our orders service, though, runs as a Pod, and it expects a Kubernetes Secret or a file.</p>`,
-        he: `<p>לכל ענן יש store מנוהל. אתה לא מתפעל אותו ולא עושה לו unseal, והגישה עוברת דרך ה-IAM שכבר יש לך.ההבדל העיקרי ביניהם הוא בשורה של ה-rotation:</p>
+        he: `<p>לכל ענן יש store מנוהל. אתה לא מתפעל אותו ולא עושה לו unseal, והגישה עוברת דרך ה-IAM שכבר יש לך. ההבדל העיקרי ביניהם הוא בשורה של ה-rotation:</p>
 <table>
 <tr><th></th><th>AWS Secrets Manager</th><th>AWS SSM Parameter Store</th><th>Azure Key Vault</th><th>GCP Secret Manager</th></tr>
 <tr><td>מחיר</td><td>$0.40 ל-secret לחודש + $0.05 ל-10K קריאות</td><td>Standard: חינם (10K פרמטרים, 4 KB). Advanced: $0.05 לפרמטר לחודש, 8 KB</td><td>לפי 10K פעולות; Premium למפתחות מגובי HSM</td><td>בערך $0.06 לגרסה פעילה לחודש + $0.03 ל-10K גישות</td></tr>
@@ -174,7 +174,7 @@ gcloud secrets versions access latest --secret=orders-db</pre>
     {
       h: { en: "Getting the secret into a Pod", he: "להביא את ה-secret לתוך Pod" },
       body: {
-        en: `<p>There are two common ways. The first is the <strong>External Secrets Operator (ESO)</strong>. It reads from the external store and writes a normal Kubernetes <code>Secret</code>, and it refreshes that Secret on an interval.The app needs no code change. One object says where the store is, and the other which secret to copy:</p>
+        en: `<p>There are two common ways. The first is the <strong>External Secrets Operator (ESO)</strong>. It reads from the external store and writes a normal Kubernetes <code>Secret</code>, and it refreshes that Secret on an interval. The app needs no code change. One object says where the store is, and the other which secret to copy:</p>
 <pre>apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
@@ -217,7 +217,7 @@ spec:
 <p>So which one? ESO is simpler and works well with GitOps, but the value ends up in etcd. CSI keeps it out of etcd, but the Pod doesn't start if the store is unreachable, and after a rotation the app has to read the file again. There is also a third option, the <strong>Vault Agent injector</strong>: a sidecar that renders templates and renews leases.</p>
 <blockquote>⚠️ Production tip: a process reads its env vars once, when it starts. If you rotate a secret that is consumed as an env var, nothing changes until the Pod restarts. Use a mounted file and reload it when it changes, or pair ESO with Reloader (by stakater), which rolls the Deployment for you.</blockquote>
 <p>So how do we change the password without breaking the service?</p>`,
-        he: `<p>יש שתי דרכים נפוצות. הראשונה היא <strong>External Secrets Operator (ESO)</strong>. הוא קורא מה-store החיצוני, כותב <code>Secret</code> רגיל של Kubernetes ומרענן אותו כל פרק זמן קבוע.האפליקציה משתמשת בו כ-env var או כ-volume, בלי שינוי בקוד. אובייקט אחד אומר איפה ה-store, והשני איזה secret להעתיק:</p>
+        he: `<p>יש שתי דרכים נפוצות. הראשונה היא <strong>External Secrets Operator (ESO)</strong>. הוא קורא מה-store החיצוני, כותב <code>Secret</code> רגיל של Kubernetes ומרענן אותו כל פרק זמן קבוע. האפליקציה משתמשת בו כ-env var או כ-volume, בלי שינוי בקוד. אובייקט אחד אומר איפה ה-store, והשני איזה secret להעתיק:</p>
 <pre>apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
@@ -273,7 +273,7 @@ spec:
 <li>Revoke A. In the next rotation they swap roles.</li>
 </ol>
 <p>AWS Secrets Manager has this pattern built in. The staging labels move <code>AWSPENDING</code> → <code>AWSCURRENT</code> → <code>AWSPREVIOUS</code>, and for databases there is an "alternating users" rotation strategy.</p>
-<p>It's even better to catch a leak before it happens. Run <strong>secret scanning</strong> in pre-commit and CI, and let GitHub block the push.The last lines are what a developer sees when the push is blocked:</p>
+<p>It's even better to catch a leak before it happens. Run <strong>secret scanning</strong> in pre-commit and CI, and let GitHub block the push. The last lines are what a developer sees when the push is blocked:</p>
 <pre># pre-commit / CI: scan the working tree and full history
 gitleaks git -v --redact .
 gitleaks dir ./build-output
@@ -300,7 +300,7 @@ remote:   —— Amazon AWS Access Key ID ——</pre>
 <li>מבטלים את A. ב-rotation הבא הם מחליפים תפקידים.</li>
 </ol>
 <p>ב-AWS Secrets Manager התבנית הזאת מובנית. ה-staging labels עוברים <code>AWSPENDING</code> ← <code>AWSCURRENT</code> ← <code>AWSPREVIOUS</code>, ולדאטהבייסים יש אסטרטגיית rotation בשם "alternating users".</p>
-<p>עדיף עוד יותר לתפוס דליפה לפני שהיא קורית. הרץ <strong>secret scanning</strong> ב-pre-commit וב-CI, ותן ל-GitHub לחסום את ה-push.השורות האחרונות הן מה שמפתח רואה כשה-push נחסם:</p>
+<p>עדיף עוד יותר לתפוס דליפה לפני שהיא קורית. הרץ <strong>secret scanning</strong> ב-pre-commit וב-CI, ותן ל-GitHub לחסום את ה-push. השורות האחרונות הן מה שמפתח רואה כשה-push נחסם:</p>
 <pre># pre-commit / CI: scan the working tree and full history
 gitleaks git -v --redact .
 gitleaks dir ./build-output
@@ -456,7 +456,7 @@ window.INFRA.lessons.push({
       body: {
         en: `<p>In AWS the accounts are joined in an Organization. The <strong>management account</strong> owns the org and pays the bill, so don't run workloads in it. The other accounts are grouped into <strong>OUs</strong> (organizational units), which can be nested up to 5 levels. Typical ones are <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code> and <code>Suspended</code>.</p>
 <p>On an OU you can attach a <strong>Service Control Policy (SCP)</strong>. It's a ceiling on the permissions of every principal in the member accounts, including the root user of the account. An SCP grants nothing, it only caps. It does <em>not</em> apply to the management account or to service-linked roles. Each SCP can have up to 10,240 characters, and up to 10 can be attached to an OU or an account.</p>
-<p>Here are two rules that almost every org starts with.The first blocks all regions except two, and the second protects the logs. Try to guess why the first one uses <code>NotAction</code>:</p>
+<p>Here are two rules that almost every org starts with. The first blocks all regions except two, and the second protects the logs. Try to guess why the first one uses <code>NotAction</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [
@@ -487,7 +487,7 @@ window.INFRA.lessons.push({
 <p>If your company is on Azure or GCP, the names change but the idea doesn't.</p>`,
         he: `<p>ב-AWS ה-accounts מחוברים ל-Organization. ה-<strong>management account</strong> הוא הבעלים של ה-org ומשלם את החשבון, ולכן לא מריצים בו workloads. שאר ה-accounts מקובצים ל-<strong>OUs</strong> (organizational units), עם קינון של עד 5 רמות. נפוצים: <code>Security</code>, <code>Infrastructure</code>, <code>Workloads/Prod</code>, <code>Workloads/NonProd</code>, <code>Sandbox</code> ו-<code>Suspended</code>.</p>
 <p>על OU אפשר לחבר <strong>Service Control Policy (SCP)</strong>. זאת תקרת הרשאות על כל principal ב-member accounts, כולל ה-root user של ה-account. SCP לא נותן שום הרשאה, הוא רק מגביל. הוא <em>לא</em> חל על ה-management account ולא על service-linked roles. כל SCP יכול להכיל עד 10,240 תווים, ואפשר לחבר עד 10 כאלה ל-OU או ל-account.</p>
-<p>הנה שני כללים שכמעט כל org מתחיל איתם. הראשון חוסם את כל ה-regions חוץ משניים, והשני מגן על הלוגים.נסה לנחש למה הראשון משתמש ב-<code>NotAction</code>:</p>
+<p>הנה שני כללים שכמעט כל org מתחיל איתם. הראשון חוסם את כל ה-regions חוץ משניים, והשני מגן על הלוגים. נסה לנחש למה הראשון משתמש ב-<code>NotAction</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [

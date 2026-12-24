@@ -621,7 +621,7 @@ kubectl -n shop-restore get pvc,pods</pre>
     {
       h: { en: "Prove it, cut over, and write down how long it took", he: "להוכיח, לעבור, ולרשום כמה זמן זה לקח" },
       body: {
-        en: `<p>"The restore command exited 0" proves nothing.Check in layers, from the silliest mistake to the subtlest:</p>
+        en: `<p>"The restore command exited 0" proves nothing. Check in layers, from the silliest mistake to the subtlest:</p>
 <pre>-- 1. are you even in the right database?  (restores into 'postgres' are a classic)
 SELECT current_database(), pg_is_in_recovery(), now();
 
@@ -645,8 +645,8 @@ SELECT md5(string_agg(id::text || ':' || total::text, ',' ORDER BY id)) FROM ord
 <li><strong>The encryption key is lost.</strong> The backups were encrypted with a KMS key that was scheduled for deletion, or with a GPG passphrase that only one person knew.</li>
 <li><strong>Missing extensions or roles</strong>: <code>ERROR: role "app_rw" does not exist</code>, <code>type "geometry" does not exist</code>. Restore the globals and install the extensions first.</li></ul>
 <p>So "let's just restore it" turned out to mean: stop the job, restore next to production to 12:31:59, check, merge the deleted rows back, and keep the orders that came in since.</p>
-<p>Remember: a new target, UTC with an offset, proof before cutover, and a clock that runs the whole time. Then practise it once before you need it.Next: the backups that make this possible, in <a href="#/lesson/db-backups">database backups</a>, and the plan for losing a whole region, in <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`,
-        he: `<p>"פקודת השחזור החזירה 0" לא מוכיחה כלום.בודקים בשכבות, מהטעות הכי טיפשית עד הכי עדינה:</p>
+<p>Remember: a new target, UTC with an offset, proof before cutover, and a clock that runs the whole time. Then practise it once before you need it. Next: the backups that make this possible, in <a href="#/lesson/db-backups">database backups</a>, and the plan for losing a whole region, in <a href="#/lesson/rel-bcdr">disaster recovery</a>.</p>`,
+        he: `<p>"פקודת השחזור החזירה 0" לא מוכיחה כלום. בודקים בשכבות, מהטעות הכי טיפשית עד הכי עדינה:</p>
 <pre>-- 1. are you even in the right database?  (restores into 'postgres' are a classic)
 SELECT current_database(), pg_is_in_recovery(), now();
 

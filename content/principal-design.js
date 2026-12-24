@@ -15,9 +15,9 @@ INFRA.lessons.push({
     he: "ארכיטקטורה מתחילה בשאלות, לא בקופסאות: מי משתמש, כמה, כמה מהר, כמה נכון, כמה זמין, כמה מותר לזה לעלות — ולא פחות חשוב, מה אנחנו במפורש לא בונים."
   },
   intro: {
-    en: `<p>A ticket arrives with one line in it: "Build us a notification service." Two good engineers read it.One comes back with a cron job, the other with Kafka and four new services. Both could be right, because each engineer quietly answered questions that nobody had asked.</p>
+    en: `<p>A ticket arrives with one line in it: "Build us a notification service." Two good engineers read it. One comes back with a cron job, the other with Kafka and four new services. Both could be right, because each engineer quietly answered questions that nobody had asked.</p>
 <p>In this lesson we'll go through them in order: what the system does, which numbers it must meet, what we are deliberately leaving out, and which decisions we can't take back. At the end there is a checklist of 15 questions, and we'll use it on that one-line ticket.</p>`,
-    he: `<p>מגיע טיקט עם שורה אחת: "תבנו לנו notification service." שני מהנדסים טובים קוראים אותו.אחד חוזר עם cron job, והשני עם Kafka וארבעה שירותים חדשים. שניהם יכולים לצדוק, כי כל מהנדס ענה בשקט על שאלות שאף אחד לא שאל.</p>
+    he: `<p>מגיע טיקט עם שורה אחת: "תבנו לנו notification service." שני מהנדסים טובים קוראים אותו. אחד חוזר עם cron job, והשני עם Kafka וארבעה שירותים חדשים. שניהם יכולים לצדוק, כי כל מהנדס ענה בשקט על שאלות שאף אחד לא שאל.</p>
 <p>בשיעור הזה נעבור עליהן לפי הסדר: מה המערכת עושה, באילו מספרים היא צריכה לעמוד, מה אנחנו משאירים בחוץ בכוונה, ואילו החלטות אי אפשר לקחת בחזרה. בסוף יש צ'קליסט של 15 שאלות, ונפעיל אותו על הטיקט הזה בדיוק.</p>`
   },
   analogy: {
@@ -69,7 +69,7 @@ INFRA.lessons.push({
 <tr><td>Operability</td><td>Who is on-call? What's their skill set?</td><td>4 backend devs, no dedicated SRE</td></tr>
 </table>
 <p>Every answer in the right column can be tested, and every one rules out some designs.</p>
-<p>Two more NFRs hide in plain sight.One is <strong>time-to-market</strong>: a 6-week deadline kills any design that needs a new database.The other is <strong>team size</strong>: 5 engineers can't operate 30 microservices. Conway's law says a system ends up looking like the organization that builds it, and it will punish you if you ignore it.</p>
+<p>Two more NFRs hide in plain sight. One is <strong>time-to-market</strong>: a 6-week deadline kills any design that needs a new database. The other is <strong>team size</strong>: 5 engineers can't operate 30 microservices. Conway's law says a system ends up looking like the organization that builds it, and it will punish you if you ignore it.</p>
 <blockquote>⚠️ Production tip: People say "99.99%" casually. Translate it immediately: it is 4.3 minutes of downtime per month, which means no manual failover, multi-AZ everything and zero-downtime deploys. Then ask: "Are you willing to pay ~3x for that last nine?" Most stakeholders move down to 99.9% on the spot.</blockquote>
 <p>With numbers on the table, everybody starts adding wishes. That is the moment to decide what you won't do.</p>`,
         he: `<p>דרישות כמו מהירות, זמינות ועלות נקראות <strong>דרישות לא-פונקציונליות</strong>, או NFRs, והן קובעות את רוב הארכיטקטורה. הכלל פשוט: תמיד צא מהחדר עם <strong>מספר</strong>, אף פעם לא עם תואר כמו "מהיר", "scalable" או "מאובטח".אלה השאלות, עם תשובות שימושיות:</p>
@@ -86,7 +86,7 @@ INFRA.lessons.push({
 <tr><td>תפעול</td><td>מי ב-on-call? מה הסקילים שלהם?</td><td>4 מפתחי backend, אין SRE ייעודי</td></tr>
 </table>
 <p>כל תשובה בעמודה האחרונה ניתנת לבדיקה, וכל אחת פוסלת חלק מהתכנונים.</p>
-<p>יש עוד שתי NFRs שמסתתרות מול העיניים.אחת היא <strong>time-to-market</strong>: דדליין של 6 שבועות הורג כל תכנון שדורש database חדש. השנייה היא <strong>גודל הצוות</strong>: 5 מהנדסים לא יכולים לתפעל 30 microservices. חוק Conway אומר שהמערכת נראית בסוף כמו הארגון שבונה אותה, ומי שמתעלם ממנו משלם על זה.</p>
+<p>יש עוד שתי NFRs שמסתתרות מול העיניים. אחת היא <strong>time-to-market</strong>: דדליין של 6 שבועות הורג כל תכנון שדורש database חדש. השנייה היא <strong>גודל הצוות</strong>: 5 מהנדסים לא יכולים לתפעל 30 microservices. חוק Conway אומר שהמערכת נראית בסוף כמו הארגון שבונה אותה, ומי שמתעלם ממנו משלם על זה.</p>
 <blockquote>⚠️ טיפ לפרודקשן: אנשים זורקים "99.99%" בקלות. תרגם את זה מיד: מדובר ב-4.3 דקות השבתה בחודש, כלומר אין failover ידני, הכול multi-AZ, וכל deploy הוא בלי downtime. אחר כך שאל: "אתם מוכנים לשלם בערך פי 3 על התשעה האחרונה?" רוב בעלי העניין יורדים ל-99.9% במקום.</blockquote>
 <p>ברגע שיש מספרים על השולחן, כולם מתחילים להוסיף משאלות. זה הרגע להחליט מה לא תעשה.</p>`
       }
@@ -94,7 +94,7 @@ INFRA.lessons.push({
     {
       h: { en: "What are we not building?", he: "מה אנחנו לא בונים?" },
       body: {
-        en: `<p>The most powerful section of a design doc is <strong>Non-goals</strong>. It lists reasonable things that a reader might expect, and that you are deliberately not doing.It stops scope creep, ends arguments early, and tells reviewers what not to criticize:</p>
+        en: `<p>The most powerful section of a design doc is <strong>Non-goals</strong>. It lists reasonable things that a reader might expect, and that you are deliberately not doing. It stops scope creep, ends arguments early, and tells reviewers what not to criticize:</p>
 <pre>## Goals
 - Customers can place an order and get a confirmation in &lt; 2 s (p99).
 - No acknowledged order is ever lost (RPO = 0 for orders).
@@ -105,7 +105,7 @@ INFRA.lessons.push({
 - Active-active multi-region (single region, multi-AZ is enough for 99.95%).
 - Replacing the legacy invoicing system (we integrate via its existing API).
 - Real-time analytics dashboards (nightly export to the warehouse is fine).</pre>
-<p>Notice that none of the non-goals is silly.Each one is a good idea that somebody will ask for, and the line only says "not now".</p>
+<p>Notice that none of the non-goals is silly. Each one is a good idea that somebody will ask for, and the line only says "not now".</p>
 <p>For the features that stay inside, <strong>MoSCoW</strong> gives a simple order of priority:</p>
 <ul>
 <li><strong>Must</strong>: without it the launch is pointless or illegal (checkout, payment, an audit log for PCI).</li>
@@ -117,7 +117,7 @@ INFRA.lessons.push({
 <p>Then ask a second question: "Is it hard to add later?" The data model, IDs, auth, multi-tenancy and audit trails are all hard to retrofit, so they move up the list even when no user asks for them.</p>
 <blockquote>💡 Real world: Many principals use a rule of thumb that the "Must" items should be ≤ 60% of the estimated effort. If everything is a Must, nothing is, and the deadline will choose for you in the worst possible way.</blockquote>
 <p>So some decisions are much more expensive to change than others, and they deserve different treatment.</p>`,
-        he: `<p>הסעיף הכי חזק ב-design doc הוא <strong>Non-goals</strong>. יש בו רשימה של דברים סבירים שקורא יכול לצפות להם, ושאתה בכוונה לא עושה. הוא עוצר זחילת scope, סוגר ויכוחים מוקדם, ואומר ל-reviewers על מה לא להעיר.למשל:</p>
+        he: `<p>הסעיף הכי חזק ב-design doc הוא <strong>Non-goals</strong>. יש בו רשימה של דברים סבירים שקורא יכול לצפות להם, ושאתה בכוונה לא עושה. הוא עוצר זחילת scope, סוגר ויכוחים מוקדם, ואומר ל-reviewers על מה לא להעיר. למשל:</p>
 <pre>## Goals
 - Customers can place an order and get a confirmation in &lt; 2 s (p99).
 - No acknowledged order is ever lost (RPO = 0 for orders).
@@ -128,7 +128,7 @@ INFRA.lessons.push({
 - Active-active multi-region (single region, multi-AZ is enough for 99.95%).
 - Replacing the legacy invoicing system (we integrate via its existing API).
 - Real-time analytics dashboards (nightly export to the warehouse is fine).</pre>
-<p>שים לב שאף אחד מה-non-goals לא טיפשי.כל אחד מהם הוא רעיון טוב שמישהו עוד יבקש, והשורה רק אומרת "לא עכשיו".</p>
+<p>שים לב שאף אחד מה-non-goals לא טיפשי. כל אחד מהם הוא רעיון טוב שמישהו עוד יבקש, והשורה רק אומרת "לא עכשיו".</p>
 <p>לפיצ'רים שנשארים בפנים, <strong>MoSCoW</strong> נותן סדר עדיפויות פשוט:</p>
 <ul>
 <li><strong>Must</strong>: בלעדיו ההשקה חסרת טעם או לא חוקית (checkout, תשלום, audit log בשביל PCI).</li>
@@ -146,7 +146,7 @@ INFRA.lessons.push({
       h: { en: "Which decisions can't we take back?", he: "אילו החלטות אי אפשר לקחת בחזרה?" },
       body: {
         en: `<p>Jeff Bezos describes decisions as doors. A <strong>two-way door</strong> is a decision you can reverse cheaply, such as a library inside one service, a cache TTL or an instance type. Decide fast, or delegate it.</p>
-<p>A <strong>one-way door</strong> is expensive or impossible to reverse. The primary database, the public API contract, the ID format, the tenancy model, the cloud provider and the event schemas that other teams consume are all like that. Here you slow down, write the decision down, and get a review.Some examples:</p>
+<p>A <strong>one-way door</strong> is expensive or impossible to reverse. The primary database, the public API contract, the ID format, the tenancy model, the cloud provider and the event schemas that other teams consume are all like that. Here you slow down, write the decision down, and get a review. Some examples:</p>
 <table>
 <tr><th>Usually one-way</th><th>Usually two-way</th></tr>
 <tr><td>Public API shape &amp; auth model</td><td>Internal function signatures</td></tr>
@@ -168,7 +168,7 @@ INFRA.lessons.push({
 <blockquote>⚠️ Production tip: Before the design is approved, ask "who gets paged, and what will they see?" If the answer is "uh, the dev team, and logs maybe", the design is not done.</blockquote>
 <p>That's a lot to keep in your head, so let's put it all on one page.</p>`,
         he: `<p>Jeff Bezos מתאר החלטות כדלתות. <strong>דלת דו-כיוונית</strong> היא החלטה שאפשר להפוך בזול, כמו ספרייה בתוך service אחד, TTL של cache או סוג instance. החלט מהר, או האצל אותה למישהו אחר.</p>
-<p><strong>דלת חד-כיוונית</strong> היא החלטה שיקר או בלתי אפשרי להפוך. כאלה הם ה-database הראשי, חוזה ה-API הציבורי, פורמט ה-ID, מודל ה-tenancy, ספק הענן, וה-schemas של events שצוותים אחרים צורכים. כאן מאטים, כותבים את ההחלטה ומבקשים review.כמה דוגמאות:</p>
+<p><strong>דלת חד-כיוונית</strong> היא החלטה שיקר או בלתי אפשרי להפוך. כאלה הם ה-database הראשי, חוזה ה-API הציבורי, פורמט ה-ID, מודל ה-tenancy, ספק הענן, וה-schemas של events שצוותים אחרים צורכים. כאן מאטים, כותבים את ההחלטה ומבקשים review. כמה דוגמאות:</p>
 <table>
 <tr><th>בדרך כלל חד-כיוונית</th><th>בדרך כלל דו-כיוונית</th></tr>
 <tr><td>צורת ה-API הציבורי ומודל ה-auth</td><td>חתימות של פונקציות פנימיות</td></tr>
@@ -333,10 +333,10 @@ INFRA.lessons.push({
     he: "הופכים משתמשים לבקשות לשנייה, בקשות ל-cores, דאטה לטרהבייטים, והכול לדולרים — עם מקדם שיא, replication ו-headroom — לפני שמישהו קונה שרת אחד."
   },
   intro: {
-    en: `<p>You present a design for a new photo-sharing app.The reviewers nod, and then somebody from finance asks two short questions: "How many servers is that? And how much will it cost per month?" The room goes quiet, because nobody has done the arithmetic.</p>
-<p>The arithmetic fits on a napkin.In this lesson we'll take that app and go from users to requests per second, storage, servers, and finally dollars. You won't get an exact answer. You will know whether this is one Postgres or a sharded cluster, and which line of the bill is worth your time.</p>`,
-    he: `<p>אתה מציג תכנון לאפליקציה חדשה לשיתוף תמונות.ה-reviewers מהנהנים, ואז מישהו מהכספים שואל שתי שאלות קצרות: "כמה שרתים זה? וכמה זה יעלה בחודש?" החדר משתתק, כי אף אחד לא עשה את החשבון.</p>
-<p>החשבון נכנס על מפית.בשיעור הזה ניקח את האפליקציה הזאת ונתקדם ממשתמשים לבקשות לשנייה, לאחסון, לשרתים ולבסוף לדולרים. לא תקבל תשובה מדויקת, אבל תדע אם מדובר ב-Postgres אחד או ב-cluster עם sharding, ואיזו שורה בחשבון שווה את הזמן שלך.</p>`
+    en: `<p>You present a design for a new photo-sharing app. The reviewers nod, and then somebody from finance asks two short questions: "How many servers is that? And how much will it cost per month?" The room goes quiet, because nobody has done the arithmetic.</p>
+<p>The arithmetic fits on a napkin. In this lesson we'll take that app and go from users to requests per second, storage, servers, and finally dollars. You won't get an exact answer. You will know whether this is one Postgres or a sharded cluster, and which line of the bill is worth your time.</p>`,
+    he: `<p>אתה מציג תכנון לאפליקציה חדשה לשיתוף תמונות. ה-reviewers מהנהנים, ואז מישהו מהכספים שואל שתי שאלות קצרות: "כמה שרתים זה? וכמה זה יעלה בחודש?" החדר משתתק, כי אף אחד לא עשה את החשבון.</p>
+<p>החשבון נכנס על מפית. בשיעור הזה ניקח את האפליקציה הזאת ונתקדם ממשתמשים לבקשות לשנייה, לאחסון, לשרתים ולבסוף לדולרים. לא תקבל תשובה מדויקת, אבל תדע אם מדובר ב-Postgres אחד או ב-cluster עם sharding, ואיזו שורה בחשבון שווה את הזמן שלך.</p>`
   },
   analogy: {
     en: "Planning a wedding: 400 guests (DAU), but they don't all arrive at once — 70% show up in the first 30 minutes (peak factor). Each eats ~600 g of food (payload), the caterer needs a cook per 50 guests (per-server throughput), you book a hall for 450 just in case (headroom), and you multiply it all by the price per plate (cost). Nobody plans a wedding by 'let's see how many people come and buy food then'. Sizing is that arithmetic for systems.",
@@ -483,7 +483,7 @@ ingress (uploads) peak = 700 × 2.2 MB ≈ 1.5 GB/s ≈ 12 Gbps</pre>
     {
       h: { en: "Cache, servers, connections and partitions (steps 6–8)", he: "Cache, שרתים, connections ו-partitions (שלבים 6–8)" },
       body: {
-        en: `<p>Start with the <strong>cache</strong>. The usual assumption is the 80/20 rule: 20% of the items get 80% of the reads.We cache the hot feed entries and the metadata, and leave the photos to the CDN.</p>
+        en: `<p>Start with the <strong>cache</strong>. The usual assumption is the 80/20 rule: 20% of the items get 80% of the reads. We cache the hot feed entries and the metadata, and leave the photos to the CDN.</p>
 <pre>hot metadata = 20% × (~50M distinct items read/day) × 1 KB ≈ 10 GB
 + precomputed feeds: 10M DAU × 200 ids × 8 B ≈ 16 GB
 =&gt; ~30 GB working set -&gt; 3 Redis shards × 16 GB (+ replicas) = room to grow
@@ -528,7 +528,7 @@ CDN egress: ~10 PB/month × ~$0.02/GB                            ≈ $200,000
 -------------------------------------------------------------------------
 total ≈ $370k/month; compute &lt; 2% -&gt; optimize STORAGE &amp; EGRESS, not pods</pre>
 <p>The answer is about $370k a month, and almost none of it is servers. This is the real value of sizing: it tells you <strong>where to spend engineering time</strong>. Shrinking thumbnails from 60 KB to 30 KB (with WebP or AVIF) saves ~$100k a month. Tuning the Go code saves ~$500.</p>
-<p>Present the result as a table with the assumptions written next to it.Then a reviewer can attack an assumption ("50 feed views a day is too high") and not the conclusion.</p>
+<p>Present the result as a table with the assumptions written next to it. Then a reviewer can attack an assumption ("50 feed views a day is too high") and not the conclusion.</p>
 <blockquote>💡 Real world: Executives understand cost per unit: "$0.037 per DAU per month", or "$0.002 per order". Keep tracking it after launch. If it grows faster than usage, something is wrong, and often it is logs, egress or idle overprovisioning.</blockquote>
 <p>So the next time the room goes quiet, you have a path: users, seconds, peak, bytes, cores, dollars. The numbers will be off by some factor, and that's fine, as long as you wrote down what you assumed.</p>
 <p>To find out how far off they are, read about <a href="#/lesson/pr-validate-yourself">validating your own design</a>. For headroom and growth in a live system, continue to <a href="#/lesson/rel-capacity-planning">capacity planning</a>.</p>`,

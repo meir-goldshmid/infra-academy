@@ -488,7 +488,7 @@ INFRA.lessonDates = {
   "obs-datadog-victoriametrics":"2026-11-17",
   "obs-golden-signals":"2026-12-24",
   "obs-intro":"2026-12-24",
-  "obs-landscape":"2026-12-10",
+  "obs-landscape":"2026-12-24",
   "obs-logging-pipeline":"2026-12-24",
   "obs-logs":"2026-12-24",
   "obs-metrics":"2026-12-24",

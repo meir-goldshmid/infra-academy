@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "7f1e93b0bab1fff3";
+const VERSION = "02ee8c2c4553af5b";
 const FILES = {
  "content/agents-build.js": "feae3394bbddc326",
  "content/agents-llm.js": "5bfffdf23719821a",
@@ -36,7 +36,7 @@ const FILES = {
  "content/cloud-cross-tenant.js": "631819d871e79b8c",
  "content/cloud-events.js": "423e7e81b09f38b1",
  "content/cloud-more-2.js": "565d2eec70ad92e1",
- "content/cloud-more.js": "c3fbffe1958fd375",
+ "content/cloud-more.js": "f52930c5b76f5214",
  "content/cloud.js": "fb49557b020cf969",
  "content/cloudflare-edge.js": "c21c3f5c1162dd9e",
  "content/cloudflare-front-door.js": "0bee5b1c6c250d2d",
@@ -78,7 +78,7 @@ const FILES = {
  "content/cs/trig-calculus.js": "d1246e9b354156a3",
  "content/data-more-2.js": "8796c37a0cf8efb9",
  "content/data-more-3.js": "d059f364f761dcd1",
- "content/data-more.js": "64be1c628674d473",
+ "content/data-more.js": "d0cda62906c42439",
  "content/data-streaming.js": "0b613a5250cc1987",
  "content/data.js": "5c48a803e544724b",
  "content/decisions.js": "32b49bcb931610bb",
@@ -166,7 +166,7 @@ const FILES = {
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "67365da32dd0b30c",
+ "content/lesson-dates.js": "c0379f11157508c1",
  "content/libs-ai-ts.js": "25adb48dfcd6b7a1",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "cadec350651bc301",
@@ -189,8 +189,8 @@ const FILES = {
  "content/networking-more.js": "c7df9fb7f8275eaa",
  "content/networking.js": "0261d89cc9c0e915",
  "content/node-pools.js": "5119ddb0fbdcc8d6",
- "content/obs-landscape.js": "9bf7868cc84c87cf",
- "content/observability-more.js": "4dc7b2ea66ce08d7",
+ "content/obs-landscape.js": "9b185a6928809ec7",
+ "content/observability-more.js": "5bc14c39e18c5975",
  "content/observability.js": "624e155b5deb869b",
  "content/one-ip-many-apps.js": "64f4762c5b70a656",
  "content/paths.js": "0473f2ea6dec294b",
@@ -204,7 +204,7 @@ const FILES = {
  "content/principal-architecture.js": "4db43f524bbd8e50",
  "content/principal-code.js": "3c61084d63c2e0bc",
  "content/principal-data-scale.js": "cbc2ad9de278950e",
- "content/principal-design.js": "57d389b5d4764487",
+ "content/principal-design.js": "69a8789551ff2ca4",
  "content/principal-essentials.js": "f235c9c6835266d7",
  "content/principal-integration.js": "4f44702f91b44575",
  "content/principal-isolation.js": "e9e60e9ff917eb1a",
@@ -222,7 +222,7 @@ const FILES = {
  "content/python-runtime.js": "32f06eeb4b2024ba",
  "content/python-toolbox.js": "f219bd3fcdaac700",
  "content/refs.js": "09d78bbeb5e2798c",
- "content/reliability-more.js": "6a987a8f402dcf6f",
+ "content/reliability-more.js": "b7185a316a97228d",
  "content/reliability.js": "467c0dd1393e3132",
  "content/rightsizing-tools.js": "36bccaf5bed96915",
  "content/roles-client-qa.js": "90677a6ebe0f6154",

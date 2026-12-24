@@ -171,7 +171,7 @@ SELECT max(ts) AS last_replicated FROM dr_heartbeat;
 <tr><td><strong>RTO כולל</strong></td><td><strong>64 דק'</strong> (יעד 30)</td><td><strong>23.5 דק'</strong></td></tr></table>
 <p>ב-drill הראשון השלב הארוך ביותר היה בקשת quota, ומיד אחריו 18 דקות של החלטה. השני טיפוסי: בהרבה drill-ים החתיכה הכי גדולה היא <strong>ההחלטה האנושית</strong>, לא הטכנולוגיה. קריטריונים שסוכמו מראש מקצרים אותה דרמטית ("אם ב-region X יש מעל 50% שגיאות במשך 15 דקות ו-AWS Health מאשר, ה-IC רשאי לעשות failover בלי אישור VP").</p>
 <blockquote>💡 מהשטח: מדוד <em>RPO לכל data store</em>, לא רק ל-DB הראשי: S3 Cross-Region Replication, Redis, offsets של Kafka MirrorMaker, אינדקסים של search. (ב-S3, בלי RTC רוב האובייקטים משוכפלים תוך שניות אבל אין SLA, ועם Replication Time Control מקבלים 99.99% תוך 15 דקות.) ה-store שאף אחד לא מדד הוא זה שמפגר ב-6 שעות.</blockquote>
-<p>Drill #1 לקח 64 דקות, פי שניים מההבטחה. מאיפה מגיעות הפתעות כאלה?</p>`
+<p>ה-drill הראשון לקח 64 דקות, פי שניים מההבטחה. מאיפה מגיעות הפתעות כאלה?</p>`
       }
     },
     {
@@ -886,7 +886,7 @@ No action needed from you. Two enterprise accounts informed by their CSMs.</pre>
 <table><tr><th>לא לכתוב</th><th>לכתוב במקום</th><th>למה</th></tr>
 <tr><td>"מהנדס דחף config שבור"</td><td>"שינוי configuration גרם ל..."</td><td>blameless גם החוצה <em>וגם</em> פנימה; המערכת אפשרה את זה</td></tr>
 <tr><td>"AWS נפל"</td><td>"אנחנו רואים שגיאות מספק upstream ועובדים מולו"</td><td>עד שהספק מאשר, אתה עלול לטעות — וזה נשמע כמו התחמקות</td></tr>
-<tr><td>"Root cause: DNS"</td><td>"זיהינו סיבה סבירה ומיישמים תיקון"</td><td>טענות root cause מוקדמות נחזרות; חזרות הורסות אמינות</td></tr>
+<tr><td><bdi dir="ltr">"Root cause: DNS"</bdi></td><td>"זיהינו סיבה סבירה ומיישמים תיקון"</td><td>חוזרים בהם מטענות root cause מוקדמות, וזה הורס אמינות</td></tr>
 <tr><td>"יתוקן תוך 10 דקות"</td><td>"העדכון הבא עד 14:40"</td><td>מתחייבים לעדכונים, לא ל-ETA שאתה לא שולט בו</td></tr>
 <tr><td>"שום data לא נפגע"</td><td>"אין לנו אינדיקציה שהייתה גישה ל-data; החקירה נמשכת"</td><td>הצהרות מוחלטות הופכות לחבות משפטית אם יתברר שטעית</td></tr>
 <tr><td>"אנו מתנצלים על אי הנוחות"</td><td>"אנחנו מצטערים — אנחנו יודעים ש-checkout קריטי לעסק שלך"</td><td>ספציפי, כן, לוקח אחריות על ההשפעה</td></tr></table>
@@ -1103,7 +1103,7 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
   12090 sts.amazonaws.com.          ← global STS endpoint: can still mean us-east-1</pre>
 <p>שתי שורות אמורות להפתיע. <code>hooks.slack.com</code> אומר שכלי צ'אט יושב במסלול של כל זיכוי. ו-<code>sts.amazonaws.com</code> הוא ה-endpoint הגלובלי של STS. היום AWS עונה לו מתוך ה-Region של מי שקרא, אם ה-Region הזה מופעל כברירת מחדל, אבל Regions שהם opt-in ופניות שלא עוברות דרך שרת ה-DNS של Amazon עדיין מגיעות ל-us-east-1.</p>
 <p>אחרי שיש לך את הקשתות, סווג כל אחת: <strong>hard</strong> (הבקשה נכשלת בלעדיה), <strong>soft</strong> (פגיעה, אבל עובד), <strong>async</strong> (תור סופג השבתות), <strong>startup-only</strong> או <strong>control-plane only</strong>. רק ה-hard שייכות למכפלה שעשינו קודם.</p>
-<blockquote>💡 מהשטח: בהשבתה של Facebook ב-4 באוקטובר 2021, withdrawal של BGP הפך את ה-DNS שלהם לבלתי נגיש. הכלים הפנימיים, הגישה מרחוק ואפילו מערכות הכרטיסים שהמהנדסים היו צריכים בשביל התיקון היו תלויים באותה רשת. מסלול ההתאוששות חלק את אותו failure domain.</blockquote>
+<blockquote>💡 מהשטח: בהשבתה של Facebook ב-4 באוקטובר 2021 היה withdrawal של BGP, שהפך את ה-DNS שלהם לבלתי נגיש. הכלים הפנימיים, הגישה מרחוק ואפילו מערכות הכרטיסים שהמהנדסים היו צריכים בשביל התיקון היו תלויים באותה רשת. מסלול ההתאוששות חלק את אותו failure domain.</blockquote>
 <p>יש לך עכשיו שלושים קשתות וזמן לתקן שלוש. אילו שלוש?</p>`
       }
     },
@@ -1210,7 +1210,7 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
     { cmd: "python3 -c \"import math; deps=[0.9999,0.9995,0.999,0.9995,0.999]; a=math.prod(deps); print(f'{a:.5f} -> {(1-a)*8760:.1f} h/yr')\"", what: { en: "Compute the serial availability of a request path and the yearly downtime it implies.", he: "לחשב את הזמינות בטור של מסלול בקשה ואת ה-downtime השנתי שנגזר ממנה." } },
     { cmd: "kubectl get pods -A -o jsonpath='{range .items[*]}{.spec.containers[*].image}{\"\\n\"}{end}' | cut -d/ -f1 | sort | uniq -c | sort -rn", what: { en: "List the registries your cluster pulls from — each one is a startup dependency.", he: "לרשום את ה-registries שה-cluster מושך מהם — כל אחד מהם הוא תלות של startup." } },
     { cmd: "chronyc tracking | grep -E 'Reference|System time|Leap'", what: { en: "Check the node's time source and current offset; alert if it drifts beyond ~100 ms.", he: "לבדוק את מקור הזמן של ה-node ואת ה-offset הנוכחי; alert אם הוא סוטה מעבר לכ-100ms." } },
-    { cmd: "kubectl exec deploy/api -- env | grep -i AWS_STS_REGIONAL_ENDPOINTS", what: { en: "Verify workloads use regional STS endpoints rather than the global us-east-1 one.", he: "לוודא שה-workloads משתמשים ב-STS endpoints אזוריים ולא ב-endpoint הגלובלי של us-east-1." } }
+    { cmd: "kubectl exec deploy/api -- env | grep -i AWS_STS_REGIONAL_ENDPOINTS", what: { en: "Verify workloads use regional STS endpoints rather than the global one, which can still be served from us-east-1.", he: "לוודא שה-workloads משתמשים ב-STS endpoints אזוריים ולא ב-endpoint הגלובלי, שעדיין יכול להיות מוגש מ-us-east-1." } }
   ],
   mnemonic: {
     en: "\"Series multiplies the risk, parallel divides it — only if they don't fail together.\" And: \"If recovery needs it, it's a dependency.\"",
@@ -1260,7 +1260,7 @@ $ zcat resolver-query-logs/*.gz | jq -r '.query_name' | sort | uniq -c | sort -r
         { en: "Restarting all pods to refresh credentials", he: "לעשות restart לכל ה-Pod-ים כדי לרענן credentials" },
         { en: "Switching to long-lived IAM user access keys mid-incident", he: "לעבור באמצע האינסידנט ל-access keys ארוכי טווח של IAM user" }
       ], answer: 0,
-      explain: { en: "Regional STS endpoints remove the us-east-1 dependency in advance. The other options need changes or the impaired control plane during the incident.", he: "STS endpoints אזוריים מסירים מראש את התלות ב-us-east-1. שאר האפשרויות דורשות שינויים או את ה-control plane הפגוע בזמן האינסידנט." } }
+      explain: { en: "Regional STS endpoints remove any dependency on us-east-1 in advance. The other options need changes or the impaired control plane during the incident.", he: "STS endpoints אזוריים מסירים מראש כל תלות ב-us-east-1. שאר האפשרויות דורשות שינויים או את ה-control plane הפגוע בזמן האינסידנט." } }
   ],
   related: ["rel-ha", "rel-bcdr", "rel-chaos-engineering", "staff-cells-blast-radius", "rel-sli-slo-sla", "net-dns"]
 });
@@ -1291,7 +1291,7 @@ INFRA.lessons.push({
     {
       h: { en: "Which code burns the CPU? Continuous profiling", he: "איזה קוד שורף את ה-CPU? continuous profiling" },
       body: {
-        en: `<p>Start with the bill. A trace can tell you that a request spent 80 ms inside your service, but not in which function. A <strong>profiler</strong> can. It samples stack traces (typically ~100 times per second per CPU, for CPU profiles) and adds them up, so the functions that run most appear most.</p>
+        en: `<p>Start with the bill. A trace can tell you that a request spent most of its time inside your service, but not in which function. A <strong>profiler</strong> can. It samples stack traces (typically ~100 times per second per CPU, for CPU profiles) and adds them up, so the functions that run most appear most.</p>
 <p><strong>Continuous</strong> profiling does this all the time, in production, at ~1-3% overhead, and stores the profiles like time series. You can then ask "what was the API doing at 14:05 when p99 spiked?", or compare the hour before a deploy with the hour after it.</p>
 <p>The tool depends on your language and on how much you want to touch the code:</p>
 <table><tr><th>Tool</th><th>How</th><th>Notes</th></tr>
@@ -1315,7 +1315,7 @@ $ py-spy top --pid 1234
 $ py-spy record -o profile.svg --pid 1234 --duration 30</pre>
 <blockquote>⚠️ Production tip: eBPF profilers need to unwind stacks. Binaries compiled without frame pointers (common for C/C++ and older runtimes) give broken stacks, unless the profiler supports DWARF-based unwinding, and interpreted/JIT languages need runtime-specific support for symbols. And never expose <code>/debug/pprof</code> on a public port: it leaks internals and can be used to burn CPU.</blockquote>
 <p>The result usually opens as a colourful picture that few people were ever taught to read.</p>`,
-        he: `<p>נתחיל מהחשבון. trace יכול להגיד לך שבקשה בילתה 80 ms בתוך השירות שלך, אבל לא באיזו פונקציה. <strong>profiler</strong> יכול. הוא דוגם stack traces (בדרך כלל בערך 100 פעמים בשנייה לכל CPU, בפרופיל CPU) ומסכם אותם, כך שהפונקציות שרצות הכי הרבה מופיעות הכי הרבה.</p>
+        he: `<p>נתחיל מהחשבון. trace יכול להגיד לך שבקשה בילתה את רוב הזמן בתוך השירות שלך, אבל לא באיזו פונקציה. <strong>profiler</strong> יכול. הוא דוגם stack traces (בדרך כלל בערך 100 פעמים בשנייה לכל CPU, בפרופיל CPU) ומסכם אותם, כך שהפונקציות שרצות הכי הרבה מופיעות הכי הרבה.</p>
 <p><strong>Continuous</strong> profiling עושה את זה כל הזמן, ב-production, ב-overhead של בערך 1-3%, ושומר את הפרופילים כמו time series. אז אפשר לשאול "מה ה-API עשה ב-14:05 כשה-p99 קפץ?", או להשוות את השעה שלפני deploy לשעה שאחריו.</p>
 <p>הכלי תלוי בשפה שלך ובכמה אתה רוצה לגעת בקוד:</p>
 <table><tr><th>כלי</th><th>איך</th><th>הערות</th></tr>
