@@ -96,6 +96,8 @@
   if (!Array.isArray(S.lists)) S.lists = [];
   if (I.lists) I.lists.init(ctx);
   if (I.labsView) I.labsView.init(ctx);
+  if (I.editor) I.editor.init(ctx);
+  if (I.dojoView) I.dojoView.init(ctx);
 
   // ---------------- shell ----------------
   function applyLang() {
@@ -105,8 +107,8 @@
     $("#searchInput").placeholder = t("searchPlaceholder");
     const navGroups = [
       ["navGroupLearn", [["#/", "🏠", "navHome"], ["#/plan", "🗓", "navPlan"], ["#/paths", "🧭", "navPaths"], ["#/learn", "📚", "navTopics"], ["#/lists", "🔖", "navLists"]]],
-      ["navGroupPractice", [["#/labs", "🧪", "navLabs"], ["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
-      ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "⌨", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
+      ["navGroupPractice", [["#/dojo", "🥋", "navDojo"], ["#/code", "⌨", "navCode"], ["#/labs", "🧪", "navLabs"], ["#/play", "🎮", "navPlay"], ["#/oncall", "📟", "navOncall"], ["#/decide", "⚖", "navDecide"], ["#/interview", "🎯", "navInterview"], ["#/cs", "🎓", "navCS"], ["#/cards", "🃏", "navCards"]]],
+      ["navGroupRef", [["#/glossary", "📖", "navGlossary"], ["#/cookbook", "📋", "navCookbook"], ["#/ask", "🤖", "navAsk"]]]
     ];
     $("#nav").innerHTML = navGroups.map(([g, items]) => `<div class="nav-group"><div class="nav-h">${t(g)}</div>${items.map(([h, ic, k]) => `<a href="${h}" data-route="${h}"><span class="nav-i">${ic}</span><span>${t(k)}</span></a>`).join("")}</div>`).join("");
     // phone bottom tab bar: the places you use most + search + the full menu
@@ -145,6 +147,8 @@
     const views = { "": home, paths: viewPaths, decide, learn, tag: viewTag, tags: viewTag, track: viewTrack, lesson: viewLesson, play, oncall, cards, glossary, cookbook, ask };
     if (route === "cs" && window.CQ && CQ.render) { cleanup = CQ.render(app, hash.split("/").map(decodeURIComponent), ctx) || null; }
     else if (route === "labs" && I.labsView) { cleanup = I.labsView.render(app, hash.split("/").slice(1).map(decodeURIComponent)) || null; }
+    else if (route === "dojo" && I.dojoView) { cleanup = I.dojoView.render(app, hash.split("/").slice(1).map(decodeURIComponent)) || null; }
+    else if (route === "code" && I.editor) { cleanup = I.editor.render(app, hash.split("/").slice(1).map(decodeURIComponent)) || null; }
     else if (route === "lists" && I.lists) I.lists.render(app, hash.split("/").slice(1).map(decodeURIComponent));
     else if (I.plan && (route === "plan" || (route === "paths" && arg === I.plan.PATH_ID))) I.plan.render(app, route === "plan" ? hash.split("/").slice(1).map(decodeURIComponent) : []);
     else if (route === "interview" && I.interview) { cleanup = I.interview.render(app, hash.split("/").slice(1).map(decodeURIComponent), ctx) || null; }
@@ -194,15 +198,17 @@
   function enhanceCode(root) {
     $$("pre:not([data-enh])", root).forEach(pre => {
       pre.setAttribute("data-enh", "1");
-      if (pre.closest(".term, .diagram, .scenario-step, .formula")) return;
+      if (pre.closest(".term, .diagram, .scenario-step, .formula, .dj-code, .dj-res, .dj-after, .ce-ed")) return;
       const text = pre.textContent;
       if (!pre.children.length && text.length < 20000) pre.innerHTML = highlight(text);
       const box = document.createElement("div"); box.className = "codebox";
       const head = document.createElement("div"); head.className = "code-head";
-      head.innerHTML = `<span class="lang">${esc(guessLang(text))}</span>` +
+      const runs = I.editor && I.editor.runnable(text); // the sample really runs: open it as an editor
+      head.innerHTML = `<span class="lang">${esc(runs ? runs.name : guessLang(text))}</span>` + (runs ? `<button type="button" class="run">▶ ${S.lang === "he" ? "הרץ וערוך" : "Run and edit"}</button>` : "") +
         `<button type="button" class="wrap" title="Wrap long lines">↩ ${S.lang === "he" ? "גלישה" : "Wrap"}</button>` +
         `<button type="button" class="cp">${t("copy")}</button>`;
       head.querySelector(".cp").onclick = () => copy(text);
+      if (runs) head.querySelector(".run").onclick = () => I.editor.inline(box, text);
       head.querySelector(".wrap").onclick = () => { S.wrapCode = !S.wrapCode; save(); applyWrap(); };
       pre.parentNode.insertBefore(box, pre); box.appendChild(head); box.appendChild(pre);
     });
@@ -354,17 +360,15 @@
     const rel = [...new Set((l.related || []).filter(r => byId[r] && r !== l.id))];
     const before = rel.filter(r => (byId[r].level || 1) < lv || ((byId[r].level || 1) === lv && lessonIdx[r] < me)).slice(0, 5);
     const after = [...new Set([...rel.filter(r => !before.includes(r)), ...(backlinks[l.id] || []).filter(r => !before.includes(r))])].slice(0, 5);
-    const inPaths = PATHS.map(p => { const st = pathSteps(p); const i = st.findIndex(x => x.lesson === l.id);
-      return i < 0 ? "" : `<a class="chip path" href="#/paths/${p.id}">${p.icon} ${esc(L(p.title))} · ${i + 1}/${st.length}</a>`; }).join("");
-    return `<details class="card context" id="ctxBox" ${(S.ctxClosed != null ? S.ctxClosed : window.innerWidth < 700) ? "" : "open"}>
-      <summary>🧭 ${t("whereFits")}</summary>
-      <div class="ctx-grid">
-        <div><div class="ctx-h">${fmt("lessonNofM", tls.indexOf(l) + 1, tls.length)}</div><div class="chips"><a class="chip" href="#/track/${l.track}">${tr.icon} ${esc(L(tr.title))}</a></div>
-          ${inPaths ? `<div class="ctx-h">${t("inPaths")}</div><div class="chips">${inPaths}</div>` : ""}</div>
-        ${before.length ? `<div><div class="ctx-h">📌 ${t("beforeThis")}</div><div class="chips">${before.map(chip).join("")}</div></div>` : ""}
-        ${after.length ? `<div><div class="ctx-h">🚀 ${t("leadsTo")}</div><div class="chips">${after.map(chip).join("")}</div></div>` : ""}
-      </div>
-      <p class="muted ctx-hint">🔗 ${t("glossLinkHint")}</p></details>`;
+    const inPaths = PATHS.filter(p => pathSteps(p).some(x => x.lesson === l.id));
+    // three stops on one line: what to know first, this lesson, where it leads. Two links each; the rest open on demand.
+    const stop = (id) => `<li><a href="#/lesson/${id}">${esc(L(byId[id].title))}</a>${S.done[id] ? ` <span class="mp-ok">✓</span>` : ""}</li>`;
+    const links = (ids) => `<ul>${ids.slice(0, 2).map(stop).join("")}</ul>${ids.length > 2 ? `<details><summary>${fmt("moreN", ids.length - 2)}</summary><ul>${ids.slice(2).map(stop).join("")}</ul></details>` : ""}`;
+    if (!before.length && !after.length) return "";
+    return `<nav class="lmap" aria-label="${t("whereFits")}">
+      ${before.length ? `<div class="mp"><b class="mp-h">${t("beforeThis")}</b>${links(before)}</div>` : ""}
+      <div class="mp here"><b class="mp-h">${t("youAreHere")}</b><span>${esc(L(l.title))}</span><small><a href="#/track/${l.track}">${fmt("lessonNofM", tls.indexOf(l) + 1, tls.length)}${S.lang === "he" ? "" : " "}${esc(L(tr.title))}</a>${inPaths.length && !pathPos(l) ? `<br>${t("inPaths")}${S.lang === "he" ? "" : " "}${inPaths.slice(0, 2).map(p => `<a href="#/paths/${p.id}">${esc(L(p.title))}</a>`).join(", ")}` : ""}</small></div>
+      ${after.length ? `<div class="mp"><b class="mp-h">${t("leadsTo")}</b>${links(after)}</div>` : ""}</nav>`;
   }
 
   // glossary terms inside lesson text become tappable links (first occurrence of each term)
@@ -388,7 +392,7 @@
     if (!root) return; if (!glossMap) buildGloss(); if (!glossRe) return;
     const used = new Set(); let count = 0;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n =>
-      n.parentElement.closest("pre, code, a, h1, h2, h3, summary, .codebox, .cmd, .quiz, button, textarea, .chips, .fl-actors, .fl-hop, .fl-all") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      n.parentElement.closest("pre, code, a, h1, h2, h3, summary, .codebox, .cmd, .quiz, button, textarea, .chips, .lmap, .fl-actors, .fl-hop, .fl-all") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
     const BIDI = window.INFRA_BIDI;
     for (const node of nodes) {
@@ -519,7 +523,7 @@
   function topicTile(tr) {
     const ls = trackLessons(tr.id); const d = ls.filter(l => S.done[l.id]).length;
     const pct = ls.length ? Math.round(d / ls.length * 100) : 0;
-    const isNew = ["languages", "security", "agents"].includes(tr.id);
+    const isNew = ["languages", "security", "agents", "codedesign"].includes(tr.id);
     return `<a class="tile" href="#/track/${tr.id}" style="--tc:${tr.color}">
       <span class="tile-i">${tr.icon}</span><span class="tile-t"><b>${esc(L(tr.title))}${isNew ? ` <span class="badge">${t("newBadge")}</span>` : ""}</b><small>${ls.length} ${t("lessons")}${d ? ` · ${d} ✓` : ""}</small></span>
       <span class="ring" style="--p:${pct}"><i>${pct}%</i></span></a>`;
@@ -660,7 +664,7 @@
       <div class="lesson-list">${ls.length ? ls.map(l => { num++; const lv = l.level || 1; const head = lv !== lastLv ? `<h3 class="lv-head">${I.ui.level[S.lang][lv] || ""}</h3>` : ""; lastLv = lv; return head + `
         <a class="card lesson-item ${nx && nx.id === l.id ? "next" : ""}" href="#/lesson/${l.id}"><span class="lnum">${num}</span>
           <span class="licon">${l.icon || "📄"}</span>
-          <span class="ltext"><b>${esc(L(l.title))}</b><span>${esc(L(l.tldr))}</span>${tagsOf(l).length ? `<span class="ltags-mini">${tagsOf(l).slice(0, 4).map(x => "#" + esc(L(tagDef[x].label))).join(" ")}</span>` : ""}</span>
+          <span class="ltext"><b>${esc(L(l.title))}</b><span>${esc(L(l.tldr))}</span>${tagsOf(l).length ? `<span class="ltags-mini">${tagsOf(l).slice(0, 4).map(x => `<bdi dir="${document.documentElement.dir}">#${esc(L(tagDef[x].label))}</bdi>`).join(" ")}</span>` : ""}</span>
           <span class="tag">${I.ui.level[S.lang][l.level || 1] || ""}</span>
           <span class="tag">${l.minutes || 5} ${t("min")}</span>
           <span class="check ${S.done[l.id] ? "on" : ""}">${S.done[l.id] ? "✓" : ""}</span>
@@ -722,10 +726,11 @@
     for (const st of steps) {
       let h = "";
       if (st.k === "start") {
-        h = pathBar(l) + `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>` +
+        h = pathBar(l) + `<div class="tldr">⚡ ${esc(L(l.tldr))}</div>` + (l.intro ? `<div class="intro">${L(l.intro)}</div>` : "") + contextBox(l) +
           ((l.sections || []).length ? `<div class="card wyl"><div class="label">🗺 ${t("whatYouLearn")}</div><ol>${(l.sections || []).map(x => `<li>${esc(strip(L(x.h)))}</li>`).join("")}</ol></div>` : "") +
-          contextBox(l) +
           ((I.labsView && I.labsView.forLesson(l.id).length) ? `<div class="row">${I.labsView.forLesson(l.id).map(x => `<a class="btn small" href="#/labs/${x.id}">🧪 ${t("labsForLesson")}: ${esc(L(x.title))}</a>`).join("")}</div>` : "");
+        const kt = I.dojoView ? I.dojoView.forLesson(l.id) : [];
+        if (kt.length) h += `<div class="row">${kt.map(x => `<a class="btn small" href="#/dojo/k/${x.id}">🥋 ${t("dojoForLesson")}: ${esc(L(x.title))}</a>`).join("")}</div>`;
       } else if (st.k === "analogy") h = head(st, t("analogy")) + `<div class="card analogy"><div>${L(l.analogy)}</div></div>`;
       else if (st.sec) { const x = l.sections[+st.k.slice(1)]; h = head(st, esc(L(x.h))) + `<div class="section-body">${L(x.body)}</div>`; }
       else if (st.viz) h = `<div data-viz="${st.k}"></div>`;
@@ -769,11 +774,11 @@
             <span class="spacer"></span><button class="btn small" id="saveBtn" type="button"></button><button class="btn small mode-btn" id="modeBtn">${stepMode ? t("readAll") : t("stepMode")}</button></div>
           ${tagsOf(l).length ? `<div class="ltags">${tagsOf(l).map(x => tagChip(x)).join("")}</div>` : ""}
           ${stale ? `<div class="card" style="margin-bottom:14px;border-color:var(--warn,#e67700)">⚠ ${t("maybeOutdated")}</div>` : ""}
-          ${stepMode ? `<div class="stepper">${steps.map((st, i) => `<button class="dot" data-go="${i}" title="${esc(st.lb)}" aria-label="${esc(st.lb)}"></button>`).join("")}</div>
-            <div class="stepper-cap"><span id="stCount"></span> · <b id="stLabel"></b></div>` : ""}
+          ${stepMode ? `<details class="steps-m" id="stepsM"><summary><span class="stCount"></span><b id="stLabel"></b><i class="sm-bar"><i id="stBar"></i></i></summary>
+            <div class="sm-list">${steps.map((st, i) => `<button type="button" data-go="${i}"><span class="toc-n">${st.ic}</span><span>${esc(st.lb)}</span></button>`).join("")}</div></details>` : ""}
           ${steps.map((st, i) => `<section class="stp" id="sec-${st.k}" data-i="${i}">${html[st.k]}</section>`).join("")}
           ${stepMode ? `<div class="step-nav"><button class="btn" id="stBack">${arrowBack} ${t("stepBack")}</button>
-            <span class="step-hint muted small">${t("keysHint")}</span>
+            <span class="step-hint muted small stCount" title="${esc(t("keysHint"))}"></span>
             <button class="btn primary" id="stNext"></button></div>` : ""}
         </article>
         <aside class="toc">${steps.map((st, i) => `<a href="javascript:void 0" data-go="${i}"><span class="toc-n">${st.ic}</span><span>${esc(st.lb)}</span></a>`).join("")}</aside>
@@ -781,7 +786,6 @@
     const stops = []; cleanup = () => stops.forEach(f => { try { f(); } catch (e) {} });
     $$("[data-copy]", app).forEach(b => b.onclick = () => copy(b.dataset.copy));
     const saver = I.lists && I.lists.mountSave($("#saveBtn"), l, () => stepMode && steps[cur].sec ? +steps[cur].k.slice(1) + 1 : 0);
-    const cb = $("#ctxBox"); if (cb) cb.ontoggle = () => { S.ctxClosed = !cb.open; save(); };
     if (l.flow && $("#flowBox")) stops.push(mountFlow($("#flowBox"), l.flow));
     const unmount = {}, mountViz = (st) => { // one at a time in step mode, so an animation never plays off-screen
       const el = st.viz && $(`[data-viz="${st.k}"]`, app); if (!el) return;
@@ -804,7 +808,7 @@
       const sc = mountSim($("#lessonSim"), l.playground); if (typeof sc === "function") stops.push(sc);
     };
     $("#modeBtn").onclick = () => { S.readAll = !S.readAll; save(); render(); };
-    const secs = $$(".stp", app), tocs = $$(".toc [data-go]", app), dots = $$(".stepper .dot", app);
+    const secs = $$(".stp", app), tocs = $$(".toc [data-go]", app), dots = $$(".sm-list [data-go]", app);
     if (!stepMode) {
       readBar(true); mountLessonSim(); steps.forEach(mountViz);
       tocs.forEach(a => a.onclick = () => { const x = secs[+a.dataset.go]; if (x) x.scrollIntoView({ behavior: "smooth" }); });
@@ -815,7 +819,7 @@
       secs.forEach((x, k) => x.classList.toggle("on", k === cur));
       dots.forEach((d, k) => { d.classList.toggle("on", k === cur); d.classList.toggle("seen", k < cur); });
       tocs.forEach((a, k) => { a.classList.toggle("on", k === cur); a.classList.toggle("seen", k < cur); });
-      $("#stCount").textContent = `${cur + 1}/${n}`; $("#stLabel").textContent = steps[cur].lb;
+      $$(".stCount", app).forEach(x => { x.textContent = fmt("stepOf", cur + 1, n); }); $("#stLabel").textContent = steps[cur].lb; $("#stBar").style.width = (cur + 1) / n * 100 + "%"; $("#stepsM").open = false;
       $("#stBack").disabled = cur === 0;
       $("#stNext").textContent = cur === n - 1 ? (S.done[l.id] ? t("next") : t("stepFinishBtn")) : `${t("stepContinue")}: ${steps[cur + 1].lb} ${arrowFwd}`;
       if (steps[cur].k === "play") mountLessonSim();
@@ -1054,7 +1058,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     const idx = [];
     const both = (o) => o ? (typeof o === "string" ? o : (o.en || "") + " " + (o.he || "")) : "";
     lessons.forEach(l => idx.push({ type: "📄", href: `#/lesson/${l.id}`, title: () => `${l.icon || ""} ${L(l.title)}`, sub: () => L(l.tldr),
-      hay: [both(l.title), l.id, both(l.tldr), tagsOf(l).map(x => x + " " + both(tagDef[x].label)).join(" ")].join(" ").toLowerCase(), body: strip([(l.sections || []).map(s => both(s.h) + " " + both(s.body)).join(" "), both(l.analogy), both(l.mnemonic)].join(" ")).toLowerCase() }));
+      hay: [both(l.title), l.id, both(l.tldr), tagsOf(l).map(x => x + " " + both(tagDef[x].label)).join(" ")].join(" ").toLowerCase(), body: strip([l.intro ? both(l.intro) : "", (l.sections || []).map(s => both(s.h) + " " + both(s.body)).join(" "), both(l.analogy), both(l.mnemonic)].join(" ")).toLowerCase() }));
     TAGDEFS.filter(d => tagLessons[d.id]).forEach(d => idx.push({ type: "🏷", href: `#/tag/${d.id}`, title: () => `${d.icon} ${L(d.label)}`, sub: () => `${tagLessons[d.id].length} ${t("lessons")}`, hay: (d.id + " " + both(d.label)).toLowerCase(), body: "" }));
     I.glossary.forEach(g => idx.push({ type: "📖", href: g.lesson ? `#/lesson/${g.lesson}` : "#/glossary", title: () => g.term, sub: () => L(g.def), hay: (g.term + " " + both(g.def)).toLowerCase(), body: "" }));
     lessons.forEach(l => (l.handsOn || []).forEach(h => idx.push({ type: "⌨", href: `#/lesson/${l.id}`, title: () => h.cmd, sub: () => strip(L(h.what)), hay: (h.cmd + " " + strip(both(h.what))).toLowerCase(), body: "" })));
@@ -1064,6 +1068,7 @@ If the answer is worth keeping, also add it as a new lesson (or extend this one)
     (I.problems || []).forEach(p => idx.push({ type: "🧩", href: `#/interview/code/${p.id}`, title: () => `${p.icon || ""} ${L(p.title)}${p.leetcode ? " (LC " + p.leetcode + ")" : ""}`, sub: () => (p.tags || []).join(", "), hay: (both(p.title) + " " + (p.tags || []).join(" ") + " " + p.id + " lc" + (p.leetcode || "") + " " + (p.leetcode || "")).toLowerCase(), body: strip(both(p.statement)).toLowerCase() }));
     if (window.CQ && CQ.searchItems) CQ.searchItems(S.lang).forEach(({ u, l, text }) => idx.push({ type: "🎓", href: `#/cs/lesson/${u.id}/${l.id}`, title: () => `${l.emoji} ${l.title}`, sub: () => `${u.emoji} ${u.title}`, hay: (l.title + " " + u.title).toLowerCase(), body: strip(text).toLowerCase() }));
     (I.labs || []).forEach(l => idx.push({ type: "🧪", href: `#/labs/${l.id}`, title: () => `${l.icon || ""} ${L(l.title)}`, sub: () => strip(L(l.brief)).slice(0, 140), hay: (both(l.title) + " " + l.id + " " + l.topic + " lab").toLowerCase(), body: strip(both(l.brief) + " " + (l.tasks || []).map(x => both(x.t)).join(" ")).toLowerCase() }));
+    (I.katas || []).forEach(k => idx.push({ type: "🥋", href: `#/dojo/k/${k.id}`, title: () => L(k.title), sub: () => "Dojo · " + k.track, hay: (both(k.title) + " " + k.id + " " + k.track + " kata dojo").toLowerCase(), body: strip(both(k.task) + " " + both(k.learn)).toLowerCase() }));
     Object.entries(I.sims || {}).forEach(([id, s]) => idx.push({ type: "🎮", href: `#/play/${id}`, title: () => L(s.title), sub: () => L(s.desc), hay: (both(s.title) + " " + both(s.desc)).toLowerCase(), body: "" }));
     return idx;
   }

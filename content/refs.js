@@ -3405,5 +3405,90 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Command Line Interface Guidelines","u":"https://clig.dev/"},
     {"t":"Development Containers: Overview","u":"https://containers.dev/overview"},
     {"t":"Semantic Versioning 2.0.0","u":"https://semver.org/"}
+  ],
+  "oop-objects-classes": [
+    {"t":"C# docs: Object-oriented programming","u":"https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/"},
+    {"t":"TypeScript Handbook: Classes","u":"https://www.typescriptlang.org/docs/handbook/2/classes.html"},
+    {"t":"C# docs: Equality comparisons","u":"https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/expressions/equality"}
+  ],
+  "oop-four-pillars": [
+    {"t":"C# docs: Polymorphism","u":"https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism"},
+    {"t":"TypeScript Handbook: Classes (visibility, abstract)","u":"https://www.typescriptlang.org/docs/handbook/2/classes.html"},
+    {"t":"Python tutorial: Classes","u":"https://docs.python.org/3/tutorial/classes.html"}
+  ],
+  "oop-interfaces-contracts": [
+    {"t":"TypeScript Handbook: Type Compatibility","u":"https://www.typescriptlang.org/docs/handbook/type-compatibility.html"},
+    {"t":"C# docs: Interfaces","u":"https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces"},
+    {"t":"Python typing spec: Protocols","u":"https://typing.python.org/en/latest/spec/protocol.html"}
+  ],
+  "oop-composition-over-inheritance": [
+    {"t":"Design Patterns (Gamma, Helm, Johnson, Vlissides): the book's page","u":"https://www.informit.com/store/design-patterns-elements-of-reusable-object-oriented-9780201633610"},
+    {"t":"Effective Java, 3rd edition (Bloch): the book's page","u":"https://www.informit.com/store/effective-java-9780134685991"},
+    {"t":"Martin Fowler: Designed Inheritance","u":"https://martinfowler.com/bliki/DesignedInheritance.html"}
+  ],
+  "code-coupling-cohesion": [
+    {"t":"Martin Fowler: Reducing Coupling (IEEE Software)","u":"https://martinfowler.com/ieeeSoftware/coupling.pdf"},
+    {"t":"The Paperboy, the Wallet, and the Law of Demeter (Demeter project)","u":"https://www2.ccs.neu.edu/research/demeter/demeter-method/LawOfDemeter/paper-boy/demeter.pdf"},
+    {"t":"Martin Fowler: Tell Don't Ask","u":"https://martinfowler.com/bliki/TellDontAsk.html"}
+  ],
+  "api-vs-rest": [
+    {"t":"RFC 9110: HTTP Semantics (methods, safe and idempotent)","u":"https://www.rfc-editor.org/rfc/rfc9110.html"},
+    {"t":"Roy Fielding: Architectural Styles, chapter 5 (REST)","u":"https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm"},
+    {"t":"Martin Fowler: Richardson Maturity Model","u":"https://martinfowler.com/articles/richardsonMaturityModel.html"}
+  ],
+  "app-layers": [
+    {"t":"Martin Fowler: Presentation Domain Data Layering","u":"https://martinfowler.com/bliki/PresentationDomainDataLayering.html"},
+    {"t":"Patterns of Enterprise Application Architecture: Service Layer","u":"https://martinfowler.com/eaaCatalog/serviceLayer.html"},
+    {"t":"NestJS docs: Controllers","u":"https://docs.nestjs.com/controllers"}
+  ],
+  "mvc-mvvm": [
+    {"t":"Patterns of Enterprise Application Architecture: Model View Controller","u":"https://martinfowler.com/eaaCatalog/modelViewController.html"},
+    {"t":"Microsoft Learn: Overview of ASP.NET Core MVC","u":"https://learn.microsoft.com/en-us/aspnet/core/mvc/overview"},
+    {"t":"Microsoft Learn: Model-View-ViewModel","u":"https://learn.microsoft.com/en-us/dotnet/architecture/maui/mvvm"}
+  ],
+  "web-framework-choice": [
+    {"t":"React docs: Render and Commit","u":"https://react.dev/learn/render-and-commit"},
+    {"t":"Vue docs: Introduction","u":"https://vuejs.org/guide/introduction.html"},
+    {"t":"Angular docs: Signals","u":"https://angular.dev/guide/signals"}
+  ],
+  "vue-deep": [
+    {"t":"Vue docs: Reactivity in Depth","u":"https://vuejs.org/guide/extras/reactivity-in-depth.html"},
+    {"t":"Vue docs: Reactivity Fundamentals","u":"https://vuejs.org/guide/essentials/reactivity-fundamentals.html"},
+    {"t":"Vue docs: Composables","u":"https://vuejs.org/guide/reusability/composables.html"}
+  ],
+  "solid-srp-ocp": [
+    {"t":"Robert C. Martin: The Single Responsibility Principle","u":"https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html"},
+    {"t":"Robert C. Martin: The Open Closed Principle","u":"https://blog.cleancoder.com/uncle-bob/2014/05/12/TheOpenClosedPrinciple.html"},
+    {"t":"TypeScript Handbook: Narrowing and exhaustiveness checking","u":"https://www.typescriptlang.org/docs/handbook/2/narrowing.html"}
+  ],
+  "solid-lsp-isp": [
+    {"t":"Liskov and Wing: A Behavioral Notion of Subtyping (paper)","u":"https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf"},
+    {"t":"memcached docs: Basic text protocol (expiration time)","u":"https://docs.memcached.org/protocols/basic/"},
+    {"t":".NET API: IList<T>","u":"https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.ilist-1"}
+  ],
+  "solid-dip-di": [
+    {"t":".NET docs: Dependency injection (scope validation)","u":"https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/overview"},
+    {"t":".NET docs: Service lifetimes","u":"https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-lifetimes"},
+    {"t":"Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern","u":"https://martinfowler.com/articles/injection.html"}
+  ],
+  "code-smells-refactoring": [
+    {"t":"Refactoring catalog (refactoring.com)","u":"https://refactoring.com/catalog/"},
+    {"t":"Martin Fowler: Code Smell","u":"https://martinfowler.com/bliki/CodeSmell.html"},
+    {"t":"Martin Fowler: Definition Of Refactoring","u":"https://martinfowler.com/bliki/DefinitionOfRefactoring.html"}
+  ],
+  "oop-domain-modeling": [
+    {"t":"Martin Fowler: Value Object","u":"https://martinfowler.com/bliki/ValueObject.html"},
+    {"t":"Martin Fowler: Anemic Domain Model","u":"https://martinfowler.com/bliki/AnemicDomainModel.html"},
+    {"t":"C# reference: Records","u":"https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record"}
+  ],
+  "oop-under-the-hood": [
+    {"t":"What's new in the .NET 10 runtime (devirtualization, stack allocation)","u":"https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/runtime"},
+    {"t":"JEP 519: Compact Object Headers","u":"https://openjdk.org/jeps/519"},
+    {"t":".NET runtime docs: Virtual Stub Dispatch","u":"https://github.com/dotnet/runtime/blob/main/docs/design/coreclr/botr/virtual-stub-dispatch.md"}
+  ],
+  "solid-tradeoffs": [
+    {"t":"Martin Fowler: Yagni","u":"https://martinfowler.com/bliki/Yagni.html"},
+    {"t":"Martin Fowler: Beck Design Rules","u":"https://martinfowler.com/bliki/BeckDesignRules.html"},
+    {"t":"Google Engineering Practices: What to look for in a code review","u":"https://google.github.io/eng-practices/review/reviewer/looking-for.html"}
   ]
 });

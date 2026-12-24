@@ -10,7 +10,7 @@ const files = process.argv.slice(2).length
   ? process.argv.slice(2)
   : fs.readdirSync(path.join(root, "content")).filter(f => f.endsWith(".js")).map(f => path.join("content", f));
 
-const TRACKS = ["foundations","linux","containers","kubernetes","networking","architecture","data","observability","reliability","cloud","git","staff","flows","principal","ai","python","languages","web","media","mastery","agents","security","math","azure","aws","gcp","gps"];
+const TRACKS = ["foundations","linux","containers","kubernetes","networking","architecture","data","observability","reliability","cloud","git","staff","flows","principal","ai","python","languages","codedesign","web","media","mastery","agents","security","math","azure","aws","gcp","gps"];
 const SIMS = ["lb","resources","queue","slo","cidr","firewall","scheduler","dr","cache","scaling","terminal","eviction","tcp","hashring","lsm","partition","livesync","sampler","iac","hostcfg","codes","mathcalc","netpol","hidden","trilat","route","fusion"];
 const errors = [];
 const sandbox = {}; sandbox.window = sandbox; // like a browser: window.INFRA and bare INFRA are the same
@@ -32,6 +32,7 @@ for (const l of I.lessons) {
   if (ids.has(l.id)) errors.push(`${w}: duplicate id`); ids.add(l.id);
   if (!TRACKS.includes(l.track)) errors.push(`${w}: bad track ${l.track}`);
   ["title","tldr","analogy","mnemonic"].forEach(k => bi(l[k], `${w}.${k}`));
+  if (l.intro) bi(l.intro, `${w}.intro`);
   if (!Array.isArray(l.sections) || l.sections.length < 2) errors.push(`${w}: needs sections`);
   (l.sections||[]).forEach((s,i) => { bi(s.h, `${w}.sections[${i}].h`); bi(s.body, `${w}.sections[${i}].body`); });
   (l.handsOn||[]).forEach((h,i) => { if (!h.cmd) errors.push(`${w}.handsOn[${i}] no cmd`); bi(h.what, `${w}.handsOn[${i}].what`); });
@@ -208,7 +209,7 @@ if (files.length >= 5) {
 // Use a maqaf-style hyphen: "ב-kubectl", "Pod-ים". js/bidi.js isolates the English run; the hyphen keeps the Hebrew prefix/suffix outside it.
 { const bidiFiles = files.concat(process.argv.slice(2).length ? [] :
     (fs.existsSync(path.join(root, "content/cs-he")) ? fs.readdirSync(path.join(root, "content/cs-he")).filter(f => f.endsWith(".js")).map(f => path.join("content/cs-he", f)) : [])
-      .concat(fs.readdirSync(path.join(root, "js")).filter(f => /^labs.*\.js$/.test(f)).map(f => path.join("js", f))));
+      .concat(fs.readdirSync(path.join(root, "js")).filter(f => /^(labs|dojo|editor).*\.js$/.test(f)).map(f => path.join("js", f))));
   for (const f of bidiFiles) {
     const src = fs.readFileSync(path.resolve(root, f), "utf8");
     const re = /(.{0,15})([א-ת][A-Za-z]|[A-Za-z][א-ת])(.{0,15})/g; let m;

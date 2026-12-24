@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "a8807f529d367523";
+const VERSION = "8b472631ccbeb316";
 const FILES = {
  "content/agents-build.js": "feae3394bbddc326",
  "content/agents-llm.js": "5bfffdf23719821a",
@@ -16,6 +16,7 @@ const FILES = {
  "content/ai-models.js": "410186ef5cd3dfcd",
  "content/ai-platform.js": "41d4ff2b19d926fa",
  "content/ai-security-ops.js": "85002894c717a906",
+ "content/app-architecture.js": "644828244f54cff7",
  "content/architecture.js": "5a6ebee393916da9",
  "content/aws-eks.js": "56a9a4faeeffb818",
  "content/aws-resources-2.js": "dc8bf6b3c0ac3163",
@@ -39,6 +40,8 @@ const FILES = {
  "content/cloud.js": "de3679ea1fce2a9d",
  "content/cloudflare-edge.js": "c21c3f5c1162dd9e",
  "content/cloudflare-front-door.js": "d070ea5ba3a55731",
+ "content/code-design.js": "54b99ab08c322d1f",
+ "content/code-examples.js": "67135898818c6e1f",
  "content/compilers.js": "c00e5455cdfd43c0",
  "content/compression.js": "46b34d693f3fd5f6",
  "content/concurrency-runtime.js": "113118817e964a45",
@@ -130,6 +133,18 @@ const FILES = {
  "content/k8s-platform-b.js": "0208ef7aa3e18200",
  "content/k8s-taints-deep.js": "ca2d74d70cdf8fda",
  "content/k8s-tools-landscape.js": "80ae3ad9ee0261ee",
+ "content/kata-argo.js": "347b6654883e92ec",
+ "content/kata-bicep.js": "714068b153f1c199",
+ "content/kata-csharp.js": "94a3e2c61bb29765",
+ "content/kata-go.js": "0249dd2c9ea173dc",
+ "content/kata-helm.js": "52f8342f8d77f6d4",
+ "content/kata-js.js": "dd3382cbb86389a9",
+ "content/kata-k8s.js": "e8f0908a6da089a5",
+ "content/kata-mongodb.js": "888902c5aeaf1142",
+ "content/kata-postgres.js": "ebef38374c10f56f",
+ "content/kata-python.js": "d8a947be3dee8f7c",
+ "content/kata-sqlserver.js": "2808cca0018df179",
+ "content/kata-terraform.js": "8654b572fce433a8",
  "content/kubernetes.js": "50e576bfe4687cf1",
  "content/labs-argo-helm.js": "ac4fa6762cf4e642",
  "content/labs-bicep.js": "96d4d527fabb2bf6",
@@ -150,8 +165,8 @@ const FILES = {
  "content/lang-jvm-dotnet-more.js": "97bd5555f45d1285",
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "2dbdd3099013f094",
- "content/languages.js": "d915616e663651ba",
- "content/lesson-dates.js": "7dd9f791fb4d8d9b",
+ "content/languages.js": "06bfe5d05a9dd7ec",
+ "content/lesson-dates.js": "f41b375f8a11e6ee",
  "content/libs-ai-ts.js": "25adb48dfcd6b7a1",
  "content/linux-deep.js": "5c1867a3fa65c824",
  "content/linux-more.js": "b1524c03bd8bc9be",
@@ -206,7 +221,7 @@ const FILES = {
  "content/python-core.js": "efb4b1268496dd63",
  "content/python-runtime.js": "0e62e0070dd29ff4",
  "content/python-toolbox.js": "f219bd3fcdaac700",
- "content/refs.js": "bb0e0498a42be0f3",
+ "content/refs.js": "09d78bbeb5e2798c",
  "content/reliability-more.js": "ae553eea91d1bd5d",
  "content/reliability.js": "a8cb2237c911a923",
  "content/rightsizing-tools.js": "36bccaf5bed96915",
@@ -214,7 +229,8 @@ const FILES = {
  "content/roles-data.js": "ac5f5d90f2dbff0a",
  "content/roles-dba.js": "f0353cecb3ca59eb",
  "content/roles-mobile.js": "8b8878c9a8800078",
- "content/roles.js": "e76a72e7e55d69f9",
+ "content/roles.js": "d9d0323e9cc8c015",
+ "content/runnable.js": "3099112f226ae7e5",
  "content/saas-private-connectivity.js": "76d3ebeacc535d88",
  "content/scenarios-k8s.js": "044a9d8d38dd5c73",
  "content/scenarios-staff.js": "49befa028f284b5d",
@@ -237,7 +253,7 @@ const FILES = {
  "content/storage-web-serverless.js": "ce6eac838c95317b",
  "content/subdomains-wildcards.js": "43a1c72ccd1ade61",
  "content/system-design-core.js": "6b84129008084e71",
- "content/tags.js": "6c5bff8d1d47fe18",
+ "content/tags.js": "7e6695367d549df9",
  "content/topics-b.js": "ebbd7f0ec8b2e720",
  "content/topics-c.js": "dc8dc2f2772268b0",
  "content/topics-d.js": "38a091fac56604a1",
@@ -249,19 +265,23 @@ const FILES = {
  "content/visuals.js": "0df5dae5cc03c1d5",
  "content/web-js.js": "ba246bf970d5ae96",
  "content/work-and-queries.js": "c7b94c4a1573251b",
- "css/style.css": "a6e497ec74e9e838",
- "css/theme.css": "ac19e56e9903bc1e",
+ "css/style.css": "4b6b4a8a11b96d7f",
+ "css/theme.css": "7be3a49b0a337856",
  "icons/apple-touch-icon.png": "c291492f60c8a504",
  "icons/icon-192.png": "2c5b1a4e113bc275",
  "icons/icon-512.png": "2ef5cf209e0e49a8",
  "icons/maskable-512.png": "4c76686ec709c5e5",
- "index.html": "2de7c2f403c650d0",
- "js/app.js": "7fe744ab850d8fdd",
- "js/bidi.js": "62d44098d8e91480",
+ "index.html": "d2c29008297ce0b2",
+ "js/app.js": "3d88922257b74fb4",
+ "js/bidi.js": "51b75b0311a7a55c",
  "js/cs-registry.js": "98b48417b978a8f5",
  "js/cs-widgets.js": "faf55c0501f344e8",
  "js/cs.js": "68686a2613df1d95",
- "js/i18n.js": "19dc2e5fa448f2b1",
+ "js/dojo-check.js": "d3a7138fed80cda1",
+ "js/dojo-worker.js": "6a4d36760b4fbf03",
+ "js/dojo.js": "2a6d9a72a43502e1",
+ "js/editor.js": "a6d2ef11e3170524",
+ "js/i18n.js": "4fb8dee416015486",
  "js/interview.js": "047f8aa11c44036c",
  "js/labs-bicep.js": "86a481ca39b74dd3",
  "js/labs-cilium.js": "19302132980cd89b",
@@ -273,7 +293,7 @@ const FILES = {
  "js/labs-k8s.js": "5c7587165f7354fd",
  "js/labs-net.js": "d713618789cea079",
  "js/labs-terraform.js": "4e611d7d814e8d11",
- "js/labs.js": "927f9610b4572b53",
+ "js/labs.js": "73e18f9093ff73c4",
  "js/lists.js": "d082d588543bb880",
  "js/plan.js": "5baea7ad68e59838",
  "js/pwa.js": "df231fedc36ee1e6",
@@ -345,6 +365,14 @@ async function font(e) {
   return hit;
 }
 
+// The Dojo's engines are big, so they are stored only when a reader first uses them. js/dojo-worker.js stores the
+// archives itself and removes old versions; the loader scripts it imports pass through here.
+async function engineFile(req) {
+  const cache = await caches.open("infra-academy-engines"), hit = await cache.match(req.url);
+  if (hit) return hit;
+  const res = await fetch(req); if (res.ok) await cache.put(req.url, res.clone()); return res;
+}
+
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
@@ -352,5 +380,6 @@ self.addEventListener("fetch", (e) => {
   const clean = url.origin + url.pathname;
   if (!clean.startsWith(BASE)) return;
   const path = clean.slice(BASE.length) || "index.html";
+  if (/^engines\/.+\.(m?js|json)$/.test(path) && url.searchParams.has("v")) { e.respondWith(engineFile(e.request)); return; }
   if (Object.prototype.hasOwnProperty.call(FILES, path)) e.respondWith(appFile(path, e.request));
 });

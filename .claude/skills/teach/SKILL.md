@@ -9,7 +9,8 @@ Turn `<topic>` (from the arguments: $ARGUMENTS) into a permanent lesson in the I
 
 1. Grep `content/` for the topic. If an existing lesson already covers it, tell the user which one (`#/lesson/<id>`) and ask whether to extend it or write a new, deeper lesson.
 2. Read `CONTENT_SCHEMA.md` and look at one existing lesson in the same track as a style reference.
-3. Write the lesson object following the schema exactly:
+3. Write the lesson object following the schema exactly, in the article voice ("Voice" in `CONTENT_SCHEMA.md`; model: `api-vs-rest`):
+   - an `intro` that opens with a situation, and every sample explained before and after;
    - accurate, practical, concrete (real commands, real YAML/config, real numbers);
    - a vivid analogy, 3-6 substantive sections with at least one `<blockquote>` "💡 Real world" / "⚠️ Production tip";
    - 2-5 `handsOn` commands, a mnemonic, 2-4 pitfalls, 2-3 interview Q&A, 3-4 quiz questions with plausible wrong options;

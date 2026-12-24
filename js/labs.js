@@ -34,6 +34,7 @@
     app.innerHTML = `<h1>🧪 ${tx("Labs", "מעבדות")}</h1>
       <p class="muted">${tx("Real tasks in a simulated terminal: kubectl, docker, helm, git, argocd and Linux network tools, against a world that changes when you type. Every lab ends with the follow-up questions an interviewer would ask next, from junior to principal.", "משימות אמיתיות בטרמינל מדומה: kubectl, docker, helm, git, argocd וכלי רשת של Linux, מול עולם שמשתנה כשאתה מקליד. כל מעבדה נגמרת בשאלות ההמשך שמראיין היה שואל, מ-junior עד principal.")}</p>
       <div class="row">${next ? `<a class="btn primary" href="#/labs/${next.id}">${doing ? tx("Continue", "המשך") : tx("Start here", "התחל כאן")}: ${esc(L(next.title))}</a>` : ""}<span class="tag">${done}/${all.length} ${tx("done", "הושלמו")}</span></div>
+      ${I.dojoView ? `<p>🥋 ${tx("Want to write the code and the YAML yourself, checked by the real tools?", "רוצה לכתוב את הקוד ואת ה-YAML בעצמך, מול הכלים האמיתיים?")} <a href="#/dojo">Dojo</a></p>` : ""}
       <div class="lab-levels">${LEVELS.map(x => `<div>${levelBadge(x.n)}<span class="muted small">${esc(tx(x.den, x.dhe))}</span></div>`).join("")}</div>
       <div class="lab-ladder" role="table">
         <div class="lab-row lab-head" role="row"><div role="columnheader"></div>${LEVELS.map(x => `<div role="columnheader">${esc(tx(x.en, x.he))}</div>`).join("")}</div>

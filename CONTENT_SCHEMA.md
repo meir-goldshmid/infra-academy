@@ -33,6 +33,7 @@ INFRA.lessons.push({
   minutes: 7,                   // reading time estimate
   title:   { en: "Pods", he: "Pods – היחידה הקטנה ביותר" },
   tldr:    { en: "One sentence that sticks.", he: "..." },
+  intro:   { en: "<p>The situation that opens the article.</p>", he: "..." },   // see "Voice"
   analogy: { en: "A memorable real-life analogy (2-4 sentences).", he: "..." },
   sections: [                   // 3-6 sections; the actual explanation
     { h: { en: "...", he: "..." }, body: { en: "<p>HTML</p>", he: "<p>HTML</p>" } }
@@ -61,6 +62,25 @@ heading (the heading becomes the step's name), lead with the point, and keep it 
 Allowed HTML in `body`: `<p> <ul> <ol> <li> <strong> <em> <code> <pre> <table> <tr> <th> <td> <br> <blockquote>`.
 Use `<blockquote>` for "💡 Real world" / "⚠️ Production tip" callouts. Use `<pre>` for YAML/config snippets.
 Escape `<` and `>` inside `<pre>`/`<code>` as `&lt;` `&gt;`. Strings use JS double quotes or template literals — make sure the file parses (`node --check`).
+
+### Voice: a lesson is an article, not notes
+
+Write the way a good tutorial site does: one person explaining something to another, from a problem to its solution. A reader should be able to
+follow it from the first line to the last without already knowing the answer. (Model lessons: `api-vs-rest`, `app-layers`, `vue-deep`.)
+
+- **Open with a situation** in `intro` (OPTIONAL `{ en, he }` HTML, 2-3 short paragraphs, shown after the tldr): a meeting, a bug, a task on the first
+  day. End it by saying what the reader will be able to do. Use it in every new lesson.
+- **Headings speak**: "The page that stopped updating", "So what does REST add?", not "Reactivity internals".
+- **One step at a time**: say why we need the next thing, show it, then say what just happened. Every code sample gets a sentence before it (what to
+  look for) and a paragraph after it (what the output means). Never leave a sample or a table without explanation.
+- **Full sentences and short paragraphs** (2-4 sentences). Bullets only for real lists, tables only to compare. If four bullets each hold a separate
+  idea, they are four paragraphs.
+- **Connect the sections**: end with the question that the next one answers, and return to the opening situation in the last section, with what to
+  remember and where to go next (links to lessons).
+- **Talk to the reader** ("run it", "try to guess before you read on"), explain a term when it first appears, and admit costs and doubts.
+- Stay exact: friendly is not vague. Keep the numbers, the real output and the limits. No hype, no jokes that need explaining, no filler such as
+  "in today's world".
+- Hebrew is written, not translated: say it the way you would explain it to a colleague.
 
 ### Official sources and "Updated" date (every lesson)
 
@@ -124,6 +144,7 @@ INFRA.scenarios.push({
 | cloud | Cloud models, IaC, CI/CD, IAM, security, FinOps |
 | git | Git & code hosting: internals, branching/rebase, undo & rescue, bisect, monorepos, GitHub vs GitLab, repo security |
 | staff | Senior & Staff+: distributed systems depth, platform/security at scale, design docs, strategy, migrations, leadership |
+| codedesign | Code Design: OOP & SOLID, from the first class to dependency injection, refactoring and runtime cost |
 | flows | End-to-End Flows: one request followed hop by hop through every layer (lessons in this track must have a `flow`) |
 | principal | Principal Engineer Playbook: requirements & questions, sizing, testing, validation, DB kinds, scaling, CAP/PACELC, clusters, integration, idempotency, queues, rate limiters, 3rd-party deps, SOLID, design patterns, singletons, concurrency, event loop, async/await, GC, HTTP versions, email/SMS/realtime protocols |
 | ai | AI Infra & MLOps: LLM serving, AI gateways, agent runtimes & evals, RAG, GPUs, MLOps lifecycle (tracking, registry, training pipelines, serving, drift) |
@@ -320,3 +341,51 @@ typed and the expansion), `export`/`unset` and `$VAR`/`${VAR}` (only set variabl
 `!!` and `!$`, `source file` (runs each line; `source <(kubectl completion bash)` is accepted), `type`, `watch` (one frame), `kubectx`, `kubens`.
 The UI (`js/labs.js`) adds readline keys (Ctrl+R/A/E/U/K/C, Alt+.), context-aware Tab completion, and an editor with line numbers,
 auto-indent, Ctrl+/ comments, Ctrl+D, Alt+arrows, a YAML/JSON check on save and a side-by-side mode.
+
+# Katas (the Dojo, `#/dojo`)
+
+`content/kata-<track>.js` pushes to `INFRA.katas`. Tracks: `go csharp python js postgres sqlserver mongodb k8s helm argo terraform bicep`. The reader edits real files and the real tools
+check them in the browser (`js/dojo-worker.js`; the binaries are in `engines/`, built by `tools/engines/`). Grading is in `js/dojo-check.js`, the page in `js/dojo.js`.
+Test with `node tools/test-dojo.js <track | kata id>`: the solution must pass every check, the starter must fail. One id prints the full transcript and the preview.
+
+```js
+{
+  id: "go-errgroup-fanout", track: "go", level: 1-4, kind: "write" | "fix" | "refactor", minutes: 20,
+  title, why, learn, task, after: { en, he },     // HTML. learn = mini lesson; after = what an expert adds, shown once it is solved
+  files: { "fetch.go": "..." },                   // the starter: compiles or renders, but fails the checks
+  open: "chart/templates/x.yaml",                 // optional: the file to open first
+  given: { "chart/Chart.yaml": "..." },           // optional read-only files
+  tests: { "fetch_test.go": "..." },              // go, csharp, python, js: visible, read-only
+  setup: "CREATE TABLE ...",                      // postgres, sqlserver, mongodb: runs first, shown as a read-only tab
+  checks: [{ t: { en, he }, run: async (T) => {} }],  // config tracks (and optional extra checks for code)
+  preview: { cmd, run: async (T) => "text" },     // optional: what "Preview output" shows
+  before: {}, lib: {},                            // optional, free form: the files that are deployed today, helpers for the checks
+  solution: { "fetch.go": "..." }, hints: [{ en, he }], lessons: ["lesson-id"]
+}
+```
+
+A check fails when it throws. `T.fail(msg)`, `T.ok(cond, msg)`, `T.eq(got, want, what)` give the message the reader sees (English, like a tool's output; say what was found and what is wanted).
+`T.src(f)` is a file's text, `T.code(f)` the same without comments. Prefer checking behaviour (rendered output, plan, test) to matching source text.
+
+| Track | Engine and limits | T helpers |
+|---|---|---|
+| go | Go 1.27, `package kata`, std and `golang.org/x/sync`; `go test -v`, then `go vet`. One thread, no `-race`, no sockets (`net/http/httptest.NewRecorder` works, servers don't). Use `testing/synctest` for time. | `T.run(extraFiles)` → `{ok, stage, out, tests:[{name, ok, error}]}` |
+| csharp | .NET 10, C# 14, implicit usings, nullable on, warnings fail the solution. `[Fact]`, `[Theory]`, `[InlineData]`, `Assert.*` (small xunit look-alike in `tools/engines/dotnet/app/Xunit.cs`). One thread: never block with `.Result` or `.Wait()`; no EF Core, no ASP.NET. | `T.run(extraFiles)` |
+| python | CPython 3.14, pytest, pydantic 2, PyYAML. `asyncio.run()` uses virtual time, so sleeps are free and exact. No threads, sockets or subprocesses. | `T.run(extraFiles)` |
+| js | TypeScript 6 (strict) type-checks every file, then the browser runs them as ES modules. Files import each other with their extension: `./cart.ts`. Tests: `*.test.ts` with `node:test` and `node:assert/strict` look-alikes; also `node:events`, `node:timers/promises`, `node:util`. Timers and `Date.now()` are virtual: waiting is free and exact. No npm packages, DOM or sockets. | `T.run(extraFiles)` |
+| postgres | The real PostgreSQL 19 (PGlite). One connection, so no lock or race katas; no server settings. `EXPLAIN (ANALYZE, COSTS OFF)` works: run `ANALYZE` in the setup so plans are stable. The kata's `.sql` files run in order after `setup`. | `await T.rows("SELECT ...")` → rows as objects (every statement must work); `await T.rows(["q1", "q2"])` → one array per query; `await T.rows()` → the last result of the student's own script; `await T.sql(after)` → `{ok, error, sets: [{cols, rows}], results: [{ok, error, code, rows, objects}]}` when an error is expected. Options `{files, before}` change the input, for example a second data set |
+| sqlserver | Microsoft's T-SQL parser; a translator runs the program on PostgreSQL (`tools/engines/web/sql.js`, `dotnet/app/TsqlLab.cs`). Works: joins, APPLY, CTEs, window functions, MERGE, OUTPUT, temp tables, table variables, views, procedures, TRY/CATCH, transactions with savepoints, dynamic SQL. Not there (clear error): plans, locks, isolation levels, triggers, functions, cursors, PIVOT, FOR JSON, `sys` views. Errors have SQL Server numbers (2627, 547, 515, 2628, 8134...). | the same as postgres; an error has `number` |
+| mongodb | A mongosh look-alike on `mingo` (`tools/engines/web/mongo.js`): CRUD, aggregation, unique, partial and sparse indexes, validators, `explain("executionStats")` from our own small planner, `withTransaction`. Synchronous like mongosh. The value of every top-level expression is printed. | `await T.value("return db.orders.countDocuments()")` (or an array of scripts) → plain JSON; `await T.mongo(after)` → `{ok, error, code, results: [{ok, value, error, code}]}` |
+| k8s | Strict decoding, defaulting and validation of 1.37 for the `*.yaml` files. Admission: only Pod Security and ValidatingAdmissionPolicy (`T.admit`). | `T.k8s()`, `T.psa("restricted")`, `T.admit(objects, {nsLabels, operation, oldObject})`, `T.kustomize(dir)`, `T.get(r, kind, name)`, `T.all`, `T.find`, `T.pod(o)`, `T.container(o, name)`, `T.matches(selector, labels)`, `T.allowed(policies, from, to, port)` (port numbers, no named ports), `T.can(r, "ns/sa", verb, resource, ns, {group, name})` |
+| helm | Helm 4 render and lint, then the k8s validation. The chart is in `chart/`. | `T.helm({set: ["a=1"], valuesObject, values: ["file.yaml"], release, namespace, upgrade: true, revision, kubeVersion, dir})` → `{ok, errors, objects, text, notes, lint}` |
+| argo | Argo CD 3.6 and Rollouts 1.11 CRD schemas with their CEL rules. ApplicationSet generators: list, clusters, git files and directories, matrix, merge. | the k8s and helm helpers, `T.appset(file, {clusters})` |
+| terraform | OpenTofu core with in-memory `aws`, `azurerm` and `random` providers (resources: `tools/engines/tofu/schema.json`) and `terraform_data`. Local modules only. `cloud` is what exists, by `"type/id"`. | `T.plan(o)`, `T.apply(o)`, `T.tf("validate" \| "eval" \| "fmt", o)` with `{files, state, cloud, vars, varFiles, targets, replace, destroy, refreshOnly, workspace}`; `T.changes(r)` → `[{addr, act, from, importing, before, after}]`, `T.planned(r, addr)`, `T.outputs(r)` |
+| bicep | Bicep 0.50 and the ARM template engine. Types only for the providers in `engines/`, the two newest stable versions of each. | `T.bicep("main.bicep", {params, resourceGroup, location, files})` → `{ok, diags, template, resources, deployError}`, `T.res(r, type, name)` |
+
+All: `T.errors(r)`, `T.valid(r)` (fails with the tool's own message), `T.invalid(r, /regex/, what)` (it must be rejected).
+
+# Runnable samples and the code editor
+
+A `<pre>` in a lesson gets a "Run and edit" button when `content/runnable.js` lists it. The list is generated: `node tools/runnable.js` runs every candidate block in the real engines
+and keeps the ones that finish without an error and print something. To make a sample runnable, write a complete program (imports, a `Main` or top-level statements, data created in the sample itself).
+Examples of the editor page (`#/code/<language>`): `content/code-examples.js`. The editor itself is `js/editor.js`, shared with the Dojo.

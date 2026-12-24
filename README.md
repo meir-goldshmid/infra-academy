@@ -12,6 +12,8 @@ Senior & Staff+: consensus, Kafka internals, tail latency, overload & metastable
 | | |
 |---|---|
 | 🎓 **CS Degree** | 13 units / 90 Duolingo-style lessons (logic, bits, proofs, logs, Big-O, probability, data structures, algorithms, graphs, calculus, linear algebra, theory of computation) with 10 interactive labs and mistake review — merged from CS Degree Quest |
+| 🥋 **Dojo** | 129 katas in Go, C#, Python, JavaScript/TypeScript, PostgreSQL, SQL Server, MongoDB, Kubernetes, Helm, Argo, Terraform and Bicep, from basics to expert. You write real code and config, and the real tools check it **inside the browser** (WebAssembly): the Go compiler, Roslyn, CPython, Helm, the Kubernetes API validation, the OpenTofu core, the Bicep compiler, PostgreSQL. (SQL Server and MongoDB are honest stand-ins: see the engines README.) Solved katas come back at growing gaps; each track ends with a timed exam. |
+| ⌨ **Code editor** | Write and run TypeScript, Python, C#, Go, PostgreSQL, T-SQL, MongoDB, Terraform, Bicep and Kubernetes YAML in the browser, with completion and sample data. Code samples in lessons that are whole programs have a "Run and edit" button. |
 | 🎯 **Interview prep** | Top 50 Senior→Principal questions reported at big tech (with what they test + answer outlines), system design cases, LeetCode-style coding problems for infra roles, timed mock interviews, question bank, behavioral prep |
 | 🔄 **End-to-end flows** | 10 real flows stepped through hop by hop with running latency, failure modes and what to monitor: URL to page, SSO login, checkout & payment, file upload, LLM/RAG request, commit to prod, kubectl apply to traffic, event pipeline, tenant onboarding, alert to postmortem |
 | 🗓 **My plan** | Pick a role (15, from beginner to Staff) or only topics, your experience, depth and hours a week. You get an ordered lesson list and a progress page: to do, in progress, done, skip, weekly goal and finish date. Saved in the browser. |
@@ -47,4 +49,5 @@ Open Claude Code in this folder (`claude`). `CLAUDE.md` turns it into an infra t
 ## Add content by hand
 
 See [`CONTENT_SCHEMA.md`](CONTENT_SCHEMA.md), then run `node tools/validate.js`.
+Dojo katas: `node tools/test-dojo.js` grades every reference solution with the real engines. How the engines are built, and their licences: [`tools/engines/README.md`](tools/engines/README.md).
 CS Degree units live in `content/cs/<id>.js` (English, `CQ.unit`) with Hebrew translations in `content/cs-he/<id>.js` (`CQ.unitHe`, identical structure); validate with `node tools/validate-cs.js`.

@@ -15,7 +15,7 @@ function block() {
   const local = [...html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !/^(https?:|data:)/.test(u));
   const icons = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8")).icons.map(i => i.src);
   const files = {};
-  for (const f of [...new Set(["index.html", ...local, ...icons])].sort()) {
+  for (const f of [...new Set(["index.html", "js/dojo-worker.js", ...local, ...icons])].sort()) {
     const p = path.join(root, f);
     // Windows checkouts have CRLF, GitHub Pages serves what git stores (LF): hash the LF form.
     files[f] = hash(/\.png$/.test(f) ? fs.readFileSync(p) : lf(fs.readFileSync(p, "utf8")));

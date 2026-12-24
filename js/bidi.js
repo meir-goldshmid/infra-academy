@@ -19,7 +19,7 @@
   const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]+_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
-  // Two places where a run must be cut, or its parts swap sides in a Hebrew line:
+  // Three places where a run must be cut, or its parts swap sides in a Hebrew line:
   // 1. a sentence that ends in English followed by one that starts in English ("… idempotency. owner reference …"),
   //    unless the whole run is an English quote or parenthesis;
   // 2. a count with a Hebrew unit after an English word ("RTO 30 דקות", "Karpenter 13 דק'"): the number belongs to the unit.
@@ -41,6 +41,9 @@
         }
       }
       const n = UNIT_NEXT.test(s.slice(end)) && /(?<![=≈×x*+÷−\-/<>~^→])\s([~<>≈]?\d[\d.,:\-–]*)$/.exec(s.slice(a, end));
+      // 3. a count before an English word with a Hebrew plural ("18 Pod-ים", "3 token-ים"): in one unit the suffix would land next to the number
+      const c = /^-[א-ת]/.test(s.slice(end)) && /^([~<>≈]?\d[\d.,]*)\s+[A-Za-z][A-Za-z -]*$/.exec(s.slice(a, end));
+      if (c) { const at = a + c[1].length; out.push([a, at], [at + s.slice(at, end).search(/\S/), end]); continue; }
       if (n) { const at = end - n[1].length; out.push([a, a + s.slice(a, at).trimEnd().length], [at, end]); }
       else out.push([a, end]);
     }

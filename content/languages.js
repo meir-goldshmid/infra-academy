@@ -106,49 +106,86 @@ INFRA.lessons.push({
 });
 
 // ------------------------------------------------------------------ JS / TS
+const JS_ORDER = pre(`
+// Look at: the order of the lines, before you read the explanation
+setTimeout(() => console.log("4. timeout"));
+Promise.resolve().then(() => console.log("3. promise"));
+console.log("1. first line");
+console.log("2. last line");`);
+const JS_BLOCK = pre(`
+// Look at: a health check that was due after 10 ms has to wait for the report
+const start = Date.now();
+setTimeout(() => {
+  const late = Date.now() - start;
+  console.log("health check answered", late > 100 ? "far too late" : "on time");
+}, 10);
+
+function heavyReport() {                 // pure calculation, no await inside
+  let sum = 0;
+  while (Date.now() - start < 300) sum += Math.sqrt(sum + 1);
+  return sum;
+}
+heavyReport();
+console.log("report is ready");`);
 const TS_UNION = pre(`
+// Look at: inside each case the compiler knows exactly which fields exist
 type Event =
   | { kind: "scaled"; app: string; replicas: number }
   | { kind: "killed"; app: string; exitCode: number };
 
 function describe(e: Event): string {
   switch (e.kind) {
-    case "scaled": return \`\${e.app} -> \${e.replicas}\`;
-    case "killed": return \`\${e.app} exit \${e.exitCode}\`; // exitCode exists only here
+    case "scaled": return e.app + " now has " + e.replicas + " replicas";
+    case "killed": return e.app + " died with exit code " + e.exitCode;
   }
+}
+console.log(describe({ kind: "scaled", app: "api", replicas: 4 }));
+
+// The same type, but the data comes from outside:
+const fromNetwork = JSON.parse('{ "kind": "killed", "app": "api" }') as Event;
+console.log(describe(fromNetwork));`);
+const JS_ALL = pre(`
+// Look at: one service fails, and we still show the other two
+async function ask(service: string): Promise<string> {
+  if (service === "billing") throw new Error("connection refused");
+  return service + " is healthy";
+}
+
+const results = await Promise.allSettled(["orders", "billing", "search"].map(ask));
+for (const r of results) {
+  console.log(r.status === "fulfilled" ? r.value : "problem: " + r.reason.message);
+}
+
+try {
+  await Promise.all(["orders", "billing", "search"].map(ask));
+} catch (e) {
+  console.log("Promise.all gave us only:", (e as Error).message);
 }`);
-const JS_ORDER = pre(`
-setTimeout(() => console.log("timeout"));
-Promise.resolve().then(() => console.log("promise"));
-process.nextTick(() => console.log("nextTick"));
-console.log("sync");
-// CommonJS prints: sync, nextTick, promise, timeout`);
-const JS_ABORT = pre(`
-const signal = AbortSignal.timeout(1000);
-const results = await Promise.allSettled(
-  urls.map((u) => fetch(u, { signal }))
-);
-const failed = results.filter((r) => r.status === "rejected");`);
 INFRA.lessons.push({
-  id: "lang-js-ts-backend", track: "languages", order: 2, icon: "🟨", level: 2, minutes: 11, tags: ["javascript"],
+  id: "lang-js-ts-backend", track: "languages", order: 2, icon: "🟨", level: 2, minutes: 14, tags: ["javascript"],
   title: b("JavaScript & TypeScript as a Backend Language", "JavaScript ו-TypeScript כשפת backend"),
   tldr: b("One thread runs your code and never waits: I/O is handed off and comes back through the event loop. TypeScript checks shapes before you run and then disappears, so data from outside must still be validated at runtime.",
           "thread אחד מריץ את הקוד שלך ולא מחכה לעולם: פעולות I/O נמסרות הלאה וחוזרות דרך ה-event loop. TypeScript בודק מבנים לפני ההרצה ואז נעלם, ולכן נתונים שמגיעים מבחוץ עדיין צריכים בדיקה בזמן ריצה."),
   analogy: b("Node is a restaurant with one very fast waiter. The waiter takes an order, passes it to the kitchen and moves to the next table. It works for hundreds of tables, until one guest asks for 10 kilos of potatoes to be peeled at the table.",
              "Node הוא מסעדה עם מלצר אחד מהיר מאוד. הוא לוקח הזמנה, מעביר למטבח ועובר לשולחן הבא. זה עובד למאות שולחנות, עד שסועד אחד מבקש ממנו לקלף 10 קילו תפוחי אדמה ליד השולחן."),
+  intro: b(`<p>It's Tuesday morning, and your Node service is restarting every few minutes. The logs are clean. CPU is at 25% of what you gave it, and memory is fine. Yet Kubernetes insists that the health check doesn't answer, and kills the pod.</p><p>The code that causes this can look completely innocent. To find it, you need to know the one thing that makes JavaScript different from most backend languages: how it waits. We'll begin there, then see what TypeScript promises and what it doesn't, handle several calls at once without losing errors, and return to that restarting pod at the end.</p>`,
+           `<p>יום שלישי בבוקר, וה-service שלך ב-Node עושה restart כל כמה דקות. הלוגים נקיים. ה-CPU על 25% ממה שנתת לו, והזיכרון בסדר. ובכל זאת Kubernetes מתעקש שה-health check לא עונה, והורג את ה-pod.</p><p>הקוד שגורם לזה יכול להיראות תמים לגמרי. כדי למצוא אותו צריך להכיר את הדבר האחד שמבדיל את JavaScript מרוב שפות ה-backend: הדרך שבה היא מחכה. נתחיל משם, נראה מה TypeScript מבטיח ומה לא, נטפל בכמה קריאות במקביל בלי לאבד שגיאות, ובסוף נחזור ל-pod שעושה restart.</p>`),
   sections: [
-    sec("One thread, and the order things run", "thread אחד, והסדר שבו דברים רצים",
-      `<p>Your synchronous code runs to the end. Then Node drains <code>nextTick</code>, then promise callbacks, then moves on to timers and I/O.</p>${JS_ORDER}<p>The practical rule: a 200 ms JSON parse or a bad regex freezes <strong>every</strong> request in the process, health checks included. Kubernetes may then restart a pod that was only busy.</p>`,
-      `<p>הקוד הסינכרוני רץ עד הסוף. אחר כך Node מרוקן את <code>nextTick</code>, אחריו את ה-callbacks של promises, ורק אז עובר ל-timers ול-I/O.</p>${JS_ORDER}<p>הכלל המעשי: פענוח JSON שלוקח 200 ms או regex גרוע מקפיאים את <strong>כל</strong> הבקשות בתהליך, כולל ה-health checks. Kubernetes עלול לעשות restart ל-pod שהיה רק עסוק.</p>`),
-    sec("TypeScript: types that vanish", "TypeScript: טיפוסים שנעלמים",
-      `<p>The most useful pattern is a <strong>discriminated union</strong>: one field says which shape you have, and the compiler narrows the rest.</p>${TS_UNION}<p>At runtime none of this exists. <code>JSON.parse(body) as Order</code> checks nothing. Validate at the edge (HTTP body, env vars, queue messages, LLM tool arguments) with a schema library such as zod, and trust the types inside.</p>`,
-      `<p>הדפוס הכי שימושי הוא <strong>discriminated union</strong>: שדה אחד אומר איזה מבנה יש לך, והקומפיילר מצמצם את השאר.</p>${TS_UNION}<p>בזמן ריצה כל זה לא קיים. הביטוי <code>JSON.parse(body) as Order</code> לא בודק כלום. בודקים בכניסה למערכת (HTTP body, משתני סביבה, הודעות מתור, ארגומנטים של כלי שה-LLM שלח) עם ספריית schema כמו zod, ובפנים סומכים על הטיפוסים.</p>`),
-    sec("async/await without losing errors", "async/await בלי לאבד שגיאות",
-      `${JS_ABORT}<table><tr><th>You want</th><th>Use</th></tr><tr><td>All must succeed, stop waiting on the first failure</td><td><code>Promise.all</code></td></tr><tr><td>The result of each one, good or bad</td><td><code>Promise.allSettled</code></td></tr><tr><td>The first success</td><td><code>Promise.any</code></td></tr></table><p><code>Promise.all</code> does not cancel the others. Pass an <code>AbortSignal</code> for that. A rejected promise that nobody handles crashes the process by default.</p>`,
-      `${JS_ABORT}<table><tr><th>מה צריך</th><th>במה משתמשים</th></tr><tr><td>כולם חייבים להצליח, ולא מחכים אחרי הכישלון הראשון</td><td><code>Promise.all</code></td></tr><tr><td>התוצאה של כל אחד, טובה או רעה</td><td><code>Promise.allSettled</code></td></tr><tr><td>ההצלחה הראשונה</td><td><code>Promise.any</code></td></tr></table><p>הפונקציה <code>Promise.all</code> לא מבטלת את האחרים. בשביל זה מעבירים <code>AbortSignal</code>. אם promise נכשל ואף אחד לא מטפל בשגיאה, ברירת המחדל היא שהתהליך קורס.</p>`),
-    sec("Node in a container", "Node בתוך קונטיינר",
-      `<ul><li><strong>CPU:</strong> one process uses about one core for JavaScript. A 4-CPU limit on one process is mostly wasted. Run more replicas instead.</li><li><strong>Memory:</strong> buffers live outside the V8 heap, so leave room. With a 512Mi limit, <code>--max-old-space-size=384</code> is a sane start.</li><li><strong>PID 1:</strong> start with <code>node server.js</code>, not <code>npm start</code>, so <code>SIGTERM</code> reaches your handler.</li><li><strong>What to watch:</strong> event loop delay. It shows a blocked loop before users complain.</li></ul><blockquote>💡 CPU-heavy work belongs in <code>worker_threads</code>, another service or a queue, never on the main thread.</blockquote>`,
-      `<ul><li><strong>CPU:</strong> תהליך אחד מנצל בערך ליבה אחת ל-JavaScript. לכן limit של 4 ליבות לתהליך אחד הוא ברובו בזבוז. עדיף עוד replicas.</li><li><strong>זיכרון:</strong> buffers נמצאים מחוץ ל-heap של V8, אז משאירים מקום. עם limit של 512Mi, הערך <code>--max-old-space-size=384</code> הוא התחלה סבירה.</li><li><strong>PID 1:</strong> מפעילים עם <code>node server.js</code> ולא עם <code>npm start</code>, כדי שה-<code>SIGTERM</code> יגיע לקוד שלך.</li><li><strong>מה לנטר:</strong> את ה-event loop delay. הוא מראה לולאה חסומה לפני שמשתמשים מתלוננים.</li></ul><blockquote>💡 עבודה כבדה ב-CPU שייכת ל-<code>worker_threads</code>, לשירות אחר או לתור. לא ל-thread הראשי.</blockquote>`)
+    sec("How can one thread serve thousands of users?", "איך thread אחד משרת אלפי משתמשים?",
+      `<p>In many languages, each request gets a thread, and when it waits for the database, the thread waits with it. Node does something else. It has one thread for your JavaScript, and that thread <strong>never waits</strong>.</p><p>When your code asks for something slow, such as a query or a file, Node hands the request over and moves on to other work. When the answer arrives, the function that should handle it joins a queue. The mechanism that keeps taking functions from the queue and running them is the <strong>event loop</strong>.</p><p>There is one rule, and it explains nearly everything: a function that has started runs to its end, and only then does the next one get its turn. Try to guess the order here before you run it:</p>${JS_ORDER}<p>The two plain lines run first, because they are part of the function that is running now. Then come promise callbacks, which Node empties before anything else. The timer comes last, although its delay is zero. "Zero" means "as soon as it's your turn", not "now".</p><p>For a typical service this is a wonderful deal. Most of a request's life is waiting, waiting costs almost nothing, and one process can hold thousands of open connections. But what happens when a function doesn't wait, and just works for a long time?</p>`,
+      `<p>בהרבה שפות כל בקשה מקבלת thread, וכשהיא מחכה ל-database, ה-thread מחכה איתה. Node עושה משהו אחר. יש לו thread אחד ל-JavaScript שלך, וה-thread הזה <strong>אף פעם לא מחכה</strong>.</p><p>כשהקוד שלך מבקש משהו איטי, כמו שאילתה או קובץ, Node מוסר את הבקשה הלאה וממשיך לעבודה אחרת. כשהתשובה מגיעה, הפונקציה שצריכה לטפל בה נכנסת לתור. המנגנון שלוקח שוב ושוב פונקציות מהתור ומריץ אותן הוא ה-<strong>event loop</strong>.</p><p>יש כלל אחד, והוא מסביר כמעט הכול: פונקציה שהתחילה רצה עד הסוף, ורק אז מגיע תורה של הבאה. נסה לנחש את הסדר כאן לפני שאתה מריץ:</p>${JS_ORDER}<p>שתי השורות הרגילות רצות ראשונות, כי הן חלק מהפונקציה שרצה עכשיו. אחריהן באים callbacks של promises, ו-Node מרוקן אותם לפני כל דבר אחר. ה-timer אחרון, למרות שההשהיה שלו היא אפס. "אפס" אומר "ברגע שיגיע תורך", לא "עכשיו".</p><p>ל-service רגיל זו עסקה נהדרת. רוב החיים של בקשה הם המתנה, ההמתנה כמעט לא עולה כלום, ותהליך אחד יכול להחזיק אלפי חיבורים פתוחים. אבל מה קורה כשפונקציה לא מחכה, אלא פשוט עובדת הרבה זמן?</p>`),
+    sec("When one request freezes everybody", "כשבקשה אחת מקפיאה את כולם",
+      `<p>Let's reproduce our Tuesday morning. A health check is due in 10 ms. In the meantime, one user asks for a heavy report:</p>${JS_BLOCK}<p>The health check was ready to run after 10 ms, but the thread was busy with the report, so it waited in the queue. Nothing crashed and nothing was logged. From the outside, the service was simply gone for 300 ms. Make it a few seconds, and Kubernetes gives up on the pod.</p><p>Adding <code>async</code> to <code>heavyReport</code> wouldn't help, by the way. That word doesn't move work to another thread. It only allows a function to pause at an <code>await</code>, and this one has nothing to wait for.</p><p>In real services the culprit is rarely a loop called "heavy". Look for parsing a JSON file of tens of megabytes, a regular expression that explodes on certain input, or a <code>...Sync</code> function on a request path. To fix it, move the calculation to <code>worker_threads</code>, to another service or to a queue. If you must keep it, cut it into small pieces with a pause between them.</p>`,
+      `<p>בוא נשחזר את הבוקר של יום שלישי. health check צריך לרוץ עוד 10 ms. בינתיים משתמש אחד מבקש דוח כבד:</p>${JS_BLOCK}<p>ה-health check היה מוכן לרוץ אחרי 10 ms, אבל ה-thread היה עסוק בדוח, ולכן הוא חיכה בתור. שום דבר לא קרס ושום דבר לא נכתב ללוג. מבחוץ, ה-service פשוט נעלם ל-300 ms. אם זה נמשך כמה שניות, Kubernetes מוותר על ה-pod.</p><p>אגב, להוסיף <code>async</code> ל-<code>heavyReport</code> לא היה עוזר. המילה הזו לא מעבירה עבודה ל-thread אחר. היא רק מאפשרת לפונקציה לעצור ב-<code>await</code>, ולפונקציה הזו אין למה לחכות.</p><p>ב-services אמיתיים האשם הוא כמעט אף פעם לא לולאה בשם "heavy". חפש פענוח של קובץ JSON בגודל עשרות MB, ביטוי רגולרי שמתפוצץ על קלט מסוים, או פונקציה עם הסיומת <code>Sync</code> בנתיב של בקשה. כדי לתקן, מעבירים את החישוב ל-<code>worker_threads</code>, לשירות אחר או לתור. אם חייבים להשאיר אותו, חותכים אותו לחתיכות קטנות עם הפסקה ביניהן.</p>`),
+    sec("TypeScript: a promise that ends at the door", "TypeScript: הבטחה שנגמרת בדלת",
+      `<p>Most teams don't write plain JavaScript on the backend anymore. They write TypeScript, and for a good reason: it catches a typo in a field name before the code ever runs. My favourite use of it is a type that says "it's one of these shapes":</p>${TS_UNION}<p>In the first case you can use <code>replicas</code>, and in the second <code>exitCode</code>. Mix them up, and the code doesn't compile. This is called a <strong>discriminated union</strong>, and it fits anything that comes in several kinds, such as events, payment results or job states.</p><p>Now look at the last line of the output. We told TypeScript that the data is an <code>Event</code>, it believed us, and we printed "exit code undefined". How come?</p><p>Because types exist only while you write. Before the code runs they are erased, so nothing is left to check the data. <code>as Event</code> isn't a check, it's you saying "trust me". That leads to a simple habit: <strong>check at the door, trust inside</strong>. Everything that comes from outside (a request body, an environment variable, a queue message, arguments that an LLM produced) passes through a schema library such as zod once. From there on, the types are true.</p>`,
+      `<p>רוב הצוותים כבר לא כותבים JavaScript רגיל ב-backend. הם כותבים TypeScript, ויש לזה סיבה טובה: הוא תופס טעות הקלדה בשם של שדה עוד לפני שהקוד רץ. השימוש שאני הכי אוהב בו הוא טיפוס שאומר "זה אחד מהמבנים האלה":</p>${TS_UNION}<p>במקרה הראשון אפשר להשתמש ב-<code>replicas</code>, ובשני ב-<code>exitCode</code>. מי שמתבלבל ביניהם מקבל קוד שלא עובר קומפילציה. לזה קוראים <strong>discriminated union</strong>, וזה מתאים לכל דבר שמגיע בכמה סוגים, כמו אירועים, תוצאות תשלום או מצבים של משימה.</p><p>עכשיו הסתכל על השורה האחרונה בפלט. אמרנו ל-TypeScript שהנתונים הם <code>Event</code>, הוא האמין לנו, והדפסנו "exit code undefined". איך זה קרה?</p><p>כי הטיפוסים קיימים רק בזמן הכתיבה. לפני שהקוד רץ מוחקים אותם, ולכן לא נשאר מי שיבדוק את הנתונים. <code>as Event</code> הוא לא בדיקה, הוא אתה שאומר "סמוך עליי". מכאן נולד הרגל פשוט: <strong>בודקים בדלת, סומכים בפנים</strong>. כל מה שמגיע מבחוץ (body של בקשה, משתנה סביבה, הודעה מתור, ארגומנטים שיצר LLM) עובר פעם אחת דרך ספריית schema כמו zod. מכאן והלאה הטיפוסים אומרים אמת.</p>`),
+    sec("Asking three services at once", "לשאול שלושה שירותים בבת אחת",
+      `<p>Since waiting is cheap, it would be a pity to wait for one thing at a time. Suppose a status page asks three services how they feel. Start all three calls together, and the page takes as long as the slowest one, not as long as all of them combined.</p><p>The question is what you want to happen when one of them fails. JavaScript has a different function for each answer:</p>${JS_ALL}<p>For a status page, the first version is right: two healthy services shouldn't disappear because of the third. For a money transfer that needs all three answers, <code>Promise.all</code> is right, because a partial result is useless.</p><table><tr><th>You want</th><th>Use</th></tr><tr><td>all of them, or an error as soon as one fails</td><td><code>Promise.all</code></td></tr><tr><td>each result, good or bad</td><td><code>Promise.allSettled</code></td></tr><tr><td>the first one that succeeds</td><td><code>Promise.any</code></td></tr></table><p>Two things surprise people here. When <code>Promise.all</code> fails, the other calls <strong>keep running</strong>, because nobody told them to stop. To cancel them, and to give up on slow ones, pass a signal: <code>fetch(url, { signal: AbortSignal.timeout(1000) })</code>. And a promise that fails while no one is listening doesn't pass quietly. By default, it takes the whole process down.</p>`,
+      `<p>אם ההמתנה זולה, חבל לחכות לדבר אחד בכל פעם. נניח שעמוד סטטוס שואל שלושה שירותים מה שלומם. אם מתחילים את שלוש הקריאות ביחד, העמוד לוקח כמו הקריאה האיטית ביותר, ולא כמו כולן ביחד.</p><p>השאלה היא מה אתה רוצה שיקרה כשאחת מהן נכשלת. ל-JavaScript יש פונקציה אחרת לכל תשובה:</p>${JS_ALL}<p>לעמוד סטטוס הגרסה הראשונה נכונה: שני שירותים בריאים לא צריכים להיעלם בגלל השלישי. להעברת כספים שצריכה את שלוש התשובות, <code>Promise.all</code> נכון, כי תוצאה חלקית לא שווה כלום.</p><table><tr><th>מה צריך</th><th>במה משתמשים</th></tr><tr><td>את כולם, או שגיאה ברגע שאחד נכשל</td><td><code>Promise.all</code></td></tr><tr><td>כל תוצאה, טובה או רעה</td><td><code>Promise.allSettled</code></td></tr><tr><td>את הראשון שמצליח</td><td><code>Promise.any</code></td></tr></table><p>שני דברים מפתיעים כאן. כש-<code>Promise.all</code> נכשל, שאר הקריאות <strong>ממשיכות לרוץ</strong>, כי אף אחד לא אמר להן לעצור. כדי לבטל אותן, וגם כדי לוותר על קריאות איטיות, מעבירים signal: <code>fetch(url, { signal: AbortSignal.timeout(1000) })</code>. ו-promise שנכשל בלי שאף אחד מקשיב לא עובר בשקט. ברירת המחדל היא שהוא מפיל את כל התהליך.</p>`),
+    sec("Back to the restarting pod", "חזרה ל-pod שעושה restart",
+      `<p>Now we have everything we need for that Tuesday. Remember the strange detail, CPU at 25%? The pod had a limit of 4 cores, and one JavaScript thread can use about one of them. So 25% was in fact <strong>100% of what the service could use</strong>. The graph looked calm while the thread was drowning.</p><p>This leads to a few decisions you'll make in every Node deployment. Give each pod about one core and run more pods, instead of a few large ones. Leave some memory outside the JavaScript heap, because buffers live there: with a limit of 512Mi, <code>--max-old-space-size=384</code> is a sensible start.</p><p>Start the container with <code>node server.js</code> and not with <code>npm start</code>, so that your code receives the <code>SIGTERM</code> that Kubernetes sends before it stops the pod. Otherwise you may never get the chance to finish open requests.</p><p>Finally, measure the thing that was really broken. A metric called <strong>event loop delay</strong> shows how long functions wait for their turn. In our story it would have jumped minutes before the first restart, while every other graph looked fine.</p><blockquote>💡 What to remember: one thread, so never block it. Types stop at the door, so check there. And when a Node pod looks idle but doesn't answer, look at the event loop delay first.</blockquote><p>Want to go deeper into the loop itself? Continue to <a href="#/lesson/pr-event-loop">the event loop lesson</a>. To practise promises with a real compiler checking you, open the JavaScript track in the <a href="#/dojo/js">Dojo</a>.</p>`,
+      `<p>עכשיו יש לנו כל מה שצריך בשביל יום שלישי. זוכר את הפרט המוזר, CPU על 25%? ל-pod היה limit של 4 ליבות, ו-thread אחד של JavaScript יכול להשתמש בערך באחת מהן. כלומר 25% היו בעצם <strong>100% ממה שה-service יכול לנצל</strong>. הגרף נראה רגוע בזמן שה-thread טבע.</p><p>מזה נובעות כמה החלטות שתקבל בכל deployment של Node. תן לכל pod בערך ליבה אחת והרץ יותר pods, במקום מעט pods גדולים. השאר קצת זיכרון מחוץ ל-heap של JavaScript, כי buffers חיים שם: עם limit של 512Mi, הערך <code>--max-old-space-size=384</code> הוא התחלה הגיונית.</p><p>הפעל את ה-container עם <code>node server.js</code> ולא עם <code>npm start</code>, כדי שהקוד שלך יקבל את ה-<code>SIGTERM</code> ש-Kubernetes שולח לפני שהוא עוצר את ה-pod. אחרת אולי לא תקבל הזדמנות לסיים בקשות פתוחות.</p><p>ולבסוף, מדוד את הדבר שבאמת נשבר. מדד בשם <strong>event loop delay</strong> מראה כמה זמן פונקציות מחכות לתורן. בסיפור שלנו הוא היה קופץ דקות לפני ה-restart הראשון, בזמן שכל שאר הגרפים נראו תקינים.</p><blockquote>💡 מה לזכור: יש thread אחד, אז אל תחסום אותו. הטיפוסים נעצרים בדלת, אז בודקים שם. וכש-pod של Node נראה פנוי ולא עונה, הסתכל קודם על ה-event loop delay.</blockquote><p>רוצה להעמיק ב-loop עצמו? המשך אל <a href="#/lesson/pr-event-loop">השיעור על event loop</a>. כדי לתרגל promises עם קומפיילר אמיתי שבודק אותך, פתח את המסלול של JavaScript ב-<a href="#/dojo/js">Dojo</a>.</p>`)
   ],
   handsOn: [
     { cmd: "node -e 'setTimeout(()=>console.log(\"timeout\"));Promise.resolve().then(()=>console.log(\"promise\"));console.log(\"sync\")'", what: b("See the order for yourself: sync, promise, timeout.", "לראות את הסדר בעצמך: קודם sync, אחריו promise, ובסוף timeout.") },
