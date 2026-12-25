@@ -18,27 +18,35 @@ INFRA.lessons.push({
     en: "Task queues run functions; durable-execution engines run whole workflows whose state survives crashes, retries and deploys.",
     he: "Task queue מריץ פונקציות. מנוע durable execution מריץ workflow שלם, והמצב שלו שורד קריסות, retries ו-deploys."
   },
+  intro: {
+    en: `<p>A customer writes to support: their card was charged, but the insurance policy never arrived. A deploy restarted the worker right after the charge, and the next task never ran. Nothing in the system knows that this customer is stuck halfway.</p>
+<p>In this lesson we'll see how an engine such as Temporal remembers the progress of the whole process, which mistakes break it, and how to move there from Celery.</p>`,
+    he: `<p>לקוח פונה לתמיכה: הכרטיס שלו חויב, אבל פוליסת הביטוח לא הגיעה. Deploy הפעיל מחדש את ה-worker מיד אחרי החיוב, והמשימה הבאה לא רצה אף פעם. שום דבר במערכת לא יודע שהלקוח הזה תקוע באמצע.</p>
+<p>בשיעור הזה נראה איך מנוע כמו Temporal זוכר איפה התהליך כולו עומד, אילו טעויות שוברות אותו, ואיך עוברים אליו מ-Celery.</p>`
+  },
   analogy: {
     en: "Celery is a stack of sticky notes on a desk: if the worker spills coffee mid-task, the note may be lost or done twice. Temporal is a flight recorder: every step is written down, so after a crash a new pilot replays the log and continues from the exact same point.",
-    he: "Celery הוא ערימת פתקים על שולחן: אם ה-worker שופך קפה באמצע משימה, הפתק יכול ללכת לאיבוד או להתבצע פעמיים. Temporal הוא קופסה שחורה של מטוס: כל צעד נרשם, ואחרי קריסה טייס חדש מריץ את היומן ומשיך בדיוק מאותה נקודה."
+    he: "Celery הוא ערימת פתקים על שולחן: אם ה-worker שופך קפה באמצע משימה, הפתק יכול ללכת לאיבוד או להתבצע פעמיים. Temporal הוא קופסה שחורה של מטוס: כל צעד נרשם, ואחרי קריסה טייס חדש מריץ את היומן וממשיך בדיוק מאותה נקודה."
   },
   sections: [
-    { h: { en: "What breaks with plain task queues", he: "מה נשבר ב-task queue רגיל" },
+    { h: { en: "What breaks with a plain task queue", he: "מה נשבר ב-task queue רגיל" },
       body: {
-        en: `<p>With Celery/RQ/SQS workers, a multi-step business process (charge card → create policy → send email) is <em>your</em> problem to stitch together. Typical pain:</p>
-<ul><li><strong>Lost or duplicated tasks</strong>: with <code>acks_late=False</code> a crash loses the task; with <code>acks_late=True</code> a crash re-runs it, so it must be idempotent.</li>
-<li><strong>Visibility timeout</strong> (Redis/SQS): a long task outlives the timeout and a second worker picks it up.</li>
-<li><strong>Prefetch</strong>: one worker hoards many tasks while others idle.</li>
-<li><strong>State lives everywhere</strong>: DB flags, retries in code, cron jobs that "fix stuck orders".</li></ul>`,
-        he: `<p>עם workers של Celery/RQ/SQS, תהליך עסקי של כמה שלבים (חיוב כרטיס ← יצירת פוליסה ← שליחת מייל) הוא <em>הבעיה שלך</em> לחבר. כאבים טיפוסיים:</p>
-<ul><li><strong>משימות שנעלמות או רצות פעמיים</strong>: עם <code>acks_late=False</code> קריסה מאבדת את המשימה. עם <code>acks_late=True</code> קריסה מריצה אותה מחדש, ולכן היא חייבת להיות idempotent.</li>
-<li><strong>Visibility timeout</strong> (Redis/SQS): משימה ארוכה עוברת את ה-timeout ו-worker שני לוקח אותה.</li>
-<li><strong>Prefetch</strong>: worker אחד אוגר הרבה משימות בזמן שאחרים בטלים.</li>
-<li><strong>ה-state מפוזר בכל מקום</strong>: flags ב-DB, retries בקוד, cron ש"מתקן הזמנות תקועות".</li></ul>`
+        en: `<p>Celery, RQ and SQS workers run one function at a time. Our process has three steps (charge card → create policy → send email), and connecting them is <em>your</em> problem. It hurts in four places:</p>
+<ul><li><strong>Lost or duplicated tasks</strong>. With <code>acks_late=False</code> a crash loses the task. With <code>acks_late=True</code> it runs again when the worker dies, so it must be <strong>idempotent</strong>: safe to run twice. (When only the child process is killed, this also takes <code>task_reject_on_worker_lost</code>.)</li>
+<li><strong>Visibility timeout</strong> (Redis/SQS). A task that runs longer than the timeout becomes visible again, and a second worker picks it up.</li>
+<li><strong>Prefetch</strong>. One worker reserves many tasks while others sit idle.</li>
+<li><strong>State lives everywhere</strong>: in DB flags, in retry code, and in cron jobs that "fix stuck orders".</li></ul>
+<p>The last one is our story: no single place knows where this customer is. What if one component did?</p>`,
+        he: `<p>ה-workers של Celery, RQ או SQS מריצים פונקציה אחת בכל פעם. בתהליך שלנו יש שלושה שלבים (חיוב כרטיס ← יצירת פוליסה ← שליחת מייל), ולחבר אותם זו <em>הבעיה שלך</em>. היא כואבת בארבעה מקומות:</p>
+<ul><li><strong>משימות שנעלמות או רצות פעמיים</strong>. עם <code>acks_late=False</code> קריסה מאבדת את המשימה. עם <code>acks_late=True</code> היא רצה שוב כשה-worker מת, ולכן היא חייבת להיות <strong>idempotent</strong>, כלומר בטוחה להרצה כפולה. (אם נהרג רק תהליך הבן, צריך גם את <code>task_reject_on_worker_lost</code>.)</li>
+<li><strong>Visibility timeout</strong> של Redis או SQS. משימה שרצה יותר מה-timeout חוזרת להיות גלויה, ו-worker שני לוקח אותה.</li>
+<li><strong>Prefetch</strong>. ה-worker תופס מראש הרבה משימות בזמן שאחרים בטלים.</li>
+<li><strong>ה-state מפוזר בכל מקום</strong>: ב-flags ב-DB, בקוד של ה-retries, וב-cron ש"מתקן הזמנות תקועות".</li></ul>
+<p>האחרון הוא הסיפור שלנו: אין מקום אחד שיודע איפה הלקוח עומד. ומה אם היה?</p>`
       } },
-    { h: { en: "How durable execution works", he: "איך durable execution עובד" },
+    { h: { en: "An engine that remembers every step", he: "מנוע שזוכר כל צעד" },
       body: {
-        en: `<p>In Temporal you write a <strong>Workflow</strong> (deterministic orchestration code) that calls <strong>Activities</strong> (the side-effecting work: HTTP calls, DB writes). The Temporal server persists an <strong>event history</strong> of every step. If a worker dies, another worker <em>replays</em> the history: completed activities are not re-executed, and their recorded results are returned. Retries, timeouts and backoff are declared per activity, not hand-coded.</p>
+        en: `<p>That is <strong>durable execution</strong>. In Temporal, a <strong>Workflow</strong> decides which step comes next, and <strong>Activities</strong> do the work with side effects: HTTP calls, DB writes. Notice that the order, the retries and the refund all sit in one function:</p>
 <pre>@workflow.defn
 class IssuePolicy:
     @workflow.run
@@ -50,8 +58,11 @@ class IssuePolicy:
             return await workflow.execute_activity(create_policy, req, ...)
         except ActivityError:
             await workflow.execute_activity(refund, pay, ...)   # saga compensation
-            raise</pre>`,
-        he: `<p>ב-Temporal כותבים <strong>Workflow</strong> (קוד תזמור דטרמיניסטי) שקורא ל-<strong>Activities</strong> (העבודה עם side effects: קריאות HTTP, כתיבות ל-DB). שרת Temporal שומר <strong>event history</strong> של כל צעד. אם worker מת, worker אחר עושה <em>replay</em> להיסטוריה: activities שהסתיימו לא רצים שוב, ומוחזרות התוצאות שנרשמו. Retries, timeouts ו-backoff מוגדרים לכל activity, לא נכתבים ידנית.</p>
+            raise</pre>
+<p>Retries, timeouts and backoff are declared per activity. If the policy can't be created, the <code>except</code> block refunds the payment, a pattern called <strong>saga</strong>.</p>
+<p>Now repeat the crash. The Temporal server saved every step in an <strong>event history</strong>. Another worker runs the function again from the top, a <em>replay</em>: at <code>charge_card</code> it gets the recorded result and doesn't charge again, and then it continues to <code>create_policy</code>.</p>
+<p>This works only if the function takes the same path every time. What could change the path?</p>`,
+        he: `<p>זה <strong>durable execution</strong>. ב-Temporal, ה-<strong>Workflow</strong> הוא התוכנית: איזה צעד בא עכשיו. ה-<strong>Activities</strong> עושים את העבודה שנוגעת בעולם החיצון, כמו קריאות HTTP וכתיבות ל-DB. שים לב שהסדר, ה-retries וההחזר הכספי נמצאים בפונקציה אחת:</p>
 <pre>@workflow.defn
 class IssuePolicy:
     @workflow.run
@@ -63,27 +74,32 @@ class IssuePolicy:
             return await workflow.execute_activity(create_policy, req, ...)
         except ActivityError:
             await workflow.execute_activity(refund, pay, ...)   # saga compensation
-            raise</pre>`
+            raise</pre>
+<p>על retries, timeouts ו-backoff מצהירים לכל activity. אם אי אפשר ליצור את הפוליסה, הבלוק של <code>except</code> מחזיר את התשלום, דפוס שנקרא <strong>saga</strong>.</p>
+<p>עכשיו נחזור על הקריסה. שרת Temporal שמר כל צעד ב-<strong>event history</strong>. ה-worker הבא מריץ את הפונקציה שוב מההתחלה, וזה נקרא <em>replay</em>: ב-<code>charge_card</code> הוא מקבל את התוצאה הרשומה ולא מחייב שוב, ואז ממשיך אל <code>create_policy</code>.</p>
+<p>זה עובד רק אם הפונקציה הולכת בכל פעם באותו מסלול. מה יכול לשנות את המסלול?</p>`
       } },
-    { h: { en: "The determinism rule", he: "חוק הדטרמיניזם" },
+    { h: { en: "Why workflow code must be deterministic", he: "למה קוד ה-workflow חייב להיות דטרמיניסטי" },
       body: {
-        en: `<p>Because workflows are replayed, workflow code must make the same decisions every time: no <code>datetime.now()</code>, <code>random()</code>, direct network/DB calls or threads inside the workflow. Use <code>workflow.now()</code>, put I/O in activities, and change running workflows with <strong>versioning/patching</strong>.</p>
-<blockquote>⚠️ Production tip: activities are still <em>at-least-once</em>. A charge activity that times out after the bank processed it will be retried, so pass an idempotency key to the payment API.</blockquote>`,
-        he: `<p>בגלל ש-workflows עוברים replay, קוד ה-workflow חייב לקבל את אותן החלטות בכל פעם: בלי <code>datetime.now()</code>, בלי <code>random()</code>, בלי קריאות רשת/DB ישירות ובלי threads בתוך ה-workflow. משתמשים ב-<code>workflow.now()</code>, שמים I/O ב-activities, ומשנים workflows שרצים עם <strong>versioning/patching</strong>.</p>
-<blockquote>⚠️ טיפ מהשטח: activities עדיין <em>at-least-once</em>. activity של חיוב שעשה timeout אחרי שהבנק כבר ביצע אותו ירוץ שוב, ולכן מעבירים idempotency key ל-API של התשלומים.</blockquote>`
+        en: `<p>Suppose a workflow sends an email before noon and an SMS after it. If the replay runs after noon, the code asks for an SMS while the history says "email", and you get a non-determinism error.</p>
+<p>So workflow code can't use <code>datetime.now()</code>, <code>random()</code>, direct network/DB calls or threads. Use <code>workflow.now()</code>, put I/O in activities, and change running workflows with <strong>versioning/patching</strong>, because new code must still match their old history.</p>
+<blockquote>⚠️ Production tip: activities are still <em>at-least-once</em>. A charge activity that times out after the bank processed it will be retried, so pass an idempotency key to the payment API.</blockquote>
+<p>How do you get there from Celery?</p>`,
+        he: `<p>נניח ש-workflow שולח מייל לפני 12 בצהריים ו-SMS אחר כך. אם ה-replay רץ אחרי 12, הקוד מבקש SMS אבל ההיסטוריה אומרת "מייל", ומקבלים שגיאת non-determinism.</p>
+<p>לכן בקוד ה-workflow אין <code>datetime.now()</code>, אין <code>random()</code>, אין קריאות ישירות לרשת או ל-DB ואין threads. משתמשים ב-<code>workflow.now()</code>, שמים I/O ב-activities, ומשנים workflows שרצים עם <strong>versioning/patching</strong>, כי הקוד החדש עדיין צריך להתאים להיסטוריה הישנה שלהם.</p>
+<blockquote>⚠️ טיפ מהשטח: activities עדיין <em>at-least-once</em>. activity של חיוב שעשה timeout אחרי שהבנק כבר ביצע אותו ירוץ שוב, ולכן מעבירים idempotency key ל-API של התשלומים.</blockquote>
+<p>איך מגיעים לשם מ-Celery?</p>`
       } },
-    { h: { en: "Migrating Celery → Temporal", he: "מעבר מ-Celery ל-Temporal" },
+    { h: { en: "Moving from Celery step by step", he: "לעבור מ-Celery צעד אחר צעד" },
       body: {
-        en: `<ul><li>Start by wrapping existing Celery task bodies as <strong>activities</strong>, unchanged.</li>
-<li>Replace chains, chords and "status" columns with one workflow per business process.</li>
-<li>Run both side by side: new requests go to Temporal; drain the Celery queues.</li>
-<li>Operate Temporal like any stateful system: it needs a DB (Postgres/Cassandra) or Temporal Cloud, plus metrics on schedule-to-start latency and task-queue backlog.</li></ul>
-<blockquote>💡 Real world: insurance and fintech form pipelines (submit → validate → KYC → pricing → policy issue) are the textbook case. They run for minutes to days, call flaky 3rd-party APIs, and need compensation.</blockquote>`,
-        he: `<ul><li>מתחילים בעטיפה של גופי משימות Celery קיימות כ-<strong>activities</strong>, בלי לשנות אותם.</li>
-<li>מחליפים chains, chords ועמודות "סטטוס" ב-workflow אחד לכל תהליך עסקי.</li>
-<li>מריצים את שניהם במקביל: בקשות חדשות הולכות ל-Temporal, ותורי Celery מתרוקנים.</li>
-<li>מתפעלים את Temporal כמו כל מערכת stateful: הוא צריך DB (Postgres/Cassandra) או Temporal Cloud, וגם מטריקות של schedule-to-start latency ו-backlog בתור.</li></ul>
-<blockquote>💡 מהעולם האמיתי: pipelines של טפסים בביטוח ובפינטק (הגשה ← אימות ← KYC ← תמחור ← הנפקת פוליסה) הם המקרה הקלאסי. הם רצים מדקות עד ימים, קוראים ל-APIs לא יציבים של צד שלישי וצריכים compensation.</blockquote>`
+        en: `<p>Keep the business logic. Wrap the bodies of your Celery tasks as <strong>activities</strong>, unchanged, and write one workflow per business process to replace the chains, chords and "status" columns. Run both systems side by side: new requests go to Temporal while the Celery queues drain.</p>
+<p>The price is another stateful system, with a DB (Postgres/Cassandra) or Temporal Cloud. Watch schedule-to-start latency (how long a task waits for a free worker) and the task-queue backlog.</p>
+<blockquote>💡 Real world: insurance and fintech form pipelines (submit → validate → KYC → pricing → policy issue) are the textbook case. They run for minutes to days, call flaky 3rd-party APIs, and need compensation.</blockquote>
+<p>With a workflow, our customer would have received the policy a little later, or a refund. Next: <a href="#/lesson/staff-exactly-once">exactly-once and idempotency</a>.</p>`,
+        he: `<p>את הלוגיקה העסקית משאירים. עוטפים את הגוף של משימות Celery כ-<strong>activities</strong> בלי לשנות אותו, וכותבים workflow אחד לכל תהליך עסקי, במקום ה-chains, ה-chords ועמודות ה"סטטוס". מריצים את שתי המערכות במקביל: בקשות חדשות הולכות ל-Temporal, ותורי Celery מתרוקנים.</p>
+<p>המחיר הוא עוד מערכת stateful. Temporal צריך DB (Postgres/Cassandra) או Temporal Cloud. עוקבים אחרי schedule-to-start latency (כמה זמן משימה מחכה ל-worker פנוי) ואחרי ה-backlog של התור.</p>
+<blockquote>💡 מהעולם האמיתי: pipelines של טפסים בביטוח ובפינטק (הגשה ← אימות ← KYC ← תמחור ← הנפקת פוליסה) הם המקרה הקלאסי. הם רצים מדקות עד ימים, קוראים ל-APIs לא יציבים של צד שלישי וצריכים compensation.</blockquote>
+<p>עם workflow, הלקוח שלנו היה מקבל את הפוליסה קצת מאוחר יותר, או החזר כספי. Activities עדיין יכולים לרוץ פעמיים, אז המשך לשיעור על <a href="#/lesson/staff-exactly-once">exactly-once</a>.</p>`
       } }
   ],
   diagram: "client -> API -> Temporal server (event history in DB)\n                     |  task queue\n             worker: Workflow code -> Activity(charge) -> Activity(create) -> Activity(email)\n             crash? -> another worker replays history -> continues at next step",
@@ -132,14 +148,20 @@ INFRA.lessons.push({
     en: "Serving LLMs on K8s means scheduling scarce GPUs, loading huge weights fast, and autoscaling on queue depth and tokens, not CPU.",
     he: "להגיש LLMs על K8s זה לתזמן GPUs נדירים, לטעון weights ענקיים מהר, ולעשות autoscaling לפי עומק תור וטוקנים, לא לפי CPU."
   },
+  intro: {
+    en: `<p>The data science team hands you a container with a language model: "run it on our cluster, like every other service". The Pod stays Pending, because no node has a GPU. You add one, and the Pod takes many minutes to start. Users arrive, requests pile up, and the HPA sees low CPU and does nothing.</p>
+<p>The scarce resource here is the GPU, not the CPU. By the end you'll know how to schedule, serve, scale and monitor such a model.</p>`,
+    he: `<p>צוות ה-data science נותן לך קונטיינר עם מודל שפה: "תריץ את זה על ה-cluster, כמו כל שירות אחר". ה-Pod נשאר Pending, כי לאף node אין GPU. אתה מוסיף אחד, ועכשיו ל-Pod לוקח דקות ארוכות לעלות. כשהמשתמשים מגיעים הבקשות נערמות, אבל ה-HPA רואה כמעט אפס שימוש ב-CPU ולא עושה כלום.</p>
+<p>המשאב הנדיר כאן הוא ה-GPU, לא ה-CPU. בסוף השיעור תדע לתזמן מודל כזה, להגיש אותו, לעשות לו scaling ולנטר אותו.</p>`
+  },
   analogy: {
     en: "A GPU node is a Formula 1 car: incredibly fast, very expensive, and useless while it waits in the garage. Inference platform work is pit-crew work: keep the car on track (high utilization), refuel fast (load weights), and never let two drivers fight for one car.",
     he: "Node עם GPU הוא מכונית פורמולה 1: מהירה להפליא, יקרה מאוד, וחסרת תועלת כשהיא עומדת במוסך. עבודת פלטפורמת inference היא עבודה של צוות פיטסטופ: לשמור על המכונית במסלול (utilization גבוה), לתדלק מהר (טעינת weights), ולא לתת לשני נהגים לריב על אותה מכונית."
   },
   sections: [
-    { h: { en: "Getting GPUs into pods", he: "איך GPU מגיע ל-Pod" },
+    { h: { en: "How a GPU gets into a Pod", he: "איך GPU מגיע ל-Pod" },
       body: {
-        en: `<p>Nodes advertise GPUs via the <strong>NVIDIA device plugin</strong>, usually installed by the <strong>GPU Operator</strong>, which also installs drivers, the container toolkit and the DCGM exporter. Pods request them as an extended resource. GPUs can't be overcommitted or fractionally requested by default:</p>
+        en: `<p>Kubernetes doesn't know what a GPU is. The <strong>NVIDIA device plugin</strong> on each node reports how many it has. The <strong>GPU Operator</strong> usually installs it, with the drivers, the container toolkit and the DCGM exporter (GPU metrics). A Pod asks for a GPU by name. Look for the amount, the model, and the permission to use the node:</p>
 <pre>resources:
   limits:
     nvidia.com/gpu: 1
@@ -148,8 +170,10 @@ tolerations:
 - key: nvidia.com/gpu
   operator: Exists
   effect: NoSchedule</pre>
-<p>Taint GPU nodes so CPU workloads don't land on expensive hardware. For sharing, use <strong>MIG</strong> (A100/H100 hardware partitions with isolation) or <strong>time-slicing</strong> (soft sharing with no memory isolation).</p>`,
-        he: `<p>Nodes מפרסמים GPUs דרך <strong>NVIDIA device plugin</strong>, שבדרך כלל מותקן על ידי <strong>GPU Operator</strong>, שמתקין גם drivers, container toolkit ו-DCGM exporter. Pods מבקשים אותם כ-extended resource. כברירת מחדל אי אפשר לעשות overcommit או לבקש חלק מ-GPU:</p>
+<p>By default you get whole GPUs only, with no fractions and no overcommit. The toleration is there because we <strong>taint</strong> GPU nodes, so that CPU workloads don't land on expensive hardware.</p>
+<p>A small model can share a GPU in two ways. <strong>MIG</strong> cuts an A100/H100 into hardware partitions with real isolation. <strong>Time-slicing</strong> lets Pods take turns, with no memory isolation.</p>
+<p>What should run on it?</p>`,
+        he: `<p>Kubernetes לא יודע מה זה GPU. על כל node רץ <strong>NVIDIA device plugin</strong> שמדווח כמה יש שם. הוא בדרך כלל מגיע עם ה-<strong>GPU Operator</strong>, שמתקין גם את ה-drivers, את ה-container toolkit ואת ה-DCGM exporter (מטריקות של GPU). אחר כך Pod מבקש GPU לפי שם. חפש כאן את הכמות, את הדגם ואת הרשות להיכנס ל-node:</p>
 <pre>resources:
   limits:
     nvidia.com/gpu: 1
@@ -158,42 +182,54 @@ tolerations:
 - key: nvidia.com/gpu
   operator: Exists
   effect: NoSchedule</pre>
-<p>שמים taint על nodes של GPU כדי ש-workloads של CPU לא ינחתו על חומרה יקרה. לשיתוף משתמשים ב-<strong>MIG</strong> (חלוקה בחומרה עם בידוד ב-A100/H100) או ב-<strong>time-slicing</strong> (שיתוף רך בלי בידוד זיכרון).</p>`
+<p>כברירת מחדל מקבלים רק GPU שלם, בלי חלקים ובלי overcommit. ה-toleration נמצא שם כי שמים <strong>taint</strong> על nodes של GPU, כדי ש-workloads של CPU לא ינחתו על חומרה יקרה.</p>
+<p>מודל קטן יכול לחלוק GPU בשתי דרכים. <strong>MIG</strong> חותך A100/H100 למחיצות בחומרה עם בידוד אמיתי. <strong>Time-slicing</strong> נותן ל-Pods לעבוד בתורות, בלי בידוד זיכרון.</p>
+<p>ומה מריצים עליו?</p>`
       } },
-    { h: { en: "Serving engines: vLLM and friends", he: "מנועי הגשה: vLLM וחבריו" },
+    { h: { en: "A serving engine, and where the memory goes", he: "מנוע הגשה, ולאן הולך הזיכרון" },
       body: {
-        en: `<p><strong>vLLM</strong> gets high throughput from <em>continuous batching</em> (new requests join a running batch) and <em>PagedAttention</em> (KV-cache stored in pages like virtual memory). Key knobs: <code>--tensor-parallel-size</code> (split one model across N GPUs on a node), <code>--max-model-len</code>, and <code>--gpu-memory-utilization</code>. GPU memory = weights + KV cache, and the KV cache grows with concurrent tokens.</p>
-<p><strong>Ray / KubeRay</strong> handles multi-node serving and batch jobs. <strong>KServe</strong> and the NVIDIA <strong>Triton</strong> server are alternatives.</p>
-<blockquote>💡 Real world: a 70B model in FP16 needs about 140 GB for weights alone, so it needs at least 2×80 GB GPUs with tensor parallelism before you count any KV cache.</blockquote>`,
-        he: `<p><strong>vLLM</strong> מגיע ל-throughput גבוה בזכות <em>continuous batching</em> (בקשות חדשות מצטרפות ל-batch שרץ) ו-<em>PagedAttention</em> (ה-KV-cache נשמר בדפים כמו זיכרון וירטואלי). הכפתורים החשובים: <code>--tensor-parallel-size</code> (פיצול מודל אחד על N GPUs ב-node), <code>--max-model-len</code> ו-<code>--gpu-memory-utilization</code>. זיכרון GPU = weights + KV cache, וה-KV cache גדל עם מספר הטוקנים המקבילים.</p>
-<p><strong>Ray / KubeRay</strong> מטפל בהגשה על כמה nodes ובעבודות batch. <strong>KServe</strong> ושרת <strong>Triton</strong> של NVIDIA הם חלופות.</p>
-<blockquote>💡 מהעולם האמיתי: מודל 70B ב-FP16 צריך כ-140GB רק ל-weights, כלומר לפחות 2 GPUs של 80GB עם tensor parallelism, עוד לפני ה-KV cache.</blockquote>`
+        en: `<p>A serving engine keeps the GPU busy with many requests at once. In <strong>vLLM</strong>, with <em>continuous batching</em>, a new request joins a batch that is already running, and with <em>PagedAttention</em>, the <strong>KV cache</strong> (what the model keeps for every token of a request) is stored in pages, like virtual memory.</p>
+<p>So GPU memory = weights + KV cache, and the cache grows with concurrent tokens. Three flags control this: <code>--gpu-memory-utilization</code> (how much vLLM may take), <code>--max-model-len</code> (the longest request) and <code>--tensor-parallel-size</code> (split one model across N GPUs on a node).</p>
+<blockquote>💡 Real world: a 70B model in FP16 needs about 140 GB for weights alone, so it needs at least 2×80 GB GPUs with tensor parallelism before you count any KV cache.</blockquote>
+<p><strong>Ray / KubeRay</strong> handles serving across several nodes and batch jobs. <strong>KServe</strong> and NVIDIA's <strong>Dynamo-Triton</strong> (formerly Triton) are alternatives. In every case, those 140 GB must first reach the GPU.</p>`,
+        he: `<p>מנוע הגשה מעסיק את ה-GPU בהרבה בקשות במקביל. <strong>vLLM</strong> עושה את זה עם שני רעיונות. ב-<em>continuous batching</em>, בקשה חדשה מצטרפת ל-batch שכבר רץ. ב-<em>PagedAttention</em>, ה-<strong>KV cache</strong> (מה שהמודל שומר על כל טוקן של בקשה) נשמר בדפים, כמו זיכרון וירטואלי.</p>
+<p>לכן זיכרון GPU = weights + KV cache. ה-cache גדל עם מספר הטוקנים המקבילים. שלושה flags שולטים בזה: <code>--gpu-memory-utilization</code> (כמה מותר ל-vLLM לקחת), <code>--max-model-len</code> (אורך הבקשה המקסימלי) ו-<code>--tensor-parallel-size</code> (פיצול מודל אחד על N GPUs באותו node).</p>
+<blockquote>💡 מהעולם האמיתי: מודל 70B ב-FP16 צריך כ-140GB רק ל-weights, כלומר לפחות 2 GPUs של 80GB עם tensor parallelism, עוד לפני ה-KV cache.</blockquote>
+<p><strong>Ray / KubeRay</strong> מטפל בהגשה על כמה nodes ובעבודות batch. יש גם חלופות: <strong>KServe</strong>, ו-<strong>Dynamo-Triton</strong> של NVIDIA (לשעבר Triton). בכל מקרה, 140GB האלה צריכים קודם להגיע ל-GPU.</p>`
       } },
-    { h: { en: "Cold starts, autoscaling and cost", he: "Cold starts, autoscaling ועלויות" },
+    { h: { en: "Slow starts, the right scaling signal, and the bill", he: "עלייה איטית, הסיגנל הנכון ל-scaling, והחשבון" },
       body: {
-        en: `<ul><li><strong>Weights loading</strong> dominates cold start (tens of GB). Cache them on node-local NVMe, use a shared read-only PVC, or pre-pull into the image (huge images are slow too). Keep warm replicas for latency SLOs.</li>
-<li><strong>Autoscale on the right signal</strong>: CPU is meaningless. Use queue depth / pending requests (vLLM <code>num_requests_waiting</code>), KV-cache usage, or TTFT, through <strong>KEDA</strong> or the HPA with custom metrics. Pair with the cluster autoscaler or Karpenter for GPU node pools.</li>
-<li><strong>Cost</strong>: spot GPUs for batch and offline work, bin-packing, MIG for small models, and scale-to-zero for dev endpoints.</li></ul>`,
-        he: `<ul><li><strong>טעינת weights</strong> שולטת ב-cold start (עשרות GB). שומרים אותם ב-cache על NVMe מקומי של ה-node, משתמשים ב-PVC משותף read-only, או מכניסים מראש ל-image (גם images ענקיים איטיים). מחזיקים replicas חמים בשביל ה-SLO של latency.</li>
-<li><strong>Autoscaling לפי הסיגנל הנכון</strong>: CPU חסר משמעות. משתמשים בעומק תור / בקשות ממתינות (ב-vLLM: <code>num_requests_waiting</code>), בניצול KV-cache או ב-TTFT, דרך <strong>KEDA</strong> או HPA עם custom metrics. משלבים עם cluster autoscaler או Karpenter ל-node pools של GPU.</li>
-<li><strong>עלויות</strong>: spot GPUs לעבודות batch ו-offline, bin-packing, MIG למודלים קטנים, ו-scale-to-zero ל-endpoints של dev.</li></ul>`
+        en: `<p><strong>Loading the weights</strong> dominates the cold start, because it moves tens of GB. Cache them on the node's NVMe, on a shared read-only PVC, or in the image (a huge image is slow too). For a latency SLO, also keep warm replicas.</p>
+<p><strong>When do you add a replica?</strong> CPU is meaningless here. Scale on waiting requests (<code>num_requests_waiting</code> in vLLM), KV-cache usage or TTFT, through <strong>KEDA</strong> or the HPA with custom metrics. Pair it with the cluster autoscaler or Karpenter, because new Pods need new GPU nodes.</p>
+<p><strong>To cut the cost</strong>, run batch work on spot GPUs, pack Pods tightly, use MIG for small models, and scale dev endpoints to zero.</p>
+<p>How do you know that it works?</p>`,
+        he: `<p><strong>טעינת ה-weights</strong> היא רוב ה-cold start, כי מזיזים עשרות GB. שומרים אותם ב-cache על ה-NVMe של ה-node, משתמשים ב-PVC משותף לקריאה בלבד, או מכניסים אותם ל-image (גם image ענק הוא איטי). בשביל SLO של latency מחזיקים גם replicas חמים.</p>
+<p><strong>מתי מוסיפים replica?</strong> ה-CPU חסר משמעות כאן. עושים scaling לפי בקשות ממתינות (ב-vLLM: <code>num_requests_waiting</code>), לפי ניצול ה-KV cache או לפי TTFT, דרך <strong>KEDA</strong> או HPA עם custom metrics. משלבים עם cluster autoscaler או Karpenter, כי Pods חדשים צריכים nodes חדשים עם GPU.</p>
+<p><strong>כדי להוריד עלויות</strong>, מריצים עבודות batch על spot GPUs, אורזים Pods בצפיפות, משתמשים ב-MIG למודלים קטנים, ומורידים endpoints של dev לאפס.</p>
+<p>איך יודעים שכל זה עובד?</p>`
       } },
-    { h: { en: "What to monitor", he: "מה לנטר" },
+    { h: { en: "What to put on the dashboard", he: "מה שמים על ה-dashboard" },
       body: {
-        en: `<table><tr><th>Metric</th><th>Why</th></tr>
+        en: `<p>The first two rows are what users feel, the next two explain why, and the last one drives the scaling:</p>
+<table><tr><th>Metric</th><th>Why</th></tr>
 <tr><td>TTFT (time to first token)</td><td>user-perceived latency</td></tr>
 <tr><td>Tokens/sec, ITL (inter-token latency)</td><td>throughput and streaming smoothness</td></tr>
 <tr><td>DCGM_FI_DEV_GPU_UTIL, memory used</td><td>are you paying for idle GPUs?</td></tr>
 <tr><td>KV-cache usage %, preemptions</td><td>near 100% means requests get evicted or queued</td></tr>
 <tr><td>Queue depth</td><td>the autoscaling signal</td></tr></table>
-<blockquote>⚠️ Production tip: roll out new model versions with a canary (Argo Rollouts) and compare quality metrics, not just latency. A faster model that answers worse is a regression.</blockquote>`,
-        he: `<table><tr><th>מטריקה</th><th>למה</th></tr>
+<p>If TTFT climbs with a full KV cache, add replicas. If it climbs while the GPU is idle, look for the delay elsewhere. But no metric here knows if the answers are good:</p>
+<blockquote>⚠️ Production tip: roll out new model versions with a canary (Argo Rollouts) and compare quality metrics, not just latency. A faster model that answers worse is a regression.</blockquote>
+<p>So it's not quite "like every other service": taint the nodes, check that weights plus cache fit, keep the weights close, and scale on the queue. Next: <a href="#/lesson/k8s-keda">KEDA</a>.</p>`,
+        he: `<p>שתי השורות הראשונות הן מה שהמשתמש מרגיש, שתי הבאות מסבירות למה, והאחרונה מפעילה את ה-scaling:</p>
+<table><tr><th>מטריקה</th><th>למה</th></tr>
 <tr><td>TTFT (זמן עד טוקן ראשון)</td><td>ה-latency שהמשתמש מרגיש</td></tr>
 <tr><td>Tokens/sec, ITL (latency בין טוקנים)</td><td>throughput וזרימת streaming חלקה</td></tr>
 <tr><td>DCGM_FI_DEV_GPU_UTIL, זיכרון בשימוש</td><td>האם משלמים על GPUs בטלים?</td></tr>
 <tr><td>% ניצול KV-cache, preemptions</td><td>קרוב ל-100% = בקשות נזרקות או ממתינות</td></tr>
 <tr><td>עומק תור</td><td>הסיגנל ל-autoscaling</td></tr></table>
-<blockquote>⚠️ טיפ מהשטח: מוציאים גרסת מודל חדשה ב-canary (Argo Rollouts) ומשווים גם מדדי איכות, לא רק latency. מודל מהיר יותר שעונה גרוע יותר הוא רגרסיה.</blockquote>`
+<p>אם ה-TTFT עולה כשה-KV cache מלא, מוסיפים replicas. אם הוא עולה כשה-GPU בטל, מחפשים את העיכוב במקום אחר. אבל אף מטריקה כאן לא יודעת אם התשובות טובות:</p>
+<blockquote>⚠️ טיפ מהשטח: מוציאים גרסת מודל חדשה ב-canary (Argo Rollouts) ומשווים גם מדדי איכות, לא רק latency. מודל מהיר יותר שעונה גרוע יותר הוא רגרסיה.</blockquote>
+<p>אז זה לא בדיוק "כמו כל שירות אחר": שמים taint על ה-nodes, בודקים שה-weights וה-cache נכנסים, מחזיקים את ה-weights קרוב, ועושים scaling לפי התור. השיעור הבא: <a href="#/lesson/k8s-keda">KEDA</a>.</p>`
       } }
   ],
   diagram: "client -> gateway -> vLLM Service (Deployment, nvidia.com/gpu: 2, TP=2)\n                         ^ KEDA scales on num_requests_waiting\nGPU node pool (tainted) <- Karpenter/CA adds nodes\nweights: node NVMe cache / RO PVC     metrics: DCGM exporter -> Prometheus",
@@ -242,61 +278,77 @@ INFRA.lessons.push({
     en: "MCP turns internal systems into tools an LLM agent can call; the infra job is auth, least privilege, guardrails, observability and evals.",
     he: "MCP הופך מערכות פנימיות לכלים שסוכן LLM יכול לקרוא להם. עבודת התשתית היא auth, least privilege, guardrails, observability ו-evals."
   },
+  intro: {
+    en: `<p>On-call engineers paste pod logs into an AI assistant and ask what went wrong. It helps, so someone suggests the next step: "let the agent run kubectl by itself". You are asked to make it happen, without letting it delete production.</p>
+<p>The model isn't the hard part. The work is deciding what the agent can reach, under whose identity, and who approves a change. By the end you'll know how to design that with MCP.</p>`,
+    he: `<p>המהנדסים ב-on-call מדביקים לוגים של Pods בעוזר AI ושואלים מה השתבש. זה עוזר, ולכן מישהו מציע את הצעד הבא: "בוא ניתן ל-agent להריץ kubectl לבד". מבקשים ממך שזה יעבוד, בלי שזה ימחק את הפרודקשן.</p>
+<p>המודל הוא לא החלק הקשה. העבודה היא להחליט לאן ה-agent מגיע, באיזו זהות, ומי מאשר שינוי. בסוף השיעור תדע לתכנן את זה עם MCP.</p>`
+  },
   analogy: {
     en: "An agent is a brilliant new intern with root on day one, unless you design it otherwise. MCP servers are the badge readers on each door: they decide which rooms the intern can enter, log every swipe, and require a manager's signature for the vault.",
     he: "Agent הוא מתמחה מבריק עם root מהיום הראשון, אלא אם מתכננים אחרת. שרתי MCP הם קוראי הכרטיסים בכל דלת: הם מחליטים לאילו חדרים המתמחה נכנס, רושמים כל העברה, ודורשים חתימת מנהל לכספת."
   },
   sections: [
-    { h: { en: "What MCP is", he: "מה זה MCP" },
+    { h: { en: "One protocol between agents and your systems", he: "פרוטוקול אחד בין agents למערכות שלך" },
       body: {
-        en: `<p>The <strong>Model Context Protocol</strong> is an open protocol (JSON-RPC) between an AI client (Claude Code, an IDE, your agent) and <strong>MCP servers</strong> that expose <em>tools</em> (functions with JSON schemas), <em>resources</em> (readable data) and <em>prompts</em>. Transports: <code>stdio</code> for local servers and Streamable HTTP for remote ones, with OAuth for auth. One server, for example "kubectl-readonly" or "deploy-status", can serve every agent in the company.</p>`,
-        he: `<p><strong>Model Context Protocol</strong> הוא פרוטוקול פתוח (JSON-RPC) בין לקוח AI (Claude Code, IDE, ה-agent שלך) לבין <strong>שרתי MCP</strong> שחושפים <em>tools</em> (פונקציות עם JSON schema), <em>resources</em> (מידע לקריאה) ו-<em>prompts</em>. Transports: <code>stdio</code> לשרת מקומי ו-Streamable HTTP לשרת מרוחק, עם OAuth לאימות. שרת אחד, למשל "kubectl-readonly" או "deploy-status", יכול לשרת את כל ה-agents בחברה.</p>`
+        en: `<p>A model only produces text, so something else has to fetch the log. The <strong>Model Context Protocol</strong> (MCP) is an open protocol (JSON-RPC) for that. On one side is an AI client: Claude Code, an IDE, your agent. On the other are <strong>MCP servers</strong>, which expose <em>tools</em> (functions with JSON schemas), <em>resources</em> (readable data) and <em>prompts</em> (templates).</p>
+<p>A local server talks over <code>stdio</code>, and a remote one over Streamable HTTP with OAuth. One server, for example "kubectl-readonly" or "deploy-status", can serve every agent in the company. That is also the risk: whatever it allows, every agent can do. So what should it allow?</p>`,
+        he: `<p>מודל רק מייצר טקסט, ולכן משהו אחר צריך להביא את הלוג. <strong>Model Context Protocol</strong> (או MCP) הוא פרוטוקול פתוח (JSON-RPC) בשביל זה. בצד אחד לקוח AI, כמו Claude Code, ה-IDE או ה-agent שלך. בצד השני <strong>שרתי MCP</strong>, שחושפים <em>tools</em> (פונקציות עם JSON schema), <em>resources</em> (מידע לקריאה) ו-<em>prompts</em> (תבניות).</p>
+<p>שרת מקומי מדבר ב-<code>stdio</code>, ושרת מרוחק ב-Streamable HTTP עם OAuth. שרת אחד, למשל "kubectl-readonly" או "deploy-status", יכול לשרת את כל ה-agents בחברה. זה גם הסיכון: מה שהוא מאפשר, כל agent יכול לעשות. אז מה לאפשר?</p>`
       } },
-    { h: { en: "Designing an internal MCP server", he: "תכנון שרת MCP פנימי" },
+    { h: { en: "Designing a server you can trust", he: "לתכנן שרת שאפשר לסמוך עליו" },
       body: {
-        en: `<ul><li><strong>Narrow tools, not shells</strong>: <code>get_pod_logs(ns, pod, tail)</code> beats <code>run_command(cmd)</code>. Validate every argument against the schema and an allow-list.</li>
-<li><strong>Identity</strong>: the server calls backends with a workload identity (managed identity / IRSA), scoped per tool. Use read-only by default and act on behalf of the user where possible (OAuth token exchange).</li>
-<li><strong>Human-in-the-loop</strong> for anything mutating: return a plan or diff, and require an approval step (PR, ChatOps button) before execution.</li>
-<li><strong>Output hygiene</strong>: truncate, redact secrets and PII, and treat tool output as untrusted, because it can contain prompt injections.</li>
-<li><strong>Observability</strong>: log every call (who, which tool, args, latency, result size) with traces, plus rate limits and per-user quotas.</li></ul>
+        en: `<p>Start with <strong>narrow tools, not a shell</strong>: <code>get_pod_logs(ns, pod, tail)</code> beats <code>run_command(cmd)</code>. Notice what this one does before and after the call to Kubernetes:</p>
 <pre>@mcp.tool()
 def get_pod_logs(namespace: str, pod: str, tail: int = 200) -&gt; str:
     """Read-only. Last N log lines of a pod."""
     assert namespace in ALLOWED_NS and 0 &lt; tail &lt;= 2000
-    return redact(k8s.read_namespaced_pod_log(pod, namespace, tail_lines=tail))</pre>`,
-        he: `<ul><li><strong>Tools צרים, לא shell</strong>: <code>get_pod_logs(ns, pod, tail)</code> עדיף על <code>run_command(cmd)</code>. מאמתים כל ארגומנט מול ה-schema ומול allow-list.</li>
-<li><strong>זהות</strong>: השרת קורא ל-backends עם workload identity (managed identity / IRSA) בהרשאה מוגבלת לכל tool. read-only כברירת מחדל, ופעולה בשם המשתמש כשאפשר (OAuth token exchange).</li>
-<li><strong>Human-in-the-loop</strong> לכל דבר שמשנה מצב: מחזירים תוכנית או diff, ודורשים שלב אישור (PR, כפתור ChatOps) לפני ביצוע.</li>
-<li><strong>היגיינת פלט</strong>: לקצר, להסתיר סודות ו-PII, ולהתייחס לפלט של tools כלא-אמין, כי הוא יכול להכיל prompt injection.</li>
-<li><strong>Observability</strong>: לרשום כל קריאה (מי, איזה tool, ארגומנטים, latency, גודל תוצאה) עם traces, יחד עם rate limits ו-quotas לכל משתמש.</li></ul>
+    return redact(k8s.read_namespaced_pod_log(pod, namespace, tail_lines=tail))</pre>
+<p>It checks the arguments against an allow-list first, and removes secrets from the result at the end. Four more decisions complete the design:</p>
+<ul><li><strong>Identity</strong>: the server uses a workload identity (managed identity / IRSA), scoped per tool and read-only by default. Where possible it acts on behalf of the user (OAuth token exchange).</li>
+<li><strong>Human in the loop</strong>: a change returns a plan or diff, and a person approves it (PR, ChatOps button) before it runs.</li>
+<li><strong>Output</strong>: truncate it, redact PII too, and treat it as untrusted. A log line may hold text written by an attacker to steer the model, which is called <strong>prompt injection</strong>.</li>
+<li><strong>Observability</strong>: log who called which tool, the args, latency and result size, with traces, rate limits and per-user quotas.</li></ul>
+<p>What can agents do with such a server?</p>`,
+        he: `<p>מתחילים מ-<strong>tools צרים, לא shell</strong>: <code>get_pod_logs(ns, pod, tail)</code> עדיף על <code>run_command(cmd)</code>. שים לב מה הוא עושה לפני הקריאה ל-Kubernetes ואחריה:</p>
 <pre>@mcp.tool()
 def get_pod_logs(namespace: str, pod: str, tail: int = 200) -&gt; str:
     """Read-only. Last N log lines of a pod."""
     assert namespace in ALLOWED_NS and 0 &lt; tail &lt;= 2000
-    return redact(k8s.read_namespaced_pod_log(pod, namespace, tail_lines=tail))</pre>`
+    return redact(k8s.read_namespaced_pod_log(pod, namespace, tail_lines=tail))</pre>
+<p>קודם הוא בודק את הארגומנטים מול allow-list, ובסוף מסיר סודות מהתוצאה. ארבע החלטות נוספות משלימות את התכנון:</p>
+<ul><li><strong>זהות</strong>: לשרת יש workload identity (כמו managed identity או IRSA), מוגבלת לכל tool ולקריאה בלבד כברירת מחדל. כשאפשר הוא פועל בשם המשתמש (OAuth token exchange).</li>
+<li><strong>Human-in-the-loop</strong>: שינוי מחזיר תוכנית או diff, ואדם מאשר (PR, כפתור ChatOps) לפני שהוא רץ.</li>
+<li><strong>פלט</strong>: מקצרים, מסתירים גם PII, ומתייחסים אליו כלא אמין. שורת לוג יכולה להכיל טקסט שתוקף כתב כדי להטות את המודל, וזה נקרא <strong>prompt injection</strong>.</li>
+<li><strong>Observability</strong>: רושמים מי קרא לאיזה tool, ארגומנטים, latency וגודל תוצאה, עם traces, עם rate limits ועם quota לכל משתמש.</li></ul>
+<p>מה agents יכולים לעשות עם שרת כזה?</p>`
       } },
-    { h: { en: "Agents in CI/CD and platform work", he: "Agents ב-CI/CD ובעבודת פלטפורמה" },
+    { h: { en: "Useful jobs that don't need write access", he: "עבודות מועילות בלי הרשאת כתיבה" },
       body: {
-        en: `<p>Common, safe patterns: an agent that reviews PRs and comments (no merge rights), an agent that drafts the IaC change and opens a PR (humans approve, the pipeline applies), and incident copilots with read-only MCP tools over logs and metrics. Run agent jobs in ephemeral sandboxes with short-lived credentials and no production write access.</p>
-<blockquote>💡 Real world: the biggest productivity wins come from context-gathering tools (diagnostics, deployment status, runbooks), not from letting the agent change prod.</blockquote>`,
-        he: `<p>דפוסים נפוצים ובטוחים: agent שסוקר PRs ומעיר (בלי הרשאת merge), agent שמנסח שינוי IaC ופותח PR (אנשים מאשרים, ה-pipeline מריץ apply), ו-copilots ל-incidents עם tools של MCP לקריאה בלבד מעל logs ו-metrics. מריצים jobs של agents ב-sandboxes זמניים עם credentials קצרי חיים ובלי הרשאת כתיבה לפרודקשן.</p>
-<blockquote>💡 מהעולם האמיתי: רוב הרווח בפרודוקטיביות מגיע מ-tools לאיסוף הקשר (diagnostics, סטטוס deploy, runbooks), לא מלתת ל-agent לשנות פרודקשן.</blockquote>`
+        en: `<p>An agent can review PRs and comment, without merge rights. It can draft an IaC change and open a PR, which people approve and the pipeline applies. In an incident, a copilot with read-only MCP tools can collect logs and metrics. In all three the agent proposes and your existing process decides.</p>
+<p>Run these jobs in ephemeral sandboxes, with short-lived credentials and no write access to production.</p>
+<blockquote>💡 Real world: the biggest productivity wins come from context-gathering tools (diagnostics, deployment status, runbooks), not from letting the agent change prod.</blockquote>
+<p>This limits the damage of a wrong answer. How do you know how often answers are wrong?</p>`,
+        he: `<p>Agent יכול לעשות review ל-PRs ולהעיר, בלי הרשאת merge. הוא יכול לנסח שינוי IaC ולפתוח PR, שאנשים מאשרים וה-pipeline מריץ. ב-incident, ה-copilot אוסף logs ו-metrics עם tools של MCP לקריאה בלבד. בשלושתם ה-agent מציע והתהליך הקיים מחליט.</p>
+<p>מריצים אותם ב-sandboxes זמניים, עם credentials קצרי חיים ובלי הרשאת כתיבה לפרודקשן.</p>
+<blockquote>💡 מהעולם האמיתי: רוב הרווח בפרודוקטיביות מגיע מ-tools לאיסוף הקשר (diagnostics, סטטוס deploy, runbooks), לא מלתת ל-agent לשנות פרודקשן.</blockquote>
+<p>זה מגביל את הנזק של תשובה שגויה. איך יודעים כמה תשובות שגויות?</p>`
       } },
-    { h: { en: "Evals and guardrails", he: "Evals ו-guardrails" },
+    { h: { en: "Evals and guardrails: test the agent like software", he: "Evals ו-guardrails: בודקים agent כמו תוכנה" },
       body: {
-        en: `<ul><li><strong>Evals</strong>: a fixed set of tasks with expected outcomes (did it pick the right tool? correct args? correct answer?), run in CI on every prompt or tool change, and track pass rate over time.</li>
-<li><strong>Guardrails</strong>: input filters (prompt injection), output validation (schemas), policy checks (OPA) before actions, and budget limits on tokens, steps and spend.</li>
-<li><strong>Threats</strong>: prompt injection through tool output, over-privileged tokens, data exfiltration through tool args, and confused-deputy attacks.</li></ul>`,
-        he: `<ul><li><strong>Evals</strong>: סט קבוע של משימות עם תוצאות צפויות (בחר את ה-tool הנכון? ארגומנטים נכונים? תשובה נכונה?), שרץ ב-CI על כל שינוי prompt או tool, עם מעקב אחרי ה-pass rate לאורך זמן.</li>
-<li><strong>Guardrails</strong>: סינון קלט (prompt injection), ולידציה של פלט (schemas), בדיקות policy (OPA) לפני פעולה, ותקרות תקציב לטוקנים, צעדים והוצאה.</li>
-<li><strong>איומים</strong>: prompt injection דרך פלט של tools, tokens עם הרשאות יתר, זליגת מידע דרך ארגומנטים של tools, ו-confused deputy.</li></ul>`
+        en: `<p><strong>Evals</strong> are a fixed set of tasks with expected outcomes: the right tool, the right args, the right answer. Run them in CI on every prompt or tool change and track the pass rate. <strong>Guardrails</strong> work at run time: input filters for prompt injection, output validation (schemas), policy checks (OPA) before actions, and limits on tokens, steps and spend.</p>
+<p>Together they face four threats: prompt injection through tool output, over-privileged tokens, data exfiltration through tool args, and the confused deputy, a server that uses its own rights for something the user may not do.</p>
+<p>So the answer to "let the agent run kubectl" is yes: through narrow read-only tools, with changes by PR and evals before every prompt change. Continue with <a href="#/lesson/staff-zero-trust-secrets">zero trust and secrets</a>.</p>`,
+        he: `<p><strong>Evals</strong> הם סט קבוע של משימות עם תוצאות צפויות: ה-tool הנכון, הארגומנטים הנכונים, התשובה הנכונה. מריצים אותם ב-CI על כל שינוי של prompt או tool, ועוקבים אחרי ה-pass rate. <strong>Guardrails</strong> פועלים בזמן ריצה: סינון קלט נגד prompt injection, ולידציה של פלט (schemas), בדיקות policy (OPA) לפני פעולה, ותקרות לטוקנים, לצעדים ולהוצאה.</p>
+<p>ביחד הם מול ארבעה איומים: prompt injection דרך פלט של tools, הרשאות יתר ל-tokens, זליגת מידע דרך ארגומנטים, ו-confused deputy, שרת שמשתמש בהרשאות שלו למה שאסור למשתמש.</p>
+<p>אז התשובה ל"בוא ניתן ל-agent להריץ kubectl" היא כן: דרך tools צרים לקריאה בלבד, עם שינויים דרך PR ועם evals לפני כל שינוי ב-prompt. המשך לשיעור על <a href="#/lesson/staff-zero-trust-secrets">zero trust וסודות</a>.</p>`
       } }
   ],
   diagram: "agent (Claude Code / CI job) --MCP--> internal MCP server --(workload identity, least privilege)--> K8s API / logs / deploy system\n                                        |-> audit log + traces + rate limit\nmutations -> plan/diff -> human approval -> pipeline applies",
   handsOn: [
     { cmd: "claude mcp add k8s-ro -- python k8s_readonly_server.py", what: { en: "Register a local stdio MCP server with Claude Code.", he: "רישום שרת MCP מקומי (stdio) ב-Claude Code." } },
     { cmd: "npx @modelcontextprotocol/inspector python server.py", what: { en: "Inspect a server's tools and call them manually.", he: "בדיקת ה-tools של שרת וקריאה להם ידנית." } },
-    { cmd: "pip install mcp && python -c \"import mcp; print(mcp.__version__)\"", what: { en: "Install the Python MCP SDK (FastMCP).", he: "התקנת ה-SDK של MCP ל-Python (FastMCP)." } }
+    { cmd: "pip install mcp && pip show mcp", what: { en: "Install the Python MCP SDK and see its version. The server class is MCPServer in v2; it was called FastMCP in v1.", he: "התקנת ה-SDK של MCP ל-Python ובדיקת הגרסה. מחלקת השרת נקראת MCPServer בגרסה 2, ובגרסה 1 קראו לה FastMCP." } }
   ],
   mnemonic: { en: "Narrow tools, borrowed identity, human on writes, log everything, eval always.", he: "Tools צרים, זהות מושאלת, אדם על כל כתיבה, לוג על הכל, evals תמיד." },
   pitfalls: [
@@ -336,51 +388,67 @@ INFRA.lessons.push({
     en: "With no internet, everything you normally pull (images, packages, charts, updates, certificates, time) must be mirrored, signed, carried in and kept in sync on purpose.",
     he: "בלי אינטרנט, כל מה שבדרך כלל מושכים (images, packages, charts, עדכונים, תעודות, שעון) צריך mirror, חתימה, הכנסה פנימה וסנכרון מכוון."
   },
+  intro: {
+    en: `<p>Your team wins a project at a site with no internet, and the first install fails within minutes. The cluster can't pull images, <code>pip install</code> hangs, and the license check waits for an answer that will never come. At the office it all just worked.</p>
+<p>In this lesson we'll list what has to come inside, build a safe way to carry it in, and see what running the site takes afterwards.</p>`,
+    he: `<p>הצוות שלך זוכה בפרויקט באתר בלי אינטרנט, וההתקנה הראשונה נופלת תוך דקות. ה-cluster לא מצליח למשוך images, הפקודה <code>pip install</code> נתקעת, ובדיקת הרישוי מחכה לתשובה שלא תגיע. במשרד הכול פשוט עבד.</p>
+<p>בשיעור הזה נמנה מה חייב להיכנס פנימה, נבנה דרך בטוחה להעביר אותו, ונראה מה צריך כדי להפעיל את האתר אחר כך.</p>`
+  },
   analogy: {
     en: "An air-gapped network is a submarine. Nothing arrives mid-mission, so you load every spare part before diving, check it at the hatch, and keep a precise inventory. If you forgot one bolt, you can't download it.",
     he: "רשת air-gapped היא צוללת. שום דבר לא מגיע באמצע המשימה, אז מעמיסים כל חלק חילוף לפני הצלילה, בודקים אותו בפתח, ומחזיקים מלאי מדויק. שכחת בורג? אי אפשר להוריד אותו."
   },
   sections: [
-    { h: { en: "What you must bring inside", he: "מה חייבים להכניס פנימה" },
+    { h: { en: "Everything you download without noticing", he: "כל מה שאתה מוריד בלי לשים לב" },
       body: {
-        en: `<ul><li><strong>Container images</strong>: an internal registry (Harbor, Nexus, Artifactory, Zot). Mirror with <code>skopeo copy</code> or <code>oras</code>, and rewrite image references (or use registry mirrors in containerd).</li>
-<li><strong>Packages</strong>: PyPI, npm, Maven and apt/yum proxies or snapshots (Nexus/Artifactory, <code>pip download</code>, aptly, reposync).</li>
-<li><strong>Helm charts and operators</strong>: OCI chart repos, and an OLM catalog mirror for OpenShift (<code>oc-mirror</code>).</li>
-<li><strong>Tooling</strong>: Terraform providers (<code>terraform providers mirror</code>), CLIs, and VS Code extensions.</li>
-<li><strong>Trust and time</strong>: an internal CA and PKI, an NTP source, internal DNS, and vulnerability DBs (Trivy offline DB).</li></ul>`,
-        he: `<ul><li><strong>Container images</strong>: registry פנימי (Harbor, Nexus, Artifactory, Zot). עושים mirror עם <code>skopeo copy</code> או <code>oras</code>, ומשכתבים את הפניות ה-image (או מגדירים registry mirrors ב-containerd).</li>
-<li><strong>Packages</strong>: proxies או snapshots ל-PyPI, npm, Maven ו-apt/yum (Nexus/Artifactory, <code>pip download</code>, aptly, reposync).</li>
-<li><strong>Helm charts ו-operators</strong>: OCI chart repos, ו-mirror של OLM catalog ב-OpenShift (<code>oc-mirror</code>).</li>
+        en: `<p>An <strong>air-gapped</strong> network has no connection to the internet, so each source you pull from needs a copy inside, a <strong>mirror</strong>. Go over this list first:</p>
+<ul><li><strong>Container images</strong>: an internal registry (Harbor, Nexus, Artifactory, Zot). Copy into it with <code>skopeo copy</code> or <code>oras</code>, then rewrite the image references or set registry mirrors in containerd.</li>
+<li><strong>Packages</strong>: PyPI, npm, Maven and apt/yum, as proxies or snapshots (Nexus/Artifactory, <code>pip download</code>, aptly, reposync).</li>
+<li><strong>Helm charts and operators</strong>: OCI chart repos, and for OpenShift a mirror of the OLM catalog (<code>oc-mirror</code>).</li>
+<li><strong>Tooling</strong>: Terraform providers (<code>terraform providers mirror</code>), CLIs and VS Code extensions.</li>
+<li><strong>Trust and time</strong>: an internal CA and PKI, an NTP source, internal DNS, and vulnerability DBs (Trivy's offline DB).</li></ul>
+<p>The last item is easy to forget, but without a correct clock and a trusted CA, TLS fails even inside. How does all this cross the gap safely?</p>`,
+        he: `<p>לרשת <strong>air-gapped</strong> אין חיבור לאינטרנט, ולכן כל מקור שאתה מושך ממנו צריך עותק בפנים, שנקרא <strong>mirror</strong>. עבור קודם על הרשימה הזאת:</p>
+<ul><li><strong>Container images</strong>: מקימים registry פנימי (Harbor, Nexus, Artifactory, Zot). מעתיקים אליו עם <code>skopeo copy</code> או <code>oras</code>, ואז משכתבים את הפניות ה-image או מגדירים registry mirrors ב-containerd.</li>
+<li><strong>Packages</strong>: מ-PyPI, npm, Maven ו-apt/yum, כ-proxies או כ-snapshots (Nexus/Artifactory, <code>pip download</code>, aptly, reposync).</li>
+<li><strong>Helm charts ו-operators</strong>: OCI chart repos, וב-OpenShift גם mirror של ה-OLM catalog (<code>oc-mirror</code>).</li>
 <li><strong>כלים</strong>: Terraform providers (<code>terraform providers mirror</code>), CLIs ו-extensions ל-VS Code.</li>
-<li><strong>אמון וזמן</strong>: CA ו-PKI פנימיים, מקור NTP, DNS פנימי, ו-DBs של חולשות (DB אופליין של Trivy).</li></ul>`
+<li><strong>אמון וזמן</strong>: CA ו-PKI פנימיים, מקור NTP, DNS פנימי, ו-DBs של חולשות (ה-DB אופליין של Trivy).</li></ul>
+<p>את הסעיף האחרון קל לשכוח, אבל בלי שעון נכון ו-CA מוכר, TLS נכשל גם בפנים. ואיך כל זה עובר את הפער בבטחה?</p>`
       } },
     { h: { en: "The transfer pipeline (low → high)", he: "צינור ההעברה (נמוך ← גבוה)" },
       body: {
-        en: `<p>On the connected side, a "build and collect" job resolves exact versions (lockfiles, digests), scans them, signs them (cosign), and bundles them as a tarball or OCI archive with a manifest and checksums. The bundle crosses the gap through a data diode, approved media or a one-way transfer service. Inside, an import job verifies signatures and checksums, pushes to the internal registry and repos, and records what arrived.</p>
-<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \\
-  oci-archive:bundle/ingress.tar
+        en: `<p>The transfer is a pipeline with two jobs. The first, on the connected ("low") side, resolves exact versions from lockfiles and digests, scans them, signs them with cosign, and packs a tarball or OCI archive with a manifest and checksums. The bundle then crosses through a data diode (hardware that passes data one way only), approved media or a one-way transfer service.</p>
+<p>The second job runs inside. It verifies signatures and checksums, pushes to the internal registry and repos, and records what arrived. Here are the main commands for one image:</p>
+<pre>skopeo copy --all docker://registry.k8s.io/metrics-server/metrics-server@sha256:... \\
+  oci-archive:bundle/metrics-server.tar
 sha256sum bundle/* &gt; bundle/SHA256SUMS && cosign sign-blob bundle/SHA256SUMS ...
 # inside:
-skopeo copy oci-archive:ingress.tar docker://harbor.internal/mirror/ingress-nginx/controller:v1.11</pre>
-<blockquote>⚠️ Production tip: pin everything by <strong>digest</strong>, not tag. Inside the gap you can't ask the internet what <code>latest</code> meant last Tuesday.</blockquote>`,
-        he: `<p>בצד המחובר, job של "build and collect" קובע גרסאות מדויקות (lockfiles, digests), סורק, חותם (cosign), ואורז ל-tarball או ל-OCI archive עם manifest ו-checksums. החבילה עוברת את הפער דרך data diode, מדיה מאושרת או שירות העברה חד-כיווני. בפנים, job של import מאמת חתימות ו-checksums, דוחף ל-registry ול-repos הפנימיים, ורושם מה הגיע.</p>
-<pre>skopeo copy --all docker://registry.k8s.io/ingress-nginx/controller@sha256:... \\
-  oci-archive:bundle/ingress.tar
+skopeo copy --all oci-archive:metrics-server.tar \\
+  docker://harbor.internal/mirror/metrics-server/metrics-server:v0.9.2</pre>
+<p>The first line names the image by <code>@sha256</code>, and the checksum file is signed, so the inside job can prove that nothing changed on the way.</p>
+<blockquote>⚠️ Production tip: pin everything by <strong>digest</strong>, not tag. Inside the gap you can't ask the internet what <code>latest</code> meant last Tuesday.</blockquote>
+<p>The first bundle is in. Who runs the site next month?</p>`,
+        he: `<p>התייחס להעברה כאל pipeline עם שני jobs. הראשון רץ בצד המחובר ("הנמוך"). הוא קובע גרסאות מדויקות לפי lockfiles ו-digests, סורק אותן, חותם עם cosign, ואורז tarball או OCI archive עם manifest ו-checksums. החבילה עוברת דרך data diode (חומרה שמעבירה מידע בכיוון אחד בלבד), מדיה מאושרת או שירות העברה חד-כיווני.</p>
+<p>ה-job השני רץ בפנים. הוא מאמת חתימות ו-checksums, דוחף ל-registry ול-repos הפנימיים, ורושם מה הגיע. אלה הפקודות העיקריות ל-image אחד:</p>
+<pre>skopeo copy --all docker://registry.k8s.io/metrics-server/metrics-server@sha256:... \\
+  oci-archive:bundle/metrics-server.tar
 sha256sum bundle/* &gt; bundle/SHA256SUMS && cosign sign-blob bundle/SHA256SUMS ...
 # inside:
-skopeo copy oci-archive:ingress.tar docker://harbor.internal/mirror/ingress-nginx/controller:v1.11</pre>
-<blockquote>⚠️ טיפ מהשטח: נועלים הכל לפי <strong>digest</strong>, לא tag. בתוך הפער אי אפשר לשאול את האינטרנט מה <code>latest</code> היה ביום שלישי שעבר.</blockquote>`
+skopeo copy --all oci-archive:metrics-server.tar \\
+  docker://harbor.internal/mirror/metrics-server/metrics-server:v0.9.2</pre>
+<p>השורה הראשונה מזהה את ה-image לפי <code>@sha256</code>, וקובץ ה-checksums חתום, ולכן ה-job הפנימי יכול להוכיח ששום דבר לא השתנה בדרך.</p>
+<blockquote>⚠️ טיפ מהשטח: נועלים הכל לפי <strong>digest</strong>, לא tag. בתוך הפער אי אפשר לשאול את האינטרנט מה <code>latest</code> היה ביום שלישי שעבר.</blockquote>
+<p>החבילה הראשונה בפנים. מי מחזיק את האתר בחיים בחודש הבא?</p>`
       } },
-    { h: { en: "Operating inside", he: "תפעול מבפנים" },
+    { h: { en: "Now you are the cloud provider", he: "עכשיו אתה ספק הענן" },
       body: {
-        en: `<ul><li><strong>Self-hosted everything</strong>: Git (GitLab), CI (Jenkins / Azure DevOps Server agents), artifact repos and monitoring. Backups and upgrades of these tools are now your job, so test restores.</li>
-<li><strong>Kubernetes</strong>: install with offline bundles (RKE2/k3s airgap tarballs, OpenShift disconnected install), point containerd at the internal mirror, and run cert-manager with an internal CA issuer.</li>
-<li><strong>Updates cadence</strong>: a monthly or quarterly bundle with CVE scanning before transfer. Emergency CVEs need a fast lane.</li>
-<li><strong>Licensing and SaaS dependencies</strong>: anything that "phones home" (license servers, telemetry, OCSP checks) breaks. Find these before the go-live.</li></ul>`,
-        he: `<ul><li><strong>הכל self-hosted</strong>: Git (GitLab), CI (Jenkins / agents של Azure DevOps Server), artifact repos וניטור. גיבויים ושדרוגים של הכלים האלה הם עכשיו העבודה שלך, אז בודקים שחזורים.</li>
-<li><strong>Kubernetes</strong>: התקנה מחבילות אופליין (RKE2/k3s airgap tarballs, התקנה disconnected של OpenShift), הפניית containerd ל-mirror הפנימי, ו-cert-manager עם issuer של CA פנימי.</li>
-<li><strong>קצב עדכונים</strong>: bundle חודשי או רבעוני עם סריקת CVE לפני ההעברה. CVEs דחופים צריכים מסלול מהיר.</li>
-<li><strong>רישוי ותלויות SaaS</strong>: כל מה ש"מתקשר הביתה" (שרתי רישוי, טלמטריה, בדיקות OCSP) נשבר. מוצאים את אלה לפני ה-go-live.</li></ul>`
+        en: `<p>Inside the gap everything is <strong>self-hosted</strong>: Git (GitLab), CI (Jenkins / Azure DevOps Server agents), artifact repos and monitoring. Their backups and upgrades are your job, so test restores. <strong>Kubernetes</strong> is installed from offline bundles (RKE2/k3s airgap tarballs, or OpenShift's disconnected install), containerd points at the internal mirror, and cert-manager uses an internal CA issuer.</p>
+<p>Set an <strong>update cadence</strong>: a monthly or quarterly bundle, scanned for CVEs before the transfer, and a fast lane for emergencies.</p>
+<p>Finally, look for whatever <strong>"phones home"</strong>: license servers, telemetry, OCSP checks. That is what stopped our first install, and a trial install in a sealed lab finds it before the go-live. Next: <a href="#/lesson/staff-supply-chain">supply chain security</a>.</p>`,
+        he: `<p>בתוך הפער הכול <strong>self-hosted</strong>: מערכת Git (GitLab), מערכת CI (Jenkins או agents של Azure DevOps Server), artifact repos וניטור. הגיבויים והשדרוגים שלהם הם העבודה שלך, אז בדוק שחזורים. את <strong>Kubernetes</strong> מתקינים מחבילות אופליין (RKE2/k3s airgap tarballs, או התקנה disconnected של OpenShift), מפנים את containerd ל-mirror הפנימי, ונותנים ל-cert-manager issuer של CA פנימי.</p>
+<p>קובעים <strong>קצב עדכונים</strong>: bundle חודשי או רבעוני, עם סריקת CVE לפני ההעברה, ומסלול מהיר למקרים דחופים.</p>
+<p>ולבסוף, מחפשים כל מה ש<strong>"מתקשר הביתה"</strong>: שרתי רישוי, טלמטריה, בדיקות OCSP. זה מה שעצר את ההתקנה הראשונה שלנו, והתקנת ניסיון במעבדה אטומה מוצאת את זה לפני ה-go-live. המשך לשיעור על <a href="#/lesson/staff-supply-chain">אבטחת supply chain</a>.</p>`
       } }
   ],
   diagram: "internet -> collect+scan+sign (lockfiles, digests) -> bundle.tar + SHA256SUMS + sig\n   == data diode / approved media ==>\ninside: verify -> Harbor/Nexus mirrors -> K8s (containerd mirror), CI agents, pip/npm/apt proxies\n         internal CA, NTP, DNS",
@@ -444,6 +512,12 @@ INFRA.lessons.push({
     en: "Measure the cost of one request under load, multiply by peak, divide by a target utilization, then add a spare AZ. Use the right metric for each resource: CPU-seconds, working set, IOPS, time-to-full.",
     he: "מודדים כמה עולה בקשה אחת תחת עומס, מכפילים ב-peak, מחלקים ב-utilization יעד ומוסיפים AZ רזרבי. המטריקות הנכונות הן CPU-seconds, working set, IOPS ו-time-to-full, כל אחת למשאב שלה."
   },
+  intro: {
+    en: `<p>A new service goes to production next month, and the form asks how many cores, how much memory and how much disk it needs. Somebody writes "4 cores, 8 GB" because that's what the last service had. Nobody can say if it's half of what you need or five times too much.</p>
+<p>You can answer with numbers. In this lesson we'll measure what one request costs, multiply it up to a full plan, and learn which metrics mislead people on the way.</p>`,
+    he: `<p>שירות חדש עולה לפרודקשן בחודש הבא, והטופס שואל כמה cores, כמה זיכרון וכמה דיסק הוא צריך. מישהו כותב "4 cores ו-8 GB", כי זה מה שהיה לשירות הקודם. אף אחד לא יודע אם זה חצי ממה שצריך או פי חמישה יותר מדי.</p>
+<p>אפשר לענות עם מספרים. בשיעור הזה נמדוד כמה עולה בקשה אחת, נכפיל עד לתוכנית מלאה, ונלמד אילו מטריקות מטעות אנשים בדרך.</p>`
+  },
   analogy: {
     en: "Staffing a restaurant kitchen. You don't guess how many cooks feel right: you time one dish, multiply by dishes per hour at the dinner rush, make sure nobody works at 100%, and add one more cook in case someone calls in sick.",
     he: "כמו לתכנן כמה טבחים צריך במטבח של מסעדה. לא מנחשים לפי תחושה: מודדים כמה זמן לוקחת מנה אחת, מכפילים במספר המנות בשעת העומס של הערב, דואגים שאף טבח לא יעבוד על 100%, ומוסיפים עוד אחד למקרה שמישהו לא מגיע."
@@ -451,7 +525,7 @@ INFRA.lessons.push({
   sections: [
     { h: { en: "The method: measure one unit, then multiply", he: "השיטה: מודדים יחידה אחת ומכפילים" },
       body: {
-        en: `<p>Napkin math (see the sizing lesson) gives you the <em>expected</em> load. Measurement gives you the <em>cost per unit</em>. Load-test one instance, record what it uses, and scale from there:</p>
+        en: `<p>A quick estimate (see <a href="#/lesson/pr-sizing">the sizing lesson</a>) gives you the <em>expected</em> load. What's missing is the <em>cost per unit</em>, and only a measurement gives you that. Load-test one instance, record what it uses, and scale from there. The table shows what to measure for each resource and the formula that turns it into a size:</p>
 <table>
 <tr><th>Resource</th><th>Measure</th><th>Formula</th></tr>
 <tr><td>CPU</td><td>CPU-seconds per request = cores used ÷ RPS</td><td><code>cores = peak_RPS × cpu_sec_per_req ÷ 0.6</code></td></tr>
@@ -460,8 +534,9 @@ INFRA.lessons.push({
 <tr><td>Disk IO</td><td>r/s, w/s, MB/s, await at p99</td><td>Size to the peak, not the average</td></tr>
 <tr><td>Network</td><td>Request + response bytes</td><td><code>RPS × bytes × 8</code> = bits/s</td></tr>
 </table>
-<p>Always start from <strong>peak</strong>: <code>avg_RPS = daily_requests ÷ 86,400</code>, then multiply by a peak factor (usually 2–5×).</p>`,
-        he: `<p>חישוב על מפית (ראה את שיעור ה-sizing) נותן לך את העומס <em>הצפוי</em>. מדידה נותנת לך את <em>העלות ליחידה</em>. מריצים load test על instance אחד, רושמים כמה הוא צורך, ומשם מגדילים:</p>
+<p>The divisions leave headroom: 0.6 means you plan for CPUs that are 60% busy, and 0.75 leaves a quarter of the disk free.</p>
+<p>All the formulas start from the <strong>peak</strong>, not the average. Compute <code>avg_RPS = daily_requests ÷ 86,400</code>, then multiply by a peak factor, usually 2–5×. Let's put real numbers in.</p>`,
+        he: `<p>הערכה מהירה (ראה <a href="#/lesson/pr-sizing">שיעור ה-sizing</a>) נותנת לך את העומס <em>הצפוי</em>. מה שחסר הוא <em>העלות ליחידה</em>, ואותה נותנת רק מדידה. מריצים load test על instance אחד, רושמים כמה הוא צורך, ומשם מגדילים. הטבלה מראה מה מודדים לכל משאב, ואיזו נוסחה הופכת את זה לגודל:</p>
 <table>
 <tr><th>משאב</th><th>מה מודדים</th><th>נוסחה</th></tr>
 <tr><td>CPU</td><td>CPU-seconds לבקשה: cores בשימוש חלקי RPS</td><td><code>cores = peak_RPS × cpu_sec_per_req ÷ 0.6</code></td></tr>
@@ -470,62 +545,61 @@ INFRA.lessons.push({
 <tr><td>Disk IO</td><td>r/s, w/s, MB/s ו-await ב-p99</td><td>מתכננים לפי ה-peak, לא לפי הממוצע</td></tr>
 <tr><td>רשת</td><td>גודל הבקשה והתשובה</td><td><code>RPS × bytes × 8</code></td></tr>
 </table>
-<p>ה-concurrency הוא RPS כפול latency, לפי Little's Law. תמיד מתחילים מה-<strong>peak</strong>: מחלקים את מספר הבקשות היומי ב-86,400 כדי לקבל ממוצע לשנייה, ואז מכפילים ב-peak factor (בדרך כלל פי 2 עד 5).</p>`
+<p>החילוק משאיר מרווח: 0.6 אומר שמתכננים CPU שעסוק ב-60%, ו-0.75 משאיר רבע מהדיסק פנוי. ה-concurrency הוא RPS כפול latency, לפי Little's Law.</p>
+<p>כל הנוסחאות מתחילות מה-<strong>peak</strong>, לא מהממוצע. מחלקים את מספר הבקשות היומי ב-86,400 כדי לקבל ממוצע לשנייה, ומכפילים ב-peak factor, בדרך כלל פי 2 עד 5. עכשיו נציב מספרים.</p>`
       } },
     { h: { en: "Worked example: 50M requests/day, 3 AZs", he: "דוגמה מלאה: 50M בקשות ביום ב-3 AZ-ים" },
       body: {
-        en: `<p>Load test result: one pod uses 0.5 core at 125 RPS, so <strong>4 ms CPU per request</strong>; p50 latency is 120 ms; each in-flight request holds ~2 MB.</p>
+        en: `<p>The load test shows that one pod uses 0.5 core at 125 RPS, so a request costs <strong>4 ms of CPU</strong>. The p50 latency is 120 ms, and each request in flight holds about 2 MB. Follow how each number becomes a size:</p>
 <ul>
-<li><strong>Traffic</strong>: 50M ÷ 86,400 ≈ 580 RPS average; × 3 peak factor ≈ <strong>1,750 RPS</strong>.</li>
-<li><strong>CPU</strong>: 1,750 × 0.004 = 7 busy cores; ÷ 0.6 ≈ <strong>12 cores</strong>. To survive losing one AZ, the remaining two must carry 12, so 6 per AZ = <strong>18 cores total</strong>.</li>
-<li><strong>RAM</strong>: 1,750 × 0.12 s = 210 in-flight × 2 MB = 420 MB, plus ~300 MB base per pod × 6 pods.</li>
-<li><strong>Logs</strong>: 50M × 1 KB = 50 GB/day × 30 days × 2 replicas = 3 TB ÷ 0.75 ≈ <strong>4 TB</strong>.</li>
+<li><strong>Traffic</strong>: 50M ÷ 86,400 ≈ 580 RPS on average. With a peak factor of 3 that's about <strong>1,750 RPS</strong>.</li>
+<li><strong>CPU</strong>: 1,750 × 0.004 = 7 busy cores, and ÷ 0.6 ≈ <strong>12 cores</strong>. If one AZ fails, the other two must carry those 12, so you need 6 per AZ, or <strong>18 cores in total</strong>.</li>
+<li><strong>RAM</strong>: 1,750 × 0.12 s = 210 requests in flight, × 2 MB = 420 MB. Add the base of about 300 MB for each of the 6 pods.</li>
+<li><strong>Logs</strong>: 50M × 1 KB = 50 GB a day. Over 30 days with 2 replicas that's 3 TB, and ÷ 0.75 ≈ <strong>4 TB</strong>.</li>
 </ul>
-<blockquote>💡 Real world: the AZ-loss step is the one most people forget, and it is often the biggest number in the plan (+50% with 3 AZs).</blockquote>`,
-        he: `<p>ב-load test יצא ש-pod אחד צורך 0.5 core ב-125 RPS, כלומר <strong>4 ms של CPU לבקשה</strong>. ה-latency ב-p50 הוא 120 ms, וכל בקשה פתוחה מחזיקה בערך 2 MB.</p>
+<blockquote>💡 Real world: the AZ-loss step is the one most people forget, and it is often the biggest number in the plan (+50% with 3 AZs).</blockquote>
+<p>The arithmetic is easy. It's only as good as the 4 ms and the 2 MB you started from, so where do you read those?</p>`,
+        he: `<p>ב-load test יצא ש-pod אחד צורך 0.5 core ב-125 RPS, כלומר בקשה עולה <strong>4 ms של CPU</strong>. ה-latency ב-p50 הוא 120 ms, וכל בקשה פתוחה מחזיקה בערך 2 MB. עקוב איך כל מספר הופך לגודל:</p>
 <ul>
 <li><strong>תעבורה</strong>: 50M חלקי 86,400 זה בערך 580 RPS בממוצע. עם peak factor של 3 מקבלים בערך <strong>1,750 RPS</strong>.</li>
-<li><strong>CPU</strong>: 1,750 כפול 0.004 נותן 7 cores עסוקים. חלקי 0.6 זה בערך <strong>12 cores</strong>. כדי לשרוד נפילה של AZ, שני ה-AZ-ים שנשארים צריכים לשאת 12, כלומר 6 בכל AZ ו-<strong>18 cores בסך הכול</strong>.</li>
-<li><strong>RAM</strong>: 1,750 כפול 0.12 s נותן 210 בקשות פתוחות, וכפול 2 MB זה 420 MB. מוסיפים בערך 300 MB בסיס לכל אחד מ-6 ה-pods.</li>
-<li><strong>לוגים</strong>: 50M כפול 1 KB זה 50 GB ביום. כפול 30 יום וכפול 2 replicas זה 3 TB, וחלקי 0.75 יוצא בערך <strong>4 TB</strong>.</li>
+<li><strong>CPU</strong>: 1,750 כפול 0.004 נותן 7 cores עסוקים, וחלקי 0.6 זה בערך <strong>12 cores</strong>. אם AZ אחד נופל, השניים שנשארים צריכים לשאת את ה-12, כלומר 6 בכל AZ ו-<strong>18 cores בסך הכול</strong>.</li>
+<li><strong>RAM</strong>: 1,750 כפול 0.12 s נותן 210 בקשות פתוחות, וכפול 2 MB זה 420 MB. מוסיפים בסיס של בערך 300 MB לכל אחד מ-6 ה-pods.</li>
+<li><strong>לוגים</strong>: 50M כפול 1 KB זה 50 GB ביום. ל-30 יום עם 2 replicas זה 3 TB, וחלקי 0.75 יוצא בערך <strong>4 TB</strong>.</li>
 </ul>
-<blockquote>💡 מהשטח: את שלב נפילת ה-AZ רוב האנשים שוכחים, ולרוב הוא המספר הכי גדול בתוכנית (תוספת של 50% עם 3 AZ-ים).</blockquote>`
+<blockquote>💡 מהשטח: את שלב נפילת ה-AZ רוב האנשים שוכחים, ולרוב הוא המספר הכי גדול בתוכנית (תוספת של 50% עם 3 AZ-ים).</blockquote>
+<p>החשבון קל. הוא טוב רק כמו ה-4 ms וה-2 MB שהתחלנו מהם, אז איפה קוראים אותם?</p>`
       } },
     { h: { en: "Read the right metric (most mistakes are here)", he: "לקרוא את המטריקה הנכונה (כאן רוב הטעויות)" },
       body: {
-        en: `<ul>
-<li><strong>Memory: working set, not usage.</strong> <code>container_memory_usage_bytes</code> includes reclaimable page cache. The OOM-killer acts on <code>container_memory_working_set_bytes</code>. Size the limit to the max working set + 20–30%.</li>
-<li><strong>CPU: watch throttling, not just usage.</strong> A CPU <em>limit</em> is enforced per 100 ms CFS period. A pod averaging 30% can still be throttled during bursts, which shows up as latency. Check <code>container_cpu_cfs_throttled_periods_total</code>.</li>
-<li><strong>CPU: per core, not total.</strong> One hot single-threaded process is 100% of one core but only 12% of an 8-core box (<code>top -H</code>, <code>mpstat -P ALL</code>).</li>
-<li><strong>Disk: size, IOPS and inodes are three separate limits.</strong> AWS gp3 gives 3,000 IOPS / 125 MB/s baseline regardless of size. <code>df -i</code> can be at 100% with free GB left.</li>
-<li><strong>Disk: alert on time-to-full</strong> with <code>predict_linear()</code>, not a static 90%.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>זיכרון: working set, לא usage.</strong> המטריקה <code>container_memory_usage_bytes</code> כוללת page cache שאפשר לפנות. ה-OOM-killer מסתכל על <code>container_memory_working_set_bytes</code>. קובעים limit לפי ה-working set המקסימלי ועוד 20–30%.</li>
-<li><strong>CPU: מסתכלים על throttling, לא רק על usage.</strong> CPU <em>limit</em> נאכף בכל CFS period של 100 ms. גם Pod שממוצע ה-CPU שלו 30% עדיין יכול לחטוף throttling ב-bursts, וזה מתבטא ב-latency. בודקים את <code>container_cpu_cfs_throttled_periods_total</code>.</li>
-<li><strong>CPU: לכל core, לא סך הכול.</strong> תהליך single-threaded חם תופס 100% של core אחד, אבל רק 12% ממכונה עם 8 cores. הפקודה <code>mpstat -P ALL</code> מראה את זה לכל core בנפרד.</li>
-<li><strong>דיסק: גודל, IOPS ו-inodes הם שלוש מגבלות נפרדות.</strong> ב-AWS, נפח gp3 נותן בסיס של 3,000 IOPS ו-125 MB/s בלי קשר לגודל. הפקודה <code>df -i</code> יכולה להראות 100% כשעוד יש GB פנויים.</li>
-<li><strong>דיסק: מתריעים על הזמן עד שהוא מתמלא</strong> עם <code>predict_linear()</code>, לא על סף קבוע של 90%.</li>
-</ul>`
+        en: `<p><strong>For memory, read the working set, not the usage.</strong> <code>container_memory_usage_bytes</code> includes page cache that the kernel can take back. <code>container_memory_working_set_bytes</code> leaves most of that out, so it's the closest number to what triggers the OOM-killer. Set the limit to the highest working set + 20–30%.</p>
+<p><strong>For CPU, watch throttling too.</strong> A CPU <em>limit</em> is enforced in periods of 100 ms (the CFS period). A pod that averages 30% can use up its share in a burst and then wait, and users feel that as latency. The counter is <code>container_cpu_cfs_throttled_periods_total</code>. Also look <strong>per core</strong>: one hot single-threaded process fills 100% of a core but shows as only 12% of an 8-core machine. <code>top -H</code> and <code>mpstat -P ALL</code> reveal it.</p>
+<p><strong>A disk has three separate limits</strong>: size, IOPS and inodes. AWS gp3 gives a baseline of 3,000 IOPS / 125 MB/s whatever its size, and <code>df -i</code> can show 100% while GBs are still free. Alert on <strong>time-to-full</strong> with <code>predict_linear()</code>, not on a fixed 90%.</p>
+<p>Interviewers like to test exactly these points. Try to answer each question before you read on.</p>`,
+        he: `<p><strong>בזיכרון קוראים working set, לא usage.</strong> המטריקה <code>container_memory_usage_bytes</code> כוללת page cache שה-kernel יכול לקחת בחזרה. המטריקה <code>container_memory_working_set_bytes</code> משאירה את רובו בחוץ, ולכן היא הכי קרובה למה שמפעיל את ה-OOM-killer. קובעים limit לפי ה-working set המקסימלי ועוד 20–30%.</p>
+<p><strong>ב-CPU מסתכלים גם על throttling.</strong> CPU <em>limit</em> נאכף בפרקי זמן של 100 ms (ה-CFS period). Pod עם ממוצע של 30% יכול לגמור את המכסה ב-burst ואז לחכות, והמשתמשים מרגישים את זה כ-latency. המונה הוא <code>container_cpu_cfs_throttled_periods_total</code>. מסתכלים גם <strong>לכל core</strong>: תהליך single-threaded חם תופס 100% של core אחד, אבל נראה כמו 12% בלבד ממכונה עם 8 cores. הפקודה <code>mpstat -P ALL</code> חושפת את זה.</p>
+<p><strong>לדיסק יש שלוש מגבלות נפרדות</strong>: גודל, IOPS ו-inodes. ב-AWS, נפח gp3 נותן בסיס של 3,000 IOPS ו-125 MB/s בכל גודל, והפקודה <code>df -i</code> יכולה להראות 100% כשעוד יש GB פנויים. מתריעים על <strong>הזמן עד שהדיסק מתמלא</strong> עם <code>predict_linear()</code>, לא על סף קבוע של 90%.</p>
+<p>מראיינים אוהבים לבדוק בדיוק את הנקודות האלה. נסה לענות על כל שאלה לפני שאתה ממשיך לקרוא.</p>`
       } },
-    { h: { en: "Interview logic questions", he: "שאלות היגיון מראיונות" },
+    { h: { en: "Six interview questions that use all of this", he: "שש שאלות מראיונות שמשתמשות בכל זה" },
       body: {
         en: `<ol>
-<li><strong>"70% CPU at 1,000 RPS. Can it take 1,400?"</strong> Linear math says 98%, so no. Past ~80%, queueing makes latency explode, and GC and locks make it worse than linear. Load test to find the knee.</li>
-<li><strong>"Disk is 400/500 GB and grows 20 GB/day. When do you page?"</strong> It's full in 5 days, but page on time-to-full (for example, under 3 days), not on a fixed %. Also check inodes.</li>
-<li><strong>"OOMKilled, but <code>kubectl top</code> showed 60%."</strong> It samples every ~15 s and misses spikes. Off-heap memory counts too (JVM metaspace, direct buffers, native libs). The limit is enforced the instant working set crosses it.</li>
-<li><strong>"CPU is 30% but latency is bad."</strong> CFS throttling, IO wait (<code>wa</code> in <code>vmstat</code>), one hot core, or a lock / connection-pool bottleneck.</li>
-<li><strong>"Double the servers. Does latency halve?"</strong> No. Capacity doubles. Latency only drops if requests were queueing; the floor is service time plus downstream calls.</li>
+<li><strong>"70% CPU at 1,000 RPS. Can it take 1,400?"</strong> No. Linear math already says 98%, and past ~80% requests wait in a queue and latency explodes. GC and locks make it worse than linear. Load test to find the knee.</li>
+<li><strong>"The disk is at 400/500 GB and grows 20 GB/day. When do you page?"</strong> It's full in 5 days. Page on time-to-full (for example, under 3 days), not on a fixed %, and check inodes too.</li>
+<li><strong>"OOMKilled, but <code>kubectl top</code> showed 60%."</strong> It samples every ~15 s and misses spikes, while the limit is enforced immediately. Off-heap memory counts too: JVM metaspace, direct buffers, native libs.</li>
+<li><strong>"CPU is 30% but latency is bad."</strong> Four suspects: CFS throttling, IO wait (<code>wa</code> in <code>vmstat</code>), one hot core, or a lock / connection-pool bottleneck.</li>
+<li><strong>"Double the servers. Does latency halve?"</strong> No, capacity doubles. Latency drops only if requests were queueing, and never below service time plus downstream calls.</li>
 <li><strong>"10M users × 2 photos/day × 500 KB, kept 5 years?"</strong> 10 TB/day × 1,825 ≈ 18 PB before redundancy. Say your assumptions out loud, round hard, and conclude: object storage with lifecycle tiers, not disks.</li>
-</ol>`,
+</ol>
+<p>Back to the form. Replace "4 cores, 8 GB" with four steps: measure one request, multiply by the peak, divide by the target utilization, and add a spare AZ. Continue with <a href="#/lesson/rel-capacity-planning">capacity planning</a>, or see how the numbers become requests and limits in <a href="#/lesson/k8s-resources">Kubernetes resources</a>.</p>`,
         he: `<ol>
-<li><strong>"שירות על 70% CPU ב-1,000 RPS. הוא יחזיק 1,400?"</strong> חישוב לינארי נותן 98%, אז לא. מעל 80% בערך ה-queueing מפוצץ את ה-latency, ו-GC ונעילות הופכים את זה לגרוע יותר מלינארי. מריצים load test כדי למצוא את נקודת השבירה.</li>
-<li><strong>"הדיסק על 400 מתוך 500 GB וגדל ב-20 GB ביום. מתי מעירים מישהו?"</strong> הוא יתמלא בעוד 5 ימים, אבל מתריעים על הזמן עד שהוא מתמלא (למשל פחות מ-3 ימים), לא על אחוז קבוע. בודקים גם inodes.</li>
-<li><strong>"קיבלנו OOMKilled, אבל <code>kubectl top</code> הראה 60%."</strong> הפקודה דוגמת בערך כל 15 שניות ומפספסת קפיצות. גם זיכרון מחוץ ל-heap נספר, למשל ה-metaspace של ה-JVM או direct buffers. ה-limit נאכף ברגע שה-working set עובר אותו.</li>
+<li><strong>"שירות על 70% CPU ב-1,000 RPS. הוא יחזיק 1,400?"</strong> לא. כבר החישוב הלינארי נותן 98%, ומעל 80% בערך בקשות מחכות בתור וה-latency מתפוצץ. GC ונעילות הופכים את זה לגרוע יותר מלינארי. מריצים load test כדי למצוא את נקודת השבירה.</li>
+<li><strong>"הדיסק על 400 מתוך 500 GB וגדל ב-20 GB ביום. מתי מעירים מישהו?"</strong> הוא יתמלא בעוד 5 ימים. מתריעים על הזמן עד שהוא מתמלא (למשל פחות מ-3 ימים), לא על אחוז קבוע, ובודקים גם inodes.</li>
+<li><strong>"קיבלנו OOMKilled, אבל <code>kubectl top</code> הראה 60%."</strong> הפקודה דוגמת בערך כל 15 שניות ומפספסת קפיצות, וה-limit נאכף מיד. גם זיכרון מחוץ ל-heap נספר, למשל ה-metaspace של ה-JVM או direct buffers.</li>
 <li><strong>"ה-CPU על 30% אבל ה-latency גרוע."</strong> יש ארבעה חשודים: CFS throttling, IO wait (עמודת <code>wa</code> ב-<code>vmstat</code>), core אחד חם, או צוואר בקבוק של lock או connection pool.</li>
-<li><strong>"מכפילים את מספר השרתים. ה-latency יורד בחצי?"</strong> לא. ה-capacity מוכפל. ה-latency יורד רק אם בקשות חיכו בתור, והרצפה היא זמן השירות ועוד הקריאות ל-downstream.</li>
+<li><strong>"מכפילים את מספר השרתים. ה-latency יורד בחצי?"</strong> לא, ה-capacity מוכפל. ה-latency יורד רק אם בקשות חיכו בתור, ואף פעם לא מתחת לזמן השירות ועוד הקריאות ל-downstream.</li>
 <li><strong>"10M משתמשים, 2 תמונות ביום, 500 KB לתמונה, שמירה ל-5 שנים?"</strong> מקבלים 10 TB ביום, וכפול 1,825 יוצא בערך 18 PB לפני redundancy. אומרים את ההנחות בקול, מעגלים בנדיבות ומסיקים: object storage עם lifecycle tiers, לא דיסקים.</li>
-</ol>`
+</ol>
+<p>נחזור לטופס. במקום "4 cores ו-8 GB" עושים ארבעה צעדים: מודדים בקשה אחת, מכפילים ב-peak, מחלקים ב-utilization היעד, ומוסיפים AZ רזרבי. המשך לשיעור על <a href="#/lesson/rel-capacity-planning">capacity planning</a>, או ראה איך המספרים הופכים ל-requests ול-limits בשיעור על <a href="#/lesson/k8s-resources">משאבים ב-Kubernetes</a>.</p>`
       } }
   ],
   diagram: "load test 1 pod -> cost per request (CPU ms, MB, IO)\n      x peak RPS\n      / target utilization (0.6)\n      + survive 1 AZ loss (N+1)\n      = cores, RAM, disk, IOPS",
@@ -590,110 +664,130 @@ INFRA.lessons.push({
     en: "An SBOM is the ingredients list of your image. Generate it with Syft, scan it with Grype, sign the image and attach the SBOM with cosign, all by digest. Then the next Log4Shell takes minutes to answer, not weeks.",
     he: "SBOM היא רשימת הרכיבים של ה-image שלך. מייצרים אותה עם Syft, סורקים עם Grype, חותמים על ה-image ומצמידים את ה-SBOM עם cosign, הכול לפי digest. ככה ה-Log4Shell הבא נענה בדקות ולא בשבועות."
   },
+  intro: {
+    en: `<p>A critical CVE in a popular library is all over the news, and your manager asks one question: "are we affected?" You have dozens of images in production. Nobody remembers which of them contain the library, so people start opening containers one by one.</p>
+<p>With an ingredients list for every image, the answer is one query. In this lesson you'll create that list, scan it, sign the image and attach the list to it, and then decide which findings deserve your time.</p>`,
+    he: `<p>CVE קריטי בספרייה פופולרית מופיע בכל החדשות, והמנהל שלך שואל שאלה אחת: "אנחנו מושפעים?" יש לך עשרות images בפרודקשן. אף אחד לא זוכר באילו מהם נמצאת הספרייה, אז אנשים מתחילים לפתוח קונטיינרים אחד אחד.</p>
+<p>אם לכל image יש רשימת רכיבים, התשובה היא שאילתה אחת. בשיעור הזה תייצר את הרשימה, תסרוק אותה, תחתום על ה-image ותצמיד אליו את הרשימה, ואז תחליט אילו ממצאים שווים את הזמן שלך.</p>`
+  },
   analogy: {
     en: "The ingredients label on a food package. It doesn't make the food safe by itself, but when there's a recall (\"peanuts from supplier X are contaminated\") the store finds every affected product in minutes. Without labels, someone opens every package by hand.",
     he: "כמו רשימת הרכיבים על אריזת מזון. היא לא הופכת את האוכל לבטוח בעצמה, אבל כשיש ריקול (\"בוטנים מספק מסוים מזוהמים\") החנות מוצאת כל מוצר שנפגע בתוך דקות. בלי תוויות, מישהו פותח כל אריזה ביד."
   },
   sections: [
-    { h: { en: "What an SBOM is (and why Log4Shell made it mandatory)", he: "מה זה SBOM (ולמה Log4Shell הפך אותו לחובה)" },
+    { h: { en: "What an SBOM is, and what Log4Shell taught everyone", he: "מה זה SBOM, ומה Log4Shell לימד את כולם" },
       body: {
-        en: `<p>An <strong>SBOM</strong> (Software Bill of Materials) lists every component inside a piece of software: OS packages, language libraries, their versions, licenses, and a unique ID for each component called a <em>purl</em>. This is the purl of log4j:</p>
+        en: `<p>An <strong>SBOM</strong> (Software Bill of Materials) lists every component inside a piece of software: OS packages and language libraries, with their versions and licenses. Each component also has a unique ID called a <em>purl</em>. It holds the ecosystem, the name and the version, as in this one for log4j:</p>
 <pre>pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1</pre>
-<p>In December 2021, Log4Shell (CVE-2021-44228) hit a Java logging library hidden inside thousands of products, often several layers deep. Teams with SBOMs answered "are we affected?" with one query. The rest spent weeks grepping servers and unpacking JARs. Since then, US federal suppliers must provide SBOMs, the EU Cyber Resilience Act requires them, and many customers ask for them in security reviews.</p>
+<p>In December 2021, Log4Shell (CVE-2021-44228) hit this library, which was hidden inside thousands of products, often several layers deep. Teams with SBOMs answered "are we affected?" with one query. The rest spent weeks grepping servers and unpacking JARs.</p>
+<p>Today the EU Cyber Resilience Act requires SBOMs, US federal agencies may demand one by contract, and many customers ask for them in security reviews. There are two common formats:</p>
 <table>
 <tr><th>Format</th><th>From</th><th>Typical use</th></tr>
 <tr><td>CycloneDX</td><td>OWASP</td><td>Security: vulnerabilities, VEX, services</td></tr>
 <tr><td>SPDX</td><td>Linux Foundation (ISO/IEC 5962)</td><td>License compliance, legal</td></tr>
 </table>
-<p>Both work; most tools output either. Pick one per company and stick with it.</p>`,
-        he: `<p><strong>SBOM</strong> (Software Bill of Materials) היא רשימה של כל רכיב בתוך תוכנה: חבילות מערכת הפעלה, ספריות שפה, הגרסאות שלהן, הרישיונות ומזהה ייחודי לכל רכיב שנקרא <em>purl</em>. כך למשל נראה ה-purl של log4j:</p>
+<p>Both work, and most tools can write either, so pick one per company and stick with it. Now let's make one.</p>`,
+        he: `<p><strong>SBOM</strong> (Software Bill of Materials) היא רשימה של כל רכיב בתוך תוכנה: חבילות מערכת הפעלה וספריות שפה, עם הגרסאות והרישיונות שלהן. לכל רכיב יש גם מזהה ייחודי שנקרא <em>purl</em>. הוא מכיל את ה-ecosystem, את השם ואת הגרסה, כמו בדוגמה הזאת של log4j:</p>
 <pre>pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1</pre>
-<p>בדצמבר 2021 התגלתה Log4Shell (CVE-2021-44228) בספריית לוגים של Java שהסתתרה בתוך אלפי מוצרים, הרבה פעמים כמה שכבות עמוק. צוותים שהיו להם SBOMs ענו על השאלה "אנחנו פגיעים?" בשאילתה אחת. השאר בילו שבועות ב-grep על שרתים ובפתיחת קובצי JAR. מאז ספקים של ממשל ארה"ב חייבים לספק SBOM, ה-Cyber Resilience Act של האיחוד האירופי דורש אותו, והרבה לקוחות מבקשים אותו בסקירות אבטחה.</p>
+<p>בדצמבר 2021 התגלתה Log4Shell (CVE-2021-44228) בספרייה הזאת, שהסתתרה בתוך אלפי מוצרים, הרבה פעמים כמה שכבות עמוק. צוותים עם SBOMs ענו על השאלה "אנחנו מושפעים?" בשאילתה אחת. השאר בילו שבועות ב-grep על שרתים ובפתיחת קובצי JAR.</p>
+<p>היום ה-Cyber Resilience Act של האיחוד האירופי דורש SBOM, סוכנויות פדרליות בארה"ב רשאיות לדרוש אותה בחוזה, והרבה לקוחות מבקשים אותה בסקירות אבטחה. יש שני פורמטים נפוצים:</p>
 <table>
 <tr><th>פורמט</th><th>מי מגדיר</th><th>שימוש נפוץ</th></tr>
 <tr><td>CycloneDX</td><td>OWASP</td><td>אבטחה: פגיעויות, VEX ו-services</td></tr>
 <tr><td>SPDX</td><td>Linux Foundation (תקן ISO/IEC 5962)</td><td>תאימות רישיונות והיבטים משפטיים</td></tr>
 </table>
-<p>שניהם עובדים, ורוב הכלים מוציאים את שניהם. בוחרים אחד לכל החברה ונשארים איתו.</p>`
+<p>שניהם עובדים, ורוב הכלים יודעים לכתוב את שניהם, אז בוחרים אחד לכל החברה ונשארים איתו. עכשיו נייצר אחת.</p>`
       } },
     { h: { en: "Hands-on: generate and scan", he: "Hands-on: לייצר ולסרוק" },
       body: {
-        en: `<p>Install <a href="https://github.com/anchore/syft" target="_blank" rel="noopener">Syft</a> and <a href="https://github.com/anchore/grype" target="_blank" rel="noopener">Grype</a> (one binary each), then:</p>
+        en: `<p>Install <a href="https://github.com/anchore/syft" target="_blank" rel="noopener">Syft</a>, which writes SBOMs, and <a href="https://github.com/anchore/grype" target="_blank" rel="noopener">Grype</a>, which scans for vulnerabilities. Each is a single binary. As you read the commands, notice that Grype gets the file and not the image:</p>
 <pre>syft python:3.12-slim -o cyclonedx-json &gt; sbom.json     # ~100 components in seconds
 jq '.components | length' sbom.json
 jq -r '.components[] | "\\(.name) \\(.version)"' sbom.json | grep -i openssl
 
 grype sbom:sbom.json                                   # scan the SBOM, not the image
 grype sbom:sbom.json --only-fixed --fail-on high       # CI gate: fail only on fixable HIGH+</pre>
-<p>Scanning the <em>SBOM</em> instead of the image is the point: you generate it once at build time and re-scan it every day against new CVEs, without pulling the image again. When the next big CVE drops, you search your stored SBOMs, not your servers.</p>
-<blockquote>💡 Real world: the first scan of an ordinary image shows dozens of CVEs, most in OS packages with no fix or in code you never call. That's why <code>--only-fixed</code> and a severity threshold matter: a gate that always fails gets disabled within a week.</blockquote>`,
-        he: `<p>מתקינים את Syft ואת Grype (בינארי אחד לכל אחד), ואז:</p>
+<p>The <code>jq</code> lines count the components and look for one by name, which is the "are we affected?" query on a small scale. The last line is a CI gate: it fails only on findings that are HIGH or worse and already have a fix.</p>
+<p>Why scan the <em>SBOM</em>? You generate it once, at build time, and re-scan it every day against new CVEs without pulling the image again. When the next big CVE drops, you search your stored SBOMs, not your servers.</p>
+<blockquote>💡 Real world: the first scan of an ordinary image shows dozens of CVEs, most in OS packages with no fix or in code you never call. That's why <code>--only-fixed</code> and a severity threshold matter: a gate that always fails gets disabled within a week.</blockquote>
+<p>One thing is missing: how does anyone know that this list belongs to this image?</p>`,
+        he: `<p>מתקינים את Syft, שכותב SBOMs, ואת Grype, שסורק פגיעויות. כל אחד מהם הוא בינארי אחד. כשאתה קורא את הפקודות, שים לב ש-Grype מקבל את הקובץ ולא את ה-image:</p>
 <pre>syft python:3.12-slim -o cyclonedx-json &gt; sbom.json     # ~100 components in seconds
 jq '.components | length' sbom.json
 jq -r '.components[] | "\\(.name) \\(.version)"' sbom.json | grep -i openssl
 
 grype sbom:sbom.json                                   # scan the SBOM, not the image
 grype sbom:sbom.json --only-fixed --fail-on high       # CI gate: fail only on fixable HIGH+</pre>
-<p>כל הרעיון הוא לסרוק את ה-<em>SBOM</em> ולא את ה-image: מייצרים אותה פעם אחת בזמן ה-build, וסורקים אותה מחדש כל יום מול CVEs חדשים בלי למשוך את ה-image שוב. כשה-CVE הגדול הבא מתפרסם, מחפשים ב-SBOMs השמורים, לא בשרתים.</p>
-<blockquote>💡 מהשטח: סריקה ראשונה של image רגיל מראה עשרות CVEs, רובם בחבילות מערכת בלי תיקון או בקוד שאף פעם לא נקרא. בגלל זה חשובים <code>--only-fixed</code> וסף חומרה: gate שתמיד נכשל מכבים תוך שבוע.</blockquote>`
+<p>שורות ה-<code>jq</code> סופרות את הרכיבים ומחפשות אחד לפי שם, וזו השאלה "אנחנו מושפעים?" בקטן. השורה האחרונה היא gate ל-CI: היא נכשלת רק על ממצאים בחומרת HIGH ומעלה שכבר יש להם תיקון.</p>
+<p>למה לסרוק את ה-<em>SBOM</em>? מייצרים אותה פעם אחת בזמן ה-build, וסורקים אותה כל יום מול CVEs חדשים בלי למשוך את ה-image שוב. כשה-CVE הגדול הבא מתפרסם, מחפשים ב-SBOMs השמורות ולא בשרתים.</p>
+<blockquote>💡 מהשטח: סריקה ראשונה של image רגיל מראה עשרות CVEs, רובם בחבילות מערכת בלי תיקון או בקוד שאף פעם לא נקרא. בגלל זה חשובים <code>--only-fixed</code> וסף חומרה: gate שתמיד נכשל מכבים תוך שבוע.</blockquote>
+<p>דבר אחד חסר: איך יודעים שהרשימה הזאת שייכת ל-image הזה?</p>`
       } },
     { h: { en: "Hands-on: sign the image and attach the SBOM", he: "Hands-on: לחתום על ה-image ולהצמיד את ה-SBOM" },
       body: {
-        en: `<p>Signing proves <em>who</em> built the image and that nobody changed it since. Try it locally with a key pair and a local registry (in CI you'd use keyless signing with the pipeline's OIDC identity instead):</p>
+        en: `<p>A signature proves <em>who</em> built the image and that nobody has changed it since. Try it locally with a key pair and a local registry. (In CI you would use keyless signing with the pipeline's OIDC identity.) The commands have three parts: push a demo image and get its digest, sign it and attach the SBOM, then verify both:</p>
 <pre>docker run -d -p 5000:5000 --name reg registry:2
 docker pull python:3.12-slim &amp;&amp; docker tag python:3.12-slim localhost:5000/demo:1
 docker push localhost:5000/demo:1
 DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5000/demo:1)   # localhost:5000/demo@sha256:...
 
 cosign generate-key-pair                                    # cosign.key + cosign.pub
-cosign sign --key cosign.key --tlog-upload=false "$DIGEST"
-cosign attest --key cosign.key --tlog-upload=false --type cyclonedx --predicate sbom.json "$DIGEST"
+cosign signing-config create --out local.json                # no public transparency log: local test only
+cosign sign --key cosign.key --signing-config local.json "$DIGEST"
+cosign attest --key cosign.key --signing-config local.json --type cyclonedx --predicate sbom.json "$DIGEST"
 
 cosign verify --key cosign.pub --insecure-ignore-tlog "$DIGEST"
 cosign verify-attestation --key cosign.pub --insecure-ignore-tlog --type cyclonedx "$DIGEST" | jq -r .payload | base64 -d | jq '.predicate.components | length'</pre>
-<p>Three rules that matter more than the tool:</p>
+<p>The last command prints the number of components again, this time from the signed SBOM in the registry. The local signing config and <code>--insecure-ignore-tlog</code> skip the public transparency log, which is fine only for a local test.</p>
+<p>Three rules matter more than the tool:</p>
 <ul>
-<li><strong>Sign the digest, never a tag.</strong> A tag like <code>:1</code> can be moved to another image tomorrow; <code>@sha256:…</code> can't.</li>
-<li><strong>Attach the SBOM to the image</strong> (as an attestation) instead of keeping it in a random bucket, so whoever has the image can find its SBOM.</li>
-<li><strong>Verify where it runs.</strong> A signature nobody checks is decoration. In Kubernetes that's an admission policy (Kyverno <code>verifyImages</code>); see the Staff lesson on supply chain.</li>
-</ul>`,
-        he: `<p>חתימה מוכיחה <em>מי</em> בנה את ה-image ושאף אחד לא שינה אותו מאז. אפשר לנסות מקומית עם זוג מפתחות ו-registry מקומי (ב-CI משתמשים במקום זה בחתימה keyless עם ה-OIDC identity של ה-pipeline):</p>
+<li><strong>Sign the digest, never a tag.</strong> A tag like <code>:1</code> can point to another image tomorrow. <code>@sha256:…</code> can't.</li>
+<li><strong>Attach the SBOM to the image</strong> as an attestation (a signed statement about it), so whoever has the image can find its SBOM.</li>
+<li><strong>Verify where it runs.</strong> A signature nobody checks is decoration. In Kubernetes an admission policy does it, such as Kyverno's <code>ImageValidatingPolicy</code>.</li>
+</ul>
+<p>Now the scanner reports dozens of CVEs every day. Which ones do you fix first?</p>`,
+        he: `<p>חתימה מוכיחה <em>מי</em> בנה את ה-image, ושאף אחד לא שינה אותו מאז. נסה מקומית עם זוג מפתחות ו-registry מקומי. (ב-CI משתמשים בחתימה keyless עם ה-OIDC identity של ה-pipeline.) לפקודות יש שלושה חלקים: דוחפים image לדוגמה ומקבלים את ה-digest שלו, חותמים ומצמידים את ה-SBOM, ואז מאמתים את שניהם:</p>
 <pre>docker run -d -p 5000:5000 --name reg registry:2
 docker pull python:3.12-slim &amp;&amp; docker tag python:3.12-slim localhost:5000/demo:1
 docker push localhost:5000/demo:1
 DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5000/demo:1)   # localhost:5000/demo@sha256:...
 
 cosign generate-key-pair                                    # cosign.key + cosign.pub
-cosign sign --key cosign.key --tlog-upload=false "$DIGEST"
-cosign attest --key cosign.key --tlog-upload=false --type cyclonedx --predicate sbom.json "$DIGEST"
+cosign signing-config create --out local.json                # no public transparency log: local test only
+cosign sign --key cosign.key --signing-config local.json "$DIGEST"
+cosign attest --key cosign.key --signing-config local.json --type cyclonedx --predicate sbom.json "$DIGEST"
 
 cosign verify --key cosign.pub --insecure-ignore-tlog "$DIGEST"
 cosign verify-attestation --key cosign.pub --insecure-ignore-tlog --type cyclonedx "$DIGEST" | jq -r .payload | base64 -d | jq '.predicate.components | length'</pre>
-<p>שלושה כללים שחשובים יותר מהכלי:</p>
+<p>הפקודה האחרונה מדפיסה שוב את מספר הרכיבים, הפעם מתוך ה-SBOM החתומה שב-registry. ה-signing config המקומי ו-<code>--insecure-ignore-tlog</code> מדלגים על ה-transparency log הציבורי, וזה מתאים רק לבדיקה מקומית.</p>
+<p>שלושה כללים חשובים יותר מהכלי:</p>
 <ul>
-<li><strong>חותמים על ה-digest, אף פעם לא על tag.</strong> אפשר להזיז tag כמו <code>:1</code> ל-image אחר מחר, ואת <code>@sha256:…</code> אי אפשר.</li>
-<li><strong>מצמידים את ה-SBOM ל-image</strong> (כ-attestation) במקום לשמור אותו ב-bucket אקראי, כדי שמי שיש לו את ה-image ימצא גם את ה-SBOM שלו.</li>
-<li><strong>מאמתים במקום שבו זה רץ.</strong> חתימה שאף אחד לא בודק היא קישוט. ב-Kubernetes זה התפקיד של admission policy, כמו <code>verifyImages</code> של Kyverno. הפרטים נמצאים בשיעור ה-Staff על supply chain.</li>
-</ul>`
+<li><strong>חותמים על ה-digest, אף פעם לא על tag.</strong> ה-tag <code>:1</code> יכול להצביע מחר על image אחר. ה-digest <code>@sha256:…</code> לא יכול.</li>
+<li><strong>מצמידים את ה-SBOM ל-image</strong> כ-attestation (הצהרה חתומה עליו), כדי שמי שיש לו את ה-image ימצא גם את ה-SBOM שלו.</li>
+<li><strong>מאמתים במקום שבו זה רץ.</strong> חתימה שאף אחד לא בודק היא קישוט. ב-Kubernetes זה התפקיד של admission policy, למשל <code>ImageValidatingPolicy</code> של Kyverno.</li>
+</ul>
+<p>עכשיו הסורק מדווח על עשרות CVEs כל יום. אילו מתקנים קודם?</p>`
       } },
-    { h: { en: "Triage: which CVEs actually matter", he: "תעדוף: אילו CVEs באמת חשובים" },
+    { h: { en: "Which CVEs actually matter", he: "אילו CVEs באמת חשובים" },
       body: {
-        en: `<p>CVSS severity alone drowns you. Prioritize in this order:</p>
+        en: `<p>CVSS severity says how bad a vulnerability could be, not how likely it is to hurt you, so sorting by it alone will drown you. Ask these questions in order:</p>
 <ol>
-<li><strong>CISA KEV</strong> (Known Exploited Vulnerabilities): it's being exploited in the wild right now. Fix within days.</li>
-<li><strong>EPSS</strong>: the probability it gets exploited in the next 30 days. Above ~10% deserves attention even at "medium" severity.</li>
-<li><strong>Reachability</strong>: is the vulnerable function in a package your code actually loads? A CVE in a CLI tool inside the image is less urgent than one in your web framework.</li>
-<li><strong>Fix available</strong>: if there's no fix, document it and move on; re-check on the next scan.</li>
+<li><strong>Is it in CISA KEV</strong> (Known Exploited Vulnerabilities)? Then attackers are using it right now. Fix within days.</li>
+<li><strong>What is its EPSS score?</strong> This is the probability of exploitation in the next 30 days. Above ~10% deserves attention even at "medium" severity.</li>
+<li><strong>Is it reachable?</strong> A CVE in a CLI tool that happens to be in the image is less urgent than one in your web framework, which your code actually loads.</li>
+<li><strong>Is there a fix?</strong> If not, document it, move on, and re-check on the next scan.</li>
 </ol>
-<p>When you decide a CVE doesn't affect you, record it as <strong>VEX</strong> (Vulnerability Exploitability eXchange): a machine-readable "not affected, because the vulnerable code isn't in the execution path". Scanners read VEX and stop reporting it, and customers see why.</p>`,
-        he: `<p>חומרת CVSS לבד מטביעה אותך. מתעדפים בסדר הזה:</p>
+<p>When you decide that a CVE doesn't affect you, record it as <strong>VEX</strong> (Vulnerability Exploitability eXchange), a machine-readable statement such as "not affected, because the vulnerable code isn't in the execution path". Scanners that read it stop reporting the finding, and customers see why.</p>
+<p>So the next time your manager asks, you query the stored SBOMs, check KEV, and answer in minutes. To enforce this across a whole pipeline continue with <a href="#/lesson/staff-supply-chain">supply chain security</a>, and to reduce the number of findings at the source see <a href="#/lesson/container-slim-images">slim images</a>.</p>`,
+        he: `<p>חומרת CVSS אומרת כמה פגיעות יכולה להיות חמורה, לא כמה סביר שהיא תפגע בך, ולכן מיון רק לפיה יטביע אותך. שואלים את השאלות האלה לפי הסדר:</p>
 <ol>
-<li><strong>CISA KEV</strong> (Known Exploited Vulnerabilities): מנצלים אותה בעולם ממש עכשיו. מתקנים תוך ימים.</li>
-<li><strong>EPSS</strong>: ההסתברות שינצלו אותה ב-30 הימים הקרובים. מעל 10% בערך שווה תשומת לב גם בחומרה "בינונית".</li>
-<li><strong>Reachability</strong>: האם הפונקציה הפגיעה נמצאת ב-package שהקוד שלך באמת טוען? CVE בכלי CLI שנמצא ב-image דחוף פחות מ-CVE ב-web framework שלך.</li>
-<li><strong>יש תיקון?</strong> אם אין, מתעדים וממשיכים, ובודקים שוב בסריקה הבאה.</li>
+<li><strong>היא מופיעה ב-CISA KEV?</strong> זו רשימת ה-Known Exploited Vulnerabilities, כלומר תוקפים משתמשים בה ממש עכשיו. מתקנים תוך ימים.</li>
+<li><strong>מה ציון ה-EPSS שלה?</strong> זו ההסתברות שינצלו אותה ב-30 הימים הקרובים. מעל 10% בערך שווה תשומת לב גם בחומרה "בינונית".</li>
+<li><strong>היא נגישה (reachability)?</strong> CVE בכלי CLI שנמצא במקרה ב-image דחוף פחות מ-CVE ב-web framework, שהקוד שלך באמת טוען.</li>
+<li><strong>יש תיקון?</strong> אם אין, מתעדים, ממשיכים, ובודקים שוב בסריקה הבאה.</li>
 </ol>
-<p>כשמחליטים ש-CVE לא משפיע עליך, רושמים את זה כ-<strong>VEX</strong> (Vulnerability Exploitability eXchange): הצהרה שמכונה יכולה לקרוא, "לא מושפע, כי הקוד הפגיע לא נמצא במסלול הריצה". סורקים קוראים VEX ומפסיקים לדווח, והלקוחות רואים את הנימוק.</p>`
+<p>כשמחליטים ש-CVE לא משפיע עליך, רושמים את זה כ-<strong>VEX</strong> (Vulnerability Exploitability eXchange): הצהרה שמכונה יכולה לקרוא, למשל "לא מושפע, כי הקוד הפגיע לא נמצא במסלול הריצה". סורקים שקוראים אותה מפסיקים לדווח על הממצא, והלקוחות רואים את הנימוק.</p>
+<p>אז בפעם הבאה שהמנהל שואל, מחפשים ב-SBOMs השמורות, בודקים KEV, ועונים תוך דקות. כדי לאכוף את זה ב-pipeline שלם המשך לשיעור על <a href="#/lesson/staff-supply-chain">אבטחת supply chain</a>, וכדי להקטין את מספר הממצאים במקור ראה את השיעור על <a href="#/lesson/container-slim-images">images רזים</a>.</p>`
       } }
   ],
   diagram: "build -> image@sha256\n   |-> syft -> sbom.json (CycloneDX)\n   |-> grype sbom:sbom.json -> fail on fixable HIGH+\n   |-> cosign sign  (digest)\n   |-> cosign attest --predicate sbom.json\npush -> registry (image + signature + SBOM attestation)\ndeploy -> admission verifies signature -> run\ndaily -> re-scan stored SBOMs against new CVEs",
@@ -701,7 +795,7 @@ cosign verify-attestation --key cosign.pub --insecure-ignore-tlog --type cyclone
     { cmd: "syft nginx:1.27 -o table | head -30", what: { en: "List the components inside a real image: OS packages and libraries, with versions.", he: "רשימת הרכיבים בתוך image אמיתי: חבילות מערכת וספריות, עם גרסאות." } },
     { cmd: "syft nginx:1.27 -o cyclonedx-json > sbom.json && grype sbom:sbom.json --only-fixed", what: { en: "Generate a CycloneDX SBOM, then scan it for CVEs that already have a fix.", he: "מייצר SBOM בפורמט CycloneDX, ואז סורק אותה ל-CVEs שכבר יש להם תיקון." } },
     { cmd: "grype sbom:sbom.json -o json | jq '[.matches[].vulnerability.severity] | group_by(.) | map({(.[0]): length}) | add'", what: { en: "Count findings by severity: the first number to show your team.", he: "סופר ממצאים לפי חומרה: המספר הראשון שמראים לצוות." } },
-    { cmd: "cosign verify ghcr.io/sigstore/cosign/cosign:v2.4.1 --certificate-identity-regexp 'https://github.com/sigstore/cosign/.*' --certificate-oidc-issuer https://token.actions.githubusercontent.com", what: { en: "Verify a real keyless signature: the image was signed by the cosign project's own GitHub Actions workflow.", he: "מאמת חתימת keyless אמיתית: ה-image נחתם על ידי ה-workflow של GitHub Actions של פרויקט cosign עצמו." } }
+    { cmd: "cosign verify ghcr.io/sigstore/cosign/cosign:v2.4.1 --certificate-identity keyless@projectsigstore.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com", what: { en: "Verify a real keyless signature: the image was signed by the cosign project's own release identity.", he: "מאמת חתימת keyless אמיתית: ה-image נחתם עם זהות ה-release של פרויקט cosign עצמו." } }
   ],
   mnemonic: { en: "List it, scan it, sign it, check it: always by digest.", he: "לרשום, לסרוק, לחתום ולבדוק, ותמיד לפי digest." },
   pitfalls: [
@@ -768,15 +862,28 @@ INFRA.lessons.push({
     en: "With kubeadm the control plane is just static Pods in /etc/kubernetes/manifests plus files in /etc/kubernetes/pki: you upgrade one minor at a time (control plane first, then nodes), back up etcd with etcdctl snapshot save, renew certificates before their 1-year expiry, and create users by signing a CSR through the API.",
     he: "ב-kubeadm ה-control plane הוא בסך הכול static Pods שה-kubelet מריץ מתיקיית ה-manifests, ועוד תעודות בתיקיית ה-pki. משדרגים minor אחד בכל פעם (קודם control plane, אחר כך nodes), מגבים את etcd עם snapshot, מחדשים תעודות לפני שהן פגות אחרי שנה, ויוצרים משתמשים על ידי חתימה על CSR דרך ה-API."
   },
+  intro: {
+    en: `<p>You inherit a cluster that somebody installed with kubeadm about a year ago and then left. On Monday morning <code>kubectl</code> answers <code>x509: certificate has expired</code>, and nobody on the team knows where the certificates are, whether a backup exists, or how to upgrade.</p>
+<p>On a managed service the provider handles all of this. Here it's yours. We'll follow the cluster through its life: how it's built, what keeps the control plane running, how to upgrade it, how to back up etcd, and how to renew certificates and add users.</p>`,
+    he: `<p>אתה מקבל cluster שמישהו התקין עם kubeadm לפני שנה בערך, ואז עזב. ביום שני בבוקר <code>kubectl</code> עונה <code>x509: certificate has expired</code>, ואף אחד בצוות לא יודע איפה התעודות, אם יש גיבוי, או איך משדרגים.</p>
+<p>בשירות מנוהל הספק מטפל בכל זה. כאן זה שלך. נעקוב אחרי ה-cluster לאורך החיים שלו: איך הוא נבנה, מה מחזיק את ה-control plane באוויר, איך משדרגים, איך מגבים את etcd, ואיך מחדשים תעודות ומוסיפים משתמשים.</p>`
+  },
   analogy: {
     en: "A kubeadm cluster is a restaurant where the kitchen staff (API server, scheduler, controller-manager, etcd) aren't hired through HR (the API) but are listed on a note taped to the kitchen door (the manifests folder) — the shift manager (kubelet) reads the note and makes sure those people are always at their stations. etcd is the recipe book: photocopy it nightly (snapshot). The staff ID badges (certificates) expire after a year — forget to renew them and on day 366 nobody gets into the kitchen.",
     he: "Cluster של kubeadm הוא מסעדה שבה צוות המטבח (API server, scheduler, controller-manager, etcd) לא מגויס דרך משאבי אנוש (ה-API), אלא רשום על פתק שמודבק על דלת המטבח (תיקיית ה-manifests). מנהל המשמרת (kubelet) קורא את הפתק ודואג שהם תמיד בעמדות. etcd הוא ספר המתכונים: מצלמים אותו כל לילה (snapshot). תגי העובד (תעודות) פגים אחרי שנה – שכחת לחדש, וביום ה-366 אף אחד לא נכנס למטבח."
   },
   sections: [
     {
-      h: { en: "init and join: what kubeadm actually builds", he: "init ו-join: מה kubeadm בונה בפועל" },
+      h: { en: "What kubeadm init and join actually build", he: "מה kubeadm init ו-join בונים בפועל" },
       body: {
-        en: `<p><code>kubeadm init</code> runs a fixed list of phases: preflight checks (swap, ports 6443/2379/10250, container runtime), generates a CA and certificates into <code>/etc/kubernetes/pki</code>, writes kubeconfigs (<code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code>), writes static Pod manifests, waits for the API server, then installs CoreDNS and kube-proxy. It does <strong>not</strong> install a CNI — nodes stay <code>NotReady</code> until you do.</p>
+        en: `<p><code>kubeadm init</code> turns a plain Linux machine into a control plane by running a fixed list of phases. It starts with preflight checks (swap, ports 6443/2379/10250, container runtime). Then it writes the files that the rest of this lesson is about:</p>
+<ul>
+<li>a CA and certificates in <code>/etc/kubernetes/pki</code></li>
+<li>kubeconfigs: <code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code></li>
+<li>manifests for the control-plane components, as static Pods</li>
+</ul>
+<p>Finally it waits for the API server and installs CoreDNS and kube-proxy. It does <strong>not</strong> install a CNI (the Pod network), so nodes stay <code>NotReady</code> until you do.</p>
+<p>Here are the three commands you'll need. Compare the two <code>join</code> commands: a worker and an extra control-plane node differ only in the last line.</p>
 <pre># first control-plane node (HA-ready: endpoint is a load balancer / VIP)
 sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \\
   --upload-certs --pod-network-cidr=10.244.0.0/16
@@ -788,9 +895,17 @@ sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \\
 # extra control-plane node
 sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \\
   --control-plane --certificate-key 7d3a...b1</pre>
-<p>Bootstrap tokens live <strong>24 hours</strong>; the uploaded certificate secret for extra control planes lives <strong>2 hours</strong>. Next week you'll need <code>kubeadm token create --print-join-command</code> (and <code>kubeadm init phase upload-certs --upload-certs</code> for a new certificate key).</p>
-<blockquote>⚠️ Production tip: always set <code>--control-plane-endpoint</code> on the first init, even with one control plane. It's baked into every kubeconfig and certificate SAN; adding it later to go HA means re-issuing certs and kubeconfigs everywhere.</blockquote>`,
-        he: `<p><code>kubeadm init</code> מריץ רשימה קבועה של phases: בדיקות preflight (swap, הפורטים 6443/2379/10250, ה-container runtime), יצירת CA ותעודות בתיקייה <code>/etc/kubernetes/pki</code>, כתיבת kubeconfig-ים (<code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code>), כתיבת manifests של static Pods, המתנה ל-API server, ובסוף התקנה של CoreDNS ו-kube-proxy. הוא <strong>לא</strong> מתקין CNI – ה-nodes נשארים במצב <code>NotReady</code> עד שתתקין אחד.</p>
+<p>The secrets in these commands are short-lived. The bootstrap token lives <strong>24 hours</strong>, and the uploaded certificates for extra control planes live <strong>2 hours</strong>. To add a node next week, run <code>kubeadm token create --print-join-command</code>, and for a new certificate key <code>kubeadm init phase upload-certs --upload-certs</code>.</p>
+<blockquote>⚠️ Production tip: always set <code>--control-plane-endpoint</code> on the first init, even with one control plane. It's baked into every kubeconfig and certificate SAN; adding it later to go HA means re-issuing certs and kubeconfigs everywhere.</blockquote>
+<p>One of those files deserves a closer look. If the API server is itself a Pod, who started it?</p>`,
+        he: `<p>הפקודה <code>kubeadm init</code> הופכת מכונת Linux רגילה ל-control plane, על ידי הרצה של רשימה קבועה של phases. היא מתחילה בבדיקות preflight (swap, הפורטים 6443/2379/10250, ה-container runtime). אחר כך היא כותבת את הקבצים ששאר השיעור עוסק בהם:</p>
+<ul>
+<li>ה-CA והתעודות, בתיקייה <code>/etc/kubernetes/pki</code></li>
+<li>קובצי kubeconfig: <code>admin.conf</code>, <code>kubelet.conf</code>, <code>controller-manager.conf</code>, <code>scheduler.conf</code></li>
+<li>ה-manifests של רכיבי ה-control plane, כ-static Pods</li>
+</ul>
+<p>בסוף היא מחכה ל-API server ומתקינה CoreDNS ו-kube-proxy. היא <strong>לא</strong> מתקינה CNI (הרשת של ה-Pods), ולכן ה-nodes נשארים במצב <code>NotReady</code> עד שתתקין אחד.</p>
+<p>אלה שלוש הפקודות שתצטרך. השווה בין שתי פקודות ה-<code>join</code>: ההבדל בין worker לבין node נוסף של control plane הוא רק בשורה האחרונה.</p>
 <pre># first control-plane node (HA-ready: endpoint is a load balancer / VIP)
 sudo kubeadm init --control-plane-endpoint=k8s-api.lab:6443 \\
   --upload-certs --pod-network-cidr=10.244.0.0/16
@@ -802,41 +917,47 @@ sudo kubeadm join k8s-api.lab:6443 --token abcdef.0123456789abcdef \\
 # extra control-plane node
 sudo kubeadm join k8s-api.lab:6443 --token ... --discovery-token-ca-cert-hash sha256:... \\
   --control-plane --certificate-key 7d3a...b1</pre>
-<p>Bootstrap tokens חיים <strong>24 שעות</strong>; ה-secret של התעודות שהועלו בשביל control planes נוספים חי <strong>שעתיים</strong>. בשבוע הבא תצטרך את <code>kubeadm token create --print-join-command</code> (ואת <code>kubeadm init phase upload-certs --upload-certs</code> בשביל certificate key חדש).</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תגדיר <code>--control-plane-endpoint</code> כבר ב-init הראשון, גם עם control plane יחיד. הוא נצרב בכל kubeconfig וב-SAN של כל תעודה; להוסיף אותו אחר כך כדי לעבור ל-HA אומר להנפיק מחדש תעודות ו-kubeconfig-ים בכל מקום.</blockquote>`
+<p>הסודות שבפקודות האלה קצרי חיים. ה-bootstrap token חי <strong>24 שעות</strong>, והתעודות שהועלו בשביל control planes נוספים חיות <strong>שעתיים</strong>. כדי להוסיף node בשבוע הבא מריצים <code>kubeadm token create --print-join-command</code>, ובשביל certificate key חדש מריצים <code>kubeadm init phase upload-certs --upload-certs</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד תגדיר <code>--control-plane-endpoint</code> כבר ב-init הראשון, גם עם control plane יחיד. הוא נצרב בכל kubeconfig וב-SAN של כל תעודה; להוסיף אותו אחר כך כדי לעבור ל-HA אומר להנפיק מחדש תעודות ו-kubeconfig-ים בכל מקום.</blockquote>
+<p>אחד הקבצים האלה שווה מבט קרוב יותר. אם ה-API server הוא בעצמו Pod, מי הפעיל אותו?</p>`
       }
     },
     {
-      h: { en: "Static Pods: the control plane without a control plane", he: "Static Pods: control plane בלי control plane" },
+      h: { en: "Static Pods: a control plane that starts itself", he: "Static Pods: איך ה-control plane מפעיל את עצמו" },
       body: {
-        en: `<p>Chicken-and-egg: who schedules the API server if the API server isn't up? Nobody. The kubelet watches <code>staticPodPath</code> (set in <code>/var/lib/kubelet/config.yaml</code>, kubeadm uses <code>/etc/kubernetes/manifests</code>) and runs every YAML there directly, then publishes a read-only <strong>mirror Pod</strong> to the API, named with the node suffix: <code>kube-apiserver-cp1</code>.</p>
+        en: `<p>Normally the scheduler places a Pod and the API server stores it. That can't work for the API server itself. So the kubelet watches a folder, <code>staticPodPath</code>, and runs every YAML file in it directly. The setting is in <code>/var/lib/kubelet/config.yaml</code>, and kubeadm points it at <code>/etc/kubernetes/manifests</code>. Look at what's inside:</p>
 <pre>$ ls /etc/kubernetes/manifests
 etcd.yaml  kube-apiserver.yaml  kube-controller-manager.yaml  kube-scheduler.yaml
 $ grep staticPodPath /var/lib/kubelet/config.yaml
 staticPodPath: /etc/kubernetes/manifests</pre>
+<p>Four files, four components: this is your control plane. So that you can see them with <code>kubectl</code>, the kubelet also publishes a read-only copy of each to the API, called a <strong>mirror Pod</strong>. Its name ends with the node's name: <code>kube-apiserver-cp1</code>. That explains how you operate these components:</p>
 <ul>
-<li><strong>Edit the file</strong> to change a flag: the kubelet notices within seconds and recreates the Pod. A YAML typo means the API server simply doesn't come back — check with <code>crictl ps -a</code> and <code>crictl logs</code>, because <code>kubectl</code> is down too.</li>
-<li><strong>Move the file out</strong> to stop the component (the standard way to stop etcd or the API server during a restore).</li>
-<li><code>kubectl delete pod kube-apiserver-cp1</code> only deletes the mirror; the kubelet recreates it at once.</li>
+<li><strong>To change a flag, edit the file.</strong> The kubelet notices within seconds and recreates the Pod. If the YAML has a typo, the API server simply doesn't come back, and <code>kubectl</code> goes down with it. Look with <code>crictl ps -a</code> and <code>crictl logs</code> instead.</li>
+<li><strong>To stop a component, move its file out</strong> of the folder. This is the standard way to stop etcd or the API server during a restore.</li>
+<li><strong>Deleting the Pod does nothing.</strong> <code>kubectl delete pod kube-apiserver-cp1</code> removes only the mirror, and the kubelet recreates it at once.</li>
 </ul>
-<blockquote>💡 Real world: never keep a backup copy like <code>kube-apiserver.yaml.bak</code> inside the manifests folder. The kubelet loads every file in it (only dotfiles are ignored), so you get two API servers fighting over port 6443. Keep backups in <code>/root/</code>.</blockquote>`,
-        he: `<p>בעיית הביצה והתרנגולת: מי עושה schedule ל-API server אם ה-API server עוד לא עלה? אף אחד. ה-kubelet עוקב אחרי <code>staticPodPath</code> (מוגדר בקובץ <code>/var/lib/kubelet/config.yaml</code>, ו-kubeadm משתמש ב-<code>/etc/kubernetes/manifests</code>) ומריץ ישירות כל YAML שנמצא שם. אחר כך הוא מפרסם ל-API עותק <strong>mirror Pod</strong> לקריאה בלבד, עם שם ה-node כסיומת: <code>kube-apiserver-cp1</code>.</p>
+<blockquote>💡 Real world: never keep a backup copy like <code>kube-apiserver.yaml.bak</code> inside the manifests folder. The kubelet loads every file in it (only dotfiles are ignored), so you get two API servers fighting over port 6443. Keep backups in <code>/root/</code>.</blockquote>
+<p>If the control plane is only files, then an upgrade mostly means rewriting them. The order matters, though.</p>`,
+        he: `<p>בדרך כלל ה-scheduler משבץ Pod וה-API server שומר אותו. ל-API server עצמו זה לא יכול לעבוד. לכן ה-kubelet עוקב אחרי תיקייה, <code>staticPodPath</code>, ומריץ ישירות כל קובץ YAML שיש בה. ההגדרה נמצאת בקובץ <code>/var/lib/kubelet/config.yaml</code>, ו-kubeadm מכוון אותה אל <code>/etc/kubernetes/manifests</code>. ראה מה יש בפנים:</p>
 <pre>$ ls /etc/kubernetes/manifests
 etcd.yaml  kube-apiserver.yaml  kube-controller-manager.yaml  kube-scheduler.yaml
 $ grep staticPodPath /var/lib/kubelet/config.yaml
 staticPodPath: /etc/kubernetes/manifests</pre>
+<p>ארבעה קבצים, ארבעה רכיבים: זה ה-control plane שלך. כדי שתראה אותם גם ב-<code>kubectl</code>, ה-kubelet מפרסם ל-API עותק לקריאה בלבד של כל אחד, שנקרא <strong>mirror Pod</strong>. השם שלו נגמר בשם ה-node: <code>kube-apiserver-cp1</code>. מכאן מבינים איך מתפעלים את הרכיבים האלה:</p>
 <ul>
-<li><strong>עורכים את הקובץ</strong> כדי לשנות flag: ה-kubelet שם לב תוך שניות ויוצר את ה-Pod מחדש. טעות ב-YAML אומרת שה-API server פשוט לא חוזר – בודקים עם <code>crictl ps -a</code> ו-<code>crictl logs</code>, כי גם <code>kubectl</code> לא עובד.</li>
-<li><strong>מוציאים את הקובץ</strong> מהתיקייה כדי לעצור את הרכיב (הדרך המקובלת לעצור את etcd או את ה-API server בזמן שחזור).</li>
-<li>הפקודה <code>kubectl delete pod kube-apiserver-cp1</code> מוחקת רק את ה-mirror; ה-kubelet יוצר אותו מחדש מיד.</li>
+<li><strong>כדי לשנות flag, עורכים את הקובץ.</strong> ה-kubelet שם לב תוך שניות ויוצר את ה-Pod מחדש. אם יש טעות ב-YAML, ה-API server פשוט לא חוזר, ו-<code>kubectl</code> נופל יחד איתו. בודקים במקומו עם <code>crictl ps -a</code> ו-<code>crictl logs</code>.</li>
+<li><strong>כדי לעצור רכיב, מוציאים את הקובץ שלו</strong> מהתיקייה. זו הדרך המקובלת לעצור את etcd או את ה-API server בזמן שחזור.</li>
+<li><strong>מחיקת ה-Pod לא עושה כלום.</strong> הפקודה <code>kubectl delete pod kube-apiserver-cp1</code> מוחקת רק את ה-mirror, וה-kubelet יוצר אותו מחדש מיד.</li>
 </ul>
-<blockquote>💡 מהשטח: אל תשאיר עותק גיבוי כמו <code>kube-apiserver.yaml.bak</code> בתוך תיקיית ה-manifests. ה-kubelet טוען כל קובץ שם (רק קבצים שמתחילים בנקודה מדולגים), ואז יש לך שני API servers שנלחמים על פורט 6443. תשמור גיבויים ב-<code>/root/</code>.</blockquote>`
+<blockquote>💡 מהשטח: אל תשאיר עותק גיבוי כמו <code>kube-apiserver.yaml.bak</code> בתוך תיקיית ה-manifests. ה-kubelet טוען כל קובץ שם (רק קבצים שמתחילים בנקודה מדולגים), ואז יש לך שני API servers שנלחמים על פורט 6443. תשמור גיבויים ב-<code>/root/</code>.</blockquote>
+<p>אם ה-control plane הוא רק קבצים, אז שדרוג הוא בעיקר כתיבה מחדש שלהם. אבל הסדר חשוב.</p>`
       }
     },
     {
       h: { en: "Upgrades: one minor at a time, control plane first", he: "שדרוג: minor אחד בכל פעם, קודם ה-control plane" },
       body: {
-        en: `<p>You cannot skip minors (1.30 → 1.32 is not allowed; go 1.30 → 1.31 → 1.32). Version skew rules decide the order: the kubelet may be up to <strong>3 minors older</strong> than the API server but never newer, controller-manager and scheduler at most 1 older, kubectl ±1. So: control plane first, then nodes.</p>
+        en: `<p>You can't skip a minor version: 1.30 → 1.32 isn't allowed, so you go 1.30 → 1.31 → 1.32. The version skew rules decide what goes first. The kubelet may be up to <strong>3 minors older</strong> than the API server but never newer. The controller-manager and scheduler may be at most 1 older, and kubectl ±1. If you upgraded a node first, its kubelet would be newer than the API server, so the control plane always goes first.</p>
+<p>Here is the whole procedure. The version numbers are an example, and the steps are the same for every minor. Notice step 0, which people forget:</p>
 <pre># 0. point the package repo at the NEW minor (pkgs.k8s.io has one repo per minor)
 #    /etc/apt/sources.list.d/kubernetes.list: .../core:/stable:/v1.31/deb/ /
 
@@ -855,8 +976,10 @@ systemctl daemon-reload &amp;&amp; systemctl restart kubelet
 kubectl uncordon node-1
 
 # workers: upgrade the kubeadm package, run "kubeadm upgrade node", then kubelet as above</pre>
-<p><code>kubeadm upgrade apply</code> also renews all control-plane certificates (unless <code>--certificate-renewal=false</code>) — which is why clusters upgraded at least once a year rarely see certificate expiry.</p>`,
-        he: `<p>אי אפשר לדלג על minors (מ-1.30 ישר ל-1.32 אסור; עוברים דרך 1.31). חוקי ה-version skew קובעים את הסדר: ה-kubelet יכול להיות עד <strong>3 minors מאחורי</strong> ה-API server אבל אף פעם לא לפניו, ה-controller-manager וה-scheduler לכל היותר אחד מאחור, ו-kubectl בטווח של אחד לכל כיוון. לכן קודם control plane, ואחריו ה-nodes.</p>
+<p>The command <code>upgrade apply</code> runs once, on the first control-plane node, and every other node gets <code>upgrade node</code>. The kubelet is an ordinary package, so you replace it node by node, after a <code>drain</code> moves the workloads away.</p>
+<p>There is a useful side effect: <code>kubeadm upgrade apply</code> also renews all control-plane certificates (unless <code>--certificate-renewal=false</code>). A cluster that is upgraded at least once a year rarely sees them expire. Ours wasn't. But before you touch anything on it, take a backup.</p>`,
+        he: `<p>אי אפשר לדלג על גרסת minor: אסור לעבור מ-1.30 ישר ל-1.32, וצריך לעבור דרך 1.31. חוקי ה-version skew קובעים מה קודם. ה-kubelet יכול להיות עד <strong>3 minors מאחורי</strong> ה-API server, אבל אף פעם לא לפניו. ה-controller-manager וה-scheduler יכולים להיות לכל היותר אחד מאחור, ו-kubectl בטווח של אחד לכל כיוון. אם היית משדרג קודם node, ה-kubelet שלו היה חדש יותר מה-API server, ולכן ה-control plane תמיד ראשון.</p>
+<p>זה התהליך כולו. מספרי הגרסאות הם דוגמה, והצעדים זהים בכל minor. שים לב לצעד 0, שאנשים שוכחים:</p>
 <pre># 0. point the package repo at the NEW minor (pkgs.k8s.io has one repo per minor)
 #    /etc/apt/sources.list.d/kubernetes.list: .../core:/stable:/v1.31/deb/ /
 
@@ -875,13 +998,14 @@ systemctl daemon-reload &amp;&amp; systemctl restart kubelet
 kubectl uncordon node-1
 
 # workers: upgrade the kubeadm package, run "kubeadm upgrade node", then kubelet as above</pre>
-<p>הפקודה <code>kubeadm upgrade apply</code> גם מחדשת את כל התעודות של ה-control plane (אלא אם הוספת <code>--certificate-renewal=false</code>). לכן clusters שמשודרגים לפחות פעם בשנה כמעט לא נתקלים בתעודות שפגו.</p>`
+<p>הפקודה <code>upgrade apply</code> רצה פעם אחת, על ה-node הראשון של ה-control plane, וכל שאר ה-nodes מקבלים <code>upgrade node</code>. ה-kubelet הוא חבילה רגילה, ולכן מחליפים אותו node אחרי node, אחרי ש-<code>drain</code> מפנה משם את ה-workloads.</p>
+<p>יש לזה תוצר לוואי שימושי: <code>kubeadm upgrade apply</code> גם מחדשת את כל התעודות של ה-control plane (אלא אם הוספת <code>--certificate-renewal=false</code>). Cluster שמשודרג לפחות פעם בשנה כמעט לא רואה אותן פגות. שלנו לא שודרג. אבל לפני שנוגעים בו, לוקחים גיבוי.</p>`
       }
     },
     {
-      h: { en: "etcd snapshot: save and restore", he: "Snapshot של etcd: גיבוי ושחזור" },
+      h: { en: "Backing up etcd, and what a restore really does", he: "לגבות את etcd, ומה שחזור באמת עושה" },
       body: {
-        en: `<p>etcd only talks mTLS, so <code>etcdctl</code> needs all four flags. On kubeadm the certs are in <code>/etc/kubernetes/pki/etcd/</code> (copy the paths from <code>etcd.yaml</code> instead of guessing):</p>
+        en: `<p>Everything you ever applied to the cluster is stored in etcd, so a snapshot of etcd is the backup of the cluster state. etcd accepts only mTLS connections, where the client shows a certificate too, so <code>etcdctl</code> needs four flags. The files are in <code>/etc/kubernetes/pki/etcd/</code>, and it's safer to copy the paths from <code>etcd.yaml</code> than to guess:</p>
 <pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
   --cert=/etc/kubernetes/pki/etcd/server.crt \\
@@ -889,7 +1013,8 @@ kubectl uncordon node-1
   snapshot save /opt/backup/etcd-$(date +%F).db
 
 etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
-<p>Restore is <strong>offline</strong> — it works on a file and needs no certs. It writes a brand-new data dir; you then point the etcd static Pod at it:</p>
+<p>The second command checks that the file is readable and shows its size as a table. Now copy it off the machine.</p>
+<p>A restore is different: it's <strong>offline</strong>. It works on the file, needs no certificates, and writes a brand-new data directory. Nothing changes until you point the etcd static Pod at that directory:</p>
 <pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \\
   --data-dir /var/lib/etcd-restored
 # (etcd 3.5: "etcdctl snapshot restore" still works with a deprecation warning; removed in 3.6)
@@ -897,8 +1022,10 @@ etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
 # edit /etc/kubernetes/manifests/etcd.yaml -> volumes: etcd-data hostPath:
 #   path: /var/lib/etcd-restored
 # kubelet restarts etcd; then restart the API server (move its manifest out and back)</pre>
-<blockquote>⚠️ Production tip: a restore rolls the whole cluster back in time. Deployments created after the snapshot vanish, but their Pods may still be running on nodes, and controllers see resourceVersions that went backwards. After a restore, restart kube-controller-manager, kube-scheduler and kubelets, and expect some cleanup. Practice it on a lab cluster before you need it. The full multi-member procedure is in <code>#/lesson/k8s-etcd-apf</code>.</blockquote>`,
-        he: `<p>etcd מדבר רק mTLS, אז <code>etcdctl</code> צריך את כל ארבעת ה-flags. ב-kubeadm התעודות נמצאות ב-<code>/etc/kubernetes/pki/etcd/</code> (תעתיק את הנתיבים מתוך <code>etcd.yaml</code> במקום לנחש):</p>
+<p>When you save the manifest, the kubelet restarts etcd with the old data. Think about what that means:</p>
+<blockquote>⚠️ Production tip: a restore rolls the whole cluster back in time. Deployments created after the snapshot vanish, but their Pods may still be running on nodes, and controllers see resourceVersions that went backwards. After a restore, restart kube-controller-manager, kube-scheduler and kubelets, and expect some cleanup. Practice it on a lab cluster before you need it. The procedure for several etcd members is in <a href="#/lesson/k8s-etcd-apf">the etcd lesson</a>.</blockquote>
+<p>With a backup in hand, we can return to the error from Monday morning.</p>`,
+        he: `<p>כל מה שאי פעם עשית לו apply ב-cluster שמור ב-etcd, ולכן snapshot של etcd הוא הגיבוי של ה-state של ה-cluster. etcd מקבל רק חיבורי mTLS, שבהם גם הלקוח מציג תעודה, ולכן <code>etcdctl</code> צריך ארבעה flags. הקבצים נמצאים ב-<code>/etc/kubernetes/pki/etcd/</code>, ועדיף להעתיק את הנתיבים מתוך <code>etcd.yaml</code> מאשר לנחש:</p>
 <pre>ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\
   --cacert=/etc/kubernetes/pki/etcd/ca.crt \\
   --cert=/etc/kubernetes/pki/etcd/server.crt \\
@@ -906,7 +1033,8 @@ etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
   snapshot save /opt/backup/etcd-$(date +%F).db
 
 etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
-<p>שחזור הוא פעולה <strong>offline</strong>: הוא עובד על קובץ ולא צריך תעודות. הוא כותב data dir חדש לגמרי, ואז מכוונים אליו את ה-static Pod של etcd:</p>
+<p>הפקודה השנייה בודקת שהקובץ קריא ומציגה את הגודל שלו בטבלה. עכשיו העתק אותו למקום מחוץ למכונה.</p>
+<p>שחזור הוא סיפור אחר: הוא פעולה <strong>offline</strong>. הוא עובד על הקובץ, לא צריך תעודות, וכותב תיקיית data חדשה לגמרי. שום דבר לא משתנה עד שמכוונים אליה את ה-static Pod של etcd:</p>
 <pre>etcdutl snapshot restore /opt/backup/etcd-2026-11-19.db \\
   --data-dir /var/lib/etcd-restored
 # (etcd 3.5: "etcdctl snapshot restore" still works with a deprecation warning; removed in 3.6)
@@ -914,13 +1042,15 @@ etcdutl snapshot status /opt/backup/etcd-2026-11-19.db -w table</pre>
 # edit /etc/kubernetes/manifests/etcd.yaml -> volumes: etcd-data hostPath:
 #   path: /var/lib/etcd-restored
 # kubelet restarts etcd; then restart the API server (move its manifest out and back)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: שחזור מחזיר את כל ה-cluster אחורה בזמן. Deployments שנוצרו אחרי ה-snapshot נעלמים, אבל ה-Pods שלהם עדיין יכולים לרוץ על nodes, וה-controllers רואים resourceVersions שזזו אחורה. אחרי שחזור תעשה restart ל-kube-controller-manager, ל-kube-scheduler ול-kubelets, ותצפה לקצת ניקיונות. תתרגל את זה ב-cluster מעבדה לפני שתצטרך. התהליך המלא עם כמה members נמצא בשיעור <code>#/lesson/k8s-etcd-apf</code>.</blockquote>`
+<p>כששומרים את ה-manifest, ה-kubelet מפעיל מחדש את etcd עם המידע הישן. חשוב מה זה אומר:</p>
+<blockquote>⚠️ טיפ לפרודקשן: שחזור מחזיר את כל ה-cluster אחורה בזמן. Deployments שנוצרו אחרי ה-snapshot נעלמים, אבל ה-Pods שלהם עדיין יכולים לרוץ על nodes, וה-controllers רואים resourceVersions שזזו אחורה. אחרי שחזור עשה restart ל-kube-controller-manager, ל-kube-scheduler ול-kubelets, וצפה לקצת ניקיונות. תרגל את זה ב-cluster מעבדה לפני שתצטרך. התהליך עם כמה members של etcd נמצא ב<a href="#/lesson/k8s-etcd-apf">שיעור על etcd</a>.</blockquote>
+<p>עם גיבוי ביד, אפשר לחזור לשגיאה של יום שני בבוקר.</p>`
       }
     },
     {
-      h: { en: "Certificates: expiry, renewal, kubelet rotation, new users", he: "תעודות: תפוגה, חידוש, rotation של kubelet ומשתמשים חדשים" },
+      h: { en: "Certificates: renewal, the kubelet, and new users", he: "תעודות: חידוש, ה-kubelet ומשתמשים חדשים" },
       body: {
-        en: `<p>kubeadm issues the CA for <strong>10 years</strong> and every leaf certificate (API server, etcd, front-proxy, the client certs in admin.conf and friends) for <strong>1 year</strong>. On expiry day <code>kubectl</code> gets <code>x509: certificate has expired or is not yet valid</code> and the control plane components can no longer talk to each other.</p>
+        en: `<p>kubeadm issues the CA for <strong>10 years</strong>, but every certificate signed by it (API server, etcd, front-proxy, the client certs in admin.conf and friends) for <strong>1 year</strong>. When they expire, <code>kubectl</code> gets <code>x509: certificate has expired or is not yet valid</code>, and the control-plane components can't talk to each other either. Check first, then renew:</p>
 <pre>kubeadm certs check-expiration
 CERTIFICATE                EXPIRES                  RESIDUAL TIME   EXTERNALLY MANAGED
 admin.conf                 Nov 02, 2027 09:14 UTC   347d            no
@@ -929,8 +1059,9 @@ apiserver                  Nov 02, 2027 09:14 UTC   347d            no
 kubeadm certs renew all
 # then restart the control-plane static Pods (move the 4 manifests out, wait ~20s, move back)
 cp /etc/kubernetes/admin.conf ~/.kube/config</pre>
-<p><strong>Kubelet certs</strong> are separate. The kubelet's <em>client</em> cert (<code>/var/lib/kubelet/pki/kubelet-client-current.pem</code>) rotates by itself (<code>rotateCertificates: true</code>): before expiry the kubelet files a CSR that is auto-approved. Its <em>serving</em> cert is self-signed by default; with <code>serverTLSBootstrap: true</code> it requests one via CSR too, but those <code>kubelet-serving</code> CSRs are <strong>not</strong> auto-approved — someone (or a controller) must approve them.</p>
-<p><strong>A new human user</strong> is just a client cert signed by the cluster CA: CN = username, O = group. The CSR API does it without touching the CA key:</p>
+<p>The restart matters: the renewed files are on disk, but the running processes keep the old certificates in memory until then. And <code>admin.conf</code> contains a client certificate too, so your own kubeconfig needs the new copy.</p>
+<p><strong>The kubelet is separate.</strong> Its <em>client</em> certificate (<code>/var/lib/kubelet/pki/kubelet-client-current.pem</code>) rotates by itself (<code>rotateCertificates: true</code>). Before expiry the kubelet files a certificate signing request (CSR), and it's approved automatically. Its <em>serving</em> certificate is self-signed by default. With <code>serverTLSBootstrap: true</code> it requests that one through a CSR too, but those <code>kubelet-serving</code> CSRs are <strong>not</strong> auto-approved, so a person or a controller must approve them.</p>
+<p><strong>A new user</strong> goes through the same CSR API. Kubernetes has no user object: a user is a client certificate signed by the cluster CA, where CN is the username and O is the group. Follow the request from the private key to the permissions, and notice that nobody touches the CA key:</p>
 <pre>openssl genrsa -out jane.key 2048
 openssl req -new -key jane.key -out jane.csr -subj "/CN=jane/O=dev-team"
 
@@ -949,8 +1080,10 @@ kubectl certificate approve jane
 kubectl get csr jane -o jsonpath='{.status.certificate}' | base64 -d &gt; jane.crt
 kubectl config set-credentials jane --client-key=jane.key --client-certificate=jane.crt --embed-certs=true
 kubectl create rolebinding jane-edit --clusterrole=edit --user=jane -n dev</pre>
-<blockquote>💡 Real world: Kubernetes has no certificate revocation list. A leaked client cert works until it expires, and if its O is <code>system:masters</code> it bypasses RBAC entirely. Give people short-lived certs (or better, OIDC), never <code>system:masters</code>.</blockquote>`,
-        he: `<p>kubeadm מנפיק את ה-CA ל-<strong>10 שנים</strong> וכל תעודת leaf (API server, etcd, front-proxy, תעודות ה-client בתוך admin.conf וחבריו) ל-<strong>שנה אחת</strong>. ביום התפוגה <code>kubectl</code> מקבל את השגיאה <code>x509: certificate has expired or is not yet valid</code>, ורכיבי ה-control plane כבר לא מצליחים לדבר אחד עם השני.</p>
+<p>The certificate says who Jane is and expires after 24 hours. The rolebinding in the last line says what Jane may do.</p>
+<blockquote>💡 Real world: Kubernetes has no certificate revocation list. A leaked client cert works until it expires, and if its O is <code>system:masters</code> it bypasses RBAC entirely. Give people short-lived certs (or better, OIDC), never <code>system:masters</code>.</blockquote>
+<p>So on that Monday: check the expiration, renew, restart the four static Pods, and copy the new <code>admin.conf</code>. Then prevent the next one with an alert on expiry, a nightly etcd snapshot, and a regular upgrade. For the upgrade routine in production, with add-ons and workloads, continue with <a href="#/lesson/k8s-day2-upgrades">day-2 upgrades</a>.</p>`,
+        he: `<p>kubeadm מנפיק את ה-CA ל-<strong>10 שנים</strong>, אבל כל תעודה שהוא חותם עליה (API server, etcd, front-proxy, תעודות ה-client בתוך admin.conf וחבריו) ל-<strong>שנה אחת</strong>. כשהן פגות, <code>kubectl</code> מקבל <code>x509: certificate has expired or is not yet valid</code>, וגם רכיבי ה-control plane לא מצליחים לדבר אחד עם השני. קודם בודקים, ואז מחדשים:</p>
 <pre>kubeadm certs check-expiration
 CERTIFICATE                EXPIRES                  RESIDUAL TIME   EXTERNALLY MANAGED
 admin.conf                 Nov 02, 2027 09:14 UTC   347d            no
@@ -959,8 +1092,9 @@ apiserver                  Nov 02, 2027 09:14 UTC   347d            no
 kubeadm certs renew all
 # then restart the control-plane static Pods (move the 4 manifests out, wait ~20s, move back)
 cp /etc/kubernetes/admin.conf ~/.kube/config</pre>
-<p>התעודות של ה-<strong>kubelet</strong> הן סיפור נפרד. תעודת ה-<em>client</em> שלו (<code>/var/lib/kubelet/pki/kubelet-client-current.pem</code>) מתחלפת לבד (<code>rotateCertificates: true</code>): לפני התפוגה ה-kubelet מגיש CSR שמאושר אוטומטית. תעודת ה-<em>serving</em> שלו היא self-signed כברירת מחדל; עם <code>serverTLSBootstrap: true</code> הוא מבקש גם אותה דרך CSR, אבל בקשות ה-<code>kubelet-serving</code> האלה <strong>לא</strong> מאושרות אוטומטית – מישהו (או controller) צריך לאשר אותן.</p>
-<p><strong>משתמש אנושי חדש</strong> הוא פשוט תעודת client שחתומה על ידי ה-CA של ה-cluster: ה-CN הוא שם המשתמש וה-O הוא הקבוצה. ה-CSR API עושה את זה בלי לגעת במפתח של ה-CA:</p>
+<p>ה-restart חשוב: הקבצים החדשים כבר בדיסק, אבל התהליכים שרצים מחזיקים בזיכרון את התעודות הישנות עד אז. וגם בתוך <code>admin.conf</code> יש תעודת client, ולכן ה-kubeconfig שלך צריך את העותק החדש.</p>
+<p><strong>ה-kubelet הוא סיפור נפרד.</strong> תעודת ה-<em>client</em> שלו (<code>/var/lib/kubelet/pki/kubelet-client-current.pem</code>) מתחלפת לבד (<code>rotateCertificates: true</code>). לפני התפוגה ה-kubelet מגיש בקשה לחתימה על תעודה (CSR), והיא מאושרת אוטומטית. תעודת ה-<em>serving</em> שלו היא self-signed כברירת מחדל. עם <code>serverTLSBootstrap: true</code> הוא מבקש גם אותה דרך CSR, אבל בקשות ה-<code>kubelet-serving</code> האלה <strong>לא</strong> מאושרות אוטומטית, ולכן אדם או controller צריך לאשר אותן.</p>
+<p><strong>משתמש חדש</strong> עובר דרך אותו CSR API. ב-Kubernetes אין אובייקט של משתמש: משתמש הוא תעודת client שחתומה על ידי ה-CA של ה-cluster, שבה ה-CN הוא שם המשתמש וה-O הוא הקבוצה. עקוב אחרי הבקשה מהמפתח הפרטי ועד ההרשאות, ושים לב שאף אחד לא נוגע במפתח של ה-CA:</p>
 <pre>openssl genrsa -out jane.key 2048
 openssl req -new -key jane.key -out jane.csr -subj "/CN=jane/O=dev-team"
 
@@ -979,7 +1113,9 @@ kubectl certificate approve jane
 kubectl get csr jane -o jsonpath='{.status.certificate}' | base64 -d &gt; jane.crt
 kubectl config set-credentials jane --client-key=jane.key --client-certificate=jane.crt --embed-certs=true
 kubectl create rolebinding jane-edit --clusterrole=edit --user=jane -n dev</pre>
-<blockquote>💡 מהשטח: ל-Kubernetes אין רשימת ביטול תעודות. תעודת client שדלפה עובדת עד שהיא פגה, ואם ה-O שלה הוא <code>system:masters</code> היא עוקפת את ה-RBAC לגמרי. תן לאנשים תעודות קצרות חיים (או עדיף OIDC), ואף פעם לא <code>system:masters</code>.</blockquote>`
+<p>התעודה אומרת מי זה jane, והיא פגה אחרי 24 שעות. ה-rolebinding בשורה האחרונה אומר מה מותר ל-jane לעשות.</p>
+<blockquote>💡 מהשטח: ל-Kubernetes אין רשימת ביטול תעודות. תעודת client שדלפה עובדת עד שהיא פגה, ואם ה-O שלה הוא <code>system:masters</code> היא עוקפת את ה-RBAC לגמרי. תן לאנשים תעודות קצרות חיים (או עדיף OIDC), ואף פעם לא <code>system:masters</code>.</blockquote>
+<p>אז ביום שני ההוא: בודקים את התפוגה, מחדשים, עושים restart לארבעת ה-static Pods, ומעתיקים את <code>admin.conf</code> החדש. אחר כך מונעים את הפעם הבאה עם alert על תפוגה, snapshot של etcd כל לילה, ושדרוג קבוע. על שגרת השדרוג בפרודקשן, עם add-ons ו-workloads, המשך לשיעור על <a href="#/lesson/k8s-day2-upgrades">שדרוגים ב-day-2</a>.</p>`
       }
     }
   ],
@@ -1088,6 +1224,12 @@ INFRA.lessons.push({
     en: "When a process dies from SIGSEGV or SIGABRT, the kernel can write a core dump (where it goes is set by core_pattern, whether it happens by the core rlimit); you open it with gdb and type bt. When the kernel itself dies, kdump boots a spare kernel to save a vmcore that you read with crash.",
     he: "כשתהליך מת מ-SIGSEGV או SIGABRT, ה-kernel יכול לכתוב core dump (לאן – לפי core_pattern, והאם בכלל – לפי ה-rlimit של core); פותחים אותו ב-gdb וכותבים bt. כשה-kernel עצמו מת, kdump מעלה kernel רזרבי ששומר vmcore, וקוראים אותו עם crash."
   },
+  intro: {
+    en: `<p>The image-resizer Pod restarts every few minutes. The logs are normal, line after line, and then they stop in the middle of a request. There's no exception, no stack trace, and memory looks fine. The developers say it's the cluster, and the cluster team says it's the code.</p>
+<p>When a program written in C, C++ or with a native library crashes, it has no chance to log anything. The evidence is in a different place. In this lesson we'll follow it: from the exit code, to the core dump, to the exact line of code, and finally to the case where the kernel itself crashes.</p>`,
+    he: `<p>ה-Pod של image-resizer עולה מחדש כל כמה דקות. הלוגים נראים רגילים, שורה אחרי שורה, ואז הם נקטעים באמצע בקשה. אין exception, אין stack trace, והזיכרון נראה תקין. המפתחים אומרים שזה ה-cluster, וצוות ה-cluster אומר שזה הקוד.</p>
+<p>כשתוכנה שכתובה ב-C או ב-C++, או שמשתמשת בספרייה native, קורסת, אין לה הזדמנות לכתוב משהו ללוג. הראיות נמצאות במקום אחר. בשיעור הזה נעקוב אחריהן: מה-exit code, דרך ה-core dump, אל שורת הקוד המדויקת, ובסוף אל המקרה שבו ה-kernel עצמו קורס.</p>`
+  },
   analogy: {
     en: "A core dump is the black box of a crashed plane: the exact state of every instrument (memory, registers, threads) at the moment of impact. core_pattern decides which hangar the box is delivered to, the rlimit decides whether the plane carries a box at all, and gdb is the investigator who reads it. kdump is for when the control tower itself (the kernel) collapses: a backup tower that was standing by takes over just long enough to photograph the wreckage.",
     he: "Core dump הוא הקופסה השחורה של מטוס שהתרסק: המצב המדויק של כל מכשיר (זיכרון, registers, threads) ברגע הפגיעה. core_pattern קובע לאיזה hangar הקופסה נשלחת, ה-rlimit קובע אם בכלל יש קופסה במטוס, ו-gdb הוא החוקר שקורא אותה. kdump הוא למקרה שמגדל הפיקוח עצמו (ה-kernel) קורס: מגדל גיבוי שחיכה מוכן נכנס לפעולה בדיוק מספיק זמן כדי לצלם את ההריסות."
@@ -1096,7 +1238,7 @@ INFRA.lessons.push({
     {
       h: { en: "Read the exit code first: 137, 139, 134", he: "קודם קוראים את ה-exit code: הקודים 137, 139 ו-134" },
       body: {
-        en: `<p>A process killed by signal N exits with <strong>128 + N</strong>. In Kubernetes this is the first clue in a CrashLoopBackOff (the kubelet backs off restarts 10s, 20s, 40s… capped at 5 minutes):</p>
+        en: `<p>A process that is killed by signal number N exits with <strong>128 + N</strong>, so the exit code already tells you who ended it. Find your code in the table, and look at the last column, because it says if there will be more evidence:</p>
 <table>
 <tr><th>Exit code</th><th>Signal</th><th>Usual meaning</th><th>Core dump?</th></tr>
 <tr><td>137</td><td>SIGKILL (9)</td><td>OOMKilled, liveness probe kill, or grace period ran out</td><td>Never</td></tr>
@@ -1105,11 +1247,12 @@ INFRA.lessons.push({
 <tr><td>143</td><td>SIGTERM (15)</td><td>Asked to stop (normal shutdown)</td><td>No</td></tr>
 <tr><td>1, 2…</td><td>none</td><td>The app chose to exit: read its logs</td><td>No</td></tr>
 </table>
+<p>In Kubernetes, the code is saved in the Pod's status even after the container restarts. That's useful in a CrashLoopBackOff, where the kubelet waits longer before each restart (10s, 20s, 40s… capped at 5 minutes). These two commands get the code and the last lines of the previous run:</p>
 <pre>$ kubectl get pod img-resizer-5f7c-9xk2 -o jsonpath='{.status.containerStatuses[0].lastState.terminated}'
 {"exitCode":139,"reason":"Error","startedAt":"...","finishedAt":"..."}
 $ kubectl logs img-resizer-5f7c-9xk2 --previous | tail -3</pre>
-<p>139 with reason <code>Error</code> means the app crashed on its own; 137 with <code>OOMKilled</code> is a memory limit (see <code>#/lesson/k8s-resources</code>). Logs from a segfault usually just stop, so the core dump is where the real answer lives.</p>`,
-        he: `<p>תהליך שנהרג מסיגנל N יוצא עם קוד <strong>128 + N</strong>. ב-Kubernetes זה הרמז הראשון ב-CrashLoopBackOff (ה-kubelet מרווח את ה-restarts בהדרגה: 10 שניות, 20, 40… עד תקרה של 5 דקות):</p>
+<p>Our Pod shows 139 with reason <code>Error</code>: a segfault, so the app crashed on its own. If it were 137 with <code>OOMKilled</code>, the problem would be a memory limit, and you would continue in <a href="#/lesson/k8s-resources">the resources lesson</a>. The logs of a segfault usually just stop, so the real answer is in the core dump. Do we have one?</p>`,
+        he: `<p>תהליך שנהרג על ידי סיגנל מספר N יוצא עם קוד <strong>128 + N</strong>, ולכן ה-exit code כבר מספר מי סיים אותו. מצא את הקוד שלך בטבלה והסתכל על העמודה האחרונה, כי היא אומרת אם יהיו עוד ראיות:</p>
 <table>
 <tr><th>Exit code</th><th>סיגנל</th><th>משמעות נפוצה</th><th>Core dump?</th></tr>
 <tr><td>137</td><td>SIGKILL (9)</td><td>OOMKilled, kill של liveness probe, או שנגמר ה-grace period</td><td>אף פעם</td></tr>
@@ -1118,20 +1261,19 @@ $ kubectl logs img-resizer-5f7c-9xk2 --previous | tail -3</pre>
 <tr><td>143</td><td>SIGTERM (15)</td><td>ביקשו ממנו לעצור (כיבוי רגיל)</td><td>לא</td></tr>
 <tr><td>1, 2…</td><td>אין</td><td>האפליקציה בחרה לצאת: תקרא את הלוגים</td><td>לא</td></tr>
 </table>
+<p>ב-Kubernetes הקוד נשמר ב-status של ה-Pod גם אחרי שהקונטיינר עולה מחדש. זה שימושי ב-CrashLoopBackOff, שבו ה-kubelet מחכה יותר לפני כל restart: 10 שניות, 20, 40… עד תקרה של 5 דקות. שתי הפקודות האלה מביאות את הקוד ואת השורות האחרונות של הריצה הקודמת:</p>
 <pre>$ kubectl get pod img-resizer-5f7c-9xk2 -o jsonpath='{.status.containerStatuses[0].lastState.terminated}'
 {"exitCode":139,"reason":"Error","startedAt":"...","finishedAt":"..."}
 $ kubectl logs img-resizer-5f7c-9xk2 --previous | tail -3</pre>
-<p>139 עם reason של <code>Error</code> אומר שהאפליקציה קרסה בעצמה; 137 עם <code>OOMKilled</code> זה memory limit (ראה <code>#/lesson/k8s-resources</code>). הלוגים של segfault בדרך כלל פשוט נקטעים, אז התשובה האמיתית נמצאת ב-core dump.</p>`
+<p>ה-Pod שלנו מראה 139 עם reason של <code>Error</code>: זה segfault, כלומר האפליקציה קרסה בעצמה. אם זה היה 137 עם <code>OOMKilled</code>, הבעיה הייתה memory limit, והיית ממשיך בשיעור על <a href="#/lesson/k8s-resources">משאבים ב-Kubernetes</a>. הלוגים של segfault בדרך כלל פשוט נקטעים, ולכן התשובה האמיתית נמצאת ב-core dump. יש לנו אחד כזה?</p>`
       }
     },
     {
-      h: { en: "Core dumps: core_pattern, ulimit and systemd-coredump", he: "Core dumps: core_pattern, ulimit ו-systemd-coredump" },
+      h: { en: "Is there a core dump, and where did it go?", he: "יש core dump? ולאן הוא הלך?" },
       body: {
-        en: `<p>Two switches decide whether you get a core:</p>
-<ul>
-<li><strong>RLIMIT_CORE</strong> — the max core size for this process. Many distros default the soft limit to 0, so nothing is written. Shell: <code>ulimit -c unlimited</code>. systemd service: <code>LimitCORE=infinity</code> in the unit. Docker: <code>--ulimit core=-1</code>.</li>
-<li><strong><code>/proc/sys/kernel/core_pattern</code></strong> — where it goes. A path (<code>/var/crash/core.%e.%p.%t</code>: exe name, PID, time) writes a file; a value starting with <code>|</code> pipes the core to a helper program.</li>
-</ul>
+        en: `<p>A <strong>core dump</strong> is a file with the process's memory, registers and threads at the moment it died. The kernel writes it, but only if two settings allow it.</p>
+<p>The first, <strong>RLIMIT_CORE</strong>, decides <em>if</em>. It's the maximum core size for the process, and many distros set the soft limit to 0, so nothing is written. Raise it where the process starts: <code>ulimit -c unlimited</code> in a shell, <code>LimitCORE=infinity</code> in a systemd unit, or <code>--ulimit core=-1</code> in Docker.</p>
+<p>The second, <strong><code>/proc/sys/kernel/core_pattern</code></strong>, decides <em>where</em>. A path such as <code>/var/crash/core.%e.%p.%t</code> (program name, PID, time) creates a file. A value that starts with <code>|</code> sends the core to a helper program through a pipe. Check which kind you have, and if it's systemd-coredump, ask it for the list of crashes:</p>
 <pre>$ cat /proc/sys/kernel/core_pattern
 |/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h      # Fedora/RHEL/Arch/Debian with systemd-coredump
 |/usr/share/apport/apport -p%p -s%s -c%c -d%d -P%P -u%u -g%g -- %E   # Ubuntu default (apport)
@@ -1142,13 +1284,13 @@ Thu 2026-11-19 02:14:07 UTC 4121  998  998 SIGSEGV present  /usr/bin/img-resizer
 $ coredumpctl info 4121        # signal, cmdline, cgroup/unit, and a stack trace already
 $ coredumpctl debug 4121       # opens gdb with the binary + core loaded
 $ coredumpctl dump 4121 -o /tmp/core.4121   # extract the core to copy elsewhere</pre>
-<p>systemd-coredump stores compressed cores in <code>/var/lib/systemd/coredump/</code>, logs metadata to the journal, honors the crashing process's core limit (passed as <code>%c</code>) and has size caps in <code>/etc/systemd/coredump.conf</code> (<code>ProcessSizeMax=</code>, <code>ExternalSizeMax=</code>, <code>MaxUse=</code>).</p>
-<blockquote>⚠️ Production tip: a core is roughly the process's resident memory. A 30 GB JVM or database crashing in a loop can fill <code>/var</code> in minutes and take the node down with it. Set <code>MaxUse=</code>, keep cores on a separate volume, and remember cores contain secrets and customer data from memory: treat them like a database dump.</blockquote>`,
-        he: `<p>שני מתגים קובעים אם תקבל core:</p>
-<ul>
-<li><strong>RLIMIT_CORE</strong> – הגודל המקסימלי של core לתהליך הזה. בהרבה הפצות ה-soft limit הוא 0 כברירת מחדל, ואז שום דבר לא נכתב. ב-shell: <code>ulimit -c unlimited</code>. ב-service של systemd: <code>LimitCORE=infinity</code> ב-unit. ב-Docker: <code>--ulimit core=-1</code>.</li>
-<li><strong><code>/proc/sys/kernel/core_pattern</code></strong> – לאן הוא הולך. נתיב (<code>/var/crash/core.%e.%p.%t</code>: שם ה-exe, PID וזמן) כותב קובץ; ערך שמתחיל ב-<code>|</code> מעביר את ה-core ב-pipe לתוכנית עזר.</li>
-</ul>
+<p>The first two lines are examples from different distros, and you will see one of them. In the list, <code>present</code> means that the core is still on disk, so <code>coredumpctl info</code> can already show a stack trace and <code>debug</code> can open it.</p>
+<p>systemd-coredump keeps compressed cores in <code>/var/lib/systemd/coredump/</code> and writes the details to the journal. It respects the core limit of the crashed process (passed as <code>%c</code>), and its size limits are in <code>/etc/systemd/coredump.conf</code>: <code>ProcessSizeMax=</code>, <code>ExternalSizeMax=</code> and <code>MaxUse=</code>. Don't skip the last one:</p>
+<blockquote>⚠️ Production tip: a core is roughly the process's resident memory. A 30 GB JVM or database crashing in a loop can fill <code>/var</code> in minutes and take the node down with it. Set <code>MaxUse=</code>, keep cores on a separate volume, and remember cores contain secrets and customer data from memory: treat them like a database dump.</blockquote>
+<p>We have the file. Let's ask it what happened.</p>`,
+        he: `<p><strong>Core dump</strong> הוא קובץ עם הזיכרון, ה-registers וה-threads של התהליך ברגע שבו הוא מת. ה-kernel כותב אותו, אבל רק אם שתי הגדרות מאפשרות את זה.</p>
+<p>הראשונה, <strong>RLIMIT_CORE</strong>, קובעת <em>אם</em>. זה הגודל המקסימלי של core לתהליך, ובהרבה הפצות ה-soft limit הוא 0, ואז שום דבר לא נכתב. מעלים אותו במקום שבו התהליך מתחיל: <code>ulimit -c unlimited</code> ב-shell, <code>LimitCORE=infinity</code> ב-unit של systemd, או <code>--ulimit core=-1</code> ב-Docker.</p>
+<p>השנייה, <strong><code>/proc/sys/kernel/core_pattern</code></strong>, קובעת <em>לאן</em>. נתיב כמו <code>/var/crash/core.%e.%p.%t</code> (שם התוכנה, PID וזמן) יוצר קובץ. ערך שמתחיל ב-<code>|</code> מעביר את ה-core ב-pipe לתוכנית עזר. בדוק איזה סוג יש לך, ואם זה systemd-coredump, בקש ממנו את רשימת הקריסות:</p>
 <pre>$ cat /proc/sys/kernel/core_pattern
 |/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h      # Fedora/RHEL/Arch/Debian with systemd-coredump
 |/usr/share/apport/apport -p%p -s%s -c%c -d%d -P%P -u%u -g%g -- %E   # Ubuntu default (apport)
@@ -1159,14 +1301,17 @@ Thu 2026-11-19 02:14:07 UTC 4121  998  998 SIGSEGV present  /usr/bin/img-resizer
 $ coredumpctl info 4121        # signal, cmdline, cgroup/unit, and a stack trace already
 $ coredumpctl debug 4121       # opens gdb with the binary + core loaded
 $ coredumpctl dump 4121 -o /tmp/core.4121   # extract the core to copy elsewhere</pre>
-<p>systemd-coredump שומר cores דחוסים בתיקייה <code>/var/lib/systemd/coredump/</code>, כותב metadata ל-journal, מכבד את ה-core limit של התהליך שקרס (מועבר כ-<code>%c</code>), ויש לו תקרות גודל בקובץ <code>/etc/systemd/coredump.conf</code> (<code>ProcessSizeMax=</code>, <code>ExternalSizeMax=</code>, <code>MaxUse=</code>).</p>
-<blockquote>⚠️ טיפ לפרודקשן: core הוא בערך בגודל הזיכרון ה-resident של התהליך. JVM או database של 30 GB שקורס בלולאה יכול למלא את <code>/var</code> תוך דקות ולהפיל איתו את ה-node. תגדיר <code>MaxUse=</code>, תשמור cores על volume נפרד, ותזכור ש-cores מכילים סודות ומידע של לקוחות מהזיכרון: תתייחס אליהם כמו ל-dump של database.</blockquote>`
+<p>שתי השורות הראשונות הן דוגמאות מהפצות שונות, ואצלך תראה אחת מהן. ברשימה, <code>present</code> אומר שה-core עדיין בדיסק, ולכן <code>coredumpctl info</code> כבר יכול להראות stack trace, ו-<code>debug</code> יכול לפתוח אותו.</p>
+<p>systemd-coredump שומר cores דחוסים בתיקייה <code>/var/lib/systemd/coredump/</code> וכותב את הפרטים ל-journal. הוא מכבד את ה-core limit של התהליך שקרס (שמועבר כ-<code>%c</code>), ותקרות הגודל שלו נמצאות בקובץ <code>/etc/systemd/coredump.conf</code>: <code>ProcessSizeMax=</code>, <code>ExternalSizeMax=</code> ו-<code>MaxUse=</code>. אל תדלג על האחרונה:</p>
+<blockquote>⚠️ טיפ לפרודקשן: core הוא בערך בגודל הזיכרון ה-resident של התהליך. JVM או database של 30 GB שקורס בלולאה יכול למלא את <code>/var</code> תוך דקות ולהפיל איתו את ה-node. תגדיר <code>MaxUse=</code>, תשמור cores על volume נפרד, ותזכור ש-cores מכילים סודות ומידע של לקוחות מהזיכרון: תתייחס אליהם כמו ל-dump של database.</blockquote>
+<p>יש לנו את הקובץ. עכשיו נשאל אותו מה קרה.</p>`
       }
     },
     {
-      h: { en: "gdb in five commands", he: "gdb בחמש פקודות" },
+      h: { en: "Five gdb commands that find the line", he: "חמש פקודות gdb שמוצאות את השורה" },
       body: {
-        en: `<p>You need the <strong>exact same binary</strong> (and shared libraries) that crashed, plus debug symbols if you want function names and line numbers. On modern distros, <code>debuginfod</code> downloads symbols on demand (<code>DEBUGINFOD_URLS</code> is preset on Fedora and Ubuntu 22.04+).</p>
+        en: `<p>gdb opens a core together with the program that created it. It must be the <strong>exact same binary</strong> that crashed, with the same shared libraries. For function names and line numbers you also need debug symbols. On modern distros <code>debuginfod</code> downloads them on demand (<code>DEBUGINFOD_URLS</code> is preset on Fedora and Ubuntu 22.04+).</p>
+<p>Before you read the notes in the example, look at frames #0 and #1 and try to guess which one contains the bug:</p>
 <pre>$ gdb /usr/bin/img-resizer /tmp/core.4121
 Program terminated with signal SIGSEGV, Segmentation fault.
 #0  0x00007f3a1c2b4e10 in png_read_row () from /lib/x86_64-linux-gnu/libpng16.so.16
@@ -1178,9 +1323,12 @@ Program terminated with signal SIGSEGV, Segmentation fault.
 (gdb) info locals                # buf = 0x0 -> null pointer passed in
 (gdb) info threads               # every thread and where it stopped
 (gdb) thread apply all bt        # all stacks: essential for deadlocks and races</pre>
-<p>Read from the top down to the <strong>first frame in your code</strong>: frame #0 is often inside libc or a library that was handed garbage. <code>?? ()</code> frames mean missing symbols or a mismatched binary.</p>
-<blockquote>💡 Real world: managed runtimes need a nudge. Go only dumps core with <code>GOTRACEBACK=crash</code>; the JVM writes <code>hs_err_pid&lt;pid&gt;.log</code> first (often enough) and a core only if limits allow; Python segfaults in C extensions are best caught with <code>python -X faulthandler</code>, which prints the Python stack on SIGSEGV.</blockquote>`,
-        he: `<p>צריך את <strong>אותו binary בדיוק</strong> שקרס (ואת ה-shared libraries), ועוד debug symbols אם אתה רוצה שמות פונקציות ומספרי שורות. בהפצות מודרניות <code>debuginfod</code> מוריד symbols לפי דרישה (<code>DEBUGINFOD_URLS</code> מוגדר מראש ב-Fedora וב-Ubuntu מגרסה 22.04).</p>
+<p>The program died in <code>png_read_row</code>, inside libpng, but the bug isn't there. Frame #1 is our code, and <code>info locals</code> shows that it passed <code>buf = 0x0</code>, a null pointer. That's the rule for reading a backtrace: go down to the <strong>first frame in your code</strong>, because frame #0 is often a library that was handed garbage. If you see <code>?? ()</code>, the symbols are missing or the binary doesn't match.</p>
+<p>The fifth command, <code>thread apply all bt</code>, prints the stack of every thread. You need it when a program hangs or when threads race.</p>
+<blockquote>💡 Real world: managed runtimes need a nudge. Go only dumps core with <code>GOTRACEBACK=crash</code>; the JVM writes <code>hs_err_pid&lt;pid&gt;.log</code> first (often enough) and a core only if limits allow; Python segfaults in C extensions are best caught with <code>python -X faulthandler</code>, which prints the Python stack on SIGSEGV.</blockquote>
+<p>All this assumed that you can find the core file. Our crash happened in a container, and there it can land in a surprising place.</p>`,
+        he: `<p>gdb פותח core יחד עם התוכנה שיצרה אותו. זה חייב להיות <strong>אותו binary בדיוק</strong> שקרס, עם אותן shared libraries. בשביל שמות פונקציות ומספרי שורות צריך גם debug symbols. בהפצות מודרניות <code>debuginfod</code> מוריד אותם לפי דרישה (<code>DEBUGINFOD_URLS</code> מוגדר מראש ב-Fedora וב-Ubuntu מגרסה 22.04).</p>
+<p>לפני שאתה קורא את ההערות בדוגמה, הסתכל על שני ה-frames הראשונים, #0 ו-#1, ונסה לנחש באיזה מהם הבאג:</p>
 <pre>$ gdb /usr/bin/img-resizer /tmp/core.4121
 Program terminated with signal SIGSEGV, Segmentation fault.
 #0  0x00007f3a1c2b4e10 in png_read_row () from /lib/x86_64-linux-gnu/libpng16.so.16
@@ -1192,43 +1340,50 @@ Program terminated with signal SIGSEGV, Segmentation fault.
 (gdb) info locals                # buf = 0x0 -> null pointer passed in
 (gdb) info threads               # every thread and where it stopped
 (gdb) thread apply all bt        # all stacks: essential for deadlocks and races</pre>
-<p>קוראים מלמעלה למטה עד ה-<strong>frame הראשון שבקוד שלך</strong>: frame #0 הרבה פעמים נמצא בתוך libc או ספרייה שקיבלה זבל. frames של <code>?? ()</code> אומרים שחסרים symbols או שה-binary לא תואם.</p>
-<blockquote>💡 מהשטח: runtimes מנוהלים צריכים דחיפה. Go כותב core רק עם <code>GOTRACEBACK=crash</code>; ה-JVM כותב קודם קובץ <code>hs_err_pid&lt;pid&gt;.log</code> (הרבה פעמים זה מספיק) ו-core רק אם ה-limits מאפשרים; ב-Python, segfault בתוך C extension הכי קל לתפוס עם <code>python -X faulthandler</code>, שמדפיס את ה-stack של Python כשמגיע SIGSEGV.</blockquote>`
+<p>התוכנה מתה ב-<code>png_read_row</code>, בתוך libpng, אבל הבאג לא שם. Frame #1 הוא הקוד שלנו, ו-<code>info locals</code> מראה שהוא העביר <code>buf = 0x0</code>, כלומר null pointer. זה הכלל לקריאת backtrace: יורדים עד ה-<strong>frame הראשון שבקוד שלך</strong>, כי frame #0 הוא הרבה פעמים ספרייה שקיבלה זבל. אם אתה רואה <code>?? ()</code>, חסרים symbols או שה-binary לא תואם.</p>
+<p>הפקודה החמישית, <code>thread apply all bt</code>, מדפיסה את ה-stack של כל ה-threads. צריך אותה כשתוכנה נתקעת או כשיש race בין threads.</p>
+<blockquote>💡 מהשטח: runtimes מנוהלים צריכים דחיפה. Go כותב core רק עם <code>GOTRACEBACK=crash</code>; ה-JVM כותב קודם קובץ <code>hs_err_pid&lt;pid&gt;.log</code> (הרבה פעמים זה מספיק) ו-core רק אם ה-limits מאפשרים; ב-Python, segfault בתוך C extension הכי קל לתפוס עם <code>python -X faulthandler</code>, שמדפיס את ה-stack של Python כשמגיע SIGSEGV.</blockquote>
+<p>כל זה הניח שאתה מוצא את קובץ ה-core. הקריסה שלנו קרתה בקונטיינר, ושם הוא יכול לנחות במקום מפתיע.</p>`
       }
     },
     {
-      h: { en: "Core dumps from containers: core_pattern is host-wide", he: "Core dumps מקונטיינרים: core_pattern הוא של כל ה-host" },
+      h: { en: "The core of a container belongs to the host", he: "ה-core של קונטיינר שייך ל-host" },
       body: {
-        en: `<p><code>core_pattern</code> is <strong>not namespaced</strong>: one value for the whole node, and you can't change it from inside an unprivileged container. What happens depends on its form:</p>
+        en: `<p>You run <code>kubectl exec</code>, look for a core file and find nothing. The reason is that <code>core_pattern</code> is <strong>not namespaced</strong>: the whole node has one value, and an unprivileged container can't change it. Where the core goes depends on the form of that value:</p>
 <ul>
-<li><strong>Pipe (<code>|helper</code>)</strong>: the helper runs on the <em>host</em>, in the host's namespaces. The core lands in the node's <code>coredumpctl</code> (or apport's <code>/var/crash</code>), not in the container. Run <code>coredumpctl list</code> on the node.</li>
-<li><strong>Plain path</strong> (<code>/cores/core.%e.%p</code>): resolved inside the <em>crashing process's</em> mount namespace. The directory must exist in the container, so mount a volume at that path (hostPath or PVC) or the core is lost with the container.</li>
+<li><strong>A pipe (<code>|helper</code>)</strong>: the helper runs on the <em>host</em>, in the host's namespaces. The core is in the node's <code>coredumpctl</code> (or in apport's <code>/var/crash</code>), so run <code>coredumpctl list</code> on the node and not in the container.</li>
+<li><strong>A plain path</strong> (<code>/cores/core.%e.%p</code>): it's resolved in the mount namespace of <em>the crashed process</em>, so the file is written inside the container. The directory must exist there. Mount a volume at that path (hostPath or PVC), or the core is lost with the container.</li>
 </ul>
-<p>The rlimit is set by the runtime, not by Kubernetes (there is no <code>ulimits</code> field in the Pod spec). It comes from containerd/CRI-O defaults or the systemd unit of the runtime (<code>LimitCORE=</code>). Platform teams typically set core_pattern via a privileged DaemonSet or the node image, plus a hostPath for cores.</p>
+<p>The rlimit doesn't come from the Pod either: the Pod spec has no <code>ulimits</code> field. The value comes from the defaults of containerd or CRI-O, or from the runtime's systemd unit (<code>LimitCORE=</code>). So a platform team usually solves both for everyone: a privileged DaemonSet or the node image sets core_pattern, and a hostPath collects the cores. Notice that the same path appears in both parts:</p>
 <pre># privileged DaemonSet init step (node-wide!)
 sysctl -w kernel.core_pattern=/var/cores/core.%e.%p.%h.%t
 # app Pod
 volumeMounts: [{ name: cores, mountPath: /var/cores }]
 volumes:      [{ name: cores, hostPath: { path: /var/cores, type: DirectoryOrCreate } }]</pre>
-<blockquote>⚠️ Production tip: <code>%h</code> inside a container is the Pod's hostname and <code>%p</code> is the PID as seen from the initial namespace, which is why including <code>%h</code> makes cores traceable to a Pod. On managed nodes (GKE COS, Bottlerocket, EKS AL2023) check the vendor's default before changing a node-wide sysctl.</blockquote>`,
-        he: `<p><code>core_pattern</code> הוא <strong>לא namespaced</strong>: ערך אחד לכל ה-node, ואי אפשר לשנות אותו מתוך קונטיינר שאינו privileged. מה שקורה תלוי בצורה שלו:</p>
+<p>If the path in the app Pod were different, the kernel would find no directory in the container and write nothing.</p>
+<blockquote>⚠️ Production tip: inside a container <code>%h</code> is the Pod's hostname, so it tells you which Pod a core came from. <code>%p</code> is the PID as the container sees it, often 1, so it doesn't identify the crash alone (<code>%P</code> gives the PID on the host). On managed nodes (GKE COS, Bottlerocket, EKS AL2023) check the vendor's default before changing a node-wide sysctl.</blockquote>
+<p>So far the kernel was the one that collected the evidence. What if the kernel is what crashed?</p>`,
+        he: `<p>אתה מריץ <code>kubectl exec</code>, מחפש קובץ core ולא מוצא כלום. הסיבה היא ש-<code>core_pattern</code> הוא <strong>לא namespaced</strong>: לכל ה-node יש ערך אחד, וקונטיינר שאינו privileged לא יכול לשנות אותו. לאן ה-core הולך תלוי בצורה של הערך הזה:</p>
 <ul>
-<li><strong>Pipe (<code>|helper</code>)</strong>: תוכנית העזר רצה על ה-<em>host</em>, ב-namespaces של ה-host. ה-core נוחת ב-<code>coredumpctl</code> של ה-node (או ב-<code>/var/crash</code> של apport), לא בתוך הקונטיינר. מריצים <code>coredumpctl list</code> על ה-node.</li>
-<li><strong>נתיב רגיל</strong> (<code>/cores/core.%e.%p</code>): מתפרש בתוך ה-mount namespace של <em>התהליך שקרס</em>. התיקייה חייבת להיות קיימת בקונטיינר, אז תעשה mount ל-volume בנתיב הזה (hostPath או PVC), אחרת ה-core נעלם יחד עם הקונטיינר.</li>
+<li><strong>Pipe (<code>|helper</code>)</strong>: תוכנית העזר רצה על ה-<em>host</em>, ב-namespaces של ה-host. ה-core נמצא ב-<code>coredumpctl</code> של ה-node (או ב-<code>/var/crash</code> של apport), ולכן מריצים <code>coredumpctl list</code> על ה-node ולא בקונטיינר.</li>
+<li><strong>נתיב רגיל</strong> (<code>/cores/core.%e.%p</code>): הוא מתפרש ב-mount namespace של <em>התהליך שקרס</em>, ולכן הקובץ נכתב בתוך הקונטיינר. התיקייה חייבת להיות קיימת שם. עושים mount ל-volume בנתיב הזה (hostPath או PVC), אחרת ה-core נעלם יחד עם הקונטיינר.</li>
 </ul>
-<p>ה-rlimit נקבע על ידי ה-runtime ולא על ידי Kubernetes (אין שדה <code>ulimits</code> ב-Pod spec). הוא מגיע מברירות המחדל של containerd או CRI-O, או מה-unit של systemd שמריץ את ה-runtime (<code>LimitCORE=</code>). צוותי פלטפורמה בדרך כלל קובעים את core_pattern דרך DaemonSet עם הרשאות privileged או דרך ה-image של ה-node, ומוסיפים hostPath ל-cores.</p>
+<p>גם ה-rlimit לא מגיע מה-Pod: אין שדה <code>ulimits</code> ב-Pod spec. הערך מגיע מברירות המחדל של containerd או CRI-O, או מה-unit של systemd שמריץ את ה-runtime (<code>LimitCORE=</code>). לכן צוות פלטפורמה בדרך כלל פותר את שניהם בשביל כולם: DaemonSet עם הרשאות privileged, או ה-image של ה-node, קובע את core_pattern, ו-hostPath אוסף את ה-cores. שים לב שאותו נתיב מופיע בשני החלקים:</p>
 <pre># privileged DaemonSet init step (node-wide!)
 sysctl -w kernel.core_pattern=/var/cores/core.%e.%p.%h.%t
 # app Pod
 volumeMounts: [{ name: cores, mountPath: /var/cores }]
 volumes:      [{ name: cores, hostPath: { path: /var/cores, type: DirectoryOrCreate } }]</pre>
-<blockquote>⚠️ טיפ לפרודקשן: בתוך קונטיינר <code>%h</code> הוא ה-hostname של ה-Pod ו-<code>%p</code> הוא ה-PID כפי שה-namespace הראשי רואה אותו, ולכן הוספה של <code>%h</code> מאפשרת לקשר core ל-Pod. על nodes מנוהלים (GKE COS, Bottlerocket, EKS AL2023) תבדוק מה ברירת המחדל של הספק לפני שאתה משנה sysctl ברמת ה-node.</blockquote>`
+<p>אם הנתיב ב-Pod של האפליקציה היה שונה, ה-kernel לא היה מוצא תיקייה בקונטיינר ולא היה כותב כלום.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בתוך קונטיינר <code>%h</code> הוא ה-hostname של ה-Pod, ולכן הוא מגלה מאיזה Pod הגיע ה-core. לעומתו, <code>%p</code> הוא ה-PID כפי שהקונטיינר רואה אותו, לעיתים קרובות 1, ולכן הוא לא מספיק כדי לזהות את הקריסה (<code>%P</code> נותן את ה-PID על ה-host). על nodes מנוהלים (GKE COS, Bottlerocket, EKS AL2023) בדוק מה ברירת המחדל של הספק לפני שאתה משנה sysctl ברמת ה-node.</blockquote>
+<p>עד עכשיו ה-kernel היה זה שאסף את הראיות. ומה אם מי שקרס הוא ה-kernel?</p>`
       }
     },
     {
       h: { en: "When the kernel crashes: oops, panic and kdump", he: "כשה-kernel קורס: oops, panic ו-kdump" },
       body: {
-        en: `<p>An <strong>oops</strong> is the kernel catching its own bug (bad pointer in a driver, for example): it prints a report to <code>dmesg</code>, kills the task that was running, marks itself <em>tainted</em> and keeps going — often limping. A <strong>panic</strong> is unrecoverable: the kernel stops. With <code>kernel.panic_on_oops=1</code> every oops becomes a panic (safer for fleets: reboot clean instead of running half-broken).</p>
+        en: `<p>There are two levels. In an <strong>oops</strong>, the kernel catches its own bug, such as a bad pointer in a driver. It prints a report to <code>dmesg</code>, kills the task that was running, marks itself <em>tainted</em>, and continues, often half broken. In a <strong>panic</strong> there is no way back and the kernel stops. With <code>kernel.panic_on_oops=1</code> every oops becomes a panic. For a fleet of machines that's safer, because a clean reboot is better than a machine that limps.</p>
+<p>Here is an oops report. Look for the name in square brackets:</p>
 <pre>BUG: kernel NULL pointer dereference, address: 0000000000000008
 Oops: 0000 [#1] PREEMPT SMP NOPTI
 CPU: 3 PID: 2211 Comm: kworker/3:1 Tainted: G           OE      6.8.0-45-generic
@@ -1238,8 +1393,8 @@ Call Trace:
  net_rx_action+0x145/0x3a0
  __do_softirq+0xd8/0x2e5
  ...</pre>
-<p>Read it like a backtrace: <code>RIP</code> is where it died, <code>[mydrv]</code> names the module, <code>Tainted: OE</code> means an out-of-tree (O), unsigned (E) module is loaded — the first suspect. <code>Comm</code>/<code>PID</code> is just whoever was on the CPU.</p>
-<p><strong>kdump</strong> captures a full memory image when the box panics. At boot, <code>crashkernel=256M</code> on the kernel cmdline reserves memory; <code>kexec</code> preloads a second "capture" kernel there. On panic, the capture kernel boots, and <code>makedumpfile</code> saves <code>/proc/vmcore</code> to <code>/var/crash/</code>, then reboots.</p>
+<p>You read it like a backtrace. <code>RIP</code> is where the kernel died, and <code>[mydrv]</code> is the module that the code belongs to. <code>Tainted: OE</code> says that an out-of-tree (O), unsigned (E) module is loaded, so that's the first suspect. <code>Comm</code> and <code>PID</code> can mislead you: they're just whoever was on the CPU.</p>
+<p>After a panic there's nobody left to write a file, so the preparation has to happen earlier. This is <strong>kdump</strong>. At boot, <code>crashkernel=256M</code> on the kernel command line reserves some memory, and <code>kexec</code> loads a second, small "capture" kernel into it. On a panic that kernel boots, <code>makedumpfile</code> saves <code>/proc/vmcore</code> (the memory of the dead kernel) to <code>/var/crash/</code>, and the machine reboots. These commands check the setup, test it in a lab, and open the result:</p>
 <pre>kdumpctl status                     # RHEL/Fedora   (Ubuntu: kdump-config show)
 sysctl kernel.panic=10              # auto-reboot 10s after a panic instead of hanging
 echo c &gt; /proc/sysrq-trigger         # LAB ONLY: crash the kernel on purpose to test kdump
@@ -1247,8 +1402,11 @@ crash /usr/lib/debug/lib/modules/$(uname -r)/vmlinux /var/crash/*/vmcore
 crash&gt; log      # dmesg at the moment of death
 crash&gt; bt       # stack of the panicking task
 crash&gt; ps       # what was running</pre>
-<blockquote>💡 Real world: on cloud VMs you often have no screen. Read the last kernel messages from the serial console (<code>aws ec2 get-console-output --latest</code>, the Azure/GCP serial console) and <code>journalctl -k -b -1</code> after reboot, if the journal is persistent. Boot-time panics are covered in <code>#/lesson/linux-boot-rescue</code>.</blockquote>`,
-        he: `<p><strong>Oops</strong> הוא מצב שבו ה-kernel תופס באג של עצמו (למשל pointer שגוי ב-driver): הוא מדפיס דוח ל-<code>dmesg</code>, הורג את ה-task שרץ באותו רגע, מסמן את עצמו כ-<em>tainted</em> וממשיך – הרבה פעמים צולע. <strong>Panic</strong> הוא מצב שאין ממנו חזרה: ה-kernel עוצר. עם <code>kernel.panic_on_oops=1</code> כל oops הופך ל-panic (בטוח יותר לצי של מכונות: reboot נקי עדיף על לרוץ חצי שבור).</p>
+<p>The <code>crash</code> tool does for the kernel what gdb does for a process: <code>log</code> and <code>bt</code> are where you start.</p>
+<blockquote>💡 Real world: on cloud VMs you often have no screen. Read the last kernel messages from the serial console (<code>aws ec2 get-console-output --latest</code>, the Azure/GCP serial console) and <code>journalctl -k -b -1</code> after reboot, if the journal is persistent. Panics at boot time are covered in <a href="#/lesson/linux-boot-rescue">boot and rescue</a>.</blockquote>
+<p>And our image-resizer? Exit code 139 said segfault, <code>coredumpctl</code> on the node had the core, and frame #1 showed a null buffer in <code>decode_image</code>. The argument between the teams is over. Remember the order: the limit says if, the pattern says where, the backtrace says why. When a Pod fails without a crash like this, continue with <a href="#/lesson/k8s-debugging">Kubernetes debugging</a>.</p>`,
+        he: `<p>יש שתי רמות. ב-<strong>oops</strong>, ה-kernel תופס באג של עצמו, למשל pointer שגוי ב-driver. הוא מדפיס דוח ל-<code>dmesg</code>, הורג את ה-task שרץ, מסמן את עצמו כ-<em>tainted</em>, וממשיך, הרבה פעמים חצי שבור. ב-<strong>panic</strong> אין דרך חזרה וה-kernel עוצר. עם <code>kernel.panic_on_oops=1</code> כל oops הופך ל-panic. בצי של מכונות זה בטוח יותר, כי reboot נקי עדיף על מכונה שצולעת.</p>
+<p>הנה דוח oops. חפש את השם שבסוגריים המרובעים:</p>
 <pre>BUG: kernel NULL pointer dereference, address: 0000000000000008
 Oops: 0000 [#1] PREEMPT SMP NOPTI
 CPU: 3 PID: 2211 Comm: kworker/3:1 Tainted: G           OE      6.8.0-45-generic
@@ -1258,8 +1416,8 @@ Call Trace:
  net_rx_action+0x145/0x3a0
  __do_softirq+0xd8/0x2e5
  ...</pre>
-<p>קוראים את זה כמו backtrace: <code>RIP</code> זה המקום שבו הוא מת, <code>[mydrv]</code> הוא שם ה-module, ו-<code>Tainted: OE</code> אומר שטעון module חיצוני לעץ (O) ולא חתום (E) – החשוד הראשון. <code>Comm</code> ו-<code>PID</code> הם סתם מי שהיה על ה-CPU באותו רגע.</p>
-<p><strong>kdump</strong> שומר תמונה מלאה של הזיכרון כשהמכונה עושה panic. ב-boot, <code>crashkernel=256M</code> ב-cmdline של ה-kernel שומר זיכרון; <code>kexec</code> טוען מראש לשם kernel שני של "capture". ברגע ה-panic ה-kernel הזה עולה, ו-<code>makedumpfile</code> שומר את <code>/proc/vmcore</code> לתיקייה <code>/var/crash/</code>, ואז המכונה עושה reboot.</p>
+<p>קוראים אותו כמו backtrace. <code>RIP</code> הוא המקום שבו ה-kernel מת, ו-<code>[mydrv]</code> הוא ה-module שהקוד שייך אליו. <code>Tainted: OE</code> אומר שטעון module חיצוני לעץ (O) ולא חתום (E), ולכן הוא החשוד הראשון. <code>Comm</code> ו-<code>PID</code> יכולים להטעות: זה סתם מי שהיה על ה-CPU באותו רגע.</p>
+<p>אחרי panic לא נשאר מי שיכתוב קובץ, ולכן צריך להתכונן מראש. זה <strong>kdump</strong>. ב-boot, הפרמטר <code>crashkernel=256M</code> בשורת הפקודה של ה-kernel שומר קצת זיכרון, ו-<code>kexec</code> טוען לשם kernel שני וקטן של "capture". ברגע ה-panic ה-kernel הזה עולה, <code>makedumpfile</code> שומר את <code>/proc/vmcore</code> (הזיכרון של ה-kernel המת) לתיקייה <code>/var/crash/</code>, והמכונה עושה reboot. הפקודות האלה בודקות את ההגדרה, מנסות אותה במעבדה, ופותחות את התוצאה:</p>
 <pre>kdumpctl status                     # RHEL/Fedora   (Ubuntu: kdump-config show)
 sysctl kernel.panic=10              # auto-reboot 10s after a panic instead of hanging
 echo c &gt; /proc/sysrq-trigger         # LAB ONLY: crash the kernel on purpose to test kdump
@@ -1267,7 +1425,9 @@ crash /usr/lib/debug/lib/modules/$(uname -r)/vmlinux /var/crash/*/vmcore
 crash&gt; log      # dmesg at the moment of death
 crash&gt; bt       # stack of the panicking task
 crash&gt; ps       # what was running</pre>
-<blockquote>💡 מהשטח: על VM-ים בענן הרבה פעמים אין מסך. קוראים את הודעות ה-kernel האחרונות מה-serial console (<code>aws ec2 get-console-output --latest</code>, או ה-serial console של Azure ו-GCP), ואחרי ה-reboot מריצים <code>journalctl -k -b -1</code> אם ה-journal נשמר לדיסק. panics בזמן boot מכוסים בשיעור <code>#/lesson/linux-boot-rescue</code>.</blockquote>`
+<p>הכלי <code>crash</code> עושה ל-kernel מה ש-gdb עושה לתהליך: מתחילים מ-<code>log</code> ומ-<code>bt</code>.</p>
+<blockquote>💡 מהשטח: על VM-ים בענן הרבה פעמים אין מסך. קוראים את הודעות ה-kernel האחרונות מה-serial console (<code>aws ec2 get-console-output --latest</code>, או ה-serial console של Azure ו-GCP), ואחרי ה-reboot מריצים <code>journalctl -k -b -1</code> אם ה-journal נשמר לדיסק. על panics בזמן boot קרא בשיעור על <a href="#/lesson/linux-boot-rescue">boot ו-rescue</a>.</blockquote>
+<p>ומה עם image-resizer שלנו? ה-exit code היה 139, כלומר segfault. ה-core היה ב-<code>coredumpctl</code> של ה-node, ו-frame #1 הראה buffer ריק ב-<code>decode_image</code>. הוויכוח בין הצוותים נגמר. זכור את הסדר: ה-limit אומר אם, ה-pattern אומר לאן, וה-backtrace אומר למה. כש-Pod נכשל בלי קריסה כזאת, המשך לשיעור על <a href="#/lesson/k8s-debugging">דיבאג ב-Kubernetes</a>.</p>`
       }
     }
   ],
@@ -1388,15 +1548,22 @@ INFRA.lessons.push({
     en: "A cloud migration is a portfolio decision, not a copy job: discover what you have and what talks to what, pick one of the 7 Rs per application, move it in waves, do the bandwidth math before you promise a date, replicate continuously (MGN for servers, DMS with CDC for databases) so cutover is minutes, and rehearse the rollback.",
     he: "מיגרציה לענן היא החלטת פורטפוליו, לא העתקה: ממפים מה יש ומי מדבר עם מי, בוחרים אחד מ-7 ה-Rs לכל אפליקציה, מעבירים בגלים, עושים את חשבון ה-bandwidth לפני שמבטיחים תאריך, משכפלים ברציפות (MGN לשרתים, DMS עם CDC לבסיסי נתונים) כדי שה-cutover ייקח דקות, ומתרגלים את ה-rollback."
   },
+  intro: {
+    en: `<p>The lease on your datacenter ends in nine months. There are 400 servers in it, nobody has a full list of what they do, and management asks for a plan by Friday. Somebody suggests: "just copy the VMs to the cloud over a few weekends".</p>
+<p>Some of those servers should be copied. Others should be switched off, replaced or left alone, and the ones that talk to each other must move together. In this lesson we'll build the plan step by step: a decision for each application, an order, the time the data needs, and a cutover you can undo.</p>`,
+    he: `<p>חוזה השכירות של ה-datacenter נגמר בעוד תשעה חודשים. יש בו 400 שרתים, לאף אחד אין רשימה מלאה של מה הם עושים, וההנהלה רוצה תוכנית עד יום שישי. מישהו מציע: "פשוט נעתיק את ה-VM-ים לענן בכמה סופי שבוע".</p>
+<p>חלק מהשרתים האלה באמת כדאי להעתיק. אחרים צריך לכבות, להחליף או להשאיר במקום, ואלה שמדברים אחד עם השני חייבים לעבור יחד. בשיעור הזה נבנה את התוכנית צעד אחר צעד: החלטה לכל אפליקציה, סדר, הזמן שה-data צריך, ו-cutover שאפשר לבטל.</p>`
+  },
   analogy: {
     en: "Moving a whole company to a new building. Some furniture you throw away (retire), some stays in the old office for now (retain), most goes on the truck as-is (rehost), a few things you replace with new ones bought on site (repurchase), and the kitchen you redesign (refactor). You don't move all departments the same night: you move floor by floor, keep the old office's phones forwarding until everyone is in, and you know exactly how to move back if the new elevators fail.",
     he: "להעביר חברה שלמה לבניין חדש. חלק מהרהיטים זורקים (retire), חלק נשאר בינתיים במשרד הישן (retain), רוב הדברים עולים למשאית כמו שהם (rehost), כמה דברים מחליפים בחדשים שקונים במקום (repurchase), ואת המטבח מתכננים מחדש (refactor). לא מעבירים את כל המחלקות באותו לילה: עוברים קומה אחרי קומה, משאירים הפניית טלפונים מהמשרד הישן עד שכולם בפנים, ויודעים בדיוק איך חוזרים אם המעליות בבניין החדש נתקעות."
   },
   sections: [
     {
-      h: { en: "The 7 Rs and when to pick each", he: "7 ה-Rs ומתי לבחור כל אחד" },
+      h: { en: "The 7 Rs: one decision per application", he: "7 ה-Rs: החלטה אחת לכל אפליקציה" },
       body: {
-        en: `<table>
+        en: `<p>For every application there are seven possible answers, and they all start with R. The table goes roughly from the least work to the most. For each row, think of one system you know that fits it:</p>
+<table>
 <tr><th>R</th><th>What it means</th><th>Pick it when</th><th>Example</th></tr>
 <tr><td><strong>Retire</strong></td><td>Turn it off</td><td>Discovery shows no traffic or a duplicate system; typically 10-20% of a legacy portfolio</td><td>An old reporting server nobody has logged into for a year</td></tr>
 <tr><td><strong>Retain</strong></td><td>Leave it on-prem for now</td><td>Recent hardware refresh, mainframe, latency to a factory floor, regulation, or simply not worth it yet</td><td>A PBX or a plant-floor SCADA system</td></tr>
@@ -1406,9 +1573,12 @@ INFRA.lessons.push({
 <tr><td><strong>Replatform</strong> (lift, tinker and shift)</td><td>Small changes to use managed services</td><td>Quick wins without a rewrite</td><td>Self-managed MySQL on a VM to Amazon RDS; Tomcat to Elastic Beanstalk or containers</td></tr>
 <tr><td><strong>Refactor</strong> (re-architect)</td><td>Redesign cloud-native</td><td>The business needs scale, agility or features the old design can't give</td><td>A monolith split into services on EKS/Lambda with DynamoDB</td></tr>
 </table>
-<p>Rule of thumb: <strong>rehost first, optimize later</strong> for most of the estate, and spend refactor effort only on the 10-20% of apps that actually drive the business. Rehosted VMs are still worth rightsizing right after the move: on-prem sizing is usually 2-4x too big.</p>
-<blockquote>💡 Real world: AWS's prescriptive guidance lists exactly these 7 strategies. Interviewers love "which R for this app?" questions: a 15-year-old COTS app with a vendor license tied to a MAC address is <em>retain</em> or <em>rehost</em>, never <em>refactor</em>.</blockquote>`,
-        he: `<table>
+<p>The pair that people mix up is rehost and replatform. In a rehost, MySQL stays MySQL on a VM that you still patch. In a replatform it becomes RDS, and the application barely changes.</p>
+<p>A good rule of thumb is <strong>rehost first, optimize later</strong> for most of the servers. Spend refactoring effort only on the 10-20% of apps that actually drive the business. Do resize the rehosted VMs right after the move, because on-prem machines are usually 2-4x bigger than they need to be.</p>
+<blockquote>💡 Real world: AWS's prescriptive guidance lists exactly these 7 strategies. Interviewers love "which R for this app?" questions: a 15-year-old COTS app with a vendor license tied to a MAC address is <em>retain</em> or <em>rehost</em>, never <em>refactor</em>.</blockquote>
+<p>To choose an R you need to know what each server does and who depends on it. How do you find out for 400 of them?</p>`,
+        he: `<p>לכל אפליקציה יש שבע תשובות אפשריות, וכולן מתחילות ב-R. הטבלה מסודרת בערך מהכי מעט עבודה אל הכי הרבה. בכל שורה, חשוב על מערכת אחת שאתה מכיר שמתאימה לה:</p>
+<table>
 <tr><th>R</th><th>מה זה אומר</th><th>מתי לבחור</th><th>דוגמה</th></tr>
 <tr><td><strong>Retire</strong></td><td>מכבים</td><td>ה-discovery מראה שאין תעבורה או שזו מערכת כפולה; בדרך כלל 10-20% מפורטפוליו ישן</td><td>שרת דוחות ישן שאף אחד לא נכנס אליו שנה</td></tr>
 <tr><td><strong>Retain</strong></td><td>נשאר בינתיים on-prem</td><td>חומרה שהוחלפה לאחרונה, mainframe, latency לרצפת מפעל, רגולציה, או שפשוט עוד לא שווה את זה</td><td>מרכזיית טלפון או מערכת SCADA במפעל</td></tr>
@@ -1418,45 +1588,52 @@ INFRA.lessons.push({
 <tr><td><strong>Replatform</strong><br>lift, tinker and shift</td><td>שינויים קטנים כדי להשתמש בשירותים מנוהלים</td><td>רווח מהיר בלי לשכתב</td><td>MySQL שמנוהל ידנית על VM עובר ל-Amazon RDS; Tomcat עובר ל-Elastic Beanstalk או ל-containers</td></tr>
 <tr><td><strong>Refactor</strong><br>re-architect</td><td>תכנון מחדש בצורה cloud-native</td><td>העסק צריך scale, גמישות או פיצ'רים שהתכנון הישן לא נותן</td><td>Monolith שמתפרק לשירותים על EKS או Lambda עם DynamoDB</td></tr>
 </table>
-<p>כלל אצבע: <strong>קודם rehost, אחר כך אופטימיזציה</strong> לרוב ה-estate, ומשקיעים ב-refactor רק ב-10-20% מהאפליקציות שבאמת מזיזות את העסק. גם VM-ים שעברו ב-rehost שווים rightsizing מיד אחרי המעבר: הגדלים מה-on-prem בדרך כלל גדולים פי 2-4 ממה שצריך.</p>
-<blockquote>💡 Real world: ה-prescriptive guidance של AWS מונה בדיוק את 7 האסטרטגיות האלה. מראיינים אוהבים לשאול "איזה R מתאים לאפליקציה הזו?": אפליקציית מדף בת 15 שנה עם רישיון שקשור ל-MAC address היא <em>retain</em> או <em>rehost</em>, אף פעם לא <em>refactor</em>.</blockquote>`
+<p>הזוג שאנשים מבלבלים הוא rehost ו-replatform. ב-rehost, ה-MySQL נשאר MySQL על VM שאתה עדיין מעדכן. ב-replatform הוא הופך ל-RDS, והאפליקציה כמעט לא משתנה.</p>
+<p>כלל אצבע טוב הוא <strong>קודם rehost, אחר כך אופטימיזציה</strong> לרוב השרתים. משקיעים ב-refactor רק ב-10-20% מהאפליקציות שבאמת מזיזות את העסק. כן כדאי להתאים את גודל ה-VM-ים מיד אחרי המעבר (rightsizing), כי מכונות on-prem בדרך כלל גדולות פי 2-4 ממה שצריך.</p>
+<blockquote>💡 Real world: ה-prescriptive guidance של AWS מונה בדיוק את 7 האסטרטגיות האלה. מראיינים אוהבים לשאול "איזה R מתאים לאפליקציה הזו?": אפליקציית מדף בת 15 שנה עם רישיון שקשור ל-MAC address היא <em>retain</em> או <em>rehost</em>, אף פעם לא <em>refactor</em>.</blockquote>
+<p>כדי לבחור R צריך לדעת מה כל שרת עושה ומי תלוי בו. איך מגלים את זה על 400 שרתים?</p>`
       }
     },
     {
-      h: { en: "Discovery, dependency mapping and wave planning", he: "Discovery, מיפוי תלויות ותכנון גלים" },
+      h: { en: "Discovery, dependencies, and the order of the waves", he: "Discovery, תלויות, והסדר של הגלים" },
       body: {
-        en: `<p>You can't plan what you haven't inventoried. Discovery collects, per server: CPU/RAM/disk utilization over 2-4 weeks, OS and installed software, and <strong>network connections</strong> (who talks to whom on which port). Tools: AWS Transform (which took over the discovery and planning role of Application Discovery Service and Migration Hub; both are closed to new customers), Azure Migrate, Google Migration Center, or plain <code>netstat</code>/<code>ss</code> plus flow logs when nothing else is allowed.</p>
-<p>The dependency map turns 400 servers into <strong>move groups</strong>: things that must move together because they talk with low latency (an app and its database, a chatty batch job and its file share). Split a move group across on-prem and cloud and every query now crosses a 10-30 ms VPN hop instead of 0.2 ms in the same rack.</p>
-<p><strong>Wave planning:</strong></p>
+        en: `<p>You can't plan what you haven't counted. <strong>Discovery</strong> collects three things for each server: CPU, RAM and disk utilization over 2-4 weeks, the OS and installed software, and its <strong>network connections</strong>, meaning who talks to whom on which port.</p>
+<p>Each cloud has a tool for it. In AWS it's AWS Transform, which took over from Application Discovery Service and Migration Hub (both are closed to new customers). Azure has Azure Migrate, and Google has Migration Center. When no tool is allowed, plain <code>netstat</code>/<code>ss</code> plus flow logs also work.</p>
+<p>The connections turn 400 servers into <strong>move groups</strong>: things that must move together because they talk all the time, such as an app and its database, or a batch job and its file share. If you split a group, every query crosses a VPN hop of 10-30 ms, where before it took 0.2 ms in the same rack.</p>
+<p>Now put the groups in order. Each round of moves is called a <strong>wave</strong>, and the risk grows from one wave to the next:</p>
 <ul>
 <li><strong>Wave 0 (foundation):</strong> landing zone, accounts, network (Direct Connect or VPN), DNS, IAM, logging. No apps yet.</li>
-<li><strong>Wave 1 (pilot):</strong> 3-5 low-risk, low-dependency apps. The goal is to test the factory: runbooks, tooling, who approves cutover.</li>
-<li><strong>Waves 2..N:</strong> 20-50 servers per wave every 1-2 weeks, grouped by move group and business owner, rising in criticality.</li>
+<li><strong>Wave 1 (pilot):</strong> 3-5 low-risk apps with few dependencies. The goal is to test the process itself: the runbooks, the tools, and who approves a cutover.</li>
+<li><strong>Waves 2..N:</strong> 20-50 servers every 1-2 weeks, by move group and business owner, rising in criticality.</li>
 <li><strong>Last waves:</strong> the core databases and the apps with the most dependencies, once the team has done the cutover 10 times.</li>
 </ul>
-<blockquote>⚠️ Production tip: the dependency nobody listed is the one that breaks cutover night: a hard-coded IP in a cron job, an LDAP server, an SMTP relay, a license server, an NFS mount in <code>/etc/fstab</code>. Watch real traffic for at least two weeks, including a month-end close.</blockquote>`,
-        he: `<p>אי אפשר לתכנן את מה שלא נספר. ה-discovery אוסף לכל שרת: ניצולת CPU, זיכרון ודיסק לאורך 2-4 שבועות, OS ותוכנות מותקנות, ו<strong>חיבורי רשת</strong> (מי מדבר עם מי ובאיזה port). כלים: AWS Transform (שלקח את תפקיד ה-discovery והתכנון מ-Application Discovery Service ומ-Migration Hub, ששניהם כבר סגורים ללקוחות חדשים), Azure Migrate, Google Migration Center, או פשוט <code>netstat</code> ו-<code>ss</code> יחד עם flow logs כשאין אישור לשום כלי אחר.</p>
-<p>מפת התלויות הופכת 400 שרתים ל-<strong>move groups</strong>: דברים שחייבים לעבור יחד כי הם מדברים ב-latency נמוך (אפליקציה וה-database שלה, batch job פטפטן וה-file share שלו). אם מפצלים move group בין on-prem לענן, כל query עובר עכשיו hop של VPN של 10-30 ms במקום 0.2 ms באותו rack.</p>
-<p><strong>תכנון גלים:</strong></p>
+<blockquote>⚠️ Production tip: the dependency nobody listed is the one that breaks cutover night: a hard-coded IP in a cron job, an LDAP server, an SMTP relay, a license server, an NFS mount in <code>/etc/fstab</code>. Watch real traffic for at least two weeks, including a month-end close.</blockquote>
+<p>The order is set. Can the data actually get there in time?</p>`,
+        he: `<p>אי אפשר לתכנן את מה שלא נספר. ה-<strong>discovery</strong> אוסף שלושה דברים על כל שרת: ניצולת CPU, זיכרון ודיסק לאורך 2-4 שבועות, ה-OS והתוכנות המותקנות, ו<strong>חיבורי הרשת</strong> שלו, כלומר מי מדבר עם מי ובאיזה port.</p>
+<p>לכל ענן יש כלי לזה. ב-AWS זה AWS Transform, שהחליף את Application Discovery Service ואת Migration Hub (שניהם כבר סגורים ללקוחות חדשים). ב-Azure יש את Azure Migrate, וב-Google את Migration Center. כשאין אישור לשום כלי, גם <code>netstat</code> או <code>ss</code> יחד עם flow logs עושים את העבודה.</p>
+<p>החיבורים הופכים 400 שרתים ל-<strong>move groups</strong>: דברים שחייבים לעבור יחד כי הם מדברים כל הזמן, כמו אפליקציה וה-database שלה, או batch job וה-file share שלו. אם מפצלים קבוצה, כל query עובר hop של VPN של 10-30 ms, במקום 0.2 ms באותו rack.</p>
+<p>עכשיו מסדרים את הקבוצות. לכל סיבוב של העברות קוראים <strong>גל</strong>, והסיכון עולה מגל לגל:</p>
 <ul>
 <li><strong>גל 0 (תשתית):</strong> landing zone, חשבונות, רשת (Direct Connect או VPN), DNS, IAM, לוגים. עדיין בלי אפליקציות.</li>
-<li><strong>גל 1 (פיילוט):</strong> 3-5 אפליקציות בסיכון נמוך ועם מעט תלויות. המטרה היא לבדוק את "המפעל": runbooks, כלים, ומי מאשר cutover.</li>
-<li><strong>גלים 2 עד N:</strong> 20-50 שרתים בכל גל, כל 1-2 שבועות, מקובצים לפי move group ולפי בעלים עסקי, בקריטיות עולה.</li>
+<li><strong>גל 1 (פיילוט):</strong> 3-5 אפליקציות בסיכון נמוך ועם מעט תלויות. המטרה היא לבדוק את התהליך עצמו: ה-runbooks, הכלים, ומי מאשר cutover.</li>
+<li><strong>גלים 2 עד N:</strong> 20-50 שרתים כל 1-2 שבועות, לפי move group ולפי בעלים עסקי, בקריטיות עולה.</li>
 <li><strong>הגלים האחרונים:</strong> ה-databases המרכזיים והאפליקציות עם הכי הרבה תלויות, אחרי שהצוות כבר עשה cutover עשר פעמים.</li>
 </ul>
-<blockquote>⚠️ Production tip: התלות שאף אחד לא רשם היא זו ששוברת את ליל ה-cutover: כתובת IP קשיחה ב-cron job, שרת LDAP, SMTP relay, שרת רישיונות, או NFS mount בקובץ <code>/etc/fstab</code>. מסתכלים על תעבורה אמיתית לפחות שבועיים, כולל סגירת סוף חודש.</blockquote>`
+<blockquote>⚠️ Production tip: התלות שאף אחד לא רשם היא זו ששוברת את ליל ה-cutover: כתובת IP קשיחה ב-cron job, שרת LDAP, SMTP relay, שרת רישיונות, או NFS mount בקובץ <code>/etc/fstab</code>. מסתכלים על תעבורה אמיתית לפחות שבועיים, כולל סגירת סוף חודש.</blockquote>
+<p>הסדר נקבע. אבל האם ה-data באמת יכול להגיע בזמן?</p>`
       }
     },
     {
-      h: { en: "Moving the data: bandwidth math, DataSync, DMS + SCT, offline transfer", he: "להעביר את ה-data: חשבון bandwidth, DataSync, DMS ו-SCT, העברה offline" },
+      h: { en: "Moving the data: do the math before you promise a date", he: "להעביר את ה-data: קודם החשבון, אחר כך התאריך" },
       body: {
-        en: `<p>Always do the math first. <strong>Time = bytes × 8 ÷ bits per second.</strong></p>
+        en: `<p>One formula decides a lot here: <strong>time = bytes × 8 ÷ bits per second.</strong> Before you look at the result, guess how long 100 TB takes over a 1 Gbps link:</p>
 <pre>100 TB over 1 Gbps:
   100 × 10^12 B × 8 = 8 × 10^14 bits
   8 × 10^14 ÷ 10^9 bit/s = 800,000 s = 9.3 days   (line rate, perfect)
   at ~80% usable throughput                      ≈ 11.6 days
 100 TB over 10 Gbps Direct Connect               ≈ 22 h at line rate, ~28 h real
 1 PB over 1 Gbps                                 ≈ 93 days  -&gt; ship disks instead</pre>
+<p>More than a week, and that's with nothing else on the line. So the size of the data and the link choose the tool for you:</p>
 <table>
 <tr><th>Tool</th><th>For</th><th>Notes</th></tr>
 <tr><td><strong>AWS DataSync</strong></td><td>Files and objects: NFS, SMB, HDFS, S3-compatible to S3, EFS, FSx</td><td>Agent VM on-prem, parallel transfer, checksums, incremental re-runs, bandwidth throttle; one task can push up to roughly 10 Gbps</td></tr>
@@ -1464,15 +1641,18 @@ INFRA.lessons.push({
 <tr><td><strong>SCT / DMS Schema Conversion</strong></td><td>Engine changes, e.g. Oracle to Aurora PostgreSQL</td><td>Converts schema, views, stored procedures; reports what needs manual rewrite. DMS moves the rows, SCT moves the shape</td></tr>
 <tr><td><strong>Offline transfer</strong></td><td>Tens of TB to PB over a weak link</td><td>Snowball Edge is closed to new customers and AWS ends Snowball support on 31 Dec 2026; today look at AWS Data Transfer Terminal, a bigger Direct Connect, Azure Data Box or Google Transfer Appliance</td></tr>
 </table>
-<p>Pattern for big data sets: <strong>bulk copy first (online or offline), then incremental sync</strong> (DataSync re-run or DMS CDC) so that the final delta at cutover is minutes of changes, not the whole data set.</p>
-<blockquote>⚠️ Production tip: a full migration copy at line rate saturates the same link production uses. Set a DataSync bandwidth limit (e.g. 500 Mbps business hours, unlimited at night) or the migration becomes the outage.</blockquote>`,
-        he: `<p>תמיד עושים קודם את החשבון. <strong>זמן</strong> = <code>bytes × 8 ÷ bits_per_second</code></p>
+<p>DMS and SCT are easy to confuse. SCT converts the shape of the database (schema, views, procedures), and DMS moves the rows. You need SCT only when the engine changes.</p>
+<p>With any tool, the pattern for large data is the same: <strong>copy the bulk first, then sync the changes</strong>. The first copy takes days while users keep working. After that, a repeated DataSync run or DMS with <strong>CDC</strong> (change data capture, reading changes from the transaction log) keeps the target close behind. At cutover you wait only for the last few minutes of changes.</p>
+<blockquote>⚠️ Production tip: a full migration copy at line rate saturates the same link production uses. Set a DataSync bandwidth limit (e.g. 500 Mbps business hours, unlimited at night) or the migration becomes the outage.</blockquote>
+<p>The data is in sync. Now the servers have to move, and somebody has to flip the switch.</p>`,
+        he: `<p>נוסחה אחת קובעת כאן הרבה: <strong>זמן</strong> = <code>bytes × 8 ÷ bits_per_second</code>. לפני שאתה מסתכל על התוצאה, נחש כמה זמן לוקח להעביר 100 TB על לינק של 1 Gbps:</p>
 <pre>100 TB over 1 Gbps:
   100 × 10^12 B × 8 = 8 × 10^14 bits
   8 × 10^14 ÷ 10^9 bit/s = 800,000 s = 9.3 days   (line rate, perfect)
   at ~80% usable throughput                      ≈ 11.6 days
 100 TB over 10 Gbps Direct Connect               ≈ 22 h at line rate, ~28 h real
 1 PB over 1 Gbps                                 ≈ 93 days  -&gt; ship disks instead</pre>
+<p>יותר משבוע, וזה כששום דבר אחר לא עובר על הקו. לכן הגודל של ה-data והלינק בוחרים בשבילך את הכלי:</p>
 <table>
 <tr><th>כלי</th><th>מתאים ל</th><th>הערות</th></tr>
 <tr><td><strong>AWS DataSync</strong></td><td>קבצים ואובייקטים: מ-NFS, SMB, HDFS או אחסון תואם S3 אל S3, EFS או FSx</td><td>Agent כ-VM ב-on-prem, העברה מקבילית, checksums, הרצות חוזרות אינקרמנטליות, הגבלת bandwidth; task אחד יכול להגיע בערך ל-10 Gbps</td></tr>
@@ -1480,14 +1660,17 @@ INFRA.lessons.push({
 <tr><td><strong>SCT או DMS Schema Conversion</strong></td><td>החלפת מנוע, למשל Oracle אל Aurora PostgreSQL</td><td>ממיר schema, views ו-stored procedures ומדווח מה צריך לשכתב ידנית. ה-DMS מעביר את השורות, ה-SCT מעביר את המבנה</td></tr>
 <tr><td><strong>העברה offline</strong></td><td>עשרות TB עד PB על לינק חלש</td><td>Snowball Edge סגור ללקוחות חדשים ו-AWS מפסיקה לתמוך ב-Snowball ב-31 בדצמבר 2026; היום בודקים את AWS Data Transfer Terminal, Direct Connect גדול יותר, Azure Data Box או Google Transfer Appliance</td></tr>
 </table>
-<p>הדפוס ל-data גדול: <strong>קודם העתקה מסיבית (online או offline), אחר כך סנכרון אינקרמנטלי</strong> (הרצה חוזרת של DataSync או CDC של DMS), כך שה-delta האחרון ב-cutover הוא דקות של שינויים ולא כל ה-data.</p>
-<blockquote>⚠️ Production tip: העתקה מלאה ב-line rate חונקת את אותו לינק שהפרוד משתמש בו. מגדירים הגבלת bandwidth ב-DataSync (למשל 500 Mbps בשעות העבודה ובלי הגבלה בלילה), אחרת המיגרציה עצמה הופכת לתקלה.</blockquote>`
+<p>קל לבלבל בין DMS ל-SCT. ה-SCT ממיר את המבנה של ה-database (schema, views, procedures), וה-DMS מעביר את השורות. צריך SCT רק כשמחליפים מנוע.</p>
+<p>בכל כלי, הדפוס ל-data גדול הוא אותו דפוס: <strong>קודם מעתיקים את הרוב, ואז מסנכרנים את השינויים</strong>. ההעתקה הראשונה לוקחת ימים, והמשתמשים ממשיכים לעבוד. אחריה, הרצה חוזרת של DataSync, או DMS עם <strong>CDC</strong> (קיצור של change data capture, קריאת השינויים מה-transaction log), מחזיקה את היעד קרוב מאחור. ב-cutover מחכים רק לדקות האחרונות של שינויים.</p>
+<blockquote>⚠️ Production tip: העתקה מלאה ב-line rate חונקת את אותו לינק שהפרוד משתמש בו. מגדירים הגבלת bandwidth ב-DataSync (למשל 500 Mbps בשעות העבודה ובלי הגבלה בלילה), אחרת המיגרציה עצמה הופכת לתקלה.</blockquote>
+<p>ה-data מסונכרן. עכשיו השרתים צריכים לעבור, ומישהו צריך להעביר את המתג.</p>`
       }
     },
     {
-      h: { en: "Servers with MGN, and cutover patterns", he: "שרתים עם MGN ודפוסי cutover" },
+      h: { en: "Moving the servers, and a cutover you can undo", he: "להעביר את השרתים, עם cutover שאפשר לבטל" },
       body: {
-        en: `<p><strong>AWS Application Migration Service (MGN, now branded AWS Transform MGN)</strong> is the default rehost tool. An agent on each source server does block-level continuous replication into a low-cost staging subnet in your account. You launch <strong>test instances</strong> (non-disruptive, source keeps running), validate, then launch the <strong>cutover instance</strong>: the replica is converted to boot natively on EC2 (drivers, boot loader), so cutover downtime is typically minutes. Equivalents: Azure Migrate (server migration), Google Migrate to Virtual Machines.</p>
+        en: `<p>For a rehost, the default tool is <strong>AWS Application Migration Service (MGN, now branded AWS Transform MGN)</strong>. An agent on each source server copies its disks continuously, block by block, into a cheap staging subnet in your account. You launch <strong>test instances</strong> while the source keeps running, and check them. When you're ready, you launch the <strong>cutover instance</strong>: MGN converts the copy so that it boots on EC2 (drivers, boot loader), and downtime is typically minutes. Azure Migrate and Google's Migrate to Virtual Machines work in a similar way.</p>
+<p>The harder question is how users pass from the old system to the new one. There are four patterns. Compare the last two columns: less downtime usually costs more complexity.</p>
 <table>
 <tr><th>Cutover pattern</th><th>How</th><th>Downtime</th><th>Risk</th></tr>
 <tr><td><strong>Big-bang DNS cutover</strong></td><td>Stop writes, final sync, flip the DNS record to the new endpoint</td><td>Minutes (plus TTL)</td><td>Rollback = flip DNS back, but writes made in the cloud must be copied back</td></tr>
@@ -1495,9 +1678,12 @@ INFRA.lessons.push({
 <tr><td><strong>Dual-write</strong></td><td>App writes to both old and new stores; reads move gradually</td><td>Zero</td><td>Consistency between the two writes is your problem; needs reconciliation jobs</td></tr>
 <tr><td><strong>Weighted / canary</strong></td><td>Route 53 weighted records or the LB send 5% then 25% then 100% to the cloud</td><td>Zero</td><td>Works for stateless tiers; the data layer still needs one of the above</td></tr>
 </table>
-<p><strong>Rollback plan</strong> (write it before the window, not during): the go/no-go criteria (error rate, p99 latency, row counts match), the point of no return (usually the first write in the new system without reverse replication), who decides, and the exact steps to flip back. Keep the source servers stopped but intact for 1-2 weeks after cutover.</p>
-<blockquote>💡 Real world: lower the DNS TTL from 3600 s to 60 s <em>at least one old TTL before</em> cutover day. If you lower it at cutover time, resolvers keep the old answer for up to an hour.</blockquote>`,
-        he: `<p><strong>AWS Application Migration Service</strong> (MGN, שמשווק היום בשם AWS Transform MGN) הוא כלי ה-rehost ברירת המחדל. Agent על כל שרת מקור עושה שכפול רציף ברמת block אל staging subnet זול בחשבון שלך. מרימים <strong>test instances</strong> (בלי להפריע, המקור ממשיך לרוץ), בודקים, ואז מרימים את ה-<strong>cutover instance</strong>: העותק מומר כדי לעשות boot כ-EC2 רגיל (drivers ו-boot loader), ולכן ה-downtime של ה-cutover הוא בדרך כלל דקות. המקבילים: Azure Migrate לשרתים, ו-Migrate to Virtual Machines ב-Google.</p>
+<p>In practice you combine them, for example weighted records for the stateless web tier and CDC for the database behind it.</p>
+<p>Whatever you choose, write the <strong>rollback plan</strong> before the window, not during it. It says what "good" means (error rate, p99 latency, matching row counts), who decides go or no-go, and the exact steps back. It also marks the point of no return, which is usually the first write to the new system without reverse replication. Keep the source servers stopped but intact for 1-2 weeks.</p>
+<blockquote>💡 Real world: lower the DNS TTL from 3600 s to 60 s <em>at least one old TTL before</em> cutover day. If you lower it at cutover time, resolvers keep the old answer for up to an hour.</blockquote>
+<p>All of this used AWS names. What if your company goes elsewhere?</p>`,
+        he: `<p>ל-rehost, כלי ברירת המחדל הוא <strong>AWS Application Migration Service</strong> (MGN, שמשווק היום בשם AWS Transform MGN). Agent על כל שרת מקור מעתיק את הדיסקים שלו ברציפות, block אחרי block, אל staging subnet זול בחשבון שלך. מרימים <strong>test instances</strong> בזמן שהמקור ממשיך לרוץ, ובודקים אותם. כשמוכנים, מרימים את ה-<strong>cutover instance</strong>: ה-MGN ממיר את העותק כך שיעשה boot על EC2 (drivers ו-boot loader), וה-downtime הוא בדרך כלל דקות. Azure Migrate ו-Migrate to Virtual Machines של Google עובדים בצורה דומה.</p>
+<p>השאלה הקשה יותר היא איך המשתמשים עוברים מהמערכת הישנה לחדשה. יש ארבעה דפוסים. השווה בין שתי העמודות האחרונות: פחות downtime עולה בדרך כלל ביותר מורכבות.</p>
 <table>
 <tr><th>דפוס cutover</th><th>איך</th><th>Downtime</th><th>סיכון</th></tr>
 <tr><td><strong>DNS cutover בבת אחת</strong></td><td>עוצרים כתיבות, סנכרון אחרון, מעבירים את רשומת ה-DNS ל-endpoint החדש</td><td>דקות (ועוד ה-TTL)</td><td>Rollback זה להחזיר את ה-DNS, אבל כתיבות שנעשו בענן צריך להעתיק חזרה</td></tr>
@@ -1505,14 +1691,17 @@ INFRA.lessons.push({
 <tr><td><strong>Dual-write</strong></td><td>האפליקציה כותבת גם לישן וגם לחדש; הקריאות עוברות בהדרגה</td><td>אפס</td><td>העקביות בין שתי הכתיבות היא הבעיה שלך; צריך jobs של reconciliation</td></tr>
 <tr><td><strong>משוקלל או canary</strong></td><td>רשומות weighted ב-Route 53 או ה-LB שולחים 5%, אחר כך 25% ואז 100% לענן</td><td>אפס</td><td>עובד לשכבות stateless; שכבת ה-data עדיין צריכה אחד מהדפוסים למעלה</td></tr>
 </table>
-<p><strong>תוכנית rollback</strong> (כותבים אותה לפני החלון, לא בזמן שלו): קריטריונים ל-go/no-go (error rate, latency של p99, ספירות שורות תואמות), נקודת האל-חזור (בדרך כלל הכתיבה הראשונה במערכת החדשה בלי שכפול הפוך), מי מחליט, והצעדים המדויקים לחזור אחורה. משאירים את שרתי המקור כבויים אבל שלמים שבוע-שבועיים אחרי ה-cutover.</p>
-<blockquote>💡 Real world: מורידים את ה-TTL של ה-DNS מ-3600 שניות ל-60 שניות <em>לפחות TTL ישן אחד לפני</em> יום ה-cutover. אם מורידים אותו רק בזמן ה-cutover, ה-resolvers ימשיכו להחזיק את התשובה הישנה עד שעה.</blockquote>`
+<p>בפועל משלבים ביניהם, למשל רשומות weighted לשכבת ה-web ה-stateless, ו-CDC ל-database שמאחוריה.</p>
+<p>בכל בחירה, כותבים את <strong>תוכנית ה-rollback</strong> לפני החלון, לא בזמן שלו. היא אומרת מה נחשב "טוב" (error rate, latency של p99, ספירות שורות תואמות), מי מחליט go או no-go, ומה הצעדים המדויקים לחזור אחורה. היא גם מסמנת את נקודת האל-חזור, שהיא בדרך כלל הכתיבה הראשונה במערכת החדשה בלי שכפול הפוך. משאירים את שרתי המקור כבויים אבל שלמים שבוע-שבועיים.</p>
+<blockquote>💡 Real world: מורידים את ה-TTL של ה-DNS מ-3600 שניות ל-60 שניות <em>לפחות TTL ישן אחד לפני</em> יום ה-cutover. אם מורידים אותו רק בזמן ה-cutover, ה-resolvers ימשיכו להחזיק את התשובה הישנה עד שעה.</blockquote>
+<p>בכל זה השתמשנו בשמות של AWS. ומה אם החברה שלך הולכת לענן אחר?</p>`
       }
     },
     {
-      h: { en: "AWS, Azure and GCP: the migration toolbox side by side", he: "AWS, Azure ו-GCP: ארגז הכלים למיגרציה זה לצד זה" },
+      h: { en: "The same toolbox in AWS, Azure and Google Cloud", he: "אותו ארגז כלים ב-AWS, ב-Azure וב-Google Cloud" },
       body: {
-        en: `<table>
+        en: `<p>The plan doesn't change between clouds, only the product names do. Find the job in the left column and read across:</p>
+<table>
 <tr><th>Job</th><th>AWS</th><th>Azure</th><th>Google Cloud</th></tr>
 <tr><td>Discovery and planning</td><td>AWS Transform</td><td>Azure Migrate</td><td>Migration Center</td></tr>
 <tr><td>Rehost servers</td><td>MGN (AWS Transform MGN)</td><td>Azure Migrate server migration</td><td>Migrate to Virtual Machines</td></tr>
@@ -1521,8 +1710,10 @@ INFRA.lessons.push({
 <tr><td>Online file transfer</td><td>DataSync</td><td>AzCopy, Azure Storage Mover</td><td>Storage Transfer Service</td></tr>
 <tr><td>Offline transfer</td><td>Data Transfer Terminal (Snowball being retired)</td><td>Azure Data Box</td><td>Transfer Appliance</td></tr>
 </table>
-<p>Beyond tools: run the migration as a <strong>factory</strong>. A small core team owns the landing zone, runbooks and tooling; app teams own testing and sign-off for their apps; a weekly wave review tracks a burndown of servers left. That's the same playbook as any large internal migration (see the staff lesson on migrations at scale).</p>`,
-        he: `<table>
+<p>No tool runs the project for you, though. Teams that succeed run it as a <strong>factory</strong>. A small core team owns the landing zone, the runbooks and the tools. The app teams own testing and sign-off for their apps. A weekly review of the waves tracks how many servers are left.</p>
+<p>So here is what to bring on Friday, in place of "copy the VMs over a few weekends": two to four weeks of discovery, an R for each application, a pilot wave, the transfer time for the big databases, and a written way back. To run such a project across many teams continue with <a href="#/lesson/staff-migrations-at-scale">migrations at scale</a>, and for the database part see <a href="#/lesson/staff-zero-downtime-migrations">zero-downtime migrations</a>.</p>`,
+        he: `<p>התוכנית לא משתנה בין עננים, רק שמות המוצרים. מצא את המשימה בעמודה הראשונה וקרא לאורך השורה:</p>
+<table>
 <tr><th>משימה</th><th>AWS</th><th>Azure</th><th>Google Cloud</th></tr>
 <tr><td>Discovery ותכנון</td><td>AWS Transform</td><td>Azure Migrate</td><td>Migration Center</td></tr>
 <tr><td>Rehost לשרתים</td><td>MGN (AWS Transform MGN)</td><td>Azure Migrate server migration</td><td>Migrate to Virtual Machines</td></tr>
@@ -1531,7 +1722,8 @@ INFRA.lessons.push({
 <tr><td>העברת קבצים online</td><td>DataSync</td><td>AzCopy, Azure Storage Mover</td><td>Storage Transfer Service</td></tr>
 <tr><td>העברה offline</td><td>Data Transfer Terminal (ה-Snowball בדרך החוצה)</td><td>Azure Data Box</td><td>Transfer Appliance</td></tr>
 </table>
-<p>מעבר לכלים: מריצים את המיגרציה כמו <strong>מפעל</strong>. צוות ליבה קטן אחראי על ה-landing zone, ה-runbooks והכלים; צוותי האפליקציות אחראים על הבדיקות ועל האישור של האפליקציות שלהם; וסקירת גלים שבועית עוקבת אחרי burndown של השרתים שנשארו. זה אותו playbook של כל מיגרציה פנימית גדולה (ראה את שיעור ה-staff על מיגרציות בסקייל).</p>`
+<p>אבל שום כלי לא ינהל את הפרויקט בשבילך. צוותים שמצליחים מנהלים אותו כמו <strong>מפעל</strong>. צוות ליבה קטן אחראי על ה-landing zone, על ה-runbooks ועל הכלים. צוותי האפליקציות אחראים על הבדיקות ועל האישור של האפליקציות שלהם. סקירת גלים שבועית עוקבת אחרי מספר השרתים שנשארו.</p>
+<p>אז זה מה שמביאים ביום שישי, במקום "נעתיק את ה-VM-ים בכמה סופי שבוע": שבועיים עד ארבעה של discovery, R לכל אפליקציה, גל פיילוט, זמן ההעברה של ה-databases הגדולים, ודרך חזרה כתובה. כדי לנהל פרויקט כזה עם הרבה צוותים המשך לשיעור על <a href="#/lesson/staff-migrations-at-scale">מיגרציות בסקייל</a>, ועל החלק של ה-database ראה את השיעור על <a href="#/lesson/staff-zero-downtime-migrations">מיגרציות בלי downtime</a>.</p>`
       }
     }
   ],
