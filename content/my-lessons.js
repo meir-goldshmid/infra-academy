@@ -1823,8 +1823,14 @@ INFRA.lessons.push({
   minutes: 13,
   title: { en: "AWS Hybrid & Edge: Storage Gateway, Outposts, Local Zones, Wavelength, Snow", he: "שירותי hybrid ו-edge ב-AWS: מ-Storage Gateway ועד Outposts ו-Snow" },
   tldr: {
-    en: "When AWS can't be 'just a region away', pick by the constraint: Storage Gateway lets on-prem apps use S3 through NFS/SMB/iSCSI/tape, Direct Connect or VPN carries the traffic, Outposts puts AWS racks in your building (data residency, local latency), Local Zones put AWS in a metro near users, Wavelength puts it inside a 5G carrier network, and DataSync (or Snow, while it lasts) moves the bytes.",
-    he: "כש-AWS לא יכול להיות \"region אחד משם\", בוחרים לפי האילוץ: Storage Gateway נותן לאפליקציות on-prem להשתמש ב-S3 דרך NFS, SMB, iSCSI או טייפ; Direct Connect או VPN מעבירים את התעבורה; Outposts שם racks של AWS בבניין שלך (data residency ו-latency מקומי); Local Zones שמים את AWS בעיר ליד המשתמשים; Wavelength שם אותו בתוך רשת 5G של מפעיל; ו-DataSync (או Snow, כל עוד הוא קיים) מזיז את ה-bytes."
+    en: "When AWS can't be 'just a region away', pick by the constraint: Storage Gateway lets on-prem apps use S3 through NFS/SMB/iSCSI/tape, Direct Connect or VPN carries the traffic, Outposts puts AWS racks in your building (data residency, local latency), Local Zones put AWS in a metro near users, Wavelength puts it inside a 5G carrier network, and DataSync moves the bytes (Snowball, the old offline answer, loses support on 31 December 2026).",
+    he: "כש-AWS לא יכול להיות \"region אחד משם\", בוחרים לפי האילוץ: Storage Gateway נותן לאפליקציות on-prem להשתמש ב-S3 דרך NFS, SMB, iSCSI או טייפ; Direct Connect או VPN מעבירים את התעבורה; Outposts שם racks של AWS בבניין שלך (data residency ו-latency מקומי); Local Zones שמים את AWS בעיר ליד המשתמשים; Wavelength שם אותו בתוך רשת 5G של מפעיל; ו-DataSync מזיז את ה-bytes. Snowball, הפתרון הישן להעברה offline, מאבד תמיכה ב-31 בדצמבר 2026."
+  },
+  intro: {
+    en: `<p>A manufacturer asks you to move it to AWS. Then the exceptions start. The backup software writes to tapes, and nobody wants to replace it. The factory floor needs answers within a few milliseconds. One data set must not leave the building. And there are hundreds of terabytes to copy over a link that production also uses.</p>
+<p>"Move it to the region" answers none of these. AWS has a separate service for each, and the names are easy to mix up until you ask one question: what exactly stops us from simply using the region? By the end of this lesson you'll be able to take a list of exceptions like this one and put a service next to every line.</p>`,
+    he: `<p>מפעל מבקש ממך להעביר אותו ל-AWS, ואז מתחילים החריגים. תוכנת הגיבוי כותבת לטייפים, ואף אחד לא רוצה להחליף אותה. המכונות ברצפת הייצור צריכות תשובה תוך כמה אלפיות שנייה. יש data שאסור לו לצאת מהבניין. וצריך להעתיק מאות TB על קו שגם הפרודקשן משתמש בו.</p>
+<p>"נעביר הכל ל-region" לא פותר אף אחד מהם. ל-AWS יש שירות נפרד לכל מקרה, וקל להתבלבל בשמות עד ששואלים שאלה אחת: מה בדיוק מונע מאיתנו פשוט להשתמש ב-region? בסוף השיעור תוכל לקחת רשימת חריגים כזאת ולכתוב שירות ליד כל שורה.</p>`
   },
   analogy: {
     en: "AWS is a big central restaurant kitchen. Storage Gateway is the delivery window in your office: you order through the same hatch as always, the food is cooked centrally. Outposts is a franchise kitchen built inside your building, run by the chain. Local Zones are branch kitchens in your city, Wavelength is a food truck parked at the cell tower, and Snowball is the catering van that drives crates of food when the road (network) is too slow.",
@@ -1832,9 +1838,10 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Storage Gateway: S3 behind on-prem protocols", he: "Storage Gateway: S3 מאחורי פרוטוקולים של on-prem" },
+      h: { en: "Storage Gateway: old protocols in front, S3 behind", he: "Storage Gateway: פרוטוקולים ישנים מלפנים, S3 מאחור" },
       body: {
-        en: `<p>A VM (VMware, Hyper-V, KVM), a hardware appliance or an EC2 instance that speaks a classic storage protocol on the LAN, keeps a <strong>local cache</strong> for hot data and stores everything durably in AWS.</p>
+        en: `<p>Start with the backup software. It knows how to write to a tape library, not to S3, and we don't want to change it. <strong>Storage Gateway</strong> stands between the two. It runs in your site as a VM (VMware, Hyper-V, KVM) or a hardware appliance, or on an EC2 instance. On the LAN it speaks a classic storage protocol, it keeps a <strong>local cache</strong> for hot data, and it stores everything durably in AWS.</p>
+<p>There are several kinds, one per protocol. As you read the table, look at the third column, because where the main copy lives is what separates them:</p>
 <table>
 <tr><th>Gateway</th><th>Protocol on-prem</th><th>Where data lands</th><th>Typical use</th></tr>
 <tr><td><strong>S3 File Gateway</strong></td><td>NFS v3/v4.1, SMB</td><td>Each file = one S3 object, readable by Athena, Lambda, etc.</td><td>Backups to S3, sharing files with cloud analytics, tiering a full NAS</td></tr>
@@ -1842,8 +1849,11 @@ INFRA.lessons.push({
 <tr><td><strong>Volume Gateway, stored</strong></td><td>iSCSI block</td><td>Primary copy on local disks, async point-in-time snapshots to AWS</td><td>Low-latency full local data plus offsite backup/DR</td></tr>
 <tr><td><strong>Tape Gateway</strong></td><td>iSCSI virtual tape library (VTL)</td><td>Virtual tapes in S3, archived to S3 Glacier Flexible Retrieval or Glacier Deep Archive</td><td>Replace physical tapes with no change to Veeam, NetBackup, Commvault</td></tr>
 </table>
-<blockquote>💡 Real world: the classic SAA-C03 trap: "keep using existing backup software with tapes, but stop shipping tapes offsite" is <strong>Tape Gateway</strong>. "Files on NFS must be queryable by Athena" is <strong>S3 File Gateway</strong>. "Low-latency access to the whole data set locally" is <strong>Volume Gateway stored</strong>, not cached.</blockquote>`,
-        he: `<p>VM (על VMware, Hyper-V או KVM), appliance פיזי או instance של EC2 שמדבר פרוטוקול אחסון קלאסי ב-LAN, מחזיק <strong>cache מקומי</strong> ל-data חם ושומר הכל בצורה עמידה ב-AWS.</p>
+<p>So our tapes go to Tape Gateway, and the backup software doesn't notice the change. The pair that causes mistakes is the two Volume modes. In cached mode a cache miss travels to S3 over the WAN. In stored mode everything is already in your building.</p>
+<blockquote>💡 Real world: these are classic SAA-C03 traps. "Keep using existing backup software with tapes, but stop shipping tapes offsite" is <strong>Tape Gateway</strong>. "Files on NFS must be queryable by Athena" is <strong>S3 File Gateway</strong>. "Low-latency access to the whole data set locally" is <strong>Volume Gateway stored</strong>, not cached.</blockquote>
+<p>A gateway still has to send its data to AWS over some line. Which one?</p>`,
+        he: `<p>נתחיל מתוכנת הגיבוי. היא יודעת לכתוב לספריית טייפים ולא ל-S3, ואנחנו לא רוצים לשנות אותה. <strong>Storage Gateway</strong> עומד באמצע. הוא רץ באתר שלך כ-VM (על VMware, Hyper-V או KVM) או כ-appliance פיזי, או על instance של EC2. ב-LAN הוא מדבר פרוטוקול אחסון קלאסי, מחזיק <strong>cache מקומי</strong> ל-data חם, ושומר הכל בצורה עמידה ב-AWS.</p>
+<p>יש כמה סוגים, אחד לכל פרוטוקול. כשאתה קורא את הטבלה, הסתכל על העמודה השלישית: מה שמבדיל ביניהם הוא איפה נמצא העותק הראשי.</p>
 <table>
 <tr><th>Gateway</th><th>פרוטוקול ב-on-prem</th><th>איפה ה-data נוחת</th><th>שימוש טיפוסי</th></tr>
 <tr><td><strong>S3 File Gateway</strong></td><td>NFS v3/v4.1, SMB</td><td>כל קובץ הוא אובייקט אחד ב-S3, קריא ל-Athena, Lambda וכו'</td><td>גיבויים ל-S3, שיתוף קבצים עם analytics בענן, tiering של NAS מלא</td></tr>
@@ -1851,13 +1861,16 @@ INFRA.lessons.push({
 <tr><td><strong>Volume Gateway במצב stored</strong></td><td>iSCSI ברמת block</td><td>העותק הראשי על דיסקים מקומיים, snapshots אסינכרוניים ל-AWS</td><td>כל ה-data מקומי ב-latency נמוך, ועוד גיבוי offsite ו-DR</td></tr>
 <tr><td><strong>Tape Gateway</strong></td><td>ספריית טייפים וירטואלית (VTL) על iSCSI</td><td>טייפים וירטואליים ב-S3, בארכוב ל-S3 Glacier Flexible Retrieval או ל-Glacier Deep Archive</td><td>להחליף טייפים פיזיים בלי לשנות את Veeam, NetBackup או Commvault</td></tr>
 </table>
-<blockquote>💡 Real world: המלכודת הקלאסית ב-SAA-C03: "להמשיך עם תוכנת הגיבוי הקיימת והטייפים, אבל להפסיק לשלוח טייפים החוצה" זה <strong>Tape Gateway</strong>. "קבצים על NFS צריכים להיות זמינים ל-query ב-Athena" זה <strong>S3 File Gateway</strong>. "גישה ב-latency נמוך לכל ה-data מקומית" זה <strong>Volume Gateway במצב stored</strong>, לא cached.</blockquote>`
+<p>אז הטייפים שלנו עוברים ל-Tape Gateway, ותוכנת הגיבוי לא מרגישה בשינוי. הזוג שמבלבל הוא שני המצבים של Volume. במצב cached כל cache miss נוסע ל-S3 על ה-WAN. במצב stored הכל כבר נמצא בבניין שלך.</p>
+<blockquote>💡 מהשטח: אלה מלכודות קלאסיות ב-SAA-C03. "להמשיך עם תוכנת הגיבוי הקיימת והטייפים, אבל להפסיק לשלוח טייפים החוצה" זה <strong>Tape Gateway</strong>. "קבצים על NFS צריכים להיות זמינים ל-query ב-Athena" זה <strong>S3 File Gateway</strong>. "גישה ב-latency נמוך לכל ה-data מקומית" זה <strong>Volume Gateway במצב stored</strong>, לא cached.</blockquote>
+<p>ה-gateway עדיין צריך לשלוח את ה-data ל-AWS על קו כלשהו. איזה קו?</p>`
       }
     },
     {
-      h: { en: "The pipe: Direct Connect vs Site-to-Site VPN", he: "הצינור: Direct Connect מול Site-to-Site VPN" },
+      h: { en: "The line to AWS: private fiber or VPN", he: "סיב פרטי או VPN: איך מתחברים ל-AWS" },
       body: {
-        en: `<table>
+        en: `<p>There are two ways to connect your building to AWS privately. One is an encrypted tunnel over your existing internet, the other a physical fiber that somebody has to install. Compare the setup time and the encryption rows first:</p>
+<table>
 <tr><th></th><th>Site-to-Site VPN</th><th>Direct Connect (DX)</th></tr>
 <tr><td>Path</td><td>IPsec over the public internet</td><td>Private fiber from your router to an AWS DX location</td></tr>
 <tr><td>Time to set up</td><td>Minutes</td><td>Weeks to months (cross-connect, carrier)</td></tr>
@@ -1866,8 +1879,11 @@ INFRA.lessons.push({
 <tr><td>Encryption</td><td>Yes, IPsec</td><td>Not by default: add MACsec (on supported dedicated ports) or run a VPN over DX</td></tr>
 <tr><td>Cost model</td><td>Hourly per connection + normal egress</td><td>Port-hours + lower per-GB egress rate</td></tr>
 </table>
-<p>The SAA answer for "resilient and private": two DX connections at two DX locations, or one DX with a Site-to-Site VPN as backup. Deeper networking details (BGP, Transit Gateway, PrivateLink) are in the hybrid connectivity networking lesson.</p>`,
-        he: `<table>
+<p>The surprise is usually encryption: Direct Connect is private, not encrypted. If the requirement says encryption in transit, you have to add it.</p>
+<p>The setup time also decides a lot. If you need a link tomorrow, it's a VPN, and the fiber can replace it later. When the exam asks for "resilient and private", the answer is two DX connections at two DX locations, or one DX with a Site-to-Site VPN as backup. The lesson on <a href="#/lesson/net-hybrid-connectivity">hybrid connectivity</a> goes deeper into BGP, Transit Gateway and PrivateLink.</p>
+<p>A good line still doesn't help the factory machines. The region is far away, and distance costs milliseconds.</p>`,
+        he: `<p>יש שתי דרכים לחבר את הבניין שלך ל-AWS בצורה פרטית. אחת בונה tunnel מוצפן על האינטרנט שכבר יש לך. השנייה היא סיב פיזי שמישהו צריך להתקין. השווה קודם את השורות של זמן ההקמה ושל ההצפנה:</p>
+<table>
 <tr><th></th><th>Site-to-Site VPN</th><th>Direct Connect (DX)</th></tr>
 <tr><td>מסלול</td><td>IPsec על האינטרנט הציבורי</td><td>סיב פרטי מה-router שלך לנקודת DX של AWS</td></tr>
 <tr><td>זמן הקמה</td><td>דקות</td><td>שבועות עד חודשים (cross-connect, ספק תקשורת)</td></tr>
@@ -1876,57 +1892,70 @@ INFRA.lessons.push({
 <tr><td>הצפנה</td><td>כן, IPsec</td><td>לא כברירת מחדל: מוסיפים MACsec (בפורטים ייעודיים שתומכים בזה) או מריצים VPN מעל ה-DX</td></tr>
 <tr><td>מודל עלות</td><td>תשלום לשעה לחיבור ועוד egress רגיל</td><td>תשלום לשעת port ומחיר egress נמוך יותר ל-GB</td></tr>
 </table>
-<p>התשובה ב-SAA ל"עמיד ופרטי": שני חיבורי DX בשתי נקודות DX שונות, או DX אחד עם Site-to-Site VPN כגיבוי. הפרטים העמוקים של הרשת (BGP, Transit Gateway, PrivateLink) נמצאים בשיעור ה-networking על hybrid connectivity.</p>`
+<p>ההפתעה היא בדרך כלל ההצפנה: Direct Connect הוא קו פרטי, אבל לא מוצפן. אם הדרישה היא הצפנה בתעבורה, צריך להוסיף אותה.</p>
+<p>גם זמן ההקמה מכריע הרבה. אם צריך חיבור עד מחר, זה VPN, והסיב יכול להחליף אותו אחר כך. כשהמבחן מבקש "עמיד ופרטי", התשובה היא שני חיבורי DX בשתי נקודות DX שונות, או DX אחד עם Site-to-Site VPN כגיבוי. השיעור על <a href="#/lesson/net-hybrid-connectivity">חיבור היברידי</a> נכנס לעומק של BGP, Transit Gateway ו-PrivateLink.</p>
+<p>גם קו טוב לא עוזר למכונות במפעל. ה-region רחוק, ומרחק עולה אלפיות שנייה.</p>`
       }
     },
     {
-      h: { en: "Compute where AWS normally isn't: Outposts, Local Zones, Wavelength", he: "Compute איפה ש-AWS בדרך כלל לא נמצא: Outposts, Local Zones, Wavelength" },
+      h: { en: "When AWS has to come closer: Outposts, Local Zones, Wavelength", he: "כש-AWS צריך להתקרב: Outposts, Local Zones, Wavelength" },
       body: {
-        en: `<table>
+        en: `<p>If the data or the users can't come to the region, a piece of AWS can go to them. There are three distances: your building, your city, and the mobile network. In this table, notice who owns the site:</p>
+<table>
 <tr><th>Service</th><th>Where it runs</th><th>Who owns the site</th><th>Why</th></tr>
-<tr><td><strong>Outposts racks</strong> (42U) and <strong>Outposts servers</strong> (1U/2U)</td><td>Your datacenter, factory or hospital</td><td>You (power, space, network); AWS installs, monitors and replaces hardware</td><td>Data must stay on premises, single-digit ms to local systems, same EC2/EBS/ECS/EKS/RDS APIs as the region</td></tr>
+<tr><td><strong>Outposts racks</strong> (42U)</td><td>Your datacenter, factory or hospital</td><td>You (power, space, network); AWS installs, monitors and replaces hardware</td><td>Data must stay on premises, single-digit ms to local systems, same EC2/EBS/ECS/EKS/RDS APIs as the region</td></tr>
 <tr><td><strong>Local Zones</strong></td><td>AWS-run site in a metro (e.g. Los Angeles <code>us-west-2-lax-1</code>)</td><td>AWS</td><td>Single-digit ms to end users in that city: game servers, media rendering, live video, also local data residency</td></tr>
 <tr><td><strong>Wavelength Zones</strong></td><td>Inside a telecom carrier's 5G network edge</td><td>AWS + carrier</td><td>Ultra-low latency to mobile devices: AR/VR, connected cars, live video analytics; traffic exits via a <em>carrier gateway</em></td></tr>
 </table>
-<p>All three are <strong>extensions of a parent region</strong>: you create a subnet in them inside your existing VPC, and the control plane (IAM, APIs, many managed services) stays in the region. Outposts needs a <em>service link</em> back to the region; if that link drops, running instances keep running locally but you can't launch or change things. Local Zones and Wavelength Zones are opt-in and offer a smaller set of instance types and services than a full region.</p>
-<blockquote>⚠️ Production tip: an Outpost is capacity you buy up front (a 3-year term). Size it for failure: if you need N hosts of a type, order N+1, because a dead host is replaced by AWS on a hardware SLA, not in seconds.</blockquote>`,
-        he: `<table>
+<p>For the data that must not leave the building only the first row works, and it serves the factory floor too. A Local Zone in the same city is still an AWS facility outside your walls. Older material also mentions <strong>Outposts servers</strong>, small 1U and 2U machines. AWS has stopped selling them and points customers to racks.</p>
+<p>All three are <strong>extensions of a parent region</strong>, not small regions. You create a subnet in them inside your existing VPC, and the control plane (IAM, APIs, many managed services) stays in the region. Local Zones and Wavelength Zones are opt-in, and they offer fewer instance types and services than a full region.</p>
+<p>An Outpost depends on the region too, through a <em>service link</em>. If that link drops, running instances keep running locally, but you can't launch or change things. Plan for that day.</p>
+<blockquote>⚠️ Production tip: an Outpost is capacity you buy up front (a 3-year term). Size it for failure. If you need N hosts of a type, order N+1, because AWS replaces a dead host on a hardware SLA, not in seconds.</blockquote>
+<p>That leaves the last line on our list: hundreds of terabytes that have to get to AWS once.</p>`,
+        he: `<p>אם ה-data או המשתמשים לא יכולים להגיע ל-region, חלק מ-AWS יכול להגיע אליהם. יש שלושה מרחקים: הבניין שלך, העיר שלך ורשת הסלולר. בטבלה הזאת שים לב של מי האתר:</p>
+<table>
 <tr><th>שירות</th><th>איפה הוא רץ</th><th>של מי האתר</th><th>למה</th></tr>
-<tr><td><strong>Outposts racks</strong> (42U) ו-<strong>Outposts servers</strong> (1U/2U)</td><td>ה-datacenter, המפעל או בית החולים שלך</td><td>שלך (חשמל, מקום, רשת); AWS מתקינה, מנטרת ומחליפה חומרה</td><td>ה-data חייב להישאר במקום, latency של ms בודדים למערכות מקומיות, ואותם APIs של EC2, EBS, ECS, EKS ו-RDS כמו ב-region</td></tr>
+<tr><td><strong>Outposts racks</strong> (42U)</td><td>ה-datacenter, המפעל או בית החולים שלך</td><td>שלך (חשמל, מקום, רשת); AWS מתקינה, מנטרת ומחליפה חומרה</td><td>ה-data חייב להישאר במקום, latency של ms בודדים למערכות מקומיות, ואותם APIs של EC2, EBS, ECS, EKS ו-RDS כמו ב-region</td></tr>
 <tr><td><strong>Local Zones</strong></td><td>אתר של AWS בעיר גדולה (למשל לוס אנג'לס, <code>us-west-2-lax-1</code>)</td><td>AWS</td><td>Latency של ms בודדים למשתמשים באותה עיר: שרתי משחקים, רינדור מדיה, וידאו חי, וגם data residency מקומי</td></tr>
 <tr><td><strong>Wavelength Zones</strong></td><td>בתוך ה-edge של רשת 5G של מפעיל סלולר</td><td>AWS יחד עם המפעיל</td><td>Latency נמוך במיוחד למכשירים ניידים: AR/VR, רכבים מחוברים, ניתוח וידאו חי; התעבורה יוצאת דרך <em>carrier gateway</em></td></tr>
 </table>
-<p>שלושתם הם <strong>הרחבות של parent region</strong>: יוצרים בהם subnet בתוך ה-VPC הקיים, וה-control plane (IAM, APIs והרבה שירותים מנוהלים) נשאר ב-region. ה-Outposts צריך <em>service link</em> חזרה ל-region; אם הלינק נופל, ה-instances שרצים ממשיכים לרוץ מקומית אבל אי אפשר להרים או לשנות דברים. ל-Local Zones ול-Wavelength Zones עושים opt-in, ויש בהם פחות סוגי instances ושירותים מאשר ב-region מלא.</p>
-<blockquote>⚠️ Production tip: Outpost זו קיבולת שקונים מראש (התחייבות ל-3 שנים). מתכננים אותה לכשל: אם צריך N שרתים מסוג מסוים, מזמינים N+1, כי שרת שמת מוחלף על ידי AWS לפי SLA של חומרה, לא תוך שניות.</blockquote>`
+<p>ל-data שאסור לו לצאת מהבניין מתאימה רק השורה הראשונה, והיא משרתת גם את רצפת הייצור. Local Zone באותה עיר הוא עדיין מתקן של AWS מחוץ לקירות שלך. בחומרים ישנים תפגוש גם <strong>Outposts servers</strong>, מכונות קטנות בגובה 1U או 2U. ב-AWS הפסיקו למכור אותן, ומפנים את הלקוחות ל-racks.</p>
+<p>שלושתם הם <strong>הרחבות של parent region</strong>, ולא regions קטנים. יוצרים בהם subnet בתוך ה-VPC הקיים, וה-control plane (IAM, APIs והרבה שירותים מנוהלים) נשאר ב-region. ל-Local Zones ול-Wavelength Zones עושים opt-in, ויש בהם פחות סוגי instances ושירותים מאשר ב-region מלא.</p>
+<p>גם Outpost תלוי ב-region, דרך <em>service link</em>. אם הלינק נופל, ה-instances שרצים ממשיכים לרוץ מקומית, אבל אי אפשר להרים או לשנות דברים. תכנן מראש מה יקרה ביום כזה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Outpost הוא קיבולת שקונים מראש (התחייבות ל-3 שנים). תכנן אותו לכשל. אם צריך N שרתים מסוג מסוים, הזמן N+1, כי AWS מחליפה שרת שמת לפי SLA של חומרה, ולא תוך שניות.</blockquote>
+<p>נשארה השורה האחרונה ברשימה שלנו: מאות TB שצריכים להגיע ל-AWS פעם אחת.</p>`
       }
     },
     {
-      h: { en: "Moving bytes and the Snow family today", he: "להזיז bytes, ומה קורה היום עם משפחת Snow" },
+      h: { en: "Moving hundreds of terabytes without Snowball", he: "להעביר מאות TB בלי Snowball" },
       body: {
-        en: `<p><strong>AWS DataSync</strong> is the online answer: an agent near the source copies NFS, SMB, HDFS or object storage to S3, EFS or FSx with verification, scheduling and bandwidth limits. Over a 10 Gbps DX it moves ~100 TB in about a day.</p>
-<p><strong>The Snow family</strong> was the offline answer and still shows up in SAA-C03 questions:</p>
+        en: `<p>The first option is the network. With <strong>AWS DataSync</strong>, an agent near the source copies NFS, SMB, HDFS or object storage to S3, EFS or FSx, with verification, scheduling and bandwidth limits. The limits are what lets it share a link with production. Over a 10 Gbps DX it moves ~100 TB in about a day.</p>
+<p>When the link is too weak, you move the disks instead. A rule of thumb that still holds as math: if the online transfer would take more than about a week, or would saturate the link production uses, an offline path wins.</p>
+<p>For years the offline path was <strong>the Snow family</strong>: AWS shipped you a rugged device, you filled it, and you shipped it back. You'll still meet these names in SAA-C03 questions:</p>
 <ul>
-<li><strong>Snowcone</strong>: small 8-14 TB device, rugged, could run DataSync inside. <strong>Discontinued in 2024.</strong></li>
-<li><strong>Snowball Edge Storage Optimized</strong>: tens to ~200 TB per device for bulk transfer; <strong>Compute Optimized</strong>: vCPUs and optional GPU for edge processing in disconnected sites (ships, mines, field hospitals).</li>
-<li>AWS has closed Snowball Edge to new customers and <strong>ends Snowball support on 31 December 2026</strong>. For new projects: DataSync over a bigger DX, AWS Data Transfer Terminal (bring your own disks to an AWS facility), or Outposts servers for disconnected edge compute.</li>
+<li><strong>Snowcone</strong>: a small 8-14 TB device that could run DataSync inside. <strong>Discontinued in 2024.</strong></li>
+<li><strong>Snowball Edge Storage Optimized</strong>: tens to ~200 TB per device, for bulk transfer.</li>
+<li><strong>Snowball Edge Compute Optimized</strong>: vCPUs and an optional GPU, for edge processing in disconnected sites (ships, mines, field hospitals).</li>
 </ul>
-<p>Exam rule of thumb that still holds as math: if the online transfer would take more than about a week, or would saturate the link production uses, an offline path wins.</p>
-<p><strong>Other clouds, in one paragraph:</strong> Azure's hybrid story is <strong>Azure Arc</strong> (project servers, Kubernetes clusters and SQL anywhere into Azure for policy, monitoring and GitOps) plus <strong>Azure Local</strong> (formerly Azure Stack HCI) for hardware on site, and <strong>Azure Data Box</strong> for offline transfer. Google's is <strong>Google Distributed Cloud</strong> (connected or fully air-gapped racks running GKE in your site or at the edge) and <strong>Transfer Appliance</strong>. Arc is mostly a management plane over servers you already have; Outposts and Distributed Cloud are the vendor's hardware in your building.</p>`,
-        he: `<p><strong>AWS DataSync</strong> הוא הפתרון ה-online: מריצים agent קרוב למקור, והוא מעתיק NFS, SMB, HDFS או אחסון אובייקטים אל S3, EFS או FSx, עם אימות, תזמון והגבלת bandwidth. על DX של 10 Gbps הוא מעביר בערך 100 TB ביום.</p>
-<p><strong>משפחת Snow</strong> הייתה הפתרון ה-offline, והיא עדיין מופיעה בשאלות של SAA-C03:</p>
+<p>Don't design around them. AWS closed Snowball Edge to new customers, and <strong>it ends Snowball support in all commercial Regions on 31 December 2026</strong>. After that date the Snow console and Snowball resources can't be reached. (GovCloud customers with active jobs aren't affected.) Today you'd choose DataSync over a bigger DX, AWS Data Transfer Terminal (you bring your own disks to an AWS facility), or a device from an AWS Partner. For compute at the edge, AWS points to Outposts, but remember that an Outpost needs its service link.</p>
+<p><strong>Other clouds have the same three needs.</strong> In Azure, <strong>Azure Arc</strong> projects servers, Kubernetes clusters and SQL from anywhere into Azure for policy, monitoring and GitOps. <strong>Azure Local</strong> (formerly Azure Stack HCI) is hardware on site, and <strong>Azure Data Box</strong> is the offline transfer. Google has <strong>Google Distributed Cloud</strong>, connected or fully air-gapped racks that run GKE in your site or at the edge, and <strong>Transfer Appliance</strong>. The difference to remember: Arc is mostly a management plane over servers you already have, while Outposts and Distributed Cloud are the vendor's hardware in your building.</p>`,
+        he: `<p>האפשרות הראשונה היא הרשת. ב-<strong>AWS DataSync</strong> מריצים agent קרוב למקור, והוא מעתיק NFS, SMB, HDFS או אחסון אובייקטים אל S3, EFS או FSx, עם אימות, תזמון והגבלת bandwidth. ההגבלה היא מה שמאפשר לו לחלוק קו עם הפרודקשן. על DX של 10 Gbps הוא מעביר בערך 100 TB ביום.</p>
+<p>כשהקו חלש מדי, מזיזים את הדיסקים במקום. כלל אצבע שעדיין נכון כחשבון: אם ההעברה ה-online תיקח יותר משבוע בערך, או תחנוק את הקו שהפרודקשן משתמש בו, דרך offline מנצחת.</p>
+<p>במשך שנים הדרך ה-offline הייתה <strong>משפחת Snow</strong>: AWS שלחה אליך מכשיר מחוספס, מילאת אותו ושלחת אותו בחזרה. את השמות האלה עוד תפגוש בשאלות של SAA-C03:</p>
 <ul>
-<li><strong>Snowcone</strong>: מכשיר קטן ומחוספס של 8-14 TB, שיכל להריץ DataSync בפנים. <strong>הופסק ב-2024.</strong></li>
-<li><strong>Snowball Edge Storage Optimized</strong>: מעשרות TB ועד כ-200 TB למכשיר, להעברה מסיבית; <strong>Compute Optimized</strong>: vCPUs ו-GPU אופציונלי לעיבוד ב-edge באתרים מנותקים (ספינות, מכרות, בתי חולים שדה).</li>
-<li>AWS סגרה את Snowball Edge ללקוחות חדשים ו<strong>מפסיקה את התמיכה ב-Snowball ב-31 בדצמבר 2026</strong>. לפרויקטים חדשים: DataSync על DX גדול יותר, AWS Data Transfer Terminal (מביאים דיסקים משלך לאתר של AWS), או Outposts servers ל-compute באתר מנותק.</li>
+<li><strong>Snowcone</strong>: מכשיר קטן של 8-14 TB, שיכל להריץ DataSync בפנים. <strong>הופסק ב-2024.</strong></li>
+<li><strong>Snowball Edge Storage Optimized</strong>: מעשרות TB ועד כ-200 TB למכשיר, להעברה מסיבית.</li>
+<li><strong>Snowball Edge Compute Optimized</strong>: vCPUs ו-GPU אופציונלי, לעיבוד ב-edge באתרים מנותקים (ספינות, מכרות, בתי חולים שדה).</li>
 </ul>
-<p>כלל האצבע של המבחן עדיין נכון כחשבון: אם ההעברה ה-online תיקח יותר משבוע בערך, או תחנוק את הלינק שהפרוד משתמש בו, דרך offline מנצחת.</p>
-<p><strong>שאר העננים, בפסקה אחת:</strong> ב-Azure הסיפור ההיברידי הוא <strong>Azure Arc</strong> (מחבר שרתים, Kubernetes clusters ו-SQL מכל מקום ל-Azure בשביל policy, ניטור ו-GitOps), יחד עם <strong>Azure Local</strong> (לשעבר Azure Stack HCI) לחומרה באתר, ו-<strong>Azure Data Box</strong> להעברה offline. ב-Google זה <strong>Google Distributed Cloud</strong> (racks מחוברים או air-gapped לגמרי שמריצים GKE אצלך או ב-edge) וגם <strong>Transfer Appliance</strong>. Arc הוא בעיקר שכבת ניהול מעל שרתים שכבר יש לך; Outposts ו-Distributed Cloud הם החומרה של הספק בתוך הבניין שלך.</p>`
+<p>אל תתכנן סביבם. AWS סגרה את Snowball Edge ללקוחות חדשים, ו<strong>מפסיקה את התמיכה ב-Snowball בכל ה-Regions המסחריים ב-31 בדצמבר 2026</strong>. אחרי התאריך הזה אי אפשר להגיע ל-console של Snow ולמשאבים של Snowball. (לקוחות GovCloud עם jobs פעילים לא מושפעים.) היום בוחרים ב-DataSync על DX גדול יותר, ב-AWS Data Transfer Terminal (מביאים דיסקים משלך לאתר של AWS), או במכשיר של שותף של AWS. ל-compute ב-edge מפנים ב-AWS אל Outposts, אבל זכור ש-Outpost צריך את ה-service link שלו.</p>
+<p><strong>לעננים האחרים יש אותם שלושה צרכים.</strong> ב-Azure, <strong>Azure Arc</strong> מחבר שרתים, Kubernetes clusters ו-SQL מכל מקום אל Azure בשביל policy, ניטור ו-GitOps. <strong>Azure Local</strong> (לשעבר Azure Stack HCI) הוא חומרה באתר, ו-<strong>Azure Data Box</strong> הוא ההעברה ה-offline. ב-Google יש <strong>Google Distributed Cloud</strong>, racks מחוברים או air-gapped לגמרי שמריצים GKE אצלך או ב-edge, וגם <strong>Transfer Appliance</strong>. ההבדל שכדאי לזכור: Arc הוא בעיקר שכבת ניהול מעל שרתים שכבר יש לך, ואילו Outposts ו-Distributed Cloud הם החומרה של הספק בתוך הבניין שלך.</p>`
       }
     },
     {
-      h: { en: "Decision table: requirement → service", he: "טבלת החלטה: דרישה ← שירות" },
+      h: { en: "Back to the list: requirement → service", he: "חזרה לרשימה: דרישה ← שירות" },
       body: {
-        en: `<table>
+        en: `<p>Now we can go back to the manufacturer. Cover the right column, read each requirement, and try to name the service before you look:</p>
+<table>
 <tr><th>Requirement</th><th>Service</th></tr>
 <tr><td>On-prem apps keep NFS/SMB, data must land in S3</td><td>S3 File Gateway</td></tr>
 <tr><td>Replace physical tape, keep backup software</td><td>Tape Gateway</td></tr>
@@ -1937,10 +1966,12 @@ INFRA.lessons.push({
 <tr><td>Single-digit ms to users in a specific city</td><td>Local Zones</td></tr>
 <tr><td>Ultra-low latency to 5G mobile devices</td><td>Wavelength</td></tr>
 <tr><td>Repeated online copy of file shares to S3/EFS/FSx</td><td>DataSync</td></tr>
-<tr><td>Hundreds of TB over a weak link, one time</td><td>Offline transfer (Snowball while supported; Data Transfer Terminal)</td></tr>
+<tr><td>Hundreds of TB over a weak link, one time</td><td>Offline transfer (Data Transfer Terminal, or an AWS Partner's device)</td></tr>
 </table>
-<p>Two drivers decide most of these: <strong>latency</strong> (speed of light in fiber is ~5 µs per km, so 1,000 km is ~10 ms round trip before any processing) and <strong>data residency</strong> (law or contract says the data stays in a country or a building). If there's a full AWS region in the right country, a region beats any edge option; edge services exist for when there isn't.</p>`,
-        he: `<table>
+<p>Two forces decide most of these lines. One is <strong>latency</strong>: the speed of light in fiber is ~5 µs per km, so 1,000 km is ~10 ms round trip before any processing. The other is <strong>data residency</strong>: a law or a contract says the data stays in a country or a building.</p>
+<p>What to remember: start from the region, and leave it only when a real constraint forces you. If there's a full AWS region in the right country, it beats any edge option. To plan the move itself, continue with <a href="#/lesson/cloud-migration-strategy">cloud migration strategy</a>, and for sites with no connection at all, see <a href="#/lesson/cloud-airgapped">air-gapped environments</a>.</p>`,
+        he: `<p>עכשיו אפשר לחזור למפעל. כסה את עמודת השירותים, קרא כל דרישה, ונסה לומר את שם השירות לפני שאתה מציץ:</p>
+<table>
 <tr><th>דרישה</th><th>שירות</th></tr>
 <tr><td>אפליקציות on-prem נשארות עם NFS או SMB, וה-data צריך לנחות ב-S3</td><td>S3 File Gateway</td></tr>
 <tr><td>להחליף טייפים פיזיים ולהשאיר את תוכנת הגיבוי</td><td>Tape Gateway</td></tr>
@@ -1951,9 +1982,10 @@ INFRA.lessons.push({
 <tr><td>Latency של ms בודדים למשתמשים בעיר מסוימת</td><td>Local Zones</td></tr>
 <tr><td>Latency נמוך במיוחד למכשירי 5G</td><td>Wavelength</td></tr>
 <tr><td>העתקה online חוזרת של file shares אל S3, EFS או FSx</td><td>DataSync</td></tr>
-<tr><td>מאות TB על לינק חלש, פעם אחת</td><td>העברה offline (Snowball כל עוד נתמך, או Data Transfer Terminal)</td></tr>
+<tr><td>מאות TB על לינק חלש, פעם אחת</td><td>העברה offline (Data Transfer Terminal, או מכשיר של שותף של AWS)</td></tr>
 </table>
-<p>שני גורמים מכריעים את רוב ההחלטות: <strong>latency</strong> (מהירות האור בסיב היא בערך 5 מיקרו-שניות לכל ק"מ, אז 1,000 ק"מ זה בערך 10 ms הלוך-חזור עוד לפני עיבוד) ו-<strong>data residency</strong> (חוק או חוזה שקובעים שה-data נשאר במדינה או בבניין). אם יש region מלא של AWS במדינה הנכונה, הוא עדיף על כל אפשרות edge; שירותי ה-edge קיימים בשביל המקרים שאין.</p>`
+<p>שני גורמים מכריעים את רוב השורות. האחד הוא <strong>latency</strong>: מהירות האור בסיב היא בערך 5 מיקרו-שניות לכל ק"מ, אז 1,000 ק"מ הם בערך 10 ms הלוך-חזור, עוד לפני עיבוד. השני הוא <strong>data residency</strong>, כשחוק או חוזה קובעים שה-data נשאר במדינה או בבניין.</p>
+<p>מה לזכור: מתחילים מה-region, ועוזבים אותו רק כשאילוץ אמיתי מכריח. אם יש region מלא של AWS במדינה הנכונה, הוא עדיף על כל אפשרות edge. כדי לתכנן את המעבר עצמו, המשך אל <a href="#/lesson/cloud-migration-strategy">אסטרטגיית מעבר לענן</a>, ולאתרים בלי שום חיבור ראה <a href="#/lesson/cloud-airgapped">סביבות air-gapped</a>.</p>`
       }
     }
   ],
@@ -1977,8 +2009,8 @@ INFRA.lessons.push({
     { cmd: "aws outposts list-outposts --query 'Outposts[].[Name,OutpostId,AvailabilityZone,LifeCycleStatus]' --output table && aws directconnect describe-connections --query 'connections[].[connectionName,bandwidth,connectionState,location]' --output table", what: { en: "Inventory hybrid footprint: your Outposts (and the AZ they anchor to) and Direct Connect links with their bandwidth and state.", he: "מלאי של ה-footprint ההיברידי: ה-Outposts שלך (וה-AZ שהם מעוגנים אליו), וחיבורי Direct Connect עם ה-bandwidth והמצב שלהם." } }
   ],
   mnemonic: {
-    en: "\"Gateway = protocol bridge, Outposts = AWS in MY building, Local Zone = AWS in my CITY, Wavelength = AWS in the CELL network, DataSync/Snow = move the BYTES.\"",
-    he: "\"Gateway זה גשר פרוטוקולים, Outposts זה AWS בבניין שלי, Local Zone זה AWS בעיר שלי, Wavelength זה AWS ברשת הסלולר, ו-DataSync או Snow מזיזים את ה-bytes.\""
+    en: "\"Gateway = protocol bridge, Outposts = AWS in MY building, Local Zone = AWS in my CITY, Wavelength = AWS in the CELL network, DataSync = move the BYTES.\"",
+    he: "\"Gateway זה גשר פרוטוקולים, Outposts זה AWS בבניין שלי, Local Zone זה AWS בעיר שלי, Wavelength זה AWS ברשת הסלולר, ו-DataSync מזיז את ה-bytes.\""
   },
   pitfalls: [
     { en: "Picking Volume Gateway cached when the app needs low-latency access to the whole data set: cache misses go to S3 over the WAN. Stored mode keeps everything local.", he: "לבחור Volume Gateway במצב cached כשהאפליקציה צריכה גישה ב-latency נמוך לכל ה-data: כל cache miss יוצא ל-S3 דרך ה-WAN. במצב stored הכל נשאר מקומי." },
@@ -1989,7 +2021,7 @@ INFRA.lessons.push({
   interview: [
     {
       q: { en: "A hospital must keep patient imaging on premises by law, but wants to run its new analytics on EKS with the same tooling as its cloud teams. What do you propose?", he: "בית חולים חייב לפי חוק לשמור הדמיות של מטופלים בתוך המתחם, אבל רוצה להריץ את ה-analytics החדש שלו על EKS עם אותם כלים כמו צוותי הענן. מה אתה מציע?" },
-      a: { en: "AWS Outposts (rack or servers sized N+1) in the hospital datacenter, with an EKS node group, EBS and S3 on Outposts so data stays on site, managed through the same APIs, IaC and IAM as the region. A resilient service link (two DX or DX + VPN) to the parent region for the control plane; plan what happens if it drops (running workloads continue, no new launches). Only de-identified aggregates leave the site. If they already own hardware and only need unified management, Azure Arc or EKS Hybrid Nodes are the lighter alternatives.", he: "AWS Outposts (rack או servers בגודל N+1) ב-datacenter של בית החולים, עם node group של EKS, EBS ו-S3 on Outposts כך שה-data נשאר במקום, ומנוהל באותם APIs, IaC ו-IAM כמו ה-region. נדרש service link עמיד (שני DX או DX עם VPN) ל-parent region בשביל ה-control plane, ומתכננים מה קורה כשהוא נופל (workloads שרצים ממשיכים, אבל אין הרמות חדשות). רק נתונים מצרפיים ומותממים יוצאים מהאתר. אם כבר יש להם חומרה והם צריכים רק ניהול אחיד, Azure Arc או EKS Hybrid Nodes הם חלופות קלות יותר." }
+      a: { en: "AWS Outposts racks, with capacity sized N+1, in the hospital datacenter, with an EKS node group, EBS and S3 on Outposts so data stays on site, managed through the same APIs, IaC and IAM as the region. A resilient service link (two DX or DX + VPN) to the parent region for the control plane; plan what happens if it drops (running workloads continue, no new launches). Only de-identified aggregates leave the site. If they already own hardware and only need unified management, Azure Arc or EKS Hybrid Nodes are the lighter alternatives.", he: "AWS Outposts racks, עם קיבולת של N+1, ב-datacenter של בית החולים, עם node group של EKS, EBS ו-S3 on Outposts כך שה-data נשאר במקום, ומנוהל באותם APIs, IaC ו-IAM כמו ה-region. נדרש service link עמיד (שני DX או DX עם VPN) ל-parent region בשביל ה-control plane, ומתכננים מה קורה כשהוא נופל (workloads שרצים ממשיכים, אבל אין הרמות חדשות). רק נתונים מצרפיים ומותממים יוצאים מהאתר. אם כבר יש להם חומרה והם צריכים רק ניהול אחיד, Azure Arc או EKS Hybrid Nodes הם חלופות קלות יותר." }
     },
     {
       q: { en: "Local Zones vs Wavelength vs CloudFront: how do you choose for a low-latency app?", he: "Local Zones מול Wavelength מול CloudFront: איך בוחרים לאפליקציה שצריכה latency נמוך?" },
@@ -2053,7 +2085,7 @@ INFRA.glossary.push(
   { term: "AWS DMS", track: "cloud", def: { en: "Database Migration Service: full load plus CDC replication between database engines, so cutover needs only a brief write freeze.", he: "Database Migration Service: full load ועוד שכפול CDC בין מנועי database, כך שה-cutover דורש רק הקפאת כתיבות קצרה." }, lesson: "cloud-migration-strategy", aliases: ["DMS", "Database Migration Service"] },
   { term: "Migration wave", track: "cloud", def: { en: "A batch of move groups (apps that must move together) migrated in one planned window, typically 20-50 servers.", he: "קבוצה של move groups (אפליקציות שחייבות לעבור יחד) שעוברת בחלון מתוכנן אחד, בדרך כלל 20-50 שרתים." }, lesson: "cloud-migration-strategy", aliases: ["move group", "wave planning"] },
   { term: "Storage Gateway", track: "cloud", def: { en: "On-prem appliance/VM that exposes NFS/SMB (S3 File), iSCSI (Volume) or virtual tape (Tape) and stores the data in AWS with a local cache.", he: "Appliance או VM ב-on-prem שחושף NFS או SMB (S3 File), iSCSI (Volume) או טייפ וירטואלי (Tape), ושומר את ה-data ב-AWS עם cache מקומי." }, lesson: "cloud-hybrid-edge", aliases: ["S3 File Gateway", "Tape Gateway", "Volume Gateway"] },
-  { term: "AWS Outposts", track: "cloud", def: { en: "AWS-managed racks or servers installed in your own site, running EC2, EBS, EKS and more with the parent region's APIs.", he: "Racks או שרתים שמנוהלים על ידי AWS ומותקנים באתר שלך, ומריצים EC2, EBS, EKS ועוד עם ה-APIs של ה-parent region." }, lesson: "cloud-hybrid-edge", aliases: ["Outposts", "Outpost"] },
+  { term: "AWS Outposts", track: "cloud", def: { en: "AWS-managed racks installed in your own site, running EC2, EBS, EKS and more with the parent region's APIs.", he: "Racks שמנוהלים על ידי AWS ומותקנים באתר שלך, ומריצים EC2, EBS, EKS ועוד עם ה-APIs של ה-parent region." }, lesson: "cloud-hybrid-edge", aliases: ["Outposts", "Outpost"] },
   { term: "Local Zone", track: "cloud", def: { en: "An AWS-run extension of a region in a large metro, giving single-digit ms latency to users there; opt-in, used as a VPC subnet.", he: "הרחבה של region ש-AWS מפעילה בעיר גדולה, עם latency של ms בודדים למשתמשים שם; עושים opt-in ומשתמשים בה כ-subnet ב-VPC." }, lesson: "cloud-hybrid-edge", aliases: ["Local Zones", "AWS Local Zones"] },
   { term: "AWS Wavelength", track: "cloud", def: { en: "AWS compute embedded in a telecom carrier's 5G network edge for ultra-low latency to mobile devices, reached via a carrier gateway.", he: "Compute של AWS שמשובץ ב-edge של רשת 5G של מפעיל סלולר, ל-latency נמוך במיוחד למכשירים ניידים, דרך carrier gateway." }, lesson: "cloud-hybrid-edge", aliases: ["Wavelength", "Wavelength Zone"] },
   { term: "AWS DataSync", track: "cloud", def: { en: "Online transfer service: an agent copies NFS/SMB/HDFS/object data to S3, EFS or FSx with verification, scheduling and bandwidth limits.", he: "שירות העברה online: מריצים agent שמעתיק data מ-NFS, SMB, HDFS או אחסון אובייקטים אל S3, EFS או FSx, עם אימות, תזמון והגבלת bandwidth." }, lesson: "cloud-hybrid-edge", aliases: ["DataSync"] },
@@ -4765,6 +4797,12 @@ INFRA.lessons.push({
     en: "A connection is an order, a worker is a cook, a CPU core is a burner. A database only does as much work at once as it has cores, so past roughly 2-4 active queries per core more connections just add waiting, context switches and lock contention.",
     he: "חיבור הוא הזמנה, worker הוא טבח, וליבת CPU היא להבה בכיריים. מסד נתונים עושה במקביל רק כמה עבודה שיש לו ליבות, ולכן מעבר לבערך 2-4 שאילתות פעילות לכל ליבה, עוד חיבורים רק מוסיפים המתנה, context switches ותחרות על נעילות."
   },
+  intro: {
+    en: `<p>The site is slow at peak hours, and the application log is full of <code>FATAL: sorry, too many clients already</code>. Somebody opens the PostgreSQL configuration, changes <code>max_connections</code> from 100 to 1,000, and restarts. The errors disappear. An hour later every query is slower than before, and now the database is short on memory.</p>
+<p>The error said "too many", and the fix was to allow more. To see why that backfires, we need to know what a database does with a connection, and who really runs the query. We'll look at PostgreSQL, SQL Server, MySQL and Redis, and then return to the application, where the problem usually starts. By the end you'll be able to calculate how many connections you need, and to find out what a slow database is waiting for.</p>`,
+    he: `<p>האתר איטי בשעות השיא, והלוג של האפליקציה מלא ב-<code>FATAL: sorry, too many clients already</code>. מישהו פותח את הקונפיגורציה של PostgreSQL, משנה את <code>max_connections</code> מ-100 ל-1,000 ועושה restart. השגיאות נעלמות. אחרי שעה כל שאילתה איטית יותר מקודם, ועכשיו למסד הנתונים גם חסר זיכרון.</p>
+<p>השגיאה אמרה "יותר מדי", והתיקון היה להרשות עוד. כדי להבין למה זה מתנקם, צריך לדעת מה מסד נתונים עושה עם חיבור, ומי באמת מריץ את השאילתה. נסתכל על PostgreSQL, SQL Server, MySQL ו-Redis, ואז נחזור לאפליקציה, כי שם הבעיה בדרך כלל מתחילה. בסוף תדע לחשב כמה חיבורים אתה צריך, ולברר למה מסד נתונים איטי מחכה.</p>`
+  },
   analogy: {
     en: "A restaurant kitchen has 8 burners (cores). Each cook (worker) needs a burner to actually cook. Orders (connections) come in from waiters. Hiring 200 cooks for 8 burners doesn't make food faster: they bump into each other, fight over the same pans (locks) and wait for a burner. A good kitchen keeps a short line of orders at the door (a pool) and about as many busy cooks as burners, plus a few extra for the moments one waits for the oven (disk).",
     he: "במטבח של מסעדה יש 8 להבות (ליבות). כל טבח (worker) צריך להבה כדי באמת לבשל. ההזמנות (חיבורים) מגיעות מהמלצרים. אם תגייס 200 טבחים ל-8 להבות, האוכל לא ייצא מהר יותר: הם נתקלים אחד בשני, רבים על אותם סירים (נעילות) ומחכים ללהבה. מטבח טוב מחזיק תור קצר של הזמנות בכניסה (pool), ובערך כמה טבחים עסוקים כמו שיש להבות, ועוד כמה למקרה שמישהו מחכה לתנור (הדיסק)."
@@ -4773,125 +4811,147 @@ INFRA.lessons.push({
     {
       h: { en: "Connections, workers and cores are three different numbers", he: "חיבורים, workers וליבות הם שלושה מספרים שונים" },
       body: {
-        en: `<ul>
+        en: `<p>We say "the database has 500 connections" as if that meant 500 things are happening. In fact there are three different numbers:</p>
+<ul>
 <li><strong>Connection:</strong> a client session (TCP socket, login, session state). Most of the time it sits idle between queries.</li>
 <li><strong>Worker:</strong> the thing inside the database that executes a query: an OS process in PostgreSQL, a thread in SQL Server and MySQL.</li>
 <li><strong>Core:</strong> the only place work actually happens. 16 cores run at most 16 things at the same instant.</li>
 </ul>
-<p>Throughput grows as you add active queries until the cores (or the disk) are busy. After that, each extra query only adds waiting: the OS switches between them, they compete for the same latches, locks and buffer pages, and the CPU caches go cold. Throughput flattens or drops, and latency climbs.</p>
-<p>A good starting point from the HikariCP pool documentation: <code>connections = (cores × 2) + effective_spindle_count</code>. On an 8-core database with SSDs that's around 10-20 active connections for the whole application, not 500. Measure and adjust from there.</p>
-<blockquote>💡 Real world: dropping a pool from 400 to 40 connections often lowers p99 latency, because queries stop fighting each other and wait in a cheap queue in the app instead of an expensive one in the database.</blockquote>`,
-        he: `<ul>
+<p>Now add active queries one by one. Throughput grows until the cores (or the disk) are busy. After that, each extra query only adds waiting. The OS switches between them, they compete for the same latches, locks and buffer pages, and the CPU caches go cold. Throughput flattens or drops, and latency climbs. That's what our change from 100 to 1,000 allowed.</p>
+<p>So how many is right? A good starting point comes from the HikariCP pool documentation: <code>connections = (cores × 2) + effective_spindle_count</code>, where the last part is the number of disks that can work in parallel. On an 8-core database with SSDs that's around 10-20 active connections for the whole application, not 500. Measure and adjust from there.</p>
+<blockquote>💡 Real world: dropping a pool from 400 to 40 connections often lowers p99 latency. The queries stop fighting each other, and wait in a cheap queue in the app instead of an expensive one in the database.</blockquote>
+<p>How expensive a connection is depends on what the database creates for it. PostgreSQL makes the heaviest choice, so we'll start there.</p>`,
+        he: `<p>אומרים "למסד הנתונים יש 500 חיבורים" כאילו קורים בו 500 דברים. בפועל יש כאן שלושה מספרים שונים:</p>
+<ul>
 <li><strong>חיבור (connection):</strong> session של לקוח (socket של TCP, התחברות, state של ה-session). רוב הזמן הוא סתם מחכה בין שאילתות.</li>
 <li><strong>Worker:</strong> מה שמריץ את השאילתה בתוך מסד הנתונים: תהליך של מערכת ההפעלה ב-PostgreSQL, ו-thread ב-SQL Server וב-MySQL.</li>
 <li><strong>ליבה (core):</strong> המקום היחיד שבו עבודה באמת קורית. 16 ליבות מריצות לכל היותר 16 דברים באותו רגע.</li>
 </ul>
-<p>ה-throughput עולה כשמוסיפים שאילתות פעילות, עד שהליבות (או הדיסק) עסוקות. מאותו רגע כל שאילתה נוספת רק מוסיפה המתנה: מערכת ההפעלה מחליפה ביניהן, הן מתחרות על אותם latches, נעילות ודפים ב-buffer, וה-cache של ה-CPU מתקרר. ה-throughput נשאר שטוח או יורד, וה-latency עולה.</p>
-<p>נקודת התחלה טובה מהתיעוד של HikariCP היא <code>connections = (cores × 2) + effective_spindle_count</code>. במסד נתונים עם 8 ליבות ודיסקי SSD זה בערך 10-20 חיבורים פעילים לכל האפליקציה, לא 500. מודדים ומכווננים משם.</p>
-<blockquote>💡 מהשטח: להוריד pool מ-400 ל-40 חיבורים הרבה פעמים מוריד את ה-p99, כי השאילתות מפסיקות להילחם אחת בשנייה ומחכות בתור זול באפליקציה במקום בתור יקר בתוך מסד הנתונים.</blockquote>`
+<p>עכשיו נוסיף שאילתות פעילות אחת אחרי השנייה. ה-throughput עולה עד שהליבות (או הדיסק) עסוקות. מאותו רגע כל שאילתה נוספת רק מוסיפה המתנה. מערכת ההפעלה מחליפה ביניהן, הן מתחרות על אותם latches, נעילות ודפים ב-buffer, וה-cache של ה-CPU מתקרר. ה-throughput נשאר שטוח או יורד, וה-latency עולה. את זה בדיוק השינוי שלנו מ-100 ל-1,000 הרשה.</p>
+<p>אז כמה זה נכון? נקודת התחלה טובה מגיעה מהתיעוד של HikariCP: <code>connections = (cores × 2) + effective_spindle_count</code>, כשהחלק האחרון הוא מספר הדיסקים שיכולים לעבוד במקביל. במסד נתונים עם 8 ליבות ודיסקי SSD זה בערך 10-20 חיבורים פעילים לכל האפליקציה, לא 500. מודדים ומכווננים משם.</p>
+<blockquote>💡 מהשטח: להוריד pool מ-400 ל-40 חיבורים הרבה פעמים מוריד את ה-p99. השאילתות מפסיקות להילחם אחת בשנייה, ומחכות בתור זול באפליקציה במקום בתור יקר בתוך מסד הנתונים.</blockquote>
+<p>כמה חיבור יקר תלוי במה שמסד הנתונים יוצר בשבילו. PostgreSQL בחר באפשרות הכבדה ביותר, אז נתחיל ממנו.</p>`
       }
     },
     {
-      h: { en: "PostgreSQL: a process per connection, plus helpers", he: "PostgreSQL: תהליך לכל חיבור, ועוד עוזרים" },
+      h: { en: "PostgreSQL: a whole process for every connection", he: "PostgreSQL: תהליך שלם לכל חיבור" },
       body: {
-        en: `<p>The <strong>postmaster</strong> listens on port 5432 and forks a new <strong>backend process</strong> for every connection. Each backend costs a few MB at rest and much more while sorting or hashing (every sort or hash step may use up to <code>work_mem</code>). That's why <code>max_connections</code> defaults to only <strong>100</strong>, and why raising it to 5,000 usually just moves the crash to memory.</p>
-<p>Around the backends run <strong>background processes</strong>: checkpointer, background writer, WAL writer, autovacuum launcher plus up to <code>autovacuum_max_workers</code> (default 3) vacuum workers, WAL senders for replicas, logical replication workers and more. Extensions and parallel query draw from a shared budget: <code>max_worker_processes</code> (default 8).</p>
-<p><strong>Parallel query:</strong> one big query can split a scan across helper processes. <code>max_parallel_workers_per_gather</code> (default 2) caps helpers per query, <code>max_parallel_workers</code> (default 8) caps them for the whole server. In <code>EXPLAIN ANALYZE</code> you see a <code>Gather</code> node with <code>Workers Planned: 2</code> and <code>Workers Launched: 2</code>. Launched lower than planned means the pool was busy.</p>
-<p><strong>PostgreSQL 18</strong> added asynchronous I/O: with <code>io_method = worker</code> (the default) a few <code>io_workers</code> (default 3) read pages ahead for the backends.</p>
-<p>The fix for too many connections is a <strong>pooler</strong>: PgBouncer in transaction mode or RDS Proxy keeps a few hundred client connections on a few dozen real backends.</p>`,
-        he: `<p>ה-<strong>postmaster</strong> מאזין בפורט 5432 ועושה fork ל-<strong>backend process</strong> חדש לכל חיבור. כל backend עולה כמה MB במנוחה והרבה יותר בזמן מיון או hash (כל שלב כזה יכול לקחת עד <code>work_mem</code>). בגלל זה ברירת המחדל של <code>max_connections</code> היא רק <strong>100</strong>, ולכן העלאה ל-5,000 בדרך כלל רק מעבירה את הקריסה לזיכרון.</p>
-<p>מסביב ל-backends רצים <strong>תהליכי רקע</strong>: checkpointer, background writer, WAL writer, ה-launcher של autovacuum ועד <code>autovacuum_max_workers</code> (ברירת מחדל 3) תהליכי vacuum, WAL senders בשביל replicas, workers של logical replication ועוד. הרחבות ו-parallel query לוקחים מתקציב משותף: <code>max_worker_processes</code> (ברירת מחדל 8).</p>
-<p><strong>Parallel query:</strong> שאילתה גדולה אחת יכולה לפצל סריקה בין תהליכי עזר. <code>max_parallel_workers_per_gather</code> (ברירת מחדל 2) מגביל עוזרים לשאילתה, ו-<code>max_parallel_workers</code> (ברירת מחדל 8) מגביל אותם לכל השרת. ב-<code>EXPLAIN ANALYZE</code> רואים צומת <code>Gather</code> עם <code>Workers Planned: 2</code> ו-<code>Workers Launched: 2</code>. אם הופעלו פחות ממה שתוכנן, ה-pool היה עסוק.</p>
-<p>ב-<strong>PostgreSQL 18</strong> נוסף I/O אסינכרוני: עם <code>io_method = worker</code> (ברירת המחדל) כמה <code>io_workers</code> (ברירת מחדל 3) קוראים דפים מראש בשביל ה-backends.</p>
-<p>הפתרון לעודף חיבורים הוא <strong>pooler</strong>: PgBouncer במצב transaction או RDS Proxy מחזיקים כמה מאות חיבורי לקוח על כמה עשרות backends אמיתיים.</p>`
+        en: `<p>In PostgreSQL the <strong>postmaster</strong> listens on port 5432 and forks a new <strong>backend process</strong> for every connection. Each backend costs a few MB at rest, and much more while sorting or hashing, because every sort or hash step may use up to <code>work_mem</code>. That's why <code>max_connections</code> defaults to only <strong>100</strong>, and why raising it to 5,000 usually just moves the crash to memory.</p>
+<p>The backends aren't alone. Around them run <strong>background processes</strong>: checkpointer, background writer, WAL writer, WAL senders for replicas, logical replication workers, and the autovacuum launcher with up to <code>autovacuum_max_workers</code> (default 3) vacuum workers. Extensions and parallel query draw from a shared budget, <code>max_worker_processes</code> (default 8).</p>
+<p><strong>Parallel query</strong> means that one big query splits a scan across helper processes. <code>max_parallel_workers_per_gather</code> (default 2) caps helpers per query, and <code>max_parallel_workers</code> (default 8) caps them for the whole server. In <code>EXPLAIN ANALYZE</code> you see a <code>Gather</code> node with <code>Workers Planned: 2</code> and <code>Workers Launched: 2</code>. If fewer were launched than planned, the shared budget was busy.</p>
+<p>Since <strong>PostgreSQL 18</strong> there is also asynchronous I/O: with <code>io_method = worker</code> (the default), a few worker processes read pages ahead for the backends. In version 18 their number is <code>io_workers</code> (default 3). PostgreSQL 19 replaced it with a range, <code>io_min_workers</code> (default 2) to <code>io_max_workers</code> (default 8).</p>
+<p>What do you do when you really have hundreds of clients? You put a <strong>pooler</strong> in front. PgBouncer in transaction mode, or RDS Proxy, keeps a few hundred client connections on a few dozen real backends.</p>
+<p>If a process per connection is so heavy, would threads solve the problem? SQL Server uses them, and it can still run out.</p>`,
+        he: `<p>ב-PostgreSQL ה-<strong>postmaster</strong> מאזין בפורט 5432 ועושה fork ל-<strong>backend process</strong> חדש לכל חיבור. כל backend עולה כמה MB במנוחה, והרבה יותר בזמן מיון או hash, כי כל שלב כזה יכול לקחת עד <code>work_mem</code>. בגלל זה ברירת המחדל של <code>max_connections</code> היא רק <strong>100</strong>, ולכן העלאה ל-5,000 בדרך כלל רק מעבירה את הקריסה לזיכרון.</p>
+<p>ה-backends לא לבד. מסביבם רצים <strong>תהליכי רקע</strong>: checkpointer, background writer, WAL writer, תהליכי WAL sender בשביל replicas, workers של logical replication, וה-launcher של autovacuum עם עד <code>autovacuum_max_workers</code> (ברירת מחדל 3) תהליכי vacuum. הרחבות ו-parallel query לוקחים מתקציב משותף, <code>max_worker_processes</code> (ברירת מחדל 8).</p>
+<p><strong>Parallel query</strong> אומר ששאילתה גדולה אחת מפצלת סריקה בין תהליכי עזר. <code>max_parallel_workers_per_gather</code> (ברירת מחדל 2) מגביל עוזרים לשאילתה, ו-<code>max_parallel_workers</code> (ברירת מחדל 8) מגביל אותם לכל השרת. ב-<code>EXPLAIN ANALYZE</code> רואים צומת <code>Gather</code> עם <code>Workers Planned: 2</code> ו-<code>Workers Launched: 2</code>. אם הופעלו פחות ממה שתוכנן, התקציב המשותף היה תפוס.</p>
+<p>מאז <strong>PostgreSQL 18</strong> יש גם I/O אסינכרוני: עם <code>io_method = worker</code> (ברירת המחדל), כמה תהליכי worker קוראים דפים מראש בשביל ה-backends. בגרסה 18 המספר שלהם הוא <code>io_workers</code> (ברירת מחדל 3). ב-PostgreSQL 19 החליפו אותו בטווח: <code>io_min_workers</code> (ברירת מחדל 2) עד <code>io_max_workers</code> (ברירת מחדל 8).</p>
+<p>ומה עושים כשבאמת יש מאות לקוחות? שמים מלפנים <strong>pooler</strong>. גם PgBouncer במצב transaction וגם RDS Proxy מחזיקים כמה מאות חיבורי לקוח על כמה עשרות backends אמיתיים.</p>
+<p>אם תהליך לכל חיבור הוא כל כך כבד, האם threads פותרים את הבעיה? SQL Server משתמש בהם, וגם אצלו הם יכולים להיגמר.</p>`
       }
     },
     {
-      h: { en: "SQL Server: SQLOS schedulers and worker threads", he: "SQL Server: ה-schedulers של SQLOS ו-worker threads" },
+      h: { en: "SQL Server: a fixed team of worker threads", he: "SQL Server: צוות קבוע של worker threads" },
       body: {
-        en: `<p>SQL Server runs its own mini operating system, <strong>SQLOS</strong>. It creates <strong>one scheduler per logical CPU</strong>. Every request becomes one or more <strong>tasks</strong>, and each task is bound to a <strong>worker thread</strong> that runs on a scheduler, cooperatively yielding every few milliseconds.</p>
-<p><strong>max worker threads</strong> defaults to 0 = automatic. On 64-bit SQL Server 2016 and later the documented formula is: 512 workers for up to 4 logical CPUs, then <code>512 + (CPUs − 4) × 16</code> up to 64 CPUs, and <code>512 + (CPUs − 4) × 32</code> above that. A 16-CPU server gets 704.</p>
-<p>When every worker is busy, new tasks wait in the scheduler's work queue and you see the <strong>THREADPOOL</strong> wait. New logins can time out and the server looks dead while CPU is low. The usual causes are not "too few threads" but a long blocking chain (hundreds of sessions waiting on one lock, each holding a worker) or wide parallel plans eating many workers per query.</p>
-<p><strong>Parallelism:</strong> <code>MAXDOP</code> caps how many schedulers one query may use, and <code>cost threshold for parallelism</code> (default 5, commonly raised to around 50) decides which queries go parallel at all. Parallel waits show up as <code>CXPACKET</code> and <code>CXCONSUMER</code>. Watch the DMVs: <code>sys.dm_os_schedulers</code> (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>) and <code>sys.dm_os_wait_stats</code>.</p>
-<blockquote>⚠️ Production tip: raising max worker threads to fix THREADPOOL usually makes it worse (more memory per thread, more contention). Find the head blocker first.</blockquote>`,
+        en: `<p>SQL Server runs its own mini operating system, <strong>SQLOS</strong>. It creates <strong>one scheduler per logical CPU</strong>. Every request becomes one or more <strong>tasks</strong>, and each task is bound to a <strong>worker thread</strong> that runs on a scheduler and gives up its turn voluntarily every few milliseconds.</p>
+<p>So a connection doesn't own a thread, and the number of threads is limited. <strong>max worker threads</strong> defaults to 0, which means automatic. On 64-bit SQL Server, from 2016 SP2 on, the documented formula is 512 workers for up to 4 logical CPUs, then <code>512 + (CPUs − 4) × 16</code> up to 64 CPUs, and <code>512 + (CPUs − 4) × 32</code> above that. A 16-CPU server gets 704.</p>
+<p>When every worker is busy, new tasks wait in the scheduler's work queue and you see the <strong>THREADPOOL</strong> wait. New logins can time out, and the server looks dead while CPU is low. The cause is rarely "too few threads". It's usually a long blocking chain (hundreds of sessions waiting on one lock, each holding a worker) or wide parallel plans that use many workers per query.</p>
+<p>Two settings control that <strong>parallelism</strong>. <code>MAXDOP</code> caps how many schedulers one query may use, and <code>cost threshold for parallelism</code> (default 5, commonly raised to around 50) decides which queries go parallel at all. Parallel waits show up as <code>CXPACKET</code> and <code>CXCONSUMER</code>.</p>
+<p>You can watch all this in the DMVs, SQL Server's built-in monitoring views: <code>sys.dm_os_wait_stats</code> for the waits, and <code>sys.dm_os_schedulers</code> for the workers (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>).</p>
+<blockquote>⚠️ Production tip: raising max worker threads to fix THREADPOOL usually makes it worse (more memory per thread, more contention). Find the head blocker first, the session that everyone else is waiting for.</blockquote>
+<p>It's the same story as <code>max_connections</code>: the limit is where you see the problem, not where it is. Two more databases, and we can compare them all.</p>`,
         he: `<p>ל-SQL Server יש מערכת הפעלה קטנה משלו, <strong>SQLOS</strong>. היא יוצרת <strong>scheduler אחד לכל CPU לוגי</strong>. כל בקשה הופכת ל-<strong>task</strong> אחד או יותר, וכל task נקשר ל-<strong>worker thread</strong> שרץ על scheduler ומוותר על התור מרצונו כל כמה מילי-שניות.</p>
-<p>ברירת המחדל של <strong>max worker threads</strong> היא 0, כלומר אוטומטי. ב-SQL Server של 64 ביט מגרסה 2016 והלאה הנוסחה המתועדת היא: 512 workers עד 4 מעבדים לוגיים, אחר כך <code>512 + (CPUs − 4) × 16</code> עד 64 מעבדים, ו-<code>512 + (CPUs − 4) × 32</code> מעל זה. שרת עם 16 מעבדים מקבל 704.</p>
-<p>כשכל ה-workers עסוקים, tasks חדשים מחכים בתור של ה-scheduler ורואים את ה-wait בשם <strong>THREADPOOL</strong>. התחברויות חדשות נכשלות ב-timeout, והשרת נראה מת בזמן שה-CPU נמוך. הסיבה הרגילה היא לא "מעט מדי threads", אלא שרשרת חסימות ארוכה (מאות sessions מחכים לנעילה אחת, וכל אחד מחזיק worker) או תוכניות parallel רחבות שאוכלות הרבה workers לכל שאילתה.</p>
-<p><strong>מקביליות:</strong> <code>MAXDOP</code> מגביל על כמה schedulers שאילתה אחת יכולה לרוץ, ו-<code>cost threshold for parallelism</code> (ברירת מחדל 5, ובדרך כלל מעלים לבערך 50) קובע אילו שאילתות בכלל ירוצו במקביל. המתנות של מקביליות מופיעות כ-<code>CXPACKET</code> ו-<code>CXCONSUMER</code>. עוקבים דרך ה-DMVs: <code>sys.dm_os_schedulers</code> (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>) ו-<code>sys.dm_os_wait_stats</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: להעלות את max worker threads כדי לתקן THREADPOOL בדרך כלל מחמיר את המצב (יותר זיכרון לכל thread, יותר תחרות). קודם מוצאים את ה-head blocker.</blockquote>`
+<p>כלומר, לחיבור אין thread משלו, ומספר ה-threads מוגבל. ברירת המחדל של <strong>max worker threads</strong> היא 0, כלומר אוטומטי. ב-SQL Server של 64 ביט, מגרסה 2016 SP2 והלאה, הנוסחה המתועדת היא 512 workers עד 4 מעבדים לוגיים, אחר כך <code>512 + (CPUs − 4) × 16</code> עד 64 מעבדים, ו-<code>512 + (CPUs − 4) × 32</code> מעל זה. שרת עם 16 מעבדים מקבל 704.</p>
+<p>כשכל ה-workers עסוקים, tasks חדשים מחכים בתור של ה-scheduler ורואים את ה-wait בשם <strong>THREADPOOL</strong>. התחברויות חדשות נכשלות ב-timeout, והשרת נראה מת בזמן שה-CPU נמוך. הסיבה היא כמעט אף פעם לא "מעט מדי threads". בדרך כלל זו שרשרת חסימות ארוכה (מאות sessions מחכים לנעילה אחת, וכל אחד מחזיק worker), או תוכניות parallel רחבות שלוקחות הרבה workers לכל שאילתה.</p>
+<p>שתי הגדרות שולטות ב<strong>מקביליות</strong> הזאת. <code>MAXDOP</code> מגביל על כמה schedulers שאילתה אחת יכולה לרוץ, ו-<code>cost threshold for parallelism</code> (ברירת מחדל 5, ובדרך כלל מעלים לבערך 50) קובע אילו שאילתות בכלל ירוצו במקביל. המתנות של מקביליות מופיעות כ-<code>CXPACKET</code> ו-<code>CXCONSUMER</code>.</p>
+<p>את כל זה רואים ב-DMVs, ה-views המובנים של SQL Server לניטור: <code>sys.dm_os_wait_stats</code> בשביל ההמתנות, ו-<code>sys.dm_os_schedulers</code> בשביל ה-workers (<code>current_workers_count</code>, <code>active_workers_count</code>, <code>runnable_tasks_count</code>, <code>work_queue_count</code>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: להעלות את max worker threads כדי לתקן THREADPOOL בדרך כלל מחמיר את המצב (יותר זיכרון לכל thread, יותר תחרות). קודם מוצאים את ה-head blocker, ה-session שכל השאר מחכים לו.</blockquote>
+<p>זה אותו סיפור כמו <code>max_connections</code>: המגבלה היא המקום שבו רואים את הבעיה, לא המקום שבו היא נמצאת. עוד שני מסדי נתונים, ואפשר להשוות את כולם.</p>`
       }
     },
     {
-      h: { en: "MySQL and Redis, and the side-by-side table", he: "MySQL ו-Redis, וטבלת ההשוואה" },
+      h: { en: "MySQL and Redis, and all four side by side", he: "MySQL ו-Redis, וכל הארבעה זה ליד זה" },
       body: {
-        en: `<p><strong>MySQL</strong> uses one thread per connection by default. The thread pool (MySQL Enterprise, Percona Server, MariaDB with <code>thread_handling=pool-of-threads</code>) puts many connections on a few groups of threads, which keeps throughput steady at thousands of connections. InnoDB has its own background threads: purge, page cleaners, read and write I/O threads. <code>innodb_thread_concurrency</code> (default 0 = unlimited) can cap threads inside InnoDB.</p>
-<p><strong>Redis</strong> runs every command on one main thread, so one slow command (<code>KEYS *</code>, a huge <code>LRANGE</code>) stalls everyone. <code>io-threads</code> only parallelize reading and writing sockets, not command execution. See <a href="#/lesson/redis-deep">Redis in depth</a>.</p>
+        en: `<p><strong>MySQL</strong> is in the middle: one thread per connection by default, lighter than a process but still one for each client. A thread pool (MySQL Enterprise, Percona Server, or MariaDB with <code>thread_handling=pool-of-threads</code>) puts many connections on a few groups of threads, which keeps throughput steady at thousands of connections. InnoDB, its storage engine, has background threads of its own: purge, page cleaners, read and write I/O threads. <code>innodb_thread_concurrency</code> (default 0 = unlimited) can cap the threads working inside InnoDB.</p>
+<p><strong>Redis</strong> goes to the other extreme and runs every command on one main thread. Nothing fights over locks, but one slow command (<code>KEYS *</code>, a huge <code>LRANGE</code>) stalls everyone. The <code>io-threads</code> setting only parallelizes reading and writing sockets, not command execution. There's more in <a href="#/lesson/redis-deep">Redis in depth</a>.</p>
+<p>Here are the four together. The first row explains most of the others, and the last one tells you where to look during an incident:</p>
 <table><tr><th></th><th>PostgreSQL</th><th>SQL Server</th><th>MySQL</th><th>Redis</th></tr>
 <tr><td>Unit of execution</td><td>Process per connection</td><td>Worker thread per task, on SQLOS schedulers</td><td>Thread per connection (or thread pool)</td><td>One main thread</td></tr>
 <tr><td>Default limit</td><td><code>max_connections</code> 100</td><td>max worker threads auto (512+)</td><td><code>max_connections</code> 151</td><td><code>maxclients</code> 10000</td></tr>
 <tr><td>Parallel query</td><td>Parallel workers, 2 per Gather by default</td><td>MAXDOP + cost threshold</td><td>Limited (some parallel reads in InnoDB)</td><td>No</td></tr>
-<tr><td>How to see it</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code>, wait stats</td><td><code>SHOW PROCESSLIST</code>, <code>Threads_running</code></td><td><code>INFO clients</code>, <code>SLOWLOG</code></td></tr></table>`,
-        he: `<p><strong>MySQL</strong> משתמש כברירת מחדל ב-thread אחד לכל חיבור. ה-thread pool (ב-MySQL Enterprise, ב-Percona Server וב-MariaDB עם <code>thread_handling=pool-of-threads</code>) מושיב הרבה חיבורים על כמה קבוצות קטנות של threads, וכך ה-throughput נשאר יציב גם באלפי חיבורים. ל-InnoDB יש threads רקע משלו: purge, page cleaners ו-threads של קריאה וכתיבה לדיסק. <code>innodb_thread_concurrency</code> (ברירת מחדל 0, כלומר בלי הגבלה) יכול להגביל threads בתוך InnoDB.</p>
-<p><strong>Redis</strong> מריץ כל פקודה על thread ראשי אחד, ולכן פקודה איטית אחת (<code>KEYS *</code>, או <code>LRANGE</code> ענק) עוצרת את כולם. <code>io-threads</code> מקבילים רק קריאה וכתיבה של sockets, לא את הרצת הפקודות. ראה <a href="#/lesson/redis-deep">Redis לעומק</a>.</p>
+<tr><td>How to see it</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code>, wait stats</td><td><code>SHOW PROCESSLIST</code>, <code>Threads_running</code></td><td><code>INFO clients</code>, <code>SLOWLOG</code></td></tr></table>
+<p>The defaults are far apart, from 100 to 10,000, and that doesn't make one database a hundred times stronger. It reflects how much each connection costs. In all of them, the cores are still the real limit.</p>
+<p>So why do applications keep crossing the limit? Because nobody asks for 800 connections. They get multiplied.</p>`,
+        he: `<p><strong>MySQL</strong> נמצא באמצע: כברירת מחדל thread אחד לכל חיבור, קל יותר מתהליך, אבל עדיין אחד לכל לקוח. thread pool (ב-MySQL Enterprise, ב-Percona Server וב-MariaDB עם <code>thread_handling=pool-of-threads</code>) מושיב הרבה חיבורים על כמה קבוצות קטנות של threads, וכך ה-throughput נשאר יציב גם באלפי חיבורים. ל-InnoDB, מנוע האחסון, יש threads רקע משלו: purge, page cleaners ו-threads של קריאה וכתיבה לדיסק. <code>innodb_thread_concurrency</code> (ברירת מחדל 0, כלומר בלי הגבלה) יכול להגביל את ה-threads שעובדים בתוך InnoDB.</p>
+<p><strong>Redis</strong> הולך לקיצוניות השנייה ומריץ כל פקודה על thread ראשי אחד. אף אחד לא רב על נעילות, אבל פקודה איטית אחת (<code>KEYS *</code>, או <code>LRANGE</code> ענק) עוצרת את כולם. ההגדרה <code>io-threads</code> מקבילה רק קריאה וכתיבה של sockets, לא את הרצת הפקודות. יש עוד בשיעור <a href="#/lesson/redis-deep">Redis לעומק</a>.</p>
+<p>הנה הארבעה ביחד. השורה הראשונה מסבירה את רוב האחרות, והאחרונה אומרת לך איפה להסתכל בזמן תקלה:</p>
 <table><tr><th></th><th>PostgreSQL</th><th>SQL Server</th><th>MySQL</th><th>Redis</th></tr>
 <tr><td>יחידת הריצה</td><td>תהליך לכל חיבור</td><td>worker thread לכל task, על schedulers של SQLOS</td><td>thread לכל חיבור (או thread pool)</td><td>thread ראשי אחד</td></tr>
 <tr><td>מגבלת ברירת מחדל</td><td><code>max_connections</code> 100</td><td>max worker threads אוטומטי (512 ומעלה)</td><td><code>max_connections</code> 151</td><td><code>maxclients</code> 10000</td></tr>
 <tr><td>שאילתות במקביל</td><td>parallel workers, ברירת מחדל 2 לכל Gather</td><td>MAXDOP ו-cost threshold</td><td>מוגבל (חלק מהקריאות ב-InnoDB)</td><td>אין</td></tr>
-<tr><td>איך רואים את זה</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code> ו-wait stats</td><td><code>SHOW PROCESSLIST</code> ו-<code>Threads_running</code></td><td><code>INFO clients</code> ו-<code>SLOWLOG</code></td></tr></table>`
+<tr><td>איך רואים את זה</td><td><code>pg_stat_activity</code></td><td><code>sys.dm_os_schedulers</code> ו-wait stats</td><td><code>SHOW PROCESSLIST</code> ו-<code>Threads_running</code></td><td><code>INFO clients</code> ו-<code>SLOWLOG</code></td></tr></table>
+<p>ברירות המחדל רחוקות זו מזו, מ-100 ועד 10,000, וזה לא אומר שמסד נתונים אחד חזק פי מאה. זה משקף כמה עולה כל חיבור. אצל כולם, המגבלה האמיתית היא עדיין הליבות.</p>
+<p>אז למה אפליקציות ממשיכות לעבור את המגבלה? כי אף אחד לא מבקש 800 חיבורים. הם מוכפלים.</p>`
       }
     },
     {
-      h: { en: "App workers multiply: the connection budget", he: "ה-workers של האפליקציה מוכפלים: תקציב החיבורים" },
+      h: { en: "The multiplication that breaks production: a connection budget", he: "הכפל ששובר את הפרודקשן: תקציב חיבורים" },
       body: {
-        en: `<p>The most common production incident here is plain multiplication. Each app process has its own pool, and they add up:</p>
+        en: `<p>The most common incident here is plain multiplication. Each app process has its own pool, and the pools add up. Follow the first line, and then see what autoscaling does to it:</p>
 <pre>20 Pods × 4 gunicorn workers × pool_size 10 = 800 possible connections
 PostgreSQL max_connections                  = 100
 HPA scales to 40 Pods during a spike        = 1,600
 -&gt; FATAL: sorry, too many clients already
 -&gt; FATAL: remaining connection slots are reserved for ...</pre>
-<p>It usually appears during a deploy (old and new Pods both hold pools) or an autoscale event, exactly when you need the database most. Fixes, in order:</p>
+<p>A pool of 10 looked modest to whoever wrote it, and it became 800, then 1,600, against a limit of 100. PostgreSQL doesn't queue the extra connections. It rejects them, and that's the error from our opening.</p>
+<p>It usually appears during a deploy (old and new Pods both hold pools) or an autoscale event, exactly when you need the database most. Fix it in this order:</p>
 <ol>
 <li><strong>Write the budget down:</strong> max Pods × processes per Pod × pool size ≤ the database limit minus a reserve for admins, replication and migrations.</li>
 <li><strong>Shrink pools:</strong> a web process that serves 4 requests at a time doesn't need 10 connections.</li>
-<li><strong>Put a pooler in the middle:</strong> PgBouncer in transaction mode or RDS Proxy, so app connections are cheap and real backends stay near the "cores × 2" target.</li>
+<li><strong>Put a pooler in the middle:</strong> with PgBouncer in transaction mode or RDS Proxy, app connections are cheap and real backends stay near the "cores × 2" target.</li>
 <li><strong>Queue the work:</strong> heavy jobs go through a queue with a fixed number of consumers, so concurrency on the database is a number you choose, not an accident of scaling.</li>
 </ol>
-<p>Thread pools inside the app follow the same logic: see <a href="#/lesson/runtime-threads-in-containers">threads and pools inside containers</a> and <a href="#/lesson/pr-concurrency-parallelism">concurrency vs parallelism</a>.</p>`,
-        he: `<p>האירוע הכי נפוץ בפרודקשן בנושא הזה הוא כפל פשוט. לכל תהליך של האפליקציה יש pool משלו, והם מצטברים:</p>
+<p>Thread pools inside the app follow the same logic: see <a href="#/lesson/runtime-threads-in-containers">threads and pools inside containers</a> and <a href="#/lesson/pr-concurrency-parallelism">concurrency vs parallelism</a>.</p>
+<p>What if the budget is fine, and the database is still slow?</p>`,
+        he: `<p>האירוע הכי נפוץ בנושא הזה הוא כפל פשוט. לכל תהליך של האפליקציה יש pool משלו, וה-pools מצטברים. עקוב אחרי השורה הראשונה, ואז ראה מה ה-autoscaling עושה לה:</p>
 <pre>20 Pods × 4 gunicorn workers × pool_size 10 = 800 possible connections
 PostgreSQL max_connections                  = 100
 HPA scales to 40 Pods during a spike        = 1,600
 -&gt; FATAL: sorry, too many clients already
 -&gt; FATAL: remaining connection slots are reserved for ...</pre>
-<p>זה בדרך כלל קורה בזמן deploy (גם ה-Pods הישנים וגם החדשים מחזיקים pools) או ב-autoscale, בדיוק כשהכי צריך את מסד הנתונים. התיקונים, לפי הסדר:</p>
+<p>pool של 10 נראה צנוע למי שכתב אותו, והוא הפך ל-800 ואחר כך ל-1,600, מול מגבלה של 100. PostgreSQL לא מכניס את החיבורים העודפים לתור. הוא דוחה אותם, וזו השגיאה מתחילת השיעור.</p>
+<p>זה בדרך כלל קורה בזמן deploy (גם ה-Pods הישנים וגם החדשים מחזיקים pools) או ב-autoscale, בדיוק כשהכי צריך את מסד הנתונים. מתקנים לפי הסדר הזה:</p>
 <ol>
 <li><strong>לכתוב את התקציב:</strong> מקסימום Pods כפול תהליכים לכל Pod כפול גודל ה-pool, קטן או שווה למגבלה של מסד הנתונים פחות רזרבה לאדמינים, replication ו-migrations.</li>
 <li><strong>להקטין pools:</strong> תהליך web שמשרת 4 בקשות במקביל לא צריך 10 חיבורים.</li>
-<li><strong>לשים pooler באמצע:</strong> PgBouncer במצב transaction או RDS Proxy, כך שחיבורים מהאפליקציה זולים, וה-backends האמיתיים נשארים קרוב ליעד של "ליבות כפול 2".</li>
+<li><strong>לשים pooler באמצע:</strong> עם PgBouncer במצב transaction או RDS Proxy החיבורים מהאפליקציה זולים, וה-backends האמיתיים נשארים קרוב ליעד של "ליבות כפול 2".</li>
 <li><strong>להעביר עבודה לתור:</strong> עבודות כבדות עוברות דרך תור עם מספר קבוע של צרכנים, וכך ה-concurrency על מסד הנתונים הוא מספר שאתה בוחר, לא תוצאה מקרית של scaling.</li>
 </ol>
-<p>thread pools בתוך האפליקציה עובדים באותו היגיון: ראה <a href="#/lesson/runtime-threads-in-containers">threads ו-pools בתוך קונטיינרים</a> ו-<a href="#/lesson/pr-concurrency-parallelism">concurrency מול parallelism</a>.</p>`
+<p>thread pools בתוך האפליקציה עובדים באותו היגיון: ראה <a href="#/lesson/runtime-threads-in-containers">threads ו-pools בתוך קונטיינרים</a> ו-<a href="#/lesson/pr-concurrency-parallelism">concurrency מול parallelism</a>.</p>
+<p>ומה אם התקציב בסדר, ומסד הנתונים עדיין איטי?</p>`
       }
     },
     {
-      h: { en: "Debugging: is it the workers or the work?", he: "דיבאג: הבעיה ב-workers או בעבודה?" },
+      h: { en: "When it's still slow: is it the workers or the work?", he: "כשזה עדיין איטי: הבעיה ב-workers או בעבודה?" },
       body: {
-        en: `<p>When a database "is slow", check in this order:</p>
+        en: `<p>Then ask four questions, in this order. Each one narrows the search, and none of them starts with changing a limit:</p>
 <ol>
-<li><strong>How many are active, not connected?</strong> PostgreSQL: count <code>state = 'active'</code> in <code>pg_stat_activity</code>. MySQL: <code>Threads_running</code>, not <code>Threads_connected</code>. Active far above cores means queueing inside the database.</li>
-<li><strong>What are they waiting on?</strong> PostgreSQL <code>wait_event_type</code> (Lock, LWLock, IO, Client). SQL Server wait stats: THREADPOOL (no workers), LCK_M_* (blocking), CXPACKET (parallelism), PAGEIOLATCH (disk).</li>
-<li><strong>Is one session blocking many?</strong> Find the head blocker (<code>pg_blocking_pids()</code>, <code>sys.dm_exec_requests.blocking_session_id</code>). One idle-in-transaction session can pin hundreds of workers.</li>
+<li><strong>How many are active, not connected?</strong> In PostgreSQL count <code>state = 'active'</code> in <code>pg_stat_activity</code>. In MySQL read <code>Threads_running</code>, not <code>Threads_connected</code>. Active far above cores means queueing inside the database.</li>
+<li><strong>What are they waiting on?</strong> In PostgreSQL look at <code>wait_event_type</code> (Lock, LWLock, IO, Client). In SQL Server look at the wait stats: THREADPOOL (no workers), LCK_M_* (blocking), CXPACKET (parallelism), PAGEIOLATCH (disk).</li>
+<li><strong>Is one session blocking many?</strong> Find the head blocker with <code>pg_blocking_pids()</code> or <code>sys.dm_exec_requests.blocking_session_id</code>. One idle-in-transaction session, which opened a transaction and forgot it, can pin hundreds of workers.</li>
 <li><strong>Is it one bad query?</strong> A missing index turns a 2 ms query into a 2 s query, and suddenly you need 1,000× the workers. See <a href="#/lesson/db-query-debugging">debugging slow queries and locks</a>.</li>
 </ol>
-<p>More PostgreSQL depth on pooling and vacuum lives in <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>, and the CPU side in <a href="#/lesson/cpu">CPU: cores and threads</a>.</p>`,
-        he: `<p>כשמסד הנתונים "איטי", בודקים לפי הסדר הזה:</p>
+<p>Go back to the change that opened the lesson. Raising <code>max_connections</code> let more queries in to compete for the same cores. The right fix was outside the database: a smaller budget and a pooler, and then these four questions.</p>
+<p>What to remember: connections are cheap to ask for, but only the cores do the work. For more on pooling and vacuum, continue with <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>. For the CPU side, see <a href="#/lesson/cpu">CPU: cores and threads</a>.</p>`,
+        he: `<p>אז שואלים ארבע שאלות, לפי הסדר הזה. כל אחת מצמצמת את החיפוש, ואף אחת מהן לא מתחילה בשינוי של מגבלה:</p>
 <ol>
-<li><strong>כמה פעילים, לא כמה מחוברים?</strong> ב-PostgreSQL: סופרים <code>state = 'active'</code> ב-<code>pg_stat_activity</code>. ב-MySQL: <code>Threads_running</code>, לא <code>Threads_connected</code>. הרבה יותר פעילים מליבות אומר שיש תור בתוך מסד הנתונים.</li>
-<li><strong>על מה הם מחכים?</strong> ב-PostgreSQL העמודה <code>wait_event_type</code> (Lock, LWLock, IO, Client). ב-SQL Server ה-wait stats: THREADPOOL (אין workers), LCK_M_* (חסימות), CXPACKET (מקביליות), PAGEIOLATCH (דיסק).</li>
-<li><strong>האם session אחד חוסם הרבה אחרים?</strong> מוצאים את ה-head blocker (<code>pg_blocking_pids()</code>, <code>sys.dm_exec_requests.blocking_session_id</code>). session אחד במצב idle in transaction יכול לתקוע מאות workers.</li>
+<li><strong>כמה פעילים, לא כמה מחוברים?</strong> ב-PostgreSQL סופרים <code>state = 'active'</code> ב-<code>pg_stat_activity</code>. ב-MySQL קוראים את <code>Threads_running</code>, לא את <code>Threads_connected</code>. הרבה יותר פעילים מליבות אומר שיש תור בתוך מסד הנתונים.</li>
+<li><strong>על מה הם מחכים?</strong> ב-PostgreSQL מסתכלים בעמודה <code>wait_event_type</code> (Lock, LWLock, IO, Client). ב-SQL Server מסתכלים ב-wait stats: THREADPOOL (אין workers), LCK_M_* (חסימות), CXPACKET (מקביליות), PAGEIOLATCH (דיסק).</li>
+<li><strong>האם session אחד חוסם הרבה אחרים?</strong> מוצאים את ה-head blocker עם <code>pg_blocking_pids()</code> או עם <code>sys.dm_exec_requests.blocking_session_id</code>. session אחד במצב idle in transaction, שפתח טרנזקציה ושכח אותה, יכול לתקוע מאות workers.</li>
 <li><strong>האם זו שאילתה רעה אחת?</strong> אינדקס חסר הופך שאילתה של 2 ms לשאילתה של 2 שניות, ופתאום צריך פי 1,000 workers. ראה <a href="#/lesson/db-query-debugging">דיבאג של שאילתות איטיות ונעילות</a>.</li>
 </ol>
-<p>עוד עומק על pooling ו-vacuum ב-PostgreSQL יש בשיעור <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>, ואת הצד של ה-CPU בשיעור <a href="#/lesson/cpu">CPU: ליבות ו-threads</a>.</p>`
+<p>חזור לשינוי שפתח את השיעור. ההעלאה של <code>max_connections</code> הכניסה עוד שאילתות שמתחרות על אותן ליבות. התיקון הנכון היה מחוץ למסד הנתונים: תקציב קטן יותר ו-pooler, ואחר כך ארבע השאלות האלה.</p>
+<p>מה לזכור: קל לבקש עוד חיבורים, אבל רק הליבות עושות את העבודה. לעומק על pooling ו-vacuum, המשך אל <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>. את הצד של ה-CPU תמצא בשיעור <a href="#/lesson/cpu">CPU: ליבות ו-threads</a>.</p>`
       }
     }
   ],
@@ -5014,6 +5074,14 @@ INFRA.lessons.push({
     en: "Most \"what's the difference between…\" questions have a one-line answer: name the single axis the two differ on, give a picture, then say when you'd pick each. This page is that one line for 40 pairs, with a link to the deep lesson for each.",
     he: "לרוב השאלות מסוג \"מה ההבדל בין…\" יש תשובה של שורה אחת: מציינים את הציר האחד שבו הם שונים, נותנים תמונה, ואז אומרים מתי בוחרים כל אחד. העמוד הזה הוא השורה הזאת ל-40 זוגות, עם קישור לשיעור המעמיק של כל אחד."
   },
+  intro: {
+    en: `<p>In a design review somebody asks: "Do we have a backup of this database?" You answer: "Sure, there's a replica in another region." The room goes quiet. You know both words and you've used both, but at that moment you can't say in one sentence why they aren't the same thing.</p>
+<p>Infrastructure is full of such pairs: two words that appear together, sound alike and get swapped. For almost all of them there is one detail that separates them. This lesson goes over 40 pairs in six groups, with that one detail, a picture to remember it by, and a link to the full lesson. The last section gives you a method for the pairs that aren't here.</p>
+<p>You don't have to read it in one go. A good way to use it is to cover the second column, say the difference aloud, and then check yourself.</p>`,
+    he: `<p>בסקירת תכנון מישהו שואל: "יש לנו backup של מסד הנתונים הזה?" אתה עונה: "ברור, יש replica ב-region אחר." בחדר משתרר שקט. אתה מכיר את שתי המילים והשתמשת בשתיהן, אבל באותו רגע אתה לא מצליח להגיד במשפט אחד למה הן לא אותו דבר.</p>
+<p>עולם התשתיות מלא בזוגות כאלה: שתי מילים שמופיעות יחד, נשמעות דומות ומתחלפות זו בזו. כמעט לכל זוג יש פרט אחד שמפריד. השיעור הזה עובר על 40 זוגות בשש קבוצות, עם הפרט הזה, תמונה שתעזור לזכור אותו וקישור לשיעור המלא. החלק האחרון נותן לך שיטה לזוגות שלא נמצאים כאן.</p>
+<p>לא חייבים לקרוא הכל ברצף. דרך טובה להשתמש בו: לכסות את העמודה השנייה, להגיד את ההבדל בקול, ואז לבדוק את עצמך.</p>`
+  },
   analogy: {
     en: "Twins in a class photo. You can't tell them apart by staring at the whole picture, but once someone tells you \"the one with the scar on the chin\", you never mix them up again. Every confusing pair has its scar: one detail that separates them. Learn the scar, not the whole face.",
     he: "תאומים בתמונת מחזור. אם מסתכלים על כל התמונה אי אפשר להבדיל ביניהם, אבל ברגע שמישהו אומר לך \"זה עם הצלקת בסנטר\", אתה לא מתבלבל יותר אף פעם. לכל זוג מבלבל יש צלקת כזאת: פרט אחד שמפריד ביניהם. לומדים את הצלקת, לא את כל הפנים."
@@ -5022,7 +5090,8 @@ INFRA.lessons.push({
     {
       h: { en: "Running code: how work gets done", he: "הרצת קוד: איך העבודה מתבצעת" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>The first group is about how a program gets work done. These words come up whenever a service is slow and somebody suggests "let's add threads". To know if that would help, you need to know which of these situations you're in:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>Concurrency vs parallelism</strong></td><td>Concurrency = many tasks <em>in progress</em> at once (interleaved). Parallelism = many tasks <em>executing</em> at the same instant (needs several cores).</td><td>One cook juggling 3 pans vs 3 cooks each at a pan</td><td><a href="#/lesson/pr-concurrency-parallelism">Concurrency vs parallelism</a></td></tr>
 <tr><td><strong>Process vs thread</strong></td><td>A process has its own memory; threads share their process's memory. A crash or leak in one thread hits all of them.</td><td>Separate apartments vs roommates sharing one kitchen</td><td><a href="#/lesson/processes-linux">Processes &amp; signals</a></td></tr>
 <tr><td><strong>Sync vs async</strong></td><td>Sync: the caller waits for the answer. Async: the caller moves on and gets the answer later (callback, future, queue).</td><td>A phone call vs a text message</td><td><a href="#/lesson/arch-sync-vs-async">Sync vs async</a></td></tr>
@@ -5030,8 +5099,11 @@ INFRA.lessons.push({
 <tr><td><strong>CPU-bound vs I/O-bound</strong></td><td>CPU-bound is limited by computing (more cores help). I/O-bound is limited by waiting on disk/network (more concurrency helps).</td><td>A chef chopping vs a chef waiting for the oven</td><td><a href="#/lesson/cpu">CPU</a></td></tr>
 <tr><td><strong>Multithreading vs multiprocessing</strong></td><td>Threads share memory and are cheap; processes are isolated and get around Python's GIL for CPU work.</td><td>One team in one room vs several teams in separate buildings</td><td><a href="#/lesson/py-gil-free-threading">GIL &amp; multiprocessing</a></td></tr>
 <tr><td><strong>Event loop vs thread pool</strong></td><td>Event loop: one thread juggles thousands of waiting I/O tasks. Thread pool: N threads, each runs one task at a time.</td><td>One waiter for many tables vs one waiter per table</td><td><a href="#/lesson/pr-event-loop">The event loop</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>One question connects most of the rows: is the work computing, or is it waiting? Waiting work can share one core, so concurrency, async calls and an event loop help. Computing work needs its own core, so only parallelism helps. That's why adding threads can speed up an API that waits for a database, and do nothing for image resizing in Python.</p>
+<p>Once the code runs, people ask how well it runs. The words for that are just as easy to mix.</p>`,
+        he: `<p>הקבוצה הראשונה עוסקת באיך תוכנית מבצעת עבודה. המילים האלה עולות בכל פעם ששירות איטי ומישהו מציע "בוא נוסיף threads". כדי לדעת אם זה יעזור, צריך לדעת באיזה מהמצבים האלה אתה נמצא:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>Concurrency מול parallelism</strong></td><td>Concurrency אומר הרבה משימות <em>בתהליך</em> באותו זמן, לסירוגין. Parallelism אומר הרבה משימות <em>רצות</em> באותו רגע ממש, וזה דורש כמה ליבות.</td><td>טבח אחד שמתמרן בין 3 מחבתות, מול 3 טבחים שכל אחד ליד מחבת</td><td><a href="#/lesson/pr-concurrency-parallelism">Concurrency מול parallelism</a></td></tr>
 <tr><td><strong>Process מול thread</strong></td><td>ל-process יש זיכרון משלו. Threads חולקים את הזיכרון של ה-process שלהם, אז קריסה או דליפה ב-thread אחד פוגעת בכולם.</td><td>דירות נפרדות מול שותפים שחולקים מטבח אחד</td><td><a href="#/lesson/processes-linux">Processes ו-signals</a></td></tr>
 <tr><td><strong>Sync מול async</strong></td><td>ב-sync מי שקורא מחכה לתשובה. ב-async הוא ממשיך הלאה ומקבל את התשובה אחר כך (callback, future או תור).</td><td>שיחת טלפון מול הודעת טקסט</td><td><a href="#/lesson/arch-sync-vs-async">Sync מול async</a></td></tr>
@@ -5039,34 +5111,43 @@ INFRA.lessons.push({
 <tr><td><strong>CPU-bound מול I/O-bound</strong></td><td>CPU-bound מוגבל בחישוב, ועוד ליבות עוזרות. I/O-bound מוגבל בהמתנה לדיסק או לרשת, ועוד concurrency עוזר.</td><td>טבח שחותך מול טבח שמחכה לתנור</td><td><a href="#/lesson/cpu">CPU</a></td></tr>
 <tr><td><strong>Multithreading מול multiprocessing</strong></td><td>Threads חולקים זיכרון וזולים. Processes מבודדים, ועוקפים את ה-GIL של Python בעבודת CPU.</td><td>צוות אחד בחדר אחד מול כמה צוותים בבניינים נפרדים</td><td><a href="#/lesson/py-gil-free-threading">GIL ו-multiprocessing</a></td></tr>
 <tr><td><strong>Event loop מול thread pool</strong></td><td>Event loop: thread אחד מתמרן אלפי משימות שמחכות ל-I/O. Thread pool: N threads, וכל אחד מריץ משימה אחת בכל פעם.</td><td>מלצר אחד להרבה שולחנות מול מלצר לכל שולחן</td><td><a href="#/lesson/pr-event-loop">ה-event loop</a></td></tr>
-</table>`
+</table>
+<p>שאלה אחת מחברת את רוב השורות: העבודה היא חישוב, או המתנה? עבודה שמחכה יכולה לחלוק ליבה אחת, ולכן concurrency, קריאות async ו-event loop עוזרים. עבודה שמחשבת צריכה ליבה משלה, ולכן רק parallelism עוזר. בגלל זה הוספת threads יכולה להאיץ API שמחכה למסד נתונים, ולא לשנות כלום בהקטנת תמונות ב-Python.</p>
+<p>אחרי שהקוד רץ, שואלים כמה טוב הוא רץ. גם את המילים של השאלה הזאת קל לבלבל.</p>`
       }
     },
     {
       h: { en: "Performance: how fast, how much, how full", he: "ביצועים: כמה מהר, כמה הרבה, כמה מלא" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>"The system is slow" can mean that one request takes long, that too few requests get through, or that a queue has formed. Each has a different fix. In this table notice that every pair separates two measurements people report as if they were one:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>Throughput vs capacity</strong></td><td>Throughput = work actually done per second right now. Capacity = the most it can do per second while still meeting its SLO.</td><td>Cars passing per hour today vs the most the road carries before jamming</td><td><a href="#/lesson/perf-throughput-capacity-latency">Throughput, capacity, latency</a></td></tr>
 <tr><td><strong>Latency vs bandwidth</strong></td><td>Latency = how long one item takes to arrive. Bandwidth = how many items fit through per second. A fat pipe can still be slow.</td><td>Length of the highway vs number of lanes</td><td><a href="#/lesson/latency-numbers">Latency numbers</a></td></tr>
 <tr><td><strong>Average vs p99</strong></td><td>The average hides the slow tail; p99 = the time 99% of requests beat. Users feel the tail.</td><td>"Average commute 20 min" vs "1 day in 100 it takes 2 hours"</td><td><a href="#/lesson/staff-queueing-tail-latency">Tail latency</a></td></tr>
 <tr><td><strong>Scale up vs scale out</strong></td><td>Up (vertical) = a bigger machine. Out (horizontal) = more machines. Up is simple but has a ceiling; out needs stateless design.</td><td>A bigger truck vs more trucks</td><td><a href="#/lesson/arch-scaling">Scaling</a></td></tr>
 <tr><td><strong>Utilization vs saturation</strong></td><td>Utilization = % of time the resource is busy. Saturation = work waiting in line because it is busy. Saturation is what hurts latency.</td><td>The cashier is busy vs the line behind the cashier</td><td><a href="#/lesson/obs-golden-signals">Golden signals &amp; USE</a></td></tr>
 <tr><td><strong>Cold vs warm cache</strong></td><td>Cold = empty after a restart or deploy, so every request misses and hits the DB. Warm = filled with the hot keys.</td><td>An empty fridge after a trip vs a stocked one</td><td><a href="#/lesson/arch-caching">Caching</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>These pairs also build on each other. When throughput comes close to capacity, saturation starts. Then the p99 climbs, long before the average shows anything. So a dashboard that shows only utilization and an average can look calm while users wait.</p>
+<p>A common way to absorb such load is to put a queue in the middle. That opens a new group of names.</p>`,
+        he: `<p>"המערכת איטית" יכול להגיד שבקשה אחת לוקחת הרבה זמן, שעוברות מעט מדי בקשות, או שנוצר תור. לכל אחד מאלה יש תיקון אחר. שים לב שבטבלה הזאת כל זוג מפריד בין שני מדדים שמדווחים עליהם כאילו הם אחד:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>Throughput מול capacity</strong></td><td>Throughput הוא כמה עבודה באמת נעשית בשנייה עכשיו. Capacity הוא המקסימום בשנייה שהמערכת עושה ועדיין עומדת ב-SLO.</td><td>כמה מכוניות עוברות בשעה היום, מול כמה הכביש מעביר לפני שנוצר פקק</td><td><a href="#/lesson/perf-throughput-capacity-latency">Throughput, capacity ו-latency</a></td></tr>
 <tr><td><strong>Latency מול bandwidth</strong></td><td>Latency הוא כמה זמן לוקח לפריט אחד להגיע. Bandwidth הוא כמה פריטים עוברים בשנייה. גם צינור רחב יכול להיות איטי.</td><td>האורך של הכביש מול מספר הנתיבים</td><td><a href="#/lesson/latency-numbers">מספרי latency</a></td></tr>
 <tr><td><strong>ממוצע מול p99</strong></td><td>הממוצע מסתיר את הזנב האיטי. p99 הוא הזמן ש-99% מהבקשות מהירות ממנו, והמשתמשים מרגישים את הזנב.</td><td>\"נסיעה ממוצעת של 20 דקות\" מול \"פעם ב-100 ימים זה לוקח שעתיים\"</td><td><a href="#/lesson/staff-queueing-tail-latency">Tail latency</a></td></tr>
 <tr><td><strong>Scale up מול scale out</strong></td><td>Up (אנכי) זה מכונה גדולה יותר. Out (אופקי) זה יותר מכונות. Up פשוט אבל יש לו תקרה, ו-out דורש תכנון stateless.</td><td>משאית גדולה יותר מול עוד משאיות</td><td><a href="#/lesson/arch-scaling">Scaling</a></td></tr>
 <tr><td><strong>Utilization מול saturation</strong></td><td>Utilization הוא אחוז הזמן שהמשאב עסוק. Saturation הוא העבודה שמחכה בתור כי הוא עסוק, וזה מה שפוגע ב-latency.</td><td>הקופאי עסוק, מול התור שמאחורי הקופאי</td><td><a href="#/lesson/obs-golden-signals">Golden signals ו-USE</a></td></tr>
 <tr><td><strong>Cache קר מול cache חם</strong></td><td>קר הוא ריק אחרי restart או deploy, אז כל בקשה מפספסת ופוגעת ב-DB. חם כבר מלא במפתחות הפופולריים.</td><td>מקרר ריק אחרי חופשה מול מקרר מלא</td><td><a href="#/lesson/arch-caching">Caching</a></td></tr>
-</table>`
+</table>
+<p>הזוגות האלה גם נבנים זה על זה. כשה-throughput מתקרב ל-capacity, מתחיל saturation. אז ה-p99 עולה, הרבה לפני שהממוצע מראה משהו. לכן dashboard שמציג רק utilization וממוצע יכול להיראות רגוע בזמן שהמשתמשים מחכים.</p>
+<p>דרך נפוצה לספוג עומס כזה היא לשים תור באמצע. זה פותח קבוצה חדשה של שמות.</p>`
       }
     },
     {
       h: { en: "Messaging: queues, topics, streams and Azure's four services", he: "הודעות: תורים, topics, streams וארבעת השירותים של Azure" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>Two services shouldn't always call each other directly, so we put a broker between them. Then the choices start, and product names hide the real question: what happens to a message after somebody reads it? Keep that question in mind as you go down the rows:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>Queue vs topic vs stream</strong></td><td>Queue: each message goes to one worker, then is deleted. Topic (pub/sub): every subscriber gets a copy. Stream (log): messages are kept, each reader tracks its own position and can replay.</td><td>A to-do pile vs a newsletter vs a recorded TV channel</td><td><a href="#/lesson/pr-queue-kinds">Kinds of queues</a></td></tr>
 <tr><td><strong>RabbitMQ vs Kafka</strong></td><td>RabbitMQ: a smart broker that routes messages to queues and deletes them on ack. Kafka: a partitioned log that keeps messages for days so many groups can read and replay them.</td><td>A post office sorting letters vs a library keeping every newspaper</td><td><a href="#/lesson/arch-brokers">Brokers</a></td></tr>
 <tr><td><strong>Message vs event vs command</strong></td><td>Command: "do this" (one handler, may be refused). Event: "this happened" (any number of listeners, a fact). Message: the envelope that carries either.</td><td>"Please pay the bill" vs "The bill was paid" vs the envelope</td><td><a href="#/lesson/cloud-event-services">Cloud eventing</a></td></tr>
@@ -5074,8 +5155,12 @@ INFRA.lessons.push({
 <tr><td><strong>At-most / at-least / exactly-once</strong></td><td>At-most: may lose, never duplicates. At-least: never loses, may duplicate. Exactly-once in practice = at-least-once + idempotent processing.</td><td>Shout once vs repeat until you hear "got it" vs repeat, and the listener ignores repeats</td><td><a href="#/lesson/staff-exactly-once">Exactly-once</a></td></tr>
 <tr><td><strong>Service Bus vs Event Grid vs Event Hubs vs IoT Hub</strong></td><td>Service Bus: enterprise queue for commands. Event Grid: push router for "something happened" notifications. Event Hubs: high-volume stream (Kafka-like). IoT Hub: Event Hubs plus device identity and cloud-to-device control.</td><td>Registered mail vs a doorbell vs a conveyor belt vs a conveyor belt with a badge reader and a walkie-talkie</td><td><a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure messaging compared</a></td></tr>
 <tr><td><strong>Broker queue vs a queue table in the DB</strong></td><td>A DB queue (SQL Server Service Broker, Postgres <code>SKIP LOCKED</code>) commits in the same transaction as your data, with no new infra. A broker scales further and supports fan-out and replay.</td><td>A notes tray on your own desk vs a central mail room</td><td><a href="#/lesson/db-native-queues-service-broker">Queues inside the DB</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>If the message disappears after one worker handled it, you have a queue. If each subscriber gets a copy, it's a topic. If it stays and can be read again, it's a stream. The product names, including the four from Azure, are mostly answers to this question with extra features around them.</p>
+<p>One row matters in every one of them. At-least-once delivery is what you'll usually get, so assume that a message can arrive twice.</p>
+<p>The last row already touched the database, and that's where the next group lives.</p>`,
+        he: `<p>שני שירותים לא תמיד צריכים לקרוא זה לזה ישירות, אז שמים ביניהם broker. ואז מתחילות הבחירות, ושמות המוצרים מסתירים את השאלה האמיתית: מה קורה להודעה אחרי שמישהו קרא אותה? זכור את השאלה הזאת כשאתה יורד בשורות:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>Queue מול topic מול stream</strong></td><td>Queue: כל הודעה הולכת ל-worker אחד ונמחקת. Topic (pub/sub): כל מנוי מקבל עותק. Stream (log): ההודעות נשמרות, כל קורא זוכר איפה הוא, ואפשר לקרוא שוב.</td><td>ערימת משימות מול ניוזלטר מול ערוץ טלוויזיה מוקלט</td><td><a href="#/lesson/pr-queue-kinds">סוגי תורים</a></td></tr>
 <tr><td><strong>RabbitMQ מול Kafka</strong></td><td>RabbitMQ הוא broker חכם שמנתב הודעות לתורים ומוחק אותן אחרי ack. Kafka הוא log מחולק ל-partitions ששומר הודעות ימים, כך שהרבה קבוצות קוראות ויכולות לקרוא שוב.</td><td>סניף דואר שממיין מכתבים מול ספרייה ששומרת כל עיתון</td><td><a href="#/lesson/arch-brokers">Brokers</a></td></tr>
 <tr><td><strong>Message מול event מול command</strong></td><td>Command: \"תעשה את זה\", יש handler אחד והוא יכול לסרב. Event: \"זה קרה\", עובדה שכל מספר של מאזינים מקבל. Message: המעטפה שנושאת כל אחד מהם.</td><td>\"תשלם בבקשה את החשבון\" מול \"החשבון שולם\" מול המעטפה</td><td><a href="#/lesson/cloud-event-services">שירותי אירועים בענן</a></td></tr>
@@ -5083,13 +5168,17 @@ INFRA.lessons.push({
 <tr><td><strong>At-most, at-least ו-exactly-once</strong></td><td>At-most: יכול לאבד, אף פעם לא כפול. At-least: אף פעם לא מאבד, יכול להכפיל. Exactly-once בפועל הוא at-least-once ועוד עיבוד idempotent.</td><td>לצעוק פעם אחת, מול לחזור עד ששומעים \"קיבלתי\", מול לחזור והשומע מתעלם מחזרות</td><td><a href="#/lesson/staff-exactly-once">Exactly-once</a></td></tr>
 <tr><td><strong>Service Bus, Event Grid, Event Hubs ו-IoT Hub</strong></td><td>Service Bus: תור ארגוני לפקודות. Event Grid: נתב push להתראות \"משהו קרה\". Event Hubs: stream בנפח גבוה, בסגנון Kafka. IoT Hub: כמו Event Hubs ועוד זהות לכל מכשיר ושליטה מהענן למכשיר.</td><td>דואר רשום, פעמון בדלת, מסוע, ומסוע עם קורא תגים ומכשיר קשר</td><td><a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">השוואת שירותי ההודעות של Azure</a></td></tr>
 <tr><td><strong>תור ב-broker מול טבלת תור ב-DB</strong></td><td>תור בתוך ה-DB (Service Broker של SQL Server, או <code>SKIP LOCKED</code> ב-Postgres) נכנס לאותה טרנזקציה עם הדאטה שלך, בלי תשתית חדשה. Broker גדל רחוק יותר ותומך ב-fan-out וב-replay.</td><td>מגש פתקים על השולחן שלך מול חדר דואר מרכזי</td><td><a href="#/lesson/db-native-queues-service-broker">תורים בתוך ה-DB</a></td></tr>
-</table>`
+</table>
+<p>אם ההודעה נעלמת אחרי ש-worker אחד טיפל בה, זה queue. אם כל מנוי מקבל עותק, זה topic. אם היא נשארת ואפשר לקרוא אותה שוב, זה stream. שמות המוצרים, כולל הארבעה של Azure, הם בעיקר תשובות לשאלה הזאת עם יכולות נוספות מסביב.</p>
+<p>שורה אחת חשובה בכולם. בדרך כלל תקבל at-least-once, אז תניח שהודעה יכולה להגיע פעמיים.</p>
+<p>השורה האחרונה כבר נגעה במסד הנתונים, ושם נמצאת הקבוצה הבאה.</p>`
       }
     },
     {
       h: { en: "Data: copies, splits, locks and the two meanings of \"consistency\"", he: "דאטה: עותקים, חלוקות, נעילות ושתי המשמעויות של consistency" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>Here is the pair from the opening, in the first row. The rest of the group is about the same few actions: copying data, splitting it, and deciding who may change it. For each row ask yourself what would happen if somebody deleted a table by mistake:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>Replication vs backup</strong></td><td>Replication copies every change live, including your mistakes (a <code>DROP TABLE</code> reaches the replica in milliseconds). A backup is a frozen point in time you can go back to.</td><td>A mirror vs a photo album</td><td><a href="#/lesson/db-backups">Backups &amp; PITR</a></td></tr>
 <tr><td><strong>Sharding vs partitioning vs replication</strong></td><td>Partitioning splits one table into pieces on one server. Sharding splits data across servers (each holds a different part). Replication puts the <em>same</em> data on several servers.</td><td>Folders in one drawer vs drawers in different rooms vs photocopies of the same drawer</td><td><a href="#/lesson/db-partitioning">Partitioning vs sharding</a></td></tr>
 <tr><td><strong>Optimistic vs pessimistic locking</strong></td><td>Pessimistic: lock first, then change (<code>SELECT … FOR UPDATE</code>). Optimistic: change, and at commit check nobody else did (version column, CAS); retry on conflict.</td><td>Locking the bathroom door vs knocking and hoping it's free</td><td><a href="#/lesson/atomics-optimistic-concurrency">Optimistic concurrency</a></td></tr>
@@ -5097,8 +5186,12 @@ INFRA.lessons.push({
 <tr><td><strong>ACID vs BASE</strong></td><td>ACID: every transaction is all-or-nothing and immediately consistent. BASE: basically available, the replicas agree <em>eventually</em>.</td><td>A bank transfer vs a social-media like counter</td><td><a href="#/lesson/db-transactions">Transactions</a></td></tr>
 <tr><td><strong>"C" in CAP vs "C" in ACID</strong></td><td>CAP's C = every replica returns the latest write (linearizability). ACID's C = a transaction never breaks your rules (constraints, foreign keys). Different words, same letter.</td><td>"Everyone sees the same scoreboard" vs "nobody scores an illegal goal"</td><td><a href="#/lesson/pr-cap-pacelc">CAP &amp; PACELC</a></td></tr>
 <tr><td><strong>DB connection vs DB worker</strong></td><td>A connection is a client session (often idle). A worker is the process/thread that actually executes a query. 1,000 connections can share 50 busy workers.</td><td>Customers in the restaurant vs cooks in the kitchen</td><td><a href="#/lesson/db-workers-threads-pools">Workers inside databases</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>Now you can finish the sentence from the design review: a replica follows every change, so it follows the mistakes too, and a backup stays where it was. You want both, because they protect you from different things.</p>
+<p>Watch the word "consistency" in particular. It means one thing in CAP and another in ACID, and two people can argue for an hour while each of them is right about their own C.</p>
+<p>Copies and backups are tools. What they are for is staying up, and coming back after you didn't.</p>`,
+        he: `<p>הנה הזוג מהפתיחה, בשורה הראשונה. שאר הקבוצה עוסקת באותן כמה פעולות: להעתיק דאטה, לחלק אותו, ולהחליט מי יכול לשנות אותו. בכל שורה שאל את עצמך מה היה קורה אם מישהו היה מוחק טבלה בטעות:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>Replication מול backup</strong></td><td>Replication מעתיק כל שינוי בזמן אמת, כולל הטעויות שלך: <code>DROP TABLE</code> מגיע ל-replica תוך מילישניות. Backup הוא נקודה קפואה בזמן שאפשר לחזור אליה.</td><td>מראה מול אלבום תמונות</td><td><a href="#/lesson/db-backups">Backups ו-PITR</a></td></tr>
 <tr><td><strong>Sharding, partitioning ו-replication</strong></td><td>Partitioning מחלק טבלה אחת לחלקים על שרת אחד. Sharding מחלק את הדאטה בין שרתים, וכל אחד מחזיק חלק אחר. Replication שם את <em>אותו</em> דאטה על כמה שרתים.</td><td>תיקיות במגירה אחת, מול מגירות בחדרים שונים, מול צילומים של אותה מגירה</td><td><a href="#/lesson/db-partitioning">Partitioning מול sharding</a></td></tr>
 <tr><td><strong>נעילה אופטימית מול פסימית</strong></td><td>פסימית: קודם נועלים ואז משנים (<code>SELECT … FOR UPDATE</code>). אופטימית: משנים, וב-commit בודקים שאף אחד אחר לא שינה (עמודת version או CAS), ובהתנגשות מנסים שוב.</td><td>לנעול את דלת השירותים מול לדפוק ולקוות שפנוי</td><td><a href="#/lesson/atomics-optimistic-concurrency">Optimistic concurrency</a></td></tr>
@@ -5106,34 +5199,44 @@ INFRA.lessons.push({
 <tr><td><strong>ACID מול BASE</strong></td><td>ACID: כל טרנזקציה היא הכל או כלום, ועקבית מיד. BASE: זמין כמעט תמיד, וה-replicas מסכימים <em>בסוף</em>.</td><td>העברה בנקאית מול מונה לייקים ברשת חברתית</td><td><a href="#/lesson/db-transactions">טרנזקציות</a></td></tr>
 <tr><td><strong>ה-C של CAP מול ה-C של ACID</strong></td><td>ב-CAP זה אומר שכל replica מחזיר את הכתיבה האחרונה (linearizability). ב-ACID זה אומר שטרנזקציה אף פעם לא שוברת את החוקים שלך (constraints, foreign keys). אותה אות, מילים שונות.</td><td>\"כולם רואים את אותו לוח תוצאות\" מול \"אף אחד לא מבקיע גול לא חוקי\"</td><td><a href="#/lesson/pr-cap-pacelc">CAP ו-PACELC</a></td></tr>
 <tr><td><strong>חיבור ל-DB מול worker של DB</strong></td><td>חיבור הוא session של לקוח, והרבה פעמים הוא בטל. Worker הוא ה-process או ה-thread שבאמת מריץ query. 1,000 חיבורים יכולים לחלוק 50 workers עסוקים.</td><td>הסועדים במסעדה מול הטבחים במטבח</td><td><a href="#/lesson/db-workers-threads-pools">Workers בתוך מסדי נתונים</a></td></tr>
-</table>`
+</table>
+<p>עכשיו אפשר להשלים את המשפט מסקירת התכנון: replica עוקב אחרי כל שינוי, ולכן גם אחרי הטעויות, ו-backup נשאר במקום שבו היה. צריך את שניהם, כי הם מגינים עליך מדברים שונים.</p>
+<p>היזהר במיוחד עם המילה consistency. ב-CAP היא אומרת דבר אחד וב-ACID דבר אחר, ושני אנשים יכולים להתווכח שעה כשכל אחד מהם צודק לגבי ה-C שלו.</p>
+<p>עותקים וגיבויים הם כלים. המטרה שלהם היא להישאר למעלה, ולחזור אחרי שנפלת.</p>`
       }
     },
     {
       h: { en: "Reliability: staying up and coming back", he: "אמינות: להישאר למעלה ולחזור" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>During an incident these words turn into decisions: do we fail over, how much data did we lose, do we owe anybody money? This isn't the time to find out that the team uses the same word for two things. Look for two kinds of pairs here, sizes of failure and directions of protection:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>HA vs DR</strong></td><td>High availability survives a small failure (a node, an AZ) automatically, in seconds. Disaster recovery brings you back after a big one (a region, ransomware, a deleted DB), in minutes to hours.</td><td>A spare tire vs a tow truck and a rental car</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
 <tr><td><strong>RPO vs RTO</strong></td><td>RPO = how much data you may lose (time since the last good copy). RTO = how long you may be down. One looks back, the other forward.</td><td>"How many pages of my essay are gone?" vs "How long until I can type again?"</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
 <tr><td><strong>SLI vs SLO vs SLA</strong></td><td>SLI: the measurement (% requests under 300 ms). SLO: your internal target (99.9% over 28 days). SLA: the contract with a penalty, set looser than the SLO.</td><td>The speedometer vs your own speed rule vs the speeding ticket</td><td><a href="#/lesson/rel-sli-slo-sla">SLI vs SLO vs SLA</a></td></tr>
 <tr><td><strong>Failover vs failback</strong></td><td>Failover moves traffic to the standby when the primary fails. Failback moves it back once the primary is healthy and re-synced, a planned and often riskier step.</td><td>Taking the detour vs returning to the fixed road</td><td><a href="#/lesson/dns-failover-in-practice">DNS failover</a></td></tr>
 <tr><td><strong>Retries vs idempotency</strong></td><td>Retries resend after a failure. Idempotency makes it safe to receive the same request twice. Retries without idempotency create double charges.</td><td>Pressing the elevator button again vs the elevator not coming twice</td><td><a href="#/lesson/pr-idempotency">Idempotency</a></td></tr>
 <tr><td><strong>Circuit breaker vs rate limiter</strong></td><td>A circuit breaker protects <em>you</em> from a sick dependency (stop calling it for a while). A rate limiter protects <em>a service</em> from too many callers (reject above N/s).</td><td>The fuse in your house vs the bouncer at the club door</td><td><a href="#/lesson/arch-resilience">Resilience patterns</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>HA and DR differ in the size of the failure. RPO and RTO differ in direction, one looks back at the data and the other forward at the clock. Retries and idempotency aren't alternatives at all: retries are safe only when idempotency is already there. The last row is about who is being protected, you from your dependency or a service from its callers.</p>
+<p>So far everybody was allowed to talk to everybody. The last group is about who isn't.</p>`,
+        he: `<p>בזמן תקלה המילים האלה הופכות להחלטות: האם עושים failover, כמה דאטה איבדנו, האם אנחנו חייבים למישהו כסף? זה לא הזמן לגלות שהצוות משתמש באותה מילה לשני דברים. חפש כאן שני סוגים של זוגות, לפי גודל התקלה ולפי כיוון ההגנה:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>HA מול DR</strong></td><td>High availability שורד תקלה קטנה (node או AZ) אוטומטית, תוך שניות. Disaster recovery מחזיר אותך אחרי תקלה גדולה (region, ransomware, DB שנמחק), תוך דקות עד שעות.</td><td>גלגל רזרבי מול גרר ורכב שכור</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
 <tr><td><strong>RPO מול RTO</strong></td><td>RPO הוא כמה דאטה מותר לאבד, כלומר הזמן מאז העותק הטוב האחרון. RTO הוא כמה זמן מותר להיות למטה. אחד מסתכל אחורה, השני קדימה.</td><td>\"כמה עמודים מהעבודה שלי נמחקו?\" מול \"עוד כמה זמן אני חוזר להקליד?\"</td><td><a href="#/lesson/rel-bcdr">BCDR</a></td></tr>
 <tr><td><strong>SLI, SLO ו-SLA</strong></td><td>SLI הוא המדידה (אחוז הבקשות מתחת ל-300 ms). SLO הוא היעד הפנימי שלך (99.9% ב-28 יום). SLA הוא החוזה עם קנס, והוא מוגדר רופף יותר מה-SLO.</td><td>מד המהירות, מול הכלל שקבעת לעצמך, מול הדו\"ח על מהירות</td><td><a href="#/lesson/rel-sli-slo-sla">SLI, SLO ו-SLA</a></td></tr>
 <tr><td><strong>Failover מול failback</strong></td><td>Failover מעביר את התעבורה ל-standby כשה-primary נופל. Failback מחזיר אותה כשה-primary בריא ומסונכרן שוב, וזה צעד מתוכנן שהרבה פעמים מסוכן יותר.</td><td>לנסוע בעקיפה מול לחזור לכביש אחרי שתוקן</td><td><a href="#/lesson/dns-failover-in-practice">DNS failover</a></td></tr>
 <tr><td><strong>Retries מול idempotency</strong></td><td>Retries שולחים שוב אחרי כישלון. Idempotency הופך את זה לבטוח לקבל את אותה בקשה פעמיים. Retries בלי idempotency יוצרים חיוב כפול.</td><td>ללחוץ שוב על כפתור המעלית, מול מעלית שלא מגיעה פעמיים</td><td><a href="#/lesson/pr-idempotency">Idempotency</a></td></tr>
 <tr><td><strong>Circuit breaker מול rate limiter</strong></td><td>Circuit breaker מגן <em>עליך</em> מתלות חולה: מפסיקים לקרוא לה לזמן מה. Rate limiter מגן על <em>שירות</em> מיותר מדי קוראים: דוחים מעל N בשנייה.</td><td>הפקק החשמלי בבית מול הסלקטור בכניסה למועדון</td><td><a href="#/lesson/arch-resilience">Resilience patterns</a></td></tr>
-</table>`
+</table>
+<p>HA ו-DR שונים בגודל התקלה. RPO ו-RTO שונים בכיוון: אחד מסתכל אחורה על הדאטה, והשני קדימה על השעון. Retries ו-idempotency הם בכלל לא חלופות: retries בטוחים רק כשיש כבר idempotency. השורה האחרונה עוסקת בשאלה על מי מגינים, עליך מהתלות שלך או על שירות מהקוראים שלו.</p>
+<p>עד עכשיו כולם יכלו לדבר עם כולם. הקבוצה האחרונה עוסקת במי שלא.</p>`
       }
     },
     {
       h: { en: "Network & security: who talks to whom, and who is allowed", he: "רשת ואבטחה: מי מדבר עם מי, ולמי מותר" },
       body: {
-        en: `<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
+        en: `<p>A connection fails, and somebody says "it's the firewall". It may be, or it may be the proxy, the certificate, a missing role or a missing route. This table helps you say which one. In most rows, the thing to look for is direction or side: who starts, who proves, and who is hidden:</p>
+<table><tr><th>Pair</th><th>The difference</th><th>Picture it as</th><th>Deep dive</th></tr>
 <tr><td><strong>L4 vs L7 load balancer</strong></td><td>L4 forwards TCP/UDP by IP and port, without reading the content. L7 reads HTTP and routes by path, header or host, and can run a WAF.</td><td>A mail sorter reading only the zip code vs one who opens the letter</td><td><a href="#/lesson/net-load-balancing">Load balancing</a></td></tr>
 <tr><td><strong>Forward vs reverse proxy</strong></td><td>A forward proxy acts for the <em>clients</em> (corporate egress, hides who browses). A reverse proxy acts for the <em>servers</em> (nginx, CDN, hides the backends).</td><td>Your personal assistant vs a company's receptionist</td><td><a href="#/lesson/net-proxies-cdn">Proxies &amp; CDNs</a></td></tr>
 <tr><td><strong>Authentication vs authorization</strong></td><td>AuthN = who are you (password, token, certificate). AuthZ = what may you do (roles, policies). 401 vs 403.</td><td>Showing your ID at the door vs the wristband saying which rooms you may enter</td><td><a href="#/lesson/pr-auth">AuthN &amp; AuthZ</a></td></tr>
@@ -5141,8 +5244,11 @@ INFRA.lessons.push({
 <tr><td><strong>TLS vs mTLS</strong></td><td>TLS: only the server proves who it is. mTLS: the client presents a certificate too, so both sides are verified (service-to-service, B2B).</td><td>The shop shows its license vs both the shop and the customer show ID</td><td><a href="#/lesson/net-http-tls">HTTP &amp; TLS</a></td></tr>
 <tr><td><strong>Stateful vs stateless firewall</strong></td><td>Stateful (AWS Security Group) remembers a connection, so replies are allowed automatically. Stateless (NACL) checks each packet alone, so you must open the return ports too.</td><td>A guard who remembers who went out vs one who checks every person both ways</td><td><a href="#/lesson/net-firewalls">Firewalls</a></td></tr>
 <tr><td><strong>NAT gateway vs internet gateway</strong></td><td>Internet gateway: two-way internet for resources with public IPs. NAT gateway: private resources can go <em>out</em>, but nobody can start a connection <em>in</em>.</td><td>The building's front door vs a one-way exit turnstile</td><td><a href="#/lesson/net-vpc">VPC</a></td></tr>
-</table>`,
-        he: `<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
+</table>
+<p>The direction gives you quick clues when you debug. A 401 says the server doesn't know who you are, and a 403 says that it knows and refuses. A request that goes out while the reply never returns points at a stateless rule. And a private machine that can download updates but can't be reached from the internet is behind a NAT gateway, working exactly as designed.</p>
+<p>That was the last of the 40. There are many more pairs out there, so the useful thing to take with you is the method.</p>`,
+        he: `<p>חיבור נכשל, ומישהו אומר "זה ה-firewall". אולי, ואולי זה ה-proxy, התעודה, role שחסר או route שחסר. הטבלה הזאת עוזרת לך להגיד מה מהם. ברוב השורות כדאי לחפש כיוון או צד: מי מתחיל, מי מוכיח ומי מוסתר:</p>
+<table><tr><th>הזוג</th><th>ההבדל</th><th>תדמיין</th><th>לעומק</th></tr>
 <tr><td><strong>Load balancer ב-L4 מול L7</strong></td><td>L4 מעביר TCP או UDP לפי IP ופורט, בלי לקרוא את התוכן. L7 קורא HTTP, מנתב לפי path, header או host, ויכול להפעיל WAF.</td><td>ממיין דואר שקורא רק את המיקוד, מול אחד שפותח את המכתב</td><td><a href="#/lesson/net-load-balancing">Load balancing</a></td></tr>
 <tr><td><strong>Forward proxy מול reverse proxy</strong></td><td>Forward proxy פועל בשם <em>הלקוחות</em>: יציאה ארגונית לאינטרנט, מסתיר מי גולש. Reverse proxy פועל בשם <em>השרתים</em>: nginx או CDN, מסתיר את ה-backends.</td><td>העוזר האישי שלך מול פקידת הקבלה של חברה</td><td><a href="#/lesson/net-proxies-cdn">Proxies ו-CDN</a></td></tr>
 <tr><td><strong>Authentication מול authorization</strong></td><td>AuthN הוא מי אתה (סיסמה, token, תעודה). AuthZ הוא מה מותר לך לעשות (roles, policies). זה ההבדל בין 401 ל-403.</td><td>להראות תעודה בכניסה, מול הצמיד שאומר לאילו חדרים מותר לך להיכנס</td><td><a href="#/lesson/pr-auth">AuthN ו-AuthZ</a></td></tr>
@@ -5150,36 +5256,42 @@ INFRA.lessons.push({
 <tr><td><strong>TLS מול mTLS</strong></td><td>ב-TLS רק השרת מוכיח מי הוא. ב-mTLS גם הלקוח מציג תעודה, כך ששני הצדדים מאומתים (בין שירותים, B2B).</td><td>החנות מציגה רישיון, מול החנות והלקוח שניהם מציגים תעודה</td><td><a href="#/lesson/net-http-tls">HTTP ו-TLS</a></td></tr>
 <tr><td><strong>Firewall עם state מול בלי state</strong></td><td>עם state (Security Group ב-AWS) זוכר את החיבור, אז התשובות מותרות אוטומטית. בלי state (NACL) בודק כל packet לבד, אז צריך לפתוח גם את הפורטים של התשובה.</td><td>שומר שזוכר מי יצא, מול שומר שבודק כל אדם בשני הכיוונים</td><td><a href="#/lesson/net-firewalls">Firewalls</a></td></tr>
 <tr><td><strong>NAT gateway מול internet gateway</strong></td><td>Internet gateway: אינטרנט דו-כיווני למשאבים עם IP ציבורי. NAT gateway: משאבים פרטיים יכולים לצאת <em>החוצה</em>, אבל אף אחד לא יכול לפתוח חיבור <em>פנימה</em>.</td><td>הדלת הראשית של הבניין מול קרוסלת יציאה חד-כיוונית</td><td><a href="#/lesson/net-vpc">VPC</a></td></tr>
-</table>`
+</table>
+<p>הכיוון נותן לך רמזים מהירים בדיבאג. 401 אומר שהשרת לא יודע מי אתה, ו-403 אומר שהוא יודע ומסרב. בקשה שיוצאת כשהתשובה אף פעם לא חוזרת מרמזת על חוק stateless. ומכונה פרטית שמצליחה להוריד עדכונים אבל אי אפשר להגיע אליה מהאינטרנט נמצאת מאחורי NAT gateway, שעובד בדיוק כמו שתוכנן.</p>
+<p>זה היה האחרון מתוך ה-40. יש עוד הרבה זוגות, ולכן הדבר השימושי לקחת איתך הוא השיטה.</p>`
       }
     },
     {
-      h: { en: "How to answer any \"X vs Y\" question", he: "איך עונים על כל שאלה של X מול Y" },
+      h: { en: "A method for the pair that isn't in the table", he: "שיטה לזוג שלא נמצא בטבלה" },
       body: {
-        en: `<p>Use the same four steps every time. They take about 60 seconds and sound senior.</p>
+        en: `<p>Someone will ask you about a pair you've never prepared, in an interview or in a meeting. Use the same four steps every time. They take about 60 seconds, and they make you sound like somebody who has made the choice before:</p>
 <ol>
 <li><strong>Define each in one line.</strong> No history, no jargon chains.</li>
 <li><strong>Name the axis they differ on.</strong> "The difference is <em>where</em> / <em>when</em> / <em>who</em> / <em>how many</em>…". This is the scar on the twin's chin.</li>
 <li><strong>Say when you'd pick each.</strong> Interviewers want judgment, not a dictionary.</li>
 <li><strong>Give one production example</strong>, ideally with a number or a failure you've seen.</li>
 </ol>
+<p>Here is a full answer built this way. Notice that the definitions are the shortest part of it:</p>
 <blockquote>💡 <strong>Worked example: "Concurrency vs parallelism?"</strong><br>
 (1) Concurrency means structuring a program so many tasks are in progress at once; parallelism means actually running several at the same instant on different cores.<br>
 (2) The axis is <em>dealing with</em> many things vs <em>doing</em> many things: concurrency is about design, parallelism is about hardware. You can have concurrency on one core (an event loop) and parallelism without much concurrency (one big matrix split across 8 cores).<br>
 (3) For I/O-bound work, like an API that mostly waits on a database, concurrency is what matters: async or a thread pool keeps thousands of requests in flight. For CPU-bound work, like image resizing, you need parallelism: more cores, processes, or more Pods.<br>
-(4) Example: a Python API pinned at 100% of one core while the node has 8. It was concurrent (asyncio) but not parallel because of the GIL. Running 4 worker processes per Pod (or more Pods) used the other cores and cut p99 latency.</blockquote>`,
-        he: `<p>משתמשים באותם ארבעה צעדים בכל פעם. זה לוקח בערך דקה ונשמע בכיר.</p>
+(4) Example: a Python API pinned at 100% of one core while the node has 8. It was concurrent (asyncio) but not parallel because of the GIL. Running 4 worker processes per Pod (or more Pods) used the other cores and cut p99 latency.</blockquote>
+<p>Try it on the question from the design review, "is a replica a backup?", before you close the page. Then pick the group where you hesitated most and open its deep lessons. If you're not sure where to start, <a href="#/lesson/pr-concurrency-parallelism">concurrency vs parallelism</a> and <a href="#/lesson/rel-bcdr">BCDR</a> are good first choices.</p>`,
+        he: `<p>מישהו ישאל אותך על זוג שלא התכוננת אליו, בראיון או בישיבה. השתמש באותם ארבעה צעדים בכל פעם. זה לוקח בערך דקה, ונשמע כמו מישהו שכבר עשה את הבחירה הזאת בעבר:</p>
 <ol>
 <li><strong>מגדירים כל אחד בשורה אחת.</strong> בלי היסטוריה ובלי שרשראות של מונחים.</li>
-<li><strong>מציינים את הציר שבו הם שונים.</strong> \"ההבדל הוא <em>איפה</em>, <em>מתי</em>, <em>מי</em> או <em>כמה</em>\". זאת הצלקת בסנטר של התאום.</li>
+<li><strong>מציינים את הציר שבו הם שונים.</strong> "ההבדל הוא <em>איפה</em>, <em>מתי</em>, <em>מי</em> או <em>כמה</em>". זאת הצלקת בסנטר של התאום.</li>
 <li><strong>אומרים מתי בוחרים כל אחד.</strong> המראיין רוצה שיקול דעת, לא מילון.</li>
 <li><strong>נותנים דוגמה אחת מפרודקשן</strong>, רצוי עם מספר או תקלה שראית.</li>
 </ol>
-<blockquote>💡 <strong>דוגמה מלאה: \"מה ההבדל בין concurrency ל-parallelism?\"</strong><br>
+<p>הנה תשובה מלאה שבנויה כך. שים לב שההגדרות הן החלק הקצר ביותר שלה:</p>
+<blockquote>💡 <strong>דוגמה מלאה: "מה ההבדל בין concurrency ל-parallelism?"</strong><br>
 (1) Concurrency אומר לבנות תוכנית כך שהרבה משימות נמצאות בתהליך באותו זמן. Parallelism אומר באמת להריץ כמה מהן באותו רגע על ליבות שונות.<br>
 (2) הציר הוא <em>להתמודד</em> עם הרבה דברים מול <em>לעשות</em> הרבה דברים: concurrency קשור לתכנון, parallelism קשור לחומרה. אפשר concurrency על ליבה אחת (event loop), ואפשר parallelism כמעט בלי concurrency (מטריצה אחת גדולה שמחולקת על 8 ליבות).<br>
 (3) בעבודה I/O-bound, כמו API שרוב הזמן מחכה ל-DB, מה שחשוב זה concurrency: async או thread pool מחזיקים אלפי בקשות באוויר. בעבודה CPU-bound, כמו הקטנת תמונות, צריך parallelism: עוד ליבות, processes או עוד Pods.<br>
-(4) דוגמה: API ב-Python שתקוע על 100% של ליבה אחת, כשב-node יש 8. הוא היה concurrent (asyncio) אבל לא מקבילי בגלל ה-GIL. הרצה של 4 worker processes בכל Pod (או עוד Pods) ניצלה את שאר הליבות והורידה את ה-p99.</blockquote>`
+(4) דוגמה: API ב-Python שתקוע על 100% של ליבה אחת, כשב-node יש 8. הוא היה concurrent (asyncio) אבל לא מקבילי בגלל ה-GIL. הרצה של 4 worker processes בכל Pod (או עוד Pods) ניצלה את שאר הליבות והורידה את ה-p99.</blockquote>
+<p>נסה את זה על השאלה מסקירת התכנון, "האם replica הוא backup?", לפני שאתה סוגר את העמוד. אחר כך בחר את הקבוצה שבה היססת הכי הרבה, ופתח את השיעורים המעמיקים שלה. אם אתה לא יודע מאיפה להתחיל, השיעורים על <a href="#/lesson/pr-concurrency-parallelism">concurrency מול parallelism</a> ועל <a href="#/lesson/rel-bcdr">BCDR</a> הם בחירה טובה.</p>`
       }
     }
   ],
@@ -5290,21 +5402,28 @@ INFRA.lessons.push({
     en: "Inbound: one LoadBalancer Service for the Gateway, pinned to a pre-created static IP, and host/path routing behind it. Outbound: the cluster's outboundType decides the IP partners must allowlist: load balancer SNAT, a NAT Gateway, or a firewall via UDR. The inbound IP and the egress IP are almost never the same.",
     he: "בכניסה: Service אחד מסוג LoadBalancer ל-Gateway, נעוץ ל-IP סטטי שיצרת מראש, ומאחוריו ניתוב לפי host ו-path. ביציאה: ה-outboundType של הקלאסטר קובע איזה IP השותפים צריכים להכניס ל-allowlist: SNAT של ה-Load Balancer, NAT Gateway, או Firewall דרך UDR. ה-IP של הכניסה וה-IP של היציאה כמעט אף פעם לא אותו IP."
   },
+  intro: {
+    en: `<p>A bank agrees to let your payments service call its API, on one condition: "Send us your IP and we'll add it to the allowlist." You run <code>kubectl get svc</code>, copy the external IP of the Gateway, and send it. The next day every call to the bank is rejected.</p>
+<p>The address was real, but it was the wrong one. It's the address where traffic comes <em>in</em>, and the bank sees the address where traffic goes <em>out</em>. In AKS these are configured in two different places. In this lesson we'll fix the way in to one stable IP, find out what decides the way out, and give a single application its own address. By the end you'll know which IP to send, and how to check it before the bank does.</p>`,
+    he: `<p>בנק מסכים ששירות התשלומים שלך יקרא ל-API שלו, בתנאי אחד: "תשלחו לנו את ה-IP שלכם ונוסיף אותו ל-allowlist". אתה מריץ <code>kubectl get svc</code>, מעתיק את ה-IP החיצוני של ה-Gateway ושולח. למחרת כל קריאה לבנק נדחית.</p>
+<p>הכתובת הייתה אמיתית, אבל לא הנכונה. זאת הכתובת שדרכה התעבורה <em>נכנסת</em>, והבנק רואה את הכתובת שדרכה היא <em>יוצאת</em>. ב-AKS מגדירים אותן בשני מקומות שונים. בשיעור הזה נקבע לכניסה IP אחד יציב, נברר מה קובע את היציאה, וניתן לאפליקציה אחת כתובת משלה. בסוף תדע איזה IP לשלוח, ואיך לבדוק אותו לפני שהבנק עושה את זה.</p>`
+  },
   analogy: {
     en: "An office building. Visitors come in through one main entrance with a fixed street address, and the receptionist sends each one to the right floor (that's the Gateway). Mail going out leaves through the mailroom, and the outside world sees the mailroom's return address, not the desk that wrote the letter (that's egress SNAT). A partner who only accepts letters from 'your address' needs the mailroom's address, not the front door's. If one department needs its own return address, it gets its own mailroom.",
     he: "בניין משרדים. אורחים נכנסים דרך כניסה ראשית אחת עם כתובת קבועה, ופקידת הקבלה שולחת כל אחד לקומה הנכונה: זה ה-Gateway. דואר יוצא עובר דרך חדר הדואר, והעולם רואה את כתובת השולח של חדר הדואר, לא של השולחן שכתב את המכתב: זה SNAT ביציאה. שותף שמקבל מכתבים רק מ\"הכתובת שלכם\" צריך את הכתובת של חדר הדואר, לא של הכניסה הראשית. ומחלקה שצריכה כתובת שולח משלה מקבלת חדר דואר משלה."
   },
   sections: [
     {
-      h: { en: "Inbound: many apps behind one static IP", he: "כניסה: הרבה אפליקציות מאחורי IP סטטי אחד" },
+      h: { en: "The way in: many apps behind one static IP", he: "הדרך פנימה: הרבה אפליקציות מאחורי IP סטטי אחד" },
       body: {
-        en: `<p>Every Service of <code>type: LoadBalancer</code> makes the Azure cloud provider add a frontend IP to the cluster's Azure Load Balancer. Ten apps that way means ten IPs, ten DNS records, ten TLS setups. The pattern that scales:</p>
+        en: `<p>The way in looks easy. You give an app a Service of <code>type: LoadBalancer</code>, and the Azure cloud provider adds a frontend IP to the cluster's Azure Load Balancer. The trouble is that it does this for every such Service. Ten apps that way means ten IPs, ten DNS records, ten TLS setups. The pattern that scales has one door:</p>
 <ol>
 <li><strong>One</strong> LoadBalancer Service, only for the Gateway (or Ingress) controller.</li>
 <li>A <strong>static public IP created up front</strong> (Standard SKU), so deleting and recreating the Service doesn't change the address.</li>
 <li>A wildcard DNS record (<code>*.example.com</code>) pointing at that IP.</li>
 <li>Routing by host and path in <code>HTTPRoute</code> objects, TLS terminated at the Gateway.</li>
 </ol>
+<p>In the sample, look at the two annotations. They connect the Service to an IP that already exists:</p>
 <pre>az network public-ip create -g rg-network -n gw-public-ip \\
   --sku Standard --allocation-method static
 
@@ -5320,14 +5439,17 @@ metadata:
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local</pre>
-<p><code>spec.loadBalancerIP</code> is deprecated; use the annotations. If the IP lives outside the node resource group, the cluster identity needs permissions on that resource group (Network Contributor is the usual choice), otherwise the Service is stuck with "user supplied IP address was not found".</p>`,
-        he: `<p>כל Service מסוג <code>type: LoadBalancer</code> גורם ל-cloud provider של Azure להוסיף frontend IP ל-Azure Load Balancer של הקלאסטר. עשר אפליקציות כאלה הן עשרה IP-ים, עשר רשומות DNS ועשר הגדרות TLS. התבנית שעובדת בגדול:</p>
+<p>The IP now has a life of its own. You can delete the Service, or rebuild the cluster, and DNS still points at the right place. In old examples you'll see <code>spec.loadBalancerIP</code> instead, which is deprecated, so use the annotations.</p>
+<p>One thing often goes wrong here. If the IP lives outside the node resource group, the cluster identity needs permissions on that resource group (Network Contributor is the usual choice). Otherwise the Service is stuck with "user supplied IP address was not found", even though you can see the IP in the portal.</p>
+<p>The last line of the sample, <code>externalTrafficPolicy: Local</code>, deserves its own section.</p>`,
+        he: `<p>הדרך פנימה נראית קלה. נותנים לאפליקציה Service מסוג <code>type: LoadBalancer</code>, וה-cloud provider של Azure מוסיף frontend IP ל-Azure Load Balancer של הקלאסטר. הבעיה היא שהוא עושה את זה לכל Service כזה. עשר אפליקציות כאלה הן עשרה IP-ים, עשר רשומות DNS ועשר הגדרות TLS. בתבנית שעובדת בגדול יש דלת אחת:</p>
 <ol>
 <li>Service <strong>אחד</strong> מסוג LoadBalancer, רק ל-controller של ה-Gateway או ה-Ingress.</li>
 <li><strong>IP ציבורי סטטי שיוצרים מראש</strong> (Standard SKU), כדי שמחיקה ויצירה מחדש של ה-Service לא ישנו את הכתובת.</li>
 <li>רשומת DNS מסוג wildcard (<code>*.example.com</code>) שמצביעה על ה-IP.</li>
 <li>ניתוב לפי host ו-path באובייקטים של <code>HTTPRoute</code>, ו-TLS שמסתיים ב-Gateway.</li>
 </ol>
+<p>בדוגמה, הסתכל על שני ה-annotations. הם מחברים את ה-Service ל-IP שכבר קיים:</p>
 <pre>az network public-ip create -g rg-network -n gw-public-ip \\
   --sku Standard --allocation-method static
 
@@ -5343,66 +5465,82 @@ metadata:
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local</pre>
-<p>השדה <code>spec.loadBalancerIP</code> הוא deprecated, משתמשים ב-annotations. אם ה-IP נמצא מחוץ ל-node resource group, הזהות של הקלאסטר צריכה הרשאות על ה-resource group הזה (בדרך כלל Network Contributor). בלי זה ה-Service נתקע עם השגיאה <code>user supplied IP address was not found</code>.</p>`
+<p>עכשיו ל-IP יש חיים משלו. אפשר למחוק את ה-Service, או לבנות מחדש את הקלאסטר, וה-DNS עדיין מצביע למקום הנכון. בדוגמאות ישנות תראה במקום זה את השדה <code>spec.loadBalancerIP</code>. הוא deprecated, אז השתמש ב-annotations.</p>
+<p>דבר אחד משתבש כאן הרבה. אם ה-IP נמצא מחוץ ל-node resource group, הזהות של הקלאסטר צריכה הרשאות על ה-resource group הזה (בדרך כלל Network Contributor). בלי זה ה-Service נתקע עם השגיאה <code>user supplied IP address was not found</code>, למרות שאתה רואה את ה-IP בפורטל.</p>
+<p>לשורה האחרונה בדוגמה, <code>externalTrafficPolicy: Local</code>, מגיע חלק משלה.</p>`
       }
     },
     {
-      h: { en: "externalTrafficPolicy: Cluster vs Local", he: "externalTrafficPolicy: מצב Cluster מול מצב Local" },
+      h: { en: "Who is calling? externalTrafficPolicy and the client's IP", he: "מי מתקשר? externalTrafficPolicy וה-IP של הלקוח" },
       body: {
-        en: `<table><tr><th></th><th>Cluster (default)</th><th>Local</th></tr>
+        en: `<p>A request reaches the load balancer, and the load balancer has to choose a node. <code>externalTrafficPolicy</code> decides what happens when that node doesn't run a Gateway Pod. The row to look at is the client source IP:</p>
+<table><tr><th></th><th>Cluster (default)</th><th>Local</th></tr>
 <tr><td>Who answers the LB health probe</td><td>Every node</td><td>Only nodes running a Gateway Pod (probe on <code>healthCheckNodePort</code>)</td></tr>
 <tr><td>Client source IP</td><td>Lost: kube-proxy SNATs to the node IP</td><td>Preserved</td></tr>
 <tr><td>Extra hop</td><td>Possible (node without the Pod forwards)</td><td>None</td></tr>
 <tr><td>Spread</td><td>Even across Pods</td><td>Per node, so uneven if Pods are unevenly placed</td></tr></table>
-<p>For a Gateway you almost always want <strong>Local</strong>: rate limiting, WAF rules, geo-blocking and audit logs all need the real client IP. Spread the Gateway Pods with <code>topologySpreadConstraints</code> or anti-affinity so the imbalance stays small.</p>
-<blockquote>💡 Real world: for global traffic, Azure Front Door (with WAF) sits in front and points at the Gateway IP in each region. Then the client IP arrives in <code>X-Forwarded-For</code>, and the Gateway's NSG should only accept the <code>AzureFrontDoor.Backend</code> service tag.</blockquote>`,
-        he: `<table><tr><th></th><th>Cluster (ברירת מחדל)</th><th>Local</th></tr>
+<p>With the default, a node without the Pod forwards the request to one that has it, and on the way it replaces the client's address with its own. Every request in the Gateway's log then seems to come from your own nodes. With Local, only the right nodes get traffic.</p>
+<p>For a Gateway you almost always want <strong>Local</strong>: rate limiting, WAF rules, geo-blocking and audit logs all need the real client IP. The price is uneven spread, so distribute the Gateway Pods with <code>topologySpreadConstraints</code> or anti-affinity to keep the imbalance small.</p>
+<blockquote>💡 Real world: for global traffic, Azure Front Door (with WAF) sits in front and points at the Gateway IP in each region. Then the client IP arrives in <code>X-Forwarded-For</code>, and the Gateway's NSG should only accept the <code>AzureFrontDoor.Backend</code> service tag.</blockquote>
+<p>The way in is stable now. None of this changed the address that the bank sees.</p>`,
+        he: `<p>בקשה מגיעה ל-Load Balancer, והוא צריך לבחור Node. <code>externalTrafficPolicy</code> קובע מה קורה כשעל ה-Node הזה לא רץ Pod של ה-Gateway. השורה שכדאי להסתכל עליה היא ה-IP של הלקוח:</p>
+<table><tr><th></th><th>Cluster (ברירת מחדל)</th><th>Local</th></tr>
 <tr><td>מי עונה ל-health probe של ה-LB</td><td>כל Node</td><td>רק Nodes שרץ עליהם Pod של ה-Gateway (ה-probe על <code>healthCheckNodePort</code>)</td></tr>
 <tr><td>ה-IP של הלקוח</td><td>הולך לאיבוד: kube-proxy עושה SNAT ל-IP של ה-Node</td><td>נשמר</td></tr>
 <tr><td>קפיצה נוספת</td><td>אפשרית (Node בלי ה-Pod מעביר הלאה)</td><td>אין</td></tr>
 <tr><td>פיזור</td><td>שווה בין ה-Pod-ים</td><td>לפי Node, כך שהוא לא שווה אם ה-Pod-ים מפוזרים לא שווה</td></tr></table>
-<p>ל-Gateway כמעט תמיד תרצה <strong>Local</strong>: rate limiting, חוקי WAF, חסימה גיאוגרפית ולוגים של audit צריכים את ה-IP האמיתי של הלקוח. פזר את ה-Pod-ים של ה-Gateway עם <code>topologySpreadConstraints</code> או anti-affinity כדי שחוסר האיזון יישאר קטן.</p>
-<blockquote>💡 מהשטח: בתעבורה גלובלית שמים מלפנים Azure Front Door (עם WAF) שמפנה ל-IP של ה-Gateway בכל region. אז ה-IP של הלקוח מגיע ב-<code>X-Forwarded-For</code>, וה-NSG של ה-Gateway צריך לקבל רק את ה-service tag בשם <code>AzureFrontDoor.Backend</code>.</blockquote>`
+<p>בברירת המחדל, Node בלי ה-Pod מעביר את הבקשה ל-Node שיש לו, ובדרך מחליף את הכתובת של הלקוח בכתובת שלו. אז נראה בלוג של ה-Gateway שכל הבקשות מגיעות מה-Nodes שלך. במצב Local רק ה-Nodes הנכונים מקבלים תעבורה, ולכן אף אחד לא צריך להחליף כלום.</p>
+<p>ל-Gateway כמעט תמיד תרצה <strong>Local</strong>: rate limiting, חוקי WAF, חסימה גיאוגרפית ולוגים של audit צריכים את ה-IP האמיתי של הלקוח. המחיר הוא פיזור לא שווה, אז פזר את ה-Pod-ים של ה-Gateway עם <code>topologySpreadConstraints</code> או anti-affinity כדי שחוסר האיזון יישאר קטן.</p>
+<blockquote>💡 מהשטח: בתעבורה גלובלית שמים מלפנים Azure Front Door (עם WAF) שמפנה ל-IP של ה-Gateway בכל region. אז ה-IP של הלקוח מגיע ב-<code>X-Forwarded-For</code>, וה-NSG של ה-Gateway צריך לקבל רק את ה-service tag בשם <code>AzureFrontDoor.Backend</code>.</blockquote>
+<p>הדרך פנימה יציבה עכשיו. שום דבר מזה לא שינה את הכתובת שהבנק רואה.</p>`
       }
     },
     {
-      h: { en: "Egress: outboundType decides your IP", he: "יציאה: ה-outboundType קובע את ה-IP שלך" },
+      h: { en: "The way out: outboundType decides your IP", he: "הדרך החוצה: ה-outboundType קובע את ה-IP שלך" },
       body: {
-        en: `<p>A partner says "give us your IP and we'll allowlist it". In AKS the answer comes from the cluster's <code>outboundType</code>:</p>
+        en: `<p>A Pod has a private address, so on the way to the internet something must replace it with a public one. This is called SNAT, source network address translation. Which device does it in AKS, and so which IP the bank sees, comes from the cluster's <code>outboundType</code>:</p>
 <table><tr><th>outboundType</th><th>How Pods reach the internet</th><th>When</th></tr>
 <tr><td><code>loadBalancer</code> (default)</td><td>SNAT through outbound rules of the Standard Load Balancer. Managed IPs or your own IPs / prefix.</td><td>Small clusters. Ports are pre-allocated per node, so heavy egress hits SNAT exhaustion.</td></tr>
 <tr><td><code>managedNATGateway</code> / <code>userAssignedNATGateway</code></td><td>NAT Gateway on the node subnet. 1-16 IPs, 64,512 ports per IP, allocated on demand.</td><td>The common production choice: stable IP, few SNAT problems.</td></tr>
 <tr><td><code>userDefinedRouting</code></td><td>Route table sends <code>0.0.0.0/0</code> to Azure Firewall or an NVA. You egress with the firewall's IP.</td><td>Hub-and-spoke, FQDN filtering, central logging.</td></tr>
 <tr><td><code>none</code> / <code>block</code></td><td>No outbound path set up by AKS (network-isolated clusters; <code>block</code> is preview).</td><td>Air-gapped / private registries only.</td></tr></table>
+<p>In the default case the same Azure Load Balancer serves both directions, and its outbound IP is a separate one from your Gateway's IP. That's how our mistake happened. In the other rows it's a different device altogether: a NAT Gateway or a firewall.</p>
+<p>Here is how you choose a NAT Gateway when you create a cluster, and how you ask an existing one what it uses:</p>
 <pre>az aks create -g rg-aks -n prod --outbound-type managedNATGateway \\
   --nat-gateway-managed-outbound-ip-count 1
 
 az aks show -g rg-aks -n prod --query networkProfile.outboundType</pre>
-<p><code>outboundType</code> can now be changed with <code>az aks update --outbound-type</code> for many combinations, but Microsoft warns it changes the egress IP and drops existing connections. Treat it as a maintenance-window change and tell every partner first.</p>
-<blockquote>⚠️ Production tip: with <code>userDefinedRouting</code> and a <em>public</em> Load Balancer for inbound, replies to inbound traffic follow the default route to the firewall and get dropped (asymmetric routing). Either bring inbound through the firewall too (DNAT), or add a route for the firewall's public IP with next hop Internet, as the AKS firewall guide shows.</blockquote>`,
-        he: `<p>שותף אומר "תנו לנו IP ונכניס אותו ל-allowlist". ב-AKS התשובה מגיעה מה-<code>outboundType</code> של הקלאסטר:</p>
+<p><code>outboundType</code> can now be changed with <code>az aks update --outbound-type</code> for many combinations, but Microsoft warns that it changes the egress IP and drops existing connections. Treat it as a maintenance-window change, and tell every partner first.</p>
+<blockquote>⚠️ Production tip: take care when you combine <code>userDefinedRouting</code> with a <em>public</em> Load Balancer for inbound. Replies to inbound traffic follow the default route to the firewall and get dropped (asymmetric routing). Either bring inbound through the firewall too (DNAT), or add a route for the firewall's public IP with next hop Internet, as the AKS firewall guide shows.</blockquote>
+<p>So the bank gets the outbound IP. But that address belongs to the whole cluster. What if the bank wants to allow only the payments app?</p>`,
+        he: `<p>ל-Pod יש כתובת פרטית, ולכן בדרך לאינטרנט משהו צריך להחליף אותה בכתובת ציבורית. לזה קוראים SNAT, כלומר source network address translation. איזה רכיב עושה את זה ב-AKS, ולכן איזה IP הבנק רואה, נקבע לפי ה-<code>outboundType</code> של הקלאסטר:</p>
 <table><tr><th>outboundType</th><th>איך ה-Pod-ים יוצאים לאינטרנט</th><th>מתי</th></tr>
 <tr><td><code>loadBalancer</code> (ברירת מחדל)</td><td>SNAT דרך outbound rules של ה-Standard Load Balancer. IP-ים מנוהלים, או IP-ים ו-prefix משלך.</td><td>קלאסטרים קטנים. הפורטים מוקצים מראש לכל Node, אז בעומס יציאה גבוה מגיעים ל-SNAT exhaustion.</td></tr>
 <tr><td><code>managedNATGateway</code> / <code>userAssignedNATGateway</code></td><td>NAT Gateway על ה-subnet של ה-Nodes. בין 1 ל-16 IP-ים, 64,512 פורטים לכל IP, בהקצאה לפי צורך.</td><td>הבחירה הנפוצה לפרודקשן: IP יציב ומעט בעיות SNAT.</td></tr>
 <tr><td><code>userDefinedRouting</code></td><td>Route table ששולח <code>0.0.0.0/0</code> ל-Azure Firewall או ל-NVA. יוצאים עם ה-IP של ה-Firewall.</td><td>Hub and spoke, סינון לפי FQDN, לוגים מרכזיים.</td></tr>
 <tr><td><code>none</code> / <code>block</code></td><td>AKS לא מקים שום נתיב יציאה (קלאסטרים מבודדים מהרשת, ו-<code>block</code> עדיין ב-preview).</td><td>רק עם registries פרטיים ובלי אינטרנט.</td></tr></table>
+<p>בברירת המחדל אותו Azure Load Balancer משרת את שני הכיוונים, וה-IP שלו ליציאה נפרד מה-IP של ה-Gateway שלך. ככה קרתה הטעות שלנו. בשאר השורות זה בכלל רכיב אחר: NAT Gateway או Firewall.</p>
+<p>כך בוחרים NAT Gateway כשיוצרים קלאסטר, וכך שואלים קלאסטר קיים במה הוא משתמש:</p>
 <pre>az aks create -g rg-aks -n prod --outbound-type managedNATGateway \\
   --nat-gateway-managed-outbound-ip-count 1
 
 az aks show -g rg-aks -n prod --query networkProfile.outboundType</pre>
-<p>היום אפשר לשנות את ה-<code>outboundType</code> עם <code>az aks update --outbound-type</code> בהרבה צירופים, אבל Microsoft מזהירים שזה משנה את ה-IP של היציאה ומנתק חיבורים קיימים. תתייחס לזה כשינוי בחלון תחזוקה, ותעדכן את כל השותפים לפני.</p>
-<blockquote>⚠️ טיפ לפרודקשן: עם <code>userDefinedRouting</code> ועם Load Balancer <em>ציבורי</em> לכניסה, התשובות לתעבורה הנכנסת הולכות לפי ה-default route ל-Firewall ונזרקות (asymmetric routing). או שמכניסים גם את הכניסה דרך ה-Firewall עם DNAT, או שמוסיפים route ל-IP הציבורי של ה-Firewall עם next hop של Internet, כמו במדריך ה-Firewall של AKS.</blockquote>`
+<p>היום אפשר לשנות את ה-<code>outboundType</code> עם <code>az aks update --outbound-type</code> בהרבה צירופים, אבל Microsoft מזהירים שזה משנה את ה-IP של היציאה ומנתק חיבורים קיימים. התייחס לזה כשינוי בחלון תחזוקה, ועדכן את כל השותפים לפני.</p>
+<blockquote>⚠️ טיפ לפרודקשן: היזהר כשאתה משלב <code>userDefinedRouting</code> עם Load Balancer <em>ציבורי</em> לכניסה. התשובות לתעבורה הנכנסת הולכות לפי ה-default route ל-Firewall ונזרקות (asymmetric routing). או שמכניסים גם את הכניסה דרך ה-Firewall עם DNAT, או שמוסיפים route ל-IP הציבורי של ה-Firewall עם next hop של Internet, כמו במדריך ה-Firewall של AKS.</blockquote>
+<p>אז הבנק מקבל את ה-IP של היציאה. אבל הכתובת הזאת שייכת לכל הקלאסטר. מה אם הבנק רוצה לאפשר גישה רק לאפליקציית התשלומים?</p>`
       }
     },
     {
       h: { en: "One IP, several IPs, or an IP per app", he: "IP אחד, כמה IP-ים, או IP לכל אפליקציה" },
       body: {
-        en: `<ul>
+        en: `<p>There are four levels, from the simplest to the most exact. Start from the top, and go down only when you need to:</p>
+<ul>
 <li><strong>Whole cluster, one IP:</strong> NAT Gateway with one public IP, or the firewall. Simple, and enough for about 64K concurrent flows per destination.</li>
 <li><strong>Several IPs:</strong> more IPs mean more ports, but <em>any</em> connection can leave from <em>any</em> of them. The partner must allowlist all of them, so hand over a <strong>public IP prefix</strong> (e.g. a /30 = 4 addresses) instead of loose IPs.</li>
 <li><strong>An IP per app, with node pools:</strong> put a node pool in its own subnet with its own NAT Gateway, and pin the app there with <code>nodeSelector</code> + taints. Works everywhere, but wastes nodes.</li>
-<li><strong>An IP per app, with Static Egress Gateway:</strong> enable it on the cluster, add a node pool in <code>gateway</code> mode, and describe the egress in a <code>StaticGatewayConfiguration</code>. Annotated Pods leave through that pool over a WireGuard tunnel, with the configured prefix as their source IP.</li>
+<li><strong>An IP per app, with Static Egress Gateway:</strong> a small node pool in <code>gateway</code> mode acts as a private exit. Annotated Pods leave through it over a WireGuard tunnel, with the configured prefix as their source IP.</li>
 </ul>
+<p>The last option fits our bank. It has three parts: the feature on the cluster, the gateway pool, and a <code>StaticGatewayConfiguration</code> that describes the exit. Then see how the Deployment joins with one annotation:</p>
 <pre>az aks update -g rg-aks -n prod --enable-static-egress-gateway
 az aks nodepool add -g rg-aks --cluster-name prod -n egresspay \\
   --mode gateway --node-count 2 --gateway-prefix-size 30
@@ -5420,13 +5558,17 @@ spec:
 metadata:
   annotations:
     kubernetes.azure.com/static-gateway-configuration: payments-egress</pre>
-<p>Limits worth knowing: prefix size /28 to /31 (and as many gateway nodes as IPs), no cluster autoscaler on the gateway pool, not with Azure CNI Pod Subnet or dual-stack, and Kubernetes NetworkPolicies don't apply to traffic routed through the gateway. Existing Pods need a restart to pick up the annotation.</p>`,
-        he: `<ul>
+<p>Only Pods with the annotation leave from the /30, and the rest of the cluster keeps its shared address. Existing Pods need a restart to pick the annotation up.</p>
+<p>Know the limits before you promise it to anyone. The prefix size is /28 to /31, with at most as many gateway nodes as IPs, and there is no cluster autoscaler on the gateway pool. It doesn't work with Azure CNI Pod Subnet or dual-stack. And Kubernetes NetworkPolicies don't apply to traffic routed through the gateway, which matters to whoever relies on them for security.</p>
+<p>The bank is happy. Then traffic grows, and the way out starts to fail.</p>`,
+        he: `<p>יש ארבע רמות, מהפשוטה ביותר ועד המדויקת ביותר. התחל מלמעלה, ורד רק כשצריך:</p>
+<ul>
 <li><strong>כל הקלאסטר, IP אחד:</strong> NAT Gateway עם IP ציבורי אחד, או ה-Firewall. פשוט, ומספיק לבערך 64 אלף חיבורים במקביל לכל יעד.</li>
-<li><strong>כמה IP-ים:</strong> יותר IP-ים זה יותר פורטים, אבל <em>כל</em> חיבור יכול לצאת מ<em>כל</em> אחד מהם. השותף צריך להכניס את כולם ל-allowlist, אז תן לו <strong>public IP prefix</strong> (למשל /30, כלומר 4 כתובות) במקום IP-ים בודדים.</li>
+<li><strong>כמה IP-ים:</strong> יותר IP-ים זה יותר פורטים, אבל <em>כל</em> חיבור יכול לצאת מ<em>כל</em> אחד מהם. השותף צריך להכניס את כולם ל-allowlist, אז תן לו <strong>public IP prefix</strong> (למשל <code>/30</code>, כלומר 4 כתובות) במקום IP-ים בודדים.</li>
 <li><strong>IP לכל אפליקציה, עם node pools:</strong> שמים node pool ב-subnet משלו עם NAT Gateway משלו, ומצמידים אליו את האפליקציה עם <code>nodeSelector</code> ו-taints. עובד בכל מקום, אבל מבזבז Nodes.</li>
-<li><strong>IP לכל אפליקציה, עם Static Egress Gateway:</strong> מפעילים את זה בקלאסטר, מוסיפים node pool במצב <code>gateway</code>, ומתארים את היציאה ב-<code>StaticGatewayConfiguration</code>. Pod-ים עם ה-annotation יוצאים דרך ה-pool הזה במנהרת WireGuard, וה-IP שלהם בחוץ הוא מתוך ה-prefix שהוגדר.</li>
+<li><strong>IP לכל אפליקציה, עם Static Egress Gateway:</strong> node pool קטן במצב <code>gateway</code> משמש כיציאה פרטית. Pod-ים עם ה-annotation יוצאים דרכו במנהרת WireGuard, וה-IP שלהם בחוץ הוא מתוך ה-prefix שהוגדר.</li>
 </ul>
+<p>האפשרות האחרונה מתאימה לבנק שלנו. יש בה שלושה חלקים: היכולת בקלאסטר, ה-gateway pool, ואובייקט <code>StaticGatewayConfiguration</code> שמתאר את היציאה. אחריהם ראה איך ה-Deployment מצטרף עם annotation אחד:</p>
 <pre>az aks update -g rg-aks -n prod --enable-static-egress-gateway
 az aks nodepool add -g rg-aks --cluster-name prod -n egresspay \\
   --mode gateway --node-count 2 --gateway-prefix-size 30
@@ -5444,30 +5586,34 @@ spec:
 metadata:
   annotations:
     kubernetes.azure.com/static-gateway-configuration: payments-egress</pre>
-<p>מגבלות שכדאי להכיר: גודל ה-prefix בין /28 ל-/31 (ומספר Nodes ב-gateway pool כמספר ה-IP-ים לכל היותר), אין cluster autoscaler על ה-pool הזה, לא עובד עם Azure CNI Pod Subnet ולא עם dual-stack, ו-NetworkPolicies של Kubernetes לא חלות על תעבורה שעוברת דרך ה-gateway. Pod-ים קיימים צריכים restart כדי לקבל את ה-annotation.</p>`
+<p>רק Pod-ים עם ה-annotation יוצאים מה-prefix הזה, ושאר הקלאסטר נשאר עם הכתובת המשותפת. Pod-ים קיימים צריכים restart כדי לקבל את ה-annotation.</p>
+<p>הכר את המגבלות לפני שאתה מבטיח את זה למישהו. גודל ה-prefix הוא בין <code>/28</code> ל-<code>/31</code>, מספר ה-Nodes ב-gateway pool הוא לכל היותר כמספר ה-IP-ים, ואין cluster autoscaler על ה-pool הזה. זה לא עובד עם Azure CNI Pod Subnet ולא עם dual-stack. ו-NetworkPolicies של Kubernetes לא חלות על תעבורה שעוברת דרך ה-gateway, וזה חשוב למי שסומך עליהן בשביל אבטחה.</p>
+<p>הבנק מרוצה. ואז התעבורה גדלה, ומופיע סוג חדש של תקלה בדרך החוצה.</p>`
       }
     },
     {
-      h: { en: "SNAT exhaustion: the outage everyone meets", he: "SNAT exhaustion: התקלה שכולם פוגשים" },
+      h: { en: "SNAT exhaustion: when the way out runs out of ports", he: "SNAT exhaustion: כשבדרך החוצה נגמרים הפורטים" },
       body: {
-        en: `<p><strong>Symptom:</strong> intermittent timeouts or connection failures to <em>external</em> services, mostly under load, while the remote service looks healthy and internal calls are fine.</p>
-<p><strong>Why:</strong> each outbound connection to the same destination IP and port needs its own source port on the egress IP. With <code>outboundType: loadBalancer</code>, AKS pre-allocates a fixed number of ports per node (by default it depends on the backend pool size, as low as 1,024 or fewer per node), so one chatty node runs out while others sit idle. Apps that open a new HTTPS connection per request burn through ports fast, and closed ports stay reserved for a while.</p>
-<p><strong>Fix, in order:</strong></p>
+        en: `<p>It looks like this: intermittent timeouts or connection failures to <em>external</em> services, mostly under load, while the remote service looks healthy and internal calls are fine.</p>
+<p>The cause is on your side. Each outbound connection to the same destination IP and port needs its own source port on the egress IP. With <code>outboundType: loadBalancer</code>, AKS pre-allocates a fixed number of ports per node. By default it depends on the backend pool size, and can be as low as 1,024 or fewer per node. So one chatty node runs out while others sit idle.</p>
+<p>Apps that open a new HTTPS connection per request burn through ports fast, and closed ports stay reserved for a while. That's why the fixes start in the code and not in Azure:</p>
 <ol>
 <li>Connection pooling and keep-alive in the app (one <code>HttpClient</code>, not one per request).</li>
 <li>Move to a NAT Gateway (dynamic allocation, 64,512 ports per IP).</li>
 <li>Add IPs or set <code>--load-balancer-outbound-ports</code> / <code>--load-balancer-managed-outbound-ip-count</code> explicitly.</li>
 </ol>
-<p><strong>Diagnose:</strong> Azure Monitor metrics <em>SNAT Connection Count</em> (failed state) and <em>Used SNAT Ports</em> on the Load Balancer, or <em>SNAT Connection Count</em> / <em>Total SNAT connections</em> on the NAT Gateway. In AKS "Diagnose and solve problems" there is a SNAT port exhaustion detector.</p>`,
-        he: `<p><strong>הסימפטום:</strong> timeouts או כשלי חיבור לסירוגין לשירותים <em>חיצוניים</em>, בעיקר בעומס, בזמן שהשירות בצד השני נראה בריא וקריאות פנימיות עובדות.</p>
-<p><strong>למה:</strong> כל חיבור יוצא לאותו IP ואותו פורט ביעד צריך source port משלו על ה-IP של היציאה. עם <code>outboundType: loadBalancer</code>, ה-AKS מקצה מראש מספר קבוע של פורטים לכל Node (כברירת מחדל זה תלוי בגודל ה-backend pool, ויכול לרדת ל-1,024 ופחות לכל Node), אז Node אחד פטפטן נגמר לו בזמן שאחרים לא מנצלים כלום. אפליקציות שפותחות חיבור HTTPS חדש לכל בקשה שורפות פורטים מהר, ופורטים שנסגרו נשארים תפוסים עוד זמן מה.</p>
-<p><strong>התיקון, לפי הסדר:</strong></p>
+<p>To confirm it before you fix it, open Azure Monitor. On the Load Balancer look at <em>SNAT Connection Count</em> (failed state) and <em>Used SNAT Ports</em>. On the NAT Gateway look at <em>SNAT Connection Count</em> and <em>Total SNAT connections</em>. AKS also has a SNAT port exhaustion detector under "Diagnose and solve problems".</p>
+<p>What to remember from the bank's question: the way in and the way out are two addresses, and partners always want the second. Before you send one, run <code>curl https://ifconfig.me</code> from a Pod and read what the outside world sees. And if you add IPs later, tell the partners first. To see how SNAT works inside the kernel, continue with <a href="#/lesson/net-nat-conntrack">NAT and conntrack</a>. For the certificates and DNS of the way in, see <a href="#/lesson/k8s-ingress-certs-dns">Ingress, certificates and DNS</a>.</p>`,
+        he: `<p>זה נראה כך: timeouts או כשלי חיבור לסירוגין לשירותים <em>חיצוניים</em>, בעיקר בעומס, בזמן שהשירות בצד השני נראה בריא וקריאות פנימיות עובדות.</p>
+<p>הסיבה נמצאת אצלך. כל חיבור יוצא לאותו IP ואותו פורט ביעד צריך source port משלו על ה-IP של היציאה. עם <code>outboundType: loadBalancer</code>, ה-AKS מקצה מראש מספר קבוע של פורטים לכל Node. כברירת מחדל זה תלוי בגודל ה-backend pool, ויכול לרדת ל-1,024 ופחות לכל Node. לכן ל-Node אחד פטפטן נגמרים הפורטים בזמן שאחרים כמעט לא משתמשים בשלהם.</p>
+<p>אפליקציות שפותחות חיבור HTTPS חדש לכל בקשה שורפות פורטים מהר, ופורטים שנסגרו נשארים תפוסים עוד זמן מה. בגלל זה התיקונים מתחילים בקוד ולא ב-Azure:</p>
 <ol>
 <li>Connection pooling ו-keep-alive באפליקציה (<code>HttpClient</code> אחד, לא אחד לכל בקשה).</li>
 <li>מעבר ל-NAT Gateway (הקצאה דינמית, 64,512 פורטים לכל IP).</li>
 <li>להוסיף IP-ים, או לקבוע במפורש <code>--load-balancer-outbound-ports</code> ו-<code>--load-balancer-managed-outbound-ip-count</code>.</li>
 </ol>
-<p><strong>אבחון:</strong> המטריקות של Azure Monitor בשם <em>SNAT Connection Count</em> (במצב failed) ו-<em>Used SNAT Ports</em> על ה-Load Balancer, או <em>SNAT Connection Count</em> ו-<em>Total SNAT connections</em> על ה-NAT Gateway. ב-AKS, תחת "Diagnose and solve problems", יש גלאי ייעודי ל-SNAT port exhaustion.</p>`
+<p>כדי לוודא לפני שמתקנים, פתח את Azure Monitor. על ה-Load Balancer הסתכל על המטריקות <em>SNAT Connection Count</em> (במצב failed) ו-<em>Used SNAT Ports</em>. על ה-NAT Gateway הסתכל על <em>SNAT Connection Count</em> ו-<em>Total SNAT connections</em>. ב-AKS, תחת "Diagnose and solve problems", יש גם גלאי ייעודי ל-SNAT port exhaustion.</p>
+<p>מה לזכור מהשאלה של הבנק: הכניסה והיציאה הן שתי כתובות, ושותפים תמיד רוצים את השנייה. לפני שאתה שולח כתובת, הרץ <code>curl https://ifconfig.me</code> מתוך Pod וקרא מה העולם רואה. ואם תוסיף IP-ים בהמשך, עדכן קודם את השותפים. כדי לראות איך SNAT עובד בתוך ה-kernel, המשך אל <a href="#/lesson/net-nat-conntrack">NAT ו-conntrack</a>. על התעודות וה-DNS של הכניסה קרא בשיעור <a href="#/lesson/k8s-ingress-certs-dns">Ingress, תעודות ו-DNS</a>.</p>`
       }
     }
   ],
@@ -5581,40 +5727,49 @@ INFRA.lessons.push({
     en: "Pod Identity faked the VM metadata endpoint with an NMI DaemonSet in every token path; Workload ID swaps that for OIDC federation (a signed ServiceAccount token exchanged for an Entra token), so migrate per workload, and use the move to give each service its own least-privilege managed identity.",
     he: "Pod Identity זייף את ה-metadata endpoint של ה-VM עם DaemonSet בשם NMI שיושב בדרך של כל token. Workload ID מחליף את זה ב-OIDC federation: token חתום של ה-ServiceAccount מוחלף ב-token של Entra. מעבירים workload אחד בכל פעם, ומנצלים את המעבר כדי לתת לכל שירות managed identity משלו עם הרשאות מינימליות."
   },
+  intro: {
+    en: `<p>You take over an AKS cluster, and in every node there's a DaemonSet called NMI that nobody wants to touch. From time to time a pod starts, asks for a token to read from Key Vault, and gets nothing. Somebody deletes the pod, the next one works, and the ticket is closed. All ten services in the cluster also use the same identity, with rights over a whole resource group.</p>
+<p>These are two problems, and one migration can solve both. In this lesson we'll see why the old way of giving pods an identity failed, how the new one works without anybody in the middle, and how to move one service at a time without downtime. On the way we'll give each service an identity of its own.</p>`,
+    he: `<p>אתה מקבל אחריות על cluster של AKS, ועל כל node רץ DaemonSet בשם NMI שאף אחד לא רוצה לגעת בו. מדי פעם pod עולה, מבקש token כדי לקרוא מ-Key Vault, ולא מקבל כלום. מישהו מוחק את ה-pod, הבא אחריו עובד, והטיקט נסגר. בנוסף, כל עשרת השירותים ב-cluster משתמשים באותה identity, עם הרשאות על resource group שלם.</p>
+<p>אלה שתי בעיות, ומעבר אחד יכול לפתור את שתיהן. בשיעור הזה נראה למה הדרך הישנה לתת זהות ל-pods נכשלה, איך הדרך החדשה עובדת בלי אף אחד באמצע, ואיך מעבירים שירות אחד בכל פעם בלי downtime. בדרך ניתן לכל שירות identity משלו.</p>`
+  },
   analogy: {
     en: "Pod Identity was a receptionist who sat in every hallway, stopped anyone heading to the key cabinet and handed out keys based on a name badge. If the receptionist was slow or out sick, nobody got in. Workload ID gives every employee a signed ID card from HR; the key office checks the signature itself, so there is no one in the hallway to fail.",
     he: "Pod Identity היה פקיד קבלה שיושב בכל מסדרון, עוצר כל מי שהולך לארון המפתחות ומחלק מפתחות לפי תג שם. אם הפקיד איטי או חולה, אף אחד לא נכנס. Workload ID נותן לכל עובד תעודה חתומה ממשאבי אנוש, ומשרד המפתחות בודק את החתימה בעצמו. אין יותר מישהו במסדרון שיכול ליפול."
   },
   sections: [
     {
-      h: { en: "Why Pod Identity had to go", he: "למה Pod Identity היה צריך ללכת" },
+      h: { en: "The middleman in every token request", he: "המתווך שבאמצע כל בקשת token" },
       body: {
-        en: `<p><strong>AAD Pod Identity</strong> (later "Microsoft Entra pod-managed identity") was deprecated in October 2022 and its open-source project was archived in 2023. Its design explains why:</p>
+        en: `<p>A VM in Azure gets its tokens from a local address, the instance metadata endpoint (IMDS) at <code>169.254.169.254</code>. The answer describes the VM, not the pod that asked. <strong>AAD Pod Identity</strong> (later "Microsoft Entra pod-managed identity") tried to close this gap by standing in the middle, with three parts:</p>
 <ul>
-<li><strong>NMI</strong> (Node Managed Identity) ran as a DaemonSet on every node and used iptables to intercept pod calls to the instance metadata endpoint <code>169.254.169.254</code>.</li>
-<li><strong>MIC</strong> (Managed Identity Controller) watched <code>AzureIdentity</code> / <code>AzureIdentityBinding</code> CRDs and assigned the managed identities to the node's VM scale set.</li>
+<li><strong>NMI</strong> (Node Managed Identity) ran as a DaemonSet on every node, and used iptables to intercept pod calls to the metadata endpoint.</li>
+<li><strong>MIC</strong> (Managed Identity Controller) watched <code>AzureIdentity</code> / <code>AzureIdentityBinding</code> CRDs, and assigned the managed identities to the node's VM scale set.</li>
 <li>A pod chose its identity with the label <code>aadpodidbinding</code>.</li>
 </ul>
-<p>The reliability cost: every token request went through NMI, so an NMI crash, an iptables race at pod start, or a slow identity assignment on the scale set meant pods starting without credentials. Security-wise, any pod that could reach IMDS on that node could try for any identity assigned to the node.</p>`,
-        he: `<p><strong>AAD Pod Identity</strong> (שנקרא אחר כך Microsoft Entra pod-managed identity) הוכרז deprecated באוקטובר 2022, והפרויקט הפתוח שלו הועבר לארכיון ב-2023. העיצוב שלו מסביר למה:</p>
+<p>Now the strange tickets make sense. Every token request went through NMI. An NMI crash, an iptables race at pod start, or a slow identity assignment on the scale set meant a pod that started without credentials. There was a security cost too: the identities were attached to the node, so any pod that could reach IMDS there could try for any of them.</p>
+<p>The project was deprecated in October 2022 and archived in 2023, and Microsoft supported the managed AKS add-on only through September 2025. So what does a design without the middleman look like?</p>`,
+        he: `<p>VM ב-Azure מקבל את ה-tokens שלו מכתובת מקומית, ה-metadata endpoint (IMDS) בכתובת <code>169.254.169.254</code>. התשובה מתארת את ה-VM, ולא את ה-pod ששאל. <strong>AAD Pod Identity</strong> (שנקרא אחר כך Microsoft Entra pod-managed identity) ניסה לסגור את הפער הזה בכך שעמד באמצע, עם שלושה חלקים:</p>
 <ul>
-<li><strong>NMI</strong> (Node Managed Identity) רץ כ-DaemonSet על כל node, והשתמש ב-iptables כדי ליירט קריאות של pods ל-metadata endpoint בכתובת <code>169.254.169.254</code>.</li>
+<li><strong>NMI</strong> (Node Managed Identity) רץ כ-DaemonSet על כל node, והשתמש ב-iptables כדי ליירט קריאות של pods ל-metadata endpoint.</li>
 <li><strong>MIC</strong> (Managed Identity Controller) עקב אחרי ה-CRDs בשם <code>AzureIdentity</code> ו-<code>AzureIdentityBinding</code>, והצמיד את ה-managed identities ל-VM scale set של ה-node.</li>
 <li>Pod בחר את הזהות שלו עם label בשם <code>aadpodidbinding</code>.</li>
 </ul>
-<p>המחיר ב-reliability: כל בקשת token עברה דרך NMI. קריסה של NMI, race של iptables בעליית pod או הצמדה איטית של identity ל-scale set, וה-pod עולה בלי credentials. מבחינת אבטחה, כל pod שמגיע ל-IMDS על אותו node יכול לנסות לקבל כל identity שמוצמדת ל-node.</p>`
+<p>עכשיו הטיקטים המוזרים מובנים. כל בקשת token עברה דרך NMI. קריסה של NMI, race של iptables בעליית pod או הצמדה איטית של identity ל-scale set, וה-pod עלה בלי credentials. היה גם מחיר באבטחה: ה-identities הוצמדו ל-node, ולכן כל pod שהגיע ל-IMDS על אותו node יכול היה לנסות לקבל כל אחת מהן.</p>
+<p>הפרויקט הוכרז deprecated באוקטובר 2022 והועבר לארכיון ב-2023, ו-Microsoft תמכה ב-add-on המנוהל של AKS רק עד ספטמבר 2025. אז איך נראה תכנון בלי המתווך?</p>`
       }
     },
     {
-      h: { en: "How Workload ID works: OIDC federation", he: "איך Workload ID עובד: OIDC federation" },
+      h: { en: "Workload ID: a signed letter instead of a middleman", he: "Workload ID: מכתב חתום במקום מתווך" },
       body: {
-        en: `<p>No interception, no node-level identity. Kubernetes itself becomes an identity provider:</p>
+        en: `<p>With Workload ID nobody intercepts anything, and the node has no identity to give away. Kubernetes itself becomes an identity provider: it signs a statement about who the pod is, and Entra checks the signature. This is called OIDC federation, and it takes four steps:</p>
 <ol>
-<li>The cluster gets an <strong>OIDC issuer</strong>: a public URL with the keys that sign ServiceAccount tokens.</li>
-<li>A <strong>mutating webhook</strong> sees pods labelled <code>azure.workload.identity/use: "true"</code> and injects a projected ServiceAccount token at <code>/var/run/secrets/azure/tokens/azure-identity-token</code> plus env vars <code>AZURE_CLIENT_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_FEDERATED_TOKEN_FILE</code>, <code>AZURE_AUTHORITY_HOST</code>.</li>
-<li>On the managed identity you create a <strong>federated identity credential</strong> that trusts exactly one subject: <code>system:serviceaccount:&lt;namespace&gt;:&lt;sa&gt;</code> from that issuer.</li>
-<li>The Azure SDK (<code>DefaultAzureCredential</code> / <code>WorkloadIdentityCredential</code>) sends the Kubernetes token to Entra and gets back an access token for the managed identity.</li>
+<li>The cluster gets an <strong>OIDC issuer</strong>: a public URL with the public keys that verify the signatures on its ServiceAccount tokens.</li>
+<li>A <strong>mutating webhook</strong> sees pods labelled <code>azure.workload.identity/use: "true"</code>. It injects a projected ServiceAccount token at <code>/var/run/secrets/azure/tokens/azure-identity-token</code>, plus the env vars <code>AZURE_CLIENT_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_FEDERATED_TOKEN_FILE</code> and <code>AZURE_AUTHORITY_HOST</code>.</li>
+<li>On the managed identity you create a <strong>federated identity credential</strong> that trusts exactly one subject from that issuer: <code>system:serviceaccount:&lt;namespace&gt;:&lt;sa&gt;</code>.</li>
+<li>The Azure SDK (<code>DefaultAzureCredential</code> / <code>WorkloadIdentityCredential</code>) sends the Kubernetes token to Entra, and gets back an access token for the managed identity.</li>
 </ol>
+<p>Here is the Azure side for a service called orders-api. Look at <code>--subject</code>, which is the whole trust in one line:</p>
 <pre>az aks update -g rg-prod -n aks-prod --enable-oidc-issuer --enable-workload-identity
 ISSUER=$(az aks show -g rg-prod -n aks-prod --query oidcIssuerProfile.issuerUrl -o tsv)
 
@@ -5623,6 +5778,7 @@ az identity federated-credential create -g rg-prod --identity-name id-orders-api
   --name orders-api-prod --issuer "$ISSUER" \\
   --subject system:serviceaccount:orders:orders-api \\
   --audience api://AzureADTokenExchange</pre>
+<p>And here is the Kubernetes side. There are two places to touch: an annotation on the ServiceAccount, and a label in the pod template.</p>
 <pre>apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -5636,14 +5792,17 @@ metadata:
   labels:
     azure.workload.identity/use: "true"
 spec:
-  serviceAccountName: orders-api</pre>`,
-        he: `<p>אין יירוט ואין identity ברמת ה-node. Kubernetes עצמו הופך לספק זהויות:</p>
+  serviceAccountName: orders-api</pre>
+<p>There is no secret in either sample. The token is a file that kubelet mounts, and it's exchanged directly with Entra, so no component on the node can fail in the middle. The namespace and the ServiceAccount name appear on both sides, and they have to match.</p>
+<p>That's one new service. What about ten that are already running?</p>`,
+        he: `<p>ב-Workload ID אף אחד לא מיירט כלום, ול-node אין identity לחלק. Kubernetes עצמו הופך לספק זהויות: הוא חותם על הצהרה מי ה-pod, ו-Entra בודק את החתימה. לזה קוראים OIDC federation, ויש בו ארבעה שלבים:</p>
 <ol>
-<li>ל-cluster יש <strong>OIDC issuer</strong>: כתובת ציבורית עם המפתחות שחותמים על ה-tokens של ה-ServiceAccounts.</li>
-<li><strong>Mutating webhook</strong> מזהה pods עם ה-label <code>azure.workload.identity/use: "true"</code>, ומזריק להם ServiceAccount token בנתיב <code>/var/run/secrets/azure/tokens/azure-identity-token</code> ומשתני סביבה: <code>AZURE_CLIENT_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_FEDERATED_TOKEN_FILE</code>, <code>AZURE_AUTHORITY_HOST</code>.</li>
+<li>ל-cluster יש <strong>OIDC issuer</strong>: כתובת ציבורית עם המפתחות הציבוריים שמאמתים את החתימה על ה-tokens של ה-ServiceAccounts.</li>
+<li><strong>Mutating webhook</strong> מזהה pods עם ה-label <code>azure.workload.identity/use: "true"</code>. הוא מזריק להם ServiceAccount token בנתיב <code>/var/run/secrets/azure/tokens/azure-identity-token</code>, ומשתני סביבה: <code>AZURE_CLIENT_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_FEDERATED_TOKEN_FILE</code> ו-<code>AZURE_AUTHORITY_HOST</code>.</li>
 <li>על ה-managed identity יוצרים <strong>federated identity credential</strong> שסומך על subject אחד בדיוק מה-issuer הזה: <code>system:serviceaccount:&lt;namespace&gt;:&lt;sa&gt;</code>.</li>
 <li>ה-SDK של Azure (<code>DefaultAzureCredential</code> או <code>WorkloadIdentityCredential</code>) שולח את ה-token של Kubernetes ל-Entra, ומקבל בחזרה access token של ה-managed identity.</li>
 </ol>
+<p>הנה הצד של Azure לשירות בשם orders-api. הסתכל על <code>--subject</code>, כי כל האמון נמצא בשורה הזאת:</p>
 <pre>az aks update -g rg-prod -n aks-prod --enable-oidc-issuer --enable-workload-identity
 ISSUER=$(az aks show -g rg-prod -n aks-prod --query oidcIssuerProfile.issuerUrl -o tsv)
 
@@ -5652,6 +5811,7 @@ az identity federated-credential create -g rg-prod --identity-name id-orders-api
   --name orders-api-prod --issuer "$ISSUER" \\
   --subject system:serviceaccount:orders:orders-api \\
   --audience api://AzureADTokenExchange</pre>
+<p>והנה הצד של Kubernetes. נוגעים בשני מקומות: annotation על ה-ServiceAccount, ו-label ב-pod template.</p>
 <pre>apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -5665,49 +5825,59 @@ metadata:
   labels:
     azure.workload.identity/use: "true"
 spec:
-  serviceAccountName: orders-api</pre>`
+  serviceAccountName: orders-api</pre>
+<p>אין secret באף אחת מהדוגמאות. ה-token הוא קובץ ש-kubelet מרכיב, והוא מוחלף ישירות מול Entra, ולכן אין רכיב על ה-node שיכול ליפול באמצע. ה-namespace והשם של ה-ServiceAccount מופיעים בשני הצדדים, והם חייבים להתאים.</p>
+<p>זה שירות חדש אחד. איך מגיעים לשם עם עשרה שכבר רצים?</p>`
       }
     },
     {
-      h: { en: "The migration, step by step, without downtime", he: "המעבר, שלב אחר שלב, בלי downtime" },
+      h: { en: "Moving service by service, without downtime", he: "עוברים שירות אחרי שירות, בלי downtime" },
       body: {
-        en: `<ol>
-<li><strong>Inventory.</strong> <code>kubectl get azureidentitybindings -A</code> and every pod with an <code>aadpodidbinding</code> label: which workload uses which identity, and which SDK version it runs.</li>
-<li><strong>Enable</strong> the OIDC issuer and Workload ID on the cluster. Both can run next to Pod Identity.</li>
-<li><strong>Per workload:</strong> a dedicated ServiceAccount, the federated credential on the identity, the label and annotation. Old SDKs that only know IMDS can use the <em>migration sidecar</em> (pod annotation <code>azure.workload.identity/inject-proxy-sidecar: "true"</code>) as a bridge, but the real fix is upgrading the SDK.</li>
-<li><strong>Roll out gradually:</strong> dev, then one prod ring or region, watching auth errors (401/403 from Azure, <code>AADSTS</code> codes in app logs) and pod start time.</li>
+        en: `<p>The two systems can run next to each other on the same cluster, and that's what makes a quiet migration possible. Nothing old is removed until the new path has carried real traffic:</p>
+<ol>
+<li><strong>Inventory.</strong> Run <code>kubectl get azureidentitybindings -A</code> and list every pod with an <code>aadpodidbinding</code> label: which workload uses which identity, and which SDK version it runs.</li>
+<li><strong>Enable</strong> the OIDC issuer and Workload ID on the cluster.</li>
+<li><strong>Prepare each workload:</strong> a dedicated ServiceAccount, the federated credential on the identity, the label and the annotation.</li>
+<li><strong>Roll out gradually:</strong> dev, then one prod ring or region. Watch auth errors (401/403 from Azure, <code>AADSTS</code> codes in app logs) and pod start time.</li>
 <li><strong>Remove</strong> the old <code>aadpodidbinding</code> label and the AzureIdentityBinding only after the new path served traffic. Last, uninstall NMI/MIC.</li>
 </ol>
-<blockquote>⚠️ Production tip: the federated credential's subject must match namespace and ServiceAccount exactly. A typo looks like <code>AADSTS700213: No matching federated identity record found</code>. A managed identity allows a limited number of federated credentials (20 at the time of writing), which matters if one identity serves many clusters.</blockquote>`,
-        he: `<ol>
-<li><strong>מלאי.</strong> <code>kubectl get azureidentitybindings -A</code> וכל pod עם label בשם <code>aadpodidbinding</code>: איזה workload משתמש באיזו identity, ובאיזו גרסת SDK הוא רץ.</li>
-<li><strong>הפעלה</strong> של ה-OIDC issuer ו-Workload ID על ה-cluster. שניהם יכולים לרוץ לצד Pod Identity.</li>
-<li><strong>לכל workload:</strong> ServiceAccount ייעודי, federated credential על ה-identity, ה-label וה-annotation. SDK ישן שמכיר רק IMDS יכול להשתמש ב-<em>migration sidecar</em> (annotation על ה-pod: <code>azure.workload.identity/inject-proxy-sidecar: "true"</code>) כגשר, אבל התיקון האמיתי הוא לשדרג את ה-SDK.</li>
-<li><strong>Rollout הדרגתי:</strong> קודם dev, אחר כך ring או region אחד ב-prod, תוך מעקב אחרי שגיאות הזדהות (401 או 403 מ-Azure, קודים של <code>AADSTS</code> בלוגים) ואחרי זמן העלייה של pods.</li>
-<li><strong>הסרה</strong> של ה-label הישן ושל ה-AzureIdentityBinding רק אחרי שהמסלול החדש כבר שירת traffic. בסוף מסירים את NMI ו-MIC.</li>
+<p>The inventory usually finds a service with an old SDK that only knows IMDS. For it there is a bridge, on Linux containers: the <em>migration sidecar</em>, enabled by the pod annotation <code>azure.workload.identity/inject-proxy-sidecar: "true"</code>. It's temporary, and the real fix is upgrading the SDK.</p>
+<blockquote>⚠️ Production tip: the federated credential's subject must match namespace and ServiceAccount exactly. A typo looks like <code>AADSTS700213: No matching federated identity record found</code>. Also, a managed identity allows at most 20 federated credentials, which matters if one identity serves many clusters. AKS <em>identity bindings</em> were added for exactly that case.</blockquote>
+<p>All ten services are now on Workload ID, but they still share one identity.</p>`,
+        he: `<p>שתי המערכות יכולות לרוץ זו לצד זו על אותו cluster, וזה מה שמאפשר מעבר שקט. לא מסירים שום דבר ישן עד שהמסלול החדש נשא traffic אמיתי:</p>
+<ol>
+<li><strong>מלאי.</strong> הרץ <code>kubectl get azureidentitybindings -A</code>, ורשום כל pod עם label בשם <code>aadpodidbinding</code>: איזה workload משתמש באיזו identity, ובאיזו גרסת SDK הוא רץ.</li>
+<li><strong>הפעלה</strong> של ה-OIDC issuer ו-Workload ID על ה-cluster.</li>
+<li><strong>הכנה של כל workload:</strong> ServiceAccount ייעודי, federated credential על ה-identity, ה-label וה-annotation.</li>
+<li><strong>Rollout הדרגתי:</strong> קודם dev, אחר כך ring או region אחד ב-prod. עקוב אחרי שגיאות הזדהות (401 או 403 מ-Azure, קודים של <code>AADSTS</code> בלוגים) ואחרי זמן העלייה של pods.</li>
+<li><strong>הסרה</strong> של ה-label הישן <code>aadpodidbinding</code> ושל ה-AzureIdentityBinding רק אחרי שהמסלול החדש כבר שירת traffic. בסוף מסירים את NMI ו-MIC.</li>
 </ol>
-<blockquote>⚠️ טיפ מהשטח: ה-subject של ה-federated credential חייב להתאים בדיוק ל-namespace ול-ServiceAccount. טעות הקלדה נראית כך: <code>AADSTS700213: No matching federated identity record found</code>. ל-managed identity יש מספר מוגבל של federated credentials (20 בזמן הכתיבה), וזה חשוב אם identity אחת משרתת הרבה clusters.</blockquote>`
+<p>במלאי מגלים בדרך כלל שירות עם SDK ישן שמכיר רק IMDS. בשבילו יש גשר, ל-containers של Linux: ה-<em>migration sidecar</em>, שמפעילים עם annotation על ה-pod: <code>azure.workload.identity/inject-proxy-sidecar: "true"</code>. הוא זמני, והתיקון האמיתי הוא לשדרג את ה-SDK.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-subject של ה-federated credential חייב להתאים בדיוק ל-namespace ול-ServiceAccount. טעות הקלדה נראית כך: <code>AADSTS700213: No matching federated identity record found</code>. בנוסף, ל-managed identity יכולים להיות לכל היותר 20 federated credentials, וזה חשוב אם identity אחת משרתת הרבה clusters. בדיוק בשביל המקרה הזה הוסיפו ב-AKS את ה-<em>identity bindings</em>.</blockquote>
+<p>כל עשרת השירותים כבר על Workload ID, אבל הם עדיין חולקים identity אחת.</p>`
       }
     },
     {
-      h: { en: "Splitting a shared identity to shrink the blast radius", he: "פיצול identity משותפת כדי לצמצם את ה-blast radius" },
+      h: { en: "One identity for ten services: shrinking the blast radius", he: "identity אחת לעשרה שירותים: מצמצמים את ה-blast radius" },
       body: {
-        en: `<p>Many clusters grew one "app identity" with Contributor on a whole resource group, used by ten services. One bug, one bad config or one compromised pod then reaches everything. The migration is the cheap moment to fix it:</p>
+        en: `<p>The shared "app identity" has Contributor on a whole resource group. One bug, one bad config or one compromised pod then reaches everything in it. You're already creating a federated credential for each service, so this is the cheap moment to split:</p>
 <ul>
 <li><strong>One user-assigned managed identity per service</strong> (or per trust domain), each with its own federated credential.</li>
 <li><strong>Scope role assignments to the resource</strong>, not the subscription or resource group, and prefer data-plane roles: <code>Storage Blob Data Reader</code> on one account, <code>Key Vault Secrets User</code> on one vault.</li>
 <li><strong>Find what is really used</strong> before you cut: sign-in logs for managed identities and the resource logs show which identity touched what.</li>
 </ul>
-<p>Two timing traps during the switch: a new role assignment can take several minutes to apply, and tokens already issued keep their old permissions until they expire (and group-membership changes can take hours because of token caching). So add the new identity's permissions first, deploy, verify, and only then remove permissions from the old shared identity.</p>
-<blockquote>💡 Real world: blast radius is a reliability word as much as a security word. A separate identity per service is the same idea as cells or bulkheads: a failure stays where it started.</blockquote>`,
-        he: `<p>בהרבה clusters צמחה identity אחת של "האפליקציה" עם Contributor על resource group שלם, ועשרה שירותים משתמשים בה. באג אחד, הגדרה שגויה אחת או pod פרוץ אחד מגיעים לכל המשאבים. המעבר הוא הרגע הזול לתקן את זה:</p>
+<p>Two delays can surprise you during the switch. A new role assignment can take several minutes to apply. And tokens that were already issued keep their old permissions until they expire (group-membership changes can take hours, because of token caching). So the order matters: add the new identity's permissions, deploy, verify, and only then remove permissions from the old shared identity.</p>
+<blockquote>💡 Real world: blast radius is a reliability word as much as a security word. A separate identity per service is the same idea as cells or bulkheads: a failure stays where it started.</blockquote>
+<p>Back in the cluster from the opening, the NMI DaemonSet is gone, pods start with their token already in place, and a leak in one service opens one vault and not a resource group. What to remember: the cluster signs, Entra verifies, and every service signs in as itself. Continue with <a href="#/lesson/staff-zero-trust-secrets">zero trust and secrets</a>, or go back to the basics in <a href="#/lesson/cloud-iam-security">cloud IAM</a>.</p>`,
+        he: `<p>ל-identity המשותפת של "האפליקציה" יש Contributor על resource group שלם. באג אחד, הגדרה שגויה אחת או pod פרוץ אחד מגיעים לכל מה שיש בו. אתה ממילא יוצר federated credential לכל שירות, אז זה הרגע הזול לפצל:</p>
 <ul>
 <li><strong>User-assigned managed identity לכל שירות</strong> (או לכל תחום אמון), ולכל אחת federated credential משלה.</li>
 <li><strong>Role assignment ברמת המשאב</strong>, לא ברמת ה-subscription או ה-resource group, ועדיפות ל-roles של data plane: <code>Storage Blob Data Reader</code> על storage account אחד, <code>Key Vault Secrets User</code> על vault אחד.</li>
 <li><strong>לבדוק מה באמת בשימוש</strong> לפני שחותכים: ה-sign-in logs של managed identities ולוגי המשאבים מראים איזו identity נגעה במה.</li>
 </ul>
-<p>שתי מלכודות תזמון בזמן המעבר: role assignment חדש יכול לקחת כמה דקות עד שהוא חל, ו-tokens שכבר הונפקו שומרים על ההרשאות הישנות עד שהם פגים (ושינוי בחברות בקבוצה יכול לקחת שעות בגלל token caching). לכן קודם נותנים הרשאות ל-identity החדשה, עושים deploy ומוודאים, ורק אז מורידים הרשאות מה-identity המשותפת הישנה.</p>
-<blockquote>💡 מהשטח: blast radius הוא מושג של reliability בדיוק כמו של אבטחה. identity נפרדת לכל שירות היא אותו רעיון כמו cells או bulkheads: תקלה נשארת במקום שבו היא התחילה.</blockquote>`
+<p>שני עיכובים יכולים להפתיע אותך בזמן המעבר. role assignment חדש יכול לקחת כמה דקות עד שהוא חל. ו-tokens שכבר הונפקו שומרים על ההרשאות הישנות עד שהם פגים (שינוי בחברות בקבוצה יכול לקחת שעות, בגלל token caching). לכן הסדר חשוב: נותנים הרשאות ל-identity החדשה, עושים deploy, מוודאים, ורק אז מורידים הרשאות מה-identity המשותפת הישנה.</p>
+<blockquote>💡 מהשטח: blast radius הוא מושג של reliability בדיוק כמו של אבטחה. identity נפרדת לכל שירות היא אותו רעיון כמו cells או bulkheads: תקלה נשארת במקום שבו היא התחילה.</blockquote>
+<p>ב-cluster מתחילת השיעור ה-DaemonSet של NMI כבר לא קיים, ה-pods עולים כשה-token שלהם כבר במקום, ודליפה בשירות אחד פותחת vault אחד ולא resource group שלם. מה לזכור: ה-cluster חותם, Entra בודק, וכל שירות מזדהה בשם עצמו. המשך אל <a href="#/lesson/staff-zero-trust-secrets">zero trust ו-secrets</a>, או חזור לבסיס בשיעור על <a href="#/lesson/cloud-iam-security">IAM בענן</a>.</p>`
       }
     }
   ],
@@ -5715,7 +5885,7 @@ spec:
   handsOn: [
     { cmd: "az aks show -g rg-prod -n aks-prod --query \"{oidc:oidcIssuerProfile.enabled, wi:securityProfile.workloadIdentity.enabled}\"", what: { en: "Check that the OIDC issuer and Workload ID are enabled on the cluster.", he: "לבדוק שה-OIDC issuer ו-Workload ID מופעלים על ה-cluster." } },
     { cmd: "kubectl get pods -A -l aadpodidbinding --show-labels", what: { en: "Find the pods still on Pod Identity: your migration list.", he: "למצוא את ה-pods שעוד על Pod Identity: רשימת המעבר שלך." } },
-    { cmd: "az identity federated-credential list -g rg-prod --identity-name id-orders-api -o table", what: { en: "See which issuer and subject each identity trusts.", he: "לראות באיזה issuer וב-subject כל identity סומכת." } },
+    { cmd: "az identity federated-credential list -g rg-prod --identity-name id-orders-api -o table", what: { en: "See which issuer and subject each identity trusts.", he: "לראות על איזה issuer ועל איזה subject כל identity סומכת." } },
     { cmd: "kubectl exec -n orders deploy/orders-api -- env | grep AZURE_", what: { en: "Confirm the webhook injected the env vars; if they are missing, check the pod label and the ServiceAccount name.", he: "לוודא שה-webhook הזריק את משתני הסביבה. אם הם חסרים, לבדוק את ה-label של ה-pod ואת שם ה-ServiceAccount." } }
   ],
   mnemonic: {
@@ -5739,12 +5909,12 @@ spec:
   ],
   quiz: [
     {
-      q: { en: "What does a federated identity credential trust?", he: "במה federated identity credential סומך?" },
+      q: { en: "What does a federated identity credential trust?", he: "על מה federated identity credential סומך?" },
       options: [
-        { en: "Any pod on a node that has the identity attached", he: "בכל pod על node שה-identity מוצמדת אליו" },
-        { en: "A specific issuer plus a specific subject, such as system:serviceaccount:orders:orders-api", he: "ב-issuer מסוים וב-subject מסוים, למשל system:serviceaccount:orders:orders-api" },
-        { en: "A client secret stored in a Kubernetes Secret", he: "ב-client secret ששמור ב-Secret של Kubernetes" },
-        { en: "The node's IP address", he: "בכתובת ה-IP של ה-node" }
+        { en: "Any pod on a node that has the identity attached", he: "על כל pod שרץ על node שה-identity מוצמדת אליו" },
+        { en: "A specific issuer plus a specific subject, such as system:serviceaccount:orders:orders-api", he: "על issuer מסוים ועל subject מסוים, למשל system:serviceaccount:orders:orders-api" },
+        { en: "A client secret stored in a Kubernetes Secret", he: "על client secret ששמור ב-Secret של Kubernetes" },
+        { en: "The node's IP address", he: "על כתובת ה-IP של ה-node" }
       ],
       answer: 1,
       explain: { en: "Federation is issuer + subject + audience. That is why the ServiceAccount name and namespace must match exactly.", he: "Federation הוא issuer ועוד subject ועוד audience. לכן השם של ה-ServiceAccount וה-namespace חייבים להתאים בדיוק." }
@@ -5790,36 +5960,34 @@ INFRA.lessons.push({
     en: "In a GPU cloud the hardware is the product and it fails all the time, so every node lives in a state machine: burn-in before it takes work, passive and active health checks while it does, automatic cordon and a remediation ladder (reset, reboot, reimage, RMA) when it degrades, and burn-in again before it returns.",
     he: "בענן GPU החומרה היא המוצר, והיא נכשלת כל הזמן. לכן כל node חי בתוך state machine: burn-in לפני שהוא מקבל עבודה, בדיקות בריאות פסיביות ואקטיביות בזמן שהוא עובד, cordon אוטומטי וסולם תיקון (reset, reboot, reimage, RMA) כשהוא מתדרדר, ו-burn-in שוב לפני שהוא חוזר."
   },
+  intro: {
+    en: `<p>A customer writes in the morning: "Our training job got 30% slower overnight." Nothing crashed. Every node answers ping, Kubernetes shows them all as Ready, and there isn't one error in the log. Somewhere among 512 GPUs, one is running hot and slow, and all the others are waiting for it.</p>
+<p>In a normal service you'd lose one server and hardly notice. In a GPU fleet, one tired node costs everybody, and there is always a tired node somewhere. In this lesson we'll follow a node through its whole life: how it proves itself, how it's watched, how it's repaired without a ticket, and how it comes back. By the end you'll know how to find that slow GPU before the customer does.</p>`,
+    he: `<p>לקוח כותב בבוקר: "ה-job של האימון שלנו נהיה איטי ב-30% במהלך הלילה". שום דבר לא קרס. כל node עונה ל-ping, ב-Kubernetes כולם Ready, ואין אף שגיאה בלוג. איפשהו בין 512 GPUs יש אחד שרץ חם ואיטי, וכל האחרים מחכים לו.</p>
+<p>בשירות רגיל היית מאבד שרת אחד וכמעט לא מרגיש. בצי GPU, ל-node אחד עייף יש מחיר לכולם, ותמיד יש איפשהו node עייף. בשיעור הזה נלך אחרי node לאורך כל החיים שלו: איך הוא מוכיח את עצמו, איך עוקבים אחריו, איך מתקנים אותו בלי ticket, ואיך הוא חוזר. בסוף תדע איך למצוא את ה-GPU האיטי הזה לפני הלקוח.</p>`
+  },
   analogy: {
     en: "An airline fleet. A new plane does test flights before carrying passengers (burn-in). Sensors report constantly and pilots run pre-flight checks (passive and active health checks). A plane with a warning light is pulled from the schedule before takeoff, not mid-flight (cordon), sent to line maintenance, then the hangar, then back to the manufacturer (the remediation ladder), and flies empty once more before returning to service.",
     he: "צי של חברת תעופה. מטוס חדש עושה טיסות ניסוי לפני שהוא לוקח נוסעים (burn-in). חיישנים מדווחים כל הזמן והטייסים עושים בדיקה לפני טיסה (בדיקות פסיביות ואקטיביות). מטוס עם נורת אזהרה יוצא מהלו\"ז לפני ההמראה, לא באמצע הטיסה (cordon), נשלח לתחזוקה בשטח, אחר כך להאנגר, אחר כך ליצרן (סולם התיקון), ועושה עוד טיסה ריקה לפני שהוא חוזר לשירות."
   },
   sections: [
     {
-      h: { en: "Why GPU fleets are different", he: "למה צי GPU שונה" },
+      h: { en: "One slow node, and everybody waits", he: "node אחד איטי, וכולם מחכים" },
       body: {
-        en: `<p>The <a href="#/lesson/ai-gpu-clusters">GPU clusters lesson</a> covers memory math, parallelism and NCCL. This one is about keeping thousands of nodes healthy:</p>
-<ul>
-<li><strong>Failure is the steady state.</strong> Large training runs report a hardware interruption every few hours. GPUs, HBM, NVLink, NICs, optics and power supplies all fail.</li>
-<li><strong>One bad node stops a whole job.</strong> A synchronous training job on 1,024 GPUs waits for the slowest rank; a flaky node doesn't just fail, it slows or hangs everyone.</li>
-<li><strong>Idle hardware is money.</strong> A node that is down, stuck in a ticket queue, or "fine but 20% slow" costs real revenue every hour.</li>
-<li><strong>Silent degradation is the worst kind.</strong> A GPU that thermal-throttles, or an InfiniBand link that flaps, passes a simple ping check.</li>
-</ul>
-<p>So the job of a GPU SRE team is mostly a pipeline: detect early, take the node out before the scheduler gives it work, fix it automatically, and prove it is healthy before it comes back.</p>`,
-        he: `<p><a href="#/lesson/ai-gpu-clusters">השיעור על GPU clusters</a> מכסה חישובי זיכרון, parallelism ו-NCCL. השיעור הזה עוסק בלשמור אלפי nodes בריאים:</p>
-<ul>
-<li><strong>תקלה היא המצב הרגיל.</strong> בריצות אימון גדולות מדווחים על הפרעת חומרה כל כמה שעות. GPUs, זיכרון HBM, NVLink, כרטיסי רשת, אופטיקה וספקי כוח, כולם נכשלים.</li>
-<li><strong>Node רע אחד עוצר job שלם.</strong> job אימון סינכרוני על 1,024 GPUs מחכה ל-rank האיטי ביותר. node לא יציב לא רק נכשל, הוא מאט או תוקע את כולם.</li>
-<li><strong>חומרה בטלה היא כסף.</strong> node שלמטה, תקוע בתור של tickets, או "תקין אבל איטי ב-20%" עולה הכנסה אמיתית בכל שעה.</li>
-<li><strong>התדרדרות שקטה היא הגרועה מכולן.</strong> GPU שעושה thermal throttling, או link של InfiniBand שקופץ, עובר בדיקת ping פשוטה.</li>
-</ul>
-<p>לכן רוב העבודה של צוות SRE ל-GPU היא pipeline: לזהות מוקדם, להוציא את ה-node לפני שה-scheduler נותן לו עבודה, לתקן אוטומטית, ולהוכיח שהוא בריא לפני שהוא חוזר.</p>`
+        en: `<p>The <a href="#/lesson/ai-gpu-clusters">GPU clusters lesson</a> covers memory math, parallelism and NCCL, the library GPUs use to exchange data. Here we only need one fact from it: in synchronous training all the GPUs finish a step together. A job on 1,024 GPUs waits for the slowest rank, so a flaky node doesn't just fail, it slows or hangs everyone.</p>
+<p>And something is always failing. Large training runs report a hardware interruption every few hours, because there is so much that can break: GPUs, their HBM memory, NVLink, NICs, optics and power supplies. Failure is the steady state.</p>
+<p>The loud failures are the easy ones. A GPU that thermal-throttles (slows itself down because it's hot), or an InfiniBand link that flaps, passes a simple ping check. Meanwhile a node that is down, stuck in a ticket queue, or "fine but 20% slow" costs real revenue every hour.</p>
+<p>So most of a GPU SRE team's work is a pipeline: detect early, take the node out before the scheduler gives it work, fix it automatically, and prove it's healthy before it comes back. We'll start with the proof.</p>`,
+        he: `<p><a href="#/lesson/ai-gpu-clusters">השיעור על GPU clusters</a> מכסה חישובי זיכרון, parallelism ו-NCCL, הספרייה שבה GPUs מחליפים נתונים. כאן אנחנו צריכים ממנו עובדה אחת: באימון סינכרוני כל ה-GPUs מסיימים צעד ביחד. job על 1,024 GPUs מחכה ל-rank האיטי ביותר, ולכן node לא יציב לא רק נכשל, הוא מאט או תוקע את כולם.</p>
+<p>ותמיד משהו נכשל. בריצות אימון גדולות מדווחים על הפרעת חומרה כל כמה שעות, כי יש הרבה מה שיכול להישבר: GPUs, זיכרון ה-HBM שלהם, NVLink, כרטיסי רשת, אופטיקה וספקי כוח. בעולם הזה תקלה היא המצב הרגיל, לא החריג.</p>
+<p>התקלות הרועשות הן הקלות. GPU שעושה thermal throttling (מאט את עצמו כי הוא חם), או link של InfiniBand שקופץ, עובר בדיקת ping פשוטה. בינתיים node שלמטה, תקוע בתור של tickets, או "תקין אבל איטי ב-20%" עולה הכנסה אמיתית בכל שעה.</p>
+<p>לכן רוב העבודה של צוות SRE ל-GPU היא pipeline: לזהות מוקדם, להוציא את ה-node לפני שה-scheduler נותן לו עבודה, לתקן אוטומטית, ולהוכיח שהוא בריא לפני שהוא חוזר. נתחיל מההוכחה.</p>`
       }
     },
     {
-      h: { en: "Burn-in: prove a node before it takes work", he: "Burn-in: להוכיח node לפני שהוא מקבל עבודה" },
+      h: { en: "Burn-in: a node has to prove itself first", he: "Burn-in: node צריך קודם להוכיח את עצמו" },
       body: {
-        en: `<p>New racks, and every node coming back from repair, go through acceptance tests for hours to days under full load. A typical set:</p>
+        en: `<p>Burn-in is an acceptance test under full load. It runs for hours to days, on every new rack and on every node that comes back from repair. The point is to let the weak parts fail now, while no customer is on them. This is a typical set. Notice that each test aims at a different part of the machine:</p>
 <table>
 <tr><th>Test</th><th>What it catches</th></tr>
 <tr><td><code>dcgmi diag -r 3</code> (or <code>-r 4</code>)</td><td>GPU memory, PCIe, NVLink, power and thermal under stress</td></tr>
@@ -5828,8 +5996,10 @@ INFRA.lessons.push({
 <tr><td>HPL or a real training step</td><td>Sustained compute and power; throttling shows up after minutes, not seconds</td></tr>
 <tr><td>Inventory check</td><td>Expected GPU count, firmware and driver versions, NIC count and link speed</td></tr>
 </table>
-<p>The key habit is comparing against a <strong>baseline</strong>, not a pass/fail flag: a node whose all-reduce bandwidth is 15% below its rack-mates is a future incident.</p>`,
-        he: `<p>Racks חדשים, וכל node שחוזר מתיקון, עוברים בדיקות קבלה של שעות עד ימים בעומס מלא. סט טיפוסי:</p>
+<p>Why run so long? Because heat needs time. A GPU with poor cooling looks perfect for the first few seconds, and slows down after a few minutes.</p>
+<p>The habit that matters most is comparing against a <strong>baseline</strong>, not reading a pass/fail flag. A node whose all-reduce bandwidth is 15% below its rack-mates can pass every test, and it's a future incident.</p>
+<p>Burn-in only says the node was healthy that day. From now on it does real work, and we can't stop it for hours.</p>`,
+        he: `<p>Burn-in הוא בדיקת קבלה בעומס מלא. הוא נמשך שעות עד ימים, על כל rack חדש ועל כל node שחוזר מתיקון. המטרה היא לתת לחלקים החלשים להיכשל עכשיו, כשאין עליהם לקוח. זה סט טיפוסי. שים לב שכל בדיקה מכוונת לחלק אחר של המכונה:</p>
 <table>
 <tr><th>בדיקה</th><th>מה היא תופסת</th></tr>
 <tr><td><code>dcgmi diag -r 3</code> (או <code>-r 4</code>)</td><td>זיכרון GPU, PCIe, NVLink, חשמל וחום תחת עומס</td></tr>
@@ -5838,13 +6008,15 @@ INFRA.lessons.push({
 <tr><td>HPL או צעד אימון אמיתי</td><td>חישוב וצריכת חשמל לאורך זמן. throttling מופיע אחרי דקות, לא שניות</td></tr>
 <tr><td>בדיקת מלאי</td><td>מספר GPUs צפוי, גרסאות firmware ו-driver, מספר כרטיסי רשת ומהירות link</td></tr>
 </table>
-<p>ההרגל החשוב הוא להשוות ל-<strong>baseline</strong>, לא רק לדגל של עבר או נכשל: node שה-bandwidth של ה-all-reduce שלו נמוך ב-15% מהשכנים שלו ב-rack הוא התקלה הבאה.</p>`
+<p>למה כל כך הרבה זמן? כי חום צריך זמן. GPU עם קירור גרוע נראה מושלם בשניות הראשונות, ומאט אחרי כמה דקות.</p>
+<p>ההרגל הכי חשוב הוא להשוות ל-<strong>baseline</strong>, ולא רק לקרוא דגל של עבר או נכשל. node שה-bandwidth של ה-all-reduce שלו נמוך ב-15% מהשכנים שלו ב-rack יכול לעבור את כל הבדיקות, והוא התקלה הבאה.</p>
+<p>ה-burn-in אומר רק שה-node היה בריא באותו יום. מעכשיו הוא עושה עבודה אמיתית, ואי אפשר לעצור אותו לשעות.</p>`
       }
     },
     {
-      h: { en: "Health checks in production: passive and active", he: "בדיקות בריאות בייצור: פסיביות ואקטיביות" },
+      h: { en: "Watching a node while it works", he: "לעקוב אחרי node בזמן שהוא עובד" },
       body: {
-        en: `<p><strong>Passive</strong> checks read signals all the time without touching the workload: <code>dcgm-exporter</code> metrics in Prometheus, kernel logs, NIC counters.</p>
+        en: `<p>So most of the checks have to be <strong>passive</strong>: they read signals all the time without touching the workload. The sources are <code>dcgm-exporter</code> metrics in Prometheus, kernel logs and NIC counters. The most useful signal is the Xid, a numbered error that the NVIDIA driver writes to the kernel log. As you read the table, separate the signals that mean "broken" from those that mean "look closer":</p>
 <table>
 <tr><th>Signal</th><th>Typical meaning</th></tr>
 <tr><td>Xid 79</td><td>GPU fell off the bus: drain the node</td></tr>
@@ -5854,8 +6026,10 @@ INFRA.lessons.push({
 <tr><td>Clock throttle reasons, temperature</td><td>Cooling or power problems that make one node the straggler</td></tr>
 <tr><td>IB port errors, link down/up flaps</td><td>Optics or cable; one flapping link slows a whole all-reduce</td></tr>
 </table>
-<p><strong>Active</strong> checks run a short test between jobs or on a schedule: <code>dcgmi diag -r 1</code>, a quick nccl-test across a few nodes. In Slurm this is the <code>HealthCheckProgram</code> in <code>slurm.conf</code> (or a job prolog/epilog); in Kubernetes the NVIDIA GPU Operator, Node Problem Detector or a custom DaemonSet sets node conditions and taints.</p>`,
-        he: `<p>בדיקות <strong>פסיביות</strong> קוראות אותות כל הזמן בלי לגעת ב-workload: metrics של <code>dcgm-exporter</code> ב-Prometheus, לוגים של ה-kernel, counters של כרטיסי הרשת.</p>
+<p>The fourth row saves wasted repairs, because the same log also reports bugs in the customer's code. If the job crashes the same way on another node, the hardware is innocent. The last two rows are the ones that explain our slow job, since neither of them stops anything.</p>
+<p><strong>Active</strong> checks run a short test between jobs or on a schedule: <code>dcgmi diag -r 1</code>, or a quick nccl-test across a few nodes. In Slurm, the batch scheduler many research teams use, this is the <code>HealthCheckProgram</code> in <code>slurm.conf</code> (or a script that runs before and after a job, prolog/epilog). In Kubernetes, the NVIDIA GPU Operator, Node Problem Detector or a custom DaemonSet sets node conditions and taints.</p>
+<p>Now a signal arrives at three in the morning. Who acts on it?</p>`,
+        he: `<p>לכן רוב הבדיקות צריכות להיות <strong>פסיביות</strong>: הן קוראות אותות כל הזמן בלי לגעת ב-workload. המקורות הם metrics של <code>dcgm-exporter</code> ב-Prometheus, לוגים של ה-kernel ו-counters של כרטיסי הרשת. האות השימושי ביותר הוא Xid, שגיאה ממוספרת שה-driver של NVIDIA כותב ללוג של ה-kernel. כשאתה קורא את הטבלה, הפרד בין אותות שאומרים "שבור" לאותות שאומרים "תסתכל מקרוב":</p>
 <table>
 <tr><th>אות</th><th>משמעות טיפוסית</th></tr>
 <tr><td>Xid 79</td><td>ה-GPU נפל מה-bus: לעשות drain ל-node</td></tr>
@@ -5865,55 +6039,65 @@ INFRA.lessons.push({
 <tr><td>סיבות ל-clock throttle, טמפרטורה</td><td>בעיות קירור או חשמל שהופכות node אחד ל-straggler</td></tr>
 <tr><td>שגיאות ב-port של IB, link שעולה ויורד</td><td>אופטיקה או כבל. link אחד שקופץ מאט all-reduce שלם</td></tr>
 </table>
-<p>בדיקות <strong>אקטיביות</strong> מריצות בדיקה קצרה בין jobs או לפי לו"ז: <code>dcgmi diag -r 1</code>, או nccl-test מהיר על כמה nodes. ב-Slurm זה ה-<code>HealthCheckProgram</code> בקובץ <code>slurm.conf</code>, או סקריפט prolog ו-epilog שרץ לפני ואחרי כל job. ב-Kubernetes זה ה-GPU Operator של NVIDIA, Node Problem Detector או DaemonSet משלך שמגדיר node conditions ו-taints.</p>`
+<p>השורה הרביעית חוסכת הרבה תיקונים מיותרים. אותו לוג שמדווח על GPU גוסס מדווח גם על באג בקוד של הלקוח. אם ה-job קורס באותה צורה על node אחר, החומרה לא אשמה. שתי השורות האחרונות הן אלה שמסבירות את ה-job האיטי שלנו, כי אף אחת מהן לא עוצרת שום דבר.</p>
+<p>בדיקות <strong>אקטיביות</strong> מריצות בדיקה קצרה בין jobs או לפי לו"ז: <code>dcgmi diag -r 1</code>, או nccl-test מהיר על כמה nodes. ב-Slurm, ה-scheduler שהרבה צוותי מחקר משתמשים בו, זה ה-<code>HealthCheckProgram</code> בקובץ <code>slurm.conf</code>, או סקריפט prolog ו-epilog שרץ לפני ואחרי כל job. ב-Kubernetes זה ה-GPU Operator של NVIDIA, Node Problem Detector או DaemonSet משלך שמגדיר node conditions ו-taints.</p>
+<p>עכשיו מגיע אות בשלוש לפנות בוקר. מי פועל לפיו?</p>`
       }
     },
     {
-      h: { en: "Auto-remediation: the node state machine", he: "תיקון אוטומטי: ה-state machine של ה-node" },
+      h: { en: "Repair without a ticket: the node as a state machine", he: "תיקון בלי ticket: ה-node כ-state machine" },
       body: {
-        en: `<p>With thousands of nodes, a human can't open a ticket per Xid. Model each node as a state machine and automate the cheap steps:</p>
+        en: `<p>With thousands of nodes, a human can't open a ticket per Xid. So we describe each node as a state machine, and automate the cheap steps. Follow the path of one bad node, and notice that there is only one way back:</p>
 <pre>burn-in -> available -> (signal) -> suspect -> cordoned/drained
                                          |
              reset GPU -> reboot -> reimage -> vendor RMA (replace part)
                                          |
                               burn-in again -> available</pre>
+<p>The steps from reset to RMA (returning the part to the vendor) form a ladder. Each rung costs more time than the one before it. Four rules keep the ladder safe:</p>
 <ul>
-<li><strong>Cordon first, fix second.</strong> Stop new work immediately (Slurm <code>scontrol update nodename=gpu117 state=drain reason="xid79"</code>, Kubernetes <code>kubectl cordon</code> or a <code>NoSchedule</code> taint); let the running job checkpoint or fail fast.</li>
-<li><strong>Climb the ladder one rung at a time</strong> and record each step, so a node that keeps coming back gets escalated to hardware replacement instead of looping.</li>
-<li><strong>Rate-limit the automation.</strong> If 5% of the fleet turns "bad" in ten minutes, it is probably a driver rollout, a monitoring bug or a fabric switch, not 400 broken GPUs. Stop and page a human.</li>
-<li><strong>Keep hot spares</strong> so a big job can swap a failed node and restart from the last checkpoint in minutes.</li>
+<li><strong>Cordon first, fix second.</strong> Stop new work immediately (Slurm <code>scontrol update nodename=gpu117 state=drain reason="xid79"</code>, Kubernetes <code>kubectl cordon</code> or a <code>NoSchedule</code> taint), and let the running job checkpoint or fail fast.</li>
+<li><strong>Climb one rung at a time</strong> and record each step, so a node that keeps coming back gets escalated to hardware replacement instead of looping.</li>
+<li><strong>Rate-limit the automation.</strong> If 5% of the fleet turns "bad" in ten minutes, it's probably a driver rollout, a monitoring bug or a fabric switch, not 400 broken GPUs. Stop and page a human.</li>
+<li><strong>Keep hot spares</strong>, so a big job can swap a failed node and restart from the last checkpoint in minutes.</li>
 </ul>
-<p>The fleet-level SLO is usually <strong>goodput</strong> or the share of GPU-hours available to customers, plus time to return a node to service (MTTR per node).</p>`,
-        he: `<p>עם אלפי nodes, בן אדם לא יכול לפתוח ticket לכל Xid. מתייחסים לכל node כאל state machine ומבצעים אוטומטית את הצעדים הזולים:</p>
+<p>To know if it works, you need a number for the whole fleet. The SLO is usually <strong>goodput</strong> (the part of the time that produced useful training) or the share of GPU-hours available to customers, plus the time to return a node to service (MTTR per node).</p>
+<p>All of this assumes that the scheduler listens when we say "drained". What if there are two schedulers?</p>`,
+        he: `<p>עם אלפי nodes, בן אדם לא יכול לפתוח ticket לכל Xid. לכן מתארים כל node כ-state machine, ומבצעים אוטומטית את הצעדים הזולים. עקוב אחרי המסלול של node רע אחד, ושים לב שיש רק דרך אחת חזרה:</p>
 <pre>burn-in -> available -> (signal) -> suspect -> cordoned/drained
                                          |
              reset GPU -> reboot -> reimage -> vendor RMA (replace part)
                                          |
                               burn-in again -> available</pre>
+<p>הצעדים מ-reset ועד RMA (החזרת החלק ליצרן) הם סולם. כל שלב עולה יותר זמן מהקודם. ארבעה כללים שומרים על הסולם בטוח:</p>
 <ul>
 <li><strong>קודם cordon, אחר כך תיקון.</strong> עוצרים מיד עבודה חדשה (ב-Slurm: <code>scontrol update nodename=gpu117 state=drain reason="xid79"</code>, ב-Kubernetes: <code>kubectl cordon</code> או taint מסוג <code>NoSchedule</code>), ונותנים ל-job שרץ לשמור checkpoint או להיכשל מהר.</li>
-<li><strong>מטפסים בסולם שלב אחד בכל פעם</strong> ורושמים כל שלב. כך node שחוזר שוב ושוב עולה להחלפת חומרה במקום להסתובב בלולאה.</li>
+<li><strong>מטפסים שלב אחד בכל פעם</strong> ורושמים כל שלב. כך node שחוזר שוב ושוב עולה להחלפת חומרה במקום להסתובב בלולאה.</li>
 <li><strong>מגבילים את קצב האוטומציה.</strong> אם 5% מהצי הופכים ל"רעים" תוך עשר דקות, זה כנראה rollout של driver, באג בניטור או switch ב-fabric, ולא 400 GPUs שבורים. עוצרים ומעירים בן אדם.</li>
 <li><strong>שומרים hot spares</strong>, כדי ש-job גדול יוכל להחליף node שנפל ולהמשיך מה-checkpoint האחרון תוך דקות.</li>
 </ul>
-<p>ה-SLO ברמת הצי הוא בדרך כלל <strong>goodput</strong>, או החלק משעות ה-GPU שזמין ללקוחות, ועוד הזמן להחזיר node לשירות (MTTR ל-node).</p>`
+<p>כדי לדעת אם זה עובד, צריך מספר לכל הצי. ה-SLO הוא בדרך כלל <strong>goodput</strong> (החלק מהזמן שהניב אימון מועיל) או החלק משעות ה-GPU שזמין ללקוחות, ועוד הזמן להחזיר node לשירות (MTTR ל-node).</p>
+<p>כל זה מניח שה-scheduler מקשיב כשאומרים לו "drained". מה אם יש שני schedulers?</p>`
       }
     },
     {
-      h: { en: "Slurm on Kubernetes", he: "Slurm על Kubernetes" },
+      h: { en: "Two schedulers, one fleet: Slurm on Kubernetes", he: "שני schedulers, צי אחד: Slurm על Kubernetes" },
       body: {
-        en: `<p>Research teams want Slurm (<code>sbatch</code>, partitions, fair-share, gang scheduling they already know). Platform teams want Kubernetes (one control plane, GitOps, the same node lifecycle for training and inference). Several open-source operators run Slurm's controller and its <code>slurmd</code> workers as pods on a Kubernetes cluster, for example <strong>Slinky</strong> from SchedMD and <strong>Soperator</strong>.</p>
+        en: `<p>It happens because two groups want different things. Research teams want Slurm, with the <code>sbatch</code>, partitions, fair-share and gang scheduling they already know. Platform teams want Kubernetes, with one control plane, GitOps, and the same node lifecycle for training and inference. The compromise is to run Slurm inside Kubernetes. Open-source operators run its controller and its <code>slurmd</code> workers as pods, for example <strong>Slinky</strong> (made by SchedMD, now developed by NVIDIA) and <strong>Soperator</strong> from Nebius.</p>
 <ul>
-<li><strong>What you gain:</strong> one fleet and one set of health checks; nodes move between the Slurm pool and inference without re-provisioning; Kubernetes restarts the Slurm control plane if it dies.</li>
-<li><strong>What gets harder:</strong> two schedulers must agree on who owns a node, and both must see a node as unhealthy; RDMA devices, shared filesystems and huge pages must be exposed to the <code>slurmd</code> pods; debugging now crosses two layers.</li>
+<li><strong>What you gain:</strong> one fleet and one set of health checks. Nodes move between the Slurm pool and inference without re-provisioning, and Kubernetes restarts the Slurm control plane if it dies.</li>
+<li><strong>What gets harder:</strong> two schedulers must agree on who owns a node, and both must see a sick node as unhealthy. RDMA devices, shared filesystems and huge pages must be exposed to the <code>slurmd</code> pods. Debugging now crosses two layers.</li>
 </ul>
-<blockquote>💡 Real world: whatever the scheduler, the node health pipeline above is the same. The scheduler only has to honour one signal: "this node is drained, don't place work here".</blockquote>`,
-        he: `<p>צוותי מחקר רוצים Slurm (<code>sbatch</code>, partitions, fair-share ו-gang scheduling שהם כבר מכירים). צוותי פלטפורמה רוצים Kubernetes (control plane אחד, GitOps, אותו מחזור חיים של nodes לאימון ול-inference). כמה operators בקוד פתוח מריצים את ה-controller של Slurm ואת ה-workers שלו (<code>slurmd</code>) כ-pods על cluster של Kubernetes, למשל <strong>Slinky</strong> של SchedMD ו-<strong>Soperator</strong>.</p>
+<blockquote>💡 Real world: whatever the scheduler, the node health pipeline is the same. The scheduler only has to honour one signal: "this node is drained, don't place work here".</blockquote>
+<p>Now you can answer the customer from the opening. Look for a straggler, not an error: step time per rank, then GPU clocks, throttle reasons and link counters, and nccl-tests on small groups until the slow node stands out. Drain it, continue the job on a spare, and send the node up the ladder and through burn-in. What to remember: a node earns work by proving itself, and loses it at the first real signal.</p>
+<p>The next lesson, on <a href="#/lesson/ai-neoclouds">neoclouds</a>, shows companies where this is the main job. For the workload side, see <a href="#/lesson/k8s-gpu-inference">GPU inference on Kubernetes</a>.</p>`,
+        he: `<p>זה קורה כי שתי קבוצות רוצות דברים שונים. צוותי מחקר רוצים Slurm, עם ה-<code>sbatch</code>, ה-partitions, ה-fair-share וה-gang scheduling שהם כבר מכירים. צוותי פלטפורמה רוצים Kubernetes, עם control plane אחד, GitOps ואותו מחזור חיים של nodes לאימון ול-inference. הפשרה היא להריץ את Slurm בתוך Kubernetes. יש operators בקוד פתוח שמריצים את ה-controller שלו ואת ה-workers (<code>slurmd</code>) כ-pods, למשל <strong>Slinky</strong> (נוצר ב-SchedMD, והיום מפותח ב-NVIDIA) ו-<strong>Soperator</strong> של Nebius.</p>
 <ul>
-<li><strong>מה מרוויחים:</strong> צי אחד וסט אחד של בדיקות בריאות. nodes עוברים בין ה-pool של Slurm לבין inference בלי provisioning מחדש. Kubernetes מרים מחדש את ה-control plane של Slurm אם הוא נופל.</li>
-<li><strong>מה נהיה קשה יותר:</strong> שני schedulers צריכים להסכים מי הבעלים של node, ושניהם צריכים לראות node כלא בריא. צריך לחשוף ל-pods של <code>slurmd</code> התקני RDMA, מערכות קבצים משותפות ו-huge pages. דיבאג עובר עכשיו בין שתי שכבות.</li>
+<li><strong>מה מרוויחים:</strong> צי אחד וסט אחד של בדיקות בריאות. nodes עוברים בין ה-pool של Slurm לבין inference בלי provisioning מחדש, ו-Kubernetes מרים מחדש את ה-control plane של Slurm אם הוא נופל.</li>
+<li><strong>מה נהיה קשה יותר:</strong> שני schedulers צריכים להסכים מי הבעלים של node, ושניהם צריכים לראות node חולה כלא בריא. צריך לחשוף ל-pods של <code>slurmd</code> התקני RDMA, מערכות קבצים משותפות ו-huge pages. דיבאג עובר עכשיו בין שתי שכבות.</li>
 </ul>
-<blockquote>💡 מהשטח: לא משנה איזה scheduler, ה-pipeline של בריאות ה-nodes שלמעלה זהה. ה-scheduler צריך לכבד אות אחד בלבד: "ה-node הזה ב-drain, לא לשים עליו עבודה".</blockquote>`
+<blockquote>💡 מהשטח: לא משנה איזה scheduler, ה-pipeline של בריאות ה-nodes זהה. ה-scheduler צריך לכבד אות אחד בלבד: "ה-node הזה ב-drain, לא לשים עליו עבודה".</blockquote>
+<p>עכשיו אפשר לענות ללקוח מתחילת השיעור. מחפשים straggler ולא שגיאה: זמן צעד לכל rank, אחר כך ה-clocks של ה-GPU, סיבות ה-throttle וה-counters של ה-links, ו-nccl-tests על קבוצות קטנות עד שה-node האיטי בולט. עושים לו drain, ממשיכים את ה-job על spare, ושולחים את ה-node לסולם ול-burn-in. מה לזכור: node מרוויח עבודה כשהוא מוכיח את עצמו, ומאבד אותה באות האמיתי הראשון.</p>
+<p>השיעור הבא, על <a href="#/lesson/ai-neoclouds">neoclouds</a>, מראה חברות שבהן זו העבודה המרכזית. על הצד של ה-workload קרא בשיעור <a href="#/lesson/k8s-gpu-inference">GPU inference על Kubernetes</a>.</p>`
       }
     }
   ],
@@ -5998,15 +6182,22 @@ INFRA.lessons.push({
     en: "A neocloud is a cloud built mainly to rent GPUs for AI: dense GPU servers on a fast fabric, sold by the hour or on multi-year contracts, with a thin layer of managed Kubernetes, Slurm, storage and inference on top. Its economics are capex, power and utilization, and that makes reliability a direct revenue number.",
     he: "Neocloud הוא ענן שנבנה בעיקר כדי להשכיר GPUs ל-AI: שרתי GPU צפופים על fabric מהיר, שנמכרים לפי שעה או בחוזים רב-שנתיים, עם שכבה דקה של Kubernetes מנוהל, Slurm, storage ו-inference מעליהם. הכלכלה שלו היא capex, חשמל וניצולת, ולכן reliability הוא מספר הכנסות ישיר."
   },
+  intro: {
+    en: `<p>Your company needs a few hundred GPUs for three months. The big cloud you already use offers a long wait and a high price. A colleague sends a link to a provider you've barely heard of, with a lower price per GPU-hour and machines available soon. In the meeting two questions come up: who are these companies, and what do we lose if we go with them?</p>
+<p>They're called <strong>neoclouds</strong>, and to judge one you need to know what it's built from and how it earns money. We'll compare them with the big clouds, go through the stack, do the math on one server, and see what the work is like there. By the end you'll know what to ask beyond the price.</p>`,
+    he: `<p>החברה שלך צריכה כמה מאות GPUs לשלושה חודשים. הענן הגדול שאתה כבר עובד איתו מציע המתנה ארוכה ומחיר גבוה. קולגה שולח קישור לספק שכמעט לא שמעת עליו, עם מחיר נמוך יותר לשעת GPU ומכונות שזמינות בקרוב. בישיבה עולות שתי שאלות: מי החברות האלה, ומה נפסיד אם נלך איתן?</p>
+<p>קוראים להן <strong>neoclouds</strong>, וכדי לשפוט אחת מהן צריך לדעת ממה היא בנויה ואיך היא מרוויחה כסף. נשווה אותן לעננים הגדולים, נעבור על ה-stack, נעשה את החשבון על שרת אחד, ונראה איך נראית העבודה שם. בסוף תדע מה לשאול חוץ מהמחיר.</p>`
+  },
   analogy: {
     en: "A hyperscaler is a giant shopping mall: hundreds of shops, and one of them sells power tools. A neocloud is a specialist equipment-rental yard: it only rents heavy machinery, has far more of it, maintains it itself and signs long contracts with construction companies. Fewer services, deeper in one thing.",
     he: "Hyperscaler הוא קניון ענק: מאות חנויות, ואחת מהן מוכרת כלי עבודה. Neocloud הוא מגרש מקצועי להשכרת ציוד כבד: הוא משכיר רק מכונות כבדות, יש לו הרבה יותר מהן, הוא מתחזק אותן בעצמו וחותם על חוזים ארוכים עם חברות בנייה. פחות שירותים, יותר עומק בדבר אחד."
   },
   sections: [
     {
-      h: { en: "What a neocloud is, and who they compete with", he: "מה זה neocloud, ומול מי הוא מתחרה" },
+      h: { en: "A cloud that sells mainly one thing", he: "ענן שמוכר בעיקר דבר אחד" },
       body: {
-        en: `<p><strong>Hyperscalers</strong> (AWS, Azure, Google Cloud, Oracle Cloud) sell hundreds of services; GPUs are one product line. <strong>Neoclouds</strong> are newer providers built around GPU capacity: companies such as CoreWeave, Lambda and Crusoe, plus several others that grew out of hosting, crypto mining or older internet companies.</p>
+        en: `<p><strong>Hyperscalers</strong> (AWS, Azure, Google Cloud, Oracle Cloud) sell hundreds of services, and GPUs are one product line among them. <strong>Neoclouds</strong> are newer providers built around GPU capacity. CoreWeave, Lambda and Crusoe are examples, and several others grew out of hosting, crypto mining or older internet companies.</p>
+<p>The table puts the two side by side. The first two rows answer "what do we lose" and "what do we get":</p>
 <table>
 <tr><th></th><th>Hyperscaler</th><th>Neocloud</th></tr>
 <tr><td>Catalog</td><td>Hundreds of services</td><td>GPU compute, fabric, storage, managed K8s/Slurm, inference APIs</td></tr>
@@ -6014,8 +6205,10 @@ INFRA.lessons.push({
 <tr><td>Pricing</td><td>On-demand, reservations, savings plans</td><td>Lower per GPU-hour, and much of the revenue in multi-year reserved contracts</td></tr>
 <tr><td>Customers</td><td>Everyone</td><td>AI labs, AI startups, enterprises training or serving models, and hyperscalers buying extra capacity</td></tr>
 </table>
-<p>That last row is real: hyperscalers and big AI companies have signed multi-billion-dollar capacity contracts with neoclouds, because building data centers fast enough is the bottleneck.</p>`,
-        he: `<p><strong>Hyperscalers</strong> (AWS, Azure, Google Cloud, Oracle Cloud) מוכרים מאות שירותים, ו-GPUs הם קו מוצרים אחד. <strong>Neoclouds</strong> הם ספקים חדשים יותר שנבנו סביב קיבולת GPU: חברות כמו CoreWeave, Lambda ו-Crusoe, ועוד כמה שצמחו מאירוח, מכריית crypto או מחברות אינטרנט ותיקות.</p>
+<p>You lose the catalog, and get whole machines on a fast network of their own. The last row may surprise you: hyperscalers are customers too. They and big AI companies have signed multi-billion-dollar capacity contracts with neoclouds, because building data centers fast enough is the bottleneck.</p>
+<p>Why are they so hard to build?</p>`,
+        he: `<p><strong>Hyperscalers</strong> (AWS, Azure, Google Cloud, Oracle Cloud) מוכרים מאות שירותים, ו-GPUs הם רק קו מוצרים אחד מתוכם. <strong>Neoclouds</strong> הם ספקים חדשים יותר שנבנו סביב קיבולת GPU. דוגמאות הן CoreWeave, Lambda ו-Crusoe, ויש עוד כמה שצמחו מאירוח, מכריית crypto או מחברות אינטרנט ותיקות.</p>
+<p>הטבלה שמה את השניים זה ליד זה. שתי השורות הראשונות עונות על "מה מפסידים" ועל "מה מקבלים":</p>
 <table>
 <tr><th></th><th>Hyperscaler</th><th>Neocloud</th></tr>
 <tr><td>קטלוג</td><td>מאות שירותים</td><td>מחשוב GPU, fabric, storage, ניהול של K8s ו-Slurm, ו-APIs ל-inference</td></tr>
@@ -6023,74 +6216,85 @@ INFRA.lessons.push({
 <tr><td>תמחור</td><td>On-demand, reservations, savings plans</td><td>זול יותר לשעת GPU, וחלק גדול מההכנסה בחוזים רב-שנתיים של קיבולת שמורה</td></tr>
 <tr><td>לקוחות</td><td>כולם</td><td>מעבדות AI, סטארטאפים של AI, ארגונים שמאמנים או מגישים מודלים, וגם hyperscalers שקונים קיבולת נוספת</td></tr>
 </table>
-<p>השורה האחרונה אמיתית: hyperscalers וחברות AI גדולות חתמו עם neoclouds על חוזי קיבולת של מיליארדי דולרים, כי הקצב של בניית data centers הוא צוואר הבקבוק.</p>`
+<p>מפסידים את הקטלוג, ומקבלים מכונות שלמות על רשת מהירה משלהן. השורה האחרונה אולי תפתיע אותך: גם hyperscalers הם לקוחות. הם וחברות AI גדולות חתמו עם neoclouds על חוזי קיבולת של מיליארדי דולרים, כי הקצב של בניית data centers הוא צוואר הבקבוק.</p>
+<p>למה כל כך קשה לבנות את ה-data centers האלה?</p>`
       }
     },
     {
-      h: { en: "The stack: from the power feed to the API", he: "ה-stack: מהזנת החשמל ועד ה-API" },
+      h: { en: "The stack, from the power line to the API", he: "ה-stack, מקו החשמל ועד ה-API" },
       body: {
-        en: `<ul>
-<li><strong>Power and cooling:</strong> an 8-GPU H100 server draws about 10 kW; a liquid-cooled GB200 NVL72 rack is around 120 kW, many times a classic 10 to 15 kW rack. Securing megawatts is often the slowest part of growth.</li>
+        en: `<p>Start at the bottom, with electricity. An 8-GPU H100 server draws about 10 kW, as much as a whole classic rack (10 to 15 kW). A liquid-cooled GB200 NVL72 rack is around 120 kW. Securing megawatts is often the slowest part of growth. Everything else is built on top of that power:</p>
+<ul>
 <li><strong>Compute:</strong> bare-metal or thin-VM GPU nodes, each GPU with its own 400 Gb/s NIC for the backend fabric.</li>
-<li><strong>Fabric:</strong> a non-blocking InfiniBand or RoCE network per cluster for NCCL, plus a separate front-end network for storage and internet.</li>
-<li><strong>Storage:</strong> parallel or distributed filesystems and object storage fast enough to feed GPUs and absorb checkpoints.</li>
+<li><strong>Fabric:</strong> a non-blocking InfiniBand or RoCE network per cluster, for the traffic between GPUs (NCCL), plus a separate front-end network for storage and internet.</li>
+<li><strong>Storage:</strong> parallel or distributed filesystems and object storage, fast enough to feed GPUs and absorb checkpoints.</li>
 <li><strong>Orchestration:</strong> managed Kubernetes and managed Slurm (often <a href="#/lesson/ai-gpu-fleet-operations">Slurm on Kubernetes</a>), with GPU health checks built in.</li>
 <li><strong>Higher-level products:</strong> serverless inference and token-priced model APIs, fine-tuning services, notebooks.</li>
 </ul>
-<p>Multi-tenancy on bare metal is its own problem: without a hypervisor, the provider must wipe GPU memory and disks, verify firmware between tenants, and isolate tenants on the fabric (InfiniBand partition keys, separate VRFs or VLANs on Ethernet).</p>`,
-        he: `<ul>
-<li><strong>חשמל וקירור:</strong> שרת H100 עם 8 GPUs צורך בערך 10 kW. rack מקורר נוזלים של GB200 NVL72 צורך בערך 120 kW, פי כמה מ-rack קלאסי של 10 עד 15 kW. השגת מגה-וואטים היא הרבה פעמים החלק האיטי ביותר בצמיחה.</li>
+<p>Bare metal has no hypervisor to separate one customer from the next, so the provider has to do that work itself. Between tenants it must wipe GPU memory and disks and verify firmware, and it must isolate tenants on the fabric (InfiniBand partition keys, separate VRFs or VLANs on Ethernet). Ask about this before you sign.</p>
+<p>All of this is paid for before the first customer arrives. Does it pay off?</p>`,
+        he: `<p>נתחיל מלמטה, מהחשמל. שרת H100 עם 8 GPUs צורך בערך 10 kW, כמו rack קלאסי שלם (10 עד 15 kW). rack מקורר נוזלים של GB200 NVL72 צורך בערך 120 kW. השגת מגה-וואטים היא הרבה פעמים החלק האיטי ביותר בצמיחה. כל השאר נבנה מעל החשמל הזה:</p>
+<ul>
 <li><strong>Compute:</strong> nodes של GPU על bare metal או VM דק, ולכל GPU כרטיס רשת משלו של 400 Gb/s ל-fabric האחורי.</li>
-<li><strong>Fabric:</strong> רשת InfiniBand או RoCE בלי חסימה לכל cluster בשביל NCCL, ועוד רשת חזיתית נפרדת ל-storage ולאינטרנט.</li>
-<li><strong>Storage:</strong> מערכות קבצים מקביליות או מבוזרות ו-object storage שמהירים מספיק כדי להאכיל GPUs ולקלוט checkpoints.</li>
+<li><strong>Fabric:</strong> רשת InfiniBand או RoCE בלי חסימה לכל cluster, בשביל התעבורה בין ה-GPUs (NCCL), ועוד רשת חזיתית נפרדת ל-storage ולאינטרנט.</li>
+<li><strong>Storage:</strong> מערכות קבצים מקביליות או מבוזרות ו-object storage, מהירים מספיק כדי להאכיל GPUs ולקלוט checkpoints.</li>
 <li><strong>תזמור:</strong> Kubernetes מנוהל ו-Slurm מנוהל (הרבה פעמים <a href="#/lesson/ai-gpu-fleet-operations">Slurm על Kubernetes</a>), עם בדיקות בריאות של GPU מובנות.</li>
 <li><strong>מוצרים ברמה גבוהה יותר:</strong> serverless inference ו-APIs של מודלים שמתומחרים לפי tokens, שירותי fine-tuning, notebooks.</li>
 </ul>
-<p>Multi-tenancy על bare metal היא בעיה בפני עצמה: בלי hypervisor, הספק חייב למחוק זיכרון GPU ודיסקים, לאמת firmware בין לקוחות, ולבודד לקוחות על ה-fabric (partition keys ב-InfiniBand, VRFs או VLANs נפרדים ב-Ethernet).</p>`
+<p>ב-bare metal אין hypervisor שמפריד בין לקוח ללקוח, ולכן הספק צריך לעשות את העבודה הזאת בעצמו. בין לקוחות הוא חייב למחוק זיכרון GPU ודיסקים ולאמת firmware, וצריך גם לבודד לקוחות על ה-fabric (partition keys ב-InfiniBand, VRFs או VLANs נפרדים ב-Ethernet). שאל על זה לפני שאתה חותם.</p>
+<p>על כל זה משלמים לפני שהלקוח הראשון מגיע. האם זה מחזיר את עצמו?</p>`
       }
     },
     {
-      h: { en: "The economics, in napkin math", he: "הכלכלה, בחשבון על גב מפית" },
+      h: { en: "One server, in napkin math", he: "שרת אחד, בחשבון על גב מפית" },
       body: {
-        en: `<p>Round numbers, to see the shape (check current prices before you use them):</p>
+        en: `<p>Let's take one 8-GPU node. The numbers are round, so check current prices before you use them. Look at how much disappears between the first line and the second:</p>
 <pre>8 GPUs x $2 per GPU-hour x 8,760 hours  = ~$140,000 per node per year at 100% use
 at 70% utilization                       = ~$98,000
 the node, its share of network, power and building: a few hundred thousand dollars up front
 => payback takes years, and the hardware's useful life is the big debate (4? 6 years?)</pre>
+<p>Going from 100% to 70% utilization cost about $42,000 a year on a single node, and the building and the loan cost the same either way. That explains three things about these companies:</p>
 <ul>
 <li><strong>Capex first, revenue later.</strong> Providers spend billions on GPUs and data centers before the revenue arrives, often funded by debt secured on customer contracts.</li>
 <li><strong>Utilization is everything.</strong> Every idle or broken node-hour is lost revenue that never comes back.</li>
-<li><strong>Concentration risk.</strong> A few very large customers can be most of the revenue; analysts watch this, plus debt levels and how fast older GPUs lose value.</li>
-</ul>`,
-        he: `<p>מספרים עגולים, רק כדי לראות את הצורה (לבדוק מחירים עדכניים לפני שמשתמשים בהם):</p>
+<li><strong>Concentration risk.</strong> A few very large customers can be most of the revenue. Analysts watch this, plus debt levels and how fast older GPUs lose value.</li>
+</ul>
+<p>In this math a broken node looks exactly like an unsold one, so the people who fix nodes sit very close to the money.</p>`,
+        he: `<p>ניקח node אחד עם 8 GPUs. המספרים עגולים, אז בדוק מחירים עדכניים לפני שאתה משתמש בהם. הסתכל כמה נעלם בין השורה הראשונה לשנייה:</p>
 <pre>8 GPUs x $2 per GPU-hour x 8,760 hours  = ~$140,000 per node per year at 100% use
 at 70% utilization                       = ~$98,000
 the node, its share of network, power and building: a few hundred thousand dollars up front
 => payback takes years, and the hardware's useful life is the big debate (4? 6 years?)</pre>
+<p>המעבר מניצולת של 100% ל-70% עלה בערך $42,000 בשנה על node אחד, והבניין וההלוואה עולים אותו דבר בכל מקרה. זה מסביר שלושה דברים על החברות האלה:</p>
 <ul>
 <li><strong>קודם capex, הכנסות אחר כך.</strong> הספקים מוציאים מיליארדים על GPUs ועל data centers לפני שההכנסה מגיעה, הרבה פעמים במימון חוב שמגובה בחוזי לקוחות.</li>
 <li><strong>ניצולת היא הכול.</strong> כל שעת node בטלה או שבורה היא הכנסה שהלכה ולא תחזור.</li>
 <li><strong>סיכון ריכוזיות.</strong> כמה לקוחות גדולים מאוד יכולים להיות רוב ההכנסה. אנליסטים עוקבים אחרי זה, וגם אחרי רמת החוב ואחרי הקצב שבו GPUs ישנים מאבדים ערך.</li>
-</ul>`
+</ul>
+<p>בחשבון הזה node שבור נראה בדיוק כמו node שלא נמכר. לכן האנשים שמתקנים nodes נמצאים קרוב מאוד לכסף.</p>`
       }
     },
     {
-      h: { en: "What this means for an SRE there", he: "מה זה אומר על SRE שעובד שם" },
+      h: { en: "What it's like to be an SRE there", he: "איך זה להיות SRE שם" },
       body: {
-        en: `<ul>
+        en: `<p>The usual SRE toolkit still applies: Kubernetes, Linux, networking, Terraform/Ansible, CI/CD, Go or Python, postmortems. What changes is what you apply it to:</p>
+<ul>
 <li><strong>Reliability is revenue.</strong> SLOs are written in GPU-hours available, goodput and time to return a node, and they map almost directly to money and contract credits.</li>
 <li><strong>Hardware is part of your on-call.</strong> Xid errors, optics, PDUs and cooling alarms are normal pages, next to Kubernetes and API latency.</li>
 <li><strong>Growth is the constant.</strong> New data centers come online every few months, so provisioning, burn-in and fleet automation are product work, not chores.</li>
-<li><strong>The customers are engineers.</strong> AI labs notice a 5% slower all-reduce; incidents are often "the job is slow", not "the site is down".</li>
-<li><strong>The usual SRE toolkit still applies:</strong> Kubernetes, Linux, networking, Terraform/Ansible, CI/CD, Go or Python, postmortems.</li>
-</ul>`,
-        he: `<ul>
+<li><strong>The customers are engineers.</strong> AI labs notice a 5% slower all-reduce, so incidents are often "the job is slow", not "the site is down".</li>
+</ul>
+<p>Back to the meeting. They turn power and GPUs into rented hours. What do you lose? Most of the managed services around the GPU, so decide what stays on your current cloud, and count the cost of moving the data. Then ask about the fabric, the storage speed, how often nodes fail and how fast they're replaced, because these decide how much training you get for each dollar.</p>
+<p>What to remember: a neocloud sells healthy, busy GPUs. To see how they're kept healthy, read <a href="#/lesson/ai-gpu-fleet-operations">running a GPU fleet</a>. For what runs on it, continue with <a href="#/lesson/ai-gpu-clusters">GPU clusters</a>.</p>`,
+        he: `<p>ארגז הכלים הרגיל של SRE עדיין תקף: Kubernetes, Linux, רשתות, Terraform או Ansible, CI/CD, Go או Python, וגם postmortems. מה שמשתנה הוא על מה מפעילים אותו:</p>
+<ul>
 <li><strong>Reliability הוא הכנסה.</strong> ה-SLOs נכתבים בשעות GPU זמינות, ב-goodput ובזמן להחזיר node, והם מתורגמים כמעט ישירות לכסף ולזיכויים בחוזים.</li>
 <li><strong>החומרה היא חלק מה-on-call שלך.</strong> שגיאות Xid, אופטיקה, PDUs והתראות קירור הם pages רגילים, לצד Kubernetes ו-latency של APIs.</li>
 <li><strong>צמיחה היא הקבוע.</strong> data centers חדשים עולים כל כמה חודשים, ולכן provisioning, burn-in ואוטומציה של הצי הם עבודת מוצר ולא מטלות צד.</li>
-<li><strong>הלקוחות הם מהנדסים.</strong> מעבדות AI מרגישות all-reduce שאיטי ב-5%. תקלה היא הרבה פעמים "ה-job איטי", ולא "האתר למטה".</li>
-<li><strong>ארגז הכלים הרגיל של SRE עדיין תקף:</strong> Kubernetes, Linux, רשתות, Terraform או Ansible, CI/CD, Go או Python, postmortems.</li>
-</ul>`
+<li><strong>הלקוחות הם מהנדסים.</strong> מעבדות AI מרגישות all-reduce שאיטי ב-5%, ולכן תקלה היא הרבה פעמים "ה-job איטי", ולא "האתר למטה".</li>
+</ul>
+<p>חזרה לישיבה. החברות האלה הופכות חשמל ו-GPUs לשעות להשכרה. מה תפסיד? את רוב השירותים המנוהלים שמסביב ל-GPU, אז החלט מה נשאר בענן הנוכחי שלך, וקח בחשבון את העלות של העברת הנתונים. אחר כך שאל על ה-fabric, על מהירות ה-storage, כמה פעמים nodes נכשלים וכמה מהר מחליפים אותם. אלה קובעים כמה אימון תקבל על כל דולר.</p>
+<p>מה לזכור: neocloud מוכר GPUs בריאים ועסוקים. כדי לראות איך שומרים עליהם בריאים, קרא את השיעור על <a href="#/lesson/ai-gpu-fleet-operations">תפעול צי GPU</a>. על מה שרץ עליו, המשך אל <a href="#/lesson/ai-gpu-clusters">GPU clusters</a>.</p>`
       }
     }
   ],
