@@ -17,6 +17,12 @@ INFRA.lessons.push({
     en: "You lose data when enough copies die inside one repair window, so durability depends on copies AND rebuild speed (with 3 replicas, halving the rebuild time makes loss 4x rarer), erasure coding like 10+4 survives 4 failures at 1.4x storage instead of 3x but pays in repair traffic, and correlated failures and your own deletes dominate in practice, which is why 11 nines never replaces versioning and backups.",
     he: "מידע אובד כשמספיק עותקים מתים בתוך אותו חלון תיקון, אז ה-durability תלוי גם במספר העותקים וגם במהירות ה-rebuild (עם 3 replicas, חצי זמן rebuild זה פי 4 פחות אובדן). Erasure coding של 10+4 שורד 4 כשלים בנפח של פי 1.4 במקום פי 3, אבל משלם בתעבורת תיקון. בפועל כשלים מתואמים ומחיקות שלך הם מה ששולט, ולכן 11 nines אף פעם לא מחליפים versioning וגיבויים."
   },
+  intro: {
+    en: `<p>In an architecture review somebody asks: "do we back up this bucket?" The answer comes quickly: "it's S3, it has eleven nines, we don't need to". The room moves on. Three months later a cleanup job runs with the wrong prefix, and forty thousand files are gone.</p>
+<p>The eleven nines kept their promise. The job asked to delete, and the delete succeeded. To know what such a number covers, you have to know what it's made of. By the end you'll be able to compute durability from disks, copies and rebuild time, compare replication with erasure coding, and explain in that meeting what the nines protect and what they don't.</p>`,
+    he: `<p>ב-review של ארכיטקטורה מישהו שואל: "אנחנו מגבים את ה-bucket הזה?" התשובה מגיעה מהר: "זה S3, יש לו אחת-עשרה תשיעיות, לא צריך". ממשיכים הלאה. אחרי שלושה חודשים job של ניקיון רץ עם prefix שגוי, וארבעים אלף קבצים נעלמים.</p>
+<p>אחת-עשרה התשיעיות עמדו בהבטחה. ה-job ביקש למחוק, והמחיקה הצליחה. כדי לדעת מה מספר כזה מכסה, צריך לדעת ממה הוא עשוי. בסוף השיעור תדע לחשב durability מדיסקים, מעותקים ומזמן rebuild, להשוות בין replication ל-erasure coding, ולהסביר באותה ישיבה על מה התשיעיות מגינות ועל מה לא.</p>`
+  },
   analogy: {
     en: "Three people each memorize the same phone number. The number is lost only if all three forget it before anyone has a chance to teach a new person. If you replace a forgetful person within a day, losing all three is astronomically unlikely; if you take a month to find a replacement, the odds grow fast. And if all three went to the same party and drank the same punch, the count of people stops mattering.",
     he: "שלושה אנשים זוכרים בעל פה את אותו מספר טלפון. המספר אובד רק אם שלושתם שוכחים אותו לפני שמישהו הספיק ללמד אדם חדש. אם מחליפים את מי ששכח תוך יום, הסיכוי לאבד את שלושתם אסטרונומי. אם לוקח חודש למצוא מחליף, הסיכוי עולה מהר. ואם שלושתם היו באותה מסיבה ושתו מאותו פונץ', מספר האנשים כבר לא משנה."
@@ -25,33 +31,37 @@ INFRA.lessons.push({
     {
       h: { en: "Durability is not availability", he: "Durability זה לא availability" },
       body: {
-        en: `<p><strong>Availability</strong> is "can I read it right now" (see <a href="#/lesson/math-availability-nines">availability math</a>). <strong>Durability</strong> is "does the data still exist at all". They have very different numbers:</p>
+        en: `<p>The first confusion is between two words. <strong>Availability</strong> is "can I read it right now" (see <a href="#/lesson/math-availability-nines">availability math</a>). <strong>Durability</strong> is "does the data still exist at all". The same service has very different numbers for them:</p>
 <table><tr><th></th><th>Availability</th><th>Durability</th></tr>
 <tr><td>S3 Standard (design target)</td><td>99.99%</td><td>99.999999999% (11 nines)</td></tr>
 <tr><td>Failure looks like</td><td>503, timeouts, retry later</td><td>the object is gone forever</td></tr>
 <tr><td>Recovers by</td><td>waiting, failover</td><td>only from another copy: replica, backup, version</td></tr></table>
-<p>A whole AZ being down is an availability event for a 3-AZ store: the data is still on disk in the other two. A disk dying and its last sibling dying before re-replication finishes is a durability event. Durability is usually quoted per object per year:</p>
+<p>If a whole AZ is down, a store that spans 3 AZs has at most an availability problem: the data is still on disk in the other two. If a disk dies, and the last disk with the same data dies before the copy is rebuilt, that's a durability event, and waiting won't help.</p>
+<p>Durability is usually quoted per object per year, so it's easy to turn into a chance of loss:</p>
 <pre>P(lose a given object in a year) = 1 − durability
 11 nines:  1 − 0.99999999999 = 1e-11</pre>
-<p>And the input you start from is the disk's <strong>annual failure rate (AFR)</strong>. Published fleet statistics for HDDs usually land around <strong>1-2% per year</strong>, varying a lot by model, age and temperature (and SSDs are not magically zero). For planning, 2% is a reasonable pessimistic number.</p>`,
-        he: `<p><strong>Availability</strong> זה "אני יכול לקרוא את זה עכשיו" (ראה <a href="#/lesson/math-availability-nines">מתמטיקה של זמינות</a>). <strong>Durability</strong> זה "המידע עדיין קיים בכלל". המספרים שונים מאוד:</p>
+<p>Where could such a tiny number come from? It isn't measured, it's calculated, and the calculation starts with the disk's <strong>annual failure rate (AFR)</strong>. Published fleet statistics for HDDs usually land around <strong>1-2% per year</strong>, and vary a lot by model, age and temperature. SSDs are not magically zero. For planning, 2% is a reasonable pessimistic number.</p>
+<p>A disk loses data with a chance of 1 in 50 a year, and the service promises 1 in 100 billion. What closes the gap?</p>`,
+        he: `<p>הבלבול הראשון הוא בין שתי מילים. <strong>Availability</strong> היא "האם אני יכול לקרוא את זה עכשיו" (ראה <a href="#/lesson/math-availability-nines">החשבון של availability</a>). <strong>Durability</strong> היא "האם המידע בכלל עוד קיים". לאותו שירות יש בשתיהן מספרים שונים מאוד:</p>
 <table><tr><th></th><th>Availability</th><th>Durability</th></tr>
 <tr><td>S3 Standard (יעד תכנון)</td><td>99.99%</td><td>99.999999999% (11 nines)</td></tr>
 <tr><td>איך נראה כשל</td><td>503, timeouts, לנסות שוב אחר כך</td><td>האובייקט נעלם לתמיד</td></tr>
 <tr><td>איך מתאוששים</td><td>מחכים, failover</td><td>רק מעותק אחר: replica, גיבוי, version</td></tr></table>
-<p>AZ שלם שנופל הוא אירוע availability ב-store של 3 AZs: המידע עדיין על הדיסקים בשניים האחרים. דיסק שמת, והעותק האחרון שלו מת לפני שה-re-replication הסתיים, זה אירוע durability. בדרך כלל מצטטים durability לכל אובייקט לשנה:</p>
+<p>אם AZ שלם נפל, ל-storage שפרוס על 3 AZs יש לכל היותר בעיית availability: המידע עדיין נמצא על הדיסקים בשניים האחרים. אם דיסק מת, והדיסק האחרון עם אותו מידע מת לפני שהעותק נבנה מחדש, זה אירוע durability, ולחכות לא יעזור.</p>
+<p>את ה-durability מציגים בדרך כלל לכל אובייקט לשנה, אז קל להפוך אותה לסיכוי לאובדן:</p>
 <pre>P(lose a given object in a year) = 1 − durability
 11 nines:  1 − 0.99999999999 = 1e-11</pre>
-<p>ונקודת ההתחלה היא <strong>annual failure rate (AFR)</strong> של הדיסק. סטטיסטיקות שמתפרסמות מצי דיסקים גדולים נותנות ל-HDD בדרך כלל <strong>1-2% בשנה</strong>, עם הבדלים גדולים לפי דגם, גיל וטמפרטורה (וגם SSD לא מגיע לאפס). לתכנון, 2% זה מספר פסימי סביר.</p>`
+<p>מאיפה מגיע מספר זעיר כזה? לא מודדים אותו אלא מחשבים, והחישוב מתחיל מ<strong>שיעור הכשל השנתי</strong> של הדיסק (AFR). סטטיסטיקות שפורסמו על ציי HDD נותנות בדרך כלל <strong>1-2% בשנה</strong>, עם הבדלים גדולים לפי דגם, גיל וטמפרטורה. גם אצל SSDs זה לא אפס. לתכנון, 2% הוא מספר פסימי סביר.</p>
+<p>דיסק מאבד מידע בסיכוי של 1 ל-50 בשנה, והשירות מבטיח 1 ל-100 מיליארד. מה סוגר את הפער?</p>`
       }
     },
     {
       h: { en: "Data dies inside the repair window", he: "מידע מת בתוך חלון התיקון" },
       body: {
-        en: `<p>One copy dying is routine. Data is lost only when the <em>other</em> copies die before the system has rebuilt the missing one. So the number that matters is the chance a disk fails during the rebuild window T:</p>
+        en: `<p>Copies, but only together with speed. One copy dying is routine. Data is lost only when the <em>other</em> copies die too, before the system has rebuilt the missing one. So the number that matters is the chance that a disk fails during the rebuild window T, out of the 8,766 hours in a year:</p>
 <pre>p_window = AFR × T / 8,766 h
 AFR 2%, T = 24 h:  0.02 × 24 / 8,766 = 5.48e-5</pre>
-<p>Worked example, <strong>3 replicas, AFR 2%, 24 h rebuild</strong>. Some disk of the three fails (rate 3 × 0.02 per year), then one of the two survivors fails inside the window, then the last one fails before either rebuild completes:</p>
+<p>Now take <strong>3 replicas, AFR 2%, 24 h rebuild</strong> and tell the story of a loss. One of the three disks fails, at a rate of 3 × 0.02 per year. Then one of the two survivors fails inside the window. Then the last one fails before either rebuild completes. Multiply the three steps, and compare the result with the variants below it:</p>
 <pre>P(loss/yr) ≈ 3·AFR × (2·p_window) × p_window
            = 0.06 × 1.10e-4 × 5.48e-5
            ≈ 3.6e-10      →  ~9.4 nines per replica set
@@ -61,12 +71,14 @@ same math, different inputs:
   3 replicas, 72 h rebuild:                         = 3.2e-9   (~8.5 nines)
   3 replicas, 12 h rebuild:                         = 9.0e-11  (~10 nines)
   3 replicas,  1 h rebuild:                         = 6.3e-13  (~12 nines)</pre>
-<p>With 3 copies the window appears <strong>squared</strong>: halving the rebuild time makes loss 4x rarer, cutting it from 24 h to 1 h is worth almost 3 nines. That is why distributed stores spread a dead disk's data over the whole cluster and rebuild it in parallel from hundreds of disks: a 12 TB disk at 100 MB/s takes ~33 h to refill alone, but 12 TB spread over 200 disks is minutes of work each. RAID 5/6 rebuilds onto one spare and read every surviving disk, which is the long, risky rebuild described in <a href="#/lesson/raid-levels-deep">RAID levels</a> (with its URE math).</p>
-<blockquote>⚠️ Production tip: the model above is per replica set. A cluster with millions of objects scattered over many disk combinations has many replica sets, so "some object lost somewhere" is far more likely than "this object lost". Placement schemes that limit the number of distinct disk combinations (copysets, Ceph placement groups) trade a rarer loss event for a bigger one.</blockquote>`,
-        he: `<p>עותק אחד שמת זה שגרה. מידע אובד רק כשה<em>עותקים האחרים</em> מתים לפני שהמערכת בנתה מחדש את החסר. אז המספר שחשוב הוא הסיכוי שדיסק ייפול בתוך חלון ה-rebuild, שנסמן T:</p>
+<p>Look at what the third replica gives, and then at what the rebuild time gives. With 3 copies the window appears <strong>squared</strong>, because two disks have to fail inside it. Halving the rebuild time makes loss 4x rarer, and cutting it from 24 h to 1 h is worth almost 3 nines.</p>
+<p>That is why distributed stores spread a dead disk's data over the whole cluster and rebuild it in parallel, from hundreds of disks. A 12 TB disk at 100 MB/s takes about 33 h to refill alone, but 12 TB spread over 200 disks is minutes of work for each. RAID 5/6 does the opposite: it rebuilds onto one spare and reads every surviving disk. That's the long, risky rebuild described in <a href="#/lesson/raid-levels-deep">RAID levels</a> (with its URE math).</p>
+<blockquote>⚠️ Production tip: the model above is per replica set. A cluster with millions of objects scattered over many disk combinations has many replica sets, so "some object lost somewhere" is far more likely than "this object lost". Placement schemes that limit the number of distinct disk combinations (copysets, Ceph placement groups) trade a rarer loss event for a bigger one.</blockquote>
+<p>Three copies work well, but you pay for three times the disks. Can we get the nines for less?</p>`,
+        he: `<p>עותקים, אבל רק יחד עם מהירות. עותק אחד שמת זה עניין שגרתי. המידע אובד רק כשגם העותקים <em>האחרים</em> מתים, לפני שהמערכת בנתה מחדש את החסר. לכן המספר החשוב הוא הסיכוי שדיסק ייכשל בתוך חלון ה-rebuild, שמסומן ב-T, מתוך 8,766 השעות שיש בשנה:</p>
 <pre>p_window = AFR × T / 8,766 h
 AFR 2%, T = 24 h:  0.02 × 24 / 8,766 = 5.48e-5</pre>
-<p>דוגמה מחושבת, <strong>3 replicas, AFR של 2%, rebuild של 24 שעות</strong>. אחד משלושת הדיסקים נופל (קצב של <code>3 × 0.02</code> לשנה), אחר כך אחד משני השורדים נופל בתוך החלון, ואחר כך האחרון נופל לפני שאחד מה-rebuilds הסתיים:</p>
+<p>עכשיו ניקח <strong>3 replicas, עם AFR של 2% ו-rebuild של 24 שעות</strong>, ונספר איך קורה אובדן. אחד משלושת הדיסקים נכשל, בקצב של <code>3 × 0.02</code> בשנה. אחר כך אחד משני הנותרים נכשל בתוך החלון. ואז האחרון נכשל לפני שאחד משני ה-rebuilds הסתיים. כופלים את שלושת השלבים, ומשווים את התוצאה לגרסאות שמתחתיה:</p>
 <pre>P(loss/yr) ≈ 3·AFR × (2·p_window) × p_window
            = 0.06 × 1.10e-4 × 5.48e-5
            ≈ 3.6e-10      →  ~9.4 nines per replica set
@@ -76,85 +88,99 @@ same math, different inputs:
   3 replicas, 72 h rebuild:                         = 3.2e-9   (~8.5 nines)
   3 replicas, 12 h rebuild:                         = 9.0e-11  (~10 nines)
   3 replicas,  1 h rebuild:                         = 6.3e-13  (~12 nines)</pre>
-<p>עם 3 עותקים החלון מופיע <strong>בריבוע</strong>: חצי זמן rebuild זה פי 4 פחות אובדן, ולקצר מ-24 שעות לשעה אחת שווה כמעט 3 nines. בגלל זה stores מבוזרים מפזרים את המידע של דיסק מת על כל ה-cluster ובונים אותו מחדש במקביל ממאות דיסקים: דיסק של 12 TB ב-100 MB/s לוקח לבד בערך 33 שעות למילוי, אבל 12 TB שמפוזרים על 200 דיסקים הם כמה דקות עבודה לכל אחד. RAID 5/6 בונה מחדש על spare אחד וקורא כל דיסק ששרד, וזה ה-rebuild הארוך והמסוכן שמתואר ב-<a href="#/lesson/raid-levels-deep">רמות RAID</a> (עם חשבון ה-URE שלו).</p>
-<blockquote>⚠️ טיפ לפרודקשן: המודל למעלה הוא לכל replica set. ב-cluster עם מיליוני אובייקטים שמפוזרים על הרבה צירופים של דיסקים יש הרבה replica sets, כך ש"אובייקט כלשהו אבד איפשהו" סביר הרבה יותר מ"האובייקט הזה אבד". שיטות placement שמגבילות את מספר הצירופים השונים של דיסקים (copysets, ה-placement groups של Ceph) מחליפות אירוע אובדן נדיר יותר באירוע גדול יותר.</blockquote>`
+<p>הסתכל מה נותן ה-replica השלישי, ואז מה נותן זמן ה-rebuild. עם 3 עותקים החלון מופיע <strong>בריבוע</strong>, כי שני דיסקים צריכים להיכשל בתוכו. חצי מזמן ה-rebuild הופך אובדן לנדיר פי 4, וקיצור מ-24 שעות לשעה אחת שווה כמעט 3 nines.</p>
+<p>בגלל זה מערכות storage מבוזרות מפזרות את המידע של דיסק מת על כל ה-cluster, ובונות אותו מחדש במקביל, ממאות דיסקים. דיסק של 12 TB ב-100 MB/s מתמלא לבד בערך ב-33 שעות, אבל 12 TB שמפוזרים על 200 דיסקים הם דקות עבודה לכל אחד. RAID 5/6 עושה את ההפך: הוא בונה מחדש אל דיסק spare אחד וקורא את כל הדיסקים ששרדו. זה ה-rebuild הארוך והמסוכן שמתואר בשיעור על <a href="#/lesson/raid-levels-deep">רמות RAID</a> (כולל החשבון של URE).</p>
+<blockquote>⚠️ טיפ לפרודקשן: המודל כאן הוא לכל replica set. ב-cluster עם מיליוני אובייקטים שמפוזרים על הרבה צירופי דיסקים יש הרבה replica sets, אז "אובייקט כלשהו אבד איפשהו" סביר בהרבה מ"האובייקט הזה אבד". שיטות placement שמגבילות את מספר הצירופים השונים של דיסקים (copysets, או placement groups ב-Ceph) מחליפות אירוע נדיר יותר באירוע גדול יותר.</blockquote>
+<p>שלושה עותקים עובדים טוב, אבל משלמים על פי שלושה דיסקים. אפשר לקבל את התשיעיות בפחות?</p>`
       }
     },
     {
       h: { en: "Erasure coding: k+m, overhead and repair traffic", he: "Erasure coding: k+m, overhead ותעבורת תיקון" },
       body: {
-        en: `<p>Erasure coding cuts an object into <strong>k</strong> data fragments and adds <strong>m</strong> parity fragments; any k of the k+m rebuild the object. It survives m failures at a storage cost of (k+m)/k:</p>
+        en: `<p>Yes, with <strong>erasure coding</strong> (EC). It cuts an object into <strong>k</strong> data fragments and adds <strong>m</strong> parity fragments, and any k of the k+m are enough to rebuild the object. It survives m failures, and it stores (k+m)/k bytes for each byte of yours. Compare the schemes, and notice the last column:</p>
 <table><tr><th>Scheme</th><th>Raw per usable byte</th><th>Survives</th><th>Repair reads per lost fragment</th></tr>
 <tr><td>3 replicas</td><td>3.0x</td><td>2 failures</td><td>1 copy (1x)</td></tr>
 <tr><td>EC 4+2</td><td>1.5x</td><td>2 failures</td><td>4 fragments</td></tr>
 <tr><td>EC 10+4</td><td>1.4x</td><td>4 failures</td><td>10 fragments</td></tr></table>
-<p>Same model as before, but now loss needs 5 of 14 fragments dead inside the window:</p>
+<p>What does it do to durability? It's the same model as before, but now a loss needs 5 of 14 fragments dead inside the window:</p>
 <pre>P(loss/yr) ≈ 14·AFR × (13·p) × (12·p) × (11·p) × (10·p)
 EC 10+4, 24 h rebuild:  4.3e-14   (~13.4 nines)
 EC 10+4, 72 h rebuild:  3.5e-12   (~11.5 nines)</pre>
-<p>More nines at less than half the disks of 3x replication. The price is <strong>repair traffic</strong>: rebuilding one lost fragment means reading k fragments over the network. Lose a 12 TB disk in a 10+4 pool and the cluster reads ~120 TB to recreate 12 TB, versus 12 TB for replicas. That traffic competes with clients, which is why EC rebuilds are often slower (longer window) and why the 72 h line matters. EC also costs CPU and small-write latency (read-modify-write across k+m nodes), so the common split is replicas for block volumes and hot small objects, EC for large objects and backups (<a href="#/lesson/distributed-storage-ceph">Ceph and distributed storage</a> has the pool settings).</p>
-<blockquote>💡 Real world: the failure domain matters as much as k+m. A 10+4 pool with <code>crush-failure-domain=host</code> needs at least 14 hosts (more to heal after one dies). Put two fragments on the same host and one host failure costs you two of your four spares.</blockquote>`,
-        he: `<p>Erasure coding חותך אובייקט ל-<strong>k</strong> חלקי מידע ומוסיף <strong>m</strong> חלקי parity, וכל k מתוך <code>k+m</code> מספיקים כדי לשחזר את האובייקט. הוא שורד m כשלים בעלות נפח של <code>(k+m)/k</code>:</p>
+<p>With the same 24 h window, that's four more nines than 3x replication, on less than half the disks. So why doesn't everybody use it for everything?</p>
+<p>The price is <strong>repair traffic</strong>, the last column. To rebuild one lost fragment, the cluster reads k fragments over the network. Lose a 12 TB disk in a 10+4 pool, and it reads about 120 TB to recreate 12 TB, versus 12 TB with replicas. That traffic competes with clients, so EC rebuilds are often slower and the window longer. That's why the 72 h line matters.</p>
+<p>EC also costs CPU and small-write latency, because a small write becomes a read-modify-write across k+m nodes. The common split is therefore replicas for block volumes and hot small objects, and EC for large objects and backups (<a href="#/lesson/distributed-storage-ceph">Ceph and distributed storage</a> has the pool settings).</p>
+<blockquote>💡 Real world: the failure domain matters as much as k+m. A 10+4 pool with <code>crush-failure-domain=host</code> needs at least 14 hosts (more to heal after one dies). Put two fragments on the same host and one host failure costs you two of your four spares.</blockquote>
+<p>That tip hints at a crack in all the calculations so far.</p>`,
+        he: `<p>כן, עם <strong>erasure coding</strong> (בקיצור EC). הוא חותך אובייקט ל-<strong>k</strong> חלקי מידע ומוסיף <strong>m</strong> חלקי parity, וכל k חלקים מתוך <code>k+m</code> מספיקים כדי לבנות אותו מחדש. הוא שורד m כשלים, ושומר <code>(k+m)/k</code> bytes על כל byte שלך. השווה בין השיטות, ושים לב לעמודה האחרונה:</p>
 <table><tr><th>שיטה</th><th>נפח גולמי לכל byte שמיש</th><th>שורד</th><th>קריאות לתיקון של חלק שאבד</th></tr>
 <tr><td>3 replicas</td><td>3.0x</td><td>2 כשלים</td><td>עותק אחד (1x)</td></tr>
 <tr><td>EC 4+2</td><td>1.5x</td><td>2 כשלים</td><td>4 חלקים</td></tr>
 <tr><td>EC 10+4</td><td>1.4x</td><td>4 כשלים</td><td>10 חלקים</td></tr></table>
-<p>אותו מודל כמו קודם, אבל עכשיו אובדן דורש ש-5 מתוך 14 חלקים ימותו בתוך החלון:</p>
+<p>מה זה עושה ל-durability? זה אותו מודל כמו קודם, אבל עכשיו אובדן דורש ש-5 מתוך 14 חלקים ימותו בתוך החלון:</p>
 <pre>P(loss/yr) ≈ 14·AFR × (13·p) × (12·p) × (11·p) × (10·p)
 EC 10+4, 24 h rebuild:  4.3e-14   (~13.4 nines)
 EC 10+4, 72 h rebuild:  3.5e-12   (~11.5 nines)</pre>
-<p>יותר nines בפחות מחצי מהדיסקים של replication פי 3. המחיר הוא <strong>תעבורת תיקון</strong>: כדי לבנות מחדש חלק אחד שאבד צריך לקרוא k חלקים ברשת. מאבדים דיסק של 12 TB ב-pool של 10+4, וה-cluster קורא בערך 120 TB כדי לשחזר 12 TB, לעומת 12 TB עם replicas. התעבורה הזו מתחרה בלקוחות, ולכן rebuild של EC הוא לעתים קרובות איטי יותר (חלון ארוך יותר), ולכן השורה של 72 שעות חשובה. EC עולה גם ב-CPU וב-latency של כתיבות קטנות (read-modify-write על פני <code>k+m</code> nodes), אז החלוקה המקובלת היא replicas ל-block volumes ולאובייקטים קטנים וחמים, ו-EC לאובייקטים גדולים ולגיבויים (ההגדרות של ה-pools נמצאות ב-<a href="#/lesson/distributed-storage-ceph">Ceph ו-storage מבוזר</a>).</p>
-<blockquote>💡 מהשטח: ה-failure domain חשוב כמו k+m. Pool של 10+4 עם <code>crush-failure-domain=host</code> צריך לפחות 14 hosts (ויותר כדי להתאושש אחרי שאחד מת). אם שני חלקים יושבים על אותו host, נפילה של host אחד לוקחת שניים מארבעת ה-spares שלך.</blockquote>`
+<p>עם אותו חלון של 24 שעות, אלה עוד ארבע nines לעומת replication פי 3, על פחות מחצי מהדיסקים. אז למה לא כולם משתמשים בזה לכל דבר?</p>
+<p>המחיר הוא <strong>תעבורת תיקון</strong>, העמודה האחרונה. כדי לבנות מחדש חלק אחד שאבד, ה-cluster קורא k חלקים דרך הרשת. אם מת דיסק של 12 TB ב-pool של 10+4, קוראים בערך 120 TB כדי ליצור מחדש 12 TB, לעומת 12 TB עם replicas. התעבורה הזאת מתחרה עם ה-clients, ולכן ה-rebuild ב-EC איטי יותר לא פעם, והחלון ארוך יותר. לכן השורה של 72 שעות חשובה.</p>
+<p>EC עולה גם ב-CPU וב-latency של כתיבות קטנות, כי כתיבה קטנה הופכת ל-read-modify-write על פני <code>k+m</code> nodes. לכן החלוקה הנפוצה היא replicas ל-block volumes ולאובייקטים קטנים וחמים, ו-EC לאובייקטים גדולים ולגיבויים (הגדרות ה-pool נמצאות בשיעור על <a href="#/lesson/distributed-storage-ceph">Ceph ו-storage מבוזר</a>).</p>
+<blockquote>💡 מהשטח: ה-failure domain חשוב לא פחות מ-<code>k+m</code>. pool של 10+4 עם <code>crush-failure-domain=host</code> צריך לפחות 14 hosts (ויותר, כדי להתאושש אחרי שאחד מת). אם שמים שני חלקים על אותו host, כשל של host אחד עולה לך בשניים מתוך ארבעת הרזרביים.</blockquote>
+<p>הטיפ הזה רומז על סדק בכל החישובים שעשינו עד עכשיו.</p>`
       }
     },
     {
       h: { en: "Correlated failures eat the nines", he: "כשלים מתואמים אוכלים את ה-nines" },
       body: {
-        en: `<p>Every number above assumes disks fail independently. They don't. Real loss events come from shared causes:</p>
-<ul><li><strong>Same batch</strong>: drives bought together, same model and firmware, failing together at the same age.</li>
+        en: `<p>Every number above assumed that disks fail independently. They don't. Real loss events come from shared causes:</p>
+<ul><li><strong>Same batch</strong>: drives bought together, with the same model and firmware, fail together at the same age.</li>
 <li><strong>Same place</strong>: a rack, PDU, chassis or top-of-rack switch; a whole AZ in a flood or fire.</li>
-<li><strong>Same software</strong>: a storage-node bug or a bad rollout that corrupts every replica, which replication then faithfully copies.</li>
+<li><strong>Same software</strong>: a storage-node bug or a bad rollout corrupts data, and replication then faithfully copies the corruption.</li>
 <li><strong>Same operator</strong>: a wrong <code>rm</code>, a bad lifecycle rule, a script pointed at prod.</li></ul>
-<p>Add one shared event per 5 years that kills two copies of a replica set together (same chassis, same bad firmware). Now loss only needs the third disk to fail inside the window:</p>
+<p>How much does one shared cause cost? Add a single event per 5 years that kills two copies of a replica set together (same chassis, same bad firmware). Now a loss only needs the third disk to fail inside the window:</p>
 <pre>independent only:   3.6e-10              (~9.4 nines)
 shared event:       0.2/yr × 5.48e-5 = 1.1e-5   (~5 nines)</pre>
-<p>Four nines vanish, and it's the same lesson as in <a href="#/lesson/math-probability-for-ops">probability for on-call</a>: the shared term wins. Google's OSDI 2010 study of its storage fleet found exactly this: failures arrive in correlated bursts, and models that ignore correlation overestimate durability by orders of magnitude. The defense is separation, not more copies: spread copies across failure domains (hosts, racks, AZs), mix drive batches, roll out storage software zone by zone.</p>`,
-        he: `<p>כל המספרים למעלה מניחים שדיסקים נופלים באופן בלתי תלוי. הם לא. אירועי אובדן אמיתיים מגיעים מסיבות משותפות:</p>
-<ul><li><strong>אותה סדרה</strong>: דיסקים שנקנו יחד, אותו דגם ו-firmware, שנופלים יחד באותו גיל.</li>
-<li><strong>אותו מקום</strong>: rack, PDU, chassis או top-of-rack switch, או AZ שלם בהצפה או בשריפה.</li>
-<li><strong>אותה תוכנה</strong>: באג ב-storage node או rollout גרוע שמשחית כל replica, וה-replication מעתיק את זה בנאמנות.</li>
-<li><strong>אותו operator</strong>: פקודת <code>rm</code> שגויה, lifecycle rule גרוע, script שמכוון ל-prod.</li></ul>
-<p>נוסיף אירוע משותף אחד לכל 5 שנים שהורג שני עותקים של replica set ביחד (אותו chassis, אותו firmware גרוע). עכשיו אובדן דורש רק שהדיסק השלישי ייפול בתוך החלון:</p>
+<p>More than four nines vanish, although nothing changed in the disks or in the number of copies. It's the same lesson as in <a href="#/lesson/math-probability-for-ops">probability for on-call</a>: the shared term wins. Google's OSDI 2010 study of its storage fleet measured it. Failures arrive in correlated bursts, and models that ignore the correlation overestimate the availability of data by at least two orders of magnitude.</p>
+<p>The defense is separation, not more copies. Spread copies across failure domains (hosts, racks, AZs), mix drive batches, and roll out storage software zone by zone.</p>
+<p>A big provider does all of this for you. So is your data safe there?</p>`,
+        he: `<p>כל מספר למעלה הניח שדיסקים נכשלים באופן בלתי תלוי. זה לא נכון. אירועי אובדן אמיתיים מגיעים מסיבות משותפות:</p>
+<ul><li><strong>אותה סדרה</strong>: דיסקים שנקנו יחד, עם אותו דגם ואותו firmware, נכשלים יחד באותו גיל.</li>
+<li><strong>אותו מקום</strong>: rack, PDU, chassis או switch של ה-rack. לפעמים AZ שלם, בהצפה או בשריפה.</li>
+<li><strong>אותה תוכנה</strong>: באג ב-node של storage או rollout גרוע משחיתים מידע, וה-replication מעתיק את ההשחתה בנאמנות.</li>
+<li><strong>אותו מפעיל</strong>: <code>rm</code> שגוי, lifecycle rule גרוע, סקריפט שהופנה לפרודקשן.</li></ul>
+<p>כמה עולה סיבה משותפת אחת? נוסיף אירוע אחד ב-5 שנים שהורג שני עותקים של replica set יחד (אותו chassis, אותו firmware גרוע). עכשיו אובדן דורש רק שהדיסק השלישי ייכשל בתוך החלון:</p>
 <pre>independent only:   3.6e-10              (~9.4 nines)
 shared event:       0.2/yr × 5.48e-5 = 1.1e-5   (~5 nines)</pre>
-<p>ארבעה nines נעלמו, וזה אותו לקח כמו ב-<a href="#/lesson/math-probability-for-ops">הסתברות ל-on-call</a>: האיבר המשותף מנצח. המחקר של Google מ-OSDI 2010 על צי ה-storage שלה מצא בדיוק את זה: כשלים מגיעים בגלים מתואמים, ומודלים שמתעלמים מהתלות מעריכים את ה-durability ביתר בכמה סדרי גודל. ההגנה היא הפרדה, לא עוד עותקים: לפזר עותקים בין failure domains (hosts, racks, AZs), לערבב סדרות של דיסקים, ולעשות rollout לתוכנת ה-storage zone אחרי zone.</p>`
+<p>יותר מארבע nines נעלמו, אף ששום דבר לא השתנה בדיסקים או במספר העותקים. זה אותו לקח כמו בשיעור על <a href="#/lesson/math-probability-for-ops">הסתברות ל-on-call</a>: האיבר המשותף מנצח. מחקר של Google מ-OSDI 2010 מדד את זה בצי ה-storage שלה. הכשלים מגיעים בפרצים מתואמים, ומודלים שמתעלמים מהמתאם מעריכים את הזמינות של המידע גבוה מדי, לפחות בשני סדרי גודל.</p>
+<p>ההגנה היא הפרדה, לא עוד עותקים. פזר עותקים בין failure domains (כלומר hosts, racks ו-AZs), ערבב סדרות של דיסקים, ועשה rollout לתוכנת ה-storage אזור אחרי אזור.</p>
+<p>ספק גדול עושה את כל זה בשבילך. אז המידע שלך בטוח שם?</p>`
       }
     },
     {
       h: { en: "What 11 nines means for you, and what it doesn't", he: "מה 11 nines אומר לך, ומה לא" },
       body: {
-        en: `<p>Turn the per-object number into expected losses for your bucket:</p>
+        en: `<p>From the provider's hardware, yes. Turn the per-object number into the expected losses of your own bucket:</p>
 <pre>expected objects lost per year = objects × (1 − durability)
 10,000,000 objects × 1e-11 = 1e-4 per year   →  one object every ~10,000 years
 10 billion objects × 1e-11 = 0.1 per year    →  one object every ~10 years</pre>
-<p>Two things to notice. First, 11 nines is a <strong>design target</strong> ("designed to provide" in the docs), not an SLA with credits; the S3 SLA covers availability. Second, it protects you from the <em>provider's</em> hardware, not from <em>you</em>. A <code>DeleteObject</code> from a buggy job, a lifecycle rule with the wrong prefix, or an attacker with your keys is a successful, durable, 11-nines delete.</p>
-<p>The probability that matters for most teams is therefore not 1e-11; it is "how often does someone or something with write access delete or overwrite data by mistake", which is closer to once a year per large org. Covering that takes a different set of tools:</p>
-<ul><li><strong>Versioning</strong>: a delete becomes a delete marker, an overwrite keeps the old version (cost: storage of old versions, so add a lifecycle rule that expires noncurrent versions after N days).</li>
-<li><strong>Object Lock / WORM</strong>: retention that even admins can't shorten, the ransomware answer.</li>
-<li><strong>Replication or backup to another account</strong>: different credentials, so one compromised identity can't reach both.</li></ul>
-<p>The full strategy (3-2-1-1-0, restore drills) is in <a href="#/lesson/pr-backups-strategy">backup strategy</a>.</p>
-<blockquote>💡 Real world: almost every "the cloud lost our data" post-mortem ends with the same root cause: an automated job or a human deleted it, and versioning was off. Spend the first hour on versioning plus lifecycle, not on comparing 11 nines with 12.</blockquote>`,
-        he: `<p>נהפוך את המספר לאובייקט לאובדן צפוי ב-bucket שלך:</p>
+<p>With 10 million objects you'd wait about 10,000 years for the first loss. But notice two things. First, 11 nines is a <strong>design target</strong> ("designed to provide" in the docs), not an SLA with credits; the S3 SLA covers availability. Second, it protects you from the <em>provider's</em> hardware, not from <em>you</em>. A <code>DeleteObject</code> from a buggy job, a lifecycle rule with the wrong prefix, or an attacker with your keys is a successful, durable, 11-nines delete.</p>
+<p>So the probability that matters for most teams isn't 1e-11. It's "how often does someone or something with write access delete or overwrite data by mistake", and that is closer to once a year in a large organization. It takes a different set of tools:</p>
+<ul><li><strong>Versioning</strong>: a delete becomes a delete marker, and an overwrite keeps the old version. You pay for storing old versions, so add a lifecycle rule that expires noncurrent versions after N days.</li>
+<li><strong>Object Lock / WORM</strong>: retention that even admins can't shorten (in compliance mode). This is the answer to ransomware.</li>
+<li><strong>Replication or backup to another account</strong>: the credentials are different, so one compromised identity can't reach both.</li></ul>
+<blockquote>💡 Real world: when a team says "the cloud lost our data", the cause is usually an automated job or a human that deleted it while versioning was off. Spend the first hour on versioning plus lifecycle, not on comparing 11 nines with 12.</blockquote>
+<p>Back in the review, the better answer to "do we back up this bucket?" is: "the eleven nines cover the disks. For our own mistakes we have versioning, and a locked copy in another account". With versioning on, those forty thousand files come back the same day.</p>
+<p>Keep three words: copies, speed, separation. And keep in mind that none of them stops your own delete. The full plan (3-2-1-1-0, restore drills) is in <a href="#/lesson/pr-backups-strategy">backup strategy</a>, and how long a restore takes is in <a href="#/lesson/math-storage-bandwidth">storage and bandwidth math</a>.</p>`,
+        he: `<p>מפני החומרה של הספק, כן. נהפוך את המספר לכל אובייקט לכמות האובדנים הצפויה ב-bucket שלך:</p>
 <pre>expected objects lost per year = objects × (1 − durability)
 10,000,000 objects × 1e-11 = 1e-4 per year   →  one object every ~10,000 years
 10 billion objects × 1e-11 = 0.1 per year    →  one object every ~10 years</pre>
-<p>שני דברים לשים לב אליהם. ראשית, 11 nines זה <strong>יעד תכנון</strong> (בתיעוד כתוב "designed to provide"), לא SLA עם זיכויים, וה-SLA של S3 מכסה availability. שנית, זה מגן עליך מהחומרה של <em>הספק</em>, לא <em>ממך</em>. קריאת <code>DeleteObject</code> מ-job עם באג, lifecycle rule עם prefix שגוי, או תוקף עם ה-keys שלך, הם מחיקה מוצלחת, durable, של 11 nines.</p>
-<p>לכן ההסתברות שחשובה לרוב הצוותים היא לא 1e-11, אלא "כמה פעם מישהו או משהו עם הרשאת כתיבה מוחק או דורס מידע בטעות", וזה קרוב יותר לפעם בשנה בארגון גדול. כדי לכסות את זה צריך כלים אחרים:</p>
-<ul><li><strong>Versioning</strong>: מחיקה הופכת ל-delete marker, ודריסה שומרת את הגרסה הקודמת (העלות: נפח של גרסאות ישנות, אז מוסיפים lifecycle rule שמוחק noncurrent versions אחרי N ימים).</li>
-<li><strong>Object Lock / WORM</strong>: retention שאפילו admins לא יכולים לקצר, התשובה ל-ransomware.</li>
-<li><strong>Replication או גיבוי ל-account אחר</strong>: credentials אחרים, כך שזהות אחת שנפרצה לא מגיעה לשניהם.</li></ul>
-<p>האסטרטגיה המלאה (3-2-1-1-0, תרגולי שחזור) נמצאת ב-<a href="#/lesson/pr-backups-strategy">אסטרטגיית גיבוי</a>.</p>
-<blockquote>💡 מהשטח: כמעט כל post-mortem של "הענן איבד לנו מידע" נגמר באותו root cause: job אוטומטי או בן אדם מחק את המידע, ו-versioning היה כבוי. תשקיע את השעה הראשונה ב-versioning וב-lifecycle, לא בהשוואה בין 11 nines ל-12.</blockquote>`
+<p>עם 10 מיליון אובייקטים תחכה בערך 10,000 שנה לאובדן הראשון. אבל שים לב לשני דברים. הראשון: 11 nines הוא <strong>יעד תכנון</strong> (בתיעוד כתוב "designed to provide"), ולא SLA עם זיכוי כספי. ה-SLA של S3 מכסה availability. השני: הוא מגן עליך מהחומרה של <em>הספק</em>, לא <em>ממך</em>. <code>DeleteObject</code> מ-job עם באג, lifecycle rule עם prefix שגוי, או תוקף עם ה-keys שלך, כולם מחיקה מוצלחת, עמידה, של 11 nines.</p>
+<p>לכן ההסתברות שחשובה לרוב הצוותים היא לא <code>1e-11</code>. היא "כל כמה זמן מישהו או משהו עם הרשאת כתיבה מוחק או דורס מידע בטעות", וזה קרוב יותר לפעם בשנה בארגון גדול. בשביל זה צריך כלים אחרים:</p>
+<ul><li><strong>Versioning</strong>: מחיקה הופכת ל-delete marker, ודריסה שומרת את הגרסה הישנה. משלמים על אחסון הגרסאות הישנות, אז הוסף lifecycle rule שמוחק noncurrent versions אחרי N ימים.</li>
+<li><strong>Object Lock (או WORM)</strong>: תקופת שמירה שאפילו admins לא יכולים לקצר (ב-compliance mode). זו התשובה ל-ransomware.</li>
+<li><strong>Replication או גיבוי ל-account אחר</strong>: ה-credentials שונים, אז זהות אחת שנפרצה לא מגיעה לשניהם.</li></ul>
+<blockquote>💡 מהשטח: כשצוות אומר "הענן איבד לנו את המידע", הסיבה היא בדרך כלל job אוטומטי או אדם שמחקו אותו כש-versioning היה כבוי. השקע את השעה הראשונה ב-versioning ו-lifecycle, לא בהשוואה בין 11 nines ל-12.</blockquote>
+<p>בחזרה ל-review: התשובה הטובה יותר ל"אנחנו מגבים את ה-bucket הזה?" היא "אחת-עשרה התשיעיות מכסות את הדיסקים. לטעויות שלנו יש versioning, ועותק נעול ב-account אחר". עם versioning פעיל, ארבעים אלף הקבצים האלה חוזרים באותו יום.</p>
+<p>זכור שלוש מילים: עותקים, מהירות, הפרדה. וזכור שאף אחת מהן לא עוצרת את המחיקה שלך. התוכנית המלאה (כלל 3-2-1-1-0 ותרגולי שחזור) נמצאת בשיעור על <a href="#/lesson/pr-backups-strategy">אסטרטגיית גיבוי</a>, וכמה זמן לוקח שחזור מחשבים בשיעור על <a href="#/lesson/math-storage-bandwidth">storage ורוחב פס</a>.</p>`
       }
     }
   ],
@@ -274,6 +300,12 @@ INFRA.lessons.push({
     en: "Backoff delays form a geometric sum (100 ms doubling five times is 3.1 s of waiting), full jitter halves the expected wait and spreads a herd over the whole window, every hop's timeout must fit inside its caller's minus its own work and retries must fit inside the deadline, timeouts come from measured p99.9, and a token bucket admits at most b + r·T in any window T.",
     he: "השהיות של backoff הן סכום הנדסי (100 ms שמוכפל חמש פעמים זה 3.1 שניות של המתנה), full jitter מוריד את ההמתנה הצפויה בחצי ומפזר עדר על כל החלון, ה-timeout של כל hop חייב להיכנס בזמן של מי שקורא לו פחות העבודה שלו, וה-retries חייבים להיכנס ב-deadline. את ה-timeouts גוזרים מ-p99.9 שנמדד, ו-token bucket מכניס לכל היותר b + r·T בכל חלון T."
   },
+  intro: {
+    en: `<p>The database failed over, and it was back within seconds. Your API stayed down for twenty more minutes. In the logs you see why: each time the database came up, it received several times its normal traffic, all in the same instant, and fell again. Much of that traffic was answers nobody was waiting for any more.</p>
+<p>Every service in the chain had a sensible setting: "3 attempts, 5 seconds timeout, exponential backoff". The settings just didn't add up together, because nobody added them. By the end you'll be able to do that addition: how long a retry policy really waits, how much load it can create, which timeouts fit inside the user's patience, and how big a rate-limit bucket has to be.</p>`,
+    he: `<p>ה-database עשה failover, וחזר תוך שניות. ה-API שלך נשאר למטה עוד עשרים דקות. בלוגים רואים למה: בכל פעם שה-database עלה, הוא קיבל פי כמה מהתעבורה הרגילה, הכל באותו רגע, ונפל שוב. חלק גדול מהתעבורה הזאת היה תשובות שאף אחד כבר לא חיכה להן.</p>
+<p>לכל שירות בשרשרת הייתה הגדרה הגיונית: "3 ניסיונות, timeout של 5 שניות, exponential backoff". ההגדרות פשוט לא הסתדרו יחד, כי אף אחד לא חיבר אותן. בסוף השיעור תדע לעשות את החיבור הזה: כמה זמן מדיניות retry באמת מחכה, כמה עומס היא יכולה לייצר, אילו timeouts נכנסים בסבלנות של המשתמש, וכמה גדול צריך להיות ה-bucket של rate limit.</p>`
+  },
   analogy: {
     en: "A crowd locked out of a stadium gate. If everyone is told \"come back in exactly 1 minute\", the gate is crushed again at minute one. If everyone draws a random number between 0 and 60 seconds, people trickle in. The ticket counter inside lets a few people per second through, plus a small group that has been waiting (the burst). And the whole evening has a fixed end time: there is no point re-queuing if the match ends before you reach the front.",
     he: "קהל שננעל מחוץ לשער של אצטדיון. אם אומרים לכולם \"תחזרו בדיוק בעוד דקה\", השער נמחץ שוב אחרי דקה. אם כל אחד מגריל מספר בין 0 ל-60 שניות, אנשים מגיעים בטפטוף. הקופה בפנים מכניסה כמה אנשים בשנייה, ועוד קבוצה קטנה שחיכתה (ה-burst). ולכל הערב יש שעת סיום קבועה: אין טעם לחזור לתור אם המשחק נגמר לפני שתגיע לראש התור."
@@ -282,137 +314,161 @@ INFRA.lessons.push({
     {
       h: { en: "Exponential backoff is a geometric sum", he: "Exponential backoff הוא סכום הנדסי" },
       body: {
-        en: `<pre>delay(attempt) = min(cap, base × 2^attempt)
+        en: `<p>Start with one client and its retries. Exponential backoff doubles the delay after each failure, up to a cap. The delays form a geometric sum, so there is a short formula for the total:</p>
+<pre>delay(attempt) = min(cap, base × 2^attempt)
 total wait (n retries, below the cap) = base × (2^n − 1)</pre>
-<p>With base 100 ms and cap 2 s:</p>
+<p>Here it is with a base of 100 ms and a cap of 2 s. Compare the last delay with the sum of all the ones before it:</p>
 <pre>attempt:   0     1     2     3     4      5
 delay:   100   200   400   800   1600   2000 (capped)
 
 5 retries:  100 + 200 + 400 + 800 + 1600 = 3,100 ms = 100 × (2^5 − 1)
 6 retries:  3,100 + 2,000                = 5,100 ms</pre>
-<p>Two practical facts fall out. Each retry waits about as long as all the previous ones combined, so the last retry is most of the bill. And once you hit the cap, the sum grows linearly: 10 retries at a 2 s cap wait 3.1 + 5 × 2 = 13.1 s. Before you set <code>maxAttempts</code>, add up the delays and ask if anyone is still waiting for the answer.</p>
-<p>Doubling the base doubles every term, so base 200 ms gives 6.2 s for 5 retries. Most libraries name the knobs <code>initialBackoff</code>, <code>maxBackoff</code> and <code>multiplier</code>; with a multiplier of 1.5 the sum is <code>base × (1.5^n − 1) / 0.5</code>.</p>`,
-        he: `<pre>delay(attempt) = min(cap, base × 2^attempt)
+<p>Two practical facts fall out. Each retry waits about as long as all the previous ones combined, so the last retry is about half of the bill. And once you hit the cap, the sum grows linearly: 10 retries at a 2 s cap wait 3.1 + 5 × 2 = 13.1 s. Before you set <code>maxAttempts</code>, add up the delays and ask whether anyone is still waiting for the answer.</p>
+<p>The base matters just as much. Doubling it doubles every term, so a base of 200 ms gives 6.2 s for 5 retries. Most libraries call the knobs <code>initialBackoff</code>, <code>maxBackoff</code> and <code>multiplier</code>. With a multiplier of 1.5 the sum is <code>base × (1.5^n − 1) / 0.5</code>.</p>
+<p>That's the wait of one client. After a failover there are thousands of them, and they all failed at the same moment.</p>`,
+        he: `<p>נתחיל מלקוח אחד וה-retries שלו. ב-exponential backoff ההשהיה מוכפלת אחרי כל כשל, עד cap. ההשהיות הן סדרה הנדסית, ולכן יש נוסחה קצרה לסכום:</p>
+<pre>delay(attempt) = min(cap, base × 2^attempt)
 total wait (n retries, below the cap) = base × (2^n − 1)</pre>
-<p>עם base של 100 ms ו-cap של 2 שניות:</p>
+<p>הנה היא עם base של 100 ms ו-cap של 2 שניות. השווה בין ההשהיה האחרונה לסכום של כל אלה שלפניה:</p>
 <pre>attempt:   0     1     2     3     4      5
 delay:   100   200   400   800   1600   2000 (capped)
 
 5 retries:  100 + 200 + 400 + 800 + 1600 = 3,100 ms = 100 × (2^5 − 1)
 6 retries:  3,100 + 2,000                = 5,100 ms</pre>
-<p>יוצאות מזה שתי עובדות מעשיות. כל retry מחכה בערך כמו כל הקודמים ביחד, אז ה-retry האחרון הוא רוב החשבון. וברגע שמגיעים ל-cap, הסכום גדל באופן ליניארי: 10 retries עם cap של 2 שניות מחכים <code>3.1 + 5 × 2 = 13.1 s</code>. לפני שאתה קובע <code>maxAttempts</code>, תחבר את ההשהיות ותשאל אם מישהו עדיין מחכה לתשובה.</p>
-<p>הכפלה של ה-base מכפילה כל איבר, אז base של 200 ms נותן 6.2 שניות ל-5 retries. ברוב הספריות הכפתורים נקראים <code>initialBackoff</code>, <code>maxBackoff</code> ו-<code>multiplier</code>, ועם multiplier של 1.5 הסכום הוא <code>base × (1.5^n − 1) / 0.5</code>.</p>`
+<p>יוצאות מזה שתי עובדות שימושיות. כל retry מחכה בערך כמו כל הקודמים יחד, ולכן האחרון הוא בערך חצי מהחשבון. ואחרי שמגיעים ל-cap הסכום גדל לינארית: 10 retries עם cap של 2 שניות מחכים <code>3.1 + 5 × 2 = 13.1</code> שניות. לפני שאתה קובע <code>maxAttempts</code>, חבר את ההשהיות ושאל אם מישהו עוד מחכה לתשובה.</p>
+<p>גם ה-base חשוב באותה מידה. אם מכפילים אותו, כל איבר מוכפל, ולכן base של 200 ms נותן 6.2 שניות ל-5 retries. ברוב הספריות הכפתורים נקראים <code>initialBackoff</code>, <code>maxBackoff</code> ו-<code>multiplier</code>. עם multiplier של 1.5 הסכום הוא <code>base × (1.5^n − 1) / 0.5</code>.</p>
+<p>זו ההמתנה של לקוח אחד. אחרי failover יש אלפים כאלה, וכולם נכשלו באותו רגע.</p>`
       }
     },
     {
       h: { en: "Full jitter: half the wait, a fraction of the peak", he: "Full jitter: חצי המתנה, ושבריר מה-peak" },
       body: {
-        en: `<p>Without jitter, every client that failed together retries together. Full jitter draws the delay uniformly between 0 and the backoff value:</p>
+        en: `<p>Clients that failed together also retry together, because they all compute the same delays. The solution is to add randomness, called jitter. <strong>Full jitter</strong> draws the delay uniformly between 0 and the backoff value:</p>
 <pre>sleep = random(0, min(cap, base × 2^attempt))
 E[sleep] = min(cap, base × 2^attempt) / 2</pre>
-<p>Expected wait halves: the 5-retry example drops from 3.1 s to about 1.55 s on average. And the herd spreads out. 1,000 clients fail at the same instant (a DB failover):</p>
+<p>The expected wait is halved: the 5-retry example drops from 3.1 s to about 1.55 s on average. The bigger gain is on the other side, at the server. Let 1,000 clients fail at the same instant, and count how many come back in the same millisecond:</p>
 <pre>no jitter, attempt 0:   all 1,000 retry at t = 100 ms           → 1,000 in one ms
 full jitter, attempt 0: spread over 0..100 ms  → avg 10 per ms   (simulated max ~21)
 full jitter, attempt 3: spread over 0..800 ms  → avg 1.25 per ms (simulated max ~6)</pre>
-<p>The peak falls by roughly the window divided by the time a request takes to serve, which is what lets a recovering dependency actually recover instead of being knocked over by synchronized waves. The AWS Builders' Library compares the variants (full, equal, decorrelated); full jitter is the simple default. The retry-everywhere amplification math (3 tries × 4 layers) lives in <a href="#/lesson/math-probability-for-ops">probability for on-call</a>, and the metastable failure it causes in <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>`,
-        he: `<p>בלי jitter, כל הלקוחות שנכשלו ביחד עושים retry ביחד. Full jitter מגריל את ההשהיה באופן אחיד בין 0 לערך ה-backoff:</p>
+<p>A wave of 1,000 became about 10 per millisecond, and later about one. The peak falls by roughly the window divided by the time a request takes to serve. That is what lets a recovering dependency actually recover, instead of being knocked over by synchronized waves.</p>
+<p>The AWS Builders' Library compares the variants (full, equal, decorrelated), and full jitter is the simple default. Two related subjects have their own lessons: the retry-everywhere amplification (3 tries × 4 layers) is in <a href="#/lesson/math-probability-for-ops">probability for on-call</a>, and the failure that keeps itself alive is in <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>
+<p>Jitter spreads the retries out, but it doesn't make them fewer. What limits the total?</p>`,
+        he: `<p>לקוחות שנכשלו יחד גם חוזרים יחד, כי כולם מחשבים את אותן השהיות. הפתרון הוא להוסיף אקראיות, שנקראת jitter. <strong>Full jitter</strong> מגריל את ההשהיה באופן אחיד בין 0 לערך של ה-backoff:</p>
 <pre>sleep = random(0, min(cap, base × 2^attempt))
 E[sleep] = min(cap, base × 2^attempt) / 2</pre>
-<p>ההמתנה הצפויה יורדת בחצי: הדוגמה של 5 retries יורדת מ-3.1 שניות לבערך 1.55 בממוצע. והעדר מתפזר. 1,000 לקוחות נכשלים באותו רגע (failover של DB):</p>
+<p>ההמתנה הצפויה יורדת בחצי: הדוגמה עם 5 retries יורדת מ-3.1 שניות לבערך 1.55 שניות בממוצע. הרווח הגדול יותר הוא בצד השני, אצל השרת. ניתן ל-1,000 לקוחות להיכשל באותו רגע, ונספור כמה חוזרים באותה אלפית שנייה:</p>
 <pre>no jitter, attempt 0:   all 1,000 retry at t = 100 ms           → 1,000 in one ms
 full jitter, attempt 0: spread over 0..100 ms  → avg 10 per ms   (simulated max ~21)
 full jitter, attempt 3: spread over 0..800 ms  → avg 1.25 per ms (simulated max ~6)</pre>
-<p>ה-peak יורד בערך פי גודל החלון חלקי הזמן שלוקח לשרת בקשה, וזה מה שמאפשר ל-dependency שמתאושש באמת להתאושש במקום להיות מופל שוב בגלים מסונכרנים. ה-AWS Builders' Library משווה בין הגרסאות (full, equal, decorrelated), ו-full jitter הוא ברירת המחדל הפשוטה. החשבון של amplification כשעושים retry בכל שכבה (3 ניסיונות בכל אחת מ-4 שכבות) נמצא ב-<a href="#/lesson/math-probability-for-ops">הסתברות ל-on-call</a>, וה-metastable failure שהוא גורם נמצא ב-<a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>.</p>`
+<p>גל של 1,000 הפך לבערך 10 בכל אלפית שנייה, ואחר כך לבערך אחד. ה-peak יורד בערך פי אורך החלון חלקי הזמן שלוקח לשרת בקשה אחת. זה מה שמאפשר ל-dependency שמתאושש באמת להתאושש, במקום ליפול שוב מגלים מסונכרנים.</p>
+<p>ה-Builders' Library של AWS משווה בין הווריאנטים (full, equal, decorrelated), ו-full jitter הוא ברירת המחדל הפשוטה. לשני נושאים קרובים יש שיעורים משלהם: ההגברה של "retry בכל מקום" (3 ניסיונות כפול 4 שכבות) בשיעור על <a href="#/lesson/math-probability-for-ops">הסתברות ל-on-call</a>, והכשל שמחזיק את עצמו בחיים בשיעור על <a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>.</p>
+<p>ה-jitter מפזר את ה-retries, אבל לא מקטין את מספרם. מה מגביל את הסכום?</p>`
       }
     },
     {
       h: { en: "Retry budgets: a ratio, not a count", he: "Retry budget: יחס, לא מספר" },
       body: {
-        en: `<p>A per-request limit ("up to 3 attempts") says nothing about total load: when the dependency is fully down, every request takes all 3 and load triples. A <strong>retry budget</strong> caps retries as a share of traffic, so the worst case is fixed:</p>
+        en: `<p>Not "up to 3 attempts". That limit is per request, and it says nothing about the total load: when the dependency is fully down, every request uses all 3 attempts, and the load triples. A <strong>retry budget</strong> caps retries as a share of the traffic, so the worst case is known in advance:</p>
 <pre>max load = requests × (1 + budget)
 budget 10%:  10,000 rps → at most 11,000 rps on the dependency, however bad it gets</pre>
-<p>gRPC's retry throttling is a neat example of the arithmetic. Each client keeps a token count starting at <code>maxTokens</code>; a failed call subtracts 1, a successful one adds <code>tokenRatio</code>, and retries stop while the count is below half of <code>maxTokens</code>. Find the failure rate f where the count stops moving:</p>
+<p>gRPC has a neat way to do it, called retry throttling. Each client keeps a token count that starts at <code>maxTokens</code>. A failed call subtracts 1, a successful one adds <code>tokenRatio</code>, and retries stop while the count is at or below half of <code>maxTokens</code>. So at what failure rate f do the retries switch off? It's the point where the count stops moving:</p>
 <pre>drift per call = (1 − f) × tokenRatio − f = 0
 f = tokenRatio / (1 + tokenRatio)
 tokenRatio 0.1:  f = 0.1 / 1.1 ≈ 9.1%</pre>
-<p>Below ~9% failures, the bucket refills and retries flow; above it, the bucket drains and retries switch off within a few failures, exactly when the dependency needs relief. Envoy does the same with <code>retry_budget.budget_percent</code> (retries as a percentage of active requests) plus a small <code>min_retry_concurrency</code> floor for low traffic.</p>`,
-        he: `<p>מגבלה לכל בקשה ("עד 3 ניסיונות") לא אומרת כלום על העומס הכולל: כשה-dependency למטה לגמרי, כל בקשה לוקחת את כל ה-3 והעומס משתלש. <strong>Retry budget</strong> מגביל את ה-retries כחלק מהתנועה, כך שהמקרה הגרוע קבוע:</p>
+<p>Below about 9% failures the bucket refills and retries flow. Above it the bucket drains, and the retries switch off after a few failures, exactly when the dependency needs relief. Envoy reaches the same goal with <code>retry_budget.budget_percent</code> (retries as a percentage of active requests), plus a small <code>min_retry_concurrency</code> floor for low traffic.</p>
+<p>The system is protected now. But the user is still waiting, and the retries have to fit in that wait.</p>`,
+        he: `<p>לא "עד 3 ניסיונות". המגבלה הזאת היא לכל בקשה, והיא לא אומרת כלום על העומס הכולל: כשה-dependency למטה לגמרי, כל בקשה משתמשת בכל ה-3, והעומס משתלש. <strong>Retry budget</strong> מגביל את ה-retries כחלק מהתעבורה, ולכן המקרה הגרוע ידוע מראש:</p>
 <pre>max load = requests × (1 + budget)
 budget 10%:  10,000 rps → at most 11,000 rps on the dependency, however bad it gets</pre>
-<p>ה-retry throttling של gRPC הוא דוגמה יפה לחשבון. כל לקוח מחזיק מונה tokens שמתחיל ב-<code>maxTokens</code>, קריאה שנכשלה מורידה 1, קריאה שהצליחה מוסיפה <code>tokenRatio</code>, וה-retries נעצרים כל עוד המונה מתחת לחצי מ-<code>maxTokens</code>. נמצא את קצב הכשלים f שבו המונה מפסיק לזוז:</p>
+<p>ל-gRPC יש דרך יפה לעשות את זה, שנקראת retry throttling. כל לקוח מחזיק מונה של tokens שמתחיל ב-<code>maxTokens</code>. קריאה שנכשלה מורידה 1, קריאה שהצליחה מוסיפה <code>tokenRatio</code>, וה-retries נעצרים כל עוד המונה הוא חצי מ-<code>maxTokens</code> או פחות. אז באיזה שיעור כשלים f ה-retries נכבים? בנקודה שבה המונה מפסיק לזוז:</p>
 <pre>drift per call = (1 − f) × tokenRatio − f = 0
 f = tokenRatio / (1 + tokenRatio)
 tokenRatio 0.1:  f = 0.1 / 1.1 ≈ 9.1%</pre>
-<p>מתחת לבערך 9% כשלים, ה-bucket מתמלא וה-retries זורמים. מעל זה, ה-bucket מתרוקן וה-retries נכבים אחרי כמה כשלים, בדיוק כשה-dependency צריך הקלה. Envoy עושה אותו דבר עם <code>retry_budget.budget_percent</code> (retries כאחוז מהבקשות הפעילות), ועוד רצפה קטנה של <code>min_retry_concurrency</code> לתנועה נמוכה.</p>`
+<p>מתחת לבערך 9% כשלים ה-bucket מתמלא וה-retries זורמים. מעל זה הוא מתרוקן, וה-retries נכבים אחרי כמה כשלים, בדיוק כשה-dependency צריך הקלה. Envoy מגיע לאותה מטרה עם <code>retry_budget.budget_percent</code> (כלומר retries כאחוז מהבקשות הפעילות), ועוד רצפה קטנה של <code>min_retry_concurrency</code> לתעבורה נמוכה.</p>
+<p>המערכת מוגנת עכשיו. אבל המשתמש עדיין מחכה, וה-retries צריכים להיכנס בתוך ההמתנה הזאת.</p>`
       }
     },
     {
       h: { en: "Deadline budgets down a call chain", he: "תקציב deadline לאורך שרשרת קריאות" },
       body: {
-        en: `<p>The user waits a fixed time. Every hop must finish inside what its caller still has, minus its own work:</p>
+        en: `<p>The user waits a fixed time, say 2 seconds. Every hop must finish inside what its caller still has, minus its own work. So the timeouts get shorter as you go down the chain:</p>
 <pre>client 2.0 s → gateway 1.8 s → service 1.5 s → DB call 500 ms
 
 rule per hop:   timeout(hop) ≤ timeout(caller) − own work − network margin
 retries:        attempts × per-try timeout + Σ backoff ≤ time left</pre>
-<p>Check the service: it has 1.5 s and spends ~200 ms on its own work, so 1.3 s is left for the DB.</p>
+<p>Let's check the service. It has 1.5 s and spends about 200 ms on its own work, so 1.3 s is left for the DB. Which of these three policies fits?</p>
 <pre>2 tries × 500 ms + 100 ms backoff          = 1.1 s   ≤ 1.3 s  ✓
 3 tries × 500 ms + 100 + 200 ms backoff     = 1.8 s   > 1.3 s  ✗ (3rd try answers nobody)
 3 tries × 200 ms + 50 + 100 ms backoff      = 0.75 s  ≤ 1.3 s  ✓ (shorter per-try timeout)</pre>
-<p>If you want more tries, shrink the per-try timeout, not the deadline. Better still, <strong>propagate the deadline</strong> instead of hard-coding each hop: gRPC sends the remaining time with the call (<code>grpc-timeout</code>), so a service that receives 300 ms left won't start a 500 ms query, and work for a caller that already gave up gets cancelled. The general rule "outer timeouts longer than inner ones" is in <a href="#/lesson/arch-resilience">resilience patterns</a>; here is how to size them.</p>
-<blockquote>⚠️ Production tip: load balancers and proxies have timeouts too (idle timeouts, upstream timeouts, often 60 s by default). A 2 s client deadline behind a gateway that retries a 30 s upstream timeout means the backend keeps working for a client gone 28 s ago.</blockquote>`,
-        he: `<p>המשתמש מחכה זמן קבוע. כל hop חייב לסיים בתוך מה שנשאר למי שקרא לו, פחות העבודה שלו עצמו:</p>
+<p>The second one is the interesting failure. Its third attempt starts, holds a connection, and answers nobody. If you want more tries, shrink the per-try timeout and not the deadline, as the third line does.</p>
+<p>Better still, <strong>propagate the deadline</strong> instead of hard-coding each hop. gRPC sends the remaining time with the call (<code>grpc-timeout</code>). A service that receives 300 ms won't start a 500 ms query, and work for a caller that already gave up is cancelled. The general rule, "outer timeouts longer than inner ones", is in <a href="#/lesson/arch-resilience">resilience patterns</a>; here you see how to size them.</p>
+<blockquote>⚠️ Production tip: load balancers and proxies have timeouts too (idle timeouts, upstream timeouts, often 60 s by default). A 2 s client deadline in front of a gateway with a 30 s upstream timeout means the backend can keep working for a client that left 28 s ago.</blockquote>
+<p>We used 500 ms and 200 ms per try as if they were given. Where should such a number come from?</p>`,
+        he: `<p>המשתמש מחכה זמן קבוע, נניח 2 שניות. כל hop חייב לסיים בתוך מה שנשאר למי שקרא לו, פחות העבודה שלו עצמו. לכן ה-timeouts מתקצרים ככל שיורדים בשרשרת:</p>
 <pre>client 2.0 s → gateway 1.8 s → service 1.5 s → DB call 500 ms
 
 rule per hop:   timeout(hop) ≤ timeout(caller) − own work − network margin
 retries:        attempts × per-try timeout + Σ backoff ≤ time left</pre>
-<p>בשפה פשוטה: client של 2 שניות ← gateway של 1.8 ← service של 1.5 ← קריאה ל-DB של 500 ms. נבדוק את ה-service: יש לו 1.5 שניות והוא מבזבז בערך 200 ms על העבודה שלו, אז נשארות 1.3 שניות ל-DB.</p>
+<p>נבדוק את השירות. יש לו 1.5 שניות, והוא משקיע בערך 200 ms בעבודה שלו, אז ל-DB נשארות 1.3 שניות. איזו משלוש המדיניות האלה נכנסת?</p>
 <pre>2 tries × 500 ms + 100 ms backoff          = 1.1 s   ≤ 1.3 s  ✓
 3 tries × 500 ms + 100 + 200 ms backoff     = 1.8 s   > 1.3 s  ✗ (3rd try answers nobody)
 3 tries × 200 ms + 50 + 100 ms backoff      = 0.75 s  ≤ 1.3 s  ✓ (shorter per-try timeout)</pre>
-<p>אם אתה רוצה יותר ניסיונות, תקצר את ה-timeout לכל ניסיון, לא את ה-deadline. ועדיף <strong>להעביר את ה-deadline הלאה</strong> במקום לקבע אותו בכל hop: gRPC שולח עם הקריאה את הזמן שנשאר (<code>grpc-timeout</code>), כך ש-service שמקבל 300 ms לא יתחיל query של 500 ms, ועבודה בשביל caller שכבר ויתר מבוטלת. הכלל הכללי, ש-timeouts חיצוניים ארוכים מהפנימיים, נמצא ב-<a href="#/lesson/arch-resilience">תבניות resilience</a>, וכאן רואים איך קובעים את הגדלים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: גם ל-load balancers ול-proxies יש timeouts (idle timeouts, upstream timeouts, הרבה פעמים 60 שניות כברירת מחדל). Deadline של 2 שניות בצד הלקוח, מאחורי gateway שעושה retry על upstream timeout של 30 שניות, אומר שה-backend ממשיך לעבוד בשביל לקוח שהלך לפני 28 שניות.</blockquote>`
+<p>השנייה היא הכשל המעניין. הניסיון השלישי שלה מתחיל, מחזיק connection, ולא עונה לאף אחד. אם אתה רוצה יותר ניסיונות, קצר את ה-timeout לכל ניסיון ולא את ה-deadline, כמו בשורה השלישית.</p>
+<p>עוד יותר טוב <strong>להעביר את ה-deadline הלאה</strong> במקום לכתוב מספר קבוע בכל hop. gRPC שולח עם הקריאה את הזמן שנשאר (<code>grpc-timeout</code>). שירות שמקבל 300 ms לא יתחיל שאילתה של 500 ms, ועבודה בשביל מי שכבר ויתר מתבטלת. הכלל הכללי, "timeouts חיצוניים ארוכים מהפנימיים", נמצא בשיעור על <a href="#/lesson/arch-resilience">דפוסי resilience</a>, וכאן רואים איך קובעים את הגודל שלהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם ל-load balancers ול-proxies יש timeouts (idle timeout, upstream timeout, לרוב 60 שניות כברירת מחדל). deadline של 2 שניות בצד הלקוח, מול gateway עם upstream timeout של 30 שניות, אומר שה-backend יכול להמשיך לעבוד בשביל לקוח שהלך לפני 28 שניות.</blockquote>
+<p>השתמשנו ב-500 ms וב-200 ms לכל ניסיון כאילו הם נתונים. מאיפה צריך להגיע מספר כזה?</p>`
       }
     },
     {
       h: { en: "Setting a timeout from percentiles", he: "לקבוע timeout מ-percentiles" },
       body: {
-        en: `<p>A timeout is a bet on how often a healthy call is slower than X. Put it at a percentile and you know the answer: a timeout at p99 kills 1% of <em>healthy</em> calls (and if you retry them, adds 1% load all the time); at p50 it kills half. A practical starting point:</p>
+        en: `<p>From measurement. A timeout is a bet on how often a healthy call is slower than X, and percentiles are exactly the answer to that question. A timeout at p99 kills 1% of the <em>healthy</em> calls, and if you retry them it adds 1% load all the time. At p50 it kills half. A practical starting point is a little above p99.9:</p>
 <pre>timeout = measured p99.9 × 1.5   (rounded up)
 p99.9 = 280 ms  →  420 ms  →  set 450 ms
 false timeouts on healthy traffic ≤ 0.1%</pre>
+<p>This query gives you the p99.9 of one dependency. Notice the metric name: it's an HTTP <em>client</em> metric.</p>
 <pre>histogram_quantile(0.999,
   sum by (le) (rate(http_client_request_duration_seconds_bucket{upstream="orders-db"}[1h])))</pre>
-<p>Measure it from the <strong>client side</strong> over a busy period (include the daily peak, GC pauses, cold caches), not from the server's own histogram, which misses connection setup and queueing. Check the bucket boundaries too: if the histogram's last buckets are 250 ms and 500 ms, "p99.9 = 280 ms" is an interpolation inside that bucket (see <a href="#/lesson/math-statistics-for-metrics">statistics for metrics</a>). Re-measure when the dependency changes; a timeout set two years ago against a smaller table is how healthy-but-slower queries start failing.</p>`,
-        he: `<p>Timeout הוא הימור על כמה פעמים קריאה בריאה איטית מ-X. אם שמים אותו על percentile, יודעים את התשובה: timeout על p99 הורג 1% מהקריאות <em>הבריאות</em> (ואם עושים להן retry, מוסיף 1% עומס כל הזמן), ועל p50 הוא הורג חצי. נקודת התחלה מעשית:</p>
+<p>Measure from the <strong>client side</strong>, over a busy period that includes the daily peak, GC pauses and cold caches. The server's own histogram misses connection setup and queueing, so it looks better than what the caller feels. Check the bucket boundaries too. If the last buckets are 250 ms and 500 ms, "p99.9 = 280 ms" is an interpolation inside that bucket (see <a href="#/lesson/math-statistics-for-metrics">statistics for metrics</a>).</p>
+<p>And measure again when the dependency changes. A timeout that was set two years ago against a smaller table is how healthy but slower queries start to fail.</p>
+<p>All of this was about being a polite caller. What if the callers aren't yours, and aren't polite?</p>`,
+        he: `<p>ממדידה. timeout הוא הימור על השאלה באיזו תדירות קריאה בריאה איטית מ-X, ו-percentiles הם בדיוק התשובה לשאלה הזאת. timeout ב-p99 הורג 1% מהקריאות <em>הבריאות</em>, ואם עושים להן retry הוא מוסיף 1% עומס כל הזמן. ב-p50 הוא הורג חצי. נקודת התחלה מעשית היא קצת מעל p99.9:</p>
 <pre>timeout = measured p99.9 × 1.5   (rounded up)
 p99.9 = 280 ms  →  420 ms  →  set 450 ms
 false timeouts on healthy traffic ≤ 0.1%</pre>
+<p>השאילתה הזאת נותנת את ה-p99.9 של dependency אחד. שים לב לשם של המטריקה: היא נמדדת בצד <em>הלקוח</em> של ה-HTTP.</p>
 <pre>histogram_quantile(0.999,
   sum by (le) (rate(http_client_request_duration_seconds_bucket{upstream="orders-db"}[1h])))</pre>
-<p>תמדוד את זה <strong>מצד הלקוח</strong> לאורך תקופה עמוסה (כולל ה-peak היומי, עצירות GC ו-caches קרים), לא מה-histogram של השרת עצמו, שמפספס הקמת חיבור והמתנה בתור. תבדוק גם את גבולות ה-buckets: אם ה-buckets האחרונים הם 250 ms ו-500 ms, אז "p99.9 = 280 ms" הוא אינטרפולציה בתוך ה-bucket (ראה <a href="#/lesson/math-statistics-for-metrics">סטטיסטיקה ל-metrics</a>). תמדוד מחדש כשה-dependency משתנה, כי timeout שנקבע לפני שנתיים מול טבלה קטנה יותר הוא בדיוק איך queries בריאים אבל איטיים יותר מתחילים להיכשל.</p>`
+<p>מדוד <strong>מצד הלקוח</strong>, על פני תקופה עמוסה שכוללת את ה-peak היומי, GC pauses ו-caches קרים. ה-histogram של השרת עצמו מפספס את פתיחת החיבור ואת ההמתנה בתור, ולכן הוא נראה טוב יותר ממה שמי שקורא מרגיש. בדוק גם את גבולות ה-buckets. אם האחרונים הם 250 ms ו-500 ms, אז "p99.9 של 280 ms" הוא אינטרפולציה בתוך ה-bucket הזה (ראה <a href="#/lesson/math-statistics-for-metrics">סטטיסטיקה למטריקות</a>).</p>
+<p>ומדוד שוב כשה-dependency משתנה. timeout שנקבע לפני שנתיים מול טבלה קטנה יותר הוא הדרך שבה שאילתות בריאות, רק איטיות יותר, מתחילות להיכשל.</p>
+<p>כל זה היה על איך להיות מי שקורא בנימוס. ומה אם מי שקורא לא שלך, וגם לא מנומס?</p>`
       }
     },
     {
       h: { en: "Token bucket math, window error and the 429 loop", he: "החשבון של token bucket, שגיאת החלון ולולאת ה-429" },
       body: {
-        en: `<p>A token bucket with refill rate <strong>r</strong> and capacity <strong>b</strong> admits at most:</p>
+        en: `<p>Then you protect yourself with a rate limit. The common kind is a token bucket: it refills at rate <strong>r</strong>, holds at most <strong>b</strong> tokens, and each request takes one. How much can it let through?</p>
 <pre>max admitted in any window T = b + r × T
 r = 100/s, b = 200:  in 10 s → 200 + 1,000 = 1,200;  long run → 100/s</pre>
-<p>Choose b from the burst you must absorb. If a client legitimately sends at peak rate P for d seconds (a page load, a batch job start), the bucket must cover the gap between P and r:</p>
+<p>In the long run r decides, and in a short window b does. So choose b from the burst you must absorb. If a client legitimately sends at a peak rate P for d seconds (a page load, the start of a batch job), the bucket has to cover the gap between P and r:</p>
 <pre>b ≥ (P − r) × d
 P = 400/s for 1 s, r = 100/s:  b ≥ 300 × 1 = 300</pre>
-<p>A <strong>leaky bucket</strong> (NGINX <code>limit_req</code> without <code>nodelay</code>) queues the burst instead of passing it, so it adds latency: a queue of q at drain rate r waits up to q / r (50 queued at 10 r/s = 5 s). A <strong>sliding window counter</strong> estimates the last window from two fixed windows and is nearly exact on smooth traffic; its error comes from bursts at the edge of the previous window and in a worst case can admit close to 2x the limit. The algorithms themselves are compared in <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
-<p><strong>Per-client vs global</strong>: 1,000 clients × 10 r/s each allows 10,000 r/s, but if the backend holds 3,000 r/s you also need a global limit (or load shedding). A limit enforced locally on N gateway nodes is <code>global / N</code> per node and drifts when the load balancer is uneven.</p>
-<p>Close the loop with <strong>429 + Retry-After</strong>, and make clients honor it with jitter: 10,000 clients that all get <code>Retry-After: 30</code> and come back at exactly t + 30 s are a scheduled thundering herd. Wait <code>Retry-After + random(0, 0.25 × Retry-After)</code>, and count the wait against your deadline.</p>`,
-        he: `<p>Token bucket עם קצב מילוי <strong>r</strong> וקיבולת <strong>b</strong> מכניס לכל היותר:</p>
+<p>Other algorithms pay in other ways. A <strong>leaky bucket</strong> (NGINX <code>limit_req</code> without <code>nodelay</code>) queues the burst instead of passing it, so it adds latency: a queue of q at drain rate r waits up to q / r (50 queued at 10 r/s = 5 s). A <strong>sliding window counter</strong> estimates the last window from two fixed ones. It's nearly exact on smooth traffic, but a burst at the edge of the previous window can let in close to 2x the limit in the worst case. They are compared in <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
+<p>Also check <strong>per-client against global</strong>. 1,000 clients × 10 r/s each allows 10,000 r/s. If the backend holds 3,000 r/s, you need a global limit too, or load shedding. A limit enforced locally on N gateway nodes is <code>global / N</code> per node, and it drifts when the load balancer is uneven.</p>
+<p>Finally, tell the clients when to come back, with <strong>429 + Retry-After</strong>, and make them add jitter. 10,000 clients that all get <code>Retry-After: 30</code> and return at exactly t + 30 s are a scheduled thundering herd. Wait <code>Retry-After + random(0, 0.25 × Retry-After)</code>, and count the wait against your deadline.</p>
+<p>Now the opening incident can be repaired one number at a time. Jitter breaks the simultaneous wave. A 10% budget turns "several times the traffic" into 1.1x. Timeouts from p99.9, and a deadline passed down the chain, stop the work for users who already left. A rate limit covers the clients you don't control.</p>
+<p>Before you approve the next "3 attempts, 5 seconds", add it up: attempts × timeout + backoff, and compare with the time the caller has. To see how such an incident keeps itself alive, and how to break out of it, read <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>`,
+        he: `<p>אז אתה מגן על עצמך עם rate limit. הסוג הנפוץ הוא token bucket: הוא מתמלא בקצב <strong>r</strong>, מחזיק לכל היותר <strong>b</strong> tokens, וכל בקשה לוקחת אחד. כמה הוא יכול להכניס?</p>
 <pre>max admitted in any window T = b + r × T
 r = 100/s, b = 200:  in 10 s → 200 + 1,000 = 1,200;  long run → 100/s</pre>
-<p>את b בוחרים לפי ה-burst שאתה חייב לספוג. אם לקוח שולח באופן לגיטימי בקצב peak שנסמן P במשך d שניות (טעינת עמוד, התחלה של batch job), ה-bucket צריך לכסות את הפער בין P ל-r:</p>
+<p>בטווח הארוך r קובע, ובחלון קצר b קובע. לכן בחר את b לפי ה-burst שאתה חייב לספוג. אם לקוח שולח באופן לגיטימי בקצב שיא P במשך d שניות (טעינת דף, התחלה של batch job), ה-bucket צריך לכסות את הפער בין P ל-r:</p>
 <pre>b ≥ (P − r) × d
 P = 400/s for 1 s, r = 100/s:  b ≥ 300 × 1 = 300</pre>
-<p><strong>Leaky bucket</strong> (ה-<code>limit_req</code> של NGINX בלי <code>nodelay</code>) מכניס את ה-burst לתור במקום להעביר אותו, ולכן מוסיף latency: תור של q בקצב ריקון r מחכה עד <code>q / r</code> (50 בתור ב-10 בקשות לשנייה זה 5 שניות). <strong>Sliding window counter</strong> מעריך את החלון האחרון משני חלונות קבועים, והוא כמעט מדויק על תנועה חלקה. השגיאה שלו נובעת מ-bursts בקצה של החלון הקודם, ובמקרה הכי גרוע הוא יכול להכניס קרוב לפי 2 מהמגבלה. השוואת האלגוריתמים עצמם נמצאת ב-<a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
-<p><strong>לכל לקוח מול גלובלי</strong>: 1,000 לקוחות של 10 בקשות לשנייה כל אחד מאפשרים 10,000 בקשות לשנייה, אבל אם ה-backend מחזיק 3,000 צריך גם מגבלה גלובלית (או load shedding). מגבלה שנאכפת מקומית על N nodes של gateway היא <code>global / N</code> לכל node, והיא זזה כשה-load balancer לא מאוזן.</p>
-<p>סוגרים את הלולאה עם <strong>429 + Retry-After</strong>, ודואגים שהלקוחות יכבדו אותו עם jitter: 10,000 לקוחות שכולם מקבלים <code>Retry-After: 30</code> וחוזרים בדיוק אחרי 30 שניות הם thundering herd מתוזמן. תחכה <code>Retry-After + random(0, 0.25 × Retry-After)</code>, ותספור את ההמתנה הזו מול ה-deadline שלך.</p>`
+<p>אלגוריתמים אחרים משלמים במקום אחר. <strong>Leaky bucket</strong> (ב-NGINX זה <code>limit_req</code> בלי <code>nodelay</code>) מכניס את ה-burst לתור במקום להעביר אותו, ולכן מוסיף latency: תור באורך q שמתרוקן בקצב r מחכה עד <code>q / r</code> (למשל 50 בקשות בתור בקצב 10 לשנייה הן 5 שניות). <strong>Sliding window counter</strong> מעריך את החלון האחרון משני חלונות קבועים. הוא כמעט מדויק על תעבורה חלקה, אבל burst בקצה החלון הקודם יכול להכניס במקרה הגרוע קרוב לפי 2 מהמגבלה. ההשוואה ביניהם בשיעור על <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
+<p>בדוק גם <strong>מגבלה לכל לקוח מול מגבלה גלובלית</strong>. 1,000 לקוחות עם 10 בקשות בשנייה לכל אחד הם 10,000 בקשות בשנייה. אם ה-backend מחזיק 3,000, צריך גם מגבלה גלובלית, או load shedding. מגבלה שנאכפת מקומית על N nodes של gateway היא <code>global / N</code> לכל node, והיא סוטה כשה-load balancer לא מאוזן.</p>
+<p>ולבסוף, אמור ללקוחות מתי לחזור, עם <strong>429 ו-Retry-After</strong>, ודאג שהם יוסיפו jitter. 10,000 לקוחות שכולם קיבלו <code>Retry-After: 30</code> וחוזרים בדיוק אחרי 30 שניות הם thundering herd מתוזמן. חכה <code>Retry-After + random(0, 0.25 × Retry-After)</code>, וספור את ההמתנה הזאת מול ה-deadline שלך.</p>
+<p>עכשיו אפשר לתקן את התקלה מהפתיחה, מספר אחרי מספר. jitter שובר את הגל שמגיע בבת אחת. budget של 10% הופך "פי כמה מהתעבורה" לפי 1.1. timeouts שנגזרו מ-p99.9, יחד עם deadline שעובר לאורך השרשרת, עוצרים את העבודה בשביל משתמשים שכבר הלכו. rate limit מכסה את הלקוחות שאין לך שליטה עליהם.</p>
+<p>לפני שאתה מאשר את ה"3 ניסיונות, 5 שניות" הבא, חבר: מספר הניסיונות כפול ה-timeout, ועוד ה-backoff, והשווה לזמן שיש למי שקורא. כדי לראות איך תקלה כזאת מחזיקה את עצמה בחיים ואיך יוצאים ממנה, קרא את השיעור על <a href="#/lesson/staff-overload-metastable">עומס יתר ו-metastable failures</a>.</p>`
       }
     }
   ],

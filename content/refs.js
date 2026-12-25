@@ -2779,7 +2779,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
     "email-sending-infra": [
-      { t: "Amazon SES: Sending review process FAQs (bounce and complaint rate thresholds)", u: "https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html" },
+      { t: "Amazon SES: Sending review process FAQs (recommended bounce and complaint rates)", u: "https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html" },
       { t: "Amazon SES: Using the account-level suppression list", u: "https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html" },
       { t: "RFC 8058: Signaling One-Click Functionality for List Email Headers", u: "https://www.rfc-editor.org/rfc/rfc8058" }
     ],
