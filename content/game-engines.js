@@ -16,11 +16,15 @@ INFRA.visuals = INFRA.visuals || {};
     title: t("3D Game Engines: What's Inside Unity, Unreal and Godot", "מנועי משחק בתלת-ממד: מה יש בתוך Unity, Unreal ו-Godot"),
     tldr: t("A game engine is a loop that runs 60 or more times a second: read input, move the world, draw it. Around the loop it gives you physics, animation, sound, asset tools and export to many platforms, so you write only the game. All of it has to fit in 16.7 ms per frame.",
       "מנוע משחק הוא לולאה שרצה 60 פעמים בשנייה או יותר: לקרוא קלט, להזיז את העולם, לצייר אותו. סביב הלולאה הוא נותן פיזיקה, אנימציה, סאונד, כלים לנכסים וייצוא להרבה פלטפורמות, ואתה כותב רק את המשחק. הכול חייב להיכנס ל-16.7 ms לפריים."),
+    intro: t(`<p>You write your first game in an evening: a character that runs when a key is pressed. On your laptop it feels right. You send it to a friend with a 120 Hz monitor, and there the character runs twice as fast. Nobody changed a line of code.</p>
+<p>That bug is a good door into game engines, because it comes from the one thing all of them are built around: a loop with a deadline. By the end you'll be able to fix it, say what Unity, Unreal and Godot give you around that loop, and follow a game from source code to a player's machine.</p>`,
+      `<p>כתבת את המשחק הראשון שלך בערב אחד: דמות שרצה כשלוחצים על מקש. במחשב שלך זה מרגיש נכון. שלחת אותו לחבר עם מסך של 120 Hz, ואצלו הדמות רצה פי שניים מהר. אף אחד לא שינה שורת קוד.</p>
+<p>הבאג הזה הוא דלת טובה למנועי משחק, כי הוא מגיע מהדבר שכולם בנויים סביבו: לולאה עם דדליין. בסוף השיעור תוכל לתקן אותו, להגיד מה Unity, Unreal ו-Godot נותנים לך סביב הלולאה הזו, ולעקוב אחרי משחק מקוד המקור ועד המחשב של השחקן.</p>`),
     analogy: t("A theater that puts on a new scene 60 times a second. The scripts tell the actors what to do, physics makes sure nobody walks through walls, the stage crew moves the props, and the camera operator takes one photo. Then everything starts again. If one worker is late, the whole photo is late, and the audience sees a stutter.",
       "תיאטרון שמעלה סצנה חדשה 60 פעמים בשנייה. הסקריפטים אומרים לשחקנים מה לעשות, הפיזיקה דואגת שאף אחד לא יעבור דרך קירות, צוות הבמה מזיז את האביזרים והצלם מצלם תמונה אחת. ואז הכול מתחיל מחדש. אם עובד אחד מאחר, כל התמונה מאחרת, והקהל רואה קפיצה."),
     sections: [
       sec("The game loop and the frame budget", "לולאת המשחק ותקציב הפריים",
-        `<p>A web server sleeps until a request arrives. A game never sleeps:</p>
+        `<p>A web server sleeps until a request arrives. A game never sleeps. It repeats the same three things, read, move and draw, for as long as it runs. In this loop, notice that <code>physics</code> sits inside its own inner loop, and <code>render</code> doesn't:</p>
 <pre>let last = now(), bank = 0;
 const STEP = 1 / 60;                    // physics always moves in equal steps
 
@@ -37,13 +41,15 @@ while (running) {
   updateScripts();
   render(bank / STEP);                  // blend between the last two physics states
 }</pre>
+<p>So <strong>two clocks run side by side</strong>. Drawing is as fast as the machine allows. Physics runs at a fixed rate: 60 per second by default in Godot, 50 in Unity. The variable <code>bank</code> collects the time that passed and pays for it in equal steps, so a jump reaches the same height on a slow laptop and on a fast PC.</p>
+<p>Everything in one turn of the loop has to fit in one frame. That's the budget:</p>
 <table><tr><th>Target</th><th>Time for everything</th></tr>
 <tr><td>30 FPS</td><td>33.3 ms</td></tr><tr><td>60 FPS</td><td>16.7 ms</td></tr>
 <tr><td>90 FPS (VR)</td><td>11.1 ms</td></tr><tr><td>120 FPS</td><td>8.3 ms</td></tr></table>
-<p><strong>Two clocks run side by side.</strong> Drawing is as fast as the machine allows. Physics runs at a fixed rate: 60 per second by default in Godot, 50 in Unity. With equal steps, a jump reaches the same height on a slow laptop and on a fast PC.</p>
-<p><strong>Delta time.</strong> Code that runs once per frame must multiply by the time that passed. <code>x += 5</code> runs twice as fast at 120 FPS. <code>x += 300 * delta</code> is the same everywhere.</p>
-<blockquote>💡 Real world: the <code>Math.min(…, 0.25)</code> above stops the "spiral of death". Without it, one slow frame needs more physics steps, which make the next frame slower, until the game freezes. It is the same shape as a retry storm in a backend.</blockquote>`,
-        `<p>שרת web ישן עד שמגיעה בקשה. משחק אף פעם לא ישן:</p>
+<p>Now the bug from the beginning. Code that runs once per frame must multiply by the time that passed since the last one, called <strong>delta time</strong>. The line <code>x += 5</code> moves a fixed distance per frame, so it runs twice as fast at 120 FPS. The line <code>x += 300 * delta</code> moves 300 units per second everywhere.</p>
+<blockquote>💡 Real world: the <code>Math.min(…, 0.25)</code> above stops the "spiral of death". Without it, one slow frame needs more physics steps, which make the next frame slower, until the game freezes. It is the same shape as a retry storm in a backend.</blockquote>
+<p>You could write this loop yourself, as we just did. So what do people download several gigabytes for?</p>`,
+        `<p>שרת web ישן עד שמגיעה בקשה. משחק אף פעם לא ישן. הוא חוזר על אותם שלושה דברים, לקרוא, להזיז ולצייר, כל עוד הוא רץ. בלולאה הזו שים לב ש-<code>physics</code> נמצא בתוך לולאה פנימית משלו, ו-<code>render</code> לא:</p>
 <pre>let last = now(), bank = 0;
 const STEP = 1 / 60;                    // physics always moves in equal steps
 
@@ -60,14 +66,17 @@ while (running) {
   updateScripts();
   render(bank / STEP);                  // blend between the last two physics states
 }</pre>
+<p>כלומר <strong>שני שעונים רצים במקביל</strong>. הציור רץ מהר ככל שהמחשב מאפשר. הפיזיקה רצה בקצב קבוע: כברירת מחדל 60 פעמים בשנייה ב-Godot ו-50 ב-Unity. המשתנה <code>bank</code> אוסף את הזמן שעבר ומשלם עליו בצעדים שווים, ולכן קפיצה מגיעה לאותו גובה במחשב נייד איטי ובמחשב מהיר.</p>
+<p>כל מה שקורה בסיבוב אחד של הלולאה חייב להיכנס לפריים אחד. זה התקציב:</p>
 <table><tr><th>יעד</th><th>הזמן שיש לכל העבודה</th></tr>
 <tr><td>30 FPS</td><td>33.3 ms</td></tr><tr><td>60 FPS</td><td>16.7 ms</td></tr>
 <tr><td>90 FPS (VR)</td><td>11.1 ms</td></tr><tr><td>120 FPS</td><td>8.3 ms</td></tr></table>
-<p><strong>שני שעונים רצים במקביל.</strong> הציור רץ מהר ככל שהמחשב מאפשר. הפיזיקה רצה בקצב קבוע: כברירת מחדל 60 פעמים בשנייה ב-Godot ו-50 ב-Unity. כשהצעדים שווים, קפיצה מגיעה לאותו גובה במחשב נייד איטי ובמחשב מהיר.</p>
-<p><strong>Delta time.</strong> קוד שרץ פעם אחת בפריים חייב להכפיל בזמן שעבר. השורה <code>x += 5</code> רצה פי שניים מהר ב-120 FPS. השורה <code>x += 300 * delta</code> זהה בכל מקום.</p>
-<blockquote>💡 מהשטח: ה-<code>Math.min(…, 0.25)</code> שלמעלה עוצר את "ספירלת המוות". בלעדיו, פריים איטי אחד דורש יותר צעדי פיזיקה, שמאטים את הפריים הבא, עד שהמשחק קופא. זו אותה צורה כמו retry storm ב-backend.</blockquote>`),
+<p>ועכשיו הבאג מההתחלה. קוד שרץ פעם אחת בפריים חייב להכפיל בזמן שעבר מהפריים הקודם, שנקרא <strong>delta time</strong>. השורה <code>x += 5</code> זזה מרחק קבוע בכל פריים, ולכן רצה פי שניים מהר ב-120 FPS. השורה <code>x += 300 * delta</code> זזה 300 יחידות בשנייה בכל מקום.</p>
+<blockquote>💡 מהשטח: ה-<code>Math.min(…, 0.25)</code> שלמעלה עוצר את "ספירלת המוות". בלעדיו, פריים איטי אחד דורש יותר צעדי פיזיקה, שמאטים את הפריים הבא, עד שהמשחק קופא. זו אותה צורה כמו retry storm ב-backend.</blockquote>
+<p>את הלולאה הזו אפשר לכתוב לבד, כמו שעשינו עכשיו. אז בשביל מה אנשים מורידים כמה ג'יגה?</p>`),
       sec("What the engine gives you", "מה המנוע נותן לך",
-        `<table><tr><th>Part</th><th>Its job</th></tr>
+        `<p>For everything that hangs on the loop. These are the parts that every large engine brings, and that you would otherwise write yourself:</p>
+<table><tr><th>Part</th><th>Its job</th></tr>
 <tr><td><strong>Scene</strong></td><td>A tree of objects. Move the car and its wheels move too</td></tr>
 <tr><td><strong>Renderer</strong></td><td>Turns the scene into a picture on the GPU (<a href="#/lesson/gpu-frame-rendering">next lesson</a>)</td></tr>
 <tr><td><strong>Physics</strong></td><td>Gravity, collisions, joints. Runs on simple invisible shapes, not on the detailed models</td></tr>
@@ -76,13 +85,14 @@ while (running) {
 <tr><td><strong>Audio, UI, input</strong></td><td>3D sound, menus, keyboard, touch and controllers</td></tr>
 <tr><td><strong>Asset pipeline</strong></td><td>Converts models, images and sounds to a fast format for each platform</td></tr>
 <tr><td><strong>Editor and export</strong></td><td>Build the world by hand, then package it for PC, phone, console or web</td></tr></table>
-<p><strong>Objects or data?</strong> There are two ways to organize thousands of things:</p>
-<ul><li><strong>Objects with components:</strong> an "Enemy" holds Health, Mesh and AI. Easy to think about, and the default in most engines.</li>
-<li><strong>ECS (Entity Component System):</strong> an entity is just a number, all positions sit in one array, all healths in another, and systems run over the arrays. The CPU cache loves it (see <a href="#/lesson/memory-hierarchy">The Memory Hierarchy</a>), so it can move tens of thousands of units.</li></ul>
+<p>All of them work on the same thing, the objects in your scene, and there may be thousands. How those objects are arranged in memory is the biggest design decision inside an engine.</p>
+<p>The common way is <strong>objects with components</strong>: an "Enemy" holds Health, Mesh and AI. It's easy to think about, and it's the default in most engines. The other way is <strong>ECS (Entity Component System)</strong>: an entity is just a number, all positions sit in one array, all healths in another, and systems run over the arrays. Compare what the CPU has to load in order to move everybody:</p>
 <pre>objects : [pos hp mesh ai] [pos hp mesh ai] [pos hp mesh ai]    load everything, use pos
 ECS     : pos pos pos pos pos pos | hp hp hp hp | mesh ...       load only pos</pre>
-<p>If that looks familiar: it is the row store against column store idea from databases.</p>`,
-        `<table><tr><th>חלק</th><th>התפקיד שלו</th></tr>
+<p>In the first line it loads whole enemies and uses only <code>pos</code>. In the second, every byte that arrives is needed. The CPU cache loves that (see <a href="#/lesson/memory-hierarchy">The Memory Hierarchy</a>), so ECS can move tens of thousands of units. If it looks familiar, it is the row store against column store idea from databases.</p>
+<p>All the large engines have these parts. How do you pick one?</p>`,
+        `<p>בשביל כל מה שתלוי על הלולאה. אלה החלקים שכל מנוע גדול מביא, ושאחרת היית כותב בעצמך:</p>
+<table><tr><th>חלק</th><th>התפקיד שלו</th></tr>
 <tr><td><strong>סצנה</strong></td><td>עץ של אובייקטים. מזיזים את המכונית וגם הגלגלים זזים</td></tr>
 <tr><td><strong>Renderer</strong></td><td>הופך את הסצנה לתמונה בעזרת ה-GPU (<a href="#/lesson/gpu-frame-rendering">בשיעור הבא</a>)</td></tr>
 <tr><td><strong>פיזיקה</strong></td><td>כבידה, התנגשויות, מפרקים. עובדת על צורות פשוטות ובלתי נראות, ולא על המודלים המפורטים</td></tr>
@@ -91,62 +101,66 @@ ECS     : pos pos pos pos pos pos | hp hp hp hp | mesh ...       load only pos</
 <tr><td><strong>אודיו, UI, קלט</strong></td><td>סאונד תלת-ממדי, תפריטים, מקלדת, מגע ושלטים</td></tr>
 <tr><td><strong>צינור הנכסים</strong></td><td>ממיר מודלים, תמונות וצלילים לפורמט מהיר לכל פלטפורמה</td></tr>
 <tr><td><strong>עורך וייצוא</strong></td><td>בונים את העולם ביד, ואז אורזים למחשב, טלפון, קונסולה או web</td></tr></table>
-<p><strong>אובייקטים או נתונים?</strong> יש שתי דרכים לארגן אלפי דברים:</p>
-<ul><li><strong>אובייקטים עם רכיבים:</strong> "אויב" מחזיק חיים, מודל ו-AI. קל לחשוב על זה, וזו ברירת המחדל ברוב המנועים.</li>
-<li><strong>ECS (Entity Component System):</strong> ישות היא רק מספר, כל המיקומים יושבים במערך אחד, כל החיים במערך אחר, ומערכות עוברות על המערכים. ה-cache של ה-CPU אוהב את זה (ראה <a href="#/lesson/memory-hierarchy">היררכיית הזיכרון</a>), ולכן אפשר להזיז עשרות אלפי יחידות.</li></ul>
+<p>כולם עובדים על אותו דבר, האובייקטים בסצנה שלך, ואלה יכולים להיות אלפים. הדרך שבה הם מסודרים בזיכרון היא החלטת התכנון הגדולה ביותר בתוך מנוע.</p>
+<p>הדרך הנפוצה היא <strong>אובייקטים עם רכיבים</strong>: "אויב" מחזיק חיים, מודל ו-AI. קל לחשוב על זה, וזו ברירת המחדל ברוב המנועים. הדרך השנייה היא <strong>ECS (Entity Component System)</strong>: ישות היא רק מספר, כל המיקומים יושבים במערך אחד, כל החיים במערך אחר, ומערכות עוברות על המערכים. השווה מה ה-CPU צריך לטעון כדי להזיז את כולם:</p>
 <pre>objects : [pos hp mesh ai] [pos hp mesh ai] [pos hp mesh ai]    load everything, use pos
 ECS     : pos pos pos pos pos pos | hp hp hp hp | mesh ...       load only pos</pre>
-<p>אם זה נראה מוכר: זה הרעיון של row store מול column store ממסדי נתונים.</p>`),
+<p>בשורה הראשונה הוא טוען אויבים שלמים ומשתמש רק ב-<code>pos</code>. בשנייה כל byte שמגיע נחוץ. ה-cache של ה-CPU אוהב את זה (ראה <a href="#/lesson/memory-hierarchy">היררכיית הזיכרון</a>), ולכן עם ECS אפשר להזיז עשרות אלפי יחידות. אם זה נראה מוכר, זה הרעיון של row store מול column store ממסדי נתונים.</p>
+<p>לכל המנועים הגדולים יש את החלקים האלה. איך בוחרים אחד?</p>`),
       sec("Unity, Unreal, Godot: how to choose", "Unity, Unreal, Godot: איך בוחרים",
-        `<table><tr><th></th><th>Unity</th><th>Unreal Engine</th><th>Godot</th></tr>
+        `<p>Usually by what you're making and by the language you want to write. The three common choices, side by side:</p>
+<table><tr><th></th><th>Unity</th><th>Unreal Engine</th><th>Godot</th></tr>
 <tr><td><strong>Language</strong></td><td>C#</td><td>C++ and Blueprints (visual)</td><td>GDScript, C#, C++</td></tr>
 <tr><td><strong>Strong at</strong></td><td>Mobile, 2D and 3D, VR, huge asset store</td><td>Realistic 3D, large worlds, film</td><td>2D, small and medium 3D, fast start</td></tr>
 <tr><td><strong>Source code</strong></td><td>Closed (the C# part is readable)</td><td>Available to licensees</td><td>Open source, MIT</td></tr>
 <tr><td><strong>Cost</strong></td><td>Free below $200K yearly revenue or funding, then a paid plan per person</td><td>Free to start. Commercial terms depend on your revenue, so read the license page</td><td>Free, always</td></tr>
 <tr><td><strong>Editor</strong></td><td>Several GB</td><td>Tens of GB</td><td>~150 MB</td></tr></table>
-<p>Terms change. In 2023 Unity announced a fee per install, and it cancelled it a year later after developers protested. Read the license yourself before you build a business on an engine.</p>
-<p><strong>Not only games.</strong> The same engines run car dashboards, architecture walkthroughs, film sets, surgery training and simulations that train robots.</p>
-<p><strong>On the web</strong>, <code>three.js</code> and Babylon.js draw 3D in the browser with WebGL or WebGPU. They are mostly rendering libraries, so you bring your own physics and tools.</p>
-<blockquote>💡 Real world: write your own engine to learn. Use an existing one to finish a game.</blockquote>`,
-        `<table><tr><th></th><th>Unity</th><th>Unreal Engine</th><th>Godot</th></tr>
+<p>For a first small game Godot gets you to a running project fastest. For mobile, Unity is the usual answer, and for realistic 3D it's Unreal.</p>
+<p>Look at the "Cost" row twice, because terms change. In 2023 Unity announced a fee per install, and it cancelled it a year later after developers protested. Read the license yourself before you build a business on an engine.</p>
+<p>The engines are <strong>not only for games</strong>. They also run car dashboards, architecture walkthroughs, film sets, surgery training and simulations that train robots. <strong>On the web</strong>, <code>three.js</code> and Babylon.js draw 3D in the browser with WebGL or WebGPU. They are mostly rendering libraries, so you bring your own physics and tools.</p>
+<blockquote>💡 Real world: write your own engine to learn. Use an existing one to finish a game.</blockquote>
+<p>Whichever you choose, the game has to become a program on somebody else's machine.</p>`,
+        `<p>לרוב לפי מה שאתה בונה, ולפי השפה שאתה רוצה לכתוב בה. שלוש הבחירות הנפוצות, זו ליד זו:</p>
+<table><tr><th></th><th>Unity</th><th>Unreal Engine</th><th>Godot</th></tr>
 <tr><td><strong>שפה</strong></td><td>C#</td><td>C++ ו-Blueprints (ויזואלי)</td><td>GDScript, C#, C++</td></tr>
-<tr><td><strong>חזק ב</strong></td><td>מובייל, 2D ו-3D, מציאות מדומה (VR), חנות נכסים ענקית</td><td>תלת-ממד ריאליסטי, עולמות גדולים, קולנוע</td><td>2D, תלת-ממד קטן ובינוני, התחלה מהירה</td></tr>
+<tr><td><strong>במה הוא חזק</strong></td><td>מובייל, 2D ו-3D, מציאות מדומה (VR), חנות נכסים ענקית</td><td>תלת-ממד ריאליסטי, עולמות גדולים, קולנוע</td><td>2D, תלת-ממד קטן ובינוני, התחלה מהירה</td></tr>
 <tr><td><strong>קוד המקור</strong></td><td>סגור (את החלק של C# אפשר לקרוא)</td><td>זמין לבעלי רישיון</td><td>קוד פתוח, MIT</td></tr>
 <tr><td><strong>עלות</strong></td><td>חינם מתחת ל-200 אלף דולר הכנסות או מימון בשנה, ואחר כך תוכנית בתשלום לכל אדם</td><td>חינם בהתחלה. התנאים המסחריים תלויים בהכנסות, אז קרא את עמוד הרישיון</td><td>תמיד חינם</td></tr>
 <tr><td><strong>גודל העורך</strong></td><td>כמה GB</td><td>עשרות GB</td><td>~150 MB</td></tr></table>
-<p>התנאים משתנים. בשנת 2023 חברת Unity הכריזה על תשלום לכל התקנה, וביטלה אותו שנה אחר כך אחרי מחאה של מפתחים. קרא את הרישיון בעצמך לפני שאתה בונה עסק על מנוע.</p>
-<p><strong>לא רק משחקים.</strong> אותם מנועים מפעילים לוחות מחוונים ברכב, סיורים במבנים שעוד לא נבנו, אתרי צילום, אימון מנתחים וסימולציות שמאמנות רובוטים.</p>
-<p><strong>ב-web</strong>, הספריות <code>three.js</code> ו-Babylon.js מציירות תלת-ממד בדפדפן עם WebGL או WebGPU. אלה בעיקר ספריות ציור, אז פיזיקה וכלים צריך להביא לבד.</p>
-<blockquote>💡 מהשטח: כתוב מנוע משלך כדי ללמוד. השתמש במנוע קיים כדי לסיים משחק.</blockquote>`),
+<p>למשחק ראשון וקטן, Godot יביא אותך הכי מהר לפרויקט שרץ. למובייל התשובה הרגילה היא Unity, ולתלת-ממד ריאליסטי היא Unreal.</p>
+<p>הסתכל פעמיים על שורת העלות, כי התנאים משתנים. בשנת 2023 חברת Unity הכריזה על תשלום לכל התקנה, וביטלה אותו שנה אחר כך אחרי מחאה של מפתחים. קרא את הרישיון בעצמך לפני שאתה בונה עסק על מנוע.</p>
+<p>המנועים האלה <strong>לא רק למשחקים</strong>. הם מפעילים גם לוחות מחוונים ברכב, סיורים במבנים שעוד לא נבנו, אתרי צילום, אימון מנתחים וסימולציות שמאמנות רובוטים. <strong>ב-web</strong>, הספריות <code>three.js</code> ו-Babylon.js מציירות תלת-ממד בדפדפן עם WebGL או WebGPU. אלה בעיקר ספריות ציור, אז פיזיקה וכלים צריך להביא לבד.</p>
+<blockquote>💡 מהשטח: כתוב מנוע משלך כדי ללמוד. השתמש במנוע קיים כדי לסיים משחק.</blockquote>
+<p>לא משנה במה תבחר, המשחק צריך להפוך לתוכנה שרצה במחשב של מישהו אחר.</p>`),
       sec("How a game is built: compilers everywhere", "איך בונים משחק: compilers בכל מקום",
-        `<p>Games use almost every kind of translator that you met in <a href="#/lesson/compilers-how-code-runs">Compilers, Interpreters &amp; JITs</a> and <a href="#/lesson/transpilers-bundlers">Transpilers &amp; Bundlers</a>:</p>
+        `<p>On the way there, a game passes through almost every kind of translator that you met in <a href="#/lesson/compilers-how-code-runs">Compilers, Interpreters &amp; JITs</a> and <a href="#/lesson/transpilers-bundlers">Transpilers &amp; Bundlers</a>. Follow the arrows, and notice who does the last step in each path:</p>
 <pre>Unity, IL2CPP build
   C#  --compiler--&gt;  IL (bytecode)  --transpiler--&gt;  C++  --compiler--&gt;  arm64 machine code
 
 Shaders
   HLSL / GLSL  --compiler--&gt;  SPIR-V or DXIL  --the GPU driver--&gt;  code for your exact GPU</pre>
-<ul><li><strong>Compiler:</strong> goes down a level, for example from C++ to machine code.</li>
-<li><strong>Transpiler:</strong> stays at a similar level, from source to source. IL2CPP produces C++ because every console and phone already has a good C++ compiler.</li>
-<li><strong>The last shader step happens on the player's machine.</strong> If it runs in the middle of the game, the player sees a hitch. That is the reason for the "compiling shaders" screen at first start.</li></ul>
-<p><strong>CI for games</strong> is heavier than for web apps: repositories of hundreds of GB, builds of an hour, and a separate build for every platform.</p>
+<p>A <strong>compiler</strong> goes down a level, for example from C++ to machine code. A <strong>transpiler</strong> stays at a similar level, from source to source. Unity's IL2CPP is the second kind, and it produces C++ because every console and phone already has a good C++ compiler.</p>
+<p>In the shader path, <strong>the last step happens on the player's machine</strong>, because only its driver knows the exact GPU. If it runs in the middle of the game, the player sees a hitch. That is the reason for the "compiling shaders" screen at first start.</p>
+<p><strong>CI for games</strong> is heavier than for web apps: repositories of hundreds of GB, builds of an hour, and a separate build for every platform. That changes a few habits:</p>
 <ul><li>Large binary files go to Git LFS or Perforce, with <em>locks</em>, because two people can't merge a 3D model.</li>
 <li>Build machines keep the cache of converted assets on a local disk. Without it, every build converts everything again.</li>
 <li>iOS builds need a Mac. Console builds need a licensed SDK.</li></ul>
-<blockquote>⚠️ Production tip: test a <em>release</em> build on the weakest device you support, early and often. The editor on a developer's PC hides memory limits, slow storage and heat.</blockquote>`,
-        `<p>משחקים משתמשים כמעט בכל סוגי המתרגמים שפגשת בשיעורים <a href="#/lesson/compilers-how-code-runs">Compilers, Interpreters ו-JITs</a> ו-<a href="#/lesson/transpilers-bundlers">Transpilers ו-Bundlers</a>:</p>
+<blockquote>⚠️ Production tip: test a <em>release</em> build on the weakest device you support, early and often. The editor on a developer's PC hides memory limits, slow storage and heat.</blockquote>
+<p>Your friend's fast character needed one word, <code>delta</code>. What to remember is the reason: an engine is a loop with a deadline, and everything else in it exists to do more inside that time. The most expensive step in the loop is the drawing, and it's next in <a href="#/lesson/gpu-frame-rendering">How a GPU Draws a 3D Frame</a>. To play with other people, see <a href="#/lesson/game-multiplayer-servers">Multiplayer Game Servers</a>.</p>`,
+        `<p>בדרך לשם משחק עובר כמעט בכל סוגי המתרגמים שפגשת בשיעורים <a href="#/lesson/compilers-how-code-runs">Compilers, Interpreters ו-JITs</a> ו-<a href="#/lesson/transpilers-bundlers">Transpilers ו-Bundlers</a>. עקוב אחרי החצים, ושים לב מי עושה את הצעד האחרון בכל מסלול:</p>
 <pre>Unity, IL2CPP build
   C#  --compiler--&gt;  IL (bytecode)  --transpiler--&gt;  C++  --compiler--&gt;  arm64 machine code
 
 Shaders
   HLSL / GLSL  --compiler--&gt;  SPIR-V or DXIL  --the GPU driver--&gt;  code for your exact GPU</pre>
-<ul><li><strong>Compiler:</strong> יורד רמה, למשל מ-C++ לקוד מכונה.</li>
-<li><strong>Transpiler:</strong> נשאר ברמה דומה, מקוד מקור לקוד מקור. הכלי IL2CPP מייצר C++ כי לכל קונסולה וטלפון כבר יש compiler טוב ל-C++.</li>
-<li><strong>השלב האחרון של ה-shaders קורה במחשב של השחקן.</strong> אם הוא רץ באמצע המשחק, השחקן רואה קפיצה. זו הסיבה למסך "compiling shaders" בהפעלה הראשונה.</li></ul>
-<p><strong>CI למשחקים</strong> כבד יותר מאשר ל-web: מאגרים של מאות GB, זמן build של שעה, ו-build נפרד לכל פלטפורמה.</p>
+<p>כלי מסוג <strong>compiler</strong> יורד רמה, למשל מ-C++ לקוד מכונה. כלי מסוג <strong>transpiler</strong> נשאר ברמה דומה, מקוד מקור לקוד מקור. IL2CPP של Unity שייך לסוג השני, והוא מייצר C++ כי לכל קונסולה וטלפון כבר יש compiler טוב ל-C++.</p>
+<p>במסלול של ה-shaders, <strong>השלב האחרון קורה במחשב של השחקן</strong>, כי רק ה-driver שלו מכיר את ה-GPU המדויק. אם הוא רץ באמצע המשחק, השחקן רואה קפיצה. זו הסיבה למסך "compiling shaders" בהפעלה הראשונה.</p>
+<p><strong>CI למשחקים</strong> כבד יותר מאשר ל-web: מאגרים של מאות GB, זמן build של שעה, ו-build נפרד לכל פלטפורמה. זה משנה כמה הרגלים:</p>
 <ul><li>קבצים בינאריים גדולים הולכים ל-Git LFS או ל-Perforce, עם <em>נעילות</em>, כי שני אנשים לא יכולים לעשות merge למודל תלת-ממד.</li>
 <li>מכונות ה-build שומרות על דיסק מקומי את ה-cache של הנכסים שהומרו. בלעדיו כל build ממיר הכול מחדש.</li>
 <li>ל-iOS צריך Mac. לקונסולות צריך SDK ברישיון.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: בדוק build של <em>release</em> על המכשיר החלש ביותר שאתה תומך בו, מוקדם והרבה. העורך במחשב של המפתח מסתיר מגבלות זיכרון, אחסון איטי וחום.</blockquote>`)
+<blockquote>⚠️ טיפ לפרודקשן: בדוק build של <em>release</em> על המכשיר החלש ביותר שאתה תומך בו, מוקדם והרבה. העורך במחשב של המפתח מסתיר מגבלות זיכרון, אחסון איטי וחום.</blockquote>
+<p>לדמות המהירה אצל החבר היה חסר רק <code>delta</code>. מה שכדאי לזכור הוא הסיבה: מנוע הוא לולאה עם דדליין, וכל השאר קיים כדי להספיק יותר בתוך הזמן הזה. הצעד היקר ביותר בלולאה הוא הציור, והוא הנושא הבא: <a href="#/lesson/gpu-frame-rendering">איך GPU מצייר פריים בתלת-ממד</a>. כדי לשחק עם אנשים אחרים, המשך אל <a href="#/lesson/game-multiplayer-servers">שרתי משחק מרובי משתתפים</a>.</p>`)
     ],
     diagram: `        +-------------------- one frame, 16.7 ms --------------------+
 input ->| physics steps | scripts / AI | animation | culling | draw  |-> screen
@@ -221,31 +235,40 @@ input ->| physics steps | scripts / AI | animation | culling | draw  |-> screen
     title: t("How a GPU Draws a 3D Frame: Triangles, Shaders, Ray Tracing", "איך GPU מצייר פריים בתלת-ממד: משולשים, shaders ו-ray tracing"),
     tldr: t("Everything in a 3D scene is triangles. The GPU moves their corners to the right place on the screen, finds which pixels they cover, keeps the nearest one and runs a small program (a shader) to color each pixel. When it is slow, first find out whether the CPU or the GPU is late.",
       "כל דבר בסצנת תלת-ממד בנוי ממשולשים. ה-GPU מזיז את הפינות שלהם למקום הנכון על המסך, מוצא אילו פיקסלים הם מכסים, שומר את הקרוב ביותר ומריץ תוכנית קטנה (shader) שצובעת כל פיקסל. כשזה איטי, קודם בודקים מי מאחר: ה-CPU או ה-GPU."),
+    intro: t(`<p>Your scene runs at 30 FPS and it should run at 60. A teammate wants to simplify the shaders, another wants fewer objects, and the team lead asks if a stronger graphics card would solve it. All three may be right, but for different scenes.</p>
+<p>To know which one is right for yours, you have to know what happens to a triangle on its way to the screen. We'll follow that way stage by stage. By the end you'll be able to find what is slow with a test that takes one minute.</p>`,
+      `<p>הסצנה שלך רצה ב-30 FPS והיא צריכה לרוץ ב-60. חבר צוות אחד רוצה לפשט את ה-shaders, אחר רוצה פחות אובייקטים, וראש הצוות שואל אם כרטיס מסך חזק יותר יפתור את זה. שלושתם יכולים להיות צודקים, אבל בסצנות שונות.</p>
+<p>כדי לדעת מי צודק אצלך, צריך לדעת מה קורה למשולש בדרך אל המסך. נעבור את הדרך הזו שלב אחרי שלב. בסוף תוכל למצוא מה איטי בבדיקה שלוקחת דקה.</p>`),
     analogy: t("A paint-by-numbers factory. First, workers place the corners of every shape on the canvas. Then a machine marks which squares each shape covers. A guard keeps only the shape in front. Finally thousands of painters color one square each, all at once, from a short recipe. The recipe is the shader.",
       "מפעל של ציור לפי מספרים. קודם עובדים מניחים את הפינות של כל צורה על הבד. אחר כך מכונה מסמנת אילו משבצות כל צורה מכסה. שומר משאיר רק את הצורה שנמצאת מקדימה. בסוף אלפי ציירים צובעים משבצת אחת כל אחד, כולם בבת אחת, לפי מתכון קצר. המתכון הוא ה-shader."),
     sections: [
       sec("What a 3D object is made of", "ממה בנוי אובייקט תלת-ממדי",
-        `<ul><li><strong>Mesh:</strong> a list of points (<em>vertices</em>) and the triangles between them. A crate has 12 triangles, a main character 50,000 or more.</li>
+        `<p>Take one object from the scene, a wooden crate. For the GPU it isn't a crate, it's four kinds of data:</p>
+<ul><li><strong>Mesh:</strong> a list of points (<em>vertices</em>) and the triangles between them. A crate has 12 triangles, a main character 50,000 or more.</li>
 <li><strong>Texture:</strong> an image wrapped around the mesh. Each vertex stores UV coordinates that say where on the image it sits.</li>
 <li><strong>Material:</strong> how the surface reacts to light: color, roughness, metal or not.</li>
 <li><strong>Light and camera:</strong> where the light comes from and where we look from.</li></ul>
-<p><strong>Why triangles?</strong> Three points are always flat, any shape can be built from them, and the hardware is built for exactly this.</p>
-<p>Textures fill the VRAM. One 4096 × 4096 texture with 4 bytes per pixel is 64 MB, and about 85 MB with its <em>mipmaps</em> (smaller copies for distant objects). GPU formats such as BC7 cut that to a quarter, and the GPU reads them without unpacking the whole image.</p>`,
-        `<ul><li><strong>Mesh:</strong> רשימה של נקודות (<em>vertices</em>) והמשולשים שביניהן. בארגז יש 12 משולשים, ובדמות ראשית 50,000 ויותר.</li>
+<p>Why triangles? Three points are always flat, any shape can be built from them, and the hardware is built for exactly this.</p>
+<p>The mesh is usually small. It's the textures that fill the VRAM, the memory of the graphics card. One 4096 × 4096 texture with 4 bytes per pixel is 64 MB, and about 85 MB with its <em>mipmaps</em> (smaller copies for distant objects). GPU formats such as BC7 cut that to a quarter, and the GPU reads them without unpacking the whole image.</p>
+<p>So the data is in place. How does a list of points become a picture?</p>`,
+        `<p>קח אובייקט אחד מהסצנה, ארגז עץ. בשביל ה-GPU הוא לא ארגז אלא ארבעה סוגי נתונים:</p>
+<ul><li><strong>Mesh:</strong> רשימה של נקודות (<em>vertices</em>) והמשולשים שביניהן. בארגז יש 12 משולשים, ובדמות ראשית 50,000 ויותר.</li>
 <li><strong>Texture:</strong> תמונה שעוטפת את ה-mesh. כל vertex שומר קואורדינטות UV שאומרות איפה הוא נמצא על התמונה.</li>
 <li><strong>Material:</strong> איך המשטח מגיב לאור: צבע, חספוס, מתכת או לא.</li>
 <li><strong>אור ומצלמה:</strong> מאיפה מגיע האור, ומאיפה אנחנו מסתכלים.</li></ul>
-<p><strong>למה משולשים?</strong> שלוש נקודות תמיד נמצאות על מישור אחד, אפשר לבנות מהן כל צורה, והחומרה בנויה בדיוק לזה.</p>
-<p>ה-textures ממלאים את ה-VRAM. תמונה אחת של 4096 × 4096 עם 4 bytes לפיקסל היא 64 MB, ובערך 85 MB עם ה-<em>mipmaps</em> שלה (עותקים קטנים לאובייקטים רחוקים). פורמטים של GPU כמו BC7 מקטינים את זה לרבע, וה-GPU קורא אותם בלי לפתוח את כל התמונה.</p>`),
+<p>למה משולשים? שלוש נקודות תמיד נמצאות על מישור אחד, אפשר לבנות מהן כל צורה, והחומרה בנויה בדיוק לזה.</p>
+<p>ה-mesh לרוב קטן. מי שממלאים את ה-VRAM, הזיכרון של כרטיס המסך, הם ה-textures. תמונה אחת של 4096 × 4096 עם 4 bytes לפיקסל היא 64 MB, ובערך 85 MB עם ה-<em>mipmaps</em> שלה (עותקים קטנים לאובייקטים רחוקים). פורמטים של GPU כמו BC7 מקטינים את זה לרבע, וה-GPU קורא אותם בלי לפתוח את כל התמונה.</p>
+<p>הנתונים במקום. איך רשימה של נקודות הופכת לתמונה?</p>`),
       sec("The pipeline, stage by stage", "ה-pipeline, שלב אחרי שלב",
-        `<ol><li><strong>CPU: cull and submit.</strong> Skip what the camera can't see, then send <em>draw calls</em>: "draw this mesh with this material".</li>
+        `<p>In seven stages, and the crate goes through all of them in every frame. As you read, watch the unit of work change: first an object, then a vertex, then a pixel.</p>
+<ol><li><strong>CPU: cull and submit.</strong> Skip what the camera can't see, then send <em>draw calls</em>: "draw this mesh with this material".</li>
 <li><strong>Vertex shader.</strong> Runs once per vertex. Multiplies its position by matrices: object, then world, then camera, then screen.</li>
 <li><strong>Rasterization.</strong> Fixed hardware finds the pixels that each triangle covers.</li>
 <li><strong>Depth test.</strong> A depth buffer remembers the nearest distance for each pixel. Anything behind it is dropped, ideally before it is colored.</li>
 <li><strong>Fragment (pixel) shader.</strong> Runs once per covered pixel: reads textures, computes light, returns a color.</li>
 <li><strong>Post-processing.</strong> Work on the finished picture: glow, color, smoothing of edges.</li>
 <li><strong>Present.</strong> Swap the finished image to the monitor.</li></ol>
-<p>A complete fragment shader (GLSL) for simple light:</p>
+<p>A <strong>shader</strong> is just a small program for one vertex or one pixel. Here is a complete fragment shader (GLSL) for simple light. The line to read is the one that computes <code>light</code>:</p>
 <pre>#version 330 core
 in vec3 normal;  in vec2 uv;
 uniform sampler2D albedo;  uniform vec3 sunDir;
@@ -255,15 +278,18 @@ void main() {
   float light = max(dot(normalize(normal), -sunDir), 0.0);   // facing the sun? 1. facing away? 0
   color = vec4(texture(albedo, uv).rgb * (0.1 + light), 1.0);
 }</pre>
-<p><strong>The scale:</strong> 4K has 8.3 million pixels. At 60 FPS that is about 500 million shader runs a second, before overlap and effects. That is why it needs thousands of cores, and why a GPU ended up so good at AI: both multiply many small vectors by matrices.</p>`,
-        `<ol><li><strong>CPU: סינון ושליחה.</strong> מדלג על מה שהמצלמה לא רואה, ואז שולח <em>draw calls</em>: "צייר את ה-mesh הזה עם ה-material הזה".</li>
+<p>It compares the direction of the surface with the direction of the sun, and the line after it multiplies the color of the texture by the result. The <code>0.1</code> keeps the dark side from being completely black. That's all, for one pixel.</p>
+<p>Now multiply. 4K has 8.3 million pixels, and at 60 FPS that is about 500 million shader runs a second, before overlap and effects. That is why it needs thousands of cores, and why a GPU ended up so good at AI: both multiply many small vectors by matrices.</p>
+<p>Notice what this shader doesn't know: whether another object stands between the pixel and the sun.</p>`,
+        `<p>בשבעה שלבים, והארגז עובר את כולם בכל פריים. כשאתה קורא, שים לב איך יחידת העבודה משתנה: קודם אובייקט, אחר כך vertex, ואז פיקסל.</p>
+<ol><li><strong>CPU: סינון ושליחה.</strong> מדלג על מה שהמצלמה לא רואה, ואז שולח <em>draw calls</em>: "צייר את ה-mesh הזה עם ה-material הזה".</li>
 <li><strong>Vertex shader.</strong> רץ פעם אחת לכל vertex. מכפיל את המיקום במטריצות: אובייקט, אחר כך עולם, אחר כך מצלמה, אחר כך מסך.</li>
 <li><strong>Rasterization.</strong> חומרה ייעודית מוצאת אילו פיקסלים כל משולש מכסה.</li>
 <li><strong>בדיקת עומק.</strong> ה-depth buffer זוכר את המרחק הקרוב ביותר לכל פיקסל. מה שמאחוריו נזרק, ורצוי לפני שצובעים אותו.</li>
 <li><strong>Fragment shader</strong> (נקרא גם pixel shader). רץ פעם אחת לכל פיקסל מכוסה: קורא textures, מחשב אור ומחזיר צבע.</li>
 <li><strong>Post-processing.</strong> עבודה על התמונה המוכנה: זוהר, צבעים, החלקת קצוות.</li>
 <li><strong>Present.</strong> מעביר את התמונה המוכנה למסך.</li></ol>
-<p>זה fragment shader שלם (GLSL) לאור פשוט:</p>
+<p>כל <strong>shader</strong> הוא בסך הכול תוכנית קטנה עבור vertex אחד או פיקסל אחד. הנה fragment shader שלם (GLSL) לאור פשוט. השורה שכדאי לקרוא היא זו שמחשבת את <code>light</code>:</p>
 <pre>#version 330 core
 in vec3 normal;  in vec2 uv;
 uniform sampler2D albedo;  uniform vec3 sunDir;
@@ -273,39 +299,45 @@ void main() {
   float light = max(dot(normalize(normal), -sunDir), 0.0);   // facing the sun? 1. facing away? 0
   color = vec4(texture(albedo, uv).rgb * (0.1 + light), 1.0);
 }</pre>
-<p><strong>סדר הגודל:</strong> ב-4K יש 8.3 מיליון פיקסלים. ב-60 FPS אלה בערך 500 מיליון הרצות shader בשנייה, עוד לפני חפיפות ואפקטים. לכן צריך אלפי ליבות, ולכן GPU התגלה כטוב כל כך ל-AI: בשני המקרים מכפילים הרבה וקטורים קטנים במטריצות.</p>`),
+<p>היא משווה בין הכיוון של המשטח לכיוון של השמש, והשורה שאחריה מכפילה את הצבע של ה-texture בתוצאה. ה-<code>0.1</code> דואג שהצד החשוך לא יהיה שחור לגמרי. זה הכול, עבור פיקסל אחד.</p>
+<p>ועכשיו תכפיל. ב-4K יש 8.3 מיליון פיקסלים, וב-60 FPS אלה בערך 500 מיליון הרצות shader בשנייה, עוד לפני חפיפות ואפקטים. לכן צריך אלפי ליבות, ולכן GPU התגלה כטוב כל כך ל-AI: בשני המקרים מכפילים הרבה וקטורים קטנים במטריצות.</p>
+<p>שים לב מה ה-shader הזה לא יודע: אם אובייקט אחר עומד בין הפיקסל לשמש.</p>`),
       sec("Ray tracing, upscaling and generated frames", "Ray tracing, upscaling ופריימים מיוצרים",
-        `<p>Rasterization asks: <em>which pixels does this triangle cover?</em> It is fast, but each object knows nothing about the others, so shadows and reflections need tricks.</p>
-<p><strong>Ray tracing</strong> asks the opposite: <em>what does this pixel see?</em> It sends a ray from the camera, finds what it hits, then sends more rays toward lights and reflections. Shadows, mirrors and soft light come out right by nature. It is expensive, so the scene is stored in a tree of boxes (a <strong>BVH</strong>) that finds a hit in a few dozen tests, and modern GPUs have special hardware for it.</p>
-<p>Most games mix the two: rasterize the scene, trace a few rays per pixel for light, and clean up the noise.</p>
-<p><strong>Upscaling</strong> (DLSS, FSR, XeSS) draws at a low resolution and builds the large picture from several past frames, often with a neural network. Drawing 1440p for a 4K screen is 2.25 times fewer pixels.</p>
-<p><strong>Frame generation</strong> adds frames that the game never computed. Motion looks smoother, but the game doesn't react faster: 120 shown frames built from 60 real ones still feel like 60 to your hand.</p>`,
-        `<p>בשיטת rasterization שואלים: <em>אילו פיקסלים המשולש הזה מכסה?</em> זה מהיר, אבל כל אובייקט לא יודע כלום על האחרים, ולכן צללים והשתקפויות דורשים טריקים.</p>
-<p><strong>Ray tracing</strong> שואל הפוך: <em>מה הפיקסל הזה רואה?</em> שולחים קרן מהמצלמה, מוצאים במה היא פוגעת, ושולחים עוד קרניים אל האורות וההשתקפויות. צללים, מראות ואור רך יוצאים נכון באופן טבעי. זה יקר, ולכן הסצנה נשמרת בעץ של קופסאות (<strong>BVH</strong>) שמוצא פגיעה בכמה עשרות בדיקות, וב-GPU מודרני יש לזה חומרה מיוחדת.</p>
-<p>רוב המשחקים משלבים: מציירים את הסצנה ב-rasterization, שולחים כמה קרניים לפיקסל בשביל האור, ומנקים את הרעש.</p>
-<p><strong>Upscaling</strong> (DLSS, FSR, XeSS) מצייר ברזולוציה נמוכה ובונה את התמונה הגדולה מכמה פריימים קודמים, לרוב עם רשת נוירונים. ציור ב-1440p למסך 4K הוא פי 2.25 פחות פיקסלים.</p>
-<p><strong>Frame generation</strong> מוסיף פריימים שהמשחק לא חישב. התנועה נראית חלקה יותר, אבל המשחק לא מגיב מהר יותר: 120 פריימים על המסך שנבנו מ-60 אמיתיים עדיין מרגישים ליד כמו 60.</p>`),
+        `<p>This is the weak point of rasterization. It asks <em>which pixels does this triangle cover?</em>, and that is fast, but each object knows nothing about the others. So shadows and reflections need tricks.</p>
+<p><strong>Ray tracing</strong> asks the opposite: <em>what does this pixel see?</em> It sends a ray from the camera, finds what it hits, then sends more rays toward lights and reflections. Shadows, mirrors and soft light come out right by nature.</p>
+<p>It is also expensive. To find a hit in a few dozen tests, the scene is stored in a tree of boxes (a <strong>BVH</strong>), and modern GPUs have special hardware for it. Even so, most games mix the two: rasterize the scene, trace a few rays per pixel for light, and clean up the noise.</p>
+<p>Two newer techniques win back some of that time. <strong>Upscaling</strong> (DLSS, FSR, XeSS) draws at a low resolution and builds the large picture from several past frames, often with a neural network. Drawing 1440p for a 4K screen is 2.25 times fewer pixels.</p>
+<p><strong>Frame generation</strong> adds frames that the game never computed. Motion looks smoother, but the game doesn't react faster: 120 shown frames built from 60 real ones still feel like 60 to your hand.</p>
+<p>You know the whole path now. Which part of it is slow in our scene?</p>`,
+        `<p>זו נקודת התורפה של rasterization. השיטה שואלת <em>אילו פיקסלים המשולש הזה מכסה?</em>, וזה מהיר, אבל כל אובייקט לא יודע כלום על האחרים. לכן צללים והשתקפויות דורשים טריקים.</p>
+<p><strong>Ray tracing</strong> שואל הפוך: <em>מה הפיקסל הזה רואה?</em> שולחים קרן מהמצלמה, מוצאים במה היא פוגעת, ושולחים עוד קרניים אל האורות וההשתקפויות. צללים, מראות ואור רך יוצאים נכון באופן טבעי.</p>
+<p>זה גם יקר. כדי למצוא פגיעה בכמה עשרות בדיקות, הסצנה נשמרת בעץ של קופסאות (<strong>BVH</strong>), וב-GPU מודרני יש לזה חומרה מיוחדת. ועדיין, רוב המשחקים משלבים: מציירים את הסצנה ב-rasterization, שולחים כמה קרניים לפיקסל בשביל האור, ומנקים את הרעש.</p>
+<p>שתי טכניקות חדשות יותר מחזירות חלק מהזמן הזה. <strong>Upscaling</strong> (DLSS, FSR, XeSS) מצייר ברזולוציה נמוכה ובונה את התמונה הגדולה מכמה פריימים קודמים, לרוב עם רשת נוירונים. ציור ב-1440p למסך 4K הוא פי 2.25 פחות פיקסלים.</p>
+<p><strong>Frame generation</strong> מוסיף פריימים שהמשחק לא חישב. התנועה נראית חלקה יותר, אבל המשחק לא מגיב מהר יותר: 120 פריימים על המסך שנבנו מ-60 אמיתיים עדיין מרגישים ליד כמו 60.</p>
+<p>עכשיו אתה מכיר את כל הדרך. איזה חלק ממנה איטי בסצנה שלנו?</p>`),
       sec("Slow frames: is it the CPU or the GPU?", "פריימים איטיים: ה-CPU או ה-GPU?",
-        `<p>The CPU prepares the next frame while the GPU draws the current one. The slower of the two sets the FPS.</p>
-<p><strong>The one-minute test: lower the resolution.</strong> If the FPS jumps, the GPU was the limit (fewer pixels to color). If nothing changes, it is the CPU.</p>
+        `<p>The CPU prepares the next frame while the GPU draws the current one, so the slower of the two sets the FPS. The first thing to find out is which one is late.</p>
+<p><strong>The one-minute test: lower the resolution.</strong> If the FPS jumps, the GPU was the limit (fewer pixels to color). If nothing changes, it is the CPU. Then look for your case in the table:</p>
 <table><tr><th>Limit</th><th>Common causes</th><th>Fixes</th></tr>
 <tr><td><strong>CPU</strong></td><td>Thousands of draw calls, heavy scripts, physics, garbage collection</td><td>Batching and instancing, fewer objects, object pools</td></tr>
 <tr><td><strong>GPU, pixels</strong></td><td>Resolution, long shaders, layers of smoke and glass (<em>overdraw</em>)</td><td>Upscaling, simpler shaders, less transparency</td></tr>
 <tr><td><strong>GPU, triangles</strong></td><td>Detailed models far away</td><td>LOD: simpler versions at a distance. Unreal's Nanite does it automatically</td></tr>
 <tr><td><strong>VRAM</strong></td><td>Too many large textures</td><td>Compressed formats, streaming, lower texture quality</td></tr></table>
-<p><strong>Instancing</strong> is the best trick to know: 10,000 trees in one draw call, "this mesh, at these 10,000 positions", instead of 10,000 calls.</p>
-<p><strong>Tearing and VSync.</strong> If the image is swapped in the middle of a screen refresh, you see two halves of different frames. VSync waits for the refresh, at the cost of some delay. Variable refresh rate (G-Sync, FreeSync) makes the monitor wait for the GPU instead.</p>
-<blockquote>⚠️ Production tip: measure in milliseconds, not FPS. From 30 to 40 FPS you gain 8.3 ms per frame. From 130 to 140 you gain 0.5 ms. Both are "+10 FPS".</blockquote>`,
-        `<p>ה-CPU מכין את הפריים הבא בזמן שה-GPU מצייר את הפריים הנוכחי. האיטי מביניהם קובע את ה-FPS.</p>
-<p><strong>בדיקה של דקה: הורד את הרזולוציה.</strong> אם ה-FPS קופץ, ה-GPU היה המגבלה (יש פחות פיקסלים לצבוע). אם שום דבר לא משתנה, זה ה-CPU.</p>
+<p>For the first row, <strong>instancing</strong> is the best trick to know: 10,000 trees in one draw call, "this mesh, at these 10,000 positions", instead of 10,000 calls.</p>
+<p>Sometimes the frames are fast enough and the picture still looks torn. If the image is swapped in the middle of a screen refresh, you see two halves of different frames, which is called <strong>tearing</strong>. VSync waits for the refresh, at the cost of some delay. Variable refresh rate (G-Sync, FreeSync) makes the monitor wait for the GPU instead.</p>
+<blockquote>⚠️ Production tip: measure in milliseconds, not FPS. From 30 to 40 FPS you gain 8.3 ms per frame. From 130 to 140 you gain 0.5 ms. Both are "+10 FPS".</blockquote>
+<p>So the three suggestions from the beginning have an order. Lower the resolution first. If the FPS jumps, simpler shaders or a stronger card will help. If it doesn't, only fewer draw calls will, and the new card would wait for the same CPU. The same way of thinking works for any program, as in <a href="#/lesson/hw-cpu-gpu-ram">CPU vs GPU vs RAM vs VRAM</a>. For the loop around the drawing, go back to <a href="#/lesson/game-engine-3d">3D Game Engines</a>.</p>`,
+        `<p>ה-CPU מכין את הפריים הבא בזמן שה-GPU מצייר את הפריים הנוכחי, ולכן האיטי מביניהם קובע את ה-FPS. הדבר הראשון לברר הוא מי מהם מאחר.</p>
+<p><strong>בדיקה של דקה: הורד את הרזולוציה.</strong> אם ה-FPS קופץ, ה-GPU היה המגבלה (יש פחות פיקסלים לצבוע). אם שום דבר לא משתנה, זה ה-CPU. עכשיו חפש את המקרה שלך בטבלה:</p>
 <table><tr><th>המגבלה</th><th>סיבות נפוצות</th><th>פתרונות</th></tr>
 <tr><td><strong>CPU</strong></td><td>אלפי draw calls, סקריפטים כבדים, פיזיקה, garbage collection</td><td>batching ו-instancing, פחות אובייקטים, object pools</td></tr>
 <tr><td><strong>GPU, פיקסלים</strong></td><td>רזולוציה, shaders ארוכים, שכבות של עשן וזכוכית (<em>overdraw</em>)</td><td>upscaling, פחות שקיפות, shaders פשוטים יותר</td></tr>
 <tr><td><strong>GPU, משולשים</strong></td><td>מודלים מפורטים שנמצאים רחוק</td><td>LOD: גרסאות פשוטות למרחק. הטכנולוגיה Nanite של Unreal עושה את זה לבד</td></tr>
 <tr><td><strong>VRAM</strong></td><td>יותר מדי textures גדולים</td><td>פורמטים דחוסים, streaming, איכות texture נמוכה יותר</td></tr></table>
-<p><strong>Instancing</strong> הוא הטריק שהכי כדאי להכיר: 10,000 עצים ב-draw call אחד, "ה-mesh הזה, ב-10,000 המיקומים האלה", במקום 10,000 קריאות.</p>
-<p><strong>Tearing ו-VSync.</strong> אם התמונה מתחלפת באמצע רענון של המסך, רואים שני חצאים של פריימים שונים. VSync מחכה לרענון, במחיר של קצת עיכוב. קצב רענון משתנה (G-Sync, FreeSync) גורם למסך לחכות ל-GPU.</p>
-<blockquote>⚠️ טיפ לפרודקשן: מדוד ב-ms ולא ב-FPS. מ-30 ל-40 FPS מרוויחים 8.3 ms לפריים. מ-130 ל-140 מרוויחים 0.5 ms. בשני המקרים זה "עוד 10 FPS".</blockquote>`)
+<p>בשורה הראשונה, <strong>instancing</strong> הוא הטריק שהכי כדאי להכיר: 10,000 עצים ב-draw call אחד, "ה-mesh הזה, ב-10,000 המיקומים האלה", במקום 10,000 קריאות.</p>
+<p>לפעמים הפריימים מהירים מספיק והתמונה עדיין נראית קרועה. אם היא מתחלפת באמצע רענון של המסך, רואים שני חצאים של פריימים שונים, ולזה קוראים <strong>tearing</strong>. VSync מחכה לרענון, במחיר של קצת עיכוב. קצב רענון משתנה (G-Sync, FreeSync) גורם למסך לחכות ל-GPU.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מדוד ב-ms ולא ב-FPS. מ-30 ל-40 FPS מרוויחים 8.3 ms לפריים. מ-130 ל-140 מרוויחים 0.5 ms. בשני המקרים זה "עוד 10 FPS".</blockquote>
+<p>אז לשלוש ההצעות מההתחלה יש סדר. קודם מורידים את הרזולוציה. אם ה-FPS קופץ, shaders פשוטים יותר או כרטיס חזק יותר יעזרו. אם לא, יעזרו רק פחות draw calls, והכרטיס החדש היה מחכה לאותו CPU. אותה דרך חשיבה עובדת לכל תוכנה, כמו בשיעור <a href="#/lesson/hw-cpu-gpu-ram">CPU מול GPU מול RAM מול VRAM</a>. על הלולאה שסביב הציור אפשר לקרוא בשיעור <a href="#/lesson/game-engine-3d">מנועי משחק בתלת-ממד</a>.</p>`)
     ],
     handsOn: [
       run("chrome://gpu", "Open it in Chrome: is WebGL / WebGPU hardware accelerated on this machine?", "פתח ב-Chrome: האם WebGL ו-WebGPU מקבלים האצת חומרה במחשב הזה?"),
@@ -371,44 +403,56 @@ void main() {
     title: t("Multiplayer Game Servers: Ticks, Prediction and Running Them on Kubernetes", "שרתי משחק מרובי משתתפים: ticks, prediction והרצה על Kubernetes"),
     tldr: t("In a fast multiplayer game one server owns the truth and updates the world 20 to 128 times a second over UDP. Clients hide the network delay by guessing ahead. Each server process holds a live match in memory, so you can't treat it like a stateless web Pod.",
       "במשחק רשת מהיר, שרת אחד מחזיק את האמת ומעדכן את העולם 20 עד 128 פעמים בשנייה מעל UDP. הלקוחות מסתירים את העיכוב ברשת בעזרת ניחוש קדימה. כל תהליך שרת מחזיק בזיכרון משחק חי, ולכן אי אפשר להתייחס אליו כמו ל-Pod של web בלי state."),
+    intro: t(`<p>Your team ran the game's servers like any other service: a Deployment, an HPA, a load balancer. The first evening went well. When the players started to leave, the autoscaler removed "idle" Pods, and matches ended in the middle with a connection error.</p>
+<p>Kubernetes did what it was told. It just didn't know that inside each Pod there was a match in memory, with people in it. By the end you'll know how a game server works, how it hides the network delay, and what to change so that Kubernetes leaves live matches alone.</p>`,
+      `<p>הצוות שלך הריץ את שרתי המשחק כמו כל שירות אחר: Deployment, HPA ו-load balancer. הערב הראשון עבר יפה. כשהשחקנים התחילו לצאת, ה-autoscaler הוריד Pod-ים "פנויים", ומשחקים נגמרו באמצע עם שגיאת חיבור.</p>
+<p>Kubernetes עשה מה שאמרו לו. הוא רק לא ידע שבתוך כל Pod יש משחק בזיכרון, עם אנשים בתוכו. בסוף השיעור תדע איך שרת משחק עובד, איך הוא מסתיר את העיכוב ברשת, ומה לשנות כדי ש-Kubernetes יעזוב משחקים חיים בשקט.</p>`),
     analogy: t("A referee on the phone with ten players. Each player says what they want to do. Only the referee decides what happened, and tells everyone many times a second. Because the line has a delay, each player starts moving at once and corrects if the referee disagrees. You can't replace the referee in the middle of a match: the score is in their head.",
       "שופט בשיחת טלפון עם עשרה שחקנים. כל שחקן אומר מה הוא רוצה לעשות. רק השופט מחליט מה קרה, ומודיע לכולם הרבה פעמים בשנייה. בגלל העיכוב בקו, כל שחקן מתחיל לזוז מיד ומתקן אם השופט לא מסכים. אי אפשר להחליף שופט באמצע משחק: התוצאה נמצאת אצלו בראש."),
     sections: [
       sec("Who decides: the authoritative server", "מי מחליט: השרת הסמכותי",
-        `<p>If every client reported its own position, cheating would be trivial. So clients send <strong>inputs</strong> ("forward is pressed"), and the server runs the same simulation and sends back the <strong>state</strong>.</p>
+        `<p>Why does a game need a server that remembers anything? Because somebody has to decide what happened. If every client reported its own position, cheating would be trivial. So clients send only <strong>inputs</strong> ("forward is pressed"), and the server runs the same simulation and sends back the <strong>state</strong>. Follow the number 4711 through one round:</p>
 <pre>client -&gt; server   60x a second : { seq: 4711, keys: W, aim: 93.2 }
 server             each tick    : check, simulate, record
 server -&gt; clients  each tick    : { tick: 88012, lastSeq: 4711, players: [...] }</pre>
+<p>The client sent input 4711, and the server's answer says "I've processed up to 4711, and this is the world now". The world itself lives in the memory of that one process. This is the <strong>authoritative server</strong>, and it's one of several models:</p>
 <table><tr><th>Model</th><th>Who runs the world</th><th>Fits</th></tr>
 <tr><td><strong>Dedicated server</strong></td><td>A machine you pay for</td><td>Competitive shooters, fair and hard to cheat</td></tr>
 <tr><td><strong>Listen server</strong></td><td>One of the players</td><td>Co-op with friends. If the host leaves, the game ends or moves</td></tr>
 <tr><td><strong>Lockstep / rollback</strong></td><td>Every player runs the same simulation, only inputs travel</td><td>Strategy and fighting games</td></tr>
 <tr><td><strong>Plain requests</strong></td><td>A normal backend and a database</td><td>Turn-based and idle games</td></tr></table>
-<p><strong>Tick rate</strong> is how often the server moves the world. At 64 ticks it has 15.6 ms per tick, the same kind of budget as a frame. Slow games are fine with 10 to 20.</p>`,
-        `<p>אם כל לקוח היה מדווח על המיקום של עצמו, היה קל מאוד לרמות. לכן הלקוחות שולחים <strong>קלט</strong> ("קדימה לחוץ"), והשרת מריץ את אותה סימולציה ומחזיר את <strong>המצב</strong>.</p>
+<p>This lesson is about the first row. How often the server moves the world is called the <strong>tick rate</strong>. At 64 ticks a second it has 15.6 ms per tick, the same kind of budget as a frame. Slow games are fine with 10 to 20.</p>
+<p>But the answer has to travel to the server and back. Does a player wait for it after every key press?</p>`,
+        `<p>למה משחק בכלל צריך שרת שזוכר משהו? כי מישהו צריך להחליט מה קרה. אם כל לקוח היה מדווח על המיקום של עצמו, היה קל מאוד לרמות. לכן הלקוחות שולחים רק <strong>קלט</strong> ("קדימה לחוץ"), והשרת מריץ את אותה סימולציה ומחזיר את <strong>המצב</strong>. עקוב אחרי המספר 4711 לאורך סיבוב אחד:</p>
 <pre>client -&gt; server   60x a second : { seq: 4711, keys: W, aim: 93.2 }
 server             each tick    : check, simulate, record
 server -&gt; clients  each tick    : { tick: 88012, lastSeq: 4711, players: [...] }</pre>
-<table><tr><th>מודל</th><th>מי מריץ את העולם</th><th>מתאים ל</th></tr>
+<p>הלקוח שלח את קלט מספר 4711, והתשובה של השרת אומרת "עיבדתי עד 4711, וככה העולם נראה עכשיו". העולם עצמו נמצא בזיכרון של אותו תהליך אחד. זה <strong>השרת הסמכותי</strong> (authoritative server), והוא אחד מכמה מודלים:</p>
+<table><tr><th>מודל</th><th>מי מריץ את העולם</th><th>למה זה מתאים</th></tr>
 <tr><td><strong>Dedicated server</strong></td><td>מכונה שאתה משלם עליה</td><td>משחקי ירי תחרותיים, הוגן וקשה לרמות</td></tr>
 <tr><td><strong>Listen server</strong></td><td>אחד השחקנים</td><td>משחק משותף עם חברים. אם המארח יוצא, המשחק נגמר או עובר</td></tr>
 <tr><td><strong>Lockstep / rollback</strong></td><td>כל שחקן מריץ את אותה סימולציה, ורק הקלט עובר ברשת</td><td>משחקי אסטרטגיה ומשחקי מכות</td></tr>
 <tr><td><strong>בקשות רגילות</strong></td><td>שירות backend רגיל ומסד נתונים</td><td>משחקי תורות ומשחקי idle</td></tr></table>
-<p><strong>Tick rate</strong> הוא מספר הפעמים בשנייה שהשרת מקדם את העולם. ב-64 ticks יש לו 15.6 ms לכל tick, אותו סוג תקציב כמו של פריים. למשחקים איטיים מספיקים 10 עד 20.</p>`),
+<p>השיעור הזה עוסק בשורה הראשונה. מספר הפעמים בשנייה שהשרת מקדם את העולם נקרא <strong>tick rate</strong>. ב-64 ticks בשנייה יש לו 15.6 ms לכל tick, אותו סוג תקציב כמו של פריים. למשחקים איטיים מספיקים 10 עד 20.</p>
+<p>אבל התשובה צריכה לעבור את הדרך לשרת ובחזרה. האם השחקן מחכה לה אחרי כל לחיצה?</p>`),
       sec("Hiding the delay", "להסתיר את העיכוב",
-        `<p>With a 60 ms round trip, waiting for the server would make every key press feel heavy. Three tricks solve it:</p>
+        `<p>With a 60 ms round trip, that would make every key press feel heavy. So nobody waits. Three tricks hide the delay, one for your own character, one for the others, and one for shooting:</p>
 <ol><li><strong>Client prediction.</strong> Your own character moves at once. When the server's answer arrives, the client compares, and if it was wrong it goes back to the server's state and replays the newer inputs (<em>reconciliation</em>). Usually you see nothing. When the server disagrees a lot, you "rubber-band".</li>
 <li><strong>Interpolation.</strong> Other players are shown slightly in the past, for example 50 to 100 ms, moving smoothly between two known states. So one lost packet is invisible.</li>
 <li><strong>Lag compensation.</strong> When you shoot, the server rewinds the world to what you saw at that moment and checks the hit there. The cost: sometimes you are hit just after you stepped behind a wall.</li></ol>
-<p><strong>Why UDP?</strong> With TCP, one lost packet holds back everything after it. In a game, an old position is worthless, because the next one is already here. So state goes over UDP with sequence numbers, and only important events (chat, score) get their own retries. In the browser the options are WebRTC data channels and WebTransport. WebSocket runs over TCP, and is good enough for slower games.</p>`,
-        `<p>עם round trip של 60 ms, המתנה לשרת הייתה גורמת לכל לחיצה להרגיש כבדה. שלושה טריקים פותרים את זה:</p>
+<p>All three assume that fresh state keeps arriving, and this is why games use <strong>UDP</strong>. With TCP, one lost packet holds back everything after it. In a game, an old position is worthless, because the next one is already here. So state goes over UDP with sequence numbers, and only important events (chat, score) get their own retries.</p>
+<p>In the browser the options are WebRTC data channels and WebTransport. WebSocket runs over TCP, and is good enough for slower games.</p>
+<p>So a match is one process, with its world in memory and players who talk to it over UDP. Where do you run a thousand of those?</p>`,
+        `<p>עם round trip של 60 ms, כל לחיצה הייתה מרגישה כבדה. לכן אף אחד לא מחכה. שלושה טריקים מסתירים את העיכוב: אחד לדמות שלך, אחד לשחקנים האחרים ואחד לירי:</p>
 <ol><li><strong>Client prediction.</strong> הדמות שלך זזה מיד. כשמגיעה תשובה מהשרת, הלקוח משווה, ואם טעה הוא חוזר למצב של השרת ומריץ שוב את הקלט החדש יותר (<em>reconciliation</em>). לרוב לא רואים כלום. כשהפער גדול, הדמות קופצת אחורה, וזה נקרא rubber-banding.</li>
 <li><strong>Interpolation.</strong> שחקנים אחרים מוצגים קצת בעבר, למשל 50 עד 100 ms, בתנועה חלקה בין שני מצבים ידועים. כך חבילה אחת שאבדה לא נראית.</li>
 <li><strong>Lag compensation.</strong> כשאתה יורה, השרת מחזיר את העולם לאחור למה שראית באותו רגע ובודק שם את הפגיעה. המחיר: לפעמים פוגעים בך רגע אחרי שנכנסת מאחורי קיר.</li></ol>
-<p><strong>למה UDP?</strong> ב-TCP, חבילה אחת שאבדה מעכבת את כל מה שאחריה. במשחק, מיקום ישן לא שווה כלום, כי הבא כבר כאן. לכן המצב עובר ב-UDP עם מספרים סידוריים, ורק אירועים חשובים (צ'אט, ניקוד) מקבלים ניסיונות חוזרים. בדפדפן האפשרויות הן WebRTC data channels ו-WebTransport. פרוטוקול WebSocket עובד מעל TCP, והוא מספיק טוב למשחקים איטיים יותר.</p>`),
+<p>שלושתם מניחים שמצב טרי ממשיך להגיע, ולכן משחקים עובדים עם <strong>UDP</strong>. ב-TCP, חבילה אחת שאבדה מעכבת את כל מה שאחריה. במשחק, מיקום ישן לא שווה כלום, כי הבא כבר כאן. לכן המצב עובר ב-UDP עם מספרים סידוריים, ורק אירועים חשובים (צ'אט, ניקוד) מקבלים ניסיונות חוזרים.</p>
+<p>בדפדפן האפשרויות הן WebRTC data channels ו-WebTransport. פרוטוקול WebSocket עובד מעל TCP, והוא מספיק טוב למשחקים איטיים יותר.</p>
+<p>אז משחק הוא תהליך אחד, עם עולם בזיכרון ושחקנים שמדברים איתו ב-UDP. איפה מריצים אלף כאלה?</p>`),
       sec("Running the servers: Agones", "להריץ את השרתים: Agones",
-        `<p>A match is a process that lives 10 to 40 minutes, holds its state in memory, and needs its own UDP address. A normal Deployment is wrong for it: a rollout or a scale-down would kill games in the middle, and a load balancer would send a player to the wrong match.</p>
-<p><strong>Agones</strong> is an open source project that teaches Kubernetes about game servers:</p>
+        `<p>Not in a normal Deployment, as our team learned. A match lives 10 to 40 minutes and needs its own address. A rollout or a scale-down would kill games in the middle, and a load balancer would send a player to the wrong match.</p>
+<p><strong>Agones</strong> is an open source project that teaches Kubernetes about game servers. You describe a <code>Fleet</code>, which looks a lot like a Deployment. The two things to notice are the port and the meaning of <code>replicas</code>:</p>
 <pre>apiVersion: agones.dev/v1
 kind: Fleet
 metadata: { name: arena }
@@ -426,13 +470,16 @@ spec:
           - name: arena
             image: registry.example.com/arena:2.8
             resources: { requests: { cpu: 500m, memory: 512Mi } }</pre>
+<p>These 20 servers have already started and are waiting. From here, each match goes through four steps:</p>
 <ol><li>The matchmaker finds 10 players and creates a <code>GameServerAllocation</code>.</li>
 <li>Agones marks one Ready server as <strong>Allocated</strong> and returns <code>node-ip:port</code>. Scale-downs and updates leave allocated servers alone.</li>
 <li>Players connect <strong>directly</strong> to the node. No load balancer on the way.</li>
 <li>When the match ends, the process calls <code>Shutdown()</code> in the SDK and a fresh server takes its place.</li></ol>
-<blockquote>⚠️ Production tip: Agones protects servers from itself, not from your cluster autoscaler, node upgrades or spot interruptions. Use a separate node pool, let nodes empty before you upgrade them, and keep the maximum match length in mind.</blockquote>`,
-        `<p>משחק הוא תהליך שחי 10 עד 40 דקות, מחזיק את המצב בזיכרון וצריך כתובת UDP משלו. Deployment רגיל לא מתאים: rollout או scale-down היו הורגים משחקים באמצע, ו-load balancer היה שולח שחקן למשחק הלא נכון.</p>
-<p><strong>Agones</strong> הוא פרויקט קוד פתוח שמלמד את Kubernetes מה זה שרת משחק:</p>
+<p>The word <em>Allocated</em> is the whole fix. It's the information that the HPA didn't have: this Pod is not idle, there are people inside.</p>
+<blockquote>⚠️ Production tip: Agones protects servers from itself, not from your cluster autoscaler, node upgrades or spot interruptions. Use a separate node pool, let nodes empty before you upgrade them, and keep the maximum match length in mind.</blockquote>
+<p>The matches are safe now. What do they cost?</p>`,
+        `<p>לא ב-Deployment רגיל, כמו שהצוות שלנו למד. משחק חי 10 עד 40 דקות וצריך כתובת משלו. rollout או scale-down היו הורגים משחקים באמצע, ו-load balancer היה שולח שחקן למשחק הלא נכון.</p>
+<p><strong>Agones</strong> הוא פרויקט קוד פתוח שמלמד את Kubernetes מה זה שרת משחק. מתארים <code>Fleet</code>, שדומה מאוד ל-Deployment. שני הדברים שכדאי לשים לב אליהם הם ה-port והמשמעות של <code>replicas</code>:</p>
 <pre>apiVersion: agones.dev/v1
 kind: Fleet
 metadata: { name: arena }
@@ -450,13 +497,16 @@ spec:
           - name: arena
             image: registry.example.com/arena:2.8
             resources: { requests: { cpu: 500m, memory: 512Mi } }</pre>
+<p>כל 20 השרתים האלה כבר עלו והם מחכים. מכאן כל משחק עובר ארבעה צעדים:</p>
 <ol><li>ה-matchmaker מוצא 10 שחקנים ויוצר <code>GameServerAllocation</code>.</li>
 <li>Agones מסמן שרת אחד במצב Ready כ-<strong>Allocated</strong> ומחזיר <code>node-ip:port</code>. פעולות scale-down ועדכונים לא נוגעים בשרתים שהוקצו.</li>
 <li>השחקנים מתחברים <strong>ישירות</strong> ל-node. אין load balancer בדרך.</li>
 <li>כשהמשחק נגמר, התהליך קורא ל-<code>Shutdown()</code> ב-SDK ושרת חדש תופס את מקומו.</li></ol>
-<blockquote>⚠️ טיפ לפרודקשן: Agones מגן על השרתים מפני עצמו, ולא מפני ה-cluster autoscaler, שדרוגי nodes או הפסקות של spot. השתמש ב-node pool נפרד, תן ל-nodes להתרוקן לפני שדרוג, וקח בחשבון את אורך המשחק המקסימלי.</blockquote>`),
+<p>המילה <em>Allocated</em> היא כל התיקון. זה המידע שהיה חסר ל-HPA: ה-Pod הזה לא פנוי, יש בו אנשים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Agones מגן על השרתים מפני עצמו, ולא מפני ה-cluster autoscaler, שדרוגי nodes או הפסקות של spot. השתמש ב-node pool נפרד, תן ל-nodes להתרוקן לפני שדרוג, וקח בחשבון את אורך המשחק המקסימלי.</blockquote>
+<p>המשחקים בטוחים עכשיו. כמה הם עולים?</p>`),
       sec("The numbers: CPU, bandwidth, regions", "המספרים: CPU, רוחב פס, regions",
-        `<p>A 10-player match, 60 updates a second, about 200 bytes per update after compression:</p>
+        `<p>Let's calculate one match: 10 players, 60 updates a second, about 200 bytes per update after compression. Before you look at the last three lines, guess which costs more, the CPU or the traffic:</p>
 <pre>out per player : 60 x 200 B            = 12 KB/s
 out per match  : 12 KB/s x 10          = 120 KB/s  (~1 Mbps)
 1,000 matches  : 120 MB/s              = ~1 Gbps
@@ -464,13 +514,15 @@ out per match  : 12 KB/s x 10          = 120 KB/s  (~1 Mbps)
 per match-hour : 120 KB/s x 3600       = 0.43 GB
 at $0.09 a GB  : ~$0.04 for traffic
 at 0.5 vCPU, $0.04 per vCPU-hour       = ~$0.02 for compute</pre>
-<p><strong>Traffic costs more than compute</strong> here, which surprises people who come from web services. That is why game companies mix clouds with bare metal providers that include bandwidth.</p>
+<p><strong>Traffic costs more than compute</strong> here, about twice as much, which surprises people who come from web services. That is why game companies mix clouds with bare metal providers that include bandwidth.</p>
+<p>These numbers lead to four decisions:</p>
 <ul><li><strong>Send less.</strong> Send only what changed (delta), and only what the player can see (interest management). The second also stops wall hacks. With 100 players it is a must, because "everyone about everyone" grows with the square of the player count.</li>
 <li><strong>Place servers near people.</strong> Physics sets the floor: about 5 ms each way per 1,000 km of fiber. Measure each player's ping to several regions and match inside a region.</li>
 <li><strong>Keep warm servers.</strong> Loading a map can take 30 seconds, so scale on "how many Ready servers are left", not on CPU.</li>
 <li><strong>Expect attacks.</strong> Game servers are a favorite target of UDP floods. Use provider protection, and hide server addresses until a match starts.</li></ul>
-<p><strong>What to watch:</strong> tick duration at p99 (a tick over budget is lag for everyone), Ready servers left, packet loss and ping per region, and matches that ended badly.</p>`,
-        `<p>משחק של 10 שחקנים, 60 עדכונים בשנייה, בערך 200 bytes לעדכון אחרי דחיסה:</p>
+<p><strong>On the dashboard</strong> put tick duration at p99 (a tick over budget is lag for everyone), Ready servers left, packet loss and ping per region, and matches that ended badly.</p>
+<p>That last number would have shown our team's problem on the first evening. What to remember: a game server is not a stateless Pod. The server decides, the client guesses, and Kubernetes has to be told which servers are in use. To compare UDP and TCP more closely, read <a href="#/lesson/net-tcp-vs-udp">TCP vs UDP (and QUIC)</a>, and to set up the separate nodes, <a href="#/lesson/k8s-node-pools">Node vs Node Pool</a>.</p>`,
+        `<p>נחשב משחק אחד: 10 שחקנים, 60 עדכונים בשנייה, בערך 200 bytes לעדכון אחרי דחיסה. לפני שאתה מסתכל על שלוש השורות האחרונות, נחש מה עולה יותר, ה-CPU או התעבורה:</p>
 <pre>out per player : 60 x 200 B            = 12 KB/s
 out per match  : 12 KB/s x 10          = 120 KB/s  (~1 Mbps)
 1,000 matches  : 120 MB/s              = ~1 Gbps
@@ -478,12 +530,14 @@ out per match  : 12 KB/s x 10          = 120 KB/s  (~1 Mbps)
 per match-hour : 120 KB/s x 3600       = 0.43 GB
 at $0.09 a GB  : ~$0.04 for traffic
 at 0.5 vCPU, $0.04 per vCPU-hour       = ~$0.02 for compute</pre>
-<p><strong>התעבורה עולה כאן יותר מה-compute</strong>, וזה מפתיע את מי שמגיע משירותי web. לכן חברות משחקים משלבות ענן עם ספקי bare metal שכוללים רוחב פס במחיר.</p>
-<ul><li><strong>לשלוח פחות.</strong> שולחים רק מה שהשתנה (delta), ורק מה שהשחקן יכול לראות (interest management). זה גם מונע רמאויות שמראות שחקנים מעבר לקיר. עם 100 שחקנים זה חובה, כי "כולם על כולם" גדל לפי ריבוע מספר השחקנים.</li>
+<p><strong>התעבורה עולה כאן יותר מה-compute</strong>, בערך פי שניים, וזה מפתיע את מי שמגיע משירותי web. לכן חברות משחקים משלבות ענן עם ספקי bare metal שכוללים רוחב פס במחיר.</p>
+<p>מהמספרים האלה יוצאות ארבע החלטות:</p>
+<ul><li><strong>לשלוח פחות.</strong> שולחים רק מה שהשתנה (delta), ורק מה שהשחקן יכול לראות (interest management). השני גם מונע רמאויות שמראות שחקנים מעבר לקיר. עם 100 שחקנים זה חובה, כי "כולם על כולם" גדל לפי ריבוע מספר השחקנים.</li>
 <li><strong>למקם שרתים ליד האנשים.</strong> הפיזיקה קובעת את הרצפה: בערך 5 ms לכל כיוון על כל 1,000 ק"מ של סיב. מודדים את ה-ping של כל שחקן לכמה regions ומשבצים בתוך region אחד.</li>
 <li><strong>להחזיק שרתים חמים.</strong> טעינת מפה יכולה לקחת 30 שניות, ולכן עושים scaling לפי "כמה שרתי Ready נשארו" ולא לפי CPU.</li>
 <li><strong>לצפות להתקפות.</strong> שרתי משחק הם יעד אהוב להצפות UDP. משתמשים בהגנה של הספק, ומסתירים את כתובות השרתים עד שמתחיל משחק.</li></ul>
-<p><strong>אחרי מה לעקוב:</strong> משך tick ב-p99 (tick שחורג מהתקציב הוא lag לכולם), כמה שרתי Ready נשארו, אובדן חבילות ו-ping לכל region, ומשחקים שהסתיימו בצורה לא תקינה.</p>`)
+<p><strong>ב-dashboard</strong> שים את משך ה-tick ב-p99 (כל tick שחורג מהתקציב הוא lag לכולם), כמה שרתי Ready נשארו, אובדן חבילות ו-ping לכל region, ומשחקים שהסתיימו בצורה לא תקינה.</p>
+<p>המספר האחרון הזה היה מראה לצוות שלנו את הבעיה כבר בערב הראשון. מה שכדאי לזכור: שרת משחק הוא לא Pod בלי state. השרת מחליט, הלקוח מנחש, ול-Kubernetes צריך לספר אילו שרתים תפוסים. להשוואה מעמיקה יותר בין הפרוטוקולים קרא את <a href="#/lesson/net-tcp-vs-udp">TCP מול UDP (ו-QUIC)</a>, וכדי להקים את ה-nodes הנפרדים קרא את <a href="#/lesson/k8s-node-pools">Node מול Node Pool</a>.</p>`)
     ],
     diagram: `players --HTTPS--> matchmaker --allocate--> Agones (Kubernetes)
    |                    |                        |
