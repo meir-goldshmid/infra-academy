@@ -14,48 +14,60 @@ INFRA.lessons.push({
     en: "A stream processor is a stateful program that never ends: it groups events by event time into windows, uses watermarks to decide when a window is complete, keeps state in RocksDB, and snapshots that state plus the Kafka offsets into consistent checkpoints so a crash replays exactly what is needed.",
     he: "Stream processor הוא תוכנית עם state שלא נגמרת אף פעם: הוא מקבץ events לפי event time לתוך חלונות, משתמש ב-watermarks כדי להחליט מתי חלון הושלם, שומר state ב-RocksDB, ומצלם את ה-state יחד עם ה-offsets של Kafka ל-checkpoint עקבי, כך שאחרי קריסה הוא משחזר בדיוק את מה שצריך."
   },
+  intro: {
+    en: `<p>The fraud team has one request: "tell us when a card makes more than 10 payments in 5 minutes". On a table it's a <code>GROUP BY</code> you'd finish before coffee. But the payments arrive on a Kafka topic, 40 thousand a second, and they never stop. Some come late, because a phone was in a tunnel. And your program will be restarted in the middle of a count.</p>
+<p>So when is a 5-minute window finished? Where does the count live between events, and what happens to it in a crash? Stream processors exist to answer these questions. By the end of this lesson you'll be able to choose an engine, write the fraud query, estimate its memory and latency, and know where to look when it goes quiet.</p>`,
+    he: `<p>לצוות ההונאות יש בקשה אחת: "תגידו לנו כשכרטיס עושה יותר מ-10 תשלומים ב-5 דקות". על טבלה זה <code>GROUP BY</code> שגומרים לפני הקפה. אבל התשלומים מגיעים ב-topic של Kafka, 40 אלף בשנייה, והם לא נגמרים אף פעם. חלק מגיעים באיחור, כי הטלפון היה במנהרה. והתוכנית שלך תעבור restart באמצע הספירה.</p>
+<p>אז מתי חלון של 5 דקות נגמר? איפה הספירה נשמרת בין event ל-event, ומה קורה לה בקריסה? בשביל השאלות האלה קיימים stream processors. בסוף השיעור תדע לבחור מנוע, לכתוב את השאילתה של ההונאות, להעריך כמה זיכרון ו-latency היא תעלה, ולדעת איפה לחפש כשהיא משתתקת.</p>`
+  },
   analogy: {
     en: "A toll-road accountant gets receipts by mail. Receipts are stamped with the time the car passed (event time), but the mail arrives late and out of order (processing time). He keeps one envelope per car per 5-minute slot (windows and state). He closes the 10:00-10:05 envelope only once the postman says \"nothing older than 10:05 is still on the way\" (the watermark). Every hour he photocopies all open envelopes together with the page number of the mail log he reached (a checkpoint), so if his office burns he restarts from the copy and re-reads the mail from that page.",
     he: "רואה חשבון של כביש אגרה מקבל קבלות בדואר. על כל קבלה חותמת הזמן שבו הרכב עבר (event time), אבל הדואר מגיע באיחור ולא לפי הסדר (processing time). הוא מחזיק מעטפה אחת לכל רכב לכל משבצת של 5 דקות (חלונות ו-state). הוא סוגר את המעטפה של 10:00-10:05 רק כשהדוור אומר \"שום דבר ישן מ-10:05 כבר לא בדרך\" (ה-watermark). כל שעה הוא מצלם את כל המעטפות הפתוחות יחד עם מספר העמוד ביומן הדואר שאליו הגיע (checkpoint), כך שאם המשרד נשרף הוא מתחיל מהצילום וקורא שוב את הדואר מאותו עמוד."
   },
   sections: [
     {
-      h: { en: "Three engines, three shapes", he: "שלושה מנועים, שלוש צורות" },
+      h: { en: "Three engines: which one fits?", he: "שלושה מנועים: איזה מתאים לך?" },
       body: {
-        en: `<table>
+        en: `<p>Three engines come up in almost every discussion, and they differ first of all in what they are: Flink is a cluster you run, Kafka Streams is a library inside your own service, and Spark is a batch engine that works in very small batches. Read the first row of the table and most of the others will follow from it.</p>
+<table>
 <tr><th></th><th>Apache Flink</th><th>Kafka Streams</th><th>Spark Structured Streaming</th></tr>
 <tr><td>What it is</td><td>A cluster (JobManager + TaskManagers), true record-at-a-time</td><td>A Java library inside your app; no cluster</td><td>Micro-batches on a Spark cluster (default trigger: next batch as soon as the previous ends)</td></tr>
-<tr><td>Latency</td><td>ms</td><td>ms</td><td>~100 ms – seconds</td></tr>
+<tr><td>Latency</td><td>ms</td><td>ms</td><td>~100 ms – seconds; milliseconds in Real-time Mode (Spark 4.1+)</td></tr>
 <tr><td>Sources/sinks</td><td>Kafka, Kinesis, Pulsar, files, CDC, JDBC, Iceberg…</td><td>Kafka in, Kafka out only</td><td>Kafka, Kinesis, files, Delta/Iceberg</td></tr>
 <tr><td>State</td><td>Heap or RocksDB, checkpoints to S3</td><td>RocksDB + changelog topic in Kafka</td><td>HDFS-backed or RocksDB state store in the checkpoint dir</td></tr>
 <tr><td>Scale unit</td><td>Parallelism (≤ maxParallelism key groups)</td><td>Input partitions (max instances = partitions)</td><td>Spark executors / shuffle partitions</td></tr>
 <tr><td>Exactly-once</td><td>Checkpoints + 2-phase-commit sinks</td><td><code>processing.guarantee=exactly_once_v2</code></td><td>Replayable source + checkpointed offsets + idempotent/transactional sink</td></tr>
 </table>
-<p>Rule of thumb: <strong>Kafka Streams</strong> when everything is Kafka-to-Kafka and you want to ship it as a normal microservice (scales like any Deployment). <strong>Flink</strong> when you need many sources, huge state (TBs), complex event time or Flink SQL for analysts. <strong>Spark</strong> when the team already lives in Spark/Databricks and seconds of latency are fine.</p>
-<blockquote>💡 Real world: Managed options remove most of the cluster pain: Amazon Managed Service for Apache Flink, Confluent Cloud for Flink (Flink SQL over Confluent topics), Databricks for Spark. Self-hosted Flink on Kubernetes almost always means the <strong>Flink Kubernetes Operator</strong> (<code>FlinkDeployment</code> CRD).</blockquote>`,
-        he: `<table>
+<p>That gives a rule of thumb. Choose <strong>Kafka Streams</strong> when everything goes from Kafka to Kafka and you want to ship a normal microservice that scales like any Deployment. Choose <strong>Flink</strong> when you have many sources, huge state (TBs), complex event time, or analysts who want Flink SQL. Choose <strong>Spark</strong> when the team already lives in Spark or Databricks and seconds of latency are fine.</p>
+<blockquote>💡 Real world: managed services remove most of the cluster pain: Amazon Managed Service for Apache Flink, Confluent Cloud for Flink (Flink SQL over Confluent topics), Databricks for Spark. Self-hosted Flink on Kubernetes almost always means the <strong>Flink Kubernetes Operator</strong> (<code>FlinkDeployment</code> CRD).</blockquote>
+<p>Our examples use Flink SQL, because it shows the ideas most directly. The first idea is time.</p>`,
+        he: `<p>שלושה מנועים עולים כמעט בכל דיון, וההבדל הראשון ביניהם הוא מה הם בכלל: Flink הוא קלאסטר שאתה מריץ, Kafka Streams היא ספרייה בתוך השירות שלך, ו-Spark הוא מנוע batch שעובד במנות קטנות מאוד. קרא את השורה הראשונה בטבלה, ורוב השאר ינבעו ממנה.</p>
+<table>
 <tr><th></th><th>Apache Flink</th><th>Kafka Streams</th><th>Spark Structured Streaming</th></tr>
 <tr><td>מה זה</td><td>קלאסטר (JobManager + TaskManagers), עיבוד אמיתי רשומה-אחר-רשומה</td><td>ספריית Java בתוך האפליקציה שלך; אין קלאסטר</td><td>Micro-batches על קלאסטר Spark (ברירת מחדל: batch הבא מיד כשהקודם נגמר)</td></tr>
-<tr><td>Latency</td><td>ms</td><td>ms</td><td>~100 ms עד שניות</td></tr>
+<tr><td>Latency</td><td>ms</td><td>ms</td><td>~100 ms עד שניות; אלפיות שנייה ב-Real-time Mode (מ-Spark 4.1)</td></tr>
 <tr><td>Sources/sinks</td><td>Kafka, Kinesis, Pulsar, קבצים, CDC, JDBC, Iceberg…</td><td>רק Kafka פנימה ו-Kafka החוצה</td><td>Kafka, Kinesis, קבצים, Delta/Iceberg</td></tr>
 <tr><td>State</td><td>Heap או RocksDB, checkpoints ל-S3</td><td>RocksDB + changelog topic ב-Kafka</td><td>State store מבוסס HDFS או RocksDB בתיקיית ה-checkpoint</td></tr>
 <tr><td>יחידת סקייל</td><td>Parallelism (עד maxParallelism של key groups)</td><td>Partitions של הקלט (מקסימום instances = מספר ה-partitions)</td><td>Executors של Spark ו-shuffle partitions</td></tr>
 <tr><td>Exactly-once</td><td>Checkpoints + sinks עם 2-phase commit</td><td><code>processing.guarantee=exactly_once_v2</code></td><td>מקור שאפשר לנגן מחדש + offsets ב-checkpoint + sink אידמפוטנטי או טרנזקציוני</td></tr>
 </table>
-<p>כלל אצבע: <strong>Kafka Streams</strong> כשהכול זה Kafka-to-Kafka ואתה רוצה לשחרר את זה כמיקרו-סרוויס רגיל (עושה סקייל כמו כל Deployment). <strong>Flink</strong> כשיש הרבה מקורות, state ענק (TBs), event time מורכב או Flink SQL בשביל אנליסטים. <strong>Spark</strong> כשהצוות כבר חי ב-Spark או Databricks ושניות של latency זה בסדר.</p>
-<blockquote>💡 מהשטח: אופציות מנוהלות מורידות את רוב הכאב של הקלאסטר: Amazon Managed Service for Apache Flink, Confluent Cloud for Flink (Flink SQL מעל topics של Confluent), ו-Databricks בשביל Spark. Flink בניהול עצמי על Kubernetes כמעט תמיד אומר <strong>Flink Kubernetes Operator</strong> (ה-CRD <code>FlinkDeployment</code>).</blockquote>`
+<p>מכאן יוצא כלל אצבע. בחר <strong>Kafka Streams</strong> כשהכול עובר מ-Kafka ל-Kafka ואתה רוצה לשחרר מיקרו-סרוויס רגיל, שעושה סקייל כמו כל Deployment. בחר <strong>Flink</strong> כשיש הרבה מקורות, state ענק (TBs), טיפול מורכב ב-event time, או אנליסטים שרוצים Flink SQL. בחר <strong>Spark</strong> כשהצוות כבר חי ב-Spark או ב-Databricks, ושניות של latency זה בסדר.</p>
+<blockquote>💡 מהשטח: שירותים מנוהלים מורידים את רוב הכאב של הקלאסטר: Amazon Managed Service for Apache Flink, Confluent Cloud for Flink (Flink SQL מעל topics של Confluent), ו-Databricks בשביל Spark. כשמנהלים Flink לבד על Kubernetes, זה כמעט תמיד עם <strong>Flink Kubernetes Operator</strong> (ה-CRD <code>FlinkDeployment</code>).</blockquote>
+<p>הדוגמאות שלנו כתובות ב-Flink SQL, כי הוא מראה את הרעיונות בצורה הכי ישירה. הרעיון הראשון הוא זמן.</p>`
       }
     },
     {
-      h: { en: "Event time, windows and watermarks", he: "Event time, חלונות ו-watermarks" },
+      h: { en: "When is a window finished? Event time and watermarks", he: "מתי חלון נגמר? Event time ו-watermarks" },
       body: {
-        en: `<p><strong>Processing time</strong> = the clock of the machine when the event is processed. <strong>Event time</strong> = the timestamp inside the event (when the card was swiped). A phone that was offline in a tunnel sends a 10:02 event at 10:09. Group by processing time and your "10:00-10:05" counts change every time you replay or lag; group by event time and the answer is deterministic.</p>
+        en: `<p>Every event has two times. <strong>Processing time</strong> is the clock of the machine at the moment it handles the event. <strong>Event time</strong> is the timestamp inside the event: when the card was swiped. The phone from the tunnel sends a 10:02 payment at 10:09. If you group by processing time, the count for 10:00-10:05 changes with every lag or replay. If you group by event time, the answer is always the same.</p>
+<p>A <strong>window</strong> is the slice of time you count in. There are three common kinds:</p>
 <ul>
-<li><strong>Tumbling</strong> — fixed, non-overlapping: [10:00,10:05), [10:05,10:10). Every event in exactly one window.</li>
-<li><strong>Sliding (hop)</strong> — size 5 min, slide 1 min: each event lands in 5 windows. State and output ×5.</li>
-<li><strong>Session</strong> — per key, closes after a gap of inactivity (e.g. 30 min). Window length is data-driven.</li>
+<li><strong>Tumbling:</strong> fixed and not overlapping, [10:00,10:05) and then [10:05,10:10). Every event is in exactly one window.</li>
+<li><strong>Sliding (hop):</strong> with a size of 5 minutes and a slide of 1 minute, each event lands in 5 windows, so state and output grow ×5.</li>
+<li><strong>Session:</strong> per key, closed after a gap of inactivity (e.g. 30 min). The data decides how long it is.</li>
 </ul>
-<p>A <strong>watermark</strong> W(t) is the engine's claim "no more events with event time ≤ t will arrive". It is usually <code>max event time seen − allowed out-of-orderness</code>. When the watermark passes a window's end, the window fires. Events that arrive later are <strong>late data</strong>: dropped by default, or kept with <code>allowedLateness</code> (window re-fires with an update) or routed to a side output.</p>
+<p>With event time, the engine can't look at the clock to know that a window is complete. It uses a <strong>watermark</strong>: a claim that no more events with event time ≤ t will arrive. It is usually <code>max event time seen − allowed out-of-orderness</code>. When the watermark passes the end of a window, the window fires, meaning it emits its result.</p>
+<p>In Flink SQL you declare it on the source table. Look for the <code>WATERMARK</code> line:</p>
 <pre>-- Flink SQL: watermark declared on the source table
 CREATE TABLE payments (
   card_id  STRING,
@@ -72,14 +84,18 @@ CREATE TABLE payments (
   'format' = 'avro-confluent',
   'avro-confluent.url' = 'http://schema-registry:8081'
 );</pre>
-<blockquote>⚠️ Production tip: watermarks advance per source partition and the operator takes the <strong>minimum</strong>. One idle Kafka partition (no events) freezes the watermark and no window ever fires. Set <code>'scan.watermark.idle-timeout' = '1 min'</code> (or <code>table.exec.source.idle-timeout</code>) so idle partitions are ignored.</blockquote>`,
-        he: `<p><strong>Processing time</strong> = השעון של המכונה ברגע שה-event מעובד. <strong>Event time</strong> = ה-timestamp שבתוך ה-event (מתי העבירו את הכרטיס). טלפון שהיה offline במנהרה שולח ב-10:09 אירוע של 10:02. אם מקבצים לפי processing time, הספירה של "10:00-10:05" משתנה בכל replay או lag; אם מקבצים לפי event time, התשובה דטרמיניסטית.</p>
+<p>That line says "I'm willing to wait 30 seconds for stragglers". An event that arrives after its window fired is <strong>late data</strong>. It is dropped by default. In the DataStream API you can keep it with <code>allowedLateness</code>, which fires the window again with an update, or send it to a side output.</p>
+<blockquote>⚠️ Production tip: watermarks advance per source partition, and the operator takes the <strong>minimum</strong>. One Kafka partition with no events freezes the watermark, and no window ever fires. Set <code>'scan.watermark.idle-timeout' = '1 min'</code> (or <code>table.exec.source.idle-timeout</code>) so idle partitions are ignored.</blockquote>
+<p>Until the watermark arrives, the counts have to wait somewhere, and they have to survive a crash.</p>`,
+        he: `<p>לכל event יש שני זמנים. <strong>Processing time</strong> הוא השעון של המכונה ברגע שהיא מטפלת ב-event. <strong>Event time</strong> הוא ה-timestamp שבתוך ה-event: מתי העבירו את הכרטיס. הטלפון מהמנהרה שולח ב-10:09 תשלום של 10:02. אם תקבץ לפי processing time, הספירה של 10:00-10:05 תשתנה בכל lag ובכל replay. אם תקבץ לפי event time, התשובה תהיה תמיד אותה תשובה.</p>
+<p><strong>חלון</strong> הוא פרוסת הזמן שבתוכה סופרים. יש שלושה סוגים נפוצים:</p>
 <ul>
-<li><strong>Tumbling</strong> — קבועים ולא חופפים: [10:00,10:05), [10:05,10:10). כל event נמצא בחלון אחד בדיוק.</li>
-<li><strong>Sliding (hop)</strong> — גודל 5 דקות, קפיצה של דקה: כל event נכנס ל-5 חלונות. ה-state וה-output פי 5.</li>
-<li><strong>Session</strong> — לכל key, נסגר אחרי פער של חוסר פעילות (למשל 30 דקות). אורך החלון נקבע לפי הנתונים.</li>
+<li><strong>Tumbling:</strong> חלונות קבועים שלא חופפים, <code>[10:00,10:05)</code> ואחריו <code>[10:05,10:10)</code>. כל event נמצא בחלון אחד בדיוק.</li>
+<li><strong>Sliding (hop):</strong> בגודל של 5 דקות ובקפיצה של דקה, כל event נכנס ל-5 חלונות, ולכן ה-state וה-output גדלים פי 5.</li>
+<li><strong>Session:</strong> חלון לכל key, שנסגר אחרי פער של חוסר פעילות (למשל 30 דקות). הנתונים קובעים את האורך שלו.</li>
 </ul>
-<p><strong>Watermark</strong> W(t) הוא ההצהרה של המנוע: "לא יגיעו יותר events עם event time ≤ t". בדרך כלל זה <code>max event time seen − allowed out-of-orderness</code>. כשה-watermark עובר את סוף החלון, החלון נורה (fires). Events שמגיעים אחר כך הם <strong>late data</strong>: נזרקים כברירת מחדל, או נשמרים עם <code>allowedLateness</code> (החלון נורה שוב עם עדכון), או מנותבים ל-side output.</p>
+<p>כשעובדים לפי event time, המנוע לא יכול להסתכל בשעון כדי לדעת שחלון הושלם. הוא משתמש ב-<strong>watermark</strong>: הצהרה שלא יגיעו יותר events עם event time ≤ t. בדרך כלל זה <code>max event time seen − allowed out-of-orderness</code>. כשה-watermark עובר את סוף החלון, החלון נורה (fires), כלומר מוציא את התוצאה שלו.</p>
+<p>ב-Flink SQL מצהירים עליו בטבלת המקור. חפש את השורה <code>WATERMARK</code>:</p>
 <pre>-- Flink SQL: watermark declared on the source table
 CREATE TABLE payments (
   card_id  STRING,
@@ -96,71 +112,87 @@ CREATE TABLE payments (
   'format' = 'avro-confluent',
   'avro-confluent.url' = 'http://schema-registry:8081'
 );</pre>
-<blockquote>⚠️ טיפ לפרודקשן: watermarks מתקדמים לכל partition של המקור, וה-operator לוקח את ה-<strong>מינימום</strong>. partition אחד של Kafka שאין בו events מקפיא את ה-watermark ואף חלון לא נורה. הגדר <code>'scan.watermark.idle-timeout' = '1 min'</code> (או <code>table.exec.source.idle-timeout</code>) כדי שה-partitions הריקים ייחשבו idle ולא יעכבו.</blockquote>`
+<p>השורה הזאת אומרת "אני מוכן לחכות 30 שניות למאחרים". event שמגיע אחרי שהחלון שלו נורה הוא <strong>late data</strong>, וכברירת מחדל הוא נזרק. ב-DataStream API אפשר לשמור אותו עם <code>allowedLateness</code>, ואז החלון נורה שוב עם עדכון, או לנתב אותו ל-side output.</p>
+<blockquote>⚠️ טיפ לפרודקשן: watermarks מתקדמים בנפרד לכל partition של המקור, וה-operator לוקח את <strong>המינימום</strong>. partition אחד של Kafka שאין בו events מקפיא את ה-watermark, ואף חלון לא נורה. הגדר <code>'scan.watermark.idle-timeout' = '1 min'</code> (או <code>table.exec.source.idle-timeout</code>) כדי שהמנוע יתעלם מ-partitions שקטים.</blockquote>
+<p>עד שה-watermark מגיע, הספירות צריכות לחכות איפשהו, והן צריכות לשרוד קריסה.</p>`
       }
     },
     {
-      h: { en: "State, checkpoints and exactly-once sinks", he: "State, checkpoints ו-sinks עם exactly-once" },
+      h: { en: "Where the counts live, and how they survive a crash", he: "איפה הספירות נשמרות, ואיך הן שורדות קריסה" },
       body: {
-        en: `<p>Counting per card per window means <strong>state</strong>. Flink offers two backends: <code>HashMapStateBackend</code> (objects on the JVM heap: fast, limited by RAM, GC pain above ~10 GB) and <code>EmbeddedRocksDBStateBackend</code> (state on local SSD, only limited by disk, supports <strong>incremental checkpoints</strong> that upload only new SST files).</p>
-<p><strong>Checkpoints</strong> use asynchronous barrier snapshotting (Chandy-Lamport): the JobManager injects a barrier into every source; when an operator has seen the barrier on all inputs it snapshots its state; the sources record their Kafka offsets. Result: offsets + all state at one consistent cut. On failure Flink restores the last completed checkpoint and rewinds Kafka to those offsets. <strong>Savepoints</strong> are the same thing triggered manually, in a portable format, for upgrades and rescaling.</p>
-<pre># flink-conf / config.yaml
+        en: `<p>What the engine remembers between events is called <strong>state</strong>. In our case it is a count per card per window. In Flink you choose where it lives, and two backends cover most jobs. <code>HashMapStateBackend</code> keeps objects on the JVM heap: fast, but limited by RAM, with GC pain above ~10 GB. <code>EmbeddedRocksDBStateBackend</code> keeps state on a local SSD, limited only by the disk. It also supports <strong>incremental checkpoints</strong>, which upload only new SST files. (Flink 2.x adds a third, <code>ForStStateBackend</code>, which can keep state on remote storage.)</p>
+<p>To survive a crash, Flink takes a <strong>checkpoint</strong> every so often. The JobManager injects a marker called a barrier into every source. The sources record their Kafka offsets, and each operator that has seen the barrier on all its inputs snapshots its state. The result is the offsets and all the state at one consistent moment (this is asynchronous barrier snapshotting, a variant of Chandy-Lamport). After a failure, Flink restores the last completed checkpoint and rewinds Kafka to the same offsets.</p>
+<p>A <strong>savepoint</strong> is the same thing triggered by hand, in a portable format, for upgrades and rescaling. This configuration turns all of it on. Look at the interval, because it will come back as latency:</p>
+<pre># config.yaml (key names of Flink 1.20 and later)
 state.backend.type: rocksdb
-state.backend.incremental: true
+execution.checkpointing.incremental: true
 execution.checkpointing.interval: 60s
 execution.checkpointing.mode: EXACTLY_ONCE
 execution.checkpointing.min-pause: 30s
 execution.checkpointing.timeout: 10min
-state.checkpoints.dir: s3://flink-state/fraud/checkpoints
-state.savepoints.dir: s3://flink-state/fraud/savepoints
+execution.checkpointing.dir: s3://flink-state/fraud/checkpoints
+execution.checkpointing.savepoint-dir: s3://flink-state/fraud/savepoints
 execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION</pre>
-<p>Internal state is exactly-once after restore, but the <strong>outside world</strong> already saw the replayed output. To get end-to-end exactly-once the sink must be either <strong>idempotent</strong> (upsert by key into Postgres/Iceberg) or <strong>transactional</strong>: Flink's <code>KafkaSink</code> with <code>DeliveryGuarantee.EXACTLY_ONCE</code> opens a Kafka transaction per checkpoint and commits it only when the checkpoint completes (two-phase commit). Downstream consumers must use <code>isolation.level=read_committed</code>, and they see results only once per checkpoint interval — that is your added latency.</p>
-<blockquote>⚠️ Production tip: the Kafka producer's <code>transaction.timeout.ms</code> must be larger than checkpoint interval + max expected downtime, but it is capped by the broker's <code>transaction.max.timeout.ms</code> (default 15 min). Too short and the broker aborts transactions during a long restart: silent data loss in the output topic.</blockquote>`,
-        he: `<p>לספור לכל כרטיס בכל חלון זה <strong>state</strong>. ל-Flink יש שני backends: <code>HashMapStateBackend</code> (אובייקטים על ה-heap של ה-JVM: מהיר, מוגבל ב-RAM, כאב ראש של GC מעל ~10 GB) ו-<code>EmbeddedRocksDBStateBackend</code> (state על SSD מקומי, מוגבל רק בדיסק, ותומך ב-<strong>incremental checkpoints</strong> שמעלים רק קבצי SST חדשים).</p>
-<p><strong>Checkpoints</strong> עובדים עם asynchronous barrier snapshotting (Chandy-Lamport): ה-JobManager מזריק barrier לכל source; כש-operator ראה את ה-barrier בכל הכניסות שלו, הוא מצלם את ה-state שלו; ה-sources רושמים את ה-offsets שלהם ב-Kafka. התוצאה: offsets וכל ה-state בחתך עקבי אחד. בכשל Flink משחזר את ה-checkpoint האחרון שהושלם ומחזיר את Kafka לאותם offsets. <strong>Savepoints</strong> הם אותו דבר, אבל מופעלים ידנית ובפורמט נייד, בשביל שדרוגים ו-rescaling.</p>
-<pre># flink-conf / config.yaml
+<p>With this, the count inside Flink is exactly right after a restore. But the <strong>outside world</strong> already saw the results that are now produced a second time. For exactly-once from end to end, the sink has to cooperate, in one of two ways. An <strong>idempotent</strong> sink writes by key (an upsert into Postgres or Iceberg), so a repeat changes nothing.</p>
+<p>A <strong>transactional</strong> sink hides the results until they are final. Flink's <code>KafkaSink</code> with <code>DeliveryGuarantee.EXACTLY_ONCE</code> opens a Kafka transaction per checkpoint and commits it only when the checkpoint completes (two-phase commit). Consumers must read with <code>isolation.level=read_committed</code>, and they see results once per checkpoint interval. That is the latency you pay.</p>
+<blockquote>⚠️ Production tip: the producer's <code>transaction.timeout.ms</code> must be larger than the checkpoint interval plus the longest downtime you expect, but the broker caps it with <code>transaction.max.timeout.ms</code> (default 15 min). If it's too short, the broker aborts transactions during a long restart: silent data loss in the output topic.</blockquote>
+<p>Now the job is correct. What happens when it can't keep up?</p>`,
+        he: `<p>מה שהמנוע זוכר בין event ל-event נקרא <strong>state</strong>. אצלנו זו ספירה לכל כרטיס בכל חלון. ב-Flink אתה בוחר איפה הוא יושב, ושני backends מכסים את רוב ה-jobs. <code>HashMapStateBackend</code> מחזיק אובייקטים על ה-heap של ה-JVM: מהיר, אבל מוגבל ב-RAM, עם כאב ראש של GC מעל ~10 GB. <code>EmbeddedRocksDBStateBackend</code> מחזיק את ה-state על SSD מקומי, ומוגבל רק בדיסק. הוא גם תומך ב-<strong>incremental checkpoints</strong>, שמעלים רק קבצי SST חדשים. (ב-Flink 2.x נוסף backend שלישי, <code>ForStStateBackend</code>, שיכול להחזיק state על אחסון מרוחק.)</p>
+<p>כדי לשרוד קריסה, Flink לוקח <strong>checkpoint</strong> כל כמה זמן. ה-JobManager מזריק לכל source סמן שנקרא barrier. ה-sources רושמים את ה-offsets שלהם ב-Kafka, וכל operator שראה את ה-barrier בכל הכניסות שלו מצלם את ה-state שלו. מתקבלים ה-offsets וכל ה-state ברגע עקבי אחד (השיטה נקראת asynchronous barrier snapshotting, גרסה של Chandy-Lamport). אחרי כשל, Flink משחזר את ה-checkpoint האחרון שהושלם ומחזיר את הקריאה מ-Kafka לאותם offsets.</p>
+<p><strong>Savepoint</strong> הוא אותו דבר, רק שמפעילים אותו ידנית ובפורמט נייד, בשביל שדרוגים ו-rescaling. הקונפיגורציה הזאת מדליקה את הכול. שים לב ל-interval, כי הוא יחזור אלינו בתור latency:</p>
+<pre># config.yaml (key names of Flink 1.20 and later)
 state.backend.type: rocksdb
-state.backend.incremental: true
+execution.checkpointing.incremental: true
 execution.checkpointing.interval: 60s
 execution.checkpointing.mode: EXACTLY_ONCE
 execution.checkpointing.min-pause: 30s
 execution.checkpointing.timeout: 10min
-state.checkpoints.dir: s3://flink-state/fraud/checkpoints
-state.savepoints.dir: s3://flink-state/fraud/savepoints
+execution.checkpointing.dir: s3://flink-state/fraud/checkpoints
+execution.checkpointing.savepoint-dir: s3://flink-state/fraud/savepoints
 execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION</pre>
-<p>ה-state הפנימי הוא exactly-once אחרי שחזור, אבל <strong>העולם החיצוני</strong> כבר ראה את ה-output שנוגן מחדש. כדי לקבל exactly-once מקצה לקצה, ה-sink חייב להיות <strong>אידמפוטנטי</strong> (upsert לפי key לתוך Postgres או Iceberg) או <strong>טרנזקציוני</strong>: ה-<code>KafkaSink</code> של Flink עם <code>DeliveryGuarantee.EXACTLY_ONCE</code> פותח טרנזקציה ב-Kafka לכל checkpoint ועושה לה commit רק כשה-checkpoint מסתיים (two-phase commit). הצרכנים למטה חייבים <code>isolation.level=read_committed</code>, והם רואים תוצאות רק פעם ב-checkpoint interval — זה ה-latency שנוסף לך.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-<code>transaction.timeout.ms</code> של ה-producer חייב להיות גדול מה-checkpoint interval ועוד זמן ההשבתה המקסימלי הצפוי, אבל הוא חסום על ידי <code>transaction.max.timeout.ms</code> של ה-broker (ברירת מחדל 15 דקות). קצר מדי, וה-broker יבטל טרנזקציות בזמן restart ארוך: איבוד נתונים שקט ב-output topic.</blockquote>`
+<p>עכשיו הספירה בתוך Flink מדויקת גם אחרי שחזור. אבל <strong>העולם החיצוני</strong> כבר ראה את התוצאות שמיוצרות עכשיו בפעם השנייה. כדי לקבל exactly-once מקצה לקצה, ה-sink צריך לשתף פעולה, באחת משתי דרכים. sink <strong>אידמפוטנטי</strong> כותב לפי key (upsert לתוך Postgres או Iceberg), ולכן כתיבה חוזרת לא משנה כלום.</p>
+<p>sink <strong>טרנזקציוני</strong> מסתיר את התוצאות עד שהן סופיות. ה-<code>KafkaSink</code> של Flink עם <code>DeliveryGuarantee.EXACTLY_ONCE</code> פותח טרנזקציה ב-Kafka לכל checkpoint, ועושה לה commit רק כשה-checkpoint מסתיים (two-phase commit). הצרכנים חייבים לקרוא עם <code>isolation.level=read_committed</code>, והם רואים תוצאות פעם אחת בכל checkpoint interval. זה ה-latency שאתה משלם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-<code>transaction.timeout.ms</code> של ה-producer חייב להיות גדול מה-checkpoint interval ועוד זמן ההשבתה הארוך ביותר שאתה מצפה לו, אבל ה-broker חוסם אותו עם <code>transaction.max.timeout.ms</code> (ברירת מחדל 15 דקות). אם הוא קצר מדי, ה-broker יבטל טרנזקציות בזמן restart ארוך: איבוד נתונים שקט ב-output topic.</blockquote>
+<p>עכשיו ה-job נכון. מה קורה כשהוא לא עומד בקצב?</p>`
       }
     },
     {
-      h: { en: "Backpressure, scaling and rescaling state", he: "Backpressure, סקייל ו-rescaling של state" },
+      h: { en: "When the job can't keep up: backpressure and rescaling", he: "כשה-job לא עומד בקצב: backpressure ו-rescaling" },
       body: {
-        en: `<p><strong>Backpressure</strong>: when a sink (say, a slow Elasticsearch) can't keep up, Flink's credit-based flow control stops sending buffers upstream, operators fill up, and eventually the source simply reads Kafka slower. Nothing crashes — <strong>consumer lag grows</strong>. The danger is checkpoints: barriers queue behind full buffers, checkpoints time out, and after several failures the job restarts and replays even more. Mitigations: <strong>unaligned checkpoints</strong> (<code>execution.checkpointing.unaligned.enabled: true</code>) and <strong>buffer debloating</strong>.</p>
-<p>Find the bottleneck in the Flink UI: the first operator that is <em>busy</em> (busyTimeMsPerSecond near 1000) while its upstream is <em>backpressured</em> is the culprit. Fix that operator (more parallelism, async I/O, batching), not the source.</p>
-<p><strong>Rescaling keyed state</strong>: Flink hashes each key into one of <code>maxParallelism</code> <strong>key groups</strong> (fixed for the life of the job's state; default is derived from parallelism, min 128). Rescaling from 8 to 16 tasks = take a savepoint, restart with <code>-p 16</code>, key groups are redistributed. You can never exceed <code>maxParallelism</code> without losing state, so set it explicitly up front (e.g. 720 or 1024).</p>
+        en: `<p>Say the sink is a slow Elasticsearch. Flink stops sending it buffers, the operators before it fill up, and in the end the source simply reads Kafka more slowly. This is <strong>backpressure</strong>. Nothing crashes, but the <strong>consumer lag grows</strong>.</p>
+<p>The danger is in the checkpoints. The barriers wait in line behind full buffers, checkpoints time out, and after several failures the job restarts and has even more to replay. Two settings help: <strong>unaligned checkpoints</strong> (<code>execution.checkpointing.unaligned.enabled: true</code>), where barriers overtake the buffers, and <strong>buffer debloating</strong>, which keeps less data in them.</p>
+<p>They only buy time, so find the bottleneck in the Flink UI: the first operator that is <em>busy</em> (busyTimeMsPerSecond near 1000) while the one before it is <em>backpressured</em>. Fix that operator, with more parallelism, async I/O or batching. The source is only the messenger.</p>
+<p>More parallelism means splitting the state again. Flink hashes each key into one of <code>maxParallelism</code> <strong>key groups</strong>, and rescaling moves whole groups between tasks. That number is fixed for the life of the state, and you can't scale past it without losing state. The default is derived from the parallelism (at least 128), so set it yourself at the start, e.g. to 720 or 1024.</p>
+<p>Here is a rescale to 16 tasks in Flink, and the same need in Kafka Streams:</p>
 <pre># Flink: rescale with a savepoint
 flink stop --savepointPath s3://flink-state/fraud/savepoints 3f2a9c1e...
 flink run -s s3://flink-state/fraud/savepoints/savepoint-3f2a9c-8b1d -p 16 fraud.jar
 
 # Kafka Streams: scaling = more instances, but never more than input partitions
 kubectl scale deploy/fraud-streams --replicas=12   # topic has 12 partitions -&gt; max useful</pre>
-<blockquote>💡 Real world: in Kafka Streams a new instance must restore its RocksDB from the changelog topic before serving — tens of GBs can take many minutes. Set <code>num.standby.replicas=1</code> so a warm copy exists elsewhere, and use a StatefulSet with persistent volumes so restarts keep local state.</blockquote>`,
-        he: `<p><strong>Backpressure</strong>: כש-sink (נגיד Elasticsearch איטי) לא עומד בקצב, ה-flow control מבוסס credits של Flink מפסיק לשלוח buffers מלמעלה, ה-operators מתמלאים, ובסוף ה-source פשוט קורא מ-Kafka לאט יותר. שום דבר לא קורס — <strong>ה-consumer lag גדל</strong>. הסכנה היא ה-checkpoints: ה-barriers עומדים בתור מאחורי buffers מלאים, checkpoints נכשלים ב-timeout, ואחרי כמה כישלונות ה-job עושה restart ומנגן עוד יותר. פתרונות: <strong>unaligned checkpoints</strong> (<code>execution.checkpointing.unaligned.enabled: true</code>) ו-<strong>buffer debloating</strong>.</p>
-<p>מוצאים את צוואר הבקבוק ב-UI של Flink: ה-operator הראשון שהוא <em>busy</em> (busyTimeMsPerSecond קרוב ל-1000) בזמן שמי שלפניו <em>backpressured</em> הוא האשם. מתקנים את ה-operator הזה (יותר parallelism, async I/O, batching), לא את ה-source.</p>
-<p><strong>Rescaling של keyed state</strong>: Flink עושה hash לכל key לאחת מתוך <code>maxParallelism</code> <strong>key groups</strong> (קבוע לכל חיי ה-state של ה-job; ברירת המחדל נגזרת מה-parallelism, מינימום 128). לעבור מ-8 ל-16 tasks = לקחת savepoint, להפעיל מחדש עם <code>-p 16</code>, וה-key groups מתחלקים מחדש. אי אפשר לעבור את <code>maxParallelism</code> בלי לאבד state, אז קבע אותו מפורשות מההתחלה (למשל 720 או 1024).</p>
+<p>In Flink you stop with a savepoint and start from it with <code>-p 16</code>. In Kafka Streams you only add instances, but the input partitions are the ceiling: pod number 13 would have nothing to do.</p>
+<blockquote>💡 Real world: a new Kafka Streams instance must first restore its RocksDB from the changelog topic, and tens of GBs can take many minutes. Set <code>num.standby.replicas=1</code> to keep a warm copy elsewhere, and use a StatefulSet with persistent volumes so restarts keep the local state.</blockquote>
+<p>We now have all the parts. Let's build what the fraud team asked for.</p>`,
+        he: `<p>נניח שה-sink הוא Elasticsearch איטי. Flink מפסיק לשלוח לו buffers, ה-operators שלפניו מתמלאים, ובסוף ה-source פשוט קורא מ-Kafka לאט יותר. זה <strong>backpressure</strong>. שום דבר לא קורס, אבל <strong>ה-consumer lag גדל</strong>.</p>
+<p>הסכנה היא ב-checkpoints. ה-barriers עומדים בתור מאחורי buffers מלאים, ה-checkpoints נכשלים ב-timeout, ואחרי כמה כישלונות ה-job עושה restart ויש לו עוד יותר לנגן מחדש. שתי הגדרות עוזרות: <strong>unaligned checkpoints</strong> (<code>execution.checkpointing.unaligned.enabled: true</code>), שבהם ה-barriers עוקפים את ה-buffers, ו-<strong>buffer debloating</strong>, שמחזיק בהם פחות נתונים.</p>
+<p>הן רק קונות זמן, אז מצא את צוואר הבקבוק ב-UI של Flink: ה-operator הראשון שהוא <em>busy</em> (busyTimeMsPerSecond קרוב ל-1000) בזמן שזה שלפניו <em>backpressured</em>. תקן את ה-operator הזה, עם יותר parallelism, עם async I/O או עם batching. ה-source הוא רק השליח.</p>
+<p>יותר parallelism אומר לחלק מחדש את ה-state. Flink עושה hash לכל key לתוך אחת מ-<code>maxParallelism</code> <strong>key groups</strong>, וב-rescaling קבוצות שלמות עוברות בין tasks. המספר הזה קבוע לכל חיי ה-state, ואי אפשר לגדול מעבר לו בלי לאבד state. ברירת המחדל נגזרת מה-parallelism (לפחות 128), אז קבע אותו בעצמך כבר בהתחלה, למשל 720 או 1024.</p>
+<p>הנה rescale ל-16 tasks ב-Flink, ואותו צורך ב-Kafka Streams:</p>
 <pre># Flink: rescale with a savepoint
 flink stop --savepointPath s3://flink-state/fraud/savepoints 3f2a9c1e...
 flink run -s s3://flink-state/fraud/savepoints/savepoint-3f2a9c-8b1d -p 16 fraud.jar
 
 # Kafka Streams: scaling = more instances, but never more than input partitions
 kubectl scale deploy/fraud-streams --replicas=12   # topic has 12 partitions -&gt; max useful</pre>
-<blockquote>💡 מהשטח: ב-Kafka Streams instance חדש חייב לשחזר את ה-RocksDB שלו מה-changelog topic לפני שהוא מתחיל לעבוד — עשרות GB יכולים לקחת הרבה דקות. הגדר <code>num.standby.replicas=1</code> כדי שיהיה עותק חם במקום אחר, והשתמש ב-StatefulSet עם persistent volumes כדי ש-restart ישמור את ה-state המקומי.</blockquote>`
+<p>ב-Flink עוצרים עם savepoint ומתחילים ממנו עם <code>-p 16</code>. ב-Kafka Streams רק מוסיפים instances, אבל ה-partitions של הקלט הם התקרה: ל-pod מספר 13 לא יהיה מה לעשות.</p>
+<blockquote>💡 מהשטח: instance חדש של Kafka Streams חייב קודם לשחזר את ה-RocksDB שלו מה-changelog topic, ועשרות GB יכולים לקחת הרבה דקות. הגדר <code>num.standby.replicas=1</code> כדי שיהיה עותק חם במקום אחר, והשתמש ב-StatefulSet עם persistent volumes כדי ש-restart ישמור את ה-state המקומי.</blockquote>
+<p>עכשיו יש לנו את כל החלקים. בוא נבנה את מה שצוות ההונאות ביקש.</p>`
       }
     },
     {
-      h: { en: "Worked example: fraud detection in 5-minute windows", he: "דוגמה מלאה: זיהוי הונאות בחלונות של 5 דקות" },
+      h: { en: "Back to the fraud team: the full job", he: "חזרה לצוות ההונאות: ה-job המלא" },
       body: {
-        en: `<p>Requirement: flag a card that makes more than 10 payments, or pays from more than 2 countries, within 5 minutes. Input: 40k payments/s on a 48-partition <code>payments</code> topic keyed by <code>card_id</code>.</p>
+        en: `<p>The full requirement: flag a card that makes more than 10 payments, or pays from more than 2 countries, within 5 minutes. The input is 40k payments/s on a topic called <code>payments</code>, with 48 partitions and <code>card_id</code> as the key. Notice how much of the query is a plain <code>GROUP BY</code>:</p>
 <pre>-- Flink SQL, window table-valued function (TVF)
 INSERT INTO fraud_alerts
 SELECT card_id, window_start, window_end,
@@ -174,10 +206,13 @@ HAVING COUNT(*) &gt; 10 OR COUNT(DISTINCT country) &gt; 2;
 
 -- Sliding version (catches bursts that straddle a boundary): 5 min windows every 1 min
 -- FROM TABLE(HOP(TABLE payments, DESCRIPTOR(ts), INTERVAL '1' MINUTES, INTERVAL '5' MINUTES))</pre>
-<p>Sizing the state: ~3M active cards per 5 minutes × (count + sum + a small set of countries ≈ 100 bytes) ≈ 300 MB per window. Tumbling keeps ~1-2 windows alive (current + waiting for the watermark): fine on heap. The HOP version keeps 5 overlapping windows: ~1.5 GB, still fine, but a 24-hour session window per card would be many GBs → RocksDB.</p>
-<p>Latency budget: 30 s out-of-orderness + window length. A burst at 10:00:10 is reported at ~10:05:30 with tumbling, ~10:01:30 at best with hop. If the business needs "block within 2 seconds", windows are the wrong tool: use a keyed process function with per-event state and timers (or a rule engine at authorization time), and keep windows for reporting.</p>
-<blockquote>💡 Real world: the late-data choice is a business decision. For fraud, a payment that arrives 10 minutes late is still interesting — route late events to a side output topic that a second job scores, instead of silently dropping them.</blockquote>`,
-        he: `<p>הדרישה: לסמן כרטיס שמבצע יותר מ-10 תשלומים, או משלם מיותר מ-2 מדינות, בתוך 5 דקות. קלט: 40k תשלומים בשנייה על topic בשם <code>payments</code> עם 48 partitions ו-key של <code>card_id</code>.</p>
+<p>The only new part is <code>TUMBLE</code>, which adds the window to each row. The commented <code>HOP</code> version also catches a burst that falls on both sides of a boundary, where a tumbling window would see two small counts.</p>
+<p>How much state is that? About 3M active cards per 5 minutes, times ~100 bytes (count, sum and a small set of countries), is ≈ 300 MB per window. Tumbling keeps 1-2 windows alive, the current one and the one waiting for its watermark, so the heap is enough. HOP keeps 5 overlapping windows: ~1.5 GB, still fine. A 24-hour session window per card would be many GBs, and then you'd choose RocksDB.</p>
+<p>How late is the alert? The 30 seconds you wait for stragglers, plus the rest of the window. A burst at 10:00:10 is reported at about 10:05:30 with tumbling, and at best around 10:01:30 with hop. With the transactional sink, add up to one checkpoint interval.</p>
+<p>If the business needs to block within 2 seconds, windows are the wrong tool. Use a keyed process function with per-event state and timers, or a rule engine at authorization time, and keep the windows for reporting.</p>
+<blockquote>💡 Real world: what to do with late data is a business decision. A fraudulent payment that arrives 10 minutes late is still interesting, so route late events to a side output topic that a second job scores, instead of silently dropping them.</blockquote>
+<p>If you remember one thing, let it be the order of the questions: which time, which window, when is it complete, and what is saved together with the offsets. When a job goes quiet without errors, start with the watermark. From here, go deeper into the guarantees in <a href="#/lesson/staff-exactly-once">exactly-once</a>, or see how to turn a database into a stream like this in <a href="#/lesson/data-cdc-debezium">CDC with Debezium</a>.</p>`,
+        he: `<p>הדרישה המלאה: לסמן כרטיס שעושה יותר מ-10 תשלומים, או משלם מיותר מ-2 מדינות, בתוך 5 דקות. הקלט הוא 40k תשלומים בשנייה על topic בשם <code>payments</code>, עם 48 partitions ו-<code>card_id</code> בתור key. שים לב כמה מהשאילתה הוא <code>GROUP BY</code> רגיל:</p>
 <pre>-- Flink SQL, window table-valued function (TVF)
 INSERT INTO fraud_alerts
 SELECT card_id, window_start, window_end,
@@ -191,9 +226,12 @@ HAVING COUNT(*) &gt; 10 OR COUNT(DISTINCT country) &gt; 2;
 
 -- Sliding version (catches bursts that straddle a boundary): 5 min windows every 1 min
 -- FROM TABLE(HOP(TABLE payments, DESCRIPTOR(ts), INTERVAL '1' MINUTES, INTERVAL '5' MINUTES))</pre>
-<p>חישוב גודל ה-state: ~3M כרטיסים פעילים ב-5 דקות × (count + sum + קבוצה קטנה של מדינות ≈ 100 bytes) ≈ 300 MB לחלון. Tumbling מחזיק בחיים 1-2 חלונות (הנוכחי ומי שמחכה ל-watermark): מספיק heap. גרסת ה-HOP מחזיקה 5 חלונות חופפים: ~1.5 GB, עדיין בסדר, אבל session window של 24 שעות לכל כרטיס זה הרבה GB ← RocksDB.</p>
-<p>תקציב latency: 30 שניות של out-of-orderness ועוד אורך החלון. התפרצות ב-10:00:10 תדווח בערך ב-10:05:30 עם tumbling, ובמקרה הטוב ב-10:01:30 עם hop. אם הביזנס צריך "לחסום תוך 2 שניות", חלונות הם הכלי הלא נכון: משתמשים ב-keyed process function עם state ו-timers לכל event (או rule engine בזמן ה-authorization), ומשאירים את החלונות לדיווח.</p>
-<blockquote>💡 מהשטח: ההחלטה מה לעשות עם late data היא החלטה עסקית. בהונאות, תשלום שמגיע באיחור של 10 דקות עדיין מעניין — מנתבים late events ל-side output topic ש-job שני מנקד, במקום לזרוק אותם בשקט.</blockquote>`
+<p>החלק החדש היחיד הוא <code>TUMBLE</code>, שמוסיף לכל שורה את החלון שלה. גרסת ה-<code>HOP</code> שבהערה תופסת גם התפרצות שנופלת משני צדי הגבול, במקום שבו tumbling window יראה שתי ספירות קטנות.</p>
+<p>כמה state זה? בערך 3M כרטיסים פעילים ב-5 דקות, כפול ~100 bytes (count, sum וקבוצה קטנה של מדינות), זה ≈ 300 MB לחלון. Tumbling מחזיק 1-2 חלונות בחיים, הנוכחי וזה שמחכה ל-watermark שלו, ולכן ה-heap מספיק. HOP מחזיק 5 חלונות חופפים: ~1.5 GB, עדיין בסדר. session window של 24 שעות לכל כרטיס כבר יהיה הרבה GB, ואז תבחר ב-RocksDB.</p>
+<p>בכמה זמן ההתראה מאחרת? 30 השניות שאתה מחכה למאחרים, ועוד מה שנשאר מהחלון. התפרצות ב-10:00:10 תדווח בערך ב-10:05:30 עם tumbling, ובמקרה הטוב בסביבות 10:01:30 עם hop. עם sink טרנזקציוני, הוסף עד checkpoint interval אחד.</p>
+<p>אם הביזנס צריך לחסום תוך 2 שניות, חלונות הם הכלי הלא נכון. השתמש ב-keyed process function עם state ו-timers לכל event, או ב-rule engine בזמן ה-authorization, והשאר את החלונות לדיווח.</p>
+<blockquote>💡 מהשטח: מה עושים עם late data זו החלטה עסקית. תשלום חשוד שמגיע באיחור של 10 דקות עדיין מעניין, אז נתב late events ל-side output topic ש-job שני נותן להם ציון, במקום לזרוק אותם בשקט.</blockquote>
+<p>אם תזכור דבר אחד, שיהיה סדר השאלות: איזה זמן, איזה חלון, מתי הוא הושלם, ומה נשמר יחד עם ה-offsets. כש-job משתתק בלי שגיאות, התחל מה-watermark. מכאן אפשר להעמיק בהבטחות בשיעור על <a href="#/lesson/staff-exactly-once">exactly-once</a>, או לראות איך הופכים דאטהבייס ל-stream כזה בשיעור על <a href="#/lesson/data-cdc-debezium">CDC עם Debezium</a>.</p>`
       }
     }
   ],
@@ -251,20 +289,27 @@ INFRA.lessons.push({
     en: "Debezium tails the database's own replication log (Postgres WAL via a logical replication slot, MySQL binlog in ROW format) and turns every committed insert/update/delete into a Kafka event — but an abandoned replication slot will keep WAL forever and fill your primary's disk.",
     he: "Debezium קורא את לוג השכפול של הדאטהבייס עצמו (ה-WAL של Postgres דרך logical replication slot, ה-binlog של MySQL בפורמט ROW) והופך כל insert/update/delete שעבר commit ל-event ב-Kafka — אבל replication slot נטוש ישמור WAL לנצח וימלא את הדיסק של ה-primary."
   },
+  intro: {
+    en: `<p>The orders service saves an order to Postgres and then publishes an event to Kafka. Most days that works. Then the process crashes between the two steps, and the warehouse never hears about an order the customer already paid for. Someone suggests: "the database already writes every change to a log. Can't we just read the log?"</p>
+<p>You can. That is <strong>change data capture</strong> (CDC), and Debezium is the common open source tool for it. In this lesson we'll connect it to Postgres and MySQL, load the data that already exists, and publish clean events. We'll also look closely at the way it can take down the database it reads from, because that is the part you'll meet on-call.</p>`,
+    he: `<p>שירות ההזמנות שומר הזמנה ב-Postgres ואז מפרסם event ל-Kafka. ברוב הימים זה עובד. ואז התהליך קורס בין שני הצעדים, והמחסן לא שומע אף פעם על הזמנה שהלקוח כבר שילם עליה. מישהו מציע: "הדאטהבייס ממילא כותב כל שינוי ללוג. אי אפשר פשוט לקרוא את הלוג?"</p>
+<p>אפשר. קוראים לזה <strong>change data capture</strong> (CDC), ו-Debezium הוא כלי ה-open source הנפוץ לזה. בשיעור הזה נחבר אותו ל-Postgres ול-MySQL, נטען את הנתונים שכבר קיימים, ונפרסם events נקיים. נסתכל מקרוב גם על הדרך שבה הוא יכול להפיל את הדאטהבייס שממנו הוא קורא, כי את החלק הזה תפגוש ב-on-call.</p>`
+  },
   analogy: {
     en: "A court stenographer already writes down every word said in the courtroom (the WAL/binlog). Instead of asking each witness to call the newspapers after testifying (dual writes), the newspaper just gets a copy of the stenographer's tape. The catch: the stenographer keeps every tape until the newspaper confirms it has read it. If the newspaper goes bankrupt without telling anyone, tapes pile up until the courtroom is full.",
     he: "קצרנית בבית משפט כבר רושמת כל מילה שנאמרת באולם (ה-WAL או ה-binlog). במקום לבקש מכל עד להתקשר לעיתונים אחרי העדות (dual writes), העיתון פשוט מקבל עותק של הקלטות של הקצרנית. המלכודת: הקצרנית שומרת כל קלטת עד שהעיתון מאשר שקרא אותה. אם העיתון פושט רגל בלי להגיד לאף אחד, הקלטות נערמות עד שהאולם מתמלא."
   },
   sections: [
     {
-      h: { en: "Postgres: logical decoding, slots and publications", he: "Postgres: logical decoding, slots ו-publications" },
+      h: { en: "Reading the Postgres log: slots and publications", he: "לקרוא את הלוג של Postgres: slots ו-publications" },
       body: {
-        en: `<p>Postgres writes every change to the <strong>WAL</strong> first. With <code>wal_level = logical</code> the WAL contains enough information to be <strong>logically decoded</strong> into row changes. Three objects matter:</p>
+        en: `<p>Postgres writes every change to its <strong>WAL</strong> (write-ahead log) before anything else. With <code>wal_level = logical</code>, the WAL holds enough information to turn it back into row changes, which is called <strong>logical decoding</strong>. Three objects take part:</p>
 <ul>
-<li><strong>Output plugin</strong> — <code>pgoutput</code> (built in since PG 10, the one to use; works on RDS/Aurora/Cloud SQL without extra extensions).</li>
-<li><strong>Publication</strong> — which tables are streamed: <code>CREATE PUBLICATION dbz_pub FOR TABLE orders, customers;</code></li>
-<li><strong>Replication slot</strong> — a durable bookmark on the server. It remembers the <code>confirmed_flush_lsn</code> of the consumer, and Postgres <strong>will not delete WAL newer than the slot's restart_lsn</strong>, even if the consumer has been gone for a week.</li>
+<li><strong>Output plugin:</strong> the translator. Use <code>pgoutput</code>, built in since PG 10, which works on RDS, Aurora and Cloud SQL without extra extensions.</li>
+<li><strong>Publication:</strong> which tables are streamed, e.g. <code>CREATE PUBLICATION dbz_pub FOR TABLE orders, customers;</code></li>
+<li><strong>Replication slot:</strong> a durable bookmark on the server. It remembers how far the consumer confirmed (<code>confirmed_flush_lsn</code>), and Postgres <strong>will not delete WAL newer than the slot's restart_lsn</strong>, even if the consumer has been gone for a week.</li>
 </ul>
+<p>Keep that last sentence in mind, we'll come back to it. Here is the server side of the setup. The last line matters to anyone who needs old values:</p>
 <pre># postgresql.conf (RDS: parameter group rds.logical_replication = 1)
 wal_level = logical
 max_replication_slots = 10
@@ -275,14 +320,17 @@ max_slot_wal_keep_size = 50GB      # PG 13+: safety valve, see below
 CREATE ROLE debezium WITH LOGIN REPLICATION PASSWORD '...';
 GRANT SELECT ON orders, customers TO debezium;
 ALTER TABLE orders REPLICA IDENTITY FULL;   -- full "before" image on UPDATE/DELETE (default: only PK)</pre>
-<p>A Debezium change event has <code>op</code> (<code>c</code> create, <code>u</code> update, <code>d</code> delete, <code>r</code> snapshot read), <code>before</code>, <code>after</code> and <code>source</code> (LSN, txId, table, <code>ts_ms</code>). Only <strong>committed</strong> transactions are emitted, in commit order.</p>
-<blockquote>⚠️ Production tip: logical slots historically lived only on the primary — after a failover the slot was gone and Debezium had to re-snapshot. PG 17 adds failover slots (<code>failover = true</code> + <code>sync_replication_slots</code> on the standby); Aurora and some managed services have their own variants. Check this before you trust CDC through a failover.</blockquote>`,
-        he: `<p>Postgres כותב כל שינוי קודם ל-<strong>WAL</strong>. עם <code>wal_level = logical</code> ה-WAL מכיל מספיק מידע כדי לעשות לו <strong>logical decoding</strong> לשינויי שורות. שלושה אובייקטים חשובים:</p>
+<p>With <code>REPLICA IDENTITY FULL</code>, an update or a delete carries the whole old row. With the default you get only the primary key.</p>
+<p>What comes out is one event per changed row. <code>op</code> says what happened (<code>c</code> create, <code>u</code> update, <code>d</code> delete, <code>r</code> snapshot read), <code>before</code> and <code>after</code> hold the row, and <code>source</code> holds the LSN (the position in the WAL), txId, table and <code>ts_ms</code>. Only <strong>committed</strong> transactions are emitted, in commit order. So our crash can no longer lose an event: if the order was committed, it is in the log.</p>
+<blockquote>⚠️ Production tip: logical slots used to live only on the primary, so after a failover the slot was gone and Debezium had to re-snapshot. PG 17 adds failover slots (<code>failover = true</code> on the slot, which Debezium requests with <code>slot.failover</code>, plus <code>sync_replication_slots</code> on the standby). Aurora and some managed services have their own variants. Check this before you trust CDC through a failover.</blockquote>
+<p>That is Postgres. MySQL has a log too, but treats its readers differently.</p>`,
+        he: `<p>Postgres כותב כל שינוי ל-<strong>WAL</strong> (write-ahead log) לפני כל דבר אחר. עם <code>wal_level = logical</code>, יש ב-WAL מספיק מידע כדי להפוך אותו חזרה לשינויי שורות, וזה נקרא <strong>logical decoding</strong>. שלושה אובייקטים משתתפים:</p>
 <ul>
-<li><strong>Output plugin</strong> — <code>pgoutput</code> (מובנה מאז PG 10, זה שמשתמשים בו; עובד על RDS, Aurora ו-Cloud SQL בלי extensions נוספים).</li>
-<li><strong>Publication</strong> — אילו טבלאות מוזרמות: <code>CREATE PUBLICATION dbz_pub FOR TABLE orders, customers;</code></li>
-<li><strong>Replication slot</strong> — סימנייה עמידה על השרת. היא זוכרת את ה-<code>confirmed_flush_lsn</code> של הצרכן, ו-Postgres <strong>לא ימחק WAL שחדש יותר מה-restart_lsn של ה-slot</strong>, גם אם הצרכן נעלם לשבוע.</li>
+<li><strong>Output plugin:</strong> המתרגם. השתמש ב-<code>pgoutput</code>, שמובנה מאז PG 10 ועובד על RDS, על Aurora ועל Cloud SQL בלי extensions נוספים.</li>
+<li><strong>Publication:</strong> אילו טבלאות מוזרמות, למשל <code>CREATE PUBLICATION dbz_pub FOR TABLE orders, customers;</code></li>
+<li><strong>Replication slot:</strong> סימנייה עמידה על השרת. היא זוכרת עד איפה הצרכן אישר (<code>confirmed_flush_lsn</code>), ו-Postgres <strong>לא ימחק WAL שחדש יותר מה-restart_lsn של ה-slot</strong>, גם אם הצרכן נעלם לשבוע.</li>
 </ul>
+<p>זכור את המשפט האחרון, עוד נחזור אליו. הנה ההגדרות בצד השרת. השורה האחרונה חשובה לכל מי שצריך ערכים ישנים:</p>
 <pre># postgresql.conf (RDS: parameter group rds.logical_replication = 1)
 wal_level = logical
 max_replication_slots = 10
@@ -293,15 +341,18 @@ max_slot_wal_keep_size = 50GB      # PG 13+: safety valve, see below
 CREATE ROLE debezium WITH LOGIN REPLICATION PASSWORD '...';
 GRANT SELECT ON orders, customers TO debezium;
 ALTER TABLE orders REPLICA IDENTITY FULL;   -- full "before" image on UPDATE/DELETE (default: only PK)</pre>
-<p>ל-change event של Debezium יש <code>op</code> (<code>c</code> יצירה, <code>u</code> עדכון, <code>d</code> מחיקה, <code>r</code> קריאה מה-snapshot), <code>before</code>, <code>after</code> ו-<code>source</code> (LSN, txId, טבלה, <code>ts_ms</code>). רק טרנזקציות שעברו <strong>commit</strong> נשלחות, לפי סדר ה-commit.</p>
-<blockquote>⚠️ טיפ לפרודקשן: היסטורית logical slots חיו רק על ה-primary — אחרי failover ה-slot נעלם ו-Debezium היה צריך snapshot מחדש. PG 17 מוסיף failover slots (<code>failover = true</code> ועוד <code>sync_replication_slots</code> על ה-standby); ל-Aurora ולחלק מהשירותים המנוהלים יש גרסאות משלהם. בדוק את זה לפני שאתה סומך על CDC דרך failover.</blockquote>`
+<p>עם <code>REPLICA IDENTITY FULL</code>, עדכון או מחיקה מביאים איתם את כל השורה הישנה. עם ברירת המחדל מקבלים רק את ה-primary key.</p>
+<p>מה שיוצא הוא event אחד לכל שורה שהשתנתה. השדה <code>op</code> אומר מה קרה (<code>c</code> יצירה, <code>u</code> עדכון, <code>d</code> מחיקה, <code>r</code> קריאה מה-snapshot), <code>before</code> ו-<code>after</code> מחזיקים את השורה, ו-<code>source</code> מחזיק את ה-LSN (המיקום ב-WAL), את ה-txId, את הטבלה ואת <code>ts_ms</code>. רק טרנזקציות שעברו <strong>commit</strong> נשלחות, לפי סדר ה-commit. לכן הקריסה שלנו כבר לא יכולה לאבד event: אם ההזמנה עברה commit, היא בלוג.</p>
+<blockquote>⚠️ טיפ לפרודקשן: פעם logical slots חיו רק על ה-primary, ולכן אחרי failover ה-slot נעלם ו-Debezium היה צריך snapshot מחדש. PG 17 מוסיף failover slots (<code>failover = true</code> על ה-slot, ש-Debezium מבקש עם <code>slot.failover</code>, ועוד <code>sync_replication_slots</code> על ה-standby). ל-Aurora ולחלק מהשירותים המנוהלים יש גרסאות משלהם. בדוק את זה לפני שאתה סומך על CDC דרך failover.</blockquote>
+<p>זה Postgres. גם ל-MySQL יש לוג, אבל הוא מתייחס אחרת למי שקורא אותו.</p>`
       }
     },
     {
-      h: { en: "MySQL binlog and the Kafka Connect cluster", he: "ה-binlog של MySQL וקלאסטר Kafka Connect" },
+      h: { en: "MySQL, and where Debezium itself runs", he: "MySQL, ואיפה Debezium עצמו רץ" },
       body: {
-        en: `<p>MySQL needs <code>binlog_format=ROW</code> and <code>binlog_row_image=FULL</code> (statement-based binlog contains SQL text, not row values), GTIDs on (<code>gtid_mode=ON</code>, makes failover to a replica resumable), and enough retention (<code>binlog_expire_logs_seconds</code>, e.g. 7 days) to survive a connector outage. Unlike Postgres, MySQL does <em>not</em> hold binlogs for you: if the connector is down longer than retention, the position is gone and you must re-snapshot. Debezium also keeps a <strong>schema history topic</strong> (DDL over time) — it must have infinite retention and 1 partition, or the connector can't restart.</p>
-<p>Debezium runs inside <strong>Kafka Connect</strong>, a distributed worker cluster that stores its own state in three compacted Kafka topics:</p>
+        en: `<p>MySQL's log is the binlog. Debezium needs it with <code>binlog_format=ROW</code> and <code>binlog_row_image=FULL</code>, because a statement-based binlog contains SQL text and not row values. Turn on GTIDs too (<code>gtid_mode=ON</code>), so the connector can resume after a failover to a replica.</p>
+<p>The big difference: MySQL does <em>not</em> hold binlogs for a slow reader. If the connector is down longer than the retention (<code>binlog_expire_logs_seconds</code>, e.g. 7 days), its position is gone and you must re-snapshot. Debezium also keeps the history of the DDL in a <strong>schema history topic</strong>. That topic must have infinite retention and 1 partition, or the connector can't restart.</p>
+<p>Debezium itself usually runs inside <strong>Kafka Connect</strong>, a cluster of workers that keeps its own state in three compacted Kafka topics. They are the <code>storage.topic</code> lines here:</p>
 <pre># connect-distributed.properties
 group.id=connect-cdc
 config.storage.topic=_connect-configs
@@ -311,6 +362,7 @@ key.converter=io.confluent.connect.avro.AvroConverter
 value.converter=io.confluent.connect.avro.AvroConverter
 key.converter.schema.registry.url=http://schema-registry:8081
 value.converter.schema.registry.url=http://schema-registry:8081</pre>
+<p>The offsets topic is what lets a connector continue from the right place on another worker. With the cluster up, you create a connector by sending it a JSON configuration. Find the slot and the publication from the previous section, and the two heartbeat lines:</p>
 <pre>curl -X PUT http://connect:8083/connectors/orders-pg/config \\
   -H 'Content-Type: application/json' -d '{
   "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
@@ -331,9 +383,12 @@ value.converter.schema.registry.url=http://schema-registry:8081</pre>
   "signal.data.collection": "public.debezium_signal",
   "tombstones.on.delete": "true"
 }'</pre>
-<p>Topics are named <code>&lt;topic.prefix&gt;.&lt;schema&gt;.&lt;table&gt;</code>, e.g. <code>orders.public.orders</code>. A Postgres/MySQL connector always runs <strong>one task</strong> (one log reader) — CDC throughput per database is single-threaded by design, typically 5k-50k rows/s depending on row size and converters.</p>`,
-        he: `<p>MySQL צריך <code>binlog_format=ROW</code> ו-<code>binlog_row_image=FULL</code> (binlog מבוסס statement מכיל טקסט SQL, לא ערכי שורות), GTIDs דלוקים (<code>gtid_mode=ON</code>, מאפשר להמשיך אחרי failover ל-replica), ו-retention מספיק (<code>binlog_expire_logs_seconds</code>, למשל 7 ימים) כדי לשרוד השבתה של ה-connector. בניגוד ל-Postgres, MySQL <em>לא</em> שומר בשבילך binlogs: אם ה-connector למטה יותר מה-retention, המיקום אבד וצריך snapshot מחדש. Debezium גם מחזיק <strong>schema history topic</strong> (ה-DDL לאורך זמן) — הוא חייב retention אינסופי ו-partition אחד, אחרת ה-connector לא יוכל לעלות מחדש.</p>
-<p>Debezium רץ בתוך <strong>Kafka Connect</strong>, קלאסטר מבוזר של workers ששומר את ה-state שלו בשלושה topics עם compaction ב-Kafka:</p>
+<p>The connector starts with a snapshot (<code>snapshot.mode</code>), reads through <code>debezium_orders</code>, and creates topics named <code>&lt;topic.prefix&gt;.&lt;schema&gt;.&lt;table&gt;</code>, here <code>orders.public.orders</code>. The heartbeat has a job that will become clear when we talk about disks.</p>
+<p>Plan for the throughput: a Postgres or MySQL connector always runs <strong>one task</strong>, because there is one log to read. Typically that gives 5k-50k rows/s per database, depending on row size and converters.</p>
+<p>The log tells you about changes. What about the millions of rows that were there before you connected?</p>`,
+        he: `<p>הלוג של MySQL הוא ה-binlog. Debezium צריך אותו עם <code>binlog_format=ROW</code> ו-<code>binlog_row_image=FULL</code>, כי binlog מבוסס statement מכיל טקסט SQL ולא ערכי שורות. הדלק גם GTIDs (<code>gtid_mode=ON</code>), כדי שה-connector יוכל להמשיך אחרי failover ל-replica.</p>
+<p>ההבדל הגדול: MySQL <em>לא</em> שומר binlogs בשביל קורא איטי. אם ה-connector למטה יותר זמן מה-retention (<code>binlog_expire_logs_seconds</code>, למשל 7 ימים), המיקום שלו אבד וצריך snapshot מחדש. Debezium גם שומר את היסטוריית ה-DDL ב-<strong>schema history topic</strong>. ה-topic הזה חייב retention אינסופי ו-partition אחד, אחרת ה-connector לא יוכל לעלות מחדש.</p>
+<p>Debezium עצמו רץ בדרך כלל בתוך <strong>Kafka Connect</strong>, קלאסטר של workers ששומר את ה-state שלו בשלושה topics עם compaction ב-Kafka. אלה שורות ה-<code>storage.topic</code> כאן:</p>
 <pre># connect-distributed.properties
 group.id=connect-cdc
 config.storage.topic=_connect-configs
@@ -343,6 +398,7 @@ key.converter=io.confluent.connect.avro.AvroConverter
 value.converter=io.confluent.connect.avro.AvroConverter
 key.converter.schema.registry.url=http://schema-registry:8081
 value.converter.schema.registry.url=http://schema-registry:8081</pre>
+<p>בזכות ה-topic של ה-offsets, connector יכול להמשיך מהמקום הנכון על worker אחר. כשהקלאסטר למעלה, יוצרים connector על ידי שליחת קונפיגורציה ב-JSON. חפש את ה-slot ואת ה-publication מהחלק הקודם, ואת שתי שורות ה-heartbeat:</p>
 <pre>curl -X PUT http://connect:8083/connectors/orders-pg/config \\
   -H 'Content-Type: application/json' -d '{
   "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
@@ -363,33 +419,43 @@ value.converter.schema.registry.url=http://schema-registry:8081</pre>
   "signal.data.collection": "public.debezium_signal",
   "tombstones.on.delete": "true"
 }'</pre>
-<p>שמות ה-topics הם <code>&lt;topic.prefix&gt;.&lt;schema&gt;.&lt;table&gt;</code>, למשל <code>orders.public.orders</code>. connector של Postgres או MySQL תמיד מריץ <strong>task אחד</strong> (קורא לוג אחד) — ה-throughput של CDC לכל דאטהבייס הוא single-threaded בתכנון, בדרך כלל 5k-50k שורות בשנייה, תלוי בגודל השורה וב-converters.</p>`
+<p>ה-connector מתחיל ב-snapshot (לפי <code>snapshot.mode</code>), קורא דרך <code>debezium_orders</code>, ויוצר topics בשמות מהצורה <code>&lt;topic.prefix&gt;.&lt;schema&gt;.&lt;table&gt;</code>, וכאן <code>orders.public.orders</code>. ל-heartbeat יש תפקיד שיתבהר כשנדבר על דיסקים.</p>
+<p>תכנן את ה-throughput: connector של Postgres או של MySQL מריץ תמיד <strong>task אחד</strong>, כי יש לוג אחד לקרוא. בדרך כלל זה נותן 5k-50k שורות בשנייה לכל דאטהבייס, תלוי בגודל השורה וב-converters.</p>
+<p>הלוג מספר לך על שינויים. ומה עם מיליוני השורות שהיו שם לפני שהתחברת?</p>`
       }
     },
     {
-      h: { en: "Snapshots and schema changes", he: "Snapshots ושינויי סכמה" },
+      h: { en: "The rows that already exist, and the schema that changes", he: "השורות שכבר קיימות, והסכמה שמשתנה" },
       body: {
-        en: `<p>The WAL only has recent changes, so a new connector first needs the existing rows. <strong>Initial snapshot</strong> (<code>snapshot.mode=initial</code>): Debezium creates the slot (pinning a consistent LSN), runs <code>SELECT *</code> on each table inside a repeatable-read transaction, emits <code>op=r</code> events, then streams from the slot's LSN. For a 2 TB database that is hours of reading and, meanwhile, the slot retains all WAL written during the snapshot — size the disk for it.</p>
-<p><strong>Incremental snapshot</strong> (DBLog-style watermarking): you insert a signal row and Debezium reads the table in primary-key chunks (default 1024 rows) <em>while streaming continues</em>, deduplicating chunk rows against concurrent changes. It can be paused, resumed, and is how you add a new table to an existing connector or re-sync one table:</p>
+        en: `<p>The WAL holds only recent changes, so a new connector starts with an <strong>initial snapshot</strong> (<code>snapshot.mode=initial</code>). Debezium creates the slot, which marks a consistent LSN, and runs <code>SELECT *</code> on each table in a repeatable-read transaction. Each row goes out as an <code>op=r</code> event, and then streaming starts from the slot's LSN. For a 2 TB database that is hours of reading, and all that time the slot retains every byte of new WAL. Size the disk for it.</p>
+<p>Next month you want to add one table, and you don't want to start over. That is what an <strong>incremental snapshot</strong> is for. Debezium reads the table in primary-key chunks (1024 rows by default) <em>while streaming continues</em>, and removes chunk rows that a concurrent change has already replaced (the watermark method from the DBLog paper). You can pause and resume it. You ask for one by inserting a row into the signal table:</p>
 <pre>INSERT INTO debezium_signal (id, type, data) VALUES (
   gen_random_uuid()::text, 'execute-snapshot',
   '{"data-collections": ["public.invoices"], "type": "incremental"}');</pre>
-<p><strong>Schema changes</strong>: in Postgres, pgoutput sends a relation message with the new columns, Debezium updates the event schema, and with Avro a new version is registered in Schema Registry. Additive changes (new nullable column) flow through. <strong>Dropping or renaming a column, or changing a type, is a breaking change for every consumer</strong> — run it through the same compatibility rules as any public API (expand → migrate → contract). Note: Postgres logical decoding does <em>not</em> emit DDL events; MySQL's binlog does, and Debezium stores them in the schema history topic.</p>
-<blockquote>💡 Real world: never call it "just a column rename". A rename upstream broke 14 downstream dbt models at one company; the fix was a contract on the CDC topic plus a CI check that runs the DB migration against Schema Registry compatibility (see the data contracts lesson).</blockquote>`,
-        he: `<p>ב-WAL יש רק שינויים אחרונים, אז connector חדש צריך קודם את השורות הקיימות. <strong>Initial snapshot</strong> (<code>snapshot.mode=initial</code>): Debezium יוצר את ה-slot (מקבע LSN עקבי), מריץ <code>SELECT *</code> על כל טבלה בתוך טרנזקציה ב-repeatable read, שולח events עם <code>op=r</code>, ואז מזרים מה-LSN של ה-slot. בדאטהבייס של 2 TB זה שעות של קריאה, ובינתיים ה-slot שומר את כל ה-WAL שנכתב בזמן ה-snapshot — תכנן את הדיסק בהתאם.</p>
-<p><strong>Incremental snapshot</strong> (watermarking בסגנון DBLog): אתה מכניס שורת signal ו-Debezium קורא את הטבלה בחתיכות לפי primary key (ברירת מחדל 1024 שורות) <em>בזמן שה-streaming ממשיך</em>, ועושה dedup בין שורות החתיכה לשינויים שקורים במקביל. אפשר לעצור ולהמשיך אותו, וככה מוסיפים טבלה חדשה ל-connector קיים או מסנכרנים מחדש טבלה אחת:</p>
+<p>The same trick re-syncs a single table that has drifted.</p>
+<p><strong>Schema changes</strong> are the other thing that happens next month. In Postgres, pgoutput sends the new columns, Debezium updates the event schema, and with Avro a new version is registered in Schema Registry. Postgres does <em>not</em> emit the DDL itself. MySQL's binlog does, and that is what fills the schema history topic.</p>
+<p>A new nullable column flows through quietly. <strong>Dropping or renaming a column, or changing its type, breaks every consumer</strong>, so handle it like a change to a public API: expand → migrate → contract.</p>
+<blockquote>💡 Real world: never call it "just a column rename". A rename upstream broke 14 downstream dbt models at one company. The fix was a contract on the CDC topic plus a CI check that runs the DB migration against Schema Registry compatibility.</blockquote>
+<p>So far the risk was to the consumers. The next one is to the database itself.</p>`,
+        he: `<p>ב-WAL יש רק שינויים אחרונים, ולכן connector חדש מתחיל ב-<strong>initial snapshot</strong> (<code>snapshot.mode=initial</code>). Debezium יוצר את ה-slot, שמסמן LSN עקבי, ומריץ <code>SELECT *</code> על כל טבלה בטרנזקציה של repeatable read. כל שורה יוצאת כ-event עם <code>op=r</code>, ואז ה-streaming מתחיל מה-LSN של ה-slot. בדאטהבייס של 2 TB אלה שעות של קריאה, וכל הזמן הזה ה-slot שומר כל byte של WAL חדש. תכנן את הדיסק בהתאם.</p>
+<p>בחודש הבא תרצה להוסיף טבלה אחת, בלי להתחיל הכול מחדש. בשביל זה יש <strong>incremental snapshot</strong>. Debezium קורא את הטבלה בחתיכות לפי primary key (1024 שורות כברירת מחדל) <em>בזמן שה-streaming ממשיך</em>, ומסיר מהחתיכה שורות ששינוי מקביל כבר החליף (שיטת ה-watermarks מהמאמר על DBLog). אפשר לעצור אותו ולהמשיך. מבקשים אותו על ידי הכנסת שורה לטבלת ה-signal:</p>
 <pre>INSERT INTO debezium_signal (id, type, data) VALUES (
   gen_random_uuid()::text, 'execute-snapshot',
   '{"data-collections": ["public.invoices"], "type": "incremental"}');</pre>
-<p><strong>שינויי סכמה</strong>: ב-Postgres ה-pgoutput שולח relation message עם העמודות החדשות, Debezium מעדכן את הסכמה של ה-event, ועם Avro נרשמת גרסה חדשה ב-Schema Registry. שינויים שמוסיפים (עמודה חדשה nullable) עוברים חלק. <strong>מחיקה או שינוי שם של עמודה, או שינוי טיפוס, זה breaking change לכל צרכן</strong> — מעבירים את זה דרך אותם כללי compatibility כמו כל API ציבורי (expand ← migrate ← contract). שים לב: logical decoding של Postgres <em>לא</em> שולח events של DDL; ה-binlog של MySQL כן, ו-Debezium שומר אותם ב-schema history topic.</p>
-<blockquote>💡 מהשטח: אף פעם אל תגיד "זה רק rename לעמודה". rename אחד למעלה שבר 14 מודלים של dbt למטה בחברה אחת; התיקון היה contract על ה-CDC topic ובדיקת CI שמריצה את המיגרציה מול ה-compatibility של Schema Registry (ראה את השיעור על data contracts).</blockquote>`
+<p>באותה דרך מסנכרנים מחדש טבלה אחת שיצאה מסנכרון.</p>
+<p><strong>שינויי סכמה</strong> הם הדבר השני שיקרה בחודש הבא. ב-Postgres, ה-pgoutput שולח את העמודות החדשות, Debezium מעדכן את הסכמה של ה-event, ועם Avro נרשמת גרסה חדשה ב-Schema Registry. את ה-DDL עצמו Postgres <em>לא</em> שולח. ה-binlog של MySQL כן, וזה מה שממלא את ה-schema history topic.</p>
+<p>עמודה חדשה שהיא nullable עוברת בשקט. <strong>מחיקה של עמודה, שינוי השם שלה או שינוי הטיפוס שוברים כל צרכן</strong>, אז טפל בזה כמו בשינוי ב-API ציבורי: expand ← migrate ← contract.</p>
+<blockquote>💡 מהשטח: אף פעם אל תגיד "זה רק rename לעמודה". rename אחד למעלה שבר 14 מודלים של dbt למטה בחברה אחת. התיקון היה contract על ה-CDC topic, ובדיקת CI שמריצה את המיגרציה מול ה-compatibility של Schema Registry.</blockquote>
+<p>עד כאן הסיכון היה לצרכנים. הסיכון הבא הוא לדאטהבייס עצמו.</p>`
       }
     },
     {
-      h: { en: "The slot-bloat danger: monitoring and guardrails", he: "סכנת ה-slot bloat: ניטור ו-guardrails" },
+      h: { en: "The slot that fills your disk", he: "ה-slot שממלא לך את הדיסק" },
       body: {
-        en: `<p>The #1 Debezium incident: the connector stops (failed task, deleted connector, broken credentials, team forgot it) but the <strong>slot stays</strong>. Postgres retains every WAL segment since the slot's <code>restart_lsn</code>. A primary writing 30 GB of WAL/hour fills a 500 GB volume in well under a day, and a Postgres that can't write WAL <strong>stops accepting writes</strong> (PANIC: could not write to file "pg_wal/..."). A second, quieter version: the connector is healthy but the captured tables are idle while other databases on the same instance write heavily — the slot's position never moves. Fix: heartbeats (<code>heartbeat.action.query</code>) so Debezium has something to confirm.</p>
-<pre>SELECT slot_name, plugin, active, active_pid,
+        en: `<p>This is the #1 Debezium incident. The connector stops, because a task failed, the credentials broke or somebody deleted it, but the <strong>slot stays</strong>. Postgres keeps its promise and retains every WAL segment since the slot's <code>restart_lsn</code>. A primary that writes 30 GB of WAL an hour fills a 500 GB volume in well under a day. And a Postgres that can't write WAL <strong>stops accepting writes</strong> (PANIC: could not write to file "pg_wal/...").</p>
+<p>There is a quieter version. The connector is healthy, but its tables are idle while other databases on the same instance write heavily. Debezium has nothing to confirm, so the slot never moves. This is what the heartbeat lines in the configuration are for: <code>heartbeat.action.query</code> makes a small change every few seconds, so there is always something to confirm.</p>
+<p>One query shows both cases. Which of these two slots would you worry about?</p>
+<pre>SELECT slot_name, plugin, active,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))         AS retained_wal,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS consumer_lag,
        wal_status, safe_wal_size
@@ -398,16 +464,20 @@ ORDER BY pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) DESC;
 
     slot_name    |  plugin  | active | retained_wal | consumer_lag | wal_status | safe_wal_size
 -----------------+----------+--------+--------------+--------------+------------+--------------
- debezium_orders | pgoutput | f      | 412 GB       | 412 GB       | extended   | 8589934592
+ debezium_orders | pgoutput | f      | 42 GB        | 42 GB        | extended   | 8589934592
  debezium_crm    | pgoutput | t      | 96 MB        | 12 kB        | reserved   | 53586690048</pre>
+<p><code>debezium_orders</code>: nobody is connected (<code>active = f</code>) and 42 GB of WAL is waiting. <code>safe_wal_size</code> says how much more can be written before the slot is cut off, 8 GB here, because we set a limit of 50 GB. Three guardrails keep you out of this state:</p>
 <ul>
-<li><strong>Alert</strong> on <code>active = false</code> for &gt; 10 min and on retained WAL &gt; e.g. 20% of disk (postgres_exporter exposes <code>pg_replication_slots</code>; on RDS use the <code>OldestReplicationSlotLag</code> / <code>TransactionLogsDiskUsage</code> CloudWatch metrics).</li>
-<li><strong>Cap</strong> with <code>max_slot_wal_keep_size</code> (PG 13+): beyond it the slot is invalidated (<code>wal_status = lost</code>) and Debezium must re-snapshot — painful, but your primary survives.</li>
-<li><strong>Drop</strong> abandoned slots deliberately: <code>SELECT pg_drop_replication_slot('debezium_orders');</code> (only when inactive; the consumer will need a new snapshot).</li>
+<li><strong>Alert</strong> on <code>active = false</code> for &gt; 10 min, and on retained WAL above, e.g., 20% of the disk. postgres_exporter exposes <code>pg_replication_slots</code>; on RDS use the CloudWatch metrics <code>OldestReplicationSlotLag</code> and <code>TransactionLogsDiskUsage</code>.</li>
+<li><strong>Cap</strong> with <code>max_slot_wal_keep_size</code> (PG 13+). Beyond it the slot is invalidated (<code>wal_status = lost</code>) and Debezium must re-snapshot. That's painful, but your primary survives.</li>
+<li><strong>Drop</strong> abandoned slots on purpose, with <code>SELECT pg_drop_replication_slot('debezium_orders')</code>. It works only when the slot is inactive, and the consumer will need a new snapshot.</li>
 </ul>
-<blockquote>⚠️ Production tip: treat each slot as production infrastructure with an owner. Every slot must map to a living connector in Git; a weekly job lists slots with no matching connector.</blockquote>`,
-        he: `<p>האינסידנט מספר 1 של Debezium: ה-connector נעצר (task שנכשל, connector שנמחק, credentials שבורים, צוות ששכח ממנו) אבל ה-<strong>slot נשאר</strong>. Postgres שומר כל WAL segment מאז ה-<code>restart_lsn</code> של ה-slot. primary שכותב 30 GB של WAL בשעה ממלא volume של 500 GB בהרבה פחות מיום, ו-Postgres שלא יכול לכתוב WAL <strong>מפסיק לקבל כתיבות</strong> (PANIC: could not write to file "pg_wal/..."). גרסה שנייה, שקטה יותר: ה-connector בריא אבל הטבלאות שהוא קורא שקטות, בזמן שדאטהבייסים אחרים על אותו instance כותבים הרבה — המיקום של ה-slot לא זז אף פעם. התיקון: heartbeats (<code>heartbeat.action.query</code>) כדי של-Debezium יהיה משהו לאשר.</p>
-<pre>SELECT slot_name, plugin, active, active_pid,
+<blockquote>⚠️ Production tip: treat each slot as production infrastructure with an owner. Every slot must map to a living connector in Git, and a weekly job lists slots with no matching connector.</blockquote>
+<p>The database is safe. One question is left: what exactly do we publish to everybody else?</p>`,
+        he: `<p>זה האינסידנט מספר 1 של Debezium. ה-connector נעצר, כי task נכשל, ה-credentials נשברו או שמישהו מחק אותו, אבל ה-<strong>slot נשאר</strong>. Postgres מקיים את ההבטחה שלו ושומר כל WAL segment מאז ה-<code>restart_lsn</code> של ה-slot. primary שכותב 30 GB של WAL בשעה ממלא volume של 500 GB בהרבה פחות מיום. ו-Postgres שלא יכול לכתוב WAL <strong>מפסיק לקבל כתיבות</strong> (בלוג תראה <code>PANIC: could not write to file "pg_wal/..."</code>).</p>
+<p>יש גם גרסה שקטה יותר. ה-connector בריא, אבל הטבלאות שלו שקטות בזמן שדאטהבייסים אחרים על אותו instance כותבים הרבה. ל-Debezium אין מה לאשר, ולכן ה-slot לא זז אף פעם. בשביל זה יש את שורות ה-heartbeat בקונפיגורציה: <code>heartbeat.action.query</code> עושה שינוי קטן כל כמה שניות, כך שתמיד יש מה לאשר.</p>
+<p>שאילתה אחת מראה את שני המקרים. איזה משני ה-slots האלה היה מדאיג אותך?</p>
+<pre>SELECT slot_name, plugin, active,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))         AS retained_wal,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS consumer_lag,
        wal_status, safe_wal_size
@@ -416,20 +486,22 @@ ORDER BY pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) DESC;
 
     slot_name    |  plugin  | active | retained_wal | consumer_lag | wal_status | safe_wal_size
 -----------------+----------+--------+--------------+--------------+------------+--------------
- debezium_orders | pgoutput | f      | 412 GB       | 412 GB       | extended   | 8589934592
+ debezium_orders | pgoutput | f      | 42 GB        | 42 GB        | extended   | 8589934592
  debezium_crm    | pgoutput | t      | 96 MB        | 12 kB        | reserved   | 53586690048</pre>
+<p>ה-slot בשם <code>debezium_orders</code>: אף אחד לא מחובר אליו (<code>active = f</code>), ו-42 GB של WAL מחכים. העמודה <code>safe_wal_size</code> אומרת כמה עוד אפשר לכתוב לפני שה-slot נחתך, וכאן נשארו 8 GB, כי הגדרנו גבול של 50 GB. שלושה guardrails שומרים אותך מחוץ למצב הזה:</p>
 <ul>
-<li><strong>Alert</strong> על <code>active = false</code> יותר מ-10 דקות ועל WAL שמור מעל, נגיד, 20% מהדיסק (ה-postgres_exporter חושף את <code>pg_replication_slots</code>; ב-RDS משתמשים במטריקות CloudWatch בשם <code>OldestReplicationSlotLag</code> ו-<code>TransactionLogsDiskUsage</code>).</li>
-<li><strong>תקרה</strong> עם <code>max_slot_wal_keep_size</code> (PG 13+): מעבר לה ה-slot מבוטל (<code>wal_status = lost</code>) ו-Debezium צריך snapshot מחדש — כואב, אבל ה-primary שורד.</li>
-<li><strong>מחיקה</strong> מכוונת של slots נטושים: <code>SELECT pg_drop_replication_slot('debezium_orders');</code> (רק כשהוא לא פעיל; הצרכן יצטרך snapshot חדש).</li>
+<li><strong>התראה</strong> על <code>active = false</code> יותר מ-10 דקות, ועל WAL שמור מעל, נגיד, 20% מהדיסק. ה-postgres_exporter חושף את <code>pg_replication_slots</code>, וב-RDS משתמשים במטריקות <code>OldestReplicationSlotLag</code> ו-<code>TransactionLogsDiskUsage</code> של CloudWatch.</li>
+<li><strong>תקרה</strong> עם <code>max_slot_wal_keep_size</code> (מ-PG 13). מעבר לה ה-slot מבוטל (<code>wal_status = lost</code>) ו-Debezium צריך snapshot מחדש. זה כואב, אבל ה-primary שורד.</li>
+<li><strong>מחיקה</strong> מכוונת של slots נטושים, עם <code>SELECT pg_drop_replication_slot('debezium_orders')</code>. זה עובד רק כשה-slot לא פעיל, והצרכן יצטרך snapshot חדש.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: תתייחס לכל slot כתשתית פרודקשן עם בעלים. כל slot חייב להתאים ל-connector חי ב-Git; job שבועי מוציא רשימה של slots בלי connector תואם.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: התייחס לכל slot כמו לתשתית פרודקשן עם בעלים. כל slot חייב להתאים ל-connector חי ב-Git, ו-job שבועי מוציא רשימה של slots בלי connector תואם.</blockquote>
+<p>הדאטהבייס בטוח. נשארה שאלה אחת: מה בדיוק מפרסמים לכל האחרים?</p>`
       }
     },
     {
-      h: { en: "Outbox, keys, tombstones and sinks", he: "Outbox, keys, tombstones ו-sinks" },
+      h: { en: "What to publish: the outbox, keys and deletes", he: "מה לפרסם: ה-outbox, ה-keys והמחיקות" },
       body: {
-        en: `<p>Raw table CDC leaks your internal schema to every consumer. The <strong>transactional outbox</strong> fixes that: the service writes the business row and an <code>outbox</code> row in the same transaction; Debezium captures only the outbox table and the <strong>Outbox Event Router</strong> SMT turns each row into a clean domain event.</p>
+        en: `<p>If you stream the raw <code>orders</code> table, your internal schema becomes everyone's API. The <strong>transactional outbox</strong> avoids that. The service writes the business row and a row in an <code>outbox</code> table in the same transaction, so they succeed or fail together. Debezium captures only the outbox, and a transform (SMT, single message transform) called <strong>Outbox Event Router</strong> turns each row into a clean domain event. Follow <code>aggregatetype</code> and <code>aggregateid</code> from the table to Kafka:</p>
 <pre>CREATE TABLE outbox (
   id            uuid PRIMARY KEY,
   aggregatetype text  NOT NULL,   -- "order"   -&gt; topic outbox.event.order
@@ -442,11 +514,13 @@ ORDER BY pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) DESC;
 "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
 "transforms.outbox.route.by.field": "aggregatetype",
 "transforms.outbox.table.expand.json.payload": "true"</pre>
-<p><strong>Ordering &amp; keys</strong>: Kafka orders only within a partition. Debezium keys table events by primary key and outbox events by <code>aggregateid</code>, so all changes to order o-1042 land in the same partition in commit order. Never repartition by another field downstream without understanding you lose that. The outbox row can be deleted right after insert (or by a cleanup job): Debezium already read it from the WAL.</p>
-<p><strong>Tombstones</strong>: a delete produces a <code>d</code> event followed by a record with the same key and a <code>null</code> value. On a compacted topic the tombstone lets Kafka eventually remove every message for that key — essential for GDPR deletes and keeping compacted topics small.</p>
-<p><strong>Sinks</strong>: Debezium's JDBC sink (<code>insert.mode=upsert</code>, <code>primary.key.mode=record_key</code>, <code>delete.enabled=true</code>) replicates into another DB; the Iceberg Kafka Connect sink or S3 sink feeds the lakehouse; most non-Debezium sinks want a flat row, so add the <code>ExtractNewRecordState</code> SMT (<code>io.debezium.transforms.ExtractNewRecordState</code>) to unwrap <code>after</code>. Delivery is at-least-once: sinks must upsert by key, not blindly append.</p>
-<blockquote>💡 Real world: Debezium Server (no Kafka, sends to Kinesis, Pub/Sub, Redis Streams, HTTP) and managed services (AWS DMS, Confluent's managed Debezium connectors, Google Datastream) are valid choices — the slot and WAL rules above are identical.</blockquote>`,
-        he: `<p>CDC גולמי על טבלאות חושף את הסכמה הפנימית שלך לכל צרכן. ה-<strong>transactional outbox</strong> פותר את זה: הסרוויס כותב את שורת הביזנס ושורת <code>outbox</code> באותה טרנזקציה; Debezium קורא רק את טבלת ה-outbox, וה-SMT בשם <strong>Outbox Event Router</strong> הופך כל שורה ל-domain event נקי.</p>
+<p>The first chose the topic and the second became the message key. You can delete the outbox row right after the insert, or in a cleanup job: Debezium has it from the WAL.</p>
+<p>The <strong>key</strong> matters because Kafka keeps order only within a partition. Table events are keyed by primary key and outbox events by <code>aggregateid</code>, so all the changes to order o-1042 land in the same partition, in commit order. If you repartition by another field downstream, you lose that.</p>
+<p><strong>Deletes</strong> produce two records: the <code>d</code> event, and then a <strong>tombstone</strong>, the same key with a <code>null</code> value. On a compacted topic the tombstone lets Kafka eventually remove every message with that key. You need that for GDPR deletes, and to keep compacted topics small.</p>
+<p>At the other end is a <strong>sink</strong>. Debezium's JDBC sink (<code>insert.mode=upsert</code>, <code>primary.key.mode=record_key</code>, <code>delete.enabled=true</code>) replicates into another database, and the Iceberg or S3 sinks feed the lakehouse. Most non-Debezium sinks want a flat row, so add the <code>ExtractNewRecordState</code> SMT (<code>io.debezium.transforms.ExtractNewRecordState</code>), which unwraps <code>after</code>. Delivery is at-least-once, so sinks must upsert by key and not blindly append.</p>
+<blockquote>💡 Real world: Debezium Server (no Kafka; sends to Kinesis, Pub/Sub, Redis Streams or HTTP) and managed services (AWS DMS, Confluent's managed Debezium connectors, Google Datastream) are valid choices. The slot and WAL rules above are identical.</blockquote>
+<p>Back to the order the warehouse never heard about. With an outbox and Debezium, the event exists exactly when the order exists, whatever crashes in between. The price is a slot that must never be forgotten: give it an owner, an alert and a cap. Next, see how consumers handle an event that arrives twice in <a href="#/lesson/staff-exactly-once">exactly-once</a>, and how to stop a rename from breaking them in <a href="#/lesson/data-contracts-schema-registry">data contracts</a>.</p>`,
+        he: `<p>אם תזרים את הטבלה <code>orders</code> כמו שהיא, הסכמה הפנימית שלך תהפוך ל-API של כולם. ה-<strong>transactional outbox</strong> מונע את זה. השירות כותב את שורת הביזנס ושורה בטבלת <code>outbox</code> באותה טרנזקציה, כך ששתיהן מצליחות או נכשלות יחד. Debezium קורא רק את ה-outbox, ו-transform (שנקרא SMT, קיצור של single message transform) בשם <strong>Outbox Event Router</strong> הופך כל שורה ל-domain event נקי. עקוב אחרי <code>aggregatetype</code> ואחרי <code>aggregateid</code> מהטבלה עד Kafka:</p>
 <pre>CREATE TABLE outbox (
   id            uuid PRIMARY KEY,
   aggregatetype text  NOT NULL,   -- "order"   -&gt; topic outbox.event.order
@@ -459,10 +533,12 @@ ORDER BY pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) DESC;
 "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
 "transforms.outbox.route.by.field": "aggregatetype",
 "transforms.outbox.table.expand.json.payload": "true"</pre>
-<p><strong>סדר ו-keys</strong>: Kafka שומר סדר רק בתוך partition. Debezium נותן ל-events של טבלה key לפי ה-primary key, ול-events של outbox לפי <code>aggregateid</code>, כך שכל השינויים של הזמנה o-1042 נוחתים באותו partition לפי סדר ה-commit. אל תעשה repartition לפי שדה אחר למטה בלי להבין שאתה מאבד את זה. אפשר למחוק את שורת ה-outbox מיד אחרי ה-insert (או ב-job ניקוי): Debezium כבר קרא אותה מה-WAL.</p>
-<p><strong>Tombstones</strong>: מחיקה מייצרת event עם <code>d</code> ואחריו רשומה עם אותו key וערך <code>null</code>. ב-topic עם compaction, ה-tombstone מאפשר ל-Kafka בסוף להסיר כל הודעה של ה-key הזה — קריטי למחיקות GDPR ולשמירה על topics קומפקטיים קטנים.</p>
-<p><strong>Sinks</strong>: ה-JDBC sink של Debezium (<code>insert.mode=upsert</code>, <code>primary.key.mode=record_key</code>, <code>delete.enabled=true</code>) משכפל לדאטהבייס אחר; ה-Iceberg Kafka Connect sink או S3 sink מזינים את ה-lakehouse; רוב ה-sinks שאינם של Debezium רוצים שורה שטוחה, אז מוסיפים את ה-SMT בשם <code>ExtractNewRecordState</code> (<code>io.debezium.transforms.ExtractNewRecordState</code>) כדי לחלץ את <code>after</code>. ה-delivery הוא at-least-once: sinks חייבים לעשות upsert לפי key, לא append עיוור.</p>
-<blockquote>💡 מהשטח: Debezium Server (בלי Kafka, שולח ל-Kinesis, Pub/Sub, Redis Streams, HTTP) ושירותים מנוהלים (AWS DMS, ה-connectors המנוהלים של Debezium ב-Confluent, Google Datastream) הם בחירות לגיטימיות — הכללים של ה-slot וה-WAL למעלה זהים.</blockquote>`
+<p>הראשון בחר את ה-topic, והשני הפך ל-key של ההודעה. את שורת ה-outbox אפשר למחוק מיד אחרי ה-insert, או ב-job ניקוי: ל-Debezium היא כבר מגיעה מה-WAL.</p>
+<p>ה-<strong>key</strong> חשוב כי Kafka שומר סדר רק בתוך partition. ב-events של טבלה ה-key הוא ה-primary key, וב-events של outbox הוא <code>aggregateid</code>, ולכן כל השינויים של הזמנה o-1042 נוחתים באותו partition לפי סדר ה-commit. אם תעשה repartition לפי שדה אחר בהמשך הדרך, תאבד את זה.</p>
+<p><strong>מחיקות</strong> מייצרות שתי רשומות: ה-event עם <code>d</code>, ואחריו <strong>tombstone</strong>, כלומר אותו key עם ערך <code>null</code>. ב-topic עם compaction, ה-tombstone מאפשר ל-Kafka להסיר בסוף כל הודעה עם ה-key הזה. צריך את זה למחיקות של GDPR, וכדי ש-topics כאלה יישארו קטנים.</p>
+<p>בקצה השני נמצא <strong>sink</strong>. ה-JDBC sink של Debezium (<code>insert.mode=upsert</code>, <code>primary.key.mode=record_key</code>, <code>delete.enabled=true</code>) משכפל לדאטהבייס אחר, וה-sinks של Iceberg ושל S3 מזינים את ה-lakehouse. רוב ה-sinks שאינם של Debezium רוצים שורה שטוחה, אז הוסף את ה-SMT בשם <code>ExtractNewRecordState</code> (<code>io.debezium.transforms.ExtractNewRecordState</code>), שמחלץ את <code>after</code>. ה-delivery הוא at-least-once, ולכן sinks חייבים לעשות upsert לפי key ולא append עיוור.</p>
+<blockquote>💡 מהשטח: Debezium Server (בלי Kafka, שולח ל-Kinesis, ל-Pub/Sub, ל-Redis Streams או ל-HTTP) ושירותים מנוהלים (AWS DMS, ה-connectors המנוהלים של Debezium ב-Confluent, Google Datastream) הם בחירות לגיטימיות. הכללים של ה-slot וה-WAL נשארים אותם כללים.</blockquote>
+<p>נחזור להזמנה שהמחסן לא שמע עליה. עם outbox ו-Debezium, ה-event קיים בדיוק כשההזמנה קיימת, לא משנה מה קורס באמצע. המחיר הוא slot שאסור לשכוח: תן לו בעלים, התראה ותקרה. מכאן, ראה איך צרכנים מטפלים ב-event שמגיע פעמיים בשיעור על <a href="#/lesson/staff-exactly-once">exactly-once</a>, ואיך מונעים מ-rename לשבור אותם בשיעור על <a href="#/lesson/data-contracts-schema-registry">data contracts</a>.</p>`
       }
     }
   ],
@@ -519,42 +595,51 @@ INFRA.lessons.push({
     en: "A folder of Parquet files is not a table: there are no atomic commits, no safe concurrent writers and no cheap way to find the right files. Table formats add a metadata layer (snapshots → manifests → data files) and a catalog pointer, giving S3 ACID commits, time travel, schema and partition evolution — and they need regular compaction.",
     he: "תיקייה של קבצי Parquet היא לא טבלה: אין commits אטומיים, אין כותבים מקבילים בטוחים, ואין דרך זולה למצוא את הקבצים הנכונים. Table formats מוסיפים שכבת metadata (snapshots ← manifests ← data files) ומצביע ב-catalog, ונותנים ל-S3 commits עם ACID, time travel, schema evolution ו-partition evolution — והם צריכים compaction קבוע."
   },
+  intro: {
+    en: `<p>A legal request arrives: delete everything about user 42. Your events live in S3 as Parquet, millions of files in folders by date. The user could be in any of them, a Parquet file can't be edited in place, and while you rewrite folders the analysts keep running queries on them. Somebody asks why this can't be a <code>DELETE</code>, like in a database.</p>
+<p>With a table format it can. Iceberg, Delta and Hudi add a thin layer of metadata over the same Parquet files, and the folder starts to behave like a table. We'll see how a commit works on storage that has no transactions, what the layer costs you every night, and how one table serves many engines.</p>`,
+    he: `<p>מגיעה בקשה משפטית: למחוק את כל מה שיש על משתמש 42. ה-events שלך יושבים ב-S3 בתור Parquet, מיליוני קבצים בתיקיות לפי תאריך. המשתמש יכול להיות בכל אחד מהם, אי אפשר לערוך קובץ Parquet במקום, ובזמן שאתה משכתב תיקיות האנליסטים ממשיכים להריץ עליהן שאילתות. מישהו שואל למה זה לא יכול להיות <code>DELETE</code>, כמו בדאטהבייס.</p>
+<p>עם table format זה יכול. Iceberg, Delta ו-Hudi מוסיפים שכבה דקה של metadata מעל אותם קבצי Parquet, והתיקייה מתחילה להתנהג כמו טבלה. נראה איך עובד commit על אחסון שאין בו טרנזקציות, כמה השכבה הזאת עולה לך בכל לילה, ואיך טבלה אחת משרתת הרבה מנועים.</p>`
+  },
   analogy: {
     en: "A warehouse full of boxes (Parquet files) with no inventory system: to find red shirts you open every box, and if two workers restock at the same time, shelves end up half-updated. Iceberg is the inventory ledger at the door: each page (snapshot) lists exactly which boxes make up the stock right now, with notes on what's in each box. Restocking means writing a new page and swapping the bookmark in one move. Want last Tuesday's stock? Read last Tuesday's page.",
     he: "מחסן מלא קופסאות (קבצי Parquet) בלי מערכת מלאי: כדי למצוא חולצות אדומות פותחים כל קופסה, ואם שני עובדים ממלאים מלאי באותו זמן, המדפים נשארים חצי מעודכנים. Iceberg הוא ספר המלאי בכניסה: כל עמוד (snapshot) מפרט בדיוק אילו קופסאות מרכיבות את המלאי עכשיו, עם הערות על מה יש בכל קופסה. למלא מלאי זה לכתוב עמוד חדש ולהזיז את הסימנייה בתנועה אחת. רוצה את המלאי של יום שלישי שעבר? קורא את העמוד של יום שלישי."
   },
   sections: [
     {
-      h: { en: "Why Parquet files alone aren't enough", he: "למה קבצי Parquet לבד לא מספיקים" },
+      h: { en: "Why a folder of Parquet files isn't a table", he: "למה תיקייה של קבצי Parquet היא לא טבלה" },
       body: {
-        en: `<p>The Hive-style lake was <code>s3://lake/events/dt=2026-11-14/part-0001.parquet</code> and a metastore that only knew partition folders. Its problems:</p>
+        en: `<p>The classic data lake, in the style of Hive, was a set of paths such as <code>s3://lake/events/dt=2026-11-14/part-0001.parquet</code>, and a metastore that knew only the partition folders. Nobody recorded which files belong to the table. Most of its problems come from that:</p>
 <ul>
-<li><strong>No atomicity</strong>: a job writing 200 files that fails at file 120 leaves a half-written partition that readers happily query.</li>
-<li><strong>No isolation</strong>: a reader listing the folder during an overwrite sees a mix of old and new files.</li>
-<li><strong>Slow planning</strong>: S3 LIST returns 1,000 keys per call; a table with 2M files needs 2,000 sequential LIST calls just to plan a query.</li>
-<li><strong>Updates/deletes</strong> (GDPR "delete user 42") mean rewriting whole partitions by hand.</li>
-<li><strong>Schema drift</strong>: renaming a column, or files written with different types, breaks readers.</li>
-<li><strong>Partitioning leaks to users</strong>: forget <code>WHERE dt = ...</code> and you scan the whole table.</li>
+<li><strong>No atomicity:</strong> a job that writes 200 files and fails at file 120 leaves a half-written partition, and readers happily query it.</li>
+<li><strong>No isolation:</strong> a reader that lists the folder during an overwrite sees a mix of old and new files.</li>
+<li><strong>Slow planning:</strong> S3 LIST returns 1,000 keys per call, so a table with 2M files needs 2,000 LIST calls just to plan a query.</li>
+<li><strong>Updates and deletes:</strong> our user 42 means rewriting whole partitions by hand.</li>
+<li><strong>Schema drift:</strong> a renamed column, or files written with different types, breaks readers.</li>
+<li><strong>Partitions leak to users:</strong> forget <code>WHERE dt = ...</code> and you scan the whole table.</li>
 </ul>
-<p>A <strong>table format</strong> keeps the data in plain Parquet (or ORC/Avro) but adds metadata files describing which files form the table at each version, plus per-file column statistics (min/max, null counts) for pruning. A single atomic operation — swapping one pointer — commits a new version.</p>
-<blockquote>💡 Real world: Iceberg was created at Netflix (2017) because their Hive tables had tens of millions of files and S3 listing alone took minutes; Delta Lake came from Databricks; Hudi from Uber, built for fast upserts of CDC data into the lake.</blockquote>`,
-        he: `<p>ה-lake בסגנון Hive היה <code>s3://lake/events/dt=2026-11-14/part-0001.parquet</code> ו-metastore שהכיר רק תיקיות של partitions. הבעיות שלו:</p>
+<p>A <strong>table format</strong> leaves the data in plain Parquet (or ORC/Avro) and adds the missing record: metadata files that say which files form the table at each version, with statistics per column in every file (min/max, null counts). A new version is committed by one atomic operation, swapping one pointer.</p>
+<blockquote>💡 Real world: Iceberg was created at Netflix (2017) because their Hive tables had tens of millions of files and S3 listing alone took minutes. Delta Lake came from Databricks. Hudi came from Uber, built for fast upserts of CDC data into the lake.</blockquote>
+<p>How can swapping one pointer be enough? Let's follow it in Iceberg.</p>`,
+        he: `<p>ה-data lake הקלאסי, בסגנון Hive, היה אוסף של נתיבים כמו <code>s3://lake/events/dt=2026-11-14/part-0001.parquet</code>, ו-metastore שהכיר רק את תיקיות ה-partitions. אף אחד לא רשם אילו קבצים שייכים לטבלה. רוב הבעיות שלו נובעות מזה:</p>
 <ul>
-<li><strong>אין אטומיות</strong>: job שכותב 200 קבצים ונכשל בקובץ 120 משאיר partition חצי כתוב שקוראים מתשאלים בשמחה.</li>
-<li><strong>אין isolation</strong>: קורא שעושה list לתיקייה בזמן overwrite רואה ערבוב של קבצים ישנים וחדשים.</li>
-<li><strong>Planning איטי</strong>: S3 LIST מחזיר 1,000 keys לקריאה; טבלה עם 2M קבצים צריכה 2,000 קריאות LIST רצופות רק כדי לתכנן שאילתה.</li>
-<li><strong>Updates ו-deletes</strong> (GDPR "תמחק את משתמש 42") אומרים לשכתב partitions שלמים ידנית.</li>
-<li><strong>Schema drift</strong>: שינוי שם של עמודה, או קבצים שנכתבו עם טיפוסים שונים, שוברים את הקוראים.</li>
-<li><strong>החלוקה ל-partitions דולפת למשתמשים</strong>: שכחת <code>WHERE dt = ...</code> וסרקת את כל הטבלה.</li>
+<li><strong>אין אטומיות:</strong> job שכותב 200 קבצים ונכשל בקובץ 120 משאיר partition חצי כתוב, והקוראים מתשאלים אותו בשמחה.</li>
+<li><strong>אין isolation:</strong> מי שעושה list לתיקייה בזמן overwrite רואה ערבוב של קבצים ישנים וחדשים.</li>
+<li><strong>Planning איטי:</strong> S3 LIST מחזיר 1,000 keys בכל קריאה, ולכן טבלה עם 2M קבצים צריכה 2,000 קריאות LIST רק כדי לתכנן שאילתה.</li>
+<li><strong>עדכונים ומחיקות:</strong> משתמש 42 שלנו אומר לשכתב partitions שלמים ידנית.</li>
+<li><strong>Schema drift:</strong> עמודה שהשם שלה השתנה, או קבצים שנכתבו עם טיפוסים שונים, שוברים את הקוראים.</li>
+<li><strong>ה-partitions דולפים למשתמשים:</strong> שכחת <code>WHERE dt = ...</code> וסרקת את כל הטבלה.</li>
 </ul>
-<p><strong>Table format</strong> משאיר את הנתונים כ-Parquet רגיל (או ORC/Avro) אבל מוסיף קבצי metadata שמתארים אילו קבצים מרכיבים את הטבלה בכל גרסה, ועוד סטטיסטיקות לכל עמודה בכל קובץ (min/max, ספירת nulls) בשביל pruning. פעולה אטומית אחת — החלפת מצביע אחד — עושה commit לגרסה חדשה.</p>
-<blockquote>💡 מהשטח: Iceberg נוצר ב-Netflix (2017) כי לטבלאות ה-Hive שלהם היו עשרות מיליוני קבצים ורק ה-listing ב-S3 לקח דקות; Delta Lake הגיע מ-Databricks; Hudi מ-Uber, ונבנה בשביל upserts מהירים של נתוני CDC לתוך ה-lake.</blockquote>`
+<p><strong>Table format</strong> משאיר את הנתונים ב-Parquet רגיל (או ORC/Avro) ומוסיף את הרישום החסר: קבצי metadata שאומרים אילו קבצים מרכיבים את הטבלה בכל גרסה, עם סטטיסטיקות לכל עמודה בכל קובץ (min/max, ספירת nulls). גרסה חדשה נכנסת לתוקף בפעולה אטומית אחת: החלפה של מצביע אחד.</p>
+<blockquote>💡 מהשטח: Iceberg נוצר ב-Netflix (2017), כי לטבלאות ה-Hive שלהם היו עשרות מיליוני קבצים ורק ה-listing ב-S3 לקח דקות. Delta Lake הגיע מ-Databricks. Hudi הגיע מ-Uber, ונבנה בשביל upserts מהירים של נתוני CDC לתוך ה-lake.</blockquote>
+<p>איך החלפה של מצביע אחד יכולה להספיק? נעקוב אחריה ב-Iceberg.</p>`
       }
     },
     {
-      h: { en: "Apache Iceberg: metadata tree, snapshots and time travel", he: "Apache Iceberg: עץ ה-metadata, snapshots ו-time travel" },
+      h: { en: "Iceberg: a tree of metadata and one pointer", he: "Iceberg: עץ של metadata ומצביע אחד" },
       body: {
-        en: `<pre>catalog:  db.events -&gt; s3://lake/events/metadata/00042-a1b2.metadata.json
+        en: `<p>An Iceberg table is a tree. Read it from the top, and notice that every level points to files that never change after they are written:</p>
+<pre>catalog:  db.events -&gt; s3://lake/events/metadata/00042-a1b2.metadata.json
                          |  schema(s) with column IDs, partition spec(s), snapshot list
                          v
            snap-8812 manifest list (Avro)  -- one per snapshot
@@ -564,8 +649,8 @@ INFRA.lessons.push({
                          |  path, partition, record count, per-column min/max/nulls
                          v
            data files (Parquet)  +  delete files (position / equality / deletion vectors)</pre>
-<p>A <strong>commit</strong>: write new data files → write new manifests → write a new manifest list → write a new <code>metadata.json</code> → ask the catalog to atomically swap the pointer <em>if it still points to the version I started from</em> (optimistic concurrency). If another writer won, retry on top of the new version. Readers always see one complete snapshot.</p>
-<p>Query planning reads the manifest list and manifests (a few files), pruning by partition ranges and column min/max — no S3 LIST at all.</p>
+<p>Only the first line can change: the catalog's pointer to the current <code>metadata.json</code>. A <strong>commit</strong> therefore builds from the bottom up. The writer writes new data files, new manifests, a new manifest list and a new <code>metadata.json</code>. Then it asks the catalog to swap the pointer <em>if it still points to the version I started from</em>. If another writer won, it retries on top of the new version (optimistic concurrency). A reader follows the pointer once and always sees one complete version, called a <strong>snapshot</strong>.</p>
+<p>The tree also makes planning cheap. The engine reads the manifest list and a few manifests, skips files by partition ranges and column min/max, and never calls S3 LIST. In SQL it all looks like an ordinary table. Look at the <code>PARTITIONED BY</code> line and at the <code>WHERE</code> under it:</p>
 <pre>-- Spark SQL
 CREATE TABLE lake.db.events (
   event_id STRING, user_id BIGINT, event_ts TIMESTAMP, type STRING, payload STRING)
@@ -583,8 +668,12 @@ SELECT snapshot_id, committed_at, operation, summary['added-records'] FROM lake.
 ALTER TABLE lake.db.events ADD COLUMN country STRING;
 ALTER TABLE lake.db.events RENAME COLUMN type TO event_type;   -- safe: columns are tracked by ID
 ALTER TABLE lake.db.events REPLACE PARTITION FIELD days(event_ts) WITH hours(event_ts);  -- new data only</pre>
-<p><strong>Hidden partitioning</strong>: the partition value is derived by a transform (<code>days</code>, <code>hours</code>, <code>bucket</code>, <code>truncate</code>) from a real column, so users filter on <code>event_ts</code> and Iceberg prunes; nobody needs to know the layout. <strong>Partition evolution</strong> changes the spec for new data while old files keep the old spec. <strong>Row-level deletes</strong>: copy-on-write (rewrite affected files; fast reads) or merge-on-read (write small delete files; fast writes, readers merge). Spec v3 adds deletion vectors, row lineage and new types (variant, geo).</p>`,
-        he: `<pre>catalog:  db.events -&gt; s3://lake/events/metadata/00042-a1b2.metadata.json
+<p>The query filters on <code>event_ts</code>, a real column, and Iceberg works out the day by itself. This is <strong>hidden partitioning</strong>: the partition value comes from a transform (<code>days</code>, <code>hours</code>, <code>bucket</code>, <code>truncate</code>), so nobody needs to know the layout. Time travel is simply reading an older snapshot.</p>
+<p>The last block changes only metadata. A rename is safe because columns are tracked by ID. The new partitioning applies to new data, while old files keep the old one (<strong>partition evolution</strong>).</p>
+<p>And our <code>DELETE</code>? There are two ways to do it. <strong>Copy-on-write</strong> rewrites the affected files, so reads stay fast. <strong>Merge-on-read</strong> writes small delete files, so the write is fast and readers do the merging. Version 3 of the Iceberg spec adds deletion vectors, row lineage and new types (variant, geo).</p>
+<p>Everything rests on that one pointer, so who keeps it?</p>`,
+        he: `<p>טבלת Iceberg היא עץ. קרא אותו מלמעלה, ושים לב שכל רמה מצביעה על קבצים שלא משתנים אחרי שנכתבו:</p>
+<pre>catalog:  db.events -&gt; s3://lake/events/metadata/00042-a1b2.metadata.json
                          |  schema(s) with column IDs, partition spec(s), snapshot list
                          v
            snap-8812 manifest list (Avro)  -- one per snapshot
@@ -594,8 +683,8 @@ ALTER TABLE lake.db.events REPLACE PARTITION FIELD days(event_ts) WITH hours(eve
                          |  path, partition, record count, per-column min/max/nulls
                          v
            data files (Parquet)  +  delete files (position / equality / deletion vectors)</pre>
-<p><strong>Commit</strong>: כותבים data files חדשים ← כותבים manifests חדשים ← כותבים manifest list חדש ← כותבים <code>metadata.json</code> חדש ← מבקשים מה-catalog להחליף את המצביע באופן אטומי <em>אם הוא עדיין מצביע על הגרסה שממנה התחלתי</em> (optimistic concurrency). אם כותב אחר ניצח, מנסים שוב מעל הגרסה החדשה. קוראים תמיד רואים snapshot שלם אחד.</p>
-<p>ה-planning של שאילתה קורא את ה-manifest list וה-manifests (כמה קבצים בודדים), ועושה pruning לפי טווחי partitions ו-min/max של עמודות — בלי שום S3 LIST.</p>
+<p>רק השורה הראשונה יכולה להשתנות: המצביע של ה-catalog ל-<code>metadata.json</code> הנוכחי. לכן <strong>commit</strong> נבנה מלמטה למעלה. הכותב כותב data files חדשים, manifests חדשים, manifest list חדש ו-<code>metadata.json</code> חדש. אחר כך הוא מבקש מה-catalog להחליף את המצביע <em>אם הוא עדיין מצביע על הגרסה שממנה התחלתי</em>. אם כותב אחר ניצח, הוא מנסה שוב מעל הגרסה החדשה (optimistic concurrency). מי שקורא עוקב אחרי המצביע פעם אחת, ותמיד רואה גרסה שלמה אחת, שנקראת <strong>snapshot</strong>.</p>
+<p>העץ גם הופך את ה-planning לזול. המנוע קורא את ה-manifest list וכמה manifests, מדלג על קבצים לפי טווחי partitions ולפי min/max של עמודות, ולא קורא ל-S3 LIST אף פעם. ב-SQL הכול נראה כמו טבלה רגילה. הסתכל על השורה <code>PARTITIONED BY</code> ועל ה-<code>WHERE</code> שמתחתיה:</p>
 <pre>-- Spark SQL
 CREATE TABLE lake.db.events (
   event_id STRING, user_id BIGINT, event_ts TIMESTAMP, type STRING, payload STRING)
@@ -613,48 +702,56 @@ SELECT snapshot_id, committed_at, operation, summary['added-records'] FROM lake.
 ALTER TABLE lake.db.events ADD COLUMN country STRING;
 ALTER TABLE lake.db.events RENAME COLUMN type TO event_type;   -- safe: columns are tracked by ID
 ALTER TABLE lake.db.events REPLACE PARTITION FIELD days(event_ts) WITH hours(event_ts);  -- new data only</pre>
-<p><strong>Hidden partitioning</strong>: ערך ה-partition נגזר מ-transform (<code>days</code>, <code>hours</code>, <code>bucket</code>, <code>truncate</code>) על עמודה אמיתית, כך שמשתמשים מסננים לפי <code>event_ts</code> ו-Iceberg עושה pruning; אף אחד לא צריך להכיר את המבנה. <strong>Partition evolution</strong> משנה את ה-spec לנתונים חדשים, בזמן שקבצים ישנים שומרים את ה-spec הישן. <strong>Row-level deletes</strong>: copy-on-write (משכתבים את הקבצים שהושפעו; קריאות מהירות) או merge-on-read (כותבים delete files קטנים; כתיבות מהירות, והקוראים ממזגים). Spec v3 מוסיף deletion vectors, row lineage וטיפוסים חדשים (variant, geo).</p>`
+<p>השאילתה מסננת לפי <code>event_ts</code>, עמודה אמיתית, ו-Iceberg מבין לבד באיזה יום מדובר. זה <strong>hidden partitioning</strong>: ערך ה-partition מגיע מ-transform (<code>days</code>, <code>hours</code>, <code>bucket</code>, <code>truncate</code>), ולכן אף אחד לא צריך להכיר את המבנה. Time travel הוא פשוט קריאה של snapshot ישן יותר.</p>
+<p>הבלוק האחרון משנה רק metadata. שינוי שם של עמודה בטוח, כי העמודות מזוהות לפי ID. החלוקה החדשה חלה על נתונים חדשים, וקבצים ישנים נשארים עם הישנה (<strong>partition evolution</strong>).</p>
+<p>ומה עם ה-<code>DELETE</code> שלנו? יש שתי דרכים לבצע אותו. <strong>Copy-on-write</strong> משכתב את הקבצים שהושפעו, ולכן הקריאות נשארות מהירות. <strong>Merge-on-read</strong> כותב delete files קטנים, ולכן הכתיבה מהירה והקוראים הם שממזגים. גרסה 3 של ה-spec של Iceberg מוסיפה deletion vectors, row lineage וטיפוסים חדשים (variant ו-geo).</p>
+<p>הכול נשען על המצביע האחד הזה. אז מי שומר אותו?</p>`
       }
     },
     {
-      h: { en: "Delta Lake, Hudi, and catalogs", he: "Delta Lake, Hudi ו-catalogs" },
+      h: { en: "The catalog, and how Delta and Hudi differ", he: "ה-catalog, ובמה Delta ו-Hudi שונים" },
       body: {
-        en: `<table>
+        en: `<p>First, the two other formats. They solve the same problem, and the row that separates them is how a commit becomes atomic:</p>
+<table>
 <tr><th></th><th>Iceberg</th><th>Delta Lake</th><th>Hudi</th></tr>
 <tr><td>Metadata</td><td>metadata.json → manifest list → manifests</td><td><code>_delta_log/</code> JSON commit per version + Parquet checkpoint every 10 commits</td><td><code>.hoodie/</code> timeline of instants + metadata table</td></tr>
 <tr><td>Commit</td><td>Atomic pointer swap in a catalog</td><td>Atomic "create if not exists" of <code>000…N.json</code> (S3 needs conditional writes or a coordinator)</td><td>Timeline instant + locks for multi-writer</td></tr>
 <tr><td>Strength</td><td>Engine-neutral, widest ecosystem, hidden partitioning</td><td>Deep Spark/Databricks integration, liquid clustering, OPTIMIZE/ZORDER</td><td>Streaming upserts, record-level index, MOR tables</td></tr>
 </table>
-<p>The market has converged on Iceberg as the interchange format: Delta's <strong>UniForm</strong> writes Iceberg metadata alongside Delta, and Apache XTable translates between all three.</p>
-<p>The <strong>catalog</strong> is what makes a commit atomic and lets engines find tables:</p>
+<p>The market has converged on Iceberg as the format for exchange. Delta's <strong>UniForm</strong> writes Iceberg metadata alongside its own, and Apache XTable translates between all three.</p>
+<p>In Iceberg, the pointer lives in a <strong>catalog</strong>. It makes the commit atomic, and engines ask it where a table is. These are the ones you'll meet:</p>
 <ul>
-<li><strong>Hive Metastore</strong> — legacy, still everywhere.</li>
-<li><strong>AWS Glue Data Catalog</strong> — default on AWS; Athena, EMR, Redshift Spectrum read it; also exposes an Iceberg REST endpoint.</li>
-<li><strong>Iceberg REST catalog</strong> — an open HTTP spec (<code>GET /v1/namespaces/db/tables/events</code>) so any engine talks to any catalog; implementations: Apache Polaris, Nessie (Git-like branches), Gravitino, Lakekeeper, Snowflake Open Catalog, S3 Tables, Glue.</li>
-<li><strong>Unity Catalog</strong> — Databricks' governance catalog (open-sourced 2024), Delta + Iceberg, with permissions and lineage.</li>
+<li><strong>Hive Metastore:</strong> legacy, and still everywhere.</li>
+<li><strong>AWS Glue Data Catalog:</strong> the default on AWS, read by Athena, EMR and Redshift Spectrum. It also exposes an Iceberg REST endpoint.</li>
+<li><strong>Iceberg REST catalog:</strong> an open HTTP spec (<code>GET /v1/namespaces/db/tables/events</code>) that lets any engine talk to any catalog. Implementations: Apache Polaris, Nessie (Git-like branches), Gravitino, Lakekeeper, Snowflake Open Catalog, S3 Tables, Glue.</li>
+<li><strong>Unity Catalog:</strong> the governance catalog of Databricks (open-sourced 2024), for Delta and Iceberg, with permissions and lineage.</li>
 </ul>
-<blockquote>⚠️ Production tip: the catalog is also your security boundary. Engines that bypass it and read <code>s3://lake/</code> directly skip permissions and can read uncommitted or deleted files. Prefer credential vending (the REST catalog hands short-lived, table-scoped S3 credentials) over broad bucket IAM roles.</blockquote>`,
-        he: `<table>
+<blockquote>⚠️ Production tip: the catalog is also your security boundary. An engine that reads <code>s3://lake/</code> directly skips the permissions and can read uncommitted or deleted files. Prefer credential vending, where the REST catalog hands out short-lived S3 credentials for one table, over broad IAM roles on the bucket.</blockquote>
+<p>So commits are safe and cheap. Cheap enough that a streaming job makes one every minute, and that creates the next problem.</p>`,
+        he: `<p>קודם, שני הפורמטים האחרים. הם פותרים את אותה בעיה, והשורה שמבדילה ביניהם היא איך commit הופך לאטומי:</p>
+<table>
 <tr><th></th><th>Iceberg</th><th>Delta Lake</th><th>Hudi</th></tr>
 <tr><td>Metadata</td><td>metadata.json → manifest list → manifests</td><td><code>_delta_log/</code> JSON commit לכל גרסה ועוד Parquet checkpoint כל 10 commits</td><td><code>.hoodie/</code> timeline של instants ועוד metadata table</td></tr>
 <tr><td>Commit</td><td>החלפה אטומית של מצביע ב-catalog</td><td>יצירה אטומית "רק אם לא קיים" של <code>000…N.json</code> (ב-S3 צריך conditional writes או coordinator)</td><td>Instant ב-timeline ועוד locks לכמה כותבים</td></tr>
 <tr><td>חוזקה</td><td>ניטרלי למנועים, האקוסיסטם הכי רחב, hidden partitioning</td><td>אינטגרציה עמוקה עם Spark ו-Databricks, liquid clustering, OPTIMIZE/ZORDER</td><td>Upserts בסטרימינג, record-level index, טבלאות MOR</td></tr>
 </table>
-<p>השוק התכנס ל-Iceberg כפורמט ההחלפה: ה-<strong>UniForm</strong> של Delta כותב metadata של Iceberg לצד Delta, ו-Apache XTable מתרגם בין שלושתם.</p>
-<p>ה-<strong>catalog</strong> הוא מה שהופך commit לאטומי ומאפשר למנועים למצוא טבלאות:</p>
+<p>השוק התכנס ל-Iceberg בתור הפורמט המשותף. ה-<strong>UniForm</strong> של Delta כותב metadata של Iceberg לצד שלו, ו-Apache XTable מתרגם בין שלושתם.</p>
+<p>ב-Iceberg, המצביע יושב ב-<strong>catalog</strong>. הוא הופך את ה-commit לאטומי, והמנועים שואלים אותו איפה נמצאת טבלה. אלה שתפגוש:</p>
 <ul>
-<li><strong>Hive Metastore</strong> — legacy, עדיין בכל מקום.</li>
-<li><strong>AWS Glue Data Catalog</strong> — ברירת המחדל ב-AWS; Athena, EMR ו-Redshift Spectrum קוראים ממנו; חושף גם endpoint של Iceberg REST.</li>
-<li><strong>Iceberg REST catalog</strong> — spec פתוח מעל HTTP (<code>GET /v1/namespaces/db/tables/events</code>) כך שכל מנוע מדבר עם כל catalog; מימושים: Apache Polaris, Nessie (branches בסגנון Git), Gravitino, Lakekeeper, Snowflake Open Catalog, S3 Tables, Glue.</li>
-<li><strong>Unity Catalog</strong> — ה-catalog של Databricks לממשל נתונים (קוד פתוח מ-2024), Delta ו-Iceberg, עם הרשאות ו-lineage.</li>
+<li><strong>Hive Metastore:</strong> legacy, ועדיין בכל מקום.</li>
+<li><strong>AWS Glue Data Catalog:</strong> ברירת המחדל ב-AWS. ממנו קוראים Athena, EMR ו-Redshift Spectrum, והוא חושף גם endpoint של Iceberg REST.</li>
+<li><strong>Iceberg REST catalog:</strong> spec פתוח מעל HTTP (<code>GET /v1/namespaces/db/tables/events</code>) שמאפשר לכל מנוע לדבר עם כל catalog. יש לו מימושים רבים: Apache Polaris, Nessie (branches בסגנון Git), Gravitino, Lakekeeper, Snowflake Open Catalog, S3 Tables וגם Glue.</li>
+<li><strong>Unity Catalog:</strong> ה-catalog של Databricks לממשל נתונים (קוד פתוח מ-2024), ל-Delta ול-Iceberg, עם הרשאות ו-lineage.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: ה-catalog הוא גם גבול האבטחה שלך. מנועים שעוקפים אותו וקוראים את <code>s3://lake/</code> ישירות מדלגים על הרשאות ויכולים לקרוא קבצים שלא עברו commit או שנמחקו. עדיף credential vending (ה-REST catalog נותן credentials קצרי-חיים ל-S3, מוגבלים לטבלה) על פני IAM roles רחבים לכל ה-bucket.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ה-catalog הוא גם גבול האבטחה שלך. מנוע שקורא את <code>s3://lake/</code> ישירות מדלג על ההרשאות, ויכול לקרוא קבצים שלא עברו commit או שנמחקו. העדף credential vending, שבו ה-REST catalog מחלק credentials קצרי-חיים ל-S3 עבור טבלה אחת, על פני IAM roles רחבים על כל ה-bucket.</blockquote>
+<p>אז commits הם בטוחים וזולים. כל כך זולים ש-job של סטרימינג עושה אחד בכל דקה, וזה יוצר את הבעיה הבאה.</p>`
       }
     },
     {
-      h: { en: "Compaction and the small-files problem", he: "Compaction ובעיית הקבצים הקטנים" },
+      h: { en: "The nightly bill: small files and compaction", he: "החשבון של כל לילה: קבצים קטנים ו-compaction" },
       body: {
-        en: `<p>A streaming writer (Flink, Kafka Connect) commits every 1-5 minutes. 48 parallel writers × 1 commit/min × 1,440 min = <strong>~70,000 files a day</strong>, each a few MB. Every file costs an S3 GET (~$0.0004 per 1,000 and ~10-50 ms of latency), a manifest entry, and Parquet footer parsing. Queries that took 4 s now take 2 minutes. Target <strong>128-512 MB</strong> files.</p>
+        en: `<p>A streaming writer (Flink, Kafka Connect) commits every 1-5 minutes. Do the math for 48 parallel writers and one commit a minute: 48 × 1,440 min = <strong>~70,000 files a day</strong>, each a few MB. Every file costs an S3 GET (~$0.0004 per 1,000 requests, and ~10-50 ms of latency), a manifest entry, and parsing of a Parquet footer. A query that took 4 s now takes 2 minutes.</p>
+<p>The cure is <strong>compaction</strong>: rewriting many small files into files of <strong>128-512 MB</strong>. It is one of four maintenance jobs you schedule daily or hourly. Look for what each call cleans up:</p>
 <pre>-- Iceberg maintenance (Spark procedures), typically scheduled daily/hourly
 CALL lake.system.rewrite_data_files(
   table =&gt; 'db.events',
@@ -670,13 +767,12 @@ CALL lake.system.remove_orphan_files(table =&gt; 'db.events', older_than =&gt; T
 -- Delta equivalents
 OPTIMIZE events WHERE event_date &gt;= current_date() - 2 ZORDER BY (user_id);
 VACUUM events RETAIN 168 HOURS;</pre>
-<ul>
-<li><strong>Expire snapshots</strong> or storage grows forever: deleted rows are still referenced by old snapshots. Expiring also defines how far back time travel works.</li>
-<li><strong>Compaction conflicts</strong>: compaction commits can conflict with a streaming writer's commits on the same partitions; compact partitions that are no longer being written (yesterday), or enable <code>partial-progress.enabled</code>.</li>
-<li>Merge-on-read tables accumulate delete files; compaction must also apply them, or reads slow down steadily.</li>
-</ul>
-<blockquote>💡 Real world: <strong>Amazon S3 Tables</strong> (GA Dec 2024) are "table buckets" that store Iceberg tables with automatic compaction, snapshot expiry and orphan cleanup built in, plus an Iceberg REST endpoint. Managed alternatives: Glue automatic compaction, Databricks predictive optimization, Snowflake-managed Iceberg tables.</blockquote>`,
-        he: `<p>כותב סטרימינג (Flink, Kafka Connect) עושה commit כל 1-5 דקות. 48 כותבים במקביל × commit אחד בדקה × 1,440 דקות = <strong>~70,000 קבצים ביום</strong>, כל אחד כמה MB. כל קובץ עולה GET של S3 (~$0.0004 לכל 1,000 ועוד ~10-50 ms של latency), רשומה ב-manifest, ו-parsing של ה-footer של Parquet. שאילתות שלקחו 4 שניות לוקחות עכשיו 2 דקות. היעד: קבצים של <strong>128-512 MB</strong>.</p>
+<p>The first call merges and sorts the data files of the last two days, and the second does the same for manifests. <strong>Expiring snapshots</strong> is what frees storage: until then, deleted rows are still referenced by old snapshots. It also decides how far back time travel works. The last call removes files that no snapshot references, such as those of a writer that crashed.</p>
+<p>Two things to watch. Compaction is also a commit, so it can <strong>conflict</strong> with a streaming writer on the same partitions. Compact partitions that are no longer written (yesterday), or enable <code>partial-progress.enabled</code>. And in merge-on-read tables compaction must also apply the delete files, or reads slow down steadily.</p>
+<blockquote>💡 Real world: <strong>Amazon S3 Tables</strong> (GA Dec 2024) are "table buckets" that store Iceberg tables with compaction, snapshot expiry and orphan cleanup built in, plus an Iceberg REST endpoint. Other managed options: Glue automatic compaction, Databricks predictive optimization, Snowflake-managed Iceberg tables.</blockquote>
+<p>A table that is looked after can now be opened to everyone who wants to read it.</p>`,
+        he: `<p>כותב סטרימינג (Flink, Kafka Connect) עושה commit כל 1-5 דקות. חשב את זה ל-48 כותבים במקביל עם commit אחד בדקה: 48 כפול 1,440 דקות זה <strong>~70,000 קבצים ביום</strong>, כל אחד כמה MB. כל קובץ עולה GET של S3 (~$0.0004 לכל 1,000 בקשות, ועוד ~10-50 ms של latency), רשומה ב-manifest, ו-parsing של footer ב-Parquet. שאילתה שלקחה 4 שניות לוקחת עכשיו 2 דקות.</p>
+<p>התרופה היא <strong>compaction</strong>: שכתוב של הרבה קבצים קטנים לקבצים של <strong>128-512 MB</strong>. זו אחת מארבע עבודות תחזוקה שמתזמנים פעם ביום או פעם בשעה. חפש מה כל קריאה מנקה:</p>
 <pre>-- Iceberg maintenance (Spark procedures), typically scheduled daily/hourly
 CALL lake.system.rewrite_data_files(
   table =&gt; 'db.events',
@@ -692,18 +788,16 @@ CALL lake.system.remove_orphan_files(table =&gt; 'db.events', older_than =&gt; T
 -- Delta equivalents
 OPTIMIZE events WHERE event_date &gt;= current_date() - 2 ZORDER BY (user_id);
 VACUUM events RETAIN 168 HOURS;</pre>
-<ul>
-<li><strong>Expire snapshots</strong>, אחרת האחסון גדל לנצח: שורות שנמחקו עדיין מוחזקות על ידי snapshots ישנים. ה-expire גם קובע כמה אחורה time travel עובד.</li>
-<li><strong>התנגשויות של compaction</strong>: commits של compaction יכולים להתנגש ב-commits של כותב סטרימינג על אותם partitions; עושים compaction ל-partitions שכבר לא נכתבים (אתמול), או מפעילים <code>partial-progress.enabled</code>.</li>
-<li>טבלאות merge-on-read צוברות delete files; ה-compaction חייב גם להחיל אותם, אחרת הקריאות הולכות ומאטות.</li>
-</ul>
-<blockquote>💡 מהשטח: <strong>Amazon S3 Tables</strong> (GA בדצמבר 2024) הם "table buckets" ששומרים טבלאות Iceberg עם compaction אוטומטי, expire של snapshots וניקוי orphans מובנים, ועוד endpoint של Iceberg REST. חלופות מנוהלות: automatic compaction של Glue, predictive optimization של Databricks, וטבלאות Iceberg מנוהלות ב-Snowflake.</blockquote>`
+<p>הקריאה הראשונה ממזגת וממיינת את ה-data files של היומיים האחרונים, והשנייה עושה אותו דבר ל-manifests. <strong>Expire של snapshots</strong> הוא מה שמפנה אחסון: עד אז, snapshots ישנים עדיין מחזיקים את השורות שנמחקו. הוא גם קובע כמה אחורה time travel עובד. הקריאה האחרונה מסירה קבצים שאף snapshot לא מצביע עליהם, למשל של כותב שקרס.</p>
+<p>יש שני דברים שכדאי לשים לב אליהם. Compaction הוא גם commit, ולכן הוא יכול <strong>להתנגש</strong> עם כותב סטרימינג על אותם partitions. עשה compaction ל-partitions שכבר לא נכתבים (אתמול), או הפעל <code>partial-progress.enabled</code>. ובטבלאות merge-on-read ה-compaction חייב גם להחיל את ה-delete files, אחרת הקריאות הולכות ומאטות.</p>
+<blockquote>💡 מהשטח: <strong>Amazon S3 Tables</strong> (GA בדצמבר 2024) הם "table buckets" ששומרים טבלאות Iceberg עם compaction, expire של snapshots וניקוי orphans מובנים, ועוד endpoint של Iceberg REST. יש עוד אפשרויות מנוהלות: automatic compaction של Glue, predictive optimization של Databricks, וטבלאות Iceberg מנוהלות ב-Snowflake.</blockquote>
+<p>טבלה שמטפלים בה אפשר לפתוח לכל מי שרוצה לקרוא אותה.</p>`
       }
     },
     {
-      h: { en: "Engines: one table, many readers", he: "מנועים: טבלה אחת, הרבה קוראים" },
+      h: { en: "One table, many engines, and user 42", he: "טבלה אחת, הרבה מנועים, ומשתמש 42" },
       body: {
-        en: `<p>The point of an open table format is that storage and compute are decoupled: the same Iceberg table is written by Flink and read by five engines.</p>
+        en: `<p>The point of an open format is that storage and compute are separate. The same Iceberg table can be written by Flink and read by five engines, each for what it does well:</p>
 <table>
 <tr><th>Engine</th><th>Typical role</th></tr>
 <tr><td>Spark</td><td>Heavy ETL, MERGE INTO upserts, maintenance procedures</td></tr>
@@ -713,6 +807,7 @@ VACUUM events RETAIN 168 HOURS;</pre>
 <tr><td>Snowflake, BigQuery, Redshift</td><td>Warehouse engines reading/writing external Iceberg tables</td></tr>
 <tr><td>DuckDB</td><td>Single-node analytics on a laptop or Lambda via the <code>iceberg</code> extension</td></tr>
 </table>
+<p>Here are two of them on our lake. Spark applies a batch of changes that came from Debezium, and DuckDB reads a table from a laptop:</p>
 <pre>-- CDC upsert into Iceberg (Spark), from a staged batch of Debezium changes
 MERGE INTO lake.db.customers t
 USING (SELECT * FROM staged_changes) s
@@ -724,8 +819,10 @@ WHEN NOT MATCHED AND s.op != 'd' THEN INSERT *;
 -- DuckDB
 INSTALL iceberg; LOAD iceberg;
 SELECT type, count(*) FROM iceberg_scan('s3://lake/events/metadata/00042-a1b2.metadata.json') GROUP BY 1;</pre>
-<blockquote>⚠️ Production tip: "supports Iceberg" varies a lot — some engines read only, some can't do merge-on-read deletes, some lag a spec version. Check the feature matrix (v2 deletes, v3 types, writes, REST catalog) for each engine before you choose table properties like <code>write.delete.mode=merge-on-read</code>.</blockquote>`,
-        he: `<p>כל הרעיון של table format פתוח הוא הפרדה בין אחסון לחישוב: אותה טבלת Iceberg נכתבת על ידי Flink ונקראת על ידי חמישה מנועים.</p>
+<p><code>MERGE INTO</code> handles deletes, updates and inserts in one commit, so readers see all of them or none. DuckDB needs no cluster at all: it gets a <code>metadata.json</code> and follows the tree from there.</p>
+<blockquote>⚠️ Production tip: "supports Iceberg" varies a lot. Some engines only read, some can't apply merge-on-read deletes, some lag a spec version. Check the feature matrix of each engine (v2 deletes, v3 types, writes, REST catalog) before you choose table properties like <code>write.delete.mode=merge-on-read</code>.</blockquote>
+<p>Now the legal request is one statement, <code>DELETE FROM lake.db.events WHERE user_id = 42</code>, and the analysts keep working on the old snapshot while it runs. But you are not done yet: the rows still exist in old snapshots until <code>expire_snapshots</code> and the orphan cleanup run. Remember it this way: files never change, one pointer moves, and somebody has to clean up at night. To see where the changes come from, continue to <a href="#/lesson/data-cdc-debezium">CDC with Debezium</a>. To know whether the data in the table is right, continue to <a href="#/lesson/data-quality-observability">data quality</a>.</p>`,
+        he: `<p>כל הרעיון של פורמט פתוח הוא שהאחסון והחישוב נפרדים. אותה טבלת Iceberg יכולה להיכתב על ידי Flink ולהיקרא על ידי חמישה מנועים, כל אחד למה שהוא עושה טוב:</p>
 <table>
 <tr><th>מנוע</th><th>תפקיד טיפוסי</th></tr>
 <tr><td>Spark</td><td>ETL כבד, upserts עם MERGE INTO, פרוצדורות תחזוקה</td></tr>
@@ -735,6 +832,7 @@ SELECT type, count(*) FROM iceberg_scan('s3://lake/events/metadata/00042-a1b2.me
 <tr><td>Snowflake, BigQuery, Redshift</td><td>מנועי warehouse שקוראים וכותבים טבלאות Iceberg חיצוניות</td></tr>
 <tr><td>DuckDB</td><td>אנליטיקה על node אחד, בלפטופ או ב-Lambda, עם ה-extension בשם <code>iceberg</code></td></tr>
 </table>
+<p>הנה שניים מהם על ה-lake שלנו. Spark מחיל קבוצת שינויים שהגיעה מ-Debezium, ו-DuckDB קורא טבלה מהלפטופ:</p>
 <pre>-- CDC upsert into Iceberg (Spark), from a staged batch of Debezium changes
 MERGE INTO lake.db.customers t
 USING (SELECT * FROM staged_changes) s
@@ -746,7 +844,9 @@ WHEN NOT MATCHED AND s.op != 'd' THEN INSERT *;
 -- DuckDB
 INSTALL iceberg; LOAD iceberg;
 SELECT type, count(*) FROM iceberg_scan('s3://lake/events/metadata/00042-a1b2.metadata.json') GROUP BY 1;</pre>
-<blockquote>⚠️ טיפ לפרודקשן: "תומך ב-Iceberg" משתנה מאוד — יש מנועים שרק קוראים, יש שלא יודעים deletes של merge-on-read, ויש שמפגרים בגרסת spec. בדוק את טבלת הפיצ'רים (deletes של v2, טיפוסים של v3, כתיבות, REST catalog) לכל מנוע לפני שאתה בוחר table properties כמו <code>write.delete.mode=merge-on-read</code>.</blockquote>`
+<p>הפקודה <code>MERGE INTO</code> מטפלת במחיקות, בעדכונים ובהוספות ב-commit אחד, ולכן הקוראים רואים את כולם או אף אחד מהם. DuckDB לא צריך קלאסטר בכלל: הוא מקבל <code>metadata.json</code> וממשיך משם במורד העץ.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "תומך ב-Iceberg" יכול להגיד הרבה דברים. יש מנועים שרק קוראים, יש שלא יודעים להחיל deletes של merge-on-read, ויש שמפגרים בגרסת spec. בדוק את טבלת הפיצ'רים של כל מנוע (deletes של v2, טיפוסים של v3, כתיבות, REST catalog) לפני שאתה בוחר table properties כמו <code>write.delete.mode=merge-on-read</code>.</blockquote>
+<p>עכשיו הבקשה המשפטית היא פקודה אחת, <code>DELETE FROM lake.db.events WHERE user_id = 42</code>, והאנליסטים ממשיכים לעבוד על ה-snapshot הישן בזמן שהיא רצה. אבל עוד לא סיימת: השורות קיימות ב-snapshots ישנים עד ש-<code>expire_snapshots</code> וניקוי ה-orphans רצים. זכור את זה כך: הקבצים לא משתנים, מצביע אחד זז, ומישהו צריך לנקות בלילה. כדי לראות מאיפה מגיעים השינויים, המשך לשיעור על <a href="#/lesson/data-cdc-debezium">CDC עם Debezium</a>. כדי לדעת אם הנתונים בטבלה נכונים, המשך לשיעור על <a href="#/lesson/data-quality-observability">איכות נתונים</a>.</p>`
       }
     }
   ],
@@ -755,7 +855,7 @@ SELECT type, count(*) FROM iceberg_scan('s3://lake/events/metadata/00042-a1b2.me
     { cmd: "aws s3 ls s3://lake/events/data/ --recursive --summarize | tail -2", what: { en: "Count objects and total size: average file size below ~32 MB means compaction is overdue.", he: "ספור אובייקטים וגודל כולל: גודל קובץ ממוצע מתחת ל-~32 MB אומר שה-compaction באיחור." } },
     { cmd: "spark-sql -e \"SELECT count(*), avg(file_size_in_bytes)/1048576 AS avg_mb FROM lake.db.events.files\"", what: { en: "Iceberg metadata tables (files, snapshots, manifests, history) let you inspect the table with plain SQL.", he: "ה-metadata tables של Iceberg (files, snapshots, manifests, history) מאפשרים לבדוק את הטבלה עם SQL רגיל." } },
     { cmd: "aws glue get-table --database-name db --name events --query 'Table.Parameters.metadata_location'", what: { en: "See which metadata.json the Glue catalog currently points to.", he: "תראה לאיזה metadata.json ה-catalog של Glue מצביע כרגע." } },
-    { cmd: "duckdb -c \"INSTALL iceberg; LOAD iceberg; SELECT count(*) FROM iceberg_scan('s3://lake/events');\"", what: { en: "Query the same table from your laptop with DuckDB, no cluster.", he: "תשאל את אותה טבלה מהלפטופ עם DuckDB, בלי קלאסטר." } }
+    { cmd: "duckdb -c \"INSTALL iceberg; LOAD iceberg; SELECT count(*) FROM iceberg_scan('s3://lake/events/metadata/00042-a1b2.metadata.json');\"", what: { en: "Query the same table from your laptop with DuckDB, no cluster.", he: "תשאל את אותה טבלה מהלפטופ עם DuckDB, בלי קלאסטר." } }
   ],
   mnemonic: { en: "\"Files are the books, metadata is the library catalog, the catalog pointer is the front desk\" — and someone has to shelve (compact) every night.", he: "\"הקבצים הם הספרים, ה-metadata הוא הקטלוג של הספרייה, והמצביע ב-catalog הוא הדלפק בכניסה\" — ומישהו צריך לסדר את המדפים (compaction) כל לילה." },
   pitfalls: [
@@ -803,22 +903,29 @@ INFRA.lessons.push({
     en: "Events are a public API: a schema registry stores every version of every topic's schema and rejects incompatible changes at produce time, and a data contract adds what schemas can't say — owner, meaning, SLAs and quality rules — enforced in CI before the change ships.",
     he: "Events הם API ציבורי: schema registry שומר כל גרסה של הסכמה של כל topic ודוחה שינויים לא תואמים בזמן ה-produce, ו-data contract מוסיף את מה שסכמה לא יודעת להגיד — בעלים, משמעות, SLAs וכללי איכות — ונאכף ב-CI לפני שהשינוי יוצא."
   },
+  intro: {
+    en: `<p>Monday morning. The revenue dashboard shows a hundred times last week's income, and nobody is celebrating. On Friday the payments team started sending <code>amount</code> in cents instead of whole units. Their tests passed, the deploy was green, and the field is still a number. The analytics team found out from the CEO.</p>
+<p>An event that other teams read is a public API, even if nobody called it that. In this lesson we'll build its protection in three layers: a schema in a registry, which rejects changes that readers can't decode; a contract, which says what the numbers mean and who owns them; and a CI check, which stops the change before it ships.</p>`,
+    he: `<p>יום ראשון בבוקר. ה-dashboard של ההכנסות מראה פי מאה מהשבוע שעבר, ואף אחד לא חוגג. ביום חמישי צוות התשלומים התחיל לשלוח את <code>amount</code> באגורות במקום בשקלים. הטסטים שלהם עברו, ה-deploy היה ירוק, והשדה הוא עדיין מספר. צוות האנליטיקה גילה את זה מהמנכ"ל.</p>
+<p>event שצוותים אחרים קוראים הוא API ציבורי, גם אם אף אחד לא קרא לו ככה. בשיעור הזה נבנה לו הגנה בשלוש שכבות: סכמה ב-registry, שדוחה שינויים שהקוראים לא יכולים לפענח; contract, שאומר מה המספרים אומרים ומי הבעלים שלהם; ובדיקת CI, שעוצרת את השינוי לפני שהוא יוצא.</p>`
+  },
   analogy: {
     en: "A power socket standard. The registry is the standards office: you may add a new socket shape only if every existing plug still fits (compatibility). The data contract is the label on the wall: who installed it, 230 V not 110 V, and which electrician to call when it sparks. Without either, every appliance manufacturer finds out about a change when their product catches fire.",
     he: "תקן של שקע חשמל. ה-registry הוא מכון התקנים: מותר להוסיף צורת שקע חדשה רק אם כל תקע קיים עדיין נכנס (compatibility). ה-data contract הוא המדבקה על הקיר: מי התקין, 230 V ולא 110 V, ולאיזה חשמלאי להתקשר כשיש ניצוצות. בלי שניהם, כל יצרן מכשירים מגלה על שינוי כשהמוצר שלו עולה באש."
   },
   sections: [
     {
-      h: { en: "Avro, Protobuf, JSON Schema and the wire format", he: "Avro, Protobuf, JSON Schema ופורמט ה-wire" },
+      h: { en: "The schema, and where a message keeps it", he: "הסכמה, ואיפה ההודעה שומרת אותה" },
       body: {
-        en: `<table>
+        en: `<p>A <strong>schema</strong> lists the fields of an event and their types. Three formats are common, and the main difference is how a reader knows which field is which. Look at the "Encoding" row:</p>
+<table>
 <tr><th></th><th>Avro</th><th>Protobuf</th><th>JSON Schema</th></tr>
 <tr><td>Encoding</td><td>Binary, no field names; reader needs the writer's schema</td><td>Binary, fields identified by number tags</td><td>Plain JSON text</td></tr>
 <tr><td>Size (typical event)</td><td>~40-60% of JSON</td><td>~40-60% of JSON</td><td>100%</td></tr>
 <tr><td>Evolution</td><td>Defaults + resolution rules between writer/reader schemas</td><td>Never reuse tag numbers; unknown fields ignored</td><td>Weakest: <code>additionalProperties</code> makes rules tricky</td></tr>
 <tr><td>Sweet spot</td><td>Kafka/CDC (Debezium default with registry), lakes</td><td>Teams already on gRPC, polyglot services</td><td>Low volume, human-readable, browser clients</td></tr>
 </table>
-<p>With Confluent-compatible serializers every Kafka message starts with a 5-byte header: <code>0x00</code> (magic byte) + a 4-byte <strong>schema ID</strong>. The consumer fetches schema ID 1187 from the registry once, caches it, and decodes. The schema is stored once, not in every message.</p>
+<p>We'll use Avro, the usual choice for Kafka. Here is version one of our event. Two details will matter later, the <code>default</code> values and the <code>UNKNOWN</code> symbol:</p>
 <pre>{
   "type": "record", "name": "OrderPaid", "namespace": "com.shop.orders",
   "fields": [
@@ -830,15 +937,18 @@ INFRA.lessons.push({
     {"name": "paid_at",     "type": {"type": "long", "logicalType": "timestamp-millis"}}
   ]
 }</pre>
-<p><strong>Registries</strong>: Confluent Schema Registry (the de facto API), Apicurio Registry (Red Hat, open source, Confluent-compatible API), AWS Glue Schema Registry (own serializers, integrates with MSK/Kinesis), Azure Event Hubs schema registry. Subjects follow <code>TopicNameStrategy</code> by default: <code>orders-value</code>, <code>orders-key</code>.</p>`,
-        he: `<table>
+<p>Avro messages carry no field names, so the reader needs the schema they were written with. Sending it with every message would be wasteful. Instead, a <strong>schema registry</strong> stores each version once and gives it an ID. With Confluent-compatible serializers, every Kafka message starts with a 5-byte header: <code>0x00</code> (the magic byte) and a 4-byte <strong>schema ID</strong>. A consumer that meets ID 1187 fetches that schema once, caches it, and decodes.</p>
+<p>The de facto API is that of Confluent Schema Registry. Apicurio Registry (Red Hat, open source) is compatible with it. AWS Glue Schema Registry has its own serializers and integrates with MSK and Kinesis, and Azure Event Hubs has a registry too. Versions are kept under a <strong>subject</strong>, named by default after the topic (<code>TopicNameStrategy</code>): <code>orders-value</code>, <code>orders-key</code>.</p>
+<p>Since the registry sees every new version before it is used, it can also say no. To what, exactly?</p>`,
+        he: `<p><strong>סכמה</strong> מפרטת את השדות של event ואת הטיפוסים שלהם. שלושה פורמטים נפוצים, וההבדל העיקרי הוא איך הקורא יודע איזה שדה הוא איזה. הסתכל על השורה "קידוד":</p>
+<table>
 <tr><th></th><th>Avro</th><th>Protobuf</th><th>JSON Schema</th></tr>
 <tr><td>קידוד</td><td>בינארי, בלי שמות שדות; הקורא צריך את הסכמה של הכותב</td><td>בינארי, שדות מזוהים לפי מספרי tag</td><td>טקסט JSON רגיל</td></tr>
 <tr><td>גודל (event טיפוסי)</td><td>~40-60% מ-JSON</td><td>~40-60% מ-JSON</td><td>100%</td></tr>
 <tr><td>Evolution</td><td>Defaults וכללי resolution בין סכמת הכותב לסכמת הקורא</td><td>אף פעם לא ממחזרים מספרי tag; שדות לא מוכרים מתעלמים מהם</td><td>הכי חלש: <code>additionalProperties</code> מסבך את הכללים</td></tr>
 <tr><td>איפה זה מתאים</td><td>Kafka ו-CDC (ברירת המחדל של Debezium עם registry), lakes</td><td>צוותים שכבר על gRPC, סרוויסים בכמה שפות</td><td>Volume נמוך, קריא לבני אדם, לקוחות דפדפן</td></tr>
 </table>
-<p>עם serializers תואמי Confluent כל הודעה ב-Kafka מתחילה ב-header של 5 bytes: <code>0x00</code> (magic byte) ועוד <strong>schema ID</strong> של 4 bytes. הצרכן מביא את schema ID 1187 מה-registry פעם אחת, שומר ב-cache, ומפענח. הסכמה נשמרת פעם אחת, לא בכל הודעה.</p>
+<p>אנחנו נשתמש ב-Avro, הבחירה הרגילה ל-Kafka. הנה הגרסה הראשונה של ה-event שלנו. שני פרטים יהיו חשובים בהמשך, ערכי ה-<code>default</code> וה-symbol בשם <code>UNKNOWN</code>:</p>
 <pre>{
   "type": "record", "name": "OrderPaid", "namespace": "com.shop.orders",
   "fields": [
@@ -850,13 +960,16 @@ INFRA.lessons.push({
     {"name": "paid_at",     "type": {"type": "long", "logicalType": "timestamp-millis"}}
   ]
 }</pre>
-<p><strong>Registries</strong>: Confluent Schema Registry (ה-API הדה-פקטו), Apicurio Registry (של Red Hat, קוד פתוח, API תואם Confluent), AWS Glue Schema Registry (serializers משלו, אינטגרציה עם MSK ו-Kinesis), ו-schema registry של Azure Event Hubs. ה-subjects הולכים לפי <code>TopicNameStrategy</code> כברירת מחדל: <code>orders-value</code>, <code>orders-key</code>.</p>`
+<p>בהודעות של Avro אין שמות שדות, ולכן הקורא צריך את הסכמה שאיתה הן נכתבו. לשלוח אותה עם כל הודעה זה בזבוז. במקום זה, <strong>schema registry</strong> שומר כל גרסה פעם אחת ונותן לה ID. עם serializers תואמי Confluent, כל הודעה ב-Kafka מתחילה ב-header של 5 bytes: <code>0x00</code> (ה-magic byte) ועוד <strong>schema ID</strong> של 4 bytes. צרכן שפוגש את ID 1187 מביא את הסכמה הזאת פעם אחת, שומר אותה ב-cache ומפענח.</p>
+<p>ה-API המקובל בפועל הוא של Confluent Schema Registry. Apicurio Registry (של Red Hat, קוד פתוח) תואם לו. ל-AWS Glue Schema Registry יש serializers משלו ואינטגרציה עם MSK ו-Kinesis, וגם ל-Azure Event Hubs יש registry. הגרסאות נשמרות תחת <strong>subject</strong>, ששמו נגזר כברירת מחדל משם ה-topic (<code>TopicNameStrategy</code>): למשל <code>orders-value</code> או <code>orders-key</code>.</p>
+<p>ה-registry רואה כל גרסה חדשה לפני שמשתמשים בה, ולכן הוא גם יכול להגיד לא. למה בדיוק?</p>`
       }
     },
     {
-      h: { en: "Compatibility modes: safe vs breaking changes", he: "מצבי compatibility: שינויים בטוחים מול שוברים" },
+      h: { en: "Which changes are safe?", he: "אילו שינויים בטוחים?" },
       body: {
-        en: `<table>
+        en: `<p>The question is always who reads what. After a change there are new readers with old messages, and old readers with new messages. The registry's <strong>compatibility mode</strong> says which of the two must work, and that also decides who deploys first:</p>
+<table>
 <tr><th>Mode</th><th>Guarantee</th><th>Allowed (Avro)</th><th>Deploy order</th></tr>
 <tr><td><strong>BACKWARD</strong> (Confluent default)</td><td>New schema can read data written with the previous one</td><td>Delete a field; add a field <em>with a default</em></td><td>Consumers first, then producers</td></tr>
 <tr><td><strong>FORWARD</strong></td><td>Old schema can read data written with the new one</td><td>Add a field; delete a field <em>that had a default</em></td><td>Producers first, then consumers</td></tr>
@@ -864,15 +977,16 @@ INFRA.lessons.push({
 <tr><td><strong>*_TRANSITIVE</strong></td><td>Same, checked against <em>all</em> previous versions, not just the last</td><td></td><td>Needed when consumers replay old data (Kafka retention, lakes)</td></tr>
 <tr><td><strong>NONE</strong></td><td>No checks</td><td>Anything</td><td>Don't, outside dev</td></tr>
 </table>
-<p>Examples against the <code>OrderPaid</code> schema above:</p>
+<p>The names are easy to mix up, so say them as a sentence: BACKWARD means the new schema can look back at old data. Now test yourself on the <code>OrderPaid</code> schema. Which of these would you approve?</p>
 <ul>
-<li>✅ Add <code>{"name":"channel","type":["null","string"],"default":null}</code> — compatible under FULL.</li>
-<li>❌ Add <code>{"name":"channel","type":"string"}</code> without default — breaks BACKWARD: the new reader can't fill it for old records.</li>
-<li>❌ Change <code>amount_cents</code> from <code>long</code> to <code>string</code> — breaks everything. (<code>int</code> → <code>long</code> is a legal Avro promotion: BACKWARD-safe.)</li>
-<li>❌ Rename <code>coupon</code> → <code>promo_code</code> — a delete + add; use an Avro <code>aliases</code> entry or treat as breaking.</li>
-<li>⚠️ Add enum symbol <code>GBP</code> — BACKWARD-safe, but old readers fail on it unless the enum has a <code>default</code> (that's why <code>UNKNOWN</code> is there).</li>
-<li>Protobuf: never change or reuse a field number; delete with <code>reserved 4; reserved "coupon";</code>.</li>
+<li>✅ Add <code>{"name":"channel","type":["null","string"],"default":null}</code>. Compatible even under FULL.</li>
+<li>❌ Add <code>{"name":"channel","type":"string"}</code> without a default. It breaks BACKWARD: the new reader can't fill the field for old records.</li>
+<li>❌ Change <code>amount_cents</code> from <code>long</code> to <code>string</code>. It breaks everything. (<code>int</code> to <code>long</code> is a legal Avro promotion and BACKWARD-safe.)</li>
+<li>❌ Rename <code>coupon</code> to <code>promo_code</code>. This is a delete and an add. Use an Avro <code>aliases</code> entry, or treat it as breaking.</li>
+<li>⚠️ Add the enum symbol <code>GBP</code>. BACKWARD-safe, but old readers fail on it unless the enum has a <code>default</code>. That is why <code>UNKNOWN</code> is there.</li>
 </ul>
+<p>In Protobuf the field number is the identity, so never change or reuse one. Delete a field with <code>reserved 4; reserved "coupon";</code>.</p>
+<p>You don't have to rely on your memory. Set the mode once, and ask the registry about a candidate schema before you register it:</p>
 <pre># set FULL_TRANSITIVE for one subject
 curl -X PUT -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
   --data '{"compatibility": "FULL_TRANSITIVE"}' http://schema-registry:8081/config/orders-value
@@ -882,8 +996,11 @@ curl -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
   --data @order-paid-v8.json \\
   'http://schema-registry:8081/compatibility/subjects/orders-value/versions?verbose=true'
 {"is_compatible": false, "messages": ["READER_FIELD_MISSING_DEFAULT_VALUE: channel"]}</pre>
-<blockquote>⚠️ Production tip: set <code>auto.register.schemas=false</code> (and <code>use.latest.version=true</code>) on production producers. Otherwise any service can register a new schema version on its first send — the registry becomes a log of accidents, not a gate.</blockquote>`,
-        he: `<table>
+<p>The answer names the rule and the field: <code>channel</code> has no default. It's the second example from the list, caught by a machine.</p>
+<blockquote>⚠️ Production tip: set <code>auto.register.schemas=false</code> (and <code>use.latest.version=true</code>) on production producers. Otherwise any service can register a new version on its first send, and the registry becomes a log of accidents instead of a gate.</blockquote>
+<p>And our Monday bug? <code>amount</code> was a <code>long</code> on Thursday and a <code>long</code> on Friday. Every mode in the table would have let it through.</p>`,
+        he: `<p>השאלה היא תמיד מי קורא מה. אחרי שינוי יש קוראים חדשים עם הודעות ישנות, ויש קוראים ישנים עם הודעות חדשות. <strong>מצב ה-compatibility</strong> של ה-registry אומר איזה משני המקרים חייב לעבוד, וזה גם קובע מי עושה deploy קודם:</p>
+<table>
 <tr><th>מצב</th><th>הבטחה</th><th>מותר (Avro)</th><th>סדר deploy</th></tr>
 <tr><td><strong>BACKWARD</strong> (ברירת המחדל ב-Confluent)</td><td>הסכמה החדשה יכולה לקרוא נתונים שנכתבו עם הקודמת</td><td>למחוק שדה; להוסיף שדה <em>עם default</em></td><td>קודם צרכנים, אחר כך producers</td></tr>
 <tr><td><strong>FORWARD</strong></td><td>הסכמה הישנה יכולה לקרוא נתונים שנכתבו עם החדשה</td><td>להוסיף שדה; למחוק שדה <em>שהיה לו default</em></td><td>קודם producers, אחר כך צרכנים</td></tr>
@@ -891,15 +1008,16 @@ curl -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
 <tr><td><strong>*_TRANSITIVE</strong></td><td>אותו דבר, נבדק מול <em>כל</em> הגרסאות הקודמות, לא רק האחרונה</td><td></td><td>נדרש כשצרכנים מנגנים נתונים ישנים (retention של Kafka, lakes)</td></tr>
 <tr><td><strong>NONE</strong></td><td>אין בדיקות</td><td>הכול</td><td>לא, מחוץ ל-dev</td></tr>
 </table>
-<p>דוגמאות מול סכמת <code>OrderPaid</code> שלמעלה:</p>
+<p>קל להתבלבל בין השמות, אז אמור אותם כמשפט: ב-BACKWARD הסכמה החדשה יודעת להסתכל אחורה, על נתונים ישנים. עכשיו בחן את עצמך על הסכמה <code>OrderPaid</code>. מה מאלה היית מאשר?</p>
 <ul>
-<li>✅ להוסיף <code>{"name":"channel","type":["null","string"],"default":null}</code> — תואם גם ב-FULL.</li>
-<li>❌ להוסיף <code>{"name":"channel","type":"string"}</code> בלי default — שובר BACKWARD: הקורא החדש לא יכול למלא אותו ברשומות ישנות.</li>
-<li>❌ לשנות את <code>amount_cents</code> מ-<code>long</code> ל-<code>string</code> — שובר הכול. (<code>int</code> → <code>long</code> זה promotion חוקי ב-Avro: בטוח ל-BACKWARD.)</li>
-<li>❌ שינוי שם <code>coupon</code> → <code>promo_code</code> — זה מחיקה ועוד הוספה; משתמשים ב-<code>aliases</code> של Avro או מתייחסים לזה כשובר.</li>
-<li>⚠️ להוסיף ל-enum את <code>GBP</code> — בטוח ל-BACKWARD, אבל קוראים ישנים נכשלים עליו אלא אם ל-enum יש <code>default</code> (בגלל זה <code>UNKNOWN</code> שם).</li>
-<li>Protobuf: אף פעם לא משנים או ממחזרים מספר שדה; מוחקים עם <code>reserved 4; reserved "coupon";</code>.</li>
+<li>✅ להוסיף <code>{"name":"channel","type":["null","string"],"default":null}</code>. תואם אפילו ב-FULL.</li>
+<li>❌ להוסיף <code>{"name":"channel","type":"string"}</code> בלי default. זה שובר BACKWARD: הקורא החדש לא יכול למלא את השדה ברשומות ישנות.</li>
+<li>❌ לשנות את <code>amount_cents</code> מ-<code>long</code> ל-<code>string</code>. זה שובר הכול. (מעבר מ-<code>int</code> ל-<code>long</code> הוא promotion חוקי ב-Avro, ובטוח ל-BACKWARD.)</li>
+<li>❌ לשנות את השם <code>coupon</code> ל-<code>promo_code</code>. זו מחיקה ועוד הוספה. השתמש ב-<code>aliases</code> של Avro, או התייחס לזה כשינוי שובר.</li>
+<li>⚠️ להוסיף ל-enum את ה-symbol בשם <code>GBP</code>. בטוח ל-BACKWARD, אבל קוראים ישנים נכשלים עליו אם אין ל-enum ערך <code>default</code>. בשביל זה <code>UNKNOWN</code> נמצא שם.</li>
 </ul>
+<p>ב-Protobuf מספר השדה הוא הזהות שלו, אז אף פעם אל תשנה מספר ואל תמחזר אותו. מוחקים שדה עם <code>reserved 4; reserved "coupon";</code>.</p>
+<p>אתה לא חייב לסמוך על הזיכרון. הגדר את המצב פעם אחת, ושאל את ה-registry על סכמה מועמדת לפני שאתה רושם אותה:</p>
 <pre># set FULL_TRANSITIVE for one subject
 curl -X PUT -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
   --data '{"compatibility": "FULL_TRANSITIVE"}' http://schema-registry:8081/config/orders-value
@@ -909,21 +1027,25 @@ curl -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
   --data @order-paid-v8.json \\
   'http://schema-registry:8081/compatibility/subjects/orders-value/versions?verbose=true'
 {"is_compatible": false, "messages": ["READER_FIELD_MISSING_DEFAULT_VALUE: channel"]}</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הגדר <code>auto.register.schemas=false</code> (ו-<code>use.latest.version=true</code>) ב-producers של פרודקשן. אחרת כל סרוויס יכול לרשום גרסת סכמה חדשה בשליחה הראשונה שלו — וה-registry הופך ליומן של תאונות, לא לשער.</blockquote>`
+<p>התשובה נוקבת בכלל ובשדה: ל-<code>channel</code> אין default. זו הדוגמה השנייה מהרשימה, והפעם מכונה תפסה אותה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר <code>auto.register.schemas=false</code> (ו-<code>use.latest.version=true</code>) ב-producers של פרודקשן. אחרת כל סרוויס יכול לרשום גרסה חדשה בשליחה הראשונה שלו, וה-registry הופך ליומן של תאונות במקום לשער.</blockquote>
+<p>ומה עם הבאג של יום ראשון? השדה <code>amount</code> היה <code>long</code> ביום רביעי, ו-<code>long</code> גם ביום חמישי. כל מצב בטבלה היה מעביר אותו.</p>`
       }
     },
     {
-      h: { en: "Data contracts: what a schema can't say", he: "Data contracts: מה שסכמה לא יודעת להגיד" },
+      h: { en: "Data contracts: what the schema can't say", he: "Data contracts: מה שהסכמה לא יכולה להגיד" },
       body: {
-        en: `<p>A schema says <code>amount_cents</code> is a <code>long</code>. It doesn't say it's in cents (not shekels), never negative, includes VAT, that the topic is owned by the payments team, or that 99% of events arrive within 60 s. A <strong>data contract</strong> is a versioned, machine-readable agreement between a producer and its consumers:</p>
-<pre># contracts/orders-paid.yaml  (Open Data Contract Standard–style, lives next to the producer's code)
-apiVersion: v3.0.0
+        en: `<p>The schema says <code>amount_cents</code> is a <code>long</code>. It doesn't say that it's in cents, never negative and includes VAT. It doesn't say that the topic belongs to the payments team, or that 99% of events arrive within 60 s. A <strong>data contract</strong> says exactly these things: it is a versioned, machine-readable agreement between a producer and its consumers.</p>
+<p>The common format is the Open Data Contract Standard (ODCS). In this example, look for the owner, the meaning of <code>amount_cents</code>, and the SLAs at the end:</p>
+<pre># contracts/orders-paid.yaml  (Open Data Contract Standard, lives next to the producer's code)
+apiVersion: v3.1.0
 kind: DataContract
 id: orders.order-paid
 version: 2.1.0
 status: active
-owner: team-payments            # who gets paged
-contact: "#payments-oncall"
+team: { name: team-payments }   # who gets paged
+support:
+  - { channel: "#payments-oncall", tool: slack }
 schema:
   - name: OrderPaid
     physicalName: orders.order-paid.v2     # Kafka topic
@@ -931,13 +1053,15 @@ schema:
       - name: amount_cents
         logicalType: integer
         description: "Total incl. VAT, in minor units of currency"
+        classification: confidential       # no card numbers, no PII beyond customer_id
         quality:
           - type: sql
-            query: "SELECT count(*) FROM {object} WHERE amount_cents &lt; 0"
+            query: "SELECT count(*) FROM \${table} WHERE amount_cents &lt; 0"
             mustBe: 0
       - name: currency
         logicalType: string
-        quality: [{ type: library, rule: validValues, validValues: [ILS, USD, EUR, UNKNOWN] }]
+        quality:
+          - { type: library, metric: invalidValues, arguments: { validValues: [ILS, USD, EUR, UNKNOWN] }, mustBe: 0 }
 slaProperties:
   - property: latency           # event time -&gt; available in topic
     value: 60
@@ -946,19 +1070,22 @@ slaProperties:
     value: 30
     unit: d
   - property: frequency
-    value: continuous
-classification: confidential    # no card numbers, no PII beyond customer_id</pre>
-<p>The key shift is <strong>ownership</strong>: the producing team owns the contract and breaking it is an incident on their side, not a mystery for the analytics team three weeks later. Consumers register their dependency (so the producer knows who to notify).</p>
-<blockquote>💡 Real world: Confluent Schema Registry now stores contract metadata and rules next to the schema (<code>metadata</code> + <code>ruleSet</code> with CEL data-quality rules, e.g. <code>message.amount_cents &gt;= 0</code>, and migration rules), enforced by the serializers. Open tooling: the Open Data Contract Standard (ODCS, Linux Foundation's Bitol project) and the <code>datacontract</code> CLI.</blockquote>`,
-        he: `<p>סכמה אומרת ש-<code>amount_cents</code> הוא <code>long</code>. היא לא אומרת שזה באגורות (לא בשקלים), אף פעם לא שלילי, כולל מע"מ, שה-topic שייך לצוות התשלומים, או ש-99% מה-events מגיעים תוך 60 שניות. <strong>Data contract</strong> הוא הסכם עם גרסאות, שמכונה יכולה לקרוא, בין producer לצרכנים שלו:</p>
-<pre># contracts/orders-paid.yaml  (Open Data Contract Standard–style, lives next to the producer's code)
-apiVersion: v3.0.0
+    value: continuous</pre>
+<p>Anyone can now read what the number means, and a tool can check it: the first <code>quality</code> rule counts negative amounts and expects 0. A rule on the expected range, or on the daily average, is what would catch a jump of a hundred times.</p>
+<p>The bigger change is <strong>ownership</strong>. The producing team owns the contract, so breaking it is an incident on their side, not a mystery for the analytics team three weeks later. Consumers register their dependency, so the producer knows whom to notify.</p>
+<blockquote>💡 Real world: Confluent Schema Registry can store contract metadata and rules next to the schema (<code>metadata</code> and <code>ruleSet</code>, with data-quality rules in CEL such as <code>message.amount_cents &gt;= 0</code>, and migration rules), and the serializers enforce them. Open tooling: ODCS itself (the Bitol project of the Linux Foundation) and the <code>datacontract</code> CLI.</blockquote>
+<p>A contract that nobody runs is documentation. The last layer makes it fail a build.</p>`,
+        he: `<p>הסכמה אומרת ש-<code>amount_cents</code> הוא <code>long</code>. היא לא אומרת שהוא באגורות, שהוא אף פעם לא שלילי ושהוא כולל מע"מ. היא לא אומרת שה-topic שייך לצוות התשלומים, או ש-99% מה-events מגיעים תוך 60 שניות. <strong>Data contract</strong> אומר בדיוק את הדברים האלה: הוא הסכם עם גרסאות, שמכונה יכולה לקרוא, בין producer לצרכנים שלו.</p>
+<p>הפורמט הנפוץ הוא Open Data Contract Standard (בקיצור ODCS). בדוגמה הזאת חפש את הבעלים, את המשמעות של <code>amount_cents</code>, ואת ה-SLAs בסוף:</p>
+<pre># contracts/orders-paid.yaml  (Open Data Contract Standard, lives next to the producer's code)
+apiVersion: v3.1.0
 kind: DataContract
 id: orders.order-paid
 version: 2.1.0
 status: active
-owner: team-payments            # who gets paged
-contact: "#payments-oncall"
+team: { name: team-payments }   # who gets paged
+support:
+  - { channel: "#payments-oncall", tool: slack }
 schema:
   - name: OrderPaid
     physicalName: orders.order-paid.v2     # Kafka topic
@@ -966,13 +1093,15 @@ schema:
       - name: amount_cents
         logicalType: integer
         description: "Total incl. VAT, in minor units of currency"
+        classification: confidential       # no card numbers, no PII beyond customer_id
         quality:
           - type: sql
-            query: "SELECT count(*) FROM {object} WHERE amount_cents &lt; 0"
+            query: "SELECT count(*) FROM \${table} WHERE amount_cents &lt; 0"
             mustBe: 0
       - name: currency
         logicalType: string
-        quality: [{ type: library, rule: validValues, validValues: [ILS, USD, EUR, UNKNOWN] }]
+        quality:
+          - { type: library, metric: invalidValues, arguments: { validValues: [ILS, USD, EUR, UNKNOWN] }, mustBe: 0 }
 slaProperties:
   - property: latency           # event time -&gt; available in topic
     value: 60
@@ -981,16 +1110,17 @@ slaProperties:
     value: 30
     unit: d
   - property: frequency
-    value: continuous
-classification: confidential    # no card numbers, no PII beyond customer_id</pre>
-<p>השינוי המהותי הוא <strong>ownership</strong>: הצוות שמייצר הוא הבעלים של ה-contract, ולשבור אותו זה אינסידנט אצלו, לא תעלומה לצוות האנליטיקה שלושה שבועות אחר כך. הצרכנים רושמים את התלות שלהם (כדי שה-producer יידע את מי לעדכן).</p>
-<blockquote>💡 מהשטח: Confluent Schema Registry שומר היום metadata וכללים של contract לצד הסכמה (<code>metadata</code> ועוד <code>ruleSet</code> עם כללי data quality ב-CEL, למשל <code>message.amount_cents &gt;= 0</code>, וכללי migration), וה-serializers אוכפים אותם. כלים פתוחים: Open Data Contract Standard (ODCS, פרויקט Bitol של Linux Foundation) וה-CLI בשם <code>datacontract</code>.</blockquote>`
+    value: continuous</pre>
+<p>עכשיו כל אחד יכול לקרוא מה המספר אומר, וכלי יכול לבדוק את זה: כלל ה-<code>quality</code> הראשון סופר סכומים שליליים ומצפה ל-0. כלל על הטווח הצפוי, או על הממוצע היומי, הוא מה שהיה תופס קפיצה של פי מאה.</p>
+<p>השינוי הגדול יותר הוא <strong>ownership</strong>. הצוות שמייצר הוא הבעלים של ה-contract, ולכן לשבור אותו זה אינסידנט אצלו, ולא תעלומה של צוות האנליטיקה שלושה שבועות אחר כך. הצרכנים רושמים את התלות שלהם, כדי שה-producer יידע את מי לעדכן.</p>
+<blockquote>💡 מהשטח: Confluent Schema Registry יכול לשמור metadata וכללים של contract לצד הסכמה (<code>metadata</code> ו-<code>ruleSet</code>, עם כללי data quality ב-CEL כמו <code>message.amount_cents &gt;= 0</code>, וכללי migration), וה-serializers אוכפים אותם. כלים פתוחים: ODCS עצמו (פרויקט Bitol של Linux Foundation) וה-CLI בשם <code>datacontract</code>.</blockquote>
+<p>contract שאף אחד לא מריץ הוא תיעוד. השכבה האחרונה גורמת לו להפיל build.</p>`
       }
     },
     {
-      h: { en: "Enforcement in CI and versioning topics", he: "אכיפה ב-CI וגרסאות של topics" },
+      h: { en: "Stopping the change in the pull request", he: "לעצור את השינוי כבר ב-pull request" },
       body: {
-        en: `<p>The registry check at produce time is the last line of defense — by then the deploy is live and producing fails. Move it left: the PR that changes a schema or a DB migration on a CDC table must fail CI.</p>
+        en: `<p>When the registry rejects a schema at produce time, the deploy is already live and producing fails. That is a last line of defense. The better place is the pull request: one that changes a schema, or runs a DB migration on a table with CDC, must fail CI. This workflow has two checks, one per layer:</p>
 <pre># .github/workflows/contracts.yml
 name: data-contracts
 on: [pull_request]
@@ -999,6 +1129,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }     # we need main to compare with
       - name: Schema compatibility vs production registry
         run: |
           for f in schemas/*.avsc; do
@@ -1007,18 +1138,20 @@ jobs:
             curl -sf -u "$SR_KEY:$SR_SECRET" -X POST \\
               -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
               --data @/tmp/req.json \\
-              "$SR_URL/compatibility/subjects/$subject/versions/latest" \\
+              "$SR_URL/compatibility/subjects/$subject/versions" \\
               | jq -e '.is_compatible' || { echo "BREAKING: $f"; exit 1; }
           done
       - name: Contract lint + breaking-change check
         run: |
           pip install datacontract-cli
           datacontract lint contracts/orders-paid.yaml
-          datacontract breaking contracts/orders-paid.yaml origin/main:contracts/orders-paid.yaml</pre>
-<p>For Protobuf, <code>buf breaking --against '.git#branch=main'</code> does the same. Register schemas from CI (the pipeline is the only identity allowed to write), never from apps.</p>
-<p><strong>When you really must break</strong>: create a new topic with a major version (<code>orders.order-paid.v2</code>), dual-publish (or bridge v1 → v2 with a small stream job), migrate consumers one by one using the contract's consumer list, watch v1 consumer-group lag hit zero and stay idle, then set a sunset date and delete v1. Same expand → migrate → contract rhythm as a database migration.</p>
-<blockquote>⚠️ Production tip: never "fix" a bad schema by deleting the subject version in the registry. Messages already in Kafka still carry that schema ID; consumers that try to fetch it later will fail to deserialize. Soft-delete only, and only when no data references it.</blockquote>`,
-        he: `<p>הבדיקה של ה-registry בזמן produce היא קו ההגנה האחרון — בשלב הזה ה-deploy כבר חי וה-produce נכשל. מזיזים אותה שמאלה: PR שמשנה סכמה או מיגרציה של DB על טבלה עם CDC חייב להיכשל ב-CI.</p>
+          git show origin/main:contracts/orders-paid.yaml &gt; /tmp/old.yaml
+          datacontract breaking /tmp/old.yaml contracts/orders-paid.yaml</pre>
+<p>The first step sends every schema in the PR to the production registry, which answers by the compatibility mode of the subject. The second compares the contract in the PR with the one on <code>main</code>. For Protobuf, <code>buf breaking --against '.git#branch=main'</code> does the same job. Register schemas from CI as well: the pipeline is the only identity allowed to write.</p>
+<p>Sometimes you <strong>really must break</strong>, for example to change the unit of a field. Then don't change the topic, replace it. Create one with a new major version (<code>orders.order-paid.v2</code>) and publish to both, or bridge v1 → v2 with a small stream job. Move the consumers one by one, using the list in the contract. When the v1 consumer groups have zero lag and stay idle, set a sunset date and delete v1. It's the same expand → migrate → contract rhythm as a database migration.</p>
+<blockquote>⚠️ Production tip: never "fix" a bad schema by deleting its version from the registry. Messages already in Kafka still carry that schema ID, and consumers that fetch it later will fail to deserialize. Soft-delete only, and only when no data references it.</blockquote>
+<p>Replay that Friday with all three layers. The registry stays silent, because the type didn't change. But the contract says which unit the field is in, so the change needs a new version, and the PR is where payments and analytics talk about it. Remember the split: the schema protects decoding, the contract protects meaning, and CI makes both of them real. Next, see how to catch the bad data that still gets through in <a href="#/lesson/data-quality-observability">data quality</a>, and how the same rhythm works on tables in <a href="#/lesson/staff-zero-downtime-migrations">zero-downtime migrations</a>.</p>`,
+        he: `<p>כשה-registry דוחה סכמה בזמן produce, ה-deploy כבר חי וה-produce נכשל. זה קו ההגנה האחרון. המקום הטוב יותר הוא ה-pull request: כל PR שמשנה סכמה, או מריץ מיגרציה של DB על טבלה עם CDC, חייב להיכשל ב-CI. ב-workflow הזה יש שתי בדיקות, אחת לכל שכבה:</p>
 <pre># .github/workflows/contracts.yml
 name: data-contracts
 on: [pull_request]
@@ -1027,6 +1160,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }     # we need main to compare with
       - name: Schema compatibility vs production registry
         run: |
           for f in schemas/*.avsc; do
@@ -1035,17 +1169,19 @@ jobs:
             curl -sf -u "$SR_KEY:$SR_SECRET" -X POST \\
               -H 'Content-Type: application/vnd.schemaregistry.v1+json' \\
               --data @/tmp/req.json \\
-              "$SR_URL/compatibility/subjects/$subject/versions/latest" \\
+              "$SR_URL/compatibility/subjects/$subject/versions" \\
               | jq -e '.is_compatible' || { echo "BREAKING: $f"; exit 1; }
           done
       - name: Contract lint + breaking-change check
         run: |
           pip install datacontract-cli
           datacontract lint contracts/orders-paid.yaml
-          datacontract breaking contracts/orders-paid.yaml origin/main:contracts/orders-paid.yaml</pre>
-<p>ב-Protobuf, <code>buf breaking --against '.git#branch=main'</code> עושה אותו דבר. רושמים סכמות מה-CI (ה-pipeline הוא הזהות היחידה שמורשית לכתוב), אף פעם לא מהאפליקציות.</p>
-<p><strong>כשבאמת חייבים לשבור</strong>: יוצרים topic חדש עם major version (<code>orders.order-paid.v2</code>), מפרסמים לשניהם (או מגשרים v1 ← v2 עם stream job קטן), מעבירים צרכנים אחד-אחד לפי רשימת הצרכנים ב-contract, מחכים שה-lag של ה-consumer groups על v1 יגיע לאפס ויישאר בלי פעילות, ואז קובעים תאריך sunset ומוחקים את v1. אותו קצב של expand ← migrate ← contract כמו במיגרציה של דאטהבייס.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל "תתקן" סכמה גרועה על ידי מחיקת גרסת ה-subject ב-registry. הודעות שכבר ב-Kafka עדיין נושאות את ה-schema ID הזה; צרכנים שינסו להביא אותו מאוחר יותר ייכשלו ב-deserialization. רק soft-delete, ורק כשאין נתונים שמפנים אליו.</blockquote>`
+          git show origin/main:contracts/orders-paid.yaml &gt; /tmp/old.yaml
+          datacontract breaking /tmp/old.yaml contracts/orders-paid.yaml</pre>
+<p>הצעד הראשון שולח כל סכמה ב-PR ל-registry של פרודקשן, שעונה לפי מצב ה-compatibility של ה-subject. השני משווה את ה-contract שב-PR לזה שעל <code>main</code>. ב-Protobuf, הפקודה <code>buf breaking --against '.git#branch=main'</code> עושה את אותה עבודה. גם את הסכמות רושמים מה-CI: ה-pipeline הוא הזהות היחידה שמורשית לכתוב.</p>
+<p>לפעמים <strong>באמת חייבים לשבור</strong>, למשל כדי להחליף יחידה של שדה. אז לא משנים את ה-topic, מחליפים אותו. צור topic עם major version חדש (<code>orders.order-paid.v2</code>) ופרסם לשניהם, או גשר מ-v1 אל v2 עם stream job קטן. העבר את הצרכנים אחד-אחד, לפי הרשימה ב-contract. כשה-lag של ה-consumer groups על v1 הוא אפס והן נשארות בלי פעילות, קבע תאריך sunset ומחק את v1. זה אותו קצב של expand ← migrate ← contract כמו במיגרציה של דאטהבייס.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל "תתקן" סכמה גרועה על ידי מחיקת הגרסה שלה מה-registry. הודעות שכבר נמצאות ב-Kafka עדיין נושאות את ה-schema ID הזה, וצרכנים שיביאו אותו מאוחר יותר ייכשלו ב-deserialization. רק soft-delete, ורק כשאין נתונים שמפנים אליו.</blockquote>
+<p>נריץ שוב את אותו יום חמישי עם שלוש השכבות. ה-registry שותק, כי הטיפוס לא השתנה. אבל ה-contract אומר באיזו יחידה השדה, ולכן השינוי צריך גרסה חדשה, וה-PR הוא המקום שבו התשלומים והאנליטיקה מדברים עליו. זכור את החלוקה: הסכמה שומרת על הפענוח, ה-contract שומר על המשמעות, וה-CI הופך את שניהם לאמיתיים. מכאן, ראה איך תופסים נתונים גרועים שעברו בכל זאת בשיעור על <a href="#/lesson/data-quality-observability">איכות נתונים</a>, ואיך אותו קצב עובד על טבלאות בשיעור על <a href="#/lesson/staff-zero-downtime-migrations">מיגרציות בלי downtime</a>.</p>`
       }
     }
   ],
@@ -1102,15 +1238,22 @@ INFRA.lessons.push({
     en: "Bad data fails silently: the job is green and the dashboard is wrong. Monitor the data itself (freshness, volume, schema, distribution, lineage), test it where it's produced (dbt tests, Soda/GX), make every pipeline idempotent so retries and backfills are safe, and handle bad data like any other incident.",
     he: "נתונים גרועים נכשלים בשקט: ה-job ירוק והדשבורד שגוי. מנטרים את הנתונים עצמם (freshness, volume, schema, distribution, lineage), בודקים אותם במקום שבו הם נוצרים (dbt tests, Soda או GX), הופכים כל pipeline לאידמפוטנטי כדי ש-retries ו-backfills יהיו בטוחים, ומטפלים בנתונים גרועים כמו בכל אינסידנט אחר."
   },
+  intro: {
+    en: `<p>At 8:40 the CFO opens the revenue dashboard and sees ₪0 for yesterday. You check the pipeline. Every job is green, and the nightly one even finished faster than usual, in 3 minutes. That is the clue: the export it reads was empty, so it quickly replaced yesterday's good table with nothing, and reported success.</p>
+<p>Data fails silently, so watching the jobs isn't enough. In this lesson we'll watch the data itself, stop bad rows before they reach a dashboard, build pipelines that can be run again without fear, and go through a bad-data incident step by step.</p>`,
+    he: `<p>ב-8:40 ה-CFO פותח את ה-dashboard של ההכנסות ורואה ₪0 לאתמול. אתה בודק את ה-pipeline. כל ה-jobs ירוקים, וה-job הלילי אפילו הסתיים מהר מהרגיל, תוך 3 דקות. זה הרמז: ה-export שהוא קורא היה ריק, אז הוא החליף מהר את הטבלה הטובה של אתמול בכלום, ודיווח על הצלחה.</p>
+<p>נתונים נכשלים בשקט, ולכן לא מספיק להסתכל על ה-jobs. בשיעור הזה נסתכל על הנתונים עצמם, נעצור שורות גרועות לפני שהן מגיעות ל-dashboard, נבנה pipelines שאפשר להריץ שוב בלי פחד, ונעבור צעד אחר צעד על אינסידנט של נתונים גרועים.</p>`
+  },
   analogy: {
     en: "A water utility doesn't only check that the pumps are running (job succeeded) — it samples the water: is it arriving on time (freshness), the usual volume, the right pipes (schema), clean (distribution), and if it's contaminated, which reservoir did it come from and which neighborhoods drank it (lineage). And it can flush and refill a section without poisoning the rest (idempotent backfill).",
     he: "תאגיד מים לא בודק רק שהמשאבות עובדות (ה-job הצליח) — הוא לוקח דגימות מהמים: האם הם מגיעים בזמן (freshness), בכמות הרגילה, בצינורות הנכונים (schema), נקיים (distribution), ואם יש זיהום, מאיזה מאגר זה הגיע ואילו שכונות שתו (lineage). והוא יכול לשטוף ולמלא מחדש קטע אחד בלי להרעיל את השאר (backfill אידמפוטנטי)."
   },
   sections: [
     {
-      h: { en: "The five signals of data health", he: "חמשת הסיגנלים של בריאות נתונים" },
+      h: { en: "Five questions to ask about any table", he: "חמש שאלות על כל טבלה" },
       body: {
-        en: `<table>
+        en: `<p>Duration, success, retries and consumer lag tell you how the pipeline is doing. For the data you need five other signals. As you read the table, look for the one that would have caught our empty export:</p>
+<table>
 <tr><th>Signal</th><th>Question</th><th>Typical check</th></tr>
 <tr><td><strong>Freshness</strong></td><td>Is the latest data recent enough?</td><td><code>now() - max(updated_at) &lt; 2h</code></td></tr>
 <tr><td><strong>Volume</strong></td><td>Did we get roughly the expected number of rows?</td><td>Today's rows within ±3σ of the same weekday over 4 weeks</td></tr>
@@ -1118,9 +1261,11 @@ INFRA.lessons.push({
 <tr><td><strong>Distribution</strong></td><td>Are the values sane?</td><td>Null rate, % negative, distinct count, mean/percentiles, accepted values</td></tr>
 <tr><td><strong>Lineage</strong></td><td>Where did it come from, who consumes it?</td><td>Upstream/downstream graph to find root cause and blast radius</td></tr>
 </table>
-<p>Pipeline observability (job duration, success, retries, consumer lag) is necessary but not sufficient: the classic incident is a job that "succeeds" in 3 minutes because the upstream export was empty, overwrites yesterday's good table with nothing, and the CFO's revenue dashboard shows ₪0.</p>
-<blockquote>💡 Real world: freshness is the highest-value single check. In most data teams, the majority of "the dashboard is wrong" tickets are actually "the data is stale" — a late upstream, a stuck slot, a paused DAG. Alert on it per critical table, with a threshold derived from the business SLA, not a guess.</blockquote>`,
-        he: `<table>
+<p>It's <strong>volume</strong>: zero rows is far outside the usual range. The schema was fine, and freshness might even have looked fine, depending on which timestamp it reads. Each signal sees something the others miss.</p>
+<blockquote>💡 Real world: if you add only one check, make it freshness. In most data teams, the majority of "the dashboard is wrong" tickets are really "the data is stale": a late upstream, a stuck slot, a paused DAG. Alert per critical table, with a threshold that comes from the business SLA and not from a guess.</blockquote>
+<p>Now let's turn these questions into code that runs on every load.</p>`,
+        he: `<p>משך הריצה, הצלחה, retries ו-consumer lag מספרים לך מה מצב ה-pipeline. על הנתונים צריך חמישה סיגנלים אחרים. בזמן שאתה קורא את הטבלה, חפש את זה שהיה תופס את ה-export הריק שלנו:</p>
+<table>
 <tr><th>סיגנל</th><th>שאלה</th><th>בדיקה טיפוסית</th></tr>
 <tr><td><strong>Freshness</strong></td><td>האם הנתונים האחרונים טריים מספיק?</td><td><code>now() - max(updated_at) &lt; 2h</code></td></tr>
 <tr><td><strong>Volume</strong></td><td>האם קיבלנו בערך את מספר השורות הצפוי?</td><td>השורות של היום בטווח ±3σ מאותו יום בשבוע ב-4 השבועות האחרונים</td></tr>
@@ -1128,42 +1273,49 @@ INFRA.lessons.push({
 <tr><td><strong>Distribution</strong></td><td>האם הערכים הגיוניים?</td><td>אחוז nulls, אחוז שליליים, distinct count, ממוצע ו-percentiles, ערכים מותרים</td></tr>
 <tr><td><strong>Lineage</strong></td><td>מאיפה זה הגיע, ומי צורך את זה?</td><td>גרף upstream ו-downstream כדי למצוא root cause ו-blast radius</td></tr>
 </table>
-<p>Observability של ה-pipeline (משך job, הצלחה, retries, consumer lag) הכרחי אבל לא מספיק: האינסידנט הקלאסי הוא job ש"מצליח" ב-3 דקות כי ה-export מלמעלה היה ריק, דורס את הטבלה הטובה של אתמול בכלום, והדשבורד של ההכנסות של ה-CFO מראה ₪0.</p>
-<blockquote>💡 מהשטח: freshness היא הבדיקה הבודדת עם הערך הכי גבוה. ברוב צוותי הדאטה, רוב הטיקטים של "הדשבורד שגוי" הם בעצם "הנתונים לא עדכניים" — upstream שאיחר, slot תקוע, DAG מושהה. שים alert על זה לכל טבלה קריטית, עם סף שנגזר מה-SLA העסקי, לא מניחוש.</blockquote>`
+<p>זה <strong>volume</strong>: אפס שורות זה רחוק מאוד מהטווח הרגיל. הסכמה הייתה תקינה, וגם freshness אולי נראתה תקינה, תלוי איזה timestamp היא קוראת. כל סיגנל רואה משהו שהאחרים מפספסים.</p>
+<blockquote>💡 מהשטח: אם אתה מוסיף רק בדיקה אחת, שתהיה freshness. ברוב צוותי הדאטה, רוב הטיקטים של "ה-dashboard שגוי" הם בעצם "הנתונים לא עדכניים": upstream שאיחר, slot תקוע, DAG מושהה. שים alert לכל טבלה קריטית, עם סף שמגיע מה-SLA העסקי ולא מניחוש.</blockquote>
+<p>עכשיו נהפוך את השאלות האלה לקוד שרץ בכל טעינה.</p>`
       }
     },
     {
-      h: { en: "Tests: dbt, Soda, Great Expectations", he: "בדיקות: dbt, Soda ו-Great Expectations" },
+      h: { en: "Tests that stop bad data", he: "בדיקות שעוצרות נתונים גרועים" },
       body: {
-        en: `<pre># models/marts/schema.yml  (dbt 1.8+: "data_tests:"; older versions use "tests:")
+        en: `<p>If your transformations run in dbt, the tests live next to the models. This file has a freshness rule on the source, one on the model, and rules per column. Try to match each one to a signal from the table:</p>
+<pre># models/marts/schema.yml  (dbt 1.10.5+; older versions have no "arguments:" level)
 sources:
   - name: orders_cdc
-    loaded_at_field: _ingested_at
-    freshness:
-      warn_after:  {count: 1, period: hour}
-      error_after: {count: 3, period: hour}
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after:  {count: 1, period: hour}
+        error_after: {count: 3, period: hour}
     tables: [{ name: orders }]
 
 models:
   - name: fct_orders
     data_tests:
-      - dbt_utils.recency: {datepart: hour, field: created_at, interval: 3}
+      - dbt_utils.recency: {arguments: {datepart: hour, field: created_at, interval: 3}}
     columns:
       - name: order_id
         data_tests: [unique, not_null]
       - name: customer_id
         data_tests:
-          - relationships: {to: ref('dim_customers'), field: customer_id}
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
       - name: status
         data_tests:
-          - accepted_values: {values: [placed, paid, shipped, refunded]}
+          - accepted_values: {arguments: {values: [placed, paid, shipped, refunded]}}
       - name: amount_cents
         data_tests:
-          - dbt_utils.accepted_range: {min_value: 0, config: {severity: error, store_failures: true}}</pre>
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: error, store_failures: true}</pre>
+<p><code>relationships</code> checks that every order has a customer that exists, and <code>accepted_values</code> catches a status nobody told you about. Two commands run it all:</p>
 <pre>dbt source freshness            # writes target/sources.json, non-zero exit on error_after
 dbt build --select fct_orders+  # run + test the model and everything downstream, in DAG order</pre>
-<p><code>dbt build</code> stops downstream models when a test with <code>severity: error</code> fails — that's a <strong>circuit breaker</strong>: bad data stays in staging instead of reaching the dashboard. Use <code>warn</code> for soft signals.</p>
-<pre># Soda (SodaCL) — checks.yml, runnable against Postgres/Snowflake/BigQuery/Spark
+<p>The important part is what <code>dbt build</code> does on failure. When a test with <code>severity: error</code> fails, it skips the models downstream. This is a <strong>circuit breaker</strong>: the bad data stays behind instead of reaching the dashboard. Use <code>warn</code> for soft signals.</p>
+<p>Not every table is built by dbt. <strong>Soda</strong> runs checks against a table from outside, and they read almost like English:</p>
+<pre># SodaCL checks.yml (Soda Core v3), runnable against Postgres/Snowflake/BigQuery/Spark
 checks for fct_orders:
   - freshness(created_at) &lt; 2h
   - row_count between 80000 and 200000
@@ -1172,36 +1324,44 @@ checks for fct_orders:
   - invalid_percent(currency) &lt; 0.1%:
       valid values: [ILS, USD, EUR]
   - anomaly detection for row_count</pre>
-<p><strong>Great Expectations (GX)</strong> does the same with Python "expectations" (<code>ExpectColumnValuesToNotBeNull</code>, <code>ExpectColumnValuesToBeBetween</code>) grouped into suites and run by checkpoints, with HTML "data docs". Pick one framework per platform; the value is in coverage of critical tables, not tool choice.</p>`,
-        he: `<pre># models/marts/schema.yml  (dbt 1.8+: "data_tests:"; older versions use "tests:")
+<p>The <code>row_count</code> line is the one that would have saved our morning. This is the SodaCL language of Soda Core v3. Version 4 organizes the checks as data contracts in YAML, so look at which version you have before you copy.</p>
+<p><strong>Great Expectations (GX)</strong> does the same with Python "expectations" (<code>ExpectColumnValuesToNotBeNull</code>, <code>ExpectColumnValuesToBeBetween</code>), grouped into suites, run by checkpoints, with HTML "data docs". Pick one framework. The value is in covering the critical tables, not in the choice of tool.</p>
+<p>One line in the Soda file should bother you, though: between 80,000 and 200,000 rows. Who decided that, and will it be true next year?</p>`,
+        he: `<p>אם ה-transformations שלך רצות ב-dbt, הבדיקות יושבות ליד המודלים. בקובץ הזה יש כלל freshness על המקור, כלל אחד על המודל, וכללים לכל עמודה. נסה להתאים כל אחד לסיגנל מהטבלה:</p>
+<pre># models/marts/schema.yml  (dbt 1.10.5+; older versions have no "arguments:" level)
 sources:
   - name: orders_cdc
-    loaded_at_field: _ingested_at
-    freshness:
-      warn_after:  {count: 1, period: hour}
-      error_after: {count: 3, period: hour}
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after:  {count: 1, period: hour}
+        error_after: {count: 3, period: hour}
     tables: [{ name: orders }]
 
 models:
   - name: fct_orders
     data_tests:
-      - dbt_utils.recency: {datepart: hour, field: created_at, interval: 3}
+      - dbt_utils.recency: {arguments: {datepart: hour, field: created_at, interval: 3}}
     columns:
       - name: order_id
         data_tests: [unique, not_null]
       - name: customer_id
         data_tests:
-          - relationships: {to: ref('dim_customers'), field: customer_id}
+          - relationships: {arguments: {to: ref('dim_customers'), field: customer_id}}
       - name: status
         data_tests:
-          - accepted_values: {values: [placed, paid, shipped, refunded]}
+          - accepted_values: {arguments: {values: [placed, paid, shipped, refunded]}}
       - name: amount_cents
         data_tests:
-          - dbt_utils.accepted_range: {min_value: 0, config: {severity: error, store_failures: true}}</pre>
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: error, store_failures: true}</pre>
+<p>הבדיקה <code>relationships</code> מוודאת שלכל הזמנה יש לקוח שקיים, ו-<code>accepted_values</code> תופסת סטטוס שאף אחד לא סיפר לך עליו. שתי פקודות מריצות את הכול:</p>
 <pre>dbt source freshness            # writes target/sources.json, non-zero exit on error_after
 dbt build --select fct_orders+  # run + test the model and everything downstream, in DAG order</pre>
-<p><code>dbt build</code> עוצר מודלים למטה כשבדיקה עם <code>severity: error</code> נכשלת — זה <strong>circuit breaker</strong>: נתונים גרועים נשארים ב-staging במקום להגיע לדשבורד. השתמש ב-<code>warn</code> לסיגנלים רכים.</p>
-<pre># Soda (SodaCL) — checks.yml, runnable against Postgres/Snowflake/BigQuery/Spark
+<p>החלק החשוב הוא מה ש-<code>dbt build</code> עושה בכישלון. כשבדיקה עם <code>severity: error</code> נכשלת, הוא מדלג על המודלים שתלויים בה. זה <strong>circuit breaker</strong>: הנתונים הגרועים נשארים מאחור במקום להגיע ל-dashboard. השתמש ב-<code>warn</code> לסיגנלים רכים.</p>
+<p>לא כל טבלה נבנית ב-dbt. <strong>Soda</strong> מריץ בדיקות על טבלה מבחוץ, והן נקראות כמעט כמו אנגלית:</p>
+<pre># SodaCL checks.yml (Soda Core v3), runnable against Postgres/Snowflake/BigQuery/Spark
 checks for fct_orders:
   - freshness(created_at) &lt; 2h
   - row_count between 80000 and 200000
@@ -1210,13 +1370,15 @@ checks for fct_orders:
   - invalid_percent(currency) &lt; 0.1%:
       valid values: [ILS, USD, EUR]
   - anomaly detection for row_count</pre>
-<p><strong>Great Expectations (GX)</strong> עושה אותו דבר עם "expectations" ב-Python (<code>ExpectColumnValuesToNotBeNull</code>, <code>ExpectColumnValuesToBeBetween</code>) שמקובצות ל-suites ורצות דרך checkpoints, עם "data docs" ב-HTML. בחר framework אחד לפלטפורמה; הערך הוא בכיסוי של הטבלאות הקריטיות, לא בבחירת הכלי.</p>`
+<p>שורת ה-<code>row_count</code> היא זו שהייתה מצילה לנו את הבוקר. זו השפה SodaCL של Soda Core v3. גרסה 4 מסדרת את הבדיקות כ-data contracts ב-YAML, אז בדוק איזו גרסה יש לך לפני שאתה מעתיק.</p>
+<p><strong>Great Expectations (GX)</strong> עושה אותו דבר עם "expectations" ב-Python (<code>ExpectColumnValuesToNotBeNull</code>, <code>ExpectColumnValuesToBeBetween</code>), שמקובצות ל-suites ורצות דרך checkpoints, עם "data docs" ב-HTML. בחר framework אחד. הערך הוא בכיסוי של הטבלאות הקריטיות, לא בבחירת הכלי.</p>
+<p>אבל שורה אחת בקובץ של Soda צריכה להפריע לך: בין 80,000 ל-200,000 שורות. מי החליט את זה, והאם זה יהיה נכון גם בשנה הבאה?</p>`
       }
     },
     {
-      h: { en: "Anomaly detection and lineage with OpenLineage", he: "זיהוי אנומליות ו-lineage עם OpenLineage" },
+      h: { en: "Thresholds that learn, and a map of who feeds whom", he: "ספים שלומדים, ומפה של מי מזין את מי" },
       body: {
-        en: `<p>Static thresholds rot ("row_count &gt; 80,000" is wrong on Saturdays and wrong after the business doubles). Anomaly detection compares to history with seasonality:</p>
+        en: `<p>Fixed thresholds rot. "row_count &gt; 80,000" is wrong on Saturdays, and wrong again after the business doubles. <strong>Anomaly detection</strong> compares today with history, and with the same kind of day:</p>
 <pre>-- volume anomaly: today vs the same weekday over the last 4 weeks
 WITH daily AS (
   SELECT date_trunc('day', created_at) AS d, count(*) AS n
@@ -1227,8 +1389,8 @@ FROM daily t JOIN daily h
   ON extract(dow FROM h.d) = extract(dow FROM t.d) AND h.d &lt; t.d
 WHERE t.d = current_date - 1
 GROUP BY t.n;      -- alert if |z| &gt; 3</pre>
-<p>Managed tools (Monte Carlo, Bigeye, Elementary for dbt, Soda Cloud, Databricks Lakehouse Monitoring) do this per table automatically, with ML on seasonality.</p>
-<p><strong>Lineage</strong> answers "the revenue table is wrong — which upstream broke, and what else is affected?". <strong>OpenLineage</strong> is the open standard: each job run emits <code>START</code>/<code>COMPLETE</code>/<code>FAIL</code> events naming its inputs and outputs (with optional column-level lineage facets). Airflow (<code>apache-airflow-providers-openlineage</code>), Spark, Flink and dbt (<code>dbt-ol</code>) have integrations; Marquez is the reference backend, and DataHub, OpenMetadata and cloud catalogs consume it.</p>
+<p>The join on <code>dow</code> (day of week) is what makes a Saturday compete only with Saturdays. The result <code>z</code> says how many standard deviations we are from the baseline. Managed tools do this for every table automatically, with models that learn the seasonality: Monte Carlo, Bigeye, Elementary for dbt, Soda Cloud, and Databricks data quality monitoring (formerly Lakehouse Monitoring).</p>
+<p>An alert says the revenue table is wrong. Now you need to know which upstream broke, and who else is affected. That map is <strong>lineage</strong>, and <strong>OpenLineage</strong> is its open standard. Every job run emits <code>START</code>, <code>COMPLETE</code> or <code>FAIL</code> events that name its inputs and outputs:</p>
 <pre>{
   "eventType": "COMPLETE",
   "eventTime": "2026-11-14T03:12:44Z",
@@ -1237,8 +1399,10 @@ GROUP BY t.n;      -- alert if |z| &gt; 3</pre>
   "inputs":  [{"namespace": "postgres://orders-db:5432", "name": "orders.public.orders"}],
   "outputs": [{"namespace": "snowflake://acme", "name": "ANALYTICS.MARTS.FCT_ORDERS"}],
   "producer": "https://github.com/OpenLineage/OpenLineage/tree/1.24.0/integration/airflow"
-}</pre>`,
-        he: `<p>ספים סטטיים מתיישנים ("row_count &gt; 80,000" שגוי בשבת ושגוי אחרי שהביזנס מכפיל את עצמו). זיהוי אנומליות משווה להיסטוריה עם עונתיות:</p>
+}</pre>
+<p>One event says little. Join the <code>outputs</code> of every job to the <code>inputs</code> of the next and you get the whole graph, and optional facets take it down to columns. Airflow (<code>apache-airflow-providers-openlineage</code>), Spark, Flink and dbt (<code>dbt-ol</code>) can emit these events. Marquez is the reference backend, and DataHub, OpenMetadata and cloud catalogs can read them.</p>
+<p>So we know what broke and where. Fixing it means running yesterday again, and that is safe only if the pipeline was built for it.</p>`,
+        he: `<p>ספים קבועים מתיישנים. "row_count &gt; 80,000" שגוי בשבת, ושגוי שוב אחרי שהביזנס מכפיל את עצמו. <strong>זיהוי אנומליות</strong> משווה את היום להיסטוריה, ולאותו סוג של יום:</p>
 <pre>-- volume anomaly: today vs the same weekday over the last 4 weeks
 WITH daily AS (
   SELECT date_trunc('day', created_at) AS d, count(*) AS n
@@ -1249,8 +1413,8 @@ FROM daily t JOIN daily h
   ON extract(dow FROM h.d) = extract(dow FROM t.d) AND h.d &lt; t.d
 WHERE t.d = current_date - 1
 GROUP BY t.n;      -- alert if |z| &gt; 3</pre>
-<p>כלים מנוהלים (Monte Carlo, Bigeye, Elementary ל-dbt, Soda Cloud, Databricks Lakehouse Monitoring) עושים את זה לכל טבלה אוטומטית, עם ML על עונתיות.</p>
-<p><strong>Lineage</strong> עונה על "טבלת ההכנסות שגויה — איזה upstream נשבר, ומה עוד מושפע?". <strong>OpenLineage</strong> הוא הסטנדרט הפתוח: כל ריצה של job שולחת events של <code>START</code>, <code>COMPLETE</code> או <code>FAIL</code> עם שמות ה-inputs וה-outputs שלה (ואופציונלית facets של lineage ברמת עמודה). ל-Airflow (<code>apache-airflow-providers-openlineage</code>), Spark, Flink ו-dbt (<code>dbt-ol</code>) יש אינטגרציות; Marquez הוא ה-backend הרפרנסי, ו-DataHub, OpenMetadata וה-catalogs של העננים צורכים אותו.</p>
+<p>בזכות ה-join לפי <code>dow</code> (היום בשבוע), שבת מתחרה רק בשבתות. התוצאה <code>z</code> אומרת כמה סטיות תקן אנחנו מה-baseline. כלים מנוהלים עושים את זה לכל טבלה אוטומטית, עם מודלים שלומדים את העונתיות: Monte Carlo, Bigeye, Elementary ל-dbt, Soda Cloud, ו-data quality monitoring של Databricks (לשעבר Lakehouse Monitoring).</p>
+<p>ה-alert אומר שטבלת ההכנסות שגויה. עכשיו צריך לדעת איזה upstream נשבר, ומי עוד מושפע. המפה הזאת היא <strong>lineage</strong>, והסטנדרט הפתוח שלה הוא <strong>OpenLineage</strong>. כל ריצה של job שולחת events של <code>START</code>, <code>COMPLETE</code> או <code>FAIL</code> עם שמות ה-inputs וה-outputs שלה:</p>
 <pre>{
   "eventType": "COMPLETE",
   "eventTime": "2026-11-14T03:12:44Z",
@@ -1259,15 +1423,19 @@ GROUP BY t.n;      -- alert if |z| &gt; 3</pre>
   "inputs":  [{"namespace": "postgres://orders-db:5432", "name": "orders.public.orders"}],
   "outputs": [{"namespace": "snowflake://acme", "name": "ANALYTICS.MARTS.FCT_ORDERS"}],
   "producer": "https://github.com/OpenLineage/OpenLineage/tree/1.24.0/integration/airflow"
-}</pre>`
+}</pre>
+<p>event אחד לא אומר הרבה. חבר את ה-<code>outputs</code> של כל job ל-<code>inputs</code> של הבא, וקיבלת את הגרף כולו, ו-facets אופציונליים מורידים אותו עד לרמת העמודות. יודעים לשלוח את ה-events האלה Airflow (דרך <code>apache-airflow-providers-openlineage</code>), Spark, Flink ו-dbt (דרך <code>dbt-ol</code>). Marquez הוא ה-backend הרפרנסי, וגם DataHub, OpenMetadata וה-catalogs של העננים יודעים לקרוא אותם.</p>
+<p>אז אנחנו יודעים מה נשבר ואיפה. כדי לתקן צריך להריץ שוב את אתמול, וזה בטוח רק אם ה-pipeline נבנה לזה.</p>`
       }
     },
     {
-      h: { en: "Orchestrators, idempotency and safe backfills", he: "Orchestrators, אידמפוטנטיות ו-backfills בטוחים" },
+      h: { en: "Pipelines you can safely run again", he: "Pipelines שאפשר להריץ שוב בלי פחד" },
       body: {
-        en: `<p><strong>Airflow</strong> schedules DAGs of tasks per <em>data interval</em>; <strong>Dagster</strong> models <em>assets</em> (tables) with partitions, asset checks and freshness policies built in. Both retry tasks — which is only safe if the task is <strong>idempotent</strong>: running it twice for the same interval gives the same result.</p>
-<pre># Airflow 2.x/3.x
-@dag(schedule="@daily", start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
+        en: `<p>An orchestrator decides what runs when. <strong>Airflow</strong> schedules DAGs of tasks, and with a data-interval schedule each run owns one slice of time. <strong>Dagster</strong> models <em>assets</em> (tables) with partitions, asset checks and freshness policies built in. Both retry failed tasks, and a retry is safe only if the task is <strong>idempotent</strong>: running it twice for the same interval gives the same result.</p>
+<p>Look at what this task does before it inserts, and where its dates come from:</p>
+<pre># Airflow 2.x/3.x. In 3.x a plain "@daily" gives an empty interval (start == end) by default
+@dag(schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
+     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
      catchup=False, max_active_runs=1,
      default_args={"retries": 3, "retry_delay": timedelta(minutes=5),
                    "retry_exponential_backoff": True,
@@ -1283,23 +1451,27 @@ def daily_revenue():
           WHERE paid_at &gt;= %(start)s AND paid_at &lt; %(end)s;""",
           day=data_interval_start.date(), start=data_interval_start, end=data_interval_end)
     build()</pre>
-<p>Idempotency patterns: <strong>partition overwrite</strong> (<code>INSERT OVERWRITE</code>, Spark <code>partitionOverwriteMode=dynamic</code>, Iceberg <code>overwritePartitions()</code>), <strong>MERGE on a natural key</strong>, delete+insert in one transaction. Anti-patterns: <code>INSERT ... SELECT WHERE ts &gt; now() - interval '1 day'</code> (depends on when it runs), appending without dedup, using <code>now()</code> instead of the interval boundaries.</p>
-<p><strong>SLAs</strong>: Airflow 2's <code>sla=</code> was removed in Airflow 3; 3.1 introduces <strong>Deadline Alerts</strong>. Many teams instead alert on the <em>output</em> (freshness check on the table) — it catches every cause, including "the DAG was paused".</p>
-<p><strong>Backfills done safely</strong>:</p>
+<p>It deletes exactly the day it is about to write, so a second run replaces and doesn't add. The dates come from the interval of the run, not from the clock. Note the schedule: Airflow 3 changed what a cron string means, so we ask for data intervals explicitly.</p>
+<p>There are other ways to get the same property: <strong>partition overwrite</strong> (<code>INSERT OVERWRITE</code>, Spark's <code>partitionOverwriteMode=dynamic</code>, Iceberg's <code>overwritePartitions()</code>) and <strong>MERGE on a natural key</strong>. What breaks it is appending without dedup, or a query like <code>INSERT ... SELECT WHERE ts &gt; now() - interval '1 day'</code>, whose result depends on when it runs.</p>
+<p>With idempotent tasks you can do a <strong>backfill</strong>, a planned re-run of old dates. Go in this order:</p>
 <ol>
-<li>Prove the task is idempotent and uses interval boundaries, not <code>now()</code>.</li>
-<li>Write to a branch/staging first: Iceberg <strong>Write-Audit-Publish</strong> (write to a branch, run tests, then fast-forward <code>main</code>), or a <code>_backfill</code> table you swap in.</li>
-<li>Limit concurrency (<code>max_active_runs</code>, pools) — 365 parallel runs will flatten the source DB and the warehouse budget.</li>
-<li>Run oldest → newest, so cumulative tables (SCD2, running totals) stay correct, then run downstream models.</li>
-<li>Announce it: dashboards will move; consumers should know which dates changed.</li>
+<li>Prove that the task is idempotent and uses the interval boundaries, not <code>now()</code>.</li>
+<li>Write to a side copy first. With Iceberg that is <strong>Write-Audit-Publish</strong> (WAP): write to a branch, run the tests, then fast-forward <code>main</code>. Without it, use a <code>_backfill</code> table that you swap in.</li>
+<li>Limit concurrency (<code>max_active_runs</code>, pools). 365 parallel runs will flatten the source DB and the warehouse budget.</li>
+<li>Run from oldest to newest, so cumulative tables (SCD2, running totals) stay correct, and then run the downstream models.</li>
+<li>Announce it. Dashboards will move, and consumers should know which dates changed.</li>
 </ol>
 <pre># Airflow 3
 airflow backfill create --dag-id daily_revenue --from-date 2026-10-01 --to-date 2026-10-31 --max-active-runs 4
 # Airflow 2
-airflow dags backfill -s 2026-10-01 -e 2026-10-31 daily_revenue</pre>`,
-        he: `<p><strong>Airflow</strong> מתזמן DAGs של tasks לכל <em>data interval</em>; <strong>Dagster</strong> ממדל <em>assets</em> (טבלאות) עם partitions, asset checks ו-freshness policies מובנים. שניהם עושים retry ל-tasks — וזה בטוח רק אם ה-task <strong>אידמפוטנטי</strong>: להריץ אותו פעמיים על אותו interval נותן אותה תוצאה.</p>
-<pre># Airflow 2.x/3.x
-@dag(schedule="@daily", start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
+airflow dags backfill -s 2026-10-01 -e 2026-10-31 daily_revenue</pre>
+<p>One more thing about lateness. Airflow 2's <code>sla=</code> was removed in Airflow 3, and 3.1 introduced <strong>Deadline Alerts</strong>. Many teams alert on the <em>output</em> instead, with a freshness check on the table. It catches every cause, including "the DAG was paused".</p>
+<p>We now have every tool we need to go back to the CFO.</p>`,
+        he: `<p>Orchestrator מחליט מה רץ ומתי. <strong>Airflow</strong> מתזמן DAGs של tasks, ובתזמון לפי data interval כל ריצה אחראית על פרוסת זמן אחת. <strong>Dagster</strong> ממדל <em>assets</em> (טבלאות) עם partitions, asset checks ו-freshness policies מובנים. שניהם עושים retry ל-task שנכשל, ו-retry בטוח רק אם ה-task <strong>אידמפוטנטי</strong>: להריץ אותו פעמיים על אותו interval נותן אותה תוצאה.</p>
+<p>שים לב מה ה-task הזה עושה לפני שהוא מכניס שורות, ומאיפה מגיעים התאריכים שלו:</p>
+<pre># Airflow 2.x/3.x. In 3.x a plain "@daily" gives an empty interval (start == end) by default
+@dag(schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
+     start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
      catchup=False, max_active_runs=1,
      default_args={"retries": 3, "retry_delay": timedelta(minutes=5),
                    "retry_exponential_backoff": True,
@@ -1315,54 +1487,58 @@ def daily_revenue():
           WHERE paid_at &gt;= %(start)s AND paid_at &lt; %(end)s;""",
           day=data_interval_start.date(), start=data_interval_start, end=data_interval_end)
     build()</pre>
-<p>דפוסים של אידמפוטנטיות: <strong>partition overwrite</strong> (<code>INSERT OVERWRITE</code>, ב-Spark <code>partitionOverwriteMode=dynamic</code>, ב-Iceberg <code>overwritePartitions()</code>), <strong>MERGE לפי natural key</strong>, ו-delete+insert בטרנזקציה אחת. אנטי-דפוסים: <code>INSERT ... SELECT WHERE ts &gt; now() - interval '1 day'</code> (תלוי מתי זה רץ), append בלי dedup, ושימוש ב-<code>now()</code> במקום בגבולות ה-interval.</p>
-<p><strong>SLAs</strong>: ה-<code>sla=</code> של Airflow 2 הוסר ב-Airflow 3; גרסה 3.1 מציגה <strong>Deadline Alerts</strong>. הרבה צוותים שמים alert דווקא על ה-<em>output</em> (בדיקת freshness על הטבלה) — זה תופס כל סיבה, כולל "ה-DAG היה מושהה".</p>
-<p><strong>Backfills בצורה בטוחה</strong>:</p>
+<p>הוא מוחק בדיוק את היום שהוא עומד לכתוב, ולכן ריצה שנייה מחליפה ולא מוסיפה. התאריכים מגיעים מה-interval של הריצה, לא מהשעון. שים לב גם ל-schedule: ב-Airflow 3 השתנתה המשמעות של מחרוזת cron, ולכן אנחנו מבקשים data intervals במפורש.</p>
+<p>יש עוד דרכים לקבל את אותה תכונה: <strong>partition overwrite</strong> (<code>INSERT OVERWRITE</code>, ב-Spark <code>partitionOverwriteMode=dynamic</code>, ב-Iceberg <code>overwritePartitions()</code>) ו-<strong>MERGE לפי natural key</strong>. מה ששובר אותה הוא append בלי dedup, או שאילתה כמו <code>INSERT ... SELECT WHERE ts &gt; now() - interval '1 day'</code>, שהתוצאה שלה תלויה מתי היא רצה.</p>
+<p>כשה-tasks אידמפוטנטיים אפשר לעשות <strong>backfill</strong>, הרצה מתוכננת מחדש של תאריכים ישנים. עבוד לפי הסדר הזה:</p>
 <ol>
-<li>להוכיח שה-task אידמפוטנטי ומשתמש בגבולות ה-interval, לא ב-<code>now()</code>.</li>
-<li>לכתוב קודם ל-branch או ל-staging: <strong>Write-Audit-Publish</strong> של Iceberg (כותבים ל-branch, מריצים בדיקות, ואז עושים fast-forward ל-<code>main</code>), או טבלת <code>_backfill</code> שמחליפים אליה.</li>
-<li>להגביל מקביליות (<code>max_active_runs</code>, pools) — 365 ריצות במקביל ישטחו את ה-DB של המקור ואת התקציב של ה-warehouse.</li>
-<li>להריץ מהישן לחדש, כדי שטבלאות מצטברות (SCD2, סכומים רצים) יישארו נכונות, ואז להריץ את המודלים שלמטה.</li>
-<li>להודיע: דשבורדים יזוזו; הצרכנים צריכים לדעת אילו תאריכים השתנו.</li>
+<li>הוכח שה-task אידמפוטנטי ומשתמש בגבולות ה-interval, לא ב-<code>now()</code>.</li>
+<li>כתוב קודם לעותק צדדי. ב-Iceberg זה <strong>Write-Audit-Publish</strong> (בקיצור WAP): כותבים ל-branch, מריצים את הבדיקות, ואז עושים fast-forward ל-<code>main</code>. בלי זה, השתמש בטבלת <code>_backfill</code> שמחליפים אליה.</li>
+<li>הגבל את המקביליות (<code>max_active_runs</code>, pools). 365 ריצות במקביל ישטחו את ה-DB של המקור ואת התקציב של ה-warehouse.</li>
+<li>הרץ מהישן לחדש, כדי שטבלאות מצטברות (SCD2, סכומים רצים) יישארו נכונות, ואז הרץ את המודלים שתלויים בהן.</li>
+<li>הודע על זה. dashboards יזוזו, והצרכנים צריכים לדעת אילו תאריכים השתנו.</li>
 </ol>
 <pre># Airflow 3
 airflow backfill create --dag-id daily_revenue --from-date 2026-10-01 --to-date 2026-10-31 --max-active-runs 4
 # Airflow 2
-airflow dags backfill -s 2026-10-01 -e 2026-10-31 daily_revenue</pre>`
+airflow dags backfill -s 2026-10-01 -e 2026-10-31 daily_revenue</pre>
+<p>עוד דבר אחד על איחורים. ה-<code>sla=</code> של Airflow 2 הוסר ב-Airflow 3, וגרסה 3.1 הציגה <strong>Deadline Alerts</strong>. הרבה צוותים שמים alert דווקא על ה-<em>output</em>, עם בדיקת freshness על הטבלה. זה תופס כל סיבה, כולל "ה-DAG היה מושהה".</p>
+<p>עכשיו יש לנו את כל הכלים כדי לחזור ל-CFO.</p>`
       }
     },
     {
-      h: { en: "Handling a bad-data incident", he: "טיפול באינסידנט של נתונים גרועים" },
+      h: { en: "8:40, revenue is zero: running the incident", he: "8:40, ההכנסות אפס: מנהלים את האינסידנט" },
       body: {
-        en: `<p>Treat it exactly like a production outage — with a severity, an incident commander and a timeline. The playbook:</p>
+        en: `<p>Treat bad data exactly like a production outage, with a severity, an incident commander and a timeline. The order of the steps matters:</p>
 <ol>
-<li><strong>Detect &amp; declare</strong>: who noticed (a check, or worse, the CEO)? Open an incident channel; severity depends on consumers (billing, ML features, regulatory reports &gt; internal dashboards).</li>
-<li><strong>Stop the bleeding</strong>: pause the downstream DAGs/consumers (circuit breaker) so bad rows don't spread into features, emails, invoices. Mark affected dashboards "data under investigation".</li>
-<li><strong>Scope with lineage</strong>: which tables, which partitions/dates, which consumers. Query the time-travel snapshot to compare good vs bad.</li>
-<li><strong>Fix the source</strong>: upstream bug, schema change, duplicate replay, timezone shift. Add the test that would have caught it <em>before</em> repairing.</li>
-<li><strong>Repair</strong>: roll back the table (<code>CALL lake.system.rollback_to_snapshot('db.fct_orders', 8790)</code>, Snowflake <code>UNDROP</code>/Time Travel, Delta <code>RESTORE TABLE ... TO VERSION AS OF</code>), then an idempotent backfill of the affected intervals, then downstream.</li>
-<li><strong>Notify consumers</strong> of what was wrong, for which dates, and whether they need to re-pull (ML models trained on bad data may need retraining).</li>
-<li><strong>Postmortem</strong>: blameless, with action items: the missing check, the missing contract, the non-idempotent step.</li>
+<li><strong>Detect and declare.</strong> Open an incident channel. The severity depends on who consumes the data: billing, ML features and regulatory reports come before internal dashboards.</li>
+<li><strong>Stop the bleeding.</strong> Pause the downstream DAGs and consumers, so bad rows don't spread into features, emails and invoices. Mark the affected dashboards "data under investigation".</li>
+<li><strong>Scope it with lineage.</strong> Which tables, which dates, which consumers? Query an older snapshot with time travel to compare good with bad.</li>
+<li><strong>Fix the source.</strong> An upstream bug, a schema change, a duplicate replay, a timezone shift. Add the test that would have caught it <em>before</em> you repair.</li>
+<li><strong>Repair the data.</strong> Roll back the table (<code>CALL lake.system.rollback_to_snapshot('db.fct_orders', 8790)</code>, Snowflake <code>UNDROP</code> or Time Travel, Delta <code>RESTORE TABLE ... TO VERSION AS OF</code>). Then run an idempotent backfill of the affected intervals, and then everything downstream.</li>
+<li><strong>Notify the consumers.</strong> What was wrong, for which dates, and whether they need to pull again. ML models trained on the bad data may need retraining.</li>
+<li><strong>Hold a postmortem.</strong> Blameless, with action items: the missing check, the missing contract, the step that wasn't idempotent.</li>
 </ol>
-<blockquote>⚠️ Production tip: the most expensive bad-data incidents are the ones that reach <em>external</em> systems: emails sent, invoices issued, ad bids placed, ML models deployed. Put the strongest gates (error-severity tests, WAP) right before every system that acts on data, not only at ingestion.</blockquote>`,
-        he: `<p>מתייחסים לזה בדיוק כמו להשבתה בפרודקשן — עם severity, incident commander ו-timeline. ה-playbook:</p>
+<blockquote>⚠️ Production tip: the most expensive incidents are those that reach <em>external</em> systems: emails sent, invoices issued, ad bids placed, ML models deployed. Put the strongest gates (error-severity tests, WAP) right before every system that acts on data, and not only at ingestion.</blockquote>
+<p>In our case the steps are short: roll back to the good snapshot, get a full export, run yesterday again, and add a row-count check on the export so an empty one fails the job. The line to remember is that a green job is not good data. To prevent such changes at the source, read <a href="#/lesson/data-contracts-schema-registry">data contracts</a>. To see where the snapshots come from, read <a href="#/lesson/data-lakehouse-formats">lakehouse table formats</a>.</p>`,
+        he: `<p>התייחס לנתונים גרועים בדיוק כמו להשבתה בפרודקשן, עם severity, incident commander ו-timeline. סדר הצעדים חשוב:</p>
 <ol>
-<li><strong>זיהוי והכרזה</strong>: מי שם לב (בדיקה, או גרוע יותר, ה-CEO)? פותחים ערוץ אינסידנט; ה-severity תלוי בצרכנים (חיוב, features של ML, דוחות רגולטוריים &gt; דשבורדים פנימיים).</li>
-<li><strong>לעצור את הדימום</strong>: משהים את ה-DAGs והצרכנים למטה (circuit breaker) כדי ששורות גרועות לא יתפשטו ל-features, מיילים וחשבוניות. מסמנים את הדשבורדים המושפעים "נתונים בבדיקה".</li>
-<li><strong>מיפוי עם lineage</strong>: אילו טבלאות, אילו partitions ותאריכים, אילו צרכנים. מתשאלים את ה-snapshot של time travel כדי להשוות טוב מול גרוע.</li>
-<li><strong>לתקן את המקור</strong>: באג למעלה, שינוי סכמה, replay כפול, הזזה של timezone. מוסיפים את הבדיקה שהייתה תופסת את זה <em>לפני</em> התיקון.</li>
-<li><strong>תיקון הנתונים</strong>: rollback לטבלה (<code>CALL lake.system.rollback_to_snapshot('db.fct_orders', 8790)</code>, ב-Snowflake <code>UNDROP</code> או Time Travel, ב-Delta <code>RESTORE TABLE ... TO VERSION AS OF</code>), ואז backfill אידמפוטנטי של ה-intervals שהושפעו, ואז כל מה שלמטה.</li>
-<li><strong>לעדכן את הצרכנים</strong> מה היה שגוי, באילו תאריכים, והאם הם צריכים למשוך מחדש (מודלים של ML שאומנו על נתונים גרועים אולי צריכים אימון מחדש).</li>
-<li><strong>Postmortem</strong>: blameless, עם action items: הבדיקה שחסרה, ה-contract שחסר, השלב שלא היה אידמפוטנטי.</li>
+<li><strong>זהה והכרז.</strong> פתח ערוץ אינסידנט. ה-severity תלוי במי שצורך את הנתונים: חיוב, features של ML ודוחות רגולטוריים קודמים ל-dashboards פנימיים.</li>
+<li><strong>עצור את הדימום.</strong> השהה את ה-DAGs ואת הצרכנים שבהמשך, כדי ששורות גרועות לא יתפשטו ל-features, למיילים ולחשבוניות. סמן את ה-dashboards המושפעים "נתונים בבדיקה".</li>
+<li><strong>מפה את ההיקף עם lineage.</strong> אילו טבלאות, אילו תאריכים, אילו צרכנים? תשאל snapshot ישן יותר עם time travel כדי להשוות טוב מול גרוע.</li>
+<li><strong>תקן את המקור.</strong> באג ב-upstream, שינוי סכמה, replay כפול, הזזה של timezone. הוסף את הבדיקה שהייתה תופסת את זה <em>לפני</em> שאתה מתקן את הנתונים.</li>
+<li><strong>תקן את הנתונים.</strong> עשה rollback לטבלה (<code>CALL lake.system.rollback_to_snapshot('db.fct_orders', 8790)</code>, ב-Snowflake <code>UNDROP</code> או Time Travel, ב-Delta <code>RESTORE TABLE ... TO VERSION AS OF</code>). אחר כך הרץ backfill אידמפוטנטי של ה-intervals שהושפעו, ואז את כל מה שתלוי בהם.</li>
+<li><strong>עדכן את הצרכנים.</strong> מה היה שגוי, באילו תאריכים, והאם הם צריכים למשוך מחדש. מודלים של ML שאומנו על הנתונים הגרועים אולי צריכים אימון מחדש.</li>
+<li><strong>קיים postmortem.</strong> כזה שהוא blameless, עם action items: הבדיקה שחסרה, ה-contract שחסר, השלב שלא היה אידמפוטנטי.</li>
 </ol>
-<blockquote>⚠️ טיפ לפרודקשן: האינסידנטים הכי יקרים של נתונים גרועים הם אלה שמגיעים למערכות <em>חיצוניות</em>: מיילים שנשלחו, חשבוניות שהונפקו, הצעות מחיר לפרסומות, מודלים של ML שעלו. שים את השערים החזקים ביותר (בדיקות עם severity של error, WAP) ממש לפני כל מערכת שפועלת על נתונים, לא רק ב-ingestion.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: האינסידנטים הכי יקרים הם אלה שמגיעים למערכות <em>חיצוניות</em>: מיילים שנשלחו, חשבוניות שהונפקו, הצעות מחיר לפרסומות, מודלים של ML שעלו. שים את השערים החזקים ביותר (בדיקות עם severity של error, או WAP) ממש לפני כל מערכת שפועלת על נתונים, ולא רק ב-ingestion.</blockquote>
+<p>במקרה שלנו הצעדים קצרים: rollback ל-snapshot הטוב, export מלא, הרצה מחדש של אתמול, ובדיקת מספר שורות על ה-export כדי שקובץ ריק יכשיל את ה-job. המשפט שכדאי לזכור הוא ש-job ירוק זה לא נתונים טובים. כדי למנוע שינויים כאלה במקור, המשך לשיעור על <a href="#/lesson/data-contracts-schema-registry">data contracts</a>. כדי לראות מאיפה מגיעים ה-snapshots, המשך לשיעור על <a href="#/lesson/data-lakehouse-formats">table formats ל-lakehouse</a>.</p>`
       }
     }
   ],
   diagram: "sources --CDC/ELT--> staging --dbt build (tests = circuit breaker)--> marts --> dashboards / ML / invoices\n   |                      |                         |\n   +--- OpenLineage events (START/COMPLETE/FAIL, inputs/outputs) ---> lineage graph (Marquez / DataHub)\n   freshness + volume + schema + distribution checks ---> alerts ---> on-call (bad-data incident playbook)",
   handsOn: [
     { cmd: "dbt source freshness && dbt build --select state:modified+ --defer --state prod-artifacts/", what: { en: "Check source freshness, then build and test only changed models and their downstream (slim CI).", he: "בדוק freshness של המקורות, ואז בנה ובדוק רק מודלים שהשתנו ומה שתלוי בהם (slim CI)." } },
-    { cmd: "soda scan -d snowflake_prod -c configuration.yml checks/fct_orders.yml", what: { en: "Run SodaCL checks against a production table.", he: "הרץ בדיקות SodaCL מול טבלה בפרודקשן." } },
+    { cmd: "soda scan -d snowflake_prod -c configuration.yml checks/fct_orders.yml", what: { en: "Run SodaCL checks against a production table (Soda Core v3).", he: "הרץ בדיקות SodaCL מול טבלה בפרודקשן (Soda Core v3)." } },
     { cmd: "airflow tasks test daily_revenue build 2026-11-13", what: { en: "Run one task for a given logical date without recording state — run it twice and compare results to prove idempotency.", he: "הרץ task אחד לתאריך לוגי נתון בלי לשמור state — הרץ פעמיים והשווה תוצאות כדי להוכיח אידמפוטנטיות." } },
     { cmd: "spark-sql -e \"SELECT snapshot_id, committed_at, operation, summary['added-records'], summary['deleted-records'] FROM lake.db.fct_orders.snapshots ORDER BY committed_at DESC LIMIT 10\"", what: { en: "Find the snapshot where the bad write landed, before rolling back.", he: "מצא את ה-snapshot שבו נחתה הכתיבה הגרועה, לפני rollback." } }
   ],

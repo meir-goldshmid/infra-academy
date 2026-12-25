@@ -14,15 +14,22 @@ INFRA.lessons.push({
     en: "SOLID is five rules for keeping the cost of change low: one reason to change, extend without editing, honest substitutes, small interfaces, depend on abstractions — and the same five rules scale up to services and whole platforms.",
     he: "SOLID הם חמישה כללים שמחזיקים את מחיר השינוי נמוך: סיבה אחת לשינוי, להרחיב בלי לערוך, תחליפים ישרים, interfaces קטנים, תלות באבסטרקציות — ואותם חמישה כללים עובדים גם ברמת services ופלטפורמות שלמות."
   },
+  intro: {
+    en: `<p>You're asked to add a payment provider. It sounds like a day of work. You open the charging function and find a <code>switch</code> that all the providers share. You change it, and a test of another provider fails. You fix that, and the test suite asks for a real SMS account, because placing an order sends a message. By the end of the week the pull request touches everything except what you came to do.</p>
+<p>The code isn't wrong, it is expensive to change. SOLID is five rules that keep that price low, and they work on classes, on services and on whole platforms. We'll go through them with before-and-after code, meet a few neighbours like DRY and YAGNI, and finish with the question that matters most in a review: when to leave the rules alone.</p>`,
+    he: `<p>מבקשים ממך להוסיף ספק תשלומים. זה נשמע כמו יום עבודה. אתה פותח את פונקציית החיוב ומוצא <code>switch</code> שכל הספקים חולקים. אתה משנה אותו, וטסט של ספק אחר נכשל. אתה מתקן, ואז הטסטים מבקשים חשבון SMS אמיתי, כי הזמנה שולחת הודעה. בסוף השבוע ה-pull request נוגע בכול חוץ ממה שבאת לעשות.</p>
+<p>הקוד לא שגוי, הוא יקר לשינוי. SOLID הם חמישה כללים ששומרים על המחיר הזה נמוך, והם עובדים על classes, על services ועל פלטפורמות שלמות. נעבור עליהם עם קוד של לפני ואחרי, נכיר כמה שכנים כמו DRY ו-YAGNI, ונסיים בשאלה הכי חשובה ב-review: מתי לעזוב את הכללים בשקט.</p>`
+  },
   analogy: {
     en: "Think of a well-run restaurant kitchen. Each cook owns one station (S). You add a new dish by adding a recipe card, not by rebuilding the stove (O). Any certified sous-chef can cover a shift without the head chef noticing (L). The dishwasher gets a dishwasher's checklist, not the 40-page kitchen manual (I). And the head chef orders 'a fridge that keeps 4°C', not 'the Samsung RT38 in aisle 3' — so the fridge can be swapped (D).",
     he: "תחשוב על מטבח מסעדה שמתנהל טוב. כל טבח אחראי על עמדה אחת (S). מוסיפים מנה חדשה ע\"י כרטיס מתכון חדש, לא בונים מחדש את הכיריים (O). כל סו-שף מוסמך יכול להחליף משמרת בלי שהשף הראשי ירגיש (L). שוטף הכלים מקבל צ'קליסט של שוטף כלים, לא את המדריך של 40 עמודים (I). והשף הראשי מזמין 'מקרר ששומר על 4°C', לא 'ה-Samsung RT38 במעבר 3' — כך שאפשר להחליף מקרר (D)."
   },
   sections: [
     {
-      h: { en: "S — Single Responsibility: one reason to change", he: "S — Single Responsibility: סיבה אחת לשינוי" },
+      h: { en: "S, Single Responsibility: who asks for the change?", he: "S, Single Responsibility: מי מבקש את השינוי?" },
       body: {
-        en: `<p>"A module should have one, and only one, <em>reason to change</em>" — i.e. it should answer to one actor (finance, ops, the UI team). It's not "do one thing"; it's "don't let two different stakeholders' changes collide in the same file".</p>
+        en: `<p>The rule says that a module should have one, and only one, <em>reason to change</em>. People often hear "do one thing", but the point is who asks. A module should answer to one actor: finance, ops or the UI team. When two of them share a file, their changes collide in it.</p>
+<p>Look at the comments in the first class. How many departments can break it?</p>
 <pre>// ❌ Before: 3 reasons to change in one class (pricing rules, persistence, email copy)
 class InvoiceService {
   calculateTotal(inv: Invoice): number { /* tax rules - finance */ }
@@ -34,9 +41,12 @@ class InvoiceService {
 class InvoiceCalculator { total(inv: Invoice): Money { /* ... */ } }
 class InvoiceRepository { save(inv: Invoice): Promise&lt;void&gt; { /* ... */ } }
 class InvoiceMailer     { send(inv: Invoice): Promise&lt;void&gt; { /* ... */ } }</pre>
-<p><strong>At service scale</strong>: SRP ≈ a microservice owns one business capability and one team. A "user-and-billing-and-notifications" service means three teams merge-fighting and deploying together. The org-chart version is Conway's law: design boundaries along ownership.</p>
-<blockquote>💡 Real world: A good smell test — describe the class/service in one sentence without using "and". If the git log shows unrelated teams touching the same file every week, SRP is broken.</blockquote>`,
-        he: `<p>"למודול צריכה להיות סיבה אחת, ורק אחת, <em>להשתנות</em>" — כלומר הוא עונה לגורם אחד (כספים, ops, צוות ה-UI). זה לא "תעשה דבר אחד"; זה "אל תיתן לשינויים של שני בעלי עניין שונים להתנגש באותו קובץ".</p>
+<p>Three. A new tax rule, a new column and a new email design all meet in <code>InvoiceService</code>. After the split, each class has one owner, and a change to the email can't break the tax calculation.</p>
+<p><strong>At service scale</strong> it reads the same: a microservice owns one business capability and belongs to one team. A "users and billing and notifications" service means three teams that fight over merges and deploy together. That is Conway's law at work, so draw the boundaries along ownership.</p>
+<blockquote>💡 Real world: describe the class or service in one sentence without the word "and". And look at the git log: if unrelated teams touch the same file every week, SRP is broken.</blockquote>
+<p>That separates the owners. Our payment <code>switch</code> has only one owner, though, and it still hurts.</p>`,
+        he: `<p>הכלל אומר שלמודול צריכה להיות סיבה אחת, ורק אחת, <em>להשתנות</em>. הרבה אנשים שומעים "תעשה דבר אחד", אבל העניין הוא מי מבקש. מודול צריך לענות לגורם אחד: כספים, ops או צוות ה-UI. כששניים מהם חולקים קובץ, השינויים שלהם מתנגשים בו.</p>
+<p>הסתכל על ההערות ב-class הראשון. כמה מחלקות בחברה יכולות לשבור אותו?</p>
 <pre>// ❌ Before: 3 reasons to change in one class (pricing rules, persistence, email copy)
 class InvoiceService {
   calculateTotal(inv: Invoice): number { /* tax rules - finance */ }
@@ -48,14 +58,16 @@ class InvoiceService {
 class InvoiceCalculator { total(inv: Invoice): Money { /* ... */ } }
 class InvoiceRepository { save(inv: Invoice): Promise&lt;void&gt; { /* ... */ } }
 class InvoiceMailer     { send(inv: Invoice): Promise&lt;void&gt; { /* ... */ } }</pre>
-<p><strong>ברמת service</strong>: SRP ≈ microservice שמחזיק יכולת עסקית אחת וצוות אחד. Service של "users-וגם-billing-וגם-notifications" אומר שלושה צוותים שנלחמים על merges ועושים deploy ביחד. הגרסה הארגונית היא חוק Conway: מעצבים גבולות לפי בעלות.</p>
-<blockquote>💡 מהשטח: מבחן ריח טוב — תתאר את ה-class/service במשפט אחד בלי המילה "וגם". אם ב-git log רואים צוותים לא קשורים נוגעים באותו קובץ כל שבוע, SRP שבור.</blockquote>`
+<p>שלוש. כלל מס חדש, עמודה חדשה ועיצוב חדש למייל נפגשים כולם ב-<code>InvoiceService</code>. אחרי הפיצול יש לכל class בעלים אחד, ושינוי במייל לא יכול לשבור את חישוב המס.</p>
+<p><strong>ברמת ה-service</strong> זה אותו דבר: microservice מחזיק יכולת עסקית אחת ושייך לצוות אחד. service של "משתמשים וגם billing וגם notifications" אומר שלושה צוותים שרבים על merges ועושים deploy ביחד. זה חוק Conway בפעולה, אז שרטט את הגבולות לפי הבעלות.</p>
+<blockquote>💡 מהשטח: תאר את ה-class או את ה-service במשפט אחד בלי המילה "וגם". והסתכל ב-git log: אם צוותים לא קשורים נוגעים באותו קובץ כל שבוע, SRP שבור.</blockquote>
+<p>זה מפריד בין הבעלים. אבל ל-<code>switch</code> של התשלומים שלנו יש בעלים אחד בלבד, והוא עדיין כואב.</p>`
       }
     },
     {
-      h: { en: "O — Open/Closed and L — Liskov Substitution", he: "O — Open/Closed ו-L — Liskov Substitution" },
+      h: { en: "O and L: add without editing, replace without surprises", he: "O ו-L: להוסיף בלי לערוך, להחליף בלי הפתעות" },
       body: {
-        en: `<p><strong>Open/Closed</strong>: open for extension, closed for modification. Adding a new payment provider should mean <em>adding</em> a class, not editing a 300-line <code>switch</code> that every provider shares (and every release can break).</p>
+        en: `<p><strong>Open/Closed</strong> means open for extension, closed for modification. A new payment provider should be a new class, not an edit in a 300-line <code>switch</code> that every provider depends on. Compare what "add Adyen" costs in each version:</p>
 <pre># ❌ Before: every new provider edits this function
 def charge(provider, amount):
     if provider == "stripe":   ...
@@ -71,8 +83,9 @@ PROVIDERS["adyen"] = Adyen()          # new file + one registration line
 
 def charge(provider: str, amount: int) -&gt; str:
     return PROVIDERS[provider].charge(amount)</pre>
-<p>Infra version: Kubernetes is OCP by design — you extend it with CRDs, admission webhooks, CSI/CNI plugins and operators, never by forking the API server. Same for nginx/Envoy filters and Terraform providers.</p>
-<p><strong>Liskov Substitution</strong>: a subtype must be usable anywhere its base type is, <em>without surprises</em> — same preconditions or weaker, same postconditions or stronger, no new exceptions. The classic violation: <code>Square extends Rectangle</code> — setting width silently changes height, breaking every caller that assumed independence.</p>
+<p>In the first version, every addition puts the existing providers at risk. In the second, <code>charge</code> never changes again. The new provider is a new file and one line of registration.</p>
+<p>Kubernetes is built the same way. You extend it with CRDs, admission webhooks, CSI/CNI plugins and operators, and never by forking the API server. Filters in nginx and Envoy and providers in Terraform follow the same idea.</p>
+<p>This works only if every provider in the registry behaves as promised. That is <strong>Liskov Substitution</strong>: a subtype must work anywhere its base type does, <em>without surprises</em>. It may not demand more from the caller, promise less, or throw new exceptions. The classic violation is <code>Square extends Rectangle</code>, where setting the width silently changes the height. Here is one you're more likely to meet:</p>
 <pre>// ❌ LSP violation: a "read-only" storage that throws on write
 class S3Storage implements Storage { put(k, v) {...}; get(k) {...} }
 class ReadOnlyArchive implements Storage {
@@ -80,8 +93,10 @@ class ReadOnlyArchive implements Storage {
   get(k) {...}
 }
 // ✅ Split the contract: Reader { get } and Writer { put }; Archive implements only Reader</pre>
-<blockquote>💡 Real world: LSP at the service level is <strong>API compatibility</strong>. A v2 that still accepts v1 requests but returns a 500 for a field v1 clients always send is an LSP break. Every S3-compatible store (MinIO, R2, Ceph) lives or dies by how well it substitutes for S3 — the edge cases (eventual listing, multipart limits, error codes) are exactly where substitution fails.</blockquote>`,
-        he: `<p><strong>Open/Closed</strong>: פתוח להרחבה, סגור לשינוי. הוספת ספק תשלומים חדש צריכה להיות <em>הוספה</em> של class, לא עריכה של <code>switch</code> של 300 שורות שכל הספקים חולקים (וכל release יכול לשבור).</p>
+<p><code>ReadOnlyArchive</code> compiles, and explodes at runtime in the hands of a caller who trusted <code>Storage</code>. The fix is an honest contract: a type that only reads implements only <code>Reader</code>.</p>
+<blockquote>💡 Real world: at the service level, LSP is <strong>API compatibility</strong>. A v2 that accepts v1 requests but returns a 500 for a field that v1 clients always send is an LSP break. Every S3-compatible store (MinIO, R2, Ceph) is judged by how well it replaces S3, and it's the edge cases that fail: listing consistency, multipart limits, error codes.</blockquote>
+<p>Notice that we fixed the archive by splitting an interface. That is the next rule.</p>`,
+        he: `<p><strong>Open/Closed</strong> אומר פתוח להרחבה, סגור לשינוי. ספק תשלומים חדש צריך להיות class חדש, ולא עריכה ב-<code>switch</code> של 300 שורות שכל הספקים תלויים בו. השווה כמה עולה "להוסיף את Adyen" בכל גרסה:</p>
 <pre># ❌ Before: every new provider edits this function
 def charge(provider, amount):
     if provider == "stripe":   ...
@@ -97,8 +112,9 @@ PROVIDERS["adyen"] = Adyen()          # new file + one registration line
 
 def charge(provider: str, amount: int) -&gt; str:
     return PROVIDERS[provider].charge(amount)</pre>
-<p>גרסת התשתית: Kubernetes בנוי OCP — מרחיבים אותו עם CRDs, admission webhooks, plugins של CSI/CNI ו-operators, אף פעם לא ע"י fork ל-API server. אותו דבר ב-filters של nginx/Envoy וב-providers של Terraform.</p>
-<p><strong>Liskov Substitution</strong>: תת-טיפוס חייב להיות שמיש בכל מקום שטיפוס הבסיס שמיש, <em>בלי הפתעות</em> — אותם preconditions או חלשים יותר, אותם postconditions או חזקים יותר, בלי exceptions חדשים. ההפרה הקלאסית: <code>Square extends Rectangle</code> — קביעת הרוחב משנה בשקט את הגובה, ושוברת כל caller שהניח שהם בלתי תלויים.</p>
+<p>בגרסה הראשונה, כל תוספת מסכנת את הספקים הקיימים. בשנייה, <code>charge</code> לא משתנה יותר. הספק החדש הוא קובץ חדש ושורת רישום אחת.</p>
+<p>Kubernetes בנוי באותה צורה. מרחיבים אותו עם CRDs, עם admission webhooks, עם plugins של CSI/CNI ועם operators, ואף פעם לא על ידי fork ל-API server. אותו רעיון נמצא ב-filters של nginx ושל Envoy וב-providers של Terraform.</p>
+<p>זה עובד רק אם כל ספק ברשימה מתנהג כמו שהבטיח. זה <strong>Liskov Substitution</strong>: תת-טיפוס חייב לעבוד בכל מקום שבו טיפוס הבסיס עובד, <em>בלי הפתעות</em>. אסור לו לדרוש יותר מהקורא, להבטיח פחות או לזרוק exceptions חדשים. ההפרה הקלאסית היא <code>Square extends Rectangle</code>, שבה קביעת הרוחב משנה בשקט את הגובה. הנה אחת שסביר יותר שתפגוש:</p>
 <pre>// ❌ LSP violation: a "read-only" storage that throws on write
 class S3Storage implements Storage { put(k, v) {...}; get(k) {...} }
 class ReadOnlyArchive implements Storage {
@@ -106,21 +122,23 @@ class ReadOnlyArchive implements Storage {
   get(k) {...}
 }
 // ✅ Split the contract: Reader { get } and Writer { put }; Archive implements only Reader</pre>
-<blockquote>💡 מהשטח: LSP ברמת service זה <strong>תאימות API</strong>. v2 שעדיין מקבל בקשות v1 אבל מחזיר 500 על שדה שלקוחות v1 תמיד שולחים — זו שבירת LSP. כל storage שתואם S3 (MinIO, R2, Ceph) חי או מת לפי כמה טוב הוא מחליף את S3 — מקרי הקצה (listing עם eventual consistency, מגבלות multipart, קודי שגיאה) הם בדיוק המקום שבו ההחלפה נכשלת.</blockquote>`
+<p>ה-class <code>ReadOnlyArchive</code> עובר קומפילציה, ומתפוצץ ב-runtime אצל מי שסמך על <code>Storage</code>. התיקון הוא חוזה ישר: טיפוס שרק קורא מממש רק <code>Reader</code>.</p>
+<blockquote>💡 מהשטח: ברמת ה-service, LSP הוא <strong>תאימות API</strong>. גרסת v2 שמקבלת בקשות של v1 אבל מחזירה 500 על שדה שלקוחות v1 תמיד שולחים היא הפרה של LSP. כל storage שתואם S3 (MinIO, R2, Ceph) נמדד לפי כמה טוב הוא מחליף את S3, ומקרי הקצה הם שנכשלים: עקביות של listing, מגבלות multipart, קודי שגיאה.</blockquote>
+<p>שים לב שתיקנו את הארכיון על ידי פיצול של interface. זה הכלל הבא.</p>`
       }
     },
     {
-      h: { en: "I — Interface Segregation and D — Dependency Inversion", he: "I — Interface Segregation ו-D — Dependency Inversion" },
+      h: { en: "I and D: small interfaces, owned by the right side", he: "I ו-D: interfaces קטנים, בבעלות הצד הנכון" },
       body: {
-        en: `<p><strong>Interface Segregation</strong>: clients shouldn't depend on methods they don't use. A fat <code>IRepository</code> with 25 methods forces every fake in every test to stub 25 methods, and every change recompiles/redeploys every consumer.</p>
+        en: `<p><strong>Interface Segregation</strong>: a client shouldn't depend on methods it doesn't use. With a fat <code>IRepository</code> of 25 methods, every fake in every test has to stub 25 methods, and every change touches every consumer. In the second version, look at what <code>ReportJob</code> is able to do:</p>
 <pre>// ❌ Fat interface
 interface IUserStore { Get(id); Find(q); Create(u); Update(u); Delete(id); Export(); Import(); Audit(); }
 // ✅ Role interfaces — consumers pick what they need
 interface IUserReader { User Get(string id); IEnumerable&lt;User&gt; Find(Query q); }
 interface IUserWriter { void Create(User u); void Update(User u); }
 class ReportJob(IUserReader users) { ... }   // can't accidentally write</pre>
-<p>Infra version: don't expose one giant "platform API"; expose focused APIs (or GraphQL/BFF per client). In IAM, it's least privilege: a role per need, not <code>*:*</code>.</p>
-<p><strong>Dependency Inversion</strong>: high-level policy (business rules) must not depend on low-level details (Postgres, Kafka, Twilio). Both depend on an abstraction <em>owned by the high-level side</em>. This is the heart of <strong>Hexagonal / Ports &amp; Adapters / Clean Architecture</strong>.</p>
+<p>It asks only for a reader, so it can't write by accident. On a platform the same rule says: don't expose one giant "platform API", expose focused ones (or a BFF per client). In IAM you know it as least privilege, a role per need and not <code>*:*</code>.</p>
+<p>The last rule solves the SMS account from the opening. <strong>Dependency Inversion</strong> says that business rules must not depend on details such as Postgres, Kafka or Twilio. Both sides depend on an abstraction, and the abstraction is <em>owned by the business side</em>. See who imports whom here:</p>
 <pre># Port (owned by the domain)
 class Notifier(Protocol):
     def notify(self, user_id: str, text: str) -&gt; None: ...
@@ -135,16 +153,18 @@ class OrderService:
 # Adapters (details) plug in at the edge — composition root
 OrderService(TwilioSmsNotifier(api_key))      # prod
 OrderService(FakeNotifier())                  # unit test, no network</pre>
-<blockquote>⚠️ Production tip: DIP is what makes migrations cheap. Teams that wrapped their queue behind a <code>MessagePublisher</code> port moved RabbitMQ → Kafka by writing one adapter. Teams that sprinkled <code>pika.basic_publish</code> across 200 files rewrote 200 files.</blockquote>`,
-        he: `<p><strong>Interface Segregation</strong>: לקוחות לא צריכים להיות תלויים במתודות שהם לא משתמשים בהן. <code>IRepository</code> שמן עם 25 מתודות מכריח כל fake בכל טסט לממש 25 מתודות, וכל שינוי גורם ל-recompile/redeploy לכל צרכן.</p>
+<p><code>OrderService</code> knows only <code>Notifier</code>, an interface written in its own words. This interface is called a <strong>port</strong>, and Twilio is an <strong>adapter</strong> that plugs into it. Production gets the real one, a unit test gets a fake, and neither changes a line of business code. Do this for all the I/O of a service, and you have what is called <strong>Hexagonal, Ports &amp; Adapters or Clean Architecture</strong>.</p>
+<blockquote>⚠️ Production tip: DIP is what makes migrations cheap. Teams that kept their queue behind a <code>MessagePublisher</code> port moved from RabbitMQ to Kafka by writing one adapter. Teams that sprinkled <code>pika.basic_publish</code> across 200 files rewrote 200 files.</blockquote>
+<p>These are the five. In reviews you'll hear another set of names just as often.</p>`,
+        he: `<p><strong>Interface Segregation</strong>: לקוח לא צריך להיות תלוי במתודות שהוא לא משתמש בהן. עם <code>IRepository</code> שמן של 25 מתודות, כל fake בכל טסט צריך לממש 25 מתודות, וכל שינוי נוגע בכל הצרכנים. בגרסה השנייה, הסתכל מה <code>ReportJob</code> מסוגל לעשות:</p>
 <pre>// ❌ Fat interface
 interface IUserStore { Get(id); Find(q); Create(u); Update(u); Delete(id); Export(); Import(); Audit(); }
 // ✅ Role interfaces — consumers pick what they need
 interface IUserReader { User Get(string id); IEnumerable&lt;User&gt; Find(Query q); }
 interface IUserWriter { void Create(User u); void Update(User u); }
 class ReportJob(IUserReader users) { ... }   // can't accidentally write</pre>
-<p>גרסת התשתית: לא חושפים "platform API" ענק אחד; חושפים APIs ממוקדים (או GraphQL/BFF לכל סוג לקוח). ב-IAM זה least privilege: role לכל צורך, לא <code>*:*</code>.</p>
-<p><strong>Dependency Inversion</strong>: מדיניות ברמה גבוהה (חוקים עסקיים) לא תלויה בפרטים ברמה נמוכה (Postgres, Kafka, Twilio). שניהם תלויים באבסטרקציה <em>שבבעלות הצד הגבוה</em>. זה הלב של <strong>Hexagonal / Ports &amp; Adapters / Clean Architecture</strong>.</p>
+<p>הוא מבקש רק reader, ולכן לא יכול לכתוב בטעות. בפלטפורמה אותו כלל אומר: אל תחשוף "platform API" ענק אחד, חשוף APIs ממוקדים (או BFF לכל סוג לקוח). ב-IAM אתה מכיר את זה בשם least privilege: role לכל צורך, ולא <code>*:*</code>.</p>
+<p>הכלל האחרון פותר את חשבון ה-SMS מההתחלה. <strong>Dependency Inversion</strong> אומר שחוקים עסקיים לא יהיו תלויים בפרטים כמו Postgres, Kafka או Twilio. שני הצדדים תלויים באבסטרקציה, והאבסטרקציה <em>שייכת לצד העסקי</em>. ראה כאן מי מכיר את מי:</p>
 <pre># Port (owned by the domain)
 class Notifier(Protocol):
     def notify(self, user_id: str, text: str) -&gt; None: ...
@@ -159,13 +179,16 @@ class OrderService:
 # Adapters (details) plug in at the edge — composition root
 OrderService(TwilioSmsNotifier(api_key))      # prod
 OrderService(FakeNotifier())                  # unit test, no network</pre>
-<blockquote>⚠️ טיפ לפרודקשן: DIP זה מה שהופך מיגרציות לזולות. צוותים שעטפו את ה-queue מאחורי port בשם <code>MessagePublisher</code> עברו מ-RabbitMQ ל-Kafka ע"י כתיבת adapter אחד. צוותים שפיזרו <code>pika.basic_publish</code> ב-200 קבצים — שכתבו 200 קבצים.</blockquote>`
+<p>ה-class <code>OrderService</code> מכיר רק את <code>Notifier</code>, interface שכתוב במילים שלו. ל-interface כזה קוראים <strong>port</strong>, ו-Twilio הוא <strong>adapter</strong> שמתחבר אליו. פרודקשן מקבל את האמיתי, unit test מקבל fake, ואף אחד מהם לא משנה שורה בקוד העסקי. עשה את זה לכל ה-I/O של service, וקיבלת את מה שנקרא <strong>Hexagonal, Ports &amp; Adapters או Clean Architecture</strong>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: DIP הוא מה שהופך מיגרציות לזולות. צוותים ששמרו את ה-queue מאחורי port בשם <code>MessagePublisher</code> עברו מ-RabbitMQ ל-Kafka עם כתיבה של adapter אחד. צוותים שפיזרו <code>pika.basic_publish</code> ב-200 קבצים שכתבו 200 קבצים.</blockquote>
+<p>אלה החמישה. ב-reviews תשמע עוד קבוצה של שמות, באותה תדירות.</p>`
       }
     },
     {
-      h: { en: "The friends: DRY, KISS, YAGNI, composition, cohesion, Demeter", he: "החברים: DRY, KISS, YAGNI, composition, cohesion, Demeter" },
+      h: { en: "The neighbours: DRY, KISS, YAGNI and friends", he: "השכנים: DRY, KISS, YAGNI וחברים" },
       body: {
-        en: `<table>
+        en: `<p>These principles are older than SOLID or grew next to it, and each one can be overdone. That's why the last column is the one to read twice:</p>
+<table>
 <tr><th>Principle</th><th>Means</th><th>Analogy</th><th>Trap</th></tr>
 <tr><td><strong>DRY</strong></td><td>Every piece of <em>knowledge</em> has one authoritative place</td><td>One master copy of the recipe</td><td>Merging code that only <em>looks</em> alike → wrong abstraction. Rule of three: abstract on the 3rd copy.</td></tr>
 <tr><td><strong>KISS</strong></td><td>Simplest thing that meets the requirement</td><td>A hammer, not a Swiss army knife</td><td>"Simple" ≠ "easy for me today"</td></tr>
@@ -174,9 +197,12 @@ OrderService(FakeNotifier())                  # unit test, no network</pre>
 <tr><td><strong>High cohesion, low coupling</strong></td><td>Things that change together live together; modules know little about each other</td><td>A team that sits together; teams talk via APIs</td><td>Microservices with chatty sync calls = distributed monolith</td></tr>
 <tr><td><strong>Law of Demeter</strong></td><td>Talk to friends, not friends of friends</td><td>Ask the waiter, don't reach into the kitchen</td><td><code>order.getCustomer().getAddress().getCity()</code></td></tr>
 </table>
-<p><strong>Coupling at system scale</strong>: shared databases between services (the worst), synchronous call chains, shared libraries with business logic, and lockstep deployments. Cohesion at system scale: a bounded context (DDD) — one model, one language, one team.</p>
-<blockquote>💡 Real world: "Duplication is far cheaper than the wrong abstraction" (Sandi Metz). Two services with similar validation code are fine; a shared "common-utils" library that 40 services pin to different versions is the coupling that blocks every upgrade.</blockquote>`,
-        he: `<table>
+<p>The DRY trap is the most common. Two pieces of code can look the same today and belong to different owners. Merge them, and the next change for one breaks the other. "Duplication is far cheaper than the wrong abstraction", as Sandi Metz put it.</p>
+<p>Coupling and cohesion are the pair that matters most <strong>at system scale</strong>. The worst coupling is a database shared between services. After it come chains of synchronous calls, shared libraries with business logic, and services that must be deployed together. Cohesion at this scale is a bounded context, a term from DDD (domain-driven design): one model, one language, one team.</p>
+<blockquote>💡 Real world: two services with similar validation code are fine. A shared "common-utils" library that 40 services pin to different versions is the coupling that blocks every upgrade.</blockquote>
+<p>Every rule here has a price: more files, more names, one more jump to follow. So when is it not worth paying?</p>`,
+        he: `<p>העקרונות האלה ותיקים מ-SOLID או גדלו לידו, ובכל אחד מהם אפשר להגזים. לכן העמודה האחרונה היא זו שכדאי לקרוא פעמיים:</p>
+<table>
 <tr><th>עיקרון</th><th>משמעות</th><th>אנלוגיה</th><th>מלכודת</th></tr>
 <tr><td><strong>DRY</strong></td><td>לכל פיסת <em>ידע</em> יש מקום סמכותי אחד</td><td>עותק מאסטר אחד של המתכון</td><td>איחוד קוד שרק <em>נראה</em> דומה ← אבסטרקציה שגויה. כלל השלוש: מפשטים בעותק השלישי.</td></tr>
 <tr><td><strong>KISS</strong></td><td>הדבר הכי פשוט שעונה על הדרישה</td><td>פטיש, לא אולר שוויצרי</td><td>"פשוט" ≠ "קל לי היום"</td></tr>
@@ -185,39 +211,43 @@ OrderService(FakeNotifier())                  # unit test, no network</pre>
 <tr><td><strong>High cohesion, low coupling</strong></td><td>מה שמשתנה ביחד גר ביחד; מודולים יודעים מעט אחד על השני</td><td>צוות שיושב יחד; צוותים מדברים דרך APIs</td><td>Microservices עם קריאות sync פטפטניות = distributed monolith</td></tr>
 <tr><td><strong>Law of Demeter</strong></td><td>מדברים עם חברים, לא עם חברים של חברים</td><td>שואלים את המלצר, לא נכנסים למטבח</td><td><code>order.getCustomer().getAddress().getCity()</code></td></tr>
 </table>
-<p><strong>Coupling ברמת מערכת</strong>: DB משותף בין services (הכי גרוע), שרשראות קריאות סינכרוניות, ספריות משותפות עם לוגיקה עסקית, ו-deployments שחייבים לצאת ביחד. Cohesion ברמת מערכת: bounded context (DDD) — מודל אחד, שפה אחת, צוות אחד.</p>
-<blockquote>💡 מהשטח: "שכפול זול בהרבה מאבסטרקציה שגויה" (Sandi Metz). שני services עם קוד ולידציה דומה — זה בסדר; ספריית "common-utils" ש-40 services נועלים על גרסאות שונות שלה — זה ה-coupling שחוסם כל שדרוג.</blockquote>`
+<p>המלכודת של DRY היא הנפוצה ביותר. שני קטעי קוד יכולים להיראות זהים היום ולהיות שייכים לבעלים שונים. אחד אותם, והשינוי הבא באחד ישבור את השני. "שכפול זול בהרבה מאבסטרקציה שגויה", כמו שניסחה את זה Sandi Metz.</p>
+<p>Coupling ו-cohesion הם הזוג שהכי חשוב <strong>ברמת המערכת</strong>. ה-coupling הגרוע ביותר הוא DB משותף בין services. אחריו באות שרשראות של קריאות סינכרוניות, ספריות משותפות עם לוגיקה עסקית, ו-services שחייבים לצאת ב-deploy ביחד. Cohesion ברמה הזאת הוא bounded context, מונח מ-DDD (קיצור של domain-driven design): מודל אחד, שפה אחת, צוות אחד.</p>
+<blockquote>💡 מהשטח: שני services עם קוד ולידציה דומה זה בסדר. ספריית "common-utils" משותפת, ש-40 services נועלים על גרסאות שונות שלה, היא ה-coupling שחוסם כל שדרוג.</blockquote>
+<p>לכל כלל כאן יש מחיר: עוד קבצים, עוד שמות, עוד קפיצה אחת כשקוראים את הקוד. אז מתי לא שווה לשלם?</p>`
       }
     },
     {
-      h: { en: "When SOLID is overkill — the principal's judgment", he: "מתי SOLID זה overkill — שיקול הדעת של Principal" },
+      h: { en: "When to leave the rules alone", he: "מתי לעזוב את הכללים בשקט" },
       body: {
-        en: `<p>SOLID is a tool for managing <em>change</em>. Where there's little change, it's ceremony:</p>
+        en: `<p>SOLID manages <em>change</em>. Where little will change, it is only ceremony. Three places where I would hold back:</p>
 <ul>
-<li><strong>Scripts, one-off migrations, spikes</strong>: a 200-line procedural script is the right design. Interfaces with one implementation that will never have a second are noise.</li>
-<li><strong>Early product discovery</strong>: you don't know the axes of change yet. Abstracting now guesses wrong. Keep it simple, keep it tested, refactor when the second use case appears.</li>
-<li><strong>Hot paths</strong>: virtual dispatch, allocations from small objects, and indirection can matter in a 1M-ops/sec inner loop. Measure first.</li>
+<li><strong>Scripts, one-off migrations, spikes:</strong> a 200-line procedural script is the right design. An interface with one implementation, that will never have a second, is noise.</li>
+<li><strong>Early product discovery:</strong> you don't know yet what will vary, so an abstraction today is a guess. Keep it simple and tested, and refactor when the second use case appears.</li>
+<li><strong>Hot paths:</strong> virtual dispatch, small allocations and indirection can matter in an inner loop of 1M ops/sec. Measure first.</li>
 </ul>
-<p>Where SOLID pays off massively: long-lived core domains, shared platforms with many consumers, anything with external integrations (payments, messaging, cloud providers), and code that many teams touch.</p>
+<p>It pays off most in the opposite places: core domains that live for years, platforms with many consumers, code that many teams touch, and anything that talks to an external system such as payments, messaging or a cloud provider. In a review, four questions are enough to decide:</p>
 <pre>Decision heuristic
   Will this change for different reasons/actors?     -&gt; split (S)
   Do we add variants regularly (providers, formats)? -&gt; strategy/registry (O)
   Is there an external system behind it?             -&gt; port + adapter (D)
   Only one impl, no tests need a fake, short-lived?  -&gt; keep it concrete (YAGNI)</pre>
-<blockquote>⚠️ Production tip: In design reviews, ask "what change are we protecting against?" If nobody can name a likely change, the abstraction is speculative. If the answer is "swapping the vendor" or "testing without the network", it earns its keep.</blockquote>`,
-        he: `<p>SOLID הוא כלי לניהול <em>שינוי</em>. איפה שאין הרבה שינוי, זה טקס:</p>
+<blockquote>⚠️ Production tip: in design reviews, ask "what change are we protecting against?" If nobody can name a likely one, the abstraction is speculative. If the answer is "swapping the vendor" or "testing without the network", it earns its keep.</blockquote>
+<p>Now run the payment provider again. Providers get added regularly, so a registry (O). Each must honor the same contract (L). SMS is an external system, so a port with a fake for tests (I and D). The new provider really is a day of work, and the pull request shows only that. Remember the question behind all five: who will ask for the next change, and how many files will it touch? The registry you saw here has a name, Strategy, and you'll find it with its relatives in <a href="#/lesson/pr-design-patterns">design patterns</a>. For the same thinking between services, continue to <a href="#/lesson/arch-monolith-vs-microservices">monolith or microservices</a>.</p>`,
+        he: `<p>SOLID מנהל <em>שינוי</em>. איפה שמעט ישתנה, הוא רק טקס. בשלושה מקומות הייתי מתאפק:</p>
 <ul>
-<li><strong>סקריפטים, מיגרציות חד-פעמיות, spikes</strong>: סקריפט פרוצדורלי של 200 שורות הוא העיצוב הנכון. Interfaces עם מימוש אחד שלעולם לא יהיה לו שני — רעש.</li>
-<li><strong>שלב גילוי מוקדם של מוצר</strong>: עוד לא יודעים על אילו צירים דברים ישתנו. אבסטרקציה עכשיו תנחש לא נכון. שומרים פשוט, עם טסטים, ועושים refactor כשמגיע ה-use case השני.</li>
-<li><strong>Hot paths</strong>: virtual dispatch, הקצאות של אובייקטים קטנים ו-indirection יכולים להשפיע בלולאה פנימית של 1M פעולות לשנייה. קודם מודדים.</li>
+<li><strong>סקריפטים, מיגרציות חד-פעמיות, spikes:</strong> סקריפט פרוצדורלי של 200 שורות הוא העיצוב הנכון. interface עם מימוש אחד, שלעולם לא יהיה לו שני, הוא רעש.</li>
+<li><strong>גילוי מוקדם של מוצר:</strong> עוד לא יודעים מה ישתנה, ולכן אבסטרקציה היום היא ניחוש. שמור על קוד פשוט עם טסטים, ועשה refactor כשמגיע ה-use case השני.</li>
+<li><strong>Hot paths:</strong> virtual dispatch, הקצאות קטנות ו-indirection יכולים להשפיע בלולאה פנימית של 1M פעולות בשנייה. קודם מדוד.</li>
 </ul>
-<p>איפה SOLID משתלם בגדול: core domains ארוכי חיים, פלטפורמות משותפות עם הרבה צרכנים, כל דבר עם אינטגרציות חיצוניות (תשלומים, הודעות, ספקי ענן), וקוד שהרבה צוותים נוגעים בו.</p>
+<p>הוא משתלם הכי הרבה במקומות ההפוכים: core domains שחיים שנים, פלטפורמות עם הרבה צרכנים, קוד שהרבה צוותים נוגעים בו, וכל מה שמדבר עם מערכת חיצונית כמו תשלומים, הודעות או ספק ענן. ב-review מספיקות ארבע שאלות כדי להחליט:</p>
 <pre>Decision heuristic
   Will this change for different reasons/actors?     -&gt; split (S)
   Do we add variants regularly (providers, formats)? -&gt; strategy/registry (O)
   Is there an external system behind it?             -&gt; port + adapter (D)
   Only one impl, no tests need a fake, short-lived?  -&gt; keep it concrete (YAGNI)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: ב-design reviews תשאל "מאיזה שינוי אנחנו מתגוננים?" אם אף אחד לא יכול לנקוב בשינוי סביר — האבסטרקציה ספקולטיבית. אם התשובה היא "החלפת ספק" או "טסטים בלי רשת" — היא מצדיקה את עצמה.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: ב-design reviews שאל "מאיזה שינוי אנחנו מתגוננים?" אם אף אחד לא יכול לנקוב בשינוי סביר, האבסטרקציה ספקולטיבית. אם התשובה היא "החלפת ספק" או "טסטים בלי רשת", היא מצדיקה את עצמה.</blockquote>
+<p>עכשיו הרץ שוב את ספק התשלומים. ספקים מתווספים באופן קבוע, אז registry (O). כל אחד חייב לקיים את אותו חוזה (L). SMS הוא מערכת חיצונית, אז port עם fake לטסטים (I ו-D). הספק החדש הוא באמת יום עבודה, וה-pull request מראה רק אותו. זכור את השאלה שמאחורי כל החמישה: מי יבקש את השינוי הבא, ובכמה קבצים הוא ייגע? ל-registry שראית כאן יש שם, Strategy, ותמצא אותו עם הקרובים שלו בשיעור על <a href="#/lesson/pr-design-patterns">design patterns</a>. לאותה חשיבה בין services, המשך לשיעור על <a href="#/lesson/arch-monolith-vs-microservices">monolith מול microservices</a>.</p>`
       }
     }
   ],
@@ -287,7 +317,13 @@ INFRA.lessons.push({
   title: { en: "Design Patterns That Matter (GoF + DI, Repository, Unit of Work)", he: "Design Patterns שבאמת חשובים (GoF + DI, Repository, Unit of Work)" },
   tldr: {
     en: "Patterns are named solutions to recurring problems: creational patterns control HOW objects are made, structural patterns control how they're WRAPPED and connected, behavioral patterns control who DOES what — and every one of them is already hiding in your infrastructure.",
-    he: "Patterns הם פתרונות עם שם לבעיות חוזרות: creational שולטים ב-איך אובייקטים נוצרים, structural ב-איך עוטפים ומחברים אותם, behavioral ב-מי עושה מה — וכל אחד מהם כבר מסתתר בתשתית שלך."
+    he: "Patterns הם פתרונות עם שם לבעיות חוזרות: creational קובעים איך אובייקטים נוצרים, structural איך עוטפים ומחברים אותם, behavioral מי עושה מה. וכל אחד מהם כבר מסתתר בתשתית שלך."
+  },
+  intro: {
+    en: `<p>You're in a design review. The payment client fails now and then, and somebody has drawn a plan with retry code in eleven different places. An engineer at the end of the table says: "Just put a Decorator around the client". Half the room nods and moves on. The other half is quietly wondering what was decided.</p>
+<p>That is what design patterns are for: one word that stands for a whole structure. You already use most of them, in Kubernetes, in Terraform, in every HTTP framework. In this lesson we'll give them their names, in three families, with something you know from infrastructure for each. By the end you'll recognize them in a drawing, and also know when a pattern is more trouble than the problem.</p>`,
+    he: `<p>אתה ב-design review. ה-client של התשלומים נכשל מדי פעם, ומישהו צייר תוכנית עם קוד של retry באחד עשר מקומות שונים. מהנדסת בקצה השולחן אומרת: "פשוט שימו Decorator סביב ה-client". חצי מהחדר מהנהן וממשיך הלאה. החצי השני תוהה בשקט מה הוחלט.</p>
+<p>בשביל זה יש design patterns: מילה אחת שמחליפה מבנה שלם. ברובם אתה כבר משתמש, ב-Kubernetes, ב-Terraform ובכל framework של HTTP. בשיעור הזה ניתן להם שמות, בשלוש משפחות, ולכל אחד משהו שאתה מכיר מהתשתית. בסוף תזהה אותם בשרטוט, ותדע גם מתי pattern הוא צרה גדולה יותר מהבעיה.</p>`
   },
   analogy: {
     en: "Patterns are like chess openings. Nobody invents the Sicilian Defense at the board — you recognize the position and reach for a known, battle-tested response, and you can say 'Sicilian' to another player and they instantly understand five moves of intent. Saying 'put a Decorator around the client for retries' in a design review does the same thing: one word, a whole structure, shared understanding.",
@@ -295,15 +331,17 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "Creational: how objects get made", he: "Creational: איך אובייקטים נוצרים" },
+      h: { en: "Creational: how an object is born", he: "Creational: איך אובייקט נולד" },
       body: {
-        en: `<ul>
-<li><strong>Factory Method</strong> — let a function/subclass decide which concrete class to create. <em>Analogy</em>: you order "a coffee", the barista decides the machine. <em>Infra</em>: <code>boto3.client("s3")</code>, <code>sql.Open("postgres", dsn)</code> — the driver registry picks the implementation.</li>
-<li><strong>Abstract Factory</strong> — create <em>families</em> of related objects that must match. <em>Analogy</em>: IKEA collections — all pieces in the same style. <em>Infra</em>: a cloud-provider factory that returns a matching Storage + Queue + Secrets trio for AWS vs GCP; test vs prod fixtures.</li>
-<li><strong>Builder</strong> — construct complex objects step by step, with readable optional params. <em>Analogy</em>: the Subway sandwich line. <em>Infra</em>: HTTP request builders, fluent k8s clients, protobuf builders.</li>
-<li><strong>Prototype</strong> — create by cloning a configured instance. <em>Analogy</em>: photocopy a filled-in form and change the name. <em>Infra</em>: VM golden images / AMIs, the Pod template in a Deployment, <code>copy.deepcopy(base_config)</code>.</li>
-<li><strong>Singleton</strong> — exactly one instance. Deep dive (and why it's often an anti-pattern): <code>#/lesson/pr-singletons</code>.</li>
+        en: `<p>The classic catalogue is the book of four authors known as the Gang of Four (GoF), and it has three families. The first deals with creation. The problem is always the same: code that writes <code>new S3Storage(...)</code> is tied to S3 forever. These patterns move the decision elsewhere:</p>
+<ul>
+<li><strong>Factory Method:</strong> a function or a subclass decides which concrete class to create. You order "a coffee" and the barista picks the machine. <code>boto3.client("s3")</code> and <code>sql.Open("postgres", dsn)</code> work this way: a registry picks the implementation.</li>
+<li><strong>Abstract Factory:</strong> creates a <em>family</em> of objects that must match, like an IKEA collection. For example, a cloud factory that returns Storage, Queue and Secrets that are all AWS or all GCP, or fixtures for test and for prod.</li>
+<li><strong>Builder:</strong> builds a complex object step by step, like a sandwich line where you name each topping. You know it from HTTP request builders, fluent k8s clients and protobuf.</li>
+<li><strong>Prototype:</strong> clones an instance that is already configured. You photocopy a filled-in form and change the name. AMIs and golden images are prototypes, and so are the Pod template in a Deployment and <code>copy.deepcopy(base_config)</code>.</li>
+<li><strong>Singleton:</strong> exactly one instance. It is the most famous and the most abused, so it has <a href="#/lesson/pr-singletons">a lesson of its own</a>.</li>
 </ul>
+<p>Here are the two you'll write most. In the first, read the calling code aloud. In the second, notice what the caller doesn't know:</p>
 <pre>// Builder (TypeScript) — no 9-argument constructor, no "null, null, true" at call sites
 const req = new HttpRequestBuilder("https://api.pay.example/charges")
   .method("POST")
@@ -316,14 +354,18 @@ const req = new HttpRequestBuilder("https://api.pay.example/charges")
 # Factory Method (Python) — callers never import the concrete class
 def make_storage(url: str) -&gt; Storage:
     scheme = url.split("://")[0]
-    return {"s3": S3Storage, "gs": GcsStorage, "file": LocalStorage}[scheme](url)</pre>`,
-        he: `<ul>
-<li><strong>Factory Method</strong> — פונקציה/subclass מחליטים איזה class קונקרטי ליצור. <em>אנלוגיה</em>: מזמינים "קפה", הבריסטה מחליט על המכונה. <em>בתשתית</em>: <code>boto3.client("s3")</code>, <code>sql.Open("postgres", dsn)</code> — ה-registry של ה-drivers בוחר מימוש.</li>
-<li><strong>Abstract Factory</strong> — יוצר <em>משפחות</em> של אובייקטים קשורים שחייבים להתאים. <em>אנלוגיה</em>: קולקציות של IKEA — כל החלקים באותו סגנון. <em>בתשתית</em>: factory לספק ענן שמחזיר שלישייה תואמת של Storage + Queue + Secrets ל-AWS מול GCP; fixtures של טסט מול פרוד.</li>
-<li><strong>Builder</strong> — בונים אובייקט מורכב צעד אחר צעד, עם פרמטרים אופציונליים קריאים. <em>אנלוגיה</em>: הפס של Subway. <em>בתשתית</em>: builders של בקשות HTTP, clients של k8s בסגנון fluent, builders של protobuf.</li>
-<li><strong>Prototype</strong> — יוצרים ע"י שכפול של מופע מוגדר. <em>אנלוגיה</em>: מצלמים טופס ממולא ומשנים את השם. <em>בתשתית</em>: golden images / AMIs, ה-Pod template ב-Deployment, <code>copy.deepcopy(base_config)</code>.</li>
-<li><strong>Singleton</strong> — מופע אחד בדיוק. צלילה לעומק (ולמה זה לעתים קרובות anti-pattern): <code>#/lesson/pr-singletons</code>.</li>
+    return {"s3": S3Storage, "gs": GcsStorage, "file": LocalStorage}[scheme](url)</pre>
+<p>The builder replaces a constructor with nine arguments, where nobody remembers what the third <code>null</code> means. The factory lets the caller pass a URL and get a <code>Storage</code>, so moving from <code>file://</code> in a test to <code>s3://</code> in production changes only a string.</p>
+<p>The object exists. Now we want to add something to it without opening it, which is where our payment client comes in.</p>`,
+        he: `<p>הקטלוג הקלאסי הוא הספר של ארבעת המחברים שמכונים Gang of Four (בקיצור GoF), ויש בו שלוש משפחות. הראשונה עוסקת ביצירה. הבעיה היא תמיד אותה בעיה: קוד שכותב <code>new S3Storage(...)</code> קשור ל-S3 לנצח. ה-patterns האלה מעבירים את ההחלטה למקום אחר:</p>
+<ul>
+<li><strong>Factory Method:</strong> פונקציה או subclass מחליטים איזה class קונקרטי ליצור. אתה מזמין "קפה", והבריסטה בוחר את המכונה. ככה עובדים <code>boto3.client("s3")</code> ו-<code>sql.Open("postgres", dsn)</code>: ה-registry בוחר את המימוש.</li>
+<li><strong>Abstract Factory:</strong> יוצר <em>משפחה</em> של אובייקטים שחייבים להתאים, כמו קולקציה של IKEA. למשל factory לענן שמחזיר Storage, Queue ו-Secrets שכולם של AWS או כולם של GCP, או fixtures לטסט ולפרוד.</li>
+<li><strong>Builder:</strong> בונה אובייקט מורכב צעד אחר צעד, כמו דוכן סנדוויצ'ים שבו אתה נוקב בכל תוספת. אתה מכיר אותו מ-builders של בקשות HTTP, מ-clients של k8s בסגנון fluent ומ-protobuf.</li>
+<li><strong>Prototype:</strong> משכפל מופע שכבר הוגדר. אתה מצלם טופס ממולא ומשנה את השם. AMIs ו-golden images הם prototypes, וגם ה-Pod template ב-Deployment ו-<code>copy.deepcopy(base_config)</code>.</li>
+<li><strong>Singleton:</strong> מופע אחד בדיוק. הוא המפורסם ביותר וזה שהכי מנצלים לרעה, ולכן יש לו <a href="#/lesson/pr-singletons">שיעור משלו</a>.</li>
 </ul>
+<p>הנה השניים שתכתוב הכי הרבה. בראשון, קרא בקול את הקוד שקורא ל-builder. בשני, שים לב מה הקורא לא יודע:</p>
 <pre>// Builder (TypeScript) — no 9-argument constructor, no "null, null, true" at call sites
 const req = new HttpRequestBuilder("https://api.pay.example/charges")
   .method("POST")
@@ -336,19 +378,23 @@ const req = new HttpRequestBuilder("https://api.pay.example/charges")
 # Factory Method (Python) — callers never import the concrete class
 def make_storage(url: str) -&gt; Storage:
     scheme = url.split("://")[0]
-    return {"s3": S3Storage, "gs": GcsStorage, "file": LocalStorage}[scheme](url)</pre>`
+    return {"s3": S3Storage, "gs": GcsStorage, "file": LocalStorage}[scheme](url)</pre>
+<p>ה-builder מחליף constructor עם תשעה ארגומנטים, שבו אף אחד לא זוכר מה אומר ה-<code>null</code> השלישי. ה-factory מאפשר לקורא להעביר URL ולקבל <code>Storage</code>, ולכן מעבר מ-<code>file://</code> בטסט ל-<code>s3://</code> בפרודקשן משנה רק מחרוזת.</p>
+<p>האובייקט קיים. עכשיו אנחנו רוצים להוסיף לו משהו בלי לפתוח אותו, וכאן נכנס ה-client של התשלומים.</p>`
       }
     },
     {
-      h: { en: "Structural: wrapping and connecting", he: "Structural: עטיפה וחיבור" },
+      h: { en: "Structural: wrapping without touching", he: "Structural: לעטוף בלי לגעת" },
       body: {
-        en: `<ul>
-<li><strong>Adapter</strong> — convert one interface into another the client expects. <em>Analogy</em>: a travel plug adapter. <em>Infra</em>: adapters in hexagonal architecture; a Prometheus exporter adapting a legacy app's stats to <code>/metrics</code>; S3-compatible gateways.</li>
-<li><strong>Decorator</strong> — wrap an object to add behavior, same interface. <em>Analogy</em>: a phone case — still a phone, now shockproof. <em>Infra</em>: retry/timeout/metrics/caching wrappers around a client; Python <code>@retry</code>, <code>@lru_cache</code>; Go <code>http.RoundTripper</code> chains.</li>
-<li><strong>Facade</strong> — one simple front door to a complex subsystem. <em>Analogy</em>: a hotel concierge. <em>Infra</em>: an internal platform CLI (<code>platform deploy</code>) hiding Helm + Argo + Vault; an API gateway.</li>
-<li><strong>Proxy</strong> — a stand-in that controls access to the real object (lazy, auth, remote, caching). <em>Analogy</em>: a lawyer speaking for you. <em>Infra</em>: ORM lazy-loading proxies (Hibernate, SQLAlchemy), gRPC client stubs, Envoy sidecars, CDNs.</li>
-<li><strong>Composite</strong> — treat a tree of objects and a single object uniformly. <em>Analogy</em>: a folder is "a file that contains files". <em>Infra</em>: Terraform modules of modules, aggregated health checks, React component trees.</li>
+        en: `<p>Structural patterns are about how objects are connected, and most of them put one object in front of another:</p>
+<ul>
+<li><strong>Adapter:</strong> turns one interface into the one the client expects, like a travel plug. A Prometheus exporter adapts an old app's statistics to <code>/metrics</code>. So do S3-compatible gateways and the adapters of hexagonal architecture.</li>
+<li><strong>Decorator:</strong> wraps an object and adds behavior behind the same interface. A phone in a case is still a phone. Retry, timeout, metrics and caching wrappers, Python's <code>@retry</code> and <code>@lru_cache</code>, and chains of Go's <code>http.RoundTripper</code> are all decorators.</li>
+<li><strong>Facade:</strong> one simple door to a complex system, like a hotel concierge. An API gateway is one, and so is an internal CLI where <code>platform deploy</code> hides Helm, Argo and Vault.</li>
+<li><strong>Proxy:</strong> a stand-in that controls access to the real object, like a lawyer who speaks for you. gRPC client stubs, ORM lazy loading (Hibernate, SQLAlchemy), Envoy sidecars and CDNs.</li>
+<li><strong>Composite:</strong> a tree that you treat like a single item, as a folder can hold files and folders. Terraform modules of modules, aggregated health checks, React component trees.</li>
 </ul>
+<p>And here is what the engineer in the review meant. Look at the last line, the only one that touches the client:</p>
 <pre># Decorator (Python) — retries without touching the client
 def with_retries(fn, attempts=3, base=0.1):
     def wrapper(*a, **kw):
@@ -361,14 +407,18 @@ def with_retries(fn, attempts=3, base=0.1):
     return wrapper
 
 client.get = with_retries(with_metrics(client.get, "inventory_get"))</pre>
-<blockquote>💡 Real world: Adapter, Decorator and Proxy all "wrap". The difference is intent: Adapter <em>changes</em> the interface, Decorator <em>adds behavior</em> with the same interface, Proxy <em>controls access</em> with the same interface.</blockquote>`,
-        he: `<ul>
-<li><strong>Adapter</strong> — ממיר interface אחד לאחר שהלקוח מצפה לו. <em>אנלוגיה</em>: מתאם שקע לחו"ל. <em>בתשתית</em>: ה-adapters בארכיטקטורה הקסגונלית; Prometheus exporter שמתאים סטטיסטיקות של אפליקציה ישנה ל-<code>/metrics</code>; gateways שתואמים S3.</li>
-<li><strong>Decorator</strong> — עוטף אובייקט ומוסיף התנהגות, אותו interface. <em>אנלוגיה</em>: כיסוי לטלפון — עדיין טלפון, עכשיו עמיד לנפילות. <em>בתשתית</em>: wrappers של retry/timeout/metrics/caching סביב client; <code>@retry</code>, <code>@lru_cache</code> בפייתון; שרשראות <code>http.RoundTripper</code> ב-Go.</li>
-<li><strong>Facade</strong> — דלת כניסה פשוטה אחת למערכת מורכבת. <em>אנלוגיה</em>: קונסיירז' במלון. <em>בתשתית</em>: CLI פנימי של הפלטפורמה (<code>platform deploy</code>) שמסתיר Helm + Argo + Vault; API gateway.</li>
-<li><strong>Proxy</strong> — ממלא מקום ששולט בגישה לאובייקט האמיתי (lazy, auth, remote, caching). <em>אנלוגיה</em>: עורך דין שמדבר בשמך. <em>בתשתית</em>: proxies של lazy loading ב-ORM (Hibernate, SQLAlchemy), stubs של gRPC, sidecars של Envoy, CDNs.</li>
-<li><strong>Composite</strong> — מתייחסים לעץ של אובייקטים ולאובייקט בודד באותה צורה. <em>אנלוגיה</em>: תיקייה היא "קובץ שמכיל קבצים". <em>בתשתית</em>: modules בתוך modules ב-Terraform, health checks מאוגדים, עצי components ב-React.</li>
+<p>The retry logic is in one place, the client doesn't know about it, and every caller gets it. Decorators also stack: here each attempt is measured, because the metrics wrapper is inside the retry wrapper. Swap them, and you'd measure the whole loop once.</p>
+<blockquote>💡 Real world: Adapter, Decorator and Proxy all wrap, and the difference is the intent. Adapter <em>changes</em> the interface. Decorator keeps it and <em>adds behavior</em>. Proxy keeps it and <em>controls access</em>.</blockquote>
+<p>Objects are created and connected. The last family decides who does what when a request arrives.</p>`,
+        he: `<p>ה-patterns המבניים עוסקים באיך אובייקטים מתחברים, ורובם שמים אובייקט אחד לפני אחר:</p>
+<ul>
+<li><strong>Adapter:</strong> הופך interface אחד לזה שהלקוח מצפה לו, כמו מתאם שקע לחו"ל. Prometheus exporter מתאים סטטיסטיקות של אפליקציה ישנה ל-<code>/metrics</code>. כאלה הם גם gateways שתואמים S3 וה-adapters של ארכיטקטורה הקסגונלית.</li>
+<li><strong>Decorator:</strong> עוטף אובייקט ומוסיף התנהגות מאחורי אותו interface. טלפון בתוך כיסוי הוא עדיין טלפון. כל אלה הם decorators: מעטפות של retry, של timeout, של metrics ושל caching, <code>@retry</code> ו-<code>@lru_cache</code> בפייתון, ושרשראות של <code>http.RoundTripper</code> ב-Go.</li>
+<li><strong>Facade:</strong> דלת אחת פשוטה למערכת מורכבת, כמו קונסיירז' במלון. כזה הוא API gateway, וכזה הוא CLI פנימי שבו <code>platform deploy</code> מסתיר את Helm, את Argo ואת Vault.</li>
+<li><strong>Proxy:</strong> ממלא מקום ששולט בגישה לאובייקט האמיתי, כמו עורך דין שמדבר בשמך. למשל stubs של gRPC, lazy loading ב-ORM (Hibernate, SQLAlchemy), sidecars של Envoy ו-CDNs.</li>
+<li><strong>Composite:</strong> עץ שמתייחסים אליו כמו לפריט בודד, כמו שתיקייה יכולה להכיל קבצים ותיקיות. למשל modules בתוך modules ב-Terraform, health checks מאוגדים ועצי components ב-React.</li>
 </ul>
+<p>והנה מה שהמהנדסת ב-review התכוונה אליו. הסתכל על השורה האחרונה, היחידה שנוגעת ב-client:</p>
 <pre># Decorator (Python) — retries without touching the client
 def with_retries(fn, attempts=3, base=0.1):
     def wrapper(*a, **kw):
@@ -381,20 +431,23 @@ def with_retries(fn, attempts=3, base=0.1):
     return wrapper
 
 client.get = with_retries(with_metrics(client.get, "inventory_get"))</pre>
-<blockquote>💡 מהשטח: Adapter, Decorator ו-Proxy כולם "עוטפים". ההבדל הוא בכוונה: Adapter <em>משנה</em> את ה-interface, Decorator <em>מוסיף התנהגות</em> עם אותו interface, Proxy <em>שולט בגישה</em> עם אותו interface.</blockquote>`
+<p>הלוגיקה של ה-retry נמצאת במקום אחד, ה-client לא יודע עליה, וכל מי שקורא לו מקבל אותה. אפשר גם לערום decorators זה על זה: כאן כל ניסיון נמדד בנפרד, כי המעטפת של ה-metrics נמצאת בתוך המעטפת של ה-retry. החלף ביניהן, ותמדוד את כל הלולאה פעם אחת.</p>
+<blockquote>💡 מהשטח: Adapter, Decorator ו-Proxy כולם עוטפים, וההבדל הוא בכוונה. Adapter <em>משנה</em> את ה-interface. Decorator שומר עליו ו<em>מוסיף התנהגות</em>. Proxy שומר עליו ו<em>שולט בגישה</em>.</blockquote>
+<p>האובייקטים נוצרו והתחברו. המשפחה האחרונה מחליטה מי עושה מה כשמגיעה בקשה.</p>`
       }
     },
     {
-      h: { en: "Behavioral: who does what, and when", he: "Behavioral: מי עושה מה, ומתי" },
+      h: { en: "Behavioral: who does the work, and when", he: "Behavioral: מי עושה את העבודה, ומתי" },
       body: {
-        en: `<ul>
-<li><strong>Strategy</strong> — swap an algorithm at runtime behind one interface. <em>Analogy</em>: Waze: fastest / shortest / no tolls. <em>Infra</em>: load-balancing algorithms (round robin, least-conn, P2C), cache eviction (LRU/LFU), compression codecs, retry policies.</li>
-<li><strong>Observer (pub/sub)</strong> — subscribers are notified when a subject changes. <em>Analogy</em>: YouTube "subscribe + bell". <em>Infra</em>: k8s informers/watches feeding controllers, webhooks, Kafka consumers at system scale.</li>
-<li><strong>Command</strong> — turn a request into an object (queue it, log it, undo it, retry it). <em>Analogy</em>: an order ticket on the kitchen rail. <em>Infra</em>: job-queue messages, Celery tasks, DB migrations (up/down).</li>
-<li><strong>Template Method</strong> — base defines the skeleton, subclasses fill steps. <em>Analogy</em>: a wedding — fixed order, you choose the music. <em>Infra</em>: test frameworks (<code>setUp/test/tearDown</code>), CI pipeline templates, controller-runtime calling your <code>Reconcile</code>.</li>
-<li><strong>Chain of Responsibility</strong> — pass a request along a chain; each handler acts or forwards. <em>Analogy</em>: support tiers L1 → L2 → L3. <em>Infra</em>: HTTP middleware, Envoy filter chains, iptables chains.</li>
-<li><strong>State</strong> — behavior changes with internal state. <em>Analogy</em>: a traffic light. <em>Infra</em>: circuit breaker, TCP connection states, order/payment state machines.</li>
-<li><strong>Iterator</strong> — traverse without exposing structure. <em>Analogy</em>: "next channel" on a remote. <em>Infra</em>: cursor-based API pagination, DB cursors, Kafka offsets, generators streaming a 50 GB file.</li>
+        en: `<p>This is the largest family, and the one closest to operations. As you read, look for the two that together make a circuit breaker and a middleware pipeline, because the code below shows them:</p>
+<ul>
+<li><strong>Strategy:</strong> swaps an algorithm behind one interface, like fastest, shortest or no tolls in Waze. Load-balancing algorithms (round robin, least-conn, P2C), cache eviction (LRU/LFU), compression codecs, retry policies.</li>
+<li><strong>Observer (pub/sub):</strong> subscribers are told when something changes, like the bell on YouTube. Kubernetes watches and informers that feed controllers, webhooks, and Kafka consumers at system scale.</li>
+<li><strong>Command:</strong> turns a request into an object you can queue, log, retry or undo, like an order ticket in a kitchen. Job-queue messages, Celery tasks, DB migrations (up/down).</li>
+<li><strong>Template Method:</strong> the base fixes the order of the steps and you fill them in, like a wedding where you choose only the music. Test frameworks (<code>setUp/test/tearDown</code>), CI templates, and controller-runtime calling your <code>Reconcile</code>.</li>
+<li><strong>Chain of Responsibility:</strong> each handler deals with the request or passes it on, like support tiers. HTTP middleware, Envoy filter chains, iptables chains.</li>
+<li><strong>State:</strong> the behavior depends on the current state, like a traffic light. Circuit breakers, TCP connection states, order and payment state machines.</li>
+<li><strong>Iterator:</strong> walks through items without exposing how they are stored, like "next channel" on a remote. Cursor pagination in APIs, DB cursors, Kafka offsets, a generator that streams a 50 GB file.</li>
 </ul>
 <pre>// Chain of Responsibility = HTTP middleware (Express)
 app.use(requestId);                // tag request
@@ -406,15 +459,18 @@ app.use(router);                   // business handler
 // State = circuit breaker
 CLOSED --(failures &gt; 50% in 10s)--&gt; OPEN --(after 30s)--&gt; HALF_OPEN
 HALF_OPEN --(probe ok)--&gt; CLOSED      HALF_OPEN --(probe fails)--&gt; OPEN</pre>
-<blockquote>💡 Real world: A Kubernetes controller is Observer + State + Command rolled together: it <em>watches</em> resources, compares desired vs actual state, and issues <em>commands</em> to converge — the reconcile loop.</blockquote>`,
-        he: `<ul>
-<li><strong>Strategy</strong> — מחליפים אלגוריתם בזמן ריצה מאחורי interface אחד. <em>אנלוגיה</em>: Waze: הכי מהיר / הכי קצר / בלי אגרה. <em>בתשתית</em>: אלגוריתמי load balancing (round robin, least-conn, P2C), eviction של cache (LRU/LFU), codecs של דחיסה, מדיניות retry.</li>
-<li><strong>Observer (pub/sub)</strong> — מנויים מקבלים הודעה כשנושא משתנה. <em>אנלוגיה</em>: "הירשמו + פעמון" ביוטיוב. <em>בתשתית</em>: informers/watches של k8s שמזינים controllers, webhooks, ו-Kafka consumers ברמת מערכת.</li>
-<li><strong>Command</strong> — הופכים בקשה לאובייקט (לשים בתור, לתעד, לבטל, לנסות שוב). <em>אנלוגיה</em>: פתק הזמנה על המסילה במטבח. <em>בתשתית</em>: הודעות ב-job queue, Celery tasks, מיגרציות DB (up/down).</li>
-<li><strong>Template Method</strong> — הבסיס מגדיר שלד, ה-subclasses ממלאים צעדים. <em>אנלוגיה</em>: חתונה — הסדר קבוע, אתה בוחר מוזיקה. <em>בתשתית</em>: frameworks של טסטים (<code>setUp/test/tearDown</code>), תבניות CI, controller-runtime שקורא ל-<code>Reconcile</code> שלך.</li>
-<li><strong>Chain of Responsibility</strong> — מעבירים בקשה בשרשרת; כל handler מטפל או מעביר. <em>אנלוגיה</em>: תמיכה L1 ← L2 ← L3. <em>בתשתית</em>: HTTP middleware, filter chains של Envoy, chains של iptables.</li>
-<li><strong>State</strong> — ההתנהגות משתנה לפי המצב הפנימי. <em>אנלוגיה</em>: רמזור. <em>בתשתית</em>: circuit breaker, מצבי חיבור TCP, state machines של הזמנה/תשלום.</li>
-<li><strong>Iterator</strong> — מעבר בלי לחשוף מבנה. <em>אנלוגיה</em>: "ערוץ הבא" בשלט. <em>בתשתית</em>: pagination מבוסס cursor, cursors ב-DB, offsets ב-Kafka, generators שמזרימים קובץ של 50 GB.</li>
+<p>In the chain, the order of the lines is the design: the rate limiter comes before authentication, so a flood is stopped with a cheap 429. In the breaker, the same call gets a different answer in each state. OPEN rejects at once, and HALF_OPEN lets one probe through to find out if the service is back.</p>
+<blockquote>💡 Real world: a Kubernetes controller is Observer, State and Command together. It <em>watches</em> resources, compares the desired state with the actual one, and issues <em>commands</em> until they match. That is the reconcile loop.</blockquote>
+<p>The GoF book describes objects in memory. Business applications also have a database, and three more patterns grew around it.</p>`,
+        he: `<p>זו המשפחה הגדולה ביותר, והקרובה ביותר ל-operations. בזמן הקריאה חפש את השניים שמסבירים circuit breaker ו-pipeline של middleware, כי הקוד שבהמשך מראה אותם:</p>
+<ul>
+<li><strong>Strategy:</strong> מחליף אלגוריתם מאחורי interface אחד, כמו הכי מהיר, הכי קצר או בלי אגרה ב-Waze. למשל אלגוריתמים של load balancing (round robin, least-conn, P2C), eviction של cache (LRU/LFU), codecs של דחיסה ומדיניות retry.</li>
+<li><strong>Observer (pub/sub):</strong> מנויים מקבלים הודעה כשמשהו משתנה, כמו הפעמון ב-YouTube. למשל watches ו-informers של Kubernetes שמזינים controllers, webhooks, ו-consumers של Kafka ברמת המערכת.</li>
+<li><strong>Command:</strong> הופך בקשה לאובייקט שאפשר לשים בתור, לתעד, לנסות שוב או לבטל, כמו פתק הזמנה במטבח. למשל הודעות ב-job queue, tasks של Celery ומיגרציות DB (up/down).</li>
+<li><strong>Template Method:</strong> הבסיס קובע את סדר הצעדים ואתה ממלא אותם, כמו חתונה שבה אתה בוחר רק את המוזיקה. למשל frameworks של טסטים (<code>setUp/test/tearDown</code>), תבניות CI, ו-controller-runtime שקורא ל-<code>Reconcile</code> שלך.</li>
+<li><strong>Chain of Responsibility:</strong> כל handler מטפל בבקשה או מעביר אותה הלאה, כמו דרגים בתמיכה. למשל HTTP middleware, filter chains של Envoy ו-chains של iptables.</li>
+<li><strong>State:</strong> ההתנהגות תלויה במצב הנוכחי, כמו ברמזור. למשל circuit breakers, מצבי חיבור של TCP, ו-state machines של הזמנה או של תשלום.</li>
+<li><strong>Iterator:</strong> עובר על פריטים בלי לחשוף איך הם שמורים, כמו "ערוץ הבא" בשלט. למשל pagination עם cursor ב-API, cursors ב-DB, offsets ב-Kafka, ו-generator שמזרים קובץ של 50 GB.</li>
 </ul>
 <pre>// Chain of Responsibility = HTTP middleware (Express)
 app.use(requestId);                // tag request
@@ -426,15 +482,18 @@ app.use(router);                   // business handler
 // State = circuit breaker
 CLOSED --(failures &gt; 50% in 10s)--&gt; OPEN --(after 30s)--&gt; HALF_OPEN
 HALF_OPEN --(probe ok)--&gt; CLOSED      HALF_OPEN --(probe fails)--&gt; OPEN</pre>
-<blockquote>💡 מהשטח: controller של Kubernetes הוא Observer + State + Command ביחד: הוא <em>צופה</em> במשאבים, משווה desired מול actual, ומוציא <em>commands</em> כדי להתכנס — ה-reconcile loop.</blockquote>`
+<p>בשרשרת, סדר השורות הוא העיצוב: ה-rate limiter בא לפני ה-authentication, ולכן הצפה נעצרת עם 429 זול. ב-breaker, אותה קריאה מקבלת תשובה אחרת בכל מצב. במצב OPEN היא נדחית מיד, ובמצב HALF_OPEN עוברת בקשת ניסיון אחת כדי לגלות אם השירות חזר.</p>
+<blockquote>💡 מהשטח: controller של Kubernetes הוא Observer, State ו-Command ביחד. הוא <em>צופה</em> במשאבים, משווה את המצב הרצוי למצב בפועל, ומוציא <em>commands</em> עד שהם זהים. זה ה-reconcile loop.</blockquote>
+<p>הספר של GoF מתאר אובייקטים בזיכרון. לאפליקציות עסקיות יש גם database, ומסביבו צמחו עוד שלושה patterns.</p>`
       }
     },
     {
-      h: { en: "Enterprise patterns: Dependency Injection, Repository, Unit of Work", he: "Enterprise patterns: Dependency Injection, Repository, Unit of Work" },
+      h: { en: "Around the database: DI, Repository, Unit of Work", he: "סביב ה-database: DI, Repository, Unit of Work" },
       body: {
-        en: `<p><strong>Dependency Injection</strong> — objects receive their collaborators instead of creating them. <em>Analogy</em>: a film set — actors don't build their props; the prop department hands them in. Constructor injection is the default; a container (Spring, ASP.NET Core, NestJS, Guice) automates the wiring and lifetimes.</p>
-<p><strong>Repository</strong> — a collection-like interface over persistence: <code>orders.get(id)</code>, <code>orders.add(o)</code>. The domain doesn't know if it's Postgres, DynamoDB or a dict in a test. <em>Analogy</em>: a library desk — you ask for a book by ID, you don't walk the stacks.</p>
-<p><strong>Unit of Work</strong> — track all changes in one business operation and commit them atomically once. <em>Analogy</em>: a shopping cart — collect items, pay once. ORMs implement it: EF Core <code>DbContext.SaveChanges()</code>, SQLAlchemy <code>Session.commit()</code>.</p>
+        en: `<p><strong>Dependency Injection</strong>: an object receives its collaborators and doesn't create them. Actors don't build their props, the prop department hands them over. Pass them in the constructor by default. A container (Spring, ASP.NET Core, NestJS, Guice) automates the wiring and decides how long each object lives.</p>
+<p><strong>Repository</strong>: an interface over storage that looks like a collection, <code>orders.get(id)</code> and <code>orders.add(o)</code>. It's a library desk: you ask for a book and never walk the shelves. The business code doesn't know if there is Postgres, DynamoDB or a dict behind it.</p>
+<p><strong>Unit of Work</strong>: collects all the changes of one business operation and commits them once, atomically, like a shopping cart you pay for once. ORMs already implement it: <code>DbContext.SaveChanges()</code> in EF Core, <code>Session.commit()</code> in SQLAlchemy.</p>
+<p>All three appear in this handler. Count how many times it talks to the database:</p>
 <pre>// C# — DI + Repository + Unit of Work (ASP.NET Core)
 builder.Services.AddDbContext&lt;ShopDb&gt;();                            // UoW, scoped per request
 builder.Services.AddScoped&lt;IOrderRepository, EfOrderRepository&gt;();
@@ -448,10 +507,13 @@ public class PlaceOrderHandler(IOrderRepository orders, ShopDb uow) {
     await uow.SaveChangesAsync();                           // one transaction: order + outbox
   }
 }</pre>
-<blockquote>⚠️ Production tip: A Repository that returns <code>IQueryable</code> leaks the ORM into every caller (and invites N+1 queries). Return materialized domain objects or purpose-built query methods.</blockquote>`,
-        he: `<p><strong>Dependency Injection</strong> — אובייקטים מקבלים את השותפים שלהם במקום ליצור אותם. <em>אנלוגיה</em>: סט צילומים — שחקנים לא בונים אביזרים; מחלקת האביזרים מגישה להם. הזרקה ב-constructor היא ברירת המחדל; container (Spring, ASP.NET Core, NestJS, Guice) ממכן את החיווט וה-lifetimes.</p>
-<p><strong>Repository</strong> — interface דמוי-אוסף מעל persistence: <code>orders.get(id)</code>, <code>orders.add(o)</code>. הדומיין לא יודע אם זה Postgres, DynamoDB או dict בטסט. <em>אנלוגיה</em>: דלפק בספרייה — מבקשים ספר לפי מזהה, לא מסתובבים בין המדפים.</p>
-<p><strong>Unit of Work</strong> — עוקב אחרי כל השינויים בפעולה עסקית אחת ועושה commit אטומי פעם אחת. <em>אנלוגיה</em>: עגלת קניות — אוספים, משלמים פעם אחת. ORMs מממשים את זה: <code>DbContext.SaveChanges()</code> ב-EF Core, <code>Session.commit()</code> ב-SQLAlchemy.</p>
+<p>Once, at the end. The container hands over <code>orders</code> and <code>uow</code>, and <code>SaveChangesAsync</code> writes the order and the outbox message in one transaction, so there can't be an order without its event.</p>
+<blockquote>⚠️ Production tip: a Repository that returns <code>IQueryable</code> leaks the ORM into every caller, and invites N+1 queries. Return domain objects that are already loaded, or write query methods for the purpose.</blockquote>
+<p>That's a lot of names. The last section puts them on one page.</p>`,
+        he: `<p><strong>Dependency Injection</strong>: אובייקט מקבל את השותפים שלו ולא יוצר אותם. שחקנים לא בונים את האביזרים שלהם, מחלקת האביזרים מגישה להם. כברירת מחדל העבר אותם ב-constructor. ה-container (Spring, ASP.NET Core, NestJS, Guice) ממכן את החיווט ומחליט כמה זמן כל אובייקט חי.</p>
+<p><strong>Repository</strong>: interface מעל האחסון שנראה כמו אוסף, עם <code>orders.get(id)</code> ו-<code>orders.add(o)</code>. זה דלפק בספרייה: מבקשים ספר, ולא מסתובבים בין המדפים. הקוד העסקי לא יודע אם מאחוריו יש Postgres, DynamoDB או dict.</p>
+<p><strong>Unit of Work</strong>: אוסף את כל השינויים של פעולה עסקית אחת ועושה להם commit אטומי פעם אחת, כמו עגלת קניות שמשלמים עליה פעם אחת. ה-ORMs כבר מממשים אותו: <code>DbContext.SaveChanges()</code> ב-EF Core, ו-<code>Session.commit()</code> ב-SQLAlchemy.</p>
+<p>שלושתם מופיעים ב-handler הזה. ספור כמה פעמים הוא מדבר עם ה-database:</p>
 <pre>// C# — DI + Repository + Unit of Work (ASP.NET Core)
 builder.Services.AddDbContext&lt;ShopDb&gt;();                            // UoW, scoped per request
 builder.Services.AddScoped&lt;IOrderRepository, EfOrderRepository&gt;();
@@ -465,13 +527,16 @@ public class PlaceOrderHandler(IOrderRepository orders, ShopDb uow) {
     await uow.SaveChangesAsync();                           // one transaction: order + outbox
   }
 }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: Repository שמחזיר <code>IQueryable</code> מדליף את ה-ORM לכל caller (ומזמין N+1 queries). תחזיר אובייקטי דומיין ממומשים או מתודות query ייעודיות.</blockquote>`
+<p>פעם אחת, בסוף. ה-container מגיש את <code>orders</code> ואת <code>uow</code>, ו-<code>SaveChangesAsync</code> כותב את ההזמנה ואת הודעת ה-outbox בטרנזקציה אחת, ולכן לא יכולה להיות הזמנה בלי ה-event שלה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Repository שמחזיר <code>IQueryable</code> מדליף את ה-ORM לכל מי שקורא לו, ומזמין N+1 queries. החזר אובייקטי דומיין שכבר נטענו, או כתוב מתודות query ייעודיות.</blockquote>
+<p>אלה הרבה שמות. החלק האחרון שם אותם בעמוד אחד.</p>`
       }
     },
     {
-      h: { en: "Cheat sheet: pattern → where you've already seen it", he: "שליף: pattern ← איפה כבר ראית אותו" },
+      h: { en: "One page of names, and when not to use them", he: "עמוד אחד של שמות, ומתי לא להשתמש בהם" },
       body: {
-        en: `<table>
+        en: `<p>Use this table the way you'd meet patterns at work: cover the first column, read what lives in your infrastructure, and try to name it.</p>
+<table>
 <tr><th>Pattern</th><th>Family</th><th>Intent</th><th>Lives in infra as…</th></tr>
 <tr><td>Factory Method</td><td>Creational</td><td>Decide which class to instantiate</td><td><code>boto3.client("sqs")</code>, DB driver registry</td></tr>
 <tr><td>Abstract Factory</td><td>Creational</td><td>Matching families of objects</td><td>Per-cloud provider kits, test fixtures</td></tr>
@@ -490,8 +555,11 @@ public class PlaceOrderHandler(IOrderRepository orders, ShopDb uow) {
 <tr><td>State</td><td>Behavioral</td><td>Behavior per state</td><td>Circuit breaker, TCP, workflows</td></tr>
 <tr><td>Iterator</td><td>Behavioral</td><td>Traverse without exposing</td><td>Cursor pagination, Kafka offsets</td></tr>
 </table>
-<blockquote>💡 Real world: In interviews, don't recite the GoF book. Show you recognize a pattern in a real system and know its cost: "Decorator gives us retries without touching the SDK, but order matters — the per-attempt timeout goes inside the retry, plus an overall deadline outside."</blockquote>`,
-        he: `<table>
+<p>Back in the review, "put a Decorator around the client" now has a precise meaning: the same interface, retries added from outside, in one place instead of eleven. You can also ask the next question, in which order the wrappers go.</p>
+<blockquote>💡 Real world: in interviews, don't recite the GoF book. Show that you recognize a pattern in a real system and know its cost: "Decorator gives us retries without touching the SDK, but order matters. The per-attempt timeout goes inside the retry, plus an overall deadline outside."</blockquote>
+<p>Patterns have a price: another layer to read through and another jump in the debugger. Reach for one when you feel the pain it solves, not to show that you know it. To see which pains are worth it, read <a href="#/lesson/pr-solid">SOLID</a>. To see the same ideas between services, such as the sidecar, the circuit breaker and the saga, continue to <a href="#/lesson/pr-cloud-patterns">cloud patterns</a>.</p>`,
+        he: `<p>השתמש בטבלה הזאת כמו שפוגשים patterns בעבודה: כסה את העמודה הראשונה, קרא מה חי בתשתית שלך, ונסה לתת לו שם.</p>
+<table>
 <tr><th>Pattern</th><th>משפחה</th><th>כוונה</th><th>חי בתשתית בתור…</th></tr>
 <tr><td>Factory Method</td><td>Creational</td><td>להחליט איזה class ליצור</td><td><code>boto3.client("sqs")</code>, registry של drivers</td></tr>
 <tr><td>Abstract Factory</td><td>Creational</td><td>משפחות תואמות של אובייקטים</td><td>ערכות לכל ספק ענן, fixtures לטסט</td></tr>
@@ -510,7 +578,9 @@ public class PlaceOrderHandler(IOrderRepository orders, ShopDb uow) {
 <tr><td>State</td><td>Behavioral</td><td>התנהגות לפי מצב</td><td>Circuit breaker, TCP, workflows</td></tr>
 <tr><td>Iterator</td><td>Behavioral</td><td>מעבר בלי לחשוף</td><td>Cursor pagination, offsets ב-Kafka</td></tr>
 </table>
-<blockquote>💡 מהשטח: בראיונות אל תדקלם את ספר ה-GoF. תראה שאתה מזהה pattern במערכת אמיתית ויודע מה הוא עולה: "Decorator נותן retries בלי לגעת ב-SDK, אבל הסדר חשוב — timeout לכל ניסיון בתוך ה-retry, ו-deadline כולל מבחוץ."</blockquote>`
+<p>נחזור ל-review. למשפט "שימו Decorator סביב ה-client" יש עכשיו משמעות מדויקת: אותו interface, retries שנוספים מבחוץ, במקום אחד במקום באחד עשר. אתה יכול גם לשאול את השאלה הבאה, באיזה סדר שמים את המעטפות.</p>
+<blockquote>💡 מהשטח: בראיונות אל תדקלם את הספר של GoF. הראה שאתה מזהה pattern במערכת אמיתית ויודע מה הוא עולה: "Decorator נותן לנו retries בלי לגעת ב-SDK, אבל הסדר חשוב. ה-timeout לכל ניסיון נמצא בתוך ה-retry, ו-deadline כולל נמצא מבחוץ."</blockquote>
+<p>ל-patterns יש מחיר: עוד שכבה לקרוא ועוד קפיצה ב-debugger. קח אחד כשאתה מרגיש את הכאב שהוא פותר, לא כדי להראות שאתה מכיר אותו. כדי לדעת על אילו כאבים שווה לשלם, קרא את השיעור על <a href="#/lesson/pr-solid">SOLID</a>. כדי לראות את אותם רעיונות בין services, למשל sidecar, circuit breaker ו-saga, המשך לשיעור על <a href="#/lesson/pr-cloud-patterns">cloud patterns</a>.</p>`
       }
     }
   ],
@@ -582,15 +652,22 @@ INFRA.lessons.push({
     en: "\"Exactly one\" always has a scope — per class loader, per process, per DI container, per request, per pod, per cluster — and the further out the scope, the more you need locks, leases and fencing tokens instead of a static field.",
     he: "ל\"בדיוק אחד\" תמיד יש scope — לכל class loader, לכל process, לכל DI container, לכל request, לכל pod, לכל cluster — וככל שה-scope רחב יותר, צריך יותר locks, leases ו-fencing tokens במקום שדה static."
   },
+  intro: {
+    en: `<p>Customers write in: each of them got three copies of the same invoice email. The code is clear, though. The scheduler is a <strong>singleton</strong>, a class written so that only one instance can exist. There is a test that proves it. What the test doesn't know is that yesterday somebody scaled the service to three pods.</p>
+<p>There was exactly one scheduler, in each process. That is the idea to take from this lesson: "exactly one" always has a scope, and you should be able to say which. We'll start with one per class, go out through module, request, process and pod to a whole cluster, and see at each step which mechanism keeps the promise and what breaks it.</p>`,
+    he: `<p>לקוחות כותבים: כל אחד מהם קיבל שלושה עותקים של אותו מייל חשבונית. אבל הקוד ברור. ה-scheduler הוא <strong>singleton</strong>, class שכתוב כך שיכול להיות לו רק מופע אחד. יש אפילו טסט שמוכיח את זה. מה שהטסט לא יודע הוא שאתמול מישהו הגדיל את השירות לשלושה pods.</p>
+<p>היה scheduler אחד בדיוק, בכל process. זה הרעיון שכדאי לקחת מהשיעור: ל"בדיוק אחד" תמיד יש scope, ואתה צריך לדעת להגיד איזה. נתחיל מאחד לכל class, נצא החוצה דרך מודול, request, process ו-pod עד cluster שלם, ובכל צעד נראה איזה מנגנון מקיים את ההבטחה ומה שובר אותה.</p>`
+  },
   analogy: {
     en: "A singleton is 'the one TV remote in the house'. Eager: the remote is on the table before anyone wakes up. Lazy: whoever wants TV first goes and finds it — fine alone, but if two kids search at the same time you end up buying two remotes (race). Double-checked locking: glance at the table, and only if it's empty lock the door and look properly. A cluster-wide singleton is 'only one person holds the car keys this weekend' — you need a key box with a sign-out sheet (a lease), and if someone's lease expired while they were still driving, the garage must reject their old key (fencing token).",
     he: "Singleton זה 'השלט היחיד בבית'. Eager: השלט כבר על השולחן לפני שמישהו קם. Lazy: מי שרוצה טלוויזיה ראשון הולך למצוא אותו — בסדר כשאתה לבד, אבל אם שני ילדים מחפשים באותו זמן קונים שני שלטים (race). Double-checked locking: מציצים על השולחן, ורק אם הוא ריק נועלים את הדלת ומחפשים ברצינות. Singleton ברמת cluster זה 'רק אחד מחזיק את מפתחות האוטו בסופ\"ש' — צריך קופסת מפתחות עם דף חתימה (lease), ואם ה-lease של מישהו פג בזמן שהוא עוד נוהג, המוסך חייב לדחות את המפתח הישן שלו (fencing token)."
   },
   sections: [
     {
-      h: { en: "Classic in-process singletons (Java/C#)", he: "Singletons קלאסיים בתוך process (Java/C#)" },
+      h: { en: "One per class: the classic versions in Java and C#", he: "אחד לכל class: הגרסאות הקלאסיות ב-Java וב-C#" },
       body: {
-        en: `<table>
+        en: `<p>Inside one process, the enemy is a second thread. Two threads ask for the instance at the same moment, both see <code>null</code>, and both create one. The known versions differ in how they prevent this, and in whether they create the object only when it's needed (lazy):</p>
+<table>
 <tr><th>Kind</th><th>Thread-safe?</th><th>Lazy?</th><th>Notes</th></tr>
 <tr><td>Eager (static final field)</td><td>✅ (class init is locked by JVM/CLR)</td><td>❌</td><td>Simplest. Cost paid at class load even if unused.</td></tr>
 <tr><td>Lazy, unsynchronized</td><td>❌</td><td>✅</td><td>Two threads can both see null → two instances.</td></tr>
@@ -600,50 +677,7 @@ INFRA.lessons.push({
 <tr><td>Enum singleton</td><td>✅</td><td>❌ (on enum load)</td><td>Serialization- and reflection-proof (Effective Java).</td></tr>
 <tr><td>C# <code>Lazy&lt;T&gt;</code></td><td>✅ (default mode)</td><td>✅</td><td>Idiomatic .NET.</td></tr>
 </table>
-<pre>// Java — double-checked locking. WITHOUT volatile this is broken:
-// another thread can see a non-null reference to a partially constructed object
-// because the JIT/CPU may reorder "write fields" and "publish reference".
-public final class Config {
-  private static volatile Config instance;
-  private Config() { /* load file */ }
-  public static Config get() {
-    Config c = instance;                 // 1st check, no lock (fast path)
-    if (c == null) {
-      synchronized (Config.class) {
-        c = instance;
-        if (c == null) instance = c = new Config();   // 2nd check, under lock
-      }
-    }
-    return c;
-  }
-}
-
-// Java — holder idiom: lazy + thread-safe with zero locking code
-public final class Registry {
-  private Registry() {}
-  private static class Holder { static final Registry INSTANCE = new Registry(); }
-  public static Registry get() { return Holder.INSTANCE; }   // Holder loads on first call
-}
-
-// Java — enum singleton
-public enum Metrics { INSTANCE; public void inc(String k) { /* ... */ } }
-
-// C#
-public sealed class Clock {
-  private static readonly Lazy&lt;Clock&gt; _i = new(() =&gt; new Clock());
-  public static Clock Instance =&gt; _i.Value;
-  private Clock() {}
-}</pre>`,
-        he: `<table>
-<tr><th>סוג</th><th>Thread-safe?</th><th>Lazy?</th><th>הערות</th></tr>
-<tr><td>Eager (שדה static final)</td><td>✅ (אתחול class נעול ע"י ה-JVM/CLR)</td><td>❌</td><td>הכי פשוט. משלמים בטעינת ה-class גם אם לא משתמשים.</td></tr>
-<tr><td>Lazy בלי סנכרון</td><td>❌</td><td>✅</td><td>שני threads יכולים לראות null ← שני מופעים.</td></tr>
-<tr><td>Getter מסונכרן</td><td>✅</td><td>✅</td><td>כל קריאה לוקחת lock — contention ב-hot paths.</td></tr>
-<tr><td>Double-checked locking</td><td>✅ רק עם <code>volatile</code></td><td>✅</td><td>lock רק ביצירה הראשונה.</td></tr>
-<tr><td>Holder idiom (init-on-demand)</td><td>✅</td><td>✅</td><td>משתמש בהבטחות אתחול ה-class של ה-JVM. Java אידיומטי.</td></tr>
-<tr><td>Enum singleton</td><td>✅</td><td>❌ (בטעינת ה-enum)</td><td>חסין serialization ו-reflection (Effective Java).</td></tr>
-<tr><td><code>Lazy&lt;T&gt;</code> ב-C#</td><td>✅ (במצב ברירת מחדל)</td><td>✅</td><td>.NET אידיומטי.</td></tr>
-</table>
+<p>Here is the code of the four that are safe. The first is the one people get wrong, so read its comment before the rest:</p>
 <pre>// Java — double-checked locking. WITHOUT volatile this is broken:
 // another thread can see a non-null reference to a partially constructed object
 // because the JIT/CPU may reorder "write fields" and "publish reference".
@@ -678,13 +712,62 @@ public sealed class Clock {
   public static Clock Instance =&gt; _i.Value;
   private Clock() {}
 }</pre>
-<p>למה <code>volatile</code>? בלי זה, ה-JIT/CPU רשאים לסדר מחדש "כתיבת השדות" ו"פרסום ה-reference", ו-thread אחר עלול לקבל reference לא-null לאובייקט שעוד לא נבנה עד הסוף.</p>`
+<p>Why does the first need <code>volatile</code>? Building an object is not one step. The JIT or the CPU may publish the reference before the fields are written, and then a thread on the fast path gets an object that is half built. <code>volatile</code> forbids that order.</p>
+<p>The other three have no such trap, because the runtime does the locking. In new code, use the holder idiom or an enum in Java, and <code>Lazy&lt;T&gt;</code> in C#. In Python and Node you often don't need a class at all.</p>`,
+        he: `<p>בתוך process אחד, האויב הוא thread שני. שני threads מבקשים את המופע באותו רגע, שניהם רואים <code>null</code>, ושניהם יוצרים אחד. הגרסאות המוכרות נבדלות באיך הן מונעות את זה, ובשאלה אם האובייקט נוצר רק כשצריך אותו (lazy):</p>
+<table>
+<tr><th>סוג</th><th>Thread-safe?</th><th>Lazy?</th><th>הערות</th></tr>
+<tr><td>Eager (שדה static final)</td><td>✅ (אתחול class נעול ע"י ה-JVM/CLR)</td><td>❌</td><td>הכי פשוט. משלמים בטעינת ה-class גם אם לא משתמשים.</td></tr>
+<tr><td>Lazy בלי סנכרון</td><td>❌</td><td>✅</td><td>שני threads יכולים לראות null ← שני מופעים.</td></tr>
+<tr><td>Getter מסונכרן</td><td>✅</td><td>✅</td><td>כל קריאה לוקחת lock — contention ב-hot paths.</td></tr>
+<tr><td>Double-checked locking</td><td>✅ רק עם <code>volatile</code></td><td>✅</td><td>lock רק ביצירה הראשונה.</td></tr>
+<tr><td>Holder idiom (init-on-demand)</td><td>✅</td><td>✅</td><td>משתמש בהבטחות אתחול ה-class של ה-JVM. Java אידיומטי.</td></tr>
+<tr><td>Enum singleton</td><td>✅</td><td>❌ (בטעינת ה-enum)</td><td>חסין serialization ו-reflection (Effective Java).</td></tr>
+<tr><td><code>Lazy&lt;T&gt;</code> ב-C#</td><td>✅ (במצב ברירת מחדל)</td><td>✅</td><td>.NET אידיומטי.</td></tr>
+</table>
+<p>הנה הקוד של ארבע הגרסאות הבטוחות. בראשונה אנשים טועים, אז קרא את ההערה שלה לפני השאר:</p>
+<pre>// Java — double-checked locking. WITHOUT volatile this is broken:
+// another thread can see a non-null reference to a partially constructed object
+// because the JIT/CPU may reorder "write fields" and "publish reference".
+public final class Config {
+  private static volatile Config instance;
+  private Config() { /* load file */ }
+  public static Config get() {
+    Config c = instance;                 // 1st check, no lock (fast path)
+    if (c == null) {
+      synchronized (Config.class) {
+        c = instance;
+        if (c == null) instance = c = new Config();   // 2nd check, under lock
+      }
+    }
+    return c;
+  }
+}
+
+// Java — holder idiom: lazy + thread-safe with zero locking code
+public final class Registry {
+  private Registry() {}
+  private static class Holder { static final Registry INSTANCE = new Registry(); }
+  public static Registry get() { return Holder.INSTANCE; }   // Holder loads on first call
+}
+
+// Java — enum singleton
+public enum Metrics { INSTANCE; public void inc(String k) { /* ... */ } }
+
+// C#
+public sealed class Clock {
+  private static readonly Lazy&lt;Clock&gt; _i = new(() =&gt; new Clock());
+  public static Clock Instance =&gt; _i.Value;
+  private Clock() {}
+}</pre>
+<p>למה הראשונה צריכה <code>volatile</code>? בנייה של אובייקט היא לא צעד אחד. ה-JIT או ה-CPU רשאים לפרסם את ה-reference לפני שהשדות נכתבו, ואז thread במסלול המהיר מקבל אובייקט שנבנה רק עד החצי. <code>volatile</code> אוסר על הסדר הזה.</p>
+<p>בשלוש האחרות אין מלכודת כזאת, כי ה-runtime הוא שנועל. בקוד חדש השתמש ב-holder idiom או ב-enum ב-Java, וב-<code>Lazy&lt;T&gt;</code> ב-C#. ב-Python וב-Node הרבה פעמים לא צריך class בכלל.</p>`
       }
     },
     {
-      h: { en: "Python and Node.js: modules are singletons (until they aren't)", he: "Python ו-Node.js: מודולים הם singletons (עד שהם לא)" },
+      h: { en: "One per module: Python and Node.js", he: "אחד לכל מודול: Python ו-Node.js" },
       body: {
-        en: `<p><strong>Python</strong> caches imported modules in <code>sys.modules</code>, so a module-level object is a per-process singleton — the most Pythonic option.</p>
+        en: `<p><strong>Python</strong> runs a module once and keeps it in <code>sys.modules</code>. An object defined at the top of a module is therefore already a singleton for the process. Of the four versions here, start with the first two:</p>
 <pre># db.py — module-level singleton (Pythonic)
 engine = create_engine(os.environ["DATABASE_URL"], pool_size=10)
 
@@ -710,19 +793,23 @@ class SingletonMeta(type):
             if cls not in cls._instances:
                 cls._instances[cls] = super().__call__(*a, **kw)
         return cls._instances[cls]</pre>
-<p>Gotchas: Gunicorn/uWSGI <strong>fork</strong> workers — each worker is a separate process with its own "singleton"; a DB pool created <em>before</em> fork shares sockets across processes (corruption) — create pools post-fork. Multiprocessing and Celery workers: same story.</p>
-<p><strong>Node.js</strong> caches modules by <em>resolved file path</em> in <code>require.cache</code>, so <code>export const pool = new Pool()</code> is a singleton… unless:</p>
+<p>The first is simply a variable. The second creates the object on the first call and remembers it. The <code>__new__</code> and metaclass versions exist, and you'll meet them in old code, but you rarely need them.</p>
+<p>The trap is <strong>fork</strong>. Gunicorn and uWSGI copy the process into workers, so each worker has its own "singleton". Worse, a DB pool created <em>before</em> the fork shares its sockets between processes, and they corrupt each other's traffic. Create pools after the fork. Multiprocessing and Celery workers have the same problem.</p>
+<p><strong>Node.js</strong> also caches modules, by the <em>resolved file path</em> (<code>require.cache</code> in CommonJS, and ES modules have a cache of their own). So <code>export const pool = new Pool()</code> is a singleton, unless one of these happens:</p>
 <ul>
-<li>two copies of a package exist in <code>node_modules</code> (different versions → different paths → two "singletons"; the infamous duplicate React / duplicate <code>graphql</code> "instanceof" errors),</li>
-<li>a bundler/micro-frontend creates separate bundles each with their own copy,</li>
-<li>Next.js dev mode hot-reloads modules and re-creates your Prisma client every edit ("too many connections") — fix: stash it on <code>globalThis</code>,</li>
-<li>you run multiple processes (cluster module, PM2, k8s replicas) — one per process, never global.</li>
+<li><code>node_modules</code> holds two copies of a package. Different versions mean different paths, and so two "singletons". This is behind the well-known duplicate React and duplicate <code>graphql</code> errors.</li>
+<li>A bundler or a micro-frontend builds separate bundles, each with its own copy.</li>
+<li>Next.js reloads modules in dev mode, and creates a new Prisma client on every edit, until the database says "too many connections".</li>
+<li>You run several processes (cluster module, PM2, k8s replicas). You get one per process, never one for all.</li>
 </ul>
+<p>The hot-reload case has a standard fix, which is to keep the client in a place that a reload doesn't touch:</p>
 <pre>// Next.js / hot reload safe singleton
 const g = globalThis as unknown as { prisma?: PrismaClient };
 export const prisma = g.prisma ?? new PrismaClient();
-if (process.env.NODE_ENV !== "production") g.prisma = prisma;</pre>`,
-        he: `<p><strong>Python</strong> שומר מודולים מיובאים ב-<code>sys.modules</code>, אז אובייקט ברמת המודול הוא singleton לכל process — האפשרות הכי פייתונית.</p>
+if (process.env.NODE_ENV !== "production") g.prisma = prisma;</pre>
+<p><code>globalThis</code> survives the reload, so the next version of the module finds the client that already exists.</p>
+<p>So far the code itself made sure there is only one. In a framework, somebody else can do it for you.</p>`,
+        he: `<p><strong>Python</strong> מריץ מודול פעם אחת ושומר אותו ב-<code>sys.modules</code>. לכן אובייקט שמוגדר בראש המודול הוא כבר singleton של ה-process. מבין ארבע הגרסאות כאן, התחל מהשתיים הראשונות:</p>
 <pre># db.py — module-level singleton (Pythonic)
 engine = create_engine(os.environ["DATABASE_URL"], pool_size=10)
 
@@ -748,63 +835,74 @@ class SingletonMeta(type):
             if cls not in cls._instances:
                 cls._instances[cls] = super().__call__(*a, **kw)
         return cls._instances[cls]</pre>
-<p>מלכודות: Gunicorn/uWSGI עושים <strong>fork</strong> ל-workers — כל worker הוא process נפרד עם "singleton" משלו; pool של DB שנוצר <em>לפני</em> ה-fork חולק sockets בין processes (השחתה) — יוצרים pools אחרי ה-fork. multiprocessing ו-Celery workers: אותו סיפור.</p>
-<p><strong>Node.js</strong> שומר מודולים לפי <em>נתיב הקובץ שנפתר</em> ב-<code>require.cache</code>, אז <code>export const pool = new Pool()</code> הוא singleton… אלא אם:</p>
+<p>הראשונה היא פשוט משתנה. השנייה יוצרת את האובייקט בקריאה הראשונה וזוכרת אותו. הגרסאות עם <code>__new__</code> ועם metaclass קיימות, ותפגוש אותן בקוד ישן, אבל כמעט אף פעם לא צריך אותן.</p>
+<p>המלכודת היא <strong>fork</strong>. Gunicorn ו-uWSGI מעתיקים את ה-process ל-workers, ולכן לכל worker יש "singleton" משלו. גרוע מזה, pool של DB שנוצר <em>לפני</em> ה-fork חולק את ה-sockets שלו בין processes, והם משחיתים זה לזה את התעבורה. צור pools אחרי ה-fork. אותה בעיה קיימת ב-multiprocessing וב-workers של Celery.</p>
+<p>גם <strong>Node.js</strong> שומר מודולים ב-cache, לפי <em>נתיב הקובץ שנפתר</em> (<code>require.cache</code> ב-CommonJS, ול-ES modules יש cache משלהם). לכן <code>export const pool = new Pool()</code> הוא singleton, אלא אם קורה אחד מאלה:</p>
 <ul>
-<li>יש שני עותקים של חבילה ב-<code>node_modules</code> (גרסאות שונות ← נתיבים שונים ← שני "singletons"; שגיאות ה-instanceof המפורסמות של React כפול / <code>graphql</code> כפול),</li>
-<li>bundler/micro-frontend יוצר bundles נפרדים שלכל אחד עותק משלו,</li>
-<li>Next.js ב-dev עושה hot reload למודולים ויוצר מחדש את ה-Prisma client בכל שמירה ("too many connections") — הפתרון: לשמור אותו על <code>globalThis</code>,</li>
-<li>מריצים כמה processes (cluster module, PM2, replicas ב-k8s) — אחד לכל process, אף פעם לא גלובלי.</li>
+<li>ב-<code>node_modules</code> יש שני עותקים של חבילה. גרסאות שונות אומרות נתיבים שונים, ולכן שני "singletons". זה מה שעומד מאחורי השגיאות המוכרות של React כפול ושל <code>graphql</code> כפול.</li>
+<li>bundler או micro-frontend בונים bundles נפרדים, וכל אחד עם עותק משלו.</li>
+<li>Next.js טוען מודולים מחדש ב-dev, ויוצר Prisma client חדש בכל שמירה, עד שה-database אומר "too many connections".</li>
+<li>אתה מריץ כמה processes (cluster module, PM2, או replicas ב-k8s). תקבל אחד לכל process, ואף פעם לא אחד לכולם.</li>
 </ul>
+<p>למקרה של hot reload יש פתרון מקובל: לשמור את ה-client במקום שהטעינה מחדש לא נוגעת בו:</p>
 <pre>// Next.js / hot reload safe singleton
 const g = globalThis as unknown as { prisma?: PrismaClient };
 export const prisma = g.prisma ?? new PrismaClient();
-if (process.env.NODE_ENV !== "production") g.prisma = prisma;</pre>`
+if (process.env.NODE_ENV !== "production") g.prisma = prisma;</pre>
+<p>האובייקט <code>globalThis</code> שורד את הטעינה מחדש, ולכן הגרסה הבאה של המודול מוצאת את ה-client שכבר קיים.</p>
+<p>עד כאן הקוד עצמו דאג שיהיה רק אחד. ב-framework, מישהו אחר יכול לעשות את זה בשבילך.</p>`
       }
     },
     {
-      h: { en: "DI lifetimes: singleton vs scoped vs transient", he: "Lifetimes ב-DI: singleton מול scoped מול transient" },
+      h: { en: "One per request: lifetimes in a DI container", he: "אחד לכל request: ה-lifetimes ב-DI container" },
       body: {
-        en: `<p>Modern code rarely writes <code>getInstance()</code>; it asks the DI container for a lifetime. The container owns "one per what".</p>
+        en: `<p>Modern code rarely writes <code>getInstance()</code>. It tells the DI container how long an object should live, and the container keeps the promise. The second column is the whole idea, "one per what":</p>
 <table>
 <tr><th>Lifetime</th><th>One instance per…</th><th>Use for</th><th>ASP.NET Core / NestJS</th></tr>
 <tr><td>Singleton</td><td>container (≈ process)</td><td>HttpClient handlers, connection pools, caches, config, loggers</td><td><code>AddSingleton</code> / <code>Scope.DEFAULT</code></td></tr>
 <tr><td>Scoped</td><td>request (or unit of work)</td><td>DbContext, current user, transaction, per-request cache</td><td><code>AddScoped</code> / <code>Scope.REQUEST</code></td></tr>
 <tr><td>Transient</td><td>every resolution</td><td>Lightweight stateless helpers</td><td><code>AddTransient</code> / <code>Scope.TRANSIENT</code></td></tr>
 </table>
+<p>Lifetimes cause trouble when they mix. In this example a cache that lives forever asks for a <code>DbContext</code> that should live for one request. What happens to that context after the first request ends?</p>
 <pre>// ❌ Captive dependency: a singleton holding a scoped DbContext
 builder.Services.AddSingleton&lt;PriceCache&gt;();       // lives forever
 public class PriceCache(ShopDb db) { ... }           // ShopDb is scoped -&gt; one DbContext shared by
                                                     // all requests/threads: not thread-safe, stale
 // ✅ Inject IServiceScopeFactory / IDbContextFactory&lt;ShopDb&gt; and create a scope per operation.
 // ASP.NET Core catches this in Development with ValidateScopes = true.</pre>
-<blockquote>⚠️ Production tip: The rule — a service may only depend on services with an <em>equal or longer</em> lifetime. Singleton → Scoped is the bug ("captive dependency"). Also: <code>new HttpClient()</code> per request exhausts sockets (TIME_WAIT); use <code>IHttpClientFactory</code> (a managed singleton handler pool).</blockquote>`,
-        he: `<p>קוד מודרני כמעט לא כותב <code>getInstance()</code>; הוא מבקש מה-DI container lifetime. ה-container אחראי על "אחד לכל מה".</p>
+<p>It never ends. The singleton keeps it, so all the requests share one <code>DbContext</code>, which isn't thread-safe and holds old data. This is called a <strong>captive dependency</strong>. The rule that prevents it: a service may depend only on services with an <em>equal or longer</em> lifetime.</p>
+<blockquote>⚠️ Production tip: the opposite mistake is also common. A <code>new HttpClient()</code> per request exhausts the sockets, because closed connections wait in TIME_WAIT. Use <code>IHttpClientFactory</code>, which keeps a shared pool of handlers.</blockquote>
+<p>A container covers one process. Our invoice emails need something wider.</p>`,
+        he: `<p>קוד מודרני כמעט לא כותב <code>getInstance()</code>. הוא אומר ל-DI container כמה זמן אובייקט צריך לחיות, וה-container מקיים. העמודה השנייה היא כל הרעיון, "אחד לכל מה":</p>
 <table>
 <tr><th>Lifetime</th><th>מופע אחד לכל…</th><th>מתאים ל</th><th>ASP.NET Core / NestJS</th></tr>
 <tr><td>Singleton</td><td>container (≈ process)</td><td>HttpClient handlers, connection pools, caches, config, loggers</td><td><code>AddSingleton</code> / <code>Scope.DEFAULT</code></td></tr>
 <tr><td>Scoped</td><td>request (או unit of work)</td><td>DbContext, המשתמש הנוכחי, טרנזקציה, cache לכל request</td><td><code>AddScoped</code> / <code>Scope.REQUEST</code></td></tr>
 <tr><td>Transient</td><td>כל resolve</td><td>helpers קלים וחסרי state</td><td><code>AddTransient</code> / <code>Scope.TRANSIENT</code></td></tr>
 </table>
+<p>הצרות מתחילות כשמערבבים lifetimes. בדוגמה הזאת, cache שחי לנצח מבקש <code>DbContext</code> שאמור לחיות לאורך request אחד. מה קורה ל-context הזה אחרי שה-request הראשון נגמר?</p>
 <pre>// ❌ Captive dependency: a singleton holding a scoped DbContext
 builder.Services.AddSingleton&lt;PriceCache&gt;();       // lives forever
 public class PriceCache(ShopDb db) { ... }           // ShopDb is scoped -&gt; one DbContext shared by
                                                     // all requests/threads: not thread-safe, stale
 // ✅ Inject IServiceScopeFactory / IDbContextFactory&lt;ShopDb&gt; and create a scope per operation.
 // ASP.NET Core catches this in Development with ValidateScopes = true.</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הכלל — service יכול להיות תלוי רק ב-services עם lifetime <em>שווה או ארוך יותר</em>. Singleton ← Scoped זה הבאג ("captive dependency"). ועוד: <code>new HttpClient()</code> בכל request מכלה sockets (TIME_WAIT); משתמשים ב-<code>IHttpClientFactory</code> (pool של handlers שמנוהל כ-singleton).</blockquote>`
+<p>הוא לא נגמר אף פעם. ה-singleton מחזיק אותו, ולכן כל ה-requests חולקים <code>DbContext</code> אחד, שהוא לא thread-safe ומחזיק נתונים ישנים. לזה קוראים <strong>captive dependency</strong>. הכלל שמונע את זה: service יכול להיות תלוי רק ב-services עם lifetime <em>שווה או ארוך יותר</em>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם הטעות ההפוכה נפוצה. <code>new HttpClient()</code> בכל request מכלה את ה-sockets, כי חיבורים שנסגרו מחכים במצב TIME_WAIT. השתמש ב-<code>IHttpClientFactory</code>, ששומר pool משותף של handlers.</blockquote>
+<p>container מכסה process אחד. מיילי החשבוניות שלנו צריכים משהו רחב יותר.</p>`
       }
     },
     {
-      h: { en: "Beyond one process: per-pod and per-cluster singletons", he: "מעבר ל-process אחד: singletons לכל pod ולכל cluster" },
+      h: { en: "One per cluster: leases, locks and fencing tokens", he: "אחד לכל cluster: leases, locks ו-fencing tokens" },
       body: {
-        en: `<p>The moment you run 3 replicas, your "singleton" scheduler runs 3 times and sends every email 3×. Options, from simplest:</p>
+        en: `<p>With 3 replicas, the "singleton" scheduler runs three times. No static field can fix that, because the pods share no memory. There are four ways out, from the simplest:</p>
 <ul>
-<li><strong>Don't run it in the replicas</strong>: a k8s <code>CronJob</code> with <code>concurrencyPolicy: Forbid</code> (no overlapping runs), or a separate Deployment with <code>replicas: 1</code> + <code>strategy: Recreate</code> (no overlap during rollout). Note: replicas:1 is <em>not</em> a guarantee — during node partition the old pod may still run while a new one starts.</li>
-<li><strong>Leader election</strong>: all replicas run, one holds a lease and does the work; others stand by. Kubernetes <code>coordination.k8s.io/v1 Lease</code> (used by kube-controller-manager, every operator via controller-runtime), etcd/Consul sessions, ZooKeeper ephemeral nodes.</li>
-<li><strong>Distributed lock per job</strong>: Redis <code>SET lock:report NX PX 30000</code>, Postgres advisory locks (<code>pg_try_advisory_lock</code>), DynamoDB conditional writes.</li>
-<li><strong>Make the work idempotent</strong> so duplicates are harmless — always do this anyway.</li>
+<li><strong>Take it out of the replicas.</strong> Use a k8s <code>CronJob</code> with <code>concurrencyPolicy: Forbid</code>, so runs don't overlap, or a separate Deployment with <code>replicas: 1</code> and <code>strategy: Recreate</code>. Even <code>replicas: 1</code> is <em>not</em> a guarantee: when a node is cut off from the network, its pod may still run while a new one starts.</li>
+<li><strong>Elect a leader.</strong> All the replicas run, one holds a lease and works, and the others wait. Kubernetes has a <code>Lease</code> object in <code>coordination.k8s.io/v1</code>, used by kube-controller-manager and by operators built on controller-runtime. etcd and Consul sessions and ZooKeeper ephemeral nodes do the same.</li>
+<li><strong>Lock each job.</strong> Redis <code>SET lock:report &lt;token&gt; NX PX 30000</code>, Postgres advisory locks (<code>pg_try_advisory_lock</code>), or DynamoDB conditional writes.</li>
+<li><strong>Make the work idempotent</strong>, so that a duplicate does no harm. Do this in any case.</li>
 </ul>
+<p>For nightly invoices the first way is enough. The line that matters is <code>concurrencyPolicy</code>:</p>
 <pre>apiVersion: batch/v1
 kind: CronJob
 metadata: { name: nightly-invoices }
@@ -819,18 +917,21 @@ spec:
         spec:
           restartPolicy: OnFailure
           containers: [{ name: job, image: billing:1.42, args: ["invoices", "--date=yesterday"] }]</pre>
-<p><strong>Fencing tokens</strong>: a lease holder can pause (GC stop-the-world, VM freeze) past its lease, a new leader takes over, and the old one wakes up still believing it's leader. Locks alone can't prevent this. Each lease grant returns a monotonically increasing token; the storage/side-effect system rejects writes with a token lower than the highest it has seen.</p>
+<p>For a leader there is one more danger, and it surprises people. A lease has an expiry. The holder can freeze past it, because of a long GC pause or a frozen VM. A new leader takes over, and then the old one wakes up, still sure that it's in charge. A lock alone can't prevent this. The answer is a <strong>fencing token</strong>, a number that grows with every lease. Follow the numbers:</p>
 <pre>leader A gets lease, token=33 ... GC pause 40s ... lease expires
 leader B gets lease, token=34 -&gt; writes(token=34) OK
 A wakes up               -&gt; writes(token=33) REJECTED (33 &lt; 34)</pre>
-<blockquote>💡 Real world: Martin Kleppmann's critique of Redlock is exactly this: a Redis lock without fencing is fine for <em>efficiency</em> (avoid doing work twice) but not for <em>correctness</em> (never corrupt data). For correctness use a consensus store (etcd/ZooKeeper) + fencing, or make the write itself conditional (<code>UPDATE ... WHERE version = 7</code>).</blockquote>`,
-        he: `<p>ברגע שמריצים 3 replicas, ה-scheduler ה"singleton" רץ 3 פעמים ושולח כל מייל 3×. אפשרויות, מהפשוטה:</p>
+<p>The storage remembers the highest token it has seen, 34, and refuses 33. Notice who enforces it: the system that receives the write, not the leader.</p>
+<blockquote>💡 Real world: this is Martin Kleppmann's critique of Redlock. A Redis lock without fencing is fine for <em>efficiency</em> (not doing the work twice), but not for <em>correctness</em> (never corrupting data). For correctness use a consensus store (etcd or ZooKeeper) with fencing, or make the write itself conditional (<code>UPDATE ... WHERE version = 7</code>).</blockquote>
+<p>We can build "one" at any scope now. Should we?</p>`,
+        he: `<p>עם 3 replicas, ה-scheduler שהוא "singleton" רץ שלוש פעמים. שום שדה static לא יתקן את זה, כי ל-pods אין זיכרון משותף. יש ארבע דרכים החוצה, מהפשוטה ביותר:</p>
 <ul>
-<li><strong>לא להריץ את זה ב-replicas</strong>: <code>CronJob</code> ב-k8s עם <code>concurrencyPolicy: Forbid</code> (בלי ריצות חופפות), או Deployment נפרד עם <code>replicas: 1</code> + <code>strategy: Recreate</code> (בלי חפיפה ב-rollout). שים לב: replicas:1 <em>לא</em> הבטחה — בזמן partition של node ה-pod הישן עשוי לרוץ עדיין בזמן שחדש עולה.</li>
-<li><strong>Leader election</strong>: כל ה-replicas רצים, אחד מחזיק lease ועושה את העבודה; האחרים בהמתנה. <code>Lease</code> של <code>coordination.k8s.io/v1</code> ב-Kubernetes (בשימוש ע"י kube-controller-manager וכל operator דרך controller-runtime), sessions של etcd/Consul, ephemeral nodes ב-ZooKeeper.</li>
-<li><strong>Distributed lock לכל job</strong>: <code>SET lock:report NX PX 30000</code> ב-Redis, advisory locks ב-Postgres (<code>pg_try_advisory_lock</code>), conditional writes ב-DynamoDB.</li>
-<li><strong>להפוך את העבודה לאידמפוטנטית</strong> כך שכפילויות לא מזיקות — תמיד עושים את זה בכל מקרה.</li>
+<li><strong>הוצא את זה מה-replicas.</strong> השתמש ב-<code>CronJob</code> של k8s עם <code>concurrencyPolicy: Forbid</code>, כדי שריצות לא יחפפו, או ב-Deployment נפרד עם <code>replicas: 1</code> ו-<code>strategy: Recreate</code>. גם <code>replicas: 1</code> הוא <em>לא</em> הבטחה: כש-node מנותק מהרשת, ה-pod שלו אולי עדיין רץ בזמן שחדש עולה.</li>
+<li><strong>בחר leader.</strong> כל ה-replicas רצים, אחד מחזיק lease ועובד, והאחרים מחכים. ב-Kubernetes יש אובייקט <code>Lease</code> ב-<code>coordination.k8s.io/v1</code>, שבו משתמשים kube-controller-manager ו-operators שבנויים על controller-runtime. אותו דבר עושים sessions של etcd ושל Consul ו-ephemeral nodes של ZooKeeper.</li>
+<li><strong>נעל כל job.</strong> אפשר עם <code>SET lock:report &lt;token&gt; NX PX 30000</code> ב-Redis, עם advisory locks ב-Postgres (<code>pg_try_advisory_lock</code>), או עם conditional writes ב-DynamoDB.</li>
+<li><strong>הפוך את העבודה לאידמפוטנטית</strong>, כך שכפילות לא מזיקה. את זה עשה בכל מקרה.</li>
 </ul>
+<p>לחשבוניות ליליות מספיקה הדרך הראשונה. השורה החשובה היא <code>concurrencyPolicy</code>:</p>
 <pre>apiVersion: batch/v1
 kind: CronJob
 metadata: { name: nightly-invoices }
@@ -845,25 +946,27 @@ spec:
         spec:
           restartPolicy: OnFailure
           containers: [{ name: job, image: billing:1.42, args: ["invoices", "--date=yesterday"] }]</pre>
-<p><strong>Fencing tokens</strong>: מחזיק lease יכול לעצור (GC stop-the-world, הקפאת VM) מעבר ל-lease שלו, leader חדש לוקח פיקוד, והישן מתעורר בטוח שהוא עדיין leader. locks לבד לא מונעים את זה. כל הענקת lease מחזירה token שעולה מונוטונית; מערכת האחסון/ה-side effect דוחה כתיבות עם token נמוך מהגבוה ביותר שראתה.</p>
+<p>ל-leader יש סכנה נוספת, והיא מפתיעה אנשים. ל-lease יש תפוגה. המחזיק יכול לקפוא מעבר אליה, בגלל GC pause ארוך או VM שהוקפא. leader חדש לוקח פיקוד, ואז הישן מתעורר, עדיין בטוח שהוא האחראי. lock לבדו לא יכול למנוע את זה. התשובה היא <strong>fencing token</strong>, מספר שגדל עם כל lease. עקוב אחרי המספרים:</p>
 <pre>leader A gets lease, token=33 ... GC pause 40s ... lease expires
 leader B gets lease, token=34 -&gt; writes(token=34) OK
 A wakes up               -&gt; writes(token=33) REJECTED (33 &lt; 34)</pre>
-<blockquote>💡 מהשטח: הביקורת של Martin Kleppmann על Redlock היא בדיוק זו: lock ב-Redis בלי fencing בסדר בשביל <em>יעילות</em> (לא לעשות עבודה פעמיים) אבל לא בשביל <em>נכונות</em> (לעולם לא להשחית נתונים). בשביל נכונות — consensus store (etcd/ZooKeeper) + fencing, או לעשות את הכתיבה עצמה מותנית (<code>UPDATE ... WHERE version = 7</code>).</blockquote>`
+<p>האחסון זוכר את ה-token הגבוה ביותר שראה, 34, ומסרב ל-33. שים לב מי אוכף: המערכת שמקבלת את הכתיבה, ולא ה-leader.</p>
+<blockquote>💡 מהשטח: זו הביקורת של Martin Kleppmann על Redlock. lock ב-Redis בלי fencing מספיק בשביל <em>יעילות</em> (לא לעשות את העבודה פעמיים), אבל לא בשביל <em>נכונות</em> (לעולם לא להשחית נתונים). בשביל נכונות השתמש ב-consensus store (etcd או ZooKeeper) עם fencing, או הפוך את הכתיבה עצמה למותנית (<code>UPDATE ... WHERE version = 7</code>).</blockquote>
+<p>עכשיו אנחנו יודעים לבנות "אחד" בכל scope. האם כדאי?</p>`
       }
     },
     {
-      h: { en: "Anti-pattern or the right tool?", he: "Anti-pattern או הכלי הנכון?" },
+      h: { en: "One instance is fine, a global is the problem", he: "מופע אחד זה בסדר, הבעיה היא הגישה הגלובלית" },
       body: {
-        en: `<p>Why singletons get a bad name:</p>
+        en: `<p>Singletons have a bad name, and there are four reasons for it:</p>
 <ul>
-<li><strong>Hidden global state</strong>: <code>Config.get()</code> deep inside a function is an invisible dependency — signatures lie about what the code needs.</li>
-<li><strong>Testing pain</strong>: tests share state, order-dependent failures, can't run in parallel, can't swap a fake without monkey-patching.</li>
-<li><strong>Concurrency hazards</strong>: a mutable singleton is a shared variable for every thread.</li>
-<li><strong>Lifecycle</strong>: hard to reset, reload config, or close cleanly on shutdown.</li>
+<li><strong>Hidden dependencies:</strong> a <code>Config.get()</code> deep inside a function doesn't appear in its signature.</li>
+<li><strong>Painful tests:</strong> tests share state, fail depending on their order, can't run in parallel, and can't swap in a fake without monkey-patching.</li>
+<li><strong>Concurrency:</strong> a singleton that can change is a variable shared by every thread.</li>
+<li><strong>Lifecycle:</strong> it's hard to reset, to reload its config, or to close cleanly on shutdown.</li>
 </ul>
-<p>When "one instance" is genuinely right: <strong>connection pools</strong> (one pool per process per DB), <strong>HTTP client handlers</strong>, <strong>loggers / metrics registries</strong>, <strong>immutable config</strong>, <strong>expensive caches</strong> (compiled regexes, ML models loaded once — 4 GB, you don't want two).</p>
-<p>The principal's rule: <em>"one instance" is fine; "reached through a global" is the problem.</em> Create the one instance in the composition root (main / DI container) and pass it in. You get the single instance and testability.</p>
+<p>Still, sometimes one instance is exactly right: a <strong>connection pool</strong> (one per process per DB), <strong>HTTP client handlers</strong>, <strong>loggers and metrics registries</strong>, <strong>immutable config</strong>, and <strong>expensive caches</strong> such as compiled regexes or an ML model. A model takes 4 GB, and you don't want two.</p>
+<p>Look again at the four reasons. None is about the number of instances. They are all about reaching the instance through a global. So create it once in the <strong>composition root</strong> (<code>main</code> or the DI container) and pass it in. Compare the two signatures:</p>
 <pre># ❌ Hidden global
 def send_invoice(inv):
     Mailer.instance().send(inv.email, render(inv))
@@ -874,16 +977,18 @@ def send_invoice(inv, mailer: Mailer):
 
 # main.py (composition root)
 mailer = SmtpMailer(host=cfg.smtp_host)      # created once
-app = build_app(mailer=mailer)</pre>`,
-        he: `<p>למה ל-singletons יש שם רע:</p>
+app = build_app(mailer=mailer)</pre>
+<p>There is still one mailer. But now the function says that it needs one, and a test can pass a fake.</p>
+<p>Back to the customers with three invoices. The class kept its promise, one per process, and nobody had asked for one per cluster. Move the job to a CronJob, and add a unique constraint so a duplicate run sends nothing. The question to take into every review is "one per <em>what</em>?" To go deeper into work that is safe to repeat, read <a href="#/lesson/pr-idempotency">idempotency</a>. To see how a cluster agrees on a single leader, read <a href="#/lesson/staff-consensus-consistency">consensus and consistency</a>.</p>`,
+        he: `<p>ל-singletons יש שם רע, ויש לזה ארבע סיבות:</p>
 <ul>
-<li><strong>State גלובלי מוסתר</strong>: <code>Config.get()</code> עמוק בתוך פונקציה הוא תלות בלתי נראית — החתימות משקרות לגבי מה הקוד צריך.</li>
-<li><strong>כאב בטסטים</strong>: טסטים חולקים state, כשלים שתלויים בסדר, אי אפשר להריץ במקביל, אי אפשר להחליף ב-fake בלי monkey-patching.</li>
-<li><strong>סכנות מקביליות</strong>: singleton שניתן לשינוי הוא משתנה משותף לכל thread.</li>
-<li><strong>מחזור חיים</strong>: קשה לאפס, לטעון config מחדש, או לסגור נקי ב-shutdown.</li>
+<li><strong>תלויות מוסתרות:</strong> <code>Config.get()</code> עמוק בתוך פונקציה לא מופיע בחתימה שלה.</li>
+<li><strong>טסטים כואבים:</strong> הטסטים חולקים state, נכשלים לפי הסדר שבו הם רצים, לא יכולים לרוץ במקביל, ואי אפשר להחליף ל-fake בלי monkey-patching.</li>
+<li><strong>מקביליות:</strong> singleton שיכול להשתנות הוא משתנה שכל ה-threads חולקים.</li>
+<li><strong>מחזור חיים:</strong> קשה לאפס אותו, לטעון לו config מחדש או לסגור אותו נקי ב-shutdown.</li>
 </ul>
-<p>מתי "מופע אחד" באמת נכון: <strong>connection pools</strong> (pool אחד לכל process לכל DB), <strong>HTTP client handlers</strong>, <strong>loggers / registries של metrics</strong>, <strong>config בלתי משתנה</strong>, <strong>caches יקרים</strong> (regexes מקומפלים, מודל ML שנטען פעם אחת — 4 GB, לא רוצים שניים).</p>
-<p>הכלל של Principal: <em>"מופע אחד" זה בסדר; "מגיעים אליו דרך גלובלי" — זו הבעיה.</em> יוצרים את המופע היחיד ב-composition root (main / DI container) ומעבירים אותו פנימה. מקבלים גם מופע יחיד וגם טסטביליות.</p>
+<p>ובכל זאת, לפעמים מופע אחד הוא בדיוק הדבר הנכון: <strong>connection pool</strong> (אחד לכל process לכל DB), <strong>HTTP client handlers</strong>, <strong>loggers ו-registries של metrics</strong>, <strong>config שלא משתנה</strong>, ו-<strong>caches יקרים</strong> כמו regexes מקומפלים או מודל ML. מודל תופס 4 GB, ואתה לא רוצה שניים.</p>
+<p>הסתכל שוב על ארבע הסיבות. אף אחת מהן לא עוסקת במספר המופעים. כולן עוסקות בזה שמגיעים למופע דרך משהו גלובלי. לכן צור אותו פעם אחת ב-<strong>composition root</strong> (<code>main</code> או ה-DI container) והעבר אותו פנימה. השווה בין שתי החתימות:</p>
 <pre># ❌ Hidden global
 def send_invoice(inv):
     Mailer.instance().send(inv.email, render(inv))
@@ -894,7 +999,9 @@ def send_invoice(inv, mailer: Mailer):
 
 # main.py (composition root)
 mailer = SmtpMailer(host=cfg.smtp_host)      # created once
-app = build_app(mailer=mailer)</pre>`
+app = build_app(mailer=mailer)</pre>
+<p>עדיין יש mailer אחד. אבל עכשיו הפונקציה אומרת שהיא צריכה אותו, וטסט יכול להעביר fake.</p>
+<p>נחזור ללקוחות עם שלוש החשבוניות. ה-class קיים את ההבטחה שלו, אחד לכל process, ואף אחד לא ביקש אחד לכל cluster. העבר את ה-job ל-CronJob, והוסף unique constraint כדי שריצה כפולה לא תשלח כלום. השאלה שכדאי לקחת לכל review היא "אחד לכל <em>מה</em>?" כדי להעמיק בעבודה שבטוח לחזור עליה, קרא את השיעור על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>. כדי לראות איך cluster מסכים על leader אחד, קרא את השיעור על <a href="#/lesson/staff-consensus-consistency">consensus ו-consistency</a>.</p>`
       }
     }
   ],
@@ -965,21 +1072,29 @@ INFRA.lessons.push({
     en: "GoF patterns organize classes; cloud patterns organize services: sidecars and ambassadors for cross-cutting concerns, strangler fig and anti-corruption layers for migrations, CQRS/sagas/outbox for data across services, and retry/circuit breaker/bulkhead/throttling for surviving failure.",
     he: "Patterns של GoF מארגנים classes; patterns של ענן מארגנים services: sidecars ו-ambassadors ל-cross-cutting concerns, strangler fig ו-anti-corruption layers למיגרציות, CQRS/sagas/outbox לנתונים בין services, ו-retry/circuit breaker/bulkhead/throttling כדי לשרוד כשלים."
   },
+  intro: {
+    en: `<p>You inherit an online shop. Its heart is a ten-year-old monolith that nobody dares to touch, with a few new services around it, and a list of complaints. Every team writes its own retry code. Video uploads choke the API servers. Orders are sometimes saved without the event that should follow them. And when the recommendations service is slow, payments go down with it.</p>
+<p>None of these problems is new, and each has a known answer with a name. Design patterns for classes were collected in the nineties. This lesson is about their relatives, the patterns that connect <em>services</em>. We'll walk through the shop in five steps, from the edge to the migration, the data, the messages and the failures, and end with a table that takes you from a problem to a pattern.</p>`,
+    he: `<p>קיבלת בירושה חנות אונליין. בלב שלה נמצא מונוליט בן עשר שאף אחד לא מעז לגעת בו, מסביבו כמה services חדשים, ורשימה של תלונות. כל צוות כותב קוד retry משלו. העלאות וידאו חונקות את שרתי ה-API. לפעמים הזמנה נשמרת בלי ה-event שאמור לבוא אחריה. וכשה-service של ההמלצות איטי, התשלומים נופלים איתו.</p>
+<p>אף אחת מהבעיות האלה לא חדשה, ולכל אחת יש תשובה מוכרת עם שם. ה-design patterns של classes נאספו בשנות התשעים. השיעור הזה עוסק בקרובים שלהם, ה-patterns שמחברים <em>services</em>. נעבור על החנות בחמישה צעדים, מהקצה אל המיגרציה, הנתונים, ההודעות והכשלים, ונסיים בטבלה שלוקחת אותך מבעיה ל-pattern.</p>`
+  },
   analogy: {
     en: "Think of a city. A sidecar is the motorcycle sidecar: a passenger bolted onto every vehicle doing the navigation and radio. A strangler fig is building a new highway next to the old road, moving traffic lane by lane, and only then demolishing the old road. A bulkhead is a ship's watertight compartments: one flooded room doesn't sink the ship. A valet key is the car key that only opens the door and starts the engine — not the trunk or glovebox — and only for tonight.",
     he: "תחשוב על עיר. Sidecar זה סירת צד של אופנוע: נוסע שמוברג לכל רכב ועושה ניווט וקשר. Strangler fig זה לבנות כביש מהיר חדש ליד הכביש הישן, להעביר תנועה נתיב אחרי נתיב, ורק אז להרוס את הישן. Bulkhead זה תאים אטומים במים בספינה: חדר אחד שמוצף לא מטביע את הספינה. Valet key זה מפתח הוולט שפותח רק את הדלת ומניע — לא את תא המטען ולא את תא הכפפות — ורק להערב."
   },
   sections: [
     {
-      h: { en: "Structural & deployment patterns: sidecar, ambassador, adapter, gateway", he: "Patterns מבניים ופריסה: sidecar, ambassador, adapter, gateway" },
+      h: { en: "At the edge: sidecar, ambassador, gateway", he: "בקצה: sidecar, ambassador, gateway" },
       body: {
-        en: `<ul>
-<li><strong>Sidecar</strong> — <em>Problem</em>: every service needs TLS, metrics, log shipping, config reload, in every language. <em>Solution</em>: a helper container in the same Pod sharing network/volumes. <em>Example</em>: Envoy (Istio), Fluent Bit, Vault Agent injector, Cloud SQL Auth Proxy.</li>
-<li><strong>Ambassador</strong> — a sidecar specialized as an <em>outbound</em> proxy: the app calls <code>localhost:6379</code> and the ambassador handles sharding, retries, TLS and service discovery to the real backend. <em>Analogy</em>: a diplomat who speaks the foreign language for you. <em>Example</em>: twemproxy/envoy for Redis, the Cloud SQL proxy.</li>
-<li><strong>Adapter (sidecar)</strong> — normalizes the app's <em>outputs</em> to a standard: a Prometheus exporter beside a legacy app, a log-format converter.</li>
-<li><strong>Gateway offloading / routing / aggregation</strong> — put TLS, auth, rate limits, WAF in the edge gateway (offloading); route <code>/api/orders</code> to service A (routing); one client call fans out to 3 services and merges (aggregation). <em>Example</em>: Kong, Envoy Gateway, AWS API Gateway, Apigee.</li>
-<li><strong>Backends for Frontends (BFF)</strong> — one backend per client type (mobile, web, partner) shaping data for that UI. <em>Analogy</em>: a translator per delegation instead of one universal translator. <em>Example</em>: Netflix and SoundCloud per-device APIs; a GraphQL BFF for the web app.</li>
+        en: `<p>The first complaint is repeated work. Every service needs TLS, metrics, log shipping and retries, in every language the company uses. The answer is to move that work out of the application, either next to it or in front of it:</p>
+<ul>
+<li><strong>Sidecar:</strong> a helper container in the same Pod, which shares its network and volumes. Envoy (in Istio), Fluent Bit, the Vault Agent injector and the Cloud SQL Auth Proxy work this way.</li>
+<li><strong>Ambassador:</strong> a sidecar for <em>outbound</em> traffic, like a diplomat who speaks the foreign language for you. The app calls <code>localhost:6379</code>, and the ambassador (twemproxy or Envoy for Redis) deals with sharding, retries, TLS and finding the real backend.</li>
+<li><strong>Adapter:</strong> a sidecar that turns the app's <em>output</em> into a standard, such as a Prometheus exporter beside a legacy app, or a log-format converter.</li>
+<li><strong>Gateway:</strong> stands in front of all the services and does three jobs. <em>Offloading</em> takes TLS, auth, rate limits and WAF. <em>Routing</em> sends <code>/api/orders</code> to service A. <em>Aggregation</em> turns one client call into 3 and merges the answers. Kong, Envoy Gateway, AWS API Gateway, Apigee.</li>
+<li><strong>Backends for Frontends (BFF):</strong> one backend per client type (mobile, web, partner) that shapes the data for that UI. Netflix and SoundCloud have such APIs per device, and a GraphQL layer for the web app is another example.</li>
 </ul>
+<p>Here is a Pod with two sidecars. Notice how little the <code>app</code> container has to know:</p>
 <pre>apiVersion: v1
 kind: Pod
 metadata: { name: orders }
@@ -987,20 +1102,25 @@ spec:
   containers:
   - name: app                     # business logic only, talks to localhost
     image: orders:3.1
+    volumeMounts: [{ name: logs, mountPath: /var/log/app }]
   - name: envoy                   # sidecar: mTLS, retries, metrics (ambassador for outbound)
     image: envoyproxy/envoy:v1.31
   - name: log-shipper             # sidecar: tails /var/log/app, ships to Loki
     image: fluent/fluent-bit:3.1
     volumeMounts: [{ name: logs, mountPath: /var/log/app }]
   volumes: [{ name: logs, emptyDir: {} }]</pre>
-<blockquote>⚠️ Production tip: Sidecars cost per-Pod CPU/RAM (×1000 pods), add a hop of latency, and complicate startup/shutdown ordering (use native sidecars: <code>initContainers</code> with <code>restartPolicy: Always</code>, k8s 1.29+). Ambient/eBPF meshes exist precisely to remove the per-pod sidecar.</blockquote>`,
-        he: `<ul>
-<li><strong>Sidecar</strong> — <em>בעיה</em>: כל service צריך TLS, metrics, שליחת logs, reload ל-config, בכל שפה. <em>פתרון</em>: container עזר באותו Pod שחולק רשת/volumes. <em>דוגמה</em>: Envoy (Istio), Fluent Bit, Vault Agent injector, Cloud SQL Auth Proxy.</li>
-<li><strong>Ambassador</strong> — sidecar שמתמחה כ-proxy <em>יוצא</em>: האפליקציה קוראת ל-<code>localhost:6379</code> וה-ambassador מטפל ב-sharding, retries, TLS ו-service discovery מול ה-backend האמיתי. <em>אנלוגיה</em>: דיפלומט שמדבר בשבילך את השפה הזרה. <em>דוגמה</em>: twemproxy/envoy ל-Redis, ה-Cloud SQL proxy.</li>
-<li><strong>Adapter (sidecar)</strong> — מנרמל את ה-<em>פלטים</em> של האפליקציה לסטנדרט: Prometheus exporter ליד אפליקציה ישנה, ממיר פורמט logs.</li>
-<li><strong>Gateway offloading / routing / aggregation</strong> — שמים TLS, auth, rate limits, WAF ב-gateway בקצה (offloading); מנתבים <code>/api/orders</code> ל-service A (routing); קריאה אחת של הלקוח מתפצלת ל-3 services ומתמזגת (aggregation). <em>דוגמה</em>: Kong, Envoy Gateway, AWS API Gateway, Apigee.</li>
-<li><strong>Backends for Frontends (BFF)</strong> — backend לכל סוג לקוח (מובייל, ווב, שותפים) שמעצב נתונים ל-UI הזה. <em>אנלוגיה</em>: מתורגמן לכל משלחת במקום מתורגמן אוניברסלי אחד. <em>דוגמה</em>: ה-APIs לכל מכשיר של Netflix ו-SoundCloud; BFF ב-GraphQL לאפליקציית הווב.</li>
+<p>The app talks to <code>localhost</code> and writes to a file. Envoy adds mTLS, retries and metrics, and Fluent Bit reads the shared volume and ships the logs. The platform team can upgrade both without touching the application code.</p>
+<blockquote>⚠️ Production tip: sidecars cost CPU and RAM in every Pod (×1000 pods), add a hop of latency, and complicate the order of startup and shutdown. Use native sidecars for the last one: <code>initContainers</code> with <code>restartPolicy: Always</code>, k8s 1.29+. Ambient and eBPF meshes exist precisely to remove the per-pod sidecar.</blockquote>
+<p>The new services are tidy now. What about the monolith?</p>`,
+        he: `<p>התלונה הראשונה היא עבודה כפולה. כל service צריך TLS, metrics, שליחת logs ו-retries, בכל שפה שיש בחברה. התשובה היא להוציא את העבודה הזאת מהאפליקציה, או לידה או לפניה:</p>
+<ul>
+<li><strong>Sidecar:</strong> container עזר באותו Pod, שחולק איתו רשת ו-volumes. ככה עובדים Envoy (ב-Istio), Fluent Bit, ה-Vault Agent injector ו-Cloud SQL Auth Proxy.</li>
+<li><strong>Ambassador:</strong> sidecar לתעבורה <em>יוצאת</em>, כמו דיפלומט שמדבר בשבילך את השפה הזרה. האפליקציה קוראת ל-<code>localhost:6379</code>, וה-ambassador (למשל twemproxy או Envoy מול Redis) מטפל ב-sharding, ב-retries, ב-TLS ובמציאת ה-backend האמיתי.</li>
+<li><strong>Adapter:</strong> sidecar שהופך את <em>הפלט</em> של האפליקציה לפורמט תקני, למשל Prometheus exporter ליד אפליקציה ישנה, או ממיר של פורמט logs.</li>
+<li><strong>Gateway:</strong> עומד לפני כל ה-services ועושה שלוש עבודות. <em>Offloading</em> לוקח על עצמו TLS, auth, rate limits ו-WAF. <em>Routing</em> שולח את <code>/api/orders</code> ל-service A. <em>Aggregation</em> הופך קריאה אחת של הלקוח ל-3 וממזג את התשובות. כאלה הם Kong, Envoy Gateway, AWS API Gateway ו-Apigee.</li>
+<li><strong>Backends for Frontends (BFF):</strong> backend לכל סוג לקוח (מובייל, ווב, שותפים) שמעצב את הנתונים ל-UI הזה. ל-Netflix ול-SoundCloud יש APIs כאלה לכל מכשיר, ושכבת GraphQL לאפליקציית הווב היא דוגמה נוספת.</li>
 </ul>
+<p>הנה Pod עם שני sidecars. שים לב כמה מעט ה-container בשם <code>app</code> צריך לדעת:</p>
 <pre>apiVersion: v1
 kind: Pod
 metadata: { name: orders }
@@ -1008,25 +1128,28 @@ spec:
   containers:
   - name: app                     # business logic only, talks to localhost
     image: orders:3.1
+    volumeMounts: [{ name: logs, mountPath: /var/log/app }]
   - name: envoy                   # sidecar: mTLS, retries, metrics (ambassador for outbound)
     image: envoyproxy/envoy:v1.31
   - name: log-shipper             # sidecar: tails /var/log/app, ships to Loki
     image: fluent/fluent-bit:3.1
     volumeMounts: [{ name: logs, mountPath: /var/log/app }]
   volumes: [{ name: logs, emptyDir: {} }]</pre>
-<blockquote>⚠️ טיפ לפרודקשן: sidecars עולים CPU/RAM לכל Pod (×1000 pods), מוסיפים hop של latency, ומסבכים סדר עלייה/כיבוי (משתמשים ב-native sidecars: <code>initContainers</code> עם <code>restartPolicy: Always</code>, מ-k8s 1.29). Ambient/eBPF meshes קיימים בדיוק כדי להיפטר מה-sidecar לכל pod.</blockquote>`
+<p>האפליקציה מדברת עם <code>localhost</code> וכותבת לקובץ. Envoy מוסיף mTLS, retries ו-metrics, ו-Fluent Bit קורא את ה-volume המשותף ושולח את ה-logs. צוות הפלטפורמה יכול לשדרג את שניהם בלי לגעת בקוד האפליקציה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: sidecars עולים CPU ו-RAM בכל Pod (×1000 pods), מוסיפים hop של latency, ומסבכים את סדר העלייה והכיבוי. לבעיה האחרונה השתמש ב-native sidecars: <code>initContainers</code> עם <code>restartPolicy: Always</code>, החל מ-k8s 1.29. ה-meshes מסוג ambient ו-eBPF קיימים בדיוק כדי להיפטר מה-sidecar שבכל pod.</blockquote>
+<p>ה-services החדשים מסודרים. ומה עם המונוליט?</p>`
       }
     },
     {
-      h: { en: "Migration patterns: strangler fig and anti-corruption layer", he: "Patterns של מיגרציה: strangler fig ו-anti-corruption layer" },
+      h: { en: "Replacing the monolith, one route at a time", he: "להחליף את המונוליט, נתיב אחרי נתיב" },
       body: {
-        en: `<p><strong>Strangler fig</strong> — <em>Problem</em>: a big-bang rewrite of a legacy monolith takes 2 years and fails. <em>Solution</em>: put a routing facade (gateway/proxy) in front, carve out one capability at a time into new services, route that path to the new code, and keep going until the monolith is empty. Named after the vine that grows around a tree until it replaces it.</p>
+        en: `<p>The tempting plan is to rewrite everything and switch over in one night. The classic big-bang rewrite takes 2 years and fails. The <strong>strangler fig</strong> pattern is named after a vine that grows around a tree until it replaces it. Put a router in front of the monolith, move one capability at a time to a new service, and send that path to the new code. Here is the router, with two paths already moved:</p>
 <pre># nginx as the strangler facade
 location /api/invoices/ { proxy_pass http://invoices-svc; }   # migrated (step 3)
 location /api/users/    { proxy_pass http://users-svc; }      # migrated (step 1)
 location /              { proxy_pass http://legacy-monolith; } # everything else, shrinking</pre>
-<p>Pair it with shadow traffic (send copies to the new service, compare responses) and feature flags for per-tenant cut-over; keep rollback as a one-line route change.</p>
-<p><strong>Anti-Corruption Layer (ACL)</strong> — <em>Problem</em>: the legacy ERP or a vendor API has a messy model (<code>CUST_FLG_3 = 'Y'</code>), and if your new service uses it directly, the mess spreads into your domain. <em>Solution</em>: a translation layer that converts their model to yours at the boundary. <em>Analogy</em>: customs at the border — nothing gets in without inspection and repackaging.</p>
+<p>Every migrated path is one more line, and rolling back is deleting it. To be safer, send copies of real requests to the new service and compare the responses (shadow traffic), and use feature flags to move tenant by tenant.</p>
+<p>The new service still has to read data from the old world, where a VIP customer is <code>CUST_FLG_3 = 'Y'</code>. If you let such names in, the mess spreads into your clean model. An <strong>anti-corruption layer</strong> (ACL) is customs at the border: one place that translates their model into yours. Look at the left side and the right side of each line:</p>
 <pre># ACL: the domain never sees SAP field names
 class SapCustomerTranslator:
     def to_domain(self, raw: dict) -&gt; Customer:
@@ -1036,14 +1159,16 @@ class SapCustomerTranslator:
             is_vip=raw.get("CUST_FLG_3") == "Y",
             country=ISO_FROM_SAP[raw["LAND1"]],
         )</pre>
-<blockquote>💡 Real world: Most successful monolith-to-microservices migrations (Amazon, Shopify's modular monolith path, countless banks) are strangler-style. Martin Fowler named it in 2004; the key insight is that the facade makes every step reversible.</blockquote>`,
-        he: `<p><strong>Strangler fig</strong> — <em>בעיה</em>: שכתוב big-bang של מונוליט ישן לוקח שנתיים ונכשל. <em>פתרון</em>: שמים facade של ניתוב (gateway/proxy) מלפנים, מוציאים יכולת אחת בכל פעם ל-services חדשים, מנתבים את הנתיב הזה לקוד החדש, וממשיכים עד שהמונוליט ריק. נקרא על שם הצמח המטפס שגדל סביב עץ עד שהוא מחליף אותו.</p>
+<p>SAP names stay on the right, your names are on the left, and no other file has to know what <code>KUNNR</code> is. When the vendor changes, you replace the translator.</p>
+<blockquote>💡 Real world: most successful moves away from a big monolith (Amazon, Shopify's path to a modular monolith, countless banks) are done in this style. Martin Fowler named it in 2004. The key insight is that the facade makes every step reversible.</blockquote>
+<p>Splitting the code was the easy part. The monolith had one database and one transaction, and now there are several.</p>`,
+        he: `<p>התוכנית המפתה היא לשכתב הכול ולעבור בלילה אחד. שכתוב ה-big-bang הקלאסי לוקח שנתיים ונכשל. ה-pattern שנקרא <strong>strangler fig</strong> קרוי על שם צמח מטפס שגדל סביב עץ עד שהוא מחליף אותו. שים router לפני המונוליט, העבר יכולת אחת בכל פעם ל-service חדש, ושלח את הנתיב הזה לקוד החדש. הנה ה-router, אחרי שכבר הועברו שני נתיבים:</p>
 <pre># nginx as the strangler facade
 location /api/invoices/ { proxy_pass http://invoices-svc; }   # migrated (step 3)
 location /api/users/    { proxy_pass http://users-svc; }      # migrated (step 1)
 location /              { proxy_pass http://legacy-monolith; } # everything else, shrinking</pre>
-<p>משלבים עם shadow traffic (שולחים עותקים ל-service החדש ומשווים תשובות) ו-feature flags למעבר לפי tenant; ה-rollback נשאר שינוי של שורת ניתוב אחת.</p>
-<p><strong>Anti-Corruption Layer (ACL)</strong> — <em>בעיה</em>: ל-ERP הישן או ל-API של ספק יש מודל מבולגן (<code>CUST_FLG_3 = 'Y'</code>), ואם ה-service החדש משתמש בו ישירות, הבלגן מתפשט לדומיין שלך. <em>פתרון</em>: שכבת תרגום שממירה את המודל שלהם לשלך בגבול. <em>אנלוגיה</em>: מכס בגבול — שום דבר לא נכנס בלי בדיקה ואריזה מחדש.</p>
+<p>כל נתיב שעבר הוא עוד שורה, ו-rollback הוא מחיקה שלה. כדי להיות בטוח יותר, שלח עותקים של בקשות אמיתיות ל-service החדש והשווה את התשובות (shadow traffic), והשתמש ב-feature flags כדי להעביר tenant אחרי tenant.</p>
+<p>ה-service החדש עדיין צריך לקרוא נתונים מהעולם הישן, שבו לקוח VIP הוא <code>CUST_FLG_3 = 'Y'</code>. אם תכניס שמות כאלה פנימה, הבלגן יתפשט למודל הנקי שלך. <strong>Anti-corruption layer</strong> (בקיצור ACL) הוא המכס בגבול: מקום אחד שמתרגם את המודל שלהם לשלך. הסתכל על צד שמאל ועל צד ימין של כל שורה:</p>
 <pre># ACL: the domain never sees SAP field names
 class SapCustomerTranslator:
     def to_domain(self, raw: dict) -&gt; Customer:
@@ -1053,27 +1178,31 @@ class SapCustomerTranslator:
             is_vip=raw.get("CUST_FLG_3") == "Y",
             country=ISO_FROM_SAP[raw["LAND1"]],
         )</pre>
-<blockquote>💡 מהשטח: רוב המיגרציות המוצלחות ממונוליט ל-microservices (Amazon, המסלול של Shopify ל-modular monolith, אינספור בנקים) הן בסגנון strangler. Martin Fowler נתן לזה שם ב-2004; התובנה המרכזית היא שה-facade הופך כל צעד להפיך.</blockquote>`
+<p>השמות של SAP נשארים בצד ימין, השמות שלך בצד שמאל, ואף קובץ אחר לא צריך לדעת מה זה <code>KUNNR</code>. כשהספק מתחלף, מחליפים את המתרגם.</p>
+<blockquote>💡 מהשטח: רוב המעברים המוצלחים ממונוליט גדול (Amazon, המסלול של Shopify ל-modular monolith, אינספור בנקים) נעשו בסגנון הזה. Martin Fowler נתן לו שם ב-2004. התובנה המרכזית היא שה-facade הופך כל צעד להפיך.</blockquote>
+<p>לפצל את הקוד היה החלק הקל. למונוליט היו database אחד וטרנזקציה אחת, ועכשיו יש כמה.</p>`
       }
     },
     {
-      h: { en: "Data patterns: CQRS, event sourcing, saga, outbox, materialized view, sharding", he: "Patterns של נתונים: CQRS, event sourcing, saga, outbox, materialized view, sharding" },
+      h: { en: "Data without one big transaction", he: "נתונים בלי טרנזקציה אחת גדולה" },
       body: {
-        en: `<ul>
-<li><strong>CQRS &amp; Event Sourcing</strong> — separate write and read models; store events as the source of truth. Full lesson: <code>#/lesson/arch-event-driven</code>.</li>
-<li><strong>Saga + Compensating Transaction</strong> — multi-service business transaction as a sequence of local transactions, each with a semantic undo (refund, release stock). Orchestrated (Temporal, Step Functions) or choreographed (events).</li>
-<li><strong>Transactional Outbox</strong> — write the event into an outbox table in the same DB transaction, relay it to the broker (Debezium). Solves dual-write.</li>
-<li><strong>Materialized View</strong> — precompute a read-optimized view from data spread across stores. <em>Analogy</em>: the restaurant's printed menu vs asking the kitchen each time. <em>Example</em>: a <code>customer_order_summary</code> table updated by a consumer; Postgres <code>MATERIALIZED VIEW</code> refreshed every 5 min; Elasticsearch index fed by CDC.</li>
-<li><strong>Sharding</strong> — split data horizontally by a key (customer_id hash, region, tenant) to scale writes and storage. Watch for hot shards, cross-shard queries and resharding. See <code>#/lesson/db-sharding</code>.</li>
-<li><strong>Cache patterns</strong>:
+        en: `<p>In the shop, an order touches payments, stock and shipping, each with its own database. These patterns replace what one database used to give you:</p>
+<ul>
+<li><strong>Saga:</strong> a business transaction made of local transactions, each with a compensating action such as a refund or a stock release. It is orchestrated by one component (Temporal, Step Functions) or choreographed with events.</li>
+<li><strong>Transactional outbox:</strong> the event is written to an outbox table in the same DB transaction as the order, and a relay such as Debezium passes it to the broker. This is the fix for our orders without events.</li>
+<li><strong>CQRS and event sourcing:</strong> separate models for writing and for reading, with the events stored as the source of truth. They have <a href="#/lesson/arch-event-driven">a full lesson</a>.</li>
+<li><strong>Materialized view:</strong> a result computed in advance from data in several places, like a printed menu that saves asking the kitchen. It can be a <code>customer_order_summary</code> table that a consumer updates, a Postgres <code>MATERIALIZED VIEW</code> refreshed every 5 min, or an Elasticsearch index fed by CDC.</li>
+<li><strong>Sharding:</strong> splitting the data by a key (customer_id hash, region, tenant) when one node can't hold it or can't take the writes. Watch for hot shards, cross-shard queries and resharding, all covered in <a href="#/lesson/db-sharding">sharding</a>.</li>
+</ul>
+<p>Before any of these, most systems add a cache. There are four ways to connect one to the database, and they differ in who writes where:</p>
 <table>
 <tr><th>Pattern</th><th>Read</th><th>Write</th><th>Trade-off</th></tr>
 <tr><td>Cache-aside</td><td>App checks cache, on miss reads DB and fills</td><td>App writes DB, deletes key</td><td>Most common; stale window, stampede risk</td></tr>
 <tr><td>Read-through</td><td>Cache loads from DB itself on miss</td><td>—</td><td>Simpler app; cache needs DB access</td></tr>
 <tr><td>Write-through</td><td>—</td><td>Write cache + DB synchronously</td><td>Always fresh; slower writes</td></tr>
 <tr><td>Write-behind (back)</td><td>—</td><td>Write cache, flush to DB async</td><td>Fast writes; data loss if cache dies</td></tr>
-</table></li>
-</ul>
+</table>
+<p>Cache-aside is the usual choice, and its weak moment is a popular key that expires: a thousand requests miss together and all go to the DB. That is a <strong>stampede</strong>. This version allows only one of them to rebuild the value. Find the lock and the random TTL:</p>
 <pre># cache-aside with stampede protection (Python + Redis)
 def get_product(pid):
     key = f"product:{pid}"
@@ -1084,22 +1213,26 @@ def get_product(pid):
         r.set(key, json.dumps(row), ex=300 + random.randint(0, 60))  # jittered TTL
         r.delete(f"lock:{key}")
         return row
-    time.sleep(0.05); return get_product(pid)              # others wait briefly</pre>`,
-        he: `<ul>
-<li><strong>CQRS ו-Event Sourcing</strong> — מפרידים מודל כתיבה ומודל קריאה; שומרים events כמקור האמת. שיעור מלא: <code>#/lesson/arch-event-driven</code>.</li>
-<li><strong>Saga + Compensating Transaction</strong> — טרנזקציה עסקית חוצת-services כרצף טרנזקציות מקומיות, לכל אחת ביטול סמנטי (החזר כספי, שחרור מלאי). Orchestrated (Temporal, Step Functions) או choreographed (events).</li>
-<li><strong>Transactional Outbox</strong> — כותבים את ה-event לטבלת outbox באותה טרנזקציה של ה-DB, ו-relay מעביר ל-broker (Debezium). פותר dual-write.</li>
-<li><strong>Materialized View</strong> — מחשבים מראש view מותאם לקריאה מנתונים שמפוזרים בכמה stores. <em>אנלוגיה</em>: התפריט המודפס במסעדה מול לשאול את המטבח כל פעם. <em>דוגמה</em>: טבלת <code>customer_order_summary</code> שמתעדכנת ע"י consumer; <code>MATERIALIZED VIEW</code> ב-Postgres שמתרענן כל 5 דקות; אינדקס Elasticsearch שמוזן מ-CDC.</li>
-<li><strong>Sharding</strong> — מפצלים נתונים אופקית לפי מפתח (hash של customer_id, אזור, tenant) כדי להגדיל כתיבות ואחסון. שים לב ל-hot shards, queries חוצי-shards ו-resharding. ראה <code>#/lesson/db-sharding</code>.</li>
-<li><strong>Patterns של cache</strong>:
+    time.sleep(0.05); return get_product(pid)              # others wait briefly</pre>
+<p>One request takes the lock and reads the DB, and the others wait 50 ms and try the cache again. The random part of the TTL keeps keys that were created together from expiring together.</p>
+<p>Services also pass work to one another. That brings us to the queue, and to the videos.</p>`,
+        he: `<p>בחנות, הזמנה נוגעת בתשלומים, במלאי ובמשלוחים, ולכל אחד database משלו. ה-patterns האלה מחליפים את מה ש-database אחד נתן לך:</p>
+<ul>
+<li><strong>Saga:</strong> טרנזקציה עסקית שבנויה מטרנזקציות מקומיות, ולכל אחת פעולה מפצה כמו החזר כספי או שחרור מלאי. מנהל אותה רכיב אחד (orchestration, למשל Temporal או Step Functions), או שהיא מתקדמת דרך events (choreography).</li>
+<li><strong>Transactional outbox:</strong> ה-event נכתב לטבלת outbox באותה טרנזקציית DB של ההזמנה, ו-relay כמו Debezium מעביר אותו ל-broker. זה התיקון להזמנות שלנו בלי events.</li>
+<li><strong>CQRS ו-event sourcing:</strong> מודלים נפרדים לכתיבה ולקריאה, כשה-events נשמרים בתור מקור האמת. יש להם <a href="#/lesson/arch-event-driven">שיעור מלא</a>.</li>
+<li><strong>Materialized view:</strong> תוצאה שמחושבת מראש מנתונים שנמצאים בכמה מקומות, כמו תפריט מודפס שחוסך שאלות למטבח. זה יכול להיות טבלת <code>customer_order_summary</code> ש-consumer מעדכן, <code>MATERIALIZED VIEW</code> ב-Postgres שמתרענן כל 5 דקות, או אינדקס ב-Elasticsearch שמוזן מ-CDC.</li>
+<li><strong>Sharding:</strong> פיצול הנתונים לפי מפתח (hash של customer_id, אזור או tenant) כש-node אחד לא יכול להכיל אותם או לא עומד בכתיבות. שים לב ל-hot shards, ל-queries חוצי-shards ול-resharding, שעליהם יש <a href="#/lesson/db-sharding">שיעור על sharding</a>.</li>
+</ul>
+<p>לפני כל אלה, רוב המערכות מוסיפות cache. יש ארבע דרכים לחבר אותו ל-database, והן נבדלות במי כותב לאן:</p>
 <table>
 <tr><th>Pattern</th><th>קריאה</th><th>כתיבה</th><th>Trade-off</th></tr>
 <tr><td>Cache-aside</td><td>האפליקציה בודקת cache, ב-miss קוראת מה-DB וממלאת</td><td>האפליקציה כותבת ל-DB, מוחקת key</td><td>הכי נפוץ; חלון של stale, סיכון ל-stampede</td></tr>
 <tr><td>Read-through</td><td>ה-cache עצמו טוען מה-DB ב-miss</td><td>—</td><td>אפליקציה פשוטה יותר; ה-cache צריך גישה ל-DB</td></tr>
 <tr><td>Write-through</td><td>—</td><td>כותבים ל-cache ול-DB סינכרונית</td><td>תמיד טרי; כתיבות איטיות יותר</td></tr>
 <tr><td>Write-behind (back)</td><td>—</td><td>כותבים ל-cache, flush ל-DB אסינכרוני</td><td>כתיבות מהירות; אובדן נתונים אם ה-cache מת</td></tr>
-</table></li>
-</ul>
+</table>
+<p>הבחירה הרגילה היא cache-aside, והרגע החלש שלה הוא key פופולרי שפג תוקפו: אלף בקשות מקבלות miss ביחד, וכולן הולכות ל-DB. זה <strong>stampede</strong>. הגרסה הזאת נותנת רק לאחת מהן לבנות את הערך מחדש. מצא את ה-lock ואת ה-TTL האקראי:</p>
 <pre># cache-aside with stampede protection (Python + Redis)
 def get_product(pid):
     key = f"product:{pid}"
@@ -1110,19 +1243,23 @@ def get_product(pid):
         r.set(key, json.dumps(row), ex=300 + random.randint(0, 60))  # jittered TTL
         r.delete(f"lock:{key}")
         return row
-    time.sleep(0.05); return get_product(pid)              # others wait briefly</pre>`
+    time.sleep(0.05); return get_product(pid)              # others wait briefly</pre>
+<p>בקשה אחת תופסת את ה-lock וקוראת מה-DB, והאחרות מחכות 50 ms ומנסות שוב את ה-cache. החלק האקראי ב-TTL מונע מ-keys שנוצרו יחד לפוג יחד.</p>
+<p>ה-services גם מעבירים עבודה אחד לשני. זה מביא אותנו לתור, ולסרטוני הווידאו.</p>`
       }
     },
     {
-      h: { en: "Messaging & coordination: competing consumers, claim check, leader election, valet key", he: "הודעות ותיאום: competing consumers, claim check, leader election, valet key" },
+      h: { en: "Messages: queues, tickets and keys", he: "הודעות: תורים, פתקים ומפתחות" },
       body: {
-        en: `<ul>
-<li><strong>Competing Consumers</strong> — many workers pull from one queue; each message goes to one worker. Scales throughput horizontally and smooths spikes (queue-based load leveling). <em>Analogy</em>: one line at the bank, many tellers. <em>Example</em>: SQS + an autoscaled worker Deployment (KEDA on queue depth). Needs idempotent handlers — messages can be redelivered.</li>
-<li><strong>Claim Check</strong> — <em>Problem</em>: a 40 MB video or PDF doesn't fit in a message (SQS max 256 KB, Kafka default 1 MB). <em>Solution</em>: store the payload in blob storage, send a small message with the reference. <em>Analogy</em>: coat check — you carry the ticket, not the coat.</li>
-<li><strong>Leader Election</strong> — one instance coordinates (schedules, compacts, assigns partitions) while others stand by. k8s Lease, etcd, ZooKeeper; always with fencing for correctness. See <code>#/lesson/pr-singletons</code>.</li>
-<li><strong>Valet Key</strong> — <em>Problem</em>: routing 2 GB uploads through your API servers wastes bandwidth and CPU. <em>Solution</em>: the API issues a short-lived, scoped token (S3 pre-signed URL, Azure SAS, GCS signed URL) and the client talks to storage directly.</li>
-<li><strong>Priority Queue / Queue-based load leveling / Scheduler-agent-supervisor</strong> — separate queues per priority, buffer bursts so the backend sees a steady rate, and a supervisor that retries or compensates stuck work.</li>
+        en: `<p>A queue between two services lets each work at its own pace. Five patterns come up around it:</p>
+<ul>
+<li><strong>Competing consumers:</strong> many workers pull from one queue, and each message goes to one of them, like one line at the bank with many tellers. For example SQS with a worker Deployment that KEDA scales by queue depth. A message can be delivered twice, so the handlers must be idempotent.</li>
+<li><strong>Queue-based load leveling:</strong> the queue absorbs a burst, so the backend sees a steady rate. Its relatives are a <strong>priority queue</strong> (a separate queue per priority) and the <strong>scheduler-agent-supervisor</strong>, where a supervisor retries or compensates work that got stuck.</li>
+<li><strong>Claim check:</strong> a 40 MB video doesn't fit in a message (SQS max 1 MiB, Kafka default 1 MB). Store it in blob storage, and send a small message with a reference to it. In a coat check you also carry the ticket, not the coat.</li>
+<li><strong>Valet key:</strong> uploads of 2 GB through the API servers waste bandwidth and CPU. The API issues a short-lived token for one object (S3 pre-signed URL, Azure SAS, GCS signed URL), and the client talks to the storage directly.</li>
+<li><strong>Leader election:</strong> one instance coordinates and the others stand by, with a k8s Lease, etcd or ZooKeeper. For correctness it always needs fencing, explained in <a href="#/lesson/pr-singletons">kinds of singletons</a>.</li>
 </ul>
+<p>The valet key and the claim check together solve our video problem. Follow the file: which machine carries its bytes?</p>
 <pre># Valet key: pre-signed upload URL, valid 10 minutes, one object only
 url = s3.generate_presigned_url(
     "put_object",
@@ -1132,14 +1269,18 @@ url = s3.generate_presigned_url(
 # client: curl -X PUT -H "Content-Type: video/mp4" --upload-file clip.mp4 "$url"
 
 # Claim check: message carries a pointer, not the payload
-{ "type": "VideoUploaded", "videoId": "v-91", "blob": "s3://uploads-prod/user/42/ab12.mp4", "sizeBytes": 41943040 }</pre>`,
-        he: `<ul>
-<li><strong>Competing Consumers</strong> — הרבה workers מושכים מתור אחד; כל הודעה הולכת ל-worker אחד. מגדיל throughput אופקית ומחליק קפיצות (queue-based load leveling). <em>אנלוגיה</em>: תור אחד בבנק, הרבה פקידים. <em>דוגמה</em>: SQS + Deployment של workers עם autoscaling (KEDA לפי עומק התור). דורש handlers אידמפוטנטיים — הודעות יכולות להימסר שוב.</li>
-<li><strong>Claim Check</strong> — <em>בעיה</em>: וידאו או PDF של 40 MB לא נכנס בהודעה (מקסימום 256 KB ב-SQS, ברירת מחדל 1 MB ב-Kafka). <em>פתרון</em>: שומרים את ה-payload ב-blob storage, ושולחים הודעה קטנה עם הפניה. <em>אנלוגיה</em>: מלתחה — מחזיקים את הפתק, לא את המעיל.</li>
-<li><strong>Leader Election</strong> — מופע אחד מתאם (מתזמן, עושה compaction, מחלק partitions) ואחרים בהמתנה. Lease ב-k8s, etcd, ZooKeeper; תמיד עם fencing בשביל נכונות. ראה <code>#/lesson/pr-singletons</code>.</li>
-<li><strong>Valet Key</strong> — <em>בעיה</em>: להעביר העלאות של 2 GB דרך שרתי ה-API מבזבז רוחב פס ו-CPU. <em>פתרון</em>: ה-API מנפיק token קצר-חיים ומוגבל (pre-signed URL ב-S3, SAS ב-Azure, signed URL ב-GCS) והלקוח מדבר ישירות עם האחסון.</li>
-<li><strong>Priority Queue / Queue-based load leveling / Scheduler-agent-supervisor</strong> — תורים נפרדים לפי עדיפות, מאגר לקפיצות כדי שה-backend יראה קצב יציב, ו-supervisor שמנסה שוב או מפצה על עבודה תקועה.</li>
+{ "type": "VideoUploaded", "videoId": "v-91", "blob": "s3://uploads-prod/user/42/ab12.mp4", "sizeBytes": 41943040 }</pre>
+<p>Only the client and S3. The API creates a URL that is valid for 10 minutes and one object, and the queue carries a message of a few hundred bytes. The API servers never see the video.</p>
+<p>One complaint is left, the worst one: a slow recommendations service that takes payments down.</p>`,
+        he: `<p>תור בין שני services מאפשר לכל אחד לעבוד בקצב שלו. חמישה patterns עולים סביבו:</p>
+<ul>
+<li><strong>Competing consumers:</strong> הרבה workers מושכים מתור אחד, וכל הודעה הולכת לאחד מהם, כמו תור אחד בבנק עם הרבה פקידים. למשל SQS עם Deployment של workers ש-KEDA מגדיל לפי עומק התור. הודעה יכולה להימסר פעמיים, ולכן ה-handlers חייבים להיות אידמפוטנטיים.</li>
+<li><strong>Queue-based load leveling:</strong> התור סופג קפיצה, וה-backend רואה קצב יציב. הקרובים שלו הם <strong>priority queue</strong> (תור נפרד לכל עדיפות) ו-<strong>scheduler-agent-supervisor</strong>, שבו supervisor מנסה שוב עבודה שנתקעה או מפצה עליה.</li>
+<li><strong>Claim check:</strong> וידאו של 40 MB לא נכנס להודעה (המקסימום ב-SQS הוא 1 MiB, וברירת המחדל ב-Kafka היא 1 MB). שומרים אותו ב-blob storage, ושולחים הודעה קטנה עם הפניה אליו. גם במלתחה מחזיקים את הפתק, לא את המעיל.</li>
+<li><strong>Valet key:</strong> העלאות של 2 GB דרך שרתי ה-API מבזבזות רוחב פס ו-CPU. ה-API מנפיק token קצר-חיים לאובייקט אחד (pre-signed URL ב-S3, SAS ב-Azure, signed URL ב-GCS), והלקוח מדבר ישירות עם האחסון.</li>
+<li><strong>Leader election:</strong> מופע אחד מתאם והאחרים בהמתנה, עם Lease ב-k8s, עם etcd או עם ZooKeeper. בשביל נכונות הוא תמיד צריך fencing, שמוסבר בשיעור על <a href="#/lesson/pr-singletons">סוגי singletons</a>.</li>
 </ul>
+<p>ה-valet key וה-claim check פותרים יחד את בעיית הווידאו שלנו. עקוב אחרי הקובץ: איזו מכונה נושאת את הבייטים שלו?</p>
 <pre># Valet key: pre-signed upload URL, valid 10 minutes, one object only
 url = s3.generate_presigned_url(
     "put_object",
@@ -1149,56 +1290,73 @@ url = s3.generate_presigned_url(
 # client: curl -X PUT -H "Content-Type: video/mp4" --upload-file clip.mp4 "$url"
 
 # Claim check: message carries a pointer, not the payload
-{ "type": "VideoUploaded", "videoId": "v-91", "blob": "s3://uploads-prod/user/42/ab12.mp4", "sizeBytes": 41943040 }</pre>`
+{ "type": "VideoUploaded", "videoId": "v-91", "blob": "s3://uploads-prod/user/42/ab12.mp4", "sizeBytes": 41943040 }</pre>
+<p>רק הלקוח ו-S3. ה-API יוצר URL שתקף ל-10 דקות ולאובייקט אחד, והתור נושא הודעה של כמה מאות בייטים. שרתי ה-API לא רואים את הווידאו בכלל.</p>
+<p>נשארה תלונה אחת, הגרועה מכולן: service המלצות איטי שמפיל את התשלומים.</p>`
       }
     },
     {
-      h: { en: "Resilience patterns: retry, circuit breaker, bulkhead, throttling, health endpoints", he: "Patterns של חוסן: retry, circuit breaker, bulkhead, throttling, health endpoints" },
+      h: { en: "Surviving a slow neighbour", he: "לשרוד שכן איטי" },
       body: {
-        en: `<table>
+        en: `<p>A slow dependency is worse than a dead one. Requests wait for it, hold threads and connections, and soon nothing is left for payments. Each pattern here cuts that chain at another point. Which row would have saved us?</p>
+<table>
 <tr><th>Pattern</th><th>Problem</th><th>Analogy</th><th>Example / config</th></tr>
 <tr><td><strong>Retry</strong> (backoff + jitter)</td><td>Transient failures (blip, 503, timeout)</td><td>Redial a busy line, but wait a bit longer each time</td><td>3 attempts, 100ms·2ⁿ + jitter, only idempotent ops, retry budget ≤10%</td></tr>
 <tr><td><strong>Circuit Breaker</strong></td><td>Hammering a dead dependency; threads pile up</td><td>The fuse in your electrical panel</td><td>Open at 50% errors/10 s, half-open after 30 s (Resilience4j, Polly, Envoy outlier detection)</td></tr>
 <tr><td><strong>Bulkhead</strong></td><td>One slow dependency consumes all threads/connections</td><td>Ship compartments</td><td>Separate pools: 20 conns for payments, 10 for recommendations; per-tenant concurrency caps</td></tr>
 <tr><td><strong>Timeout + deadline propagation</strong></td><td>Requests wait forever</td><td>"If the bus isn't here in 10 min, take a taxi"</td><td>gRPC deadlines passed downstream; every hop gets remaining budget</td></tr>
-<tr><td><strong>Throttling / rate limiting</strong></td><td>One client or a spike exhausts capacity</td><td>A nightclub bouncer</td><td>Token bucket per API key, 429 + Retry-After. See <code>#/lesson/pr-rate-limiters</code></td></tr>
+<tr><td><strong>Throttling / rate limiting</strong></td><td>One client or a spike exhausts capacity</td><td>A nightclub bouncer</td><td>Token bucket per API key, 429 + Retry-After</td></tr>
 <tr><td><strong>Load shedding / graceful degradation</strong></td><td>Overload causes total collapse</td><td>Restaurant serves a short menu on a packed night</td><td>Drop low-priority traffic first, serve cached/static fallbacks</td></tr>
-<tr><td><strong>Health Endpoint Monitoring</strong></td><td>LB/orchestrator can't tell if an instance works</td><td>A nurse checking vitals</td><td><code>/livez</code> (process alive), <code>/readyz</code> (can serve: deps ok), synthetic probes from outside</td></tr>
+<tr><td><strong>Health Endpoint Monitoring</strong></td><td>LB/orchestrator can't tell if an instance works</td><td>A nurse checking vitals</td><td><code>/livez</code> (process alive), <code>/readyz</code> (can take traffic now), synthetic probes from outside</td></tr>
 </table>
+<p>The <strong>bulkhead</strong>: with a pool of 10 connections for recommendations, a slow answer can exhaust only those 10. For the limits on clients, see <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
+<p>In practice you combine several of them, and the order decides what they mean. In this C# pipeline the first line is the outermost layer:</p>
 <pre>// C# (Polly v8) — the standard resilience pipeline, ordered outer to inner
 builder.Services.AddHttpClient("payments")
   .AddResilienceHandler("pay", p =&gt; p
     .AddTimeout(TimeSpan.FromSeconds(10))                 // overall deadline
-    .AddRetry(new() { MaxRetryAttempts = 3, BackoffType = DelayBackoffType.Exponential, UseJitter = true })
-    .AddCircuitBreaker(new() { FailureRatio = 0.5, SamplingDuration = TimeSpan.FromSeconds(10),
-                               BreakDuration = TimeSpan.FromSeconds(30) })
+    .AddRetry(new HttpRetryStrategyOptions {          // knows 5xx, 408, 429
+        MaxRetryAttempts = 3, BackoffType = DelayBackoffType.Exponential, UseJitter = true })
+    .AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions {
+        FailureRatio = 0.5, SamplingDuration = TimeSpan.FromSeconds(10),
+        BreakDuration = TimeSpan.FromSeconds(30) })
     .AddTimeout(TimeSpan.FromSeconds(2)));                // per-attempt timeout</pre>
-<blockquote>⚠️ Production tip: Retries without a budget turn a 1-minute blip into a metastable outage (3 retries at 3 layers = 27× load). Retry at ONE layer, add jitter, cap with a retry budget, and never make <code>/readyz</code> depend on a shared dependency (the DB) or every pod goes unready at once and the LB has nowhere to send traffic.</blockquote>`,
-        he: `<table>
+<p>Read it from the inside out. A single attempt gets 2 seconds. The circuit breaker watches the attempts, and stops calling when half of them fail. The retry tries again with growing, random pauses. The outer timeout promises the user an answer within 10 seconds, whatever happens inside.</p>
+<blockquote>⚠️ Production tip: retries without a budget turn a 1-minute blip into a metastable outage, one that keeps itself alive (3 attempts at each of 3 layers = 27× load). Retry at ONE layer, add jitter, and cap it with a retry budget. And never make <code>/readyz</code> depend on something shared like the DB, or every pod goes unready at once and the LB has nowhere to send traffic.</blockquote>
+<p>That's the whole shop. Now let's turn it around and start from the problem.</p>`,
+        he: `<p>תלות איטית גרועה מתלות מתה. בקשות מחכות לה, מחזיקות threads ו-connections, ומהר מאוד לא נשאר כלום לתשלומים. כל pattern כאן חותך את השרשרת הזאת בנקודה אחרת. איזו שורה הייתה מצילה אותנו?</p>
+<table>
 <tr><th>Pattern</th><th>בעיה</th><th>אנלוגיה</th><th>דוגמה / קונפיג</th></tr>
 <tr><td><strong>Retry</strong> (backoff + jitter)</td><td>כשלים חולפים (blip, 503, timeout)</td><td>לחייג שוב לקו תפוס, ולחכות קצת יותר בכל פעם</td><td>3 ניסיונות, 100ms·2ⁿ + jitter, רק פעולות אידמפוטנטיות, retry budget ≤10%</td></tr>
 <tr><td><strong>Circuit Breaker</strong></td><td>להפציץ תלות מתה; threads נערמים</td><td>הפיוז בלוח החשמל</td><td>נפתח ב-50% שגיאות/10 שניות, half-open אחרי 30 שניות (Resilience4j, Polly, outlier detection ב-Envoy)</td></tr>
 <tr><td><strong>Bulkhead</strong></td><td>תלות איטית אחת אוכלת את כל ה-threads/connections</td><td>תאים בספינה</td><td>pools נפרדים: 20 connections ל-payments, 10 ל-recommendations; מגבלת concurrency לכל tenant</td></tr>
 <tr><td><strong>Timeout + deadline propagation</strong></td><td>בקשות מחכות לנצח</td><td>"אם האוטובוס לא מגיע תוך 10 דקות, לוקחים מונית"</td><td>deadlines של gRPC שעוברים הלאה; כל hop מקבל את התקציב שנשאר</td></tr>
-<tr><td><strong>Throttling / rate limiting</strong></td><td>לקוח אחד או קפיצה מכלים את הקיבולת</td><td>סלקטור במועדון</td><td>Token bucket לכל API key, 429 + Retry-After. ראה <code>#/lesson/pr-rate-limiters</code></td></tr>
+<tr><td><strong>Throttling / rate limiting</strong></td><td>לקוח אחד או קפיצה מכלים את הקיבולת</td><td>סלקטור במועדון</td><td>Token bucket לכל API key, 429 + Retry-After</td></tr>
 <tr><td><strong>Load shedding / graceful degradation</strong></td><td>עומס יתר גורם לקריסה טוטאלית</td><td>מסעדה שמגישה תפריט מצומצם בערב עמוס</td><td>זורקים קודם תנועה בעדיפות נמוכה, מגישים fallbacks מ-cache/סטטיים</td></tr>
-<tr><td><strong>Health Endpoint Monitoring</strong></td><td>ה-LB/orchestrator לא יודע אם מופע עובד</td><td>אחות שבודקת סימנים חיוניים</td><td><code>/livez</code> (התהליך חי), <code>/readyz</code> (יכול לשרת: התלויות תקינות), probes סינתטיים מבחוץ</td></tr>
+<tr><td><strong>Health Endpoint Monitoring</strong></td><td>ה-LB/orchestrator לא יודע אם מופע עובד</td><td>אחות שבודקת סימנים חיוניים</td><td><code>/livez</code> (התהליך חי), <code>/readyz</code> (יכול לקבל תנועה עכשיו), probes סינתטיים מבחוץ</td></tr>
 </table>
+<p>ה-<strong>bulkhead</strong>: עם pool של 10 connections להמלצות, תשובה איטית יכולה לכלות רק את ה-10 האלה. על הגבלות ללקוחות תוכל לקרוא בשיעור על <a href="#/lesson/pr-rate-limiters">rate limiters</a>.</p>
+<p>בפועל משלבים כמה מהם, והסדר קובע את המשמעות. ב-pipeline הזה ב-C#, השורה הראשונה היא השכבה החיצונית ביותר:</p>
 <pre>// C# (Polly v8) — the standard resilience pipeline, ordered outer to inner
 builder.Services.AddHttpClient("payments")
   .AddResilienceHandler("pay", p =&gt; p
     .AddTimeout(TimeSpan.FromSeconds(10))                 // overall deadline
-    .AddRetry(new() { MaxRetryAttempts = 3, BackoffType = DelayBackoffType.Exponential, UseJitter = true })
-    .AddCircuitBreaker(new() { FailureRatio = 0.5, SamplingDuration = TimeSpan.FromSeconds(10),
-                               BreakDuration = TimeSpan.FromSeconds(30) })
+    .AddRetry(new HttpRetryStrategyOptions {          // knows 5xx, 408, 429
+        MaxRetryAttempts = 3, BackoffType = DelayBackoffType.Exponential, UseJitter = true })
+    .AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions {
+        FailureRatio = 0.5, SamplingDuration = TimeSpan.FromSeconds(10),
+        BreakDuration = TimeSpan.FromSeconds(30) })
     .AddTimeout(TimeSpan.FromSeconds(2)));                // per-attempt timeout</pre>
-<blockquote>⚠️ טיפ לפרודקשן: retries בלי budget הופכים blip של דקה לתקלה metastable (3 retries ב-3 שכבות = פי 27 עומס). עושים retry בשכבה אחת, מוסיפים jitter, מגבילים ב-retry budget, ולעולם לא גורמים ל-<code>/readyz</code> להיות תלוי בתלות משותפת (ה-DB) — אחרת כל ה-pods הופכים unready בבת אחת ול-LB אין לאן לשלוח תנועה.</blockquote>`
+<p>קרא אותו מבפנים החוצה. ניסיון בודד מקבל 2 שניות. ה-circuit breaker עוקב אחרי הניסיונות, ומפסיק לקרוא כשחצי מהם נכשלים. ה-retry מנסה שוב עם הפסקות אקראיות שהולכות וגדלות. ה-timeout החיצוני מבטיח למשתמש תשובה תוך 10 שניות, לא משנה מה קורה בפנים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: retries בלי budget הופכים blip של דקה לתקלה metastable, כזאת שמחזיקה את עצמה בחיים (3 ניסיונות בכל אחת מ-3 שכבות = פי 27 עומס). עשה retry בשכבה אחת, הוסף jitter, והגבל עם retry budget. ולעולם אל תגרום ל-<code>/readyz</code> להיות תלוי במשהו משותף כמו ה-DB, אחרת כל ה-pods הופכים unready בבת אחת ול-LB אין לאן לשלוח תנועה.</blockquote>
+<p>זו כל החנות. עכשיו נהפוך את הכיוון ונתחיל מהבעיה.</p>`
       }
     },
     {
-      h: { en: "Master table: pick the pattern from the problem", he: "טבלת מאסטר: בוחרים pattern לפי הבעיה" },
+      h: { en: "From a problem to a pattern", he: "מבעיה ל-pattern" },
       body: {
-        en: `<table>
+        en: `<p>In a design review nobody asks "where can we use a claim check?". They describe a pain. So read this table from left to right, and try to guess the right column before you look:</p>
+<table>
 <tr><th>If your problem is…</th><th>Reach for</th></tr>
 <tr><td>Same cross-cutting concern in every service/language</td><td>Sidecar / service mesh</td></tr>
 <tr><td>Complex outbound connectivity (sharded Redis, DB auth)</td><td>Ambassador</td></tr>
@@ -1217,8 +1375,11 @@ builder.Services.AddHttpClient("payments")
 <tr><td>Flaky/slow dependencies</td><td>Timeout + retry w/ jitter + circuit breaker + bulkhead</td></tr>
 <tr><td>Overload / noisy neighbors</td><td>Throttling, load shedding, per-tenant quotas</td></tr>
 </table>
-<blockquote>💡 Real world: Microsoft's "Cloud Design Patterns" catalog (Azure Architecture Center) and AWS Prescriptive Guidance list ~40 of these with diagrams — vendor-neutral enough to be the shared vocabulary in most design reviews.</blockquote>`,
-        he: `<table>
+<p>Run the shop's complaints through it. Repeated retry code goes to a sidecar, uploads to a valet key, orders without events to an outbox, the monolith to a strangler fig, and the slow neighbour to a timeout with a bulkhead. Each pattern also brings a cost, another component to run or a delay in the data, so add one when you have its problem and not before.</p>
+<blockquote>💡 Real world: Microsoft's "Cloud Design Patterns" catalog (Azure Architecture Center) and AWS Prescriptive Guidance describe ~40 of these with diagrams. They are neutral enough to be the shared vocabulary of most design reviews.</blockquote>
+<p>What should stay with you is the path, not the list: edge, migration, data, messages, survival. Go deeper into the last step in <a href="#/lesson/arch-resilience">resilience</a>, or into the operation that every retry depends on in <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`,
+        he: `<p>ב-design review אף אחד לא שואל "איפה אפשר להשתמש ב-claim check?". מתארים כאב. לכן קרא את הטבלה מהבעיה אל ה-pattern, ונסה לנחש את העמודה השנייה לפני שאתה מסתכל:</p>
+<table>
 <tr><th>אם הבעיה שלך היא…</th><th>מושיטים יד ל</th></tr>
 <tr><td>אותו cross-cutting concern בכל service/שפה</td><td>Sidecar / service mesh</td></tr>
 <tr><td>קישוריות יוצאת מורכבת (Redis עם shards, auth ל-DB)</td><td>Ambassador</td></tr>
@@ -1237,7 +1398,9 @@ builder.Services.AddHttpClient("payments")
 <tr><td>תלויות לא יציבות/איטיות</td><td>Timeout + retry עם jitter + circuit breaker + bulkhead</td></tr>
 <tr><td>עומס יתר / noisy neighbors</td><td>Throttling, load shedding, quotas לכל tenant</td></tr>
 </table>
-<blockquote>💡 מהשטח: הקטלוג "Cloud Design Patterns" של Microsoft (Azure Architecture Center) ו-AWS Prescriptive Guidance מפרטים ~40 כאלה עם דיאגרמות — ניטרליים מספיק כדי להיות אוצר המילים המשותף ברוב ה-design reviews.</blockquote>`
+<p>העבר דרכה את התלונות של החנות. קוד retry כפול הולך ל-sidecar, העלאות ל-valet key, הזמנות בלי events ל-outbox, המונוליט ל-strangler fig, והשכן האיטי ל-timeout עם bulkhead. כל pattern מביא גם מחיר, עוד רכיב להפעיל או עיכוב בנתונים, אז הוסף אחד כשיש לך את הבעיה שלו ולא לפני כן.</p>
+<blockquote>💡 מהשטח: הקטלוג "Cloud Design Patterns" של Microsoft (ב-Azure Architecture Center) ו-AWS Prescriptive Guidance מתארים ~40 כאלה עם דיאגרמות. הם ניטרליים מספיק כדי להיות אוצר המילים המשותף ברוב ה-design reviews.</blockquote>
+<p>מה שכדאי שיישאר איתך הוא המסלול, לא הרשימה: קצה, מיגרציה, נתונים, הודעות, הישרדות. אפשר להעמיק בצעד האחרון בשיעור על <a href="#/lesson/arch-resilience">resilience</a>, או בתכונה שכל retry תלוי בה בשיעור על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>.</p>`
       }
     }
   ],
@@ -1285,7 +1448,7 @@ builder.Services.AddHttpClient("payments")
     { q: { en: "Users upload 2 GB videos and your API servers are saturated on network. Best pattern?", he: "משתמשים מעלים סרטונים של 2 GB ושרתי ה-API רוויים ברשת. ה-pattern הכי מתאים?" },
       options: [ { en: "Bulkhead", he: "Bulkhead" }, { en: "Valet key (pre-signed URLs) so clients upload directly to storage", he: "Valet key (pre-signed URLs) כדי שלקוחות יעלו ישירות לאחסון" }, { en: "Strangler fig", he: "Strangler fig" }, { en: "Write-through cache", he: "Write-through cache" } ],
       answer: 1, explain: { en: "The API only issues a short-lived scoped token; the bytes go client → S3/Blob directly.", he: "ה-API רק מנפיק token קצר-חיים ומוגבל; הבייטים עוברים ישירות מהלקוח ל-S3/Blob." } },
-    { q: { en: "A 30 MB document must be passed through SQS (256 KB limit). Pattern?", he: "מסמך של 30 MB צריך לעבור דרך SQS (מגבלה של 256 KB). איזה pattern?" },
+    { q: { en: "A 30 MB document must be passed through SQS (1 MiB limit). Pattern?", he: "מסמך של 30 MB צריך לעבור דרך SQS (מגבלה של 1 MiB). איזה pattern?" },
       options: [ { en: "Claim check", he: "Claim check" }, { en: "Sharding", he: "Sharding" }, { en: "BFF", he: "BFF" }, { en: "Ambassador", he: "Ambassador" } ],
       answer: 0, explain: { en: "Store the payload in blob storage and send a small message with the reference.", he: "שומרים את ה-payload ב-blob storage ושולחים הודעה קטנה עם ההפניה." } },
     { q: { en: "Your new service must consume a legacy ERP API with cryptic field names without polluting your domain model. Pattern?", he: "ה-service החדש צריך לצרוך API של ERP ישן עם שמות שדות מוצפנים בלי לזהם את מודל הדומיין. איזה pattern?" },
