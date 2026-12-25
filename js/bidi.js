@@ -36,7 +36,7 @@
       if (!m[0]) { RUN.lastIndex++; continue; }
       const end = m.index + m[0].length; let a = m.index;
       // 4. a numbered Hebrew label before an English name ("שכבה 2: PyTorch"): the number stays next to its Hebrew word
-      const lab = /[א-ת]['׳]?\s+$/.test(s.slice(0, a)) && /^(\d{1,3}):\s+(?=[A-Za-z])/.exec(m[0]);
+      const lab = /[א-ת]['׳]?\s+$/.test(s.slice(0, a)) && /^(\d{1,3}(?:[-–]\d{1,3})?):\s+(?=[A-Za-z])/.exec(m[0]);
       if (lab) { out.push([a, a + lab[1].length]); a += lab[0].length; }
       if (!(/["'“(\[]/.test(s[a - 1] || "") && /^[.?!]?["'”)\]]/.test(s.slice(end)))) {
         let x; SENT.lastIndex = 0;
@@ -96,8 +96,8 @@
     if (lead) {
       const ws = lead[0].length - lead[0].trimStart().length;
       if (ws) parts.push(document.createTextNode(s.slice(0, ws)));
-      const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = lead[0].slice(ws);
-      parts.push(b); last = lead[0].length; changed = true;
+      const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = lead[0].slice(ws, -1); // the dot stays outside, so it lands on the left of the number
+      parts.push(b, document.createTextNode(lead[0].slice(-1))); last = lead[0].length; changed = true;
     }
     let list;
     if (hasHeb) list = runs(s).filter(x => x[0] >= last);
