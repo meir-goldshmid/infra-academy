@@ -20,15 +20,22 @@ INFRA.lessons.push({
     "Cloud Run runs any container that listens on a port, scales it from zero to hundreds of instances, and bills per 100 ms. Every deploy creates an immutable revision you can split traffic to or tag for a canary; one instance serves up to 1,000 concurrent requests (80 by default); request timeout goes up to 60 minutes. Jobs run to completion, worker pools pull from queues, Cloud Run functions are the same platform with a function entry point. Most production problems are concurrency, cold starts, the billing mode and an over-privileged default service account.",
     "Cloud Run מריץ כל קונטיינר שמאזין על port, עושה לו scale מאפס ועד מאות instances, ומחייב לפי 100 ms. כל deploy יוצר revision בלתי ניתן לשינוי שאפשר לפצל אליו traffic או לתת לו tag ל-canary; instance אחד מטפל בעד 1,000 בקשות במקביל (80 כברירת מחדל), וה-timeout של בקשה מגיע עד 60 דקות. Jobs רצים עד הסוף, worker pools מושכים מתורים, ו-Cloud Run functions הם אותה פלטפורמה עם entry point של פונקציה. רוב הבעיות בפרודקשן הן concurrency, cold starts, מצב ה-billing ו-service account ברירת מחדל עם יותר מדי הרשאות."
   ),
+  intro: t(
+`<p>You've moved the shop's API to Cloud Run, and the first week was quiet: one command to deploy, HTTPS included, nothing to patch. Then two strange things happen. Every morning the first customers wait four seconds for a page. And during a sale the API is fine, but the database refuses connections and takes everything down with it.</p>
+<p>Both come from settings that have defaults, so nobody had chosen them. In this lesson we'll look at what Cloud Run does between your container and the customer: how it creates instances, how many requests each one takes, when you pay, and how a new version goes live without risk. By the end you'll be able to explain both incidents and set the values that prevent them.</p>`,
+`<p>העברת את ה-API של החנות ל-Cloud Run, והשבוע הראשון היה שקט: פקודה אחת ל-deploy, HTTPS כלול, ואין מה לעדכן. ואז קורים שני דברים מוזרים. בכל בוקר הלקוחות הראשונים מחכים ארבע שניות לדף. ובזמן מבצע ה-API תקין, אבל ה-database מסרב לחיבורים ומפיל איתו הכול.</p>
+<p>שניהם מגיעים מהגדרות שיש להן ברירת מחדל, ולכן אף אחד לא בחר אותן. בשיעור הזה נראה מה Cloud Run עושה בין הקונטיינר שלך ללקוח: איך הוא יוצר instances, כמה בקשות כל אחד לוקח, מתי משלמים, ואיך גרסה חדשה עולה לאוויר בלי סיכון. בסוף תדע להסביר את שתי התקלות ולקבוע את הערכים שמונעים אותן.</p>`
+  ),
   analogy: t(
     "Cloud Run is a food-truck fleet on call. You hand over a recipe card (the container image); each truck (instance) can serve up to N customers at once (concurrency). When the queue grows, more trucks roll out; when the street is empty, the last truck goes home (scale to zero) and the first customer next morning waits while a truck drives over (cold start). Each recipe change prints a new numbered card (revision), and you can send 10% of customers to the trucks with the new card before switching everyone.",
     "Cloud Run זה צי של food trucks בכוננות. אתה מוסר כרטיס מתכון (ה-image של הקונטיינר); כל משאית (instance) יכולה לשרת עד N לקוחות בבת אחת (concurrency). כשהתור גדל, יוצאות עוד משאיות; כשהרחוב ריק, המשאית האחרונה הולכת הביתה (scale to zero), והלקוח הראשון בבוקר מחכה עד שמשאית מגיעה (cold start). כל שינוי במתכון מדפיס כרטיס ממוספר חדש (revision), ואפשר לשלוח 10% מהלקוחות למשאיות עם הכרטיס החדש לפני שמעבירים את כולם."
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+      h: t("Four ways to run a container", "ארבע דרכים להריץ קונטיינר"),
       body: t(
-`<p><strong>cloud-serverless</strong> and <strong>faas-vs-container-serverless</strong> compared Lambda, Azure Functions and Cloud Run at the concept level. This lesson is the Cloud Run operator's manual. As of 2026, Cloud Run has four resource types, all running sandboxed containers on the same platform:</p>
+`<p>You give Cloud Run a container image, and it runs it on Google's machines in a sandbox. There's no cluster to see and no VM to patch. The comparison with Lambda and Azure is in <a href="#/lesson/cloud-serverless">Serverless</a> and in <a href="#/lesson/faas-vs-container-serverless">FaaS vs Serverless Containers</a>. Here we operate it.</p>
+<p>As of 2026 there are four resource types. To choose between them, ask who starts the work: a request, a schedule, a queue, or nobody because it never stops.</p>
 <table>
 <tr><th>Resource</th><th>What it does</th><th>Typical use</th></tr>
 <tr><td><strong>Service</strong></td><td>Stable HTTPS endpoint (<code>*.run.app</code> or custom domain), request-driven autoscaling, revisions and traffic splitting</td><td>APIs, web apps, gRPC, Pub/Sub push and Eventarc targets, inference</td></tr>
@@ -36,10 +43,12 @@ INFRA.lessons.push({
 <tr><td><strong>Worker pool</strong></td><td>Always-on, pull-based, no URL, no request autoscaling (manual, or CREMA on Kafka lag / Pub/Sub backlog)</td><td>Kafka / Pub/Sub pull / RabbitMQ consumers</td></tr>
 <tr><td><strong>Instance</strong> (Preview)</td><td>One long-lived, individually addressable singleton, up to 7 days between restarts</td><td>Long-running agents, dev environments, small always-on servers</td></tr>
 </table>
-<p><strong>Cloud Run functions</strong> is what Cloud Functions (2nd gen) became in 2024: you deploy a function from source, Cloud Build packs it with buildpacks into an image, and it runs as a normal Cloud Run service. Same scaling, concurrency, revisions and IAM, so everything below applies to functions too.</p>
-<p><strong>Use it</strong> for stateless HTTP and event workloads that fit in one container with up to 8 vCPU and 32 GiB (GPU instances go bigger), where scale-to-zero or zero cluster ops matter.</p>
-<p><strong>Don't use it</strong> when you need DaemonSets, node-level access, privileged containers, persistent local disks or a custom service mesh: pick <strong>GKE Autopilot</strong>. For long-lived WebSocket sessions, remember every request (including a WebSocket) is cut at the timeout (max 60 minutes): clients must reconnect.</p>`,
-`<p>השיעורים <strong>cloud-serverless</strong> ו-<strong>faas-vs-container-serverless</strong> השוו בין Lambda, Azure Functions ו-Cloud Run ברמת הקונספט. השיעור הזה הוא המדריך התפעולי ל-Cloud Run. נכון ל-2026, יש ל-Cloud Run ארבעה סוגי משאבים, וכולם מריצים קונטיינרים ב-sandbox על אותה פלטפורמה:</p>
+<p>Our API is a <strong>service</strong>, and most of this lesson is about services. You may also meet <strong>Cloud Run functions</strong>, which is what Cloud Functions (2nd gen) became in 2024. You deploy a function from source, Cloud Build packs it into an image with buildpacks, and it runs as a normal Cloud Run service. Scaling, concurrency, revisions and IAM are the same, so everything here applies to functions too.</p>
+<p>Cloud Run fits stateless HTTP and event work, in one container of up to 8 vCPU and 32 GiB (instances with a GPU go higher), when you want to pay nothing for idle time or don't want to operate a cluster.</p>
+<p>It doesn't fit when you need DaemonSets, access to the node, privileged containers, persistent local disks or your own service mesh. For those, take <strong>GKE Autopilot</strong>. And if you use WebSockets, know that each one counts as a request and is cut at the timeout, 60 minutes at most, so clients must reconnect.</p>
+<p>What happens when the first request of the morning arrives?</p>`,
+`<p>אתה נותן ל-Cloud Run image של קונטיינר, והוא מריץ אותו על המכונות של Google בתוך sandbox. אין cluster שרואים ואין VM לעדכן. ההשוואה ל-Lambda ול-Azure נמצאת בשיעורים <a href="#/lesson/cloud-serverless">Serverless</a> ו-<a href="#/lesson/faas-vs-container-serverless">FaaS מול קונטיינרים serverless</a>. כאן אנחנו מתפעלים אותו.</p>
+<p>נכון ל-2026 יש ארבעה סוגי משאבים. כדי לבחור ביניהם, שאל מי מתחיל את העבודה: בקשה, לוח זמנים, תור, או אף אחד כי היא לא נעצרת.</p>
 <table>
 <tr><th>משאב</th><th>מה הוא עושה</th><th>שימוש טיפוסי</th></tr>
 <tr><td><strong>Service</strong></td><td>Endpoint יציב ב-HTTPS (<code>*.run.app</code> או domain משלך), autoscaling לפי בקשות, revisions ופיצול traffic</td><td>APIs, אפליקציות web, gRPC, יעד ל-Pub/Sub push ול-Eventarc, inference</td></tr>
@@ -47,62 +56,62 @@ INFRA.lessons.push({
 <tr><td><strong>Worker pool</strong></td><td>דלוק תמיד, מבוסס pull, בלי URL ובלי autoscaling לפי בקשות (ידני, או CREMA לפי lag של Kafka או backlog של Pub/Sub)</td><td>צרכנים של Kafka, Pub/Sub pull ו-RabbitMQ</td></tr>
 <tr><td><strong>Instance</strong> (Preview)</td><td>Singleton אחד ארוך-חיים עם כתובת משלו, עד 7 ימים בין restarts</td><td>Agents שרצים הרבה זמן, סביבות פיתוח, שרתים קטנים שדלוקים תמיד</td></tr>
 </table>
-<p><strong>Cloud Run functions</strong> זה מה ש-Cloud Functions (2nd gen) הפך להיות ב-2024: אתה עושה deploy לפונקציה מקוד המקור, Cloud Build אורז אותה עם buildpacks ל-image, והיא רצה כ-service רגיל של Cloud Run. אותו scaling, אותו concurrency, אותם revisions ואותו IAM, אז כל מה שכתוב כאן תקף גם לפונקציות.</p>
-<p><strong>מתי כן:</strong> workloads סטייטלס של HTTP ו-events שנכנסים בקונטיינר אחד עם עד 8 vCPU ו-32 GiB (instances עם GPU גדולים יותר), כשחשוב לך scale to zero או אפס תפעול של cluster.</p>
-<p><strong>מתי לא:</strong> כשאתה צריך DaemonSets, גישה ל-node, קונטיינרים privileged, דיסקים מקומיים קבועים או service mesh משלך, תבחר ב-<strong>GKE Autopilot</strong>. ל-WebSockets ארוכים תזכור שכל בקשה (כולל WebSocket) נחתכת ב-timeout (מקסימום 60 דקות), אז הלקוח חייב לדעת להתחבר מחדש.</p>`
+<p>ה-API שלנו הוא <strong>service</strong>, ורוב השיעור עוסק ב-services. תוכל לפגוש גם את <strong>Cloud Run functions</strong>, מה ש-Cloud Functions (2nd gen) הפך להיות ב-2024. אתה עושה deploy לפונקציה מקוד מקור, Cloud Build אורז אותה ל-image עם buildpacks, והיא רצה כמו Cloud Run service רגיל. ה-scaling, ה-concurrency, ה-revisions וה-IAM זהים, ולכן כל מה שכתוב כאן נכון גם לפונקציות.</p>
+<p>Cloud Run מתאים לעבודת HTTP ו-events בלי state, בקונטיינר אחד של עד 8 vCPU ו-32 GiB (instances עם GPU מגיעים ליותר), כשאתה לא רוצה לשלם על זמן סרק או לא רוצה לתפעל cluster.</p>
+<p>הוא לא מתאים כשצריך DaemonSets, גישה ל-node, קונטיינרים privileged, דיסקים מקומיים קבועים או service mesh משלך. בשבילם קח <strong>GKE Autopilot</strong>. ואם אתה משתמש ב-WebSockets, דע שכל אחד נחשב לבקשה ונחתך ב-timeout, 60 דקות לכל היותר, ולכן הלקוחות חייבים להתחבר מחדש.</p>
+<p>מה קורה כשהבקשה הראשונה של הבוקר מגיעה?</p>`
       )
     },
     {
-      h: t("The core model: revisions, traffic, concurrency, instances, billing", "מודל הליבה: revisions, traffic, concurrency, instances ו-billing"),
+      h: t("Instances, revisions and the moments you pay for", "instances, revisions והרגעים שמשלמים עליהם"),
       body: t(
-`<ul>
-<li><strong>Revision</strong>: every deploy or config change creates an immutable revision (image digest + settings). Traffic is a list of <code>revision: percent</code> pairs. Deploy with <code>--no-traffic --tag canary</code> and the revision gets its own URL (<code>https://canary---api-xyz-ew.a.run.app</code>) with 0% of production traffic: test it, then shift 5% ← 25% ← 100% or roll back instantly to the previous revision.</li>
-<li><strong>Concurrency</strong>: maximum simultaneous requests per instance, up to 1,000. The console default is 80; new services created with gcloud or Terraform default to 80 × vCPUs. Set 1 only if your code really can't handle parallel requests: it multiplies instances (and DB connections).</li>
-<li><strong>Min / max instances</strong>: min keeps warm instances (no cold start, but billed while idle); max is your cost and DB-connection ceiling. Default regional quota is 100 instances per project, raisable.</li>
-<li><strong>Billing mode</strong>: <em>request-based</em> (default) allocates CPU only while a request is in flight, and you pay per request plus instance time with at least one request. <em>Instance-based</em> (<code>--no-cpu-throttling</code>) keeps CPU for the whole instance lifetime, no per-request fee: needed for background threads after the response (OpenTelemetry exporters, goroutines). Jobs and worker pools are always instance-based.</li>
-<li><strong>Cold start</strong>: new instance = pull image + start process + pass the startup probe. Mitigate with min instances, <code>--cpu-boost</code> (extra CPU during startup), smaller images and lazy initialization.</li>
-</ul>
+`<p>At night nobody visits the shop, so Cloud Run removes all the instances. The first morning request finds none, and it has to wait for one: pull the image, start the process, pass the startup probe. That's a <strong>cold start</strong>, and it's our four seconds. <strong>Min instances</strong> keeps some warm, and you pay for them while they're idle. <code>--cpu-boost</code> gives extra CPU during startup. Smaller images, and creating heavy clients only when they're needed, shorten it further.</p>
+<p>Once an instance is up, how many requests does it take at once? That's <strong>concurrency</strong>, up to 1,000. The console default is 80, and services created with gcloud or Terraform start from 80 × vCPUs. Set it to 1 only if your code really can't handle parallel requests, because it multiplies the instances, and the database connections with them.</p>
+<p><strong>Max instances</strong> is the limit on the other side. It protects your bill and your database. The default regional quota is 100 instances per project, and you can ask for more. Nobody set it in our story, and that's the beginning of the second incident.</p>
+<p>You also choose the <strong>billing mode</strong>, which decides when your code has a CPU. With <em>request-based</em> billing, the default, CPU is given only while a request is in flight. You pay per request, plus the instance time in which at least one request was running. With <em>instance-based</em> billing (<code>--no-cpu-throttling</code>) the CPU stays for the whole life of the instance, and there's no fee per request. You need it when threads work after the response was sent, such as OpenTelemetry exporters or goroutines. Jobs and worker pools are always instance-based.</p>
+<p>The last concept is about versions. Every deploy or configuration change creates a <strong>revision</strong>, which never changes: an image digest plus settings. Traffic is a list of <code>revision: percent</code> pairs. Deploy with <code>--no-traffic --tag canary</code>, and the new revision gets its own URL (<code>https://canary---api-xyz-ew.a.run.app</code>) and 0% of the customers. You test it there, move 5% → 25% → 100%, or go back at once to the previous revision.</p>
+<p>These are the numbers to design with. Find the row for the request timeout and the one for bandwidth, which people forget:</p>
 <table>
 <tr><th>Limit (as of 2026)</th><th>Value</th></tr>
 <tr><td>Concurrency per instance</td><td>up to 1,000 (default 80, or 80 × vCPU from gcloud/Terraform)</td></tr>
 <tr><td>Request timeout (services)</td><td>default 5 minutes, max 60 minutes</td></tr>
 <tr><td>Job task timeout</td><td>up to 168 hours (7 days), 12 hours with GPUs</td></tr>
 <tr><td>CPU / memory per instance</td><td>up to 8 vCPU and 32 GiB (GPU instances: larger, see GPU docs)</td></tr>
-<tr><td>GPUs</td><td>NVIDIA L4 (24 GB VRAM) and RTX PRO 6000 Blackwell (96 GB, or 0.5 GPU with 48 GB); GPU quota must be granted</td></tr>
+<tr><td>GPUs</td><td>NVIDIA L4 (24 GB VRAM) and RTX PRO 6000 Blackwell (96 GB, or 0.5 GPU with 48 GB); new projects get a small L4 quota automatically, more on request</td></tr>
 <tr><td>HTTP/1 request / response size</td><td>32 MiB (no request limit with HTTP/2 end-to-end; responses can stream)</td></tr>
 <tr><td>Container startup timeout</td><td>4 minutes</td></tr>
 <tr><td>Services / jobs / worker pools</td><td>1,000 each per project and region</td></tr>
 <tr><td>Bandwidth per instance</td><td>~600 Mbps (1 Gbps on Direct VPC egress into the VPC)</td></tr>
 <tr><td>Free tier (request-based, per billing account per month)</td><td>180,000 vCPU-s, 360,000 GiB-s, 2 million requests</td></tr>
 </table>
-<p>Check the current quota page before you design around a number: these change often.</p>`,
-`<ul>
-<li><strong>Revision</strong>: כל deploy או שינוי הגדרות יוצר revision בלתי ניתן לשינוי (digest של ה-image ועוד ההגדרות). ה-traffic הוא רשימה של זוגות <code>revision: percent</code>. אם עושים deploy עם <code>--no-traffic --tag canary</code>, ה-revision מקבל URL משלו (<code>https://canary---api-xyz-ew.a.run.app</code>) עם 0% מה-traffic של פרודקשן: בודקים אותו, ואז מעבירים 5% ← 25% ← 100%, או עושים rollback מיידי ל-revision הקודם.</li>
-<li><strong>Concurrency</strong>: מספר הבקשות המקסימלי במקביל ל-instance, עד 1,000. ברירת המחדל ב-console היא 80; services חדשים שנוצרים ב-gcloud או ב-Terraform מקבלים 80 כפול מספר ה-vCPU. תגדיר 1 רק אם הקוד שלך באמת לא מסוגל לטפל בבקשות במקביל, כי זה מכפיל את מספר ה-instances (ואת חיבורי ה-DB).</li>
-<li><strong>Min / max instances</strong>: ה-min מחזיק instances חמים (בלי cold start, אבל משלמים עליהם גם כשהם idle); ה-max הוא תקרת העלות ותקרת חיבורי ה-DB שלך. ה-quota האזורית ברירת מחדל היא 100 instances לכל project, ואפשר להגדיל.</li>
-<li><strong>מצב billing</strong>: <em>request-based</em> (ברירת מחדל) נותן CPU רק בזמן שבקשה בטיפול, ומשלמים לפי בקשה ועוד זמן instance שבו יש לפחות בקשה אחת. <em>Instance-based</em> (<code>--no-cpu-throttling</code>) משאיר CPU לכל חיי ה-instance, בלי תשלום לבקשה: צריך את זה לעבודת רקע אחרי התשובה (exporters של OpenTelemetry, goroutines). Jobs ו-worker pools תמיד instance-based.</li>
-<li><strong>Cold start</strong>: instance חדש = משיכת image, הפעלת התהליך ומעבר של ה-startup probe. מקטינים אותו עם min instances, עם <code>--cpu-boost</code> (CPU נוסף בזמן העלייה), עם images קטנים ועם אתחול עצל.</li>
-</ul>
+<p>They change often, so check the quota page before you build around one. Now let's deploy with chosen values.</p>`,
+`<p>בלילה אף אחד לא מבקר בחנות, ולכן Cloud Run מוריד את כל ה-instances. הבקשה הראשונה בבוקר לא מוצאת אף אחד, והיא צריכה לחכות: למשוך את ה-image, להפעיל את התהליך, לעבור את ה-startup probe. זה <strong>cold start</strong>, ואלה ארבע השניות שלנו. <strong>Min instances</strong> שומר כמה מהם חמים, ומשלמים עליהם גם כשהם בטלים. הדגל <code>--cpu-boost</code> נותן עוד CPU בזמן העלייה. Images קטנים יותר, ויצירה של clients כבדים רק כשצריך אותם, מקצרים את זה עוד.</p>
+<p>כש-instance כבר למעלה, כמה בקשות הוא לוקח בבת אחת? זה ה-<strong>concurrency</strong>, עד 1,000. ברירת המחדל ב-console היא 80, ו-services שנוצרו עם gcloud או Terraform מתחילים מ-80 כפול מספר ה-vCPUs. קבע 1 רק אם הקוד שלך באמת לא מסוגל לטפל בבקשות במקביל, כי זה מכפיל את ה-instances, ויחד איתם את החיבורים ל-database.</p>
+<p><strong>Max instances</strong> הוא הגבול מהצד השני. הוא מגן על החשבון ועל ה-database. ברירת המחדל של ה-quota האזורי היא 100 instances לפרויקט, ואפשר לבקש יותר. בסיפור שלנו אף אחד לא הגדיר אותו, ומכאן מתחילה התקלה השנייה.</p>
+<p>בוחרים גם <strong>billing mode</strong>, שקובע מתי לקוד שלך יש CPU. ב-<em>request-based</em>, ברירת המחדל, ה-CPU ניתן רק בזמן שבקשה בטיפול. משלמים לכל בקשה, ועוד על זמן ה-instance שבו רצה לפחות בקשה אחת. ב-<em>instance-based</em> (<code>--no-cpu-throttling</code>) ה-CPU נשאר לכל חיי ה-instance, ואין תשלום לבקשה. צריך אותו כש-threads עובדים אחרי שהתשובה נשלחה, כמו exporters של OpenTelemetry או goroutines. Jobs ו-worker pools הם תמיד instance-based.</p>
+<p>המושג האחרון קשור לגרסאות. כל deploy או שינוי הגדרות יוצר <strong>revision</strong>, שאף פעם לא משתנה: image digest ועוד הגדרות. ה-traffic הוא רשימה של זוגות <code>revision: percent</code>. עשה deploy עם <code>--no-traffic --tag canary</code>, וה-revision החדש יקבל URL משלו (<code>https://canary---api-xyz-ew.a.run.app</code>) ו-0% מהלקוחות. שם בודקים אותו, מעבירים 5% ← 25% ← 100%, או חוזרים מיד ל-revision הקודם.</p>
+<p>אלה המספרים שמתכננים איתם. מצא את השורה של ה-timeout לבקשה ואת זו של רוחב הפס, ששוכחים אותה:</p>
 <table>
 <tr><th>מגבלה (נכון ל-2026)</th><th>ערך</th></tr>
 <tr><td>Concurrency ל-instance</td><td>עד 1,000 (ברירת מחדל 80, או 80 כפול vCPU מ-gcloud/Terraform)</td></tr>
 <tr><td>Timeout לבקשה (services)</td><td>ברירת מחדל 5 דקות, מקסימום 60 דקות</td></tr>
 <tr><td>Timeout ל-task של job</td><td>עד 168 שעות (7 ימים), 12 שעות עם GPU</td></tr>
 <tr><td>CPU וזיכרון ל-instance</td><td>עד 8 vCPU ו-32 GiB (ב-instances עם GPU יותר, ראה תיעוד ה-GPU)</td></tr>
-<tr><td>GPUs</td><td>NVIDIA L4 (24 GB VRAM) ו-RTX PRO 6000 Blackwell (96 GB, או חצי GPU עם 48 GB); צריך לקבל quota ל-GPU</td></tr>
+<tr><td>GPUs</td><td>NVIDIA L4 (24 GB VRAM) ו-RTX PRO 6000 Blackwell (96 GB, או חצי GPU עם 48 GB); פרויקטים חדשים מקבלים אוטומטית quota קטן ל-L4, ויותר לפי בקשה</td></tr>
 <tr><td>גודל בקשה ותשובה ב-HTTP/1</td><td>32 MiB (בלי מגבלה על הבקשה ב-HTTP/2 מקצה לקצה; תשובות אפשר להזרים)</td></tr>
 <tr><td>Timeout לעליית קונטיינר</td><td>4 דקות</td></tr>
 <tr><td>Services / jobs / worker pools</td><td>1,000 מכל סוג לכל project ו-region</td></tr>
 <tr><td>רוחב פס ל-instance</td><td>~600 Mbps (ו-1 Gbps ב-Direct VPC egress לתוך ה-VPC)</td></tr>
 <tr><td>Free tier (request-based, לכל billing account בחודש)</td><td>180,000 vCPU-s, 360,000 GiB-s ו-2 מיליון בקשות</td></tr>
 </table>
-<p>לפני שאתה מתכנן סביב מספר, תבדוק את דף ה-quotas העדכני: המספרים האלה משתנים הרבה.</p>`
+<p>הם משתנים הרבה, אז בדוק את דף ה-quotas לפני שאתה בונה סביב אחד מהם. עכשיו נעשה deploy עם ערכים שבחרנו.</p>`
       )
     },
     {
-      h: t("Hands-on: deploy, canary, jobs, Terraform and a client", "Hands-on: deploy, canary, jobs, Terraform ולקוח"),
+      h: t("Deploying with values you chose", "deploy עם ערכים שבחרת"),
       body: t(
-`<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
+`<p>Compare the first command with the previous section. Nearly every flag is a decision we've just discussed:</p>
+<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
 $ gcloud run deploy api --source . --region europe-west1 \\
     --service-account api-sa@contoso-prod.iam.gserviceaccount.com \\
     --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \\
@@ -121,7 +130,8 @@ $ gcloud run deploy resize --source . --function resize_image --base-image pytho
 $ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --command python --args manage.py,migrate --tasks 1 --max-retries 1 --region europe-west1
 $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
-<p>Terraform (<code>google_cloud_run_v2_service</code>), private behind a load balancer, with Direct VPC egress and a pinned secret:</p>
+<p>There's one warm instance for the morning and a maximum of 50 for the sale. The service has its own service account and is closed to anonymous callers. In the second block the new version goes live with no customers, gets 10%, and is then promoted. The third deploys a function and runs a database migration as a job, and <code>--wait</code> makes a CI pipeline fail if the migration fails.</p>
+<p>In Terraform the same service sits behind a load balancer and reaches the private network. Look for <code>cpu_idle</code>, whose name hides an important choice:</p>
 <pre>resource "google_cloud_run_v2_service" "api" {
   name     = "api"
   location = "europe-west1"
@@ -167,13 +177,17 @@ $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
     }
   }
 }</pre>
-<p>Python: service-to-service call with a Google-signed ID token (the receiving service checks <code>roles/run.invoker</code>):</p>
+<p><code>cpu_idle = true</code> means that the CPU is taken away between requests, so it's request-based billing. The secret is fixed to version 3, and we'll see why in a moment. The startup probe asks <code>/healthz</code> every 2 seconds, up to 30 times, so traffic arrives only when the application is ready.</p>
+<p>The API also calls another private service, billing. It needs to prove who it is, with an ID token that Google signs:</p>
 <pre>import google.auth.transport.requests, google.oauth2.id_token, requests
 
 AUDIENCE = "https://billing-xyz-ew.a.run.app"
 token = google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), AUDIENCE)
-r = requests.get(f"{AUDIENCE}/invoices/42", headers={"Authorization": f"Bearer {token}"}, timeout=10)</pre>`,
-`<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
+r = requests.get(f"{AUDIENCE}/invoices/42", headers={"Authorization": f"Bearer {token}"}, timeout=10)</pre>
+<p>The token names its audience, the service it's meant for. The receiving side checks that the caller holds <code>roles/run.invoker</code>, and neither side keeps a password.</p>
+<p>We've just used three separate controls: who the service is, who may call it, and from where. They're easy to mix up.</p>`,
+`<p>השווה את הפקודה הראשונה לחלק הקודם. כמעט כל דגל הוא החלטה שדיברנו עליה עכשיו:</p>
+<pre># 1. Deploy from source: Cloud Build + buildpacks build the image, no Dockerfile needed
 $ gcloud run deploy api --source . --region europe-west1 \\
     --service-account api-sa@contoso-prod.iam.gserviceaccount.com \\
     --no-allow-unauthenticated --concurrency 80 --min-instances 1 --max-instances 50 \\
@@ -192,7 +206,8 @@ $ gcloud run deploy resize --source . --function resize_image --base-image pytho
 $ gcloud run jobs create migrate --image europe-docker.pkg.dev/contoso-prod/app/api:1.5.0 \\
     --command python --args manage.py,migrate --tasks 1 --max-retries 1 --region europe-west1
 $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
-<p>Terraform עם <code>google_cloud_run_v2_service</code>: service פרטי מאחורי load balancer, עם Direct VPC egress ו-secret בגרסה קבועה:</p>
+<p>יש instance חם אחד בשביל הבוקר ומקסימום של 50 בשביל המבצע. ל-service יש service account משלו והוא סגור לקריאות אנונימיות. בבלוק השני הגרסה החדשה עולה בלי לקוחות, מקבלת 10%, ואז מקבלת את כל ה-traffic. השלישי עושה deploy לפונקציה ומריץ מיגרציה של database כ-job, ו-<code>--wait</code> גורם ל-pipeline של CI להיכשל אם המיגרציה נכשלה.</p>
+<p>ב-Terraform אותו service יושב מאחורי load balancer ומגיע לרשת הפרטית. חפש את <code>cpu_idle</code>, שהשם שלו מסתיר בחירה חשובה:</p>
 <pre>resource "google_cloud_run_v2_service" "api" {
   name     = "api"
   location = "europe-west1"
@@ -238,79 +253,88 @@ $ gcloud run jobs execute migrate --region europe-west1 --wait</pre>
     }
   }
 }</pre>
-<p>Python: קריאה בין services עם ID token חתום של Google (ה-service המקבל בודק <code>roles/run.invoker</code>):</p>
+<p><code>cpu_idle = true</code> אומר שה-CPU נלקח בין בקשות, כלומר זה request-based billing. ה-secret קבוע על גרסה 3, ועוד רגע נראה למה. ה-startup probe שואל את <code>/healthz</code> כל 2 שניות, עד 30 פעמים, ולכן traffic מגיע רק כשהאפליקציה מוכנה.</p>
+<p>ה-API גם קורא ל-service פרטי אחר, billing. הוא צריך להוכיח מי הוא, עם ID token ש-Google חותמת עליו:</p>
 <pre>import google.auth.transport.requests, google.oauth2.id_token, requests
 
 AUDIENCE = "https://billing-xyz-ew.a.run.app"
 token = google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), AUDIENCE)
-r = requests.get(f"{AUDIENCE}/invoices/42", headers={"Authorization": f"Bearer {token}"}, timeout=10)</pre>`
+r = requests.get(f"{AUDIENCE}/invoices/42", headers={"Authorization": f"Bearer {token}"}, timeout=10)</pre>
+<p>ב-token כתוב ה-audience, השירות שהוא מיועד אליו. הצד המקבל בודק שלמי שקורא יש <code>roles/run.invoker</code>, ואף צד לא שומר סיסמה.</p>
+<p>השתמשנו עכשיו בשלוש בקרות נפרדות: מי ה-service, מי רשאי לקרוא לו, ומאיפה. קל לבלבל ביניהן.</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Who it is, who may call it, and from where", "מי הוא, מי רשאי לקרוא לו, ומאיפה"),
       body: t(
-`<ul>
-<li><strong>Service identity</strong>: every revision runs as a service account. If you don't set one, it uses the Compute Engine default service account, which in many projects still has the project-wide Editor role. Create one service account per service with only what it needs (<code>roles/secretmanager.secretAccessor</code> on its secrets, <code>roles/cloudsql.client</code>, and so on). Code gets tokens from the metadata server; never ship a JSON key in the image.</li>
-<li><strong>Who may call it (IAM)</strong>: <code>--no-allow-unauthenticated</code> and grant <code>roles/run.invoker</code> to specific callers (other service accounts, Pub/Sub push, Cloud Scheduler). <code>allUsers</code> as invoker makes it public. Requests denied by IAM are not billed. For end users, put Identity-Aware Proxy (IAP) in front.</li>
-<li><strong>Where it may be called from (ingress)</strong>: <code>all</code> (default), <code>internal</code> (VPC, Shared VPC, internal ALB, some Google services) or <code>internal-and-cloud-load-balancing</code> (adds the external Application Load Balancer, so you get Cloud Armor and Cloud CDN and the <code>run.app</code> URL stops working from the internet). Ingress and IAM are independent: you usually want both.</li>
-<li><strong>Egress to private resources</strong>: <strong>Direct VPC egress</strong> puts instances straight on a subnet: no connector VMs to pay for, higher throughput, scales with instances, firewall rules by network tags. The older <strong>Serverless VPC Access connector</strong> is a managed group of VMs (billed even when idle) with its own throughput ceiling; Google recommends Direct VPC for new work. Size the subnet for <code>max-instances</code> with headroom, because each instance takes IPs from it. <code>--vpc-egress=all-traffic</code> sends internet egress through your VPC too (Cloud NAT gives it a static IP).</li>
-<li><strong>Secrets</strong>: reference Secret Manager instead of plain env vars. As an <strong>env var</strong> the value is read at instance start, so pin a version (<code>db-pass:3</code>) and roll a new revision to rotate. As a <strong>volume</strong>, reading the file fetches the current value, so <code>latest</code> works for rotation without redeploys.</li>
-<li><strong>Supply chain</strong>: deploy by digest, keep images in Artifact Registry, and enforce Binary Authorization if only signed images may run.</li>
-</ul>
-<blockquote>⚠️ Production tip: the classic misconfiguration is a service with ingress <code>all</code>, <code>allUsers</code> as invoker and the default compute service account. Anyone on the internet then reaches code that holds project Editor. Check with <code>gcloud run services get-iam-policy</code> and the revision's <code>serviceAccountName</code>.</blockquote>`,
-`<ul>
-<li><strong>זהות ה-service</strong>: כל revision רץ כ-service account. אם לא הגדרת אחד, הוא רץ עם ה-default service account של Compute Engine, שבהרבה projects עדיין מחזיק את ה-role Editor על כל ה-project. תיצור service account נפרד לכל service, רק עם מה שהוא צריך (<code>roles/secretmanager.secretAccessor</code> על ה-secrets שלו, <code>roles/cloudsql.client</code> וכן הלאה). הקוד מקבל tokens משרת ה-metadata; אף פעם לא שמים JSON key בתוך ה-image.</li>
-<li><strong>מי רשאי לקרוא (IAM)</strong>: <code>--no-allow-unauthenticated</code>, ונותנים <code>roles/run.invoker</code> לקוראים ספציפיים (service accounts אחרים, Pub/Sub push, Cloud Scheduler). אם נותנים invoker ל-<code>allUsers</code>, ה-service ציבורי. בקשות שנחסמו ב-IAM לא מחויבות. למשתמשי קצה שמים Identity-Aware Proxy (IAP) מלפנים.</li>
-<li><strong>מאיפה מותר לקרוא (ingress)</strong>: <code>all</code> (ברירת מחדל), <code>internal</code> (VPC, Shared VPC, ALB פנימי וחלק משירותי Google), או <code>internal-and-cloud-load-balancing</code>, שמוסיף את ה-Application Load Balancer החיצוני. כך מקבלים Cloud Armor ו-Cloud CDN, וה-URL של <code>run.app</code> מפסיק לעבוד מהאינטרנט. Ingress ו-IAM בלתי תלויים זה בזה, ובדרך כלל תרצה את שניהם.</li>
-<li><strong>Egress למשאבים פרטיים</strong>: <strong>Direct VPC egress</strong> שם את ה-instances ישירות על subnet: אין VMs של connector לשלם עליהם, יש throughput גבוה יותר, זה גדל יחד עם ה-instances, ואפשר לכתוב firewall rules לפי network tags. ה-<strong>Serverless VPC Access connector</strong> הישן הוא קבוצת VMs מנוהלת (מחויבת גם כשהיא idle) עם תקרת throughput משלה, ו-Google ממליצים על Direct VPC לעבודה חדשה. תתכנן את גודל ה-subnet לפי <code>max-instances</code> עם מרווח, כי כל instance לוקח ממנו כתובות IP. עם <code>--vpc-egress=all-traffic</code> גם ה-egress לאינטרנט עובר דרך ה-VPC שלך (ו-Cloud NAT נותן לו IP קבוע).</li>
-<li><strong>Secrets</strong>: מפנים ל-Secret Manager במקום env vars רגילים. כ-<strong>env var</strong> הערך נקרא כשה-instance עולה, אז מקבעים גרסה (<code>db-pass:3</code>) ומוציאים revision חדש כדי לעשות rotation. כ-<strong>volume</strong>, כל קריאה של הקובץ מביאה את הערך הנוכחי, אז <code>latest</code> עובד ל-rotation בלי deploy.</li>
-<li><strong>Supply chain</strong>: עושים deploy לפי digest, שומרים images ב-Artifact Registry, ואוכפים Binary Authorization אם מותר להריץ רק images חתומים.</li>
-</ul>
-<blockquote>⚠️ טיפ מפרודקשן: ה-misconfiguration הקלאסי הוא service עם ingress <code>all</code>, invoker ל-<code>allUsers</code> וה-default service account של compute. כל אחד באינטרנט מגיע לקוד שמחזיק Editor על ה-project. בודקים עם <code>gcloud run services get-iam-policy</code> ועם השדה <code>serviceAccountName</code> של ה-revision.</blockquote>`
+`<p><strong>Who it is.</strong> Every revision runs as a service account. If you don't name one, it gets the default account of Compute Engine, which in many projects still has the Editor role on the whole project. Create one account per service and give it only what it needs, such as <code>roles/secretmanager.secretAccessor</code> on its own secrets and <code>roles/cloudsql.client</code>. The code gets tokens from the metadata server, so a JSON key never belongs in the image.</p>
+<p><strong>Who may call it</strong> is IAM. Use <code>--no-allow-unauthenticated</code>, and grant <code>roles/run.invoker</code> to specific callers: other service accounts, Pub/Sub push, Cloud Scheduler. Granting it to <code>allUsers</code> makes the service public. Requests that IAM denies aren't billed. For human users, put Identity-Aware Proxy (IAP) in front.</p>
+<p><strong>From where</strong> is ingress. The default is <code>all</code>. <code>internal</code> accepts the VPC, a Shared VPC, an internal ALB and some Google services. <code>internal-and-cloud-load-balancing</code> adds the external Application Load Balancer. With it you get Cloud Armor and Cloud CDN, and the <code>run.app</code> URL stops answering the internet. Ingress and IAM don't replace each other, and you usually want both.</p>
+<blockquote>⚠️ Production tip: the classic misconfiguration is a service with ingress <code>all</code>, <code>allUsers</code> as invoker and the default compute service account. Anyone on the internet then reaches code that holds project Editor. Check with <code>gcloud run services get-iam-policy</code> and the revision's <code>serviceAccountName</code>.</blockquote>
+<p>The other direction is <strong>egress</strong>, how the service reaches a private database. <strong>Direct VPC egress</strong> places the instances on a subnet. There are no connector VMs to pay for, throughput is higher, and firewall rules work by network tags. The older <strong>Serverless VPC Access connector</strong> is a managed group of VMs with its own throughput limit, billed even when idle. Google recommends Direct VPC for new work. Each instance takes IPs from the subnet, so size it for <code>max-instances</code> with room to spare. With <code>--vpc-egress=all-traffic</code> the internet traffic also goes through your VPC, and Cloud NAT gives it a fixed IP.</p>
+<p><strong>Secrets</strong> come from Secret Manager and not from plain environment variables, and the way you attach them decides how they change. As an environment variable, the value is read when the instance starts. So pin a version (<code>db-pass:3</code>) and create a new revision to rotate. As a <strong>volume</strong>, reading the file returns the current value, so <code>latest</code> works and no deploy is needed.</p>
+<p>For the <strong>supply chain</strong>, deploy by digest, keep images in Artifact Registry, and enforce Binary Authorization if only signed images may run.</p>
+<p>The door is closed. Now, the sale.</p>`,
+`<p><strong>מי הוא.</strong> כל revision רץ עם service account. אם לא נתת שם, הוא מקבל את חשבון ברירת המחדל של Compute Engine, שבהרבה פרויקטים עדיין מחזיק Editor על כל הפרויקט. צור חשבון אחד לכל service ותן לו רק מה שהוא צריך, למשל <code>roles/secretmanager.secretAccessor</code> על ה-secrets שלו ו-<code>roles/cloudsql.client</code>. הקוד מקבל tokens מה-metadata server, ולכן ל-JSON key אין מקום ב-image.</p>
+<p><strong>מי רשאי לקרוא לו</strong> זה IAM. השתמש ב-<code>--no-allow-unauthenticated</code>, ותן <code>roles/run.invoker</code> לקוראים מסוימים: service accounts אחרים, Pub/Sub push, Cloud Scheduler. מי שנותן אותו ל-<code>allUsers</code> הופך את ה-service לציבורי. על בקשות ש-IAM דוחה לא משלמים. למשתמשים אנושיים, שים לפניו Identity-Aware Proxy (IAP).</p>
+<p><strong>מאיפה</strong> זה ingress. ברירת המחדל היא <code>all</code>. האפשרות <code>internal</code> מקבלת את ה-VPC, Shared VPC, internal ALB וחלק מהשירותים של Google. האפשרות <code>internal-and-cloud-load-balancing</code> מוסיפה את ה-external Application Load Balancer. איתה מקבלים Cloud Armor ו-Cloud CDN, וה-URL של <code>run.app</code> מפסיק לענות לאינטרנט. Ingress ו-IAM לא מחליפים זה את זה, ובדרך כלל צריך את שניהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-misconfiguration הקלאסי הוא service עם ingress <code>all</code>, invoker ל-<code>allUsers</code> וה-default service account של compute. כל אחד באינטרנט מגיע לקוד שמחזיק Editor על ה-project. בודקים עם <code>gcloud run services get-iam-policy</code> ועם השדה <code>serviceAccountName</code> של ה-revision.</blockquote>
+<p>הכיוון השני הוא <strong>egress</strong>, איך ה-service מגיע ל-database פרטי. <strong>Direct VPC egress</strong> שם את ה-instances על subnet. אין VMs של connector לשלם עליהם, ה-throughput גבוה יותר, וחוקי firewall עובדים לפי network tags. ה-<strong>Serverless VPC Access connector</strong> הישן יותר הוא קבוצה מנוהלת של VMs עם מגבלת throughput משלה, והיא מחויבת גם כשהיא בטלה. Google ממליצה על Direct VPC לעבודה חדשה. כל instance לוקח IPs מה-subnet, אז קבע לו גודל לפי <code>max-instances</code> עם מרווח. עם <code>--vpc-egress=all-traffic</code> גם התעבורה לאינטרנט עוברת דרך ה-VPC שלך, ו-Cloud NAT נותן לה IP קבוע.</p>
+<p><strong>Secrets</strong> מגיעים מ-Secret Manager ולא ממשתני סביבה גלויים, והדרך שבה מחברים אותם קובעת איך הם משתנים. כמשתנה סביבה, הערך נקרא כשה-instance עולה. לכן קבע גרסה (<code>db-pass:3</code>) וצור revision חדש כדי לעשות rotation. כ-<strong>volume</strong>, קריאה של הקובץ מחזירה את הערך הנוכחי, ולכן <code>latest</code> עובד ולא צריך deploy.</p>
+<p>מצד ה-<strong>supply chain</strong>, עשה deploy לפי digest, שמור images ב-Artifact Registry, ואכוף Binary Authorization אם רק images חתומים רשאים לרוץ.</p>
+<p>הדלת סגורה. עכשיו, המבצע.</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+      h: t("The sale, the database and the bill", "המבצע, ה-database והחשבון"),
       body: t(
-`<p><strong>Scaling</strong>: Cloud Run adds instances when in-flight requests approach <code>concurrency</code> or CPU stays high, and removes idle ones (after at most 15 minutes idle). It can go to 1,000 instances quickly if quota allows. Your database usually breaks first: 50 instances × a pool of 10 = 500 connections. Cap <code>max-instances</code> to what the database can take, and look at managed pooling (see <strong>gcp-cloud-sql</strong>).</p>
-<p><strong>Health</strong>: new services get a TCP startup probe by default. Add an HTTP startup probe if your app opens its port before it's ready, and a liveness probe to restart wedged instances. On scale-in you get <code>SIGTERM</code> and 10 seconds to flush.</p>
-<p><strong>Reliability</strong>: a service is regional and Google spreads instances across zones for you. For regional failover, deploy the same service to 2+ regions behind a global external Application Load Balancer with serverless NEGs. A bad deploy is a traffic switch away: <code>update-traffic --to-revisions api-00041-abc=100</code>.</p>
-<p><strong>Pricing (Tier 1 region, request-based, as of 2026)</strong>: $0.000024 per vCPU-second and $0.0000025 per GiB-second while serving, $0.40 per million requests, after the free tier above. Min instances while idle bill at a much lower idle rate. Instance-based billing has no per-request fee and its own free tier (240,000 vCPU-s, 450,000 GiB-s).</p>
-<p>Napkin math: 1 vCPU / 512 MiB, 3 million requests a month, 200 ms each, effective concurrency ~10. Billed instance time ≈ 3M × 0.2 s / 10 = 60,000 s, so 60,000 vCPU-s and 30,000 GiB-s, all inside the free tier; only the requests above 2 million cost money (~$0.40). The same traffic at concurrency 1 is 600,000 vCPU-s, about $10 a month after the free tier, and 10× the instances.</p>
-<p><strong>Classic surprise bills</strong>: min instances on instance-based billing across many services and regions; no <code>max-instances</code> during a retry storm; source deploys filling Artifact Registry; request logs in Cloud Logging at high RPS; egress to the internet.</p>
-<p><strong>Alert on</strong>: 5xx rate (<code>request_count</code> by <code>response_code_class</code>), p95/p99 <code>request_latencies</code>, <code>instance_count</code> near max-instances, container CPU and memory utilization (OOM restarts), and startup latency after deploys.</p>`,
-`<p><strong>Scaling</strong>: Cloud Run מוסיף instances כשמספר הבקשות בטיפול מתקרב ל-<code>concurrency</code> או כשה-CPU גבוה לאורך זמן, ומוריד instances שישבו idle (לכל היותר אחרי 15 דקות). הוא מסוגל להגיע ל-1,000 instances מהר אם ה-quota מאפשרת. בדרך כלל ה-DB נשבר ראשון: 50 instances כפול pool של 10 = 500 חיבורים. תגביל את <code>max-instances</code> למה שה-DB מסוגל לקבל, ותסתכל על pooling מנוהל (ראה <strong>gcp-cloud-sql</strong>).</p>
-<p><strong>בריאות</strong>: services חדשים מקבלים startup probe של TCP כברירת מחדל. תוסיף startup probe של HTTP אם האפליקציה פותחת port לפני שהיא מוכנה, ו-liveness probe כדי לעשות restart ל-instances תקועים. ב-scale-in מקבלים <code>SIGTERM</code> ו-10 שניות לסיים.</p>
-<p><strong>אמינות</strong>: service הוא אזורי, ו-Google מפזרים את ה-instances בין zones בשבילך. ל-failover בין regions עושים deploy לאותו service בשני regions או יותר, מאחורי global external Application Load Balancer עם serverless NEGs. Deploy גרוע מתוקן בהחלפת traffic אחת: <code>update-traffic --to-revisions api-00041-abc=100</code>.</p>
-<p><strong>תמחור (region ב-Tier 1, request-based, נכון ל-2026)</strong>: $0.000024 לכל vCPU-second ו-$0.0000025 לכל GiB-second בזמן טיפול בבקשות, ועוד $0.40 למיליון בקשות, אחרי ה-free tier שלמעלה. Min instances ב-idle מחויבים בתעריף idle נמוך בהרבה. ב-instance-based אין תשלום לבקשה, ויש free tier משלו (240,000 vCPU-s ו-450,000 GiB-s).</p>
-<p>חשבון על גב מפית: 1 vCPU ו-512 MiB, 3 מיליון בקשות בחודש, 200 ms לבקשה, concurrency אפקטיבי של ~10. זמן ה-instance המחויב הוא <code>3M × 0.2 s / 10 = 60,000 s</code>, כלומר 60,000 vCPU-s ו-30,000 GiB-s, הכול בתוך ה-free tier; רק הבקשות מעל 2 מיליון עולות כסף (~$0.40). אותה תעבורה עם concurrency של 1 היא 600,000 vCPU-s, בערך $10 בחודש אחרי ה-free tier, ופי 10 instances.</p>
-<p><strong>חשבונות מפתיעים קלאסיים</strong>: min instances עם instance-based billing על הרבה services ו-regions; אין <code>max-instances</code> בזמן סערת retries; deploys מקוד מקור שממלאים את Artifact Registry; לוגים של בקשות ב-Cloud Logging ב-RPS גבוה; egress לאינטרנט.</p>
-<p><strong>על מה להתריע</strong>: שיעור 5xx (<code>request_count</code> לפי <code>response_code_class</code>), p95/p99 של <code>request_latencies</code>, <code>instance_count</code> שמתקרב ל-max-instances, ניצול CPU וזיכרון של הקונטיינר (restarts בגלל OOM), ו-latency של startup אחרי deploys.</p>`
+`<p>Cloud Run adds instances when the requests in flight get close to the <code>concurrency</code> limit, or when CPU stays high. It removes an instance after at most 15 idle minutes, and it can reach 1,000 quickly if the quota allows. The database can't grow like that. With 50 instances and a pool of 10 connections in each, you ask for 500 connections. That's how the sale took it down. Set <code>max-instances</code> to what the database can take, and look at managed pooling in <a href="#/lesson/gcp-cloud-sql">Cloud SQL in Depth</a>.</p>
+<p>For <strong>health</strong>, new services get a TCP startup probe by default. If your app opens its port before it's ready, use an HTTP startup probe, and add a liveness probe that restarts an instance that is stuck. When an instance is removed, it gets <code>SIGTERM</code> and 10 seconds to finish.</p>
+<p>A service is regional, and Google spreads its instances across zones for you. To survive a region, deploy the same service in 2+ regions behind a global external Application Load Balancer with serverless NEGs. A bad deploy is easier, because one command moves the traffic back: <code>update-traffic --to-revisions api-00041-abc=100</code>.</p>
+<p><strong>The price</strong> in a Tier 1 region, request-based, as of 2026, is $0.000024 per vCPU-second and $0.0000025 per GiB-second while serving, and $0.40 per million requests, after the free tier above. Idle min instances cost much less. Instance-based billing has no fee per request and its own free tier (240,000 vCPU-s, 450,000 GiB-s).</p>
+<p>Let's calculate our API: 1 vCPU and 512 MiB, 3 million requests a month of 200 ms each, about 10 of them at the same time on an instance. The billed time is 3M × 0.2 s / 10 = 60,000 s. That gives 60,000 vCPU-s and 30,000 GiB-s, all inside the free tier, and only the requests above 2 million cost money, about $0.40. With concurrency 1 the same traffic is 600,000 vCPU-s, about $10 a month after the free tier, and 10× the instances. The money is small here. The number of instances is what hurts the database.</p>
+<p>Surprises on the bill usually come from min instances with instance-based billing in many services and regions, from a retry storm without <code>max-instances</code>, from source deploys that fill Artifact Registry, from request logs at high RPS, and from egress to the internet.</p>
+<p><strong>Alert on</strong> the 5xx rate (<code>request_count</code> by <code>response_code_class</code>), on p95 and p99 of <code>request_latencies</code>, on <code>instance_count</code> near the maximum, on container CPU and memory (restarts after OOM), and on startup latency after deploys. Instance count and startup latency would have shown both of our incidents early.</p>`,
+`<p>Cloud Run מוסיף instances כשהבקשות בטיפול מתקרבות למגבלת ה-<code>concurrency</code>, או כשה-CPU נשאר גבוה. הוא מוריד instance אחרי 15 דקות סרק לכל היותר, והוא יכול להגיע ל-1,000 מהר אם ה-quota מאפשר. ה-database לא יכול לגדול ככה. עם 50 instances ו-pool של 10 חיבורים בכל אחד, אתה מבקש 500 חיבורים. ככה המבצע הפיל אותו. קבע את <code>max-instances</code> לפי מה שה-database יכול לקבל, וקרא על pooling מנוהל בשיעור <a href="#/lesson/gcp-cloud-sql">Cloud SQL לעומק</a>.</p>
+<p>מצד ה-<strong>health</strong>, services חדשים מקבלים TCP startup probe כברירת מחדל. אם האפליקציה שלך פותחת את ה-port לפני שהיא מוכנה, השתמש ב-HTTP startup probe, והוסף liveness probe שמפעיל מחדש instance שנתקע. כש-instance יורד, הוא מקבל <code>SIGTERM</code> ו-10 שניות לסיים.</p>
+<p>Service הוא אזורי, ו-Google מפזרת את ה-instances שלו בין zones בשבילך. כדי לשרוד נפילה של region, עשה deploy לאותו service בשני regions או יותר, מאחורי global external Application Load Balancer עם serverless NEGs. עם deploy גרוע קל יותר, כי פקודה אחת מחזירה את ה-traffic: <code>update-traffic --to-revisions api-00041-abc=100</code>.</p>
+<p><strong>המחיר</strong> ב-region מסוג Tier 1, ב-request-based, נכון ל-2026, הוא $0.000024 לכל vCPU-second ו-$0.0000025 לכל GiB-second בזמן טיפול בבקשות, ועוד $0.40 למיליון בקשות, אחרי ה-free tier שלמעלה. Min instances בטלים עולים הרבה פחות. ל-instance-based אין תשלום לבקשה, ויש free tier משלו (240,000 vCPU-s ועוד 450,000 GiB-s).</p>
+<p>בוא נחשב את ה-API שלנו: vCPU אחד ו-512 MiB, 3 מיליון בקשות בחודש של 200 ms כל אחת, ובערך 10 מהן בו-זמנית על instance. הזמן המחויב הוא 3 מיליון כפול 0.2 שניות, חלקי 10, כלומר 60,000 שניות. אלה 60,000 vCPU-s ועוד 30,000 GiB-s, הכול בתוך ה-free tier, ורק הבקשות מעל 2 מיליון עולות כסף, בערך $0.40. עם concurrency של 1 אותו traffic הוא 600,000 vCPU-s, בערך $10 בחודש אחרי ה-free tier, ופי 10 instances. הכסף כאן קטן. מה שפוגע ב-database הוא מספר ה-instances.</p>
+<p>הפתעות בחשבון מגיעות בדרך כלל מ-min instances עם instance-based billing בהרבה services ו-regions, מסערת retries בלי <code>max-instances</code>, מ-deploys מקוד מקור שממלאים את Artifact Registry, מלוגים של בקשות ב-RPS גבוה, ומ-egress לאינטרנט.</p>
+<p><strong>הגדר התראות</strong> על שיעור 5xx (<code>request_count</code> לפי <code>response_code_class</code>), על p95 וגם p99 של <code>request_latencies</code>, על <code>instance_count</code> שמתקרב למקסימום, על CPU וזיכרון של הקונטיינר (restarts אחרי OOM), ועל startup latency אחרי deploys. המדדים של מספר ה-instances ושל זמן העלייה היו מראים את שתי התקלות שלנו מוקדם.</p>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילים בעננים אחרים"),
+      h: t("The same service on AWS and Azure", "אותו service ב-AWS וב-Azure"),
       body: t(
-`<table>
+`<p>If your team works on several clouds, use this table to find the nearest neighbour of each feature:</p>
+<table>
 <tr><th>Cloud Run feature</th><th>AWS</th><th>Azure</th><th>Key difference</th></tr>
-<tr><td>Service</td><td>App Runner, or ECS on Fargate behind an ALB</td><td>Container Apps</td><td>Container Apps is the closest (KEDA scaling, revisions, scale to zero); Fargate doesn't scale to zero</td></tr>
+<tr><td>Service</td><td>ECS Express Mode, or ECS on Fargate behind an ALB (App Runner is closed to new customers)</td><td>Container Apps</td><td>Container Apps is the closest (KEDA scaling, revisions, scale to zero); Fargate doesn't scale to zero</td></tr>
 <tr><td>Cloud Run functions</td><td>Lambda</td><td>Azure Functions (Flex Consumption)</td><td>Lambda runs one request per execution environment; Cloud Run functions take many</td></tr>
 <tr><td>Job</td><td>AWS Batch / ECS RunTask, Lambda for short work</td><td>Container Apps jobs</td><td>Cloud Run jobs give array tasks with an index env var out of the box</td></tr>
 <tr><td>Worker pool</td><td>ECS service consuming SQS</td><td>Container Apps with KEDA queue scaler</td><td>Worker pools scale manually or with CREMA</td></tr>
 <tr><td>Traffic splitting by revision</td><td>Lambda aliases with weights, CodeDeploy</td><td>Container Apps revision weights and labels</td><td>Cloud Run tags give each revision its own URL</td></tr>
 <tr><td>Direct VPC egress</td><td>Lambda / Fargate in VPC subnets (ENIs)</td><td>VNet integration</td><td>Similar idea: the workload gets IPs from your subnet</td></tr>
 </table>
-<p><strong>Migrating from Lambda</strong>: wrap handlers in a small HTTP server (or use Cloud Run functions), raise concurrency gradually and fix thread-unsafe globals, replace API Gateway with a load balancer or the <code>run.app</code> URL, and recalculate DB pools: fewer instances, more requests each. <strong>From Container Apps</strong>: revisions, traffic weights and scale to zero map almost 1:1; KEDA scalers become worker pools with CREMA or Pub/Sub push to a service.</p>`,
-`<table>
+<p>Azure Container Apps is the closest overall. On AWS the closest used to be App Runner, and it no longer accepts new customers. AWS points them to ECS Express Mode.</p>
+<p><strong>From Lambda</strong>, wrap the handlers in a small HTTP server, or use Cloud Run functions. Then raise the concurrency gradually. Lambda runs one request per environment, so global variables that were safe there may break here. API Gateway becomes a load balancer or the <code>run.app</code> URL. Calculate the database pools again, because there are fewer instances with more requests in each. <strong>From Container Apps</strong>, revisions, traffic weights and scale to zero map almost 1:1, and KEDA scalers become worker pools with CREMA, or Pub/Sub push to a service.</p>
+<p>Our two incidents are now easy to explain. The slow morning was a cold start after a night with zero instances, and one min instance with <code>--cpu-boost</code> answers it. The sale multiplied instances by connections until the database gave up, and <code>max-instances</code> is the brake. Remember to choose four values on every new service: min, max, concurrency and the service account.</p>
+<p>From here, <a href="#/lesson/rel-deployments">Safe Deployment Strategies</a> goes deeper into canaries, and <a href="#/lesson/gcp-secret-manager-kms">Secret Manager and Cloud KMS</a> into the secrets we attached.</p>`,
+`<p>אם הצוות שלך עובד על כמה עננים, הטבלה הזאת עוזרת למצוא את השכן הקרוב של כל יכולת:</p>
+<table>
 <tr><th>יכולת ב-Cloud Run</th><th>AWS</th><th>Azure</th><th>ההבדל המרכזי</th></tr>
-<tr><td>Service</td><td>App Runner, או ECS על Fargate מאחורי ALB</td><td>Container Apps</td><td>Container Apps הכי קרוב (scaling עם KEDA, revisions, scale to zero); Fargate לא יורד לאפס</td></tr>
+<tr><td>Service</td><td>ECS Express Mode, או ECS על Fargate מאחורי ALB (App Runner סגור ללקוחות חדשים)</td><td>Container Apps</td><td>Container Apps הכי קרוב (scaling עם KEDA, revisions, scale to zero); Fargate לא יורד לאפס</td></tr>
 <tr><td>Cloud Run functions</td><td>Lambda</td><td>Azure Functions (Flex Consumption)</td><td>Lambda מריץ בקשה אחת ל-execution environment; Cloud Run functions מקבלות הרבה</td></tr>
 <tr><td>Job</td><td>AWS Batch או ECS RunTask, ו-Lambda לעבודה קצרה</td><td>Container Apps jobs</td><td>Cloud Run jobs נותנים array tasks עם env var של אינדקס מהקופסה</td></tr>
 <tr><td>Worker pool</td><td>ECS service שצורך מ-SQS</td><td>Container Apps עם KEDA queue scaler</td><td>Worker pools עושים scale ידני או עם CREMA</td></tr>
 <tr><td>פיצול traffic לפי revision</td><td>Lambda aliases עם משקלים, CodeDeploy</td><td>משקלים ו-labels של revisions ב-Container Apps</td><td>ב-Cloud Run כל tag נותן ל-revision URL משלו</td></tr>
 <tr><td>Direct VPC egress</td><td>Lambda או Fargate בתוך subnets של VPC (ENIs)</td><td>VNet integration</td><td>אותו רעיון: ה-workload מקבל IPs מה-subnet שלך</td></tr>
 </table>
-<p><strong>מעבר מ-Lambda</strong>: עוטפים את ה-handlers בשרת HTTP קטן (או משתמשים ב-Cloud Run functions), מעלים concurrency בהדרגה ומתקנים משתנים גלובליים שלא thread-safe, מחליפים את API Gateway ב-load balancer או ב-URL של <code>run.app</code>, ומחשבים מחדש את ה-pools של ה-DB: פחות instances, יותר בקשות לכל אחד. <strong>מעבר מ-Container Apps</strong>: revisions, משקלי traffic ו-scale to zero עוברים כמעט אחד לאחד; KEDA scalers הופכים ל-worker pools עם CREMA, או ל-Pub/Sub push ל-service.</p>`
+<p>בסך הכול, Azure Container Apps הוא הקרוב ביותר. ב-AWS הכי קרוב היה App Runner, אבל הוא כבר לא מקבל לקוחות חדשים. AWS מפנה אותם ל-ECS Express Mode.</p>
+<p><strong>מ-Lambda</strong>, עטוף את ה-handlers בשרת HTTP קטן, או השתמש ב-Cloud Run functions. אחר כך העלה את ה-concurrency בהדרגה. Lambda מריץ בקשה אחת לכל סביבה, ולכן משתנים גלובליים שהיו בטוחים שם עלולים להישבר כאן. API Gateway הופך ל-load balancer או ל-URL של <code>run.app</code>. חשב מחדש את ה-pools של ה-database, כי יש פחות instances ויותר בקשות בכל אחד. <strong>מ-Container Apps</strong>, revisions, משקלי traffic ו-scale to zero עוברים כמעט אחד לאחד (1:1), ו-KEDA scalers הופכים ל-worker pools עם CREMA, או ל-Pub/Sub push אל service.</p>
+<p>עכשיו קל להסביר את שתי התקלות שלנו. הבוקר האיטי היה cold start אחרי לילה עם אפס instances, ו-min instance אחד עם <code>--cpu-boost</code> פותר אותו. המבצע הכפיל instances בחיבורים עד שה-database נכנע, ו-<code>max-instances</code> הוא הבלם. זכור לבחור ארבעה ערכים בכל service חדש: min, max, concurrency וה-service account.</p>
+<p>מכאן, השיעור על <a href="#/lesson/rel-deployments">אסטרטגיות deploy בטוחות</a> מעמיק ב-canaries, והשיעור על <a href="#/lesson/gcp-secret-manager-kms">Secret Manager ו-Cloud KMS</a> ב-secrets שחיברנו.</p>`
       )
     }
   ],
@@ -387,44 +411,53 @@ INFRA.lessons.push({
     "Secret Manager stores small secrets (up to 64 KiB) as immutable versions you enable, disable or destroy, with IAM per secret and a replication policy; it sends rotation reminders to Pub/Sub but never rotates anything itself. Cloud KMS holds keys that never leave it, organized as key ring, key and key versions, in software, HSM or external protection; you encrypt data with local data keys and wrap them with KMS (envelope encryption). Destroying a key version waits 30 days by default. Workloads authenticate with attached service accounts and Workload Identity Federation, never with downloaded JSON keys.",
     "Secret Manager שומר סודות קטנים (עד 64 KiB) כגרסאות בלתי ניתנות לשינוי שאפשר להפעיל, לנטרל או להשמיד, עם IAM לכל secret ו-replication policy; הוא שולח תזכורות rotation ל-Pub/Sub, אבל אף פעם לא מבצע rotation בעצמו. Cloud KMS מחזיק מפתחות שלא יוצאים ממנו, בהיררכיה של key ring, key ו-key versions, ברמות הגנה software, HSM או external; מצפינים את המידע עם data keys מקומיים ועוטפים אותם ב-KMS (envelope encryption). השמדה של key version מחכה 30 יום כברירת מחדל. Workloads מזדהים עם service accounts מוצמדים ו-Workload Identity Federation, אף פעם לא עם JSON keys שהורדו."
   ),
+  intro: t(
+`<p>A security scan finds a file called <code>deployer-key.json</code> in an old branch of your repository. It's a service-account key, it was created two years ago "just for CI", and it still works. While you're deleting it, the reviewer asks two more questions: where does the application keep its database password, and who can decrypt the customers' files?</p>
+<p>Three questions, and Google Cloud has a different tool for each. In this lesson we'll put the password in Secret Manager, encrypt the files with a key from Cloud KMS that nobody can copy, and let CI log in with no key at all. By the end you'll know which tool answers which question, and which actions can't be undone.</p>`,
+`<p>סריקת אבטחה מוצאת קובץ בשם <code>deployer-key.json</code> ב-branch ישן של ה-repository שלך. זה key של service account, הוא נוצר לפני שנתיים "רק בשביל ה-CI", והוא עדיין עובד. בזמן שאתה מוחק אותו, מי שעושה את הביקורת שואל עוד שתי שאלות: איפה האפליקציה שומרת את הסיסמה ל-database, ומי יכול לפענח את הקבצים של הלקוחות?</p>
+<p>שלוש שאלות, ול-Google Cloud יש כלי אחר לכל אחת. בשיעור הזה נשים את הסיסמה ב-Secret Manager, נצפין את הקבצים עם מפתח מ-Cloud KMS שאף אחד לא יכול להעתיק, וניתן ל-CI להתחבר בלי שום key. בסוף תדע איזה כלי עונה על איזו שאלה, ואילו פעולות אי אפשר לבטל.</p>`
+  ),
   analogy: t(
     "Secret Manager is a bank's safe-deposit room: each box (secret) holds labeled envelopes (versions), and the access list on each box says who may open it. The bank will remind you by mail to change the contents every 30 days, but it won't do it for you. Cloud KMS is the bank's vault master key: it never leaves the vault. You bring a small sealed envelope (a data key) and the vault stamps it locked or unlocked; your actual documents are locked with that small key in your own office.",
     "Secret Manager הוא חדר הכספות של בנק: בכל כספת (secret) יש מעטפות עם תוויות (versions), ורשימת ההרשאות על כל כספת קובעת מי רשאי לפתוח אותה. הבנק ישלח לך תזכורת במייל להחליף את התוכן כל 30 יום, אבל הוא לא יחליף אותו בשבילך. Cloud KMS הוא המפתח הראשי של הכספת: הוא אף פעם לא יוצא ממנה. אתה מביא מעטפה קטנה סגורה (data key), והכספת נועלת או פותחת אותה; המסמכים עצמם ננעלים עם המפתח הקטן הזה, אצלך במשרד."
   ),
   sections: [
     {
-      h: t("What they are and when to use which", "מה הם ומתי להשתמש בכל אחד"),
+      h: t("Do you need the value, or only the operation?", "אתה צריך את הערך, או רק את הפעולה?"),
       body: t(
-`<p><strong>cloud-secrets-management</strong> covered Vault, the three cloud secret stores and getting secrets into Kubernetes; <strong>crypto-encryption-practice</strong> covered envelope encryption in general. Here is how the Google Cloud pieces fit together:</p>
+`<p>The two services sound alike, and one question separates them. Does the application need the secret itself, or does it need something done with a key that it should never see? A database password has to be sent to the database, so the application needs the value. An encryption key only has to encrypt. See what each service gives back:</p>
 <table>
 <tr><th>Service</th><th>Stores</th><th>You get back</th><th>Use for</th></tr>
 <tr><td><strong>Secret Manager</strong></td><td>Opaque bytes up to 64 KiB per version</td><td>The secret itself</td><td>DB passwords, API tokens, TLS private keys, webhook secrets</td></tr>
 <tr><td><strong>Cloud KMS</strong></td><td>Cryptographic keys that never leave the service</td><td>Ciphertext, signatures, MACs. Never the key</td><td>Envelope encryption, CMEK for Google services, signing (JWT, artifacts)</td></tr>
 <tr><td><strong>Parameter Manager</strong></td><td>Config up to 1 MiB, can reference secrets</td><td>Rendered config</td><td>Non-secret configuration and feature settings</td></tr>
 </table>
-<p><strong>Pick Secret Manager</strong> when the application needs the value itself. <strong>Pick KMS</strong> when the application needs an operation done with a key it must never see. Don't put large files in Secret Manager (encrypt them in Cloud Storage with a KMS-wrapped key instead), and don't use KMS ciphertext in a config file as a poor man's secret store: you lose versions, IAM per secret and audit by name.</p>
-<p><strong>Pick something else</strong> for dynamic, short-lived database credentials (Vault, or better: IAM database authentication, see <strong>gcp-cloud-sql</strong>) and for public TLS certificates (Certificate Manager).</p>`,
-`<p>השיעור <strong>cloud-secrets-management</strong> כיסה את Vault, את שלושת ה-secret stores של העננים ואיך מכניסים secrets ל-Kubernetes; <strong>crypto-encryption-practice</strong> כיסה envelope encryption באופן כללי. כאן נראה איך החלקים של Google Cloud מתחברים:</p>
+<p>So the password goes to <strong>Secret Manager</strong>, and the key for the files stays in <strong>KMS</strong>.</p>
+<p>Two mistakes come from mixing them. Secret Manager isn't for large files: encrypt a file in Cloud Storage with a key that KMS protects. And a value encrypted with KMS inside a configuration file isn't a secret store, because you lose versions, permissions per secret and an audit log by name.</p>
+<p>Sometimes neither is right. For database credentials that are created on demand and live for minutes, use Vault, or better, IAM database authentication (see <a href="#/lesson/gcp-cloud-sql">Cloud SQL in Depth</a>). For public TLS certificates there's Certificate Manager. The wider picture, with Vault, the three clouds and secrets in Kubernetes, is in <a href="#/lesson/cloud-secrets-management">Secrets Management</a>.</p>
+<p>Let's start with the password.</p>`,
+`<p>שני השירותים נשמעים דומים, ושאלה אחת מפרידה ביניהם. האם האפליקציה צריכה את הסוד עצמו, או שהיא צריכה שמשהו ייעשה עם מפתח שאסור לה לראות? סיסמה ל-database צריך לשלוח ל-database, ולכן האפליקציה צריכה את הערך. מפתח הצפנה צריך רק להצפין. ראה מה כל שירות מחזיר:</p>
 <table>
 <tr><th>שירות</th><th>מה הוא שומר</th><th>מה אתה מקבל בחזרה</th><th>למה משתמשים בו</th></tr>
 <tr><td><strong>Secret Manager</strong></td><td>Bytes אטומים, עד 64 KiB לגרסה</td><td>את הסוד עצמו</td><td>סיסמאות DB, טוקנים של API, מפתחות TLS פרטיים, secrets של webhooks</td></tr>
 <tr><td><strong>Cloud KMS</strong></td><td>מפתחות קריפטוגרפיים שלא יוצאים מהשירות</td><td>Ciphertext, חתימות, MACs. אף פעם לא את המפתח</td><td>Envelope encryption, CMEK לשירותי Google, חתימות (JWT, artifacts)</td></tr>
 <tr><td><strong>Parameter Manager</strong></td><td>קונפיגורציה עד 1 MiB, שיכולה להפנות ל-secrets</td><td>קונפיגורציה מרונדרת</td><td>הגדרות שאינן סודיות ו-feature settings</td></tr>
 </table>
-<p><strong>תבחר ב-Secret Manager</strong> כשהאפליקציה צריכה את הערך עצמו. <strong>תבחר ב-KMS</strong> כשהאפליקציה צריכה פעולה עם מפתח שאסור לה לראות. אל תשים קבצים גדולים ב-Secret Manager (במקום זה מצפינים אותם ב-Cloud Storage עם מפתח שעטוף ב-KMS), ואל תשתמש ב-ciphertext של KMS בקובץ קונפיגורציה כתחליף ל-secret store: אתה מאבד גרסאות, IAM לכל secret ו-audit לפי שם.</p>
-<p><strong>תבחר במשהו אחר</strong> ל-credentials קצרי-חיים ודינמיים ל-DB (Vault, או עדיף: IAM database authentication, ראה <strong>gcp-cloud-sql</strong>) ולתעודות TLS ציבוריות (Certificate Manager).</p>`
+<p>אז הסיסמה הולכת ל-<strong>Secret Manager</strong>, והמפתח של הקבצים נשאר ב-<strong>KMS</strong>.</p>
+<p>שתי טעויות נולדות מבלבול ביניהם. Secret Manager הוא לא לקבצים גדולים: את הקובץ מצפינים ב-Cloud Storage עם מפתח ש-KMS מגן עליו. וערך שהוצפן עם KMS בתוך קובץ קונפיגורציה הוא לא מאגר סודות, כי מאבדים גרסאות, הרשאות לכל secret ו-audit log לפי שם.</p>
+<p>לפעמים אף אחד מהם לא מתאים. ל-credentials של database שנוצרים לפי דרישה וחיים דקות, השתמש ב-Vault, או עדיף, ב-IAM database authentication (ראה <a href="#/lesson/gcp-cloud-sql">Cloud SQL לעומק</a>). לתעודות TLS ציבוריות יש את Certificate Manager. התמונה הרחבה, עם Vault, שלושת העננים וסודות ב-Kubernetes, נמצאת בשיעור על <a href="#/lesson/cloud-secrets-management">ניהול סודות</a>.</p>
+<p>נתחיל מהסיסמה.</p>`
       )
     },
     {
-      h: t("Secret Manager: secrets, versions, replication, rotation", "Secret Manager: secrets, versions, replication ו-rotation"),
+      h: t("Secret Manager: versions you can switch off", "Secret Manager: גרסאות שאפשר לכבות"),
       body: t(
-`<ul>
-<li><strong>Secret</strong> = name + metadata (replication, labels, annotations, rotation, expiration, CMEK, IAM policy). <strong>Version</strong> = the payload, numbered 1, 2, 3… and immutable. <code>latest</code> is an alias for the newest <em>enabled</em> version; you can add your own aliases (<code>prod</code>, <code>previous</code>).</li>
-<li><strong>Version states</strong>: <em>enabled</em> (readable), <em>disabled</em> (access fails, can be re-enabled: your safe "did anyone still use this?" step), <em>destroyed</em> (payload gone forever, version number stays). Rotate as: add v4 ← move readers ← disable v3 ← wait ← destroy v3.</li>
-<li><strong>Replication policy</strong>, chosen at creation: <em>automatic</em> (Google picks locations, billed as one location) or <em>user-managed</em> (you list the regions, billed per region; needed for data-residency rules). <strong>Regional secrets</strong> are a separate regional endpoint: the secret lives and is accessed in exactly one region, with much higher write rate limits.</li>
-<li><strong>Rotation is a reminder, not an action</strong>: set <code>rotation_period</code> (minimum 1 hour) and <code>next_rotation_time</code> plus Pub/Sub topics. At that time Secret Manager publishes a <code>SECRET_ROTATE</code> message; <em>your</em> subscriber (a Cloud Run function) must create the new credential in the target system, add a version, and retire the old one.</li>
-<li><strong>Expiration</strong>: <code>--ttl</code> or <code>--expire-time</code> deletes the whole secret automatically, handy for temporary credentials.</li>
-</ul>
+`<p>A <strong>secret</strong> is a name with settings around it: replication, labels, annotations, rotation, expiration, CMEK and an IAM policy. The value itself is in a <strong>version</strong>, numbered 1, 2, 3… and never edited. To change a password, you add a version. <code>latest</code> always points to the newest <em>enabled</em> one, and you can create aliases of your own, such as <code>prod</code> or <code>previous</code>.</p>
+<p>Each version is in one of three states. <em>Enabled</em> can be read. <em>Disabled</em> can't, but you can switch it on again. <em>Destroyed</em> has lost its value forever, and only the number remains. This gives a safe order for every rotation: add v4 → move the readers → disable v3 → wait → destroy v3. The disabled step answers "is anyone still using this?" while you can still go back.</p>
+<p>When you create a secret, you also choose its <strong>replication policy</strong>. <em>Automatic</em> lets Google pick the locations and is billed as one. <em>User-managed</em> uses the regions that you list and is billed for each, which you need when a rule says where data must stay. <strong>Regional secrets</strong> are a separate option with their own regional endpoint. The secret lives and is read in exactly one region, and accepts many more writes per second.</p>
+<p>The word <strong>rotation</strong> misleads many teams here. Secret Manager doesn't change your password. You set a <code>rotation_period</code> (1 hour or more), a <code>next_rotation_time</code> and Pub/Sub topics, and when the time comes it publishes a <code>SECRET_ROTATE</code> message. <em>Your</em> code, for example a Cloud Run function, has to create the new password in the database, add a version and retire the old one. If nobody listens to the topic, nothing happens.</p>
+<p>For temporary credentials there's <strong>expiration</strong>: <code>--ttl</code> or <code>--expire-time</code> deletes the whole secret automatically.</p>
+<p>In the limits and prices, note what counts as an active version:</p>
 <table>
 <tr><th>Secret Manager limit or price (as of 2026)</th><th>Value</th></tr>
 <tr><td>Payload per version</td><td>64 KiB</td></tr>
@@ -435,14 +468,14 @@ INFRA.lessons.push({
 <tr><td>Access operations</td><td>$0.03 per 10,000</td></tr>
 <tr><td>Rotation notifications</td><td>$0.05 each</td></tr>
 <tr><td>Free tier per billing account</td><td>6 active versions, 10,000 accesses, 3 rotation notifications a month</td></tr>
-</table>`,
-`<ul>
-<li><strong>Secret</strong> = שם ועוד metadata (replication, labels, annotations, rotation, expiration, CMEK, IAM policy). <strong>Version</strong> = ה-payload, ממוספר 1, 2, 3 וכן הלאה, ובלתי ניתן לשינוי. <code>latest</code> הוא alias לגרסה ה<em>פעילה</em> החדשה ביותר; אפשר להוסיף aliases משלך (<code>prod</code>, <code>previous</code>).</li>
-<li><strong>מצבי גרסה</strong>: <em>enabled</em> (אפשר לקרוא), <em>disabled</em> (גישה נכשלת, ואפשר להפעיל שוב: זה הצעד הבטוח של "מישהו עוד משתמש בזה?"), <em>destroyed</em> (ה-payload נמחק לתמיד, מספר הגרסה נשאר). Rotation נראה כך: מוסיפים v4 ← מעבירים את הקוראים ← disable ל-v3 ← מחכים ← destroy ל-v3.</li>
-<li><strong>Replication policy</strong>, נבחרת ביצירה: <em>automatic</em> (Google בוחרים מיקומים, ומחויב כמיקום אחד) או <em>user-managed</em> (אתה בוחר את ה-regions, ומחויב לכל region; צריך את זה לדרישות של data residency). <strong>Regional secrets</strong> הם endpoint אזורי נפרד: ה-secret חי ונקרא ב-region אחד בדיוק, עם מגבלות כתיבה גבוהות בהרבה.</li>
-<li><strong>Rotation הוא תזכורת, לא פעולה</strong>: מגדירים <code>rotation_period</code> (לפחות שעה) ו-<code>next_rotation_time</code> ועוד topics של Pub/Sub. בזמן הזה Secret Manager מפרסם הודעת <code>SECRET_ROTATE</code>; ה-subscriber <em>שלך</em> (Cloud Run function) צריך ליצור את ה-credential החדש במערכת היעד, להוסיף גרסה ולהוציא משימוש את הישנה.</li>
-<li><strong>תפוגה</strong>: <code>--ttl</code> או <code>--expire-time</code> מוחקים את כל ה-secret אוטומטית, נוח ל-credentials זמניים.</li>
-</ul>
+</table>
+<p>A disabled version still costs money, so finish the rotation and destroy it. That covers the password. The files need the other service.</p>`,
+`<p><strong>Secret</strong> הוא שם עם הגדרות סביבו: replication, labels, annotations, rotation, expiration, CMEK ו-IAM policy. הערך עצמו נמצא ב-<strong>version</strong>, גרסה עם מספר (1, 2, 3 וכן הלאה) שאף פעם לא עורכים. כדי להחליף סיסמה, מוסיפים גרסה. <code>latest</code> מצביע תמיד על הגרסה החדשה ביותר שהיא <em>enabled</em>, ואפשר ליצור aliases משלך, כמו <code>prod</code> או <code>previous</code>.</p>
+<p>כל גרסה נמצאת באחד משלושה מצבים. <em>Enabled</em> אפשר לקרוא. <em>Disabled</em> אי אפשר, אבל אפשר להדליק אותה שוב. <em>Destroyed</em> איבדה את הערך לתמיד, ורק המספר נשאר. מכאן יוצא סדר בטוח לכל rotation: מוסיפים את v4 ← מעבירים את הקוראים ← מכבים את v3 ← מחכים ← משמידים את v3. שלב הכיבוי עונה על השאלה "מישהו עוד משתמש בזה?" כשעדיין אפשר לחזור.</p>
+<p>כשיוצרים secret בוחרים גם <strong>replication policy</strong>. במצב <em>automatic</em> Google בוחרת את המיקומים, והחיוב הוא כמו על מיקום אחד. במצב <em>user-managed</em> אתה רושם את ה-regions ומשלם על כל אחד, וזה נחוץ כשיש כלל שקובע איפה המידע חייב להישאר. <strong>Regional secrets</strong> הם אפשרות נפרדת, עם endpoint אזורי משלהם. ה-secret חי ונקרא ב-region אחד בלבד, ומקבל הרבה יותר כתיבות בשנייה.</p>
+<p>המילה <strong>rotation</strong> מטעה כאן הרבה צוותים. Secret Manager לא מחליף את הסיסמה שלך. אתה מגדיר <code>rotation_period</code> (שעה לפחות), <code>next_rotation_time</code> ו-topics של Pub/Sub, וכשהזמן מגיע הוא מפרסם הודעת <code>SECRET_ROTATE</code>. הקוד <em>שלך</em>, למשל Cloud Run function, צריך ליצור את הסיסמה החדשה ב-database, להוסיף גרסה ולהוציא את הישנה משימוש. אם אף אחד לא מאזין ל-topic, לא קורה כלום.</p>
+<p>ל-credentials זמניים יש <strong>expiration</strong>: <code>--ttl</code> או <code>--expire-time</code> מוחקים את כל ה-secret אוטומטית.</p>
+<p>במגבלות ובמחירים, שים לב מה נחשב גרסה פעילה:</p>
 <table>
 <tr><th>מגבלה או מחיר ב-Secret Manager (נכון ל-2026)</th><th>ערך</th></tr>
 <tr><td>Payload לגרסה</td><td>64 KiB</td></tr>
@@ -453,50 +486,48 @@ INFRA.lessons.push({
 <tr><td>פעולות access</td><td>$0.03 ל-10,000</td></tr>
 <tr><td>התראות rotation</td><td>$0.05 לכל אחת</td></tr>
 <tr><td>Free tier לכל billing account</td><td>6 גרסאות פעילות, 10,000 פעולות access ו-3 התראות rotation בחודש</td></tr>
-</table>`
+</table>
+<p>גם גרסה ב-disabled עולה כסף, אז סיים את ה-rotation והשמד אותה. זה פותר את הסיסמה. הקבצים צריכים את השירות השני.</p>`
       )
     },
     {
-      h: t("Cloud KMS: key rings, keys, versions, protection levels, envelope encryption", "Cloud KMS: key rings, keys, versions, רמות הגנה ו-envelope encryption"),
+      h: t("Cloud KMS: a key that never leaves", "Cloud KMS: מפתח שאף פעם לא יוצא"),
       body: t(
-`<ul>
-<li><strong>Key ring</strong>: a named group of keys in one <em>location</em> (a region, a multi-region or <code>global</code>). The location is fixed forever, and must match where the data lives for CMEK.</li>
-<li><strong>Key</strong>: has a purpose (symmetric encrypt/decrypt, asymmetric sign, asymmetric decrypt, MAC, raw encryption), a protection level and an optional rotation schedule. Key names are never reusable, even after deletion.</li>
-<li><strong>Key version</strong>: the actual key material. Encrypt uses the <em>primary</em> version; decrypt finds the right version from the ciphertext automatically, so old data keeps decrypting after rotation.</li>
-<li><strong>Rotation</strong>: <code>--rotation-period 90d</code> creates a new primary version on schedule (symmetric keys only; asymmetric keys are rotated by hand). Rotation does <em>not</em> re-encrypt existing data.</li>
-<li><strong>Destroy</strong>: a version goes to <em>scheduled for destruction</em> for 30 days by default (configurable at key creation; an org policy can enforce a minimum), during which you can restore it. After that the material is gone, and so is every byte encrypted only with it.</li>
-<li><strong>Autokey</strong>: enable it on a folder or project and developers who create a CMEK-capable resource (a bucket, a Cloud SQL instance) get an HSM key created and wired up for them, with the right location and service-agent permissions. It's the recommended way to get CMEK everywhere without a ticket per key.</li>
-</ul>
+`<p>KMS arranges keys in three levels. A <strong>key ring</strong> is a named group in one <em>location</em>: a region, a multi-region or <code>global</code>. The location is fixed forever, and for CMEK it must match the place where the data lives. A <strong>key</strong> has a purpose (symmetric encryption, asymmetric signing or decryption, MAC, raw encryption), a protection level, and possibly a rotation schedule. Its name can never be used again, even after deletion. A <strong>key version</strong> holds the actual key material.</p>
+<p>Versions make rotation painless. Encryption uses the <em>primary</em> version, and decryption finds the right version from the ciphertext, so old data stays readable. <code>--rotation-period 90d</code> creates a new primary on schedule, for symmetric keys only. You rotate asymmetric keys by hand. Rotation does <em>not</em> encrypt the old data again.</p>
+<p><strong>Destroying</strong> a version is the action to fear. It first waits as <em>scheduled for destruction</em>, for 30 days by default. (You can set the delay when you create the key, and an org policy can enforce a minimum.) During the wait you can restore it. After it the key material is gone, and so is every byte that was encrypted only with it.</p>
+<p>How strongly is the key protected? You choose one of these levels, and the price follows:</p>
 <table>
 <tr><th>Protection level</th><th>Where the key lives</th><th>Price per active version / month (as of 2026)</th></tr>
 <tr><td><code>SOFTWARE</code></td><td>Google's KMS, FIPS 140-3 Level 1</td><td>$0.06</td></tr>
 <tr><td><code>HSM</code> (Cloud HSM)</td><td>Google-run multi-tenant HSMs, FIPS 140-2 Level 3</td><td>$1.00 (AES and RSA 2048; EC and larger RSA cost more)</td></tr>
 <tr><td><code>EXTERNAL</code> / <code>EXTERNAL_VPC</code> (Cloud EKM)</td><td>Your external key manager, over the internet or VPC</td><td>$3.00 plus the partner's fees</td></tr>
 </table>
-<p>Cryptographic operations cost $0.03 per 10,000 (some HSM asymmetric operations cost more); rotation and admin operations are free. Default quotas: 60,000 crypto requests per minute per project, and per region 500 per second for HSM symmetric and 50 per second for HSM asymmetric operations.</p>
-<p><strong>Envelope encryption</strong>: KMS encrypt accepts at most 64 KiB, and every call is a network round trip. So you generate a fresh random 256-bit <strong>DEK</strong> locally for each object, encrypt the data with AES-GCM locally, ask KMS to encrypt the DEK with the <strong>KEK</strong> (your KMS key), and store the wrapped DEK next to the ciphertext. To read, KMS decrypts only the small DEK. Google services do exactly this for you when you set CMEK.</p>`,
-`<ul>
-<li><strong>Key ring</strong>: קבוצה עם שם של keys ב-<em>location</em> אחד (region, multi-region או <code>global</code>). ה-location קבוע לתמיד, ובשביל CMEK הוא חייב להתאים למקום שבו המידע יושב.</li>
-<li><strong>Key</strong>: יש לו מטרה (הצפנה ופענוח סימטריים, חתימה אסימטרית, פענוח אסימטרי, MAC, raw encryption), רמת הגנה ולוח rotation אופציונלי. שמות של keys לא חוזרים לשימוש, גם אחרי מחיקה.</li>
-<li><strong>Key version</strong>: חומר המפתח בפועל. הצפנה משתמשת בגרסה ה-<em>primary</em>; פענוח מוצא לבד את הגרסה הנכונה מתוך ה-ciphertext, אז מידע ישן ממשיך להתפענח אחרי rotation.</li>
-<li><strong>Rotation</strong>: עם <code>--rotation-period 90d</code> נוצרת גרסת primary חדשה לפי לוח זמנים (רק ל-keys סימטריים; keys אסימטריים מחליפים ידנית). Rotation <em>לא</em> מצפין מחדש מידע קיים.</li>
-<li><strong>השמדה</strong>: גרסה עוברת למצב <em>scheduled for destruction</em> ל-30 יום כברירת מחדל (אפשר לשנות ביצירת ה-key, ו-org policy יכולה לאכוף מינימום), ובזמן הזה אפשר לשחזר אותה. אחרי זה החומר נעלם, ואיתו כל byte שהוצפן רק איתו.</li>
-<li><strong>Autokey</strong>: מפעילים אותו על folder או project, ומפתחים שיוצרים משאב שתומך ב-CMEK (bucket, instance של Cloud SQL) מקבלים key של HSM שנוצר ומחובר בשבילם, עם ה-location הנכון וההרשאות ל-service agent. זו הדרך המומלצת לקבל CMEK בכל מקום בלי ticket לכל key.</li>
-</ul>
+<p><code>SOFTWARE</code> is enough for most data. Choose the others when a regulation or a customer requires them. On top of that, cryptographic operations cost $0.03 per 10,000 (some HSM asymmetric ones cost more), while rotation and admin operations are free. The default quotas are 60,000 crypto requests per minute per project, and per region 500 per second for HSM symmetric operations and 50 per second for HSM asymmetric ones.</p>
+<p>If every team has to ask for keys, they'll stop asking. <strong>Autokey</strong>, enabled on a folder or a project, solves this. When a developer creates a bucket or a Cloud SQL instance that supports CMEK, an HSM key is created and connected, with the right location and permissions. It's the recommended way to have CMEK everywhere.</p>
+<p>Now our files. KMS encrypts at most 64 KiB per call, and each call goes over the network, so you can't send it a video. <strong>Envelope encryption</strong> solves that. For each object you create a random 256-bit key on your side, the <strong>DEK</strong> (data encryption key), and encrypt the data with it locally, using AES-GCM. Then you ask KMS to encrypt only the DEK with your KMS key, the <strong>KEK</strong> (key encryption key), and store the wrapped DEK next to the data. To read the file, KMS opens just the small DEK. Google services do exactly this when you set CMEK, and <a href="#/lesson/crypto-encryption-practice">Encryption in Practice</a> shows the general method.</p>
+<p>Let's type all of it.</p>`,
+`<p>KMS מסדר מפתחות בשלוש רמות. <strong>Key ring</strong> הוא קבוצה עם שם ב-<em>location</em> אחד: region, multi-region או <code>global</code>. ה-location קבוע לתמיד, ובשביל CMEK הוא חייב להתאים למקום שבו המידע נמצא. ל-<strong>key</strong> יש מטרה (הצפנה סימטרית, חתימה או פענוח אסימטריים, MAC, raw encryption), רמת הגנה, ואולי לוח זמנים ל-rotation. אי אפשר להשתמש שוב בשם שלו, גם אחרי מחיקה. <strong>Key version</strong> מחזיקה את חומר המפתח עצמו.</p>
+<p>הגרסאות הופכות את ה-rotation לפשוט. הצפנה משתמשת בגרסת ה-<em>primary</em>, ופענוח מוצא את הגרסה הנכונה לפי ה-ciphertext, ולכן מידע ישן נשאר קריא. <code>--rotation-period 90d</code> יוצר primary חדש לפי לוח זמנים, רק למפתחות סימטריים. מפתחות אסימטריים מחליפים ידנית. ה-rotation <em>לא</em> מצפין מחדש את המידע הישן.</p>
+<p><strong>השמדה</strong> של גרסה היא הפעולה שצריך לחשוש ממנה. קודם היא מחכה במצב <em>scheduled for destruction</em>, 30 יום כברירת מחדל. (אפשר לקבוע את ההשהיה כשיוצרים את המפתח, ו-org policy יכול לאכוף מינימום.) בזמן ההמתנה אפשר לשחזר אותה. אחריה חומר המפתח איננו, וגם כל byte שהוצפן רק איתו.</p>
+<p>כמה חזק מוגן המפתח? בוחרים אחת מהרמות האלה, והמחיר בהתאם:</p>
 <table>
 <tr><th>רמת הגנה</th><th>איפה המפתח יושב</th><th>מחיר לגרסה פעילה בחודש (נכון ל-2026)</th></tr>
 <tr><td><code>SOFTWARE</code></td><td>ה-KMS של Google, FIPS 140-3 Level 1</td><td>$0.06</td></tr>
 <tr><td><code>HSM</code> (Cloud HSM)</td><td>HSMs משותפים ש-Google מפעילים, FIPS 140-2 Level 3</td><td>$1.00 (ל-AES ול-RSA 2048; EC ו-RSA גדול יותר עולים יותר)</td></tr>
 <tr><td><code>EXTERNAL</code> / <code>EXTERNAL_VPC</code> (Cloud EKM)</td><td>מנהל המפתחות החיצוני שלך, דרך האינטרנט או VPC</td><td>$3.00 ועוד העמלות של השותף</td></tr>
 </table>
-<p>פעולות קריפטוגרפיות עולות $0.03 ל-10,000 (חלק מהפעולות האסימטריות ב-HSM יקרות יותר); rotation ופעולות ניהול בחינם. Quotas ברירת מחדל: 60,000 בקשות קריפטו בדקה לכל project, ולכל region 500 בשנייה לפעולות HSM סימטריות ו-50 בשנייה לאסימטריות.</p>
-<p><strong>Envelope encryption</strong>: הצפנה ב-KMS מקבלת לכל היותר 64 KiB, וכל קריאה היא round trip ברשת. לכן מייצרים מקומית <strong>DEK</strong> אקראי חדש של 256 bit לכל אובייקט, מצפינים את המידע מקומית עם AES-GCM, מבקשים מ-KMS להצפין את ה-DEK עם ה-<strong>KEK</strong> (ה-key שלך ב-KMS), ושומרים את ה-DEK העטוף ליד ה-ciphertext. כדי לקרוא, KMS מפענח רק את ה-DEK הקטן. שירותי Google עושים בדיוק את זה בשבילך כשמגדירים CMEK.</p>`
+<p>הרמה <code>SOFTWARE</code> מספיקה לרוב המידע. בחר באחרות כשרגולציה או לקוח דורשים אותן. מעבר לזה, פעולות קריפטוגרפיות עולות $0.03 לכל 10,000 (חלק מהפעולות האסימטריות ב-HSM יקרות יותר), ואילו rotation ופעולות ניהול הן בחינם. ה-quotas כברירת מחדל הם 60,000 בקשות crypto בדקה לפרויקט, ולכל region 500 בשנייה לפעולות סימטריות ב-HSM ו-50 בשנייה לאסימטריות.</p>
+<p>אם כל צוות צריך לבקש מפתחות, הצוותים יפסיקו לבקש. <strong>Autokey</strong>, שמדליקים על folder או על פרויקט, פותר את זה. כשמפתח יוצר bucket או Cloud SQL instance שתומכים ב-CMEK, נוצר ומחובר מפתח HSM, עם ה-location וההרשאות הנכונים. זאת הדרך המומלצת לקבל CMEK בכל מקום.</p>
+<p>עכשיו הקבצים שלנו. KMS מצפין עד 64 KiB בכל קריאה, וכל קריאה עוברת ברשת, ולכן אי אפשר לשלוח לו סרטון. <strong>Envelope encryption</strong> פותר את זה. לכל אובייקט יוצרים אצלך מפתח אקראי של 256 ביט, ה-<strong>DEK</strong> (data encryption key), ומצפינים איתו את המידע מקומית, עם AES-GCM. אחר כך מבקשים מ-KMS להצפין רק את ה-DEK עם מפתח ה-KMS שלך, ה-<strong>KEK</strong> (key encryption key), ושומרים את ה-DEK העטוף ליד המידע. כדי לקרוא את הקובץ, KMS פותח רק את ה-DEK הקטן. השירותים של Google עושים בדיוק את זה כשמגדירים CMEK, והשיעור <a href="#/lesson/crypto-encryption-practice">הצפנה בפועל</a> מראה את השיטה הכללית.</p>
+<p>בוא נקליד את הכול.</p>`
       )
     },
     {
-      h: t("Hands-on: secrets, keys, IAM and code", "Hands-on: secrets, keys, IAM וקוד"),
+      h: t("The password and the key, step by step", "הסיסמה והמפתח, צעד אחר צעד"),
       body: t(
-`<pre># Secret Manager
+`<p>The first half handles the password and the second half the key. In the first, follow the versions: create, add, list, disable:</p>
+<pre># Secret Manager
 $ printf 'S3cr3t-v1' | gcloud secrets create db-pass --replication-policy automatic --data-file=-
 $ printf 'S3cr3t-v2' | gcloud secrets versions add db-pass --data-file=-
 $ gcloud secrets versions list db-pass
@@ -519,7 +550,8 @@ $ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpos
 $ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \\
     --plaintext-file dek.bin --ciphertext-file dek.bin.wrapped
 $ gcloud kms keys versions list --key data-kek --keyring app --location europe-west1</pre>
-<p>Terraform: a secret with user-managed replication, CMEK and one accessor:</p>
+<p><code>printf</code> is used and not <code>echo</code>, because <code>echo</code> adds a line break that would become part of the password. Version 1 is disabled and not destroyed, exactly the safe order from before. The binding gives one service account access to one secret. In the second half, <code>kms encrypt</code> receives a small file, <code>dek.bin</code>, which is a data key and not the data.</p>
+<p>In Terraform, the secret is kept in one region, encrypted with your own key, and readable by one account. Compare the two resources: the first describes the secret, the second says who reads it:</p>
 <pre>resource "google_secret_manager_secret" "db_pass" {
   secret_id = "db-pass"
   replication {
@@ -542,7 +574,8 @@ resource "google_secret_manager_secret_iam_member" "api_reads_db_pass" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com"
 }</pre>
-<p>Python: read a pinned secret version, and wrap a local data key with KMS:</p>
+<p>Notice what's missing. The value of the password isn't in the code, because it would normally be saved in the Terraform state too. Add it separately, as we did with <code>gcloud</code>.</p>
+<p>The application code does both jobs. First it reads a fixed version of the password, then it wraps a new data key:</p>
 <pre>import os
 from google.cloud import secretmanager, kms
 
@@ -554,8 +587,11 @@ KEK = "projects/contoso-prod/locations/europe-west1/keyRings/app/cryptoKeys/data
 dek = os.urandom(32)                                   # fresh DEK per object
 wrapped = kms.KeyManagementServiceClient().encrypt(
     request={"name": KEK, "plaintext": dek}).ciphertext
-# encrypt the data locally with AES-GCM(dek), store wrapped next to it, drop dek</pre>`,
-`<pre># Secret Manager
+# encrypt the data locally with AES-GCM(dek), store wrapped next to it, drop dek</pre>
+<p>In the second part KMS sees only 32 bytes. The file never leaves your program, and the KMS key never enters it.</p>
+<p>The reviewer's two questions have answers. What's left is the file that started all this.</p>`,
+`<p>החצי הראשון מטפל בסיסמה והחצי השני במפתח. בראשון, עקוב אחרי הגרסאות: יצירה, הוספה, רשימה, כיבוי:</p>
+<pre># Secret Manager
 $ printf 'S3cr3t-v1' | gcloud secrets create db-pass --replication-policy automatic --data-file=-
 $ printf 'S3cr3t-v2' | gcloud secrets versions add db-pass --data-file=-
 $ gcloud secrets versions list db-pass
@@ -578,7 +614,8 @@ $ gcloud kms keys create data-kek --keyring app --location europe-west1 --purpos
 $ gcloud kms encrypt --key data-kek --keyring app --location europe-west1 \\
     --plaintext-file dek.bin --ciphertext-file dek.bin.wrapped
 $ gcloud kms keys versions list --key data-kek --keyring app --location europe-west1</pre>
-<p>Terraform: secret עם user-managed replication, CMEK ו-accessor אחד:</p>
+<p>משתמשים ב-<code>printf</code> ולא ב-<code>echo</code>, כי <code>echo</code> מוסיף ירידת שורה שהייתה הופכת לחלק מהסיסמה. גרסה 1 עוברת ל-disabled ולא מושמדת, בדיוק הסדר הבטוח מקודם. ה-binding נותן ל-service account אחד גישה ל-secret אחד. בחצי השני, <code>kms encrypt</code> מקבל קובץ קטן בשם <code>dek.bin</code>, שהוא data key ולא המידע עצמו.</p>
+<p>ב-Terraform ה-secret נשמר ב-region אחד, מוצפן עם מפתח משלך, וחשבון אחד יכול לקרוא אותו. השווה בין שני ה-resources: הראשון מתאר את ה-secret, והשני אומר מי קורא אותו:</p>
 <pre>resource "google_secret_manager_secret" "db_pass" {
   secret_id = "db-pass"
   replication {
@@ -601,7 +638,8 @@ resource "google_secret_manager_secret_iam_member" "api_reads_db_pass" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:api-sa@contoso-prod.iam.gserviceaccount.com"
 }</pre>
-<p>Python: קריאה של גרסת secret קבועה, ועטיפה של data key מקומי עם KMS:</p>
+<p>שים לב מה חסר. הערך של הסיסמה לא נמצא בקוד, כי בדרך כלל הוא היה נשמר גם ב-state של Terraform. הוסף אותו בנפרד, כמו שעשינו עם <code>gcloud</code>.</p>
+<p>קוד האפליקציה עושה את שתי העבודות. קודם הוא קורא גרסה קבועה של הסיסמה, ואז הוא עוטף data key חדש:</p>
 <pre>import os
 from google.cloud import secretmanager, kms
 
@@ -613,61 +651,64 @@ KEK = "projects/contoso-prod/locations/europe-west1/keyRings/app/cryptoKeys/data
 dek = os.urandom(32)                                   # fresh DEK per object
 wrapped = kms.KeyManagementServiceClient().encrypt(
     request={"name": KEK, "plaintext": dek}).ciphertext
-# encrypt the data locally with AES-GCM(dek), store wrapped next to it, drop dek</pre>`
+# encrypt the data locally with AES-GCM(dek), store wrapped next to it, drop dek</pre>
+<p>בחלק השני KMS רואה רק 32 bytes. הקובץ לא יוצא מהתוכנית שלך, ומפתח ה-KMS לא נכנס אליה.</p>
+<p>לשתי השאלות של הביקורת יש תשובות. נשאר הקובץ שהתחיל את כל זה.</p>`
       )
     },
     {
-      h: t("Security, networking and Workload Identity Federation", "אבטחה, רשת ו-Workload Identity Federation"),
+      h: t("Getting rid of the JSON key", "נפטרים מה-JSON key"),
       body: t(
-`<ul>
-<li><strong>IAM per secret, not per project</strong>: <code>roles/secretmanager.secretAccessor</code> on the one secret a workload needs. Granting it at project level lets every service read every secret. Admins get <code>secretmanager.admin</code> <em>without</em> accessor if they shouldn't read values. In KMS, split <code>cloudkms.admin</code> (manage keys, can't use them) from <code>cloudkms.cryptoKeyEncrypterDecrypter</code> (use, can't manage).</li>
-<li><strong>Audit</strong>: turn on Data Access audit logs for Secret Manager and KMS. Admin Activity logs are always on, but <code>AccessSecretVersion</code> and decrypt calls only show up in Data Access logs.</li>
-<li><strong>CMEK</strong>: Secret Manager encrypts with Google-managed keys by default; CMEK adds your KMS key. With automatic replication the key must be in the <code>global</code> location; with user-managed replication you need a key per replica region. Disable the key and the secrets become unreadable: a kill switch, and an outage if done by mistake.</li>
-<li><strong>Network</strong>: both APIs are Google APIs. Reach them privately with Private Google Access or a Private Service Connect endpoint for Google APIs, and put the projects in a <strong>VPC Service Controls</strong> perimeter so a stolen token can't read secrets from outside your network.</li>
-<li><strong>No service-account JSON keys</strong>. A key file is a password that never expires and ends up in git, CI variables and laptops. Instead:
+`<p>A service-account key file is a password that never expires, and it finds its way into git, CI variables and laptops. The replacement depends on where the code runs:</p>
 <ul>
-<li>On Google Cloud (Cloud Run, GCE, Cloud Build): attach a service account; tokens come from the metadata server.</li>
-<li>On GKE: <strong>Workload Identity Federation for GKE</strong>. A Kubernetes service account gets IAM roles directly, as the principal <code>principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/PROJECT_ID.svc.id.goog/subject/ns/NAMESPACE/sa/KSA</code>.</li>
-<li>From GitHub Actions, GitLab, AWS or Azure: <strong>Workload Identity Federation</strong>. A pool + OIDC/SAML provider trusts the external token, with an attribute condition (for example <code>assertion.repository_owner=='contoso'</code>) so only your repos qualify.</li>
-<li>Enforce it: org policy <code>iam.disableServiceAccountKeyCreation</code>.</li>
-</ul></li>
+<li><strong>On Google Cloud</strong> (Cloud Run, GCE, Cloud Build), attach a service account. The tokens come from the metadata server.</li>
+<li><strong>On GKE</strong>, use Workload Identity Federation for GKE. A Kubernetes service account gets IAM roles directly, as the principal <code>principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/PROJECT_ID.svc.id.goog/subject/ns/NAMESPACE/sa/KSA</code>.</li>
+<li><strong>From GitHub Actions, GitLab, AWS or Azure</strong>, use <strong>Workload Identity Federation</strong>. A pool with an OIDC or SAML provider trusts the token that the other system already issues, and an attribute condition limits it to your own repositories.</li>
 </ul>
+<p>Our <code>deployer-key.json</code> is the third case. The commands create the pool, then a provider that trusts GitHub, and then give one repository access to one secret. Look for the condition:</p>
 <pre>$ gcloud iam workload-identity-pools create github --location global
 $ gcloud iam workload-identity-pools providers create-oidc gh --location global \\
     --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \\
     --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \\
     --attribute-condition "assertion.repository_owner=='contoso'"
 $ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \\
-    --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>`,
-`<ul>
-<li><strong>IAM לכל secret, לא לכל project</strong>: <code>roles/secretmanager.secretAccessor</code> רק על ה-secret שה-workload צריך. אם נותנים את זה ברמת ה-project, כל service קורא כל secret. אדמינים מקבלים <code>secretmanager.admin</code> <em>בלי</em> accessor אם הם לא אמורים לראות ערכים. ב-KMS מפרידים בין <code>cloudkms.admin</code> (מנהל keys ולא משתמש בהם) לבין <code>cloudkms.cryptoKeyEncrypterDecrypter</code> (משתמש ולא מנהל).</li>
-<li><strong>Audit</strong>: מדליקים Data Access audit logs ל-Secret Manager ול-KMS. לוגים של Admin Activity תמיד דלוקים, אבל קריאות <code>AccessSecretVersion</code> ופענוחים מופיעים רק ב-Data Access logs.</li>
-<li><strong>CMEK</strong>: Secret Manager מצפין כברירת מחדל עם מפתחות ש-Google מנהלים; CMEK מוסיף את ה-key שלך מ-KMS. עם automatic replication ה-key חייב להיות ב-location <code>global</code>; עם user-managed replication צריך key לכל region של replica. אם מנטרלים את ה-key, ה-secrets הופכים לבלתי קריאים: זה kill switch, וגם outage אם זה קרה בטעות.</li>
-<li><strong>רשת</strong>: שני ה-APIs הם Google APIs. מגיעים אליהם באופן פרטי עם Private Google Access או עם endpoint של Private Service Connect ל-Google APIs, ושמים את ה-projects בתוך perimeter של <strong>VPC Service Controls</strong>, כדי ש-token גנוב לא יוכל לקרוא secrets מחוץ לרשת שלך.</li>
-<li><strong>בלי JSON keys של service accounts</strong>. קובץ key הוא סיסמה שלא פגה אף פעם, ובסוף הוא מגיע ל-git, למשתני CI ולמחשבים ניידים. במקום זה:
+    --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>
+<p>Without <code>assertion.repository_owner=='contoso'</code> the provider would accept tokens from any repository on GitHub. After this works, delete the key, and turn on the org policy <code>iam.disableServiceAccountKeyCreation</code> so that nobody creates the next one.</p>
+<p>Then check who can do what. Give <code>roles/secretmanager.secretAccessor</code> <strong>on the one secret</strong> that a workload needs, because at project level every service can read every secret. An administrator who shouldn't read values gets <code>secretmanager.admin</code> <em>without</em> the accessor role. KMS separates the same way: <code>cloudkms.admin</code> manages keys and can't use them, and <code>cloudkms.cryptoKeyEncrypterDecrypter</code> uses them and can't manage.</p>
+<p>To know who read what, turn on <strong>Data Access audit logs</strong>. Admin Activity logs are always on, but <code>AccessSecretVersion</code> and decrypt calls appear only in the Data Access logs.</p>
+<p><strong>CMEK for the secrets themselves</strong> is possible too. By default Secret Manager uses keys that Google manages. With automatic replication your key must be in the <code>global</code> location, and with user-managed replication you need one in each region. When you disable that key, the secrets become unreadable. That's an emergency switch when you mean it and an outage when you don't.</p>
+<p>Finally the <strong>network</strong>. Both services are Google APIs, so reach them through Private Google Access or a Private Service Connect endpoint. Put the projects in a <strong>VPC Service Controls</strong> perimeter, and a stolen token can't read secrets from outside.</p>
+<p>It's safe. Will it stay up, and what does it cost?</p>`,
+`<p>קובץ key של service account הוא סיסמה שאף פעם לא פגה, והוא מוצא את דרכו ל-git, למשתני CI ולמחשבים ניידים. התחליף תלוי במקום שבו הקוד רץ:</p>
 <ul>
-<li>בתוך Google Cloud (Cloud Run, GCE, Cloud Build): מצמידים service account, וה-tokens מגיעים משרת ה-metadata.</li>
-<li>ב-GKE: <strong>Workload Identity Federation for GKE</strong>. Kubernetes service account מקבל IAM roles ישירות, כ-principal מהצורה <code>principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/PROJECT_ID.svc.id.goog/subject/ns/NAMESPACE/sa/KSA</code>.</li>
-<li>מ-GitHub Actions, GitLab, AWS או Azure: <strong>Workload Identity Federation</strong>. Pool ועוד provider של OIDC/SAML סומכים על ה-token החיצוני, עם attribute condition (למשל <code>assertion.repository_owner=='contoso'</code>) כדי שרק ה-repos שלך יעברו.</li>
-<li>אוכפים את זה עם ה-org policy <code>iam.disableServiceAccountKeyCreation</code>.</li>
-</ul></li>
+<li><strong>ב-Google Cloud</strong> (Cloud Run, GCE, Cloud Build), הצמד service account. ה-tokens מגיעים מה-metadata server.</li>
+<li><strong>ב-GKE</strong>, השתמש ב-Workload Identity Federation for GKE. ל-service account של Kubernetes נותנים IAM roles ישירות, בתור ה-principal הזה: <code>principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/PROJECT_ID.svc.id.goog/subject/ns/NAMESPACE/sa/KSA</code>.</li>
+<li><strong>מ-GitHub Actions, מ-GitLab, מ-AWS או מ-Azure</strong>, השתמש ב-<strong>Workload Identity Federation</strong>. Pool עם provider של OIDC או SAML סומך על ה-token שהמערכת השנייה כבר מנפיקה, ו-attribute condition מגביל אותו ל-repositories שלך.</li>
 </ul>
+<p>ה-<code>deployer-key.json</code> שלנו הוא המקרה השלישי. הפקודות יוצרות את ה-pool, אחר כך provider שסומך על GitHub, ואז נותנות ל-repository אחד גישה ל-secret אחד. חפש את התנאי:</p>
 <pre>$ gcloud iam workload-identity-pools create github --location global
 $ gcloud iam workload-identity-pools providers create-oidc gh --location global \\
     --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com \\
     --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \\
     --attribute-condition "assertion.repository_owner=='contoso'"
 $ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.secretAccessor \\
-    --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>`
+    --member "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/contoso/api"</pre>
+<p>בלי <code>assertion.repository_owner=='contoso'</code> ה-provider היה מקבל tokens מכל repository ב-GitHub. אחרי שזה עובד, מחק את ה-key, והדלק את ה-org policy בשם <code>iam.disableServiceAccountKeyCreation</code> כדי שאף אחד לא ייצור את הבא.</p>
+<p>אחר כך בדוק מי יכול לעשות מה. תן <code>roles/secretmanager.secretAccessor</code> <strong>על ה-secret האחד</strong> שה-workload צריך, כי ברמת הפרויקט כל service יכול לקרוא כל secret. מנהל שלא אמור לקרוא ערכים מקבל <code>secretmanager.admin</code> <em>בלי</em> ה-role של accessor. גם ב-KMS יש אותה הפרדה: <code>cloudkms.admin</code> מנהל מפתחות ולא יכול להשתמש בהם, ו-<code>cloudkms.cryptoKeyEncrypterDecrypter</code> משתמש בהם ולא יכול לנהל.</p>
+<p>כדי לדעת מי קרא מה, הדלק <strong>Data Access audit logs</strong>. ה-Admin Activity logs תמיד דולקים, אבל <code>AccessSecretVersion</code> וקריאות פענוח מופיעים רק ב-Data Access logs.</p>
+<p>אפשר גם <strong>CMEK ל-secrets עצמם</strong>. כברירת מחדל Secret Manager משתמש במפתחות ש-Google מנהלת. עם automatic replication המפתח שלך חייב להיות ב-location בשם <code>global</code>, ועם user-managed replication צריך מפתח בכל region. כשמכבים את המפתח הזה, אי אפשר לקרוא את ה-secrets. זה מתג חירום כשמתכוונים לזה, ותקלה כשלא.</p>
+<p>ולבסוף ה<strong>רשת</strong>. שני השירותים הם Google APIs, אז גש אליהם דרך Private Google Access או endpoint של Private Service Connect. שים את הפרויקטים ב-perimeter של <strong>VPC Service Controls</strong>, ו-token גנוב לא יוכל לקרוא secrets מבחוץ.</p>
+<p>זה בטוח. האם זה יישאר באוויר, וכמה זה עולה?</p>`
       )
     },
     {
-      h: t("Scale, reliability, cost and equivalents", "Scale, אמינות, עלות ומקבילים"),
+      h: t("Living with it: limits, cost and other clouds", "לחיות עם זה: מגבלות, עלות ועננים אחרים"),
       body: t(
-`<p><strong>Scale</strong>: 90,000 secret accesses per minute per project sounds like a lot until 400 pods fetch 5 secrets on every request. Read secrets at startup (or mount them) and cache them in memory; refresh on a timer or on a rotation event. For KMS, envelope encryption keeps you to one call per object, not per read of every block, and the 500 QPS per region HSM quota is the one people hit.</p>
-<p><strong>Reliability</strong>: both are regional or multi-regional services with high availability built in. Your failure modes are self-inflicted: a destroyed secret version still referenced by a pinned deployment, a disabled CMEK key, a KMS key ring in a region that doesn't match the data, or an expired secret TTL. Put an org-policy minimum on the destroy delay and alert on <code>DestroyCryptoKeyVersion</code> and <code>DisableSecretVersion</code> in audit logs.</p>
-<p><strong>Cost</strong>: usually small. Napkin: 200 secrets × 3 kept versions × automatic replication = 600 versions × $0.06 ≈ $36 a month; 50 million accesses ≈ $150. That second number is the surprise: it comes from fetching on every request. With user-managed replication in 3 regions the version cost triples. KMS: 100 HSM keys ≈ $100 a month, plus rotations creating versions that stay active (and billed) until you destroy them.</p>
-<p><strong>Alert on</strong>: secret access errors (PERMISSION_DENIED, FAILED_PRECONDITION on disabled versions), KMS request errors and quota usage per region, upcoming key-version destruction, rotation messages that were published but produced no new version (a rotation function that silently failed), and any service-account key creation.</p>
+`<p>90,000 secret reads per minute per project sounds like a lot, until 400 pods fetch 5 secrets on every request. Read secrets at startup (or mount them), keep them in memory, and refresh on a timer or on a rotation message. In KMS, envelope encryption needs one call per object and not one per block. The quota people really hit is the 500 per second per region for HSM.</p>
+<p>Both services have high availability built in, so <strong>most failures are ones you cause</strong>. Someone destroys a version that a deployment still names. Someone disables a CMEK key. A key ring is in a region that doesn't match the data. A secret reaches its TTL. Set a minimum destroy delay with an org policy, and alert on <code>DestroyCryptoKeyVersion</code> and <code>DisableSecretVersion</code> in the audit logs.</p>
+<p><strong>The cost</strong> is usually small. 200 secrets with 3 kept versions and automatic replication are 600 versions × $0.06, about $36 a month. But 50 million reads cost about $150, and that's the surprise, because it comes from fetching on every request. User-managed replication in 3 regions triples the version cost. In KMS, 100 HSM keys are about $100 a month, and each rotation adds a version that stays active, and billed, until you destroy it.</p>
+<p><strong>Alert on</strong> failed secret reads (<code>PERMISSION_DENIED</code>, or <code>FAILED_PRECONDITION</code> on a disabled version), on KMS errors and quota per region, on key versions about to be destroyed, and on any new service-account key. Also catch a rotation message that wasn't followed by a new version, because it means that your rotation function failed silently.</p>
+<p>On other clouds the pieces have these names. The first row holds the difference that matters most in daily work:</p>
 <table>
 <tr><th>Google Cloud</th><th>AWS</th><th>Azure</th><th>Key difference</th></tr>
 <tr><td>Secret Manager</td><td>Secrets Manager (and SSM Parameter Store)</td><td>Key Vault secrets</td><td>AWS Secrets Manager can run rotation Lambdas for you (RDS built in); Google only notifies</td></tr>
@@ -675,11 +716,14 @@ $ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.
 <tr><td>Cloud EKM</td><td>KMS External Key Store (XKS)</td><td>Managed HSM, key import (BYOK)</td><td>EKM keeps the key fully outside Google</td></tr>
 <tr><td>Workload Identity Federation</td><td>IAM OIDC providers + IRSA / EKS Pod Identity</td><td>Workload identity federation on managed identities</td><td>Same idea everywhere: trade an external token for short-lived cloud credentials</td></tr>
 </table>
-<p><strong>Migrating from AWS</strong>: Secrets Manager rotation Lambdas become a Pub/Sub-triggered Cloud Run function you write; KMS key policies become IAM bindings on the key; per-request <code>GetSecretValue</code> habits should become startup reads plus cache.</p>`,
-`<p><strong>Scale</strong>: 90,000 גישות ל-secrets בדקה לכל project נשמע הרבה, עד ש-400 Pod-ים מושכים 5 secrets בכל בקשה. קוראים secrets בעלייה (או עושים להם mount) ושומרים אותם בזיכרון; מרעננים לפי טיימר או לפי event של rotation. ב-KMS, envelope encryption שומר על קריאה אחת לכל אובייקט ולא לכל קריאה של כל block, וה-quota של 500 QPS לכל region ב-HSM היא זו שאנשים נתקלים בה.</p>
-<p><strong>אמינות</strong>: שני השירותים אזוריים או multi-regional עם זמינות גבוהה מובנית. תקלות אצלך הן תוצרת בית: גרסת secret שהושמדה ועדיין מוצמדת ל-deployment, key של CMEK שנוטרל, key ring ב-region שלא מתאים למידע, או TTL של secret שפג. מגדירים ב-org policy מינימום לזמן ההשמדה, ומתריעים על <code>DestroyCryptoKeyVersion</code> ועל <code>DisableSecretVersion</code> ב-audit logs.</p>
-<p><strong>עלות</strong>: בדרך כלל קטנה. חשבון מהיר: 200 secrets כפול 3 גרסאות שנשמרות, ב-automatic replication, זה 600 גרסאות כפול $0.06, בערך $36 בחודש; 50 מיליון גישות זה בערך $150. המספר השני הוא ההפתעה, והוא נובע ממשיכה בכל בקשה. עם user-managed replication בשלושה regions עלות הגרסאות משולשת. ב-KMS: 100 keys של HSM זה בערך $100 בחודש, ועוד rotations שיוצרים גרסאות שנשארות פעילות (ומחויבות) עד שמשמידים אותן.</p>
-<p><strong>על מה להתריע</strong>: שגיאות גישה ל-secrets (PERMISSION_DENIED, ו-FAILED_PRECONDITION על גרסאות disabled), שגיאות בקשות ל-KMS וניצול quota לכל region, השמדה מתוכננת של key versions, הודעות rotation שפורסמו בלי שנוצרה גרסה חדשה (פונקציית rotation שנכשלה בשקט), וכל יצירה של service-account key.</p>
+<p><strong>When you migrate from AWS</strong>, rotation Lambdas of Secrets Manager become a Cloud Run function that you write and Pub/Sub triggers. KMS key policies become IAM bindings on the key. And code that calls <code>GetSecretValue</code> on every request should read at startup and cache.</p>
+<p>So here's what you tell the reviewer. The password is in Secret Manager, readable by one account, and every read is logged. The files are encrypted with data keys that only our KMS key can open. CI has no key to leak. Remember two things for later: disable before you destroy, and rotation is a message that somebody has to answer.</p>
+<p>To continue, read <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity & Secrets at Scale</a> for many teams and clusters, or see how <a href="#/lesson/gcp-cloud-run">Cloud Run</a> attaches these secrets to a service.</p>`,
+`<p>המגבלה, 90,000 קריאות של secrets בדקה לפרויקט, נשמעת הרבה, עד ש-400 Pods מביאים 5 secrets בכל בקשה. קרא secrets בעלייה (או חבר אותם כ-mount), שמור אותם בזיכרון, ורענן לפי טיימר או לפי הודעת rotation. ב-KMS, envelope encryption צריך קריאה אחת לאובייקט ולא אחת לכל בלוק. ה-quota שאנשים באמת פוגעים בו הוא 500 בשנייה לכל region ב-HSM.</p>
+<p>בשני השירותים זמינות גבוהה מובנית, ולכן <strong>את רוב הכשלים אתה גורם בעצמך</strong>. מישהו משמיד גרסה ש-deployment עוד מצביע עליה. מישהו מכבה מפתח CMEK. ה-key ring נמצא ב-region שלא מתאים למידע. Secret מגיע ל-TTL שלו. קבע מינימום להשהיית ההשמדה עם org policy, והגדר התראה על <code>DestroyCryptoKeyVersion</code> ועל <code>DisableSecretVersion</code> ב-audit logs.</p>
+<p><strong>העלות</strong> בדרך כלל קטנה. 200 secrets עם 3 גרסאות שמורות ו-automatic replication הם 600 גרסאות, כפול $0.06, בערך $36 בחודש. אבל 50 מיליון קריאות עולות בערך $150, וזאת ההפתעה, כי הן מגיעות מקריאה בכל בקשה. User-managed replication ב-3 regions משלש את עלות הגרסאות. ב-KMS, 100 מפתחות HSM עולים בערך $100 בחודש, וכל rotation מוסיף גרסה שנשארת פעילה, ומחויבת, עד שמשמידים אותה.</p>
+<p><strong>הגדר התראות</strong> על קריאות secret שנכשלו (<code>PERMISSION_DENIED</code>, או <code>FAILED_PRECONDITION</code> על גרסה שכובתה), על שגיאות ו-quota של KMS לכל region, על גרסאות מפתח שעומדות להיות מושמדות, ועל כל key חדש של service account. תפוס גם הודעת rotation שלא הגיעה אחריה גרסה חדשה, כי זה אומר שפונקציית ה-rotation שלך נכשלה בשקט.</p>
+<p>בעננים אחרים לחלקים יש את השמות האלה. בשורה הראשונה נמצא ההבדל הכי חשוב לעבודה היומיומית:</p>
 <table>
 <tr><th>Google Cloud</th><th>AWS</th><th>Azure</th><th>ההבדל המרכזי</th></tr>
 <tr><td>Secret Manager</td><td>Secrets Manager (וגם SSM Parameter Store)</td><td>Key Vault secrets</td><td>ב-AWS Secrets Manager יכול להריץ בשבילך Lambdas של rotation (עם תמיכה מובנית ב-RDS); ב-Google יש רק התראה</td></tr>
@@ -687,7 +731,9 @@ $ gcloud secrets add-iam-policy-binding deploy-token --role roles/secretmanager.
 <tr><td>Cloud EKM</td><td>KMS External Key Store (XKS)</td><td>Managed HSM, ייבוא keys (BYOK)</td><td>ב-EKM ה-key נשאר לגמרי מחוץ ל-Google</td></tr>
 <tr><td>Workload Identity Federation</td><td>IAM OIDC providers ועוד IRSA או EKS Pod Identity</td><td>Workload identity federation על managed identities</td><td>אותו רעיון בכל מקום: מחליפים token חיצוני ב-credentials קצרי-חיים של הענן</td></tr>
 </table>
-<p><strong>מעבר מ-AWS</strong>: Lambdas של rotation ב-Secrets Manager הופכות ל-Cloud Run function שאתה כותב ומופעלת מ-Pub/Sub; key policies של KMS הופכות ל-IAM bindings על ה-key; ההרגל לקרוא <code>GetSecretValue</code> בכל בקשה צריך להפוך לקריאה בעלייה ועוד cache.</p>`
+<p><strong>כשעוברים מ-AWS</strong>, ה-Lambdas של rotation ב-Secrets Manager הופכות ל-Cloud Run function שאתה כותב ו-Pub/Sub מפעיל. KMS key policies הופכים ל-IAM bindings על המפתח. וקוד שקורא ל-<code>GetSecretValue</code> בכל בקשה צריך לקרוא בעלייה ולשמור ב-cache.</p>
+<p>אז זה מה שאתה עונה לביקורת. הסיסמה נמצאת ב-Secret Manager, חשבון אחד יכול לקרוא אותה, וכל קריאה נרשמת. הקבצים מוצפנים עם data keys שרק מפתח ה-KMS שלנו פותח. ל-CI אין key שיכול לדלוף. זכור שני דברים להמשך: מכבים לפני שמשמידים, ו-rotation הוא הודעה שמישהו חייב לענות עליה.</p>
+<p>להמשך, קרא על <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity וסודות ב-scale</a> כשיש הרבה צוותים ו-clusters, או ראה איך <a href="#/lesson/gcp-cloud-run">Cloud Run</a> מחבר את ה-secrets האלה ל-service.</p>`
       )
     }
   ],
@@ -764,16 +810,22 @@ INFRA.lessons.push({
     "Cloud SQL is managed MySQL, PostgreSQL and SQL Server on a VM with a persistent disk. Enterprise Plus adds a data cache, a 99.99% SLA that includes maintenance, sub-second maintenance downtime, 35-day PITR and managed connection pooling; Enterprise is cheaper with a 99.95% SLA and short maintenance blips. HA is a standby in a second zone with synchronous disk replication and roughly 60 seconds of failover; read replicas are asynchronous. Connect through the Auth Proxy or a language connector over private IP or Private Service Connect, ideally with IAM database authentication. Storage grows automatically and shrinking needs downtime.",
     "Cloud SQL הוא MySQL, PostgreSQL ו-SQL Server מנוהלים על VM עם persistent disk. Enterprise Plus מוסיף data cache, SLA של 99.99% שכולל maintenance, downtime של פחות משנייה ב-maintenance, PITR של 35 יום ו-connection pooling מנוהל; Enterprise זול יותר, עם SLA של 99.95% והפסקות קצרות ב-maintenance. HA הוא standby ב-zone שני עם replication סינכרוני לדיסק ו-failover של בערך 60 שניות; read replicas הם אסינכרוניים. מתחברים דרך ה-Auth Proxy או connector של השפה, על private IP או Private Service Connect, ועדיף עם IAM database authentication. ה-storage גדל אוטומטית, ולהקטין אותו דורש downtime."
   ),
+  intro: t(
+`<p>The orders database has run on Cloud SQL for a year, and nobody thought about it much. Then comes a planning meeting with three questions. Will we be down when a zone fails? Somebody deleted a table in staging, could we recover if it happened in production? And why does the database say it has no free connections every time Cloud Run scales up?</p>
+<p>"It's managed" doesn't answer any of them. Google takes care of the machine and the patches, but the edition, the standby, the backups and the way applications connect are your choices. In this lesson we'll go through them on one PostgreSQL instance. By the end you'll be able to answer all three questions, with numbers.</p>`,
+`<p>ה-database של ההזמנות רץ על Cloud SQL כבר שנה, ואף אחד לא חשב עליו יותר מדי. ואז מגיעה ישיבת תכנון עם שלוש שאלות. האם נהיה למטה כש-zone נופל? מישהו מחק טבלה ב-staging, האם היינו מצליחים לשחזר אם זה היה קורה בפרודקשן? ולמה ה-database אומר שאין חיבורים פנויים בכל פעם ש-Cloud Run גדל?</p>
+<p>התשובה "זה מנוהל" לא עונה על אף אחת מהן. Google מטפלת במכונה ובעדכונים, אבל ה-edition, ה-standby, הגיבויים והדרך שבה אפליקציות מתחברות הם הבחירות שלך. בשיעור הזה נעבור עליהן על instance אחד של PostgreSQL. בסוף תוכל לענות על שלוש השאלות, עם מספרים.</p>`
+  ),
   analogy: t(
     "Cloud SQL is a staffed apartment instead of your own house. You still choose the furniture (schema, indexes, queries), but the building handles plumbing, locks and repairs (patching, backups, failover). HA is a twin apartment on another floor with every change copied there before the door closes; if your floor floods, you move upstairs within a minute, same address. Maintenance is the building's monthly inspection: on Enterprise they knock and you step out for half a minute; on Enterprise Plus they barely ring the bell.",
     "Cloud SQL זה דירה עם שירותי ניהול במקום בית פרטי. את הרהיטים אתה עדיין בוחר (schema, indexes, queries), אבל הבניין מטפל באינסטלציה, במנעולים ובתיקונים (patching, גיבויים, failover). HA זו דירת תאומה בקומה אחרת, וכל שינוי מועתק אליה לפני שהדלת נסגרת; אם הקומה שלך מוצפת, אתה עובר למעלה תוך דקה, ובאותה כתובת. Maintenance זו הביקורת החודשית של הבניין: ב-Enterprise דופקים בדלת ואתה יוצא לחצי דקה; ב-Enterprise Plus בקושי מצלצלים."
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+      h: t("A regular database, without the machine", "database רגיל, בלי המכונה"),
       body: t(
-`<p><strong>db-managed-cloud</strong> compared RDS, Aurora, Cloud SQL and AlloyDB and listed what stays your job on any managed database. This lesson is Cloud SQL specifically: the knobs, the numbers, and the traps.</p>
-<p>Cloud SQL runs a stock engine (MySQL 5.6 to 9.x, PostgreSQL up to the current major, SQL Server 2017 and later) on a Google-managed VM with a Hyperdisk or persistent disk. You get automated backups, PITR, patching, HA, replicas, flags instead of <code>postgresql.conf</code>, and no SSH or superuser.</p>
+`<p>Cloud SQL runs a standard engine on a VM that Google manages, with a Hyperdisk or a persistent disk: MySQL 5.6 to 9.x, PostgreSQL up to the current major version, or SQL Server 2017 and later. You get automated backups, point-in-time recovery (PITR), patching, high availability and replicas. In exchange there's no SSH and no superuser, and you change settings with flags and not in <code>postgresql.conf</code>.</p>
+<p>What stays your job on any managed database, and how RDS, Aurora and AlloyDB compare, is in <a href="#/lesson/db-managed-cloud">Managed Databases</a>. Within Google Cloud, start from the first row and move down only when you have the need that it describes:</p>
 <table>
 <tr><th>Need</th><th>Pick</th></tr>
 <tr><td>A normal OLTP app on PostgreSQL / MySQL / SQL Server, up to a few TB and tens of thousands of QPS</td><td><strong>Cloud SQL</strong></td></tr>
@@ -781,9 +833,10 @@ INFRA.lessons.push({
 <tr><td>Writes beyond one primary, global strong consistency, 99.999%, horizontal scale</td><td><strong>Spanner</strong> (different data model and cost profile)</td></tr>
 <tr><td>Extensions or superuser access Cloud SQL doesn't allow, or exotic replication</td><td>Self-managed on GKE (CloudNativePG) or GCE</td></tr>
 </table>
-<p><strong>Don't use it</strong> as a queue, a cache, or for a single table heading past 32 TB (PostgreSQL's per-table limit here) or an instance beyond 64 TB: by then you need sharding or Spanner.</p>`,
-`<p>השיעור <strong>db-managed-cloud</strong> השווה בין RDS, Aurora, Cloud SQL ו-AlloyDB, ופירט מה נשאר באחריותך בכל DB מנוהל. השיעור הזה עוסק רק ב-Cloud SQL: ההגדרות, המספרים והמלכודות.</p>
-<p>Cloud SQL מריץ engine רגיל (MySQL מ-5.6 ועד 9.x, PostgreSQL עד הגרסה הראשית העדכנית, SQL Server מ-2017 והלאה) על VM ש-Google מנהלים, עם Hyperdisk או persistent disk. מקבלים גיבויים אוטומטיים, PITR, patching, HA, replicas, flags במקום <code>postgresql.conf</code>, ובלי SSH ובלי superuser.</p>
+<p>Don't use it as a queue or a cache. And if one PostgreSQL table is heading past 32 TB, or the instance past 64 TB, plan for sharding or Spanner before you get there.</p>
+<p>Orders fit the first row. So the next decision is what to buy.</p>`,
+`<p>Cloud SQL מריץ מנוע סטנדרטי על VM ש-Google מנהלת, עם Hyperdisk או persistent disk: MySQL מ-5.6 ועד 9.x, PostgreSQL עד הגרסה הראשית הנוכחית, או SQL Server מ-2017 ומעלה. אתה מקבל גיבויים אוטומטיים, שחזור לנקודת זמן (PITR), עדכונים, זמינות גבוהה ו-replicas. בתמורה אין SSH ואין superuser, ואת ההגדרות משנים עם flags ולא ב-<code>postgresql.conf</code>.</p>
+<p>מה נשאר באחריות שלך בכל database מנוהל, ואיך RDS, Aurora ו-AlloyDB נראים זה ליד זה, מוסבר בשיעור <a href="#/lesson/db-managed-cloud">databases מנוהלים</a>. בתוך Google Cloud, התחל מהשורה הראשונה ורד רק כשיש לך את הצורך שהשורה מתארת:</p>
 <table>
 <tr><th>צורך</th><th>בחירה</th></tr>
 <tr><td>אפליקציית OLTP רגילה על PostgreSQL, MySQL או SQL Server, עד כמה TB ועשרות אלפי QPS</td><td><strong>Cloud SQL</strong></td></tr>
@@ -791,13 +844,15 @@ INFRA.lessons.push({
 <tr><td>כתיבות מעבר ל-primary אחד, consistency חזק גלובלי, 99.999%, scale אופקי</td><td><strong>Spanner</strong> (מודל מידע ופרופיל עלות אחרים)</td></tr>
 <tr><td>Extensions או superuser ש-Cloud SQL לא מאפשר, או replication אקזוטי</td><td>ניהול עצמי על GKE (CloudNativePG) או על GCE</td></tr>
 </table>
-<p><strong>מתי לא:</strong> כתור, כ-cache, או לטבלה אחת שמתקרבת ל-32 TB (המגבלה לטבלה ב-PostgreSQL כאן) או ל-instance מעל 64 TB: בשלב הזה צריך sharding או Spanner.</p>`
+<p>אל תשתמש בו כתור או כ-cache. ואם טבלה אחת ב-PostgreSQL מתקרבת ל-32 TB, או ה-instance ל-64 TB, תכנן sharding או Spanner לפני שתגיע לשם.</p>
+<p>ההזמנות מתאימות לשורה הראשונה. אז ההחלטה הבאה היא מה לקנות.</p>`
       )
     },
     {
-      h: t("The core model: editions, machine sizes, storage, connections", "מודל הליבה: editions, גדלי מכונה, storage וחיבורים"),
+      h: t("Editions, disks and the number of connections", "editions, דיסקים ומספר החיבורים"),
       body: t(
-`<table>
+`<p>There are two editions, and they differ mostly in how long you're down. Compare the first three rows before you look at the machines:</p>
+<table>
 <tr><th>As of 2026</th><th>Enterprise</th><th>Enterprise Plus</th></tr>
 <tr><td>SLA</td><td>99.95% (maintenance excluded)</td><td>99.99% (maintenance included)</td></tr>
 <tr><td>Planned maintenance downtime</td><td>under 30 seconds on average (whole update ~5-10 minutes)</td><td>under 1 second (near-zero downtime)</td></tr>
@@ -808,13 +863,25 @@ INFRA.lessons.push({
 <tr><td>Largest machines</td><td>up to 96 vCPU / 640 GB, shared-core for dev</td><td>N2 up to 128 vCPU / 864 GB; C4D up to 192 vCPU</td></tr>
 <tr><td>Query insights retention</td><td>7 days</td><td>30 days, plus index advisor</td></tr>
 </table>
-<p>An in-place upgrade from Enterprise to Enterprise Plus takes sub-second downtime. The console defaults to Enterprise Plus; gcloud defaults depend on engine version, so always pass <code>--edition</code>.</p>
-<ul>
-<li><strong>Storage</strong>: up to 64 TB (3 TB on shared-core). With <em>automatic storage increase</em> Cloud SQL checks every 30 seconds and adds capacity when free space drops below a threshold. The increase is permanent: shrinking is a separate manual operation that restarts the instance and can take long. Set an auto-increase limit. A full disk takes the instance offline.</li>
-<li><strong>Connections</strong>: PostgreSQL's <code>max_connections</code> default depends on memory: 25 (tiny), 50 (~1.7 GB), 100 (3.75 GB+), 200 (6 GB+), 400 (7.5 GB+), 500 (15 GB+), 600 (30 GB+), 800 (60 GB+), 1,000 (120 GB+). Each PostgreSQL connection is a process with its own memory, so more connections is not free.</li>
-<li><strong>Managed Connection Pooling</strong> (Enterprise Plus): a built-in pooler, transaction mode by default (session mode available), on its own port. Transaction mode breaks session features (session advisory locks, <code>SET</code> outside a transaction, some prepared-statement usage): same rules as PgBouncer.</li>
-</ul>`,
-`<table>
+<p>Enterprise Plus is worth its price when maintenance windows hurt, when a week of PITR is too short, or when you need the built-in pooling. You can upgrade in place later, with less than a second of downtime. The console suggests Enterprise Plus and the gcloud default depends on the engine version, so always pass <code>--edition</code> yourself.</p>
+<p><strong>Storage</strong> goes up to 64 TB (3 TB on shared-core machines). A full disk takes the instance offline, so turn on <em>automatic storage increase</em>. Every 30 seconds Cloud SQL checks the free space and adds capacity when it's low. Set a limit for it too, because it only goes up. Shrinking is a separate manual operation that restarts the instance and can take long.</p>
+<p><strong>Connections</strong> are our third question. In PostgreSQL each connection is a process with its own memory, so the default <code>max_connections</code> depends on the size of the machine:</p>
+<table>
+<tr><th>Memory from</th><th>Default <code>max_connections</code></th></tr>
+<tr><td>the smallest machine</td><td>25</td></tr>
+<tr><td>~1.7 GB</td><td>50</td></tr>
+<tr><td>3.75 GB</td><td>100</td></tr>
+<tr><td>6 GB</td><td>200</td></tr>
+<tr><td>7.5 GB</td><td>400</td></tr>
+<tr><td>15 GB</td><td>500</td></tr>
+<tr><td>30 GB</td><td>600</td></tr>
+<tr><td>60 GB</td><td>800</td></tr>
+<tr><td>120 GB</td><td>1,000</td></tr>
+</table>
+<p>Even a machine with 120 GB starts at only 1,000. You can raise the number, but every connection costs memory. <strong>Managed Connection Pooling</strong> (Enterprise Plus) is the better answer when many clients share a few connections. It's a pooler on its own port, in transaction mode by default, with session mode available. Transaction mode has the same rules as PgBouncer: session advisory locks, <code>SET</code> outside a transaction and some uses of prepared statements break.</p>
+<p>We have the choices. Let's create the instance.</p>`,
+`<p>יש שני editions, וההבדל ביניהם הוא בעיקר כמה זמן אתה למטה. השווה את שלוש השורות הראשונות לפני שאתה מסתכל על המכונות:</p>
+<table>
 <tr><th>נכון ל-2026</th><th>Enterprise</th><th>Enterprise Plus</th></tr>
 <tr><td>SLA</td><td>99.95% (בלי maintenance)</td><td>99.99% (כולל maintenance)</td></tr>
 <tr><td>Downtime ב-maintenance מתוכנן</td><td>פחות מ-30 שניות בממוצע (כל העדכון ~5-10 דקות)</td><td>פחות משנייה (near-zero downtime)</td></tr>
@@ -825,18 +892,30 @@ INFRA.lessons.push({
 <tr><td>המכונות הגדולות ביותר</td><td>עד 96 vCPU ו-640 GB, shared-core לפיתוח</td><td>N2 עד 128 vCPU ו-864 GB; C4D עד 192 vCPU</td></tr>
 <tr><td>שמירת Query insights</td><td>7 ימים</td><td>30 יום, ועוד index advisor</td></tr>
 </table>
-<p>שדרוג במקום מ-Enterprise ל-Enterprise Plus לוקח downtime של פחות משנייה. ה-console בוחר Enterprise Plus כברירת מחדל; ב-gcloud ברירת המחדל תלויה בגרסת ה-engine, אז תמיד תעביר <code>--edition</code>.</p>
-<ul>
-<li><strong>Storage</strong>: עד 64 TB (3 TB ב-shared-core). עם <em>automatic storage increase</em>, Cloud SQL בודק כל 30 שניות ומוסיף נפח כשהמקום הפנוי יורד מתחת לסף. ההגדלה קבועה: הקטנה היא פעולה ידנית נפרדת שעושה restart ל-instance ויכולה לקחת זמן. תגדיר limit להגדלה האוטומטית. דיסק מלא מוריד את ה-instance.</li>
-<li><strong>חיבורים</strong>: ברירת המחדל של <code>max_connections</code> ב-PostgreSQL תלויה בזיכרון: 25 (tiny), 50 (~1.7 GB), 100 (מ-3.75 GB), 200 (מ-6 GB), 400 (מ-7.5 GB), 500 (מ-15 GB), 600 (מ-30 GB), 800 (מ-60 GB), 1,000 (מ-120 GB). כל חיבור ב-PostgreSQL הוא תהליך עם זיכרון משלו, אז עוד חיבורים זה לא בחינם.</li>
-<li><strong>Managed Connection Pooling</strong> (Enterprise Plus): pooler מובנה, במצב transaction כברירת מחדל (יש גם מצב session), על port משלו. מצב transaction שובר יכולות של session (advisory locks ברמת session, <code>SET</code> מחוץ ל-transaction, חלק מהשימושים ב-prepared statements): אותם כללים כמו ב-PgBouncer.</li>
-</ul>`
+<p>Enterprise Plus שווה את המחיר כשחלונות maintenance כואבים, כששבוע של PITR קצר מדי, או כשצריך את ה-pooling המובנה. אפשר לשדרג במקום גם אחר כך, עם פחות משנייה של downtime. ה-console מציע Enterprise Plus, וברירת המחדל של gcloud תלויה בגרסת המנוע, אז תמיד ציין <code>--edition</code> בעצמך.</p>
+<p><strong>האחסון</strong> מגיע עד 64 TB (עד 3 TB במכונות shared-core). דיסק מלא מוריד את ה-instance מהאוויר, ולכן הדלק <em>automatic storage increase</em>. כל 30 שניות Cloud SQL בודק את המקום הפנוי ומוסיף קיבולת כשהוא נמוך. קבע לזה גם גבול, כי זה רק עולה. הקטנה היא פעולה ידנית נפרדת שמפעילה מחדש את ה-instance ויכולה לקחת הרבה זמן.</p>
+<p><strong>החיבורים</strong> הם השאלה השלישית שלנו. ב-PostgreSQL כל חיבור הוא תהליך עם זיכרון משלו, ולכן ברירת המחדל של <code>max_connections</code> תלויה בגודל המכונה:</p>
+<table>
+<tr><th>זיכרון החל מ</th><th>ברירת המחדל של <code>max_connections</code></th></tr>
+<tr><td>המכונה הקטנה ביותר</td><td>25</td></tr>
+<tr><td>1.7 GB בערך</td><td>50</td></tr>
+<tr><td>3.75 GB</td><td>100</td></tr>
+<tr><td>6 GB</td><td>200</td></tr>
+<tr><td>7.5 GB</td><td>400</td></tr>
+<tr><td>15 GB</td><td>500</td></tr>
+<tr><td>30 GB</td><td>600</td></tr>
+<tr><td>60 GB</td><td>800</td></tr>
+<tr><td>120 GB</td><td>1,000</td></tr>
+</table>
+<p>גם מכונה עם 120 GB מתחילה רק ב-1,000. אפשר להעלות את המספר, אבל כל חיבור עולה בזיכרון. <strong>Managed Connection Pooling</strong> (ב-Enterprise Plus) הוא התשובה הטובה יותר כשהרבה clients חולקים מעט חיבורים. זה pooler על port משלו, ב-transaction mode כברירת מחדל, ואפשר גם session mode. ל-transaction mode יש אותם כללים כמו ב-PgBouncer: session advisory locks, <code>SET</code> מחוץ לטרנזקציה וחלק מהשימושים ב-prepared statements נשברים.</p>
+<p>יש לנו את הבחירות. בוא ניצור את ה-instance.</p>`
       )
     },
     {
-      h: t("Hands-on: create, connect, back up", "Hands-on: יצירה, חיבור וגיבוי"),
+      h: t("An instance you can lose and get back", "instance שאפשר לאבד ולהחזיר"),
       body: t(
-`<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
+`<p>The first command is long because it answers most of the meeting at once. Look for four things: <code>REGIONAL</code>, <code>--no-assign-ip</code>, the PITR days and the maintenance window:</p>
+<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
 $ gcloud sql instances create orders-db --database-version POSTGRES_17 \\
     --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \\
     --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \\
@@ -856,7 +935,8 @@ $ gcloud sql instances clone orders-db orders-db-restore-1 --point-in-time 2026-
 # Local access through the Auth Proxy: IAM-authorized, TLS 1.3, no authorized networks
 $ cloud-sql-proxy --private-ip --auto-iam-authn contoso-prod:europe-west1:orders-db --port 5432 &amp;
 $ psql "host=127.0.0.1 user=me@contoso.com dbname=orders"</pre>
-<p>Terraform:</p>
+<p>The instance has a standby in a second zone, no public address, 14 days of recovery and a quiet hour on Sunday. The patch blocks maintenance during the holiday season. Then comes a read replica. The <code>clone --point-in-time</code> line is the answer to the deleted table: it builds a new instance with the data as it was at 08:41. The last two lines connect from your laptop through the Auth Proxy, with your own Google identity and no password.</p>
+<p>The same instance in Terraform. Everything important is under <code>settings</code>:</p>
 <pre>resource "google_sql_database_instance" "orders" {
   name                = "orders-db"
   database_version    = "POSTGRES_17"
@@ -891,7 +971,8 @@ $ psql "host=127.0.0.1 user=me@contoso.com dbname=orders"</pre>
     }
   }
 }</pre>
-<p>Python with the Cloud SQL Python Connector and automatic IAM auth (no password, no proxy process):</p>
+<p><code>ipv4_enabled = false</code> and <code>ssl_mode</code> close the network side, and <code>deletion_protection</code> stops a careless <code>destroy</code>.</p>
+<p>An application can connect in the same way, with a library in place of the proxy. Note that there's no password in this code, and look at the size of the pool:</p>
 <pre>from google.cloud.sql.connector import Connector, IPTypes
 import sqlalchemy
 
@@ -901,8 +982,10 @@ engine = sqlalchemy.create_engine(
     creator=lambda: connector.connect("contoso-prod:europe-west1:orders-db", "pg8000",
                                       user="api-sa@contoso-prod.iam", db="orders",
                                       enable_iam_auth=True),
-    pool_size=5, max_overflow=2, pool_pre_ping=True)</pre>`,
-`<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
+    pool_size=5, max_overflow=2, pool_pre_ping=True)</pre>
+<p>The connector gets a short-lived token for the service account and opens an encrypted connection. Each process keeps up to 5 connections, and 2 more under pressure. That small number is deliberate, as we'll see next.</p>`,
+`<p>הפקודה הראשונה ארוכה כי היא עונה על רוב הישיבה בבת אחת. חפש ארבעה דברים: <code>REGIONAL</code>, <code>--no-assign-ip</code>, ימי ה-PITR וחלון ה-maintenance:</p>
+<pre># Private-IP-only PostgreSQL, HA, PITR, maintenance window, IAM auth on
 $ gcloud sql instances create orders-db --database-version POSTGRES_17 \\
     --edition enterprise-plus --tier db-perf-optimized-N-4 --region europe-west1 \\
     --availability-type REGIONAL --network projects/contoso-prod/global/networks/prod-vpc \\
@@ -922,7 +1005,8 @@ $ gcloud sql instances clone orders-db orders-db-restore-1 --point-in-time 2026-
 # Local access through the Auth Proxy: IAM-authorized, TLS 1.3, no authorized networks
 $ cloud-sql-proxy --private-ip --auto-iam-authn contoso-prod:europe-west1:orders-db --port 5432 &amp;
 $ psql "host=127.0.0.1 user=me@contoso.com dbname=orders"</pre>
-<p>Terraform:</p>
+<p>ל-instance יש standby ב-zone שני, אין לו כתובת ציבורית, יש לו 14 ימים של שחזור ושעה שקטה ביום ראשון. ה-patch חוסם maintenance בעונת החגים. אחריו מגיע read replica. השורה <code>clone --point-in-time</code> היא התשובה לטבלה שנמחקה: היא בונה instance חדש עם המידע כמו שהיה ב-08:41. שתי השורות האחרונות מתחברות מהמחשב שלך דרך ה-Auth Proxy, עם זהות Google שלך ובלי סיסמה.</p>
+<p>אותו instance ב-Terraform. כל מה שחשוב נמצא תחת <code>settings</code>:</p>
 <pre>resource "google_sql_database_instance" "orders" {
   name                = "orders-db"
   database_version    = "POSTGRES_17"
@@ -957,7 +1041,8 @@ $ psql "host=127.0.0.1 user=me@contoso.com dbname=orders"</pre>
     }
   }
 }</pre>
-<p>Python עם Cloud SQL Python Connector ו-IAM auth אוטומטי (בלי סיסמה ובלי תהליך proxy):</p>
+<p><code>ipv4_enabled = false</code> ו-<code>ssl_mode</code> סוגרים את צד הרשת, ו-<code>deletion_protection</code> עוצר <code>destroy</code> לא זהיר.</p>
+<p>גם אפליקציה יכולה להתחבר באותה דרך, עם ספרייה במקום ה-proxy. שים לב שאין סיסמה בקוד הזה, והסתכל על גודל ה-pool:</p>
 <pre>from google.cloud.sql.connector import Connector, IPTypes
 import sqlalchemy
 
@@ -967,63 +1052,69 @@ engine = sqlalchemy.create_engine(
     creator=lambda: connector.connect("contoso-prod:europe-west1:orders-db", "pg8000",
                                       user="api-sa@contoso-prod.iam", db="orders",
                                       enable_iam_auth=True),
-    pool_size=5, max_overflow=2, pool_pre_ping=True)</pre>`
+    pool_size=5, max_overflow=2, pool_pre_ping=True)</pre>
+<p>ה-connector מקבל token קצר-חיים בשביל ה-service account ופותח חיבור מוצפן. כל תהליך מחזיק עד 5 חיבורים, ועוד 2 תחת לחץ. המספר הקטן הזה הוא בכוונה, ומיד נראה למה.</p>`
       )
     },
     {
-      h: t("Security and networking: how to connect", "אבטחה ורשת: איך מתחברים"),
+      h: t("Connecting: which path, and who are you?", "להתחבר: באיזו דרך, ומי אתה?"),
       body: t(
-`<table>
+`<p>A connection needs a network path and an identity. Start with the path. In the table, look at when each one stops working well:</p>
+<table>
 <tr><th>Path</th><th>How it works</th><th>Use when</th></tr>
 <tr><td><strong>Private IP</strong> (private services access)</td><td>VPC peering to Google's service-producer network; you reserve an IP range for it</td><td>Default choice inside one VPC or Shared VPC. Not transitive: peered or on-prem networks need extra routing</td></tr>
 <tr><td><strong>Private Service Connect</strong></td><td>An endpoint (an IP in <em>your</em> subnet) points to the instance's service attachment; allowed projects are listed on the instance</td><td>Many VPCs or projects, overlapping ranges, no peering wanted; Enterprise Plus write endpoints</td></tr>
 <tr><td><strong>Public IP + authorized networks</strong></td><td>Internet-reachable IP, allow-list of CIDRs</td><td>Avoid. If you must have a public IP, use it only through the Auth Proxy or connectors with <em>no</em> authorized networks</td></tr>
 </table>
-<ul>
-<li><strong>Cloud SQL Auth Proxy and language connectors</strong> (Python, Java, Go, Node): authorize each connection with IAM (<code>roles/cloudsql.client</code>) and wrap it in TLS 1.3 with automatically rotated certificates, over ports 443 (API) and 3307 (data). No CA bundles to manage and no IP allow-lists. Run the proxy as a sidecar on GKE, or use the built-in Cloud SQL connection on Cloud Run.</li>
-<li><strong>IAM database authentication</strong>: a database user mapped to a Google user, group or service account; the login password is a short-lived OAuth token. <em>Automatic</em> mode lets the proxy or connector fetch and inject the token; <em>manual</em> mode means you pass a token as the password. You still <code>GRANT</code> SQL privileges to that user, and IAM-group users inherit privileges from the group.</li>
-<li><strong>Enforce TLS</strong> with <code>ssl_mode = ENCRYPTED_ONLY</code> (or <code>TRUSTED_CLIENT_CERTIFICATE_REQUIRED</code>), and turn on <code>deletion_protection</code>.</li>
-<li><strong>CMEK</strong>: encrypt the disk and backups with your KMS key (set at creation, key in the same region). If the key is disabled, the instance stops.</li>
-<li><strong>Superuser</strong>: there's none. <code>cloudsqlsuperuser</code> is close but can't touch the filesystem or replication slots belonging to Google. Some extensions and flags are allowed only from a list.</li>
-</ul>
-<blockquote>⚠️ Production tip: Cloud Run's built-in Cloud SQL connection caps each instance at 100 connections to the database. 200 Cloud Run instances × 100 is 20,000 possible connections against a <code>max_connections</code> of 800. Set pool sizes and <code>max-instances</code> so their product fits, or put managed pooling in between.</blockquote>`,
-`<table>
+<p>For one VPC, private IP is the simple choice. As soon as a second VPC or an on-prem network must reach the database, remember that peering isn't transitive, and look at Private Service Connect.</p>
+<p>On top of the path comes the identity. The <strong>Auth Proxy</strong> and the <strong>language connectors</strong> (Python, Java, Go, Node) authorize each connection with IAM (<code>roles/cloudsql.client</code>) and wrap it in TLS 1.3, with certificates that rotate by themselves. They use ports 443 (API) and 3307 (data), and you manage no CA files and no lists of IPs. On GKE the proxy runs as a sidecar. Cloud Run has a built-in Cloud SQL connection.</p>
+<p><strong>IAM database authentication</strong> then removes the password. A database user is linked to a Google user, group or service account, and logs in with a short-lived OAuth token. In <em>automatic</em> mode the proxy or connector gets the token for you. In <em>manual</em> mode you pass it as the password. You still give SQL permissions with <code>GRANT</code>, and users of an IAM group inherit them from the group.</p>
+<p>A few settings complete the picture. Enforce TLS with <code>ssl_mode = ENCRYPTED_ONLY</code>, or <code>TRUSTED_CLIENT_CERTIFICATE_REQUIRED</code>, and keep <code>deletion_protection</code> on. <strong>CMEK</strong> encrypts the disk and the backups with your own KMS key. You choose it at creation, the key is in the same region, and if it's disabled the instance stops. There's <strong>no superuser</strong>: <code>cloudsqlsuperuser</code> comes close, but it can't touch the filesystem or Google's own replication slots, and some extensions and flags are allowed only from a list.</p>
+<p>And here is the third question of the meeting, in numbers:</p>
+<blockquote>⚠️ Production tip: Cloud Run's built-in Cloud SQL connection caps each instance at 100 connections to the database. 200 Cloud Run instances × 100 is 20,000 possible connections against a <code>max_connections</code> of 800. Set pool sizes and <code>max-instances</code> so their product fits, or put managed pooling in between.</blockquote>
+<p>Multiply before you deploy: instances × pool size must stay below <code>max_connections</code>. With our pool of 5 plus 2 extra, 50 Cloud Run instances can open 350. The background on why more connections don't make a database faster is in <a href="#/lesson/db-workers-threads-pools">Workers Inside Databases</a>.</p>
+<p>Two questions are still open, the failed zone and the deleted table.</p>`,
+`<p>חיבור צריך נתיב ברשת וזהות. נתחיל מהנתיב. בטבלה, הסתכל מתי כל אחד מפסיק להתאים:</p>
+<table>
 <tr><th>דרך</th><th>איך זה עובד</th><th>מתי להשתמש</th></tr>
 <tr><td><strong>Private IP</strong> (private services access)</td><td>VPC peering לרשת ה-service producer של Google; שומרים לזה טווח IP</td><td>הבחירה הרגילה בתוך VPC אחד או Shared VPC. לא טרנזיטיבי: רשתות ב-peering או on-prem צריכות routing נוסף</td></tr>
 <tr><td><strong>Private Service Connect</strong></td><td>Endpoint (כתובת IP ב-subnet <em>שלך</em>) שמצביע על ה-service attachment של ה-instance; ה-projects המורשים רשומים על ה-instance</td><td>הרבה VPCs או projects, טווחים חופפים, כשלא רוצים peering; write endpoints של Enterprise Plus</td></tr>
 <tr><td><strong>Public IP ועוד authorized networks</strong></td><td>IP שנגיש מהאינטרנט, ורשימת CIDRs מורשים</td><td>להימנע. אם חייבים IP ציבורי, משתמשים בו רק דרך ה-Auth Proxy או connectors, <em>בלי</em> authorized networks</td></tr>
 </table>
-<ul>
-<li><strong>Cloud SQL Auth Proxy ו-connectors לשפות</strong> (Python, Java, Go, Node): מאשרים כל חיבור עם IAM (<code>roles/cloudsql.client</code>) ועוטפים אותו ב-TLS 1.3 עם תעודות שמתחלפות אוטומטית, על ports 443 (API) ו-3307 (מידע). אין CA bundles לנהל ואין רשימות IP מורשות. ב-GKE מריצים את ה-proxy כ-sidecar, וב-Cloud Run משתמשים בחיבור המובנה ל-Cloud SQL.</li>
-<li><strong>IAM database authentication</strong>: user ב-DB שממופה ל-user, group או service account של Google; הסיסמה בהתחברות היא OAuth token קצר-חיים. במצב <em>automatic</em> ה-proxy או ה-connector מביאים ומזריקים את ה-token; במצב <em>manual</em> אתה מעביר token בתור סיסמה. עדיין צריך לעשות <code>GRANT</code> להרשאות SQL ל-user הזה, ו-users של IAM group יורשים הרשאות מה-group.</li>
-<li><strong>אוכפים TLS</strong> עם <code>ssl_mode = ENCRYPTED_ONLY</code> (או <code>TRUSTED_CLIENT_CERTIFICATE_REQUIRED</code>), ומדליקים <code>deletion_protection</code>.</li>
-<li><strong>CMEK</strong>: מצפינים את הדיסק והגיבויים עם ה-key שלך מ-KMS (נקבע ביצירה, key באותו region). אם ה-key מנוטרל, ה-instance נעצר.</li>
-<li><strong>Superuser</strong>: אין. <code>cloudsqlsuperuser</code> קרוב, אבל לא נוגע ב-filesystem או ב-replication slots ששייכים ל-Google. חלק מה-extensions וה-flags מותרים רק מתוך רשימה.</li>
-</ul>
-<blockquote>⚠️ טיפ מפרודקשן: החיבור המובנה של Cloud Run ל-Cloud SQL מגביל כל instance ל-100 חיבורים ל-DB. 200 instances של Cloud Run כפול 100 זה 20,000 חיבורים אפשריים מול <code>max_connections</code> של 800. תקבע גודל pool ו-<code>max-instances</code> כך שהמכפלה נכנסת, או תשים pooling מנוהל באמצע.</blockquote>`
+<p>ל-VPC אחד, private IP הוא הבחירה הפשוטה. ברגע ש-VPC שני או רשת on-prem צריכים להגיע ל-database, זכור ש-peering הוא לא טרנזיטיבי, ובדוק את Private Service Connect.</p>
+<p>מעל הנתיב מגיעה הזהות. ה-<strong>Auth Proxy</strong> וה-<strong>connectors לשפות</strong> (Python, Java, Go, Node) מאשרים כל חיבור עם IAM (<code>roles/cloudsql.client</code>) ועוטפים אותו ב-TLS 1.3, עם תעודות שמתחלפות לבד. הם משתמשים ב-port 443 (ל-API) וב-port 3307 (למידע), ואתה לא מנהל קבצי CA או רשימות IP. ב-GKE ה-proxy רץ כ-sidecar. ב-Cloud Run יש חיבור מובנה ל-Cloud SQL.</p>
+<p>אחר כך <strong>IAM database authentication</strong> מבטל את הסיסמה. משתמש ב-database מקושר למשתמש, לקבוצה או ל-service account של Google, ונכנס עם OAuth token קצר-חיים. במצב <em>automatic</em> ה-proxy או ה-connector מביא את ה-token בשבילך. במצב <em>manual</em> אתה מעביר אותו בתור הסיסמה. הרשאות SQL עדיין נותנים עם <code>GRANT</code>, ומשתמשים של קבוצת IAM יורשים אותן מהקבוצה.</p>
+<p>כמה הגדרות משלימות את התמונה. אכוף TLS עם <code>ssl_mode = ENCRYPTED_ONLY</code>, או <code>TRUSTED_CLIENT_CERTIFICATE_REQUIRED</code>, והשאר את <code>deletion_protection</code> דלוק. <strong>CMEK</strong> מצפין את הדיסק ואת הגיבויים עם מפתח KMS משלך. בוחרים בו ביצירה, המפתח באותו region, ואם מכבים אותו ה-instance נעצר. <strong>אין superuser</strong>: המשתמש <code>cloudsqlsuperuser</code> מתקרב, אבל הוא לא יכול לגעת במערכת הקבצים או ב-replication slots של Google, וחלק מה-extensions וה-flags מותרים רק מתוך רשימה.</p>
+<p>והנה השאלה השלישית מהישיבה, במספרים:</p>
+<blockquote>⚠️ טיפ לפרודקשן: החיבור המובנה של Cloud Run ל-Cloud SQL מגביל כל instance ל-100 חיבורים ל-DB. 200 instances של Cloud Run כפול 100 זה 20,000 חיבורים אפשריים מול <code>max_connections</code> של 800. תקבע גודל pool ו-<code>max-instances</code> כך שהמכפלה נכנסת, או תשים pooling מנוהל באמצע.</blockquote>
+<p>הכפל לפני ה-deploy: מספר ה-instances כפול גודל ה-pool חייב להישאר מתחת ל-<code>max_connections</code>. עם ה-pool שלנו, 5 ועוד 2 תחת לחץ, 50 instances של Cloud Run יכולים לפתוח 350. הרקע, למה עוד חיבורים לא הופכים database למהיר יותר, נמצא בשיעור <a href="#/lesson/db-workers-threads-pools">workers בתוך databases</a>.</p>
+<p>שתי שאלות עדיין פתוחות, ה-zone שנפל והטבלה שנמחקה.</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+      h: t("A failed zone, a lost region, a deleted table", "zone שנפל, region שאבד, טבלה שנמחקה"),
       body: t(
-`<p><strong>HA (availability type REGIONAL)</strong>: primary in zone A, standby in zone B, every write synchronously replicated to both zones' disks before commit, so RPO is 0 for a zone failure. Heartbeats run every second; after several are missed, the standby takes over the same IP. Expect about 60 seconds of unavailability. The standby serves no reads and costs about as much as the primary. After failover you can fail back on purpose.</p>
-<p><strong>Read replicas</strong>: asynchronous, same region or <strong>cross-region</strong>, and replicas can cascade. Use them to scale reads and for DR: promoting a cross-region replica is a manual, one-way step with RPO equal to replica lag. Enterprise Plus adds <strong>advanced DR</strong>: a designated DR replica with switchover and replica failover, plus a write endpoint DNS name that follows the primary so apps don't change connection strings.</p>
-<p><strong>Backups</strong>: automated daily backups with configurable retention, on-demand backups kept until you delete them, and PITR from transaction logs (7 days max on Enterprise, 35 on Enterprise Plus). A restore or PITR creates or overwrites an instance with a <em>new IP</em>; practise <code>clone --point-in-time</code>. If you delete an instance, automated backups go with it unless you enabled retained backups. <strong>Enhanced backups</strong> (Backup and DR service) add enforced retention in a separate vault project.</p>
-<p><strong>Maintenance</strong>: pick a one-hour weekly window, an update track (<code>week1</code>, <code>week2</code>, <code>week5</code> = 7-14, 15-21 or 35-42 days after notification), and deny periods of up to 90 days for freezes. Put staging on an earlier track than production. Without a window, maintenance lands in the default weekday-night or weekend window in the instance's time zone.</p>
-<p><strong>Cost levers</strong>: vCPU and memory per hour (the biggest line; HA doubles it), storage per GB-month (HA doubles that too), backups beyond the instance's size, network egress for cross-region replicas, and Enterprise Plus premium. Committed use discounts lower the price of steady instances. Classic surprises: dev instances that run all weekend (stop them, or use shared-core), storage auto-increase after a one-off bulk load or a runaway log table, and cross-region replicas kept "just in case" at full size.</p>
-<p><strong>Alert on</strong>: CPU over 80% sustained, disk utilization and the auto-increase limit, <code>postgresql.num_backends</code> against <code>max_connections</code>, replica lag (<code>replication/replica_lag</code>), transaction ID wraparound age on PostgreSQL, and failed backups.</p>`,
-`<p><strong>HA (availability type REGIONAL)</strong>: ה-primary ב-zone A, ה-standby ב-zone B, וכל כתיבה משוכפלת באופן סינכרוני לדיסקים בשני ה-zones לפני commit, כך שה-RPO הוא 0 בנפילת zone. Heartbeats רצים כל שנייה; אחרי שכמה מהם לא מגיעים, ה-standby לוקח את אותה כתובת IP. תצפה לבערך 60 שניות של חוסר זמינות. ה-standby לא משרת קריאות, ועולה בערך כמו ה-primary. אחרי failover אפשר לעשות failback מכוון.</p>
-<p><strong>Read replicas</strong>: אסינכרוניים, באותו region או <strong>cross-region</strong>, ואפשר לשרשר replicas. משתמשים בהם להגדלת קריאות ול-DR: promote ל-replica ב-region אחר הוא צעד ידני וחד-כיווני, וה-RPO שווה ל-lag של ה-replica. Enterprise Plus מוסיף <strong>DR מתקדם</strong>: replica ייעודי ל-DR עם switchover ו-replica failover, ועוד שם DNS של write endpoint שעוקב אחרי ה-primary, כך שאפליקציות לא צריכות לשנות connection strings.</p>
-<p><strong>גיבויים</strong>: גיבויים אוטומטיים יומיים עם retention שאפשר להגדיר, גיבויי on-demand שנשמרים עד שמוחקים אותם, ו-PITR מלוגים של transactions (עד 7 ימים ב-Enterprise, ועד 35 ב-Enterprise Plus). Restore או PITR יוצרים instance או דורסים instance עם <em>IP חדש</em>; תתרגל <code>clone --point-in-time</code>. אם מוחקים instance, הגיבויים האוטומטיים נמחקים איתו, אלא אם הפעלת retained backups. <strong>Enhanced backups</strong> (שירות Backup and DR) מוסיפים retention אכוף ב-vault שיושב ב-project נפרד.</p>
-<p><strong>Maintenance</strong>: בוחרים חלון שבועי של שעה, update track (<code>week1</code>, <code>week2</code>, <code>week5</code>, כלומר 7-14, 15-21 או 35-42 ימים אחרי ההודעה), ו-deny periods של עד 90 יום לתקופות הקפאה. שמים את staging על track מוקדם יותר מפרודקשן. בלי חלון, ה-maintenance נופל בחלון ברירת המחדל של לילות אמצע השבוע או של סוף השבוע, לפי אזור הזמן של ה-instance.</p>
-<p><strong>מנופי עלות</strong>: vCPU וזיכרון לשעה (השורה הגדולה; HA מכפיל אותה), storage לכל GB בחודש (גם אותו HA מכפיל), גיבויים מעבר לגודל ה-instance, egress ברשת ל-replicas ב-regions אחרים, והתוספת של Enterprise Plus. Committed use discounts מורידים את המחיר של instances יציבים. הפתעות קלאסיות: instances של dev שרצים כל סוף השבוע (עוצרים אותם, או משתמשים ב-shared-core), הגדלה אוטומטית של storage אחרי טעינה חד-פעמית גדולה או טבלת לוגים שיצאה משליטה, ו-replicas ב-region אחר שנשמרים "ליתר ביטחון" בגודל מלא.</p>
-<p><strong>על מה להתריע</strong>: CPU מעל 80% לאורך זמן, ניצול דיסק וה-limit של ההגדלה האוטומטית, <code>postgresql.num_backends</code> מול <code>max_connections</code>, lag של replicas (<code>replication/replica_lag</code>), הגיל של transaction ID wraparound ב-PostgreSQL, וגיבויים שנכשלו.</p>`
+`<p>Each of these three needs a different protection, and none of them covers for another.</p>
+<p><strong>A failed zone</strong> is the job of HA (availability type <code>REGIONAL</code>). The primary is in zone A and a standby in zone B, and every write reaches both disks before the commit, so nothing is lost (RPO 0). Heartbeats run every second. When several are missed, the standby takes over the same IP. Expect about 60 seconds without a database. The standby answers no reads and costs about as much as the primary. You can move back later, when it suits you.</p>
+<p><strong>A lost region</strong> needs a cross-region <strong>read replica</strong>. Replicas are asynchronous, they can be in the same region or another, and they can cascade. They also take read traffic. Promoting one is a manual step with no way back, and you lose whatever hadn't arrived yet, so the RPO is the replica lag. Enterprise Plus adds <strong>advanced DR</strong>: a chosen DR replica with switchover and failover, and a write endpoint, a DNS name that follows the primary so that applications keep their connection string.</p>
+<p><strong>A deleted table</strong> is replicated at once to the standby and to every replica, so only backups help. There are daily automated backups, on-demand ones that stay until you delete them, and PITR from the transaction logs, up to 7 days on Enterprise and 35 on Enterprise Plus. A clone to a point in time has a <em>new IP</em>, so practise <code>clone --point-in-time</code> before you need it. If you delete the whole instance, its automated backups go with it, unless you enabled retained backups. <strong>Enhanced backups</strong> (the Backup and DR service) add enforced retention in a separate vault project.</p>
+<p><strong>Maintenance</strong> is the downtime you can plan. Choose a weekly one-hour window and an update track (<code>week1</code>, <code>week2</code> or <code>week5</code>, which mean 7-14, 15-21 or 35-42 days after the notification), and deny periods of up to 90 days for freezes. Put staging on an earlier track than production. If you set nothing, Google uses its default window, on a weekday night or a weekend in the instance's time zone.</p>
+<p><strong>The bill</strong> is mostly vCPU and memory per hour. HA doubles that line, and storage too. Then come backups larger than the instance, egress to cross-region replicas, and the premium of Enterprise Plus. Committed use discounts help for instances that always run. The surprises are development instances that run all weekend (stop them, or use shared-core), a disk that grew after one bulk load or a log table that nobody cleaned, and a full-size replica in another region "just in case".</p>
+<p><strong>Alert on</strong> CPU above 80% for a while, on disk usage and the auto-increase limit, and on <code>postgresql.num_backends</code> against <code>max_connections</code>. Add replica lag (<code>replication/replica_lag</code>), the age of transaction IDs in PostgreSQL (wraparound), and failed backups.</p>`,
+`<p>כל אחד משלושת המקרים צריך הגנה אחרת, ואף הגנה לא מכסה על האחרת.</p>
+<p><strong>Zone שנפל</strong> הוא התפקיד של HA (availability type בשם <code>REGIONAL</code>). ה-primary נמצא ב-zone A וה-standby ב-zone B, וכל כתיבה מגיעה לשני הדיסקים לפני ה-commit, ולכן שום דבר לא הולך לאיבוד (RPO 0). בכל שנייה נשלח heartbeat. כשכמה מהם חסרים, ה-standby לוקח את אותו IP. צפה לבערך 60 שניות בלי database. ה-standby לא עונה לקריאות ועולה בערך כמו ה-primary. אפשר לחזור אחר כך, כשנוח לך.</p>
+<p><strong>Region שאבד</strong> צריך <strong>read replica</strong> ב-region אחר. ה-replicas אסינכרוניים, הם יכולים להיות באותו region או באחר, ואפשר לשרשר אותם. הם גם מקבלים תעבורת קריאה. ה-promote של replica הוא צעד ידני בלי דרך חזרה, ומאבדים את מה שעוד לא הגיע, ולכן ה-RPO הוא ה-replica lag. Enterprise Plus מוסיף <strong>advanced DR</strong>: replica אחד שנבחר ל-DR, עם switchover ו-failover, ו-write endpoint, שם DNS שעוקב אחרי ה-primary כדי שהאפליקציות ישאירו את אותו connection string.</p>
+<p><strong>טבלה שנמחקה</strong> משוכפלת מיד ל-standby ולכל replica, ולכן רק גיבויים עוזרים. יש גיבויים אוטומטיים יומיים, גיבויים לפי דרישה שנשארים עד שמוחקים אותם, ו-PITR מתוך ה-transaction logs, עד 7 ימים ב-Enterprise ועד 35 ב-Enterprise Plus. ל-clone לנקודת זמן יש <em>IP חדש</em>, אז תרגל <code>clone --point-in-time</code> לפני שתצטרך אותו. אם מוחקים את כל ה-instance, הגיבויים האוטומטיים שלו נמחקים איתו, אלא אם הדלקת retained backups. <strong>Enhanced backups</strong> (השירות Backup and DR) מוסיפים retention נאכף בפרויקט vault נפרד.</p>
+<p><strong>Maintenance</strong> הוא ה-downtime שאפשר לתכנן. בחר חלון שבועי של שעה ו-update track (<code>week1</code>, <code>week2</code> או <code>week5</code>, כלומר 7 עד 14, 15 עד 21 או 35 עד 42 ימים אחרי ההודעה), ותקופות חסימה של עד 90 יום ל-freeze. שים את staging על track מוקדם יותר מפרודקשן. אם לא הגדרת כלום, Google משתמשת בחלון ברירת המחדל שלה, בלילה באמצע השבוע או בסוף השבוע, לפי אזור הזמן של ה-instance.</p>
+<p><strong>החשבון</strong> הוא בעיקר vCPU וזיכרון לשעה. HA מכפיל את השורה הזאת, וגם את האחסון. אחר כך מגיעים גיבויים גדולים מה-instance, egress ל-replicas ב-regions אחרים, והתוספת של Enterprise Plus. Committed use discounts עוזרים ל-instances שרצים תמיד. ההפתעות הן instances של פיתוח שרצים כל סוף השבוע (עצור אותם, או השתמש ב-shared-core), דיסק שגדל אחרי טעינה גדולה אחת או טבלת logs שאף אחד לא ניקה, ו-replica בגודל מלא ב-region אחר "ליתר ביטחון".</p>
+<p><strong>הגדר התראות</strong> על CPU מעל 80% לאורך זמן, על ניצול הדיסק והגבול של הגדילה האוטומטית, ועל <code>postgresql.num_backends</code> מול <code>max_connections</code>. הוסף replica lag (<code>replication/replica_lag</code>), את הגיל של transaction IDs ב-PostgreSQL (wraparound), וגיבויים שנכשלו.</p>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילים בעננים אחרים"),
+      h: t("If you come from RDS or Azure", "אם אתה מגיע מ-RDS או מ-Azure"),
       body: t(
-`<table>
+`<p>The model is similar everywhere, a VM with a disk. The differences that surprise people are in the rows about HA and private IP:</p>
+<table>
 <tr><th>Cloud SQL feature</th><th>AWS</th><th>Azure</th><th>Key difference</th></tr>
 <tr><td>Cloud SQL (MySQL / PostgreSQL / SQL Server)</td><td>RDS</td><td>Azure Database for PostgreSQL / MySQL Flexible Server, Azure SQL Managed Instance</td><td>Similar VM-plus-disk model everywhere</td></tr>
 <tr><td>HA (regional, synchronous standby)</td><td>RDS Multi-AZ (instance or cluster with 2 readable standbys)</td><td>Zone-redundant HA</td><td>RDS Multi-AZ cluster standbys serve reads; Cloud SQL's standby doesn't</td></tr>
@@ -1032,8 +1123,12 @@ engine = sqlalchemy.create_engine(
 <tr><td>Managed Connection Pooling</td><td>RDS Proxy (separate, billed per vCPU)</td><td>Built-in PgBouncer on Flexible Server</td><td>Cloud SQL's is Enterprise Plus only</td></tr>
 <tr><td>Private IP / PSC</td><td>VPC subnets, PrivateLink</td><td>VNet injection, private endpoints</td><td>Cloud SQL private IP rides on VPC peering, which isn't transitive</td></tr>
 </table>
-<p><strong>Migrating from RDS</strong>: Database Migration Service does continuous replication from RDS PostgreSQL/MySQL into Cloud SQL, then a short cutover. Map parameter groups to database flags, RDS Proxy to managed pooling or app-side pools, IAM auth to Cloud SQL IAM users, and note the HA standby isn't readable here. Rehearse a PITR restore before you call it done.</p>`,
-`<table>
+<p>On an RDS Multi-AZ cluster the standbys answer reads. Here the standby doesn't, so an application that relied on them needs a read replica.</p>
+<p><strong>To migrate from RDS</strong>, Database Migration Service copies PostgreSQL or MySQL continuously into Cloud SQL and ends with a short cut-over. Parameter groups become database flags, RDS Proxy becomes managed pooling or pools in the application, and IAM authentication becomes Cloud SQL IAM users. Rehearse a PITR restore before you call it done.</p>
+<p>Back to the meeting. If a zone fails we're down for about a minute and lose nothing, because the instance is <code>REGIONAL</code>. If somebody deletes a table, we clone the database to the minute before, and we've practised it. And the connections run out because instances × pool size is larger than <code>max_connections</code>, so we limit both or add pooling. The sentence to remember is that a replica isn't a backup, and a standby isn't a replica.</p>
+<p>Continue with <a href="#/lesson/db-restore-runbook">the restore runbook</a> to turn the clone command into a drill, or with <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at Scale</a> when the database itself becomes the bottleneck.</p>`,
+`<p>המודל דומה בכל מקום, VM עם דיסק. ההבדלים שמפתיעים אנשים נמצאים בשורות של HA ושל private IP:</p>
+<table>
 <tr><th>יכולת ב-Cloud SQL</th><th>AWS</th><th>Azure</th><th>ההבדל המרכזי</th></tr>
 <tr><td>Cloud SQL (MySQL / PostgreSQL / SQL Server)</td><td>RDS</td><td>Azure Database for PostgreSQL / MySQL Flexible Server, Azure SQL Managed Instance</td><td>מודל דומה של VM ודיסק בכל מקום</td></tr>
 <tr><td>HA (אזורי, standby סינכרוני)</td><td>RDS Multi-AZ (instance, או cluster עם 2 standbys קריאים)</td><td>Zone-redundant HA</td><td>ב-RDS Multi-AZ cluster ה-standbys משרתים קריאות; ב-Cloud SQL ה-standby לא</td></tr>
@@ -1042,7 +1137,10 @@ engine = sqlalchemy.create_engine(
 <tr><td>Managed Connection Pooling</td><td>RDS Proxy (נפרד, ומחויב לפי vCPU)</td><td>PgBouncer מובנה ב-Flexible Server</td><td>ב-Cloud SQL זה רק ב-Enterprise Plus</td></tr>
 <tr><td>Private IP / PSC</td><td>Subnets של VPC, PrivateLink</td><td>VNet injection, private endpoints</td><td>ה-private IP של Cloud SQL רוכב על VPC peering, שאינו טרנזיטיבי</td></tr>
 </table>
-<p><strong>מעבר מ-RDS</strong>: Database Migration Service עושה replication רציף מ-RDS PostgreSQL/MySQL ל-Cloud SQL, ואחר כך cutover קצר. ממפים parameter groups ל-database flags, RDS Proxy ל-pooling מנוהל או ל-pools באפליקציה, IAM auth ל-IAM users של Cloud SQL, ושמים לב שה-standby של HA לא קריא כאן. לפני שמכריזים שסיימנו, מתרגלים restore של PITR.</p>`
+<p>ב-RDS Multi-AZ cluster ה-standbys עונים לקריאות. כאן ה-standby לא עונה, ולכן אפליקציה שהסתמכה עליהם צריכה read replica.</p>
+<p><strong>במעבר מ-RDS</strong>, Database Migration Service מעתיק PostgreSQL או MySQL ברציפות לתוך Cloud SQL ומסיים ב-cut-over קצר. Parameter groups הופכים ל-database flags, RDS Proxy הופך ל-pooling מנוהל או ל-pools באפליקציה, ו-IAM authentication הופך למשתמשי IAM ב-Cloud SQL. תרגל שחזור PITR לפני שאתה מכריז שסיימת.</p>
+<p>נחזור לישיבה. אם zone נופל אנחנו למטה בערך דקה ולא מאבדים כלום, כי ה-instance הוא <code>REGIONAL</code>. אם מישהו מוחק טבלה, אנחנו עושים clone של ה-database לדקה שלפני, וכבר תרגלנו את זה. והחיבורים נגמרים כי מספר ה-instances כפול גודל ה-pool גדול מ-<code>max_connections</code>, ולכן מגבילים את שניהם או מוסיפים pooling. המשפט לזכור הוא ש-replica הוא לא גיבוי, ו-standby הוא לא replica.</p>
+<p>המשך ל<a href="#/lesson/db-restore-runbook">מדריך השחזור</a> כדי להפוך את פקודת ה-clone לתרגיל, או ל-<a href="#/lesson/staff-postgres-at-scale">PostgreSQL ב-scale</a> כשה-database עצמו הופך לצוואר הבקבוק.</p>`
       )
     }
   ],

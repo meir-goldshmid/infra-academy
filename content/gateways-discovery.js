@@ -20,15 +20,21 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       "Gateways come in four families: managed per-request cloud gateways (AWS API Gateway, Google API Gateway), API management platforms with portals and monetization (Azure APIM, Apigee, Kong Konnect, Tyk), self-hosted proxies you run yourself (Kong, KrakenD, Envoy Gateway, Traefik, NGINX), and edge API security (Cloudflare API Shield). Choose by where your backends live, your traffic volume (per-request pricing grows linearly, a proxy fleet does not), whether you need a developer portal, and how much lock-in you accept. On Kubernetes, write routes in Gateway API so you can swap the implementation later.",
       "יש ארבע משפחות של gateways: gateways מנוהלים בענן שמתומחרים לפי בקשה (AWS API Gateway, Google API Gateway), פלטפורמות API management עם portal ו-monetization (Azure APIM, Apigee, Kong Konnect, Tyk), proxies שאתה מריץ בעצמך (Kong, KrakenD, Envoy Gateway, Traefik, NGINX), ושכבת אבטחת API ב-edge (Cloudflare API Shield). בוחרים לפי איפה ה-backends יושבים, נפח התעבורה (תמחור לפי בקשה גדל ליניארית, צי של proxies לא), האם צריך developer portal, וכמה lock-in אתה מוכן לקבל. ב-Kubernetes כותבים את ה-routes ב-Gateway API, כדי שאפשר יהיה להחליף את המימוש בהמשך."
     ),
+  intro: T(
+`<p>"We need an API gateway." Everybody in the meeting agrees, and then everybody names a different product. One wants AWS API Gateway because the functions are already on Lambda. One has used Kong. One says that Envoy is free. The manager asks what it will cost at ten times the traffic, and nobody knows.</p>
+<p>They aren't really arguing about products. They answer different questions: where the services run, who the customers of the API are, and who will be on call. In this lesson we'll sort the products into families, compare them, and calculate a bill at two sizes. By the end you'll be able to go through six questions and arrive with a short list and a reason.</p>`,
+`<p>"אנחנו צריכים API gateway." כולם בישיבה מסכימים, ואז כל אחד אומר שם של מוצר אחר. אחד רוצה AWS API Gateway כי הפונקציות כבר על Lambda. אחד עבד עם Kong. אחד אומר ש-Envoy הוא בחינם. המנהל שואל כמה זה יעלה עם פי עשרה תעבורה, ואף אחד לא יודע.</p>
+<p>הם לא באמת מתווכחים על מוצרים. הם עונים על שאלות שונות: איפה השירותים רצים, מי הלקוחות של ה-API, ומי יהיה on-call. בשיעור הזה נמיין את המוצרים למשפחות, נשווה ביניהם, ונחשב חשבון בשני גדלים. בסוף תוכל לעבור על שש שאלות ולהגיע עם רשימה קצרה ועם נימוק.</p>`
+  ),
     analogy: T(
       "Picking a gateway is like picking how to run the front desk of a building. A managed cloud gateway is a staffing agency: you pay per visitor checked in, never hire anyone, and accept the agency's rules (29-second conversations, no visitors carrying more than 10 MB). An API management platform is a full concierge company that also prints visitor badges, publishes the building directory and bills tenants. A self-hosted proxy is hiring your own guards: cheaper at high traffic, exactly your rules, but you handle sick days at 3 a.m. Gateway API is the standard job description: write it once and any agency or guard company can fill the role.",
       "לבחור gateway זה כמו לבחור איך להפעיל את הקבלה של בניין. gateway מנוהל בענן הוא חברת כוח אדם: משלמים לפי כל מבקר שנרשם, לא מגייסים אף אחד, ומקבלים את החוקים שלהם (שיחה של עד 29 שניות, אף מבקר לא נכנס עם יותר מ-10 MB). פלטפורמת API management היא חברת קונסיירז' מלאה, שגם מדפיסה תגי מבקר, מפרסמת את מדריך הבניין וגובה כסף מהדיירים. proxy שאתה מריץ בעצמך זה לגייס שומרים משלך: זול יותר בתנועה גבוהה, בדיוק החוקים שלך, אבל ימי מחלה ב-3 בלילה הם הבעיה שלך. Gateway API הוא תיאור התפקיד הסטנדרטי: כותבים אותו פעם אחת, וכל חברה יכולה למלא את התפקיד."
     ),
     sections: [
       {
-        h: T("Four families, and Gateway API as the shared config layer", "ארבע משפחות, ו-Gateway API כשכבת קונפיגורציה משותפת"),
+        h: T("Four families, and one language for routes", "ארבע משפחות, ושפה אחת ל-routes"),
         body: T(
-          `<p>The lessons <code>arch-api-gateway</code> and <code>api-gateway-production</code> explain what a gateway does and how to run one. This lesson is about <strong>which product</strong>. Almost every option falls into one of four families:</p>
+          `<p>What a gateway does, and how to run one, is covered in <a href="#/lesson/arch-api-gateway">API Gateway, BFF & Service Mesh</a> and <a href="#/lesson/api-gateway-production">API Gateways in Production</a>. Here the question is only <strong>which product</strong>. There are dozens, but almost all of them belong to one of four families. In the table, compare the last two columns, because what you pay and what you operate usually move in opposite directions:</p>
 <table>
 <tr><th>Family</th><th>Products</th><th>You pay for</th><th>You operate</th></tr>
 <tr><td>Managed cloud gateway</td><td>AWS API Gateway (REST, HTTP, WebSocket), Google Cloud API Gateway</td><td>Every request (and data out)</td><td>Nothing but config</td></tr>
@@ -36,9 +42,12 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Self-hosted proxy</td><td>Kong Gateway, Tyk OSS, KrakenD, Envoy Gateway, kgateway (ex-Gloo), Emissary-ingress, Traefik, NGINX / NGINX Gateway Fabric</td><td>Compute (plus optional license)</td><td>Everything: scaling, upgrades, HA, on-call</td></tr>
 <tr><td>Edge API security</td><td>Cloudflare API Shield (plus WAF / rate limiting)</td><td>Plan + add-on</td><td>Nothing, but it does not route to services</td></tr>
 </table>
-<p>Cutting across the self-hosted family is the <strong>Kubernetes Gateway API</strong>: <code>GatewayClass</code> (which implementation), <code>Gateway</code> (listeners, ports, TLS, owned by the platform team) and routes (<code>HTTPRoute</code>, <code>GRPCRoute</code>, <code>TLSRoute</code>, owned by app teams). It is not a product. It is the config contract that Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, Traefik, Kong, kgateway and the GKE, AWS and Azure controllers all implement. The core went GA in v1.0 (October 2023); v1.5 (2026) moved TLSRoute, ListenerSet, CORS and ReferenceGrant to the Standard channel, and v1.6 (mid-2026) promoted TCPRoute and UDPRoute.</p>
-<blockquote>💡 Real world: the most expensive gateway decision is not the product, it is where the routing config lives. Teams that wrote hundreds of vendor annotations on Ingress objects (or Kong CRDs, or VTL templates) spent quarters migrating when ingress-nginx was retired in 2026. Routes written as plain <code>HTTPRoute</code> objects move between implementations with a one-line <code>gatewayClassName</code> change, as long as you avoid implementation-specific extension policies.</blockquote>`,
-          `<p>השיעורים <code>arch-api-gateway</code> ו-<code>api-gateway-production</code> מסבירים מה gateway עושה ואיך מריצים אותו. השיעור הזה עוסק ב<strong>איזה מוצר</strong> לבחור. כמעט כל אפשרות נופלת לאחת מארבע משפחות:</p>
+<p>The managed gateways ask for money per request and no work. The self-hosted ones ask for little money and a team. The API management platforms add what external customers need, such as a portal and plans. The last family protects an API at the edge, but doesn't route to your services.</p>
+<p>On Kubernetes there's one more name in every discussion, the <strong>Gateway API</strong>, and it isn't a product. It's a standard way to write the configuration. <code>GatewayClass</code> says which implementation to use. <code>Gateway</code> describes listeners, ports and TLS, and belongs to the platform team. The routes (<code>HTTPRoute</code>, <code>GRPCRoute</code>, <code>TLSRoute</code>) belong to the application teams. Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, Traefik, Kong, kgateway and the GKE, AWS and Azure controllers all implement it.</p>
+<p>It's stable enough to build on. The core went GA in v1.0 (October 2023). v1.5 (2026) moved TLSRoute, ListenerSet, CORS and ReferenceGrant to the Standard channel, and v1.6 (mid-2026) promoted TCPRoute and UDPRoute.</p>
+<blockquote>💡 Real world: the most expensive gateway decision is not the product, it is where the routing config lives. Teams that wrote hundreds of vendor annotations on Ingress objects (or Kong CRDs, or VTL templates) spent quarters migrating when ingress-nginx was retired in 2026. Routes written as plain <code>HTTPRoute</code> objects move between implementations with a one-line <code>gatewayClassName</code> change, as long as you avoid implementation-specific extension policies.</blockquote>
+<p>So where does our meeting begin? With the option that somebody already has open in a browser tab, AWS.</p>`,
+          `<p>מה gateway עושה, ואיך מריצים אותו, מוסבר בשיעורים <a href="#/lesson/arch-api-gateway">API Gateway, BFF ו-Service Mesh</a> ו-<a href="#/lesson/api-gateway-production">API Gateways בפרודקשן</a>. כאן השאלה היא רק <strong>איזה מוצר</strong>. יש עשרות, אבל כמעט כולם שייכים לאחת מארבע משפחות. בטבלה, השווה בין שתי העמודות האחרונות, כי מה שמשלמים ומה שמתפעלים זזים בדרך כלל בכיוונים הפוכים:</p>
 <table>
 <tr><th>משפחה</th><th>מוצרים</th><th>על מה משלמים</th><th>מה אתה מתפעל</th></tr>
 <tr><td>gateway מנוהל בענן</td><td>AWS API Gateway (REST, HTTP, WebSocket), Google Cloud API Gateway</td><td>כל בקשה (ותעבורה יוצאת)</td><td>רק קונפיגורציה</td></tr>
@@ -46,14 +55,17 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>proxy שמריצים בעצמך</td><td>Kong Gateway, Tyk OSS, KrakenD, Envoy Gateway, kgateway (לשעבר Gloo), Emissary-ingress, Traefik, NGINX ו-NGINX Gateway Fabric</td><td>compute (ורישיון אם רוצים)</td><td>הכול: scaling, שדרוגים, HA, on-call</td></tr>
 <tr><td>אבטחת API ב-edge</td><td>Cloudflare API Shield (יחד עם WAF ו-rate limiting)</td><td>מנוי ותוספת</td><td>כלום, אבל הוא לא מנתב לשירותים</td></tr>
 </table>
-<p>לרוחב כל המשפחה של ה-self-hosted עובר ה-<strong>Kubernetes Gateway API</strong>: <code>GatewayClass</code> (איזה מימוש), <code>Gateway</code> (listeners, פורטים ו-TLS, בבעלות צוות הפלטפורמה) ו-routes (<code>HTTPRoute</code>, <code>GRPCRoute</code>, <code>TLSRoute</code>, בבעלות צוותי האפליקציה). זה לא מוצר. זה חוזה הקונפיגורציה ש-Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, Traefik, Kong, kgateway וה-controllers של GKE, AWS ו-Azure מממשים. הליבה הגיעה ל-GA בגרסה v1.0 (אוקטובר 2023). גרסה v1.5 (2026) העבירה את TLSRoute, ListenerSet, CORS ו-ReferenceGrant ל-Standard channel, וגרסה v1.6 (אמצע 2026) קידמה את TCPRoute ו-UDPRoute.</p>
-<blockquote>💡 מהשטח: ההחלטה הכי יקרה סביב gateway היא לא המוצר, אלא איפה קונפיגורציית ה-routing יושבת. צוותים שכתבו מאות annotations של vendor על אובייקטי Ingress (או CRDs של Kong, או VTL templates) בילו רבעונים בהגירה כש-ingress-nginx פרש ב-2026. routes שכתובים כאובייקטי <code>HTTPRoute</code> פשוטים עוברים בין מימושים עם שינוי של שורה אחת ב-<code>gatewayClassName</code>, כל עוד לא נשענים על extension policies שייחודיות למימוש.</blockquote>`
+<p>ה-gateways המנוהלים דורשים כסף על כל בקשה ואפס עבודה. אלה שמריצים בעצמך דורשים מעט כסף וצוות. פלטפורמות ה-API management מוסיפות את מה שלקוחות חיצוניים צריכים, כמו portal ותוכניות שימוש. המשפחה האחרונה מגינה על API ב-edge, אבל לא מנתבת לשירותים שלך.</p>
+<p>ב-Kubernetes יש עוד שם שעולה בכל דיון, <strong>Gateway API</strong>, וזה לא מוצר. זאת דרך סטנדרטית לכתוב את הקונפיגורציה. <code>GatewayClass</code> אומר באיזה מימוש להשתמש. <code>Gateway</code> מתאר listeners, פורטים ו-TLS, ושייך לצוות הפלטפורמה. ה-routes (<code>HTTPRoute</code>, <code>GRPCRoute</code>, <code>TLSRoute</code>) שייכים לצוותי האפליקציה. מממשים אותו Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric, Traefik, Kong, kgateway וגם ה-controllers של GKE, AWS ו-Azure.</p>
+<p>הוא יציב מספיק כדי לבנות עליו. הליבה הגיעה ל-GA בגרסה v1.0 (אוקטובר 2023). גרסה v1.5 (2026) העבירה את TLSRoute, ListenerSet, CORS ו-ReferenceGrant ל-Standard channel, וגרסה v1.6 (אמצע 2026) קידמה את TCPRoute ואת UDPRoute.</p>
+<blockquote>💡 מהשטח: ההחלטה הכי יקרה סביב gateway היא לא המוצר, אלא איפה קונפיגורציית ה-routing יושבת. צוותים שכתבו מאות annotations של vendor על אובייקטי Ingress (או CRDs של Kong, או VTL templates) בילו רבעונים בהגירה כש-ingress-nginx פרש ב-2026. routes שכתובים כאובייקטי <code>HTTPRoute</code> פשוטים עוברים בין מימושים עם שינוי של שורה אחת ב-<code>gatewayClassName</code>, כל עוד לא נשענים על extension policies שייחודיות למימוש.</blockquote>
+<p>אז איפה הישיבה שלנו מתחילה? באפשרות שכבר פתוחה למישהו בדפדפן, AWS.</p>`
         )
       },
       {
-        h: T("AWS API Gateway: REST vs HTTP vs WebSocket APIs", "שלושת המוצרים של AWS API Gateway: REST, HTTP ו-WebSocket"),
+        h: T("One AWS name, three products", "שם אחד ב-AWS, שלושה מוצרים"),
         body: T(
-          `<p>AWS sells three different products under one name. Picking the wrong one is the most common AWS gateway mistake.</p>
+          `<p>"AWS API Gateway" is three different products, and choosing the wrong one is the most common AWS gateway mistake. Look at the price row first, and then at what the cheaper one doesn't have:</p>
 <table>
 <tr><th></th><th>REST API</th><th>HTTP API</th><th>WebSocket API</th></tr>
 <tr><td>Price (us-east-1 list, first tier)</td><td>$3.50 per million requests (falls to $2.80, $2.38, $1.51 at higher volume)</td><td>$1.00 per million (first 300M), then $0.90</td><td>$1.00 per million messages + $0.25 per million connection-minutes</td></tr>
@@ -61,16 +73,19 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Payload</td><td>10 MB</td><td>10 MB</td><td>128 KB per message (32 KB frames)</td></tr>
 <tr><td>Auth</td><td>IAM, Cognito, Lambda authorizers, API keys + usage plans, mTLS, resource policies</td><td>JWT authorizer (native), Lambda, IAM, mTLS</td><td>IAM, Lambda authorizer on <code>$connect</code></td></tr>
 <tr><td>Rate limits</td><td>Account, stage, method throttles; per-key quotas via usage plans</td><td>Route and stage throttles only (no API keys)</td><td>Account and route throttles</td></tr>
-<tr><td>Extras</td><td>WAF, caching (0.5 to 237 GB), request validation, VTL mapping templates, private APIs, canary stages</td><td>Auto-deploy, CORS built in, simpler and lower latency</td><td>Connection lasts at most 2 h, idle timeout 10 min</td></tr>
+<tr><td>Extras</td><td>WAF, caching (0.5 to 237 GB), request validation, VTL mapping templates, private APIs, canary stages, response streaming (up to 15 min)</td><td>Auto-deploy, CORS built in, simpler and lower latency</td><td>Connection lasts at most 2 h, idle timeout 10 min</td></tr>
 </table>
-<p>Rule of thumb: <strong>HTTP API by default</strong> (cheaper, faster, JWT built in). Choose <strong>REST API</strong> only if you need a feature it alone has: API keys with usage plans for partners, WAF directly attached, caching, private APIs inside a VPC, request validation or transformation. Use <strong>WebSocket API</strong> for push to browsers when you do not want to run your own socket servers, and remember you pay for every connected minute.</p>
+<p>The REST API costs 3.5 times as much as the HTTP API, and it earns that only if you use something that it alone has: API keys with usage plans for partners, WAF attached directly, caching, private APIs inside a VPC, or validation and transformation of requests. If you don't, take the <strong>HTTP API by default</strong>. It's cheaper and faster, and checks JWTs by itself. The <strong>WebSocket API</strong> is for pushing messages to browsers without running your own socket servers. Remember that you pay for every minute that somebody is connected.</p>
+<p>Already have REST APIs? These two commands show whether you use the features you pay for. The first lists usage plans, and the second shows the timeout limit of your account:</p>
 <pre>$ aws apigateway get-usage-plans --query 'items[].{name:name,rate:throttle.rateLimit,burst:throttle.burstLimit,quota:quota.limit}'
 [ { "name": "partner-gold", "rate": 500.0, "burst": 1000, "quota": 5000000 } ]
 
 $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-E5AE38E3
 # "Maximum integration timeout in milliseconds" (REST, Regional/private): default 29000</pre>
-<blockquote>⚠️ Production tip: behind a Lambda proxy integration, the real payload limit is Lambda's 6 MB for synchronous invocations, not API Gateway's 10 MB. For uploads, hand out an S3 presigned URL and keep large bodies off the gateway entirely.</blockquote>`,
-          `<p>AWS מוכרים שלושה מוצרים שונים תחת שם אחד. לבחור את הלא נכון זו הטעות הכי נפוצה עם gateways ב-AWS.</p>
+<p>Here a <code>partner-gold</code> plan exists, with 500 requests per second and a quota of 5 million, so this account has a reason to keep REST. If the list is empty, and you don't use WAF or caching either, the HTTP API is worth checking. The 29,000 ms in the second answer will come back at the end of the lesson.</p>
+<blockquote>⚠️ Production tip: behind a Lambda proxy integration, the real payload limit is Lambda's 6 MB for synchronous invocations, not API Gateway's 10 MB. For uploads, hand out an S3 presigned URL and keep large bodies off the gateway entirely.</blockquote>
+<p>AWS is one column in a larger picture. What do the others offer?</p>`,
+          `<p>"AWS API Gateway" הוא שלושה מוצרים שונים, ולבחור את הלא נכון זאת הטעות הכי נפוצה עם gateways ב-AWS. הסתכל קודם על שורת המחיר, ואז על מה שאין בזול יותר:</p>
 <table>
 <tr><th></th><th>REST API</th><th>HTTP API</th><th>WebSocket API</th></tr>
 <tr><td>מחיר (מחירון us-east-1, מדרגה ראשונה)</td><td>$3.50 למיליון בקשות. בנפחים גבוהים המחיר יורד: $2.80, אחר כך $2.38, ובסוף $1.51</td><td>$1.00 למיליון (300 המיליון הראשונים), ואחר כך $0.90</td><td>$1.00 למיליון הודעות, ועוד $0.25 למיליון דקות חיבור</td></tr>
@@ -78,26 +93,29 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
 <tr><td>Payload</td><td>10 MB</td><td>10 MB</td><td>128 KB להודעה (frames של 32 KB)</td></tr>
 <tr><td>Auth</td><td>IAM, Cognito, Lambda authorizers, API keys עם usage plans, mTLS, resource policies</td><td>JWT authorizer מובנה, Lambda, IAM, mTLS</td><td>IAM, Lambda authorizer על <code>$connect</code></td></tr>
 <tr><td>Rate limits</td><td>throttles ברמת account, stage ו-method; quotas לכל מפתח דרך usage plans</td><td>throttles של route ו-stage בלבד (בלי API keys)</td><td>throttles של account ו-route</td></tr>
-<tr><td>תוספות</td><td>WAF, caching (בין 0.5 ל-237 GB), request validation, VTL mapping templates, private APIs, canary stages</td><td>auto-deploy, CORS מובנה, פשוט יותר ו-latency נמוך יותר</td><td>חיבור מחזיק לכל היותר שעתיים, idle timeout של 10 דקות</td></tr>
+<tr><td>תוספות</td><td>WAF, caching (בין 0.5 ל-237 GB), request validation, VTL mapping templates, private APIs, canary stages, response streaming (עד 15 דקות)</td><td>auto-deploy, CORS מובנה, פשוט יותר ו-latency נמוך יותר</td><td>חיבור מחזיק לכל היותר שעתיים, idle timeout של 10 דקות</td></tr>
 </table>
-<p>כלל אצבע: <strong>HTTP API כברירת מחדל</strong> (זול יותר, מהיר יותר, JWT מובנה). בוחרים <strong>REST API</strong> רק אם צריך פיצ'ר שיש רק לו: API keys עם usage plans לשותפים, WAF מחובר ישירות, caching, private APIs בתוך VPC, או validation וטרנספורמציה של בקשות. <strong>WebSocket API</strong> מתאים ל-push לדפדפנים כשלא רוצים להריץ שרתי socket משלך, ותזכור שמשלמים על כל דקה של חיבור פתוח.</p>
+<p>REST API עולה פי 3.5 מ-HTTP API, והוא מצדיק את זה רק אם אתה משתמש במשהו שיש רק לו: API keys עם usage plans לשותפים, WAF שמחובר ישירות, caching, private APIs בתוך VPC, או validation וטרנספורמציה של בקשות. אם לא, קח <strong>HTTP API כברירת מחדל</strong>. הוא זול יותר ומהיר יותר, ובודק JWT בעצמו. <strong>WebSocket API</strong> מיועד לדחיפת הודעות לדפדפנים בלי להריץ שרתי socket משלך. זכור שמשלמים על כל דקה שבה מישהו מחובר.</p>
+<p>כבר יש לך REST APIs? שתי הפקודות האלה מראות אם אתה משתמש ביכולות שאתה משלם עליהן. הראשונה מציגה usage plans, והשנייה את מגבלת ה-timeout של החשבון שלך:</p>
 <pre>$ aws apigateway get-usage-plans --query 'items[].{name:name,rate:throttle.rateLimit,burst:throttle.burstLimit,quota:quota.limit}'
 [ { "name": "partner-gold", "rate": 500.0, "burst": 1000, "quota": 5000000 } ]
 
 $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-E5AE38E3
 # "Maximum integration timeout in milliseconds" (REST, Regional/private): default 29000</pre>
-<blockquote>⚠️ טיפ לפרודקשן: מאחורי Lambda proxy integration, מגבלת ה-payload האמיתית היא 6 MB של Lambda בהפעלה סינכרונית, לא 10 MB של API Gateway. להעלאת קבצים תן ללקוח S3 presigned URL, ותשאיר גופים גדולים מחוץ ל-gateway לגמרי.</blockquote>`
+<p>כאן קיימת תוכנית בשם <code>partner-gold</code>, עם 500 בקשות בשנייה ו-quota של 5 מיליון, ולכן לחשבון הזה יש סיבה להישאר עם REST. אם הרשימה ריקה, ואתה גם לא משתמש ב-WAF או ב-caching, שווה לבדוק את HTTP API. המספר 29,000 ms בתשובה השנייה עוד יחזור בסוף השיעור.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מאחורי Lambda proxy integration, מגבלת ה-payload האמיתית היא 6 MB של Lambda בהפעלה סינכרונית, לא 10 MB של API Gateway. להעלאת קבצים תן ללקוח S3 presigned URL, ותשאיר גופים גדולים מחוץ ל-gateway לגמרי.</blockquote>
+<p>AWS הוא רק חלק מתמונה גדולה יותר. מה מציעים האחרים?</p>`
         )
       },
       {
-        h: T("The big comparison table", "טבלת ההשוואה הגדולה"),
+        h: T("The products side by side", "המוצרים זה ליד זה"),
         body: T(
-          `<p>Part 1: where it runs, what it speaks, how it authenticates.</p>
+          `<p>Two tables follow, and nobody remembers them. Use them like a map: decide what you must have, and go down that one column. The first is about where each product runs, which protocols it speaks and how it checks identity. If your services use gRPC, start from the third column:</p>
 <table>
 <tr><th>Product</th><th>Deployment</th><th>Protocols</th><th>Auth</th></tr>
 <tr><td>AWS API Gateway</td><td>Managed, regional</td><td>gRPC: no. WebSocket: separate WebSocket API. GraphQL: pass-through only</td><td>IAM, Cognito, JWT, Lambda authorizer</td></tr>
 <tr><td>Azure API Management</td><td>Managed; tiers Consumption, Developer, Basic, Standard, Premium and the v2 tiers; self-hosted gateway on Developer and Premium</td><td>gRPC: on the self-hosted gateway. WebSocket: yes. GraphQL: synthetic or pass-through</td><td>Entra ID, JWT via <code>validate-jwt</code>, client certificates, subscription keys</td></tr>
-<tr><td>Google Cloud API Gateway</td><td>Managed, Envoy-based (ESPv2), OpenAPI 2.0 spec</td><td>gRPC: yes. WebSocket: no. GraphQL: no</td><td>API keys, Google ID tokens, JWT</td></tr>
+<tr><td>Google Cloud API Gateway</td><td>Managed, Envoy-based (ESPv2), OpenAPI 2.0 or 3.x spec</td><td>gRPC: yes. WebSocket: no. GraphQL: no</td><td>API keys, Google ID tokens, JWT</td></tr>
 <tr><td>Apigee X / hybrid</td><td>Google-managed (X), or runtime on your Kubernetes (hybrid)</td><td>gRPC: pass-through. WebSocket: yes. GraphQL: policy</td><td>OAuth 2.0 server, API keys, JWT, SAML</td></tr>
 <tr><td>Kong (OSS, Enterprise, Konnect)</td><td>Self-hosted, or Konnect SaaS control plane with your data planes</td><td>gRPC: yes. WebSocket: yes. GraphQL: plugins</td><td>JWT, OIDC (Enterprise), key-auth, mTLS, OPA</td></tr>
 <tr><td>Tyk</td><td>OSS gateway, Self-Managed, Cloud</td><td>gRPC: yes. WebSocket: yes. GraphQL: native, with federation</td><td>JWT, OIDC, HMAC, mTLS, keys</td></tr>
@@ -107,10 +125,10 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
 <tr><td>NGINX, F5</td><td>Self-hosted: NGINX OSS, NGINX Plus, NGINX Gateway Fabric</td><td>gRPC: yes. WebSocket: yes. GraphQL: pass-through</td><td>JWT and OIDC in Plus; <code>auth_request</code> in OSS</td></tr>
 <tr><td>Cloudflare API Shield</td><td>SaaS at Cloudflare's edge, in front of any origin</td><td>gRPC and WebSocket proxied; GraphQL query protection</td><td>mTLS, JWT validation</td></tr>
 </table>
-<p>Part 2: limits, portal, money and lock-in.</p>
+<p>The second is about limits, the developer portal, money and lock-in, which means how hard it is to leave. Here most teams should start from the portal column:</p>
 <table>
 <tr><th>Product</th><th>Rate limiting</th><th>Dev portal</th><th>Pricing shape</th><th>Lock-in</th></tr>
-<tr><td>AWS API Gateway</td><td>Throttles; usage plans (REST)</td><td>No</td><td>Per request</td><td>High (VTL, authorizers, IAM)</td></tr>
+<tr><td>AWS API Gateway</td><td>Throttles; usage plans (REST)</td><td>Documentation portals (REST)</td><td>Per request</td><td>High (VTL, authorizers, IAM)</td></tr>
 <tr><td>Azure API Management</td><td>Policies per key, subscription or anything</td><td>Yes, built in</td><td>Per unit-hour (Consumption: per call)</td><td>High (policy XML)</td></tr>
 <tr><td>Google Cloud API Gateway</td><td>Quotas per key</td><td>No</td><td>Per million calls, free allowance</td><td>Medium</td></tr>
 <tr><td>Apigee X / hybrid</td><td>Spike arrest and quotas</td><td>Yes (integrated or Drupal)</td><td>Subscription, or pay-as-you-go per environment and call</td><td>High</td></tr>
@@ -122,14 +140,15 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
 <tr><td>NGINX, F5</td><td><code>limit_req</code> per instance; cluster sync in Plus</td><td>No</td><td>Free OSS; Plus per instance</td><td>Low to medium</td></tr>
 <tr><td>Cloudflare API Shield</td><td>Rate limiting rules, sequence mitigation</td><td>No</td><td>Plan plus add-on</td><td>Medium</td></tr>
 </table>
-<p>Read the table by columns, not rows. If you need a <strong>developer portal</strong> with signup, keys and docs, the list shrinks to APIM, Apigee, Kong Konnect/Enterprise, Tyk and Traefik Hub. If you need <strong>gRPC end to end</strong>, AWS API Gateway is out (put an ALB with a gRPC target group behind CloudFront, or a proxy). If <strong>lock-in</strong> matters, the Gateway API implementations score best because the config is a Kubernetes standard.</p>
-<blockquote>⚠️ Production tip: licensing and packaging change often. Kong stopped publishing prebuilt open-source images after 3.9 (newer versions ship as the Enterprise build or through Konnect), Solo.io donated the open-source Gloo Gateway to the CNCF as kgateway, and the community ingress-nginx project was retired in 2026. Check the current edition matrix before you standardize on any "free" tier.</blockquote>`,
-          `<p>חלק 1: איפה זה רץ, באילו פרוטוקולים, ואיך מאמתים.</p>
+<p>Now go down the columns. If you need a full <strong>developer portal</strong>, where outsiders sign up, get keys and read docs, the list shrinks to APIM, Apigee, Kong Konnect/Enterprise, Tyk and Traefik Hub. AWS now offers documentation portals for REST APIs, so check whether they cover your signup process. If you need <strong>gRPC from end to end</strong>, AWS API Gateway is out, and on AWS you'd use an ALB with a gRPC target group behind CloudFront, or a proxy. If <strong>lock-in</strong> worries you, the Gateway API implementations score best, because the configuration is a Kubernetes standard.</p>
+<blockquote>⚠️ Production tip: licensing and packaging change often. Kong stopped publishing prebuilt open-source images after 3.9 (newer versions ship as the Enterprise build or through Konnect), Solo.io donated the open-source Gloo Gateway to the CNCF as kgateway, and the community ingress-nginx project was retired in 2026. Check the current edition matrix before you standardize on any "free" tier.</blockquote>
+<p>A table compares products, but it doesn't know your situation. That takes questions.</p>`,
+          `<p>לפניך שתי טבלאות, ואף אחד לא זוכר אותן בעל פה. השתמש בהן כמו במפה: החלט מה אתה חייב, ורד לאורך העמודה הזאת. הראשונה עוסקת באיפה כל מוצר רץ, באילו פרוטוקולים הוא מדבר ואיך הוא בודק זהות. אם השירותים שלך עובדים עם gRPC, התחל מהעמודה השלישית:</p>
 <table>
 <tr><th>מוצר</th><th>פריסה</th><th>פרוטוקולים</th><th>Auth</th></tr>
 <tr><td>AWS API Gateway</td><td>מנוהל, אזורי</td><td>בלי gRPC. ל-WebSocket יש API נפרד. ל-GraphQL רק pass-through</td><td>IAM, Cognito, JWT, Lambda authorizer</td></tr>
 <tr><td>Azure API Management</td><td>מנוהל. יש tiers של Consumption, Developer, Basic, Standard, Premium וגרסאות v2. ה-self-hosted gateway זמין ב-Developer וב-Premium</td><td>gRPC רק ב-self-hosted gateway. יש תמיכה ב-WebSocket. ל-GraphQL יש מצב סינתטי או pass-through</td><td>Entra ID, אימות JWT עם <code>validate-jwt</code>, client certificates, subscription keys</td></tr>
-<tr><td>Google Cloud API Gateway</td><td>מנוהל, מבוסס Envoy (ESPv2), עם spec של OpenAPI 2.0</td><td>יש gRPC, אבל אין WebSocket ואין GraphQL</td><td>API keys, Google ID tokens, JWT</td></tr>
+<tr><td>Google Cloud API Gateway</td><td>מנוהל, מבוסס Envoy (ESPv2), עם spec של OpenAPI 2.0 או 3.x</td><td>יש gRPC, אבל אין WebSocket ואין GraphQL</td><td>API keys, Google ID tokens, JWT</td></tr>
 <tr><td>Apigee X או hybrid</td><td>מנוהל על ידי Google (X), או runtime על ה-Kubernetes שלך (hybrid)</td><td>gRPC רק ב-pass-through, יש WebSocket, ול-GraphQL יש policy</td><td>OAuth 2.0 server, API keys, JWT, SAML</td></tr>
 <tr><td>Kong (OSS, Enterprise, Konnect)</td><td>self-hosted, או control plane של Konnect כ-SaaS עם data planes שלך</td><td>יש gRPC ו-WebSocket, ו-GraphQL דרך plugins</td><td>JWT, OIDC (ב-Enterprise), key-auth, mTLS, OPA</td></tr>
 <tr><td>Tyk</td><td>gateway בקוד פתוח, Self-Managed, Cloud</td><td>יש gRPC ו-WebSocket, ו-GraphQL מובנה כולל federation</td><td>JWT, OIDC, HMAC, mTLS, מפתחות</td></tr>
@@ -139,10 +158,10 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
 <tr><td>NGINX ו-F5</td><td>self-hosted: NGINX OSS, NGINX Plus, NGINX Gateway Fabric</td><td>יש gRPC ו-WebSocket. ל-GraphQL רק pass-through</td><td>JWT ו-OIDC ב-Plus. ב-OSS יש <code>auth_request</code></td></tr>
 <tr><td>Cloudflare API Shield</td><td>SaaS ב-edge של Cloudflare, מול כל origin</td><td>gRPC ו-WebSocket עוברים דרכו, ושאילתות GraphQL מקבלות הגנה</td><td>mTLS, אימות JWT</td></tr>
 </table>
-<p>חלק 2: מגבלות, portal, כסף ו-lock-in.</p>
+<p>השנייה עוסקת במגבלות, ב-developer portal, בכסף וב-lock-in, כלומר כמה קשה לעזוב. כאן רוב הצוותים צריכים להתחיל מהעמודה של ה-portal:</p>
 <table>
 <tr><th>מוצר</th><th>Rate limiting</th><th>Dev portal</th><th>צורת תמחור</th><th>Lock-in</th></tr>
-<tr><td>AWS API Gateway</td><td>throttles, ו-usage plans ב-REST</td><td>אין</td><td>לפי בקשה</td><td>גבוה (VTL, authorizers, IAM)</td></tr>
+<tr><td>AWS API Gateway</td><td>throttles, ו-usage plans ב-REST</td><td>portals של תיעוד (ל-REST)</td><td>לפי בקשה</td><td>גבוה (VTL, authorizers, IAM)</td></tr>
 <tr><td>Azure API Management</td><td>policies לפי מפתח, לפי subscription או לפי כל דבר</td><td>כן, מובנה</td><td>לפי יחידה לשעה. ב-Consumption לפי קריאה</td><td>גבוה (policy XML)</td></tr>
 <tr><td>Google Cloud API Gateway</td><td>quotas לכל מפתח</td><td>אין</td><td>למיליון קריאות, עם מכסה חינמית</td><td>בינוני</td></tr>
 <tr><td>Apigee X או hybrid</td><td>spike arrest ו-quotas</td><td>כן (משולב או Drupal)</td><td>מנוי, או pay-as-you-go לפי environment וקריאות</td><td>גבוה</td></tr>
@@ -154,21 +173,24 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
 <tr><td>NGINX ו-F5</td><td><code>limit_req</code> לכל instance, וסנכרון cluster ב-Plus</td><td>אין</td><td>OSS חינמי, Plus לפי instance</td><td>נמוך עד בינוני</td></tr>
 <tr><td>Cloudflare API Shield</td><td>חוקי rate limiting, sequence mitigation</td><td>אין</td><td>מנוי ותוספת</td><td>בינוני</td></tr>
 </table>
-<p>תקרא את הטבלה לפי עמודות, לא לפי שורות. אם צריך <strong>developer portal</strong> עם הרשמה, מפתחות ותיעוד, הרשימה מצטמצמת ל-APIM, Apigee, Kong Konnect או Enterprise, Tyk ו-Traefik Hub. אם צריך <strong>gRPC מקצה לקצה</strong>, AWS API Gateway יוצא מהמשחק (שמים ALB עם gRPC target group מאחורי CloudFront, או proxy). אם <strong>lock-in</strong> חשוב לך, המימושים של Gateway API מקבלים את הציון הכי טוב, כי הקונפיגורציה היא סטנדרט של Kubernetes.</p>
-<blockquote>⚠️ טיפ לפרודקשן: רישוי ואריזה משתנים הרבה. Kong הפסיקו לפרסם images מוכנים של הקוד הפתוח אחרי 3.9 (גרסאות חדשות יוצאות כ-build של Enterprise או דרך Konnect), Solo.io תרמו את Gloo Gateway הפתוח ל-CNCF תחת השם kgateway, והפרויקט הקהילתי ingress-nginx פרש ב-2026. תבדוק את טבלת המהדורות העדכנית לפני שאתה מתקנן על tier "חינמי".</blockquote>`
+<p>עכשיו רד לאורך העמודות. אם אתה צריך <strong>developer portal</strong> מלא, שבו אנשים מבחוץ נרשמים, מקבלים מפתחות וקוראים תיעוד, הרשימה מצטמצמת ל-APIM, Apigee, Kong Konnect או Enterprise, Tyk ו-Traefik Hub. AWS מציעים היום portals של תיעוד ל-REST APIs, אז בדוק אם הם מכסים את תהליך ההרשמה שלך. אם אתה צריך <strong>gRPC מקצה לקצה</strong>, AWS API Gateway יורד מהרשימה, וב-AWS תשתמש ב-ALB עם gRPC target group מאחורי CloudFront, או ב-proxy. אם <strong>lock-in</strong> מטריד אותך, המימושים של Gateway API מקבלים את הציון הכי טוב, כי הקונפיגורציה היא סטנדרט של Kubernetes.</p>
+<blockquote>⚠️ טיפ לפרודקשן: רישוי ואריזה משתנים הרבה. Kong הפסיקו לפרסם images מוכנים של הקוד הפתוח אחרי 3.9 (גרסאות חדשות יוצאות כ-build של Enterprise או דרך Konnect), Solo.io תרמו את Gloo Gateway הפתוח ל-CNCF תחת השם kgateway, והפרויקט הקהילתי ingress-nginx פרש ב-2026. תבדוק את טבלת המהדורות העדכנית לפני שאתה מתקנן על tier "חינמי".</blockquote>
+<p>טבלה משווה מוצרים, אבל היא לא מכירה את המצב שלך. בשביל זה צריך שאלות.</p>`
         )
       },
       {
-        h: T("A decision guide in six questions", "מדריך החלטה בשש שאלות"),
+        h: T("Six questions that make the choice", "שש שאלות שעושות את הבחירה"),
         body: T(
-          `<ol>
-<li><strong>Where do the backends live?</strong> Mostly Lambda and AWS services: AWS API Gateway (HTTP API first). Mostly Kubernetes: a Gateway API implementation (Envoy Gateway, Istio if you already run it, Cilium if it is your CNI, or the cloud's own controller). Many clouds and on-prem: Kong, Tyk or Apigee hybrid, with data planes next to each backend.</li>
-<li><strong>Who consumes the API?</strong> Internal apps and your own frontends: a proxy is enough. External developers and partners who sign up, get keys and read docs: you need API management (APIM, Apigee, Konnect, Tyk) or you will build a portal yourself.</li>
-<li><strong>What volume, and how steady?</strong> Under roughly 100 million requests a month, per-request pricing is cheap and zero-ops wins. At billions per month with steady traffic, a proxy fleet is usually an order of magnitude cheaper (see the next section).</li>
-<li><strong>Which protocols?</strong> gRPC, long-lived WebSockets, SSE streaming of LLM tokens, or requests longer than 30 s rule out some managed options. Check timeouts and streaming support first.</li>
-<li><strong>Which policies?</strong> JWT validation and simple rate limits are everywhere. Per-tenant quotas with billing, OAuth token issuing, request transformation and GraphQL cost limits narrow the field.</li>
-<li><strong>Who will be on call for it?</strong> Self-hosting means the gateway is your most critical service. If no team owns it 24/7, buy managed.</li>
+          `<p>Ask them in this order. The first two usually remove most of the list:</p>
+<ol>
+<li><strong>Where do the backends live?</strong> If it's mostly Lambda and AWS services, take AWS API Gateway, and try the HTTP API first. If it's mostly Kubernetes, take a Gateway API implementation: Envoy Gateway, Istio if you already run it, Cilium if it's your CNI, or your cloud's own controller. With many clouds and on-prem, take Kong, Tyk or Apigee hybrid, with a data plane next to each backend.</li>
+<li><strong>Who uses the API?</strong> For internal applications and your own frontends, a proxy is enough. External developers and partners sign up, get keys and read docs, so they need API management (APIM, Apigee, Konnect, Tyk). Otherwise you'll build a portal yourself.</li>
+<li><strong>How much traffic, and how steady?</strong> Below roughly 100 million requests a month, paying per request is cheap, and having nothing to operate wins. With billions a month and steady traffic, your own proxies are usually cheaper by an order of magnitude.</li>
+<li><strong>Which protocols?</strong> gRPC, long WebSocket connections, LLM tokens streamed with SSE, or requests longer than 30 s rule out some managed options. Check the timeouts and the streaming support before anything else.</li>
+<li><strong>Which policies?</strong> Every product validates a JWT and applies simple rate limits. Quotas per tenant with billing, issuing OAuth tokens, transforming requests and cost limits for GraphQL make the list shorter.</li>
+<li><strong>Who will be on call for it?</strong> When you host it yourself, the gateway becomes your most critical service. If no team can own it 24/7, buy a managed one.</li>
 </ol>
+<p>The same questions as a drawing. Follow the first "yes" that fits you:</p>
 <pre>                       Lambda / AWS-only? ──yes──▶ HTTP API (REST if usage plans, WAF, cache, private)
                               │ no
      external dev portal, monetization? ──yes──▶ Azure APIM / Apigee / Kong Konnect / Tyk
@@ -176,15 +198,19 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
                    runs on Kubernetes? ──yes──▶ Gateway API + Envoy Gateway / Istio / Cilium / cloud controller
                               │ no
           VMs, many clouds, simple config? ──▶ Kong / KrakenD / Traefik / NGINX (+ Cloudflare API Shield in front)</pre>
-<blockquote>💡 Real world: most mature setups use two layers. A CDN or edge security layer (CloudFront + WAF, Cloudflare with API Shield) absorbs DDoS, bots and schema violations; a gateway close to the services does auth, routing and per-tenant quotas. Do not ask one product to be good at both.</blockquote>`,
-          `<ol>
-<li><strong>איפה ה-backends יושבים?</strong> בעיקר Lambda ושירותי AWS: AWS API Gateway (קודם כל HTTP API). בעיקר Kubernetes: מימוש של Gateway API (Envoy Gateway, Istio אם הוא כבר רץ אצלך, Cilium אם הוא ה-CNI שלך, או ה-controller של הענן). כמה עננים ו-on-prem: Kong, Tyk או Apigee hybrid, עם data planes ליד כל backend.</li>
-<li><strong>מי צורך את ה-API?</strong> אפליקציות פנימיות וה-frontends שלך: proxy מספיק. מפתחים חיצוניים ושותפים שנרשמים, מקבלים מפתחות וקוראים תיעוד: צריך API management (APIM, Apigee, Konnect, Tyk), אחרת תבנה portal בעצמך.</li>
-<li><strong>איזה נפח, וכמה הוא יציב?</strong> מתחת לבערך 100 מיליון בקשות בחודש, תמחור לפי בקשה זול, ואפס תפעול מנצח. במיליארדים בחודש עם תנועה יציבה, צי של proxies זול בדרך כלל בסדר גודל (ראה בפרק הבא).</li>
-<li><strong>אילו פרוטוקולים?</strong> gRPC, WebSockets ארוכים, SSE שמזרים tokens של LLM, או בקשות שנמשכות יותר מ-30 שניות פוסלים חלק מהאפשרויות המנוהלות. תבדוק קודם timeouts ותמיכה ב-streaming.</li>
-<li><strong>אילו policies?</strong> אימות JWT ו-rate limits פשוטים יש בכל מקום. quotas לכל tenant עם חיוב, הנפקת OAuth tokens, טרנספורמציה של בקשות ומגבלות עלות ל-GraphQL מצמצמים את הרשימה.</li>
-<li><strong>מי יהיה on-call עליו?</strong> self-hosting אומר שה-gateway הוא השירות הכי קריטי שלך. אם אין צוות שמחזיק אותו 24/7, תקנה מנוהל.</li>
+<p>Back in our meeting, everybody was right about a different line of this drawing. The Lambda person is on the first, the Kong person on the last, and the Envoy person on the third.</p>
+<blockquote>💡 Real world: most mature setups use two layers. A CDN or edge security layer (CloudFront + WAF, Cloudflare with API Shield) absorbs DDoS, bots and schema violations; a gateway close to the services does auth, routing and per-tenant quotas. Do not ask one product to be good at both.</blockquote>
+<p>The manager's question is still open. What does it cost when traffic grows?</p>`,
+          `<p>שאל אותן בסדר הזה. שתי הראשונות מורידות בדרך כלל את רוב הרשימה:</p>
+<ol>
+<li><strong>איפה ה-backends יושבים?</strong> אם זה בעיקר Lambda ושירותי AWS, קח AWS API Gateway, ונסה קודם את HTTP API. אם זה בעיקר Kubernetes, קח מימוש של Gateway API: Envoy Gateway, Istio אם הוא כבר רץ אצלך, Cilium אם הוא ה-CNI שלך, או ה-controller של הענן. עם כמה עננים ו-on-prem, קח Kong, Tyk או Apigee hybrid, עם data plane ליד כל backend.</li>
+<li><strong>מי משתמש ב-API?</strong> לאפליקציות פנימיות ול-frontends שלך מספיק proxy. מפתחים חיצוניים ושותפים נרשמים, מקבלים מפתחות וקוראים תיעוד, ולכן הם צריכים API management (APIM, Apigee, Konnect, Tyk). אחרת תבנה portal בעצמך.</li>
+<li><strong>כמה תעבורה, וכמה היא יציבה?</strong> מתחת לבערך 100 מיליון בקשות בחודש, תשלום לפי בקשה הוא זול, והיתרון הוא שאין מה לתפעל. עם מיליארדים בחודש ותעבורה יציבה, proxies משלך זולים בדרך כלל בסדר גודל.</li>
+<li><strong>אילו פרוטוקולים?</strong> gRPC, חיבורי WebSocket ארוכים, tokens של LLM שמוזרמים ב-SSE, או בקשות שנמשכות מעל 30 שניות פוסלים חלק מהאפשרויות המנוהלות. בדוק את ה-timeouts ואת התמיכה ב-streaming לפני כל דבר אחר.</li>
+<li><strong>אילו policies?</strong> כל מוצר מאמת JWT ומפעיל rate limits פשוטים. Quotas לכל tenant עם חיוב, הנפקת OAuth tokens, טרנספורמציה של בקשות ומגבלות עלות ל-GraphQL מקצרים את הרשימה.</li>
+<li><strong>מי יהיה on-call עליו?</strong> כשמריצים אותו בעצמך, ה-gateway הופך לשירות הכי קריטי שלך. אם אין צוות שיכול להחזיק אותו 24/7, קנה מנוהל.</li>
 </ol>
+<p>אותן שאלות כציור. עקוב אחרי ה-"yes" הראשון שמתאים לך:</p>
 <pre>                       Lambda / AWS-only? ──yes──▶ HTTP API (REST if usage plans, WAF, cache, private)
                               │ no
      external dev portal, monetization? ──yes──▶ Azure APIM / Apigee / Kong Konnect / Tyk
@@ -192,20 +218,23 @@ $ aws service-quotas get-service-quota --service-code apigateway --quota-code L-
                    runs on Kubernetes? ──yes──▶ Gateway API + Envoy Gateway / Istio / Cilium / cloud controller
                               │ no
           VMs, many clouds, simple config? ──▶ Kong / KrakenD / Traefik / NGINX (+ Cloudflare API Shield in front)</pre>
-<blockquote>💡 מהשטח: רוב המערכות הבוגרות משתמשות בשתי שכבות. CDN או שכבת אבטחה ב-edge (CloudFront עם WAF, או Cloudflare עם API Shield) סופגים DDoS, בוטים והפרות schema, ו-gateway קרוב לשירותים עושה auth, routing ו-quotas לכל tenant. אל תבקש ממוצר אחד להיות טוב בשניהם.</blockquote>`
+<p>בחזרה לישיבה שלנו, כל אחד צדק לגבי שורה אחרת בציור. זה עם ה-Lambda נמצא בראשונה, זה עם Kong באחרונה, וזה עם Envoy בשלישית.</p>
+<blockquote>💡 מהשטח: רוב המערכות הבוגרות משתמשות בשתי שכבות. CDN או שכבת אבטחה ב-edge (CloudFront עם WAF, או Cloudflare עם API Shield) סופגים DDoS, בוטים והפרות schema, ו-gateway קרוב לשירותים עושה auth, routing ו-quotas לכל tenant. אל תבקש ממוצר אחד להיות טוב בשניהם.</blockquote>
+<p>השאלה של המנהל עדיין פתוחה. כמה זה עולה כשהתעבורה גדלה?</p>`
         )
       },
       {
-        h: T("Worked cost example, and migrating with a strangler at the gateway", "דוגמת עלות מחושבת, והגירה עם strangler ב-gateway"),
+        h: T("The bill at two sizes, and moving without a big bang", "החשבון בשני גדלים, ומעבר בלי מהלך אחד גדול"),
         body: T(
-          `<p>Same API, two volumes, us-east-1 list prices (check the pricing page; data transfer and Lambda are excluded because they are the same in both designs):</p>
+          `<p>Let's take one API at two sizes, with us-east-1 list prices (check the pricing page). Data transfer and Lambda are left out because they're the same in all the designs. Compare how each column changes from the first row to the second:</p>
 <table>
 <tr><th>Monthly requests</th><th>REST API</th><th>HTTP API</th><th>Self-hosted: 3 x Envoy Gateway Pods + NLB</th></tr>
 <tr><td>300 million (about 115 RPS avg)</td><td>300 x $3.50 = <strong>$1,050</strong></td><td>300 x $1.00 = <strong>$300</strong></td><td>3 nodes ~ $160 + NLB ~ $25 = <strong>~$185</strong> + engineer time</td></tr>
 <tr><td>3 billion (about 1,150 RPS avg)</td><td>333M x 3.50 + 667M x 2.80 + 2,000M x 2.38 = <strong>~$7,790</strong></td><td>300M x 1.00 + 2,700M x 0.90 = <strong>~$2,730</strong></td><td>same 3 to 4 nodes = <strong>~$250</strong> + engineer time</td></tr>
 </table>
-<p>At 300M a month, the HTTP API costs less than one engineer-day per month: buy it. At 3B, the gap is $2,500 to $7,500 per month, which pays for part of a platform engineer, but only if you already run Kubernetes and have on-call for it. Per-request pricing is <strong>linear</strong>; a proxy fleet is a <strong>step function</strong> (one Envoy Pod on 1 vCPU handles thousands of simple RPS).</p>
-<p><strong>Migrating gateways, or migrating a monolith behind one</strong>, uses the same move: the <strong>strangler fig at the gateway</strong>. Put the new gateway in front of everything, route 100% to the old path, then move one route at a time:</p>
+<p>The traffic grew by ten. The two per-request columns grew by seven to nine times, and the last one hardly moved. Pricing per request is <strong>linear</strong>. A fleet of proxies grows in <strong>steps</strong>, because one Envoy Pod on 1 vCPU handles thousands of simple requests per second.</p>
+<p>But look at the words "engineer time". At 300 million requests, the HTTP API costs less than one day of an engineer per month, so buy it. At 3 billion the gap is $2,500 to $7,500 a month. That pays for part of a platform engineer, and it makes sense only if you already run Kubernetes and have an on-call rotation for it.</p>
+<p>So you can start managed and move later. The way to move, between gateways or from a monolith to services, is the <strong>strangler fig</strong>: put the new gateway in front of everything, send 100% to the old path, and then move one route at a time. In this <code>HTTPRoute</code>, look at the two weights:</p>
 <pre>apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: { name: orders, namespace: shop }
@@ -217,16 +246,25 @@ spec:
     - { name: orders-new, port: 8080, weight: 10 }     # new service, 10% canary
     - { name: legacy-proxy, port: 80, weight: 90 }      # ExternalName / Service to the old gateway or monolith
   - backendRefs: [{ name: legacy-proxy, port: 80 }]     # everything else still goes to the old world</pre>
-<p>Steps: (1) mirror or shadow traffic first if the gateway supports it, (2) move routes by weight, watching error rate and p99 per route, (3) move auth last, after both paths accept the same tokens, (4) cut DNS to the new gateway only when it already carries all routes, keeping the old one warm for a week.</p>
-<blockquote>⚠️ Production tip: keep the same external error shapes (status codes, JSON error body, rate-limit headers such as <code>Retry-After</code>) across the migration. Clients and SDKs parse them, and a silent change from 429 to 503 for throttling breaks retry logic everywhere.</blockquote>`,
-          `<p>אותו API, שני נפחים, מחירון us-east-1 (תבדוק בדף התמחור; תעבורת data ו-Lambda לא כלולים, כי הם זהים בשני התכנונים):</p>
+<p>10% of <code>/api/orders</code> goes to the new service, 90% stays with the old one, and the last rule sends everything else to the old world. To move forward you change two numbers, and to go back you change them again.</p>
+<p>The whole migration has four steps:</p>
+<ol>
+<li>Mirror (shadow) traffic to the new path first, if the gateway supports it.</li>
+<li>Move routes by weight, and watch the error rate and p99 of each one.</li>
+<li>Move authentication last, once both paths accept the same tokens.</li>
+<li>Change the DNS to the new gateway only when it already carries all the routes, and keep the old one warm for a week.</li>
+</ol>
+<blockquote>⚠️ Production tip: keep the same external error shapes (status codes, JSON error body, rate-limit headers such as <code>Retry-After</code>) across the migration. Clients and SDKs parse them, and a silent change from 429 to 503 for throttling breaks retry logic everywhere.</blockquote>
+<p>Whatever you choose, the first incident will probably come from a limit that nobody looked up.</p>`,
+          `<p>ניקח API אחד בשני גדלים, לפי מחירון us-east-1 (בדוק בדף התמחור). תעבורת data ו-Lambda לא כלולים, כי הם זהים בכל התכנונים. השווה איך כל עמודה משתנה מהשורה הראשונה לשנייה:</p>
 <table>
 <tr><th>בקשות בחודש</th><th>REST API</th><th>HTTP API</th><th>self-hosted: שלושה Pods של Envoy Gateway ו-NLB</th></tr>
 <tr><td>300 מיליון (בערך 115 RPS בממוצע)</td><td><code>300 x $3.50 = $1,050</code></td><td><code>300 x $1.00 = $300</code></td><td><code>3 nodes ~$160 + NLB ~$25 = ~$185</code>, ועוד זמן מהנדס</td></tr>
 <tr><td>3 מיליארד (בערך 1,150 RPS בממוצע)</td><td><code>333M x 3.50 + 667M x 2.80 + 2,000M x 2.38 = ~$7,790</code></td><td><code>300M x 1.00 + 2,700M x 0.90 = ~$2,730</code></td><td>אותם 3 עד 4 nodes, בערך <strong>$250</strong>, ועוד זמן מהנדס</td></tr>
 </table>
-<p>ב-300 מיליון בחודש, HTTP API עולה פחות מיום עבודה של מהנדס בחודש: תקנה אותו. ב-3 מיליארד הפער הוא $2,500 עד $7,500 בחודש, שזה מממן חלק ממהנדס פלטפורמה, אבל רק אם כבר יש לך Kubernetes ו-on-call עליו. תמחור לפי בקשה הוא <strong>ליניארי</strong>; צי של proxies הוא <strong>פונקציית מדרגות</strong> (Pod אחד של Envoy על vCPU אחד מטפל באלפי RPS פשוטים).</p>
-<p><strong>הגירה בין gateways, או הגירה של monolith שיושב מאחורי אחד</strong>, משתמשת באותו מהלך: <strong>strangler fig ב-gateway</strong>. שמים את ה-gateway החדש מול הכול, מנתבים 100% לנתיב הישן, ואז מעבירים route אחד בכל פעם:</p>
+<p>התעבורה גדלה פי עשרה. שתי העמודות של תשלום לפי בקשה גדלו פי שבעה עד תשעה, והאחרונה כמעט לא זזה. תמחור לפי בקשה הוא <strong>ליניארי</strong>. צי של proxies גדל ב<strong>מדרגות</strong>, כי Pod אחד של Envoy על vCPU אחד מטפל באלפי בקשות פשוטות בשנייה.</p>
+<p>אבל שים לב למילים "זמן מהנדס". ב-300 מיליון בקשות, HTTP API עולה פחות מיום עבודה אחד של מהנדס בחודש, אז קנה אותו. ב-3 מיליארד הפער הוא בין $2,500 ל-$7,500 בחודש. זה מממן חלק ממהנדס פלטפורמה, וזה הגיוני רק אם כבר יש לך Kubernetes ותורנות on-call עליו.</p>
+<p>אז אפשר להתחיל עם מנוהל ולעבור אחר כך. הדרך לעבור, בין gateways או מ-monolith לשירותים, היא <strong>strangler fig</strong>: שמים את ה-gateway החדש לפני הכול, שולחים 100% לנתיב הישן, ואז מעבירים route אחד בכל פעם. ב-<code>HTTPRoute</code> הזה, הסתכל על שני המשקלים:</p>
 <pre>apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: { name: orders, namespace: shop }
@@ -238,27 +276,41 @@ spec:
     - { name: orders-new, port: 8080, weight: 10 }     # new service, 10% canary
     - { name: legacy-proxy, port: 80, weight: 90 }      # ExternalName / Service to the old gateway or monolith
   - backendRefs: [{ name: legacy-proxy, port: 80 }]     # everything else still goes to the old world</pre>
-<p>השלבים: (1) קודם עושים mirror או shadow לתעבורה, אם ה-gateway תומך בזה. (2) מעבירים routes לפי משקל, ומסתכלים על אחוז השגיאות ועל p99 לכל route. (3) מעבירים את ה-auth אחרון, אחרי ששני הנתיבים מקבלים את אותם tokens. (4) מעבירים את ה-DNS ל-gateway החדש רק כשהוא כבר נושא את כל ה-routes, ומשאירים את הישן חם לעוד שבוע.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תשמור על אותה צורה של שגיאות כלפי חוץ לאורך כל ההגירה: קודי סטטוס, גוף שגיאה ב-JSON, ו-headers של rate limit כמו <code>Retry-After</code>. לקוחות ו-SDKs מפרסרים אותם, ושינוי שקט מ-429 ל-503 על throttling שובר לוגיקת retry בכל מקום.</blockquote>`
+<p>10% מ-<code>/api/orders</code> הולכים לשירות החדש, 90% נשארים עם הישן, והכלל האחרון שולח את כל השאר לעולם הישן. כדי להתקדם משנים שני מספרים, וכדי לחזור משנים אותם שוב.</p>
+<p>בכל ההגירה יש ארבעה שלבים:</p>
+<ol>
+<li>קודם לשכפל תעבורה (mirror או shadow) לנתיב החדש, אם ה-gateway תומך בזה.</li>
+<li>להעביר routes לפי משקל, ולעקוב אחרי שיעור השגיאות ואחרי p99 של כל אחד.</li>
+<li>להעביר את האימות אחרון, אחרי ששני הנתיבים מקבלים את אותם tokens.</li>
+<li>לשנות את ה-DNS ל-gateway החדש רק כשהוא כבר נושא את כל ה-routes, ולהשאיר את הישן חם לעוד שבוע.</li>
+</ol>
+<blockquote>⚠️ טיפ לפרודקשן: תשמור על אותה צורה של שגיאות כלפי חוץ לאורך כל ההגירה: קודי סטטוס, גוף שגיאה ב-JSON, ו-headers של rate limit כמו <code>Retry-After</code>. לקוחות ו-SDKs מפרסרים אותם, ושינוי שקט מ-429 ל-503 על throttling שובר לוגיקת retry בכל מקום.</blockquote>
+<p>במה שלא תבחר, התקלה הראשונה תגיע כנראה ממגבלה שאף אחד לא בדק.</p>`
         )
       },
       {
-        h: T("The limits that bite: stacked timeouts, payloads, cold starts, config sprawl", "המגבלות שנושכות: timeouts מוערמים, גודל בקשה, cold starts ועומס קונפיגורציה"),
+        h: T("The limits you meet in production", "המגבלות שפוגשים בפרודקשן"),
         body: T(
-          `<p><strong>Timeouts stack, and the shortest one wins.</strong> A typical AWS chain: client SDK 60 s, CloudFront origin response timeout 30 s (default), API Gateway 29 s, ALB idle timeout 60 s, app server 120 s. A 35-second report endpoint fails at 29 s with a 504 from API Gateway, while the backend keeps working for nothing. Rule: each outer hop's timeout must be <em>longer</em> than the inner hop's, and the backend should stop work when the client gives up (propagate a deadline header).</p>
+          `<p>A report takes 35 seconds. It works on your machine, and in production the customer gets a 504. There are several timeouts on the way, and <strong>the shortest one wins</strong>. Try to find it before you look at the second line:</p>
 <pre>client 60s  ▶  CloudFront 30s  ▶  API GW 29s  ▶  ALB idle 60s  ▶  app 120s
                                    ▲ the real limit: 504 "Endpoint request timed out"</pre>
-<p>Long jobs do not belong in a request at all: return <code>202 Accepted</code> with a job ID and poll, or push the result by WebSocket or webhook.</p>
-<p><strong>Payload limits</strong>: 10 MB on AWS API Gateway (6 MB behind synchronous Lambda), defaults on self-hosted proxies vary (NGINX <code>client_max_body_size</code> is 1 MB by default). Know the number before a customer uploads a 12 MB PDF.</p>
-<p><strong>Cold starts behind a Lambda proxy</strong>: the gateway adds 10 to 30 ms, a cold Java or .NET function can add 1 to 3 s. With a 29 s budget that is rarely a timeout, but it is a p99 problem. Use provisioned concurrency or SnapStart on latency-critical routes.</p>
-<p><strong>Per-route config sprawl</strong>: 300 routes each with its own copy of auth, CORS, timeout and rate limit is how gateways rot. Put defaults at the <code>Gateway</code> or policy-attachment level (for example Envoy Gateway <code>SecurityPolicy</code> and <code>BackendTrafficPolicy</code> targeting a Gateway), keep routes small, and lint config in CI (<code>deck gateway validate</code> for Kong, <code>krakend check</code>, <code>egctl</code>).</p>`,
-          `<p><strong>Timeouts מוערמים, והקצר מנצח.</strong> שרשרת טיפוסית ב-AWS: SDK של הלקוח 60 שניות, origin response timeout של CloudFront 30 שניות (ברירת מחדל), API Gateway 29 שניות, idle timeout של ALB 60 שניות, שרת האפליקציה 120 שניות. endpoint של דוח שלוקח 35 שניות נכשל אחרי 29 שניות עם 504 מ-API Gateway, וה-backend ממשיך לעבוד לחינם. הכלל: ה-timeout של כל hop חיצוני חייב להיות <em>ארוך</em> יותר משל ה-hop הפנימי, וה-backend צריך לעצור את העבודה כשהלקוח מוותר (מעבירים header של deadline).</p>
+<p>API Gateway gives up after 29 seconds, while the application is allowed 120 and keeps working for nobody. The rule is that the timeout of each outer hop must be <em>longer</em> than the one inside it. And when the client gives up, the backend should stop as well, which you do by passing a deadline in a header.</p>
+<p>Raising timeouts isn't the best fix here. A long job doesn't belong inside a request. Return <code>202 Accepted</code> with a job ID and let the client ask again, or push the result with a WebSocket or a webhook.</p>
+<p><strong>Payload size</strong> is the next one. AWS API Gateway takes 10 MB, or 6 MB in front of a synchronous Lambda. Proxies that you host have their own defaults, and in NGINX <code>client_max_body_size</code> is 1 MB. Know your number before a customer uploads a 12 MB PDF.</p>
+<p><strong>Cold starts</strong> appear when Lambda is behind the gateway. The gateway adds 10 to 30 ms, and a cold Java or .NET function can add 1 to 3 s. With a budget of 29 s that's rarely a timeout, but it hurts your p99. Use provisioned concurrency or SnapStart on the routes where latency matters.</p>
+<p>The last one grows slowly. After a year you have 300 routes, each with its own copy of auth, CORS, timeout and rate limit, and nobody knows which are different on purpose. This is <strong>config sprawl</strong>. Put the defaults on the <code>Gateway</code> or in attached policies (in Envoy Gateway, a <code>SecurityPolicy</code> and a <code>BackendTrafficPolicy</code> that target the Gateway) and keep the routes small. Check the configuration in CI, with <code>deck gateway validate</code> for Kong, <code>krakend check</code> or <code>egctl</code>.</p>
+<p>So what do you say in the meeting? Not a product name. Say where the backends live, who the customers are, how much traffic there is and who's on call, and the short list follows. If you stay on Kubernetes, write the routes in Gateway API, so that a wrong choice today costs one line and not a quarter.</p>
+<p>Next, see how <a href="#/lesson/k8s-ingress-certs-dns">Ingress and Gateway API work with certificates and DNS</a>, or what sits in front of the gateway in <a href="#/lesson/cloudflare-front-door">Cloudflare as the front door</a>.</p>`,
+          `<p>דוח לוקח 35 שניות. אצלך במחשב הוא עובד, ובפרודקשן הלקוח מקבל 504. בדרך יש כמה timeouts, ו<strong>הקצר מנצח</strong>. נסה למצוא אותו לפני שאתה מסתכל על השורה השנייה:</p>
 <pre>client 60s  ▶  CloudFront 30s  ▶  API GW 29s  ▶  ALB idle 60s  ▶  app 120s
                                    ▲ the real limit: 504 "Endpoint request timed out"</pre>
-<p>עבודות ארוכות לא שייכות לבקשה בכלל: מחזירים <code>202 Accepted</code> עם מזהה job ועושים polling, או דוחפים את התוצאה ב-WebSocket או ב-webhook.</p>
-<p><strong>מגבלות payload</strong>: 10 MB ב-AWS API Gateway (ו-6 MB מאחורי Lambda סינכרוני). ב-proxies שמריצים לבד ברירות המחדל משתנות (ב-NGINX ה-<code>client_max_body_size</code> הוא 1 MB כברירת מחדל). תדע את המספר לפני שלקוח מעלה PDF של 12 MB.</p>
-<p><strong>Cold starts מאחורי Lambda proxy</strong>: ה-gateway מוסיף 10 עד 30 ms, ו-function קרה של Java או .NET יכולה להוסיף 1 עד 3 שניות. עם תקציב של 29 שניות זה כמעט אף פעם לא timeout, אבל זו בעיה של p99. משתמשים ב-provisioned concurrency או ב-SnapStart על routes רגישים ל-latency.</p>
-<p><strong>config sprawl לכל route</strong>: מאה routes שלכל אחד עותק משלו של auth, CORS, timeout ו-rate limit, ככה gateways נרקבים. שמים ברירות מחדל ברמת ה-<code>Gateway</code> או ב-policy attachment (למשל <code>SecurityPolicy</code> ו-<code>BackendTrafficPolicy</code> של Envoy Gateway שמכוונים ל-Gateway), שומרים routes קטנים, ומריצים lint לקונפיגורציה ב-CI (<code>deck gateway validate</code> ל-Kong, <code>krakend check</code>, <code>egctl</code>).</p>`
+<p>API Gateway מוותר אחרי 29 שניות, ואילו לאפליקציה מותר 120, והיא ממשיכה לעבוד בשביל אף אחד. הכלל הוא שה-timeout של כל hop חיצוני צריך להיות <em>ארוך</em> יותר מזה שבתוכו. וכשהלקוח מוותר, גם ה-backend צריך לעצור, ואת זה עושים ע"י העברת deadline ב-header.</p>
+<p>להאריך timeouts זה לא התיקון הטוב כאן. עבודה ארוכה לא שייכת לתוך בקשה. החזר <code>202 Accepted</code> עם מזהה job ותן ללקוח לשאול שוב, או דחוף את התוצאה עם WebSocket או webhook.</p>
+<p><strong>גודל הבקשה</strong> הוא הבא בתור. AWS API Gateway מקבל 10 MB, או 6 MB לפני Lambda סינכרוני. ל-proxies שמריצים בעצמך יש ברירות מחדל משלהם, וב-NGINX הערך של <code>client_max_body_size</code> הוא 1 MB. דע מה המספר שלך לפני שלקוח מעלה PDF של 12 MB.</p>
+<p><strong>Cold starts</strong> מופיעים כש-Lambda נמצא מאחורי ה-gateway. ה-gateway מוסיף בין 10 ל-30 ms, ופונקציה קרה ב-Java או ב-.NET יכולה להוסיף בין שנייה ל-3 שניות. עם תקציב של 29 שניות זה כמעט אף פעם לא timeout, אבל זה פוגע ב-p99. השתמש ב-provisioned concurrency או ב-SnapStart על ה-routes שבהם ה-latency חשוב.</p>
+<p>האחרון גדל לאט. אחרי שנה יש לך 300 routes, לכל אחד עותק משלו של auth, CORS, timeout ו-rate limit, ואף אחד לא יודע מה שונה בכוונה. לזה קוראים <strong>config sprawl</strong>. שים את ברירות המחדל על ה-<code>Gateway</code> או ב-policies מצורפים (ב-Envoy Gateway אלה <code>SecurityPolicy</code> ו-<code>BackendTrafficPolicy</code> שמכוונים ל-Gateway) ושמור על routes קטנים. בדוק את הקונפיגורציה ב-CI, עם <code>deck gateway validate</code> ל-Kong, עם <code>krakend check</code> או עם <code>egctl</code>.</p>
+<p>אז מה אתה אומר בישיבה? לא שם של מוצר. אמור איפה ה-backends יושבים, מי הלקוחות, כמה תעבורה יש ומי on-call, והרשימה הקצרה תצא מזה. אם אתה נשאר על Kubernetes, כתוב את ה-routes ב-Gateway API, כדי שבחירה לא נכונה היום תעלה שורה אחת ולא רבעון.</p>
+<p>להמשך, ראה איך <a href="#/lesson/k8s-ingress-certs-dns">Ingress ו-Gateway API עובדים עם תעודות ו-DNS</a>, או מה עומד לפני ה-gateway בשיעור <a href="#/lesson/cloudflare-front-door">Cloudflare בתור הדלת הראשית</a>.</p>`
         )
       }
     ],
@@ -290,7 +342,7 @@ spec:
       },
       {
         q: T("A partner needs self-service signup, API keys, quotas per plan and interactive docs. Which products fit, and why not just Envoy?", "שותף צריך הרשמה עצמית, API keys, quotas לפי תוכנית ותיעוד אינטראקטיבי. אילו מוצרים מתאימים, ולמה לא פשוט Envoy?"),
-        a: T("That is API management: Azure APIM (portal built in on most tiers), Apigee, Kong Konnect or Enterprise, Tyk, Traefik Hub, or AWS REST API usage plans plus a portal you build. Envoy is an excellent data plane but has no notion of developers, plans, subscriptions or a portal; you would build a product around it. A common hybrid is an APIM-style control plane for external partners and a Gateway API implementation for internal and first-party traffic.", "זה API management: Azure APIM (portal מובנה ברוב ה-tiers), Apigee, Kong Konnect או Enterprise, Tyk, Traefik Hub, או usage plans של AWS REST API עם portal שבונים לבד. Envoy הוא data plane מצוין, אבל אין לו מושג של מפתחים, תוכניות, subscriptions או portal. היית בונה מוצר שלם סביבו. היברידי נפוץ הוא control plane בסגנון APIM לשותפים חיצוניים, ומימוש של Gateway API לתעבורה פנימית ולאפליקציות שלך.")
+        a: T("That is API management: Azure APIM (portal built in on most tiers), Apigee, Kong Konnect or Enterprise, Tyk, Traefik Hub, or AWS REST API usage plans plus its documentation portals, with any missing signup flow built by you. Envoy is an excellent data plane but has no notion of developers, plans, subscriptions or a portal; you would build a product around it. A common hybrid is an APIM-style control plane for external partners and a Gateway API implementation for internal and first-party traffic.", "זה API management: Azure APIM (portal מובנה ברוב ה-tiers), Apigee, Kong Konnect או Enterprise, Tyk, Traefik Hub, או usage plans של AWS REST API עם portals התיעוד שלו, כשאת מה שחסר בתהליך ההרשמה בונים לבד. Envoy הוא data plane מצוין, אבל אין לו מושג של מפתחים, תוכניות, subscriptions או portal. היית בונה מוצר שלם סביבו. היברידי נפוץ הוא control plane בסגנון APIM לשותפים חיצוניים, ומימוש של Gateway API לתעבורה פנימית ולאפליקציות שלך.")
       }
     ],
     quiz: [
@@ -338,15 +390,21 @@ spec:
       "Every discovery system answers one question, who holds the current endpoint list and how fast does a change reach the caller. DNS is universal but cached in many places; a VIP (kube-proxy, cloud LB) hides churn behind one address but only balances new connections; client libraries and meshes (xDS EDS) push changes in about a second but need a smart client. Outages come from the gaps: runtimes caching DNS, connection pools pinned to dead IPs, gRPC never re-resolving, registries flapping, and Pods killed before every load balancer stopped sending to them.",
       "כל מערכת discovery עונה על שאלה אחת: מי מחזיק את רשימת ה-endpoints העדכנית, וכמה מהר שינוי מגיע למי שקורא. DNS אוניברסלי אבל נשמר ב-cache בהרבה מקומות. VIP (kube-proxy, LB של ענן) מסתיר את התחלופה מאחורי כתובת אחת, אבל מאזן רק חיבורים חדשים. ספריות בצד הלקוח ו-mesh (xDS EDS) דוחפים שינויים תוך בערך שנייה, אבל צריכים לקוח חכם. התקלות באות מהפערים: runtimes ששומרים DNS ב-cache, connection pools שנצמדו ל-IPs מתים, gRPC שאף פעם לא עושה resolve מחדש, registries שמהבהבים, ו-Pods שנהרגים לפני שכל load balancer הפסיק לשלוח אליהם."
     ),
+  intro: T(
+`<p>You scale the <code>orders</code> service from three Pods to six, because the three are overloaded. Kubernetes reports six ready Pods. The graphs show that the old three are still at 90% and the new three do almost nothing. An hour later a node disappears, and some clients recover in seconds while others return errors for fifteen minutes.</p>
+<p>In both cases the list of addresses was correct. The callers just didn't look at it. In this lesson we'll follow an address from the moment a Pod starts until a client connects to it, and measure how long each step takes. By the end you'll be able to explain both graphs, choose a discovery model for a new system, and deploy without a wave of 502s.</p>`,
+`<p>אתה מגדיל את השירות <code>orders</code> משלושה Pods לשישה, כי השלושה עמוסים מדי. Kubernetes מדווח על שישה Pods מוכנים. בגרפים רואים ששלושת הישנים עדיין על 90%, ושלושת החדשים כמעט לא עושים כלום. שעה אחר כך node נעלם, וחלק מהלקוחות מתאוששים תוך שניות ואחרים מחזירים שגיאות במשך רבע שעה.</p>
+<p>בשני המקרים רשימת הכתובות הייתה נכונה. מי שקרא לשירות פשוט לא הסתכל עליה. בשיעור הזה נלווה כתובת מהרגע ש-Pod עולה ועד שלקוח מתחבר אליו, ונמדוד כמה זמן כל צעד לוקח. בסוף תדע להסביר את שני הגרפים, לבחור מודל discovery למערכת חדשה, ולעשות deploy בלי גל של 502.</p>`
+  ),
     analogy: T(
       "Think of a taxi company. DNS is the printed phone book: everyone has a copy, but some copies are from last month. A VIP is the central dispatch number: you always call the same number, but once a driver picks you up you stay in that taxi for the whole trip, even if a faster one just became free. A registry plus client library is the dispatcher's live app on every phone. A mesh is that app pushing live updates to the car's GPS without you asking. Most accidents happen not because the dispatcher is wrong, but because a passenger is still reading the old phone book, or is sitting in a taxi whose driver already went home.",
       "תחשוב על חברת מוניות. DNS הוא ספר הטלפונים המודפס: לכולם יש עותק, אבל חלק מהעותקים מהחודש שעבר. VIP הוא מספר ההזמנות המרכזי: תמיד מתקשרים לאותו מספר, אבל ברגע שנהג אסף אותך אתה נשאר באותה מונית כל הנסיעה, גם אם בדיוק התפנתה מונית מהירה יותר. registry עם ספרייה בצד הלקוח הוא אפליקציית הסדרן החיה בכל טלפון. mesh הוא אותה אפליקציה שדוחפת עדכונים חיים ל-GPS של הרכב בלי שתבקש. רוב התאונות לא קורות כי הסדרן טעה, אלא כי נוסע עדיין קורא בספר הטלפונים הישן, או יושב במונית שהנהג שלה כבר הלך הביתה."
     ),
     sections: [
       {
-        h: T("Four models, measured by how fast a change reaches the caller", "ארבעה מודלים, נמדדים לפי כמה מהר שינוי מגיע למי שקורא"),
+        h: T("How long until everybody knows?", "כמה זמן עד שכולם יודעים?"),
         body: T(
-          `<p>The lesson <code>arch-service-discovery</code> introduces registration, health and lookup. Here we compare the models by the number that matters in an incident: <strong>propagation delay</strong>, the time between "this instance is gone" and "no caller sends to it".</p>
+          `<p>Registration, health and lookup are introduced in <a href="#/lesson/arch-service-discovery">Service Discovery</a>. Here we compare the models by the one number that matters in an incident, the <strong>propagation delay</strong>. It's the time between "this instance is gone" and "nobody sends to it any more". Look at that column first:</p>
 <table>
 <tr><th>Model</th><th>Who picks the endpoint</th><th>Typical propagation</th><th>Balances</th><th>Examples</th></tr>
 <tr><td>DNS</td><td>Client, from a cached answer</td><td>TTL + every cache on the path (CoreDNS cache 30 s, OS, runtime): 30 s to forever</td><td>Per new connection, by record order</td><td>Route 53, Consul DNS, CoreDNS, Cloud Map DNS</td></tr>
@@ -354,9 +412,12 @@ spec:
 <tr><td>Client-side registry</td><td>Library in your process</td><td>Poll interval (Eureka 30 s) or watch (Consul blocking query, etcd watch: under 1 s)</td><td>Per request, any algorithm</td><td>Eureka + Spring Cloud LoadBalancer, Consul API, gRPC resolvers</td></tr>
 <tr><td>Mesh / xDS push</td><td>Sidecar, node proxy or proxyless gRPC</td><td>Under 1 s to a few s (control plane push)</td><td>Per request, with outlier detection</td><td>Istio, Consul service mesh, Linkerd (own protocol), ECS Service Connect, proxyless gRPC xDS</td></tr>
 </table>
-<p>Two consequences fall out of this table. First, <strong>any L4 model balances connections, not requests</strong>: HTTP/2 and gRPC multiplex thousands of requests on one connection, so a VIP pins them (see <code>net-grpc-production</code>). Second, <strong>propagation is never zero</strong>, so callers need retries to a different host and outlier detection to cover the window.</p>
-<blockquote>💡 Real world: measure your own propagation once. Delete a Pod with <code>--grace-period=0</code> while a load test runs and graph errors per second. The width of the error spike is your real discovery delay, and it is almost always longer than the team believed.</blockquote>`,
-          `<p>השיעור <code>arch-service-discovery</code> מציג registration, health ו-lookup. כאן משווים את המודלים לפי המספר שחשוב בתקלה: <strong>זמן ההתפשטות</strong>, הזמן בין "ה-instance הזה נעלם" לבין "אף אחד לא שולח אליו יותר".</p>
+<p>The range is wide, from under a second to "forever". There are also two lessons hiding in the column named "Balances".</p>
+<p>The first explains our three idle Pods. <strong>Every L4 model balances connections and not requests.</strong> HTTP/2 and gRPC send thousands of requests over one connection, so whoever is connected to an old Pod stays with it, and the new ones wait for a new connection that nobody opens. <a href="#/lesson/net-grpc-production">gRPC in Production</a> shows this in detail.</p>
+<p>The second is that <strong>the delay is never zero</strong>. For some seconds, callers will send to an address that's already dead. So they need to retry on a different host, and to use outlier detection, which means that they stop sending to an instance that keeps failing.</p>
+<blockquote>💡 Real world: measure your own propagation once. Delete a Pod with <code>--grace-period=0</code> while a load test runs and graph errors per second. The width of the error spike is your real discovery delay, and it is almost always longer than the team believed.</blockquote>
+<p>Let's see where those seconds go, inside Kubernetes.</p>`,
+          `<p>Registration, health ו-lookup מוצגים בשיעור <a href="#/lesson/arch-service-discovery">Service Discovery</a>. כאן נשווה את המודלים לפי המספר האחד שחשוב בתקלה, <strong>זמן ההתפשטות</strong>. זה הזמן בין "ה-instance הזה נעלם" לבין "אף אחד כבר לא שולח אליו". הסתכל קודם על העמודה הזאת:</p>
 <table>
 <tr><th>מודל</th><th>מי בוחר את ה-endpoint</th><th>התפשטות טיפוסית</th><th>מה מאוזן</th><th>דוגמאות</th></tr>
 <tr><td>DNS</td><td>הלקוח, מתוך תשובה שנשמרה ב-cache</td><td>TTL ועוד כל cache בדרך (cache של 30 שניות ב-CoreDNS, מערכת ההפעלה, ה-runtime): בין 30 שניות לנצח</td><td>כל חיבור חדש, לפי סדר הרשומות</td><td>Route 53, Consul DNS, CoreDNS, Cloud Map DNS</td></tr>
@@ -364,21 +425,27 @@ spec:
 <tr><td>registry בצד הלקוח</td><td>ספרייה בתוך התהליך שלך</td><td>מחזור polling (ב-Eureka 30 שניות) או watch (blocking query של Consul, watch של etcd: פחות משנייה)</td><td>כל בקשה, בכל אלגוריתם</td><td>Eureka עם Spring Cloud LoadBalancer, Consul API, resolvers של gRPC</td></tr>
 <tr><td>mesh ו-push של xDS</td><td>sidecar, proxy ב-node או gRPC בלי proxy</td><td>פחות משנייה עד כמה שניות (push מה-control plane)</td><td>כל בקשה, עם outlier detection</td><td>Istio, Consul service mesh, Linkerd (בפרוטוקול משלו), ECS Service Connect, gRPC proxyless עם xDS</td></tr>
 </table>
-<p>מהטבלה יוצאות שתי מסקנות. ראשית, <strong>כל מודל של L4 מאזן חיבורים, לא בקשות</strong>: HTTP/2 ו-gRPC מרבבים אלפי בקשות על חיבור אחד, אז VIP מצמיד אותן (ראה <code>net-grpc-production</code>). שנית, <strong>ההתפשטות אף פעם לא אפס</strong>, ולכן מי שקורא צריך retries ל-host אחר ו-outlier detection כדי לכסות את החלון.</p>
-<blockquote>💡 מהשטח: תמדוד פעם אחת את זמן ההתפשטות שלך. תמחק Pod עם <code>--grace-period=0</code> בזמן ש-load test רץ, ותצייר גרף של שגיאות לשנייה. הרוחב של קפיצת השגיאות הוא זמן ה-discovery האמיתי שלך, וכמעט תמיד הוא ארוך ממה שהצוות חשב.</blockquote>`
+<p>הטווח רחב, מפחות משנייה ועד "לנצח". ובעמודה "מה מאוזן" מסתתרים עוד שני לקחים.</p>
+<p>הראשון מסביר את שלושת ה-Pods הבטלים שלנו. <strong>כל מודל של L4 מאזן חיבורים ולא בקשות.</strong> HTTP/2 ו-gRPC שולחים אלפי בקשות על חיבור אחד, ולכן מי שמחובר ל-Pod ישן נשאר איתו, והחדשים מחכים לחיבור חדש שאף אחד לא פותח. השיעור <a href="#/lesson/net-grpc-production">gRPC בפרודקשן</a> מראה את זה לעומק.</p>
+<p>השני הוא ש<strong>ההשהיה אף פעם לא אפס</strong>. במשך כמה שניות יישלחו בקשות לכתובת שכבר מתה. לכן מי שקורא צריך לעשות retry על host אחר, ולהשתמש ב-outlier detection, כלומר להפסיק לשלוח ל-instance שנכשל שוב ושוב.</p>
+<blockquote>💡 מהשטח: תמדוד פעם אחת את זמן ההתפשטות שלך. תמחק Pod עם <code>--grace-period=0</code> בזמן ש-load test רץ, ותצייר גרף של שגיאות לשנייה. הרוחב של קפיצת השגיאות הוא זמן ה-discovery האמיתי שלך, וכמעט תמיד הוא ארוך ממה שהצוות חשב.</blockquote>
+<p>בוא נראה לאן הולכות השניות האלה בתוך Kubernetes.</p>`
         )
       },
       {
-        h: T("Kubernetes under the hood: EndpointSlices, kube-proxy modes, topology", "Kubernetes מתחת למכסה: EndpointSlices, מצבי kube-proxy ו-topology"),
+        h: T("Inside Kubernetes: from a ready Pod to a kernel rule", "בתוך Kubernetes: מ-Pod מוכן ועד חוק ב-kernel"),
         body: T(
-          `<p>The chain for a ClusterIP Service: the EndpointSlice controller lists ready Pods matching the selector (up to 100 endpoints per slice) ▶ every node's kube-proxy (or Cilium's eBPF agent) watches the slices ▶ it programs kernel rules that DNAT the ClusterIP to a Pod IP ▶ conntrack keeps each existing connection on its original Pod.</p>
+          `<p>A ClusterIP Service passes the news along a chain. The EndpointSlice controller lists the ready Pods that match the selector, up to 100 in each slice. The kube-proxy on every node (or Cilium's eBPF agent) watches those slices. It writes kernel rules that change the destination from the ClusterIP to the IP of a Pod (DNAT). And from then on <strong>conntrack</strong>, the kernel's table of connections, keeps each existing connection on the Pod it started with. That last step is why old connections don't move.</p>
+<p>How kube-proxy writes the rules depends on its mode. Check the middle column against your own cluster:</p>
 <table>
-<tr><th>kube-proxy mode</th><th>Status (Kubernetes 1.37)</th><th>How it scales</th></tr>
+<tr><th>kube-proxy mode</th><th>Status (Kubernetes 1.38)</th><th>How it scales</th></tr>
 <tr><td><code>iptables</code></td><td>Default on Linux</td><td>Rule chains per Service; large clusters pay for full or partial resyncs on every change</td></tr>
 <tr><td><code>ipvs</code></td><td>Deprecated since 1.35; to be disabled by default in 1.40 and removed in 1.43</td><td>Hash tables in the kernel; good lookup, but behaviour gaps versus iptables</td></tr>
 <tr><td><code>nftables</code></td><td>GA (since 1.33); needs kernel 5.13+; recommended replacement for ipvs; planned future default</td><td>Verdict maps, incremental updates; faster than both</td></tr>
 <tr><td>Cilium kube-proxy replacement</td><td>Separate project</td><td>eBPF maps, socket-level load balancing</td></tr>
 </table>
+<p>If you run <code>ipvs</code>, plan the move to <code>nftables</code> before an upgrade forces you.</p>
+<p>These commands show the chain in a real cluster. In the second output, find the Pod that isn't ready:</p>
 <pre>$ kubectl get endpointslices -n prod -l kubernetes.io/service-name=orders -o wide
 NAME           ADDRESSTYPE   PORTS   ENDPOINTS                         AGE
 orders-k2x9p   IPv4          8080    10.0.1.14,10.0.2.31,10.0.3.9 + 1 more...   12d
@@ -389,7 +456,9 @@ $ kubectl get endpointslice orders-k2x9p -n prod -o jsonpath='{range .endpoints[
 
 $ kubectl -n kube-system get cm kube-proxy -o yaml | grep -E '^\\s*mode:'
     mode: "nftables"</pre>
-<p><strong>Topology</strong>: cross-zone traffic costs money (about $0.01 per GB each way on AWS) and latency. <code>spec.trafficDistribution</code> asks the proxies to prefer close endpoints: <code>PreferSameZone</code> (zone first, cluster-wide fallback) and <code>PreferSameNode</code> (node, then zone, then cluster); <code>PreferClose</code> is the older, now deprecated alias for <code>PreferSameZone</code>. <code>internalTrafficPolicy: Local</code> is stricter: node-local only, and traffic is dropped if no local endpoint exists.</p>
+<p><code>10.0.3.9</code> is terminating. It's marked <code>ready=false</code>, so it gets no new connections, but it still serves the ones it has. The third command tells you which mode is running.</p>
+<p>The <code>hints</code> in the same output are about <strong>topology</strong>. Traffic between zones costs money, about $0.01 per GB in each direction on AWS, and adds latency. With <code>spec.trafficDistribution</code> you ask the proxies to prefer endpoints that are close. <code>PreferSameZone</code> tries the zone first and falls back to the whole cluster. <code>PreferSameNode</code> tries the node, then the zone, then the cluster. <code>PreferClose</code> is the old, deprecated name of <code>PreferSameZone</code>. A stricter setting is <code>internalTrafficPolicy: Local</code>, which uses only the local node and drops the traffic if nothing is there.</p>
+<p>It takes one line in the Service. Note the condition in its comment:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: orders, namespace: prod }
@@ -397,15 +466,19 @@ spec:
   selector: { app: orders }
   ports: [{ port: 8080 }]
   trafficDistribution: PreferSameZone   # needs replicas in every zone, or one zone gets overloaded</pre>
-<blockquote>⚠️ Production tip: always set <code>mode</code> explicitly in the kube-proxy config. The docs warn that the default will change to nftables in a future version, and you do not want a proxy backend switch to arrive silently with a cluster upgrade.</blockquote>`,
-          `<p>השרשרת של Service מסוג ClusterIP: ה-EndpointSlice controller מונה את ה-Pods שהם ready ותואמים ל-selector (עד 100 endpoints לכל slice) ← ה-kube-proxy בכל node (או ה-agent של Cilium ב-eBPF) עוקב אחרי ה-slices ← הוא מתכנת חוקי kernel שעושים DNAT מה-ClusterIP ל-IP של Pod ← ה-conntrack משאיר כל חיבור קיים על ה-Pod המקורי שלו.</p>
+<blockquote>⚠️ Production tip: always set <code>mode</code> explicitly in the kube-proxy config. The docs warn that the default will change to nftables in a future version, and you do not want a proxy backend switch to arrive silently with a cluster upgrade.</blockquote>
+<p>The client in this section only knew one address, the ClusterIP. Sometimes it needs to know them all, and then it asks DNS.</p>`,
+          `<p>Service מסוג ClusterIP מעביר את החדשות לאורך שרשרת. ה-EndpointSlice controller מונה את ה-Pods המוכנים שמתאימים ל-selector, עד 100 בכל slice. ה-kube-proxy בכל node (או ה-agent של Cilium ב-eBPF) עוקב אחרי ה-slices האלה. הוא כותב חוקי kernel שמחליפים את היעד מה-ClusterIP ל-IP של Pod (פעולת DNAT). ומאותו רגע <strong>conntrack</strong>, טבלת החיבורים של ה-kernel, משאיר כל חיבור קיים על ה-Pod שבו הוא התחיל. בגלל הצעד האחרון הזה חיבורים ישנים לא זזים.</p>
+<p>הדרך שבה kube-proxy כותב את החוקים תלויה במצב שלו. בדוק את העמודה האמצעית מול ה-cluster שלך:</p>
 <table>
-<tr><th>מצב kube-proxy</th><th>סטטוס (Kubernetes 1.37)</th><th>איך זה גדל</th></tr>
+<tr><th>מצב kube-proxy</th><th>סטטוס (Kubernetes 1.38)</th><th>איך זה גדל</th></tr>
 <tr><td><code>iptables</code></td><td>ברירת המחדל ב-Linux</td><td>שרשראות חוקים לכל Service; clusters גדולים משלמים על resync מלא או חלקי בכל שינוי</td></tr>
 <tr><td><code>ipvs</code></td><td>deprecated מאז 1.35. ייכבה כברירת מחדל ב-1.40 ויוסר ב-1.43</td><td>טבלאות hash ב-kernel; lookup טוב, אבל פערי התנהגות מול iptables</td></tr>
 <tr><td><code>nftables</code></td><td>GA (מאז 1.33). דורש kernel בגרסה 5.13 ומעלה. המחליף המומלץ ל-ipvs, וברירת המחדל המתוכננת בעתיד</td><td>verdict maps ועדכונים אינקרמנטליים; מהיר משניהם</td></tr>
 <tr><td>Cilium במקום kube-proxy</td><td>פרויקט נפרד</td><td>eBPF maps, איזון עומסים ברמת ה-socket</td></tr>
 </table>
+<p>אם רץ אצלך <code>ipvs</code>, תכנן את המעבר ל-<code>nftables</code> לפני ששדרוג יכריח אותך.</p>
+<p>הפקודות האלה מראות את השרשרת ב-cluster אמיתי. בפלט השני, מצא את ה-Pod שלא מוכן:</p>
 <pre>$ kubectl get endpointslices -n prod -l kubernetes.io/service-name=orders -o wide
 NAME           ADDRESSTYPE   PORTS   ENDPOINTS                         AGE
 orders-k2x9p   IPv4          8080    10.0.1.14,10.0.2.31,10.0.3.9 + 1 more...   12d
@@ -416,7 +489,9 @@ $ kubectl get endpointslice orders-k2x9p -n prod -o jsonpath='{range .endpoints[
 
 $ kubectl -n kube-system get cm kube-proxy -o yaml | grep -E '^\\s*mode:'
     mode: "nftables"</pre>
-<p><strong>Topology</strong>: תעבורה בין zones עולה כסף (בערך $0.01 ל-GB לכל כיוון ב-AWS) ו-latency. השדה <code>spec.trafficDistribution</code> מבקש מה-proxies להעדיף endpoints קרובים: <code>PreferSameZone</code> (קודם אותו zone, ואם אין אז כל ה-cluster) ו-<code>PreferSameNode</code> (קודם ה-node, אחר כך ה-zone, ואז ה-cluster). <code>PreferClose</code> הוא השם הישן, וכיום הוא alias שהוצא משימוש ל-<code>PreferSameZone</code>. ההגדרה <code>internalTrafficPolicy: Local</code> קשוחה יותר: רק ב-node המקומי, ואם אין endpoint מקומי התעבורה נזרקת.</p>
+<p><code>10.0.3.9</code> נמצא בסיום. הוא מסומן <code>ready=false</code>, ולכן הוא לא מקבל חיבורים חדשים, אבל הוא עדיין משרת את אלה שיש לו. הפקודה השלישית מגלה איזה מצב רץ.</p>
+<p>ה-<code>hints</code> באותו פלט קשורים ל-<strong>topology</strong>. תעבורה בין zones עולה כסף, בערך $0.01 לכל GB בכל כיוון ב-AWS, ומוסיפה latency. עם <code>spec.trafficDistribution</code> מבקשים מה-proxies להעדיף endpoints קרובים. <code>PreferSameZone</code> מנסה קודם את ה-zone ואחר כך את כל ה-cluster. <code>PreferSameNode</code> מנסה את ה-node, אחר כך את ה-zone, ואז את ה-cluster. <code>PreferClose</code> הוא השם הישן של <code>PreferSameZone</code>, והוא deprecated. הגדרה קשוחה יותר היא <code>internalTrafficPolicy: Local</code>, שמשתמשת רק ב-node המקומי וזורקת את התעבורה אם אין שם כלום.</p>
+<p>זאת שורה אחת ב-Service. שים לב לתנאי שבהערה שלה:</p>
 <pre>apiVersion: v1
 kind: Service
 metadata: { name: orders, namespace: prod }
@@ -424,13 +499,14 @@ spec:
   selector: { app: orders }
   ports: [{ port: 8080 }]
   trafficDistribution: PreferSameZone   # needs replicas in every zone, or one zone gets overloaded</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תגדיר <code>mode</code> במפורש בקונפיגורציה של kube-proxy. התיעוד מזהיר שברירת המחדל תשתנה ל-nftables בגרסה עתידית, ואתה לא רוצה שהחלפה של ה-backend של ה-proxy תגיע בשקט עם שדרוג cluster.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: תמיד תגדיר <code>mode</code> במפורש בקונפיגורציה של kube-proxy. התיעוד מזהיר שברירת המחדל תשתנה ל-nftables בגרסה עתידית, ואתה לא רוצה שהחלפה של ה-backend של ה-proxy תגיע בשקט עם שדרוג cluster.</blockquote>
+<p>הלקוח בחלק הזה הכיר רק כתובת אחת, ה-ClusterIP. לפעמים הוא צריך להכיר את כולן, ואז הוא שואל את ה-DNS.</p>`
         )
       },
       {
-        h: T("DNS shapes: ClusterIP, headless, SRV, StatefulSet names and ndots", "צורות DNS: ClusterIP, headless, SRV, שמות של StatefulSet ו-ndots"),
+        h: T("What DNS can answer", "מה DNS יכול לענות"),
         body: T(
-          `<p>CoreDNS answers four shapes, and choosing the right one is half of discovery design:</p>
+          `<p>CoreDNS answers in four shapes, and choosing the right one is half of the design. Look at how many addresses each question returns:</p>
 <pre># 1. ClusterIP Service: one A record, the VIP
 $ dig +short orders.prod.svc.cluster.local
 10.96.41.7
@@ -448,14 +524,13 @@ $ dig +short SRV _grpc._tcp.orders.prod.svc.cluster.local
 # 4. StatefulSet + headless: a stable name per Pod
 $ dig +short kafka-0.kafka.prod.svc.cluster.local
 10.0.2.44</pre>
-<ul>
-<li><strong>ClusterIP</strong> for normal request/response HTTP/1.1 traffic: the VIP never changes, so DNS caching cannot hurt you.</li>
-<li><strong>Headless</strong> when the client must see every Pod: client-side gRPC balancing, databases with leaders, Kafka and Cassandra peers. Now DNS caching <em>does</em> matter: CoreDNS's default Corefile caches for up to 30 s, and your runtime may cache longer.</li>
-<li><strong>StatefulSet names</strong> survive rescheduling (the IP changes, the name does not). Add <code>publishNotReadyAddresses: true</code> when peers must find each other before they are ready (cluster bootstrap).</li>
-<li><strong>ndots:5</strong> (the Pod default) turns every external name with fewer than 5 dots into up to 4 failed search-domain queries before the real one. Use FQDNs with a trailing dot, or set <code>dnsConfig.options ndots: 2</code> on Pods that call out a lot. The lesson <code>net-dns-operations</code> covers resolver tuning and NodeLocal DNSCache.</li>
-</ul>
-<blockquote>💡 Real world: if a team says "DNS is slow in Kubernetes", run <code>kubectl exec</code> into the Pod, then <code>cat /etc/resolv.conf</code>, and count the dots in the hostname they call. Nine times out of ten it is ndots plus a missing trailing dot, not CoreDNS capacity.</blockquote>`,
-          `<p>CoreDNS עונה בארבע צורות, ובחירת הצורה הנכונה היא חצי מתכנון ה-discovery:</p>
+<p>The first is one address that never changes. The second is the list of all the ready Pods. The third adds a port, and the fourth names one specific Pod.</p>
+<p><strong>ClusterIP</strong> is right for ordinary HTTP/1.1 calls. The address is fixed, so it doesn't matter who caches it. <strong>Headless</strong> is right when the client must see every Pod: gRPC with balancing in the client, a database with a leader, the peers of Kafka and Cassandra. Now caching <em>does</em> matter. The default configuration of CoreDNS (the Corefile) caches for up to 30 s, and your runtime may keep an answer for longer.</p>
+<p><strong>StatefulSet names</strong> stay the same when a Pod moves. The IP changes and <code>kafka-0</code> doesn't. If the peers must find each other before they're ready, for example when a cluster starts for the first time, add <code>publishNotReadyAddresses: true</code>.</p>
+<p>There's also a trap that has nothing to do with your own services, <strong>ndots:5</strong>, the default in every Pod. A name with fewer than 5 dots is first tried with each search domain, so an external name costs up to 4 failed queries before the real one. Write the full name with a dot at the end, or set <code>dnsConfig.options ndots: 2</code> on Pods that call out a lot. Resolver tuning and NodeLocal DNSCache are in <a href="#/lesson/net-dns-operations">DNS Operations</a>.</p>
+<blockquote>💡 Real world: if a team says "DNS is slow in Kubernetes", run <code>kubectl exec</code> into the Pod, then <code>cat /etc/resolv.conf</code>, and count the dots in the hostname they call. Nine times out of ten it is ndots plus a missing trailing dot, not CoreDNS capacity.</blockquote>
+<p>All of this comes with Kubernetes. What if your services run elsewhere?</p>`,
+          `<p>CoreDNS עונה בארבע צורות, ולבחור את הנכונה זה חצי מהתכנון. הסתכל כמה כתובות כל שאלה מחזירה:</p>
 <pre># 1. ClusterIP Service: one A record, the VIP
 $ dig +short orders.prod.svc.cluster.local
 10.96.41.7
@@ -473,19 +548,19 @@ $ dig +short SRV _grpc._tcp.orders.prod.svc.cluster.local
 # 4. StatefulSet + headless: a stable name per Pod
 $ dig +short kafka-0.kafka.prod.svc.cluster.local
 10.0.2.44</pre>
-<ul>
-<li><strong>ClusterIP</strong> לתעבורת request/response רגילה של HTTP/1.1: ה-VIP אף פעם לא משתנה, אז DNS caching לא יכול להזיק לך.</li>
-<li><strong>Headless</strong> כשהלקוח חייב לראות כל Pod: איזון gRPC בצד הלקוח, דאטהבייסים עם leader, ו-peers של Kafka ו-Cassandra. כאן ה-DNS caching <em>כן</em> משנה: ה-Corefile הדיפולטי של CoreDNS שומר ב-cache עד 30 שניות, וה-runtime שלך עלול לשמור יותר.</li>
-<li><strong>שמות של StatefulSet</strong> שורדים תזמון מחדש (ה-IP משתנה, השם לא). מוסיפים <code>publishNotReadyAddresses: true</code> כש-peers צריכים למצוא אחד את השני לפני שהם ready, למשל ב-bootstrap של cluster.</li>
-<li><strong>ndots:5</strong> (ברירת המחדל ב-Pod) הופך כל שם חיצוני עם פחות מחמש נקודות לעד ארבע שאילתות כושלות על search domains לפני השאילתה האמיתית. משתמשים ב-FQDN עם נקודה בסוף, או מגדירים <code>dnsConfig.options ndots: 2</code> ב-Pods שקוראים הרבה החוצה. השיעור <code>net-dns-operations</code> מכסה כוונון של ה-resolver ו-NodeLocal DNSCache.</li>
-</ul>
-<blockquote>💡 מהשטח: אם צוות אומר "DNS איטי ב-Kubernetes", תיכנס ל-Pod עם <code>kubectl exec</code>, תריץ <code>cat /etc/resolv.conf</code>, ותספור את הנקודות ב-hostname שהם קוראים לו. בתשעה מקרים מתוך עשרה זה ndots ונקודה חסרה בסוף, לא הקיבולת של CoreDNS.</blockquote>`
+<p>הראשונה היא כתובת אחת שאף פעם לא משתנה. השנייה היא רשימה של כל ה-Pods המוכנים. השלישית מוסיפה port, והרביעית קוראת בשם ל-Pod מסוים אחד.</p>
+<p><strong>ClusterIP</strong> מתאים לקריאות HTTP/1.1 רגילות. הכתובת קבועה, ולכן לא משנה מי שומר אותה ב-cache. <strong>Headless</strong> מתאים כשהלקוח חייב לראות כל Pod: gRPC עם איזון בצד הלקוח, database עם leader, וה-peers של Kafka ו-Cassandra. כאן ה-caching <em>כן</em> משנה. קונפיגורציית ברירת המחדל של CoreDNS (ה-Corefile) שומרת ב-cache עד 30 שניות, וה-runtime שלך עלול לשמור תשובה ליותר זמן.</p>
+<p><strong>שמות של StatefulSet</strong> נשארים כשה-Pod עובר מקום. ה-IP משתנה ו-<code>kafka-0</code> לא. אם ה-peers חייבים למצוא זה את זה לפני שהם מוכנים, למשל כש-cluster עולה בפעם הראשונה, הוסף <code>publishNotReadyAddresses: true</code>.</p>
+<p>יש גם מלכודת שלא קשורה לשירותים שלך, <strong>ndots:5</strong>, ברירת המחדל בכל Pod. שם עם פחות מ-5 נקודות נבדק קודם עם כל search domain, ולכן שם חיצוני עולה עד 4 שאילתות כושלות לפני האמיתית. כתוב את השם המלא עם נקודה בסוף, או הגדר <code>dnsConfig.options ndots: 2</code> ב-Pods שפונים הרבה החוצה. כוונון של ה-resolver ו-NodeLocal DNSCache נמצאים בשיעור <a href="#/lesson/net-dns-operations">תפעול DNS</a>.</p>
+<blockquote>💡 מהשטח: אם צוות אומר "DNS איטי ב-Kubernetes", תיכנס ל-Pod עם <code>kubectl exec</code>, תריץ <code>cat /etc/resolv.conf</code>, ותספור את הנקודות ב-hostname שהם קוראים לו. בתשעה מקרים מתוך עשרה זה ndots ונקודה חסרה בסוף, לא הקיבולת של CoreDNS.</blockquote>
+<p>כל זה מגיע עם Kubernetes. מה אם השירותים שלך רצים במקום אחר?</p>`
         )
       },
       {
-        h: T("Outside Kubernetes: Consul, Cloud Map and ECS Service Connect, Eureka, etcd and ZooKeeper", "שירותי registry מחוץ ל-Kubernetes"),
+        h: T("Registries outside Kubernetes, and the day they fail", "registries מחוץ ל-Kubernetes, והיום שבו הם נופלים"),
         body: T(
-          `<table>
+          `<p>Somebody still has to keep the list. On VMs or ECS that's a <strong>registry</strong>, and each of these registers instances, checks them and answers questions in its own way. The last column matters more than the others, so read it even if you skip the rest:</p>
+<table>
 <tr><th>Registry</th><th>Registration and health</th><th>Lookup</th><th>When the registry is down</th></tr>
 <tr><td><strong>Consul</strong></td><td>Agent on each node registers services and runs HTTP, TCP, gRPC, TTL or script checks; 3 or 5 Raft servers hold the catalog</td><td>DNS on 8600 (<code>orders.service.consul</code>), HTTP API with blocking queries, Consul service mesh (Envoy + xDS)</td><td>Without a leader, writes and health updates stop; with <code>allow_stale</code> (default on) followers still answer reads from their copy, and Envoy keeps its last config</td></tr>
 <tr><td><strong>AWS Cloud Map</strong></td><td>ECS registers tasks automatically; custom health status or Route 53 health checks</td><td>DNS (public or private hosted zone) or <code>DiscoverInstances</code> API (no DNS cache)</td><td>Regional service; DNS answers keep working from Route 53</td></tr>
@@ -493,6 +568,7 @@ $ dig +short kafka-0.kafka.prod.svc.cluster.local
 <tr><td><strong>Eureka</strong> (legacy, Spring Cloud Netflix)</td><td>Clients send heartbeats every 30 s; leases expire after 90 s</td><td>Clients download the full registry and refresh every 30 s</td><td>Clients keep using their cached copy. Self-preservation stops evictions when renewals drop below 85% of expected</td></tr>
 <tr><td><strong>etcd / ZooKeeper</strong></td><td>Ephemeral registration: an etcd key bound to a lease with TTL and keepalive, or a ZooKeeper ephemeral znode deleted when the session expires</td><td>Watches on a prefix (etcd) or child watches (ZooKeeper)</td><td>Quorum loss means no changes; clients keep the last list they watched</td></tr>
 </table>
+<p>Here's what it looks like from the terminal: a list of services in Consul, a DNS question to its port 8600, and the same question to Cloud Map through the API:</p>
 <pre>$ consul catalog services -tags
 orders     v2,grpc
 payments   v1
@@ -504,9 +580,12 @@ $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 $ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \\
     --health-status HEALTHY --query 'Instances[].Attributes.AWS_INSTANCE_IPV4'
 [ "10.0.1.14", "10.0.2.31" ]</pre>
-<p>Note that AWS App Mesh reached end of support on 30 September 2026; for ECS, AWS points users to Service Connect, and for EKS to a mesh such as Istio or to VPC Lattice. Eureka still works but has no new design behind it: new systems get discovery from the platform (Kubernetes, Service Connect) or a mesh, not from a library in every service.</p>
-<blockquote>💡 Real world: the best registry behaviour during its own outage is <strong>serve last known good</strong>. Envoy, Eureka clients and Consul agents all keep routing with the last list they had. A client that throws away its list when the registry is unreachable turns a registry blip into a full outage.</blockquote>`,
-          `<table>
+<p>The Cloud Map call asks only for healthy instances and doesn't pass through any DNS cache, which is its advantage over a DNS lookup.</p>
+<p>Two notes about age. AWS App Mesh reached end of support on 30 September 2026. For ECS, AWS points to Service Connect, and for EKS to a mesh such as Istio or to VPC Lattice. Eureka still works, but new systems don't start with it. They get discovery from the platform (Kubernetes, Service Connect) or from a mesh, and not from a library inside every service.</p>
+<blockquote>💡 Real world: the best registry behaviour during its own outage is <strong>serve last known good</strong>. Envoy, Eureka clients and Consul agents all keep routing with the last list they had. A client that throws away its list when the registry is unreachable turns a registry blip into a full outage.</blockquote>
+<p>One cluster or one registry is now clear. Then the company opens a second region.</p>`,
+          `<p>מישהו עדיין צריך להחזיק את הרשימה. על VMs או ב-ECS זה <strong>registry</strong>, וכל אחד מאלה רושם instances, בודק אותם ועונה על שאלות בדרך שלו. העמודה האחרונה חשובה מהאחרות, אז קרא אותה גם אם אתה מדלג על השאר:</p>
+<table>
 <tr><th>Registry</th><th>Registration ו-health</th><th>Lookup</th><th>כשה-registry למטה</th></tr>
 <tr><td><strong>Consul</strong></td><td>agent בכל node רושם שירותים ומריץ בדיקות HTTP, TCP, gRPC, TTL או script. 3 או 5 שרתי Raft מחזיקים את ה-catalog</td><td>DNS בפורט 8600 (<code>orders.service.consul</code>), HTTP API עם blocking queries, ו-Consul service mesh (Envoy עם xDS)</td><td>בלי leader, כתיבות ועדכוני health נעצרים. עם <code>allow_stale</code> (פעיל כברירת מחדל) ה-followers עדיין עונים על קריאות מהעותק שלהם, ו-Envoy שומר את הקונפיגורציה האחרונה</td></tr>
 <tr><td><strong>AWS Cloud Map</strong></td><td>ECS רושם tasks אוטומטית. health status מותאם או health checks של Route 53</td><td>DNS (hosted zone ציבורי או פרטי) או ה-API <code>DiscoverInstances</code> (בלי DNS cache)</td><td>שירות אזורי. תשובות DNS ממשיכות לעבוד מ-Route 53</td></tr>
@@ -514,6 +593,7 @@ $ aws servicediscovery discover-instances --namespace-name prod.local --service-
 <tr><td><strong>Eureka</strong> (מערכת legacy)</td><td>הלקוחות שולחים heartbeat כל 30 שניות. lease פג אחרי 90 שניות</td><td>הלקוחות מורידים את כל ה-registry ומרעננים כל 30 שניות</td><td>הלקוחות ממשיכים עם העותק שבידם. self-preservation עוצר הוצאות כשהחידושים יורדים מתחת ל-85% מהצפוי</td></tr>
 <tr><td><strong>etcd ו-ZooKeeper</strong></td><td>רישום זמני: מפתח ב-etcd שקשור ל-lease עם TTL ו-keepalive, או znode זמני (ephemeral) ב-ZooKeeper שנמחק כשה-session פג</td><td>watches על prefix (ב-etcd) או child watches (ב-ZooKeeper)</td><td>אובדן quorum אומר שאין שינויים. הלקוחות שומרים את הרשימה האחרונה שראו</td></tr>
 </table>
+<p>ככה זה נראה מהטרמינל: רשימת שירותים ב-Consul, שאלת DNS ל-port 8600 שלו, ואותה שאלה ל-Cloud Map דרך ה-API:</p>
 <pre>$ consul catalog services -tags
 orders     v2,grpc
 payments   v1
@@ -525,14 +605,16 @@ $ dig @127.0.0.1 -p 8600 orders.service.consul SRV +short
 $ aws servicediscovery discover-instances --namespace-name prod.local --service-name orders \\
     --health-status HEALTHY --query 'Instances[].Attributes.AWS_INSTANCE_IPV4'
 [ "10.0.1.14", "10.0.2.31" ]</pre>
-<p>שים לב שהתמיכה ב-AWS App Mesh הסתיימה ב-30 בספטמבר 2026. ל-ECS, AWS מפנים ל-Service Connect, ול-EKS ל-mesh כמו Istio או ל-VPC Lattice. Eureka עדיין עובד, אבל אין מאחוריו תכנון חדש: מערכות חדשות מקבלות discovery מהפלטפורמה (Kubernetes, Service Connect) או מ-mesh, לא מספרייה בכל שירות.</p>
-<blockquote>💡 מהשטח: ההתנהגות הכי טובה של registry בזמן התקלה של עצמו היא <strong>להמשיך עם המצב התקין האחרון</strong> (last known good). Envoy, לקוחות Eureka ו-agents של Consul כולם ממשיכים לנתב עם הרשימה האחרונה שהייתה להם. לקוח שזורק את הרשימה שלו כשה-registry לא זמין הופך תקלה קטנה ב-registry להשבתה מלאה.</blockquote>`
+<p>הקריאה ל-Cloud Map מבקשת רק instances תקינים ולא עוברת דרך שום DNS cache, וזה היתרון שלה על פני DNS lookup.</p>
+<p>שתי הערות על גיל. התמיכה ב-AWS App Mesh הסתיימה ב-30 בספטמבר 2026. ל-ECS, AWS מפנים ל-Service Connect, ול-EKS ל-mesh כמו Istio או ל-VPC Lattice. Eureka עדיין עובד, אבל מערכות חדשות לא מתחילות איתו. הן מקבלות discovery מהפלטפורמה (Kubernetes, Service Connect) או מ-mesh, ולא מספרייה בתוך כל שירות.</p>
+<blockquote>💡 מהשטח: ההתנהגות הכי טובה של registry בזמן התקלה של עצמו היא <strong>להמשיך עם המצב התקין האחרון</strong> (last known good). Envoy, לקוחות Eureka ו-agents של Consul כולם ממשיכים לנתב עם הרשימה האחרונה שהייתה להם. לקוח שזורק את הרשימה שלו כשה-registry לא זמין הופך תקלה קטנה ב-registry להשבתה מלאה.</blockquote>
+<p>עכשיו ברור איך זה עובד עם cluster אחד או registry אחד. ואז החברה פותחת region שני.</p>`
         )
       },
       {
-        h: T("Multi-cluster discovery: MCS API, Istio multi-cluster, Cilium Cluster Mesh", "גילוי שירותים בין clusters: שלוש גישות"),
+        h: T("One name across two clusters", "שם אחד לשני clusters"),
         body: T(
-          `<p>Once a service runs in two clusters (two regions, or blue/green clusters during upgrades), callers need one name that spans both. Three common answers, each covered from the fleet angle in <code>k8s-multi-cluster</code>:</p>
+          `<p>When <code>orders</code> runs in two clusters, in two regions or as blue/green during an upgrade, callers want one name that covers both. There are three common answers, and <a href="#/lesson/k8s-multi-cluster">Multi-Cluster Kubernetes</a> looks at them from the side of the whole fleet. Compare the second row, the name that your code uses:</p>
 <table>
 <tr><th></th><th>MCS API</th><th>Istio multi-cluster</th><th>Cilium Cluster Mesh</th></tr>
 <tr><td>What you write</td><td><code>ServiceExport</code> in the exporting cluster; a <code>ServiceImport</code> appears in every cluster of the ClusterSet</td><td>Remote secrets so each istiod watches the other API servers; east-west gateway when Pod networks are not flat</td><td>Annotation <code>service.cilium.io/global: "true"</code> on the same Service name in each cluster</td></tr>
@@ -540,14 +622,17 @@ $ aws servicediscovery discover-instances --namespace-name prod.local --service-
 <tr><td>Implementations</td><td>GKE multi-cluster Services, Submariner Lighthouse, AWS Cloud Map MCS controller, Cilium</td><td>Istio (multi-primary or primary-remote)</td><td>Cilium only</td></tr>
 <tr><td>Locality</td><td>Implementation-specific</td><td>Locality-aware LB and failover by region and zone</td><td><code>service.cilium.io/affinity: local</code> to prefer the local cluster</td></tr>
 </table>
+<p>With the MCS API the caller chooses a new name, so it knows that it's leaving the cluster. With Istio and Cilium the name stays the same, and the endpoints of both clusters are merged behind it.</p>
+<p>In the MCS API you mark the Service for export with a small object. The comment about the namespace is the important part:</p>
 <pre>apiVersion: multicluster.x-k8s.io/v1alpha1
 kind: ServiceExport
 metadata:
   name: orders        # must match an existing Service
   namespace: prod     # "namespace sameness": prod means the same team in every cluster</pre>
-<p>The rule underneath all three is <strong>namespace sameness</strong>: <code>prod/orders</code> in cluster A and <code>prod/orders</code> in cluster B are treated as the same service. If two teams use the same namespace name for different things, multi-cluster discovery merges them silently.</p>
-<blockquote>⚠️ Production tip: cross-cluster failover is only as good as its health signal. If cluster B's Pods are "ready" but its database is down, a merged endpoint list happily sends half the traffic there. Pair multi-cluster discovery with outlier detection, or with a global LB whose health checks exercise the full path.</blockquote>`,
-          `<p>ברגע ששירות רץ בשני clusters (שני regions, או clusters של blue/green בזמן שדרוג), מי שקורא צריך שם אחד שמכסה את שניהם. שלוש תשובות נפוצות, וכל אחת מכוסה מזווית ה-fleet בשיעור <code>k8s-multi-cluster</code>:</p>
+<p>All three rely on <strong>namespace sameness</strong>: <code>prod/orders</code> in cluster A and <code>prod/orders</code> in cluster B are treated as one service. If two teams use the same namespace name for different things, discovery merges them silently, and customers of one reach the other.</p>
+<blockquote>⚠️ Production tip: cross-cluster failover is only as good as its health signal. If cluster B's Pods are "ready" but its database is down, a merged endpoint list happily sends half the traffic there. Pair multi-cluster discovery with outlier detection, or with a global LB whose health checks exercise the full path.</blockquote>
+<p>That was the list, everywhere it can live. Now back to the clients that didn't look at it.</p>`,
+          `<p>כש-<code>orders</code> רץ בשני clusters, בשני regions או כ-blue/green בזמן שדרוג, מי שקורא לו רוצה שם אחד שמכסה את שניהם. יש שלוש תשובות נפוצות, והשיעור <a href="#/lesson/k8s-multi-cluster">Kubernetes עם כמה clusters</a> מסתכל עליהן מהצד של כל ה-fleet. השווה את השורה השנייה, השם שהקוד שלך משתמש בו:</p>
 <table>
 <tr><th></th><th>MCS API</th><th>Istio multi-cluster</th><th>Cilium Cluster Mesh</th></tr>
 <tr><td>מה כותבים</td><td><code>ServiceExport</code> ב-cluster שמייצא; <code>ServiceImport</code> מופיע בכל cluster של ה-ClusterSet</td><td>remote secrets, כדי שכל istiod יעקוב אחרי ה-API servers האחרים. east-west gateway כשרשתות ה-Pods לא שטוחות</td><td>annotation בשם <code>service.cilium.io/global: "true"</code> על אותו שם Service בכל cluster</td></tr>
@@ -555,19 +640,22 @@ metadata:
 <tr><td>מימושים</td><td>GKE multi-cluster Services, Submariner Lighthouse, AWS Cloud Map MCS controller, Cilium</td><td>Istio, במצב multi-primary או במצב primary-remote</td><td>רק Cilium</td></tr>
 <tr><td>Locality</td><td>תלוי במימוש</td><td>LB מודע locality ו-failover לפי region ו-zone</td><td><code>service.cilium.io/affinity: local</code> כדי להעדיף את ה-cluster המקומי</td></tr>
 </table>
+<p>עם MCS API מי שקורא בוחר שם חדש, ולכן הוא יודע שהוא יוצא מה-cluster. עם Istio ועם Cilium השם נשאר אותו שם, וה-endpoints של שני ה-clusters מאוחדים מאחוריו.</p>
+<p>ב-MCS API מסמנים את ה-Service לייצוא עם אובייקט קטן. ההערה על ה-namespace היא החלק החשוב:</p>
 <pre>apiVersion: multicluster.x-k8s.io/v1alpha1
 kind: ServiceExport
 metadata:
   name: orders        # must match an existing Service
   namespace: prod     # "namespace sameness": prod means the same team in every cluster</pre>
-<p>הכלל שמתחת לשלושתם הוא <strong>namespace sameness</strong>: <code>prod/orders</code> ב-cluster א' ו-<code>prod/orders</code> ב-cluster ב' נחשבים לאותו שירות. אם שני צוותים משתמשים באותו שם namespace לדברים שונים, ה-discovery בין ה-clusters ימזג אותם בשקט.</p>
-<blockquote>⚠️ טיפ לפרודקשן: failover בין clusters טוב רק כמו אות ה-health שלו. אם ה-Pods ב-cluster ב' הם "ready" אבל ה-DB שלו למטה, רשימת endpoints ממוזגת תשלח לשם בשמחה חצי מהתעבורה. תחבר discovery בין clusters ל-outlier detection, או ל-LB גלובלי שה-health checks שלו בודקים את כל הנתיב.</blockquote>`
+<p>שלושתן נשענות על <strong>namespace sameness</strong>: <code>prod/orders</code> ב-cluster A ו-<code>prod/orders</code> ב-cluster B נחשבים לשירות אחד. אם שני צוותים משתמשים באותו שם של namespace לדברים שונים, ה-discovery ממזג אותם בשקט, ולקוחות של אחד מגיעים לשני.</p>
+<blockquote>⚠️ טיפ לפרודקשן: failover בין clusters טוב רק כמו אות ה-health שלו. אם ה-Pods ב-cluster ב' הם "ready" אבל ה-DB שלו למטה, רשימת endpoints ממוזגת תשלח לשם בשמחה חצי מהתעבורה. תחבר discovery בין clusters ל-outlier detection, או ל-LB גלובלי שה-health checks שלו בודקים את כל הנתיב.</blockquote>
+<p>זאת הייתה הרשימה, בכל מקום שבו היא יכולה לחיות. עכשיו נחזור ללקוחות שלא הסתכלו עליה.</p>`
         )
       },
       {
-        h: T("Failure modes: stale caches, pinned connections, flapping and deploy races", "מצבי כשל: caches ישנים, חיבורים מוצמדים, הבהובים ומרוצים בזמן deploy"),
+        h: T("Why clients keep calling dead Pods", "למה לקוחות ממשיכים לקרוא ל-Pods מתים"),
         body: T(
-          `<p><strong>1. Runtimes cache DNS differently.</strong></p>
+          `<p><strong>The answer is cached.</strong> Each runtime treats DNS in its own way, and each has something else that ties it to an old address. Find your language, and read the last column:</p>
 <table>
 <tr><th>Runtime</th><th>DNS caching</th><th>What pins you</th></tr>
 <tr><td>JVM</td><td><code>networkaddress.cache.ttl</code> 30 s by default (forever on old setups with a security manager); negative answers 10 s</td><td>HTTP client pools, JDBC pools</td></tr>
@@ -575,9 +663,11 @@ metadata:
 <tr><td>Node.js</td><td>No cache in Node; <code>dns.lookup</code> uses getaddrinfo on the libuv thread pool (4 threads by default)</td><td>The global agent keeps connections alive by default since Node 19</td></tr>
 <tr><td>gRPC (all languages)</td><td>The DNS resolver re-resolves when a connection fails or is closed, not on TTL; grpc-go rate-limits re-resolution to once per 30 s</td><td>One HTTP/2 connection per backend, kept for hours</td></tr>
 </table>
-<p><strong>2. Pinned connections.</strong> A long-lived connection never asks discovery again. New Pods get nothing, and a Pod whose node vanished without sending FIN or RST keeps its connections half-open until TCP gives up, about 15 minutes with Linux's default <code>tcp_retries2=15</code>. Fixes: server-side max connection age (gRPC <code>MaxConnectionAge</code> sends GOAWAY, clients reconnect and re-resolve), client keepalive pings to detect dead peers in seconds, pool max-lifetime, and per-request balancing (mesh or proxyless xDS).</p>
-<p><strong>3. Health check flapping.</strong> An instance that alternates pass and fail gets added and removed every few seconds, churning every proxy and DNS cache. Add hysteresis: Kubernetes <code>failureThreshold</code> and <code>successThreshold</code>, Consul <code>success_before_passing</code> and <code>failures_before_critical</code>, LB healthy and unhealthy thresholds. And never put downstream dependencies in a readiness probe: one slow database makes every Pod unready at once, and discovery removes the whole service.</p>
-<p><strong>4. Readiness versus deregistration during deploys.</strong> When a Pod is deleted, the kubelet sends SIGTERM <em>at the same time</em> as the endpoint is marked terminating. kube-proxy on every node, the ingress controller and any external LB each need time to notice. A Pod that exits immediately drops requests in that window.</p>
+<p>In all four, the connection outlives the DNS answer. That's the real problem.</p>
+<p><strong>The connection is pinned.</strong> A long-lived connection never asks discovery again. That's our first graph: the new Pods get nothing until somebody reconnects. It's also the second one. When a node vanishes without sending FIN or RST, the client's connection stays half-open, and TCP gives up only after about 15 minutes with Linux's default <code>tcp_retries2=15</code>. Clients that happened to reconnect were fine within seconds.</p>
+<p>The fix is to make connections end. Set a maximum connection age on the server (gRPC's <code>MaxConnectionAge</code> sends GOAWAY, and clients reconnect and resolve again) and a maximum lifetime in pools. Add keepalive pings in the client, which find a dead peer in seconds. Or balance every request, with a mesh or proxyless xDS.</p>
+<p><strong>The health check flaps.</strong> An instance that passes and fails in turns is added and removed every few seconds, and all the proxies and caches follow it. Ask for several results in a row before changing state: <code>failureThreshold</code> and <code>successThreshold</code> in Kubernetes, <code>success_before_passing</code> and <code>failures_before_critical</code> in Consul, and the healthy and unhealthy thresholds of a load balancer. And never check downstream dependencies in a readiness probe. One slow database would make every Pod unready at once, and discovery would remove the whole service.</p>
+<p><strong>The Pod leaves too early.</strong> When a Pod is deleted, the kubelet sends SIGTERM <em>at the same time</em> as the endpoint is marked as terminating. The kube-proxy on every node, the ingress controller and any external load balancer need a moment to notice. A Pod that exits at once drops the requests that arrive in that moment, and you see a wave of 502s in every deploy. So make it wait. Look at the <code>preStop</code>, and compare the two times in the sample:</p>
 <pre>spec:
   terminationGracePeriodSeconds: 45
   containers:
@@ -588,8 +678,11 @@ metadata:
 # AWS LB Controller with IP targets: also enable the pod readiness gate
 # (namespace label elbv2.k8s.aws/pod-readiness-gate-inject=enabled) and set
 # deregistration_delay.timeout_seconds below the grace period (default is 300 s).</pre>
-<blockquote>💡 Real world: the order to remember is <strong>unready ▶ wait for every LB to stop sending ▶ drain in-flight ▶ exit</strong>. Exit before the wait and you get 502s on every rollout; set the LB deregistration delay longer than the grace period and the LB keeps sending to a Pod that is already gone.</blockquote>`,
-          `<p><strong>כשל 1: כל runtime שומר DNS ב-cache אחרת.</strong></p>
+<p>The Pod keeps serving for 15 seconds while the news spreads, and it has 45 in total to finish.</p>
+<blockquote>💡 Real world: the order to remember is <strong>unready ▶ wait for every LB to stop sending ▶ drain in-flight ▶ exit</strong>. Exit before the wait and you get 502s on every rollout; set the LB deregistration delay longer than the grace period and the LB keeps sending to a Pod that is already gone.</blockquote>
+<p>So both graphs had the same cause. The list was right, and long-lived connections had stopped reading it. When something looks like a discovery bug, ask three questions in order: is the endpoint list correct, did the news reach this caller, and is the caller still using an old connection?</p>
+<p>To go on, read <a href="#/lesson/k8s-probes">Probes & Graceful Shutdown</a> for the end of a Pod's life, and <a href="#/lesson/staff-service-mesh">Service Mesh at Scale</a> to see what balancing every request costs.</p>`,
+          `<p><strong>התשובה שמורה ב-cache.</strong> כל runtime מתייחס ל-DNS בדרך שלו, ולכל אחד יש משהו נוסף שקושר אותו לכתובת ישנה. מצא את השפה שלך, וקרא את העמודה האחרונה:</p>
 <table>
 <tr><th>Runtime</th><th>DNS caching</th><th>מה מצמיד אותך</th></tr>
 <tr><td>JVM</td><td><code>networkaddress.cache.ttl</code> הוא 30 שניות כברירת מחדל (לנצח בהתקנות ישנות עם security manager). תשובות שליליות 10 שניות</td><td>connection pools של HTTP clients ו-JDBC</td></tr>
@@ -597,9 +690,11 @@ metadata:
 <tr><td>Node.js</td><td>אין cache ב-Node. <code>dns.lookup</code> משתמש ב-getaddrinfo על ה-thread pool של libuv (ארבעה threads כברירת מחדל)</td><td>ה-global agent מחזיק חיבורים פתוחים כברירת מחדל מאז Node 19</td></tr>
 <tr><td>gRPC (בכל השפות)</td><td>ה-DNS resolver עושה resolve מחדש כשחיבור נכשל או נסגר, לא לפי TTL. ב-grpc-go יש הגבלה של resolve מחדש אחד לכל 30 שניות</td><td>חיבור HTTP/2 אחד לכל backend, שמוחזק שעות</td></tr>
 </table>
-<p><strong>כשל 2: חיבורים מוצמדים.</strong> חיבור ארוך-חיים אף פעם לא שואל את ה-discovery שוב. Pods חדשים לא מקבלים כלום, ו-Pod שה-node שלו נעלם בלי לשלוח FIN או RST משאיר את החיבורים שלו חצי-פתוחים עד ש-TCP מוותר, בערך 15 דקות עם ברירת המחדל של Linux, <code>tcp_retries2=15</code>. התיקונים: גיל מקסימלי לחיבור בצד השרת (<code>MaxConnectionAge</code> של gRPC שולח GOAWAY, והלקוחות מתחברים מחדש ועושים resolve מחדש), keepalive pings בצד הלקוח שמזהים peer מת תוך שניות, max-lifetime ב-pool, ואיזון לכל בקשה (mesh או xDS בלי proxy).</p>
-<p><strong>כשל 3: health checks מהבהבים.</strong> instance שמתחלף בין עובר לנכשל נוסף ומוסר כל כמה שניות, ומטלטל כל proxy וכל DNS cache. מוסיפים היסטרזיס: <code>failureThreshold</code> ו-<code>successThreshold</code> ב-Kubernetes, <code>success_before_passing</code> ו-<code>failures_before_critical</code> ב-Consul, וספי healthy ו-unhealthy ב-LB. ואף פעם לא שמים תלויות downstream ב-readiness probe: DB אחד איטי הופך את כל ה-Pods ל-unready בבת אחת, וה-discovery מוריד את כל השירות.</p>
-<p><strong>כשל 4: readiness מול deregistration בזמן deploy.</strong> כש-Pod נמחק, ה-kubelet שולח SIGTERM <em>באותו זמן</em> שה-endpoint מסומן כ-terminating. ה-kube-proxy בכל node, ה-ingress controller וכל LB חיצוני צריכים זמן כדי לשים לב. Pod שיוצא מיד מפיל בקשות בחלון הזה.</p>
+<p>בכל הארבע, החיבור חי יותר זמן מתשובת ה-DNS. זאת הבעיה האמיתית.</p>
+<p><strong>החיבור צמוד לכתובת.</strong> חיבור ארוך אף פעם לא שואל שוב את ה-discovery. זה הגרף הראשון שלנו: ה-Pods החדשים לא מקבלים כלום עד שמישהו מתחבר מחדש. זה גם הגרף השני. כש-node נעלם בלי לשלוח FIN או RST, החיבור של הלקוח נשאר חצי פתוח, ו-TCP מוותר רק אחרי בערך 15 דקות עם ברירת המחדל של Linux, <code>tcp_retries2=15</code>. לקוחות שבמקרה התחברו מחדש היו בסדר תוך שניות.</p>
+<p>התיקון הוא לגרום לחיבורים להסתיים. הגדר גיל מקסימלי לחיבור בצד השרת (<code>MaxConnectionAge</code> של gRPC שולח GOAWAY, והלקוחות מתחברים ועושים resolve מחדש), ואורך חיים מקסימלי ב-pools. הוסף keepalive pings בצד הלקוח, שמגלים peer מת תוך שניות. או אזן כל בקשה בנפרד, עם mesh או עם xDS בלי proxy.</p>
+<p><strong>ה-health check מהבהב.</strong> Instance שעובר ונכשל לסירוגין נוסף ומוסר כל כמה שניות, וכל ה-proxies וה-caches רצים אחריו. דרוש כמה תוצאות רצופות לפני שינוי מצב: <code>failureThreshold</code> ו-<code>successThreshold</code> ב-Kubernetes, <code>success_before_passing</code> ו-<code>failures_before_critical</code> ב-Consul, וספי ה-healthy וה-unhealthy ב-load balancer. ואף פעם אל תבדוק תלויות downstream ב-readiness probe. Database אחד איטי יהפוך את כל ה-Pods ל-unready בבת אחת, וה-discovery יוריד את כל השירות.</p>
+<p><strong>ה-Pod עוזב מוקדם מדי.</strong> כש-Pod נמחק, ה-kubelet שולח SIGTERM <em>באותו זמן</em> שבו ה-endpoint מסומן כ-terminating. ה-kube-proxy בכל node, ה-ingress controller וכל load balancer חיצוני צריכים רגע כדי לשים לב. Pod שיוצא מיד מפיל את הבקשות שמגיעות ברגע הזה, ואתה רואה גל של 502 בכל deploy. אז גרום לו לחכות. הסתכל על ה-<code>preStop</code>, והשווה בין שני הזמנים בדוגמה:</p>
 <pre>spec:
   terminationGracePeriodSeconds: 45
   containers:
@@ -610,7 +705,10 @@ metadata:
 # AWS LB Controller with IP targets: also enable the pod readiness gate
 # (namespace label elbv2.k8s.aws/pod-readiness-gate-inject=enabled) and set
 # deregistration_delay.timeout_seconds below the grace period (default is 300 s).</pre>
-<blockquote>💡 מהשטח: הסדר שצריך לזכור: <strong>unready ← מחכים שכל LB יפסיק לשלוח ← מסיימים בקשות פתוחות ← יוצאים</strong>. יוצאים לפני ההמתנה, ומקבלים 502 בכל rollout. מגדירים deregistration delay ב-LB ארוך יותר מה-grace period, וה-LB ממשיך לשלוח ל-Pod שכבר לא קיים.</blockquote>`
+<p>ה-Pod ממשיך לשרת 15 שניות בזמן שהחדשות מתפשטות, ובסך הכול יש לו 45 כדי לסיים.</p>
+<blockquote>💡 מהשטח: הסדר שצריך לזכור: <strong>unready ← מחכים שכל LB יפסיק לשלוח ← מסיימים בקשות פתוחות ← יוצאים</strong>. יוצאים לפני ההמתנה, ומקבלים 502 בכל rollout. מגדירים deregistration delay ב-LB ארוך יותר מה-grace period, וה-LB ממשיך לשלוח ל-Pod שכבר לא קיים.</blockquote>
+<p>אז לשני הגרפים הייתה אותה סיבה. הרשימה הייתה נכונה, וחיבורים ארוכים הפסיקו לקרוא אותה. כשמשהו נראה כמו באג ב-discovery, שאל שלוש שאלות לפי הסדר: האם רשימת ה-endpoints נכונה, האם החדשות הגיעו למי שקורא, והאם הוא עדיין משתמש בחיבור ישן?</p>
+<p>להמשך, קרא את השיעור על <a href="#/lesson/k8s-probes">Probes ו-Graceful Shutdown</a> על סוף החיים של Pod, ואת <a href="#/lesson/staff-service-mesh">Service Mesh ב-scale</a> כדי לראות כמה עולה לאזן כל בקשה.</p>`
         )
       }
     ],
