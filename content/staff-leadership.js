@@ -20,63 +20,96 @@ window.INFRA.lessons.push({
     en: "A design doc is not paperwork — it is the cheapest place to find the mistake: write context, goals and non-goals, at least two real options, the decision, risks, rollout and rollback, get the right reviewers early, and freeze the outcome into a one-page ADR.",
     he: "Design doc זה לא בירוקרטיה — זה המקום הכי זול למצוא את הטעות: כותבים context, goals ו-non-goals, לפחות שתי אופציות אמיתיות, את ההחלטה, סיכונים, rollout ו-rollback, מביאים את ה-reviewers הנכונים מוקדם, ומקפיאים את התוצאה ב-ADR של עמוד אחד."
   },
+  intro: {
+    en: `<p>Your team decided to move its events from RabbitMQ to Kafka. The decision was made in a meeting, everyone nodded, and work began. Three weeks later the payments tech lead asks two questions: what happens to messages during the cutover, and why not simply fix RabbitMQ? Nobody has a written answer, and the people in the room remember the meeting differently.</p>
+<p>A few pages written before the first line of code would have raised both questions while the answers were still cheap to change. In this lesson we'll write those pages for exactly this migration. By the end you'll know which kind of document a change needs, what goes into each section, how to get useful review, and how to leave a one-page record that still explains the decision in five years.</p>`,
+    he: `<p>הצוות שלך החליט להעביר את ה-events שלו מ-RabbitMQ ל-Kafka. ההחלטה התקבלה בפגישה, כולם הנהנו, והעבודה התחילה. אחרי שלושה שבועות ה-tech lead של payments שואל שתי שאלות: מה קורה להודעות בזמן ה-cutover, ולמה לא פשוט לתקן את RabbitMQ? לאף אחד אין תשובה כתובה, וכל מי שהיה בחדר זוכר את הפגישה אחרת.</p>
+<p>כמה עמודים שהיו נכתבים לפני שורת הקוד הראשונה היו מעלים את שתי השאלות כשעוד היה זול לשנות את התשובות. בשיעור הזה נכתוב את העמודים האלה, בדיוק עבור המיגרציה הזאת. בסוף תדע איזה סוג מסמך כל שינוי צריך, מה נכנס לכל סעיף, איך מקבלים review מועיל, ואיך משאירים רשומה של עמוד אחד שתסביר את ההחלטה גם בעוד חמש שנים.</p>`
+  },
   analogy: {
     en: "An architect draws blueprints before anyone pours concrete. Moving a wall on paper costs an eraser; moving it after the concrete set costs a jackhammer and a month. The design doc is your blueprint, and the ADR is the stamped permit filed at city hall so that in five years someone knows why the wall is exactly there.",
     he: "אדריכל משרטט תוכניות לפני שמישהו יוצק בטון. להזיז קיר על הנייר עולה מחק; להזיז אותו אחרי שהבטון התייבש עולה פטיש אוויר וחודש עבודה. ה-design doc הוא השרטוט שלך, וה-ADR הוא ההיתר החתום שמתויק בעירייה — כדי שבעוד חמש שנים מישהו ידע למה הקיר נמצא בדיוק שם."
   },
   sections: [
     {
-      h: { en: "Design doc vs RFC vs ADR — which one, when", he: "Design doc מול RFC מול ADR — מה ומתי" },
+      h: { en: "Design doc, RFC or ADR: which one, and when?", he: "Design doc, RFC או ADR: מה כותבים ומתי?" },
       body: {
-        en: `<p>Three artefacts, three jobs:</p>
+        en: `<p>People use these three names as if they were the same thing, but each one has its own job. Look at the last column first: how long a document has to live explains most of the other differences.</p>
 <table><tr><th></th><th>Purpose</th><th>Length</th><th>Lifetime</th></tr>
 <tr><td><strong>Design doc</strong></td><td>Think through a non-trivial change: problem, options, plan</td><td>3-10 pages</td><td>Living during design, then archived</td></tr>
-<tr><td><strong>RFC</strong> (Request For Comments)</td><td>A design doc opened to a wide audience for formal review — usually cross-team or org-wide (e.g. "all services move to OpenTelemetry")</td><td>3-15 pages</td><td>Has a review window and an explicit accept/reject</td></tr>
+<tr><td><strong>RFC</strong> (Request For Comments)</td><td>A design doc opened to a wide audience for formal review, usually cross-team or org-wide (e.g. "all services move to OpenTelemetry")</td><td>3-15 pages</td><td>Has a review window and an explicit accept/reject</td></tr>
 <tr><td><strong>ADR</strong> (Architecture Decision Record)</td><td>Record <em>one</em> decision and its reasoning, immutable, next to the code</td><td>1 page</td><td>Forever; superseded by a newer ADR, never edited</td></tr></table>
-<p>Rule of thumb for when a doc is required: the change takes more than ~2 engineer-weeks, touches more than one team, changes a data model or an external API, adds a new technology to the stack, or is hard to reverse. Upgrading a Helm chart minor version — no doc. Moving 40 services from self-hosted RabbitMQ to Kafka — definitely a doc, probably an RFC.</p>
-<blockquote>💡 Real world: the doc's main value is to the <em>author</em>. Half the time, writing the "Options considered" section makes you realise your favourite option has a hole. That is a win, not a waste.</blockquote>`,
-        he: `<p>שלושה ארטיפקטים, שלושה תפקידים:</p>
+<p>So the first two are for thinking, and the third is for remembering. A design doc and an RFC are nearly the same text with a different audience, and an ADR is written when the thinking is over.</p>
+<p>Not every change deserves a document. As a rule of thumb, write one when the change does at least one of these:</p>
+<ul>
+<li>takes more than ~2 engineer-weeks;</li>
+<li>touches more than one team;</li>
+<li>changes a data model or an external API;</li>
+<li>adds a new technology to the stack;</li>
+<li>is hard to reverse.</li>
+</ul>
+<p>Upgrading a minor version of a Helm chart needs no doc. Moving 40 services from self-hosted RabbitMQ to Kafka definitely needs one, and probably as an RFC, because so many teams are involved.</p>
+<blockquote>💡 Real world: the doc's main value is to the <em>author</em>. Half the time, writing the "Options considered" section makes you realise that your favourite option has a hole. That is a win, not a waste.</blockquote>
+<p>Our migration needs a doc, then. What should be in it?</p>`,
+        he: `<p>משתמשים בשלושת השמות האלה כאילו הם אותו דבר, אבל לכל אחד יש תפקיד משלו. התחל מהעמודה האחרונה: כמה זמן המסמך צריך לחיות מסביר את רוב ההבדלים האחרים.</p>
 <table><tr><th></th><th>מטרה</th><th>אורך</th><th>אורך חיים</th></tr>
 <tr><td><strong>Design doc</strong></td><td>לחשוב לעומק על שינוי לא טריוויאלי: בעיה, אופציות, תוכנית</td><td>3-10 עמודים</td><td>חי בזמן התכנון, אחר כך נכנס לארכיון</td></tr>
-<tr><td><strong>RFC</strong> (Request For Comments)</td><td>Design doc שנפתח לקהל רחב ל-review פורמלי — בדרך כלל cross-team או ברמת הארגון (למשל "כל השירותים עוברים ל-OpenTelemetry")</td><td>3-15 עמודים</td><td>יש לו חלון review ו-accept/reject מפורש</td></tr>
+<tr><td><strong>RFC</strong> (Request For Comments)</td><td>Design doc שנפתח לקהל רחב ל-review פורמלי, בדרך כלל cross-team או ברמת הארגון (למשל "כל השירותים עוברים ל-OpenTelemetry")</td><td>3-15 עמודים</td><td>יש לו חלון review ו-accept/reject מפורש</td></tr>
 <tr><td><strong>ADR</strong> (Architecture Decision Record)</td><td>מתעד החלטה <em>אחת</em> והנימוק שלה, immutable, ליד הקוד</td><td>עמוד אחד</td><td>לנצח; מוחלף ב-ADR חדש (superseded), לא עורכים אותו</td></tr></table>
-<p>כלל אצבע מתי חייבים doc: השינוי לוקח יותר מ-~2 שבועות-מהנדס, נוגע ביותר מצוות אחד, משנה data model או API חיצוני, מכניס טכנולוגיה חדשה ל-stack, או קשה להחזיר אותו אחורה. שדרוג minor של Helm chart — בלי doc. להעביר 40 שירותים מ-RabbitMQ self-hosted ל-Kafka — בטוח doc, כנראה RFC.</p>
-<blockquote>💡 מהשטח: הערך העיקרי של ה-doc הוא ל<em>כותב</em>. בחצי מהמקרים, כשאתה כותב את "Options considered" אתה מגלה שבאופציה האהובה עליך יש חור. זה ניצחון, לא בזבוז זמן.</blockquote>`
+<p>שני הראשונים נועדו לחשיבה, והשלישי נועד לזיכרון. Design doc ו-RFC הם כמעט אותו טקסט לקהל אחר, ואת ה-ADR כותבים כשהחשיבה נגמרה.</p>
+<p>לא כל שינוי מצדיק מסמך. כלל אצבע: כתוב אחד כשהשינוי עושה לפחות אחד מאלה:</p>
+<ul>
+<li>לוקח יותר מ-2 שבועות-מהנדס בערך;</li>
+<li>נוגע ביותר מצוות אחד;</li>
+<li>משנה data model או API חיצוני;</li>
+<li>מכניס טכנולוגיה חדשה ל-stack;</li>
+<li>קשה להחזיר אותו אחורה.</li>
+</ul>
+<p>לשדרוג minor של Helm chart לא צריך מסמך. להעברה של 40 שירותים מ-RabbitMQ שמתחזקים לבד אל Kafka בטוח צריך, וכנראה כ-RFC, כי הרבה צוותים מעורבים.</p>
+<blockquote>💡 מהשטח: הערך העיקרי של ה-doc הוא ל<em>כותב</em>. בחצי מהמקרים, כשאתה כותב את הסעיף "Options considered" אתה מגלה שבאופציה האהובה עליך יש חור. זה ניצחון, לא בזבוז זמן.</blockquote>
+<p>אז המיגרציה שלנו צריכה doc. מה צריך להיות בו?</p>`
       }
     },
     {
-      h: { en: "The structure that works", he: "המבנה שעובד" },
+      h: { en: "Nine sections, and the question each one answers", he: "תשעה סעיפים, והשאלה שכל אחד מהם עונה עליה" },
       body: {
-        en: `<ol>
-<li><strong>Context / problem</strong> — what hurts today, with numbers. "Our self-managed RabbitMQ cluster had 4 SEV2s in Q3; consumers can't replay; ops cost ~0.5 FTE."</li>
-<li><strong>Goals</strong> — measurable outcomes. "Replay up to 7 days of events. p99 publish latency &lt; 20 ms. Zero message loss on single-broker failure."</li>
-<li><strong>Non-goals</strong> — what you deliberately will <em>not</em> do. This is the section that prevents scope creep and endless review threads: "Not migrating the billing queue this quarter. Not introducing exactly-once semantics."</li>
-<li><strong>Options considered</strong> — at least two real ones plus "do nothing". A comparison table on cost, effort, risk, operational load, fit to goals.</li>
-<li><strong>Decision / proposed design</strong> — the chosen option in enough detail to build: diagrams, APIs, data flow, capacity math.</li>
-<li><strong>Risks &amp; mitigations</strong> — what could go wrong and what you will do about it. Include failure modes ("broker loses a disk", "consumer lag explodes").</li>
-<li><strong>Rollout plan</strong> — phases, who is first, success metrics per phase, dual-run period.</li>
-<li><strong>Rollback plan</strong> — how to undo each phase and until when it is still cheap to undo. A design without a rollback is a bet, not a plan.</li>
-<li><strong>Open questions</strong> — what you still don't know; reviewers love closing these.</li>
+        en: `<p>A design doc is a chain of answers. Each section answers the question a careful reader asks after the previous one. Here it is, with examples from our migration:</p>
+<ol>
+<li><strong>Context / problem.</strong> What hurts today, in numbers? "Our self-managed RabbitMQ cluster had 4 SEV2s in Q3; consumers can't replay; ops cost ~0.5 FTE."</li>
+<li><strong>Goals.</strong> Which measurable outcomes do we want? "Replay up to 7 days of events. p99 publish latency &lt; 20 ms. Zero message loss on single-broker failure."</li>
+<li><strong>Non-goals.</strong> What will we deliberately <em>not</em> do? "Not migrating the billing queue this quarter. Not introducing exactly-once semantics."</li>
+<li><strong>Options considered.</strong> What else could we do? Give at least two real options plus "do nothing", and compare them in a table: cost, effort, risk, operational load and fit to the goals.</li>
+<li><strong>Decision / proposed design.</strong> What did we choose? Describe it in enough detail to build it: diagrams, APIs, data flow, capacity math.</li>
+<li><strong>Risks &amp; mitigations.</strong> What could go wrong, and what will we do about it? Include failure modes such as "broker loses a disk" and "consumer lag explodes".</li>
+<li><strong>Rollout plan.</strong> In which phases, who goes first, how do we measure success in each phase, and how long do both systems run together (dual-run)?</li>
+<li><strong>Rollback plan.</strong> How do we undo each phase, and until when is undoing still cheap?</li>
+<li><strong>Open questions.</strong> What do we still not know? Reviewers love closing these.</li>
 </ol>
-<p>Optional but valuable: security/privacy review, cost estimate (monthly $), observability (which SLIs/dashboards prove it works), and an "Alternatives rejected and why" appendix.</p>`,
-        he: `<ol>
-<li><strong>Context / problem</strong> — מה כואב היום, עם מספרים. "ה-RabbitMQ שאנחנו מנהלים בעצמנו גרם ל-4 SEV2 ב-Q3; ה-consumers לא יכולים לעשות replay; התפעול עולה בערך חצי FTE."</li>
-<li><strong>Goals</strong> — תוצאות מדידות. "Replay של עד 7 ימי events. p99 publish latency מתחת ל-20ms. אפס איבוד הודעות בנפילה של broker בודד."</li>
-<li><strong>Non-goals</strong> — מה אתה בכוונה <em>לא</em> עושה. זה הסעיף שמונע scope creep ו-threads אינסופיים ב-review: "לא מעבירים את תור ה-billing ברבעון הזה. לא מכניסים exactly-once."</li>
-<li><strong>Options considered</strong> — לפחות שתיים אמיתיות ועוד "לא לעשות כלום". טבלת השוואה של עלות, מאמץ, סיכון, עומס תפעולי והתאמה ל-goals.</li>
-<li><strong>Decision / proposed design</strong> — האופציה שנבחרה, ברמת פירוט שאפשר לבנות ממנה: דיאגרמות, APIs, data flow, חישובי capacity.</li>
-<li><strong>Risks &amp; mitigations</strong> — מה יכול להשתבש ומה תעשה עם זה. כולל failure modes ("broker מאבד דיסק", "ה-consumer lag מתפוצץ").</li>
-<li><strong>Rollout plan</strong> — שלבים, מי ראשון, מדדי הצלחה לכל שלב, תקופת dual-run.</li>
-<li><strong>Rollback plan</strong> — איך מבטלים כל שלב ועד מתי זה עדיין זול. תכנון בלי rollback זה הימור, לא תוכנית.</li>
-<li><strong>Open questions</strong> — מה אתה עוד לא יודע; reviewers אוהבים לסגור את אלה.</li>
+<p>Two of these are skipped most often, and they are the two that save you. Non-goals prevent scope creep, where a project keeps growing, and they also cut short endless review threads. The rollback plan is what separates a plan from a bet.</p>
+<p>Some additions are optional but valuable: a security and privacy review, a monthly cost estimate in dollars, the SLIs and dashboards that will prove it works, and an appendix called "Alternatives rejected and why".</p>
+<p>That sounds long. Let's see how short it can be.</p>`,
+        he: `<p>Design doc הוא שרשרת של תשובות. כל סעיף עונה על השאלה שקורא קפדן שואל אחרי הסעיף הקודם. הנה היא, עם דוגמאות מהמיגרציה שלנו:</p>
+<ol>
+<li><strong>Context / problem.</strong> מה כואב היום, במספרים? "ה-RabbitMQ שאנחנו מנהלים בעצמנו גרם ל-4 תקלות SEV2 ב-Q3; ה-consumers לא יכולים לעשות replay; התפעול עולה בערך חצי FTE."</li>
+<li><strong>Goals.</strong> אילו תוצאות מדידות אנחנו רוצים? "Replay של עד 7 ימים של events. ה-p99 של ה-publish מתחת ל-20 ms. אפס איבוד הודעות בנפילה של broker בודד."</li>
+<li><strong>Non-goals.</strong> מה אנחנו בכוונה <em>לא</em> עושים? "לא מעבירים את תור ה-billing ברבעון הזה. לא מכניסים exactly-once."</li>
+<li><strong>Options considered.</strong> מה עוד אפשר לעשות? הצג לפחות שתי אופציות אמיתיות ועוד "לא לעשות כלום", והשווה ביניהן בטבלה: עלות, מאמץ, סיכון, עומס תפעולי והתאמה ל-goals.</li>
+<li><strong>Decision / proposed design.</strong> במה בחרנו? תאר את זה ברמת פירוט שאפשר לבנות ממנה: דיאגרמות, APIs, data flow, חישובי capacity.</li>
+<li><strong>Risks &amp; mitigations.</strong> מה יכול להשתבש, ומה נעשה עם זה? כולל failure modes כמו "broker מאבד דיסק" ו"ה-consumer lag מתפוצץ".</li>
+<li><strong>Rollout plan.</strong> באילו שלבים, מי ראשון, איך מודדים הצלחה בכל שלב, וכמה זמן שתי המערכות רצות יחד (dual-run)?</li>
+<li><strong>Rollback plan.</strong> איך מבטלים כל שלב, ועד מתי זה עדיין זול?</li>
+<li><strong>Open questions.</strong> מה אנחנו עוד לא יודעים? Reviewers אוהבים לסגור את אלה.</li>
 </ol>
-<p>אופציונלי אבל שווה: security/privacy review, הערכת עלות (דולר לחודש), observability (אילו SLIs ודשבורדים יוכיחו שזה עובד), ונספח "Alternatives rejected and why".</p>`
+<p>על שניים מהסעיפים מדלגים הכי הרבה, ודווקא הם אלה שמצילים אותך. ה-Non-goals מונעים scope creep, מצב שבו הפרויקט רק הולך וגדל, וגם מקצרים ויכוחים אינסופיים ב-review. ה-Rollback plan הוא ההבדל בין תוכנית להימור.</p>
+<p>יש תוספות שהן אופציונליות אבל שוות: בדיקת security ו-privacy, הערכת עלות בדולרים לחודש, ה-SLIs והדשבורדים שיוכיחו שזה עובד, ונספח בשם "Alternatives rejected and why".</p>
+<p>זה נשמע ארוך. בוא נראה כמה קצר זה יכול להיות.</p>`
       }
     },
     {
-      h: { en: "A short template", he: "תבנית קצרה" },
+      h: { en: "The same doc on one screen, and the ADR that freezes it", he: "אותו מסמך במסך אחד, וה-ADR שמקפיא אותו" },
       body: {
-        en: `<pre># RFC-042: Move async events from RabbitMQ to Kafka (MSK)
+        en: `<p>This is the skeleton of our RFC. Before you read the Decision line, look at the options table and try to choose for yourself. Then check that every risk has an answer, and that the rollback line says when it stops working:</p>
+<pre># RFC-042: Move async events from RabbitMQ to Kafka (MSK)
 Author: @dana   Reviewers: @platform-leads @payments-tl @sre-oncall
 Status: In review (closes 2026-03-14)   Approver: Director, Infra
 
@@ -93,57 +126,60 @@ Status: In review (closes 2026-03-14)   Approver: Director, Infra
 ## Rollout          1) shadow publish  2) 2 low-risk consumers  3) rest  4) decommission
 ## Rollback         flip feature flag publish_target=rabbit (until phase 4)
 ## Open questions   schema registry: Glue vs Confluent?</pre>
-<p>And the ADR that freezes the outcome (stored in <code>docs/adr/</code> in the repo):</p>
-<pre># ADR-0007: Use Amazon MSK for async events
-Status: Accepted (supersedes ADR-0002)   Date: 2026-03-15
-Context: see RFC-042. Decision: MSK over self-hosted Kafka.
-Consequences: +$6k/mo vs today; no broker on-call; vendor lock-in
-on MSK-specific IAM auth (accepted, reversible within ~1 quarter).</pre>`,
-        he: `<pre># RFC-042: Move async events from RabbitMQ to Kafka (MSK)
-Author: @dana   Reviewers: @platform-leads @payments-tl @sre-oncall
-Status: In review (closes 2026-03-14)   Approver: Director, Infra
-
-## Context          what hurts, with numbers + links to incidents
-## Goals            measurable: replay 7d, p99 publish &lt; 20ms, RPO=0 on 1 broker loss
-## Non-goals        billing queue, exactly-once, multi-region
-## Options
-| Option                  | Cost/mo | Eng effort | Ops load | Risk |
-| Keep RabbitMQ + fix     | $3k     | 1 mo       | high     | med  |
-| Self-hosted Kafka on K8s| $6k     | 4 mo       | high     | high |
-| Amazon MSK              | $9k     | 2 mo       | low      | low  |
-## Decision         MSK, 3 AZs, RF=3, min.insync.replicas=2
-## Risks            consumer lag during cutover -&gt; dual-publish + lag alert
-## Rollout          1) shadow publish  2) 2 low-risk consumers  3) rest  4) decommission
-## Rollback         flip feature flag publish_target=rabbit (until phase 4)
-## Open questions   schema registry: Glue vs Confluent?</pre>
-<p>וה-ADR שמקפיא את התוצאה (נשמר ב-<code>docs/adr/</code> בתוך ה-repo):</p>
+<p>MSK is the most expensive line on the bill, and it still wins, because it needs half the effort of self-hosted Kafka and carries the lowest load and risk. A reader who disagrees can point at a cell instead of arguing about taste. The payments lead gets an answer too: during the cutover messages are published to both systems, and until phase 4 one feature flag brings RabbitMQ back.</p>
+<p>When the RFC is accepted, the outcome is frozen in an ADR. It's stored in <code>docs/adr/</code> in the repo, next to the code. Notice how little it says, and that it's open about the price:</p>
 <pre># ADR-0007: Use Amazon MSK for async events
 Status: Accepted (supersedes ADR-0002)   Date: 2026-03-15
 Context: see RFC-042. Decision: MSK over self-hosted Kafka.
 Consequences: +$6k/mo vs today; no broker on-call; vendor lock-in
 on MSK-specific IAM auth (accepted, reversible within ~1 quarter).</pre>
-<p>שים לב שהתבנית עצמה באנגלית — ככה זה נראה ברוב החברות בארץ, גם כשהדיון סביבה בעברית.</p>`
+<p>The context is a link, the decision is one sentence, and the consequences include the bad ones. If this decision changes one day, you write a new ADR that supersedes 0007, just as this one supersedes 0002, and leave the old text as it is.</p>
+<p>The document is ready. Now thirty people have opinions about it.</p>`,
+        he: `<p>זה השלד של ה-RFC שלנו. לפני שאתה קורא את שורת ה-Decision, הסתכל על טבלת האופציות ונסה לבחור בעצמך. אחר כך בדוק שלכל סיכון יש מענה, ושבשורת ה-Rollback כתוב מתי היא מפסיקה לעבוד:</p>
+<pre># RFC-042: Move async events from RabbitMQ to Kafka (MSK)
+Author: @dana   Reviewers: @platform-leads @payments-tl @sre-oncall
+Status: In review (closes 2026-03-14)   Approver: Director, Infra
+
+## Context          what hurts, with numbers + links to incidents
+## Goals            measurable: replay 7d, p99 publish &lt; 20ms, RPO=0 on 1 broker loss
+## Non-goals        billing queue, exactly-once, multi-region
+## Options
+| Option                  | Cost/mo | Eng effort | Ops load | Risk |
+| Keep RabbitMQ + fix     | $3k     | 1 mo       | high     | med  |
+| Self-hosted Kafka on K8s| $6k     | 4 mo       | high     | high |
+| Amazon MSK              | $9k     | 2 mo       | low      | low  |
+## Decision         MSK, 3 AZs, RF=3, min.insync.replicas=2
+## Risks            consumer lag during cutover -&gt; dual-publish + lag alert
+## Rollout          1) shadow publish  2) 2 low-risk consumers  3) rest  4) decommission
+## Rollback         flip feature flag publish_target=rabbit (until phase 4)
+## Open questions   schema registry: Glue vs Confluent?</pre>
+<p>MSK היא השורה הכי יקרה בחשבון, ובכל זאת היא מנצחת, כי היא דורשת חצי מהמאמץ של Kafka שמתחזקים לבד, והעומס והסיכון בה הם הנמוכים ביותר. מי שלא מסכים יכול להצביע על תא מסוים במקום להתווכח על טעם. גם payments מקבלים תשובה: בזמן ה-cutover ההודעות מתפרסמות בשתי המערכות, ועד שלב 4 מספיק feature flag אחד כדי לחזור ל-RabbitMQ.</p>
+<p>כשה-RFC מתקבל, מקפיאים את התוצאה ב-ADR. הוא נשמר בתיקייה <code>docs/adr/</code> בתוך ה-repo, ליד הקוד. שים לב כמה מעט כתוב בו, ושהוא לא מסתיר את המחיר:</p>
+<pre># ADR-0007: Use Amazon MSK for async events
+Status: Accepted (supersedes ADR-0002)   Date: 2026-03-15
+Context: see RFC-042. Decision: MSK over self-hosted Kafka.
+Consequences: +$6k/mo vs today; no broker on-call; vendor lock-in
+on MSK-specific IAM auth (accepted, reversible within ~1 quarter).</pre>
+<p>ההקשר הוא לינק, ההחלטה היא משפט אחד, וההשלכות כוללות גם את הרעות. אם יום אחד ההחלטה הזאת תשתנה, כותבים ADR חדש שמחליף את 0007, בדיוק כמו שהוא החליף את 0002, ומשאירים את הטקסט הישן כמו שהוא.</p>
+<p>שים לב שהתבנית עצמה באנגלית. ככה זה נראה ברוב החברות בארץ, גם כשהדיון סביבה בעברית.</p>
+<p>המסמך מוכן. עכשיו לשלושים אנשים יש דעה עליו.</p>`
       }
     },
     {
       h: { en: "Getting review without drowning in it", he: "לקבל review בלי לטבוע בו" },
       body: {
-        en: `<ul>
-<li><strong>Pre-wire before you publish.</strong> Walk the 2-3 people with veto power (the payments tech lead, the SRE who'll carry the pager, security) through a rough draft 1:1. A doc that surprises a key stakeholder in a 30-person thread gets torn apart; the same doc pre-discussed gets "+1, one comment".</li>
-<li><strong>Name reviewers and roles explicitly:</strong> "@sre-oncall — please focus on rollback and alerting; @security — IAM section only". Generic "PTAL everyone" gets no reviews.</li>
-<li><strong>Time-box it:</strong> a review window (e.g. 5 working days) and a named approver who makes the call when consensus doesn't come.</li>
-<li><strong>Move long threads to a meeting.</strong> If a comment thread passes ~5 replies, it's a 30-minute conversation. Record the outcome back in the doc.</li>
-<li><strong>Close the loop:</strong> mark the doc Accepted/Rejected, write the ADR, link it from the repo README and the ticket. Unresolved docs rot into "we never really decided".</li>
-</ul>
-<blockquote>⚠️ Production tip: a design review is not a vote. Seek consent ("can you live with this?"), not unanimity. Disagreements that remain go into the doc as "Dissent noted: @x prefers option B because..." — that's honest and lets the approver decide.</blockquote>`,
-        he: `<ul>
-<li><strong>Pre-wire לפני שמפרסמים.</strong> תעבור עם 2-3 האנשים שיש להם veto (ה-tech lead של payments, ה-SRE שיחזיק את הפייג'ר, security) על טיוטה גסה, אחד על אחד. Doc שמפתיע stakeholder מרכזי ב-thread של 30 איש נקרע לגזרים; אותו doc אחרי שיחה מוקדמת מקבל "+1, הערה אחת".</li>
-<li><strong>תגדיר reviewers ותפקידים במפורש:</strong> "@sre-oncall — תתמקדו ב-rollback ו-alerting; @security — רק סעיף ה-IAM". "PTAL כולם" כללי לא מקבל אף review.</li>
-<li><strong>Time-box:</strong> חלון review (למשל 5 ימי עבודה) ו-approver עם שם שמחליט כשאין הסכמה.</li>
-<li><strong>Thread ארוך עובר לפגישה.</strong> אם thread של הערות עבר ~5 תגובות, זו שיחה של 30 דקות. את התוצאה כותבים בחזרה ב-doc.</li>
-<li><strong>לסגור את המעגל:</strong> לסמן את ה-doc כ-Accepted/Rejected, לכתוב ADR, ולקשר אותו מה-README של ה-repo ומהטיקט. Docs שלא נסגרו נרקבים ל"אף פעם לא באמת החלטנו".</li>
-</ul>
-<blockquote>⚠️ טיפ מהפרודקשן: design review זה לא הצבעה. מחפשים consent ("אתה יכול לחיות עם זה?"), לא פה אחד. מחלוקות שנשארות נכנסות ל-doc כ-"Dissent noted: @x מעדיף את אופציה B כי..." — זה הוגן ומאפשר ל-approver להחליט.</blockquote>`
+        en: `<p>The most important part of a review happens before you publish. It's called <strong>pre-wiring</strong>: walk the 2-3 people with veto power through a rough draft, one at a time. In our case these are the payments tech lead, the SRE who will carry the pager, and security. A doc that surprises one of them in a 30-person thread gets torn apart. The same doc, discussed beforehand, gets "+1, one comment".</p>
+<p>When you do publish, <strong>say who should review what</strong>: "@sre-oncall, please focus on rollback and alerting; @security, IAM section only". A general "PTAL everyone" (please take a look) gets no reviews. Then <strong>time-box</strong> it. Set a review window, for example 5 working days, and name an approver who makes the call if there's no consensus.</p>
+<p>Some discussions won't fit into comments. When a thread passes ~5 replies, it's really a 30-minute conversation, so have that conversation and write the outcome back into the doc.</p>
+<p>Finally, <strong>close the loop</strong>. Mark the doc Accepted or Rejected, write the ADR, and link it from the repo README and the ticket. A doc that nobody closed slowly turns into "we never really decided".</p>
+<blockquote>⚠️ Production tip: a design review is not a vote. Seek consent ("can you live with this?"), not unanimity. Disagreements that remain go into the doc as "Dissent noted: @x prefers option B because...". That's honest, and it lets the approver decide.</blockquote>
+<p>Go back to the meeting from the beginning, the one everybody remembers differently. With an RFC, the payments lead would have asked about the cutover in the first week, and "why not fix RabbitMQ?" would have been a row in a table. If you remember one thing, let it be this: write the non-goals and the rollback, and freeze the result in an ADR. Next, see <a href="#/lesson/staff-tech-strategy">how to compare options like MSK and self-hosting</a>, and <a href="#/lesson/staff-influence">how to win support when nobody reports to you</a>.</p>`,
+        he: `<p>החלק הכי חשוב ב-review קורה לפני שמפרסמים. קוראים לו <strong>pre-wiring</strong>: עוברים על טיוטה גסה עם 2 או 3 האנשים שיש להם veto, אחד על אחד. אצלנו אלה ה-tech lead של payments, ה-SRE שיחזיק את הפייג'ר, ו-security. Doc שמפתיע אחד מהם ב-thread של 30 איש נקרע לגזרים. אותו doc, אחרי שיחה מוקדמת, מקבל "+1, הערה אחת".</p>
+<p>כשאתה מפרסם, <strong>כתוב מי בודק מה</strong>: "@sre-oncall, תתמקדו ב-rollback וב-alerting; @security, רק סעיף ה-IAM". בקשה כללית כמו "PTAL כולם" (קיצור של please take a look) לא מקבלת אף review. אחר כך <strong>הגבל את הזמן</strong>. קבע חלון review, למשל 5 ימי עבודה, ו-approver עם שם שמחליט כשאין הסכמה.</p>
+<p>יש דיונים שלא נכנסים להערות. כש-thread עובר בערך 5 תגובות, זו בעצם שיחה של 30 דקות, אז קיים את השיחה וכתוב את התוצאה בחזרה ב-doc.</p>
+<p>ולבסוף, <strong>סגור את המעגל</strong>. סמן את ה-doc כ-Accepted או כ-Rejected, כתוב את ה-ADR, וקשר אליו מה-README של ה-repo ומהטיקט. Doc שאף אחד לא סגר הופך לאט ל"אף פעם לא באמת החלטנו".</p>
+<blockquote>⚠️ טיפ לפרודקשן: design review הוא לא הצבעה. מחפשים consent ("אתה יכול לחיות עם זה?"), לא פה אחד. מחלוקות שנשארות נכנסות ל-doc בנוסח "Dissent noted: @x מעדיף את אופציה B כי...". זה הוגן, וזה מאפשר ל-approver להחליט.</blockquote>
+<p>חזור לפגישה מההתחלה, זאת שכל אחד זוכר אחרת. עם RFC, השאלה של payments על ה-cutover הייתה עולה כבר בשבוע הראשון, ו"למה לא לתקן את RabbitMQ?" היה שורה בטבלה. אם תזכור דבר אחד, שיהיה זה: כתוב את ה-Non-goals ואת ה-Rollback, והקפא את התוצאה ב-ADR. המשך מכאן אל <a href="#/lesson/staff-tech-strategy">איך משווים אופציות כמו MSK מול תחזוקה עצמית</a>, ואל <a href="#/lesson/staff-influence">איך מגייסים תמיכה כשאף אחד לא כפוף אליך</a>.</p>`
       }
     }
   ],
@@ -240,99 +276,121 @@ window.INFRA.lessons.push({
     en: "Strategy is choosing what not to do: compare total cost of ownership (people, on-call, upgrades — not just the invoice), buy what isn't your differentiator, keep a tech radar so choices are deliberate, move fast on two-way doors and slow down only on one-way doors.",
     he: "אסטרטגיה זה לבחור מה לא לעשות: משווים total cost of ownership (אנשים, on-call, שדרוגים — לא רק החשבונית), קונים את מה שלא מבדל אותך, מחזיקים tech radar כדי שהבחירות יהיו מכוונות, זזים מהר על two-way doors ומאטים רק על one-way doors."
   },
+  intro: {
+    en: `<p>The planning meeting is almost over when somebody shows a slide: "MSK costs $9k a month. Three EC2 brokers cost $2.5k. Let's run Kafka ourselves." The numbers on the slide are correct, people start to nod, and you have a feeling that something is missing.</p>
+<p>What's missing is most of the cost. In this lesson we'll fill in the rest of that slide, and then build the other tools you need for decisions of this kind: when to build and when to buy, which decisions deserve weeks and which deserve an hour, and how to say no to a new technology without a fight.</p>`,
+    he: `<p>פגישת התכנון כמעט נגמרת, ואז מישהו מציג שקף: "MSK עולה $9k לחודש. שלושה brokers על EC2 עולים $2.5k. בואו נריץ Kafka לבד." המספרים בשקף נכונים, אנשים מתחילים להנהן, ולך יש תחושה שמשהו חסר.</p>
+<p>מה שחסר הוא רוב העלות. בשיעור הזה נשלים את השקף, ואז נבנה את שאר הכלים להחלטות מהסוג הזה: מתי לבנות ומתי לקנות, אילו החלטות מצדיקות שבועות ואילו מצדיקות שעה, ואיך אומרים לא לטכנולוגיה חדשה בלי מלחמה.</p>`
+  },
   analogy: {
     en: "Do you buy a car or build one in your garage? Building looks cheaper if you only count the steel. Then you add your weekends, the tools, the mechanic you have to become, and the night it breaks down on the highway with nobody to call. Unless you are a racing team whose whole edge is the engine, you buy the car and spend your weekends on what makes you special.",
     he: "קונים רכב או בונים אחד במוסך? לבנות נראה זול יותר אם סופרים רק את הפלדה. ואז מוסיפים את סופי השבוע שלך, הכלים, המכונאי שתצטרך להפוך להיות, והלילה שהוא נתקע באיילון ואין למי להתקשר. אלא אם כן אתה צוות מרוצים שכל היתרון שלו זה המנוע — קונים את הרכב ומשקיעים את סופי השבוע במה שעושה אותך מיוחד."
   },
   sections: [
     {
-      h: { en: "Total cost of ownership: the invoice is the smallest line", he: "Total cost of ownership: החשבונית היא השורה הכי קטנה" },
+      h: { en: "The invoice is the smallest line", he: "החשבונית היא השורה הכי קטנה" },
       body: {
-        en: `<p>The classic trap: "MSK costs $9k/month, three EC2 brokers cost $2.5k — self-host!" Now count everything over 3 years:</p>
+        en: `<p>The slide compares two invoices. What we really want to compare is the <strong>total cost of ownership</strong> (TCO): everything we'll pay over 3 years to have a working Kafka, including the people. Before you read the last row, try to guess which column wins:</p>
 <table><tr><th>Cost line (per year)</th><th>Self-hosted Kafka on EC2/K8s</th><th>Amazon MSK / Confluent Cloud</th></tr>
 <tr><td>Infrastructure</td><td>$30k (brokers, EBS, cross-AZ traffic)</td><td>$110k</td></tr>
 <tr><td>Engineers to run it</td><td>1.5 FTE × $200k = $300k</td><td>0.3 FTE = $60k</td></tr>
-<tr><td>On-call burden</td><td>Broker pages, disk full, ISR shrinks — 24/7 rotation of Kafka experts</td><td>Vendor handles brokers; you watch consumer lag</td></tr>
+<tr><td>On-call burden</td><td>Broker pages, disk full, ISR shrinks, 24/7 rotation of Kafka experts</td><td>Vendor handles brokers; you watch consumer lag</td></tr>
 <tr><td>Upgrades / ZooKeeper→KRaft migration</td><td>A quarter-long project</td><td>A maintenance window</td></tr>
 <tr><td>Hiring / bus factor</td><td>Need people who know Kafka internals</td><td>Need people who know Kafka clients</td></tr>
 <tr><td><strong>3-year TCO (approx.)</strong></td><td><strong>~$1M + risk</strong></td><td><strong>~$510k</strong></td></tr></table>
-<p>Self-hosting starts to win at very large scale (hundreds of brokers, where vendor margin is millions/year and you can afford a dedicated team) or when you need something the vendor doesn't support. Also count <strong>opportunity cost</strong>: the 1.5 engineers running Kafka are not building the internal developer platform.</p>
-<blockquote>💡 Real world: the honest TCO also includes <em>exit cost</em> — how hard is it to leave? MSK speaks plain Kafka protocol, so exit is moderate. A proprietary queue with its own SDK baked into 200 services is a much bigger lock-in.</blockquote>`,
-        he: `<p>המלכודת הקלאסית: "MSK עולה $9k לחודש, שלושה brokers על EC2 עולים $2.5k — עושים self-host!" עכשיו תספור הכל על פני 3 שנים:</p>
+<p>On infrastructure alone, self-hosting really is much cheaper: $30k a year against $110k. One row below, the picture turns over. An engineer costs far more than a broker, and 1.5 FTE (full-time positions) come to $300k a year. Over three years the "cheap" option costs about twice as much, and it also carries the risk.</p>
+<p>One cost doesn't appear in the table at all, the <strong>opportunity cost</strong>. The 1.5 engineers who run Kafka are not building the internal developer platform.</p>
+<p>The answer isn't always "managed". Self-hosting starts to win at very large scale, with hundreds of brokers, where the vendor's margin is millions a year and you can afford a dedicated team. It also wins when you need something the vendor doesn't support.</p>
+<blockquote>💡 Real world: an honest TCO also includes the <em>exit cost</em>, meaning how hard it is to leave. MSK speaks the plain Kafka protocol, so the exit is moderate. A proprietary queue with its own SDK baked into 200 services is a much bigger lock-in.</blockquote>
+<p>You can't do a calculation like this for every idea. Is there a faster first filter?</p>`,
+        he: `<p>השקף משווה בין שתי חשבוניות. מה שבאמת צריך להשוות הוא ה-<strong>total cost of ownership</strong> (בקיצור TCO): כל מה שנשלם במשך 3 שנים כדי שתהיה לנו Kafka עובדת, כולל האנשים. לפני שאתה קורא את השורה האחרונה, נסה לנחש איזו עמודה מנצחת:</p>
 <table><tr><th>שורת עלות (לשנה)</th><th>Kafka self-hosted על EC2/K8s</th><th>Amazon MSK / Confluent Cloud</th></tr>
 <tr><td>תשתית</td><td>$30k (brokers, EBS, cross-AZ traffic)</td><td>$110k</td></tr>
 <tr><td>מהנדסים שמתפעלים</td><td>1.5 FTE × $200k = $300k</td><td>0.3 FTE = $60k</td></tr>
-<tr><td>עומס on-call</td><td>פייג'רים על brokers, דיסק מלא, ISR מתכווץ — רוטציה 24/7 של מומחי Kafka</td><td>הספק מטפל ב-brokers; אתה מסתכל על consumer lag</td></tr>
+<tr><td>עומס on-call</td><td>פייג'רים על brokers, דיסק מלא, ISR מתכווץ, רוטציה 24/7 של מומחי Kafka</td><td>הספק מטפל ב-brokers; אתה מסתכל על consumer lag</td></tr>
 <tr><td>שדרוגים / מעבר מ-ZooKeeper ל-KRaft</td><td>פרויקט של רבעון</td><td>maintenance window</td></tr>
 <tr><td>גיוס / bus factor</td><td>צריך אנשים שמכירים Kafka internals</td><td>צריך אנשים שמכירים Kafka clients</td></tr>
 <tr><td><strong>TCO ל-3 שנים (בערך)</strong></td><td><strong>~$1M + סיכון</strong></td><td><strong>~$510k</strong></td></tr></table>
-<p>Self-hosting מתחיל לנצח בסקייל מאוד גדול (מאות brokers, שם המרווח של הספק הוא מיליונים בשנה ויש לך תקציב לצוות ייעודי) או כשאתה צריך משהו שהספק לא תומך בו. תספור גם <strong>opportunity cost</strong>: ה-1.5 מהנדסים שמתפעלים Kafka לא בונים את ה-internal developer platform.</p>
-<blockquote>💡 מהשטח: TCO כן כולל גם <em>exit cost</em> — כמה קשה לעזוב? MSK מדבר Kafka protocol רגיל, אז היציאה בינונית. תור proprietary עם SDK משלו שמוטמע ב-200 שירותים זה lock-in הרבה יותר גדול.</blockquote>`
+<p>בתשתית לבדה, לתחזק לבד באמת זול בהרבה: $30k לשנה מול $110k. שורה אחת מתחת, התמונה מתהפכת. מהנדס עולה הרבה יותר מ-broker, ו-1.5 משרות (FTE) הן $300k לשנה. על פני שלוש שנים האופציה "הזולה" עולה בערך פי שניים, וגם הסיכון נשאר אצלך.</p>
+<p>עלות אחת בכלל לא מופיעה בטבלה, ה-<strong>opportunity cost</strong>. מי שמתפעל את Kafka באותן 1.5 משרות לא בונה את ה-internal developer platform.</p>
+<p>התשובה היא לא תמיד "מנוהל". תחזוקה עצמית מתחילה לנצח בסקייל גדול מאוד, עם מאות brokers, כשהמרווח של הספק הוא מיליונים בשנה ויש לך תקציב לצוות ייעודי. היא מנצחת גם כשאתה צריך משהו שהספק לא תומך בו.</p>
+<blockquote>💡 מהשטח: TCO כן כולל גם <em>exit cost</em>, כלומר כמה קשה לעזוב. MSK מדבר בפרוטוקול הרגיל של Kafka, ולכן היציאה ממנו ברמת קושי בינונית. תור proprietary עם SDK משלו שמוטמע ב-200 שירותים הוא lock-in הרבה יותר גדול.</blockquote>
+<p>אי אפשר לעשות חישוב כזה לכל רעיון. יש מסנן ראשון מהיר יותר?</p>`
       }
     },
     {
-      h: { en: "Build vs buy: the differentiation test", he: "Build vs buy: מבחן הבידול" },
+      h: { en: "Build or buy? Three questions", he: "לבנות או לקנות? שלוש שאלות" },
       body: {
-        en: `<p>Ask three questions:</p>
+        en: `<p>Three questions settle most build-versus-buy debates before anyone opens a spreadsheet. Ask them in this order:</p>
 <ol>
-<li><strong>Is this our differentiator?</strong> Does a customer pick us because of it? Your payments risk engine — maybe build. Your log pipeline, CI runners, secrets manager, Kafka brokers — almost never.</li>
-<li><strong>Is the market mature?</strong> If five vendors and two CNCF-graduated projects solve it, building is reinventing. If nothing fits your scale or constraints, building may be justified.</li>
-<li><strong>Can we staff it for 5 years?</strong> Building is a lifetime commitment: security patches, upgrades, docs, on-call, the author leaving.</li>
+<li><strong>Is this our differentiator?</strong> Does a customer pick us because of it? For your payments risk engine the answer may be yes, so maybe build it. For a log pipeline, CI runners, a secrets manager or Kafka brokers it's almost never yes.</li>
+<li><strong>Is the market mature?</strong> If five vendors and two CNCF-graduated projects already solve the problem, building means reinventing the wheel. If nothing fits your scale or your constraints, building may be justified.</li>
+<li><strong>Can we staff it for 5 years?</strong> What you build, you keep: security patches, upgrades, docs, on-call, and the day the author leaves.</li>
 </ol>
-<p>The middle path is usually right: <strong>buy/adopt the engine, build the thin glue</strong>. Example: adopt Backstage + Argo CD + Crossplane, and build only your golden-path templates and the opinionated defaults. Or use managed EKS and build a thin platform layer on top, instead of rolling your own control plane with kubeadm.</p>
-<blockquote>⚠️ Production tip: "We'll build it, it's just a small service" is how most companies end up with an unmaintained in-house deploy tool that one person understands. Before building, write down who owns it in year 3.</blockquote>`,
-        he: `<p>שואלים שלוש שאלות:</p>
+<p>In practice the answer is usually in the middle: <strong>adopt the engine and build only the thin glue around it</strong>. For example, adopt Backstage, Argo CD and Crossplane, and build just your golden-path templates (the ready-made route for a new service) and your own defaults. In the same way, use managed EKS with a thin platform layer on top, instead of running your own control plane with kubeadm.</p>
+<blockquote>⚠️ Production tip: "We'll build it, it's just a small service" is how most companies end up with an unmaintained in-house deploy tool that one person understands. Before you build, write down who owns it in year 3.</blockquote>
+<p>Now we know what to ask. But how long should we spend on the answer?</p>`,
+        he: `<p>שלוש שאלות סוגרות את רוב הוויכוחים על build vs buy עוד לפני שמישהו פותח גיליון. שאל אותן בסדר הזה:</p>
 <ol>
-<li><strong>זה ה-differentiator שלנו?</strong> לקוח בוחר בנו בגלל זה? מנוע הסיכונים של payments — אולי לבנות. Log pipeline, CI runners, secrets manager, Kafka brokers — כמעט אף פעם.</li>
-<li><strong>השוק בשל?</strong> אם חמישה ספקים ושני פרויקטים graduated ב-CNCF פותרים את זה, לבנות זה להמציא את הגלגל. אם שום דבר לא מתאים לסקייל או לאילוצים שלך, אולי מוצדק לבנות.</li>
-<li><strong>יש לנו את האנשים לתחזק את זה 5 שנים?</strong> לבנות זו התחייבות לכל החיים: security patches, שדרוגים, דוקומנטציה, on-call, והכותב שעוזב.</li>
+<li><strong>זה ה-differentiator שלנו?</strong> האם לקוח בוחר בנו בגלל זה? במנוע הסיכונים של payments התשובה יכולה להיות כן, אז אולי כדאי לבנות. ב-log pipeline, ב-CI runners, ב-secrets manager או ב-Kafka brokers היא כמעט אף פעם לא.</li>
+<li><strong>השוק בשל?</strong> אם חמישה ספקים ושני פרויקטים בדרגת graduated ב-CNCF כבר פותרים את הבעיה, לבנות זה להמציא את הגלגל. אם שום דבר לא מתאים לסקייל או לאילוצים שלך, אולי מוצדק לבנות.</li>
+<li><strong>יש לנו אנשים לתחזק את זה 5 שנים?</strong> מה שבנית נשאר אצלך: security patches, שדרוגים, דוקומנטציה, on-call, והיום שבו מי שכתב את זה עוזב.</li>
 </ol>
-<p>הדרך האמצעית היא בדרך כלל הנכונה: <strong>קונים/מאמצים את המנוע, בונים glue דק</strong>. דוגמה: מאמצים Backstage + Argo CD + Crossplane, ובונים רק את ה-golden-path templates וה-defaults הדעתניים. או משתמשים ב-EKS מנוהל ובונים שכבת platform דקה מעליו, במקום להרים control plane לבד עם kubeadm.</p>
-<blockquote>⚠️ טיפ מהפרודקשן: "נבנה את זה, זה סתם service קטן" — ככה רוב החברות מסיימות עם deploy tool פנימי שאף אחד לא מתחזק ורק בן אדם אחד מבין. לפני שבונים, תכתוב מי הבעלים שלו בשנה 3.</blockquote>`
+<p>בפועל התשובה היא בדרך כלל באמצע: <strong>מאמצים את המנוע ובונים רק את הדבק הדק שמסביבו</strong>. למשל, מאמצים את Backstage, את Argo CD ואת Crossplane, ובונים רק את תבניות ה-golden path (המסלול המוכן לשירות חדש) ואת ברירות המחדל שלכם. באותה דרך, משתמשים ב-EKS המנוהל עם שכבת platform דקה מעליו, במקום להריץ control plane לבד עם kubeadm.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "נבנה את זה, זה סתם service קטן". ככה רוב החברות מסיימות עם כלי deploy פנימי שאף אחד לא מתחזק ורק בן אדם אחד מבין. לפני שאתה בונה, כתוב מי הבעלים שלו בשנה 3.</blockquote>
+<p>עכשיו אנחנו יודעים מה לשאול. אבל כמה זמן להשקיע בתשובה?</p>`
       }
     },
     {
-      h: { en: "One-way vs two-way doors", he: "One-way doors מול two-way doors" },
+      h: { en: "One-way and two-way doors: how slow should a decision be?", he: "דלת חד-כיוונית או דו-כיוונית: כמה לאט צריך להחליט?" },
       body: {
-        en: `<p>Coined in Amazon's shareholder letters: most decisions are <strong>two-way doors</strong> — cheap to reverse. Make them fast, by one person or a small team, with a short ADR. A few are <strong>one-way doors</strong> — expensive or impossible to undo. Slow down for those: full design doc, broad review, prototype, maybe a bake-off.</p>
+        en: `<p>It depends on what it costs to change your mind. The names come from Amazon's shareholder letters. A <strong>two-way door</strong> is a decision that's cheap to reverse: you walk through, look around, and walk back if you don't like it. A <strong>one-way door</strong> is expensive or impossible to undo.</p>
+<p>Most decisions are of the first kind, and they should be made fast, by one person or a small team, with a short ADR. Slow down only for the second kind: a full design doc, a broad review, a prototype, maybe a bake-off between the candidates. As you compare the columns, ask about each row "what would it take to go back?":</p>
 <table><tr><th>Two-way door (move fast)</th><th>One-way door (slow down)</th></tr>
 <tr><td>Which Helm chart for an internal tool</td><td>Primary database engine for the core product</td></tr>
 <tr><td>Grafana dashboard layout</td><td>Public API shape that customers integrate against</td></tr>
 <tr><td>Karpenter vs Cluster Autoscaler on one cluster</td><td>Multi-year committed-use / Savings Plan of $2M</td></tr>
 <tr><td>Trying OpenTelemetry Collector in staging</td><td>Event schema/partition key that 60 consumers will depend on</td></tr>
 <tr><td>Alert thresholds</td><td>Deleting the old data after a migration</td></tr></table>
-<p>A key Staff skill is <strong>turning one-way doors into two-way doors</strong>: put an abstraction in front of the vendor, dual-write before you cut over, keep the old system read-only for 30 days before deletion, sign a 1-year instead of a 3-year commit for the first round.</p>`,
-        he: `<p>המונח מגיע ממכתבי בעלי המניות של Amazon: רוב ההחלטות הן <strong>two-way doors</strong> — זול להחזיר אותן אחורה. מקבלים אותן מהר, אדם אחד או צוות קטן, עם ADR קצר. מעטות הן <strong>one-way doors</strong> — יקר או בלתי אפשרי לבטל אותן. עליהן מאטים: design doc מלא, review רחב, prototype, אולי bake-off.</p>
+<p>The size of the topic doesn't decide the column. A partition key looks like a small technical detail until 60 consumers depend on it.</p>
+<p>The best move, and a key Staff skill, is <strong>turning a one-way door into a two-way door</strong>. Put an abstraction in front of the vendor. Dual-write before you cut over. Keep the old system read-only for 30 days before you delete it. In the first round, sign a 1-year commitment instead of a 3-year one.</p>
+<p>In an organisation with many teams, the same questions return every week. How do you avoid having the same argument again and again?</p>`,
+        he: `<p>זה תלוי כמה יעלה לך לשנות את דעתך. המונחים מגיעים ממכתבי בעלי המניות של Amazon. <strong>Two-way door</strong> היא החלטה שזול להחזיר אחורה: נכנסים, מסתכלים, ויוצאים אם לא מצא חן. <strong>One-way door</strong> היא החלטה שיקר או בלתי אפשרי לבטל.</p>
+<p>רוב ההחלטות הן מהסוג הראשון, וצריך לקבל אותן מהר: אדם אחד או צוות קטן, עם ADR קצר. מאטים רק עבור הסוג השני: design doc מלא, review רחב, prototype, ואולי bake-off בין המועמדים. כשאתה משווה בין העמודות, שאל על כל שורה "מה יידרש כדי לחזור אחורה?":</p>
 <table><tr><th>Two-way door (זזים מהר)</th><th>One-way door (מאטים)</th></tr>
 <tr><td>איזה Helm chart לכלי פנימי</td><td>ה-database engine הראשי של מוצר הליבה</td></tr>
 <tr><td>Layout של דשבורד ב-Grafana</td><td>מבנה ה-API הציבורי שלקוחות מתממשקים אליו</td></tr>
 <tr><td>Karpenter מול Cluster Autoscaler על cluster אחד</td><td>Committed-use / Savings Plan רב-שנתי של $2M</td></tr>
 <tr><td>לנסות OpenTelemetry Collector ב-staging</td><td>Event schema/partition key ש-60 consumers יהיו תלויים בו</td></tr>
 <tr><td>ספי alerts</td><td>למחוק את הדאטה הישן אחרי מיגרציה</td></tr></table>
-<p>מיומנות Staff מרכזית היא <strong>להפוך one-way doors ל-two-way doors</strong>: לשים abstraction מול הספק, לעשות dual-write לפני cutover, להשאיר את המערכת הישנה read-only ל-30 יום לפני מחיקה, לחתום על commit של שנה במקום שלוש בסבב הראשון.</p>`
+<p>לא גודל הנושא קובע את העמודה. גם partition key נראה כמו פרט טכני קטן, עד ש-60 consumers תלויים בו.</p>
+<p>המהלך הכי טוב, ומיומנות Staff מרכזית, הוא <strong>להפוך one-way door ל-two-way door</strong>. שים abstraction מול הספק. עשה dual-write לפני ה-cutover. השאר את המערכת הישנה read-only למשך 30 יום לפני שאתה מוחק אותה. בסבב הראשון, חתום על התחייבות לשנה במקום לשלוש.</p>
+<p>בארגון עם הרבה צוותים, אותן שאלות חוזרות כל שבוע. איך נמנעים מלנהל את אותו ויכוח שוב ושוב?</p>`
       }
     },
     {
       h: { en: "Tech radar and the art of saying no", he: "Tech radar והאומנות של להגיד לא" },
       body: {
-        en: `<p>A <strong>tech radar</strong> (popularised by Thoughtworks) puts every technology in one of four rings, per quadrant (languages, platforms, tools, techniques):</p>
+        en: `<p>You write the answers down in one public place. A <strong>tech radar</strong>, a format made popular by Thoughtworks, is a list of the technologies in the organisation, split into quadrants (languages, platforms, tools, techniques). Each technology sits in one of four rings, and the ring tells a team what it may do:</p>
 <ul>
-<li><strong>Adopt</strong> — the default; paved road, supported by the platform team (e.g. Go, PostgreSQL on RDS, Kafka/MSK, Argo CD).</li>
-<li><strong>Trial</strong> — approved for real projects with an owner, being evaluated (e.g. Karpenter on two clusters).</li>
-<li><strong>Assess</strong> — worth exploring in a spike, not in production yet.</li>
-<li><strong>Hold</strong> — don't start new things with it (e.g. self-hosted RabbitMQ, Jenkins freestyle jobs).</li>
+<li><strong>Adopt:</strong> the default. A paved road, supported by the platform team (e.g. Go, PostgreSQL on RDS, Kafka/MSK, Argo CD).</li>
+<li><strong>Trial:</strong> approved for real projects that have an owner, while we evaluate it (e.g. Karpenter on two clusters).</li>
+<li><strong>Assess:</strong> worth exploring in a spike, a short experiment, but not in production yet.</li>
+<li><strong>Hold:</strong> don't start new things with it (e.g. self-hosted RabbitMQ, Jenkins freestyle jobs). Thoughtworks now calls this ring Caution in its own radar.</li>
 </ul>
-<p>The radar makes "no" impersonal and cheap: "MongoDB for this new service? It's on Hold — use Postgres JSONB, or write a one-page exception request". Strategy is mostly saying no: every new technology adds on-call knowledge, security patching, and hiring constraints <em>forever</em>. A healthy org has a small number of boring, well-supported choices.</p>
-<p>How to say no well: say what you're saying yes to ("we're investing in making Postgres excellent"), offer a path ("trial it in one service with an owner and an exit plan"), and revisit on a schedule (radar refresh every 6 months).</p>`,
-        he: `<p><strong>Tech radar</strong> (ש-Thoughtworks הפכו לפופולרי) שם כל טכנולוגיה באחת מארבע טבעות, לכל רביע (languages, platforms, tools, techniques):</p>
+<p>With a radar, "no" becomes cheap and impersonal: "MongoDB for this new service? It's on Hold. Use Postgres JSONB, or write a one-page exception request." And strategy is mostly saying no, because every new technology adds on-call knowledge, security patching and hiring constraints <em>forever</em>. A healthy organisation has a small number of boring, well-supported choices.</p>
+<p>There's still a good way and a bad way to say it. Say what you're saying yes to: "we're investing in making Postgres excellent". Offer a path: "trial it in one service, with an owner and an exit plan". And promise to look again on a fixed date, for example when the radar is refreshed every 6 months.</p>
+<p>Back to the slide. You don't need to call it wrong. You can ask for the people row, ask whether customers choose us for our Kafka brokers, and suggest MSK with clients that speak plain Kafka, so the door stays two-way. Remember the order: count everything, buy what doesn't make you special, and slow down only where there's no way back. To write such a decision down, see <a href="#/lesson/staff-design-docs">design docs and ADRs</a>. When the decision means moving hundreds of services, continue with <a href="#/lesson/staff-migrations-at-scale">migrations at scale</a>.</p>`,
+        he: `<p>כותבים את התשובות במקום ציבורי אחד. <strong>Tech radar</strong>, פורמט שנהיה פופולרי בזכות Thoughtworks, הוא רשימה של הטכנולוגיות בארגון, מחולקת לרביעים (languages, platforms, tools, techniques). כל טכנולוגיה נמצאת באחת מארבע טבעות, והטבעת אומרת לצוות מה מותר לו לעשות:</p>
 <ul>
-<li><strong>Adopt</strong> — ה-default; paved road, נתמך ע"י צוות ה-platform (למשל Go, PostgreSQL על RDS, Kafka/MSK, Argo CD).</li>
-<li><strong>Trial</strong> — מאושר לפרויקטים אמיתיים עם owner, בהערכה (למשל Karpenter על שני clusters).</li>
-<li><strong>Assess</strong> — שווה לבדוק ב-spike, עוד לא בפרודקשן.</li>
-<li><strong>Hold</strong> — לא מתחילים איתו דברים חדשים (למשל RabbitMQ self-hosted, Jenkins freestyle jobs).</li>
+<li><strong>Adopt:</strong> ברירת המחדל. Paved road שצוות ה-platform תומך בו (למשל Go, PostgreSQL על RDS, Kafka/MSK, Argo CD).</li>
+<li><strong>Trial:</strong> מאושר לפרויקטים אמיתיים שיש להם owner, בזמן שאנחנו מעריכים אותו (למשל Karpenter על שני clusters).</li>
+<li><strong>Assess:</strong> שווה לבדוק ב-spike, ניסוי קצר, אבל עוד לא בפרודקשן.</li>
+<li><strong>Hold:</strong> לא מתחילים איתו דברים חדשים (למשל RabbitMQ שמתחזקים לבד, או Jenkins freestyle jobs). ברדאר של Thoughtworks עצמם הטבעת הזאת נקראת היום Caution.</li>
 </ul>
-<p>הרדאר הופך את ה"לא" ללא-אישי וזול: "MongoDB לשירות החדש? הוא ב-Hold — תשתמש ב-Postgres JSONB, או תכתוב בקשת חריגה של עמוד אחד". אסטרטגיה זה בעיקר להגיד לא: כל טכנולוגיה חדשה מוסיפה ידע on-call, security patching ואילוצי גיוס — <em>לתמיד</em>. בארגון בריא יש מספר קטן של בחירות משעממות ונתמכות היטב.</p>
-<p>איך להגיד לא טוב: תגיד למה אתה אומר כן ("אנחנו משקיעים בלהפוך את Postgres למצוין"), תציע מסלול ("תעשו trial בשירות אחד עם owner ו-exit plan"), ותחזור לזה לפי לוח זמנים (רענון רדאר כל 6 חודשים).</p>`
+<p>עם רדאר, ה"לא" נהיה זול ולא אישי: "MongoDB לשירות החדש? הוא ב-Hold. תשתמש ב-Postgres JSONB, או תכתוב בקשת חריגה של עמוד אחד." ואסטרטגיה היא בעיקר להגיד לא, כי כל טכנולוגיה חדשה מוסיפה ידע on-call, security patching ואילוצי גיוס, <em>לתמיד</em>. בארגון בריא יש מספר קטן של בחירות משעממות ונתמכות היטב.</p>
+<p>עדיין יש דרך טובה ודרך רעה להגיד את זה. אמור למה אתה אומר כן: "אנחנו משקיעים בלהפוך את Postgres למצוין". הצע מסלול: "תעשו trial בשירות אחד, עם owner ועם exit plan". והבטח להסתכל שוב בתאריך קבוע, למשל ברענון של הרדאר כל 6 חודשים.</p>
+<p>בחזרה לשקף. אתה לא צריך להגיד שהוא שגוי. אפשר לבקש את שורת האנשים, לשאול אם לקוחות בוחרים בנו בגלל ה-Kafka brokers שלנו, ולהציע MSK עם clients שמדברים בפרוטוקול הרגיל של Kafka, כדי שהדלת תישאר דו-כיוונית. זכור את הסדר: ספור הכול, קנה את מה שלא מייחד אותך, והאט רק במקום שאין ממנו דרך חזרה. כדי לתעד החלטה כזאת, קרא על <a href="#/lesson/staff-design-docs">design docs ו-ADRs</a>. כשההחלטה דורשת להזיז מאות שירותים, המשך אל <a href="#/lesson/staff-migrations-at-scale">מיגרציות בסקייל</a>.</p>`
       }
     }
   ],
@@ -418,15 +476,22 @@ window.INFRA.lessons.push({
     en: "A Production Readiness Review (PRR) is the gate where a service proves it can be operated — SLOs, alerts, runbooks, capacity, rollback, dependencies — and after launch you keep it healthy by capping toil at 50%, measuring pages per shift, and rehearsing failure in game days.",
     he: "Production Readiness Review (PRR) זה השער שבו שירות מוכיח שאפשר לתפעל אותו — SLOs, alerts, runbooks, capacity, rollback, תלויות — ואחרי ה-launch שומרים עליו בריא: toil מוגבל ל-50%, מודדים pages per shift, ומתרגלים כשלים ב-game days."
   },
+  intro: {
+    en: `<p>The new checkout service launches on Monday. The code is reviewed, the tests are green, and the product manager has already written the announcement. Then you ask the team what happens if the payment provider is down for 20 minutes, and nobody answers.</p>
+<p>Working code and a service that can be operated are two different things. In this lesson we'll build the check that closes this gap before launch, and then look at what happens to the people afterwards: how to keep repetitive work from eating the team, how to measure whether on-call is healthy, and how to practise failure while everyone is awake.</p>`,
+    he: `<p>שירות ה-checkout החדש עולה ביום שני. הקוד עבר review, הטסטים ירוקים, ומנהל המוצר כבר כתב את ההודעה. ואז אתה שואל את הצוות מה קורה אם ספק התשלומים למטה ל-20 דקות, ואף אחד לא עונה.</p>
+<p>קוד שעובד ושירות שאפשר לתפעל הם שני דברים שונים. בשיעור הזה נבנה את הבדיקה שסוגרת את הפער הזה לפני ה-launch, ואז נראה מה קורה לאנשים אחריו: איך מונעים מעבודה חוזרת לבלוע את הצוות, איך מודדים אם ה-on-call בריא, ואיך מתרגלים כשלים כשכולם ערים.</p>`
+  },
   analogy: {
     en: "Before a plane takes off, the pilots run a checklist — not because they're bad pilots, but because great pilots forget things under pressure. A PRR is the pre-flight checklist for a service. On-call health metrics are the pilots' duty-hour rules: an exhausted crew will eventually crash a perfectly good plane.",
     he: "לפני שמטוס ממריא, הטייסים עוברים על צ'קליסט — לא כי הם טייסים גרועים, אלא כי גם טייסים מעולים שוכחים דברים תחת לחץ. PRR הוא הצ'קליסט לפני הטיסה של שירות. מדדי בריאות ה-on-call הם חוקי שעות הטיסה של הצוות: צוות מותש יפיל בסוף גם מטוס תקין לגמרי."
   },
   sections: [
     {
-      h: { en: "The PRR checklist", he: "הצ'קליסט של PRR" },
+      h: { en: "Can we operate it? The PRR checklist", he: "אפשר לתפעל את זה? הצ'קליסט של PRR" },
       body: {
-        en: `<p>Google SRE popularised the PRR as the condition for SRE taking over the pager. Most companies use it as a launch gate for any tier-1 service. A practical checklist:</p>
+        en: `<p>That check is called a <strong>Production Readiness Review</strong> (PRR). Google's SRE teams made it popular as the condition for taking over a service's pager. Most companies use it as a launch gate for every tier-1 service, meaning one that the business can't live without.</p>
+<p>Here is a practical checklist. Read it with the checkout service in mind, and notice that nearly every row asks for something that was <em>tried</em>, not only configured:</p>
 <table><tr><th>Area</th><th>Must have before launch</th></tr>
 <tr><td>SLOs</td><td>Defined SLIs (availability, latency) with SLO targets and an error-budget policy</td></tr>
 <tr><td>Alerting</td><td>Burn-rate alerts on SLOs, routed to a real rotation; no alert without a runbook link</td></tr>
@@ -437,8 +502,11 @@ window.INFRA.lessons.push({
 <tr><td>Data</td><td>Backups with a <em>tested</em> restore, RPO/RTO stated, migrations reversible</td></tr>
 <tr><td>Security</td><td>Least-privilege IAM, secrets in a manager, image scanning, threat model for public endpoints</td></tr>
 <tr><td>Ownership</td><td>Owning team in the service catalog, on-call rotation of ≥ 6 people, escalation path</td></tr></table>
-<blockquote>💡 Real world: make the PRR a <em>conversation</em>, not a form. The most valuable question in any PRR is "walk me through what happens when your primary dependency is down for 20 minutes". Teams that haven't thought about it find out in the meeting, not at 3 AM.</blockquote>`,
-        he: `<p>Google SRE הפכו את ה-PRR לפופולרי כתנאי לכך ש-SRE לוקחים את הפייג'ר. רוב החברות משתמשות בו כשער launch לכל שירות tier-1. צ'קליסט פרקטי:</p>
+<p>A rollback nobody has run lately and a backup nobody has restored are only hopes. That's why the table asks for a rollback tested in the last 30 days and for a tested restore. The Dependencies row is the one that our team couldn't answer.</p>
+<blockquote>💡 Real world: make the PRR a <em>conversation</em>, not a form. The most valuable question in any PRR is "walk me through what happens when your primary dependency is down for 20 minutes". Teams that haven't thought about it find out in the meeting, not at 3 AM.</blockquote>
+<p>Say the service passes and launches. From now on somebody has to take care of it every week. How much of their time will that take?</p>`,
+        he: `<p>הבדיקה הזאת נקראת <strong>Production Readiness Review</strong>, או PRR. צוותי ה-SRE של Google הפכו אותה לפופולרית כתנאי לכך שהם לוקחים את הפייג'ר של שירות. רוב החברות משתמשות בה כשער לפני launch של כל שירות tier-1, כלומר שירות שהעסק לא יכול בלעדיו.</p>
+<p>הנה צ'קליסט פרקטי. קרא אותו כשאתה חושב על שירות ה-checkout, ושים לב שכמעט כל שורה דורשת משהו ש<em>ניסו</em>, לא רק הגדירו:</p>
 <table><tr><th>תחום</th><th>חובה לפני launch</th></tr>
 <tr><td>SLOs</td><td>SLIs מוגדרים (availability, latency) עם יעדי SLO ו-error-budget policy</td></tr>
 <tr><td>Alerting</td><td>Burn-rate alerts על ה-SLOs, מנותבים לרוטציה אמיתית; אין alert בלי לינק ל-runbook</td></tr>
@@ -449,87 +517,91 @@ window.INFRA.lessons.push({
 <tr><td>Data</td><td>Backups עם restore <em>שנבדק</em>, RPO/RTO מוגדרים, migrations הפיכות</td></tr>
 <tr><td>Security</td><td>IAM עם least privilege, secrets ב-secret manager, סריקת images, threat model ל-endpoints ציבוריים</td></tr>
 <tr><td>Ownership</td><td>צוות בעלים ב-service catalog, רוטציית on-call של 6 אנשים לפחות, מסלול escalation</td></tr></table>
-<blockquote>💡 מהשטח: תעשה מה-PRR <em>שיחה</em>, לא טופס. השאלה הכי שווה בכל PRR היא "תעבור איתי מה קורה כשה-dependency הראשי שלכם למטה ל-20 דקות". צוותים שלא חשבו על זה מגלים את זה בפגישה, לא ב-3 בלילה.</blockquote>`
+<p>Rollback שאף אחד לא הריץ לאחרונה ו-backup שאף אחד לא שחזר ממנו הם רק תקווה. לכן הטבלה דורשת rollback שנבדק ב-30 הימים האחרונים ו-restore שנבדק. שורת התלויות היא זו שהצוות שלנו לא ידע לענות עליה.</p>
+<blockquote>💡 מהשטח: הפוך את ה-PRR ל<em>שיחה</em>, לא לטופס. השאלה הכי שווה בכל PRR היא "תעבור איתי על מה שקורה כשה-dependency הראשי שלכם למטה ל-20 דקות". צוותים שלא חשבו על זה מגלים את זה בפגישה, ולא ב-3 בלילה.</blockquote>
+<p>נניח שהשירות עבר ועלה. מעכשיו מישהו צריך לטפל בו כל שבוע. כמה מהזמן שלו זה ייקח?</p>`
       }
     },
     {
-      h: { en: "Toil and the 50% rule", he: "Toil וכלל ה-50%" },
+      h: { en: "Toil, and why it has to stop at 50%", he: "Toil, ולמה הוא חייב לעצור ב-50%" },
       body: {
-        en: `<p><strong>Toil</strong> (Google SRE book definition) is work that is manual, repetitive, automatable, tactical, has no enduring value, and grows linearly with the service. Examples: manually resizing a Kafka topic's retention every week, approving the same IAM request, restarting a stuck consumer, rotating certificates by hand.</p>
-<p>The rule: <strong>an SRE/platform team should spend at most 50% of its time on toil and ops work</strong>; the rest goes to engineering that removes future toil. Above 50%, the team is a ticket-processing department and the load grows with every new service until people burn out.</p>
-<p>How to make it real:</p>
-<ul>
-<li>Measure it: tag tickets/interrupts as toil, or run a 2-week time survey every quarter.</li>
-<li>Rank toil by <code>frequency × minutes × people</code> — automate the top 3 each quarter.</li>
-<li>When toil &gt; 50%, the policy kicks in: push work back to service owners, pause onboarding new services, or get headcount — written down in advance, like an error-budget policy.</li>
-</ul>
-<blockquote>⚠️ Production tip: not all ops work is toil. Debugging a novel incident or doing a postmortem has enduring value. Toil is the <em>same</em> thing again and again.</blockquote>`,
-        he: `<p><strong>Toil</strong> (לפי ההגדרה בספר של Google SRE) הוא עבודה ידנית, חוזרת, שאפשר לאטמט, טקטית, בלי ערך מתמשך, ושגדלה לינארית עם השירות. דוגמאות: לשנות ידנית retention של topic ב-Kafka כל שבוע, לאשר את אותה בקשת IAM, לעשות restart ל-consumer תקוע, לסובב certificates ביד.</p>
-<p>הכלל: <strong>צוות SRE/platform צריך להשקיע לכל היותר 50% מהזמן ב-toil ובעבודת ops</strong>; השאר הולך להנדסה שמורידה toil עתידי. מעל 50%, הצוות הופך למחלקת טיפול בטיקטים, והעומס גדל עם כל שירות חדש עד שאנשים נשחקים.</p>
-<p>איך הופכים את זה לאמיתי:</p>
-<ul>
-<li>מודדים: מתייגים טיקטים/הפרעות כ-toil, או מריצים סקר זמנים של שבועיים כל רבעון.</li>
-<li>מדרגים toil לפי <code>frequency × minutes × people</code> — מאטמטים את ה-3 העליונים כל רבעון.</li>
-<li>כש-toil עובר 50%, ה-policy נכנסת לפעולה: מחזירים עבודה לבעלי השירותים, עוצרים onboarding של שירותים חדשים, או מקבלים headcount — כתוב מראש, כמו error-budget policy.</li>
-</ul>
-<blockquote>⚠️ טיפ מהפרודקשן: לא כל עבודת ops היא toil. Debug של incident חדש או כתיבת postmortem יש להם ערך מתמשך. Toil זה <em>אותו</em> דבר שוב ושוב.</blockquote>`
+        en: `<p>The Google SRE book has a name for the part of this work that worries us. <strong>Toil</strong> is work that is manual, repetitive, automatable and tactical, that has no enduring value, and that grows linearly with the service. Think of changing the retention of a Kafka topic by hand every week, approving the same IAM request, restarting a stuck consumer, or rotating certificates manually.</p>
+<p>The last property is the dangerous one. If the work grows with every new service, the team will drown sooner or later. So the rule is that <strong>an SRE or platform team spends at most 50% of its time on toil and ops work</strong>, and the rest goes to engineering that removes future toil. Above 50%, the team turns into a ticket-processing department, and the load keeps growing until people burn out.</p>
+<p>A rule like this works only if you measure it. Tag tickets and interrupts as toil, or run a 2-week time survey every quarter. Then rank what you found by <code>frequency × minutes × people</code>, and automate the top 3 each quarter.</p>
+<p>Decide in advance what happens when toil goes over 50%: push work back to the service owners, pause the onboarding of new services, or get headcount. Write it down before you need it, as you would with an error-budget policy.</p>
+<blockquote>⚠️ Production tip: not all ops work is toil. Debugging a novel incident or writing a postmortem has enduring value. Toil is the <em>same</em> thing again and again.</blockquote>
+<p>Toil eats the working day. What about the nights?</p>`,
+        he: `<p>בספר של Google SRE יש שם לחלק המדאיג בעבודה הזאת. <strong>Toil</strong> הוא עבודה ידנית, חוזרת, טקטית ושאפשר לאטמט, שאין לה ערך מתמשך ושגדלה לינארית עם השירות. חשוב על שינוי ידני של ה-retention ב-topic של Kafka כל שבוע, על אישור של אותה בקשת IAM, על restart ל-consumer תקוע, או על החלפת certificates ביד.</p>
+<p>התכונה האחרונה היא המסוכנת. אם העבודה גדלה עם כל שירות חדש, הצוות יטבע במוקדם או במאוחר. לכן הכלל אומר ש<strong>צוות SRE או platform משקיע לכל היותר 50% מהזמן ב-toil ובעבודת ops</strong>, והשאר הולך להנדסה שמורידה toil עתידי. מעל 50% הצוות הופך למחלקה לטיפול בטיקטים, והעומס ממשיך לגדול עד שאנשים נשחקים.</p>
+<p>כלל כזה עובד רק אם מודדים. תייג טיקטים והפרעות כ-toil, או הרץ סקר זמנים של שבועיים כל רבעון. אחר כך דרג את מה שמצאת לפי <code>frequency × minutes × people</code>, ואטמט את 3 הפריטים העליונים בכל רבעון.</p>
+<p>החלט מראש מה קורה כשה-toil עובר 50%: מחזירים עבודה לבעלי השירותים, עוצרים onboarding של שירותים חדשים, או מקבלים headcount. כתוב את זה לפני שתצטרך את זה, כמו error-budget policy.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לא כל עבודת ops היא toil. לדיבאג של incident חדש או לכתיבת postmortem יש ערך מתמשך. Toil הוא <em>אותו</em> דבר שוב ושוב.</blockquote>
+<p>Toil אוכל את יום העבודה. ומה עם הלילות?</p>`
       }
     },
     {
-      h: { en: "On-call health metrics", he: "מדדי בריאות של on-call" },
+      h: { en: "Is our on-call healthy? Six numbers", he: "ה-on-call שלנו בריא? שישה מספרים" },
       body: {
-        en: `<p>You can't fix on-call by asking "how do you feel?". Track numbers per rotation, monthly:</p>
+        en: `<p>If you ask "how do you feel?", tired people often answer "fine". So once a month, track numbers for each rotation. As you read the table, compare the first row with the third, because together they tell you what to fix:</p>
 <table><tr><th>Metric</th><th>Healthy target</th><th>Red flag</th></tr>
-<tr><td>Pages per 12h shift</td><td>≤ 2 (Google SRE guidance)</td><td>&gt; 5 — nobody can do follow-up work</td></tr>
+<tr><td>Pages per 12h shift</td><td>≤ 2 (Google SRE guidance)</td><td>&gt; 5, nobody can do follow-up work</td></tr>
 <tr><td>After-hours pages per week</td><td>0-1</td><td>Several nights a week woken up</td></tr>
-<tr><td>Actionable pages %</td><td>&gt; 90%</td><td>&lt; 50% — noise trains people to ignore pages</td></tr>
-<tr><td>Time to acknowledge (p50)</td><td>&lt; 5 min</td><td>Rising — fatigue signal</td></tr>
-<tr><td>Rotation size</td><td>6-8 people (a week on every 6-8 weeks)</td><td>3 people — on-call every third week</td></tr>
+<tr><td>Actionable pages %</td><td>&gt; 90%</td><td>&lt; 50%, noise trains people to ignore pages</td></tr>
+<tr><td>Time to acknowledge (p50)</td><td>&lt; 5 min</td><td>Rising, fatigue signal</td></tr>
+<tr><td>Rotation size</td><td>6-8 people (a week on every 6-8 weeks)</td><td>3 people, on-call every third week</td></tr>
 <tr><td>Repeat pages (same alert)</td><td>Rare</td><td>Same alert fires weekly with no fix</td></tr></table>
-<p>Run a monthly <strong>on-call review</strong>: every page listed, each tagged actionable / noise / duplicate, and each noisy alert gets an owner to tune or delete. Compensate after-hours pages (time off or pay) — it's both fair and a forcing function for management to care.</p>`,
-        he: `<p>אי אפשר לתקן on-call עם "איך אתם מרגישים?". עוקבים אחרי מספרים לכל רוטציה, כל חודש:</p>
+<p>Many pages that are all actionable mean the service itself is sick. Many pages with a low actionable percentage mean the alerts are sick, and that's a cheaper problem. It's also a dangerous one, because noise trains people to ignore pages, including the real one.</p>
+<p>Turn the numbers into a habit with a monthly <strong>on-call review</strong>. List every page, tag each one as actionable, noise or duplicate, and give each noisy alert an owner who tunes it or deletes it.</p>
+<p>Also compensate people for pages outside working hours, with time off or pay. It's fair, and it's a forcing function: when nights cost money, management starts to care.</p>
+<p>These numbers tell you about pages that fired. They say nothing about the alert that will stay silent, or the runbook that no longer works.</p>`,
+        he: `<p>אם תשאל "איך אתם מרגישים?", אנשים עייפים יענו הרבה פעמים "בסדר". לכן פעם בחודש עקוב אחרי מספרים לכל רוטציה. כשאתה קורא את הטבלה, השווה בין השורה הראשונה לשלישית, כי יחד הן אומרות מה לתקן:</p>
 <table><tr><th>מדד</th><th>יעד בריא</th><th>דגל אדום</th></tr>
-<tr><td>Pages per 12h shift</td><td>עד 2 (ההנחיה של Google SRE)</td><td>מעל 5 — אף אחד לא מספיק follow-up</td></tr>
+<tr><td>Pages per 12h shift</td><td>עד 2 (ההנחיה של Google SRE)</td><td>מעל 5, אף אחד לא מספיק follow-up</td></tr>
 <tr><td>Pages מחוץ לשעות העבודה בשבוע</td><td>0-1</td><td>מתעוררים כמה לילות בשבוע</td></tr>
-<tr><td>% pages שדורשים פעולה (actionable)</td><td>מעל 90%</td><td>מתחת ל-50% — רעש מלמד אנשים להתעלם מפייג'רים</td></tr>
-<tr><td>Time to acknowledge (p50)</td><td>מתחת ל-5 דקות</td><td>עולה — סימן לעייפות</td></tr>
-<tr><td>גודל רוטציה</td><td>6-8 אנשים (שבוע on-call כל 6-8 שבועות)</td><td>3 אנשים — on-call כל שבוע שלישי</td></tr>
+<tr><td>% pages שדורשים פעולה (actionable)</td><td>מעל 90%</td><td>מתחת ל-50%, רעש מלמד אנשים להתעלם מפייג'רים</td></tr>
+<tr><td>Time to acknowledge (p50)</td><td>מתחת ל-5 דקות</td><td>עולה, סימן לעייפות</td></tr>
+<tr><td>גודל רוטציה</td><td>6-8 אנשים (שבוע on-call כל 6-8 שבועות)</td><td>3 אנשים, on-call כל שבוע שלישי</td></tr>
 <tr><td>Pages חוזרים (אותו alert)</td><td>נדיר</td><td>אותו alert קופץ כל שבוע בלי תיקון</td></tr></table>
-<p>מריצים <strong>on-call review</strong> חודשי: כל page ברשימה, כל אחד מתויג actionable / noise / duplicate, ולכל alert רועש יש owner שמכוונן או מוחק אותו. מפצים על pages מחוץ לשעות (זמן חופש או כסף) — זה גם הוגן וגם forcing function שגורם להנהלה לשים לב.</p>`
+<p>הרבה pages שכולם דורשים פעולה אומרים שהשירות עצמו חולה. הרבה pages עם אחוז actionable נמוך אומרים שה-alerts חולים, וזו בעיה זולה יותר. היא גם מסוכנת, כי רעש מלמד אנשים להתעלם מפייג'רים, כולל האמיתי.</p>
+<p>הפוך את המספרים להרגל עם <strong>on-call review</strong> חודשי. רשום כל page, תייג כל אחד כ-actionable, כ-noise או כ-duplicate, ותן לכל alert רועש owner שמכוונן אותו או מוחק אותו.</p>
+<p>בנוסף, פצה אנשים על pages מחוץ לשעות העבודה, בחופש או בכסף. זה הוגן, וזה גם forcing function: כשלילות עולים כסף, ההנהלה מתחילה לשים לב.</p>
+<p>המספרים האלה מספרים על pages שקפצו. הם לא אומרים כלום על ה-alert שיישאר שקט, או על ה-runbook שכבר לא עובד.</p>`
       }
     },
     {
-      h: { en: "Runbooks, game days and operational maturity", he: "Runbooks, game days ו-operational maturity" },
+      h: { en: "Break it on purpose: runbooks, game days, maturity", he: "לשבור בכוונה: runbooks, game days ורמות בשלות" },
       body: {
-        en: `<p>A good <strong>runbook</strong> is linked from the alert, starts with "what this alert means and the user impact", then gives copy-pasteable diagnosis commands, mitigation steps (the safe first move: roll back, fail over, scale out), and when to escalate. Test it: a new team member should be able to follow it at 3 AM.</p>
-<p><strong>Game days</strong> rehearse failure on purpose: kill a Kafka broker in staging (then production, carefully), block a dependency with a NetworkPolicy, fail over the database. Measure time to detect and time to mitigate, and fix what broke — usually alerts that didn't fire and runbooks that were wrong.</p>
-<p>A simple <strong>operational maturity</strong> ladder to track across services:</p>
+        en: `<p>To find those, you have to practise. Start with the text that a tired person will read at 3 AM. A good <strong>runbook</strong> is linked from the alert and opens with "what this alert means and what users feel". Then come diagnosis commands that can be copied and pasted, the mitigation steps with the safe first move (roll back, fail over, scale out), and when to escalate. Test it by giving it to a new team member.</p>
+<p>A <strong>game day</strong> rehearses a failure on purpose. Kill a Kafka broker in staging (and later, carefully, in production), block a dependency with a NetworkPolicy, or fail over the database. Measure the time to detect and the time to mitigate, then fix what broke. Usually it's an alert that didn't fire or a runbook that was wrong.</p>
+<p>With many services you'll also want to see where each one stands. A simple <strong>operational maturity</strong> ladder is enough:</p>
 <ol>
-<li><strong>Ad hoc</strong> — no SLOs, the author is the on-call, deploys by hand.</li>
-<li><strong>Repeatable</strong> — CI/CD, basic alerts, a rotation exists.</li>
-<li><strong>Defined</strong> — SLOs + burn-rate alerts, runbooks, PRR passed.</li>
-<li><strong>Measured</strong> — on-call metrics reviewed monthly, toil tracked, postmortem actions closed.</li>
-<li><strong>Optimised</strong> — regular game days, automated remediation, error budgets drive roadmap.</li>
+<li><strong>Ad hoc:</strong> no SLOs, the author is the on-call, deploys by hand.</li>
+<li><strong>Repeatable:</strong> CI/CD, basic alerts, a rotation exists.</li>
+<li><strong>Defined:</strong> SLOs with burn-rate alerts, runbooks, PRR passed.</li>
+<li><strong>Measured:</strong> on-call metrics reviewed monthly, toil tracked, postmortem actions closed.</li>
+<li><strong>Optimised:</strong> regular game days, automated remediation, error budgets drive the roadmap.</li>
 </ol>
-<p>As a Staff engineer, publish this as a scorecard per service (Backstage scorecards, Cortex, OpsLevel, or a spreadsheet) — visible levels move teams more than mandates.</p>`,
-        he: `<p><strong>Runbook</strong> טוב מקושר מה-alert, מתחיל ב"מה ה-alert הזה אומר ומה ה-impact על המשתמשים", ואחר כך נותן פקודות אבחון שאפשר להעתיק, צעדי mitigation (הצעד הראשון הבטוח: rollback, failover, scale out), ומתי להסלים. תבדוק אותו: חבר צוות חדש צריך להצליח לעקוב אחריו ב-3 בלילה.</p>
-<p><strong>Game days</strong> מתרגלים כשל בכוונה: להרוג Kafka broker ב-staging (ואחר כך בפרודקשן, בזהירות), לחסום dependency עם NetworkPolicy, לעשות failover ל-database. מודדים time to detect ו-time to mitigate, ומתקנים מה שנשבר — בדרך כלל alerts שלא קפצו ו-runbooks שהיו שגויים.</p>
-<p>סולם <strong>operational maturity</strong> פשוט לעקוב אחריו על פני השירותים:</p>
+<p>As a Staff engineer, publish it as a scorecard for each service, in Backstage scorecards, Cortex, OpsLevel or a plain spreadsheet. Levels that everybody can see move teams more than mandates do.</p>
+<p>And the checkout launch on Monday? You don't have to cancel it. Block the payment provider in staging this week, watch what the service does, and write the runbook from what you saw. Remember the rhythm: check before launch, count pages and toil every month, and break things on purpose. Next, read about <a href="#/lesson/rel-chaos-engineering">chaos engineering</a> for running experiments safely, and <a href="#/lesson/staff-large-incidents">large incidents</a> for the day when practice wasn't enough.</p>`,
+        he: `<p>כדי למצוא אותם צריך להתאמן. התחל מהטקסט שאדם עייף יקרא ב-3 בלילה. <strong>Runbook</strong> טוב מקושר מה-alert ונפתח ב"מה ה-alert הזה אומר ומה המשתמשים מרגישים". אחר כך באות פקודות אבחון שאפשר להעתיק ולהדביק, צעדי mitigation עם הצעד הראשון הבטוח (rollback, failover או scale out), ומתי להסלים. בדוק אותו: תן אותו לחבר צוות חדש.</p>
+<p><strong>Game day</strong> הוא חזרה על כשל, בכוונה. הרוג Kafka broker ב-staging (ואחר כך, בזהירות, גם בפרודקשן), חסום dependency עם NetworkPolicy, או עשה failover ל-database. מדוד כמה זמן לקח לזהות וכמה זמן לקח לעשות mitigation, ותקן את מה שנשבר. בדרך כלל זה alert שלא קפץ או runbook שהיה שגוי.</p>
+<p>כשיש הרבה שירותים, תרצה גם לראות איפה כל אחד עומד. מספיק סולם פשוט של <strong>operational maturity</strong>:</p>
 <ol>
-<li><strong>Ad hoc</strong> — אין SLOs, הכותב הוא ה-on-call, deploy ביד.</li>
-<li><strong>Repeatable</strong> — CI/CD, alerts בסיסיים, יש רוטציה.</li>
-<li><strong>Defined</strong> — SLOs + burn-rate alerts, runbooks, עבר PRR.</li>
-<li><strong>Measured</strong> — מדדי on-call נבדקים כל חודש, toil נמדד, action items מ-postmortems נסגרים.</li>
-<li><strong>Optimised</strong> — game days קבועים, remediation אוטומטי, error budgets מכתיבים את ה-roadmap.</li>
+<li><strong>Ad hoc:</strong> אין SLOs, מי שכתב הוא ה-on-call, עושים deploy ביד.</li>
+<li><strong>Repeatable:</strong> יש CI/CD, alerts בסיסיים ורוטציה.</li>
+<li><strong>Defined:</strong> יש SLOs עם burn-rate alerts, יש runbooks, והשירות עבר PRR.</li>
+<li><strong>Measured:</strong> מדדי on-call נבדקים כל חודש, toil נמדד, ו-action items מ-postmortems נסגרים.</li>
+<li><strong>Optimised:</strong> game days קבועים, remediation אוטומטי, ו-error budgets שמכתיבים את ה-roadmap.</li>
 </ol>
-<p>כ-Staff engineer, תפרסם את זה כ-scorecard לכל שירות (Backstage scorecards, Cortex, OpsLevel, או גיליון) — רמות שכולם רואים מזיזות צוותים יותר מהוראות מלמעלה.</p>`
+<p>כ-Staff engineer, פרסם את זה כ-scorecard לכל שירות, ב-Backstage scorecards, ב-Cortex, ב-OpsLevel או בסתם גיליון. רמות שכולם רואים מזיזות צוותים יותר מהוראות מלמעלה.</p>
+<p>ומה עם ה-launch של ה-checkout ביום שני? לא חייבים לבטל אותו. חסום השבוע את ספק התשלומים ב-staging, ראה מה השירות עושה, וכתוב את ה-runbook לפי מה שראית. זכור את הקצב: בודקים לפני launch, סופרים pages ו-toil כל חודש, ושוברים דברים בכוונה. המשך מכאן אל <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>, על ניסויים בטוחים, ואל <a href="#/lesson/staff-large-incidents">incidents גדולים</a>, ליום שבו האימונים לא הספיקו.</p>`
       }
     }
   ],
   diagram: "design doc -> build -> PRR gate (SLOs, alerts+runbooks, load test, rollback, deps, backups, owner)\n                        |  pass\n                        v\n                    launch -> monthly on-call review (pages/shift, actionable %, toil %)\n                        ^                                   |\n                        +-------- game days / fixes <-------+",
   handsOn: [
     { cmd: "kubectl get prometheusrules -A -o json | jq -r '.items[].spec.groups[].rules[] | select(.alert) | select(.annotations.runbook_url == null) | .alert'", what: { en: "PRR check: find every alert that has no runbook_url annotation. Each one is a 3 AM page with no instructions.", he: "בדיקת PRR: מוצאים כל alert שאין לו annotation של runbook_url. כל אחד כזה הוא page של 3 בלילה בלי הוראות." } },
-    { cmd: "pd incident list --since=2026-10-01 --until=2026-11-01 --service-ids=PXXXXX --json | jq 'length'", what: { en: "Pull last month's incident/page count for a service (PagerDuty CLI) to compute pages per shift for the on-call review.", he: "מושכים את מספר ה-incidents/pages של החודש שעבר לשירות (PagerDuty CLI) כדי לחשב pages per shift ל-on-call review." } },
+    { cmd: "pd incident list --since=2026-10-01 --until=2026-11-01 --services=checkout --statuses=open --statuses=closed --json | jq 'length'", what: { en: "Pull last month's incident/page count for a service (PagerDuty CLI) to compute pages per shift for the on-call review.", he: "מושכים את מספר ה-incidents/pages של החודש שעבר לשירות (PagerDuty CLI) כדי לחשב pages per shift ל-on-call review." } },
     { cmd: "cp docs/templates/prr-checklist.md services/checkout/PRR.md && gh pr create --title \"PRR: checkout v2\" --reviewer sre-leads", what: { en: "Run the PRR as a reviewed PR: the team fills the checklist, SRE leads comment, merge = launch approval.", he: "מריצים את ה-PRR כ-PR עם review: הצוות ממלא את הצ'קליסט, ה-SRE leads מעירים, merge = אישור launch." } },
     { cmd: "kubectl -n kafka delete pod kafka-broker-1 --wait=false   # game day, staging first", what: { en: "Simplest game day: kill one broker and watch — did under-replicated-partitions alert fire? Did producers retry cleanly? Did the runbook match reality?", he: "ה-game day הכי פשוט: להרוג broker אחד ולצפות — האם קפץ alert על under-replicated partitions? האם ה-producers עשו retry נקי? האם ה-runbook תאם את המציאות?" } }
   ],
@@ -608,59 +680,71 @@ window.INFRA.lessons.push({
     en: "In a multi-team outage the bottleneck is coordination, not debugging: declare a SEV early, split roles (IC, ops lead, comms lead, scribe), communicate on a fixed cadence, mitigate before you diagnose, and afterwards run a blameless postmortem whose action items have owners, due dates and someone who chases them.",
     he: "ב-outage שחוצה כמה צוותים צוואר הבקבוק הוא תיאום, לא debug: מכריזים SEV מוקדם, מפצלים תפקידים (IC, ops lead, comms lead, scribe), מתקשרים בקצב קבוע, עושים mitigation לפני אבחון, ואחר כך מריצים blameless postmortem שה-action items שלו עם owner, תאריך יעד ומישהו שרודף אחריהם."
   },
+  intro: {
+    en: `<p>You join the video call and count 35 people. Three teams are reading the same logs, customers haven't had an update for 50 minutes, and somebody asks for the third time whether anyone has rolled back yesterday's change. Every person on the call is good at their job, and checkout is still down.</p>
+<p>In an outage of this size debugging is rarely the slow part. Coordination is. In this lesson we'll organise that call: how to say how bad things are, who does what, what to tell customers and executives, and how to make sure that the same outage doesn't come back next quarter.</p>`,
+    he: `<p>אתה מצטרף לשיחת הווידאו וסופר 35 אנשים. שלושה צוותים קוראים את אותם לוגים, הלקוחות לא קיבלו עדכון כבר 50 דקות, ומישהו שואל בפעם השלישית אם מישהו עשה rollback לשינוי של אתמול. כל אחד בשיחה טוב בעבודה שלו, וה-checkout עדיין למטה.</p>
+<p>ב-outage בגודל כזה, הדיבאג הוא כמעט אף פעם לא החלק האיטי. התיאום הוא החלק האיטי. בשיעור הזה נארגן את השיחה הזאת: איך אומרים כמה המצב רע, מי עושה מה, מה מספרים ללקוחות ולהנהלה, ואיך מוודאים שאותו outage לא חוזר ברבעון הבא.</p>`
+  },
   analogy: {
     en: "A big fire: the incident commander doesn't hold a hose. They stand back, see the whole building, assign crews to floors, tell the press what's happening every 30 minutes, and someone writes everything down. When the IC grabs a hose, nobody is watching the building — and that's when the second floor collapses unnoticed.",
     he: "שריפה גדולה: מפקד האירוע לא מחזיק זרנוק. הוא עומד מאחור, רואה את כל הבניין, משבץ צוותים לקומות, מעדכן את התקשורת כל 30 דקות, ומישהו כותב הכל. כשהמפקד תופס זרנוק, אף אחד לא מסתכל על הבניין — ובדיוק אז הקומה השנייה קורסת בלי שאף אחד שם לב."
   },
   sections: [
     {
-      h: { en: "SEV levels: a shared language for 'how bad'", he: "רמות SEV: שפה משותפת ל'כמה זה רע'" },
+      h: { en: "How bad is it? SEV levels as a shared language", he: "כמה זה רע? רמות SEV כשפה משותפת" },
       body: {
-        en: `<p>Define severities in advance, based on <em>user impact</em>, not on how scary the graph looks:</p>
+        en: `<p>The first thing a big incident needs is one word that tells everybody how serious it is. That's the severity, or <strong>SEV</strong>. Define the levels in advance, and base them on <em>user impact</em>, not on how scary the graph looks. Notice in the example below that the level also decides who gets woken up:</p>
 <table><tr><th>SEV</th><th>Definition (example)</th><th>Response</th></tr>
 <tr><td>SEV1</td><td>Core flow down for many customers (checkout, login, API &gt; 5% errors), data loss, security breach</td><td>Page IC + all relevant on-calls now, status page within 15 min, exec notified, 24/7 until mitigated</td></tr>
 <tr><td>SEV2</td><td>Significant degradation or a major feature down; workaround exists</td><td>Page owning team + IC, status page if customer-visible, business hours escalation</td></tr>
 <tr><td>SEV3</td><td>Minor impact, single customer, internal tooling</td><td>Owning team handles during working hours</td></tr>
 <tr><td>SEV4</td><td>No impact yet; near miss</td><td>Ticket, maybe a lightweight review</td></tr></table>
-<p>Two rules that matter more than the table: <strong>declare early and downgrade later</strong> (a false SEV1 costs an hour of attention; a late SEV1 costs customers), and <strong>anyone can declare</strong> — the junior engineer who sees 30% errors on checkout must not need permission.</p>`,
-        he: `<p>מגדירים חומרות מראש, לפי <em>impact על המשתמשים</em>, לא לפי כמה הגרף נראה מפחיד:</p>
+<p>With such a table, nobody has to argue at 2 AM about whether to call the exec or open the status page. The word SEV1 already answers it.</p>
+<p>Two rules matter more than the exact definitions. <strong>Declare early and downgrade later:</strong> a false SEV1 costs an hour of attention, and a late SEV1 costs customers. And <strong>anyone can declare</strong>. The junior engineer who sees 30% errors on checkout must not need permission.</p>
+<p>So somebody declared a SEV1, and 35 people arrived. Who does what?</p>`,
+        he: `<p>הדבר הראשון ש-incident גדול צריך הוא מילה אחת שאומרת לכולם כמה זה רציני. זאת רמת החומרה, או <strong>SEV</strong>. הגדר את הרמות מראש, לפי <em>impact על המשתמשים</em> ולא לפי כמה הגרף נראה מפחיד. שים לב בדוגמה שהרמה קובעת גם את מי מעירים:</p>
 <table><tr><th>SEV</th><th>הגדרה (דוגמה)</th><th>תגובה</th></tr>
 <tr><td>SEV1</td><td>Flow מרכזי למטה להרבה לקוחות (checkout, login, API מעל 5% שגיאות), איבוד דאטה, פריצת אבטחה</td><td>Page ל-IC ולכל ה-on-calls הרלוונטיים עכשיו, status page תוך 15 דקות, עדכון הנהלה, 24/7 עד mitigation</td></tr>
 <tr><td>SEV2</td><td>Degradation משמעותי או פיצ'ר מרכזי למטה; יש workaround</td><td>Page לצוות הבעלים + IC, status page אם הלקוחות רואים, escalation בשעות העבודה</td></tr>
 <tr><td>SEV3</td><td>Impact קטן, לקוח בודד, tooling פנימי</td><td>הצוות הבעלים מטפל בשעות העבודה</td></tr>
 <tr><td>SEV4</td><td>אין impact עדיין; near miss</td><td>טיקט, אולי review קליל</td></tr></table>
-<p>שני כללים שחשובים יותר מהטבלה: <strong>מכריזים מוקדם ומורידים אחר כך</strong> (SEV1 מיותר עולה שעה של תשומת לב; SEV1 מאוחר עולה לקוחות), ו<strong>כל אחד יכול להכריז</strong> — הג'וניור שרואה 30% שגיאות ב-checkout לא צריך לבקש רשות.</p>`
+<p>עם טבלה כזאת, אף אחד לא צריך להתווכח ב-2 בלילה אם להתקשר להנהלה או לפתוח status page. המילה SEV1 כבר עונה על זה.</p>
+<p>שני כללים חשובים יותר מההגדרות המדויקות. <strong>מכריזים מוקדם ומורידים אחר כך:</strong> SEV1 מיותר עולה שעה של תשומת לב, ו-SEV1 מאוחר עולה לקוחות. ו<strong>כל אחד יכול להכריז</strong>. מהנדס ג'וניור שרואה 30% שגיאות ב-checkout לא צריך לבקש רשות.</p>
+<p>אז מישהו הכריז SEV1, ו-35 אנשים הגיעו. מי עושה מה?</p>`
       }
     },
     {
-      h: { en: "Roles: IC, ops lead, comms lead, scribe", he: "תפקידים: IC, ops lead, comms lead, scribe" },
+      h: { en: "One commander, and nobody does two jobs", he: "מפקד אחד, ואף אחד לא עושה שני תפקידים" },
       body: {
-        en: `<p>Based on the Incident Command System used by firefighters, adapted by Google, PagerDuty and others:</p>
+        en: `<p>Firefighters solved this problem long ago with the Incident Command System, and Google, PagerDuty and others adapted it for software. The idea is to split the incident into roles, so that each person has one job:</p>
 <ul>
-<li><strong>Incident Commander (IC)</strong> — owns the incident, not the fix. Sets priorities ("mitigate first: roll back the Kafka client upgrade"), assigns work, decides, keeps the timeline moving. Does <em>not</em> type commands. At Staff level, you are often the IC for cross-team SEV1s.</li>
-<li><strong>Operations lead</strong> — coordinates the hands-on responders; with many teams, one ops lead per workstream (e.g. "database", "Kafka", "edge").</li>
-<li><strong>Communications lead</strong> — status page, customer support, exec updates, on a fixed cadence (every 30 min for SEV1, even if "no change").</li>
-<li><strong>Scribe</strong> — writes the timeline in the incident channel/doc: what was seen, what was tried, decisions and times. This becomes the postmortem's backbone.</li>
-<li><strong>Subject-matter experts</strong> — pulled in by the ops lead, released when no longer needed (don't keep 40 people on a bridge).</li>
+<li><strong>Incident Commander (IC):</strong> owns the incident, not the fix. Sets priorities ("mitigate first: roll back the Kafka client upgrade"), assigns work, decides, and keeps things moving. Does <em>not</em> type commands. At Staff level you'll often be the IC for cross-team SEV1s.</li>
+<li><strong>Operations lead:</strong> coordinates the people with their hands on the system. With many teams, there's one ops lead per workstream (e.g. "database", "Kafka", "edge").</li>
+<li><strong>Communications lead:</strong> updates the status page, customer support and the executives on a fixed cadence. For a SEV1 that means every 30 min, even if the update is "no change".</li>
+<li><strong>Scribe:</strong> writes the timeline in the incident channel or doc: what was seen, what was tried, which decisions were made and when. It becomes the backbone of the postmortem.</li>
+<li><strong>Subject-matter experts:</strong> the ops lead brings them in, and releases them when they're no longer needed. Don't keep 40 people on a bridge.</li>
 </ul>
-<p>Mechanics at scale: one Slack channel per incident (<code>#inc-2026-11-03-checkout</code>), one video bridge, a pinned "current status" message, explicit handoff when the IC changes ("I am handing IC to @maya at 02:10"), and a shift plan if it runs longer than ~4 hours.</p>
-<blockquote>💡 Real world: the most common failure in big incidents is not a wrong hypothesis — it's three teams investigating the same thing while nobody owns the rollback. Explicit assignments ("@dana: roll back payment-gateway. @lior: check MSK broker metrics. Report back in 10 minutes") fix this.</blockquote>`,
-        he: `<p>מבוסס על Incident Command System של כבאים, בגרסה ש-Google, PagerDuty ואחרים אימצו:</p>
+<p>The roles need a place to work in. Open one Slack channel per incident (<code>#inc-2026-11-03-checkout</code>) and one video bridge, and pin a "current status" message. When the IC changes, say it out loud: "I am handing IC to @maya at 02:10". If the incident runs longer than ~4 hours, plan shifts.</p>
+<blockquote>💡 Real world: the most common failure in big incidents is not a wrong hypothesis. It's three teams investigating the same thing while nobody owns the rollback. Explicit assignments fix this: "@dana: roll back payment-gateway. @lior: check MSK broker metrics. Report back in 10 minutes".</blockquote>
+<p>Inside the call there's now order. Outside it, customers and executives still see only silence.</p>`,
+        he: `<p>כבאים פתרו את הבעיה הזאת מזמן עם ה-Incident Command System, ו-Google, PagerDuty ואחרים התאימו אותו לתוכנה. הרעיון הוא לפצל את ה-incident לתפקידים, כך שלכל אדם יש עבודה אחת:</p>
 <ul>
-<li><strong>Incident Commander (IC)</strong> — הבעלים של ה-incident, לא של התיקון. קובע עדיפויות ("mitigation קודם: rollback לשדרוג של ה-Kafka client"), משבץ עבודה, מחליט, ומזיז את ה-timeline קדימה. <em>לא</em> מקליד פקודות. ברמת Staff אתה הרבה פעמים ה-IC של SEV1 חוצי-צוותים.</li>
-<li><strong>Operations lead</strong> — מתאם את מי שעובד hands-on; כשיש הרבה צוותים, ops lead אחד לכל workstream (למשל "database", "Kafka", "edge").</li>
-<li><strong>Communications lead</strong> — status page, customer support, עדכוני הנהלה, בקצב קבוע (כל 30 דקות ב-SEV1, גם אם "אין שינוי").</li>
-<li><strong>Scribe</strong> — כותב את ה-timeline בערוץ/doc של ה-incident: מה ראינו, מה ניסינו, החלטות ושעות. זה הופך לשלד של ה-postmortem.</li>
-<li><strong>Subject-matter experts</strong> — ה-ops lead מביא אותם ומשחרר כשלא צריך (לא מחזיקים 40 איש על ה-bridge).</li>
+<li><strong>Incident Commander (IC):</strong> הבעלים של ה-incident, לא של התיקון. קובע עדיפויות ("קודם mitigation: תעשו rollback לשדרוג של ה-Kafka client"), מחלק עבודה, מחליט ומקדם את העניינים. <em>לא</em> מקליד פקודות. ברמת Staff תהיה הרבה פעמים ה-IC ב-SEV1 שחוצה צוותים.</li>
+<li><strong>Operations lead:</strong> מתאם את האנשים שעובדים על המערכת בידיים. כשיש הרבה צוותים, יש ops lead אחד לכל workstream (למשל "database", "Kafka", "edge").</li>
+<li><strong>Communications lead:</strong> מעדכן את ה-status page, את התמיכה ואת ההנהלה בקצב קבוע. ב-SEV1 זה אומר כל 30 דקות, גם אם העדכון הוא "אין שינוי".</li>
+<li><strong>Scribe:</strong> כותב את ה-timeline בערוץ או במסמך של ה-incident: מה ראינו, מה ניסינו, אילו החלטות התקבלו ומתי. זה הופך לשלד של ה-postmortem.</li>
+<li><strong>Subject-matter experts:</strong> ה-ops lead מביא אותם, ומשחרר אותם כשכבר לא צריך. לא מחזיקים 40 איש על ה-bridge.</li>
 </ul>
-<p>המכניקה בסקייל: ערוץ Slack אחד ל-incident (<code>#inc-2026-11-03-checkout</code>), bridge וידאו אחד, הודעת "current status" נעוצה, handoff מפורש כשה-IC מתחלף ("אני מעביר IC ל-@maya ב-02:10"), ותוכנית משמרות אם זה נמשך יותר מ-~4 שעות.</p>
-<blockquote>💡 מהשטח: הכשל הכי נפוץ ב-incidents גדולים הוא לא השערה שגויה — זה שלושה צוותים שחוקרים את אותו דבר בזמן שאף אחד לא אחראי על ה-rollback. שיבוץ מפורש ("@dana: rollback ל-payment-gateway. @lior: תבדוק metrics של ה-MSK brokers. עדכון בעוד 10 דקות") פותר את זה.</blockquote>`
+<p>התפקידים צריכים מקום לעבוד בו. פתח ערוץ Slack אחד לכל incident (<code>#inc-2026-11-03-checkout</code>) ו-bridge וידאו אחד, ונעץ הודעת "current status". כשה-IC מתחלף, אומרים את זה בקול: "אני מעביר את ה-IC ל-@maya בשעה 02:10". אם זה נמשך יותר מ-4 שעות בערך, מתכננים משמרות.</p>
+<blockquote>💡 מהשטח: הכשל הכי נפוץ ב-incidents גדולים הוא לא השערה שגויה. הוא שלושה צוותים שחוקרים את אותו דבר בזמן שאף אחד לא אחראי על ה-rollback. חלוקת עבודה מפורשת פותרת את זה: "@dana: ה-rollback של payment-gateway עליך. @lior: ה-metrics של ה-MSK brokers עליך. עדכון בעוד 10 דקות".</blockquote>
+<p>בתוך השיחה כבר יש סדר. מחוץ לה, הלקוחות וההנהלה עדיין רואים רק שקט.</p>`
       }
     },
     {
-      h: { en: "Customer and exec communication", he: "תקשורת ללקוחות ולהנהלה" },
+      h: { en: "What do we tell customers, and what do we tell the VP?", he: "מה אומרים ללקוחות, ומה אומרים ל-VP?" },
       body: {
-        en: `<p>Status page updates follow a simple template: <strong>what's affected, since when, what we're doing, when the next update is</strong>. No root-cause speculation, no internal names.</p>
+        en: `<p>For customers, every status page update answers the same four questions: <strong>what's affected, since when, what we're doing, and when the next update is</strong>. Leave out guesses about the root cause and internal names. Here are three updates from one incident. Look for the four answers in the first one:</p>
 <pre>[Investigating] 14:07 UTC — Some customers are seeing failed payments
 in EU checkout. We have identified elevated errors and are working on
 mitigation. Next update by 14:40 UTC.
@@ -670,8 +754,10 @@ success rates have returned to normal. We are monitoring.
 
 [Resolved] 15:30 UTC — From 13:41 to 14:49 UTC, ~8% of EU payments
 failed. Affected payments were not charged. A full report will follow.</pre>
-<p>Exec updates are BLUF (bottom line up front): impact in business terms (% of orders, $/hour, which customers), current state, ETA confidence, what you need from them (e.g. "approve failover to us-east-1, cost ~$20k"). Execs hate silence more than bad news.</p>`,
-        he: `<p>עדכוני status page הולכים לפי תבנית פשוטה: <strong>מה מושפע, ממתי, מה אנחנו עושים, מתי העדכון הבא</strong>. בלי ספקולציות על root cause, בלי שמות פנימיים.</p>
+<p>The first update admits that something is wrong and promises a time, 14:40, without promising a fix. The last one gives the full picture in numbers, and answers the question customers care about most, whether they were charged.</p>
+<p>Executives need a different message, in the BLUF style (bottom line up front). Start with the impact in business terms: % of orders, $/hour, which customers. Then give the current state and how confident you are in the ETA. End with what you need from them, e.g. "approve failover to us-east-1, cost ~$20k". Execs hate silence more than bad news.</p>
+<p>The incident is resolved and everyone goes to sleep. If the work ends here, it will happen again.</p>`,
+        he: `<p>ללקוחות, כל עדכון ב-status page עונה על אותן ארבע שאלות: <strong>מה מושפע, ממתי, מה אנחנו עושים, ומתי העדכון הבא</strong>. בלי ניחושים על ה-root cause ובלי שמות פנימיים. הנה שלושה עדכונים מ-incident אחד. חפש את ארבע התשובות בראשון:</p>
 <pre>[Investigating] 14:07 UTC — Some customers are seeing failed payments
 in EU checkout. We have identified elevated errors and are working on
 mitigation. Next update by 14:40 UTC.
@@ -681,32 +767,36 @@ success rates have returned to normal. We are monitoring.
 
 [Resolved] 15:30 UTC — From 13:41 to 14:49 UTC, ~8% of EU payments
 failed. Affected payments were not charged. A full report will follow.</pre>
-<p>עדכוני הנהלה הם BLUF (bottom line up front): impact במונחים עסקיים (% מההזמנות, דולר לשעה, אילו לקוחות), מצב נוכחי, כמה אתה בטוח ב-ETA, ומה אתה צריך מהם (למשל "אשרו failover ל-us-east-1, עלות ~$20k"). הנהלה שונאת שקט יותר מאשר חדשות רעות.</p>`
+<p>העדכון הראשון מודה שמשהו לא תקין ומתחייב לשעה, 14:40, בלי להתחייב לתיקון. האחרון נותן את התמונה המלאה במספרים, ועונה על השאלה הכי חשובה ללקוחות: האם חייבו אותם.</p>
+<p>ההנהלה צריכה הודעה אחרת, בסגנון BLUF (ראשי תיבות של bottom line up front, השורה התחתונה קודם). התחל ב-impact במונחים עסקיים: כמה אחוזים מההזמנות, כמה דולרים לשעה, אילו לקוחות. אחר כך המצב הנוכחי, וכמה אתה בטוח ב-ETA. סיים במה שאתה צריך מהם, למשל "אשרו failover ל-us-east-1, בעלות של כ-$20k". הנהלה שונאת שקט יותר מחדשות רעות.</p>
+<p>ה-incident נפתר וכולם הולכים לישון. אם העבודה נגמרת כאן, זה יקרה שוב.</p>`
       }
     },
     {
-      h: { en: "Blameless postmortems that actually change things", he: "Blameless postmortems שבאמת משנים משהו" },
+      h: { en: "Postmortems that actually change things", he: "Postmortems שבאמת משנים משהו" },
       body: {
-        en: `<p><strong>Blameless</strong> means: we assume people acted reasonably given what they knew, and ask <em>why the system allowed it</em>. "Dana ran the wrong command" → "Why did a production-wide command have no confirmation and no dry-run? Why did the same CLI target staging and prod by default?" Blame makes people hide information, and hidden information means repeat incidents.</p>
-<p>A postmortem that changes things has:</p>
+        en: `<p>What prevents the next one is a <strong>blameless postmortem</strong>. Blameless means that we assume people acted reasonably given what they knew, and ask <em>why the system allowed it</em>. "Dana ran the wrong command" becomes "Why did a production-wide command have no confirmation and no dry-run? Why did the same CLI target staging and prod by default?" There's a practical reason for this. Blame makes people hide information, and hidden information means repeat incidents.</p>
+<p>A useful postmortem has four parts:</p>
 <ul>
-<li>A factual <strong>timeline</strong> (from the scribe) with detection, escalation, mitigation times.</li>
-<li><strong>Contributing factors</strong>, plural — complex systems rarely have one root cause. Include the "why did detection take 25 minutes?" factor, not only the trigger.</li>
-<li><strong>What went well</strong> — so you keep doing it.</li>
-<li><strong>Few, strong action items</strong>: 3-7, each with an owner, a due date, a ticket, and a type (prevent / detect / mitigate). Prefer system fixes ("CI blocks deploys during freeze") over "be more careful" or "add training".</li>
+<li>A factual <strong>timeline</strong>, taken from the scribe, with the times of detection, escalation and mitigation.</li>
+<li><strong>Contributing factors</strong>, in the plural, because complex systems rarely have one root cause. Ask also "why did detection take 25 minutes?", not only what the trigger was.</li>
+<li><strong>What went well</strong>, so that you keep doing it.</li>
+<li><strong>Few, strong action items</strong>: 3-7, each with an owner, a due date, a ticket and a type (prevent / detect / mitigate). Prefer fixes to the system ("CI blocks deploys during freeze") over "be more careful" or "add training".</li>
 </ul>
-<p><strong>Follow-through</strong> is where most orgs fail. Staff-level fixes: track postmortem action items in one query/dashboard, review overdue ones in a weekly reliability meeting, report the closure rate to leadership (target: &gt; 80% of P1 items closed within 30 days), and give SEV1 actions priority over feature work by policy.</p>
-<p><strong>Learning across the org</strong>: a monthly "incident review" where one interesting postmortem is presented to all of engineering; tag postmortems by contributing factor (config change, dependency, capacity, expired cert) and look for clusters each quarter — "40% of our SEV2s in H1 were config changes without canary" is a strategy input, not just an incident fact.</p>`,
-        he: `<p><strong>Blameless</strong> זה: מניחים שאנשים פעלו באופן סביר לפי מה שידעו, ושואלים <em>למה המערכת אפשרה את זה</em>. "דנה הריצה פקודה לא נכונה" הופך ל"למה פקודה שמשפיעה על כל הפרודקשן לא דרשה אישור ולא היה לה dry-run? למה אותו CLI מכוון כברירת מחדל גם ל-staging וגם ל-prod?". האשמה גורמת לאנשים להסתיר מידע, ומידע מוסתר אומר incidents חוזרים.</p>
-<p>Postmortem שמשנה משהו כולל:</p>
+<p>Most organisations write this document and fail at the next step, the <strong>follow-through</strong>. Here a Staff engineer can help. Put all action items in one query or dashboard, go over the late ones in a weekly reliability meeting, and report the closure rate to leadership (target: &gt; 80% of P1 items closed within 30 days). Make it a policy that SEV1 actions come before feature work.</p>
+<p>Then help the <strong>whole organisation learn</strong>. Once a month, present one interesting postmortem to all of engineering. Tag every postmortem by contributing factor (config change, dependency, capacity, expired cert) and look for clusters each quarter. A sentence like "40% of our SEV2s in H1 were config changes without canary" is no longer a fact about incidents. It's an input for your strategy.</p>
+<p>Now return to the call with 35 people. Ask who the IC is. If nobody answers, say "I'm taking IC", name a comms lead and a scribe, give one person the rollback, and let the rest go. That's the whole lesson in one minute: command, mitigate, update, and later fix the system. To prepare before the next one, read about <a href="#/lesson/staff-production-readiness">production readiness</a>. To get those action items done by teams that don't report to you, read about <a href="#/lesson/staff-influence">leading without authority</a>.</p>`,
+        he: `<p>מה שמונע את הפעם הבאה הוא <strong>blameless postmortem</strong>. Blameless אומר שאנחנו מניחים שאנשים פעלו באופן סביר לפי מה שידעו, ושואלים <em>למה המערכת אפשרה את זה</em>. "דנה הריצה פקודה לא נכונה" הופך ל"למה פקודה שמשפיעה על כל הפרודקשן לא דרשה אישור ולא היה לה dry-run? למה אותו CLI פונה כברירת מחדל גם ל-staging וגם ל-prod?". יש לזה סיבה מעשית. האשמה גורמת לאנשים להסתיר מידע, ומידע מוסתר אומר incidents חוזרים.</p>
+<p>ב-postmortem מועיל יש ארבעה חלקים:</p>
 <ul>
-<li><strong>Timeline</strong> עובדתי (מה-scribe) עם זמני detection, escalation ו-mitigation.</li>
-<li><strong>Contributing factors</strong>, ברבים — במערכות מורכבות כמעט אף פעם אין root cause אחד. תכלול את הפקטור "למה ה-detection לקח 25 דקות?", לא רק את הטריגר.</li>
-<li><strong>מה עבד טוב</strong> — כדי להמשיך לעשות את זה.</li>
-<li><strong>מעט action items, חזקים</strong>: 3-7, לכל אחד owner, תאריך יעד, טיקט וסוג (prevent / detect / mitigate). עדיף תיקוני מערכת ("CI חוסם deploys בזמן freeze") על פני "להיות יותר זהירים" או "להוסיף הדרכה".</li>
+<li><strong>Timeline</strong> עובדתי, מה-scribe, עם הזמנים של detection, escalation ו-mitigation.</li>
+<li><strong>Contributing factors</strong>, ברבים, כי במערכות מורכבות כמעט אף פעם אין root cause אחד. שאל גם "למה ה-detection לקח 25 דקות?", ולא רק מה היה הטריגר.</li>
+<li><strong>מה עבד טוב</strong>, כדי להמשיך לעשות את זה.</li>
+<li><strong>מעט action items, חזקים</strong>: בין 3 ל-7, לכל אחד owner, תאריך יעד, טיקט וסוג (prevent, detect או mitigate). העדף תיקונים למערכת ("CI חוסם deploys בזמן freeze") על פני "להיות יותר זהירים" או "להוסיף הדרכה".</li>
 </ul>
-<p><strong>Follow-through</strong> זה המקום שבו רוב הארגונים נכשלים. תיקונים ברמת Staff: לעקוב אחרי action items מ-postmortems בשאילתה/דשבורד אחד, לעבור על אלה שבאיחור בפגישת reliability שבועית, לדווח להנהלה על אחוז הסגירה (יעד: מעל 80% מפריטי P1 נסגרים תוך 30 יום), ולתת ל-actions של SEV1 עדיפות על פני פיצ'רים לפי policy.</p>
-<p><strong>ללמוד ברמת הארגון</strong>: "incident review" חודשי שבו postmortem מעניין אחד מוצג לכל ה-engineering; לתייג postmortems לפי contributing factor (שינוי config, dependency, capacity, cert שפג) ולחפש אשכולות כל רבעון — "40% מה-SEV2 שלנו ב-H1 היו שינויי config בלי canary" זה input לאסטרטגיה, לא רק עובדה על incident.</p>`
+<p>רוב הארגונים כותבים את המסמך הזה ונכשלים בשלב הבא, ה-<strong>follow-through</strong>. כאן Staff engineer יכול לעזור. רכז את כל ה-action items בשאילתה או בדשבורד אחד, עבור על אלה שמאחרים בפגישת reliability שבועית, ודווח להנהלה על אחוז הסגירה (יעד: מעל 80% מפריטי P1 נסגרים תוך 30 יום). קבע policy שלפיה actions של SEV1 באים לפני פיצ'רים.</p>
+<p>אחר כך עזור ל<strong>ארגון כולו ללמוד</strong>. פעם בחודש, הצג postmortem מעניין אחד לכל ה-engineering. תייג כל postmortem לפי contributing factor (שינוי config, dependency, capacity, cert שפג) וחפש אשכולות בכל רבעון. משפט כמו "40% מה-SEV2 שלנו ב-H1 היו שינויי config בלי canary" הוא כבר לא עובדה על incidents. הוא קלט לאסטרטגיה שלך.</p>
+<p>עכשיו חזור לשיחה עם 35 האנשים. שאל מי ה-IC. אם אף אחד לא עונה, אמור "אני לוקח IC", מנה comms lead ו-scribe, תן לאדם אחד את ה-rollback, ושחרר את השאר. זה כל השיעור בדקה אחת: לפקד, לעשות mitigation, לעדכן, ואחר כך לתקן את המערכת. כדי להתכונן לפעם הבאה, קרא על <a href="#/lesson/staff-production-readiness">production readiness</a>. כדי שה-action items ייעשו גם אצל צוותים שלא כפופים אליך, קרא על <a href="#/lesson/staff-influence">להוביל בלי סמכות</a>.</p>`
       }
     }
   ],
@@ -792,105 +882,101 @@ window.INFRA.lessons.push({
     en: "Big migrations fail on the long tail, not the first service: strangle the old system incrementally, dual-run with a fast rollback, automate the change (codemods, bots, PRs you open for teams), make the new path cheaper than the old (carrots before sticks), publish progress as a burndown, and set a deprecation date you actually enforce.",
     he: "מיגרציות גדולות נכשלות ב-long tail, לא בשירות הראשון: חונקים את המערכת הישנה בהדרגה, מריצים במקביל עם rollback מהיר, מאטמטים את השינוי (codemods, בוטים, PRs שאתה פותח לצוותים), הופכים את הדרך החדשה לזולה מהישנה (קודם גזר, אחר כך מקל), מפרסמים התקדמות כ-burndown, וקובעים תאריך deprecation שבאמת אוכפים."
   },
+  intro: {
+    en: `<p>The first service moved to EKS in one afternoon, and the demo got applause. A year and a half later 85% of the services have moved, the old cluster is still running, and two people are still on call for it. Nobody can say who owns the batch job that keeps it alive.</p>
+<p>Migrations rarely fail on the first service. They fail on the last thirty. In this lesson we'll plan a move of about 200 services so that it reaches the end: how to move in small steps that can be undone, how to know what's left, how to get teams to come along, and how to deal with the long tail.</p>`,
+    he: `<p>השירות הראשון עבר ל-EKS בצהריים אחד, והדמו קיבל מחיאות כפיים. שנה וחצי אחר כך 85% מהשירותים עברו, ה-cluster הישן עדיין רץ, ושני אנשים עדיין on-call עליו. אף אחד לא יודע להגיד של מי ה-batch job שמחזיק אותו בחיים.</p>
+<p>מיגרציות נכשלות לעתים רחוקות בשירות הראשון. הן נכשלות בשלושים האחרונים. בשיעור הזה נתכנן מעבר של כ-200 שירותים כך שיגיע עד הסוף: איך זזים בצעדים קטנים שאפשר לבטל, איך יודעים מה נשאר, איך גורמים לצוותים להצטרף, ומה עושים עם ה-long tail.</p>`
+  },
   analogy: {
     en: "A strangler fig tree grows around an old tree, branch by branch, until one day the old trunk has rotted away and the fig stands on its own. Nobody chopped the old tree down in one go — and the forest never noticed a gap. Migrating 200 services is the same: wrap, redirect, grow, and only at the very end remove what's left inside.",
     he: "עץ התאנה החונקת (strangler fig) גדל סביב עץ ישן, ענף אחרי ענף, עד שיום אחד הגזע הישן נרקב והתאנה עומדת לבד. אף אחד לא כרת את העץ הישן במכה אחת — והיער אף פעם לא הרגיש חור. להעביר 200 שירותים זה אותו דבר: עוטפים, מסיטים, מגדלים, ורק בסוף מסירים את מה שנשאר בפנים."
   },
   sections: [
     {
-      h: { en: "Strangler fig and dual-running", he: "Strangler fig ו-dual-running" },
+      h: { en: "Grow the new system around the old one", he: "לגדל את המערכת החדשה סביב הישנה" },
       body: {
-        en: `<p>The <strong>strangler fig pattern</strong> (Martin Fowler): put a routing layer in front of the old system, move one slice of functionality at a time to the new one, and keep the old one serving everything not yet moved. Never a big-bang cutover.</p>
-<p>Infra examples:</p>
+        en: `<p>The tempting plan is a big-bang weekend: stop everything, switch, start again. One unknown consumer is enough to ruin it. The safer way is the <strong>strangler fig pattern</strong>, named by Martin Fowler. Put a routing layer in front of the old system, move one slice at a time to the new one, and let the old one keep serving everything that hasn't moved.</p>
+<p>What the "routing layer" is depends on what you migrate. Look for it in each of these examples:</p>
 <ul>
-<li><strong>Self-hosted K8s (kops) → EKS:</strong> new clusters behind the same ingress/DNS; move namespaces one by one with weighted DNS or a global LB (10% → 50% → 100%); old cluster keeps the rest.</li>
-<li><strong>RabbitMQ → Kafka:</strong> producers <em>dual-publish</em> to both; consumers move one at a time to Kafka; compare counts/checksums; turn off RabbitMQ publishing only when the last consumer moved.</li>
-<li><strong>Datadog → OpenTelemetry + Grafana stack:</strong> OTel Collector exports to both backends for a quarter; teams switch dashboards/alerts at their pace; then stop the old exporter.</li>
+<li><strong>Self-hosted K8s (kops) → EKS:</strong> it's weighted DNS or a global LB. New clusters sit behind the same ingress/DNS, namespaces move one by one (10% → 50% → 100% of the traffic), and the old cluster keeps the rest.</li>
+<li><strong>RabbitMQ → Kafka:</strong> it's the producers, which <em>dual-publish</em> to both. Consumers move to Kafka one at a time while you compare counts and checksums. Publishing to RabbitMQ stops only after the last consumer has moved.</li>
+<li><strong>Datadog → OpenTelemetry + Grafana stack:</strong> it's the OTel Collector, which exports to both backends for a quarter. Teams switch dashboards and alerts at their own pace, and then the old exporter stops.</li>
 </ul>
-<p><strong>Dual-running</strong> costs money (two systems for months), but it buys the most valuable thing in a migration: a rollback that is a config flip, not a project. Budget for it explicitly in the design doc and set an end date for it.</p>`,
-        he: `<p><strong>Strangler fig pattern</strong> (של Martin Fowler): שמים routing layer מול המערכת הישנה, מעבירים פרוסה אחת של פונקציונליות בכל פעם לחדשה, והישנה ממשיכה לשרת כל מה שעוד לא עבר. אף פעם לא cutover ב-big bang.</p>
-<p>דוגמאות מהתשתית:</p>
+<p>In all three, both systems run together for a while. This <strong>dual-running</strong> costs money, sometimes for months, but it buys the most valuable thing in a migration: a rollback that is a config flip, not a project. Put it in the budget of the design doc, with an end date.</p>
+<p>Two hundred services that move one by one, each at its own pace. How will you know where you stand?</p>`,
+        he: `<p>התוכנית המפתה היא סוף שבוע של big bang: עוצרים הכול, מחליפים, מדליקים מחדש. מספיק consumer לא ידוע אחד כדי להרוס אותה. הדרך הבטוחה יותר היא ה-<strong>strangler fig pattern</strong>, שם שנתן Martin Fowler. שמים routing layer מול המערכת הישנה, מעבירים לחדשה פרוסה אחת בכל פעם, והישנה ממשיכה לשרת את כל מה שעוד לא עבר.</p>
+<p>מה בדיוק ה-routing layer? זה תלוי במה שמעבירים. חפש אותו בכל אחת מהדוגמאות האלה:</p>
 <ul>
-<li><strong>K8s self-hosted (kops) ל-EKS:</strong> clusters חדשים מאחורי אותו ingress/DNS; מעבירים namespaces אחד אחד עם weighted DNS או global LB (10% ← 50% ← 100%); ה-cluster הישן ממשיך עם השאר.</li>
-<li><strong>RabbitMQ ל-Kafka:</strong> ה-producers עושים <em>dual-publish</em> לשניהם; ה-consumers עוברים אחד אחד ל-Kafka; משווים counts/checksums; מכבים את ה-publish ל-RabbitMQ רק כשה-consumer האחרון עבר.</li>
-<li><strong>Datadog ל-OpenTelemetry + Grafana stack:</strong> OTel Collector מייצא לשני ה-backends לרבעון; צוותים מעבירים דשבורדים/alerts בקצב שלהם; ואז עוצרים את ה-exporter הישן.</li>
+<li><strong>מ-K8s שמתחזקים לבד (kops) ל-EKS:</strong> כאן זה weighted DNS או global LB. ה-clusters החדשים עומדים מאחורי אותו ingress/DNS, מעבירים namespaces אחד אחד (10% ← 50% ← 100% מהתעבורה), וה-cluster הישן ממשיך עם השאר.</li>
+<li><strong>מ-RabbitMQ ל-Kafka:</strong> כאן אלה ה-producers, שעושים <em>dual-publish</em> לשתי המערכות. ה-consumers עוברים ל-Kafka אחד אחד, ובינתיים משווים counts ו-checksums. מפסיקים לפרסם ל-RabbitMQ רק אחרי שה-consumer האחרון עבר.</li>
+<li><strong>מ-Datadog ל-OpenTelemetry + Grafana stack:</strong> כאן זה ה-OTel Collector, שמייצא לשני ה-backends במשך רבעון. צוותים מעבירים דשבורדים ו-alerts בקצב שלהם, ואז עוצרים את ה-exporter הישן.</li>
 </ul>
-<p><strong>Dual-running</strong> עולה כסף (שתי מערכות למשך חודשים), אבל הוא קונה את הדבר הכי שווה במיגרציה: rollback שהוא שינוי config, לא פרויקט. מתקצבים את זה במפורש ב-design doc וקובעים לזה תאריך סיום.</p>`
+<p>בשלוש הדוגמאות שתי המערכות רצות יחד לתקופה. ה-<strong>dual-running</strong> הזה עולה כסף, לפעמים במשך חודשים, אבל הוא קונה את הדבר הכי שווה במיגרציה: rollback שהוא שינוי config ולא פרויקט. הכנס אותו לתקציב ב-design doc, עם תאריך סיום.</p>
+<p>מאתיים שירותים שעוברים אחד אחד, כל אחד בקצב שלו. איך תדע איפה אתה עומד?</p>`
       }
     },
     {
-      h: { en: "Tracking 200 services: make progress visible", he: "מעקב אחרי 200 שירותים: להפוך את ההתקדמות לגלויה" },
+      h: { en: "Where do we stand? Count it automatically", he: "איפה אנחנו עומדים? סופרים אוטומטית" },
       body: {
-        en: `<p>You can't manage what you can't count. Build the tracker <em>before</em> starting:</p>
-<ul>
-<li><strong>Automated inventory</strong> — derived from reality, not a spreadsheet people update: a query over repos (who still imports the old client?), over clusters (which namespaces still run on the old cluster?), over metrics (who still publishes to RabbitMQ?).</li>
-<li><strong>Per-service state</strong>: not started / in progress / migrated / old path removed. The last state matters — "migrated but still dual-writing" isn't done.</li>
-<li><strong>A burndown chart</strong> shared weekly with all engineering leads: remaining services over time, with the target date drawn on it.</li>
-<li><strong>Segmentation</strong>: by team, by tier, by complexity. Easy wins first to prove the path, but start conversations with the hardest 10% early.</li>
-</ul>
+        en: `<p>Build the tracker <em>before</em> you move anything. The usual first attempt is a spreadsheet that teams are asked to update, and it's wrong within weeks. An <strong>automated inventory</strong> asks the systems themselves: which repos still import the old client, which namespaces still run on the old cluster, who still publishes to RabbitMQ according to the metrics.</p>
+<p>Give every service one of four states: not started, in progress, migrated, old path removed. The last one matters, because "migrated but still dual-writing" isn't done.</p>
+<p>Then share the result every week with all engineering leads, as a <strong>burndown chart</strong> of the remaining services with the target date drawn on it. Here is the kind of snapshot that feeds it. Which team would you call today?</p>
 <pre># weekly snapshot, generated by CI from code search + cluster API
 team         total  migrated  in-progress  not-started
 payments        18        12            4            2
 search          11        11            0            0
 data-platform   26         9            3           14   &lt;- talk to their lead
 ---
-TOTAL          203       131           22           50   (65%)  target: 100% by 2027-03-31</pre>`,
-        he: `<p>אי אפשר לנהל מה שאי אפשר לספור. בונים את ה-tracker <em>לפני</em> שמתחילים:</p>
-<ul>
-<li><strong>Inventory אוטומטי</strong> — נגזר מהמציאות, לא מגיליון שאנשים מעדכנים: שאילתה על ה-repos (מי עוד עושה import ל-client הישן?), על ה-clusters (אילו namespaces עוד רצים על ה-cluster הישן?), על המטריקות (מי עוד עושה publish ל-RabbitMQ?).</li>
-<li><strong>State לכל שירות</strong>: not started / in progress / migrated / old path removed. ה-state האחרון קריטי — "migrated אבל עדיין עושה dual-write" זה לא done.</li>
-<li><strong>Burndown chart</strong> שמשותף כל שבוע עם כל ה-engineering leads: כמה שירותים נשארו לאורך זמן, עם תאריך היעד מסומן.</li>
-<li><strong>סגמנטציה</strong>: לפי צוות, לפי tier, לפי מורכבות. Easy wins קודם כדי להוכיח את הדרך, אבל מתחילים את השיחות עם ה-10% הכי קשים מוקדם.</li>
-</ul>
+TOTAL          203       131           22           50   (65%)  target: 100% by 2027-03-31</pre>
+<p>The total, 65%, looks healthy. The row that matters is data-platform, where 14 of 26 services haven't started, so that's the lead to talk to. A single number would have hidden this, and that's why you <strong>segment</strong> the list by team, by tier and by complexity. Start with the easy ones to prove that the path works, but open the conversations about the hardest 10% early.</p>
+<p>The tracker tells you who hasn't moved. It doesn't give them a reason to.</p>`,
+        he: `<p>בנה את ה-tracker <em>לפני</em> שאתה מעביר משהו. הניסיון הראשון הוא בדרך כלל גיליון שמבקשים מצוותים לעדכן, ותוך כמה שבועות הוא כבר שגוי. <strong>Inventory אוטומטי</strong> שואל את המערכות עצמן: אילו repos עדיין עושים import ל-client הישן, אילו namespaces עדיין רצים על ה-cluster הישן, ומי עדיין מפרסם ל-RabbitMQ לפי המטריקות.</p>
+<p>תן לכל שירות אחד מארבעה מצבים: <code>not started</code>, <code>in progress</code>, <code>migrated</code> או <code>old path removed</code>. האחרון חשוב, כי "migrated אבל עדיין עושה dual-write" זה לא done.</p>
+<p>אחר כך שתף את התוצאה כל שבוע עם כל ה-engineering leads, כ-<strong>burndown chart</strong> של השירותים שנשארו, עם תאריך היעד מסומן עליו. הנה סוג ה-snapshot שמזין אותו. לאיזה צוות היית מתקשר היום?</p>
 <pre># weekly snapshot, generated by CI from code search + cluster API
 team         total  migrated  in-progress  not-started
 payments        18        12            4            2
 search          11        11            0            0
 data-platform   26         9            3           14   &lt;- talk to their lead
 ---
-TOTAL          203       131           22           50   (65%)  target: 100% by 2027-03-31</pre>`
+TOTAL          203       131           22           50   (65%)  target: 100% by 2027-03-31</pre>
+<p>הסך הכול, 65%, נראה בריא. השורה החשובה היא data-platform, שבה 14 מתוך 26 שירותים עוד לא התחילו, ולכן צריך לדבר עם ה-lead שלהם. מספר אחד היה מסתיר את זה, ובגלל זה עושים <strong>סגמנטציה</strong> לפי צוות, לפי tier ולפי מורכבות. התחל מהקלים כדי להוכיח שהדרך עובדת, אבל פתח מוקדם את השיחות על ה-10% הכי קשים.</p>
+<p>ה-tracker אומר לך מי עוד לא עבר. הוא לא נותן להם סיבה לעבור.</p>`
       }
     },
     {
-      h: { en: "Automation, codemods, carrots and sticks", he: "אוטומציה, codemods, גזר ומקל" },
+      h: { en: "Open the pull request for them", he: "לפתוח להם את ה-pull request" },
       body: {
-        en: `<p>The biggest lever: <strong>make the migration nearly free for service teams</strong>. Every hour you ask of 200 teams is 200 hours of resentment.</p>
-<ul>
-<li><strong>Codemods / automated PRs</strong>: a script that rewrites the Helm values, swaps the client library, updates the CI template — and opens the PR for the team (<code>gh pr create</code> in a loop, or tools like Sourcegraph Batch Changes, Renovate, OpenRewrite). The team only reviews and merges.</li>
-<li><strong>Migration office hours</strong> and a dedicated Slack channel, a "migration buddy" from the platform team for hard cases.</li>
-<li><strong>Carrots first</strong>: the new path must be better — faster deploys, free dashboards, cheaper infra billed to the team, fewer pages. "Teams on the new EKS platform get Karpenter and their node costs drop 30%" moves people more than a mandate.</li>
-<li><strong>Sticks later, announced early</strong>: no new services on the old path (radar: Hold), then old path is read-only, then cost of the old path is charged back to remaining teams, then hard shutdown. Each step communicated months in advance.</li>
-</ul>
-<blockquote>💡 Real world: Stripe, Google and others report the same pattern — a central team doing ~80% of the migration work via automation finishes in quarters; a central team that sends "please migrate" emails is still at 70% two years later.</blockquote>`,
-        he: `<p>המנוף הכי גדול: <strong>להפוך את המיגרציה לכמעט חינמית לצוותי השירות</strong>. כל שעה שאתה מבקש מ-200 צוותים היא 200 שעות של טינה.</p>
-<ul>
-<li><strong>Codemods / PRs אוטומטיים</strong>: סקריפט שמשכתב את ה-Helm values, מחליף את ספריית ה-client, מעדכן את ה-CI template — ופותח PR לצוות (<code>gh pr create</code> בלולאה, או כלים כמו Sourcegraph Batch Changes, Renovate, OpenRewrite). הצוות רק עושה review ו-merge.</li>
-<li><strong>Office hours למיגרציה</strong> וערוץ Slack ייעודי, "migration buddy" מצוות ה-platform למקרים הקשים.</li>
-<li><strong>קודם גזר</strong>: הדרך החדשה חייבת להיות טובה יותר — deploys מהירים יותר, דשבורדים בחינם, תשתית זולה יותר שמחויבת לצוות, פחות pages. "צוותים על פלטפורמת ה-EKS החדשה מקבלים Karpenter ועלויות ה-nodes שלהם יורדות ב-30%" מזיז אנשים יותר מהוראה.</li>
-<li><strong>מקל אחר כך, מוכרז מוקדם</strong>: אין שירותים חדשים על הדרך הישנה (radar: Hold), אחר כך הדרך הישנה read-only, אחר כך עלות הדרך הישנה מחויבת לצוותים שנשארו, ואז כיבוי סופי. כל שלב מתוקשר חודשים מראש.</li>
-</ul>
-<blockquote>💡 מהשטח: Stripe, Google ואחרים מדווחים על אותו דפוס — צוות מרכזי שעושה ~80% מעבודת המיגרציה דרך אוטומציה מסיים תוך רבעונים; צוות מרכזי ששולח מיילים של "נא לעבור" עדיין תקוע על 70% אחרי שנתיים.</blockquote>`
+        en: `<p>Teams don't refuse migrations out of spite. They're busy, and one hour that you ask of 200 teams is 200 hours. So the biggest lever is to <strong>make the migration nearly free for them</strong>.</p>
+<p>Write a <strong>codemod</strong>, a script that changes code: it rewrites the Helm values, swaps the client library, updates the CI template, and opens the PR for the team. You can run <code>gh pr create</code> in a loop, or use tools like Sourcegraph Batch Changes, Renovate or OpenRewrite. The team only reviews and merges. For cases that a script can't handle, offer office hours, a dedicated Slack channel, and a "migration buddy" from the platform team.</p>
+<p>Next come the <strong>carrots</strong>. The new path must be better for the team: faster deploys, free dashboards, a smaller infra bill, fewer pages. "Teams on the new EKS platform get Karpenter and their node costs drop 30%" moves people more than a mandate.</p>
+<p>The <strong>sticks</strong> come later, but announce them early. First no new services on the old path (Hold, on the tech radar). Then the old path is read-only, then its cost is charged to the teams that remain, and finally it's shut down. Communicate each step months in advance.</p>
+<blockquote>💡 Real world: the same pattern repeats in many companies. A central team that does most of the migration work itself, with automation, finishes. A central team that sends "please migrate" emails gets stuck in the long tail.</blockquote>
+<p>Even with all this, the curve will flatten near the end. That part needs its own plan.</p>`,
+        he: `<p>צוותים לא מסרבים למיגרציה מתוך רוע. הם עסוקים, ושעה אחת שאתה מבקש מ-200 צוותים היא 200 שעות. לכן המנוף הכי גדול הוא <strong>להפוך את המיגרציה לכמעט חינמית עבורם</strong>.</p>
+<p>כתוב <strong>codemod</strong>, סקריפט שמשנה קוד: הוא משכתב את ה-Helm values, מחליף את ספריית ה-client, מעדכן את ה-CI template, ופותח את ה-PR בשביל הצוות. אפשר להריץ <code>gh pr create</code> בלולאה, או להשתמש בכלים כמו Sourcegraph Batch Changes, Renovate או OpenRewrite. הצוות רק עושה review ו-merge. למקרים שסקריפט לא פותר, הצע office hours, ערוץ Slack ייעודי ו-"migration buddy" מצוות ה-platform.</p>
+<p>אחר כך בא ה<strong>גזר</strong>. הדרך החדשה חייבת להיות טובה יותר לצוות: deploys מהירים יותר, דשבורדים בחינם, חשבון תשתית קטן יותר, פחות pages. "צוותים על פלטפורמת ה-EKS החדשה מקבלים Karpenter, ועלויות ה-nodes שלהם יורדות ב-30%" מזיז אנשים יותר מהוראה מלמעלה.</p>
+<p>ה<strong>מקל</strong> מגיע מאוחר יותר, אבל מכריזים עליו מוקדם. קודם אין שירותים חדשים על הדרך הישנה (Hold ב-tech radar). אחר כך היא read-only, אחר כך העלות שלה מחויבת לצוותים שנשארו, ולבסוף מכבים אותה. על כל שלב מודיעים חודשים מראש.</p>
+<blockquote>💡 מהשטח: אותו דפוס חוזר בהרבה חברות. צוות מרכזי שעושה את רוב עבודת המיגרציה בעצמו, עם אוטומציה, מסיים. צוות מרכזי ששולח מיילים של "נא לעבור" נתקע בזנב הארוך.</blockquote>
+<p>גם עם כל זה, העקומה תשתטח לקראת הסוף. החלק הזה צריך תוכנית משלו.</p>`
       }
     },
     {
-      h: { en: "Deprecation policy and the long tail", he: "Deprecation policy וה-long tail" },
+      h: { en: "The last 10%, and why done means deleted", he: "ה-10% האחרונים, ולמה סיום פירושו מחיקה" },
       body: {
-        en: `<p>The first 70% takes 30% of the time; the last 10% takes the rest. The long tail is: the service nobody owns, the one with a weird protocol, the team that is mid-reorg, the batch job that runs once a quarter. Plan for it:</p>
-<ul>
-<li><strong>A written deprecation policy</strong>, agreed with engineering leadership: announcement ≥ 2 quarters ahead, dates for "no new usage", "read-only", "shutdown", and an exception process (exceptions need a VP sponsor and an end date).</li>
-<li><strong>Find owners for orphans</strong> — via the service catalog, git blame, cost tags. If truly orphaned: the platform team migrates it or proposes deletion ("this cron has not succeeded since March — delete?").</li>
-<li><strong>Do the hard ones yourself</strong>. The Staff engineer often personally migrates the 3 gnarliest services — it de-risks the plan and earns credibility.</li>
-<li><strong>Brownouts</strong> before shutdown: turn the old system off for 1 hour, announced, to flush out unknown consumers. Then 1 day. Then off.</li>
-<li><strong>Finish means deleted</strong>: old cluster destroyed, old client library removed from the dependency tree, old IAM roles gone, old docs archived. Celebrate the deletion, not the 90% mark.</li>
-</ul>`,
-        he: `<p>ה-70% הראשונים לוקחים 30% מהזמן; ה-10% האחרונים לוקחים את כל השאר. ה-long tail זה: השירות שאין לו בעלים, זה עם protocol מוזר, הצוות שבאמצע reorg, ה-batch job שרץ פעם ברבעון. מתכננים לזה:</p>
-<ul>
-<li><strong>Deprecation policy כתובה</strong>, מוסכמת עם הנהלת ה-engineering: הודעה לפחות 2 רבעונים מראש, תאריכים ל"אין שימוש חדש", "read-only", "shutdown", ותהליך חריגות (חריגה צריכה VP sponsor ותאריך סיום).</li>
-<li><strong>למצוא בעלים ליתומים</strong> — דרך ה-service catalog, git blame, cost tags. אם באמת יתום: צוות ה-platform מעביר אותו או מציע למחוק ("ה-cron הזה לא הצליח מאז מרץ — למחוק?").</li>
-<li><strong>את הקשים עושים בעצמך</strong>. ה-Staff engineer הרבה פעמים מעביר בעצמו את 3 השירותים הכי מסובכים — זה מוריד סיכון מהתוכנית וקונה אמינות.</li>
-<li><strong>Brownouts</strong> לפני כיבוי: מכבים את המערכת הישנה לשעה, בהודעה מראש, כדי לחשוף consumers לא ידועים. אחר כך ליום. ואז כיבוי.</li>
-<li><strong>סיום זה מחיקה</strong>: ה-cluster הישן הושמד, ספריית ה-client הישנה הוסרה מעץ התלויות, IAM roles ישנים נמחקו, דוקומנטציה ישנה בארכיון. חוגגים את המחיקה, לא את ה-90%.</li>
-</ul>`
+        en: `<p>The first 70% takes 30% of the time, and the last 10% takes most of the rest. This is the <strong>long tail</strong>: the service nobody owns, the one with a weird protocol, the team in the middle of a reorg, the batch job that runs once a quarter. You know in advance that it will come, so prepare for it.</p>
+<p>Start with a <strong>written deprecation policy</strong>, agreed with engineering leadership. Announce at least 2 quarters ahead, and set dates for "no new usage", "read-only" and "shutdown". Add a process for exceptions, where each one needs a VP sponsor and an end date.</p>
+<p>For orphans, <strong>find an owner</strong> through the service catalog, git blame or cost tags. If there really isn't one, the platform team migrates the service or proposes to delete it: "this cron has not succeeded since March, delete?" And <strong>do the hard ones yourself</strong>. When the Staff engineer personally migrates the 3 gnarliest services, the plan carries less risk and the engineer earns credibility.</p>
+<p>Some users you'll never find by searching. Before the shutdown, run <strong>brownouts</strong>: turn the old system off for 1 hour, announced, and see who complains. Then for 1 day. Then for good.</p>
+<p>And finish means <strong>deleted</strong>: the old cluster destroyed, the old client library out of the dependency tree, the old IAM roles gone, the old docs archived. Celebrate the deletion, not the 90% mark.</p>
+<p>The migration from the beginning, the one stuck at 85%, needs exactly this list: an owner for the batch job, a published date, a brownout, and somebody who deletes the cluster. If you're starting a new one, write the steps, the dual-run and the deprecation dates into a <a href="#/lesson/staff-design-docs">design doc</a> first. For moving traffic safely in each single step, see <a href="#/lesson/rel-deployments">deployment strategies</a>.</p>`,
+        he: `<p>ה-70% הראשונים לוקחים 30% מהזמן, וה-10% האחרונים לוקחים את רוב מה שנשאר. זה ה-<strong>long tail</strong>: השירות שאין לו בעלים, זה עם ה-protocol המוזר, הצוות שנמצא באמצע reorg, וה-batch job שרץ פעם ברבעון. אתה יודע מראש שזה יגיע, אז התכונן.</p>
+<p>התחל מ-<strong>deprecation policy כתובה</strong>, מוסכמת עם הנהלת ה-engineering. הודע לפחות 2 רבעונים מראש, וקבע תאריכים ל"אין שימוש חדש", ל-"read-only" ול-"shutdown". הוסף תהליך לחריגות, שבו כל חריגה צריכה VP sponsor ותאריך סיום.</p>
+<p>ליתומים <strong>מוצאים בעלים</strong> דרך ה-service catalog, git blame או cost tags. אם באמת אין, צוות ה-platform מעביר את השירות או מציע למחוק אותו: "ה-cron הזה לא הצליח מאז מרץ, למחוק?". ו<strong>את הקשים עשה בעצמך</strong>. כש-Staff engineer מעביר בעצמו את 3 השירותים הכי מסובכים, הסיכון בתוכנית יורד והאמינות שלו עולה.</p>
+<p>יש משתמשים שלא תמצא בשום חיפוש. לפני הכיבוי, הרץ <strong>brownouts</strong>: כבה את המערכת הישנה לשעה, בהודעה מראש, וראה מי מתלונן. אחר כך ליום. אחר כך לתמיד.</p>
+<p>וסיום פירושו <strong>מחיקה</strong>: ה-cluster הישן הושמד, ספריית ה-client הישנה יצאה מעץ התלויות, ה-IAM roles הישנים נמחקו, והדוקומנטציה הישנה בארכיון. חוגגים את המחיקה, לא את ה-90%.</p>
+<p>המיגרציה מההתחלה, זו שתקועה על 85%, צריכה בדיוק את הרשימה הזאת: בעלים ל-batch job, תאריך מפורסם, brownout, ומישהו שמוחק את ה-cluster. אם אתה מתחיל אחת חדשה, כתוב קודם את השלבים, את ה-dual-run ואת תאריכי ה-deprecation ב-<a href="#/lesson/staff-design-docs">design doc</a>. על הזזה בטוחה של תעבורה בכל צעד בודד, קרא ב<a href="#/lesson/rel-deployments">אסטרטגיות deployment</a>.</p>`
       }
     }
   ],
@@ -987,57 +1073,70 @@ window.INFRA.lessons.push({
     en: "Staff engineers have no direct reports and still need ten teams to change course: earn trust by solving real problems, align stakeholders 1:1 before the big meeting, write for executives bottom-line-first, disagree openly then commit fully, grow others through mentoring and sponsorship, and know which Staff archetype you're playing.",
     he: "ל-Staff engineers אין כפופים, ועדיין הם צריכים שעשרה צוותים ישנו כיוון: בונים אמון בכך שפותרים בעיות אמיתיות, מיישרים stakeholders אחד על אחד לפני הפגישה הגדולה, כותבים להנהלה עם השורה התחתונה קודם, חולקים בגלוי ואז מתחייבים עד הסוף, מצמיחים אחרים דרך mentoring ו-sponsorship, ויודעים איזה Staff archetype אתה משחק."
   },
+  intro: {
+    en: `<p>You know exactly what's wrong. Thirty services have no SLOs, on-call people get woken up by noise, and you've already designed the fix. There's one problem: the fix has to be done by ten teams, and not a single person in them reports to you. You present it in a big meeting, two product leads object, and the idea quietly dies.</p>
+<p>The design was fine. What was missing is the other half of a Staff engineer's work. In this lesson we'll run the same program again, properly: understand which role you're playing, get people on your side before the meeting, write to executives so that they answer, and keep the trust you've earned.</p>`,
+    he: `<p>אתה יודע בדיוק מה לא בסדר. לשלושים שירותים אין SLOs, אנשי ה-on-call מתעוררים בלילה מרעש, וכבר תכננת את הפתרון. יש רק בעיה אחת: מי שצריך לבצע אותו הם עשרה צוותים, ואף אדם בהם לא כפוף אליך. אתה מציג אותו בפגישה גדולה, שני product leads מתנגדים, והרעיון מת בשקט.</p>
+<p>ה-design היה בסדר. מה שחסר הוא החצי השני של העבודה של Staff engineer. בשיעור הזה נריץ את אותה תוכנית שוב, כמו שצריך: נבין איזה תפקיד אתה ממלא, נגייס אנשים לצידך לפני הפגישה, נכתוב להנהלה כך שתענה, ונשמור על האמון שהרווחת.</p>`
+  },
   analogy: {
     en: "A Staff engineer is like the navigator on a ship, not the captain. The navigator can't order anyone to turn the wheel, but if they have been right about the reefs for two years, the captain turns when they speak. Influence is a bank account: every accurate call, every favour, every problem solved for another team is a deposit; every mandate you push is a withdrawal.",
     he: "Staff engineer הוא כמו הנווט בספינה, לא הקברניט. הנווט לא יכול לפקוד על אף אחד לסובב את ההגה, אבל אם הוא צדק לגבי השוניות שנתיים ברציפות, הקברניט מסובב כשהוא מדבר. השפעה היא חשבון בנק: כל הערכה מדויקת, כל טובה, כל בעיה שפתרת לצוות אחר זו הפקדה; כל הוראה שאתה דוחף זו משיכה."
   },
   sections: [
     {
-      h: { en: "Staff archetypes: which job are you doing?", he: "Staff archetypes: איזו עבודה אתה עושה?" },
+      h: { en: "Which Staff job are you doing?", he: "איזו עבודת Staff אתה עושה?" },
       body: {
-        en: `<p>Will Larson's <em>Staff Engineer</em> describes four common shapes of the role. Most people lean on one or two:</p>
+        en: `<p>"Staff engineer" is one title for several different jobs. In his book <em>Staff Engineer</em>, Will Larson describes four common shapes, called archetypes. Most people lean on one or two of them, so while you read, look for yours:</p>
 <table><tr><th>Archetype</th><th>What they do</th><th>Infra example</th></tr>
 <tr><td><strong>Tech Lead</strong></td><td>Guides the approach and execution of one team or a cluster of teams</td><td>Leads the 3-team platform group building the internal EKS platform</td></tr>
 <tr><td><strong>Architect</strong></td><td>Owns direction and quality across a critical area</td><td>Owns the org's data-streaming architecture: Kafka standards, schemas, multi-region strategy</td></tr>
 <tr><td><strong>Solver</strong></td><td>Parachutes into the hardest, most ambiguous problems</td><td>Fixes the p99 latency regression nobody could crack, then moves on to the cost explosion</td></tr>
 <tr><td><strong>Right Hand</strong></td><td>Extends an executive's attention; operates org-wide on their behalf</td><td>Works with the VP Infra on the reliability program across all of engineering</td></tr></table>
-<p>Knowing your archetype tells you what "good" looks like and what to say no to. A Tech Lead who keeps parachuting into unrelated fires starves their own team; a Solver who tries to own every architecture decision becomes a bottleneck.</p>`,
-        he: `<p>הספר <em>Staff Engineer</em> של Will Larson מתאר ארבע צורות נפוצות של התפקיד. רוב האנשים נשענים על אחת או שתיים:</p>
+<p>Your archetype tells you what "good" looks like, and also what to say no to. A Tech Lead who keeps parachuting into unrelated fires starves their own team. A Solver who tries to own every architecture decision becomes a bottleneck.</p>
+<p>An SLO program across thirty services is closest to the work of a Right Hand: it covers the whole organisation, and it needs an executive's support. All four roles have one thing in common, though. The people who do the work don't report to you, so how do you bring them along?</p>`,
+        he: `<p>"Staff engineer" הוא תואר אחד לכמה עבודות שונות. בספר <em>Staff Engineer</em>, הסופר Will Larson מתאר ארבע צורות נפוצות, שהוא קורא להן archetypes. רוב האנשים נשענים על אחת או שתיים, אז תוך כדי קריאה חפש את שלך:</p>
 <table><tr><th>Archetype</th><th>מה עושים</th><th>דוגמה מהתשתית</th></tr>
 <tr><td><strong>Tech Lead</strong></td><td>מכוון את הגישה והביצוע של צוות אחד או קבוצת צוותים</td><td>מוביל את קבוצת ה-platform של 3 צוותים שבונה את פלטפורמת ה-EKS הפנימית</td></tr>
 <tr><td><strong>Architect</strong></td><td>אחראי על כיוון ואיכות בתחום קריטי</td><td>אחראי על ארכיטקטורת ה-data streaming של הארגון: סטנדרטים ל-Kafka, schemas, אסטרטגיית multi-region</td></tr>
 <tr><td><strong>Solver</strong></td><td>צונח לבעיות הכי קשות ועמומות</td><td>מתקן את רגרסיית ה-p99 latency שאף אחד לא הצליח לפצח, ואז עובר לפיצוץ העלויות</td></tr>
 <tr><td><strong>Right Hand</strong></td><td>מרחיב את תשומת הלב של מנהל בכיר; פועל ברמת הארגון בשמו</td><td>עובד עם ה-VP Infra על תוכנית ה-reliability של כל ה-engineering</td></tr></table>
-<p>לדעת מה ה-archetype שלך אומר לך איך נראה "טוב" ולמה להגיד לא. Tech Lead שכל הזמן צונח לשריפות לא קשורות מרעיב את הצוות שלו; Solver שמנסה להחזיק כל החלטת ארכיטקטורה הופך לצוואר בקבוק.</p>`
+<p>ה-archetype שלך אומר לך איך נראה "טוב", וגם למה להגיד לא. Tech Lead שכל הזמן צונח לשריפות לא קשורות מרעיב את הצוות שלו. Solver שמנסה להחזיק בכל החלטת ארכיטקטורה הופך לצוואר בקבוק.</p>
+<p>תוכנית SLO על שלושים שירותים הכי קרובה לעבודה של Right Hand: היא נוגעת לכל הארגון, והיא צריכה גיבוי של מנהל בכיר. אבל לכל ארבעת התפקידים יש דבר משותף. מי שעושה את העבודה לא כפוף אליך, אז איך מביאים אותו איתך?</p>`
       }
     },
     {
-      h: { en: "Aligning stakeholders", he: "ליישר stakeholders" },
+      h: { en: "Win the meeting before it starts", he: "לנצח בפגישה לפני שהיא מתחילה" },
       body: {
-        en: `<p>Say you want an SLO program across 30 services: every tier-1 service gets SLOs, burn-rate alerts, and an error-budget policy. Nobody reports to you. A playbook:</p>
+        en: `<p>Let's define the goal: every tier-1 service gets SLOs, burn-rate alerts and an error-budget policy. This time we work in five steps, and the big meeting comes only after the third:</p>
 <ol>
-<li><strong>Map stakeholders</strong>: who decides (VP Eng), who does the work (service teams), who can block (product leads who fear feature freezes), who benefits (SRE, support).</li>
-<li><strong>Find what each one wants</strong>. Product wants fewer customer escalations; team leads want fewer pages; the VP wants a reliability number for the board. Frame the program in <em>their</em> terms.</li>
-<li><strong>Go 1:1 before the group meeting</strong> (the "nemawashi" / pre-wiring step). By the time you present, there should be no surprises — the meeting ratifies agreements.</li>
-<li><strong>Start with a coalition of the willing</strong>: 3 teams that want it, make them visibly successful, then use them as the case study.</li>
-<li><strong>Make it easy</strong>: an SLO template, a Terraform module for burn-rate alerts, a dashboard generated automatically. Influence scales with how little you ask of others.</li>
+<li><strong>Map the stakeholders.</strong> Who decides (the VP Eng), who does the work (the service teams), who can block (product leads who fear feature freezes), and who benefits (SRE, support)?</li>
+<li><strong>Find out what each one wants.</strong> Product wants fewer customer escalations, team leads want fewer pages, and the VP wants a reliability number for the board. Describe the program in <em>their</em> terms.</li>
+<li><strong>Talk 1:1 before the group meeting.</strong> This is called pre-wiring, or "nemawashi" in Japanese. By the time you present there should be no surprises, and the meeting only ratifies what was agreed.</li>
+<li><strong>Start with the teams that want it.</strong> Take 3 of them, make them visibly successful, and use them as the case study.</li>
+<li><strong>Make it easy.</strong> Prepare an SLO template, a Terraform module for burn-rate alerts, and a dashboard that's generated automatically. The less you ask of others, the further your influence reaches.</li>
 </ol>
-<blockquote>💡 Real world: "Don't make it about you being right." The goal is the outcome. If a team lead proposes a slightly worse version they'll actually own, that often beats your perfect version they'll resist.</blockquote>`,
-        he: `<p>נניח שאתה רוצה תוכנית SLO על 30 שירותים: לכל שירות tier-1 יהיו SLOs, burn-rate alerts ו-error-budget policy. אף אחד לא כפוף אליך. Playbook:</p>
+<p>In the failed meeting, the two product leads heard about "error budgets" for the first time in front of everybody, and what they heard was "feature freeze". A short talk with each of them beforehand, about fewer customer escalations, would have changed the room.</p>
+<blockquote>💡 Real world: "Don't make it about you being right." The goal is the outcome. If a team lead proposes a slightly worse version that they'll actually own, it often beats your perfect version that they'll resist.</blockquote>
+<p>One person on the map is different from the rest. The VP won't give you 45 minutes, only the time it takes to read an email.</p>`,
+        he: `<p>נגדיר את המטרה: לכל שירות tier-1 יהיו SLOs, burn-rate alerts ו-error-budget policy. הפעם נעבוד בחמישה צעדים, והפגישה הגדולה מגיעה רק אחרי השלישי:</p>
 <ol>
-<li><strong>ממפים stakeholders</strong>: מי מחליט (VP Eng), מי עושה את העבודה (צוותי השירותים), מי יכול לחסום (product leads שחוששים מהקפאת פיצ'רים), מי מרוויח (SRE, support).</li>
-<li><strong>מגלים מה כל אחד רוצה</strong>. Product רוצים פחות escalations מלקוחות; ראשי צוותים רוצים פחות pages; ה-VP רוצה מספר reliability לבורד. ממסגרים את התוכנית במונחים <em>שלהם</em>.</li>
-<li><strong>הולכים אחד על אחד לפני הפגישה הקבוצתית</strong> (שלב ה-"nemawashi" / pre-wiring). כשאתה מציג, לא אמורות להיות הפתעות — הפגישה רק מאשררת הסכמות.</li>
-<li><strong>מתחילים עם קואליציה של מי שרוצה</strong>: 3 צוותים שרוצים את זה, הופכים אותם להצלחה גלויה, ואז משתמשים בהם כ-case study.</li>
-<li><strong>עושים את זה קל</strong>: SLO template, Terraform module ל-burn-rate alerts, דשבורד שנוצר אוטומטית. ההשפעה גדלה ככל שאתה מבקש פחות מאחרים.</li>
+<li><strong>מפה את ה-stakeholders.</strong> מי מחליט (ה-VP Eng), מי עושה את העבודה (צוותי השירותים), מי יכול לחסום (product leads שחוששים מהקפאת פיצ'רים), ומי מרוויח (SRE, support)?</li>
+<li><strong>גלה מה כל אחד רוצה.</strong> ב-product רוצים פחות escalations מלקוחות, ראשי צוותים רוצים פחות pages, וה-VP רוצה מספר reliability לבורד. תאר את התוכנית במונחים <em>שלהם</em>.</li>
+<li><strong>דבר אחד על אחד לפני הפגישה הקבוצתית.</strong> קוראים לזה pre-wiring, או "nemawashi" ביפנית. כשאתה מציג כבר לא אמורות להיות הפתעות, והפגישה רק מאשררת את מה שסוכם.</li>
+<li><strong>התחל מהצוותים שרוצים את זה.</strong> קח 3 כאלה, הפוך אותם להצלחה גלויה, והשתמש בהם כ-case study.</li>
+<li><strong>עשה את זה קל.</strong> הכן SLO template, Terraform module ל-burn-rate alerts, ודשבורד שנוצר אוטומטית. ככל שאתה מבקש פחות מאחרים, ההשפעה שלך מגיעה רחוק יותר.</li>
 </ol>
-<blockquote>💡 מהשטח: "זה לא עניין של מי צודק." המטרה היא התוצאה. אם ראש צוות מציע גרסה קצת פחות טובה שהוא באמת ייקח עליה בעלות, היא הרבה פעמים מנצחת את הגרסה המושלמת שלך שהוא יתנגד לה.</blockquote>`
+<p>בפגישה שנכשלה, שני ה-product leads שמעו על "error budgets" לראשונה מול כולם, ומה שהם שמעו היה "הקפאת פיצ'רים". שיחה קצרה עם כל אחד מהם לפני כן, על פחות escalations מלקוחות, הייתה משנה את האווירה בחדר.</p>
+<blockquote>💡 מהשטח: "זה לא עניין של מי צודק." המטרה היא התוצאה. אם ראש צוות מציע גרסה קצת פחות טובה שהוא באמת ייקח עליה בעלות, היא הרבה פעמים מנצחת את הגרסה המושלמת שלך שהוא יתנגד לה.</blockquote>
+<p>אדם אחד במפה שונה מהשאר. ה-VP לא ייתן לך 45 דקות, רק את הזמן שלוקח לקרוא מייל.</p>`
       }
     },
     {
-      h: { en: "Writing for executives: BLUF", he: "לכתוב להנהלה: BLUF" },
+      h: { en: "Writing to executives: the bottom line comes first", he: "לכתוב להנהלה: השורה התחתונה קודם" },
       body: {
-        en: `<p>Executives read the first three lines. <strong>BLUF — Bottom Line Up Front</strong> (from military writing): the decision or ask first, then the why, then details for those who want them.</p>
+        en: `<p>Executives read the first three lines, so that's where the important part goes. The style is called <strong>BLUF, Bottom Line Up Front</strong>, and it comes from military writing: first the decision or the request, then the reason, then details for those who want them.</p>
+<p>Here's an example from another project, a move from RabbitMQ to MSK. Read only the first three lines and check: do you know what's being asked, and what it costs?</p>
 <pre>Subject: Decision needed by Fri: move event bus to MSK (+$6k/mo)
 
 BLUF: I recommend we replace RabbitMQ with Amazon MSK in Q2.
@@ -1051,8 +1150,11 @@ Risk: cutover. Mitigated by dual-publish; rollback = flag flip.
 If we don't: expect ~1 SEV2/month to continue; fraud project slips.
 
 Details: RFC-042 (link)</pre>
-<p>Rules: numbers over adjectives ("4 SEV2s, 11 hours" not "very unstable"); business impact over tech detail; always state the cost of doing nothing; one ask per message; offer options when you need a decision ("A: full migration Q2, B: payments only, C: defer — my recommendation is A because...").</p>`,
-        he: `<p>הנהלה קוראת את שלוש השורות הראשונות. <strong>BLUF — Bottom Line Up Front</strong> (מהכתיבה הצבאית): ההחלטה או הבקשה קודם, אחר כך הלמה, ואחר כך פרטים למי שרוצה.</p>
+<p>You do. Everything below is there for a reader who hesitates. The reasons are numbers and not adjectives: "4 SEV2s, 11 hours" says more than "very unstable". The technical benefit, 7-day replay, is explained by what the business gets from it. And there's a line about the cost of doing nothing, because "no" also has a price.</p>
+<p>Keep to one request per message. When you need a decision, offer options and say which one you prefer: "A: full migration in Q2, B: payments only, C: defer. I recommend A because...".</p>
+<p>Say the VP reads it, thinks about it, and chooses B. What do you do now?</p>`,
+        he: `<p>הנהלה קוראת את שלוש השורות הראשונות, ולכן שם שמים את מה שחשוב. לסגנון הזה קוראים <strong>BLUF, קיצור של Bottom Line Up Front</strong>, והוא מגיע מהכתיבה הצבאית: קודם ההחלטה או הבקשה, אחר כך הסיבה, ואחר כך פרטים למי שרוצה.</p>
+<p>הנה דוגמה מפרויקט אחר, מעבר מ-RabbitMQ ל-MSK. קרא רק את שלוש השורות הראשונות ובדוק: אתה יודע מה מבקשים, וכמה זה עולה?</p>
 <pre>Subject: Decision needed by Fri: move event bus to MSK (+$6k/mo)
 
 BLUF: I recommend we replace RabbitMQ with Amazon MSK in Q2.
@@ -1066,37 +1168,41 @@ Risk: cutover. Mitigated by dual-publish; rollback = flag flip.
 If we don't: expect ~1 SEV2/month to continue; fraud project slips.
 
 Details: RFC-042 (link)</pre>
-<p>כללים: מספרים במקום שמות תואר ("4 SEV2, 11 שעות" ולא "מאוד לא יציב"); impact עסקי במקום פרטים טכניים; תמיד לציין מה המחיר של לא לעשות כלום; בקשה אחת בהודעה; להציע אופציות כשצריך החלטה ("A: מיגרציה מלאה ב-Q2, B: רק payments, C: לדחות — ההמלצה שלי היא A כי...").</p>`
+<p>אתה יודע. כל מה שמתחת נועד לקורא שמהסס. הסיבות הן מספרים ולא שמות תואר: "4 תקלות SEV2, 11 שעות" אומר יותר מ"מאוד לא יציב". היתרון הטכני, replay של 7 ימים, מוסבר דרך מה שהעסק מקבל ממנו. ויש שורה על המחיר של לא לעשות כלום, כי גם ל"לא" יש מחיר.</p>
+<p>שמור על בקשה אחת בכל הודעה. כשאתה צריך החלטה, הצע אופציות ואמור מה אתה מעדיף: "A: מיגרציה מלאה ב-Q2, B: רק payments, C: לדחות. אני ממליץ על A כי...".</p>
+<p>נניח שה-VP קורא, חושב, ובוחר ב-B. מה אתה עושה עכשיו?</p>`
       }
     },
     {
-      h: { en: "Disagree & commit, mentoring vs sponsoring, managing up", he: "Disagree & commit, mentoring מול sponsoring, ניהול כלפי מעלה" },
+      h: { en: "After the decision: commit, sponsor, manage up", he: "אחרי ההחלטה: להתחייב, לקדם אחרים, לנהל כלפי מעלה" },
       body: {
-        en: `<p><strong>Disagree and commit</strong>: argue your position clearly, with data, while the decision is open. Once the decision-maker decides, commit fully — no quiet sabotage, no "I told you so" in the postmortem. If new data appears, reopen it explicitly. A Staff engineer who keeps relitigating closed decisions loses influence fast.</p>
-<p><strong>Mentoring vs sponsoring</strong>: a mentor gives advice ("here's how I'd structure that design doc"). A sponsor spends their own credibility on someone: puts their name forward to lead the Kafka migration, gives them the stage in the architecture review, says "Noa should own this" in the room they're not in. Staff engineers are expected to do both; sponsorship is what actually grows the next Staff engineers.</p>
-<p><strong>Managing up</strong>:</p>
+        en: `<p>You <strong>disagree and commit</strong>. While a decision is open, argue your position clearly and with data. Once it's made, commit fully, with no quiet sabotage and no "I told you so" in the postmortem. If new data appears, reopen the question explicitly. A Staff engineer who keeps going back to closed decisions loses influence fast.</p>
+<p>Influence also grows through other people. <strong>Mentoring</strong> means giving advice: "here's how I'd structure that design doc". <strong>Sponsoring</strong> means spending your own credibility on someone. You propose them to lead the Kafka migration, give them the stage in the architecture review, and say "Noa should own this" in a room where Noa isn't present. You're expected to do both, but sponsorship is what actually grows the next Staff engineers.</p>
+<p>The last direction is up. <strong>Managing up</strong> comes down to four habits:</p>
 <ul>
-<li>Know your manager's and director's top 3 priorities and connect your work to them.</li>
-<li>No surprises: bad news early, with a plan ("the EKS migration will slip 3 weeks; here's why and what I'm doing").</li>
+<li>Know the top 3 priorities of your manager and your director, and connect your work to them.</li>
+<li>No surprises. Bring bad news early, with a plan: "the EKS migration will slip 3 weeks; here's why and what I'm doing".</li>
 <li>Bring options, not just problems.</li>
-<li>Keep a brag doc / impact log: what you did, the outcome, the numbers. It feeds promotion packets and performance reviews — and your manager will thank you.</li>
-</ul>`,
-        he: `<p><strong>Disagree and commit</strong>: מציגים את העמדה שלך בבהירות, עם דאטה, כל עוד ההחלטה פתוחה. ברגע שמקבל ההחלטות החליט, מתחייבים עד הסוף — בלי סבוטאז' שקט, בלי "אמרתי לכם" ב-postmortem. אם מגיע דאטה חדש, פותחים את זה מחדש במפורש. Staff engineer שכל הזמן מתדיין מחדש על החלטות סגורות מאבד השפעה מהר.</p>
-<p><strong>Mentoring מול sponsoring</strong>: mentor נותן עצות ("ככה הייתי בונה את ה-design doc הזה"). Sponsor מוציא את האמינות שלו על מישהו: מציע את השם שלו להוביל את מיגרציית ה-Kafka, נותן לו את הבמה ב-architecture review, אומר "נועה צריכה להחזיק את זה" בחדר שהיא לא נמצאת בו. מ-Staff engineers מצפים לשניהם; sponsorship זה מה שבאמת מצמיח את ה-Staff engineers הבאים.</p>
-<p><strong>ניהול כלפי מעלה</strong>:</p>
+<li>Keep a brag doc, a log of your impact: what you did, the outcome, the numbers. It feeds promotion packets and performance reviews, and your manager will thank you.</li>
+</ul>
+<p>So let's run the SLO program again. You talk to the product leads first, start with three teams that want it, send the VP a three-line request, and let someone else present the success. The design didn't change, only the way it travelled through the organisation. If you want the details of the program itself, start with <a href="#/lesson/rel-error-budgets">error budgets</a>. To see how this kind of work is judged in interviews, continue to <a href="#/lesson/staff-interview-loop">the Staff+ interview loop</a>.</p>`,
+        he: `<p>אתה עושה <strong>disagree and commit</strong>. כל עוד ההחלטה פתוחה, הצג את העמדה שלך בבהירות ועם דאטה. אחרי שהתקבלה, התחייב עד הסוף, בלי סבוטאז' שקט ובלי "אמרתי לכם" ב-postmortem. אם מגיע דאטה חדש, פתח את השאלה מחדש במפורש. Staff engineer שחוזר שוב ושוב להחלטות סגורות מאבד השפעה מהר.</p>
+<p>השפעה גדלה גם דרך אנשים אחרים. <strong>Mentoring</strong> זה לתת עצות: "ככה הייתי בונה את ה-design doc הזה". <strong>Sponsoring</strong> זה להוציא על מישהו מהאמינות שלך. אתה מציע אותו להוביל את מיגרציית ה-Kafka, נותן לו את הבמה ב-architecture review, ואומר "נועה צריכה להחזיק את זה" בחדר שנועה לא נמצאת בו. מצפים ממך לשניהם, אבל sponsorship הוא מה שבאמת מצמיח את ה-Staff engineers הבאים.</p>
+<p>הכיוון האחרון הוא למעלה. <strong>ניהול כלפי מעלה</strong> מסתכם בארבעה הרגלים:</p>
 <ul>
-<li>לדעת את 3 העדיפויות העליונות של המנהל וה-director שלך ולחבר את העבודה שלך אליהן.</li>
-<li>בלי הפתעות: חדשות רעות מוקדם, עם תוכנית ("מיגרציית ה-EKS תתעכב ב-3 שבועות; הנה למה ומה אני עושה").</li>
-<li>להביא אופציות, לא רק בעיות.</li>
-<li>להחזיק brag doc / impact log: מה עשית, התוצאה, המספרים. זה מזין את חבילות הקידום וה-performance reviews — והמנהל שלך יודה לך.</li>
-</ul>`
+<li>הכר את 3 העדיפויות העליונות של המנהל ושל ה-director שלך, וחבר אליהן את העבודה שלך.</li>
+<li>בלי הפתעות. הבא חדשות רעות מוקדם, עם תוכנית: "מיגרציית ה-EKS תתעכב ב-3 שבועות; הנה למה ומה אני עושה".</li>
+<li>הבא אופציות, לא רק בעיות.</li>
+<li>נהל brag doc, יומן של ה-impact שלך: מה עשית, מה הייתה התוצאה, מה המספרים. הוא מזין את חבילות הקידום ואת ה-performance reviews, והמנהל שלך יודה לך.</li>
+</ul>
+<p>אז בוא נריץ שוב את תוכנית ה-SLO. אתה מדבר קודם עם ה-product leads, מתחיל עם שלושה צוותים שרוצים, שולח ל-VP בקשה של שלוש שורות, ונותן למישהו אחר להציג את ההצלחה. ה-design לא השתנה, רק הדרך שהוא עבר בארגון. לפרטים על התוכנית עצמה, התחל מ-<a href="#/lesson/rel-error-budgets">error budgets</a>. כדי לראות איך שופטים עבודה כזאת בראיונות, המשך אל <a href="#/lesson/staff-interview-loop">לופ הראיונות של Staff+</a>.</p>`
       }
     }
   ],
   diagram: "trust bank:  solve real problems (+)  accurate calls (+)  help other teams (+)\n             mandates (-)  surprises (-)  relitigating decisions (-)\n\nalignment:   map stakeholders -> 1:1 pre-wire -> pilot w/ 3 willing teams -> group decision -> scale with templates",
   handsOn: [
     { cmd: "cp docs/templates/exec-brief.md briefs/2026-11-msk-decision.md", what: { en: "Draft the exec brief in BLUF form: decision/ask in the first two lines, cost of doing nothing, options, link to the RFC.", he: "מנסחים את ה-exec brief בפורמט BLUF: ההחלטה/הבקשה בשתי השורות הראשונות, המחיר של לא לעשות כלום, אופציות, לינק ל-RFC." } },
-    { cmd: "gh search prs --reviewed-by @me --owner my-org --merged \">=2026-07-01\" --json repository --jq '.[].repository.name' | sort | uniq -c | sort -rn", what: { en: "Measure your cross-team footprint for the impact log: which repos and teams did you review for this half?", he: "מודדים את טביעת הרגל חוצת-הצוותים שלך ל-impact log: לאילו repos וצוותים עשית review בחצי הזה?" } },
+    { cmd: "gh search prs --reviewed-by @me --owner my-org --merged-at \">=2026-07-01\" --json repository --jq '.[].repository.name' | sort | uniq -c | sort -rn", what: { en: "Measure your cross-team footprint for the impact log: which repos and teams did you review for this half?", he: "מודדים את טביעת הרגל חוצת-הצוותים שלך ל-impact log: לאילו repos וצוותים עשית review בחצי הזה?" } },
     { cmd: "echo \"$(date +%F) | SLO program | 12/30 tier-1 services with burn-rate alerts | pages -38% for pilot teams\" >> ~/brag-doc.md", what: { en: "Keep a dated impact log with outcomes and numbers — five seconds a week, priceless at promotion time.", he: "מחזיקים impact log עם תאריכים, תוצאות ומספרים — חמש שניות בשבוע, לא יסולא בפז בזמן קידום." } }
   ],
   mnemonic: {
@@ -1175,95 +1281,116 @@ window.INFRA.lessons.push({
     en: "The questions look the same at every level — what changes is the expected scope: Senior solves the problem given, Staff defines the right problem and drives trade-offs, failure modes, cost and migration across teams, Principal shapes multi-year direction for the org. Show scope explicitly or you get levelled down.",
     he: "השאלות נראות אותו דבר בכל רמה — מה שמשתנה זה ה-scope הצפוי: Senior פותר את הבעיה שנתנו לו, Staff מגדיר את הבעיה הנכונה ומוביל trade-offs, failure modes, עלות ומיגרציה בין צוותים, Principal מעצב כיוון רב-שנתי לארגון. תראה scope במפורש, אחרת תקבל level נמוך יותר."
   },
+  intro: {
+    en: `<p>The email from the recruiter sounds good and then disappoints: "The team was very impressed. We'd like to make you an offer, at the Senior level." You interviewed for Staff. You answered every question, the design worked, and the code ran. So what did they not see?</p>
+<p>Interviewers at every level ask nearly the same questions, and they listen for different things. In this lesson we'll look at the loop from their side of the table: what separates Senior, Staff and Principal, what a Staff answer contains that a Senior one leaves out, and how to prepare your own projects and stories in two weeks.</p>`,
+    he: `<p>המייל מה-recruiter מתחיל טוב ואז מאכזב: "הצוות התרשם מאוד. נשמח להציע לך תפקיד, ברמת Senior." התראיינת ל-Staff. ענית על כל שאלה, ה-design עבד, והקוד רץ. אז מה הם לא ראו?</p>
+<p>מראיינים שואלים בכל הרמות כמעט אותן שאלות, ומקשיבים לדברים שונים. בשיעור הזה נסתכל על הלופ מהצד שלהם של השולחן: מה מבדיל בין Senior ל-Staff ול-Principal, מה יש בתשובת Staff שחסר בתשובת Senior, ואיך להכין את הפרויקטים והסיפורים שלך בשבועיים.</p>`
+  },
   analogy: {
     en: "Three chefs get the same request: 'dinner for 200'. The senior chef cooks an excellent meal. The staff chef first asks about allergies, budget, and the venue's kitchen, designs a menu the team can execute in parallel, and has a backup if the oven fails. The principal chef designs how the restaurant group runs catering at all, so every future event goes well. Same request — the interviewers are listening for which chef you are.",
     he: "שלושה שפים מקבלים את אותה בקשה: 'ארוחת ערב ל-200'. השף ה-senior מבשל ארוחה מצוינת. השף ה-staff קודם שואל על אלרגיות, תקציב והמטבח באולם, מתכנן תפריט שהצוות יכול לבצע במקביל, ויש לו גיבוי אם התנור מת. השף ה-principal מתכנן איך רשת המסעדות עושה קייטרינג בכלל, כך שכל אירוע עתידי יצליח. אותה בקשה — המראיינים מקשיבים איזה שף אתה."
   },
   sections: [
     {
-      h: { en: "What changes between levels", he: "מה משתנה בין הרמות" },
+      h: { en: "Same question, different scope", he: "אותה שאלה, scope אחר" },
       body: {
-        en: `<table><tr><th>Signal</th><th>Senior</th><th>Staff</th><th>Principal</th></tr>
+        en: `<p>What changes between the levels is mostly <strong>scope</strong>: how large a problem you can take responsibility for, and how vague it can be when you receive it. Read the table row by row, and in the last row ask which of the three sentences sounds like you:</p>
+<table><tr><th>Signal</th><th>Senior</th><th>Staff</th><th>Principal</th></tr>
 <tr><td>Scope</td><td>Own team / service</td><td>Several teams, an org-wide area (e.g. the K8s platform)</td><td>The whole engineering org or company, multi-year</td></tr>
 <tr><td>Ambiguity</td><td>Clear problem, finds a good solution</td><td>Vague problem; finds the right problem and frames it</td><td>Identifies problems nobody has named yet</td></tr>
 <tr><td>Technical depth</td><td>Deep in their stack</td><td>Deep in one area + broad across infra; knows where depth matters</td><td>Industry-level authority in an area; sets standards</td></tr>
 <tr><td>Influence</td><td>Leads within the team</td><td>Aligns multiple teams without authority</td><td>Aligns executives; shapes org strategy</td></tr>
 <tr><td>Typical story</td><td>"I built the autoscaling for our service"</td><td>"I led the migration of 200 services to EKS"</td><td>"I set the 3-year compute strategy and the build/buy calls behind it"</td></tr></table>
-<p>A typical Staff infra loop (4-6 hours): 1-2 <strong>system design</strong> rounds, a <strong>past project deep dive</strong> (sometimes called "architecture review" or "technical retrospective"), 1-2 <strong>leadership/behavioral</strong> rounds, often a <strong>coding</strong> or practical round (troubleshooting, scripting, infra-as-code) with the same bar as Senior, and a hiring-manager conversation. Interviewers write feedback against a rubric; a hiring committee decides level, not just hire/no-hire.</p>`,
-        he: `<table><tr><th>Signal</th><th>Senior</th><th>Staff</th><th>Principal</th></tr>
+<p>All three people in the last row may be equally good engineers. The Staff sentence isn't more technical, it only includes more teams and more unknowns.</p>
+<p>A typical Staff infra loop takes 4-6 hours. It has 1-2 <strong>system design</strong> rounds, a <strong>past project deep dive</strong> (sometimes called "architecture review" or "technical retrospective") and 1-2 <strong>leadership/behavioral</strong> rounds. Often there's also a <strong>coding</strong> or practical round (troubleshooting, scripting, infra-as-code), with the same bar as for Senior, and a conversation with the hiring manager.</p>
+<p>The interviewers write their feedback against a rubric, and a hiring committee decides the level, not only hire or no-hire. So a good answer without visible scope can end exactly like the email above. Let's see how scope looks in the round where it's easiest to miss.</p>`,
+        he: `<p>מה שמשתנה בין הרמות הוא בעיקר ה-<strong>scope</strong>: על כמה גדולה הבעיה שאתה יכול לקחת עליה אחריות, וכמה עמומה היא יכולה להיות כשהיא מגיעה אליך. קרא את הטבלה שורה אחרי שורה, ובשורה האחרונה שאל איזה משלושת המשפטים נשמע כמוך:</p>
+<table><tr><th>Signal</th><th>Senior</th><th>Staff</th><th>Principal</th></tr>
 <tr><td>Scope</td><td>הצוות / השירות שלו</td><td>כמה צוותים, תחום ברמת הארגון (למשל פלטפורמת ה-K8s)</td><td>כל ה-engineering או החברה, רב-שנתי</td></tr>
 <tr><td>עמימות</td><td>בעיה ברורה, מוצא פתרון טוב</td><td>בעיה עמומה; מוצא את הבעיה הנכונה וממסגר אותה</td><td>מזהה בעיות שאף אחד עוד לא קרא להן בשם</td></tr>
 <tr><td>עומק טכני</td><td>עמוק ב-stack שלו</td><td>עמוק בתחום אחד + רחב על פני התשתית; יודע איפה עומק חשוב</td><td>סמכות ברמת התעשייה בתחום; קובע סטנדרטים</td></tr>
 <tr><td>השפעה</td><td>מוביל בתוך הצוות</td><td>מיישר כמה צוותים בלי סמכות</td><td>מיישר הנהלה; מעצב אסטרטגיה ארגונית</td></tr>
 <tr><td>סיפור טיפוסי</td><td>"בניתי את ה-autoscaling לשירות שלנו"</td><td>"הובלתי את המיגרציה של 200 שירותים ל-EKS"</td><td>"קבעתי את אסטרטגיית ה-compute ל-3 שנים ואת החלטות ה-build/buy מאחוריה"</td></tr></table>
-<p>לופ Staff טיפוסי בתשתית (4-6 שעות): 1-2 סבבי <strong>system design</strong>, <strong>past project deep dive</strong> (לפעמים נקרא "architecture review" או "technical retrospective"), 1-2 סבבי <strong>leadership/behavioral</strong>, הרבה פעמים סבב <strong>coding</strong> או פרקטי (troubleshooting, scripting, infra-as-code) עם אותו רף כמו ל-Senior, ושיחה עם ה-hiring manager. המראיינים כותבים feedback מול rubric; hiring committee מחליט על ה-level, לא רק hire/no-hire.</p>`
+<p>שלושת האנשים בשורה האחרונה יכולים להיות מהנדסים טובים באותה מידה. המשפט של Staff לא טכני יותר, הוא פשוט כולל יותר צוותים ויותר נעלמים.</p>
+<p>לופ Staff טיפוסי בתשתית לוקח בין 4 ל-6 שעות. יש בו סבב או שניים של <strong>system design</strong>, <strong>past project deep dive</strong> (לפעמים קוראים לו "architecture review" או "technical retrospective"), וסבב או שניים של <strong>leadership/behavioral</strong>. הרבה פעמים יש גם סבב <strong>coding</strong> או סבב מעשי (troubleshooting, scripting, infra-as-code) עם אותו רף כמו ל-Senior, ושיחה עם ה-hiring manager.</p>
+<p>המראיינים כותבים feedback מול rubric, ו-hiring committee מחליטה על ה-level, לא רק על hire או no-hire. לכן תשובה טובה בלי scope גלוי יכולה להיגמר בדיוק כמו המייל למעלה. בוא נראה איך scope נראה בסבב שבו הכי קל לפספס אותו.</p>`
       }
     },
     {
-      h: { en: "System design at Staff level", he: "System design ברמת Staff" },
+      h: { en: "System design: what a Staff answer adds", he: "System design: מה תשובת Staff מוסיפה" },
       body: {
-        en: `<p>Same prompt ("design a multi-region metrics platform"), different bar. A Staff answer visibly does all of this:</p>
+        en: `<p>Take the prompt "design a multi-region metrics platform". A Senior and a Staff candidate may draw the same boxes. The Staff answer also does these eight things, and does them out loud:</p>
 <ol>
-<li><strong>Drives the ambiguity</strong>: asks who the users are, scale (series count, ingest rate), retention, query patterns, budget, team size — then <em>states assumptions</em> and moves on. You lead; the interviewer follows.</li>
-<li><strong>Requirements with priorities</strong>: functional + non-functional (availability, latency, cost), and explicit non-goals.</li>
-<li><strong>A simple end-to-end design first</strong>, then deep dives where the risk is (ingest hot spots, high-cardinality, cross-region replication).</li>
-<li><strong>Trade-offs named and decided</strong>: "Mimir vs a managed service: managed wins below X series because of on-call cost; I'd choose..." Not "it depends" without a decision.</li>
-<li><strong>Failure modes</strong>: region loss, a noisy tenant, a bad deploy of the ingester, the metrics system being down during an incident (who monitors the monitor?).</li>
-<li><strong>Cost</strong>: back-of-envelope dollars per month, the main cost driver, and one lever to cut it.</li>
-<li><strong>Migration path</strong>: how you get from today's Prometheus-per-cluster to this, in phases with dual-running.</li>
-<li><strong>Org impact</strong>: who operates it, what teams need to change, how you'd roll it out and drive adoption.</li>
+<li><strong>Drives the ambiguity.</strong> You ask who the users are, and about scale (series count, ingest rate), retention, query patterns, budget and team size. Then you <em>state assumptions</em> and move on. You lead and the interviewer follows.</li>
+<li><strong>Sets priorities.</strong> Functional and non-functional requirements (availability, latency, cost), and explicit non-goals.</li>
+<li><strong>Starts with a simple end-to-end design</strong>, and only then dives into the risky parts: ingest hot spots, high cardinality, cross-region replication.</li>
+<li><strong>Names the trade-offs and decides.</strong> "Mimir vs a managed service: managed wins below X series because of on-call cost; I'd choose...", and never "it depends" without a decision.</li>
+<li><strong>Covers failure modes.</strong> Losing a region, a noisy tenant, a bad deploy of the ingester, and the metrics system itself being down during an incident (who monitors the monitor?).</li>
+<li><strong>Talks about cost.</strong> Rough dollars per month, the main cost driver, and one lever to cut it.</li>
+<li><strong>Gives a migration path</strong> from today's Prometheus-per-cluster to the new platform, in phases, with dual-running.</li>
+<li><strong>Considers the organisation.</strong> Who operates it, what teams have to change, and how you'd roll it out and drive adoption.</li>
 </ol>
-<blockquote>⚠️ Production tip: points 6-8 are where Senior and Staff answers differ most. Many strong engineers design a beautiful target system and never mention cost, migration or who runs it — that reads as Senior. Practise with the cases in <code>#/interview</code> and add these three sections to every one.</blockquote>`,
-        he: `<p>אותה שאלה ("תתכנן metrics platform רב-אזורי"), רף אחר. תשובת Staff עושה את כל זה באופן גלוי:</p>
+<blockquote>⚠️ Production tip: points 6-8 are where Senior and Staff answers differ most. Many strong engineers design a beautiful target system and never mention cost, migration or who runs it, and that reads as Senior. Practise with the cases in <code>#/interview</code> and add these three sections to every one.</blockquote>
+<p>In this round the problem is invented. In the next one it's yours.</p>`,
+        he: `<p>קח את השאלה "תכנן metrics platform רב-אזורי". מועמד Senior ומועמד Staff עשויים לצייר את אותן קופסאות. תשובת Staff עושה גם את שמונת הדברים האלה, ועושה אותם בקול:</p>
 <ol>
-<li><strong>מובילה את העמימות</strong>: שואלת מי המשתמשים, סקייל (מספר series, קצב ingest), retention, דפוסי query, תקציב, גודל צוות — ואז <em>מצהירה על הנחות</em> וממשיכה. אתה מוביל; המראיין עוקב.</li>
-<li><strong>דרישות עם עדיפויות</strong>: functional + non-functional (availability, latency, עלות), ו-non-goals מפורשים.</li>
-<li><strong>Design פשוט מקצה לקצה קודם</strong>, ואז deep dives איפה שהסיכון (hot spots ב-ingest, high-cardinality, replication בין regions).</li>
-<li><strong>Trade-offs עם שם והחלטה</strong>: "Mimir מול שירות מנוהל: מתחת ל-X series המנוהל מנצח בגלל עלות ה-on-call; הייתי בוחר..." לא "it depends" בלי החלטה.</li>
-<li><strong>Failure modes</strong>: נפילת region, tenant רועש, deploy גרוע של ה-ingester, מערכת המטריקות למטה בזמן incident (מי מנטר את המנטר?).</li>
-<li><strong>עלות</strong>: חישוב גס של דולרים לחודש, מה מניע את רוב העלות, ומנוף אחד להוריד אותה.</li>
-<li><strong>Migration path</strong>: איך מגיעים מ-Prometheus לכל cluster של היום לזה, בשלבים עם dual-running.</li>
-<li><strong>Org impact</strong>: מי מתפעל, מה צוותים צריכים לשנות, איך מגלגלים ומניעים אימוץ.</li>
+<li><strong>מובילה את העמימות.</strong> אתה שואל מי המשתמשים, ושואל על סקייל (מספר ה-series, קצב ה-ingest), retention, דפוסי query, תקציב וגודל צוות. אחר כך אתה <em>מצהיר על הנחות</em> וממשיך. אתה מוביל והמראיין עוקב.</li>
+<li><strong>קובעת עדיפויות.</strong> דרישות functional ו-non-functional (availability, latency, עלות), ו-non-goals מפורשים.</li>
+<li><strong>מתחילה מ-design פשוט מקצה לקצה</strong>, ורק אז צוללת לחלקים המסוכנים: hot spots ב-ingest, high cardinality, replication בין regions.</li>
+<li><strong>קוראת ל-trade-offs בשם ומחליטה.</strong> "Mimir מול שירות מנוהל: מתחת ל-X series המנוהל מנצח בגלל עלות ה-on-call; הייתי בוחר...", ואף פעם לא "it depends" בלי החלטה.</li>
+<li><strong>מכסה failure modes.</strong> נפילת region, tenant רועש, deploy גרוע של ה-ingester, ומערכת המטריקות עצמה למטה בזמן incident (מי מנטר את המנטר?).</li>
+<li><strong>מדברת על עלות.</strong> דולרים לחודש בחישוב גס, מה מניע את רוב העלות, ומנוף אחד להוריד אותה.</li>
+<li><strong>נותנת migration path</strong> מה-Prometheus של היום, אחד לכל cluster, לפלטפורמה החדשה, בשלבים ועם dual-running.</li>
+<li><strong>חושבת על הארגון.</strong> מי מתפעל, מה צוותים צריכים לשנות, ואיך מגלגלים את זה ומניעים אימוץ.</li>
 </ol>
-<blockquote>⚠️ טיפ: סעיפים 6-8 הם המקום שבו תשובות Senior ו-Staff הכי שונות. הרבה מהנדסים חזקים מתכננים מערכת יעד יפהפייה ולא מזכירים עלות, מיגרציה או מי מתפעל — וזה נקרא כ-Senior. תתרגל עם ה-cases ב-<code>#/interview</code> ותוסיף את שלושת הסעיפים האלה לכל אחד.</blockquote>`
+<blockquote>⚠️ טיפ: סעיפים 6-8 הם המקום שבו תשובות Senior ו-Staff הכי שונות. הרבה מהנדסים חזקים מתכננים מערכת יעד יפהפייה ולא מזכירים עלות, מיגרציה או מי מתפעל אותה, וזה נקרא כ-Senior. תרגל עם ה-cases ב-<code>#/interview</code> והוסף את שלושת הסעיפים האלה לכל אחד.</blockquote>
+<p>בסבב הזה הבעיה מומצאת. בסבב הבא היא שלך.</p>`
       }
     },
     {
-      h: { en: "Past project deep dive and behavioral rounds", he: "Past project deep dive וסבבי behavioral" },
+      h: { en: "Your project and your stories", he: "הפרויקט שלך והסיפורים שלך" },
       body: {
-        en: `<p><strong>Past project deep dive</strong>: you present one project for ~45 minutes and get drilled. Pick one that shows Staff scope — multi-team, ambiguous start, real trade-offs, measurable result. Prepare:</p>
+        en: `<p>In the <strong>past project deep dive</strong> you present one project for ~45 minutes, and the interviewers drill into it. Don't pick the most impressive technology. Pick the project that shows Staff scope: several teams, a vague start, real trade-offs and a measurable result. Then prepare five things:</p>
 <ul>
-<li>A 2-minute summary: problem, why it mattered (numbers), your role, outcome.</li>
-<li>A diagram you can draw from memory, before and after.</li>
-<li>The 2-3 hardest decisions, the options you rejected and why.</li>
-<li>What went wrong and what you'd do differently — interviewers probe until they find the edge of your knowledge; "I don't know, here's how I'd find out" is fine.</li>
-<li>Your personal contribution vs the team's. "We" for the team's work, "I" for your decisions — be precise.</li>
+<li>A 2-minute summary: the problem, why it mattered (in numbers), your role, the outcome.</li>
+<li>A diagram that you can draw from memory, before and after.</li>
+<li>The 2-3 hardest decisions, with the options you rejected and why.</li>
+<li>What went wrong, and what you'd do differently.</li>
+<li>Your own contribution next to the team's. Say "we" for the team's work and "I" for your decisions, and be precise.</li>
 </ul>
-<p><strong>Behavioral / leadership</strong>: answer in <strong>STAR</strong> (Situation, Task, Action, Result), but add <strong>scope signals</strong>: how many teams, how much money/traffic, how long, who you had to convince, what changed in the org afterwards. Prepare 6-8 stories that cover: conflict with a peer, influencing without authority, a failure/incident you owned, a hard trade-off, mentoring/sponsoring, saying no, driving a long project to completion, changing your mind.</p>`,
-        he: `<p><strong>Past project deep dive</strong>: אתה מציג פרויקט אחד ל-~45 דקות ומקבל חקירה. תבחר אחד שמראה scope של Staff — כמה צוותים, התחלה עמומה, trade-offs אמיתיים, תוצאה מדידה. תכין:</p>
+<p>Expect the questions to continue until they reach the edge of your knowledge. That's their job, not a sign that you're failing. "I don't know, here's how I'd find out" is a fine answer.</p>
+<p>In the <strong>behavioral or leadership</strong> rounds, answer in <strong>STAR</strong>: Situation, Task, Action, Result. For Staff, add <strong>scope signals</strong>: how many teams, how much money or traffic, how long it took, who you had to convince, and what changed in the organisation afterwards.</p>
+<p>Prepare 6-8 stories, so that together they cover conflict with a peer, influencing without authority, a failure or incident you owned, a hard trade-off, mentoring or sponsoring, saying no, driving a long project to completion, and changing your mind.</p>
+<p>So you know what to show. It's just as useful to know what makes interviewers write "Senior" on the form.</p>`,
+        he: `<p>ב-<strong>past project deep dive</strong> אתה מציג פרויקט אחד במשך כ-45 דקות, והמראיינים חופרים בו. אל תבחר את הטכנולוגיה הכי מרשימה. בחר את הפרויקט שמראה scope של Staff: כמה צוותים, התחלה עמומה, trade-offs אמיתיים ותוצאה מדידה. אחר כך הכן חמישה דברים:</p>
 <ul>
-<li>סיכום של 2 דקות: הבעיה, למה זה היה חשוב (מספרים), התפקיד שלך, התוצאה.</li>
+<li>סיכום של 2 דקות: הבעיה, למה היא הייתה חשובה (במספרים), התפקיד שלך, התוצאה.</li>
 <li>דיאגרמה שאתה יכול לצייר מהזיכרון, לפני ואחרי.</li>
-<li>2-3 ההחלטות הכי קשות, האופציות שדחית ולמה.</li>
-<li>מה השתבש ומה היית עושה אחרת — מראיינים חופרים עד שהם מוצאים את קצה הידע שלך; "אני לא יודע, ככה הייתי בודק" זה בסדר גמור.</li>
-<li>התרומה האישית שלך מול של הצוות. "אנחנו" לעבודת הצוות, "אני" להחלטות שלך — תהיה מדויק.</li>
+<li>שתיים או שלוש ההחלטות הכי קשות, עם האופציות שדחית ולמה.</li>
+<li>מה השתבש, ומה היית עושה אחרת.</li>
+<li>התרומה שלך ליד זו של הצוות. אמור "אנחנו" על עבודת הצוות ו"אני" על ההחלטות שלך, והיה מדויק.</li>
 </ul>
-<p><strong>Behavioral / leadership</strong>: עונים ב-<strong>STAR</strong> (Situation, Task, Action, Result), אבל מוסיפים <strong>scope signals</strong>: כמה צוותים, כמה כסף/תעבורה, כמה זמן, את מי היית צריך לשכנע, מה השתנה בארגון אחרי. תכין 6-8 סיפורים שמכסים: קונפליקט עם peer, השפעה בלי סמכות, כשל/incident שלקחת עליו בעלות, trade-off קשה, mentoring/sponsoring, להגיד לא, להוביל פרויקט ארוך עד הסוף, לשנות את דעתך.</p>`
+<p>השאלות ימשיכו עד שהן יגיעו לקצה הידע שלך. זו העבודה של המראיינים, לא סימן שאתה נכשל. "אני לא יודע, ככה הייתי בודק" היא תשובה טובה לגמרי.</p>
+<p>בסבבי <strong>behavioral</strong> או leadership ענה לפי <strong>STAR</strong>, כלומר Situation, Task, Action, Result. ל-Staff הוסף <strong>scope signals</strong>: כמה צוותים, כמה כסף או תעבורה, כמה זמן זה לקח, את מי היית צריך לשכנע, ומה השתנה בארגון אחר כך.</p>
+<p>הכן בין 6 ל-8 סיפורים, כך שיחד הם יכסו קונפליקט עם peer, השפעה בלי סמכות, כישלון או incident שלקחת עליו בעלות, trade-off קשה, mentoring או sponsoring, להגיד לא, להוביל פרויקט ארוך עד הסוף, ולשנות את דעתך.</p>
+<p>אז אתה יודע מה להראות. מועיל לא פחות לדעת מה גורם למראיינים לכתוב "Senior" בטופס.</p>`
       }
     },
     {
-      h: { en: "Why strong candidates get levelled down", he: "למה מועמדים חזקים מקבלים level נמוך יותר" },
+      h: { en: "Why strong candidates get levelled down, and a 2-week plan", he: "למה מועמדים חזקים מקבלים level נמוך יותר, ותוכנית לשבועיים" },
       body: {
-        en: `<ul>
-<li><strong>Waiting to be led</strong> in system design — asking "what should I do next?" instead of driving the agenda.</li>
-<li><strong>No decisions</strong> — listing options and saying "it depends" without choosing and justifying.</li>
-<li><strong>Target-state only</strong> — no cost, no migration path, no operations story.</li>
-<li><strong>Team-sized stories</strong> — every example is within one team; no cross-team influence, no org-level outcome.</li>
-<li><strong>"We" everywhere</strong> — the interviewer can't find what <em>you</em> did.</li>
-<li><strong>No failure stories</strong> — or failures blamed on others. Staff candidates are expected to own mistakes and show what they changed.</li>
-<li><strong>Depth gaps under drilling</strong> — hand-waving when asked "what exactly happens when the Kafka leader for that partition dies?"</li>
+        en: `<p>These are the usual reasons. None of them means that the candidate is weak. In most cases the scope existed and stayed invisible:</p>
+<ul>
+<li><strong>Waiting to be led.</strong> Asking "what should I do next?" in system design instead of driving the agenda.</li>
+<li><strong>No decisions.</strong> Listing options and saying "it depends", without choosing and explaining why.</li>
+<li><strong>Target state only.</strong> No cost, no migration path, nothing about operations.</li>
+<li><strong>Team-sized stories.</strong> Every example stays inside one team, with no influence on others and no result at the level of the organisation.</li>
+<li><strong>"We" everywhere.</strong> The interviewer can't find what <em>you</em> did.</li>
+<li><strong>No failure stories</strong>, or failures that were somebody else's fault. Staff candidates are expected to own mistakes and show what they changed.</li>
+<li><strong>Gaps in depth.</strong> Hand-waving at "what exactly happens when the Kafka leader for that partition dies?"</li>
 </ul>
-<p><strong>A 2-week prep plan</strong> using this app:</p>
+<p>All of these can be fixed with practice. Here is a <strong>2-week plan</strong> that uses this app. The days alternate between collecting material and saying it out loud, because an answer that you've only read tends to fall apart when you speak:</p>
 <table><tr><th>Days</th><th>Focus</th><th>Where</th></tr>
 <tr><td>1-2</td><td>Re-read the Staff track; write your 8 STAR stories with scope numbers</td><td><code>#/track/staff</code></td></tr>
 <tr><td>3-6</td><td>One system design case per day out loud, 45 min, adding cost + migration + org impact sections</td><td><code>#/interview</code></td></tr>
@@ -1271,17 +1398,19 @@ window.INFRA.lessons.push({
 <tr><td>8-9</td><td>Depth refresh on your claimed areas (K8s, networking, data, reliability)</td><td>Kubernetes, Networking, Data, Reliability tracks</td></tr>
 <tr><td>10-11</td><td>Mock interviews with a peer: one design, one behavioral, one deep dive</td><td><code>#/interview</code></td></tr>
 <tr><td>12</td><td>Coding/practical warm-up (keep the Senior bar)</td><td><code>#/interview</code> coding problems</td></tr>
-<tr><td>13-14</td><td>Review notes, sleep, prepare questions for them (team scope, Staff expectations, on-call)</td><td>—</td></tr></table>`,
-        he: `<ul>
-<li><strong>מחכים שיובילו אותך</strong> ב-system design — שואלים "מה לעשות עכשיו?" במקום להוביל את סדר היום.</li>
-<li><strong>אין החלטות</strong> — מונים אופציות ואומרים "it depends" בלי לבחור ולנמק.</li>
-<li><strong>רק מצב יעד</strong> — בלי עלות, בלי migration path, בלי סיפור תפעולי.</li>
-<li><strong>סיפורים בגודל צוות</strong> — כל דוגמה בתוך צוות אחד; אין השפעה חוצת-צוותים, אין תוצאה ברמת הארגון.</li>
-<li><strong>"אנחנו" בכל מקום</strong> — המראיין לא מצליח למצוא מה <em>אתה</em> עשית.</li>
-<li><strong>אין סיפורי כישלון</strong> — או כישלונות שמואשמים בהם אחרים. ממועמדי Staff מצפים לקחת בעלות על טעויות ולהראות מה שינו.</li>
-<li><strong>פערי עומק תחת חקירה</strong> — נפנופי ידיים כשנשאלים "מה בדיוק קורה כשה-Kafka leader של ה-partition הזה מת?"</li>
+<tr><td>13-14</td><td>Review notes, sleep, prepare questions for them (team scope, Staff expectations, on-call)</td><td>—</td></tr></table>
+<p>Let's return to the email. That candidate designed a working system and told good stories, but nobody heard about cost, migration, other teams, or the candidate's own decisions. If you do only one exercise today, take your best project and write one line about each of these. For the stories themselves, <a href="#/lesson/staff-influence">leading without authority</a> and <a href="#/lesson/staff-migrations-at-scale">migrations at scale</a> show what Staff scope looks like in real work.</p>`,
+        he: `<p>אלה הסיבות הרגילות. אף אחת מהן לא אומרת שהמועמד חלש. ברוב המקרים ה-scope היה קיים ונשאר בלתי נראה:</p>
+<ul>
+<li><strong>מחכים שיובילו אותך.</strong> שואלים "מה לעשות עכשיו?" ב-system design במקום להוביל את סדר היום.</li>
+<li><strong>אין החלטות.</strong> מונים אופציות ואומרים "it depends", בלי לבחור ולהסביר למה.</li>
+<li><strong>רק מצב יעד.</strong> בלי עלות, בלי migration path, ובלי מילה על תפעול.</li>
+<li><strong>סיפורים בגודל צוות.</strong> כל דוגמה נשארת בתוך צוות אחד, בלי השפעה על אחרים ובלי תוצאה ברמת הארגון.</li>
+<li><strong>"אנחנו" בכל מקום.</strong> המראיין לא מצליח למצוא מה <em>אתה</em> עשית.</li>
+<li><strong>אין סיפורי כישלון</strong>, או שיש רק כישלונות שמישהו אחר אשם בהם. ממועמדי Staff מצפים לקחת בעלות על טעויות ולהראות מה שינו.</li>
+<li><strong>פערי עומק.</strong> נפנופי ידיים מול השאלה "מה בדיוק קורה כשה-Kafka leader של ה-partition הזה מת?"</li>
 </ul>
-<p><strong>תוכנית הכנה של שבועיים</strong> עם האפליקציה הזאת:</p>
+<p>את כל אלה אפשר לתקן בתרגול. הנה <strong>תוכנית לשבועיים</strong> שמשתמשת באפליקציה הזאת. הימים מתחלפים בין איסוף חומר לבין לומר אותו בקול, כי תשובה שרק קראת נוטה להתפרק כשמדברים:</p>
 <table><tr><th>ימים</th><th>פוקוס</th><th>איפה</th></tr>
 <tr><td>1-2</td><td>לקרוא שוב את מסלול ה-Staff; לכתוב את 8 סיפורי ה-STAR שלך עם מספרי scope</td><td><code>#/track/staff</code></td></tr>
 <tr><td>3-6</td><td>Case אחד של system design ביום בקול רם, 45 דקות, עם סעיפי עלות + מיגרציה + org impact</td><td><code>#/interview</code></td></tr>
@@ -1289,7 +1418,8 @@ window.INFRA.lessons.push({
 <tr><td>8-9</td><td>רענון עומק בתחומים שאתה טוען שאתה חזק בהם (K8s, networking, data, reliability)</td><td>מסלולי Kubernetes, Networking, Data, Reliability</td></tr>
 <tr><td>10-11</td><td>Mock interviews עם חבר: design אחד, behavioral אחד, deep dive אחד</td><td><code>#/interview</code></td></tr>
 <tr><td>12</td><td>חימום coding/פרקטי (שומרים על הרף של Senior)</td><td>בעיות ה-coding ב-<code>#/interview</code></td></tr>
-<tr><td>13-14</td><td>לעבור על הסיכומים, לישון, להכין שאלות אליהם (scope של הצוות, ציפיות מ-Staff, on-call)</td><td>—</td></tr></table>`
+<tr><td>13-14</td><td>לעבור על הסיכומים, לישון, להכין שאלות אליהם (scope של הצוות, ציפיות מ-Staff, on-call)</td><td>—</td></tr></table>
+<p>בחזרה למייל. המועמד הזה תכנן מערכת שעובדת וסיפר סיפורים טובים, אבל אף אחד לא שמע על עלות, על מיגרציה, על צוותים אחרים, או על ההחלטות שלו עצמו. אם תעשה היום רק תרגיל אחד, קח את הפרויקט הכי טוב שלך וכתוב שורה אחת על כל אחד מאלה. לסיפורים עצמם, השיעורים <a href="#/lesson/staff-influence">להוביל בלי סמכות</a> וגם <a href="#/lesson/staff-migrations-at-scale">מיגרציות בסקייל</a> מראים איך scope של Staff נראה בעבודה אמיתית.</p>`
       }
     }
   ],

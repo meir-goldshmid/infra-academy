@@ -13,39 +13,50 @@ INFRA.lessons.push({
     en: "Split the system where the language and the rules change, not where the database tables are: bounded contexts become modules or services, aggregates guard invariants in one transaction, and everything else talks through events and explicit contracts.",
     he: "מפצלים את המערכת איפה שהשפה והחוקים משתנים, לא איפה שהטבלאות נגמרות: bounded contexts הופכים למודולים או שירותים, aggregates שומרים על invariants בטרנזקציה אחת, וכל השאר מדבר דרך events וחוזים מפורשים."
   },
+  intro: {
+    en: `<p>An online travel company split its monolith into services, and the split looked obvious: one service for each main table. Now <code>customer-service</code>, <code>order-service</code> and <code>product-service</code> call each other on every request. Showing one booking needs all three, and a change to a cancellation rule needs three deploys in the right order.</p>
+<p>The company cut the system where the tables end, but the business doesn't work in tables. <strong>Domain-Driven Design</strong> (DDD) is a way to find better lines. In this lesson we'll redraw this company's boundaries step by step: from the words people use, to the rules that must never break, to a workshop that finds the borders, and finally to the decision of what becomes a service at all.</p>`,
+    he: `<p>אתר תיירות פיצל את המונוליט שלו לשירותים, והחלוקה נראתה מובנת מאליה: שירות לכל טבלה ראשית. עכשיו <code>customer-service</code>, <code>order-service</code> ו-<code>product-service</code> קוראים אחד לשני בכל בקשה. כדי להציג הזמנה אחת צריך את שלושתם, ושינוי בחוק ביטולים דורש שלושה deploys בסדר הנכון.</p>
+<p>החברה חתכה את המערכת במקום שבו הטבלאות נגמרות, אבל העסק לא עובד בטבלאות. <strong>Domain-Driven Design</strong>, או DDD, הוא דרך למצוא קווים טובים יותר. בשיעור הזה נצייר מחדש את הגבולות של החברה הזאת צעד אחרי צעד: מהמילים שאנשים משתמשים בהן, דרך החוקים שאסור שיישברו, דרך סדנה שמוצאת את הגבולות, ועד ההחלטה מה בכלל הופך לשירות.</p>`
+  },
   analogy: {
     en: "A hospital uses the word 'patient' everywhere, but it means different things: at reception it's a name, ID and insurance; in surgery it's blood type, allergies and a procedure; in billing it's a payer and a list of charges. If you build one giant Patient object for all three, every department fights over it. DDD says: let each department (bounded context) own its own model of 'patient', translate at the doors, and agree on a few announcements ('patient admitted', 'patient discharged') that everyone can react to.",
     he: "בבית חולים משתמשים במילה 'מטופל' בכל מקום, אבל היא אומרת דברים שונים: בקבלה זה שם, ת.ז וביטוח; בחדר ניתוח זה סוג דם, אלרגיות ופרוצדורה; בהנהלת חשבונות זה משלם ורשימת חיובים. אם בונים אובייקט Patient ענק אחד לשלושתם, כל מחלקה נלחמת עליו. DDD אומר: תן לכל מחלקה (bounded context) מודל משלה של 'מטופל', תתרגם בדלתות, ותסכים על כמה הודעות ('מטופל התקבל', 'מטופל שוחרר') שכולם יכולים להגיב אליהן."
   },
   sections: [
     {
-      h: { en: "Ubiquitous language and subdomains", he: "Ubiquitous language ו-subdomains" },
+      h: { en: "Start with the words, then ask what's worth your effort", he: "מתחילים מהמילים, ואז שואלים במה שווה להשקיע" },
       body: {
-        en: `<p><strong>Ubiquitous language</strong>: inside one context, developers and domain experts use the <em>same</em> words, and those words appear in the code. If the business says "a booking is <em>confirmed</em> once the deposit clears", the code has <code>booking.confirm()</code> and a <code>BookingConfirmed</code> event, not <code>updateStatus(3)</code>.</p>
-<p>Then classify the business into <strong>subdomains</strong>, because they deserve different investment:</p>
+        en: `<p>DDD starts with a simple agreement. Inside one area of the business, developers and domain experts use the <em>same</em> words, and those words appear in the code. This is the <strong>ubiquitous language</strong>. If the business says "a booking is <em>confirmed</em> once the deposit clears", the code has <code>booking.confirm()</code> and a <code>BookingConfirmed</code> event, not <code>updateStatus(3)</code>. A rule that's written in the words of the business can be checked by the people who know the business.</p>
+<p>Next, divide the business itself into parts, called <strong>subdomains</strong>. They don't all deserve the same investment. Look at the last column and compare it with where your best engineers spend their time today:</p>
 <table>
 <tr><th>Subdomain</th><th>What it is</th><th>Example (online travel)</th><th>Strategy</th></tr>
 <tr><td><strong>Core</strong></td><td>What makes you win</td><td>Pricing &amp; availability engine</td><td>Best engineers, rich model, build in-house</td></tr>
 <tr><td><strong>Supporting</strong></td><td>Needed, specific to you, not a differentiator</td><td>Partner onboarding, reviews moderation</td><td>Build simply, CRUD is fine</td></tr>
 <tr><td><strong>Generic</strong></td><td>Solved problem</td><td>Auth, payments, email, invoicing</td><td>Buy / SaaS (Auth0, Stripe, SES)</td></tr>
 </table>
-<blockquote>💡 Real world: the most common principal-level mistake is gold-plating a generic subdomain (a home-grown auth system) while the core domain is a pile of CRUD endpoints. DDD's first gift is telling you where <em>not</em> to spend effort.</blockquote>`,
-        he: `<p><strong>Ubiquitous language</strong>: בתוך context אחד, המפתחים ואנשי הדומיין משתמשים <em>באותן</em> מילים, והמילים האלה מופיעות בקוד. אם הביזנס אומר "הזמנה <em>מאושרת</em> ברגע שהמקדמה עוברת", בקוד יש <code>booking.confirm()</code> ו-event בשם <code>BookingConfirmed</code>, לא <code>updateStatus(3)</code>.</p>
-<p>אחר כך מסווגים את הביזנס ל-<strong>subdomains</strong>, כי כל אחד מצדיק השקעה אחרת:</p>
+<p>For the travel company, customers come because of the prices and the available rooms, so that's the core. Login and invoices must work, but nobody books a hotel because of them.</p>
+<blockquote>💡 Real world: the most common principal-level mistake is gold-plating a generic subdomain (a home-grown auth system) while the core domain is a pile of CRUD endpoints. DDD's first gift is telling you where <em>not</em> to spend effort.</blockquote>
+<p>The words also give us the first hint about boundaries. What happens when two teams use the same word and mean different things?</p>`,
+        he: `<p>DDD מתחיל מהסכמה פשוטה. בתוך תחום אחד של העסק, המפתחים ואנשי הדומיין משתמשים <em>באותן</em> מילים, והמילים האלה מופיעות בקוד. זאת ה-<strong>ubiquitous language</strong>. אם בעסק אומרים "הזמנה <em>מאושרת</em> ברגע שהמקדמה עוברת", בקוד יש <code>booking.confirm()</code> ו-event בשם <code>BookingConfirmed</code>, ולא <code>updateStatus(3)</code>. חוק שכתוב במילים של העסק יכול להיבדק על ידי מי שמכיר את העסק.</p>
+<p>אחר כך מחלקים את העסק עצמו לחלקים, שנקראים <strong>subdomains</strong>. לא כולם מצדיקים אותה השקעה. הסתכל על העמודה האחרונה והשווה אותה למקום שבו המהנדסים הכי טובים שלך עובדים היום:</p>
 <table>
 <tr><th>Subdomain</th><th>מה זה</th><th>דוגמה (אתר תיירות)</th><th>אסטרטגיה</th></tr>
 <tr><td><strong>Core</strong></td><td>מה שגורם לך לנצח</td><td>מנוע תמחור וזמינות</td><td>המהנדסים הכי טובים, מודל עשיר, בונים בבית</td></tr>
 <tr><td><strong>Supporting</strong></td><td>נחוץ וייחודי לך, אבל לא מבדל</td><td>קליטת שותפים, מודרציה של ביקורות</td><td>לבנות פשוט, CRUD זה בסדר</td></tr>
 <tr><td><strong>Generic</strong></td><td>בעיה פתורה</td><td>Auth, תשלומים, מייל, חשבוניות</td><td>לקנות / SaaS (Auth0, Stripe, SES)</td></tr>
 </table>
-<blockquote>💡 מהשטח: הטעות הכי נפוצה ברמת Principal היא להשקיע בטירוף ב-subdomain גנרי (מערכת auth שבנית לבד) בזמן שה-core domain הוא ערימה של CRUD endpoints. המתנה הראשונה של DDD היא להגיד לך איפה <em>לא</em> להשקיע.</blockquote>`
+<p>באתר התיירות, הלקוחות באים בגלל המחירים והחדרים הפנויים, אז זה ה-core. ה-login והחשבוניות חייבים לעבוד, אבל אף אחד לא מזמין מלון בגללם.</p>
+<blockquote>💡 מהשטח: הטעות הכי נפוצה ברמת Principal היא להשקיע בטירוף ב-subdomain גנרי (מערכת auth שבנית לבד) בזמן שה-core domain הוא ערימה של CRUD endpoints. המתנה הראשונה של DDD היא להגיד לך איפה <em>לא</em> להשקיע.</blockquote>
+<p>המילים נותנות לנו גם את הרמז הראשון לגבולות. מה קורה כששני צוותים משתמשים באותה מילה ומתכוונים לדברים שונים?</p>`
       }
     },
     {
-      h: { en: "Bounded contexts and context mapping", he: "Bounded contexts ו-context mapping" },
+      h: { en: "Bounded contexts: one word, three models", he: "Bounded contexts: מילה אחת, שלושה מודלים" },
       body: {
-        en: `<p>A <strong>bounded context</strong> is a boundary inside which a model and its language are consistent. "Product" in <em>Catalog</em> (title, images, SEO) is a different model from "Product" in <em>Inventory</em> (SKU, warehouse, quantity) and in <em>Pricing</em> (base price, rules). Same ID, different models — and that's correct.</p>
-<p>A <strong>context map</strong> documents how contexts relate. The patterns are really about <em>team power and coupling</em>:</p>
+        en: `<p>Ask what a "product" is. In <em>Catalog</em> it's a title, images and SEO. In <em>Inventory</em> it's a SKU, a warehouse and a quantity. In <em>Pricing</em> it's a base price and rules. The usual reaction is to build one Product that holds everything, and then all three teams have to agree on each change to it.</p>
+<p>DDD accepts the difference. Each area gets its own model with the same ID, and that's correct. The border inside which a model and its language stay consistent is called a <strong>bounded context</strong>.</p>
+<p>Contexts still need each other, so the next thing to draw is a <strong>context map</strong>, which shows how they relate. The relations have formal names, but they're really about <em>team power and coupling</em>. For each row, ask who has to adapt to whom:</p>
 <table>
 <tr><th>Pattern</th><th>Meaning</th><th>Use when</th></tr>
 <tr><td>Shared kernel</td><td>Two teams share a small model/library</td><td>Tight collaboration, same release rhythm</td></tr>
@@ -55,13 +66,17 @@ INFRA.lessons.push({
 <tr><td>Open host + published language</td><td>A stable public API/schema for many consumers</td><td>One upstream, many downstreams</td></tr>
 <tr><td>Separate ways</td><td>No integration at all</td><td>Cost of integration &gt; value</td></tr>
 </table>
+<p>Here is a map that uses four of these patterns, with the name of the relation on each arrow:</p>
 <pre>[Catalog] --published language (ProductPublished v2)--&gt; [Search]
 [Ordering] --customer/supplier--&gt; [Pricing]
 [Ordering] --ACL--&gt; [Legacy ERP]   (translate SAP IDocs -&gt; Order)
 [Billing]  --conformist--&gt; [Stripe]</pre>
-<blockquote>⚠️ Production tip: draw the context map before drawing services. If two contexts need a synchronous call for every request and share half their fields, they are probably one context split too early.</blockquote>`,
-        he: `<p><strong>Bounded context</strong> הוא גבול שבתוכו המודל והשפה עקביים. "מוצר" ב-<em>Catalog</em> (כותרת, תמונות, SEO) הוא מודל שונה מ"מוצר" ב-<em>Inventory</em> (SKU, מחסן, כמות) וב-<em>Pricing</em> (מחיר בסיס, חוקים). אותו ID, מודלים שונים — וזה נכון.</p>
-<p><strong>Context map</strong> מתעד איך ה-contexts קשורים. הדפוסים הם בעצם על <em>כוח בין צוותים וצימוד</em>:</p>
+<p>Look at the last two lines. Both face a foreign model that we can't change, and they answer differently. The ERP's model is messy, so an anti-corruption layer (ACL) translates it at the door. Stripe's model is good enough, so Billing simply accepts it and saves the translation.</p>
+<blockquote>⚠️ Production tip: draw the context map before drawing services. If two contexts need a synchronous call for every request and share half their fields, they are probably one context split too early.</blockquote>
+<p>We have borders between the areas. Now let's go inside one of them, where the rules live.</p>`,
+        he: `<p>שאל מה זה "מוצר". ב-<em>Catalog</em> זה כותרת, תמונות ו-SEO. ב-<em>Inventory</em> זה SKU, מחסן וכמות. ב-<em>Pricing</em> זה מחיר בסיס וחוקים. התגובה הרגילה היא לבנות Product אחד שמחזיק הכול, ואז שלושת הצוותים צריכים להסכים על כל שינוי בו.</p>
+<p>DDD מקבל את ההבדל. כל תחום מקבל מודל משלו עם אותו ID, וזה נכון. הגבול שבתוכו המודל והשפה נשארים עקביים נקרא <strong>bounded context</strong>.</p>
+<p>ה-contexts עדיין צריכים אחד את השני, אז הדבר הבא לצייר הוא <strong>context map</strong>, שמראה איך הם קשורים. לקשרים יש שמות רשמיים, אבל בעצם מדובר ב<em>כוח בין צוותים ובצימוד</em>. בכל שורה, שאל מי צריך להתאים את עצמו למי:</p>
 <table>
 <tr><th>דפוס</th><th>משמעות</th><th>מתי</th></tr>
 <tr><td>Shared kernel</td><td>שני צוותים חולקים מודל/ספרייה קטנים</td><td>שיתוף פעולה הדוק, אותו קצב releases</td></tr>
@@ -71,17 +86,21 @@ INFRA.lessons.push({
 <tr><td>Open host + published language</td><td>API/schema ציבורי ויציב להרבה צרכנים</td><td>Upstream אחד, הרבה downstreams</td></tr>
 <tr><td>Separate ways</td><td>בלי אינטגרציה בכלל</td><td>העלות של אינטגרציה גדולה מהערך</td></tr>
 </table>
+<p>הנה מפה שמשתמשת בארבעה מהדפוסים האלה, עם שם הקשר על כל חץ:</p>
 <pre>[Catalog] --published language (ProductPublished v2)--&gt; [Search]
 [Ordering] --customer/supplier--&gt; [Pricing]
 [Ordering] --ACL--&gt; [Legacy ERP]   (translate SAP IDocs -&gt; Order)
 [Billing]  --conformist--&gt; [Stripe]</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תצייר את ה-context map לפני שאתה מצייר שירותים. אם שני contexts צריכים קריאה סינכרונית בכל בקשה וחולקים חצי מהשדות, כנראה שזה context אחד שפוצל מוקדם מדי.</blockquote>`
+<p>הסתכל על שתי השורות האחרונות. בשתיהן יש מודל זר שאנחנו לא יכולים לשנות, והתשובה שונה. המודל של ה-ERP מבולגן, ולכן anti-corruption layer (בקיצור ACL) מתרגם אותו בדלת. המודל של Stripe טוב מספיק, ולכן Billing פשוט מקבל אותו וחוסך את התרגום.</p>
+<blockquote>⚠️ טיפ לפרודקשן: צייר את ה-context map לפני שאתה מצייר שירותים. אם שני contexts צריכים קריאה סינכרונית בכל בקשה וחולקים חצי מהשדות, כנראה שזה context אחד שפוצל מוקדם מדי.</blockquote>
+<p>יש לנו גבולות בין התחומים. עכשיו ניכנס לתוך אחד מהם, למקום שבו גרים החוקים.</p>`
       }
     },
     {
-      h: { en: "Aggregates, entities and value objects", he: "Aggregates, entities ו-value objects" },
+      h: { en: "Who guards the rules? Aggregates", he: "מי שומר על החוקים? Aggregates" },
       body: {
-        en: `<p>An <strong>aggregate</strong> is a cluster of objects changed together in <em>one transaction</em>, with one <strong>root</strong> that enforces the invariants. Outside code may only hold a reference to the root (by ID), never to inner parts.</p>
+        en: `<p>Take a rule: an order has between 1 and 50 lines, and nobody adds a line after it was placed. A rule that must always be true is called an <strong>invariant</strong>. If any piece of code can write to the order lines, sooner or later one of them will break it.</p>
+<p>An <strong>aggregate</strong> prevents that. It's a cluster of objects that change together in <em>one transaction</em>, with one <strong>root</strong> that enforces the invariants. Code outside may hold a reference only to the root, by ID, and never to the parts inside. In the example, look for the places where the order refuses:</p>
 <pre>class Order {                       // aggregate root
   private lines: OrderLine[] = [];
   private status: "DRAFT" | "PLACED" = "DRAFT";
@@ -107,13 +126,13 @@ INFRA.lessons.push({
                              Money.zero("ILS"));
   }
 }</pre>
-<ul>
-<li><strong>Entity</strong>: has identity that survives change (<code>Order#o-81</code> is the same order after you add a line).</li>
-<li><strong>Value object</strong>: defined only by its values, immutable, compared by value (<code>Money(129.00, "ILS")</code>, <code>Address</code>, <code>DateRange</code>). Put behavior and validation here — it kills primitive obsession.</li>
-<li><strong>Rules of thumb</strong>: keep aggregates small; reference other aggregates by ID; one transaction = one aggregate; cross-aggregate consistency is <em>eventual</em>, via domain events.</li>
-</ul>
-<blockquote>💡 Real world: "the customer's credit limit must not be exceeded across all their open orders" is a rule spanning many Order aggregates. Don't make a giant Customer aggregate holding all orders — use a Credit context that reserves credit on <code>OrderPlaced</code> and rejects with a compensating event.</blockquote>`,
-        he: `<p><strong>Aggregate</strong> הוא אשכול של אובייקטים שמשתנים יחד ב<em>טרנזקציה אחת</em>, עם <strong>root</strong> אחד שאוכף את ה-invariants. קוד מבחוץ מחזיק רק reference ל-root (לפי ID), אף פעם לא לחלקים הפנימיים.</p>
+<p>The lines are private, so the only way in is through <code>addLine</code> and <code>place</code>, and both check first. It's impossible to reach an order with 51 lines and the status PLACED. Note also that <code>place</code> returns an event, <code>OrderPlaced</code>, which we'll need in a moment.</p>
+<p>There are two kinds of objects inside. An <strong>entity</strong> has an identity that survives change: <code>Order#o-81</code> is the same order after you add a line. A <strong>value object</strong> is defined only by its values. It's immutable and compared by value, like <code>Money(129.00, "ILS")</code>, <code>Address</code> or <code>DateRange</code>. Put behaviour and validation in value objects, and you'll stop passing bare numbers and strings around, a habit known as primitive obsession.</p>
+<p>How big should an aggregate be? As small as you can. Refer to other aggregates by ID, change one aggregate per transaction, and let consistency between aggregates be <em>eventual</em>, through domain events.</p>
+<blockquote>💡 Real world: "the customer's credit limit must not be exceeded across all their open orders" is a rule spanning many Order aggregates. Don't make a giant Customer aggregate that holds all the orders. Use a Credit context that reserves credit on <code>OrderPlaced</code> and rejects with a compensating event.</blockquote>
+<p>This works well once you know where the borders are. In a real company, how do you find them?</p>`,
+        he: `<p>קח חוק: בהזמנה יש בין 1 ל-50 שורות, ואף אחד לא מוסיף שורה אחרי שהיא בוצעה. חוק שחייב להיות נכון תמיד נקרא <strong>invariant</strong>. אם כל קטע קוד יכול לכתוב לשורות ההזמנה, במוקדם או במאוחר אחד מהם ישבור אותו.</p>
+<p><strong>Aggregate</strong> מונע את זה. הוא אשכול של אובייקטים שמשתנים יחד ב<em>טרנזקציה אחת</em>, עם <strong>root</strong> אחד שאוכף את ה-invariants. קוד מבחוץ מחזיק reference רק ל-root, לפי ID, ואף פעם לא לחלקים שבפנים. בדוגמה, חפש את המקומות שבהם ההזמנה מסרבת:</p>
 <pre>class Order {                       // aggregate root
   private lines: OrderLine[] = [];
   private status: "DRAFT" | "PLACED" = "DRAFT";
@@ -139,51 +158,56 @@ INFRA.lessons.push({
                              Money.zero("ILS"));
   }
 }</pre>
-<ul>
-<li><strong>Entity</strong>: יש לו זהות ששורדת שינויים (<code>Order#o-81</code> היא אותה הזמנה גם אחרי שהוספת שורה).</li>
-<li><strong>Value object</strong>: מוגדר רק לפי הערכים שלו, immutable, משווים לפי ערך (<code>Money(129.00, "ILS")</code>, <code>Address</code>, <code>DateRange</code>). שם שמים התנהגות ו-validation — זה הורג את ה-primitive obsession.</li>
-<li><strong>כללי אצבע</strong>: aggregates קטנים; מפנים ל-aggregates אחרים לפי ID; טרנזקציה אחת = aggregate אחד; עקביות בין aggregates היא <em>eventual</em>, דרך domain events.</li>
-</ul>
-<blockquote>💡 מהשטח: "אסור לחרוג ממסגרת האשראי של הלקוח על פני כל ההזמנות הפתוחות שלו" הוא חוק שחוצה הרבה Order aggregates. אל תבנה Customer aggregate ענק שמחזיק את כל ההזמנות — תשתמש ב-Credit context ששומר אשראי על <code>OrderPlaced</code> ודוחה עם event מפצה.</blockquote>`
+<p>השורות הן private, ולכן הדרך היחידה פנימה היא דרך <code>addLine</code> ו-<code>place</code>, ושתיהן בודקות קודם. אי אפשר להגיע להזמנה עם 51 שורות ובסטטוס PLACED. שים לב גם ש-<code>place</code> מחזירה event בשם <code>OrderPlaced</code>, ועוד רגע נצטרך אותו.</p>
+<p>יש שני סוגי אובייקטים בפנים. ל-<strong>entity</strong> יש זהות ששורדת שינויים: <code>Order#o-81</code> היא אותה הזמנה גם אחרי שהוספת שורה. <strong>Value object</strong> מוגדר רק לפי הערכים שלו. הוא immutable ומשווים אותו לפי ערך, כמו <code>Money(129.00, "ILS")</code>, <code>Address</code> או <code>DateRange</code>. שים התנהגות ו-validation ב-value objects, ותפסיק להעביר ממקום למקום מספרים ומחרוזות חשופים, הרגל שנקרא primitive obsession.</p>
+<p>כמה גדול צריך להיות aggregate? קטן ככל האפשר. הפנה ל-aggregates אחרים לפי ID, שנה aggregate אחד בכל טרנזקציה, ותן לעקביות בין aggregates להיות <em>eventual</em>, דרך domain events.</p>
+<blockquote>💡 מהשטח: "אסור לחרוג ממסגרת האשראי של הלקוח על פני כל ההזמנות הפתוחות שלו" הוא חוק שחוצה הרבה Order aggregates. אל תבנה Customer aggregate ענק שמחזיק את כל ההזמנות. השתמש ב-Credit context ששומר אשראי על <code>OrderPlaced</code> ודוחה עם event מפצה.</blockquote>
+<p>זה עובד טוב כשכבר יודעים איפה הגבולות. בחברה אמיתית, איך מוצאים אותם?</p>`
       }
     },
     {
-      h: { en: "Event storming: finding the boundaries in a room", he: "Event storming: למצוא את הגבולות בחדר אחד" },
+      h: { en: "Event storming: finding the borders in one room", he: "Event storming: למצוא את הגבולות בחדר אחד" },
       body: {
-        en: `<p><strong>Event storming</strong> is a 2–4 hour workshop with engineers and domain experts and a very long wall of sticky notes:</p>
+        en: `<p>You put the people who know the business in front of a very long wall. <strong>Event storming</strong> is a 2–4 hour workshop for engineers and domain experts with a lot of sticky notes. It has five steps:</p>
 <ol>
-<li><strong>Chaotic exploration</strong>: everyone writes domain events in past tense on orange stickies — <em>Cart Checked Out, Payment Authorized, Room Released</em>.</li>
-<li><strong>Timeline</strong>: order them left to right; duplicates and arguments surface hidden complexity (hot spots in red/pink).</li>
-<li><strong>Commands &amp; actors</strong>: blue stickies for what triggers each event (<em>Place Order</em>), yellow for who (<em>Guest, Hotel Manager</em>), purple for policies ("whenever <em>Payment Failed</em>, then <em>Cancel Reservation</em>").</li>
-<li><strong>Aggregates</strong>: group commands/events around the thing that enforces the rule.</li>
-<li><strong>Boundaries</strong>: draw lines where language shifts and where few events cross — those are candidate bounded contexts.</li>
+<li><strong>Chaotic exploration.</strong> Everyone writes domain events, in the past tense, on orange stickies: <em>Cart Checked Out, Payment Authorized, Room Released</em>.</li>
+<li><strong>Timeline.</strong> Order them from left to right. Duplicates and arguments reveal hidden complexity, and you mark those hot spots in red or pink.</li>
+<li><strong>Commands &amp; actors.</strong> Blue stickies show what triggers each event (<em>Place Order</em>), and yellow ones show who does it (<em>Guest, Hotel Manager</em>). Purple is for policies: "whenever <em>Payment Failed</em>, then <em>Cancel Reservation</em>".</li>
+<li><strong>Aggregates.</strong> Group the commands and events around the thing that enforces the rule.</li>
+<li><strong>Boundaries.</strong> Draw lines where the language shifts and where few events cross. These are your candidate bounded contexts.</li>
 </ol>
+<p>Written as text, a small part of the wall looks like this. Round brackets are commands, curly ones are aggregates. Look at what crosses the border at the bottom:</p>
 <pre>[Guest] -&gt; (Place Order) -&gt; {Order} -&gt; OrderPlaced
    policy: whenever OrderPlaced -&gt; (Authorize Payment)
 (Authorize Payment) -&gt; {Payment} -&gt; PaymentAuthorized
    policy: whenever PaymentFailed -&gt; (Cancel Order)
    ------------------ boundary: Ordering | Payments ---</pre>
-<blockquote>💡 Real world: the output that matters is not the wall photo but three artifacts: a glossary per context, a context map, and a short list of hot spots that become design-doc questions.</blockquote>`,
-        he: `<p><strong>Event storming</strong> היא סדנה של 2–4 שעות עם מהנדסים ואנשי דומיין וקיר ארוך מאוד של פתקים:</p>
+<p>Only a few events pass between Ordering and Payments, and neither side needs the other's tables. That's a good border. If you had to draw dozens of arrows across the line, it would be in the wrong place.</p>
+<blockquote>💡 Real world: the output that matters is not the wall photo but three artifacts: a glossary per context, a context map, and a short list of hot spots that become design-doc questions.</blockquote>
+<p>You leave the room with a list of contexts. Should each of them become a service?</p>`,
+        he: `<p>מעמידים את מי שמכיר את העסק מול קיר ארוך מאוד. <strong>Event storming</strong> היא סדנה של 2–4 שעות למהנדסים ולאנשי דומיין, עם הרבה פתקים. יש בה חמישה שלבים:</p>
 <ol>
-<li><strong>חקירה כאוטית</strong>: כל אחד כותב domain events בזמן עבר על פתקים כתומים — <em>Cart Checked Out, Payment Authorized, Room Released</em>.</li>
-<li><strong>ציר זמן</strong>: מסדרים אותם משמאל לימין; כפילויות וויכוחים חושפים מורכבות נסתרת (hot spots באדום/ורוד).</li>
-<li><strong>Commands ושחקנים</strong>: פתקים כחולים למה שמפעיל כל event (<em>Place Order</em>), צהובים למי (<em>אורח, מנהל מלון</em>), סגולים ל-policies ("בכל פעם ש-<em>Payment Failed</em>, אז <em>Cancel Reservation</em>").</li>
-<li><strong>Aggregates</strong>: מקבצים commands ו-events סביב הדבר שאוכף את החוק.</li>
-<li><strong>גבולות</strong>: מותחים קווים איפה שהשפה משתנה ואיפה שמעט events חוצים — אלה המועמדים ל-bounded contexts.</li>
+<li><strong>חקירה כאוטית.</strong> כל אחד כותב domain events, בזמן עבר, על פתקים כתומים: <em>Cart Checked Out, Payment Authorized, Room Released</em>.</li>
+<li><strong>ציר זמן.</strong> מסדרים אותם משמאל לימין. כפילויות וויכוחים חושפים מורכבות נסתרת, ואת ה-hot spots האלה מסמנים באדום או בוורוד.</li>
+<li><strong>Commands ושחקנים.</strong> פתקים כחולים מראים מה מפעיל כל event (<em>Place Order</em>), וצהובים מראים מי עושה את זה (<em>אורח, מנהל מלון</em>). סגול הוא ל-policies: "בכל פעם ש-<em>Payment Failed</em>, אז <em>Cancel Reservation</em>".</li>
+<li><strong>Aggregates.</strong> מקבצים את ה-commands וה-events סביב הדבר שאוכף את החוק.</li>
+<li><strong>גבולות.</strong> מותחים קווים במקום שבו השפה משתנה ובמקום שמעט events חוצים אותו. אלה המועמדים ל-bounded contexts.</li>
 </ol>
+<p>כשכותבים אותו כטקסט, חלק קטן מהקיר נראה ככה. סוגריים עגולים הם commands, ומסולסלים הם aggregates. הסתכל מה חוצה את הגבול שלמטה:</p>
 <pre>[Guest] -&gt; (Place Order) -&gt; {Order} -&gt; OrderPlaced
    policy: whenever OrderPlaced -&gt; (Authorize Payment)
 (Authorize Payment) -&gt; {Payment} -&gt; PaymentAuthorized
    policy: whenever PaymentFailed -&gt; (Cancel Order)
    ------------------ boundary: Ordering | Payments ---</pre>
-<blockquote>💡 מהשטח: התוצר שחשוב הוא לא התמונה של הקיר אלא שלושה דברים: מילון לכל context, context map, ורשימה קצרה של hot spots שהופכים לשאלות ב-design doc.</blockquote>`
+<p>רק מעט events עוברים בין Ordering ל-Payments, ואף צד לא צריך את הטבלאות של השני. זה גבול טוב. אם היית צריך למתוח עשרות חצים מעבר לקו, הוא היה במקום הלא נכון.</p>
+<blockquote>💡 מהשטח: התוצר שחשוב הוא לא התמונה של הקיר אלא שלושה דברים: מילון לכל context, context map, ורשימה קצרה של hot spots שהופכים לשאלות ב-design doc.</blockquote>
+<p>יצאת מהחדר עם רשימה של contexts. האם כל אחד מהם צריך להפוך לשירות?</p>`
       }
     },
     {
-      h: { en: "From contexts to deployables (and the classic mistakes)", he: "מ-contexts ליחידות deploy (והטעויות הקלאסיות)" },
+      h: { en: "Should every context become a service?", he: "האם כל context צריך להיות שירות?" },
       body: {
-        en: `<p>A bounded context is a <em>logical</em> boundary. It can be deployed as a module in a modular monolith, as one service, or (rarely) as a few services. Map it to a deployable based on team ownership, scaling profile and change cadence:</p>
+        en: `<p>No. A bounded context is a <em>logical</em> border. You can deploy it as a module in a modular monolith, as one service, or (rarely) as a few services. The choice depends on team ownership, on load and on how often things change. When most of your answers fall in the middle column, stay with a module:</p>
 <table>
 <tr><th>Signal</th><th>Keep as module</th><th>Extract as service</th></tr>
 <tr><td>Team</td><td>Same team owns neighbors</td><td>Separate team, separate on-call</td></tr>
@@ -192,15 +216,17 @@ INFRA.lessons.push({
 <tr><td>Data</td><td>Shares transactions with neighbors</td><td>Own data, async integration OK</td></tr>
 <tr><td>Compliance</td><td>Same rules</td><td>PCI/PHI scope to isolate</td></tr>
 </table>
-<p><strong>Mistakes that hurt</strong>:</p>
+<p>Notice that "the code is big" isn't in the table. You pay for a service with network calls and with separate data, so it should buy you something specific in return.</p>
+<p>Now we can say what went wrong at the travel company, because it made the most classic mistake of all. Four mistakes are worth recognising:</p>
 <ul>
-<li><strong>Entity-per-service</strong>: a <code>customer-service</code>, <code>order-service</code>, <code>product-service</code> split by nouns. Every use case becomes a distributed join and a chain of sync calls. Split by <em>capability</em> (Ordering, Fulfillment, Pricing), not by table.</li>
-<li><strong>Anemic domain model</strong>: classes with getters/setters and all rules in 2,000-line "service" classes. Invariants get duplicated and broken. Put behavior on the aggregate.</li>
-<li><strong>Shared database between contexts</strong>: kills the boundary silently — one team's migration breaks another's reports.</li>
-<li><strong>DDD everywhere</strong>: tactical patterns (aggregates, repositories, events) in a generic subdomain are ceremony. Use them in the core.</li>
+<li><strong>Entity-per-service.</strong> A <code>customer-service</code>, <code>order-service</code> and <code>product-service</code> are split by nouns. Every use case becomes a distributed join and a chain of sync calls. Split by <em>capability</em> (Ordering, Fulfillment, Pricing), not by table.</li>
+<li><strong>Anemic domain model.</strong> The classes have only getters and setters, and all the rules sit in 2,000-line "service" classes. Invariants get duplicated and then broken. Put the behaviour on the aggregate.</li>
+<li><strong>A shared database between contexts.</strong> It kills the border silently: one team's migration breaks another team's reports.</li>
+<li><strong>DDD everywhere.</strong> In a generic subdomain, the tactical patterns (aggregates, repositories, events) are only ceremony. Use them in the core.</li>
 </ul>
-<blockquote>⚠️ Production tip: enforce module boundaries in a monolith with tooling — ArchUnit (Java), Packwerk (Ruby), dependency-cruiser (TS), import-linter (Python). A boundary that isn't checked in CI erodes within months.</blockquote>`,
-        he: `<p>Bounded context הוא גבול <em>לוגי</em>. אפשר לפרוס אותו כמודול ב-modular monolith, כשירות אחד, או (לעתים רחוקות) ככמה שירותים. ממפים אותו ליחידת deploy לפי בעלות צוותית, פרופיל סקייל וקצב שינוי:</p>
+<blockquote>⚠️ Production tip: enforce module borders in a monolith with tooling: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser (TS), import-linter (Python). A border that isn't checked in CI erodes within months.</blockquote>
+<p>With lines drawn by capability, the travel company shows a booking from Ordering alone, and the cancellation rule lives in one place and ships in one deploy. Payments hears about it through an event. If you remember one sentence, take this one: the language draws the line, the aggregate guards the rule, and events cross the border. To choose the shape that holds these contexts, continue to the <a href="#/lesson/pr-architecture-styles">catalog of architecture styles</a>. For the events between them, see <a href="#/lesson/arch-event-driven">event-driven architecture</a>.</p>`,
+        he: `<p>לא. Bounded context הוא גבול <em>לוגי</em>. אפשר לפרוס אותו כמודול ב-modular monolith, כשירות אחד, או (לעתים רחוקות) ככמה שירותים. הבחירה תלויה בבעלות של הצוותים, בעומס ובקצב השינויים. כשרוב התשובות שלך נופלות בעמודה האמצעית, הישאר עם מודול:</p>
 <table>
 <tr><th>סימן</th><th>להשאיר כמודול</th><th>לחלץ לשירות</th></tr>
 <tr><td>צוות</td><td>אותו צוות אחראי על השכנים</td><td>צוות נפרד, on-call נפרד</td></tr>
@@ -209,14 +235,16 @@ INFRA.lessons.push({
 <tr><td>Data</td><td>חולק טרנזקציות עם השכנים</td><td>Data משלו, אינטגרציה אסינכרונית מספיקה</td></tr>
 <tr><td>Compliance</td><td>אותם חוקים</td><td>Scope של PCI/PHI שצריך לבודד</td></tr>
 </table>
-<p><strong>טעויות שכואבות</strong>:</p>
+<p>שים לב ש"הקוד גדול" לא מופיע בטבלה. על שירות משלמים בקריאות רשת וב-data נפרד, ולכן הוא צריך לתת לך משהו מסוים בתמורה.</p>
+<p>עכשיו אפשר להגיד מה השתבש באתר התיירות, כי הוא עשה את הטעות הכי קלאסית שיש. ארבע טעויות כדאי לזהות:</p>
 <ul>
-<li><strong>Entity-per-service</strong>: <code>customer-service</code>, <code>order-service</code>, <code>product-service</code> מפוצלים לפי שמות עצם. כל use case הופך ל-join מבוזר ולשרשרת קריאות סינכרוניות. מפצלים לפי <em>יכולת</em> (Ordering, Fulfillment, Pricing), לא לפי טבלה.</li>
-<li><strong>Anemic domain model</strong>: מחלקות עם getters/setters וכל החוקים במחלקות "service" של 2,000 שורות. Invariants משוכפלים ונשברים. שים את ההתנהגות על ה-aggregate.</li>
-<li><strong>Database משותף בין contexts</strong>: הורג את הגבול בשקט — מיגרציה של צוות אחד שוברת את הדוחות של צוות אחר.</li>
-<li><strong>DDD בכל מקום</strong>: דפוסים טקטיים (aggregates, repositories, events) ב-subdomain גנרי הם טקס מיותר. משתמשים בהם ב-core.</li>
+<li><strong>Entity-per-service.</strong> השירותים <code>customer-service</code>, <code>order-service</code> ו-<code>product-service</code> מפוצלים לפי שמות עצם. כל use case הופך ל-join מבוזר ולשרשרת של קריאות סינכרוניות. פצל לפי <em>יכולת</em> (Ordering, Fulfillment, Pricing), לא לפי טבלה.</li>
+<li><strong>Anemic domain model.</strong> במחלקות יש רק getters ו-setters, וכל החוקים יושבים במחלקות "service" של 2,000 שורות. ה-invariants משוכפלים ואז נשברים. שים את ההתנהגות על ה-aggregate.</li>
+<li><strong>Database משותף בין contexts.</strong> הוא הורג את הגבול בשקט: מיגרציה של צוות אחד שוברת את הדוחות של צוות אחר.</li>
+<li><strong>DDD בכל מקום.</strong> ב-subdomain גנרי, הדפוסים הטקטיים (aggregates, repositories, events) הם רק טקס. השתמש בהם ב-core.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: תאכוף גבולות מודולים במונוליט עם כלים — ArchUnit (Java), Packwerk (Ruby), dependency-cruiser (TS), import-linter (Python). גבול שלא נבדק ב-CI נשחק תוך כמה חודשים.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: אכוף גבולות בין מודולים במונוליט עם כלים: ArchUnit (Java), Packwerk (Ruby), dependency-cruiser (TS), import-linter (Python). גבול שלא נבדק ב-CI נשחק תוך כמה חודשים.</blockquote>
+<p>כשהקווים עוברים לפי יכולות, אתר התיירות מציג הזמנה מתוך Ordering לבדו, וחוק הביטולים גר במקום אחד ויוצא ב-deploy אחד. Payments שומע על זה דרך event. אם תזכור משפט אחד, קח את זה: השפה מותחת את הקו, ה-aggregate שומר על החוק, ו-events חוצים את הגבול. כדי לבחור את הצורה שתחזיק את ה-contexts האלה, המשך אל <a href="#/lesson/pr-architecture-styles">קטלוג סגנונות הארכיטקטורה</a>. על ה-events שביניהם, קרא על <a href="#/lesson/arch-event-driven">ארכיטקטורת event-driven</a>.</p>`
       }
     }
   ],
@@ -319,15 +347,22 @@ INFRA.lessons.push({
     en: "There is no best architecture, only the best fit for your top 3 architecture characteristics, your team shape and your stage: start with the simplest style that meets them, keep boundaries clean, and evolve deliberately.",
     he: "אין ארכיטקטורה הכי טובה, יש רק את ההתאמה הכי טובה ל-3 מאפייני הארכיטקטורה החשובים לך, למבנה הצוותים ולשלב שבו אתה נמצא: מתחילים בסגנון הכי פשוט שעונה עליהם, שומרים על גבולות נקיים, ומתפתחים בכוונה."
   },
+  intro: {
+    en: `<p>A new product, eight engineers, and a first architecture meeting. One person wants microservices, "because that's how Netflix does it". Another wants serverless, a third says that a monolith is good enough, and after an hour the discussion is about taste.</p>
+<p>All three may be right, for some company. In this lesson we'll turn the argument into a decision. First we'll choose what matters, then walk through the main architecture styles with the price of each one, compare them in one table, and finish with how a system moves from one style to the next as the company grows.</p>`,
+    he: `<p>מוצר חדש, שמונה מהנדסים, ופגישת ארכיטקטורה ראשונה. אחד רוצה microservices, "כי ככה Netflix עושים". אחר רוצה serverless, שלישי אומר שמונוליט מספיק טוב, ואחרי שעה הדיון הוא על טעם.</p>
+<p>שלושתם יכולים להיות צודקים, בחברה מסוימת. בשיעור הזה נהפוך את הוויכוח להחלטה. קודם נבחר מה חשוב, אחר כך נעבור על סגנונות הארכיטקטורה המרכזיים ועל המחיר של כל אחד, נשווה ביניהם בטבלה אחת, ונסיים בשאלה איך מערכת עוברת מסגנון לסגנון כשהחברה גדלה.</p>`
+  },
   analogy: {
     en: "Architecture styles are building types. A studio apartment (monolith) is cheap and everything is one step away, but you can't renovate the kitchen while someone sleeps. An apartment building with separate units (modular monolith) shares plumbing but has walls. A neighborhood of houses (microservices) lets each family renovate freely, but now you need roads, mail delivery and a municipality. A food truck (serverless) appears only when customers come. You don't pick the 'best building' — you pick based on how many people live there and how often they renovate.",
     he: "סגנונות ארכיטקטורה הם סוגי מבנים. דירת סטודיו (monolith) זולה והכול במרחק צעד, אבל אי אפשר לשפץ את המטבח כשמישהו ישן. בניין עם דירות נפרדות (modular monolith) חולק צנרת אבל יש קירות. שכונה של בתים (microservices) נותנת לכל משפחה לשפץ בחופשיות, אבל עכשיו צריך כבישים, דואר ועירייה. Food truck (serverless) מופיע רק כשיש לקוחות. לא בוחרים 'בניין הכי טוב' — בוחרים לפי כמה אנשים גרים שם וכמה פעמים הם משפצים."
   },
   sections: [
     {
-      h: { en: "Start from architecture characteristics", he: "מתחילים ממאפייני הארכיטקטורה" },
+      h: { en: "What are we optimizing for?", he: "למה אנחנו מבצעים אופטימיזציה?" },
       body: {
-        en: `<p>Before naming a style, pick the <strong>top 3 architecture characteristics</strong> ("-ilities") the business actually needs. Choosing all of them is choosing none.</p>
+        en: `<p>Before anyone says the name of a style, agree on the <strong>top 3 architecture characteristics</strong> that the business really needs. These are the words that often end in "-ility": scalability, deployability and so on. Everyone will want all of them, and choosing all of them is choosing none.</p>
+<p>The middle column holds the question to ask in the meeting. The answer pushes you toward the styles on the right, whose names we'll explain in the next sections:</p>
 <table>
 <tr><th>Characteristic</th><th>Question to ask</th><th>Pushes you toward</th></tr>
 <tr><td>Deployability</td><td>How often, how independently?</td><td>Modular monolith → services</td></tr>
@@ -338,8 +373,11 @@ INFRA.lessons.push({
 <tr><td>Extensibility</td><td>Customers add plugins?</td><td>Microkernel</td></tr>
 <tr><td>Auditability</td><td>Must replay history?</td><td>Event-driven + event sourcing</td></tr>
 </table>
-<blockquote>💡 Real world: write the top 3 in the design doc as the decision criteria ("we optimize for deployability, fault isolation and cost, in that order"). Every later debate becomes "which option scores better on these three", not taste.</blockquote>`,
-        he: `<p>לפני שנותנים שם לסגנון, בוחרים את <strong>3 מאפייני הארכיטקטורה</strong> ("-ilities") שהביזנס באמת צריך. מי שבוחר את כולם לא בוחר אף אחד.</p>
+<p>The rows pull in different directions. Simplicity asks for one deployable, and fault isolation asks for many. That's why the order of your three matters as much as the choice.</p>
+<blockquote>💡 Real world: write the top 3 in the design doc as the decision criteria ("we optimize for deployability, fault isolation and cost, in that order"). Every later debate becomes "which option scores better on these three", not taste.</blockquote>
+<p>With the criteria in hand, let's look at the shapes, starting with those that are deployed as one unit.</p>`,
+        he: `<p>לפני שמישהו אומר שם של סגנון, הסכימו על <strong>3 מאפייני הארכיטקטורה</strong> שהעסק באמת צריך. אלה המילים שנגמרות הרבה פעמים ב-"ility": scalability, deployability וכן הלאה. כולם ירצו את כולם, ומי שבוחר את כולם לא בוחר אף אחד.</p>
+<p>בעמודה האמצעית נמצאת השאלה שצריך לשאול בפגישה. התשובה דוחפת אותך לסגנונות שבעמודה האחרונה, ואת השמות שלהם נסביר בסעיפים הבאים:</p>
 <table>
 <tr><th>מאפיין</th><th>השאלה לשאול</th><th>דוחף לכיוון</th></tr>
 <tr><td>Deployability</td><td>כמה פעמים, כמה עצמאי?</td><td>Modular monolith → services</td></tr>
@@ -350,67 +388,71 @@ INFRA.lessons.push({
 <tr><td>Extensibility</td><td>לקוחות מוסיפים plugins?</td><td>Microkernel</td></tr>
 <tr><td>Auditability</td><td>חייבים לשחזר היסטוריה?</td><td>Event-driven + event sourcing</td></tr>
 </table>
-<blockquote>💡 מהשטח: תכתוב את ה-3 ב-design doc כקריטריוני ההחלטה ("אנחנו מבצעים אופטימיזציה ל-deployability, fault isolation ועלות, בסדר הזה"). כל ויכוח אחר כך הופך ל"איזו אופציה מקבלת ציון טוב יותר על השלושה", לא לעניין של טעם.</blockquote>`
+<p>השורות מושכות לכיוונים שונים. פשטות מבקשת יחידת deploy אחת, ו-fault isolation מבקש הרבה. לכן הסדר בין השלושה חשוב לא פחות מהבחירה עצמה.</p>
+<blockquote>💡 מהשטח: כתוב את ה-3 ב-design doc כקריטריוני ההחלטה ("אנחנו מבצעים אופטימיזציה ל-deployability, ל-fault isolation ולעלות, בסדר הזה"). כל ויכוח אחר כך הופך ל"איזו אופציה מקבלת ציון טוב יותר על השלושה", ולא לעניין של טעם.</blockquote>
+<p>יש לנו קריטריונים. עכשיו נסתכל על הצורות, ונתחיל מאלה שעולות כיחידה אחת.</p>`
       }
     },
     {
-      h: { en: "The catalog, part 1: inside one deployable", he: "הקטלוג, חלק 1: בתוך יחידת deploy אחת" },
+      h: { en: "Styles that live in one deployable", he: "סגנונות שחיים ביחידת deploy אחת" },
       body: {
-        en: `<ul>
-<li><strong>Layered (n-tier)</strong> — <code>UI → Service → Repository → DB</code>. Analogy: a layer cake. + Familiar, fast to start. − Changes cut through all layers; business logic leaks everywhere; "sinkhole" layers that just pass calls. Pick for: small CRUD apps, internal tools.</li>
-<li><strong>Hexagonal / ports &amp; adapters</strong> — the domain core in the middle, <em>ports</em> (interfaces) on the edge, <em>adapters</em> plug in (HTTP, Kafka, Postgres, a fake for tests). Analogy: a laptop with USB-C ports. + Domain testable without infra; swap DB or broker. − More interfaces and mapping code. Pick for: core domains with rich rules.</li>
-<li><strong>Clean / onion</strong> — same idea as hexagonal with explicit rings (entities → use cases → interface adapters → frameworks); dependencies point <em>inward only</em>.</li>
-<li><strong>Modular monolith</strong> — one deployable, many modules with enforced boundaries and their own schemas. Analogy: an apartment building. + One deploy, in-process calls, easy refactors, transactions when needed. − One runtime: a memory leak in one module hurts all; scaling is all-or-nothing. Pick for: most new products and teams under ~30–50 engineers.</li>
-<li><strong>Microkernel / plugin</strong> — a minimal core plus plugins via a stable extension API. Analogy: a browser and its extensions. Examples: VS Code, Jenkins, Kubernetes (CRDs + controllers), Envoy filters. Pick for: products customers extend.</li>
-</ul>
+        en: `<p>The style most people start with is <strong>layered (n-tier)</strong>: <code>UI → Service → Repository → DB</code>, like a layer cake. It's familiar and fast to start. The trouble comes later. One change cuts through all the layers, business logic leaks into every one of them, and some layers become a "sinkhole" that only passes calls on. It suits small CRUD apps and internal tools.</p>
+<p>When the rules of the business are the hard part, protect them. In <strong>hexagonal</strong> architecture, also called <strong>ports &amp; adapters</strong>, the domain sits in the middle. On its edge are <em>ports</em>, which are interfaces, and <em>adapters</em> plug into them the way devices plug into the USB-C ports of a laptop: HTTP, Kafka, Postgres, or a fake for tests. In the drawing, notice that the domain itself does no I/O:</p>
 <pre>          +---------------------------+
  HTTP --&gt; | adapter | port |          |
  Kafka -&gt; | adapter | port |  DOMAIN  |
           |         | port | (no I/O) | -- port --&gt; Postgres adapter
-          +---------------------------+ -- port --&gt; FakeRepo (tests)</pre>`,
-        he: `<ul>
-<li><strong>Layered (n-tier)</strong> — <code>UI → Service → Repository → DB</code>. אנלוגיה: עוגת שכבות. + מוכר, מהיר להתחיל. − שינויים חוצים את כל השכבות; לוגיקה עסקית דולפת לכל מקום; שכבות "בור" שרק מעבירות קריאות. מתאים ל: אפליקציות CRUD קטנות, כלים פנימיים.</li>
-<li><strong>Hexagonal / ports &amp; adapters</strong> — ה-domain במרכז, <em>ports</em> (interfaces) בקצוות, <em>adapters</em> מתחברים (HTTP, Kafka, Postgres, fake לבדיקות). אנלוגיה: לפטופ עם חיבורי USB-C. + הדומיין נבדק בלי תשתית; אפשר להחליף DB או broker. − יותר interfaces וקוד מיפוי. מתאים ל: core domains עם הרבה חוקים.</li>
-<li><strong>Clean / onion</strong> — אותו רעיון כמו hexagonal עם טבעות מפורשות (entities ← use cases ← interface adapters ← frameworks); התלויות מצביעות <em>רק פנימה</em>.</li>
-<li><strong>Modular monolith</strong> — יחידת deploy אחת, הרבה מודולים עם גבולות נאכפים ו-schemas משלהם. אנלוגיה: בניין דירות. + deploy אחד, קריאות in-process, refactor קל, טרנזקציות כשצריך. − runtime אחד: memory leak במודול אחד פוגע בכולם; הסקייל הוא הכול-או-כלום. מתאים ל: רוב המוצרים החדשים וצוותים של עד ~30–50 מהנדסים.</li>
-<li><strong>Microkernel / plugin</strong> — core מינימלי ועוד plugins דרך extension API יציב. אנלוגיה: דפדפן וה-extensions שלו. דוגמאות: VS Code, Jenkins, Kubernetes (CRDs + controllers), Envoy filters. מתאים ל: מוצרים שהלקוחות מרחיבים.</li>
-</ul>
+          +---------------------------+ -- port --&gt; FakeRepo (tests)</pre>
+<p>The two lines on the right are the benefit. Postgres and the fake repository plug into the same kind of port, so you can test the domain without any infrastructure, and replace the DB or the broker later. The cost is more interfaces and mapping code, so keep it for core domains with rich rules. <strong>Clean / onion</strong> is the same idea with explicit rings (entities → use cases → interface adapters → frameworks), where dependencies point <em>inward only</em>.</p>
+<p>A <strong>modular monolith</strong> is one deployable with many modules, each with an enforced border and its own schema, like an apartment building. You get one deploy, in-process calls, easy refactors, and transactions when you need them. You also share one runtime: a memory leak in one module hurts everybody, and you scale everything or nothing. It fits most new products and teams under ~30–50 engineers.</p>
+<p>The last one is <strong>microkernel / plugin</strong>: a minimal core, with plugins that connect through a stable extension API, like a browser and its extensions. VS Code, Jenkins, Kubernetes (CRDs + controllers) and Envoy filters all work this way. Pick it for products that customers extend.</p>
+<p>All of these share one limit: a single unit to deploy. What do you get, and what do you pay, when you split it?</p>`,
+        he: `<p>הסגנון שרוב האנשים מתחילים ממנו הוא <strong>layered (n-tier)</strong>: <code>UI → Service → Repository → DB</code>, כמו עוגת שכבות. הוא מוכר ומהיר להתחלה. הצרות מגיעות אחר כך. שינוי אחד חוצה את כל השכבות, לוגיקה עסקית דולפת לכל אחת מהן, ויש שכבות שהופכות ל"בור" שרק מעביר קריאות הלאה. הוא מתאים לאפליקציות CRUD קטנות ולכלים פנימיים.</p>
+<p>כשהחוקים של העסק הם החלק הקשה, הגן עליהם. בארכיטקטורת <strong>hexagonal</strong>, שנקראת גם <strong>ports &amp; adapters</strong>, ה-domain נמצא במרכז. בקצה שלו יש <em>ports</em>, שהם interfaces, ואליהם מתחברים <em>adapters</em> כמו שמכשירים מתחברים לחיבורי USB-C של לפטופ: HTTP, Kafka, Postgres, או fake לבדיקות. בציור, שים לב שה-domain עצמו לא עושה שום I/O:</p>
 <pre>          +---------------------------+
  HTTP --&gt; | adapter | port |          |
  Kafka -&gt; | adapter | port |  DOMAIN  |
           |         | port | (no I/O) | -- port --&gt; Postgres adapter
-          +---------------------------+ -- port --&gt; FakeRepo (tests)</pre>`
+          +---------------------------+ -- port --&gt; FakeRepo (tests)</pre>
+<p>שתי השורות מימין הן התועלת. Postgres וה-repository המזויף מתחברים לאותו סוג של port, ולכן אפשר לבדוק את ה-domain בלי שום תשתית, ולהחליף בהמשך את ה-DB או את ה-broker. המחיר הוא יותר interfaces וקוד מיפוי, אז שמור את זה ל-core domains עם הרבה חוקים. <strong>Clean / onion</strong> הוא אותו רעיון עם טבעות מפורשות (entities ← use cases ← interface adapters ← frameworks), שבו התלויות מצביעות <em>רק פנימה</em>.</p>
+<p><strong>Modular monolith</strong> הוא יחידת deploy אחת עם הרבה מודולים, לכל אחד גבול נאכף ו-schema משלו, כמו בניין דירות. מקבלים deploy אחד, קריאות in-process, refactor קל, וטרנזקציות כשצריך. מקבלים גם runtime אחד משותף: memory leak במודול אחד פוגע בכולם, והסקייל הוא הכול או כלום. הוא מתאים לרוב המוצרים החדשים ולצוותים של עד ~30–50 מהנדסים.</p>
+<p>האחרון הוא <strong>microkernel / plugin</strong>: core מינימלי, ו-plugins שמתחברים דרך extension API יציב, כמו דפדפן וה-extensions שלו. ככה עובדים VS Code, Jenkins, Kubernetes (עם CRDs ו-controllers) וגם Envoy filters. בחר בו למוצרים שהלקוחות מרחיבים.</p>
+<p>לכל אלה יש מגבלה משותפת: יחידה אחת שעולה בבת אחת. מה מקבלים, ומה משלמים, כשמפצלים אותה?</p>`
       }
     },
     {
-      h: { en: "The catalog, part 2: distributed styles", he: "הקטלוג, חלק 2: סגנונות מבוזרים" },
+      h: { en: "Styles that split the system", he: "סגנונות שמפצלים את המערכת" },
       body: {
-        en: `<ul>
-<li><strong>Service-based</strong> — 4–12 coarse-grained domain services, often sharing one database. Analogy: a few departments in one building. The pragmatic middle ground; underrated.</li>
-<li><strong>Microservices</strong> — many small services, each owning its data, deployed independently. Analogy: a neighborhood of houses. + Independent deploys and scaling, fault isolation, team autonomy. − Network calls, distributed data, observability and platform cost; needs mature CI/CD, tracing and on-call.</li>
-<li><strong>Event-driven</strong> — components react to events through a broker (broker topology) or a central mediator/orchestrator. + Loose coupling, elastic, natural audit trail. − Eventual consistency, harder debugging, schema evolution.</li>
-<li><strong>Serverless</strong> — functions and managed services (Lambda, Cloud Run, Step Functions, DynamoDB). Analogy: a food truck. + Scale to zero, no servers, pay per use. − Cold starts, execution limits, vendor lock-in, cost at steady high load.</li>
-<li><strong>Space-based</strong> — processing units with in-memory data grids (Hazelcast, Apache Ignite), async write-behind to the DB. For extreme spikes (ticket sales, auctions). − Complex, expensive, hard to test.</li>
-<li><strong>Cell-based</strong> — the whole stack replicated into independent cells, each serving a slice of customers, behind a thin router. + Blast radius = one cell. − Duplication, routing and cell-migration tooling.</li>
-<li><strong>Pipeline (pipes &amp; filters)</strong> — stages transform a stream: ETL, CI/CD, media transcoding, Unix pipes.</li>
+        en: `<p>The smallest step is <strong>service-based</strong>: 4–12 coarse-grained domain services, often with one shared database, like a few departments in one building. It's the pragmatic middle ground, and an underrated one.</p>
+<p><strong>Microservices</strong> go all the way: many small services, each one owning its data and deployed on its own, like a neighborhood of houses. You gain independent deploys and scaling, fault isolation and team autonomy. You pay with network calls, distributed data, and the cost of observability and a platform, and you need mature CI/CD, tracing and on-call.</p>
+<p>In <strong>event-driven</strong> systems, components react to events instead of calling each other. The events pass through a broker, or a central mediator (orchestrator) directs the flow. Coupling is loose, scaling is elastic, and you get an audit trail for free. The cost is eventual consistency, harder debugging, and event schemas that have to evolve carefully.</p>
+<p><strong>Serverless</strong> gives the machines to the provider: functions and managed services such as Lambda, Cloud Run, Step Functions and DynamoDB. Like a food truck, it's there only when customers come, so it scales to zero and you pay per use. In return you accept cold starts, execution limits, vendor lock-in, and a high cost when the load is high and steady.</p>
+<p>The last three are for special needs:</p>
+<ul>
+<li><strong>Space-based:</strong> processing units with in-memory data grids (Hazelcast, Apache Ignite) that write to the DB later (async write-behind). It handles extreme spikes such as ticket sales and auctions, and it's complex, expensive and hard to test.</li>
+<li><strong>Cell-based:</strong> the whole stack is copied into independent cells behind a thin router, and each cell serves a slice of the customers. A failure hurts one cell only. You pay with duplication, routing, and tooling to move customers between cells.</li>
+<li><strong>Pipeline (pipes &amp; filters):</strong> stages that transform a stream, as in ETL, CI/CD, media transcoding and Unix pipes.</li>
 </ul>
-<blockquote>⚠️ Production tip: "microservices" is an <em>organizational</em> scaling tool first. If you don't have multiple teams blocked on each other's releases, you're paying the distributed-systems tax without the benefit.</blockquote>`,
-        he: `<ul>
-<li><strong>Service-based</strong> — 4–12 שירותי דומיין גסים, הרבה פעמים עם database אחד משותף. אנלוגיה: כמה מחלקות באותו בניין. דרך האמצע הפרגמטית; מוערכת פחות ממה שמגיע לה.</li>
-<li><strong>Microservices</strong> — הרבה שירותים קטנים, כל אחד מחזיק את ה-data שלו, עם deploy עצמאי. אנלוגיה: שכונה של בתים. + deploy וסקייל עצמאיים, fault isolation, אוטונומיה לצוותים. − קריאות רשת, data מבוזר, עלות observability ופלטפורמה; צריך CI/CD בוגר, tracing ו-on-call.</li>
-<li><strong>Event-driven</strong> — רכיבים מגיבים ל-events דרך broker (broker topology) או mediator/orchestrator מרכזי. + צימוד רופף, אלסטי, audit trail טבעי. − Eventual consistency, דיבאג קשה יותר, התפתחות schemas.</li>
-<li><strong>Serverless</strong> — פונקציות ושירותים מנוהלים (Lambda, Cloud Run, Step Functions, DynamoDB). אנלוגיה: food truck. + scale to zero, בלי שרתים, משלמים לפי שימוש. − Cold starts, מגבלות ריצה, vendor lock-in, עלות בעומס גבוה וקבוע.</li>
-<li><strong>Space-based</strong> — יחידות עיבוד עם in-memory data grids (Hazelcast, Apache Ignite), וכתיבה אסינכרונית (write-behind) ל-DB. לקפיצות קיצוניות (מכירת כרטיסים, מכרזים). − מורכב, יקר, קשה לבדיקה.</li>
-<li><strong>Cell-based</strong> — כל ה-stack משוכפל ל-cells עצמאיים, כל אחד משרת פרוסה של לקוחות, מאחורי router דק. + blast radius = cell אחד. − שכפול, routing וכלים להעברת לקוחות בין cells.</li>
-<li><strong>Pipeline (pipes &amp; filters)</strong> — שלבים שמעבדים זרם: ETL, CI/CD, transcoding של מדיה, Unix pipes.</li>
+<blockquote>⚠️ Production tip: "microservices" is an <em>organizational</em> scaling tool first. If you don't have multiple teams blocked on each other's releases, you're paying the distributed-systems tax without the benefit.</blockquote>
+<p>That's a lot of options for one meeting. Let's put them side by side.</p>`,
+        he: `<p>הצעד הכי קטן הוא <strong>service-based</strong>: 4–12 שירותי דומיין גסים, הרבה פעמים עם database אחד משותף, כמו כמה מחלקות באותו בניין. זו דרך האמצע הפרגמטית, והיא מוערכת פחות ממה שמגיע לה.</p>
+<p><strong>Microservices</strong> הולכים עד הסוף: הרבה שירותים קטנים, כל אחד מחזיק את ה-data שלו ועולה לבד, כמו שכונה של בתים. מרוויחים deploy וסקייל עצמאיים, fault isolation ואוטונומיה לצוותים. משלמים בקריאות רשת, ב-data מבוזר, ובעלות של observability ופלטפורמה, וצריך CI/CD בוגר, tracing ו-on-call.</p>
+<p>במערכות <strong>event-driven</strong> הרכיבים מגיבים ל-events במקום לקרוא אחד לשני. ה-events עוברים דרך broker, או ש-mediator מרכזי (orchestrator) מנהל את הזרימה. הצימוד רופף, הסקייל אלסטי, ומקבלים audit trail בחינם. המחיר הוא eventual consistency, דיבאג קשה יותר, ו-schemas של events שצריך לשנות בזהירות.</p>
+<p><strong>Serverless</strong> משאיר את המכונות אצל הספק: פונקציות ושירותים מנוהלים כמו Lambda, Cloud Run, Step Functions ו-DynamoDB. כמו food truck, הוא שם רק כשבאים לקוחות, אז הוא יורד לאפס ומשלמים לפי שימוש. בתמורה מקבלים cold starts, מגבלות ריצה, vendor lock-in, ועלות גבוהה כשהעומס גבוה וקבוע.</p>
+<p>שלושת האחרונים הם לצרכים מיוחדים:</p>
+<ul>
+<li><strong>Space-based:</strong> יחידות עיבוד עם in-memory data grids (Hazelcast, Apache Ignite), שכותבות ל-DB מאוחר יותר (write-behind אסינכרוני). מתאים לקפיצות קיצוניות כמו מכירת כרטיסים ומכירות פומביות, והוא מורכב, יקר וקשה לבדיקה.</li>
+<li><strong>Cell-based:</strong> כל ה-stack משוכפל ל-cells עצמאיים מאחורי router דק, וכל cell משרת פרוסה של הלקוחות. כשל פוגע ב-cell אחד בלבד. משלמים בשכפול, ב-routing ובכלים להעברת לקוחות בין cells.</li>
+<li><strong>Pipeline (pipes &amp; filters):</strong> שלבים שמעבדים זרם, כמו ב-ETL, ב-CI/CD, ב-transcoding של מדיה וב-Unix pipes.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: "microservices" הוא קודם כל כלי לסקייל <em>ארגוני</em>. אם אין לך כמה צוותים שחוסמים אחד את ה-releases של השני, אתה משלם את מס המערכות המבוזרות בלי לקבל את התועלת.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: "microservices" הוא קודם כל כלי לסקייל <em>ארגוני</em>. אם אין לך כמה צוותים שחוסמים אחד את ה-releases של השני, אתה משלם את מס המערכות המבוזרות בלי לקבל את התועלת.</blockquote>
+<p>אלה הרבה אופציות לפגישה אחת. בוא נשים אותן זו ליד זו.</p>`
       }
     },
     {
-      h: { en: "The comparison table", he: "טבלת ההשוואה" },
+      h: { en: "All of them in one table", he: "כולם בטבלה אחת" },
       body: {
-        en: `<p>Stars are relative (1 = poor, 5 = great). Cost and complexity: more stars = cheaper / simpler.</p>
+        en: `<p>The stars are relative: 1 is poor and 5 is great. For cost and simplicity, more stars mean cheaper and simpler. Don't look for the row with the most stars. Take the three characteristics you chose, read only those columns, and then check the last one against your number of teams:</p>
 <table>
 <tr><th>Style</th><th>Deploy</th><th>Scale</th><th>Fault iso.</th><th>Cost</th><th>Simplicity</th><th>Team fit</th></tr>
 <tr><td>Layered</td><td>★</td><td>★</td><td>★</td><td>★★★★★</td><td>★★★★★</td><td>1 team</td></tr>
@@ -423,8 +465,10 @@ INFRA.lessons.push({
 <tr><td>Space-based</td><td>★★★</td><td>★★★★★</td><td>★★★</td><td>★</td><td>★</td><td>specialists</td></tr>
 <tr><td>Cell-based</td><td>★★★★</td><td>★★★★★</td><td>★★★★★</td><td>★★</td><td>★★</td><td>platform + product teams</td></tr>
 </table>
-<blockquote>💡 Real world: Shopify runs one of the world's largest Rails apps as a modular monolith with enforced components; Amazon and Netflix run thousands of services; Slack and AWS use cells for blast radius. All are right for their characteristics and org size.</blockquote>`,
-        he: `<p>הכוכבים יחסיים (1 = חלש, 5 = מצוין). בעלות ובפשטות: יותר כוכבים = זול / פשוט יותר.</p>
+<p>Two things stand out. No row is good at everything, and the styles that win on deploys and scaling lose on cost and simplicity. The "Team fit" column often decides before the stars do. Eight engineers are one or two teams, so microservices, with 10+ teams next to them, are out for now.</p>
+<blockquote>💡 Real world: Shopify runs one of the world's largest Rails apps as a modular monolith with enforced components; Amazon and Netflix run thousands of services; Slack and AWS use cells for blast radius. All are right for their characteristics and org size.</blockquote>
+<p>"For now" is the important part of that sentence. What happens when eight engineers become eighty?</p>`,
+        he: `<p>הכוכבים יחסיים: 1 הוא חלש ו-5 הוא מצוין. בעלות ובפשטות, יותר כוכבים אומר זול יותר ופשוט יותר. אל תחפש את השורה עם הכי הרבה כוכבים. קח את שלושת המאפיינים שבחרת, קרא רק את העמודות שלהם, ואז בדוק את העמודה האחרונה מול מספר הצוותים שלך:</p>
 <table>
 <tr><th>סגנון</th><th>Deploy</th><th>סקייל</th><th>Fault iso.</th><th>עלות</th><th>פשטות</th><th>מתאים ל</th></tr>
 <tr><td>Layered</td><td>★</td><td>★</td><td>★</td><td>★★★★★</td><td>★★★★★</td><td>צוות אחד</td></tr>
@@ -437,13 +481,15 @@ INFRA.lessons.push({
 <tr><td>Space-based</td><td>★★★</td><td>★★★★★</td><td>★★★</td><td>★</td><td>★</td><td>מומחים</td></tr>
 <tr><td>Cell-based</td><td>★★★★</td><td>★★★★★</td><td>★★★★★</td><td>★★</td><td>★★</td><td>צוות פלטפורמה + צוותי מוצר</td></tr>
 </table>
-<blockquote>💡 מהשטח: Shopify מריצים את אחת מאפליקציות ה-Rails הכי גדולות בעולם כ-modular monolith עם components נאכפים; Amazon ו-Netflix מריצים אלפי שירותים; Slack ו-AWS משתמשים ב-cells בשביל blast radius. כולם צודקים לפי המאפיינים וגודל הארגון שלהם.</blockquote>`
+<p>שני דברים בולטים. אין שורה שטובה בהכול, והסגנונות שמנצחים ב-deploy ובסקייל מפסידים בעלות ובפשטות. העמודה "מתאים ל" מכריעה הרבה פעמים עוד לפני הכוכבים. שמונה מהנדסים הם צוות אחד או שניים, ולכן microservices, שלידם כתוב 10+ צוותים, לא באים בחשבון בינתיים.</p>
+<blockquote>💡 מהשטח: Shopify מריצים את אחת מאפליקציות ה-Rails הכי גדולות בעולם כ-modular monolith עם components נאכפים; Amazon ו-Netflix מריצים אלפי שירותים; Slack ו-AWS משתמשים ב-cells בשביל blast radius. כולם צודקים לפי המאפיינים וגודל הארגון שלהם.</blockquote>
+<p>"בינתיים" היא המילה החשובה כאן. מה קורה כששמונה מהנדסים הופכים לשמונים?</p>`
       }
     },
     {
-      h: { en: "Evolution path and Conway's law", he: "מסלול התפתחות ו-Conway's law" },
+      h: { en: "How a system moves from one style to the next", he: "איך מערכת עוברת מסגנון לסגנון" },
       body: {
-        en: `<p>Architecture is a trajectory, not a snapshot. A typical healthy path:</p>
+        en: `<p>An architecture is a path, not a photo. Here is a typical healthy one. Look for the reason next to each step, since the years are only an example:</p>
 <pre>Year 0  Monolith (1 team)  -- ship, learn the domain
 Year 1  Modular monolith   -- modules per bounded context,
                               own schemas, lint boundaries
@@ -452,9 +498,12 @@ Year 2  + 1-3 extracted     -- only where scale/team/compliance
 Year 3+ Service-based or    -- when many teams block each other;
         microservices          platform (CI/CD, mesh, tracing) first
         + cells             -- when blast radius becomes the risk</pre>
-<p><strong>Conway's law</strong>: systems mirror the communication structure of the org that builds them. Use it on purpose (the <em>inverse Conway maneuver</em>): shape teams around the architecture you want. <strong>Team Topologies</strong> gives the vocabulary — <em>stream-aligned</em> teams own a bounded context end to end, a <em>platform</em> team provides paved roads, <em>enabling</em> teams coach, and <em>complicated-subsystem</em> teams own deep specialties (pricing engine, video codec).</p>
-<blockquote>⚠️ Production tip: never extract a service you can't name an owning team for. An ownerless service becomes the one nobody dares to deploy — the opposite of why you extracted it.</blockquote>`,
-        he: `<p>ארכיטקטורה היא מסלול, לא תמונת מצב. מסלול בריא טיפוסי:</p>
+<p>Nothing on this path happens because of a date. A service is extracted when its load, its team or its compliance rules are different, and cells come when the blast radius becomes the main risk. Year 1 prepares all of this. If the modules have clean borders, extracting one later is a small step.</p>
+<p>The path of the system also follows the people. <strong>Conway's law</strong> says that systems mirror the communication structure of the organisation that builds them. You can use it on purpose, in what's called the <em>inverse Conway maneuver</em>: shape the teams around the architecture you want.</p>
+<p>The book <strong>Team Topologies</strong> gives names to such teams. <em>Stream-aligned</em> teams own a bounded context from end to end. A <em>platform</em> team provides paved roads. <em>Enabling</em> teams coach the others, and <em>complicated-subsystem</em> teams own deep specialties such as a pricing engine or a video codec.</p>
+<blockquote>⚠️ Production tip: never extract a service you can't name an owning team for. An ownerless service becomes the one nobody dares to deploy, the opposite of why you extracted it.</blockquote>
+<p>So what do the eight engineers decide? They write down three characteristics, probably simplicity, cost and deployability, and choose a modular monolith with clean borders. They also write down what would make them extract a service. That's a decision, and nobody had to win an argument. To find the borders of those modules, continue to <a href="#/lesson/pr-ddd">Domain-Driven Design</a>. For the first extraction, read <a href="#/lesson/arch-monolith-vs-microservices">monolith vs microservices</a>.</p>`,
+        he: `<p>ארכיטקטורה היא מסלול, לא תמונה. הנה מסלול בריא טיפוסי. חפש את הסיבה שליד כל צעד, כי השנים הן רק דוגמה:</p>
 <pre>Year 0  Monolith (1 team)  -- ship, learn the domain
 Year 1  Modular monolith   -- modules per bounded context,
                               own schemas, lint boundaries
@@ -463,8 +512,11 @@ Year 2  + 1-3 extracted     -- only where scale/team/compliance
 Year 3+ Service-based or    -- when many teams block each other;
         microservices          platform (CI/CD, mesh, tracing) first
         + cells             -- when blast radius becomes the risk</pre>
-<p><strong>Conway's law</strong>: מערכות משקפות את מבנה התקשורת של הארגון שבונה אותן. תשתמש בזה בכוונה (<em>inverse Conway maneuver</em>): תעצב את הצוותים סביב הארכיטקטורה שאתה רוצה. <strong>Team Topologies</strong> נותן את אוצר המילים — צוותי <em>stream-aligned</em> מחזיקים bounded context מקצה לקצה, צוות <em>platform</em> נותן paved roads, צוותי <em>enabling</em> מלווים, וצוותי <em>complicated-subsystem</em> מחזיקים התמחויות עמוקות (מנוע תמחור, codec וידאו).</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תחלץ שירות שאתה לא יכול לנקוב בשם הצוות שאחראי עליו. שירות בלי בעלים הופך לזה שאף אחד לא מעז לעשות לו deploy — ההפך ממה שבשבילו חילצת אותו.</blockquote>`
+<p>שום דבר במסלול הזה לא קורה בגלל תאריך. מחלצים שירות כשהעומס שלו, הצוות שלו או דרישות ה-compliance שלו שונים, ו-cells מגיעים כשה-blast radius הופך לסיכון המרכזי. שנה 1 מכינה את כל זה. אם למודולים יש גבולות נקיים, לחלץ אחד מהם בהמשך זה צעד קטן.</p>
+<p>המסלול של המערכת הולך גם אחרי האנשים. <strong>Conway's law</strong> אומר שמערכות משקפות את מבנה התקשורת של הארגון שבונה אותן. אפשר להשתמש בזה בכוונה, במה שנקרא <em>inverse Conway maneuver</em>: לעצב את הצוותים סביב הארכיטקטורה שאתה רוצה.</p>
+<p>הספר <strong>Team Topologies</strong> נותן שמות לצוותים כאלה. צוותי <em>stream-aligned</em> מחזיקים bounded context מקצה לקצה. צוות <em>platform</em> נותן paved roads. צוותי <em>enabling</em> מלווים את האחרים, וצוותי <em>complicated-subsystem</em> מחזיקים התמחויות עמוקות כמו מנוע תמחור או codec וידאו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תחלץ שירות שאתה לא יכול לנקוב בשם הצוות שאחראי עליו. שירות בלי בעלים הופך לזה שאף אחד לא מעז לעשות לו deploy, ההפך ממה שבשבילו חילצת אותו.</blockquote>
+<p>אז מה שמונת המהנדסים מחליטים? הם כותבים שלושה מאפיינים, כנראה פשטות, עלות ו-deployability, ובוחרים ב-modular monolith עם גבולות נקיים. הם כותבים גם מה יגרום להם לחלץ שירות. זו החלטה, ואף אחד לא היה צריך לנצח בוויכוח. כדי למצוא את הגבולות של המודולים האלה, המשך אל <a href="#/lesson/pr-ddd">Domain-Driven Design</a>. לפני החילוץ הראשון, קרא על <a href="#/lesson/arch-monolith-vs-microservices">מונוליט מול microservices</a>.</p>`
       }
     }
   ],
