@@ -1648,7 +1648,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   ],
   "pr-owasp-api-llm": [
     {"t":"OWASP API Security Top 10 2023","u":"https://api-security.owasp.org/editions/2023/en/0x11-t10/"},
-    {"t":"OWASP Top 10 for LLM Applications","u":"https://genai.owasp.org/llm-top-10/"},
+    {"t":"OWASP Top 10 for LLM Applications","u":"https://genai.owasp.org/top-10-for-llm-applications-2026/"},
     {"t":"MCP spec: Security best practices","u":"https://modelcontextprotocol.io/docs/draft/tutorials/security/security_best_practices"}
   ],
   "pr-performance-testing": [
@@ -2292,12 +2292,12 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "llmops-step-by-step": [
     { t: "OpenTelemetry GenAI Semantic Conventions (repository)", u: "https://github.com/open-telemetry/semantic-conventions-genai" },
     { t: "Google SRE Workbook: Canarying Releases", u: "https://sre.google/workbook/canarying-releases/" },
-    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/llm-top-10/" }
+    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" }
   ],
   "oncall-with-ai": [
     { t: "Model Context Protocol: Security Best Practices", u: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" },
     { t: "Google SRE Book: Postmortem Culture", u: "https://sre.google/sre-book/postmortem-culture/" },
-    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/llm-top-10/" }
+    { t: "OWASP Top 10 for LLM Applications", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" }
   ],
   "k8s-with-ai": [
     { t: "k8sgpt (GitHub)", u: "https://github.com/k8sgpt-ai/k8sgpt" },
@@ -2489,7 +2489,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
     "aisec-threat-model": [
-      { t: "OWASP Top 10 for LLM Applications 2025", u: "https://genai.owasp.org/llm-top-10/" },
+      { t: "OWASP Top 10 for LLM Applications 2025", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" },
       { t: "MITRE ATLAS (Adversarial Threat Landscape for AI Systems)", u: "https://atlas.mitre.org/" },
       { t: "OWASP GenAI: Agentic AI - Threats and Mitigations", u: "https://genai.owasp.org/resource/agentic-ai-threats-and-mitigations/" }
     ],
