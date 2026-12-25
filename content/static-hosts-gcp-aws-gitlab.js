@@ -52,7 +52,7 @@ jobs:
     if: \${{ github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
       - run: npm ci &amp;&amp; npm run build -- --mode staging
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
@@ -153,15 +153,24 @@ pages-preview:
       "Firebase Hosting serves files you build yourself from Google's CDN, and firebase.json decides everything else: redirects first, then real files, then rewrites (to index.html, a Cloud Function or a Cloud Run service), then 404. Every deploy is a version; preview channels give each PR its own public URL that expires (7 days by default, 30 at most), and hosting:clone promotes or rolls back a version without rebuilding. For SSR apps (Next.js, Angular) Google now points you to Firebase App Hosting, a different product that builds in Cloud Build and runs on Cloud Run. The free Spark plan gives 10 GB storage and 10 GB/month of transfer and then disables the site until next month; Blaze bills $0.15/GB.",
       "Firebase Hosting מגיש מה-CDN של Google קבצים שאתה בונה בעצמך, וכל השאר נקבע ב-firebase.json: קודם redirects, אחר כך קבצים אמיתיים, אחר כך rewrites (ל-index.html, ל-Cloud Function או לשירות Cloud Run), ובסוף 404. כל deploy הוא גרסה. Preview channels נותנים לכל PR כתובת ציבורית משלו שפגה (ברירת מחדל 7 ימים, מקסימום 30), ו-hosting:clone מקדם גרסה או מחזיר אחורה בלי build חדש. לאפליקציות SSR (Next.js, Angular) גוגל מפנים היום ל-Firebase App Hosting, מוצר אחר שבונה ב-Cloud Build ורץ על Cloud Run. תוכנית Spark החינמית נותנת 10 GB אחסון ו-10 GB תעבורה בחודש, ואחרי זה האתר מושבת עד החודש הבא. ב-Blaze משלמים $0.15 ל-GB."
     ),
+    intro: {
+      en: `<p>Your mobile team already uses Firebase for sign-in and data. Now they have a web app too, a folder of HTML and JavaScript that comes out of a build, and they ask you for a home for it. Ideally one where every pull request gets its own link to try, and where a bad release can be undone in a minute.</p>
+<p>Firebase Hosting does this with one command and one JSON file. That's also why its surprises are easy to miss: the preview link is open to the whole internet, a rule can go to a service in the wrong region, and the free plan switches the site off when it becomes popular.</p>
+<p>We'll start by choosing between the two products that share the name, then go through the config file, the release flow, a setup for several sites, and the bill. By the end you'll be able to set it up, roll it back, and say when it isn't the right choice.</p>`,
+      he: `<p>צוות המובייל שלכם כבר משתמש ב-Firebase להתחברות ולנתונים. עכשיו יש להם גם אפליקציית web, תיקייה של HTML ו-JavaScript שיוצאת מ-build, והם מבקשים ממך בית בשבילה. עדיף כזה שבו כל pull request מקבל לינק משלו לניסיון, ושאפשר לבטל בו release גרוע תוך דקה.</p>
+<p>Firebase Hosting עושה את זה עם פקודה אחת וקובץ JSON אחד. בגלל זה גם קל לפספס את ההפתעות שלו: לינק ה-preview פתוח לכל האינטרנט, חוק יכול לפנות לשירות באזור הלא נכון, והתוכנית החינמית מכבה את האתר דווקא כשהוא נהיה פופולרי.</p>
+<p>נתחיל מבחירה בין שני המוצרים שחולקים את השם, ואז נעבור על קובץ ההגדרות, על תהליך ה-release, על מבנה של כמה אתרים ועל החשבון. בסוף תדע להקים את זה, לעשות rollback, ולהגיד מתי זו לא הבחירה הנכונה.</p>`
+    },
     analogy: T(
       "Firebase Hosting is a museum with a strict floor plan. The guard at the door (redirects) sends some visitors to another building before they enter. Inside, if the room they ask for exists, they walk in (exact files). If not, the floor plan (rewrites) sends them to the main hall (index.html) or to a workshop where staff build something on demand (Cloud Functions, Cloud Run). Every new exhibition is photographed and archived, so the curator can put last month's exhibition back in one move, and test exhibitions open in side rooms with a key that expires.",
       "Firebase Hosting הוא מוזיאון עם תוכנית קומה קפדנית. השומר בכניסה (redirects) שולח חלק מהמבקרים לבניין אחר עוד לפני שהם נכנסים. בפנים, אם החדר שהם מבקשים קיים, הם נכנסים אליו (קבצים מדויקים). אם לא, תוכנית הקומה (rewrites) שולחת אותם לאולם הראשי (index.html) או לסדנה שבה הצוות בונה משהו לפי הזמנה (Cloud Functions, Cloud Run). כל תערוכה חדשה מצולמת ונשמרת בארכיון, כך שהאוצר יכול להחזיר את התערוכה של החודש שעבר בצעד אחד, ותערוכות ניסיון נפתחות בחדרים צדדיים עם מפתח שפג תוקפו."
     ),
     sections: [
       {
-        h: T("Hosting vs App Hosting: two products, pick by where rendering happens", "Hosting מול App Hosting: שני מוצרים, בוחרים לפי איפה ה-rendering קורה"),
+        h: T("Hosting or App Hosting? Ask where the page is rendered", "Hosting או App Hosting? שאל איפה הדף נבנה"),
         body: T(
-          `<p>Firebase has two web hosting products, and the name confuses people. <strong>Firebase Hosting</strong> is the classic static host: you build on your laptop or in CI, upload files, and it serves them from a CDN. <strong>Firebase App Hosting</strong> is for server-rendered apps: it connects to GitHub, builds in Cloud Build, runs your server on Cloud Run behind Cloud CDN, and gives you built-in support for Next.js and Angular.</p>
+          `<p>Firebase has two web hosting products, and the names confuse people. <strong>Firebase Hosting</strong> is the classic static host: you build on your laptop or in CI, upload the files, and it serves them from a CDN. <strong>Firebase App Hosting</strong> is for apps that render on the server. It connects to GitHub, builds in Cloud Build, runs your server on Cloud Run behind Cloud CDN, and has built-in support for Next.js and Angular.</p>
+<p>One question decides between them: does a server have to build the page for each request? The table shows what follows from the answer. Look at who builds and at the plan you need:</p>
 <table><tr><th></th><th>Firebase Hosting</th><th>Firebase App Hosting</th></tr>
 <tr><td>Best for</td><td>Static sites and SPAs</td><td>SSR apps (Next.js, Angular)</td></tr>
 <tr><td>Who builds</td><td>You (local or your CI)</td><td>App Hosting, in Cloud Build, on push to the live branch</td></tr>
@@ -169,6 +178,7 @@ pages-preview:
 <tr><td>Server code</td><td>Rewrites to Cloud Functions / Cloud Run (1 min request timeout)</td><td>Your app on Cloud Run (5 min timeout)</td></tr>
 <tr><td>Previews</td><td>Preview channels</td><td>No preview channels (per the comparison page)</td></tr>
 <tr><td>Plan</td><td>Free tier without a billing account</td><td>Requires Blaze (billing account)</td></tr></table>
+<p>App Hosting is really a build pipeline plus Cloud Run, so its config file looks like a Cloud Run service. This is what one contains:</p>
 <pre># apphosting.yaml (App Hosting only)
 runConfig:
   minInstances: 0
@@ -183,8 +193,11 @@ env:
   - variable: STRIPE_KEY
     secret: stripeSecretKey        # Cloud Secret Manager
     availability: [RUNTIME]</pre>
-<blockquote>💡 Real world: if you used the old Firebase CLI "web frameworks" experiment to deploy Next.js to Hosting, Google's own docs recommend moving it to App Hosting. Keep plain Hosting for SPAs and static sites; it is cheaper and simpler.</blockquote>`,
-          `<p>ל-Firebase יש שני מוצרי hosting לאתרים, והשם מבלבל. <strong>Firebase Hosting</strong> הוא ה-host הסטטי הקלאסי: אתה בונה על המחשב או ב-CI, מעלה קבצים, והוא מגיש אותם מ-CDN. <strong>Firebase App Hosting</strong> מיועד לאפליקציות עם rendering בצד השרת: הוא מתחבר ל-GitHub, בונה ב-Cloud Build, מריץ את השרת שלך על Cloud Run מאחורי Cloud CDN, ונותן תמיכה מובנית ב-Next.js וב-Angular.</p>
+<p>There are limits for instances, CPU and memory, and environment variables that can come from Secret Manager. Nothing here is about files or redirects, because the app itself handles those.</p>
+<blockquote>💡 Real world: if you used the old Firebase CLI "web frameworks" experiment to deploy Next.js to Hosting, Google's own docs recommend moving it to App Hosting. Keep plain Hosting for SPAs and static sites; it is cheaper and simpler.</blockquote>
+<p>Our web app is a folder of files, so plain Hosting it is. From here on, everything it does is decided in one file.</p>`,
+          `<p>ל-Firebase יש שני מוצרי hosting לאתרים, והשמות מבלבלים. <strong>Firebase Hosting</strong> הוא ה-host הסטטי הקלאסי: אתה בונה על המחשב או ב-CI, מעלה את הקבצים, והוא מגיש אותם מ-CDN. <strong>Firebase App Hosting</strong> מיועד לאפליקציות עם rendering בצד השרת. הוא מתחבר ל-GitHub, בונה ב-Cloud Build, מריץ את השרת שלך על Cloud Run מאחורי Cloud CDN, ויש לו תמיכה מובנית ב-Next.js וב-Angular.</p>
+<p>שאלה אחת מכריעה ביניהם: האם שרת צריך לבנות את הדף לכל בקשה? הטבלה מראה מה נובע מהתשובה. הסתכל מי בונה, ואיזו תוכנית צריך:</p>
 <table><tr><th></th><th>Firebase Hosting</th><th>Firebase App Hosting</th></tr>
 <tr><td>שימוש מומלץ</td><td>אתרים סטטיים ו-SPA</td><td>אפליקציות SSR (Next.js, Angular)</td></tr>
 <tr><td>מי בונה</td><td>אתה (מקומית או ב-CI שלך)</td><td>App Hosting בתוך Cloud Build, בכל push ל-branch החי</td></tr>
@@ -192,6 +205,7 @@ env:
 <tr><td>קוד שרת</td><td>Rewrites ל-Cloud Functions או ל-Cloud Run (timeout של דקה לבקשה)</td><td>האפליקציה שלך על Cloud Run (timeout של 5 דקות)</td></tr>
 <tr><td>Previews</td><td>Preview channels</td><td>אין preview channels (לפי דף ההשוואה)</td></tr>
 <tr><td>תוכנית</td><td>יש free tier בלי חשבון חיוב</td><td>דורש Blaze (חשבון חיוב)</td></tr></table>
+<p>App Hosting הוא בעצם build pipeline ועוד Cloud Run, ולכן קובץ ההגדרות שלו נראה כמו שירות של Cloud Run. זה מה שיש בקובץ כזה:</p>
 <pre># apphosting.yaml (App Hosting only)
 runConfig:
   minInstances: 0
@@ -206,59 +220,67 @@ env:
   - variable: STRIPE_KEY
     secret: stripeSecretKey        # Cloud Secret Manager
     availability: [RUNTIME]</pre>
-<blockquote>💡 מהשטח: אם השתמשת בניסוי הישן של "web frameworks" ב-Firebase CLI כדי להעלות Next.js ל-Hosting, התיעוד של גוגל עצמם ממליץ להעביר אותו ל-App Hosting. שמור את Hosting הרגיל ל-SPA ולאתרים סטטיים: הוא זול ופשוט יותר.</blockquote>`
+<p>יש כאן מגבלות על instances, על CPU ועל זיכרון, ומשתני סביבה שיכולים להגיע מ-Secret Manager. אין כאן שום דבר על קבצים או על redirects, כי האפליקציה עצמה מטפלת בהם.</p>
+<blockquote>💡 מהשטח: אם השתמשת בניסוי הישן של "web frameworks" ב-Firebase CLI כדי להעלות Next.js ל-Hosting, התיעוד של גוגל עצמם ממליץ להעביר אותו ל-App Hosting. שמור את Hosting הרגיל ל-SPA ולאתרים סטטיים: הוא זול ופשוט יותר.</blockquote>
+<p>אפליקציית ה-web שלנו היא תיקייה של קבצים, אז נלך על Hosting הרגיל. מכאן והלאה, כל מה שהוא עושה נקבע בקובץ אחד.</p>`
         )
       },
       {
-        h: T("firebase.json: the routing order and every key that matters", "firebase.json: סדר ה-routing וכל מפתח שחשוב"),
+        h: T("firebase.json: who gets to answer the request", "firebase.json: מי עונה על הבקשה"),
         body: T(
-          `<p>Hosting answers every request in a fixed order:</p>
+          `<p>Before the file itself, learn the order in which Hosting answers a request, because most routing bugs come from guessing it wrong:</p>
 <ol><li>Reserved <code>/__/*</code> paths</li><li>Redirects</li><li>An exact static file</li><li>Rewrites</li><li>Your <code>404.html</code></li><li>The default 404</li></ol>
-<p>Inside redirects and inside rewrites, the first match wins. Headers are matched separately, in order, and apply to whatever is served.</p>
+<p>Redirects come before files, and rewrites come after them. Inside each of the two lists the first match wins. Headers are matched separately, in order, and apply to whatever is served. With that in mind, read this config and find what happens to <code>/api/orders</code> and to <code>/settings</code>:</p>
 ${FB_JSON}
-<ul><li><strong>public</strong>: the folder to upload. <strong>ignore</strong>: Git-style globs left out.</li>
-<li><strong>redirects</strong>: <code>source</code> (glob, <code>:name</code> captures) or <code>regex</code> (RE2, <code>:1</code> captures); <code>type</code> 301 or 302.</li>
-<li><strong>rewrites</strong>: to a file (<code>"**" → /index.html</code> is the SPA fallback; since real files win at step 3, your JS and CSS are untouched), to a <code>function</code> or to a Cloud Run service with <code>run</code>. Region defaults to <code>us-central1</code>, so set it. <code>pinTag: true</code> tags the Cloud Run revision with the Hosting release, so a rollback of Hosting also rolls back the backend it called.</li>
-<li><strong>cleanUrls</strong>: serve <code>/about</code> from <code>about.html</code> and 301 the <code>.html</code> form. <strong>trailingSlash</strong>: true adds, false removes, unset touches only directory indexes.</li>
-<li><strong>i18n</strong>: folders like <code>fr</code>, <code>fr_ca</code>, <code>ALL_ca</code> under the root; language from <code>Accept-Language</code>, country from the client IP, override with the <code>firebase-language-override</code> cookie.</li></ul>
-<blockquote>⚠️ Production tip: <code>pinTag</code> relies on Cloud Run revision tags (limit 1,000 per service), so after hundreds of deploys the oldest Hosting versions may stop working. Rewrites to functions and Cloud Run also mean the CDN only caches what your code marks with <code>Cache-Control: public, s-maxage=...</code>.</blockquote>`,
-          `<p>Hosting עונה על כל בקשה לפי סדר קבוע:</p>
+<p><code>/api/orders</code> goes to a Cloud Run service. <code>/settings</code> isn't a file and matches only the last rewrite, <code>"**" → /index.html</code>, which is the SPA fallback. Your JS and CSS are untouched by it, since real files already won at step 3. Now the keys, one by one:</p>
+<ul><li><strong>public</strong> is the folder to upload, and <strong>ignore</strong> lists Git-style globs that are left out.</li>
+<li><strong>redirects</strong> match by <code>source</code> (a glob, with <code>:name</code> captures) or by <code>regex</code> (RE2, with <code>:1</code> captures). The <code>type</code> is 301 or 302.</li>
+<li><strong>rewrites</strong> lead to a file, to a <code>function</code>, or to a Cloud Run service with <code>run</code>. The region defaults to <code>us-central1</code>, so always set it. <code>pinTag: true</code> tags the Cloud Run revision with the Hosting release, so when you roll Hosting back, the backend it called goes back too.</li>
+<li><strong>cleanUrls</strong> serves <code>/about</code> from <code>about.html</code> and redirects the <code>.html</code> form with a 301. <strong>trailingSlash</strong> adds a slash when true and removes it when false; if you leave it out, only directory indexes are affected.</li>
+<li><strong>i18n</strong> serves translated files from folders like <code>fr</code>, <code>fr_ca</code> or <code>ALL_ca</code> under the root. The language comes from <code>Accept-Language</code>, the country from the client IP, and the <code>firebase-language-override</code> cookie overrides both.</li></ul>
+<blockquote>⚠️ Production tip: <code>pinTag</code> relies on Cloud Run revision tags (limit 1,000 per service), so after hundreds of deploys the oldest Hosting versions may stop working. Rewrites to functions and Cloud Run also mean the CDN only caches what your code marks with <code>Cache-Control: public, s-maxage=...</code>.</blockquote>
+<p>The config describes one version of the site. The other half of the request was a link for every pull request and a quick way back.</p>`,
+          `<p>לפני הקובץ עצמו, כדאי להכיר את הסדר שבו Hosting עונה על בקשה, כי רוב הבאגים ב-routing מגיעים מניחוש לא נכון שלו:</p>
 <ol><li>נתיבים שמורים (<code>/__/*</code>)</li><li>Redirects</li><li>קובץ סטטי מדויק</li><li>Rewrites</li><li>ה-<code>404.html</code> שלך</li><li>דף ה-404 של Firebase</li></ol>
-<p>בתוך ה-redirects ובתוך ה-rewrites, ההתאמה הראשונה מנצחת. את ה-headers מתאימים בנפרד, לפי הסדר, והם נוספים לכל מה שמוגש.</p>
+<p>כלומר redirects באים לפני קבצים, ו-rewrites באים אחריהם. בתוך כל אחת משתי הרשימות ההתאמה הראשונה מנצחת. את ה-headers מתאימים בנפרד, לפי הסדר, והם נוספים לכל מה שמוגש. עם זה בראש, קרא את ההגדרות ומצא מה קורה ל-<code>/api/orders</code> ומה קורה ל-<code>/settings</code>:</p>
 ${FB_JSON}
-<ul><li><strong>public</strong>: התיקייה שעולה. <strong>ignore</strong>: globs בסגנון Git של מה שלא עולה.</li>
-<li><strong>redirects</strong>: <code>source</code> (glob, עם captures מסוג <code>:name</code>) או <code>regex</code> (RE2, עם captures מסוג <code>:1</code>), ו-<code>type</code> של 301 או 302.</li>
-<li><strong>rewrites</strong>: לקובץ (<code>"**" → /index.html</code> הוא ה-SPA fallback, ומכיוון שקבצים אמיתיים מנצחים בשלב 3, קבצי ה-JS וה-CSS לא נפגעים), ל-<code>function</code> או לשירות Cloud Run עם <code>run</code>. ה-region ברירת המחדל הוא <code>us-central1</code>, אז תגדיר אותו. <code>pinTag: true</code> מתייג את ה-revision של Cloud Run עם ה-release של Hosting, כך ש-rollback של Hosting מחזיר גם את ה-backend שהוא קרא לו.</li>
-<li><strong>cleanUrls</strong>: מגיש את <code>/about</code> מתוך <code>about.html</code> ועושה 301 לגרסה עם <code>.html</code>. <strong>trailingSlash</strong>: true מוסיף, false מוריד, ובלי ערך נוגע רק ב-index של תיקיות.</li>
-<li><strong>i18n</strong>: תיקיות כמו <code>fr</code>, <code>fr_ca</code>, <code>ALL_ca</code> מתחת ל-root. השפה נקבעת מ-<code>Accept-Language</code>, המדינה מכתובת ה-IP של הלקוח, ואפשר לעקוף עם ה-cookie <code>firebase-language-override</code>.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: <code>pinTag</code> נשען על tags של revisions ב-Cloud Run (מגבלה של 1,000 לשירות), אז אחרי מאות deploys הגרסאות הכי ישנות של Hosting עלולות להפסיק לעבוד. ו-rewrites ל-functions ול-Cloud Run אומרים שה-CDN שומר ב-cache רק מה שהקוד שלך מסמן עם <code>Cache-Control: public, s-maxage=...</code>.</blockquote>`
+<p>הנתיב <code>/api/orders</code> הולך לשירות ב-Cloud Run. הנתיב <code>/settings</code> הוא לא קובץ, ומתאים רק ל-rewrite האחרון, <code>"**" → /index.html</code>, שהוא ה-SPA fallback. קבצי ה-JS וה-CSS שלך לא נפגעים ממנו, כי קבצים אמיתיים כבר ניצחו בשלב 3. ועכשיו המפתחות, אחד אחד:</p>
+<ul><li><strong>public</strong> היא התיקייה שעולה, ו-<strong>ignore</strong> מכיל globs בסגנון Git של מה שלא עולה.</li>
+<li><strong>redirects</strong> מתאימים לפי <code>source</code> (שהוא glob, עם captures מסוג <code>:name</code>) או לפי <code>regex</code> (מסוג RE2, עם captures כמו <code>:1</code>). ה-<code>type</code> הוא 301 או 302.</li>
+<li><strong>rewrites</strong> מובילים לקובץ, ל-<code>function</code>, או לשירות Cloud Run עם <code>run</code>. ה-region של ברירת המחדל הוא <code>us-central1</code>, אז תמיד הגדר אותו. <code>pinTag: true</code> מתייג את ה-revision של Cloud Run עם ה-release של Hosting, וכך rollback של Hosting מחזיר אחורה גם את ה-backend שהוא קרא לו.</li>
+<li><strong>cleanUrls</strong> מגיש את <code>/about</code> מתוך <code>about.html</code>, ועושה 301 מהגרסה עם <code>.html</code>. <strong>trailingSlash</strong> מוסיף סלאש כשהוא true ומוריד אותו כשהוא false, ובלי ערך הוא נוגע רק ב-index של תיקיות.</li>
+<li><strong>i18n</strong> מגיש קבצים מתורגמים מתיקיות כמו <code>fr</code>, <code>fr_ca</code> או <code>ALL_ca</code> מתחת ל-root. השפה נקבעת לפי <code>Accept-Language</code>, המדינה לפי כתובת ה-IP של הלקוח, וה-cookie בשם <code>firebase-language-override</code> עוקף את שתיהן.</li></ul>
+<blockquote>⚠️ טיפ לפרודקשן: <code>pinTag</code> נשען על tags של revisions ב-Cloud Run (מגבלה של 1,000 לשירות), אז אחרי מאות deploys הגרסאות הכי ישנות של Hosting עלולות להפסיק לעבוד. ו-rewrites ל-functions ול-Cloud Run אומרים שה-CDN שומר ב-cache רק מה שהקוד שלך מסמן עם <code>Cache-Control: public, s-maxage=...</code>.</blockquote>
+<p>ההגדרות מתארות גרסה אחת של האתר. החצי השני של הבקשה היה לינק לכל pull request ודרך מהירה חזרה.</p>`
         )
       },
       {
-        h: T("Versions, preview channels, clone and rollback", "גרסאות, preview channels, clone ו-rollback"),
+        h: T("Versions, preview links and a one-minute rollback", "גרסאות, לינקים ל-preview ו-rollback תוך דקה"),
         body: T(
-          `<p>Every deploy creates an immutable <strong>version</strong>; a <strong>release</strong> points a <strong>channel</strong> at it. The <code>live</code> channel is your site (<code>SITE_ID.web.app</code>, <code>SITE_ID.firebaseapp.com</code> and your domains). Any other channel is a <strong>preview channel</strong> with its own URL, <code>SITE_ID--CHANNEL_ID-RANDOMHASH.web.app</code>.</p>
+          `<p>Three words explain the whole release model. Every deploy creates a <strong>version</strong> that never changes. A <strong>channel</strong> is an address that shows some version. A <strong>release</strong> is the act of pointing a channel at a version. The <code>live</code> channel is your site (<code>SITE_ID.web.app</code>, <code>SITE_ID.firebaseapp.com</code> and your domains). Any other channel is a <strong>preview channel</strong> with its own URL, <code>SITE_ID--CHANNEL_ID-RANDOMHASH.web.app</code>.</p>
+<p>Follow the life of one pull request in these commands. Notice that nothing after the first one builds the code again:</p>
 ${FB_CHANNELS}
-<ul><li><strong>Expiry</strong>: 7 days by default, up to 30 days (<code>12h</code>, <code>7d</code>, <code>2w</code>). The live channel never expires. The GitHub Action resets the clock on each deploy.</li>
-<li><strong>Public, not private</strong>: the random hash makes the URL hard to guess, but anyone with the link can open it. Previews also call your <em>real</em> backends (Firestore, Auth, functions), unless the rewrite targets a pinned function.</li>
-<li><strong>Auth domains</strong>: by default <code>channel:deploy</code> adds the channel domain to Firebase Auth's authorized domains, so sign-in works on the preview. That is convenient and it widens who can sign in against production Auth; <code>--no-authorized-domains</code> turns it off.</li>
-<li><strong>Promote</strong>: <code>hosting:clone site:channel site:live</code> copies the exact version QA approved. No rebuild, no "it worked in preview".</li>
-<li><strong>Rollback</strong>: console, Hosting, Release history, the row's menu, <strong>Roll back</strong>, or <code>hosting:clone site@VERSION site:live</code>. Instant, because the old version is still stored. How many releases are kept is a per-channel setting (release storage); older ones are deleted, which also lowers your storage bill.</li></ul>
-<blockquote>⚠️ Production tip: a redeploy purges the CDN cache for the site, so you don't need cache busting for HTML. But because preview URLs are public and talk to production data, build previews with staging config and add <code>X-Robots-Tag: noindex</code> to them (see the scenario at the end).</blockquote>`,
-          `<p>כל deploy יוצר <strong>version</strong> שלא משתנה, ו-<strong>release</strong> מפנה <strong>channel</strong> לגרסה. ה-channel בשם <code>live</code> הוא האתר שלך (<code>SITE_ID.web.app</code>, <code>SITE_ID.firebaseapp.com</code> והדומיינים שלך). כל channel אחר הוא <strong>preview channel</strong> עם כתובת משלו, <code>SITE_ID--CHANNEL_ID-RANDOMHASH.web.app</code>.</p>
+<p>To promote, <code>hosting:clone site:channel site:live</code> copies the exact version that QA approved, so there is no "it worked in preview". A <strong>rollback</strong> is the same command with an older version, <code>hosting:clone site@VERSION site:live</code>, or in the console: Hosting, Release history, the row's menu, <strong>Roll back</strong>. It's instant because the old version is still stored. How many releases are kept is a setting per channel (release storage); older ones are deleted, which also lowers your storage bill.</p>
+<p>A preview channel expires after 7 days by default and 30 at most (<code>12h</code>, <code>7d</code>, <code>2w</code>), while the live channel never expires. The GitHub Action resets the clock on each deploy.</p>
+<p>Two things about previews surprise teams. They are <strong>public, not private</strong>: the random hash makes the URL hard to guess, but anyone with the link can open it. And they call your <em>real</em> backends (Firestore, Auth, functions), unless the rewrite targets a pinned function.</p>
+<p>There is also a side effect on sign-in. By default <code>channel:deploy</code> adds the channel's domain to the authorized domains of Firebase Auth, so that sign-in works on the preview. That's convenient, and it also widens the list of places that can sign in against production Auth. The flag <code>--no-authorized-domains</code> turns it off.</p>
+<blockquote>⚠️ Production tip: a redeploy purges the CDN cache for the site, so you don't need cache busting for HTML. But because preview URLs are public and talk to production data, build previews with staging config and add <code>X-Robots-Tag: noindex</code> to them (see the scenario at the end).</blockquote>
+<p>Typing these commands by hand works for one site and one developer. Next we let GitHub do it, for more than one site.</p>`,
+          `<p>שלוש מילים מסבירות את כל מודל ה-release. כל deploy יוצר <strong>version</strong>, גרסה שלא משתנה לעולם. <strong>Channel</strong> הוא כתובת שמציגה גרסה כלשהי. ו-<strong>release</strong> הוא הפעולה שמפנה channel לגרסה. ה-channel בשם <code>live</code> הוא האתר שלך (<code>SITE_ID.web.app</code>, <code>SITE_ID.firebaseapp.com</code> והדומיינים שלך). כל channel אחר הוא <strong>preview channel</strong> עם כתובת משלו, <code>SITE_ID--CHANNEL_ID-RANDOMHASH.web.app</code>.</p>
+<p>עקוב אחרי החיים של pull request אחד בפקודות האלה. שים לב שאחרי הפקודה הראשונה אף אחת לא בונה שוב את הקוד:</p>
 ${FB_CHANNELS}
-<ul><li><strong>תפוגה</strong>: ברירת מחדל 7 ימים, ועד 30 ימים (<code>12h</code>, <code>7d</code>, <code>2w</code>). ה-channel החי אף פעם לא פג. ה-GitHub Action מאפס את השעון בכל deploy.</li>
-<li><strong>ציבורי, לא פרטי</strong>: ה-hash האקראי מקשה לנחש את הכתובת, אבל כל מי שיש לו את הלינק יכול לפתוח אותה. ה-previews גם קוראים ל-backends <em>האמיתיים</em> שלך (Firestore, Auth, functions), אלא אם ה-rewrite מפנה ל-function מוצמדת.</li>
-<li><strong>דומיינים של Auth</strong>: כברירת מחדל <code>channel:deploy</code> מוסיף את הדומיין של ה-channel לרשימת ה-authorized domains של Firebase Auth, כדי ש-sign-in יעבוד ב-preview. זה נוח, וזה גם מרחיב את מי שיכול להתחבר מול ה-Auth של production. הדגל <code>--no-authorized-domains</code> מכבה את זה.</li>
-<li><strong>קידום</strong>: <code>hosting:clone site:channel site:live</code> מעתיק בדיוק את הגרסה שה-QA אישר. בלי build חדש, בלי "אצלי ב-preview זה עבד".</li>
-<li><strong>Rollback</strong>: בקונסול נכנסים ל-Hosting, ל-Release history, פותחים את התפריט של השורה ובוחרים <strong>Roll back</strong>, או מריצים <code>hosting:clone site@VERSION site:live</code>. זה מיידי, כי הגרסה הישנה עדיין שמורה. כמה releases נשמרים זו הגדרה לכל channel (release storage). הישנים נמחקים, וזה גם מוריד את חשבון האחסון.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: deploy חדש מנקה את ה-cache של ה-CDN לאתר, אז לא צריך cache busting ל-HTML. אבל מכיוון שכתובות ה-preview ציבוריות ומדברות עם נתוני production, בנה previews עם הגדרות staging והוסף להן <code>X-Robots-Tag: noindex</code> (ראה את התרחיש בסוף).</blockquote>`
+<p>כדי לקדם גרסה, <code>hosting:clone site:channel site:live</code> מעתיק בדיוק את הגרסה שה-QA אישר, כך שאין "אצלי ב-preview זה עבד". <strong>Rollback</strong> הוא אותה פקודה עם גרסה ישנה יותר, <code>hosting:clone site@VERSION site:live</code>. אפשר גם בקונסול: נכנסים ל-Hosting, ל-Release history, פותחים את התפריט של השורה ובוחרים <strong>Roll back</strong>. זה מיידי, כי הגרסה הישנה עדיין שמורה. כמה releases נשמרים זו הגדרה לכל channel (שנקראת release storage). הישנים נמחקים, וזה גם מוריד את חשבון האחסון.</p>
+<p>ל-preview channel יש תפוגה: ברירת המחדל היא 7 ימים, והמקסימום 30 (כותבים <code>12h</code>, <code>7d</code> או <code>2w</code>). ה-channel החי אף פעם לא פג. ה-GitHub Action מאפס את השעון בכל deploy.</p>
+<p>שני דברים ב-previews מפתיעים צוותים. הם <strong>ציבוריים, לא פרטיים</strong>: ה-hash האקראי מקשה לנחש את הכתובת, אבל כל מי שיש לו את הלינק יכול לפתוח אותה. והם קוראים ל-backends <em>האמיתיים</em> שלך (Firestore, Auth, functions), אלא אם ה-rewrite מפנה ל-function מוצמדת.</p>
+<p>יש גם תופעת לוואי על ההתחברות. כברירת מחדל <code>channel:deploy</code> מוסיף את הדומיין של ה-channel לרשימת ה-authorized domains של Firebase Auth, כדי ש-sign-in יעבוד ב-preview. זה נוח, וזה גם מרחיב את רשימת המקומות שאפשר להתחבר מהם מול ה-Auth של production. הדגל <code>--no-authorized-domains</code> מכבה את זה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: deploy חדש מנקה את ה-cache של ה-CDN לאתר, אז לא צריך cache busting ל-HTML. אבל מכיוון שכתובות ה-preview ציבוריות ומדברות עם נתוני production, בנה previews עם הגדרות staging והוסף להן <code>X-Robots-Tag: noindex</code> (ראה את התרחיש בסוף).</blockquote>
+<p>להקליד את הפקודות האלה ביד מתאים לאתר אחד ולמפתח אחד. עכשיו ניתן ל-GitHub לעשות את זה, וליותר מאתר אחד.</p>`
         )
       },
       {
-        h: T("Multiple sites per project and the GitHub Action", "כמה אתרים בפרויקט אחד וה-GitHub Action"),
+        h: T("Several sites, and a preview for every pull request", "כמה אתרים, ו-preview לכל pull request"),
         body: T(
-          `<p>One Firebase project can hold up to <strong>36 sites</strong> (for example <code>app</code>, <code>admin</code>, <code>docs</code>) that share the project's Auth, Firestore and quota. You map a local name (<strong>target</strong>) to a site ID once, and <code>firebase.json</code> becomes an array:</p>
+          `<p>Soon someone asks for an admin panel and a docs site next to the app. You don't need new projects for them: one Firebase project can hold up to <strong>36 sites</strong> (for example <code>app</code>, <code>admin</code>, <code>docs</code>) that share the project's Auth, Firestore and quota. You connect a local name, called a <strong>target</strong>, to a site ID once, and <code>firebase.json</code> becomes an array:</p>
 <pre>$ firebase hosting:sites:create my-app-admin
 $ firebase target:apply hosting admin my-app-admin
 $ firebase deploy --only hosting:admin
@@ -268,11 +290,13 @@ $ firebase deploy --only hosting:admin
     { "target": "app",   "public": "apps/web/dist",   "rewrites": [{ "source": "**", "destination": "/index.html" }] },
     { "target": "admin", "public": "apps/admin/dist" }
 ] }</pre>
-<p>For PR previews, <code>firebase init hosting:github</code> creates a service account that can deploy to Hosting, stores its key as a GitHub secret and writes two workflows: preview on PR, deploy to live on merge. The action is <code>FirebaseExtended/action-hosting-deploy@v0</code>:</p>
+<p>Each entry in the array has its own folder and its own rules, and <code>--only hosting:admin</code> deploys one site without touching the other.</p>
+<p>For previews on pull requests, run <code>firebase init hosting:github</code>. It creates a service account that can deploy to Hosting, stores its key as a GitHub secret, and writes two workflows: a preview on every PR and a deploy to live on merge. Both use the action <code>FirebaseExtended/action-hosting-deploy@v0</code>. In this preview workflow, look at the <code>if:</code> line and at the project it deploys to:</p>
 ${FB_ACTION}
-<p>Inputs worth knowing: <code>channelId</code> (empty = one channel per PR; <code>live</code> = production), <code>expires</code> (default 7d), <code>target</code> (multi-site), <code>entryPoint</code> (folder with <code>firebase.json</code> in a monorepo), <code>disableComment</code>.</p>
-<blockquote>⚠️ Production tip: the generated setup uses a long-lived JSON key. Give it a dedicated service account with only the Firebase Hosting Admin role, deploy previews to a <em>staging</em> project, and skip fork PRs (the <code>if:</code> above) so outside code never runs with that key.</blockquote>`,
-          `<p>פרויקט Firebase אחד יכול להכיל עד <strong>36 אתרים</strong> (למשל <code>app</code>, <code>admin</code>, <code>docs</code>), שחולקים את ה-Auth, ה-Firestore והמכסה של הפרויקט. ממפים פעם אחת שם מקומי (<strong>target</strong>) ל-site ID, ו-<code>firebase.json</code> הופך למערך:</p>
+<p>The <code>if:</code> line skips pull requests that come from forks, so outside code never runs with your credentials. The project is a staging one, so a preview can't touch production data. The other inputs worth knowing are <code>channelId</code> (empty means one channel per PR, <code>live</code> means production), <code>expires</code> (default 7d), <code>target</code> (for several sites), <code>entryPoint</code> (the folder with <code>firebase.json</code> in a monorepo) and <code>disableComment</code>.</p>
+<blockquote>⚠️ Production tip: the generated setup uses a long-lived JSON key. The action's README now recommends Workload Identity Federation instead: run <code>google-github-actions/auth@v3</code> before it and leave out <code>firebaseServiceAccount</code>. If you stay with a key, give it a dedicated service account with only the Firebase Hosting Admin role.</blockquote>
+<p>The site builds itself now. Before the launch, two things are left: a real domain, and knowing what happens when people actually come.</p>`,
+          `<p>די מהר מישהו יבקש גם פאנל ניהול ואתר תיעוד ליד האפליקציה. לא צריך בשבילם פרויקטים חדשים: פרויקט Firebase אחד יכול להכיל עד <strong>36 אתרים</strong> (למשל <code>app</code>, <code>admin</code>, <code>docs</code>), שחולקים את ה-Auth, את ה-Firestore ואת המכסה של הפרויקט. מחברים פעם אחת שם מקומי, שנקרא <strong>target</strong>, ל-site ID, ו-<code>firebase.json</code> הופך למערך:</p>
 <pre>$ firebase hosting:sites:create my-app-admin
 $ firebase target:apply hosting admin my-app-admin
 $ firebase deploy --only hosting:admin
@@ -282,31 +306,39 @@ $ firebase deploy --only hosting:admin
     { "target": "app",   "public": "apps/web/dist",   "rewrites": [{ "source": "**", "destination": "/index.html" }] },
     { "target": "admin", "public": "apps/admin/dist" }
 ] }</pre>
-<p>ל-previews של PR, הפקודה <code>firebase init hosting:github</code> יוצרת service account שמורשה לעשות deploy ל-Hosting, שומרת את המפתח שלו כ-secret ב-GitHub וכותבת שני workflows: preview בכל PR ו-deploy ל-live ב-merge. ה-action הוא <code>FirebaseExtended/action-hosting-deploy@v0</code>:</p>
+<p>לכל איבר במערך יש תיקייה משלו וחוקים משלו, ו-<code>--only hosting:admin</code> מעלה אתר אחד בלי לגעת בשני.</p>
+<p>בשביל previews ל-pull requests מריצים <code>firebase init hosting:github</code>. הפקודה יוצרת service account שמורשה לעשות deploy ל-Hosting, שומרת את המפתח שלו כ-secret ב-GitHub, וכותבת שני workflows: preview בכל PR, ו-deploy ל-live ב-merge. שניהם משתמשים ב-action בשם <code>FirebaseExtended/action-hosting-deploy@v0</code>. ב-workflow של ה-preview, הסתכל על שורת ה-<code>if:</code> ועל הפרויקט שאליו הוא מעלה:</p>
 ${FB_ACTION}
-<p>כדאי להכיר את ה-inputs האלה: <code>channelId</code> (ריק = channel לכל PR, <code>live</code> = production), <code>expires</code> (ברירת מחדל 7d), <code>target</code> (לכמה אתרים), <code>entryPoint</code> (התיקייה של <code>firebase.json</code> ב-monorepo), <code>disableComment</code>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-setup שנוצר משתמש במפתח JSON ארוך-טווח. תן לו service account ייעודי עם התפקיד Firebase Hosting Admin בלבד, עשה deploy ל-previews בפרויקט <em>staging</em>, ודלג על PR-ים מ-forks (ה-<code>if:</code> למעלה) כדי שקוד מבחוץ לעולם לא ירוץ עם המפתח הזה.</blockquote>`
+<p>שורת ה-<code>if:</code> מדלגת על PR-ים שמגיעים מ-forks, כדי שקוד מבחוץ לעולם לא ירוץ עם ההרשאות שלך. הפרויקט הוא של staging, ולכן preview לא יכול לגעת בנתוני production. עוד inputs שכדאי להכיר: <code>channelId</code> (ריק אומר channel לכל PR, ו-<code>live</code> אומר production), <code>expires</code> (ברירת מחדל 7d), <code>target</code> (לכמה אתרים), <code>entryPoint</code> (התיקייה של <code>firebase.json</code> ב-monorepo) ו-<code>disableComment</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-setup שנוצר משתמש במפתח JSON ארוך-טווח. ה-README של ה-action ממליץ היום על Workload Identity Federation במקומו: מריצים לפניו את <code>google-github-actions/auth@v3</code> ומשמיטים את <code>firebaseServiceAccount</code>. אם אתה נשאר עם מפתח, תן לו service account ייעודי עם התפקיד Firebase Hosting Admin בלבד.</blockquote>
+<p>האתר כבר בונה את עצמו. לפני ההשקה נשארו שני דברים: דומיין אמיתי, ולדעת מה קורה כשאנשים באמת מגיעים.</p>`
         )
       },
       {
-        h: T("Custom domains, quotas and Spark vs Blaze", "דומיינים משלך, מכסות ו-Spark מול Blaze"),
+        h: T("Going live: your domain, the quota and the bill", "עולים לאוויר: דומיין, מכסה וחשבון"),
         body: T(
-          `<p><strong>Custom domain</strong>: add it in the console, prove ownership with a TXT record <code>hosting-site=SITE_ID</code> at the apex, then point A (and AAAA if asked) records at the IPs the wizard shows and remove conflicting records. The certificate arrives within 24 hours (usually a few hours). <em>Advanced setup</em> issues the certificate through an ACME challenge <em>before</em> you switch DNS, for zero-downtime moves. Keep the TXT and A records forever, or renewals fail. If you have CAA records, allow <code>letsencrypt.org</code> and <code>pki.goog</code>. One domain connects to one site; an apex can have at most 20 subdomains connected.</p>
+          `<p>To connect a <strong>custom domain</strong>, add it in the console and prove that you own it with a TXT record <code>hosting-site=SITE_ID</code> at the apex. Then point the A records (and AAAA if asked) at the IPs the wizard shows, and remove conflicting records. The certificate arrives within 24 hours, usually a few. If the domain already serves a live site, choose <em>Advanced setup</em>: it issues the certificate through an ACME challenge <em>before</em> you switch DNS, so there is no downtime.</p>
+<p>Keep the TXT and A records forever, or renewals fail. If you have CAA records, which list who may issue certificates for your domain, allow <code>letsencrypt.org</code> and <code>pki.goog</code>. One domain connects to one site, and an apex can have at most 20 subdomains connected.</p>
+<p>Now the money. The two plans differ less in price than in what happens when you reach the limit. Read the "Data transfer" row twice:</p>
 <table><tr><th></th><th>Spark (no billing account)</th><th>Blaze (pay as you go)</th></tr>
 <tr><td>Storage</td><td>10 GB; then no new deploys until you delete releases</td><td>10 GB free, then $0.026/GB</td></tr>
 <tr><td>Data transfer</td><td>10 GB/month; then the site is <strong>disabled</strong> after a short grace period until next month</td><td>10 GB/month free, then $0.15/GB</td></tr>
 <tr><td>File types</td><td>No .exe, .dll, .bat, .apk, .ipa</td><td>No restriction</td></tr>
 <tr><td>Cloud Functions / Cloud Run rewrites</td><td>Not on Spark (they need Blaze)</td><td>Yes</td></tr></table>
-<p>Quota is per project, not per site or channel, so a forgotten preview with a heavy video eats the production quota. Max file size is 2 GB. Budget alerts on Blaze notify; they do not cap spending.</p>
-<blockquote>💡 Real world: an app that already uses Firebase Auth and Firestore gets the most from Hosting: same project, same console, <code>/__/firebase/init.js</code> served for free. A team on plain GCP with no Firebase SDK often prefers a bucket behind a load balancer and Cloud CDN, managed by Terraform with everything else.</blockquote>`,
-          `<p><strong>דומיין משלך</strong>: מוסיפים אותו בקונסול, מוכיחים בעלות עם רשומת TXT <code>hosting-site=SITE_ID</code> ב-apex, ואז מפנים רשומות A (ו-AAAA אם מבקשים) לכתובות שה-wizard מציג ומוחקים רשומות מתנגשות. התעודה מגיעה תוך 24 שעות (בדרך כלל כמה שעות). ב-<em>Advanced setup</em> התעודה מונפקת דרך ACME challenge <em>לפני</em> שמחליפים DNS, למעבר בלי downtime. שמור את רשומות ה-TXT וה-A לתמיד, אחרת החידוש נכשל. אם יש לך רשומות CAA, תרשה את <code>letsencrypt.org</code> ואת <code>pki.goog</code>. דומיין אחד מתחבר לאתר אחד, ול-apex אחד אפשר לחבר לכל היותר 20 תת-דומיינים.</p>
+<p>On Spark, success turns the site off until next month. On Blaze it stays up and you pay. The quota belongs to the project and not to a site or a channel, so a forgotten preview with a heavy video eats the production quota. The maximum file size is 2 GB. Budget alerts on Blaze only notify you; they don't cap spending.</p>
+<blockquote>💡 Real world: an app that already uses Firebase Auth and Firestore gets the most from Hosting: same project, same console, <code>/__/firebase/init.js</code> served for free. A team on plain GCP with no Firebase SDK often prefers a bucket behind a load balancer and Cloud CDN, managed by Terraform with everything else.</blockquote>
+<p>That's exactly the mobile team from the beginning, so for them Hosting is a good answer. Give them Hosting for the static app, previews from a staging project, <code>hosting:clone</code> to promote and to roll back, and Blaze with a budget alert before the launch. And remember the order: redirect, file, rewrite, 404. If they later need server rendering, that's App Hosting. To compare with other hosts, continue to <a href="#/lesson/static-platforms-compare">the comparison of static platforms</a>.</p>`,
+          `<p>כדי לחבר <strong>דומיין משלך</strong>, מוסיפים אותו בקונסול ומוכיחים בעלות עם רשומת TXT של <code>hosting-site=SITE_ID</code> ב-apex. אחר כך מפנים את רשומות ה-A (וגם AAAA אם מבקשים) לכתובות שה-wizard מציג, ומוחקים רשומות מתנגשות. התעודה מגיעה תוך 24 שעות, ובדרך כלל תוך כמה שעות. אם הדומיין כבר מגיש אתר חי, בחר <em>Advanced setup</em>: שם התעודה מונפקת דרך ACME challenge <em>לפני</em> שמחליפים DNS, ואין downtime.</p>
+<p>שמור את רשומות ה-TXT וה-A לתמיד, אחרת החידוש נכשל. אם יש לך רשומות CAA, שקובעות מי רשאי להנפיק תעודות לדומיין שלך, הרשה את <code>letsencrypt.org</code> ואת <code>pki.goog</code>. דומיין אחד מתחבר לאתר אחד, ול-apex אחד אפשר לחבר לכל היותר 20 תת-דומיינים.</p>
+<p>ועכשיו הכסף. שתי התוכניות נבדלות פחות במחיר, ויותר במה שקורה כשמגיעים לגבול. קרא פעמיים את השורה של התעבורה:</p>
 <table><tr><th></th><th>Spark (בלי חשבון חיוב)</th><th>Blaze (לפי שימוש)</th></tr>
 <tr><td>אחסון</td><td>10 GB, ואחרי זה אין deploys חדשים עד שמוחקים releases</td><td>10 GB חינם, ואחר כך $0.026 ל-GB</td></tr>
 <tr><td>תעבורה</td><td>10 GB בחודש, ואחרי זה האתר <strong>מושבת</strong> אחרי תקופת חסד קצרה, עד החודש הבא</td><td>10 GB בחודש חינם, ואחר כך $0.15 ל-GB</td></tr>
 <tr><td>סוגי קבצים</td><td>בלי קבצי exe, dll, bat, apk ו-ipa</td><td>בלי הגבלה</td></tr>
 <tr><td>Rewrites ל-Cloud Functions או Cloud Run</td><td>לא ב-Spark (צריך Blaze)</td><td>כן</td></tr></table>
-<p>המכסה היא לפרויקט, לא לאתר או ל-channel, אז preview נשכח עם וידאו כבד אוכל את המכסה של production. גודל קובץ מקסימלי הוא 2 GB. התראות תקציב ב-Blaze מודיעות, הן לא עוצרות הוצאה.</p>
-<blockquote>💡 מהשטח: אפליקציה שכבר משתמשת ב-Firebase Auth וב-Firestore מקבלת הכי הרבה מ-Hosting: אותו פרויקט, אותו קונסול, ו-<code>/__/firebase/init.js</code> מוגש בחינם. צוות על GCP רגיל בלי SDK של Firebase מעדיף לרוב bucket מאחורי load balancer ו-Cloud CDN, שמנוהל ב-Terraform יחד עם כל השאר.</blockquote>`
+<p>ב-Spark, הצלחה מכבה את האתר עד החודש הבא. ב-Blaze האתר נשאר למעלה ואתה משלם. המכסה שייכת לפרויקט, לא לאתר או ל-channel, ולכן preview נשכח עם וידאו כבד אוכל את המכסה של production. גודל קובץ מקסימלי הוא 2 GB. התראות תקציב ב-Blaze רק מודיעות לך, הן לא עוצרות את ההוצאה.</p>
+<blockquote>💡 מהשטח: אפליקציה שכבר משתמשת ב-Firebase Auth וב-Firestore מקבלת הכי הרבה מ-Hosting: אותו פרויקט, אותו קונסול, ו-<code>/__/firebase/init.js</code> מוגש בחינם. צוות על GCP רגיל בלי SDK של Firebase מעדיף לרוב bucket מאחורי load balancer ו-Cloud CDN, שמנוהל ב-Terraform יחד עם כל השאר.</blockquote>
+<p>זה בדיוק צוות המובייל מההתחלה, אז בשבילם Hosting הוא תשובה טובה. תן להם Hosting לאפליקציה הסטטית, previews מפרויקט staging, <code>hosting:clone</code> כדי לקדם גרסה או לחזור אחורה, ו-Blaze עם התראת תקציב עוד לפני ההשקה. וזכור את הסדר: redirect, קובץ, rewrite, 404. אם יצטרכו בהמשך rendering בצד השרת, זה כבר App Hosting. להשוואה מול hosts אחרים, המשך אל <a href="#/lesson/static-platforms-compare">ההשוואה בין פלטפורמות סטטיות</a>.</p>`
         )
       }
     ],
@@ -375,15 +407,24 @@ ${FB_ACTION}
       "Amplify Hosting connects a Git repo, builds every connected branch from amplify.yml, deploys atomically to a CloudFront-backed CDN, and gives each branch and (optionally) each PR its own URL. Routing is a top-down JSON list of rules with 301/302/200/404 and <*> wildcards; the SPA fallback is a regex that excludes asset extensions. Headers live in customHttp.yml, branches can sit behind a password, and SSR apps run on the WEB_COMPUTE platform with logs in CloudWatch. You pay per build minute, GB stored, GB served and SSR request. In 2026 AWS launched a new AWS Amplify (Gen 3) with amplify.jsonc and flat monthly plans and recommends it for new apps; existing Amplify Hosting apps keep running, and this lesson shows both.",
       "Amplify Hosting מתחבר ל-repo ב-Git, בונה כל branch מחובר לפי amplify.yml, עושה deploy אטומי ל-CDN שיושב על CloudFront, ונותן לכל branch ול-PR (אם מפעילים) כתובת משלו. ה-routing הוא רשימת JSON של חוקים שנקראת מלמעלה למטה, עם 301, 302, 200 ו-404 ועם wildcard מסוג <*>. ה-SPA fallback הוא regex שמחריג סיומות של assets. Headers יושבים ב-customHttp.yml, אפשר לשים branches מאחורי סיסמה, ואפליקציות SSR רצות על פלטפורמת WEB_COMPUTE עם לוגים ב-CloudWatch. משלמים לפי דקת build, GB באחסון, GB שמוגש ובקשת SSR. ב-2026 השיקה AWS את AWS Amplify החדש (Gen 3) עם amplify.jsonc ותוכניות חודשיות קבועות, וממליצה עליו לאפליקציות חדשות. אפליקציות קיימות ב-Amplify Hosting ממשיכות לרוץ, והשיעור הזה מראה את שניהם."
     ),
+    intro: {
+      en: `<p>You join a team whose web app runs on "Amplify". On your first day a new icon format doesn't load: the browser asks for <code>/icons/logo.avif</code> and gets a page of HTML. You search for the answer and find two guides. One tells you to edit rules in the AWS console, and the other tells you to edit a file called <code>amplify.jsonc</code>, which your repo doesn't have.</p>
+<p>Both guides are right, each for a different product with nearly the same name. So we'll begin by finding out which Amplify you have, and then follow a push through the one most existing apps run on: the build, the routing rules (where the icon bug lives), headers and passwords, and the bill.</p>
+<p>By the end you'll be able to fix that icon, set up previews without giving strangers your IAM role, and answer the question every team asks in the second year: stay here, or build it ourselves on S3 and CloudFront?</p>`,
+      he: `<p>הצטרפת לצוות שאפליקציית ה-web שלו רצה על "Amplify". כבר ביום הראשון פורמט חדש של אייקון לא נטען: הדפדפן מבקש את <code>/icons/logo.avif</code> ומקבל דף HTML. אתה מחפש תשובה ומוצא שני מדריכים. אחד אומר לערוך חוקים בקונסול של AWS, והשני אומר לערוך קובץ בשם <code>amplify.jsonc</code>, שבכלל לא קיים ב-repo שלכם.</p>
+<p>שני המדריכים צודקים, כל אחד לגבי מוצר אחר עם כמעט אותו שם. לכן נתחיל מלברר איזה Amplify יש לך, ואז נעקוב אחרי push במוצר שרוב האפליקציות הקיימות רצות עליו: ה-build, חוקי הניתוב (שם מסתתר הבאג של האייקון), headers וסיסמאות, והחשבון.</p>
+<p>בסוף תוכל לתקן את האייקון, להפעיל previews בלי לתת לזרים את ה-IAM role שלך, ולענות על השאלה שכל צוות שואל בשנה השנייה: להישאר כאן, או לבנות לבד על S3 ו-CloudFront?</p>`
+    },
     analogy: T(
       "Amplify Hosting is a franchise kitchen inside your own AWS building. You hand it the recipe card (amplify.yml) and it cooks every branch of the menu in its own kitchen line, with a tasting counter for each proposed dish (PR previews) and a velvet rope with a password for dishes not ready yet. The host at the door works from a laminated list of directions read top to bottom (rewrite rules). If you want to design the kitchen yourself, every burner and vent, you build S3 + CloudFront instead.",
       "Amplify Hosting הוא מטבח של רשת שיושב בתוך הבניין שלך ב-AWS. אתה נותן לו את כרטיס המתכון (amplify.yml), והוא מבשל כל branch של התפריט בפס ייצור משלו, עם דלפק טעימות לכל מנה מוצעת (previews ל-PR) וחבל קטיפה עם סיסמה למנות שעוד לא מוכנות. המארח בכניסה עובד לפי רשימת הכוונות מנוילנת שנקראת מלמעלה למטה (חוקי rewrite). אם אתה רוצה לתכנן את המטבח בעצמך, כל כיריים וכל ארובה, אתה בונה S3 ו-CloudFront במקום."
     ),
     sections: [
       {
-        h: T("Two Amplifys in late 2026: Amplify Hosting and the new AWS Amplify (Gen 3)", "שני Amplify בסוף 2026: Amplify Hosting ו-AWS Amplify החדש (Gen 3)"),
+        h: T("Which Amplify do you have? Two products in late 2026", "איזה Amplify יש לך? שני מוצרים בסוף 2026"),
         body: T(
-          `<p>The naming is a minefield, so get it straight first. <strong>Amplify Gen 1 / Gen 2</strong> are <em>backend</em> frameworks (Gen 2 = TypeScript code-first backends deployed with <code>ampx</code>). <strong>Amplify Hosting</strong> is the Git-based hosting service most existing apps run on. In 2026 AWS added a new product, <strong>AWS Amplify (Amplify Gen 3)</strong>, and every Amplify Hosting doc page now opens with "We recommend using the latest AWS Amplify for new web app deployments".</p>
+          `<p>The name covers three different things, so let's sort them out first. <strong>Amplify Gen 1 and Gen 2</strong> are frameworks for the <em>backend</em>; in Gen 2 you write the backend in TypeScript and deploy it with <code>ampx</code>. <strong>Amplify Hosting</strong> is the Git-based hosting service that most existing apps run on. And in 2026 AWS added a new product, <strong>AWS Amplify (Amplify Gen 3)</strong>. Every page in the Amplify Hosting docs now opens with "We recommend using the latest AWS Amplify for new web app deployments".</p>
+<p>The quickest way to tell them apart is the config file in the repo. The first row shows it, and the other rows show how much else changes with it:</p>
 <table><tr><th></th><th>Amplify Hosting</th><th>AWS Amplify (Gen 3)</th></tr>
 <tr><td>Build config</td><td><code>amplify.yml</code></td><td><code>amplify.jsonc</code> (build caching on by default)</td></tr>
 <tr><td>Redirects / SPA</td><td>Console rule editor (JSON)</td><td><code>routes</code> and <code>spa_fallback</code> in <code>amplify.jsonc</code></td></tr>
@@ -392,9 +433,12 @@ ${FB_ACTION}
 <tr><td>Git hosts</td><td>GitHub, GitLab, Bitbucket, CodeCommit</td><td>GitHub and GitLab (others: deploy from your CI)</td></tr>
 <tr><td>Pricing</td><td>Pay as you go per minute / GB / request</td><td>Monthly plan:<br>Basic: $0<br>Pro: $20<br>Pro Plus: $45</td></tr>
 <tr><td>Extras</td><td>Gen 1 and Gen 2 backends deployed by the build</td><td>Managed Postgres + sign-in + Data API, canary rollouts, VPC access, managed firewall</td></tr></table>
-<p>What to do with that: an existing Amplify Hosting app keeps working, and the migration runs side by side with downtime only on the custom-domain transfer. Some things can't move yet (wildcard subdomains, your own certificate, rewrites to external hosts, Gen 1 backends), so those apps stay on Amplify Hosting. For a new app, evaluate the new Amplify first; the rest of this lesson is the Amplify Hosting you will meet in existing accounts, with notes where Gen 3 differs.</p>
-<blockquote>⚠️ Production tip: a pull request or Stack Overflow answer that says "add a rewrite in the console" or "edit customHttp.yml" is about Amplify Hosting. In a Gen 3 app those don't exist; check which product the app is on before you follow it.</blockquote>`,
-          `<p>השמות כאן הם שדה מוקשים, אז קודם מסדרים אותם. <strong>Amplify Gen 1 ו-Gen 2</strong> הם frameworks ל-<em>backend</em> (ב-Gen 2 כותבים את ה-backend בקוד TypeScript ומעלים אותו עם <code>ampx</code>). <strong>Amplify Hosting</strong> הוא שירות ה-hosting מבוסס ה-Git שרוב האפליקציות הקיימות רצות עליו. ב-2026 הוסיפה AWS מוצר חדש, <strong>AWS Amplify (Amplify Gen 3)</strong>, וכל דף בתיעוד של Amplify Hosting נפתח היום בהמלצה להשתמש ב-Amplify החדש לאפליקציות חדשות.</p>
+<p>So our repo without <code>amplify.jsonc</code> is an Amplify Hosting app, and the first guide was the right one. An existing app like this keeps working. If you do migrate, the new version runs side by side with the old one, and the only downtime is when the custom domain moves over.</p>
+<p>Some things can't move yet: wildcard subdomains, your own certificate, rewrites to external hosts, and Gen 1 backends. Apps that need them stay on Amplify Hosting. For a new app, evaluate the new Amplify first. The rest of this lesson is about the Amplify Hosting you'll meet in existing accounts, with notes where Gen 3 differs.</p>
+<blockquote>⚠️ Production tip: a pull request or Stack Overflow answer that says "add a rewrite in the console" or "edit customHttp.yml" is about Amplify Hosting. In a Gen 3 app those don't exist; check which product the app is on before you follow it.</blockquote>
+<p>Now that we know where we are, let's push a commit and see what happens to it.</p>`,
+          `<p>השם הזה מכסה שלושה דברים שונים, אז קודם נעשה סדר. <strong>Amplify Gen 1 ו-Gen 2</strong> הם frameworks ל-<em>backend</em>. ב-Gen 2 כותבים את ה-backend בקוד TypeScript ומעלים אותו עם <code>ampx</code>. <strong>Amplify Hosting</strong> הוא שירות ה-hosting מבוסס ה-Git שרוב האפליקציות הקיימות רצות עליו. וב-2026 הוסיפה AWS מוצר חדש, <strong>AWS Amplify (Amplify Gen 3)</strong>. כל דף בתיעוד של Amplify Hosting נפתח היום בהמלצה להשתמש ב-Amplify החדש לאפליקציות חדשות.</p>
+<p>הדרך המהירה להבדיל ביניהם היא קובץ ההגדרות ב-repo. השורה הראשונה מראה אותו, והשאר מראות כמה עוד דברים משתנים יחד איתו:</p>
 <table><tr><th></th><th>Amplify Hosting</th><th>AWS Amplify (Gen 3)</th></tr>
 <tr><td>הגדרות build</td><td><code>amplify.yml</code></td><td><code>amplify.jsonc</code> (עם build cache כברירת מחדל)</td></tr>
 <tr><td>Redirects ו-SPA</td><td>עורך חוקים בקונסול (JSON)</td><td><code>routes</code> ו-<code>spa_fallback</code> בתוך <code>amplify.jsonc</code></td></tr>
@@ -403,104 +447,132 @@ ${FB_ACTION}
 <tr><td>ספקי Git</td><td>GitHub, GitLab, Bitbucket, CodeCommit</td><td>GitHub ו-GitLab (לאחרים: deploy מה-CI שלך)</td></tr>
 <tr><td>תמחור</td><td>לפי שימוש: דקות, GB, בקשות</td><td>תוכנית חודשית:<br>Basic: $0<br>Pro: $20<br>Pro Plus: $45</td></tr>
 <tr><td>תוספות</td><td>ה-build מעלה backends של Gen 1 ו-Gen 2</td><td>Postgres מנוהל<br>Sign-in ו-Data API<br>Canary rollouts<br>גישה ל-VPC<br>Firewall מנוהל</td></tr></table>
-<p>מה עושים עם זה: אפליקציה קיימת ב-Amplify Hosting ממשיכה לעבוד, והמיגרציה רצה במקביל, עם downtime רק בהעברת הדומיין. חלק מהדברים עוד לא יכולים לעבור (תת-דומיינים מסוג wildcard, תעודה משלך, rewrites ל-host חיצוני, backends של Gen 1), אז אפליקציות כאלה נשארות ב-Amplify Hosting. לאפליקציה חדשה, בדוק קודם את Amplify החדש. שאר השיעור עוסק ב-Amplify Hosting שתפגוש בחשבונות קיימים, עם הערות איפה Gen 3 שונה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: PR או תשובה ב-Stack Overflow שאומרים "תוסיף rewrite בקונסול" או "תערוך את customHttp.yml" מדברים על Amplify Hosting. באפליקציית Gen 3 הדברים האלה לא קיימים, אז בדוק על איזה מוצר האפליקציה יושבת לפני שאתה מבצע.</blockquote>`
+<p>כלומר ה-repo שלנו, שאין בו <code>amplify.jsonc</code>, הוא אפליקציה של Amplify Hosting, והמדריך הראשון היה הנכון. אפליקציה קיימת כזו ממשיכה לעבוד. אם בכל זאת עושים מיגרציה, הגרסה החדשה רצה במקביל לישנה, וה-downtime היחיד הוא בזמן העברת הדומיין.</p>
+<p>יש דברים שעוד לא יכולים לעבור: תת-דומיינים מסוג wildcard, תעודה משלך, rewrites ל-host חיצוני, ו-backends של Gen 1. אפליקציות שצריכות אותם נשארות ב-Amplify Hosting. לאפליקציה חדשה, בדוק קודם את Amplify החדש. שאר השיעור עוסק ב-Amplify Hosting שתפגוש בחשבונות קיימים, עם הערות היכן Gen 3 שונה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: PR או תשובה ב-Stack Overflow שאומרים "תוסיף rewrite בקונסול" או "תערוך את customHttp.yml" מדברים על Amplify Hosting. באפליקציית Gen 3 הדברים האלה לא קיימים, אז בדוק על איזה מוצר האפליקציה יושבת לפני שאתה מבצע.</blockquote>
+<p>עכשיו, כשברור איפה אנחנו, נעשה push ל-commit ונראה מה קורה לו.</p>`
         )
       },
       {
-        h: T("amplify.yml, branch deployments and PR previews", "amplify.yml, deploys ל-branches ו-previews ל-PR"),
+        h: T("From a push to a URL: amplify.yml, branches and PR previews", "מ-push ל-URL: הקובץ amplify.yml, ה-branches וה-previews ל-PR"),
         body: T(
-          `<p>Every connected branch is its own deployment target with its own URL (<code>https://BRANCH.APPID.amplifyapp.com</code>), environment variable overrides and optional password. A push builds that branch from <code>amplify.yml</code> (in the repo root, overriding the console build settings), then deploys the artifacts atomically: the new version goes live only after every file is uploaded.</p>
+          `<p>In Amplify Hosting every connected branch is an environment of its own. It has its own URL (<code>https://BRANCH.APPID.amplifyapp.com</code>), its own overrides for environment variables, and an optional password. A push builds that branch by the instructions in <code>amplify.yml</code>, a file in the repo root that overrides the build settings in the console.</p>
+<p>The file has two halves, one for the backend and one for the frontend. Find the line that says which folder is published:</p>
 ${AMP_YML}
-<ul><li><strong>Phases</strong>: <code>preBuild</code>, <code>build</code>, <code>postBuild</code> for <code>backend</code>, <code>frontend</code> and <code>test</code>. Built-in variables include <code>$AWS_APP_ID</code>, <code>$AWS_BRANCH</code> and <code>$AWS_PULL_REQUEST_ID</code>.</li>
+<p>The backend is deployed first, with <code>ampx</code>, and then the frontend is built. <code>baseDirectory: dist</code> is the folder that goes live. The deploy is atomic: visitors get the new version only after every file is uploaded, so nobody sees half of it. The <code>cache</code> part keeps downloaded packages for the next build.</p>
+<p>A few options you'll meet sooner or later:</p>
+<ul><li><strong>Phases</strong>: <code>preBuild</code>, <code>build</code> and <code>postBuild</code>, for <code>backend</code>, <code>frontend</code> and <code>test</code>. Built-in variables include <code>$AWS_APP_ID</code>, <code>$AWS_BRANCH</code> and <code>$AWS_PULL_REQUEST_ID</code>.</li>
 <li><strong>Monorepo</strong>: an <code>applications:</code> list with <code>appRoot: apps/web</code> per app, or the <code>AMPLIFY_MONOREPO_APP_ROOT</code> variable.</li>
-<li><strong>Branch auto-detection</strong>: connect branches by pattern (<code>feature/*</code>) and, with a Route 53 domain, get automatic subdomains per branch.</li></ul>
-<p><strong>PR previews</strong> (Hosting, Previews, enable per branch): every PR to that branch builds to its own preview URL, gets a link in the GitHub PR, and is deleted when the PR closes. For full-stack apps you choose a new temporary backend per PR (private repos only) or point all PRs at an existing backend. Each open PR counts against the <strong>50 branches per app</strong> quota.</p>
-<blockquote>⚠️ Production tip: for <strong>public repos</strong>, Amplify refuses PR previews on apps that need an IAM service role (apps with backends and SSR apps on <code>WEB_COMPUTE</code>), so strangers can't run code with your role. If you do run previews with an SSR compute role, attach the role per branch, not app-wide, and point "all PRs to an existing environment" only at a staging backend.</blockquote>`,
-          `<p>כל branch מחובר הוא יעד deploy משלו, עם כתובת משלו (<code>https://BRANCH.APPID.amplifyapp.com</code>), דריסות של משתני סביבה וסיסמה אופציונלית. Push בונה את ה-branch הזה לפי <code>amplify.yml</code> (בשורש ה-repo, והוא גובר על הגדרות ה-build בקונסול), ואז מעלה את ה-artifacts בצורה אטומית: הגרסה החדשה עולה לאוויר רק אחרי שכל הקבצים הועלו.</p>
+<li><strong>Branch auto-detection</strong>: connect branches by a pattern (<code>feature/*</code>), and with a Route 53 domain get a subdomain for each branch automatically.</li></ul>
+<p><strong>PR previews</strong> are the same idea for a branch that isn't merged yet. You enable them per target branch (Hosting, Previews), and then every PR to it gets its own URL and a link in the GitHub PR, and is deleted when the PR closes. In a full-stack app you also choose what the preview talks to: a new temporary backend per PR (private repos only), or an existing backend shared by all PRs. Every open PR counts against the quota of <strong>50 branches per app</strong>.</p>
+<blockquote>⚠️ Production tip: for <strong>public repos</strong>, Amplify refuses PR previews on apps that need an IAM service role (apps with backends and SSR apps on <code>WEB_COMPUTE</code>), so strangers can't run code with your role. If you do run previews with an SSR compute role, attach the role per branch, not app-wide, and point "all PRs to an existing environment" only at a staging backend.</blockquote>
+<p>The files are live. Now a browser asks for one of them, and we get to the icon that came back as HTML.</p>`,
+          `<p>ב-Amplify Hosting כל branch מחובר הוא סביבה בפני עצמה. יש לו כתובת משלו (<code>https://BRANCH.APPID.amplifyapp.com</code>), דריסות משלו למשתני סביבה, וסיסמה אופציונלית. Push בונה את ה-branch הזה לפי ההוראות שב-<code>amplify.yml</code>, קובץ בשורש ה-repo שגובר על הגדרות ה-build בקונסול.</p>
+<p>בקובץ יש שני חצאים, אחד ל-backend ואחד ל-frontend. מצא את השורה שקובעת איזו תיקייה מתפרסמת:</p>
 ${AMP_YML}
+<p>קודם עולה ה-backend, עם <code>ampx</code>, ואחר כך נבנה ה-frontend. השורה <code>baseDirectory: dist</code> היא התיקייה שעולה לאוויר. ה-deploy הוא אטומי: המבקרים מקבלים את הגרסה החדשה רק אחרי שכל הקבצים הועלו, כך שאף אחד לא רואה חצי ממנה. החלק של <code>cache</code> שומר את החבילות שהורדו בשביל ה-build הבא.</p>
+<p>כמה אפשרויות שתפגוש במוקדם או במאוחר:</p>
 <ul><li><strong>שלבים</strong>: <code>preBuild</code>, <code>build</code> ו-<code>postBuild</code>, עבור <code>backend</code>, <code>frontend</code> ו-<code>test</code>. בין המשתנים המובנים: <code>$AWS_APP_ID</code>, <code>$AWS_BRANCH</code> ו-<code>$AWS_PULL_REQUEST_ID</code>.</li>
 <li><strong>Monorepo</strong>: רשימת <code>applications:</code> עם <code>appRoot: apps/web</code> לכל אפליקציה, או המשתנה <code>AMPLIFY_MONOREPO_APP_ROOT</code>.</li>
-<li><strong>זיהוי branches אוטומטי</strong>: מחברים branches לפי תבנית (<code>feature/*</code>), ועם דומיין ב-Route 53 מקבלים תת-דומיין אוטומטי לכל branch.</li></ul>
-<p><strong>Previews ל-PR</strong> (תחת Hosting, ב-Previews, מפעילים לכל branch): כל PR ל-branch הזה נבנה לכתובת preview משלו, מקבל לינק ב-PR ב-GitHub, ונמחק כשה-PR נסגר. באפליקציות full-stack בוחרים backend זמני חדש לכל PR (רק ב-repos פרטיים) או מפנים את כל ה-PR-ים ל-backend קיים. כל PR פתוח נספר במכסה של <strong>50 branches לאפליקציה</strong>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-<strong>repos ציבוריים</strong>, Amplify מסרב להפעיל previews ל-PR באפליקציות שצריכות IAM service role (אפליקציות עם backend ואפליקציות SSR על <code>WEB_COMPUTE</code>), כדי שזרים לא יריצו קוד עם ה-role שלך. אם אתה כן מריץ previews עם compute role ל-SSR, חבר את ה-role לכל branch בנפרד ולא לכל האפליקציה, ותפנה "את כל ה-PR-ים ל-environment קיים" רק ל-backend של staging.</blockquote>`
+<li><strong>זיהוי branches אוטומטי</strong>: מחברים branches לפי תבנית (<code>feature/*</code>), ועם דומיין ב-Route 53 מקבלים אוטומטית תת-דומיין לכל branch.</li></ul>
+<p><strong>Previews ל-PR</strong> הם אותו רעיון, ל-branch שעוד לא עבר merge. מפעילים אותם לכל branch יעד בנפרד (תחת Hosting, ב-Previews), ומאז כל PR אליו מקבל כתובת משלו ולינק בתוך ה-PR ב-GitHub, ונמחק כשה-PR נסגר. באפליקציה full-stack בוחרים גם עם מה ה-preview מדבר: backend זמני חדש לכל PR (רק ב-repos פרטיים), או backend קיים שמשותף לכל ה-PR-ים. כל PR פתוח נספר במכסה של <strong>50 branches לאפליקציה</strong>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-<strong>repos ציבוריים</strong>, Amplify מסרב להפעיל previews ל-PR באפליקציות שצריכות IAM service role (אפליקציות עם backend ואפליקציות SSR על <code>WEB_COMPUTE</code>), כדי שזרים לא יריצו קוד עם ה-role שלך. אם אתה כן מריץ previews עם compute role ל-SSR, חבר את ה-role לכל branch בנפרד ולא לכל האפליקציה, ותפנה "את כל ה-PR-ים ל-environment קיים" רק ל-backend של staging.</blockquote>
+<p>הקבצים באוויר. עכשיו דפדפן מבקש אחד מהם, ואנחנו מגיעים לאייקון שחזר כ-HTML.</p>`
         )
       },
       {
-        h: T("Redirects and rewrites: the JSON rules and the SPA regex", "Redirects ו-rewrites: חוקי ה-JSON וה-regex של ה-SPA"),
+        h: T("The routing rules, and the regex that ate the icon", "חוקי הניתוב, וה-regex שבלע את האייקון"),
         body: T(
-          `<p>Amplify Hosting keeps one ordered list of rules per app (console, Hosting, Rewrites and redirects, or <code>aws amplify update-app --custom-rules</code>). Rules are applied <strong>top down</strong>; each has <code>source</code>, <code>target</code>, <code>status</code> and an optional country <code>condition</code>.</p>
+          `<p>Amplify Hosting keeps one ordered list of rules per app. You edit it in the console (Hosting, Rewrites and redirects) or with <code>aws amplify update-app --custom-rules</code>. The rules are applied <strong>top down</strong>, and each has a <code>source</code>, a <code>target</code>, a <code>status</code> and an optional <code>condition</code> by country. Skim the first four, and then stop at the long one at the end:</p>
 ${AMP_RULES}
+<p>The <code>status</code> decides what kind of rule it is:</p>
 <table><tr><th>Status</th><th>Effect</th></tr>
 <tr><td><code>301</code> / <code>302</code></td><td>Redirect; query strings are forwarded unless the source or target pins one</td></tr>
 <tr><td><code>200</code></td><td>Rewrite: serve the target, keep the URL. A full <code>https://</code> target is a reverse proxy (HTTPS only)</td></tr>
 <tr><td><code>404</code></td><td>Serve the target page with a 404 status for paths that don't exist</td></tr></table>
-<p><strong>The SPA rule</strong>: a plain <code>/&lt;*&gt; → /index.html 200</code> would rewrite your JS, CSS and images too. The documented fix is a regex source (wrapped in <code>&lt;/ ... /&gt;</code>) that matches paths with no dot, or paths whose extension is <em>not</em> in the asset list. Two gotchas: add every extension you ship (<code>avif</code>, <code>webmanifest</code>, <code>mp4</code>...) or those files become HTML, and keep this rule <strong>last</strong> so specific redirects above it win.</p>
-<p>Other rules of the engine: <code>&lt;*&gt;</code> may appear once and only at the end of the source; placeholders like <code>&lt;year&gt;</code> carry segments; a domain source (<code>https://example.com</code>) can't include a path (it is ignored without an error).</p>
-<blockquote>💡 Real world: in the new Amplify (Gen 3) this whole list becomes <code>"spa_fallback": "/index.html"</code> plus a <code>routes</code> map in <code>amplify.jsonc</code>, and rewrites to external hosts are not supported. Export your rule list before migrating.</blockquote>`,
-          `<p>ב-Amplify Hosting יש רשימה מסודרת אחת של חוקים לכל אפליקציה (בקונסול תחת Hosting, ב-Rewrites and redirects, או עם <code>aws amplify update-app --custom-rules</code>). החוקים מופעלים <strong>מלמעלה למטה</strong>, ולכל אחד יש <code>source</code>, <code>target</code>, <code>status</code> ו-<code>condition</code> אופציונלי לפי מדינה.</p>
+<p>The last rule is the <strong>SPA rule</strong>, which serves <code>index.html</code> for paths that exist only in the JavaScript. Why isn't it simply <code>/&lt;*&gt; → /index.html 200</code>? Because that would rewrite your JS, CSS and images too. The fix in the docs is a regex as the source, wrapped in <code>&lt;/ ... /&gt;</code>. It matches a path with no dot, or a path whose extension is <em>not</em> in the list of assets.</p>
+<p>Read that list again: <code>avif</code> isn't in it. So <code>/icons/logo.avif</code> looks like a page, and the visitor gets <code>index.html</code>. That's our bug, and the fix is one word. Add every extension you ship (<code>avif</code>, <code>webmanifest</code>, <code>mp4</code>...), and keep this rule <strong>last</strong>, so that the specific rules above it win.</p>
+<p>The rule engine has a few more limits. <code>&lt;*&gt;</code> may appear once, and only at the end of the source. Placeholders like <code>&lt;year&gt;</code> carry a path segment from source to target. And a source that is a domain (<code>https://example.com</code>) can't include a path; such a rule is ignored without an error.</p>
+<blockquote>💡 Real world: in the new Amplify (Gen 3) this whole list becomes <code>"spa_fallback": "/index.html"</code> plus a <code>routes</code> map in <code>amplify.jsonc</code>, and rewrites to external hosts are not supported. Export your rule list before migrating.</blockquote>
+<p>Every request now gets the right file. What about the things around the file: headers, access, and a server when the page needs one?</p>`,
+          `<p>ב-Amplify Hosting יש רשימה מסודרת אחת של חוקים לכל אפליקציה. עורכים אותה בקונסול (תחת Hosting, ב-Rewrites and redirects) או עם <code>aws amplify update-app --custom-rules</code>. החוקים מופעלים <strong>מלמעלה למטה</strong>, ולכל אחד יש <code>source</code>, <code>target</code>, <code>status</code> ו-<code>condition</code> אופציונלי לפי מדינה. עבור מהר על ארבעת הראשונים, ועצור בחוק הארוך שבסוף:</p>
 ${AMP_RULES}
+<p>ה-<code>status</code> קובע איזה סוג של חוק זה:</p>
 <table><tr><th>Status</th><th>מה קורה</th></tr>
 <tr><td><code>301</code> או <code>302</code></td><td>Redirect. ה-query string מועבר, אלא אם ה-source או ה-target קובעים אחד</td></tr>
 <tr><td><code>200</code></td><td>Rewrite: מגישים את ה-target ומשאירים את ה-URL. target מלא עם <code>https://</code> הוא reverse proxy (רק HTTPS)</td></tr>
 <tr><td><code>404</code></td><td>מגישים את דף ה-target עם סטטוס 404 לנתיבים שלא קיימים</td></tr></table>
-<p><strong>החוק של ה-SPA</strong>: חוק פשוט של <code>/&lt;*&gt; → /index.html 200</code> היה עושה rewrite גם לקבצי JS, CSS ותמונות. הפתרון בתיעוד הוא source מסוג regex (עטוף ב-<code>&lt;/ ... /&gt;</code>) שתופס נתיבים בלי נקודה, או נתיבים שהסיומת שלהם <em>לא</em> ברשימת ה-assets. שתי מלכודות: תוסיף כל סיומת שאתה מעלה (<code>avif</code>, <code>webmanifest</code>, <code>mp4</code>...), אחרת הקבצים האלה יחזרו כ-HTML, ותשאיר את החוק הזה <strong>אחרון</strong> כדי ש-redirects ספציפיים מעליו ינצחו.</p>
-<p>עוד חוקים של המנוע: <code>&lt;*&gt;</code> יכול להופיע פעם אחת ורק בסוף ה-source. placeholders כמו <code>&lt;year&gt;</code> מעבירים segments. ו-source של דומיין (<code>https://example.com</code>) לא יכול לכלול נתיב (החוק פשוט נבלע בלי שגיאה).</p>
-<blockquote>💡 מהשטח: ב-Amplify החדש (Gen 3) כל הרשימה הזו הופכת ל-<code>"spa_fallback": "/index.html"</code> ולמפה של <code>routes</code> בתוך <code>amplify.jsonc</code>, ו-rewrites ל-host חיצוני לא נתמכים. ייצא את רשימת החוקים שלך לפני מיגרציה.</blockquote>`
+<p>החוק האחרון הוא <strong>החוק של ה-SPA</strong>, שמגיש את <code>index.html</code> לנתיבים שקיימים רק בתוך ה-JavaScript. למה הוא לא פשוט <code>/&lt;*&gt; → /index.html 200</code>? כי חוק כזה היה עושה rewrite גם לקבצי JS, CSS ותמונות. הפתרון בתיעוד הוא source מסוג regex, עטוף ב-<code>&lt;/ ... /&gt;</code>. הוא תופס נתיב בלי נקודה, או נתיב שהסיומת שלו <em>לא</em> נמצאת ברשימת ה-assets.</p>
+<p>קרא שוב את הרשימה: <code>avif</code> לא נמצא בה. לכן <code>/icons/logo.avif</code> נראה כמו דף, והמבקר מקבל את <code>index.html</code>. זה הבאג שלנו, והתיקון הוא מילה אחת. הוסף כל סיומת שאתה מעלה (<code>avif</code>, <code>webmanifest</code>, <code>mp4</code>...), והשאר את החוק הזה <strong>אחרון</strong>, כדי שהחוקים הספציפיים שמעליו ינצחו.</p>
+<p>למנוע החוקים יש עוד כמה מגבלות. <code>&lt;*&gt;</code> יכול להופיע פעם אחת, ורק בסוף ה-source. placeholders כמו <code>&lt;year&gt;</code> מעבירים חלק מהנתיב מה-source ל-target. ו-source שהוא דומיין (<code>https://example.com</code>) לא יכול לכלול נתיב: מתעלמים מחוק כזה, בלי שום שגיאה.</p>
+<blockquote>💡 מהשטח: ב-Amplify החדש (Gen 3) כל הרשימה הזו הופכת ל-<code>"spa_fallback": "/index.html"</code> ולמפה של <code>routes</code> בתוך <code>amplify.jsonc</code>, ו-rewrites ל-host חיצוני לא נתמכים. ייצא את רשימת החוקים שלך לפני מיגרציה.</blockquote>
+<p>עכשיו כל בקשה מקבלת את הקובץ הנכון. ומה עם מה שמסביב לקובץ: headers, גישה, ושרת כשהדף צריך אחד?</p>`
         )
       },
       {
-        h: T("Headers, password-protected branches, SSR compute and monitoring", "Headers, branches עם סיסמה, compute ל-SSR וניטור"),
+        h: T("Around the files: headers, passwords, SSR and alarms", "מסביב לקבצים: headers, סיסמאות, SSR והתראות"),
         body: T(
-          `<p><strong>Custom headers</strong> go in <code>customHttp.yml</code> at the repo root or in the console. Headers once lived inside <code>amplify.yml</code>; AWS asks you to migrate them out.</p>
+          `<p>Your own response headers go in <code>customHttp.yml</code> at the repo root, or in the console. They once lived inside <code>amplify.yml</code>, and AWS asks you to move them out. The file is a list of path patterns, each with its headers:</p>
 ${AMP_HDR}
-<p><strong>Access control</strong>: Hosting, Access control, set a username and password for all branches or per branch (branch wins over global). It is HTTP Basic auth, failed attempts are throttled, and for SSR apps you must redeploy after changing it. Good enough to hide <code>staging</code> from crawlers; not an identity system (no per-user audit, one shared secret).</p>
-<p><strong>SSR</strong>: Next.js (12 to 15 on Amplify Hosting) and Nuxt deploy to the <code>WEB_COMPUTE</code> platform; Astro and SvelteKit need community adapters. Server code reaches AWS services through an <strong>SSR compute role</strong>, which you should attach per branch. Runtime logs go to CloudWatch Logs (Monitoring, Hosting compute logs).</p>
-<p><strong>Monitoring</strong>: free CloudWatch metrics in the <code>AWS/AmplifyHosting</code> namespace at 1-minute resolution: <code>Requests</code>, <code>BytesDownloaded</code>, <code>BytesUploaded</code>, <code>4xxErrors</code>, <code>5xxErrors</code>, <code>Latency</code> (time to first byte) and <code>TokensConsumed</code>; alarms from the Amplify console via SNS; access logs on demand; API calls in CloudTrail.</p>
+<p>The first pattern puts security headers on everything. The second tells browsers to keep hashed assets for a year.</p>
+<p>To keep a branch away from the public, use <strong>access control</strong> (Hosting, Access control): a username and password for all branches, or for one branch, which wins over the global setting. This is HTTP Basic auth. Failed attempts are throttled, and in an SSR app you must redeploy after you change it. It's good enough to hide <code>staging</code> from crawlers, but it isn't an identity system: everyone shares one secret, and there is no audit per user.</p>
+<p>Some apps also need a server to render pages. Next.js (12 to 15 on Amplify Hosting) and Nuxt deploy to a platform called <code>WEB_COMPUTE</code>, while Astro and SvelteKit need community adapters. The server code reaches AWS services through an <strong>SSR compute role</strong>, which you should attach per branch. Its runtime logs go to CloudWatch Logs (Monitoring, Hosting compute logs).</p>
+<p>For <strong>monitoring</strong> you get free CloudWatch metrics in the <code>AWS/AmplifyHosting</code> namespace, at 1-minute resolution: <code>Requests</code>, <code>BytesDownloaded</code>, <code>BytesUploaded</code>, <code>4xxErrors</code>, <code>5xxErrors</code>, <code>Latency</code> (time to first byte) and <code>TokensConsumed</code>. Access logs are available on demand, and API calls are in CloudTrail. You can create alarms in the Amplify console through SNS, or from the command line. This one watches server errors:</p>
 <pre>aws cloudwatch put-metric-alarm --alarm-name amplify-5xx \\
   --namespace AWS/AmplifyHosting --metric-name 5xxErrors \\
   --dimensions Name=App,Value=d1a2b3c4e5f6 --statistic Sum --period 300 \\
   --evaluation-periods 2 --threshold 20 --comparison-operator GreaterThanThreshold \\
-  --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>`,
-          `<p><strong>Headers משלך</strong> נכנסים ל-<code>customHttp.yml</code> בשורש ה-repo או בקונסול. פעם headers ישבו בתוך <code>amplify.yml</code>, ו-AWS מבקשים להוציא אותם משם.</p>
+  --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
+<p>It fires when there are more than 20 errors in a 5-minute period, twice in a row, and notifies the on-call topic. One thing remains before you can answer the "should we stay?" question: what all this costs.</p>`,
+          `<p>את ה-response headers שלך שמים ב-<code>customHttp.yml</code> בשורש ה-repo, או בקונסול. פעם הם ישבו בתוך <code>amplify.yml</code>, ו-AWS מבקשים להוציא אותם משם. הקובץ הוא רשימה של תבניות נתיב, ולכל תבנית ה-headers שלה:</p>
 ${AMP_HDR}
-<p><strong>בקרת גישה</strong>: תחת Hosting, ב-Access control, מגדירים שם משתמש וסיסמה לכל ה-branches או לכל branch בנפרד (ה-branch גובר על הגלובלי). זה HTTP Basic auth, ניסיונות כושלים מוגבלים בקצב, ובאפליקציות SSR צריך deploy מחדש אחרי שינוי. מספיק טוב כדי להסתיר את <code>staging</code> מסורקים. זו לא מערכת זהויות (אין audit לכל משתמש, יש secret משותף אחד).</p>
-<p><strong>SSR</strong>: אפליקציות Next.js (גרסאות 12 עד 15 ב-Amplify Hosting) ו-Nuxt עולות לפלטפורמת <code>WEB_COMPUTE</code>. ל-Astro ול-SvelteKit צריך adapters של הקהילה. קוד השרת ניגש לשירותי AWS דרך <strong>SSR compute role</strong>, שעדיף לחבר לכל branch בנפרד. לוגים של זמן ריצה הולכים ל-CloudWatch Logs (תחת Monitoring, ב-Hosting compute logs).</p>
-<p><strong>ניטור</strong>: מטריקות CloudWatch בחינם ב-namespace <code>AWS/AmplifyHosting</code>, ברזולוציה של דקה: <code>Requests</code>, <code>BytesDownloaded</code>, <code>BytesUploaded</code>, <code>4xxErrors</code>, <code>5xxErrors</code>, <code>Latency</code> (זמן עד ה-byte הראשון) ו-<code>TokensConsumed</code>. התראות מקונסול Amplify דרך SNS, access logs לפי דרישה, וקריאות API ב-CloudTrail.</p>
+<p>התבנית הראשונה שמה security headers על הכול. השנייה אומרת לדפדפנים לשמור assets עם hash במשך שנה.</p>
+<p>כדי להרחיק branch מעיני הציבור יש <strong>בקרת גישה</strong> (תחת Hosting, ב-Access control): שם משתמש וסיסמה לכל ה-branches, או ל-branch אחד, וההגדרה של ה-branch גוברת על הגלובלית. זה HTTP Basic auth. ניסיונות כושלים מוגבלים בקצב, ובאפליקציית SSR צריך deploy מחדש אחרי שינוי. זה מספיק טוב כדי להסתיר את <code>staging</code> מסורקים, אבל זו לא מערכת זהויות: כולם חולקים secret אחד, ואין audit לכל משתמש.</p>
+<p>יש אפליקציות שצריכות גם שרת שבונה את הדפים. Next.js (גרסאות 12 עד 15 ב-Amplify Hosting) ו-Nuxt עולים לפלטפורמה שנקראת <code>WEB_COMPUTE</code>, ול-Astro ול-SvelteKit צריך adapters של הקהילה. קוד השרת ניגש לשירותי AWS דרך <strong>SSR compute role</strong>, שעדיף לחבר לכל branch בנפרד. הלוגים של זמן הריצה הולכים ל-CloudWatch Logs (תחת Monitoring, ב-Hosting compute logs).</p>
+<p>בשביל <strong>ניטור</strong> מקבלים בחינם מטריקות CloudWatch ב-namespace שנקרא <code>AWS/AmplifyHosting</code>, ברזולוציה של דקה: <code>Requests</code>, <code>BytesDownloaded</code>, <code>BytesUploaded</code>, <code>4xxErrors</code>, <code>5xxErrors</code>, <code>Latency</code> (זמן עד ה-byte הראשון) ו-<code>TokensConsumed</code>. יש access logs לפי דרישה, וקריאות ה-API נמצאות ב-CloudTrail. התראות יוצרים בקונסול של Amplify דרך SNS, או משורת הפקודה. ההתראה הזו עוקבת אחרי שגיאות שרת:</p>
 <pre>aws cloudwatch put-metric-alarm --alarm-name amplify-5xx \\
   --namespace AWS/AmplifyHosting --metric-name 5xxErrors \\
   --dimensions Name=App,Value=d1a2b3c4e5f6 --statistic Sum --period 300 \\
   --evaluation-periods 2 --threshold 20 --comparison-operator GreaterThanThreshold \\
-  --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>`
+  --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
+<p>היא נדלקת כשיש יותר מ-20 שגיאות בחלון של 5 דקות, פעמיים ברצף, ומודיעה ל-topic של ה-on-call. נשאר דבר אחד לפני שאפשר לענות על השאלה "להישאר?": כמה כל זה עולה.</p>`
         )
       },
       {
-        h: T("Pricing shape, and Amplify vs S3 + CloudFront you build yourself", "צורת התמחור, ו-Amplify מול S3 ו-CloudFront שאתה בונה בעצמך"),
+        h: T("Stay, or build it yourself? The bill and the trade-off", "להישאר, או לבנות לבד? החשבון והפשרה"),
         body: T(
-          `<table><tr><th>Amplify Hosting (pay as you go, check the pricing page)</th><th>Price</th></tr>
+          `<p>Amplify Hosting charges for each step a push and a visitor go through. These are the pay-as-you-go prices (check the pricing page before you decide). Compare the "Data transfer out" row with the rest:</p>
+<table><tr><th>Amplify Hosting (pay as you go, check the pricing page)</th><th>Price</th></tr>
 <tr><td>Build minutes, Standard instance (8 GB, 4 vCPU)</td><td>$0.01/min (Large $0.025, XLarge $0.10)</td></tr>
 <tr><td>Storage on the CDN</td><td>$0.023 per GB-month, until the app is deleted</td></tr>
 <tr><td>Data transfer out</td><td>$0.15 per GB served</td></tr>
 <tr><td>SSR requests / duration</td><td>$0.30 per million / $0.20 per GB-hour</td></tr>
 <tr><td>WAF integration</td><td>$15 per app per month + AWS WAF costs</td></tr></table>
-<p>The free tier (first 12 months): 1,000 build minutes, 5 GB stored, 15 GB served, 500,000 SSR requests and 100 GB-hours per month. Two silent costs: <strong>storage keeps growing</strong> with every deploy of every branch, and a 10-minute build on 40 PRs a day is 12,000 minutes a month. Note the shape difference in the new Amplify: Basic ($0) <em>stops serving</em> past 100 GB or 1 million CDN requests in a month, and data transfer has no overage on any plan.</p>
+<p>For the first 12 months there is a free tier: 1,000 build minutes, 5 GB stored, 15 GB served, 500,000 SSR requests and 100 GB-hours per month. Two costs grow quietly. <strong>Storage keeps growing</strong> with every deploy of every branch. And build minutes add up: a 10-minute build on 40 PRs a day is 12,000 minutes a month.</p>
+<p>The new Amplify has a different shape. Its Basic plan ($0) <em>stops serving</em> the site past 100 GB or 1 million CDN requests in a month, and data transfer has no overage charge on any plan.</p>
+<p>So when do you stay, and when do you build your own? Read each row as one question about your team:</p>
 <table><tr><th>Pick Amplify Hosting when</th><th>Build S3 + CloudFront when</th></tr>
 <tr><td>You want Git push to URL, per-branch environments and PR previews without writing pipelines</td><td>You need full control: cache policies, multiple origins, Lambda@Edge, WAF rules, OAC to a private bucket</td></tr>
 <tr><td>A Next.js SSR app inside your AWS account</td><td>Everything must be in Terraform/CloudFormation with the rest of your infra</td></tr>
 <tr><td>A small team, no dedicated platform engineer</td><td>Huge traffic: CloudFront pricing tiers, savings bundles and caching control beat a flat $0.15/GB</td></tr></table>
-<blockquote>💡 Real world: Amplify Hosting is CloudFront under the hood that you can't touch. Teams usually start there and move to the build-your-own stack (lesson s3-cloudfront-static-site) when they need one CloudFront feature Amplify doesn't expose.</blockquote>`,
-          `<table><tr><th>Amplify Hosting (לפי שימוש, בדוק בדף התמחור)</th><th>מחיר</th></tr>
+<blockquote>💡 Real world: Amplify Hosting is CloudFront under the hood that you can't touch. Teams usually start there and move to the build-your-own stack (<a href="#/lesson/s3-cloudfront-static-site">S3 + CloudFront the production way</a>) when they need one CloudFront feature Amplify doesn't expose.</blockquote>
+<p>Back to your first day. The missing file told you which product you're on, the regex explained the icon, and the fix was adding <code>avif</code> to a list. Keep the order in mind: <code>amplify.yml</code> builds, the rules are read from the top, and the SPA rule goes last. To see how the other hosts solve the same problems, continue to <a href="#/lesson/static-platforms-compare">the comparison of static platforms</a>.</p>`,
+          `<p>Amplify Hosting גובה על כל צעד שעוברים push ומבקר. אלה המחירים לפי שימוש (בדוק בדף התמחור לפני שאתה מחליט). השווה את השורה של התעבורה היוצאת לשאר השורות:</p>
+<table><tr><th>Amplify Hosting (לפי שימוש, בדוק בדף התמחור)</th><th>מחיר</th></tr>
 <tr><td>דקות build, מכונת Standard (8 GB, 4 vCPU)</td><td>$0.01 לדקה (Large ב-$0.025, XLarge ב-$0.10)</td></tr>
 <tr><td>אחסון ב-CDN</td><td>$0.023 ל-GB לחודש, עד שמוחקים את האפליקציה</td></tr>
 <tr><td>תעבורה יוצאת</td><td>$0.15 לכל GB שמוגש</td></tr>
 <tr><td>בקשות SSR ומשך שלהן</td><td>$0.30 למיליון, ו-$0.20 ל-GB-hour</td></tr>
 <tr><td>אינטגרציה עם WAF</td><td>$15 לאפליקציה לחודש, ועוד עלויות AWS WAF</td></tr></table>
-<p>ה-free tier (ב-12 החודשים הראשונים): 1,000 דקות build, 5 GB באחסון, 15 GB שמוגשים, 500,000 בקשות SSR ו-100 GB-hours בחודש. שתי עלויות שקטות: <strong>האחסון ממשיך לגדול</strong> עם כל deploy של כל branch, ו-build של 10 דקות על 40 PR-ים ביום זה 12,000 דקות בחודש. שים לב להבדל בצורה ב-Amplify החדש: תוכנית Basic (ב-$0) <em>מפסיקה להגיש</em> את האתר מעל 100 GB או מיליון בקשות CDN בחודש, ולתעבורה אין overage באף תוכנית.</p>
+<p>ב-12 החודשים הראשונים יש free tier: 1,000 דקות build, 5 GB באחסון, 15 GB שמוגשים, 500,000 בקשות SSR ו-100 GB-hours בחודש. שתי עלויות גדלות בשקט. <strong>האחסון ממשיך לגדול</strong> עם כל deploy של כל branch. וגם דקות ה-build מצטברות: build של 10 דקות על 40 PR-ים ביום זה 12,000 דקות בחודש.</p>
+<p>ל-Amplify החדש יש מבנה אחר. תוכנית Basic שלו (ב-$0) <em>מפסיקה להגיש</em> את האתר מעל 100 GB או מיליון בקשות CDN בחודש, ועל תעבורה אין חיוב חריגה באף תוכנית.</p>
+<p>אז מתי נשארים, ומתי בונים לבד? קרא כל שורה כשאלה אחת על הצוות שלך:</p>
 <table><tr><th>בחר Amplify Hosting כש</th><th>בנה S3 ו-CloudFront כש</th></tr>
 <tr><td>אתה רוצה מ-push ב-Git ישר ל-URL, סביבות לכל branch ו-previews ל-PR, בלי לכתוב pipelines</td><td>אתה צריך שליטה מלאה: cache policies, כמה origins, Lambda@Edge, חוקי WAF, OAC ל-bucket פרטי</td></tr>
 <tr><td>אפליקציית Next.js עם SSR בתוך חשבון ה-AWS שלך</td><td>הכל חייב להיות ב-Terraform או ב-CloudFormation יחד עם שאר התשתית</td></tr>
 <tr><td>צוות קטן בלי platform engineer ייעודי</td><td>תעבורה עצומה: מדרגות המחיר של CloudFront, חבילות חיסכון ושליטה ב-cache מנצחים $0.15 קבוע ל-GB</td></tr></table>
-<blockquote>💡 מהשטח: Amplify Hosting הוא CloudFront מתחת למכסה שאי אפשר לגעת בו. צוותים מתחילים שם בדרך כלל, ועוברים ל-stack שבונים לבד (השיעור s3-cloudfront-static-site) ביום שהם צריכים פיצ'ר אחד של CloudFront ש-Amplify לא חושף.</blockquote>`
+<blockquote>💡 מהשטח: Amplify Hosting הוא CloudFront מתחת למכסה שאי אפשר לגעת בו. צוותים מתחילים שם בדרך כלל, ועוברים ל-stack שבונים לבד (<a href="#/lesson/s3-cloudfront-static-site">S3 ו-CloudFront כמו בפרודקשן</a>) ביום שהם צריכים פיצ'ר אחד של CloudFront ש-Amplify לא חושף.</blockquote>
+<p>ובחזרה ליום הראשון שלך. הקובץ שחסר גילה על איזה מוצר אתה נמצא, ה-regex הסביר את האייקון, והתיקון היה להוסיף <code>avif</code> לרשימה. זכור את הסדר: <code>amplify.yml</code> בונה, החוקים נקראים מלמעלה, והחוק של ה-SPA נמצא אחרון. כדי לראות איך hosts אחרים פותרים את אותן בעיות, המשך אל <a href="#/lesson/static-platforms-compare">ההשוואה בין פלטפורמות סטטיות</a>.</p>`
         )
       }
     ],
@@ -569,36 +641,51 @@ ${AMP_HDR}
       "GitLab Pages publishes the artifact of a CI job: mark any job with pages: true (folder public/) or pages.publish: dist, and the content goes live at namespace.gitlab.io/project or, by default for new projects, a unique domain like project-123456.gitlab.io. Custom domains need a TXT verification record and can get automatic Let's Encrypt certificates. Unlike GitHub Pages, Pages access control can restrict a site to project members on every tier, _redirects supports 301/302 and 200 rewrites (up to 1,000 rules), and Premium adds parallel deployments: pages.path_prefix gives each MR its own preview path that expires after 24 hours by default. There is no per-project custom header file.",
       "GitLab Pages מפרסם את ה-artifact של job ב-CI: מסמנים job כלשהו במילת המפתח pages (ברירת המחדל מפרסמת את התיקייה public, ואפשר לבחור תיקייה אחרת עם publish), והתוכן עולה לאוויר ב-namespace.gitlab.io/project, או (כברירת מחדל בפרויקטים חדשים) בדומיין ייחודי כמו project-123456.gitlab.io. דומיין משלך צריך רשומת TXT לאימות, ויכול לקבל תעודות Let's Encrypt אוטומטיות. בניגוד ל-GitHub Pages, בקרת הגישה של Pages יכולה להגביל אתר לחברי הפרויקט בכל tier. קובץ _redirects תומך ב-301, ב-302 וב-rewrites עם 200 (עד 1,000 חוקים). וב-Premium יש parallel deployments, שבהם מילת המפתח path_prefix נותנת לכל MR נתיב preview משלו שפג אחרי 24 שעות כברירת מחדל. אין קובץ headers משלך ברמת הפרויקט."
     ),
+    intro: {
+      en: `<p>Your team keeps its runbooks as Markdown files in a GitLab repo, and nobody reads them there. You want a small site for them: rebuilt on every merge, visible only to the team, with no new server and no new vendor. GitLab already has a feature for this, called Pages.</p>
+<p>So you copy an example from the internet, the pipeline turns green, and the site shows a 404. The example was written for an older version, where the name of the job mattered and the folder had to be called <code>public</code>.</p>
+<p>We'll get that site live with today's syntax, give it a domain, close it to outsiders, and add a preview for every merge request. The last section covers running Pages on your own GitLab server and how it compares with GitHub Pages, so you'll also know when to choose something else.</p>`,
+      he: `<p>הצוות שלך שומר את ה-runbooks כקבצי Markdown ב-repo של GitLab, ואף אחד לא קורא אותם שם. אתה רוצה בשבילם אתר קטן: כזה שנבנה מחדש בכל merge, שרק הצוות רואה, בלי שרת חדש ובלי ספק חדש. ל-GitLab כבר יש פיצ'ר לזה, והוא נקרא Pages.</p>
+<p>אז אתה מעתיק דוגמה מהאינטרנט, ה-pipeline נהיה ירוק, והאתר מחזיר 404. הדוגמה נכתבה לגרסה ישנה יותר, שבה שם ה-job היה חשוב והתיקייה הייתה חייבת להיקרא <code>public</code>.</p>
+<p>נעלה את האתר הזה לאוויר עם התחביר של היום, ניתן לו דומיין, נסגור אותו לאנשים מבחוץ, ונוסיף preview לכל merge request. החלק האחרון עוסק בהרצת Pages על שרת GitLab משלך ובהשוואה ל-GitHub Pages, כך שתדע גם מתי לבחור במשהו אחר.</p>`
+    },
     analogy: T(
       "GitLab Pages is the notice board in your office building's lobby. Whatever the CI pipeline pins there (the artifact) is what visitors see; there is no separate upload. The building manager decides whether the lobby is public or badge-only (access control), and with the premium lease you get extra boards in side corridors for drafts, each one taken down automatically after a day (parallel deployments).",
       "GitLab Pages הוא לוח המודעות בלובי של בניין המשרדים שלך. מה שה-pipeline של ה-CI תולה שם (ה-artifact) זה מה שהמבקרים רואים, ואין העלאה נפרדת. מנהל הבניין מחליט אם הלובי פתוח לכולם או רק לבעלי תג (בקרת גישה), ובחוזה ה-premium מקבלים לוחות נוספים במסדרונות צדדיים לטיוטות, וכל אחד מהם יורד אוטומטית אחרי יום (parallel deployments)."
     ),
     sections: [
       {
-        h: T("The pages job: pages: true, pages.publish, and what changed", "ה-job של Pages: מילות המפתח pages ו-publish, ומה השתנה"),
+        h: T("The site is just a CI artifact: one job publishes it", "האתר הוא רק artifact של CI: ה-job שמפרסם אותו"),
         body: T(
-          `<p>A Pages site is the artifact of one CI job. The current syntax (GitLab 17.9+) is a <strong><code>pages</code> keyword on any job</strong>: <code>pages: true</code> publishes <code>public/</code>; <code>pages: { publish: dist }</code> publishes another folder. Since 17.10 the publish folder is appended to <code>artifacts:paths</code> for you. The content folder must contain a non-empty <code>index.html</code>.</p>
+          `<p>There is no upload step in GitLab Pages. A site is the output folder (the artifact) of one CI job, and all you do is tell GitLab which job and which folder. Since GitLab 17.9 you do it with a <strong><code>pages</code> keyword on any job</strong>: <code>pages: true</code> publishes the folder <code>public/</code>, and <code>pages: { publish: dist }</code> publishes another one. The folder must contain an <code>index.html</code> that isn't empty.</p>
+<p>In this file, the job at the top is the current way. The commented lines at the bottom are the old way, which is what our copied example used:</p>
 ${GL_CI}
-<p>The old pattern you still see everywhere, a job <em>named</em> <code>pages</code> with <code>artifacts: paths: [public]</code>, still works but the job-name trigger and the top-level <code>publish</code> keyword are deprecated. To have a job called <code>pages</code> that does <em>not</em> deploy, set <code>pages: false</code>.</p>
+<p>The build writes to <code>dist/</code> and the job publishes <code>dist/</code>. Since 17.10 GitLab also adds that folder to <code>artifacts:paths</code> for you, so the two can't disagree. In the old pattern, the job had to be <em>named</em> <code>pages</code> with <code>artifacts: paths: [public]</code>. It still works, but the trigger by job name and the top-level <code>publish</code> keyword are deprecated. If you want a job called <code>pages</code> that does <em>not</em> deploy, set <code>pages: false</code>.</p>
+<p>Where does the site appear? It depends on the project's name and on a setting called unique domain. Look at the last column, because that's what a new project gets:</p>
 <table><tr><th>Project</th><th>URL (unique domain off)</th><th>URL (unique domain on, default for new projects)</th></tr>
 <tr><td><code>acme/webshop</code></td><td><code>https://acme.gitlab.io/webshop</code></td><td><code>https://webshop-123456.gitlab.io/</code></td></tr>
 <tr><td><code>acme/acme.gitlab.io</code></td><td><code>https://acme.gitlab.io</code></td><td>unique-domain form, with a 308 redirect</td></tr></table>
-<p>Unique domains exist so that sites in the same group don't share cookies on <code>acme.gitlab.io</code>. With them, absolute paths like <code>/assets/app.js</code> just work; without them, your app lives under <code>/webshop/</code> and needs a base path. Size limit: 1 GB per site on GitLab.com; 100 MiB by default on self-managed (admin-configurable).</p>
-<blockquote>💡 Real world: Pages also serves pre-compressed files: if <code>main.js.br</code> or <code>main.js.gz</code> sits next to <code>main.js</code> and the browser accepts it, that version is served. Compress in the build (<code>find dist -name '*.js' -exec gzip -k9 {} +</code>) for smaller transfers at no runtime cost.</blockquote>`,
-          `<p>אתר Pages הוא ה-artifact של job אחד ב-CI. התחביר הנוכחי, מגרסה 17.9 של GitLab, הוא <strong>מילת המפתח <code>pages</code> על job כלשהו</strong>: <code>pages: true</code> מפרסם את <code>public/</code>, ו-<code>pages: { publish: dist }</code> מפרסם תיקייה אחרת. מגרסה 17.10 תיקיית ה-publish מתווספת ל-<code>artifacts:paths</code> בשבילך. בתיקיית התוכן חייב להיות <code>index.html</code> שאינו ריק.</p>
+<p>Unique domains exist so that sites in the same group don't share cookies on <code>acme.gitlab.io</code>. They also save you a common bug. With them, absolute paths like <code>/assets/app.js</code> just work. Without them your app lives under <code>/webshop/</code> and needs a matching base path. A site can be up to 1 GB on GitLab.com; on self-managed the default is 100 MiB, and an admin can change it.</p>
+<blockquote>💡 Real world: Pages also serves pre-compressed files: if <code>main.js.br</code> or <code>main.js.gz</code> sits next to <code>main.js</code> and the browser accepts it, that version is served. Compress in the build (<code>find dist -name '*.js' -exec gzip -k9 {} +</code>) for smaller transfers at no runtime cost.</blockquote>
+<p>The runbooks are online, at an address with a random number in it. Let's give them a name people can remember.</p>`,
+          `<p>ב-GitLab Pages אין שלב של העלאה. אתר הוא תיקיית הפלט (ה-artifact) של job אחד ב-CI, וכל מה שעושים הוא להגיד ל-GitLab איזה job ואיזו תיקייה. מגרסה 17.9 של GitLab עושים את זה עם <strong>מילת המפתח <code>pages</code> על job כלשהו</strong>: <code>pages: true</code> מפרסם את התיקייה <code>public/</code>, ו-<code>pages: { publish: dist }</code> מפרסם תיקייה אחרת. בתיקייה חייב להיות <code>index.html</code> שאינו ריק.</p>
+<p>בקובץ הזה, ה-job שלמעלה הוא הדרך הנוכחית. השורות בהערה שלמטה הן הדרך הישנה, זו שהייתה בדוגמה שהעתקנו:</p>
 ${GL_CI}
-<p>הדפוס הישן שעדיין רואים בכל מקום, job <em>בשם</em> <code>pages</code> עם <code>artifacts: paths: [public]</code>, עדיין עובד, אבל ההפעלה לפי שם ה-job ומילת המפתח <code>publish</code> ברמה העליונה הוצאו משימוש. כדי שיהיה job בשם <code>pages</code> ש<em>לא</em> עושה deploy, מגדירים <code>pages: false</code>.</p>
+<p>ה-build כותב ל-<code>dist/</code> וה-job מפרסם את <code>dist/</code>. מגרסה 17.10 ה-GitLab גם מוסיף את התיקייה הזו ל-<code>artifacts:paths</code> בשבילך, כך שהשניים לא יכולים לסתור זה את זה. בדפוס הישן ה-job היה חייב להיקרא <em>בשם</em> <code>pages</code>, עם <code>artifacts: paths: [public]</code>. זה עדיין עובד, אבל ההפעלה לפי שם ה-job ומילת המפתח <code>publish</code> ברמה העליונה הוצאו משימוש. אם אתה רוצה job בשם <code>pages</code> <em>בלי</em> שיעשה deploy, הגדר <code>pages: false</code>.</p>
+<p>איפה האתר מופיע? זה תלוי בשם הפרויקט ובהגדרה שנקראת unique domain. הסתכל על העמודה האחרונה, כי את זה מקבל פרויקט חדש:</p>
 <table><tr><th>פרויקט</th><th>URL (בלי unique domain)</th><th>URL (עם unique domain, ברירת מחדל בפרויקטים חדשים)</th></tr>
 <tr><td><code>acme/webshop</code></td><td><code>https://acme.gitlab.io/webshop</code></td><td><code>https://webshop-123456.gitlab.io/</code></td></tr>
 <tr><td><code>acme/acme.gitlab.io</code></td><td><code>https://acme.gitlab.io</code></td><td>הצורה של unique domain, עם redirect מסוג 308</td></tr></table>
-<p>Unique domains קיימים כדי שאתרים באותה קבוצה לא יחלקו cookies על <code>acme.gitlab.io</code>. איתם, נתיבים מוחלטים כמו <code>/assets/app.js</code> פשוט עובדים. בלעדיהם, האפליקציה יושבת תחת <code>/webshop/</code> וצריכה base path. מגבלת גודל: 1 GB לאתר ב-GitLab.com, ו-100 MiB כברירת מחדל ב-self-managed (מנהל המערכת יכול לשנות).</p>
-<blockquote>💡 מהשטח: Pages מגיש גם קבצים מכווצים מראש: אם <code>main.js.br</code> או <code>main.js.gz</code> יושבים ליד <code>main.js</code> והדפדפן מקבל אותם, מוגשת הגרסה המכווצת. כווץ בזמן ה-build (<code>find dist -name '*.js' -exec gzip -k9 {} +</code>) ותקבל העברה קטנה יותר בלי עלות בזמן ריצה.</blockquote>`
+<p>Unique domains קיימים כדי שאתרים באותה קבוצה לא יחלקו cookies על <code>acme.gitlab.io</code>. הם גם חוסכים לך באג נפוץ. איתם, נתיבים מוחלטים כמו <code>/assets/app.js</code> פשוט עובדים. בלעדיהם האפליקציה יושבת תחת <code>/webshop/</code> וצריכה base path תואם. אתר יכול להגיע ל-1 GB ב-GitLab.com. ב-self-managed ברירת המחדל היא 100 MiB, ומנהל המערכת יכול לשנות אותה.</p>
+<blockquote>💡 מהשטח: Pages מגיש גם קבצים מכווצים מראש: אם <code>main.js.br</code> או <code>main.js.gz</code> יושבים ליד <code>main.js</code> והדפדפן מקבל אותם, מוגשת הגרסה המכווצת. כווץ בזמן ה-build (<code>find dist -name '*.js' -exec gzip -k9 {} +</code>) ותקבל העברה קטנה יותר בלי עלות בזמן ריצה.</blockquote>
+<p>ה-runbooks באוויר, בכתובת עם מספר אקראי באמצע. בוא ניתן להם שם שאפשר לזכור.</p>`
         )
       },
       {
-        h: T("Custom domains and Let's Encrypt", "דומיינים משלך ו-Let's Encrypt"),
+        h: T("Your own domain, with a certificate from Let's Encrypt", "דומיין משלך, עם תעודה של Let's Encrypt"),
         body: T(
-          `<p>In the project: Deploy, Pages, <strong>New domain</strong>. GitLab gives you a verification code; you add DNS records, click Verify, then turn on <strong>Automatic certificate management using Let's Encrypt</strong>.</p>
+          `<p>In the project go to Deploy, Pages and choose <strong>New domain</strong>. GitLab gives you a verification code, which you publish in DNS to prove that the domain is yours. Then you click Verify and turn on <strong>Automatic certificate management using Let's Encrypt</strong>.</p>
+<p>So each name needs two records, one that leads to GitLab and one that proves ownership. This is the full set for the apex (the bare domain) and for <code>www</code>, with two commands to check it:</p>
 <pre>; GitLab.com: apex + www
 example.com.                                   A      35.185.44.232
 _gitlab-pages-verification-code.example.com.   TXT    "gitlab-pages-verification-code=00112233445566778899aabbccddeeff"
@@ -607,12 +694,16 @@ _gitlab-pages-verification-code.www.example.com. TXT  "gitlab-pages-verification
 
 $ dig +short TXT _gitlab-pages-verification-code.example.com
 $ curl -sI https://www.example.com | head -1</pre>
-<ul><li>Subdomains point a CNAME at <code>namespace.gitlab.io</code> (not at <code>namespace.gitlab.io/project</code>). The apex uses an A record; don't use a CNAME at the apex.</li>
-<li>Each domain (apex and www) is added and verified separately; keep the TXT records, because GitLab re-checks ownership.</li>
-<li>Let's Encrypt: issuing can take up to an hour and renews automatically. It fails when a CAA record doesn't allow <code>letsencrypt.org</code>, when there are several A/CNAME records or an AAAA record, or when the primary deployment has a non-empty <code>path_prefix</code> (it blocks <code>/.well-known/acme-challenge</code>).</li>
-<li>You can upload your own certificate instead; then renewal is your job.</li></ul>
-<blockquote>⚠️ Production tip: if you delete a Pages project or a domain from it but leave the DNS record pointing at GitLab, you have the same subdomain-takeover risk as on GitHub Pages. Verification makes it harder, but remove the DNS record first when you retire a site.</blockquote>`,
-          `<p>בפרויקט: נכנסים ל-Deploy, ל-Pages, ולוחצים <strong>New domain</strong>. GitLab נותן לך קוד אימות, אתה מוסיף רשומות DNS, לוחץ Verify, ואז מפעיל את <strong>Automatic certificate management using Let's Encrypt</strong>.</p>
+<p>The apex uses an A record, and don't put a CNAME there. A subdomain uses a CNAME to <code>namespace.gitlab.io</code>, without the project name (not <code>namespace.gitlab.io/project</code>). Add and verify each domain separately, and keep the TXT records, because GitLab checks ownership again later.</p>
+<p>The certificate can take up to an hour, and after that it renews automatically. If it never arrives, one of these is usually the reason:</p>
+<ul><li>A CAA record, which lists who may issue certificates for the domain, doesn't allow <code>letsencrypt.org</code>.</li>
+<li>The name has several A or CNAME records, or an AAAA record.</li>
+<li>The primary deployment has a <code>path_prefix</code> that isn't empty, which blocks <code>/.well-known/acme-challenge</code>. We'll meet this setting in section 4.</li></ul>
+<p>You can also upload a certificate of your own, and then renewing it is your job.</p>
+<blockquote>⚠️ Production tip: if you delete a Pages project or a domain from it but leave the DNS record pointing at GitLab, you have the same subdomain-takeover risk as on GitHub Pages. Verification makes it harder, but remove the DNS record first when you retire a site.</blockquote>
+<p>Now the runbooks have a good address, and anyone on the internet who guesses it can read them. That has to change.</p>`,
+          `<p>בפרויקט נכנסים ל-Deploy, ל-Pages, ובוחרים <strong>New domain</strong>. GitLab נותן לך קוד אימות, ואתה מפרסם אותו ב-DNS כדי להוכיח שהדומיין שלך. אחר כך לוחצים Verify ומפעילים את <strong>Automatic certificate management using Let's Encrypt</strong>.</p>
+<p>כלומר כל שם צריך שתי רשומות, אחת שמובילה ל-GitLab ואחת שמוכיחה בעלות. זה הסט המלא ל-apex (הדומיין עצמו) ול-<code>www</code>, עם שתי פקודות לבדיקה:</p>
 <pre>; GitLab.com: apex + www
 example.com.                                   A      35.185.44.232
 _gitlab-pages-verification-code.example.com.   TXT    "gitlab-pages-verification-code=00112233445566778899aabbccddeeff"
@@ -621,73 +712,80 @@ _gitlab-pages-verification-code.www.example.com. TXT  "gitlab-pages-verification
 
 $ dig +short TXT _gitlab-pages-verification-code.example.com
 $ curl -sI https://www.example.com | head -1</pre>
-<ul><li>תת-דומיינים מפנים CNAME ל-<code>namespace.gitlab.io</code> (לא ל-<code>namespace.gitlab.io/project</code>). ה-apex משתמש ברשומת A, ולא שמים CNAME ב-apex.</li>
-<li>כל דומיין (ה-apex וה-www) מתווסף ומאומת בנפרד. שמור את רשומות ה-TXT, כי GitLab בודק את הבעלות שוב.</li>
-<li>Let's Encrypt: ההנפקה יכולה לקחת עד שעה, והחידוש אוטומטי. היא נכשלת כשרשומת CAA לא מרשה את <code>letsencrypt.org</code>, כשיש כמה רשומות A או CNAME או רשומת AAAA, או כשל-deployment הראשי יש <code>path_prefix</code> לא ריק (הוא חוסם את <code>/.well-known/acme-challenge</code>).</li>
-<li>אפשר להעלות תעודה משלך במקום, ואז החידוש באחריותך.</li></ul>
-<blockquote>⚠️ טיפ לפרודקשן: אם אתה מוחק פרויקט Pages או דומיין ממנו, ומשאיר את רשומת ה-DNS מצביעה על GitLab, יש לך אותו סיכון של subdomain takeover כמו ב-GitHub Pages. האימות מקשה, אבל כשמורידים אתר, מוחקים קודם את רשומת ה-DNS.</blockquote>`
+<p>ה-apex משתמש ברשומת A, ולא שמים שם CNAME. תת-דומיין משתמש ב-CNAME ל-<code>namespace.gitlab.io</code>, בלי שם הפרויקט (לא <code>namespace.gitlab.io/project</code>). הוסף ואמת כל דומיין בנפרד, ושמור את רשומות ה-TXT, כי GitLab בודק את הבעלות שוב בהמשך.</p>
+<p>התעודה יכולה לקחת עד שעה, ואחר כך היא מתחדשת אוטומטית. אם היא לא מגיעה, הסיבה היא בדרך כלל אחת מאלה:</p>
+<ul><li>רשומת CAA, שקובעת מי רשאי להנפיק תעודות לדומיין, לא מרשה את <code>letsencrypt.org</code>.</li>
+<li>לשם יש כמה רשומות A או CNAME, או שיש לו רשומת AAAA.</li>
+<li>ל-deployment הראשי יש <code>path_prefix</code> לא ריק, והוא חוסם את <code>/.well-known/acme-challenge</code>. את ההגדרה הזו נפגוש בחלק 4.</li></ul>
+<p>אפשר גם להעלות תעודה משלך, ואז החידוש שלה באחריותך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם אתה מוחק פרויקט Pages או דומיין ממנו, ומשאיר את רשומת ה-DNS מצביעה על GitLab, יש לך אותו סיכון של subdomain takeover כמו ב-GitHub Pages. האימות מקשה, אבל כשמורידים אתר, מוחקים קודם את רשומת ה-DNS.</blockquote>
+<p>עכשיו ל-runbooks יש כתובת טובה, וכל אדם באינטרנט שינחש אותה יכול לקרוא אותם. את זה צריך לשנות.</p>`
         )
       },
       {
-        h: T("Access control: a private docs site without extra tools", "בקרת גישה: אתר תיעוד פרטי בלי כלים נוספים"),
+        h: T("Only the team may read it: access control", "רק הצוות רשאי לקרוא: בקרת גישה"),
         body: T(
-          `<p>This is GitLab Pages' biggest edge over GitHub Pages: on <strong>every tier</strong>, Pages can sit behind GitLab sign-in. Settings, General, Visibility, project features, permissions, <strong>Pages</strong>:</p>
+          `<p>This is the biggest advantage of GitLab Pages over GitHub Pages: on <strong>every tier</strong>, including the free one, a site can sit behind the GitLab sign-in. The setting is in Settings, General, Visibility, project features, permissions, <strong>Pages</strong>. What you can choose depends on the visibility of the project:</p>
 <table><tr><th>Project visibility</th><th>Pages options</th></tr>
 <tr><td>Private</td><td>Only project members, or Everyone</td></tr>
 <tr><td>Internal</td><td>Only project members, Everyone with access (signed-in users), or Everyone</td></tr>
-<tr><td>Public</td><td>Only project members, or Everyone with access</td></tr></table>
-<ul><li>"Only project members" means at least Guest. Visitors are sent through a GitLab OAuth sign-in; if the group uses SAML SSO, they authenticate there first.</li>
-<li>A group Owner can tick <strong>Remove public access</strong> for all Pages in the group and its subgroups, a good default for internal docs.</li>
-<li>Scripts and bots can read a protected site with a token that has <code>read_api</code>: <code>curl -H "Authorization: Bearer $TOKEN" https://docs-123456.gitlab.io/</code>. A bad token gets 404, not 401, so the site's existence doesn't leak.</li>
-<li>On GitLab.com this works out of the box; on self-managed an administrator must turn it on (<code>gitlab_pages['access_control'] = true</code>).</li>
-<li>Changes take about a minute to apply because of caching.</li></ul>
-<blockquote>💡 Real world: a private runbook or architecture site for the team: build it with MkDocs in CI, set Pages to "Only project members", and the access list is the project's member list. No VPN, no extra identity proxy.</blockquote>`,
-          `<p>זה היתרון הכי גדול של GitLab Pages על פני GitHub Pages: <strong>בכל tier</strong>, אפשר לשים את Pages מאחורי ההתחברות של GitLab. נכנסים ל-Settings, ל-General, פותחים את Visibility, project features, permissions, ומגדירים את <strong>Pages</strong>:</p>
+<tr><td>Public</td><td>Only project members, or Everyone with access (here that means anyone, signed in or not)</td></tr></table>
+<p>For the runbooks we want the first option, "Only project members", which means at least the Guest role. A visitor is sent through a GitLab OAuth sign-in, and if the group uses SAML SSO, they authenticate there first. A change takes about a minute to apply because of caching.</p>
+<p>In a company with many projects, someone will forget this setting. A group Owner can tick <strong>Remove public access</strong> for all Pages in the group and its subgroups, which is a good default for internal docs. On GitLab.com access control works out of the box, and on self-managed an administrator must turn it on first (<code>gitlab_pages['access_control'] = true</code>).</p>
+<p>What about a script that needs to read the site? Give it a token with <code>read_api</code>: <code>curl -H "Authorization: Bearer $TOKEN" https://docs-123456.gitlab.io/</code>. A bad token gets 404 and not 401, so even the existence of the site doesn't leak.</p>
+<blockquote>💡 Real world: a private runbook or architecture site for the team: build it with MkDocs in CI, set Pages to "Only project members", and the access list is the project's member list. No VPN, no extra identity proxy.</blockquote>
+<p>The site does what we wanted. The next request comes from the first person who edits a runbook: can I see my change before I merge it?</p>`,
+          `<p>זה היתרון הכי גדול של GitLab Pages על פני GitHub Pages: <strong>בכל tier</strong>, כולל החינמי, אפשר לשים אתר מאחורי ההתחברות של GitLab. ההגדרה נמצאת ב-Settings, תחת General, בחלק של Visibility, project features, permissions, בשורה של <strong>Pages</strong>. מה אפשר לבחור תלוי בנראות של הפרויקט:</p>
 <table><tr><th>נראות הפרויקט</th><th>אפשרויות ל-Pages</th></tr>
 <tr><td>Private</td><td>רק חברי הפרויקט, או כולם</td></tr>
 <tr><td>Internal</td><td>רק חברי הפרויקט, כל מי שמחובר, או כולם</td></tr>
-<tr><td>Public</td><td>רק חברי הפרויקט, או כל מי שמחובר</td></tr></table>
-<ul><li>"רק חברי הפרויקט" אומר לפחות Guest. מבקרים עוברים התחברות OAuth של GitLab, ואם הקבוצה משתמשת ב-SAML SSO, הם מזדהים שם קודם.</li>
-<li>Owner של קבוצה יכול לסמן <strong>Remove public access</strong> לכל אתרי ה-Pages בקבוצה ובתתי-הקבוצות שלה, ברירת מחדל טובה לתיעוד פנימי.</li>
-<li>סקריפטים ובוטים יכולים לקרוא אתר מוגן עם token שיש לו <code>read_api</code>: <code>curl -H "Authorization: Bearer $TOKEN" https://docs-123456.gitlab.io/</code>. Token לא תקין מקבל 404 ולא 401, כך שאפילו קיום האתר לא דולף.</li>
-<li>ב-GitLab.com זה עובד מהקופסה. ב-self-managed מנהל המערכת צריך להפעיל את זה (<code>gitlab_pages['access_control'] = true</code>).</li>
-<li>שינויים נכנסים לתוקף אחרי בערך דקה, בגלל cache.</li></ul>
-<blockquote>💡 מהשטח: אתר runbooks או ארכיטקטורה פרטי לצוות: בונים אותו עם MkDocs ב-CI, מגדירים את Pages ל-"Only project members", ורשימת הגישה היא רשימת החברים בפרויקט. בלי VPN ובלי identity proxy נוסף.</blockquote>`
+<tr><td>Public</td><td>רק חברי הפרויקט, או כל מי שיש לו גישה (וכאן זה אומר כולם, מחוברים או לא)</td></tr></table>
+<p>בשביל ה-runbooks נבחר באפשרות הראשונה, "Only project members", כלומר לפחות תפקיד Guest. מבקר עובר התחברות OAuth של GitLab, ואם הקבוצה משתמשת ב-SAML SSO, הוא מזדהה קודם שם. שינוי נכנס לתוקף אחרי בערך דקה, בגלל cache.</p>
+<p>בחברה עם הרבה פרויקטים, מישהו ישכח את ההגדרה הזו. Owner של קבוצה יכול לסמן <strong>Remove public access</strong> לכל אתרי ה-Pages בקבוצה ובתתי-הקבוצות שלה, וזו ברירת מחדל טובה לתיעוד פנימי. ב-GitLab.com בקרת הגישה עובדת מהקופסה, וב-self-managed מנהל המערכת צריך להפעיל אותה קודם (<code>gitlab_pages['access_control'] = true</code>).</p>
+<p>ומה עם סקריפט שצריך לקרוא את האתר? נותנים לו token עם <code>read_api</code>: <code>curl -H "Authorization: Bearer $TOKEN" https://docs-123456.gitlab.io/</code>. Token לא תקין מקבל 404 ולא 401, כך שאפילו עצם הקיום של האתר לא דולף.</p>
+<blockquote>💡 מהשטח: אתר runbooks או ארכיטקטורה פרטי לצוות: בונים אותו עם MkDocs ב-CI, מגדירים את Pages ל-"Only project members", ורשימת הגישה היא רשימת החברים בפרויקט. בלי VPN ובלי identity proxy נוסף.</blockquote>
+<p>האתר עושה את מה שרצינו. הבקשה הבאה מגיעה מהראשון שעורך runbook: אפשר לראות את השינוי שלי לפני ה-merge?</p>`
         )
       },
       {
-        h: T("Parallel deployments (MR previews) and _redirects", "Parallel deployments (previews ל-MR) ו-_redirects"),
+        h: T("A preview for every merge request, and _redirects", "ה-preview לכל merge request, וקובץ ה-redirects"),
         body: T(
-          `<p><strong>Parallel deployments</strong> (Premium and Ultimate, generally available since 17.9) let one project serve several versions side by side. <code>pages.path_prefix</code> puts a deployment under a path (lowercased, max 63 bytes; letters, digits and periods are kept, anything else becomes a hyphen); deployments with a prefix expire after <strong>24 hours by default</strong> (<code>expire_in</code>, or <code>never</code>), and MR deployments are deleted when the MR is merged or closed.</p>
+          `<p>It's possible with <strong>parallel deployments</strong> (Premium and Ultimate, generally available since 17.9): one project serves several versions side by side, each under its own path. The setting is <code>pages.path_prefix</code>. This job runs only for merge requests, and the prefix contains the number of the MR:</p>
 ${GL_PAR}
-<p>The preview lives at <code>https://project-123456.gitlab.io/mr-42/</code> (or <code>https://namespace.gitlab.io/project/mr-42/</code> without a unique domain), and the <code>environment</code> puts a "View app" button on the MR. Because it is a <em>path</em>, not a host, your build needs a matching base path (<code>vite build --base=/mr-42/</code>). Keep the production job's <code>path_prefix</code> empty.</p>
-<p><strong><code>_redirects</code></strong> in the root of the published folder, Netlify syntax, a subset of features:</p>
+<p>The preview lives at <code>https://project-123456.gitlab.io/mr-42/</code> (or <code>https://namespace.gitlab.io/project/mr-42/</code> without a unique domain), and the <code>environment</code> block puts a "View app" button on the MR. A deployment with a prefix expires after <strong>24 hours by default</strong>. You change that with <code>expire_in</code>, or with <code>never</code>. It's also deleted when the MR is merged or closed.</p>
+<p>Notice that a preview here is a <em>path</em> and not a host. So the build needs a matching base path (<code>vite build --base=/mr-42/</code>), or every asset returns 404. The prefix is lowercased, limited to 63 bytes, and any character that isn't a letter, a digit or a period becomes a hyphen. Keep the <code>path_prefix</code> of the production job empty.</p>
+<p>Pages get renamed over time, and old links should still work. For that, put a <strong><code>_redirects</code></strong> file in the root of the published folder. The syntax is Netlify's: from, to, status.</p>
 <pre># public/_redirects
 /old/page.html     /new/page.html     301
 /docs/*            /guide/:splat      302
 /news/:year/:slug  /blog/:year/:slug  301
 /app/*             /app/index.html    200    # SPA fallback for one section</pre>
+<p>The first three rules send the browser to a new address, and <code>:splat</code>, <code>:year</code> and <code>:slug</code> carry parts of the old one. The last rule keeps the URL and serves a file, which is what a SPA needs. It isn't the whole Netlify feature set though, so check here before you copy a rule:</p>
 <table><tr><th>Supported</th><th>Not supported</th></tr>
 <tr><td>301 and 302 (default 301)<br>200 rewrites<br>Splats and placeholders<br>Domain-level redirects</td><td>Other statuses (e.g. a 404 rule)<br>Query-param matching<br>Forcing with <code>!</code><br>Country, language or role conditions<br>Proxying to other hosts</td></tr></table>
-<p>Limits: 1,000 rules and 64 KB by default (instance settings). Existing files win over rules. On the default domain without a unique domain, rules must include the project path (<code>/webshop/old</code>). Custom error pages are just files: <code>public/404.html</code> and <code>public/403.html</code>. What is missing: per-project response headers. On self-managed an admin can add instance-wide headers (<code>gitlab_pages['headers']</code>), for example HSTS; on GitLab.com you can't add a CSP header to your site.</p>`,
-          `<p><strong>Parallel deployments</strong> (ב-Premium וב-Ultimate, זמין לכולם מגרסה 17.9) מאפשרים לפרויקט אחד להגיש כמה גרסאות זו לצד זו. <code>pages.path_prefix</code> שם deployment מתחת לנתיב (באותיות קטנות, עד 63 bytes; אותיות, ספרות ונקודות נשארות, וכל תו אחר הופך למקף). deployments עם prefix פגים <strong>אחרי 24 שעות כברירת מחדל</strong> (<code>expire_in</code>, או <code>never</code>), ו-deployments של MR נמחקים כשה-MR עובר merge או נסגר.</p>
+<p>The default limits are 1,000 rules and 64 KB (instance settings). An existing file wins over a rule. On the default domain without a unique domain, a rule must include the project path (<code>/webshop/old</code>). Custom error pages need no rule at all, they are just files: <code>public/404.html</code> and <code>public/403.html</code>.</p>
+<p>One thing is missing: response headers per project. On self-managed an admin can add headers for the whole instance (<code>gitlab_pages['headers']</code>), for example HSTS. On GitLab.com you can't add a CSP header to your site. That's one of the differences between the two, so let's look at the self-managed side.</p>`,
+          `<p>אפשר, עם <strong>parallel deployments</strong> (ב-Premium וב-Ultimate, זמין לכולם מגרסה 17.9): פרויקט אחד מגיש כמה גרסאות זו לצד זו, וכל אחת תחת נתיב משלה. ההגדרה היא <code>pages.path_prefix</code>. ה-job הזה רץ רק ב-merge requests, וה-prefix כולל את המספר של ה-MR:</p>
 ${GL_PAR}
-<p>ה-preview יושב ב-<code>https://project-123456.gitlab.io/mr-42/</code> (או ב-<code>https://namespace.gitlab.io/project/mr-42/</code> בלי unique domain), וה-<code>environment</code> מוסיף ל-MR כפתור "View app". מכיוון שזה <em>נתיב</em> ולא host, ה-build צריך base path תואם (<code>vite build --base=/mr-42/</code>). השאר את ה-<code>path_prefix</code> של ה-job של production ריק.</p>
-<p><strong><code>_redirects</code></strong> בשורש התיקייה שמתפרסמת, בתחביר של Netlify, עם חלק מהפיצ'רים:</p>
+<p>ה-preview יושב ב-<code>https://project-123456.gitlab.io/mr-42/</code> (או ב-<code>https://namespace.gitlab.io/project/mr-42/</code> בלי unique domain), והבלוק <code>environment</code> מוסיף ל-MR כפתור "View app". Deployment עם prefix פג <strong>אחרי 24 שעות כברירת מחדל</strong>. משנים את זה עם <code>expire_in</code>, או עם <code>never</code>. הוא נמחק גם כשה-MR עובר merge או נסגר.</p>
+<p>שים לב ש-preview כאן הוא <em>נתיב</em> ולא host. לכן ה-build צריך base path תואם (<code>vite build --base=/mr-42/</code>), אחרת כל asset מחזיר 404. ה-prefix הופך לאותיות קטנות, מוגבל ל-63 bytes, וכל תו שהוא לא אות, ספרה או נקודה הופך למקף. את ה-<code>path_prefix</code> של ה-job של production השאר ריק.</p>
+<p>עם הזמן דפים משנים שם, והלינקים הישנים צריכים להמשיך לעבוד. בשביל זה שמים קובץ <strong><code>_redirects</code></strong> בשורש התיקייה שמתפרסמת. התחביר הוא של Netlify: מאיפה, לאן, וסטטוס.</p>
 <pre># public/_redirects
 /old/page.html     /new/page.html     301
 /docs/*            /guide/:splat      302
 /news/:year/:slug  /blog/:year/:slug  301
 /app/*             /app/index.html    200    # SPA fallback for one section</pre>
+<p>שלושת החוקים הראשונים שולחים את הדפדפן לכתובת חדשה, ו-<code>:splat</code>, <code>:year</code> ו-<code>:slug</code> מעבירים חלקים מהכתובת הישנה. החוק האחרון משאיר את ה-URL ומגיש קובץ, וזה מה ש-SPA צריך. אבל אלה לא כל היכולות של Netlify, אז בדוק כאן לפני שאתה מעתיק חוק:</p>
 <table><tr><th>נתמך</th><th>לא נתמך</th></tr>
 <tr><td>301 ו-302 (ברירת מחדל 301)<br>Rewrites עם 200<br>Splats ו-placeholders<br>Redirects ברמת הדומיין</td><td>סטטוסים אחרים (למשל 404 דרך חוק)<br>התאמה לפי query params<br>כפייה עם <code>!</code><br>תנאים לפי מדינה, שפה או תפקיד<br>Proxy ל-hosts אחרים</td></tr></table>
-<p>מגבלות: 1,000 חוקים ו-64 KB כברירת מחדל (הגדרות של ה-instance). קבצים קיימים מנצחים חוקים. בדומיין ברירת המחדל בלי unique domain, החוקים חייבים לכלול את נתיב הפרויקט (<code>/webshop/old</code>). דפי שגיאה משלך הם פשוט קבצים: <code>public/404.html</code> ו-<code>public/403.html</code>. מה שחסר: response headers ברמת הפרויקט. ב-self-managed מנהל המערכת יכול להוסיף headers לכל ה-instance (<code>gitlab_pages['headers']</code>), למשל HSTS. ב-GitLab.com אי אפשר להוסיף header של CSP לאתר שלך.</p>`
+<p>מגבלות ברירת המחדל הן 1,000 חוקים ו-64 KB (הגדרות של ה-instance). קובץ קיים מנצח חוק. בדומיין ברירת המחדל בלי unique domain, חוק חייב לכלול את נתיב הפרויקט (<code>/webshop/old</code>). לדפי שגיאה משלך לא צריך חוק בכלל, הם פשוט קבצים: <code>public/404.html</code> ו-<code>public/403.html</code>.</p>
+<p>דבר אחד חסר: response headers ברמת הפרויקט. ב-self-managed מנהל המערכת יכול להוסיף headers לכל ה-instance (<code>gitlab_pages['headers']</code>), למשל HSTS. ב-GitLab.com אי אפשר להוסיף header של CSP לאתר שלך. זה אחד ההבדלים בין השניים, אז בוא נסתכל על הצד של self-managed.</p>`
         )
       },
       {
-        h: T("Self-managed Pages, and GitLab Pages vs GitHub Pages", "Pages ב-self-managed, ו-GitLab Pages מול GitHub Pages"),
+        h: T("Running Pages yourself, and when GitHub Pages is enough", "להריץ Pages בעצמך, ומתי מספיק GitHub Pages"),
         body: T(
-          `<p>On a self-managed instance, Pages is a separate daemon you enable in <code>/etc/gitlab/gitlab.rb</code>. The key decision is the domain: it must <strong>not</strong> be a subdomain of the GitLab host (so <code>example.io</code>, not <code>pages.gitlab.example.com</code>), for cookie isolation.</p>
+          `<p>If your company runs its own GitLab, Pages is a separate daemon that you enable in <code>/etc/gitlab/gitlab.rb</code>. The important decision is the domain. It must <strong>not</strong> be a subdomain of the GitLab host, so use <code>example.io</code> and not <code>pages.gitlab.example.com</code>. Pages serves code that any user can write, and a separate domain keeps it away from GitLab's cookies. In the config, look at the two URLs at the top:</p>
 <pre># /etc/gitlab/gitlab.rb
 external_url        'https://gitlab.example.com'
 pages_external_url  'https://example.io'          # wildcard DNS: *.example.io -> Pages IP
@@ -699,7 +797,13 @@ gitlab_pages['headers'] = ['Strict-Transport-Security: max-age=63072000']
 
 $ sudo gitlab-ctl reconfigure
 $ sudo gitlab-ctl status gitlab-pages</pre>
-<p>Checklist: wildcard DNS (<code>*.example.io</code> A/AAAA) and a wildcard certificate in <code>/etc/gitlab/ssl</code>; for custom domains, secondary IPs for the daemon (<code>gitlab_pages['external_http']</code>/<code>external_https</code>); turn on Let's Encrypt in Admin, Settings, Preferences, Pages; consider adding your Pages domain to the Public Suffix List; on multi-node setups, store deployments in object storage.</p>
+<p>The two domains are different, and the last commented line is the way out when you can't get wildcard DNS. The rest of the checklist:</p>
+<ul><li>Wildcard DNS (<code>*.example.io</code>, A and AAAA) and a wildcard certificate in <code>/etc/gitlab/ssl</code>.</li>
+<li>For custom domains, secondary IPs for the daemon (<code>gitlab_pages['external_http']</code> and <code>external_https</code>).</li>
+<li>Let's Encrypt turned on in Admin, Settings, Preferences, Pages.</li>
+<li>Consider adding your Pages domain to the Public Suffix List, so that browsers treat each site on it as separate.</li>
+<li>On a multi-node setup, store the deployments in object storage.</li></ul>
+<p>And if you could choose between GitLab Pages and GitHub Pages? Most rows here are small differences. The "Private site" row is usually the one that decides:</p>
 <table><tr><th></th><th>GitLab Pages</th><th>GitHub Pages</th></tr>
 <tr><td>Build</td><td>Any CI job; <code>pages: true</code> / <code>pages.publish</code></td><td>Actions workflow (<code>deploy-pages</code>) or branch source with Jekyll</td></tr>
 <tr><td>Private site</td><td>Yes, every tier: members only or signed-in users</td><td>Enterprise Cloud only</td></tr>
@@ -707,8 +811,9 @@ $ sudo gitlab-ctl status gitlab-pages</pre>
 <tr><td>Previews</td><td>Parallel deployments per MR (Premium)</td><td>Build your own</td></tr>
 <tr><td>Custom headers</td><td>Instance-wide only (self-managed admin)</td><td>None</td></tr>
 <tr><td>Self-hosted</td><td>Yes, with your GitLab instance</td><td>GitHub Enterprise Server only</td></tr></table>
-<blockquote>💡 Real world: if your code is on GitLab, Pages is the obvious home for docs, runbooks and design-system storybooks, especially private ones. For a public product frontend that needs a CSP header and edge logic, publish from GitLab CI to Cloudflare or another host instead.</blockquote>`,
-          `<p>בהתקנת self-managed, השירות של Pages הוא daemon נפרד שמפעילים ב-<code>/etc/gitlab/gitlab.rb</code>. ההחלטה החשובה היא הדומיין: הוא <strong>לא</strong> יכול להיות תת-דומיין של ה-host של GitLab (כלומר <code>example.io</code> ולא <code>pages.gitlab.example.com</code>), בשביל בידוד של cookies.</p>
+<blockquote>💡 Real world: if your code is on GitLab, Pages is the obvious home for docs, runbooks and design-system storybooks, especially private ones. For a public product frontend that needs a CSP header and edge logic, publish from GitLab CI to Cloudflare or another host instead.</blockquote>
+<p>The runbook site from the beginning is now one CI job with <code>pages: { publish: ... }</code>, closed to everyone but the project's members, and on Premium each merge request brings its own preview. The green pipeline with a 404 came from the old rule about names, and the current keyword makes it go away. For the GitHub side of the table see <a href="#/lesson/gh-pages-deep">GitHub Pages in depth</a>, and for all the hosts together see <a href="#/lesson/static-platforms-compare">the comparison of static platforms</a>.</p>`,
+          `<p>אם החברה שלך מריצה GitLab משלה, Pages הוא daemon נפרד שמפעילים ב-<code>/etc/gitlab/gitlab.rb</code>. ההחלטה החשובה היא הדומיין. הוא <strong>לא</strong> יכול להיות תת-דומיין של ה-host של GitLab, כלומר <code>example.io</code> ולא <code>pages.gitlab.example.com</code>. הרי Pages מגיש קוד שכל משתמש יכול לכתוב, ודומיין נפרד מרחיק אותו מה-cookies של GitLab. בהגדרות, הסתכל על שתי הכתובות שלמעלה:</p>
 <pre># /etc/gitlab/gitlab.rb
 external_url        'https://gitlab.example.com'
 pages_external_url  'https://example.io'          # wildcard DNS: *.example.io -> Pages IP
@@ -720,7 +825,13 @@ gitlab_pages['headers'] = ['Strict-Transport-Security: max-age=63072000']
 
 $ sudo gitlab-ctl reconfigure
 $ sudo gitlab-ctl status gitlab-pages</pre>
-<p>רשימת בדיקה: DNS מסוג wildcard (רשומות A ו-AAAA ל-<code>*.example.io</code>) ותעודת wildcard בתוך <code>/etc/gitlab/ssl</code>. לדומיינים של לקוחות, כתובות IP משניות ל-daemon (<code>gitlab_pages['external_http']</code> ו-<code>external_https</code>). להפעיל את Let's Encrypt ב-Admin, תחת Settings, ב-Preferences, בחלק של Pages. לשקול להוסיף את דומיין ה-Pages ל-Public Suffix List. ובהתקנה עם כמה שרתים, לשמור את ה-deployments ב-object storage.</p>
+<p>שני הדומיינים שונים, והשורה האחרונה בהערה היא המוצא כשאי אפשר לקבל DNS מסוג wildcard. שאר רשימת הבדיקה:</p>
+<ul><li>DNS מסוג wildcard (רשומות A ו-AAAA ל-<code>*.example.io</code>) ותעודת wildcard בתוך <code>/etc/gitlab/ssl</code>.</li>
+<li>לדומיינים של לקוחות, כתובות IP משניות ל-daemon (<code>gitlab_pages['external_http']</code> ו-<code>external_https</code>).</li>
+<li>להפעיל את Let's Encrypt ב-Admin, תחת Settings, ב-Preferences, בחלק של Pages.</li>
+<li>לשקול להוסיף את דומיין ה-Pages ל-Public Suffix List, כדי שדפדפנים יתייחסו לכל אתר עליו כנפרד.</li>
+<li>בהתקנה עם כמה שרתים, לשמור את ה-deployments ב-object storage.</li></ul>
+<p>ואם אפשר לבחור בין GitLab Pages ל-GitHub Pages? רוב השורות כאן הן הבדלים קטנים. השורה של האתר הפרטי היא בדרך כלל זו שמכריעה:</p>
 <table><tr><th></th><th>GitLab Pages</th><th>GitHub Pages</th></tr>
 <tr><td>Build</td><td>כל job ב-CI, עם <code>pages: true</code> או <code>pages.publish</code></td><td>Workflow ב-Actions (<code>deploy-pages</code>) או מקור branch עם Jekyll</td></tr>
 <tr><td>אתר פרטי</td><td>כן, בכל tier: רק חברים או רק משתמשים מחוברים</td><td>רק ב-Enterprise Cloud</td></tr>
@@ -728,7 +839,8 @@ $ sudo gitlab-ctl status gitlab-pages</pre>
 <tr><td>Previews</td><td>Parallel deployments לכל MR (Premium)</td><td>בונים לבד</td></tr>
 <tr><td>Headers משלך</td><td>רק לכל ה-instance (מנהל self-managed)</td><td>אין</td></tr>
 <tr><td>אירוח עצמי</td><td>כן, יחד עם ה-instance של GitLab</td><td>רק ב-GitHub Enterprise Server</td></tr></table>
-<blockquote>💡 מהשטח: אם הקוד שלך יושב ב-GitLab, אז Pages הוא הבית הטבעי לתיעוד, ל-runbooks ול-storybook של design system, במיוחד פרטיים. ל-frontend ציבורי של מוצר שצריך header של CSP ולוגיקה ב-edge, עדיף לפרסם מ-GitLab CI ל-Cloudflare או ל-host אחר.</blockquote>`
+<blockquote>💡 מהשטח: אם הקוד שלך יושב ב-GitLab, אז Pages הוא הבית הטבעי לתיעוד, ל-runbooks ול-storybook של design system, במיוחד פרטיים. ל-frontend ציבורי של מוצר שצריך header של CSP ולוגיקה ב-edge, עדיף לפרסם מ-GitLab CI ל-Cloudflare או ל-host אחר.</blockquote>
+<p>אתר ה-runbooks מההתחלה הוא עכשיו job אחד ב-CI עם <code>pages: { publish: ... }</code>, סגור לכולם חוץ מחברי הפרויקט, וב-Premium כל merge request מביא איתו preview משלו. ה-pipeline הירוק עם ה-404 הגיע מהכלל הישן על השמות, ומילת המפתח הנוכחית מעלימה אותו. לצד של GitHub בטבלה ראה <a href="#/lesson/gh-pages-deep">GitHub Pages לעומק</a>, ולכל ה-hosts ביחד ראה את <a href="#/lesson/static-platforms-compare">ההשוואה בין פלטפורמות סטטיות</a>.</p>`
         )
       }
     ],
