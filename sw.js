@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "7a38667cb82254fd";
+const VERSION = "a861b097e06b863a";
 const FILES = {
  "content/agents-build.js": "feae3394bbddc326",
  "content/agents-llm.js": "5bfffdf23719821a",
@@ -168,7 +168,7 @@ const FILES = {
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "d5a14f5df9805671",
+ "content/lesson-dates.js": "cabd95ae147887fc",
  "content/libs-ai-ts.js": "4ab09775271f45e3",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "4b1c50c8242927f1",
@@ -181,12 +181,12 @@ const FILES = {
  "content/math-everyday-5.js": "d903fbc7d38c7d37",
  "content/math-everyday-6.js": "3671c2f070f65832",
  "content/math-everyday.js": "cf577b51d3078d95",
- "content/media-streaming.js": "883da0fdc39d8641",
+ "content/media-streaming.js": "5e6ff54e2ac57c6e",
  "content/mlops.js": "a930dcf3c7f8d98c",
  "content/my-lessons.js": "552c50a7ace2bbc6",
  "content/nest-observability.js": "bb7c5a7c48cdfeca",
  "content/net-capture-access.js": "5061fccb9929f327",
- "content/net-isolation-steps.js": "f29c624ab32b1dce",
+ "content/net-isolation-steps.js": "a447cd8eff1bfaa4",
  "content/networking-more-2.js": "e96e8431a542fa86",
  "content/networking-more.js": "c7df9fb7f8275eaa",
  "content/networking.js": "0261d89cc9c0e915",
@@ -220,8 +220,8 @@ const FILES = {
  "content/pwa.js": "9262da1c4c923e73",
  "content/py-agent-service.js": "46ee96cfb836c831",
  "content/py-runtime.js": "b27611d99ab55d59",
- "content/python-core.js": "3c5e41ee5996633e",
- "content/python-runtime.js": "32f06eeb4b2024ba",
+ "content/python-core.js": "36cd88b5bed9e003",
+ "content/python-runtime.js": "f5a38c882c6f9391",
  "content/python-toolbox.js": "6b18816b41b5eeaf",
  "content/refs.js": "deaa0375580fff16",
  "content/reliability-more.js": "b7185a316a97228d",
@@ -254,7 +254,7 @@ const FILES = {
  "content/storage-fundamentals.js": "333a79d7b048480b",
  "content/storage-web-serverless.js": "7ae63330a12e6c14",
  "content/subdomains-wildcards.js": "43a1c72ccd1ade61",
- "content/system-design-core.js": "6b84129008084e71",
+ "content/system-design-core.js": "bbdff3065388f566",
  "content/tags.js": "e080cb08dca4413f",
  "content/topics-b.js": "fe9ba69006c407f5",
  "content/topics-c.js": "998b69a5aef1e84e",
