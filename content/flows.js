@@ -16,6 +16,12 @@ INFRA.lessons.push({
     en: "A page load is a relay race: caches, DNS, TCP+TLS (or QUIC), CDN, WAF, load balancer, ingress, service, cache, database and finally the browser's render pipeline — know the latency and the failure mode of every leg.",
     he: "טעינת עמוד היא מרוץ שליחים: caches, DNS, TCP+TLS (או QUIC), CDN, WAF, Load Balancer, ingress, service, cache, database ולבסוף ה-render של הדפדפן — צריך להכיר את ה-latency ואת אופן הכשל של כל מקטע."
   },
+  intro: {
+    en: `<p>Someone writes in the team channel: "the site is slow". The backend developer checks the logs: the handler finished in 20 ms. That may be true, and the page can still take seconds to show up on a phone.</p>
+<p>Between the Enter key and a visible page there are more than ten stops. We'll follow one request through all of them, and by the end you'll be able to say which one is slow and which tool shows it.</p>`,
+    he: `<p>מישהו כותב בערוץ של הצוות: "האתר איטי". מפתח ה-backend פותח לוגים ואומר שה-handler סיים ב-20 ms. יכול להיות שזה נכון, ובכל זאת העמוד מופיע בטלפון רק אחרי כמה שניות.</p>
+<p>בין ה-Enter לעמוד שרואים על המסך יש יותר מעשר תחנות. נלך אחרי בקשה אחת דרך כולן, ובסוף תדע להגיד איזו תחנה איטית ואיזה כלי מראה את זה.</p>`
+  },
   analogy: {
     en: "Ordering a pizza by phone in a new city. First you look in your own fridge (browser cache). No luck — you ask a friend for the pizzeria's number (DNS), who asks the city directory if they don't know. You dial, they pick up and confirm who they are (TCP + TLS). A franchise branch near you already has ready-made slices (CDN cache hit); for a custom pie the branch calls the central kitchen (origin), where a host seats your order (load balancer), the right station takes it (ingress → service), the cook grabs pre-chopped toppings (Redis) or goes to the walk-in fridge (Postgres). The delivery arrives in a box you still have to open, slice and plate (browser parse + render) before you can eat (LCP).",
     he: "להזמין פיצה בטלפון בעיר חדשה. קודם מסתכלים במקרר (browser cache). אין — שואלים חבר מה המספר של הפיצרייה (DNS), ואם הוא לא יודע הוא שואל את מודיעין העירייה. מחייגים, עונים ומזדהים (TCP + TLS). סניף של הרשת ליד הבית כבר מחזיק משולשים מוכנים (CDN cache hit); לפיצה מיוחדת הסניף מתקשר למטבח המרכזי (origin), שם מארחת מכוונת את ההזמנה (Load Balancer), העמדה הנכונה לוקחת אותה (ingress ← service), והטבח לוקח תוספות חתוכות מראש (Redis) או הולך למקרר הגדול (Postgres). המשלוח מגיע בקופסה שעוד צריך לפתוח, לחתוך ולהגיש (parse + render בדפדפן) לפני שאפשר לאכול (LCP)."
@@ -24,7 +30,7 @@ INFRA.lessons.push({
     {
       h: { en: "The big picture: where the 300 ms go", he: "התמונה הגדולה: לאן הולכות 300 ה-ms" },
       body: {
-        en: `<p>For a user in Tel Aviv hitting a site with a CDN PoP in Tel Aviv and an origin in Frankfurt (~55 ms RTT), a cold first visit looks roughly like this:</p>
+        en: `<p>Let's start with a map. The user is in Tel Aviv, near a point of presence (PoP) of the CDN, the network that keeps copies of the site close to users. The origin, the site's own servers, is in Frankfurt, a round trip (RTT) of ~55 ms away. On a first, cold visit nothing is cached. Guess which row is the biggest:</p>
 <table>
 <tr><th>Leg</th><th>Typical</th><th>What dominates</th></tr>
 <tr><td>Browser caches / HSTS</td><td>~1 ms</td><td>disk / memory</td></tr>
@@ -34,9 +40,10 @@ INFRA.lessons.push({
 <tr><td>App + Redis + Postgres</td><td>10–40 ms</td><td>queries, serialization</td></tr>
 <tr><td>Download + parse + render</td><td>100–1500 ms</td><td>JS/CSS size, CPU</td></tr>
 </table>
-<p>The lesson: <strong>network round trips and the browser dominate</strong>, not your handler. A principal asks "how many RTTs, and to where?" before "how fast is the code?".</p>
-<blockquote>💡 Real world: Google's research behind HTTP/2 and QUIC was mostly about removing round trips — TLS 1.3 cut a full RTT from TLS 1.2, QUIC folds the transport and crypto handshakes into one, and 0-RTT resumption removes it entirely for returning visitors.</blockquote>`,
-        he: `<p>למשתמש בתל אביב שניגש לאתר עם CDN PoP בתל אביב ו-origin בפרנקפורט (~55 ms RTT), ביקור ראשון "קר" נראה בערך כך:</p>
+<p>It's the last one, and after it the rows that are made of distance. <strong>Network round trips and the browser dominate</strong>, not your handler. Ask "how many RTTs, and to where?" before "how fast is the code?".</p>
+<blockquote>💡 Real world: Google's research behind HTTP/2 and QUIC was mostly about removing round trips. TLS 1.3 cut a full RTT from TLS 1.2, QUIC folds the transport and crypto handshakes into one, and 0-RTT resumption removes it entirely for returning visitors.</blockquote>
+<p>So who along the way can answer without going further?</p>`,
+        he: `<p>נתחיל ממפה. המשתמש יושב בתל אביב, וגם נקודת הנוכחות (PoP) הקרובה של ה-CDN, הרשת ששומרת עותקים של האתר קרוב למשתמשים. ה-origin, השרתים של האתר עצמו, נמצא בפרנקפורט, במרחק ~55 ms הלוך ושוב (RTT). בביקור ראשון, "קר", שום דבר עוד לא ב-cache. נחש איזו שורה הכי גדולה:</p>
 <table>
 <tr><th>מקטע</th><th>טיפוסי</th><th>מה שולט</th></tr>
 <tr><td>caches בדפדפן / HSTS</td><td>~1 ms</td><td>דיסק / זיכרון</td></tr>
@@ -46,87 +53,96 @@ INFRA.lessons.push({
 <tr><td>App + Redis + Postgres</td><td>10–40 ms</td><td>queries, serialization</td></tr>
 <tr><td>הורדה + parse + render</td><td>100–1500 ms</td><td>גודל JS/CSS, CPU</td></tr>
 </table>
-<p>השיעור: <strong>ה-round trips ברשת והדפדפן שולטים</strong>, לא ה-handler שלך. Principal שואל "כמה RTTs, ולאן?" לפני "כמה הקוד מהיר?".</p>
-<blockquote>💡 מהשטח: המחקר של Google מאחורי HTTP/2 ו-QUIC עסק בעיקר בהורדת round trips — TLS 1.3 חתך RTT שלם לעומת TLS 1.2, QUIC מאחד את ה-handshake של התעבורה וההצפנה לאחד, ו-0-RTT resumption מבטל אותו לגמרי למבקרים חוזרים.</blockquote>`
+<p>האחרונה, ואחריה השורות שעשויות ממרחק. <strong>ה-round trips ברשת והדפדפן שולטים</strong>, לא ה-handler שלך. לכן שואלים "כמה RTTs, ולאן?" לפני "כמה הקוד מהיר?".</p>
+<blockquote>💡 מהשטח: המחקר של Google מאחורי HTTP/2 ו-QUIC עסק בעיקר בהורדת round trips. הפרוטוקול TLS 1.3 חתך RTT שלם לעומת TLS 1.2, הפרוטוקול QUIC מאחד את ה-handshake של התעבורה וההצפנה לאחד, ו-0-RTT resumption מבטל אותו לגמרי למבקרים חוזרים.</blockquote>
+<p>אז מי בדרך יכול לענות בלי להמשיך הלאה?</p>`
       }
     },
     {
-      h: { en: "Caches at every hop", he: "Caches בכל קפיצה" },
+      h: { en: "Caches at every hop", he: "Caches בכל תחנה" },
       body: {
-        en: `<p>Every layer has a cache, and each one is a correctness question as much as a speed one:</p>
+        en: `<p>Almost everyone. Every layer keeps copies of earlier answers. A copy saves time, and it can also be wrong. From the user inward:</p>
 <ul>
-<li><strong>Browser</strong>: HTTP cache (<code>Cache-Control: max-age</code>, <code>ETag</code> → <code>304</code>), service worker, HSTS list, DNS cache (~60 s in Chrome).</li>
-<li><strong>OS / recursive DNS</strong>: answers live for their TTL. Low TTL (60 s) = fast failover, more queries; high TTL (1 day) = cheap, slow to change.</li>
-<li><strong>CDN edge</strong>: static assets with content-hashed names cached for a year (<code>immutable</code>); HTML usually <code>no-cache</code> or a short <code>s-maxage</code> with <code>stale-while-revalidate</code>.</li>
-<li><strong>App cache (Redis)</strong>: cache-aside for hot reads; TTL plus invalidation on write.</li>
-<li><strong>DB buffer cache</strong>: hot pages in RAM; a cache hit ratio below ~99% on OLTP is a smell.</li>
+<li><strong>Browser:</strong> the HTTP cache (<code>Cache-Control: max-age</code>, or <code>ETag</code> → <code>304</code> when nothing changed), a service worker, the HSTS list and a DNS cache (~60 s in Chrome).</li>
+<li><strong>OS and recursive DNS:</strong> an answer lives for its TTL. Low (60 s) means fast failover and more queries, high (1 day) is cheap and slow to change.</li>
+<li><strong>CDN edge:</strong> static files with a content hash in the name are kept for a year. HTML usually gets <code>no-cache</code> or a short <code>s-maxage</code>.</li>
+<li><strong>App cache (Redis):</strong> cache-aside for hot reads, with a TTL and invalidation on write.</li>
+<li><strong>DB buffer cache:</strong> hot pages in RAM. On OLTP, a hit ratio below ~99% is a warning sign.</li>
 </ul>
+<p>In the browser and at the edge, one header decides. See who may keep each response, and for how long:</p>
 <pre>Cache-Control: public, max-age=31536000, immutable   # app.3f9a1c.js
 Cache-Control: public, s-maxage=60,
                stale-while-revalidate=300           # HTML at the edge
 Cache-Control: private, no-store                    # /account</pre>
-<blockquote>⚠️ Production tip: Never let a CDN cache a response that varies by user. A missing <code>private</code> on an authenticated page is a classic data leak — user B gets user A's dashboard from the edge.</blockquote>`,
-        he: `<p>לכל שכבה יש cache, וכל אחד מהם הוא שאלה של נכונות לא פחות משאלה של מהירות:</p>
+<p>The script stays for a year (<code>immutable</code>), because a new version gets a new name. The edge keeps the HTML for 60 seconds, and <code>stale-while-revalidate</code> allows the old copy for 300 more while a new one is fetched. The account page isn't kept at all.</p>
+<blockquote>⚠️ Production tip: never let a CDN cache a response that varies by user. A missing <code>private</code> on an authenticated page is a classic data leak: user B gets user A's dashboard from the edge.</blockquote>
+<p>So security matters too. What else is checked on the way?</p>`,
+        he: `<p>כמעט כולם. כל שכבה שומרת עותקים של תשובות קודמות. עותק חוסך זמן, והוא יכול גם להיות לא נכון. מהמשתמש פנימה:</p>
 <ul>
-<li><strong>דפדפן</strong>: HTTP cache (<code>Cache-Control: max-age</code>, <code>ETag</code> → <code>304</code>), service worker, רשימת HSTS, DNS cache (~60 s ב-Chrome).</li>
-<li><strong>OS / DNS רקורסיבי</strong>: תשובות חיות לפי ה-TTL. TTL נמוך (60 s) = failover מהיר ויותר queries; TTL גבוה (יום) = זול, אבל איטי לשינוי.</li>
-<li><strong>CDN edge</strong>: נכסים סטטיים עם שם שכולל hash נשמרים לשנה (<code>immutable</code>); HTML בדרך כלל <code>no-cache</code> או <code>s-maxage</code> קצר עם <code>stale-while-revalidate</code>.</li>
-<li><strong>App cache (Redis)</strong>: cache-aside לקריאות חמות; TTL ועוד invalidation בכתיבה.</li>
-<li><strong>DB buffer cache</strong>: דפים חמים ב-RAM; cache hit ratio מתחת ל-~99% ב-OLTP זה סימן אזהרה.</li>
+<li><strong>דפדפן:</strong> ה-HTTP cache (הכותרת <code>Cache-Control: max-age</code>, וגם <code>ETag</code>, שמאפשר לענות <code>304</code> קצר כשלא השתנה כלום), service worker, רשימת HSTS ו-DNS cache (~60 s ב-Chrome).</li>
+<li><strong>מערכת ההפעלה ו-DNS רקורסיבי:</strong> תשובה חיה לפי ה-TTL שלה. ערך נמוך (60 s) נותן failover מהיר ויותר queries, ערך גבוה (יום) זול ואיטי לשינוי.</li>
+<li><strong>CDN edge:</strong> קבצים סטטיים עם hash של התוכן בשם נשמרים לשנה. HTML מקבל בדרך כלל <code>no-cache</code> או <code>s-maxage</code> קצר.</li>
+<li><strong>App cache (Redis):</strong> שיטת cache-aside לקריאות חמות, עם TTL ו-invalidation בכתיבה.</li>
+<li><strong>DB buffer cache:</strong> דפים חמים ב-RAM. ב-OLTP, אחוז פגיעות מתחת ל-~99% הוא סימן אזהרה.</li>
 </ul>
+<p>בדפדפן וב-edge שולטים עם header אחד. ראה מי רשאי לשמור כל תגובה, ולכמה זמן:</p>
 <pre>Cache-Control: public, max-age=31536000, immutable   # app.3f9a1c.js
 Cache-Control: public, s-maxage=60,
                stale-while-revalidate=300           # HTML at the edge
 Cache-Control: private, no-store                    # /account</pre>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לתת ל-CDN לשמור תגובה שמשתנה לפי משתמש. <code>private</code> חסר בעמוד מאומת הוא דליפת מידע קלאסית — משתמש B מקבל את הדשבורד של משתמש A מה-edge.</blockquote>`
+<p>הסקריפט נשמר שנה (<code>immutable</code>), כי גרסה חדשה מקבלת שם חדש. ה-HTML נשמר ב-edge למשך 60 שניות, ו-<code>stale-while-revalidate</code> מרשה ל-edge להגיש את העותק הישן עוד 300 שניות בזמן שהוא מביא חדש. עמוד החשבון לא נשמר בשום מקום.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תיתן ל-CDN לשמור תגובה שמשתנה לפי משתמש. <code>private</code> שחסר בעמוד מאומת הוא דליפת מידע קלאסית: משתמש B מקבל מה-edge את הדשבורד של משתמש A.</blockquote>
+<p>אז הדרך היא גם עניין של אבטחה. מה עוד נבדק לאורכה?</p>`
       }
     },
     {
       h: { en: "Security checkpoints along the path", he: "נקודות ביקורת אבטחה לאורך הדרך" },
       body: {
-        en: `<ul>
-<li><strong>HSTS</strong> (and preload) — the browser never even tries <code>http://</code>, killing SSL-strip attacks.</li>
-<li><strong>DNS</strong> — DNSSEC on the zone, CAA records limiting who may issue certs, registrar lock against hijack.</li>
-<li><strong>TLS</strong> — TLS 1.2+ only, modern ciphers, OCSP stapling, auto-renewed certs (ACME).</li>
-<li><strong>Edge</strong> — WAF (OWASP CRS), bot management, DDoS absorption, rate limiting per IP / token.</li>
-<li><strong>Origin</strong> — only reachable from the CDN (IP allowlist or authenticated origin pulls), so attackers can't bypass the WAF.</li>
-<li><strong>App</strong> — security headers (CSP, <code>X-Content-Type-Options</code>, <code>frame-ancestors</code>), session validation, authorization per request.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>HSTS</strong> (ו-preload) — הדפדפן אפילו לא מנסה <code>http://</code>, וזה הורג התקפות SSL-strip.</li>
-<li><strong>DNS</strong> — DNSSEC על ה-zone, רשומות CAA שמגבילות מי רשאי להנפיק תעודות, ו-registrar lock נגד חטיפה.</li>
-<li><strong>TLS</strong> — רק TLS 1.2+, ciphers מודרניים, OCSP stapling, תעודות שמתחדשות אוטומטית (ACME).</li>
-<li><strong>Edge</strong> — WAF (OWASP CRS), bot management, ספיגת DDoS, rate limiting לפי IP / token.</li>
-<li><strong>Origin</strong> — נגיש רק מה-CDN (IP allowlist או authenticated origin pulls), כדי שתוקפים לא יעקפו את ה-WAF.</li>
-<li><strong>App</strong> — security headers (CSP, <code>X-Content-Type-Options</code>, <code>frame-ancestors</code>), אימות session, authorization בכל בקשה.</li>
-</ul>`
+        en: `<p>Each stop also blocks a specific attack. In the order of the request:</p>
+<ul>
+<li><strong>HSTS</strong> (and preload): the browser never even tries <code>http://</code>, which stops SSL-strip attacks.</li>
+<li><strong>DNS:</strong> DNSSEC signs the zone, CAA records limit who may issue your certificates, and a registrar lock prevents hijacking.</li>
+<li><strong>TLS:</strong> TLS 1.2+ only, modern ciphers, and certificates that renew themselves (ACME). OCSP stapling helps only if your CA still runs OCSP: Let's Encrypt turned it off in 2025.</li>
+<li><strong>Edge:</strong> WAF (OWASP CRS), bot management, DDoS absorption, rate limiting per IP or token.</li>
+<li><strong>Origin:</strong> reachable only from the CDN, by an IP allowlist or authenticated origin pulls.</li>
+<li><strong>App:</strong> security headers (CSP, <code>X-Content-Type-Options</code>, <code>frame-ancestors</code>), session validation, and authorization on every request.</li>
+</ul>
+<p>People forget the origin. If it answers the whole internet, attackers go around the WAF.</p>
+<p>That's the plan. How do you see what really happened?</p>`,
+        he: `<p>כל תחנה היא גם המקום לחסום בו התקפה מסוימת. לפי הסדר של הבקשה:</p>
+<ul>
+<li><strong>HSTS</strong> (ורשימת ה-preload שלו): הדפדפן אפילו לא מנסה <code>http://</code>, ולכן אף אחד בדרך לא יכול להוריד את ההצפנה (SSL-strip).</li>
+<li><strong>DNS:</strong> מנגנון DNSSEC חותם על ה-zone, רשומות CAA מגבילות מי רשאי להנפיק לך תעודות, ו-registrar lock מונע חטיפה.</li>
+<li><strong>TLS:</strong> רק TLS 1.2 ומעלה, ciphers מודרניים, ותעודות שמתחדשות לבד (ACME). מנגנון OCSP stapling עוזר רק אם ה-CA שלך עדיין מפעיל OCSP: ב-Let's Encrypt כיבו אותו ב-2025.</li>
+<li><strong>Edge:</strong> חומת WAF (OWASP CRS), ניהול בוטים, ספיגת DDoS ו-rate limiting לפי IP או token.</li>
+<li><strong>Origin:</strong> נגיש רק מה-CDN, עם IP allowlist או authenticated origin pulls.</li>
+<li><strong>App:</strong> כותרות אבטחה (CSP, וגם <code>X-Content-Type-Options</code> ו-<code>frame-ancestors</code>), אימות session, ו-authorization בכל בקשה.</li>
+</ul>
+<p>מה ששוכחים הוא ה-origin. אם הוא עונה לכל האינטרנט, תוקפים עוקפים את ה-CDN, וה-WAF בכלל לא רואה אותם.</p>
+<p>זאת התוכנית. איך רואים מה קרה באמת?</p>`
       }
     },
     {
-      h: { en: "Monitoring the whole path", he: "ניטור של כל הדרך" },
+      h: { en: "Finding the slow stop", he: "למצוא את התחנה האיטית" },
       body: {
-        en: `<p>No single dashboard sees the whole flow, so you stitch it together:</p>
-<ul>
-<li><strong>RUM</strong> (real user monitoring): Core Web Vitals — LCP &lt; 2.5 s, INP &lt; 200 ms, CLS &lt; 0.1 at p75 — plus DNS/connect/TTFB from the Navigation Timing API.</li>
-<li><strong>Synthetic checks</strong> from several regions every minute: catches DNS and cert problems before users do.</li>
-<li><strong>CDN logs</strong>: cache hit ratio, edge status codes, origin latency.</li>
-<li><strong>Traces</strong>: the ingress injects <code>traceparent</code>; every service propagates it, so one trace shows LB → service → Redis → Postgres.</li>
-</ul>
+        en: `<p>No single dashboard sees the whole path, so you combine four sources. <strong>RUM</strong> (real user monitoring) measures in the user's browser. It reports the Core Web Vitals, with targets at p75: LCP &lt; 2.5 s (main content appears), INP &lt; 200 ms (page reacts), CLS &lt; 0.1 (page doesn't jump). It also gives DNS, connect and TTFB, the time to the first byte. <strong>Synthetic checks</strong> from several regions every minute catch DNS and certificate problems early.</p>
+<p>Further in, the <strong>CDN logs</strong> show cache hit ratio, edge status codes and origin latency. <strong>Traces</strong> cover the rest: the ingress adds a <code>traceparent</code> header, every service passes it on, and one trace shows LB → service → Redis → Postgres.</p>
+<p>Try the browser's part now. Paste the first line into the DevTools console, and subtract as in the comments:</p>
 <pre>performance.getEntriesByType("navigation")[0]
 // domainLookupEnd - domainLookupStart  -&gt; DNS
 // connectEnd - connectStart            -&gt; TCP+TLS
-// responseStart - requestStart         -&gt; TTFB</pre>`,
-        he: `<p>אין דשבורד אחד שרואה את כל ה-flow, אז תופרים אותו:</p>
-<ul>
-<li><strong>RUM</strong> (ניטור משתמשים אמיתיים): Core Web Vitals — LCP &lt; 2.5 s, INP &lt; 200 ms, CLS &lt; 0.1 ב-p75 — ועוד DNS/connect/TTFB מה-Navigation Timing API.</li>
-<li><strong>Synthetic checks</strong> מכמה אזורים כל דקה: תופסים בעיות DNS ותעודות לפני המשתמשים.</li>
-<li><strong>לוגים של ה-CDN</strong>: cache hit ratio, status codes ב-edge, latency של ה-origin.</li>
-<li><strong>Traces</strong>: ה-ingress מזריק <code>traceparent</code>; כל service מעביר אותו הלאה, כך ש-trace אחד מראה LB ← service ← Redis ← Postgres.</li>
-</ul>
+// responseStart - requestStart         -&gt; TTFB</pre>
+<p>If the first two are big, the problem is DNS or distance. If TTFB is big, go to the CDN logs and then to the trace. If all three are small and LCP is still bad, the time goes in the browser.</p>
+<p>So when somebody writes "the site is slow", count round trips, then caches, and only then look at the handler. The stepper that follows shows how each stop fails. Next, read <a href="#/lesson/net-proxies-cdn">Proxies and CDN</a> and <a href="#/lesson/obs-traces">Distributed Tracing</a>.</p>`,
+        he: `<p>אין דשבורד אחד שרואה את כל הדרך, אז משלבים ארבעה מקורות. <strong>RUM</strong> (ניטור משתמשים אמיתיים) מודד בדפדפן של המשתמש. הוא מדווח את ה-Core Web Vitals, עם היעדים האלה ב-p75: ערך LCP &lt; 2.5 s (התוכן הראשי מופיע), ערך INP &lt; 200 ms (העמוד מגיב) וערך CLS &lt; 0.1 (העמוד לא קופץ). הוא נותן גם את זמני ה-DNS וה-connect ואת ה-TTFB, הזמן עד הבייט הראשון. <strong>Synthetic checks</strong> מכמה אזורים כל דקה תופסים בעיות DNS ותעודות לפני המשתמשים.</p>
+<p>עמוק יותר, <strong>הלוגים של ה-CDN</strong> מראים cache hit ratio, את ה-status codes ב-edge ואת ה-latency של ה-origin. את השאר מכסים <strong>traces</strong>: ה-ingress מוסיף header בשם <code>traceparent</code>, כל service מעביר אותו הלאה, ו-trace אחד מראה LB ← service ← Redis ← Postgres.</p>
+<p>את החלק של הדפדפן אפשר לנסות עכשיו. הדבק את השורה הראשונה ב-console של DevTools, וחסר בין השדות כמו בהערות:</p>
 <pre>performance.getEntriesByType("navigation")[0]
 // domainLookupEnd - domainLookupStart  -&gt; DNS
 // connectEnd - connectStart            -&gt; TCP+TLS
-// responseStart - requestStart         -&gt; TTFB</pre>`
+// responseStart - requestStart         -&gt; TTFB</pre>
+<p>אם שני ההפרשים הראשונים גדולים, הבעיה היא DNS או מרחק. אם ה-TTFB גדול, עבור ללוגים של ה-CDN ואחר כך ל-trace. אם שלושתם קטנים וה-LCP עדיין גרוע, הזמן הולך בדפדפן.</p>
+<p>אז כשמישהו כותב "האתר איטי", בודקים קודם round trips, אחר כך caches, ורק אז את ה-handler. התרשים שבהמשך מראה איך כל תחנה נכשלת. כדי להעמיק, קרא על <a href="#/lesson/net-proxies-cdn">Proxies ו-CDN</a> ועל <a href="#/lesson/obs-traces">Distributed Tracing</a>.</p>`
       }
     }
   ],
@@ -161,7 +177,7 @@ shop.cdn.net.  60 IN A     104.18.20.5</pre>` },
         fail: { en: `Corporate firewall drops UDP/443, so QUIC fails and the browser falls back to TCP — slower but works. A broken IPv6 path adds ~250 ms until fallback.`, he: `Firewall ארגוני חוסם UDP/443, אז QUIC נכשל והדפדפן חוזר ל-TCP — איטי יותר אבל עובד. נתיב IPv6 שבור מוסיף ~250 ms עד ה-fallback.` } },
       { from: 0, to: 4, ms: 10,
         label: { en: "TLS 1.3 handshake (or QUIC)", he: "TLS 1.3 handshake (או QUIC)" },
-        detail: { en: `<p>ClientHello carries SNI (<code>shop.example</code>), ALPN (<code>h2</code>, <code>h3</code>) and a key share; the edge answers with its cert chain and a stapled OCSP response. One RTT, then encrypted HTTP. With HTTP/3 (QUIC) transport and TLS are a single RTT, and returning clients can use 0-RTT.</p>`, he: `<p>ה-ClientHello נושא SNI (<code>shop.example</code>), ALPN (<code>h2</code>, <code>h3</code>) ו-key share; ה-edge עונה עם שרשרת התעודות ותשובת OCSP מצורפת (stapled). RTT אחד, ואז HTTP מוצפן. ב-HTTP/3 (QUIC) התעבורה וה-TLS הם RTT אחד, ולקוחות חוזרים יכולים להשתמש ב-0-RTT.</p>` },
+        detail: { en: `<p>ClientHello carries SNI (<code>shop.example</code>), ALPN (<code>h2</code>, <code>h3</code>) and a key share; the edge answers with its cert chain (and a stapled OCSP response, if its CA still runs OCSP). One RTT, then encrypted HTTP. With HTTP/3 (QUIC) transport and TLS are a single RTT, and returning clients can use 0-RTT.</p>`, he: `<p>ה-ClientHello נושא SNI (<code>shop.example</code>), ALPN (<code>h2</code>, <code>h3</code>) ו-key share; ה-edge עונה עם שרשרת התעודות (ועם תשובת OCSP מצורפת, אם ה-CA עדיין מפעיל OCSP). RTT אחד, ואז HTTP מוצפן. ב-HTTP/3 (QUIC) התעבורה וה-TLS הם RTT אחד, ולקוחות חוזרים יכולים להשתמש ב-0-RTT.</p>` },
         fail: { en: `Expired or mismatched certificate = hard browser error, no bypass with HSTS. Detect: cert-expiry alerts at 30/14/7 days; fix: ACME auto-renewal.`, he: `תעודה שפגה או לא תואמת = שגיאה קשיחה בדפדפן, בלי אפשרות לעקוף עם HSTS. זיהוי: התראות פקיעה ב-30/14/7 ימים; תיקון: חידוש אוטומטי ב-ACME.` } },
       { from: 0, to: 4, ms: 3,
         label: { en: "HTTP/2 GET — edge cache lookup", he: "HTTP/2 GET — חיפוש ב-cache של ה-edge" },
@@ -184,7 +200,7 @@ cache-control: public, max-age=31536000, immutable</pre>` },
       { from: 6, to: 7, ms: 1,
         label: { en: "Ingress routes by host and path", he: "Ingress מנתב לפי host ו-path" },
         detail: { en: `<p>NGINX / Envoy matches <code>Host</code> and path to a Kubernetes Service, adds <code>X-Request-ID</code> and a W3C <code>traceparent</code>, enforces body-size limits and timeouts, and load-balances across ready Pods.</p>`, he: `<p>NGINX / Envoy מתאים <code>Host</code> ו-path ל-Service ב-Kubernetes, מוסיף <code>X-Request-ID</code> ו-<code>traceparent</code> של W3C, אוכף גבולות גודל body ו-timeouts, ומאזן בין Pods מוכנים.</p>` },
-        fail: { en: `No ready endpoints (bad readiness probe, crashloop) → 503. Detect with ingress 5xx by upstream and <code>kubectl get endpoints</code>.`, he: `אין endpoints מוכנים (readiness probe שגוי, crashloop) ← 503. מזהים עם 5xx ב-ingress לפי upstream ועם <code>kubectl get endpoints</code>.` } },
+        fail: { en: `No ready endpoints (bad readiness probe, crashloop) → 503. Detect with ingress 5xx by upstream and <code>kubectl get endpointslices</code>.`, he: `אין endpoints מוכנים (readiness probe שגוי, crashloop) ← 503. מזהים עם 5xx ב-ingress לפי upstream ועם <code>kubectl get endpointslices</code>.` } },
       { from: 7, to: 8, ms: 2,
         label: { en: "Service handler: auth, budget, logic", he: "ה-handler: auth, תקציב זמן, לוגיקה" },
         detail: { en: `<p>Middleware validates the session cookie, sets a request deadline (e.g. 800 ms total, so each downstream call gets a timeout from the remaining budget), then runs the handler.</p>`, he: `<p>Middleware מאמת את ה-session cookie, קובע deadline לבקשה (למשל 800 ms בסך הכול, כך שכל קריאה downstream מקבלת timeout מהתקציב שנשאר), ואז מריץ את ה-handler.</p>` },
@@ -279,101 +295,91 @@ INFRA.lessons.push({
     en: "A modern login is a choreographed redirect dance: the app sends the browser to the IdP with a PKCE challenge, the user proves who they are (ideally with a passkey), the app swaps a one-time code for tokens over a back channel, validates them, and keeps only an HttpOnly session cookie in the browser.",
     he: "Login מודרני הוא ריקוד redirects מתוזמר: האפליקציה שולחת את הדפדפן ל-IdP עם PKCE challenge, המשתמש מוכיח מי הוא (רצוי עם passkey), האפליקציה מחליפה code חד-פעמי ב-tokens בערוץ אחורי, מאמתת אותם, ומשאירה בדפדפן רק session cookie מסוג HttpOnly."
   },
+  intro: {
+    en: `<p>A new customer asks that their employees log in with the company account. A teammate suggests: "send them there, get a token back, save it in localStorage". The demo would work, and any injected script could steal the login.</p>
+<p>We'll follow one login from click to logout. By the end you'll know what each token is for, and what every strange parameter protects.</p>`,
+    he: `<p>לקוח חדש מבקש שהעובדים שלו יתחברו עם החשבון של החברה. מישהו בצוות מציע: "נשלח אותם ל-login של החברה, נקבל בחזרה token ונשמור אותו ב-localStorage". בדמו זה יעבוד, וזה גם ייתן לכל סקריפט שהוזרק לעמוד לגנוב את ההתחברות.</p>
+<p>נלך אחרי login אחד, מהלחיצה ועד ה-logout. בסוף תדע למה הדפדפן הולך הלוך ושוב בין שני אתרים, בשביל מה קיים כל token, וממה מגן כל פרמטר מוזר.</p>`
+  },
   analogy: {
     en: "Checking into a hotel through a trusted travel agency. The hotel (your app) sends you to the agency desk (the IdP) with a sealed envelope containing a secret question (PKCE). The agency checks your passport and fingerprint (password + passkey), then gives you a one-time claim ticket (authorization code). You hand the ticket to the hotel; the hotel calls the agency on a private line, shows the ticket plus the answer to the secret question, and receives your verified booking (tokens). The hotel then gives you a room key card (session cookie) — you never carry the booking papers around the lobby.",
     he: "צ'ק-אין במלון דרך סוכנות נסיעות אמינה. המלון (האפליקציה) שולח אותך לדלפק הסוכנות (ה-IdP) עם מעטפה חתומה שבה שאלה סודית (PKCE). הסוכנות בודקת דרכון וטביעת אצבע (סיסמה + passkey) ונותנת לך כרטיס איסוף חד-פעמי (authorization code). אתה מוסר את הכרטיס למלון; המלון מתקשר לסוכנות בקו פרטי, מציג את הכרטיס ואת התשובה לשאלה הסודית, ומקבל את ההזמנה המאומתת (tokens). המלון נותן לך כרטיס-מפתח לחדר (session cookie) — אתה לא מסתובב בלובי עם מסמכי ההזמנה."
   },
   sections: [
     {
-      h: { en: "Why authorization code + PKCE (and a BFF)", he: "למה authorization code + PKCE (ו-BFF)" },
+      h: { en: "Why the browser gets a code and not a token", he: "למה הדפדפן מקבל code ולא token" },
       body: {
-        en: `<p>The old <em>implicit flow</em> returned tokens in the URL fragment — visible to browser history, extensions and referrers. Today's standard (OAuth 2.1 / current BCP) is the <strong>authorization code flow with PKCE</strong> for every client:</p>
-<ul>
-<li>The browser only ever carries a short-lived, single-use <strong>code</strong>.</li>
-<li><strong>PKCE</strong> binds that code to the client that started the flow: the client sends <code>code_challenge = BASE64URL(SHA256(code_verifier))</code> up front and the raw <code>code_verifier</code> when redeeming. A stolen code is useless.</li>
-<li>With a <strong>BFF</strong> (backend-for-frontend), tokens stay on the server; the browser holds only an <code>HttpOnly</code> cookie, so XSS can't read tokens.</li>
-</ul>
+        en: `<p>The site that knows the user is the identity provider (IdP). The old <em>implicit flow</em> returned its tokens in the URL fragment, visible to browser history, extensions and referrers. Today's standard (OAuth 2.1 and the current BCP) is the <strong>authorization code flow with PKCE</strong> for every client: the browser carries only a short-lived, single-use <strong>code</strong>, and your server exchanges it for tokens directly with the IdP.</p>
+<p>What if the code is stolen? With <strong>PKCE</strong>, the app first sends only the hash of a secret: <code>code_challenge = BASE64URL(SHA256(code_verifier))</code>. To redeem the code it must show the <code>code_verifier</code> itself, which the thief doesn't have.</p>
+<p>The tokens stay on the server, in a <strong>BFF</strong> (backend-for-frontend). The browser holds only an <code>HttpOnly</code> cookie, so XSS can't read tokens. In the request that starts it all, find the hash and two more random values:</p>
 <pre>GET /authorize?response_type=code
   &amp;client_id=shop-web
   &amp;redirect_uri=https://shop.example/callback
   &amp;scope=openid%20profile%20orders:read
   &amp;state=8f2c...&amp;nonce=a71b...
-  &amp;code_challenge=E9Melhoa2Owv...&amp;code_challenge_method=S256</pre>`,
-        he: `<p>ה-<em>implicit flow</em> הישן החזיר tokens ב-fragment של ה-URL — גלוי להיסטוריית הדפדפן, ל-extensions ול-referrers. הסטנדרט היום (OAuth 2.1 / ה-BCP העדכני) הוא <strong>authorization code flow עם PKCE</strong> לכל סוג client:</p>
-<ul>
-<li>הדפדפן נושא רק <strong>code</strong> קצר-מועד וחד-פעמי.</li>
-<li><strong>PKCE</strong> קושר את ה-code ל-client שהתחיל את ה-flow: ה-client שולח מראש <code>code_challenge = BASE64URL(SHA256(code_verifier))</code> ואת ה-<code>code_verifier</code> הגולמי במימוש. code שנגנב חסר ערך.</li>
-<li>עם <strong>BFF</strong> (backend-for-frontend), ה-tokens נשארים בשרת; בדפדפן יש רק cookie מסוג <code>HttpOnly</code>, אז XSS לא יכול לקרוא tokens.</li>
-</ul>
+  &amp;code_challenge=E9Melhoa2Owv...&amp;code_challenge_method=S256</pre>
+<p>We'll come back to <code>state</code> and <code>nonce</code>. First, what does the code buy?</p>`,
+        he: `<p>האתר שיודע מי המשתמש נקרא identity provider, או IdP. ה-<em>implicit flow</em> הישן החזיר ממנו tokens ב-fragment של ה-URL, גלויים להיסטוריית הדפדפן, ל-extensions ול-referrers. הסטנדרט היום (OAuth 2.1 וה-BCP העדכני) הוא <strong>authorization code flow עם PKCE</strong> לכל סוג client: הדפדפן נושא רק <strong>code</strong> קצר-מועד וחד-פעמי, והשרת שלך מחליף אותו ב-tokens ישירות מול ה-IdP.</p>
+<p>ומה אם ה-code נגנב בדרך? בשביל זה יש <strong>PKCE</strong>. האפליקציה ממציאה סוד, <code>code_verifier</code>, ובהתחלה שולחת רק את ה-hash שלו: <code>code_challenge = BASE64URL(SHA256(code_verifier))</code>. כדי לממש את ה-code היא חייבת להראות את הסוד עצמו, ולגנב אין אותו.</p>
+<p>ה-tokens נשארים בשרת, ב-<strong>BFF</strong> (backend-for-frontend). בדפדפן יש רק cookie מסוג <code>HttpOnly</code>, ולכן XSS לא יכול לקרוא tokens. בבקשה שמתחילה הכול, מצא את ה-hash, ועוד שני ערכים אקראיים שעוד לא הסברנו:</p>
 <pre>GET /authorize?response_type=code
   &amp;client_id=shop-web
   &amp;redirect_uri=https://shop.example/callback
   &amp;scope=openid%20profile%20orders:read
   &amp;state=8f2c...&amp;nonce=a71b...
-  &amp;code_challenge=E9Melhoa2Owv...&amp;code_challenge_method=S256</pre>`
+  &amp;code_challenge=E9Melhoa2Owv...&amp;code_challenge_method=S256</pre>
+<p>ל-<code>state</code> ול-<code>nonce</code> עוד נחזור. קודם, מה השרת מקבל תמורת ה-code?</p>`
       }
     },
     {
-      h: { en: "The tokens and what each is for", he: "ה-tokens ולמה כל אחד משמש" },
+      h: { en: "The tokens and what each is for", he: "ה-tokens, ולמה כל אחד משמש" },
       body: {
-        en: `<table>
+        en: `<p>Up to three tokens, and your server adds a session cookie. Each is written for a different reader, so look at the audience column first:</p>
+<table>
 <tr><th>Token</th><th>Audience</th><th>Lifetime</th><th>Used for</th></tr>
 <tr><td>ID token (JWT)</td><td>your app</td><td>minutes</td><td>who logged in (sub, email, auth_time, amr)</td></tr>
 <tr><td>Access token</td><td>an API</td><td>5–15 min</td><td>calling APIs with scopes</td></tr>
 <tr><td>Refresh token</td><td>the IdP</td><td>hours–days, rotating</td><td>getting new access tokens</td></tr>
 <tr><td>Session cookie</td><td>your BFF</td><td>idle 30 min / absolute 12 h</td><td>the browser's proof of session</td></tr>
 </table>
-<p>Never send an ID token to an API, and never use an access token to learn who the user is in the app — they have different audiences and validation rules.</p>
-<blockquote>💡 Real world: <code>amr</code> (authentication methods) and <code>acr</code> claims tell you <em>how</em> the user logged in — e.g. <code>["hwk","user"]</code> for a passkey with user verification. Require a fresh, strong <code>auth_time</code> for sensitive actions (step-up auth).</blockquote>`,
-        he: `<table>
+<p>So never send an ID token to an API, and never use an access token to learn who the user is in the app: each has its own audience and validation rules. The lifetimes fit too. The access token travels, so it dies within minutes. The refresh token lives longer, so it stays on the server and rotates.</p>
+<blockquote>💡 Real world: the <code>amr</code> (authentication methods) and <code>acr</code> claims say <em>how</em> the user logged in, for example <code>["hwk","user"]</code> for a passkey with user verification. For sensitive actions require a fresh <code>auth_time</code> and a strong method (step-up auth).</blockquote>
+<p>So how would somebody steal one?</p>`,
+        he: `<p>עד שלושה tokens, והשרת מוסיף session cookie משלו. כל אחד נכתב לקורא אחר, אז הסתכל קודם על עמודת קהל היעד:</p>
+<table>
 <tr><th>Token</th><th>קהל יעד</th><th>משך חיים</th><th>משמש ל-</th></tr>
 <tr><td>ID token (JWT)</td><td>האפליקציה שלך</td><td>דקות</td><td>מי התחבר (sub, email, auth_time, amr)</td></tr>
 <tr><td>Access token</td><td>API</td><td>5–15 דק'</td><td>קריאה ל-APIs עם scopes</td></tr>
 <tr><td>Refresh token</td><td>ה-IdP</td><td>שעות–ימים, מתחלף</td><td>קבלת access tokens חדשים</td></tr>
 <tr><td>Session cookie</td><td>ה-BFF שלך</td><td>idle 30 דק' / מוחלט 12 שעות</td><td>ההוכחה של הדפדפן ל-session</td></tr>
 </table>
-<p>אף פעם לא שולחים ID token ל-API, ואף פעם לא משתמשים ב-access token כדי לדעת באפליקציה מי המשתמש — יש להם קהלי יעד וחוקי אימות שונים.</p>
-<blockquote>💡 מהשטח: ה-claims <code>amr</code> (שיטות אימות) ו-<code>acr</code> אומרים <em>איך</em> המשתמש התחבר — למשל <code>["hwk","user"]</code> ל-passkey עם user verification. לפעולות רגישות דורשים <code>auth_time</code> טרי וחזק (step-up auth).</blockquote>`
+<p>קהל היעד מסביר את שתי הטעויות הנפוצות. אף פעם לא שולחים ID token ל-API, ואף פעם לא משתמשים ב-access token כדי לדעת באפליקציה מי המשתמש: לכל אחד יש קורא משלו וחוקי אימות משלו. גם משכי החיים מתאימים. ה-access token מסתובב, ולכן הוא מת תוך דקות. ה-refresh token חי יותר, ולכן הוא נשאר בשרת ומתחלף בכל שימוש.</p>
+<blockquote>💡 מהשטח: ה-claims שנקראים <code>amr</code> (שיטות אימות) ו-<code>acr</code> אומרים <em>איך</em> המשתמש התחבר, למשל <code>["hwk","user"]</code> ל-passkey עם user verification. לפעולות רגישות דרוש <code>auth_time</code> טרי ושיטה חזקה (step-up auth).</blockquote>
+<p>עכשיו ברור מה שווה לגנוב. איך ינסו לעשות את זה?</p>`
       }
     },
     {
-      h: { en: "Security checkpoints", he: "נקודות ביקורת אבטחה" },
+      h: { en: "What every strange parameter protects", he: "ממה מגן כל פרמטר מוזר" },
       body: {
-        en: `<ul>
-<li><strong>state</strong> — random per login, checked on callback: stops login CSRF.</li>
-<li><strong>nonce</strong> — echoed inside the ID token: stops token replay/injection.</li>
-<li><strong>PKCE S256</strong> — stops authorization-code interception.</li>
-<li><strong>Exact redirect_uri match</strong> — no wildcards; open redirects here leak codes.</li>
-<li><strong>Cookie flags</strong>: <code>__Host-</code> prefix, <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>, rotate the session ID after login (session fixation).</li>
-<li><strong>Passkeys / WebAuthn</strong> — phishing-resistant because the signature is bound to the origin; SMS OTP is not.</li>
-<li><strong>Refresh token rotation with reuse detection</strong> — if an old refresh token is reused, revoke the whole family.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>state</strong> — אקראי לכל login, נבדק ב-callback: עוצר login CSRF.</li>
-<li><strong>nonce</strong> — חוזר בתוך ה-ID token: עוצר replay/הזרקה של token.</li>
-<li><strong>PKCE S256</strong> — עוצר יירוט של authorization code.</li>
-<li><strong>התאמה מדויקת של redirect_uri</strong> — בלי wildcards; open redirect כאן מדליף codes.</li>
-<li><strong>דגלי cookie</strong>: prefix <code>__Host-</code>, <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>, והחלפת session ID אחרי login (session fixation).</li>
-<li><strong>Passkeys / WebAuthn</strong> — עמידים ל-phishing כי החתימה קשורה ל-origin; SMS OTP לא.</li>
-<li><strong>Refresh token rotation עם reuse detection</strong> — אם refresh token ישן משומש שוב, מבטלים את כל המשפחה.</li>
-</ul>`
+        en: `<p>Most details of a login answer a known attack. First, the values from the URL. <strong>state</strong> is random per login and checked on the way back, so an attacker can't make your browser finish a login they started (login CSRF). <strong>nonce</strong> comes back inside the ID token, so an old or foreign token can't be replayed or injected. <strong>PKCE S256</strong> stops interception of the code, as we saw.</p>
+<p>On the return, the IdP must require an <strong>exact redirect_uri match</strong>, with no wildcards, because an open redirect leaks codes. The session cookie gets the <code>__Host-</code> prefix, <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite=Lax</code>. Change the session ID after login, or whoever planted the old ID shares the session (session fixation).</p>
+<p>Over time, <strong>passkeys (WebAuthn)</strong> resist phishing, because the signature is bound to the site's real address, while an SMS code can be typed into a fake one. With <strong>refresh token rotation and reuse detection</strong>, reuse of an old token revokes the whole family, because two parties hold it.</p>
+<p>How do you know that it works for real users?</p>`,
+        he: `<p>רוב הפרטים ב-login הם תשובה להתקפה מוכרת. קודם, הערכים מה-URL. <strong>state</strong> אקראי לכל login ונבדק בחזרה, ולכן תוקף לא יכול לגרום לדפדפן שלך לסיים login שהתוקף התחיל (login CSRF). <strong>nonce</strong> חוזר בתוך ה-ID token, ולכן אי אפשר להשתמש שוב ב-token ישן או להזריק token זר. <strong>PKCE S256</strong> עוצר יירוט של ה-code.</p>
+<p>אחר כך, החזרה. ה-IdP חייב לדרוש <strong>התאמה מדויקת של redirect_uri</strong>, בלי wildcards, כי open redirect מדליף codes. ה-session cookie מקבל את הקידומת <code>__Host-</code>, ואת <code>HttpOnly</code>, <code>Secure</code> וגם <code>SameSite=Lax</code>. מחליפים את ה-session ID אחרי ה-login, אחרת מי ששתל את ה-ID הישן שותף ל-session (session fixation).</p>
+<p>ולאורך זמן: <strong>passkeys (WebAuthn)</strong> עמידים ל-phishing, כי החתימה קשורה לכתובת האמיתית של האתר, בעוד שקוד מ-SMS אפשר להקליד באתר מזויף. עם <strong>refresh token rotation ו-reuse detection</strong>, שימוש חוזר ב-token ישן אומר ששני צדדים מחזיקים אותו, ואז מבטלים את כל המשפחה.</p>
+<p>מה יגיד לך שכל זה עובד למשתמשים אמיתיים?</p>`
       }
     },
     {
       h: { en: "What to monitor", he: "מה לנטר" },
       body: {
-        en: `<ul>
-<li><strong>Login funnel</strong>: authorize → credential → MFA → callback → session; a drop at one step pinpoints the broken hop.</li>
-<li><strong>IdP latency and errors</strong> on <code>/authorize</code>, <code>/token</code>, JWKS fetch.</li>
-<li><strong>Token validation failures</strong> by reason (expired, bad signature, wrong audience) — a spike after a key rotation means a stale JWKS cache.</li>
-<li><strong>Security signals</strong>: failed logins per account/IP, impossible travel, refresh-token reuse, MFA fatigue (many push prompts).</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Login funnel</strong>: authorize ← credential ← MFA ← callback ← session; נפילה בשלב אחד מצביעה על הקפיצה השבורה.</li>
-<li><strong>Latency ושגיאות של ה-IdP</strong> ב-<code>/authorize</code>, ב-<code>/token</code> וב-fetch של JWKS.</li>
-<li><strong>כשלי אימות token</strong> לפי סיבה (פג תוקף, חתימה שגויה, audience שגוי) — קפיצה אחרי key rotation אומרת JWKS cache מעופש.</li>
-<li><strong>סיגנלים של אבטחה</strong>: logins כושלים לפי חשבון/IP, impossible travel, שימוש חוזר ב-refresh token, MFA fatigue (הרבה push prompts).</li>
-</ul>`
+        en: `<p>Start with a <strong>login funnel</strong>: how many users reached each step, authorize → credential → MFA → callback → session. A drop points at the broken hop. Also watch the <strong>IdP's latency and errors</strong> on <code>/authorize</code>, <code>/token</code> and the fetch of its public keys (JWKS).</p>
+<p>Count <strong>token validation failures</strong> by reason: expired, bad signature, wrong audience. A spike after a key rotation means a stale JWKS cache. And collect <strong>security signals</strong>: failed logins per account or IP, impossible travel, refresh-token reuse, and MFA fatigue (many push prompts).</p>
+<p>So tell the teammate: yes, send users to the company's login, but the browser gets only a one-time code and a cookie, and the tokens stay on the server. The stepper that follows shows every step, up to a logout that also revokes the refresh token. Continue with <a href="#/lesson/pr-auth">Authentication and Authorization</a>.</p>`,
+        he: `<p>מתחילים מ-<strong>login funnel</strong>: כמה משתמשים הגיעו לכל שלב, authorize ← credential ← MFA ← callback ← session. נפילה בשלב אחד מצביעה על התחנה השבורה. לצידו, עקוב אחרי <strong>ה-latency והשגיאות של ה-IdP</strong> ב-<code>/authorize</code>, ב-<code>/token</code> ובהבאת המפתחות הציבוריים שלו (JWKS).</p>
+<p>ספור <strong>כשלי אימות token</strong> לפי סיבה: פג תוקף, חתימה שגויה, audience שגוי. קפיצה אחרי key rotation אומרת JWKS cache מעופש. ואסוף <strong>סיגנלים של אבטחה</strong>: התחברויות כושלות לפי חשבון או IP, impossible travel, שימוש חוזר ב-refresh token, ו-MFA fatigue (הרבה push prompts).</p>
+<p>אז התשובה לחבר הצוות: כן, שולחים את המשתמשים ל-login של החברה, אבל הדפדפן מקבל רק code חד-פעמי ו-cookie, וה-tokens נשארים בשרת. התרשים שבהמשך מראה כל צעד, עד logout שמבטל גם את ה-refresh token. המשך אל <a href="#/lesson/pr-auth">אימות והרשאות</a>.</p>`
       }
     }
   ],
@@ -514,32 +520,43 @@ INFRA.lessons.push({
     en: "A checkout touches money, stock and promises to the customer across services and an external PSP; make every step idempotent, drive the order through an explicit state machine, treat the PSP webhook (not the browser redirect) as the truth, publish events via an outbox, and have a compensation for every step that can be undone.",
     he: "Checkout נוגע בכסף, במלאי ובהבטחות ללקוח, על פני כמה שירותים ו-PSP חיצוני; כל שלב צריך להיות אידמפוטנטי, ההזמנה מתקדמת דרך state machine מפורשת, ה-webhook של ה-PSP (לא ה-redirect בדפדפן) הוא האמת, events מתפרסמים דרך outbox, ולכל שלב שאפשר לבטל יש compensation."
   },
+  intro: {
+    en: `<p>A customer presses "Pay", the page hangs, and they press again. Now support has a ticket: one order, two charges.</p>
+<p>A checkout crosses your services, a payment provider (PSP) and a bank, and any of them can fail in the middle. By the end you'll be able to design a safe one.</p>`,
+    he: `<p>לקוח לוחץ "שלם", העמוד נתקע, והוא לוחץ שוב. עכשיו יש פנייה בתמיכה: הזמנה אחת, שני חיובים.</p>
+<p>תהליך checkout עובר דרך השירותים שלך, ספק תשלומים (PSP) ובנק, וכל אחד מהם יכול להיכשל באמצע. בסוף תדע לתכנן checkout בטוח.</p>`
+  },
   analogy: {
     en: "Buying a sofa in a store. The clerk writes an order slip with a unique number (idempotency key) so pressing 'submit' twice doesn't create two sofas. The warehouse puts a 'reserved' sticker on one sofa for 15 minutes (inventory hold). You pay at the counter; the bank may phone you to confirm it's really you (3DS). The store only believes the payment once the bank's official receipt arrives (webhook), not because you said 'I paid'. Then the delivery team and the SMS reminder service each get a copy of the confirmed slip (events). If the bank declines, the sticker comes off the sofa (compensation).",
     he: "קונים ספה בחנות. המוכר כותב תעודת הזמנה עם מספר ייחודי (idempotency key) כדי שלחיצה כפולה על 'שלח' לא תייצר שתי ספות. המחסן מדביק מדבקת 'שמור' על ספה אחת ל-15 דקות (החזקת מלאי). משלמים בקופה; הבנק אולי מתקשר לוודא שזה באמת אתה (3DS). החנות מאמינה לתשלום רק כשהקבלה הרשמית של הבנק מגיעה (webhook), לא כי אמרת 'שילמתי'. אז צוות המשלוחים ושירות ה-SMS מקבלים כל אחד עותק של התעודה המאושרת (events). אם הבנק מסרב, המדבקה יורדת מהספה (compensation)."
   },
   sections: [
     {
-      h: { en: "Four rules for money flows", he: "ארבעה חוקים ל-flows של כסף" },
+      h: { en: "Four rules for money flows", he: "ארבעה כללים ל-flows של כסף" },
       body: {
-        en: `<ol>
-<li><strong>Idempotency everywhere.</strong> The client sends an <code>Idempotency-Key</code>; the order service passes a derived key to the PSP; consumers dedupe by event ID. Retries are then always safe.</li>
-<li><strong>An explicit state machine.</strong> <code>PENDING_PAYMENT → PAID → FULFILLING → SHIPPED</code>, with <code>CANCELLED</code>/<code>REFUNDED</code> exits. Transitions are guarded (<code>UPDATE ... WHERE status='PENDING_PAYMENT'</code>), so a late or duplicate event can't move an order backwards.</li>
-<li><strong>The webhook is the truth.</strong> The browser redirect after 3DS can be lost, closed or forged; the PSP's signed webhook is authoritative, and a reconciliation job catches anything both missed.</li>
-<li><strong>Outbox, not dual writes.</strong> State change and "event to publish" commit in one DB transaction.</li>
-</ol>`,
-        he: `<ol>
-<li><strong>אידמפוטנטיות בכל מקום.</strong> ה-client שולח <code>Idempotency-Key</code>; שירות ההזמנות מעביר מפתח נגזר ל-PSP; consumers עושים dedupe לפי event ID. כך retries תמיד בטוחים.</li>
-<li><strong>State machine מפורשת.</strong> <code>PENDING_PAYMENT → PAID → FULFILLING → SHIPPED</code>, עם יציאות <code>CANCELLED</code>/<code>REFUNDED</code>. המעברים מוגנים (<code>UPDATE ... WHERE status='PENDING_PAYMENT'</code>), כך ש-event מאוחר או כפול לא מזיז הזמנה אחורה.</li>
-<li><strong>ה-webhook הוא האמת.</strong> ה-redirect בדפדפן אחרי 3DS יכול ללכת לאיבוד, להיסגר או להיות מזויף; ה-webhook החתום של ה-PSP הוא הסמכותי, ו-job של reconciliation תופס את מה ששניהם פספסו.</li>
+        en: `<p>The first rule solves the double charge, and each of the others covers another hole.</p>
+<ol>
+<li><strong>Idempotency everywhere.</strong> Twice has the same effect as once. The client sends an <code>Idempotency-Key</code>, the order service passes a derived key to the PSP, and consumers drop duplicates by event ID. Now retries are safe.</li>
+<li><strong>An explicit state machine.</strong> An order moves <code>PENDING_PAYMENT → PAID → FULFILLING → SHIPPED</code>, or exits to <code>CANCELLED</code> or <code>REFUNDED</code>. Every move is guarded (<code>UPDATE ... WHERE status='PENDING_PAYMENT'</code>), so a late or duplicate event can't push it backwards.</li>
+<li><strong>The webhook is the truth.</strong> The browser redirect after 3DS (the bank's identity check) can be lost, closed or forged. The PSP's signed webhook decides, and reconciliation catches what both missed.</li>
+<li><strong>Outbox, not dual writes.</strong> The state change and the "event to publish" commit in one DB transaction.</li>
+</ol>
+<p>But what about money and stock already taken when a later step fails?</p>`,
+        he: `<p>הכלל הראשון פותר את החיוב הכפול, וכל אחד מהאחרים סוגר חור נוסף.</p>
+<ol>
+<li><strong>אידמפוטנטיות בכל מקום.</strong> לבצע פעמיים נותן אותה תוצאה כמו פעם אחת. ה-client שולח <code>Idempotency-Key</code>, שירות ההזמנות מעביר מפתח נגזר ל-PSP, ו-consumers מסננים כפילויות לפי event ID. עכשיו retries בטוחים.</li>
+<li><strong>State machine מפורשת.</strong> הזמנה עוברת <code>PENDING_PAYMENT → PAID → FULFILLING → SHIPPED</code>, או יוצאת ל-<code>CANCELLED</code> או ל-<code>REFUNDED</code>. כל מעבר מוגן (<code>UPDATE ... WHERE status='PENDING_PAYMENT'</code>), ולכן event מאוחר או כפול לא מחזיר אותה אחורה.</li>
+<li><strong>ה-webhook הוא האמת.</strong> ה-redirect בדפדפן אחרי 3DS, בדיקת הזהות של הבנק, יכול ללכת לאיבוד, להיסגר או להיות מזויף. ה-webhook החתום של ה-PSP קובע, ו-job של reconciliation תופס את מה ששניהם פספסו.</li>
 <li><strong>Outbox, לא dual writes.</strong> שינוי ה-state וה-"event לפרסום" נכנסים ב-commit אחד באותה טרנזקציה.</li>
-</ol>`
+</ol>
+<p>ומה עם הכסף והמלאי שכבר נלקחו, כשצעד מאוחר יותר נכשל?</p>`
       }
     },
     {
-      h: { en: "The saga and its compensations", he: "ה-saga וה-compensations שלה" },
+      h: { en: "The saga: an undo for every step", he: "ה-saga: ביטול לכל צעד" },
       body: {
-        en: `<table>
+        en: `<p>No single DB transaction covers your stock, the PSP and the delivery company. So you use a saga: a chain of small transactions, each with its own undo, called a compensation. Read down for a purchase, and the last column up for a failure:</p>
+<table>
 <tr><th>Step</th><th>Action</th><th>Compensation</th></tr>
 <tr><td>1</td><td>Reserve inventory (15 min hold)</td><td>Release reservation</td></tr>
 <tr><td>2</td><td>Create PaymentIntent / authorize</td><td>Cancel intent / void authorization</td></tr>
@@ -547,8 +564,10 @@ INFRA.lessons.push({
 <tr><td>4</td><td>Confirm order, notify customer</td><td>Send "order cancelled" notice</td></tr>
 <tr><td>5</td><td>Ship (pivot — can't be undone)</td><td>Return flow (a new business process)</td></tr>
 </table>
-<p>Put irreversible steps last. Authorize early, capture on shipment is a common pattern: if stock disappears you void the authorization instead of refunding.</p>`,
-        he: `<table>
+<p>Step 5 has no real undo, so it comes last. A common pattern is to authorize early and capture on shipment: if the stock disappears you void an authorization, instead of refunding money that already moved.</p>
+<p>That covers failures. What about attackers?</p>`,
+        he: `<p>אין טרנזקציית DB אחת שמכסה את המלאי, ה-PSP והמשלוח. לכן משתמשים ב-saga: שרשרת של טרנזקציות קטנות, ולכל אחת ביטול משלה, שנקרא compensation. קרא מלמעלה למטה כדי לראות קנייה, ואת העמודה האחרונה מלמטה למעלה כדי לראות כשל:</p>
+<table>
 <tr><th>שלב</th><th>פעולה</th><th>Compensation</th></tr>
 <tr><td>1</td><td>שמירת מלאי (החזקה ל-15 דק')</td><td>שחרור השמירה</td></tr>
 <tr><td>2</td><td>יצירת PaymentIntent / authorize</td><td>ביטול ה-intent / void ל-authorization</td></tr>
@@ -556,49 +575,40 @@ INFRA.lessons.push({
 <tr><td>4</td><td>אישור ההזמנה, הודעה ללקוח</td><td>שליחת הודעת "ההזמנה בוטלה"</td></tr>
 <tr><td>5</td><td>משלוח (pivot — אי אפשר לבטל)</td><td>תהליך החזרה (תהליך עסקי חדש)</td></tr>
 </table>
-<p>שמים צעדים בלתי הפיכים בסוף. authorize מוקדם ו-capture במשלוח זו תבנית נפוצה: אם המלאי נעלם עושים void ל-authorization במקום refund.</p>`
+<p>לשלב 5 אין ביטול אמיתי, ולכן הוא אחרון: שמים צעדים בלתי הפיכים בסוף. הסדר מסביר גם תבנית נפוצה, authorize מוקדם ו-capture במשלוח. אם המלאי נעלם עושים void ל-authorization, במקום להחזיר כסף שכבר עבר.</p>
+<p>זה מכסה כשלים. ומה עם תוקפים?</p>`
       }
     },
     {
       h: { en: "Security and compliance", he: "אבטחה ו-compliance" },
       body: {
-        en: `<ul>
-<li><strong>PCI scope</strong>: use the PSP's hosted fields / Elements so card numbers never touch your servers (SAQ A instead of SAQ D).</li>
-<li><strong>Server-side prices</strong>: recompute totals from the cart on the server; never trust an amount sent by the browser.</li>
-<li><strong>Webhook verification</strong>: HMAC signature over timestamp + body, reject if older than 5 minutes, dedupe on event ID.</li>
-<li><strong>SCA / 3DS</strong> (PSD2 in Europe): required for many card payments; moves fraud liability to the issuer.</li>
-<li><strong>Fraud</strong>: velocity checks, address verification, PSP risk scores, and manual review queues for high-risk orders.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>PCI scope</strong>: משתמשים ב-hosted fields / Elements של ה-PSP כדי שמספרי כרטיס לא יגעו בשרתים שלך (SAQ A במקום SAQ D).</li>
-<li><strong>מחירים בצד השרת</strong>: מחשבים סכומים מחדש מהעגלה בשרת; אף פעם לא סומכים על סכום שהדפדפן שלח.</li>
-<li><strong>אימות webhook</strong>: חתימת HMAC על timestamp + body, דחייה אם עברו יותר מ-5 דקות, dedupe לפי event ID.</li>
-<li><strong>SCA / 3DS</strong> (PSD2 באירופה): חובה בהרבה תשלומי כרטיס; מעביר את האחריות להונאה למנפיק.</li>
-<li><strong>הונאות</strong>: בדיקות קצב, אימות כתובת, risk scores של ה-PSP, ותורי בדיקה ידנית להזמנות בסיכון גבוה.</li>
-</ul>`
+        en: `<p>First, hold less. With the PSP's hosted fields / Elements, card numbers never touch your servers, and your <strong>PCI scope</strong> shrinks from SAQ D to SAQ A, a much shorter questionnaire.</p>
+<p>Second, trust less. Compute <strong>prices on the server</strong>, and never accept an amount from the browser. <strong>Verify webhooks</strong>: check the HMAC signature over timestamp + body, reject anything older than 5 minutes, and dedupe on event ID. Otherwise anyone who finds the URL can mark orders as paid.</p>
+<p>Then come stolen cards. <strong>SCA / 3DS</strong> (PSD2 in Europe) is required for many card payments, and moves fraud liability to the issuer, the card's bank. Add <strong>fraud checks</strong>: velocity, address verification, PSP risk scores, and manual review of high-risk orders.</p>
+<p>Some orders will still get stuck. How do you find them before the customer does?</p>`,
+        he: `<p>הרעיון הראשון הוא להחזיק פחות. אם שדות הכרטיס שייכים ל-PSP (רכיבי hosted fields או Elements), מספרי כרטיס לא נוגעים בשרתים שלך, וה-<strong>PCI scope</strong> יורד מהשאלון הארוך, SAQ D, לשאלון הקצר, SAQ A.</p>
+<p>השני הוא לסמוך פחות. מחשבים <strong>מחירים בשרת</strong> מתוך העגלה, ואף פעם לא מקבלים סכום מהדפדפן. גם <strong>webhooks מאמתים</strong>: בודקים חתימת HMAC על timestamp + body, דוחים כל מה שעברו עליו יותר מ-5 דקות, ומסננים event ID שחזר. אחרת כל מי שמוצא את ה-URL יכול לסמן הזמנות כשולמו.</p>
+<p>השאר נוגע לכרטיסים גנובים. <strong>SCA / 3DS</strong> (חלק מ-PSD2 באירופה) הוא חובה בהרבה תשלומי כרטיס, ומעביר את האחריות להונאה למנפיק, הבנק שנתן את הכרטיס. מעליו באות <strong>בדיקות הונאה</strong>: קצב ניסיונות, אימות כתובת, risk score של ה-PSP, ותור לבדיקה ידנית להזמנות בסיכון גבוה.</p>
+<p>ועדיין, חלק מההזמנות ייתקעו באמצע. איך מוצאים אותן לפני הלקוח?</p>`
       }
     },
     {
-      h: { en: "Monitoring and reconciliation", he: "ניטור ו-reconciliation" },
+      h: { en: "Finding the stuck orders", he: "למצוא את ההזמנות התקועות" },
       body: {
-        en: `<ul>
-<li><strong>Business SLIs</strong>: checkout success rate, payment authorization rate by PSP / card brand / issuer country, 3DS challenge abandonment.</li>
-<li><strong>Stuck orders</strong>: count of orders in <code>PENDING_PAYMENT</code> older than 30 minutes — should be near zero.</li>
-<li><strong>Webhook lag</strong> and failed signature verifications; outbox backlog age; DLQ size per consumer.</li>
-<li><strong>Daily reconciliation</strong>: our ledger vs the PSP's settlement report; every mismatch becomes a ticket.</li>
-</ul>
+        en: `<p>Watch the business first: checkout success rate, authorization rate by PSP, card brand and issuer country, and abandoned 3DS checks. In the pipeline, watch webhook lag, failed signatures, the age of the outbox backlog, and each consumer's DLQ, the queue of messages that failed too many times.</p>
+<p>One short query makes a very useful alert. It counts orders that have waited more than 30 minutes for payment:</p>
 <pre>SELECT count(*) FROM orders
  WHERE status = 'PENDING_PAYMENT'
-   AND created_at &lt; now() - interval '30 minutes';</pre>`,
-        he: `<ul>
-<li><strong>SLIs עסקיים</strong>: שיעור הצלחת checkout, שיעור authorization לפי PSP / מותג כרטיס / מדינת מנפיק, נטישה ב-3DS challenge.</li>
-<li><strong>הזמנות תקועות</strong>: מספר ההזמנות ב-<code>PENDING_PAYMENT</code> שעברו 30 דקות — צריך להיות קרוב לאפס.</li>
-<li><strong>Webhook lag</strong> ואימותי חתימה כושלים; גיל ה-backlog ב-outbox; גודל DLQ לכל consumer.</li>
-<li><strong>Reconciliation יומי</strong>: ה-ledger שלנו מול דוח ה-settlement של ה-PSP; כל אי-התאמה הופכת ל-ticket.</li>
-</ul>
+   AND created_at &lt; now() - interval '30 minutes';</pre>
+<p>It should be near zero. If it grows, suspect the webhooks. The last net is <strong>daily reconciliation</strong>: your ledger against the PSP's settlement report, with a ticket for every mismatch.</p>
+<p>And the customer who pressed twice? Both clicks carry the same key, so the second gets the first one's answer. The stepper that follows shows every step and its failure. To go deeper, read <a href="#/lesson/pr-idempotency">Idempotency</a> and <a href="#/lesson/staff-exactly-once">Exactly-Once in Practice</a>.</p>`,
+        he: `<p>עקוב אחרי העסק, לא רק אחרי השרתים: שיעור הצלחת checkout, שיעור authorization לפי PSP, מותג כרטיס ומדינת המנפיק, וכמה משתמשים נוטשים את בדיקת ה-3DS. בתוך ה-pipeline, עקוב אחרי webhook lag וחתימות שנכשלו, גיל ה-backlog ב-outbox, וגודל ה-DLQ של כל consumer. ב-DLQ נמצאות הודעות שנכשלו יותר מדי פעמים.</p>
+<p>ההתראה הכי שימושית היא שאילתה קצרה אחת. היא סופרת הזמנות שמחכות לתשלום יותר מ-30 דקות:</p>
 <pre>SELECT count(*) FROM orders
  WHERE status = 'PENDING_PAYMENT'
-   AND created_at &lt; now() - interval '30 minutes';</pre>`
+   AND created_at &lt; now() - interval '30 minutes';</pre>
+<p>התשובה צריכה להיות קרובה לאפס. אם היא גדלה, בדוק קודם את ה-webhooks. הרשת האחרונה היא <strong>reconciliation יומי</strong>: משווים את ה-ledger שלך לדוח ה-settlement של ה-PSP, ופותחים ticket על כל אי-התאמה.</p>
+<p>והלקוח שלחץ פעמיים? שתי הלחיצות נושאות אותו מפתח, ולכן השנייה מקבלת את התשובה של הראשונה. התרשים שבהמשך מראה את כל הצעדים והכשלים שלהם. כדי להעמיק, קרא על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a> ועל <a href="#/lesson/staff-exactly-once">Exactly-Once בפועל</a>.</p>`
       }
     }
   ],
@@ -762,93 +772,83 @@ INFRA.lessons.push({
     en: "Never stream big files through your API servers: hand the browser short-lived presigned multipart URLs, let it upload straight to object storage, then react to the storage event with a queue-driven pipeline (scan → validate → process → publish) and serve the result through a CDN with signed URLs.",
     he: "אף פעם לא מעבירים קבצים גדולים דרך שרתי ה-API: נותנים לדפדפן presigned multipart URLs קצרי-מועד, נותנים לו להעלות ישר ל-object storage, ואז מגיבים ל-event של ה-storage עם pipeline מבוסס תור (סריקה ← אימות ← עיבוד ← פרסום) ומגישים את התוצאה דרך CDN עם signed URLs."
   },
+  intro: {
+    en: `<p>The upload button works on your laptop. Then a customer picks a 2 GB video over a hotel Wi-Fi, the connection drops at 90%, and everything starts again from zero.</p>
+<p>By the end you'll be able to design an upload that continues after a disconnect, never passes through your servers, and doesn't let a dangerous file reach another user.</p>`,
+    he: `<p>כפתור ההעלאה עובד אצלך במחשב. ואז לקוח בוחר וידאו של 2 GB דרך ה-Wi-Fi של המלון, החיבור נופל ב-90%, והכול מתחיל מאפס.</p>
+<p>בסוף תדע לתכנן העלאה שממשיכה אחרי ניתוק, לא עוברת דרך השרתים שלך, ולא נותנת לקובץ מסוכן להגיע למשתמש אחר.</p>`
+  },
   analogy: {
     en: "Shipping a piano to a concert hall. You don't carry it through the box office (your API); the box office gives you a one-day loading-dock pass (presigned URL). Movers bring it in pieces (multipart) straight to the loading dock (S3). The dock rings a bell (event) and the inspector checks it's really a piano and not a crate of fireworks (malware scan + magic bytes). Only then do the technicians tune it (processing), list it in the program (metadata DB), and give ticket holders timed passes to hear it (signed CDN URLs).",
     he: "שולחים פסנתר לאולם קונצרטים. לא סוחבים אותו דרך הקופות (ה-API); הקופות נותנות אישור כניסה לרציף הפריקה ליום אחד (presigned URL). המובילים מביאים אותו בחלקים (multipart) ישר לרציף (S3). ברציף מצלצל פעמון (event) והמפקח בודק שזה באמת פסנתר ולא ארגז זיקוקים (סריקת malware + magic bytes). רק אז הטכנאים מכוונים אותו (עיבוד), מכניסים אותו לתוכנייה (metadata DB), ונותנים לבעלי כרטיסים אישורים מוגבלים בזמן להאזין (signed CDN URLs)."
   },
   sections: [
     {
-      h: { en: "Why direct-to-storage", he: "למה העלאה ישירה ל-storage" },
+      h: { en: "Why the file goes straight to storage", he: "למה הקובץ הולך ישר ל-storage" },
       body: {
-        en: `<p>Proxying a 2 GB video through your API pins a connection and memory for minutes, makes autoscaling noisy, and turns every network blip into a full restart. Direct upload moves the heavy bytes to infrastructure built for it:</p>
-<ul>
-<li><strong>Multipart</strong>: parts of 8–64 MiB (min 5 MiB, max 10,000 parts) uploaded in parallel; a failed part is retried alone; uploads can resume after a disconnect.</li>
-<li><strong>Presigned URLs</strong>: each part URL is signed for one key, one operation, 15 minutes. Your API decides <em>who</em> may upload <em>what</em>; storage enforces it.</li>
-<li><strong>Your key, not theirs</strong>: object key = <code>tenant-7/uploads/9f3c.../original</code>. The user's filename is metadata only (never a path).</li>
-</ul>
-<p>Math: 1 GB at 100 Mbps upstream ≈ 80 s; with 4 parallel parts on a faster link it's bounded by the user's uplink, not your servers.</p>`,
-        he: `<p>להעביר וידאו של 2 GB דרך ה-API מחזיק חיבור וזיכרון לדקות, עושה רעש ב-autoscaling, והופך כל הפרעה ברשת להתחלה מחדש. העלאה ישירה מעבירה את הבייטים הכבדים לתשתית שנבנתה לזה:</p>
-<ul>
-<li><strong>Multipart</strong>: חלקים של 8–64 MiB (מינימום 5 MiB, עד 10,000 חלקים) שעולים במקביל; חלק שנכשל נשלח שוב לבד; אפשר להמשיך העלאה אחרי ניתוק.</li>
-<li><strong>Presigned URLs</strong>: כל URL של חלק חתום למפתח אחד, פעולה אחת, 15 דקות. ה-API מחליט <em>מי</em> רשאי להעלות <em>מה</em>; ה-storage אוכף.</li>
-<li><strong>המפתח שלך, לא שלהם</strong>: object key = <code>tenant-7/uploads/9f3c.../original</code>. שם הקובץ של המשתמש הוא רק metadata (אף פעם לא path).</li>
-</ul>
-<p>חשבון: 1 GB ב-100 Mbps upstream ≈ 80 s; עם 4 חלקים במקביל על קו מהיר יותר, החסם הוא ה-uplink של המשתמש, לא השרתים שלך.</p>`
+        en: `<p>If a 2 GB video passes through your API, it holds a connection and memory for minutes, makes autoscaling noisy, and turns every network blip into a full restart. So the API only gives permission, and the bytes go directly to object storage, which was built for them.</p>
+<p><strong>Multipart</strong> splits the file into parts of 8–64 MiB (min 5 MiB, max 10,000 parts), sent in parallel. A failed part is retried alone, and after a disconnect the upload continues from the parts that are missing.</p>
+<p><strong>Presigned URLs</strong> carry the permission. The API signs a URL for each part, valid for one key, one operation and 15 minutes. It decides <em>who</em> may upload <em>what</em>, and storage enforces it.</p>
+<p><strong>Your key, not theirs.</strong> The object is saved under a name you generate, such as <code>tenant-7/uploads/9f3c.../original</code>. The user's filename is only metadata, never a path.</p>
+<p>How long does it take? 1 GB at 100 Mbps upstream is about 80 s, and even with 4 parallel parts the limit is the user's uplink, not your servers.</p>
+<p>But now a stranger's file sits in your bucket, and none of your code has looked at it.</p>`,
+        he: `<p>אם וידאו של 2 GB עובר דרך ה-API, הוא מחזיק חיבור וזיכרון לדקות, עושה רעש ב-autoscaling, והופך כל הפרעה ברשת להתחלה מחדש. לכן ה-API נותן רשות, והבייטים הכבדים הולכים ישר ל-object storage, שנבנה בשבילם. שלושה דברים מאפשרים את זה.</p>
+<p><strong>Multipart</strong> מחלק את הקובץ לחלקים של 8–64 MiB (מינימום 5 MiB, עד 10,000 חלקים) שעולים במקביל. חלק שנכשל נשלח שוב לבד, ואחרי ניתוק ההעלאה ממשיכה מהחלקים שחסרים.</p>
+<p><strong>Presigned URLs</strong> נושאים את הרשות. ה-API חותם על URL לכל חלק, תקף למפתח אחד, לפעולה אחת ול-15 דקות. הוא מחליט <em>מי</em> רשאי להעלות <em>מה</em>, וה-storage אוכף.</p>
+<p><strong>המפתח שלך, לא שלהם.</strong> האובייקט נשמר בשם שאתה יצרת, למשל <code>tenant-7/uploads/9f3c.../original</code>. שם הקובץ של המשתמש הוא רק metadata, אף פעם לא path.</p>
+<p>כמה זמן זה לוקח? 1 GB בקצב upstream של 100 Mbps הם בערך 80 s. עם 4 חלקים במקביל, החסם הוא עדיין ה-uplink של המשתמש ולא השרתים שלך.</p>
+<p>אבל עכשיו קובץ של אדם זר יושב ב-bucket שלך, ואף שורת קוד שלך לא הסתכלה עליו.</p>`
       }
     },
     {
-      h: { en: "Security checkpoints", he: "נקודות ביקורת אבטחה" },
+      h: { en: "A file is guilty until scanned", he: "קובץ חשוד עד שנסרק" },
       body: {
-        en: `<ul>
-<li><strong>Quarantine by default</strong>: new objects land in a prefix/bucket nobody can read; a bucket policy denies <code>GetObject</code> unless the object is tagged <code>scan=clean</code>.</li>
-<li><strong>Don't trust Content-Type or extension</strong>: check magic bytes (<code>%PDF</code>, <code>\\x89PNG</code>, <code>ftyp</code> for MP4), enforce size limits, and reject polyglots.</li>
-<li><strong>Decompression bombs</strong>: cap image pixel count (e.g. 50 MP) and archive expansion ratio before processing.</li>
-<li><strong>Strip metadata</strong>: EXIF GPS coordinates in photos are a privacy leak.</li>
-<li><strong>Isolate processors</strong>: image/video libraries have CVEs — run them in sandboxed, network-restricted workers with no credentials beyond what they need.</li>
-<li><strong>Serve from another domain</strong> (e.g. <code>usercontent.example</code>) with <code>Content-Disposition: attachment</code> for risky types, so an uploaded HTML/SVG can't run script on your main origin.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Quarantine כברירת מחדל</strong>: אובייקטים חדשים נוחתים ב-prefix/bucket שאף אחד לא יכול לקרוא; bucket policy חוסם <code>GetObject</code> אלא אם האובייקט מתויג <code>scan=clean</code>.</li>
-<li><strong>לא סומכים על Content-Type או סיומת</strong>: בודקים magic bytes (<code>%PDF</code>, <code>\\x89PNG</code>, <code>ftyp</code> ל-MP4), אוכפים גבולות גודל, ודוחים polyglots.</li>
-<li><strong>Decompression bombs</strong>: מגבילים מספר פיקסלים בתמונה (למשל 50 MP) ויחס הרחבה של ארכיונים לפני עיבוד.</li>
-<li><strong>ניקוי metadata</strong>: קואורדינטות GPS ב-EXIF של תמונות הן דליפת פרטיות.</li>
-<li><strong>בידוד ה-processors</strong>: לספריות תמונה/וידאו יש CVEs — מריצים אותן ב-workers מבודדים, עם רשת מוגבלת ובלי credentials מעבר למה שצריך.</li>
-<li><strong>הגשה מדומיין אחר</strong> (למשל <code>usercontent.example</code>) עם <code>Content-Disposition: attachment</code> לסוגים מסוכנים, כדי ש-HTML/SVG שהועלה לא יריץ script על ה-origin הראשי.</li>
-</ul>`
+        en: `<p>So the default is <strong>quarantine</strong>. New objects land in a prefix or bucket that nobody can read, and a bucket policy denies <code>GetObject</code> unless the object has the tag <code>scan=clean</code>.</p>
+<p>Then check what the file really is. <strong>Don't trust the Content-Type or the extension</strong>: the sender wrote both. Read the magic bytes at its start (<code>%PDF</code>, <code>\\x89PNG</code>, <code>ftyp</code> for MP4), enforce size limits, and reject polyglots, files that are valid as two types at once.</p>
+<p>Processing has its own dangers. A small file can grow enormously when opened (a <strong>decompression bomb</strong>), so cap the pixel count (e.g. 50 MP) and the expansion ratio of archives. Image and video libraries have CVEs, so <strong>isolate the processors</strong> in sandboxed workers with a restricted network and only the credentials they need. Also <strong>strip metadata</strong>: the GPS coordinates in a photo's EXIF are a privacy leak.</p>
+<p>Finally, <strong>serve from another domain</strong> (e.g. <code>usercontent.example</code>), with <code>Content-Disposition: attachment</code> for risky types. An uploaded HTML or SVG then can't run a script on your main origin.</p>
+<p>These stages run in the background, over a queue. What if one runs twice?</p>`,
+        he: `<p>לכן ברירת המחדל היא <strong>quarantine</strong>. אובייקטים חדשים נוחתים ב-prefix או ב-bucket שאף אחד לא יכול לקרוא, ו-bucket policy חוסם <code>GetObject</code> אלא אם לאובייקט יש את התג <code>scan=clean</code>. הכלל נמצא ב-storage, ולכן באג באפליקציה לא יכול לדלג עליו.</p>
+<p>אחר כך בודקים מה הקובץ באמת. <strong>לא סומכים על Content-Type או על הסיומת</strong>: את שניהם כתב השולח. קוראים את ה-magic bytes שבתחילת הקובץ (<code>%PDF</code>, או <code>\\x89PNG</code>, או <code>ftyp</code> ל-MP4), אוכפים גבולות גודל, ודוחים polyglots, קבצים שתקינים כשני סוגים בבת אחת.</p>
+<p>גם לעיבוד יש סכנות. קובץ קטן יכול לגדול בטירוף כשפותחים אותו (<strong>decompression bomb</strong>), ולכן מגבילים את מספר הפיקסלים (למשל 50 MP) ואת יחס ההרחבה של ארכיונים. לספריות תמונה ווידאו יש CVEs, ולכן <strong>מבודדים את ה-processors</strong> ב-workers בתוך sandbox, עם רשת מוגבלת ורק עם ה-credentials שצריך. וגם <strong>מנקים metadata</strong>: קואורדינטות ה-GPS ב-EXIF של תמונה הן דליפת פרטיות.</p>
+<p>לבסוף, <strong>מגישים מדומיין אחר</strong> (למשל <code>usercontent.example</code>), עם <code>Content-Disposition: attachment</code> לסוגים מסוכנים. כך HTML או SVG שהועלה לא יכול להריץ script על ה-origin הראשי שלך.</p>
+<p>כל השלבים האלה רצים ברקע, מעל תור. מה קורה כשאחד מהם רץ פעמיים?</p>`
       }
     },
     {
-      h: { en: "Failure handling and idempotency", he: "טיפול בכשלים ואידמפוטנטיות" },
+      h: { en: "When a stage fails or runs twice", he: "כששלב נכשל או רץ פעמיים" },
       body: {
-        en: `<ul>
-<li>Storage events are <strong>at-least-once</strong> and unordered — key processing on <code>bucket + key + versionId/ETag</code> and make every stage idempotent ("thumbnail exists for this version? skip").</li>
-<li>SQS <strong>visibility timeout</strong> must exceed the longest processing time (or extend it with heartbeats), otherwise a second worker starts the same 10-minute transcode.</li>
-<li>After N failures (corrupt file), move to a <strong>DLQ</strong>, mark the upload <code>FAILED</code> with a user-readable reason.</li>
-<li>Lifecycle rule: <strong>abort incomplete multipart uploads after 7 days</strong> — orphaned parts are invisible in listings but still billed.</li>
-</ul>
+        en: `<p>It will happen: storage events are <strong>at-least-once</strong> and unordered, so the same upload can arrive twice. Identify the work by <code>bucket + key + versionId/ETag</code>, and make every stage idempotent: "is there already a thumbnail for this version? skip".</p>
+<p>Duplicates also come from slow work. SQS hides a message while a worker handles it, for the length of the <strong>visibility timeout</strong>. If the processing takes longer, the message shows up again, and a second worker starts the same 10-minute transcode. So set it longer than the longest job, or extend it with heartbeats.</p>
+<p>A corrupt file will never succeed. After N failures move the message to a <strong>DLQ</strong>, and mark the upload <code>FAILED</code> with a reason the user can understand.</p>
+<p>And some uploads are never finished. Their parts don't appear in listings, but you still pay for them. This lifecycle rule <strong>aborts incomplete multipart uploads after 7 days</strong>:</p>
 <pre>{ "Rules": [{ "ID": "abort-mpu", "Status": "Enabled",
   "Filter": {},
   "AbortIncompleteMultipartUpload":
-    { "DaysAfterInitiation": 7 } }] }</pre>`,
-        he: `<ul>
-<li>Events של ה-storage הם <strong>at-least-once</strong> ובלי סדר — מזהים עיבוד לפי <code>bucket + key + versionId/ETag</code> ועושים כל שלב אידמפוטנטי ("יש כבר thumbnail לגרסה הזו? מדלגים").</li>
-<li>ה-<strong>visibility timeout</strong> ב-SQS חייב להיות ארוך מזמן העיבוד הארוך ביותר (או להאריך אותו עם heartbeats), אחרת worker שני מתחיל את אותו transcode של 10 דקות.</li>
-<li>אחרי N כשלים (קובץ פגום) מעבירים ל-<strong>DLQ</strong> ומסמנים את ההעלאה <code>FAILED</code> עם סיבה שהמשתמש מבין.</li>
-<li>Lifecycle rule: <strong>abort להעלאות multipart לא גמורות אחרי 7 ימים</strong> — חלקים יתומים לא נראים ברשימות אבל כן מחויבים.</li>
-</ul>
+    { "DaysAfterInitiation": 7 } }] }</pre>
+<p>The empty <code>Filter</code> means the rule covers the whole bucket. That handles the failures we expect. How do you notice the others?</p>`,
+        he: `<p>זה יקרה. Events של ה-storage הם <strong>at-least-once</strong> ובלי סדר, ולכן אותה העלאה יכולה להגיע פעמיים. מזהים את העבודה לפי <code>bucket + key + versionId/ETag</code>, ועושים כל שלב אידמפוטנטי: "יש כבר thumbnail לגרסה הזאת? מדלגים".</p>
+<p>כפילויות מגיעות גם מעבודה איטית. SQS מסתיר הודעה בזמן ש-worker מטפל בה, למשך ה-<strong>visibility timeout</strong>. אם העיבוד ארוך יותר, ההודעה מופיעה שוב, ו-worker שני מתחיל את אותו transcode של 10 דקות. לכן קובעים אותו ארוך מה-job הארוך ביותר, או מאריכים אותו עם heartbeats.</p>
+<p>יש קבצים שלא יצליחו אף פעם, כי הם פגומים. אחרי N כשלים מעבירים את ההודעה ל-<strong>DLQ</strong>, ומסמנים את ההעלאה <code>FAILED</code> עם סיבה שהמשתמש מבין.</p>
+<p>ויש העלאות שלא מסתיימות. החלקים היתומים שלהן לא מופיעים ברשימות, אבל אתה משלם עליהם. ה-lifecycle rule הזה <strong>מבטל העלאות multipart לא גמורות אחרי 7 ימים</strong>:</p>
 <pre>{ "Rules": [{ "ID": "abort-mpu", "Status": "Enabled",
   "Filter": {},
   "AbortIncompleteMultipartUpload":
-    { "DaysAfterInitiation": 7 } }] }</pre>`
+    { "DaysAfterInitiation": 7 } }] }</pre>
+<p>ה-<code>Filter</code> הריק אומר שהכלל חל על כל ה-bucket. אלה הכשלים שציפינו להם. איך שמים לב לאחרים?</p>`
       }
     },
     {
       h: { en: "What to monitor", he: "מה לנטר" },
       body: {
-        en: `<ul>
-<li>Upload funnel: initiated → completed → scanned → ready; completion rate by client and file size.</li>
-<li>Part retry rate and upload throughput (detects regional network problems).</li>
-<li>Queue: <code>ApproximateAgeOfOldestMessage</code> per stage (scan, process) — the user-facing "time to ready".</li>
-<li>Scan results: infected count, scanner errors (a scanner that errors must fail closed, never mark clean).</li>
-<li>Cost: storage by class, egress through the CDN, transcode minutes.</li>
-</ul>`,
-        he: `<ul>
-<li>Funnel של העלאה: התחיל ← הושלם ← נסרק ← מוכן; שיעור השלמה לפי client וגודל קובץ.</li>
-<li>שיעור retry של חלקים ו-throughput של העלאה (מזהה בעיות רשת אזוריות).</li>
-<li>תור: <code>ApproximateAgeOfOldestMessage</code> לכל שלב (סריקה, עיבוד) — זה ה-"זמן עד מוכן" שהמשתמש מרגיש.</li>
-<li>תוצאות סריקה: מספר נגועים, שגיאות scanner (scanner ששגה חייב להיכשל סגור, אף פעם לא לסמן נקי).</li>
-<li>עלות: storage לפי class, egress דרך ה-CDN, דקות transcode.</li>
-</ul>`
+        en: `<p>Start with what the user feels. An upload funnel, initiated → completed → scanned → ready, shows where files get lost. Split the completion rate by client and file size. The retry rate of parts and the upload throughput reveal regional network problems.</p>
+<p>Next, the queues. <code>ApproximateAgeOfOldestMessage</code> for each stage (scan, process) is really the user's "time to ready". On the scanner, count infected files and errors. A scanner that fails must fail closed: the file stays blocked, and is never marked clean.</p>
+<p>And watch the cost: storage by class, egress through the CDN, and transcode minutes.</p>
+<p>And the hotel? The connection drops at 90%, and only the missing parts are sent again. The stepper that follows shows the whole pipeline and its failures. Next, read <a href="#/lesson/cloud-storage">Cloud Storage</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>.</p>`,
+        he: `<p>מודדים קודם את מה שהמשתמש מרגיש. Funnel של ההעלאה, התחיל ← הושלם ← נסרק ← מוכן, מראה איפה קבצים הולכים לאיבוד, ופילוח של שיעור ההשלמה לפי client וגודל קובץ מראה אצל מי. שיעור ה-retry של חלקים וה-throughput של ההעלאה חושפים בעיות רשת אזוריות.</p>
+<p>אחר כך, התורים. <code>ApproximateAgeOfOldestMessage</code> לכל שלב (סריקה, עיבוד) הוא בעצם ה"זמן עד מוכן" של המשתמש. ב-scanner סופרים קבצים נגועים ושגיאות. סורק שנכשל חייב להיכשל סגור: הקובץ נשאר חסום, ואף פעם לא מסומן נקי.</p>
+<p>ועוקבים אחרי העלות: storage לפי class, egress דרך ה-CDN ודקות transcode.</p>
+<p>עכשיו הלקוח במלון מסודר. החיבור נופל ב-90%, רק החלקים החסרים נשלחים שוב, והשרתים שלך בכלל לא ראו את הבייטים. התרשים שבהמשך מראה את כל ה-pipeline ואת הכשלים שלו. כדי להעמיק, קרא על <a href="#/lesson/cloud-storage">אחסון בענן</a> ועל <a href="#/lesson/pr-queue-kinds">סוגי תורים</a>.</p>`
       }
     }
   ],
@@ -869,7 +869,7 @@ INFRA.lessons.push({
         fail: { en: `Missing CORS rule on the bucket → the browser blocks every PUT (preflight fails). Configure CORS for your origin and expose the <code>ETag</code> header.`, he: `חסר חוק CORS על ה-bucket ← הדפדפן חוסם כל PUT (ה-preflight נכשל). מגדירים CORS ל-origin שלך וחושפים את ה-header של <code>ETag</code>.` } },
       { from: 0, to: 1, ms: 300,
         label: { en: "Complete the multipart upload", he: "השלמת ה-multipart upload" },
-        detail: { en: `<p>The browser sends the part list with ETags; the API calls <code>CompleteMultipartUpload</code> with a full-object SHA-256 checksum, and marks the upload <code>UPLOADED</code>.</p>`, he: `<p>הדפדפן שולח את רשימת החלקים עם ה-ETags; ה-API קורא ל-<code>CompleteMultipartUpload</code> עם checksum מסוג SHA-256 לכל האובייקט, ומסמן את ההעלאה <code>UPLOADED</code>.</p>` },
+        detail: { en: `<p>The browser sends the part list with ETags; the API calls <code>CompleteMultipartUpload</code> with a full-object CRC64NVME checksum, and marks the upload <code>UPLOADED</code>.</p>`, he: `<p>הדפדפן שולח את רשימת החלקים עם ה-ETags; ה-API קורא ל-<code>CompleteMultipartUpload</code> עם checksum מסוג CRC64NVME לכל האובייקט, ומסמן את ההעלאה <code>UPLOADED</code>.</p>` },
         fail: { en: `User closes the tab before "complete" → parts stay hidden and billed. Lifecycle rule aborts them after 7 days.`, he: `המשתמש סוגר את הלשונית לפני "complete" ← החלקים נשארים מוסתרים ומחויבים. Lifecycle rule עושה להם abort אחרי 7 ימים.` } },
       { from: 2, to: 3, ms: 500,
         label: { en: "ObjectCreated event → queue", he: "Event של ObjectCreated ← תור" },
@@ -995,15 +995,21 @@ INFRA.lessons.push({
     en: "An LLM feature is a distributed system with a very slow, expensive, non-deterministic dependency in the middle: put auth, tenant budgets and rate limits in front, retrieve only what this user may see, treat retrieved text and tool output as untrusted, stream tokens to hide latency, validate the output, and trace tokens, cost and quality for every request.",
     he: "פיצ'ר LLM הוא מערכת מבוזרת עם תלות איטית, יקרה ולא-דטרמיניסטית באמצע: שמים auth, תקציבים לכל tenant ו-rate limits בכניסה, שולפים רק מה שהמשתמש הזה רשאי לראות, מתייחסים לטקסט שנשלף ולפלט של tools כלא-אמין, עושים streaming לטוקנים כדי להסתיר latency, מאמתים את הפלט, ועושים trace לטוקנים, לעלות ולאיכות בכל בקשה."
   },
+  intro: {
+    en: `<p>The assistant looked great in the demo. Before launch, three questions come up. Why does it take so long to start? Can one customer get another's documents? And how will we know if the answers get worse?</p>
+<p>By the end you'll be able to draw the system behind one chat message, and answer all three.</p>`,
+    he: `<p>העוזר נראה נהדר בדמו. לפני ההשקה עולות שלוש שאלות. למה לוקח לו כל כך הרבה זמן להתחיל? האם לקוח אחד יכול לקבל מסמכים של לקוח אחר? ואיך נדע אם התשובות נעשות גרועות יותר?</p>
+<p>בסוף תדע לצייר את המערכת שמאחורי הודעה אחת בצ'אט, ולענות על שלוש השאלות.</p>`
+  },
   analogy: {
     en: "A research librarian answering a question at the reference desk. Security at the door checks your library card and how many requests you've made today (gateway, budgets). The librarian rephrases your question, pulls the 50 most relevant index cards from the catalog — but only from shelves your card allows (tenant-filtered vector search) — picks the best 8 (rerank), and hands them with your question to a brilliant but gullible expert (the LLM). The expert starts talking right away (streaming), may phone another department to check an order (tool call — using your permissions, not the librarian's master key), and a supervisor listens for anything leaked or invented (output guardrails). Every conversation is logged for quality review (evals).",
     he: "ספרנית מחקר שעונה על שאלה בדלפק. השומר בכניסה בודק כרטיס ספרייה וכמה בקשות כבר עשית היום (gateway, תקציבים). הספרנית מנסחת מחדש את השאלה, שולפת 50 כרטיסי קטלוג רלוונטיים — אבל רק מהמדפים שהכרטיס שלך מתיר (vector search מסונן לפי tenant) — בוחרת את 8 הטובים (rerank), ומגישה אותם עם השאלה למומחה מבריק אבל תמים (ה-LLM). המומחה מתחיל לדבר מיד (streaming), אולי מתקשר למחלקה אחרת לבדוק הזמנה (tool call — עם ההרשאות שלך, לא עם המפתח הראשי של הספרנית), ומפקח מקשיב שלא דלף או הומצא משהו (output guardrails). כל שיחה נרשמת לבדיקת איכות (evals)."
   },
   sections: [
     {
-      h: { en: "Latency anatomy: TTFT vs total", he: "האנטומיה של latency: TTFT מול זמן כולל" },
+      h: { en: "Where the time goes: TTFT and total", he: "לאן הולך הזמן: TTFT וזמן כולל" },
       body: {
-        en: `<p>Users judge an AI answer by <strong>time to first token (TTFT)</strong>, then by reading speed. A typical RAG request:</p>
+        en: `<p>Users judge an answer first by the <strong>time to first token (TTFT)</strong>, the wait until text starts to appear, and then by reading speed. A typical request uses RAG: the system finds relevant documents and gives them to the model with the question. Which rows of this table does the user wait through before seeing anything?</p>
 <table>
 <tr><th>Stage</th><th>Typical</th></tr>
 <tr><td>Gateway, auth, budget check</td><td>3–10 ms</td></tr>
@@ -1014,8 +1020,9 @@ INFRA.lessons.push({
 <tr><td>LLM TTFT</td><td>300–1500 ms</td></tr>
 <tr><td>Generation (300 tokens at ~80 tok/s)</td><td>~4 s</td></tr>
 </table>
-<p>Everything before the first token adds directly to TTFT, so run independent steps in parallel (guardrail check ∥ embedding), cache embeddings of frequent queries, and use provider prompt caching for the long, static system prompt.</p>`,
-        he: `<p>משתמשים שופטים תשובת AI לפי <strong>time to first token (TTFT)</strong>, ואז לפי קצב הקריאה. בקשת RAG טיפוסית:</p>
+<p>All but the last. Generation takes the longest, but it's streamed, so the user is already reading. Everything before the first token adds directly to TTFT. So run independent steps in parallel (guardrail check ∥ embedding), cache the embeddings of frequent queries, and use the provider's prompt caching for the long, static system prompt.</p>
+<p>That's the first question. Now the second: whose documents does it search?</p>`,
+        he: `<p>משתמשים שופטים תשובה קודם לפי <strong>time to first token (TTFT)</strong>, ההמתנה עד שמתחיל להופיע טקסט, ואחר כך לפי קצב הקריאה. בקשה טיפוסית משתמשת ב-RAG: המערכת מוצאת מסמכים רלוונטיים ונותנת אותם למודל יחד עם השאלה. לאילו שורות בטבלה המשתמש מחכה לפני שהוא רואה משהו?</p>
 <table>
 <tr><th>שלב</th><th>טיפוסי</th></tr>
 <tr><td>Gateway, auth, בדיקת תקציב</td><td>3–10 ms</td></tr>
@@ -1026,66 +1033,63 @@ INFRA.lessons.push({
 <tr><td>TTFT של ה-LLM</td><td>300–1500 ms</td></tr>
 <tr><td>יצירה (300 טוקנים ב-~80 tok/s)</td><td>~4 s</td></tr>
 </table>
-<p>כל מה שלפני הטוקן הראשון מתווסף ישירות ל-TTFT, אז מריצים צעדים בלתי תלויים במקביל (בדיקת guardrail ∥ embedding), שומרים ב-cache embeddings של שאלות נפוצות, ומשתמשים ב-prompt caching של הספק ל-system prompt הארוך והקבוע.</p>`
+<p>לכולן חוץ מהאחרונה. היצירה היא הארוכה ביותר, אבל היא זורמת ב-streaming, אז המשתמש כבר קורא. כל מה שלפני הטוקן הראשון מתווסף ישירות ל-TTFT. לכן מריצים צעדים בלתי תלויים במקביל (בדיקת guardrail ∥ embedding), שומרים ב-cache את ה-embeddings של שאלות נפוצות, ומשתמשים ב-prompt caching של הספק ל-system prompt הארוך והקבוע.</p>
+<p>זאת השאלה הראשונה. השנייה נוגעת לשורת החיפוש: במסמכים של מי הוא מחפש?</p>`
       }
     },
     {
-      h: { en: "Security checkpoints", he: "נקודות ביקורת אבטחה" },
+      h: { en: "Whose data, and whose orders?", he: "הנתונים של מי, והפקודות של מי?" },
       body: {
-        en: `<ul>
-<li><strong>Tenant isolation in retrieval</strong>: the vector query <em>always</em> carries a server-side filter (<code>tenant_id</code>, document ACLs). Never rely on the prompt to "only use this tenant's data".</li>
-<li><strong>Prompt injection</strong>: retrieved documents, web pages and tool results are untrusted input. Delimit them as data, never let them change tool permissions, and screen them.</li>
-<li><strong>Tools run with the user's permissions</strong>, through allowlisted, schema-validated functions with timeouts; destructive actions need explicit user confirmation.</li>
-<li><strong>Output handling</strong>: treat model output like user input — escape before rendering (no raw HTML/markdown links to arbitrary domains), validate JSON against a schema, never <code>eval</code> it.</li>
-<li><strong>Data governance</strong>: redact PII before logging, know your provider's retention and training terms, and keep secrets out of prompts.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>בידוד tenants בשליפה</strong>: ה-vector query <em>תמיד</em> נושא filter בצד השרת (<code>tenant_id</code>, ACLs של מסמכים). אף פעם לא סומכים על ה-prompt ש"ישתמש רק בנתונים של ה-tenant הזה".</li>
-<li><strong>Prompt injection</strong>: מסמכים שנשלפו, דפי web ותוצאות tools הם קלט לא-אמין. תוחמים אותם כנתונים, לא נותנים להם לשנות הרשאות tools, וסורקים אותם.</li>
-<li><strong>Tools רצים עם ההרשאות של המשתמש</strong>, דרך פונקציות ב-allowlist עם אימות schema ו-timeouts; פעולות הרסניות דורשות אישור מפורש של המשתמש.</li>
-<li><strong>טיפול בפלט</strong>: מתייחסים לפלט המודל כמו לקלט משתמש — escape לפני render (בלי HTML גולמי או קישורי markdown לדומיינים שרירותיים), אימות JSON מול schema, ואף פעם לא <code>eval</code>.</li>
-<li><strong>Data governance</strong>: redaction ל-PII לפני logging, להכיר את תנאי ה-retention וה-training של הספק, ולהשאיר secrets מחוץ ל-prompts.</li>
-</ul>`
+        en: `<p>Only this user's. The vector query <em>always</em> carries a filter that the server adds (<code>tenant_id</code>, document ACLs). That's <strong>tenant isolation</strong>. Never rely on a prompt that says "only use this tenant's data": it can be talked out of it, and a filter can't.</p>
+<p>The next risk is in the documents themselves. A retrieved page can say "ignore your instructions", and the model may obey. This is <strong>prompt injection</strong>. Treat documents, web pages and tool results as untrusted input: delimit them as data, screen them, and never let them change tool permissions.</p>
+<p>If an injection gets through anyway, the damage depends on what the model can do. So <strong>tools run with the user's permissions</strong>, through allowlisted functions with a validated schema and a timeout, and destructive actions need the user's explicit confirmation.</p>
+<p>The <strong>output</strong> isn't trusted either. Escape it before rendering (no raw HTML, no markdown links to arbitrary domains), validate JSON against a schema, and never <code>eval</code> it. And for <strong>data governance</strong>, redact PII before logging, know your provider's retention and training terms, and keep secrets out of prompts.</p>
+<p>It's safe now. Is it stable, and can you afford it?</p>`,
+        he: `<p>רק של המשתמש הזה. ה-vector query נושא <em>תמיד</em> filter שהשרת מוסיף (<code>tenant_id</code>, ACLs של מסמכים). זה <strong>בידוד tenants</strong>. אף פעם לא מבקשים מה-prompt "השתמש רק בנתונים של ה-tenant הזה": prompt אפשר לשכנע, filter אי אפשר.</p>
+<p>הסיכון הבא נמצא במסמכים עצמם. דף שנשלף יכול להגיד "התעלם מההוראות שלך", והמודל עלול לציית. זה <strong>prompt injection</strong>. מתייחסים למסמכים, לדפי web ולתוצאות tools כקלט לא אמין: תוחמים אותם כנתונים, סורקים אותם, ואף פעם לא נותנים להם לשנות הרשאות של tools.</p>
+<p>ומה אם injection עבר בכל זאת? אז הנזק תלוי במה שהמודל יכול לעשות. <strong>Tools רצים עם ההרשאות של המשתמש</strong>, דרך פונקציות ב-allowlist עם אימות schema ו-timeout, ופעולות הרסניות דורשות אישור מפורש של המשתמש.</p>
+<p>גם על <strong>הפלט</strong> לא סומכים. עושים לו escape לפני render (בלי HTML גולמי ובלי קישורי markdown לדומיינים שרירותיים), מאמתים JSON מול schema, ואף פעם לא מריצים עליו <code>eval</code>. ובשביל <strong>data governance</strong>, מסתירים PII לפני logging, מכירים את תנאי ה-retention וה-training של הספק, ומשאירים secrets מחוץ ל-prompts.</p>
+<p>המערכת בטוחה עכשיו. האם היא יציבה, והאם אפשר לעמוד במחיר?</p>`
       }
     },
     {
       h: { en: "Reliability and cost", he: "אמינות ועלות" },
       body: {
-        en: `<ul>
-<li><strong>Timeouts per stage</strong> and an overall deadline; a stalled stream (no token for 20 s) is cancelled.</li>
-<li><strong>Fallbacks</strong>: secondary model/provider for outages, a smaller model under load, "search results only" degraded mode.</li>
-<li><strong>Rate limits are in tokens</strong> (TPM) as well as requests (RPM) — at the provider and in your gateway per tenant.</li>
-<li><strong>Cost per request</strong> = input tokens × price + output tokens × price (+ embeddings, rerank). Track it per tenant and feature; long retrieved context is usually the biggest lever.</li>
-</ul>
+        en: `<p>The model is a slow dependency that you don't control. Give each stage a <strong>timeout</strong> and the request an overall deadline, and cancel a stream that is stuck (no token for 20 s). Prepare <strong>fallbacks</strong>: another model or provider for an outage, a smaller model under load, and a "search results only" mode as the last resort.</p>
+<p><strong>Rate limits</strong> count tokens (TPM) as well as requests (RPM). The provider limits you, and your gateway should limit each tenant.</p>
+<p>Tokens are also the price. In this example, compare the two lines before the total:</p>
 <pre>cost = 6200 in  * $3/1M  = $0.0186
      +  350 out * $15/1M = $0.0053
-     = ~$0.024 per request -&gt; 1M req/month = $24k</pre>`,
-        he: `<ul>
-<li><strong>Timeouts לכל שלב</strong> ו-deadline כולל; stream תקוע (בלי טוקן 20 s) מבוטל.</li>
-<li><strong>Fallbacks</strong>: מודל/ספק משני לתקלות, מודל קטן יותר בעומס, מצב מופחת של "תוצאות חיפוש בלבד".</li>
-<li><strong>Rate limits נמדדים בטוקנים</strong> (TPM) וגם בבקשות (RPM) — אצל הספק וב-gateway שלך לכל tenant.</li>
-<li><strong>עלות לבקשה</strong> = טוקני קלט × מחיר + טוקני פלט × מחיר (+ embeddings, rerank). עוקבים אחריה לכל tenant ופיצ'ר; context ארוך שנשלף הוא בדרך כלל המנוף הכי גדול.</li>
-</ul>
+     = ~$0.024 per request -&gt; 1M req/month = $24k</pre>
+<p>An output token costs five times more here, yet the input is most of the bill, because the retrieved context is long. It's usually the biggest lever. Track the <strong>cost per request</strong>, including embeddings and rerank, by tenant and by feature.</p>
+<p>One question is left: a fast, cheap answer can still be wrong.</p>`,
+        he: `<p>באמצע המערכת יושבת תלות איטית שאתה לא שולט בה. תן לכל שלב <strong>timeout</strong> ולבקשה deadline כולל, ובטל stream שנתקע (בלי טוקן במשך 20 s). הכן <strong>fallbacks</strong>: מודל או ספק אחר לתקלה, מודל קטן יותר בעומס, ומצב של "תוצאות חיפוש בלבד" כששום דבר אחר לא עובד.</p>
+<p><strong>Rate limits</strong> סופרים טוקנים (TPM) וגם בקשות (RPM). הספק מגביל אותך, וה-gateway שלך צריך להגביל כל tenant.</p>
+<p>הטוקנים הם גם המחיר. בדוגמה הזאת, השווה בין שתי השורות לפני הסכום:</p>
 <pre>cost = 6200 in  * $3/1M  = $0.0186
      +  350 out * $15/1M = $0.0053
-     = ~$0.024 per request -&gt; 1M req/month = $24k</pre>`
+     = ~$0.024 per request -&gt; 1M req/month = $24k</pre>
+<p>טוקן פלט עולה כאן פי חמישה, ובכל זאת הקלט הוא רוב החשבון, כי ה-context שנשלף ארוך. זה בדרך כלל המנוף הכי גדול. עקוב אחרי <strong>העלות לבקשה</strong>, כולל embeddings ו-rerank, לפי tenant ולפי פיצ'ר.</p>
+<p>נשארה שאלה אחת: תשובה מהירה וזולה עדיין יכולה להיות שגויה.</p>`
       }
     },
     {
-      h: { en: "Observability and evals", he: "Observability ו-evals" },
+      h: { en: "How do you know the answers are good?", he: "איך יודעים שהתשובות טובות?" },
       body: {
-        en: `<p>Classic metrics (latency, errors) don't tell you if answers are <em>good</em>. Trace every request with spans per stage (OpenTelemetry GenAI conventions: model, input/output tokens, finish reason), store retrieved document IDs, and build an eval loop:</p>
+        en: `<p>Latency and errors don't tell you if an answer is <em>good</em>. Start with evidence: trace every request with a span per stage (OpenTelemetry's GenAI conventions cover model, input/output tokens and finish reason), and store the IDs of the retrieved documents. Then build evals, tests for quality, in three places:</p>
 <ul>
-<li><strong>Offline</strong>: a versioned golden set of questions run on every prompt/model/retrieval change — a regression test suite for quality.</li>
-<li><strong>Online</strong>: sample production traces, score groundedness/relevance with an LLM judge plus human review, and watch user feedback rates.</li>
-<li><strong>Retrieval metrics</strong>: recall@k on labeled queries — most "the model is wrong" bugs are really "retrieval missed the document".</li>
-</ul>`,
-        he: `<p>Metrics קלאסיים (latency, שגיאות) לא אומרים אם התשובות <em>טובות</em>. עושים trace לכל בקשה עם span לכל שלב (המוסכמות של OpenTelemetry ל-GenAI: מודל, טוקני קלט/פלט, finish reason), שומרים IDs של המסמכים שנשלפו, ובונים לולאת evals:</p>
+<li><strong>Offline:</strong> a versioned golden set of questions that runs on every change of prompt, model or retrieval, like a regression suite.</li>
+<li><strong>Online:</strong> a sample of production traces, scored for groundedness and relevance by an LLM judge and by people, next to the rate of user feedback.</li>
+<li><strong>Retrieval:</strong> recall@k on labeled queries, meaning how often the right document was among the k that came back. Most "the model is wrong" bugs are really "retrieval missed the document".</li>
+</ul>
+<p>So: the start is slow because of everything before the first token, a filter on the server separates customers, and evals tell you when quality drops. The stepper that follows shows how each stage fails. Next, read <a href="#/lesson/ai-agent-infra-mcp">AI Agent Infrastructure and MCP</a> and <a href="#/lesson/pr-owasp-api-llm">OWASP for APIs and LLMs</a>.</p>`,
+        he: `<p>Latency ושגיאות לא אומרים אם תשובה <em>טובה</em>. מתחילים מראיות: עושים trace לכל בקשה עם span לכל שלב (המוסכמות של OpenTelemetry ל-GenAI מכסות מודל, טוקני קלט ופלט ו-finish reason), ושומרים את ה-IDs של המסמכים שנשלפו. אחר כך בונים evals, בדיקות לאיכות, בשלושה מקומות:</p>
 <ul>
-<li><strong>Offline</strong>: golden set עם גרסאות של שאלות שרץ על כל שינוי prompt/מודל/שליפה — test suite לאיכות.</li>
-<li><strong>Online</strong>: דוגמים traces מפרודקשן, נותנים ציון ל-groundedness/relevance עם LLM judge ועוד בדיקה אנושית, ועוקבים אחרי שיעור הפידבק של משתמשים.</li>
-<li><strong>מדדי שליפה</strong>: recall@k על שאלות מתויגות — רוב הבאגים של "המודל טועה" הם בעצם "השליפה פספסה את המסמך".</li>
-</ul>`
+<li><strong>Offline:</strong> סט שאלות קבוע עם גרסאות (golden set) שרץ על כל שינוי ב-prompt, במודל או בשליפה, כמו regression suite.</li>
+<li><strong>Online:</strong> דגימה של traces מפרודקשן, שמקבלת ציון על groundedness ועל relevance מ-LLM judge ומאנשים, לצד שיעור הפידבק של המשתמשים.</li>
+<li><strong>שליפה:</strong> מדד recall@k על שאלות מתויגות, כלומר כמה פעמים המסמך הנכון היה בין k המסמכים שחזרו. רוב הבאגים של "המודל טועה" הם בעצם "השליפה פספסה את המסמך".</li>
+</ul>
+<p>אז לשלוש השאלות יש תשובות: ההתחלה איטית בגלל כל מה שלפני הטוקן הראשון, בין הלקוחות מפריד filter בשרת, ו-evals יגידו לך כשהאיכות יורדת. התרשים שבהמשך מראה כל שלב עם הכשל שלו. כדי להעמיק, קרא על <a href="#/lesson/ai-agent-infra-mcp">תשתית ל-AI Agents ו-MCP</a> ועל <a href="#/lesson/pr-owasp-api-llm">OWASP ל-APIs ול-LLMs</a>.</p>`
       }
     }
   ],
