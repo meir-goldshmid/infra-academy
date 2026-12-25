@@ -459,7 +459,7 @@ c=16  rho=62%  P_wait=0.057  W_q=  0.5 ms  W=50.5 ms</pre>
 <li><strong>Smarter routing</strong> when you can't: with least-outstanding-requests or least-connections load balancing, many small queues behave closer to one shared queue than with random or round-robin.</li>
 <li><strong>Split on purpose.</strong> Separate pools (bulkheads) cost efficiency, but they stop one slow tenant or endpoint from eating everyone's workers. That's a fine trade, as long as you size each pool with its own a and don't just divide the total.</li></ul>
 <p>We've been saying "worker" all along. Let's see what else fits that word.</p>`,
-        he: `<p>ההבדל הוא במספר התורים. נשאיר את ה-workers ואת התעבורה, ונשנה רק אותו. 320 req/s של 50 ms הם a = 16 Erlangs, על 20 workers (כלומר 80%):</p>
+        he: `<p>ההבדל הוא במספר התורים. נשאיר את ה-workers ואת התעבורה, ונשנה רק אותו. 320 req/s של 50 ms הם עומס של 16 Erlangs, על 20 workers (כלומר 80%):</p>
 <table><tr><th>מבנה</th><th>P_wait</th><th>W_q</th></tr>
 <tr><td>Pool אחד של 20, תור אחד</td><td>26%</td><td>3.2 ms</td></tr>
 <tr><td>שני pools של 10, חצי מהתעבורה לכל אחד</td><td>41%</td><td>10.2 ms</td></tr></table>

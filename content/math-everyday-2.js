@@ -748,7 +748,7 @@ p99      = 0.25 + 0.8 × (0.5 − 0.25) = 0.45 s</pre>
       }
     },
     {
-      h: { en: "Enough samples, and the right <code>rate()</code> window", he: "מספיק דגימות, והחלון הנכון ל-<code>rate()</code>" },
+      h: { en: "Enough samples, and the right rate() window", he: "מספיק דגימות, והחלון הנכון ל-rate()" },
       body: {
         en: `<p>The slowest 1% of the samples decides the p99. At 10 req/s, a 1-minute window has 600 requests, so the p99 rests on just <strong>6 tail samples</strong>. The number of slow requests that happen to fall in the window is itself random (binomial). See how much it moves in a small window and in a large one:</p>
 <pre>tail samples ~ n × 0.01,  std dev ≈ √(n × 0.01 × 0.99)

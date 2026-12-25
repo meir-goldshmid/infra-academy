@@ -418,7 +418,7 @@ p = 0.95, n = 64:  1 / (0.05 + 0.0148) ≈ 15.4x   -&gt; 2x the cost for +23%</p
 <pre>speedup(n) = 1 / ((1 − p) + p / n)
 max        = 1 / (1 − p)          (n → ∞)</pre>
 <p>(בשיעור על <a href="#/lesson/arch-scaling">Scaling</a> אותו חוק כתוב עם <code>s = 1 − p</code>, החלק הסדרתי.) החלק המקבילי מתקצר כשמוסיפים workers, והחלק הסדרתי לא זז. לפני שאתה מסתכל בטבלה, נחש: פי כמה יכולה להתקצר עבודה ש-95% ממנה מקבילית?</p>
-<table><tr><th>חלק מקבילי p</th><th>n = 8</th><th>n = 16</th><th>n = 64</th><th>n → ∞</th></tr>
+<table><tr><th>חלק מקבילי p</th><th>n = 8</th><th>n = 16</th><th>n = 64</th><th><bdi dir="ltr">n → ∞</bdi></th></tr>
 <tr><td>90%</td><td>4.7x</td><td>6.4x</td><td>8.8x</td><td>10x</td></tr>
 <tr><td>95%</td><td>5.9x</td><td>9.1x</td><td>15.4x</td><td>20x</td></tr>
 <tr><td>99%</td><td>7.5x</td><td>13.9x</td><td>39.3x</td><td>100x</td></tr></table>
